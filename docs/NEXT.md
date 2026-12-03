@@ -1,8 +1,19 @@
 # PlayWall handoff
 
-The one Quest test URL is https://kazkdp.github.io/playwall/ . Open it in Quest Browser and look for **PlayWall · Wall 01**. Do not send the private candidate or SDK lab as alternate builds for wall testing. The lab remains an internal diagnostic page.
+Live Quest URL: https://kazkdp.github.io/playwall/ (Quest Browser, look for **PlayWall · Wall 01**). There is no other test build.
 
-- Adults first, in clear space. Pinch the green handle to move; tap size, turn or Face Me to adjust; tap **Set Wall** to lock. Hold **Hold to Edit** for five seconds to unlock.
-- A saved spatial anchor is only used when the device returns a valid pose. Unsupported persistence still allows session-only placement. The wall is hidden through tracking loss; a saved location that cannot be restored opens as an explicitly unlocked setup, not as a relocated locked wall.
-- Next: physical Quest feedback on whether movement, release, size, turn and setting work. If **Wall Saved** appears, exit and reopen once to verify restoration. Do not claim headset results from CI.
-- Keep IWSDK 1.2.0. Development branches remain normal practice. The owner explicitly approved this wall publication to main; do not treat it as blanket permission for later main publications.
+Lead agent: Claude (from 2026-12-03). Earlier rebuild work was done with ChatGPT/Codex.
+
+## Current state
+- Wall 01 only: pinch the green handle to move; tap Width/Height/Turn/Face Me; tap **Set Wall** to lock; hold **Hold to Edit** for five seconds to unlock. Three TOUCH pads appear when locked.
+- All app code is in `src/main.js`, using IWSDK `OneHandGrabbable`, `PokeInteractable` and `RayInteractable`. `src/wall/wall-anchor.js` saves the wall's spatial anchor; `src/wall/placement-math.js` holds size limits and Face Me.
+- Tests: `npm test` (unit tests for anchor storage and placement maths) and `npm run build`. CI runs both on pull requests and on main; only main deploys to GitHub Pages.
+- Local emulator check: `npm run dev`, open `/?iwer=1` in Chromium; `window.__wallDevice` (IWER device) and `window.__wallPreview()` (wall state) exist only in dev builds. This is not a headset test.
+
+## Known issues
+- Physical anchor persistence ("Wall Saved" and reopen) is unverified on Quest.
+- `src/main.js` is one large function. Planned: move it to IWSDK's official project structure (`iwsdk.config.json`, `@iwsdk/vite-plugin-dev`, components and systems) without changing behaviour, so each game can be its own module.
+- The SDK loads default hand models from cdn.jsdelivr.net at runtime.
+
+## Next task
+Wait for Kas's direction. Proposed: ECS restructure of the wall on a branch, then the first game hosted from the wall. Older proof-of-concept games are in https://github.com/kazkdp/vrtest (reference only, do not modify).

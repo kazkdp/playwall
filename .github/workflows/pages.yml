@@ -1,7 +1,7 @@
 name: Build and publish PlayWall
 on:
   push:
-    branches: [main, development]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: npm install
+      - run: npm ci
       - name: Record npm SDK release tags (informational)
         run: npm view @iwsdk/core dist-tags --json || true
       - name: Record resolved SDK and Three.js versions
