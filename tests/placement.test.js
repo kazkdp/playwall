@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clamp, facingYaw, LIMITS, resizeFromCorner, dragFrame, toRoom, toLocal } from '../src/wall/placement-math.js';
+import { clamp, facingYaw, LIMITS, resizeFromCorner, moveFrame, toRoom, toLocal } from '../src/wall/placement-math.js';
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,`expected ${b}, got ${a}`);
 test('clamp keeps size inside wall limits',()=>{
   assert.equal(clamp(99,LIMITS.minWidth,LIMITS.maxWidth),LIMITS.maxWidth);
@@ -24,11 +24,9 @@ test('corner resize cannot invert or exceed limits',()=>{
   const r=resizeFromCorner({x:0,y:0},{x:-1,y:100},1,1);
   assert.equal(r.width,LIMITS.minWidth);assert.equal(r.height,LIMITS.maxHeight);
 });
-test('dragging the frame keeps the held point under the hand and faces the viewer',()=>{
-  const viewer={x:0,y:1.6,z:0};
-  const {yaw,center}=dragFrame({x:.5,y:1.7,z:-.8},{x:0,y:.33,z:0},viewer,0);
-  near(center.y,1.7-.33);near(yaw,facingYaw(center,viewer));
-  const held=toRoom({x:.55,y:0,z:0},yaw);
-  const r=dragFrame({x:center.x+held.x,y:center.y,z:center.z+held.z},{x:.55,y:0,z:0},viewer,yaw);
-  near(r.center.x,center.x);near(r.center.z,center.z);
+test('dragging the frame keeps the held point under the hand and never turns the wall',()=>{
+  const yaw=.4, local={x:.55,y:0,z:.03};
+  const center=moveFrame({x:.5,y:1.4,z:-.8},local,yaw);
+  const o=toRoom(local,yaw);
+  near(center.x+o.x,.5);near(center.y,1.4);near(center.z+o.z,-.8);
 });

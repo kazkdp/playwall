@@ -24,11 +24,9 @@ export function resizeFromCorner(fixed, dragged, sx, sy) {
   return { width, height, centerX: fixed.x + sx * width / 2, centerY: fixed.y + sy * height / 2 };
 }
 
-// Frame drag: the held edge point stays under the hand and the wall turns,
-// upright, to face the viewer. `local` is the held point in wall-local space.
-export function dragFrame(hand, local, viewer, previousYaw) {
-  const guess=toRoom(local, previousYaw);
-  const yaw=facingYaw({x:hand.x-guess.x, z:hand.z-guess.z}, viewer) ?? previousYaw;
+// Frame drag: the held edge point stays under the hand and the wall keeps its
+// angle (no turning while held). `local` is the held point in wall-local space.
+export function moveFrame(hand, local, yaw) {
   const o=toRoom(local, yaw);
-  return { yaw, center: {x:hand.x-o.x, y:hand.y-o.y, z:hand.z-o.z} };
+  return {x:hand.x-o.x, y:hand.y-o.y, z:hand.z-o.z};
 }

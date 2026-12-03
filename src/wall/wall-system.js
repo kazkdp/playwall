@@ -1,6 +1,6 @@
 // Wall 01 as an IWSDK system: the adult sets the wall up by direct manipulation.
 // - Pinch any edge of the frame (IWSDK OneHandGrabbable) and drag to move it;
-//   the wall stays upright and turns to face you while you drag.
+//   the wall keeps its angle while held, then turns once to face you on release.
 // - Pinch a yellow corner and drag to resize; the opposite corner stays put.
 // - Press the SET WALL button in the middle (IWSDK PokeInteractable) to lock.
 //   Hold HOLD TO EDIT for five seconds to unlock.
@@ -13,7 +13,8 @@ import {
   CanvasTexture, BoxGeometry, PlaneGeometry, Mesh, MeshBasicMaterial, Group, Vector3, Quaternion, Color, SRGBColorSpace,
 } from '@iwsdk/core';
 import { WallControl } from './wall-control.js';
-import { LIMITS, clamp, resizeFromCorner, dragFrame, toLocal } from './placement-math.js';
+import { Wall } from './wall-state.js';
+import { LIMITS, clamp, resizeFromCorner, moveFrame, toLocal, facingYaw } from './placement-math.js';
 import { readSaved, saveWall, usablePose } from './wall-anchor.js';
 
 const white = 0xffffff;
@@ -63,13 +64,14 @@ export class WallSystem extends createSystem({
     const surface = box(1,1,1,0x244653);
     const caption = label(.9,.09,'PLACE YOUR WALL',null,40);
     panel.add(surface,caption.mesh);
-    world.createTransformEntity(panel,{persistent:true});
+    // The panel entity publishes the wall's size and lock state for the play system.
+    const wallEntity=world.createTransformEntity(panel,{persistent:true}).addComponent(Wall);
 
     const center = new Vector3(0,1.39,-.8);
     const forward = new Vector3(), viewer = new Vector3(), local = new Vector3();
     const quat = new Quaternion();
     let width=1.1,height=.66,yaw=0,locked=false,session=null,ref=null,placed=false,resetBlocked=false;
-    let unlockStart=null,touchCount=0,active=false,drag=null;
+    let unlockStart=null,active=false,drag=null,lockedAt=0,wasLocked=false;
     let anchor=null, pendingAnchor=null, restoreUntil=0, epoch=0, saveRequested=false, recovery=false;
     let lockStatus='SET FOR THIS SESSION';
     let storage;
@@ -114,12 +116,9 @@ export class WallSystem extends createSystem({
       controls.push(result); buttons.push(result); byEntity.set(entity,result); return result;
     }
     const lock=button('SET WALL',0xffcb72,.30,.14,'setup',()=>{
-      if(!drag){locked=true;touchCount=0;lockStatus='SET FOR THIS SESSION';saveRequested=true;click(660);}
+      if(!drag){locked=true;lockStatus='SET FOR THIS SESSION';saveRequested=true;click(660);}
     });
     const unlock=button('HOLD TO EDIT',0xffcb72,.28,.12,'unlock');
-    const pads=[0x76dfb6,0xffcd85,0x99bdff].map((color,i)=>button('TOUCH '+(i+1),color,.18,.14,'play',()=>{
-      pads[i].flashUntil=performance.now()+450; ++touchCount; click(440+i*110);
-    }));
 
     function offset(x,y,z,into) { return into.set(x,y,z).applyAxisAngle(yAxis,yaw); }
     function place(control,x,y,z,show) {
@@ -132,8 +131,13 @@ export class WallSystem extends createSystem({
       panel.position.copy(center); panel.rotation.y=yaw;
       surface.scale.set(width,height,.035);
       caption.mesh.position.set(0,height/2-.075,.019);
-      caption.update(locked ? (touchCount ? 'TOUCHES  '+touchCount:lockStatus)
-        : recovery?'PLACE WALL AGAIN':'DRAG THE FRAME · CORNERS RESIZE');
+      if(locked&&!wasLocked)lockedAt=performance.now();
+      wasLocked=locked;
+      caption.update(locked ? lockStatus : recovery?'PLACE WALL AGAIN':'DRAG THE FRAME · CORNERS RESIZE');
+      // Once locked, the status shows briefly, then the honeycomb has the wall to itself.
+      caption.mesh.visible=!locked||performance.now()-lockedAt<2500;
+      wallEntity.setValue(Wall,'width',width); wallEntity.setValue(Wall,'height',height);
+      wallEntity.setValue(Wall,'locked',locked); wallEntity.setValue(Wall,'active',active);
       const showSetup=active&&!locked;
       for(const h of handles) {
         if(drag?.handle===h){h.mesh.visible=showSetup;continue;} // the SDK owns a held handle
@@ -144,7 +148,6 @@ export class WallSystem extends createSystem({
       place(lock,0,-.02,.045,showSetup);
       const editRow=Math.max(.90,center.y-height/2-.12)-center.y;
       place(unlock,editRow > -.20 ? .54 : 0,editRow,.045,active&&locked);
-      pads.forEach((c,i)=>place(c,(i-1)*Math.min(.29,width/3.4),-.025,.045,active&&locked));
     }
     function clearInput() {
       unlockStart=null; drag=null;
@@ -224,8 +227,8 @@ export class WallSystem extends createSystem({
       const h=drag.handle, p=h.mesh.position;
       if(!finite(p))return;
       if(h.type==='edge') {
-        const r=dragFrame(p,drag.local,viewer,yaw);
-        yaw=r.yaw; center.set(r.center.x,clamp(r.center.y,.48,2.5),r.center.z);
+        const c=moveFrame(p,drag.local,drag.yaw);
+        center.set(c.x,clamp(c.y,.48,2.5),c.z);
       } else {
         const d=toLocal({x:p.x-drag.center.x,y:p.y-drag.center.y,z:p.z-drag.center.z},drag.yaw);
         const r=resizeFromCorner({x:-h.sx*drag.width/2,y:-h.sy*drag.height/2},d,h.sx,h.sy);
@@ -258,7 +261,7 @@ export class WallSystem extends createSystem({
       active=true;
       if(restoreUntil) {
         if(anchor&&anchoredPose(frame)) {
-          restoreUntil=0;placed=true;locked=true;lockStatus='WALL SAVED';touchCount=0;
+          restoreUntil=0;placed=true;locked=true;lockStatus='WALL SAVED';
           clearInput();layout();return;
         }
         if(performance.now()<restoreUntil){active=false;layout();return;}
@@ -276,7 +279,7 @@ export class WallSystem extends createSystem({
         if(forward.lengthSq()<.01){active=false;layout();return;}
         forward.normalize();center.copy(viewer).addScaledVector(forward,.79);
         center.y=Math.max(.72,viewer.y-.24);yaw=Math.atan2(-forward.x,-forward.z);
-        width=1.1;height=.66;locked=false;touchCount=0;placed=true;layout();return;
+        width=1.1;height=.66;locked=false;placed=true;layout();return;
       }
       const now=performance.now();
       // One handle at a time. A handle must be seen released once before it can
@@ -290,7 +293,11 @@ export class WallSystem extends createSystem({
         drag={handle:held,local:handleLocal(held,new Vector3()).clone(),center:center.clone(),yaw,width,height};
         click(380);
       }
-      if(!held)drag=null;
+      if(!held&&drag) {
+        // After moving the frame, turn the wall once to face you, upright.
+        if(drag.handle.type==='edge'){const y=facingYaw(center,viewer);if(y!==null)yaw=y;}
+        drag=null;
+      }
       if(drag)applyDrag();
       for(const entity of queries.controls.entities) {
         const c=byEntity.get(entity); if(!c)continue;
@@ -300,7 +307,7 @@ export class WallSystem extends createSystem({
           continue;
         }
         const down=entity.hasComponent(Pressed);
-        const eligible=kind==='setup'?!locked:kind==='play'?locked:false;
+        const eligible=kind==='setup'?!locked:false;
         if(eligible&&c.mesh.visible&&down&&!c.wasPressed&&!drag)actions[entity.getValue(WallControl,'action')]();
         c.wasPressed=down;
         // Cap sinks about 2 cm while pressed and springs back on release.
@@ -323,7 +330,7 @@ export class WallSystem extends createSystem({
     };
 
     // Development-only state probe for emulator checks; removed from production builds.
-    if(import.meta.env.DEV)window.__wallPreview=()=>({session:Boolean(session),placed,locked,width,height,yaw,dragging:Boolean(drag),touchCount,lockStatus,
+    if(import.meta.env.DEV)window.__wallPreview=()=>({session:Boolean(session),placed,locked,width,height,yaw,dragging:Boolean(drag),lockStatus,
       center:center.toArray(),controls:Object.fromEntries(controls.map(c=>[c.title,{position:c.mesh.position.toArray(),visible:c.mesh.visible,push:c.push}]))});
   }
 
