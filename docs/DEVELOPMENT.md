@@ -33,3 +33,8 @@ No physical tests completed. The legacy repository remains unchanged by this ini
 - Owner requested v0.2 on the same Quest URL; promote the tested development prototype to main for adult testing, not a production release.
 - CI now prints resolved SDK and Three.js runtime versions; dependency declaration is @iwsdk/core ^1.0.0 and the Three.js alias super-three 0.185.0. Exact dependency locking remains future work.
 - Main publishing and live runtime still need verification after this commit. The previous v0.1 baseline remains in Git history at 0329f329acee0bc3680eb7861d2595d89cc5fe79.
+
+## 2026-12-03 — direction and agent handoff
+- Main run 47157059685 passed (9 unit tests, production build, Pages deploy). Resolved IWSDK core 1.2.0 and super-three 0.185.0. Pin core 1.2.0; lockfile still to be generated locally.
+- Owner chose to continue with IWSDK, build incrementally and reserve Unity for demonstrated blockers. No further engine evaluation before development.
+- Added SDK-first rules, official reference map, local AI setup instructions and cross-agent handoff. No game code modified. No local agent tools installed yet. Next feature is wall lock/persistence after adult v0.2 feedback; see docs/NEXT.md.

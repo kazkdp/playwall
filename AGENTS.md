@@ -10,3 +10,10 @@ Read docs/PLAYWALL.md and docs/DEVELOPMENT.md before work.
 - Build foundation before full games. Keep changes small and testable; use branches for risky changes. Never overwrite legacy vrtest experiments.
 - Run tests and build; report actual results. Physical Quest validation belongs to the user. Do not mark a feature done on headset until verified. Record decisions, issues and next steps in docs/DEVELOPMENT.md.
 - No private family information, analytics, secrets, unnecessary network calls or unapproved licensing changes. No production release or store packaging without agreement.
+
+## SDK-first rule (2026-12-03)
+- Read docs/SDK.md and docs/NEXT.md before any feature work. For every XR capability, check the installed SDK version, its actual public API/types, official docs and examples, and relevant Meta agent skill before writing custom infrastructure. Use the SDK's ECS, input, poke/grab, scene understanding, anchors, physics, depth, asset and audio systems where appropriate. Record a short reason if custom code is necessary.
+- IWSDK 1.2.0 is the verified baseline; update deliberately after reviewing release notes, resolving matching package versions and running regression checks. Do not blindly follow older or main-branch-only examples.
+- Local agents: enable the official IWSDK reference/MCP workflow and Meta skills as described in docs/SDK.md. Do not claim they are installed or available in a GitHub-only chat.
+- Build small playable improvements. No repeated engine feasibility studies or arbitrary migration gates. Unity remains an alternative if a concrete, important IWSDK limitation cannot reasonably be resolved.
+- Keep docs/NEXT.md current on every meaningful change: what changed, exact test outcomes, known bugs, next task. Keep AGENTS.md canonical across agent tools. Never include personal data or secrets.

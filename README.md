@@ -6,6 +6,8 @@ A hand-first mixed-reality arcade for Meta Quest. One wall, one application, man
 
 - [Product specification](docs/PLAYWALL.md)
 - [Development rules](AGENTS.md)
+- [SDK references and AI setup](docs/SDK.md)
+- [Current handoff / next task](docs/NEXT.md)
 - [Development log and headset test plan](docs/DEVELOPMENT.md)
 - [Legacy experiments](https://github.com/kazkdp/vrtest)
 - [Meta IWSDK](https://github.com/meta/immersive-web-sdk)
