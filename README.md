@@ -4,7 +4,7 @@ A hand-first mixed-reality wall for Meta Quest, built with Meta Immersive Web SD
 
 **Open the main wall in Quest Browser: https://kazkdp.github.io/playwall/**
 
-Pinch any edge of the frame and drag to move the wall; it turns to face you as you go. Pinch a yellow corner and drag to resize it. Press **Set Wall** in the middle to lock it. Hold **Hold to Edit** for five seconds to change it again. When Quest Browser can save the wall’s spatial anchor, the app shows **Wall Saved**; otherwise the lock is for that session only.
+Pinch any edge of the frame and drag to move the wall; it stays straight while you hold it and turns to face you when you let go. Pinch a yellow corner and drag to resize it. Press **Set Wall** in the middle to lock it. Hold **Hold to Edit** for five seconds to change it again. When Quest Browser can save the wall’s spatial anchor, the app shows **Wall Saved**; otherwise the lock is for that session only.
 
 Adult setup in clear space. Do not touch a physical wall.
 

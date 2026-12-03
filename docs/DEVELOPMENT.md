@@ -80,8 +80,14 @@ No physical tests completed. The legacy repository remains unchanged by this ini
 - Checks: 7/7 unit tests, production build (13 MB, was 42 MB; no emulator or dev probe in output). IWER emulator run of old main vs this branch gave identical results for move, Width +, Turn +, Set Wall and Touch 2; screenshots match apart from IWER's dev overlay. Production page loads without errors. Not a headset test.
 - Not adopted without owner approval: @meta-quest/metavr (usage data) and @iwsdk/reference.
 
-## 0.5.0 — direct-manipulation wall setup (branch, awaiting owner approval)
+## 0.5.0 — direct-manipulation wall setup (merged; owner confirmed it works on Quest)
 - Owner asked for fewer buttons: drag the frame itself and its corners, like a desktop window, with a central push button to lock. Removed Pinch to Move, Width/Height, Turn and Face Me buttons.
 - Four frame edges and four yellow corners are IWSDK OneHandGrabbable + RayInteractable entities. WallSystem reads the held handle's position: an edge drag keeps the held point under the hand and turns the wall upright to face the viewer (dragFrame); a corner drag resizes in the wall's original frame with the opposite corner fixed (resizeFromCorner, restored from 0.3.x). One handle at a time; a handle must be seen released once before it can be grabbed. Locked wall ignores all handles.
 - Buttons are a fixed invisible PokeInteractable volume with a visible cap that sinks ~2 cm while Pressed, so the SDK hit area never moves. Short WebAudio click as feedback (no audio files, no network).
 - Checks: 14/14 unit tests, build passes. IWER emulator: top-edge drag moved the wall (0,1.36,-.79)→(.26,1.46,-.79) and turned it to face the viewer (yaw -0.32); bottom-right corner drag resized 1.10×0.66 → 1.29×0.76; Set Wall locked; Touch 1 cap pushed fully in while pressed and sprang back, one touch counted; dragging after lock did not move the wall; no page errors. Not a headset test.
+
+## 0.5.1 — wall stays straight while dragging
+- Owner on Quest: 0.5.0 works, but while holding an edge and looking/moving away the wall turned, so it had to be straightened again. Owner sees no need for an angled wall.
+- Frame drag is now a pure move (moveFrame keeps the yaw from grab start). On release of an edge the wall turns once, upright, to face the viewer. Corner resize unchanged. The wall never tilts or rolls; it is always upright.
+- Checks: 14/14 unit tests, build passes. IWER: yaw stayed 0 throughout an edge drag even with the head moved 0.4 m sideways, then faced the viewer on release (-0.31); corner resize, lock, push and locked-drag results unchanged. Not a headset test.
+- Screenshots: WebXR pages cannot capture passthrough, so an in-app screenshot would only show the virtual wall on black. Use Quest's own capture for issue reports.

@@ -1,6 +1,6 @@
 // Wall 01 as an IWSDK system: the adult sets the wall up by direct manipulation.
 // - Pinch any edge of the frame (IWSDK OneHandGrabbable) and drag to move it;
-//   the wall stays upright and turns to face you while you drag.
+//   the wall keeps its angle while held, then turns once to face you on release.
 // - Pinch a yellow corner and drag to resize; the opposite corner stays put.
 // - Press the SET WALL button in the middle (IWSDK PokeInteractable) to lock.
 //   Hold HOLD TO EDIT for five seconds to unlock.
@@ -13,7 +13,7 @@ import {
   CanvasTexture, BoxGeometry, PlaneGeometry, Mesh, MeshBasicMaterial, Group, Vector3, Quaternion, Color, SRGBColorSpace,
 } from '@iwsdk/core';
 import { WallControl } from './wall-control.js';
-import { LIMITS, clamp, resizeFromCorner, dragFrame, toLocal } from './placement-math.js';
+import { LIMITS, clamp, resizeFromCorner, moveFrame, toLocal, facingYaw } from './placement-math.js';
 import { readSaved, saveWall, usablePose } from './wall-anchor.js';
 
 const white = 0xffffff;
@@ -224,8 +224,8 @@ export class WallSystem extends createSystem({
       const h=drag.handle, p=h.mesh.position;
       if(!finite(p))return;
       if(h.type==='edge') {
-        const r=dragFrame(p,drag.local,viewer,yaw);
-        yaw=r.yaw; center.set(r.center.x,clamp(r.center.y,.48,2.5),r.center.z);
+        const c=moveFrame(p,drag.local,drag.yaw);
+        center.set(c.x,clamp(c.y,.48,2.5),c.z);
       } else {
         const d=toLocal({x:p.x-drag.center.x,y:p.y-drag.center.y,z:p.z-drag.center.z},drag.yaw);
         const r=resizeFromCorner({x:-h.sx*drag.width/2,y:-h.sy*drag.height/2},d,h.sx,h.sy);
@@ -290,7 +290,11 @@ export class WallSystem extends createSystem({
         drag={handle:held,local:handleLocal(held,new Vector3()).clone(),center:center.clone(),yaw,width,height};
         click(380);
       }
-      if(!held)drag=null;
+      if(!held&&drag) {
+        // After moving the frame, turn the wall once to face you, upright.
+        if(drag.handle.type==='edge'){const y=facingYaw(center,viewer);if(y!==null)yaw=y;}
+        drag=null;
+      }
       if(drag)applyDrag();
       for(const entity of queries.controls.entities) {
         const c=byEntity.get(entity); if(!c)continue;
