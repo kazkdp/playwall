@@ -51,3 +51,6 @@ When starting a feature, use current installed docs/types/examples before implem
 
 ### v0.3 anchor decision
 Reviewed https://github.com/meta/immersive-web-sdk/blob/main/packages/core/src/scene-understanding/scene-understanding-system.ts and https://github.com/meta/immersive-web-sdk/blob/main/docs/guides/11-scene-understanding.md. The built-in shared XRAnchor component auto-creates a new origin anchor if restoration fails; its public attached flag does not establish original anchor restoration or current pose validity. For the wall only use native anchor APIs through world.onXRFrame / world.xrSession / world.xrReferenceSpace, avoiding auto-relocation and keeping existing SDK scene understanding. Revisit if SDK adds explicit restore and tracking status. No new XR session or custom tracking engine.
+
+### v0.3.2 setup input
+Use world.input.xr.getPrimaryInputSource and getSelectState where available. Official XRInputManager handles trackedSources and inputSources duplicate hand entries. For near setup only, fallback to live joint distance with hysteresis, inspired by working legacy Power Wall, because native event-only setup failed in Quest. Use current SDK-owned frame; no parallel renderer. Prefer official SDK poke/grab for gameplay. Reference: https://github.com/meta/immersive-web-sdk/blob/main/packages/xr-input/src/xr-input-manager.ts .

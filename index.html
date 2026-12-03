@@ -1,16 +1,21 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#101b2d"><title>PlayWall — Setup prototype</title></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#101b2d"><title>PlayWall</title></head>
 <body>
-<div id="scene-container" aria-label="PlayWall preview"></div>
+<div id="scene-container" aria-label="PlayWall XR scene"></div>
 <main id="launch">
-  <p class="eyebrow">SUPER SIMPLE GAMES · DEVELOPMENT BUILD</p>
-  <h1>PlayWall</h1><p>Foundation v0.3.1-dev</p>
-  <button id="enter" disabled>Enter mixed reality</button>
-  <p id="status" role="status" aria-live="polite">Loading Meta IWSDK…</p>
-  <p id="wall-status" role="status" aria-live="polite"></p>
-  <button id="reset-wall" class="secondary">Forget saved wall (adult)</button>
-  <p class="note">Adult setup test only. Pinch or aim and select the green Move handle, blue Rotate handle, yellow corners, or purple Snap handle. Release to stop. Snap is optional. Select Lock to hide setup controls and save a physical anchor if supported. Hold Unlock for five seconds to edit. If the saved wall cannot be located, exit XR; use Forget saved wall only if you want to start over. No games yet.</p>
+ <div class="card">
+  <p class="eyebrow">SUPER SIMPLE GAMES</p>
+  <div class="mark" aria-hidden="true">⬢ ⬢ ⬢</div>
+  <h1>PlayWall</h1><p class="sub">Your room. Your arcade.</p>
+  <button id="enter" disabled>Play in my room</button>
+  <p id="status" role="status" aria-live="polite">Getting ready…</p>
+  <details><summary>Adult setup · v0.3.2-dev</summary>
+   <p id="wall-status" role="status" aria-live="polite"></p>
+   <p class="note">Pinch the green Move handle; use yellow corners to resize and blue to rotate. Point and pinch from a distance, or pinch near a handle. Cyan brings the wall closer. Purple Snap is optional. Lock saves the wall if supported. Hold Unlock for five seconds to edit. Adult testing only in a clear space.</p>
+   <button id="reset-wall" class="secondary">Forget saved wall</button>
+  </details>
+ </div>
 </main>
 <script type="module" src="/src/main.js"></script>
 </body>

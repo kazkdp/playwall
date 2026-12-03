@@ -3,12 +3,13 @@ import { WALL } from '../core/config.js';
 import { createWall } from './create-wall.js';
 import { resizeFromCorner, pointInPolygon } from './placement-math.js';
 import { readSaved, saveWall, clearWall, usablePose } from './wall-anchor.js';
+import { activeSources, pinchActive, controllerDown } from './setup-input.js';
 
 const UP = new Vector3(0, 1, 0);
 const FRONT = new Vector3(0, 0, 1);
 const v = p => new Vector3(p.x, p.y, p.z);
 const PROBE_OFFSET = 0.15; // Provisional offset for snap only. Free movement is always available.
-const HANDLE_RADIUS = 0.055;
+const HANDLE_RADIUS = 0.075;
 
 function label(text) {
   const canvas = document.createElement('canvas');
@@ -32,6 +33,8 @@ export function installWallSetup(world, {onStatus = () => {}} = {}) {
   let width = WALL.width, height = WALL.height;
   let session = null, reference = null, drag = null, blocked = false, placed = false;
   const handles = [];
+  const inputStates=new Map(), eventHeld=new Set();
+  let lastDiagnostic='', armed=false;
   let mode='setup', anchor=null, handleId=null, epoch=0, hold=null, requestLock=false, deadline=0;
   const storage={getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value),removeItem:key=>localStorage.removeItem(key)};
   const geometry = new SphereGeometry(HANDLE_RADIUS,16,12);
@@ -47,6 +50,7 @@ export function installWallSetup(world, {onStatus = () => {}} = {}) {
     return mesh;
   }
   const move = handle('move',0x65dfbd);
+  const distanceHandle = handle('distance',0x65c9ed);
   const rotate = handle('rotate',0x75b7ff);
   const snap = handle('snap',0xe6a1f5);
   const lock = handle('lock',0x87e5cf);
@@ -76,7 +80,8 @@ export function installWallSetup(world, {onStatus = () => {}} = {}) {
   for(const sx of [-1,1]) for(const sy of [-1,1]) handle('resize',0xffcc54,sx,sy);
   function layout() {
     visual.scale.set(width/WALL.width,height/WALL.height,1);
-    move.position.set(0,0,.06);
+    move.position.set(0,0,.095);
+    distanceHandle.position.set(0,-height/2+.15,.095);
     rotate.position.set(0,height/2+.12,.06);
     snap.position.set(0,-height/2-.12,.06);
     lock.position.set(width/2-.07,-height/2-.12,.06);
@@ -91,12 +96,15 @@ export function installWallSetup(world, {onStatus = () => {}} = {}) {
   setMode('setup','SETUP');
   const raycaster = new Raycaster();
 
-  function tip(frame,source) {
+  function joint(frame,source,name) {
     try {
-      const joint = source.hand?.get('index-finger-tip');
-      const pose = joint && frame.getJointPose?.(joint,reference);
-      return pose ? v(pose.transform.position) : null;
-    } catch { return null; }
+      const space=source.hand?.get(name),pose=space && frame.getJointPose?.(space,reference);
+      return pose && usablePose(pose)?v(pose.transform.position):null;
+    } catch {return null;}
+  }
+  function tip(frame,source) {
+    const index=joint(frame,source,'index-finger-tip'), thumb=joint(frame,source,'thumb-tip');
+    return index && thumb?index.add(thumb).multiplyScalar(.5):index;
   }
   function ray(frame,source) {
     try {
@@ -129,7 +137,7 @@ export function installWallSetup(world, {onStatus = () => {}} = {}) {
     root.updateMatrixWorld(true);
     const t=tip(frame,source);
     if(t) {
-      let nearest=null, distance=HANDLE_RADIUS+.055;
+      let nearest=null, distance=HANDLE_RADIUS+.075;
       for(const h of handles) {
         if(!h.visible) continue;
         const d=h.getWorldPosition(new Vector3()).distanceTo(t);
@@ -140,8 +148,18 @@ export function installWallSetup(world, {onStatus = () => {}} = {}) {
     const r=ray(frame,source);
     if(!r) return null;
     raycaster.set(r.origin,r.direction);
-    const hit=raycaster.intersectObjects(handles.filter(h=>h.visible),false)[0];
-    return hit ? {h:hit.object,point:hit.point,mode:'ray',distance:hit.distance} : null;
+    // Give distance selection a forgiving hit radius, independent of visual mesh.
+    let best=null;
+    for(const h of handles) {
+      if(!h.visible) continue;
+      const center=h.getWorldPosition(new Vector3());
+      const distance=center.clone().sub(r.origin).dot(r.direction);
+      if(distance<=0) continue;
+      const point=r.origin.clone().addScaledVector(r.direction,distance);
+      if(point.distanceTo(center)<=HANDLE_RADIUS+.055 && (!best||distance<best.distance))
+        best={h,point,mode:'ray',distance};
+    }
+    return best;
   }
   function snapToPlane(frame) {
     let planes;
@@ -178,6 +196,7 @@ export function installWallSetup(world, {onStatus = () => {}} = {}) {
     const hit=selectHandle(e.frame,e.inputSource);
     if(!hit) return;
     const {h,point,mode:interactionMode,distance}=hit;
+    if(h===distanceHandle && mode==='setup') { bringCloser(e.frame);return; }
     if(h===lock && mode==='setup') {requestLock=true;setMode('saving','Locking wall...');return;}
     if(h===unlock && mode==='locked') {hold={source:e.inputSource,start:performance.now()};return;}
     if(mode!=='setup') return;
@@ -196,6 +215,55 @@ export function installWallSetup(world, {onStatus = () => {}} = {}) {
       offset:point.clone().applyMatrix4(inverse).sub(h.position)};
     h.material.color.setHex(0xffffff);
   }
+  function bringCloser(frame) {
+    const head=viewer(frame);if(!head)return;
+    const toward=v(head.position).sub(root.position);toward.y=0;
+    const d=toward.length();if(d>.85) root.position.addScaledVector(toward.normalize(),Math.min(.35,d-.85));
+    layout();
+  }
+  function noteInput(text) {
+    if(text===lastDiagnostic)return;
+    lastDiagnostic=text;
+    if(mode==='setup')textOn(notice,text);
+    onStatus(text);
+  }
+  function pollInput(frame) {
+    const sdk=world.input?.xr, sources=activeSources(session,sdk);
+    const alive=new Set(sources);
+    for(const [src] of inputStates) if(!alive.has(src)) {onEnd({inputSource:src});inputStates.delete(src);}
+    let hands=0, selected=0, hovering=null;
+    const pending=[];
+    for(const source of sources) {
+      const prev=inputStates.get(source)??{pinch:false,down:false,ready:false};
+      const index=joint(frame,source,'index-finger-tip'),thumb=joint(frame,source,'thumb-tip');
+      const hasJoints=Boolean(index&&thumb);
+      if(hasJoints) hands++;
+      const pinch=hasJoints && pinchActive(index.distanceTo(thumb),prev.pinch);
+      const primary=sdk?.getPrimaryInputSource?.(source.handedness)===source;
+      const sdkSelect=primary && sdk?.getSelectState?.(source.handedness)?.active;
+      const near=hasJoints && handles.some(h=>h.visible && h.getWorldPosition(new Vector3()).distanceTo(index)<.15);
+      const down=Boolean(sdkSelect || eventHeld.has(source) || controllerDown(source) ||
+        (pinch && (near || (drag?.source===source && drag.mode==='direct') || hold?.source===source)));
+      const tracked=Boolean(hasJoints || ray(frame,source));
+      if(!tracked) {onEnd({inputSource:source});inputStates.set(source,{pinch:false,down:false,ready:false});continue;}
+      const hit=selectHandle(frame,source);
+      if(hit && !hovering)hovering=hit.h;
+      if(down)selected++;
+      // Require release after tracking acquisition; never start from an already held gesture.
+      const ready=prev.ready||!down;
+      if(!down&&prev.down)onEnd({inputSource:source});
+      if(down&&!prev.down&&ready)pending.push(source);
+      inputStates.set(source,{pinch,down,ready});
+    }
+    if(!armed){armed=true;return sources;}
+    for(const source of pending)onStart({frame,inputSource:source});
+    if(mode==='setup'&&!drag)noteInput(hovering?'Pinch: '+hovering.userData.type.toUpperCase():
+      hands?'Hands ready - pinch a handle':sources.length?'Aim and select a handle':'No tracked hands or controllers');
+    if(mode==='setup'&&drag)noteInput('Moving: '+drag.type.toUpperCase());
+    return sources;
+  }
+  function nativeStart(e){eventHeld.add(e.inputSource);}
+  function nativeEnd(e){eventHeld.delete(e.inputSource);onEnd(e);}
   function cancel() {
     if(drag) drag.h.material.color.setHex(drag.h.userData.color);
     drag=null;
@@ -206,7 +274,7 @@ export function installWallSetup(world, {onStatus = () => {}} = {}) {
     if(anchor && mode==='locked') {root.visible=false;return;}
     failRestore('Tracking reset. Exit and enter again.');
   }
-  function onVisibility() { if(session?.visibilityState!=='visible') {cancel();hold=null;root.visible=false;recovery.visible=false;} }
+  function onVisibility() { if(session?.visibilityState!=='visible') {cancel();hold=null;inputStates.clear();eventHeld.clear();armed=false;root.visible=false;recovery.visible=false;} }
   async function beginLock(frame) {
     const owner=session, ref=reference, token=++epoch;
     requestLock=false;deadline=performance.now()+15000;
@@ -260,10 +328,10 @@ export function installWallSetup(world, {onStatus = () => {}} = {}) {
     root.updateMatrixWorld(true);return true;
   }
   function detach() {
-    cancel();hold=null;epoch++;requestLock=false;releaseAnchor(anchor);anchor=null;handleId=null;recovery.visible=false;
+    cancel();hold=null;epoch++;requestLock=false;releaseAnchor(anchor);anchor=null;handleId=null;recovery.visible=false;inputStates.clear();eventHeld.clear();armed=false;lastDiagnostic='';
     if(session) {
-      session.removeEventListener('selectstart',onStart);
-      session.removeEventListener('selectend',onEnd);
+      session.removeEventListener('selectstart',nativeStart);
+      session.removeEventListener('selectend',nativeEnd);
       session.removeEventListener('visibilitychange',onVisibility);
       session.removeEventListener('end',onSessionEnd);
     }
@@ -282,8 +350,8 @@ export function installWallSetup(world, {onStatus = () => {}} = {}) {
     if(!ref || !current) return;
     if(current!==session) {
       detach(); session=current; reference=ref; root.visible=false;
-      session.addEventListener('selectstart',onStart);
-      session.addEventListener('selectend',onEnd);
+      session.addEventListener('selectstart',nativeStart);
+      session.addEventListener('selectend',nativeEnd);
       session.addEventListener('visibilitychange',onVisibility);
       session.addEventListener('end',onSessionEnd);
       reference.addEventListener('reset',onReset);
@@ -293,9 +361,9 @@ export function installWallSetup(world, {onStatus = () => {}} = {}) {
     } else if(ref!==reference) {
       reference.removeEventListener('reset',onReset);reference=ref;reference.addEventListener('reset',onReset);onReset();
     }
-    if(session.visibilityState!=='visible') return;
+    if(session.visibilityState && session.visibilityState!=='visible') return;
     const head=viewer(frame);
-    if(!head) {cancel();hold=null;root.visible=false;recovery.visible=false;return;}
+    if(!head) {cancel();hold=null;inputStates.clear();eventHeld.clear();armed=false;root.visible=false;recovery.visible=false;return;}
     const hq=head.orientation, forward=new Vector3(0,0,-1).applyQuaternion(new Quaternion(hq.x,hq.y,hq.z,hq.w));
     recovery.position.copy(v(head.position)).addScaledVector(forward,1.2);
     if(blocked) {recovery.visible=true;root.visible=false;return;}
@@ -308,13 +376,14 @@ export function installWallSetup(world, {onStatus = () => {}} = {}) {
     if(!placed) {placed=resetFromHead(frame);return;}
     if(anchor && mode==='locked' && !trackAnchor(frame)) return;
     recovery.visible=false;root.visible=true;
+    const sources=pollInput(frame);
     if(hold) {
       const hit=selectHandle(frame,hold.source);
-      if(!Array.from(session.inputSources).includes(hold.source)||hit?.h!==unlock) hold=null;
+      if(!sources.includes(hold.source)||hit?.h!==unlock) hold=null;
       else if(performance.now()-hold.start>=5000) unlockWall();
     }
     if(!drag || mode!=='setup') return;
-    if(!Array.from(session.inputSources).includes(drag.source)) {cancel();return;}
+    if(!sources.includes(drag.source)) {cancel();return;}
     let point;
     if(drag.mode==='direct') point=tip(frame,drag.source);
     else {

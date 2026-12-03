@@ -21,15 +21,15 @@ function harness(){
   let frameCallback;
   const source={hand:new Map([['index-finger-tip',{}]]),targetRaySpace:{}};
   const session={...fakeTarget(),visibilityState:'visible',inputSources:[source]};
-  let tip=pose(0,1.35,-1.54),ray=pose(0,1.35,0);
+  let tip=pose(0,1.35,-.755),ray=pose(0,1.35,0);
   const frame={getViewerPose:()=>pose(0,1.53,0),getJointPose:()=>tip,getPose:()=>ray};
   const world={xrSession:session,xrReferenceSpace:fakeTarget(),createTransformEntity(){},onXRFrame(fn){frameCallback=fn;}};
   let status='';
   const {root}=installWallSetup(world,{onStatus:m=>{status=m;}});
   const tick=()=>frameCallback(frame);
-  tick();
-  const start=()=>session.emit('selectstart',{frame,inputSource:source});
-  const end=()=>session.emit('selectend',{frame,inputSource:source});
+  tick();tick();
+  const start=()=>{session.emit('selectstart',{frame,inputSource:source});tick();};
+  const end=()=>{session.emit('selectend',{frame,inputSource:source});tick();};
   return {root,source,session,tick,start,end,setTip:p=>{tip=p;},setRay:p=>{ray=p;},getStatus:()=>status,
     handle:type=>root.children.find(h=>h.userData.type===type),
     close(){session.emit('end',{});globalThis.document=oldDocument;if(oldStorage)Object.defineProperty(globalThis,'localStorage',oldStorage);else delete globalThis.localStorage;}};
@@ -38,9 +38,9 @@ function closeTo(actual,expected){assert.ok(Math.abs(actual-expected)<1e-6,`expe
 test('direct pinch on Move changes actual wall position and release stops movement',()=>{
   const h=harness();
   try {
-    h.start();h.setTip(pose(.25,1.55,-1.44));h.tick();
-    closeTo(h.root.position.x,.25);closeTo(h.root.position.y,1.55);closeTo(h.root.position.z,-1.5);
-    h.end();h.setTip(pose(.55,1.55,-1.44));h.tick();closeTo(h.root.position.x,.25);
+    h.start();h.setTip(pose(.25,1.55,-.655));h.tick();
+    closeTo(h.root.position.x,.25);closeTo(h.root.position.y,1.55);closeTo(h.root.position.z,-.75);
+    h.end();h.setTip(pose(.55,1.55,-.655));h.tick();closeTo(h.root.position.x,.25);
   } finally {h.close();}
 });
 test('ray selection on Move can reposition the wall',()=>{
@@ -53,13 +53,13 @@ test('ray selection on Move can reposition the wall',()=>{
 test('direct pinch rotates the wall',()=>{
   const h=harness();
   try {
-    h.setTip(pose(0,1.92,-1.54));h.start();h.setTip(pose(.2,1.92,-1.54));h.tick();closeTo(h.root.rotation.y,.6);h.end();
+    h.setTip(pose(0,1.92,-.755));h.start();h.setTip(pose(.2,1.92,-.755));h.tick();closeTo(h.root.rotation.y,.6);h.end();
   } finally {h.close();}
 });
 test('corner resize changes dimensions and keeps the opposite edge fixed',()=>{
   const h=harness();
   try {
-    h.setTip(pose(.8,1.8,-1.54));h.start();h.setTip(pose(1,1.9,-1.54));h.tick();
+    h.setTip(pose(.8,1.8,-.755));h.start();h.setTip(pose(1,1.9,-.755));h.tick();
     closeTo(h.root.position.x,.1);closeTo(h.root.position.y,1.4);
     closeTo(h.root.children[0].scale.x,1.8/1.6);closeTo(h.root.children[0].scale.y,1/.9);h.end();
   } finally {h.close();}
@@ -67,8 +67,8 @@ test('corner resize changes dimensions and keeps the opposite edge fixed',()=>{
 test('lock selection hides movement handles and rejects movement while locked',()=>{
   const h=harness();
   try {
-    h.setTip(pose(.73,.78,-1.54));h.start();h.tick();
+    h.setTip(pose(.73,.78,-.755));h.start();h.tick();
     assert.match(h.getStatus(),/LOCKED/);assert.equal(h.handle('move').visible,false);assert.equal(h.handle('unlock').visible,true);
-    h.end();h.setTip(pose(0,1.35,-1.54));h.start();h.setTip(pose(.4,1.35,-1.54));h.tick();closeTo(h.root.position.x,0);
+    h.end();h.setTip(pose(0,1.35,-.755));h.start();h.setTip(pose(.4,1.35,-.755));h.tick();closeTo(h.root.position.x,0);
   } finally {h.close();}
 });

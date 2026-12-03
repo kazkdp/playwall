@@ -12,7 +12,7 @@ async function start() {
     xr: {
       sessionMode: SessionMode.ImmersiveAR,
       referenceSpace: { type: ReferenceSpaceType.LocalFloor, required: true },
-      offer: 'none',
+      offer: 'once',
       features: { handTracking: true, planeDetection: true, meshDetection: true, anchors: true },
     },
     features: { locomotion: false, grabbing: false, physics: false, sceneUnderstanding: { showWireFrame: false } },
@@ -25,7 +25,7 @@ async function start() {
   let supported = false;
   try { supported = Boolean(await navigator.xr?.isSessionSupported('immersive-ar')); }
   catch (error) { console.warn('AR support check failed', error); }
-  status.textContent = supported ? 'Ready for adult wall setup testing.' : 'Desktop preview. Mixed reality is not available in this browser.';
+  status.textContent = supported ? 'Ready to enter your room.' : 'Open on your Quest to enter mixed reality.';
   enter.disabled = !supported;
   enter.addEventListener('click', () => {
     try { world.launchXR(); status.textContent = 'Requesting mixed reality. Accept any headset prompts; retry if it does not start.'; }
@@ -33,7 +33,8 @@ async function start() {
   });
   world.visibilityState.subscribe(value => {
     launch.hidden = value !== 'non-immersive';
-    if (!launch.hidden && supported) status.textContent = 'Ready for adult wall setup testing.';
+    document.body.classList.toggle('immersive',launch.hidden);
+    if (!launch.hidden && supported) status.textContent = 'Ready to enter your room.';
   });
 }
 start().catch(error => {
