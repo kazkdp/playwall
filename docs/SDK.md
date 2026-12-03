@@ -48,3 +48,6 @@ Use actual CLI help if commands differ in installed version. Reference warmup ma
 
 ## Upgrade habit
 When starting a feature, use current installed docs/types/examples before implementing it. When upgrading, review official changes, pin compatible versions, commit resolved dependencies, build and smoke-test in emulator and on Quest as relevant. Do not upgrade automatically during an unrelated game change. Document only material decisions and new capabilities in this file or the development log.
+
+### v0.3 anchor decision
+Reviewed https://github.com/meta/immersive-web-sdk/blob/main/packages/core/src/scene-understanding/scene-understanding-system.ts and https://github.com/meta/immersive-web-sdk/blob/main/docs/guides/11-scene-understanding.md. The built-in shared XRAnchor component auto-creates a new origin anchor if restoration fails; its public attached flag does not establish original anchor restoration or current pose validity. For the wall only use native anchor APIs through world.onXRFrame / world.xrSession / world.xrReferenceSpace, avoiding auto-relocation and keeping existing SDK scene understanding. Revisit if SDK adds explicit restore and tracking status. No new XR session or custom tracking engine.

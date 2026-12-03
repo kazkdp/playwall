@@ -18,7 +18,10 @@ async function start() {
     features: { locomotion: false, grabbing: false, physics: false, sceneUnderstanding: { showWireFrame: false } },
     render: { camera: { position: [0, 1.35, 0.6], lookAt: [0, 1.35, -1.6] } },
   });
-  installWallSetup(world);
+  const reset=document.getElementById('reset-wall');
+  const wallStatus=document.getElementById('wall-status');
+  const setup=installWallSetup(world,{onStatus:message=>wallStatus.textContent=message});
+  reset.addEventListener('click',()=>{if(confirm('Forget the saved wall position and set up again?')) setup.forgetSaved();});
   let supported = false;
   try { supported = Boolean(await navigator.xr?.isSessionSupported('immersive-ar')); }
   catch (error) { console.warn('AR support check failed', error); }
