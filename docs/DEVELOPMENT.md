@@ -68,3 +68,9 @@ No physical tests completed. The legacy repository remains unchanged by this ini
 ## Wall 01 — single main Quest build
 - Owner explicitly requested one adjustable wall on the main URL. Promoted the preview's SDK pinch and poke setup to the root. Added manual turn controls alongside Face Me, and made Set Wall the lock action. Older prototypes remain in Git history and the SDK lab remains for internal diagnostics.
 - Set Wall locks immediately. When WebXR supports anchors, the app uses the SDK-owned frame and optional native persistent handle with the existing validated storage format. Did not add another XR session or assume a missing anchor can safely relocate a locked wall. Physical Quest persistence remains unverified.
+
+## 2026-12-03 — cleanup and new lead agent
+- Claude audited the repository and is now the lead agent. Wall 01 on main passed an IWER emulator check (move, Width +, Set Wall) before and after this cleanup; not a headset test.
+- Owner asked to remove the extra test setups. Removed the interaction lab page, its Playwright/IWER browser test and workflow, and code no longer used by the live wall (setup-wall.js, create-wall.js, setup-input.js, config.js, style.css and their tests). Kept anchor storage and placement maths tests. All remain in Git history.
+- Added package-lock.json; CI uses npm ci and runs only for main and pull requests.
+- No change to src/main.js or wall behaviour. Old branches `development` and `dot/quest-wall-preview` are proposed for deletion once the owner agrees.
