@@ -1,7 +1,7 @@
-import { Group, Mesh, SphereGeometry, MeshBasicMaterial, Sprite, SpriteMaterial, CanvasTexture, Vector3, Quaternion, Matrix4, Raycaster, Plane } from 'three';
+import { Group, Mesh, BoxGeometry, PlaneGeometry, MeshBasicMaterial, Sprite, SpriteMaterial, CanvasTexture, Vector3, Quaternion, Matrix4, Raycaster, Plane } from 'three';
 import { WALL } from '../core/config.js';
 import { createWall } from './create-wall.js';
-import { resizeFromCorner, pointInPolygon } from './placement-math.js';
+import { resizeFromCorner, pointInPolygon, setupControlY, facingYaw } from './placement-math.js';
 import { readSaved, saveWall, clearWall, usablePose } from './wall-anchor.js';
 import { activeSources, pinchActive, controllerDown } from './setup-input.js';
 
@@ -34,25 +34,40 @@ export function installWallSetup(world, {onStatus = () => {}} = {}) {
   let session = null, reference = null, drag = null, blocked = false, placed = false;
   const handles = [];
   const inputStates=new Map(), eventHeld=new Set();
-  let lastDiagnostic='', armed=false;
+  let lastDiagnostic='', armed=false, feedbackUntil=0;
   let mode='setup', anchor=null, handleId=null, epoch=0, hold=null, requestLock=false, deadline=0;
   const storage={getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value),removeItem:key=>localStorage.removeItem(key)};
-  const geometry = new SphereGeometry(HANDLE_RADIUS,16,12);
+  // Flat labelled controls: the visible face and hit target agree.
   function handle(type, color, sx=0, sy=0) {
-    const mesh = new Mesh(geometry,new MeshBasicMaterial({color}));
-    mesh.userData = {type,sx,sy,color};
-    root.add(mesh); handles.push(mesh);
-    if (type !== 'resize') {
-      mesh.userData.label = label(type.toUpperCase());
-      mesh.add(mesh.userData.label);
-      mesh.userData.label.position.set(0,-.105,0);
+    const corner=type==='resize';
+    const w=corner?.13:.245, h=corner?.13:.145;
+    const mesh=new Mesh(new BoxGeometry(w,h,.024),new MeshBasicMaterial({color}));
+    mesh.userData={type,sx,sy,color,w,h};
+    root.add(mesh);handles.push(mesh);
+    const names={move:'MOVE',distance:'CLOSER',rotate:'ROTATE',snap:'ALIGN WALL',straighten:'FACE ME',lock:'LOCK & PLAY',unlock:'HOLD TO EDIT'};
+    const canvas=document.createElement('canvas');canvas.width=512;canvas.height=corner?512:256;
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='#14283c';ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';
+    if(corner) {
+      ctx.fillStyle='#ffcc54';
+      // L-shaped corner bracket plus diagonal direction; no round handles.
+      ctx.fillRect(sx<0?35:410,sy>0?35:410,67,67);
+      ctx.fillRect(sx<0?35:110,sy>0?35:410,367,67);
+      ctx.fillRect(sx<0?35:410,sy>0?35:110,67,367);
+      ctx.font='bold 210px sans-serif';ctx.fillText(sx===sy?'↗':'↖',256,256,360);
+    } else {
+      ctx.font='bold 55px sans-serif';ctx.fillText(names[type],256,128,475);
     }
+    const face=new Mesh(new PlaneGeometry(w-.012,h-.012),new MeshBasicMaterial({map:new CanvasTexture(canvas)}));
+    face.position.z=.013;mesh.add(face);
     return mesh;
   }
   const move = handle('move',0x65dfbd);
   const distanceHandle = handle('distance',0x65c9ed);
   const rotate = handle('rotate',0x75b7ff);
   const snap = handle('snap',0xe6a1f5);
+  const straighten = handle('straighten',0xa9d9f5);
   const lock = handle('lock',0x87e5cf);
   const unlock = handle('unlock',0x8293a8);
   const notice = label('SETUP'); notice.scale.set(.7,.12,1); root.add(notice);
@@ -63,9 +78,9 @@ export function installWallSetup(world, {onStatus = () => {}} = {}) {
     ctx.fillStyle='#13263e';ctx.fillRect(0,0,512,128);ctx.fillStyle='#fff';ctx.font='bold 48px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,256,64,490);texture.needsUpdate=true;
   }
   function setMode(next,message) {
-    mode=next; hold=null;
+    mode=next; hold=null; feedbackUntil=0;lastDiagnostic='';
     for(const h of handles) h.visible=next==='setup'?h!==unlock:next==='locked'?h===unlock:false;
-    textOn(notice,message); onStatus(message);
+    layout();textOn(notice,message); onStatus(message);
   }
   function hideFor(message) {
     root.visible=false; recovery.visible=true; textOn(recovery,message); onStatus(message);
@@ -80,14 +95,18 @@ export function installWallSetup(world, {onStatus = () => {}} = {}) {
   for(const sx of [-1,1]) for(const sy of [-1,1]) handle('resize',0xffcc54,sx,sy);
   function layout() {
     visual.scale.set(width/WALL.width,height/WALL.height,1);
-    move.position.set(0,0,.095);
-    distanceHandle.position.set(0,-height/2+.15,.095);
-    rotate.position.set(0,height/2+.12,.06);
-    snap.position.set(0,-height/2-.12,.06);
-    lock.position.set(width/2-.07,-height/2-.12,.06);
-    unlock.position.set(width/2-.07,-height/2-.12,.06);
-    notice.position.set(0,height/2+.32,.06);
-    for(const h of handles) if(h.userData.type==='resize') h.position.set(h.userData.sx*width/2,h.userData.sy*height/2,.06);
+    // Keep the adult toolbar centred horizontally, but above the floor
+    // even for low or partially below-floor walls. Never move the wall itself.
+    const y=setupControlY(root.position.y), z=.18;
+    move.position.set(0,y+.115,z);
+    rotate.position.set(-.285,y+.115,z);
+    snap.position.set(.285,y+.115,z);
+    distanceHandle.position.set(-.285,y-.115,z);
+    lock.position.set(0,y-.115,z);
+    straighten.position.set(.285,y-.115,z);
+    unlock.position.set(0,y,z);
+    notice.position.set(0,Math.max(height/2+.18,y+.31),z);
+    for(const h of handles) if(h.userData.type==='resize') h.position.set(h.userData.sx*width/2,h.userData.sy*height/2,.065);
     root.updateMatrixWorld(true);
   }
   layout();
@@ -130,7 +149,7 @@ export function installWallSetup(world, {onStatus = () => {}} = {}) {
     root.position.y=Math.max(.6,p.y-.18);
     root.rotation.set(0,Math.atan2(-forward.x,-forward.z),0);
     root.visible=true;
-    root.updateMatrixWorld(true);
+    layout();
     return true;
   }
   function selectHandle(frame,source) {
@@ -156,8 +175,11 @@ export function installWallSetup(world, {onStatus = () => {}} = {}) {
       const distance=center.clone().sub(r.origin).dot(r.direction);
       if(distance<=0) continue;
       const point=r.origin.clone().addScaledVector(r.direction,distance);
-      if(point.distanceTo(center)<=HANDLE_RADIUS+.055 && (!best||distance<best.distance))
-        best={h,point,mode:'ray',distance};
+      const error=point.distanceTo(center);
+      // Prefer the closest target centre rather than a neighbouring button
+      // just because its face happens to be a few centimetres closer.
+      if(error<=HANDLE_RADIUS+.055 && (!best||error<best.error))
+        best={h,point,mode:'ray',distance,error};
     }
     return best;
   }
@@ -187,8 +209,8 @@ export function installWallSetup(world, {onStatus = () => {}} = {}) {
     }
     if(!best) return false;
     root.position.copy(best.surface).addScaledVector(best.n,PROBE_OFFSET);
-    root.rotation.y=Math.atan2(best.n.x,best.n.z);
-    root.updateMatrixWorld(true);
+    root.rotation.set(0,Math.atan2(best.n.x,best.n.z),0);
+    layout();
     return true;
   }
   function onStart(e) {
@@ -197,11 +219,19 @@ export function installWallSetup(world, {onStatus = () => {}} = {}) {
     if(!hit) return;
     const {h,point,mode:interactionMode,distance}=hit;
     if(h===distanceHandle && mode==='setup') { bringCloser(e.frame);return; }
+    if(h===straighten && mode==='setup') {
+      const head=viewer(e.frame);if(!head)return;
+      const yaw=facingYaw(root.position,head.position);
+      if(yaw!==null) {root.rotation.set(0,yaw,0);layout();feedback('Facing you - position unchanged');}
+      return;
+    }
     if(h===lock && mode==='setup') {requestLock=true;setMode('saving','Locking wall...');return;}
     if(h===unlock && mode==='locked') {hold={source:e.inputSource,start:performance.now()};return;}
     if(mode!=='setup') return;
     if(h.userData.type==='snap') {
-      h.material.color.setHex(snapToPlane(e.frame)?0x65dfbd:0xff766e);
+      const ok=snapToPlane(e.frame);
+      h.material.color.setHex(ok?0x65dfbd:0xff766e);
+      feedback(ok?'Aligned to real wall':'No nearby wall found - use Face me');
       return;
     }
     const initialMatrix=root.matrixWorld.clone();
@@ -221,7 +251,9 @@ export function installWallSetup(world, {onStatus = () => {}} = {}) {
     const d=toward.length();if(d>.85) root.position.addScaledVector(toward.normalize(),Math.min(.35,d-.85));
     layout();
   }
+  function feedback(text) {feedbackUntil=performance.now()+2200;lastDiagnostic='';textOn(notice,text);onStatus(text);}
   function noteInput(text) {
+    if(performance.now()<feedbackUntil && !drag)return;
     if(text===lastDiagnostic)return;
     lastDiagnostic=text;
     if(mode==='setup')textOn(notice,text);
@@ -325,7 +357,7 @@ export function installWallSetup(world, {onStatus = () => {}} = {}) {
     if(!usablePose(pose)) {hideFor('Waiting for wall tracking...');hold=null;return false;}
     const t=pose.transform;
     root.position.copy(v(t.position));root.quaternion.set(t.orientation.x,t.orientation.y,t.orientation.z,t.orientation.w);
-    root.updateMatrixWorld(true);return true;
+    layout();return true;
   }
   function detach() {
     cancel();hold=null;epoch++;requestLock=false;releaseAnchor(anchor);anchor=null;handleId=null;recovery.visible=false;inputStates.clear();eventHeld.clear();armed=false;lastDiagnostic='';
@@ -343,7 +375,7 @@ export function installWallSetup(world, {onStatus = () => {}} = {}) {
     root.visible=true;
     root.position.set(0,WALL.centerY,-WALL.distance);
     root.rotation.set(0,0,0);
-    root.updateMatrixWorld(true);
+    layout();
   }
   world.onXRFrame(frame=>{
     const ref=world.xrReferenceSpace, current=world.xrSession;

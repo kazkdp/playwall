@@ -25,3 +25,6 @@ Working product specification / decision log (2026-12-03). Read before designing
 - SDK spatial features depend on device/browser/runtime permissions; no guarantee of anchor recovery or handover until measured.
 - Existing code uses direct WebXR plane detection and a Three.js Group named anchor, not a persistent XRAnchor; wall dimensions stored in localStorage. Reuse the interaction ideas, not necessarily the implementation.
 - GitHub Pages can host a built web app; new SDK uses a package/build workflow rather than single standalone HTML files. Preserve the existing published demos while developing separately.
+
+## Setup usability refinement (v0.3.3)
+Primary setup controls must be labelled, visually purposeful and accessible even if the wall is placed near the floor. Lock is centred; toolbar is raised if necessary without moving the wall. Wall remains upright during placement, Align wall optionally snaps to detected vertical geometry, and Face me changes yaw only. Keep manual placement available. Final visual style remains open.

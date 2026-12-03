@@ -17,3 +17,11 @@ export function pointInPolygon(x, z, polygon) {
   }
   return inside;
 }
+
+// Minimum floor-relative height of toolbar centre. Bottom row remains above .85m.
+export function setupControlY(wallCenterY) { return Math.max(0,.98-wallCenterY); }
+// Upright yaw facing the viewer. No translation and no dependence on room planes.
+export function facingYaw(wall, viewer) {
+  const x=viewer.x-wall.x,z=viewer.z-wall.z;
+  return Math.hypot(x,z)<.001?null:Math.atan2(x,z);
+}
