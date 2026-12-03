@@ -31,3 +31,6 @@ Desktop shows a noninteractive wall preview. Adult headset testing is required f
 In GitHub Settings → Pages, select GitHub Actions as the source. The Pages workflow builds on pushes to main and supports manual dispatch. Intended URL: https://kazkdp.github.io/playwall/ (not live until a successful deployment). Pull requests build but do not publish. Use development branches for experiments; promote only tested commits to main. The first committed build is a development baseline, not a stable release.
 
 No analytics, external accounts or private family details. No license decision has been made.
+
+## SDK interaction lab
+[Open the separate SDK interaction lab](https://kazkdp.github.io/playwall/interaction-lab/) after deployment. Existing wall remains at the original URL. Local runtime test: npm install; npx playwright install chromium; npm run test:browser. See docs/NEXT.md for status.

@@ -17,3 +17,6 @@ Read docs/PLAYWALL.md and docs/DEVELOPMENT.md before work.
 - Local agents: enable the official IWSDK reference/MCP workflow and Meta skills as described in docs/SDK.md. Do not claim they are installed or available in a GitHub-only chat.
 - Build small playable improvements. No repeated engine feasibility studies or arbitrary migration gates. Unity remains an alternative if a concrete, important IWSDK limitation cannot reasonably be resolved.
 - Keep docs/NEXT.md current on every meaningful change: what changed, exact test outcomes, known bugs, next task. Keep AGENTS.md canonical across agent tools. Never include personal data or secrets.
+
+## Interaction development rule
+- Preserve the last physically working version. Use actual IWSDK ECS grab/poke components before writing new input logic. Keep visual meshes separate from application state and SDK interaction targets. Do not call mocked-frame tests runtime verification. Use the isolated interaction lab and browser test when changing XR interactions; record actual pass/fail, and never claim physical success without owner test. Separate SDK interaction from wall constraints. Do not publish an experimental replacement over the current wall before owner confirms it.

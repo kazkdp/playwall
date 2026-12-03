@@ -7,7 +7,8 @@
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "test": "node --test"
+    "test": "node --test",
+    "test:browser": "node scripts/sdk-browser-test.mjs"
   },
   "dependencies": {
     "@iwsdk/core": "1.2.0",
@@ -17,7 +18,9 @@
     "three": "npm:super-three@0.185.0"
   },
   "devDependencies": {
-    "vite": "^7.1.4"
+    "vite": "^7.1.4",
+    "iwer": "2.9.1",
+    "playwright": "1.65.1"
   },
   "engines": {
     "node": ">=22.12.0"
