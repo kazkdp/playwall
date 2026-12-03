@@ -1,0 +1,22 @@
+import { World } from '@iwsdk/core';
+import projectOptions from 'virtual:iwsdk-project';
+import { WallSystem } from './wall/wall-system.js';
+
+const el = id => document.getElementById(id);
+const enter = el('enter'), status = el('status');
+
+async function start() {
+  const world = await World.create(el('scene'), projectOptions);
+  // The wall is always loaded. Games will register their own systems later.
+  world.registerSystem(WallSystem);
+
+  const supported = Boolean(await navigator.xr?.isSessionSupported('immersive-ar'));
+  enter.disabled = !supported;
+  status.textContent = supported ? 'Ready. Keep clear of the real wall and furniture.' : 'Open this page in Quest Browser for mixed reality.';
+  enter.addEventListener('click', async () => {
+    try { await world.launchXR(); }
+    catch (error) { status.textContent = 'Could not start mixed reality: ' + error.message; }
+  });
+  world.visibilityState.subscribe(value => { el('launch').hidden = value !== 'non-immersive'; });
+}
+start().catch(error => { console.error(error); status.textContent = 'Startup failed: ' + error.message; });

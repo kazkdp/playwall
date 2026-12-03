@@ -10,4 +10,4 @@ Adult setup in clear space. Do not touch a physical wall.
 
 ## Development
 
-Start with [AGENTS.md](AGENTS.md) and the [current handoff](docs/NEXT.md). Run `npm install`, `npm test`, and `npm run build`. The [development log](docs/DEVELOPMENT.md) records release decisions.
+Start with [AGENTS.md](AGENTS.md) and the [current handoff](docs/NEXT.md). Run `npm ci`, `npm test` and `npm run build`. `npm run dev` starts the IWSDK dev server with the IWER emulator. The [development log](docs/DEVELOPMENT.md) records release decisions.

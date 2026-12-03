@@ -74,3 +74,8 @@ No physical tests completed. The legacy repository remains unchanged by this ini
 - Owner asked to remove the extra test setups. Removed the interaction lab page, its Playwright/IWER browser test and workflow, and code no longer used by the live wall (setup-wall.js, create-wall.js, setup-input.js, config.js, style.css and their tests). Kept anchor storage and placement maths tests. All remain in Git history.
 - Added package-lock.json; CI uses npm ci and runs only for main and pull requests.
 - No change to src/main.js or wall behaviour. Old branches `development` and `dot/quest-wall-preview` are proposed for deletion once the owner agrees.
+
+## 0.4.0 — official IWSDK project structure (branch, awaiting owner approval)
+- Owner approved moving the wall onto Meta's structure with no visible change. Added iwsdk.config.json, an empty native scene, src/index.js, src/components.js, a WallControl component and WallSystem (ported from src/main.js unchanged in behaviour). Added @iwsdk/vite-plugin-dev and @iwsdk/cli 1.2.0; removed the hand-wired `?iwer` hook and iwer dependency, as the plugin injects IWER in development.
+- Checks: 7/7 unit tests, production build (13 MB, was 42 MB; no emulator or dev probe in output). IWER emulator run of old main vs this branch gave identical results for move, Width +, Turn +, Set Wall and Touch 2; screenshots match apart from IWER's dev overlay. Production page loads without errors. Not a headset test.
+- Not adopted without owner approval: @meta-quest/metavr (usage data) and @iwsdk/reference.
