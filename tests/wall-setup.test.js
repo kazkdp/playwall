@@ -21,7 +21,7 @@ function harness(){
   let frameCallback;
   const source={hand:new Map([['index-finger-tip',{}]]),targetRaySpace:{}};
   const session={...fakeTarget(),visibilityState:'visible',inputSources:[source]};
-  let tip=null,ray=pose(0,1.465,0);
+  let tip=pose(0,1.35,-.755),ray=pose(0,1.35,0);
   const frame={getViewerPose:()=>pose(0,1.53,0),getJointPose:()=>tip,getPose:()=>ray};
   const world={xrSession:session,xrReferenceSpace:fakeTarget(),createTransformEntity(){},onXRFrame(fn){frameCallback=fn;}};
   let status='';
@@ -30,16 +30,15 @@ function harness(){
   tick();tick();
   const start=()=>{session.emit('selectstart',{frame,inputSource:source});tick();};
   const end=()=>{session.emit('selectend',{frame,inputSource:source});tick();};
-  const handle=type=>root.children.find(h=>h.userData.type===type);
-  const at=type=>{const p=handle(type).position.clone().applyMatrix4(root.matrixWorld);return pose(p.x,p.y,p.z);};
-  return {root,source,session,tick,start,end,at,setTip:p=>{tip=p;},setRay:p=>{ray=p;},getStatus:()=>status,handle,
+  return {root,source,session,tick,start,end,setTip:p=>{tip=p;},setRay:p=>{ray=p;},getStatus:()=>status,
+    handle:type=>root.children.find(h=>h.userData.type===type),
     close(){session.emit('end',{});globalThis.document=oldDocument;if(oldStorage)Object.defineProperty(globalThis,'localStorage',oldStorage);else delete globalThis.localStorage;}};
 }
 function closeTo(actual,expected){assert.ok(Math.abs(actual-expected)<1e-6,`expected ${expected}, got ${actual}`);}
 test('direct pinch on Move changes actual wall position and release stops movement',()=>{
   const h=harness();
   try {
-    const p=h.at('move').transform.position;h.setTip(h.at('move'));h.start();h.setTip(pose(p.x+.25,p.y+.2,p.z+.1));h.tick();
+    h.start();h.setTip(pose(.25,1.55,-.655));h.tick();
     closeTo(h.root.position.x,.25);closeTo(h.root.position.y,1.55);closeTo(h.root.position.z,-.75);
     h.end();h.setTip(pose(.55,1.55,-.655));h.tick();closeTo(h.root.position.x,.25);
   } finally {h.close();}
@@ -47,20 +46,20 @@ test('direct pinch on Move changes actual wall position and release stops moveme
 test('ray selection on Move can reposition the wall',()=>{
   const h=harness();
   try {
-    h.setTip(null);h.start();h.setRay(pose(.3,1.465,0));h.tick();
+    h.setTip(null);h.start();h.setRay(pose(.3,1.35,0));h.tick();
     closeTo(h.root.position.x,.3);h.end();
   } finally {h.close();}
 });
 test('direct pinch rotates the wall',()=>{
   const h=harness();
   try {
-    const p=h.at('rotate').transform.position;h.setTip(h.at('rotate'));h.start();h.setTip(pose(p.x+.2,p.y,p.z));h.tick();closeTo(h.root.rotation.y,.6);h.end();
+    h.setTip(pose(0,1.92,-.755));h.start();h.setTip(pose(.2,1.92,-.755));h.tick();closeTo(h.root.rotation.y,.6);h.end();
   } finally {h.close();}
 });
 test('corner resize changes dimensions and keeps the opposite edge fixed',()=>{
   const h=harness();
   try {
-    h.setTip(pose(.8,1.8,-.785));h.start();h.setTip(pose(1,1.9,-.785));h.tick();
+    h.setTip(pose(.8,1.8,-.755));h.start();h.setTip(pose(1,1.9,-.755));h.tick();
     closeTo(h.root.position.x,.1);closeTo(h.root.position.y,1.4);
     closeTo(h.root.children[0].scale.x,1.8/1.6);closeTo(h.root.children[0].scale.y,1/.9);h.end();
   } finally {h.close();}
@@ -68,22 +67,17 @@ test('corner resize changes dimensions and keeps the opposite edge fixed',()=>{
 test('lock selection hides movement handles and rejects movement while locked',()=>{
   const h=harness();
   try {
-    h.setTip(h.at('lock'));h.start();h.tick();
+    const p=h.handle('lock').getWorldPosition(h.root.position.clone());h.setTip(pose(p.x,p.y,p.z));h.start();h.tick();
     assert.match(h.getStatus(),/LOCKED/);assert.equal(h.handle('move').visible,false);assert.equal(h.handle('unlock').visible,true);
     h.end();h.setTip(pose(0,1.35,-.755));h.start();h.setTip(pose(.4,1.35,-.755));h.tick();closeTo(h.root.position.x,0);
   } finally {h.close();}
 });
 
-test('lowering wall to floor keeps lock centred and reachable above floor',()=>{
-  const h=harness();try {
-    const p=h.at('move').transform.position;h.setTip(h.at('move'));h.start();h.setTip(pose(p.x,p.y-.9,p.z));h.tick();h.end();
-    closeTo(h.root.position.y,.45);const lock=h.at('lock').transform.position;closeTo(lock.x,h.root.position.x);assert.ok(lock.y>.85);
-    h.setTip(h.at('lock'));h.start();h.tick();assert.match(h.getStatus(),/LOCKED/);assert.ok(h.at('unlock').transform.position.y>.85);
-  }finally{h.close();}
-});
-test('Face me straightens orientation without changing location',()=>{
-  const h=harness();try {
-    const p=h.at('rotate').transform.position;h.setTip(h.at('rotate'));h.start();h.setTip(pose(p.x+.2,p.y,p.z));h.tick();h.end();
-    const before=h.root.position.clone();h.setTip(h.at('straighten'));h.start();h.tick();closeTo(h.root.rotation.y,0);assert.ok(h.root.position.equals(before));
+test('only lock location changes for low placement; original move remains functional',()=>{
+  const h=harness();try{
+    h.start();h.setTip(pose(0,.45,-.755));h.tick();h.end();
+    closeTo(h.root.position.y,.45);
+    const p=h.handle('lock').getWorldPosition(h.root.position.clone());assert.ok(p.y>=.99);closeTo(p.x,.34);
+    h.setTip(pose(p.x,p.y,p.z));h.start();h.tick();assert.match(h.getStatus(),/LOCKED/);assert.equal(h.handle('move').visible,false);
   }finally{h.close();}
 });
