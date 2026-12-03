@@ -2,7 +2,7 @@
 
 A hand-first mixed-reality arcade for Meta Quest. One wall, one application, many games.
 
-**Status: v0.1.0 — IWSDK launch and wall-rendering smoke test.** No production games, spatial anchors or placement controls yet. Not ready for child play.
+**Status: v0.2.0-dev — adult wall placement prototype.** Pinch or aim/select Move, Rotate, yellow corner handles or Snap. No production games, persistent anchors or lock yet. Not ready for child play.
 
 - [Product specification](docs/PLAYWALL.md)
 - [Development rules](AGENTS.md)
@@ -22,7 +22,7 @@ npm run build
 npm run preview
 ```
 
-Desktop shows a simple noninteractive wall preview. On a supported headset select Enter mixed reality. A fresh session is needed on reload; game switching will not require a new session once implemented. WebXR requires HTTPS or localhost and a user gesture.
+Desktop shows a noninteractive wall preview. Adult headset testing is required for setup controls. On a supported headset select Enter mixed reality. A fresh session is needed on reload; game switching will not require a new session once implemented. WebXR requires HTTPS or localhost and a user gesture.
 
 ## Publishing
 

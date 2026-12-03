@@ -5,4 +5,4 @@ test('default wall uses positive finite metre dimensions', () => assert.equal(va
 test('rejects invalid dimensions', () => {
   for (const width of [0, -1, Infinity, NaN, '1']) assert.equal(validateWall({...WALL, width}), false);
 });
-test('version is a semantic version', () => assert.match(VERSION, /^\d+\.\d+\.\d+$/));
+test('version is a semantic version', () => assert.match(VERSION, /^\d+\.\d+\.\d+(?:-dev)?$/));

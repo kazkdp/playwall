@@ -1,6 +1,6 @@
 import './style.css';
 import { World, SessionMode, ReferenceSpaceType } from '@iwsdk/core';
-import { createWall } from './wall/create-wall.js';
+import { installWallSetup } from './wall/setup-wall.js';
 
 const container = document.getElementById('scene-container');
 const status = document.getElementById('status');
@@ -18,21 +18,19 @@ async function start() {
     features: { locomotion: false, grabbing: false, physics: false, sceneUnderstanding: { showWireFrame: false } },
     render: { camera: { position: [0, 1.35, 0.6], lookAt: [0, 1.35, -1.6] } },
   });
-  const wall = createWall();
-  world.createTransformEntity(wall);
+  installWallSetup(world);
   let supported = false;
   try { supported = Boolean(await navigator.xr?.isSessionSupported('immersive-ar')); }
   catch (error) { console.warn('AR support check failed', error); }
-  status.textContent = supported ? 'Ready. Enter mixed reality to test the SDK.' : 'Desktop preview. Mixed reality is not available in this browser.';
+  status.textContent = supported ? 'Ready for adult wall setup testing.' : 'Desktop preview. Mixed reality is not available in this browser.';
   enter.disabled = !supported;
-  // SDK owns the XR session. Never start a parallel renderer or session.
   enter.addEventListener('click', () => {
     try { world.launchXR(); status.textContent = 'Requesting mixed reality. Accept any headset prompts; retry if it does not start.'; }
     catch (error) { status.textContent = 'XR launch error: ' + String(error); }
   });
   world.visibilityState.subscribe(value => {
     launch.hidden = value !== 'non-immersive';
-    if (!launch.hidden && supported) status.textContent = 'Ready. Enter mixed reality to test the SDK.';
+    if (!launch.hidden && supported) status.textContent = 'Ready for adult wall setup testing.';
   });
 }
 start().catch(error => {

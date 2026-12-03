@@ -19,3 +19,11 @@ Initial repository scaffold. Meta IWSDK core with the Three.js alias recommended
 0.7+: first two real games and wall-originating room experience.
 
 No physical tests completed. The legacy repository remains unchanged by this initialization.
+
+## v0.2.0-dev — adult wall setup (development branch)
+- v0.1 CI install, three unit tests and build passed; original deployment failed (Pages disabled), deployment retry succeeded after owner enabled Pages. Quest launch unverified.
+- Add upright wall placed relative to first valid headset pose, green Move, blue Rotate, four yellow corner resize handles and optional purple Snap. Direct hand pinch or target-ray select uses native WebXR events within the SDK session; this is a small placement-specific adapter, not a second XR runtime.
+- Opposite corner remains fixed during resize; provisional width 0.6–2.8 m and height 0.4–1.8 m. Snap selects a nearby detected vertical plane whose polygon contains the projected centre, with provisional 0.15 m offset; free placement remains available. Red snap means no suitable plane. Offset, handles and limits are not final.
+- No persistent anchor, locked state, full controller UX or games. Do not hand to a child. Adult physical testing needed. Tracking-space reset hides wall; exit and re-enter to set up again.
+- CI runs on development pushes; only main deploys. Keep v0.1 published until v0.2 build is checked and ready for adult testing.
+- Test: enter AR, pinch each handle (direct and ray), adjust independently, verify fixed corner, release, check rotation and free movement in clear space, snap with and without room permissions; confirm no jump on grip and no manipulation after release or tracking loss. Test session restart. Report failures before expanding scope.
