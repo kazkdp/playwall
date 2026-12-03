@@ -5,7 +5,7 @@ Live Quest URL: https://kazkdp.github.io/playwall/ (Quest Browser, look for **Pl
 Lead agent: Claude (from 2026-12-03). Earlier rebuild work was done with ChatGPT/Codex.
 
 ## Current state
-- Wall 01 only: pinch the green handle to move; tap Width/Height/Turn/Face Me; tap **Set Wall** to lock; hold **Hold to Edit** for five seconds to unlock. Three TOUCH pads appear when locked.
+- Wall 01 only (0.5.0, direct manipulation): pinch any frame edge and drag to move (wall stays upright and turns to face the viewer); pinch a yellow corner and drag to resize with the opposite corner fixed; press **Set Wall** in the middle to lock; hold **Hold to Edit** for five seconds to unlock. Three TOUCH pads appear when locked. Buttons have a visible push (cap sinks ~2 cm) and a short synthesized click.
 - Official IWSDK project structure (0.4.0): `iwsdk.config.json` holds XR and world settings, `src/index.js` creates the World and registers systems, `src/components.js` lists components. The wall is `WallSystem` (`src/wall/wall-system.js`); each wall button is an entity with a `WallControl` component plus IWSDK `OneHandGrabbable` or `PokeInteractable` and `RayInteractable`. Wall entities are persistent so future game levels do not remove them. `src/wall/wall-anchor.js` saves the spatial anchor; `src/wall/placement-math.js` holds size limits and Face Me.
 - Adding a game (planned): its own components and systems, registered from `src/index.js`, creating non-persistent entities and cleaning up on exit. The wall system stays untouched.
 - Tests: `npm test` (unit tests for anchor storage and placement maths) and `npm run build`. CI runs both on pull requests and on main; only main deploys to GitHub Pages.
