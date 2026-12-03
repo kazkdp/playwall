@@ -15,6 +15,10 @@ jobs:
         with:
           node-version: '22'
       - run: npm install
+      - name: Record resolved SDK and Three.js versions
+        run: |
+          node -p "'Meta IWSDK core: ' + require('./node_modules/@iwsdk/core/package.json').version"
+          node -p "'Three.js runtime: ' + require('./node_modules/three/package.json').version"
       - run: npm test
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3

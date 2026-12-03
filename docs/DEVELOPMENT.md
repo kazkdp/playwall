@@ -27,3 +27,9 @@ No physical tests completed. The legacy repository remains unchanged by this ini
 - No persistent anchor, locked state, full controller UX or games. Do not hand to a child. Adult physical testing needed. Tracking-space reset hides wall; exit and re-enter to set up again.
 - CI runs on development pushes; only main deploys. Keep v0.1 published until v0.2 build is checked and ready for adult testing.
 - Test: enter AR, pinch each handle (direct and ray), adjust independently, verify fixed corner, release, check rotation and free movement in clear space, snap with and without room permissions; confirm no jump on grip and no manipulation after release or tracking loss. Test session restart. Report failures before expanding scope.
+
+### v0.2 adult-test publication (2026-12-03)
+- Development CI run 47135726314 passed: npm install, all 9 unit tests and production build. No headset validation yet.
+- Owner requested v0.2 on the same Quest URL; promote the tested development prototype to main for adult testing, not a production release.
+- CI now prints resolved SDK and Three.js runtime versions; dependency declaration is @iwsdk/core ^1.0.0 and the Three.js alias super-three 0.185.0. Exact dependency locking remains future work.
+- Main publishing and live runtime still need verification after this commit. The previous v0.1 baseline remains in Git history at 0329f329acee0bc3680eb7861d2595d89cc5fe79.
