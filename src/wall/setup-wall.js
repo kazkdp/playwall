@@ -177,7 +177,7 @@ export function installWallSetup(world, {onStatus = () => {}} = {}) {
     if(blocked || !placed || drag || hold || !reference || !root.visible || !['setup','locked'].includes(mode)) return;
     const hit=selectHandle(e.frame,e.inputSource);
     if(!hit) return;
-    const {h,point,mode,distance}=hit;
+    const {h,point,mode:interactionMode,distance}=hit;
     if(h===lock && mode==='setup') {requestLock=true;setMode('saving','Locking wall...');return;}
     if(h===unlock && mode==='locked') {hold={source:e.inputSource,start:performance.now()};return;}
     if(mode!=='setup') return;
@@ -190,7 +190,7 @@ export function installWallSetup(world, {onStatus = () => {}} = {}) {
     const normal=FRONT.clone().transformDirection(initialMatrix);
     const plane=new Plane().setFromNormalAndCoplanarPoint(normal,root.position);
     const {sx,sy,type}=h.userData;
-    drag={source:e.inputSource,h,type,mode,distance,point:point.clone(),initialMatrix,inverse,plane,position:root.position.clone(),yaw:root.rotation.y,
+    drag={source:e.inputSource,h,type,mode:interactionMode,distance,point:point.clone(),initialMatrix,inverse,plane,position:root.position.clone(),yaw:root.rotation.y,
       fixed:{x:-sx*width/2,y:-sy*height/2},sx,sy,
       // Offset prevents the wall jumping to the pointer's exact position.
       offset:point.clone().applyMatrix4(inverse).sub(h.position)};
