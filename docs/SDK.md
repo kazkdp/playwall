@@ -1,68 +1,39 @@
 # IWSDK reference and working agreement
 
-Last checked 2026-12-03. This is a navigation map, not a replacement for official documentation or installed API types.
+Last checked 2026-12-04. A map to the official SDK and the few places PlayWall does its own thing. Check the installed types and docs before relying on it.
 
-## Versions
-GitHub Actions run 47157059685 resolved @iwsdk/core 1.2.0 and super-three 0.185.0; 9 unit tests, production build and Pages deployment passed. Runtime on physical Quest has not yet been verified. Core is now pinned to 1.2.0; generate and commit package-lock.json using npm on the host, then switch CI to npm ci. Official repository main reports 1.2.0 too. Public web search indexes may lag npm; verify via npm view @iwsdk/core dist-tags --json and npm ls before deciding an upgrade. Do not infer current release from a cached docs header.
+## Version
+@iwsdk/core 1.2.0 (pinned, with super-three 0.185.0), plus @iwsdk/cli and @iwsdk/vite-plugin-dev 1.2.0. package-lock.json is committed and CI uses `npm ci`. Upgrade deliberately: read the release notes, bump the matching packages together, run tests, build and an emulator check, then ask Kas to test on Quest. Check the current release with `npm view @iwsdk/core dist-tags --json`.
 
-## Authoritative references
-- Overview and current docs: https://developers.meta.com/vr/documentation/iwsdk/guides/overview/
-- SDK guides, concepts, API and examples: https://iwsdk.dev/
-- Runtime and reference implementations: https://github.com/meta/immersive-web-sdk
-- Official project setup: https://iwsdk.dev/guides/01-project-setup.html
-- Managed AI development: https://iwsdk.dev/ai/getting-started.html
-- MCP tool reference: https://iwsdk.dev/ai/mcp-tools.html
-- AI workflows: https://iwsdk.dev/ai/workflows.html
-- Official Meta agent skills: https://github.com/meta-quest/agentic-tools
-- WebXR skill: https://github.com/meta-quest/agentic-tools/tree/main/skills/hz-iwsdk-webxr
-- Packaging skill (later): https://github.com/meta-quest/agentic-tools/tree/main/skills/hz-store-pwa
+## Official references
+- Docs, guides, API and examples: https://iwsdk.dev/ and https://developers.meta.com/vr/documentation/iwsdk/guides/overview/
+- Source: https://github.com/meta/immersive-web-sdk
+- AI workflows and MCP tools: https://iwsdk.dev/ai/getting-started.html, https://iwsdk.dev/ai/mcp-tools.html
+- Meta agent skills: https://github.com/meta-quest/agentic-tools (hz-iwsdk-webxr; hz-store-pwa only when packaging)
+- Agent guidance shipped with the installed SDK: node_modules/@iwsdk/core/dist/agent-guidance
 
-## Feature map (documented capabilities; not claims of PlayWall implementation)
-| Requirement | SDK path to investigate first | PlayWall-specific work |
-|---|---|---|
-| XR session, passthrough | World.create, XR options, SDK input | One continuous MR app |
-| Touch/menu | poke and spatial UI examples, UIKitML | Accessible game tiles/navigation |
-| Move/rotate/grab | grab example, input and grab systems | Upright wall constraints, deliberate setup |
-| Resize | grab/transform systems | Independent width and height, opposite corner fixed |
-| Snap | scene-understanding and environment-raycast examples, XRPlane | Adult-selected placement, fallback |
-| Persistence | anchors and scene understanding; verify persistent-handle APIs on device | save wall dimensions/pose metadata, recovery |
-| Physics/throw | Havok physics, grab examples | Bubble tools, targets, game rules |
-| Occlusion | depth-occlusion example, feature flags | Room-aware creatures and effects |
-| Models/animation | asset manager, Three.js glTF animation | original portable art and character behavior |
-| Audio | audio example, SDK audio system | reusable cues and music |
-| Testing | IWER, managed browser, runtime and reference MCP | actual game assertions and physical checks |
+## What PlayWall uses from the SDK
+| Need | SDK piece |
+|---|---|
+| Project, world, XR session | `iwsdk.config.json`, `virtual:iwsdk-project`, `World.create`, `defineComponents`, `createSystem` (same layout as `npx @iwsdk/create@1.2.0 --target ar`) |
+| Lighting | Native scene `public/scenes/wall.iwsdk.scene.json`: IBLGradient + HemisphereLight (without them MeshStandardMaterial renders black) |
+| Wall frame and corner dragging | OneHandGrabbable + RayInteractable, `Grabbed`/`Hovered` tags |
+| Buttons and game hexes | PokeInteractable + RayInteractable, `Pressed`/`Hovered` tags |
+| Fingertips in games | `this.player.indexTipSpaces.left/right`, gated by `this.input.xr.getPrimaryInputSource(side)` |
+| Hands in games (pick up, throw, wipe) | `this.player.gripSpaces.left/right` and `this.input.xr.getSelectState(side)` (covers pinch and trigger) |
+| Emulator | `@iwsdk/vite-plugin-dev` injects IWER in dev only (`injectOnBuild: false`) |
 
-The current v0.2 uses a placement-specific raw WebXR adapter within World. Before adding more interactions, compare it with the SDK grab/poke patterns and reuse SDK components where they fit; preserve custom corner geometry where needed.
+For later: physics (throwing), depth occlusion and scene understanding (creatures in the room), the asset manager (glTF models), the audio system. Check the official examples first.
 
-## Local AI setup (next actionable task, not installed in this chat)
-Use Node 22 LTS, Git and a local clone. Compare current project with a temporary official scaffold generated by npm create @iwsdk@latest; do not overwrite PlayWall. Use matching published versions of @iwsdk/cli, @iwsdk/vite-plugin-dev and optionally @iwsdk/reference. Verify with npm view first and inspect the installed version's guidance. Configure the managed Vite plugin and project manifest following that release's official example; ensure emulation and development tools are excluded from production Quest builds. Commit lockfile and test before publishing.
+## Custom code, and why
+- **Wall anchor** (`src/wall/wall-system.js`, `src/wall/wall-anchor.js`): native WebXR `createAnchor`, `requestPersistentHandle` and `restorePersistentAnchor` through the SDK's own session, frame and reference space. The SDK's shared XRAnchor quietly makes a new anchor if restoring fails, but a locked wall must never move by itself, so it fails closed instead. Revisit if the SDK adds an explicit restore status.
+- **Throw! ball flight** (`src/games/throw.js`): a few lines of gravity and an aim helper ported from vrtest, instead of turning on SDK physics for one floaty ball. Revisit if a game needs real collisions.
+- **Game touches** (`src/play/play-system.js`): the SDK's fingertip spaces converted to wall coordinates and hit-tested against game objects (balloons, bugs, the ball), which are free positions on the wall rather than entities.
+- **Sound** (`src/games/kit.js`): a tiny WebAudio synth, so there are no audio files or network calls.
 
-Official current adapter commands (once CLI is installed):
-- npx iwsdk adapter sync --tools codex
-- npx iwsdk adapter status
-- npx iwsdk reference warmup (if reference package installed)
-- npx iwsdk dev up --ai-mode agent
-- npx iwsdk dev status
-- npx iwsdk mcp inspect --tool scene_render_file
-Use actual CLI help if commands differ in installed version. Reference warmup may download a model/corpus; defer if storage or performance is an issue. Agent skills can be installed via official Meta plugin, or selectively with npx skills add meta-quest/agentic-tools --skill hz-iwsdk-webxr (verify CLI help first). Prefer hz-quest-verify-first and hz-iwsdk-webxr; add hz-store-pwa only when packaging. Meta's Codex plugin docs: codex plugin marketplace add meta-quest/agentic-tools; codex plugin install meta-vr. These are local setup steps requiring user/tool permissions, not part of the production runtime. GitHub-only chat can read source/docs and edit files, but cannot access the local MCP runtime by default.
+## Not installed (needs Kas's OK)
+- `@meta-quest/metavr`: Meta SDK licence and it collects usage data. The dev plugin skips telemetry without it.
+- `@iwsdk/reference`: large local corpus.
 
-## Upgrade habit
-When starting a feature, use current installed docs/types/examples before implementing it. When upgrading, review official changes, pin compatible versions, commit resolved dependencies, build and smoke-test in emulator and on Quest as relevant. Do not upgrade automatically during an unrelated game change. Document only material decisions and new capabilities in this file or the development log.
-
-### v0.3 anchor decision
-Reviewed https://github.com/meta/immersive-web-sdk/blob/main/packages/core/src/scene-understanding/scene-understanding-system.ts and https://github.com/meta/immersive-web-sdk/blob/main/docs/guides/11-scene-understanding.md. The built-in shared XRAnchor component auto-creates a new origin anchor if restoration fails; its public attached flag does not establish original anchor restoration or current pose validity. For the wall only use native anchor APIs through world.onXRFrame / world.xrSession / world.xrReferenceSpace, avoiding auto-relocation and keeping existing SDK scene understanding. Revisit if SDK adds explicit restore and tracking status. No new XR session or custom tracking engine.
-
-### v0.3.2 setup input
-Use world.input.xr.getPrimaryInputSource and getSelectState where available. Official XRInputManager handles trackedSources and inputSources duplicate hand entries. For near setup only, fallback to live joint distance with hysteresis, inspired by working legacy Power Wall, because native event-only setup failed in Quest. Use current SDK-owned frame; no parallel renderer. Prefer official SDK poke/grab for gameplay. Reference: https://github.com/meta/immersive-web-sdk/blob/main/packages/xr-input/src/xr-input-manager.ts .
-
-### SDK interaction lab (removed 2026-12-03)
-The separate interaction lab page and its Playwright/IWER CI test were removed at the owner's request to keep one build and one test path. Their findings still apply: enable features.grabbing, use exactly one grabbing component per entity, add RayInteractable as documented, use PokeInteractable for finger presses, and let the SDK manage Grabbed/Pressed/Hovered. Wall 01 on main uses these components. See Git history (a5760be) for the old lab.
-
-### Official agent guidance in the installed SDK
-@iwsdk/core 1.2.0 ships agent guidance and skills in node_modules/@iwsdk/core/dist/agent-guidance (AGENTS.md, ECS API rules, grab/ray/ui/debug skills). It says hand-added projects should run `npx @iwsdk/create@latest . --yes --target ar` to add iwsdk.config.json and the managed project entry, and that Three.js should be imported from @iwsdk/core. Read it before restructuring.
-
-### Fingertip input for games (0.6.0)
-Game hexes use PokeInteractable/RayInteractable. In-game touches (a balloon, a bug, the ball) are free positions on the wall, not entities, so PlaySystem reads `this.player.indexTipSpaces.left/right` (XROrigin) for hands, gated by `this.input.xr.getPrimaryInputSource(side)`, and converts them into wall coordinates. No custom XR input or session code.
-
-### Official project structure adopted (0.4.0, 2026-12-03)
-Compared with a fresh `npx @iwsdk/create@1.2.0 --target ar --language js` scaffold and adopted its structure: `iwsdk.config.json` + empty native scene, `virtual:iwsdk-project` passed to World.create, `defineComponents` in src/components.js, `createSystem` for the wall, `@iwsdk/vite-plugin-dev` + `@iwsdk/cli` 1.2.0 (MIT). WallSystem runs at default priority 0, after the SDK input/grab systems, matching the old world.onXRFrame order. Not adopted: `@meta-quest/metavr` (Meta SDK licence, collects usage data; the dev plugin skips telemetry when it is absent) and `@iwsdk/reference` (large local corpus) — both need owner approval first. The scaffold's sample robot, panels and stock assets were not copied. `dev.emulator.injectOnBuild` is false, so production builds contain no emulator; verified by building and loading dist. Emulator comparison old vs new: identical move, width, turn, lock and touch results.
+## Local agent setup (optional)
+On a local machine: `npx iwsdk adapter sync --tools codex`, `npx iwsdk dev up --ai-mode agent`, `npx iwsdk dev status`. Check the CLI help first. In the Claude cloud container `npm run dev` cannot download its managed Chromium, so run plain Vite (`npm run dev:runtime`) and drive the preinstalled Chromium with Playwright; see docs/NEXT.md.

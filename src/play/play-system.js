@@ -1,6 +1,7 @@
-// What the locked wall does: a honeycomb of hexes, some of which start a game
-// when pressed. The game then fills the wall; a small home hex in the bottom
-// right corner (press and hold) brings the honeycomb back.
+// What the locked wall does: a flat honeycomb pattern with raised, glowing game
+// hexes. Pressing one starts its game, which fills the wall. During a game a
+// home hex sits just below the middle of the wall; hold it for a second to
+// bring the honeycomb back. Only things that can be pressed stand out.
 // Ownership: WallSystem owns placement and lock state (Wall component). This
 // system owns the honeycomb and the running game, and the running game owns
 // everything inside its own group, which is freed when it ends.
@@ -9,7 +10,7 @@
 // to their ray origin in the SDK), converted into wall coordinates here.
 import {
   createSystem, PokeInteractable, RayInteractable, Pressed, Hovered,
-  Group, Mesh, CylinderGeometry, MeshBasicMaterial, MeshStandardMaterial, CircleGeometry, RingGeometry,
+  Group, Mesh, CylinderGeometry, MeshBasicMaterial, MeshStandardMaterial, CircleGeometry, RingGeometry, PlaneGeometry,
   Matrix4, Vector3, Color, AdditiveBlending,
 } from '@iwsdk/core';
 import { Wall } from '../wall/wall-state.js';
@@ -19,7 +20,6 @@ import { GAMES } from '../games/index.js';
 
 const FACE_Z = .018;          // front of the wall panel
 const HOLD_HOME = 1.0;        // seconds to hold the home hex
-const DORMANT = [0xf4efe6, 0xe9e4f2, 0xe2eef0, 0xf2e6e6, 0xe8f0e2];
 
 function hexMesh(r, depth, material) {
   const geo = new CylinderGeometry(r, r, depth, 6).rotateX(Math.PI / 2).rotateZ(Math.PI / 6 * 0); // pointy top
@@ -37,27 +37,30 @@ export class PlaySystem extends createSystem({
     this.honeyEntity = world.createTransformEntity(this.honey, { parent: this.rootEntity, persistent: true });
     this.stage = new Group(); this.stage.position.z = FACE_Z; this.root.add(this.stage);
     this.layoutKey = '';
-    this.cells = [];          // dormant + game hexes in the honeycomb
+    this.cells = [];          // game hexes, for the ripple animation
+    this.pattern = null;      // flat honeycomb drawn on the wall (not pressable)
     this.gameHexes = [];      // {entity, mesh, cap, glow, game, cell, wasPressed, push}
     this.current = null;      // running game {def, group, fx, inst}
     this.phase = 'menu';      // menu | closing | playing | opening
     this.phaseT = 0; this.launch = null;
     this.inv = new Matrix4(); this.tip = new Vector3();
     this.last = { left: null, right: null };
-    this.touches = [];
+    this.touches = []; this.hands = []; this.lastGrip = { left: null, right: null };
     this.home = this.makeHome();
     this.time = 0;
     if (import.meta.env.DEV) window.__play = () => ({
       phase: this.phase, game: this.current?.def.id ?? null, hexes: this.gameHexes.map(h => ({ id: h.game.id, position: h.mesh.getWorldPosition(new Vector3()).toArray(), visible: h.mesh.visible })),
       home: { position: this.home.mesh.getWorldPosition(new Vector3()).toArray(), visible: this.home.mesh.visible, hold: this.home.hold },
-      state: this.current?.inst?.state ?? null, touches: this.touches,
+      state: this.current?.inst?.state ?? null, touches: this.touches, hands: this.hands,
     });
     // Dev only: world position of the first thing to hit in the running game.
     if (import.meta.env.DEV) window.__playTarget = () => {
       const i = this.current?.inst; if (!i) return null;
-      const t = i.balloons?.find(b => b.state === 'float') ?? i.bugs?.[0] ?? (i.state.x !== undefined ? i.state : null);
+      const t = i.balloons?.find(b => b.state === 'float') ?? i.bugs?.[0] ?? i.meteors?.[0] ?? i.pads?.find(p => !p.dead)?.s
+        ?? i.targets?.[0] ?? (i.state.x !== undefined ? i.state : null);
       return t ? this.stage.localToWorld(new Vector3(t.x, t.y, .01)).toArray() : null;
     };
+    if (import.meta.env.DEV) window.__playLocal = (x, y, z) => this.stage.localToWorld(new Vector3(x, y, z)).toArray();
   }
 
   makeHome() {
@@ -69,10 +72,12 @@ export class PlaySystem extends createSystem({
     icon.position.z = .016;
     const ring = new Mesh(new RingGeometry(.78, .95, 6, 1, 0, Math.PI * 2), new MeshBasicMaterial({ color: 0xffb74d, transparent: true, toneMapped: false }));
     ring.position.z = .017; ring.rotation.z = Math.PI / 2;
-    mesh.add(base, icon, ring);
+    const glow = hexMesh(1.14, .004, new MeshBasicMaterial({ color: 0xffb74d, transparent: true, opacity: .45, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
+    glow.position.z = -.014;
+    mesh.add(glow, base, icon, ring);
     const entity = this.world.createTransformEntity(mesh, { parent: this.rootEntity, persistent: true }).addComponent(PokeInteractable).addComponent(RayInteractable);
     mesh.visible = false;
-    return { mesh, entity, ring, hold: 0 };
+    return { mesh, entity, ring, glow, hold: 0 };
   }
 
   // Rebuild the honeycomb when the wall size changes.
@@ -81,20 +86,33 @@ export class PlaySystem extends createSystem({
     if (key === this.layoutKey) return;
     this.layoutKey = key;
     for (const h of this.gameHexes) h.entity.dispose();
-    for (const c of this.cells) if (c.mesh.parent === this.honey) { this.honey.remove(c.mesh); disposeTree(c.mesh); }
+    if (this.pattern) { this.honey.remove(this.pattern); disposeTree(this.pattern); }
     this.cells = []; this.gameHexes = [];
     const { cells, radius } = hexLayout(width, height);
     this.radius = radius;
+    this.pattern = this.honeyPattern(width, height, cells);
+    this.honey.add(this.pattern);
     const picks = pickGameCells(cells, GAMES.length);
-    cells.forEach((cell, i) => {
-      const gi = picks.indexOf(cell);
-      if (gi >= 0) { this.gameHexes.push(this.gameHex(cell, GAMES[gi])); return; }
-      const m = hexMesh(cell.r, .02, new MeshStandardMaterial({ color: DORMANT[i % DORMANT.length], roughness: .85 }));
-      m.position.set(cell.x, cell.y, FACE_Z + .01);
-      this.honey.add(m); this.cells.push({ mesh: m, cell, delay: 0 });
-    });
+    picks.forEach((cell, i) => this.gameHexes.push(this.gameHex(cell, GAMES[i])));
     const hc = homeCell(width, height, radius);
-    this.home.mesh.scale.setScalar(hc.r); this.home.mesh.position.set(hc.x, hc.y, FACE_Z + .02);
+    this.home.mesh.scale.set(hc.r, hc.r, 1); this.home.mesh.position.set(hc.x, hc.y, FACE_Z + .02);
+  }
+
+  // The honeycomb as a flat, faint pattern on the wall face, so the hexes that
+  // do nothing never look like buttons.
+  honeyPattern(width, height, cells) {
+    const px = 1024 / width;
+    const tex = canvasTex(1024, Math.round(height * px), (g, w, h) => {
+      g.lineWidth = 3; g.strokeStyle = 'rgba(214,246,240,.16)'; g.fillStyle = 'rgba(214,246,240,.045)';
+      for (const c of cells) {
+        g.beginPath();
+        for (let k = 0; k < 6; k++) { const a = Math.PI / 2 + k * Math.PI / 3; g.lineTo(w / 2 + (c.x + Math.cos(a) * c.r) * px, h / 2 - (c.y + Math.sin(a) * c.r) * px); }
+        g.closePath(); g.fill(); g.stroke();
+      }
+    });
+    const m = new Mesh(new PlaneGeometry(width, height), new MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }));
+    m.position.z = FACE_Z + .001;
+    return m;
   }
 
   gameHex(cell, game) {
@@ -113,21 +131,28 @@ export class PlaySystem extends createSystem({
     return hex;
   }
 
-  // Fingertips in wall coordinates, relative to the wall face.
+  // Fingertips (touches) and hands (grip point + pinch/trigger state from the
+  // SDK's select state) in wall coordinates, relative to the wall face.
   readTouches(width, height, dt) {
-    this.touches.length = 0;
+    this.touches.length = 0; this.hands.length = 0;
     this.inv.copy(this.stage.matrixWorld).invert();
     for (const side of ['left', 'right']) {
       const source = this.input?.xr?.getPrimaryInputSource?.(side);
       const adapter = this.input?.xr?.visualAdapters?.[side]?.value;
       const tracked = source && (!adapter?.visual || adapter.visual.model?.visible !== false);
-      if (!tracked) { this.last[side] = null; continue; }
+      if (!tracked) { this.last[side] = null; this.lastGrip[side] = null; continue; }
       this.player.indexTipSpaces[side].getWorldPosition(this.tip).applyMatrix4(this.inv);
       const prev = this.last[side];
       const speed = prev && dt > 0 ? Math.hypot(this.tip.x - prev.x, this.tip.y - prev.y, this.tip.z - prev.z) / dt : 0;
       this.last[side] = this.tip.clone();
       this.touches.push({ id: side, x: this.tip.x, y: this.tip.y, d: this.tip.z, speed,
         inArea: Math.abs(this.tip.x) < width / 2 + .02 && Math.abs(this.tip.y) < height / 2 + .02 && this.tip.z > -.08 });
+      this.player.gripSpaces[side].getWorldPosition(this.tip).applyMatrix4(this.inv);
+      const gp = this.lastGrip[side];
+      const gs = gp && dt > 0 ? Math.hypot(this.tip.x - gp.x, this.tip.y - gp.y, this.tip.z - gp.z) / dt : 0;
+      this.lastGrip[side] = this.tip.clone();
+      const sel = this.input?.xr?.getSelectState?.(side) ?? {};
+      this.hands.push({ id: side, x: this.tip.x, y: this.tip.y, z: this.tip.z, speed: gs, start: !!sel.start, active: !!sel.active, end: !!sel.end });
     }
   }
 
@@ -162,6 +187,7 @@ export class PlaySystem extends createSystem({
     const panel = wallEntity.object3D;
     this.root.position.copy(panel.position); this.root.quaternion.copy(panel.quaternion);
     this.root.visible = locked && active;
+    wallEntity.setValue(Wall, 'playing', locked && this.phase !== 'menu');
     if (!locked) {
       // Unlocking for setup ends any game and resets to the honeycomb.
       if (this.current || this.phase !== 'menu') { this.endGame(); this.phase = 'menu'; this.phaseT = 0; }
@@ -189,6 +215,10 @@ export class PlaySystem extends createSystem({
       c.mesh.visible = k > .001 && showMenu;
       c.mesh.scale.setScalar(Math.max(.001, k));
     }
+    if (this.pattern) {
+      const k = this.phase === 'menu' ? 1 : this.phase === 'closing' ? 1 - clamp01(this.phaseT / .35) : this.phase === 'opening' ? clamp01(this.phaseT / .45) : 0;
+      this.pattern.visible = k > .001; this.pattern.material.opacity = k;
+    }
     if (this.phase === 'closing' && this.phaseT > .25 + .6 * .5 * 1.2) {
       this.createGame(this.launch.game, width, height); this.phase = 'playing'; this.phaseT = 0; this.home.hold = 0;
     }
@@ -209,6 +239,7 @@ export class PlaySystem extends createSystem({
     this.home.mesh.visible = playing;
     if (playing) {
       const down = this.home.entity.hasComponent(Pressed);
+      this.home.glow.material.opacity = .3 + .15 * Math.sin(this.time * 2.4) + (down ? .3 : 0);
       this.home.hold = down ? this.home.hold + dt : Math.max(0, this.home.hold - dt * 3);
       const fill = Math.round(clamp01(this.home.hold / HOLD_HOME) * 60);
       if (fill !== this.home.fill) {
@@ -218,10 +249,10 @@ export class PlaySystem extends createSystem({
       }
       if (this.home.hold >= HOLD_HOME) { this.home.hold = 0; this.goHome(); }
       else if (this.current) {
-        // Fingers on the home hex don't play the game underneath it.
+        // The home hex sits below the play area; a finger on it never plays the game.
         const hc = this.home.mesh.position, r = this.home.mesh.scale.x;
         const touches = this.touches.filter(t => Math.hypot(t.x - hc.x, t.y - hc.y) > r * 1.1);
-        this.current.inst.update(dt, this.time, touches);
+        this.current.inst.update(dt, this.time, touches, this.hands);
         this.current.fx.update(dt);
       }
     }

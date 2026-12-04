@@ -1,30 +1,28 @@
-# Super Simple Games — PlayWall
-Working product specification / decision log (2026-12-03). Read before designing or implementing the next PlayWall. This describes the new product, not requirements to retrofit the legacy experiments.
+# PlayWall product spec
 
-## Agreed direction
-- Fun first. Entertainment for everyone; accessible by design, not a therapy or disability-specific product. Simple controls must not mean shallow gameplay. Rich animations, satisfying feedback, variety and thoughtful levels are encouraged.
-- Focus exclusively on PlayWall for now. Tabletop and independent room-scale games are deferred. Super Simple Games and PlayWall are working names.
-- One continuous mixed-reality (AR/passthrough) experience. The wall is the home, game selector, stage and origin of every game. The player never leaves the application or learns another menu system. Switch freely between games with clear, consistent direct-touch controls. No prerequisite games, mandatory grinding, crafting, inventories or complicated progression systems.
-- Hand tracking first; core play must work without controllers. Controllers may be optional. Adult configures position, orientation, dimensions and play space, locks wall, then hands headset to player. Wall cannot move in player mode. Adult chooses placement with regard to player abilities and surroundings; passthrough stays visible by default, and avoid rewarding forceful strikes. A deliberate ~5-second hold to unlock setup is a proposal, not a finalized lock design.
-- Games may live on the surface, protrude from it, or extend into the room. They must originate from the wall naturally and return seamlessly to it. Example: Fluffkin Catch inspired by First Encounters; bubble tool appears from wall, creatures emerge from its portals, gameplay ends and returns to wall. Controller-free interaction must be supported.
-- Existing vrtest HTML games are proofs of concept and reference material, not production games to preserve feature-for-feature. Leave them working. Build a new shared framework rather than duplicate code.
-- Preferred next prototype: Meta Immersive Web SDK (IWSDK), Three.js and WebXR; validate on Quest before committing to a full migration. Native packaging/store release deferred. Target Meta's supported ages/accounts and applicable platform requirements.
-- Collaboration: user leads design and real-headset playtesting; assistant researches, programs and iterates; challenge assumptions rather than agree for approval. Record decisions and blockers. Do not claim physical headset tests were run when they were not.
+Working spec, updated 2026-12-04. Kas owns product direction; record changes here.
 
-## Proposed first milestone: Wall foundation, no full games yet
-1. New isolated IWSDK project, immersive-ar with hand tracking and scene understanding, one shared XR session.
-2. Wall entity with independent width and height in metres, position, orientation, and adult-selectable offset. Move, rotate, corner-resize keeping opposite corner fixed; optional snap to detected wall; free placement fallback if plane data unavailable.
-3. Lock state disables all manipulation, hides setup controls, reveals game menu. Distinct deliberate unlock, no accidental moves.
-4. Prototype stable spatial anchor, persistence where runtime supports it, saved dimensions/settings; test headset handover, sleep, recenter and reload. If tracking or restoration fails, suspend play and require safe repositioning rather than silently relocate wall.
-5. Shared fingertip touch handling; feedback, debounce, tolerances; optional controllers. Test reach, touch, lighting, hand tracking and performance on Quest.
-6. Minimal two experiences (one touch tile and one portal/object extending into room) demonstrating menu -> game -> menu without ending XR session. Dispose game-owned objects, sounds, timers and input handlers on exit; wall and settings survive.
-7. Only after foundation passes physical testing, decide visual style, polish and individual game designs.
+## What it is
+A mixed-reality toybox on a real wall, for Meta Quest, built with Meta's Immersive Web SDK. One continuous passthrough session: the wall is the home, the game picker and the stage. Nobody leaves the app or learns a menu system.
 
-## Open decisions and constraints
-- Exact wall visuals, hexagonal styling, default dimensions, layout, menu icon design, setup gestures, persistence across accounts and final unlock duration are not yet agreed.
-- SDK spatial features depend on device/browser/runtime permissions; no guarantee of anchor recovery or handover until measured.
-- Existing code uses direct WebXR plane detection and a Three.js Group named anchor, not a persistent XRAnchor; wall dimensions stored in localStorage. Reuse the interaction ideas, not necessarily the implementation.
-- GitHub Pages can host a built web app; new SDK uses a package/build workflow rather than single standalone HTML files. Preserve the existing published demos while developing separately.
+## Rules
+- **Fun first.** Games are for fun, not lessons or therapy, and "sensory-friendly" must not mean dull. Avoid clichés like snow globes or "relax and blow bubbles".
+- **Simple and complete.** Each game is one thing, playable straight away. No menus, sub-games, shops, levels to unlock, crafting or meta progress (no "match bubbles to build a castle").
+- **Few buttons, direct touch.** Hands first; controllers optional. Things you can press stand out; nothing that does nothing looks like a button.
+- **No harsh fail states.** No timers, alarms or game over. Missing something just lets it go.
+- **Adult setup, then hand over.** An adult places, sizes and locks the wall; a locked wall cannot move. The wall is always upright. Passthrough stays on. Don't reward hitting hard.
 
-## Setup usability refinement (v0.3.3)
-Primary setup controls must be labelled, visually purposeful and accessible even if the wall is placed near the floor. Lock is centred; toolbar is raised if necessary without moving the wall. Wall remains upright during placement, Align wall optionally snaps to detected vertical geometry, and Face me changes yaw only. Keep manual placement available. Final visual style remains open.
+## The wall
+- Setup: drag any frame edge to move the wall (it keeps its angle while held, then turns to face you), drag a yellow corner to resize, press **Set Wall** to lock. Hold **Edit** (beside the wall's bottom-right corner, hidden during games) for five seconds to unlock.
+- Locked: a flat honeycomb pattern on the wall with raised, glowing game hexes clustered in the middle (seven make a flower). Press one and the honeycomb ripples away while the game fills the wall.
+- Leaving a game: hold the home hex just below the middle of the wall for one second (an orange ring fills). The honeycomb ripples back.
+
+## Look (direction, not final)
+Hex honeycomb; matte soft pastels and warm off-whites; rounded, chunky shapes; rim glow is the only UI and a hex that wants attention pulses gently. Later ideas: hexes that fuse into bigger bays, glass hexes you open to take out a toy, pull-out drawers.
+
+## Games
+- **Live:** Balloon Pop, Splat Attack, Brick Breaker, Meteor Shower, Reaction Lights, Throw!, Window Wipe (ported from the vrtest Power Wall; Kas picked the second four on 2026-12-04). Reaction Lights' "3 in a row!" text was replaced by a confetti burst every 5 in a row, and Window Wipe's picture names were dropped, to keep text off the wall.
+- **Could port from vrtest:** Join the Stars, Simon Wall, Colour Call; Hex Crush, Power Path, Hex Match (without their level and star systems).
+- **Bigger ideas:** Mochi catcher (from vrtest Fluffkin Catch, minus sticker book, levels and settings: a portal opens in the wall, little creatures hop into the room and you catch them); diorama drawers such as Tiny Garden; marble run, levers and dials, musical pads.
+
+vrtest (https://github.com/kazkdp/vrtest) is reference only. Port game logic, not its duplicated kit, and never modify it.

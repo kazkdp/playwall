@@ -27,26 +27,20 @@ export function hexLayout(width, height, radius=hexRadius(width,height), gap=.00
   return {radius:r, rows, cells};
 }
 
-// Pick n cells spread across the middle row (or the closest rows) for games.
+// Pick n cells for games as one cluster round the cell nearest the middle of
+// the wall (7 makes a flower: one in the middle, six around).
+// Order: the middle one first, then round the cluster from the top left.
 export function pickGameCells(cells, n) {
-  if(!cells.length) return [];
-  const rows=[...new Set(cells.map(c=>c.row))];
-  const count=r=>cells.filter(c=>c.row===r).length;
-  const score=r=>Math.abs(cellsY(cells,r))-count(r)*1e-3; // nearest the middle, fullest row wins ties
-  const mid=rows.reduce((a,b)=>score(b)<score(a)-1e-9?b:a);
-  const order=[mid,...rows.filter(r=>r!==mid).sort((a,b)=>Math.abs(a-mid)-Math.abs(b-mid))];
-  const picked=[];
-  for(const row of order) {
-    const inRow=cells.filter(c=>c.row===row).sort((a,b)=>a.x-b.x);
-    const need=n-picked.length; if(need<=0)break;
-    if(inRow.length<=need) picked.push(...inRow);
-    else for(let i=0;i<need;i++) picked.push(inRow[Math.round((i+.5)*inRow.length/need-.5)]);
-  }
-  return picked.slice(0,n).sort((a,b)=>a.x-b.x);
+  if(!cells.length||n<1)return [];
+  const by=(x,y)=>(a,b)=>(Math.round((Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))*1e4))||(b.y-a.y)||(a.x-b.x);
+  const first=cells.slice().sort(by(0,0))[0];
+  const rest=cells.filter(c=>c!==first).sort(by(first.x,first.y)).slice(0,n-1);
+  const turn=c=>{const a=Math.atan2(c.y-first.y,c.x-first.x);return ((Math.PI*5/6-a)%(Math.PI*2)+Math.PI*2)%(Math.PI*2);};
+  return [first,...rest.sort((a,b)=>turn(a)-turn(b))];
 }
-function cellsY(cells,row){return cells.find(c=>c.row===row).y;}
 
-// Bottom-right cell: where the "go home" hex sits during a game.
+// The "go home" hex during a game: just below the middle of the wall's bottom
+// edge, outside the play area, so games never sit under it and it is easy to reach.
 export function homeCell(width, height, radius) {
-  return {x:width/2-radius*.95, y:-height/2+radius*.95, r:radius*.8};
+  return {x:0, y:-height/2-radius*1.08, r:radius};
 }

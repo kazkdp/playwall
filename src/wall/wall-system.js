@@ -1,20 +1,21 @@
-// Wall 01 as an IWSDK system: the adult sets the wall up by direct manipulation.
+// The wall as an IWSDK system: the adult sets the wall up by direct manipulation.
 // - Pinch any edge of the frame (IWSDK OneHandGrabbable) and drag to move it;
 //   the wall keeps its angle while held, then turns once to face you on release.
 // - Pinch a yellow corner and drag to resize; the opposite corner stays put.
 // - Press the SET WALL button in the middle (IWSDK PokeInteractable) to lock.
-//   Hold HOLD TO EDIT for five seconds to unlock.
+//   Hold the small EDIT button beside the wall's bottom-right corner for five
+//   seconds to unlock. It is hidden while a game is on.
 // The SDK owns grabbing and pressing; this system turns where the grabbed handle
 // is into wall size and position, then puts every handle back in its place.
-// Anchor/persistence and tracking-loss logic is unchanged from 0.3.x/0.4.0.
-// Custom code kept on purpose: the native anchor adapter (see docs/SDK.md, v0.3).
+// Custom code kept on purpose: the native anchor adapter that saves and restores
+// the locked wall, and hides it when tracking is lost (see docs/SDK.md).
 import {
   createSystem, RayInteractable, PokeInteractable, OneHandGrabbable, Grabbed, Hovered, Pressed,
   CanvasTexture, BoxGeometry, PlaneGeometry, Mesh, MeshBasicMaterial, Group, Vector3, Quaternion, Color, SRGBColorSpace,
 } from '@iwsdk/core';
 import { WallControl } from './wall-control.js';
 import { Wall } from './wall-state.js';
-import { LIMITS, clamp, resizeFromCorner, moveFrame, toLocal, facingYaw } from './placement-math.js';
+import { clamp, resizeFromCorner, moveFrame, toLocal, facingYaw } from './placement-math.js';
 import { readSaved, saveWall, usablePose } from './wall-anchor.js';
 
 const white = 0xffffff;
@@ -112,13 +113,13 @@ export class WallSystem extends createSystem({
       const entity=world.createTransformEntity(volume,{persistent:true})
         .addComponent(RayInteractable).addComponent(PokeInteractable).addComponent(WallControl,{action:title,kind});
       actions[title]=action;
-      const result={title,mesh:volume,cap,entity,color,face,kind,wasPressed:false,flashUntil:0,push:0};
+      const result={title,mesh:volume,cap,entity,color,face,kind,wasPressed:false,push:0};
       controls.push(result); buttons.push(result); byEntity.set(entity,result); return result;
     }
     const lock=button('SET WALL',0xffcb72,.30,.14,'setup',()=>{
       if(!drag){locked=true;lockStatus='SET FOR THIS SESSION';saveRequested=true;click(660);}
     });
-    const unlock=button('HOLD TO EDIT',0xffcb72,.28,.12,'unlock');
+    const unlock=button('EDIT',0xffcb72,.16,.08,'unlock');
 
     function offset(x,y,z,into) { return into.set(x,y,z).applyAxisAngle(yAxis,yaw); }
     function place(control,x,y,z,show) {
@@ -146,8 +147,8 @@ export class WallSystem extends createSystem({
         else h.mesh.scale.set(CORNER,CORNER,.06);
       }
       place(lock,0,-.02,.045,showSetup);
-      const editRow=Math.max(.90,center.y-height/2-.12)-center.y;
-      place(unlock,editRow > -.20 ? .54 : 0,editRow,.045,active&&locked);
+      // Edit sits outside the wall, beside its bottom-right corner, away from play.
+      place(unlock,width/2+.12,-height/2+.05,.045,active&&locked&&!wallEntity.getValue(Wall,'playing'));
     }
     function clearInput() {
       unlockStart=null; drag=null;
@@ -307,15 +308,14 @@ export class WallSystem extends createSystem({
           continue;
         }
         const down=entity.hasComponent(Pressed);
-        const eligible=kind==='setup'?!locked:false;
+        const eligible=kind==='setup'&&!locked;
         if(eligible&&c.mesh.visible&&down&&!c.wasPressed&&!drag)actions[entity.getValue(WallControl,'action')]();
         c.wasPressed=down;
         // Cap sinks about 2 cm while pressed and springs back on release.
         c.push+=((down&&c.mesh.visible?1:0)-c.push)*Math.min(1,(delta||.016)*(down?28:14));
         c.cap.position.z=-.02*c.push;
         tint.setHex(c.color);
-        if(now<c.flashUntil) tint.setHex(white);
-        else if(c.mesh.visible&&entity.hasComponent(Hovered)) tint.lerp(new Color(white),.35);
+        if(c.mesh.visible&&entity.hasComponent(Hovered)) tint.lerp(new Color(white),.35);
         if(c.push>.05) tint.multiplyScalar(1-.25*c.push);
         c.cap.material.color.copy(tint);
       }
@@ -323,9 +323,9 @@ export class WallSystem extends createSystem({
       if(locked&&unlock.mesh.visible&&unlock.entity.hasComponent(Pressed)) {
         unlockStart??=now;
         const left=Math.max(0,5-Math.floor((now-unlockStart)/1000));
-        unlock.face.update('HOLD  '+left);
+        unlock.face.update('HOLD '+left);
         if(now-unlockStart>=5000){cancelAnchor();locked=false;recovery=false;unlockStart=null;click(520);}
-      } else {unlockStart=null;unlock.face.update('HOLD TO EDIT');}
+      } else {unlockStart=null;unlock.face.update('EDIT');}
       layout();
     };
 
