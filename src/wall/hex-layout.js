@@ -56,5 +56,5 @@ export function clusterLayout(width, height, n) {
 export const RING_MIN = .85, RING_MAX = 1.4;
 export function ringSocket(width, height, centreY) {
   const y = Math.min(RING_MAX, Math.max(RING_MIN, centreY)) - centreY;
-  return { x: width / 2 + .035, y };
+  return { x: width / 2 + .045, y };
 }
