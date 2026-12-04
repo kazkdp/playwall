@@ -17,9 +17,9 @@ const GAME_SLOTS = [
   { x: 0, y: 2 * H, size: .9, depth: .1 },
   { x: -3, y: 0, size: .86, depth: .09 },
 ];
-const HOME_SLOT = { x: 0, y: -2 * H, size: .7, depth: .06 };
 // Empty slots: thin glowing outlines that frame the cluster and hold space.
 const OUTLINE_SLOTS = [
+  { x: 0, y: -2 * H, size: .68, color: 0xffe08a },
   { x: 3, y: 0, size: .8, color: 0x8ec5ff },
   { x: -3, y: 2 * H, size: .7, color: 0x9fe8cf },
   { x: -1.5, y: -3 * H, size: .62, color: 0xffb08a },
@@ -37,19 +37,22 @@ function bounds(slots) {
   return { x0, x1, y0, y1 };
 }
 
-// Lay out n game pods (n <= 7 for now), the home pod and the outlines.
+// Lay out n game pods (n <= 7 for now) and the outlines.
 export function clusterLayout(width, height, n) {
   const games = GAME_SLOTS.slice(0, Math.max(0, Math.min(n, GAME_SLOTS.length)));
-  const all = [...games, HOME_SLOT, ...OUTLINE_SLOTS];
+  const all = [...games, ...OUTLINE_SLOTS];
   const b = bounds(all);
   const R = Math.max(MIN_R, Math.min(MAX_R, (width * .94) / (b.x1 - b.x0), (height * .94) / (b.y1 - b.y0)));
   const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
   const place = s => ({ ...s, x: (s.x - cx) * R, y: (s.y - cy) * R, r: s.size * R });
-  return { R, games: games.map(place), home: place(HOME_SLOT), outlines: OUTLINE_SLOTS.map(place) };
+  return { R, games: games.map(place), outlines: OUTLINE_SLOTS.map(place) };
 }
 
-// Where the home pod sits during a game: inside the play area, bottom middle,
-// so it is always on the wall the adult placed (never below the floor).
-export function homeInGame(width, height, r) {
-  return { x: 0, y: -height / 2 + r * H + .015, r };
+// The home tab during a game: docked outside the wall's right edge, so it
+// never covers the game, at the middle of the side but never lower than
+// TAB_MIN_FLOOR above the floor (a wall placed low must not hide it).
+// centreY: height of the wall's centre above the floor (local-floor space).
+export const TAB_MIN_FLOOR = .85;
+export function homeTab(width, height, centreY, r = .06) {
+  return { x: width / 2 + r + .025, y: Math.max(0, TAB_MIN_FLOOR - centreY), r };
 }

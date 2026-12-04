@@ -1,10 +1,11 @@
 // What the locked wall does: a floating cluster of hex pods (Kas's reference
 // picture, 2026-12-04). Each game has a deep pastel window pod with a live
-// mini preview inside; empty slots are thin glowing outlines; the home pod sits
-// at the bottom of the cluster. Press a game pod: the other pods ripple away,
-// the pod's world grows out of it to fill the wall, and the game starts. During
-// a game the home pod stays, at the bottom middle of the play area; hold it for
-// a second to bring the cluster back. Only things that can be pressed stand out.
+// mini preview inside; empty slots are thin glowing outlines; a thin glowing
+// line shows the wall the adult set. Press a game pod: the other pods ripple
+// away, the pod's world grows out of it to fill the wall, and the game starts.
+// During a game a small home tab is tucked beside the wall's right edge; it
+// slides out when a hand comes near, and holding it for a second brings the
+// cluster back. Only things that can be pressed stand out.
 // Ownership: WallSystem owns placement and lock state (Wall component). This
 // system owns the cluster and the running game, and the running game owns
 // everything inside its own group, which is freed when it ends.
@@ -15,14 +16,16 @@ import {
   createSystem, PokeInteractable, RayInteractable, Pressed, Hovered,
   Group, Mesh, MeshBasicMaterial, PlaneGeometry, Matrix4, Vector3,
 } from '@iwsdk/core';
-import { windowPod, outlinePod, homePod, holdRing } from './pods.js';
+import { windowPod, outlinePod, homePod, holdRing, wallOutline } from './pods.js';
 import { Wall } from '../wall/wall-state.js';
-import { clusterLayout, homeInGame } from '../wall/hex-layout.js';
+import { clusterLayout, homeTab } from '../wall/hex-layout.js';
 import { canvasTex, createFx, disposeTree, sfx, clamp01, ease, easeOutBack, PENTA } from '../games/kit.js';
 import { GAMES } from '../games/index.js';
 
 const FACE_Z = .018;          // where games are drawn, just in front of the wall plane
-const HOLD_HOME = 1.0;        // seconds to hold the home pod
+const HOLD_HOME = 1.0;        // seconds to hold the home tab
+const TAB_R = .065;           // home tab radius
+const TAB_NEAR = .2;          // a hand this close slides the tab out
 
 export class PlaySystem extends createSystem({
   wall: { required: [Wall] },
@@ -38,7 +41,8 @@ export class PlaySystem extends createSystem({
     this.pods = [];           // game pods: {entity, volume, art, glow, live, game, slot, ...}
     this.outlines = [];       // empty slots: {root, ring, halo, slot, wobble}
     this.outlineGroup = null;
-    this.home = null;         // {entity, volume, art, glow, ring, hold, menuPos, gamePos}
+    this.home = null;         // home tab: {entity, volume, art, glow, ring, hold, out}
+    this.frame = null;        // outline of the wall the adult set
     this.touching = new Set(); // outlines a fingertip is in, for the boop
     this.portalBg = this.makePortal();
     this.current = null;      // running game {def, group, fx, inst}
@@ -52,7 +56,7 @@ export class PlaySystem extends createSystem({
       phase: this.phase, game: this.current?.def.id ?? null,
       hexes: this.pods.map(h => ({ id: h.game.id, position: h.volume.getWorldPosition(new Vector3()).toArray(), visible: h.volume.visible })),
       outlines: this.outlines.map(o => o.root.getWorldPosition(new Vector3()).toArray()),
-      home: this.home && { position: this.home.volume.getWorldPosition(new Vector3()).toArray(), visible: this.home.volume.visible, hold: this.home.hold },
+      home: this.home && { position: this.home.volume.getWorldPosition(new Vector3()).toArray(), visible: this.home.volume.visible, hold: this.home.hold, out: this.home.out },
       boops: this.boops, state: this.current?.inst?.state ?? null, touches: this.touches, hands: this.hands,
     });
     // Dev only: world position of the first thing to hit in the running game.
@@ -72,8 +76,8 @@ export class PlaySystem extends createSystem({
     this.layoutKey = key;
     for (const p of this.pods) p.entity.dispose();
     if (this.outlineGroup) { this.honey.remove(this.outlineGroup); disposeTree(this.outlineGroup); }
-    const hold = this.home?.hold ?? 0;
-    if (this.home) this.home.entity.dispose();
+    if (this.frame) { this.root.remove(this.frame.group); disposeTree(this.frame.group); }
+    this.frame = wallOutline(width, height); this.root.add(this.frame.group);
     const L = clusterLayout(width, height, GAMES.length);
     this.pods = L.games.map((slot, i) => {
       const p = windowPod(slot, GAMES[i]);
@@ -82,13 +86,13 @@ export class PlaySystem extends createSystem({
     });
     this.outlineGroup = new Group(); this.honey.add(this.outlineGroup);
     this.outlines = L.outlines.map(slot => { const o = outlinePod(slot); this.outlineGroup.add(o.root); return { ...o, cell: slot, k: 1, delay: 0, wobble: 0, wobbleT: 0 }; });
-    const hp = homePod(L.home.r);
-    const ring = new Mesh(holdRing(L.home.r, 0), new MeshBasicMaterial({ color: 0xffa040, transparent: true, toneMapped: false }));
-    ring.position.z = hp.depth + .002; hp.art.add(ring);
-    const entity = this.world.createTransformEntity(hp.volume, { parent: this.rootEntity, persistent: true }).addComponent(PokeInteractable).addComponent(RayInteractable);
-    const g = homeInGame(width, height, L.home.r);
-    this.home = { ...hp, entity, ring, hold, fill: 0, cell: L.home,
-      menuPos: new Vector3(L.home.x, L.home.y, hp.depth - .01), gamePos: new Vector3(g.x, g.y, FACE_Z + hp.depth - .01) };
+    if (!this.home) {
+      const hp = homePod(TAB_R);
+      const ring = new Mesh(holdRing(TAB_R, 0), new MeshBasicMaterial({ color: 0xffa040, transparent: true, toneMapped: false }));
+      ring.position.z = hp.depth + .002; hp.art.add(ring);
+      const entity = this.world.createTransformEntity(hp.volume, { parent: this.rootEntity, persistent: true }).addComponent(PokeInteractable).addComponent(RayInteractable);
+      this.home = { ...hp, entity, ring, hold: 0, fill: 0, out: 0, show: 0 };
+    }
   }
 
   // The portal: the opened pod's world grows out of it to fill the wall, then
@@ -164,17 +168,17 @@ export class PlaySystem extends createSystem({
   animate(dt, width, height) {
     const t = this.phaseT, L = this.launch, md = this.maxDelay ?? 0;
     const closeEnd = Math.max(.9, .45 + md), openEnd = .55 + md + .35;
-    let grow = 0, move = 0;
+    let grow = 0;
     if (this.phase === 'closing') {
-      grow = ease((t - .25) / .55); move = ease((t - .3) / .5);
+      grow = ease((t - .25) / .55);
       for (const p of [...this.pods, ...this.outlines]) p.k = p === L ? 1 - clamp01((t - .55) / .25) : 1 - clamp01((t - .1 - p.delay) / .25);
       if (t > closeEnd) { this.createGame(L.game, width, height); this.phase = 'playing'; this.phaseT = 0; this.home.hold = 0; }
     } else if (this.phase === 'opening') {
-      grow = 1 - ease(t / .45); move = 1 - ease(t / .45);
+      grow = 1 - ease(t / .45);
       for (const p of [...this.pods, ...this.outlines]) p.k = p === L ? easeOutBack((t - .1) / .3) : easeOutBack((t - .3 - p.delay) / .35);
       if (t > openEnd) { this.phase = 'menu'; this.phaseT = 0; }
     } else if (this.phase === 'playing') {
-      grow = 1; move = 1;
+      grow = 1;
       for (const p of [...this.pods, ...this.outlines]) p.k = 0;
     } else {
       for (const p of [...this.pods, ...this.outlines]) p.k = 1;
@@ -196,7 +200,7 @@ export class PlaySystem extends createSystem({
     pb.visible = grow > .001 && this.phase !== 'menu';
     pb.position.x = cx * (1 - grow); pb.position.y = cy * (1 - grow);
     pb.scale.set(s0 + (width - s0) * grow, s0 * .87 + (height - s0 * .87) * grow, 1);
-    if (this.home) this.home.volume.position.lerpVectors(this.home.menuPos, this.home.gamePos, move);
+    if (this.frame) this.frame.line.material.opacity = this.phase === 'menu' ? .55 : .3;
   }
 
   // Touching an empty outline gives a soft boop and a wobble; nothing starts.
@@ -232,9 +236,11 @@ export class PlaySystem extends createSystem({
       if (this.current || this.phase !== 'menu') { this.endGame(); this.phase = 'menu'; this.phaseT = 0; }
       for (const p of this.pods) p.volume.visible = false;
       if (this.home) this.home.volume.visible = false;
+      if (this.frame) this.frame.group.visible = false;
       return;
     }
     this.buildCluster(width, height);
+    this.frame.group.visible = true;
     if (!active) return; // tracking lost: freeze, show nothing
     // A game built for another wall size restarts at the new size.
     if (this.current && (Math.abs(this.current.w - width) > 1e-3 || Math.abs(this.current.h - height) > 1e-3)) { const def = this.current.def; this.endGame(); this.createGame(def, width, height); }
@@ -256,20 +262,31 @@ export class PlaySystem extends createSystem({
       p.glow.material.opacity = .4 + .18 * Math.sin(this.time * 2.2 + p.cell.x * 4) + (hover ? .35 : 0);
     }
 
-    // Home pod: always on the wall; during a game, hold it to go back.
+    // Home tab: beside the wall's right edge during a game. Tucked and dim
+    // until a hand comes near, then it slides out; hold it to go back.
     const h = this.home, playing = this.phase === 'playing';
-    h.volume.visible = true;
-    const down = h.entity.hasComponent(Pressed);
-    h.glow.material.opacity = playing ? .35 + .2 * Math.sin(this.time * 2.4) + (down ? .3 : 0) : .2;
-    h.hold = playing && down ? h.hold + dt : Math.max(0, h.hold - dt * 3);
+    const tab = homeTab(width, height, panel.position.y, TAB_R);
+    const showTarget = playing || (this.phase === 'closing' && this.phaseT > .5) ? 1 : 0;
+    h.show += (showTarget - h.show) * Math.min(1, dt * 8);
+    h.volume.visible = h.show > .02;
+    const tx = tab.x, near = [...this.touches.map(t => [t.x, t.y, t.d]), ...this.hands.map(g => [g.x, g.y, g.z])]
+      .some(([x, y, z]) => Math.hypot(x - tx, y - tab.y, z - .05) < TAB_NEAR);
+    const down = playing && h.entity.hasComponent(Pressed);
+    h.out += (((near || down) && playing ? 1 : 0) - h.out) * Math.min(1, dt * 10);
+    const k = h.out;
+    h.volume.position.set(tx - TAB_R * .25 * (1 - k), tab.y, FACE_Z + h.depth - .01);
+    h.volume.scale.setScalar(Math.max(.001, h.show * (.62 + .38 * k)));
+    h.body.material.opacity = .5 + .5 * k; h.face.material.opacity = .35 + .65 * k;
+    h.glow.material.opacity = (.12 + .3 * k + (down ? .3 : 0)) * h.show;
+    h.hold = down ? h.hold + dt : Math.max(0, h.hold - dt * 3);
     h.art.position.z = h.artZ - (down ? .01 : 0);
     const fill = Math.round(clamp01(h.hold / HOLD_HOME) * 60);
     if (fill !== h.fill) { h.fill = fill; h.ring.geometry.dispose(); h.ring.geometry = holdRing(h.r, fill / 60); h.ring.visible = fill > 0; }
     if (playing && h.hold >= HOLD_HOME) { h.hold = 0; this.goHome(); }
     else if (playing && this.current) {
-      // The home pod sits on the play area; a finger on it never plays the game.
+      // The tab sits outside the play area; a finger on it never plays the game.
       const hp = h.volume.position;
-      const touches = this.touches.filter(t => Math.hypot(t.x - hp.x, t.y - hp.y) > h.r * 1.1);
+      const touches = this.touches.filter(t => Math.hypot(t.x - hp.x, t.y - hp.y) > h.r * 1.4);
       this.current.inst.update(dt, this.time, touches, this.hands);
       this.current.fx.update(dt);
     }

@@ -21,7 +21,15 @@ import { readSaved, saveWall, usablePose } from './wall-anchor.js';
 const white = 0xffffff;
 const yAxis = new Vector3(0,1,0);
 const EDGE = .045, CORNER = .11, GAP = .16; // metres; edges stop short of corners
-const label = (width, height, text, background='#112d39', size=58) => {
+// A pencil, drawn for the Edit button instead of a word.
+function pencil(ctx,w,h,ink) {
+  const s=Math.min(w,h)*.62;
+  ctx.save(); ctx.translate(w/2,h/2); ctx.rotate(-Math.PI/4);
+  ctx.fillStyle=ink; ctx.beginPath(); ctx.roundRect(-s*.5,-s*.11,s*.78,s*.22,s*.05); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(s*.32,-s*.11); ctx.lineTo(s*.52,0); ctx.lineTo(s*.32,s*.11); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+const label = (width, height, text, background='#112d39', size=58, ink='#effbff') => {
   const canvas = document.createElement('canvas');
   canvas.width = 512; canvas.height = Math.round(512*height/width);
   const ctx = canvas.getContext('2d');
@@ -33,8 +41,11 @@ const label = (width, height, text, background='#112d39', size=58) => {
     last = value;
     ctx.clearRect(0,0,canvas.width,canvas.height);
     if (background) { ctx.fillStyle = background; ctx.fillRect(0,0,canvas.width,canvas.height); }
-    ctx.fillStyle = '#effbff'; ctx.font = `bold ${size}px system-ui`;
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(value,256,canvas.height/2+2,476);
+    if (value === 'EDIT') pencil(ctx,canvas.width,canvas.height,ink);
+    else {
+      ctx.fillStyle = ink; ctx.font = `bold ${size}px system-ui`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(value,256,canvas.height/2+2,476);
+    }
     map.needsUpdate = true;
   }
   update(text);
@@ -101,25 +112,26 @@ export class WallSystem extends createSystem({
 
     // Push buttons: a fixed, invisible press volume (the SDK target) with a
     // visible cap that sinks in while pressed, so the hit area never moves.
-    function button(title,color,w,h,kind,action=()=>{}) {
+    function button(title,color,w,h,kind,action=()=>{},face=['#112d39','#effbff',58]) {
       const depth=.05;
       const volume=new Mesh(new BoxGeometry(w,h,depth),new MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}));
       volume.name=title;
-      const base=box(w+.02,h+.02,.012,0x0d2129); base.position.z=-depth/2+.006;
+      const base=box(w+.02,h+.02,.012,kind==='unlock'?0xcfc5b8:0x0d2129); base.position.z=-depth/2+.006;
       const cap=box(w,h,.03,color); cap.position.z=.0;
-      const face=label(w-.014,h-.014,title,'#112d39');
-      cap.add(face.mesh); face.mesh.position.z=.0155;
+      const faceLabel=label(w-.014,h-.014,title,face[0],face[2],face[1]);
+      cap.add(faceLabel.mesh); faceLabel.mesh.position.z=.0155;
       volume.add(base,cap);
       const entity=world.createTransformEntity(volume,{persistent:true})
         .addComponent(RayInteractable).addComponent(PokeInteractable).addComponent(WallControl,{action:title,kind});
       actions[title]=action;
-      const result={title,mesh:volume,cap,entity,color,face,kind,wasPressed:false,push:0};
+      const result={title,mesh:volume,cap,entity,color,face:faceLabel,kind,wasPressed:false,push:0};
       controls.push(result); buttons.push(result); byEntity.set(entity,result); return result;
     }
     const lock=button('SET WALL',0xffcb72,.30,.14,'setup',()=>{
       if(!drag){locked=true;lockStatus='SET FOR THIS SESSION';saveRequested=true;click(660);}
     });
-    const unlock=button('EDIT',0xffcb72,.16,.08,'unlock');
+    // Edit: a small cream pencil button above the top-right corner (hold five seconds).
+    const unlock=button('EDIT',0xf3ece2,.085,.085,'unlock',()=>{},['#f3ece2','#7d746a',150]);
 
     function offset(x,y,z,into) { return into.set(x,y,z).applyAxisAngle(yAxis,yaw); }
     function place(control,x,y,z,show) {
@@ -150,7 +162,7 @@ export class WallSystem extends createSystem({
       }
       place(lock,0,-.02,.045,showSetup);
       // Edit sits just above the wall's top-right corner: easy for an adult, out of a child's way.
-      place(unlock,width/2-.1,height/2+.07,.045,active&&locked&&!wallEntity.getValue(Wall,'playing'));
+      place(unlock,width/2-.05,height/2+.07,.045,active&&locked&&!wallEntity.getValue(Wall,'playing'));
     }
     function clearInput() {
       unlockStart=null; drag=null;
@@ -325,7 +337,7 @@ export class WallSystem extends createSystem({
       if(locked&&unlock.mesh.visible&&unlock.entity.hasComponent(Pressed)) {
         unlockStart??=now;
         const left=Math.max(0,5-Math.floor((now-unlockStart)/1000));
-        unlock.face.update('HOLD '+left);
+        unlock.face.update(String(left));
         if(now-unlockStart>=5000){cancelAnchor();locked=false;recovery=false;unlockStart=null;click(520);}
       } else {unlockStart=null;unlock.face.update('EDIT');}
       layout();

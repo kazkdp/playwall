@@ -3,7 +3,9 @@
 //   a darker interior (baked into vertex colours, no shadow maps) and a soft
 //   glow line inside the opening. The game's live mini preview sits inside.
 // - Outline: an empty slot, just a thin glowing hex ring.
-// - Home pod: a solid cream hex with a house on its face.
+// - Home tab: a small solid cream hex with a house, docked beside the wall
+//   during games.
+// - Wall outline: a thin glowing line round the space the adult set.
 // Pods come forward from the wall plane (z = 0) towards the player, so they
 // look right floating in the air with nothing behind them.
 // Plain three.js through @iwsdk/core; the play system adds the SDK
@@ -103,13 +105,13 @@ export function outlinePod(slot) {
   return { root, ring, halo, slot };
 }
 
-// Home pod: solid cream hex with a house on its face and a ring that fills
-// while it is held.
+// Home tab: small solid cream hex with a house on its face and a ring that
+// fills while it is held. Materials are transparent so it can dim when tucked.
 export function homePod(r) {
   const art = new Group();
   const bevel = Math.min(r * .12, .01), depth = .05;
   const body = new Mesh(new ExtrudeGeometry(roundHex(new Shape(), r - bevel), { depth: depth - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 4, curveSegments: 4 }).translate(0, 0, bevel),
-    new MeshStandardMaterial({ color: CREAM, roughness: .8 }));
+    new MeshStandardMaterial({ color: CREAM, roughness: .8, transparent: true }));
   const face = hexPlate(r * .62, new MeshBasicMaterial({ transparent: true, toneMapped: false, map: canvasTex(128, 128, (g, w, h) => {
     g.lineJoin = 'round'; g.lineCap = 'round'; g.lineWidth = 9; g.strokeStyle = '#8d8378';
     g.beginPath(); g.moveTo(22, 62); g.lineTo(64, 24); g.lineTo(106, 62); g.moveTo(36, 52); g.lineTo(36, 104); g.lineTo(92, 104); g.lineTo(92, 52); g.stroke();
@@ -130,4 +132,22 @@ export function holdRing(r, fill) {
   const shape = new Shape(); shape.absarc(0, 0, r * .9, Math.PI / 2, Math.PI / 2 - a, true);
   shape.absarc(0, 0, r * .76, Math.PI / 2 - a, Math.PI / 2, false);
   return new ShapeGeometry(shape, 24);
+}
+
+// Thin glowing rounded-rectangle line round the wall the adult set, so the
+// play space is visible while floating in the air.
+export function wallOutline(width, height) {
+  const cr = Math.min(.05, Math.min(width, height) * .08), w = .006;
+  const rr = (t, W, Hh, c) => {
+    t.moveTo(-W / 2 + c, -Hh / 2); t.lineTo(W / 2 - c, -Hh / 2); t.quadraticCurveTo(W / 2, -Hh / 2, W / 2, -Hh / 2 + c);
+    t.lineTo(W / 2, Hh / 2 - c); t.quadraticCurveTo(W / 2, Hh / 2, W / 2 - c, Hh / 2); t.lineTo(-W / 2 + c, Hh / 2);
+    t.quadraticCurveTo(-W / 2, Hh / 2, -W / 2, Hh / 2 - c); t.lineTo(-W / 2, -Hh / 2 + c); t.quadraticCurveTo(-W / 2, -Hh / 2, -W / 2 + c, -Hh / 2);
+    return t;
+  };
+  const ring = (W, Hh, inset, c) => { const sh = rr(new Shape(), W, Hh, c); sh.holes.push(rr(new Path(), W - 2 * inset, Hh - 2 * inset, Math.max(.001, c - inset))); return new ShapeGeometry(sh, 6); };
+  const line = new Mesh(ring(width, height, w, cr), new MeshBasicMaterial({ color: 0xe9f4ff, transparent: true, opacity: .55, depthWrite: false, toneMapped: false }));
+  const halo = new Mesh(ring(width + .03, height + .03, .03, cr + .015), glowMat(0x9fd0ff, .12));
+  halo.position.z = -.001;
+  const g = new Group(); g.add(halo, line); g.position.z = .004;
+  return { group: g, line, halo };
 }

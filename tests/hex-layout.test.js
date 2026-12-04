@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clusterLayout, homeInGame, MAX_R, MIN_R } from '../src/wall/hex-layout.js';
+import { clusterLayout, homeTab, TAB_MIN_FLOOR, MAX_R, MIN_R } from '../src/wall/hex-layout.js';
 import { LIMITS } from '../src/wall/placement-math.js';
 
 const H = Math.sqrt(3) / 2;
 const sizes = [[1.1, .66], [LIMITS.minWidth, LIMITS.minHeight], [LIMITS.maxWidth, LIMITS.maxHeight], [1.6, .9], [.7, 1.5]];
-const pods = l => [...l.games, l.home, ...l.outlines];
+const pods = l => [...l.games, ...l.outlines];
 
 for (const [w, h] of sizes) test(`cluster on a ${w} x ${h} wall stays inside the wall`, () => {
   const l = clusterLayout(w, h, 7);
@@ -32,17 +32,16 @@ test('pod size grows with the wall but stays hand-sized', () => {
   assert.ok(small >= MIN_R && big <= MAX_R && big > small);
 });
 
-test('the first game is in the middle and home sits below it', () => {
-  const l = clusterLayout(1.6, .9, 7);
-  const [mid] = l.games;
-  assert.ok(Math.abs(l.home.x - mid.x) < 1e-9 && l.home.y < mid.y);
+test('the first game is in the middle of the cluster', () => {
+  const l = clusterLayout(1.6, .9, 7), [mid, ...rest] = l.games;
+  for (const p of rest) assert.ok(Math.hypot(p.x - mid.x, p.y - mid.y) <= mid.r * 3.5, 'every game pod is near the middle one');
 });
 
-test('during a game the home pod is inside the play area, bottom middle', () => {
-  for (const [w, h] of sizes) {
-    const r = clusterLayout(w, h, 7).home.r, c = homeInGame(w, h, r);
-    assert.equal(c.x, 0);
-    assert.ok(c.y - r * H >= -h / 2, 'not below the wall');
-    assert.ok(c.y < -h / 4, 'near the bottom');
+test('the home tab sits outside the right edge, reachable, never below the floor limit', () => {
+  for (const [w, h] of sizes) for (const centreY of [.3, .6, 1.0, 1.5]) {
+    const t = homeTab(w, h, centreY);
+    assert.ok(t.x - t.r >= w / 2, 'outside the play area');
+    assert.ok(centreY + t.y >= TAB_MIN_FLOOR - 1e-9, 'high enough above the floor');
+    if (centreY >= TAB_MIN_FLOOR) assert.equal(t.y, 0, 'middle of the side when the wall is high enough');
   }
 });
