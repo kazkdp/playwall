@@ -155,3 +155,6 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Built: see NEXT.md (round 4). The best count is kept in localStorage on the headset only (no network). Bubble shader and bubble code removed.
 - Checks: 27/27 unit tests and build pass. IWER: wiggle 12 shots in 2 s, 2 in the first 0.4 s after stopping, then none; a held fist shows nothing and fires nothing; a catch made 14 motes, the count went up at once and a mini landed in the jar ~2 s later; idle Fluffkins spread round the player, one behind the wall; with the clock set to 2 s the round ended, 15 Fluffkins went home within 3 s, the jar kept its catch; an orb into the jar started a new round (2:00, count 0, jar emptied). No page errors. Not a headset test.
 
+## Fluffkin and the reactor glove
+- The wall's tool well (PR 24) puts a glove on the hand that takes the tool. In Fluffkin that hand's wiggle spray is a little stronger (brighter fizz, more sparks, ~20% more and slightly bigger orbs); both hands still shoot. Checks: 27/27 tests and build pass; IWER: the game starts through the tool well, `tool` reaches create() ({kind:'glove', side}), the gloved hand entry carries `tool: 'glove'`, wiggle 13 shots in 2 s, round end and replay unchanged, no page errors. Not a headset test.
+
