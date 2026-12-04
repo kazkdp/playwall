@@ -176,21 +176,37 @@ export function glassPane(width, height, tone = 'dark', hexes = []) {
   const behind = obj => tone === 'clear' ? stencil(obj, GLASS_REF, LessStencilFunc, BEHIND) : stencil(obj, 0, NotEqualStencilFunc, BEHIND);
 
   // The dimension: a big plane far back, only seen through the glass. It is
-  // large so it still fills the glass when you look in from the side.
-  const D = 1.0, VW = width + 4.2, VH = height + 3.2, f = width / VW;
-  const voidA = tone === 'smoke' ? .3 : .94;
+  // very large so it still fills the glass when you look in steeply from the
+  // side or from above (on 0.12 Kas saw its edge slide into view up close).
+  const D = 1.0, VW = width + 10, VH = height + 10;
+  const glowR = Math.max(.2 * (width + 4.2), .75 * width) / VW; // centre glow, as in 0.11
   const voidTex = canvasTex(512, 512, (g, w, h) => {
-    const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w * Math.max(.2, f * .75));
-    if (tone === 'smoke') { gr.addColorStop(0, 'rgba(214,230,240,1)'); gr.addColorStop(1, 'rgba(176,198,214,1)'); }
-    else { gr.addColorStop(0, 'rgba(18,44,58,1)'); gr.addColorStop(.6, 'rgba(8,22,32,1)'); gr.addColorStop(1, 'rgba(3,9,14,1)'); }
+    const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w * glowR);
+    gr.addColorStop(0, 'rgba(18,44,58,1)'); gr.addColorStop(.6, 'rgba(8,22,32,1)'); gr.addColorStop(1, 'rgba(3,9,14,1)');
     g.fillStyle = gr; g.fillRect(0, 0, w, h);
   });
+  const voidA = .94;
   const voidPlane = new Mesh(new PlaneGeometry(VW, VH), new MeshBasicMaterial({ map: voidTex, transparent: true, opacity: voidA, depthWrite: false, toneMapped: false }));
   voidPlane.position.z = -D; voidPlane.renderOrder = -20;
-  // On smoked glass the portals and the reactor still look into the dark.
-  const deep = tone === 'smoke' ? new Mesh(new PlaneGeometry(VW, VH), new MeshBasicMaterial({ map: canvasTex(512, 512, (g, w, h) => { g.fillStyle = 'rgb(6,16,24)'; g.fillRect(0, 0, w, h); }), transparent: true, opacity: .94, depthWrite: false, toneMapped: false })) : null;
-  if (deep) { deep.position.z = -D + .01; deep.renderOrder = -20; stencil(deep, GLASS_REF, LessStencilFunc, BEHIND); group.add(deep); }
-  behind(voidPlane);
+  // Smoked glass: the pale tint is ON the glass (a sheet the shape of the
+  // pane, just behind the tubes), so it never slides about as you move;
+  // only the portals and the reactor look into the dark.
+  let tint = null;
+  if (tone === 'smoke') {
+    const tg = new ShapeGeometry(roundRect(new Shape(), width, height, c), 6), tuv = tg.attributes.uv;
+    for (let i = 0; i < tuv.count; i++) tuv.setXY(i, tuv.getX(i) / width + .5, tuv.getY(i) / height + .5);
+    tint = new Mesh(tg, new MeshBasicMaterial({
+      map: canvasTex(512, 512, (g, w, h) => {
+        const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w * .75);
+        gr.addColorStop(0, 'rgba(214,230,240,1)'); gr.addColorStop(1, 'rgba(176,198,214,1)');
+        g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      }), transparent: true, opacity: .3, depthWrite: false, toneMapped: false,
+    }));
+    tint.position.z = -.0005; tint.renderOrder = 2;
+    stencil(tint, GLASS_REF, EqualStencilFunc, BEHIND);
+    stencil(voidPlane, GLASS_REF, LessStencilFunc, BEHIND);
+    group.add(tint);
+  } else behind(voidPlane);
 
   // Faint nebula clouds half way back: they slide against the glass edge as
   // you move your head, which is most of the feeling of depth.
@@ -239,10 +255,10 @@ export function glassPane(width, height, tone = 'dark', hexes = []) {
   sheen.position.z = .002; sheen.renderOrder = 7;
 
   group.add(voidPlane, nebula, specks.points, embers.points, sheen);
-  const base = [[voidPlane, voidA], [nebula, nebA], [sheen, sheenA], ...halos.map(h => [h, h.material.opacity]), ...(deep ? [[deep, .94]] : [])];
+  const base = [[voidPlane, voidA], [nebula, nebA], [sheen, sheenA], ...halos.map(h => [h, h.material.opacity]), ...(tint ? [[tint, .3]] : [])];
   let fade = 1;
   return {
-    group, tone, voidPlane, nebula, sheen, halos,
+    group, tone, voidPlane, tint, nebula, sheen, halos,
     update(dt, t) { if (fade > .01) { specks.update(dt, t, fade); embers.update(dt, t, fade); } },
     setFade(k) { fade = Math.max(0, Math.min(1, k)); for (const [m, a] of base) { m.material.opacity = a * fade; m.visible = fade > .01; } specks.points.visible = embers.points.visible = fade > .01; },
   };

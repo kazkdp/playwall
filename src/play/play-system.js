@@ -336,7 +336,9 @@ export class PlaySystem extends createSystem({
       if (W.room) {
         // 4a. Room game: the glass clears away and the game comes out of the portal.
         this.glass.setFade(1 - smooth((t - A) / .6));
-        if (!this.current && t > A + .1) this.createGame(L.game, width, height);
+        // Its preview toys leave the portal: the game's own creatures take over
+        // (Kas saw the preview Fluffkin stay behind in the portal).
+        if (!this.current && t > A + .1) { this.createGame(L.game, width, height); if (L.inside) L.inside.visible = false; }
         if (this.current) { this.current.fx.update(dt); this.current.inst.update(dt, this.time, [], []); }
         if (t > A + .7 && done) { this.phase = 'playing'; this.phaseT = 0; this.ring.ready = false; }
       } else {
@@ -355,7 +357,7 @@ export class PlaySystem extends createSystem({
       // conduits into the reactor's core, and the other portals open again.
       const B = W?.back ?? { lineT: .3, wrapT: .3, end: 1.05 }, D0 = .45;
       if (this.current?.room) {
-        if (!this.popDone) { this.popDone = true; this.endGame(); this.fx.burst(new Vector3(cx, cy, .05), { n: 16, colors: [NEON_GLOW, 0xffffff, SPARK], tex: 'dot', speed: .25, grav: .02, life: .6, size: .009 }); }
+        if (!this.popDone) { this.popDone = true; this.endGame(); if (L?.inside) L.inside.visible = true; this.fx.burst(new Vector3(cx, cy, .05), { n: 16, colors: [NEON_GLOW, 0xffffff, SPARK], tex: 'dot', speed: .25, grav: .02, life: .6, size: .009 }); }
       } else if (this.current) {
         const g = 1 - smooth(t / D0);
         this.clipToWindow(this.current.group, true); this.current.fx.update(dt);
@@ -588,6 +590,7 @@ export class PlaySystem extends createSystem({
         this.endGame(); this.setWindow(0, 0, 0, 0); this.phase = 'menu'; this.phaseT = 0;
         if (this.wave) this.wave.P.group.visible = false;
         this.wave = null; this.glass?.setFade(1);
+        for (const p of this.portals) if (p.inside) p.inside.visible = true;
       }
       for (const p of this.portals) p.volume.visible = false;
       if (this.frame) this.frame.group.visible = false;
