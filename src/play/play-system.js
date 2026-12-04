@@ -530,7 +530,8 @@ export class PlaySystem extends createSystem({
     if (!S) {
       const m = toolModel(L.game.tool, L.game.color);
       stencil(m.group, REACTOR_REF); m.group.scale.setScalar(.001); R.screen.add(m.group);
-      S = this.toolSt = { phase: 'show', t: 0, T: 0, m, near: 0, beat: 0, pos: new Vector3() };
+      // The toy is ~17 cm tall; on a small wall it shrinks to fit the core.
+      S = this.toolSt = { phase: 'show', t: 0, T: 0, m, near: 0, beat: 0, pos: new Vector3(), fit: Math.min(1.15, Math.max(.9, R.cell.r / .12)) };
       [0, 2, 4, 7].forEach((i, k) => sfx.tone({ type: 'sine', f: PENTA[i], at: k * .08, d: .3, peak: .04 }));
     }
     S.t += dt; S.T += dt;
@@ -543,9 +544,9 @@ export class PlaySystem extends createSystem({
     if (S.phase === 'show') {
       const near = this.touches.some(q => q.d < .2 && Math.hypot(q.x - R.cell.x, q.y - R.cell.y) < R.cell.r * 1.3) ? 1 : 0;
       S.near += (near - S.near) * Math.min(1, dt * 5);
-      S.m.group.scale.setScalar(Math.max(.001, easeOutBack(S.t / .6) * (1 + .1 * S.near)));
+      S.m.group.scale.setScalar(Math.max(.001, easeOutBack(S.t / .6) * (1 + .1 * S.near) * S.fit));
       S.m.group.position.set(0, .006 * Math.sin(S.T * 2.2), R.depth * .32 * S.near);
-      S.m.toy.rotation.set(0, Math.sin(S.T * .9) * .7, Math.sin(S.T * 1.3) * .08);
+      S.m.toy.rotation.set(0, Math.sin(S.T * .9) * .7, Math.sin(S.T * 1.3) * .08); S.m.tick(S.T);
       // In: a fingertip (or a controller) through the glass inside the core.
       const inside = q => Math.hypot(q.x - R.cell.x, q.y - R.cell.y) < R.cell.r * .85;
       const tip = this.touches.find(q => inside(q) && q.d < -FACE_Z - .015) ?? this.hands.find(h => inside(h) && h.z < -FACE_Z - .015);
@@ -555,8 +556,8 @@ export class PlaySystem extends createSystem({
       // Floating out to meet you; touch it to put it on.
       const k = smooth(S.t / 1.1);
       S.pos.lerpVectors(S.from, S.to, k); S.pos.y += .012 * Math.sin(S.T * 2.2) * k;
-      S.m.group.position.copy(S.pos); S.m.group.scale.setScalar(1.2);
-      S.m.toy.rotation.set(0, Math.sin(S.T * .9) * .7, 0); S.m.group.quaternion.identity();
+      S.m.group.position.copy(S.pos); S.m.group.scale.setScalar(1.1);
+      S.m.toy.rotation.set(0, Math.sin(S.T * .9) * .7, 0); S.m.group.quaternion.identity(); S.m.tick(S.T);
       const hit = this.touches.find(q => Math.hypot(q.x - S.pos.x, q.y - S.pos.y, q.d + FACE_Z - S.pos.z) < .09)
         ?? this.hands.find(h => Math.hypot(h.x - S.pos.x, h.y - S.pos.y, h.z + FACE_Z - S.pos.z) < .11);
       if (hit && S.t > .4) this.equip(hit.id, S.pos.clone());
@@ -602,7 +603,7 @@ export class PlaySystem extends createSystem({
     const W = this.worn;
     if (!W) return;
     W.k = W.off ? Math.max(0, W.k - dt / .5) : Math.min(1, W.k + dt / .6);
-    W.glove?.set(W.k);
+    W.glove?.set(W.k); W.glove?.update(dt);
     if (W.off && W.k <= 0) { W.glove?.remove(); this.worn = null; }
   }
   animateReturn(t, dt) {
