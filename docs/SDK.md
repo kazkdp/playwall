@@ -41,3 +41,4 @@ For later: physics (throwing), depth occlusion and scene understanding (creature
 
 ## Local agent setup (optional)
 On a local machine: `npx iwsdk adapter sync --tools codex`, `npx iwsdk dev up --ai-mode agent`, `npx iwsdk dev status`. Check the CLI help first. In the Claude cloud container `npm run dev` cannot download its managed Chromium, so run plain Vite (`npm run dev:runtime`) and drive the preinstalled Chromium with Playwright; see docs/NEXT.md.
+- **Leak sounds** (`src/play/leaks.js`, 0.13): three `PositionalAudio` on the AudioListener the SDK's AudioSystem puts on `player.head`, fed by synthesised WebAudio nodes (`setNodeSource`), because `AudioSource` only plays files and the project has no audio assets.

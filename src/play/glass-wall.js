@@ -463,7 +463,7 @@ export function conduit(seg, { shade = 0 } = {}) {
 // what the front has passed (fill) or what it has not yet drained (drain),
 // and moves a bright head along the path. Returns {group, length, wrapAt
 // (where the wrap round the portal starts), update}.
-export function chargePath(steps) {
+export function chargePath(steps, { tint = null } = {}) {
   const spine = [], pieces = [];        // spine: the head's path; pieces: [{pts, s}]
   let s0 = 0, wrapAt = 0;
   const push = (pts, closedS) => { pieces.push({ pts, s: closedS }); };
@@ -497,6 +497,18 @@ export function chargePath(steps) {
     return { geo, sv: new Float32Array(sv), base: new Float32Array(base) };
   };
   const C = build([-.0016, .0016], [1, 1], 0xffffff), G = build([-.016, 0, .016], [0, 1, 0], NEON_GLOW);
+  // tint: the game's colour. The energy leaves the reactor cyan and takes on
+  // the colour of the world it is going to as it nears the portal.
+  if (tint !== null) {
+    const tc = new Color(tint), a = new Color(), from = wrapAt * .35, span = Math.max(1e-3, wrapAt * .65);
+    for (const [B, base, mix] of [[C, new Color(0xffffff), .45], [G, new Color(NEON_GLOW), 1]]) {
+      const col = B.geo.attributes.color;
+      for (let i = 0; i < B.sv.length; i++) {
+        let f = Math.min(1, Math.max(0, (B.sv[i] - from) / span)); f = f * f * (3 - 2 * f);
+        a.copy(base).lerp(tc, f * mix); col.setXYZ(i, a.r, a.g, a.b);
+      }
+    }
+  }
   const core = new Mesh(C.geo, lineMat(false)), glow = new Mesh(G.geo, lineMat(true));
   core.renderOrder = 8; glow.renderOrder = 7;
   const head = new Mesh(new PlaneGeometry(.05, .05), new MeshBasicMaterial({ map: textures().glow, color: 0xdff8ff, transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false }));
