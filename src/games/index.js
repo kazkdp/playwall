@@ -17,7 +17,8 @@ import hexpower from './hexpower.js';
 import crush from './hexcrush.js';
 import match from './hexmatch.js';
 import garden from './garden.js';
+import tug from './tug.js';
 import { PREVIEWS } from './previews.js';
 
-export const GAMES = [balloons, splat, bricks, meteors, lights, throwGame, wipe, fluff, garden, hexpower, crush, match]
+export const GAMES = [balloons, splat, bricks, meteors, lights, throwGame, wipe, fluff, tug, garden, hexpower, crush, match]
   .map(g => ({ ...g, preview: g.preview ?? PREVIEWS[g.id] }));
