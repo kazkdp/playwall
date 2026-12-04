@@ -1,7 +1,8 @@
 // The shape of a tracked hand, read from the SDK hand adapter's joint poses
 // (XRHandVisualAdapter fills `jointTransforms` every frame with WebXR's 25
 // joint matrices, relative to the grip space). Games get three numbers out of
-// it: how curled the fingers are (0 open, 1 a fist), where the middle of the
+// it: how curled the fingers are (0 open, 1 a fist; overall and per finger,
+// index to pinky), where the middle of the
 // palm is, and which way the palm faces. IWSDK 1.2.0 has pinch and poke but no
 // fist or open-palm gesture, so this small reading is custom.
 import { Matrix4, Vector3 } from '@iwsdk/core';
@@ -38,7 +39,8 @@ export function handShape(adapter, grip, inv) {
   if (!arr || !spaces?.length || !grip) return null;
   const idx = jointIndex(spaces);
   let sum = 0, n = 0;
-  for (const f of FINGERS) { const s = straightness(arr, idx, f); if (s !== null) { sum += Math.min(1, Math.max(0, (.93 - s) / .45)); n++; } }
+  const fingers = [];
+  for (const f of FINGERS) { const s = straightness(arr, idx, f); const c = s === null ? null : Math.min(1, Math.max(0, (.93 - s) / .45)); fingers.push(c); if (c !== null) { sum += c; n++; } }
   const mc = idx['middle-finger-metacarpal'], mp = idx['middle-finger-phalanx-proximal'];
   if (!n || mc === undefined || mp === undefined) return null;
   _m.multiplyMatrices(inv, grip.matrixWorld);
@@ -47,5 +49,5 @@ export function handShape(adapter, grip, inv) {
   // palm direction: WebXR joints have -Y pointing out of the palm side of the hand
   _j.fromArray(arr, mc * 16);
   _q.set(-_j.elements[4], -_j.elements[5], -_j.elements[6]).transformDirection(_m);
-  return { curl: sum / n, palm: { x: _p.x, y: _p.y, z: _p.z }, normal: { x: _q.x, y: _q.y, z: _q.z } };
+  return { curl: sum / n, fingers, palm: { x: _p.x, y: _p.y, z: _p.z }, normal: { x: _q.x, y: _q.y, z: _q.z } };
 }

@@ -238,6 +238,10 @@ export class PlaySystem extends createSystem({
       const adapter = this.input?.xr?.visualAdapters?.[side]?.value;
       const tracked = source && (!adapter?.visual || adapter.visual.model?.visible !== false);
       if (!tracked) { this.last[side] = null; this.lastGrip[side] = null; continue; }
+      // A game can draw its own tool in place of the controllers (Fluffkin's
+      // bubble gun): it sets `hidesControllers` and the SDK controller model's
+      // meshes are hidden (the model itself stays visible, so tracking still reads).
+      if (!source.hand) this.skinController(adapter, !!this.current?.inst?.hidesControllers);
       this.player.indexTipSpaces[side].getWorldPosition(this.tip).applyMatrix4(this.inv);
       const prev = this.last[side];
       const speed = prev && dt > 0 ? Math.hypot(this.tip.x - prev.x, this.tip.y - prev.y, this.tip.z - prev.z) / dt : 0;
@@ -380,8 +384,15 @@ export class PlaySystem extends createSystem({
     }
     return out;
   }
+  skinController(adapter, hide) {
+    const model = adapter?.visual?.model;
+    if (!model || !!model.userData.pwHidden === hide) return;
+    model.userData.pwHidden = hide;
+    for (const ch of model.children) ch.visible = !hide;
+  }
   endGame() {
     if (!this.current) return;
+    for (const side of ['left', 'right']) this.skinController(this.input?.xr?.visualAdapters?.controller?.[side], false);
     this.current.inst.dispose?.();
     this.stage.remove(this.current.group); disposeTree(this.current.group);
     this.current = null;
