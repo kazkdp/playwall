@@ -155,6 +155,12 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Built: see NEXT.md (round 4). The best count is kept in localStorage on the headset only (no network). Bubble shader and bubble code removed.
 - Checks: 27/27 unit tests and build pass. IWER: wiggle 12 shots in 2 s, 2 in the first 0.4 s after stopping, then none; a held fist shows nothing and fires nothing; a catch made 14 motes, the count went up at once and a mini landed in the jar ~2 s later; idle Fluffkins spread round the player, one behind the wall; with the clock set to 2 s the round ended, 15 Fluffkins went home within 3 s, the jar kept its catch; an orb into the jar started a new round (2:00, count 0, jar emptied). No page errors. Not a headset test.
 
+## Fluffkin and the reactor glove
+- The wall's tool well (PR 24) puts a glove on the hand that takes the tool. In Fluffkin that hand's wiggle spray is a little stronger (brighter fizz, more sparks, ~20% more and slightly bigger orbs); both hands still shoot. Checks: 27/27 tests and build pass; IWER: the game starts through the tool well, `tool` reaches create() ({kind:'glove', side}), the gloved hand entry carries `tool: 'glove'`, wiggle 13 shots in 2 s, round end and replay unchanged, no page errors. Not a headset test.
+
+## Fluffkin round 5 — streaks, splitting big ones, better hits, slow start
+- Kas (19:36): liked combo streaks and the rare big one that splits; the hit animation should be better (First Encounters as reference); start slow and bring more out later; the glove is the wall thread's (passed on). Asked whether they should still be called Fluffkins (decision card posted).
+- Checks: 27/27 tests and build pass. IWER: 0 out at start, 3 after 6 s; three quick catches made a x3 streak (count 3), which ended after 3.5 s; a forced big one split into three (4 -> 7 out); no page errors. Not a headset test.
 
 ## Tug-o-War round 2 — the other side pulls back
 - Kas on Quest (19:26) after step 1: rope too thin (a string), let-go point stuck in the air, should poke out of the portal like the pull-string and drop when let go; slow the rope when the other side pulls; colours and creatures; two-handed pulling must not hit a limit. Kas asked to build the rest of the mechanics.
