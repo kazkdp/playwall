@@ -26,6 +26,9 @@ Last checked 2026-12-04. A map to the official SDK and the few places PlayWall d
 For later: physics (throwing), depth occlusion and scene understanding (creatures in the room), the asset manager (glTF models), the audio system. Check the official examples first.
 
 ## Custom code, and why
+- **Render resolution** (`src/index.js`): three.js `renderer.xr.setFramebufferScaleFactor(1.4)` and `setFoveation(0.3)`; IWSDK has no config option for them.
+- **Opening window** (`src/play/play-system.js`): a stencil mask (`world.render.stencil: true`) that the running game is drawn through while it grows out of the pod. Material stencil state only, no custom shaders.
+- **Pull-ring**: an invisible `OneHandGrabbable` proxy; the play system turns how far it is pulled into the ring and cord pose and goes home past 12 cm.
 - **Wall anchor** (`src/wall/wall-system.js`, `src/wall/wall-anchor.js`): native WebXR `createAnchor`, `requestPersistentHandle` and `restorePersistentAnchor` through the SDK's own session, frame and reference space. The SDK's shared XRAnchor quietly makes a new anchor if restoring fails, but a locked wall must never move by itself, so it fails closed instead. Revisit if the SDK adds an explicit restore status.
 - **Throw! ball flight** (`src/games/throw.js`): a few lines of gravity and an aim helper ported from vrtest, instead of turning on SDK physics for one floaty ball. Revisit if a game needs real collisions.
 - **Game touches** (`src/play/play-system.js`): the SDK's fingertip spaces converted to wall coordinates and hit-tested against game objects (balloons, bugs, the ball), which are free positions on the wall rather than entities.
