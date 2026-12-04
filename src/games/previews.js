@@ -126,7 +126,11 @@ export const PREVIEWS = {
     back(g, w, h) {
       sky(g, w, h, '#1b2b5c', '#0a1030');
       const cx = w / 2, cy = h / 2;
-      for (const [rad, col] of [[70, '#ffffff'], [56, '#ff4b3a'], [42, '#ffffff'], [28, '#ff4b3a'], [14, '#ffd23c']]) { g.fillStyle = col; g.beginPath(); g.arc(cx, cy, rad, 0, 7); g.fill(); }
+      // a paper crane with a splash of paint on it (Throw! round 2: origami targets)
+      const poly = (pts, col) => { g.fillStyle = col; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(cx + x, cy + y) : g.moveTo(cx + x, cy + y)); g.closePath(); g.fill(); };
+      poly([[-60, 10], [0, 26], [0, -14]], '#fff4e2'); poly([[0, 26], [60, 10], [0, -14]], '#efe2cc');
+      poly([[-10, -6], [24, -6], [-4, -70]], '#ffe9d0'); poly([[40, 6], [52, 12], [78, -50]], '#fff4e2'); poly([[-40, 6], [-52, 12], [-80, -46]], '#efe2cc');
+      g.fillStyle = '#ff3d7a'; for (const [x, y, r] of [[8, 6, 16], [22, 0, 7], [-6, 16, 6], [16, 20, 5], [-2, -6, 5]]) { g.beginPath(); g.arc(cx + x, cy + y, r, 0, 7); g.fill(); }
     },
     build(group, { r, depth }) {
       const ball = new Mesh(new SphereGeometry(r * .12, 16, 12), toy(0xff7a1a, .45)); group.add(ball);

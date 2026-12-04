@@ -1,95 +1,128 @@
-// Throw! (ported from vrtest power-wall.html, reworked on the SDK, 0.17).
-// Like the ball walls at play centres: targets sit on the wall and a ball
-// waits in each hand. Close your hand round it (or pinch, or hold the
-// controller trigger) and it is in your grip; swing and open your hand to
-// throw it. Open your hand slowly and the ball just stays in your palm.
+// Throw! (ported from vrtest power-wall.html; rebuilt on the SDK, rounds 1-2).
+// Like the ball walls at play centres, with origami. Reach into the reactor
+// for the balls; from then on a ball waits on each open palm. Close your hand
+// round it (or pinch, or hold the controller trigger), swing and open your
+// hand to throw. Open slowly and the ball stays in your hand.
+// Paper toys sit on the wall: cranes flap, frogs hop, boats rock, planes and
+// fish glide. A hit splashes the ball's paint onto the paper, it wobbles and
+// flutters down to the floor; the wall keeps the paint. A hard hit bursts the
+// ball, a soft one bounces off it. Gold ones are worth 3. Paper planes also
+// fly out of the wall into the room (3 each). Rounds last two minutes (the
+// clock starts at your first throw); a board over the wall shows the count
+// and the time; at the end every toy left is painted in a finale and the
+// board shows your best. Throw a ball at the wall (or touch the board) to go again.
 //
-// Feel (Kas, 2026-12-04: holding "doesn't feel like part of my hand", the
-// aim "seems off"):
-// - The ball sits on your palm, in front of it (the SDK hand joints, through
-//   hands[i].shape), and is drawn where your hand is this frame, without lag.
+// Hold and throw (round 1, Kas 21:34 "doesn't feel like part of my hand"):
+// - The ball sits in front of your palm (SDK hand joints via hands[i].shape)
+//   and is drawn where your hand is this frame.
 // - Flight, bounces and rolling are the SDK's Havok physics: on release the
-//   ball becomes a dynamic PhysicsBody and leaves with the hand's velocity,
-//   estimated the way the SDK's own PhysicsSystem does it for grabbed bodies
-//   (smoothed over 50 ms, capped at 10 m/s). Balls bounce off the wall and
-//   the floor (static bodies) and roll.
-// - Custom on purpose: the SDK's grab (OneHandGrabbable) only holds on a
-//   pinch or squeeze and needs the ball inside its 7 cm grab sphere, and its
-//   release runs only for the SDK's own grabs; a ball that waits in the palm
-//   and goes on a closing hand is not something it can do. So the hold is
-//   ours and the throw hands the SDK physics the same smoothed velocity.
-//   We also take the fastest smoothed velocity of the last 0.1 s: tracking
-//   sees a hand open a few frames late, when the arm is already slowing.
-// - Aim help is only a small nudge for near misses (it bends a throw that
-//   would land within 15 cm of a target 35 % of the way). No more forced
-//   speed or direction.
-// Hits are found here, not by the physics (IWSDK 1.2.0 has no contact
-// events): a ball arriving at the wall face over a target hits it. A hard hit
-// bursts the ball; a soft one bounces off. Misses bounce.
-// Balls held are drawn in wall coordinates (z out of the wall, -y down: the
-// wall is always upright). Flying balls are top-level ECS entities in world
-// space, as physics bodies are.
+//   ball becomes a dynamic PhysicsBody with the hand's velocity, estimated as
+//   the SDK PhysicsSystem does for its own grabs (50 ms smoothing, 10 m/s
+//   cap); the fastest of the last 0.1 s, because tracking sees a hand open a
+//   few frames late. The wall face and the floor are static bodies.
+// - Custom on purpose: the SDK grab holds only on pinch/squeeze inside its
+//   7 cm sphere and its release path runs only for its own grabs; a ball on
+//   the palm that goes on a closing hand is ours. IWSDK 1.2.0 has no contact
+//   events, so hits are tested here.
+// - Aim help: only a nudge for near misses (within 15 cm, 35 %).
+// Coordinates: the game group's (wall) frame, z out of the wall, -y down (the
+// wall is always upright). `free` is an unclipped group in the same frame for
+// what leaves the wall window (held balls, falling paper, room planes, the
+// board). Thrown balls are top-level ECS entities in world space, as bodies are.
 import {
-  Group, Mesh, Object3D, CircleGeometry, SphereGeometry, MeshBasicMaterial, MeshStandardMaterial, Vector3, Quaternion, Matrix4,
+  Group, Mesh, PlaneGeometry, SphereGeometry, MeshBasicMaterial, MeshStandardMaterial, CanvasTexture, SRGBColorSpace,
+  Vector3, Quaternion, Matrix4, Object3D, Color,
   PhysicsBody, PhysicsShape, PhysicsManipulation, PhysicsState, PhysicsShapeType,
 } from '@iwsdk/core';
-import { rand, pick, easeOutBack, canvasTex, neonBackdrop, glowPlane, sfx } from './kit.js';
+import { rand, pick, clamp01, easeOutBack, glowPlane, sfx, createFx, PENTA, RAINBOW } from './kit.js';
+import { make as makeOrigami, PAPER, KINDS } from './origami.js';
 
-const BALL_COLS = [0xff4081, 0x00e5ff, 0xffc400, 0x76ff03, 0xd500f9];
-const BALL_R = .034;        // about a tennis ball: big enough to feel held
-const GRAV_FACTOR = .6;     // a little floaty: 0.6 g
+const BALL_COLS = [0xff4081, 0x00e5ff, 0xffc400, 0x76ff03, 0xd500f9, 0xff7a1a];
+const BALL_R = .034;
+const GRAV_FACTOR = .6;
 const G = 9.81 * GRAV_FACTOR;
-const SMOOTH = .05;         // s, the SDK's release smoothing (RELEASE_VELOCITY_SMOOTHING_SECONDS)
-const PEAK_WINDOW = .1;     // s, take the fastest smoothed velocity in this window
-const MAX_SPEED = 10;       // m/s, the SDK's release cap
-const MIN_THROW = .7;       // m/s, slower than this the ball stays in the hand
-const GRIP_ON = .6, GRIP_OFF = .38; // finger curl to grip / let go (hands[i].shape.curl)
+const SMOOTH = .05, PEAK_WINDOW = .1, MAX_SPEED = 10, MIN_THROW = .7;
+const GRIP_ON = .6, GRIP_OFF = .38;
 const NUDGE_R = .15, NUDGE_K = .35;
-const HARD = 1.6;           // m/s into the wall: a hard hit bursts the ball
-const MAX_FLYING = 14;
-const LIFE = 7;             // s a thrown ball lasts at most
+const HARD = 1.6;
+const MAX_FLYING = 14, LIFE = 7;
+const ROUND_T = 120;
+const BEST_KEY = 'playwall.throw.best';
+
+// ---- paint splats: white blobs on a transparent canvas, tinted when used ----
+let splats = null;
+function splatCanvases() {
+  if (splats) return splats;
+  splats = [0, 1, 2, 3].map(() => {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d'); g.fillStyle = '#fff';
+    const blob = (x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); };
+    blob(64, 64, 30);
+    for (let i = 0; i < 9; i++) { const a = rand(0, Math.PI * 2), d = rand(18, 34); blob(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, rand(8, 16)); }
+    for (let i = 0; i < 7; i++) { const a = rand(0, Math.PI * 2), d = rand(40, 58); blob(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, rand(2, 5)); }
+    return c;
+  });
+  return splats;
+}
+function splatTexture(i) {
+  const t = new CanvasTexture(splatCanvases()[i % 4]); t.colorSpace = SRGBColorSpace; return t;
+}
 
 export default {
-  id: 'throw', title: 'Throw!', color: 0xff3d00,
+  id: 'throw', title: 'Throw!', color: 0xff3d00, tool: 'ball',
   icon(g, w, h) {
-    ['#ffffff', '#ff3d00', '#ffffff', '#ff3d00', '#ffd600'].forEach((c, i) => { g.fillStyle = c; g.beginPath(); g.arc(w * .56, h * .44, w * (.3 - i * .06), 0, Math.PI * 2); g.fill(); });
-    g.fillStyle = '#00e5ff'; g.beginPath(); g.arc(w * .26, h * .74, w * .09, 0, Math.PI * 2); g.fill();
+    // a paper crane with a splash of paint, and a ball
+    g.fillStyle = '#ff3d00'; g.beginPath(); g.arc(w * .62, h * .42, w * .2, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#fff4e2';
+    g.beginPath(); g.moveTo(w * .2, h * .5); g.lineTo(w * .5, h * .58); g.lineTo(w * .8, h * .5); g.lineTo(w * .5, h * .2); g.closePath(); g.fill();
+    g.beginPath(); g.moveTo(w * .75, h * .52); g.lineTo(w * .88, h * .26); g.lineTo(w * .82, h * .55); g.fill();
+    g.fillStyle = '#00e5ff'; g.beginPath(); g.arc(w * .26, h * .78, w * .09, 0, Math.PI * 2); g.fill();
   },
-  create({ PW, PH, group, fx, world }) {
-    group.add(neonBackdrop(PW, PH, '#112040', '#040814', 'rgba(140,180,255,0.06)', 60));
-    const targetTex = canvasTex(256, 256, (g, w) => {
-      const rings = ['#ffffff', '#ff3d00', '#ffffff', '#ff3d00', '#ffd600'];
-      rings.forEach((c, i) => { g.fillStyle = c; g.beginPath(); g.arc(w / 2, w / 2, 124 - i * 25, 0, Math.PI * 2); g.fill(); });
-      g.strokeStyle = 'rgba(0,0,0,0.25)'; g.lineWidth = 3; for (let i = 0; i < 5; i++) { g.beginPath(); g.arc(w / 2, w / 2, 124 - i * 25, 0, Math.PI * 2); g.stroke(); }
-    });
-    const TR = .085;
-    const tGeo = new CircleGeometry(TR, 48);
-    const targets = [];
-    const state = { hits: 0, throws: 0, bounces: 0 };
-    function placeTarget(tg) {
-      for (let k = 0; k < 30; k++) {
-        tg.x = rand(-PW / 2 + TR * 1.3, PW / 2 - TR * 1.3); tg.y = rand(-PH / 2 + TR * 1.6, PH / 2 - TR * 1.2);
-        if (targets.every(o => o === tg || Math.hypot(o.x - tg.x, o.y - tg.y) > TR * 2.6)) break;
-      }
-      tg.grow = 0; tg.vx = state.hits > 6 && Math.random() < .5 ? rand(.04, .08) * (Math.random() < .5 ? -1 : 1) : 0;
-    }
-    const nT = PW > 1.4 ? 4 : 3;
-    for (let i = 0; i < nT; i++) {
-      const g = new Group();
-      const face = new Mesh(tGeo, new MeshBasicMaterial({ map: targetTex, transparent: true, toneMapped: false }));
-      face.position.z = .001;
-      g.add(glowPlane(TR * 3.2, 0xff6e40, .35), face);
-      group.add(g);
-      const tg = { g, face, x: 0, y: 0, grow: 0, vx: 0, pop: 0 };
-      targets.push(tg); placeTarget(tg);
-    }
-
-    // ---- wall <-> world ----
+  create({ PW, PH, group, world, head = null }) {
+    // ---- frames: wall <-> world ----
     group.updateWorldMatrix(true, false);
     const toWorld = new Matrix4().copy(group.matrixWorld), toWall = toWorld.clone().invert();
-    const wallQ = new Quaternion(); toWorld.decompose(new Vector3(), wallQ, new Vector3());
+    const wallPos = new Vector3(), wallQ = new Quaternion(); toWorld.decompose(wallPos, wallQ, new Vector3());
     const wallQInv = wallQ.clone().invert();
-    const _v = new Vector3(), _w = new Vector3();
+    const floorY = -wallPos.y;           // the real floor, in wall coordinates
+    const _v = new Vector3(), _w = new Vector3(), tmp = new Vector3();
+
+    // `free`: unclipped, in wall coordinates
+    const free = new Group();
+    const freeEntity = world ? world.createTransformEntity(free) : null;
+    if (!freeEntity) group.add(free);
+    else { free.position.copy(wallPos); free.quaternion.copy(wallQ); }
+    const fx = createFx(free);
+
+    // ---- the wall: a night-blue paper board that keeps the paint ----
+    const PX = 1024, PY = Math.round(PX * PH / PW);
+    const wallCanvas = document.createElement('canvas'); wallCanvas.width = PX; wallCanvas.height = PY;
+    const wg = wallCanvas.getContext('2d');
+    const wallTex = new CanvasTexture(wallCanvas); wallTex.colorSpace = SRGBColorSpace;
+    const backdrop = new Mesh(new PlaneGeometry(PW, PH), new MeshBasicMaterial({ map: wallTex, toneMapped: false }));
+    backdrop.position.z = .001; group.add(backdrop);
+    function drawWall() {
+      const gr = wg.createRadialGradient(PX / 2, PY * .45, 20, PX / 2, PY / 2, PX * .7);
+      gr.addColorStop(0, '#1b2c55'); gr.addColorStop(1, '#070b1c'); wg.fillStyle = gr; wg.fillRect(0, 0, PX, PY);
+      // a faint fold grid and paper grain
+      wg.strokeStyle = 'rgba(160,190,255,0.06)'; wg.lineWidth = 1.5;
+      for (let x = 32; x < PX; x += 64) { wg.beginPath(); wg.moveTo(x, 0); wg.lineTo(x, PY); wg.stroke(); }
+      for (let y = 32; y < PY; y += 64) { wg.beginPath(); wg.moveTo(0, y); wg.lineTo(PX, y); wg.stroke(); }
+      for (let i = 0; i < 900; i++) { wg.fillStyle = `rgba(255,255,255,${rand(.01, .035)})`; wg.fillRect(rand(0, PX), rand(0, PY), 2, 2); }
+      wallTex.needsUpdate = true;
+    }
+    drawWall();
+    const tint = document.createElement('canvas'); tint.width = tint.height = 128;
+    const tg2 = tint.getContext('2d');
+    // a splat of paint on the wall at (x, y), size in metres
+    function paintWall(x, y, color, size) {
+      tg2.globalCompositeOperation = 'source-over'; tg2.clearRect(0, 0, 128, 128);
+      tg2.drawImage(pick(splatCanvases()), 0, 0);
+      tg2.globalCompositeOperation = 'source-in'; tg2.fillStyle = '#' + new Color(color).getHexString(); tg2.fillRect(0, 0, 128, 128);
+      const px = (x / PW + .5) * PX, py = (.5 - y / PH) * PY, s = size / PW * PX;
+      wg.save(); wg.globalAlpha = .9; wg.translate(px, py); wg.rotate(rand(0, Math.PI * 2)); wg.drawImage(tint, -s / 2, -s / 2, s, s); wg.restore();
+      wallTex.needsUpdate = true;
+    }
 
     // ---- static colliders: the wall face (bigger than the wall: it is a real wall) and the floor ----
     const statics = [];
@@ -106,17 +139,295 @@ export default {
       staticBox(new Vector3(c.x, -.05, c.z), new Quaternion(), [8, .1, 8], .45);
     }
 
+    // ---- the round and the board ----
+    const round = { t: ROUND_T, started: false, over: false, overT: 0, count: 0, best: 0, pulse: 0, lastTick: 99, newBest: false, shown: '', finale: [], throws: 0 };
+    try { round.best = +window.localStorage.getItem(BEST_KEY) || 0; } catch { /* no storage */ }
+    const progress = () => round.started ? clamp01(1 - round.t / ROUND_T) : 0;
+    const boardCanvas = document.createElement('canvas'); boardCanvas.width = 512; boardCanvas.height = 256;
+    const boardTex = new CanvasTexture(boardCanvas); boardTex.colorSpace = SRGBColorSpace;
+    const BW = .3, BH = .15;
+    const board = new Mesh(new PlaneGeometry(BW, BH), new MeshBasicMaterial({ map: boardTex, transparent: true, depthWrite: false, toneMapped: false }));
+    const boardPos = new Vector3(0, PH / 2 + BH / 2 + .03, .02);
+    board.position.copy(boardPos); board.renderOrder = 9; free.add(board);
+    function drawBoard() {
+      const left = Math.max(0, Math.ceil(round.t));
+      const key = `${round.count}|${left}|${round.over}|${round.best}|${round.started}|${round.newBest}`;
+      if (key === round.shown) return;
+      round.shown = key;
+      const g = boardCanvas.getContext('2d'), W = 512, H = 256;
+      g.clearRect(0, 0, W, H);
+      // a folded paper tag
+      g.fillStyle = 'rgba(255,248,236,0.94)';
+      g.beginPath(); g.moveTo(24, 16); g.lineTo(W - 24, 16); g.lineTo(W - 8, H / 2); g.lineTo(W - 24, H - 16); g.lineTo(24, H - 16); g.lineTo(8, H / 2); g.closePath(); g.fill();
+      g.fillStyle = 'rgba(0,0,0,0.05)'; g.fillRect(W / 2, 16, W / 2 - 24, H - 32);
+      // time: a bar that runs down (pink for the last 15 s)
+      const k = round.over ? 1 : round.t / ROUND_T;
+      g.fillStyle = 'rgba(30,40,80,0.12)'; g.fillRect(48, H - 50, W - 96, 16);
+      g.fillStyle = round.over ? '#ffb800' : round.t < 15 ? '#ff4f9a' : '#2bb3ff'; g.fillRect(48, H - 50, (W - 96) * k, 16);
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = '#ff3d00'; g.font = 'bold 128px system-ui, sans-serif'; g.fillText(String(round.count), round.over ? W * .32 : W / 2, 104);
+      g.fillStyle = '#26305a'; g.font = 'bold 40px system-ui, sans-serif';
+      if (round.over) {
+        // the best so far, with a star; a round arrow: hit me to go again
+        g.fillStyle = round.newBest ? '#ff3d00' : '#26305a';
+        g.fillText(`★ ${round.best}`, W * .7, 64);
+        g.strokeStyle = '#2bb3ff'; g.lineWidth = 12; g.lineCap = 'round';
+        g.beginPath(); g.arc(W * .7, 142, 30, -Math.PI * .1, Math.PI * 1.5); g.stroke();
+        g.fillStyle = '#2bb3ff'; g.beginPath(); g.moveTo(W * .7 + 4, 98); g.lineTo(W * .7 + 30, 112); g.lineTo(W * .7 + 4, 126); g.fill();
+      } else {
+        g.fillText(round.started ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : '2:00', W * .84, 56);
+      }
+      boardTex.needsUpdate = true;
+    }
+
+    // score pop-ups ("+1", "+3") rising from a hit
+    const pops = [];
+    function popup(pos, text, color) {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 64;
+      const g = c.getContext('2d'); g.font = 'bold 54px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.lineWidth = 8; g.strokeStyle = 'rgba(20,20,40,0.7)'; g.strokeText(text, 64, 34); g.fillStyle = '#' + new Color(color).getHexString(); g.fillText(text, 64, 34);
+      const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace;
+      const m = new Mesh(new PlaneGeometry(.1, .05), new MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false }));
+      m.position.copy(pos); m.position.z += .05; m.renderOrder = 10; free.add(m);
+      pops.push({ m, t: 0 });
+    }
+    function score(n, pos, color) {
+      if (round.over) return;
+      round.count += n; round.pulse = 1;
+      popup(pos, `+${n}`, n > 1 ? 0xffc400 : color);
+    }
+
+    // ---- paper toys on the wall ----
+    const targets = [];
+    function freeSpot() {
+      const m = .1;
+      for (let k = 0; k < 40; k++) {
+        const x = rand(-PW / 2 + m, PW / 2 - m), y = rand(-PH / 2 + m, PH / 2 - m);
+        if (targets.every(o => o.state === 'fall' || Math.hypot(o.x - x, o.y - y) > .24)) return [x, y];
+      }
+      return [rand(-PW / 2 + m, PW / 2 - m), rand(-PH / 2 + m, PH / 2 - m)];
+    }
+    let lastKind = null;
+    function spawnTarget(force) {
+      let kind = force ?? pick(KINDS); if (!force && kind === lastKind) kind = pick(KINDS); lastKind = kind;
+      const p = progress(), gold = round.started && !round.over && Math.random() < .06 + .12 * p;
+      const toy = makeOrigami(kind, pick(PAPER), gold);
+      const holder = new Group(); holder.add(toy.root); group.add(holder);
+      const [x, y] = freeSpot();
+      const dir = Math.random() < .5 ? -1 : 1;
+      const tg = { toy, holder, kind, gold, x, y, z: 0, state: 'in', t: 0, dir, vx: 0, hopT: rand(1, 2.5), hop: null, phase: rand(0, 6), splat: null, fall: null, spin: new Vector3() };
+      if (kind === 'plane' || kind === 'fish') tg.vx = dir * rand(.05, .09);
+      toy.root.scale.x = dir;   // facing its way
+      targets.push(tg);
+      holder.position.set(x, y, .002); holder.scale.setScalar(.001);
+      sfx.noise({ type: 'bandpass', f: 2400, f2: 4200, q: 2, a: .01, d: .12, peak: .04 }); // a paper rustle
+      return tg;
+    }
+    const wanted = () => (PW > 1.4 ? 4 : 3) + (round.started && !round.over ? Math.floor(2 * progress()) + (round.t < 20 ? 1 : 0) : 0);
+    let respawn = 0;
+    for (let i = 0; i < wanted(); i++) spawnTarget();
+
+    // paint lands on a toy: the paper takes the colour, a splat sits on it
+    function paintToy(tg, x, y, color) {
+      const toy = tg.toy;
+      toy.mat.color.copy(toy.paper).lerp(new Color(color), .72);
+      toy.mat.emissive?.set(color).multiplyScalar(tg.gold ? .3 : .12);
+      toy.edge.color.set(color).multiplyScalar(.5);
+      const s = new Mesh(new PlaneGeometry(.075, .075), new MeshBasicMaterial({ map: splatTexture(Math.floor(rand(0, 4))), color, transparent: true, depthWrite: false, toneMapped: false }));
+      const lx = (x - tg.x) * toy.root.scale.x;
+      s.position.set(Math.max(-.05, Math.min(.05, lx)), Math.max(-.04, Math.min(.04, y - tg.y)), toy.top + .003);
+      s.rotation.z = rand(0, Math.PI * 2); s.renderOrder = 6; s.scale.setScalar(.001);
+      toy.root.add(s); tg.splat = s;
+    }
+    function hitTarget(tg, x, y, color, hard) {
+      tg.state = 'hit'; tg.t = 0;
+      paintToy(tg, x, y, color);
+      paintWall(x, y, color, hard ? .2 : .14);
+      const pos = new Vector3(tg.x, tg.y, .05);
+      fx.burst(pos, { n: hard ? 26 : 16, colors: [color, color, 0xffffff], tex: 'dot', speed: hard ? .9 : .5, grav: 1.6, life: .7, size: .02 });
+      fx.burst(pos, { n: 10, colors: [0xfff4e2, 0xffffff], tex: 'square', speed: .5, up: .4, grav: 1.2, life: .8, size: .012, spin: 6 }); // paper bits
+      fx.ripple(x, y, color, .22);
+      score(tg.gold ? 3 : 1, pos, color);
+      // a wet slap, a paper crunch and a rising chime
+      sfx.noise({ type: 'lowpass', f: 900, f2: 160, q: 1, a: .001, d: .14, peak: hard ? .5 : .35 });
+      sfx.noise({ type: 'bandpass', f: 3000, f2: 1200, q: 1.5, a: .002, d: .1, peak: .12, at: .02 });
+      (tg.gold ? [4, 5, 6, 7, 9] : [2, 4, 6]).forEach((i, k) => sfx.tone({ type: 'triangle', f: PENTA[i], at: .05 + k * .055, a: .005, d: .3, peak: .09 }));
+      if (tg.gold) fx.confetti(pos, 30);
+      respawn = Math.max(respawn, .6);
+    }
+    // a toy leaves the wall: it flutters down to the floor (in `free`, unclipped)
+    function dropToy(tg) {
+      tg.state = 'fall'; tg.t = 0;
+      free.add(tg.holder);
+      tg.fall = { vy: .1, sway: rand(2.5, 4), amp: rand(.08, .16), x0: tg.x, landed: 0 };
+      tg.spin.set(rand(-3, 3), rand(-4, 4), rand(-2, 2));
+    }
+    function freeTree(obj) {
+      obj.removeFromParent();
+      obj.traverse(o => { o.geometry?.dispose(); if (o.material) { o.material.map?.dispose(); o.material.dispose(); } });
+    }
+    function removeTarget(tg) { const i = targets.indexOf(tg); if (i >= 0) targets.splice(i, 1); freeTree(tg.holder); }
+    function updateTargets(dt, t) {
+      const live = clamp01(.25 + progress() * .9);
+      for (const tg of targets.slice()) {
+        tg.t += dt;
+        const toy = tg.toy;
+        toy.tick(dt, t + tg.phase, live);
+        if (tg.state === 'in') {
+          // unfolding onto the wall
+          const k = clamp01(tg.t / .45);
+          tg.holder.scale.set(Math.max(.001, easeOutBack(k)), Math.max(.001, easeOutBack(clamp01(k * 1.4 - .2))), 1);
+          tg.holder.rotation.y = (1 - k) * 1.2;
+          if (k >= 1) { tg.state = 'idle'; tg.holder.rotation.y = 0; }
+        } else if (tg.state === 'idle') {
+          // each kind moves its own way, livelier as the round goes on
+          if (tg.vx) {
+            tg.x += tg.vx * (1 + live) * dt;
+            if (tg.kind === 'fish') tg.y += Math.cos(t * 1.7 + tg.phase) * .03 * dt;
+            const lim = PW / 2 - .09;
+            if (Math.abs(tg.x) > lim) { tg.x = Math.sign(tg.x) * lim; tg.vx = -tg.vx; tg.dir = -tg.dir; toy.root.scale.x = tg.dir; }
+          }
+          if (tg.kind === 'frog') {
+            if (!tg.hop) {
+              tg.hopT -= dt * (.6 + live);
+              if (tg.hopT <= 0) {
+                let tx = tg.x + rand(.1, .22) * (Math.random() < .5 ? -1 : 1), ty = tg.y + rand(-.08, .08);
+                tx = Math.max(-PW / 2 + .09, Math.min(PW / 2 - .09, tx)); ty = Math.max(-PH / 2 + .08, Math.min(PH / 2 - .1, ty));
+                tg.hop = { x0: tg.x, y0: tg.y, x1: tx, y1: ty, u: 0 }; tg.dir = tx > tg.x ? 1 : -1; toy.root.scale.x = tg.dir;
+                sfx.tone({ type: 'sine', f: 300, f2: 520, a: .005, d: .1, peak: .025 });
+              }
+            } else {
+              const H = tg.hop; H.u = Math.min(1, H.u + dt / .45);
+              tg.x = H.x0 + (H.x1 - H.x0) * H.u; tg.y = H.y0 + (H.y1 - H.y0) * H.u + Math.sin(Math.PI * H.u) * .07;
+              if (H.u >= 1) { tg.hop = null; tg.hopT = rand(1.2, 2.8); }
+            }
+          }
+          if (tg.kind === 'crane') tg.y += Math.sin(t * 1.3 + tg.phase) * .012 * dt;
+          if (tg.kind === 'boat') tg.x += Math.sin(t * .5 + tg.phase) * .02 * dt;
+          tg.holder.position.set(tg.x, tg.y, .002);
+          tg.holder.scale.setScalar(1 + Math.sin(t * 3 + tg.phase) * .02 + (tg.gold ? .06 : 0));
+          if (tg.gold) tg.holder.rotation.z = Math.sin(t * 4) * .06;
+        } else if (tg.state === 'hit') {
+          // the splat lands: squash and wobble
+          const k = Math.min(1, tg.t / .35);
+          tg.holder.scale.set(1 + .25 * Math.sin(k * Math.PI) * (1 - k), 1 - .2 * Math.sin(k * Math.PI) * (1 - k), 1);
+          tg.holder.rotation.z = Math.sin(tg.t * 30) * .2 * (1 - k);
+          if (tg.splat) tg.splat.scale.setScalar(Math.max(.001, Math.min(1, tg.t / .08)));
+          if (k >= 1) dropToy(tg);
+        } else if (tg.state === 'fall') {
+          const F = tg.fall;
+          if (tg.y > floorY + .03) {
+            // paper flutters: it sways side to side and drifts out a little
+            F.vy = Math.min(.45, F.vy + dt * .9);
+            tg.y -= F.vy * dt;
+            tg.x = F.x0 + Math.sin(tg.t * F.sway) * F.amp;
+            tg.z = Math.min(.35, tg.z + dt * .12);
+            tg.holder.rotation.x += tg.spin.x * dt * .4; tg.holder.rotation.z = Math.sin(tg.t * F.sway) * .7;
+          } else {
+            tg.y = floorY + .01; F.landed += dt;
+            tg.holder.rotation.x += (-Math.PI / 2 - tg.holder.rotation.x) * Math.min(1, dt * 8);
+            if (F.landed > 1.2) tg.holder.scale.setScalar(Math.max(.001, 1 - (F.landed - 1.2) / .4));
+            if (F.landed > 1.6) { removeTarget(tg); continue; }
+          }
+          tg.holder.position.set(tg.x, tg.y, tg.z);
+        }
+      }
+      // keep the wall stocked (not during the finale)
+      respawn -= dt;
+      const onWall = targets.filter(tg => tg.state === 'in' || tg.state === 'idle').length;
+      if (!round.over && respawn <= 0 && onWall < wanted()) { spawnTarget(); respawn = rand(.35, .7); }
+    }
+
+    // ---- paper planes in the room ----
+    const planes = [];
+    let planeT = 12;
+    const headWall = () => head ? head.getWorldPosition(new Vector3()).applyMatrix4(toWall) : new Vector3(0, 0, 1.2);
+    function spawnPlane() {
+      const hp = headWall();
+      const toy = makeOrigami('plane', pick(PAPER), false);
+      // the toy's nose (+x) forward (-z), wings out to the sides, keel down
+      toy.root.rotation.set(Math.PI / 2, Math.PI / 2, 0, 'YXZ');
+      const holder = new Group(); holder.add(toy.root); free.add(holder);
+      // its lane: between the wall and you, a lazy oval a little below your eyes
+      const zFar = Math.max(.4, Math.min(1.1, hp.z - .45));
+      const P = { cx: rand(-.2, .2), cy: Math.max(-PH / 2, Math.min(PH / 2 + .2, hp.y - rand(.15, .35))), ax: rand(.45, .75), az: (zFar - .25) / 2, cz: .25 + (zFar - .25) / 2, w: rand(.45, .6) * (Math.random() < .5 ? -1 : 1) };
+      const sx = rand(-PW / 2 + .12, PW / 2 - .12), sy = rand(-PH / 2 + .1, PH / 2 - .1);
+      const pl = { toy, holder, P, pos: new Vector3(sx, sy, .02), from: new Vector3(sx, sy, .02), home: null, vel: new Vector3(), t: 0, a: rand(0, Math.PI * 2), state: 'out', life: rand(9, 13), fall: null, spin: new Vector3(rand(-6, 6), rand(-4, 4), rand(-6, 6)) };
+      planes.push(pl);
+      fx.ripple(sx, sy, 0xffffff, .14);
+      sfx.noise({ type: 'bandpass', f: 1800, f2: 3600, q: 1.2, a: .02, d: .3, peak: .05 });
+      return pl;
+    }
+    const lookTmp = new Vector3();
+    function updatePlanes(dt) {
+      if (!round.over && round.started && round.t < ROUND_T - 12) {
+        planeT -= dt;
+        const cap = round.t < 35 ? 2 : 1;
+        if (planeT <= 0 && planes.filter(p => p.state !== 'fall').length < cap) { spawnPlane(); planeT = rand(7, 11); }
+      }
+      for (const pl of planes.slice()) {
+        pl.t += dt;
+        const prev = tmp.copy(pl.pos), P = pl.P;
+        if (pl.state !== 'fall') {
+          pl.a += P.w * dt;
+          const target = _v.set(P.cx + Math.sin(pl.a) * P.ax, P.cy + Math.sin(pl.a * 2) * .06, P.cz + Math.cos(pl.a) * P.az);
+          if (pl.state === 'out') {
+            // out of the wall and into its lane
+            const k = clamp01(pl.t / 1.4), e = k * k * (3 - 2 * k);
+            pl.pos.lerpVectors(pl.from, target, e);
+            if (k >= 1) pl.state = 'fly';
+          } else if (pl.state === 'fly') {
+            pl.pos.copy(target);
+            if (pl.t > pl.life) { pl.state = 'home'; pl.t = 0; pl.from.copy(pl.pos); pl.home = new Vector3(rand(-PW / 2 + .1, PW / 2 - .1), rand(-PH / 2 + .1, PH / 2 - .1), -.02); }
+          } else {
+            const k = clamp01(pl.t / 1.2);
+            pl.pos.lerpVectors(pl.from, pl.home, k * k);
+            if (k >= 1) { fx.ripple(pl.home.x, pl.home.y, 0xffffff, .12); removePlane(pl); continue; }
+          }
+          if (dt > 0) pl.vel.subVectors(pl.pos, prev).divideScalar(dt);
+          pl.holder.position.copy(pl.pos);
+          if (pl.vel.lengthSq() > 1e-6) {
+            pl.holder.lookAt(lookTmp.copy(pl.pos).sub(pl.vel));   // +z backwards, so the nose (-z) leads
+            pl.holder.rotateZ(Math.max(-.6, Math.min(.6, -P.w * .9)));  // bank into the turn
+          }
+        } else {
+          const F = pl.fall;
+          if (pl.pos.y > floorY + .03) {
+            F.v.y -= 2.2 * dt; F.v.multiplyScalar(Math.exp(-1.5 * dt));
+            pl.pos.addScaledVector(F.v, dt);
+            pl.holder.rotation.x += pl.spin.x * dt; pl.holder.rotation.z += pl.spin.z * dt;
+          } else {
+            pl.pos.y = floorY + .01; F.landed += dt;
+            if (F.landed > 1.2) pl.holder.scale.setScalar(Math.max(.001, 1 - (F.landed - 1.2) / .4));
+            if (F.landed > 1.6) { removePlane(pl); continue; }
+          }
+          pl.holder.position.copy(pl.pos);
+        }
+      }
+    }
+    function paintPlane(pl, color, v) {
+      pl.state = 'fall'; pl.fall = { v, landed: 0 };
+      pl.toy.mat.color.copy(pl.toy.paper).lerp(new Color(color), .75); pl.toy.edge.color.set(color).multiplyScalar(.5);
+    }
+    function hitPlane(pl, color, ballVel) {
+      paintPlane(pl, color, pl.vel.clone().multiplyScalar(.3).addScaledVector(ballVel, .25));
+      fx.burst(pl.pos, { n: 22, colors: [color, color, 0xffffff], tex: 'dot', speed: .7, grav: 1.4, life: .7, size: .02 });
+      fx.burst(pl.pos, { n: 14, colors: RAINBOW, tex: 'star', speed: .6, grav: .5, life: .9, size: .016, spin: 5 });
+      score(3, pl.pos, color);
+      sfx.noise({ type: 'bandpass', f: 3200, f2: 900, q: 1.2, a: .002, d: .15, peak: .2 });
+      [5, 6, 7, 9].forEach((i, k) => sfx.tone({ type: 'triangle', f: PENTA[i], at: .04 + k * .05, a: .005, d: .3, peak: .09 }));
+    }
+    function removePlane(pl) { const i = planes.indexOf(pl); if (i >= 0) planes.splice(i, 1); freeTree(pl.holder); }
+
     // ---- balls ----
     const ballGeo = new SphereGeometry(BALL_R, 24, 16);
-    const halo = () => glowPlane(BALL_R * 4.2, 0xffffff, .22);
-    const balls = [];          // flying (physics) balls
-    const held = new Map();    // hand id -> ball waiting on / gripped in that hand
-    const cool = new Map();    // hand id -> time when the next ball may appear
+    const balls = [], held = new Map(), cool = new Map();
     let lastHands = [];
+    let firstAt = null, thrown = false;   // for the first-time hint
     function makeBall() {
       const col = pick(BALL_COLS);
       const m = new Mesh(ballGeo, new MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: .28, roughness: .38 }));
-      const h = halo(); h.material.color.set(col); m.add(h);
+      const h = glowPlane(BALL_R * 4.2, col, .22); m.add(h);
       m.scale.setScalar(.001);
       return { m, halo: h, col, grip: false, born: 0, ema: new Vector3(), last: null, hist: [], entity: null, t: 0, pv: new Vector3(), pw: new Vector3(), touched: false, floorHit: false, onFloor: 0, still: 0, out: 0, hand: null };
     }
@@ -125,102 +436,148 @@ export default {
       b.m.removeFromParent(); b.m.material.dispose(); b.halo.material.dispose();
     }
     function removeBall(b) { const i = balls.indexOf(b); if (i >= 0) balls.splice(i, 1); disposeBall(b); }
-
-    // Where the ball sits on a hand, in wall coordinates: in front of the palm
-    // (a little deeper once gripped), else at the controller's grip point.
     function holdPoint(h, b, out) {
       const s = h.shape;
       if (s) return out.set(s.palm.x, s.palm.y, s.palm.z).addScaledVector(_w.set(s.normal.x, s.normal.y, s.normal.z), BALL_R * (b.grip ? .8 : 1.15));
       return out.set(h.x, h.y, h.z);
     }
     function wantsGrip(h, b) {
-      if (h.active) return true;                       // pinch or trigger
+      if (h.active) return true;
       if (!h.shape) return false;
       return b.grip ? h.shape.curl > GRIP_OFF : h.shape.curl > GRIP_ON;
     }
-
-    // Velocity at release, like the SDK: a 50 ms smoothed hand velocity; the
-    // fastest one of the last 0.1 s, capped at 10 m/s. Wall coordinates.
     function releaseVelocity(b) {
       let best = b.ema;
       for (const s of b.hist) if (s.v.lengthSq() > best.lengthSq()) best = s.v;
       return best.clone().clampLength(0, MAX_SPEED);
     }
-    // The small near-miss nudge (wall coordinates, gravity -y).
     function nudge(p0, vel) {
       if (vel.z > -.2) return;
       const tHit = (p0.z - BALL_R) / -vel.z;
       if (tHit <= 0 || tHit > 2) return;
       const lx = p0.x + vel.x * tHit, ly = p0.y + vel.y * tHit - .5 * G * tHit * tHit;
       let best = null;
-      for (const tg of targets) { if (tg.pop > 0) continue; const d = Math.hypot(tg.x - lx, tg.y - ly); if (d < NUDGE_R && (!best || d < best.d)) best = { tg, d }; }
+      for (const tg of targets) {
+        if (tg.state !== 'idle') continue;
+        const d = Math.hypot(tg.x - lx, tg.y - ly);
+        if (d < NUDGE_R && (!best || d < best.d)) best = { tg, d };
+      }
       if (best) { vel.x += (best.tg.x - lx) * NUDGE_K / tHit; vel.y += (best.tg.y - ly) * NUDGE_K / tHit; }
     }
     function launch(b, vel, h) {
-      const p0 = b.m.position.clone();                 // wall coordinates
+      const p0 = b.m.position.clone();
       nudge(p0, vel);
-      const wp = p0.clone().applyMatrix4(toWorld);
-      const wv = vel.clone().applyQuaternion(wallQ);
-      group.remove(b.m);
-      b.m.scale.setScalar(1);
+      const wp = p0.clone().applyMatrix4(toWorld), wv = vel.clone().applyQuaternion(wallQ);
+      b.m.removeFromParent(); b.m.scale.setScalar(1);
       b.entity = world.createTransformEntity(b.m);
-      (b.m.parent ?? group).worldToLocal(b.m.position.copy(wp));
+      if (b.m.parent) b.m.parent.worldToLocal(b.m.position.copy(wp)); else b.m.position.copy(wp);
       b.entity.addComponent(PhysicsShape, { shape: PhysicsShapeType.Sphere, dimensions: [BALL_R, 0, 0], restitution: .62, friction: .5, density: .6 });
       b.entity.addComponent(PhysicsBody, { state: PhysicsState.Dynamic, gravityFactor: GRAV_FACTOR, linearDamping: .05, angularDamping: .4 });
-      // a little backspin-free roll along the throw; the sphere doesn't care much
       b.entity.addComponent(PhysicsManipulation, { linearVelocity: wv.toArray(), angularVelocity: [wv.z * 4, 0, -wv.x * 4] });
       b.t = 0; b.hand = h?.id ?? null; b.pv.copy(vel); b.pw.copy(wv);
       balls.push(b);
-      state.throws++;
+      thrown = true; round.throws++;
+      if (!round.started && !round.over) { round.started = true; round.t = ROUND_T; round.pulse = 1; }
       sfx.noise({ type: 'bandpass', f: 700, f2: 1800, q: 1, a: .01, d: .15, peak: .12 });
       h?.buzz?.(.35, 25);
       while (balls.length > MAX_FLYING) removeBall(balls[0]);
     }
-    function throwerBuzz(b, k, ms) { lastHands.find(h => h.id === b.hand)?.buzz?.(k, ms); }
+    const buzz = (b, k, ms) => lastHands.find(h => h.id === b.hand)?.buzz?.(k, ms);
 
+    // a ball arriving at the wall face at (x, y), `into` m/s: true if it bursts
     function hitWall(b, x, y, into) {
-      const pos = new Vector3(x, y, .02);
-      let hitT = null;
-      for (const tg of targets) if (tg.pop <= 0 && Math.hypot(tg.x - x, tg.y - y) < TR * 1.12) hitT = tg;
-      if (!hitT) {
-        state.bounces++;
-        const k = Math.min(1, into / 4);
-        sfx.noise({ type: 'lowpass', f: 500 + 500 * k, f2: 150, q: 1, a: .001, d: .08, peak: .15 + .25 * k });
-        fx.burst(pos, { n: 6, colors: [b.col, 0xffffff], tex: 'dot', speed: .25, grav: 1.4, life: .4, size: .01 });
-        fx.ripple(x, y, b.col, .1 + .06 * k);
+      // after a round: a ball anywhere on the wall or the board plays again
+      if (round.over) {
+        if (round.overT > 2.5 && (Math.abs(x) < PW / 2 + .05 && Math.abs(y) < PH / 2 + .05 || Math.abs(x - boardPos.x) < BW / 2 + .04 && Math.abs(y - boardPos.y) < BH / 2 + .04)) {
+          paintWall(x, y, b.col, .12); newRound(); buzz(b, .6, 40); return true;
+        }
         return false;
       }
-      const bull = Math.hypot(hitT.x - x, hitT.y - y) < TR * .3, hard = into > HARD;
-      state.hits++; hitT.pop = .5;
-      sfx.noise({ type: 'lowpass', f: 900, f2: 200, q: 1, a: .001, d: .12, peak: .45 });
-      [1, 1.25, 1.5].concat(bull ? [2, 2.5] : []).forEach((m, i) => sfx.tone({ type: 'triangle', f: 523.25 * m, at: .05 + i * .06, a: .005, d: .35, peak: .1 }));
-      fx.burst(pos, { n: 24, colors: [0xff3d00, 0xffd600, 0xffffff], tex: 'star', speed: .7, grav: .6, life: .8, size: .018, spin: 5 });
-      fx.ripple(x, y, b.col, .22);
-      if (bull) fx.confetti(pos, 30);
-      throwerBuzz(b, hard ? 1 : .6, hard ? 70 : 40);
-      if (hard) {
-        // the ball bursts into its colour
-        fx.burst(pos, { n: 26, colors: [b.col, b.col, 0xffffff], tex: 'dot', speed: .9, grav: 1.6, life: .7, size: .02 });
-        return true;
+      if (Math.abs(x) > PW / 2 + .02 || Math.abs(y) > PH / 2 + .02) return false;
+      let hitT = null, best = 1e9;
+      for (const tg of targets) {
+        if (tg.state !== 'idle' && !(tg.state === 'in' && tg.t > .2)) continue;
+        const d = Math.hypot(tg.x - x, tg.y - y);
+        if (d < tg.toy.r && d < best) { best = d; hitT = tg; }
       }
+      const hard = into > HARD;
+      if (hitT) { hitTarget(hitT, x, y, b.col, hard); buzz(b, hard ? 1 : .6, hard ? 70 : 40); return hard; }
+      // a miss: a tock, and a little kiss of paint on the wall
+      const k = Math.min(1, into / 4);
+      sfx.noise({ type: 'lowpass', f: 500 + 500 * k, f2: 150, q: 1, a: .001, d: .08, peak: .15 + .25 * k });
+      fx.burst(new Vector3(x, y, .02), { n: 6, colors: [b.col, 0xffffff], tex: 'dot', speed: .25, grav: 1.4, life: .4, size: .01 });
+      if (into > .8) paintWall(x, y, b.col, .03 + .04 * k);
       return false;
     }
 
+    // ---- the round ----
+    let disposed = false;
+    function endRound() {
+      round.over = true; round.overT = 0; round.t = 0;
+      if (round.count > round.best) { round.best = round.count; round.newBest = round.count > 0; try { window.localStorage.setItem(BEST_KEY, String(round.best)); } catch { /* no storage */ } }
+      // the finale: every toy left is painted in turn and flutters down; the planes too
+      round.finale = targets.filter(tg => tg.state === 'idle' || tg.state === 'in').map((tg, i) => ({ tg, at: .25 + i * .16, col: RAINBOW[i % RAINBOW.length] }));
+      planes.filter(p => p.state !== 'fall').forEach((pl, i) => round.finale.push({ pl, at: .3 + i * .2, col: pick(RAINBOW) }));
+      sfx.success();
+      [0, 2, 4, 7].forEach((i, k) => sfx.tone({ type: 'triangle', f: PENTA[i] / 2, at: .5 + k * .12, d: .6, peak: .08 }));
+      fx.confetti(boardPos.clone(), 40);
+      round.cheer = round.newBest ? .9 : -1;
+    }
+    function newRound() {
+      round.t = ROUND_T; round.started = true; round.over = false; round.count = 0; round.pulse = 1; round.lastTick = 99; round.newBest = false; round.finale = []; round.cheer = -1;
+      drawWall();
+      planeT = 12; respawn = 0;
+      sfx.success(); fx.confetti(boardPos.clone(), 24);
+    }
+    function updateRound(dt, t, touches) {
+      if (round.started && !round.over) {
+        round.t -= dt;
+        const sec = Math.ceil(round.t);
+        if (sec <= 10 && sec < round.lastTick && sec > 0) { round.lastTick = sec; sfx.tone({ type: 'sine', f: sec <= 3 ? 1046 : 784, d: .08, peak: sec <= 3 ? .08 : .05 }); }
+        if (round.t <= 0) endRound();
+      } else if (round.over) {
+        const before = round.overT;
+        round.overT += dt;
+        if (round.cheer > 0 && before < round.cheer && round.overT >= round.cheer) { fx.confetti(boardPos.clone(), 60); sfx.success(); }
+        round.finale.forEach((f, i) => {
+          if (f.done || round.overT < f.at) return;
+          f.done = true;
+          if (f.tg && targets.includes(f.tg) && (f.tg.state === 'idle' || f.tg.state === 'in')) {
+            f.tg.state = 'hit'; f.tg.t = 0; paintToy(f.tg, f.tg.x, f.tg.y, f.col); paintWall(f.tg.x, f.tg.y, f.col, .18);
+            fx.burst(new Vector3(f.tg.x, f.tg.y, .05), { n: 18, colors: [f.col, 0xffffff], tex: 'star', speed: .6, grav: .8, life: .8, size: .016, spin: 5 });
+            sfx.tone({ type: 'triangle', f: PENTA[(i + 2) % PENTA.length], d: .25, peak: .07 });
+          }
+          if (f.pl && planes.includes(f.pl) && f.pl.state !== 'fall') {
+            paintPlane(f.pl, f.col, f.pl.vel.clone().multiplyScalar(.3));
+            fx.burst(f.pl.pos, { n: 14, colors: [f.col, 0xffffff], tex: 'star', speed: .5, grav: .5, life: .8, size: .015, spin: 5 });
+          }
+        });
+        // play again: a touch on the board (or a ball on the wall, in hitWall)
+        if (round.overT > 2.5) {
+          for (const q of touches) if (Math.abs(q.x - boardPos.x) < BW / 2 && Math.abs(q.y - boardPos.y) < BH / 2 && q.d < .08) { newRound(); break; }
+        }
+      }
+      drawBoard();
+      round.pulse = Math.max(0, round.pulse - dt * 3);
+      const again = round.over && round.overT > 2.5 ? .05 * (.5 + .5 * Math.sin(t * 4)) : 0;
+      board.scale.setScalar(1 + .15 * round.pulse * round.pulse + again);
+      board.position.y = boardPos.y + .005 * Math.sin(t * 1.5);
+    }
+
+    // ---- every frame ----
     let time = 0;
-    const tmp = new Vector3();
-    function update(dt, t, touches, hands = []) {
+    function update(dt, t, touches = [], hands = []) {
       time += dt; lastHands = hands;
-      // ---- balls in hands ----
+      if (firstAt === null && hands.length) firstAt = time;
+      // balls on hands (held balls are drawn in `free`, unclipped)
       for (const h of hands) {
         let b = held.get(h.id);
         if (!b) {
-          // a new ball appears in a hand that is out in the room
           if (h.z < .12 || time < (cool.get(h.id) ?? 0)) continue;
-          b = makeBall(); b.born = time; group.add(b.m); held.set(h.id, b);
+          b = makeBall(); b.born = time; free.add(b.m); held.set(h.id, b);
           sfx.tone({ type: 'sine', f: 620, f2: 880, a: .004, d: .12, peak: .07 });
         }
         holdPoint(h, b, tmp);
-        // velocity of the hold point, smoothed like the SDK (wall coordinates)
         if (b.last && dt > 0) {
           const inst = _v.subVectors(tmp, b.last).divideScalar(dt);
           b.ema.lerp(inst, 1 - Math.exp(-dt / SMOOTH));
@@ -229,6 +586,11 @@ export default {
         }
         b.last = (b.last ?? new Vector3()).copy(tmp);
         b.m.position.copy(tmp);
+        // first-time hint: until the first throw, the ball gives a little tug towards the wall every 2 s
+        if (!thrown && firstAt !== null && time - firstAt > 4 && !b.grip) {
+          const ph = (time - firstAt) % 2;
+          if (ph < .35) b.m.position.z -= Math.sin(ph / .35 * Math.PI) * .03;
+        }
         const grow = Math.min(1, (time - b.born) / .25);
         const grip = wantsGrip(h, b);
         if (grip && !b.grip) { b.grip = true; sfx.tone({ type: 'sine', f: 330, a: .002, d: .06, peak: .06 }); h.buzz?.(.25, 18); }
@@ -237,17 +599,12 @@ export default {
         if (!grip && b.grip) {
           b.grip = false;
           const vel = releaseVelocity(b);
-          if (vel.length() >= MIN_THROW && h.z > .1) {
-            held.delete(h.id); cool.set(h.id, time + .35);
-            launch(b, vel, h);
-          }
-          // a slow open: the ball stays resting in the hand
+          if (vel.length() >= MIN_THROW && h.z > .1 && world) { held.delete(h.id); cool.set(h.id, time + .35); launch(b, vel, h); }
         }
       }
-      // A hand that vanished (tracking lost) lets its ball fade away.
       for (const [id, b] of held) if (!hands.some(h => h.id === id)) { held.delete(id); disposeBall(b); }
 
-      // ---- balls in flight (physics moves them) ----
+      // balls in flight (physics moves them)
       for (const b of balls.slice()) {
         b.t += dt;
         b.m.getWorldPosition(_w);
@@ -255,47 +612,55 @@ export default {
         const lv = b.entity?.getVectorView?.(PhysicsBody, '_linearVelocity');
         const wv = lv ? tmp.set(lv[0], lv[1], lv[2]) : tmp.copy(b.pw);
         const vLocal = wv.clone().applyQuaternion(wallQInv);
-        // arriving at the wall face: use last frame's velocity (the bounce may already have happened)
-        if (!b.touched && p.z < BALL_R + .03 && b.pv.z < -.25 && Math.abs(p.x) < PW / 2 + .02 && Math.abs(p.y) < PH / 2 + .02) {
+        // room planes: hit when the ball passes close
+        for (const pl of planes) {
+          if (pl.state === 'fall' || pl.state === 'home') continue;
+          if (p.distanceTo(pl.pos) < .085 + BALL_R) { hitPlane(pl, b.col, vLocal); buzz(b, .8, 50); break; }
+        }
+        // arriving at the wall face (last frame's velocity: the bounce may already have happened)
+        if (!b.touched && p.z < BALL_R + .03 && b.pv.z < -.25) {
           b.touched = true;
-          const into = -b.pv.z;
-          if (hitWall(b, p.x, p.y, into)) { removeBall(b); continue; }
+          if (hitWall(b, p.x, p.y, -b.pv.z)) { removeBall(b); continue; }
         }
         if (b.touched && p.z > BALL_R + .08) b.touched = false;
-        // the floor: a soft thud when it lands
         if (!b.floorHit && _w.y < BALL_R + .03 && b.pw.y < -.6) { b.floorHit = true; const k = Math.min(1, -b.pw.y / 4); sfx.noise({ type: 'lowpass', f: 260 + 300 * k, f2: 90, q: 1, a: .001, d: .09, peak: .12 + .25 * k }); }
         if (b.floorHit && _w.y > BALL_R + .1) b.floorHit = false;
         b.pv.copy(vLocal); b.pw.copy(wv);
         b.still = wv.length() < .08 ? b.still + dt : 0;
-        b.onFloor = _w.y < BALL_R + .02 ? b.onFloor + dt : 0;   // rolling away on the floor: fade after 1.5 s
+        b.onFloor = _w.y < BALL_R + .02 ? b.onFloor + dt : 0;
         if (b.t > LIFE || b.still > 1.2 || b.onFloor > 1.5 || _w.y < -1) b.out += dt;
         if (b.out > 0) { b.m.scale.setScalar(Math.max(.001, 1 - b.out / .35)); if (b.out > .35) removeBall(b); }
       }
 
-      // ---- targets ----
-      for (const tg of targets) {
-        if (tg.pop > 0) {
-          tg.pop -= dt;
-          tg.g.scale.setScalar(tg.pop > 0 ? 1 + (.5 - tg.pop) * 1.5 : .001);
-          tg.face.material.opacity = Math.max(0, tg.pop * 2);
-          if (tg.pop <= 0) { tg.face.material.opacity = 1; placeTarget(tg); }
-          continue;
-        }
-        tg.grow = Math.min(1, tg.grow + dt * 3);
-        if (tg.vx) { tg.x += tg.vx * dt; if (Math.abs(tg.x) > PW / 2 - TR * 1.3) { tg.x = Math.sign(tg.x) * (PW / 2 - TR * 1.3); tg.vx = -tg.vx; } }
-        tg.g.position.set(tg.x, tg.y, .003);
-        tg.g.scale.setScalar(Math.max(.001, easeOutBack(tg.grow)) * (1 + Math.sin(t * 3 + tg.x * 7) * .03));
+      updateTargets(dt, t);
+      updatePlanes(dt);
+      updateRound(dt, t, touches);
+      for (let i = pops.length - 1; i >= 0; i--) {
+        const q = pops[i]; q.t += dt;
+        q.m.position.y += dt * .12; q.m.material.opacity = 1 - clamp01((q.t - .5) / .4);
+        q.m.scale.setScalar(Math.max(.001, Math.min(1, q.t / .1)));
+        if (q.t > .9) { freeTree(q.m); pops.splice(i, 1); }
       }
+      fx.update(dt);
     }
     function dispose() {
+      disposed = true;
       for (const b of balls.slice()) removeBall(b);
       for (const b of held.values()) disposeBall(b);
       held.clear();
+      for (const tg of targets.slice()) removeTarget(tg);
+      for (const pl of planes.slice()) removePlane(pl);
+      for (const q of pops) freeTree(q.m);
+      pops.length = 0;
       for (const e of statics) { try { e.dispose({ disposeResources: false }); } catch { /* gone */ } }
       statics.length = 0;
-      ballGeo.dispose();
+      // the rest of `free`: the board and the effects (shared effect textures stay)
+      free.removeFromParent();
+      free.traverse(o => { o.geometry?.dispose(); if (o.material) { if (o.material.map && !o.material.map.userData?.shared) o.material.map.dispose(); o.material.dispose(); } });
+      if (freeEntity) { try { freeEntity.dispose({ disposeResources: false }); } catch { /* gone */ } }
+      ballGeo.dispose(); wallTex.dispose();
     }
-    const api = { update, dispose, state, targets, balls, held, toWorld, toWall };
+    const api = { update, dispose, state: round, round, targets, planes, balls, held, toWorld, toWall, spawnPlane, spawnTarget, endRound, newRound, board: boardPos, get disposed() { return disposed; } };
     if (import.meta.env?.DEV) window.__throw = api;
     return api;
   },

@@ -576,7 +576,7 @@ export class PlaySystem extends createSystem({
     const src = side ? this.input?.xr?.getPrimaryInputSource?.(side) : null;
     const model = src?.hand ? this.input?.xr?.visualAdapters?.hand?.[side]?.visual?.model : null;
     if (this.worn) this.worn.glove?.remove();
-    this.worn = side ? { kind: L.game.tool, side, glove: model ? wearGlove(model, L.game.color) : null, k: 0, off: false } : null;
+    this.worn = side ? { kind: L.game.tool, side, glove: model && L.game.tool === 'glove' ? wearGlove(model, L.game.color) : null, k: 0, off: false } : null;
     if (S?.m) { S.m.group.parent?.remove(S.m.group); disposeTree(S.m.group); S.m = null; }
     this.fx.burst(at.setZ(Math.max(at.z, .01)), { n: 22, colors: [L.game.color, 0xffffff], tex: 'dot', speed: .3, grav: .02, life: .7, size: .009 });
     sfx.noise({ type: 'highpass', f: 2000, f2: 8000, a: .05, d: .5, peak: .04 });

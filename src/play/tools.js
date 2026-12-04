@@ -114,7 +114,31 @@ function gloveToy(color) {
   };
 }
 
-const TOYS = { glove: gloveToy };
+// Throw!'s ball (`tool: 'ball'`, 2026-12-04): three toy balls in the core,
+// circling and beating with the wall's heart. Nothing goes on the hand: the
+// game itself puts a ball on the palm once you have reached in.
+function ballToy(color) {
+  const root = new Group();
+  const cols = [0xff4081, 0x00e5ff, 0xffc400];
+  const balls = cols.map((c, i) => {
+    const m = new Mesh(new SphereGeometry(.026, 24, 16), new MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: .3, roughness: .35 }));
+    const h = glowPlane(.1, c, .25); h.position.z = -.01; m.add(h);
+    root.add(m); return { m, a: i * Math.PI * 2 / 3 };
+  });
+  return {
+    root,
+    tick(T) {
+      const p = pulseAt(T - .06);
+      for (const b of balls) {
+        const a = b.a + T * 1.4;
+        b.m.position.set(Math.cos(a) * .032, Math.sin(a) * .032 + .012, Math.sin(a * 2) * .006);
+        b.m.scale.setScalar(1 + .12 * p);
+      }
+    },
+  };
+}
+
+const TOYS = { glove: gloveToy, ball: ballToy };
 
 // The tool as shown in the reactor's core: the toy with a soft glow behind
 // it in the game's colour. tick(T) animates it (call every frame).
