@@ -1,46 +1,58 @@
-// Pointy-top hexagon honeycomb that fits inside a width x height wall.
-// Coordinates are wall-local metres, origin at the wall centre.
+// The pod cluster: a hand-designed, organic group of flat-top hex pods that
+// floats on the wall (Kas's reference picture, 2026-12-04), instead of a grid
+// tiled over the whole wall. Positions are in units of R, the radius of a
+// medium pod slot; the cluster is centred and scaled to fit the wall.
+// Coordinates are wall-local metres, origin at the wall centre, y up.
 const SQ3 = Math.sqrt(3);
+const H = SQ3 / 2; // flat-top hex: half height per unit radius
 
-export function hexRadius(width, height) {
-  return Math.max(.055, Math.min(.12, height/6.2, width/9));
-}
+// Slots on a flat-top hex grid: x = 1.5 * column, y = sqrt(3) * (row + column/2).
+// size: share of the slot the pod fills; depth: how far the pod stands out (m).
+const GAME_SLOTS = [
+  { x: 0, y: 0, size: 1, depth: .12 },            // first game: the middle
+  { x: -1.5, y: H, size: .92, depth: .1 },
+  { x: 1.5, y: H, size: .92, depth: .105 },
+  { x: -1.5, y: -H, size: .9, depth: .1 },
+  { x: 1.5, y: -H, size: .9, depth: .095 },
+  { x: 0, y: 2 * H, size: .9, depth: .1 },
+  { x: -3, y: 0, size: .86, depth: .09 },
+];
+// Empty slots: thin glowing outlines that frame the cluster and hold space.
+const OUTLINE_SLOTS = [
+  { x: 0, y: -2 * H, size: .68, color: 0xffe08a },
+  { x: 3, y: 0, size: .8, color: 0x8ec5ff },
+  { x: -3, y: 2 * H, size: .7, color: 0x9fe8cf },
+  { x: -1.5, y: -3 * H, size: .62, color: 0xffb08a },
+  { x: 3, y: 2 * H, size: .58, color: 0xc9b6ff },
+];
+export const MAX_R = .17;   // medium pod about 26 cm across at most
+export const MIN_R = .06;
 
-export function hexLayout(width, height, radius=hexRadius(width,height), gap=.008) {
-  const r=radius, w=SQ3*r, rowStep=1.5*r;
-  const rows=Math.max(1, Math.floor((height-2*r)/rowStep)+1);
-  const top=(rows-1)*rowStep/2;
-  const cells=[];
-  let evenCols=Math.max(1, Math.floor(width/w));
-  if(evenCols%2===0 && evenCols>3) evenCols--; // odd count keeps a hex in the middle
-  const evenLeft=-((evenCols-1)*w)/2;
-  for(let row=0; row<rows; row++) {
-    const y=top-row*rowStep;
-    // Every other row sits half a hex across, so the rows nest like a
-    // honeycomb. The middle row is always a full row, centred on the wall.
-    const start=(row-Math.floor((rows-1)/2))%2 ? evenLeft-w/2 : evenLeft;
-    for(let col=0; col<=evenCols; col++) {
-      const x=start+col*w;
-      if(Math.abs(x)+w/2<=width/2+1e-9 && Math.abs(y)+r<=height/2+1e-9) cells.push({x,y,row,col,r:r-gap});
-    }
+function bounds(slots) {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const s of slots) {
+    x0 = Math.min(x0, s.x - s.size); x1 = Math.max(x1, s.x + s.size);
+    y0 = Math.min(y0, s.y - s.size * H); y1 = Math.max(y1, s.y + s.size * H);
   }
-  return {radius:r, rows, cells};
+  return { x0, x1, y0, y1 };
 }
 
-// Pick n cells for games as one cluster round the cell nearest the middle of
-// the wall (7 makes a flower: one in the middle, six around).
-// Order: the middle one first, then round the cluster from the top left.
-export function pickGameCells(cells, n) {
-  if(!cells.length||n<1)return [];
-  const by=(x,y)=>(a,b)=>(Math.round((Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))*1e4))||(b.y-a.y)||(a.x-b.x);
-  const first=cells.slice().sort(by(0,0))[0];
-  const rest=cells.filter(c=>c!==first).sort(by(first.x,first.y)).slice(0,n-1);
-  const turn=c=>{const a=Math.atan2(c.y-first.y,c.x-first.x);return ((Math.PI*5/6-a)%(Math.PI*2)+Math.PI*2)%(Math.PI*2);};
-  return [first,...rest.sort((a,b)=>turn(a)-turn(b))];
+// Lay out n game pods (n <= 7 for now) and the outlines.
+export function clusterLayout(width, height, n) {
+  const games = GAME_SLOTS.slice(0, Math.max(0, Math.min(n, GAME_SLOTS.length)));
+  const all = [...games, ...OUTLINE_SLOTS];
+  const b = bounds(all);
+  const R = Math.max(MIN_R, Math.min(MAX_R, (width * .94) / (b.x1 - b.x0), (height * .94) / (b.y1 - b.y0)));
+  const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
+  const place = s => ({ ...s, x: (s.x - cx) * R, y: (s.y - cy) * R, r: s.size * R });
+  return { R, games: games.map(place), outlines: OUTLINE_SLOTS.map(place) };
 }
 
-// The "go home" hex during a game: just below the middle of the wall's bottom
-// edge, outside the play area, so games never sit under it and it is easy to reach.
-export function homeCell(width, height, radius) {
-  return {x:0, y:-height/2-radius*1.08, r:radius};
+// The home tab during a game: docked outside the wall's right edge, so it
+// never covers the game, at the middle of the side but never lower than
+// TAB_MIN_FLOOR above the floor (a wall placed low must not hide it).
+// centreY: height of the wall's centre above the floor (local-floor space).
+export const TAB_MIN_FLOOR = .85;
+export function homeTab(width, height, centreY, r = .06) {
+  return { x: width / 2 + r + .025, y: Math.max(0, TAB_MIN_FLOOR - centreY), r };
 }

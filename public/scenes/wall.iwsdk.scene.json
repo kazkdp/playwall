@@ -2,11 +2,9 @@
   "version": "iwsdk.scene.v1",
   "units": "meters",
   "components": {
-    "com.iwsdk.components.IBLGradient": {
-      "sky": [0.98, 0.96, 0.92, 1],
-      "equator": [0.86, 0.84, 0.8, 1],
-      "ground": [0.6, 0.57, 0.53, 1],
-      "intensity": 0.9
+    "com.iwsdk.components.IBLTexture": {
+      "src": "room",
+      "intensity": 0.8
     }
   },
   "environment": {},
@@ -17,9 +15,47 @@
       "name": "Soft Light",
       "components": {
         "HemisphereLight": {
-          "skyColor": [1, 0.97, 0.92, 1],
-          "groundColor": [0.62, 0.6, 0.58, 1],
-          "intensity": 1.6
+          "skyColor": [
+            1,
+            0.97,
+            0.92,
+            1
+          ],
+          "groundColor": [
+            0.62,
+            0.6,
+            0.58,
+            1
+          ],
+          "intensity": 0.8
+        }
+      }
+    },
+    {
+      "id": "key-light",
+      "name": "Key Light",
+      "transform": {
+        "position": [
+          0,
+          2.5,
+          1
+        ],
+        "rotationDeg": [
+          -35,
+          -25,
+          0
+        ]
+      },
+      "components": {
+        "com.iwsdk.components.DirectionalLight": {
+          "color": [
+            1,
+            0.95,
+            0.88,
+            1
+          ],
+          "intensity": 1.4,
+          "castShadow": false
         }
       }
     }
