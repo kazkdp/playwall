@@ -52,9 +52,9 @@ const PULL_TICK = .04;        // a click and a buzz every 4 cm of pull
 const GRAB_R = .15;           // invisible grab sphere around the ring: the SDK's grab
                               // sphere (7 cm round the hand) only has to touch it
 const RING_KEEP = .22;        // hands this close to the ring belong to it, not the game
-// Glass tone: 'dark' (0.11), 'smoke' or 'clear'. Can be tried on the headset
+// Glass tone: 'smoke' (Kas picked it, 2026-12-04), 'dark' (0.11) or 'clear'. Try others on the headset
 // with ?glass=smoke or ?glass=clear in the address.
-const GLASS_TONE = 'dark';
+const GLASS_TONE = 'smoke';
 const SHADE = { dark: 0, smoke: .55, clear: .65 }; // dark band under the tubes on light glass
 // Launch timing (s): the reactor charges, then the wave runs CONDUIT_T per
 // conduit and wraps round the portal in WRAP_T.
