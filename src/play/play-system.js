@@ -380,7 +380,8 @@ export class PlaySystem extends createSystem({
     if (room) room.furniture = () => this.furniture();
     // tool: {kind, side} when the player took this game's tool from the reactor
     const tool = this.worn && !this.worn.off ? { kind: this.worn.kind, side: this.worn.side } : undefined;
-    const inst = def.create({ PW: width, PH: height, group, fx, room, head, listener, tool });
+    // world: the SDK world, for games that make their own ECS entities (Throw!'s physics balls; the game disposes them)
+    const inst = def.create({ PW: width, PH: height, group, fx, room, head, listener, tool, world: this.world });
     this.current = { def, group, fx, inst, w: width, h: height, room: !!room };
   }
   // Real furniture from the SDK's scene understanding (Quest's room setup), as
