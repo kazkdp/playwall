@@ -45,6 +45,7 @@ import {
 } from '@iwsdk/core';
 import { glassPane, reactor, portal, emptySlot, conduit, chargePath, neonHex, liftFrame, honeycomb, wallOutline, pullRing, NEON, NEON_GLOW, PORTAL_REF, WINDOW_REF, TONES } from './glass-wall.js';
 import { createLeaks, leakFor, WHIZ } from './leaks.js';
+import { handShape } from './hand-shape.js';
 import { Wall } from '../wall/wall-state.js';
 import { glassLayout, ringSocket } from '../wall/hex-layout.js';
 import { createFx, disposeTree, sfx, clamp01, easeOutBack, PENTA } from '../games/kit.js';
@@ -252,6 +253,8 @@ export class PlaySystem extends createSystem({
       const ray = this.player.raySpaces?.[side], dir = ray ? ray.getWorldDirection(this.tmp).negate().transformDirection(this.inv) : null;
       this.hands.push({ id: side, x: this.tip.x, y: this.tip.y, z: this.tip.z, speed: gs, start: !!sel.start, active: !!sel.active, end: !!sel.end,
         hand: !!source.hand, dir: dir ? { x: dir.x, y: dir.y, z: dir.z } : null,
+        // shape (tracked hands only): { curl 0 open..1 fist, palm centre, palm normal }, wall coordinates
+        shape: source.hand ? handShape(this.input?.xr?.visualAdapters?.hand?.[side] ?? adapter, this.player.gripSpaces[side], this.inv) : null,
         // buzz(intensity 0..1, ms): a controller rumble (hands have no motor; does nothing then)
         buzz: (k, ms) => { try { source.gamepad?.hapticActuators?.[0]?.pulse?.(k, ms); } catch { /* optional */ } } });
     }

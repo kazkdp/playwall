@@ -85,6 +85,11 @@ const SND = {
   zap() { noise({ type: 'highpass', f: 3500, a: .002, d: .12, peak: .07 }); [1568, 2093, 2637].forEach((f, i) => tone({ type: 'triangle', f, at: i * .035, a: .003, d: .14, peak: .06 })); tone({ f: 320, f2: 640, at: .05, a: .01, d: .18, peak: .08 }); },
   fizz() { noise({ type: 'bandpass', f: 2200, f2: 700, q: 1.2, a: .005, d: .28, peak: .045 }); tone({ type: 'sine', f: 520, f2: 260, a: .005, d: .16, peak: .03 }); },
   ready() { tone({ type: 'sine', f: 520, f2: 780, a: .01, d: .1, peak: .035 }); },
+  // an orb forming on an open palm; another hand taking it
+  appear() { [880, 1174.7, 1568].forEach((f, i) => tone({ type: 'sine', f, at: i * .05, a: .01, d: .25, peak: .03 })); noise({ type: 'bandpass', f: 3000, q: 2, a: .05, d: .2, peak: .015 }); },
+  grab() { tone({ type: 'triangle', f: 660, f2: 990, a: .004, d: .07, peak: .08 }); tone({ type: 'sine', f: 1320, at: .04, a: .004, d: .12, peak: .04 }); },
+  // a fist opening: a bright rush of energy
+  burst(k = 0) { noise({ type: 'bandpass', f: 500, f2: 4000, q: 1.1, a: .005, d: .3 + k * .15, peak: .09 + k * .04 }); tone({ type: 'sawtooth', f: 180, f2: 720, a: .004, d: .16, peak: .05 }); },
   party() { [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => { tone({ type: 'square', f, at: i * .08, d: .16, peak: .035 }); tone({ f, at: i * .08, d: .5, peak: .09 }); }); },
 };
 
@@ -1139,11 +1144,144 @@ export default {
       if (showK > 0 && s.grow - dt <= READY_T) SND.ready();
       showHeld(s, _so, k, showK, dt, t);
     }
+    // ---- hands with tracked fingers (Kas's palm orbs, 2026-12-04) ----
+    // Hold one hand out flat, palm up, and an energy orb forms just above it
+    // and stays there, slowly changing colour; it never runs out. Close the
+    // other hand round it (or pinch it) to take it, and a new one forms on the
+    // palm straight away. Throw: swing and open the hand; the orb flies the way
+    // the hand was moving, a harder throw goes faster. A gentle let-go just
+    // fizzles (no orb is lost: the palm makes another).
+    // Fist then burst: squeeze a fist and energy gathers in front of it (the
+    // longer, the bigger); spring the hand open and it bursts out the way the
+    // palm faces, three orbs in a fan when it was fully charged.
+    // A pinch away from any palm orb still sends a quick one.
+    const CUP_UP = .55, CUP_OPEN = .45, GRAB_R = .12, GRAB_CURL = .38, LET_GO = .3, THROW_V = .9;
+    const FIST = .7, FIST_OPEN = .35, FIST_READY = .15;
+    const _pn = V(), _pq = V(), _cc = new THREE.Color();
+    function setVisColour(v, c) { v.core.material.uniforms.uC.value.copy(c); v.inner.material.color.copy(c); v.outer.material.color.copy(c); }
+    // the slowly turning colour of palm orbs (one hue per hand, offset so two palms differ)
+    const palmColour = (s, t) => _cc.setHSL(((t * .07 + s.hue) % 1 + 1) % 1, 1, .58);
+    function dropPalm(s) {
+      if (s.cup) { freeVisual(s.cup); s.cup = null; } s.cupK = 0; s.cupT = 0;
+      if (s.grab) { fizzleHeld(s.grab.vis); s.grab = null; }
+      s.fistT = 0;
+    }
+    // a let-go without a throw: a soft little pop where it was
+    function fizzleHeld(v) {
+      const c = v.core.material.uniforms.uC.value.getHex();
+      flash(v.g.position, c, .05, .16, .3, .7); fx.burst(v.g.position, { n: 6, colors: [c, 0xffffff], tex: 'star', speed: .35, life: .45, size: .012 });
+      SND.fizz(); freeVisual(v);
+    }
+    function palmPlay(s, h, dt, t) {
+      updateGuide(s.guide, _sp, _sf, 0, 0, dt, t);
+      if (s.hue === undefined) { s.hue = h.id === 'left' ? 0 : .5; s.cupK = 0; s.cupT = 0; s.fistT = 0; s.vh = []; }
+      const { curl } = h.shape;
+      _pq.set(h.shape.palm.x, h.shape.palm.y, h.shape.palm.z);
+      _pn.set(h.shape.normal.x, h.shape.normal.y, h.shape.normal.z).normalize();
+      // recent hand speeds, for the throw (the fastest of the last ~0.15 s)
+      s.vh.push({ t, v: s.vel.clone() }); while (s.vh.length && t - s.vh[0].t > .15) s.vh.shift();
+      // 1. holding an orb: it sits in the hand; open the hand (or let the pinch go) to throw
+      if (s.grab) {
+        const g = s.grab, v = g.vis;
+        g.t += dt;
+        v.g.position.copy(_pq).addScaledVector(_pn, .025);
+        v.g.scale.setScalar(orbR(.35) * (1 + .08 * Math.sin(t * 16)));
+        v.core.material.uniforms.uT.value = t; v.inner.material.rotation += dt * 6;
+        setVisColour(v, palmColour(s, t));
+        const letGo = g.pinch ? !h.active : curl < LET_GO;
+        if (letGo && g.t > .12) {
+          let best = null; for (const e of s.vh) if (!best || e.v.lengthSq() > best.lengthSq()) best = e.v;
+          const sp = best ? best.length() : 0;
+          if (sp > THROW_V) {
+            _sd.copy(best).normalize(); _sd.y += .04; _sd.normalize();
+            _so.copy(v.g.position).addScaledVector(_sd, .04);
+            fireOrb(_so, _sd, .35, { spd: clamp(sp / 2.6, .75, 1.45), assist: true, color: palmColour(s, t).getHex() });
+            freeVisual(v);
+          } else fizzleHeld(v);
+          s.grab = null; s.fistT = 0; s.cool = .2;
+        }
+        return;
+      }
+      // 2. an open hand, palm up: an orb forms above it and stays
+      const up = _pn.y > CUP_UP && curl < CUP_OPEN;
+      s.cupT = up ? s.cupT + dt : 0;
+      const want = s.cupT > .15 ? 1 : 0;
+      const was = s.cupK;
+      s.cupK = want ? Math.min(1, s.cupK + dt / .35) : Math.max(0, s.cupK - dt / .2);
+      if (s.cupK > 0) {
+        if (!s.cup) s.cup = orbVisual(palmColour(s, t).getHex());
+        const v = s.cup, k = smooth(s.cupK), r = orbR(.35) * k * (1 + .06 * Math.sin(t * 5));
+        v.g.visible = true;
+        v.g.position.copy(_pq).addScaledVector(_pn, .05 + r * 1.2 + .008 * Math.sin(t * 3.1));
+        v.g.scale.setScalar(Math.max(.001, r));
+        v.core.material.uniforms.uT.value = t; v.inner.material.rotation += dt * 3;
+        v.outer.material.opacity = .25 + .2 * k;
+        setVisColour(v, palmColour(s, t));
+        if (was < .02 && s.cupK >= .02) SND.appear();
+        s.inT -= dt;
+        if (s.inT <= 0) { s.inT = .09; const from = _a.set(rand(-1, 1), rand(-.2, 1), rand(-1, 1)).normalize().multiplyScalar(.08).add(v.g.position); fx.spark({ pos: from, vel: _b.subVectors(v.g.position, from).multiplyScalar(3), tex: 'star', color: Math.random() < .6 ? palmColour(s, t).getHex() : 0xffffff, life: .26, grav: 0, drag: 0, size: .012, spin: 4 }); }
+      } else if (s.cup) { freeVisual(s.cup); s.cup = null; }
+      if (s.cupK > 0) { s.fistT = 0; hideHeld(s); return; }
+      // 3. a pinch away from any palm orb: a quick one, as before
+      if (h.start && !nearPalmOrb(s, h) && s.cool <= 0) {
+        _sd.copy(_sf); _sd.y += .03; _sd.normalize(); _so.copy(_sp).addScaledVector(_sf, .06);
+        fireOrb(_so, _sd, 0, { assist: true }); s.cool = .25;
+      }
+      // 4. fist then burst
+      if (curl > FIST && !nearPalmOrb(s, h)) {
+        s.fistT += dt;
+        const k = smooth((s.fistT - FIST_READY) / 1.2), show = smooth((s.fistT - FIST_READY) / .15);
+        _so.copy(_pq).addScaledVector(_sf, .07 + orbR(k));
+        if (show > 0 && s.fistT - dt <= FIST_READY) SND.ready();
+        showHeld(s, _so, k, show, dt, t);
+        s.fistK = k;
+      } else {
+        if (s.fistT > FIST_READY && curl < FIST_OPEN && s.cool <= 0) {
+          // the way the palm faces, if it faces outwards; else the way the hand moves or forwards
+          if (_pn.dot(_sf) > .25) _sd.copy(_pn).multiplyScalar(.8).addScaledVector(_sf, .2);
+          else if (s.vel.dot(_sf) > .6) _sd.copy(s.vel).normalize();
+          else _sd.copy(_sf);
+          _sd.y += .04; _sd.normalize();
+          const k = s.fistK ?? 0, from = s.held?.g.position ?? _so.copy(_pq).addScaledVector(_sf, .08);
+          SND.burst(k); flash(from, s.color, .05, .3 + .2 * k, .35, .9, ringTex);
+          if (k > .8) {
+            for (const a of [-.2, 0, .2]) fireOrb(from, _b.copy(_sd).applyAxisAngle(UPV, a), .5, { assist: a === 0, color: a === 0 ? s.color : nextOrbColour() });
+          } else fireOrb(from, _sd, k, { spd: 1.1, assist: true, color: s.color });
+          release(s); s.cool = .25; s.fistT = 0; s.fistK = 0;
+        } else if (curl < FIST) { if (curl < FIST_OPEN || s.fistT <= FIST_READY) { s.fistT = 0; hideHeld(s); } }
+      }
+    }
+    function nearPalmOrb(s, h) {
+      for (const o of shooters.values()) if (o !== s && o.seen && o.cup && o.cupK > .5 && o.cup.g.position.distanceTo(_c.set(h.shape.palm.x, h.shape.palm.y, h.shape.palm.z)) < GRAB_R * 1.4) return true;
+      return false;
+    }
+    // a hand closing (or pinching) round another hand's palm orb takes it
+    function palmGrabs() {
+      for (const s of shooters.values()) {
+        if (!s.seen || s.grab || !s.shape || s.cupK > 0) continue;
+        for (const o of shooters.values()) {
+          if (o === s || !o.seen || !o.cup || o.cupK < .6) continue;
+          const d = o.cup.g.position.distanceTo(_c.set(s.shape.palm.x, s.shape.palm.y, s.shape.palm.z));
+          const tipD = s.tip ? o.cup.g.position.distanceTo(s.tip) : 9;
+          const pinch = s.hstart && Math.min(d, tipD) < GRAB_R;
+          if ((d < GRAB_R && s.shape.curl > GRAB_CURL) || pinch) {
+            s.grab = { vis: o.cup, t: 0, pinch: pinch && s.shape.curl < GRAB_CURL };
+            o.cup = null; o.cupK = 0; o.cupT = .15 - .35;   // a new one forms after a moment
+            hideHeld(s); s.fistT = 0;
+            SND.grab(); s.hbuzz?.(.4, 30);
+            fx.burst(s.grab.vis.g.position, { n: 5, colors: [0xffffff], tex: 'star', speed: .3, life: .35, size: .011 });
+            break;
+          }
+        }
+      }
+    }
     const heldAt = { on: false, p: V() };
     function updateShooting(dt, t, touches, hands) {
       for (const s of shooters.values()) s.seen = false;
       for (const h of hands) {
         const s = shooterOf(h.id); s.seen = true; s.cool -= dt;
+        s.shape = h.shape ?? null; s.hstart = !!h.start; s.hbuzz = h.buzz;
+        const tp = touches.find(q => q.id === h.id); s.tip = tp ? (s.tip ?? V()).set(tp.x, tp.y, tp.d) : null;
         _sp.set(h.x, h.y, h.z);
         if (s.prev) { _a.subVectors(_sp, s.prev).divideScalar(Math.max(dt, 1e-3)); s.vel.lerp(_a, Math.min(1, dt * 30)); } else { s.prev = V(); s.vel.set(0, 0, 0); }
         s.prev.copy(_sp);
@@ -1152,12 +1290,18 @@ export default {
         _sf.subVectors(_sp, _sh);
         if (_sf.lengthSq() < 1e-4) _sf.set(0, 0, -1);
         _sf.normalize();
-        if (h.hand === false) controllerShooting(s, h, dt, t); else handShooting(s, h, dt, t);
+        if (!h.shape && (s.cup || s.grab)) dropPalm(s);
+        if (h.hand === false) controllerShooting(s, h, dt, t); else if (h.shape) palmPlay(s, h, dt, t); else handShooting(s, h, dt, t);
       }
+      palmGrabs();
       heldAt.on = false;
-      for (const s of shooters.values()) if (s.seen && s.held?.g.visible) { heldAt.on = true; heldAt.p.copy(s.held.g.position); break; }
+      for (const s of shooters.values()) {
+        if (!s.seen) continue;
+        const v = s.grab?.vis ?? (s.cupK > .5 ? s.cup : null) ?? (s.held?.g.visible ? s.held : null);
+        if (v) { heldAt.on = true; heldAt.p.copy(v.g.position); break; }
+      }
       // a hand that went away (or reached for the pull-ring) lets its orb go out
-      for (const s of shooters.values()) if (!s.seen) { s.charging = false; s.pending = false; s.k = 0; s.grow = 0; s.prev = null; hideHeld(s); updateGuide(s.guide, _so, _sd, 0, 0, dt, t); }
+      for (const s of shooters.values()) if (!s.seen) { dropPalm(s); s.charging = false; s.pending = false; s.k = 0; s.grow = 0; s.prev = null; hideHeld(s); updateGuide(s.guide, _so, _sd, 0, 0, dt, t); }
     }
 
     // a soft hum that rises while an orb charges (through the SDK's listener; silent without it)
