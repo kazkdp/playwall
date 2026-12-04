@@ -75,6 +75,22 @@ export function textures() {
 export const addMat = (color, opacity = 1, map = textures().glow) => new MeshBasicMaterial({ map, color, transparent: true, opacity, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
 export const glowPlane = (size, color, opacity = .6) => new Mesh(new PlaneGeometry(size, size), addMat(color, opacity));
 
+// Dark arcade backdrop: soft glow in two colours and a faint grid.
+export function neonBackdrop(PW, PH, c1, c2, grid = 'rgba(120,200,255,0.07)', step = 46) {
+  return backdrop(PW, PH, (g, w, h) => {
+    const gr = g.createRadialGradient(w / 2, h * .45, 20, w / 2, h / 2, w * .7);
+    gr.addColorStop(0, c1); gr.addColorStop(1, c2); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    g.strokeStyle = grid; g.lineWidth = 2;
+    for (let x = step / 2; x < w; x += step) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
+    for (let y = step / 2; y < h; y += step) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+  });
+}
+// Flat picture lying on the wall, drawn with canvas (canvas top = up).
+export function cutout(w, h, draw, px = 256) {
+  const tex = canvasTex(px, Math.max(16, Math.round(px * h / w)), draw);
+  return new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }));
+}
+
 // Picture covering the whole play area (canvas top = top of the wall).
 export function backdrop(PW, PH, draw, px = 1024) {
   const tex = canvasTex(px, Math.round(px * PH / PW), draw);
@@ -103,6 +119,8 @@ export function createFx(parent) {
     parts.push({ m, vel: o.vel.clone(), life: o.life, t: 0, grav: o.grav ?? .6, drag: o.drag ?? 2, size: o.size, spin: o.spin ?? 0 });
   }
   const fx = {
+    // One particle: {pos, vel, tex, color, life, size, grav, drag, spin}.
+    spark(o) { spawn({ vel: new Vector3(), life: .5, size: .01, ...o }); },
     burst(pos, o = {}) {
       const n = o.n ?? 12, sp = o.speed ?? .35, cols = o.colors || [o.color ?? 0xffffff];
       for (let i = 0; i < n; i++) {

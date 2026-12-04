@@ -14,15 +14,15 @@ A mixed-reality toybox on a real wall, for Meta Quest, built with Meta's Immersi
 
 ## The wall
 - Setup: drag any frame edge to move the wall (it keeps its angle while held, then turns to face you), drag a yellow corner to resize, press **Set Wall** to lock. Hold **Edit** (beside the wall's bottom-right corner, hidden during games) for five seconds to unlock.
-- Locked: a flat honeycomb pattern on the wall with raised, glowing game hexes. Press one and the honeycomb ripples away while the game fills the wall.
+- Locked: a flat honeycomb pattern on the wall with raised, glowing game hexes clustered in the middle (seven make a flower). Press one and the honeycomb ripples away while the game fills the wall.
 - Leaving a game: hold the home hex just below the middle of the wall for one second (an orange ring fills). The honeycomb ripples back.
 
 ## Look (direction, not final)
 Hex honeycomb; matte soft pastels and warm off-whites; rounded, chunky shapes; rim glow is the only UI and a hex that wants attention pulses gently. Later ideas: hexes that fuse into bigger bays, glass hexes you open to take out a toy, pull-out drawers.
 
 ## Games
-- **Live:** Balloon Pop, Splat Attack, Brick Breaker (ported from the vrtest Power Wall).
-- **Could port from vrtest:** Meteor Shower, Reaction Lights, Throw!, Window Wipe, Join the Stars, Simon Wall, Colour Call; Hex Crush, Power Path, Hex Match (without their level and star systems).
+- **Live:** Balloon Pop, Splat Attack, Brick Breaker, Meteor Shower, Reaction Lights, Throw!, Window Wipe (ported from the vrtest Power Wall; Kas picked the second four on 2026-12-04). Reaction Lights' "3 in a row!" text was replaced by a confetti burst every 5 in a row, and Window Wipe's picture names were dropped, to keep text off the wall.
+- **Could port from vrtest:** Join the Stars, Simon Wall, Colour Call; Hex Crush, Power Path, Hex Match (without their level and star systems).
 - **Bigger ideas:** Mochi catcher (from vrtest Fluffkin Catch, minus sticker book, levels and settings: a portal opens in the wall, little creatures hop into the room and you catch them); diorama drawers such as Tiny Garden; marble run, levers and dials, musical pads.
 
 vrtest (https://github.com/kazkdp/vrtest) is reference only. Port game logic, not its duplicated kit, and never modify it.

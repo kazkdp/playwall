@@ -20,12 +20,14 @@ Last checked 2026-12-04. A map to the official SDK and the few places PlayWall d
 | Wall frame and corner dragging | OneHandGrabbable + RayInteractable, `Grabbed`/`Hovered` tags |
 | Buttons and game hexes | PokeInteractable + RayInteractable, `Pressed`/`Hovered` tags |
 | Fingertips in games | `this.player.indexTipSpaces.left/right`, gated by `this.input.xr.getPrimaryInputSource(side)` |
+| Hands in games (pick up, throw, wipe) | `this.player.gripSpaces.left/right` and `this.input.xr.getSelectState(side)` (covers pinch and trigger) |
 | Emulator | `@iwsdk/vite-plugin-dev` injects IWER in dev only (`injectOnBuild: false`) |
 
 For later: physics (throwing), depth occlusion and scene understanding (creatures in the room), the asset manager (glTF models), the audio system. Check the official examples first.
 
 ## Custom code, and why
 - **Wall anchor** (`src/wall/wall-system.js`, `src/wall/wall-anchor.js`): native WebXR `createAnchor`, `requestPersistentHandle` and `restorePersistentAnchor` through the SDK's own session, frame and reference space. The SDK's shared XRAnchor quietly makes a new anchor if restoring fails, but a locked wall must never move by itself, so it fails closed instead. Revisit if the SDK adds an explicit restore status.
+- **Throw! ball flight** (`src/games/throw.js`): a few lines of gravity and an aim helper ported from vrtest, instead of turning on SDK physics for one floaty ball. Revisit if a game needs real collisions.
 - **Game touches** (`src/play/play-system.js`): the SDK's fingertip spaces converted to wall coordinates and hit-tested against game objects (balloons, bugs, the ball), which are free positions on the wall rather than entities.
 - **Sound** (`src/games/kit.js`): a tiny WebAudio synth, so there are no audio files or network calls.
 

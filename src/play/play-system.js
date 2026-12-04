@@ -45,20 +45,22 @@ export class PlaySystem extends createSystem({
     this.phaseT = 0; this.launch = null;
     this.inv = new Matrix4(); this.tip = new Vector3();
     this.last = { left: null, right: null };
-    this.touches = [];
+    this.touches = []; this.hands = []; this.lastGrip = { left: null, right: null };
     this.home = this.makeHome();
     this.time = 0;
     if (import.meta.env.DEV) window.__play = () => ({
       phase: this.phase, game: this.current?.def.id ?? null, hexes: this.gameHexes.map(h => ({ id: h.game.id, position: h.mesh.getWorldPosition(new Vector3()).toArray(), visible: h.mesh.visible })),
       home: { position: this.home.mesh.getWorldPosition(new Vector3()).toArray(), visible: this.home.mesh.visible, hold: this.home.hold },
-      state: this.current?.inst?.state ?? null, touches: this.touches,
+      state: this.current?.inst?.state ?? null, touches: this.touches, hands: this.hands,
     });
     // Dev only: world position of the first thing to hit in the running game.
     if (import.meta.env.DEV) window.__playTarget = () => {
       const i = this.current?.inst; if (!i) return null;
-      const t = i.balloons?.find(b => b.state === 'float') ?? i.bugs?.[0] ?? (i.state.x !== undefined ? i.state : null);
+      const t = i.balloons?.find(b => b.state === 'float') ?? i.bugs?.[0] ?? i.meteors?.[0] ?? i.pads?.find(p => !p.dead)?.s
+        ?? i.targets?.[0] ?? (i.state.x !== undefined ? i.state : null);
       return t ? this.stage.localToWorld(new Vector3(t.x, t.y, .01)).toArray() : null;
     };
+    if (import.meta.env.DEV) window.__playLocal = (x, y, z) => this.stage.localToWorld(new Vector3(x, y, z)).toArray();
   }
 
   makeHome() {
@@ -129,21 +131,28 @@ export class PlaySystem extends createSystem({
     return hex;
   }
 
-  // Fingertips in wall coordinates, relative to the wall face.
+  // Fingertips (touches) and hands (grip point + pinch/trigger state from the
+  // SDK's select state) in wall coordinates, relative to the wall face.
   readTouches(width, height, dt) {
-    this.touches.length = 0;
+    this.touches.length = 0; this.hands.length = 0;
     this.inv.copy(this.stage.matrixWorld).invert();
     for (const side of ['left', 'right']) {
       const source = this.input?.xr?.getPrimaryInputSource?.(side);
       const adapter = this.input?.xr?.visualAdapters?.[side]?.value;
       const tracked = source && (!adapter?.visual || adapter.visual.model?.visible !== false);
-      if (!tracked) { this.last[side] = null; continue; }
+      if (!tracked) { this.last[side] = null; this.lastGrip[side] = null; continue; }
       this.player.indexTipSpaces[side].getWorldPosition(this.tip).applyMatrix4(this.inv);
       const prev = this.last[side];
       const speed = prev && dt > 0 ? Math.hypot(this.tip.x - prev.x, this.tip.y - prev.y, this.tip.z - prev.z) / dt : 0;
       this.last[side] = this.tip.clone();
       this.touches.push({ id: side, x: this.tip.x, y: this.tip.y, d: this.tip.z, speed,
         inArea: Math.abs(this.tip.x) < width / 2 + .02 && Math.abs(this.tip.y) < height / 2 + .02 && this.tip.z > -.08 });
+      this.player.gripSpaces[side].getWorldPosition(this.tip).applyMatrix4(this.inv);
+      const gp = this.lastGrip[side];
+      const gs = gp && dt > 0 ? Math.hypot(this.tip.x - gp.x, this.tip.y - gp.y, this.tip.z - gp.z) / dt : 0;
+      this.lastGrip[side] = this.tip.clone();
+      const sel = this.input?.xr?.getSelectState?.(side) ?? {};
+      this.hands.push({ id: side, x: this.tip.x, y: this.tip.y, z: this.tip.z, speed: gs, start: !!sel.start, active: !!sel.active, end: !!sel.end });
     }
   }
 
@@ -243,7 +252,7 @@ export class PlaySystem extends createSystem({
         // The home hex sits below the play area; a finger on it never plays the game.
         const hc = this.home.mesh.position, r = this.home.mesh.scale.x;
         const touches = this.touches.filter(t => Math.hypot(t.x - hc.x, t.y - hc.y) > r * 1.1);
-        this.current.inst.update(dt, this.time, touches);
+        this.current.inst.update(dt, this.time, touches, this.hands);
         this.current.fx.update(dt);
       }
     }
