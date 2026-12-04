@@ -158,3 +158,7 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 ## Fluffkin and the reactor glove
 - The wall's tool well (PR 24) puts a glove on the hand that takes the tool. In Fluffkin that hand's wiggle spray is a little stronger (brighter fizz, more sparks, ~20% more and slightly bigger orbs); both hands still shoot. Checks: 27/27 tests and build pass; IWER: the game starts through the tool well, `tool` reaches create() ({kind:'glove', side}), the gloved hand entry carries `tool: 'glove'`, wiggle 13 shots in 2 s, round end and replay unchanged, no page errors. Not a headset test.
 
+## Fluffkin round 5 — streaks, splitting big ones, better hits, slow start
+- Kas (19:36): liked combo streaks and the rare big one that splits; the hit animation should be better (First Encounters as reference); start slow and bring more out later; the glove is the wall thread's (passed on). Asked whether they should still be called Fluffkins (decision card posted).
+- Checks: 27/27 tests and build pass. IWER: 0 out at start, 3 after 6 s; three quick catches made a x3 streak (count 3), which ended after 3.5 s; a forced big one split into three (4 -> 7 out); no page errors. Not a headset test.
+

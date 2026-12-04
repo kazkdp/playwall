@@ -88,6 +88,8 @@ const SND = {
   zap() { noise({ type: 'highpass', f: 3500, a: .002, d: .12, peak: .07 }); [1568, 2093, 2637].forEach((f, i) => tone({ type: 'triangle', f, at: i * .035, a: .003, d: .14, peak: .06 })); tone({ f: 320, f2: 640, at: .05, a: .01, d: .18, peak: .08 }); },
   fizz() { noise({ type: 'bandpass', f: 2200, f2: 700, q: 1.2, a: .005, d: .28, peak: .045 }); tone({ type: 'sine', f: 520, f2: 260, a: .005, d: .16, peak: .03 }); },
   tick(last) { tone({ type: 'triangle', f: last ? 1046.5 : 784, a: .002, d: .06, peak: .07 }); noise({ type: 'bandpass', f: 2400, q: 3, a: .001, d: .03, peak: .03 }); },
+  boink(p = 900) { tone({ type: 'sine', f: p * .55, f2: p * 1.3, a: .003, d: .12, peak: .12 }); tone({ type: 'triangle', f: p * 1.3, f2: p * .8, at: .08, a: .003, d: .1, peak: .06 }); },
+  aww() { [659.25, 587.33, 523.25].forEach((f, i) => tone({ type: 'sine', f, at: i * .08, a: .01, d: .18, peak: .04 })); },
   ready() { tone({ type: 'sine', f: 520, f2: 780, a: .01, d: .1, peak: .035 }); },
   // wiggle spray: one bright plucked note per little orb, wandering up and down a happy scale
   pip() { pipI = clamp(pipI + pick([-2, -1, 1, 1, 2]), 0, PIP_NOTES.length - 1); const f = PIP_NOTES[pipI]; tone({ type: 'triangle', f, f2: f * 1.02, a: .003, d: .09, peak: .05 }); tone({ type: 'sine', f: f * 2, a: .003, d: .05, peak: .015 }); },
@@ -426,7 +428,7 @@ export default {
     const shadowMat = new THREE.MeshBasicMaterial({ map: blobShadowTex(), transparent: true, depthWrite: false, toneMapped: false });
     const shadowGeo = new THREE.PlaneGeometry(C_R * 2.6, C_R * 2.6).rotateX(-Math.PI / 2);
     function newCreature(ci, pos, extra) {
-      const f = kit.makeFluffkin(ci, C_R, false, LIMB);
+      const big = !!extra?.big, f = kit.makeFluffkin(ci, big ? C_R * 2.3 : C_R, false, big ? 1.1 : LIMB);
       const shadow = new THREE.Mesh(shadowGeo, shadowMat); shadow.renderOrder = 1; group.add(shadow);
       const c = { waveCool: rand(1, 4), waveT: 0, waveSide: 1, begs: Math.random() < .35, f, ci, gold: ci === GOLD, shadow, state: 'peek', t: 0, zoom: 0, pos: pos.clone(), yaw: 0, targetYaw: 0, vel: V(), prev: pos.clone(), catchable: false, hop: null, idleT: 0, pitch: 820 + ci * 55 + rand(-40, 40), moodT: 0, grow: 0, home: null, ...extra };
       f.root.position.copy(c.pos); f.root.scale.setScalar(.01);
@@ -444,7 +446,7 @@ export default {
       }
       return c;
     }
-    function spawnCreature(p, ci) { p.users++; return newCreature(ci, portalInside(p), { portal: p }); }
+    function spawnCreature(p, ci, big = false) { p.users++; return newCreature(ci, portalInside(p), { portal: p, big }); }
     function removeCreature(c) {
       group.remove(c.f.root); group.remove(c.shadow);
       c.f.dispose();
@@ -737,40 +739,101 @@ export default {
       c.shadow.visible = !onWall && above < 1.2 && c.state !== 'caught';
       c.shadow.position.set(c.pos.x, gy + .003, c.pos.z);
       const k = clamp(1 - above / 1.2, 0, 1);
-      c.shadow.scale.setScalar(Math.max(.01, (.55 + .45 * k) * c.f.root.scale.x));
+      c.shadow.scale.setScalar(Math.max(.01, (.55 + .45 * k) * c.f.root.scale.x * c.f.r / C_R));
     }
 
     // ---- catching ----
-    let combo = 0, comboCol = -1;
     // ---- a catch (Kas, 19:03): the Fluffkin flails, flashes and bursts into
     // floating motes of energy in its colours, which drift for a moment and
     // then stream into the jar, where it lands as a tiny one ----
+    // ---- streaks (Kas liked the idea, 19:36): catches less than STREAK_T
+    // apart build a streak; the notes climb, your orbs grow and glow (rainbow
+    // from x5), and from x5 each catch counts 2. Miss the window and it ends
+    // with a little falling note. ----
+    const STREAK_T = 2.6;
+    const streak = { n: 0, t: 0 };
+    function updateStreak(dt) {
+      if (streak.n <= 0) return;
+      streak.t -= dt;
+      if (streak.t <= 0) { if (streak.n >= 3) SND.aww(); streak.n = 0; }
+    }
+    // floating "+1" / "x4!" over a catch
+    const popTex = new Map(), pops = [];
+    function popText(text, at, color = '#ffffff', size = .07) {
+      if (!popTex.has(text + color)) popTex.set(text + color, canvasTex(192, 96, (g, w, h) => { g.font = 'bold 68px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 10; g.strokeStyle = 'rgba(30,10,60,0.85)'; g.strokeText(text, w / 2, h / 2); g.fillStyle = color; g.fillText(text, w / 2, h / 2); }));
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: popTex.get(text + color), transparent: true, depthWrite: false, depthTest: false, toneMapped: false }));
+      sp.position.copy(at); sp.scale.set(size * 2, size, 1); sp.renderOrder = 10; group.add(sp);
+      pops.push({ sp, t: 0, size });
+    }
+    function updatePops(dt) {
+      for (let i = pops.length - 1; i >= 0; i--) {
+        const P = pops[i]; P.t += dt;
+        const k = P.t / .9;
+        if (k >= 1) { group.remove(P.sp); P.sp.material.dispose(); pops.splice(i, 1); continue; }
+        P.sp.position.y += dt * .18;
+        const sc = P.size * (k < .15 ? easeOut(k / .15) * 1.3 : 1.3 - .3 * Math.min(1, (k - .15) * 4));
+        P.sp.scale.set(sc * 2, sc, 1); P.sp.material.opacity = 1 - smooth((k - .6) / .4);
+      }
+    }
     function catchCreature(c, o) {
       c.catchable = false; c.state = 'caught'; endBuddy(c);
-      c.cap = { t: 0, color: o.color };
-      if (!c.gold) { if (comboCol === c.ci) combo++; else { combo = 1; comboCol = c.ci; } }
-      SND.catch(c.gold ? 6 : combo);
-      if (c.gold) { sfx.success(); fx.confetti(creatureCenter(c, V()), 30); }
+      const at = creatureCenter(c, V());
+      // knocked back the way the orb was going, tumbling
+      const knock = o.vel ? V(o.vel.x, 0, o.vel.z) : V(at.x - head.x, 0, at.z - head.z);
+      if (knock.lengthSq() < 1e-4) knock.set(0, 0, -1);
+      knock.normalize();
+      c.cap = { t: 0, color: o.color, from: c.pos.clone(), knock, spin: Math.random() < .5 ? -1 : 1 };
+      c.f.squash = -.35; c.f.squashV = 0;
+      streak.n = streak.t > 0 ? streak.n + 1 : 1; streak.t = STREAK_T;
+      SND.catch(c.gold ? 6 : Math.min(streak.n, 6)); SND.boink(c.pitch);
+      if (c.gold) { sfx.success(); fx.confetti(at, 30); }
       setMood(c, 'oh', 10);
-      state.caught++; roundScore(c.gold ? 3 : 1);
+      const pts = (c.gold ? 3 : 1) + (c.big ? 1 : 0) + (streak.n >= 5 ? 1 : 0);
+      state.caught++; roundScore(pts);
+      popText(`+${pts}`, at.clone().addScaledVector(UPV, .1), c.gold ? '#ffe066' : '#ffffff', .06);
+      if (streak.n >= 2) popText(`x${streak.n}!`, at.clone().addScaledVector(UPV, .2), streak.n >= 5 ? '#ff7ad9' : '#7ff3ff', .05 + Math.min(streak.n, 8) * .004);
+      if (c.big) splitBig(c);
     }
-    const BURST_T = .24;
+    // the big one: a hit splits it into three little ones that bounce away
+    function splitBig(c) {
+      const at = c.pos.clone();
+      SND.wee(c.pitch * .7, c.bus); flash(creatureCenter(c, V()), c.f.col.bulb, .1, .6, .4, .9, ringTex);
+      for (let i = 0; i < 3; i++) {
+        const k = newCreature(c.ci === GOLD ? pickColour() : c.ci, at, { portal: null });
+        k.catchable = true; k.grow = .4;
+        const to = floorTarget(at, .4, .9) ?? at.clone();
+        startHop(k, to, rand(.25, .4), rand(.5, .7), 'idle');
+        setMood(k, i === 1 ? 'cheeky' : 'happy', 1);
+      }
+    }
+    const HIT_HOLD = .07, HIT_FLY = .36;
     function updateCapture(c, dt) {
       const cap = c.cap, f = c.f;
       cap.t += dt;
-      const k = cap.t / BURST_T;
-      // swells, shivers and goes white-hot, then pops
-      f.root.scale.setScalar(1 + .25 * smooth(k) + .05 * Math.sin(cap.t * 70));
-      f.root.position.copy(c.pos); f.root.rotation.set(0, c.yaw + Math.sin(cap.t * 50) * .2, 0);
-      kit.animateFluffkin(f, dt, zeroV, { flail: true, lookAt: headW });
-      updateShadow(c);
-      if (k >= 1) {
-        const at = creatureCenter(c, V());
-        flash(at, 0xffffff, .05, .22, .2, 1); flash(at, f.col.bulb, .08, .4, .45, .8);
-        SND.pop(1100, .5);
-        spawnMotes(at, c.gold ? 22 : 14, [f.col.bulb, f.col.base, 0xffffff, cap.color], null, c.ci);
-        removeCreature(c);
+      const opts = { flail: true, lookAt: headW };
+      if (cap.t < HIT_HOLD) {
+        // a frozen moment, squashed flat by the hit, flashing
+        f.root.position.copy(c.pos); f.root.rotation.set(0, c.yaw, 0); f.root.scale.setScalar(1.08);
+        kit.animateFluffkin(f, 0, zeroV, opts);
+      } else {
+        // knocked up and back, tumbling over and swelling, then it pops
+        const u = Math.min(1, (cap.t - HIT_HOLD) / HIT_FLY), e = easeOut(u);
+        c.pos.copy(cap.from).addScaledVector(cap.knock, .2 * e).addScaledVector(UPV, .3 * Math.sin(e * Math.PI * .6) / Math.sin(Math.PI * .6));
+        f.root.position.copy(c.pos);
+        f.root.rotation.set(-cap.spin * e * 5, c.yaw + cap.spin * e * 2, 0);
+        f.root.scale.setScalar(1 + .3 * u * u + .05 * Math.sin(cap.t * 60));
+        kit.animateFluffkin(f, dt, zeroV, opts);
+        if (u >= 1) {
+          const at = creatureCenter(c, V());
+          flash(at, 0xffffff, .05, .26, .2, 1); flash(at, f.col.bulb, .08, .45, .45, .85); flash(at, cap.color, .04, .5, .4, .8, ringTex);
+          fx.burst(at, { n: 14, colors: [f.col.bulb, cap.color, 0xffffff], tex: 'star', speed: .7, life: .5, size: .016, grav: .3, drag: 2, spin: 6 });
+          SND.pop(1100, .55);
+          spawnMotes(at, c.gold ? 22 : c.big ? 26 : 14, [f.col.bulb, f.col.base, 0xffffff, cap.color], null, c.big ? null : c.ci);
+          removeCreature(c);
+          return;
+        }
       }
+      updateShadow(c);
     }
     // motes: {s (sprite), p, v, t, hover, T, from, mid, to (null = the jar), ci (lands as a mini) , last}
     const motes = [];
@@ -827,7 +890,7 @@ export default {
     const board = new THREE.Mesh(new THREE.PlaneGeometry(.2, .2), new THREE.MeshBasicMaterial({ map: boardTex, transparent: true, depthWrite: false, toneMapped: false }));
     board.renderOrder = 9; group.add(board);
     function drawBoard() {
-      const left = Math.max(0, Math.ceil(round.t)), key = `${round.count}|${left}|${round.over}|${round.best}`;
+      const left = Math.max(0, Math.ceil(round.t)), key = `${round.count}|${left}|${round.over}|${round.best}|${streak.n}`;
       if (key === round.shown) return;
       round.shown = key;
       const g = boardCanvas.getContext('2d'), W = 256, C = 128;
@@ -844,6 +907,7 @@ export default {
       g.font = 'bold 30px system-ui, sans-serif'; g.fillStyle = 'rgba(255,255,255,0.8)';
       if (round.over) g.fillText(`best ${round.best}`, C, 182);
       else g.fillText(`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`, C, 186);
+      if (!round.over && streak.n >= 2) { g.font = 'bold 30px system-ui, sans-serif'; g.fillStyle = streak.n >= 5 ? '#ff7ad9' : '#7ff3ff'; g.fillText(`x${streak.n}`, C, 60); }
       boardTex.needsUpdate = true;
     }
     function roundScore(n) { if (round.over) return; round.count += n; round.pulse = 1; }
@@ -855,7 +919,7 @@ export default {
     function newRound() {
       emptyJar();
       round.t = ROUND_T; round.over = false; round.count = 0; round.pulse = 1; round.lastTick = 99;
-      phase.wave = 0; phase.waveT = 1.2; phase.sinceWave = 0; phase.pending.length = 0;
+      phase.wave = 0; phase.waveT = 1.2; phase.sinceWave = 0; phase.pending.length = 0; phase.bigT = 0; streak.n = 0;
       SND.ready(); sfx.success();
     }
     const jarCentre = V();
@@ -865,6 +929,7 @@ export default {
         // it gets livelier as the clock runs down
         const p = 1 - round.t / ROUND_T;
         TUNE.hop = lerp(1.2, .85, p); TUNE.dodge = lerp(.35, .75, p);
+        TUNE.cap = round.t < 30 ? 26 : Math.round(lerp(6, 22, p));
         const sec = Math.ceil(round.t);
         if (sec <= 10 && sec < round.lastTick && sec > 0) { round.lastTick = sec; SND.tick(sec <= 3); }
         if (round.t <= 0) { round.t = 0; endRound(); }
@@ -990,7 +1055,9 @@ export default {
     // k: 0 quick, 1 fully charged (bigger and easier to catch with); spd scales the speed;
     // assist: drift a little towards a Fluffkin near the line (hand pushes); buzz: the shooter's rumble
     function fireOrb(origin, dir, k, { spd = 1, assist = false, buzz = null, color = nextOrbColour(), small = false } = {}) {
-      const r = orbR(k) * (small ? .75 : 1), d = dir.clone().normalize();
+      // a streak going: bigger, brighter orbs; rainbow from x5
+      if (streak.n >= 5) color = new THREE.Color().setHSL(Math.random(), 1, .6).getHex();
+      const r = orbR(k) * (small ? .75 : 1) * (1 + .07 * Math.min(streak.n, 6)), d = dir.clone().normalize();
       const pos = origin.clone();
       const o = { pos, prev: pos.clone(), vel: d.clone().multiplyScalar(ORB_V(k) * spd), k, r, color, age: 0, hist: [], target: assist ? aimTarget(pos, d) : null, buzz, noticed: new Set(), sparkT: 0, vis: orbVisual(color) };
       o.vis.g.position.copy(pos); o.vis.g.scale.setScalar(r);
@@ -1004,10 +1071,11 @@ export default {
     // it reached a Fluffkin: a flash, a ring of light, sparkles, and the bubble forms round it
     function orbHit(o, c) {
       const center = creatureCenter(c, V());
-      flash(center, o.color, o.r * 4, .38, .35, .9);
-      flash(center, 0xffffff, o.r * 2, .25, .18, 1);
-      flash(center, o.color, .05, .7, .5, .9, ringTex);
-      sparkles(center, 16, [o.color, 0xffffff, c.f.col.bulb], 1.4, .034);
+      flash(center, 0xffffff, o.r * 2, .3, .12, 1);
+      flash(center, o.color, o.r * 4, .32, .3, .9);
+      flash(center, o.color, .05, .55, .4, .9, ringTex);
+      // a splat of paint-bright sparks thrown back off the hit
+      for (let i = 0; i < 14; i++) fx.spark({ pos: center, vel: _d.copy(o.vel).normalize().multiplyScalar(-rand(.2, .6)).add(_b.set(rand(-1, 1), rand(-.2, 1), rand(-1, 1)).multiplyScalar(rand(.4, 1))), tex: 'star', color: pick([o.color, 0xffffff, c.f.col.bulb]), life: .45, grav: 1.2, drag: 1.5, size: .02, spin: 8 });
       SND.zap(); o.buzz?.(1, 110);
       removeOrb(o);
       catchCreature(c, o);
@@ -1386,6 +1454,14 @@ export default {
     }
     const onFloor = () => creatures.filter(c => c.state !== 'caught').length;
     function startWave() {
+      // in a round: a few at first, then more and more, and a rush at the end
+      if (homePortal) {
+        const pr = 1 - round.t / ROUND_T, rush = round.t < 30;
+        const n = rush ? 10 : Math.round(lerp(3, 9, pr ** 1.2));
+        phase.pending.push({ t: 0, n, gold: phase.wave >= 2 && Math.random() < .35 });
+        phase.wave++; phase.sinceWave = 0; phase.waveT = rush ? 2.5 : lerp(9, 4, pr);
+        return;
+      }
       let sizes = phase.wave < WAVES.length ? WAVES[phase.wave] : [11, 11].map(n => n + Math.min(2, phase.wave - WAVES.length));
       if (!twoHoles) sizes = [sizes.reduce((a, b) => a + b, 0) - (sizes.length - 1) * 2];
       sizes = sizes.map(n => Math.max(3, Math.round(n * TUNE.waveMul)));
@@ -1401,7 +1477,7 @@ export default {
         for (const p of portals) if (p.state === 'open' && !p.users && phase.party < 2) closePortal(p);
         return;
       }
-      phase.sinceWave += dt; phase.waveT -= dt;
+      phase.sinceWave += dt; phase.waveT -= dt; phase.bigT = (phase.bigT ?? 0) - dt;
       const n = onFloor();
       if (phase.sinceWave > 5 && n <= 2 && phase.waveT > 1.5) phase.waveT = 1.5;
       if (phase.waveT <= 0 && !phase.pending.length) startWave();
@@ -1414,7 +1490,7 @@ export default {
         phase.pending.splice(i, 1);
         const p = homePortal ?? openPortal(spot);
         if (homePortal) { SND.rift(); sparkles(p.P, 8, [0xb38cff, 0x8ff7ff, 0xffffff], .9); }
-        p.family = q.n; p.familyT = .45; p.gap = .22; p.goldAt = q.gold ? Math.floor(rand(1, q.n)) : -1;
+        p.family = q.n; p.familyT = .45; p.gap = homePortal ? lerp(.6, .2, 1 - round.t / ROUND_T) : .22; p.goldAt = q.gold ? Math.floor(rand(1, q.n)) : -1;
       }
       for (const p of portals) {
         if (p.state !== 'open') continue;
@@ -1422,7 +1498,10 @@ export default {
           p.familyT -= dt;
           if (p.familyT <= 0 && n < TUNE.cap) {
             p.family--;
-            spawnCreature(p, p.family === p.goldAt ? GOLD : pickColour());
+            // now and then (after the first half minute) a big one comes out
+            const big = homePortal && phase.bigT <= 0 && round.t < ROUND_T - 30 && p.family !== p.goldAt;
+            if (big) phase.bigT = rand(22, 32);
+            spawnCreature(p, p.family === p.goldAt ? GOLD : pickColour(), big);
             p.familyT = p.gap * rand(.7, 1.3); p.quietT = 0;
           }
         } else {
@@ -1432,7 +1511,7 @@ export default {
       }
     }
 
-    const api = { tool, round, motes, jarCentre: () => jarRoot.position.clone().addScaledVector(UPV, JAR.h * JAR_SCALE * .5), hook, surfaces, shooters: () => shooters, creatures, portals, orbs, minis, head, room, phase, catchCreature, fireOrb, creatureCenter, homePortal };
+    const api = { streak, tool, round, motes, jarCentre: () => jarRoot.position.clone().addScaledVector(UPV, JAR.h * JAR_SCALE * .5), hook, surfaces, shooters: () => shooters, creatures, portals, orbs, minis, head, room, phase, catchCreature, fireOrb, creatureCenter, homePortal };
     if (import.meta.env?.DEV) window.__fluff = api;
     const state = { caught: 0, shots: 0, get count() { return round.count; }, get timeLeft() { return round.t; }, get over() { return round.over; }, get creatures() { return creatures.length; }, get inJar() { return minis.length; }, get holes() { return portals.length; }, get orbs() { return orbs.length; } };
     return {
@@ -1453,6 +1532,8 @@ export default {
         separate(dt);
         updateJar(dt, t);
         updateMotes(dt, t);
+        updateStreak(dt);
+        updatePops(dt);
         updateRound(dt, t, touches);
       },
       dispose() { env.dispose(); for (const s of shooters.values()) humStop(s); for (const c of [...creatures]) removeCreature(c); },
