@@ -155,3 +155,9 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Built: see NEXT.md (round 4). The best count is kept in localStorage on the headset only (no network). Bubble shader and bubble code removed.
 - Checks: 27/27 unit tests and build pass. IWER: wiggle 12 shots in 2 s, 2 in the first 0.4 s after stopping, then none; a held fist shows nothing and fires nothing; a catch made 14 motes, the count went up at once and a mini landed in the jar ~2 s later; idle Fluffkins spread round the player, one behind the wall; with the clock set to 2 s the round ended, 15 Fluffkins went home within 3 s, the jar kept its catch; an orb into the jar started a new round (2:00, count 0, jar emptied). No page errors. Not a headset test.
 
+
+## Tug-o-War round 2 — the other side pulls back
+- Kas on Quest (19:26) after step 1: rope too thin (a string), let-go point stuck in the air, should poke out of the portal like the pull-string and drop when let go; slow the rope when the other side pulls; colours and creatures; two-handed pulling must not hit a limit. Kas asked to build the rest of the mechanics.
+- Resistance: the rope follows a fraction of the hand (control/display ratio below 1, the known pseudo-haptic weight trick) and visibly slides through the fist, plus telegraphed short yanks; no force feedback exists for hands. Custom because IWSDK 1.2.0 has no rope or joints.
+- Stencil: the creature inside uses the portal's own stencil value (`PORTAL_REF(index of the game)`, read-only import from glass-wall.js), so nothing in the play system changed. fluffkin-model.js gained an additive `grip` option (both mittens on one point).
+- Checks: 27/27 unit tests, build. IWER hands run as in NEXT.md: rounds, yanks, pop, tumble, dizzy, helpers and party all ran; no page errors. Not a headset test.

@@ -413,7 +413,7 @@ export function fluffkinKit() {
     // resting: hanging loose, swaying a little
     return out.set(s * 1.16, .12 + .04 * Math.sin(t * 2.1 + s), .3 + .05 * Math.sin(t * 1.7 + s * 2));
   }
-  const holdL = V(), _a = V(), _h = V(), _c = V(), _d = V(), _m = V(), _acc = V(), _inv = new THREE.Matrix4(), _lt = V(), _q = new THREE.Quaternion();
+  const holdL = V(), gripL = V(), _a = V(), _h = V(), _c = V(), _d = V(), _m = V(), _acc = V(), _inv = new THREE.Matrix4(), _lt = V(), _q = new THREE.Quaternion();
   const ARM_R = u => .052 - .016 * u;
   function poseInk(f) {
     const pos = f.inkGeo.attributes.position.array, nor = f.inkGeo.attributes.normal.array;
@@ -445,7 +445,8 @@ export function fluffkinKit() {
 
   // Animate one Fluffkin. vel = its velocity (any space with y up); opts:
   // still, air, wiggle, flail, cling, climb, wave (-1 / 1: which hand), beg, lookAt (world point),
-  // hold ({ at: world point }: the hand on that side holds on there).
+  // hold ({ at: world point }: the hand on that side holds on there),
+  // grip ({ at: world point }: both mittens hold on there, side by side).
   function animateFluffkin(f, dt, vel, opts = {}) {
     f.t += dt;
     // squash & stretch: one main spring (stretch when rising or falling, squash on landing)
@@ -509,11 +510,14 @@ export function fluffkinKit() {
     f.root.getWorldQuaternion(_q).invert();
     _acc.applyQuaternion(_q).divideScalar(f.r);
     if (opts.hold) { f.unit.updateWorldMatrix(true, false); holdL.copy(opts.hold.at).applyMatrix4(_inv.copy(f.unit.matrixWorld).invert()); }
+    // gripping something with both mittens (Tug-o-War's rope): both hands go to that world point
+    if (opts.grip) { f.unit.updateWorldMatrix(true, false); gripL.copy(opts.grip.at).applyMatrix4(_inv.copy(f.unit.matrixWorld).invert()); }
     for (let i = 0; i < 2; i++) {
       const s = i ? 1 : -1;
       handTarget(f, s, opts, _a);
       // holding a friend's hand: this mitten goes to a point in the world
-      if (opts.hold && Math.sign(holdL.x) === s) _a.copy(holdL);
+      if (opts.grip) _a.set(gripL.x + s * .2, gripL.y, gripL.z);
+      else if (opts.hold && Math.sign(holdL.x) === s) _a.copy(holdL);
       else if (f.limb !== 1) { _m.set(s * .9, .55, .06); _a.sub(_m).multiplyScalar(Math.pow(f.limb, .85)).add(_m); }
       _d.copy(_acc).multiplyScalar(-.0025); if (_d.lengthSq() > .09) _d.setLength(.3);
       _a.add(_d);
