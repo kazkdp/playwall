@@ -21,10 +21,13 @@ Last checked 2026-12-04. A map to the official SDK and the few places PlayWall d
 | Buttons and game hexes | PokeInteractable + RayInteractable, `Pressed`/`Hovered` tags |
 | Fingertips in games | `this.player.indexTipSpaces.left/right`, gated by `this.input.xr.getPrimaryInputSource(side)` |
 | Hands in games (pick up, throw, wipe) | `this.player.gripSpaces.left/right` and `this.input.xr.getSelectState(side)` (covers pinch and trigger) |
+| Real furniture | `world.features.sceneUnderstanding` + optional `meshDetection`/`planeDetection`: SDK `SceneUnderstandingSystem` makes `XRMesh` entities (bounded boxes with semantic labels); PlaySystem.furniture() turns them into world boxes for room games |
+| Sounds from a creature's position | three `PositionalAudio` on the SDK's `AudioListener` (on `player.head`), fed by synth nodes (Fluffkin, leaks) |
+| Controller rumble | `gamepad.hapticActuators[0].pulse` of the SDK's primary input source (`hands[i].buzz`) |
 | Hand or controller, pointing ray | `source.hand` and `this.player.raySpaces.left/right` (passed to games as `hand` and `dir`; Fluffkin aims controllers with it) |
 | Emulator | `@iwsdk/vite-plugin-dev` injects IWER in dev only (`injectOnBuild: false`) |
 
-For later: physics (throwing), depth occlusion and scene understanding (creatures in the room), the asset manager (glTF models), the audio system. Check the official examples first.
+For later: physics (throwing), depth occlusion (creatures hiding behind real things), the asset manager (glTF models), the AudioSource system (needs audio files). Check the official examples first.
 
 ## Custom code, and why
 - **Render resolution** (`src/index.js`): three.js `renderer.xr.setFramebufferScaleFactor(1.4)` and `setFoveation(0.3)`; IWSDK has no config option for them.

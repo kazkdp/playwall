@@ -15,7 +15,13 @@
       },
       "features": {
         "handTracking": true,
-        "anchors": true
+        "anchors": true,
+        "planeDetection": {
+          "required": false
+        },
+        "meshDetection": {
+          "required": false
+        }
       }
     },
     "render": {
@@ -38,7 +44,10 @@
       "grabbing": {
         "useHandPinchForGrab": true
       },
-      "physics": false
+      "physics": false,
+      "sceneUnderstanding": {
+        "showWireFrame": false
+      }
     }
   },
   "dev": {

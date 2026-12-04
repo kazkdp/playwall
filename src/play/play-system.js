@@ -41,6 +41,7 @@ import {
   createSystem, PokeInteractable, RayInteractable, OneHandGrabbable, Grabbed, Hovered, Pressed,
   Group, Mesh, SphereGeometry, MeshBasicMaterial, Matrix4, Vector3, Color,
   EqualStencilFunc, KeepStencilOp,
+  SceneUnderstandingSystem, XRMesh, Box3,
 } from '@iwsdk/core';
 import { glassPane, reactor, portal, emptySlot, conduit, chargePath, neonHex, liftFrame, honeycomb, wallOutline, pullRing, NEON, NEON_GLOW, PORTAL_REF, WINDOW_REF, TONES } from './glass-wall.js';
 import { createLeaks, LEAK_OF } from './leaks.js';
@@ -248,7 +249,9 @@ export class PlaySystem extends createSystem({
       // hand: hand tracking (true) or a controller; dir: the SDK's pointing ray, in wall coordinates
       const ray = this.player.raySpaces?.[side], dir = ray ? ray.getWorldDirection(this.tmp).negate().transformDirection(this.inv) : null;
       this.hands.push({ id: side, x: this.tip.x, y: this.tip.y, z: this.tip.z, speed: gs, start: !!sel.start, active: !!sel.active, end: !!sel.end,
-        hand: !!source.hand, dir: dir ? { x: dir.x, y: dir.y, z: dir.z } : null });
+        hand: !!source.hand, dir: dir ? { x: dir.x, y: dir.y, z: dir.z } : null,
+        // buzz(intensity 0..1, ms): a controller rumble (hands have no motor; does nothing then)
+        buzz: (k, ms) => { try { source.gamepad?.hapticActuators?.[0]?.pulse?.(k, ms); } catch { /* optional */ } } });
     }
   }
 
@@ -349,8 +352,28 @@ export class PlaySystem extends createSystem({
     const group = new Group(); this.stage.add(group);
     const fx = createFx(group), c = this.launch?.cell;
     const room = def.room && c ? { portal: { x: c.x, y: c.y, r: c.r }, glassZ: -FACE_Z } : undefined;
-    const inst = def.create({ PW: width, PH: height, group, fx, room });
+    // head: the SDK's player head (an Object3D); listener(): the SDK's AudioListener on it, or null
+    const head = this.player?.head ?? null, listener = () => this.player?.head?.children.find(o => o.type === 'AudioListener') ?? null;
+    if (room) room.furniture = () => this.furniture();
+    const inst = def.create({ PW: width, PH: height, group, fx, room, head, listener });
     this.current = { def, group, fx, inst, w: width, h: height, room: !!room };
+  }
+  // Real furniture from the SDK's scene understanding (Quest's room setup), as
+  // world-space boxes {label, min, max}: tables, couches, beds and so on. Empty
+  // when the room has no setup, the person said no to spatial data, or the
+  // browser has no mesh detection. Room games use it to play on real things.
+  furniture() {
+    const out = [], sys = this.world.getSystem?.(SceneUnderstandingSystem);
+    for (const e of sys?.queries?.meshEntities?.entities ?? []) {
+      try {
+        if (!e.getValue(XRMesh, 'isBounded3D') || !e.object3D) continue;
+        const min = e.getValue(XRMesh, 'min'), max = e.getValue(XRMesh, 'max');
+        e.object3D.updateWorldMatrix(true, false);
+        const box = new Box3(new Vector3(...min), new Vector3(...max)).applyMatrix4(e.object3D.matrixWorld);
+        out.push({ label: e.getValue(XRMesh, 'semanticLabel') || '', min: box.min.toArray(), max: box.max.toArray() });
+      } catch { /* a mesh that went away */ }
+    }
+    return out;
   }
   endGame() {
     if (!this.current) return;
