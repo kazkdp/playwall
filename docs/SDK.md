@@ -26,6 +26,7 @@ Last checked 2026-12-04. A map to the official SDK and the few places PlayWall d
 | Controller rumble | `gamepad.hapticActuators[0].pulse` of the SDK's primary input source (`hands[i].buzz`) |
 | Hand or controller, pointing ray | `source.hand` and `this.player.raySpaces.left/right` (passed to games as `hand` and `dir`; Fluffkin aims controllers with it) |
 | Hand shape (fist, open palm, palm direction) | custom `src/play/hand-shape.js` over the SDK hand adapter's joint poses (`visualAdapters.hand[side].jointTransforms`); IWSDK has no fist/palm gesture. Passed to games as `hands[i].shape` |
+| Hiding the controller model for a game's own tool | game sets `hidesControllers`; PlaySystem hides the children of the SDK controller adapter's `visual.model` (custom; IWSDK's `toggleVisual` would hide the model itself, which PlaySystem reads as tracking lost) |
 | Emulator | `@iwsdk/vite-plugin-dev` injects IWER in dev only (`injectOnBuild: false`) |
 
 For later: physics (throwing), depth occlusion (creatures hiding behind real things), the asset manager (glTF models), the AudioSource system (needs audio files). Check the official examples first.

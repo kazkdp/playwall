@@ -28,10 +28,14 @@ const yawTo = (dx, dz) => Math.atan2(dx, dz);
 const angleLerp = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return a + d * k; };
 
 // Tuning: the vrtest "Gentle" level with a little more life in it.
-const TUNE = { catchScale: 1.7, cap: 12, waveMul: 1, hop: 1.2, dodge: .35, wall: .08 };
-const C_R = .1;              // Fluffkin body radius
+const TUNE = { catchScale: 1.7, cap: 24, waveMul: 1, hop: 1.2, dodge: .35, wall: .14 };
+// Small Fluffkins (Kas, 2026-12-04: smaller, so there can be lots), with big
+// hands and long arms for their size (LIMB), so they still read and gesture.
+const C_R = .062;            // Fluffkin body radius
+const LIMB = 1.55;
+const SEP = .2;              // how close two Fluffkins on the ground may stand (centre to centre)
 const JAR_SCALE = 1.35;      // the jar is bigger than the vrtest table jar: it sits on the wall
-const JAR_FULL = 12;
+const JAR_FULL = 18;
 
 // ---- sounds (the vrtest sounds, played through the shared synth) ----
 // Creature voices come from where each Fluffkin is: a PositionalAudio on the
@@ -59,6 +63,8 @@ function busNoise(o) {
 }
 const tone = o => { if (o.bus) { try { busTone(o); return; } catch { /* fall back */ } } sfx.tone(o); };
 const noise = o => { if (o.bus) { try { busNoise(o); return; } catch { /* fall back */ } } sfx.noise(o); };
+const PIP_NOTES = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.7, 1318.5, 1568];
+let pipI = 4;
 const SND = {
   rift() {
     tone({ type: 'sine', f: 55, f2: 190, a: .05, d: .7, peak: .3 });
@@ -85,9 +91,11 @@ const SND = {
   zap() { noise({ type: 'highpass', f: 3500, a: .002, d: .12, peak: .07 }); [1568, 2093, 2637].forEach((f, i) => tone({ type: 'triangle', f, at: i * .035, a: .003, d: .14, peak: .06 })); tone({ f: 320, f2: 640, at: .05, a: .01, d: .18, peak: .08 }); },
   fizz() { noise({ type: 'bandpass', f: 2200, f2: 700, q: 1.2, a: .005, d: .28, peak: .045 }); tone({ type: 'sine', f: 520, f2: 260, a: .005, d: .16, peak: .03 }); },
   ready() { tone({ type: 'sine', f: 520, f2: 780, a: .01, d: .1, peak: .035 }); },
-  // an orb forming on an open palm; another hand taking it
-  appear() { [880, 1174.7, 1568].forEach((f, i) => tone({ type: 'sine', f, at: i * .05, a: .01, d: .25, peak: .03 })); noise({ type: 'bandpass', f: 3000, q: 2, a: .05, d: .2, peak: .015 }); },
-  grab() { tone({ type: 'triangle', f: 660, f2: 990, a: .004, d: .07, peak: .08 }); tone({ type: 'sine', f: 1320, at: .04, a: .004, d: .12, peak: .04 }); },
+  // wiggle spray: one bright plucked note per little orb, wandering up and down a happy scale
+  pip() { pipI = clamp(pipI + pick([-2, -1, 1, 1, 2]), 0, PIP_NOTES.length - 1); const f = PIP_NOTES[pipI]; tone({ type: 'triangle', f, f2: f * 1.02, a: .003, d: .09, peak: .05 }); tone({ type: 'sine', f: f * 2, a: .003, d: .05, peak: .015 }); },
+  // charging: soft rising twinkles, then a ding when full
+  twinkle(k) { const f = PIP_NOTES[Math.min(PIP_NOTES.length - 1, Math.floor(k * (PIP_NOTES.length - 1)))] * (Math.random() < .5 ? 1 : 2); tone({ type: 'sine', f, a: .003, d: .12, peak: .02 + .02 * k }); },
+  full() { [1568, 2093].forEach((f, i) => tone({ type: 'sine', f, at: i * .06, a: .003, d: .35, peak: .05 })); },
   // a fist opening: a bright rush of energy
   burst(k = 0) { noise({ type: 'bandpass', f: 500, f2: 4000, q: 1.1, a: .005, d: .3 + k * .15, peak: .09 + k * .04 }); tone({ type: 'sawtooth', f: 180, f2: 720, a: .004, d: .16, peak: .05 }); },
   party() { [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => { tone({ type: 'square', f, at: i * .08, d: .16, peak: .035 }); tone({ f, at: i * .08, d: .5, peak: .09 }); }); },
@@ -339,7 +347,7 @@ export default {
       lid.add(disc, knob);
     }
     const minis = [];
-    const MINI_SLOTS = (() => { const s = []; for (let L = 0; L < 2; L++) { s.push([0, .004 + L * .044, 0]); for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2 + L * .6; s.push([Math.cos(a) * .04, .004 + L * .044, Math.sin(a) * .04]); } } return s; })();
+    const MINI_SLOTS = (() => { const s = []; for (let L = 0; L < 3; L++) { s.push([0, .004 + L * .044, 0]); for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2 + L * .6; s.push([Math.cos(a) * .04, .004 + L * .044, Math.sin(a) * .04]); } } return s; })();
     const jarState = { lidOpen: 0, lidT: 0, wobble: 0, party: 0 };
     function addMini(ci) {
       const f = kit.makeFluffkin(ci, JAR.miniR, true);
@@ -460,7 +468,7 @@ export default {
         const hd = Math.hypot(p.x - head.x, p.z - head.z);
         if (hd < .6) continue;
         let s = Math.abs(hd - 1.4) + Math.random() * .5;
-        for (const o of creatures) { if (o.pos.distanceTo(p) < .3) s += 3; if (o.hop && o.hop.to.distanceTo(p) < .3) s += 3; }
+        for (const o of creatures) { if (o.pos.distanceTo(p) < SEP * 1.4) s += 3; if (o.hop && o.hop.to.distanceTo(p) < SEP * 1.4) s += 3; }
         if (s < bestS) { bestS = s; best = p; }
       }
       return best;
@@ -470,17 +478,17 @@ export default {
         const a = rand(-1.1, 1.1), d = rand(.5, k < 16 ? 1.8 : 1.1);
         const q = V(p.P.x + Math.sin(a) * d, room.floorY, Math.cos(a) * d + .1);
         if (!insideRoom(q, .2) || Math.hypot(q.x - head.x, q.z - head.z) < (k < 16 ? .8 : .5)) continue;
-        if (k < 16 && creatures.some(o => o.hop && o.hop.to.distanceTo(q) < .3)) continue;
+        if (k < 16 && creatures.some(o => (o.hop && o.hop.to.distanceTo(q) < SEP * 1.3) || (o.state !== 'peek' && Math.hypot(o.pos.x - q.x, o.pos.z - q.z) < SEP * 1.3))) continue;
         return q;
       }
       return V(p.P.x * .7, room.floorY, Math.min(.6, room.ZMAX * .5));
     }
     const creatureCenter = (c, out = V()) => out.copy(c.f.root.position).addScaledVector(UPV, c.f.cy * c.f.root.scale.y);
-    const creatureHitR = c => c.f.r * 1.1 * Math.max(.3, c.f.root.scale.y);
+    const creatureHitR = c => Math.max(c.f.r * 1.25, .07) * Math.max(.3, c.f.root.scale.y);
     const shadowMat = new THREE.MeshBasicMaterial({ map: blobShadowTex(), transparent: true, depthWrite: false, toneMapped: false });
     const shadowGeo = new THREE.PlaneGeometry(C_R * 2.6, C_R * 2.6).rotateX(-Math.PI / 2);
     function newCreature(ci, pos, extra) {
-      const f = kit.makeFluffkin(ci, C_R);
+      const f = kit.makeFluffkin(ci, C_R, false, LIMB);
       const shadow = new THREE.Mesh(shadowGeo, shadowMat); shadow.renderOrder = 1; group.add(shadow);
       const c = { waveCool: rand(1, 4), waveT: 0, waveSide: 1, begs: Math.random() < .35, f, ci, gold: ci === GOLD, shadow, state: 'peek', t: 0, zoom: 0, pos: pos.clone(), yaw: 0, targetYaw: 0, vel: V(), prev: pos.clone(), catchable: false, hop: null, idleT: 0, pitch: 820 + ci * 55 + rand(-40, 40), moodT: 0, grow: 0, home: null, ...extra };
       f.root.position.copy(c.pos); f.root.scale.setScalar(.01);
@@ -491,6 +499,8 @@ export default {
         try {
           c.bus = L.context.createGain(); c.bus.gain.value = 2.4;
           c.audio = new THREE.PositionalAudio(L); c.audio.setRefDistance(.8); c.audio.setRolloffFactor(1.1);
+          // HRTF for the first dozen voices; the cheaper pan for the rest (lots of Fluffkins on Quest)
+          if (creatures.filter(o => o.audio).length > 12) c.audio.panner.panningModel = 'equalpower';
           c.audio.setNodeSource(c.bus); f.root.add(c.audio);
         } catch { c.bus = null; c.audio = null; }
       }
@@ -518,11 +528,11 @@ export default {
       for (let k = 0; k < 10; k++) {
         const F = V(rand(-PW / 2 + .15, PW / 2 - .15), rand(yLo, yHi) - C_R * .95, C_R * 1.02);
         if (F.distanceTo(c.pos) > 2.5) continue;
-        if (portals.some(p => Math.hypot(p.P.x - F.x, p.P.y - F.y) < p.Rmax + .15) || creatures.some(o => o !== c && o.pos.distanceTo(F) < .3)) continue;
+        if (portals.some(p => Math.hypot(p.P.x - F.x, p.P.y - F.y) < p.Rmax + .15) || creatures.some(o => o !== c && o.pos.distanceTo(F) < SEP * 1.2)) continue;
         if (Math.abs(F.x - jarX) < .25 && F.y < shelfY + .35) continue;
         const dist = Math.hypot(F.x - c.pos.x, F.z - c.pos.z);
         startHop(c, F, .2, (.5 + dist * .15 + Math.max(0, F.y - c.pos.y) * .25) * TUNE.hop, 'cling');
-        c.cling = { slide: rand(.025, .06), T: rand(2.5, 4.5) };
+        c.cling = { slide: rand(.025, .06), T: rand(2.5, 4.5), climb: Math.random() < .55 ? rand(.06, .1) : 0, dx: rand(-.04, .04) };
         return true;
       }
       return false;
@@ -557,15 +567,49 @@ export default {
       const near = surfaces.filter(sf => sf === c.surf || Math.hypot((sf.x0 + sf.x1) / 2 - c.pos.x, (sf.z0 + sf.z1) / 2 - c.pos.z) < 2.6);
       if (!near.length) return false;
       const sf = c.surf && Math.random() < .75 ? c.surf : pick(near), m = Math.min(.12, (sf.x1 - sf.x0) / 3, (sf.z1 - sf.z0) / 3);
-      const to = V(rand(sf.x0 + m, sf.x1 - m), sf.y, rand(sf.z0 + m, sf.z1 - m));
-      if (Math.hypot(to.x - head.x, to.z - head.z) < .45) return false;
+      let to = null;
+      for (let k = 0; k < 8 && !to; k++) {
+        const q = V(rand(sf.x0 + m, sf.x1 - m), sf.y, rand(sf.z0 + m, sf.z1 - m));
+        if (!creatures.some(o => o !== c && ((o.hop && o.hop.to.distanceTo(q) < SEP) || o.pos.distanceTo(q) < SEP))) to = q;
+      }
+      if (!to || Math.hypot(to.x - head.x, to.z - head.z) < .45) return false;
       const dist = Math.hypot(to.x - c.pos.x, to.z - c.pos.z), rise = Math.max(0, to.y - c.pos.y);
       c.nextSurf = sf;
       startHop(c, to, .18 + rise * .6, (.4 + dist * .2 + Math.sqrt(rise) * .35) * TUNE.hop, 'idle');
       if (rise > .2) { SND.wee(c.pitch * 1.1, c.bus); setMood(c, 'happy', .8); }
       return true;
     }
+    // ---- buddies: now and then two hold hands and hop about together ----
+    const BUDDY_GAP = .15;
+    const free = o => o.state === 'idle' && !o.buddy && !o.surf && !o.gold && o.catchable;
+    function tryBuddy(c) {
+      if (!free(c) || Math.random() > .1 || creatures.filter(o => o.buddy).length >= 6) return false;
+      let best = null, bd = .5;
+      for (const o of creatures) { if (o === c || !free(o)) continue; const d = Math.hypot(o.pos.x - c.pos.x, o.pos.z - c.pos.z); if (d < bd) { bd = d; best = o; } }
+      if (!best) return false;
+      c.buddy = best; best.buddy = c; c.lead = true; best.lead = false; c.buddyHops = Math.floor(rand(3, 6));
+      setMood(c, 'happy', .8); setMood(best, 'happy', .8); SND.giggle(c.pitch, c.bus);
+      return true;
+    }
+    function buddyHop(c) {
+      const o = c.buddy;
+      if (o.state !== 'idle') { c.idleT = c.t + .1; return; }   // wait for my friend
+      if (c.buddyHops-- <= 0) { endBuddy(c); chooseNext(c); return; }
+      // the friend stays on the side it is on, BUDDY_GAP away
+      const to = floorTarget(c.pos, .35, .85);
+      if (!to) { endBuddy(c); return; }
+      _a.set(to.x - c.pos.x, 0, to.z - c.pos.z).normalize();
+      const side = Math.sign((o.pos.x - c.pos.x) * -_a.z + (o.pos.z - c.pos.z) * _a.x) || 1;
+      const to2 = V(to.x - _a.z * side * BUDDY_GAP, to.y, to.z + _a.x * side * BUDDY_GAP);
+      if (!insideRoom(to2, .15)) { endBuddy(c); chooseNext(c); return; }
+      const h = rand(.1, .2), dist = Math.hypot(to.x - c.pos.x, to.z - c.pos.z), T = (.36 + dist * .2) * TUNE.hop;
+      startHop(c, to, h, T, 'idle'); startHop(o, to2, h, T, 'idle');
+      if (Math.random() < .3) SND.wee(c.pitch, c.bus);
+    }
+    function endBuddy(c) { const o = c.buddy; c.buddy = null; c.lead = false; if (o && o.buddy === c) { o.buddy = null; o.lead = false; o.idleT = o.t + rand(.2, .6); } }
     function chooseNext(c) {
+      if (c.buddy) { if (c.lead) buddyHop(c); else c.idleT = c.t + .2; return; }
+      if (tryBuddy(c)) { c.idleT = c.t + .35; c.buddy.idleT = c.buddy.t + 5; return; }
       const hd = Math.hypot(c.pos.x - head.x, c.pos.z - head.z);
       let to = null, h = rand(.12, .26);
       if (!c.gold && phase.party <= 0 && !c.surf && Math.random() < TUNE.wall && tryCling(c)) return;
@@ -604,11 +648,33 @@ export default {
     }
 
     const hd0 = c => Math.hypot(c.pos.x - head.x, c.pos.z - head.z);
+    const holdW = V();
+    // ---- keep them apart on the ground: no piles of Fluffkins on top of each other ----
+    const grounded = c => (c.state === 'idle' || c.state === 'taunt') && c.f.root.scale.y > .5;
+    function separate(dt) {
+      const k = Math.min(1, dt * 8);
+      for (let i = 0; i < creatures.length; i++) {
+        const a = creatures[i]; if (!grounded(a)) continue;
+        for (let j = i + 1; j < creatures.length; j++) {
+          const b = creatures[j]; if (!grounded(b) || Math.abs(a.pos.y - b.pos.y) > .06) continue;
+          const want = a.buddy === b ? BUDDY_GAP * .9 : SEP * .85;
+          let dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, d = Math.hypot(dx, dz);
+          if (d >= want) continue;
+          if (d < 1e-4) { dx = Math.random() - .5; dz = Math.random() - .5; d = Math.hypot(dx, dz); }
+          const push = (want - d) * .5 * k;
+          a.pos.x -= dx / d * push; a.pos.z -= dz / d * push; b.pos.x += dx / d * push; b.pos.z += dz / d * push;
+        }
+      }
+      for (const c of creatures) if (grounded(c) && c.surf) { c.pos.x = clamp(c.pos.x, c.surf.x0 + .03, c.surf.x1 - .03); c.pos.z = clamp(c.pos.z, c.surf.z0 + .03, c.surf.z1 - .03); }
+    }
     function updateCreature(c, dt) {
       const f = c.f;
       c.t += dt;
       if (c.moodT > 0) { c.moodT -= dt; if (c.moodT <= 0 && f.mood !== 'happy') f.mood = 'smile'; }
       const opts = { still: false, air: false, wiggle: false, lookAt: headW };
+      if (c.buddy && (c.buddy.buddy !== c || !creatures.includes(c.buddy) || !['idle', 'hop', 'crouch', 'taunt'].includes(c.buddy.state) || !['idle', 'hop', 'crouch', 'taunt'].includes(c.state))) endBuddy(c);
+      // holding hands: the inner mitten goes to a point between the two, at hand height
+      if (c.buddy && c.buddy.pos.distanceTo(c.pos) < BUDDY_GAP * 2.2) opts.hold = { at: holdW.addVectors(c.pos, c.buddy.pos).multiplyScalar(.5).addScaledVector(UPV, f.cy * .55).applyMatrix4(group.matrixWorld).clone() };
       switch (c.state) {
         case 'peek': {
           const p = c.portal, k = Math.min(1, c.t / .16);
@@ -630,8 +696,10 @@ export default {
         }
         case 'cling': {
           c.catchable = true; c.targetYaw = 0;
-          c.pos.y -= c.cling.slide * dt;
-          opts.cling = true; opts.wiggle = Math.sin(c.t * 3 + c.pitch) > .7;
+          // some climb up the glass hand over hand (and slide back down when they reach the top)
+          if (c.cling.climb && c.pos.y < PH / 2 - .14 && c.t > .3) { c.pos.y += c.cling.climb * (.6 + .4 * Math.sin(c.t * 14)) * dt; c.pos.x = clamp(c.pos.x + c.cling.dx * dt, -PW / 2 + .1, PW / 2 - .1); opts.climb = true; c.cling.T = Math.max(c.cling.T, c.t + .5); }
+          else { if (c.cling.climb) { c.cling.climb = 0; c.cling.T = c.t + rand(1, 2); } c.pos.y -= c.cling.slide * dt; }
+          opts.cling = true; opts.wiggle = !opts.climb && Math.sin(c.t * 3 + c.pitch) > .7;
           if (c.t < dt * 1.5) { SND.land(c.bus); if (Math.random() < .5) SND.giggle(c.pitch, c.bus); }
           if (c.t > c.cling.T || c.pos.y < Math.max(room.floorY + .3, -PH / 2 - C_R)) {
             const base = _c.set(c.pos.x, room.floorY, .45);
@@ -885,7 +953,7 @@ export default {
     function freeVisual(v) { group.remove(v.g); v.g.traverse(o => { if (o.material) o.material.dispose(); }); }
     // the tails of all orbs: one instanced mesh of fading glow balls
     const trailMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: .75, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
-    const trail = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), trailMat, TRAIL * 8);
+    const trail = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), trailMat, TRAIL * 16);
     trail.instanceMatrix.setUsage(THREE.DynamicDrawUsage); trail.setColorAt(0, new THREE.Color()); trail.frustumCulled = false; trail.renderOrder = 6; trail.count = 0;
     group.add(trail);
     // bursts of light: {sprite, t, T, s0, s1, o0}
@@ -905,15 +973,15 @@ export default {
     const orbs = [];
     // k: 0 quick, 1 fully charged (bigger and easier to catch with); spd scales the speed;
     // assist: drift a little towards a Fluffkin near the line (hand pushes); buzz: the shooter's rumble
-    function fireOrb(origin, dir, k, { spd = 1, assist = false, buzz = null, color = nextOrbColour() } = {}) {
-      const r = orbR(k), d = dir.clone().normalize();
+    function fireOrb(origin, dir, k, { spd = 1, assist = false, buzz = null, color = nextOrbColour(), small = false } = {}) {
+      const r = orbR(k) * (small ? .75 : 1), d = dir.clone().normalize();
       const pos = origin.clone();
       const o = { pos, prev: pos.clone(), vel: d.clone().multiplyScalar(ORB_V(k) * spd), k, r, color, age: 0, hist: [], target: assist ? aimTarget(pos, d) : null, buzz, noticed: new Set(), sparkT: 0, vis: orbVisual(color) };
       o.vis.g.position.copy(pos); o.vis.g.scale.setScalar(r);
       orbs.push(o);
-      if (orbs.length > 6) fizzle(orbs[0], false);
-      flash(pos, color, r * 3, r * 9, .22, .9);
-      SND.launch(k); buzz?.(.35 + .4 * k, 35 + 30 * k); state.shots++;
+      if (orbs.length > 14) fizzle(orbs[0], false);
+      flash(pos, color, r * 3, r * (small ? 6 : 9), small ? .15 : .22, .9);
+      if (small) SND.pip(); else SND.launch(k); buzz?.(.35 + .4 * k, 35 + 30 * k); state.shots++;
       return o;
     }
     function removeOrb(o) { freeVisual(o.vis); const i = orbs.indexOf(o); if (i >= 0) orbs.splice(i, 1); }
@@ -1097,23 +1165,88 @@ export default {
       // sparkles are drawn into it while it charges
       s.inT -= dt;
       if (s.inT <= 0) { s.inT = .07 - .04 * k; const from = _a.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(.09 + .05 * k).add(pos); fx.spark({ pos: from, vel: _b.subVectors(pos, from).multiplyScalar(3.5), tex: 'star', color: Math.random() < .6 ? s.color : 0xffffff, life: .26, grav: 0, drag: 0, size: .012 + .01 * k, spin: 4 }); }
-      humSet(s, k);
+      humSet(s, k, dt);
     }
     function hideHeld(s) { if (s.held) s.held.g.visible = false; humStop(s); }
     function release(s) { if (s.held) { freeVisual(s.held); s.held = null; } s.color = nextOrbColour(); humStop(s); }
+    // ---- the bubble gun: drawn in place of a controller (Kas, 2026-12-04) ----
+    // A chunky pastel toy blaster with a glass reactor bulb on top: its core
+    // beats like a heart, beats faster and swells while the trigger charges, the
+    // three rings round the barrel light up one by one, and it kicks back when
+    // it fires. Built from simple shapes (no model files). The SDK controller
+    // model is hidden while the game runs (`hidesControllers`).
+    const GUN = (() => {
+      const shell = new THREE.MeshStandardMaterial({ color: 0xf3eeff, roughness: .55 });
+      const pink = new THREE.MeshStandardMaterial({ color: 0xff9ecb, roughness: .5 });
+      const mint = new THREE.MeshStandardMaterial({ color: 0x8ef0d0, roughness: .5 });
+      const dark = new THREE.MeshBasicMaterial({ color: 0x1a1030 });
+      const glass = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: .05, transmission: 0, transparent: true, opacity: .22, depthWrite: false });
+      const geo = {
+        body: new THREE.CapsuleGeometry(.027, .1, 6, 16).rotateX(Math.PI / 2),
+        handle: new THREE.CapsuleGeometry(.017, .055, 6, 12),
+        bulb: new THREE.SphereGeometry(.03, 24, 16),
+        core: new THREE.SphereGeometry(1, 16, 12),
+        ring: new THREE.TorusGeometry(.03, .0055, 8, 24),
+        muzzle: new THREE.TorusGeometry(.032, .009, 10, 28),
+        hole: new THREE.CircleGeometry(.026, 24),
+        trig: new THREE.BoxGeometry(.008, .02, .012),
+        collar: new THREE.CylinderGeometry(.02, .02, .012, 16),
+      };
+      return { shell, pink, mint, dark, glass, geo };
+    })();
+    function makeGun() {
+      const g = new THREE.Group(), kick = new THREE.Group(); g.add(kick);
+      const add = (geo, mat, x, y, z, rx = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx; kick.add(m); return m; };
+      add(GUN.geo.body, GUN.shell, 0, .028, -.04);
+      add(GUN.geo.handle, GUN.pink, 0, -.012, .022, .32);
+      add(GUN.geo.trig, GUN.mint, 0, .006, -.004);
+      add(GUN.geo.collar, GUN.mint, 0, .055, -.02);
+      const bulb = add(GUN.geo.bulb, GUN.glass, 0, .078, -.02); bulb.renderOrder = 7;
+      const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+      const core = add(GUN.geo.core, coreMat, 0, .078, -.02);
+      const glow = addSprite(0xffffff, .6); glow.position.set(0, .078, -.02); glow.renderOrder = 8; kick.add(glow);
+      const rings = [-.075, -.1, -.122].map(z => { const m = new THREE.Mesh(GUN.geo.ring, new THREE.MeshBasicMaterial({ color: 0x6a5a8a, toneMapped: false })); m.position.set(0, .028, z); kick.add(m); return m; });
+      add(GUN.geo.muzzle, GUN.pink, 0, .028, -.142);
+      add(GUN.geo.hole, GUN.dark, 0, .028, -.141, Math.PI);
+      group.add(g);
+      return { g, kick, core, coreMat, glow, rings, beat: 0, recoil: 0, rv: 0 };
+    }
+    const WHITE = new THREE.Color(1, 1, 1), _gM = new THREE.Matrix4(), _gx = V(), _gy = V(), _gz = V(), _gC = new THREE.Color();
+    // pose the gun: handle at the grip, barrel along the pointing ray; returns the muzzle point in _so
+    function updateGun(s, dir, dt, t) {
+      if (!s.gun) s.gun = makeGun();
+      const G = s.gun;
+      G.g.visible = true;
+      _gz.copy(dir).negate(); _gx.crossVectors(UPV, _gz); if (_gx.lengthSq() < 1e-4) _gx.set(1, 0, 0); _gx.normalize(); _gy.crossVectors(_gz, _gx);
+      _gM.makeBasis(_gx, _gy, _gz); G.g.quaternion.setFromRotationMatrix(_gM); G.g.position.copy(_sp);
+      // recoil spring
+      G.rv += (-G.recoil * 320 - G.rv * 18) * dt; G.recoil += G.rv * dt; G.kick.position.z = G.recoil; G.kick.rotation.x = -G.recoil * 4;
+      // the reactor: a heartbeat, faster and brighter while charging
+      const k = s.charging ? s.k : 0;
+      G.beat += dt * (1.3 + 5 * k);
+      const ph = G.beat % 1, pulse = Math.exp(-ph * 9) + .6 * Math.exp(-Math.abs(ph - .22) * 14);
+      _gC.set(s.color);
+      G.core.scale.setScalar(.011 + .008 * k + .004 * pulse);
+      G.coreMat.color.copy(_gC).lerp(WHITE, .35 + .3 * pulse);
+      G.glow.material.color.copy(_gC); G.glow.material.opacity = .35 + .35 * pulse + .3 * k; G.glow.scale.setScalar(.07 + .05 * k + .02 * pulse);
+      G.rings.forEach((r, i) => { const on = clamp(k * 3 - i, 0, 1); r.material.color.set(0x6a5a8a).lerp(_gC, on).multiplyScalar(1 + on * .6 * (1 + Math.sin(t * 20 - i))); });
+      return _so.set(0, .028, -.15).applyQuaternion(G.g.quaternion).add(G.g.position);
+    }
+    function hideGun(s) { if (s.gun) s.gun.g.visible = false; }
+    function gunKick(s, k) { if (s.gun) { s.gun.rv -= .9 + 1.2 * k; flash(_so, s.color, .03, .12 + .08 * k, .18, .9, ringTex); } }
     function controllerShooting(s, h, dt, t) {
       if (h.dir) _sd.set(h.dir.x, h.dir.y, h.dir.z).normalize(); else _sd.copy(_sf);
-      _so.copy(_sp).addScaledVector(_sd, .07);
+      updateGun(s, _sd, dt, t);
       if (h.start) s.pending = true;
       if (!s.charging && s.pending && s.cool <= 0) {
         s.pending = false;
-        fireOrb(_so, _sd, 0, { buzz: h.buzz, color: s.color }); release(s); s.cool = .15;
+        fireOrb(_so, _sd, 0, { buzz: h.buzz, color: s.color }); gunKick(s, 0); release(s); s.cool = .15;
         s.charging = true; s.t = 0; s.k = 0;
       }
       if (s.charging) {
         if (h.active) { s.t += dt; s.k = holdK(s.t); }
         else {
-          if (s.k > .12) { fireOrb(_so, _sd, s.k, { buzz: h.buzz, color: s.color }); release(s); s.cool = .2; }
+          if (s.k > .12) { fireOrb(_so, _sd, s.k, { buzz: h.buzz, color: s.color }); gunKick(s, s.k); release(s); s.cool = .2; }
           s.charging = false; s.k = 0;
         }
       }
@@ -1144,137 +1277,96 @@ export default {
       if (showK > 0 && s.grow - dt <= READY_T) SND.ready();
       showHeld(s, _so, k, showK, dt, t);
     }
-    // ---- hands with tracked fingers (Kas's palm orbs, 2026-12-04) ----
-    // Hold one hand out flat, palm up, and an energy orb forms just above it
-    // and stays there, slowly changing colour; it never runs out. Close the
-    // other hand round it (or pinch it) to take it, and a new one forms on the
-    // palm straight away. Throw: swing and open the hand; the orb flies the way
-    // the hand was moving, a harder throw goes faster. A gentle let-go just
-    // fizzles (no orb is lost: the palm makes another).
-    // Fist then burst: squeeze a fist and energy gathers in front of it (the
-    // longer, the bigger); spring the hand open and it bursts out the way the
-    // palm faces, three orbs in a fan when it was fully charged.
-    // A pinch away from any palm orb still sends a quick one.
-    const CUP_UP = .55, CUP_OPEN = .45, GRAB_R = .12, GRAB_CURL = .38, LET_GO = .3, THROW_V = .9;
+    // ---- hands with tracked fingers ----
+    // Wiggle your fingers like crazy (Kas found it by accident on Quest and
+    // loved it, 2026-12-04): the hand fizzes with light, and the harder the
+    // fingers wiggle the faster a spray of little orbs streams out the way the
+    // hand points, each with its own note. Fist then burst: squeeze a fist and
+    // energy gathers in front of it (the longer, the bigger); spring the hand
+    // open and it bursts out the way the palm faces, three orbs in a fan when
+    // fully charged. A pinch sends a quick one.
+    const WIG_ON = 2.2, WIG_FULL = 7;  // finger movement: change in curl per second, all four fingers added up
     const FIST = .7, FIST_OPEN = .35, FIST_READY = .15;
-    const _pn = V(), _pq = V(), _cc = new THREE.Color();
-    function setVisColour(v, c) { v.core.material.uniforms.uC.value.copy(c); v.inner.material.color.copy(c); v.outer.material.color.copy(c); }
-    // the slowly turning colour of palm orbs (one hue per hand, offset so two palms differ)
-    const palmColour = (s, t) => _cc.setHSL(((t * .07 + s.hue) % 1 + 1) % 1, 1, .58);
-    function dropPalm(s) {
-      if (s.cup) { freeVisual(s.cup); s.cup = null; } s.cupK = 0; s.cupT = 0;
-      if (s.grab) { fizzleHeld(s.grab.vis); s.grab = null; }
-      s.fistT = 0;
-    }
-    // a let-go without a throw: a soft little pop where it was
-    function fizzleHeld(v) {
-      const c = v.core.material.uniforms.uC.value.getHex();
-      flash(v.g.position, c, .05, .16, .3, .7); fx.burst(v.g.position, { n: 6, colors: [c, 0xffffff], tex: 'star', speed: .35, life: .45, size: .012 });
-      SND.fizz(); freeVisual(v);
+    const _pn = V(), _pq = V();
+    // the fizz of light on a wiggling hand
+    function handGlow(s, wk, t) {
+      if (!s.glow) { s.glow = addSprite(0xffffff, 0); s.glow.renderOrder = 7; group.add(s.glow); }
+      const g = s.glow;
+      g.visible = wk > .01;
+      if (!g.visible) return;
+      g.position.copy(_pq).addScaledVector(_pn, .02);
+      g.scale.setScalar(.09 + .07 * wk + .015 * Math.sin(t * 31));
+      g.material.color.setHSL((t * .5) % 1, 1, .6); g.material.opacity = .5 * wk;
+      if (Math.random() < wk * .7) {
+        const from = s.tip && Math.random() < .5 ? s.tip : _pq;
+        fx.spark({ pos: _a.copy(from).add(_b.set(rand(-.03, .03), rand(-.03, .03), rand(-.03, .03))), vel: _b.set(rand(-.3, .3), rand(-.1, .4), rand(-.3, .3)), tex: 'star', color: pick(ORB_COLOURS), life: .3, grav: 0, drag: 2, size: .012, spin: 6 });
+      }
     }
     function palmPlay(s, h, dt, t) {
       updateGuide(s.guide, _sp, _sf, 0, 0, dt, t);
-      if (s.hue === undefined) { s.hue = h.id === 'left' ? 0 : .5; s.cupK = 0; s.cupT = 0; s.fistT = 0; s.vh = []; }
-      const { curl } = h.shape;
+      if (s.wig === undefined) { s.wig = 0; s.fc = null; s.sprayT = 0; s.fistT = 0; s.fistK = 0; }
+      const { curl, fingers } = h.shape;
       _pq.set(h.shape.palm.x, h.shape.palm.y, h.shape.palm.z);
       _pn.set(h.shape.normal.x, h.shape.normal.y, h.shape.normal.z).normalize();
-      // recent hand speeds, for the throw (the fastest of the last ~0.15 s)
-      s.vh.push({ t, v: s.vel.clone() }); while (s.vh.length && t - s.vh[0].t > .15) s.vh.shift();
-      // 1. holding an orb: it sits in the hand; open the hand (or let the pinch go) to throw
-      if (s.grab) {
-        const g = s.grab, v = g.vis;
-        g.t += dt;
-        v.g.position.copy(_pq).addScaledVector(_pn, .025);
-        v.g.scale.setScalar(orbR(.35) * (1 + .08 * Math.sin(t * 16)));
-        v.core.material.uniforms.uT.value = t; v.inner.material.rotation += dt * 6;
-        setVisColour(v, palmColour(s, t));
-        const letGo = g.pinch ? !h.active : curl < LET_GO;
-        if (letGo && g.t > .12) {
-          let best = null; for (const e of s.vh) if (!best || e.v.lengthSq() > best.lengthSq()) best = e.v;
-          const sp = best ? best.length() : 0;
-          if (sp > THROW_V) {
-            _sd.copy(best).normalize(); _sd.y += .04; _sd.normalize();
-            _so.copy(v.g.position).addScaledVector(_sd, .04);
-            fireOrb(_so, _sd, .35, { spd: clamp(sp / 2.6, .75, 1.45), assist: true, color: palmColour(s, t).getHex() });
-            freeVisual(v);
-          } else fizzleHeld(v);
-          s.grab = null; s.fistT = 0; s.cool = .2;
-        }
-        return;
+      // how much the fingers are moving
+      // (fingers moving each their own way counts fully; the whole hand opening
+      // or closing together counts half, so a single fist doesn't spray)
+      let m = 0;
+      if (s.fc) {
+        let mean = 0, n = 0;
+        for (let i = 0; i < 4; i++) if (fingers[i] != null && s.fc[i] != null) { mean += fingers[i] - s.fc[i]; n++; }
+        mean /= Math.max(1, n);
+        for (let i = 0; i < 4; i++) if (fingers[i] != null && s.fc[i] != null) m += Math.abs(fingers[i] - s.fc[i] - mean);
+        m += 2 * Math.abs(mean);
       }
-      // 2. an open hand, palm up: an orb forms above it and stays
-      const up = _pn.y > CUP_UP && curl < CUP_OPEN;
-      s.cupT = up ? s.cupT + dt : 0;
-      const want = s.cupT > .15 ? 1 : 0;
-      const was = s.cupK;
-      s.cupK = want ? Math.min(1, s.cupK + dt / .35) : Math.max(0, s.cupK - dt / .2);
-      if (s.cupK > 0) {
-        if (!s.cup) s.cup = orbVisual(palmColour(s, t).getHex());
-        const v = s.cup, k = smooth(s.cupK), r = orbR(.35) * k * (1 + .06 * Math.sin(t * 5));
-        v.g.visible = true;
-        v.g.position.copy(_pq).addScaledVector(_pn, .05 + r * 1.2 + .008 * Math.sin(t * 3.1));
-        v.g.scale.setScalar(Math.max(.001, r));
-        v.core.material.uniforms.uT.value = t; v.inner.material.rotation += dt * 3;
-        v.outer.material.opacity = .25 + .2 * k;
-        setVisColour(v, palmColour(s, t));
-        if (was < .02 && s.cupK >= .02) SND.appear();
-        s.inT -= dt;
-        if (s.inT <= 0) { s.inT = .09; const from = _a.set(rand(-1, 1), rand(-.2, 1), rand(-1, 1)).normalize().multiplyScalar(.08).add(v.g.position); fx.spark({ pos: from, vel: _b.subVectors(v.g.position, from).multiplyScalar(3), tex: 'star', color: Math.random() < .6 ? palmColour(s, t).getHex() : 0xffffff, life: .26, grav: 0, drag: 0, size: .012, spin: 4 }); }
-      } else if (s.cup) { freeVisual(s.cup); s.cup = null; }
-      if (s.cupK > 0) { s.fistT = 0; hideHeld(s); return; }
-      // 3. a pinch away from any palm orb: a quick one, as before
-      if (h.start && !nearPalmOrb(s, h) && s.cool <= 0) {
-        _sd.copy(_sf); _sd.y += .03; _sd.normalize(); _so.copy(_sp).addScaledVector(_sf, .06);
+      s.fc = fingers.slice();
+      const raw = Math.min(20, m / Math.max(dt, 1e-3));
+      s.wig += (raw - s.wig) * Math.min(1, dt * (raw > s.wig ? 5 : 4));
+      let wk = s.fistT > 0 || curl > FIST ? 0 : clamp((s.wig - WIG_ON) / (WIG_FULL - WIG_ON), 0, 1);
+      // it has to keep going for a moment (one quick open or close is not a wiggle)
+      s.wigT = wk > 0 ? (s.wigT ?? 0) + dt : 0;
+      if (s.wigT < .15) wk = 0;
+      // aim: the way the palm faces if it faces outwards, else forwards
+      if (_pn.dot(_sf) > .2) _sd.copy(_pn).multiplyScalar(.6).addScaledVector(_sf, .4); else _sd.copy(_sf);
+      _sd.y += .03; _sd.normalize();
+      handGlow(s, wk, t);
+      // wiggle: a spray of little orbs, faster the harder you wiggle
+      if (wk > 0) {
+        s.sprayT -= dt;
+        if (s.sprayT <= 0) {
+          s.sprayT = 1 / lerp(3, 9, wk);
+          _so.copy(_pq).addScaledVector(_sd, .09);
+          _b.copy(_sd).add(_c.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(.1)).normalize();
+          fireOrb(_so, _b, 0, { spd: lerp(.85, 1.15, wk), assist: true, small: true, buzz: null });
+        }
+      } else s.sprayT = 0;
+      // a pinch: a quick one
+      if (h.start && wk <= 0 && s.cool <= 0) {
+        _so.copy(_sp).addScaledVector(_sf, .06);
         fireOrb(_so, _sd, 0, { assist: true }); s.cool = .25;
       }
-      // 4. fist then burst
-      if (curl > FIST && !nearPalmOrb(s, h)) {
+      // fist then burst
+      if (curl > FIST) {
         s.fistT += dt;
         const k = smooth((s.fistT - FIST_READY) / 1.2), show = smooth((s.fistT - FIST_READY) / .15);
         _so.copy(_pq).addScaledVector(_sf, .07 + orbR(k));
         if (show > 0 && s.fistT - dt <= FIST_READY) SND.ready();
         showHeld(s, _so, k, show, dt, t);
         s.fistK = k;
-      } else {
-        if (s.fistT > FIST_READY && curl < FIST_OPEN && s.cool <= 0) {
-          // the way the palm faces, if it faces outwards; else the way the hand moves or forwards
-          if (_pn.dot(_sf) > .25) _sd.copy(_pn).multiplyScalar(.8).addScaledVector(_sf, .2);
-          else if (s.vel.dot(_sf) > .6) _sd.copy(s.vel).normalize();
-          else _sd.copy(_sf);
-          _sd.y += .04; _sd.normalize();
-          const k = s.fistK ?? 0, from = s.held?.g.position ?? _so.copy(_pq).addScaledVector(_sf, .08);
-          SND.burst(k); flash(from, s.color, .05, .3 + .2 * k, .35, .9, ringTex);
-          if (k > .8) {
-            for (const a of [-.2, 0, .2]) fireOrb(from, _b.copy(_sd).applyAxisAngle(UPV, a), .5, { assist: a === 0, color: a === 0 ? s.color : nextOrbColour() });
-          } else fireOrb(from, _sd, k, { spd: 1.1, assist: true, color: s.color });
-          release(s); s.cool = .25; s.fistT = 0; s.fistK = 0;
-        } else if (curl < FIST) { if (curl < FIST_OPEN || s.fistT <= FIST_READY) { s.fistT = 0; hideHeld(s); } }
-      }
+      } else if (s.fistT > FIST_READY && curl < FIST_OPEN && s.cool <= 0) {
+        if (_pn.dot(_sf) > .25) _sd.copy(_pn).multiplyScalar(.8).addScaledVector(_sf, .2);
+        else if (s.vel.dot(_sf) > .6) _sd.copy(s.vel).normalize();
+        else _sd.copy(_sf);
+        _sd.y += .04; _sd.normalize();
+        const k = s.fistK, from = (s.held?.g.position ?? _so.copy(_pq).addScaledVector(_sf, .08)).clone();
+        SND.burst(k); flash(from, s.color, .05, .3 + .2 * k, .35, .9, ringTex);
+        if (k > .8) {
+          for (const a of [-.2, 0, .2]) fireOrb(from, _b.copy(_sd).applyAxisAngle(UPV, a), .5, { assist: a === 0, color: a === 0 ? s.color : nextOrbColour() });
+        } else fireOrb(from, _sd, k, { spd: 1.1, assist: true, color: s.color });
+        release(s); s.cool = .25; s.fistT = 0; s.fistK = 0; s.wig = 0;
+      } else if (curl < FIST_OPEN || s.fistT <= FIST_READY) { if (s.fistT > 0 || s.held?.g.visible) { s.fistT = 0; hideHeld(s); } }
     }
-    function nearPalmOrb(s, h) {
-      for (const o of shooters.values()) if (o !== s && o.seen && o.cup && o.cupK > .5 && o.cup.g.position.distanceTo(_c.set(h.shape.palm.x, h.shape.palm.y, h.shape.palm.z)) < GRAB_R * 1.4) return true;
-      return false;
-    }
-    // a hand closing (or pinching) round another hand's palm orb takes it
-    function palmGrabs() {
-      for (const s of shooters.values()) {
-        if (!s.seen || s.grab || !s.shape || s.cupK > 0) continue;
-        for (const o of shooters.values()) {
-          if (o === s || !o.seen || !o.cup || o.cupK < .6) continue;
-          const d = o.cup.g.position.distanceTo(_c.set(s.shape.palm.x, s.shape.palm.y, s.shape.palm.z));
-          const tipD = s.tip ? o.cup.g.position.distanceTo(s.tip) : 9;
-          const pinch = s.hstart && Math.min(d, tipD) < GRAB_R;
-          if ((d < GRAB_R && s.shape.curl > GRAB_CURL) || pinch) {
-            s.grab = { vis: o.cup, t: 0, pinch: pinch && s.shape.curl < GRAB_CURL };
-            o.cup = null; o.cupK = 0; o.cupT = .15 - .35;   // a new one forms after a moment
-            hideHeld(s); s.fistT = 0;
-            SND.grab(); s.hbuzz?.(.4, 30);
-            fx.burst(s.grab.vis.g.position, { n: 5, colors: [0xffffff], tex: 'star', speed: .3, life: .35, size: .011 });
-            break;
-          }
-        }
-      }
-    }
+    function dropHand(s) { if (s.glow) s.glow.visible = false; s.fistT = 0; s.fc = null; s.wig = 0; }
     const heldAt = { on: false, p: V() };
     function updateShooting(dt, t, touches, hands) {
       for (const s of shooters.values()) s.seen = false;
@@ -1290,41 +1382,30 @@ export default {
         _sf.subVectors(_sp, _sh);
         if (_sf.lengthSq() < 1e-4) _sf.set(0, 0, -1);
         _sf.normalize();
-        if (!h.shape && (s.cup || s.grab)) dropPalm(s);
+        if (!h.shape) dropHand(s);
+        if (h.hand !== false) hideGun(s);
         if (h.hand === false) controllerShooting(s, h, dt, t); else if (h.shape) palmPlay(s, h, dt, t); else handShooting(s, h, dt, t);
       }
-      palmGrabs();
       heldAt.on = false;
       for (const s of shooters.values()) {
         if (!s.seen) continue;
-        const v = s.grab?.vis ?? (s.cupK > .5 ? s.cup : null) ?? (s.held?.g.visible ? s.held : null);
-        if (v) { heldAt.on = true; heldAt.p.copy(v.g.position); break; }
+        if (s.held?.g.visible) { heldAt.on = true; heldAt.p.copy(s.held.g.position); break; }
       }
       // a hand that went away (or reached for the pull-ring) lets its orb go out
-      for (const s of shooters.values()) if (!s.seen) { dropPalm(s); s.charging = false; s.pending = false; s.k = 0; s.grow = 0; s.prev = null; hideHeld(s); updateGuide(s.guide, _so, _sd, 0, 0, dt, t); }
+      for (const s of shooters.values()) if (!s.seen) { dropHand(s); hideGun(s); s.charging = false; s.pending = false; s.k = 0; s.grow = 0; s.prev = null; hideHeld(s); updateGuide(s.guide, _so, _sd, 0, 0, dt, t); }
     }
 
-    // a soft hum that rises while an orb charges (through the SDK's listener; silent without it)
-    function humSet(s, k) {
-      const L = getListener(); if (!L) return;
-      if (!s.hum) {
-        try {
-          const c = L.context, o = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain();
-          o.type = 'sine'; o2.type = 'triangle'; g.gain.value = 0; o.connect(g); o2.connect(g); g.connect(L.getInput()); o.start(); o2.start();
-          s.hum = { o, o2, g, c };
-        } catch { return; }
-      }
-      const h = s.hum, t = h.c.currentTime;
-      h.o.frequency.setTargetAtTime(150 + 260 * k, t, .05); h.o2.frequency.setTargetAtTime(300 + 520 * k, t, .05);
-      h.g.gain.setTargetAtTime(.01 + .022 * k, t, .08);
+    // While an orb charges: a twinkle of rising notes, quicker as it fills,
+    // and a bright ding when it is full (replaces the hum, which Kas found
+    // distracting).
+    function humSet(s, k, dt) {
+      if (s.pipT === undefined || s.pipK === undefined) { s.pipT = 0; s.pipK = -1; }
+      s.pipT -= dt;
+      if (s.pipT <= 0) { s.pipT = lerp(.2, .075, k); SND.twinkle(k); }
+      if (k > .97 && s.pipK <= .97) SND.full();
+      s.pipK = k;
     }
-    function humStop(s) {
-      if (!s.hum) return;
-      const h = s.hum; s.hum = null;
-      const t = h.c.currentTime;
-      h.g.gain.setTargetAtTime(0, t, .03); h.o.stop(t + .25); h.o2.stop(t + .25);
-      setTimeout(() => { try { h.g.disconnect(); } catch { /* gone */ } }, 500);
-    }
+    function humStop(s) { s.pipT = 0; s.pipK = -1; }
 
     // ---- a touch: boop a Fluffkin with a finger or a hand and it giggles and bounces ----
     function updatePetting(dt, touches, hands) {
@@ -1342,7 +1423,7 @@ export default {
     }
 
     // ---- waves: a hole (then two) opens and pours out a stream of Fluffkins ----
-    const WAVES = [[5], [6], [4, 4], [6, 5], [6, 6]];
+    const WAVES = [[8], [10], [7, 7], [10, 9], [11, 11]];
     const twoHoles = PW > .9 && PH > .55;
     const phase = { wave: 0, waveT: 2, sinceWave: 0, pending: [], palette: shuffle([0, 1, 2, 3, 4, 5]).slice(0, 3), lastCi: -1, party: 0 };
     function pickColour() {
@@ -1352,7 +1433,7 @@ export default {
     }
     const onFloor = () => creatures.filter(c => c.state !== 'caught').length;
     function startWave() {
-      let sizes = phase.wave < WAVES.length ? WAVES[phase.wave] : [6, 6].map(n => n + Math.min(2, phase.wave - WAVES.length));
+      let sizes = phase.wave < WAVES.length ? WAVES[phase.wave] : [11, 11].map(n => n + Math.min(2, phase.wave - WAVES.length));
       if (!twoHoles) sizes = [sizes.reduce((a, b) => a + b, 0) - (sizes.length - 1) * 2];
       sizes = sizes.map(n => Math.max(3, Math.round(n * TUNE.waveMul)));
       const gold = phase.wave === 2 || (phase.wave >= 4 && Math.random() < .5);
@@ -1379,7 +1460,7 @@ export default {
         phase.pending.splice(i, 1);
         const p = homePortal ?? openPortal(spot);
         if (homePortal) { SND.rift(); sparkles(p.P, 8, [0xb38cff, 0x8ff7ff, 0xffffff], .9); }
-        p.family = q.n; p.familyT = .45; p.gap = .3; p.goldAt = q.gold ? Math.floor(rand(1, q.n)) : -1;
+        p.family = q.n; p.familyT = .45; p.gap = .22; p.goldAt = q.gold ? Math.floor(rand(1, q.n)) : -1;
       }
       for (const p of portals) {
         if (p.state !== 'open') continue;
@@ -1401,6 +1482,7 @@ export default {
     if (import.meta.env?.DEV) window.__fluff = api;
     const state = { caught: 0, shots: 0, get creatures() { return creatures.length; }, get inJar() { return minis.length; }, get holes() { return portals.length; }, get bubbles() { return bubbles.length; }, get orbs() { return orbs.length; } };
     return {
+      hidesControllers: true,
       state,
       api,
       update(dt, t, touches, hands) {
@@ -1415,6 +1497,7 @@ export default {
         updateBubbles(dt, t);
         updatePetting(dt, touches, hands);
         for (const c of [...creatures]) updateCreature(c, dt);
+        separate(dt);
         updateJar(dt, t);
       },
       dispose() { env.dispose(); for (const s of shooters.values()) humStop(s); for (const c of [...creatures]) removeCreature(c); },

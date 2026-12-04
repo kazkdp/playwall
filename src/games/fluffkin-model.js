@@ -347,8 +347,10 @@ export function fluffkinKit() {
     get tongue() { return once('tongue', () => new THREE.MeshStandardMaterial({ color: 0xff6f9a, roughness: .5 })); },
   };
 
-  // Make one Fluffkin. r = body radius in metres; lite = the little ones in the jar.
-  function makeFluffkin(ci, r = .09, lite = false) {
+  // Make one Fluffkin. r = body radius in metres; lite = the little ones in the jar;
+  // limb > 1 gives a small Fluffkin bigger hands and longer arms than its body
+  // alone would (so small ones still wave and grab with big mitts).
+  function makeFluffkin(ci, r = .09, lite = false, limb = 1) {
     const k = ci % FLUFF_COLOURS.length, col = FLUFF_COLOURS[k], B = BUILD[k];
     const root = new THREE.Group();          // origin on the ground
     const body = new THREE.Group();          // squash & stretch around the bottom
@@ -368,7 +370,7 @@ export function fluffkinKit() {
     };
     unit.add(eyeMesh);
     const f = {
-      root, body, unit, col, ci, k, r, lite, B, eye, cy: BODY_CY * r * B.h,
+      root, body, unit, col, ci, k, r, lite, B, eye, limb, cy: BODY_CY * r * B.h,
       squash: 0, squashV: 0, blinkT: Math.random() * 2, blink: 0, mood: 'smile', t: Math.random() * 10, prevVel: V(),
       look: V(0, 0, 1), lookJit: V(), jitT: 0,
       hands: [V(-1.2, .1, .3), V(1.2, .1, .3)], handV: [V(), V()], brow: [{ y: 0, tilt: 0 }, { y: 0, tilt: 0 }],
@@ -399,6 +401,8 @@ export function fluffkinKit() {
   function handTarget(f, s, o, out) {
     const t = f.t, m = f.mood;
     if (o.flail) return out.set(s * (1.35 + .3 * Math.sin(t * 17 + s * 2)), 1.0 + .45 * Math.sin(t * 13 + s * 1.7), .3 + .25 * Math.cos(t * 15 + s));
+    // climbing: the hands take turns reaching up and pulling
+    if (o.climb) { const ph = t * 7 + (s > 0 ? Math.PI : 0); return out.set(s * (1.15 + .15 * Math.cos(ph)), 1.15 + .55 * Math.sin(ph), -.14); }
     if (o.cling) return out.set(s * 1.45, 1.2 + .06 * Math.sin(t * 3 + s), -.12);
     if (m === 'oh') return out.set(s * .55, .74, 1.02);                                        // hands to cheeks
     if (m === 'cheeky') return out.set(s * (.95 + .1 * Math.sin(t * 19 + s)), 1.25, .55);      // nyah-nyah by the face
@@ -409,13 +413,13 @@ export function fluffkinKit() {
     // resting: hanging loose, swaying a little
     return out.set(s * 1.16, .12 + .04 * Math.sin(t * 2.1 + s), .3 + .05 * Math.sin(t * 1.7 + s * 2));
   }
-  const _a = V(), _h = V(), _c = V(), _d = V(), _m = V(), _acc = V(), _inv = new THREE.Matrix4(), _lt = V(), _q = new THREE.Quaternion();
+  const holdL = V(), _a = V(), _h = V(), _c = V(), _d = V(), _m = V(), _acc = V(), _inv = new THREE.Matrix4(), _lt = V(), _q = new THREE.Quaternion();
   const ARM_R = u => .052 - .016 * u;
   function poseInk(f) {
     const pos = f.inkGeo.attributes.position.array, nor = f.inkGeo.attributes.normal.array;
     for (let i = 0; i < 2; i++) {
       const s = i ? 1 : -1, o = i * (ARM_V + HAND_V + BROW_V);
-      const S = SH(s), L = 1.5 * f.B.arm;
+      const S = SH(s), L = 1.5 * f.B.arm * Math.pow(f.limb, .85);
       _h.copy(f.hands[i]);
       _d.subVectors(_h, S); let d = _d.length();
       if (d > L * .98) { _d.multiplyScalar(L * .98 / d); _h.copy(S).add(_d); d = L * .98; }
@@ -424,9 +428,10 @@ export function fluffkinKit() {
       _m.addVectors(S, _h).multiplyScalar(.5);
       _a.set(s, -.55, -.15); _d.normalize(); _a.addScaledVector(_d, -_a.dot(_d)).normalize();
       _c.copy(_m).addScaledVector(_a, sag * 2);
-      writeTube(pos, nor, o, ARM_SEG, S, _c, _h, ARM_R);
+      const ak = Math.pow(f.limb, .6), hk = f.limb;
+      writeTube(pos, nor, o, ARM_SEG, S, _c, _h, u => ARM_R(u) * ak);
       // mitten: a little flattened ball at the end of the arm
-      writeHand(pos, nor, o + ARM_V, _h, .12, .135, .1);
+      writeHand(pos, nor, o + ARM_V, _h, .12 * hk, .135 * hk, .1 * hk);
       // brow above the eye: y raises it, tilt lifts the inner end
       const br = f.brow[i], e = f.eye.centres[i], top = e.y + EYE_R * f.B.eye * EYE_SCALE[1];
       const y0 = top + .085 + br.y, x0 = s * .17, x1 = s * .47;
@@ -439,7 +444,8 @@ export function fluffkinKit() {
   }
 
   // Animate one Fluffkin. vel = its velocity (any space with y up); opts:
-  // still, air, wiggle, flail, cling, wave (-1 / 1: which hand), beg, lookAt (world point).
+  // still, air, wiggle, flail, cling, climb, wave (-1 / 1: which hand), beg, lookAt (world point),
+  // hold ({ at: world point }: the hand on that side holds on there).
   function animateFluffkin(f, dt, vel, opts = {}) {
     f.t += dt;
     // squash & stretch: one main spring (stretch when rising or falling, squash on landing)
@@ -502,9 +508,13 @@ export function fluffkinKit() {
     // ---- arms: each mitten springs towards its pose, and lags behind sudden moves ----
     f.root.getWorldQuaternion(_q).invert();
     _acc.applyQuaternion(_q).divideScalar(f.r);
+    if (opts.hold) { f.unit.updateWorldMatrix(true, false); holdL.copy(opts.hold.at).applyMatrix4(_inv.copy(f.unit.matrixWorld).invert()); }
     for (let i = 0; i < 2; i++) {
       const s = i ? 1 : -1;
       handTarget(f, s, opts, _a);
+      // holding a friend's hand: this mitten goes to a point in the world
+      if (opts.hold && Math.sign(holdL.x) === s) _a.copy(holdL);
+      else if (f.limb !== 1) { _m.set(s * .9, .55, .06); _a.sub(_m).multiplyScalar(Math.pow(f.limb, .85)).add(_m); }
       _d.copy(_acc).multiplyScalar(-.0025); if (_d.lengthSq() > .09) _d.setLength(.3);
       _a.add(_d);
       const h = f.hands[i], hv = f.handV[i];
