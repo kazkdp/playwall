@@ -39,7 +39,7 @@ export function hexPlate(r, material) {
 export function canvasTex(w, h, draw) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   draw(c.getContext('2d'), w, h);
-  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 4;
+  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 8;
   return t;
 }
 
@@ -113,7 +113,7 @@ export function cutout(w, h, draw, px = 256) {
 }
 
 // Picture covering the whole play area (canvas top = top of the wall).
-export function backdrop(PW, PH, draw, px = 1024) {
+export function backdrop(PW, PH, draw, px = 2048) {
   const tex = canvasTex(px, Math.round(px * PH / PW), draw);
   const m = new Mesh(new PlaneGeometry(PW, PH), new MeshBasicMaterial({ map: tex, toneMapped: false }));
   m.position.z = .001;

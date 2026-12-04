@@ -48,11 +48,13 @@ export function clusterLayout(width, height, n) {
   return { R, games: games.map(place), outlines: OUTLINE_SLOTS.map(place) };
 }
 
-// The home tab during a game: docked outside the wall's right edge, so it
-// never covers the game, at the middle of the side but never lower than
-// TAB_MIN_FLOOR above the floor (a wall placed low must not hide it).
+// The pull-ring that takes you home during a game: its socket is docked on
+// the outside of the wall's right edge, at the middle of the side but always
+// between RING_MIN and RING_MAX above the floor, so a wall placed low or high
+// never puts it out of reach.
 // centreY: height of the wall's centre above the floor (local-floor space).
-export const TAB_MIN_FLOOR = .85;
-export function homeTab(width, height, centreY, r = .06) {
-  return { x: width / 2 + r + .025, y: Math.max(0, TAB_MIN_FLOOR - centreY), r };
+export const RING_MIN = .85, RING_MAX = 1.4;
+export function ringSocket(width, height, centreY) {
+  const y = Math.min(RING_MAX, Math.max(RING_MIN, centreY)) - centreY;
+  return { x: width / 2 + .035, y };
 }

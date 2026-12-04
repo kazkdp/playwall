@@ -1,31 +1,40 @@
 // What the locked wall does: a floating cluster of hex pods (Kas's reference
 // picture, 2026-12-04). Each game has a deep pastel window pod with a live
 // mini preview inside; empty slots are thin glowing outlines; a thin glowing
-// line shows the wall the adult set. Press a game pod: the other pods ripple
-// away, the pod's world grows out of it to fill the wall, and the game starts.
-// During a game a small home tab is tucked beside the wall's right edge; it
-// slides out when a hand comes near, and holding it for a second brings the
-// cluster back. Only things that can be pressed stand out.
+// line shows the wall the adult set.
+// Opening a game: the pod squishes, its little toys burst out, the other pods
+// sink back into the wall, and the game appears through a hex window that
+// grows out of the pod until it fills the wall. Going home: the game shrinks
+// back into its pod, the pod pops out and the others spring back.
+// Home during a game is a pull-ring docked outside the wall's right edge:
+// pinch or grab it and pull it out about 12 cm; let go early and it snaps back.
 // Ownership: WallSystem owns placement and lock state (Wall component). This
 // system owns the cluster and the running game, and the running game owns
 // everything inside its own group, which is freed when it ends.
-// Input: pod presses use IWSDK PokeInteractable/RayInteractable. Games read
-// fingertips from the SDK's own XROrigin.indexTipSpaces (controllers fall back
-// to their ray origin in the SDK), converted into wall coordinates here.
+// Input: pod presses use IWSDK PokeInteractable/RayInteractable; the ring is
+// an IWSDK OneHandGrabbable proxy. Games read fingertips from the SDK's own
+// XROrigin.indexTipSpaces, converted into wall coordinates here.
+// Custom on purpose: the growing window is a stencil mask (three.js material
+// stencil settings, enabled by world.render.stencil in iwsdk.config.json);
+// the SDK has no reveal or portal component.
 import {
-  createSystem, PokeInteractable, RayInteractable, Pressed, Hovered,
-  Group, Mesh, MeshBasicMaterial, PlaneGeometry, Matrix4, Vector3,
+  createSystem, PokeInteractable, RayInteractable, OneHandGrabbable, Grabbed, Hovered, Pressed,
+  Group, Mesh, Shape, Path, ShapeGeometry, SphereGeometry, MeshBasicMaterial, Matrix4, Vector3,
+  AdditiveBlending, AlwaysStencilFunc, EqualStencilFunc, ReplaceStencilOp, KeepStencilOp,
 } from '@iwsdk/core';
-import { windowPod, outlinePod, homePod, holdRing, wallOutline } from './pods.js';
+import { windowPod, outlinePod, wallOutline, pullRing } from './pods.js';
 import { Wall } from '../wall/wall-state.js';
-import { clusterLayout, homeTab } from '../wall/hex-layout.js';
-import { canvasTex, createFx, disposeTree, sfx, clamp01, ease, easeOutBack, PENTA } from '../games/kit.js';
+import { clusterLayout, ringSocket } from '../wall/hex-layout.js';
+import { createFx, disposeTree, sfx, clamp01, easeOutBack, PENTA, hexPlate, roundHex } from '../games/kit.js';
 import { GAMES } from '../games/index.js';
 
 const FACE_Z = .018;          // where games are drawn, just in front of the wall plane
-const HOLD_HOME = 1.0;        // seconds to hold the home tab
-const TAB_R = .065;           // home tab radius
-const TAB_NEAR = .2;          // a hand this close slides the tab out
+const H = Math.sqrt(3) / 2;
+const RING_REST = .045;       // ring sits this far in front of its socket
+const PULL_GO = .12;          // pull this far (m) to go home
+const PULL_MAX = .16;         // the cord stretches no further
+const LAUNCH_END = .95;       // seconds for a game to open
+const smooth = x => { x = clamp01(x); return x * x * x * (x * (x * 6 - 15) + 10); };
 
 export class PlaySystem extends createSystem({
   wall: { required: [Wall] },
@@ -37,18 +46,19 @@ export class PlaySystem extends createSystem({
     this.honey = new Group();
     this.honeyEntity = world.createTransformEntity(this.honey, { parent: this.rootEntity, persistent: true });
     this.stage = new Group(); this.stage.position.z = FACE_Z; this.root.add(this.stage);
+    this.fx = createFx(this.root);                 // sparkles for opening and closing
     this.layoutKey = '';
-    this.pods = [];           // game pods: {entity, volume, art, glow, live, game, slot, ...}
-    this.outlines = [];       // empty slots: {root, ring, halo, slot, wobble}
+    this.pods = [];           // game pods: {entity, volume, art, inside, glow, live, game, cell, ...}
+    this.outlines = [];       // empty slots
     this.outlineGroup = null;
-    this.home = null;         // home tab: {entity, volume, art, glow, ring, hold, out}
     this.frame = null;        // outline of the wall the adult set
     this.touching = new Set(); // outlines a fingertip is in, for the boop
-    this.portalBg = this.makePortal();
+    this.inv = new Matrix4(); this.tip = new Vector3(); this.tmp = new Vector3();
+    this.win = this.makeWindow();
+    this.ring = this.makeRing();
     this.current = null;      // running game {def, group, fx, inst}
-    this.phase = 'menu';      // menu | closing | playing | opening
+    this.phase = 'menu';      // menu | launch | playing | return
     this.phaseT = 0; this.launch = null;
-    this.inv = new Matrix4(); this.tip = new Vector3();
     this.last = { left: null, right: null };
     this.touches = []; this.hands = []; this.lastGrip = { left: null, right: null };
     this.time = 0; this.boops = 0;
@@ -56,7 +66,8 @@ export class PlaySystem extends createSystem({
       phase: this.phase, game: this.current?.def.id ?? null,
       hexes: this.pods.map(h => ({ id: h.game.id, position: h.volume.getWorldPosition(new Vector3()).toArray(), visible: h.volume.visible })),
       outlines: this.outlines.map(o => o.root.getWorldPosition(new Vector3()).toArray()),
-      home: this.home && { position: this.home.volume.getWorldPosition(new Vector3()).toArray(), visible: this.home.volume.visible, hold: this.home.hold, out: this.home.out },
+      ring: { position: this.ring.proxy.position.toArray(), visible: this.ring.parts.group.visible, pull: this.ring.pull, grabbed: this.ring.entity.hasComponent(Grabbed) },
+      window: { visible: this.win.mask.visible, r: this.win.r },
       boops: this.boops, state: this.current?.inst?.state ?? null, touches: this.touches, hands: this.hands,
     });
     // Dev only: world position of the first thing to hit in the running game.
@@ -82,33 +93,74 @@ export class PlaySystem extends createSystem({
     this.pods = L.games.map((slot, i) => {
       const p = windowPod(slot, GAMES[i]);
       const entity = this.world.createTransformEntity(p.volume, { parent: this.honeyEntity, persistent: true }).addComponent(PokeInteractable).addComponent(RayInteractable);
-      return { ...p, entity, cell: slot, wasPressed: true, push: 0, k: 1, delay: 0 };
+      return { ...p, entity, cell: slot, wasPressed: true, push: 0, k: 1, squish: 0, delay: 0 };
     });
     this.outlineGroup = new Group(); this.honey.add(this.outlineGroup);
     this.outlines = L.outlines.map(slot => { const o = outlinePod(slot); this.outlineGroup.add(o.root); return { ...o, cell: slot, k: 1, delay: 0, wobble: 0, wobbleT: 0 }; });
-    if (!this.home) {
-      const hp = homePod(TAB_R);
-      const ring = new Mesh(holdRing(TAB_R, 0), new MeshBasicMaterial({ color: 0xffa040, transparent: true, toneMapped: false }));
-      ring.position.z = hp.depth + .002; hp.art.add(ring);
-      const entity = this.world.createTransformEntity(hp.volume, { parent: this.rootEntity, persistent: true }).addComponent(PokeInteractable).addComponent(RayInteractable);
-      this.home = { ...hp, entity, ring, hold: 0, fill: 0, out: 0, show: 0 };
+  }
+
+  // The growing window: a hex stencil mask the running game is drawn through,
+  // plus a glowing rim on its edge.
+  makeWindow() {
+    const mask = hexPlate(1, new MeshBasicMaterial({
+      colorWrite: false, depthWrite: false, depthTest: false,
+      stencilWrite: true, stencilRef: 1, stencilFunc: AlwaysStencilFunc,
+      stencilFail: ReplaceStencilOp, stencilZFail: ReplaceStencilOp, stencilZPass: ReplaceStencilOp,
+    }));
+    mask.renderOrder = -100; mask.visible = false; mask.position.z = -.003; this.stage.add(mask);
+    const rim = new Mesh(new ShapeGeometry(new Shape()), new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
+    rim.position.z = .03; rim.visible = false; this.stage.add(rim);
+    return { mask, rim, r: 0, rimR: -1 };
+  }
+  // Window of radius r centred at (x, y); the rim keeps a fixed thickness.
+  setWindow(x, y, r, rimOpacity, color = 0xffffff) {
+    const w = this.win;
+    // The rim fades as the window reaches the wall's edges, so it never floats outside the wall.
+    const edge = Math.min(this.wallW ?? 1, this.wallH ?? 1) / 2;
+    rimOpacity *= 1 - clamp01((r - edge * .8) / (edge * .5));
+    w.mask.visible = r > .001; w.r = r;
+    w.mask.position.x = x; w.mask.position.y = y; w.mask.scale.set(Math.max(.001, r), Math.max(.001, r), 1);
+    w.rim.visible = r > .001 && rimOpacity > .01;
+    if (w.rim.visible && Math.abs(w.rimR - r) > .002) {
+      const sh = roundHex(new Shape(), r + .007); sh.holes.push(roundHex(new Path(), Math.max(.001, r - .005)));
+      w.rim.geometry.dispose(); w.rim.geometry = new ShapeGeometry(sh, 6); w.rimR = r;
     }
+    w.rim.position.x = x; w.rim.position.y = y; w.rim.material.opacity = rimOpacity; w.rim.material.color.set(color);
+  }
+  // Draw (or stop drawing) everything in a game only inside the window.
+  clipToWindow(group, on) {
+    group.traverse(o => {
+      for (const m of [].concat(o.material || [])) {
+        if (m.userData.pwClip === on) continue;
+        m.userData.pwClip = on;
+        m.stencilWrite = on; m.stencilRef = 1; m.stencilFunc = EqualStencilFunc;
+        m.stencilFail = m.stencilZFail = m.stencilZPass = KeepStencilOp;
+      }
+    });
+  }
+  // Radius of a flat-top hex at (cx, cy) that covers the whole wall.
+  coverRadius(cx, cy, w, h) {
+    let r = 0;
+    for (const [x, y] of [[-w / 2, -h / 2], [w / 2, -h / 2], [-w / 2, h / 2], [w / 2, h / 2]]) {
+      const dx = Math.abs(x - cx), dy = Math.abs(y - cy);
+      r = Math.max(r, dy / H, (dx * H + dy * .5) / H);
+    }
+    return r * 1.08; // rounded corners
   }
 
-  // The portal: the opened pod's world grows out of it to fill the wall, then
-  // the game's own picture takes over.
-  makePortal() {
-    const m = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ color: 0x1a1446, toneMapped: false }));
-    m.position.z = FACE_Z - .004; m.visible = false; this.root.add(m);
-    return m;
-  }
-  portalPicture(game) {
-    const mat = this.portalBg.material;
-    mat.map?.dispose();
-    mat.map = game.preview?.back ? canvasTex(512, 512, (g, w, h) => game.preview.back(g, w, h)) : null;
-    mat.color.set(mat.map ? 0xffffff : 0x1a1446); mat.needsUpdate = true;
+  // The pull-ring: visible parts in wall space, and an invisible, top-level
+  // grab proxy (world space) that the SDK moves while it is held.
+  makeRing() {
+    const parts = pullRing(); parts.group.visible = false; this.root.add(parts.group);
+    const proxy = new Mesh(new SphereGeometry(.05, 12, 8), new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+    const entity = this.world.createTransformEntity(proxy, { persistent: true })
+      .addComponent(OneHandGrabbable, { translate: true, rotate: false }).addComponent(RayInteractable);
+    proxy.position.set(0, -100, 0);
+    return { parts, proxy, entity, ready: false, pull: 0, shown: 0, near: 0, tick: 0, pos: new Vector3(0, 0, RING_REST), vel: new Vector3(), fired: false };
   }
 
+  // Fingertips (touches) and hands (grip point + pinch/trigger state from the
+  // SDK's select state) in wall coordinates, relative to the wall face.
   readTouches(width, height, dt) {
     this.touches.length = 0; this.hands.length = 0;
     this.inv.copy(this.stage.matrixWorld).invert();
@@ -134,8 +186,8 @@ export class PlaySystem extends createSystem({
 
   startGame(pod) {
     sfx.tone({ type: 'triangle', f: 523.25, d: .12, peak: .12 }); sfx.tone({ type: 'triangle', f: 783.99, at: .08, d: .2, peak: .12 });
-    this.launch = pod; this.phase = 'closing'; this.phaseT = 0;
-    this.portalPicture(pod.game);
+    sfx.noise({ type: 'bandpass', f: 300, f2: 2600, a: .05, d: .6, peak: .06, q: 1.4 });
+    this.launch = pod; this.phase = 'launch'; this.phaseT = 0; this.burstDone = false;
     this.setDelays(pod.cell);
   }
   createGame(def, width, height) {
@@ -151,56 +203,77 @@ export class PlaySystem extends createSystem({
     this.current = null;
   }
   goHome() {
-    sfx.tone({ type: 'triangle', f: 783.99, d: .12, peak: .12 }); sfx.tone({ type: 'triangle', f: 523.25, at: .08, d: .2, peak: .12 });
-    this.endGame(); this.phase = 'opening'; this.phaseT = 0;
+    sfx.noise({ type: 'bandpass', f: 2600, f2: 300, a: .02, d: .45, peak: .06, q: 1.4 });
+    this.phase = 'return'; this.phaseT = 0; this.popDone = false;
     this.setDelays(this.launch?.cell ?? { x: 0, y: 0 });
   }
   // Ripple: each pod waits by its distance from the opened one.
   setDelays(from) {
     let max = 0;
-    for (const p of [...this.pods, ...this.outlines]) { p.delay = Math.hypot(p.cell.x - from.x, p.cell.y - from.y) * .3; max = Math.max(max, p.delay); }
+    for (const p of [...this.pods, ...this.outlines]) { p.delay = Math.hypot(p.cell.x - from.x, p.cell.y - from.y) * .35; max = Math.max(max, p.delay); }
     this.maxDelay = max;
   }
 
-  // Opening a game: the other pods ripple away, the opened pod's world grows
-  // out of it to fill the wall while the pod shrinks into it, and the home pod
-  // moves down to the bottom of the play area. Going home plays it in reverse.
   animate(dt, width, height) {
     const t = this.phaseT, L = this.launch, md = this.maxDelay ?? 0;
-    const closeEnd = Math.max(.9, .45 + md), openEnd = .55 + md + .35;
-    let grow = 0;
-    if (this.phase === 'closing') {
-      grow = ease((t - .25) / .55);
-      for (const p of [...this.pods, ...this.outlines]) p.k = p === L ? 1 - clamp01((t - .55) / .25) : 1 - clamp01((t - .1 - p.delay) / .25);
-      if (t > closeEnd) { this.createGame(L.game, width, height); this.phase = 'playing'; this.phaseT = 0; this.home.hold = 0; }
-    } else if (this.phase === 'opening') {
-      grow = 1 - ease(t / .45);
-      for (const p of [...this.pods, ...this.outlines]) p.k = p === L ? easeOutBack((t - .1) / .3) : easeOutBack((t - .3 - p.delay) / .35);
-      if (t > openEnd) { this.phase = 'menu'; this.phaseT = 0; }
+    const others = [...this.pods, ...this.outlines].filter(p => p !== L);
+    const cx = L?.cell.x ?? 0, cy = L?.cell.y ?? 0, r0 = L?.inner ?? .05, r1 = this.coverRadius(cx, cy, width, height);
+    const color = L?.game.color ?? 0xffffff;
+    if (L) { L.squish = 0; L.inside.scale.setScalar(1); L.inside.position.z = .006; }
+    if (this.phase === 'launch') {
+      // Squish, toys burst out, other pods sink back, the window grows.
+      L.squish = t < .14 ? Math.sin(Math.PI * t / .14) : 0;
+      const b = smooth((t - .04) / .32);
+      L.inside.scale.setScalar((1 + 1.4 * b) * (1 - smooth((t - .3) / .16)) + .001);
+      L.inside.position.z = .006 + .16 * b;
+      if (!this.burstDone && t > .12) { this.burstDone = true; this.fx.burst(new Vector3(cx, cy, L.depth + .02), { n: 22, colors: [color, 0xffffff, 0xffe08a], tex: 'star', speed: .45, grav: .2, life: .8, size: .016 }); }
+      for (const p of others) p.k = 1 - smooth((t - .1 - p.delay * .6) / .3);
+      L.k = 1 - smooth((t - .3) / .3);
+      if (!this.current && t > .2) this.createGame(L.game, width, height);
+      const g = smooth((t - .22) / .62);
+      if (this.current) { this.clipToWindow(this.current.group, true); this.current.fx.update(dt); this.current.inst.update(dt, this.time, [], []); }
+      this.setWindow(cx, cy, this.current ? r0 + (r1 - r0) * g : 0, .9 * (1 - g * g), color);
+      if (t > Math.max(LAUNCH_END, .45 + md * .6)) {
+        this.clipToWindow(this.current.group, false); this.setWindow(0, 0, 0, 0);
+        this.phase = 'playing'; this.phaseT = 0; this.ring.ready = false;
+      }
+    } else if (this.phase === 'return') {
+      // The game shrinks back into its pod; the pod pops out; the others spring back.
+      const g = 1 - smooth(t / .45);
+      if (this.current) {
+        this.clipToWindow(this.current.group, true); this.current.fx.update(dt);
+        this.setWindow(cx, cy, r0 + (r1 - r0) * g, .9 * (1 - g * g), color);
+        if (t > .45) { this.endGame(); this.setWindow(0, 0, 0, 0); }
+      }
+      if (!this.popDone && t > .45) {
+        this.popDone = true;
+        sfx.tone({ type: 'triangle', f: 783.99, d: .1, peak: .1 }); sfx.tone({ type: 'sine', f: 1046.5, at: .05, d: .18, peak: .08 });
+        this.fx.burst(new Vector3(cx, cy, (L?.depth ?? .1) + .02), { n: 14, colors: [color, 0xffffff], tex: 'star', speed: .3, grav: .2, life: .6, size: .013 });
+      }
+      if (L) L.k = easeOutBack((t - .45) / .3);
+      for (const p of others) p.k = easeOutBack((t - .55 - p.delay * .6) / .35);
+      if (t > .95 + md * .6) { this.phase = 'menu'; this.phaseT = 0; }
     } else if (this.phase === 'playing') {
-      grow = 1;
       for (const p of [...this.pods, ...this.outlines]) p.k = 0;
     } else {
       for (const p of [...this.pods, ...this.outlines]) p.k = 1;
     }
+    // Pods sink back into the wall (flatten and shrink) rather than vanish.
     for (const p of this.pods) {
-      p.volume.visible = p.k > .001;
-      p.volume.scale.setScalar(Math.max(.001, p.k));
+      const k = Math.max(0, p.k), s = .55 + .45 * Math.min(1.2, k);
+      p.volume.visible = k > .002;
+      p.volume.scale.set(s * (1 + .06 * p.squish), s * (1 + .06 * p.squish), Math.max(.001, k * (1 - .18 * p.squish)));
       if (p.volume.visible) p.live?.update(dt, this.time);
     }
     for (const o of this.outlines) {
       if (o.wobble > 0) { o.wobbleT += dt; o.wobble = Math.max(0, o.wobble - dt * 1.5); }
-      const w = o.wobble * Math.sin(o.wobbleT * 20);
-      o.root.visible = o.k > .001;
-      o.root.scale.setScalar(Math.max(.001, o.k) * (1 + w * .06)); o.root.rotation.z = w * .1;
-      o.halo.material.opacity = .18 + .08 * Math.sin(this.time * 1.7 + o.cell.x * 5) + o.wobble * .4;
+      const w = o.wobble * Math.sin(o.wobbleT * 20), k = Math.max(0, o.k);
+      o.root.visible = k > .002;
+      o.root.scale.setScalar(Math.max(.001, (.4 + .6 * Math.min(1.2, k)) * (1 + w * .06))); o.root.rotation.z = w * .1;
+      o.halo.material.opacity = (.18 + .08 * Math.sin(this.time * 1.7 + o.cell.x * 5) + o.wobble * .4) * Math.min(1, k);
     }
-    // Portal: from the opened pod's size and place to the whole wall.
-    const pb = this.portalBg, cx = L?.cell.x ?? 0, cy = L?.cell.y ?? 0, s0 = (L?.inner ?? .05) * 1.8;
-    pb.visible = grow > .001 && this.phase !== 'menu';
-    pb.position.x = cx * (1 - grow); pb.position.y = cy * (1 - grow);
-    pb.scale.set(s0 + (width - s0) * grow, s0 * .87 + (height - s0 * .87) * grow, 1);
     if (this.frame) this.frame.line.material.opacity = this.phase === 'menu' ? .55 : .3;
+    this.fx.update(dt);
   }
 
   // Touching an empty outline gives a soft boop and a wobble; nothing starts.
@@ -222,6 +295,69 @@ export class PlaySystem extends createSystem({
     this.touching = now;
   }
 
+  // A short buzz in the controller nearest a point (hands have no motor).
+  buzz(intensity, ms, near) {
+    let best = null, bd = Infinity;
+    for (const h of this.hands) { const d = Math.hypot(h.x - near.x, h.y - near.y, h.z + FACE_Z - near.z); if (d < bd) { bd = d; best = h.id; } }
+    if (!best) return;
+    try { this.input?.xr?.getPrimaryInputSource?.(best)?.gamepad?.hapticActuators?.[0]?.pulse?.(intensity, ms); } catch { /* optional */ }
+  }
+
+  // Pull-ring: shown during a game; dim until a hand comes near. Pull the
+  // ring out PULL_GO to go home; let go early and it springs back.
+  updateRing(dt, width, height, centreY) {
+    const R = this.ring, P = R.parts, playing = this.phase === 'playing';
+    const sock = ringSocket(width, height, centreY);
+    P.group.position.set(sock.x, sock.y, FACE_Z);
+    R.shown += ((playing ? 1 : 0) - R.shown) * Math.min(1, dt * 6);
+    P.group.visible = R.shown > .02;
+    const grabbed = R.entity.hasComponent(Grabbed);
+    if (!grabbed) { R.ready = true; R.fired = false; }
+    const rest = new Vector3(sock.x, sock.y, FACE_Z + RING_REST);
+    let pull = 0;
+    if (playing && grabbed && R.ready && !R.fired) {
+      // Where the hand has pulled the proxy to, in wall space.
+      const held = R.proxy.position.clone().applyMatrix4(new Matrix4().copy(this.root.matrixWorld).invert());
+      const v = held.sub(rest); pull = Math.min(PULL_MAX, v.length());
+      if (v.lengthSq() > 1e-8) v.setLength(pull);
+      R.pos.set(0, 0, RING_REST).add(v); R.vel.set(0, 0, 0);
+      const ticks = Math.floor(pull / .02);
+      if (ticks > R.tick) { sfx.tone({ type: 'square', f: 300 + ticks * 90, d: .025, peak: .03 }); this.buzz(.15 + ticks * .06, 12, rest); }
+      R.tick = ticks;
+      if (pull >= PULL_GO) {
+        R.fired = true; R.tick = 0;
+        sfx.tone({ type: 'triangle', f: 1046.5, d: .08, peak: .14 }); sfx.noise({ type: 'highpass', f: 2500, d: .06, peak: .08 });
+        this.buzz(.9, 60, rest);
+        this.goHome();
+      }
+    } else {
+      // Spring back to the socket.
+      R.tick = 0;
+      R.vel.addScaledVector(new Vector3(0, 0, RING_REST).sub(R.pos), 260 * dt).multiplyScalar(Math.exp(-16 * dt));
+      R.pos.addScaledVector(R.vel, dt);
+    }
+    if (!grabbed) {
+      // Keep the grab proxy on the ring while nobody holds it (far away when hidden).
+      if (playing) this.root.localToWorld(R.proxy.position.copy(rest)); else R.proxy.position.set(0, -100, 0);
+    }
+    R.pull = pull;
+    // Dim until a hand is near; glow brighter as the cord stretches.
+    const ringLocal = new Vector3(sock.x, sock.y, FACE_Z).add(R.pos);
+    const near = grabbed || this.hands.some(h => Math.hypot(h.x - ringLocal.x, h.y - ringLocal.y, h.z + FACE_Z - ringLocal.z) < .22)
+      || this.touches.some(t => Math.hypot(t.x - ringLocal.x, t.y - ringLocal.y, t.d + FACE_Z - ringLocal.z) < .22);
+    R.near += ((near ? 1 : 0) - R.near) * Math.min(1, dt * 8);
+    const stretch = clamp01(pull / PULL_GO);
+    P.ring.position.copy(R.pos);
+    P.ring.scale.setScalar(Math.max(.001, R.shown * (.8 + .2 * R.near)));
+    P.socket.scale.setScalar(Math.max(.001, R.shown));
+    P.ringMat.emissiveIntensity = .05 + .25 * R.near + 1.6 * stretch;
+    P.glow.material.opacity = (.1 * R.near + .5 * stretch) * R.shown;
+    // Cord from the socket face to the ring.
+    const len = Math.max(.001, R.pos.length());
+    P.cord.scale.set(1, 1, len); P.cord.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), R.pos.clone().divideScalar(len));
+    P.cord.material.emissiveIntensity = 1.4 * stretch;
+  }
+
   update(delta, time) {
     const wallEntity = this.queries.wall.entities.values().next().value;
     if (!wallEntity) return;
@@ -233,19 +369,21 @@ export class PlaySystem extends createSystem({
     wallEntity.setValue(Wall, 'playing', locked && this.phase !== 'menu');
     if (!locked) {
       // Unlocking for setup ends any game and resets to the cluster.
-      if (this.current || this.phase !== 'menu') { this.endGame(); this.phase = 'menu'; this.phaseT = 0; }
+      if (this.current || this.phase !== 'menu') { this.endGame(); this.setWindow(0, 0, 0, 0); this.phase = 'menu'; this.phaseT = 0; }
       for (const p of this.pods) p.volume.visible = false;
-      if (this.home) this.home.volume.visible = false;
       if (this.frame) this.frame.group.visible = false;
+      this.ring.parts.group.visible = false; this.ring.proxy.position.set(0, -100, 0);
       return;
     }
     this.buildCluster(width, height);
     this.frame.group.visible = true;
+    this.wallW = width; this.wallH = height;
     if (!active) return; // tracking lost: freeze, show nothing
     // A game built for another wall size restarts at the new size.
-    if (this.current && (Math.abs(this.current.w - width) > 1e-3 || Math.abs(this.current.h - height) > 1e-3)) { const def = this.current.def; this.endGame(); this.createGame(def, width, height); }
+    if (this.phase === 'playing' && this.current && (Math.abs(this.current.w - width) > 1e-3 || Math.abs(this.current.h - height) > 1e-3)) { const def = this.current.def; this.endGame(); this.createGame(def, width, height); }
     this.root.updateMatrixWorld(true);
-    const dt = Math.min(delta || .016, .05);
+    // Dev builds can slow time down to record the animations (window.__timeScale).
+    const dt = Math.min(delta || .016, .05) * (import.meta.env.DEV ? (window.__timeScale ?? 1) : 1);
     this.time += dt;
     this.readTouches(width, height, dt);
     this.phaseT += dt;
@@ -262,32 +400,11 @@ export class PlaySystem extends createSystem({
       p.glow.material.opacity = .4 + .18 * Math.sin(this.time * 2.2 + p.cell.x * 4) + (hover ? .35 : 0);
     }
 
-    // Home tab: beside the wall's right edge during a game. Tucked and dim
-    // until a hand comes near, then it slides out; hold it to go back.
-    const h = this.home, playing = this.phase === 'playing';
-    const tab = homeTab(width, height, panel.position.y, TAB_R);
-    const showTarget = playing || (this.phase === 'closing' && this.phaseT > .5) ? 1 : 0;
-    h.show += (showTarget - h.show) * Math.min(1, dt * 8);
-    h.volume.visible = h.show > .02;
-    const tx = tab.x, near = [...this.touches.map(t => [t.x, t.y, t.d]), ...this.hands.map(g => [g.x, g.y, g.z])]
-      .some(([x, y, z]) => Math.hypot(x - tx, y - tab.y, z - .05) < TAB_NEAR);
-    const down = playing && h.entity.hasComponent(Pressed);
-    h.out += (((near || down) && playing ? 1 : 0) - h.out) * Math.min(1, dt * 10);
-    const k = h.out;
-    h.volume.position.set(tx - TAB_R * .25 * (1 - k), tab.y, FACE_Z + h.depth - .01);
-    h.volume.scale.setScalar(Math.max(.001, h.show * (.62 + .38 * k)));
-    h.body.material.opacity = .5 + .5 * k; h.face.material.opacity = .35 + .65 * k;
-    h.glow.material.opacity = (.12 + .3 * k + (down ? .3 : 0)) * h.show;
-    h.hold = down ? h.hold + dt : Math.max(0, h.hold - dt * 3);
-    h.art.position.z = h.artZ - (down ? .01 : 0);
-    const fill = Math.round(clamp01(h.hold / HOLD_HOME) * 60);
-    if (fill !== h.fill) { h.fill = fill; h.ring.geometry.dispose(); h.ring.geometry = holdRing(h.r, fill / 60); h.ring.visible = fill > 0; }
-    if (playing && h.hold >= HOLD_HOME) { h.hold = 0; this.goHome(); }
-    else if (playing && this.current) {
-      // The tab sits outside the play area; a finger on it never plays the game.
-      const hp = h.volume.position;
-      const touches = this.touches.filter(t => Math.hypot(t.x - hp.x, t.y - hp.y) > h.r * 1.4);
-      this.current.inst.update(dt, this.time, touches, this.hands);
+    this.updateRing(dt, width, height, panel.position.y);
+    if (this.phase === 'playing' && this.current) {
+      // Hands at the ring belong to the ring, never to the game.
+      const s = this.ring.parts.group.position, away = (x, y) => Math.hypot(x - s.x, y - s.y) > .14;
+      this.current.inst.update(dt, this.time, this.touches.filter(t => away(t.x, t.y)), this.hands.filter(h => away(h.x, h.y)));
       this.current.fx.update(dt);
     }
   }

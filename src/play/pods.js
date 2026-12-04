@@ -3,16 +3,15 @@
 //   a darker interior (baked into vertex colours, no shadow maps) and a soft
 //   glow line inside the opening. The game's live mini preview sits inside.
 // - Outline: an empty slot, just a thin glowing hex ring.
-// - Home tab: a small solid cream hex with a house, docked beside the wall
-//   during games.
+// - Pull-ring: the way home during a game (ring, cord and socket).
 // - Wall outline: a thin glowing line round the space the adult set.
 // Pods come forward from the wall plane (z = 0) towards the player, so they
 // look right floating in the air with nothing behind them.
 // Plain three.js through @iwsdk/core; the play system adds the SDK
 // PokeInteractable/RayInteractable to each pod's press volume.
 import {
-  Group, Mesh, Shape, Path, ExtrudeGeometry, ShapeGeometry, CylinderGeometry, BufferAttribute,
-  MeshStandardMaterial, MeshBasicMaterial, Color, AdditiveBlending,
+  Group, Mesh, Shape, Path, ExtrudeGeometry, ShapeGeometry, CylinderGeometry, BufferAttribute, TorusGeometry, SphereGeometry,
+  MeshStandardMaterial, MeshPhysicalMaterial, MeshBasicMaterial, Color, AdditiveBlending,
 } from '@iwsdk/core';
 import { canvasTex, roundHex, hexPlate } from '../games/kit.js';
 
@@ -25,7 +24,7 @@ export const pastel = (hex, k = .5) => new Color(hex).lerp(new Color(CREAM), k);
 function ringBody(outer, inner, depth, bevel) {
   const shape = roundHex(new Shape(), outer - bevel);
   shape.holes.push(roundHex(new Path(), inner + bevel));
-  const geo = new ExtrudeGeometry(shape, { depth: depth - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 4, curveSegments: 4 });
+  const geo = new ExtrudeGeometry(shape, { depth: depth - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 8, curveSegments: 10 });
   geo.translate(0, 0, bevel);
   return geo;
 }
@@ -45,8 +44,8 @@ function shadeInside(geo, depth, inner) {
 
 // Inside picture on the back wall, with a dark vignette for depth.
 function backPlate(r, draw) {
-  const tex = canvasTex(256, 256, (g, w, h) => {
-    draw(g, w, h);
+  const tex = canvasTex(1024, 1024, (g, w, h) => {
+    g.save(); g.scale(w / 256, h / 256); draw(g, 256, 256); g.restore();
     const v = g.createRadialGradient(w / 2, h / 2, w * .18, w / 2, h / 2, w * .56);
     v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(10,8,30,.55)');
     g.fillStyle = v; g.fillRect(0, 0, w, h);
@@ -68,14 +67,15 @@ export function windowPod(slot, game) {
   const { r, depth } = slot;
   const rim = r * .2, bevel = Math.min(rim * .45, .012), inner = r - rim;
   const body = new Mesh(shadeInside(ringBody(r, inner, depth, bevel), depth, inner),
-    new MeshStandardMaterial({ color: pastel(game.color), roughness: .85, metalness: 0, vertexColors: true }));
+    // Soft clay finish: matte with a faint velvet sheen on the rounded edges.
+    new MeshPhysicalMaterial({ color: pastel(game.color), roughness: .8, metalness: 0, vertexColors: true, sheen: .5, sheenRoughness: .7, sheenColor: 0xffffff }));
   const back = backPlate(inner + bevel, game.preview?.back ?? ((g, w, h) => { g.fillStyle = '#' + pastel(game.color, .4).getHexString(); g.fillRect(0, 0, w, h); }));
   back.position.z = .003;
   // The live preview: a tiny diorama the game builds inside the box.
   const inside = new Group(); inside.position.z = .006;
   const live = game.preview?.build?.(inside, { r: inner * .92, depth: depth - .02 }) ?? null;
   if (!live) {
-    const icon = hexPlate(inner * .7, new MeshBasicMaterial({ map: canvasTex(256, 256, (g, w, h) => game.icon(g, w, h)), transparent: true, toneMapped: false }));
+    const icon = hexPlate(inner * .7, new MeshBasicMaterial({ map: canvasTex(512, 512, (g, w, h) => game.icon(g, w, h)), transparent: true, toneMapped: false }));
     icon.position.z = .01; inside.add(icon);
   }
   // Soft light line just inside the opening, in the game's colour.
@@ -88,7 +88,7 @@ export function windowPod(slot, game) {
   volume.position.set(slot.x, slot.y, vz);
   const art = new Group(); art.add(back, inside, body, glow); art.position.z = -vz;
   volume.add(art);
-  return { volume, art, body, glow, live, inner, depth, slot, game, artZ: -vz };
+  return { volume, art, inside, body, glow, live, inner, depth, slot, game, artZ: -vz };
 }
 
 // An empty slot: a thin glowing outline with a faint halo.
@@ -103,35 +103,6 @@ export function outlinePod(slot) {
   halo.position.z = -.002;
   root.add(halo, ring);
   return { root, ring, halo, slot };
-}
-
-// Home tab: small solid cream hex with a house on its face and a ring that
-// fills while it is held. Materials are transparent so it can dim when tucked.
-export function homePod(r) {
-  const art = new Group();
-  const bevel = Math.min(r * .12, .01), depth = .05;
-  const body = new Mesh(new ExtrudeGeometry(roundHex(new Shape(), r - bevel), { depth: depth - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 4, curveSegments: 4 }).translate(0, 0, bevel),
-    new MeshStandardMaterial({ color: CREAM, roughness: .8, transparent: true }));
-  const face = hexPlate(r * .62, new MeshBasicMaterial({ transparent: true, toneMapped: false, map: canvasTex(128, 128, (g, w, h) => {
-    g.lineJoin = 'round'; g.lineCap = 'round'; g.lineWidth = 9; g.strokeStyle = '#8d8378';
-    g.beginPath(); g.moveTo(22, 62); g.lineTo(64, 24); g.lineTo(106, 62); g.moveTo(36, 52); g.lineTo(36, 104); g.lineTo(92, 104); g.lineTo(92, 52); g.stroke();
-    g.beginPath(); g.moveTo(56, 104); g.lineTo(56, 78); g.lineTo(72, 78); g.lineTo(72, 104); g.stroke();
-  }) }));
-  face.position.z = depth + .001;
-  const glow = flatRing(r * 1.08, r * .98, glowMat(0xffb74d, .35));
-  glow.position.z = .004;
-  const volume = new Mesh(new CylinderGeometry(r, r, .06, 6).rotateX(Math.PI / 2), new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
-  art.add(glow, body, face); art.position.z = -(depth - .01);
-  volume.add(art);
-  return { volume, art, body, face, glow, depth, r, artZ: art.position.z };
-}
-
-// The fill ring on the home pod's face (0..1 of a full turn).
-export function holdRing(r, fill) {
-  const a = Math.max(.001, Math.PI * 2 * fill);
-  const shape = new Shape(); shape.absarc(0, 0, r * .9, Math.PI / 2, Math.PI / 2 - a, true);
-  shape.absarc(0, 0, r * .76, Math.PI / 2 - a, Math.PI / 2, false);
-  return new ShapeGeometry(shape, 24);
 }
 
 // Thin glowing rounded-rectangle line round the wall the adult set, so the
@@ -150,4 +121,22 @@ export function wallOutline(width, height) {
   halo.position.z = -.001;
   const g = new Group(); g.add(halo, line); g.position.z = .004;
   return { group: g, line, halo };
+}
+
+// Pull-ring: a chunky ring on a short elastic cord from a socket. Pinch or grab
+// the ring and pull it out to go home. The visible parts are posed by the play
+// system; the SDK grabs an invisible proxy (see play-system.js).
+export function pullRing() {
+  const group = new Group();
+  const socket = new Mesh(new CylinderGeometry(.03, .034, .03, 32).rotateX(Math.PI / 2).translate(0, 0, .015),
+    new MeshPhysicalMaterial({ color: CREAM, roughness: .75, sheen: .5, sheenRoughness: .7, sheenColor: 0xffffff }));
+  const cord = new Mesh(new CylinderGeometry(.0045, .0045, 1, 10).rotateX(Math.PI / 2).translate(0, 0, .5),
+    new MeshStandardMaterial({ color: 0xffb74d, roughness: .5, emissive: 0xff8a1a, emissiveIntensity: 0 }));
+  const ringMat = new MeshPhysicalMaterial({ color: 0xffc46b, roughness: .55, sheen: .4, sheenColor: 0xffffff, emissive: 0xff8a1a, emissiveIntensity: 0 });
+  const ring = new Mesh(new TorusGeometry(.032, .011, 16, 40), ringMat);
+  const knob = new Mesh(new SphereGeometry(.012, 16, 12), ringMat); knob.position.y = -.032; ring.add(knob);
+  const glow = new Mesh(new TorusGeometry(.032, .02, 8, 32), glowMat(0xffb74d, 0));
+  ring.add(glow);
+  group.add(socket, cord, ring);
+  return { group, socket, cord, ring, ringMat, glow };
 }

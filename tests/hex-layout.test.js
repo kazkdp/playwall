@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clusterLayout, homeTab, TAB_MIN_FLOOR, MAX_R, MIN_R } from '../src/wall/hex-layout.js';
+import { clusterLayout, ringSocket, RING_MIN, RING_MAX, MAX_R, MIN_R } from '../src/wall/hex-layout.js';
 import { LIMITS } from '../src/wall/placement-math.js';
 
 const H = Math.sqrt(3) / 2;
@@ -37,11 +37,11 @@ test('the first game is in the middle of the cluster', () => {
   for (const p of rest) assert.ok(Math.hypot(p.x - mid.x, p.y - mid.y) <= mid.r * 3.5, 'every game pod is near the middle one');
 });
 
-test('the home tab sits outside the right edge, reachable, never below the floor limit', () => {
-  for (const [w, h] of sizes) for (const centreY of [.3, .6, 1.0, 1.5]) {
-    const t = homeTab(w, h, centreY);
-    assert.ok(t.x - t.r >= w / 2, 'outside the play area');
-    assert.ok(centreY + t.y >= TAB_MIN_FLOOR - 1e-9, 'high enough above the floor');
-    if (centreY >= TAB_MIN_FLOOR) assert.equal(t.y, 0, 'middle of the side when the wall is high enough');
+test('the pull-ring sits outside the right edge, between its floor limits', () => {
+  for (const [w, h] of sizes) for (const centreY of [.3, .6, 1.0, 1.2, 1.7]) {
+    const t = ringSocket(w, h, centreY), y = centreY + t.y;
+    assert.ok(t.x > w / 2, 'outside the play area');
+    assert.ok(y >= RING_MIN - 1e-9 && y <= RING_MAX + 1e-9, 'reachable height');
+    if (centreY >= RING_MIN && centreY <= RING_MAX) assert.equal(t.y, 0, 'middle of the side when the wall allows it');
   }
 });

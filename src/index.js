@@ -12,6 +12,11 @@ async function start() {
   world.registerSystem(WallSystem);
   world.registerSystem(PlaySystem, { priority: 1 });
 
+  // Sharper picture on Quest: render above the default resolution and blur the
+  // edges of the view less (three.js WebXR settings; set before the session starts).
+  world.renderer.xr.setFramebufferScaleFactor(1.4);
+  world.renderer.xr.setFoveation(0.3);
+
   const supported = Boolean(await navigator.xr?.isSessionSupported('immersive-ar'));
   enter.disabled = !supported;
   status.textContent = supported ? 'Ready. Keep clear of the real wall and furniture.' : 'Open this page in Quest Browser for mixed reality.';

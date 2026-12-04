@@ -9,20 +9,43 @@
     "xr": {
       "mode": "ar",
       "offer": "none",
-      "referenceSpace": { "type": "local-floor", "required": true },
-      "features": { "handTracking": true, "anchors": true }
+      "referenceSpace": {
+        "type": "local-floor",
+        "required": true
+      },
+      "features": {
+        "handTracking": true,
+        "anchors": true
+      }
     },
     "render": {
-      "camera": { "position": [0, 1.4, 0.65], "lookAt": [0, 1.35, -0.8] }
+      "camera": {
+        "position": [
+          0,
+          1.4,
+          0.65
+        ],
+        "lookAt": [
+          0,
+          1.35,
+          -0.8
+        ]
+      },
+      "stencil": true
     },
     "features": {
       "locomotion": false,
-      "grabbing": { "useHandPinchForGrab": true },
+      "grabbing": {
+        "useHandPinchForGrab": true
+      },
       "physics": false
     }
   },
   "dev": {
-    "emulator": { "device": "metaQuest3", "injectOnBuild": false },
+    "emulator": {
+      "device": "metaQuest3",
+      "injectOnBuild": false
+    },
     "agentGuidance": "off"
   }
 }
