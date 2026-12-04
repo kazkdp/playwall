@@ -207,7 +207,7 @@ export default {
     g.fillStyle = '#2e1430'; for (const s of [-1, 1]) { g.beginPath(); g.arc(w * (.5 + s * .11), h * .55, w * .04, 0, Math.PI * 2); g.fill(); }
     g.strokeStyle = '#c5b0ff'; g.lineWidth = w * .03; g.beginPath(); g.moveTo(w * .5, h * .32); g.quadraticCurveTo(w * .56, h * .18, w * .52, h * .12); g.stroke();
   },
-  create({ PW, PH, group, fx, room: hook, head: headObj, listener: getListener = () => null }) {
+  create({ PW, PH, group, fx, room: hook, head: headObj, listener: getListener = () => null, tool = null }) {
     const kit = fluffkinKit();
     const env = skyTexture();
     const _a = V(), _b = V(), _c = V(), _d = V();
@@ -1261,15 +1261,15 @@ export default {
     const WIG_ON = 3.2, WIG_OFF = 2.2, WIG_FULL = 8;  // finger movement: change in curl per second, all four fingers added up
     const _pn = V(), _pq = V();
     // the fizz of light on a wiggling hand
-    function handGlow(s, wk, t) {
+    function handGlow(s, wk, t, gloved) {
       if (!s.glow) { s.glow = addSprite(0xffffff, 0); s.glow.renderOrder = 7; group.add(s.glow); }
       const g = s.glow;
       g.visible = wk > .01;
       if (!g.visible) return;
       g.position.copy(_pq).addScaledVector(_pn, .02);
-      g.scale.setScalar(.08 + .06 * wk + .012 * Math.sin(t * 31));
-      g.material.color.setHSL((t * .5) % 1, 1, .6); g.material.opacity = .45 * wk;
-      if (Math.random() < wk * .6) {
+      g.scale.setScalar((.08 + .06 * wk + .012 * Math.sin(t * 31)) * (gloved ? 1.35 : 1));
+      g.material.color.setHSL((t * .5) % 1, 1, .6); g.material.opacity = (gloved ? .7 : .45) * wk;
+      if (Math.random() < wk * (gloved ? 1 : .6)) {
         const from = s.tip && Math.random() < .5 ? s.tip : _pq;
         fx.spark({ pos: _a.copy(from).add(_b.set(rand(-.03, .03), rand(-.03, .03), rand(-.03, .03))), vel: _b.set(rand(-.3, .3), rand(-.1, .4), rand(-.3, .3)), tex: 'star', color: pick(ORB_COLOURS), life: .3, grav: 0, drag: 2, size: .012, spin: 6 });
       }
@@ -1305,14 +1305,16 @@ export default {
       // aim: the way the palm faces if it faces outwards, else forwards
       if (_pn.dot(_sf) > .2) _sd.copy(_pn).multiplyScalar(.6).addScaledVector(_sf, .4); else _sd.copy(_sf);
       _sd.y += .03; _sd.normalize();
-      handGlow(s, wk, t);
+      // the hand wearing the glove from the reactor (the wall draws it) fizzes brighter and sprays a little more
+      const gloved = h.tool === 'glove';
+      handGlow(s, wk, t, gloved);
       if (wk > 0) {
         s.sprayT -= dt;
         if (s.sprayT <= 0) {
-          s.sprayT = 1 / lerp(2.2, 5, wk);
+          s.sprayT = 1 / (lerp(2.2, 5, wk) * (gloved ? 1.2 : 1));
           _so.copy(_pq).addScaledVector(_sd, .09);
           _b.copy(_sd).add(_c.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(.06)).normalize();
-          fireOrb(_so, _b, 0, { spd: lerp(.9, 1.1, wk), small: true });
+          fireOrb(_so, _b, gloved ? .2 : 0, { spd: lerp(.9, 1.1, wk), small: true });
         }
       } else s.sprayT = .05;
       if (h.start && !s.wiggling && s.cool <= 0) { fireOrb(_so.copy(_sp).addScaledVector(_sf, .06), _sd, 0, { small: true }); s.cool = .25; }
@@ -1430,7 +1432,7 @@ export default {
       }
     }
 
-    const api = { round, motes, jarCentre: () => jarRoot.position.clone().addScaledVector(UPV, JAR.h * JAR_SCALE * .5), hook, surfaces, shooters: () => shooters, creatures, portals, orbs, minis, head, room, phase, catchCreature, fireOrb, creatureCenter, homePortal };
+    const api = { tool, round, motes, jarCentre: () => jarRoot.position.clone().addScaledVector(UPV, JAR.h * JAR_SCALE * .5), hook, surfaces, shooters: () => shooters, creatures, portals, orbs, minis, head, room, phase, catchCreature, fireOrb, creatureCenter, homePortal };
     if (import.meta.env?.DEV) window.__fluff = api;
     const state = { caught: 0, shots: 0, get count() { return round.count; }, get timeLeft() { return round.t; }, get over() { return round.over; }, get creatures() { return creatures.length; }, get inJar() { return minis.length; }, get holes() { return portals.length; }, get orbs() { return orbs.length; } };
     return {
