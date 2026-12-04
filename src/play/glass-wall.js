@@ -21,7 +21,7 @@
 // tone mapping off, plus a soft additive glow strip whose alpha falls off to
 // the sides. No textures for lines.
 import {
-  Group, Mesh, Points, Shape, Path, ShapeGeometry, PlaneGeometry, CircleGeometry, CylinderGeometry, TorusGeometry, SphereGeometry,
+  Group, Mesh, InstancedMesh, Matrix4, Vector3, Points, Shape, Path, ShapeGeometry, PlaneGeometry, CircleGeometry, CylinderGeometry, TorusGeometry, SphereGeometry,
   BufferGeometry, BufferAttribute, MeshBasicMaterial, MeshStandardMaterial, MeshPhysicalMaterial, PointsMaterial, Color,
   AdditiveBlending, NormalBlending, DoubleSide,
   AlwaysStencilFunc, EqualStencilFunc, NotEqualStencilFunc, LessStencilFunc, ReplaceStencilOp, KeepStencilOp,
@@ -420,7 +420,10 @@ export function portal(slot, game, ref, { shade = 0 } = {}) {
     icon.position.z = depth * .4; inside.add(icon);
   }
   stencil(world, ref);
-  const neon = neonHex(r, { shade });
+  // The tube's colours live on its materials (white vertex colours), so the
+  // play system can turn it towards the game's colour when you reach for it.
+  const neon = neonHex(r, { shade, color: 0xffffff, glowColor: 0xffffff });
+  neon.core.material.color.set(NEON); neon.glow.material.color.set(NEON_GLOW); neon.cut.material.color.set(NEON);
   neon.group.position.z = .001;
   root.add(mask, world, neon.group);
   // Press target at the glass: the SDK entity's object. Invisible; the
@@ -540,6 +543,127 @@ export function chargePath(steps, { tint = null } = {}) {
     },
   };
 }
+
+// ---------- the launch (0.14) ----------
+// The chosen portal lifts out of the glass towards you. The play system
+// moves the portal itself (its tube, window and world); this is what stays
+// behind: a ghost hex in the glass and six neon edges joining it to the
+// lifted tube, so the portal reads as a glowing hex box pushed out of the
+// wall.
+export function liftFrame(r) {
+  const group = new Group();
+  const back = neonHex(r, { core: .002, glow: .01, cut: false, color: 0xffffff, glowColor: 0xffffff });
+  back.group.position.z = .001; group.add(back.group);
+  const dirs = []; for (let k = 0; k < 6; k++) dirs.push([Math.cos(k * Math.PI / 3), Math.sin(k * Math.PI / 3)]);
+  // Each edge is two crossed ribbons (radial and tangential), so it keeps
+  // its width from any side. Positions are rewritten every frame.
+  const ribbons = (offs, alphas) => {
+    const n = 6 * 2 * offs.length * 2, col = new Float32Array(n * 4), idx = [];
+    let v = 0;
+    for (let e = 0; e < 12; e++) {
+      const b = v;
+      for (let o = 0; o < offs.length; o++) for (let end = 0; end < 2; end++) col.set([1, 1, 1, alphas[o]], 4 * v++);
+      for (let o = 0; o < offs.length - 1; o++) { const a = b + 2 * o; idx.push(a, a + 1, a + 3, a, a + 3, a + 2); }
+    }
+    const geo = new BufferGeometry();
+    geo.setAttribute('position', new BufferAttribute(new Float32Array(n * 3), 3)); geo.setAttribute('color', new BufferAttribute(col, 4)); geo.setIndex(idx);
+    return geo;
+  };
+  const gOffs = [-.008, 0, .008], cOffs = [-.0012, .0012];
+  const glow = new Mesh(ribbons(gOffs, [0, 1, 0]), lineMat(true)), core = new Mesh(ribbons(cOffs, [1, 1]), lineMat(false));
+  glow.renderOrder = 5; core.renderOrder = 6; glow.frustumCulled = core.frustumCulled = false;
+  group.add(glow, core);
+  const place = (mesh, offs, z, rf) => {
+    const P = mesh.geometry.attributes.position; let v = 0;
+    for (const [dx, dy] of dirs) for (let c = 0; c < 2; c++) {
+      const ux = c ? -dy : dx, uy = c ? dx : dy;
+      for (const o of offs) for (let end = 0; end < 2; end++) {
+        const rr = (end ? rf : r) * .975;
+        P.setXYZ(v++, dx * rr + ux * o, dy * rr + uy * o, end ? z : 0);
+      }
+    }
+    P.needsUpdate = true;
+  };
+  const white = new Color(0xffffff), tmp = new Color();
+  return {
+    group,
+    // z: how far the front tube has come out; rf: its radius now; color:
+    // the game's colour; a: brightness (0 hides it).
+    set(z, rf, color, a) {
+      group.visible = a > .01;
+      if (!group.visible) return;
+      glow.visible = core.visible = z > .003;
+      if (glow.visible) { place(glow, gOffs, z, rf); place(core, cOffs, z, rf); }
+      tmp.copy(white).lerp(color, .5);
+      core.material.color.copy(tmp); back.core.material.color.copy(tmp);
+      glow.material.color.copy(color); back.glow.material.color.copy(color);
+      core.material.opacity = Math.min(1, a); glow.material.opacity = .7 * a;
+      back.core.material.opacity = .8 * Math.min(1, a); back.glow.material.opacity = .6 * a;
+    },
+  };
+}
+
+// The honeycomb a wall game unfolds through: hex tiles covering the wall,
+// centred on the opened portal. Each tile is a stencil mask (WINDOW_REF)
+// the running game is drawn through, hinged on its side towards the
+// portal: closed, it stands folded up out of the glass; opening, it swings
+// down flat, so the game unfolds outwards tile by tile. Each tile has a
+// neon rim in the game's colour that flashes as it lands.
+// The masks only write on the glass (where the low stencil bits are set),
+// and the rims only draw on the glass, so nothing spills past the wall.
+export function honeycomb(width, height, cx, cy, rT, color) {
+  const tiles = [], dx = 1.5 * rT, dy = Math.sqrt(3) * rT;
+  const i0 = Math.floor((-width / 2 - rT - cx) / dx), i1 = Math.ceil((width / 2 + rT - cx) / dx);
+  for (let i = i0; i <= i1; i++) {
+    const x = cx + i * dx, off = (i & 1) ? dy / 2 : 0;
+    if (Math.abs(x) > width / 2 + rT) continue;
+    const j0 = Math.floor((-height / 2 - rT - cy - off) / dy), j1 = Math.ceil((height / 2 + rT - cy - off) / dy);
+    for (let j = j0; j <= j1; j++) {
+      const y = cy + off + j * dy;
+      if (Math.abs(y) > height / 2 + rT) continue;
+      const d = Math.hypot(x - cx, y - cy);
+      tiles.push({ x, y, d, ux: d > 1e-6 ? (x - cx) / d : 1, uy: d > 1e-6 ? (y - cy) / d : 0, e: 0 });
+    }
+  }
+  const n = tiles.length, group = new Group();
+  const masks = new InstancedMesh(new ShapeGeometry(hexShape(rT * 1.025), 6), new MeshBasicMaterial({
+    colorWrite: false, depthWrite: false, depthTest: false,
+    stencilWrite: true, stencilRef: WINDOW_REF, stencilFunc: LessStencilFunc, stencilFuncMask: BEHIND,
+    stencilFail: KeepStencilOp, stencilZFail: ReplaceStencilOp, stencilZPass: ReplaceStencilOp,
+  }), n);
+  masks.renderOrder = -90;
+  const pts = hexPoints(rT * .985);
+  const rimGeo = joinStrips([strip(pts, [-.007, 0, .007], [0, .6, 0], 0xffffff), strip(pts, [-.0013, .0013], [1, 1], 0xffffff)]);
+  const rims = stencil(new InstancedMesh(rimGeo, lineMat(true), n), 0, NotEqualStencilFunc);
+  rims.renderOrder = 10; rims.position.z = .004;
+  masks.frustumCulled = rims.frustumCulled = false;
+  const zero = new Matrix4().makeScale(0, 0, 0), black = new Color(0);
+  for (let i = 0; i < n; i++) { masks.setMatrixAt(i, zero); rims.setMatrixAt(i, zero); rims.setColorAt(i, black); }
+  group.add(masks, rims);
+  const m = new Matrix4(), t = new Matrix4(), axis = new Vector3(), c = new Color(color), lit = new Color(0xffffff).lerp(c, .85), tmp = new Color();
+  const apothem = rT * Math.sqrt(3) / 2;
+  return {
+    group, tiles, dmax: tiles.reduce((a, q) => Math.max(a, q.d), 0),
+    // e: 0 folded up (hidden) .. 1 flat open (may overshoot a little);
+    // rim: brightness of its neon edge.
+    set(i, e, rim) {
+      const q = tiles[i]; q.e = e;
+      if (e <= .001) { masks.setMatrixAt(i, zero); rims.setMatrixAt(i, zero); return; }
+      if (q.d < 1e-6) m.makeTranslation(q.x, q.y, 0).multiply(t.makeScale(e, e, 1));
+      else {
+        // Hinge on the inner edge; folded, the tile stands out towards you
+        // and leans back over the portal.
+        m.makeRotationAxis(axis.set(-q.uy, q.ux, 0), -(1 - e) * 1.75);
+        m.multiply(t.makeTranslation(q.ux * apothem, q.uy * apothem, 0));
+        m.premultiply(t.makeTranslation(q.x - q.ux * apothem, q.y - q.uy * apothem, 0));
+      }
+      masks.setMatrixAt(i, m); rims.setMatrixAt(i, m);
+      rims.setColorAt(i, tmp.copy(lit).multiplyScalar(Math.max(0, rim)));
+    },
+    commit() { masks.instanceMatrix.needsUpdate = true; rims.instanceMatrix.needsUpdate = true; if (rims.instanceColor) rims.instanceColor.needsUpdate = true; },
+  };
+}
+
 
 // ---------- kept from the pod wall ----------
 // Thin glowing rounded-rectangle line round the wall the adult set (Kas:
