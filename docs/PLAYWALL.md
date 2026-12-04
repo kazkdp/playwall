@@ -26,7 +26,7 @@ A mixed-reality toybox on a real wall, for Meta Quest, built with Meta's Immersi
 - Leaving a game: pull the ring docked outside the wall's right edge (middle of the side, kept 0.85–1.4 m above the floor). Pinch or grab it (anywhere within about 15 cm of the ring) and pull about 24 cm; the cord glows and clicks, and past the line it pops and the game shrinks back into its portal. Let go early and it springs back; bumps and balls do nothing. No Restart: every game is endless. Room games will dock the ring on the jar pod.
 - Floor games (later idea): drop an orb (an egg or seed pod, not a snow globe) and a game opens on the floor where it lands.
 - Room games (Stage 2+): the glass clears away and only the game's portal stays open; creatures and tools come out of it into the room, and the game brings its own props (for example a jar); no score counters. The play system already supports this (`room: true`, 0.12). Drawer games (Stage 3) leave the wall intact.
-- Stages: 1 cluster + window pods + button fixes; 2 Throw! as the first tool pod; 3 the drawer pod with Tiny Garden. Each is checked on Quest before the next.
+- Stages: 1 cluster + window pods + button fixes; 2 Throw! as the first tool pod; 3 a drawer pod. Each is checked on Quest before the next.
 
 ## Look (direction, not final)
 Kas, 2026-12-04, after the pod cluster: the depth goes behind the glass; hexes are simple and elegant neon tubes or glass wire, like the old vrtest Hex Power game; crispness matters more than colour ("not 1,000 different colours"). Reference pictures (for mood only, not the design): neon hex portals in a dark glass wall looking into other worlds, a central hex reactor wired to the portals, warm sparks floating in the dark. Lines are real geometry with unlit colours, plus a soft additive glow; no textures for lines. Game toys at reference quality will still need real 3D models later (a model pack needs Kas's OK on its licence). The earlier clay-toy pod look (0.9/0.10) is on the backup branch.
@@ -36,7 +36,7 @@ A game comes out of its hex: creatures and toys emerge from the opened cubby. A 
 
 ## Games
 - **Live:** Balloon Pop, Splat Attack, Brick Breaker, Meteor Shower, Reaction Lights, Throw!, Window Wipe (ported from the vrtest Power Wall; Kas picked the second four on 2026-12-04). Reaction Lights' "3 in a row!" text was replaced by a confetti burst every 5 in a row, and Window Wipe's picture names were dropped, to keep text off the wall.
-- **Could port from vrtest:** Join the Stars, Simon Wall, Colour Call; Hex Crush, Power Path, Hex Match (without their level and star systems).
-- **Bigger ideas:** Mochi catcher (from vrtest Fluffkin Catch, minus sticker book, levels and settings: a portal opens in the wall, little creatures hop into the room and you catch them); diorama drawers such as Tiny Garden; marble run, levers and dials, musical pads.
+- **Could port from vrtest:** Join the Stars, Simon Wall, Colour Call; Power Path (without its level and star systems).
+- **Bigger ideas:** Mochi catcher (from vrtest Fluffkin Catch, minus sticker book, levels and settings: a portal opens in the wall, little creatures hop into the room and you catch them); diorama drawers; marble run, levers and dials, musical pads.
 
 vrtest (https://github.com/kazkdp/vrtest) is reference only. Port game logic, not its duplicated kit, and never modify it.

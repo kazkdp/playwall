@@ -1,6 +1,5 @@
-// Compatibility layer for the hexagon games ported from vrtest hex-wall.html
-// (Hex Power, Hex Crush, Hex Match), so their game code can stay close to the
-// original. vrtest built wall games lying flat in "wall units" (the play area
+// Compatibility layer for Hex Power, ported from vrtest hex-wall.html, so its
+// game code can stay close to the original. vrtest built wall games lying flat in "wall units" (the play area
 // was always 0.66 tall): x right, y out of the wall, z down the wall.
 // legacyStage() makes a group in that frame inside a PlayWall game group:
 // turned so old y points out of the wall and old z points down, and scaled so
@@ -10,16 +9,8 @@ import * as THREE from '@iwsdk/core';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { canvasTex, sfx } from './kit.js';
 
-export { mergeGeometries };
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-export const P = (u, v, h = 0) => new THREE.Vector3(u, h, -v);
 export const clamp01 = x => Math.max(0, Math.min(1, x));
-export const ease = x => { x = clamp01(x); return x * x * (3 - 2 * x); };
-export const easeOutBack = x => { x = clamp01(x); const c = 1.7; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
-export const rand = (a, b) => a + Math.random() * (b - a);
-export const pick = a => a[Math.floor(Math.random() * a.length)];
-export const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-export const PENTA = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51, 1567.98, 1760.0];
 export const LEGACY_PH = .66;
 
 // ---- shapes (the vrtest kit's) ----
@@ -87,24 +78,10 @@ export function legacyStage(group, fx, PW, PH) {
   return { stage, s, PWu, PHu: LEGACY_PH, toWorld: (p, o = V()) => o.copy(p), makeBackdrop, wallPlaneGeo, fx: lfx, tips };
 }
 
-// The shared vrtest "Hex Beats" colours and music used by Hex Crush and Hex Match.
-export const VIBE = [
-  { name: 'Red', hex: 0xff1744, emissive: 0xd50000, rim: 0xffcdd2, halo: 0xff5252, css: '#ff1744', cssLight: '#ff8a80', cssDark: '#7f0000' },
-  { name: 'Orange', hex: 0xff9100, emissive: 0xff6d00, rim: 0xffe0b2, halo: 0xffab40, css: '#ff9100', cssLight: '#ffd180', cssDark: '#7a3d00' },
-  { name: 'Yellow', hex: 0xffea00, emissive: 0xffd600, rim: 0xfffde7, halo: 0xffff00, css: '#ffea00', cssLight: '#ffff8d', cssDark: '#7a6f00' },
-  { name: 'Green', hex: 0x00e676, emissive: 0x00c853, rim: 0xd0f8ce, halo: 0x69f0ae, css: '#00e676', cssLight: '#b9f6ca', cssDark: '#005005' },
-  { name: 'Cyan', hex: 0x00e5ff, emissive: 0x00b8d4, rim: 0xe0f7fa, halo: 0x18ffff, css: '#00e5ff', cssLight: '#84ffff', cssDark: '#005662' },
-  { name: 'Blue', hex: 0x2979ff, emissive: 0x2962ff, rim: 0xbbdefb, halo: 0x448aff, css: '#2979ff', cssLight: '#82b1ff', cssDark: '#0d2a7a' },
-  { name: 'Purple', hex: 0xd500f9, emissive: 0xaa00ff, rim: 0xf3e5f5, halo: 0xea80fc, css: '#d500f9', cssLight: '#ea80fc', cssDark: '#4a0072' },
-  { name: 'Pink', hex: 0xff4081, emissive: 0xf50057, rim: 0xffcce0, halo: 0xff80ab, css: '#ff4081', cssLight: '#ff80ab', cssDark: '#880e4f' },
-];
-
 // ---------------- the honeycomb pieces shared by the hex games ----------------
 // (vrtest hex-wall.html "HEX WALL: shared pieces", bound to one game's stage.)
 export const HEX_R = .05, HEX_HIT = HEX_R * 1.18, CORE_R = .13;
 export const HEX_SCALE = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51];
-const NOTES = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51, 1567.98, 1760.0, 2093.0];
-export const noteAt = i => NOTES[Math.max(0, Math.min(NOTES.length - 1, i))];
 const UPV = new THREE.Vector3(0, 1, 0);
 const glowMat = (color, opacity = 1) => new THREE.MeshBasicMaterial({ map: glowTexture(), color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
 let glowT = null;
@@ -125,10 +102,6 @@ export function sndTile(step, sup) {
 export const sndDock = fill => { sfx.tone({ f: 130 + fill * 55, f2: 58, a: .012, d: .19, peak: .22 }); sfx.tone({ type: 'triangle', f: 280 + fill * 400, f2: (280 + fill * 400) * 1.38, a: .015, d: .22, peak: .15 }); };
 export const sndFanfare = () => [261.63, 329.63, 392.0, 493.88, 587.33, 783.99, 1046.5].forEach((f, i) => sfx.tone({ type: i % 2 ? 'triangle' : 'sine', f, at: i * .05, a: .02, d: .88, peak: .125 }));
 export const sndWrong = () => sfx.tone({ f: 155, f2: 115, a: .015, d: .14, peak: .07 });
-export const sndFlip = (up = true) => { sfx.noise({ type: 'bandpass', f: up ? 1400 : 900, f2: up ? 2600 : 600, q: 1.5, a: .002, d: .08, peak: .12 }); sfx.tone({ type: 'sine', f: up ? 620 : 480, f2: up ? 880 : 360, a: .004, d: .1, peak: .07 }); };
-export const sndBoom = () => { sfx.noise({ type: 'lowpass', f: 2200, f2: 140, q: .7, a: .002, d: .45, peak: .4 }); sfx.tone({ type: 'sine', f: 160, f2: 45, a: .003, d: .4, peak: .3 }); [1, 1.25, 1.5, 2].forEach((k, i) => sfx.tone({ f: 784 * k, at: .06 + i * .05, a: .005, d: .35, peak: .07 })); };
-export const sndChord = (base = 523.25) => [0, 4, 7, 12].forEach((s, i) => sfx.tone({ type: 'triangle', f: base * Math.pow(2, s / 12), at: i * .07, a: .01, d: .45, peak: .11 }));
-export const sndNote = (f, vol = 1) => { sfx.tone({ type: 'triangle', f, a: .006, d: .4, peak: .12 * vol }); sfx.tone({ type: 'sine', f: f * 2, a: .006, d: .22, peak: .04 * vol }); };
 
 export function hexPieces(L) {
   const { makeBackdrop, fx, toWorld } = L;
@@ -218,15 +191,6 @@ export function hexPieces(L) {
       }
     });
   }
-  function neonBackdrop(c1, c2, grid = 'rgba(120,200,255,0.07)', step = 46) {
-    return makeBackdrop((g, w, h) => {
-      const gr = g.createRadialGradient(w / 2, h * .45, 20, w / 2, h / 2, w * .7);
-      gr.addColorStop(0, c1); gr.addColorStop(1, c2); g.fillStyle = gr; g.fillRect(0, 0, w, h);
-      g.strokeStyle = grid; g.lineWidth = 2;
-      for (let x = step / 2; x < w; x += step) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
-      for (let y = step / 2; y < h; y += step) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
-    });
-  }
   function neonFrame(group, PW, PH, color = 0x00e5ff) {
     const s = roundedRect(PW + .016, PH + .016, .04);
     s.holes.push(roundedRect(PW + .002, PH + .002, .032));
@@ -278,33 +242,6 @@ export function hexPieces(L) {
     const p = { g, mat, rimMat, sigil, sigilMat, haloMat, halo, body,
       paint(pal, o = {}) { mat.color.setHex(pal.hex); mat.emissive.setHex(pal.emissive); rimMat.color.setHex(o.rim ?? pal.rim); haloMat.color.setHex(pal.halo); sigil.visible = !!o.sigil; return p; } };
     return p;
-  }
-  function hexInstances(parent, n, r = HEX_R) {
-    const G = hexTileGeos(r);
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: .95, roughness: .18, metalness: .05 });
-    bodyMat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= vColor.rgb;'); };
-    const body = new THREE.InstancedMesh(G.body, bodyMat, n);
-    const rim = new THREE.InstancedMesh(G.rim, new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), n);
-    const sigil = new THREE.InstancedMesh(G.sigil, new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), n);
-    const halo = new THREE.InstancedMesh(G.halo, glowMat(0xffffff, 1), n);
-    const meshes = [halo, body, rim, sigil];
-    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), Pt = new THREE.Vector3(), C = new THREE.Color(), Z = new THREE.Matrix4().makeScale(0, 0, 0);
-    for (const m of meshes) { m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; for (let i = 0; i < n; i++) { m.setMatrixAt(i, Z); m.setColorAt(i, C.set(0xffffff)); } parent.add(m); }
-    halo.renderOrder = 1;
-    return {
-      meshes,
-      set(i, o) {
-        Q.identity(); S.setScalar(o.s);
-        M.compose(Pt.set(o.x, o.y, o.z), Q, S);
-        body.setMatrixAt(i, M); rim.setMatrixAt(i, M);
-        body.setColorAt(i, C.set(o.body)); rim.setColorAt(i, C.set(o.rim));
-        M.compose(Pt.set(o.x, o.y * .25 + .002, o.z), Q, S); halo.setMatrixAt(i, M);
-        halo.setColorAt(i, C.set(o.halo).multiplyScalar(o.glow));
-        if (o.sigil) { Q.setFromAxisAngle(UPV, o.spin || 0); M.compose(Pt.set(o.x, o.y, o.z), Q, S); sigil.setMatrixAt(i, M); } else sigil.setMatrixAt(i, Z);
-      },
-      hide(i) { for (const m of meshes) m.setMatrixAt(i, Z); },
-      commit() { for (const m of meshes) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } },
-    };
   }
   const packetOrbGeo = new THREE.SphereGeometry(.011, 12, 8);
   function makePackets(group, onDock) {
@@ -398,7 +335,5 @@ export function hexPieces(L) {
       },
     };
   }
-  // rainbow frame that pulses
-  const rainbowFrame = (frameMat, t, beat = 0) => { frameMat.color.setHSL((t * .06) % 1, 1, .55); frameMat.opacity = .6 + beat * .35; };
-  return { hexBoard, tileUnder, hexTouch, addSockets, circuitBackdrop, neonBackdrop, neonFrame, makeHexRipples, hexTileGeos, makeHexPiece, hexInstances, makePackets, makeReactor, rainbowFrame };
+  return { hexBoard, tileUnder, hexTouch, addSockets, circuitBackdrop, neonFrame, makeHexRipples, hexTileGeos, makeHexPiece, makePackets, makeReactor };
 }
