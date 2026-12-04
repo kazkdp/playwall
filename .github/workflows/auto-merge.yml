@@ -1,0 +1,64 @@
+# Auto-merge (Kas, 2026-12-04): "when done and checked, just merge".
+# When the build-and-test run of a pull request passes, this squash-merges
+# that pull request into main and then publishes main to GitHub Pages, so no
+# agent has to make the merge call itself.
+#
+# It only merges a pull request that is ALL of:
+# - from a branch in this repository (never a fork) whose name starts with claude/
+# - into main, opened by kazkdp, not a draft, without the "hold" label
+# - at exactly the commit that the passing run tested (a newer push waits for its own run)
+# To stop one from merging: mark it as a draft or add the label "hold".
+# To turn this off: delete this file, or disable the workflow in the Actions tab.
+#
+# Runs from main's copy of this file (workflow_run), never from the pull
+# request's, and only reads branch names through env variables.
+# A merge made with the workflow's own token does not start other workflows,
+# so it starts the Pages publish itself (workflow_dispatch is the exception).
+name: Auto-merge Claude pull requests
+on:
+  workflow_run:
+    workflows: ['Build and publish PlayWall']
+    types: [completed]
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+concurrency:
+  group: auto-merge
+  cancel-in-progress: false
+jobs:
+  merge:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'claude/')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Merge the tested pull request and publish main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          pr=$(gh api -X GET "repos/$REPO/pulls" -f state=open -f base=main -f head="$OWNER:$BRANCH" --jq '.[0] // empty')
+          if [ -z "$pr" ]; then echo "No open pull request from $BRANCH into main."; exit 0; fi
+          num=$(jq -r .number <<<"$pr")
+          author=$(jq -r .user.login <<<"$pr")
+          draft=$(jq -r .draft <<<"$pr")
+          head=$(jq -r .head.sha <<<"$pr")
+          fork=$(jq -r '.head.repo.full_name' <<<"$pr")
+          hold=$(jq -r '[.labels[].name] | index("hold") != null' <<<"$pr")
+          if [ "$author" != "kazkdp" ]; then echo "PR #$num is by $author, not kazkdp: not merging."; exit 0; fi
+          if [ "$fork" != "$REPO" ]; then echo "PR #$num is from another repository: not merging."; exit 0; fi
+          if [ "$draft" = "true" ]; then echo "PR #$num is a draft: not merging."; exit 0; fi
+          if [ "$hold" = "true" ]; then echo "PR #$num has the hold label: not merging."; exit 0; fi
+          if [ "$head" != "$SHA" ]; then echo "PR #$num moved on since this run tested it: waiting for the newer run."; exit 0; fi
+          title=$(jq -r .title <<<"$pr")
+          gh api -X PUT "repos/$REPO/pulls/$num/merge" -f merge_method=squash -f sha="$SHA" -f commit_title="$title (#$num)"
+          echo "Merged PR #$num."
+          gh api -X POST "repos/$REPO/actions/workflows/pages.yml/dispatches" -f ref=main
+          echo "Started the Pages publish of main."

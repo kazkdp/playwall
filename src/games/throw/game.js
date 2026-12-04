@@ -34,7 +34,7 @@ import {
   Vector3, Quaternion, Matrix4, Object3D, Color,
   PhysicsBody, PhysicsShape, PhysicsManipulation, PhysicsState, PhysicsShapeType,
 } from '@iwsdk/core';
-import { rand, pick, clamp01, easeOutBack, glowPlane, sfx, createFx, PENTA, RAINBOW } from './kit.js';
+import { rand, pick, clamp01, easeOutBack, glowPlane, sfx, createFx, PENTA, RAINBOW } from '../kit.js';
 import { make as makeOrigami, PAPER, KINDS } from './origami.js';
 
 const BALL_COLS = [0xff4081, 0x00e5ff, 0xffc400, 0x76ff03, 0xd500f9, 0xff7a1a];
@@ -69,15 +69,6 @@ function splatTexture(i) {
 }
 
 export default {
-  id: 'throw', title: 'Throw!', color: 0xff3d00, tool: 'ball',
-  icon(g, w, h) {
-    // a paper crane with a splash of paint, and a ball
-    g.fillStyle = '#ff3d00'; g.beginPath(); g.arc(w * .62, h * .42, w * .2, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#fff4e2';
-    g.beginPath(); g.moveTo(w * .2, h * .5); g.lineTo(w * .5, h * .58); g.lineTo(w * .8, h * .5); g.lineTo(w * .5, h * .2); g.closePath(); g.fill();
-    g.beginPath(); g.moveTo(w * .75, h * .52); g.lineTo(w * .88, h * .26); g.lineTo(w * .82, h * .55); g.fill();
-    g.fillStyle = '#00e5ff'; g.beginPath(); g.arc(w * .26, h * .78, w * .09, 0, Math.PI * 2); g.fill();
-  },
   create({ PW, PH, group, world, head = null }) {
     // ---- frames: wall <-> world ----
     group.updateWorldMatrix(true, false);

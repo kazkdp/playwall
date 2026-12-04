@@ -162,6 +162,9 @@ export class PlaySystem extends createSystem({
     this.toolSt = null;       // the tool shown in the reactor while a game waits for it
     this.worn = null;         // the tool on a hand {kind, side, glove, k, off}
     this.toolGo = true;       // false while a launch waits for its tool
+    // Dev: open a game by id from the hub, or go home, without poking.
+    if (import.meta.env.DEV) window.__open = id => { const p = this.portals?.find(q => q.game.id === id); if (p && this.phase === 'menu') this.startGame(p); return !!p; };
+    if (import.meta.env.DEV) window.__home = () => { if (this.phase === 'playing') this.goHome(); };
     if (import.meta.env.DEV) window.__playLocal = (x, y, z) => this.stage.localToWorld(new Vector3(x, y, z)).toArray();
   }
 
@@ -283,6 +286,10 @@ export class PlaySystem extends createSystem({
     this.clearLaunch();
     this.wave = { P, lineT: .13 * P.hops, wrapT: .22, room, front: -1 };
     P.run = -1;
+    // The game's code loads now (if reaching for the portal has not already
+    // started it); the launch waits for it at the pop. If it cannot load
+    // (offline), the wall goes home and the portal can be pressed again.
+    p.game.fetch().then(m => { if (!m && this.launch === p && this.phase === 'launch') this.goHome(); });
     this.launch = p; this.phase = 'launch'; this.phaseT = 0; this.popDone = false; this.arrived = 0;
     this.dropToolShow(); this.toolGo = !p.game.tool;
     this.leaks.recall(); this.leakPending = null;
@@ -381,7 +388,7 @@ export class PlaySystem extends createSystem({
     // tool: {kind, side} when the player took this game's tool from the reactor
     const tool = this.worn && !this.worn.off ? { kind: this.worn.kind, side: this.worn.side } : undefined;
     // world: the SDK world, for games that make their own ECS entities (Throw!'s physics balls; the game disposes them)
-    const inst = def.create({ PW: width, PH: height, group, fx, room, head, listener, tool, world: this.world });
+    const inst = def.module.create({ PW: width, PH: height, group, fx, room, head, listener, tool, world: this.world });
     this.current = { def, group, fx, inst, w: width, h: height, room: !!room };
   }
   // Real furniture from the SDK's scene understanding (Quest's room setup), as
@@ -510,14 +517,14 @@ export class PlaySystem extends createSystem({
       this.glass.setFade(1 - smooth((t - POP) / .6));
       // Its preview toys leave the portal: the game's own creatures take over
       // (Kas saw the preview Flumpkin stay behind in the portal).
-      if (!this.current && t > POP + .05) { this.createGame(L.game, width, height); if (L.inside) L.inside.visible = false; }
+      if (!this.current && t > POP + .05 && L.game.module) { this.createGame(L.game, width, height); if (L.inside) L.inside.visible = false; }
       if (this.current) { this.current.fx.update(dt); this.current.inst.update(dt, this.time, [], []); }
-      if (t > POP + .7) this.toPlaying();
+      if (t > POP + .7 && this.current) this.toPlaying();
     } else {
       // 4. The unfold: the game is drawn only inside the opened tiles.
-      if (!this.current && t > POP - .05) this.createGame(L.game, width, height);
+      if (!this.current && t > POP - .05 && L.game.module) this.createGame(L.game, width, height);
       if (this.current) { this.clipToWindow(this.current.group, true); this.current.fx.update(dt); this.current.inst.update(dt, this.time, [], []); }
-      if (this.comb && this.unfold(t - POP, false)) this.toPlaying();
+      if (this.comb && this.unfold(t - POP, false) && this.current) this.toPlaying();
     }
   }
   // The tool well: the chosen game's tool floats up in the reactor's core,
@@ -780,7 +787,7 @@ export class PlaySystem extends createSystem({
       if (this.leakT <= 0) {
         let i = this.forceLeak ?? Math.floor(Math.random() * this.portals.length);
         if (this.forceLeak == null && i === this.lastLeak) i = (i + 1) % this.portals.length;
-        let kind = this.forceKind ?? leakFor(this.portals[i].game.id);
+        let kind = this.forceKind ?? leakFor(this.portals[i].game);
         if (!WHIZ.has(kind) && this.leaks.floaters > 0 && !this.forceKind) kind = 'paper'; // one floater at a time
         this.forceLeak = null; this.forceKind = null; this.lastLeak = i;
         const n = kind === 'paper' && Math.random() < .4 ? (Math.random() < .4 ? 3 : 2) : 1;
@@ -968,6 +975,7 @@ export class PlaySystem extends createSystem({
       if (this.phase === 'menu' && down && !p.wasPressed) this.startGame(p);
       p.wasPressed = down;
       const near = p.entity.hasComponent(Hovered) || this.touches.some(t => t.d < .1 && t.d > -.05 && Math.hypot(t.x - p.cell.x, t.y - p.cell.y) < p.cell.r * 1.05);
+      if (near) p.game.fetch(); // start loading the game as a hand reaches for it
       p.hover += ((near ? 1 : 0) - p.hover) * Math.min(1, dt * 10);
     }
 

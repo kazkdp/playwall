@@ -7,7 +7,7 @@
 // effects, fingertips) converts between the two frames.
 import * as THREE from '@iwsdk/core';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { canvasTex, sfx } from './kit.js';
+import { canvasTex, sfx } from '../kit.js';
 
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const clamp01 = x => Math.max(0, Math.min(1, x));

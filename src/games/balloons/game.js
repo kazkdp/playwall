@@ -5,18 +5,12 @@ import {
   Group, Mesh, Vector2, Vector3, LatheGeometry, ConeGeometry, TubeGeometry, CatmullRomCurve3,
   MeshStandardMaterial, MeshBasicMaterial, Shape, ExtrudeGeometry,
 } from '@iwsdk/core';
-import { rand, pick, ease, easeOutBack, PENTA, RAINBOW, canvasTex, backdrop, sfx, nearWall } from './kit.js';
+import { rand, pick, ease, easeOutBack, PENTA, RAINBOW, canvasTex, backdrop, sfx, nearWall } from '../kit.js';
 
 const COLORS = [0xff3b47, 0xff8a1f, 0xffd21f, 0x3ccf5a, 0x2f8cff, 0x9b5cff, 0xff5fb0, 0x18c7c7];
 const DEPTH = .78; // a little flattened against the wall
 
 export default {
-  id: 'balloons', title: 'Balloon Pop', color: 0xff5fb0,
-  icon(g, w, h) {
-    g.fillStyle = '#ff5fb0'; g.beginPath(); g.ellipse(w * .5, h * .42, w * .2, h * .25, 0, 0, Math.PI * 2); g.fill();
-    g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.ellipse(w * .43, h * .33, w * .05, h * .08, -.5, 0, Math.PI * 2); g.fill();
-    g.strokeStyle = '#fff'; g.lineWidth = w * .02; g.beginPath(); g.moveTo(w * .5, h * .67); g.quadraticCurveTo(w * .46, h * .78, w * .52, h * .9); g.stroke();
-  },
   create({ PW, PH, group, fx }) {
     group.add(backdrop(PW, PH, (g, w, h) => {
       const sky = g.createLinearGradient(0, 0, 0, h);
