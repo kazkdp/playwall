@@ -1,40 +1,65 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clusterLayout, ringSocket, RING_MIN, RING_MAX, MAX_R, MIN_R } from '../src/wall/hex-layout.js';
+import { glassLayout, hexReach, ringSocket, RING_MIN, RING_MAX, MAX_U } from '../src/wall/hex-layout.js';
 import { LIMITS } from '../src/wall/placement-math.js';
 
 const H = Math.sqrt(3) / 2;
-const sizes = [[1.1, .66], [LIMITS.minWidth, LIMITS.minHeight], [LIMITS.maxWidth, LIMITS.maxHeight], [1.6, .9], [.7, 1.5]];
-const pods = l => [...l.games, ...l.outlines];
+const sizes = [[1.1, .66], [LIMITS.minWidth, LIMITS.minHeight], [LIMITS.maxWidth, LIMITS.maxHeight], [1.6, .9], [.7, 1.5], [LIMITS.minWidth, LIMITS.maxHeight]];
+const hexes = l => [l.reactor, ...l.games, ...l.empties];
 
-for (const [w, h] of sizes) test(`cluster on a ${w} x ${h} wall stays inside the wall`, () => {
-  const l = clusterLayout(w, h, 7);
+for (const [w, h] of sizes) test(`glass hub on a ${w} x ${h} wall stays inside the wall`, () => {
+  const l = glassLayout(w, h, 7);
   assert.equal(l.games.length, 7);
-  for (const p of pods(l)) {
+  assert.equal(l.conduits.length, 7);
+  for (const p of hexes(l)) {
     assert.ok(Math.abs(p.x) + p.r <= w / 2 + 1e-9, 'inside left/right');
     assert.ok(Math.abs(p.y) + p.r * H <= h / 2 + 1e-9, 'inside top/bottom');
   }
 });
 
-test('pods never overlap', () => {
+test('hexes never overlap', () => {
   for (const [w, h] of sizes) {
-    const all = pods(clusterLayout(w, h, 7));
+    const all = hexes(glassLayout(w, h, 7));
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
-      const a = all[i], b = all[j];
-      // Two hexes are apart if their centres are further apart than the sum of their inner radii.
-      assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= (a.r + b.r) * H - 1e-9, `${i} and ${j}`);
+      const a = all[i], b = all[j], dx = b.x - a.x, dy = b.y - a.y;
+      assert.ok(Math.hypot(dx, dy) > hexReach(a.r, dx, dy) + hexReach(b.r, -dx, -dy), `${w}x${h}: ${i} and ${j}`);
     }
   }
 });
 
-test('pod size grows with the wall but stays hand-sized', () => {
-  const small = clusterLayout(LIMITS.minWidth, LIMITS.minHeight, 7).R, big = clusterLayout(LIMITS.maxWidth, LIMITS.maxHeight, 7).R;
-  assert.ok(small >= MIN_R && big <= MAX_R && big > small);
+test('hexReach is the inner radius across an edge and the full radius at a corner', () => {
+  assert.ok(Math.abs(hexReach(1, 0, 1) - H) < 1e-9);
+  assert.ok(Math.abs(hexReach(1, 1, 0) - 1) < 1e-9);
+  assert.ok(Math.abs(hexReach(1, -1, 0) - 1) < 1e-9);
 });
 
-test('the first game is in the middle of the cluster', () => {
-  const l = clusterLayout(1.6, .9, 7), [mid, ...rest] = l.games;
-  for (const p of rest) assert.ok(Math.hypot(p.x - mid.x, p.y - mid.y) <= mid.r * 3.5, 'every game pod is near the middle one');
+test('the reactor is the biggest hex and sits in the middle', () => {
+  for (const [w, h] of sizes) {
+    const l = glassLayout(w, h, 7);
+    for (const p of [...l.games, ...l.empties]) assert.ok(p.r < l.reactor.r);
+    assert.ok(Math.abs(l.reactor.x) < w * .05 && Math.abs(l.reactor.y) < h * .05, `${w}x${h}`);
+  }
+});
+
+test('each conduit runs from the reactor edge to its portal and misses every other hex', () => {
+  for (const [w, h] of sizes) {
+    const l = glassLayout(w, h, 7);
+    l.conduits.forEach((c, i) => {
+      assert.ok(Math.hypot(c.x1 - c.x0, c.y1 - c.y0) > 0, 'has length');
+      const others = [...l.games.filter((_, j) => j !== i), ...l.empties];
+      for (let s = 0; s <= 20; s++) {
+        const x = c.x0 + (c.x1 - c.x0) * s / 20, y = c.y0 + (c.y1 - c.y0) * s / 20;
+        for (const o of others) assert.ok(Math.hypot(x - o.x, y - o.y) > o.r * H, `${w}x${h}: conduit ${i} crosses a hex`);
+      }
+    });
+  }
+});
+
+test('the hub grows with the wall but stops at a hand-friendly size, and turns on a tall wall', () => {
+  const small = glassLayout(LIMITS.minWidth, LIMITS.minHeight, 7).u, big = glassLayout(LIMITS.maxWidth, LIMITS.maxHeight, 7).u;
+  assert.ok(big > small && big <= MAX_U);
+  assert.equal(glassLayout(1.1, .66, 7).turned, false);
+  assert.equal(glassLayout(.7, 1.5, 7).turned, true);
 });
 
 test('the pull-ring sits outside the right edge, between its floor limits', () => {

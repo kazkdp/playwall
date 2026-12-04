@@ -1,32 +1,32 @@
-// The pod cluster: a hand-designed, organic group of flat-top hex pods that
-// floats on the wall (Kas's reference picture, 2026-12-04), instead of a grid
-// tiled over the whole wall. Positions are in units of R, the radius of a
-// medium pod slot; the cluster is centred and scaled to fit the wall.
-// Coordinates are wall-local metres, origin at the wall centre, y up.
-const SQ3 = Math.sqrt(3);
-const H = SQ3 / 2; // flat-top hex: half height per unit radius
+// The glass wall (Kas, 2026-12-04): a large hex "reactor" in the middle of
+// the glass, game portals around it in different sizes, each wired to the
+// reactor by a thin conduit, and a few faint empty slots. Positions are in
+// units u; the layout is centred and scaled to fit the wall. On a tall wall
+// the same layout is turned on its side (x and y swapped; the hexes stay
+// flat-top). Coordinates are wall-local metres, origin at the wall centre, y up.
+const H = Math.sqrt(3) / 2; // flat-top hex: inner radius per unit radius
 
-// Slots on a flat-top hex grid: x = 1.5 * column, y = sqrt(3) * (row + column/2).
-// size: share of the slot the pod fills; depth: how far the pod stands out (m).
+export const REACTOR = { x: 0, y: 0, size: 1.8 };
+// Game portals, first game first. size = hex radius in u.
 const GAME_SLOTS = [
-  { x: 0, y: 0, size: 1, depth: .12 },            // first game: the middle
-  { x: -1.5, y: H, size: .92, depth: .1 },
-  { x: 1.5, y: H, size: .92, depth: .105 },
-  { x: -1.5, y: -H, size: .9, depth: .1 },
-  { x: 1.5, y: -H, size: .9, depth: .095 },
-  { x: 0, y: 2 * H, size: .9, depth: .1 },
-  { x: -3, y: 0, size: .86, depth: .09 },
+  { x: -2.95, y: 1.2, size: 1 },
+  { x: 2.95, y: 1.2, size: 1 },
+  { x: -2.8, y: -1.6, size: .95 },
+  { x: 2.8, y: -1.6, size: .95 },
+  { x: 0, y: 2.85, size: .85 },
+  { x: -4.9, y: -.15, size: .8 },
+  { x: 4.9, y: -.15, size: .8 },
 ];
-// Empty slots: thin glowing outlines that frame the cluster and hold space.
-const OUTLINE_SLOTS = [
-  { x: 0, y: -2 * H, size: .68, color: 0xffe08a },
-  { x: 3, y: 0, size: .8, color: 0x8ec5ff },
-  { x: -3, y: 2 * H, size: .7, color: 0x9fe8cf },
-  { x: -1.5, y: -3 * H, size: .62, color: 0xffb08a },
-  { x: 3, y: 2 * H, size: .58, color: 0xc9b6ff },
+// Empty slots: faint glass-wire hexes, not wired to the reactor.
+const EMPTY_SLOTS = [
+  { x: 0, y: -2.85, size: .7 },
+  { x: -4.85, y: 2.05, size: .55 },
+  { x: 4.9, y: -2.25, size: .5 },
+  { x: -1.6, y: -3.1, size: .45 },
+  { x: 3, y: 3, size: .45 },
 ];
-export const MAX_R = .17;   // medium pod about 26 cm across at most
-export const MIN_R = .06;
+export const MAX_U = .16;   // on a very big wall the hub stops growing (portals ~32 cm across)
+const FIT = .92;            // share of the wall the hub may use
 
 function bounds(slots) {
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -37,15 +37,33 @@ function bounds(slots) {
   return { x0, x1, y0, y1 };
 }
 
-// Lay out n game pods (n <= 7 for now) and the outlines.
-export function clusterLayout(width, height, n) {
+// Distance from a flat-top hex's centre to its edge in direction (dx, dy).
+export function hexReach(r, dx, dy) {
+  const a = Math.atan2(dy, dx), k = Math.round((a - Math.PI / 6) / (Math.PI / 3));
+  return (r * H) / Math.cos(a - (Math.PI / 6 + k * Math.PI / 3));
+}
+
+// Lay out the reactor, n game portals (n <= 7 for now), the empty slots and
+// a conduit from the reactor's edge to each portal's edge.
+export function glassLayout(width, height, n) {
   const games = GAME_SLOTS.slice(0, Math.max(0, Math.min(n, GAME_SLOTS.length)));
-  const all = [...games, ...OUTLINE_SLOTS];
-  const b = bounds(all);
-  const R = Math.max(MIN_R, Math.min(MAX_R, (width * .94) / (b.x1 - b.x0), (height * .94) / (b.y1 - b.y0)));
+  const fit = slots => { const b = bounds(slots); return { b, u: Math.min(MAX_U, (width * FIT) / (b.x1 - b.x0), (height * FIT) / (b.y1 - b.y0)) }; };
+  const wide = [REACTOR, ...games, ...EMPTY_SLOTS];
+  const tall = wide.map(s => ({ ...s, x: s.y, y: s.x }));
+  const A = fit(wide), B = fit(tall), turned = B.u > A.u * 1.04, { b, u } = turned ? B : A;
   const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
-  const place = s => ({ ...s, x: (s.x - cx) * R, y: (s.y - cy) * R, r: s.size * R });
-  return { R, games: games.map(place), outlines: OUTLINE_SLOTS.map(place) };
+  const place = s => {
+    const x = turned ? s.y : s.x, y = turned ? s.x : s.y;
+    return { x: (x - cx) * u, y: (y - cy) * u, r: s.size * u };
+  };
+  const reactor = place(REACTOR), portals = games.map(place);
+  const gap = Math.max(.004, u * .06);
+  const conduits = portals.map(p => {
+    const dx = p.x - reactor.x, dy = p.y - reactor.y, len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
+    const a = hexReach(reactor.r, dx, dy) + gap, e = len - hexReach(p.r, -dx, -dy) - gap;
+    return { x0: reactor.x + ux * a, y0: reactor.y + uy * a, x1: reactor.x + ux * e, y1: reactor.y + uy * e };
+  });
+  return { u, turned, reactor, games: portals, empties: EMPTY_SLOTS.map(place), conduits };
 }
 
 // The pull-ring that takes you home during a game: its socket is docked on
