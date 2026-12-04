@@ -21,10 +21,11 @@ import {
 } from '@iwsdk/core';
 import { canvasTex, textures, disposeTree, sfx, clamp01 } from '../games/kit.js';
 
-// What can come out of which game's world (one picked at random each time).
-// Paper planes are Kas's favourite, so most worlds send them.
-const LEAK_OF = { wipe: ['plane', 'paper'], throw: ['paper'], balloons: ['hotair', 'paper'], splat: ['butterflies', 'paper'], meteors: ['comet', 'comet', 'paper'] };
-export const leakFor = id => { const k = LEAK_OF[id] ?? ['paper', 'paper', 'fireflies']; return k[Math.floor(Math.random() * k.length)]; };
+// What can come out of a game's world: its `leak` list (each game's
+// index.js), one picked at random each time. Paper planes are Kas's
+// favourite, so most worlds send them; a game with no list sends these.
+const DEFAULT_LEAK = ['paper', 'paper', 'fireflies'];
+export const leakFor = game => { const k = game?.leak ?? DEFAULT_LEAK; return k[Math.floor(Math.random() * k.length)]; };
 export const WHIZ = new Set(['paper', 'plane', 'comet']);
 
 const UP = new Vector3(0, 1, 0);

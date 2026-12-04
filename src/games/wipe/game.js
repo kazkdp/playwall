@@ -7,7 +7,7 @@ import {
   Group, Mesh, CircleGeometry, PlaneGeometry, BoxGeometry, MeshBasicMaterial, MeshStandardMaterial,
   CanvasTexture, SRGBColorSpace, Vector3,
 } from '@iwsdk/core';
-import { rand, pick, ease, backdrop, cutout, addMat, sfx } from './kit.js';
+import { rand, pick, ease, backdrop, cutout, addMat, sfx } from '../kit.js';
 
 const circle = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); };
 const eye = (g, x, y, r) => { g.fillStyle = '#fff'; circle(g, x, y, r); g.fillStyle = '#1b1b2f'; circle(g, x + r * .15, y, r * .58); g.fillStyle = '#fff'; circle(g, x + r * .35, y - r * .3, r * .22); };
@@ -76,13 +76,6 @@ const dot = (r, color, opacity = .8) => new Mesh(new CircleGeometry(r, 14), new 
 const at = (m, x, y, z = .004) => { m.position.set(x, y, z); return m; };
 
 export default {
-  id: 'wipe', title: 'Window Wipe', color: 0x81d4fa,
-  icon(g, w, h) {
-    g.fillStyle = '#4fc3f7'; g.fillRect(w * .2, h * .2, w * .6, h * .6);
-    g.fillStyle = '#ffd54f'; circle(g, w * .62, h * .38, w * .08);
-    g.fillStyle = 'rgba(226,238,246,.95)'; g.beginPath(); g.moveTo(w * .2, h * .2); g.lineTo(w * .8, h * .2); g.lineTo(w * .8, h * .3); g.quadraticCurveTo(w * .5, h * .5, w * .2, h * .72); g.closePath(); g.fill();
-    g.strokeStyle = '#f5f0e6'; g.lineWidth = w * .04; g.strokeRect(w * .2, h * .2, w * .6, h * .6);
-  },
   create({ PW, PH, group, fx }) {
     // ---------- the four pictures behind the glass ----------
     function sea() {

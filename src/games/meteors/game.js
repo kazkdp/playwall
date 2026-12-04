@@ -5,20 +5,9 @@
 import {
   Group, Mesh, IcosahedronGeometry, PlaneGeometry, MeshBasicMaterial, MeshStandardMaterial, AdditiveBlending, Vector3,
 } from '@iwsdk/core';
-import { rand, pick, backdrop, canvasTex, glowPlane, sfx, tracker, nearWall } from './kit.js';
+import { rand, pick, backdrop, canvasTex, glowPlane, sfx, tracker, nearWall } from '../kit.js';
 
 export default {
-  id: 'meteors', title: 'Meteor Shower', color: 0xff6d00,
-  icon(g, w, h) {
-    g.fillStyle = '#3b7d4f'; g.beginPath(); g.ellipse(w * .5, h * 1.05, w * .5, h * .3, 0, 0, Math.PI * 2); g.fill();
-    for (const [x, y, s] of [[.38, .32, 1], [.66, .5, .75]]) {
-      const gr = g.createLinearGradient(w * (x - .22 * s), h * (y - .22 * s), w * x, h * y);
-      gr.addColorStop(0, 'rgba(255,145,0,0)'); gr.addColorStop(1, 'rgba(255,170,60,.95)');
-      g.strokeStyle = gr; g.lineWidth = w * .07 * s; g.lineCap = 'round';
-      g.beginPath(); g.moveTo(w * (x - .22 * s), h * (y - .22 * s)); g.lineTo(w * x, h * y); g.stroke();
-      g.fillStyle = '#8d6e63'; g.beginPath(); g.arc(w * x, h * y, w * .07 * s, 0, Math.PI * 2); g.fill();
-    }
-  },
   create({ PW, PH, group, fx }) {
     group.add(backdrop(PW, PH, (g, w, h) => {
       const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#05030f'); gr.addColorStop(.7, '#1a1040'); gr.addColorStop(1, '#2b1650');

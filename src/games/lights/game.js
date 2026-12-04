@@ -3,19 +3,11 @@
 // shrinking ring closes. Quick hits in a row build a streak (bigger bursts), and
 // more pads light at once as you get going. Missing one just fades. No score.
 import { Group, Mesh, CircleGeometry, RingGeometry, MeshBasicMaterial, Vector3 } from '@iwsdk/core';
-import { rand, pick, easeOutBack, PENTA, neonBackdrop, glowPlane, sfx, tracker, nearWall } from './kit.js';
+import { rand, pick, easeOutBack, PENTA, neonBackdrop, glowPlane, sfx, tracker, nearWall } from '../kit.js';
 
 const NEON = [0x00e5ff, 0xff4081, 0xffc400, 0x00e676, 0xd500f9, 0xff6d00];
 
 export default {
-  id: 'lights', title: 'Reaction Lights', color: 0x00e5ff,
-  icon(g, w, h) {
-    const pads = [[.3, .36, '#00e5ff'], [.7, .4, '#ff4081'], [.5, .66, '#ffc400']];
-    for (const [x, y, c] of pads) {
-      g.fillStyle = c; g.beginPath(); g.arc(w * x, h * y, w * .1, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = c; g.lineWidth = w * .02; g.beginPath(); g.arc(w * x, h * y, w * .15, 0, Math.PI * 2); g.stroke();
-    }
-  },
   create({ PW, PH, group, fx }) {
     group.add(neonBackdrop(PW, PH, '#0f2a40', '#040a12'));
     const R = .062;

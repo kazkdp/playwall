@@ -130,6 +130,7 @@ export class WallSystem extends createSystem({
     const lock=button('SET WALL',0xffcb72,.30,.14,'setup',()=>{
       if(!drag){locked=true;lockStatus='SET FOR THIS SESSION';saveRequested=true;click(660);}
     });
+    if(import.meta.env.DEV)window.__setWall=()=>actions['SET WALL']?.(); // dev: press SET WALL
     // Edit: a small cream pencil button above the top-right corner (hold five seconds).
     const unlock=button('EDIT',0xf3ece2,.085,.085,'unlock',()=>{},['#f3ece2','#7d746a',150]);
 

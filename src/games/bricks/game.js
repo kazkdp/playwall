@@ -2,17 +2,11 @@
 // with your hand anywhere on the wall to smash the bricks. At the bottom it
 // just bounces back slowly; clearing every brick rebuilds the wall. Nothing to lose.
 import { Group, Mesh, BoxGeometry, SphereGeometry, MeshStandardMaterial, Vector3 } from '@iwsdk/core';
-import { easeOutBack, PENTA, backdrop, glowPlane, sfx, tracker, nearWall } from './kit.js';
+import { easeOutBack, PENTA, backdrop, glowPlane, sfx, tracker, nearWall } from '../kit.js';
 
 const ROW_COLS = [0xff4081, 0xffc400, 0x00e5ff, 0x00e676, 0xd500f9];
 
 export default {
-  id: 'bricks', title: 'Brick Breaker', color: 0x00e676,
-  icon(g, w, h) {
-    const cols = ['#ff4081', '#ffc400', '#00e5ff'];
-    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) { g.fillStyle = cols[r]; g.fillRect(w * (.2 + c * .21), h * (.22 + r * .12), w * .19, h * .09); }
-    g.fillStyle = '#b2ff59'; g.beginPath(); g.arc(w * .55, h * .72, w * .07, 0, Math.PI * 2); g.fill();
-  },
   create({ PW, PH, group, fx }) {
     group.add(backdrop(PW, PH, (g, w, h) => {
       const gr = g.createRadialGradient(w / 2, h * .45, 20, w / 2, h / 2, w * .7);

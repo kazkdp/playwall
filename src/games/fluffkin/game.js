@@ -12,8 +12,9 @@
 // the player (behind the floating wall too), climb on the wall pane, and hop
 // onto real furniture when Quest's room setup provides it.
 import * as THREE from '@iwsdk/core';
-import { rand, pick, canvasTex, backdrop, sfx, textures } from './kit.js';
+import { rand, pick, canvasTex, backdrop, sfx, textures } from '../kit.js';
 import { fluffkinKit, GOLD } from './fluffkin-model.js';
+import { VOID_GEO, voidMaterial } from './space-hole.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const UPV = V(0, 1, 0);
@@ -101,40 +102,6 @@ const SND = {
   party() { [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => { tone({ type: 'square', f, at: i * .08, d: .16, peak: .035 }); tone({ f, at: i * .08, d: .5, peak: .09 }); }); },
 };
 
-// ---- the space holes: one flat shader each, unchanged from vrtest ----
-const VOID_EXT = 1.75;
-const VOID_GEO = new THREE.PlaneGeometry(2 * VOID_EXT, 2 * VOID_EXT); VOID_GEO.userData.shared = true;
-function voidMaterial() {
-  return new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    uniforms: { uTime: { value: 0 }, uFlash: { value: 0 }, uSeed: { value: Math.random() * 10 } },
-    vertexShader: `varying vec2 vP; void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `
-      uniform float uTime, uFlash, uSeed;
-      varying vec2 vP;
-      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
-      void main() {
-        float d = length(vP);
-        float a = atan(vP.y, vP.x);
-        float t = uTime + uSeed;
-        float arm = 0.5 + 0.5 * sin(3.0 * a + 7.0 * log(max(d, 0.05)) - t * 2.6);
-        float n = noise(vec2(a * 2.4 + t * 0.6, d * 5.0 - t * 1.3));
-        float swirl = pow(arm, 2.0) * (0.55 + 0.45 * n) * smoothstep(${VOID_EXT.toFixed(2)}, 1.05, d) * step(0.98, d);
-        vec3 sc = mix(vec3(0.45, 0.2, 1.0), vec3(0.3, 0.9, 1.0), arm);
-        sc = mix(sc, vec3(1.0, 0.45, 0.85), n * 0.45);
-        float edge = exp(-pow((d - 1.0) / 0.045, 2.0)) * (0.75 + 0.5 * noise(vec2(a * 6.0, t * 3.0)));
-        float core = 1.0 - smoothstep(0.97, 1.01, d);
-        vec3 inside = vec3(0.01, 0.0, 0.03) + vec3(0.25, 0.1, 0.5) * 0.18 * (1.0 - d) * (0.5 + 0.5 * sin(a * 2.0 - t * 1.5 + d * 9.0));
-        vec2 sg = floor(vP * 18.0 + vec2(t * 0.4, 0.0));
-        inside += vec3(0.9, 0.85, 1.0) * step(0.985, hash(sg)) * (0.5 + 0.5 * sin(t * 6.0 + hash(sg) * 40.0)) * 0.6 * (1.0 - d);
-        vec3 col = inside * core + sc * swirl * 1.3 + vec3(0.9, 0.8, 1.0) * edge;
-        col += vec3(1.0, 0.9, 1.0) * uFlash * core;
-        float alpha = clamp(core + swirl * 0.85 + edge, 0.0, 1.0);
-        gl_FragColor = vec4(col, alpha);
-      }`,
-  });
-}
 
 function jarGlassMaterial(env, side) {
   return new THREE.ShaderMaterial({
@@ -177,38 +144,8 @@ const blobShadowTex = () => shadowTex ?? (shadowTex = (() => {
 // Holding a trigger charges an orb: 0 = a quick tap, 1 = held about a second.
 const holdK = t => smooth((t - .28) / .8);
 
-// The live preview in the game's portal: a hole in deep space, and a Flumpkin
-// that hops out, bounces about and hops back in.
-const preview = {
-  back(g, w, h) {
-    const gr = g.createRadialGradient(w / 2, h / 2, 4, w / 2, h / 2, w * .7);
-    gr.addColorStop(0, '#3b2380'); gr.addColorStop(1, '#0c0620'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
-    g.fillStyle = '#fff'; for (let i = 0; i < 70; i++) { g.globalAlpha = .3 + (i % 5) * .12; g.fillRect((i * 97) % w, (i * 57) % h, 2, 2); } g.globalAlpha = 1;
-  },
-  build(group, { r, depth }) {
-    const kit = fluffkinKit();
-    const hole = new THREE.Mesh(VOID_GEO, voidMaterial()); hole.scale.setScalar(r * .32); hole.position.set(-r * .35, r * .3, .002); group.add(hole);
-    const f = kit.makeFluffkin(2, r * .2); group.add(f.root);
-    const vel = V();
-    return { update(dt, t) {
-      kit.time.value = t; hole.material.uniforms.uTime.value = t;
-      const k = (t % 3) / 3, hop = Math.abs(Math.sin(k * Math.PI * 4));
-      f.root.position.set(-r * .35 + k * r * .7, -r * .45 + hop * r * .35 + (1 - Math.min(1, k * 4)) * r * .6, depth * .5);
-      f.root.rotation.y = .5 - k;
-      vel.set(0, Math.cos(k * Math.PI * 4) * 2, 0);
-      kit.animateFluffkin(f, dt, vel, { air: hop > .2, wiggle: hop > .8 });
-    } };
-  },
-};
 
 export default {
-  id: 'fluff', title: 'Flumpkin Catch', color: 0x9466ff, room: true, tool: 'glove', preview,
-  icon(g, w, h) {
-    g.fillStyle = '#9466ff'; g.beginPath(); g.ellipse(w * .5, h * .58, w * .3, h * .27, 0, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#fff'; for (const s of [-1, 1]) { g.beginPath(); g.arc(w * (.5 + s * .11), h * .54, w * .07, 0, Math.PI * 2); g.fill(); }
-    g.fillStyle = '#2e1430'; for (const s of [-1, 1]) { g.beginPath(); g.arc(w * (.5 + s * .11), h * .55, w * .04, 0, Math.PI * 2); g.fill(); }
-    g.strokeStyle = '#c5b0ff'; g.lineWidth = w * .03; g.beginPath(); g.moveTo(w * .5, h * .32); g.quadraticCurveTo(w * .56, h * .18, w * .52, h * .12); g.stroke();
-  },
   create({ PW, PH, group, fx, room: hook, head: headObj, listener: getListener = () => null, tool = null }) {
     const kit = fluffkinKit();
     const env = skyTexture();
