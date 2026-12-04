@@ -8,7 +8,7 @@
 // the rest of the first MIN_SHOWN slots stay empty glass-wire hexes.
 const H = Math.sqrt(3) / 2; // flat-top hex: inner radius per unit radius
 
-export const REACTOR = { x: 0, y: 0, size: 1.8 };
+export const REACTOR = { x: 0, y: 0, size: 1.25 }; // 1.8 until 0.13: smaller, the wall's heart
 // Slots in the order games fill them. size = hex radius in u.
 export const SLOTS = [
   { x: -2.95, y: 1.2, size: 1 },
