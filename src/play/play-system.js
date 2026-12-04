@@ -43,7 +43,8 @@ import {
   EqualStencilFunc, KeepStencilOp,
   SceneUnderstandingSystem, XRMesh, Box3,
 } from '@iwsdk/core';
-import { glassPane, reactor, portal, emptySlot, conduit, chargePath, neonHex, liftFrame, honeycomb, wallOutline, pullRing, NEON, NEON_GLOW, PORTAL_REF, WINDOW_REF, TONES } from './glass-wall.js';
+import { glassPane, reactor, portal, emptySlot, conduit, chargePath, neonHex, liftFrame, honeycomb, wallOutline, pullRing, stencil, NEON, NEON_GLOW, PORTAL_REF, REACTOR_REF, WINDOW_REF, TONES } from './glass-wall.js';
+import { toolModel, wearGlove } from './tools.js';
 import { createLeaks, leakFor, WHIZ } from './leaks.js';
 import { handShape } from './hand-shape.js';
 import { Wall } from '../wall/wall-state.js';
@@ -82,6 +83,11 @@ const LEAN_KEEP = .4;
 const BEAT = 4.5, BEAT_NEAR = 1.6;
 const LEAK_FIRST = 1.2, LEAK_GAP = [2.5, 5.5]; // seconds before the first leak, and between leaks
 const LEAK_MAX = 5;                             // most out at once (and only one floater)
+// The tool well (Kas, 2026-12-04): a game with `tool` waits after its box
+// has lifted (TOOL_AT) until the tool is on a hand. If nobody reaches into
+// the core for TOOL_WAIT s the tool floats out to meet you; after TOOL_GIVE
+// s it goes onto a hand by itself, so the game always starts.
+const TOOL_AT = .95, TOOL_WAIT = 7, TOOL_GIVE = 16;
 const smooth = x => { x = clamp01(x); return x * x * x * (x * (x * 6 - 15) + 10); };
 const easeInBack = x => { x = clamp01(x); return x * x * (2.70158 * x - 1.70158); }; // a little back first, then faster and faster
 const bump = (t, at, w) => Math.max(0, 1 - Math.abs(t - at) / w);
@@ -142,6 +148,8 @@ export class PlaySystem extends createSystem({
       ring: { position: this.ring.proxy.position.toArray(), visible: this.ring.parts.group.visible, pull: this.ring.pull, grabbed: this.ring.entity.hasComponent(Grabbed) },
       comb: this.comb ? { tiles: this.comb.tiles.length, open: this.comb.tiles.filter(q => q.e > .99).length } : null,
       lifted: this.launch && this.phase !== 'menu' ? this.launch.lz ?? 0 : 0,
+      tool: this.toolSt ? { phase: this.toolSt.phase, t: this.toolSt.T, position: this.toolSt.m?.group.getWorldPosition(new Vector3()).toArray() ?? null } : null,
+      worn: this.worn ? { kind: this.worn.kind, side: this.worn.side, glove: !!this.worn.glove, k: this.worn.k } : null,
       boops: this.boops, state: this.current?.inst?.state ?? null, touches: this.touches, hands: this.hands,
     });
     // Dev only: world position of the first thing to hit in the running game.
@@ -151,6 +159,9 @@ export class PlaySystem extends createSystem({
         ?? i.targets?.[0] ?? (i.state.x !== undefined ? i.state : null);
       return t ? this.stage.localToWorld(new Vector3(t.x, t.y, .01)).toArray() : null;
     };
+    this.toolSt = null;       // the tool shown in the reactor while a game waits for it
+    this.worn = null;         // the tool on a hand {kind, side, glove, k, off}
+    this.toolGo = true;       // false while a launch waits for its tool
     if (import.meta.env.DEV) window.__playLocal = (x, y, z) => this.stage.localToWorld(new Vector3(x, y, z)).toArray();
   }
 
@@ -260,7 +271,9 @@ export class PlaySystem extends createSystem({
         // shape (tracked hands only): { curl 0 open..1 fist, palm centre, palm normal }, wall coordinates
         shape: source.hand ? handShape(this.input?.xr?.visualAdapters?.hand?.[side] ?? adapter, this.player.gripSpaces[side], this.inv) : null,
         // buzz(intensity 0..1, ms): a controller rumble (hands have no motor; does nothing then)
-        buzz: (k, ms) => { try { source.gamepad?.hapticActuators?.[0]?.pulse?.(k, ms); } catch { /* optional */ } } });
+        buzz: (k, ms) => { try { source.gamepad?.hapticActuators?.[0]?.pulse?.(k, ms); } catch { /* optional */ } },
+        // tool: the tool this hand took from the reactor ('glove'), or null
+        tool: this.worn && !this.worn.off && this.worn.side === side ? this.worn.kind : null });
     }
   }
 
@@ -271,6 +284,7 @@ export class PlaySystem extends createSystem({
     this.wave = { P, lineT: .13 * P.hops, wrapT: .22, room, front: -1 };
     P.run = -1;
     this.launch = p; this.phase = 'launch'; this.phaseT = 0; this.popDone = false; this.arrived = 0;
+    this.dropToolShow(); this.toolGo = !p.game.tool;
     this.leaks.recall(); this.leakPending = null;
     R.beat = 0; R.flare = .5;
     // Everything else is pulled into the chosen portal: a little at random,
@@ -347,7 +361,7 @@ export class PlaySystem extends createSystem({
   }
   // Back in the hub; the wall's heart beats at once.
   toMenu() {
-    this.clearLaunch();
+    this.clearLaunch(); this.dropToolShow();
     for (const p of this.portals) p.mask.renderOrder = -100;
     if (this.wave) this.wave.P.group.visible = false;
     this.wave = null; this.phase = 'menu'; this.phaseT = 0; this.idleT = 1e3; this.leakT = LEAK_FIRST;
@@ -364,7 +378,9 @@ export class PlaySystem extends createSystem({
     // head: the SDK's player head (an Object3D); listener(): the SDK's AudioListener on it, or null
     const head = this.player?.head ?? null, listener = () => this.player?.head?.children.find(o => o.type === 'AudioListener') ?? null;
     if (room) room.furniture = () => this.furniture();
-    const inst = def.create({ PW: width, PH: height, group, fx, room, head, listener });
+    // tool: {kind, side} when the player took this game's tool from the reactor
+    const tool = this.worn && !this.worn.off ? { kind: this.worn.kind, side: this.worn.side } : undefined;
+    const inst = def.create({ PW: width, PH: height, group, fx, room, head, listener, tool });
     this.current = { def, group, fx, inst, w: width, h: height, room: !!room };
   }
   // Real furniture from the SDK's scene understanding (Quest's room setup), as
@@ -402,6 +418,7 @@ export class PlaySystem extends createSystem({
   goHome() {
     const L = this.launch, room = !!this.current?.room, skip = room ? CLOSE_T + TILE_C : 0;
     this.phase = 'return'; this.phaseT = skip; this.popDone = false; this.outN = 0;
+    if (this.worn) this.worn.off = true; // the glove rolls off
     if (this.wave) this.wave.P.group.visible = false;
     if (L) {
       this.setPull(L);
@@ -447,14 +464,18 @@ export class PlaySystem extends createSystem({
   }
   animateLaunch(t, dt, width, height) {
     const L = this.launch, R = this.reactor, W = this.wave, P = W.P, cx = L.cell.x, cy = L.cell.y;
+    // A game with a tool holds here, box out, until the tool is on a hand.
+    const waiting = !this.toolGo && t >= TOOL_AT;
+    if (waiting) t = this.phaseT = TOOL_AT;
     // 1. The press: the portal dips under the finger, springs back and takes
     // its game's colour; the reactor beats (R.beat) and the energy runs down
     // the conduits to it, in the game's colour.
     W.front = waveFront(P, t, W.lineT, W.wrapT);
     const pk = 1 - smooth((t - POP) / .3);
     P.update(W.front, 'fill', pk, t < W.lineT ? 1 : 0);
-    R.k = 1 - smooth((t - .35) / .4);
+    R.k = L.game.tool ? 1 - smooth((t - POP - .05) / .4) : 1 - smooth((t - .35) / .4); // a tool game keeps the core open
     this.conduits.forEach((c, j) => { c.k = P.chain.includes(j) ? pk : 1 - smooth((t - .1) / .3); });
+    if (waiting) { this.toolWell(dt); return; }
     // 2. The gather: everything else is pulled across the glass into it.
     for (const o of this.others) {
       const u = clamp01((t - o.go) / o.dur), f = easeInBack(u);
@@ -497,6 +518,92 @@ export class PlaySystem extends createSystem({
       if (this.current) { this.clipToWindow(this.current.group, true); this.current.fx.update(dt); this.current.inst.update(dt, this.time, [], []); }
       if (this.comb && this.unfold(t - POP, false)) this.toPlaying();
     }
+  }
+  // The tool well: the chosen game's tool floats up in the reactor's core,
+  // rising to meet a hand that comes near. Reach through the glass into the
+  // core and it goes on that hand; pull the hand back out and the launch
+  // goes on. If nobody reaches in, it floats out to meet you: touch it to
+  // put it on. Called every frame while the launch waits (see animateLaunch).
+  toolWell(dt) {
+    const L = this.launch, R = this.reactor, P = this.wave.P;
+    let S = this.toolSt;
+    if (!S) {
+      const m = toolModel(L.game.tool, L.game.color);
+      stencil(m.group, REACTOR_REF); m.group.scale.setScalar(.001); R.screen.add(m.group);
+      S = this.toolSt = { phase: 'show', t: 0, T: 0, m, near: 0, beat: 0, pos: new Vector3() };
+      [0, 2, 4, 7].forEach((i, k) => sfx.tone({ type: 'sine', f: PENTA[i], at: k * .08, d: .3, peak: .04 }));
+    }
+    S.t += dt; S.T += dt;
+    // The chosen world feeds the core: pulses in its colour run down the
+    // conduits from the portal to the reactor, and the core beckons.
+    P.update(P.length * (1 - (S.T * .8) % 1), 'pulse', 1, 0);
+    const beat = Math.floor(S.T / 1.6);
+    R.flare = .25 + .5 * bump(S.T % 1.6, .08, .14);
+    if (beat !== S.beat) { S.beat = beat; if (beat % 2 === 0 && S.phase !== 'worn') sfx.tone({ type: 'sine', f: PENTA[4], d: .25, peak: .02 }); }
+    if (S.phase === 'show') {
+      const near = this.touches.some(q => q.d < .2 && Math.hypot(q.x - R.cell.x, q.y - R.cell.y) < R.cell.r * 1.3) ? 1 : 0;
+      S.near += (near - S.near) * Math.min(1, dt * 5);
+      S.m.group.scale.setScalar(Math.max(.001, easeOutBack(S.t / .6) * (1 + .1 * S.near)));
+      S.m.group.position.set(0, .006 * Math.sin(S.T * 2.2), R.depth * .32 * S.near);
+      S.m.toy.rotation.set(0, Math.sin(S.T * .9) * .7, Math.sin(S.T * 1.3) * .08);
+      // In: a fingertip (or a controller) through the glass inside the core.
+      const inside = q => Math.hypot(q.x - R.cell.x, q.y - R.cell.y) < R.cell.r * .85;
+      const tip = this.touches.find(q => inside(q) && q.d < -FACE_Z - .015) ?? this.hands.find(h => inside(h) && h.z < -FACE_Z - .015);
+      if (tip) this.equip(tip.id, new Vector3(tip.x, tip.y, 0));
+      else if (S.T > TOOL_WAIT) this.toolOut();
+    } else if (S.phase === 'out') {
+      // Floating out to meet you; touch it to put it on.
+      const k = smooth(S.t / 1.1);
+      S.pos.lerpVectors(S.from, S.to, k); S.pos.y += .012 * Math.sin(S.T * 2.2) * k;
+      S.m.group.position.copy(S.pos); S.m.group.scale.setScalar(1.2);
+      S.m.toy.rotation.set(0, Math.sin(S.T * .9) * .7, 0); S.m.group.quaternion.identity();
+      const hit = this.touches.find(q => Math.hypot(q.x - S.pos.x, q.y - S.pos.y, q.d + FACE_Z - S.pos.z) < .09)
+        ?? this.hands.find(h => Math.hypot(h.x - S.pos.x, h.y - S.pos.y, h.z + FACE_Z - S.pos.z) < .11);
+      if (hit && S.t > .4) this.equip(hit.id, S.pos.clone());
+      else if (S.T > TOOL_GIVE) this.equip(this.hands[0]?.id ?? null, S.pos.clone());
+    } else if (S.phase === 'worn') {
+      // Wait for the gloved hand to come back out of the glass.
+      const tip = this.touches.find(q => q.id === this.worn?.side);
+      if (S.t > .5 && (!tip || tip.d > -FACE_Z + .01 || S.t > 4)) { this.toolGo = true; this.dropToolShow(); }
+    }
+  }
+  // The tool goes onto the hand on `side` (null: no hand tracked; the game
+  // starts without it). at: where it happened, wall coordinates.
+  equip(side, at) {
+    const S = this.toolSt, L = this.launch;
+    const src = side ? this.input?.xr?.getPrimaryInputSource?.(side) : null;
+    const model = src?.hand ? this.input?.xr?.visualAdapters?.hand?.[side]?.visual?.model : null;
+    if (this.worn) this.worn.glove?.remove();
+    this.worn = side ? { kind: L.game.tool, side, glove: model ? wearGlove(model, L.game.color) : null, k: 0, off: false } : null;
+    if (S?.m) { S.m.group.parent?.remove(S.m.group); disposeTree(S.m.group); S.m = null; }
+    this.fx.burst(at.setZ(Math.max(at.z, .01)), { n: 22, colors: [L.game.color, 0xffffff], tex: 'dot', speed: .3, grav: .02, life: .7, size: .009 });
+    sfx.noise({ type: 'highpass', f: 2000, f2: 8000, a: .05, d: .5, peak: .04 });
+    [2, 4, 7].forEach((i, k) => sfx.tone({ type: 'triangle', f: PENTA[i], at: .05 + k * .06, d: .3, peak: .06 }));
+    this.hands.find(h => h.id === side)?.buzz?.(.6, 60);
+    if (S) { S.phase = 'worn'; S.t = 0; }
+  }
+  // The tool floats out of the core, through the glass, to just in front of you.
+  toolOut() {
+    const S = this.toolSt, g = S.m.group, e = this.eye, R = this.reactor;
+    S.from = this.root.worldToLocal(g.getWorldPosition(new Vector3()));
+    g.parent.remove(g); this.root.add(g);
+    g.traverse(o => { for (const m of [].concat(o.material || [])) m.stencilWrite = false; });
+    S.to = new Vector3(e.x * .7 + R.cell.x * .3, e.y - .14, Math.max(.25, e.z - .4));
+    S.phase = 'out'; S.t = 0;
+    sfx.noise({ type: 'bandpass', f: 500, f2: 2200, a: .2, d: .6, peak: .03, q: 2 });
+  }
+  dropToolShow() {
+    const S = this.toolSt;
+    if (S?.m) { S.m.group.parent?.remove(S.m.group); disposeTree(S.m.group); }
+    this.toolSt = null;
+  }
+  // The glove rolls on (fingertips first) and, when the game ends, off.
+  updateWorn(dt) {
+    const W = this.worn;
+    if (!W) return;
+    W.k = W.off ? Math.max(0, W.k - dt / .5) : Math.min(1, W.k + dt / .6);
+    W.glove?.set(W.k);
+    if (W.off && W.k <= 0) { W.glove?.remove(); this.worn = null; }
   }
   animateReturn(t, dt) {
     const L = this.launch, R = this.reactor, room = !!this.wave?.room;
@@ -824,6 +931,7 @@ export class PlaySystem extends createSystem({
       // Unlocking for setup ends any game and resets to the hub.
       if (this.current || this.phase !== 'menu') {
         this.endGame(); this.toMenu();
+        if (this.worn) { this.worn.glove?.remove(); this.worn = null; }
         for (const p of this.portals) if (p.inside) p.inside.visible = true;
         this.leaks.stop(); this.leakPending = null;
       }
@@ -843,6 +951,7 @@ export class PlaySystem extends createSystem({
     const dt = Math.min(delta || .016, .05) * (import.meta.env.DEV ? (window.__timeScale ?? 1) : 1);
     this.time += dt;
     this.readTouches(width, height, dt);
+    this.updateWorn(dt);
     this.phaseT += dt;
     this.animate(dt, width, height);
     this.boop();
