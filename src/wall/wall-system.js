@@ -131,6 +131,8 @@ export class WallSystem extends createSystem({
       panel.visible=active;
       panel.position.copy(center); panel.rotation.y=yaw;
       surface.scale.set(width,height,.035);
+      // Once locked, the honeycomb shelf (PlaySystem) is the wall; the setup board hides.
+      surface.visible=!locked;
       caption.mesh.position.set(0,height/2-.075,.019);
       if(locked&&!wasLocked)lockedAt=performance.now();
       wasLocked=locked;
