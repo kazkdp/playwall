@@ -39,6 +39,7 @@ For later: physics (throwing), depth occlusion (creatures hiding behind real thi
 - **Wall anchor** (`src/wall/wall-system.js`, `src/wall/wall-anchor.js`): native WebXR `createAnchor`, `requestPersistentHandle` and `restorePersistentAnchor` through the SDK's own session, frame and reference space. The SDK's shared XRAnchor quietly makes a new anchor if restoring fails, but a locked wall must never move by itself, so it fails closed instead. Revisit if the SDK adds an explicit restore status.
 - **Throw! ball flight** (`src/games/throw.js`): a few lines of gravity and an aim helper ported from vrtest, instead of turning on SDK physics for one floaty ball. Revisit if a game needs real collisions.
 - **Game touches** (`src/play/play-system.js`): the SDK's fingertip spaces converted to wall coordinates and hit-tested against game objects (balloons, bugs, the ball), which are free positions on the wall rather than entities.
+- **Tug-o-War rope** (`src/games/tug.js`): a verlet chain with distance constraints and one dynamic tube mesh. IWSDK 1.2.0's physics exports bodies, shapes and manipulation only (no joints, ropes or constraints), and its grab components move one rigid object, so the rope and its grab (hand grip point + select state or `shape.curl`) are custom.
 - **Sound** (`src/games/kit.js`): a tiny WebAudio synth, so there are no audio files or network calls.
 
 ## Not installed (needs Kas's OK)
