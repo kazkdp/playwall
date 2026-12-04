@@ -1,14 +1,14 @@
-// Fluffkin Catch (ported from vrtest fluff-catch.html, then rebuilt with Kas).
-// A room game: Fluffkins pour out of the game's portal and play all round
+// Flumpkin Catch (ported from vrtest fluff-catch.html, then rebuilt with Kas).
+// A room game: Flumpkins pour out of the game's portal and play all round
 // you. Wiggle your fingers (or pull a controller's trigger: the controller
-// becomes a bubble gun) to shoot little energy orbs; a hit bursts a Fluffkin
+// becomes a bubble gun) to shoot little energy orbs; a hit bursts a Flumpkin
 // into motes of light that stream into the jar, where it lands as a tiny one.
 // A round lasts two minutes, with a count and a timer ring on a board over
 // the jar; touch the jar (or hit it) to play again.
 //
 // Coordinates are wall-local metres (x across, y up, z out of the wall into
 // the room). The wall is always upright, so -y is straight down and the real
-// floor is at y = -(height of the wall centre). Fluffkins roam a circle round
+// floor is at y = -(height of the wall centre). Flumpkins roam a circle round
 // the player (behind the floating wall too), climb on the wall pane, and hop
 // onto real furniture when Quest's room setup provides it.
 import * as THREE from '@iwsdk/core';
@@ -27,15 +27,15 @@ const angleLerp = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= Math.PI
 
 // Tuning: the vrtest "Gentle" level with a little more life in it.
 const TUNE = { catchScale: 1.25, cap: 24, waveMul: 1, hop: 1.2, dodge: .35, wall: .14 };
-// Small Fluffkins (Kas, 2026-12-04: smaller, so there can be lots), with big
+// Small Flumpkins (Kas, 2026-12-04: smaller, so there can be lots), with big
 // hands and long arms for their size (LIMB), so they still read and gesture.
-const C_R = .062;            // Fluffkin body radius
+const C_R = .062;            // Flumpkin body radius
 const LIMB = 1.55;
-const SEP = .2;              // how close two Fluffkins on the ground may stand (centre to centre)
+const SEP = .2;              // how close two Flumpkins on the ground may stand (centre to centre)
 const JAR_SCALE = 1.35;      // the jar is bigger than the vrtest table jar: it sits on the wall
 
 // ---- sounds (the vrtest sounds, played through the shared synth) ----
-// Creature voices come from where each Fluffkin is: a PositionalAudio on the
+// Creature voices come from where each Flumpkin is: a PositionalAudio on the
 // SDK's AudioListener (on the player's head), fed by this little synth. With
 // no listener (or no bus) they play through the shared stereo synth instead.
 let NOISE = null;
@@ -167,7 +167,7 @@ const skyTexture = () => {
   });
   t.wrapS = THREE.RepeatWrapping; return t;
 };
-// A soft round shadow under each Fluffkin, so they sit on the real floor.
+// A soft round shadow under each Flumpkin, so they sit on the real floor.
 let shadowTex = null;
 const blobShadowTex = () => shadowTex ?? (shadowTex = (() => {
   const t = canvasTex(64, 64, g => { const gr = g.createRadialGradient(32, 32, 2, 32, 32, 31); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); });
@@ -177,7 +177,7 @@ const blobShadowTex = () => shadowTex ?? (shadowTex = (() => {
 // Holding a trigger charges an orb: 0 = a quick tap, 1 = held about a second.
 const holdK = t => smooth((t - .28) / .8);
 
-// The live preview in the game's portal: a hole in deep space, and a Fluffkin
+// The live preview in the game's portal: a hole in deep space, and a Flumpkin
 // that hops out, bounces about and hops back in.
 const preview = {
   back(g, w, h) {
@@ -202,7 +202,7 @@ const preview = {
 };
 
 export default {
-  id: 'fluff', title: 'Fluffkin Catch', color: 0x9466ff, room: true, tool: 'glove', preview,
+  id: 'fluff', title: 'Flumpkin Catch', color: 0x9466ff, room: true, tool: 'glove', preview,
   icon(g, w, h) {
     g.fillStyle = '#9466ff'; g.beginPath(); g.ellipse(w * .5, h * .58, w * .3, h * .27, 0, 0, Math.PI * 2); g.fill();
     g.fillStyle = '#fff'; for (const s of [-1, 1]) { g.beginPath(); g.arc(w * (.5 + s * .11), h * .54, w * .07, 0, Math.PI * 2); g.fill(); }
@@ -252,7 +252,7 @@ export default {
     const JAR = { r: .072, h: .166, miniR: .0115 };
     const jarRoot = new THREE.Group();
     const shelfY = -PH / 2 + .03;
-    // bottom middle, or, when the Fluffkins come out of a portal near there, the bottom corner furthest from it
+    // bottom middle, or, when the Flumpkins come out of a portal near there, the bottom corner furthest from it
     const jarX = !hook || Math.abs(hook.portal.x) > .3 || hook.portal.y > -PH / 2 + .4 ? 0 : (hook.portal.x > 0 ? -1 : 1) * Math.max(0, PW / 2 - .2);
     jarRoot.position.set(jarX, shelfY, .11);
     jarRoot.scale.setScalar(JAR_SCALE);
@@ -344,7 +344,7 @@ export default {
       SND.rift();
       return p;
     }
-    // Launched from the glass wall, the Fluffkins pour out of the game's own portal
+    // Launched from the glass wall, the Flumpkins pour out of the game's own portal
     // (the wall keeps it open while the game runs): it never closes.
     const homePortal = hook ? { P: V(hook.portal.x, hook.portal.y, hook.glassZ + .004), n: V(0, 0, 1), R: hook.portal.r, Rmax: hook.portal.r, state: 'open', age: 0, users: 0, family: 0, familyT: 0, gap: .3, goldAt: -1, quietT: 0, fixed: true } : null;
     if (homePortal) portals.push(homePortal);
@@ -439,7 +439,7 @@ export default {
         try {
           c.bus = L.context.createGain(); c.bus.gain.value = 2.4;
           c.audio = new THREE.PositionalAudio(L); c.audio.setRefDistance(.8); c.audio.setRolloffFactor(1.1);
-          // HRTF for the first dozen voices; the cheaper pan for the rest (lots of Fluffkins on Quest)
+          // HRTF for the first dozen voices; the cheaper pan for the rest (lots of Flumpkins on Quest)
           if (creatures.filter(o => o.audio).length > 12) c.audio.panner.panningModel = 'equalpower';
           c.audio.setNodeSource(c.bus); f.root.add(c.audio);
         } catch { c.bus = null; c.audio = null; }
@@ -478,7 +478,7 @@ export default {
       return false;
     }
     // ---- real furniture (the SDK's scene understanding of Quest's room setup) ----
-    // Tables, sofas, beds and the like become tops the Fluffkins hop up onto and
+    // Tables, sofas, beds and the like become tops the Flumpkins hop up onto and
     // play on. Refreshed every two seconds; with no room setup the list is empty
     // and they stay on the floor.
     const surfaces = [];
@@ -589,7 +589,7 @@ export default {
 
     const hd0 = c => Math.hypot(c.pos.x - head.x, c.pos.z - head.z);
     const holdW = V();
-    // ---- keep them apart on the ground: no piles of Fluffkins on top of each other ----
+    // ---- keep them apart on the ground: no piles of Flumpkins on top of each other ----
     const grounded = c => (c.state === 'idle' || c.state === 'taunt') && c.f.root.scale.y > .5;
     function separate(dt) {
       const k = Math.min(1, dt * 8);
@@ -743,7 +743,7 @@ export default {
     }
 
     // ---- catching ----
-    // ---- a catch (Kas, 19:03): the Fluffkin flails, flashes and bursts into
+    // ---- a catch (Kas, 19:03): the Flumpkin flails, flashes and bursts into
     // floating motes of energy in its colours, which drift for a moment and
     // then stream into the jar, where it lands as a tiny one ----
     // ---- streaks (Kas liked the idea, 19:36): catches less than STREAK_T
@@ -879,7 +879,7 @@ export default {
     // ---- the round (Kas, 19:03: a count and a 2-minute timer) ----
     // A board floats over the jar: the count in the middle, a ring of light
     // round it that runs down over two minutes (pink for the last 15 s, a soft
-    // tick for the last 10). At the end the Fluffkins go home, the jar cheers,
+    // tick for the last 10). At the end the Flumpkins go home, the jar cheers,
     // the board shows the count and your best. Touch the jar, or hit it with an
     // orb, to play again.
     const ROUND_T = 120;
@@ -985,7 +985,7 @@ export default {
       for (const sf of surfaces) if (p.y < sf.y + r && p.y > sf.y - .4 && insideSurf(sf, p, -r)) return true;
       return p.z < r && p.z > -.3 && Math.abs(p.x) < PW / 2 && Math.abs(p.y) < PH / 2;
     }
-    // the Fluffkin closest to the line a bubble was pushed along (within about 25 degrees)
+    // the Flumpkin closest to the line a bubble was pushed along (within about 25 degrees)
     function aimTarget(from, dir) {
       let best = null, bestC = Math.cos(.5);
       for (const c of creatures) {
@@ -998,8 +998,8 @@ export default {
     // ---- energy orbs: what you shoot ----
     // A bright ball of light with a sparkling tail, in a strong colour that
     // changes with every shot, so it stands out in any room. When it reaches a
-    // Fluffkin it bursts into a bubble round it; when it misses it fizzles out
-    // softly where it lands, and Fluffkins nearby jump.
+    // Flumpkin it bursts into a bubble round it; when it misses it fizzles out
+    // softly where it lands, and Flumpkins nearby jump.
     const ORB_COLOURS = [0xff3fd2, 0x22e8ff, 0xffd02a, 0x66ff5a, 0xff7a2e, 0xa47bff];
     let orbColourI = Math.floor(Math.random() * ORB_COLOURS.length);
     const nextOrbColour = () => ORB_COLOURS[(orbColourI = (orbColourI + 1) % ORB_COLOURS.length)];
@@ -1053,7 +1053,7 @@ export default {
     }
     const orbs = [];
     // k: 0 quick, 1 fully charged (bigger and easier to catch with); spd scales the speed;
-    // assist: drift a little towards a Fluffkin near the line (hand pushes); buzz: the shooter's rumble
+    // assist: drift a little towards a Flumpkin near the line (hand pushes); buzz: the shooter's rumble
     function fireOrb(origin, dir, k, { spd = 1, assist = false, buzz = null, color = nextOrbColour(), small = false } = {}) {
       // a streak going: bigger, brighter orbs; rainbow from x5
       if (streak.n >= 5) color = new THREE.Color().setHSL(Math.random(), 1, .6).getHex();
@@ -1068,7 +1068,7 @@ export default {
       return o;
     }
     function removeOrb(o) { freeVisual(o.vis); const i = orbs.indexOf(o); if (i >= 0) orbs.splice(i, 1); }
-    // it reached a Fluffkin: a flash, a ring of light, sparkles, and the bubble forms round it
+    // it reached a Flumpkin: a flash, a ring of light, sparkles, and the bubble forms round it
     function orbHit(o, c) {
       const center = creatureCenter(c, V());
       flash(center, 0xffffff, o.r * 2, .3, .12, 1);
@@ -1080,7 +1080,7 @@ export default {
       removeOrb(o);
       catchCreature(c, o);
     }
-    // it missed: a soft fizzle, a ripple if it touched the wall, and nearby Fluffkins jump
+    // it missed: a soft fizzle, a ripple if it touched the wall, and nearby Flumpkins jump
     function fizzle(o, landed) {
       flash(o.pos, o.color, o.r * 3, o.r * 10, .3, .8);
       for (let i = 0; i < 8; i++) fx.spark({ pos: o.pos, vel: _d.set(rand(-1, 1), rand(-.2, 1.2), rand(-1, 1)).normalize().multiplyScalar(rand(.3, .9)), tex: 'star', color: i % 2 ? o.color : 0xffffff, life: rand(.35, .6), grav: 1.2, drag: 2, size: .022, spin: 5 });
@@ -1428,7 +1428,7 @@ export default {
     }
     function humStop(s) { s.pipT = 0; s.pipK = -1; }
 
-    // ---- a touch: boop a Fluffkin with a finger or a hand and it giggles and bounces ----
+    // ---- a touch: boop a Flumpkin with a finger or a hand and it giggles and bounces ----
     function updatePetting(dt, touches, hands) {
       for (const c of creatures) {
         c.petCool = (c.petCool ?? 0) - dt;
@@ -1443,7 +1443,7 @@ export default {
       }
     }
 
-    // ---- waves: a hole (then two) opens and pours out a stream of Fluffkins ----
+    // ---- waves: a hole (then two) opens and pours out a stream of Flumpkins ----
     const WAVES = [[8], [10], [7, 7], [10, 9], [11, 11]];
     const twoHoles = PW > .9 && PH > .55;
     const phase = { wave: 0, waveT: 2, sinceWave: 0, pending: [], palette: shuffle([0, 1, 2, 3, 4, 5]).slice(0, 3), lastCi: -1, party: 0 };

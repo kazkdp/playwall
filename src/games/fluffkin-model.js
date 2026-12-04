@@ -1,4 +1,4 @@
-// Fluffkins, the mochi version (0.14, Kas 2026-12-04): a squat, flat-bottomed
+// Flumpkins, the mochi version (0.14, Kas 2026-12-04): a squat, flat-bottomed
 // gumdrop of soft gummy vinyl with big 3D eyes that follow you, long bendy
 // soot-sprite arms with mitten hands (all the emotion is in the arms), tiny
 // stubby feet, and eyebrows. Everything is built and animated in code: no
@@ -10,7 +10,7 @@
 // both brows in one small mesh whose vertices are rewritten every frame from
 // curves), and one mouth. The little ones in the jar are body + eyes only.
 //
-// Units: a Fluffkin is built at body radius 1 and scaled to r. The root's
+// Units: a Flumpkin is built at body radius 1 and scaled to r. The root's
 // origin is on the ground between the feet; the body's middle is at cy * r.
 import * as THREE from '@iwsdk/core';
 
@@ -347,8 +347,8 @@ export function fluffkinKit() {
     get tongue() { return once('tongue', () => new THREE.MeshStandardMaterial({ color: 0xff6f9a, roughness: .5 })); },
   };
 
-  // Make one Fluffkin. r = body radius in metres; lite = the little ones in the jar;
-  // limb > 1 gives a small Fluffkin bigger hands and longer arms than its body
+  // Make one Flumpkin. r = body radius in metres; lite = the little ones in the jar;
+  // limb > 1 gives a small Flumpkin bigger hands and longer arms than its body
   // alone would (so small ones still wave and grab with big mitts).
   function makeFluffkin(ci, r = .09, lite = false, limb = 1) {
     const k = ci % FLUFF_COLOURS.length, col = FLUFF_COLOURS[k], B = BUILD[k];
@@ -443,7 +443,7 @@ export function fluffkinKit() {
     f.inkGeo.attributes.position.needsUpdate = true; f.inkGeo.attributes.normal.needsUpdate = true;
   }
 
-  // Animate one Fluffkin. vel = its velocity (any space with y up); opts:
+  // Animate one Flumpkin. vel = its velocity (any space with y up); opts:
   // still, air, wiggle, flail, cling, climb, wave (-1 / 1: which hand), beg, lookAt (world point),
   // hold ({ at: world point }: the hand on that side holds on there).
   function animateFluffkin(f, dt, vel, opts = {}) {
