@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hexLayout, pickGameCells, hexRadius } from '../src/wall/hex-layout.js';
+import { hexLayout, pickGameCells, hexRadius, homeCell } from '../src/wall/hex-layout.js';
 const sizes=[[1.1,.66],[.6,.4],[2.8,1.8],[1.6,.9]];
 for(const [w,h] of sizes) test(`honeycomb ${w}x${h} stays inside the wall and has room for three games`,()=>{
   const {cells,radius}=hexLayout(w,h);
@@ -16,4 +16,8 @@ test('hexes do not overlap',()=>{
 });
 test('hex size grows with the wall but stays touchable',()=>{
   assert.ok(hexRadius(.6,.4)>=.055);assert.ok(hexRadius(2.8,1.8)<=.12);
+});
+test('home hex sits below the wall, outside the play area, centred',()=>{
+  for(const [w,h] of sizes){const r=hexRadius(w,h),c=homeCell(w,h,r);
+    assert.equal(c.x,0);assert.ok(c.y+c.r<=-h/2);assert.ok(c.r>=.055);}
 });

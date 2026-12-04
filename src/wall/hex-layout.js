@@ -46,7 +46,8 @@ export function pickGameCells(cells, n) {
 }
 function cellsY(cells,row){return cells.find(c=>c.row===row).y;}
 
-// Bottom-right cell: where the "go home" hex sits during a game.
+// The "go home" hex during a game: just below the middle of the wall's bottom
+// edge, outside the play area, so games never sit under it and it is easy to reach.
 export function homeCell(width, height, radius) {
-  return {x:width/2-radius*.95, y:-height/2+radius*.95, r:radius*.8};
+  return {x:0, y:-height/2-radius*1.08, r:radius};
 }
