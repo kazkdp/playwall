@@ -41,7 +41,8 @@ const BUILD = [
   { w: 1.0, h: 1.02, eye: 1.05, arm: 1.05, bounce: 1.3 }, // golden
 ];
 
-// ---- the body: a gumdrop, flat underneath with a soft rounded edge ----
+// ---- the body: a gumdrop, flat underneath with a soft rounded edge, a fuller
+// tummy in front and a flatter back, so it reads as a creature, not a ball ----
 const H = 1.52;            // body height (unit body)
 export const BODY_CY = .72; // the middle of the body, for hits and bubbles
 const PROFILE = (() => {
@@ -52,7 +53,7 @@ const PROFILE = (() => {
   }
   return pts;
 })();
-// radius of the body at height y (unit body)
+// radius of the round profile at height y (unit body)
 function radiusAt(y) {
   for (let i = 1; i < PROFILE.length; i++) {
     const [x0, y0] = PROFILE[i - 1], [x1, y1] = PROFILE[i];
@@ -60,8 +61,11 @@ function radiusAt(y) {
   }
   return 0;
 }
+// front a little fuller (tummy and cheeks), back a little flatter
+const frontK = y => 1 + .08 * Math.exp(-(((y - .5) / .42) ** 2));
+const BACK_K = .92;
 // z of the front surface at (x, y), so face parts sit right on it
-const surfZ = (x, y) => Math.sqrt(Math.max(0, radiusAt(y) ** 2 - x * x));
+const surfZ = (x, y) => Math.sqrt(Math.max(0, radiusAt(y) ** 2 - x * x)) * frontK(y);
 
 function toned(geo, tone, m) {
   const g = geo.index ? geo.toNonIndexed() : geo.clone();
@@ -83,19 +87,45 @@ function merge(list, names) {
 const mtx = (x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), V(sx, sy, sz));
 function bodyGeo(seg) {
   const g = new THREE.LatheGeometry(PROFILE.map(([x, y]) => new THREE.Vector2(x, y)), seg);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const z = p.getZ(i); p.setZ(i, z * (z > 0 ? frontK(p.getY(i)) : BACK_K)); }
   g.computeVertexNormals();
   return g;
 }
 // tiny stubby feet peeking out in front (dark, like the arms)
-const FEET = [-1, 1].map(s => toned(new THREE.SphereGeometry(1, 12, 8), 3, mtx(s * .36, .05, .72, .17, .085, .24, 0, s * .2, 0)));
-const BODY_GEO = merge([toned(bodyGeo(48), 0), ...FEET], ['position', 'normal', 'aTone']);
-const LITE_GEO = merge([toned(bodyGeo(20), 0)], ['position', 'normal', 'aTone']);
+const FEET = [-1, 1].map(s => toned(new THREE.SphereGeometry(1, 12, 8), 3, mtx(s * .36, .05, .76, .17, .085, .24, 0, s * .2, 0)));
+// a little curl of a tuft on top, and a round tail at the back
+const TUFT = toned(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0, 1.42, .02), V(0, 1.6, .02), V(.02, 1.72, .1), V(.0, 1.7, .2), V(-.02, 1.62, .2)]), 14, .045, 7, false), .5);
+const TUFT_END = toned(new THREE.SphereGeometry(1, 8, 6), .5, mtx(-.02, 1.62, .2, .045, .045, .045));
+const TAIL = toned(new THREE.SphereGeometry(1, 12, 9), .5, mtx(0, .32, -.9, .17, .16, .15));
+// ears: soft rounded leaves with a pink inside, standing up from a pivot in the top of the head
+const EAR_PIVOT = s => [s * .44, 1.22, -.04];
+function earParts(seg) {
+  return [toned(new THREE.SphereGeometry(1, seg, seg - 3), .5, mtx(0, .25, 0, .19, .3, .11)), toned(new THREE.SphereGeometry(1, seg, seg - 3), 1, mtx(0, .27, .07, .11, .2, .05))];
+}
+// both ears in one mesh: each vertex knows its pivot and side; the shader turns each ear
+const EARS_GEO = (() => {
+  const parts = [];
+  for (const s of [-1, 1]) {
+    const pv = EAR_PIVOT(s), m = mtx(pv[0], pv[1], pv[2], 1, 1, 1, -.15, 0, -s * .38);
+    for (const g of earParts(14)) {
+      g.applyMatrix4(m);
+      const n = g.attributes.position.count;
+      g.setAttribute('aPivot', new THREE.BufferAttribute(new Float32Array(n * 3).map((_, i) => pv[i % 3]), 3));
+      g.setAttribute('aSide', new THREE.BufferAttribute(new Float32Array(n).fill(s), 1));
+      parts.push(g);
+    }
+  }
+  return merge(parts, ['position', 'normal', 'aTone', 'aPivot', 'aSide']);
+})();
+const LITE_EARS = [-1, 1].flatMap(s => { const pv = EAR_PIVOT(s), m = mtx(pv[0], pv[1], pv[2], 1, 1, 1, -.15, 0, -s * .38); return earParts(8).map(g => g.applyMatrix4(m)); });
+const BODY_GEO = merge([toned(bodyGeo(48), 0), ...FEET, TUFT, TUFT_END, TAIL], ['position', 'normal', 'aTone']);
+const LITE_GEO = merge([toned(bodyGeo(20), 0), ...LITE_EARS], ['position', 'normal', 'aTone']);
 
-// ---- eyes: proud of the body, so they have real depth ----
-const EYE_R = .25, EYE_Y = .86, EYE_X = .33;
-const EYE_SCALE = [1, 1.12, .86];
-// sat on the fullest part of the face under the eye, so no skin crosses the eyeball
-const eyeCentre = (s, size) => V(s * EYE_X, EYE_Y, Math.max(surfZ(EYE_X, EYE_Y), surfZ(EYE_X, EYE_Y - EYE_R * size * .9), surfZ(EYE_X + EYE_R * size * .7, EYE_Y)) + EYE_R * size * .05);
+// ---- eyes: set into the face, only a little proud of it, mostly dark ----
+const EYE_R = .27, EYE_Y = .68, EYE_X = .36;
+const EYE_SCALE = [1, 1.08, .72];
+const eyeCentre = (s, size) => V(s * EYE_X, EYE_Y, surfZ(EYE_X, EYE_Y) - EYE_R * size * EYE_SCALE[2] * .5);
 function eyesGeo(size, seg) {
   const parts = [-1, 1].map(s => {
     const g = new THREE.SphereGeometry(1, seg, Math.round(seg * .7)).toNonIndexed();
@@ -110,28 +140,40 @@ const EYE_GEOS = new Map();
 const eyeGeoFor = (size, lite) => { const key = size + (lite ? 'l' : ''); if (!EYE_GEOS.has(key)) { const g = eyesGeo(size, lite ? 14 : 30); g.userData.shared = true; EYE_GEOS.set(key, g); } return EYE_GEOS.get(key); };
 
 // ---- mouths (one visible at a time) ----
-const MOUTH_Y = .55;
+const MOUTH_Y = .34;
 const ARC = new THREE.TorusGeometry(1, .26, 8, 20, Math.PI);
 const SMILE_GEO = ARC.clone().applyMatrix4(mtx(0, MOUTH_Y + .02, surfZ(0, MOUTH_Y) + .004, .075, .06, .05, 0, 0, Math.PI));
 const OH_GEO = new THREE.SphereGeometry(1, 14, 10).applyMatrix4(mtx(0, MOUTH_Y - .01, surfZ(0, MOUTH_Y) - .02, .06, .075, .04));
 const GRIN_GEO = new THREE.CircleGeometry(1, 20, Math.PI, Math.PI).applyMatrix4(mtx(0, MOUTH_Y + .035, surfZ(0, MOUTH_Y) + .006, .12, .11, 1, -.2));
 const TONGUE_GEO = new THREE.SphereGeometry(1, 12, 8).applyMatrix4(mtx(.015, MOUTH_Y - .045, surfZ(0, MOUTH_Y - .04) + .01, .055, .05, .03, -.3));
-for (const g of [BODY_GEO, LITE_GEO, SMILE_GEO, OH_GEO, GRIN_GEO, TONGUE_GEO]) g.userData.shared = true;
+for (const g of [BODY_GEO, LITE_GEO, EARS_GEO, SMILE_GEO, OH_GEO, GRIN_GEO, TONGUE_GEO]) g.userData.shared = true;
 
 // ---- the coat: soft gummy vinyl, matte, with light glowing through the edges ----
-function skinMaterial(col, T) {
+function skinMaterial(col, T, ears) {
   return new THREE.ShaderMaterial({
-    uniforms: {
+    defines: ears ? { EARS: 1 } : {},
+    uniforms: { uEar: { value: new THREE.Vector4() },
       uBase: { value: new THREE.Color(col.base) }, uLight: { value: new THREE.Color(col.light) }, uDark: { value: new THREE.Color(col.dark) },
       uBelly: { value: new THREE.Color(col.belly) }, uTime: T, uGold: { value: col.gold ? 1 : 0 }, uH: { value: H },
     },
     vertexShader: `
       attribute float aTone;
+      #ifdef EARS
+      attribute vec3 aPivot; attribute float aSide; uniform vec4 uEar; // x/y: left/right flop, z/w: left/right fold back
+      #endif
       varying vec3 vN; varying vec3 vW; varying vec3 vP; varying float vTone;
       void main() {
-        vP = position; vTone = aTone;
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vW = wp.xyz; vN = normalize(mat3(modelMatrix) * normal);
+        vec3 p = position, nn = normal;
+        #ifdef EARS
+        float a = aSide < 0.0 ? uEar.x : uEar.y, b = aSide < 0.0 ? uEar.z : uEar.w;
+        vec3 q = p - aPivot;
+        float cb = cos(b), sb = sin(b); q.yz = mat2(cb, sb, -sb, cb) * q.yz; nn.yz = mat2(cb, sb, -sb, cb) * nn.yz;
+        float ca = cos(a), sa = sin(a); q.xy = mat2(ca, sa, -sa, ca) * q.xy; nn.xy = mat2(ca, sa, -sa, ca) * nn.xy;
+        p = aPivot + q;
+        #endif
+        vP = p; vTone = aTone;
+        vec4 wp = modelMatrix * vec4(p, 1.0);
+        vW = wp.xyz; vN = normalize(mat3(modelMatrix) * nn);
         gl_Position = projectionMatrix * viewMatrix * wp;
       }`,
     fragmentShader: `
@@ -143,18 +185,20 @@ function skinMaterial(col, T) {
         if (vTone > 2.5) {
           // feet: the same soft charcoal as the arms
           float w = clamp((dot(n, L) + 0.6) / 1.6, 0.0, 1.0);
-          gl_FragColor = vec4(vec3(0.16, 0.13, 0.19) * (0.6 + 0.6 * w) + pow(1.0 - max(dot(n, v), 0.0), 3.0) * 0.12, 1.0);
+          gl_FragColor = vec4(vec3(0.045, 0.035, 0.055) * (0.7 + 0.6 * w) + pow(1.0 - max(dot(n, v), 0.0), 3.0) * 0.06, 1.0);
           #include <colorspace_fragment>
           return;
         }
         float h = clamp(vP.y / uH, 0.0, 1.0);
         vec3 c = mix(mix(uDark, uBase, smoothstep(0.0, 0.42, h)), uLight, smoothstep(0.6, 1.05, h) * 0.38);
+        if (vTone > 0.75) c = mix(uBelly, vec3(1.0, 0.62, 0.74), 0.55);          // inside of the ears
+        else if (vTone > 0.25) c = mix(uBase, uLight, 0.18);                       // ears, tuft, tail
         // a soft cream tummy low on the front
         vec3 d = normalize(vP - vec3(0.0, 0.6, 0.0));
-        c = mix(c, uBelly, smoothstep(0.55, 0.8, dot(d, normalize(vec3(0.0, -0.35, 1.0)))) * 0.55);
+        if (vTone < 0.25) c = mix(c, uBelly, smoothstep(0.62, 0.84, dot(d, normalize(vec3(0.0, -0.5, 1.0)))) * 0.6);
         // rosy cheeks under the eyes
-        float bl = max(smoothstep(0.972, 0.99, dot(d, normalize(vec3(0.62, 0.0, 0.78)))), smoothstep(0.972, 0.99, dot(d, normalize(vec3(-0.62, 0.0, 0.78)))));
-        c = mix(c, vec3(1.0, 0.45, 0.6), bl * 0.35);
+        float bl = max(smoothstep(0.975, 0.992, dot(d, normalize(vec3(0.66, -0.2, 0.72)))), smoothstep(0.975, 0.992, dot(d, normalize(vec3(-0.66, -0.2, 0.72)))));
+        c = mix(c, mix(uLight, vec3(1.0, 0.55, 0.66), 0.65), bl * 0.45 * step(vTone, 0.25));
         // wrapped light with coloured (not grey) shade, like light inside a gummy
         float wrap = clamp((dot(n, L) + 0.55) / 1.55, 0.0, 1.0);
         vec3 shade = mix(uDark * 0.75, c, 0.35);
@@ -218,16 +262,17 @@ function eyeMaterial(col) {
         // eyeball, iris and pupil
         float a = dot(p, look);
         vec3 c = mix(vec3(0.86, 0.88, 0.95), vec3(0.99, 0.99, 1.0), smoothstep(-0.2, 0.9, p.z));
-        float iris = smoothstep(0.74, 0.76, a);
-        vec3 ic = mix(uIris * 0.55, mix(uIris, vec3(1.0), 0.18), smoothstep(0.76, 0.99, a) * (0.4 + 0.6 * smoothstep(0.2, -0.6, p.y - look.y)));
-        ic = mix(vec3(0.1, 0.06, 0.14), ic, smoothstep(0.75, 0.79, a));
+        // a big dark eye: the iris fills most of it, only a sliver of white at the edge
+        float iris = smoothstep(0.42, 0.45, a);
+        vec3 ic = mix(uIris * 0.35, mix(uIris, vec3(1.0), 0.12), smoothstep(0.5, 0.95, a) * smoothstep(0.35, -0.55, p.y - look.y));
+        ic = mix(vec3(0.07, 0.04, 0.1), ic, smoothstep(0.44, 0.52, a));
         c = mix(c, ic, iris);
-        c = mix(c, vec3(0.04, 0.03, 0.07), smoothstep(0.9 - 0.04 * uPupil, 0.91 - 0.04 * uPupil, a));
+        c = mix(c, vec3(0.03, 0.02, 0.05), smoothstep(0.72 + 0.12 * (1.0 - uPupil), 0.74 + 0.12 * (1.0 - uPupil), a));
         // a soft shadow from the upper lid onto the eyeball
         c *= mix(0.72, 1.0, smoothstep(0.0, 0.22, topEdge - p.y));
         // catchlights: fixed on the eye, wherever it looks
-        float s1 = smoothstep(0.985, 0.992, dot(p, normalize(vec3(-0.32, 0.42, 0.85))));
-        float s2 = smoothstep(0.996, 0.998, dot(p, normalize(vec3(0.28, -0.22, 0.93))));
+        float s1 = smoothstep(0.972, 0.982, dot(p, normalize(vec3(-0.3, 0.4, 0.87))));
+        float s2 = smoothstep(0.993, 0.996, dot(p, normalize(vec3(0.3, -0.25, 0.92))));
         c = mix(c, vec3(1.0), max(s1, s2 * 0.9));
         c += vec3(1.0) * pow(max(dot(reflect(-L, n), v), 0.0), 80.0) * 0.35;
         gl_FragColor = vec4(c, 1.0);
@@ -294,8 +339,10 @@ export function fluffkinKit() {
   const once = (key, make) => cache.get(key) ?? cache.set(key, make()).get(key);
   const mats = {
     skin: k => once('s' + k, () => skinMaterial(FLUFF_COLOURS[k], T)),
+    ears: k => once('r' + k, () => skinMaterial(FLUFF_COLOURS[k], T, true)),
     eyes: k => once('e' + k, () => eyeMaterial(FLUFF_COLOURS[k])),
-    get ink() { return once('ink', () => new THREE.MeshStandardMaterial({ color: 0x241c2b, roughness: .75, metalness: 0 })); },
+    // soot-black, unlit, so the arms stay black over any passthrough room
+    get ink() { return once('ink', () => new THREE.MeshBasicMaterial({ color: 0x050407, toneMapped: false })); },
     get mouth() { return once('mouth', () => new THREE.MeshBasicMaterial({ color: 0x2e1430, toneMapped: false })); },
     get tongue() { return once('tongue', () => new THREE.MeshStandardMaterial({ color: 0xff6f9a, roughness: .5 })); },
   };
@@ -307,7 +354,7 @@ export function fluffkinKit() {
     const body = new THREE.Group();          // squash & stretch around the bottom
     root.add(body);
     const unit = new THREE.Group();          // the unit-sized creature
-    unit.scale.set(r * B.w, r * B.h, r * B.w);
+    unit.scale.set(r * B.w, r * B.h, r * B.w * .86); // a little shallower front to back than wide
     body.add(unit);
     unit.add(new THREE.Mesh(lite ? LITE_GEO : BODY_GEO, mats.skin(k)));
     const eye = {
@@ -325,9 +372,14 @@ export function fluffkinKit() {
       squash: 0, squashV: 0, blinkT: Math.random() * 2, blink: 0, mood: 'smile', t: Math.random() * 10, prevVel: V(),
       look: V(0, 0, 1), lookJit: V(), jitT: 0,
       hands: [V(-1.2, .1, .3), V(1.2, .1, .3)], handV: [V(), V()], brow: [{ y: 0, tilt: 0 }, { y: 0, tilt: 0 }],
+      ears: [{ a: 0, v: 0, b: 0 }, { a: 0, v: 0, b: 0 }], earU: new THREE.Vector4(),
       dispose() {},
     };
     if (lite) return f;
+    // ears on springs (both in one mesh; each creature sets its own angles just before drawing)
+    const earMesh = new THREE.Mesh(EARS_GEO, mats.ears(k));
+    earMesh.onBeforeRender = (rr, sc, cam, g, mat) => { mat.uniforms.uEar.value.copy(f.earU); mat.uniformsNeedUpdate = true; };
+    unit.add(earMesh);
     // one mouth at a time
     f.mouths = { smile: new THREE.Mesh(SMILE_GEO, mats.mouth), oh: new THREE.Mesh(OH_GEO, mats.mouth), grin: new THREE.Group() };
     f.mouths.grin.add(new THREE.Mesh(GRIN_GEO, mats.mouth));
@@ -343,7 +395,7 @@ export function fluffkinKit() {
   }
 
   // ---- poses: where each mitten wants to be (unit body space, s = -1 left, +1 right) ----
-  const SH = s => V(s * .88, .6, .1);  // shoulder, just inside the body
+  const SH = s => V(s * .9, .55, .06);  // shoulder, just inside the body
   function handTarget(f, s, o, out) {
     const t = f.t, m = f.mood;
     if (o.flail) return out.set(s * (1.35 + .3 * Math.sin(t * 17 + s * 2)), 1.0 + .45 * Math.sin(t * 13 + s * 1.7), .3 + .25 * Math.cos(t * 15 + s));
@@ -412,7 +464,7 @@ export function fluffkinKit() {
     if (f.jitT <= 0) { f.jitT = .6 + Math.random() * 1.8; f.lookJit.set((Math.random() - .5) * .14, (Math.random() - .5) * .1, 0); }
     for (let i = 0; i < 2; i++) {
       _d.subVectors(_lt, eye.centres[i]).normalize().add(f.lookJit);
-      if (_d.z < .45) { _d.z = .45; } // eyes can only turn so far
+      if (_d.z < .8) { _d.z = .8; } // eyes only glance: no bulging look
       _d.normalize();
       eye.look[i].lerp(_d, Math.min(1, dt * 16)).normalize();
     }
@@ -459,6 +511,19 @@ export function fluffkinKit() {
       hv.addScaledVector(_d.subVectors(_a, h), 170 * dt).multiplyScalar(Math.max(0, 1 - 14 * dt));
       h.addScaledVector(hv, dt);
     }
+    // ---- ears: springy; perk up when startled, flop out when happy, blown back in the air ----
+    for (let i = 0; i < 2; i++) {
+      const s = i ? 1 : -1, e = f.ears[i];
+      let tgt = Math.sin(f.t * 1.3 + s) * .04;
+      if (m === 'oh') tgt = s * .32;
+      else if (m === 'happy') tgt = -s * .2 + Math.sin(f.t * 18 + s) * .18;
+      else if (m === 'cheeky') tgt = Math.sin(f.t * 14 + s * 2) * .25;
+      else if (opts.sleepy) tgt = -s * .45;
+      e.v += (-(e.a - tgt) * 110 - e.v * 8 - (_acc.x * s * .0006 + _acc.y * .0009) * f.r * 10) * dt;
+      e.a = clamp(e.a + e.v * dt, -.9, .9);
+      e.b += ((opts.air || opts.flail ? .45 : 0) - e.b) * Math.min(1, dt * 8);
+    }
+    f.earU.set(f.ears[0].a, f.ears[1].a, f.ears[0].b, f.ears[1].b);
     poseInk(f);
   }
 
