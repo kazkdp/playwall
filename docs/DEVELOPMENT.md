@@ -175,3 +175,6 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Resistance: the rope follows a fraction of the hand (control/display ratio below 1, the known pseudo-haptic weight trick) and visibly slides through the fist, plus telegraphed short yanks; no force feedback exists for hands. Custom because IWSDK 1.2.0 has no rope or joints.
 - Stencil: the creature inside uses the portal's own stencil value (`PORTAL_REF(index of the game)`, read-only import from glass-wall.js), so nothing in the play system changed. fluffkin-model.js gained an additive `grip` option (both mittens on one point).
 - Checks: 27/27 unit tests, build. IWER hands run as in NEXT.md: rounds, yanks, pop, tumble, dizzy, helpers and party all ran; no page errors. Not a headset test.
+
+## Tug-o-War retired
+- Kas (21:10, after testing round 2 on Quest): not fun, retire it. Removed `src/games/tug.js` and its entry in `src/games/index.js`; the other portals move up one slot. The additive `grip` option in fluffkin-model.js stays (unused, harmless). Save point: branch `claude/backup-before-retire-tug`.
