@@ -128,14 +128,14 @@ export function wallOutline(width, height) {
 // system; the SDK grabs an invisible proxy (see play-system.js).
 export function pullRing() {
   const group = new Group();
-  const socket = new Mesh(new CylinderGeometry(.03, .034, .03, 32).rotateX(Math.PI / 2).translate(0, 0, .015),
+  const socket = new Mesh(new CylinderGeometry(.036, .041, .034, 32).rotateX(Math.PI / 2).translate(0, 0, .017),
     new MeshPhysicalMaterial({ color: CREAM, roughness: .75, sheen: .5, sheenRoughness: .7, sheenColor: 0xffffff }));
-  const cord = new Mesh(new CylinderGeometry(.0045, .0045, 1, 10).rotateX(Math.PI / 2).translate(0, 0, .5),
+  const cord = new Mesh(new CylinderGeometry(.0055, .0055, 1, 10).rotateX(Math.PI / 2).translate(0, 0, .5),
     new MeshStandardMaterial({ color: 0xffb74d, roughness: .5, emissive: 0xff8a1a, emissiveIntensity: 0 }));
   const ringMat = new MeshPhysicalMaterial({ color: 0xffc46b, roughness: .55, sheen: .4, sheenColor: 0xffffff, emissive: 0xff8a1a, emissiveIntensity: 0 });
-  const ring = new Mesh(new TorusGeometry(.032, .011, 16, 40), ringMat);
-  const knob = new Mesh(new SphereGeometry(.012, 16, 12), ringMat); knob.position.y = -.032; ring.add(knob);
-  const glow = new Mesh(new TorusGeometry(.032, .02, 8, 32), glowMat(0xffb74d, 0));
+  const ring = new Mesh(new TorusGeometry(.04, .0135, 16, 44), ringMat);
+  const knob = new Mesh(new SphereGeometry(.015, 16, 12), ringMat); knob.position.y = -.04; ring.add(knob);
+  const glow = new Mesh(new TorusGeometry(.04, .024, 8, 32), glowMat(0xffb74d, 0));
   ring.add(glow);
   group.add(socket, cord, ring);
   return { group, socket, cord, ring, ringMat, glow };

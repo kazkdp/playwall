@@ -30,9 +30,13 @@ import { GAMES } from '../games/index.js';
 
 const FACE_Z = .018;          // where games are drawn, just in front of the wall plane
 const H = Math.sqrt(3) / 2;
-const RING_REST = .045;       // ring sits this far in front of its socket
-const PULL_GO = .12;          // pull this far (m) to go home
-const PULL_MAX = .16;         // the cord stretches no further
+const RING_REST = .055;       // ring sits this far in front of its socket
+const PULL_GO = .24;          // pull this far (m) to go home (doubled after the Quest test)
+const PULL_MAX = .30;         // the cord stretches no further
+const PULL_TICK = .04;        // a click and a buzz every 4 cm of pull
+const GRAB_R = .15;           // invisible grab sphere around the ring: the SDK's grab
+                              // sphere (7 cm round the hand) only has to touch it
+const RING_KEEP = .22;        // hands this close to the ring belong to it, not the game
 const LAUNCH_END = .95;       // seconds for a game to open
 const smooth = x => { x = clamp01(x); return x * x * x * (x * (x * 6 - 15) + 10); };
 
@@ -152,7 +156,7 @@ export class PlaySystem extends createSystem({
   // grab proxy (world space) that the SDK moves while it is held.
   makeRing() {
     const parts = pullRing(); parts.group.visible = false; this.root.add(parts.group);
-    const proxy = new Mesh(new SphereGeometry(.05, 12, 8), new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+    const proxy = new Mesh(new SphereGeometry(GRAB_R, 16, 12), new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
     const entity = this.world.createTransformEntity(proxy, { persistent: true })
       .addComponent(OneHandGrabbable, { translate: true, rotate: false }).addComponent(RayInteractable);
     proxy.position.set(0, -100, 0);
@@ -321,8 +325,8 @@ export class PlaySystem extends createSystem({
       const v = held.sub(rest); pull = Math.min(PULL_MAX, v.length());
       if (v.lengthSq() > 1e-8) v.setLength(pull);
       R.pos.set(0, 0, RING_REST).add(v); R.vel.set(0, 0, 0);
-      const ticks = Math.floor(pull / .02);
-      if (ticks > R.tick) { sfx.tone({ type: 'square', f: 300 + ticks * 90, d: .025, peak: .03 }); this.buzz(.15 + ticks * .06, 12, rest); }
+      const ticks = Math.floor(pull / PULL_TICK);
+      if (ticks > R.tick) { sfx.tone({ type: 'square', f: 300 + ticks * 90, d: .025, peak: .03 }); this.buzz(.15 + ticks * .06, 14, rest); }
       R.tick = ticks;
       if (pull >= PULL_GO) {
         R.fired = true; R.tick = 0;
@@ -343,8 +347,8 @@ export class PlaySystem extends createSystem({
     R.pull = pull;
     // Dim until a hand is near; glow brighter as the cord stretches.
     const ringLocal = new Vector3(sock.x, sock.y, FACE_Z).add(R.pos);
-    const near = grabbed || this.hands.some(h => Math.hypot(h.x - ringLocal.x, h.y - ringLocal.y, h.z + FACE_Z - ringLocal.z) < .22)
-      || this.touches.some(t => Math.hypot(t.x - ringLocal.x, t.y - ringLocal.y, t.d + FACE_Z - ringLocal.z) < .22);
+    const near = grabbed || this.hands.some(h => Math.hypot(h.x - ringLocal.x, h.y - ringLocal.y, h.z + FACE_Z - ringLocal.z) < .26)
+      || this.touches.some(t => Math.hypot(t.x - ringLocal.x, t.y - ringLocal.y, t.d + FACE_Z - ringLocal.z) < .26);
     R.near += ((near ? 1 : 0) - R.near) * Math.min(1, dt * 8);
     const stretch = clamp01(pull / PULL_GO);
     P.ring.position.copy(R.pos);
@@ -403,7 +407,7 @@ export class PlaySystem extends createSystem({
     this.updateRing(dt, width, height, panel.position.y);
     if (this.phase === 'playing' && this.current) {
       // Hands at the ring belong to the ring, never to the game.
-      const s = this.ring.parts.group.position, away = (x, y) => Math.hypot(x - s.x, y - s.y) > .14;
+      const s = this.ring.parts.group.position, away = (x, y) => Math.hypot(x - s.x, y - s.y) > RING_KEEP;
       this.current.inst.update(dt, this.time, this.touches.filter(t => away(t.x, t.y)), this.hands.filter(h => away(h.x, h.y)));
       this.current.fx.update(dt);
     }
