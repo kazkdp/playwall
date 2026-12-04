@@ -168,6 +168,8 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Kas (19:36): liked combo streaks and the rare big one that splits; the hit animation should be better (First Encounters as reference); start slow and bring more out later; the glove is the wall thread's (passed on). Asked whether they should still be called Fluffkins (decision card posted).
 - Checks: 27/27 tests and build pass. IWER: 0 out at start, 3 after 6 s; three quick catches made a x3 streak (count 3), which ended after 3.5 s; a forced big one split into three (4 -> 7 out); no page errors. Not a headset test.
 
+## Renamed to Flumpkins
+- Kas chose "Flumpkins" (19:56). Title is now Flumpkin Catch; comments say Flumpkin. File names, function names, the game id `fluff` and the best-count key are unchanged on purpose.
 ## Tug-o-War round 2 — the other side pulls back
 - Kas on Quest (19:26) after step 1: rope too thin (a string), let-go point stuck in the air, should poke out of the portal like the pull-string and drop when let go; slow the rope when the other side pulls; colours and creatures; two-handed pulling must not hit a limit. Kas asked to build the rest of the mechanics.
 - Resistance: the rope follows a fraction of the hand (control/display ratio below 1, the known pseudo-haptic weight trick) and visibly slides through the fist, plus telegraphed short yanks; no force feedback exists for hands. Custom because IWSDK 1.2.0 has no rope or joints.

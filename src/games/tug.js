@@ -3,7 +3,7 @@
 //
 // A thick braided rope sticks out of the game's portal like the pull-ring's
 // cord: a short stub with a fat knot. Something inside the portal holds the
-// other end: a Fluffkin (sometimes a big one, a tiny one, or three in a
+// other end: a Flumpkin (sometimes a big one, a tiny one, or three in a
 // chain), small and far away at first. Grab the rope (fist, pinch, trigger)
 // and pull, hand over hand. The creature pulls back: the rope comes out a
 // little slower than your hand moves and slides through your fist (you see
