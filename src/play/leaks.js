@@ -250,7 +250,8 @@ export function createLeaks(parent, getListener = () => null) {
     // A game is starting: floaters hurry home, whizzers shrink away.
     recall() {
       for (const L of out) {
-        if (L.whiz) { if (L.phase !== 'gone') { L.phase = 'fade'; L.t = 0; L.voice?.fade(); } }
+        // (a whizzer still coming out through the glass has no path yet: it fades where it is)
+        if (L.whiz) { if (L.phase !== 'gone') { if (!L.path) { L.path = [0, 1, 2, 3].map(() => L.pos.clone()); L.u = 0; L.dur = .3; } L.phase = 'fade'; L.t = 0; L.voice?.fade(); } }
         else if (L.phase === 'fly' || L.phase === 'out') { L.phase = 'home'; L.speed *= 2.5; L.turn *= 2; }
       }
     },

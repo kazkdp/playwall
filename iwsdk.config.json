@@ -44,7 +44,7 @@
       "grabbing": {
         "useHandPinchForGrab": true
       },
-      "physics": false,
+      "physics": true,
       "sceneUnderstanding": {
         "showWireFrame": false
       }
