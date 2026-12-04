@@ -249,7 +249,7 @@ export class PlaySystem extends createSystem({
       const adapter = this.input?.xr?.visualAdapters?.[side]?.value;
       const tracked = source && (!adapter?.visual || adapter.visual.model?.visible !== false);
       if (!tracked) { this.last[side] = null; this.lastGrip[side] = null; continue; }
-      // A game can draw its own tool in place of the controllers (Fluffkin's
+      // A game can draw its own tool in place of the controllers (Flumpkin's
       // bubble gun): it sets `hidesControllers` and the SDK controller model's
       // meshes are hidden (the model itself stays visible, so tracking still reads).
       if (!source.hand) this.skinController(adapter, !!this.current?.inst?.hidesControllers);
@@ -508,7 +508,7 @@ export class PlaySystem extends createSystem({
     if (W.room) {
       this.glass.setFade(1 - smooth((t - POP) / .6));
       // Its preview toys leave the portal: the game's own creatures take over
-      // (Kas saw the preview Fluffkin stay behind in the portal).
+      // (Kas saw the preview Flumpkin stay behind in the portal).
       if (!this.current && t > POP + .05) { this.createGame(L.game, width, height); if (L.inside) L.inside.visible = false; }
       if (this.current) { this.current.fx.update(dt); this.current.inst.update(dt, this.time, [], []); }
       if (t > POP + .7) this.toPlaying();
