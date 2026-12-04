@@ -4,14 +4,19 @@
 // in the middle; each game is a neon hex portal in the glass that looks into
 // that game's little world behind the glass; continuous neon conduits wire
 // every portal into the reactor. Visuals: glass-wall.js.
-// Opening a game (about 2.3 s, Kas asked for a slower, readable launch): the
-// reactor charges (a band of light rises from its core to its opening), an
-// energy wave runs along the conduits to the chosen portal and wraps round
-// its tube, the portal flares, its world rushes up to the glass, the other
-// portals close like irises, and the game blooms out of the portal through a
-// hex window that grows until it fills the wall. Going home reverses it: the
-// game shrinks into its portal, the energy drains back along the conduits
-// into the reactor's core, and the other portals open again.
+// Choosing: a portal you reach for glows in its game's colour and its world
+// rises to meet your finger.
+// Opening a game (0.14, one motion of about 2 s; Kas found the 0.12 launch
+// "layered and fake" and wants the wall to feel alive and the games
+// connected): the portal dips under your finger and takes its game's
+// colour; the reactor beats and sends the energy down the conduits to it;
+// every other world is pulled across the glass into it (each lands with a
+// spark and a note); the portal lifts out of the glass towards you as a
+// glowing hex box, its world surging up to the front; then it pops and the
+// game unfolds across the wall from it as a honeycomb of hex tiles swinging
+// open. Going home folds the tiles back into the portal, the box sinks into
+// the glass, the other worlds spring back out to their places and the
+// reactor beats again.
 // Room games (a game with room: true) do not use the wall window: the glass
 // fades away, only their portal stays open, and the game builds whatever it
 // needs in the room (creatures coming out of the portal, a jar). See
@@ -29,23 +34,22 @@
 // is an IWSDK OneHandGrabbable proxy. Games read fingertips from the SDK's
 // own XROrigin.indexTipSpaces, converted into wall coordinates here; the eye
 // is the SDK's XROrigin.head.
-// Custom on purpose: the portals and the growing window are stencil masks
+// Custom on purpose: the portals and the honeycomb are stencil masks
 // (three.js material stencil settings, enabled by world.render.stencil in
 // iwsdk.config.json); the SDK has no reveal or portal component.
 import {
   createSystem, PokeInteractable, RayInteractable, OneHandGrabbable, Grabbed, Hovered, Pressed,
-  Group, Mesh, Shape, Path, ShapeGeometry, SphereGeometry, MeshBasicMaterial, Matrix4, Vector3,
-  AdditiveBlending, AlwaysStencilFunc, EqualStencilFunc, ReplaceStencilOp, KeepStencilOp,
+  Group, Mesh, SphereGeometry, MeshBasicMaterial, Matrix4, Vector3, Color,
+  EqualStencilFunc, KeepStencilOp,
 } from '@iwsdk/core';
-import { glassPane, reactor, portal, emptySlot, conduit, chargePath, neonHex, wallOutline, pullRing, NEON, NEON_GLOW, SPARK, PORTAL_REF, WINDOW_REF, TONES } from './glass-wall.js';
+import { glassPane, reactor, portal, emptySlot, conduit, chargePath, neonHex, liftFrame, honeycomb, wallOutline, pullRing, NEON, NEON_GLOW, PORTAL_REF, WINDOW_REF, TONES } from './glass-wall.js';
 import { createLeaks, LEAK_OF } from './leaks.js';
 import { Wall } from '../wall/wall-state.js';
 import { glassLayout, ringSocket } from '../wall/hex-layout.js';
-import { createFx, disposeTree, sfx, clamp01, easeOutBack, PENTA, hexPlate, roundHex } from '../games/kit.js';
+import { createFx, disposeTree, sfx, clamp01, easeOutBack, PENTA } from '../games/kit.js';
 import { GAMES } from '../games/index.js';
 
 const FACE_Z = .018;          // where games are drawn, just in front of the glass
-const H = Math.sqrt(3) / 2;
 const RING_REST = .055;       // ring sits this far in front of its socket
 const PULL_GO = .24;          // pull this far (m) to go home (doubled after the Quest test)
 const PULL_MAX = .30;         // the cord stretches no further
@@ -57,9 +61,13 @@ const RING_KEEP = .22;        // hands this close to the ring belong to it, not 
 // with ?glass=smoke or ?glass=clear in the address.
 const GLASS_TONE = 'smoke';
 const SHADE = { dark: 0, smoke: .55, clear: .65 }; // dark band under the tubes on light glass
-// Launch timing (s): the reactor charges, then the wave runs CONDUIT_T per
-// conduit and wraps round the portal in WRAP_T.
-const CHARGE_T = .7, CONDUIT_T = .35, WRAP_T = .4;
+// Launch timing (s), see the top of the file.
+const LIFT = .09;                 // how far the chosen portal comes out of the glass (m)
+const LIFT_AT = .5, LIFT_T = .45; // when it starts to come out, and for how long
+const POP = 1.0;                  // it pops and the game starts to unfold
+const FILL_T = .55, TILE_T = .34; // the honeycomb reaches the far corner FILL_T after the pop; one tile swings open in TILE_T
+const CLOSE_T = .4, TILE_C = .22; // going home: the fold-back wave, and one tile folding up
+const NEON_C = new Color(NEON), GLOW_C = new Color(NEON_GLOW);
 // Eye level: how far content behind the glass may stay off your line of
 // sight, as a slope (shift per metre of depth). Small head moves keep nearly
 // all their parallax; steep looks (a low portal on a big wall) are mostly
@@ -71,6 +79,7 @@ const LEAN_KEEP = .4;
 const BEAT = 4.5, BEAT_NEAR = 1.6;
 const LEAK_FIRST = 6, LEAK_GAP = [18, 35]; // seconds before the first leak, and between leaks
 const smooth = x => { x = clamp01(x); return x * x * x * (x * (x * 6 - 15) + 10); };
+const easeInBack = x => { x = clamp01(x); return x * x * (2.70158 * x - 1.70158); }; // a little back first, then faster and faster
 const bump = (t, at, w) => Math.max(0, 1 - Math.abs(t - at) / w);
 // Where the wave's front is, t s after it left the reactor: it speeds up
 // along the conduits, then runs round the portal's tube.
@@ -94,7 +103,10 @@ export class PlaySystem extends createSystem({
     this.portals = [];        // game portals: {entity, volume, mask, world, neon, live, game, cell, ...}
     this.conduits = [];       // the neon wiring, one per portal (see glassLayout wires)
     this.paths = [];          // per portal: the energy wave's way from the reactor
-    this.wave = null;         // the launch/return wave {P, lineT, wrapT, end, room}
+    this.wave = null;         // the launch's energy wave {P, lineT, wrapT, room}
+    this.comb = null;         // the honeycomb a wall game unfolds through
+    this.lift = null;         // the glowing box edges of the lifted portal
+    this.others = []; this.dmax = 1; // what gets pulled into the opened portal
     this.empties = [];        // empty glass-wire slots
     this.frame = null;        // outline of the wall the adult set
     this.touching = new Set(); // empties (and the reactor) a fingertip is in, for the boop
@@ -109,7 +121,6 @@ export class PlaySystem extends createSystem({
     this.ripples = [];                     // neon hex ripples on the glass
     this.onGlass = new Set();              // fingertips touching bare glass
     if (import.meta.env.DEV) window.__leak = id => { const i = this.portals.findIndex(p => p.game.id === id); this.leakT = 0; this.forceLeak = i >= 0 ? i : null; };
-    this.win = this.makeWindow();
     this.ring = this.makeRing();
     this.current = null;      // running game {def, group, fx, inst}
     this.phase = 'menu';      // menu | launch | playing | return
@@ -125,7 +136,8 @@ export class PlaySystem extends createSystem({
       outlines: this.empties.map(o => o.root.getWorldPosition(new Vector3()).toArray()),
       reactor: this.reactor ? { position: this.reactor.group.getWorldPosition(new Vector3()).toArray(), r: this.reactor.cell.r, k: this.reactor.k } : null,
       ring: { position: this.ring.proxy.position.toArray(), visible: this.ring.parts.group.visible, pull: this.ring.pull, grabbed: this.ring.entity.hasComponent(Grabbed) },
-      window: { visible: this.win.mask.visible, r: this.win.r },
+      comb: this.comb ? { tiles: this.comb.tiles.length, open: this.comb.tiles.filter(q => q.e > .99).length } : null,
+      lifted: this.launch && this.phase !== 'menu' ? this.launch.lz ?? 0 : 0,
       boops: this.boops, state: this.current?.inst?.state ?? null, touches: this.touches, hands: this.hands,
     });
     // Dev only: world position of the first thing to hit in the running game.
@@ -159,7 +171,9 @@ export class PlaySystem extends createSystem({
       const p = portal(slot, GAMES[i], PORTAL_REF(i), { shade });
       p.world.matrixAutoUpdate = false;
       const entity = this.world.createTransformEntity(p.volume, { parent: this.honeyEntity, persistent: true }).addComponent(PokeInteractable).addComponent(RayInteractable);
-      return { ...p, i, entity, cell: slot, wasPressed: true, k: 1, delay: 0, hover: 0, flare: 0, glint: 0, zoom: 0, sx: 0, sy: 0 };
+      const color = new Color(GAMES[i].color);
+      return { ...p, i, entity, cell: slot, wasPressed: true, k: 1, hover: 0, flare: 0, glint: 0, zoom: 0, sx: 0, sy: 0,
+        px: slot.x, py: slot.y, lz: 0, rs: 1, tint: 0, color, tintC: color };
     });
     // Each portal's energy path: along its chain of conduits from the
     // reactor (round the tube of any portal it passes), then round its own tube.
@@ -175,7 +189,7 @@ export class PlaySystem extends createSystem({
       const path = chargePath(steps, { tint: GAMES[i].color }); path.group.visible = false; this.art.add(path.group);
       return Object.assign(path, { chain, hops: chain.length, run: -1 });
     });
-    this.empties = L.empties.map(slot => { const o = emptySlot(slot, { shade }); this.art.add(o.root); return { ...o, cell: slot, k: 1, delay: 0, wobble: 0, wobbleT: 0 }; });
+    this.empties = L.empties.map(slot => { const o = emptySlot(slot, { shade }); this.art.add(o.root); return { ...o, cell: slot, k: 1, wobble: 0, wobbleT: 0, px: slot.x, py: slot.y }; });
     this.idleT = 0; this.idleNext = 0;
     this.leaks.stop(); this.leakPending = null; this.leakT = LEAK_FIRST;
     for (const r of this.ripples) { this.root.remove(r.group); disposeTree(r.group); }
@@ -188,35 +202,7 @@ export class PlaySystem extends createSystem({
     return TONES.includes(dev) ? dev : this.toneParam ?? GLASS_TONE;
   }
 
-  // The growing window: a hex stencil mask the running game is drawn through,
-  // plus a glowing rim on its edge.
-  makeWindow() {
-    const mask = hexPlate(1, new MeshBasicMaterial({
-      colorWrite: false, depthWrite: false, depthTest: false,
-      stencilWrite: true, stencilRef: WINDOW_REF, stencilFunc: AlwaysStencilFunc,
-      stencilFail: ReplaceStencilOp, stencilZFail: ReplaceStencilOp, stencilZPass: ReplaceStencilOp,
-    }));
-    mask.renderOrder = -90; mask.visible = false; mask.position.z = -.003; this.stage.add(mask);
-    const rim = new Mesh(new ShapeGeometry(new Shape()), new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
-    rim.position.z = .03; rim.visible = false; this.stage.add(rim);
-    return { mask, rim, r: 0, rimR: -1 };
-  }
-  // Window of radius r centred at (x, y); the rim keeps a fixed thickness.
-  setWindow(x, y, r, rimOpacity, color = 0xffffff) {
-    const w = this.win;
-    // The rim fades as the window reaches the wall's edges, so it never floats outside the wall.
-    const edge = Math.min(this.wallW ?? 1, this.wallH ?? 1) / 2;
-    rimOpacity *= 1 - clamp01((r - edge * .8) / (edge * .5));
-    w.mask.visible = r > .001; w.r = r;
-    w.mask.position.x = x; w.mask.position.y = y; w.mask.scale.set(Math.max(.001, r), Math.max(.001, r), 1);
-    w.rim.visible = r > .001 && rimOpacity > .01;
-    if (w.rim.visible && Math.abs(w.rimR - r) > .002) {
-      const sh = roundHex(new Shape(), r + .007); sh.holes.push(roundHex(new Path(), Math.max(.001, r - .005)));
-      w.rim.geometry.dispose(); w.rim.geometry = new ShapeGeometry(sh, 6); w.rimR = r;
-    }
-    w.rim.position.x = x; w.rim.position.y = y; w.rim.material.opacity = rimOpacity; w.rim.material.color.set(color);
-  }
-  // Draw (or stop drawing) everything in a game only inside the window.
+  // Draw (or stop drawing) everything in a game only inside the honeycomb.
   clipToWindow(group, on) {
     group.traverse(o => {
       for (const m of [].concat(o.material || [])) {
@@ -227,16 +213,6 @@ export class PlaySystem extends createSystem({
       }
     });
   }
-  // Radius of a flat-top hex at (cx, cy) that covers the whole wall.
-  coverRadius(cx, cy, w, h) {
-    let r = 0;
-    for (const [x, y] of [[-w / 2, -h / 2], [w / 2, -h / 2], [-w / 2, h / 2], [w / 2, h / 2]]) {
-      const dx = Math.abs(x - cx), dy = Math.abs(y - cy);
-      r = Math.max(r, dy / H, (dx * H + dy * .5) / H);
-    }
-    return r * 1.08; // rounded corners
-  }
-
   // The pull-ring: visible parts in wall space, and an invisible, top-level
   // grab proxy (world space) that the SDK moves while it is held.
   makeRing() {
@@ -276,22 +252,94 @@ export class PlaySystem extends createSystem({
     }
   }
 
+  // Opening a game: see the top of the file.
   startGame(p) {
-    const P = this.paths[p.i], room = !!p.game.room;
-    const lineT = CONDUIT_T * P.hops, end = CHARGE_T + lineT + WRAP_T;
-    this.wave = { P, lineT, wrapT: WRAP_T, end, room, front: -1 };
+    const P = this.paths[p.i], room = !!p.game.room, R = this.reactor;
+    this.clearLaunch();
+    this.wave = { P, lineT: .13 * P.hops, wrapT: .22, room, front: -1 };
     P.run = -1;
-    // A tick for the touch, a hum rising while the reactor charges, a rush
-    // while the wave runs, a chime when it wraps round the portal.
-    sfx.tone({ type: 'triangle', f: 880, d: .05, peak: .06 });
-    sfx.tone({ type: 'sine', f: 98, f2: 392, a: .08, d: CHARGE_T, peak: .06 });
-    sfx.noise({ type: 'bandpass', f: 300, f2: 1600, a: .35, d: .4, peak: .025, q: 2 });
-    sfx.noise({ type: 'bandpass', at: CHARGE_T, f: 900, f2: 3600, a: .04, d: lineT + .1, peak: .045, q: 3 });
-    sfx.tone({ type: 'sine', at: CHARGE_T, f: 392, f2: 784, d: lineT, peak: .035 });
-    sfx.tone({ type: 'triangle', at: end - .05, f: 523.25, d: .14, peak: .11 }); sfx.tone({ type: 'triangle', at: end + .03, f: 783.99, d: .26, peak: .11 });
-    this.launch = p; this.phase = 'launch'; this.phaseT = 0; this.burstDone = false;
+    this.launch = p; this.phase = 'launch'; this.phaseT = 0; this.popDone = false; this.arrived = 0;
     this.leaks.recall(); this.leakPending = null;
-    this.setDelays(p.cell);
+    R.beat = 0; R.flare = .5;
+    // Everything else is pulled into the chosen portal: a little at random,
+    // the far ones taking longer.
+    this.setPull(p);
+    for (const o of this.others) { o.go = .06 + .14 * Math.random(); o.dur = .3 + .28 * o.d / this.dmax; o.u = 0; }
+    p.mask.renderOrder = -85; // drawn over the honeycomb while it is lifted
+    this.lift = liftFrame(p.cell.r); this.lift.group.position.set(p.cell.x, p.cell.y, 0); this.root.add(this.lift.group);
+    // A tick and a soft double thump for the press and the heartbeat, a rush
+    // as the worlds pull in (each lands with a note, see arrive), a swell as
+    // the box comes out, a pop and a chord, then a shimmer as it unfolds.
+    sfx.tone({ type: 'triangle', f: 880, d: .05, peak: .06 });
+    sfx.tone({ type: 'sine', f: 110, f2: 55, d: .3, peak: .09 }); sfx.tone({ type: 'sine', at: .26, f: 98, f2: 49, d: .25, peak: .05 });
+    sfx.noise({ type: 'bandpass', at: .08, f: 2400, f2: 500, a: .2, d: .45, peak: .03, q: 2 });
+    sfx.tone({ type: 'sine', at: LIFT_AT, f: 196, f2: 392, a: .3, d: LIFT_T + .05, peak: .05 });
+    sfx.noise({ type: 'bandpass', at: LIFT_AT, f: 500, f2: 2600, a: .35, d: LIFT_T, peak: .03, q: 3 });
+    sfx.tone({ type: 'sine', at: POP, f: 330, f2: 82, d: .3, peak: .1 });
+    [523.25, 659.25, 783.99].forEach((f, k) => sfx.tone({ type: 'triangle', at: POP + k * .05, f, d: .35, peak: .07 }));
+    if (!room) sfx.noise({ type: 'highpass', at: POP + .05, f: 3000, f2: 7000, a: .1, d: FILL_T + .2, peak: .018 });
+  }
+  // Everything that is pulled into (and later springs back out of) portal p.
+  setPull(p) {
+    this.others = [...this.portals.filter(q => q !== p), ...this.empties];
+    this.dmax = 1e-3;
+    for (const o of this.others) { o.d = Math.hypot(o.cell.x - p.cell.x, o.cell.y - p.cell.y); this.dmax = Math.max(this.dmax, o.d); }
+  }
+  // A world landing in the opened portal: a flash, a spark in its colour and a note.
+  arrive(o) {
+    const L = this.launch;
+    L.glint = Math.min(1.2, L.glint + .35);
+    if (!o.game) return;
+    this.arrived++;
+    this.fx.burst(new Vector3(L.cell.x, L.cell.y, .02), { n: 5, colors: [o.game.color, 0xffffff], tex: 'dot', speed: .12, grav: 0, life: .4, size: .007 });
+    sfx.tone({ type: 'triangle', f: PENTA[Math.min(PENTA.length - 1, this.arrived - 1)], d: .1, peak: .022 });
+  }
+  // Remove the launch's own pieces: the honeycomb and the box edges.
+  dropComb() {
+    if (!this.comb) return;
+    this.stage.remove(this.comb.group); this.comb.group.traverse(o => o.isInstancedMesh && o.dispose()); disposeTree(this.comb.group); this.comb = null;
+  }
+  clearLaunch() {
+    this.dropComb();
+    if (this.lift) { this.root.remove(this.lift.group); disposeTree(this.lift.group); this.lift = null; }
+  }
+  // The honeycomb over the wall, centred on the opened portal.
+  makeComb(width, height) {
+    const L = this.launch;
+    this.dropComb();
+    this.comb = honeycomb(width, height, L.cell.x, L.cell.y, Math.min(.1, Math.max(.06, L.cell.r * .75)), L.game.color);
+    this.stage.add(this.comb.group);
+  }
+  // Tiles swing open outwards from the portal (or fold back in towards it
+  // when going home); tt: time since the wave started. True when it is done.
+  unfold(tt, closing) {
+    const C = this.comb, speed = Math.max(1.2, C.dmax / (closing ? CLOSE_T : FILL_T)), T = closing ? TILE_C : TILE_T;
+    C.tiles.forEach((q, i) => {
+      const s = (tt - (closing ? C.dmax - q.d : q.d) / speed) / T;
+      const e = closing ? 1 - smooth(s) : s <= 0 ? 0 : easeOutBack(s);
+      // The rim flashes as a tile lands (or as it starts to fold up), so a
+      // thin band of light runs across the wall with the wave.
+      const rim = .7 * (closing ? bump(s, .2, .3) : bump(s, .4, .35));
+      C.set(i, e, rim);
+    });
+    C.commit();
+    return tt > C.dmax / speed + T + .05;
+  }
+  // The launch is over: the game has the wall (or the room).
+  toPlaying() {
+    if (this.current && !this.current.room) this.clipToWindow(this.current.group, false);
+    this.clearLaunch();
+    const L = this.launch; L.mask.renderOrder = -100; L.lz = 0; L.rs = 1;
+    if (this.wave) this.wave.P.group.visible = false;
+    this.phase = 'playing'; this.phaseT = 0; this.ring.ready = false;
+  }
+  // Back in the hub; the wall's heart beats at once.
+  toMenu() {
+    this.clearLaunch();
+    for (const p of this.portals) p.mask.renderOrder = -100;
+    if (this.wave) this.wave.P.group.visible = false;
+    this.wave = null; this.phase = 'menu'; this.phaseT = 0; this.idleT = 1e3;
+    this.glass?.setFade(1);
   }
   // A game gets {PW, PH, group, fx}; a room game (def.room) also gets room:
   // {portal: {x, y, r}, glassZ}: its portal in the game group's coordinates
@@ -310,109 +358,145 @@ export class PlaySystem extends createSystem({
     this.stage.remove(this.current.group); disposeTree(this.current.group);
     this.current = null;
   }
+  // Going home: the reverse of the launch. A room game has no honeycomb to
+  // fold back, so its clock starts later.
   goHome() {
-    sfx.noise({ type: 'bandpass', f: 2600, f2: 300, a: .02, d: .45, peak: .06, q: 1.4 });
-    const W = this.wave;
-    if (W) {
-      W.back = { lineT: .3 * W.P.hops, wrapT: .3 }; W.back.end = .45 + W.back.wrapT + W.back.lineT;
-      sfx.noise({ type: 'bandpass', at: .45, f: 3200, f2: 600, a: .04, d: W.back.wrapT + W.back.lineT, peak: .04, q: 3 });
-      sfx.tone({ type: 'sine', at: W.back.end, f: 392, f2: 98, d: .55, peak: .06 });
+    const L = this.launch, room = !!this.current?.room, skip = room ? CLOSE_T + TILE_C : 0;
+    this.phase = 'return'; this.phaseT = skip; this.popDone = false; this.outN = 0;
+    if (this.wave) this.wave.P.group.visible = false;
+    if (L) {
+      this.setPull(L);
+      for (const o of this.others) { o.back = .85 + .3 * o.d / this.dmax + .05 * Math.random(); o.out = false; }
+      L.mask.renderOrder = -85;
+      this.clearLaunch();
+      if (!room) {
+        this.lift = liftFrame(L.cell.r); this.lift.group.position.set(L.cell.x, L.cell.y, 0); this.root.add(this.lift.group);
+        if (this.current) { this.makeComb(this.wallW, this.wallH); this.unfold(1e3, false); }
+      }
     }
-    this.phase = 'return'; this.phaseT = 0; this.popDone = false;
-    if (this.launch) this.launch.k = 1;
-    this.setDelays(this.launch?.cell ?? { x: 0, y: 0 });
-  }
-  // Ripple: each portal and empty slot waits by its distance from the opened one.
-  setDelays(from) {
-    let max = 0;
-    for (const p of [...this.portals, ...this.empties]) { p.delay = Math.hypot(p.cell.x - from.x, p.cell.y - from.y) * .35; max = Math.max(max, p.delay); }
-    this.maxDelay = max;
+    const at = x => Math.max(0, x - skip);
+    sfx.noise({ type: 'bandpass', f: 2600, f2: 300, a: .02, d: .45, peak: .05, q: 1.4 });
+    if (!room) sfx.tone({ type: 'triangle', at: CLOSE_T + TILE_C, f: 783.99, d: .1, peak: .09 });
+    sfx.tone({ type: 'sine', at: at(.7), f: 392, f2: 196, d: .45, peak: .05 });
+    sfx.tone({ type: 'sine', at: at(1.45), f: 110, f2: 55, d: .3, peak: .08 });
   }
 
   animate(dt, width, height) {
-    const t = this.phaseT, L = this.launch, md = this.maxDelay ?? 0, R = this.reactor, W = this.wave, P = W?.P;
-    const others = [...this.portals, ...this.empties].filter(p => p !== L);
-    const cx = L?.cell.x ?? 0, cy = L?.cell.y ?? 0, r0 = (L?.cell.r ?? .1) * .5, r1 = this.coverRadius(cx, cy, width, height);
+    const L = this.launch, R = this.reactor, W = this.wave;
     for (const p of this.portals) p.flare = 0;
     R.rise = null;
-    if (this.phase === 'launch') {
-      const A = W.end, lineEnd = CHARGE_T + W.lineT;
-      // 1. The reactor charges: a band of light rises from the core to the opening.
-      if (t < CHARGE_T + .05) R.rise = 1 - smooth((t - .05) / (CHARGE_T - .1));
-      R.flare = (t < CHARGE_T ? .35 * smooth(t / CHARGE_T) : 0) + bump(t, CHARGE_T, .22);
-      // 2. The wave runs along the conduits and wraps round the portal's tube.
-      W.front = t < CHARGE_T ? -1 : waveFront(P, t - CHARGE_T, W.lineT, W.wrapT);
-      const pk = 1 - smooth((t - A - .3) / .35);
-      P.update(W.front, 'fill', pk, t < lineEnd ? 1 : 0);
-      // 3. The portal flares, its world rushes up to the glass, everything else closes.
-      L.flare = .5 * bump(t, .06, .12) + 1.3 * bump(t, A, .25);
-      if (!this.burstDone && t > A) { this.burstDone = true; L.glint = 1; this.fx.burst(new Vector3(cx, cy, .03), { n: 18, colors: [NEON_GLOW, 0xffffff, SPARK], tex: 'dot', speed: .3, grav: .05, life: .7, size: .009 }); }
-      L.zoom = smooth((t - A + .05) / .4);
-      for (const p of others) p.k = 1 - smooth((t - CHARGE_T - p.delay * .4) / .35);
-      this.conduits.forEach((c, j) => { c.k = P.chain.includes(j) ? pk : 1 - smooth((t - CHARGE_T) / .3); });
-      R.k = 1 - smooth((t - A - .1) / .35);
-      const done = t > CHARGE_T + md * .4 + .5;
-      if (W.room) {
-        // 4a. Room game: the glass clears away and the game comes out of the portal.
-        this.glass.setFade(1 - smooth((t - A) / .6));
-        // Its preview toys leave the portal: the game's own creatures take over
-        // (Kas saw the preview Fluffkin stay behind in the portal).
-        if (!this.current && t > A + .1) { this.createGame(L.game, width, height); if (L.inside) L.inside.visible = false; }
-        if (this.current) { this.current.fx.update(dt); this.current.inst.update(dt, this.time, [], []); }
-        if (t > A + .7 && done) { this.phase = 'playing'; this.phaseT = 0; this.ring.ready = false; }
-      } else {
-        // 4b. Wall game: it blooms out of the portal through a growing window.
-        if (!this.current && t > A + .15) this.createGame(L.game, width, height);
-        const g = smooth((t - A - .2) / .8);
-        if (this.current) { this.clipToWindow(this.current.group, true); this.current.fx.update(dt); this.current.inst.update(dt, this.time, [], []); }
-        this.setWindow(cx, cy, this.current ? r0 + (r1 - r0) * g : 0, .9 * (1 - g * g), NEON);
-        if (t > A + 1.05 && done) {
-          this.clipToWindow(this.current.group, false); this.setWindow(0, 0, 0, 0);
-          this.phase = 'playing'; this.phaseT = 0; this.ring.ready = false;
-        }
-      }
-    } else if (this.phase === 'return') {
-      // The game goes back into its portal, the energy drains back along the
-      // conduits into the reactor's core, and the other portals open again.
-      const B = W?.back ?? { lineT: .3, wrapT: .3, end: 1.05 }, D0 = .45;
-      if (this.current?.room) {
-        if (!this.popDone) { this.popDone = true; this.endGame(); if (L?.inside) L.inside.visible = true; this.fx.burst(new Vector3(cx, cy, .05), { n: 16, colors: [NEON_GLOW, 0xffffff, SPARK], tex: 'dot', speed: .25, grav: .02, life: .6, size: .009 }); }
-      } else if (this.current) {
-        const g = 1 - smooth(t / D0);
-        this.clipToWindow(this.current.group, true); this.current.fx.update(dt);
-        this.setWindow(cx, cy, r0 + (r1 - r0) * g, .9 * (1 - g * g), NEON);
-        if (t > D0) { this.endGame(); this.setWindow(0, 0, 0, 0); }
-      }
-      if (W?.room) this.glass.setFade(smooth(t / .6));
-      if (!this.popDone && t > D0) {
-        this.popDone = true;
-        sfx.tone({ type: 'triangle', f: 783.99, d: .1, peak: .1 });
-        this.fx.burst(new Vector3(cx, cy, .03), { n: 12, colors: [NEON_GLOW, 0xffffff], tex: 'dot', speed: .22, grav: .05, life: .55, size: .008 });
-      }
-      if (L) { L.k = 1; L.zoom = 1 - smooth((t - .3) / .45); L.flare = bump(t, D0, .2); }
-      if (P) {
-        const back = t - D0;
-        W.front = back < 0 ? P.length : back < B.wrapT ? P.wrapAt + (P.length - P.wrapAt) * (1 - back / B.wrapT)
-          : P.wrapAt * (1 - Math.pow(clamp01((back - B.wrapT) / B.lineT), .7));
-        P.update(W.front, 'drain', t < B.end + .05 ? 1 : 0, back > B.wrapT ? 1 : 0);
-      }
-      R.k = smooth((t - .3) / .35);
-      if (t >= B.end && t < B.end + .55) R.rise = clamp01((t - B.end) / .5);
-      R.flare = .9 * bump(t, B.end + .5, .25);
-      this.conduits.forEach((c, j) => { c.k = P?.chain.includes(j) ? 1 : smooth((t - B.end) / .4); });
-      for (const p of others) p.k = easeOutBack((t - B.end - .1 - p.delay * .4) / .4);
-      if (t > B.end + 1 + md * .4) { this.phase = 'menu'; this.phaseT = 0; if (P) P.group.visible = false; this.wave = null; }
-    } else if (this.phase === 'playing') {
+    if (this.phase === 'launch') this.animateLaunch(this.phaseT, dt, width, height);
+    else if (this.phase === 'return') this.animateReturn(this.phaseT, dt);
+    else if (this.phase === 'playing') {
       for (const p of [...this.portals, ...this.empties, ...this.conduits]) p.k = 0;
       R.k = 0;
-      if (W?.room && L) { L.k = 1; L.zoom = 1; }
+      // A room game keeps its portal open in its game's colour.
+      if (W?.room && L) { L.k = 1; L.zoom = 1; L.tint = 1; L.tintC = L.color; L.lz = 0; L.rs = 1; L.px = L.cell.x; L.py = L.cell.y; }
     } else {
+      // The hub: a portal you reach for glows in its colour and its world
+      // rises to meet your finger.
       for (const p of [...this.portals, ...this.empties, ...this.conduits]) p.k = 1;
-      for (const p of this.portals) p.zoom = 0;
+      for (const p of this.portals) {
+        p.px = p.cell.x; p.py = p.cell.y; p.lz = 0; p.rs = 1 + .04 * p.hover;
+        p.zoom = .22 * p.hover; p.tint = .55 * p.hover; p.tintC = p.color;
+      }
+      for (const o of this.empties) { o.px = o.cell.x; o.py = o.cell.y; }
       R.k = 1; R.flare = Math.max(0, R.flare - dt * 1.5);
     }
     this.drawHub(dt);
     this.fx.update(dt);
+  }
+  animateLaunch(t, dt, width, height) {
+    const L = this.launch, R = this.reactor, W = this.wave, P = W.P, cx = L.cell.x, cy = L.cell.y;
+    // 1. The press: the portal dips under the finger, springs back and takes
+    // its game's colour; the reactor beats (R.beat) and the energy runs down
+    // the conduits to it, in the game's colour.
+    W.front = waveFront(P, t, W.lineT, W.wrapT);
+    const pk = 1 - smooth((t - POP) / .3);
+    P.update(W.front, 'fill', pk, t < W.lineT ? 1 : 0);
+    R.k = 1 - smooth((t - .35) / .4);
+    this.conduits.forEach((c, j) => { c.k = P.chain.includes(j) ? pk : 1 - smooth((t - .1) / .3); });
+    // 2. The gather: everything else is pulled across the glass into it.
+    for (const o of this.others) {
+      const u = clamp01((t - o.go) / o.dur), f = easeInBack(u);
+      o.px = o.cell.x + (cx - o.cell.x) * f; o.py = o.cell.y + (cy - o.cell.y) * f;
+      o.k = 1 - u * u;
+      if (o.game) { o.tintC = L.color; o.tint = .9 * u; o.zoom = 0; o.lz = 0; o.rs = 1; }
+      if (u >= 1 && o.u < 1) this.arrive(o);
+      o.u = u;
+    }
+    // 3. The push out: the portal lifts out of the glass as a glowing hex
+    // box, its world surging up to the front. Then it pops: a wall game's
+    // box folds away into the honeycomb; a room game's settles back into
+    // the glass as the room portal while the glass clears away.
+    const up = easeOutBack((t - LIFT_AT) / LIFT_T);
+    const lift = t < POP ? (t < LIFT_AT ? 0 : up) : 1 - smooth((t - POP) / (W.room ? .4 : .25));
+    L.px = cx; L.py = cy;
+    L.lz = LIFT * lift - .012 * Math.exp(-8 * t) * Math.cos(16 * t);
+    L.rs = 1 + .04 * L.hover + .12 * lift;
+    L.k = W.room ? 1 : 1 - smooth((t - POP - .05) / .3);
+    L.tint = Math.max(.55 * L.hover, smooth(t / .25)); L.tintC = L.color;
+    L.zoom = .22 + .78 * smooth((t - LIFT_AT) / (LIFT_T + .1));
+    L.flare = .6 * bump(t, .05, .15) + 1.2 * bump(t, POP, .2);
+    const frameA = smooth((t - LIFT_AT) / .2) * (1 - smooth((t - POP) / (W.room ? .4 : .25)));
+    this.lift?.set(Math.max(0, L.lz), L.cell.r * L.rs, L.color, frameA);
+    if (!this.popDone && t >= POP) {
+      this.popDone = true; L.glint = 1;
+      this.fx.burst(new Vector3(cx, cy, LIFT + .01), { n: 26, colors: [L.game.color, 0xffffff, L.game.color], tex: 'dot', speed: .45, grav: .05, life: .8, size: .01 });
+      if (!W.room) this.makeComb(width, height);
+    }
+    if (W.room) {
+      this.glass.setFade(1 - smooth((t - POP) / .6));
+      // Its preview toys leave the portal: the game's own creatures take over
+      // (Kas saw the preview Fluffkin stay behind in the portal).
+      if (!this.current && t > POP + .05) { this.createGame(L.game, width, height); if (L.inside) L.inside.visible = false; }
+      if (this.current) { this.current.fx.update(dt); this.current.inst.update(dt, this.time, [], []); }
+      if (t > POP + .7) this.toPlaying();
+    } else {
+      // 4. The unfold: the game is drawn only inside the opened tiles.
+      if (!this.current && t > POP - .05) this.createGame(L.game, width, height);
+      if (this.current) { this.clipToWindow(this.current.group, true); this.current.fx.update(dt); this.current.inst.update(dt, this.time, [], []); }
+      if (this.comb && this.unfold(t - POP, false)) this.toPlaying();
+    }
+  }
+  animateReturn(t, dt) {
+    const L = this.launch, R = this.reactor, room = !!this.wave?.room;
+    if (!L) { this.toMenu(); return; }
+    const cx = L.cell.x, cy = L.cell.y, folded = CLOSE_T + TILE_C;
+    // 1. A wall game folds back into its portal, tile by tile.
+    if (this.current && !this.current.room) {
+      this.clipToWindow(this.current.group, true); this.current.fx.update(dt);
+      if (this.comb) this.unfold(t, true);
+    }
+    if (!this.popDone && t >= folded) {
+      this.popDone = true; this.endGame(); this.dropComb();
+      if (L.inside) L.inside.visible = true;
+      this.fx.burst(new Vector3(cx, cy, .04), { n: 14, colors: [L.game.color, 0xffffff], tex: 'dot', speed: .22, grav: .03, life: .55, size: .008 });
+    }
+    // 2. The box rises as the last tiles fold into it, then sinks back into
+    // the glass, and the portal's colour fades back to neon.
+    const down = smooth((t - .7) / .4), lift = room ? 0 : smooth((t - .3) / .3) * (1 - down);
+    L.px = cx; L.py = cy; L.k = room ? 1 : smooth((t - .3) / .2);
+    L.lz = LIFT * lift; L.rs = 1 + .12 * lift;
+    L.zoom = 1 - smooth((t - .7) / .45);
+    L.tint = 1 - smooth((t - 1.2) / .5); L.tintC = L.color;
+    L.flare = .8 * bump(t, folded, .2);
+    this.lift?.set(LIFT * lift, L.cell.r * L.rs, L.color, room ? 0 : smooth((t - .3) / .2) * (1 - down));
+    if (room) this.glass.setFade(smooth((t - folded) / .6));
+    // 3. The other worlds spring back out to their places.
+    let end = 1.5;
+    for (const o of this.others) {
+      const v = clamp01((t - o.back) / .5), f = v <= 0 ? 0 : easeOutBack(v);
+      o.px = cx + (o.cell.x - cx) * f; o.py = cy + (o.cell.y - cy) * f;
+      o.k = Math.max(0, f);
+      if (o.game) { o.tintC = L.color; o.tint = .9 * (1 - v); o.zoom = 0; o.lz = 0; o.rs = 1; }
+      if (v > 0 && !o.out) { o.out = true; if (o.game) sfx.tone({ type: 'triangle', f: PENTA[Math.max(0, PENTA.length - 1 - this.outN++)], d: .08, peak: .018 }); }
+      end = Math.max(end, o.back + .55);
+    }
+    // 4. The wiring and the reactor come back; the heart beats as the hub opens.
+    this.conduits.forEach(c => { c.k = smooth((t - 1.0) / .4); });
+    R.k = smooth((t - .85) / .4);
+    if (t > end) this.toMenu();
   }
 
   // Eye level: lean what is behind the glass at (px, py) towards the eye, as
@@ -449,7 +533,11 @@ export class PlaySystem extends createSystem({
     R.inner.visible = R.rim.group.visible = rk > .01;
     R.rim.group.scale.setScalar(.9 + .1 * Math.min(1, rk));
     if (R.inner.visible) { this.lean(R.cell.x, R.cell.y, R); this.shearMatrix(R.inner, R); }
-    const heart = this.phase === 'menu' && R.beat !== undefined ? .45 * bump(R.beat, .06, .12) + .3 * bump(R.beat, .32, .12) : 0;
+    // Light glass: the smoked rims round the reactor and the portals go
+    // where they go and close with them (glassPane halos: reactor first).
+    const halos = this.glass.halos;
+    if (halos.length) halos[0].scale.setScalar(Math.max(.001, Math.min(1.08, rk)));
+    const heart = R.beat !== undefined ? .45 * bump(R.beat, .06, .12) + .3 * bump(R.beat, .32, .12) : 0;
     R.update(dt, T, Math.min(1, rk) * (.85 + .3 * R.near) + R.flare + heart, R.rise);
     // Conduits: steady neon wiring.
     for (const c of this.conduits) {
@@ -475,22 +563,31 @@ export class PlaySystem extends createSystem({
       if (P.run > lineT + wrapT + .3) { P.group.visible = false; P.run = -1; return; }
       P.update(waveFront(P, P.run, lineT, wrapT), 'pulse', P.pk ?? .9, .7);
     });
-    // Portals: open/close like an iris; the neon breathes, brightens when a
-    // hand comes near, glints when a pulse arrives and flares when opened.
-    // The world inside leans towards your eyes.
+    // Portals: open/close like an iris; the neon breathes, brightens and
+    // takes its game's colour when a hand comes near, glints when a pulse
+    // arrives and flares when opened. The world inside leans towards your
+    // eyes. During a launch they move (px, py), and the opened one lifts out
+    // of the glass (lz) and grows (rs).
     for (const p of this.portals) {
       const k = Math.max(0, p.k);
       p.volume.visible = k > .002;
+      p.volume.position.set(p.px, p.py, .008);
+      p.root.position.z = -.008 + p.lz; p.root.scale.setScalar(p.rs);
       p.mask.scale.setScalar(Math.max(.001, Math.min(1.1, k)));
+      const halo = halos[p.i + 1];
+      if (halo) { halo.position.x = p.px; halo.position.y = p.py; halo.scale.setScalar(Math.max(.001, Math.min(1.1, k)) * p.rs); }
       p.world.visible = k > .002;
-      if (p.world.visible) { this.lean(p.cell.x, p.cell.y, p); this.shearMatrix(p.world, p, -p.depth * (1 - .85 * p.zoom), 1 + .9 * p.zoom); }
+      if (p.world.visible) { this.lean(p.px, p.py, p); this.shearMatrix(p.world, p, -p.depth * (1 - .85 * p.zoom), 1 + .9 * p.zoom); }
+      const tint = clamp01(p.tint);
+      p.neon.glow.material.color.copy(GLOW_C).lerp(p.tintC, tint);
+      p.neon.core.material.color.copy(NEON_C).lerp(p.tintC, .35 * tint);
       p.glint = Math.max(0, p.glint - dt * 1.8);
       const breathe = .5 + .5 * Math.sin(T * 1.8 + p.i * 1.3);
       const lit = Math.min(1, k) * (.75 + .1 * breathe + .25 * p.hover + .25 * p.glint) + p.flare;
       p.neon.group.visible = k > .01;
       p.neon.group.scale.setScalar(Math.max(.001, .8 + .2 * Math.min(1.05, k)));
       p.neon.core.material.opacity = Math.min(1, lit);
-      p.neon.glow.material.opacity = Math.min(1.5, .32 * lit + .3 * p.hover + .5 * p.flare + .25 * p.glint);
+      p.neon.glow.material.opacity = Math.min(1.5, .32 * lit + .3 * p.hover + .5 * p.flare + .25 * p.glint + .3 * tint);
       p.neon.cut.material.opacity = .25 * Math.min(1, k);
       if (p.neon.shade) p.neon.shade.material.opacity = Math.min(1, k);
       if (p.world.visible) p.live?.update(dt, T);
@@ -500,6 +597,7 @@ export class PlaySystem extends createSystem({
       if (o.wobble > 0) { o.wobbleT += dt; o.wobble = Math.max(0, o.wobble - dt * 1.5); }
       const w = o.wobble * Math.sin(o.wobbleT * 20), k = Math.max(0, o.k);
       o.root.visible = k > .002;
+      o.root.position.set(o.px, o.py, .001);
       o.root.scale.setScalar(Math.max(.001, (.5 + .5 * Math.min(1.1, k)) * (1 + w * .06))); o.root.rotation.z = w * .1;
       o.ring.material.opacity = (.3 + .6 * o.wobble) * Math.min(1, k);
       o.halo.material.opacity = (.12 + .05 * Math.sin(T * 1.7 + o.cell.x * 5) + o.wobble * .5) * Math.min(1, k);
@@ -681,9 +779,7 @@ export class PlaySystem extends createSystem({
     if (!locked) {
       // Unlocking for setup ends any game and resets to the hub.
       if (this.current || this.phase !== 'menu') {
-        this.endGame(); this.setWindow(0, 0, 0, 0); this.phase = 'menu'; this.phaseT = 0;
-        if (this.wave) this.wave.P.group.visible = false;
-        this.wave = null; this.glass?.setFade(1);
+        this.endGame(); this.toMenu();
         for (const p of this.portals) if (p.inside) p.inside.visible = true;
         this.leaks.stop(); this.leakPending = null;
       }
