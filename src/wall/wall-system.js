@@ -3,7 +3,7 @@
 //   the wall keeps its angle while held, then turns once to face you on release.
 // - Pinch a yellow corner and drag to resize; the opposite corner stays put.
 // - Press the SET WALL button in the middle (IWSDK PokeInteractable) to lock.
-//   Hold the small EDIT button beside the wall's bottom-right corner for five
+//   Hold the small EDIT button above the wall's top-right corner for five
 //   seconds to unlock. It is hidden while a game is on.
 // The SDK owns grabbing and pressing; this system turns where the grabbed handle
 // is into wall size and position, then puts every handle back in its place.
@@ -149,8 +149,8 @@ export class WallSystem extends createSystem({
         else h.mesh.scale.set(CORNER,CORNER,.06);
       }
       place(lock,0,-.02,.045,showSetup);
-      // Edit sits outside the wall, beside its bottom-right corner, away from play.
-      place(unlock,width/2+.12,-height/2+.05,.045,active&&locked&&!wallEntity.getValue(Wall,'playing'));
+      // Edit sits just above the wall's top-right corner: easy for an adult, out of a child's way.
+      place(unlock,width/2-.1,height/2+.07,.045,active&&locked&&!wallEntity.getValue(Wall,'playing'));
     }
     function clearInput() {
       unlockStart=null; drag=null;

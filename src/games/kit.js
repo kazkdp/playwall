@@ -4,7 +4,7 @@
 // z out of the wall towards the player, origin at the centre of the wall face.
 import {
   Mesh, PlaneGeometry, MeshBasicMaterial, CanvasTexture, SRGBColorSpace, AdditiveBlending,
-  Group, Vector3, Color,
+  Group, Vector3, Color, Shape, ShapeGeometry,
 } from '@iwsdk/core';
 
 export const rand = (a, b) => a + Math.random() * (b - a);
@@ -14,6 +14,27 @@ export const ease = x => { x = clamp01(x); return x * x * (3 - 2 * x); };
 export const easeOutBack = x => { x = clamp01(x); const c = 1.7; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
 export const PENTA = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51, 1567.98, 1760.0];
 export const RAINBOW = [0xff6b6b, 0xffa94d, 0xffd43b, 0x69db7c, 0x4dabf7, 0x9775fa, 0xf783ac];
+
+// Flat-top hexagon with rounded corners, as a Shape or a hole Path.
+export function roundHex(target, r, cr = r * .18) {
+  const v = [];
+  for (let k = 0; k < 6; k++) v.push([Math.cos(k * Math.PI / 3) * r, Math.sin(k * Math.PI / 3) * r]);
+  const t = Math.min(.45, cr / r);
+  for (let k = 0; k < 6; k++) {
+    const [px, py] = v[(k + 5) % 6], [x, y] = v[k], [nx, ny] = v[(k + 1) % 6];
+    const ax = x + (px - x) * t, ay = y + (py - y) * t, bx = x + (nx - x) * t, by = y + (ny - y) * t;
+    k ? target.lineTo(ax, ay) : target.moveTo(ax, ay);
+    target.quadraticCurveTo(x, y, bx, by);
+  }
+  target.closePath();
+  return target;
+}
+// A flat rounded hex of radius r whose texture covers it edge to edge.
+export function hexPlate(r, material) {
+  const geo = new ShapeGeometry(roundHex(new Shape(), r), 4), uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / (2 * r) + .5, uv.getY(i) / (2 * r) + .5);
+  return new Mesh(geo, material);
+}
 
 export function canvasTex(w, h, draw) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;

@@ -16,7 +16,7 @@ Last checked 2026-12-04. A map to the official SDK and the few places PlayWall d
 | Need | SDK piece |
 |---|---|
 | Project, world, XR session | `iwsdk.config.json`, `virtual:iwsdk-project`, `World.create`, `defineComponents`, `createSystem` (same layout as `npx @iwsdk/create@1.2.0 --target ar`) |
-| Lighting | Native scene `public/scenes/wall.iwsdk.scene.json`: IBLGradient + HemisphereLight (without them MeshStandardMaterial renders black) |
+| Lighting | Native scene `public/scenes/wall.iwsdk.scene.json`: root `IBLTexture` (`room`, built in, no network) + HemisphereLight + one DirectionalLight without shadow maps (without lights MeshStandardMaterial renders black). `ContactShadow` exists for props later |
 | Wall frame and corner dragging | OneHandGrabbable + RayInteractable, `Grabbed`/`Hovered` tags |
 | Buttons and game hexes | PokeInteractable + RayInteractable, `Pressed`/`Hovered` tags |
 | Fingertips in games | `this.player.indexTipSpaces.left/right`, gated by `this.input.xr.getPrimaryInputSource(side)` |
