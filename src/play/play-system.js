@@ -44,7 +44,7 @@ import {
   SceneUnderstandingSystem, XRMesh, Box3,
 } from '@iwsdk/core';
 import { glassPane, reactor, portal, emptySlot, conduit, chargePath, neonHex, liftFrame, honeycomb, wallOutline, pullRing, NEON, NEON_GLOW, PORTAL_REF, WINDOW_REF, TONES } from './glass-wall.js';
-import { createLeaks, LEAK_OF } from './leaks.js';
+import { createLeaks, leakFor, WHIZ } from './leaks.js';
 import { Wall } from '../wall/wall-state.js';
 import { glassLayout, ringSocket } from '../wall/hex-layout.js';
 import { createFx, disposeTree, sfx, clamp01, easeOutBack, PENTA } from '../games/kit.js';
@@ -75,10 +75,12 @@ const NEON_C = new Color(NEON), GLOW_C = new Color(NEON_GLOW);
 // straightened out.
 const LEAN_KEEP = .4;
 // The living wall: a heartbeat runs from the reactor down every conduit
-// (faster when a hand is near it), and now and then a leak slips out of a
-// portal into the room (leaks.js).
+// (faster when a hand is near it), and every few seconds something slips
+// out of a portal into the room (leaks.js; 0.15: Kas found one every half
+// minute far too rare, as nobody watches an empty wall for long).
 const BEAT = 4.5, BEAT_NEAR = 1.6;
-const LEAK_FIRST = 6, LEAK_GAP = [18, 35]; // seconds before the first leak, and between leaks
+const LEAK_FIRST = 1.2, LEAK_GAP = [2.5, 5.5]; // seconds before the first leak, and between leaks
+const LEAK_MAX = 5;                             // most out at once (and only one floater)
 const smooth = x => { x = clamp01(x); return x * x * x * (x * (x * 6 - 15) + 10); };
 const easeInBack = x => { x = clamp01(x); return x * x * (2.70158 * x - 1.70158); }; // a little back first, then faster and faster
 const bump = (t, at, w) => Math.max(0, 1 - Math.abs(t - at) / w);
@@ -121,7 +123,7 @@ export class PlaySystem extends createSystem({
     this.leakT = LEAK_FIRST; this.leakPending = null; this.lastLeak = -1;
     this.ripples = [];                     // neon hex ripples on the glass
     this.onGlass = new Set();              // fingertips touching bare glass
-    if (import.meta.env.DEV) window.__leak = id => { const i = this.portals.findIndex(p => p.game.id === id); this.leakT = 0; this.forceLeak = i >= 0 ? i : null; };
+    if (import.meta.env.DEV) window.__leak = (id, kind) => { const i = this.portals.findIndex(p => p.game.id === id); this.leakT = 0; this.forceLeak = i >= 0 ? i : null; this.forceKind = kind ?? null; };
     this.ring = this.makeRing();
     this.current = null;      // running game {def, group, fx, inst}
     this.phase = 'menu';      // menu | launch | playing | return
@@ -132,7 +134,7 @@ export class PlaySystem extends createSystem({
     if (import.meta.env.DEV) window.__play = () => ({
       phase: this.phase, game: this.current?.def.id ?? null, tone: this.tone, t: this.time,
       wave: this.wave ? { game: this.launch?.game.id, front: this.wave.front ?? -1, length: this.wave.P.length } : null,
-      eye: this.eye.toArray(), lean: this.portals.map(p => [p.sx, p.sy]), leak: this.leaks.active, ripples: this.ripples.length,
+      eye: this.eye.toArray(), lean: this.portals.map(p => [p.sx, p.sy]), leak: this.leaks.list[0] ?? null, leaks: this.leaks.list, ripples: this.ripples.length,
       hexes: this.portals.map(h => ({ id: h.game.id, position: h.volume.getWorldPosition(new Vector3()).toArray(), r: h.cell.r, visible: h.volume.visible })),
       outlines: this.empties.map(o => o.root.getWorldPosition(new Vector3()).toArray()),
       reactor: this.reactor ? { position: this.reactor.group.getWorldPosition(new Vector3()).toArray(), r: this.reactor.cell.r, k: this.reactor.k } : null,
@@ -341,7 +343,7 @@ export class PlaySystem extends createSystem({
     this.clearLaunch();
     for (const p of this.portals) p.mask.renderOrder = -100;
     if (this.wave) this.wave.P.group.visible = false;
-    this.wave = null; this.phase = 'menu'; this.phaseT = 0; this.idleT = 1e3;
+    this.wave = null; this.phase = 'menu'; this.phaseT = 0; this.idleT = 1e3; this.leakT = LEAK_FIRST;
     this.glass?.setFade(1);
   }
   // A game gets {PW, PH, group, fx}; a room game (def.room) also gets room:
@@ -574,13 +576,13 @@ export class PlaySystem extends createSystem({
     // portal. Faster while a hand is near the reactor.
     if (this.phase === 'menu' && this.paths.length) {
       this.idleT += dt;
-      if (this.idleT > (R.near > .5 ? BEAT_NEAR : BEAT)) { this.idleT = 0; R.beat = 0; for (const P of this.paths) if (P.run < 0) { P.run = 0; P.pk = .75; } }
+      if (this.idleT > (R.near > .5 ? BEAT_NEAR : BEAT)) { this.idleT = 0; R.beat = 0; for (const P of this.paths) if (P.run < 0) { P.run = 0; P.pk = .75; P.fast = false; } }
     }
     if (R.beat !== undefined) R.beat += dt;
     this.paths.forEach((P, i) => {
       if (this.wave?.P === P && this.phase !== 'menu') return; // the launch wave, posed in animate
       if (P.run < 0 || this.phase !== 'menu') { P.group.visible = false; P.run = -1; return; }
-      const lineT = .6 * P.hops, wrapT = .55, before = P.run;
+      const lineT = (P.fast ? .3 : .6) * P.hops, wrapT = P.fast ? .35 : .55, before = P.run; // fast: a leak's pulse
       P.run += dt;
       if (before < lineT && P.run >= lineT && this.portals[i]) this.portals[i].glint = .6;
       if (P.run > lineT + wrapT + .3) { P.group.visible = false; P.run = -1; return; }
@@ -644,30 +646,34 @@ export class PlaySystem extends createSystem({
     }
   }
 
-  // Leaks: in the hub, every LEAK_GAP seconds a brighter pulse runs to one
-  // portal and, as it arrives, something slips out through the glass into
-  // the room (leaks.js). When a game starts, it hurries home.
+  // Leaks: in the hub, every LEAK_GAP seconds a quick bright pulse runs to
+  // one portal and, as it arrives, something slips out through the glass
+  // into the room (paper planes sometimes in a little flock of two or
+  // three). When a game starts they hurry home or fade away.
   updateLeaks(dt, width, height, centreY) {
     const menu = this.phase === 'menu';
-    if (menu && !this.leaks.active && !this.leakPending && this.portals.length) {
+    if (menu && !this.leakPending && this.portals.length && this.leaks.count < LEAK_MAX) {
       this.leakT -= dt;
       if (this.leakT <= 0) {
         let i = this.forceLeak ?? Math.floor(Math.random() * this.portals.length);
         if (this.forceLeak == null && i === this.lastLeak) i = (i + 1) % this.portals.length;
-        this.forceLeak = null; this.lastLeak = i;
-        const P = this.paths[i]; P.run = 0; P.pk = 1.2;
-        this.leakPending = { i, wait: .6 * P.hops };
+        let kind = this.forceKind ?? leakFor(this.portals[i].game.id);
+        if (!WHIZ.has(kind) && this.leaks.floaters > 0 && !this.forceKind) kind = 'paper'; // one floater at a time
+        this.forceLeak = null; this.forceKind = null; this.lastLeak = i;
+        const n = kind === 'paper' && Math.random() < .4 ? (Math.random() < .4 ? 3 : 2) : 1;
+        const P = this.paths[i]; P.run = 0; P.pk = 1.2; P.fast = true;
+        this.leakPending = { i, kind, n, wait: .3 * P.hops, rippled: false };
       }
     }
     if (this.leakPending) {
       const lp = this.leakPending; lp.wait -= dt;
       if (!menu) this.leakPending = null;
       else if (lp.wait <= 0) {
-        const p = this.portals[lp.i]; this.leakPending = null;
-        p.glint = 1;
-        this.ripple(p.cell.x, p.cell.y, p.cell.r, p.cell.r * 1.7, p.game.color, .7);
-        this.leaks.spawn(LEAK_OF[p.game.id], { x: p.cell.x, y: p.cell.y, r: p.cell.r }, p.game.color);
-        this.leakT = LEAK_GAP[0] + Math.random() * (LEAK_GAP[1] - LEAK_GAP[0]);
+        const p = this.portals[lp.i];
+        if (!lp.rippled) { lp.rippled = true; p.glint = 1; this.ripple(p.cell.x, p.cell.y, p.cell.r, p.cell.r * 1.7, p.game.color, .7); }
+        this.leaks.spawn(lp.kind, { x: p.cell.x, y: p.cell.y, r: p.cell.r, i: lp.i }, p.game.color);
+        if (--lp.n > 0) lp.wait = .3;
+        else { this.leakPending = null; this.leakT = LEAK_GAP[0] + Math.random() * (LEAK_GAP[1] - LEAK_GAP[0]); }
       }
     }
     // The room the leak may fly in, in wall coordinates (the wall is upright,
@@ -679,15 +685,16 @@ export class PlaySystem extends createSystem({
       z0: .15, z1: Math.min(1.4, Math.max(.35, eye.z - .45)),
     };
     const touches = this.touches.map(t => ({ id: t.id, x: t.x, y: t.y, z: t.d + FACE_Z }));
-    const ev = this.leaks.update(dt, this.time, { eye, touches, box });
-    const L = this.leaks.active;
-    if (ev === 'gone' && this.lastLeak >= 0) {
-      const p = this.portals[this.lastLeak];
-      if (p) { p.glint = 1; this.ripple(p.cell.x, p.cell.y, p.cell.r, p.cell.r * 1.5, p.game.color, .5); }
+    for (const e of this.leaks.update(dt, this.time, { eye, touches, box })) {
+      const p = this.portals[e.i], color = p?.game.color ?? NEON_GLOW;
+      // A floater back home: its portal glints and ripples.
+      if (e.type === 'home' && p) { p.glint = 1; this.ripple(p.cell.x, p.cell.y, p.cell.r, p.cell.r * 1.5, color, .5); }
+      // A touched comet pops; a whizzer fading away behind you leaves a few sparks.
+      if (e.type === 'burst') this.fx.burst(new Vector3(...e.position), { n: 14, colors: [color, 0xffffff], tex: 'dot', speed: .25, grav: .1, life: .6, size: .008 });
+      if (e.type === 'vanish' && menu) this.fx.burst(new Vector3(...e.position), { n: 5, colors: [color, 0xffffff], tex: 'dot', speed: .1, grav: 0, life: .45, size: .007 });
     }
-    if (ev === 'burst' && L) this.fx.burst(new Vector3(...L.position), { n: 14, colors: [0xffb45c, 0xffffff], tex: 'dot', speed: .25, grav: .1, life: .6, size: .008 });
-    // A leak still out when a wall game covers the wall just stops.
-    if (this.phase === 'playing' && L) this.leaks.stop();
+    // Anything still out when a game has the wall just stops.
+    if (this.phase === 'playing' && this.leaks.count) this.leaks.stop();
     this.drawRipples(dt);
   }
 
