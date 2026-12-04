@@ -269,7 +269,10 @@ export class PlaySystem extends createSystem({
       const gs = gp && dt > 0 ? Math.hypot(this.tip.x - gp.x, this.tip.y - gp.y, this.tip.z - gp.z) / dt : 0;
       this.lastGrip[side] = this.tip.clone();
       const sel = this.input?.xr?.getSelectState?.(side) ?? {};
-      this.hands.push({ id: side, x: this.tip.x, y: this.tip.y, z: this.tip.z, speed: gs, start: !!sel.start, active: !!sel.active, end: !!sel.end });
+      // hand: hand tracking (true) or a controller; dir: the SDK's pointing ray, in wall coordinates
+      const ray = this.player.raySpaces?.[side], dir = ray ? ray.getWorldDirection(this.tmp).negate().transformDirection(this.inv) : null;
+      this.hands.push({ id: side, x: this.tip.x, y: this.tip.y, z: this.tip.z, speed: gs, start: !!sel.start, active: !!sel.active, end: !!sel.end,
+        hand: !!source.hand, dir: dir ? { x: dir.x, y: dir.y, z: dir.z } : null });
     }
   }
 
