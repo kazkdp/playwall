@@ -1,0 +1,30 @@
+# One-shot cleanup (Kas, 2026-12-05 22:44): deletes old save points and merged/stale
+# branches. The single save point kept is claude/backup-2026-12-05 (main eb46bd9).
+# Runs only on its own draft pull request, which is closed without merging; it deletes its own branch last.
+name: Delete old branches
+on:
+  pull_request:
+    paths: ['.github/workflows/cleanup-branches.yml']
+permissions:
+  contents: write
+jobs:
+  cleanup:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -u
+          for b in \
+            claude/backup-before-game-folders claude/backup-before-throw-feel \
+            claude/backup-before-throw-round2 claude/backup-before-throw-round3 \
+            claude/backup-glass-0.11.0 claude/backup-pod-cluster-0.10.0 \
+            claude/project-thread-04psjw claude/project-thread-xwfos1 \
+            claude/throw-3d-1796485666 claude/throw-book-1796485069 claude/throw-fishglb-1796503727 \
+            claude/throw-fixes-1796482287 claude/throw-flyers-1796482524 claude/throw-origami-sketchbook \
+            claude/throw-round3a-1796478209 claude/throw-round3b-1796479823 claude/throw-round3c-1796480400 \
+            claude/branch-cleanup-1796510752; do
+            if gh api -X DELETE "repos/$REPO/git/refs/heads/$b" >/dev/null 2>&1; then echo "deleted $b"; else echo "FAILED $b"; fi
+          done
