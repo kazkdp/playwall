@@ -229,3 +229,10 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Size: every Flumpkin is the old big one's size (r 0.143, limb 1.1). The big variant and its split are removed. Spacing (SEP 0.36, buddy gap 0.27) and the hit radius (1.1 x r) follow.
 - Hand firing (Kas: shots "land all over the place"): aim is the SDK's own pointing ray for the hand (`hands[i].dir`, the same ray as the system pointer), smoothed so wiggling fingers can't shake it; the palm's facing no longer steers. Shots leave a knot of light 8 cm in front of the hand in a tight stream (spread 0.012, two lanes a finger apart that close up on the aim line), 1.2x faster and with a third of the gravity. A ring marks the Flumpkin the stream will reach (the controller guide's predicted path, no dotted line); it only shows and never steers. Controllers unchanged.
 - Emulator-checked only (no errors, collector fills and resets, orbs fly flat). Save point: branch `claude/backup-before-flumpkin-round4`.
+
+## 2026-12-05 — Throw! round 3A: fundamentals
+- Kas on Quest (13:42): ball not on the palm after putting the game down and coming back (sometimes near the head); both palms always full so a fallen ball can't be picked up; doesn't like the bounce: bounce on the floor, splat on any other surface; the splash must be very satisfying. Agreed with Kas and the coordinator to work in rounds A-D (see NEXT.md).
+- SDK audit of Throw!: matches the IWSDK 1.2.0 physics guidance (agent-guidance iwsdk-physics); no code mismatches. Fixed an outdated path in SDK.md.
+- Cause of the palm bug (most likely): the game read the wall's world transform once at start; a re-anchor after the headset sleeps moves the wall. Fixed by checking every frame (`syncFrame`). Physical confirmation pending.
+- Checks: unit tests, build, IWER (see NEXT.md). Not a headset test.
+
