@@ -268,3 +268,14 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Open: wall look (decision card), paint the real room (round D).
 - Checks: unit tests, build, IWER (see NEXT.md). Not a headset test.
 
+
+## Soot-Ember flame Flumpkins (Kas, 2026-12-05 15:35)
+- Kas's third Meshy model: an 18 cm charcoal flame-drop, armless, empty eye sockets, 21 white vent slits (belly, sides, crest), 7.9k triangles. Kas shared design advice from Gemini as a guideline; what was used and why:
+  - Slit glow: baked offline (not a runtime canvas pass, so no load-time cost): `tools/kiln-glow-mask.py in out tris` masks only triangles whose middle texel is white, so the white UV padding stays dark. Per-colour materials and per-creature clones as before (same shader program). The glow churns (`flicker`: two fast sines on the emissive intensity).
+  - Light leaking from the slits (`creature-fx.js`): one merged mesh of 21 soft elliptical beams (slit centre, outward normal, long axis and size measured from the mesh, in `FLAME_SLITS`), additive, fresnel edge fade x axial falloff x a moving ripple; beam length and brightness follow the creature's glow, flash and speed (so they flare while charging before a burst). Geometry shared; one draw call per creature.
+  - Crest flame: one quad that turns to face you round the creature's up axis, with two licking tongues (procedural, additive), one draw call per creature.
+  - Eyes: the shared glossy bead eyes and eyelids (sockets at y 8.2 cm, x +-2.45 cm, 1.7 cm across). Calibration lives in the `flame` entry of `CHARACTERS` and in `FLAME_SLITS`/`FLAME_CREST`.
+  - Not used: per-slit cone counts beyond one merged mesh, dynamic lights, bloom (none of them suit Quest with ~14 creatures).
+- Additive shaders now write alpha = brightness (beams, crest, collector vortex and surface, level-up wave). With alpha 1 their dark parts drew as black shapes over passthrough (the WebXR layer is alpha-blended over the room).
+- Floating hands in plain charcoal. Default character is now `flame`; `?flumpkin=mushroom` or `?flumpkin=kiln` for the others.
+- Emulator-checked only. Save point: branch `claude/backup-before-flumpkin-flame` (main 40dcecc).
