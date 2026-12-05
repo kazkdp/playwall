@@ -5,6 +5,7 @@ Live Quest URL: https://kazkdp.github.io/playwall/ (Quest Browser). There is no 
 Lead agent: Claude (from 2026-12-03). Earlier rebuild work was done with ChatGPT/Codex.
 
 ## Current state
+- Flame Flumpkins (2026-12-05 15:35, Quest test pending): Kas's Soot-Ember flame model is the default creature: glowing vent slits that churn, soft light leaking from them, a flame licking up from its crest. `?flumpkin=mushroom` / `?flumpkin=kiln` for the others. Save point `claude/backup-before-flumpkin-flame`.
 - Mushroom Flumpkins (2026-12-05 14:06, Quest test pending): Kas's mushroom model is now the default creature (glowing gills, set-in eyes, floating hands); `?flumpkin=kiln` brings back the Kiln-Sprite. Characters are entries in `CHARACTERS` in fluffkin-model.js. Save point `claude/backup-before-flumpkin-mushroom`.
 - Throw! sketchbook wall (Kas 2026-12-05 15:36 chose "Both: book, then portal"). Quest test pending. Save point: main after round 4 (40dcecc).
   - The wall is an open sketchbook (two pages, shadowed gutter, page edges, red ribbon). For a lone plane or a crane pair a pencil drops onto the page, draws the toy in about half a second (scratchy pencil sound), a wash of its paper colour fills it, the drawing pops up off the page like a pop-up book and the folded toy flies out of it (`src/games/throw/book.js`). The pencil leaves a faint sketch on the page.

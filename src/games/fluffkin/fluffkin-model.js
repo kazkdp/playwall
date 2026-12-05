@@ -24,14 +24,16 @@
 // face towards +z. The middle of the body is at cy * r.
 //
 // Characters (2026-12-05): the model-specific numbers live in CHARACTERS
-// below. "mushroom" (Kas's second Meshy model, the default now) and "kiln";
-// pick one with ?flumpkin=kiln on the page URL. A new character = its GLBs in
+// below: "flame" (the default now), "mushroom" and "kiln"; pick one with
+// ?flumpkin=mushroom (or kiln) on the page URL. A new character = its GLBs in
 // ./models (run the two tools on it) + one CHARACTERS entry.
 import * as THREE from '@iwsdk/core';
 import { AssetManager } from '@iwsdk/core';
 import KILN_BODY_URL from './models/kiln_body.glb?url';
 import KILN_HAND_URL from './models/kiln_hand.glb?url';
 import MUSHROOM_BODY_URL from './models/mushroom_body.glb?url';
+import FLAME_BODY_URL from './models/flame_body.glb?url';
+import { makeLeaks } from './creature-fx.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -74,12 +76,16 @@ export const CHARACTERS = {
   // Mushroom (Kas, 2026-12-05 14:06): 18 cm, a stem with eye sockets
   // (y 6.9 cm, x +-2.15 cm, 1.5 cm across) under a wide cap (7-18 cm up,
   // 9.6 cm round); the white gills under the cap glow
+  // Soot-Ember flame (Kas, 2026-12-05 15:35): an 18 cm charcoal flame-drop with
+  // vent slits that glow, light leaking out of them and a flame licking up
+  // from its crest (creature-fx.js); sockets at y 8.2 cm, x +-2.45 cm
+  flame: { body: FLAME_BODY_URL, hand: null, handColor: 0x2a2830, height: .18, eye: { y: .082, x: .0245, z: .0405, r: .0086 }, halfW: .059, handY: .67, lid: 0x1d1c22, leaks: true, flicker: true },
   mushroom: { body: MUSHROOM_BODY_URL, hand: null, handColor: 0x8a7458, height: .18, eye: { y: .069, x: .0215, z: .0262, r: .0078 }, halfW: .046, handY: .5, lid: 0x7d6a52, cap: { lo: .068, hi: .18, r: .1 } },
 };
 // which one: ?flumpkin=kiln|mushroom on the page URL, else the default
 export const CHARACTER = (() => {
   try { const q = new URLSearchParams(globalThis.location?.search ?? '').get('flumpkin'); if (q && CHARACTERS[q]) return q; } catch { /* no URL */ }
-  return 'mushroom';
+  return 'flame';
 })();
 const CH = CHARACTERS[CHARACTER];
 
@@ -211,7 +217,7 @@ export function fluffkinKit() {
       pulser: Math.random() < .4, pulseRate: .8 + Math.random() * .5,
       hands: [V(-1.2, .8, .3), V(1.2, .8, .3)], handV: [V(), V()], handQ: [new THREE.Quaternion(), new THREE.Quaternion()],
       handMeshes: [], glowMeshes: [], mat: null,
-      dispose() { MODEL.waiting.delete(attach); if (f.mat) f.mat.dispose(); if (f.handMat) f.handMat.dispose(); },
+      dispose() { MODEL.waiting.delete(attach); if (f.mat) f.mat.dispose(); if (f.handMat) f.handMat.dispose(); f.leaks?.dispose(); },
     };
     f.hk = HAND_K * B.hand * Math.pow(limb, .35);
     for (let i = 0; i < 2; i++) f.hands[i].copy(SIDE(i ? 1 : -1, f.hk));
@@ -229,6 +235,8 @@ export function fluffkinKit() {
         const m = new THREE.Mesh(geo, f.mat); m.scale.setScalar(K); lod.addLevel(m, d * Math.max(1, r / .062)); f.glowMeshes.push(m);
       }
       unit.add(lod);
+      // light leaking out of its vents, a flame on its crest
+      if (CH.leaks) { f.leaks = makeLeaks(); for (const m of f.leaks.meshes) { m.scale.setScalar(K); unit.add(m); } }
       for (let i = 0; i < 2; i++) {
         const s = i ? 1 : -1, hk = f.hk;
         const h = new THREE.Mesh(MODEL.hand, f.handMat);
@@ -345,7 +353,14 @@ export function fluffkinKit() {
     if (m === 'oh' && f.flash <= 0 && f.glow < 4 && opts.charge == null) f.flash = 1;
     f.flash = Math.max(0, f.flash - dt * 2.5);
     f.glow += (glow - f.glow) * Math.min(1, dt * (f.pulser ? 20 : 8));
-    if (f.mat?.emissiveMap) { const e = f.glow + f.flash * 3; for (const ms of f.glowMeshes) ms.material.emissiveIntensity = e; }
+    // a fire inside (the flame): the glow churns
+    const churn = CH.flicker ? 1 + .14 * Math.sin(f.t * 23 + f.phase) + .08 * Math.sin(f.t * 41 + f.phase * 2) : 1;
+    if (f.mat?.emissiveMap) { const e = (f.glow + f.flash * 3) * churn; for (const ms of f.glowMeshes) ms.material.emissiveIntensity = e; }
+    // the leaking light: soft when it rests, flaring long and bright when it is excited, moving fast or about to burst
+    if (f.leaks) {
+      const sp = Math.min(1.5, vel.length());
+      f.leaks.set(f.col.base, clamp(.4 + f.glow * .13 + f.flash * .4, .3, 2.6) * churn, clamp(.55 + f.glow * .09 + sp * .5, .5, 2.6), f.t + f.phase * 3);
+    }
 
     // ---- hands: each springs towards its pose, and lags behind sudden moves ----
     f.root.getWorldQuaternion(_q).invert();
