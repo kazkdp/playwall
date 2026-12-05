@@ -13,7 +13,7 @@
 // onto real furniture when Quest's room setup provides it.
 import * as THREE from '@iwsdk/core';
 import { rand, pick, canvasTex, backdrop, sfx, textures } from '../kit.js';
-import { fluffkinKit, GOLD } from './fluffkin-model.js';
+import { fluffkinKit, GOLD, FLUFF_COLOURS } from './fluffkin-model.js';
 import { VOID_GEO, voidMaterial } from './space-hole.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -81,6 +81,7 @@ const SND = {
     tone({ f: 220, f2: 520, a: .005, d: .18, peak: .16 });
     [1, 1.25, 1.5, 2].forEach((m, i) => { tone({ f: b * m, at: .06 + i * .07, a: .004, d: .5, peak: .09 }); tone({ f: b * m * 2, at: .06 + i * .07, a: .004, d: .2, peak: .025 }); });
   },
+  clap(bus) { noise({ bus, type: 'bandpass', f: 2600, q: 1.3, a: .001, d: .035, peak: .06 }); },
   pop(freq = 1000, vol = .6, bus) { noise({ bus, type: 'bandpass', f: freq * 2, q: 2.5, a: .002, d: .05, peak: .12 * vol }); tone({ bus, f: freq, f2: freq * .5, a: .002, d: .06, peak: .1 * vol }); },
   plop() { tone({ type: 'sine', f: 600, f2: 220, a: .004, d: .12, peak: .14 }); },
   close() { noise({ type: 'bandpass', f: 2400, f2: 500, a: .1, d: .5, peak: .06 }); [1568, 1318.5, 1046.5].forEach((f, i) => tone({ f, at: i * .09, d: .35, peak: .05 })); },
@@ -216,21 +217,31 @@ export default {
       const knob = new THREE.Mesh(new THREE.SphereGeometry(.017, 16, 12), new THREE.MeshStandardMaterial({ color: 0xffd166, roughness: .4 })); knob.position.set(0, .027, .062);
       lid.add(disc, knob);
     }
-    const minis = [];
-    // tiny ones, piled up in layers (the jar keeps every catch of a round; past
-    // MINI_MAX the pile is full to the brim and only the count goes up)
-    const MINI_SLOTS = (() => { const s = []; for (let L = 0; L < 5; L++) { const y = .004 + L * .022, o = L % 2 ? .011 : 0; for (let gx = -3; gx <= 3; gx++) for (let gz = -3; gz <= 3; gz++) { const x = gx * .022 + o, z = gz * .022 + o * .5; if (Math.hypot(x, z) < .052) s.push([x, y, z]); } } return s; })();
-    const MINI_MAX = Math.min(48, MINI_SLOTS.length);
+    // ---- the lantern (Kas, 2026-12-05): each catch is the energy that was
+    // inside the Flumpkin, a glowing ball in its colour that swirls in the jar.
+    // The jar glows brighter with every catch; at the end of a round the balls
+    // shoot out as fireworks. All balls are one instanced mesh (one draw call). ----
     const jarState = { lidOpen: 0, lidT: 0, wobble: 0, party: 0 };
-    function addMini(ci) {
-      if (minis.length >= MINI_MAX) { jarState.wobble = 1; return; }
-      const f = kit.makeFluffkin(ci, JAR.miniR, true);
-      const slot = MINI_SLOTS[minis.length % MINI_SLOTS.length];
-      f.root.position.set(slot[0], JAR.h + .02, slot[2]); f.root.rotation.y = rand(-.6, .6);
-      jar.add(f.root);
-      minis.push({ f, slot, vy: 0, landed: false });
-      jarState.wobble = 1;
+    const BALL_MAX = 40, BALL_WHITE = new THREE.Color(0xffffff);
+    const ballMat = new THREE.MeshBasicMaterial({ toneMapped: false });
+    const ballMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 12, 8), ballMat, BALL_MAX);
+    ballMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); ballMesh.setColorAt(0, new THREE.Color()); ballMesh.count = 0; ballMesh.frustumCulled = false; ballMesh.renderOrder = 4;
+    // a soft halo round each ball (bigger see-through spheres, added light), so they read as glowing energy
+    const haloMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 10, 6), new THREE.MeshBasicMaterial({ transparent: true, opacity: .32, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), BALL_MAX);
+    haloMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); haloMesh.setColorAt(0, new THREE.Color()); haloMesh.count = 0; haloMesh.frustumCulled = false; haloMesh.renderOrder = 5;
+    jar.add(ballMesh, haloMesh);
+    // the glow inside the jar, brighter and bigger with each catch
+    let jarLight = null; // made on the first frame (addSprite is set up further down)
+    const balls = [];   // {col (Color), a, r, y, sp, size, t, vy, landed}
+    const lantern = { col: new THREE.Color(0x9466ff), glow: 0, fireworks: [] };
+    function addBall(ci) {
+      const col = new THREE.Color(FLUFF_COLOURS[ci % FLUFF_COLOURS.length].base);
+      if (balls.length >= BALL_MAX) { jarState.wobble = 1; lantern.glow = 1; return; }
+      balls.push({ col, a: rand(0, Math.PI * 2), r: rand(.012, .045), y: JAR.h + .01, home: rand(.02, .13), sp: rand(1.2, 2.6) * (Math.random() < .5 ? -1 : 1), size: rand(.009, .013), t: 0, gold: ci === GOLD });
+      lantern.col.lerp(col, .35);
+      jarState.wobble = 1; lantern.glow = 1;
     }
+    // a hit: the energy bursts out of its stone shell as one bright ball, which flies into the jar
     const jarMouth = (out = V()) => out.copy(jarRoot.position).addScaledVector(UPV, (JAR.h + .03) * JAR_SCALE);
     const zeroV = V();
     function updateJar(dt, t) {
@@ -240,17 +251,25 @@ export default {
       lid.rotation.x = -jarState.lidOpen * 1.5;
       jarState.wobble = Math.max(0, jarState.wobble - dt * 2.5);
       jar.rotation.z = Math.sin(t * 26) * .05 * jarState.wobble;
-      for (const m of minis) {
-        const p = m.f.root.position;
-        if (!m.landed) {
-          m.vy -= 3 * dt; p.y += m.vy * dt;
-          p.x += (m.slot[0] - p.x) * Math.min(1, dt * 6); p.z += (m.slot[2] - p.z) * Math.min(1, dt * 6);
-          if (p.y <= m.slot[1]) { p.y = m.slot[1]; if (m.vy < -.25) { m.vy = -m.vy * .35; m.f.squashV -= 3; } else { m.landed = true; m.vy = 0; } }
-        } else if (jarState.party > 0) {
-          p.y = m.slot[1] + Math.abs(Math.sin(t * 9 + m.slot[0] * 50)) * .02; m.f.mood = 'happy';
-        } else { p.y += (m.slot[1] - p.y) * Math.min(1, dt * 8); }
-        kit.animateFluffkin(m.f, dt, zeroV, { still: true, wiggle: jarState.party > 0 });
+      const _bm = new THREE.Matrix4(), n = balls.length;
+      for (let i = 0; i < n; i++) {
+        const B = balls[i]; B.t += dt;
+        B.a += B.sp * dt * (jarState.party > 0 ? 3 : 1);
+        B.y += (B.home + .008 * Math.sin(t * 3 + i) - B.y) * Math.min(1, dt * 3);
+        const pulse = 1 + .15 * Math.sin(t * 6 + i * 1.7);
+        _bm.makeScale(B.size * pulse, B.size * pulse, B.size * pulse).setPosition(Math.cos(B.a) * B.r, B.y, Math.sin(B.a) * B.r);
+        ballMesh.setMatrixAt(i, _bm); ballMesh.setColorAt(i, _tc.copy(B.col).lerp(BALL_WHITE, .25));   // white-hot core
+        _bm.makeScale(B.size * 2.3 * pulse, B.size * 2.3 * pulse, B.size * 2.3 * pulse).setPosition(Math.cos(B.a) * B.r, B.y, Math.sin(B.a) * B.r);
+        haloMesh.setMatrixAt(i, _bm); haloMesh.setColorAt(i, B.col);
       }
+      ballMesh.count = haloMesh.count = n;
+      for (const m of [ballMesh, haloMesh]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+      lantern.glow = Math.max(0, lantern.glow - dt * 2);
+      const fill = Math.min(1, n / 24);
+      if (!jarLight) { jarLight = addSprite(0xffffff, 0); jarLight.position.set(0, JAR.h * .45, 0); jarLight.renderOrder = 7; jar.add(jarLight); }
+      jarLight.material.color.copy(lantern.col); jarLight.material.opacity = n ? Math.min(1, .25 + .55 * fill + .4 * lantern.glow) : 0;
+      jarLight.scale.setScalar(.1 + .22 * fill + .06 * lantern.glow + .01 * Math.sin(t * 4));
+      updateFireworks(dt);
       // a full jar: everyone cheers, then they hop home through a burst of sparkles
       if (jarState.party > 0) {
         jarState.party -= dt;
@@ -502,6 +521,7 @@ export default {
     }
     function startle(c, b) {
       setMood(c, 'oh', .5);
+      if ((c.state === 'idle' || c.state === 'taunt') && !c.dazeT && Math.random() < .6) c.peekT = rand(1.3, 2.1);
       if (c.state !== 'idle' || c.surf || c.pos.y > room.floorY + .1) return;
       creatureCenter(c, _a).sub(b.pos);
       const ahead = _a.dot(_b.copy(b.vel).normalize());
@@ -510,7 +530,7 @@ export default {
       _a.copy(b.vel).setY(0).normalize();
       const side = Math.random() < .5 ? 1 : -1;
       const to = V(c.pos.x - _a.z * side * .45, c.pos.y, c.pos.z + _a.x * side * .45);
-      if (insideRoom(to, .2) && !throughGlass(c.pos, to)) { startHop(c, to, .14, .28, 'idle'); c.state = 'hop'; SND.chirp(c.pitch * 1.3, c.bus); }
+      if (insideRoom(to, .2) && !throughGlass(c.pos, to)) { startHop(c, to, .14, .28, 'idle'); c.state = 'hop'; c.peekT = 0; SND.chirp(c.pitch * 1.3, c.bus); chipBurst(creatureCenter(c, _a), 4, c.f.col.bulb, { speed: .45, up: .9, size: .004, stone: .1 }); }
     }
     // at a jar party, everyone still out hops home into the nearest hole
     function goHome(c) {
@@ -525,6 +545,7 @@ export default {
     }
 
     const hd0 = c => Math.hypot(c.pos.x - head.x, c.pos.z - head.z);
+    let handsNow = [];   // this frame's hands and controllers (wall coordinates)
     const holdW = V();
     // ---- keep them apart on the ground: no piles of Flumpkins on top of each other ----
     const grounded = c => (c.state === 'idle' || c.state === 'taunt') && c.f.root.scale.y > .5;
@@ -607,6 +628,8 @@ export default {
           opts.air = true;
           if (u >= 1) {
             c.pos.copy(h.to); f.squashV -= 5.5; SND.land(c.bus);
+            // a hard landing knocks a few tiny chips off (some glowing)
+            if (h.from.y + h.h - h.to.y > .3 || c.flung) chipBurst(c.pos, c.flung ? 7 : 4, f.col.bulb, { speed: .4, up: .5, size: .0045, stone: .5, spread: .02 });
             c.surf = h.next === 'cling' ? null : h.surf;
             c.state = h.next; c.t = 0;
             if (c.state === 'idle') {
@@ -614,6 +637,12 @@ export default {
               if (c.zoom > 0) c.zoom--;
               c.flung = false;
               if (Math.random() < .3) setMood(c, 'happy', .7);
+              // now and then it stays a while and fidgets: claps, scratches its head, or (far from you) dozes off
+              c.fidget = null;
+              if (!c.gold && !c.buddy && !c.surf && Math.random() < .22) {
+                c.fidget = hd0(c) > 1.5 && Math.random() < .45 ? 'doze' : pick(['clap', 'scratch', 'clap']);
+                c.fidgetSide = Math.random() < .5 ? -1 : 1; c.idleT = rand(2.5, 4.2);
+              }
             }
           }
           break;
@@ -635,6 +664,10 @@ export default {
           }
           if (c.waveT > 0) { c.waveT -= dt; opts.wave = c.waveSide; if (c.t > c.idleT) c.idleT = c.t + dt; }
           if (c.begs && hd0(c) < 1.05) opts.beg = true;
+          if (c.fidget && (nb || c.waveT > 0)) { if (c.fidget === 'doze') { setMood(c, 'oh', .5); SND.chirp(c.pitch * 1.3, c.bus); } c.fidget = null; c.idleT = Math.min(c.idleT, c.t + .4); }
+          if (c.fidget === 'clap') { opts.clap = (c.t % 1.6) < 1.05; const ph = Math.floor(f.t * 13 / (Math.PI * 2)); if (opts.clap && ph !== c.clapPh) { if (c.clapPh != null) SND.clap(c.bus); if (Math.random() < .3) setMood(c, 'happy', .4); } c.clapPh = ph; }
+          else if (c.fidget === 'scratch') opts.scratch = c.fidgetSide;
+          else if (c.fidget === 'doze') { opts.doze = true; opts.lookAt = null; }
           if (c.t < dt * 1.5 && Math.random() < .15) { SND.chirp(c.pitch, c.bus); opts.wiggle = true; }
           opts.wiggle = opts.wiggle || Math.sin(c.t * 2.3 + c.pitch) > .92;
           if (c.t > c.idleT) chooseNext(c);
@@ -660,6 +693,31 @@ export default {
           break;
         }
         case 'caught': updateCapture(c, dt); return;
+      }
+      // peekaboo: an orb flew close, so it covers its eyes (and peeks through its fingers)
+      if (c.peekT > 0) { c.peekT -= dt; if (c.state === 'idle' || c.state === 'taunt') { opts.peek = true; if (c.state === 'idle') c.idleT = Math.max(c.idleT, c.t + .1); } }
+      // dazed by a pulser's shockwave: it sways on the spot with stars round its head
+      if (c.dazeT > 0) {
+        c.dazeT -= dt;
+        if (c.state === 'taunt') { c.state = 'idle'; c.t = 0; c.pos.y = groundY(c); }
+        if (c.state === 'idle') {
+          opts.dazed = true; opts.peek = false; c.idleT = Math.max(c.idleT, c.t + .1); c.fidget = null;
+          if (Math.random() < dt * 9) { const a = f.t * 6 + Math.random(); fx.spark({ pos: creatureCenter(c, _a).add(_b.set(Math.cos(a) * .06, f.cy * 1.15, Math.sin(a) * .06)), vel: _d.set(-Math.sin(a) * .25, .02, Math.cos(a) * .25), tex: 'star', color: pick([0xffe066, 0xffffff]), life: .45, grav: 0, size: .016, spin: 5 }); }
+        }
+      }
+      // it notices your hand: the cracks light up, it turns to it and tilts its head
+      if ((c.state === 'idle' || c.state === 'taunt' || c.state === 'cling') && handsNow.length) {
+        const ctr = creatureCenter(c, _a);
+        let best = null, bd = 9;
+        for (const h of handsNow) { const d = Math.hypot(h.x - ctr.x, h.y - ctr.y, h.z - ctr.z); if (d < bd) { bd = d; best = h; } }
+        const near = clamp(1 - (bd - .12) / .45, 0, 1);
+        if (near > 0) {
+          opts.near = near;
+          const lx = (best.x - c.pos.x) * Math.cos(c.yaw) - (best.z - c.pos.z) * Math.sin(c.yaw);
+          if (near > .15 && !opts.peek && !opts.dazed) opts.tilt = -Math.sign(lx) * Math.min(1, near * 1.6);
+          if (c.state === 'idle' && near > .3 && !opts.dazed) c.targetYaw = yawTo(best.x - c.pos.x, best.z - c.pos.z);
+          if (c.fidget === 'doze' && near > .35) { c.fidget = null; setMood(c, 'oh', .6); SND.chirp(c.pitch * 1.3, c.bus); c.idleT = c.t + .5; }
+        }
       }
       if (c.gold && Math.random() < dt * 14) fx.spark({ pos: creatureCenter(c, _a).add(_b.set(rand(-.08, .08), rand(-.05, .1), rand(-.08, .08))), vel: _d.set(0, .15, 0), tex: 'star', color: pick([0xffe066, 0xffffff, 0xfff3b0]), life: .6, grav: 0, size: .022, spin: 3 });
       c.yaw = angleLerp(c.yaw, c.targetYaw, Math.min(1, dt * 9));
@@ -730,6 +788,20 @@ export default {
       popText(`+${pts}`, at.clone().addScaledVector(UPV, .1), c.gold ? '#ffe066' : '#ffffff', .06);
       if (streak.n >= 2) popText(`x${streak.n}!`, at.clone().addScaledVector(UPV, .2), streak.n >= 5 ? '#ff7ad9' : '#7ff3ff', .05 + Math.min(streak.n, 8) * .004);
       if (c.big) splitBig(c);
+      // the hit cracks its stone shell: a puff of chips, glowing in its colour
+      chipBurst(at, 8, c.f.col.bulb, { speed: .5, up: .4, size: .005, stone: .5 });
+      // a pulser's energy goes off like a shockwave and dazes the Flumpkins round it
+      if (c.f.pulser && !c.big) shockwave(c, at);
+    }
+    function shockwave(c, at) {
+      flash(at, c.f.col.bulb, .05, 1.1, .55, .9, ringTex); flash(at, 0xffffff, .05, .7, .35, .7, ringTex);
+      SND.burst(.3);
+      for (const o of creatures) {
+        if (o === c || !o.catchable || !['idle', 'taunt', 'hop', 'crouch'].includes(o.state)) continue;
+        if (creatureCenter(o, _a).distanceTo(at) > .55) continue;
+        o.dazeT = rand(2.2, 3); o.peekT = 0; setMood(o, 'oh', .3);
+        chipBurst(_a, 3, o.f.col.bulb, { speed: .3, up: .6, size: .004, stone: .2 });
+      }
     }
     // the big one: a hit splits it into three little ones that bounce away
     function splitBig(c) {
@@ -765,6 +837,8 @@ export default {
           flash(at, 0xffffff, .05, .26, .2, 1); flash(at, f.col.bulb, .08, .45, .45, .85); flash(at, cap.color, .04, .5, .4, .8, ringTex);
           fx.burst(at, { n: 14, colors: [f.col.bulb, cap.color, 0xffffff], tex: 'star', speed: .7, life: .5, size: .016, grav: .3, drag: 2, spin: 6 });
           SND.pop(1100, .55);
+          // the stone shell bursts: chips everywhere, and the energy inside flies to the jar
+          chipBurst(at, c.big ? 34 : 22, f.col.bulb, { speed: .95, up: .5, size: c.big ? .009 : .007, stone: .45, spread: .03 });
           spawnMotes(at, c.gold ? 22 : c.big ? 26 : 14, [f.col.bulb, f.col.base, 0xffffff, cap.color], null, c.big ? null : c.ci);
           removeCreature(c);
           return;
@@ -783,7 +857,8 @@ export default {
         motes.push(m); group0.push(m);
       }
       // the last one to arrive brings the mini
-      if (ci != null) { const last = group0.reduce((a, b) => (b.hover + b.T > a.hover + a.T ? b : a)); last.ci = ci; }
+      // the last one to arrive is the heart of it: a big bright ball that lands in the jar
+      if (ci != null) { const last = group0.reduce((a, b) => (b.hover + b.T > a.hover + a.T ? b : a)); last.ci = ci; last.size = .07; last.s.material.color.set(FLUFF_COLOURS[ci].bulb); last.s.scale.setScalar(.07); }
     }
     function updateMotes(dt, t) {
       for (let i = motes.length - 1; i >= 0; i--) {
@@ -807,7 +882,7 @@ export default {
           if (!m.to) {
             jarState.lidT = Math.max(jarState.lidT, .4);
             if (Math.random() < .35) SND.pip();
-            if (m.ci != null) { addMini(m.ci); SND.plop(); sparkles(jarMouth(_c), 6, [0xffffff, 0xffe680], .4, .018); }
+            if (m.ci != null) { addBall(m.ci); SND.plop(); sparkles(jarMouth(_c), 6, [0xffffff, FLUFF_COLOURS[m.ci].bulb], .4, .018); }
           }
         }
       }
@@ -890,17 +965,36 @@ export default {
     // the end of a round: a cheer in the jar, and everyone still out goes home
     function jarParty() {
       jarState.party = 3; jarState.lidT = 3; jarState.wobble = 1;
-      SND.party(); fx.confetti(jarMouth(V()), 60);
+      SND.party(); launchFireworks();
       for (const c of creatures) goHome(c);
       phase.pending.length = 0;
       for (const p of portals) p.family = 0;
     }
-    // a new round: the little ones in the jar fly off home as sparkles
+    // the end of a round: the balls shoot out of the jar one by one and burst like fireworks
+    function launchFireworks() {
+      const mouth = jarMouth(V());
+      balls.forEach((B, i) => lantern.fireworks.push({ delay: .5 + i * Math.max(.06, .9 / Math.max(1, balls.length)), col: B.col.getHex(), gold: B.gold, p: mouth.clone(), v: V(rand(-.35, .35), rand(1.3, 1.9), rand(-.05, .35)), t: 0, s: null }));
+      balls.length = 0;
+    }
+    function updateFireworks(dt) {
+      const F = lantern.fireworks;
+      for (let i = F.length - 1; i >= 0; i--) {
+        const R = F[i];
+        if (R.delay > 0) { R.delay -= dt; if (R.delay <= 0) { R.s = addSprite(R.col, 1); R.s.scale.setScalar(.05); R.s.renderOrder = 8; group.add(R.s); SND.launch(.2); } continue; }
+        R.t += dt; R.v.y -= 1.6 * dt; R.p.addScaledVector(R.v, dt); R.s.position.copy(R.p);
+        if (Math.random() < dt * 40) fx.spark({ pos: R.p, vel: _d.set(rand(-.05, .05), -.1, rand(-.05, .05)), tex: 'star', color: R.col, life: .35, grav: .3, size: .012, spin: 4 });
+        if (R.v.y < .15 || R.t > 1.4) {
+          fx.burst(R.p, { n: R.gold ? 26 : 16, colors: [R.col, 0xffffff, R.col], tex: 'star', speed: .9, up: .2, grav: .6, drag: 1.4, life: .9, size: .02, spin: 6 });
+          flash(R.p, R.col, .05, .5, .45, .9);
+          SND.pop(700 + Math.random() * 700, .7);
+          group.remove(R.s); R.s.material.dispose(); F.splice(i, 1);
+        }
+      }
+    }
+    // a new round: anything still in the jar fizzles away
     function emptyJar() {
-      const at = jarMouth(V()), to = homePortal ? homePortal.P : V(0, 0, 0);
-      for (const m of minis) { const w = m.f.root.getWorldPosition(V()).applyMatrix4(inv); spawnMotes(w, 2, [m.f.col.bulb, 0xffffff], to, null); jar.remove(m.f.root); }
-      minis.length = 0; jarState.wobble = 1; jarState.lidT = .8;
-      sparkles(at, 12, [0xffffff, 0x9be7ff], .8);
+      if (balls.length) sparkles(jarMouth(V()), 12, [lantern.col.getHex(), 0xffffff], .8);
+      balls.length = 0; jarState.wobble = 1; jarState.lidT = .8;
     }
 
     function sweepCreatures(p0, p1, r) {
@@ -974,6 +1068,42 @@ export default {
     const trail = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), trailMat, TRAIL * 16);
     trail.instanceMatrix.setUsage(THREE.DynamicDrawUsage); trail.setColorAt(0, new THREE.Color()); trail.frustumCulled = false; trail.renderOrder = 6; trail.count = 0;
     group.add(trail);
+    // ---- stone chips (Kas, 2026-12-05): tiny shards knocked off a Flumpkin, some
+    // glowing in its colour (the energy inside) and some plain stone. They tumble,
+    // bounce once on the floor and shrink away. Two instanced meshes, two draw calls. ----
+    const CHIP_MAX = 140;
+    const chipGeo = new THREE.IcosahedronGeometry(1, 0).scale(1, .6, .8);
+    const chipGlow = new THREE.InstancedMesh(chipGeo, new THREE.MeshBasicMaterial({ toneMapped: false }), CHIP_MAX);
+    const chipStone = new THREE.InstancedMesh(chipGeo, new THREE.MeshStandardMaterial({ color: 0x2c2522, roughness: .9 }), CHIP_MAX);
+    for (const m of [chipGlow, chipStone]) { m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.count = 0; m.frustumCulled = false; group.add(m); }
+    chipGlow.setColorAt(0, new THREE.Color());
+    const chips = [];   // {p, v, q (Quaternion), w (spin axis), sp, t, life, size, col (Color) or null = stone, bounced}
+    function chipBurst(at, n, col, { speed = .6, up = .5, size = .006, stone = .35, spread = .03 } = {}) {
+      for (let i = 0; i < n && chips.length < CHIP_MAX * 2; i++) {
+        const isStone = Math.random() < stone;
+        chips.push({ p: at.clone().add(V(rand(-spread, spread), rand(-spread, spread), rand(-spread, spread))), v: V(rand(-1, 1), rand(0, 1) + up, rand(-1, 1)).normalize().multiplyScalar(speed * rand(.4, 1)),
+          q: new THREE.Quaternion().setFromEuler(new THREE.Euler(rand(0, 6), rand(0, 6), rand(0, 6))), w: V(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(), sp: rand(8, 20),
+          t: 0, life: rand(.7, 1.2), size: size * rand(.6, 1.4), col: isStone ? null : new THREE.Color(col), bounced: false });
+      }
+    }
+    const _cq = new THREE.Quaternion();
+    function updateChips(dt) {
+      let g = 0, st = 0;
+      for (let i = chips.length - 1; i >= 0; i--) {
+        const C = chips[i]; C.t += dt;
+        if (C.t > C.life) { chips.splice(i, 1); continue; }
+        C.v.y -= 2.4 * dt; C.v.multiplyScalar(Math.exp(-.8 * dt)); C.p.addScaledVector(C.v, dt);
+        const fl = room.floorY + C.size;
+        if (C.p.y < fl) { C.p.y = fl; if (!C.bounced) { C.v.y = Math.abs(C.v.y) * .35; C.v.x *= .5; C.v.z *= .5; C.bounced = true; } else { C.v.set(0, 0, 0); C.sp = 0; } }
+        C.q.multiply(_cq.setFromAxisAngle(C.w, C.sp * dt));
+        const k = 1 - smooth((C.t - C.life * .6) / (C.life * .4));
+        _tm.compose(C.p, C.q, _ts.setScalar(C.size * k));
+        if (C.col) { if (g < CHIP_MAX) { chipGlow.setMatrixAt(g, _tm); chipGlow.setColorAt(g, C.col); g++; } }
+        else if (st < CHIP_MAX) { chipStone.setMatrixAt(st, _tm); st++; }
+      }
+      chipGlow.count = g; chipStone.count = st;
+      chipGlow.instanceMatrix.needsUpdate = true; chipStone.instanceMatrix.needsUpdate = true; if (chipGlow.instanceColor) chipGlow.instanceColor.needsUpdate = true;
+    }
     // bursts of light: {sprite, t, T, s0, s1, o0}
     const flashes = [];
     function flash(pos, color, s0, s1, T, opacity = 1, map = glowTex) {
@@ -1027,7 +1157,7 @@ export default {
         if (!c.catchable || c.state === 'caught' || c.state === 'cling') continue;
         if (creatureCenter(c, _a).distanceTo(o.pos) > .55) continue;
         setMood(c, 'oh', .55); c.tauntNext = Math.random() < .6;
-        if (c.state === 'idle') { const away = _b.subVectors(c.pos, o.pos).setY(0); const to = c.pos.clone().addScaledVector(away.lengthSq() > 1e-4 ? away.normalize() : _b.set(1, 0, 0), .18); to.y = groundY(c); if (c.surf) { c.nextSurf = c.surf; if (!insideSurf(c.surf, to)) to.copy(c.pos); } startHop(c, c.surf || insideRoom(to, .15) ? to : c.pos, .2, .3, 'idle'); c.state = 'hop'; SND.chirp(c.pitch * 1.3, c.bus); }
+        if (c.state === 'idle') { const away = _b.subVectors(c.pos, o.pos).setY(0); const to = c.pos.clone().addScaledVector(away.lengthSq() > 1e-4 ? away.normalize() : _b.set(1, 0, 0), .18); to.y = groundY(c); if (c.surf) { c.nextSurf = c.surf; if (!insideSurf(c.surf, to)) to.copy(c.pos); } startHop(c, c.surf || insideRoom(to, .15) ? to : c.pos, .2, .3, 'idle'); c.state = 'hop'; c.peekT = 0; SND.chirp(c.pitch * 1.3, c.bus); chipBurst(creatureCenter(c, _a), 3, c.f.col.bulb, { speed: .4, up: .9, size: .004, stone: .1 }); }
       }
       removeOrb(o);
     }
@@ -1448,9 +1578,9 @@ export default {
       }
     }
 
-    const api = { streak, tool, round, motes, jarCentre: () => jarRoot.position.clone().addScaledVector(UPV, JAR.h * JAR_SCALE * .5), hook, surfaces, shooters: () => shooters, creatures, portals, orbs, minis, head, room, phase, catchCreature, fireOrb, creatureCenter, homePortal };
+    const api = { streak, tool, round, motes, jarCentre: () => jarRoot.position.clone().addScaledVector(UPV, JAR.h * JAR_SCALE * .5), hook, surfaces, shooters: () => shooters, creatures, portals, orbs, balls, lantern, chips: () => chips, head, room, phase, catchCreature, fireOrb, creatureCenter, homePortal };
     if (import.meta.env?.DEV) window.__fluff = api;
-    const state = { caught: 0, shots: 0, get count() { return round.count; }, get timeLeft() { return round.t; }, get over() { return round.over; }, get creatures() { return creatures.length; }, get inJar() { return minis.length; }, get holes() { return portals.length; }, get orbs() { return orbs.length; } };
+    const state = { caught: 0, shots: 0, get count() { return round.count; }, get timeLeft() { return round.t; }, get over() { return round.over; }, get creatures() { return creatures.length; }, get inJar() { return balls.length; }, get holes() { return portals.length; }, get orbs() { return orbs.length; } };
     return {
       hidesControllers: true,
       state,
@@ -1459,6 +1589,7 @@ export default {
         dt = Math.min(dt, .05);
         kit.time.value = t;
         updateRoom();
+        handsNow = hands;
         updateSurfaces(dt);
         updateWaves(dt);
         for (const p of [...portals]) updatePortal(p, dt, t);
@@ -1469,6 +1600,7 @@ export default {
         separate(dt);
         updateJar(dt, t);
         updateMotes(dt, t);
+        updateChips(dt);
         updateStreak(dt);
         updatePops(dt);
         updateRound(dt, t, touches);

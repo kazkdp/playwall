@@ -8,6 +8,7 @@ Lead agent: Claude (from 2026-12-03). Earlier rebuild work was done with ChatGPT
 - Flumpkins have Kas's new Kiln-Sprite look (2026-12-05): stone body and floating pebble hands from Kas's GLBs, cracks and crystals glowing in the creature's colour, glossy dark eyes with a glowing ring that looks around. Details in DEVELOPMENT.md. Save point: branch `claude/backup-before-kiln-sprite` (main b52f572).
   - Checks: unit tests, build, IWER: the game opens, creatures load with both hands, roam, cling, show moods (smile, happy squint, cheeky), catches fly into the jar as tiny stone minis; no page errors. Not a headset test.
   - Round 2 (Kas 10:59): hands tight to the body, eyes = glossy beads with stone eyelids (no glow), much stronger crack glow with a halo, ~40% heartbeat pulsers.
+  - Round 3 (Kas 11:17): energy-ball lantern jar with fireworks, stone chips, peekaboo, notice your hand, fidgets, pulser chain reaction. Hiding behind furniture needs SDK depth occlusion (next, separate step).
   - For Kas on Quest: size (12 cm tall), eye ring size, how far the hands float, glow brightness over passthrough, frame rate with 24 creatures. Tuning knobs at the top of `fluffkin-model.js` (`K`, `HAND_K`, `SIDE`, `EYE_*`) and in `stoneMaterial`/the glow block.
 - Games boxed up (Kas, 2026-12-04 22:21, no behaviour change). Emulator-checked only. Save point: branch `claude/backup-before-game-folders` (main b931f94).
   - Each game is a folder in `src/games/` (balloons, splat, bricks, meteors, lights, throw, wipe, fluffkin, hexpower): `index.js` = metadata, icon, portal preview and leak list (moved out of the old `previews.js` and `LEAK_OF` in leaks.js); `game.js` = `export default { create }`, a separate chunk loaded by `import()`. Game-only helpers moved in with their game: `throw/origami.js`, `hexpower/hexkit.js`, `fluffkin/fluffkin-model.js`, `fluffkin/space-hole.js`, `splat/bug-art.js`. Shared: `kit.js`, `preview-kit.js`.
@@ -129,7 +130,7 @@ Lead agent: Claude (from 2026-12-03). Earlier rebuild work was done with ChatGPT
 - Game art is procedural (canvas textures and simple meshes), as in vrtest. The scene now has soft lighting (IBLGradient + HemisphereLight in `public/scenes/wall.iwsdk.scene.json`).
 
 ## Next task
-Kas tests the Kiln-Sprite Flumpkins on Quest; then tune size, eyes, hands and glow from the feedback.
+Kas tests Flumpkin round 3 on Quest. Next for Flumpkins: SDK depth occlusion so they can hide behind real furniture (own branch and save point).
 
 Kas tests 0.16 (reach into the reactor for Fluffkin's glove) and 0.15 (busier leaks, whizzers) on Quest. Next tools when wanted: a butterfly net, a sponge for Window Wipe (Kas's idea; one model each in tools.js plus `tool:` in the game). 0.14's launch works (Kas 17:51). Ideas put to Kas, not built: poke the glass next to a portal and something whizzes out of it; grab a paper plane in mid-air and throw it on. After that the wall is done for now and the games get tuned one by one. Earlier list: more leaks (Fluffkin peeking out). Round 3: DepthOccludable real-hand experiment on its own branch.
 
