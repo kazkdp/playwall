@@ -34,8 +34,12 @@ export const FLAME_SLITS = [
   [0.0046, 0.1167, -0.0308, 0.157, 0.7027, -0.694, 0.6941, -0.5784, -0.4286, 0.0125, 0.0114]
 ];
 export const FLAME_CREST = { x: 0, y: .15, z: 0, h: .09, w: .06 };
+// the eye sockets: no eyeballs, the fire inside pours out of them too (Kas, 18:54)
+export const FLAME_EYES = [-1, 1].map(s => [s * .0245, .082, .04, s * .28, 0, .96, 0, 1, 0, .02, .02]);
+// a glow round the whole body, as if the fire lights the air (model metres)
+const AURA = { y: .08, size: .26 };
 
-const RINGS = 4, SEG = 10, BEAM_LEN = .03;
+const RINGS = 4, SEG = 10, BEAM_LEN = .038;
 function beamsGeo(slits) {
   const base = [], dir = [], off = [], tt = [], seed = [], idx = [];
   const n = new THREE.Vector3(), ax = new THREE.Vector3(), bx = new THREE.Vector3();
@@ -134,10 +138,34 @@ const crestMat = () => new THREE.ShaderMaterial({
     }`,
 });
 
+function auraTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.3, 'rgba(255,255,255,.5)'); gr.addColorStop(.65, 'rgba(255,255,255,.12)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.userData.shared = true; return t;
+}
+// The eyes of a creature with fire inside: white-hot where you look straight in,
+// its colour round the rim, churning. One per creature (its colour).
+export function eyeFireMaterial(col) {
+  return new THREE.ShaderMaterial({
+    toneMapped: false,
+    uniforms: { uCol: { value: new THREE.Color(col) }, uK: { value: 1 }, uTime: { value: 0 } },
+    vertexShader: `varying vec3 vN; varying vec3 vW; varying vec3 vL; void main() { vL = position; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform vec3 uCol; uniform float uK, uTime; varying vec3 vN; varying vec3 vW; varying vec3 vL;
+      void main() {
+        float f = abs(dot(normalize(vN), normalize(cameraPosition - vW)));
+        float churn = 0.8 + 0.2 * sin(uTime * 13.0 + vL.y * 60.0 + vL.x * 40.0);
+        vec3 c = mix(uCol, vec3(1.0, 0.98, 0.92), clamp(pow(f, 2.5) * 0.9 * churn, 0.0, 1.0));
+        gl_FragColor = vec4(min(c * uK, vec3(1.0)), 1.0);
+      }`,
+  });
+}
+
 // The shared geometry and the two base materials (made on first use).
 let SHARED = null;
 export function leakFx() {
-  SHARED ??= { beams: beamsGeo(FLAME_SLITS), crest: crestGeo(), beamMat: beamMat(), crestMat: crestMat() };
+  SHARED ??= { auraTex: auraTexture(), beams: beamsGeo([...FLAME_SLITS, ...FLAME_EYES]), crest: crestGeo(), beamMat: beamMat(), crestMat: crestMat() };
   return SHARED;
 }
 // One creature's leaks: { meshes, set(colourHex, strength, length, time) }
@@ -146,11 +174,17 @@ export function makeLeaks() {
   const bm = S.beamMat.clone(), cm = S.crestMat.clone();
   const beams = new THREE.Mesh(S.beams, bm); beams.renderOrder = 3;
   const crest = new THREE.Mesh(S.crest, cm); crest.renderOrder = 3; crest.frustumCulled = false;
+  // the aura: a soft glow behind it (the body hides the middle, so it reads as light round its edges)
+  const am = new THREE.SpriteMaterial({ map: S.auraTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+  const aura = new THREE.Sprite(am); aura.position.y = AURA.y; aura.scale.setScalar(AURA.size); aura.renderOrder = 2;
+  const auraG = new THREE.Group(); auraG.add(aura);
   return {
-    meshes: [beams, crest],
+    meshes: [beams, crest, auraG],
     set(col, k, len, t) {
       for (const m of [bm, cm]) { m.uniforms.uCol.value.set(col); m.uniforms.uK.value = k; m.uniforms.uLen.value = len; m.uniforms.uTime.value = t; }
+      am.color.set(col); am.opacity = Math.min(1, .22 + .16 * k);
+      aura.scale.setScalar(AURA.size * (.9 + .12 * len));
     },
-    dispose() { bm.dispose(); cm.dispose(); },
+    dispose() { bm.dispose(); cm.dispose(); am.dispose(); },
   };
 }

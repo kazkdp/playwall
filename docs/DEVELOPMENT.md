@@ -286,3 +286,10 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 
 ## 2026-12-05 — Throw! 3D toys and the hit
 - Kas 15:47: the board origami had empty sides (fish); make toys that work in 3D; focus on the contact and the fall; less clutter; only normal, big and rainbow balls; one hand. paper3d.js (closed folded bodies, vertex-colour paint spread), flyers.js hit/fall/land states with a floor splat, game.js ball bursts on contact, specials giant/rainbow, ball on the right hand. origami.js removed.
+
+## Flame Flumpkins: the fire within (Kas, 2026-12-05 18:54)
+- Kas liked the flame Flumpkins; wanted them much brighter from within ("powerful energy contained in these little creatures"), 25% smaller, and asked about the eyes (fire coming out of them instead?).
+- Size: C_R 0.143 -> 0.107 (SEP 0.27, buddy gap 0.2). Applies to every character.
+- Eyes (`eyeGlow` on the flame entry): no dark eyeballs; the sockets hold the fire (`eyeFireMaterial` in creature-fx.js: white-hot where you look straight in, the creature's colour round the rim, churning). The lids sit 0.45 further back so the glow shows, and still blink, squint and shut for moods. Two more beams pour light out of the sockets (`FLAME_EYES`, merged into the slit beams).
+- Brighter: slit emissive x1.5 (`glowMul`), beams brighter and 25% longer (strength 0.75 + glow x0.17, length 0.8 + glow x0.11), and an additive aura sprite behind each body in its colour (the body hides the middle, so it reads as light spilling round its edges). One more draw call per creature.
+- Emulator-checked only. Save point: branch `claude/backup-before-flumpkin-inner-fire` (main 2d78821).

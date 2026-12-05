@@ -29,11 +29,11 @@ const angleLerp = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= Math.PI
 
 // Tuning: the vrtest "Gentle" level with a little more life in it.
 const TUNE = { catchScale: 1.25, cap: 24, waveMul: 1, hop: 1.2, dodge: .35, wall: .14 };
-// Every Flumpkin is the size the old "big one" was (Kas, 2026-12-05: "make
-// that size standard for everybody"), so there are fewer of them on the floor.
-const C_R = .143;            // Flumpkin body radius
+// Every Flumpkin was made the old "big one's" size (Kas, 2026-12-05 12:57),
+// then 25% smaller again (18:54).
+const C_R = .107;            // Flumpkin body radius
 const LIMB = 1.1;
-const SEP = .36;             // how close two Flumpkins on the ground may stand (centre to centre)
+const SEP = .27;             // how close two Flumpkins on the ground may stand (centre to centre)
 const JAR_SCALE = 1.35;       // the energy collector's scale on the wall
 
 // ---- sounds (the vrtest sounds, played through the shared synth) ----
@@ -404,7 +404,7 @@ export default {
       return true;
     }
     // ---- buddies: now and then two hold hands and hop about together ----
-    const BUDDY_GAP = .27;
+    const BUDDY_GAP = .2;
     const free = o => o.state === 'idle' && !o.buddy && !o.surf && !o.gold && o.catchable;
     function tryBuddy(c) {
       if (!free(c) || Math.random() > .1 || creatures.filter(o => o.buddy).length >= 6) return false;
