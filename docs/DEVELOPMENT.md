@@ -230,6 +230,12 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Hand firing (Kas: shots "land all over the place"): aim is the SDK's own pointing ray for the hand (`hands[i].dir`, the same ray as the system pointer), smoothed so wiggling fingers can't shake it; the palm's facing no longer steers. Shots leave a knot of light 8 cm in front of the hand in a tight stream (spread 0.012, two lanes a finger apart that close up on the aim line), 1.2x faster and with a third of the gravity. A ring marks the Flumpkin the stream will reach (the controller guide's predicted path, no dotted line); it only shows and never steers. Controllers unchanged.
 - Emulator-checked only (no errors, collector fills and resets, orbs fly flat). Save point: branch `claude/backup-before-flumpkin-round4`.
 
+## 2026-12-05 — Throw! round 3A: fundamentals
+- Kas on Quest (13:42): ball not on the palm after putting the game down and coming back (sometimes near the head); both palms always full so a fallen ball can't be picked up; doesn't like the bounce: bounce on the floor, splat on any other surface; the splash must be very satisfying. Agreed with Kas and the coordinator to work in rounds A-D (see NEXT.md).
+- SDK audit of Throw!: matches the IWSDK 1.2.0 physics guidance (agent-guidance iwsdk-physics); no code mismatches. Fixed an outdated path in SDK.md.
+- Cause of the palm bug (most likely): the game read the wall's world transform once at start; a re-anchor after the headset sleeps moves the wall. Fixed by checking every frame (`syncFrame`). Physical confirmation pending.
+- Checks: unit tests, build, IWER (see NEXT.md). Not a headset test.
+
 ## Flumpkin: the Kiln Core collector and a one-motion catch (Kas, 2026-12-05 13:38)
 - Kas: the collector felt like "a see-through second-hand thought"; it is the centrepiece, so it must look beautiful. The catch felt disjointed ("circular things come around them, then they disperse"); wanted: hit, disperse into energy, energy flows into the tube.
 - Kiln Core (`energy-collector.js`, rewritten): in the Flumpkins' own style. Two-tier carved hex stone plinth (LatheGeometry, flat shaded) with a glowing seam; stone collars hold thick glass (fresnel rims tinted in the level colour, env reflections, two highlights); liquid light inside (level gradient, twisting streaks, bubbles, a bright core, a band under the surface) with a swirling surface disc; three carved stone ribs (none straight in front) whose glowing inlays fill with the liquid, notches at 25/50/75%, a pulse runs up them as energy arrives; a ring of light rides the level; five stone chips orbit; a stone crown with a swirling intake vortex and a floating crystal with its own ring. All stone uses one MeshStandardMaterial with a procedural Voronoi crack glow (onBeforeCompile, masked so only some edges crack) that brightens as it fills. Gems in the plinth light one per 100%; a shockwave ring runs out from the base on each new level. About 17 small draw calls.
@@ -242,3 +248,23 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Glow: `tools/kiln-glow-mask.py in out underside` bakes the white pixels into the emissive mask only on faces pointing down (the gills), so white UV padding along seams elsewhere stays dark. `models/mushroom_body.glb` = mask + mid (3k) and lite (1.5k) LODs, 994 kB.
 - Eyes measured from the mesh: sockets at y 6.9 cm, x +-2.15 cm, 1.5 cm across; eyeballs r 7.8 mm; mushroom-coloured eyelids.
 - Emulator-checked only. Save point: branch `claude/backup-before-flumpkin-mushroom` (main c33c007).
+## 2026-12-05 — Throw! round 3B: paper wall, tears, facing
+- Kas: toys should face their way like the wall's leaks; things can come from behind the wall; the wall looks plain white on Quest; idea: origami tears out of the white paper.
+- Built: white paper wall, tear.js (tear open, toy climbs out, tear closes to a scar so later paint stays visible; a first version kept the dark holes open and they hid the paint and covered most of the wall), toy shadows, room planes tear out and back in. Bug: Object3D.lookAt takes world coordinates; the room planes passed wall coordinates.
+- Checks: unit tests, build, IWER (see NEXT.md). Not a headset test.
+
+## 2026-12-05 — Throw! round 3C: streaks, special balls, paper dragon, cheeky toys
+- Kas picked all pitched ideas; round C = 1-4. Built as above (NEXT.md). Design choices: streaks are time-based so misses never punish; specials are free gifts (no fail); the dragon just goes home if not finished.
+- Found on the way: a physics body on a scaled Object3D keeps the unscaled collider (the SDK warns); the giant ball uses its own geometry instead.
+- Checks: unit tests, build, IWER (see NEXT.md). Not a headset test.
+
+## 2026-12-05 — Throw! fixes from Kas's Quest test
+- Wall bounce: with IWSDK physics in a worker and interpolated poses, a fast ball's bounce off a static box happens between two rendered frames, so a game-side "arrived at the wall" test misses it. Removed the wall collider; the game detects the plane crossing and steps back along the velocity to the touch point.
+- Balls on both palms; pick-up removed. Release velocity: least-squares fit over 70 ms windows (custom; the SDK's estimator is a 50 ms exponential average for its own grabs).
+- Checks: unit tests, build, IWER. Not a headset test.
+
+## 2026-12-05 — Throw! round 4: everything flies
+- Kas on Quest: wall toys are boring; redesign so origami bursts out and flies round the room; paper planes are the best design; formations. Built flyers.js (waves: plane, V, fish school, crane pair, butterflies), aim assist towards flyers, specials adapted to the air. Removed wall toys and the wall dragon.
+- Open: wall look (decision card), paint the real room (round D).
+- Checks: unit tests, build, IWER (see NEXT.md). Not a headset test.
+
