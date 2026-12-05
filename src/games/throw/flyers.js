@@ -4,63 +4,31 @@
 // paint and they drop).
 // Every flyer comes out of the wall (the game decides how it looks: `emit`),
 // flies a lazy loop between the wall and the player, and after a while flies
-// back into the wall. A ball that passes close paints it: it takes the colour,
-// tumbles and flutters to the floor, lies there and fades.
+// back into the wall. A ball that touches it paints it (`paint`): the paint
+// spreads over it, it freezes for a beat, is knocked away, flutters down like
+// paper, flops flat on a splat of its paint on the floor and fades.
 // Waves: a lone plane, a V of five planes, a school of fish swimming through
-// the air in a line, a pair of cranes flapping side by side, a loose cloud of
-// butterflies. When every member of a formation is painted the game is told
+// the air in a line, a pair of cranes flapping side by side, a pair of
+// swallows, a loose cloud of butterflies. The toys are 3D (paper3d.js). When every member of a formation is painted the game is told
 // (`onFormation`) for a bonus.
 // Coordinates: the wall frame (x right, y up, z out of the wall into the
 // room), inside `parent` (the game's unclipped group). Models are built
 // facing -z (forward) with +y up, so `lookAt` (which takes a world point)
 // turns them along their flight.
 import {
-  Group, Mesh, BufferGeometry, BufferAttribute, EdgesGeometry, LineSegments, LineBasicMaterial,
-  MeshStandardMaterial, DoubleSide, Color, Vector3,
+  Group, Mesh, PlaneGeometry, MeshBasicMaterial, CanvasTexture, SRGBColorSpace, Vector3,
 } from '@iwsdk/core';
-import { rand, pick, clamp01 } from '../kit.js';
-import { make as makeOrigami, PAPER } from './origami.js';
+import { rand, pick, clamp01, sfx } from '../kit.js';
+import { make as makeToy, splat, disposeToy, PAPER } from './paper3d.js';
+import { splatCanvases } from './splash.js';
 
 const HIT_R = .1;            // generous: these are moving
 const NEAR_EYE = .5;         // never closer than this to the head
 
-// ---- the paper butterfly: two pairs of folded wings on a thin body ----
-function sheet(tris, mat, edge) {
-  const pos = [];
-  for (const t of tris) for (const p of t) pos.push(...p);
-  const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-  g.computeVertexNormals();
-  const m = new Mesh(g, mat);
-  m.add(new LineSegments(new EdgesGeometry(g, 1), edge));
-  return m;
-}
-function butterfly(color) {
-  const mat = new MeshStandardMaterial({ color, roughness: .85, side: DoubleSide, flatShading: true, emissive: color, emissiveIntensity: .1 });
-  const edge = new LineBasicMaterial({ color: new Color(color).multiplyScalar(.5), transparent: true, opacity: .5 });
-  const root = new Group();
-  root.add(sheet([[[0, .004, .03], [-.004, 0, -.03], [.004, 0, -.03]]], mat, edge));   // body
-  const wings = [];
-  for (const s of [1, -1]) {
-    const pivot = new Group(); root.add(pivot);
-    pivot.add(sheet([[[0, 0, .012], [s * .07, .01, .03], [s * .05, .004, -.016]], [[0, 0, -.002], [s * .05, .004, -.016], [s * .036, 0, -.05]]], mat, edge));
-    wings.push({ pivot, s });
-  }
-  return {
-    root, mat, edge, paper: new Color(color),
-    tick(dt, t) { for (const w of wings) w.pivot.rotation.z = w.s * (.25 + Math.sin(t * 14) * .7); },
-  };
-}
-
 // a model in flight orientation (forward -z, up +y)
 function model(kind, gold, paper = pick(PAPER)) {
-  if (kind === 'butterfly') return butterfly(paper);
-  const toy = makeOrigami(kind === 'fish' ? 'fish' : kind === 'crane' ? 'crane' : 'plane', paper, gold);
-  const wrap = new Group(); wrap.add(toy.root);
-  // the plane is drawn seen from above (nose +x, keel +z); crane and fish side-on (nose +x, up +y)
-  if (kind === 'plane') toy.root.rotation.set(Math.PI / 2, Math.PI / 2, 0, 'YXZ');
-  else toy.root.rotation.y = Math.PI / 2;
-  return { root: wrap, mat: toy.mat, edge: toy.edge, paper: toy.paper, tick: (dt, t) => toy.tick(dt, t, .6) };
+  const toy = makeToy(kind, paper, gold);
+  return toy;
 }
 
 const SPEC = {
@@ -70,6 +38,7 @@ const SPEC = {
   fish: { kind: 'fish', w: [.55, .7], members: [0, 1, 2, 3, 4, 5].map(i => ({ lag: i * .13, side: 0, up: 0, wig: .03 })) },
   cranes: { kind: 'crane', w: [.45, .55], members: [{ lag: 0, side: .12, up: 0 }, { lag: .05, side: -.12, up: .03 }] },
   butterflies: { kind: 'butterfly', w: [.5, .7], members: [0, 1, 2, 3, 4].map(() => ({ lag: rand(0, .4), side: rand(-.2, .2), up: rand(-.12, .12), wig: .05 })) },
+  swallows: { kind: 'swallow', w: [.9, 1.1], members: [{ lag: 0, side: -.1, up: 0, wig: .02 }, { lag: .1, side: .1, up: .04, wig: .02 }] },
 };
 export const WAVES = Object.keys(SPEC);
 
@@ -163,18 +132,9 @@ export function createFlyers({ parent, PW, PH, floor, head, emit = () => .25, la
         f.pos.lerpVectors(f.from, f.home, k * k);
         f.holder.scale.setScalar(1 - .6 * clamp01((k - .7) / .3));
         if (k >= 1) { land({ x: f.home.x, y: f.home.y, kind: f.kind, paper: f.paper, dir: Math.sign(f.vel.x) || 1 }); remove(f); continue; }
-      } else if (f.state === 'fall') {
-        const F = f.fall;
-        if (f.pos.y > floor() + .03) {
-          F.v.y -= 2.4 * dt; F.v.multiplyScalar(Math.exp(-1.6 * dt));
-          f.pos.addScaledVector(F.v, dt);
-          f.holder.rotation.x += f.spin.x * dt; f.holder.rotation.z += f.spin.z * dt;
-        } else {
-          f.pos.y = floor() + .01; F.landed += dt;
-          if (F.landed > 1.2) f.holder.scale.setScalar(Math.max(.001, 1 - (F.landed - 1.2) / .5));
-          if (F.landed > 1.7) { remove(f); continue; }
-        }
-        f.holder.position.copy(f.pos);
+      } else if (f.state === 'hit' || f.state === 'fall' || f.state === 'land') {
+        fallStep(f, dt);
+        if (f.gone) { remove(f); continue; }
         continue;
       }
       if (dt > 0) f.vel.subVectors(f.pos, prev).divideScalar(dt);
@@ -200,25 +160,94 @@ export function createFlyers({ parent, PW, PH, floor, head, emit = () => .25, la
     }
     return best;
   }
-  // paint it: it takes the colour and tumbles down; returns {pos, formation (all of its wave painted)}
-  function paint(f, color, push = null) {
-    f.state = 'fall'; f.t = 0;
-    f.fall = { v: f.vel.clone().multiplyScalar(.3).add(push ? push.clone().multiplyScalar(.25) : _b.set(0, 0, 0)), landed: 0 };
-    f.toy.mat.color.copy(f.toy.paper).lerp(new Color(color), .78);
-    f.toy.mat.emissive?.set(color).multiplyScalar(.15);
-    f.toy.edge.color.set(color).multiplyScalar(.5);
+  // Paint it (Kas 15:47: the hit is the moment that matters): the paint
+  // spreads over the toy from where the ball touched it, a white flash, a
+  // short freeze with a punch of scale, then it is knocked along the ball's
+  // way and flutters down like paper, lands, flops flat on a splat of its
+  // paint, and fades. colors: one colour, or several (rainbow ball); hit:
+  // the contact point (wall frame); push: the ball's velocity (wall frame).
+  // Returns {pos, formation (all of its wave painted)}.
+  function paint(f, colors, push = null, hit = null) {
+    colors = [].concat(colors);
+    splat(f.toy, parent.localToWorld((hit ?? f.pos).clone()), colors);
+    const v = f.vel.clone().multiplyScalar(.25);
+    if (push) v.addScaledVector(push, .3);
+    f.state = 'hit'; f.t = 0;
+    f.fall = { v, landed: 0, color: colors[0], base: f.holder.scale.x, sway: rand(5, 7), q0: null };
     const W = f.wave; W.painted++;
     const all = W.members.length > 1 && W.painted === W.members.length && !W.done;
     if (all) { W.done = true; onFormation(f.pos.clone(), W.members.length); }
     return { pos: f.pos.clone(), formation: all };
   }
+  const HIT_STOP = .08;
+  function fallStep(f, dt) {
+    const F = f.fall, h = f.holder;
+    if (f.state === 'hit') {
+      // the freeze: it swells for a moment where it was hit
+      h.scale.setScalar(F.base * (1 + .32 * Math.sin(Math.PI * clamp01(f.t / HIT_STOP))));
+      if (f.t >= HIT_STOP) { f.state = 'fall'; f.t = 0; F.v.y += .45; h.scale.setScalar(F.base); }
+      return;
+    }
+    if (f.state === 'fall') {
+      // paper falling: knocked away, then a slow swinging descent
+      F.v.y -= 3.2 * dt; F.v.multiplyScalar(Math.exp(-2.2 * dt));
+      _l.set(Math.cos(f.t * F.sway + f.phase), 0, Math.sin(f.t * F.sway + f.phase)).multiplyScalar(.22 * clamp01(f.t / .4));
+      f.pos.addScaledVector(F.v, dt).addScaledVector(_l, dt);
+      const tumble = Math.exp(-f.t * 1.5);
+      h.rotation.x += f.spin.x * dt * tumble; h.rotation.y += f.spin.y * dt * .3;
+      h.rotation.z = h.rotation.z * (1 - tumble * .02) + Math.sin(f.t * F.sway) * .5 * dt * 3;
+      h.position.copy(f.pos);
+      if (f.pos.y <= floor() + .025) {
+        f.state = 'land'; f.t = 0; f.pos.y = floor() + .012;
+        F.q0 = h.quaternion.clone();
+        F.q1 = h.quaternion.clone().setFromEuler(h.rotation.set(0, h.rotation.y, 0));
+        h.quaternion.copy(F.q0);
+        F.spot = floorSplat(f.pos, F.color);
+        // a soft paper slap on the floor
+        sfx.noise({ type: 'lowpass', f: 700, f2: 180, q: .8, a: .002, d: .1, peak: .16 });
+        sfx.noise({ type: 'bandpass', f: 3200, f2: 1600, q: 1.2, a: .003, d: .08, peak: .05, at: .03 });
+      }
+      return;
+    }
+    // landed: flops flat with a little bounce, sits, fades
+    const k = clamp01(f.t / .22);
+    h.quaternion.slerpQuaternions(F.q0, F.q1, 1 - Math.pow(1 - k, 3));
+    h.position.set(f.pos.x, f.pos.y + Math.abs(Math.sin(f.t * 14)) * .025 * Math.exp(-f.t * 7), f.pos.z);
+    if (F.spot) {
+      const e = 1 - Math.pow(1 - clamp01(f.t / .14), 3);
+      F.spot.scale.setScalar(Math.max(.001, F.spot.userData.r * e));
+    }
+    if (f.t > 2.2) {
+      const out = clamp01((f.t - 2.2) / .5);
+      h.scale.setScalar(Math.max(.001, F.base * (1 - out)));
+      if (F.spot) F.spot.material.opacity = .9 * (1 - out);
+      if (out >= 1) f.gone = true;
+    }
+  }
+  // a splat of the toy's paint on the floor where it lands
+  let splatTex = null;
+  function floorSplat(pos, color) {
+    splatTex ??= splatCanvases().map(c => { const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; return t; });
+    const m = new Mesh(spotGeo, new MeshBasicMaterial({ map: pick(splatTex), color, transparent: true, opacity: .9, depthWrite: false, toneMapped: false }));
+    m.rotation.set(-Math.PI / 2, 0, rand(0, Math.PI * 2));
+    m.position.set(pos.x, floor() + .003, pos.z); m.renderOrder = 5;
+    m.userData.r = rand(.13, .17); m.scale.setScalar(.001);
+    parent.add(m);
+    return m;
+  }
+  const spotGeo = new PlaneGeometry(1, 1);
   function remove(f) {
     const i = list.indexOf(f); if (i >= 0) list.splice(i, 1);
     f.holder.removeFromParent();
-    f.holder.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
+    disposeToy(f.toy);
+    if (f.fall?.spot) { f.fall.spot.removeFromParent(); f.fall.spot.material.dispose(); }
   }
   // the round is over: everyone flying is painted in turn (the game calls paint)
   const flying = () => list.filter(f => f.state === 'fly' || f.state === 'out' || f.state === 'wait');
-  function dispose() { for (const f of list.slice()) remove(f); waves.length = 0; }
-  return { spawn, update, hitTest, paint, flying, dispose, list, waves, get airborne() { return list.filter(f => f.state !== 'fall').length; } };
+  function dispose() {
+    for (const f of list.slice()) remove(f);
+    waves.length = 0; spotGeo.dispose(); splatTex?.forEach(t => t.dispose());
+  }
+  const landed = f => f.state === 'hit' || f.state === 'fall' || f.state === 'land';
+  return { spawn, update, hitTest, paint, flying, dispose, list, waves, get airborne() { return list.filter(f => !landed(f)).length; } };
 }

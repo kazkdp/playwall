@@ -2,8 +2,8 @@
 // portal"). The wall is an open sketchbook. For a lone toy (a plane, a pair of
 // cranes) a pencil quickly draws it on the page, a wash of paper colour fills
 // it, the drawing pops up off the page like a pop-up book and the folded toy
-// flies out of it (flyers.js takes over). The pencil leaves a faint sketch on
-// the page. Big waves (formations) rip a swirling portal open in the page
+// flies out of it (flyers.js takes over). Nothing is left on the page (Kas
+// 15:47: less clutter). Big waves (formations) rip a swirling portal open in the page
 // instead (tear.js, `portal`). A toy that flies home lands on the page and
 // turns back into a drawing that fades.
 // Coordinates: the wall frame (x right, y up, z out), metres. Drawings live in
@@ -34,6 +34,10 @@ const SKETCH = {
     [[-.45, 0], [-.95, .42], [-.8, 0], [-.95, -.42], [-.45, 0]],
     [[.52, .1], [.58, .16], [.64, .1], [.58, .04], [.52, .1]],
   ],
+  swallow: [
+    [[1, 0], [.3, .2], [-.4, .12], [-1, .45], [-.7, 0], [-1, -.45], [-.4, -.12], [.3, -.2], [1, 0]],
+    [[.35, .15], [-.1, .95], [.05, .12]],
+  ],
   butterfly: [
     [[0, .05], [-.9, .72], [-.72, -.02], [0, -.02], [-.6, -.62], [-.12, -.56], [0, -.1], [.12, -.56], [.6, -.62], [0, -.02], [.72, -.02], [.9, .72], [0, .05]],
     [[0, .38], [0, -.42]],
@@ -45,8 +49,7 @@ export const DRAW_DELAY = .12 + DRAW_T + WASH_T + POP_T * .5;   // pen in, draw,
 const GRAPHITE = 'rgba(52,48,62,0.92)';
 const CPX = 192;                // drawing canvas size
 
-// page: {ctx, tex, PX, PY, PW, PH} the wall's canvas, for the faint sketch the pencil leaves
-export function createBook(parent, page) {
+export function createBook(parent) {
   const group = new Group(); parent.add(group);
   // the pencil: yellow hex body, wood cone, graphite tip, silver band, pink eraser; built tip down at the origin
   const pencilParts = [
@@ -65,8 +68,6 @@ export function createBook(parent, page) {
     return root;
   }
   const items = [];
-  const k = page.PX / page.PW;
-  const toPx = (x, y) => [(x / page.PW + .5) * page.PX, (.5 - y / page.PH) * page.PY];
 
   // stroke a sketch onto a 2D context; f (0..1) how much of the line is drawn; returns the pen's point
   function stroke(g, lines, f, map, len) {
@@ -111,14 +112,6 @@ export function createBook(parent, page) {
     S.tex.needsUpdate = true;
     return pen;
   }
-  // the faint sketch left on the page
-  function ghost(S) {
-    const g = page.ctx; g.save(); g.globalAlpha = .16; g.lineWidth = 1.6;
-    const map = ([u, v]) => toPx(S.x + u * SIZE * S.flip, S.y + v * SIZE);
-    stroke(g, S.lines, 1, map, S.len); g.restore();
-    page.tex.needsUpdate = true;
-  }
-
   // draw a toy at (x, y) and pop it up; the toy should leave the page after DRAW_DELAY
   function draw(x, y, kind, paper, flip = 1) {
     const S = sheet(x, y, kind, paper, flip);
@@ -146,7 +139,7 @@ export function createBook(parent, page) {
       if (it.type === 'land') {
         S.mat.opacity = 1 - clamp01((t - .25) / .6);
         S.hinge.rotation.x = Math.max(0, .5 - t * 3);      // settles flat
-        if (t > .9) { ghost(S); remove(it); }
+        if (t > .9) remove(it);
         continue;
       }
       // the pencil drops in, draws, washes, flies off
@@ -171,7 +164,7 @@ export function createBook(parent, page) {
         if (f < 1 && it.scratch <= 0) { it.scratch = .09; sfx.noise({ type: 'bandpass', f: rand(3800, 5200), q: 2.5, a: .004, d: .07, peak: .045 }); }
       } else {
         if (!it.popped) {
-          it.popped = true; paintSheet(S, 1, 1); ghost(S);
+          it.popped = true; paintSheet(S, 1, 1);
           // a paper flick
           sfx.noise({ type: 'bandpass', f: 1500, f2: 4200, q: 1.3, a: .003, d: .09, peak: .12 });
           sfx.tone({ type: 'triangle', f: 880, f2: 1320, a: .004, d: .12, peak: .05 });
@@ -191,5 +184,5 @@ export function createBook(parent, page) {
     clear(); group.removeFromParent();
     for (const [g, m] of pencilParts) { g.dispose(); m.dispose(); }
   }
-  return { draw, land, update, clear, dispose, get items() { return items; }, SIZE, k };
+  return { draw, land, update, clear, dispose, get items() { return items; }, SIZE };
 }

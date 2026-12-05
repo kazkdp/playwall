@@ -283,3 +283,6 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Kas picked "Both: book, then portal" (decision card, 15:36). book.js: pencil (3D, built from cylinders and cones) draws the toy's outline on a small canvas plane in the unclipped group, colour wash, pop-up hinge at its bottom edge; faint sketch baked into the wall canvas. Formations use a tear with a swirl (portal). Flyers return as drawings.
 - Custom on purpose: drawing is canvas strokes and a few meshes; nothing in the SDK covers it.
 - Next: paint the real room (round D).
+
+## 2026-12-05 — Throw! 3D toys and the hit
+- Kas 15:47: the board origami had empty sides (fish); make toys that work in 3D; focus on the contact and the fall; less clutter; only normal, big and rainbow balls; one hand. paper3d.js (closed folded bodies, vertex-colour paint spread), flyers.js hit/fall/land states with a floor splat, game.js ball bursts on contact, specials giant/rainbow, ball on the right hand. origami.js removed.
