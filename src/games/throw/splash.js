@@ -122,6 +122,28 @@ export function createSplash({ parent, paint, dot, drip, inside, floor }) {
     return s;
   }
 
+  // Floor splash (no ball bounce): ball bursts flat on the floor with a quick crown of droplets and fades out.
+  const floorLive = [];
+  function floorSplash(x, y, z, color, big = 1) {
+    const shape = Math.floor(rand(0, 4));
+    const size = rand(.13, .17) * big;
+    const decal = new Mesh(plane, new MeshBasicMaterial({ map: texs[shape], color, transparent: true, opacity: .9, depthWrite: false, toneMapped: false }));
+    decal.rotation.set(-Math.PI / 2, 0, rand(0, Math.PI * 2));
+    decal.position.set(x, y + .004, z);
+    decal.renderOrder = 5;
+    decal.scale.setScalar(.001);
+    group.add(decal);
+    floorLive.push({ m: decal, size, t: 0 });
+    while (floorLive.length > 24) { const old = floorLive.shift(); dispose1(old.m); }
+    const n = Math.round(10 * big);
+    for (let i = 0; i < n && parts.length < MAX_DROPS; i++) {
+      const a = rand(0, Math.PI * 2), sp = rand(.25, .65) * big;
+      parts.push({ x, y: y + .015, z, vx: Math.cos(a) * sp, vy: rand(.45, 1.05), vz: Math.sin(a) * sp, t: 0, life: .65, stick: false, r: rand(.004, .009), color });
+    }
+    sfx.noise({ type: 'lowpass', f: 650, f2: 110, q: 1, a: .001, d: .14, peak: .26 });
+    sfx.noise({ type: 'bandpass', f: 1600, f2: 420, q: 3.5, a: .004, d: .16, peak: .12, at: .01 });
+  }
+
   function bake(s) {
     if (s.baked) return; s.baked = true;
     const sx = s.size * s.stretch, sy = s.size;
@@ -167,6 +189,17 @@ export function createSplash({ parent, paint, dot, drip, inside, floor }) {
       if (!s.baked && t > 1.6) bake(s);
       if (s.baked && !running && !s.flash && !s.blob && s.drips.every(d => !d.m)) live.splice(i, 1);
     }
+    // floor splats grow quickly then fade out after 2.4 s
+    for (let i = floorLive.length - 1; i >= 0; i--) {
+      const f = floorLive[i]; f.t += dt;
+      const grow = easeOutBack(clamp01(f.t / .16));
+      f.m.scale.setScalar(Math.max(.001, f.size * grow));
+      if (f.t > 2.4) {
+        const out = clamp01((f.t - 2.4) / .6);
+        f.m.material.opacity = .9 * (1 - out);
+        if (out >= 1) { dispose1(f.m); floorLive.splice(i, 1); }
+      }
+    }
     // droplets
     let n = 0;
     for (let i = parts.length - 1; i >= 0; i--) {
@@ -189,7 +222,10 @@ export function createSplash({ parent, paint, dot, drip, inside, floor }) {
     if (n) { drops.instanceMatrix.needsUpdate = true; drops.instanceColor.needsUpdate = true; }
   }
   // a new round: the splats outside the wall go
-  function clear() { for (const m of stuck) dispose1(m); stuck.length = 0; }
+  function clear() {
+    for (const m of stuck) dispose1(m); stuck.length = 0;
+    for (const f of floorLive) dispose1(f.m); floorLive.length = 0;
+  }
   function dispose() {
     for (const s of live) for (const m of [s.flash, s.blob, s.decal, ...s.drips.map(d => d.m)]) if (m) dispose1(m);
     live.length = 0; clear(); parts.length = 0;
@@ -197,5 +233,5 @@ export function createSplash({ parent, paint, dot, drip, inside, floor }) {
     drops.geometry.dispose(); drops.material.dispose(); drops.dispose();
     plane.dispose(); dripGeo.dispose(); blobGeo.dispose(); dripTex.dispose(); for (const t of texs) t.dispose();
   }
-  return { splash, update, clear, dispose, get busy() { return live.length + parts.length; } };
+  return { splash, floorSplash, update, clear, dispose, get busy() { return live.length + floorLive.length + parts.length; } };
 }
