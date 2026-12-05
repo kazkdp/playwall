@@ -8,8 +8,8 @@
 // the fur, eyes, blinking, gaze, squash and stretch, the hug-the-star idle and
 // the tickle; on top of it this file poses the long noodle arms for the game's
 // moments (wave, beg, clap, scratch, peekaboo, flail, climb, holding a buddy's
-// hand), widens the eyes in surprise, droops them when sleepy, beats the star
-// for the pulsers, and lowers the fur shells with distance.
+// hand; otherwise loose at its sides), widens the eyes in surprise, droops them
+// when sleepy, and lowers the fur shells with distance. The star is hidden (Kas 20:42).
 import * as THREE from '@iwsdk/core';
 import { createStarSoot, CANDY_COLORS } from './star-soot.js';
 
@@ -46,6 +46,8 @@ export function fluffkinKit({ pool = 'game' } = {}) {
     // In the XR view (IWER at least) three's frustum test dropped every StarSoot part although
     // they sit in view; they are small and nearly always on screen, so skip the test.
     soot.group.traverse(o => { o.frustumCulled = false; });
+    // no star (Kas 20:42: it did nothing): hidden, and StarSoot treats it as let go (no glow on its belly)
+    soot.starMesh.visible = false; soot.state.starDetached = true;
     const st = soot.state;
     const f = {
       root, soot, col, ci, k, r, cy: SOOT_CY * S, mood: 'smile', t: Math.random() * 10, phase: Math.random() * 6.28,
@@ -87,7 +89,7 @@ export function fluffkinKit({ pool = 'game' } = {}) {
     // the catch: StarSoot swells, giggles and pops; its star is let go (the game's motes carry the energy)
     if (opts.charge != null && !f.popping) {
       f.popping = true;
-      soot.triggerPop(star => { star.visible = false; });
+      soot.triggerPop();
     }
     if (f.popping) { soot.update(dt, null); return; }
 
@@ -111,10 +113,6 @@ export function fluffkinKit({ pool = 'game' } = {}) {
     if (opts.dazed) st.gaze.set(Math.cos(t * 9) * .26, Math.sin(t * 9) * .2);
     if (m === 'cheeky') { st.gaze.x = .3 * Math.sign(Math.sin(f.phase) || 1); st.blushIntensity = .95; }
     if (opts.near) st.blushIntensity = Math.max(st.blushIntensity, .68 + .3 * opts.near);
-    if (f.pulser && f.mode === 'idle') {
-      const ph = (t * f.pulseRate + f.phase) % 1;
-      st.candyPulse = Math.max(st.candyPulse, .9 * Math.exp(-ph * 9) + .5 * (ph > .18 ? Math.exp(-(ph - .18) * 9) : 0));
-    }
     // a curious head tilt, a dozing nod, a dazed sway
     const bp = soot.bodyPivot;
     f.tilt = (f.tilt ?? 0) + ((opts.tilt ?? 0) * .3 - (f.tilt ?? 0)) * Math.min(1, dt * 6);
@@ -147,6 +145,9 @@ export function fluffkinKit({ pool = 'game' } = {}) {
         const c = Math.abs(Math.sin(t * 13));
         arm(st, s, .09, -.005, .045, .06, .005, .1, .004 + .03 * c, .012, .112); continue;
       }
+      // nothing to hug now the star is gone: arms hang loose at its sides, swaying a little
+      const sw = Math.sin(t * 2.2 + (s > 0 ? 0 : 1.3)), sp = Math.min(1, vel.length() * 2);
+      arm(st, s, .085, -.03, .015, .088 + .01 * sw, -.06, .02 - .02 * sp, .07 + .008 * sw, -.075, .03 - .03 * sp);
     }
   }
 

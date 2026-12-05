@@ -1,5 +1,6 @@
 // star-soot.js (Kas's StarSoot.js, written with Gemini, 2026-12-05; only the import, the
-// returned state/bodyPivot/squashRig and the per-pool cache were changed for PlayWall) — Procedural Studio Ghibli–inspired Soot Sprite for Meta Quest 3 WebXR (Three.js)
+// returned state/bodyPivot/squashRig, the per-pool cache and flatter, set-in eyes
+// were changed for PlayWall) — Procedural Studio Ghibli–inspired Soot Sprite for Meta Quest 3 WebXR (Three.js)
 // Real-world scale: ~0.18 m diameter, origin at bottom-center (0, 0, 0).
 // Zero external .glb assets, zero EffectComposer/bloom, zero dynamic PointLights.
 
@@ -84,9 +85,9 @@ function buildFurGeometry() {
 function buildDualEyesGeometry() {
   const eyeConfigs = [
     // Left eye: slightly larger & higher
-    { side: -1.0, radius: 0.0205, pos: new THREE.Vector3(-0.0245, 0.0175, 0.068), yaw: -0.24, pitch: -0.13 },
+    { side: -1.0, radius: 0.0205, pos: new THREE.Vector3(-0.0245, 0.0175, 0.0655), yaw: -0.24, pitch: -0.13 },
     // Right eye: slightly smaller & lower
-    { side:  1.0, radius: 0.0188, pos: new THREE.Vector3( 0.0238, 0.0148, 0.0685), yaw:  0.23, pitch: -0.11 },
+    { side:  1.0, radius: 0.0188, pos: new THREE.Vector3( 0.0238, 0.0148, 0.0665), yaw:  0.23, pitch: -0.11 },
   ];
 
   const positions = [];
@@ -105,7 +106,8 @@ function buildDualEyesGeometry() {
     // Rotate sphere cap so +Y pole points along +Z (front of eye)
     baseSphere.rotateX(Math.PI * 0.5);
     // Flatten slightly into a proud glossy cartoon dome
-    baseSphere.scale(1.0, 1.04, 0.44);
+    // PlayWall (Kas 20:42): flat discs set into the fur like a susuwatari's, not bulging domes
+    baseSphere.scale(1.0, 1.04, 0.2);
 
     const rot = new THREE.Euler(cfg.pitch, cfg.yaw, 0, 'YXZ');
     const rotMat = new THREE.Matrix4().makeRotationFromEuler(rot);
@@ -541,7 +543,7 @@ function createFurMaterial() {
         float dEyeR = length(dir - normalize(vec3( 0.30, 0.19, 0.935)));
         float eyeFrame = smoothstep(0.18, 0.30, min(dEyeL, dEyeR));
 
-        float strandHeight = mix(0.46, 1.0, bestRand.x) * mix(0.18, 1.0, eyeFrame);
+        float strandHeight = mix(0.46, 1.0, bestRand.x) * mix(0.5, 1.0, eyeFrame); // PlayWall: fur comes up to the eye rims
         if (vShellT > strandHeight) discard;
 
         // Clean taper from plush base to delicate wispy tips
