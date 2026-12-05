@@ -252,3 +252,8 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Found on the way: a physics body on a scaled Object3D keeps the unscaled collider (the SDK warns); the giant ball uses its own geometry instead.
 - Checks: unit tests, build, IWER (see NEXT.md). Not a headset test.
 
+## 2026-12-05 — Throw! fixes from Kas's Quest test
+- Wall bounce: with IWSDK physics in a worker and interpolated poses, a fast ball's bounce off a static box happens between two rendered frames, so a game-side "arrived at the wall" test misses it. Removed the wall collider; the game detects the plane crossing and steps back along the velocity to the touch point.
+- Balls on both palms; pick-up removed. Release velocity: least-squares fit over 70 ms windows (custom; the SDK's estimator is a 50 ms exponential average for its own grabs).
+- Checks: unit tests, build, IWER. Not a headset test.
+

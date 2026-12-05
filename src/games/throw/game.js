@@ -46,11 +46,11 @@ const BALL_R = .034;
 const GRAV_FACTOR = .6;
 const G = 9.81 * GRAV_FACTOR;
 const SMOOTH = .05, PEAK_WINDOW = .1, MAX_SPEED = 10, MIN_THROW = .7;
+const FIT_WINDOW = .07, SAMPLE_KEEP = .15, THROW_BOOST = 1.12;
 const GRIP_ON = .6, GRIP_OFF = .38;
 const NUDGE_R = .15, NUDGE_K = .35;
-const PICKUP_R = .11;      // a free hand closing this near a ball on the floor picks it up
 const REFILL = .45;        // seconds before the next ball appears on a palm
-const MAX_FLYING = 14, LIFE = 14, REST = 6;   // balls on the floor stay a while, to be picked up
+const MAX_FLYING = 14, LIFE = 8, REST = 1.5;
 const ROUND_T = 120;
 const BEST_KEY = 'playwall.throw.best';
 const STREAK_GAP = 4.5;          // seconds between hits that keep a streak going
@@ -179,7 +179,6 @@ export default {
       if (!world) return;
       for (const e of statics) { try { e.dispose({ disposeResources: false }); } catch { /* gone */ } }
       statics.length = 0;
-      staticBox(new Vector3(0, 0, -.05).applyMatrix4(toWorld), wallQ, [PW + 3, PH + 3, .1], .5);
       const c = new Vector3(0, 0, 1.2).applyMatrix4(toWorld);
       staticBox(new Vector3(c.x, -.05, c.z), new Quaternion(), [8, .1, 8], .5);
     }
@@ -553,7 +552,7 @@ export default {
     const balls = [], held = new Map();
     let lastHands = [];
     const grips = new Map();   // hand id -> was it closed last frame
-    let lastHand = null, refillAt = 0;
+    const refill = new Map();   // hand id -> time the next ball may appear
     let firstAt = null, thrown = false;   // for the first-time hint
     // Special balls (round 3C): every 4-6 throws the next ball is special.
     // giant: twice the size, a huge splash that paints every toy near it;
@@ -568,7 +567,7 @@ export default {
       const k = 1, r = kind === 'giant' ? BALL_R * 2.1 : BALL_R;
       const m = new Mesh(kind === 'giant' ? giantGeo : ballGeo, new MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: kind === 'bomb' ? .05 : .28, roughness: kind === 'bomb' ? .25 : .38 }));
       const h = glowPlane(r * 4.2, kind === 'bomb' ? 0xffc400 : col, .22); m.add(h);
-      const b = { m, halo: h, col, kind, rainbow, k, r, cols: [col], grip: false, born: 0, ema: new Vector3(), last: null, hist: [], entity: null, t: 0, pv: new Vector3(), pw: new Vector3(), touched: false, floorHit: false, onFloor: 0, still: 0, out: 0, hand: null };
+      const b = { m, halo: h, col, kind, rainbow, k, r, cols: [col], grip: false, born: 0, ema: new Vector3(), last: null, hist: [], samp: [], entity: null, t: 0, pv: new Vector3(), pw: new Vector3(), floorHit: false, onFloor: 0, still: 0, out: 0, hand: null };
       if (kind === 'split') {
         b.cols = [col, ...BALL_COLS.filter(c => c !== col).sort(() => Math.random() - .5).slice(0, 2)];
         b.cols.slice(1).forEach((c, i) => {
@@ -605,10 +604,35 @@ export default {
       if (!h.shape) return false;
       return b.grip ? h.shape.curl > GRIP_OFF : h.shape.curl > GRIP_ON;
     }
+    // The throw (Kas 2026-12-05: can the feel be better than the SDK's?).
+    // The SDK's own release is generic: an exponential average of the hand's
+    // speed over ~50 ms, capped at 10 m/s. For a throw we do better with a
+    // straight-line fit through the palm's positions over a 70 ms window
+    // (less jitter from tracking, a truer direction), tried for every window
+    // in the last 0.15 s and the fastest one kept, because tracking sees the
+    // hand open a few frames late, after the swing has already slowed. A
+    // small boost (THROW_BOOST) makes a child's flick reach the wall.
+    function fitVelocity(samp, end, out) {
+      const t1 = samp[end].t;
+      let n = 0, st = 0, stt = 0, sx = 0, sy = 0, sz = 0, stx = 0, sty = 0, stz = 0;
+      for (let i = end; i >= 0 && t1 - samp[i].t <= FIT_WINDOW; i--) {
+        const q = samp[i], t = q.t - t1;
+        n++; st += t; stt += t * t; sx += q.x; sy += q.y; sz += q.z; stx += t * q.x; sty += t * q.y; stz += t * q.z;
+      }
+      const d = n * stt - st * st;
+      if (n < 3 || d < 1e-9) return null;
+      return out.set((n * stx - st * sx) / d, (n * sty - st * sy) / d, (n * stz - st * sz) / d);
+    }
     function releaseVelocity(b) {
-      let best = b.ema;
-      for (const s of b.hist) if (s.v.lengthSq() > best.lengthSq()) best = s.v;
-      return best.clone().clampLength(0, MAX_SPEED);
+      let best = b.ema.clone();
+      for (const s of b.hist) if (s.v.lengthSq() > best.lengthSq()) best.copy(s.v);
+      const v = new Vector3();
+      let fit = null;
+      for (let j = b.samp.length - 1; j >= 2; j--) {
+        if (fitVelocity(b.samp, j, v) && (!fit || v.lengthSq() > fit.lengthSq())) fit = (fit ?? new Vector3()).copy(v);
+      }
+      if (fit) best = fit;
+      return best.multiplyScalar(THROW_BOOST).clampLength(0, MAX_SPEED);
     }
     function nudge(p0, vel) {
       if (vel.z > -.2) return;
@@ -642,25 +666,6 @@ export default {
       sfx.noise({ type: 'bandpass', f: 700, f2: 1800, q: 1, a: .01, d: .15, peak: .12 });
       h?.buzz?.(.35, 25);
       while (balls.length > MAX_FLYING) removeBall(balls[0]);
-    }
-    // a free hand closing near a ball in flight or on the floor takes it (the body goes)
-    function tryPickup(h) {
-      const at = holdPoint(h, { grip: true }, new Vector3());
-      let best = null, bd = PICKUP_R;
-      for (const b of balls) {
-        if (b.out > 0) continue;
-        b.m.getWorldPosition(_w); const d = _w.applyMatrix4(toWall).distanceTo(at);
-        if (d < bd) { bd = d; best = b; }
-      }
-      if (!best) return false;
-      const b = best, i = balls.indexOf(b); balls.splice(i, 1);
-      if (b.entity) { try { b.entity.dispose({ disposeResources: false }); } catch { /* gone */ } b.entity = null; }
-      b.m.removeFromParent(); b.m.position.copy(at); b.m.quaternion.identity(); free.add(b.m);
-      Object.assign(b, { grip: true, born: time - 1, last: null, hist: [], touched: false, floorHit: false, onFloor: 0, still: 0, out: 0, t: 0 });
-      b.ema.set(0, 0, 0);
-      held.set(h.id, b);
-      sfx.tone({ type: 'sine', f: 520, f2: 780, a: .003, d: .1, peak: .07 }); h.buzz?.(.4, 25);
-      return true;
     }
     // looks that move: the rainbow cycles, the bomb's spark fizzes
     const _c = new Color();
@@ -805,27 +810,19 @@ export default {
       time += dt; lastHands = hands;
       syncFrame();
       if (firstAt === null && hands.length) firstAt = time;
-      // One ball at a time on a palm (Kas 2026-12-05: with a ball on both
-      // palms there was no hand free to pick one up). It appears on the hand
-      // that threw last, or the first hand out in front of the wall; the
-      // other hand stays free. A free hand that closes near a ball lying on
-      // the floor (or rolling) picks it up. Held balls are drawn in `free`.
+      // A ball waits on every open palm out in front of the wall (Kas
+      // 2026-12-05 on Quest: one ball at a time stuck to the left hand and
+      // the right had none; picking balls up is not needed).
       for (const h of hands) {
-        const was = grips.get(h.id) ?? false, now = wantsGrip(h, held.get(h.id) ?? { grip: was });
-        grips.set(h.id, now);
-        if (!held.has(h.id) && now && !was) tryPickup(h);
-      }
-      if (!held.size && time >= refillAt) {
-        const ok = h => h.z >= .12;
-        const h = hands.find(q => q.id === lastHand && ok(q)) ?? hands.find(ok);
-        if (h) {
-          let kind = null;
-          if (round.started && !round.over && round.throws >= specialAt) { kind = forceKind ?? pick(SPECIALS); forceKind = null; specialAt = round.throws + 4 + Math.floor(rand(0, 3)); }
-          const b = makeBall(kind, round.streak >= 5); b.born = time; free.add(b.m); held.set(h.id, b);
-          b.grip = !!grips.get(h.id);  // a hand already closed must open first
-          sfx.tone({ type: 'sine', f: 620, f2: 880, a: .004, d: .12, peak: .07 });
-          if (kind) [0, 2, 4, 7].forEach((i, k) => sfx.tone({ type: 'triangle', f: PENTA[i] * 2, at: .08 + k * .05, a: .003, d: .14, peak: .045 }));  // a sparkle: something special
-        }
+        const was = grips.get(h.id) ?? false;
+        grips.set(h.id, wantsGrip(h, held.get(h.id) ?? { grip: was }));
+        if (held.has(h.id) || h.z < .12 || time < (refill.get(h.id) ?? 0)) continue;
+        let kind = null;
+        if (round.started && !round.over && round.throws >= specialAt) { kind = forceKind ?? pick(SPECIALS); forceKind = null; specialAt = round.throws + 4 + Math.floor(rand(0, 3)); }
+        const b = makeBall(kind, round.streak >= 5); b.born = time; free.add(b.m); held.set(h.id, b);
+        b.grip = was;  // a hand already closed must open first
+        sfx.tone({ type: 'sine', f: 620, f2: 880, a: .004, d: .12, peak: .07 });
+        if (kind) [0, 2, 4, 7].forEach((i, k) => sfx.tone({ type: 'triangle', f: PENTA[i] * 2, at: .08 + k * .05, a: .003, d: .14, peak: .045 }));  // a sparkle: something special
       }
       for (const h of hands) {
         const b = held.get(h.id);
@@ -837,6 +834,8 @@ export default {
           b.hist.push({ v: b.ema.clone(), t: time });
           while (b.hist.length && time - b.hist[0].t > PEAK_WINDOW) b.hist.shift();
         }
+        b.samp.push({ t: time, x: tmp.x, y: tmp.y, z: tmp.z });
+        while (b.samp.length && time - b.samp[0].t > SAMPLE_KEEP) b.samp.shift();
         b.last = (b.last ?? new Vector3()).copy(tmp);
         b.m.position.copy(tmp);
         // first-time hint: until the first throw, the ball gives a little tug towards the wall every 2 s
@@ -853,7 +852,7 @@ export default {
         if (!grip && b.grip) {
           b.grip = false;
           const vel = releaseVelocity(b);
-          if (vel.length() >= MIN_THROW && h.z > .1 && world) { held.delete(h.id); lastHand = h.id; refillAt = time + REFILL; launch(b, vel, h); }
+          if (vel.length() >= MIN_THROW && h.z > .1 && world) { held.delete(h.id); refill.set(h.id, time + REFILL); launch(b, vel, h); }
         }
       }
       // a ball whose hand went away (or dropped out of the play space) goes; the next one finds a hand
@@ -876,12 +875,15 @@ export default {
           if (pl.state === 'fall' || pl.state === 'home') continue;
           if (p.distanceTo(pl.pos) < .085 + b.r) { hitPlane(pl, paintOf(b), vLocal); buzz(b, .8, 50); break; }
         }
-        // arriving at the wall face (last frame's velocity: the bounce may already have happened)
-        if (!b.touched && p.z < b.r + .03 && b.pv.z < -.25) {
-          b.touched = true;
-          if (Math.abs(p.x) < PW / 2 + 1.5 && Math.abs(p.y) < PH / 2 + 1.5 && hitWall(b, p.x, p.y, -b.pv.z, b.pv)) { removeBall(b); continue; }
+        // reaching the wall: there is no physics wall any more (Kas on Quest: balls still bounced
+        // off it, because the physics bounce often happened between two frames before the game saw
+        // the ball arrive). The ball passes the wall's plane and the game splats it where it crossed.
+        const vz = Math.min(vLocal.z, b.pv.z);
+        if (p.z < b.r && vz < -.1 && p.y > floorY + .02) {
+          const back = (b.r - p.z) / -vz;   // step back to where it touched
+          hitWall(b, p.x - vLocal.x * back, p.y - vLocal.y * back, -vz, vLocal);
+          removeBall(b); continue;
         }
-        if (b.touched && p.z > b.r + .08) b.touched = false;
         if (!b.floorHit && _w.y < b.r + .03 && b.pw.y < -.6) { b.floorHit = true; const k = Math.min(1, -b.pw.y / 4); sfx.noise({ type: 'lowpass', f: 260 + 300 * k, f2: 90, q: 1, a: .001, d: .09, peak: .12 + .25 * k }); }
         if (b.floorHit && _w.y > b.r + .1) b.floorHit = false;
         b.pv.copy(vLocal); b.pw.copy(wv);
