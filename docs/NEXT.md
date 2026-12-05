@@ -5,6 +5,12 @@ Live Quest URL: https://kazkdp.github.io/playwall/ (Quest Browser). There is no 
 Lead agent: Claude (from 2026-12-03). Earlier rebuild work was done with ChatGPT/Codex.
 
 ## Current state
+- Throw! fixes after Kas's Quest test (2026-12-05 14:50). Save point: main after round 3C (92efcb0).
+  - Balls still bounced off the wall: the physics wall bounced the ball between two frames before the game saw it arrive. The physics wall is gone; a ball that crosses the wall's plane splats where it crossed (the floor still bounces).
+  - Ball on both palms again (one-at-a-time left a ball stuck on the left hand and none on the right); picking balls up removed (Kas: not needed). Floor balls fade after 1.5 s.
+  - Throw feel: release velocity is a straight-line fit through the palm positions over 70 ms windows in the last 0.15 s (the fastest kept), x1.12, capped 10 m/s, instead of the SDK-style 50 ms average.
+  - Kas wants a redesign: nothing stuck on the wall, everything bursts out and flies round the room (paper planes, formations), hit them to paint them and they drop; the wall a book where toys get drawn and come alive, or a big portal (decision card in the thread). Round D (paint the room) waits.
+  - Checks: unit tests, build, IWER: balls on both palms; a wall throw splats with no bounce; a target hit; floor ball fades; no page errors. Not a headset test.
 - Throw! round 3C (Kas 2026-12-05 14:19 "start with C", Quest test pending). Save point: main after round 3B (e522d02).
   - Streaks: hits under 4.5 s apart build a streak; each hit plays the next note of a rising tune; x2 from 3 hits, x3 from 6, x4 from 10 (shown as a pink burst on the tag, "+2 x2" pop-ups, confetti at each new step); from 5 the balls come out rainbow. A pause ends it with a soft falling note; a miss never does.
   - Special balls every 4-6 throws (from the 3rd): giant (2.1x, its own geometry so the physics sphere matches; huge splash, paints every toy within 17 cm), split (three stuck-together balls that fly apart 0.14 s after the throw), paint bomb (dark ball with stripes and a fizzing spark; bursts into a ring of rainbow splats, paints every toy within 28 cm, boom). A sparkle arpeggio says one is on your palm.
