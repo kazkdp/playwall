@@ -1,0 +1,38 @@
+# One-shot cleanup (Kas, 2026-12-05): deletes old claude/* branches.
+# Runs only on its own draft pull request, which is closed without merging.
+name: Delete old Claude branches
+on:
+  pull_request:
+    paths: ['.github/workflows/cleanup-branches.yml']
+permissions:
+  contents: write
+jobs:
+  cleanup:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -u
+          for b in \
+            claude/backup-before-0.12.1 claude/backup-before-0.13 claude/backup-before-0.14 \
+            claude/backup-before-0.15 claude/backup-before-0.16 claude/backup-before-0.16.1 \
+            claude/backup-before-fluffkin-mochi claude/backup-before-fluffkin-palm \
+            claude/backup-before-fluffkin-round claude/backup-before-fluffkin-step2 \
+            claude/backup-before-fluffkin-streaks claude/backup-before-fluffkin-wiggle \
+            claude/backup-before-games-port claude/backup-before-remove-hex-garden \
+            claude/backup-before-retire-tug claude/backup-before-tug-o-war claude/backup-before-tug-round2 \
+            claude/fluffkin-glove-1796412291 claude/fluffkin-palm-1796407914 claude/fluffkin-round-1796411039 \
+            claude/fluffkin-streaks-1796413004 claude/fluffkin-wiggle-1796408743 claude/flumpkins-1796414175 \
+            claude/glass-reactor-wall-179638635029169 claude/glass-round1-179638779530802 \
+            claude/glass-wall-live-179638673224369 claude/glove-v2-1796413015 claude/launch-v2-1796394256 \
+            claude/living-wall-1796392991 claude/more-leaks-1796406731 \
+            claude/project-thread-1uyrzp claude/project-thread-goyaeu claude/project-thread-lhqjz7 \
+            claude/project-thread-m8d8d4 claude/project-thread-njkusy claude/project-thread-p6twxq \
+            claude/project-thread-ypwzu7 claude/project-thread-ytgyzt claude/retire-tug-1796418622 \
+            claude/throw-round2-1796422251 claude/tool-well-1796411690 claude/tug-step2-1796412393 \
+            claude/wall-bugs-1796391735; do
+            if gh api -X DELETE "repos/$REPO/git/refs/heads/$b" >/dev/null 2>&1; then echo "deleted $b"; else echo "FAILED $b"; fi
+          done
