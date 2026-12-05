@@ -235,7 +235,7 @@ export function fluffkinKit() {
 
   // Animate one Flumpkin. vel = its velocity (any space with y up); opts:
   // still, air, wiggle, flail, cling, climb, wave (-1 / 1: which hand), beg, sleepy,
-// peek (hands over eyes), dazed, clap, scratch (-1 / 1), doze, near (0-1: your hand is close),
+// charge (0-1, hit and about to burst), peek (hands over eyes), dazed, clap, scratch (-1 / 1), doze, near (0-1: your hand is close),
 // tilt (-1..1: head tilt),
   // lookAt (world point), hold ({ at: world point }: the hand on that side holds
   // on there), grip ({ at: world point }: both hands hold on there, side by side).
@@ -301,7 +301,9 @@ export function fluffkinKit() {
     if (opts.dazed) glow = 1.6 + 1.8 * Math.abs(Math.sin(f.t * 11));
     // it notices your hand: the cracks light up as you come close
     if (opts.near) glow += opts.near * 2.5;
-    if (m === 'oh' && f.flash <= 0 && f.glow < 4) f.flash = 1;
+    // charge (0-1): hit, the energy inside builds up before it bursts out: the cracks blaze
+    if (opts.charge != null) { glow = 4 + 18 * opts.charge * opts.charge; f.glow = glow; f.flash = 0; }
+    if (m === 'oh' && f.flash <= 0 && f.glow < 4 && opts.charge == null) f.flash = 1;
     f.flash = Math.max(0, f.flash - dt * 2.5);
     f.glow += (glow - f.glow) * Math.min(1, dt * (f.pulser ? 20 : 8));
     if (f.mat?.emissiveMap) { const e = f.glow + f.flash * 3; for (const ms of f.glowMeshes) ms.material.emissiveIntensity = e; }

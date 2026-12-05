@@ -5,6 +5,7 @@ Live Quest URL: https://kazkdp.github.io/playwall/ (Quest Browser). There is no 
 Lead agent: Claude (from 2026-12-03). Earlier rebuild work was done with ChatGPT/Codex.
 
 ## Current state
+- Flumpkin Kiln Core (2026-12-05 13:38, Quest test pending): the collector is now a carved stone and glass centrepiece with cracks that glow as it fills; a catch is one motion (hit, charge, burst, a ribbon of energy into the intake). Save point `claude/backup-before-flumpkin-collector`.
 - Flumpkin round 4 (2026-12-05, Quest test pending): energy collector tube instead of the jar (the % is the score and can pass 100%), 60 s round, every Flumpkin the old big one's size, hand shots aimed along the SDK's steady pointing ray with a target ring. Details in DEVELOPMENT.md. Save point: `claude/backup-before-flumpkin-round4`.
 - Flumpkins have Kas's new Kiln-Sprite look (2026-12-05): stone body and floating pebble hands from Kas's GLBs, cracks and crystals glowing in the creature's colour, glossy dark eyes with a glowing ring that looks around. Details in DEVELOPMENT.md. Save point: branch `claude/backup-before-kiln-sprite` (main b52f572).
   - Checks: unit tests, build, IWER: the game opens, creatures load with both hands, roam, cling, show moods (smile, happy squint, cheeky), catches fly into the jar as tiny stone minis; no page errors. Not a headset test.
