@@ -5,6 +5,13 @@ Live Quest URL: https://kazkdp.github.io/playwall/ (Quest Browser). There is no 
 Lead agent: Claude (from 2026-12-03). Earlier rebuild work was done with ChatGPT/Codex.
 
 ## Current state
+- Throw! round 3C (Kas 2026-12-05 14:19 "start with C", Quest test pending). Save point: main after round 3B (e522d02).
+  - Streaks: hits under 4.5 s apart build a streak; each hit plays the next note of a rising tune; x2 from 3 hits, x3 from 6, x4 from 10 (shown as a pink burst on the tag, "+2 x2" pop-ups, confetti at each new step); from 5 the balls come out rainbow. A pause ends it with a soft falling note; a miss never does.
+  - Special balls every 4-6 throws (from the 3rd): giant (2.1x, its own geometry so the physics sphere matches; huge splash, paints every toy within 17 cm), split (three stuck-together balls that fly apart 0.14 s after the throw), paint bomb (dark ball with stripes and a fizzing spark; bursts into a ring of rainbow splats, paints every toy within 28 cm, boom). A sparkle arpeggio says one is on your palm.
+  - Paper dragon (`src/games/throw/dragon.js`) at 0:28 and 1:18 into a round: tears out of one side, snakes across (~20 s), tears back in at the other side. Each hit paints one of its 6 folds (+1); all six = it bursts (+10, confetti, paper bits). The round's finale bursts it in rainbow.
+  - Cheeky toys: a miss within 22 cm makes nearby toys flinch away ("eep") or wiggle at you ("nyeh-nyeh"); every 4-8 s one toy plays peekaboo: ducks into a tear (giggle) and tears out somewhere else.
+  - Dev: `__throw.setSpecial('giant'|'split'|'bomb')`, `__throw.dragon.start()`.
+  - Checks: unit tests, build. IWER (hands): streak reached x2 and x3 and the next ball came out rainbow; giant, split and bomb each threw and painted (the bomb painted 2 toys at once); a near miss made a toy react; peekaboo seen; the dragon tore out, crossed and tore back in, and painting all 6 folds burst it; no page errors (a physics scale warning for the giant ball was fixed). Not a headset test.
 - Throw! round 3B (Kas 2026-12-05 14:09 "get on with round B", Quest test pending). Save point: main after round 3A (e2c068d).
   - The wall is a sheet of warm white paper (fibres, grain, one faint fold) instead of night blue; paint pops on it. Kas saw the wall as white on Quest already (emulator showed the blue); not explained, the new wall is white on purpose.
   - Toys tear their way out (`src/games/throw/tear.js`): the paper bulges, rips into a ring of jagged flaps folding back (rip sound), the dark world behind shows, the toy swings up out of it from tipped-back; after ~1.1 s the flaps fold in, the paper closes and a faint torn scar is drawn on the wall. Room paper planes tear out too, and tear back in when they go home.
