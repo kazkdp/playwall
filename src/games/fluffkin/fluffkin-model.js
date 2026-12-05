@@ -171,7 +171,7 @@ export function fluffkinKit() {
       // about four in ten have a heartbeat glow; the rest glow steady and breathe
       pulser: Math.random() < .4, pulseRate: .8 + Math.random() * .5,
       hands: [V(-1.2, .8, .3), V(1.2, .8, .3)], handV: [V(), V()], handQ: [new THREE.Quaternion(), new THREE.Quaternion()],
-      handMeshes: [], mat: null,
+      handMeshes: [], glowMeshes: [], mat: null,
       dispose() { MODEL.waiting.delete(attach); if (f.mat) f.mat.dispose(); if (f.handMat) f.handMat.dispose(); },
     };
     f.hk = HAND_K * B.hand * Math.pow(limb, .35);
@@ -187,7 +187,7 @@ export function fluffkinKit() {
       f.handMat = mats.hand(k).clone();
       const lod = new THREE.LOD();
       for (const [geo, d] of [[MODEL.body, 0], [MODEL.mid, .9]]) {
-        const m = new THREE.Mesh(geo, f.mat); m.scale.setScalar(K); lod.addLevel(m, d * Math.max(1, r / .062));
+        const m = new THREE.Mesh(geo, f.mat); m.scale.setScalar(K); lod.addLevel(m, d * Math.max(1, r / .062)); f.glowMeshes.push(m);
       }
       unit.add(lod);
       for (let i = 0; i < 2; i++) {
@@ -195,7 +195,7 @@ export function fluffkinKit() {
         const h = new THREE.Mesh(MODEL.hand, f.handMat);
         h.scale.set(s * hk, hk, hk);         // one hand model, mirrored for the left
         h.position.copy(f.hands[i]);
-        unit.add(h); f.handMeshes.push(h);
+        unit.add(h); f.handMeshes.push(h); f.glowMeshes.push(h);
       }
     }
     if (MODEL.state === 'ready') attach(); else MODEL.waiting.add(attach);
@@ -213,6 +213,14 @@ export function fluffkinKit() {
     // climbing: the hands take turns reaching up and pulling, palms on the glass behind
     if (o.climb) { const c = t * 7 + (s > 0 ? Math.PI : 0); return set(s * (.78 + .08 * Math.cos(c)), 1.85 + .4 * Math.sin(c), -.55, -.25, Math.PI, -.15); }
     if (o.cling) return set(s * .9, 2.0 + .05 * Math.sin(t * 3 + s), -.5, -.2, Math.PI, -.25);
+    // peekaboo: hands over its eyes; now and then one slides aside to peek
+    if (o.peek) {
+      const pk = (t * .9) % 1, side = Math.floor(t * .9) % 2 ? 1 : -1, open = pk > .55 && s === side ? Math.sin((pk - .55) / .45 * Math.PI) : 0;
+      return set(s * (.36 + .4 * open), EYE_Y - .08 - .25 * open, .72 - .2 * open, .05, Math.PI, s * .15 * open);
+    }
+    if (o.dazed) return set(s * (.95 + .05 * Math.sin(t * 5.5 + s)), .7 + .1 * Math.sin(t * 5.5 + s * 2), .25, Math.PI - .2, -Math.PI / 2, .2 * Math.sin(t * 5.5));
+    if (o.clap) { const c = Math.max(0, Math.sin(t * 13)); return set(s * (.13 + .14 * c), 1.0, .72, .25, -Math.PI / 2, 0); }
+    if (o.scratch && s === o.scratch) return set(s * .26, 1.88 + .04 * Math.sin(t * 22), .05, -.7, 0, s * .2 * Math.sin(t * 22));
     if (m === 'oh') return set(s * .88, 1.05, .35, .15, -1.3, 0);                                   // hands to cheeks
     if (m === 'cheeky') return set(s * (.92 + .06 * Math.sin(t * 19 + s)), 1.65, .4, .1, -.4, .3 * Math.sin(t * 19));
     if (m === 'happy' || o.wiggle) return set(s * (.78 + .05 * Math.sin(t * 9)), 1.8 + .1 * Math.sin(t * 12 + s * 1.4), .2, .1, 0, -.35 + .25 * Math.sin(t * 12 + s)); // cheering
@@ -227,6 +235,8 @@ export function fluffkinKit() {
 
   // Animate one Flumpkin. vel = its velocity (any space with y up); opts:
   // still, air, wiggle, flail, cling, climb, wave (-1 / 1: which hand), beg, sleepy,
+// peek (hands over eyes), dazed, clap, scratch (-1 / 1), doze, near (0-1: your hand is close),
+// tilt (-1..1: head tilt),
   // lookAt (world point), hold ({ at: world point }: the hand on that side holds
   // on there), grip ({ at: world point }: both hands hold on there, side by side).
   function animateFluffkin(f, dt, vel, opts = {}) {
@@ -242,6 +252,10 @@ export function fluffkinKit() {
     f.body.scale.set(sxz, sy, sxz);
     // a little lean into its own motion
     f.body.rotation.x = clamp(-acc.z * .004, -.12, .12) * (f.lite ? 0 : 1);
+    // a curious head tilt (towards your hand), a dozing nod, a dazed sway
+    f.tilt = (f.tilt ?? 0) + ((opts.tilt ?? 0) * .28 - (f.tilt ?? 0)) * Math.min(1, dt * 6);
+    f.body.rotation.z = f.tilt + (opts.dazed ? .16 * Math.sin(f.t * 5.5) : 0);
+    if (opts.doze) f.body.rotation.x += .1 + .07 * Math.sin(f.t * 1.3);
 
     // ---- eyes: blink; the lids show the mood (half shut and happy, wide open in
     // surprise, one lid down and cheeky, tilted when curious) ----
@@ -253,7 +267,9 @@ export function fluffkinKit() {
     if (m === 'happy') { lid = [.55, .55]; tilt = [-.25, -.25]; size = .94; }
     else if (m === 'oh') { lid = [-.8, -.8]; size = 1.12; }
     else if (m === 'cheeky') { lid = [-.1, .75]; tilt = [.2, -.3]; }
-    else if (opts.sleepy) lid = [.8, .8];
+    else if (opts.sleepy || opts.doze) lid = opts.doze ? [1.3 + .2 * Math.sin(f.t * 1.3), 1.3 + .2 * Math.sin(f.t * 1.3)] : [.8, .8];
+    else if (opts.dazed) lid = [.55 + .2 * Math.sin(f.t * 4), .85 - .2 * Math.sin(f.t * 4)];
+    else if (opts.peek) lid = [-.7, -.7];
     else if (opts.air || opts.flail) { lid = [-.8, -.8]; size = 1.08; }
     else if (opts.lookAt) {
       // curious: the lid on the side it is looking towards lifts a little
@@ -281,11 +297,14 @@ export function fluffkinKit() {
     else if (m === 'cheeky') glow = 3.8 + 1.2 * Math.sin(f.t * 19);
     else if (m === 'oh') glow = 5;
     else if (opts.air || opts.flail) glow = 4.2;
-    else if (opts.sleepy) glow = 1.2;
+    else if (opts.sleepy || opts.doze) glow = .9 + .3 * Math.sin(f.t * 1.3);
+    if (opts.dazed) glow = 1.6 + 1.8 * Math.abs(Math.sin(f.t * 11));
+    // it notices your hand: the cracks light up as you come close
+    if (opts.near) glow += opts.near * 2.5;
     if (m === 'oh' && f.flash <= 0 && f.glow < 4) f.flash = 1;
     f.flash = Math.max(0, f.flash - dt * 2.5);
     f.glow += (glow - f.glow) * Math.min(1, dt * (f.pulser ? 20 : 8));
-    if (f.mat?.emissiveMap) { f.mat.emissiveIntensity = f.glow + f.flash * 3; f.handMat.emissiveIntensity = f.mat.emissiveIntensity; }
+    if (f.mat?.emissiveMap) { const e = f.glow + f.flash * 3; for (const ms of f.glowMeshes) ms.material.emissiveIntensity = e; }
 
     // ---- hands: each springs towards its pose, and lags behind sudden moves ----
     f.root.getWorldQuaternion(_q).invert();
