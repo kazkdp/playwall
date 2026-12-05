@@ -4,6 +4,8 @@ Live Quest URL: https://kazkdp.github.io/playwall/ (Quest Browser). There is no 
 
 Lead agent: Claude (from 2026-12-03). Earlier rebuild work was done with ChatGPT/Codex.
 
+Save point (rollback): branch `claude/backup-2026-12-05` = main eb46bd9, the build Kas confirmed working on 2026-12-05 (all games incl. Gemini's Throw! sketchbook). All older backup branches were deleted that day; save-point branch names further down are history only (the commits stay in main's history). Make a new save point only before a risky change, and delete it once Kas confirms the change.
+
 ## Current state
 - Throw! Open-Sheet Origami Sketchbook Edition (Kas 2026-12-05). Quest test pending. Save point: main (`9cdfce1`).
   - **No ball bouncing:** Static floor collider removed; thrown balls fly under SDK Havok gravity (`PhysicsBody`/`PhysicsShape`/`PhysicsManipulation`, restitution 0) and burst into paint splats on creatures, the sketchbook wall (`splash.js`), or the floor (`floorSplash`, fading out cleanly).

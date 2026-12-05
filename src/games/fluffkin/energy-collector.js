@@ -47,7 +47,6 @@ const radiusAt = y => {
   for (let i = 1; i < PROFILE.length; i++) if (y <= PROFILE[i][0]) { const [y0, r0] = PROFILE[i - 1], [y1, r1] = PROFILE[i]; return r0 + (r1 - r0) * (y - y0) / (y1 - y0); }
   return 0;
 };
-export const COLLECTOR = { H, Y0, Y1, TIP };
 
 function crystalMaterial(side) {
   return new THREE.ShaderMaterial({
