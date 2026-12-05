@@ -279,3 +279,7 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Additive shaders now write alpha = brightness (beams, crest, collector vortex and surface, level-up wave). With alpha 1 their dark parts drew as black shapes over passthrough (the WebXR layer is alpha-blended over the room).
 - Floating hands in plain charcoal. Default character is now `flame`; `?flumpkin=mushroom` or `?flumpkin=kiln` for the others.
 - Emulator-checked only. Save point: branch `claude/backup-before-flumpkin-flame` (main 40dcecc).
+## 2026-12-05 — Throw! sketchbook wall
+- Kas picked "Both: book, then portal" (decision card, 15:36). book.js: pencil (3D, built from cylinders and cones) draws the toy's outline on a small canvas plane in the unclipped group, colour wash, pop-up hinge at its bottom edge; faint sketch baked into the wall canvas. Formations use a tear with a swirl (portal). Flyers return as drawings.
+- Custom on purpose: drawing is canvas strokes and a few meshes; nothing in the SDK covers it.
+- Next: paint the real room (round D).
