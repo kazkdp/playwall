@@ -5,6 +5,12 @@ Live Quest URL: https://kazkdp.github.io/playwall/ (Quest Browser). There is no 
 Lead agent: Claude (from 2026-12-03). Earlier rebuild work was done with ChatGPT/Codex.
 
 ## Current state
+- Throw! round 4, everything flies (Kas 2026-12-05 14:50: toys stuck on the wall are boring; "nothing beats the paper plane"; formations; hit them with paint and they drop). Quest test pending.
+  - No toys on the wall any more (wall toys, peekaboo, cheeky reactions and the wall dragon removed; `dragon.js` deleted). `src/games/throw/flyers.js`: waves tear out of the paper wall every 2.6-4.4 s (faster later in the round; 6 rising to 16 in the air): a lone paper plane, a V of five planes, a school of six paper fish in a line, two cranes flapping side by side, a cloud of five paper butterflies. Each flies lazy loops or figure-eights between the wall and you (never closer than 50 cm to the eyes, 35 cm above the floor), nose along its flight, banking, then tears back into the wall after 12-18 s. Gold leaders (10-20 %) are worth 3. A ball passing within 10 cm paints it and it tumbles to the floor; the ball flies on and can paint another. Paint a whole formation: +3/+5 and confetti.
+  - Aim help: a throw that would pass within 30 cm of a flyer (both moving) is bent 45 % towards it.
+  - Specials in the air: giant paints every flyer within 14 cm of it; the paint bomb bursts when it nears a flyer (or on the wall) and paints every flyer within 45 cm. Streaks and the finale as before (the finale paints everything still flying).
+  - Wall look (book where toys are drawn and come alive / big portal / both) is waiting on Kas's choice; the paper wall and its tears are the doorway for now.
+  - Checks: unit tests, build, IWER: waves come out, every flyer's nose along its flight (dot 1.0), closest to the eye 0.50 m; 6 throws aimed at flyers painted 8 (streak to x3); a painted fish school gave the bonus; the finale painted everything flying; no page errors. Not a headset test.
 - Throw! fixes after Kas's Quest test (2026-12-05 14:50). Save point: main after round 3C (92efcb0).
   - Balls still bounced off the wall: the physics wall bounced the ball between two frames before the game saw it arrive. The physics wall is gone; a ball that crosses the wall's plane splats where it crossed (the floor still bounces).
   - Ball on both palms again (one-at-a-time left a ball stuck on the left hand and none on the right); picking balls up removed (Kas: not needed). Floor balls fade after 1.5 s.

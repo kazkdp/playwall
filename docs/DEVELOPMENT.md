@@ -257,3 +257,8 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Balls on both palms; pick-up removed. Release velocity: least-squares fit over 70 ms windows (custom; the SDK's estimator is a 50 ms exponential average for its own grabs).
 - Checks: unit tests, build, IWER. Not a headset test.
 
+## 2026-12-05 — Throw! round 4: everything flies
+- Kas on Quest: wall toys are boring; redesign so origami bursts out and flies round the room; paper planes are the best design; formations. Built flyers.js (waves: plane, V, fish school, crane pair, butterflies), aim assist towards flyers, specials adapted to the air. Removed wall toys and the wall dragon.
+- Open: wall look (decision card), paint the real room (round D).
+- Checks: unit tests, build, IWER (see NEXT.md). Not a headset test.
+
