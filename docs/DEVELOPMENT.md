@@ -268,3 +268,8 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Open: wall look (decision card), paint the real room (round D).
 - Checks: unit tests, build, IWER (see NEXT.md). Not a headset test.
 
+
+## 2026-12-05 — Throw! sketchbook wall
+- Kas picked "Both: book, then portal" (decision card, 15:36). book.js: pencil (3D, built from cylinders and cones) draws the toy's outline on a small canvas plane in the unclipped group, colour wash, pop-up hinge at its bottom edge; faint sketch baked into the wall canvas. Formations use a tear with a swirl (portal). Flyers return as drawings.
+- Custom on purpose: drawing is canvas strokes and a few meshes; nothing in the SDK covers it.
+- Next: paint the real room (round D).

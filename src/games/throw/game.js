@@ -4,8 +4,9 @@
 // trigger), swing and open your hand to throw.
 // Since round 4 (Kas 2026-12-05 14:50) nothing sits on the wall: paper
 // planes, V formations of planes, schools of paper fish, pairs of cranes and
-// clouds of paper butterflies tear out of the paper wall and fly loops round
-// the room (flyers.js). A ball that passes close paints one: it tumbles to the
+// clouds of paper butterflies come out of the sketchbook wall (a pencil draws
+// a toy and it pops up off the page; big waves rip a portal open: book.js,
+// tear.js) and fly loops round the room (flyers.js). A ball that passes close paints one: it tumbles to the
 // floor. Paint a whole formation for a bonus. A ball that reaches the wall
 // bursts into paint (splash.js); the wall keeps the paint; balls only bounce
 // on the floor. Streaks (x2-x4, a rising tune, rainbow balls) and special balls
@@ -36,6 +37,7 @@ import { rand, pick, clamp01, easeOutBack, glowPlane, sfx, createFx, PENTA, RAIN
 import { createSplash, splatCanvases } from './splash.js';
 import { createTears } from './tear.js';
 import { createFlyers, WAVES } from './flyers.js';
+import { createBook } from './book.js';
 
 const BALL_COLS = [0xff4081, 0x00e5ff, 0xffc400, 0x76ff03, 0xd500f9, 0xff7a1a];
 const BALL_R = .034;
@@ -93,8 +95,9 @@ export default {
       return true;
     }
 
-    // ---- the wall: a sheet of white paper that keeps the paint (round 3B;
-    // was night blue). Toys tear their way out of it (tear.js). ----
+    // ---- the wall: an open sketchbook that keeps the paint (round 3B white
+    // paper; book since Kas 2026-12-05 15:36). A pencil draws each toy and it
+    // pops up off the page (book.js); big waves rip a portal (tear.js). ----
     const PX = 1024, PY = Math.round(PX * PH / PW);
     const wallCanvas = document.createElement('canvas'); wallCanvas.width = PX; wallCanvas.height = PY;
     const wg = wallCanvas.getContext('2d');
@@ -112,11 +115,29 @@ export default {
         wg.beginPath(); wg.moveTo(x, y); wg.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); wg.stroke();
       }
       for (let i = 0; i < 2500; i++) { wg.fillStyle = `rgba(120,90,50,${rand(.02, .06)})`; wg.fillRect(rand(0, PX), rand(0, PY), 1.5, 1.5); }
-      // two soft fold creases, as if the sheet was folded once
-      for (const [x0, y0, x1, y1] of [[PX * .5, 0, PX * .5, PY], [0, PY * .5, PX, PY * .5]]) {
-        wg.strokeStyle = 'rgba(140,110,70,0.08)'; wg.lineWidth = 3; wg.beginPath(); wg.moveTo(x0, y0); wg.lineTo(x1, y1); wg.stroke();
-        wg.strokeStyle = 'rgba(255,255,255,0.5)'; wg.lineWidth = 1.5; wg.beginPath(); wg.moveTo(x0 + 2, y0 + 2); wg.lineTo(x1 + 2, y1 + 2); wg.stroke();
+      // an open sketchbook (Kas 15:36): two pages, a shadowed gutter down the
+      // middle, stacked page edges at the sides, a ribbon bookmark
+      const gx = PX / 2;
+      const gut = wg.createLinearGradient(gx - PX * .09, 0, gx + PX * .09, 0);
+      gut.addColorStop(0, 'rgba(90,60,30,0)'); gut.addColorStop(.42, 'rgba(90,60,30,0.16)'); gut.addColorStop(.5, 'rgba(70,45,20,0.32)');
+      gut.addColorStop(.58, 'rgba(90,60,30,0.16)'); gut.addColorStop(1, 'rgba(90,60,30,0)');
+      wg.fillStyle = gut; wg.fillRect(gx - PX * .09, 0, PX * .18, PY);
+      wg.strokeStyle = 'rgba(80,55,30,0.35)'; wg.lineWidth = 1.5; wg.beginPath(); wg.moveTo(gx, 0); wg.lineTo(gx, PY); wg.stroke();
+      for (const side of [0, 1]) {
+        for (let i = 0; i < 6; i++) {
+          const x = side ? PX - 3 - i * 3.2 : 3 + i * 3.2;
+          wg.strokeStyle = `rgba(110,80,45,${.22 - i * .03})`; wg.lineWidth = 1;
+          wg.beginPath(); wg.moveTo(x, 6 + i * 2); wg.lineTo(x, PY - 6 - i * 2); wg.stroke();
+        }
       }
+      // page edges top and bottom curve gently away from the gutter
+      wg.strokeStyle = 'rgba(110,80,45,0.18)'; wg.lineWidth = 2;
+      for (const y of [3, PY - 3]) { wg.beginPath(); wg.moveTo(0, y); wg.quadraticCurveTo(gx * .5, y + (y < PY / 2 ? 5 : -5), gx, y); wg.quadraticCurveTo(gx * 1.5, y + (y < PY / 2 ? 5 : -5), PX, y); wg.stroke(); }
+      // the ribbon: from the top of the gutter, lying over the right page
+      wg.fillStyle = '#d23a4f';
+      wg.beginPath(); wg.moveTo(gx + 6, 0); wg.lineTo(gx + 24, 0); wg.quadraticCurveTo(gx + 40, PY * .3, gx + 58, PY * .44);
+      wg.lineTo(gx + 50, PY * .47); wg.lineTo(gx + 42, PY * .44); wg.quadraticCurveTo(gx + 22, PY * .3, gx + 6, 0); wg.fill();
+      wg.fillStyle = 'rgba(0,0,0,0.12)'; wg.fillRect(gx + 6, 0, 3, 40);
       wallTex.needsUpdate = true;
     }
     drawWall();
@@ -128,6 +149,7 @@ export default {
       wallTex.needsUpdate = true;
     }
     const tears = createTears(group, paintScar);
+    const book = createBook(free, { ctx: wg, tex: wallTex, PX, PY, PW, PH });
     const tint = document.createElement('canvas'); tint.width = tint.height = 128;
     const tg2 = tint.getContext('2d');
     const inWall = (x, y) => Math.abs(x) < PW / 2 && Math.abs(y) < PH / 2;
@@ -263,7 +285,21 @@ export default {
     const headWall = () => head ? head.getWorldPosition(new Vector3()).applyMatrix4(toWall) : new Vector3(0, 0, 1.2);
     const flyers = createFlyers({
       parent: free, PW, PH, floor: () => floorY, head: headWall,
-      emit: (x, y, r, hold) => tears.tear(x, y, r, hold),
+      emit: ({ points, kind, papers, formation, dir }) => {
+        if (formation) {
+          // a big wave: a portal rips open in the page and they pour out
+          const [x, y] = points[0];
+          tears.tear(x, y, .13, 1.6 + points.length * .18, { portal: true });
+          const at = new Vector3(x, y, .03);
+          fx.burst(at, { n: 26, colors: [...papers, 0xffffff], tex: 'star', speed: .5, up: .1, grav: .3, life: .8, size: .014, spin: 4 });
+          return .38;
+        }
+        // a pencil draws each one on the page and it pops up and flies off
+        let d = 0;
+        points.forEach(([x, y], i) => { d = Math.max(d, book.draw(x, y, kind, papers[i], dir || 1)); });
+        return d;
+      },
+      land: ({ x, y, kind, paper, dir }) => book.land(x, y, kind, paper, dir),
       onFormation: (pos, n) => {
         // the whole wave painted: a bonus
         score(n >= 4 ? 5 : 3, pos.clone().setY(pos.y + .06), 0xffc400);
@@ -495,7 +531,7 @@ export default {
     }
     function newRound() {
       round.t = ROUND_T; round.started = true; round.over = false; round.count = 0; round.pulse = 1; round.lastTick = 99; round.newBest = false; round.finale = []; round.cheer = -1; round.streak = 0; round.mult = 1; round.waveT = .4; round.throws = 0; specialAt = 3;
-      drawWall(); splash.clear(); tears.clear();
+      drawWall(); splash.clear(); tears.clear(); book.clear();
       sfx.success(); fx.confetti(boardPos.clone(), 24);
     }
     function updateRound(dt, t, touches) {
@@ -637,7 +673,7 @@ export default {
         q.m.scale.setScalar(Math.max(.001, Math.min(1, q.t / .1)));
         if (q.t > .9) { freeTree(q.m); pops.splice(i, 1); }
       }
-      splash.update(dt); tears.update(dt);
+      splash.update(dt); tears.update(dt); book.update(dt);
       fx.update(dt);
     }
     function dispose() {
@@ -650,14 +686,14 @@ export default {
       pops.length = 0;
       for (const e of statics) { try { e.dispose({ disposeResources: false }); } catch { /* gone */ } }
       statics.length = 0;
-      splash.dispose(); tears.dispose();
+      splash.dispose(); tears.dispose(); book.dispose();
       // the rest of `free`: the board and the effects (shared effect textures stay)
       free.removeFromParent();
       free.traverse(o => { o.geometry?.dispose(); if (o.material) { if (o.material.map && !o.material.map.userData?.shared) o.material.map.dispose(); o.material.dispose(); } });
       if (freeEntity) { try { freeEntity.dispose({ disposeResources: false }); } catch { /* gone */ } }
       ballGeo.dispose(); giantGeo.dispose(); wallTex.dispose();
     }
-    const api = { update, dispose, state: round, round, flyers, balls, held, toWorld, toWall, group, splash, tears, makeBall, setSpecial: k => { specialAt = 0; forceKind = k; }, spawn: w => flyers.spawn(w), endRound, newRound, board: boardPos, get disposed() { return disposed; } };
+    const api = { update, dispose, state: round, round, flyers, balls, held, toWorld, toWall, group, splash, tears, book, makeBall, setSpecial: k => { specialAt = 0; forceKind = k; }, spawn: w => flyers.spawn(w), endRound, newRound, board: boardPos, get disposed() { return disposed; } };
     if (import.meta.env?.DEV) window.__throw = api;
     return api;
   },

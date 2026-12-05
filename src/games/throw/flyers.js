@@ -53,8 +53,7 @@ function butterfly(color) {
 }
 
 // a model in flight orientation (forward -z, up +y)
-function model(kind, gold) {
-  const paper = pick(PAPER);
+function model(kind, gold, paper = pick(PAPER)) {
   if (kind === 'butterfly') return butterfly(paper);
   const toy = makeOrigami(kind === 'fish' ? 'fish' : kind === 'crane' ? 'crane' : 'plane', paper, gold);
   const wrap = new Group(); wrap.add(toy.root);
@@ -75,9 +74,11 @@ const SPEC = {
 export const WAVES = Object.keys(SPEC);
 
 // parent: the group flyers live in; floor(): the floor's y; head(): the head
-// in wall coordinates; emit(x, y, r, hold): open the wall where a flyer comes
-// out or goes in; onFormation(pos, n): every member of a wave was painted.
-export function createFlyers({ parent, PW, PH, floor, head, emit = () => {}, onFormation = () => {} }) {
+// in wall coordinates; emit({points, kind, papers, formation}): the wall makes
+// the wave (draws it, opens a portal) and returns the seconds until it comes
+// out; land({x, y, kind, paper}): a flyer reached the wall again;
+// onFormation(pos, n): every member of a wave was painted.
+export function createFlyers({ parent, PW, PH, floor, head, emit = () => .25, land = () => {}, onFormation = () => {} }) {
   const list = [], waves = [];
   const _a = new Vector3(), _b = new Vector3(), _l = new Vector3(), _up = new Vector3(0, 1, 0), _look = new Vector3();
 
@@ -109,14 +110,19 @@ export function createFlyers({ parent, PW, PH, floor, head, emit = () => {}, onF
   function spawn(name = pick(WAVES), gold = false) {
     const S = SPEC[name], kind = S.kind ?? name;
     const L = lane(), w = rand(...S.w) * L.dir;
-    const ex = rand(-PW / 2 + .15, PW / 2 - .15), ey = rand(-PH / 2 + .12, PH / 2 - .12);
+    const n = S.members.length, formation = n > 2;
+    const ex = rand(-PW / 2 + .18, PW / 2 - .18), ey = rand(-PH / 2 + .14, PH / 2 - .14);
+    // a pair is drawn side by side; a formation pours out of one portal
+    const points = S.members.map((M, i) => formation ? [ex, ey] : [Math.max(-PW / 2 + .1, Math.min(PW / 2 - .1, ex + (i - (n - 1) / 2) * .2)), ey]);
+    const papers = S.members.map(() => pick(PAPER));
     const wave = { name, members: [], painted: 0, a: rand(0, Math.PI * 2), w, L, t: 0, done: false };
-    emit(ex, ey, S.members.length > 2 ? .11 : .075, 1 + S.members.length * .2);
+    const delay = emit({ points, kind, papers, formation, dir: Math.sign(w) });
     S.members.forEach((M, i) => {
-      const toy = model(kind, gold && i === 0);
+      const toy = model(kind, gold && i === 0, papers[i]);
       const holder = new Group(); holder.add(toy.root); parent.add(holder);
       holder.visible = false;
-      const f = { kind, toy, holder, wave, M, gold: gold && i === 0, state: 'wait', t: -i * .18 - .25, pos: new Vector3(ex, ey, -.03), from: new Vector3(ex, ey, -.03), vel: new Vector3(), life: rand(12, 18), home: null, fall: null, spin: new Vector3(rand(-6, 6), rand(-4, 4), rand(-6, 6)), phase: rand(0, 6) };
+      const from = new Vector3(points[i][0], points[i][1], formation ? -.03 : .012);
+      const f = { kind, toy, holder, wave, M, gold: gold && i === 0, paper: papers[i], state: 'wait', t: -delay - (formation ? i * .16 : i * .06), pos: from.clone(), from, vel: new Vector3(), life: rand(12, 18), home: null, fall: null, spin: new Vector3(rand(-6, 6), rand(-4, 4), rand(-6, 6)), phase: rand(0, 6) };
       list.push(f); wave.members.push(f);
     });
     waves.push(wave);
@@ -146,14 +152,17 @@ export function createFlyers({ parent, PW, PH, floor, head, emit = () => {}, onF
         // out of the wall and into its place in the wave
         const k = clamp01(f.t / 1.1), e = k * k * (3 - 2 * k);
         f.pos.lerpVectors(f.from, slot(f, _b), e);
+        f.holder.scale.setScalar(.35 + .65 * clamp01(f.t / .25));   // unfolds as it leaves the page
         if (k >= 1) f.state = 'fly';
       } else if (f.state === 'fly') {
         slot(f, f.pos);
-        if (f.t > f.life) { f.state = 'home'; f.t = 0; f.from.copy(f.pos); f.home = new Vector3(rand(-PW / 2 + .12, PW / 2 - .12), rand(-PH / 2 + .1, PH / 2 - .1), -.05); emit(f.home.x, f.home.y, .07, .9); }
+        if (f.t > f.life) { f.state = 'home'; f.t = 0; f.from.copy(f.pos); f.home = new Vector3(rand(-PW / 2 + .12, PW / 2 - .12), rand(-PH / 2 + .1, PH / 2 - .1), .01); }
       } else if (f.state === 'home') {
+        // back onto the page, where it turns into a drawing again
         const k = clamp01(f.t / 1.3);
         f.pos.lerpVectors(f.from, f.home, k * k);
-        if (k >= 1) { remove(f); continue; }
+        f.holder.scale.setScalar(1 - .6 * clamp01((k - .7) / .3));
+        if (k >= 1) { land({ x: f.home.x, y: f.home.y, kind: f.kind, paper: f.paper, dir: Math.sign(f.vel.x) || 1 }); remove(f); continue; }
       } else if (f.state === 'fall') {
         const F = f.fall;
         if (f.pos.y > floor() + .03) {
