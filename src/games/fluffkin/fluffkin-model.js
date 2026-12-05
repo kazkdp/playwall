@@ -33,7 +33,7 @@ import KILN_BODY_URL from './models/kiln_body.glb?url';
 import KILN_HAND_URL from './models/kiln_hand.glb?url';
 import MUSHROOM_BODY_URL from './models/mushroom_body.glb?url';
 import FLAME_BODY_URL from './models/flame_body.glb?url';
-import { makeLeaks } from './creature-fx.js';
+import { makeLeaks, eyeFireMaterial } from './creature-fx.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -79,7 +79,7 @@ export const CHARACTERS = {
   // Soot-Ember flame (Kas, 2026-12-05 15:35): an 18 cm charcoal flame-drop with
   // vent slits that glow, light leaking out of them and a flame licking up
   // from its crest (creature-fx.js); sockets at y 8.2 cm, x +-2.45 cm
-  flame: { body: FLAME_BODY_URL, hand: null, handColor: 0x2a2830, height: .18, eye: { y: .082, x: .0245, z: .0405, r: .0086 }, halfW: .059, handY: .67, lid: 0x1d1c22, leaks: true, flicker: true },
+  flame: { body: FLAME_BODY_URL, hand: null, handColor: 0x2a2830, height: .18, eye: { y: .082, x: .0245, z: .0405, r: .0086 }, halfW: .059, handY: .67, lid: 0x1d1c22, leaks: true, flicker: true, eyeGlow: true, glowMul: 1.5 },
   mushroom: { body: MUSHROOM_BODY_URL, hand: null, handColor: 0x8a7458, height: .18, eye: { y: .069, x: .0215, z: .0262, r: .0078 }, halfW: .046, handY: .5, lid: 0x7d6a52, cap: { lo: .068, hi: .18, r: .1 } },
 };
 // which one: ?flumpkin=kiln|mushroom on the page URL, else the default
@@ -204,7 +204,9 @@ export function fluffkinKit() {
     body.add(unit);
     // eyes: one pivot at eye height, so a blink or a squint closes both
     const eyeRig = new THREE.Group(); eyeRig.position.y = EYE_Y; unit.add(eyeRig);
-    eyeRig.add(new THREE.Mesh(lite ? EYES_LITE_GEO : EYES_GEO, mats.eyes));
+    // the flame has no eyeballs: its sockets are openings with the fire inside showing through (Kas 18:54)
+    const eyeMat = CH.eyeGlow ? eyeFireMaterial(col.base) : mats.eyes;
+    eyeRig.add(new THREE.Mesh(lite ? EYES_LITE_GEO : EYES_GEO, eyeMat));
     const lids = lite ? [] : [-1, 1].map(s => {
       const m = new THREE.Mesh(LID_GEO, mats.lid); m.position.set(s * EYE_X, 0, EYE_Z); eyeRig.add(m); return m;
     });
@@ -212,12 +214,12 @@ export function fluffkinKit() {
       root, body, unit, col, ci, k, r, lite, B, limb, cy: BODY_CY * r * B.h,
       squash: 0, squashV: 0, blinkT: Math.random() * 2, blink: 0, mood: 'smile', t: Math.random() * 10, prevVel: V(),
       eye: { rig: eyeRig, lids, lid: [0, 0], tilt: [0, 0], size: 1, look: new THREE.Vector2() },
-      lookJit: new THREE.Vector2(), jitT: 0, glow: 2.5, flash: 0, phase: Math.random() * 6.28,
+      eyeMat, lookJit: new THREE.Vector2(), jitT: 0, glow: 2.5, flash: 0, phase: Math.random() * 6.28,
       // about four in ten have a heartbeat glow; the rest glow steady and breathe
       pulser: Math.random() < .4, pulseRate: .8 + Math.random() * .5,
       hands: [V(-1.2, .8, .3), V(1.2, .8, .3)], handV: [V(), V()], handQ: [new THREE.Quaternion(), new THREE.Quaternion()],
       handMeshes: [], glowMeshes: [], mat: null,
-      dispose() { MODEL.waiting.delete(attach); if (f.mat) f.mat.dispose(); if (f.handMat) f.handMat.dispose(); f.leaks?.dispose(); },
+      dispose() { MODEL.waiting.delete(attach); if (f.mat) f.mat.dispose(); if (f.handMat) f.handMat.dispose(); f.leaks?.dispose(); if (eyeMat !== mats.eyes) eyeMat.dispose(); },
     };
     f.hk = HAND_K * B.hand * Math.pow(limb, .35);
     for (let i = 0; i < 2; i++) f.hands[i].copy(SIDE(i ? 1 : -1, f.hk));
@@ -325,6 +327,8 @@ export function fluffkinKit() {
       const side = clamp(_lt.x / Math.max(1, Math.abs(_lt.z)), -1, 1);
       lid = [-.5 + side * .2, -.5 - side * .2]; tilt = [side * .12, side * .12];
     }
+    // glowing eyes (the flame): the lids sit further back so the fire shows; they still blink and shut
+    if (CH.eyeGlow) lid = lid.map(v => v - .45);
     if (f.blink > 0) lid = [1.75, 1.75];
     eye.size += (size - eye.size) * Math.min(1, dt * 10);
     eye.rig.scale.setScalar(eye.size);
@@ -355,11 +359,12 @@ export function fluffkinKit() {
     f.glow += (glow - f.glow) * Math.min(1, dt * (f.pulser ? 20 : 8));
     // a fire inside (the flame): the glow churns
     const churn = CH.flicker ? 1 + .14 * Math.sin(f.t * 23 + f.phase) + .08 * Math.sin(f.t * 41 + f.phase * 2) : 1;
-    if (f.mat?.emissiveMap) { const e = (f.glow + f.flash * 3) * churn; for (const ms of f.glowMeshes) ms.material.emissiveIntensity = e; }
+    if (f.mat?.emissiveMap) { const e = (f.glow + f.flash * 3) * churn * (CH.glowMul ?? 1); for (const ms of f.glowMeshes) ms.material.emissiveIntensity = e; }
+    if (f.eyeMat?.uniforms) { f.eyeMat.uniforms.uK.value = clamp(.75 + f.glow * .06 + f.flash * .3, .6, 1.6) * churn; f.eyeMat.uniforms.uTime.value = f.t + f.phase; }
     // the leaking light: soft when it rests, flaring long and bright when it is excited, moving fast or about to burst
     if (f.leaks) {
       const sp = Math.min(1.5, vel.length());
-      f.leaks.set(f.col.base, clamp(.4 + f.glow * .13 + f.flash * .4, .3, 2.6) * churn, clamp(.55 + f.glow * .09 + sp * .5, .5, 2.6), f.t + f.phase * 3);
+      f.leaks.set(f.col.base, clamp(.75 + f.glow * .17 + f.flash * .5, .6, 3) * churn, clamp(.8 + f.glow * .11 + sp * .6, .7, 3), f.t + f.phase * 3);
     }
 
     // ---- hands: each springs towards its pose, and lags behind sudden moves ----
