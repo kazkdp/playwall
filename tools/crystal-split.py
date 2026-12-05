@@ -1,7 +1,7 @@
 # Usage: python3 tools/crystal-split.py in.glb out.glb   (numpy; not part of the build)
 # Kas's Energy Crystal collector is one mesh. Split it in two nodes sharing the
 # vertex data and the material: "crystal" (the connected piece that holds the
-# highest vertex) and "base" (everything else, first, so kiln-glow-mask.py
+# highest vertex) and "base" (everything else, first, so glow-mask.py
 # works on it). Prints the crystal's radius at each height for the liquid surface.
 import json,struct,sys
 import numpy as np

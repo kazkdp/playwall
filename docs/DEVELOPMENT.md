@@ -317,3 +317,8 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - The ring was the aim guide's target mark (`g.mark`, coloured with the creature's colour): never shown now; hands no longer run the guide at all; controller dots still colour when they will catch.
 - C_R 0.092 -> 0.064 (StarSoot scale 0.7); hit radius keeps its 7 cm minimum.
 - Emulator-checked only. Save point: branch `claude/backup-before-flumpkin-soot2`.
+
+## Flumpkin Catch: final design and cleanup (Kas, 2026-12-05 21:17)
+- Kas: "This is our final design." Creatures stay StarSoots. A future creature will be built in three.js, never a GLB: `CREATURES` in fluffkin-model.js (`?flumpkin=<name>`) documents the interface a new creature module must provide.
+- Cleanup: the GLB creature code was already gone (PR 53); the glow-mask tool is renamed `tools/glow-mask.py` (now only for the Energy Crystal), stale stone/crack comments in game.js now describe the soot sprites, NEXT.md's Flumpkin history is condensed to one current entry, SDK.md's glTF row lists only the crystal. All Flumpkin feature and backup branches on GitHub are deleted (one-shot workflow on a draft PR, closed unmerged, as on 2026-12-05 for PR 35).
+- The history sections above (Kiln, mushroom, flame) are kept as a record only.

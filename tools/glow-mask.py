@@ -1,8 +1,8 @@
-# Usage: python3 tools/kiln-glow-mask.py in.glb out.glb [underside]   (needs numpy + Pillow; not part of the build)
-# Bake the glow mask: white crack/crystal pixels -> emissiveTexture; darken them in the albedo.
-# "underside" (the mushroom): only white pixels on faces that point down (the gills
-# under the cap) glow, so white texture padding along UV seams elsewhere stays dark.
-# "tris" (the flame): only triangles whose middle is white (the vent slits) glow.
+# Usage: python3 tools/glow-mask.py in.glb out.glb [underside|tris]   (needs numpy + Pillow; not part of the build)
+# Bake a glow mask: white texture pixels -> emissiveTexture; darken them in the albedo.
+# Used for the Energy Crystal's base (tris; pipeline in tools/crystal-split.py).
+# "underside": only white pixels on faces that point down glow.
+# "tris": only triangles whose middle is white glow (ignores white UV padding).
 import json,struct,sys,io
 import numpy as np
 from PIL import Image, ImageFilter

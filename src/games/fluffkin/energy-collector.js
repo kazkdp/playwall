@@ -5,7 +5,7 @@
 // fills up as it collects the energy". Kas's model (Meshy, 35 cm): a dark
 // sci-fi plinth with three prongs holding a tall faceted crystal.
 // tools/crystal-split.py cut it into two nodes, "base" and "crystal", and
-// tools/kiln-glow-mask.py baked the base's white light panels into a glow mask.
+// tools/glow-mask.py baked the base's white light panels into a glow mask.
 //
 //   base     the plinth, PBR as Kas made it; its light panels glow in the
 //            level's colour, brighter as it fills and when energy arrives
