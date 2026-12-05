@@ -1,0 +1,22 @@
+# One-shot cleanup (Kas, 2026-12-05 21:17): deletes the old Flumpkin branches
+# (Kiln/mushroom/flame era feature branches and save points). Runs only on its own
+# draft pull request, which is closed without merging; it deletes its own branch last.
+name: Delete old Flumpkin branches
+on:
+  pull_request:
+    paths: ['.github/workflows/cleanup-branches.yml']
+permissions:
+  contents: write
+jobs:
+  cleanup:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -u
+          for b in claude/backup-before-flumpkin-collector claude/backup-before-flumpkin-crystal claude/backup-before-flumpkin-flame claude/backup-before-flumpkin-inner-fire claude/backup-before-flumpkin-mushroom claude/backup-before-flumpkin-round3 claude/backup-before-flumpkin-round4 claude/backup-before-flumpkin-soot2 claude/backup-before-flumpkin-starsoot claude/backup-before-kiln-round2 claude/backup-before-kiln-sprite claude/flumpkin-collector-1796477922 claude/flumpkin-crystal-fire-1796499439 claude/flumpkin-flame-1796485034 claude/flumpkin-inner-fire-1796496879 claude/flumpkin-mushroom-1796479779 claude/flumpkin-round3-1796469461 claude/flumpkin-round4-1796475489 claude/flumpkin-soot2-1796503336 claude/flumpkin-starsoot-1796501480 claude/kiln-round2-1796468897  claude/flumpkin-branch-cleanup-1796505747; do
+            if gh api -X DELETE "repos/$REPO/git/refs/heads/$b" >/dev/null 2>&1; then echo "deleted $b"; else echo "FAILED $b"; fi
+          done
