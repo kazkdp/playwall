@@ -33,7 +33,7 @@ import KILN_BODY_URL from './models/kiln_body.glb?url';
 import KILN_HAND_URL from './models/kiln_hand.glb?url';
 import MUSHROOM_BODY_URL from './models/mushroom_body.glb?url';
 import FLAME_BODY_URL from './models/flame_body.glb?url';
-import { makeLeaks, eyeFireMaterial } from './creature-fx.js';
+import { makeLeaks, softBody, makeFireShell, eyeWhiteMaterial } from './creature-fx.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -79,7 +79,9 @@ export const CHARACTERS = {
   // Soot-Ember flame (Kas, 2026-12-05 15:35): an 18 cm charcoal flame-drop with
   // vent slits that glow, light leaking out of them and a flame licking up
   // from its crest (creature-fx.js); sockets at y 8.2 cm, x +-2.45 cm
-  flame: { body: FLAME_BODY_URL, hand: null, handColor: 0x2a2830, height: .18, eye: { y: .082, x: .0245, z: .0405, r: .0086 }, halfW: .059, handY: .67, lid: 0x1d1c22, leaks: true, flicker: true, eyeGlow: true, glowMul: 1.5 },
+  // flame: no hands (Kas 19:37: they were made for another creature), a fire shell and a soft
+  // jelly body (Calcifer, Kas 19:34), big white glowing eyes with dark pupils that look at things
+  flame: { body: FLAME_BODY_URL, hand: null, noHands: true, handColor: 0x2a2830, height: .18, eye: { y: .082, x: .0245, z: .0405, r: .0086 }, halfW: .059, handY: .67, lid: 0x1d1c22, leaks: true, flicker: true, fire: true, eyeStyle: 'white', glowMul: 1.5 },
   mushroom: { body: MUSHROOM_BODY_URL, hand: null, handColor: 0x8a7458, height: .18, eye: { y: .069, x: .0215, z: .0262, r: .0078 }, halfW: .046, handY: .5, lid: 0x7d6a52, cap: { lo: .068, hi: .18, r: .1 } },
 };
 // which one: ?flumpkin=kiln|mushroom on the page URL, else the default
@@ -130,6 +132,9 @@ function mergeGeos(list) {
   return out;
 }
 const EYES_GEO = eyesGeo(20), EYES_LITE_GEO = eyesGeo(10);
+// pupils (white eyes only): small dark lenses on the front of each eye
+const PUPIL_GEO = new THREE.SphereGeometry(EYE_R * .42, 14, 10).scale(1, 1.15, .45);
+PUPIL_GEO.userData.shared = true;
 // an eyelid: the top of a slightly bigger ball, a stone cap that rolls down over the eye.
 // Rotation x: -.5 = open (tucked back into the socket), ~1.75 = shut.
 const LID_GEO = new THREE.SphereGeometry(EYE_R * 1.1, 18, 8, 0, Math.PI * 2, 0, Math.PI * .5).rotateX(-.25);
@@ -189,6 +194,7 @@ export function fluffkinKit() {
     body: k => once('b' + k, () => stoneMaterial(MODEL.bodyMat, FLUFF_COLOURS[k])),
     hand: k => once('h' + k, () => stoneMaterial(MODEL.handMat, FLUFF_COLOURS[k])),
     get eyes() { return once('eyes', () => new THREE.MeshStandardMaterial({ color: 0x07060a, roughness: .05, metalness: 0, envMapIntensity: 1.6 })); },
+    get pupil() { return once('pupil', () => new THREE.MeshBasicMaterial({ color: 0x140c10 })); },
     get lid() { return once('lid', () => new THREE.MeshStandardMaterial({ color: CH.lid, roughness: .9, metalness: 0 })); },
   };
 
@@ -204,22 +210,26 @@ export function fluffkinKit() {
     body.add(unit);
     // eyes: one pivot at eye height, so a blink or a squint closes both
     const eyeRig = new THREE.Group(); eyeRig.position.y = EYE_Y; unit.add(eyeRig);
-    // the flame has no eyeballs: its sockets are openings with the fire inside showing through (Kas 18:54)
-    const eyeMat = CH.eyeGlow ? eyeFireMaterial(col.base) : mats.eyes;
+    // the flame: big white-hot eyes with dark pupils (Calcifer); black beads didn't work on it (Kas 19:34)
+    const eyeMat = CH.eyeStyle === 'white' ? eyeWhiteMaterial(col.base) : mats.eyes;
     eyeRig.add(new THREE.Mesh(lite ? EYES_LITE_GEO : EYES_GEO, eyeMat));
+    const pupils = CH.eyeStyle === 'white' && !lite ? [-1, 1].map(s => {
+      const m = new THREE.Mesh(PUPIL_GEO, mats.pupil); m.position.set(s * EYE_X, 0, EYE_Z + EYE_R * .9); eyeRig.add(m); return m;
+    }) : null;
     const lids = lite ? [] : [-1, 1].map(s => {
       const m = new THREE.Mesh(LID_GEO, mats.lid); m.position.set(s * EYE_X, 0, EYE_Z); eyeRig.add(m); return m;
     });
     const f = {
       root, body, unit, col, ci, k, r, lite, B, limb, cy: BODY_CY * r * B.h,
       squash: 0, squashV: 0, blinkT: Math.random() * 2, blink: 0, mood: 'smile', t: Math.random() * 10, prevVel: V(),
-      eye: { rig: eyeRig, lids, lid: [0, 0], tilt: [0, 0], size: 1, look: new THREE.Vector2() },
+      eye: { rig: eyeRig, lids, pupils, lid: [0, 0], tilt: [0, 0], size: 1, look: new THREE.Vector2(), wander: new THREE.Vector2(), wanderT: 0 },
+      lean: new THREE.Vector2(), leanV: new THREE.Vector2(),
       eyeMat, lookJit: new THREE.Vector2(), jitT: 0, glow: 2.5, flash: 0, phase: Math.random() * 6.28,
       // about four in ten have a heartbeat glow; the rest glow steady and breathe
       pulser: Math.random() < .4, pulseRate: .8 + Math.random() * .5,
       hands: [V(-1.2, .8, .3), V(1.2, .8, .3)], handV: [V(), V()], handQ: [new THREE.Quaternion(), new THREE.Quaternion()],
       handMeshes: [], glowMeshes: [], mat: null,
-      dispose() { MODEL.waiting.delete(attach); if (f.mat) f.mat.dispose(); if (f.handMat) f.handMat.dispose(); f.leaks?.dispose(); if (eyeMat !== mats.eyes) eyeMat.dispose(); },
+      dispose() { MODEL.waiting.delete(attach); if (f.mat) f.mat.dispose(); if (f.handMat) f.handMat.dispose(); f.leaks?.dispose(); f.fire?.dispose(); if (eyeMat !== mats.eyes) eyeMat.dispose(); },
     };
     f.hk = HAND_K * B.hand * Math.pow(limb, .35);
     for (let i = 0; i < 2; i++) f.hands[i].copy(SIDE(i ? 1 : -1, f.hk));
@@ -231,7 +241,9 @@ export function fluffkinKit() {
       }
       // its own clone of the colour's material, so its glow can pulse and flash on its own
       f.mat = mats.body(k).clone();
-      f.handMat = mats.hand(k).clone();
+      if (!CH.noHands) f.handMat = mats.hand(k).clone();
+      // soft and alive: the body wobbles a little, leans like jelly when it moves, glows at its edge
+      if (CH.fire) { f.soft = softBody(f.mat, MODEL_H); f.soft.uRimCol.value.set(col.base); }
       const lod = new THREE.LOD();
       for (const [geo, d] of [[MODEL.body, 0], [MODEL.mid, .9]]) {
         const m = new THREE.Mesh(geo, f.mat); m.scale.setScalar(K); lod.addLevel(m, d * Math.max(1, r / .062)); f.glowMeshes.push(m);
@@ -239,7 +251,9 @@ export function fluffkinKit() {
       unit.add(lod);
       // light leaking out of its vents, a flame on its crest
       if (CH.leaks) { f.leaks = makeLeaks(); for (const m of f.leaks.meshes) { m.scale.setScalar(K); unit.add(m); } }
-      for (let i = 0; i < 2; i++) {
+      // fire all over: flames licking up its outline
+      if (CH.fire) { f.fire = makeFireShell(MODEL.mid, MODEL_H); f.fire.mesh.scale.setScalar(K); unit.add(f.fire.mesh); }
+      for (let i = 0; i < (CH.noHands ? 0 : 2); i++) {
         const s = i ? 1 : -1, hk = f.hk;
         const h = new THREE.Mesh(MODEL.hand, f.handMat);
         h.scale.set(s * hk, hk, hk);         // one hand model, mirrored for the left
@@ -328,8 +342,27 @@ export function fluffkinKit() {
       lid = [-.5 + side * .2, -.5 - side * .2]; tilt = [side * .12, side * .12];
     }
     // glowing eyes (the flame): the lids sit further back so the fire shows; they still blink and shut
-    if (CH.eyeGlow) lid = lid.map(v => v - .45);
+    if (eye.pupils) lid = lid.map(v => v - .25);
+    // pupils: on what it looks at, or wandering about now and then
+    if (eye.pupils) {
+      if (opts.lookAt && !(m === 'oh' || opts.air || opts.flail)) {
+        f.unit.updateWorldMatrix(true, false); _lt.copy(opts.lookAt).applyMatrix4(_inv.copy(f.unit.matrixWorld).invert());
+        _lt.y -= EYE_Y; const z = Math.max(1, Math.abs(_lt.z));
+        eye.wander.set(clamp(_lt.x / z, -1, 1), clamp(_lt.y / z, -1, 1));
+      } else if ((eye.wanderT -= dt) <= 0) {
+        eye.wanderT = .6 + Math.random() * 1.8;
+        eye.wander.set((Math.random() * 2 - 1) * .8, (Math.random() * 2 - 1) * .5);
+        if (opts.dazed) eye.wanderT = .15;
+      }
+      eye.look.lerp(eye.wander, Math.min(1, dt * 18));
+      for (let i = 0; i < 2; i++) {
+        const p = eye.pupils[i], s = i ? 1 : -1;
+        p.position.set(s * EYE_X + eye.look.x * EYE_R * .36, eye.look.y * EYE_R * .3, EYE_Z + EYE_R * (.9 - .12 * eye.look.lengthSq()));
+        p.scale.setScalar(m === 'oh' ? .7 : m === 'happy' ? 1.15 : 1);
+      }
+    }
     if (f.blink > 0) lid = [1.75, 1.75];
+    if (eye.pupils) size *= 1.18; // big Calcifer eyes
     eye.size += (size - eye.size) * Math.min(1, dt * 10);
     eye.rig.scale.setScalar(eye.size);
     for (let i = 0; i < eye.lids.length; i++) {
@@ -360,7 +393,19 @@ export function fluffkinKit() {
     // a fire inside (the flame): the glow churns
     const churn = CH.flicker ? 1 + .14 * Math.sin(f.t * 23 + f.phase) + .08 * Math.sin(f.t * 41 + f.phase * 2) : 1;
     if (f.mat?.emissiveMap) { const e = (f.glow + f.flash * 3) * churn * (CH.glowMul ?? 1); for (const ms of f.glowMeshes) ms.material.emissiveIntensity = e; }
-    if (f.eyeMat?.uniforms) { f.eyeMat.uniforms.uK.value = clamp(.75 + f.glow * .06 + f.flash * .3, .6, 1.6) * churn; f.eyeMat.uniforms.uTime.value = f.t + f.phase; }
+    if (f.eyeMat?.uniforms) { f.eyeMat.uniforms.uK.value = clamp(.85 + f.glow * .04 + f.flash * .3, .8, 1.6) * churn; f.eyeMat.uniforms.uTime.value = f.t + f.phase; }
+    // soft body: a jelly lean that lags behind its moves and wobbles back (model space, metres)
+    if (f.soft) {
+      // it trails behind its velocity (drag) and gets a kick from sudden changes
+      f.root.getWorldQuaternion(_q).invert(); _d.copy(vel).applyQuaternion(_q); _a.copy(acc).applyQuaternion(_q);
+      const tx = -_d.x * .012 - _a.x * .0006, tz = -_d.z * .012 - _a.z * .0006;
+      f.leanV.x += ((tx - f.lean.x) * 220 - f.leanV.x * 9) * dt;
+      f.leanV.y += ((tz - f.lean.y) * 220 - f.leanV.y * 9) * dt;
+      f.lean.addScaledVector(f.leanV, dt).clampLength(0, .022);
+      f.soft.uSoft.value.y = f.t + f.phase; f.soft.uLean.value.copy(f.lean);
+      f.soft.uRim.value = clamp(.5 + f.glow * .16 + f.flash * .6, .4, 2.5) * churn;
+    }
+    if (f.fire) f.fire.set(f.col.base, clamp(.7 + f.glow * .12 + f.flash * .5 + (opts.charge ?? 0) * 1.5, .6, 3) * churn, f.t + f.phase * 3, f.lean);
     // the leaking light: soft when it rests, flaring long and bright when it is excited, moving fast or about to burst
     if (f.leaks) {
       const sp = Math.min(1.5, vel.length());

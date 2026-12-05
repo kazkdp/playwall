@@ -105,16 +105,6 @@ const SND = {
 };
 
 
-// A soft sky-and-floor panorama for reflections in bubbles and the jar.
-const skyTexture = () => {
-  const t = canvasTex(256, 128, (g, w, h) => {
-    const s = g.createLinearGradient(0, 0, 0, h);
-    s.addColorStop(0, '#bfe3ff'); s.addColorStop(.45, '#fff6ea'); s.addColorStop(.55, '#d9c9b8'); s.addColorStop(1, '#8a7a72');
-    g.fillStyle = s; g.fillRect(0, 0, w, h);
-    g.fillStyle = 'rgba(255,255,255,.9)'; for (const x of [.2, .55, .8]) { g.beginPath(); g.ellipse(w * x, h * .28, 14, 7, 0, 0, 7); g.fill(); }
-  });
-  t.wrapS = THREE.RepeatWrapping; return t;
-};
 // A soft round shadow under each Flumpkin, so they sit on the real floor.
 let shadowTex = null;
 const blobShadowTex = () => shadowTex ?? (shadowTex = (() => {
@@ -129,7 +119,6 @@ const holdK = t => smooth((t - .28) / .8);
 export default {
   create({ PW, PH, group, fx, room: hook, head: headObj, listener: getListener = () => null, tool = null }) {
     const kit = fluffkinKit();
-    const env = skyTexture();
     const _a = V(), _b = V(), _c = V(), _d = V(), _e = V();
 
     // ---- where things are: the player's head and the floor, in wall coordinates ----
@@ -176,7 +165,7 @@ export default {
     jarRoot.position.set(jarX, shelfY, .11);
     jarRoot.scale.setScalar(JAR_SCALE);
     group.add(jarRoot);
-    const collector = makeCollector({ env });
+    const collector = makeCollector();
     jarRoot.add(collector.root);
     JAR.h = collector.height;
     const jar = collector.root;
@@ -1555,7 +1544,7 @@ export default {
         updatePops(dt);
         updateRound(dt, t, touches);
       },
-      dispose() { env.dispose(); for (const s of shooters.values()) humStop(s); for (const c of [...creatures]) removeCreature(c); },
+      dispose() { for (const s of shooters.values()) humStop(s); for (const c of [...creatures]) removeCreature(c); },
     };
   },
 };

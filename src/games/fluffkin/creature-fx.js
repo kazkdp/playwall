@@ -36,8 +36,7 @@ export const FLAME_SLITS = [
 export const FLAME_CREST = { x: 0, y: .15, z: 0, h: .09, w: .06 };
 // the eye sockets: no eyeballs, the fire inside pours out of them too (Kas, 18:54)
 export const FLAME_EYES = [-1, 1].map(s => [s * .0245, .082, .04, s * .28, 0, .96, 0, 1, 0, .02, .02]);
-// a glow round the whole body, as if the fire lights the air (model metres)
-const AURA = { y: .08, size: .26 };
+
 
 const RINGS = 4, SEG = 10, BEAM_LEN = .038;
 function beamsGeo(slits) {
@@ -138,34 +137,10 @@ const crestMat = () => new THREE.ShaderMaterial({
     }`,
 });
 
-function auraTexture() {
-  const c = document.createElement('canvas'); c.width = c.height = 64;
-  const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.3, 'rgba(255,255,255,.5)'); gr.addColorStop(.65, 'rgba(255,255,255,.12)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.userData.shared = true; return t;
-}
-// The eyes of a creature with fire inside: white-hot where you look straight in,
-// its colour round the rim, churning. One per creature (its colour).
-export function eyeFireMaterial(col) {
-  return new THREE.ShaderMaterial({
-    toneMapped: false,
-    uniforms: { uCol: { value: new THREE.Color(col) }, uK: { value: 1 }, uTime: { value: 0 } },
-    vertexShader: `varying vec3 vN; varying vec3 vW; varying vec3 vL; void main() { vL = position; vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `uniform vec3 uCol; uniform float uK, uTime; varying vec3 vN; varying vec3 vW; varying vec3 vL;
-      void main() {
-        float f = abs(dot(normalize(vN), normalize(cameraPosition - vW)));
-        float churn = 0.8 + 0.2 * sin(uTime * 13.0 + vL.y * 60.0 + vL.x * 40.0);
-        vec3 c = mix(uCol, vec3(1.0, 0.98, 0.92), clamp(pow(f, 2.5) * 0.9 * churn, 0.0, 1.0));
-        gl_FragColor = vec4(min(c * uK, vec3(1.0)), 1.0);
-      }`,
-  });
-}
-
 // The shared geometry and the two base materials (made on first use).
 let SHARED = null;
 export function leakFx() {
-  SHARED ??= { auraTex: auraTexture(), beams: beamsGeo([...FLAME_SLITS, ...FLAME_EYES]), crest: crestGeo(), beamMat: beamMat(), crestMat: crestMat() };
+  SHARED ??= { beams: beamsGeo([...FLAME_SLITS, ...FLAME_EYES]), crest: crestGeo(), beamMat: beamMat(), crestMat: crestMat() };
   return SHARED;
 }
 // One creature's leaks: { meshes, set(colourHex, strength, length, time) }
@@ -174,17 +149,94 @@ export function makeLeaks() {
   const bm = S.beamMat.clone(), cm = S.crestMat.clone();
   const beams = new THREE.Mesh(S.beams, bm); beams.renderOrder = 3;
   const crest = new THREE.Mesh(S.crest, cm); crest.renderOrder = 3; crest.frustumCulled = false;
-  // the aura: a soft glow behind it (the body hides the middle, so it reads as light round its edges)
-  const am = new THREE.SpriteMaterial({ map: S.auraTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
-  const aura = new THREE.Sprite(am); aura.position.y = AURA.y; aura.scale.setScalar(AURA.size); aura.renderOrder = 2;
-  const auraG = new THREE.Group(); auraG.add(aura);
   return {
-    meshes: [beams, crest, auraG],
+    meshes: [beams, crest],
     set(col, k, len, t) {
       for (const m of [bm, cm]) { m.uniforms.uCol.value.set(col); m.uniforms.uK.value = k; m.uniforms.uLen.value = len; m.uniforms.uTime.value = t; }
-      am.color.set(col); am.opacity = Math.min(1, .22 + .16 * k);
-      aura.scale.setScalar(AURA.size * (.9 + .12 * len));
     },
-    dispose() { bm.dispose(); cm.dispose(); am.dispose(); },
+    dispose() { bm.dispose(); cm.dispose(); },
   };
+}
+
+// ---- the whole creature as living fire (Kas, 19:34: "think of Calcifer") ----
+// Soft body: the body's own material bends and breathes in its vertex shader
+// (jelly lean into its motion, a slow wobble), and the fire inside shows at its
+// edges (a flickering rim glow in its colour). Patched onto the creature's own
+// material clone; every clone shares one program (customProgramCacheKey).
+const SOFT_VERT = `
+  float hY = clamp(position.y / uSoft.w, 0.0, 1.0);
+  transformed.xz += uLean * hY * hY;
+  transformed += objectNormal * uSoft.x * (sin(uSoft.y * 3.1 + position.y * 70.0) * 0.6 + sin(uSoft.y * 4.7 + position.x * 60.0 + position.z * 50.0) * 0.4);`;
+export function softBody(mat, height) {
+  const U = { uSoft: { value: new THREE.Vector4(.0012, 0, 0, height) }, uLean: { value: new THREE.Vector2() }, uRimCol: { value: new THREE.Color() }, uRim: { value: 1 } };
+  mat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uSoft; uniform vec2 uLean;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>' + SOFT_VERT);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uRimCol; uniform float uRim;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float rimF = 1.0 - abs(dot(normal, normalize(vViewPosition)));
+        totalEmissiveRadiance += uRimCol * (pow(rimF, 1.5) * uRim + 0.05 * uRim);`);
+  };
+  mat.customProgramCacheKey = () => 'flumpkin-soft';
+  mat.needsUpdate = true;
+  return U;
+}
+
+// Fire shell: a second, slightly bigger copy of the body (its middle LOD) drawn
+// as additive flame: bright at the silhouette, licking upwards, flickering,
+// thin over the face so the eyes stay clear. It wobbles and leans with the body.
+export function makeFireShell(geo, height) {
+  const m = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+    uniforms: { uCol: { value: new THREE.Color() }, uK: { value: 1 }, uTime: { value: 0 }, uSoft: { value: new THREE.Vector4(.0012, 0, 0, height) }, uLean: { value: new THREE.Vector2() } },
+    vertexShader: `uniform float uTime; uniform vec4 uSoft; uniform vec2 uLean; varying vec3 vN; varying vec3 vW; varying vec3 vL;
+      void main() {
+        vec3 transformed = position, objectNormal = normal;
+        float hY = clamp(position.y / uSoft.w, 0.0, 1.0);
+        // pushed out along its normal, more towards the top, flickering: the flames' outer edge
+        float flick = 0.5 + 0.5 * sin(uTime * 9.0 + position.y * 90.0 + position.x * 40.0) * sin(uTime * 6.3 + position.z * 70.0);
+        transformed += normal * (0.0035 + 0.006 * hY * flick);
+        transformed.y += 0.012 * hY * hY * flick;
+        transformed.xz += uLean * hY * hY;
+        vL = position;
+        vN = normalize(mat3(modelMatrix) * normal);
+        vec4 w = modelMatrix * vec4(transformed, 1.0); vW = w.xyz;
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: `uniform vec3 uCol; uniform float uK, uTime; uniform vec4 uSoft; varying vec3 vN; varying vec3 vW; varying vec3 vL;
+      void main() {
+        float rim = 1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW)));
+        float hY = clamp(vL.y / uSoft.w, 0.0, 1.0);
+        // flames: bands scrolling upwards, broken up so they lick
+        float ang = atan(vL.z, vL.x);
+        float f1 = 0.5 + 0.5 * sin(vL.y * 160.0 - uTime * 7.0 + sin(ang * 5.0 + uTime * 2.0) * 2.0);
+        float f2 = 0.5 + 0.5 * sin(vL.y * 95.0 - uTime * 4.6 + ang * 7.0);
+        float flame = mix(f1, f2, 0.5);
+        float a = (pow(rim, 1.4) * (0.55 + 0.7 * flame) + 0.10 * flame * hY) * (0.6 + 0.6 * hY);
+        vec3 c = mix(vec3(1.0, 0.95, 0.8), uCol, clamp(rim * 1.3 + hY * 0.3, 0.0, 1.0));
+        gl_FragColor = vec4(c, clamp(a * uK, 0.0, 1.0));
+      }`,
+  });
+  const mesh = new THREE.Mesh(geo, m); mesh.renderOrder = 3;
+  return {
+    mesh, U: m.uniforms,
+    set(col, k, t, lean) { m.uniforms.uCol.value.set(col); m.uniforms.uK.value = k; m.uniforms.uTime.value = t; m.uniforms.uSoft.value.y = t; m.uniforms.uLean.value.copy(lean); },
+    dispose() { m.dispose(); },
+  };
+}
+
+// Calcifer eyes: big, white-hot, glowing, with a thin rim of its colour.
+export function eyeWhiteMaterial(col) {
+  return new THREE.ShaderMaterial({
+    toneMapped: false,
+    uniforms: { uCol: { value: new THREE.Color(col) }, uK: { value: 1 }, uTime: { value: 0 } },
+    vertexShader: `varying vec3 vN; varying vec3 vW; void main() { vN = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform vec3 uCol; uniform float uK; varying vec3 vN; varying vec3 vW;
+      void main() {
+        float f = abs(dot(normalize(vN), normalize(cameraPosition - vW)));
+        vec3 c = mix(uCol, vec3(1.0, 0.99, 0.95), smoothstep(0.15, 0.55, f));
+        gl_FragColor = vec4(min(c * uK, vec3(1.0)), 1.0);
+      }`,
+  });
 }

@@ -5,6 +5,7 @@ Live Quest URL: https://kazkdp.github.io/playwall/ (Quest Browser). There is no 
 Lead agent: Claude (from 2026-12-03). Earlier rebuild work was done with ChatGPT/Codex.
 
 ## Current state
+- Flame Flumpkins on fire + Energy Crystal collector (2026-12-05 19:34, Quest test pending): no hands, flames licking up the whole body, a soft jelly body that leans and wobbles, big white Calcifer eyes with pupils that look about; Kas's Energy Crystal fills with sloshing liquid energy, a drop per mote. Save point `claude/backup-before-flumpkin-crystal`.
 - Flame Flumpkins, fire within (2026-12-05 18:54, Quest test pending): 25% smaller, eyes are glowing openings with light pouring out, brighter slits and beams, an aura round each. Save point `claude/backup-before-flumpkin-inner-fire`.
 - Flame Flumpkins (2026-12-05 15:35, Quest test pending): Kas's Soot-Ember flame model is the default creature: glowing vent slits that churn, soft light leaking from them, a flame licking up from its crest. `?flumpkin=mushroom` / `?flumpkin=kiln` for the others. Save point `claude/backup-before-flumpkin-flame`.
 - Mushroom Flumpkins (2026-12-05 14:06, Quest test pending): Kas's mushroom model is now the default creature (glowing gills, set-in eyes, floating hands); `?flumpkin=kiln` brings back the Kiln-Sprite. Characters are entries in `CHARACTERS` in fluffkin-model.js. Save point `claude/backup-before-flumpkin-mushroom`.
