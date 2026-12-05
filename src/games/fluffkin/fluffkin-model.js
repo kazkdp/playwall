@@ -22,10 +22,16 @@
 // Units: a Flumpkin is built at "body radius" 1 and scaled to r. The model is
 // 2 units tall (so 2r in metres), its origin on the ground between the feet,
 // face towards +z. The middle of the body is at cy * r.
+//
+// Characters (2026-12-05): the model-specific numbers live in CHARACTERS
+// below. "mushroom" (Kas's second Meshy model, the default now) and "kiln";
+// pick one with ?flumpkin=kiln on the page URL. A new character = its GLBs in
+// ./models (run the two tools on it) + one CHARACTERS entry.
 import * as THREE from '@iwsdk/core';
 import { AssetManager } from '@iwsdk/core';
-import BODY_URL from './models/kiln_body.glb?url';
-import HAND_URL from './models/kiln_hand.glb?url';
+import KILN_BODY_URL from './models/kiln_body.glb?url';
+import KILN_HAND_URL from './models/kiln_hand.glb?url';
+import MUSHROOM_BODY_URL from './models/mushroom_body.glb?url';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -54,17 +60,48 @@ const BUILD = [
   { w: 1.0, h: 1.02, hand: 1.05, bounce: 1.3 }, // golden
 ];
 
-// ---- the model, in unit space (measured from kiln_body.glb: 14 cm tall, eye
-// sockets at y 9.7 cm, x +-2.15 cm, about 1 cm across, floor 1.5 cm deep) ----
-const MODEL_H = .14;
+// ---- characters: everything that depends on the model, so another creature
+// is one more entry here (Kas, 2026-12-05: "how easy is it to change the
+// character?"). All sizes in the model's own metres, measured from the GLB.
+// body: GLB with nodes body/mid/lite (tools/kiln-lods.mjs) and a baked glow
+// mask (tools/kiln-glow-mask.py); hand: a GLB, or null to use the Kiln pebble
+// hand in a plain colour (handColor); eye: socket centre and eyeball radius;
+// halfW: the body's half-width where the hands rest, at handY; lid: eyelid
+// colour; cap: a part the hands must keep out of (y range and radius) ----
+export const CHARACTERS = {
+  // Kiln-Sprite: 14 cm stone body, sockets at y 9.7 cm, x +-2.15 cm
+  kiln: { body: KILN_BODY_URL, hand: KILN_HAND_URL, height: .14, eye: { y: .097, x: .0215, z: .0235, r: .0098 }, halfW: .0526, handY: 1.12, lid: 0x241d1a },
+  // Mushroom (Kas, 2026-12-05 14:06): 18 cm, a stem with eye sockets
+  // (y 6.9 cm, x +-2.15 cm, 1.5 cm across) under a wide cap (7-18 cm up,
+  // 9.6 cm round); the white gills under the cap glow
+  mushroom: { body: MUSHROOM_BODY_URL, hand: null, handColor: 0x8a7458, height: .18, eye: { y: .069, x: .0215, z: .0262, r: .0078 }, halfW: .046, handY: .5, lid: 0x7d6a52, cap: { lo: .068, hi: .18, r: .1 } },
+};
+// which one: ?flumpkin=kiln|mushroom on the page URL, else the default
+export const CHARACTER = (() => {
+  try { const q = new URLSearchParams(globalThis.location?.search ?? '').get('flumpkin'); if (q && CHARACTERS[q]) return q; } catch { /* no URL */ }
+  return 'mushroom';
+})();
+const CH = CHARACTERS[CHARACTER];
+
+// ---- the model, in unit space: every character is built 2 units tall ----
+const MODEL_H = CH.height;
 const K = 2 / MODEL_H;           // model metres -> units
 export const BODY_CY = 1.0;      // the middle of the body, for hits and bubbles
-const EYE_Y = .097 * K, EYE_X = .0215 * K, EYE_Z = .0235 * K, EYE_R = .0098 * K;
-const HAND_K = K * 1.0;          // the hand model is 3 cm
-const BODY_HALF_W = .0526 * K;   // the body's half-width at its widest (5-6 cm up)
+const EYE_Y = CH.eye.y * K, EYE_X = CH.eye.x * K, EYE_Z = CH.eye.z * K, EYE_R = CH.eye.r * K;
+const HAND_K = (2 / .14) * 1.0;  // the hand model is 3 cm (same hand size for every character)
+const BODY_HALF_W = CH.halfW * K;
 const HAND_HALF_T = .007;        // the hand model's half-thickness (m)
 // where a resting hand floats: against the body's side with a tiny gap (Kas, 2026-12-05)
-const SIDE = (s, hk) => V(s * (BODY_HALF_W + HAND_HALF_T * hk + .05), 1.12, .12);
+const SIDE = (s, hk) => V(s * (BODY_HALF_W + HAND_HALF_T * hk + .05), CH.handY, .12);
+// a cap the hands keep out of: raised hands go over it, others round its rim
+const CAP = CH.cap && { lo: CH.cap.lo * K, hi: CH.cap.hi * K, r: CH.cap.r * K + .12 };
+function keepOut(p) {
+  if (!CAP || p.y < CAP.lo - .1) return p;
+  if (p.y > (CAP.lo + CAP.hi) / 2) { p.y = Math.max(p.y, CAP.hi + .12); return p; }
+  const d = Math.hypot(p.x, p.z);
+  if (d < CAP.r) { if (d < 1e-3) p.x = CAP.r; else { p.x *= CAP.r / d; p.z *= CAP.r / d; } }
+  return p;
+}
 
 // ---- eyes: dark, wet-glossy beads seated in the sockets (they catch the room's
 // light as highlights), with stone eyelids that blink, squint and tilt for moods.
@@ -97,13 +134,15 @@ const MODEL = { state: 'idle', body: null, mid: null, lite: null, hand: null, bo
 function loadModel() {
   if (MODEL.state !== 'idle') return;
   MODEL.state = 'loading';
-  Promise.all([AssetManager.loadGLTF(BODY_URL, 'flumpkin-body'), AssetManager.loadGLTF(HAND_URL, 'flumpkin-hand')]).then(([b, h]) => {
+  Promise.all([AssetManager.loadGLTF(CH.body, `flumpkin-body-${CHARACTER}`), AssetManager.loadGLTF(CH.hand ?? KILN_HAND_URL, 'flumpkin-hand')]).then(([b, h]) => {
     const meshes = {};
     b.scene.traverse(o => { if (o.isMesh) meshes[o.name] = o; });
     const body = meshes.body ?? Object.values(meshes)[0];
     MODEL.body = body.geometry; MODEL.mid = (meshes.mid ?? body).geometry; MODEL.lite = (meshes.lite ?? meshes.mid ?? body).geometry;
     MODEL.bodyMat = body.material;
     h.scene.traverse(o => { if (o.isMesh && !MODEL.hand) { MODEL.hand = o.geometry; MODEL.handMat = o.material; } });
+    // no hand of its own: the pebble hand's shape in a plain colour that does not glow
+    if (!CH.hand) MODEL.handMat = new THREE.MeshStandardMaterial({ color: CH.handColor ?? 0x777777, roughness: .8, metalness: 0, emissive: 0x000000 });
     shareAll();
     MODEL.state = 'ready';
   }).catch(err => {
@@ -131,7 +170,7 @@ function stoneMaterial(base, col) {
   m.emissive = new THREE.Color(col.base);
   m.emissiveIntensity = 3;
   if (col.gold) { m.color = new THREE.Color('#f2c46a'); m.metalness = .55; m.roughness = .55; }
-  if (!m.emissiveMap) m.emissiveIntensity = .15; // the fallback pebble has no mask
+  if (!m.emissiveMap) { m.emissiveIntensity = .15; if (!CH.hand && base === MODEL.handMat) m.emissive.set(0x000000); } // the fallback pebble has no mask
   return m;
 }
 
@@ -144,7 +183,7 @@ export function fluffkinKit() {
     body: k => once('b' + k, () => stoneMaterial(MODEL.bodyMat, FLUFF_COLOURS[k])),
     hand: k => once('h' + k, () => stoneMaterial(MODEL.handMat, FLUFF_COLOURS[k])),
     get eyes() { return once('eyes', () => new THREE.MeshStandardMaterial({ color: 0x07060a, roughness: .05, metalness: 0, envMapIntensity: 1.6 })); },
-    get lid() { return once('lid', () => new THREE.MeshStandardMaterial({ color: 0x241d1a, roughness: .9, metalness: 0 })); },
+    get lid() { return once('lid', () => new THREE.MeshStandardMaterial({ color: CH.lid, roughness: .9, metalness: 0 })); },
   };
 
   // Make one Flumpkin. r = body radius in metres; lite = the little ones in the jar;
@@ -315,7 +354,7 @@ export function fluffkinKit() {
     if (opts.grip) { f.unit.updateWorldMatrix(true, false); gripL.copy(opts.grip.at).applyMatrix4(_inv.copy(f.unit.matrixWorld).invert()); }
     for (let i = 0; i < 2; i++) {
       const s = i ? 1 : -1;
-      handTarget(f, s, opts, _a);
+      keepOut(handTarget(f, s, opts, _a));
       // holding a friend's hand, or something with both hands: this hand goes to a point in the world
       if (opts.grip) { _a.set(gripL.x + s * .28, gripL.y, gripL.z); ROT[0] = 1.4; ROT[1] = -.7; ROT[2] = 0; }
       else if (opts.hold && Math.sign(holdL.x) === s) { _a.copy(holdL); ROT[0] = 1.3; ROT[1] = -.5; ROT[2] = .3; }
