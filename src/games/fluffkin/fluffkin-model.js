@@ -16,7 +16,7 @@
 // creature; each active one has its own clone of its colour's material (same
 // shader program, so no extra compiles) so its glow can react on its own.
 //
-// Per creature: body, eyes (both eyeballs in one mesh), two irises and two
+// Per creature: body, eyes (both eyeballs in one mesh), two eyelids and two
 // hands = 6 draw calls. The jar's tiny ones: body and eyes.
 //
 // Units: a Flumpkin is built at "body radius" 1 and scaled to r. The model is
@@ -60,11 +60,15 @@ const MODEL_H = .14;
 const K = 2 / MODEL_H;           // model metres -> units
 export const BODY_CY = 1.0;      // the middle of the body, for hits and bubbles
 const EYE_Y = .097 * K, EYE_X = .0215 * K, EYE_Z = .0235 * K, EYE_R = .0098 * K;
-const HAND_K = K * 1.3;          // the hand model is 3 cm; a bit chunkier than that
-const SIDE = s => V(s * 1.02, .82, .2); // where a resting hand floats, just off the body's side
+const HAND_K = K * 1.0;          // the hand model is 3 cm
+const BODY_HALF_W = .0526 * K;   // the body's half-width at its widest (5-6 cm up)
+const HAND_HALF_T = .007;        // the hand model's half-thickness (m)
+// where a resting hand floats: against the body's side with a tiny gap (Kas, 2026-12-05)
+const SIDE = (s, hk) => V(s * (BODY_HALF_W + HAND_HALF_T * hk + .05), 1.12, .12);
 
-// ---- eyes: dark, wet-glossy balls seated in the sockets; the iris is a small
-// glowing ring in the creature's colour (the cracks' glow) that turns with the eye to look ----
+// ---- eyes: dark, wet-glossy beads seated in the sockets (they catch the room's
+// light as highlights), with stone eyelids that blink, squint and tilt for moods.
+// No glow in the eyes (Kas, 2026-12-05). ----
 function eyesGeo(seg) {
   const parts = [-1, 1].map(s => new THREE.SphereGeometry(EYE_R, seg, Math.round(seg * .7)).translate(s * EYE_X, 0, EYE_Z));
   return mergeGeos(parts);
@@ -83,9 +87,10 @@ function mergeGeos(list) {
   return out;
 }
 const EYES_GEO = eyesGeo(20), EYES_LITE_GEO = eyesGeo(10);
-// one ring per eye, on the ball's surface; it turns with the eye about the ball's centre
-const IRIS_GEO = new THREE.RingGeometry(EYE_R * .17, EYE_R * .42, 20).translate(0, 0, EYE_R * 1.012);
-IRIS_GEO.userData.shared = true;
+// an eyelid: the top of a slightly bigger ball, a stone cap that rolls down over the eye.
+// Rotation x: -.5 = open (tucked back into the socket), ~1.75 = shut.
+const LID_GEO = new THREE.SphereGeometry(EYE_R * 1.1, 18, 8, 0, Math.PI * 2, 0, Math.PI * .5).rotateX(-.25);
+LID_GEO.userData.shared = true;
 
 // ---- loading: once, through the SDK's AssetManager (its GLTFLoader and cache) ----
 const MODEL = { state: 'idle', body: null, mid: null, lite: null, hand: null, bodyMat: null, handMat: null, waiting: new Set() };
@@ -124,7 +129,7 @@ function shareAll() {
 function stoneMaterial(base, col) {
   const m = base.clone();
   m.emissive = new THREE.Color(col.base);
-  m.emissiveIntensity = 1.5;
+  m.emissiveIntensity = 3;
   if (col.gold) { m.color = new THREE.Color('#f2c46a'); m.metalness = .55; m.roughness = .55; }
   if (!m.emissiveMap) m.emissiveIntensity = .15; // the fallback pebble has no mask
   return m;
@@ -139,7 +144,7 @@ export function fluffkinKit() {
     body: k => once('b' + k, () => stoneMaterial(MODEL.bodyMat, FLUFF_COLOURS[k])),
     hand: k => once('h' + k, () => stoneMaterial(MODEL.handMat, FLUFF_COLOURS[k])),
     get eyes() { return once('eyes', () => new THREE.MeshStandardMaterial({ color: 0x07060a, roughness: .05, metalness: 0, envMapIntensity: 1.6 })); },
-    iris: k => once('i' + k, () => new THREE.MeshBasicMaterial({ color: FLUFF_COLOURS[k].base, toneMapped: false })),
+    get lid() { return once('lid', () => new THREE.MeshStandardMaterial({ color: 0x241d1a, roughness: .9, metalness: 0 })); },
   };
 
   // Make one Flumpkin. r = body radius in metres; lite = the little ones in the jar;
@@ -155,20 +160,22 @@ export function fluffkinKit() {
     // eyes: one pivot at eye height, so a blink or a squint closes both
     const eyeRig = new THREE.Group(); eyeRig.position.y = EYE_Y; unit.add(eyeRig);
     eyeRig.add(new THREE.Mesh(lite ? EYES_LITE_GEO : EYES_GEO, mats.eyes));
-    const irises = lite ? [] : [-1, 1].map(s => {
-      const pivot = new THREE.Group(); pivot.position.set(s * EYE_X, 0, EYE_Z); eyeRig.add(pivot);
-      const m = new THREE.Mesh(IRIS_GEO, mats.iris(k)); pivot.add(m); return pivot;
+    const lids = lite ? [] : [-1, 1].map(s => {
+      const m = new THREE.Mesh(LID_GEO, mats.lid); m.position.set(s * EYE_X, 0, EYE_Z); eyeRig.add(m); return m;
     });
     const f = {
       root, body, unit, col, ci, k, r, lite, B, limb, cy: BODY_CY * r * B.h,
       squash: 0, squashV: 0, blinkT: Math.random() * 2, blink: 0, mood: 'smile', t: Math.random() * 10, prevVel: V(),
-      eye: { rig: eyeRig, irises, open: 1, size: 1, look: new THREE.Vector2() },
-      lookJit: new THREE.Vector2(), jitT: 0, glow: 1.5, flash: 0, phase: Math.random() * 6.28,
+      eye: { rig: eyeRig, lids, lid: [0, 0], tilt: [0, 0], size: 1, look: new THREE.Vector2() },
+      lookJit: new THREE.Vector2(), jitT: 0, glow: 2.5, flash: 0, phase: Math.random() * 6.28,
+      // about four in ten have a heartbeat glow; the rest glow steady and breathe
+      pulser: Math.random() < .4, pulseRate: .8 + Math.random() * .5,
       hands: [V(-1.2, .8, .3), V(1.2, .8, .3)], handV: [V(), V()], handQ: [new THREE.Quaternion(), new THREE.Quaternion()],
       handMeshes: [], mat: null,
       dispose() { MODEL.waiting.delete(attach); if (f.mat) f.mat.dispose(); if (f.handMat) f.handMat.dispose(); },
     };
-    for (let i = 0; i < 2; i++) f.hands[i].copy(SIDE(i ? 1 : -1));
+    f.hk = HAND_K * B.hand * Math.pow(limb, .35);
+    for (let i = 0; i < 2; i++) f.hands[i].copy(SIDE(i ? 1 : -1, f.hk));
     // the stone parts arrive when the model has loaded (at once after the first time)
     function attach() {
       if (lite) {
@@ -184,7 +191,7 @@ export function fluffkinKit() {
       }
       unit.add(lod);
       for (let i = 0; i < 2; i++) {
-        const s = i ? 1 : -1, hk = HAND_K * B.hand * Math.pow(limb, .5);
+        const s = i ? 1 : -1, hk = f.hk;
         const h = new THREE.Mesh(MODEL.hand, f.handMat);
         h.scale.set(s * hk, hk, hk);         // one hand model, mirrored for the left
         h.position.copy(f.hands[i]);
@@ -202,19 +209,19 @@ export function fluffkinKit() {
   function handTarget(f, s, o, out) {
     const t = f.t, m = f.mood, ph = f.phase + (s > 0 ? 1.3 : 0);
     const set = (x, y, z, p, yw, rl) => { ROT[0] = p; ROT[1] = yw; ROT[2] = rl; return out.set(x, y, z); };
-    if (o.flail) return set(s * (1.25 + .3 * Math.sin(t * 17 + s * 2)), 1.6 + .45 * Math.sin(t * 13 + s * 1.7), .35 + .25 * Math.cos(t * 15 + s), .4 * Math.sin(t * 16 + s), 0, -.6 + .5 * Math.sin(t * 14));
+    if (o.flail) return set(s * (.9 + .1 * Math.sin(t * 17 + s * 2)), 1.5 + .3 * Math.sin(t * 13 + s * 1.7), .3 + .2 * Math.cos(t * 15 + s), .4 * Math.sin(t * 16 + s), 0, -.4 + .4 * Math.sin(t * 14));
     // climbing: the hands take turns reaching up and pulling, palms on the glass behind
-    if (o.climb) { const c = t * 7 + (s > 0 ? Math.PI : 0); return set(s * (.95 + .12 * Math.cos(c)), 2.0 + .5 * Math.sin(c), -.35, -.25, Math.PI, -.15); }
-    if (o.cling) return set(s * 1.1, 2.1 + .05 * Math.sin(t * 3 + s), -.3, -.2, Math.PI, -.25);
-    if (m === 'oh') return set(s * .82, 1.15, .62, .2, -1.2, 0);                                   // hands to cheeks
-    if (m === 'cheeky') return set(s * (.95 + .1 * Math.sin(t * 19 + s)), 1.75, .55, .1, -.4, .3 * Math.sin(t * 19));
-    if (m === 'happy' || o.wiggle) return set(s * (1.15 + .08 * Math.sin(t * 9)), 2.25 + .16 * Math.sin(t * 12 + s * 1.4), .3, .1, 0, -.45 + .3 * Math.sin(t * 12 + s)); // cheering
-    if (o.air) return set(s * 1.35, 1.55 + .12 * Math.sin(t * 15 + s), .1, .5, 0, -1.0);
-    if (o.wave && s === o.wave) return set(s * (1.3 + .15 * Math.sin(t * 9)), 2.2, .45, .05, 0, -.2 - .55 * Math.sin(t * 9));
-    if (o.beg) return set(s * .75, 1.55 + .05 * Math.sin(t * 7 + s), .95, 1.15, -.3, 0);              // hands out to you: pick me up!
-    // resting: floating at its side, fingers down and a little forward, bobbing gently
-    const S = SIDE(s);
-    return set(S.x, S.y + .07 * Math.sin(t * 2.2 + ph), S.z + .04 * Math.sin(t * 1.7 + ph), 2.5, -.2, .2 + .08 * Math.sin(t * 1.9 + ph));
+    if (o.climb) { const c = t * 7 + (s > 0 ? Math.PI : 0); return set(s * (.78 + .08 * Math.cos(c)), 1.85 + .4 * Math.sin(c), -.55, -.25, Math.PI, -.15); }
+    if (o.cling) return set(s * .9, 2.0 + .05 * Math.sin(t * 3 + s), -.5, -.2, Math.PI, -.25);
+    if (m === 'oh') return set(s * .88, 1.05, .35, .15, -1.3, 0);                                   // hands to cheeks
+    if (m === 'cheeky') return set(s * (.92 + .06 * Math.sin(t * 19 + s)), 1.65, .4, .1, -.4, .3 * Math.sin(t * 19));
+    if (m === 'happy' || o.wiggle) return set(s * (.78 + .05 * Math.sin(t * 9)), 1.8 + .1 * Math.sin(t * 12 + s * 1.4), .2, .1, 0, -.35 + .25 * Math.sin(t * 12 + s)); // cheering
+    if (o.air) return set(s * .92, 1.45 + .1 * Math.sin(t * 15 + s), .1, .4, 0, -.8);
+    if (o.wave && s === o.wave) return set(s * (.9 + .08 * Math.sin(t * 9)), 1.75, .3, .05, 0, -.2 - .5 * Math.sin(t * 9));
+    if (o.beg) return set(s * .55, 1.35 + .05 * Math.sin(t * 7 + s), .75, .5, -.2, 0);              // hands out to you: pick me up!
+    // resting: against its side with a tiny gap, palm in, fingers down, bobbing a little
+    const S = SIDE(s, f.hk);
+    return set(S.x, S.y + .035 * Math.sin(t * 2.2 + ph), S.z + .02 * Math.sin(t * 1.7 + ph), Math.PI + .1, -Math.PI / 2, .05 * Math.sin(t * 1.9 + ph));
   }
   const holdL = V(), gripL = V(), _a = V(), _d = V(), _acc = V(), _inv = new THREE.Matrix4(), _lt = V(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
 
@@ -236,58 +243,61 @@ export function fluffkinKit() {
     // a little lean into its own motion
     f.body.rotation.x = clamp(-acc.z * .004, -.12, .12) * (f.lite ? 0 : 1);
 
-    // ---- eyes: the irises turn to look at things, with small darts; blink; moods ----
+    // ---- eyes: blink; the lids show the mood (half shut and happy, wide open in
+    // surprise, one lid down and cheeky, tilted when curious) ----
     const eye = f.eye, m = f.mood;
-    if (opts.lookAt) {
+    f.blinkT -= dt;
+    if (f.blinkT <= 0) { f.blinkT = 1.6 + Math.random() * 3.2; f.blink = .14; if (Math.random() < .2) f.blinkT = .25; } // sometimes a double blink
+    f.blink = Math.max(0, f.blink - dt);
+    let lid = [-.5, -.5], tilt = [0, 0], size = 1;
+    if (m === 'happy') { lid = [.55, .55]; tilt = [-.25, -.25]; size = .94; }
+    else if (m === 'oh') { lid = [-.8, -.8]; size = 1.12; }
+    else if (m === 'cheeky') { lid = [-.1, .75]; tilt = [.2, -.3]; }
+    else if (opts.sleepy) lid = [.8, .8];
+    else if (opts.air || opts.flail) { lid = [-.8, -.8]; size = 1.08; }
+    else if (opts.lookAt) {
+      // curious: the lid on the side it is looking towards lifts a little
       f.unit.updateWorldMatrix(true, false);
       _lt.copy(opts.lookAt).applyMatrix4(_inv.copy(f.unit.matrixWorld).invert());
-    } else _lt.set(0, EYE_Y, 5);
-    f.jitT -= dt;
-    if (f.jitT <= 0) { f.jitT = .6 + Math.random() * 1.8; f.lookJit.set((Math.random() - .5) * .3, (Math.random() - .5) * .2); }
-    _d.set(_lt.x, _lt.y - EYE_Y, _lt.z - EYE_Z);
-    const dz = Math.max(.4, _d.z);
-    const lx = clamp(_d.x / dz + f.lookJit.x, -1, 1), ly = clamp(_d.y / dz + f.lookJit.y, -1, 1);
-    eye.look.x += (lx - eye.look.x) * Math.min(1, dt * 16); eye.look.y += (ly - eye.look.y) * Math.min(1, dt * 16);
-    for (const p of eye.irises) { p.rotation.set(-eye.look.y * .38, eye.look.x * .5, 0); p.children[0].scale.set(eye.size, eye.size, 1); }
-    f.blinkT -= dt;
-    if (f.blinkT <= 0) { f.blinkT = 1.6 + Math.random() * 3.2; f.blink = .14; }
-    f.blink = Math.max(0, f.blink - dt);
-    let open = 1, size = 1;
-    if (m === 'happy') open = .38;
-    else if (m === 'oh') { open = 1.12; size = .62; }
-    else if (m === 'cheeky') open = .6;
-    else if (opts.sleepy) open = .45;
-    if (f.blink > 0) open = .1;
-    eye.open += (open - eye.open) * Math.min(1, dt * (f.blink > 0 ? 40 : 14));
+      const side = clamp(_lt.x / Math.max(1, Math.abs(_lt.z)), -1, 1);
+      lid = [-.5 + side * .2, -.5 - side * .2]; tilt = [side * .12, side * .12];
+    }
+    if (f.blink > 0) lid = [1.75, 1.75];
     eye.size += (size - eye.size) * Math.min(1, dt * 10);
-    eye.rig.scale.set(1, eye.open, 1);
+    eye.rig.scale.setScalar(eye.size);
+    for (let i = 0; i < eye.lids.length; i++) {
+      eye.lid[i] += (lid[i] - eye.lid[i]) * Math.min(1, dt * (f.blink > 0 ? 40 : 14));
+      eye.tilt[i] += (tilt[i] - eye.tilt[i]) * Math.min(1, dt * 10);
+      eye.lids[i].rotation.set(eye.lid[i], 0, (i ? -1 : 1) * eye.tilt[i]);
+    }
     if (f.lite) return;
 
-    // ---- glow: the cracks breathe, brighten when it's excited, flash when startled ----
-    let glow = 1.35 + .3 * Math.sin(f.t * 1.7 + f.phase);
-    if (m === 'happy') glow = 2.3 + .4 * Math.sin(f.t * 14);
-    else if (m === 'cheeky') glow = 1.9 + .5 * Math.sin(f.t * 19);
-    else if (m === 'oh') glow = 2.6;
-    else if (opts.air || opts.flail) glow = 2.0;
-    else if (opts.sleepy) glow = .6;
-    if (m === 'oh' && f.flash <= 0 && f.glow < 2) f.flash = 1;
+    // ---- glow: strong; the cracks breathe (or beat, for the pulsers), blaze when
+    // it's excited, flash when startled ----
+    let glow;
+    if (f.pulser) { const ph = (f.t * f.pulseRate + f.phase) % 1; glow = 2.2 + 2.6 * (Math.exp(-ph * 9) + .6 * Math.exp(-Math.max(0, ph - .18) * 9) * (ph > .18 ? 1 : 0)); }
+    else glow = 3.0 + .6 * Math.sin(f.t * 1.7 + f.phase);
+    if (m === 'happy') glow = 4.5 + 1.0 * Math.sin(f.t * 14);
+    else if (m === 'cheeky') glow = 3.8 + 1.2 * Math.sin(f.t * 19);
+    else if (m === 'oh') glow = 5;
+    else if (opts.air || opts.flail) glow = 4.2;
+    else if (opts.sleepy) glow = 1.2;
+    if (m === 'oh' && f.flash <= 0 && f.glow < 4) f.flash = 1;
     f.flash = Math.max(0, f.flash - dt * 2.5);
-    f.glow += (glow - f.glow) * Math.min(1, dt * 8);
-    if (f.mat?.emissiveMap) { f.mat.emissiveIntensity = f.glow + f.flash * 2; f.handMat.emissiveIntensity = f.mat.emissiveIntensity; }
+    f.glow += (glow - f.glow) * Math.min(1, dt * (f.pulser ? 20 : 8));
+    if (f.mat?.emissiveMap) { f.mat.emissiveIntensity = f.glow + f.flash * 3; f.handMat.emissiveIntensity = f.mat.emissiveIntensity; }
 
     // ---- hands: each springs towards its pose, and lags behind sudden moves ----
     f.root.getWorldQuaternion(_q).invert();
     _acc.applyQuaternion(_q).divideScalar(f.r);
     if (opts.hold) { f.unit.updateWorldMatrix(true, false); holdL.copy(opts.hold.at).applyMatrix4(_inv.copy(f.unit.matrixWorld).invert()); }
     if (opts.grip) { f.unit.updateWorldMatrix(true, false); gripL.copy(opts.grip.at).applyMatrix4(_inv.copy(f.unit.matrixWorld).invert()); }
-    const reach = 1 + .15 * (f.limb - 1);
     for (let i = 0; i < 2; i++) {
       const s = i ? 1 : -1;
       handTarget(f, s, opts, _a);
       // holding a friend's hand, or something with both hands: this hand goes to a point in the world
       if (opts.grip) { _a.set(gripL.x + s * .28, gripL.y, gripL.z); ROT[0] = 1.4; ROT[1] = -.7; ROT[2] = 0; }
       else if (opts.hold && Math.sign(holdL.x) === s) { _a.copy(holdL); ROT[0] = 1.3; ROT[1] = -.5; ROT[2] = .3; }
-      else { _a.x *= reach; }
       _d.copy(_acc).multiplyScalar(-.0025); if (_d.lengthSq() > .09) _d.setLength(.3);
       _a.add(_d);
       const h = f.hands[i], hv = f.handV[i];

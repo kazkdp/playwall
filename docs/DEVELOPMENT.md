@@ -206,3 +206,9 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Eyes: dark wet-glossy spheres (roughness 0.05) seated in the sockets; a small glowing ring in the creature's colour per eye turns to look; blink/squint by squashing both eyes. No mouth (the model has none). Hands: Rayman-style floating hands (the hand model mirrored for the left), sprung to the same poses as the old mitten arms (rest at the side with a bob, cheer, wave, beg, hands to cheeks, climb/cling palms on the glass, holding a buddy's hand), turned per pose and tipped by their own lag.
 - Scale: model 2 r tall (12.4 cm at the normal r = 6.2 cm), hands 3.9 cm (x1.3 of the model) and a little bigger on the small ones.
 - Draw calls: 6 per creature (body, eyes, 2 irises, 2 hands), 2 per jar mini.
+
+## Kiln-Sprite round 2 (Kas on Quest, 2026-12-05 10:59)
+- Kas: hands much closer to the body with a tiny gap and less sticking out; the eyes looked wrong (no glow in the eyes); the body glow can be much stronger; some should pulse.
+- Hands: model x1.0 (was x1.3), resting palm-in against the body's widest part with a 5 mm-ish gap (`SIDE`, from the measured half-width), every pose pulled in towards the body.
+- Eyes: the glowing iris rings are gone. Dark glossy beads with stone eyelids (two caps, one draw call each, replacing the rings) that blink (sometimes twice), squint when happy, one lid down when cheeky, open wide when startled or flying, lift on the side it looks towards.
+- Glow: the baked mask now has a soft halo round each crack (`tools/kiln-glow-mask.py`), and emissiveIntensity is ~3 (was 1.5; no tone mapping, so the halo saturates into thick bright cracks). About 40% of Flumpkins have a heartbeat pulse (double beat), the rest breathe; happy, cheeky, startled and flying blaze brighter.
