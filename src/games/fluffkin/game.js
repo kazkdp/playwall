@@ -2,9 +2,9 @@
 // A room game: Flumpkins pour out of the game's portal and play all round
 // you. Wiggle your fingers (or pull a controller's trigger: the controller
 // becomes a bubble gun) to shoot little energy orbs; a hit bursts a Flumpkin
-// into motes of light that stream into the jar, where it lands as a tiny one.
-// A round lasts two minutes, with a count and a timer ring on a board over
-// the jar; touch the jar (or hit it) to play again.
+// open and its energy streams into the energy collector (energy-collector.js),
+// whose level is the score. A round lasts a minute, with the % and a timer
+// ring on a board over the collector; touch it (or hit it) to play again.
 //
 // Coordinates are wall-local metres (x across, y up, z out of the wall into
 // the room). The wall is always upright, so -y is straight down and the real
@@ -105,27 +105,6 @@ const SND = {
 };
 
 
-function jarGlassMaterial(env, side) {
-  return new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, side,
-    uniforms: { uEnv: { value: env } },
-    vertexShader: `varying vec3 vN; varying vec3 vW; void main() { vN = normalize(mat3(modelMatrix) * normal); vec4 wp = modelMatrix * vec4(position, 1.0); vW = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
-    fragmentShader: `uniform sampler2D uEnv; varying vec3 vN; varying vec3 vW;
-      vec2 eq(vec3 d) { return vec2(atan(d.z, d.x) * 0.1591549 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.3183099 + 0.5); }
-      void main() {
-        vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n;
-        vec3 v = normalize(cameraPosition - vW);
-        float c = abs(dot(n, v));
-        float F = 0.05 + 0.95 * pow(1.0 - c, 4.0);
-        vec3 r = reflect(-v, n);
-        vec3 env = texture2D(uEnv, eq(r)).rgb;
-        float streak = smoothstep(0.86, 0.97, 1.0 - abs(dot(normalize(cross(n, vec3(0.0, 1.0, 0.0))), v) - 0.55));
-        vec3 col = mix(vec3(0.85, 0.95, 1.0), env, 0.6) + streak * 0.6;
-        float a = clamp(0.06 + F * 0.7 + streak * 0.35, 0.0, 0.85) * (gl_FrontFacing ? 1.0 : 0.6);
-        gl_FragColor = vec4(col, a);
-      }`,
-  });
-}
 // A soft sky-and-floor panorama for reflections in bubbles and the jar.
 const skyTexture = () => {
   const t = canvasTex(256, 128, (g, w, h) => {
@@ -197,17 +176,16 @@ export default {
     jarRoot.position.set(jarX, shelfY, .11);
     jarRoot.scale.setScalar(JAR_SCALE);
     group.add(jarRoot);
-    const collector = makeCollector({ glass: side => jarGlassMaterial(env, side) });
+    const collector = makeCollector({ env });
     jarRoot.add(collector.root);
     JAR.h = collector.height;
     const jar = collector.root;
     const jarState = { wobble: 0, party: 0, energy: 0 };
     const lantern = { fireworks: [] };
-    // energy arriving: the liquid rises (pts = the catch's points; 5% each)
-    function pourIn(pts, ci) {
-      jarState.energy += pts * 5;
-      collector.set(jarState.energy / 100); collector.pulse(Math.min(1.5, pts * .6));
-      jarState.wobble = 1;
+    // energy arriving: the liquid rises (pct = this mote's share of the catch, in %)
+    function pourIn(pct, k = .3) {
+      jarState.energy += pct;
+      collector.set(jarState.energy / 100); collector.pulse(k);
     }
     const jarMouth = (out = V()) => out.copy(jarRoot.position).addScaledVector(UPV, collector.mouthY * JAR_SCALE);
     const zeroV = V();
@@ -218,7 +196,7 @@ export default {
         // past another 100%: a flash, a ring of light, a chord
         const at = jarRoot.position.clone().addScaledVector(UPV, collector.centreY * JAR_SCALE);
         const col = new THREE.Color(LEVELS[level % LEVELS.length][0]).getHex();
-        flash(at, 0xffffff, .05, .5, .35, 1); flash(at, col, .05, .8, .6, .9, ringTex);
+        flash(at, 0xffffff, .05, .5, .35, 1); flash(at, col, .08, .7, .6, .8);
         fx.burst(at, { n: 24, colors: [col, 0xffffff], tex: 'star', speed: .9, up: .5, grav: .5, drag: 1.4, life: .9, size: .02, spin: 6 });
         sfx.success(); SND.full();
         popText(`${level * 100}%!`, at.clone().addScaledVector(UPV, .25), '#ffffff', .07);
@@ -735,15 +713,15 @@ export default {
       setMood(c, 'oh', 10);
       const pts = (c.gold ? 3 : 1) + (streak.n >= 5 ? 1 : 0);
       state.caught++; roundScore(pts); c.cap.pts = pts;
-      popText(`+${pts}`, at.clone().addScaledVector(UPV, .1), c.gold ? '#ffe066' : '#ffffff', .06);
-      if (streak.n >= 2) popText(`x${streak.n}!`, at.clone().addScaledVector(UPV, .2), streak.n >= 5 ? '#ff7ad9' : '#7ff3ff', .05 + Math.min(streak.n, 8) * .004);
+      popText(`+${pts * 5}%`, at.clone().addScaledVector(UPV, .24), c.gold ? '#ffe066' : '#ffffff', .06);
+      if (streak.n >= 2) popText(`x${streak.n}!`, at.clone().addScaledVector(UPV, .34), streak.n >= 5 ? '#ff7ad9' : '#7ff3ff', .05 + Math.min(streak.n, 8) * .004);
       // the hit cracks its stone shell: a puff of chips, glowing in its colour
       chipBurst(at, 8, c.f.col.bulb, { speed: .5, up: .4, size: .005, stone: .5 });
       // a pulser's energy goes off like a shockwave and dazes the Flumpkins round it
       if (c.f.pulser) shockwave(c, at);
     }
     function shockwave(c, at) {
-      flash(at, c.f.col.bulb, .05, 1.1, .55, .9, ringTex); flash(at, 0xffffff, .05, .7, .35, .7, ringTex);
+      flash(at, c.f.col.bulb, .08, .7, .5, .7); chipBurst(at, 10, c.f.col.bulb, { speed: .7, up: .3, size: .006, stone: .2, spread: .05 });
       SND.burst(.3);
       for (const o of creatures) {
         if (o === c || !o.catchable || !['idle', 'taunt', 'hop', 'crouch'].includes(o.state)) continue;
@@ -752,74 +730,92 @@ export default {
         chipBurst(_a, 3, o.f.col.bulb, { speed: .3, up: .6, size: .004, stone: .2 });
       }
     }
-    const HIT_HOLD = .07, HIT_FLY = .36;
+    // ---- a catch: hit, the energy inside builds up, it bursts out, it streams into the collector ----
+    // (Kas 13:38: one continuous motion, no rings.) The hit freezes it for a
+    // beat; then it lifts a little off the ground, shivering and swelling, its
+    // cracks blazing brighter and whiter; then the stone shell bursts into chips
+    // and the light inside pours out as one ribbon of motes that runs straight
+    // into the collector's intake, filling it a little with each mote.
+    const HIT_HOLD = .06, CHARGE_T = .38;
+    const _white = new THREE.Color(1, 1, 1);
     function updateCapture(c, dt) {
       const cap = c.cap, f = c.f;
       cap.t += dt;
       const opts = { flail: true, lookAt: headW };
       if (cap.t < HIT_HOLD) {
-        // a frozen moment, squashed flat by the hit, flashing
-        f.root.position.copy(c.pos); f.root.rotation.set(0, c.yaw, 0); f.root.scale.setScalar(1.08);
-        kit.animateFluffkin(f, 0, zeroV, opts);
+        // a frozen moment, squashed by the hit
+        f.root.position.copy(c.pos); f.root.rotation.set(0, c.yaw, 0); f.root.scale.setScalar(1.06);
+        opts.charge = .15; kit.animateFluffkin(f, 0, zeroV, opts);
       } else {
-        // knocked up and back, tumbling over and swelling, then it pops
-        const u = Math.min(1, (cap.t - HIT_HOLD) / HIT_FLY), e = easeOut(u);
-        c.pos.copy(cap.from).addScaledVector(cap.knock, .2 * e).addScaledVector(UPV, .3 * Math.sin(e * Math.PI * .6) / Math.sin(Math.PI * .6));
-        f.root.position.copy(c.pos);
-        f.root.rotation.set(-cap.spin * e * 5, c.yaw + cap.spin * e * 2, 0);
-        f.root.scale.setScalar(1 + .3 * u * u + .05 * Math.sin(cap.t * 60));
+        const u = Math.min(1, (cap.t - HIT_HOLD) / CHARGE_T), e = easeOut(u);
+        // nudged back by the hit and lifted by its own energy, shivering harder and harder
+        c.pos.copy(cap.from).addScaledVector(cap.knock, .05 * e).addScaledVector(UPV, .07 * e);
+        f.root.position.copy(c.pos).addScaledVector(headRight, .006 * u * Math.sin(cap.t * 83));
+        f.root.rotation.set(.05 * u * Math.sin(cap.t * 61), c.yaw + .12 * u * Math.sin(cap.t * 47), .07 * u * Math.sin(cap.t * 71));
+        f.root.scale.setScalar(1 + .16 * u * u);
+        opts.charge = .15 + .85 * u;
         kit.animateFluffkin(f, dt, zeroV, opts);
+        // the cracks go white-hot
+        for (const ms of f.glowMeshes) {
+          const m = ms.material; if (!m.emissive) continue;
+          m.userData.e0 ??= m.emissive.clone();
+          m.emissive.copy(m.userData.e0).lerp(_white, .6 * u * u);
+        }
+        // little flakes of stone pop off as it builds
+        cap.flakeT = (cap.flakeT ?? 0) - dt;
+        if (u > .25 && cap.flakeT <= 0) { cap.flakeT = .07; chipBurst(creatureCenter(c, _a), 2, f.col.bulb, { speed: .35, up: .6, size: .006, stone: .8, spread: f.r * .7 }); }
         if (u >= 1) {
           const at = creatureCenter(c, V());
-          flash(at, 0xffffff, .05, .26, .2, 1); flash(at, f.col.bulb, .08, .45, .45, .85); flash(at, cap.color, .04, .5, .4, .8, ringTex);
-          fx.burst(at, { n: 14, colors: [f.col.bulb, cap.color, 0xffffff], tex: 'star', speed: .7, life: .5, size: .016, grav: .3, drag: 2, spin: 6 });
+          // the burst: one soft bloom of its light, the shell flying apart, the energy out
+          flash(at, 0xffffff, .06, .22, .14, .9); flash(at, f.col.bulb, .1, .5, .35, .75);
+          chipBurst(at, 34, f.col.bulb, { speed: .9, up: .45, size: .01, stone: .7, spread: f.r * .8 });
           SND.pop(1100, .55);
-          // the stone shell bursts: chips everywhere, and the energy inside flies to the jar
-          chipBurst(at, 30, f.col.bulb, { speed: .95, up: .5, size: .009, stone: .45, spread: .03 });
-          spawnMotes(at, c.gold ? 24 : 18, [f.col.bulb, f.col.base, 0xffffff, cap.color], null, c.ci, cap.pts || 1);
+          spawnMotes(at, c.gold ? 30 : 24, [f.col.bulb, f.col.base, 0xffffff], c.ci, (cap.pts || 1) * 5, f.r);
           removeCreature(c);
           return;
         }
       }
       updateShadow(c);
     }
-    // motes: {s (sprite), p, v, t, hover, T, from, mid, to (null = the jar), ci (lands as a mini) , last}
+    // motes: one catch's energy, flowing as one ribbon into the collector's intake
+    // {s (sprite), p, v, t, wait, T, from, mid, share (% it brings), last}
     const motes = [];
-    function spawnMotes(at, n, cols, to, ci, pts = 1) {
-      const group0 = [];
+    function spawnMotes(at, n, cols, ci, pct, R = .1) {
+      const to = jarMouth(V()), dist = at.distanceTo(to);
+      // the ribbon's bend: up and over, a little to one side, the same for the whole ribbon
+      const mid = V().lerpVectors(at, to, .5); mid.y = Math.max(at.y, to.y) + .15 + dist * .18;
+      mid.addScaledVector(headRight, rand(-.12, .12));
+      const T = clamp(.35 + dist * .32, .5, 1.1);
       for (let i = 0; i < n; i++) {
-        const sp = addSprite(cols[i % cols.length], .95); sp.renderOrder = 8; sp.scale.setScalar(rand(.018, .034)); group.add(sp);
-        const v = V(rand(-1, 1), rand(-.3, 1), rand(-1, 1)).normalize().multiplyScalar(rand(.25, .7));
-        const m = { s: sp, p: at.clone().add(V(rand(-.04, .04), rand(-.04, .04), rand(-.04, .04))), v, t: 0, hover: rand(.35, .7) + i * .025, T: rand(.6, .95), from: V(), mid: V(), to, ci: null, size: sp.scale.x, ph: rand(0, 6) };
-        motes.push(m); group0.push(m);
+        const last = i === n - 1;
+        const sp = addSprite(last && ci != null ? FLUFF_COLOURS[ci].bulb : cols[i % cols.length], .95); sp.renderOrder = 8;
+        const size = last ? .06 : rand(.03, .045) * (1 - .3 * i / n); sp.scale.setScalar(size); group.add(sp);
+        // they start inside the body and puff outwards a little before they are pulled away
+        const d = V(rand(-1, 1), rand(-.2, 1), rand(-1, 1)).normalize();
+        const p = at.clone().addScaledVector(d, R * rand(.1, .6));
+        motes.push({ s: sp, p, v: d.multiplyScalar(rand(.25, .5)), t: 0, wait: .05 + i * .018 + (last ? .06 : 0), T: T * rand(.92, 1.05), from: V(), mid: mid.clone().add(V(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(.025 + .03 * dist)), size, share: pct / n, last, ph: rand(0, 6) });
       }
-      // the last one to arrive brings the mini
-      // the last one to arrive is the heart of it: a big bright ball that lands in the jar
-      if (ci != null) { const last = group0.reduce((a, b) => (b.hover + b.T > a.hover + a.T ? b : a)); last.ci = ci; last.pts = pts; last.size = .07; last.s.material.color.set(FLUFF_COLOURS[ci].bulb); last.s.scale.setScalar(.07); }
     }
     function updateMotes(dt, t) {
       for (let i = motes.length - 1; i >= 0; i--) {
         const m = motes[i]; m.t += dt;
-        if (m.t < m.hover) {
-          // drift and swirl, slowing down
-          m.v.multiplyScalar(Math.exp(-3 * dt)); m.v.y += .12 * dt;
-          m.p.addScaledVector(m.v, dt); m.p.x += Math.sin(t * 5 + m.ph) * .02 * dt; m.p.z += Math.cos(t * 4 + m.ph) * .02 * dt;
-          m.s.position.copy(m.p);
-          m.s.scale.setScalar(m.size * (1 + .3 * Math.sin(t * 13 + m.ph)));
+        if (m.t < m.wait) {
+          // the puff out of the body, slowing
+          m.v.multiplyScalar(Math.exp(-6 * dt)); m.p.addScaledVector(m.v, dt);
+          m.s.position.copy(m.p); m.s.scale.setScalar(m.size * (1 + .25 * Math.sin(t * 17 + m.ph)));
           continue;
         }
-        const u0 = (m.t - m.hover) / m.T;
-        if (m.from.lengthSq() === 0) { m.from.copy(m.p); const to = m.to ?? jarMouth(_c); m.mid.lerpVectors(m.from, to, .5); m.mid.y = Math.max(m.from.y, to.y) + .25 + Math.random() * .25; m.mid.x += rand(-.25, .25); }
-        const u = Math.min(1, u0) ** 1.6, a = 1 - u, to = m.to ?? jarMouth(_c);
+        if (m.from.lengthSq() === 0) m.from.copy(m.p);
+        // pulled along the ribbon, faster and faster, into the intake
+        const u0 = Math.min(1, (m.t - m.wait) / m.T), u = u0 * u0 * (1.6 - .6 * u0), a = 1 - u, to = jarMouth(_c);
         m.s.position.set(a * a * m.from.x + 2 * a * u * m.mid.x + u * u * to.x, a * a * m.from.y + 2 * a * u * m.mid.y + u * u * to.y, a * a * m.from.z + 2 * a * u * m.mid.z + u * u * to.z);
-        m.s.scale.setScalar(m.size * (1 - .5 * u));
-        if (Math.random() < dt * 25) fx.spark({ pos: m.s.position, vel: _d.set(0, 0, 0), tex: 'star', color: m.s.material.color.getHex(), life: .25, grav: 0, size: .01, spin: 4 });
+        m.s.scale.setScalar(m.size * (1 - .45 * u));
+        if (Math.random() < dt * (m.last ? 45 : 22)) fx.spark({ pos: m.s.position, vel: _d.set(0, 0, 0), tex: 'star', color: m.s.material.color.getHex(), life: .3, grav: 0, size: m.last ? .018 : .012, spin: 4 });
         if (u0 >= 1) {
           group.remove(m.s); m.s.material.dispose(); motes.splice(i, 1);
-          if (!m.to) {
-            if (Math.random() < .35) SND.pip();
-            if (m.ci != null) { pourIn(m.pts ?? 1, m.ci); SND.plop(); sparkles(jarMouth(_c), 6, [0xffffff, FLUFF_COLOURS[m.ci].bulb], .4, .018); }
-          }
+          pourIn(m.share, m.last ? 1 : .25);
+          if (m.last) { SND.plop(); sparkles(jarMouth(_c), 5, [0xffffff, m.s.material.color.getHex()], .35, .016); }
+          else if (Math.random() < .3) SND.pip();
         }
       }
     }
@@ -1074,11 +1070,11 @@ export default {
     // it reached a Flumpkin: a flash, a ring of light, sparkles, and the bubble forms round it
     function orbHit(o, c) {
       const center = creatureCenter(c, V());
-      flash(center, 0xffffff, o.r * 2, .3, .12, 1);
-      flash(center, o.color, o.r * 4, .32, .3, .9);
-      flash(center, o.color, .05, .55, .4, .9, ringTex);
-      // a splat of paint-bright sparks thrown back off the hit
-      for (let i = 0; i < 14; i++) fx.spark({ pos: center, vel: _d.copy(o.vel).normalize().multiplyScalar(-rand(.2, .6)).add(_b.set(rand(-1, 1), rand(-.2, 1), rand(-1, 1)).multiplyScalar(rand(.4, 1))), tex: 'star', color: pick([o.color, 0xffffff, c.f.col.bulb]), life: .45, grav: 1.2, drag: 1.5, size: .02, spin: 8 });
+      // a compact punch of light where it struck (no rings): the energy goes into the Flumpkin
+      const at = _e.copy(center).lerp(o.pos, .6);
+      flash(at, 0xffffff, o.r * 2, .16, .1, 1);
+      flash(at, o.color, o.r * 3, .2, .18, .8);
+      for (let i = 0; i < 8; i++) fx.spark({ pos: at, vel: _d.copy(o.vel).normalize().multiplyScalar(-rand(.2, .6)).add(_b.set(rand(-1, 1), rand(-.2, 1), rand(-1, 1)).multiplyScalar(rand(.4, 1))), tex: 'star', color: pick([o.color, 0xffffff, c.f.col.bulb]), life: .3, grav: 1.2, drag: 2, size: .014, spin: 8 });
       SND.zap(); o.buzz?.(1, 110);
       removeOrb(o);
       catchCreature(c, o);
