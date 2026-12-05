@@ -15,7 +15,7 @@ const preview = {
     g.fillStyle = '#fff'; for (let i = 0; i < 70; i++) { g.globalAlpha = .3 + (i % 5) * .12; g.fillRect((i * 97) % w, (i * 57) % h, 2, 2); } g.globalAlpha = 1;
   },
   build(group, { r, depth }) {
-    const kit = fluffkinKit();
+    const kit = fluffkinKit({ pool: 'preview' });
     const hole = new THREE.Mesh(VOID_GEO, voidMaterial()); hole.scale.setScalar(r * .32); hole.position.set(-r * .35, r * .3, .002); group.add(hole);
     const f = kit.makeFluffkin(2, r * .2); group.add(f.root);
     const vel = V();

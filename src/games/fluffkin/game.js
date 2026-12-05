@@ -31,8 +31,9 @@ const angleLerp = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= Math.PI
 const TUNE = { catchScale: 1.25, cap: 24, waveMul: 1, hop: 1.2, dodge: .35, wall: .14 };
 // Every Flumpkin was made the old "big one's" size (Kas, 2026-12-05 12:57),
 // then 25% smaller again (18:54).
-const C_R = .107;            // Flumpkin body radius
+const C_R = .092;            // Flumpkin radius: Kas's StarSoot at its own size (18 cm across)
 const LIMB = 1.1;
+const MAX_FLUMPKINS = 16;    // at most this many at once (Kas, 2026-12-05 20:10)
 const SEP = .27;             // how close two Flumpkins on the ground may stand (centre to centre)
 const JAR_SCALE = 1.35;       // the energy collector's scale on the wall
 
@@ -725,8 +726,8 @@ export default {
     // cracks blazing brighter and whiter; then the stone shell bursts into chips
     // and the light inside pours out as one ribbon of motes that runs straight
     // into the collector's intake, filling it a little with each mote.
-    const HIT_HOLD = .06, CHARGE_T = .38;
-    const _white = new THREE.Color(1, 1, 1);
+    const HIT_HOLD = .06, CHARGE_T = .54; // CHARGE_T = StarSoot's swell before its pop
+    const POP_AFTER = 1.1;                 // its soot puffs and sparkles fade after the pop
     function updateCapture(c, dt) {
       const cap = c.cap, f = c.f;
       cap.t += dt;
@@ -735,33 +736,26 @@ export default {
         // a frozen moment, squashed by the hit
         f.root.position.copy(c.pos); f.root.rotation.set(0, c.yaw, 0); f.root.scale.setScalar(1.06);
         opts.charge = .15; kit.animateFluffkin(f, 0, zeroV, opts);
+      } else if (cap.burst) {
+        // after the pop: its soot puffs and sparkles drift and fade, then it is gone
+        kit.animateFluffkin(f, dt, zeroV, opts);
+        if (cap.t - cap.burst > POP_AFTER) { removeCreature(c); return; }
       } else {
         const u = Math.min(1, (cap.t - HIT_HOLD) / CHARGE_T), e = easeOut(u);
         // nudged back by the hit and lifted by its own energy, shivering harder and harder
         c.pos.copy(cap.from).addScaledVector(cap.knock, .05 * e).addScaledVector(UPV, .07 * e);
         f.root.position.copy(c.pos).addScaledVector(headRight, .006 * u * Math.sin(cap.t * 83));
         f.root.rotation.set(.05 * u * Math.sin(cap.t * 61), c.yaw + .12 * u * Math.sin(cap.t * 47), .07 * u * Math.sin(cap.t * 71));
-        f.root.scale.setScalar(1 + .16 * u * u);
+        f.root.scale.setScalar(1);
         opts.charge = .15 + .85 * u;
         kit.animateFluffkin(f, dt, zeroV, opts);
-        // the cracks go white-hot
-        for (const ms of f.glowMeshes) {
-          const m = ms.material; if (!m.emissive) continue;
-          m.userData.e0 ??= m.emissive.clone();
-          m.emissive.copy(m.userData.e0).lerp(_white, .6 * u * u);
-        }
-        // little flakes of stone pop off as it builds
-        cap.flakeT = (cap.flakeT ?? 0) - dt;
-        if (u > .25 && cap.flakeT <= 0) { cap.flakeT = .07; chipBurst(creatureCenter(c, _a), 2, f.col.bulb, { speed: .35, up: .6, size: .006, stone: .8, spread: f.r * .7 }); }
         if (u >= 1) {
           const at = creatureCenter(c, V());
           // the burst: one soft bloom of its light, the shell flying apart, the energy out
           flash(at, 0xffffff, .06, .22, .14, .9); flash(at, f.col.bulb, .1, .5, .35, .75);
-          chipBurst(at, 34, f.col.bulb, { speed: .9, up: .45, size: .01, stone: .7, spread: f.r * .8 });
           SND.pop(1100, .55);
           spawnMotes(at, c.gold ? 30 : 24, [f.col.bulb, f.col.base, 0xffffff], c.ci, (cap.pts || 1) * 5, f.r);
-          removeCreature(c);
-          return;
+          cap.burst = cap.t;
         }
       }
       updateShadow(c);
@@ -863,7 +857,7 @@ export default {
         // it gets livelier as the clock runs down
         const p = 1 - round.t / ROUND_T;
         TUNE.hop = lerp(1.2, .85, p); TUNE.dodge = lerp(.35, .75, p);
-        TUNE.cap = round.t < RUSH_T ? 14 : Math.round(lerp(5, 12, p));
+        TUNE.cap = round.t < RUSH_T ? MAX_FLUMPKINS : Math.round(lerp(5, 12, p));
         const sec = Math.ceil(round.t);
         if (sec <= 10 && sec < round.lastTick && sec > 0) { round.lastTick = sec; SND.tick(sec <= 3); }
         if (round.t <= 0) { round.t = 0; endRound(); }
@@ -1526,7 +1520,7 @@ export default {
       api,
       update(dt, t, touches, hands) {
         dt = Math.min(dt, .05);
-        kit.time.value = t;
+        kit.time.value = t; kit.viewer.copy(headW);
         updateRoom();
         handsNow = hands;
         updateSurfaces(dt);
