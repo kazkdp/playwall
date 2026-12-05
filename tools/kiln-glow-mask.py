@@ -18,7 +18,12 @@ t=np.clip((mn-120)/(200-120),0,1); m=t*t*(3-2*t)
 m*=np.clip(1-(mx-mn)/90,0,1)  # only near-neutral (white) pixels
 dark=np.array([22,16,14],np.float32)
 alb=im*(1-m[...,None])+dark*m[...,None]
-mask=(m*255).astype(np.uint8)
+# a soft halo round each crack (glow bleeding onto the stone), so a higher
+# emissiveIntensity reads as thick, bright cracks instead of thin lines
+from PIL import ImageFilter
+halo=np.asarray(Image.fromarray((m*255).astype(np.uint8)).filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(im.shape[0]/170)),np.float32)/255
+glow=np.maximum(m,np.clip(halo*1.6,0,1)*.55)
+mask=(glow*255).astype(np.uint8)
 print('mask coverage %.2f%%'%(100*(m>.5).mean()))
 def webp(a,q):
     o=io.BytesIO(); Image.fromarray(a).save(o,'WEBP',quality=q,method=6); return o.getvalue()
