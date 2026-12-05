@@ -309,3 +309,11 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - C_R 0.092 (StarSoot's own 18 cm). MAX_FLUMPKINS 16 in the rush (was 14).
 - Removed: creature-fx.js, kiln/mushroom/flame GLBs, tools/kiln-lods.mjs, the `?flumpkin=` switch. Kept: energy_crystal.glb, tools/kiln-glow-mask.py and tools/crystal-split.py (crystal pipeline).
 - Emulator-checked only (creature poses, catch, crystal). Save point: branch `claude/backup-before-flumpkin-starsoot` (main 53f56be).
+
+## StarSoot round 2 (Kas, 2026-12-05 20:42)
+- Kas on Quest: "so much better". Asked: lose the star (did nothing), eyes bulged out (should be set in, like a soot sprite), a ring (orange/blue) appeared round a Flumpkin when aiming or about to shoot, 30% smaller.
+- Star hidden (starMesh.visible false, state.starDetached true so no belly glow); idle arms now hang loose at the sides and swing back when it moves. Pulsers have no visual any more (their catch still dazes neighbours).
+- Eyes: star-soot.js eye domes flattened (z 0.44 -> 0.2), centres moved onto the core surface (+4 mm), fur around the eyes trimmed to 50% height instead of 18%, so they sit flush in the fur.
+- The ring was the aim guide's target mark (`g.mark`, coloured with the creature's colour): never shown now; hands no longer run the guide at all; controller dots still colour when they will catch.
+- C_R 0.092 -> 0.064 (StarSoot scale 0.7); hit radius keeps its 7 cm minimum.
+- Emulator-checked only. Save point: branch `claude/backup-before-flumpkin-soot2`.

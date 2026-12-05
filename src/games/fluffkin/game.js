@@ -31,7 +31,7 @@ const angleLerp = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= Math.PI
 const TUNE = { catchScale: 1.25, cap: 24, waveMul: 1, hop: 1.2, dodge: .35, wall: .14 };
 // Every Flumpkin was made the old "big one's" size (Kas, 2026-12-05 12:57),
 // then 25% smaller again (18:54).
-const C_R = .092;            // Flumpkin radius: Kas's StarSoot at its own size (18 cm across)
+const C_R = .064;            // Flumpkin radius: StarSoot 30% smaller than its own 18 cm (Kas 20:42)
 const LIMB = 1.1;
 const MAX_FLUMPKINS = 16;    // at most this many at once (Kas, 2026-12-05 20:10)
 const SEP = .27;             // how close two Flumpkins on the ground may stand (centre to centre)
@@ -1178,12 +1178,7 @@ export default {
       g.dots.count = n; g.dots.instanceMatrix.needsUpdate = true;
       if (g.dots.instanceColor) g.dots.instanceColor.needsUpdate = true;
       g.mat.opacity = (.32 + .5 * strength) * g.vis;
-      if (hit) {
-        creatureCenter(hit, g.mark.position); g.mark.lookAt(_a.copy(head).applyMatrix4(group.matrixWorld));
-        g.mark.scale.setScalar(creatureHitR(hit) * (1.3 + .08 * Math.sin(t * 9)));
-        g.markMat.color.copy(_gTint);
-      } else g.mark.visible = false;
-      g.markMat.opacity = (.45 + .45 * strength) * g.vis;
+      g.mark.visible = false; // no ring round the target Flumpkin (Kas 20:42); the dots still colour when they'll catch
     }
 
     // ---- shooting ----
@@ -1314,7 +1309,6 @@ export default {
     const _pn = V(), _pq = V();
     // hand shots: faster and flatter than controller shots, with almost no spread
     const HAND_SHOT = { spd: 1.2, grav: .35, spread: .012, lane: .012, ahead: .08 };
-    const HAND_GUIDE = { spd: HAND_SHOT.spd, grav: HAND_SHOT.grav, r: orbR(0) * .75 };
     // the fizz of light on a wiggling hand
     function handGlow(s, wk, t, gloved) {
       if (!s.glow) { s.glow = addSprite(0xffffff, 0); s.glow.renderOrder = 7; group.add(s.glow); }
@@ -1385,10 +1379,7 @@ export default {
         }
       } else s.sprayT = .05;
       if (h.start && !s.wiggling && s.cool <= 0) { fireOrb(_so, _sd, 0, { spd: HAND_SHOT.spd, grav: HAND_SHOT.grav, small: true }); s.kick = 1; s.cool = .25; }
-      // the target ring: which Flumpkin the stream is going to reach, shown while
-      // you wiggle (and faintly while the hand is up, palm out). It only shows; it never steers.
-      const up = _pn.dot(_sd) > .25 ? .25 : 0;
-      updateGuide(s.guide, _so, _sd, gloved ? .2 : 0, Math.max(wk > 0 ? .6 : 0, up), dt, t, HAND_GUIDE);
+      // (no target ring round the Flumpkin any more: Kas 20:42)
     }
     function dropHand(s) { if (s.glow) s.glow.visible = false; s.fc = null; s.wig = 0; s.wiggling = false; s.wh = []; }
     const heldAt = { on: false, p: V() };
