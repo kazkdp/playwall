@@ -71,7 +71,7 @@ export function createSplash({ parent, paint, dot, drip, inside, floor }) {
   const dummy = new Object3D(), col = new Color();
   let layer = 0;
 
-  function splash(x, y, color, speed, { dx = 0, dy = 0, big = 1 } = {}) {
+  function splash(x, y, color, speed, { dx = 0, dy = 0, big = 1, quiet = false } = {}) {
     const k = clamp01((speed - .3) / 4);   // 0 a lob .. 1 a fast throw
     const size = (.1 + .13 * k) * big;
     const rot = Math.atan2(dy, dx) || rand(0, Math.PI * 2);
@@ -113,12 +113,12 @@ export function createSplash({ parent, paint, dot, drip, inside, floor }) {
         t: 0, life: stick ? rand(.1, .32) : 3, stick, r: rand(.0035, .009) * (1 + .4 * k), color };
       p.h = p.vz * p.life * .25;
       parts.push(p);
-      if (stick && ticks < 6 && Math.random() < .5) { ticks++; sfx.tone({ type: 'sine', f: rand(2000, 3800), at: p.life, a: .001, d: .03, peak: .012 + .01 * k }); }
+      if (!quiet && stick && ticks < 6 && Math.random() < .5) { ticks++; sfx.tone({ type: 'sine', f: rand(2000, 3800), at: p.life, a: .001, d: .03, peak: .012 + .01 * k }); }
     }
     // a wet slap and a squelch
-    sfx.noise({ type: 'lowpass', f: 800 + 500 * k, f2: 110, q: 1, a: .001, d: .16, peak: .3 + .25 * k });
-    sfx.noise({ type: 'bandpass', f: 1800, f2: 380, q: 4, a: .004, d: .2, peak: .16 + .1 * k, at: .012 });
-    sfx.noise({ type: 'highpass', f: 3500, q: .7, a: .001, d: .05, peak: .05 + .06 * k });
+    if (!quiet) sfx.noise({ type: 'lowpass', f: 800 + 500 * k, f2: 110, q: 1, a: .001, d: .16, peak: .3 + .25 * k });
+    if (!quiet) sfx.noise({ type: 'bandpass', f: 1800, f2: 380, q: 4, a: .004, d: .2, peak: .16 + .1 * k, at: .012 });
+    if (!quiet) sfx.noise({ type: 'highpass', f: 3500, q: .7, a: .001, d: .05, peak: .05 + .06 * k });
     return s;
   }
 

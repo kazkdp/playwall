@@ -247,3 +247,8 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Built: white paper wall, tear.js (tear open, toy climbs out, tear closes to a scar so later paint stays visible; a first version kept the dark holes open and they hid the paint and covered most of the wall), toy shadows, room planes tear out and back in. Bug: Object3D.lookAt takes world coordinates; the room planes passed wall coordinates.
 - Checks: unit tests, build, IWER (see NEXT.md). Not a headset test.
 
+## 2026-12-05 — Throw! round 3C: streaks, special balls, paper dragon, cheeky toys
+- Kas picked all pitched ideas; round C = 1-4. Built as above (NEXT.md). Design choices: streaks are time-based so misses never punish; specials are free gifts (no fail); the dragon just goes home if not finished.
+- Found on the way: a physics body on a scaled Object3D keeps the unscaled collider (the SDK warns); the giant ball uses its own geometry instead.
+- Checks: unit tests, build, IWER (see NEXT.md). Not a headset test.
+
