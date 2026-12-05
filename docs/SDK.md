@@ -28,8 +28,9 @@ Last checked 2026-12-04. A map to the official SDK and the few places PlayWall d
 | Hand shape (fist, open palm, palm direction) | custom `src/play/hand-shape.js` over the SDK hand adapter's joint poses (`visualAdapters.hand[side].jointTransforms`); IWSDK has no fist/palm gesture. Passed to games as `hands[i].shape` |
 | Hiding the controller model for a game's own tool | game sets `hidesControllers`; PlaySystem hides the children of the SDK controller adapter's `visual.model` (custom; IWSDK's `toggleVisual` would hide the model itself, which PlaySystem reads as tracking lost) |
 | Emulator | `@iwsdk/vite-plugin-dev` injects IWER in dev only (`injectOnBuild: false`) |
+| glTF models | `AssetManager.loadGLTF(url, key)` (the SDK's GLTFLoader with caching; WebP textures need no decoder). Flumpkin's Kiln-Sprite body and hand (`src/games/fluffkin/models/`, imported with `?url` so Vite hashes them). Geometry and textures are shared by every creature and marked `userData.shared` so game cleanup leaves the cache alone |
 
-Physics: on since Throw! round 1 (`features.physics: true`). For later: depth occlusion (creatures hiding behind real things), the asset manager (glTF models), the AudioSource system (needs audio files). Check the official examples first.
+Physics: on since Throw! round 1 (`features.physics: true`). For later: depth occlusion (creatures hiding behind real things), the AudioSource system (needs audio files). Check the official examples first.
 
 ## Custom code, and why
 - **Render resolution** (`src/index.js`): three.js `renderer.xr.setFramebufferScaleFactor(1.4)` and `setFoveation(0.3)`; IWSDK has no config option for them.
