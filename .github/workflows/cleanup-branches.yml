@@ -1,0 +1,22 @@
+# One-shot cleanup (Kas, 2026-12-05 21:17): deletes the old Flumpkin branches
+# (Kiln/mushroom/flame era feature branches and save points). Runs only on its own
+# draft pull request, which is closed without merging; it deletes its own branch last.
+name: Delete old Flumpkin branches
+on:
+  pull_request:
+    paths: ['.github/workflows/cleanup-branches.yml']
+permissions:
+  contents: write
+jobs:
+  cleanup:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -u
+          for b in claude/flumpkin-cleanup-1796505477 claude/flumpkin-branch-cleanup2-1796505878; do
+            if gh api -X DELETE "repos/$REPO/git/refs/heads/$b" >/dev/null 2>&1; then echo "deleted $b"; else echo "FAILED $b"; fi
+          done
