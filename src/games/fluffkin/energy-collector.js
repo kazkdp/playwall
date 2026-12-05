@@ -146,7 +146,8 @@ function surfaceMaterial() {
         vec2 p = vUv * 2.0 - 1.0; float r = length(p), a = atan(p.y, p.x);
         float sw = 0.5 + 0.5 * sin(a * 3.0 + r * 9.0 - uTime * 5.0);
         float k = smoothstep(1.0, 0.75, r) * (0.35 + 0.45 * sw) + smoothstep(0.35, 0.0, r) * 0.6;
-        gl_FragColor = vec4(mix(uCol, vec3(1.0), 0.35 * sw) * k * uK, 1.0);
+        // additive with alpha = brightness, so the dark parts stay see-through over passthrough
+        gl_FragColor = vec4(mix(uCol, vec3(1.0), 0.35 * sw), clamp(k * uK, 0.0, 1.0));
       }`,
   });
 }
@@ -164,7 +165,7 @@ function vortexMaterial() {
         float arms = 0.5 + 0.5 * sin(a * 4.0 + log(r + 0.02) * 7.0 + uTime * (4.0 + 8.0 * uIn));
         float k = pow(arms, 3.0) * smoothstep(1.0, 0.5, r) * smoothstep(0.0, 0.25, r) + smoothstep(0.3, 0.0, r);
         vec3 c = mix(uB, uA, r) + vec3(uIn * 0.6);
-        gl_FragColor = vec4(c * k * (0.55 + 1.2 * uIn), 1.0);
+        gl_FragColor = vec4(c, clamp(k * (0.55 + 1.2 * uIn), 0.0, 1.0));
       }`,
   });
 }
@@ -349,7 +350,7 @@ export function makeCollector({ env }) {
       if (wave.visible) {
         const u = (wave.userData.t += dt) / .9;
         if (u >= 1) wave.visible = false;
-        else { wave.scale.setScalar(.1 + .5 * (1 - (1 - u) ** 3)); waveMat.color.copy(A).multiplyScalar(1.5 * (1 - u)); }
+        else { wave.scale.setScalar(.1 + .5 * (1 - (1 - u) ** 3)); waveMat.color.copy(A); waveMat.opacity = Math.min(1, 1.5 * (1 - u)); }
       }
       root.scale.setScalar(1 + .05 * st.over * Math.sin(t * 28) * st.over);
     },

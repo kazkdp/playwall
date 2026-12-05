@@ -2,6 +2,7 @@
 # Bake the glow mask: white crack/crystal pixels -> emissiveTexture; darken them in the albedo.
 # "underside" (the mushroom): only white pixels on faces that point down (the gills
 # under the cap) glow, so white texture padding along UV seams elsewhere stays dark.
+# "tris" (the flame): only triangles whose middle is white (the vent slits) glow.
 import json,struct,sys,io
 import numpy as np
 from PIL import Image, ImageFilter
@@ -19,7 +20,8 @@ mn=im.min(axis=2); mx=im.max(axis=2)
 t=np.clip((mn-120)/(200-120),0,1); m=t*t*(3-2*t)
 m*=np.clip(1-(mx-mn)/90,0,1)  # only near-neutral (white) pixels
 region=None
-if len(sys.argv)>3 and sys.argv[3]=='underside':
+MODE=sys.argv[3] if len(sys.argv)>3 else ''
+if MODE in ('underside','tris'):
     from PIL import ImageDraw
     prim=j['meshes'][0]['primitives'][0]
     def acc(i,dt,n):
@@ -30,7 +32,11 @@ if len(sys.argv)>3 and sys.argv[3]=='underside':
     H,W=im.shape[:2]; reg=Image.new('L',(W,H),0); dr=ImageDraw.Draw(reg)
     for t in I:
         a,b2,c=P[t]; n=np.cross(b2-a,c-a); ln=np.linalg.norm(n)
-        if ln<1e-12 or n[1]/ln>-0.25: continue
+        if ln<1e-12: continue
+        if MODE=='underside' and n[1]/ln>-0.25: continue
+        if MODE=='tris':
+            u,v=UV[t].mean(0); px=im[min(H-1,int(v*H)),min(W-1,int(u*W))]
+            if px.min()<170: continue
         dr.polygon([(UV[k][0]*W,UV[k][1]*H) for k in t],fill=255)
     region=np.asarray(reg.filter(ImageFilter.MaxFilter(3)),np.float32)/255
     m*=region
