@@ -14,7 +14,14 @@ import {
   Group, Mesh, BufferGeometry, BufferAttribute, EdgesGeometry, LineSegments, LineBasicMaterial,
   MeshStandardMaterial, SphereGeometry, MeshBasicMaterial, DoubleSide, Color, Vector3,
 } from '@iwsdk/core';
+import { AssetManager } from '@iwsdk/core';
 import { rand, clamp01 } from '../kit.js';
+import FISH_URL from './models/origami_fish.glb?url';
+
+// Kas's own fish model (2026-12-05 20:48, a look test): 25 cm, nose +z.
+// Loaded through the SDK's AssetManager; until it arrives the folded fish is used.
+let fishModel = null;
+AssetManager.loadGLTF(FISH_URL, 'throw-origami-fish').then(g => { fishModel = g.scene; }).catch(() => {});
 
 export const PAPER = [0xffd9a0, 0xffb3c8, 0xa6ecc6, 0xa8cdff, 0xffe46b, 0xcdb6ff, 0xffbf99];
 export const KINDS = ['plane', 'crane', 'fish', 'butterfly', 'swallow'];
@@ -115,7 +122,15 @@ export function make(kind, paperColor, gold = false) {
   const edge = new LineBasicMaterial({ color: paper.clone().multiplyScalar(.55), transparent: true, opacity: .5 });
   const toy = { kind, paper, gold, mat, edge, meshes: [], root: new Group(), paint: null, flash: 0 };
   toy.eyeGeo = new SphereGeometry(.0042, 8, 6); toy.eyeMat = new MeshBasicMaterial({ color: 0x1d1a26 });
-  const anim = (MODELS[kind] ?? MODELS.plane)(toy, toy.root);
+  let anim;
+  if (kind === 'fish' && fishModel) {
+    // the model: turned to face -z, a little smaller, its own materials (cloned so paint stays on this one)
+    const m = fishModel.clone(true), swim = new Group();
+    m.rotation.y = Math.PI; m.scale.setScalar(.75);
+    m.traverse(o => { if (o.isMesh) { o.userData.shared = true; o.material = o.material.clone(); toy.glbMats = (toy.glbMats ?? []).concat(o.material); } });
+    swim.add(m); toy.root.add(swim);
+    anim = (dt, t, k) => { swim.rotation.y = Math.sin(t * (6 + 4 * k)) * .12; };
+  } else anim = (MODELS[kind] ?? MODELS.plane)(toy, toy.root);
   toy.tick = (dt, t, k = .6) => { anim(dt, t, k); tickPaint(toy, dt); };
   return toy;
 }
@@ -140,6 +155,8 @@ export function splat(toy, hit, colors) {
     return { m, d, target, base };
   });
   toy.paint = { t: 0, far, parts };
+  // a loaded model has no paper colours to spread over: it takes the paint all at once
+  for (const m of toy.glbMats ?? []) { m.color?.lerp(cols[0], .8); if (m.emissive) m.emissive.copy(cols[0]).multiplyScalar(.15); }
   toy.flash = 1;
   toy.edge.color.copy(cols[0]).multiplyScalar(.45);
 }
@@ -165,6 +182,7 @@ function tickPaint(toy, dt) {
   if (r > P.far + .04) P.done = true;
 }
 export function disposeToy(toy) {
-  toy.root.traverse(o => { if (o.geometry && o.geometry !== toy.eyeGeo) o.geometry.dispose(); });
+  toy.root.traverse(o => { if (o.geometry && o.geometry !== toy.eyeGeo && !o.userData.shared) o.geometry.dispose(); });
   toy.mat.dispose(); toy.edge.dispose(); toy.eyeGeo.dispose(); toy.eyeMat.dispose();
+  for (const m of toy.glbMats ?? []) m.dispose();
 }
