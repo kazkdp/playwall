@@ -5,6 +5,12 @@ Live Quest URL: https://kazkdp.github.io/playwall/ (Quest Browser). There is no 
 Lead agent: Claude (from 2026-12-03). Earlier rebuild work was done with ChatGPT/Codex.
 
 ## Current state
+- Throw! round 3B (Kas 2026-12-05 14:09 "get on with round B", Quest test pending). Save point: main after round 3A (e2c068d).
+  - The wall is a sheet of warm white paper (fibres, grain, one faint fold) instead of night blue; paint pops on it. Kas saw the wall as white on Quest already (emulator showed the blue); not explained, the new wall is white on purpose.
+  - Toys tear their way out (`src/games/throw/tear.js`): the paper bulges, rips into a ring of jagged flaps folding back (rip sound), the dark world behind shows, the toy swings up out of it from tipped-back; after ~1.1 s the flaps fold in, the paper closes and a faint torn scar is drawn on the wall. Room paper planes tear out too, and tear back in when they go home.
+  - Toys have a soft shadow on the paper.
+  - Fix: room paper planes flew sideways/backwards because `lookAt` was given a wall-frame point (it takes a world point). IWER: planes' noses now line up with their flight (dot 1.0). Wall toys already faced their way.
+  - Checks: unit tests, build, IWER: tears open and close, toys climb out, room planes face forward, round 3A checks still pass (one ball, splash, target hit, floor bounce, pick-up); no page errors. Not a headset test.
 - Throw! round 3A (Kas 2026-12-05 13:42, Quest test pending). Save point: branch `claude/backup-before-throw-round3` (main f3ea749). Rounds agreed with Kas: A fundamentals (this), B targets (face their way, some come from behind the wall, origami tearing out of the wall's paper; Kas sees the wall as plain white on Quest, to look into), C streaks + special balls + paper dragon + cheeky targets, D paint your real room.
   - Bug fixed: after the headset was taken off and put back on, the wall's anchor moves the wall in the world but Throw! had read the wall's world transform once, so held balls were drawn away from the palm (sometimes near the head) and the physics wall/floor stayed behind. The game now checks the wall's transform every frame and moves its unclipped group and rebuilds its colliders.
   - One ball at a time, on the hand that threw last (or the first hand out); 0.45 s after a throw. The other hand stays free: closing a free hand within 11 cm of a ball on the floor (or rolling) picks it up. Balls on the floor stay 6 s.

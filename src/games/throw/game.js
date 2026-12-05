@@ -35,9 +35,10 @@ import {
   Vector3, Quaternion, Matrix4, Object3D, Color,
   PhysicsBody, PhysicsShape, PhysicsManipulation, PhysicsState, PhysicsShapeType,
 } from '@iwsdk/core';
-import { rand, pick, clamp01, easeOutBack, glowPlane, sfx, createFx, PENTA, RAINBOW } from '../kit.js';
+import { rand, pick, clamp01, easeOutBack, glowPlane, sfx, createFx, textures, PENTA, RAINBOW } from '../kit.js';
 import { make as makeOrigami, PAPER, KINDS } from './origami.js';
 import { createSplash, splatCanvases } from './splash.js';
+import { createTears } from './tear.js';
 
 const BALL_COLS = [0xff4081, 0x00e5ff, 0xffc400, 0x76ff03, 0xd500f9, 0xff7a1a];
 const BALL_R = .034;
@@ -97,7 +98,8 @@ export default {
       return true;
     }
 
-    // ---- the wall: a night-blue paper board that keeps the paint ----
+    // ---- the wall: a sheet of white paper that keeps the paint (round 3B;
+    // was night blue). Toys tear their way out of it (tear.js). ----
     const PX = 1024, PY = Math.round(PX * PH / PW);
     const wallCanvas = document.createElement('canvas'); wallCanvas.width = PX; wallCanvas.height = PY;
     const wg = wallCanvas.getContext('2d');
@@ -105,16 +107,32 @@ export default {
     const backdrop = new Mesh(new PlaneGeometry(PW, PH), new MeshBasicMaterial({ map: wallTex, toneMapped: false }));
     backdrop.position.z = .001; group.add(backdrop);
     function drawWall() {
-      const gr = wg.createRadialGradient(PX / 2, PY * .45, 20, PX / 2, PY / 2, PX * .7);
-      gr.addColorStop(0, '#1b2c55'); gr.addColorStop(1, '#070b1c'); wg.fillStyle = gr; wg.fillRect(0, 0, PX, PY);
-      // a faint fold grid and paper grain
-      wg.strokeStyle = 'rgba(160,190,255,0.06)'; wg.lineWidth = 1.5;
-      for (let x = 32; x < PX; x += 64) { wg.beginPath(); wg.moveTo(x, 0); wg.lineTo(x, PY); wg.stroke(); }
-      for (let y = 32; y < PY; y += 64) { wg.beginPath(); wg.moveTo(0, y); wg.lineTo(PX, y); wg.stroke(); }
-      for (let i = 0; i < 900; i++) { wg.fillStyle = `rgba(255,255,255,${rand(.01, .035)})`; wg.fillRect(rand(0, PX), rand(0, PY), 2, 2); }
+      // warm white paper, a touch darker towards the edges
+      const gr = wg.createRadialGradient(PX / 2, PY * .45, 40, PX / 2, PY / 2, PX * .75);
+      gr.addColorStop(0, '#fffaf0'); gr.addColorStop(1, '#eee3cf'); wg.fillStyle = gr; wg.fillRect(0, 0, PX, PY);
+      // paper fibres and grain
+      for (let i = 0; i < 1400; i++) {
+        const x = rand(0, PX), y = rand(0, PY), a = rand(0, Math.PI), l = rand(3, 14);
+        wg.strokeStyle = `rgba(${Math.random() < .5 ? '150,120,80' : '255,255,255'},${rand(.04, .1)})`; wg.lineWidth = rand(.6, 1.4);
+        wg.beginPath(); wg.moveTo(x, y); wg.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); wg.stroke();
+      }
+      for (let i = 0; i < 2500; i++) { wg.fillStyle = `rgba(120,90,50,${rand(.02, .06)})`; wg.fillRect(rand(0, PX), rand(0, PY), 1.5, 1.5); }
+      // two soft fold creases, as if the sheet was folded once
+      for (const [x0, y0, x1, y1] of [[PX * .5, 0, PX * .5, PY], [0, PY * .5, PX, PY * .5]]) {
+        wg.strokeStyle = 'rgba(140,110,70,0.08)'; wg.lineWidth = 3; wg.beginPath(); wg.moveTo(x0, y0); wg.lineTo(x1, y1); wg.stroke();
+        wg.strokeStyle = 'rgba(255,255,255,0.5)'; wg.lineWidth = 1.5; wg.beginPath(); wg.moveTo(x0 + 2, y0 + 2); wg.lineTo(x1 + 2, y1 + 2); wg.stroke();
+      }
       wallTex.needsUpdate = true;
     }
     drawWall();
+    // a mended tear: a faint jagged line where the paper closed
+    function paintScar(x, y, rim) {
+      const k = PX / PW, cx = (x / PW + .5) * PX, cy = (.5 - y / PH) * PY;
+      wg.strokeStyle = 'rgba(120,90,50,0.22)'; wg.lineWidth = 1.6; wg.lineJoin = 'round';
+      wg.beginPath(); rim.forEach(([px, py], i) => { const X = cx + px * k * .55, Y = cy - py * k * .55; if (i) wg.lineTo(X, Y); else wg.moveTo(X, Y); }); wg.closePath(); wg.stroke();
+      wallTex.needsUpdate = true;
+    }
+    const tears = createTears(group, paintScar);
     const tint = document.createElement('canvas'); tint.width = tint.height = 128;
     const tg2 = tint.getContext('2d');
     const inWall = (x, y) => Math.abs(x) < PW / 2 && Math.abs(y) < PH / 2;
@@ -237,14 +255,17 @@ export default {
       const p = progress(), gold = round.started && !round.over && Math.random() < .06 + .12 * p;
       const toy = makeOrigami(kind, pick(PAPER), gold);
       const holder = new Group(); holder.add(toy.root); group.add(holder);
+      // a soft shadow on the paper, so the toy stands off the wall
+      const shadow = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ map: textures().glow, color: 0x3a2a10, transparent: true, opacity: .28, depthWrite: false, toneMapped: false }));
+      shadow.scale.setScalar(toy.r * 2.6); shadow.position.set(.008, -.012, -.001); shadow.renderOrder = 4; holder.add(shadow);
       const [x, y] = freeSpot();
+      tears.tear(x, y, toy.r * .8, 1.1);
       const dir = Math.random() < .5 ? -1 : 1;
-      const tg = { toy, holder, kind, gold, x, y, z: 0, state: 'in', t: 0, dir, vx: 0, hopT: rand(1, 2.5), hop: null, phase: rand(0, 6), splat: null, fall: null, spin: new Vector3() };
+      const tg = { toy, holder, shadow, kind, gold, x, y, z: 0, state: 'in', t: 0, dir, vx: 0, hopT: rand(1, 2.5), hop: null, phase: rand(0, 6), splat: null, fall: null, spin: new Vector3() };
       if (kind === 'plane' || kind === 'fish') tg.vx = dir * rand(.05, .09);
       toy.root.scale.x = dir;   // facing its way
       targets.push(tg);
       holder.position.set(x, y, .002); holder.scale.setScalar(.001);
-      sfx.noise({ type: 'bandpass', f: 2400, f2: 4200, q: 2, a: .01, d: .12, peak: .04 }); // a paper rustle
       return tg;
     }
     const wanted = () => (PW > 1.4 ? 4 : 3) + (round.started && !round.over ? Math.floor(2 * progress()) + (round.t < 20 ? 1 : 0) : 0);
@@ -281,6 +302,7 @@ export default {
     // a toy leaves the wall: it flutters down to the floor (in `free`, unclipped)
     function dropToy(tg) {
       tg.state = 'fall'; tg.t = 0;
+      tg.shadow.visible = false;
       free.add(tg.holder);
       tg.fall = { vy: .1, sway: rand(2.5, 4), amp: rand(.08, .16), x0: tg.x, landed: 0 };
       tg.spin.set(rand(-3, 3), rand(-4, 4), rand(-2, 2));
@@ -297,11 +319,13 @@ export default {
         const toy = tg.toy;
         toy.tick(dt, t + tg.phase, live);
         if (tg.state === 'in') {
-          // unfolding onto the wall
-          const k = clamp01(tg.t / .45);
-          tg.holder.scale.set(Math.max(.001, easeOutBack(k)), Math.max(.001, easeOutBack(clamp01(k * 1.4 - .2))), 1);
-          tg.holder.rotation.y = (1 - k) * 1.2;
-          if (k >= 1) { tg.state = 'idle'; tg.holder.rotation.y = 0; }
+          // climbing out of its tear: tipped back into the wall, it swings up and out
+          const k = clamp01((tg.t - .14) / .45), e = easeOutBack(k);
+          tg.holder.scale.setScalar(Math.max(.001, k > 0 ? .4 + .6 * e : .001));
+          tg.holder.rotation.x = -1.3 * (1 - e);
+          tg.holder.position.z = .002 + Math.sin(k * Math.PI) * .03;
+          tg.shadow.material.opacity = .28 * k;
+          if (k >= 1) { tg.state = 'idle'; tg.holder.rotation.x = 0; tg.holder.position.z = .002; }
         } else if (tg.state === 'idle') {
           // each kind moves its own way, livelier as the round goes on
           if (tg.vx) {
@@ -375,10 +399,12 @@ export default {
       const zFar = Math.max(.4, Math.min(1.1, hp.z - .45));
       const P = { cx: rand(-.2, .2), cy: Math.max(-PH / 2, Math.min(PH / 2 + .2, hp.y - rand(.15, .35))), ax: rand(.45, .75), az: (zFar - .25) / 2, cz: .25 + (zFar - .25) / 2, w: rand(.45, .6) * (Math.random() < .5 ? -1 : 1) };
       const sx = rand(-PW / 2 + .12, PW / 2 - .12), sy = rand(-PH / 2 + .1, PH / 2 - .1);
-      const pl = { toy, holder, P, pos: new Vector3(sx, sy, .02), from: new Vector3(sx, sy, .02), home: null, vel: new Vector3(), t: 0, a: rand(0, Math.PI * 2), state: 'out', life: rand(9, 13), fall: null, spin: new Vector3(rand(-6, 6), rand(-4, 4), rand(-6, 6)) };
+      const pl = { toy, holder, P, pos: new Vector3(sx, sy, -.03), from: new Vector3(sx, sy, -.03), home: null, vel: new Vector3(), t: -.25, a: rand(0, Math.PI * 2), state: 'out', life: rand(9, 13), fall: null, spin: new Vector3(rand(-6, 6), rand(-4, 4), rand(-6, 6)) };
       planes.push(pl);
-      fx.ripple(sx, sy, 0xffffff, .14);
-      sfx.noise({ type: 'bandpass', f: 1800, f2: 3600, q: 1.2, a: .02, d: .3, peak: .05 });
+      // nose out of the wall while it waits behind the tear
+      holder.position.copy(pl.pos); holder.lookAt(free.localToWorld(new Vector3(sx, sy, -1.03)));
+      tears.tear(sx, sy, .065, 1.3);
+      sfx.noise({ type: 'bandpass', f: 1800, f2: 3600, q: 1.2, a: .02, d: .3, peak: .05, at: .15 });
       return pl;
     }
     const lookTmp = new Vector3();
@@ -401,16 +427,17 @@ export default {
             if (k >= 1) pl.state = 'fly';
           } else if (pl.state === 'fly') {
             pl.pos.copy(target);
-            if (pl.t > pl.life) { pl.state = 'home'; pl.t = 0; pl.from.copy(pl.pos); pl.home = new Vector3(rand(-PW / 2 + .1, PW / 2 - .1), rand(-PH / 2 + .1, PH / 2 - .1), -.02); }
+            if (pl.t > pl.life) { pl.state = 'home'; pl.t = 0; pl.from.copy(pl.pos); pl.home = new Vector3(rand(-PW / 2 + .1, PW / 2 - .1), rand(-PH / 2 + .1, PH / 2 - .1), -.04); tears.tear(pl.home.x, pl.home.y, .06, 1.4); }
           } else {
             const k = clamp01(pl.t / 1.2);
             pl.pos.lerpVectors(pl.from, pl.home, k * k);
-            if (k >= 1) { fx.ripple(pl.home.x, pl.home.y, 0xffffff, .12); removePlane(pl); continue; }
+            if (k >= 1) { removePlane(pl); continue; }
           }
           if (dt > 0) pl.vel.subVectors(pl.pos, prev).divideScalar(dt);
           pl.holder.position.copy(pl.pos);
           if (pl.vel.lengthSq() > 1e-6) {
-            pl.holder.lookAt(lookTmp.copy(pl.pos).sub(pl.vel));   // +z backwards, so the nose (-z) leads
+            // lookAt takes a world point (round 3B fix: a wall-frame point made planes fly sideways and backwards)
+            pl.holder.lookAt(free.localToWorld(lookTmp.copy(pl.pos).sub(pl.vel)));   // +z backwards, so the nose (-z) leads
             pl.holder.rotateZ(Math.max(-.6, Math.min(.6, -P.w * .9)));  // bank into the turn
           }
         } else {
@@ -539,7 +566,7 @@ export default {
       }
       let hitT = null, best = 1e9;
       for (const tg of targets) {
-        if (tg.state !== 'idle' && !(tg.state === 'in' && tg.t > .2)) continue;
+        if (tg.state !== 'idle' && !(tg.state === 'in' && tg.t > .35)) continue;
         const d = Math.hypot(tg.x - x, tg.y - y);
         if (d < tg.toy.r && d < best) { best = d; hitT = tg; }
       }
@@ -566,7 +593,7 @@ export default {
     }
     function newRound() {
       round.t = ROUND_T; round.started = true; round.over = false; round.count = 0; round.pulse = 1; round.lastTick = 99; round.newBest = false; round.finale = []; round.cheer = -1;
-      drawWall(); splash.clear();
+      drawWall(); splash.clear(); tears.clear();
       planeT = 12; respawn = 0;
       sfx.success(); fx.confetti(boardPos.clone(), 24);
     }
@@ -701,7 +728,7 @@ export default {
         q.m.scale.setScalar(Math.max(.001, Math.min(1, q.t / .1)));
         if (q.t > .9) { freeTree(q.m); pops.splice(i, 1); }
       }
-      splash.update(dt);
+      splash.update(dt); tears.update(dt);
       fx.update(dt);
     }
     function dispose() {
@@ -715,7 +742,7 @@ export default {
       pops.length = 0;
       for (const e of statics) { try { e.dispose({ disposeResources: false }); } catch { /* gone */ } }
       statics.length = 0;
-      splash.dispose();
+      splash.dispose(); tears.dispose();
       // the rest of `free`: the board and the effects (shared effect textures stay)
       free.removeFromParent();
       free.traverse(o => { o.geometry?.dispose(); if (o.material) { if (o.material.map && !o.material.map.userData?.shared) o.material.map.dispose(); o.material.dispose(); } });
