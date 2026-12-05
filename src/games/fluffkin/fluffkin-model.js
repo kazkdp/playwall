@@ -1,6 +1,14 @@
-// The Flumpkins: Kas's StarSoot soot sprites (star-soot.js, pure three.js, no
-// model files). Kas, 2026-12-05 20:10: the three 3D-model creatures (Kiln,
-// mushroom, flame) didn't work and are gone; up to 16 StarSoots at once.
+// The Flumpkins: Kas's StarSoot soot sprites (star-soot.js, pure three.js).
+// FINAL design (Kas, 2026-12-05 21:17). Creatures are built in three.js, never
+// from GLB model files (Kas).
+//
+// Swapping the creature: add a three.js module to CREATURES below. Its
+// create({ color, scale, pool }) must return what StarSoot returns: group,
+// bodyPivot (body centre, +z = front), starMesh, state (squash, squashVel,
+// eyeScale, pupilScale, blinkValue, gaze, blushIntensity, candyPulse, starDetached,
+// arm Bezier points L1-L3 / R1-R3 in bodyPivot space), setState('idle' |
+// 'tickled'), lookAt(v | null), setDetailLevel(n), triggerPop(), update(dt, vel)
+// and dispose(). Pick one with ?flumpkin=<name> (the default is DEFAULT_CREATURE).
 //
 // This file adapts StarSoot to the game: the same kit as before
 // (makeFluffkin / animateFluffkin, f.root, f.col, f.cy, f.mood, f.squash ...),
@@ -12,6 +20,14 @@
 // when sleepy, and lowers the fur shells with distance. The star is hidden (Kas 20:42).
 import * as THREE from '@iwsdk/core';
 import { createStarSoot, CANDY_COLORS } from './star-soot.js';
+
+export const CREATURES = { starsoot: createStarSoot };
+const DEFAULT_CREATURE = 'starsoot';
+const pickCreature = () => {
+  let name = DEFAULT_CREATURE;
+  try { name = new URLSearchParams(location.search).get('flumpkin') ?? name; } catch { /* no window */ }
+  return CREATURES[name] ?? CREATURES[DEFAULT_CREATURE];
+};
 
 export const FLUFF_COLOURS = [
   { name: 'pink', base: '#ff77b7', bulb: 0xff9ecb, css: '#ff5fa8' },
@@ -34,6 +50,7 @@ const _v = V(), _w = V(), _sh = V();
 
 // pool: 'preview' for the wall portal's own copy (its materials get the portal's stencil)
 export function fluffkinKit({ pool = 'game' } = {}) {
+  const create = pickCreature();
   const T = { value: 0 };
   const viewer = V(0, 1.4, 1.5); // the player's head (world), for the fur detail; the game keeps it up to date
 
@@ -41,7 +58,7 @@ export function fluffkinKit({ pool = 'game' } = {}) {
   function makeFluffkin(ci, r = SOOT_R) {
     const k = ci % FLUFF_COLOURS.length, col = FLUFF_COLOURS[k];
     const S = r / SOOT_R;
-    const soot = createStarSoot({ color: col.base, scale: S, pool });
+    const soot = create({ color: col.base, scale: S, pool });
     const root = new THREE.Group(); root.add(soot.group);
     // In the XR view (IWER at least) three's frustum test dropped every StarSoot part although
     // they sit in view; they are small and nearly always on screen, so skip the test.

@@ -623,7 +623,7 @@ export default {
           if (Math.random() < dt * 9) { const a = f.t * 6 + Math.random(); fx.spark({ pos: creatureCenter(c, _a).add(_b.set(Math.cos(a) * .06, f.cy * 1.15, Math.sin(a) * .06)), vel: _d.set(-Math.sin(a) * .25, .02, Math.cos(a) * .25), tex: 'star', color: pick([0xffe066, 0xffffff]), life: .45, grav: 0, size: .016, spin: 5 }); }
         }
       }
-      // it notices your hand: the cracks light up, it turns to it and tilts its head
+      // it notices your hand: it blushes, turns to it and tilts its head
       if ((c.state === 'idle' || c.state === 'taunt' || c.state === 'cling') && handsNow.length) {
         const ctr = creatureCenter(c, _a);
         let best = null, bd = 9;
@@ -705,7 +705,7 @@ export default {
       state.caught++; roundScore(pts); c.cap.pts = pts;
       popText(`+${pts * 5}%`, at.clone().addScaledVector(UPV, .24), c.gold ? '#ffe066' : '#ffffff', .06);
       if (streak.n >= 2) popText(`x${streak.n}!`, at.clone().addScaledVector(UPV, .34), streak.n >= 5 ? '#ff7ad9' : '#7ff3ff', .05 + Math.min(streak.n, 8) * .004);
-      // the hit cracks its stone shell: a puff of chips, glowing in its colour
+      // the hit knocks a puff of soot flecks off it, some glowing in its colour
       chipBurst(at, 8, c.f.col.bulb, { speed: .5, up: .4, size: .005, stone: .5 });
       // a pulser's energy goes off like a shockwave and dazes the Flumpkins round it
       if (c.f.pulser) shockwave(c, at);
@@ -722,10 +722,10 @@ export default {
     }
     // ---- a catch: hit, the energy inside builds up, it bursts out, it streams into the collector ----
     // (Kas 13:38: one continuous motion, no rings.) The hit freezes it for a
-    // beat; then it lifts a little off the ground, shivering and swelling, its
-    // cracks blazing brighter and whiter; then the stone shell bursts into chips
-    // and the light inside pours out as one ribbon of motes that runs straight
-    // into the collector's intake, filling it a little with each mote.
+    // beat; then it lifts a little off the ground and swells with its arms flung
+    // out (StarSoot's pop), bursts in a puff of soot and sparkles, and the light
+    // inside pours out as one ribbon of motes that runs straight into the
+    // crystal, filling it a little with each mote.
     const HIT_HOLD = .06, CHARGE_T = .54; // CHARGE_T = StarSoot's swell before its pop
     const POP_AFTER = 1.1;                 // its soot puffs and sparkles fade after the pop
     function updateCapture(c, dt) {
@@ -983,8 +983,8 @@ export default {
     const trail = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), trailMat, TRAIL * 16);
     trail.instanceMatrix.setUsage(THREE.DynamicDrawUsage); trail.setColorAt(0, new THREE.Color()); trail.frustumCulled = false; trail.renderOrder = 6; trail.count = 0;
     group.add(trail);
-    // ---- stone chips (Kas, 2026-12-05): tiny shards knocked off a Flumpkin, some
-    // glowing in its colour (the energy inside) and some plain stone. They tumble,
+    // ---- soot flecks: tiny bits knocked off a Flumpkin, some glowing in its
+    // colour (the energy inside) and some plain dark soot ('stone' = the dark share). They tumble,
     // bounce once on the floor and shrink away. Two instanced meshes, two draw calls. ----
     const CHIP_MAX = 140;
     const chipGeo = new THREE.IcosahedronGeometry(1, 0).scale(1, .6, .8);
