@@ -9,8 +9,9 @@
 // tear.js) and fly loops round the room (flyers.js). A ball that passes close paints one: it tumbles to the
 // floor. Paint a whole formation for a bonus. A ball that reaches the wall
 // bursts into paint (splash.js); the wall keeps the paint; balls only bounce
-// on the floor. Streaks (x2-x4, a rising tune, rainbow balls) and special balls
-// (giant, split, paint bomb) as in round 3C. Two-minute rounds from the first
+// on the floor. Streaks (x2-x4, a rising tune). Every 5-7 throws a special
+// ball: a big one or a rainbow one (Kas 15:47: only the normal ball, a bigger
+// ball and sometimes a multicolour one; one hand). Two-minute rounds from the first
 // throw; a paper tag over the wall shows the count and the time; at the end
 // everything still flying is painted in a finale and the tag shows your best.
 // Throw a ball at the wall (or touch the tag) to go again.
@@ -51,8 +52,8 @@ const MAX_FLYING = 14, LIFE = 8, REST = 1.5;
 const ROUND_T = 120;
 const BEST_KEY = 'playwall.throw.best';
 const STREAK_GAP = 4.5;          // seconds between hits that keep a streak going
-const AREA = { giant: .14, bomb: .35 };   // special balls paint every flyer this close
-const WAVE_W = { plane: 3, v: 2.2, fish: 2, cranes: 1.2, butterflies: 1.5 };
+const AREA = { giant: .14 };   // the big ball paints every flyer this close
+const WAVE_W = { plane: 3, v: 2.2, fish: 1.8, cranes: 1.2, swallows: 1.4, butterflies: 1.4 };
 const ASSIST_R = .3, ASSIST_K = .45;     // aim help: bend a throw towards a flyer it would pass within 30 cm of
 
 export default {
@@ -141,15 +142,8 @@ export default {
       wallTex.needsUpdate = true;
     }
     drawWall();
-    // a mended tear: a faint jagged line where the paper closed
-    function paintScar(x, y, rim) {
-      const k = PX / PW, cx = (x / PW + .5) * PX, cy = (.5 - y / PH) * PY;
-      wg.strokeStyle = 'rgba(120,90,50,0.22)'; wg.lineWidth = 1.6; wg.lineJoin = 'round';
-      wg.beginPath(); rim.forEach(([px, py], i) => { const X = cx + px * k * .55, Y = cy - py * k * .55; if (i) wg.lineTo(X, Y); else wg.moveTo(X, Y); }); wg.closePath(); wg.stroke();
-      wallTex.needsUpdate = true;
-    }
-    const tears = createTears(group, paintScar);
-    const book = createBook(free, { ctx: wg, tex: wallTex, PX, PY, PW, PH });
+    const tears = createTears(group);   // portals close clean (Kas 15:47: no marks)
+    const book = createBook(free);
     const tint = document.createElement('canvas'); tint.width = tint.height = 128;
     const tg2 = tint.getContext('2d');
     const inWall = (x, y) => Math.abs(x) < PW / 2 && Math.abs(y) < PH / 2;
@@ -244,40 +238,27 @@ export default {
       boardTex.needsUpdate = true;
     }
 
-    // score pop-ups ("+1", "+3") rising from a hit
-    const pops = [];
-    function popup(pos, text, color) {
-      const c = document.createElement('canvas'); c.width = 256; c.height = 64;
-      const g = c.getContext('2d'); g.font = 'bold 54px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.lineWidth = 8; g.strokeStyle = 'rgba(20,20,40,0.7)'; g.strokeText(text, 128, 34); g.fillStyle = '#' + new Color(color).getHexString(); g.fillText(text, 128, 34);
-      const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace;
-      const m = new Mesh(new PlaneGeometry(.2, .05), new MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false }));
-      m.position.copy(pos); m.position.z += .05; m.renderOrder = 10; free.add(m);
-      pops.push({ m, t: 0 });
-    }
     // Streaks (round 3C): hits less than STREAK_GAP apart build a streak.
     // Each hit plays the next note of a rising tune; from 3 hits points count
-    // x2, from 6 x3, from 10 x4; from 5 the balls come out rainbow. A pause
+    // x2, from 6 x3, from 10 x4. A pause
     // ends it with a soft falling note (misses don't).
-    function streakHit(pos) {
+    function streakHit() {
       round.streak++; round.streakT = 0;
       const s = round.streak, m = s >= 10 ? 4 : s >= 6 ? 3 : s >= 3 ? 2 : 1;
       const f = PENTA[(s - 1) % PENTA.length] * (s > PENTA.length ? 2 : 1);
       sfx.tone({ type: 'triangle', f, at: .04, a: .005, d: .34, peak: .1 });
       sfx.tone({ type: 'sine', f: f * 2, at: .08, a: .005, d: .22, peak: .035 });
       if (m > round.mult) {
-        // a new multiplier: a chord, confetti, a pop on the board
+        // a new multiplier: a chord (the board shows x2-x4)
         [0, 2, 4].forEach((i, k) => sfx.tone({ type: 'triangle', f: f * [1, 1.25, 1.5][i / 2], at: .2 + k * .06, d: .4, peak: .07 }));
-        fx.confetti(pos.clone(), 20 + 10 * m); fx.confetti(boardPos.clone(), 16);
       }
       round.mult = m;
       return m;
     }
-    function score(n, pos, color) {
+    function score(n) {
       if (round.over) return;
-      const m = streakHit(pos), pts = n * m;
+      const m = streakHit(), pts = n * m;
       round.count += pts; round.pulse = 1;
-      popup(pos, m > 1 ? `+${pts}  x${m}` : `+${pts}`, n > 1 || m > 1 ? 0xffc400 : color);
     }
 
     // ---- flying origami (Kas 2026-12-05 14:50: nothing stuck on the wall;
@@ -302,8 +283,7 @@ export default {
       land: ({ x, y, kind, paper, dir }) => book.land(x, y, kind, paper, dir),
       onFormation: (pos, n) => {
         // the whole wave painted: a bonus
-        score(n >= 4 ? 5 : 3, pos.clone().setY(pos.y + .06), 0xffc400);
-        fx.confetti(pos, 50);
+        score(n >= 4 ? 5 : 3);
         [0, 2, 4, 7, 9].forEach((i, k) => sfx.tone({ type: 'triangle', f: PENTA[i], at: .2 + k * .06, d: .35, peak: .08 }));
       },
     });
@@ -313,17 +293,18 @@ export default {
       for (const w of WAVES) if ((r -= WAVE_W[w]) <= 0) return w;
       return 'plane';
     }
-    // a flyer takes a ball's paint: it tumbles down
-    function hitFlyer(f, color, push) {
-      const r = flyers.paint(f, color, push);
-      const pos = r.pos;
-      fx.burst(pos, { n: 22, colors: [color, color, 0xffffff], tex: 'dot', speed: .8, grav: 1.4, life: .7, size: .022 });
-      fx.burst(pos, { n: 10, colors: [0xfff4e2, 0xffffff, color], tex: 'square', speed: .6, up: .3, grav: 1.2, life: .9, size: .013, spin: 7 }); // paper bits
-      score(f.gold ? 3 : 1, pos, color);
-      // a wet slap and a paper crunch (the streak tune is the chime)
-      sfx.noise({ type: 'lowpass', f: 900, f2: 160, q: 1, a: .001, d: .14, peak: .4 });
-      sfx.noise({ type: 'bandpass', f: 3000, f2: 1200, q: 1.5, a: .002, d: .1, peak: .14, at: .02 });
-      if (f.gold) fx.confetti(pos, 30);
+    // a flyer takes a ball's paint where the ball touched it: it tumbles down
+    // (flyers.js does the paint spreading, the freeze and the fall). The ball
+    // bursts on it: a puff of droplets in its colour, a wet slap and a paper crunch.
+    function hitFlyer(f, colors, push, at = null) {
+      colors = [].concat(colors);
+      const r = flyers.paint(f, colors, push, at);
+      const pos = at ?? r.pos;
+      fx.burst(pos, { n: 16, colors, tex: 'dot', speed: .7, grav: 2, life: .5, size: .02 });
+      score(f.gold ? 3 : colors.length > 1 ? 2 : 1);
+      sfx.noise({ type: 'lowpass', f: 1000, f2: 140, q: 1, a: .001, d: .16, peak: .45 });
+      sfx.noise({ type: 'bandpass', f: 3000, f2: 1100, q: 1.5, a: .002, d: .12, peak: .16, at: .015 });
+      sfx.tone({ type: 'sine', f: 180, f2: 70, a: .002, d: .12, peak: .14 });
     }
     function updateWaves(dt) {
       if (round.over) return;
@@ -334,10 +315,6 @@ export default {
         round.waveT = rand(2.6, 4.4) * (1 - .35 * p);
       }
     }
-    function freeTree(obj) {
-      obj.removeFromParent();
-      obj.traverse(o => { o.geometry?.dispose(); if (o.material) { o.material.map?.dispose(); o.material.dispose(); } });
-    }
 
     // ---- balls ----
     const ballGeo = new SphereGeometry(BALL_R, 24, 16);
@@ -347,40 +324,24 @@ export default {
     const grips = new Map();   // hand id -> was it closed last frame
     const refill = new Map();   // hand id -> time the next ball may appear
     let firstAt = null, thrown = false;   // for the first-time hint
-    // Special balls (round 3C): every 4-6 throws the next ball is special.
-    // giant: twice the size, a huge splash that paints every toy near it;
-    // split: three balls stuck together that fly apart just after the throw;
-    // bomb: a dark ball with a fizzing spark that bursts into a rainbow of
-    // splats and paints everything near it. rainbow: on a streak of 5 or more
-    // every ball cycles through the colours and splats a random one.
-    const SPECIALS = ['giant', 'split', 'bomb'];
-    let specialAt = 3, forceKind = null;
-    function makeBall(kind = null, rainbow = false) {
-      const col = kind === 'bomb' ? 0x2b2540 : pick(BALL_COLS);
+    // Special balls (Kas 15:47: keep it simple): every 5-7 throws the next
+    // ball is a big one (twice the size, paints every toy near it, a huge
+    // splash) or a rainbow one (cycles through the colours, paints in rainbow
+    // bands, worth 2).
+    const SPECIALS = ['giant', 'rainbow'];
+    let specialAt = 4, forceKind = null;
+    function makeBall(kind = null) {
+      const col = pick(BALL_COLS), rainbow = kind === 'rainbow';
       const k = 1, r = kind === 'giant' ? BALL_R * 2.1 : BALL_R;
-      const m = new Mesh(kind === 'giant' ? giantGeo : ballGeo, new MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: kind === 'bomb' ? .05 : .28, roughness: kind === 'bomb' ? .25 : .38 }));
-      const h = glowPlane(r * 4.2, kind === 'bomb' ? 0xffc400 : col, .22); m.add(h);
-      const b = { m, halo: h, col, kind, rainbow, k, r, cols: [col], grip: false, born: 0, ema: new Vector3(), last: null, hist: [], samp: [], entity: null, t: 0, pv: new Vector3(), pw: new Vector3(), floorHit: false, onFloor: 0, still: 0, out: 0, hand: null };
-      if (kind === 'split') {
-        b.cols = [col, ...BALL_COLS.filter(c => c !== col).sort(() => Math.random() - .5).slice(0, 2)];
-        b.cols.slice(1).forEach((c, i) => {
-          const a = (i ? 1 : -1) * 2.1;
-          const o = new Mesh(ballGeo, new MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: .28, roughness: .38 }));
-          o.scale.setScalar(.8); o.position.set(Math.cos(a) * BALL_R * 1.1, Math.sin(a) * BALL_R * 1.1, 0); m.add(o);
-        });
-      }
-      if (kind === 'bomb') {
-        b.spark = glowPlane(BALL_R * 1.6, 0xffe066, .95); b.spark.position.set(0, BALL_R * 1.05, 0); m.add(b.spark);
-        for (const [x, c] of [[-.5, 0xff4081], [0, 0x00e5ff], [.5, 0x76ff03]]) {
-          const st = new Mesh(new SphereGeometry(BALL_R * 1.01, 16, 4, 0, Math.PI * 2, Math.PI * (.45 + x * .2), .05), new MeshBasicMaterial({ color: c, toneMapped: false }));
-          m.add(st);
-        }
-      }
+      const m = new Mesh(kind === 'giant' ? giantGeo : ballGeo, new MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: .28, roughness: .38 }));
+      const h = glowPlane(r * 4.2, col, .22); m.add(h);
+      const b = { m, halo: h, col, kind, rainbow, k, r, grip: false, born: 0, ema: new Vector3(), last: null, hist: [], samp: [], entity: null, t: 0, pv: new Vector3(), pw: new Vector3(), floorHit: false, onFloor: 0, still: 0, out: 0, hand: null };
       m.scale.setScalar(.001);
       return b;
     }
     // the paint a ball splats now
-    const paintOf = (b, i = 0) => b.rainbow || b.kind === 'bomb' ? pick(RAINBOW) : b.cols[i] ?? b.col;
+    const paintOf = b => b.rainbow ? pick(RAINBOW) : b.col;
+    const paintsOf = b => b.rainbow ? RAINBOW.slice().sort(() => Math.random() - .5).slice(0, 4) : [b.col];
     function disposeBall(b) {
       if (b.entity) { try { b.entity.dispose({ disposeResources: false }); } catch { /* gone */ } b.entity = null; }
       b.m.removeFromParent();
@@ -444,7 +405,6 @@ export default {
       }
       if (best) vel.addScaledVector(best.miss, ASSIST_K / best.t);
     }
-    // quiet: a ball that is not a throw of its own (the three parts of a split ball)
     function launch(b, vel, h, quiet = false) {
       const p0 = b.m.position.clone();
       if (!quiet) assist(p0, vel);
@@ -464,56 +424,27 @@ export default {
       h?.buzz?.(.35, 25);
       while (balls.length > MAX_FLYING) removeBall(balls[0]);
     }
-    // looks that move: the rainbow cycles, the bomb's spark fizzes
+    // the rainbow ball cycles through the colours
     const _c = new Color();
     function styleBall(b) {
       if (b.rainbow) { _c.setHSL((time * .7 + b.born) % 1, .95, .55); b.m.material.color.copy(_c); b.m.material.emissive.copy(_c); b.halo.material.color.copy(_c); }
-      if (b.spark) { b.spark.scale.setScalar(.7 + Math.random() * .6); b.spark.material.opacity = .6 + Math.random() * .4; }
-    }
-    // the split ball flies apart: three balls fanned out
-    function split(b, p, v) {
-      removeBall(b);
-      b.cols.forEach((c, i) => {
-        const nb = makeBall(null, b.rainbow); nb.col = c; nb.cols = [c];
-        nb.m.material.color.set(c); nb.m.material.emissive.set(c); nb.halo.material.color.set(c);
-        nb.m.position.copy(p); nb.m.scale.setScalar(1); nb.born = time; free.add(nb.m);
-        const a = (i - 1) * .2, nv = v.clone();
-        nv.set(v.x * Math.cos(a) - v.z * Math.sin(a), v.y + (i === 1 ? .25 : -.05), v.x * Math.sin(a) + v.z * Math.cos(a));
-        nb.hand = b.hand;
-        launch(nb, nv, null, true);
-      });
-      fx.burst(p.clone(), { n: 12, colors: b.cols, tex: 'star', speed: .5, grav: .3, life: .5, size: .014, spin: 6 });
-      sfx.tone({ type: 'sine', f: 500, f2: 1300, a: .003, d: .1, peak: .06 });
     }
     const buzz = (b, k, ms) => lastHands.find(h => h.id === b.hand)?.buzz?.(k, ms);
 
     // a ball arriving at the wall face at (x, y), `into` m/s, moving `vel` (wall frame): it bursts (true)
     function hitWall(b, x, y, into, vel) {
       const col = paintOf(b);
-      const opts = { dx: vel.x, dy: vel.y, big: b.kind === 'giant' ? 2.2 : b.kind === 'bomb' ? 1.8 : 1 };
+      const opts = { dx: vel.x, dy: vel.y, big: b.kind === 'giant' ? 2.2 : 1 };
       splash.splash(x, y, col, into, opts);
       // after a round: a ball anywhere on the wall or the board plays again
       if (round.over) {
         if (round.overT > 2.5 && (Math.abs(x) < PW / 2 + .05 && Math.abs(y) < PH / 2 + .05 || Math.abs(x - boardPos.x) < BW / 2 + .04 && Math.abs(y - boardPos.y) < BH / 2 + .04)) { newRound(); buzz(b, .6, 40); }
         return true;
       }
-      if (b.kind === 'bomb') bombBurst(new Vector3(x, y, .05));
       if (b.kind === 'giant') sfx.noise({ type: 'lowpass', f: 260, f2: 60, q: 1, a: .002, d: .35, peak: .45 });
       const k = Math.min(1, into / 4);
       buzz(b, .4 + .4 * k, 30 + 30 * k);
       return true;
-    }
-    // the paint bomb bursts (in the air near flyers, or on the wall): rainbow, and every flyer near it is painted
-    function bombBurst(p, b = null) {
-      fx.burst(p, { n: 60, colors: RAINBOW, tex: 'dot', speed: 1.4, grav: 1.2, life: .9, size: .024 });
-      fx.confetti(p.clone(), 40);
-      sfx.noise({ type: 'lowpass', f: 300, f2: 50, q: 1, a: .002, d: .5, peak: .6 }); sfx.tone({ type: 'sine', f: 90, f2: 40, a: .005, d: .45, peak: .25 });
-      for (const f of flyers.list.slice()) {
-        if ((f.state === 'fly' || f.state === 'out') && f.pos.distanceTo(p) < AREA.bomb + .1) hitFlyer(f, pick(RAINBOW), f.pos.clone().sub(p).setLength(1.2));
-      }
-      // paint flies on to the wall too
-      for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2 + rand(-.3, .3), d = rand(.1, .3); splash.splash(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d, RAINBOW[i % RAINBOW.length], 1.6, { big: rand(.45, .7), quiet: true }); }
-      if (b) buzz(b, 1, 80);
     }
 
     // ---- the round ----
@@ -530,9 +461,9 @@ export default {
       round.cheer = round.newBest ? .9 : -1;
     }
     function newRound() {
-      round.t = ROUND_T; round.started = true; round.over = false; round.count = 0; round.pulse = 1; round.lastTick = 99; round.newBest = false; round.finale = []; round.cheer = -1; round.streak = 0; round.mult = 1; round.waveT = .4; round.throws = 0; specialAt = 3;
+      round.t = ROUND_T; round.started = true; round.over = false; round.count = 0; round.pulse = 1; round.lastTick = 99; round.newBest = false; round.finale = []; round.cheer = -1; round.streak = 0; round.mult = 1; round.waveT = .4; round.throws = 0; specialAt = 4;
       drawWall(); splash.clear(); tears.clear(); book.clear();
-      sfx.success(); fx.confetti(boardPos.clone(), 24);
+      sfx.success();
     }
     function updateRound(dt, t, touches) {
       if (round.started && !round.over) {
@@ -572,21 +503,30 @@ export default {
     }
 
     // ---- every frame ----
-    let time = 0;
+    let time = 0, rightSeen = -9;
     function update(dt, t, touches = [], hands = []) {
       time += dt; lastHands = hands;
       syncFrame();
       if (firstAt === null && hands.length) firstAt = time;
-      // A ball waits on every open palm out in front of the wall (Kas
-      // 2026-12-05 on Quest: one ball at a time stuck to the left hand and
-      // the right had none; picking balls up is not needed).
+      // One hand (Kas 15:47): the ball waits on the right palm, or on the
+      // left when the right hand isn't seen. A ball on the other hand that
+      // isn't being held goes (it comes back on the ball hand).
+      // (a short tracking drop of the right hand doesn't move the ball)
+      const right = hands.find(h => h.id === 'right');
+      if (right) rightSeen = time;
+      const ballHand = right ?? (time - rightSeen > .8 ? hands[0] : null);
       for (const h of hands) {
         const was = grips.get(h.id) ?? false;
         grips.set(h.id, wantsGrip(h, held.get(h.id) ?? { grip: was }));
+        if (h !== ballHand) {
+          const o = held.get(h.id);
+          if (o && !o.grip) { held.delete(h.id); disposeBall(o); }
+          continue;
+        }
         if (held.has(h.id) || h.z < .12 || time < (refill.get(h.id) ?? 0)) continue;
         let kind = null;
-        if (round.started && !round.over && round.throws >= specialAt) { kind = forceKind ?? pick(SPECIALS); forceKind = null; specialAt = round.throws + 4 + Math.floor(rand(0, 3)); }
-        const b = makeBall(kind, round.streak >= 5); b.born = time; free.add(b.m); held.set(h.id, b);
+        if (round.started && !round.over && round.throws >= specialAt) { kind = forceKind ?? pick(SPECIALS); forceKind = null; specialAt = round.throws + 5 + Math.floor(rand(0, 3)); }
+        const b = makeBall(kind); b.born = time; free.add(b.m); held.set(h.id, b);
         b.grip = was;  // a hand already closed must open first
         sfx.tone({ type: 'sine', f: 620, f2: 880, a: .004, d: .12, peak: .07 });
         if (kind) [0, 2, 4, 7].forEach((i, k) => sfx.tone({ type: 'triangle', f: PENTA[i] * 2, at: .08 + k * .05, a: .003, d: .14, peak: .045 }));  // a sparkle: something special
@@ -636,15 +576,15 @@ export default {
         const lv = b.entity?.getVectorView?.(PhysicsBody, '_linearVelocity');
         const wv = lv ? tmp.set(lv[0], lv[1], lv[2]) : tmp.copy(b.pw);
         const vLocal = wv.clone().applyQuaternion(wallQInv);
-        if (b.kind === 'split' && b.t > .14 && p.z > .15) { split(b, p.clone(), vLocal); continue; }
-        // flyers: painted when the ball passes close (a giant paints every one near it; a bomb bursts)
-        const f = flyers.hitTest(p, b.r + (b.kind === 'giant' ? AREA.giant : b.kind === 'bomb' ? .12 : 0));
+        // flyers: painted when the ball touches one (the big ball paints every one near it).
+        // The ball bursts on it: the contact is the moment (Kas 15:47).
+        const f = flyers.hitTest(p, b.r + (b.kind === 'giant' ? AREA.giant : 0));
         if (f && !round.over) {
-          if (b.kind === 'bomb') { bombBurst(p.clone(), b); removeBall(b); continue; }
-          if (b.kind === 'giant') { for (const g of flyers.list.slice()) if ((g.state === 'fly' || g.state === 'out') && g.pos.distanceTo(p) < .1 + b.r + AREA.giant) hitFlyer(g, paintOf(b), vLocal); }
-          else hitFlyer(f, paintOf(b), vLocal);
-          buzz(b, .8, 50);
-          // the ball flies on (it may paint another), a little slower
+          const at = p.clone().lerp(f.pos, .5);
+          if (b.kind === 'giant') { for (const g of flyers.list.slice()) if ((g.state === 'fly' || g.state === 'out') && g.pos.distanceTo(p) < .1 + b.r + AREA.giant) hitFlyer(g, paintsOf(b), vLocal, g === f ? at : null); }
+          else hitFlyer(f, paintsOf(b), vLocal, at);
+          buzz(b, 1, 60);
+          removeBall(b); continue;
         }
         // reaching the wall: there is no physics wall any more (Kas on Quest: balls still bounced
         // off it, because the physics bounce often happened between two frames before the game saw
@@ -667,12 +607,6 @@ export default {
       updateWaves(dt);
       flyers.update(dt, t);
       updateRound(dt, t, touches);
-      for (let i = pops.length - 1; i >= 0; i--) {
-        const q = pops[i]; q.t += dt;
-        q.m.position.y += dt * .12; q.m.material.opacity = 1 - clamp01((q.t - .5) / .4);
-        q.m.scale.setScalar(Math.max(.001, Math.min(1, q.t / .1)));
-        if (q.t > .9) { freeTree(q.m); pops.splice(i, 1); }
-      }
       splash.update(dt); tears.update(dt); book.update(dt);
       fx.update(dt);
     }
@@ -682,8 +616,6 @@ export default {
       for (const b of held.values()) disposeBall(b);
       held.clear();
       flyers.dispose();
-      for (const q of pops) freeTree(q.m);
-      pops.length = 0;
       for (const e of statics) { try { e.dispose({ disposeResources: false }); } catch { /* gone */ } }
       statics.length = 0;
       splash.dispose(); tears.dispose(); book.dispose();
