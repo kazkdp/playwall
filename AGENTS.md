@@ -2,6 +2,12 @@
 
 Read docs/PLAYWALL.md, docs/NEXT.md and docs/SDK.md before work.
 
+## Who may change what (Kas, 2026-12-06) — applies to every AI agent
+Claude is the project lead and owns the core wall. Every other agent (Antigravity/Gemini, ChatGPT/Codex, Google AI Studio or any other) may only build individual games and plug them into the wall:
+- Allowed: a game's own folder `src/games/<game>/` (found automatically by `src/games/index.js`), plus that game's own tests and handoff notes.
+- Not allowed without asking Kas first: the core wall, meaning `src/index.js`, `src/wall/`, `src/play/` (hub, portals, storm, encounters, leaks), `src/games/index.js`, the shared `src/games/kit.js` and `src/games/preview-kit.js`, `src/components.js`, `iwsdk.config.json`, `package.json`, `.github/workflows/`, these agent rule files, and other games' folders.
+- If a game needs a core change, ask Kas and describe it; do not make it yourself.
+
 - One continuous MR session. The wall is the home, selector, stage and origin of every experience. Do not navigate away to play or switch games.
 - Fun first, accessible by design. Hands first, optional controllers, large understandable interactions, no mandatory grind or complex meta-game.
 - Adult sets placement, width, height, orientation and space. Locked wall cannot move. Passthrough is the default. Do not reward force. Keep setup out of player navigation. Treat tracking loss and uncertain placement conservatively.
