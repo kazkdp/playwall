@@ -13,8 +13,8 @@
 // and from which portal (see PlaySystem.updateLeaks) and passes in the eye,
 // the fingertips and the room box every frame.
 // Custom on purpose: small procedural flying toys; the SDK has no such thing.
-import { Group, Vector3, Matrix4, Quaternion, PositionalAudio } from '@iwsdk/core';
-import { disposeTree, sfx, clamp01 } from '../games/kit.js';
+import { Group, Mesh, PlaneGeometry, MeshBasicMaterial, Color, Vector3, Matrix4, Quaternion, PositionalAudio, AdditiveBlending } from '@iwsdk/core';
+import { disposeTree, sfx, clamp01, canvasTex } from '../games/kit.js';
 import { MAKE, fireflies } from './escapee-art.js';
 
 // What can come out of a game's world: its `leak` list (each game's
@@ -25,6 +25,18 @@ export const leakFor = game => { const k = game?.leak ?? DEFAULT_LEAK; return k[
 export const WHIZ = new Set(['paper', 'plane', 'comet']);
 
 const UP = new Vector3(0, 1, 0);
+// A rift: a tear of light in thin air that something squeezes out of
+// (0.18: creatures come from everywhere, even from beside and behind you).
+let riftTex = null;
+const rift = () => riftTex ?? (riftTex = (() => {
+  const t = canvasTex(64, 256, (g, w, h) => {
+    const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.25, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.save(); g.scale(1, h / w); g.fillStyle = gr; g.fillRect(0, 0, w, w); g.restore();
+    g.fillStyle = 'rgba(255,255,255,.95)'; g.beginPath(); g.moveTo(w / 2, h * .04); g.quadraticCurveTo(w * .62, h / 2, w / 2, h * .96); g.quadraticCurveTo(w * .4, h / 2, w / 2, h * .04); g.fill();
+  });
+  t.userData.shared = true; return t;
+})());
 
 // ---------- sound ----------
 // Each toy has its own quiet synthesised voice, played from where it is in
@@ -104,9 +116,21 @@ export function createLeaks(parent, getListener = () => null, shadows = null) {
     for (let i = 1; i <= 20; i++) { bezier(L.path, i / 20, b1); len += b1.distanceTo(b0); b0.copy(b1); }
     L.dur = len / L.speed; L.u = 0;
   };
+  // From a rift beside or behind you: a sweep round in front of you and
+  // into a portal in the wall.
+  const planToWall = (L, eye) => {
+    const e = eye ?? new Vector3(0, 0, 1.2), P = L.portal, P0 = L.pos.clone();
+    const P1 = new Vector3((P0.x + e.x) / 2 + (Math.random() - .5) * .3, e.y - .05 + (Math.random() - .5) * .2, Math.max(.35, Math.min(P0.z, e.z) - .3));
+    const P3 = new Vector3(P.x, P.y, .02), P2 = new Vector3(P.x + (P1.x - P.x) * .35, P.y + .08, .3);
+    L.path = [P0, P1, P2, P3];
+    let len = 0; bezier(L.path, 0, b0);
+    for (let i = 1; i <= 20; i++) { bezier(L.path, i / 20, b1); len += b1.distanceTo(b0); b0.copy(b1); }
+    L.dur = len / L.speed; L.u = 0;
+  };
   function remove(L) {
     if (L.voice) { L.voice.stop(); try { L.audio.panner.disconnect(); L.audio.gain.disconnect(); } catch { /* already gone */ } }
     L.shadow?.dispose();
+    if (L.riftMesh) { group.remove(L.riftMesh); disposeTree(L.riftMesh); }
     group.remove(L.root); disposeTree(L.root);
     if (L.extra) { group.remove(L.extra); disposeTree(L.extra); }
     const i = out.indexOf(L); if (i >= 0) out.splice(i, 1);
@@ -120,10 +144,21 @@ export function createLeaks(parent, getListener = () => null, shadows = null) {
     // kind: see MAKE; portal {x, y, r, i}; color: the game's.
     // burst: a stampede toy (opening a game): it always whizzes out past
     // you, faster, quietly (one big rush is played for all of them).
-    spawn(kind, portal, color, { burst = false } = {}) {
+    // from: a point in the room (wall coordinates) where a rift opens and it
+    // comes out instead of out of the portal; toWall: a whizzer from there
+    // flies past you and dives into the portal.
+    spawn(kind, portal, color, { burst = false, from = null, toWall = false } = {}) {
       const k = (MAKE[kind] ?? fireflies)(color);
       if (burst) { k.speed = Math.max(.9, k.speed * 1.6); }
       const L = { ...k, kind: MAKE[kind] ? kind : 'fireflies', burst, whiz: burst || WHIZ.has(kind), portal, phase: 'out', t: 0, age: 0, pos: new Vector3(portal.x + (Math.random() - .5) * portal.r * .6, portal.y + (Math.random() - .5) * portal.r * .6, 0), vel: new Vector3(0, 0, .2), target: null, retarget: 0, roll: 0, flip: 0, perch: null, perchT: 0, cool: 0, prevDir: new Vector3(0, 0, 1), s: 1 };
+      if (from) {
+        L.pos.set(from.x, from.y, from.z); L.riftAt = L.pos.clone(); L.toWall = toWall; L.riftT = 0;
+        L.riftMesh = new Mesh(new PlaneGeometry(.035, .2), new MeshBasicMaterial({ map: rift(), color: new Color(color).lerp(new Color(0xffffff), .35), transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false }));
+        L.riftMesh.position.copy(L.pos); L.riftMesh.scale.set(.001, .5, 1); L.riftMesh.renderOrder = 12; group.add(L.riftMesh);
+        sfx.noise({ type: 'bandpass', f: 900, f2: 3200, a: .15, d: .35, peak: .025, q: 3 });
+      }
+      // Some floaters never go home: they dissolve into thin air.
+      L.dissolves = !L.whiz && Math.random() < (kind === 'hotair' ? .25 : .6);
       L.from = L.pos.clone();
       if (L.whiz && Math.random() < .3) L.flip = 1; // now and then one comes out rolling
       out.push(L);
@@ -159,7 +194,7 @@ export function createLeaks(parent, getListener = () => null, shadows = null) {
       for (const L of [...out]) {
         const ev = this.step(L, dt, t, eye, touches, box);
         if (ev) events.push({ type: ev, i: L.portal.i, position: L.pos.toArray() });
-        if (ev === 'home' || ev === 'vanish' || ev === 'burst') remove(L);
+        if (ev === 'home' || ev === 'vanish' || ev === 'burst' || ev === 'gone') remove(L);
       }
       return events;
     },
@@ -167,7 +202,19 @@ export function createLeaks(parent, getListener = () => null, shadows = null) {
       L.t += dt; L.age += dt;
       let event = null;
       const P = L.portal;
-      if (L.phase === 'out') {
+      if (L.riftMesh) {
+        // the tear opens, holds while it squeezes out, and seals
+        L.riftT += dt;
+        const o = clamp01(L.riftT / .25), c = clamp01((L.riftT - .85) / .3), wob = 1 + .15 * Math.sin(L.riftT * 30) * (1 - c);
+        L.riftMesh.scale.set(Math.max(.001, o * (1 - c) * wob), .5 + .5 * o, 1);
+        if (eye) { m4.lookAt(eye, L.riftMesh.position, UP); L.riftMesh.quaternion.setFromRotationMatrix(m4); }
+        if (c >= 1) { group.remove(L.riftMesh); disposeTree(L.riftMesh); L.riftMesh = null; }
+      }
+      if (L.phase === 'out' && L.riftAt) {
+        const k = clamp01(L.t / .55);
+        L.pos.copy(L.riftAt); L.root.scale.setScalar(Math.max(.001, k * k));
+        if (k >= 1) { L.t = 0; if (L.whiz) { L.phase = 'whiz'; (L.toWall ? planToWall : plan)(L, eye); } else { L.phase = 'fly'; L.target = pickTarget(box, L.prefer); } }
+      } else if (L.phase === 'out') {
         const T = L.burst ? .18 : L.whiz ? .35 : .8, k = clamp01(L.t / T), z = L.whiz ? .15 : .2;
         L.pos.set(L.from.x, L.from.y, z * k * k * (3 - 2 * k));
         L.root.scale.setScalar(Math.max(.001, k));
@@ -187,7 +234,7 @@ export function createLeaks(parent, getListener = () => null, shadows = null) {
         L.s = L.phase === 'fade' ? Math.max(0, 1 - L.t / .3) : 1 - Math.max(0, (L.u - .8) / .2);
         L.root.scale.setScalar(Math.max(.001, L.s));
         if (L.u > .8 && !L.faded) { L.faded = true; L.voice?.fade(); }
-        if (L.s <= .001 || L.u >= 1) event = 'vanish';
+        if (L.s <= .001 || L.u >= 1) event = L.toWall && L.phase === 'whiz' ? 'home' : 'vanish';
         // Touch: a plane rolls, a comet pops.
         L.cool -= dt;
         for (const f of touches) {
@@ -197,6 +244,12 @@ export function createLeaks(parent, getListener = () => null, shadows = null) {
           else if (L.flip <= 0) { L.flip = 1; sfx.tone({ type: 'triangle', f: 523, f2: 1046, d: .25, peak: .04 }); }
           break;
         }
+      } else if (L.phase === 'dissolve') {
+        // it comes apart into glitter and is gone (the play system adds the glitter)
+        const k = clamp01(L.t / .6);
+        L.root.scale.setScalar(Math.max(.001, 1 - k * k));
+        L.pos.y += dt * .03; L.pos.addScaledVector(L.vel, dt * (1 - k));
+        if (k >= 1) event = 'gone';
       } else if (L.phase === 'in') {
         const k = clamp01(L.t / .5);
         L.pos.set(P.x + (L.pos.x - P.x) * (1 - k), P.y + (L.pos.y - P.y) * (1 - k), .12 * (1 - k));
@@ -206,7 +259,7 @@ export function createLeaks(parent, getListener = () => null, shadows = null) {
         if (L.phase === 'fly') {
           L.retarget -= dt;
           if (L.retarget <= 0 || L.pos.distanceTo(L.target) < .08) { L.target = pickTarget(box, L.prefer); L.retarget = 2 + Math.random() * 3; }
-          if (L.age > L.life) { L.phase = 'home'; }
+          if (L.age > L.life) { if (L.dissolves) { L.phase = 'dissolve'; L.t = 0; event = 'dissolve'; L.voice?.fade(); } else L.phase = 'home'; }
         }
         if (L.phase === 'home') {
           L.target = new Vector3(P.x, P.y, .12);
