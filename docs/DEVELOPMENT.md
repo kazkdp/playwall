@@ -384,3 +384,9 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 ## 2026-12-06 — 0.22.0 encounter showcase, clean-up
 - Kas saw mostly paper planes on Quest. Showcase mode cycles all ten encounters; ordinary escapees thinned and paused during encounters; knocking faces and cracks removed. Decide later (with Kas) how rare encounters should be: flip `SHOWCASE` and tune weights.
 
+## 2026-12-06 — Potion Pour (`src/games/potions/`)
+- Built bare-hand Quest 3 AR apothecary pouring mini-game (`room: true`, `order: 95`, no depth-mask occlusion portal).
+- SDK usage: `OneHandGrabbable` (`11 cm` grab sphere, ray pointers denied automatically by `GrabSystem`) with single-bottle lockout (`OneHandGrabbable` removed from non-held bottles while one is held) and `200 ms` release grace buffer; `PokeInteractable` on the bottom-corner **Undo** and **Reset** buttons.
+- Custom on purpose: GLSL gravity-aligned stacked slosh liquid shader (`renderOrder = 1`, `depthWrite = true`, `DoubleSide` meniscus with `!gl_FrontFacing`) + Fresnel glass shader (`renderOrder = 2`, `depthWrite = false`, no transmission pass) + parabolic `TubeGeometry` pour stream shader + Web Audio pitch-rising pour synth.
+- Checks: unit tests (`tests/potions-levels.test.js` verifies progression and BFS solvability for levels 1–15), production `vite build`, and IWER emulator (Chromium SwiftShader): wall locked, `potions` portal launched to `playing` with 0 shader/page/console errors, `__home()` returned cleanly to `menu`. Physical Quest 3 validation pending.
+
