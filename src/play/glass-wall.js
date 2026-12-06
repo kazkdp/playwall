@@ -585,68 +585,6 @@ export function liftFrame(r) {
   };
 }
 
-// The honeycomb a wall game unfolds through: hex tiles covering the wall,
-// centred on the opened portal. Each tile is a stencil mask (WINDOW_REF)
-// the running game is drawn through, hinged on its side towards the
-// portal: closed, it stands folded up out of the glass; opening, it swings
-// down flat, so the game unfolds outwards tile by tile. Each tile has a
-// neon rim in the game's colour that flashes as it lands.
-// The masks only write on the glass (where the low stencil bits are set),
-// and the rims only draw on the glass, so nothing spills past the wall.
-export function honeycomb(width, height, cx, cy, rT, color) {
-  const tiles = [], dx = 1.5 * rT, dy = Math.sqrt(3) * rT;
-  const i0 = Math.floor((-width / 2 - rT - cx) / dx), i1 = Math.ceil((width / 2 + rT - cx) / dx);
-  for (let i = i0; i <= i1; i++) {
-    const x = cx + i * dx, off = (i & 1) ? dy / 2 : 0;
-    if (Math.abs(x) > width / 2 + rT) continue;
-    const j0 = Math.floor((-height / 2 - rT - cy - off) / dy), j1 = Math.ceil((height / 2 + rT - cy - off) / dy);
-    for (let j = j0; j <= j1; j++) {
-      const y = cy + off + j * dy;
-      if (Math.abs(y) > height / 2 + rT) continue;
-      const d = Math.hypot(x - cx, y - cy);
-      tiles.push({ x, y, d, ux: d > 1e-6 ? (x - cx) / d : 1, uy: d > 1e-6 ? (y - cy) / d : 0, e: 0 });
-    }
-  }
-  const n = tiles.length, group = new Group();
-  const masks = new InstancedMesh(new ShapeGeometry(hexShape(rT * 1.025), 6), new MeshBasicMaterial({
-    colorWrite: false, depthWrite: false, depthTest: false,
-    stencilWrite: true, stencilRef: WINDOW_REF, stencilFunc: LessStencilFunc, stencilFuncMask: BEHIND,
-    stencilFail: KeepStencilOp, stencilZFail: ReplaceStencilOp, stencilZPass: ReplaceStencilOp,
-  }), n);
-  masks.renderOrder = -90;
-  const pts = hexPoints(rT * .985);
-  const rimGeo = joinStrips([strip(pts, [-.007, 0, .007], [0, .6, 0], 0xffffff), strip(pts, [-.0013, .0013], [1, 1], 0xffffff)]);
-  const rims = stencil(new InstancedMesh(rimGeo, lineMat(true), n), 0, NotEqualStencilFunc);
-  rims.renderOrder = 10; rims.position.z = .004;
-  masks.frustumCulled = rims.frustumCulled = false;
-  const zero = new Matrix4().makeScale(0, 0, 0), black = new Color(0);
-  for (let i = 0; i < n; i++) { masks.setMatrixAt(i, zero); rims.setMatrixAt(i, zero); rims.setColorAt(i, black); }
-  group.add(masks, rims);
-  const m = new Matrix4(), t = new Matrix4(), axis = new Vector3(), c = new Color(color), lit = new Color(0xffffff).lerp(c, .85), tmp = new Color();
-  const apothem = rT * Math.sqrt(3) / 2;
-  return {
-    group, tiles, dmax: tiles.reduce((a, q) => Math.max(a, q.d), 0),
-    // e: 0 folded up (hidden) .. 1 flat open (may overshoot a little);
-    // rim: brightness of its neon edge.
-    set(i, e, rim) {
-      const q = tiles[i]; q.e = e;
-      if (e <= .001) { masks.setMatrixAt(i, zero); rims.setMatrixAt(i, zero); return; }
-      if (q.d < 1e-6) m.makeTranslation(q.x, q.y, 0).multiply(t.makeScale(e, e, 1));
-      else {
-        // Hinge on the inner edge; folded, the tile stands out towards you
-        // and leans back over the portal.
-        m.makeRotationAxis(axis.set(-q.uy, q.ux, 0), -(1 - e) * 1.75);
-        m.multiply(t.makeTranslation(q.ux * apothem, q.uy * apothem, 0));
-        m.premultiply(t.makeTranslation(q.x - q.ux * apothem, q.y - q.uy * apothem, 0));
-      }
-      masks.setMatrixAt(i, m); rims.setMatrixAt(i, m);
-      rims.setColorAt(i, tmp.copy(lit).multiplyScalar(Math.max(0, rim)));
-    },
-    commit() { masks.instanceMatrix.needsUpdate = true; rims.instanceMatrix.needsUpdate = true; if (rims.instanceColor) rims.instanceColor.needsUpdate = true; },
-  };
-}
-
-
 // ---------- kept from the pod wall ----------
 // Thin glowing rounded-rectangle line round the wall the adult set (Kas:
 // "crisp, straight lines, it pops out really nicely").
@@ -656,6 +594,8 @@ export function wallOutline(width, height) {
   const line = new Mesh(ring(width, height, w, cr), new MeshBasicMaterial({ color: 0xe9f4ff, transparent: true, opacity: .55, depthWrite: false, toneMapped: false }));
   const halo = new Mesh(ring(width + .03, height + .03, .03, cr + .015), new MeshBasicMaterial({ color: 0x9fd0ff, transparent: true, opacity: .12, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
   halo.position.z = -.001;
+  // drawn over a wall game's picture (0.19: the border stays lit while it plays)
+  for (const m of [line, halo]) { m.material.depthTest = false; m.renderOrder = 20; }
   const g = new Group(); g.add(halo, line); g.position.z = .004;
   return { group: g, line, halo };
 }

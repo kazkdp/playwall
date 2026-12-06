@@ -1,22 +1,24 @@
 // What the locked wall does: the glass wall (Kas, 2026-12-04). The wall the
-// adult set is a pane of light smoked glass holding back a storm of worlds
-// (glass-wall.js, storm.js). A large hex reactor sits
-// in the middle; each game is a neon hex portal in the glass that looks into
-// that game's little world behind the glass; continuous neon conduits wire
-// every portal into the reactor. Visuals: glass-wall.js.
+// adult set is a pane of clear glass holding back a storm of worlds
+// (glass-wall.js, storm.js). A large hex reactor sits in the middle; each
+// game is a neon hex portal in the glass, stepping back in rings of its
+// accent colour, that looks into that game's little world behind the glass.
+// Visuals: glass-wall.js.
 // Choosing: a portal you reach for glows in its game's colour and its world
 // rises to meet your finger.
 // Opening a game (0.14, one motion of about 2 s; Kas found the 0.12 launch
 // "layered and fake" and wants the wall to feel alive and the games
 // connected): the portal dips under your finger and takes its game's
-// colour; the reactor beats and sends the energy down the conduits to it;
-// every other world is pulled across the glass into it (each lands with a
+// colour; the reactor beats; every other world is pulled across the glass into it (each lands with a
 // spark and a note); the portal lifts out of the glass towards you as a
 // glowing hex box, its world surging up to the front; then it pops and the
-// game unfolds across the wall from it as a honeycomb of hex tiles swinging
-// open. Going home folds the tiles back into the portal, the box sinks into
-// the glass, the other worlds spring back out to their places and the
-// reactor beats again.
+// game unfolds across the wall from it (0.19 Portal Unfold: a neon loop
+// morphs from the hex out to the wall's border, its pieces spilling out of
+// the portal). Going home (Vacuum Collapse) sucks every piece back into the
+// portal as the loop shrinks back into the hex; the other worlds spring
+// back out to their places and the reactor beats again. Tool games (an
+// item-launch) wait between the lift and the pop for the tool, with a
+// stream of orbs feeding the core (orb-stream.js).
 // Room games (a game with room: true) do not use the wall window: the glass
 // fades away, only their portal stays open, and the game builds whatever it
 // needs in the room (creatures coming out of the portal, a jar). See
@@ -34,7 +36,7 @@
 // is an IWSDK OneHandGrabbable proxy. Games read fingertips from the SDK's
 // own XROrigin.indexTipSpaces, converted into wall coordinates here; the eye
 // is the SDK's XROrigin.head.
-// Custom on purpose: the portals and the honeycomb are stencil masks
+// Custom on purpose: the portals and the unfold window are stencil masks
 // (three.js material stencil settings, enabled by world.render.stencil in
 // iwsdk.config.json); the SDK has no reveal or portal component.
 import {
@@ -43,16 +45,17 @@ import {
   EqualStencilFunc, KeepStencilOp,
   SceneUnderstandingSystem, XRMesh, Box3, ContactShadow,
 } from '@iwsdk/core';
-import { glassPane, reactor, portal, emptySlot, chargePath, neonHex, liftFrame, honeycomb, wallOutline, pullRing, stencil, NEON, NEON_GLOW, PORTAL_REF, REACTOR_REF, WINDOW_REF } from './glass-wall.js';
+import { glassPane, reactor, portal, emptySlot, chargePath, neonHex, liftFrame, wallOutline, pullRing, stencil, NEON, NEON_GLOW, PORTAL_REF, REACTOR_REF, WINDOW_REF } from './glass-wall.js';
 import { toolModel, wearGlove } from './tools.js';
 import { createLeaks, leakFor, WHIZ } from './leaks.js';
-import { createUnrest, blackHole } from './unrest.js';
+import { createUnrest } from './unrest.js';
+import { createUnfold } from './portal-unfold.js';
 import { createStorm } from './storm.js';
 import { createOrbStream } from './orb-stream.js';
 import { handShape } from './hand-shape.js';
 import { Wall } from '../wall/wall-state.js';
 import { glassLayout, ringSocket } from '../wall/hex-layout.js';
-import { createFx, disposeTree, sfx, clamp01, easeOutBack, PENTA, rand } from '../games/kit.js';
+import { createFx, disposeTree, sfx, clamp01, easeOutBack, PENTA, rand, animateVacuumOut, tickSpills, clearSpills } from '../games/kit.js';
 import { GAMES } from '../games/index.js';
 
 const FACE_Z = .018;          // where games are drawn, just in front of the glass
@@ -68,8 +71,15 @@ const SHADE = .55; // dark band under the tubes on the smoked glass
 const LIFT = .09;                 // how far the chosen portal comes out of the glass (m)
 const LIFT_AT = .5, LIFT_T = .45; // when it starts to come out, and for how long
 const POP = 1.0;                  // it pops and the game starts to unfold
-const FILL_T = .55, TILE_T = .34; // the honeycomb reaches the far corner FILL_T after the pop; one tile swings open in TILE_T
-const CLOSE_T = .4, TILE_C = .22; // going home: the fold-back wave, and one tile folding up
+// Portal Unfold (0.19, portal-unfold.js): at the pop a neon loop morphs from
+// the portal's hex out to the wall's border in UNFOLD_T s and the wall game
+// is revealed inside it, its pieces spilling out of the portal (kit.js
+// animateSpillIn, in games that use it).
+const UNFOLD_T = .48;
+// Going home, the Vacuum Collapse: every piece of the game is sucked back
+// into its portal and the loop shrinks back into the hex in COLLAPSE s; then
+// the other worlds spring back. FOLDED: the return clock at that moment.
+const COLLAPSE = .5, FOLDED = .62;
 const NEON_C = new Color(NEON), GLOW_C = new Color(NEON_GLOW);
 // 0.19 hub redesign: every portal's neon always carries a little of its
 // game's accent colour (BASE_TINT); the frame and the core take the chosen
@@ -98,10 +108,6 @@ const LEAK_MAX = 5;                             // most out at once (and only on
 const SURGE_GAP = [4.5, 8.5], SURGE_UP = .6, SURGE_DOWN = 1.8;
 const TENSE = 1.3, BEAT_GAP = [2.2, 3.8], BEAT_TENSE = .85, KNOCK_FIRST = [4, 7], KNOCK_GAP = [9, 16];
 const STAMPEDE_PRE = 4, STAMPEDE = 11;
-// Going home (round 2): a black hole opens where the game came out (it
-// starts to open as you pull the cord) and swirls the whole game into it in
-// VORTEX s, then snaps shut and the glass wobbles like jelly.
-const VORTEX = .85;
 // The tool well (Kas, 2026-12-04): a game with `tool` waits after its box
 // has lifted (TOOL_AT) until the tool is on a hand. If nobody reaches into
 // the core for TOOL_WAIT s the tool floats out to meet you; after TOOL_GIVE
@@ -133,7 +139,7 @@ export class PlaySystem extends createSystem({
     this.conduits = [];       // the neon wiring, one per portal (see glassLayout wires)
     this.paths = [];          // per portal: the energy wave's way from the reactor
     this.wave = null;         // the launch's energy wave {P, lineT, wrapT, room}
-    this.comb = null;         // the honeycomb a wall game unfolds through
+    this.unfoldFx = createUnfold(this.root); // the neon loop and window a wall game unfolds through
     this.lift = null;         // the glowing box edges of the lifted portal
     this.others = []; this.dmax = 1; // what gets pulled into the opened portal
     this.empties = [];        // empty glass-wire slots
@@ -169,13 +175,12 @@ export class PlaySystem extends createSystem({
       outlines: this.empties.map(o => o.root.getWorldPosition(new Vector3()).toArray()),
       reactor: this.reactor ? { position: this.reactor.group.getWorldPosition(new Vector3()).toArray(), r: this.reactor.cell.r, k: this.reactor.k } : null,
       ring: { position: this.ring.proxy.position.toArray(), visible: this.ring.parts.group.visible, pull: this.ring.pull, grabbed: this.ring.entity.hasComponent(Grabbed) },
-      comb: this.comb ? { tiles: this.comb.tiles.length, open: this.comb.tiles.filter(q => q.e > .99).length } : null,
+      unfold: this.unfoldFx.group.visible ? +(this.unfoldK ?? 0).toFixed(2) : null,
       lifted: this.launch && this.phase !== 'menu' ? this.launch.lz ?? 0 : 0,
       orbs: this.orbs?.points.visible ?? false, accent: this.accentK ?? 0,
       tool: this.toolSt ? { phase: this.toolSt.phase, t: this.toolSt.T, position: this.toolSt.m?.group.getWorldPosition(new Vector3()).toArray() ?? null } : null,
       worn: this.worn ? { kind: this.worn.kind, side: this.worn.side, glove: !!this.worn.glove, k: this.worn.k } : null,
       boops: this.boops, state: this.current?.inst?.state ?? null, touches: this.touches, hands: this.hands,
-      hole: this.hole ? { visible: this.hole.group.visible, k: this.holeK ?? 0 } : null, vortex: this.vortex ? { kids: this.vortex.kids.length, snapped: !!this.vortex.snapped } : null,
       unrest: { cracks: this.unrest.cracks, faces: this.unrest.faces, shards: this.unrest.shards, tense: this.tense ? this.portals[this.tense.i]?.game.id : null, shake: this.shakeA },
     });
     // Dev only: world position of the first thing to hit in the running game.
@@ -248,7 +253,7 @@ export class PlaySystem extends createSystem({
   }
 
 
-  // Draw (or stop drawing) everything in a game only inside the honeycomb.
+  // Draw (or stop drawing) everything in a game only inside the unfold window.
   clipToWindow(group, on) {
     group.traverse(o => {
       for (const m of [].concat(o.material || [])) {
@@ -378,7 +383,7 @@ export class PlaySystem extends createSystem({
     // the far ones taking longer.
     this.setPull(p);
     for (const o of this.others) { o.go = .06 + .14 * Math.random(); o.dur = .3 + .28 * o.d / this.dmax; o.u = 0; }
-    p.mask.renderOrder = -85; // drawn over the honeycomb while it is lifted
+    p.mask.renderOrder = -85; // drawn over the unfold window while it is lifted
     this.lift = liftFrame(p.cell.r); this.lift.group.position.set(p.cell.x, p.cell.y, 0); this.root.add(this.lift.group);
     // A tick and a soft double thump for the press and the heartbeat, a rush
     // as the worlds pull in (each lands with a note, see arrive), a swell as
@@ -390,7 +395,7 @@ export class PlaySystem extends createSystem({
     sfx.noise({ type: 'bandpass', at: LIFT_AT, f: 500, f2: 2600, a: .35, d: LIFT_T, peak: .03, q: 3 });
     sfx.tone({ type: 'sine', at: POP, f: 330, f2: 82, d: .3, peak: .1 });
     [523.25, 659.25, 783.99].forEach((f, k) => sfx.tone({ type: 'triangle', at: POP + k * .05, f, d: .35, peak: .07 }));
-    if (!room) sfx.noise({ type: 'highpass', at: POP + .05, f: 3000, f2: 7000, a: .1, d: FILL_T + .2, peak: .018 });
+    if (!room) sfx.noise({ type: 'highpass', at: POP + .05, f: 3000, f2: 7000, a: .1, d: UNFOLD_T + .2, peak: .018 });
   }
   // A stampede: n toys out of portal p between `from` and `to` s from now,
   // mostly paper planes and the world's own toys, at most two big ones.
@@ -425,37 +430,15 @@ export class PlaySystem extends createSystem({
     this.fx.burst(new Vector3(L.cell.x, L.cell.y, .02), { n: 5, colors: [o.game.color, 0xffffff], tex: 'dot', speed: .12, grav: 0, life: .4, size: .007 });
     sfx.tone({ type: 'triangle', f: PENTA[Math.min(PENTA.length - 1, this.arrived - 1)], d: .1, peak: .022 });
   }
-  // Remove the launch's own pieces: the honeycomb and the box edges.
-  dropComb() {
-    if (!this.comb) return;
-    this.stage.remove(this.comb.group); this.comb.group.traverse(o => o.isInstancedMesh && o.dispose()); disposeTree(this.comb.group); this.comb = null;
-  }
-  dropHole() { if (this.hole) { this.hole.dispose(); this.hole = null; } this.vortex = null; }
+  // Remove the launch's own pieces: the unfold loop and the box edges.
   clearLaunch() {
-    this.dropComb();
+    this.unfoldFx.hide();
     if (this.lift) { this.root.remove(this.lift.group); disposeTree(this.lift.group); this.lift = null; }
   }
-  // The honeycomb over the wall, centred on the opened portal.
-  makeComb(width, height) {
-    const L = this.launch;
-    this.dropComb();
-    this.comb = honeycomb(width, height, L.cell.x, L.cell.y, Math.min(.1, Math.max(.06, L.cell.r * .75)), L.game.color);
-    this.stage.add(this.comb.group);
-  }
-  // Tiles swing open outwards from the portal (or fold back in towards it
-  // when going home); tt: time since the wave started. True when it is done.
-  unfold(tt, closing) {
-    const C = this.comb, speed = Math.max(1.2, C.dmax / (closing ? CLOSE_T : FILL_T)), T = closing ? TILE_C : TILE_T;
-    C.tiles.forEach((q, i) => {
-      const s = (tt - (closing ? C.dmax - q.d : q.d) / speed) / T;
-      const e = closing ? 1 - smooth(s) : s <= 0 ? 0 : easeOutBack(s);
-      // The rim flashes as a tile lands (or as it starts to fold up), so a
-      // thin band of light runs across the wall with the wave.
-      const rim = .7 * (closing ? bump(s, .2, .3) : bump(s, .4, .35));
-      C.set(i, e, rim);
-    });
-    C.commit();
-    return tt > C.dmax / speed + T + .05;
+  // The loop and window at k (0 hex .. 1 the wall's border); a: line brightness.
+  setUnfold(k, a, win = true) {
+    this.unfoldK = k;
+    this.unfoldFx.set(k, a, this.launch?.accent ?? NEON_GLOW, win);
   }
   // The launch is over: the game has the wall (or the room).
   toPlaying() {
@@ -467,7 +450,7 @@ export class PlaySystem extends createSystem({
   }
   // Back in the hub; the wall's heart beats at once.
   toMenu() {
-    this.clearLaunch(); this.dropToolShow(); this.dropHole();
+    this.clearLaunch(); this.dropToolShow(); clearSpills();
     for (const p of this.portals) p.mask.renderOrder = -100;
     if (this.wave) this.wave.P.group.visible = false;
     this.wave = null; this.phase = 'menu'; this.phaseT = 0; this.idleT = 1e3; this.leakT = LEAK_FIRST;
@@ -481,13 +464,16 @@ export class PlaySystem extends createSystem({
     const group = new Group(); this.stage.add(group);
     const fx = createFx(group), c = this.launch?.cell;
     const room = def.room && c ? { portal: { x: c.x, y: c.y, r: c.r }, glassZ: -FACE_Z } : undefined;
+    // origin: the portal it opened from, in the group's coordinates (just in
+    // front of the glass), for kit.animateSpillIn
+    const origin = c ? { x: c.x, y: c.y, z: 0 } : { x: 0, y: 0, z: 0 };
     // head: the SDK's player head (an Object3D); listener(): the SDK's AudioListener on it, or null
     const head = this.player?.head ?? null, listener = () => this.player?.head?.children.find(o => o.type === 'AudioListener') ?? null;
     if (room) room.furniture = () => this.furniture();
     // tool: {kind, side} when the player took this game's tool from the reactor
     const tool = this.worn && !this.worn.off ? { kind: this.worn.kind, side: this.worn.side } : undefined;
     // world: the SDK world, for games that make their own ECS entities (Throw!'s physics balls; the game disposes them)
-    const inst = def.module.create({ PW: width, PH: height, group, fx, room, head, listener, tool, world: this.world });
+    const inst = def.module.create({ PW: width, PH: height, group, fx, room, head, listener, tool, world: this.world, origin });
     this.current = { def, group, fx, inst, w: width, h: height, room: !!room };
   }
   // Real furniture from the SDK's scene understanding (Quest's room setup), as
@@ -520,20 +506,17 @@ export class PlaySystem extends createSystem({
     this.stage.remove(this.current.group); disposeTree(this.current.group);
     this.current = null;
   }
-  // Going home: the reverse of the launch. A room game has no honeycomb to
-  // fold back, so its clock starts later.
+  // Going home: the reverse of the launch (the Vacuum Collapse).
   goHome() {
-    const L = this.launch, room = !!this.current?.room, skip = room ? CLOSE_T + TILE_C : 0;
-    this.phase = 'return'; this.phaseT = skip - VORTEX; this.popDone = false; this.outN = 0;
-    // The black hole: everything the game drew is swirled into it (each
-    // piece of the game remembered as it was; the game no longer runs).
-    if (L) {
-      if (!this.hole) { this.hole = blackHole(L.cell.r, L.game.color); this.root.add(this.hole.group); }
-      this.hole.group.position.set(L.cell.x, L.cell.y, FACE_Z + .01);
-      const piv = new Vector3(L.cell.x, L.cell.y, room ? -FACE_Z : 0);
-      const kids = (this.current?.group.children ?? []).map(c => ({ c, p: c.position.clone().sub(piv), r: c.rotation.z, s: c.scale.clone() }));
-      const dmax = Math.max(.05, ...kids.map(k => k.p.length()));
-      this.vortex = { piv, kids, dmax, k0: this.holeK ?? 0, spin: 0 };
+    const L = this.launch, cur = this.current, room = !!cur?.room;
+    this.phase = 'return'; this.phaseT = -COLLAPSE; this.popDone = false; this.outN = 0;
+    // The Vacuum Collapse: every piece the game drew is sucked into the
+    // portal it came out of (the game no longer runs); a wall game's loop
+    // shrinks back into the hex at the same time.
+    if (L && cur) {
+      clearSpills();
+      animateVacuumOut(cur.group.children.slice(), { x: L.cell.x, y: L.cell.y, z: room ? -FACE_Z : 0 });
+      if (!room) { this.unfoldFx.begin(L.cell, this.wallW, this.wallH); this.setUnfold(1, 1); }
     }
     if (this.worn) this.worn.off = true; // the glove rolls off
     if (this.wave) this.wave.P.group.visible = false;
@@ -541,19 +524,14 @@ export class PlaySystem extends createSystem({
       this.setPull(L);
       for (const o of this.others) { o.back = .85 + .3 * o.d / this.dmax + .05 * Math.random(); o.out = false; }
       L.mask.renderOrder = -85;
-      this.clearLaunch();
-      if (!room) {
-        this.lift = liftFrame(L.cell.r); this.lift.group.position.set(L.cell.x, L.cell.y, 0); this.root.add(this.lift.group);
-        if (this.current) { this.makeComb(this.wallW, this.wallH); this.unfold(1e3, false); }
-      }
+      if (this.lift) { this.root.remove(this.lift.group); disposeTree(this.lift.group); this.lift = null; }
     }
-    const at = x => Math.max(0, x - skip) + VORTEX;
-    // a deep falling rush as it swirls in, a rumble, then the snap
-    sfx.noise({ type: 'bandpass', f: 3200, f2: 160, a: .25, d: VORTEX, peak: .07, q: 1.2 });
-    sfx.tone({ type: 'sine', f: 70, f2: 38, a: .3, d: VORTEX, peak: .1 });
-    sfx.tone({ type: 'sine', at: VORTEX - .02, f: 140, f2: 40, d: .25, peak: .16 });
-    sfx.noise({ type: 'lowpass', at: VORTEX - .02, f: 1400, d: .15, peak: .1 });
-    if (!room) sfx.tone({ type: 'triangle', at: VORTEX + CLOSE_T + TILE_C, f: 783.99, d: .1, peak: .09 });
+    const at = x => Math.max(0, x - FOLDED) + COLLAPSE;
+    // a falling suck as it all goes in, then a soft thump as the portal shuts
+    sfx.noise({ type: 'bandpass', f: 2600, f2: 220, a: .3, d: COLLAPSE, peak: .06, q: 1.4 });
+    sfx.tone({ type: 'sine', f: 520, f2: 90, a: .35, d: COLLAPSE, peak: .05 });
+    sfx.tone({ type: 'sine', at: COLLAPSE - .02, f: 150, f2: 55, d: .22, peak: .12 });
+    sfx.tone({ type: 'triangle', at: COLLAPSE, f: 783.99, d: .1, peak: .07 });
     sfx.tone({ type: 'sine', at: at(.7), f: 392, f2: 196, d: .45, peak: .05 });
     sfx.tone({ type: 'sine', at: at(1.45), f: 110, f2: 55, d: .3, peak: .08 });
   }
@@ -583,6 +561,7 @@ export class PlaySystem extends createSystem({
     // The orb stream feeds the core while an item-launch game waits for its tool.
     const feeding = this.phase === 'launch' && L?.game.tool && !this.toolGo && this.phaseT > .25 && this.toolSt?.phase !== 'worn';
     this.orbs.update(dt, !!feeding, L?.cell ?? R.cell, R.cell, L?.accent ?? NEON_GLOW);
+    tickSpills(dt);           // pieces spilling out of / sucked into a portal
     this.drawHub(dt);
     this.fx.update(dt);
   }
@@ -611,7 +590,7 @@ export class PlaySystem extends createSystem({
     }
     // 3. The push out: the portal lifts out of the glass as a glowing hex
     // box, its world surging up to the front. Then it pops: a wall game's
-    // box folds away into the honeycomb; a room game's settles back into
+    // box sinks as the loop unfolds; a room game's settles back into
     // the glass as the room portal while the glass clears away.
     const up = easeOutBack((t - LIFT_AT) / LIFT_T);
     const lift = t < POP ? (t < LIFT_AT ? 0 : up) : 1 - smooth((t - POP) / (W.room ? .4 : .25));
@@ -635,7 +614,7 @@ export class PlaySystem extends createSystem({
       this.unrest.shatter(cx, cy, L.game.color, { n: 28, power: 1.4, r: L.cell.r * .7 });
       sfx.noise({ type: 'bandpass', f: 300, f2: 2800, a: .05, d: .9, peak: .07, q: .8 });
       sfx.noise({ type: 'highpass', at: .15, f: 2000, f2: 6000, a: .1, d: .6, peak: .03 });
-      if (!W.room) this.makeComb(width, height);
+      if (!W.room) { this.unfoldFx.begin(L.cell, width, height); this.setUnfold(0, 1.2); }
     }
     if (W.room) {
       this.glass.setFade(1 - smooth((t - POP) / .6));
@@ -645,10 +624,13 @@ export class PlaySystem extends createSystem({
       if (this.current) { this.current.fx.update(dt); this.current.inst.update(dt, this.time, [], []); }
       if (t > POP + .7 && this.current) this.toPlaying();
     } else {
-      // 4. The unfold: the game is drawn only inside the opened tiles.
+      // 4. The unfold: the game is drawn only inside the growing loop.
       if (!this.current && t > POP - .05 && L.game.module) this.createGame(L.game, width, height);
       if (this.current) { this.clipToWindow(this.current.group, true); this.current.fx.update(dt); this.current.inst.update(dt, this.time, [], []); }
-      if (this.comb && this.unfold(t - POP, false) && this.current) this.toPlaying();
+      // the loop races out to the border (ease-out), brightest as it lands
+      const u = clamp01((t - POP) / UNFOLD_T);
+      if (this.popDone) this.setUnfold(1 - Math.pow(1 - u, 3), 1.2 + .6 * bump(u, 1, .25));
+      if (this.popDone && u >= 1 && t > POP + UNFOLD_T + .05 && this.current) this.toPlaying();
     }
   }
   // The tool well: the chosen game's tool floats up in the reactor's core,
@@ -741,30 +723,33 @@ export class PlaySystem extends createSystem({
   animateReturn(t, dt) {
     const L = this.launch, R = this.reactor, room = !!this.wave?.room;
     if (!L) { this.toMenu(); return; }
-    const skip = room ? CLOSE_T + TILE_C : 0;
-    if (t < skip) { this.animateVortex((t - skip + VORTEX) / VORTEX, dt); return; }
-    else if (this.vortex) this.animateVortex(1, dt);
-    const cx = L.cell.x, cy = L.cell.y, folded = CLOSE_T + TILE_C;
-    // 1. A wall game folds back into its portal, tile by tile.
-    if (this.current && !this.current.room) {
-      this.clipToWindow(this.current.group, true); this.current.fx.update(dt);
-      if (this.comb) this.unfold(t, true);
+    const cx = L.cell.x, cy = L.cell.y;
+    // 1. The collapse (t < 0): the pieces fly in (kit tickSpills), the loop
+    // shrinks from the border back to the hex, faster and faster.
+    if (t < 0) {
+      const u = clamp01((t + COLLAPSE) / COLLAPSE);
+      if (this.current) { if (!this.current.room) this.clipToWindow(this.current.group, true); this.current.fx.update(dt); }
+      if (!room) this.setUnfold(1 - u * u * (3 - 2 * u), 1 + .5 * u);
+      else this.glass.setFade(0);
+      L.px = cx; L.py = cy; L.k = room ? 1 : 0; L.lz = 0; L.rs = 1; L.tint = 1; L.tintC = L.color; L.zoom = 1;
+      L.flare = .8 * u * u;
+      return;
     }
-    if (!this.popDone && t >= folded) {
-      this.popDone = true; this.endGame(); this.dropComb();
+    if (!this.popDone) {
+      // It shuts: the game is gone, the portal flashes and rings.
+      this.popDone = true; this.endGame(); clearSpills(); this.unfoldFx.hide();
       if (L.inside) L.inside.visible = true;
+      this.phaseT = t = FOLDED;
       this.fx.burst(new Vector3(cx, cy, .04), { n: 14, colors: [L.game.color, 0xffffff], tex: 'dot', speed: .22, grav: .03, life: .55, size: .008 });
+      this.thump(cx, cy, 1); this.jelly = .6; this.jellyT = 0;
+      for (const [r1, life, col] of [[.2, .45, 0xffffff], [.45, .6, L.accent]]) this.ripple(cx, cy, L.cell.r, r1 + L.cell.r, col, life);
     }
-    // 2. The box rises as the last tiles fold into it, then sinks back into
-    // the glass, and the portal's colour fades back to neon.
-    const down = smooth((t - .7) / .4), lift = room || this.vortex?.snapped ? 0 : smooth((t - .3) / .3) * (1 - down);
-    L.px = cx; L.py = cy; L.k = room ? 1 : smooth((t - .3) / .2);
-    L.lz = LIFT * lift; L.rs = 1 + .12 * lift;
+    // 2. The portal is back in the glass; its colour fades back to neon.
+    L.px = cx; L.py = cy; L.k = 1; L.lz = 0; L.rs = 1;
     L.zoom = 1 - smooth((t - .7) / .45);
     L.tint = 1 - smooth((t - 1.2) / .5); L.tintC = L.color;
-    L.flare = .8 * bump(t, folded, .2);
-    this.lift?.set(LIFT * lift, L.cell.r * L.rs, L.color, room ? 0 : smooth((t - .3) / .2) * (1 - down));
-    if (room) this.glass.setFade(smooth((t - folded) / .6));
+    L.flare = .8 * bump(t, FOLDED, .2);
+    if (room) this.glass.setFade(smooth((t - FOLDED) / .6));
     // 3. The other worlds spring back out to their places.
     let end = 1.5;
     for (const o of this.others) {
@@ -775,47 +760,9 @@ export class PlaySystem extends createSystem({
       if (v > 0 && !o.out) { o.out = true; if (o.game) sfx.tone({ type: 'triangle', f: PENTA[Math.max(0, PENTA.length - 1 - this.outN++)], d: .08, peak: .018 }); }
       end = Math.max(end, o.back + .55);
     }
-    // 4. The wiring and the reactor come back; the heart beats as the hub opens.
-    this.conduits.forEach(c => { c.k = smooth((t - 1.0) / .4); });
+    // 4. The reactor comes back; the heart beats as the hub opens.
     R.k = smooth((t - .85) / .4);
     if (t > end) this.toMenu();
-  }
-
-  // The black hole swallows the game (u 0..1): every piece spirals in to
-  // the hole, the near ones first and fastest, shrinking as it goes; the
-  // hole grows, spins faster and faster, then snaps shut at u = 1 with a
-  // flash, a shockwave and the glass wobbling like jelly.
-  animateVortex(u, dt) {
-    const V = this.vortex, L = this.launch;
-    if (!V) return;
-    if (this.current && !this.current.room) { this.clipToWindow(this.current.group, true); this.current.fx.update(dt); }
-    if (this.comb) this.comb.group.children[1].visible = false; // the tile edges stay hidden: the window just swallows
-    const e = clamp01(u);
-    V.spin += dt * (4 + 26 * e * e);
-    for (const K of V.kids) {
-      const d = K.p.length() / V.dmax;                     // 0 at the hole .. 1 furthest
-      const v = clamp01(e * (1.25 + .9 * (1 - d)) - .15 * d);  // how far this piece is swallowed
-      const f = 1 - v * v * (3 - 2 * v), th = 5.5 * v * v * (1.4 - .6 * d);
-      const c = Math.cos(th), s = Math.sin(th);
-      K.c.position.set(V.piv.x + (K.p.x * c - K.p.y * s) * f, V.piv.y + (K.p.x * s + K.p.y * c) * f, V.piv.z + K.p.z * f);
-      K.c.rotation.z = K.r + th;
-      const sc = Math.max(.001, f * (1 + .25 * Math.sin(Math.PI * v)));
-      K.c.scale.set(K.s.x * sc, K.s.y * sc, K.s.z * sc);
-    }
-    if (u < 1) {
-      const k = Math.max(V.k0, e < .8 ? .35 + .65 * Math.sin(e / .8 * Math.PI / 2) : 1 - (e - .8) / .2 * .95);
-      this.hole?.set(k, V.spin, 0);
-      if (this.current && this.current.room) this.glass.setFade(0);
-    } else if (!V.snapped) {
-      V.snapped = true;
-      this.hole?.set(.05, V.spin, 1); this.holeFlash = 1;
-      this.thump(L.cell.x, L.cell.y, 1.4); this.jelly = 1; this.jellyT = 0;
-      for (const [r1, life, col] of [[.25, .45, 0xffffff], [.5, .65, L.game.color]]) this.ripple(L.cell.x, L.cell.y, .02, r1 + L.cell.r, col, life);
-      if (this.current) for (const K of V.kids) K.c.visible = false;
-      // The game is gone: no tiles to fold back, straight on to the hub.
-      if (!this.current?.room) this.phaseT = Math.max(this.phaseT, CLOSE_T + TILE_C);
-    }
-    if (V.snapped && this.hole) { this.holeFlash = Math.max(0, (this.holeFlash ?? 0) - dt * 4); this.hole.set(0, V.spin, this.holeFlash); }
   }
 
   // Eye level: lean what is behind the glass at (px, py) towards the eye, as
@@ -847,7 +794,7 @@ export class PlaySystem extends createSystem({
     this.shakeA = Math.max(0, this.shakeA - dt * .012);
     const sa = this.shakeA;
     this.art.position.set(sa * (Math.random() * 2 - 1), sa * (Math.random() * 2 - 1), -sa * Math.random());
-    // jelly: after the black hole snaps shut the glass wobbles and settles
+    // jelly: after the portal shuts on the way home the glass wobbles and settles
     this.jelly = Math.max(0, (this.jelly ?? 0) - dt * 1.3); this.jellyT = (this.jellyT ?? 0) + dt;
     const jw = .018 * this.jelly * this.jelly * Math.sin(this.jellyT * 22);
     this.art.scale.set(1 + jw, 1 - jw, 1);
@@ -1187,18 +1134,10 @@ export class PlaySystem extends createSystem({
     const len = Math.max(.001, R.pos.length());
     P.cord.scale.set(1, 1, len); P.cord.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), R.pos.clone().divideScalar(len));
     P.cord.material.emissiveIntensity = 1.4 * stretch;
-    // Pulling the cord already starts to tear a black hole open where the
-    // game came out (it closes again if you let go).
-    const L = this.launch, want = playing && L ? .3 * stretch : 0;
-    this.holeK = (this.holeK ?? 0) + (want - (this.holeK ?? 0)) * Math.min(1, dt * 10);
-    if (playing && L) {
-      if (!this.hole && this.holeK > .005) { this.hole = blackHole(L.cell.r, L.game.color); this.root.add(this.hole.group); this.holeSpin = 0; }
-      if (this.hole) {
-        this.holeSpin = (this.holeSpin ?? 0) + dt * (2 + 10 * stretch);
-        this.hole.group.position.set(L.cell.x, L.cell.y, FACE_Z + .01); this.hole.set(this.holeK, this.holeSpin, 0);
-        if (this.holeK < .004 && want === 0) this.dropHole();
-      }
-    }
+    // Pulling the cord: the wall game's border loop lights up and draws in
+    // a little, as if the portal were already pulling the game back.
+    const L = this.launch;
+    if (playing && L && !this.current?.room) this.setUnfold(1 - .035 * stretch, 1.4 * stretch, false);
   }
 
   update(delta, time) {
