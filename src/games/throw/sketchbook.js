@@ -315,16 +315,46 @@ export function createSketchbook({ PW, PH, group, free }) {
       bg.fillRect(padX + rnd() * (PX - padX * 2), padY + rnd() * (PY - padY * 2), s, s);
     }
 
-    // 4. Faint antique double-ruled ink border inside each page
+    // 4. Faint antique double-ruled ink border + corner flourishes & compass watermark inside each page
     bg.strokeStyle = 'rgba(72, 46, 22, 0.24)';
     bg.lineWidth = 1.6;
     const m = 24;
-    bg.strokeRect(padX + m, padY + m, gx - padX - m * 1.9, PY - (padY + m) * 2);
-    bg.strokeRect(gx + m * 0.9, padY + m, gx - padX - m * 1.9, PY - (padY + m) * 2);
+    const lpX = padX + m, rpX = gx + m * 0.9, pW = gx - padX - m * 1.9, pH = PY - (padY + m) * 2;
+    bg.strokeRect(lpX, padY + m, pW, pH);
+    bg.strokeRect(rpX, padY + m, pW, pH);
     bg.strokeStyle = 'rgba(72, 46, 22, 0.13)';
     bg.lineWidth = 1.0;
-    bg.strokeRect(padX + m + 5, padY + m + 5, gx - padX - m * 1.9 - 10, PY - (padY + m) * 2 - 10);
-    bg.strokeRect(gx + m * 0.9 + 5, padY + m + 5, gx - padX - m * 1.9 - 10, PY - (padY + m) * 2 - 10);
+    bg.strokeRect(lpX + 5, padY + m + 5, pW - 10, pH - 10);
+    bg.strokeRect(rpX + 5, padY + m + 5, pW - 10, pH - 10);
+    // Ornamental corner brackets & tiny diamond finials
+    bg.strokeStyle = 'rgba(72, 46, 22, 0.30)';
+    bg.lineWidth = 1.5;
+    for (const bx of [lpX, rpX]) {
+      for (const [cx, cy, dx, dy] of [
+        [bx, padY + m, 1, 1], [bx + pW, padY + m, -1, 1],
+        [bx, padY + m + pH, 1, -1], [bx + pW, padY + m + pH, -1, -1],
+      ]) {
+        bg.beginPath();
+        bg.moveTo(cx + dx * 2, cy + dy * 18);
+        bg.quadraticCurveTo(cx + dx * 6, cy + dy * 6, cx + dx * 18, cy + dy * 2);
+        bg.stroke();
+        bg.fillStyle = 'rgba(72, 46, 22, 0.28)';
+        bg.beginPath(); bg.arc(cx + dx * 10, cy + dy * 10, 2.2, 0, Math.PI * 2); bg.fill();
+      }
+    }
+    // Ultra-faint compass-rose watermark in the bottom-left parchment corner
+    const wmx = lpX + 64, wmy = padY + m + pH - 64, wmr = 32;
+    bg.save();
+    bg.strokeStyle = 'rgba(72, 46, 22, 0.12)';
+    bg.lineWidth = 1.2;
+    bg.beginPath(); bg.arc(wmx, wmy, wmr, 0, Math.PI * 2); bg.stroke();
+    bg.beginPath(); bg.arc(wmx, wmy, wmr * 0.72, 0, Math.PI * 2); bg.stroke();
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      const r0 = k % 2 ? wmr * 0.65 : wmr * 1.05;
+      bg.beginPath(); bg.moveTo(wmx, wmy); bg.lineTo(wmx + Math.cos(a) * r0, wmy + Math.sin(a) * r0); bg.stroke();
+    }
+    bg.restore();
 
     // 5. Deep curved spine gutter & stitched binding thread
     const gut = bg.createLinearGradient(gx - PX * 0.095, 0, gx + PX * 0.095, 0);
@@ -461,19 +491,26 @@ export function createSketchbook({ PW, PH, group, free }) {
     return best;
   }
 
+  const toRoman = n => {
+    const vals = [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
+    let r = '', x = Math.max(1, Math.floor(n));
+    for (const [v, s] of vals) while (x >= v) { r += s; x -= v; }
+    return r;
+  };
+
   function drawHandwrittenHud() {
     const scale = Math.min(PX / 1024, PY / 600);
-    const padX = 40 * scale, padY = 28 * scale;
+    const padX = 52 * scale, padY = 40 * scale;
     wg.save();
-    wg.fillStyle = 'rgba(62, 54, 48, 0.72)';
-    wg.font = `italic 600 ${Math.round(28 * scale)}px "Comic Sans MS", "Bradley Hand", "Segoe Print", cursive, sans-serif`;
+    wg.fillStyle = 'rgba(54, 34, 16, 0.80)';
+    wg.font = `italic bold ${Math.round(30 * scale)}px Georgia, "Palatino Linotype", serif`;
     wg.textAlign = 'left'; wg.textBaseline = 'top';
-    wg.fillText(`p. ${hud.page}`, padX, padY);
-    wg.strokeStyle = 'rgba(85, 72, 60, 0.35)';
-    wg.lineWidth = 2 * scale;
+    wg.fillText(toRoman(hud.page), padX, padY);
+    wg.strokeStyle = 'rgba(68, 44, 22, 0.38)';
+    wg.lineWidth = 1.8 * scale;
     wg.beginPath();
-    wg.moveTo(padX - 2, padY + 34 * scale);
-    wg.quadraticCurveTo(padX + 34 * scale, padY + 38 * scale, padX + 74 * scale, padY + 33 * scale);
+    wg.moveTo(padX - 4, padY + 34 * scale);
+    wg.quadraticCurveTo(padX + 26 * scale, padY + 37 * scale, padX + 58 * scale, padY + 33 * scale);
     wg.stroke();
 
     const rx = PX - padX;
@@ -524,10 +561,25 @@ export function createSketchbook({ PW, PH, group, free }) {
   function redraw() {
     wg.clearRect(0, 0, PX, PY);
     wg.drawImage(baseCanvas, 0, 0);
+    // Clip watercolour paint splats strictly inside the parchment pages (never onto the dark leather cover!)
+    const padX = Math.round(PX * 0.020), padY = Math.round(PY * 0.026);
     wg.save();
-    wg.globalAlpha = 0.80;
+    wg.beginPath();
+    wg.rect(padX, padY, PX - padX * 2, PY - padY * 2);
+    wg.clip();
+    wg.globalAlpha = 0.60;
     wg.drawImage(splatCanvas, 0, 0);
     wg.restore();
+    // Warm golden illumination border when a spread is completed!
+    if (hud.complete) {
+      wg.save();
+      wg.strokeStyle = 'rgba(255, 214, 96, 0.68)';
+      wg.lineWidth = 10;
+      wg.shadowColor = 'rgba(255, 196, 48, 0.75)';
+      wg.shadowBlur = 22;
+      wg.strokeRect(padX + 16, padY + 16, PX - (padX + 16) * 2, PY - (padY + 16) * 2);
+      wg.restore();
+    }
     const k = PX / PW;
     for (const s of slots) {
       if (s.spillHidden) continue;   // still flying out of the portal (spillIn)
