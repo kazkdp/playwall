@@ -1,43 +1,38 @@
-// Throw! — Open-Sheet Origami Sketchbook & Room-Chase Edition (IWSDK 1.2.0).
-// - Open sketchbook wall filled with multi-size flocks & schools of origami outlines.
-// - Creatures peel off in waves (or immediately when poked on the page!) into pure
-//   matte-white open-sheet folded paper and roam the full 3D depth of the room,
-//   casting soft floor shadows and spatial 3D audio cues so you can chase them!
-// - Crisp, natural palm-release throw (early uncurl velocity trigger, 42 ms palm-center
-//   fit, light 10%-capped graze magnetism — your throw goes where you aim it!) with
-//   a 3D paint droplet wake in flight and zero ball bouncing anywhere.
-// - Lightweight ballistic integration + swept segment hit-testing replaces the 2.1 MB
-//   Havok WASM worker (documented in docs/SDK.md: zero bounce & no physics stacks).
-// - Hitting a creature triggers a big mid-air 3D paint burst, hit-stop swell, acrobatic
-//   knockback tumble as duo-tone species patterns wash over its folds, and a spiraling
-//   paint-trail return to stamppatterned watercolour art onto the sketchbook page!
+// Throw! — Open-Sheet Origami Sketchbook, Glass Paint Capsule & Room-Chase Edition (IWSDK 1.2.0).
+// - The open sketchbook wall shows varied-size creature outlines with thin capture-colour
+//   outlines (Pink, Cyan, Gold; 4 sections on the Hero Long Ribbon Dragon).
+// - Creatures peel off into pure matte-white open-sheet folded paper (with a hairline
+//   matching edge trim) and spread across the full floor-to-ceiling depth of the room.
+// - A See-Through Glass Paint Capsule emerges from the wall and rides on your off-hand
+//   wrist/side. Reach in with your throwing fingertips and pinch/close to pluck a ball:
+//   it vanishes cleanly into your closed hand (leaving a tiny fingertip colour dot) and
+//   reappears flying off your fingertips the instant you throw!
+// - Matching colour (or Rainbow wildcard) triggers a grand 1m mid-air gouache explosion,
+//   duo-tone species pattern takeover, knockback tumble, and corkscrew return to the book.
 import {
-  Group, Mesh, SphereGeometry, MeshStandardMaterial,
+  Group, Mesh, SphereGeometry, MeshStandardMaterial, MeshBasicMaterial,
   Vector3, Quaternion, Matrix4, Color,
   DepthOccludable, DepthSensingSystem,
 } from '@iwsdk/core';
-import { rand, pick, easeOutBack, glowPlane, sfx, createFx, tracker, PENTA, RAINBOW } from '../kit.js';
-import { accentColorFor } from './paper-roster.js';
+import { rand, pick, glowPlane, sfx, createFx, tracker, PENTA, RAINBOW } from '../kit.js';
+import { accentColorFor, CORE_COLORS } from './paper-roster.js';
 import { createSplash } from './splash.js';
 import { createSketchbook } from './sketchbook.js';
 import { createFlyers } from './flyers.js';
+import { createCapsule } from './capsule.js';
 
-const BALL_COLS = [0xff4081, 0x00e5ff, 0xffc400, 0x76ff03, 0xd500f9, 0xff7a1a];
 const BALL_R = 0.034;
-const G = 5.2; // playful ~0.53g ballistic arc so effortless wrist throws carry 3m across the room
+const G = 5.2;
 const MAX_SPEED = 10.5, MIN_THROW = 0.65;
 const FIT_WINDOW = 0.044, PEAK_LOOKBACK = 0.055, SAMPLE_KEEP = 0.11, THROW_BOOST = 1.18;
-const GRIP_ON = 0.54, GRIP_OFF = 0.46;
-const REFILL = 0.38;
 const MAX_FLYING = 14, LIFE = 5.5;
-const PAGE_TIME = 180; // generous 3-minute timer per sketchbook page
+const PAGE_TIME = 180;
 const STREAK_GAP = 4.5;
 const AREA_GIANT = 0.16;
-// Subtle graze-only magnetism (max 10% turn, narrow 8.5 deg cone — player skill drives the throw!)
 const ASSIST_MAX_TURN = 0.10, ASSIST_COS = Math.cos(8.5 * Math.PI / 180), ASSIST_PAD = 0.14;
 
 export default {
-  create({ PW, PH, group, world, head = null, listener = null }) {
+  create({ PW, PH, group, world, room = null, head = null, listener = null }) {
     // ---- frames: wall <-> world ----
     group.updateWorldMatrix(true, false);
     const toWorld = new Matrix4().copy(group.matrixWorld), toWall = toWorld.clone().invert();
@@ -80,7 +75,9 @@ export default {
       return true;
     }
 
-    // ---- open sketchbook wall + wall/air/floor splashes ----
+    const headWall = () => head ? head.getWorldPosition(new Vector3()).applyMatrix4(toWall) : new Vector3(0, 0, 1.25);
+
+    // ---- open sketchbook wall + wall/air/floor splashes + see-through glass capsule ----
     const sketchbook = createSketchbook({ PW, PH, group, free });
     const splash = createSplash({
       parent: free,
@@ -90,6 +87,8 @@ export default {
       inside: sketchbook.inWall,
       floor: () => floorY,
     });
+    const portalOrigin = room?.portal ? new Vector3(room.portal.x, room.portal.y, 0.04) : new Vector3(0, 0, 0.04);
+    const capsule = createCapsule({ parent: free, head: headWall, startPos: portalOrigin });
 
     // ---- page state & generous 3-minute timer ----
     const page = {
@@ -109,21 +108,19 @@ export default {
       streakT: 0,
     };
 
-    const headWall = () => head ? head.getWorldPosition(new Vector3()).applyMatrix4(toWall) : new Vector3(0, 0, 1.25);
     const flyers = createFlyers({
       parent: free, PW, PH, floor: () => floorY, head: headWall, sketchbook,
       world, parentEntity: freeEntity, toWall, listener,
       onReturnTrail: (pos, vel, col, rainbow) => {
         const c = rainbow ? pick(RAINBOW) : (Math.random() < 0.35 ? accentColorFor(col) : col);
-        splash.trailDrop(pos, vel, c, 0.0085, 0.30);
+        splash.trailDrop(pos, vel, c, 0.015, 0.32);
       },
       onReturnLand: slot => {
-        // Creature stamped back onto its sketchbook outline in duo-tone patterned watercolour!
         page.landed++;
-        const mainCol = slot.colors?.[0] ?? 0xff4081;
+        const mainCol = slot.colors?.[0] ?? CORE_COLORS[0];
         const cols = slot.rainbow ? RAINBOW : [mainCol, accentColorFor(mainCol)];
-        fx.ripple(slot.x, slot.y, cols[0], slot.r * 2.4);
-        fx.burst(new Vector3(slot.x, slot.y, 0.03), { n: 16, colors: cols, tex: 'star', speed: 0.48, up: 0.18, grav: 0.4, life: 0.7, size: 0.016, spin: 5 });
+        fx.ripple(slot.x, slot.y, cols[0], slot.r * 2.5);
+        fx.burst(new Vector3(slot.x, slot.y, 0.03), { n: 18, colors: cols, tex: 'star', speed: 0.52, up: 0.18, grav: 0.4, life: 0.72, size: 0.018, spin: 5 });
         sfx.noise({ type: 'lowpass', f: 950, f2: 240, q: 0.9, a: 0.002, d: 0.09, peak: 0.12 });
         sfx.tone({ type: 'triangle', f: PENTA[Math.min(PENTA.length - 1, page.landed % PENTA.length)], d: 0.26, peak: 0.08 });
         if (page.got >= page.total && page.landed >= page.total && !page.complete) {
@@ -167,7 +164,7 @@ export default {
       page.complete = true;
       page.over = true;
       page.overT = 0;
-      page.turnDelay = 2.6; // admire the patterned watercolour spread before turning!
+      page.turnDelay = 2.6;
       sfx.success();
       [0, 2, 4, 7, 9].forEach((i, k) => sfx.tone({ type: 'triangle', f: PENTA[i], at: 0.15 + k * 0.08, d: 0.45, peak: 0.09 }));
       fx.confetti(new Vector3(0, 0.05, 0.12), 54);
@@ -196,7 +193,6 @@ export default {
 
     startPage(1);
 
-    // ---- rising streak chimes & massive hit gratification ----
     function playHitTone(extraBoost = 0) {
       page.streak++;
       page.streakT = 0;
@@ -209,19 +205,25 @@ export default {
     function applyHit(hit, ball, vLocal, contactPos) {
       const col = paintOf(ball);
       const res = flyers.paint(hit, col, ball.rainbow, vLocal, contactPos);
+      if (!res.matched) {
+        // Wrong colour: harmless playful puff + funny creature wiggle (no harsh penalty)
+        splash.wrongPuff(res.pos, col);
+        return;
+      }
+
       const acc = accentColorFor(col);
       const burstCols = ball.rainbow ? RAINBOW : [col, acc, 0xffffff];
-      // Big 3D paint droplet crown + shockwave ring + star burst!
+      // Grand 1 m mid-air gouache explosion + fluttering paper confetti!
       splash.airSplash(res.pos, vLocal, col, {
         rainbow: ball.rainbow,
-        big: ball.kind === 'giant' ? 1.55 : (res.dragon ? 1.25 : 1.0),
+        big: ball.kind === 'giant' ? 1.45 : (res.dragon ? 1.25 : 1.0),
       });
-      fx.burst(res.pos, { n: res.dragon ? 18 : 14, colors: burstCols, tex: 'star', speed: 0.82, grav: 1.4, life: 0.55, size: 0.022, spin: 6 });
+      fx.burst(res.pos, { n: res.dragon ? 22 : 16, colors: burstCols, tex: 'square', speed: 1.15, up: 0.25, grav: 1.3, life: 0.72, size: 0.024, spin: 7 });
 
-      // Layered wet paint pop + crisp cardstock snap + warm bass punch
-      sfx.noise({ type: 'lowpass', f: 1150, f2: 140, q: 1.1, a: 0.001, d: 0.17, peak: 0.46 });
-      sfx.noise({ type: 'bandpass', f: 3200, f2: 1050, q: 1.5, a: 0.002, d: 0.13, peak: 0.18, at: 0.012 });
-      sfx.tone({ type: 'sine', f: res.dragon ? 150 : 195, f2: 68, a: 0.002, d: 0.15, peak: 0.16 });
+      // Punchy wet slap + paper crunch + bass thump
+      sfx.noise({ type: 'lowpass', f: 1150, f2: 130, q: 1.1, a: 0.001, d: 0.19, peak: 0.48 });
+      sfx.noise({ type: 'bandpass', f: 3200, f2: 1050, q: 1.5, a: 0.002, d: 0.14, peak: 0.20, at: 0.012 });
+      sfx.tone({ type: 'sine', f: res.dragon ? 145 : 190, f2: 65, a: 0.002, d: 0.16, peak: 0.17 });
 
       if (res.dragon) {
         if (res.newlyPainted) playHitTone(res.sectionsHit);
@@ -238,31 +240,35 @@ export default {
       }
     }
 
-    // ---- balls (custom ballistic integration, zero Havok overhead, zero bouncing!) ----
+    // ---- balls (vanish in closed hand, reappear at fingertips on throw!) ----
     const ballGeo = new SphereGeometry(BALL_R, 24, 16);
     const giantGeo = new SphereGeometry(BALL_R * 2.1, 32, 20);
+    const tipDotGeo = new SphereGeometry(0.011, 14, 10);
+    const tipDotMat = new MeshBasicMaterial({ color: CORE_COLORS[0], transparent: true, opacity: 0.9, toneMapped: false });
+    const tipDot = new Mesh(tipDotGeo, tipDotMat);
+    tipDot.visible = false;
+    tipDot.renderOrder = 10;
+    free.add(tipDot);
+
     const balls = [], held = new Map();
     let lastHands = [];
-    const grips = new Map();
-    const refill = new Map();
-    let firstAt = null, thrown = false;
-    const SPECIALS = ['giant', 'rainbow'];
-    let specialAt = 4, forceKind = null;
+    const wasPinched = new Map();
     const pokeSeen = tracker();
 
-    function makeBall(kind = null) {
-      const col = pick(BALL_COLS), rainbow = kind === 'rainbow';
+    function makeBall(kind = null, forcedCol = null) {
+      const col = forcedCol ?? pick(CORE_COLORS), rainbow = kind === 'rainbow';
       const r = kind === 'giant' ? BALL_R * 2.1 : BALL_R;
-      const m = new Mesh(kind === 'giant' ? giantGeo : ballGeo, new MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.28, roughness: 0.34 }));
-      const h = glowPlane(r * 4.0, col, 0.22); m.add(h);
+      const m = new Mesh(kind === 'giant' ? giantGeo : ballGeo, new MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.30, roughness: 0.32 }));
+      const h = glowPlane(r * 4.0, col, 0.24); m.add(h);
       const b = {
         m, halo: h, col, kind, rainbow, r,
-        grip: false, peakCurl: 0, prevCurl: 0, born: 0,
+        grip: true, peakHold: 0.8, prevHold: 0.8, born: 0,
         ema: new Vector3(), last: null, samp: [],
         pos: new Vector3(), vel: new Vector3(), pv: new Vector3(),
         t: 0, trailT: 0, hand: null,
       };
-      m.scale.setScalar(0.001);
+      // Vanishes inside closed hand while held; reappears at full size the instant you throw!
+      m.visible = false;
       return b;
     }
     const paintOf = b => b.rainbow ? pick(RAINBOW) : b.col;
@@ -273,27 +279,29 @@ export default {
     }
     function removeBall(b) { const i = balls.indexOf(b); if (i >= 0) balls.splice(i, 1); disposeBall(b); }
 
-    // Visual hold point on the palm; velocity samples track raw palm center (`samplePoint`) so wrist rotation never corrupts aim!
-    function holdPoint(h, b, out) {
+    // Fingertip point (`shape.tip`) for tracked hands — throws come off the fingertips, not the palm!
+    function throwPoint(h, out) {
       const s = h.shape;
-      if (s) return out.set(s.palm.x, s.palm.y, s.palm.z).addScaledVector(_w.set(s.normal.x, s.normal.y, s.normal.z), (b.r ?? BALL_R) * (b.grip ? 0.78 : 1.1));
+      if (s?.tip) return out.set(s.tip.x, s.tip.y, s.tip.z);
+      if (s) return out.set(s.palm.x, s.palm.y, s.palm.z);
       return out.set(h.x, h.y, h.z);
     }
-    function samplePoint(h, out) {
-      const s = h.shape;
-      return s ? out.set(s.palm.x, s.palm.y, s.palm.z) : out.set(h.x, h.y, h.z);
+
+    // Combined pinch + finger-curl hold metric (0 open .. 1 pinched/closed)
+    function holdMetric(h) {
+      if (!h.shape) return h.active ? 1 : 0;
+      return Math.max(h.shape.pinch ?? 0, h.shape.curl ?? 0);
     }
 
-    // Tracked hands ignore sticky WebXR pinch (`h.active`) and fire release on finger-opening velocity!
-    function wantsGrip(h, b, dt = 0.016) {
-      if (!h.shape) return !!h.active; // controller trigger
-      const curl = h.shape.curl;
-      if (!b.grip) return curl > GRIP_ON;
-      b.peakCurl = Math.max(b.peakCurl ?? curl, curl);
-      const openRate = dt > 1e-4 ? ((b.prevCurl ?? curl) - curl) / dt : 0;
-      if (curl < GRIP_OFF) return false;
-      if (b.peakCurl - curl > 0.16 && openRate > 1.5) return false;
-      return true;
+    function wantsRelease(h, b, dt = 0.016) {
+      const m = holdMetric(h);
+      if (!h.shape) return !h.active; // controller trigger release
+      b.peakHold = Math.max(b.peakHold ?? m, m);
+      const openRate = dt > 1e-4 ? ((b.prevHold ?? m) - m) / dt : 0;
+      b.prevHold = m;
+      if (m < 0.42) return true;
+      if (b.peakHold - m > 0.16 && openRate > 1.35) return true;
+      return false;
     }
 
     function fitVelocity(samp, end, out) {
@@ -301,7 +309,7 @@ export default {
       let n = 0, sw = 0, st = 0, stt = 0, sx = 0, sy = 0, sz = 0, stx = 0, sty = 0, stz = 0;
       for (let i = end; i >= 0 && t1 - samp[i].t <= FIT_WINDOW; i--) {
         const q = samp[i], t = q.t - t1;
-        const w = 1.0 + 1.5 * (1 + t / FIT_WINDOW); // weight newest palm samples higher
+        const w = 1.0 + 1.5 * (1 + t / FIT_WINDOW);
         n++; sw += w; st += w * t; stt += w * t * t;
         sx += w * q.x; sy += w * q.y; sz += w * q.z;
         stx += w * t * q.x; sty += w * t * q.y; stz += w * t * q.z;
@@ -315,7 +323,6 @@ export default {
       const v = new Vector3();
       let best = b.ema.clone();
       const nowSampleT = b.samp.length ? b.samp[b.samp.length - 1].t : 0;
-      // Only consider recent 55 ms near release so windup tangents never steal aim!
       let fit = null;
       for (let j = b.samp.length - 1; j >= 2; j--) {
         if (nowSampleT - b.samp[j].t > PEAK_LOOKBACK) break;
@@ -325,13 +332,11 @@ export default {
       }
       if (fit) best.copy(fit);
       best.multiplyScalar(THROW_BOOST);
-      // Gentle natural loft on horizontal throws so gentle wrist tosses carry nicely
       const horiz = Math.hypot(best.x, best.z);
       if (horiz > 1.1) best.y += Math.min(0.32, horiz * 0.045);
       return best.clampLength(0, MAX_SPEED);
     }
 
-    // Subtle graze-only magnetism: narrow 8.5 deg cone, strictly capped at <= 10% turn!
     function assist(p0, vel) {
       const speed = vel.length();
       if (speed < 1.0) return;
@@ -343,7 +348,6 @@ export default {
         delta.subVectors(trg.pos, p0);
         const dist = delta.length();
         if (dist < 0.25 || dist > 4.2) continue;
-        // Must already be throwing closely toward this target!
         const cosAng = (delta.x * dirX + delta.y * dirY + delta.z * dirZ) / dist;
         if (cosAng < ASSIST_COS) continue;
         const maxT = Math.min(1.1, dist / speed + 0.25);
@@ -372,6 +376,7 @@ export default {
       const v0 = vel.clone();
       if (!quiet) assist(p0, v0);
       b.m.removeFromParent();
+      b.m.visible = true; // Reappears at full size the instant you throw!
       b.m.scale.setScalar(1);
       b.pos.copy(p0);
       b.vel.copy(v0);
@@ -408,19 +413,18 @@ export default {
     }
 
     // ---- every frame ----
-    let disposed = false, time = 0, rightSeen = -9;
+    let disposed = false, time = 0, rightSeen = -9, thrown = false;
 
     function updatePageTimer(dt, touches) {
       pokeSeen.tick();
       if (!page.over && !sketchbook.turning) {
-        // Direct touch-to-peel: poke any sketched creature on the page to peel it off immediately!
         for (const q of touches) {
           if (!q.inArea || q.d > 0.075) continue;
           const slot = sketchbook.slotAt(q.x, q.y);
           if (slot && pokeSeen(q, slot.id)) {
             if (flyers.peelSlot(slot)) {
               if (!page.started) { page.started = true; syncHud(); }
-              fx.burst(new Vector3(slot.x, slot.y, 0.025), { n: 8, colors: [0xfff3b0, 0xffffff], tex: 'star', speed: 0.28, up: 0.2, grav: 0.3, life: 0.45, size: 0.013, spin: 4 });
+              fx.burst(new Vector3(slot.x, slot.y, 0.025), { n: 8, colors: [slot.targetColor ?? 0xfff3b0, 0xffffff], tex: 'star', speed: 0.28, up: 0.2, grav: 0.3, life: 0.45, size: 0.013, spin: 4 });
               sfx.tone({ type: 'triangle', f: 784, f2: 1046, a: 0.004, d: 0.14, peak: 0.06 });
             }
           }
@@ -454,80 +458,83 @@ export default {
     function update(dt, t, touches = [], hands = []) {
       time += dt; lastHands = hands;
       syncFrame();
-      if (firstAt === null && hands.length) firstAt = time;
 
-      // One-hand palm ball (right palm default, left fallback if right unseen for 0.8 s)
+      // Right hand throws (left fallback if right unseen for 0.8s); other hand carries the See-Through Glass Capsule!
       const right = hands.find(h => h.id === 'right');
       if (right) rightSeen = time;
-      const ballHand = right ?? (time - rightSeen > 0.8 ? hands[0] : null);
-      for (const h of hands) {
-        const was = grips.get(h.id) ?? false;
-        if (h !== ballHand) {
-          grips.set(h.id, wantsGrip(h, { grip: was, peakCurl: was ? 0.7 : 0, prevCurl: h.shape?.curl ?? 0 }, dt));
-          const o = held.get(h.id);
-          if (o && !o.grip) { held.delete(h.id); disposeBall(o); }
-          continue;
-        }
-        if (held.has(h.id) || h.z < 0.12 || time < (refill.get(h.id) ?? 0)) continue;
-        let kind = null;
-        if (page.started && !page.over && page.throws >= specialAt) {
-          kind = forceKind ?? pick(SPECIALS);
-          forceKind = null;
-          specialAt = page.throws + 5 + Math.floor(rand(0, 3));
-        }
-        const b = makeBall(kind); b.born = time; free.add(b.m); held.set(h.id, b);
-        b.grip = was;
-        b.peakCurl = h.shape?.curl ?? 0;
-        b.prevCurl = h.shape?.curl ?? 0;
-        sfx.tone({ type: 'sine', f: 620, f2: 880, a: 0.004, d: 0.12, peak: 0.07 });
-        if (kind) [0, 2, 4, 7].forEach((i, k) => sfx.tone({ type: 'triangle', f: PENTA[i] * 2, at: 0.08 + k * 0.05, a: 0.003, d: 0.14, peak: 0.045 }));
-      }
-      for (const h of hands) {
-        const b = held.get(h.id);
-        if (!b) continue;
-        samplePoint(h, _v);
-        if (b.last && dt > 0) {
-          const inst = _prev.subVectors(_v, b.last).divideScalar(dt);
-          b.ema.lerp(inst, 1 - Math.exp(-dt / 0.032));
-        }
-        b.samp.push({ t: time, x: _v.x, y: _v.y, z: _v.z });
-        while (b.samp.length && time - b.samp[0].t > SAMPLE_KEEP) b.samp.shift();
-        b.last = (b.last ?? new Vector3()).copy(_v);
+      const throwHand = right ?? (time - rightSeen > 0.8 ? hands[0] : null);
+      const offHand = hands.find(h => h !== throwHand) ?? null;
 
-        holdPoint(h, b, tmp);
-        b.m.position.copy(tmp);
-        if (!thrown && firstAt !== null && time - firstAt > 4 && !b.grip) {
-          const ph = (time - firstAt) % 2;
-          if (ph < 0.35) b.m.position.z -= Math.sin(ph / 0.35 * Math.PI) * 0.03;
+      capsule.update(dt, time, offHand);
+
+      // Update throwing hand: pluck from glass capsule -> vanish inside closed hand -> reappear at fingertips on release!
+      tipDot.visible = false;
+      if (throwHand) {
+        const metric = holdMetric(throwHand);
+        const was = wasPinched.get(throwHand.id) ?? false;
+        const pinchedNow = metric > 0.54;
+        wasPinched.set(throwHand.id, pinchedNow);
+
+        throwPoint(throwHand, _v);
+
+        // Pluck a ball from the glass capsule when pinching/closing near it!
+        if (!held.has(throwHand.id) && pinchedNow && !was) {
+          const plucked = capsule.tryPluck(_v, flyers.neededColors());
+          if (plucked) {
+            const b = makeBall(plucked.kind, plucked.col);
+            b.born = time;
+            b.peakHold = metric;
+            b.prevHold = metric;
+            b.last = _v.clone();
+            b.samp.push({ t: time, x: _v.x, y: _v.y, z: _v.z });
+            free.add(b.m);
+            held.set(throwHand.id, b);
+            throwHand.buzz?.(0.35, 22);
+          }
         }
-        const grow = Math.min(1, (time - b.born) / 0.22);
-        const grip = wantsGrip(h, b, dt);
-        b.prevCurl = h.shape?.curl ?? 0;
-        grips.set(h.id, grip);
-        if (grip && !b.grip) {
-          b.grip = true;
-          b.peakCurl = h.shape?.curl ?? 0.7;
-          sfx.tone({ type: 'sine', f: 330, a: 0.002, d: 0.06, peak: 0.06 });
-          h.buzz?.(0.25, 18);
-        }
-        b.m.scale.setScalar(Math.max(0.001, easeOutBack(grow)) * (b.grip ? 0.96 : 1 + Math.sin(time * 5) * 0.025));
-        b.m.quaternion.identity(); styleBall(b);
-        b.halo.material.opacity = b.grip ? 0.14 : 0.22;
-        if (!grip && b.grip) {
-          b.grip = false;
-          const vel = releaseVelocity(b);
-          if (vel.length() >= MIN_THROW && h.z > 0.08) {
-            held.delete(h.id);
-            refill.set(h.id, time + REFILL);
-            launch(b, vel, h);
+
+        const b = held.get(throwHand.id);
+        if (b) {
+          if (b.last && dt > 0) {
+            const inst = _prev.subVectors(_v, b.last).divideScalar(dt);
+            b.ema.lerp(inst, 1 - Math.exp(-dt / 0.032));
+          }
+          b.samp.push({ t: time, x: _v.x, y: _v.y, z: _v.z });
+          while (b.samp.length && time - b.samp[0].t > SAMPLE_KEEP) b.samp.shift();
+          b.last = (b.last ?? new Vector3()).copy(_v);
+          b.m.position.copy(_v);
+          styleBall(b);
+
+          // Tiny glowing paint bead at the fingertips while the ball is hidden inside the closed hand
+          tipDot.visible = true;
+          tipDot.position.copy(_v);
+          if (b.rainbow) {
+            _c.setHSL((time * 0.8 + b.born) % 1, 0.95, 0.56);
+            tipDotMat.color.copy(_c);
+          } else {
+            tipDotMat.color.setHex(b.col);
+          }
+          tipDot.scale.setScalar(b.kind === 'giant' ? 1.35 : 1.0);
+
+          if (wantsRelease(throwHand, b, dt)) {
+            const vel = releaseVelocity(b);
+            held.delete(throwHand.id);
+            tipDot.visible = false;
+            if (vel.length() >= MIN_THROW && throwHand.z > 0.06) {
+              launch(b, vel, throwHand);
+            } else {
+              // Opened gently without swinging -> paint drops harmlessly instead of sticking to hand!
+              disposeBall(b);
+            }
           }
         }
       }
+
       for (const [id, b] of held) {
         if (!hands.find(q => q.id === id)) { held.delete(id); disposeBall(b); }
       }
 
-      // Thrown balls in flight (exact ballistic step + swept segment collision + 3D paint trail, zero bounce!)
+      // Thrown balls in flight (ballistic integration + swept segment collision + chunky paint wake)
       for (const b of balls.slice()) {
         b.t += dt; styleBall(b);
         _prev.copy(b.pos);
@@ -539,13 +546,11 @@ export default {
         b.m.rotation.x += b.vel.z * dt * 3.5;
         b.m.rotation.z -= b.vel.x * dt * 3.5;
 
-        // 3D ballistic paint wake droplets so throw arc & depth read clearly in passthrough
-        if ((b.trailT += dt) >= 0.018) {
+        if ((b.trailT += dt) >= 0.016) {
           b.trailT = 0;
-          splash.trailDrop(b.pos, b.vel, b.rainbow ? pick(RAINBOW) : b.col, b.r * 0.30, 0.24);
+          splash.trailDrop(b.pos, b.vel, b.rainbow ? pick(RAINBOW) : b.col, b.r * 0.38, 0.26);
         }
 
-        // 1. Swept creature / Ribbon Dragon hit test (+ near-miss creature dodge!)
         const extraR = b.kind === 'giant' ? AREA_GIANT : 0;
         const hit = !page.over ? flyers.hitTest(b.pos, b.r + extraR, _prev) : null;
         if (hit) {
@@ -566,7 +571,6 @@ export default {
           continue;
         }
 
-        // 2. Sketchbook wall crossing -> paint splat (never bounces)
         const vz = Math.min(b.vel.z, b.pv.z);
         if (b.pos.z < b.r && vz < -0.08 && b.pos.y > floorY + 0.02) {
           const back = Math.min(dt, Math.max(0, (b.r - b.pos.z) / -vz));
@@ -575,7 +579,6 @@ export default {
           continue;
         }
 
-        // 3. Floor contact -> burst into fading floor paint splat & remove (NO bouncing!)
         if (b.pos.y <= floorY + b.r + 0.015) {
           splash.floorSplash(b.pos.x, floorY, b.pos.z, paintOf(b), b.kind === 'giant' ? 1.8 : 1);
           removeBall(b);
@@ -598,9 +601,13 @@ export default {
       for (const b of balls.slice()) removeBall(b);
       for (const b of held.values()) disposeBall(b);
       held.clear();
+      capsule.dispose();
       flyers.dispose();
       sketchbook.dispose();
       splash.dispose();
+      tipDot.removeFromParent();
+      tipDotGeo.dispose();
+      tipDotMat.dispose();
       if (ballsEntity) { try { ballsEntity.dispose({ disposeResources: false }); } catch { /* gone */ } }
       ballsGroup.removeFromParent();
       free.removeFromParent();
@@ -610,9 +617,8 @@ export default {
     }
 
     const api = {
-      update, dispose, state: page, page, flyers, sketchbook, balls, held, splash,
+      update, dispose, state: page, page, flyers, sketchbook, capsule, balls, held, splash,
       toWorld, toWall, group, makeBall, launch,
-      setSpecial: k => { specialAt = 0; forceKind = k; },
       startPage, flipToNextPage, expirePage,
       get disposed() { return disposed; },
     };

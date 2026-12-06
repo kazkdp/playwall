@@ -1,11 +1,12 @@
-// Paint splashes & mid-air paint bursts for Throw!.
+// Paint splashes & grand mid-air gouache explosions for Throw!.
 // - Wall splash: flash, ball squash, wet shine splat, crown of droplets, drips on hard throws.
 // - Floor splash: flat non-bouncing paint burst + droplet crown that fades cleanly after 2.4 s.
-// - Mid-air creature impact (`airSplash`): expanding shockwave ring + wet paint flash + big 3D
-//   crown of two-tone / rainbow paint droplets bursting off the origami folds!
-// - Ballistic flight wake (`trailDrop`): lightweight shrinking paint beads behind thrown balls
-//   and returning coloured creatures so depth & trajectory read effortlessly in passthrough.
-// All 3D droplets share a single InstancedMesh (1 draw call on Quest 3).
+// - Mid-air creature impact (`airSplash`): 3 big opaque gouache splat decals (0.55-0.95 m
+//   so they pop crisply against bright passthrough!), expanding pigment shockwave ring,
+//   and 36-48 chunky velocity-stretched paint globs bursting outward!
+// - Wrong-colour puff (`wrongPuff`): playful harmless powder puff when a mismatched ball hits.
+// - Ballistic flight wake (`trailDrop`): chunky shrinking paint beads behind thrown balls
+//   and returning coloured creatures.
 import {
   Group, Mesh, InstancedMesh, PlaneGeometry, SphereGeometry, MeshBasicMaterial, MeshStandardMaterial,
   CanvasTexture, SRGBColorSpace, Color, Object3D, AdditiveBlending, DynamicDrawUsage, DoubleSide, Vector3,
@@ -41,9 +42,10 @@ function dripCanvas() {
   return c;
 }
 
-const MAX_DROPS = 380, MAX_STUCK = 40;
+const MAX_DROPS = 440, MAX_STUCK = 40;
 const G = 5.5;
 const _up = new Vector3(0, 1, 0), _dir = new Vector3(), _u = new Vector3(), _v = new Vector3();
+const _zAxis = new Vector3(0, 0, 1), _velDir = new Vector3();
 
 export function createSplash({ parent, paint, dot, drip, inside, floor }) {
   const group = new Group(); parent.add(group);
@@ -52,7 +54,7 @@ export function createSplash({ parent, paint, dot, drip, inside, floor }) {
   const plane = new PlaneGeometry(1, 1);
   const dripGeo = new PlaneGeometry(1, 1).translate(0, -.5, 0);
   const blobGeo = new SphereGeometry(1, 16, 10);
-  // Single instanced mesh for all 3D paint droplets & ballistic trail beads
+  // Single instanced mesh for all 3D chunky paint globs & ballistic trail beads
   const drops = new InstancedMesh(new SphereGeometry(1, 8, 6), new MeshBasicMaterial({ toneMapped: false }), MAX_DROPS);
   drops.instanceMatrix.setUsage(DynamicDrawUsage); drops.count = 0; drops.frustumCulled = false; drops.renderOrder = 7;
   drops.setColorAt(0, new Color()); group.add(drops);
@@ -62,7 +64,7 @@ export function createSplash({ parent, paint, dot, drip, inside, floor }) {
 
   function splash(x, y, color, speed, { dx = 0, dy = 0, big = 1, quiet = false } = {}) {
     const k = clamp01((speed - .3) / 4);
-    const size = (.1 + .13 * k) * big;
+    const size = (.12 + .14 * k) * big;
     const rot = Math.atan2(dy, dx) || rand(0, Math.PI * 2);
     const stretch = 1 + .45 * k * Math.min(1, Math.hypot(dx, dy) / Math.max(.5, speed) * 2);
     const shape = Math.floor(rand(0, 4));
@@ -97,7 +99,7 @@ export function createSplash({ parent, paint, dot, drip, inside, floor }) {
         x: x + Math.cos(a) * size * .25, y: y + Math.sin(a) * size * .25, z: .02,
         vx: Math.cos(a) * sp, vy: Math.sin(a) * sp + rand(0, .4), vz: stick ? rand(.15, .5) : rand(.5, 1.3),
         t: 0, life: stick ? rand(.1, .32) : 2.2, stick, shrink: false, gravScale: 1.4,
-        r: rand(.0035, .009) * (1 + .4 * k), color,
+        r: rand(.004, .010) * (1 + .4 * k), color,
       };
       p.h = p.vz * p.life * .25;
       parts.push(p);
@@ -109,73 +111,94 @@ export function createSplash({ parent, paint, dot, drip, inside, floor }) {
     return s;
   }
 
-  // Big gratifying mid-air paint burst when a ball hits an origami creature!
+  // Grand, unmistakable mid-air gouache paint explosion when capturing an origami creature!
   function airSplash(pos, vel, color, { rainbow = false, big = 1 } = {}) {
     const acc = accentColorFor(color);
-    // 1. Expanding paint shockwave ring oriented perpendicular to the hit direction
-    const ringCol = rainbow ? 0xfff3b0 : acc;
-    const ring = new Mesh(plane, new MeshBasicMaterial({
-      map: textures().ring, color: ringCol, transparent: true,
-      blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false,
-    }));
-    ring.position.copy(pos);
-    if (vel && vel.lengthSq() > 0.04) {
-      _dir.copy(vel).normalize();
-      ring.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), _dir);
-    }
-    ring.renderOrder = 9;
-    ring.scale.setScalar(0.02);
-    group.add(ring);
-
-    // 2. Bright wet paint flash core
-    const flash = new Mesh(plane, new MeshBasicMaterial({
-      map: textures().glow, color, transparent: true,
-      blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false,
-    }));
-    flash.position.copy(pos);
-    flash.renderOrder = 9;
-    flash.scale.setScalar(0.04);
-    group.add(flash);
-
-    airLive.push({ ring, flash, big, t: 0 });
-
-    // 3. Crown of 28+ 3D paint droplets splashing off the folded wings
     _dir.set(0, 0, -1);
     if (vel && vel.lengthSq() > 0.04) _dir.copy(vel).normalize();
+
+    // 1. Expanding solid-pigment shockwave ring
+    const ring = new Mesh(plane, new MeshBasicMaterial({
+      map: textures().ring, color: rainbow ? 0xffffff : acc, transparent: true,
+      opacity: 0.95, depthWrite: false, side: DoubleSide, toneMapped: false,
+    }));
+    ring.position.copy(pos);
+    ring.quaternion.setFromUnitVectors(_zAxis, _dir);
+    ring.renderOrder = 9;
+    ring.scale.setScalar(0.05);
+    group.add(ring);
+
+    // 2. Three layered opaque mid-air gouache splat decals (0.55 - 0.92 m across!)
+    //    Solid pigment reads vividly against bright passthrough rooms!
+    const splats = [];
+    const splatCols = rainbow ? [pick(RAINBOW), pick(RAINBOW), 0xffffff] : [color, acc, color];
+    for (let s = 0; s < 3; s++) {
+      const shape = Math.floor(rand(0, 4));
+      const m = new Mesh(plane, new MeshBasicMaterial({
+        map: texs[shape], color: splatCols[s], transparent: true, opacity: 0.94,
+        depthWrite: false, side: DoubleSide, toneMapped: false,
+      }));
+      m.position.copy(pos).addScaledVector(_dir, (s - 1) * 0.035);
+      m.rotation.set(rand(-0.7, 0.7), rand(-0.7, 0.7), rand(0, Math.PI * 2));
+      m.renderOrder = 8 + s;
+      m.scale.setScalar(0.02);
+      group.add(m);
+      splats.push({ m, targetSize: rand(0.56, 0.88) * big, delay: s * 0.025 });
+    }
+
+    airLive.push({ ring, splats, big, t: 0 });
+
+    // 3. 38+ chunky velocity-stretched paint globs (3.5 - 7.0 cm!) bursting wide into the room
     _u.crossVectors(_dir, _up);
     if (_u.lengthSq() < 1e-4) _u.set(1, 0, 0); else _u.normalize();
     _v.crossVectors(_u, _dir).normalize();
 
-    const count = Math.round(28 * big);
-    const carry = vel ? Math.min(2.2, vel.length() * 0.28) : 0.4;
+    const count = Math.round(38 * big);
+    const carry = vel ? Math.min(2.6, vel.length() * 0.34) : 0.6;
     for (let i = 0; i < count && parts.length < MAX_DROPS; i++) {
-      const a = (i / count) * Math.PI * 2 + rand(-0.2, 0.2);
-      const radial = rand(0.55, 1.45) * big;
-      const forward = rand(-0.25, 0.55) * carry;
+      const a = (i / count) * Math.PI * 2 + rand(-0.22, 0.22);
+      const radial = rand(1.1, 2.45) * big;
+      const forward = rand(-0.4, 0.75) * carry;
       const vx = _u.x * Math.cos(a) * radial + _v.x * Math.sin(a) * radial + _dir.x * forward;
-      const vy = _u.y * Math.cos(a) * radial + _v.y * Math.sin(a) * radial + _dir.y * forward + rand(0.25, 0.75);
+      const vy = _u.y * Math.cos(a) * radial + _v.y * Math.sin(a) * radial + _dir.y * forward + rand(0.35, 1.15);
       const vz = _u.z * Math.cos(a) * radial + _v.z * Math.sin(a) * radial + _dir.z * forward;
-      const pCol = rainbow ? pick(RAINBOW) : (i % 3 === 0 ? acc : color);
+      const pCol = rainbow ? pick(RAINBOW) : (i % 3 === 0 ? acc : i % 7 === 0 ? 0xffffff : color);
       parts.push({
-        x: pos.x + vx * 0.02, y: pos.y + vy * 0.02, z: pos.z + vz * 0.02,
+        x: pos.x + vx * 0.015, y: pos.y + vy * 0.015, z: pos.z + vz * 0.015,
         vx, vy, vz,
-        t: 0, life: rand(0.45, 0.85), stick: false, shrink: true, gravScale: 0.75,
-        r: rand(0.006, 0.015) * Math.min(1.4, big), color: pCol,
+        t: 0, life: rand(0.55, 0.95), stick: false, shrink: true, stretch: 2.8, gravScale: 0.72,
+        r: rand(0.014, 0.030) * Math.min(1.45, big), color: pCol,
       });
     }
   }
 
-  // Lightweight shrinking paint droplet for thrown-ball wake & returning coloured creatures
-  function trailDrop(pos, vel, color, radius = 0.009, life = 0.26) {
+  // Harmless playful puff when a mismatched ball colour hits a creature
+  function wrongPuff(pos, color) {
+    for (let i = 0; i < 12 && parts.length < MAX_DROPS; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const sp = rand(0.45, 0.95);
+      parts.push({
+        x: pos.x, y: pos.y, z: pos.z,
+        vx: Math.cos(a) * sp, vy: rand(0.15, 0.65), vz: Math.sin(a) * sp,
+        t: 0, life: 0.36, stick: false, shrink: true, stretch: 1.0, gravScale: 0.35,
+        r: rand(0.008, 0.014), color: i % 2 ? 0xffffff : color,
+      });
+    }
+    sfx.noise({ type: 'bandpass', f: 620, f2: 260, q: 1.4, a: 0.004, d: 0.14, peak: 0.12 });
+    sfx.tone({ type: 'sine', f: 240, f2: 165, a: 0.004, d: 0.12, peak: 0.06 });
+  }
+
+  // Chunky shrinking paint droplet for thrown-ball wake & returning coloured creatures
+  function trailDrop(pos, vel, color, radius = 0.014, life = 0.28) {
     if (parts.length >= MAX_DROPS - 24) return;
     parts.push({
       x: pos.x + rand(-0.006, 0.006),
       y: pos.y + rand(-0.006, 0.006),
       z: pos.z + rand(-0.006, 0.006),
-      vx: (vel ? vel.x * 0.06 : 0) + rand(-0.06, 0.06),
-      vy: (vel ? vel.y * 0.06 : 0) + rand(-0.04, 0.08),
-      vz: (vel ? vel.z * 0.06 : 0) + rand(-0.06, 0.06),
-      t: 0, life, stick: false, shrink: true, gravScale: 0.12,
+      vx: (vel ? vel.x * 0.05 : 0) + rand(-0.06, 0.06),
+      vy: (vel ? vel.y * 0.05 : 0) + rand(-0.04, 0.08),
+      vz: (vel ? vel.z * 0.05 : 0) + rand(-0.06, 0.06),
+      t: 0, life, stick: false, shrink: true, stretch: 1.4, gravScale: 0.14,
       r: radius, color,
     });
   }
@@ -183,7 +206,7 @@ export function createSplash({ parent, paint, dot, drip, inside, floor }) {
   // Floor splash (no ball bounce): ball bursts flat on the floor and fades out cleanly.
   function floorSplash(x, y, z, color, big = 1) {
     const shape = Math.floor(rand(0, 4));
-    const size = rand(.13, .17) * big;
+    const size = rand(.16, .22) * big;
     const decal = new Mesh(plane, new MeshBasicMaterial({ map: texs[shape], color, transparent: true, opacity: .9, depthWrite: false, toneMapped: false }));
     decal.rotation.set(-Math.PI / 2, 0, rand(0, Math.PI * 2));
     decal.position.set(x, y + .004, z);
@@ -192,10 +215,10 @@ export function createSplash({ parent, paint, dot, drip, inside, floor }) {
     group.add(decal);
     floorLive.push({ m: decal, size, t: 0 });
     while (floorLive.length > 24) { const old = floorLive.shift(); dispose1(old.m); }
-    const n = Math.round(12 * big);
+    const n = Math.round(14 * big);
     for (let i = 0; i < n && parts.length < MAX_DROPS; i++) {
-      const a = rand(0, Math.PI * 2), sp = rand(.28, .72) * big;
-      parts.push({ x, y: y + .015, z, vx: Math.cos(a) * sp, vy: rand(.45, 1.05), vz: Math.sin(a) * sp, t: 0, life: .65, stick: false, shrink: true, gravScale: 1.2, r: rand(.004, .009), color });
+      const a = rand(0, Math.PI * 2), sp = rand(.35, .85) * big;
+      parts.push({ x, y: y + .015, z, vx: Math.cos(a) * sp, vy: rand(.55, 1.2), vz: Math.sin(a) * sp, t: 0, life: .65, stick: false, shrink: true, stretch: 1.8, gravScale: 1.2, r: rand(.007, .014), color });
     }
     sfx.noise({ type: 'lowpass', f: 650, f2: 110, q: 1, a: .001, d: .14, peak: .26 });
     sfx.noise({ type: 'bandpass', f: 1600, f2: 420, q: 3.5, a: .004, d: .16, peak: .12, at: .01 });
@@ -247,22 +270,28 @@ export function createSplash({ parent, paint, dot, drip, inside, floor }) {
       if (s.baked && !running && !s.flash && !s.blob && s.drips.every(d => !d.m)) live.splice(i, 1);
     }
 
-    // Mid-air creature hit shockwave rings & flashes
+    // Grand mid-air creature hit gouache bursts
     for (let i = airLive.length - 1; i >= 0; i--) {
       const a = airLive[i]; a.t += dt;
-      const kr = clamp01(a.t / 0.28);
+      const kr = clamp01(a.t / 0.34);
       if (a.ring) {
-        a.ring.scale.setScalar((0.08 + 0.42 * kr) * a.big);
+        a.ring.scale.setScalar((0.12 + 0.85 * kr) * a.big);
         a.ring.material.opacity = 0.95 * (1 - kr) * (1 - kr);
         if (kr >= 1) { dispose1(a.ring); a.ring = null; }
       }
-      const kf = clamp01(a.t / 0.18);
-      if (a.flash) {
-        a.flash.scale.setScalar((0.12 + 0.44 * kf) * a.big);
-        a.flash.material.opacity = 0.95 * (1 - kf);
-        if (kf >= 1) { dispose1(a.flash); a.flash = null; }
+      let anySplat = false;
+      for (const sp of a.splats) {
+        if (!sp.m) continue;
+        const lt = a.t - sp.delay;
+        if (lt < 0) { anySplat = true; continue; }
+        const grow = easeOutBack(clamp01(lt / 0.14));
+        sp.m.scale.setScalar(Math.max(0.005, sp.targetSize * grow));
+        const fade = clamp01((lt - 0.30) / 0.38);
+        sp.m.material.opacity = 0.94 * (1 - fade);
+        if (fade >= 1) { dispose1(sp.m); sp.m = null; }
+        else anySplat = true;
       }
-      if (!a.ring && !a.flash) airLive.splice(i, 1);
+      if (!a.ring && !anySplat) airLive.splice(i, 1);
     }
 
     // Floor splats grow quickly then fade out after 2.4 s
@@ -277,7 +306,7 @@ export function createSplash({ parent, paint, dot, drip, inside, floor }) {
       }
     }
 
-    // Instanced 3D droplets & trail beads
+    // Instanced 3D droplets & velocity-stretched paint globs
     let n = 0;
     for (let i = parts.length - 1; i >= 0; i--) {
       const p = parts[i]; p.t += dt;
@@ -290,12 +319,27 @@ export function createSplash({ parent, paint, dot, drip, inside, floor }) {
       } else {
         p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
         p.vy -= G * (p.gravScale ?? 1.4) * dt;
-        p.vx *= Math.exp(-1.4 * dt); p.vz *= Math.exp(-1.4 * dt);
-        if (p.shrink) s = p.r * Math.max(0.05, 1 - (p.t / p.life) * 0.88);
+        p.vx *= Math.exp(-1.2 * dt); p.vz *= Math.exp(-1.2 * dt);
+        if (p.shrink) s = p.r * Math.max(0.08, 1 - (p.t / p.life) * 0.85);
         if (p.y < floor() || p.t > p.life) gone = true;
       }
       if (gone) { parts.splice(i, 1); continue; }
-      dummy.position.set(p.x, p.y, p.z); dummy.scale.setScalar(s); dummy.updateMatrix();
+      dummy.position.set(p.x, p.y, p.z);
+      if (p.stretch > 1.05 && !p.stick) {
+        _velDir.set(p.vx, p.vy, p.vz);
+        if (_velDir.lengthSq() > 0.04) {
+          _velDir.normalize();
+          dummy.quaternion.setFromUnitVectors(_zAxis, _velDir);
+          dummy.scale.set(s, s, s * p.stretch);
+        } else {
+          dummy.quaternion.identity();
+          dummy.scale.setScalar(s);
+        }
+      } else {
+        dummy.quaternion.identity();
+        dummy.scale.setScalar(s);
+      }
+      dummy.updateMatrix();
       drops.setMatrixAt(n, dummy.matrix); drops.setColorAt(n, col.set(p.color)); n++;
     }
     drops.count = n;
@@ -305,7 +349,10 @@ export function createSplash({ parent, paint, dot, drip, inside, floor }) {
   function clear() {
     for (const m of stuck) dispose1(m); stuck.length = 0;
     for (const f of floorLive) dispose1(f.m); floorLive.length = 0;
-    for (const a of airLive) { if (a.ring) dispose1(a.ring); if (a.flash) dispose1(a.flash); }
+    for (const a of airLive) {
+      if (a.ring) dispose1(a.ring);
+      for (const sp of a.splats ?? []) if (sp.m) dispose1(sp.m);
+    }
     airLive.length = 0;
   }
 
@@ -318,7 +365,7 @@ export function createSplash({ parent, paint, dot, drip, inside, floor }) {
   }
 
   return {
-    splash, airSplash, trailDrop, floorSplash, update, clear, dispose,
+    splash, airSplash, wrongPuff, trailDrop, floorSplash, update, clear, dispose,
     get busy() { return live.length + floorLive.length + airLive.length + parts.length; },
   };
 }

@@ -33,14 +33,18 @@ export const SPECIES_PAT_ID = {
   dragon: 9,
 };
 
+// 3 crisp core capture colours (Pink, Cyan, Gold) so the glass loader is always stocked and readable
+export const CORE_COLORS = [0xff3d8b, 0x00e5ff, 0xffc400];
+
 // Harmonious duo-tone secondary accent colour for each primary paint ball colour
 const ACCENT_MAP = new Map([
-  [0xff4081, 0xffd54f], // hot magenta -> sunlit gold
-  [0x00e5ff, 0xff5c8d], // cyan -> coral rose
-  [0xffc400, 0xff3d00], // amber gold -> vermilion
-  [0x76ff03, 0x00b8d4], // lime -> deep lagoon cyan
-  [0xd500f9, 0x18ffff], // violet -> electric aqua
-  [0xff7a1a, 0xfff176], // tangerine -> buttercream gold
+  [0xff3d8b, 0xffd54f], // hot magenta -> sunlit gold
+  [0xff4081, 0xffd54f],
+  [0x00e5ff, 0xff3d8b], // cyan -> magenta rose
+  [0xffc400, 0xff3d00], // sunlit gold -> vermilion
+  [0x76ff03, 0x00b8d4],
+  [0xd500f9, 0x18ffff],
+  [0xff7a1a, 0xfff176],
 ]);
 const _tmpHsl = { h: 0, s: 0, l: 0 };
 const _accCol = new Color();
@@ -618,6 +622,7 @@ float origamiPattern(float patId, vec3 p) {
   vec3 _basePaper = diffuseColor.rgb;
   float _sp = vPaint.w;
   float _wetEdge = 0.0;
+  float _tipTrim = 0.0;
   if (_sp > 0.001) {
     float _dist = length(vLocalPos - vHitPos.xyz);
     float _n = sin(vLocalPos.x * 65.0 + vLocalPos.z * 52.0) * 0.009
@@ -635,12 +640,19 @@ float origamiPattern(float patId, vec3 p) {
     }
     vec3 _colored = _pCol * (0.28 + 0.72 * _basePaper);
     diffuseColor.rgb = mix(_basePaper, _colored, _mask);
+  } else {
+    // Pure matte white paper with a hairline target-colour trim on the very outer tips!
+    _tipTrim = smoothstep(0.96, 0.996, _basePaper.r);
+    diffuseColor.rgb = mix(_basePaper, vPaint.rgb, _tipTrim * 0.86);
   }`
       )
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
   totalEmissiveRadiance += vec3(0.022, 0.032, 0.052) * (1.0 - min(1.0, vPaint.w) * 0.55);
+  if (_tipTrim > 0.01) {
+    totalEmissiveRadiance += vPaint.rgb * _tipTrim * 0.26;
+  }
   if (_wetEdge > 0.001) {
     vec3 _edgeCol = vPaint2.w > 0.5 ? vec3(1.0, 0.95, 0.85) : mix(vPaint2.rgb, vec3(1.0), 0.45);
     totalEmissiveRadiance += _edgeCol * _wetEdge * 1.15;

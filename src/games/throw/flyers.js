@@ -8,7 +8,7 @@ import {
   SceneUnderstandingSystem, XRMesh, XRPlane,
 } from '@iwsdk/core';
 import { rand, pick, clamp01, sfx } from '../kit.js';
-import { createPaperRenderer, SPECIES, BASE_RADIUS, accentColorFor } from './paper-roster.js';
+import { createPaperRenderer, SPECIES, BASE_RADIUS, accentColorFor, CORE_COLORS } from './paper-roster.js';
 import { PEEL_T } from './sketchbook.js';
 
 const NEAR_EYE = 0.58;        // personal-space bubble around player's head
@@ -162,6 +162,10 @@ function layoutPage(items, PW, PH) {
     }
     const pos = best ?? bestAny ?? { x: (slots.length % 2 ? 1 : -1) * PW * 0.24, y: rand(-PH * 0.26, PH * 0.14) };
     if (!flockCenter.has(it.flock)) flockCenter.set(it.flock, { x: pos.x, y: pos.y });
+    const targetColor = CORE_COLORS[it.idx % CORE_COLORS.length];
+    const targetColors = it.kind === 'dragon'
+      ? [CORE_COLORS[0], CORE_COLORS[1], CORE_COLORS[2], CORE_COLORS[(it.idx + 1) % CORE_COLORS.length]]
+      : null;
     slots.push({
       id: it.idx,
       kind: it.kind,
@@ -173,6 +177,8 @@ function layoutPage(items, PW, PH) {
       r,
       rot: it.kind === 'dragon' ? rand(-0.14, 0.14) : rand(-0.30, 0.30),
       state: 'on_page',
+      targetColor,
+      targetColors,
       colors: null,
       rainbow: false,
       sectionColors: it.kind === 'dragon' ? [null, null, null, null] : null,
@@ -335,9 +341,10 @@ export function createFlyers({
 
   function scanRoom() {
     const hp = head();
-    room.xMax = Math.max(1.85, PW * 0.82 + 0.75);
-    room.zMax = Math.max(2.65, hp.z + 1.35);
-    room.yCeil = Math.max(PH * 0.58 + 0.45, hp.y + 0.72);
+    room.xMax = Math.max(2.1, PW * 0.88 + 0.85);
+    room.zMax = Math.max(2.9, hp.z + 1.55);
+    // True room ceiling height (wall floor is `floor()`, standard ceiling ~2.55 m above floor)
+    room.yCeil = floor() + 2.55;
     if (!world || !toWall) return;
     const sys = world.getSystem?.(SceneUnderstandingSystem);
     if (!sys) return;
@@ -354,12 +361,11 @@ export function createFlyers({
           const cz = (_box.min.z + _box.max.z) * 0.5;
           const topY = _box.max.y;
           if (cz > 0.35 && cz < 3.5 && topY > floor() + 0.28 && topY < floor() + 1.25) {
-            perches.push({ x: cx, y: topY + 0.20, z: cz });
+            perches.push({ x: cx, y: topY + 0.18, z: cz });
           }
         }
       } catch { /* stale XRMesh */ }
     }
-    // Expand room depth/width if XRPlanes indicate a bigger or tighter room
     for (const pe of sys.queries?.planeEntities?.entities ?? []) {
       try {
         if (!pe.object3D) continue;
@@ -368,99 +374,103 @@ export function createFlyers({
           _a.copy(pe.object3D.position);
           if (pe.object3D.parent) pe.object3D.parent.localToWorld(_a);
           _a.applyMatrix4(toWall);
-          if (_a.y > 0.4) room.yCeil = Math.min(room.yCeil, _a.y - 0.18);
+          if (_a.y > floor() + 1.8) room.yCeil = Math.min(room.yCeil, _a.y - 0.14);
         }
       } catch { /* stale XRPlane */ }
     }
     room.perches = perches;
   }
 
-  function safe(p, extraEye = 0) {
+  function safe(p, extraEye = 0, minAboveFloor = 0.08) {
     const hp = head(), d = p.distanceTo(hp);
     const minD = NEAR_EYE + extraEye;
     if (d < minD) {
-      if (d < 1e-3) p.set(hp.x + 0.6, hp.y + 0.2, Math.max(0.45, hp.z - 0.6));
+      if (d < 1e-3) p.set(hp.x + 0.7, hp.y + 0.25, Math.max(0.55, hp.z - 0.6));
       else p.sub(hp).multiplyScalar(minD / d).add(hp);
     }
-    p.y = Math.max(floor() + 0.34, Math.min(room.yCeil, p.y));
-    p.z = Math.max(0.24, Math.min(room.zMax, p.z));
+    p.y = Math.max(floor() + minAboveFloor, Math.min(room.yCeil, p.y));
+    p.z = Math.max(0.26, Math.min(room.zMax, p.z));
     p.x = Math.max(-room.xMax, Math.min(room.xMax, p.x));
     return p;
   }
 
-  // Pick a deep, interesting 3D room waypoint so flocks roam & make you look/chase around the room!
-  function pickRoomWaypoint(kind, stepIdx, out) {
+  // Pick a deep 3D waypoint in each species' true altitude band & separate compass sector!
+  function pickRoomWaypoint(kind, stepIdx, out, flockIdx = 0) {
     const hp = head();
     const fy = floor();
-    // Occasionally visit a real table/couch surface if Quest room setup has one!
+    const ceilH = Math.max(2.0, room.yCeil - fy);
     if (room.perches.length > 0 && (kind === 'butterfly' || kind === 'dragonfly' || kind === 'crane') && stepIdx % 3 === 1) {
       const p = pick(room.perches);
-      return safe(out.set(p.x + rand(-0.2, 0.2), p.y + rand(0.04, 0.22), p.z + rand(-0.2, 0.2)));
+      return safe(out.set(p.x + rand(-0.22, 0.22), p.y + rand(0.04, 0.22), p.z + rand(-0.22, 0.22)));
     }
-    // Alternate between deep far-room sweeps, wide flanking arcs beside/behind the player, and high glides!
-    const zone = stepIdx % 4;
-    const side = (stepIdx % 2 === 0 ? 1 : -1) * (Math.random() < 0.25 ? -1 : 1);
-    let x, y, z;
-    if (zone === 0) {
-      // Deep across the room
-      x = side * rand(0.65, room.xMax * 0.88);
-      z = rand(Math.max(1.35, hp.z + 0.15), room.zMax * 0.92);
-    } else if (zone === 1) {
-      // Wide flank beside or slightly behind the player (triggers spatial audio chase!)
-      x = side * rand(0.95, room.xMax * 0.92);
-      z = Math.min(room.zMax, Math.max(1.1, hp.z + rand(-0.15, 0.95)));
-    } else if (zone === 2) {
-      // Sweeping front-mid pass across the sketchbook stage
-      x = -side * rand(0.55, room.xMax * 0.78);
-      z = rand(0.55, Math.max(1.25, hp.z - 0.15));
-    } else {
-      // High deep vista corner
-      x = rand(-room.xMax * 0.8, room.xMax * 0.8);
-      z = rand(1.15, room.zMax * 0.88);
-    }
+    // Spread flocks around different compass quadrants so they never bunch up
+    const angle = ((flockIdx * 2.15) + stepIdx * 1.37 + rand(-0.4, 0.4));
+    const rFrac = stepIdx % 3 === 0 ? rand(0.68, 0.96) : rand(0.45, 0.85);
+    const x = Math.cos(angle) * room.xMax * rFrac;
+    const z = Math.max(0.45, Math.min(room.zMax * 0.95, hp.z * 0.85 + Math.sin(angle) * (room.zMax * 0.55) + 0.35));
 
-    if (kind === 'pterodactyl' || kind === 'manta') {
-      y = Math.min(room.yCeil - 0.1, hp.y + rand(0.18, 0.62));
+    let y;
+    let minFloor = 0.14;
+    if (kind === 'manta') {
+      // Manta Rays skim inches above the real floor like stingrays over sand!
+      minFloor = 0.08;
+      y = fy + rand(0.10, 0.34);
+    } else if (kind === 'shuriken') {
+      // Shurikens skim low & bank across the lower room
+      minFloor = 0.16;
+      y = fy + rand(0.18, 0.72);
+    } else if (kind === 'pterodactyl' || kind === 'crane') {
+      // High ceiling soarers!
+      y = fy + rand(ceilH * 0.72, ceilH - 0.14);
     } else if (kind === 'jellyfish') {
-      y = hp.y + rand(-0.22, 0.38);
+      // Full vertical column: pulses from near the floor all the way up toward the ceiling!
+      minFloor = 0.14;
+      y = fy + (stepIdx % 2 === 0 ? rand(0.22, 0.75) : rand(ceilH * 0.58, ceilH - 0.25));
+    } else if (kind === 'bat') {
+      // Bats swoop from high ceiling corners down low and back up
+      minFloor = 0.24;
+      y = fy + (stepIdx % 2 === 0 ? rand(ceilH * 0.70, ceilH - 0.16) : rand(0.35, 0.95));
     } else if (kind === 'butterfly') {
-      y = Math.max(fy + 0.48, hp.y + rand(-0.38, 0.24));
+      minFloor = 0.20;
+      y = fy + rand(0.26, 1.15);
     } else {
-      y = Math.max(fy + 0.52, hp.y + rand(-0.28, 0.46));
+      y = fy + rand(0.45, ceilH * 0.72);
     }
-    return safe(out.set(x, y, z));
+    return safe(out.set(x, y, z), 0, minFloor);
   }
 
   function makeDragonOrbit() {
     const hp = head();
+    const fy = floor();
+    const ceilH = Math.max(2.1, room.yCeil - fy);
     const dir = Math.random() < 0.5 ? -1 : 1;
     return {
       cx: 0,
-      cy: Math.max(floor() + 0.85, hp.y + 0.12),
-      ax: Math.min(room.xMax * 0.88, Math.max(1.35, PW * 0.72 + 0.55)),
-      ay: 0.34,
-      cz: Math.max(1.25, hp.z * 0.95),
-      az: Math.max(0.75, Math.min(1.25, room.zMax * 0.42)),
+      // Ribbon Dragon sweeps high near the ceiling & dives across mid-room!
+      cy: fy + ceilH * 0.66,
+      ax: Math.min(room.xMax * 0.90, Math.max(1.55, PW * 0.78 + 0.65)),
+      ay: ceilH * 0.24,
+      cz: Math.max(1.35, hp.z * 0.98),
+      az: Math.max(0.85, Math.min(1.40, room.zMax * 0.45)),
       w: 0.42 * dir,
     };
   }
 
   function sampleDragon(f, out) {
     const L = f.orbit, a = f.angle;
-    // Grand 3D room-filling figure-8 / clover kite path (weaves deep out into room & high overhead!)
     const x = L.cx + Math.sin(a) * L.ax;
     const z = L.cz + Math.sin(a * 0.5 + 0.6) * L.az;
-    const y = L.cy + Math.sin(a * 1.5 + 0.4) * L.ay + Math.cos(a * 0.7) * 0.12;
-    return safe(out.set(x, y, z), 0.08);
+    const y = L.cy + Math.sin(a * 1.5 + 0.4) * L.ay + Math.cos(a * 0.7) * 0.14;
+    return safe(out.set(x, y, z), 0.08, 0.25);
   }
 
   function makeFlockState(id, kind, startPos) {
     const speedMap = {
-      plane: 1.45, bat: 1.38, shuriken: 1.35, pterodactyl: 1.15,
-      crane: 1.05, dragonfly: 1.25, manta: 0.82, butterfly: 0.86, jellyfish: 0.58,
+      plane: 1.50, bat: 1.42, shuriken: 1.38, pterodactyl: 1.20,
+      crane: 1.08, dragonfly: 1.28, manta: 0.84, butterfly: 0.88, jellyfish: 0.60,
     };
-    const wp0 = pickRoomWaypoint(kind, id, new Vector3());
-    const wp1 = pickRoomWaypoint(kind, id + 1, new Vector3());
+    const wp0 = pickRoomWaypoint(kind, id, new Vector3(), id);
+    const wp1 = pickRoomWaypoint(kind, id + 1, new Vector3(), id);
     return {
       id,
       kind,
@@ -470,36 +480,46 @@ export function createFlyers({
       target: wp0,
       nextTarget: wp1,
       step: id + 2,
-      retargetT: rand(3.0, 5.0),
+      retargetT: rand(3.2, 5.2),
     };
   }
 
   function updateFlockStates(dt, unpaintedTotal) {
     const hp = head();
-    for (const fl of flocks.values()) {
+    const arr = [...flocks.values()];
+    for (let i = 0; i < arr.length; i++) {
+      const fl = arr[i];
       fl.retargetT -= dt;
       _a.subVectors(fl.target, fl.pos);
       const dist = _a.length();
       if (dist < 0.36 || fl.retargetT <= 0) {
         fl.target.copy(fl.nextTarget);
-        // When only 1-2 creatures remain on the page, occasionally bring them sweeping across the front room!
         if (unpaintedTotal <= 2 && fl.step % 2 === 0) {
-          safe(fl.nextTarget.set(rand(-1.1, 1.1), hp.y + rand(-0.18, 0.32), rand(0.75, Math.max(1.35, hp.z + 0.15))));
+          safe(fl.nextTarget.set(rand(-1.2, 1.2), hp.y + rand(-0.22, 0.45), rand(0.75, Math.max(1.45, hp.z + 0.25))));
         } else {
-          pickRoomWaypoint(fl.kind, fl.step, fl.nextTarget);
+          pickRoomWaypoint(fl.kind, fl.step, fl.nextTarget, fl.id);
         }
         fl.step++;
-        fl.retargetT = rand(3.2, 5.4);
+        fl.retargetT = rand(3.4, 5.6);
       }
-      // Smooth banking pursuit steering toward target
       if (dist > 1e-3) {
         _a.multiplyScalar(fl.speed / dist);
         fl.vel.lerp(_a, Math.min(1, dt * 1.65));
-        const sp = fl.vel.length();
-        if (sp > 1e-3) fl.vel.multiplyScalar(fl.speed / sp);
       }
+      // Active flock-to-flock repulsion so schools never gather in one place!
+      for (let j = 0; j < arr.length; j++) {
+        if (i === j) continue;
+        _b.subVectors(fl.pos, arr[j].pos);
+        const dSq = _b.lengthSq();
+        if (dSq > 1e-4 && dSq < 1.65 * 1.65) {
+          const d = Math.sqrt(dSq);
+          fl.vel.addScaledVector(_b, ((1.65 - d) / d) * dt * 2.2);
+        }
+      }
+      const sp = fl.vel.length();
+      if (sp > 1e-3) fl.vel.multiplyScalar(fl.speed / sp);
       fl.pos.addScaledVector(fl.vel, dt);
-      safe(fl.pos);
+      safe(fl.pos, 0, fl.kind === 'manta' ? 0.08 : 0.14);
     }
   }
 
@@ -585,9 +605,10 @@ export function createFlyers({
           vel: new Vector3(0, 0, 0.6),
           quat: new Quaternion(),
           hitRadius: (BASE_RADIUS[slot.kind] ?? 0.11) * (0.72 + 0.32 * slot.scale),
-          // Paint & pattern state
-          paintColor: 0xffffff,
-          accentColor: 0xffffff,
+          // Paint & pattern state (paintColor starts as targetColor so hairline edge trim shows while spread=0!)
+          targetColor: slot.targetColor,
+          paintColor: slot.targetColor,
+          accentColor: accentColorFor(slot.targetColor),
           rainbow: false,
           spread: 0,
           flash: 0,
@@ -616,24 +637,32 @@ export function createFlyers({
           dragonShimmer: 0,
         };
         if (isDragon) {
-          f.segs = Array.from({ length: DRAGON_SEGS }, (_, i) => ({
-            idx: i,
-            section: Math.min(DRAGON_SECTIONS - 1, Math.floor((i * DRAGON_SECTIONS) / DRAGON_SEGS)),
-            pos: from.clone(),
-            quat: new Quaternion(),
-            taper: i < 3 ? 0.85 + i * 0.08 : 1.05 * Math.pow(1 - (i - 3) / (DRAGON_SEGS + 2), 0.72),
-            painted: false,
-            color: 0xffffff,
-            accent: 0xffffff,
-            rainbow: false,
-            spread: 0,
-            delay: 0,
-            flash: 0,
-            swell: 0,
-            kick: new Vector3(),
-            entered: false,
-            gone: false,
-          }));
+          const secCols = slot.targetColors ?? CORE_COLORS;
+          f.targetColor = secCols[0];
+          f.paintColor = secCols[0];
+          f.segs = Array.from({ length: DRAGON_SEGS }, (_, i) => {
+            const sec = Math.min(DRAGON_SECTIONS - 1, Math.floor((i * DRAGON_SECTIONS) / DRAGON_SEGS));
+            const tc = secCols[sec % secCols.length];
+            return {
+              idx: i,
+              section: sec,
+              targetColor: tc,
+              pos: from.clone(),
+              quat: new Quaternion(),
+              taper: i < 3 ? 0.85 + i * 0.08 : 1.05 * Math.pow(1 - (i - 3) / (DRAGON_SEGS + 2), 0.72),
+              painted: false,
+              color: tc,
+              accent: accentColorFor(tc),
+              rainbow: false,
+              spread: 0,
+              delay: 0,
+              flash: 0,
+              swell: 0,
+              kick: new Vector3(),
+              entered: false,
+              gone: false,
+            };
+          });
           f.sectionPainted = [false, false, false, false];
         }
         list.push(f);
@@ -744,16 +773,21 @@ export function createFlyers({
   }
 
   function paintDragonSection(f, hitSegIdx, color, rainbow) {
+    const secCols = f.slot.targetColors ?? CORE_COLORS;
     let sec = Math.min(DRAGON_SECTIONS - 1, Math.floor((Math.max(0, hitSegIdx) * DRAGON_SECTIONS) / DRAGON_SEGS));
-    if (f.sectionPainted[sec]) {
+    const matchesSec = s => rainbow || color === secCols[s % secCols.length];
+    if (f.sectionPainted[sec] || !matchesSec(sec)) {
       let alt = -1, bestDist = 99;
       for (let s = 0; s < DRAGON_SECTIONS; s++) {
-        if (!f.sectionPainted[s] && Math.abs(s - sec) < bestDist) {
+        if (!f.sectionPainted[s] && matchesSec(s) && Math.abs(s - sec) < bestDist) {
           bestDist = Math.abs(s - sec);
           alt = s;
         }
       }
       if (alt >= 0 && (bestDist <= 1 || rainbow)) sec = alt;
+      else if (!matchesSec(sec)) {
+        return { matched: false, newlyPainted: false, allDone: false, sectionsHit: f.sectionsHit, totalSections: DRAGON_SECTIONS };
+      }
     }
     const newlyPainted = !f.sectionPainted[sec];
     const acc = accentColorFor(color);
@@ -790,7 +824,7 @@ export function createFlyers({
       f.slot.rainbow = rainbow;
       f.segs.forEach((seg, idx) => { seg.delay = idx * 0.015; seg.flash = 1.0; seg.swell = 0.9; });
     }
-    return { newlyPainted, allDone, sectionsHit: f.sectionsHit, totalSections: DRAGON_SECTIONS };
+    return { matched: true, newlyPainted, allDone, sectionsHit: f.sectionsHit, totalSections: DRAGON_SECTIONS };
   }
 
   // Swept segment collision (`p0 -> p1`) + near-miss scatter reaction!
@@ -857,14 +891,23 @@ export function createFlyers({
 
   function paint(hit, color, rainbow, pushVel, contactPos) {
     const { f, segIdx } = hit;
-    // Release Wave 1 early if the player is knocking down Wave 0 quickly!
+    if (f.kind === 'dragon') {
+      const res = paintDragonSection(f, segIdx, color, rainbow);
+      if (res.matched && !wave1Released) {
+        const paintedCount = list.filter(x => x.state === 'hit' || x.state === 'knock' || x.state === 'return' || x.state === 'done').length;
+        if (paintedCount >= 1) { wave1Released = true; releaseWave(1); }
+      }
+      return { pos: hit.pos, dragon: true, ...res };
+    }
+    if (!rainbow && f.targetColor != null && color !== f.targetColor) {
+      // Wrong colour: harmless playful juke!
+      f.dodgeVel.set(rand(-0.8, 0.8), 0.35, rand(-0.6, 0.6));
+      f.dodgeT = 0.45;
+      return { pos: f.pos.clone(), dragon: false, matched: false, newlyPainted: false, allDone: false };
+    }
     if (!wave1Released) {
       const paintedCount = list.filter(x => x.state === 'hit' || x.state === 'knock' || x.state === 'return' || x.state === 'done').length;
       if (paintedCount >= 1) { wave1Released = true; releaseWave(1); }
-    }
-    if (f.kind === 'dragon') {
-      const res = paintDragonSection(f, segIdx, color, rainbow);
-      return { pos: hit.pos, dragon: true, ...res };
     }
     f.paintColor = color;
     f.accentColor = accentColorFor(color);
@@ -886,7 +929,7 @@ export function createFlyers({
     f.knockVel.y += 0.30;
     f.knockVel.clampLength(0.55, 2.5);
     f.knockSpin.set(rand(-6.5, 6.5), rand(-5, 5), (Math.random() < 0.5 ? -1 : 1) * rand(6.5, 9.5));
-    return { pos: f.pos.clone(), dragon: false, newlyPainted: true, allDone: true };
+    return { pos: f.pos.clone(), dragon: false, matched: true, newlyPainted: true, allDone: true };
   }
 
   function recallAll() {
@@ -1184,9 +1227,22 @@ export function createFlyers({
 
   const activeCount = () => list.filter(f => f.state !== 'done').length;
   const unpaintedCount = () => list.filter(f => f.state === 'wait' || f.state === 'peel' || f.state === 'out' || f.state === 'fly').length;
+  function neededColors() {
+    const out = new Set();
+    for (const f of list) {
+      if (f.state !== 'fly' && f.state !== 'out' && f.state !== 'wait') continue;
+      if (f.kind === 'dragon') {
+        const secCols = f.slot.targetColors ?? CORE_COLORS;
+        for (let s = 0; s < DRAGON_SECTIONS; s++) if (!f.sectionPainted[s]) out.add(secCols[s % secCols.length]);
+      } else if (f.targetColor != null) {
+        out.add(f.targetColor);
+      }
+    }
+    return out.size ? [...out] : CORE_COLORS;
+  }
 
   return {
-    spawnPage, peelSlot, update, hitTest, aimTargets, paint, recallAll, clear, dispose,
+    spawnPage, peelSlot, update, hitTest, aimTargets, paint, recallAll, neededColors, clear, dispose,
     list, renderer, room,
     get active() { return activeCount(); },
     get unpainted() { return unpaintedCount(); },

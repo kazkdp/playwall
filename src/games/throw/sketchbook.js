@@ -103,7 +103,10 @@ function drawSpeciesMarkings(g, kind, r, accCss) {
 }
 
 // Draw one creature outline/fill onto any 2D context centered at (cx, cy) with radius `r` (px) and `rot` (rad)
-export function drawCreatureArt(g, kind, cx, cy, r, rot, { mode = 'on_page', colors = null, rainbow = false, sectionColors = null } = {}) {
+export function drawCreatureArt(g, kind, cx, cy, r, rot, {
+  mode = 'on_page', colors = null, rainbow = false, sectionColors = null,
+  targetColor = null, targetColors = null,
+} = {}) {
   const art = OUTLINES[kind] ?? OUTLINES.plane;
   g.save();
   g.translate(cx, cy);
@@ -116,9 +119,14 @@ export function drawCreatureArt(g, kind, cx, cy, r, rot, { mode = 'on_page', col
     });
   };
   const polys = art.sections ?? [...(art.fill ?? []), ...(art.extra ?? [])];
+  const outlineHex = idx => {
+    if (art.sections && targetColors?.[idx] != null) return css(targetColors[idx]);
+    if (targetColor != null) return css(targetColor);
+    return null;
+  };
 
   if (mode === 'on_page') {
-    // Crisp white paper cutout sitting on the page with lifted corner shadow
+    // Crisp white paper cutout sitting on the page with a thin coloured ink outline indicating capture colour!
     g.save();
     g.shadowColor = 'rgba(65, 45, 25, 0.25)';
     g.shadowBlur = Math.max(3, r * 0.15);
@@ -127,23 +135,29 @@ export function drawCreatureArt(g, kind, cx, cy, r, rot, { mode = 'on_page', col
     g.fillStyle = '#fffdf8';
     for (const p of polys) { trace(p); g.closePath(); g.fill(); }
     g.restore();
-    g.strokeStyle = 'rgba(46, 44, 58, 0.88)';
-    g.lineWidth = Math.max(1.8, r * 0.036);
+    g.lineWidth = Math.max(2.0, r * 0.036);
     g.lineJoin = 'round'; g.lineCap = 'round';
-    for (const p of polys) { trace(p); g.closePath(); g.stroke(); }
-    g.strokeStyle = 'rgba(70, 68, 86, 0.45)';
-    g.lineWidth = Math.max(1.1, r * 0.02);
+    polys.forEach((p, idx) => {
+      g.strokeStyle = outlineHex(idx) ?? 'rgba(46, 44, 58, 0.88)';
+      trace(p); g.closePath(); g.stroke();
+    });
+    g.strokeStyle = 'rgba(70, 68, 86, 0.36)';
+    g.lineWidth = Math.max(1.0, r * 0.018);
     for (const c of art.creases ?? []) { trace(c); g.stroke(); }
   } else if (mode === 'out') {
-    // Creature has peeled off: leave a sketched dotted outline on the page
-    g.strokeStyle = 'rgba(85, 76, 68, 0.36)';
-    g.lineWidth = Math.max(1.4, r * 0.026);
+    // Creature has peeled off: leave a thin coloured dotted outline on the page!
+    g.lineWidth = Math.max(1.8, r * 0.030);
     g.lineJoin = 'round'; g.lineCap = 'round';
-    g.setLineDash([Math.max(4, r * 0.09), Math.max(3, r * 0.07)]);
-    for (const p of polys) { trace(p); g.closePath(); g.stroke(); }
+    g.setLineDash([Math.max(4, r * 0.09), Math.max(3, r * 0.06)]);
+    polys.forEach((p, idx) => {
+      g.strokeStyle = outlineHex(idx) ?? 'rgba(85, 76, 68, 0.42)';
+      g.globalAlpha = outlineHex(idx) ? 0.72 : 0.45;
+      trace(p); g.closePath(); g.stroke();
+    });
     g.setLineDash([]);
-    g.strokeStyle = 'rgba(95, 86, 78, 0.18)';
-    g.lineWidth = Math.max(1.0, r * 0.016);
+    g.globalAlpha = 1;
+    g.strokeStyle = 'rgba(95, 86, 78, 0.16)';
+    g.lineWidth = Math.max(1.0, r * 0.015);
     for (const c of art.creases ?? []) { trace(c); g.stroke(); }
   } else if (mode === 'colored') {
     // Returned in full patterned duo-tone watercolour!
@@ -459,6 +473,8 @@ export function createSketchbook({ PW, PH, group, free }) {
         colors: s.colors,
         rainbow: s.rainbow,
         sectionColors: s.sectionColors,
+        targetColor: s.targetColor,
+        targetColors: s.targetColors,
       });
     }
     drawHandwrittenHud();
@@ -474,7 +490,11 @@ export function createSketchbook({ PW, PH, group, free }) {
     const CPX = 192;
     const c = document.createElement('canvas');
     c.width = c.height = CPX;
-    drawCreatureArt(c.getContext('2d'), slot.kind, CPX / 2, CPX / 2, CPX * 0.42, slot.rot, { mode: 'on_page' });
+    drawCreatureArt(c.getContext('2d'), slot.kind, CPX / 2, CPX / 2, CPX * 0.42, slot.rot, {
+      mode: 'on_page',
+      targetColor: slot.targetColor,
+      targetColors: slot.targetColors,
+    });
     const tex = new CanvasTexture(c);
     tex.colorSpace = SRGBColorSpace;
     const mat = new MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: DoubleSide, toneMapped: false });
