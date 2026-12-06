@@ -1,13 +1,14 @@
 // Open-sheet procedural origami roster & instanced paper renderer for Throw!.
 // Pure Three.js zero-thickness folded planes (DoubleSide, flatShading) with
 // baked crease-AO vertex colors, procedural matte cardstock grain bump map,
-// GPU vertex-shader animation, and radial paint-wash hit shader.
-// One InstancedMesh per species keeps 100+ active creatures (including all 28
-// segments of the Long Ribbon Dragon) down to 11 draw calls total.
+// GPU vertex-shader animation, duo-tone procedural species patterns revealed by
+// radial paint-wash hits, instanced ground contact shadows, and IWSDK
+// DepthOccludable integration for real-hand / furniture passthrough occlusion.
 import {
-  InstancedMesh, BufferGeometry, BufferAttribute, InstancedBufferAttribute,
-  MeshStandardMaterial, CanvasTexture, RepeatWrapping, DoubleSide,
-  DynamicDrawUsage, Matrix4, Color,
+  Group, InstancedMesh, PlaneGeometry, BufferGeometry, BufferAttribute, InstancedBufferAttribute,
+  MeshStandardMaterial, MeshBasicMaterial, CanvasTexture, RepeatWrapping, DoubleSide,
+  DynamicDrawUsage, Matrix4, Color, Object3D, SRGBColorSpace,
+  DepthOccludable, DepthSensingSystem,
 } from '@iwsdk/core';
 
 export const SPECIES = [
@@ -16,12 +17,51 @@ export const SPECIES = [
 ];
 export const ALL_MESH_KEYS = [...SPECIES, 'dragonHead', 'dragonSeg'];
 
+// Pattern ID per mesh key (drives matching 3D shader & 2D watercolour patterns)
+export const SPECIES_PAT_ID = {
+  plane: 0,
+  butterfly: 1,
+  crane: 2,
+  manta: 3,
+  bat: 4,
+  dragonfly: 5,
+  jellyfish: 6,
+  pterodactyl: 7,
+  shuriken: 8,
+  dragonHead: 9,
+  dragonSeg: 9,
+  dragon: 9,
+};
+
+// 3 crisp core capture colours (Pink, Cyan, Gold) so the glass loader is always stocked and readable
+export const CORE_COLORS = [0xff3d8b, 0x00e5ff, 0xffc400];
+
+// Harmonious duo-tone secondary accent colour for each primary paint ball colour
+const ACCENT_MAP = new Map([
+  [0xff3d8b, 0xffd54f], // hot magenta -> sunlit gold
+  [0xff4081, 0xffd54f],
+  [0x00e5ff, 0xff3d8b], // cyan -> magenta rose
+  [0xffc400, 0xff3d00], // sunlit gold -> vermilion
+  [0x76ff03, 0x00b8d4],
+  [0xd500f9, 0x18ffff],
+  [0xff7a1a, 0xfff176],
+]);
+const _tmpHsl = { h: 0, s: 0, l: 0 };
+const _accCol = new Color();
+export function accentColorFor(hex) {
+  if (ACCENT_MAP.has(hex)) return ACCENT_MAP.get(hex);
+  _accCol.set(hex).getHSL(_tmpHsl);
+  _accCol.setHSL((_tmpHsl.h + 0.38) % 1, Math.min(1, _tmpHsl.s * 1.05), Math.min(0.72, _tmpHsl.l + 0.16));
+  return _accCol.getHex();
+}
+
 // Max instances per species mesh (headroom for 100+ active creatures)
 const CAPACITY = {
   plane: 32, butterfly: 32, crane: 24, manta: 16, bat: 24,
   dragonfly: 24, jellyfish: 20, pterodactyl: 16, shuriken: 24,
   dragonHead: 4, dragonSeg: 96,
 };
+const MAX_SHADOWS = 140;
 
 // Base visual scale per species (metres radius for hit-testing & outline sizing)
 export const BASE_RADIUS = {
@@ -95,33 +135,27 @@ function makePlaneGeo() {
     [N, Fl, Kr],
     [N, Fm, W],
   ]);
-  // Center top crease highlight strip
   tris.push([N, mir(Kr), C], [N, C, Kr]);
   return buildSheet(tris);
 }
 
 function makeButterflyGeo() {
   const tris = [];
-  // Open V-fold spine (hollow on top, sharp fold ridge at bottom)
   const Sf = pt(0, -0.012, -0.038, 0.0);
   const Sb = pt(0, -0.010, 0.042, 0.0);
   const Sm = pt(0, -0.014, 0.002, 0.0);
   const Srf = pt(0.008, 0.008, -0.030, 0.25, 0.15, 1, 0, 1);
   const Srm = pt(0.010, 0.008, 0.002, 0.20, 0.15, 1, 0, 1);
   const Srb = pt(0.007, 0.006, 0.034, 0.25, 0.15, 1, 0.2, 1);
-  // Forewing: dramatic angled 2-panel folded sheet
   const F1 = pt(0.096, 0.022, -0.062, 1.0, 0.80, 1, 0, 1);
   const F2 = pt(0.084, 0.012, 0.008, 0.92, 0.78, 1, 0.08, 1);
   const Fm = pt(0.052, 0.024, -0.022, 0.60, 0.78, 1, 0.04, 1);
-  // Hindwing: notched swallowtail fold slightly lower & phase-lagged
   const H1 = pt(0.072, 0.004, 0.024, 0.90, 0.68, 1, 0.30, 1);
   const H2 = pt(0.038, -0.004, 0.078, 1.0, 0.64, 1, 0.36, 1);
   const H3 = pt(0.016, 0.002, 0.052, 0.50, 0.45, 1, 0.32, 1);
   addSym(tris, [
     [Sf, Srf, Sm], [Sm, Srf, Srm], [Sm, Srm, Sb], [Sb, Srm, Srb],
-    // Forewing creased across Fm
     [Srf, F1, Fm], [Srf, Fm, Srm], [Fm, F1, F2], [Fm, F2, Srm],
-    // Hindwing
     [Srm, H1, Srb], [Srb, H1, H2], [Srb, H2, H3],
   ]);
   return buildSheet(tris);
@@ -129,38 +163,30 @@ function makeButterflyGeo() {
 
 function makeCraneGeo() {
   const tris = [];
-  // Hollow inverted-V origami saddle core (completely open underneath)
   const Bf = pt(0, 0.026, -0.032, 0.75);
   const Bb = pt(0, 0.026, 0.032, 0.75);
   const Bt = pt(0, 0.034, 0.0, 1.0);
   const Sr = pt(0.024, -0.016, 0.0, 0.0);
   const Srf = pt(0.012, 0.002, -0.028, 0.10);
   const Srb = pt(0.012, 0.002, 0.028, 0.10);
-  // Upturned V-folded neck + sharp bent head/beak
   const Nf = pt(0, 0.004, -0.030, 0.10);
   const Nt = pt(0, 0.086, -0.090, 0.95);
   const Ncr = pt(0.006, 0.044, -0.054, 0.40);
   const Beak = pt(0, 0.068, -0.128, 1.0);
   const Hc = pt(0.005, 0.076, -0.094, 0.55);
-  // Upturned V-folded tail spike
   const Tb = pt(0, 0.004, 0.030, 0.10);
   const Tt = pt(0, 0.084, 0.102, 1.0);
   const Tcr = pt(0.006, 0.044, 0.058, 0.40);
-  // Broad 2-panel pleated flapping wings
   const Wrf = pt(0.012, 0.022, -0.024, 0.15, 0.15, 1, 0, 1);
   const Wrb = pt(0.012, 0.022, 0.028, 0.15, 0.15, 1, 0, 1);
   const Wm = pt(0.066, 0.020, 0.016, 0.65, 0.56, 1, 0.06, 1);
   const Wmf = pt(0.058, 0.030, -0.022, 0.72, 0.56, 1, 0, 1);
   const Wt = pt(0.136, 0.040, -0.006, 1.0, 0.60, 1, 0.12, 1);
   addSym(tris, [
-    // Hollow saddle body
     [Bf, Bt, Srf], [Bt, Sr, Srf], [Bt, Bb, Sr], [Bb, Srb, Sr],
-    // Open V-fold neck & beak
     [Nf, Bf, Ncr], [Ncr, Bf, Nt], [Nf, Ncr, Nt],
     [Nt, Hc, Beak],
-    // Open V-fold tail
     [Tb, Tcr, Bb], [Tcr, Tt, Bb], [Tb, Tt, Tcr],
-    // Broad creased origami wings
     [Wrf, Wmf, Wm], [Wrf, Wm, Wrb], [Wmf, Wt, Wm],
   ]);
   return buildSheet(tris);
@@ -168,39 +194,26 @@ function makeCraneGeo() {
 
 function makeMantaGeo() {
   const tris = [];
-  // Wide sweeping open-sheet diamond wings with 4 longitudinal ripple panels
-  // Center dorsal spine & keel
   const Sn = pt(0, 0.004, -0.082, 0.25);
   const Sm = pt(0, 0.028, -0.008, 1.0);
   const Sb = pt(0, 0.006, 0.072, 0.25);
-  // Forward cephalic paper horn flaps framing notched mouth
   const H0 = pt(0.014, 0.002, -0.078, 0.20);
   const H1 = pt(0.032, 0.006, -0.114, 1.0);
   const H2 = pt(0.042, 0.002, -0.074, 0.65);
-  // 3 outward stations along each wing (mode 2: smooth traveling sine wave!)
-  // Station 1 (inner shoulder)
   const A1 = pt(0.048, 0.006, -0.068, 0.45, 0.008, 1, 0.35, 2);
   const B1 = pt(0.054, 0.014, 0.002, 0.70, 0.010, 1, 0.75, 2);
   const C1 = pt(0.040, -0.002, 0.056, 0.45, 0.008, 1, 1.15, 2);
-  // Station 2 (mid wing)
   const A2 = pt(0.102, 0.010, -0.036, 0.78, 0.020, 1, 0.85, 2);
   const B2 = pt(0.108, 0.016, 0.012, 0.90, 0.022, 1, 1.25, 2);
   const C2 = pt(0.088, 0.002, 0.044, 0.75, 0.020, 1, 1.60, 2);
-  // Station 3 (swept wingtip)
   const Tip = pt(0.158, 0.016, 0.008, 1.0, 0.036, 1, 1.75, 2);
-  // Long slender folded V-whip tail
   const T1 = pt(0.006, 0.002, 0.105, 0.40, 0.008, 1, 1.6, 2);
   const T2 = pt(0, -0.004, 0.175, 0.95, 0.014, 0, 2.3, 2);
   addSym(tris, [
-    // Cephalic horns
     [H0, H1, H2], [Sn, H0, H2],
-    // Inner wing panels
     [Sn, H2, A1], [Sn, A1, Sm], [Sm, A1, B1], [Sm, B1, Sb], [Sb, B1, C1],
-    // Mid wing panels
     [A1, A2, B1], [B1, A2, B2], [B1, B2, C1], [C1, B2, C2],
-    // Outer swept diamond tip
     [A2, Tip, B2], [B2, Tip, C2],
-    // Whip tail
     [Sb, C1, T1], [Sb, T1, T2],
   ]);
   return buildSheet(tris);
@@ -208,7 +221,6 @@ function makeMantaGeo() {
 
 function makeBatGeo() {
   const tris = [];
-  // Compact open V-core + upright sharp paper ears
   const Hn = pt(0, 0.008, -0.044, 0.65);
   const Bm = pt(0, 0.016, -0.004, 0.85);
   const Bb = pt(0, -0.004, 0.044, 0.30);
@@ -216,23 +228,17 @@ function makeBatGeo() {
   const Er0 = pt(0.007, 0.012, -0.038, 0.25);
   const Er1 = pt(0.016, 0.038, -0.030, 1.0);
   const Er2 = pt(0.014, 0.012, -0.016, 0.35);
-  // Jagged 3-panel scalloped folded bat wings (mode 1: deep snappy V-flaps!)
   const W0 = pt(0.014, 0.008, -0.022, 0.10, 0.15, 1, 0, 1);
   const W0b = pt(0.012, 0.002, 0.026, 0.10, 0.15, 1, 0.1, 1);
-  // Panel 1 + finger spar 1
   const L1 = pt(0.056, 0.020, -0.040, 0.72, 0.72, 1, 0, 1);
   const S1 = pt(0.042, -0.004, 0.048, 0.90, 0.70, 1, 0.12, 1);
-  // Panel 2 + finger spar 2
   const L2 = pt(0.104, 0.028, -0.048, 0.88, 0.74, 1, 0.04, 1);
   const S2 = pt(0.082, 0.0, 0.032, 0.92, 0.72, 1, 0.16, 1);
-  // Panel 3 outer swept bat wingtip
   const Tip = pt(0.148, 0.034, -0.014, 1.0, 0.76, 1, 0.08, 1);
   const S3 = pt(0.114, 0.008, 0.022, 0.85, 0.74, 1, 0.18, 1);
   addSym(tris, [
-    // Body V-fold & upright ears
     [Hn, Bm, Sr], [Bm, Bb, Sr],
     [Er0, Er1, Er2], [Hn, Er0, Er1],
-    // 3 jagged scalloped wing panels
     [W0, L1, W0b], [W0b, L1, S1],
     [L1, L2, S1], [S1, L2, S2],
     [L2, Tip, S2], [S2, Tip, S3],
@@ -242,7 +248,6 @@ function makeBatGeo() {
 
 function makeDragonflyGeo() {
   const tris = [];
-  // Ultra-slim open 4-fold pleated needle body (V-creased top & sides)
   const Hn = pt(0, 0.008, -0.080, 0.90);
   const Hw = pt(0.015, 0.012, -0.062, 0.85);
   const Th = pt(0, 0.018, -0.032, 1.0);
@@ -250,22 +255,17 @@ function makeDragonflyGeo() {
   const Am = pt(0, 0.008, 0.038, 0.65);
   const Aw = pt(0.007, -0.003, 0.038, 0.05);
   const At = pt(0, 0.002, 0.142, 1.0);
-  // 4 narrow flat diamond-blade paper wings (fore & hind out of phase!)
   const F0 = pt(0.010, 0.012, -0.036, 0.15, 0.15, 1, 0, 1);
   const F1 = pt(0.068, 0.018, -0.044, 0.75, 0.42, 1, 0, 1);
   const F2 = pt(0.128, 0.015, -0.030, 1.0, 0.44, 1, 0, 1);
   const F3 = pt(0.064, 0.010, -0.020, 0.60, 0.42, 1, 0, 1);
-
   const B0 = pt(0.009, 0.010, -0.008, 0.15, 0.15, 1, 1.55, 1);
   const B1 = pt(0.060, 0.014, 0.002, 0.72, 0.40, 1, 1.55, 1);
   const B2 = pt(0.114, 0.010, 0.022, 1.0, 0.42, 1, 1.55, 1);
   const B3 = pt(0.054, 0.006, 0.022, 0.58, 0.40, 1, 1.55, 1);
   addSym(tris, [
-    // Pleated needle body
     [Hn, Th, Hw], [Hw, Th, Tw], [Th, Am, Tw], [Tw, Am, Aw], [Am, At, Aw],
-    // Fore blade wing
     [F0, F1, F3], [F1, F2, F3],
-    // Hind blade wing
     [B0, B1, B3], [B1, B2, B3],
   ]);
   return buildSheet(tris);
@@ -273,7 +273,6 @@ function makeDragonflyGeo() {
 
 function makeJellyfishGeo() {
   const tris = [];
-  // Hollow 8-pleat open paper lampshade cone (oriented upright: +y apex, -y ribbons)
   const pleats = 8;
   const apex = pt(0, 0.072, 0, 0.90, 0.04, 0, 0, 3);
   const rOut = 0.072, rIn = 0.046;
@@ -288,17 +287,15 @@ function makeJellyfishGeo() {
     const e0 = pt(Math.cos(a0) * rOut, -0.004, Math.sin(a0) * rOut, 1.0, 0.22, a0, 0, 3);
     const e1 = pt(Math.cos(a1) * rIn, 0.004, Math.sin(a1) * rIn, 0.0, 0.18, a1, 0, 3);
     const e2 = pt(Math.cos(a2) * rOut, -0.004, Math.sin(a2) * rOut, 1.0, 0.22, a2, 0, 3);
-    // Upper pleated crown + lower flared lampshade skirt
     tris.push([apex, m0, m1], [apex, m1, m2]);
     tris.push([m0, e0, m1], [m1, e0, e1], [m1, e1, e2], [m1, e2, m2]);
   }
-  // 5 thin folded paper ribbons trailing underneath (mode 3, lag >= 0.8)
   const ribbons = 5;
   for (let r = 0; r < ribbons; r++) {
     const a = (r / ribbons) * Math.PI * 2 + 0.3;
     const rad = r === 0 ? 0.012 : 0.032;
     const bx = Math.cos(a) * rad, bz = Math.sin(a) * rad;
-    const tx = -Math.sin(a), tz = Math.cos(a); // tangent for ribbon width
+    const tx = -Math.sin(a), tz = Math.cos(a);
     const segs = 4, len = r % 2 === 0 ? 0.145 : 0.115;
     for (let s = 0; s < segs; s++) {
       const u0 = s / segs, u1 = (s + 1) / segs;
@@ -320,18 +317,15 @@ function makeJellyfishGeo() {
 
 function makePterodactylGeo() {
   const tris = [];
-  // Iconic T-shaped folded head: razor beak forward + dramatic sharp crest backward
   const Beak = pt(0, 0.008, -0.145, 1.0);
   const Crest = pt(0, 0.052, -0.026, 1.0);
   const HeadR = pt(0.012, 0.018, -0.068, 0.35);
   const Jaw = pt(0, -0.004, -0.072, 0.05);
-  // Lean open V-keel torso & sharp forked tail
   const Nk = pt(0, 0.014, -0.044, 0.30);
   const Bk = pt(0, 0.018, 0.028, 0.75);
   const Kl = pt(0, -0.016, 0.004, 0.0);
   const Tail = pt(0, 0.012, 0.088, 1.0);
   const TailW = pt(0.018, 0.008, 0.074, 0.85);
-  // Wide angular folded glider wings (swept forward at wrist, razor tips)
   const W0 = pt(0.012, 0.014, -0.036, 0.15, 0.12, 1, 0, 1);
   const W0b = pt(0.010, 0.006, 0.032, 0.15, 0.12, 1, 0.08, 1);
   const Wrist = pt(0.068, 0.022, -0.062, 0.82, 0.45, 1, 0, 1);
@@ -339,11 +333,8 @@ function makePterodactylGeo() {
   const Tip = pt(0.172, 0.028, 0.014, 1.0, 0.48, 1, 0.14, 1);
   const MidF = pt(0.118, 0.026, -0.030, 0.85, 0.46, 1, 0.06, 1);
   addSym(tris, [
-    // T-head (beak + crest)
     [Beak, Crest, HeadR], [Beak, HeadR, Jaw], [Crest, Nk, HeadR], [Jaw, HeadR, Nk],
-    // V-keel torso & tail
     [Nk, Bk, Kl], [Bk, Tail, TailW], [Bk, TailW, Kl],
-    // Wide glider wings
     [W0, Wrist, MidB], [W0, MidB, W0b],
     [Wrist, MidF, MidB], [MidF, Tip, MidB],
   ]);
@@ -352,7 +343,6 @@ function makePterodactylGeo() {
 
 function makeShurikenGeo() {
   const tris = [];
-  // 4-blade interlocked origami pinwheel / ninja star (mode 4: flat spin around Y!)
   const top = pt(0, 0.018, 0, 1.0, 0, 0, 0, 4);
   const bot = pt(0, -0.016, 0, 0.20, 0, 0, 0, 4);
   const rInner = 0.026, rTip = 0.098, rShoulder = 0.052;
@@ -366,48 +356,37 @@ function makeShurikenGeo() {
     const sh = pt(Math.cos(aMid) * rShoulder, 0.010, Math.sin(aMid) * rShoulder, 0.78, 0, 0, 0, 4);
     const tip = pt(Math.cos(aTip) * rTip, 0.004, Math.sin(aTip) * rTip, 1.0, 0, 0, 0, 4);
     const crease = pt(Math.cos(aTip - 0.14) * (rTip * 0.54), -0.006, Math.sin(aTip - 0.14) * (rTip * 0.54), 0.25, 0, 0, 0, 4);
-    // Center pyramid facet + sharp folded star blade
     tris.push([top, in0, in1]);
     tris.push([in0, sh, tip], [in0, tip, crease], [crease, tip, in1], [in0, crease, in1]);
-    // Lower tucked facet for double-sided depth
     tris.push([bot, in1, in0]);
   }
   return buildSheet(tris);
 }
 
-// Hero Long Ribbon Dragon: sharp horned folded wedge head + hollow V-chevron body segments
 function makeDragonHeadGeo() {
   const tris = [];
-  // Dramatic folded paper dragon head (~22 cm long, open jaw negative space!)
   const Snout = pt(0, 0.012, -0.128, 1.0);
   const Bridge = pt(0, 0.036, -0.044, 0.95);
   const Crown = pt(0, 0.044, 0.022, 0.85);
   const CheekF = pt(0.024, 0.006, -0.072, 0.45);
   const CheekB = pt(0.038, 0.018, -0.008, 0.55);
   const Brow = pt(0.028, 0.042, -0.036, 0.92);
-  // Open lower jaw fold (negative space between upper & lower folds!)
   const JawTip = pt(0, -0.032, -0.098, 0.90);
   const JawMid = pt(0.020, -0.022, -0.036, 0.25);
   const Throat = pt(0, -0.020, 0.026, 0.0);
-  // Twin dramatic swept-back origami horns
   const HornBase = pt(0.018, 0.036, -0.014, 0.15);
   const HornMid = pt(0.034, 0.066, 0.024, 0.72);
   const HornTip = pt(0.052, 0.094, 0.078, 1.0);
   const HornIn = pt(0.014, 0.042, 0.022, 0.30);
-  // Swept side paper mane / whisker pleats
   const Mane0 = pt(0.032, 0.006, -0.018, 0.25);
   const Mane1 = pt(0.088, 0.012, 0.042, 1.0);
   const Mane2 = pt(0.062, -0.014, 0.054, 0.82);
   const Mane3 = pt(0.026, -0.012, 0.022, 0.20);
   addSym(tris, [
-    // Upper faceted paper snout & brow
     [Snout, Bridge, CheekF], [CheekF, Bridge, Brow], [Bridge, Crown, Brow],
     [CheekF, Brow, CheekB], [Brow, Crown, CheekB],
-    // Open lower jaw
     [JawTip, JawMid, Throat], [JawMid, CheekB, Throat],
-    // Swept twin origami horns
     [HornBase, HornMid, HornIn], [HornMid, HornTip, HornIn], [HornBase, CheekB, HornMid],
-    // Flowing paper whisker / mane pleats
     [Mane0, Mane1, Mane3], [Mane3, Mane1, Mane2],
   ]);
   return buildSheet(tris);
@@ -415,24 +394,19 @@ function makeDragonHeadGeo() {
 
 function makeDragonSegGeo() {
   const tris = [];
-  // Hollow folded V-chevron paper collar (open arch underneath + sharp dorsal fin + side winglet pleats)
   const FrontTop = pt(0, 0.030, -0.034, 0.72);
   const BackTop = pt(0, 0.034, 0.032, 0.85);
   const FinPeak = pt(0, 0.070, 0.024, 1.0);
   const SideFront = pt(0.032, 0.002, -0.016, 0.35);
   const SideBack = pt(0.048, -0.014, 0.042, 0.75);
   const SkirtIn = pt(0.028, -0.024, 0.010, 0.0);
-  // Swept sharp side fin pleat
   const WingTip = pt(0.074, 0.008, 0.046, 1.0);
   const WingFold = pt(0.038, 0.006, 0.016, 0.25);
   addSym(tris, [
-    // Open V-chevron saddle shell
     [FrontTop, BackTop, SideFront],
     [SideFront, BackTop, SideBack],
     [SideFront, SideBack, SkirtIn],
-    // Crisp paper dorsal ridge fin (double-sided vertical fold)
     [FrontTop, FinPeak, BackTop],
-    // Side paper fin pleat
     [SideFront, WingTip, WingFold],
     [WingFold, WingTip, SideBack],
   ]);
@@ -460,7 +434,6 @@ function makeCardstockBump() {
   const g = c.getContext('2d');
   g.fillStyle = '#808080';
   g.fillRect(0, 0, 128, 128);
-  // Deterministic tiny pulp speckles & fibres
   let seed = 1337;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (let i = 0; i < 1600; i++) {
@@ -481,8 +454,23 @@ function makeCardstockBump() {
   return tex;
 }
 
+function makeShadowTex() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(32, 32, 3, 32, 32, 31);
+  gr.addColorStop(0, 'rgba(18, 22, 32, 0.42)');
+  gr.addColorStop(0.55, 'rgba(18, 22, 32, 0.16)');
+  gr.addColorStop(1, 'rgba(18, 22, 32, 0)');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 64, 64);
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  return t;
+}
+
 // ---- shared instanced origami paper material (MeshStandardMaterial + onBeforeCompile) ----
-function makePaperMaterial(bumpMap) {
+function makePaperMaterial(bumpMap, occludable = false) {
   const uniforms = { uTime: { value: 0 } };
   const mat = new MeshStandardMaterial({
     color: 0xffffff,
@@ -494,7 +482,7 @@ function makePaperMaterial(bumpMap) {
     bumpMap,
     bumpScale: 0.0022,
   });
-  mat.customProgramCacheKey = () => 'playwall-throw-origami-paper-v1';
+  mat.customProgramCacheKey = () => occludable ? 'playwall-throw-origami-paper-v2-occ' : 'playwall-throw-origami-paper-v2';
   mat.onBeforeCompile = sh => {
     sh.uniforms.uTime = uniforms.uTime;
     sh.vertexShader = `
@@ -503,15 +491,17 @@ attribute vec4 aAnim;
 attribute vec4 aInstAnim;
 attribute vec4 aPaint;
 attribute vec4 aPaint2;
-attribute vec3 aHitPos;
+attribute vec4 aHitPos;
 varying vec3 vLocalPos;
+varying vec3 vOrigPos;
 varying vec4 vPaint;
 varying vec4 vPaint2;
-varying vec3 vHitPos;
+varying vec4 vHitPos;
 varying float vFlash;
 ` + sh.vertexShader.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
+  vOrigPos = position;
   vec3 _p = transformed;
   float _ph = uTime * aInstAnim.y + aInstAnim.x - aAnim.z;
   float _amp = aAnim.x * aInstAnim.z;
@@ -547,12 +537,84 @@ varying float vFlash;
   vFlash = aInstAnim.w;`
     );
 
+    if (occludable) {
+      // Ensure DepthSensingSystem uses true instanced + vertex-animated mvPosition depth
+      sh.vertexShader = sh.vertexShader.replace(
+        '#include <fog_vertex>',
+        '#include <fog_vertex>\nvOcclusionViewDepth = -mvPosition.z;'
+      );
+    }
+
     sh.fragmentShader = `
 varying vec3 vLocalPos;
+varying vec3 vOrigPos;
 varying vec4 vPaint;
 varying vec4 vPaint2;
-varying vec3 vHitPos;
+varying vec4 vHitPos;
 varying float vFlash;
+
+float origamiPattern(float patId, vec3 p) {
+  float ax = abs(p.x);
+  if (patId < 0.5) {
+    // 0: Paper Airplane — crisp nose dart + twin wingtip racing stripes
+    float nose = 1.0 - smoothstep(-0.095, -0.072, p.z);
+    float tip = smoothstep(0.060, 0.065, ax);
+    float band = 1.0 - smoothstep(0.004, 0.008, abs(ax - 0.042));
+    return clamp(max(nose, max(tip, band * 0.85)), 0.0, 1.0);
+  } else if (patId < 1.5) {
+    // 1: Butterfly — Monarch wingtip trim + twin eyespot rings + hindwing dots
+    float dEye = length(vec2(ax - 0.055, p.z + 0.022));
+    float eyeRing = (1.0 - smoothstep(0.017, 0.021, dEye)) * smoothstep(0.007, 0.010, dEye);
+    float dHind = length(vec2(ax - 0.040, p.z - 0.040));
+    float hindDot = 1.0 - smoothstep(0.010, 0.013, dHind);
+    float trim = smoothstep(0.074, 0.080, ax);
+    return clamp(max(eyeRing, max(hindDot, trim)), 0.0, 1.0);
+  } else if (patId < 2.5) {
+    // 2: Paper Crane — chiyogami chevron wing bands + contrasting crown/beak & tail tip
+    float chev = step(0.56, fract((ax + p.z * 0.55) * 26.0)) * smoothstep(0.036, 0.045, ax);
+    float crown = 1.0 - smoothstep(-0.085, -0.070, p.z);
+    float tail = smoothstep(0.074, 0.085, p.z);
+    return clamp(max(chev * 0.88, max(crown, tail)), 0.0, 1.0);
+  } else if (patId < 3.5) {
+    // 3: Manta Ray — reef constellation spots + swept wingtip & cephalic trim
+    float spots = smoothstep(0.42, 0.55, sin(p.x * 96.0) * cos(p.z * 96.0)) * (1.0 - smoothstep(0.10, 0.12, ax));
+    float rim = max(smoothstep(0.118, 0.128, ax), 1.0 - smoothstep(-0.092, -0.080, p.z));
+    return clamp(max(spots * 0.9, rim), 0.0, 1.0);
+  } else if (patId < 4.5) {
+    // 4: Origami Bat — twilight scalloped wing ribs + bright folded ears
+    float ribs = (1.0 - smoothstep(0.13, 0.20, abs(fract(ax * 19.0 - p.z * 7.0) - 0.5))) * smoothstep(0.028, 0.036, ax);
+    float ears = smoothstep(0.020, 0.026, p.y) * (1.0 - smoothstep(-0.022, -0.012, p.z));
+    return clamp(max(ribs * 0.85, ears), 0.0, 1.0);
+  } else if (patId < 5.5) {
+    // 5: Dragonfly — iridescent ringed needle tail + banded stained-glass wingtips
+    float rings = step(0.48, fract(p.z * 32.0)) * smoothstep(0.005, 0.018, p.z) * (1.0 - smoothstep(0.012, 0.018, ax));
+    float wband = max(smoothstep(0.086, 0.092, ax), 1.0 - smoothstep(0.006, 0.010, abs(ax - 0.052)));
+    return clamp(max(rings, wband * smoothstep(0.02, 0.03, ax)), 0.0, 1.0);
+  } else if (patId < 6.5) {
+    // 6: Jellyfish — alternating pleated lampshade stripes + ombre ribbon tips
+    float ang = atan(p.z, p.x) * 0.1591549 + 0.5;
+    float pleats = step(0.5, fract(ang * 8.0)) * smoothstep(-0.005, 0.008, p.y);
+    float ribbons = smoothstep(-0.025, -0.105, p.y);
+    return clamp(max(pleats * 0.78, ribbons), 0.0, 1.0);
+  } else if (patId < 7.5) {
+    // 7: Pterodactyl — prehistoric crest blaze + double razor wingtip warpaint
+    float crest = smoothstep(0.022, 0.030, p.y) * (1.0 - smoothstep(-0.020, -0.005, p.z));
+    float w1 = smoothstep(0.125, 0.132, ax);
+    float w2 = 1.0 - smoothstep(0.006, 0.010, abs(ax - 0.092));
+    return clamp(max(crest, max(w1, w2 * 0.85)), 0.0, 1.0);
+  } else if (patId < 8.5) {
+    // 8: Shuriken — two-tone opposing pinwheel blades + bright center diamond
+    float r = length(p.xz);
+    float center = 1.0 - smoothstep(0.024, 0.028, r);
+    float opp = (p.x * p.z > 0.0 ? 1.0 : 0.0) * smoothstep(0.028, 0.033, r);
+    return clamp(max(center, opp * 0.9), 0.0, 1.0);
+  }
+  // 9: Long Ribbon Dragon — scale chevrons + contrasting dorsal spine, horns & winglet tips
+  float spine = smoothstep(0.036, 0.044, p.y);
+  float tips = smoothstep(0.050, 0.058, ax);
+  float scales = step(0.64, fract(ax * 24.0 + p.z * 18.0)) * 0.65;
+  return clamp(max(spine, max(tips, scales)), 0.0, 1.0);
+}
 ` + sh.fragmentShader
       .replace(
         '#include <color_fragment>',
@@ -560,49 +622,67 @@ varying float vFlash;
   vec3 _basePaper = diffuseColor.rgb;
   float _sp = vPaint.w;
   float _wetEdge = 0.0;
+  float _tipTrim = 0.0;
   if (_sp > 0.001) {
-    float _dist = length(vLocalPos - vHitPos);
+    float _dist = length(vLocalPos - vHitPos.xyz);
     float _n = sin(vLocalPos.x * 65.0 + vLocalPos.z * 52.0) * 0.009
              + cos(vLocalPos.y * 70.0 - vLocalPos.x * 48.0) * 0.006;
-    float _front = _sp * 0.36;
-    float _mask = 1.0 - smoothstep(_front - 0.034, _front + 0.008, _dist + _n);
-    _mask = max(_mask, smoothstep(0.95, 1.0, _sp));
+    float _front = _sp * 0.42;
+    float _mask = 1.0 - smoothstep(_front - 0.038, _front + 0.010, _dist + _n);
+    _mask = max(_mask, smoothstep(0.94, 1.0, _sp));
     _wetEdge = (1.0 - abs(_mask * 2.0 - 1.0)) * step(0.01, _mask) * step(_mask, 0.99) * (1.0 - smoothstep(0.92, 1.0, _sp));
-    vec3 _pCol = vPaint.rgb;
+    float _pat = origamiPattern(vHitPos.w, vOrigPos);
+    vec3 _pCol = mix(vPaint.rgb, vPaint2.rgb, _pat * 0.88);
     if (vPaint2.w > 0.5) {
-      float _band = fract(_dist * 7.5 + vHitPos.x * 2.0);
+      float _band = fract(_dist * 7.5 + vHitPos.x * 2.0 + _pat * 0.28);
       vec3 _rb = clamp(abs(mod(_band * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
-      _pCol = mix(vec3(1.0), _rb, 0.88);
+      _pCol = mix(vec3(1.0), _rb, 0.90);
     }
-    vec3 _colored = _pCol * (0.26 + 0.74 * _basePaper);
+    vec3 _colored = _pCol * (0.28 + 0.72 * _basePaper);
     diffuseColor.rgb = mix(_basePaper, _colored, _mask);
+  } else {
+    // Pure matte white paper with a hairline target-colour trim on the very outer tips!
+    _tipTrim = smoothstep(0.96, 0.996, _basePaper.r);
+    diffuseColor.rgb = mix(_basePaper, vPaint.rgb, _tipTrim * 0.86);
   }`
       )
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-  // Subtle cool-sky ambient lift so pure-white folds read crisply in passthrough
   totalEmissiveRadiance += vec3(0.022, 0.032, 0.052) * (1.0 - min(1.0, vPaint.w) * 0.55);
+  if (_tipTrim > 0.01) {
+    totalEmissiveRadiance += vPaint.rgb * _tipTrim * 0.26;
+  }
   if (_wetEdge > 0.001) {
-    vec3 _edgeCol = vPaint2.w > 0.5 ? vec3(1.0, 0.95, 0.85) : mix(vPaint.rgb, vec3(1.0), 0.55);
-    totalEmissiveRadiance += _edgeCol * _wetEdge * 1.0;
+    vec3 _edgeCol = vPaint2.w > 0.5 ? vec3(1.0, 0.95, 0.85) : mix(vPaint2.rgb, vec3(1.0), 0.45);
+    totalEmissiveRadiance += _edgeCol * _wetEdge * 1.15;
   }
   if (vFlash > 0.001) {
-    totalEmissiveRadiance += mix(vPaint.rgb, vec3(1.0), 0.65) * vFlash * 0.9;
+    totalEmissiveRadiance += mix(vPaint.rgb, vec3(1.0), 0.65) * vFlash * 0.95;
   }`
       );
   };
   return { mat, uniforms };
 }
 
-// ---- instanced renderer: 1 InstancedMesh per species key (~11 draw calls total) ----
-const _col = new Color();
+// ---- instanced renderer: 11 origami pools + 1 contact-shadow pool (~12 draw calls total) ----
+const _col = new Color(), _col2 = new Color();
 const _zeroMat = new Matrix4().makeScale(0, 0, 0);
+const _shDummy = new Object3D();
 
-export function createPaperRenderer(parent) {
+export function createPaperRenderer(parent, { world = null, parentEntity = null } = {}) {
+  const hasDepthSys = Boolean(world?.getSystem?.(DepthSensingSystem));
   const bump = makeCardstockBump();
-  const { mat, uniforms } = makePaperMaterial(bump);
+  const { mat, uniforms } = makePaperMaterial(bump, hasDepthSys);
   const pools = {};
+
+  const paperGroup = new Group();
+  let paperEntity = null;
+  if (hasDepthSys && parentEntity) {
+    paperEntity = world.createTransformEntity(paperGroup, { parent: parentEntity });
+  } else {
+    parent.add(paperGroup);
+  }
 
   for (const key of ALL_MESH_KEYS) {
     const cap = CAPACITY[key];
@@ -610,7 +690,7 @@ export function createPaperRenderer(parent) {
     const instAnim = new InstancedBufferAttribute(new Float32Array(cap * 4), 4);
     const paint = new InstancedBufferAttribute(new Float32Array(cap * 4), 4);
     const paint2 = new InstancedBufferAttribute(new Float32Array(cap * 4), 4);
-    const hitPos = new InstancedBufferAttribute(new Float32Array(cap * 3), 3);
+    const hitPos = new InstancedBufferAttribute(new Float32Array(cap * 4), 4);
     instAnim.setUsage(DynamicDrawUsage);
     paint.setUsage(DynamicDrawUsage);
     paint2.setUsage(DynamicDrawUsage);
@@ -625,18 +705,42 @@ export function createPaperRenderer(parent) {
     mesh.frustumCulled = false;
     mesh.count = 0;
     for (let i = 0; i < cap; i++) mesh.setMatrixAt(i, _zeroMat);
-    parent.add(mesh);
-    pools[key] = { mesh, geo, cap, count: 0, instAnim, paint, paint2, hitPos };
+    paperGroup.add(mesh);
+    pools[key] = { mesh, geo, cap, count: 0, instAnim, paint, paint2, hitPos, patId: SPECIES_PAT_ID[key] ?? 0 };
   }
+
+  if (paperEntity) {
+    try { paperEntity.addComponent(DepthOccludable, { mode: 'HardOcclusion' }); } catch { /* optional */ }
+  }
+
+  // Single-draw-call instanced floor contact shadows (grounds white paper depth in passthrough!)
+  const shadowTex = makeShadowTex();
+  const shadowGeo = new PlaneGeometry(1, 1);
+  shadowGeo.rotateX(-Math.PI / 2);
+  const shadowMat = new MeshBasicMaterial({
+    map: shadowTex,
+    transparent: true,
+    opacity: 0.85,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const shadowMesh = new InstancedMesh(shadowGeo, shadowMat, MAX_SHADOWS);
+  shadowMesh.instanceMatrix.setUsage(DynamicDrawUsage);
+  shadowMesh.frustumCulled = false;
+  shadowMesh.renderOrder = 2;
+  shadowMesh.count = 0;
+  parent.add(shadowMesh);
+  let shadowCount = 0;
 
   function beginFrame(time) {
     uniforms.uTime.value = time;
     for (const key of ALL_MESH_KEYS) pools[key].count = 0;
+    shadowCount = 0;
   }
 
   function push(key, matrix, {
     phase = 0, freq = 5, amp = 1, flash = 0,
-    paintColor = 0xffffff, spread = 0, rainbow = false,
+    paintColor = 0xffffff, accentColor = null, spread = 0, rainbow = false,
     hitLocal = null,
   } = {}) {
     const P = pools[key];
@@ -646,9 +750,24 @@ export function createPaperRenderer(parent) {
     P.instAnim.setXYZW(i, phase, freq, amp, flash);
     _col.set(paintColor);
     P.paint.setXYZW(i, _col.r, _col.g, _col.b, spread);
-    P.paint2.setXYZW(i, 1, 1, 1, rainbow ? 1 : 0);
-    if (hitLocal) P.hitPos.setXYZ(i, hitLocal.x, hitLocal.y, hitLocal.z);
-    else P.hitPos.setXYZ(i, 0, 0, 0);
+    const acc = accentColor ?? (paintColor === 0xffffff ? 0xffffff : accentColorFor(paintColor));
+    _col2.set(acc);
+    P.paint2.setXYZW(i, _col2.r, _col2.g, _col2.b, rainbow ? 1 : 0);
+    if (hitLocal) P.hitPos.setXYZW(i, hitLocal.x, hitLocal.y, hitLocal.z, P.patId);
+    else P.hitPos.setXYZW(i, 0, 0, 0, P.patId);
+  }
+
+  function pushShadow(x, floorY, z, radius, heightAboveFloor, yaw = 0) {
+    if (shadowCount >= MAX_SHADOWS || heightAboveFloor < -0.05) return;
+    const fade = Math.max(0.18, 1 - Math.min(1, heightAboveFloor / 2.6) * 0.72);
+    const spread = radius * (1 + Math.min(1.2, heightAboveFloor * 0.25)) * fade;
+    if (spread < 0.02) return;
+    const i = shadowCount++;
+    _shDummy.position.set(x, floorY + 0.0025, z);
+    _shDummy.rotation.set(0, yaw, 0);
+    _shDummy.scale.set(spread * 2.2, 1, spread * 1.65);
+    _shDummy.updateMatrix();
+    shadowMesh.setMatrixAt(i, _shDummy.matrix);
   }
 
   function endFrame() {
@@ -663,6 +782,8 @@ export function createPaperRenderer(parent) {
         P.hitPos.needsUpdate = true;
       }
     }
+    shadowMesh.count = shadowCount;
+    if (shadowCount > 0) shadowMesh.instanceMatrix.needsUpdate = true;
   }
 
   function totalInstances() {
@@ -672,22 +793,30 @@ export function createPaperRenderer(parent) {
   }
 
   function dispose() {
+    if (paperEntity) {
+      try { paperEntity.dispose({ disposeResources: false }); } catch { /* gone */ }
+      paperEntity = null;
+    }
+    paperGroup.removeFromParent();
     for (const key of ALL_MESH_KEYS) {
       const P = pools[key];
       P.mesh.removeFromParent();
       P.geo.dispose();
       P.mesh.dispose();
     }
+    shadowMesh.removeFromParent();
+    shadowGeo.dispose();
+    shadowMat.dispose();
+    shadowTex.dispose();
+    shadowMesh.dispose();
     mat.dispose();
     bump.dispose();
   }
 
-  return { beginFrame, push, endFrame, totalInstances, dispose, pools };
+  return { beginFrame, push, pushShadow, endFrame, totalInstances, dispose, pools, shadowMesh };
 }
 
 // ---- 2D sketchbook outline drawings for every species ----
-// Normalized unit coordinates [-1..1] (x right, y up); `fill` polygons get watercolour
-// fills when the creature returns, and `creases` are light internal origami fold lines.
 export const OUTLINES = {
   plane: {
     fill: [[[-0.95, 0.34], [1.0, 0.02], [-0.90, -0.14], [-0.62, 0.08], [-0.95, 0.34]]],
@@ -757,16 +886,11 @@ export const OUTLINES = {
     ],
     creases: [[[-0.26, 0.26], [0.26, -0.26]], [[0.26, 0.26], [-0.26, -0.26]]],
   },
-  // Long Ribbon Dragon: 4 distinct sinuous chevron sections + horned head so each hit section fills in its own colour!
   dragon: {
     sections: [
-      // Section 0: horned wedge head + neck chevrons
       [[0.78, 0.34], [1.0, 0.24], [0.80, 0.10], [0.62, 0.46], [0.68, 0.26], [0.46, 0.34], [0.52, 0.14], [0.78, 0.34]],
-      // Section 1: upper sweeping curve chevrons
       [[0.50, 0.30], [0.24, 0.36], [0.02, 0.20], [0.16, 0.04], [0.44, 0.16], [0.50, 0.30]],
-      // Section 2: mid S-bend chevrons
       [[0.08, 0.18], [-0.20, 0.02], [-0.42, -0.18], [-0.26, -0.32], [0.0, -0.06], [0.08, 0.18]],
-      // Section 3: lower tapering chevrons + forked ribbon tail
       [[-0.36, -0.14], [-0.68, -0.28], [-1.0, -0.14], [-0.84, -0.34], [-0.98, -0.48], [-0.62, -0.42], [-0.28, -0.28], [-0.36, -0.14]],
     ],
     creases: [
