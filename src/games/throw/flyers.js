@@ -598,7 +598,7 @@ export function createFlyers({
           prevPos: from.clone(),
           vel: new Vector3(0, 0, 0.6),
           quat: new Quaternion(),
-          hitRadius: (BASE_RADIUS[slot.kind] ?? 0.11) * (0.72 + 0.32 * slot.scale),
+          hitRadius: (BASE_RADIUS[slot.kind] ?? 0.11) * (0.72 + 0.32 * slot.scale) + 0.02,
           // Paint & pattern state
           paintColor: 0xffffff,
           accentColor: 0xffffff,
@@ -1034,8 +1034,25 @@ export function createFlyers({
             _b.set(openHand.shape.palm.x, openHand.shape.palm.y + 0.12, openHand.shape.palm.z);
             if (f.pos.distanceTo(_b) < 1.1) f.pos.lerp(_b, dt * 0.55);
           }
+          // Playful hand-breeze flutter: swiping a hand past a flying origami makes it dart in the draft!
+          if (f.dodgeT <= 0 && hands.length) {
+            for (const h of hands) {
+              if ((h.speed ?? 0) < 0.65) continue;
+              const hx = h.shape?.palm?.x ?? h.x, hy = h.shape?.palm?.y ?? h.y, hz = h.shape?.palm?.z ?? h.z;
+              _b.set(f.pos.x - hx, f.pos.y - hy, f.pos.z - hz);
+              const dSq = _b.lengthSq();
+              if (dSq < 0.26 * 0.26 && dSq > 1e-4) {
+                _b.normalize().multiplyScalar(1.05);
+                _b.y += 0.32;
+                f.dodgeVel.copy(_b);
+                f.dodgeT = 0.58;
+                sfx.noise({ type: 'bandpass', f: 1800, f2: 3400, q: 1.5, a: 0.004, d: 0.11, peak: 0.05 });
+                break;
+              }
+            }
+          }
         }
-        // Apply near-miss startle/juke offset
+        // Apply near-miss / hand-breeze startle offset
         if (f.dodgeT > 0) {
           f.dodgeT = Math.max(0, f.dodgeT - dt);
           f.pos.addScaledVector(f.dodgeVel, f.dodgeT * 0.45);

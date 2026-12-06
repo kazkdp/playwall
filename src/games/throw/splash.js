@@ -131,7 +131,10 @@ export function createSplash({ parent, paint, dot, drip, inside, floor }) {
     // 2. Three layered opaque mid-air gouache splat decals (0.55 - 0.92 m across!)
     //    Solid pigment reads vividly against bright passthrough rooms!
     const splats = [];
-    const splatCols = rainbow ? [pick(RAINBOW), pick(RAINBOW), 0xffffff] : [color, acc, color];
+    const rbStart = Math.floor(rand(0, RAINBOW.length));
+    const splatCols = rainbow
+      ? [RAINBOW[rbStart % RAINBOW.length], RAINBOW[(rbStart + 2) % RAINBOW.length], RAINBOW[(rbStart + 4) % RAINBOW.length]]
+      : [color, acc, color];
     for (let s = 0; s < 3; s++) {
       const shape = Math.floor(rand(0, 4));
       const m = new Mesh(plane, new MeshBasicMaterial({

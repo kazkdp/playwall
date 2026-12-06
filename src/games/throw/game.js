@@ -26,7 +26,7 @@ const MAX_FLYING = 14, LIFE = 5.5;
 const PAGE_TIME = 180;
 const STREAK_GAP = 4.5;
 const AREA_GIANT = 0.16;
-const ASSIST_MAX_TURN = 0.10, ASSIST_COS = Math.cos(8.5 * Math.PI / 180), ASSIST_PAD = 0.14;
+const ASSIST_MAX_TURN = 0.12, ASSIST_COS = Math.cos(10 * Math.PI / 180), ASSIST_PAD = 0.16;
 const POP_IN_T = 0.13;
 
 export default {
@@ -43,7 +43,7 @@ export default {
       floorY = -wallPos.y;
     }
     readFrame();
-    const _v = new Vector3(), _prev = new Vector3();
+    const _v = new Vector3(), _prev = new Vector3(), _vDir = new Vector3(), _zAxis = new Vector3(0, 0, 1);
 
     // `free`: unclipped group in wall coordinates
     const free = new Group();
@@ -198,18 +198,23 @@ export default {
       const res = flyers.paint(hit, col, ball.rainbow, vLocal, contactPos);
       const acc = accentColorFor(col);
       const burstCols = ball.rainbow ? RAINBOW : [col, acc, 0xffffff];
+      const comboBoost = 1 + Math.min(0.35, page.streak * 0.08);
+      const baseBig = ball.kind === 'giant' ? 1.50 : (res.dragon ? 1.28 : 1.0);
 
       // Grand 1 m mid-air gouache explosion + fluttering paper confetti!
       splash.airSplash(res.pos, vLocal, col, {
         rainbow: ball.rainbow,
-        big: ball.kind === 'giant' ? 1.45 : (res.dragon ? 1.25 : 1.0),
+        big: baseBig * comboBoost,
       });
-      fx.burst(res.pos, { n: res.dragon ? 22 : 16, colors: burstCols, tex: 'square', speed: 1.15, up: 0.25, grav: 1.3, life: 0.72, size: 0.024, spin: 7 });
+      fx.burst(res.pos, { n: res.dragon ? 24 : Math.round(16 * comboBoost), colors: burstCols, tex: 'square', speed: 1.2, up: 0.25, grav: 1.3, life: 0.72, size: 0.024, spin: 7 });
 
-      // Punchy wet slap + paper crunch + bass thump
+      // Punchy wet slap + paper crunch + bass thump (plus prismatic harp / giant sub-boom!)
       sfx.noise({ type: 'lowpass', f: 1150, f2: 130, q: 1.1, a: 0.001, d: 0.19, peak: 0.48 });
       sfx.noise({ type: 'bandpass', f: 3200, f2: 1050, q: 1.5, a: 0.002, d: 0.14, peak: 0.20, at: 0.012 });
-      sfx.tone({ type: 'sine', f: res.dragon ? 145 : 190, f2: 65, a: 0.002, d: 0.16, peak: 0.17 });
+      sfx.tone({ type: 'sine', f: ball.kind === 'giant' ? 110 : (res.dragon ? 145 : 190), f2: ball.kind === 'giant' ? 42 : 65, a: 0.002, d: ball.kind === 'giant' ? 0.28 : 0.16, peak: ball.kind === 'giant' ? 0.24 : 0.17 });
+      if (ball.rainbow) {
+        [0, 2, 4, 7].forEach((i, k) => sfx.tone({ type: 'sine', f: PENTA[i] * 2, at: 0.03 + k * 0.045, d: 0.28, peak: 0.065 }));
+      }
 
       if (res.dragon) {
         if (res.newlyPainted) playHitTone(res.sectionsHit);
@@ -229,6 +234,7 @@ export default {
     // ---- random-colour pop-up paint balls (either hand or controller!) ----
     const ballGeo = new SphereGeometry(BALL_R, 24, 16);
     const giantGeo = new SphereGeometry(BALL_R * 1.9, 30, 18);
+    const beadGeo = new SphereGeometry(0.011, 10, 8);
 
     const balls = [], held = new Map();
     let lastHands = [];
@@ -252,13 +258,27 @@ export default {
       const r = kind === 'giant' ? BALL_R * 1.9 : BALL_R;
       const m = new Mesh(
         kind === 'giant' ? giantGeo : ballGeo,
-        new MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.34, roughness: 0.28 })
+        new MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.36, roughness: 0.16, metalness: 0.04 })
       );
-      const h = glowPlane(r * 3.8, col, 0.26);
+      const h = glowPlane(r * 3.8, col, rainbow || kind === 'giant' ? 0.34 : 0.26);
       m.add(h);
+      // Orbiting paint-sparkle ring on Rainbow & Giant super-balls so you instantly know you popped a special!
+      let orbit = null;
+      if (rainbow || kind === 'giant') {
+        orbit = new Group();
+        const orbR = r * 1.48;
+        for (let k = 0; k < 3; k++) {
+          const a = (k / 3) * Math.PI * 2;
+          const bCol = rainbow ? RAINBOW[(k * 2) % RAINBOW.length] : accentColorFor(col);
+          const bead = new Mesh(beadGeo, new MeshStandardMaterial({ color: bCol, emissive: bCol, emissiveIntensity: 0.55, roughness: 0.2 }));
+          bead.position.set(Math.cos(a) * orbR, Math.sin(a) * orbR * 0.35, Math.sin(a) * orbR);
+          orbit.add(bead);
+        }
+        m.add(orbit);
+      }
       m.scale.setScalar(0.01);
       return {
-        m, halo: h, col, kind, rainbow, r,
+        m, halo: h, orbit, col, kind, rainbow, r,
         peakHold: 0.8, prevHold: 0.8, born: 0, popT: 0,
         ema: new Vector3(), last: null, samp: [],
         pos: new Vector3(), vel: new Vector3(), pv: new Vector3(),
@@ -269,7 +289,7 @@ export default {
 
     function disposeBall(b) {
       b.m.removeFromParent();
-      b.m.traverse(o => { if (o.geometry && o.geometry !== ballGeo && o.geometry !== giantGeo) o.geometry.dispose(); o.material?.dispose(); });
+      b.m.traverse(o => { if (o.geometry && o.geometry !== ballGeo && o.geometry !== giantGeo && o.geometry !== beadGeo) o.geometry.dispose(); o.material?.dispose(); });
     }
     function removeBall(b) { const i = balls.indexOf(b); if (i >= 0) balls.splice(i, 1); disposeBall(b); }
 
@@ -394,6 +414,10 @@ export default {
         b.m.material.color.copy(_c);
         b.m.material.emissive.copy(_c);
         b.halo.material.color.copy(_c);
+      }
+      if (b.orbit) {
+        b.orbit.rotation.y = (time - b.born) * 4.2;
+        b.orbit.rotation.x = Math.sin((time - b.born) * 2.6) * 0.45;
       }
     }
     const buzz = (b, k, ms) => lastHands.find(h => h.id === b.hand)?.buzz?.(k, ms);
@@ -526,8 +550,16 @@ export default {
         b.vel.y = b.vel.y * drag - G * dt;
         b.pos.addScaledVector(b.vel, dt);
         b.m.position.copy(b.pos);
-        b.m.rotation.x += b.vel.z * dt * 3.5;
-        b.m.rotation.z -= b.vel.x * dt * 3.5;
+        const spd = b.vel.length();
+        if (spd > 0.35) {
+          _vDir.copy(b.vel).divideScalar(spd);
+          b.m.quaternion.setFromUnitVectors(_zAxis, _vDir);
+          const stretch = 1 + Math.min(0.32, spd * 0.042);
+          const sq = 1 / Math.sqrt(stretch);
+          b.m.scale.set(sq, sq, stretch);
+        } else {
+          b.m.scale.setScalar(1);
+        }
 
         if ((b.trailT += dt) >= 0.016) {
           b.trailT = 0;
@@ -591,7 +623,7 @@ export default {
       free.removeFromParent();
       free.traverse(o => { o.geometry?.dispose(); if (o.material) { if (o.material.map && !o.material.map.userData?.shared) o.material.map.dispose(); o.material.dispose(); } });
       if (freeEntity) { try { freeEntity.dispose({ disposeResources: false }); } catch { /* gone */ } }
-      ballGeo.dispose(); giantGeo.dispose();
+      ballGeo.dispose(); giantGeo.dispose(); beadGeo.dispose();
     }
 
     const api = {

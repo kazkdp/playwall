@@ -618,11 +618,13 @@ float origamiPattern(float patId, vec3 p) {
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-  // Crisp per-facet origami fold shading so every folded triangle reads clearly in passthrough
+  // Crisp per-facet origami fold shading + grazing paper-edge catchlight so every crease pops in passthrough
   vec3 _fn = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
   if (!gl_FrontFacing) _fn = -_fn;
+  vec3 _vd = normalize(vViewPosition);
   float _key = clamp(dot(_fn, normalize(vec3(0.42, 0.78, 0.46))) * 0.5 + 0.5, 0.0, 1.0);
-  vec3 _foldShade = mix(vec3(0.60, 0.62, 0.70), vec3(1.04, 1.02, 0.98), smoothstep(0.12, 0.92, _key));
+  float _rim = pow(1.0 - clamp(abs(dot(_fn, _vd)), 0.0, 1.0), 2.2) * 0.14;
+  vec3 _foldShade = mix(vec3(0.55, 0.58, 0.68), vec3(1.06, 1.02, 0.96), smoothstep(0.10, 0.90, _key)) + vec3(_rim);
   vec3 _basePaper = diffuseColor.rgb * _foldShade;
   float _sp = vPaint.w;
   float _wetEdge = 0.0;
