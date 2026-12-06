@@ -12,7 +12,6 @@
 import {
   Group, Mesh, SphereGeometry, MeshStandardMaterial, MeshBasicMaterial,
   Vector3, Quaternion, Matrix4, Color,
-  DepthOccludable, DepthSensingSystem,
 } from '@iwsdk/core';
 import { rand, pick, glowPlane, sfx, createFx, tracker, PENTA, RAINBOW } from '../kit.js';
 import { accentColorFor, CORE_COLORS } from './paper-roster.js';
@@ -54,15 +53,8 @@ export default {
     else { free.position.copy(wallPos); free.quaternion.copy(wallQ); }
     const fx = createFx(free);
 
-    // Optional DepthOccludable container for 3D balls in flight
     const ballsGroup = new Group();
-    let ballsEntity = null;
-    if (world?.getSystem?.(DepthSensingSystem) && freeEntity) {
-      ballsEntity = world.createTransformEntity(ballsGroup, { parent: freeEntity });
-      try { ballsEntity.addComponent(DepthOccludable, { mode: 'HardOcclusion' }); } catch { /* optional */ }
-    } else {
-      free.add(ballsGroup);
-    }
+    free.add(ballsGroup);
 
     function syncFrame() {
       group.updateWorldMatrix(true, false);
@@ -610,7 +602,6 @@ export default {
       tipDot.removeFromParent();
       tipDotGeo.dispose();
       tipDotMat.dispose();
-      if (ballsEntity) { try { ballsEntity.dispose({ disposeResources: false }); } catch { /* gone */ } }
       ballsGroup.removeFromParent();
       free.removeFromParent();
       free.traverse(o => { o.geometry?.dispose(); if (o.material) { if (o.material.map && !o.material.map.userData?.shared) o.material.map.dispose(); o.material.dispose(); } });

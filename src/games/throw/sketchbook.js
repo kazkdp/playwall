@@ -524,7 +524,11 @@ export function createSketchbook({ PW, PH, group, free }) {
     const meshes = list.map(slot => {
       const CPX = 128, c = document.createElement('canvas');
       c.width = c.height = CPX;
-      drawCreatureArt(c.getContext('2d'), slot.kind, CPX / 2, CPX / 2, CPX * 0.42, slot.rot, { mode: 'on_page' });
+      drawCreatureArt(c.getContext('2d'), slot.kind, CPX / 2, CPX / 2, CPX * 0.42, slot.rot, {
+        mode: 'on_page',
+        targetColor: slot.targetColor,
+        targetColors: slot.targetColors,
+      });
       const tex = new CanvasTexture(c); tex.colorSpace = SRGBColorSpace;
       const size = slot.r * 2.35;
       const m = new Mesh(new PlaneGeometry(size, size), new MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: DoubleSide, toneMapped: false }));

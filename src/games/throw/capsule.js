@@ -22,15 +22,13 @@ export function createCapsule({ parent, head, startPos }) {
   root.scale.setScalar(0.001);
   parent.add(root);
 
-  // Clear smoked-glass cylinder body
+  // Clear smoked-glass cylinder body (no `transmission`: avoids extra full-scene WebXR multiview render pass on Quest!)
   const glassMat = new MeshPhysicalMaterial({
     color: 0xdff6ff,
     roughness: 0.08,
-    metalness: 0.05,
-    transmission: 0.68,
+    metalness: 0.08,
     transparent: true,
-    opacity: 0.34,
-    ior: 1.45,
+    opacity: 0.26,
     clearcoat: 1.0,
     clearcoatRoughness: 0.06,
     depthWrite: false,
