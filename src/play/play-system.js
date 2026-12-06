@@ -43,11 +43,12 @@ import {
   EqualStencilFunc, KeepStencilOp,
   SceneUnderstandingSystem, XRMesh, Box3, ContactShadow,
 } from '@iwsdk/core';
-import { glassPane, reactor, portal, emptySlot, conduit, chargePath, neonHex, liftFrame, honeycomb, wallOutline, pullRing, stencil, NEON, NEON_GLOW, PORTAL_REF, REACTOR_REF, WINDOW_REF } from './glass-wall.js';
+import { glassPane, reactor, portal, emptySlot, chargePath, neonHex, liftFrame, honeycomb, wallOutline, pullRing, stencil, NEON, NEON_GLOW, PORTAL_REF, REACTOR_REF, WINDOW_REF } from './glass-wall.js';
 import { toolModel, wearGlove } from './tools.js';
 import { createLeaks, leakFor, WHIZ } from './leaks.js';
 import { createUnrest, blackHole } from './unrest.js';
 import { createStorm } from './storm.js';
+import { createOrbStream } from './orb-stream.js';
 import { handShape } from './hand-shape.js';
 import { Wall } from '../wall/wall-state.js';
 import { glassLayout, ringSocket } from '../wall/hex-layout.js';
@@ -70,6 +71,11 @@ const POP = 1.0;                  // it pops and the game starts to unfold
 const FILL_T = .55, TILE_T = .34; // the honeycomb reaches the far corner FILL_T after the pop; one tile swings open in TILE_T
 const CLOSE_T = .4, TILE_C = .22; // going home: the fold-back wave, and one tile folding up
 const NEON_C = new Color(NEON), GLOW_C = new Color(NEON_GLOW);
+// 0.19 hub redesign: every portal's neon always carries a little of its
+// game's accent colour (BASE_TINT); the frame and the core take the chosen
+// game's accent over about ACCENT_T s when it opens.
+const BASE_TINT = .45, ACCENT_T = .35;
+const FRAME_C = new Color(0xe9f4ff), FRAME_GLOW_C = new Color(0x9fd0ff);
 // Eye level: how far content behind the glass may stay off your line of
 // sight, as a slope (shift per metre of depth). Small head moves keep nearly
 // all their parallax; steep looks (a low portal on a big wall) are mostly
@@ -140,7 +146,9 @@ export class PlaySystem extends createSystem({
     this.leaks = createLeaks(this.root, () => this.player?.head?.children.find(c => c.type === 'AudioListener') ?? null, { make: () => this.makeShadow() });
     this.unrest = createUnrest(this.root, { onThump: (x, y, k) => this.thump(x, y, k) });
     this.tense = null; this.nextLeak = null; this.beatGap = BEAT; this.knockT = rand(...KNOCK_FIRST);
-    this.shakeA = 0; this.burstQ = []; this.burstT = 0; this.launchCrack = null;
+    this.shakeA = 0; this.burstQ = []; this.burstT = 0;
+    this.orbs = createOrbStream(this.root);  // tapped portal -> core while a tool game waits
+    this.accentK = 0; this.accentC = new Color(NEON_GLOW); // the frame and core's turn to the game's colour
     if (import.meta.env.DEV) window.__knock = (face = true) => { this.knockT = 0; this.forceFace = face; };
     this.leakT = LEAK_FIRST; this.leakPending = null; this.lastLeak = -1;
     this.ripples = [];                     // neon hex ripples on the glass
@@ -163,6 +171,7 @@ export class PlaySystem extends createSystem({
       ring: { position: this.ring.proxy.position.toArray(), visible: this.ring.parts.group.visible, pull: this.ring.pull, grabbed: this.ring.entity.hasComponent(Grabbed) },
       comb: this.comb ? { tiles: this.comb.tiles.length, open: this.comb.tiles.filter(q => q.e > .99).length } : null,
       lifted: this.launch && this.phase !== 'menu' ? this.launch.lz ?? 0 : 0,
+      orbs: this.orbs?.points.visible ?? false, accent: this.accentK ?? 0,
       tool: this.toolSt ? { phase: this.toolSt.phase, t: this.toolSt.T, position: this.toolSt.m?.group.getWorldPosition(new Vector3()).toArray() ?? null } : null,
       worn: this.worn ? { kind: this.worn.kind, side: this.worn.side, glove: !!this.worn.glove, k: this.worn.k } : null,
       boops: this.boops, state: this.current?.inst?.state ?? null, touches: this.touches, hands: this.hands,
@@ -197,16 +206,19 @@ export class PlaySystem extends createSystem({
     this.frame = wallOutline(width, height); this.root.add(this.frame.group);
     const L = glassLayout(width, height, GAMES.length), shade = SHADE;
     this.art = new Group(); this.honey.add(this.art);
-    this.glass = glassPane(width, height, [L.reactor, ...L.games]); this.art.add(this.glass.group);
+    this.glass = glassPane(width, height); this.art.add(this.glass.group);
     this.reactor = Object.assign(reactor(L.reactor.r, { shade }), { cell: L.reactor, k: 1, flare: 0, near: 0, rise: null, sx: 0, sy: 0 });
     this.reactor.group.position.set(L.reactor.x, L.reactor.y, 0); this.art.add(this.reactor.group);
     this.reactor.inner.matrixAutoUpdate = false;
-    this.conduits = L.wires.map(w => { const q = conduit(w, { shade }); this.art.add(q.group); return { ...q, k: 1 }; });
+    // 0.19: no conduit lines on the glass (Kas's hub redesign). The wiring
+    // layout still times the heartbeat and the leaks (paths, hidden).
+    this.conduits = [];
+    const unseen = new Group(); unseen.visible = false; this.art.add(unseen);
     this.portals = L.games.map((slot, i) => {
       const p = portal(slot, GAMES[i], PORTAL_REF(i), { shade });
       p.world.matrixAutoUpdate = false;
       const entity = this.world.createTransformEntity(p.volume, { parent: this.honeyEntity, persistent: true }).addComponent(PokeInteractable).addComponent(RayInteractable);
-      const color = new Color(GAMES[i].color);
+      const color = p.accent;
       return { ...p, i, entity, cell: slot, wasPressed: true, k: 1, hover: 0, flare: 0, glint: 0, zoom: 0, sx: 0, sy: 0,
         px: slot.x, py: slot.y, lz: 0, rs: 1, tint: 0, color, tintC: color };
     });
@@ -221,7 +233,7 @@ export class PlaySystem extends createSystem({
         steps.push({ line: L.wires[j] });
       });
       steps.push({ wrap: g, from: { x: L.wires[i].x1, y: L.wires[i].y1 } });
-      const path = chargePath(steps, { tint: GAMES[i].color }); path.group.visible = false; this.art.add(path.group);
+      const path = chargePath(steps, { tint: GAMES[i].color }); unseen.add(path.group);
       return Object.assign(path, { chain, hops: chain.length, run: -1 });
     });
     this.storm = createStorm(this.art, width, height, [{ ...L.reactor, color: NEON_GLOW }, ...L.games.map((g, i) => ({ ...g, color: GAMES[i].color }))], -centreY);
@@ -232,6 +244,7 @@ export class PlaySystem extends createSystem({
     this.unrest.clear(); this.tense = null; this.nextLeak = null;
     for (const r of this.ripples) { this.root.remove(r.group); disposeTree(r.group); }
     this.ripples.length = 0;
+    this.accentK = 0;
   }
 
 
@@ -354,9 +367,8 @@ export class PlaySystem extends createSystem({
     this.dropToolShow(); this.toolGo = !p.game.tool;
     this.leaks.recall(); this.leakPending = null;
     this.endTension(); this.unrest.hush();
-    // The glass cracks all round the portal as the world inside pushes out,
-    // and the first few toys already squeeze out through the cracks.
-    this.launchCrack = this.unrest.crack(p.cell.x, p.cell.y, p.cell.r, p.game.color, { n: 7, len: .16 + .04 * Math.random(), grow: .5, spread: true });
+    // The world inside pushes out (no cracks since 0.19): a thump, a few
+    // shards, and the first few toys already squeeze out.
     this.thump(p.cell.x, p.cell.y, 1.3);
     this.unrest.shatter(p.cell.x, p.cell.y, p.game.color, { n: 8, power: .8, r: p.cell.r * .5 });
     this.burstQ = []; this.burstT = 0; this.burstHeroes = 0;
@@ -568,6 +580,9 @@ export class PlaySystem extends createSystem({
       for (const o of this.empties) { o.px = o.cell.x; o.py = o.cell.y; }
       R.k = 1; R.flare = Math.max(0, R.flare - dt * 1.5);
     }
+    // The orb stream feeds the core while an item-launch game waits for its tool.
+    const feeding = this.phase === 'launch' && L?.game.tool && !this.toolGo && this.phaseT > .25 && this.toolSt?.phase !== 'worn';
+    this.orbs.update(dt, !!feeding, L?.cell ?? R.cell, R.cell, L?.accent ?? NEON_GLOW);
     this.drawHub(dt);
     this.fx.update(dt);
   }
@@ -614,7 +629,6 @@ export class PlaySystem extends createSystem({
       this.fx.burst(new Vector3(cx, cy, LIFT + .01), { n: 26, colors: [L.game.color, 0xffffff, L.game.color], tex: 'dot', speed: .45, grav: .05, life: .8, size: .01 });
       // It breaks out: the cracks flash and heal, a shockwave rings across
       // the glass, and the stampede pours out into the room.
-      this.unrest.release(this.launchCrack); this.launchCrack = null;
       for (const [r1, life, col] of [[.35, .55, L.game.color], [.6, .75, NEON_GLOW], [.9, .95, 0xffffff]]) this.ripple(cx, cy, L.cell.r, r1 + L.cell.r, col, life);
       this.shakeA = Math.max(this.shakeA, .004);
       this.queueStampede(L, STAMPEDE, 0, .7);
@@ -867,10 +881,6 @@ export class PlaySystem extends createSystem({
     R.inner.visible = R.rim.group.visible = rk > .01;
     R.rim.group.scale.setScalar(.9 + .1 * Math.min(1, rk));
     if (R.inner.visible) { this.lean(R.cell.x, R.cell.y, R); this.shearMatrix(R.inner, R); }
-    // Light glass: the smoked rims round the reactor and the portals go
-    // where they go and close with them (glassPane halos: reactor first).
-    const halos = this.glass.halos;
-    if (halos.length) halos[0].scale.setScalar(Math.max(.001, Math.min(1.08, rk)));
     const heart = R.beat !== undefined ? .45 * bump(R.beat, .06, .12) + .3 * bump(R.beat, .32, .12) : 0;
     R.update(dt, T, Math.min(1, rk) * (.85 + .3 * R.near) + R.flare + heart, R.rise);
     // Conduits: steady neon wiring.
@@ -911,11 +921,9 @@ export class PlaySystem extends createSystem({
       p.volume.position.set(p.px + tr * (Math.random() * 2 - 1), p.py + tr * (Math.random() * 2 - 1), .008);
       p.root.position.z = -.008 + p.lz; p.root.scale.setScalar(p.rs);
       p.mask.scale.setScalar(Math.max(.001, Math.min(1.1, k)));
-      const halo = halos[p.i + 1];
-      if (halo) { halo.position.x = p.px; halo.position.y = p.py; halo.scale.setScalar(Math.max(.001, Math.min(1.1, k)) * p.rs); }
       p.world.visible = k > .002;
       if (p.world.visible) { this.lean(p.px, p.py, p); this.shearMatrix(p.world, p, -p.depth * (1 - .85 * p.zoom), 1 + .9 * p.zoom); }
-      const tint = clamp01(p.tint);
+      const tint = clamp01(Math.max(p.tint, BASE_TINT));
       p.neon.glow.material.color.copy(GLOW_C).lerp(p.tintC, tint);
       p.neon.core.material.color.copy(NEON_C).lerp(p.tintC, .35 * tint);
       p.glint = Math.max(0, p.glint - dt * 1.8);
@@ -927,6 +935,12 @@ export class PlaySystem extends createSystem({
       p.neon.glow.material.opacity = Math.min(1.5, .32 * lit + .3 * p.hover + .5 * p.flare + .25 * p.glint + .3 * tint);
       p.neon.cut.material.opacity = .25 * Math.min(1, k);
       if (p.neon.shade) p.neon.shade.material.opacity = Math.min(1, k);
+      // the stepped rings going back into it, fainter with depth
+      p.steps.visible = p.world.visible;
+      if (p.steps.visible) for (const g of p.rings) {
+        g.core.material.opacity = Math.min(1, g.a * (.8 * lit + .15));
+        g.glow.material.opacity = Math.min(1, g.a * (.35 * lit + .4 * p.hover + .3 * p.glint));
+      }
       if (p.world.visible) p.live?.update(dt, T);
     }
     // Empty slots: faint glass wire; a touch makes it wobble and light up.
@@ -939,7 +953,19 @@ export class PlaySystem extends createSystem({
       o.ring.material.opacity = (.3 + .6 * o.wobble) * Math.min(1, k);
       o.halo.material.opacity = (.12 + .05 * Math.sin(T * 1.7 + o.cell.x * 5) + o.wobble * .5) * Math.min(1, k);
     }
-    if (this.frame) this.frame.line.material.opacity = this.phase === 'menu' ? .55 : .3;
+    // The frame and the core take the chosen game's colour while it opens
+    // and plays (0.19), and go back to their own light in the hub.
+    const L = this.launch, on = L && (this.phase === 'launch' || this.phase === 'playing' || (this.phase === 'return' && this.phaseT < .9));
+    this.accentK += ((on ? 1 : 0) - this.accentK) * Math.min(1, dt / ACCENT_T * 2.2);
+    if (L) this.accentC.copy(L.accent);
+    if (this.frame) {
+      const a = this.accentK;
+      this.frame.line.material.color.copy(FRAME_C).lerp(this.accentC, a);
+      this.frame.halo.material.color.copy(FRAME_GLOW_C).lerp(this.accentC, a);
+      this.frame.line.material.opacity = .55 + .35 * a;
+      this.frame.halo.material.opacity = .12 + .2 * a;
+    }
+    R.setTint(this.accentC, this.accentK);
   }
 
   // A crisp neon hex ripple on the glass at (x, y), growing from r0 to r1.
@@ -1005,7 +1031,6 @@ export class PlaySystem extends createSystem({
           if (r < .25) { lp.from = { x: e.x + side * rand(.6, 1), y: e.y + rand(-.25, .3), z: Math.max(.3, e.z + rand(-.3, .3)) }; lp.toWall = WHIZ.has(lp.kind); }
           else if (r < .45) lp.from = { x: side * (width / 2 + .07), y: rand(-height / 2 + .05, height / 2 - .05), z: .06 };
           else {
-            this.unrest.crack(p.cell.x, p.cell.y, .004, p.game.color, { n: 6, len: .045, grow: .08, hold: .35, spread: true });
             this.unrest.shatter(p.cell.x, p.cell.y, p.game.color, { n: 8, power: .8 });
           }
         }
@@ -1192,7 +1217,7 @@ export class PlaySystem extends createSystem({
         if (this.worn) { this.worn.glove?.remove(); this.worn = null; }
         for (const p of this.portals) if (p.inside) p.inside.visible = true;
         this.leaks.stop(); this.leakPending = null;
-        this.unrest.clear(); this.tense = null; this.nextLeak = null; this.burstQ = []; this.launchCrack = null;
+        this.unrest.clear(); this.tense = null; this.nextLeak = null; this.burstQ = [];
       }
       for (const p of this.portals) p.volume.visible = false;
       this.storm?.silence();
