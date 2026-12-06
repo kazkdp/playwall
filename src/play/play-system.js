@@ -41,15 +41,16 @@ import {
   createSystem, PokeInteractable, RayInteractable, OneHandGrabbable, Grabbed, Hovered, Pressed,
   Group, Mesh, SphereGeometry, MeshBasicMaterial, Matrix4, Vector3, Color,
   EqualStencilFunc, KeepStencilOp,
-  SceneUnderstandingSystem, XRMesh, Box3,
+  SceneUnderstandingSystem, XRMesh, Box3, ContactShadow,
 } from '@iwsdk/core';
 import { glassPane, reactor, portal, emptySlot, conduit, chargePath, neonHex, liftFrame, honeycomb, wallOutline, pullRing, stencil, NEON, NEON_GLOW, PORTAL_REF, REACTOR_REF, WINDOW_REF, TONES } from './glass-wall.js';
 import { toolModel, wearGlove } from './tools.js';
 import { createLeaks, leakFor, WHIZ } from './leaks.js';
+import { createUnrest } from './unrest.js';
 import { handShape } from './hand-shape.js';
 import { Wall } from '../wall/wall-state.js';
 import { glassLayout, ringSocket } from '../wall/hex-layout.js';
-import { createFx, disposeTree, sfx, clamp01, easeOutBack, PENTA } from '../games/kit.js';
+import { createFx, disposeTree, sfx, clamp01, easeOutBack, PENTA, rand } from '../games/kit.js';
 import { GAMES } from '../games/index.js';
 
 const FACE_Z = .018;          // where games are drawn, just in front of the glass
@@ -83,6 +84,13 @@ const LEAN_KEEP = .4;
 const BEAT = 4.5, BEAT_NEAR = 1.6;
 const LEAK_FIRST = 1.2, LEAK_GAP = [2.5, 5.5]; // seconds before the first leak, and between leaks
 const LEAK_MAX = 5;                             // most out at once (and only one floater)
+// The wall under pressure (0.17, unrest.js): cracks creep out from the next
+// leak's portal for TENSE s before it bursts out; the heart beats unevenly
+// (BEAT_GAP), fast while a world is about to break out; something knocks
+// from inside every KNOCK_GAP s. Opening a game: a stampede of toys out of
+// its portal (STAMPEDE_PRE at the press, STAMPEDE at the pop).
+const TENSE = 1.3, BEAT_GAP = [2.2, 3.8], BEAT_TENSE = .85, KNOCK_FIRST = [4, 7], KNOCK_GAP = [9, 16];
+const STAMPEDE_PRE = 4, STAMPEDE = 11;
 // The tool well (Kas, 2026-12-04): a game with `tool` waits after its box
 // has lifted (TOOL_AT) until the tool is on a hand. If nobody reaches into
 // the core for TOOL_WAIT s the tool floats out to meet you; after TOOL_GIVE
@@ -126,7 +134,11 @@ export class PlaySystem extends createSystem({
     this.toneParam = TONES.includes(q) ? q : null;
     this.idleT = 0; this.idleNext = 0;
     // Things slipping out into the room, heard through the SDK's AudioListener on the head.
-    this.leaks = createLeaks(this.root, () => this.player?.head?.children.find(c => c.type === 'AudioListener') ?? null);
+    this.leaks = createLeaks(this.root, () => this.player?.head?.children.find(c => c.type === 'AudioListener') ?? null, { make: () => this.makeShadow() });
+    this.unrest = createUnrest(this.root, { onThump: (x, y, k) => this.thump(x, y, k) });
+    this.tense = null; this.nextLeak = null; this.beatGap = BEAT; this.knockT = rand(...KNOCK_FIRST);
+    this.shakeA = 0; this.burstQ = []; this.burstT = 0; this.launchCrack = null;
+    if (import.meta.env.DEV) window.__knock = (face = true) => { this.knockT = 0; this.forceFace = face; };
     this.leakT = LEAK_FIRST; this.leakPending = null; this.lastLeak = -1;
     this.ripples = [];                     // neon hex ripples on the glass
     this.onGlass = new Set();              // fingertips touching bare glass
@@ -151,6 +163,7 @@ export class PlaySystem extends createSystem({
       tool: this.toolSt ? { phase: this.toolSt.phase, t: this.toolSt.T, position: this.toolSt.m?.group.getWorldPosition(new Vector3()).toArray() ?? null } : null,
       worn: this.worn ? { kind: this.worn.kind, side: this.worn.side, glove: !!this.worn.glove, k: this.worn.k } : null,
       boops: this.boops, state: this.current?.inst?.state ?? null, touches: this.touches, hands: this.hands,
+      unrest: { cracks: this.unrest.cracks, faces: this.unrest.faces, tense: this.tense ? this.portals[this.tense.i]?.game.id : null, shake: this.shakeA },
     });
     // Dev only: world position of the first thing to hit in the running game.
     if (import.meta.env.DEV) window.__playTarget = () => {
@@ -210,6 +223,7 @@ export class PlaySystem extends createSystem({
     this.empties = L.empties.map(slot => { const o = emptySlot(slot, { shade }); this.art.add(o.root); return { ...o, cell: slot, k: 1, wobble: 0, wobbleT: 0, px: slot.x, py: slot.y }; });
     this.idleT = 0; this.idleNext = 0;
     this.leaks.stop(); this.leakPending = null; this.leakT = LEAK_FIRST;
+    this.unrest.clear(); this.tense = null; this.nextLeak = null;
     for (const r of this.ripples) { this.root.remove(r.group); disposeTree(r.group); }
     this.ripples.length = 0;
   }
@@ -240,6 +254,51 @@ export class PlaySystem extends createSystem({
       .addComponent(OneHandGrabbable, { translate: true, rotate: false }).addComponent(RayInteractable);
     proxy.position.set(0, -100, 0);
     return { parts, proxy, entity, ready: false, pull: 0, shown: 0, near: 0, tick: 0, pos: new Vector3(0, 0, RING_REST), vel: new Vector3(), fired: false };
+  }
+
+  // Two soft SDK ContactShadow blobs for an escaping toy (leaks.js shade()):
+  // one lying on the floor, one standing on the glass (its node turned up a
+  // quarter turn). Plain entities under the wall; leaks.js moves them.
+  makeShadow() {
+    const mk = rot => {
+      const o = new Group(); o.rotation.x = rot;
+      const e = this.world.createTransformEntity(o, { parent: this.rootEntity });
+      e.addComponent(ContactShadow, { size: [.05, .05], opacity: 0, color: [.03, .02, .06, 1], height: 0 });
+      return { o, e, fixed: false };
+    };
+    const F = mk(0), W = mk(Math.PI / 2);
+    return {
+      floor: F.o, wall: W.o,
+      set(which, size, op) {
+        const X = which === 'floor' ? F : W;
+        X.o.visible = op > .005;
+        if (!X.o.visible) return;
+        const v = X.e.getVectorView(ContactShadow, 'size'); v[0] = size; v[1] = size;
+        X.e.setValue(ContactShadow, 'opacity', op);
+        // on the glass: drawn after the glass tint, over the portals
+        if (!X.fixed && X.o.children[0]) { X.o.children[0].renderOrder = 8; X.fixed = true; }
+      },
+      dispose() { F.e.dispose({ disposeResources: false }); W.e.dispose({ disposeResources: false }); },
+    };
+  }
+  // Something hit the glass from inside at (x, y): it rings (two neon
+  // ripples), the glass jolts and nearby portals shake.
+  thump(x, y, k = 1) {
+    this.ripple(x, y, .02, .09 + .08 * k, NEON_GLOW, .5);
+    this.ripple(x, y, .01, .05 + .05 * k, 0xffffff, .35);
+    this.shakeA = Math.max(this.shakeA, .0022 * k);
+    for (const p of this.portals) { const d = Math.hypot(p.cell.x - x, p.cell.y - y); if (d < .35) p.shake = Math.max(p.shake ?? 0, k * (1 - d / .35)); }
+  }
+  // A spot of bare glass (away from every hex); on a crowded wall, an empty
+  // slot or a portal.
+  bareSpot(w, h) {
+    const cells = [this.reactor.cell, ...this.portals.map(p => p.cell), ...this.empties.map(o => o.cell)];
+    for (let k = 0; k < 24; k++) {
+      const x = rand(-w / 2 + .08, w / 2 - .08), y = rand(-h / 2 + .08, h / 2 - .08);
+      if (cells.every(c => Math.hypot(x - c.x, y - c.y) > c.r + .075)) return { x, y };
+    }
+    const c = (this.empties.length ? this.empties : this.portals)[Math.floor(Math.random() * (this.empties.length || this.portals.length))]?.cell;
+    return c ? { x: c.x, y: c.y } : null;
   }
 
   // Fingertips (touches) and hands (grip point + pinch/trigger state from the
@@ -293,6 +352,13 @@ export class PlaySystem extends createSystem({
     this.launch = p; this.phase = 'launch'; this.phaseT = 0; this.popDone = false; this.arrived = 0;
     this.dropToolShow(); this.toolGo = !p.game.tool;
     this.leaks.recall(); this.leakPending = null;
+    this.endTension(); this.unrest.hush();
+    // The glass cracks all round the portal as the world inside pushes out,
+    // and the first few toys already squeeze out through the cracks.
+    this.launchCrack = this.unrest.crack(p.cell.x, p.cell.y, p.cell.r, p.game.color, { n: 7, len: .16 + .04 * Math.random(), grow: .5, spread: true });
+    this.thump(p.cell.x, p.cell.y, 1.3);
+    this.burstQ = []; this.burstT = 0; this.burstHeroes = 0;
+    this.queueStampede(p, STAMPEDE_PRE, .08, .5);
     R.beat = 0; R.flare = .5;
     // Everything else is pulled into the chosen portal: a little at random,
     // the far ones taking longer.
@@ -311,6 +377,24 @@ export class PlaySystem extends createSystem({
     sfx.tone({ type: 'sine', at: POP, f: 330, f2: 82, d: .3, peak: .1 });
     [523.25, 659.25, 783.99].forEach((f, k) => sfx.tone({ type: 'triangle', at: POP + k * .05, f, d: .35, peak: .07 }));
     if (!room) sfx.noise({ type: 'highpass', at: POP + .05, f: 3000, f2: 7000, a: .1, d: FILL_T + .2, peak: .018 });
+  }
+  // A stampede: n toys out of portal p between `from` and `to` s from now,
+  // mostly paper planes and the world's own toys, at most two big ones.
+  queueStampede(p, n, from, to) {
+    const own = p.game.leak ?? ['paper'];
+    for (let k = 0; k < n; k++) {
+      let kind = Math.random() < .55 ? 'paper' : own[Math.floor(Math.random() * own.length)];
+      if (kind === 'plane' || kind === 'hotair') { if (this.burstHeroes >= 2) kind = 'paper'; else this.burstHeroes++; }
+      this.burstQ.push({ at: this.burstT + from + (to - from) * Math.pow(k / Math.max(1, n - 1), 1.3) + rand(0, .04), kind, p });
+    }
+    this.burstQ.sort((a, b) => a.at - b.at);
+  }
+  // The next leak's portal stops shaking; its cracks heal.
+  endTension() {
+    if (!this.tense) return;
+    this.unrest.release(this.tense.crack);
+    const p = this.portals[this.tense.i]; if (p) p.tense = 0;
+    this.tense = null;
   }
   // Everything that is pulled into (and later springs back out of) portal p.
   setPull(p) {
@@ -511,6 +595,14 @@ export class PlaySystem extends createSystem({
     if (!this.popDone && t >= POP) {
       this.popDone = true; L.glint = 1;
       this.fx.burst(new Vector3(cx, cy, LIFT + .01), { n: 26, colors: [L.game.color, 0xffffff, L.game.color], tex: 'dot', speed: .45, grav: .05, life: .8, size: .01 });
+      // It breaks out: the cracks flash and heal, a shockwave rings across
+      // the glass, and the stampede pours out into the room.
+      this.unrest.release(this.launchCrack); this.launchCrack = null;
+      for (const [r1, life, col] of [[.35, .55, L.game.color], [.6, .75, NEON_GLOW], [.9, .95, 0xffffff]]) this.ripple(cx, cy, L.cell.r, r1 + L.cell.r, col, life);
+      this.shakeA = Math.max(this.shakeA, .004);
+      this.queueStampede(L, STAMPEDE, 0, .7);
+      sfx.noise({ type: 'bandpass', f: 300, f2: 2800, a: .05, d: .9, peak: .07, q: .8 });
+      sfx.noise({ type: 'highpass', at: .15, f: 2000, f2: 6000, a: .1, d: .6, peak: .03 });
       if (!W.room) this.makeComb(width, height);
     }
     if (W.room) {
@@ -679,6 +771,11 @@ export class PlaySystem extends createSystem({
     this.art.visible = shown;
     if (!shown) { for (const p of this.portals) p.volume.visible = false; return; }
     this.glass.update(dt, T);
+    // A thump jolts everything behind and on the glass a few millimetres
+    // (the wall's own outline never moves).
+    this.shakeA = Math.max(0, this.shakeA - dt * .012);
+    const sa = this.shakeA;
+    this.art.position.set(sa * (Math.random() * 2 - 1), sa * (Math.random() * 2 - 1), -sa * Math.random());
     this.rootInv.copy(this.root.matrixWorld).invert();
     if (this.player?.head) this.player.head.getWorldPosition(this.eye).applyMatrix4(this.rootInv);
     // Reactor: its opening closes like an iris; it glows brighter when a hand
@@ -706,7 +803,7 @@ export class PlaySystem extends createSystem({
     // portal. Faster while a hand is near the reactor.
     if (this.phase === 'menu' && this.paths.length) {
       this.idleT += dt;
-      if (this.idleT > (R.near > .5 ? BEAT_NEAR : BEAT)) { this.idleT = 0; R.beat = 0; for (const P of this.paths) if (P.run < 0) { P.run = 0; P.pk = .75; P.fast = false; } }
+      if (this.idleT > (this.tense ? BEAT_TENSE : R.near > .5 ? BEAT_NEAR : this.beatGap)) { this.idleT = 0; R.beat = 0; this.beatGap = rand(...BEAT_GAP); for (const P of this.paths) if (P.run < 0) { P.run = 0; P.pk = .75; P.fast = false; } }
     }
     if (R.beat !== undefined) R.beat += dt;
     this.paths.forEach((P, i) => {
@@ -726,7 +823,10 @@ export class PlaySystem extends createSystem({
     for (const p of this.portals) {
       const k = Math.max(0, p.k);
       p.volume.visible = k > .002;
-      p.volume.position.set(p.px, p.py, .008);
+      // About to break out (tense) or knocked (shake): it trembles and its neon flickers.
+      p.shake = Math.max(0, (p.shake ?? 0) - dt * 2.5);
+      const tr = .0012 * (p.tense ?? 0) + .003 * p.shake, flick = 1 - (tr > 0 ? Math.random() * Math.min(.6, tr * 260) : 0);
+      p.volume.position.set(p.px + tr * (Math.random() * 2 - 1), p.py + tr * (Math.random() * 2 - 1), .008);
       p.root.position.z = -.008 + p.lz; p.root.scale.setScalar(p.rs);
       p.mask.scale.setScalar(Math.max(.001, Math.min(1.1, k)));
       const halo = halos[p.i + 1];
@@ -738,7 +838,7 @@ export class PlaySystem extends createSystem({
       p.neon.core.material.color.copy(NEON_C).lerp(p.tintC, .35 * tint);
       p.glint = Math.max(0, p.glint - dt * 1.8);
       const breathe = .5 + .5 * Math.sin(T * 1.8 + p.i * 1.3);
-      const lit = Math.min(1, k) * (.75 + .1 * breathe + .25 * p.hover + .25 * p.glint) + p.flare;
+      const lit = (Math.min(1, k) * (.75 + .1 * breathe + .25 * p.hover + .25 * p.glint + .4 * (p.tense ?? 0)) + p.flare) * flick;
       p.neon.group.visible = k > .01;
       p.neon.group.scale.setScalar(Math.max(.001, .8 + .2 * Math.min(1.05, k)));
       p.neon.core.material.opacity = Math.min(1, lit);
@@ -784,9 +884,20 @@ export class PlaySystem extends createSystem({
     const menu = this.phase === 'menu';
     if (menu && !this.leakPending && this.portals.length && this.leaks.count < LEAK_MAX) {
       this.leakT -= dt;
+      // The next one is chosen early, so its portal can strain and crack first.
+      if (!this.nextLeak) {
+        let i = Math.floor(Math.random() * this.portals.length);
+        if (i === this.lastLeak) i = (i + 1) % this.portals.length;
+        this.nextLeak = { i };
+      }
+      if (this.leakT <= TENSE && !this.tense && this.forceLeak == null) {
+        const i = this.nextLeak.i, p = this.portals[i];
+        const crack = this.unrest.crack(p.cell.x, p.cell.y, p.cell.r, p.game.color, { n: Math.random() < .4 ? 3 : 2, len: .06 + .06 * Math.random(), grow: Math.max(.3, this.leakT) });
+        this.tense = { i, t: 0, crack };
+      }
       if (this.leakT <= 0) {
-        let i = this.forceLeak ?? Math.floor(Math.random() * this.portals.length);
-        if (this.forceLeak == null && i === this.lastLeak) i = (i + 1) % this.portals.length;
+        const i = this.forceLeak ?? this.nextLeak.i;
+        this.nextLeak = null;
         let kind = this.forceKind ?? leakFor(this.portals[i].game);
         if (!WHIZ.has(kind) && this.leaks.floaters > 0 && !this.forceKind) kind = 'paper'; // one floater at a time
         this.forceLeak = null; this.forceKind = null; this.lastLeak = i;
@@ -800,11 +911,37 @@ export class PlaySystem extends createSystem({
       if (!menu) this.leakPending = null;
       else if (lp.wait <= 0) {
         const p = this.portals[lp.i];
-        if (!lp.rippled) { lp.rippled = true; p.glint = 1; this.ripple(p.cell.x, p.cell.y, p.cell.r, p.cell.r * 1.7, p.game.color, .7); }
+        if (!lp.rippled) {
+          lp.rippled = true; p.glint = 1; this.ripple(p.cell.x, p.cell.y, p.cell.r, p.cell.r * 1.7, p.game.color, .7);
+          // it bursts out: the cracks flash and heal, the glass jolts
+          this.endTension(); this.thump(p.cell.x, p.cell.y, .5);
+        }
         this.leaks.spawn(lp.kind, { x: p.cell.x, y: p.cell.y, r: p.cell.r, i: lp.i }, p.game.color);
         if (--lp.n > 0) lp.wait = .3;
         else { this.leakPending = null; this.leakT = LEAK_GAP[0] + Math.random() * (LEAK_GAP[1] - LEAK_GAP[0]); }
       }
+    }
+    if (this.tense) {
+      if (!menu) this.endTension();
+      else { this.tense.t += dt; const p = this.portals[this.tense.i]; if (p) p.tense = Math.min(1, this.tense.t / TENSE); }
+    }
+    // Knock knock: something inside knocks on the glass, and usually a little
+    // creature squashes its face against it (never while a world is breaking out).
+    if (menu && !this.tense && !this.leakPending && this.portals.length) {
+      this.knockT -= dt;
+      if (this.knockT <= 0) {
+        this.knockT = rand(...KNOCK_GAP);
+        const g = this.portals[Math.floor(Math.random() * this.portals.length)], spot = this.bareSpot(width, height);
+        const face = this.forceFace ?? Math.random() < .7; this.forceFace = null;
+        if (spot) this.unrest.knock(spot.x, spot.y, g.game.color, face);
+        else this.unrest.knock(g.cell.x, g.cell.y, g.game.color, false);
+      }
+    }
+    // The stampede of an opening game.
+    this.burstT += dt;
+    while (this.burstQ.length && this.burstQ[0].at <= this.burstT) {
+      const b = this.burstQ.shift(), p = b.p;
+      this.leaks.spawn(b.kind, { x: p.cell.x, y: p.cell.y, r: p.cell.r, i: p.i }, p.game.color, { burst: true });
     }
     // The room the leak may fly in, in wall coordinates (the wall is upright,
     // so the floor is straight down at -centreY).
@@ -815,7 +952,7 @@ export class PlaySystem extends createSystem({
       z0: .15, z1: Math.min(1.4, Math.max(.35, eye.z - .45)),
     };
     const touches = this.touches.map(t => ({ id: t.id, x: t.x, y: t.y, z: t.d + FACE_Z }));
-    for (const e of this.leaks.update(dt, this.time, { eye, touches, box })) {
+    for (const e of this.leaks.update(dt, this.time, { eye, touches, box, floorY, w: width, h: height })) {
       const p = this.portals[e.i], color = p?.game.color ?? NEON_GLOW;
       // A floater back home: its portal glints and ripples.
       if (e.type === 'home' && p) { p.glint = 1; this.ripple(p.cell.x, p.cell.y, p.cell.r, p.cell.r * 1.5, color, .5); }
@@ -824,7 +961,9 @@ export class PlaySystem extends createSystem({
       if (e.type === 'vanish' && menu) this.fx.burst(new Vector3(...e.position), { n: 5, colors: [color, 0xffffff], tex: 'dot', speed: .1, grav: 0, life: .45, size: .007 });
     }
     // Anything still out when a game has the wall just stops.
-    if (this.phase === 'playing' && this.leaks.count) this.leaks.stop();
+    // (the stampede of the game just opened flies on and away)
+    if (this.phase === 'playing' && this.leaks.count) this.leaks.stop(L => L.burst);
+    this.unrest.update(dt, this.time, this.touches);
     this.drawRipples(dt);
   }
 
@@ -943,6 +1082,7 @@ export class PlaySystem extends createSystem({
         if (this.worn) { this.worn.glove?.remove(); this.worn = null; }
         for (const p of this.portals) if (p.inside) p.inside.visible = true;
         this.leaks.stop(); this.leakPending = null;
+        this.unrest.clear(); this.tense = null; this.nextLeak = null; this.burstQ = []; this.launchCrack = null;
       }
       for (const p of this.portals) p.volume.visible = false;
       if (this.frame) this.frame.group.visible = false;
