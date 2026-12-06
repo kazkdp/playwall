@@ -35,8 +35,9 @@ test('Throw! uses pure-code open-sheet origami with no GLB fish, pencil book, po
   }
 });
 
-test('iwsdk.config.json disables unused Havok physics and keeps depthSensing optional', () => {
+test('iwsdk.config.json disables unused Havok physics and capsule avoids WebXR transmission pass', () => {
   const cfg = JSON.parse(readFileSync(join(ROOT_DIR, 'iwsdk.config.json'), 'utf8'));
   assert.equal(cfg.world.features.physics, false, 'Havok physics disabled');
-  assert.equal(cfg.world.xr.features.depthSensing.required, false, 'depthSensing must remain optional');
+  const capsuleSrc = readFileSync(join(THROW_DIR, 'capsule.js'), 'utf8');
+  assert.doesNotMatch(capsuleSrc, /\btransmission\s*:/, 'capsule.js must not use MeshPhysicalMaterial transmission on Quest WebXR');
 });

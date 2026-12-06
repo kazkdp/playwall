@@ -22,7 +22,7 @@ Last checked 2026-12-04. A map to the official SDK and the few places PlayWall d
 | Fingertips in games | `this.player.indexTipSpaces.left/right`, gated by `this.input.xr.getPrimaryInputSource(side)` |
 | Hands in games (pick up, throw, wipe) | `this.player.gripSpaces.left/right` and `this.input.xr.getSelectState(side)` (covers pinch and trigger) |
 | Real furniture & room bounds | `world.features.sceneUnderstanding` + optional `meshDetection`/`planeDetection`: SDK `SceneUnderstandingSystem` makes `XRMesh` & `XRPlane` entities; PlaySystem.furniture() and Throw!'s `flyers.js` read bounded surfaces & ceiling height so creatures roam real room depth and skim over real tables/couches |
-| Depth occlusion | optional `depthSensing` (`gpu-optimized`, `float32`, `required: false`) + `DepthSensingSystem` (`src/index.js`) + `DepthOccludable` (`HardOcclusion` on Throw!'s origami renderer & flying balls; instanced origami overrides `vOcclusionViewDepth = -mvPosition.z` so animated `InstancedMesh` wings occlude at their true 3D room depth) |
+| Depth occlusion | deferred (2026-12-06): `DepthSensingSystem` + `DepthOccludable` on Throw!'s instanced shaders + `MeshPhysicalMaterial.transmission` on the glass capsule froze Quest 3 on Throw! launch; removed until tested in isolation on headset |
 | Sounds from a creature's position | three `PositionalAudio` on the SDK's `AudioListener` (on `player.head`), fed by synth nodes (Fluffkin, leaks, Throw! 5-voice spatial pool) |
 | Controller rumble | `gamepad.hapticActuators[0].pulse` of the SDK's primary input source (`hands[i].buzz`) |
 | Hand or controller, pointing ray | `source.hand` and `this.player.raySpaces.left/right` (passed to games as `hand` and `dir`; Fluffkin aims controllers with it) |

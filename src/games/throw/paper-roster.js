@@ -8,7 +8,6 @@ import {
   Group, InstancedMesh, PlaneGeometry, BufferGeometry, BufferAttribute, InstancedBufferAttribute,
   MeshStandardMaterial, MeshBasicMaterial, CanvasTexture, RepeatWrapping, DoubleSide,
   DynamicDrawUsage, Matrix4, Color, Object3D, SRGBColorSpace,
-  DepthOccludable, DepthSensingSystem,
 } from '@iwsdk/core';
 
 export const SPECIES = [
@@ -537,14 +536,6 @@ varying float vFlash;
   vFlash = aInstAnim.w;`
     );
 
-    if (occludable) {
-      // Ensure DepthSensingSystem uses true instanced + vertex-animated mvPosition depth
-      sh.vertexShader = sh.vertexShader.replace(
-        '#include <fog_vertex>',
-        '#include <fog_vertex>\nvOcclusionViewDepth = -mvPosition.z;'
-      );
-    }
-
     sh.fragmentShader = `
 varying vec3 vLocalPos;
 varying vec3 vOrigPos;
@@ -670,19 +661,13 @@ const _col = new Color(), _col2 = new Color();
 const _zeroMat = new Matrix4().makeScale(0, 0, 0);
 const _shDummy = new Object3D();
 
-export function createPaperRenderer(parent, { world = null, parentEntity = null } = {}) {
-  const hasDepthSys = Boolean(world?.getSystem?.(DepthSensingSystem));
+export function createPaperRenderer(parent) {
   const bump = makeCardstockBump();
-  const { mat, uniforms } = makePaperMaterial(bump, hasDepthSys);
+  const { mat, uniforms } = makePaperMaterial(bump);
   const pools = {};
 
   const paperGroup = new Group();
-  let paperEntity = null;
-  if (hasDepthSys && parentEntity) {
-    paperEntity = world.createTransformEntity(paperGroup, { parent: parentEntity });
-  } else {
-    parent.add(paperGroup);
-  }
+  parent.add(paperGroup);
 
   for (const key of ALL_MESH_KEYS) {
     const cap = CAPACITY[key];
@@ -707,10 +692,6 @@ export function createPaperRenderer(parent, { world = null, parentEntity = null 
     for (let i = 0; i < cap; i++) mesh.setMatrixAt(i, _zeroMat);
     paperGroup.add(mesh);
     pools[key] = { mesh, geo, cap, count: 0, instAnim, paint, paint2, hitPos, patId: SPECIES_PAT_ID[key] ?? 0 };
-  }
-
-  if (paperEntity) {
-    try { paperEntity.addComponent(DepthOccludable, { mode: 'HardOcclusion' }); } catch { /* optional */ }
   }
 
   // Single-draw-call instanced floor contact shadows (grounds white paper depth in passthrough!)
@@ -793,10 +774,6 @@ export function createPaperRenderer(parent, { world = null, parentEntity = null 
   }
 
   function dispose() {
-    if (paperEntity) {
-      try { paperEntity.dispose({ disposeResources: false }); } catch { /* gone */ }
-      paperEntity = null;
-    }
     paperGroup.removeFromParent();
     for (const key of ALL_MESH_KEYS) {
       const P = pools[key];

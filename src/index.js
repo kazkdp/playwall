@@ -1,4 +1,4 @@
-import { World, DepthSensingSystem } from '@iwsdk/core';
+import { World } from '@iwsdk/core';
 import projectOptions from 'virtual:iwsdk-project';
 import { WallSystem } from './wall/wall-system.js';
 import { PlaySystem } from './play/play-system.js';
@@ -8,14 +8,6 @@ const enter = el('enter'), status = el('status');
 
 async function start() {
   const world = await World.create(el('scene'), projectOptions);
-  world.registerSystem(DepthSensingSystem, {
-    configData: {
-      enableDepthTexture: true,
-      enableOcclusion: true,
-      useFloat32: true,
-      blurRadius: 20,
-    },
-  });
   // The wall is always loaded. PlaySystem runs the honeycomb and the games on it.
   world.registerSystem(WallSystem);
   world.registerSystem(PlaySystem, { priority: 1 });
