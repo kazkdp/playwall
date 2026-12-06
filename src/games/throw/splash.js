@@ -172,22 +172,6 @@ export function createSplash({ parent, paint, dot, drip, inside, floor }) {
     }
   }
 
-  // Harmless playful puff when a mismatched ball colour hits a creature
-  function wrongPuff(pos, color) {
-    for (let i = 0; i < 12 && parts.length < MAX_DROPS; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      const sp = rand(0.45, 0.95);
-      parts.push({
-        x: pos.x, y: pos.y, z: pos.z,
-        vx: Math.cos(a) * sp, vy: rand(0.15, 0.65), vz: Math.sin(a) * sp,
-        t: 0, life: 0.36, stick: false, shrink: true, stretch: 1.0, gravScale: 0.35,
-        r: rand(0.008, 0.014), color: i % 2 ? 0xffffff : color,
-      });
-    }
-    sfx.noise({ type: 'bandpass', f: 620, f2: 260, q: 1.4, a: 0.004, d: 0.14, peak: 0.12 });
-    sfx.tone({ type: 'sine', f: 240, f2: 165, a: 0.004, d: 0.12, peak: 0.06 });
-  }
-
   // Chunky shrinking paint droplet for thrown-ball wake & returning coloured creatures
   function trailDrop(pos, vel, color, radius = 0.014, life = 0.28) {
     if (parts.length >= MAX_DROPS - 24) return;
@@ -365,7 +349,7 @@ export function createSplash({ parent, paint, dot, drip, inside, floor }) {
   }
 
   return {
-    splash, airSplash, wrongPuff, trailDrop, floorSplash, update, clear, dispose,
+    splash, airSplash, trailDrop, floorSplash, update, clear, dispose,
     get busy() { return live.length + floorLive.length + airLive.length + parts.length; },
   };
 }

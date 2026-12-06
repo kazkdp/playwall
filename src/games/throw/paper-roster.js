@@ -32,8 +32,15 @@ export const SPECIES_PAT_ID = {
   dragon: 9,
 };
 
-// 3 crisp core capture colours (Pink, Cyan, Gold) so the glass loader is always stocked and readable
-export const CORE_COLORS = [0xff3d8b, 0x00e5ff, 0xffc400];
+// Vibrant random paint ball palette for Throw!
+export const BALL_COLORS = [
+  0xff3d8b, // hot magenta pink
+  0x00e5ff, // electric cyan
+  0xffc400, // sunlit gold
+  0xff6d00, // bright tangerine
+  0x76ff03, // vivid lime
+  0xd500f9, // royal violet
+];
 
 // Harmonious duo-tone secondary accent colour for each primary paint ball colour
 const ACCENT_MAP = new Map([
@@ -41,8 +48,9 @@ const ACCENT_MAP = new Map([
   [0xff4081, 0xffd54f],
   [0x00e5ff, 0xff3d8b], // cyan -> magenta rose
   [0xffc400, 0xff3d00], // sunlit gold -> vermilion
-  [0x76ff03, 0x00b8d4],
-  [0xd500f9, 0x18ffff],
+  [0xff6d00, 0xfff176], // tangerine -> lemon cream
+  [0x76ff03, 0x00b8d4], // lime -> deep turquoise
+  [0xd500f9, 0x18ffff], // violet -> aqua
   [0xff7a1a, 0xfff176],
 ]);
 const _tmpHsl = { h: 0, s: 0, l: 0 };
@@ -86,11 +94,11 @@ function buildSheet(tris) {
     for (const v of tri) {
       const [x, y, z, ao = 1, amp = 0, side = 0, lag = 0, mode = 0] = v;
       pos[vi * 3] = x; pos[vi * 3 + 1] = y; pos[vi * 3 + 2] = z;
-      // Cool-tinted fold valley darkening (~18-24%) -> crisp warm-white outer tips
-      const t = Math.max(0, Math.min(1, ao));
-      col[vi * 3] = 0.74 + t * 0.26;
-      col[vi * 3 + 1] = 0.78 + t * 0.215;
-      col[vi * 3 + 2] = 0.86 + t * 0.125;
+      // Rich sculptural fold-valley shadow (~55% darkening in deep creases) -> warm ivory cardstock tips
+      const t = Math.pow(Math.max(0, Math.min(1, ao)), 0.85);
+      col[vi * 3] = 0.42 + t * 0.53;
+      col[vi * 3 + 1] = 0.41 + t * 0.51;
+      col[vi * 3 + 2] = 0.46 + t * 0.39;
       uv[vi * 2] = (x + y * 0.5) * 6.0;
       uv[vi * 2 + 1] = (z + y * 0.5) * 6.0;
       anim[vi * 4] = amp;
@@ -610,10 +618,14 @@ float origamiPattern(float patId, vec3 p) {
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-  vec3 _basePaper = diffuseColor.rgb;
+  // Crisp per-facet origami fold shading so every folded triangle reads clearly in passthrough
+  vec3 _fn = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+  if (!gl_FrontFacing) _fn = -_fn;
+  float _key = clamp(dot(_fn, normalize(vec3(0.42, 0.78, 0.46))) * 0.5 + 0.5, 0.0, 1.0);
+  vec3 _foldShade = mix(vec3(0.60, 0.62, 0.70), vec3(1.04, 1.02, 0.98), smoothstep(0.12, 0.92, _key));
+  vec3 _basePaper = diffuseColor.rgb * _foldShade;
   float _sp = vPaint.w;
   float _wetEdge = 0.0;
-  float _tipTrim = 0.0;
   if (_sp > 0.001) {
     float _dist = length(vLocalPos - vHitPos.xyz);
     float _n = sin(vLocalPos.x * 65.0 + vLocalPos.z * 52.0) * 0.009
@@ -629,21 +641,15 @@ float origamiPattern(float patId, vec3 p) {
       vec3 _rb = clamp(abs(mod(_band * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
       _pCol = mix(vec3(1.0), _rb, 0.90);
     }
-    vec3 _colored = _pCol * (0.28 + 0.72 * _basePaper);
+    vec3 _colored = _pCol * (0.34 + 0.66 * _basePaper);
     diffuseColor.rgb = mix(_basePaper, _colored, _mask);
   } else {
-    // Pure matte white paper with a hairline target-colour trim on the very outer tips!
-    _tipTrim = smoothstep(0.96, 0.996, _basePaper.r);
-    diffuseColor.rgb = mix(_basePaper, vPaint.rgb, _tipTrim * 0.86);
+    diffuseColor.rgb = _basePaper;
   }`
       )
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-  totalEmissiveRadiance += vec3(0.022, 0.032, 0.052) * (1.0 - min(1.0, vPaint.w) * 0.55);
-  if (_tipTrim > 0.01) {
-    totalEmissiveRadiance += vPaint.rgb * _tipTrim * 0.26;
-  }
   if (_wetEdge > 0.001) {
     vec3 _edgeCol = vPaint2.w > 0.5 ? vec3(1.0, 0.95, 0.85) : mix(vPaint2.rgb, vec3(1.0), 0.45);
     totalEmissiveRadiance += _edgeCol * _wetEdge * 1.15;
@@ -694,14 +700,14 @@ export function createPaperRenderer(parent) {
     pools[key] = { mesh, geo, cap, count: 0, instAnim, paint, paint2, hitPos, patId: SPECIES_PAT_ID[key] ?? 0 };
   }
 
-  // Single-draw-call instanced floor contact shadows (grounds white paper depth in passthrough!)
+  // Single-draw-call instanced floor contact shadows (grounds paper depth in passthrough!)
   const shadowTex = makeShadowTex();
   const shadowGeo = new PlaneGeometry(1, 1);
   shadowGeo.rotateX(-Math.PI / 2);
   const shadowMat = new MeshBasicMaterial({
     map: shadowTex,
     transparent: true,
-    opacity: 0.85,
+    opacity: 0.92,
     depthWrite: false,
     toneMapped: false,
   });

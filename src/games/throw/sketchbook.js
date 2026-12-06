@@ -105,7 +105,6 @@ function drawSpeciesMarkings(g, kind, r, accCss) {
 // Draw one creature outline/fill onto any 2D context centered at (cx, cy) with radius `r` (px) and `rot` (rad)
 export function drawCreatureArt(g, kind, cx, cy, r, rot, {
   mode = 'on_page', colors = null, rainbow = false, sectionColors = null,
-  targetColor = null, targetColors = null,
 } = {}) {
   const art = OUTLINES[kind] ?? OUTLINES.plane;
   g.save();
@@ -119,44 +118,33 @@ export function drawCreatureArt(g, kind, cx, cy, r, rot, {
     });
   };
   const polys = art.sections ?? [...(art.fill ?? []), ...(art.extra ?? [])];
-  const outlineHex = idx => {
-    if (art.sections && targetColors?.[idx] != null) return css(targetColors[idx]);
-    if (targetColor != null) return css(targetColor);
-    return null;
-  };
 
   if (mode === 'on_page') {
-    // Crisp white paper cutout sitting on the page with a thin coloured ink outline indicating capture colour!
+    // Folded cream paper cutout sitting on aged parchment with dark sepia ink outline
     g.save();
-    g.shadowColor = 'rgba(65, 45, 25, 0.25)';
-    g.shadowBlur = Math.max(3, r * 0.15);
-    g.shadowOffsetX = r * 0.045;
-    g.shadowOffsetY = r * 0.055;
-    g.fillStyle = '#fffdf8';
+    g.shadowColor = 'rgba(36, 22, 10, 0.36)';
+    g.shadowBlur = Math.max(4, r * 0.18);
+    g.shadowOffsetX = r * 0.05;
+    g.shadowOffsetY = r * 0.065;
+    g.fillStyle = '#efe3cb';
     for (const p of polys) { trace(p); g.closePath(); g.fill(); }
     g.restore();
-    g.lineWidth = Math.max(2.0, r * 0.036);
+    g.strokeStyle = 'rgba(50, 34, 20, 0.88)';
+    g.lineWidth = Math.max(1.8, r * 0.032);
     g.lineJoin = 'round'; g.lineCap = 'round';
-    polys.forEach((p, idx) => {
-      g.strokeStyle = outlineHex(idx) ?? 'rgba(46, 44, 58, 0.88)';
-      trace(p); g.closePath(); g.stroke();
-    });
-    g.strokeStyle = 'rgba(70, 68, 86, 0.36)';
-    g.lineWidth = Math.max(1.0, r * 0.018);
+    for (const p of polys) { trace(p); g.closePath(); g.stroke(); }
+    g.strokeStyle = 'rgba(68, 46, 26, 0.44)';
+    g.lineWidth = Math.max(1.1, r * 0.019);
     for (const c of art.creases ?? []) { trace(c); g.stroke(); }
   } else if (mode === 'out') {
-    // Creature has peeled off: leave a thin coloured dotted outline on the page!
-    g.lineWidth = Math.max(1.8, r * 0.030);
+    // Creature has peeled off: leave a faint vintage sepia dotted outline on the parchment
+    g.strokeStyle = 'rgba(54, 36, 20, 0.48)';
+    g.lineWidth = Math.max(1.5, r * 0.026);
     g.lineJoin = 'round'; g.lineCap = 'round';
     g.setLineDash([Math.max(4, r * 0.09), Math.max(3, r * 0.06)]);
-    polys.forEach((p, idx) => {
-      g.strokeStyle = outlineHex(idx) ?? 'rgba(85, 76, 68, 0.42)';
-      g.globalAlpha = outlineHex(idx) ? 0.72 : 0.45;
-      trace(p); g.closePath(); g.stroke();
-    });
+    for (const p of polys) { trace(p); g.closePath(); g.stroke(); }
     g.setLineDash([]);
-    g.globalAlpha = 1;
-    g.strokeStyle = 'rgba(95, 86, 78, 0.16)';
+    g.strokeStyle = 'rgba(58, 40, 24, 0.22)';
     g.lineWidth = Math.max(1.0, r * 0.015);
     for (const c of art.creases ?? []) { trace(c); g.stroke(); }
   } else if (mode === 'colored') {
@@ -257,64 +245,139 @@ export function drawCreatureArt(g, kind, cx, cy, r, rot, {
 export function createSketchbook({ PW, PH, group, free }) {
   const PX = 1024, PY = Math.round(PX * PH / PW);
 
-  // Layer 1: static warm sketchbook paper + gutter + stacked edges + ribbon
+  // Layer 1: authentic aged leather-bound antique storybook spread (warm dark parchment so bright origami pops!)
   const baseCanvas = document.createElement('canvas');
   baseCanvas.width = PX; baseCanvas.height = PY;
   const bg = baseCanvas.getContext('2d');
   function drawBasePaper() {
-    const gr = bg.createRadialGradient(PX / 2, PY * .45, 40, PX / 2, PY / 2, PX * .75);
-    gr.addColorStop(0, '#fffaf0');
-    gr.addColorStop(1, '#ede1cb');
-    bg.fillStyle = gr;
+    const gx = PX / 2;
+    const padX = Math.round(PX * 0.018), padY = Math.round(PY * 0.024);
+
+    // 1. Dark embossed antique leather cover peeking around the book edges
+    const cov = bg.createLinearGradient(0, 0, PX, PY);
+    cov.addColorStop(0, '#3e2718');
+    cov.addColorStop(0.5, '#2c1a0f');
+    cov.addColorStop(1, '#3b2415');
+    bg.fillStyle = cov;
     bg.fillRect(0, 0, PX, PY);
+
+    // Subtle antique gold cover edge trim
+    bg.strokeStyle = 'rgba(184, 146, 82, 0.38)';
+    bg.lineWidth = 2;
+    bg.strokeRect(5, 5, PX - 10, PY - 10);
+
+    // 2. Warm aged tea-stained parchment pages (rich ochre/sepia, NOT glaring white!)
+    const gr = bg.createRadialGradient(gx, PY * 0.48, 30, gx, PY * 0.5, PX * 0.64);
+    gr.addColorStop(0, '#ccb082');
+    gr.addColorStop(0.58, '#b99766');
+    gr.addColorStop(1, '#8c6940');
+    bg.fillStyle = gr;
+    bg.fillRect(padX, padY, PX - padX * 2, PY - padY * 2);
+
+    // Subtle darkened edge burn around the page perimeter
+    const topBurn = bg.createLinearGradient(0, padY, 0, padY + PY * 0.14);
+    topBurn.addColorStop(0, 'rgba(64, 40, 18, 0.34)');
+    topBurn.addColorStop(1, 'rgba(64, 40, 18, 0)');
+    bg.fillStyle = topBurn;
+    bg.fillRect(padX, padY, PX - padX * 2, PY * 0.14);
+    const botBurn = bg.createLinearGradient(0, PY - padY, 0, PY - padY - PY * 0.16);
+    botBurn.addColorStop(0, 'rgba(58, 36, 16, 0.38)');
+    botBurn.addColorStop(1, 'rgba(58, 36, 16, 0)');
+    bg.fillStyle = botBurn;
+    bg.fillRect(padX, PY - padY - PY * 0.16, PX - padX * 2, PY * 0.16);
+
+    // 3. Deterministic paper fibers, foxing speckles & subtle tea-stain watermarks
     let seed = 4242;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < 1400; i++) {
-      const x = rnd() * PX, y = rnd() * PY, a = rnd() * Math.PI, l = 3 + rnd() * 11;
-      bg.strokeStyle = `rgba(${rnd() < .5 ? '150,120,80' : '255,255,255'},${.04 + rnd() * .06})`;
-      bg.lineWidth = .6 + rnd() * .8;
+    for (let i = 0; i < 18; i++) {
+      const sx = padX + rnd() * (PX - padX * 2);
+      const sy = padY + rnd() * (PY - padY * 2);
+      const sr = 24 + rnd() * 68;
+      const st = bg.createRadialGradient(sx, sy, sr * 0.15, sx, sy, sr);
+      st.addColorStop(0, `rgba(92, 60, 26, ${0.03 + rnd() * 0.045})`);
+      st.addColorStop(1, 'rgba(92, 60, 26, 0)');
+      bg.fillStyle = st;
+      bg.beginPath(); bg.arc(sx, sy, sr, 0, Math.PI * 2); bg.fill();
+    }
+    for (let i = 0; i < 1600; i++) {
+      const x = padX + rnd() * (PX - padX * 2), y = padY + rnd() * (PY - padY * 2);
+      const a = rnd() * Math.PI, l = 3 + rnd() * 12;
+      bg.strokeStyle = `rgba(${rnd() < 0.65 ? '86,58,28' : '232,208,168'},${0.05 + rnd() * 0.07})`;
+      bg.lineWidth = 0.6 + rnd() * 0.9;
       bg.beginPath(); bg.moveTo(x, y); bg.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); bg.stroke();
     }
-    for (let i = 0; i < 2400; i++) {
-      bg.fillStyle = `rgba(120,90,50,${.02 + rnd() * .04})`;
-      bg.fillRect(rnd() * PX, rnd() * PY, 1.5, 1.5);
+    for (let i = 0; i < 2800; i++) {
+      const dark = rnd() < 0.72;
+      bg.fillStyle = dark
+        ? `rgba(74, 46, 20, ${0.04 + rnd() * 0.08})`
+        : `rgba(235, 212, 175, ${0.03 + rnd() * 0.05})`;
+      const s = 1 + rnd() * 1.8;
+      bg.fillRect(padX + rnd() * (PX - padX * 2), padY + rnd() * (PY - padY * 2), s, s);
     }
-    const gx = PX / 2;
-    const gut = bg.createLinearGradient(gx - PX * .085, 0, gx + PX * .085, 0);
-    gut.addColorStop(0, 'rgba(90,60,30,0)');
-    gut.addColorStop(.42, 'rgba(90,60,30,0.14)');
-    gut.addColorStop(.5, 'rgba(70,45,20,0.30)');
-    gut.addColorStop(.58, 'rgba(90,60,30,0.14)');
-    gut.addColorStop(1, 'rgba(90,60,30,0)');
+
+    // 4. Faint antique double-ruled ink border inside each page
+    bg.strokeStyle = 'rgba(72, 46, 22, 0.24)';
+    bg.lineWidth = 1.6;
+    const m = 24;
+    bg.strokeRect(padX + m, padY + m, gx - padX - m * 1.9, PY - (padY + m) * 2);
+    bg.strokeRect(gx + m * 0.9, padY + m, gx - padX - m * 1.9, PY - (padY + m) * 2);
+    bg.strokeStyle = 'rgba(72, 46, 22, 0.13)';
+    bg.lineWidth = 1.0;
+    bg.strokeRect(padX + m + 5, padY + m + 5, gx - padX - m * 1.9 - 10, PY - (padY + m) * 2 - 10);
+    bg.strokeRect(gx + m * 0.9 + 5, padY + m + 5, gx - padX - m * 1.9 - 10, PY - (padY + m) * 2 - 10);
+
+    // 5. Deep curved spine gutter & stitched binding thread
+    const gut = bg.createLinearGradient(gx - PX * 0.095, 0, gx + PX * 0.095, 0);
+    gut.addColorStop(0, 'rgba(42, 24, 10, 0)');
+    gut.addColorStop(0.38, 'rgba(42, 24, 10, 0.22)');
+    gut.addColorStop(0.5, 'rgba(26, 14, 6, 0.56)');
+    gut.addColorStop(0.62, 'rgba(42, 24, 10, 0.22)');
+    gut.addColorStop(1, 'rgba(42, 24, 10, 0)');
     bg.fillStyle = gut;
-    bg.fillRect(gx - PX * .085, 0, PX * .17, PY);
-    bg.strokeStyle = 'rgba(80,55,30,0.35)';
-    bg.lineWidth = 1.5;
-    bg.beginPath(); bg.moveTo(gx, 0); bg.lineTo(gx, PY); bg.stroke();
+    bg.fillRect(gx - PX * 0.095, padY, PX * 0.19, PY - padY * 2);
+    bg.strokeStyle = 'rgba(32, 18, 8, 0.55)';
+    bg.lineWidth = 2;
+    bg.beginPath(); bg.moveTo(gx, padY); bg.lineTo(gx, PY - padY); bg.stroke();
+    // Binding linen stitches along the spine
+    bg.strokeStyle = 'rgba(225, 200, 158, 0.45)';
+    bg.lineWidth = 1.6;
+    for (let k = 1; k <= 5; k++) {
+      const sy = padY + (PY - padY * 2) * (k / 6);
+      bg.beginPath(); bg.moveTo(gx - 5, sy); bg.lineTo(gx + 5, sy); bg.stroke();
+    }
+
+    // 6. Stacked yellowed page edges on left & right
     for (const side of [0, 1]) {
       for (let i = 0; i < 6; i++) {
-        const x = side ? PX - 3 - i * 3.2 : 3 + i * 3.2;
-        bg.strokeStyle = `rgba(110,80,45,${.22 - i * .03})`;
-        bg.lineWidth = 1;
-        bg.beginPath(); bg.moveTo(x, 6 + i * 2); bg.lineTo(x, PY - 6 - i * 2); bg.stroke();
+        const x = side ? PX - padX + 1 - i * 3.0 : padX - 1 + i * 3.0;
+        bg.strokeStyle = `rgba(58, 36, 16, ${0.34 - i * 0.04})`;
+        bg.lineWidth = 1.2;
+        bg.beginPath(); bg.moveTo(x, padY + 4 + i * 2); bg.lineTo(x, PY - padY - 4 - i * 2); bg.stroke();
       }
     }
-    bg.strokeStyle = 'rgba(110,80,45,0.18)';
+
+    // 7. Curved page tops/bottoms
+    bg.strokeStyle = 'rgba(58, 36, 16, 0.30)';
     bg.lineWidth = 2;
-    for (const y of [3, PY - 3]) {
+    for (const y of [padY + 2, PY - padY - 2]) {
       bg.beginPath();
-      bg.moveTo(0, y);
-      bg.quadraticCurveTo(gx * .5, y + (y < PY / 2 ? 5 : -5), gx, y);
-      bg.quadraticCurveTo(gx * 1.5, y + (y < PY / 2 ? 5 : -5), PX, y);
+      bg.moveTo(padX, y);
+      bg.quadraticCurveTo(gx * 0.5, y + (y < PY / 2 ? 6 : -6), gx, y);
+      bg.quadraticCurveTo(gx * 1.5, y + (y < PY / 2 ? 6 : -6), PX - padX, y);
       bg.stroke();
     }
-    bg.fillStyle = '#d23a4f';
+
+    // 8. Aged burgundy-crimson silk bookmark ribbon with gold trim
+    bg.fillStyle = '#7e1d2b';
     bg.beginPath();
-    bg.moveTo(gx + 5, 0); bg.lineTo(gx + 20, 0);
-    bg.quadraticCurveTo(gx + 30, PY * .18, gx + 42, PY * .26);
-    bg.lineTo(gx + 34, PY * .28); bg.lineTo(gx + 28, PY * .25);
-    bg.quadraticCurveTo(gx + 16, PY * .17, gx + 5, 0);
+    bg.moveTo(gx + 5, padY); bg.lineTo(gx + 21, padY);
+    bg.quadraticCurveTo(gx + 31, PY * 0.19, gx + 42, PY * 0.27);
+    bg.lineTo(gx + 34, PY * 0.29); bg.lineTo(gx + 28, PY * 0.26);
+    bg.quadraticCurveTo(gx + 16, PY * 0.18, gx + 5, padY);
     bg.fill();
+    bg.strokeStyle = 'rgba(218, 178, 96, 0.45)';
+    bg.lineWidth = 1.2;
+    bg.stroke();
   }
   drawBasePaper();
 
@@ -417,21 +480,21 @@ export function createSketchbook({ PW, PH, group, free }) {
     const sec = Math.max(0, Math.ceil(hud.timeLeft));
     const minStr = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 
-    wg.fillStyle = 'rgba(255, 250, 240, 0.78)';
+    wg.fillStyle = 'rgba(196, 166, 120, 0.72)';
     wg.beginPath();
-    wg.roundRect(rx - 178 * scale, padY - 10 * scale, 186 * scale, 108 * scale, 16 * scale);
+    wg.roundRect(rx - 178 * scale, padY - 10 * scale, 186 * scale, 108 * scale, 12 * scale);
     wg.fill();
-    wg.strokeStyle = 'rgba(72, 62, 52, 0.28)';
+    wg.strokeStyle = 'rgba(66, 42, 20, 0.45)';
     wg.lineWidth = 2 * scale;
     wg.stroke();
 
     wg.textAlign = 'right'; wg.textBaseline = 'top';
-    wg.fillStyle = hud.complete ? '#e8437f' : '#302a28';
-    wg.font = `bold ${Math.round(46 * scale)}px "Comic Sans MS", "Bradley Hand", "Segoe Print", cursive, sans-serif`;
+    wg.fillStyle = hud.complete ? '#8e1b35' : '#2e1d10';
+    wg.font = `bold ${Math.round(46 * scale)}px Georgia, "Palatino Linotype", serif`;
     wg.fillText(`${hud.got} / ${hud.total}`, rx - 10 * scale, padY - 2 * scale);
 
-    wg.strokeStyle = hud.complete ? '#ff4081' : 'rgba(65, 56, 48, 0.45)';
-    wg.lineWidth = 2.4 * scale;
+    wg.strokeStyle = hud.complete ? '#8e1b35' : 'rgba(62, 40, 20, 0.55)';
+    wg.lineWidth = 2.2 * scale;
     wg.beginPath();
     wg.moveTo(rx - 156 * scale, padY + 50 * scale);
     wg.quadraticCurveTo(rx - 86 * scale, padY + 55 * scale, rx - 12 * scale, padY + 49 * scale);
@@ -439,20 +502,20 @@ export function createSketchbook({ PW, PH, group, free }) {
 
     if (hud.over && !hud.complete) {
       const ax = rx - 52 * scale, ay = padY + 74 * scale, ar = 15 * scale;
-      wg.strokeStyle = '#2596e8'; wg.lineWidth = 4 * scale; wg.lineCap = 'round';
+      wg.strokeStyle = '#255c8a'; wg.lineWidth = 4 * scale; wg.lineCap = 'round';
       wg.beginPath(); wg.arc(ax, ay, ar, -Math.PI * 0.15, Math.PI * 1.45); wg.stroke();
-      wg.fillStyle = '#2596e8';
+      wg.fillStyle = '#255c8a';
       wg.beginPath(); wg.moveTo(ax + 3 * scale, ay - ar - 7 * scale); wg.lineTo(ax + 15 * scale, ay - ar); wg.lineTo(ax + 3 * scale, ay - ar + 7 * scale); wg.fill();
-      wg.fillStyle = '#2596e8';
-      wg.font = `bold ${Math.round(22 * scale)}px "Comic Sans MS", "Segoe Print", cursive, sans-serif`;
+      wg.fillStyle = '#255c8a';
+      wg.font = `bold ${Math.round(22 * scale)}px Georgia, "Palatino Linotype", serif`;
       wg.fillText('next', rx - 78 * scale, padY + 62 * scale);
     } else if (hud.complete) {
-      wg.fillStyle = '#e8437f';
-      wg.font = `bold ${Math.round(24 * scale)}px "Comic Sans MS", "Segoe Print", cursive, sans-serif`;
+      wg.fillStyle = '#8e1b35';
+      wg.font = `bold ${Math.round(24 * scale)}px Georgia, "Palatino Linotype", serif`;
       wg.fillText('★ done!', rx - 12 * scale, padY + 60 * scale);
     } else {
-      wg.fillStyle = hud.started && sec <= 15 ? '#e8386d' : 'rgba(62, 54, 48, 0.78)';
-      wg.font = `bold ${Math.round(28 * scale)}px "Comic Sans MS", "Segoe Print", cursive, sans-serif`;
+      wg.fillStyle = hud.started && sec <= 15 ? '#8e1b2a' : 'rgba(46, 28, 14, 0.85)';
+      wg.font = `bold ${Math.round(28 * scale)}px Georgia, "Palatino Linotype", serif`;
       wg.fillText(hud.started ? minStr : '3:00', rx - 12 * scale, padY + 58 * scale);
     }
     wg.restore();
@@ -474,8 +537,6 @@ export function createSketchbook({ PW, PH, group, free }) {
         colors: s.colors,
         rainbow: s.rainbow,
         sectionColors: s.sectionColors,
-        targetColor: s.targetColor,
-        targetColors: s.targetColors,
       });
     }
     drawHandwrittenHud();
@@ -491,11 +552,7 @@ export function createSketchbook({ PW, PH, group, free }) {
     const CPX = 192;
     const c = document.createElement('canvas');
     c.width = c.height = CPX;
-    drawCreatureArt(c.getContext('2d'), slot.kind, CPX / 2, CPX / 2, CPX * 0.42, slot.rot, {
-      mode: 'on_page',
-      targetColor: slot.targetColor,
-      targetColors: slot.targetColors,
-    });
+    drawCreatureArt(c.getContext('2d'), slot.kind, CPX / 2, CPX / 2, CPX * 0.42, slot.rot, { mode: 'on_page' });
     const tex = new CanvasTexture(c);
     tex.colorSpace = SRGBColorSpace;
     const mat = new MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: DoubleSide, toneMapped: false });
@@ -524,11 +581,7 @@ export function createSketchbook({ PW, PH, group, free }) {
     const meshes = list.map(slot => {
       const CPX = 128, c = document.createElement('canvas');
       c.width = c.height = CPX;
-      drawCreatureArt(c.getContext('2d'), slot.kind, CPX / 2, CPX / 2, CPX * 0.42, slot.rot, {
-        mode: 'on_page',
-        targetColor: slot.targetColor,
-        targetColors: slot.targetColors,
-      });
+      drawCreatureArt(c.getContext('2d'), slot.kind, CPX / 2, CPX / 2, CPX * 0.42, slot.rot, { mode: 'on_page' });
       const tex = new CanvasTexture(c); tex.colorSpace = SRGBColorSpace;
       const size = slot.r * 2.35;
       const m = new Mesh(new PlaneGeometry(size, size), new MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: DoubleSide, toneMapped: false }));
@@ -558,7 +611,7 @@ export function createSketchbook({ PW, PH, group, free }) {
   free.add(flipHinge);
   const flipGeo = new PlaneGeometry(PW / 2, PH, 10, 1);
   flipGeo.translate(PW / 4, 0, 0);
-  const flipMat = new MeshStandardMaterial({ color: 0xfff8ea, roughness: 0.9, side: DoubleSide });
+  const flipMat = new MeshStandardMaterial({ color: 0xc2a272, roughness: 0.92, side: DoubleSide });
   const flipMesh = new Mesh(flipGeo, flipMat);
   flipMesh.visible = false;
   flipMesh.renderOrder = 8;

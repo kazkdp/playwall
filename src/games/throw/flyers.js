@@ -8,7 +8,7 @@ import {
   SceneUnderstandingSystem, XRMesh, XRPlane,
 } from '@iwsdk/core';
 import { rand, pick, clamp01, sfx } from '../kit.js';
-import { createPaperRenderer, SPECIES, BASE_RADIUS, accentColorFor, CORE_COLORS } from './paper-roster.js';
+import { createPaperRenderer, SPECIES, BASE_RADIUS, accentColorFor } from './paper-roster.js';
 import { PEEL_T } from './sketchbook.js';
 
 const NEAR_EYE = 0.58;        // personal-space bubble around player's head
@@ -162,10 +162,6 @@ function layoutPage(items, PW, PH) {
     }
     const pos = best ?? bestAny ?? { x: (slots.length % 2 ? 1 : -1) * PW * 0.24, y: rand(-PH * 0.26, PH * 0.14) };
     if (!flockCenter.has(it.flock)) flockCenter.set(it.flock, { x: pos.x, y: pos.y });
-    const targetColor = CORE_COLORS[it.idx % CORE_COLORS.length];
-    const targetColors = it.kind === 'dragon'
-      ? [CORE_COLORS[0], CORE_COLORS[1], CORE_COLORS[2], CORE_COLORS[(it.idx + 1) % CORE_COLORS.length]]
-      : null;
     slots.push({
       id: it.idx,
       kind: it.kind,
@@ -177,8 +173,6 @@ function layoutPage(items, PW, PH) {
       r,
       rot: it.kind === 'dragon' ? rand(-0.14, 0.14) : rand(-0.30, 0.30),
       state: 'on_page',
-      targetColor,
-      targetColors,
       colors: null,
       rainbow: false,
       sectionColors: it.kind === 'dragon' ? [null, null, null, null] : null,
@@ -570,7 +564,7 @@ export function createFlyers({
     }
     for (const arr of flockMembers.values()) arr.sort((a, b) => b.scale - a.scale);
 
-    let wave0Delay = 0.45;
+    let wave0Delay = 0.85;
     for (const [flockId, members] of flockMembers) {
       const lead = members[0];
       const startFrom = new Vector3(lead.x, lead.y, 0.35);
@@ -578,8 +572,8 @@ export function createFlyers({
         flocks.set(flockId, makeFlockState(flockId, lead.kind, startFrom));
       }
       const flockBaseDelay = lead.wave === 0
-        ? (lead.kind === 'dragon' ? 0.48 : (wave0Delay += rand(0.55, 0.85)))
-        : 7.2 + flockId * 1.1; // Wave 1 waits calmly on the page until poked, 2 hits scored, or ~7s!
+        ? (lead.kind === 'dragon' ? 0.90 : (wave0Delay += rand(0.55, 0.85)))
+        : 7.2 + flockId * 1.1; // Wave 1 waits calmly on the page until poked, 1 hit scored, or ~7s!
 
       members.forEach((slot, rank) => {
         const isDragon = slot.kind === 'dragon';
@@ -605,10 +599,9 @@ export function createFlyers({
           vel: new Vector3(0, 0, 0.6),
           quat: new Quaternion(),
           hitRadius: (BASE_RADIUS[slot.kind] ?? 0.11) * (0.72 + 0.32 * slot.scale),
-          // Paint & pattern state (paintColor starts as targetColor so hairline edge trim shows while spread=0!)
-          targetColor: slot.targetColor,
-          paintColor: slot.targetColor,
-          accentColor: accentColorFor(slot.targetColor),
+          // Paint & pattern state
+          paintColor: 0xffffff,
+          accentColor: 0xffffff,
           rainbow: false,
           spread: 0,
           flash: 0,
@@ -637,22 +630,17 @@ export function createFlyers({
           dragonShimmer: 0,
         };
         if (isDragon) {
-          const secCols = slot.targetColors ?? CORE_COLORS;
-          f.targetColor = secCols[0];
-          f.paintColor = secCols[0];
           f.segs = Array.from({ length: DRAGON_SEGS }, (_, i) => {
             const sec = Math.min(DRAGON_SECTIONS - 1, Math.floor((i * DRAGON_SECTIONS) / DRAGON_SEGS));
-            const tc = secCols[sec % secCols.length];
             return {
               idx: i,
               section: sec,
-              targetColor: tc,
               pos: from.clone(),
               quat: new Quaternion(),
               taper: i < 3 ? 0.85 + i * 0.08 : 1.05 * Math.pow(1 - (i - 3) / (DRAGON_SEGS + 2), 0.72),
               painted: false,
-              color: tc,
-              accent: accentColorFor(tc),
+              color: 0xffffff,
+              accent: 0xffffff,
               rainbow: false,
               spread: 0,
               delay: 0,
@@ -773,21 +761,16 @@ export function createFlyers({
   }
 
   function paintDragonSection(f, hitSegIdx, color, rainbow) {
-    const secCols = f.slot.targetColors ?? CORE_COLORS;
     let sec = Math.min(DRAGON_SECTIONS - 1, Math.floor((Math.max(0, hitSegIdx) * DRAGON_SECTIONS) / DRAGON_SEGS));
-    const matchesSec = s => rainbow || color === secCols[s % secCols.length];
-    if (f.sectionPainted[sec] || !matchesSec(sec)) {
+    if (f.sectionPainted[sec]) {
       let alt = -1, bestDist = 99;
       for (let s = 0; s < DRAGON_SECTIONS; s++) {
-        if (!f.sectionPainted[s] && matchesSec(s) && Math.abs(s - sec) < bestDist) {
+        if (!f.sectionPainted[s] && Math.abs(s - sec) < bestDist) {
           bestDist = Math.abs(s - sec);
           alt = s;
         }
       }
-      if (alt >= 0 && (bestDist <= 1 || rainbow)) sec = alt;
-      else if (!matchesSec(sec)) {
-        return { matched: false, newlyPainted: false, allDone: false, sectionsHit: f.sectionsHit, totalSections: DRAGON_SECTIONS };
-      }
+      if (alt >= 0) sec = alt;
     }
     const newlyPainted = !f.sectionPainted[sec];
     const acc = accentColorFor(color);
@@ -824,7 +807,7 @@ export function createFlyers({
       f.slot.rainbow = rainbow;
       f.segs.forEach((seg, idx) => { seg.delay = idx * 0.015; seg.flash = 1.0; seg.swell = 0.9; });
     }
-    return { matched: true, newlyPainted, allDone, sectionsHit: f.sectionsHit, totalSections: DRAGON_SECTIONS };
+    return { newlyPainted, allDone, sectionsHit: f.sectionsHit, totalSections: DRAGON_SECTIONS };
   }
 
   // Swept segment collision (`p0 -> p1`) + near-miss scatter reaction!
@@ -893,17 +876,11 @@ export function createFlyers({
     const { f, segIdx } = hit;
     if (f.kind === 'dragon') {
       const res = paintDragonSection(f, segIdx, color, rainbow);
-      if (res.matched && !wave1Released) {
+      if (!wave1Released) {
         const paintedCount = list.filter(x => x.state === 'hit' || x.state === 'knock' || x.state === 'return' || x.state === 'done').length;
         if (paintedCount >= 1) { wave1Released = true; releaseWave(1); }
       }
       return { pos: hit.pos, dragon: true, ...res };
-    }
-    if (!rainbow && f.targetColor != null && color !== f.targetColor) {
-      // Wrong colour: harmless playful juke!
-      f.dodgeVel.set(rand(-0.8, 0.8), 0.35, rand(-0.6, 0.6));
-      f.dodgeT = 0.45;
-      return { pos: f.pos.clone(), dragon: false, matched: false, newlyPainted: false, allDone: false };
     }
     if (!wave1Released) {
       const paintedCount = list.filter(x => x.state === 'hit' || x.state === 'knock' || x.state === 'return' || x.state === 'done').length;
@@ -929,7 +906,7 @@ export function createFlyers({
     f.knockVel.y += 0.30;
     f.knockVel.clampLength(0.55, 2.5);
     f.knockSpin.set(rand(-6.5, 6.5), rand(-5, 5), (Math.random() < 0.5 ? -1 : 1) * rand(6.5, 9.5));
-    return { pos: f.pos.clone(), dragon: false, matched: true, newlyPainted: true, allDone: true };
+    return { pos: f.pos.clone(), dragon: false, newlyPainted: true, allDone: true };
   }
 
   function recallAll() {
@@ -1227,22 +1204,9 @@ export function createFlyers({
 
   const activeCount = () => list.filter(f => f.state !== 'done').length;
   const unpaintedCount = () => list.filter(f => f.state === 'wait' || f.state === 'peel' || f.state === 'out' || f.state === 'fly').length;
-  function neededColors() {
-    const out = new Set();
-    for (const f of list) {
-      if (f.state !== 'fly' && f.state !== 'out' && f.state !== 'wait') continue;
-      if (f.kind === 'dragon') {
-        const secCols = f.slot.targetColors ?? CORE_COLORS;
-        for (let s = 0; s < DRAGON_SECTIONS; s++) if (!f.sectionPainted[s]) out.add(secCols[s % secCols.length]);
-      } else if (f.targetColor != null) {
-        out.add(f.targetColor);
-      }
-    }
-    return out.size ? [...out] : CORE_COLORS;
-  }
 
   return {
-    spawnPage, peelSlot, update, hitTest, aimTargets, paint, recallAll, neededColors, clear, dispose,
+    spawnPage, peelSlot, update, hitTest, aimTargets, paint, recallAll, clear, dispose,
     list, renderer, room,
     get active() { return activeCount(); },
     get unpainted() { return unpaintedCount(); },
