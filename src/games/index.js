@@ -3,7 +3,8 @@
 //     { id, title, color, order, icon(ctx2d, w, h), preview?, leak?, tool?, room?,
 //       load: () => import('./game.js') }
 //   <game>/game.js   the game itself, loaded only when its portal opens:
-//     export default { create({PW, PH, group, fx, ...}) } (see PlaySystem.createGame)
+//     export default { create({PW, PH, group, fx, origin, ...}) } (see PlaySystem.createGame;
+//     origin = the portal it opened from, for kit.animateSpillIn)
 //     create() returns { update(dt, t, touches, hands), state, dispose?() }.
 //   plus any files only that game uses (models, art, helpers).
 // touches: fingertips {id, x, y, d (out from the wall), speed, inArea}.

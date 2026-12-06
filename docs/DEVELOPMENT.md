@@ -359,3 +359,7 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Files: glass-wall.js (glassPane, portal steps, reactor setTint), play-system.js, storm.js, new orb-stream.js.
 - Checks: 40/40 tests, build, IWER (see NEXT.md). Quest test pending.
 
+## 2026-12-06 — 0.20.0 Portal Unfold, Spill-Out, Vacuum Collapse (milestone 2)
+- Loop morph + stencil fan replace the honeycomb; vacuum collapse replaces the black-hole exit (plan defaults told to Kas). Shared helpers in kit.js; games opt in via `origin` in create(). Wired: Brick Breaker (instant start), Throw! (item launch). Roll out to the other games after Kas feels it on Quest.
+- Gotcha: a game that sets a piece's scale or position every frame must skip it while `userData.spilling` is true (Brick Breaker's grow does).
+
