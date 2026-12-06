@@ -1,6 +1,6 @@
 // Potion Pour: light metadata & portal preview loaded at startup.
 // The game itself is in game.js and loads lazily when its portal opens.
-import { Group, Mesh, CylinderGeometry, SphereGeometry, MeshBasicMaterial } from '@iwsdk/core';
+import { Group, Mesh, CylinderGeometry, BoxGeometry, MeshBasicMaterial } from '@iwsdk/core';
 import { toy, sky, stars } from '../preview-kit.js';
 
 export default {
@@ -10,65 +10,67 @@ export default {
   room: true,
   order: 95,
   icon(g, w, h) {
-    // Stylized apothecary flask with stacked glowing potion bands & cork
+    // Stylized tall apothecary tube with stacked glowing potion bands & brass collar
+    const x = w * 0.34, bw = w * 0.32, topY = h * 0.28, bh = h * 0.56;
     g.fillStyle = '#0e122b';
-    g.beginPath();
-    g.arc(w * 0.5, h * 0.62, w * 0.28, 0, Math.PI * 2);
-    g.fill();
+    g.fillRect(x, topY, bw, bh);
 
-    // Stacked liquid bands clipped to flask belly
-    g.save();
-    g.beginPath();
-    g.arc(w * 0.5, h * 0.62, w * 0.24, 0, Math.PI * 2);
-    g.clip();
+    // Stacked glowing liquid bands
     g.fillStyle = '#00e5ff';
-    g.fillRect(w * 0.2, h * 0.62, w * 0.6, h * 0.3);
+    g.fillRect(x + 4, topY + bh * 0.52, bw - 8, bh * 0.44);
     g.fillStyle = '#ff2e93';
-    g.fillRect(w * 0.2, h * 0.44, w * 0.6, h * 0.19);
-    g.restore();
+    g.fillRect(x + 4, topY + bh * 0.18, bw - 8, bh * 0.34);
 
-    // Glass rim & neck
-    g.strokeStyle = '#b9f6ff';
-    g.lineWidth = w * 0.04;
-    g.beginPath();
-    g.arc(w * 0.5, h * 0.62, w * 0.26, 0, Math.PI * 2);
-    g.stroke();
+    // Crystal glass outline
+    g.strokeStyle = '#c8f6ff';
+    g.lineWidth = w * 0.035;
+    g.strokeRect(x, topY, bw, bh);
 
-    // Cork
-    g.fillStyle = '#d49450';
-    g.fillRect(w * 0.43, h * 0.22, w * 0.14, h * 0.13);
+    // Brass collar & cork
+    g.fillStyle = '#d8a654';
+    g.fillRect(w * 0.39, h * 0.22, w * 0.22, h * 0.07);
+    g.fillStyle = '#c28346';
+    g.fillRect(w * 0.43, h * 0.13, w * 0.14, h * 0.10);
   },
   preview: {
     back(g, w, h) {
-      sky(g, w, h, '#14193d', '#090b1e');
-      stars(g, w, h, 36);
+      sky(g, w, h, '#191f4d', '#090b1e');
+      stars(g, w, h, 42);
     },
     build(group, { r, depth }) {
       const shelf = new Group();
-      shelf.position.set(0, -r * 0.22, depth * 0.45);
+      shelf.position.set(0, -r * 0.30, depth * 0.45);
       group.add(shelf);
 
-      const makeMini = (x, colA, colB) => {
+      // Tiny dark wood shelf bar with brass edge
+      const plank = new Mesh(new BoxGeometry(r * 1.15, r * 0.07, r * 0.30), toy(0x221b38, 0.5));
+      plank.position.set(0, -r * 0.04, 0);
+      shelf.add(plank);
+
+      const makeMiniTube = (x, colBot, colTop) => {
         const b = new Group();
-        b.position.set(x, 0, 0);
-        const belly = new Mesh(new SphereGeometry(r * 0.16, 14, 10), toy(colA, 0.3));
-        const top = new Mesh(new CylinderGeometry(r * 0.06, r * 0.08, r * 0.14, 12), toy(colB, 0.3));
-        top.position.y = r * 0.15;
-        const cap = new Mesh(new CylinderGeometry(r * 0.065, r * 0.055, r * 0.06, 12), new MeshBasicMaterial({ color: 0xd49450 }));
-        cap.position.y = r * 0.24;
-        b.add(belly, top, cap);
+        b.position.set(x, r * 0.22, 0);
+        const bot = new Mesh(new CylinderGeometry(r * 0.11, r * 0.11, r * 0.22, 16), toy(colBot, 0.25));
+        bot.position.y = -r * 0.11;
+        const top = new Mesh(new CylinderGeometry(r * 0.11, r * 0.11, r * 0.22, 16), toy(colTop, 0.25));
+        top.position.y = r * 0.11;
+        const collar = new Mesh(new CylinderGeometry(r * 0.09, r * 0.09, r * 0.05, 14), new MeshBasicMaterial({ color: 0xd8a654 }));
+        collar.position.y = r * 0.25;
+        const cork = new Mesh(new CylinderGeometry(r * 0.07, r * 0.06, r * 0.08, 12), new MeshBasicMaterial({ color: 0xc28346 }));
+        cork.position.y = r * 0.32;
+        b.add(bot, top, collar, cork);
         shelf.add(b);
         return b;
       };
 
-      const left = makeMini(-r * 0.24, 0x00e5ff, 0xff2e93);
-      const right = makeMini(r * 0.24, 0xffb300, 0x00e676);
+      const left = makeMiniTube(-r * 0.24, 0x00e5ff, 0xff2e93);
+      const right = makeMiniTube(r * 0.24, 0xffb300, 0x00e676);
       return {
         update(dt, t) {
-          left.position.y = Math.sin(t * 2.1) * r * 0.04;
-          left.rotation.z = Math.sin(t * 1.4) * 0.12;
-          right.position.y = Math.cos(t * 1.9) * r * 0.04;
-          right.rotation.z = -Math.sin(t * 1.6) * 0.10;
+          left.position.y = r * 0.22 + Math.sin(t * 2.1) * r * 0.035;
+          left.rotation.z = Math.sin(t * 1.4) * 0.14;
+          right.position.y = r * 0.22 + Math.cos(t * 1.9) * r * 0.035;
+          right.rotation.z = -Math.sin(t * 1.6) * 0.11;
         },
       };
     },
