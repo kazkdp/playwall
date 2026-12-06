@@ -381,3 +381,6 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Files: src/play/encounters/{index,kit,sea,sky,toys}.js; escapee-art.js now exports its model helpers. PlaySystem: `eggs` (createEncounters), `newVisit()` in toMenu, update in updateLeaks.
 - Gotcha: Object3D.lookAt takes world coordinates; encounters live in wall coordinates, so face things with Matrix4.lookAt on wall-local points.
 
+## 2026-12-06 — 0.22.0 encounter showcase, clean-up
+- Kas saw mostly paper planes on Quest. Showcase mode cycles all ten encounters; ordinary escapees thinned and paused during encounters; knocking faces and cracks removed. Decide later (with Kas) how rare encounters should be: flip `SHOWCASE` and tune weights.
+
