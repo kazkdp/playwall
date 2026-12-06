@@ -390,3 +390,6 @@ export function fireflies(color) {
 }
 
 export const MAKE = { plane: aeroplane, paper: paperPlane, hotair: hotAirBalloon, butterflies, comet, fireflies };
+
+// Shared with the Easter Egg encounters (src/play/encounters/).
+export { part, build, mesh, glowSprite, paintOf, CREAM, SKIN, DARK, BRASS, GLASS };

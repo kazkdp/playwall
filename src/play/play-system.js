@@ -52,6 +52,7 @@ import { createUnrest } from './unrest.js';
 import { createUnfold } from './portal-unfold.js';
 import { createStorm } from './storm.js';
 import { createOrbStream } from './orb-stream.js';
+import { createEncounters } from './encounters/index.js';
 import { handShape } from './hand-shape.js';
 import { Wall } from '../wall/wall-state.js';
 import { glassLayout, ringSocket } from '../wall/hex-layout.js';
@@ -159,6 +160,15 @@ export class PlaySystem extends createSystem({
     this.leakT = LEAK_FIRST; this.leakPending = null; this.lastLeak = -1;
     this.ripples = [];                     // neon hex ripples on the glass
     this.onGlass = new Set();              // fingertips touching bare glass
+    // Easter Egg encounters: one special visitor per hub visit (encounters/).
+    // ?egg=<id> in the URL makes every visit that one, for testing on Quest.
+    const egg = new URLSearchParams(globalThis.location?.search ?? '').get('egg');
+    this.eggs = createEncounters(this.root, {
+      shadows: { make: () => this.makeShadow() }, force: egg,
+      onEvent: e => { const p = this.portals.find(q => Math.hypot(q.cell.x - e.x, q.cell.y - e.y) < .01); if (p) p.glint = 1; this.ripple(e.x, e.y, .04, .18, 0xfff1c9, .6); },
+    });
+    this.eggCells = [];
+    if (import.meta.env.DEV) window.__egg = id => this.eggs.force(id ?? null);
     if (import.meta.env.DEV) window.__leak = (id, kind) => { const i = this.portals.findIndex(p => p.game.id === id); this.leakT = 0; this.forceLeak = i >= 0 ? i : null; this.forceKind = kind ?? null; };
     this.ring = this.makeRing();
     this.current = null;      // running game {def, group, fx, inst}
@@ -177,7 +187,7 @@ export class PlaySystem extends createSystem({
       ring: { position: this.ring.proxy.position.toArray(), visible: this.ring.parts.group.visible, pull: this.ring.pull, grabbed: this.ring.entity.hasComponent(Grabbed) },
       unfold: this.unfoldFx.group.visible ? +(this.unfoldK ?? 0).toFixed(2) : null,
       lifted: this.launch && this.phase !== 'menu' ? this.launch.lz ?? 0 : 0,
-      orbs: this.orbs?.points.visible ?? false, accent: this.accentK ?? 0,
+      egg: this.eggs.state, orbs: this.orbs?.points.visible ?? false, accent: this.accentK ?? 0,
       tool: this.toolSt ? { phase: this.toolSt.phase, t: this.toolSt.T, position: this.toolSt.m?.group.getWorldPosition(new Vector3()).toArray() ?? null } : null,
       worn: this.worn ? { kind: this.worn.kind, side: this.worn.side, glove: !!this.worn.glove, k: this.worn.k } : null,
       boops: this.boops, state: this.current?.inst?.state ?? null, touches: this.touches, hands: this.hands,
@@ -242,6 +252,7 @@ export class PlaySystem extends createSystem({
       return Object.assign(path, { chain, hops: chain.length, run: -1 });
     });
     this.storm = createStorm(this.art, width, height, [{ ...L.reactor, color: NEON_GLOW }, ...L.games.map((g, i) => ({ ...g, color: GAMES[i].color }))], -centreY);
+    this.eggCells = [];
     this.surge = 0; this.surgeT = 2; this.surgeAge = 99; this.pwave = null; this.stormLevel = 1;
     this.empties = L.empties.map(slot => { const o = emptySlot(slot, { shade }); this.art.add(o.root); return { ...o, cell: slot, k: 1, wobble: 0, wobbleT: 0, px: slot.x, py: slot.y }; });
     this.idleT = 0; this.idleNext = 0;
@@ -454,6 +465,7 @@ export class PlaySystem extends createSystem({
     for (const p of this.portals) p.mask.renderOrder = -100;
     if (this.wave) this.wave.P.group.visible = false;
     this.wave = null; this.phase = 'menu'; this.phaseT = 0; this.idleT = 1e3; this.leakT = LEAK_FIRST;
+    this.eggs.newVisit(); // a new hub visit rolls its own encounter
     this.glass?.setFade(1);
   }
   // A game gets {PW, PH, group, fx}; a room game (def.room) also gets room:
@@ -1033,6 +1045,9 @@ export class PlaySystem extends createSystem({
     // Anything still out when a game has the wall just stops.
     // (the stampede of the game just opened flies on and away)
     if (this.phase === 'playing' && this.leaks.count) this.leaks.stop(L => L.burst);
+    // this visit's Easter Egg encounter (it fades away when a game starts)
+    if (this.eggCells.length !== this.portals.length) this.eggCells = this.portals.map(p => p.cell);
+    this.eggs.update(dt, this.time, { box, eye, floorY, w: width, h: height, portals: this.eggCells }, menu);
     this.unrest.update(dt, this.time, this.touches);
     this.drawRipples(dt);
   }
