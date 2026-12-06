@@ -12,7 +12,7 @@ import {
   Group, Mesh, PlaneGeometry, MeshBasicMaterial, MeshStandardMaterial,
   CanvasTexture, SRGBColorSpace, DoubleSide, Color,
 } from '@iwsdk/core';
-import { clamp01, easeOutBack, sfx, RAINBOW } from '../kit.js';
+import { rand, clamp01, easeOutBack, sfx, RAINBOW, animateSpillIn } from '../kit.js';
 import { OUTLINES, accentColorFor } from './paper-roster.js';
 import { splatCanvases } from './splash.js';
 
@@ -467,6 +467,7 @@ export function createSketchbook({ PW, PH, group, free }) {
     wg.restore();
     const k = PX / PW;
     for (const s of slots) {
+      if (s.spillHidden) continue;   // still flying out of the portal (spillIn)
       const [px, py] = toPx(s.x, s.y);
       drawCreatureArt(wg, s.kind, px, py, s.r * k, s.rot, {
         mode: s.state === 'colored' ? 'colored' : s.state === 'on_page' ? 'on_page' : 'out',
@@ -510,6 +511,41 @@ export function createSketchbook({ PW, PH, group, free }) {
     peels.push({ hinge, mesh, mat, tex, side, t: 0 });
     sfx.noise({ type: 'bandpass', f: 1900, f2: 4200, q: 1.4, a: .006, d: .14, peak: .075 });
     dirty = true;
+  }
+
+  // ---- 0.19 Spill-Out: the page's creatures arc out of the portal ----
+  // Each creature on the page flies out as a paper cutout from origin (the
+  // portal the game opened from) to its outline, nearest first, and is
+  // drawn onto the page as it lands. Cutouts live in `group`, so the
+  // unfold window clips them like the page.
+  const cards = [];
+  function spillIn(origin) {
+    const list = slots.filter(s => s.state === 'on_page');
+    const meshes = list.map(slot => {
+      const CPX = 128, c = document.createElement('canvas');
+      c.width = c.height = CPX;
+      drawCreatureArt(c.getContext('2d'), slot.kind, CPX / 2, CPX / 2, CPX * 0.42, slot.rot, { mode: 'on_page' });
+      const tex = new CanvasTexture(c); tex.colorSpace = SRGBColorSpace;
+      const size = slot.r * 2.35;
+      const m = new Mesh(new PlaneGeometry(size, size), new MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: DoubleSide, toneMapped: false }));
+      m.position.set(slot.x, slot.y, 0.006); m.renderOrder = 5;
+      group.add(m); cards.push(m);
+      slot.spillHidden = true;
+      return m;
+    });
+    dirty = true;
+    animateSpillIn(meshes, origin, {
+      arc: 0.13,
+      onLand: (m, i) => {
+        list[i].spillHidden = false; dirty = true;
+        dropCard(m);
+        sfx.noise({ type: 'bandpass', f: 2200, f2: 3600, q: 1.4, a: .004, d: .07, peak: .03 });
+      },
+    });
+  }
+  function dropCard(m) {
+    const i = cards.indexOf(m); if (i >= 0) cards.splice(i, 1);
+    m.removeFromParent(); m.material.map.dispose(); m.material.dispose(); m.geometry.dispose();
   }
 
   // ---- 3D Page-turn sweep across the gutter ----
@@ -600,6 +636,7 @@ export function createSketchbook({ PW, PH, group, free }) {
 
   function dispose() {
     clearEffects();
+    for (const m of cards.slice()) dropCard(m);
     peelGroup.removeFromParent();
     flipHinge.removeFromParent();
     flipGeo.dispose();
@@ -611,7 +648,7 @@ export function createSketchbook({ PW, PH, group, free }) {
   }
 
   return {
-    setPage, setHud, markDirty, peel, turnPage, slotAt,
+    setPage, setHud, markDirty, peel, turnPage, slotAt, spillIn,
     paintSplat, paintDot, paintDrip, inWall,
     clearEffects, update, dispose,
     get turning() { return !!flip; },

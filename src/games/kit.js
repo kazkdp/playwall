@@ -55,6 +55,9 @@ function audio() {
   } catch { ctx = null; }
   return ctx;
 }
+// The shared audio context, its master gain and a second of white noise
+// (for long-running sounds such as the wall's hum), or null without audio.
+export function audioOut() { const c = audio(); return c ? { ctx: c, master, noise: noiseBuf } : null; }
 function envelope(g, t, o) {
   const a = o.a ?? .005, d = o.d ?? .2, peak = o.peak ?? .2;
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a);
@@ -188,3 +191,67 @@ export function tracker() {
   return fn;
 }
 export const nearWall = (t, reach = .06) => t.inArea && t.d < reach;
+
+// ---------- Spill-Out and Vacuum Collapse (0.19, Kas's hub redesign) ----------
+// A game opens out of the portal it was started from: its pieces arc out of
+// that hex (origin, the game group's coordinates; create() gets it as
+// `origin`) to where they belong, one after another. Going home the play
+// system sucks every piece back into it (animateVacuumOut).
+// Both set obj.userData.spilling while they move an object: a game that
+// poses the object itself each frame should leave it alone until it is
+// false. The play system runs every job (tickSpills) each frame.
+const spills = new Set();
+const backOut = x => { x = clamp01(x); const c = 1.9; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+function job(objects, origin, { dur, stagger, onLand, onDone }, out) {
+  const o = new Vector3(origin.x, origin.y, origin.z ?? 0);
+  const items = objects.filter(Boolean).map(obj => ({ obj, to: obj.position.clone(), s: obj.scale.clone(), d: obj.position.distanceTo(o), done: false }));
+  items.sort((a, b) => a.d - b.d);  // the nearest go first, both ways
+  // a big game (many bricks) still takes no longer than about maxSpan
+  const step = Math.min(stagger, (out ? .18 : .4) / Math.max(1, items.length - 1));
+  items.forEach((it, i) => { it.at = i * step; it.i = objects.indexOf(it.obj); it.obj.userData.spilling = true; });
+  return { o, items, t: 0, dur, onLand, onDone };
+}
+// objects: Object3Ds already at their final place and scale. opts: dur
+// (each piece's flight, s), stagger (s between pieces), arc (m out of the
+// wall at the top of the flight), onLand(obj, i).
+export function animateSpillIn(objects, origin, { dur = .5, stagger = .022, arc = .12, onLand = null, onDone = null } = {}) {
+  const J = job(objects, origin, { dur, stagger, onLand, onDone }, false);
+  J.arc = arc;
+  J.pose = (it, u) => {
+    const e = 1 - Math.pow(1 - u, 3), sc = Math.max(.001, .1 + .9 * backOut(u));
+    it.obj.position.lerpVectors(J.o, it.to, e); it.obj.position.z += 4 * J.arc * u * (1 - u);
+    it.obj.scale.set(it.s.x * sc, it.s.y * sc, it.s.z * sc);
+  };
+  for (const it of J.items) J.pose(it, 0);
+  spills.add(J);
+  return J;
+}
+// Every piece is pulled into origin, the furthest last, accelerating and
+// shrinking to nothing (they stay hidden; the game is about to end).
+export function animateVacuumOut(objects, origin, { dur = .32, stagger = .012, onDone = null } = {}) {
+  const J = job(objects, origin, { dur, stagger, onLand: null, onDone }, true);
+  J.pose = (it, u) => {
+    const e = u * u * u, sc = Math.max(.001, 1 - e);
+    it.obj.position.lerpVectors(it.to, J.o, e); it.obj.position.z += .05 * Math.sin(Math.PI * u);
+    it.obj.scale.set(it.s.x * sc, it.s.y * sc, it.s.z * sc);
+    if (u >= 1) it.obj.visible = false;
+  };
+  spills.add(J);
+  return J;
+}
+// Run every job by dt; the play system calls this each frame.
+export function tickSpills(dt) {
+  for (const J of spills) {
+    J.t += dt; let left = 0;
+    for (const it of J.items) {
+      if (it.done) continue;
+      const u = clamp01((J.t - it.at) / J.dur);
+      if (!it.obj.parent) { it.done = true; continue; }    // the game threw it away
+      J.pose(it, u);
+      if (u >= 1) { it.done = true; it.obj.userData.spilling = false; J.onLand?.(it.obj, it.i); } else left++;
+    }
+    if (!left) { spills.delete(J); J.onDone?.(); }
+  }
+}
+// Drop every job (pieces stay where they are).
+export function clearSpills() { for (const J of spills) for (const it of J.items) it.obj.userData.spilling = false; spills.clear(); }

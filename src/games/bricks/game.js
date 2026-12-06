@@ -2,12 +2,12 @@
 // with your hand anywhere on the wall to smash the bricks. At the bottom it
 // just bounces back slowly; clearing every brick rebuilds the wall. Nothing to lose.
 import { Group, Mesh, BoxGeometry, SphereGeometry, MeshStandardMaterial, Vector3 } from '@iwsdk/core';
-import { easeOutBack, PENTA, backdrop, glowPlane, sfx, tracker, nearWall } from '../kit.js';
+import { easeOutBack, PENTA, backdrop, glowPlane, sfx, tracker, nearWall, animateSpillIn } from '../kit.js';
 
 const ROW_COLS = [0xff4081, 0xffc400, 0x00e5ff, 0x00e676, 0xd500f9];
 
 export default {
-  create({ PW, PH, group, fx }) {
+  create({ PW, PH, group, fx, origin = null }) {
     group.add(backdrop(PW, PH, (g, w, h) => {
       const gr = g.createRadialGradient(w / 2, h * .45, 20, w / 2, h / 2, w * .7);
       gr.addColorStop(0, '#0a2a2a'); gr.addColorStop(1, '#03100f'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
@@ -32,6 +32,12 @@ export default {
       }
     }
     buildBricks();
+    // 0.19 Spill-Out: the first wall of bricks arcs out of the portal the
+    // game was opened from (kit.animateSpillIn), nearest first.
+    if (origin) {
+      for (const b of bricks) { b.grow = 1; b.m.scale.setScalar(1); }
+      animateSpillIn(bricks.map(b => b.m), origin, { onLand: (m, i) => { if (i % 3 === 0) sfx.tone({ type: 'triangle', f: PENTA[i % PENTA.length], d: .06, peak: .02 }); } });
+    }
     const BR = .03;
     const ball = new Group();
     const ballMat = new MeshStandardMaterial({ color: 0xffffff, emissive: 0xb2ff59, emissiveIntensity: .9, roughness: .2 });
@@ -88,6 +94,7 @@ export default {
       ball.position.set(s.x, s.y, .03); ball.scale.setScalar(1 + s.glow * .3);
       ballMat.emissiveIntensity = .8 + s.glow * .8;
       for (const b of bricks) {
+        if (b.m.userData.spilling) continue;
         if (b.alive) { b.grow = Math.min(1, b.grow + dt * 4); b.m.scale.setScalar(Math.max(.001, easeOutBack(Math.max(0, b.grow)))); }
         else if (b.m.visible) { b.m.scale.multiplyScalar(Math.exp(-dt * 18)); if (b.m.scale.x < .02) b.m.visible = false; }
       }

@@ -32,7 +32,7 @@ const AREA_GIANT = 0.16;
 const ASSIST_MAX_TURN = 0.10, ASSIST_COS = Math.cos(8.5 * Math.PI / 180), ASSIST_PAD = 0.14;
 
 export default {
-  create({ PW, PH, group, world, room = null, head = null, listener = null }) {
+  create({ PW, PH, group, world, room = null, head = null, listener = null, origin = null }) {
     // ---- frames: wall <-> world ----
     group.updateWorldMatrix(true, false);
     const toWorld = new Matrix4().copy(group.matrixWorld), toWall = toWorld.clone().invert();
@@ -191,7 +191,9 @@ export default {
       });
     }
 
+    // Start Page 1 right away! Its creatures spill out of the portal (0.19).
     startPage(1);
+    if (origin) sketchbook.spillIn(origin);
 
     function playHitTone(extraBoost = 0) {
       page.streak++;

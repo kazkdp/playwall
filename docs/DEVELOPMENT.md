@@ -350,3 +350,28 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
     - `src/games/throw/capsule.js` + `game.js`: See-Through Glass Paint Capsule emerges from the wall onto the off-hand wrist/side with 5 bobbing balls (Pink, Cyan, Gold + Rainbow/Giant). Pinching/closing near it plucks a ball that vanishes inside the closed hand (leaving a tiny fingertip colour dot) and reappears flying off `shape.tip` on release.
     - `sketchbook.js`, `paper-roster.js`, `flyers.js`: thin matching colour outlines on the book + hairline wingtip trim on white origami; wrong-colour hits puff harmlessly (`wrongPuff`), right colour / Rainbow triggers 3 opaque `0.56–0.88 m` mid-air gouache splat decals + 38 velocity-stretched globs (`splash.airSplash`); Mantas skim the floor (`8–34 cm`), Jellyfish/Bats span floor-to-ceiling, Pterodactyls/Cranes/Dragon soar near the ceiling, and flocks repel (`1.65 m`) so they never cluster.
 - Checks: 41/41 unit tests, production build passes. IWER emulator: verified empty hands by default, 5-slot glass capsule, pluck -> vanish-in-hand -> reappear-at-fingertips throw (`4.98 m/s`), floor-skimming Mantas (`-1.28 m`) vs. high Dragon (`-0.21 m`), wrong-colour ignore vs. right-colour grand gouache capture (`splashBusyAfterRight: 83`), and clean `__home()` disposal with 0 errors. Physical Quest test pending.
+## 2026-12-06 — 0.17.0 the wall alive and breaking, round 1
+- Kas (11:14): the opening isn't wild, the escapees look dated (no shadows, the 1999 balloon), the wall never feels unstable; exit should feel like reality folding. Claude pitched 9 options; Kas approved round 1 = 1 escapee art, 2 SDK shadows, 4 pressure, 5 knocks, 7 stampede; round 2 = 6 break-outs, 8 black-hole exit. CC0 model packs not used: Kenney/Quaternius/Poly Pizza are blocked from the container and code-made toys stay 1-3 draw calls each.
+- SDK check: IWSDK 1.2 ships `ContactShadow` and `ShadowCatcher` (environment/ground-shadows, GroundShadowSystem registered by default). ContactShadow used for floor and glass blobs (its `size` is a vector: write it via `getVectorView`, `setValue` throws). Entities disposed with `{disposeResources: false}` so the SDK's shared blob plane is never disposed. ShadowCatcher not used (needs shadow maps).
+- Custom on purpose: cracks, knocks and faces (no glass effects in the SDK).
+- Quest WebXR cannot distort the passthrough image, so the round 2 exit will fold only what we draw.
+
+## 2026-12-06 — 0.17.1 round 2: break-outs and the black-hole exit
+- Shards: one InstancedMesh pool (64), MeshStandardMaterial lit by the SDK scene IBL. Black hole: three additive/dark planes, depthTest off, drawn over the game.
+- The exit swirls the game's top-level objects (object level, CPU) rather than patching game materials, because recompiling shaders at exit time would hitch on Quest. The game no longer runs during the return, so moving its objects is safe; it is disposed right after.
+- Found in the emulator: the old fold-back showed the honeycomb tile edges as dark hex lines over the room; the vortex hides them and wall games now skip the fold.
+
+## 0.18.0 — 2026-12-06 the contained storm
+- Kas compared the wall with Meta's First Encounters (a living scene: fire, smoke, things breaking through) and asked for a constant "contained storm" as the wall's resting state, after clearing out old experiments. Built as one module (storm.js) of cheap layers that combine: veins, beams, GPU particles, smoke, hum, surges; plus rifts and dissolving in leaks.js.
+- Why custom: IWSDK 1.2 has no particle, volumetric light or glass-distortion system. Real screen-space heat haze (refraction) needs the rendered frame as a texture, which is expensive in Quest multiview; the "shifting" is done with flowing veins, the sliding sheen and pressure waves instead.
+- Lesson: on AR passthrough, additive shaders must output a small alpha (the light's strength), never 1, or the compositor draws black over the room.
+
+## 0.19.0 — 2026-12-06 hub redesign, milestone 1
+- Kas's spec (14:04): clear passthrough glass, stepped multicolour portals, no static lines or selection cracks, a Bezier orb stream from the tapped portal to the core for item-launch games, core and border lerp to the game's accent. Milestone 2 (Portal Unfold + Spill-Out / Vacuum Collapse) follows.
+- Decisions: veins kept but surge-only; shards kept; the hidden chargePath wiring still times heartbeats and leaks; rings are a fixed recess (not sheared by the eye-level lean) so they read as physical depth.
+- Files: glass-wall.js (glassPane, portal steps, reactor setTint), play-system.js, storm.js, new orb-stream.js.
+- Checks: 40/40 tests, build, IWER (see NEXT.md). Quest test pending.
+
+## 0.20.0 — 2026-12-06 Portal Unfold, Spill-Out, Vacuum Collapse (milestone 2)
+- Loop morph + stencil fan replace the honeycomb; vacuum collapse replaces the black-hole exit (plan defaults told to Kas). Shared helpers in kit.js; games opt in via `origin` in create(). Wired: Brick Breaker (instant start), Throw! (item launch). Roll out to the other games after Kas feels it on Quest.
+- Gotcha: a game that sets a piece's scale or position every frame must skip it while `userData.spilling` is true (Brick Breaker's grow does).
