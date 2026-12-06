@@ -352,3 +352,10 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Kas compared the wall with Meta's First Encounters (a living scene: fire, smoke, things breaking through) and asked for a constant "contained storm" as the wall's resting state, after clearing out old experiments. Built as one module (storm.js) of cheap layers that combine: veins, beams, GPU particles, smoke, hum, surges; plus rifts and dissolving in leaks.js.
 - Why custom: IWSDK 1.2 has no particle, volumetric light or glass-distortion system. Real screen-space heat haze (refraction) needs the rendered frame as a texture, which is expensive in Quest multiview; the "shifting" is done with flowing veins, the sliding sheen and pressure waves instead.
 - Lesson: on AR passthrough, additive shaders must output a small alpha (the light's strength), never 1, or the compositor draws black over the room.
+
+## 2026-12-06 — 0.19.0 hub redesign, milestone 1
+- Kas's spec (14:04): clear passthrough glass, stepped multicolour portals, no static lines or selection cracks, a Bezier orb stream from the tapped portal to the core for item-launch games, core and border lerp to the game's accent. Milestone 2 (Portal Unfold + Spill-Out / Vacuum Collapse) follows.
+- Decisions: veins kept but surge-only; shards kept; the hidden chargePath wiring still times heartbeats and leaks; rings are a fixed recess (not sheared by the eye-level lean) so they read as physical depth.
+- Files: glass-wall.js (glassPane, portal steps, reactor setTint), play-system.js, storm.js, new orb-stream.js.
+- Checks: 40/40 tests, build, IWER (see NEXT.md). Quest test pending.
+

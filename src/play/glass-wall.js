@@ -7,10 +7,9 @@
 //   how-to-play animations (see reactor().screen); for now it just breathes.
 // - Each game is a hex portal cut into the glass, edged with a crisp neon
 //   tube. Through it you see that game's little world floating behind.
-// - Continuous neon conduits in the glass wire every portal into the
-//   reactor; an energy wave (chargePath) runs along them when a portal
-//   opens. Empty slots are faint glass-wire hexes, not wired up.
-// - The glass is light smoked glass; the dimension behind is a churning storm.
+// - Each portal steps back into the dimension in three neon rings in its
+//   game's accent colour (0.19). Empty slots are faint glass-wire hexes.
+// - The glass is clear (0.19); the dimension behind is a churning storm.
 // How "behind the glass" works: stencil masks at the glass plane (plain
 // three.js material stencil state, enabled by world.render.stencil in
 // iwsdk.config.json; the SDK has no portal component). The glass writes
@@ -40,6 +39,8 @@ export const GLASS_REF = 1, REACTOR_REF = 2, PORTAL_REF = i => 3 + i; // up to 2
 export const WINDOW_REF = 64, BEHIND = 0x1f;
 const CORNER = .1;                   // hex corner rounding: nearly sharp, crisp
 const CREAM = 0xf6efe4;
+const WHITE = new Color(0xffffff);
+export const STEP = .018;            // depth of each stepped ring behind a portal (m)
 
 // ---------- helpers ----------
 // Test a whole tree against the stencil value ref (only the bits in mask).
@@ -154,10 +155,9 @@ function roundRect(t, W, Hh, c) {
 }
 const outlineCorner = (width, height) => Math.min(.05, Math.min(width, height) * .08);
 
-// The glass is light smoked glass (Kas picked it 2026-12-04; the dark and
-// clear tones were removed in 0.18): the room shows through a pale tint and
-// only the portals and the reactor look into the dimension, each with a
-// soft dark halo so its neon stays crisp against the room.
+// The glass is clear (0.19, Kas's hub redesign: no grey sheet, the room
+// shows straight through); only the portals and the reactor look into the
+// dimension. The wall outline (wallOutline) is the only edge.
 // Behind it the dimension is a churning storm (0.18, Kas: the wall holds
 // "the fabric of space behind it"): a shader of slowly boiling clouds and
 // energy that surges with the wall's pressure (setSurge).
@@ -198,57 +198,17 @@ export function glassPane(width, height, hexes = []) {
   const voidPlane = new Mesh(new PlaneGeometry(VW, VH), storm);
   voidPlane.position.z = -D; voidPlane.renderOrder = -20;
   behind(voidPlane);
-  // The pale smoke tint is ON the glass, so it never slides about as you move.
-  const tg = new ShapeGeometry(roundRect(new Shape(), width, height, c), 6), tuv = tg.attributes.uv;
-  for (let i = 0; i < tuv.count; i++) tuv.setXY(i, tuv.getX(i) / width + .5, tuv.getY(i) / height + .5);
-  const tint = new Mesh(tg, new MeshBasicMaterial({
-    map: canvasTex(512, 512, (g, w, h) => {
-      const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w * .75);
-      gr.addColorStop(0, 'rgba(214,230,240,1)'); gr.addColorStop(1, 'rgba(176,198,214,1)');
-      g.fillStyle = gr; g.fillRect(0, 0, w, h);
-    }), transparent: true, opacity: .3, depthWrite: false, toneMapped: false,
-  }));
-  tint.position.z = -.0005; tint.renderOrder = 2;
-  stencil(tint, GLASS_REF, EqualStencilFunc, BEHIND);
-  group.add(tint);
-
   // Drifting sparks at all depths: cool specks and fewer warm ones.
   const specks = sparkField(width, height, 240, .0042, 0xd8f3ff, .45, behind);
   const embers = sparkField(width, height, 70, .0075, SPARK, .9, behind);
 
-  // A smoked rim on the glass round each portal and the reactor.
-  const halos = [];
-  for (const hx of hexes) {
-    const w = Math.min(.04, hx.r * .24), a = .6;
-    const m = new Mesh(strip(hexPoints(hx.r), [0, w * .35, w], [a, a * .55, 0], SHADE), lineMat(false));
-    m.position.set(hx.x, hx.y, .0004); m.renderOrder = 3;
-    stencil(m, GLASS_REF, EqualStencilFunc, BEHIND);
-    halos.push(m); group.add(m);
-  }
-
-  // A faint diagonal sheen on the front of the glass; it slides a little as
-  // the glass strains (the surface seems to shift while it stays put).
-  const sheenGeo = new ShapeGeometry(roundRect(new Shape(), width, height, c), 6), uv = sheenGeo.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / width + .5, uv.getY(i) / height + .5);
-  const sheenMap = canvasTex(512, 256, (g, w, h) => {
-    for (const [x0, wd, a] of [[.18, .16, .1], [.42, .05, .08], [.62, .1, .05]]) {
-      const gr = g.createLinearGradient(w * x0, 0, w * (x0 + wd), 0);
-      gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(.5, `rgba(255,255,255,${a})`); gr.addColorStop(1, 'rgba(255,255,255,0)');
-      g.save(); g.transform(1, 0, -.6, 1, h * .3, 0); g.fillStyle = gr; g.fillRect(0, 0, w, h); g.restore();
-    }
-  });
-  sheenMap.wrapS = RepeatWrapping;
-  const sheen = new Mesh(sheenGeo, new MeshBasicMaterial({ map: sheenMap, transparent: true, opacity: 1, depthWrite: false, blending: AdditiveBlending, toneMapped: false }));
-  sheen.position.z = .002; sheen.renderOrder = 7;
-
-  group.add(voidPlane, specks.points, embers.points, sheen);
-  const base = [[voidPlane, voidA], [sheen, 1], ...halos.map(h => [h, h.material.opacity]), [tint, .3]];
+  group.add(voidPlane, specks.points, embers.points);
+  const base = [[voidPlane, voidA]];
   let fade = 1, surge = 0;
   return {
-    group, voidPlane, tint, sheen, halos,
+    group, voidPlane,
     update(dt, t) {
       storm.uniforms.uT.value = t; storm.uniforms.uSurge.value = surge;
-      sheenMap.offset.x = .03 * Math.sin(t * .23) + .012 * surge * Math.sin(t * 9);
       if (fade > .01) { specks.update(dt, t, fade); embers.update(dt, t, fade); }
     },
     setSurge(k) { surge = k; },
@@ -317,7 +277,9 @@ export function reactor(r, { shade = 0 } = {}) {
   // Neon rings down the tunnel.
   const rings = [];
   for (let k = 1; k < N; k++) {
-    const ring = neonHex(radiusAt(k) * .985, { core: .0028 * (1 - .4 * k / N), glow: .012 * (1 - .4 * k / N), cut: false, color: new Color(NEON).lerp(new Color(CORE), k / N).getHex() });
+    // white vertex colours, the colour on the material (so setTint can turn it)
+    const ring = neonHex(radiusAt(k) * .985, { core: .0028 * (1 - .4 * k / N), glow: .012 * (1 - .4 * k / N), cut: false, color: 0xffffff, glowColor: 0xffffff });
+    ring.core.material.color.set(NEON).lerp(new Color(CORE), k / N); ring.glow.material.color.set(NEON_GLOW);
     ring.group.position.z = zAt(k) + .001; inner.add(ring.group); rings.push({ ...ring, k });
   }
   // The core at the bottom: a lens of light that slowly turns.
@@ -348,11 +310,23 @@ export function reactor(r, { shade = 0 } = {}) {
   flow.frustumCulled = false; inner.add(flow);
   stencil(inner, REACTOR_REF);
   // The tube round the reactor's opening in the glass: thicker than a portal's.
-  const rim = neonHex(r, { core: .0045, glow: .024, shade });
+  const rim = neonHex(r, { core: .0045, glow: .024, shade, color: 0xffffff, glowColor: 0xffffff });
+  rim.core.material.color.set(NEON); rim.glow.material.color.set(NEON_GLOW);
   rim.group.position.z = .001;
   group.add(mask, inner, rim.group);
+  // setTint: the core takes on a game's colour (k 0..1) while it launches.
+  const ringBase = rings.map(g => ({ core: g.core.material.color.clone(), glow: g.glow.material.color.clone() }));
+  const rimCore = rim.core.material.color.clone(), rimGlow = rim.glow.material.color.clone(), haloBase = halo.material.color.clone();
+  const tc = new Color();
   return {
     group, mask, inner, rim, rings, lens, halo, screen, depth,
+    setTint(color, k) {
+      tc.set(color);
+      rings.forEach((g, i) => { g.core.material.color.copy(ringBase[i].core).lerp(tc, .6 * k); g.glow.material.color.copy(ringBase[i].glow).lerp(tc, k); });
+      rim.core.material.color.copy(rimCore).lerp(tc, .35 * k); rim.glow.material.color.copy(rimGlow).lerp(tc, k);
+      halo.material.color.copy(haloBase).lerp(tc, k);
+      lens.material.color.setRGB(1, 1, 1).lerp(tc, .5 * k);
+    },
     // level: 0 asleep .. 1 awake (more when flaring). rise: where a band of
     // energy is in the tunnel, 1 at the core .. 0 at the opening (null: none).
     update(dt, t, level, rise = null) {
@@ -421,14 +395,26 @@ export function portal(slot, game, ref, { shade = 0 } = {}) {
   const neon = neonHex(r, { shade, color: 0xffffff, glowColor: 0xffffff });
   neon.core.material.color.set(NEON); neon.glow.material.color.set(NEON_GLOW); neon.cut.material.color.set(NEON);
   neon.group.position.z = .001;
-  root.add(mask, world, neon.group);
+  // Stepped rings (0.19, Kas's hub redesign): the opening goes back into the
+  // dimension in three steps of STEP, each a smaller neon ring in the game's
+  // accent colour, fainter the deeper it is. A real recess behind the hole
+  // (not leaned like the world), so it shifts as you move your head.
+  const accent = new Color(game.accent ?? game.color), steps = new Group(), rings = [];
+  for (let k = 1; k <= 3; k++) {
+    const n = neonHex(r * (1 - .085 * k), { core: .0024, glow: .011, cut: false, color: 0xffffff, glowColor: 0xffffff });
+    n.core.material.color.copy(accent).lerp(WHITE, .45 / k); n.glow.material.color.copy(accent);
+    n.group.position.z = -STEP * k; steps.add(n.group);
+    rings.push({ ...n, a: 1 - .27 * k });
+  }
+  stencil(steps, ref);
+  root.add(mask, world, steps, neon.group);
   // Press target at the glass: the SDK entity's object. Invisible; the
   // portal hangs off it.
   const volume = new Mesh(new CylinderGeometry(r * .92, r * .92, .05, 6).rotateX(Math.PI / 2), new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
   volume.position.set(slot.x, slot.y, .008);
   root.position.z = -.008;
   volume.add(root);
-  return { volume, root, mask, world, inside, live, neon, depth, slot, game };
+  return { volume, root, mask, world, inside, live, neon, steps, rings, accent, depth, slot, game };
 }
 
 // An empty slot: a faint glass-wire hex.

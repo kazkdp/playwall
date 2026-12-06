@@ -55,7 +55,8 @@ void main() {
   // a pressure wave running across the glass
   float wr = length(vP - uWave.xy), front = uWave.z * 0.9;
   float wave = uWave.w * exp(-pow((wr - front) / 0.045, 2.0)) * (1.0 - clamp(uWave.z / 1.4, 0.0, 1.0));
-  float k = vein * m * (0.28 + 0.8 * uSurge) + wave * (0.15 + vein * 2.5);
+  // 0.19: the veins only show while the wall surges (no static lines)
+  float k = vein * m * 0.9 * uSurge + wave * (0.15 + vein * 2.5);
   vec3 col = mix(vec3(0.3, 0.75, 1.0), vec3(0.75, 0.5, 1.0), w.x) + vec3(1.0, 0.6, 0.3) * uSurge * vein;
   // additive on passthrough: the alpha must stay as faint as the light, or
   // the room behind turns black (the compositor blends by alpha)
