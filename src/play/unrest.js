@@ -35,11 +35,16 @@ varying float vS; varying float vE;
 void main() {
   if (vS > uGrow) discard;
   float e = abs(vE);
-  float core = 1.0 - smoothstep(0.12, 0.24, e);           // crisp white hairline
-  float glow = pow(1.0 - e, 2.0) * (0.3 + 0.9 * uFlash);   // soft light round it
-  float tip = smoothstep(uGrow - 0.06, uGrow, vS);         // the creeping tip is brightest
-  vec3 c = mix(uColor, vec3(1.0), core) * (1.0 + 1.5 * uFlash + tip);
-  gl_FragColor = vec4(c, (core * 0.9 + glow * 0.5) * uAlpha);
+  // light pouring through the crack: a white-hot core, a warm inner glow
+  // and the world's colour spilling wide round it
+  float core = 1.0 - smoothstep(0.06, 0.14, e);
+  float warm = pow(1.0 - e, 3.0);
+  float glow = pow(1.0 - e, 1.4) * (0.45 + 1.0 * uFlash);
+  float tip = smoothstep(uGrow - 0.06, uGrow, vS);
+  vec3 c = vec3(1.0) * core * 1.4 + vec3(1.0, 0.7, 0.35) * warm * 0.8 + uColor * glow;
+  c *= (1.0 + 1.2 * uFlash + tip) * (0.85 + 0.15 * sin(vS * 40.0 - uGrow * 30.0));
+  float a = clamp(max(c.r, max(c.g, c.b)), 0.0, 1.0);   // faint where dim: never darkens the room
+  gl_FragColor = vec4(min(c, vec3(1.0)), a * uAlpha);
 }`;
 
 // Branching glass cracks from (x, y) heading out at angle a. Each segment
@@ -54,7 +59,7 @@ function crackGeometry(starts, len) {
       const l = Math.min(left, rand(.008, .022));
       a += rand(-.5, .5) * (depth ? 1.2 : 1);
       const nx = x + Math.cos(a) * l, ny = y + Math.sin(a) * l;
-      segs.push({ x, y, nx, ny, d0: d, d1: d + l, w: (depth ? .0034 : .0052) });
+      segs.push({ x, y, nx, ny, d0: d, d1: d + l, w: (depth ? .006 : .011) });
       d += l; left -= l; x = nx; y = ny; maxD = Math.max(maxD, d);
       if (depth < 2 && Math.random() < .2 && left > .02) grow(x, y, a + (Math.random() < .5 ? -1 : 1) * rand(.5, 1.1), left * rand(.35, .6), depth + 1, d);
     }

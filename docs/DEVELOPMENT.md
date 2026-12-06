@@ -347,3 +347,8 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Shards: one InstancedMesh pool (64), MeshStandardMaterial lit by the SDK scene IBL. Black hole: three additive/dark planes, depthTest off, drawn over the game.
 - The exit swirls the game's top-level objects (object level, CPU) rather than patching game materials, because recompiling shaders at exit time would hitch on Quest. The game no longer runs during the return, so moving its objects is safe; it is disposed right after.
 - Found in the emulator: the old fold-back showed the honeycomb tile edges as dark hex lines over the room; the vortex hides them and wall games now skip the fold.
+
+## 2026-12-06 — 0.18.0 the contained storm
+- Kas compared the wall with Meta's First Encounters (a living scene: fire, smoke, things breaking through) and asked for a constant "contained storm" as the wall's resting state, after clearing out old experiments. Built as one module (storm.js) of cheap layers that combine: veins, beams, GPU particles, smoke, hum, surges; plus rifts and dissolving in leaks.js.
+- Why custom: IWSDK 1.2 has no particle, volumetric light or glass-distortion system. Real screen-space heat haze (refraction) needs the rendered frame as a texture, which is expensive in Quest multiview; the "shifting" is done with flowing veins, the sliding sheen and pressure waves instead.
+- Lesson: on AR passthrough, additive shaders must output a small alpha (the light's strength), never 1, or the compositor draws black over the room.

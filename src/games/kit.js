@@ -55,6 +55,9 @@ function audio() {
   } catch { ctx = null; }
   return ctx;
 }
+// The shared audio context, its master gain and a second of white noise
+// (for long-running sounds such as the wall's hum), or null without audio.
+export function audioOut() { const c = audio(); return c ? { ctx: c, master, noise: noiseBuf } : null; }
 function envelope(g, t, o) {
   const a = o.a ?? .005, d = o.d ?? .2, peak = o.peak ?? .2;
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a);
