@@ -32,6 +32,8 @@ function jointIndex(spaces) {
   return idx;
 }
 
+const _t = new Vector3(), _w = new Vector3();
+
 // adapter: the SDK hand adapter; grip: the player's grip Object3D for that
 // side; inv: world -> wall matrix. Returns null without joint data.
 export function handShape(adapter, grip, inv) {
@@ -49,5 +51,32 @@ export function handShape(adapter, grip, inv) {
   // palm direction: WebXR joints have -Y pointing out of the palm side of the hand
   _j.fromArray(arr, mc * 16);
   _q.set(-_j.elements[4], -_j.elements[5], -_j.elements[6]).transformDirection(_m);
-  return { curl: sum / n, fingers, palm: { x: _p.x, y: _p.y, z: _p.z }, normal: { x: _q.x, y: _q.y, z: _q.z } };
+
+  // Fingertip pinch midpoint & strength (thumb-tip to index-finger-tip) + wrist position
+  let tip = { x: _p.x, y: _p.y, z: _p.z }, pinch = 0;
+  const tt = idx['thumb-tip'], it = idx['index-finger-tip'];
+  if (tt !== undefined && it !== undefined) {
+    at(arr, tt, _t).applyMatrix4(_m);
+    at(arr, it, _w).applyMatrix4(_m);
+    const d = _t.distanceTo(_w);
+    pinch = Math.min(1, Math.max(0, (0.075 - d) / 0.048));
+    _t.lerp(_w, 0.5);
+    tip = { x: _t.x, y: _t.y, z: _t.z };
+  }
+  let wrist = { x: _p.x, y: _p.y, z: _p.z };
+  const wr = idx['wrist'];
+  if (wr !== undefined) {
+    at(arr, wr, _w).applyMatrix4(_m);
+    wrist = { x: _w.x, y: _w.y, z: _w.z };
+  }
+
+  return {
+    curl: sum / n,
+    fingers,
+    palm: { x: _p.x, y: _p.y, z: _p.z },
+    normal: { x: _q.x, y: _q.y, z: _q.z },
+    tip,
+    pinch,
+    wrist,
+  };
 }
