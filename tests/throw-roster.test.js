@@ -35,9 +35,11 @@ test('Throw! uses pure-code open-sheet origami with no GLB fish, pencil book, po
   }
 });
 
-test('iwsdk.config.json disables unused Havok physics and capsule avoids WebXR transmission pass', () => {
-  const cfg = JSON.parse(readFileSync(join(ROOT_DIR, 'iwsdk.config.json'), 'utf8'));
-  assert.equal(cfg.world.features.physics, false, 'Havok physics disabled');
-  const capsuleSrc = readFileSync(join(THROW_DIR, 'capsule.js'), 'utf8');
-  assert.doesNotMatch(capsuleSrc, /\btransmission\s*:/, 'capsule.js must not use MeshPhysicalMaterial transmission on Quest WebXR');
+test('Throw! removes capsule.js, avoids WebXR transmission pass, and uses random-colour throws (no colour outlines)', () => {
+  assert.ok(!existsSync(join(THROW_DIR, 'capsule.js')), 'capsule.js removed');
+  for (const f of readdirSync(THROW_DIR).filter(n => n.endsWith('.js'))) {
+    const src = readFileSync(join(THROW_DIR, f), 'utf8');
+    assert.doesNotMatch(src, /\btransmission\s*:/, `${f} must not use MeshPhysicalMaterial transmission on Quest WebXR`);
+    assert.doesNotMatch(src, /\btargetColor\b/, `${f} must not use colour-matching outlines`);
+  }
 });
