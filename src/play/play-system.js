@@ -46,7 +46,7 @@ import {
 import { glassPane, reactor, portal, emptySlot, conduit, chargePath, neonHex, liftFrame, honeycomb, wallOutline, pullRing, stencil, NEON, NEON_GLOW, PORTAL_REF, REACTOR_REF, WINDOW_REF, TONES } from './glass-wall.js';
 import { toolModel, wearGlove } from './tools.js';
 import { createLeaks, leakFor, WHIZ } from './leaks.js';
-import { createUnrest } from './unrest.js';
+import { createUnrest, blackHole } from './unrest.js';
 import { handShape } from './hand-shape.js';
 import { Wall } from '../wall/wall-state.js';
 import { glassLayout, ringSocket } from '../wall/hex-layout.js';
@@ -91,6 +91,10 @@ const LEAK_MAX = 5;                             // most out at once (and only on
 // its portal (STAMPEDE_PRE at the press, STAMPEDE at the pop).
 const TENSE = 1.3, BEAT_GAP = [2.2, 3.8], BEAT_TENSE = .85, KNOCK_FIRST = [4, 7], KNOCK_GAP = [9, 16];
 const STAMPEDE_PRE = 4, STAMPEDE = 11;
+// Going home (round 2): a black hole opens where the game came out (it
+// starts to open as you pull the cord) and swirls the whole game into it in
+// VORTEX s, then snaps shut and the glass wobbles like jelly.
+const VORTEX = .85;
 // The tool well (Kas, 2026-12-04): a game with `tool` waits after its box
 // has lifted (TOOL_AT) until the tool is on a hand. If nobody reaches into
 // the core for TOOL_WAIT s the tool floats out to meet you; after TOOL_GIVE
@@ -163,7 +167,8 @@ export class PlaySystem extends createSystem({
       tool: this.toolSt ? { phase: this.toolSt.phase, t: this.toolSt.T, position: this.toolSt.m?.group.getWorldPosition(new Vector3()).toArray() ?? null } : null,
       worn: this.worn ? { kind: this.worn.kind, side: this.worn.side, glove: !!this.worn.glove, k: this.worn.k } : null,
       boops: this.boops, state: this.current?.inst?.state ?? null, touches: this.touches, hands: this.hands,
-      unrest: { cracks: this.unrest.cracks, faces: this.unrest.faces, tense: this.tense ? this.portals[this.tense.i]?.game.id : null, shake: this.shakeA },
+      hole: this.hole ? { visible: this.hole.group.visible, k: this.holeK ?? 0 } : null, vortex: this.vortex ? { kids: this.vortex.kids.length, snapped: !!this.vortex.snapped } : null,
+      unrest: { cracks: this.unrest.cracks, faces: this.unrest.faces, shards: this.unrest.shards, tense: this.tense ? this.portals[this.tense.i]?.game.id : null, shake: this.shakeA },
     });
     // Dev only: world position of the first thing to hit in the running game.
     if (import.meta.env.DEV) window.__playTarget = () => {
@@ -357,6 +362,7 @@ export class PlaySystem extends createSystem({
     // and the first few toys already squeeze out through the cracks.
     this.launchCrack = this.unrest.crack(p.cell.x, p.cell.y, p.cell.r, p.game.color, { n: 7, len: .16 + .04 * Math.random(), grow: .5, spread: true });
     this.thump(p.cell.x, p.cell.y, 1.3);
+    this.unrest.shatter(p.cell.x, p.cell.y, p.game.color, { n: 8, power: .8, r: p.cell.r * .5 });
     this.burstQ = []; this.burstT = 0; this.burstHeroes = 0;
     this.queueStampede(p, STAMPEDE_PRE, .08, .5);
     R.beat = 0; R.flare = .5;
@@ -416,6 +422,7 @@ export class PlaySystem extends createSystem({
     if (!this.comb) return;
     this.stage.remove(this.comb.group); this.comb.group.traverse(o => o.isInstancedMesh && o.dispose()); disposeTree(this.comb.group); this.comb = null;
   }
+  dropHole() { if (this.hole) { this.hole.dispose(); this.hole = null; } this.vortex = null; }
   clearLaunch() {
     this.dropComb();
     if (this.lift) { this.root.remove(this.lift.group); disposeTree(this.lift.group); this.lift = null; }
@@ -452,7 +459,7 @@ export class PlaySystem extends createSystem({
   }
   // Back in the hub; the wall's heart beats at once.
   toMenu() {
-    this.clearLaunch(); this.dropToolShow();
+    this.clearLaunch(); this.dropToolShow(); this.dropHole();
     for (const p of this.portals) p.mask.renderOrder = -100;
     if (this.wave) this.wave.P.group.visible = false;
     this.wave = null; this.phase = 'menu'; this.phaseT = 0; this.idleT = 1e3; this.leakT = LEAK_FIRST;
@@ -509,7 +516,17 @@ export class PlaySystem extends createSystem({
   // fold back, so its clock starts later.
   goHome() {
     const L = this.launch, room = !!this.current?.room, skip = room ? CLOSE_T + TILE_C : 0;
-    this.phase = 'return'; this.phaseT = skip; this.popDone = false; this.outN = 0;
+    this.phase = 'return'; this.phaseT = skip - VORTEX; this.popDone = false; this.outN = 0;
+    // The black hole: everything the game drew is swirled into it (each
+    // piece of the game remembered as it was; the game no longer runs).
+    if (L) {
+      if (!this.hole) { this.hole = blackHole(L.cell.r, L.game.color); this.root.add(this.hole.group); }
+      this.hole.group.position.set(L.cell.x, L.cell.y, FACE_Z + .01);
+      const piv = new Vector3(L.cell.x, L.cell.y, room ? -FACE_Z : 0);
+      const kids = (this.current?.group.children ?? []).map(c => ({ c, p: c.position.clone().sub(piv), r: c.rotation.z, s: c.scale.clone() }));
+      const dmax = Math.max(.05, ...kids.map(k => k.p.length()));
+      this.vortex = { piv, kids, dmax, k0: this.holeK ?? 0, spin: 0 };
+    }
     if (this.worn) this.worn.off = true; // the glove rolls off
     if (this.wave) this.wave.P.group.visible = false;
     if (L) {
@@ -522,9 +539,13 @@ export class PlaySystem extends createSystem({
         if (this.current) { this.makeComb(this.wallW, this.wallH); this.unfold(1e3, false); }
       }
     }
-    const at = x => Math.max(0, x - skip);
-    sfx.noise({ type: 'bandpass', f: 2600, f2: 300, a: .02, d: .45, peak: .05, q: 1.4 });
-    if (!room) sfx.tone({ type: 'triangle', at: CLOSE_T + TILE_C, f: 783.99, d: .1, peak: .09 });
+    const at = x => Math.max(0, x - skip) + VORTEX;
+    // a deep falling rush as it swirls in, a rumble, then the snap
+    sfx.noise({ type: 'bandpass', f: 3200, f2: 160, a: .25, d: VORTEX, peak: .07, q: 1.2 });
+    sfx.tone({ type: 'sine', f: 70, f2: 38, a: .3, d: VORTEX, peak: .1 });
+    sfx.tone({ type: 'sine', at: VORTEX - .02, f: 140, f2: 40, d: .25, peak: .16 });
+    sfx.noise({ type: 'lowpass', at: VORTEX - .02, f: 1400, d: .15, peak: .1 });
+    if (!room) sfx.tone({ type: 'triangle', at: VORTEX + CLOSE_T + TILE_C, f: 783.99, d: .1, peak: .09 });
     sfx.tone({ type: 'sine', at: at(.7), f: 392, f2: 196, d: .45, peak: .05 });
     sfx.tone({ type: 'sine', at: at(1.45), f: 110, f2: 55, d: .3, peak: .08 });
   }
@@ -601,6 +622,7 @@ export class PlaySystem extends createSystem({
       for (const [r1, life, col] of [[.35, .55, L.game.color], [.6, .75, NEON_GLOW], [.9, .95, 0xffffff]]) this.ripple(cx, cy, L.cell.r, r1 + L.cell.r, col, life);
       this.shakeA = Math.max(this.shakeA, .004);
       this.queueStampede(L, STAMPEDE, 0, .7);
+      this.unrest.shatter(cx, cy, L.game.color, { n: 28, power: 1.4, r: L.cell.r * .7 });
       sfx.noise({ type: 'bandpass', f: 300, f2: 2800, a: .05, d: .9, peak: .07, q: .8 });
       sfx.noise({ type: 'highpass', at: .15, f: 2000, f2: 6000, a: .1, d: .6, peak: .03 });
       if (!W.room) this.makeComb(width, height);
@@ -709,6 +731,9 @@ export class PlaySystem extends createSystem({
   animateReturn(t, dt) {
     const L = this.launch, R = this.reactor, room = !!this.wave?.room;
     if (!L) { this.toMenu(); return; }
+    const skip = room ? CLOSE_T + TILE_C : 0;
+    if (t < skip) { this.animateVortex((t - skip + VORTEX) / VORTEX, dt); return; }
+    else if (this.vortex) this.animateVortex(1, dt);
     const cx = L.cell.x, cy = L.cell.y, folded = CLOSE_T + TILE_C;
     // 1. A wall game folds back into its portal, tile by tile.
     if (this.current && !this.current.room) {
@@ -722,7 +747,7 @@ export class PlaySystem extends createSystem({
     }
     // 2. The box rises as the last tiles fold into it, then sinks back into
     // the glass, and the portal's colour fades back to neon.
-    const down = smooth((t - .7) / .4), lift = room ? 0 : smooth((t - .3) / .3) * (1 - down);
+    const down = smooth((t - .7) / .4), lift = room || this.vortex?.snapped ? 0 : smooth((t - .3) / .3) * (1 - down);
     L.px = cx; L.py = cy; L.k = room ? 1 : smooth((t - .3) / .2);
     L.lz = LIFT * lift; L.rs = 1 + .12 * lift;
     L.zoom = 1 - smooth((t - .7) / .45);
@@ -744,6 +769,43 @@ export class PlaySystem extends createSystem({
     this.conduits.forEach(c => { c.k = smooth((t - 1.0) / .4); });
     R.k = smooth((t - .85) / .4);
     if (t > end) this.toMenu();
+  }
+
+  // The black hole swallows the game (u 0..1): every piece spirals in to
+  // the hole, the near ones first and fastest, shrinking as it goes; the
+  // hole grows, spins faster and faster, then snaps shut at u = 1 with a
+  // flash, a shockwave and the glass wobbling like jelly.
+  animateVortex(u, dt) {
+    const V = this.vortex, L = this.launch;
+    if (!V) return;
+    if (this.current && !this.current.room) { this.clipToWindow(this.current.group, true); this.current.fx.update(dt); }
+    if (this.comb) this.comb.group.children[1].visible = false; // the tile edges stay hidden: the window just swallows
+    const e = clamp01(u);
+    V.spin += dt * (4 + 26 * e * e);
+    for (const K of V.kids) {
+      const d = K.p.length() / V.dmax;                     // 0 at the hole .. 1 furthest
+      const v = clamp01(e * (1.25 + .9 * (1 - d)) - .15 * d);  // how far this piece is swallowed
+      const f = 1 - v * v * (3 - 2 * v), th = 5.5 * v * v * (1.4 - .6 * d);
+      const c = Math.cos(th), s = Math.sin(th);
+      K.c.position.set(V.piv.x + (K.p.x * c - K.p.y * s) * f, V.piv.y + (K.p.x * s + K.p.y * c) * f, V.piv.z + K.p.z * f);
+      K.c.rotation.z = K.r + th;
+      const sc = Math.max(.001, f * (1 + .25 * Math.sin(Math.PI * v)));
+      K.c.scale.set(K.s.x * sc, K.s.y * sc, K.s.z * sc);
+    }
+    if (u < 1) {
+      const k = Math.max(V.k0, e < .8 ? .35 + .65 * Math.sin(e / .8 * Math.PI / 2) : 1 - (e - .8) / .2 * .95);
+      this.hole?.set(k, V.spin, 0);
+      if (this.current && this.current.room) this.glass.setFade(0);
+    } else if (!V.snapped) {
+      V.snapped = true;
+      this.hole?.set(.05, V.spin, 1); this.holeFlash = 1;
+      this.thump(L.cell.x, L.cell.y, 1.4); this.jelly = 1; this.jellyT = 0;
+      for (const [r1, life, col] of [[.25, .45, 0xffffff], [.5, .65, L.game.color]]) this.ripple(L.cell.x, L.cell.y, .02, r1 + L.cell.r, col, life);
+      if (this.current) for (const K of V.kids) K.c.visible = false;
+      // The game is gone: no tiles to fold back, straight on to the hub.
+      if (!this.current?.room) this.phaseT = Math.max(this.phaseT, CLOSE_T + TILE_C);
+    }
+    if (V.snapped && this.hole) { this.holeFlash = Math.max(0, (this.holeFlash ?? 0) - dt * 4); this.hole.set(0, V.spin, this.holeFlash); }
   }
 
   // Eye level: lean what is behind the glass at (px, py) towards the eye, as
@@ -776,6 +838,10 @@ export class PlaySystem extends createSystem({
     this.shakeA = Math.max(0, this.shakeA - dt * .012);
     const sa = this.shakeA;
     this.art.position.set(sa * (Math.random() * 2 - 1), sa * (Math.random() * 2 - 1), -sa * Math.random());
+    // jelly: after the black hole snaps shut the glass wobbles and settles
+    this.jelly = Math.max(0, (this.jelly ?? 0) - dt * 1.3); this.jellyT = (this.jellyT ?? 0) + dt;
+    const jw = .018 * this.jelly * this.jelly * Math.sin(this.jellyT * 22);
+    this.art.scale.set(1 + jw, 1 - jw, 1);
     this.rootInv.copy(this.root.matrixWorld).invert();
     if (this.player?.head) this.player.head.getWorldPosition(this.eye).applyMatrix4(this.rootInv);
     // Reactor: its opening closes like an iris; it glows brighter when a hand
@@ -915,6 +981,8 @@ export class PlaySystem extends createSystem({
           lp.rippled = true; p.glint = 1; this.ripple(p.cell.x, p.cell.y, p.cell.r, p.cell.r * 1.7, p.game.color, .7);
           // it bursts out: the cracks flash and heal, the glass jolts
           this.endTension(); this.thump(p.cell.x, p.cell.y, .5);
+          this.unrest.crack(p.cell.x, p.cell.y, .004, p.game.color, { n: 6, len: .035, grow: .08, hold: .35, spread: true });
+          this.unrest.shatter(p.cell.x, p.cell.y, p.game.color, { n: 8, power: .8 });
         }
         this.leaks.spawn(lp.kind, { x: p.cell.x, y: p.cell.y, r: p.cell.r, i: lp.i }, p.game.color);
         if (--lp.n > 0) lp.wait = .3;
@@ -1064,6 +1132,18 @@ export class PlaySystem extends createSystem({
     const len = Math.max(.001, R.pos.length());
     P.cord.scale.set(1, 1, len); P.cord.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), R.pos.clone().divideScalar(len));
     P.cord.material.emissiveIntensity = 1.4 * stretch;
+    // Pulling the cord already starts to tear a black hole open where the
+    // game came out (it closes again if you let go).
+    const L = this.launch, want = playing && L ? .3 * stretch : 0;
+    this.holeK = (this.holeK ?? 0) + (want - (this.holeK ?? 0)) * Math.min(1, dt * 10);
+    if (playing && L) {
+      if (!this.hole && this.holeK > .005) { this.hole = blackHole(L.cell.r, L.game.color); this.root.add(this.hole.group); this.holeSpin = 0; }
+      if (this.hole) {
+        this.holeSpin = (this.holeSpin ?? 0) + dt * (2 + 10 * stretch);
+        this.hole.group.position.set(L.cell.x, L.cell.y, FACE_Z + .01); this.hole.set(this.holeK, this.holeSpin, 0);
+        if (this.holeK < .004 && want === 0) this.dropHole();
+      }
+    }
   }
 
   update(delta, time) {

@@ -1,6 +1,6 @@
 {
   "name": "playwall",
-  "version": "0.17.0-dev",
+  "version": "0.17.1-dev",
   "private": true,
   "type": "module",
   "scripts": {

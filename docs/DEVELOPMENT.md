@@ -342,3 +342,8 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - SDK check: IWSDK 1.2 ships `ContactShadow` and `ShadowCatcher` (environment/ground-shadows, GroundShadowSystem registered by default). ContactShadow used for floor and glass blobs (its `size` is a vector: write it via `getVectorView`, `setValue` throws). Entities disposed with `{disposeResources: false}` so the SDK's shared blob plane is never disposed. ShadowCatcher not used (needs shadow maps).
 - Custom on purpose: cracks, knocks and faces (no glass effects in the SDK).
 - Quest WebXR cannot distort the passthrough image, so the round 2 exit will fold only what we draw.
+
+## 2026-12-06 — 0.17.1 round 2: break-outs and the black-hole exit
+- Shards: one InstancedMesh pool (64), MeshStandardMaterial lit by the SDK scene IBL. Black hole: three additive/dark planes, depthTest off, drawn over the game.
+- The exit swirls the game's top-level objects (object level, CPU) rather than patching game materials, because recompiling shaders at exit time would hitch on Quest. The game no longer runs during the return, so moving its objects is safe; it is disposed right after.
+- Found in the emulator: the old fold-back showed the honeycomb tile edges as dark hex lines over the room; the vortex hides them and wall games now skip the fold.
