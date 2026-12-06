@@ -1,4 +1,5 @@
 // Easter Egg encounters (Kas, 2026-12-06): while the kids choose a game,
+// (for now SHOWCASE below: all ten take turns, so Kas can feel each one)
 // ONE special visitor comes out of the wall per hub visit, picked by
 // rarity: common ones most times, a rare one (the Sky Whale, the UFO, the
 // ribbon dragon) about one visit in ten each. It flies about the room for
@@ -40,16 +41,35 @@ export function rollEncounter(rnd = Math.random()) {
   return ENCOUNTERS[ENCOUNTERS.length - 1];
 }
 
-const FIRST = [3.5, 6];      // s after the hub opens before it comes out
-const AGAIN = [18, 30];      // s before it comes back if the hub stays open
+// SHOWCASE (Kas 2026-12-06 21:19: "lets just show them off so i can get a
+// feeling and then we will see how to reduce them"): all ten take turns,
+// back to back, in a shuffled order that starts with a rare one and goes
+// on where it left off after a game; each stays out SHOW_LIFE s. Set it to
+// false for the rarity roll above (one encounter per hub visit).
+export const SHOWCASE = true;
+const SHOW_LIFE = 20;
+const FIRST = SHOWCASE ? [1.5, 2.5] : [3.5, 6];  // s after the hub opens before it comes out
+const AGAIN = SHOWCASE ? [2, 3.5] : [18, 30];   // s before the next (or the same again)
 const LEAVE_MAX = 9;         // s it may take to fly home before it just fades
+// The showcase order: every encounter once, shuffled, a rare one first.
+function showOrder() {
+  const a = ENCOUNTERS.slice().sort(() => Math.random() - .5);
+  const r = a.findIndex(e => e.rarity === 'rare'); a.unshift(...a.splice(r, 1));
+  return a;
+}
 
 // parent: the wall's root (wall coordinates). shadows: {make()} pairs of SDK
 // ContactShadow blobs (PlaySystem.makeShadow). force: an encounter id from
 // the URL (?egg=), or null. onEvent({type: 'enter'|'home', x, y}).
 export function createEncounters(parent, { shadows = null, force = null, onEvent = () => {} } = {}) {
   const group = new Group(); parent.add(group);
-  let def = null, cur = null, wait = rand(...FIRST), forced = byId(force);
+  let def = null, cur = null, wait = rand(...FIRST), forced = byId(force), order = [], next = 0;
+  const choose = () => {
+    if (forced) return forced;
+    if (!SHOWCASE) return rollEncounter();
+    if (next >= order.length) { order = showOrder(); next = 0; }
+    return order[next++];
+  };
   const room = { floorY: -1.4, w: 1, h: 1 };
   const pick = (E, near) => {
     const P = E.portals;
@@ -95,30 +115,33 @@ export function createEncounters(parent, { shadows = null, force = null, onEvent
   }
   return {
     // A new hub visit: roll this visit's encounter (or the forced one).
-    newVisit() { def = forced ?? rollEncounter(); wait = rand(...FIRST); },
+    newVisit() { if (!SHOWCASE || forced || !def) def = choose(); wait = rand(...FIRST); },
     // dev: send one out now (id or number); null: a new roll.
-    force(id) { const d = byId(id); if (d) forced = d; def = d ?? rollEncounter(); wait = 0; if (cur) drop(); },
+    force(id) { const d = byId(id); forced = d; def = d ?? choose(); wait = 0; if (cur) drop(); },
     // menu: the kids are choosing (it only comes out then). E: see above.
     update(dt, t, E, menu) {
       room.floorY = E.floorY; room.w = E.w; room.h = E.h;
-      if (!menu) { if (cur) leave(true, E); }
+      if (!menu) { if (cur) { leave(true, E); if (SHOWCASE && def === cur.def) def = choose(); } }
       else if (!cur) {
-        def ??= forced ?? rollEncounter();
+        def ??= choose();
         wait -= dt;
         if (wait <= 0) spawn(def, E);
       }
       if (!cur) return;
       cur.age += dt;
-      if (cur.leaving < 0 && cur.age > cur.def.life) leave(false, E);
+      if (cur.leaving < 0 && cur.age > (SHOWCASE ? Math.min(SHOW_LIFE, cur.def.life) : cur.def.life)) leave(false, E);
       if (cur.leaving >= 0 && cur.age - cur.leaving > LEAVE_MAX) leave(true, E);
       cur.inst.update(dt, t, E);
       for (const a of cur.shade) shade(a);
       if (cur.inst.movers.every(M => M.done)) {
         const M = cur.inst.movers[0];
         if (cur.leaving >= 0 && menu) onEvent({ type: 'home', x: M.home.x, y: M.home.y });
+        const shown = cur.def;
         drop(); wait = rand(...AGAIN);
+        if (SHOWCASE && def === shown) def = choose(); // the next one in the show
       }
     },
+    get out() { return !!cur; },
     get state() { return { id: def?.id ?? null, out: !!cur, phase: cur ? cur.inst.movers[0].phase : null, age: cur ? +cur.age.toFixed(1) : 0, forced: forced?.id ?? null, pos: cur ? cur.inst.anchors[0].obj.position.toArray() : null }; },
     dispose() { drop(); parent.remove(group); },
   };
