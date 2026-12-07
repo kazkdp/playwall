@@ -3,6 +3,7 @@ import projectOptions from 'virtual:iwsdk-project';
 import { WallSystem } from './wall/wall-system.js';
 import { PlaySystem } from './play/play-system.js';
 import { guardFrames } from './frame-guard.js';
+import { checkForUpdate, reloadIfStale } from './version.js';
 
 const el = id => document.getElementById(id);
 const enter = el('enter'), status = el('status');
@@ -23,9 +24,16 @@ async function start() {
   enter.disabled = !supported;
   status.textContent = supported ? 'Ready. Keep clear of the real wall and furniture.' : 'Open this page in Quest Browser for mixed reality.';
   enter.addEventListener('click', async () => {
+    // A page loaded before the last site update reloads first (src/version.js).
+    if (reloadIfStale()) { status.textContent = 'PlayWall was updated. Loading the new version…'; return; }
     try { await world.launchXR(); }
     catch (error) { status.textContent = 'Could not start mixed reality: ' + error.message; }
   });
-  world.visibilityState.subscribe(value => { el('launch').hidden = value !== 'non-immersive'; });
+  world.visibilityState.subscribe(value => {
+    el('launch').hidden = value !== 'non-immersive';
+    if (value === 'non-immersive') void checkForUpdate(); // back on the page: was the site updated?
+  });
+  void checkForUpdate();
+  setInterval(() => { if (world.visibilityState.value === 'non-immersive') void checkForUpdate(); }, 60000);
 }
 start().catch(error => { console.error(error); status.textContent = 'Startup failed: ' + error.message; });
