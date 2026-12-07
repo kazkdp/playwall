@@ -5,14 +5,20 @@
 // - Press the SET WALL button in the middle (IWSDK PokeInteractable) to lock.
 //   Hold the small EDIT button above the wall's top-right corner for five
 //   seconds to unlock. It is hidden while a game is on.
+// - A line at the bottom tells the adult where the wall goes (Kas,
+//   2026-12-07): near the room's edge so the whole room is in play, but not
+//   on a real wall (children tap and slap it). When the SDK's room scan sees a
+//   real wall less than 50 cm behind it, the line turns orange and says so
+//   (play-space.js). It is advice only; Set Wall still works.
 // The SDK owns grabbing and pressing; this system turns where the grabbed handle
 // is into wall size and position, then puts every handle back in its place.
 // Custom code kept on purpose: the native anchor adapter that saves and restores
 // the locked wall, and hides it when tracking is lost (see docs/SDK.md).
 import {
   createSystem, RayInteractable, PokeInteractable, OneHandGrabbable, Grabbed, Hovered, Pressed,
-  CanvasTexture, BoxGeometry, PlaneGeometry, Mesh, MeshBasicMaterial, Group, Vector3, Quaternion, Color, SRGBColorSpace,
+  CanvasTexture, BoxGeometry, PlaneGeometry, Mesh, MeshBasicMaterial, Group, Vector3, Quaternion, Color, SRGBColorSpace, Matrix4,
 } from '@iwsdk/core';
+import { readPlanes, wallGapBehind, TOO_CLOSE } from './play-space.js';
 import { WallControl } from './wall-control.js';
 import { Wall } from './wall-state.js';
 import { clamp, resizeFromCorner, moveFrame, toLocal, facingYaw } from './placement-math.js';
@@ -75,7 +81,11 @@ export class WallSystem extends createSystem({
     const panel = new Group();
     const surface = box(1,1,1,0x244653);
     const caption = label(.9,.09,'PLACE YOUR WALL',null,40);
-    panel.add(surface,caption.mesh);
+    const hint = label(.9,.07,'NEAR THE ROOM\'S EDGE · NOT ON A REAL WALL',null,30,'#cfe9f0');
+    const warn = label(.9,.07,'TOO CLOSE TO THE REAL WALL · PULL IT OUT',null,30,'#ffb45c');
+    panel.add(surface,caption.mesh,hint.mesh,warn.mesh);
+    const toWall=new Matrix4(), wallM=new Matrix4(), one=new Vector3(1,1,1);
+    let tooClose=false, scanT=0;
     // The panel entity publishes the wall's size and lock state for the play system.
     const wallEntity=world.createTransformEntity(panel,{persistent:true}).addComponent(Wall);
 
@@ -152,6 +162,9 @@ export class WallSystem extends createSystem({
       caption.update(locked ? lockStatus : recovery?'PLACE WALL AGAIN':'DRAG THE FRAME · CORNERS RESIZE');
       // Once locked, the status shows briefly, then the honeycomb has the wall to itself.
       caption.mesh.visible=!locked||performance.now()-lockedAt<2500;
+      hint.mesh.position.set(0,-height/2+.065,.019); warn.mesh.position.copy(hint.mesh.position);
+      hint.mesh.scale.setScalar(Math.min(1,(width-.12)/.9)); warn.mesh.scale.copy(hint.mesh.scale);
+      hint.mesh.visible=!locked&&!tooClose; warn.mesh.visible=!locked&&tooClose;
       wallEntity.setValue(Wall,'width',width); wallEntity.setValue(Wall,'height',height);
       wallEntity.setValue(Wall,'locked',locked); wallEntity.setValue(Wall,'active',active);
       const showSetup=active&&!locked;
@@ -315,6 +328,13 @@ export class WallSystem extends createSystem({
         drag=null;
       }
       if(drag)applyDrag();
+      // Twice a second while setting up: is a real wall too close behind?
+      if(!locked&&now-scanT>500) {
+        scanT=now;
+        quat.setFromAxisAngle(yAxis,yaw);
+        toWall.copy(wallM.compose(center,quat,one)).invert();
+        tooClose=wallGapBehind(readPlanes(world,toWall),width)<TOO_CLOSE;
+      }
       for(const entity of queries.controls.entities) {
         const c=byEntity.get(entity); if(!c)continue;
         const kind=entity.getValue(WallControl,'kind');

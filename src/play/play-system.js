@@ -55,6 +55,7 @@ import { createOrbStream } from './orb-stream.js';
 import { createEncounters } from './encounters/index.js';
 import { handShape } from './hand-shape.js';
 import { Wall } from '../wall/wall-state.js';
+import { playSpace, readPlanes } from '../wall/play-space.js';
 import { glassLayout, ringSocket } from '../wall/hex-layout.js';
 import { createFx, disposeTree, sfx, clamp01, easeOutBack, PENTA, rand, animateVacuumOut, tickSpills, clearSpills } from '../games/kit.js';
 import { GAMES } from '../games/index.js';
@@ -473,8 +474,26 @@ export class PlaySystem extends createSystem({
     // tool: {kind, side} when the player took this game's tool from the reactor
     const tool = this.worn && !this.worn.off ? { kind: this.worn.kind, side: this.worn.side } : undefined;
     // world: the SDK world, for games that make their own ECS entities (Throw!'s physics balls; the game disposes them)
-    const inst = def.module.create({ PW: width, PH: height, group, fx, room, head, listener, tool, world: this.world, origin });
+    // space(): where the game may put things (src/wall/play-space.js): 'front' of
+    // the wall, or 'around' the player when the wall stands free in the room.
+    const space = () => this.playSpace();
+    const inst = def.module.create({ PW: width, PH: height, group, fx, room, head, listener, tool, world: this.world, origin, space });
     this.current = { def, group, fx, inst, w: width, h: height, room: !!room };
+  }
+  // The play space from the SDK's room scan, in the stage's (games') wall
+  // coordinates; worked out again at most once a second, since planes arrive
+  // a little after the session starts. ?space=around|front forces a mode
+  // (emulator checks, Quest tests).
+  playSpace() {
+    const now = this.time ?? 0, w = this.wallW ?? 1.1, h = this.wallH ?? .66;
+    if (this.spaceCache && now - this.spaceT < 1 && this.spaceCache.width === w && this.spaceCache.height === h) return this.spaceCache;
+    let force = null;
+    try { force = new URLSearchParams(location.search).get('space'); } catch { /* no location in tests */ }
+    this.stage.updateWorldMatrix(true, false);
+    const toWall = new Matrix4().copy(this.stage.matrixWorld).invert();
+    this.spaceCache = playSpace(readPlanes(this.world, toWall), { width: w, height: h, floorY: -(this.centreY ?? 1.4) }, force);
+    this.spaceT = now;
+    return this.spaceCache;
   }
   // Real furniture from the SDK's scene understanding (Quest's room setup), as
   // world-space boxes {label, min, max}: tables, couches, beds and so on. Empty
@@ -999,10 +1018,13 @@ export class PlaySystem extends createSystem({
     // The room the leak may fly in, in wall coordinates (the wall is upright,
     // so the floor is straight down at -centreY).
     const floorY = -centreY, eye = this.eye;
+    // A free-standing wall ('around', play-space.js): toys may also loop
+    // round the back of it and out to the sides of the room.
+    const around = this.playSpace().mode === 'around', sp = this.spaceCache;
     const box = {
-      x0: -(width / 2 + .7), x1: width / 2 + .7,
+      x0: around ? Math.max(sp.x0, -(width / 2 + 1.6)) : -(width / 2 + .7), x1: around ? Math.min(sp.x1, width / 2 + 1.6) : width / 2 + .7,
       y0: Math.max(floorY + .4, -height / 2 - .3), y1: Math.min(floorY + 2.2, height / 2 + .45),
-      z0: .15, z1: Math.min(1.4, Math.max(.35, eye.z - .45)),
+      z0: around ? Math.max(sp.z0, -1.2) : .15, z1: Math.min(1.4, Math.max(.35, eye.z - .45)),
     };
     const touches = this.touches.map(t => ({ id: t.id, x: t.x, y: t.y, z: t.d + FACE_Z }));
     for (const e of this.leaks.update(dt, this.time, { eye, touches, box, floorY, w: width, h: height })) {
@@ -1156,6 +1178,7 @@ export class PlaySystem extends createSystem({
       return;
     }
     this.buildHub(width, height, panel.position.y);
+    this.centreY = panel.position.y;
     this.frame.group.visible = true;
     this.wallW = width; this.wallH = height;
     if (!active) return; // tracking lost: freeze, show nothing

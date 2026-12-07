@@ -30,7 +30,7 @@ const ASSIST_MAX_TURN = 0.12, ASSIST_COS = Math.cos(10 * Math.PI / 180), ASSIST_
 const POP_IN_T = 0.13;
 
 export default {
-  create({ PW, PH, group, world, head = null, listener = null, origin = null }) {
+  create({ PW, PH, group, world, head = null, listener = null, origin = null, space = null }) {
     // ---- frames: wall <-> world ----
     group.updateWorldMatrix(true, false);
     const toWorld = new Matrix4().copy(group.matrixWorld), toWall = toWorld.clone().invert();
@@ -99,7 +99,7 @@ export default {
 
     const flyers = createFlyers({
       parent: free, PW, PH, floor: () => floorY, head: headWall, sketchbook,
-      world, parentEntity: freeEntity, toWall, listener,
+      world, parentEntity: freeEntity, toWall, listener, space,
       onReturnTrail: (pos, vel, col, rainbow) => {
         const c = rainbow ? pick(RAINBOW) : (Math.random() < 0.35 ? accentColorFor(col) : col);
         splash.trailDrop(pos, vel, c, 0.015, 0.32);
@@ -286,6 +286,16 @@ export default {
       };
     }
     const paintOf = b => b.rainbow ? pick(RAINBOW) : b.col;
+    // Real walls: the play space box sits 25 cm inside them. Behind the wall
+    // in 'front' mode, the real wall is `gap` behind the glass (if scanned).
+    function hitsRoomWall(b) {
+      const sp = space?.();
+      if (!sp?.scanned) return false;
+      const m = 0.25 - b.r;
+      if (b.pos.x < sp.x0 - m || b.pos.x > sp.x1 + m || b.pos.z > sp.z1 + m) return true;
+      const back = sp.mode === 'around' ? sp.z0 - m : -sp.gap + b.r;
+      return b.pos.z < back;
+    }
 
     function disposeBall(b) {
       b.m.removeFromParent();
@@ -586,10 +596,28 @@ export default {
           continue;
         }
 
+        // The wall is only its own pane (Kas 2026-12-07: no more invisible
+        // sheet across the room). A ball past its edges flies on behind it.
         const vz = Math.min(b.vel.z, b.pv.z);
-        if (b.pos.z < b.r && vz < -0.08 && b.pos.y > floorY + 0.02) {
+        if (_prev.z >= b.r && b.pos.z < b.r && vz < -0.08 && b.pos.y > floorY + 0.02) {
           const back = Math.min(dt, Math.max(0, (b.r - b.pos.z) / -vz));
-          hitWall(b, b.pos.x - b.vel.x * back, b.pos.y - b.vel.y * back, -vz, b.vel);
+          const wx = b.pos.x - b.vel.x * back, wy = b.pos.y - b.vel.y * back;
+          if (Math.abs(wx) < PW / 2 + b.r && Math.abs(wy) < PH / 2 + b.r) {
+            hitWall(b, wx, wy, -vz, b.vel);
+            removeBall(b);
+            continue;
+          }
+        }
+        // From behind a free-standing wall: the ball bursts on the back of the pane.
+        if (_prev.z <= -b.r && b.pos.z > -b.r && b.vel.z > 0.08 && Math.abs(b.pos.x) < PW / 2 + b.r && Math.abs(b.pos.y) < PH / 2 + b.r) {
+          splash.airSplash(b.pos, b.vel, paintOf(b), { rainbow: b.rainbow, big: b.kind === 'giant' ? 1.6 : 1 });
+          buzz(b, 0.4, 30);
+          removeBall(b);
+          continue;
+        }
+        // The real room's walls (SDK room scan, src/wall/play-space.js): burst there.
+        if (hitsRoomWall(b)) {
+          splash.airSplash(b.pos, b.vel, paintOf(b), { rainbow: b.rainbow, big: b.kind === 'giant' ? 1.6 : 1 });
           removeBall(b);
           continue;
         }
@@ -601,7 +629,7 @@ export default {
         }
 
         b.pv.copy(b.vel);
-        if (b.t > LIFE || b.pos.z > 7 || Math.abs(b.pos.x) > 7) removeBall(b);
+        if (b.t > LIFE || Math.abs(b.pos.z) > 7 || Math.abs(b.pos.x) > 7) removeBall(b);
       }
 
       updatePageTimer(dt, touches);
