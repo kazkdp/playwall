@@ -11,8 +11,8 @@ import { HERO_ROSTER, HERO_SEQUENCE } from '../src/games/throw/hero-roster.js';
 const THROW_DIR = new URL('../src/games/throw/', import.meta.url).pathname;
 const ROOT_DIR = new URL('../', import.meta.url).pathname;
 
-test('Throw! has all 9 flying species plus 3 procedural keys & all 11 GLB Heroes (including walkers & wolf pack)', () => {
-  assert.equal(SPECIES.length, 9);
+test('Throw! has all 12 small species plus 3 procedural keys & all 11 GLB Heroes (including walkers & wolf pack)', () => {
+  assert.equal(SPECIES.length, 12);
   assert.deepEqual(HERO_SPECIES, ['dragon', 'koi', 'phoenix']);
   const expected11 = [
     'dragon', 'trex', 'koi', 'mantis', 'phoenix', 'wolf',
@@ -20,7 +20,7 @@ test('Throw! has all 9 flying species plus 3 procedural keys & all 11 GLB Heroes
   ];
   assert.deepEqual(GLB_HERO_SPECIES, expected11);
   assert.deepEqual(HERO_SEQUENCE, expected11);
-  for (const kind of ['plane', 'butterfly', 'crane', 'manta', 'bat', 'dragonfly', 'jellyfish', 'pterodactyl', 'shuriken']) {
+  for (const kind of ['plane', 'butterfly', 'crane', 'manta', 'bat', 'dragonfly', 'jellyfish', 'pterodactyl', 'shuriken', 'hummingbird', 'bee', 'goldfish']) {
     assert.ok(SPECIES.includes(kind), `missing species ${kind}`);
     assert.ok(OUTLINES[kind], `missing sketchbook outline for ${kind}`);
     assert.ok(BASE_RADIUS[kind] > 0, `missing BASE_RADIUS for ${kind}`);

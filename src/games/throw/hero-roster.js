@@ -20,10 +20,10 @@ try {
 }
 
 export const PACK_MAX = 5;
-// Kas (2026-12-07): heroes (flyers/swimmers) and super-heroes (floor walkers)
+// Kas (2026-12-07, twice: 0.8 then 0.6): heroes (flyers/swimmers) and super-heroes (floor walkers)
 // were a bit too big. One shared size knob shrinks every GLB Hero's model, hit
 // spheres and floor shadow together; the wolf pack shrinks with its alpha.
-export const HERO_SIZE = 0.8;
+export const HERO_SIZE = 0.6;
 export const PACK_WOLF_SCALE = 0.36 * HERO_SIZE;
 
 export const HERO_ROSTER = {
@@ -395,9 +395,12 @@ const FRAG_WATERCOLOUR_BODY = `
   float _shade = clamp((_luma - 0.14) / 0.72, 0.0, 1.0);
   float _inkMask = smoothstep(0.10, 0.24, _luma);
 
-  vec3 _cardstock = vec3(0.957, 0.929, 0.878)
-    * mix(vec3(0.58, 0.60, 0.68), vec3(1.04, 1.01, 0.96), smoothstep(0.10, 0.90, _key))
-    * (1.0 - _inkEdge * 0.36) * (1.0 + _grain);
+  // Deeper form shading (Kas 2026-12-07: the big animals looked too light/flat
+  // in passthrough): cooler, darker shadow side and stronger inked fold edges,
+  // closer to the small origami's baked crease shading.
+  vec3 _cardstock = vec3(0.93, 0.90, 0.85)
+    * mix(vec3(0.40, 0.42, 0.52), vec3(1.02, 0.99, 0.94), smoothstep(0.05, 0.95, _key))
+    * (1.0 - _inkEdge * 0.55) * (1.0 + _grain);
   _cardstock = mix(vec3(0.16, 0.13, 0.11), _cardstock, mix(0.32, 1.0, _inkMask));
 `;
 
@@ -428,8 +431,8 @@ const FRAG_PAINT_MIX = `
   _wc = mix(vec3(0.086, 0.071, 0.063), _wc, _inkMask);
 
   vec3 _painted = _wc
-    * mix(vec3(0.76, 0.77, 0.82), vec3(1.06, 1.03, 0.98), smoothstep(0.10, 0.90, _key))
-    * (1.0 - _inkEdge * 0.18) * (1.0 - _wetEdge * 0.18);
+    * mix(vec3(0.60, 0.62, 0.70), vec3(1.06, 1.03, 0.98), smoothstep(0.05, 0.95, _key))
+    * (1.0 - _inkEdge * 0.32) * (1.0 - _wetEdge * 0.18);
 
   diffuseColor.rgb = mix(_cardstock, _painted, _mask);
 `;
@@ -469,7 +472,7 @@ export function createOrigamiHeroMaterial(baseColorTex, config, bboxMin = DEFAUL
     roughness: 0.92,
     metalness: 0.0,
   });
-  mat.customProgramCacheKey = () => 'playwall-throw-origami-hero-v2';
+  mat.customProgramCacheKey = () => 'playwall-throw-origami-hero-v3';
 
   mat.onBeforeCompile = sh => {
     for (const k of Object.keys(uniforms)) sh.uniforms[k] = uniforms[k];
