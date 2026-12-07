@@ -11,13 +11,12 @@
 //   chute -> marbles count as they shoot out and spill over Quest furniture & the real floor.
 
 import {
-  Group, Mesh, SphereGeometry, MeshBasicMaterial,
+  Group,
   CanvasTexture, SRGBColorSpace, Vector2, Vector3, Quaternion, Matrix4, Raycaster, Box3,
   DepthOccludable, DepthSensingSystem, SceneUnderstandingSystem, XRMesh,
-  PokeInteractable, Pressed,
 } from '@iwsdk/core';
 import { createFx, disposeTree, clamp01, animateSpillIn } from '../kit.js';
-import { LEVELS, PALETTES, MARBLE_COLORS, getLevel } from './levels.js';
+import { LEVELS, PALETTES, getLevel } from './levels.js';
 import { SandField, CARVE_R_U } from './sand-field.js';
 import { MarbleSim } from './physics.js';
 import { createSandProps } from './props.js';
@@ -87,8 +86,7 @@ export default {
     let levelIndex = 0;
     let currentPalette = PALETTES[0];
     let rockScrapeCd = 0;
-    let resetCd = 0;
-    let navCd = 0;
+    let stuckT = 0; // seconds the level has been impossible to finish
     let furnTimer = 0;
     let hasCarvedOnce = false;
 
@@ -183,31 +181,6 @@ export default {
     // Move dynamic 3D marbles, sand clumps, and dust puffs into the optional DepthOccludable container
     occludedGroup.add(props.marbleMesh, props.crumbMesh, props.dustMesh);
 
-    // IWSDK PokeInteractable proxies for physical Reset & Prev/Next level buttons
-    let resetEntity = null;
-    let prevEntity = null;
-    let nextEntity = null;
-    let resetWasPressed = false;
-    let prevWasPressed = false;
-    let nextWasPressed = false;
-    const invisibleMat = new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
-    if (world && freeEntity) {
-      const resetProxy = new Mesh(new SphereGeometry(0.044, 12, 10), invisibleMat);
-      resetProxy.position.copy(props.resetPos);
-      resetEntity = world.createTransformEntity(resetProxy, { parent: freeEntity })
-        .addComponent(PokeInteractable);
-
-      const prevProxy = new Mesh(new SphereGeometry(0.032, 10, 8), invisibleMat);
-      prevProxy.position.copy(props.prevPos);
-      prevEntity = world.createTransformEntity(prevProxy, { parent: freeEntity })
-        .addComponent(PokeInteractable);
-
-      const nextProxy = new Mesh(new SphereGeometry(0.032, 10, 8), invisibleMat);
-      nextProxy.position.copy(props.nextPos);
-      nextEntity = world.createTransformEntity(nextProxy, { parent: freeEntity })
-        .addComponent(PokeInteractable);
-    }
-
     function loadLevel(idx) {
       levelIndex = Math.max(0, Math.floor(idx));
       const lvl = getLevel(levelIndex);
@@ -216,33 +189,24 @@ export default {
       sim.loadLevel(lvl);
       props.buildLevelProps(lvl, currentPalette);
       props.updateHud(0, lvl.quota, levelIndex, LEVELS.length, currentPalette.accent);
-      props.setResetStuck(false);
+      stuckT = 0;
       props.setHintVisible(levelIndex === 0 && !hasCarvedOnce);
     }
 
-    function triggerReset() {
-      if (resetCd > 0) return;
-      resetCd = 0.55;
-      props.triggerResetVisual();
-      audio.resetClick();
-      arFx.burst(tmpPos.copy(props.resetPos).setZ(props.resetPos.z + 0.025), {
-        n: 12, colors: [0xff6b4a, 0xffffff, 0xffd43b], tex: 'star', speed: 0.34, grav: 0.5, life: 0.45, size: 0.012,
-      });
+    // No buttons (Kas 2026-12-07): a mistake can always be dug around, so the only dead end is
+    // losing too many marbles (e.g. into a void pit). Then the sand smooths itself over and the
+    // level quietly starts again.
+    function autoRestart() {
+      audio.smoothOver();
+      const n = 14;
+      for (let i = 0; i < n; i++) {
+        const x = (Math.random() - 0.5) * layout.boardW * 0.9;
+        const y = layout.boardCenterY + (Math.random() - 0.5) * layout.boardH * 0.9;
+        arFx.burst(tmpPos.set(x, y, 0.03), {
+          n: 3, colors: [currentPalette.crumb, currentPalette.dust], tex: 'dot', speed: 0.12, up: 0.3, grav: 0.4, life: 0.6, size: 0.012,
+        });
+      }
       loadLevel(levelIndex);
-    }
-
-    function triggerNav(dir) {
-      if (navCd > 0) return;
-      const target = Math.max(0, levelIndex + dir);
-      if (target === levelIndex) return;
-      navCd = 0.35;
-      props.triggerNavVisual(dir);
-      audio.navClick(dir);
-      const pos = dir < 0 ? props.prevPos : props.nextPos;
-      arFx.burst(tmpPos.copy(pos).setZ(pos.z + 0.018), {
-        n: 8, colors: [currentPalette.accent, 0xffffff], tex: 'star', speed: 0.28, grav: 0.35, life: 0.36, size: 0.010,
-      });
-      loadLevel(target);
     }
 
     // ---- 3. Quest-Scanned Furniture Reader (IWSDK SceneUnderstandingSystem) ----
@@ -304,11 +268,8 @@ export default {
       if (rect.width <= 0 || rect.height <= 0) return null;
       ndc.set(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1);
       raycaster.setFromCamera(ndc, world.camera);
-      // First check physical Reset and Prev/Next level buttons
-      if (raycaster.intersectObject(props.resetCap, false).length > 0) return { action: 'reset' };
-      if (raycaster.intersectObject(props.prevCap, false).length > 0) return { action: 'prev' };
-      if (raycaster.intersectObject(props.nextCap, false).length > 0) return { action: 'next' };
-      // Next check unified sand plane and map hit point cleanly into playable (u, v)
+      // Map the sand plane hit point into playable (u, v)
+      // Check unified sand plane and map hit point cleanly into playable (u, v)
       const hits = raycaster.intersectObject(props.sandPlane, false);
       if (!hits.length) return null;
       const local = tmpPos.copy(hits[0].point).applyMatrix4(toWall);
@@ -322,9 +283,6 @@ export default {
       if (ev.button !== 0) return;
       const hit = raycastPointer(ev);
       if (!hit) return;
-      if (hit.action === 'reset') { triggerReset(); return; }
-      if (hit.action === 'prev') { triggerNav(-1); return; }
-      if (hit.action === 'next') { triggerNav(1); return; }
       pointer.down = true;
       pointer.over = true;
       pointer.u = hit.u; pointer.v = hit.v;
@@ -444,7 +402,7 @@ export default {
     loadLevel(0);
     refreshFurniture();
     if (origin) {
-      animateSpillIn([props.enclosure, props.chuteGroup, props.hudRoot, props.resetGroup], origin, {
+      animateSpillIn([props.enclosure, props.chuteGroup, props.hudRoot], origin, {
         dur: 0.46, stagger: 0.045, arc: 0.10,
       });
     }
@@ -463,8 +421,6 @@ export default {
       layout.floorY = floorY;
       sim.setLayout(layout);
       props.syncHudPos();
-      if (prevEntity?.object3D) prevEntity.object3D.position.copy(props.prevPos);
-      if (nextEntity?.object3D) nextEntity.object3D.position.copy(props.nextPos);
       refreshFurniture();
       return true;
     }
@@ -486,9 +442,8 @@ export default {
       props.updateHud(sim.collected, sim.quota, levelIndex, LEVELS.length, currentPalette.accent);
       sim.phase = 'grace';
       sim.phaseT = 0;
-      const p = props.resetPos;
       audio.winFanfare();
-      arFx.confetti(tmpPos.set(0, p.y + 0.06, 0.2), 42);
+      arFx.confetti(tmpPos.set(0, layout.boardCenterY - layout.boardH * 0.5, 0.2), 42);
     }
 
     // Dev probe for quick IWER / browser inspection
@@ -504,29 +459,35 @@ export default {
           return res;
         },
         loadLevel: i => loadLevel(i),
-        nextLevel: () => triggerNav(1),
-        prevLevel: () => triggerNav(-1),
-        reset: () => triggerReset(),
+        nextLevel: () => loadLevel(levelIndex + 1),
+        prevLevel: () => loadLevel(Math.max(0, levelIndex - 1)),
+        reset: () => loadLevel(levelIndex),
         forceWin: () => triggerForceWin(),
+        // Dig the level's stored solution path (the same one the unit tests play)
+        solve: () => {
+          for (const path of getLevel(levelIndex).paths || []) {
+            for (let k = 0; k < path.length - 1; k++) sandField.carveCapsule(path[k][0], path[k][1], path[k + 1][0], path[k + 1][1], CARVE_R_U);
+          }
+          sim.markCarved();
+          hasCarvedOnce = true;
+          props.setHintVisible(false);
+          sandField.flushTexture();
+        },
+        sim,
       };
     }
 
     return {
       state,
       loadLevel: i => loadLevel(i),
-      reset: () => triggerReset(),
+      reset: () => loadLevel(levelIndex),
       forceWin: () => triggerForceWin(),
       sandPlane: props.sandPlane,
-      resetCap: props.resetCap,
-      prevCap: props.prevCap,
-      nextCap: props.nextCap,
       update(dt, time, touches, hands) {
         const clampedDt = Math.min(dt, 0.05);
         syncFrame();
 
         rockScrapeCd = Math.max(0, rockScrapeCd - clampedDt);
-        resetCd = Math.max(0, resetCd - clampedDt);
-        navCd = Math.max(0, navCd - clampedDt);
         furnTimer += clampedDt;
         if (furnTimer >= 0.65) {
           furnTimer = 0;
@@ -534,23 +495,6 @@ export default {
         }
 
         frameCarveSpeed = pointer.down ? pointer.speed : 0;
-
-        // 1. Check IWSDK PokeInteractable Reset & Prev/Next Level buttons
-        if (resetEntity) {
-          const pressed = resetEntity.hasComponent(Pressed);
-          if (pressed && !resetWasPressed) triggerReset();
-          resetWasPressed = pressed;
-        }
-        if (prevEntity) {
-          const pressed = prevEntity.hasComponent(Pressed);
-          if (pressed && !prevWasPressed) triggerNav(-1);
-          prevWasPressed = pressed;
-        }
-        if (nextEntity) {
-          const pressed = nextEntity.hasComponent(Pressed);
-          if (pressed && !nextWasPressed) triggerNav(1);
-          nextWasPressed = pressed;
-        }
 
         // 2. Bare-hand ONLY input (ignore controllers completely; no laser/ray carving!)
         const bareLeft = hands.find(h => h.id === 'left' && h.hand);
@@ -590,15 +534,6 @@ export default {
             bp.vx = bp.vy = bp.vz = bp.speed = 0;
           }
           prevBatPos[side] = prevB ? (prevB.x = px, prevB.y = py, prevB.z = pz, prevB) : { x: px, y: py, z: pz };
-
-          // Direct bare-hand poke on physical Reset and Prev/Next level buttons
-          if (Math.hypot(tip.x - props.resetPos.x, tip.y - props.resetPos.y, tip.d - props.resetPos.z) < 0.048) {
-            triggerReset();
-          } else if (Math.hypot(tip.x - props.prevPos.x, tip.y - props.prevPos.y, tip.d - props.prevPos.z) < 0.036) {
-            triggerNav(-1);
-          } else if (Math.hypot(tip.x - props.nextPos.x, tip.y - props.nextPos.y, tip.d - props.nextPos.z) < 0.036) {
-            triggerNav(1);
-          }
 
           // Surface proximity cursor (< 20 cm) & generous ±8 cm active carving depth band
           const distZ = Math.abs(tip.d - SAND_Z);
@@ -644,8 +579,9 @@ export default {
         const batSlice = activeBatCount === 2 ? handBatPoints : (activeBatCount === 1 ? [handBatPoints[0]] : null);
         sim.step(clampedDt, batSlice);
 
-        // Sync stuck-level rescue glow onto physical Reset button
-        props.setResetStuck(sim.isStuck);
+        // Level can't be finished any more: restart it on its own after a short beat
+        stuckT = sim.isStuck ? stuckT + clampedDt : 0;
+        if (stuckT >= 2.5) autoRestart();
 
         // 6. Update InstancedMesh marbles, sand crumbs, grounded shadows, & particles
         props.update(clampedDt, time);
@@ -671,10 +607,6 @@ export default {
         audio.dispose();
         props.dispose();
         sandField.dispose();
-        invisibleMat.dispose();
-        if (resetEntity) { resetEntity.dispose(); resetEntity = null; }
-        if (prevEntity) { prevEntity.dispose(); prevEntity = null; }
-        if (nextEntity) { nextEntity.dispose(); nextEntity = null; }
         if (occludedEntity) { occludedEntity.dispose(); occludedEntity = null; }
         if (freeEntity) { freeEntity.dispose(); }
         disposeTree(free);

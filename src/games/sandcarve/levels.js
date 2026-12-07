@@ -1,4 +1,4 @@
-// Sand Carve: 8 curated zero-text levels with rotating strata palettes.
+// Sand Carve: 20 curated zero-text levels with rotating strata palettes, then endless ones.
 // All coordinates are normalized board coordinates:
 //   u in [0, 1] (left -> right)
 //   v in [0, 1] (top  -> bottom; chute exit sits centered at u = 0.50, v = 0.97)
@@ -35,162 +35,130 @@ export const PALETTES = [
   { name: 'Grand Strata', stops: ['#edd39c', '#58b3b0', '#cf6e4e', '#7484a6', '#e2b270'], crumb: 0xd1945c, dust: 0xe8d9bc, accent: 0xffb74d },
 ];
 
+// 20 hand-made levels (Kas 2026-12-07: "quite easy and straightforward, so any child can do it").
+// One new idea at a time, never more than one new thing per level, quotas well under the marbles
+// available. `paths` is one way to finish each level (polylines of [u, v]); the unit tests carve
+// them and play every level to the end, so every level is proven finishable.
+// Order: 1-5 just dig · 6-7 sleeping marbles · 8-10 rocks · 11-12 spinning wheel ·
+//        13-15 bonus gates · 16-17 holes to avoid · 18-20 a bit of everything.
+const L = (id, palette, quota, parts, paths) => ({
+  id, palette, quota,
+  spawns: parts.spawns || [], pockets: parts.pockets || [], rocks: parts.rocks || [],
+  pinwheels: parts.pinwheels || [], gates: parts.gates || [], voids: parts.voids || [],
+  paths,
+});
+const DOWN = [[0.50, 0.13], [0.50, 0.97]];
+
 export const LEVELS = [
-  // Level 1: Pure joyful carve — 10 bright marbles straight into the bottom chute.
-  {
-    id: 1,
-    palette: 0,
-    quota: 8,
-    spawns: [{ u: 0.30, v: 0.14, count: 10, r: 0.115 }],
-    pockets: [],
-    rocks: [],
-    pinwheels: [],
-    gates: [],
-    voids: [],
-  },
+  // 1-5: just dig a path to the chute
+  L(1, 0, 5, { spawns: [{ u: 0.50, v: 0.14, count: 8, r: 0.11 }] }, [DOWN]),
+  L(2, 1, 5, { spawns: [{ u: 0.30, v: 0.14, count: 8, r: 0.11 }] },
+    [[[0.30, 0.14], [0.30, 0.30], [0.50, 0.75], [0.50, 0.97]]]),
+  L(3, 2, 6, { spawns: [{ u: 0.72, v: 0.14, count: 9, r: 0.11 }] },
+    [[[0.72, 0.14], [0.72, 0.32], [0.42, 0.62], [0.50, 0.97]]]),
+  L(4, 3, 8, { spawns: [{ u: 0.24, v: 0.14, count: 6, r: 0.10 }, { u: 0.76, v: 0.14, count: 6, r: 0.10 }] },
+    [[[0.24, 0.14], [0.24, 0.30], [0.50, 0.62], [0.50, 0.97]], [[0.76, 0.14], [0.76, 0.30], [0.50, 0.62]]]),
+  L(5, 4, 7, { spawns: [{ u: 0.22, v: 0.13, count: 10, r: 0.11 }] },
+    [[[0.22, 0.13], [0.22, 0.30], [0.72, 0.52], [0.40, 0.78], [0.50, 0.97]]]),
 
-  // Level 2: Sleeping Pockets — wake two gray pockets along a curvy path.
-  {
-    id: 2,
-    palette: 1,
-    quota: 14,
-    spawns: [{ u: 0.28, v: 0.13, count: 6, r: 0.095 }],
-    pockets: [
-      { u: 0.68, v: 0.40, count: 6, r: 0.095 },
-      { u: 0.32, v: 0.67, count: 6, r: 0.095 },
-    ],
-    rocks: [],
-    pinwheels: [],
-    gates: [],
-    voids: [],
-  },
+  // 6-7: sleeping grey marbles wake up when a marble touches them
+  L(6, 5, 9, { spawns: [{ u: 0.50, v: 0.13, count: 6, r: 0.10 }], pockets: [{ u: 0.50, v: 0.50, count: 6, r: 0.095 }] },
+    [DOWN]),
+  L(7, 6, 10, { spawns: [{ u: 0.28, v: 0.13, count: 6, r: 0.10 }], pockets: [{ u: 0.70, v: 0.50, count: 7, r: 0.095 }] },
+    [[[0.28, 0.13], [0.28, 0.28], [0.70, 0.50], [0.52, 0.76], [0.50, 0.97]]]),
 
-  // Level 3: Indestructible Rock Barriers — smooth S-curve zigzag around metallic ledges.
-  {
-    id: 3,
-    palette: 2,
-    quota: 13,
+  // 8-10: rocks can't be dug, so dig around them
+  L(8, 7, 6, { spawns: [{ u: 0.50, v: 0.13, count: 10, r: 0.11 }], rocks: [{ u0: 0.28, v0: 0.48, u1: 0.68, v1: 0.48, r: 0.034 }] },
+    [[[0.50, 0.13], [0.50, 0.30], [0.84, 0.42], [0.84, 0.58], [0.50, 0.82], [0.50, 0.97]]]),
+  L(9, 0, 10, {
+    spawns: [{ u: 0.25, v: 0.13, count: 8, r: 0.105 }],
+    pockets: [{ u: 0.76, v: 0.56, count: 6, r: 0.092 }],
+    rocks: [{ u0: 0.06, v0: 0.40, u1: 0.56, v1: 0.46, r: 0.034 }],
+  }, [[[0.25, 0.13], [0.25, 0.24], [0.76, 0.38], [0.76, 0.56], [0.50, 0.80], [0.50, 0.97]]]),
+  L(10, 1, 11, {
     spawns: [{ u: 0.25, v: 0.13, count: 10, r: 0.11 }],
-    pockets: [
-      { u: 0.74, v: 0.50, count: 6, r: 0.095 },
-    ],
+    pockets: [{ u: 0.74, v: 0.50, count: 6, r: 0.095 }],
     rocks: [
       { u0: 0.06, v0: 0.34, u1: 0.60, v1: 0.39, r: 0.036 },
       { u0: 0.40, v0: 0.68, u1: 0.94, v1: 0.63, r: 0.036 },
     ],
-    pinwheels: [],
-    gates: [],
-    voids: [],
-  },
+  }, [[[0.25, 0.13], [0.25, 0.22], [0.78, 0.30], [0.78, 0.52], [0.24, 0.66], [0.30, 0.82], [0.50, 0.97]]]),
 
-  // Level 4: Spinning Pinwheel Bumper — rotating glowing paddle wheel flicks marbles across a rock divider.
-  {
-    id: 4,
-    palette: 3,
-    quota: 13,
+  // 11-12: a spinning wheel flicks marbles about
+  L(11, 2, 6, { spawns: [{ u: 0.50, v: 0.13, count: 10, r: 0.11 }], pinwheels: [{ u: 0.50, v: 0.52, radius: 0.12, speed: 2.0, blades: 4 }] },
+    [DOWN]),
+  L(12, 3, 11, {
     spawns: [{ u: 0.50, v: 0.13, count: 10, r: 0.11 }],
-    pockets: [
-      { u: 0.24, v: 0.66, count: 6, r: 0.095 },
-    ],
+    pockets: [{ u: 0.50, v: 0.78, count: 6, r: 0.09 }],
     rocks: [
       { u0: 0.64, v0: 0.36, u1: 0.94, v1: 0.42, r: 0.034 },
       { u0: 0.06, v0: 0.40, u1: 0.32, v1: 0.46, r: 0.034 },
     ],
-    pinwheels: [
-      { u: 0.50, v: 0.53, radius: 0.135, speed: 2.3, blades: 4 },
-    ],
-    gates: [],
-    voids: [],
-  },
+    pinwheels: [{ u: 0.50, v: 0.50, radius: 0.13, speed: 2.2, blades: 4 }],
+  }, [DOWN]),
 
-  // Level 5: Multiplier Gates — glowing neon x2 and +5 arches for a huge overflowing AR cascade.
-  {
-    id: 5,
-    palette: 4,
-    quota: 18,
+  // 13-15: bonus gates make more marbles
+  L(13, 4, 10, {
     spawns: [{ u: 0.50, v: 0.13, count: 8, r: 0.105 }],
-    pockets: [],
+    gates: [{ u: 0.50, v: 0.55, width: 0.26, mode: 'add', value: 5, label: '+5', color: 0xff4081 }],
+  }, [DOWN]),
+  L(14, 5, 11, {
+    spawns: [{ u: 0.50, v: 0.13, count: 7, r: 0.10 }],
+    gates: [{ u: 0.50, v: 0.50, width: 0.26, mode: 'mul', value: 2, label: 'x2', color: 0x00e5ff }],
+  }, [DOWN]),
+  L(15, 6, 16, {
+    spawns: [{ u: 0.50, v: 0.13, count: 8, r: 0.105 }],
     rocks: [
       { u0: 0.08, v0: 0.38, u1: 0.30, v1: 0.43, r: 0.032 },
       { u0: 0.70, v0: 0.38, u1: 0.92, v1: 0.43, r: 0.032 },
     ],
-    pinwheels: [],
     gates: [
       { u: 0.50, v: 0.42, width: 0.24, mode: 'mul', value: 2, label: 'x2', color: 0x00e5ff },
       { u: 0.50, v: 0.71, width: 0.24, mode: 'add', value: 5, label: '+5', color: 0xff4081 },
     ],
-    voids: [],
-  },
+  }, [DOWN]),
 
-  // Level 6: Void Pit & Twin Pockets — curve tunnels cleanly around a dark swirling hazard pit.
-  {
-    id: 6,
-    palette: 5,
-    quota: 15,
+  // 16-17: swirling holes swallow marbles, so dig around them
+  L(16, 7, 7, { spawns: [{ u: 0.30, v: 0.13, count: 10, r: 0.11 }], voids: [{ u: 0.76, v: 0.50, r: 0.08 }] },
+    [[[0.30, 0.13], [0.30, 0.55], [0.50, 0.80], [0.50, 0.97]]]),
+  L(17, 0, 6, { spawns: [{ u: 0.50, v: 0.13, count: 10, r: 0.11 }], voids: [{ u: 0.50, v: 0.52, r: 0.07 }] },
+    [[[0.50, 0.13], [0.50, 0.20], [0.20, 0.30], [0.20, 0.80], [0.50, 0.95], [0.50, 0.97]]]),
+
+  // 18-20: a bit of everything
+  L(18, 1, 13, {
     spawns: [{ u: 0.50, v: 0.13, count: 10, r: 0.11 }],
-    pockets: [
-      { u: 0.22, v: 0.46, count: 6, r: 0.092 },
-      { u: 0.78, v: 0.46, count: 6, r: 0.092 },
-    ],
+    pockets: [{ u: 0.22, v: 0.46, count: 6, r: 0.092 }, { u: 0.78, v: 0.46, count: 6, r: 0.092 }],
+    rocks: [{ u0: 0.38, v0: 0.32, u1: 0.62, v1: 0.32, r: 0.030 }],
+    voids: [{ u: 0.50, v: 0.58, r: 0.085 }],
+  }, [
+    [[0.50, 0.13], [0.50, 0.24], [0.22, 0.30], [0.22, 0.46], [0.24, 0.70], [0.50, 0.86], [0.50, 0.97]],
+    [[0.50, 0.24], [0.78, 0.30], [0.78, 0.46], [0.76, 0.70], [0.50, 0.86]],
+  ]),
+  L(19, 2, 16, {
+    spawns: [{ u: 0.30, v: 0.12, count: 8, r: 0.105 }],
+    pockets: [{ u: 0.30, v: 0.30, count: 6, r: 0.09 }],
     rocks: [
-      { u0: 0.38, v0: 0.32, u1: 0.62, v1: 0.32, r: 0.030 },
+      { u0: 0.06, v0: 0.44, u1: 0.40, v1: 0.48, r: 0.032 },
+      { u0: 0.70, v0: 0.76, u1: 0.94, v1: 0.70, r: 0.032 },
     ],
-    pinwheels: [],
-    gates: [],
-    voids: [
-      { u: 0.50, v: 0.58, r: 0.088 },
-    ],
-  },
-
-  // Level 7: Pinwheel + Multiplier + Void Combo.
-  {
-    id: 7,
-    palette: 6,
-    quota: 20,
-    spawns: [{ u: 0.26, v: 0.13, count: 8, r: 0.105 }],
-    pockets: [
-      { u: 0.76, v: 0.28, count: 6, r: 0.092 },
-    ],
-    rocks: [
-      { u0: 0.06, v0: 0.40, u1: 0.38, v1: 0.46, r: 0.032 },
-      { u0: 0.66, v0: 0.74, u1: 0.94, v1: 0.68, r: 0.032 },
-    ],
-    pinwheels: [
-      { u: 0.56, v: 0.48, radius: 0.125, speed: -2.4, blades: 4 },
-    ],
-    gates: [
-      { u: 0.32, v: 0.70, width: 0.24, mode: 'add', value: 5, label: '+5', color: 0xffd43b },
-    ],
-    voids: [
-      { u: 0.76, v: 0.56, r: 0.078 },
-    ],
-  },
-
-  // Level 8: Grand Prism Finale — twin pinwheels, x2 gate, twin pockets, and side voids!
-  {
-    id: 8,
-    palette: 7,
-    quota: 26,
+    pinwheels: [{ u: 0.62, v: 0.54, radius: 0.11, speed: -2.2, blades: 4 }],
+    gates: [{ u: 0.50, v: 0.80, width: 0.26, mode: 'add', value: 5, label: '+5', color: 0xffd43b }],
+    voids: [{ u: 0.88, v: 0.58, r: 0.06 }],
+  }, [[[0.30, 0.12], [0.30, 0.36], [0.56, 0.44], [0.62, 0.54], [0.50, 0.80], [0.50, 0.97]]]),
+  L(20, 3, 20, {
     spawns: [{ u: 0.50, v: 0.12, count: 10, r: 0.11 }],
-    pockets: [
-      { u: 0.22, v: 0.34, count: 6, r: 0.09 },
-      { u: 0.78, v: 0.34, count: 6, r: 0.09 },
-    ],
-    rocks: [
-      { u0: 0.40, v0: 0.28, u1: 0.60, v1: 0.28, r: 0.028 },
-    ],
+    pockets: [{ u: 0.22, v: 0.34, count: 6, r: 0.09 }, { u: 0.78, v: 0.34, count: 6, r: 0.09 }],
+    rocks: [{ u0: 0.40, v0: 0.28, u1: 0.60, v1: 0.28, r: 0.028 }],
     pinwheels: [
-      { u: 0.30, v: 0.56, radius: 0.115, speed: 2.3, blades: 4 },
-      { u: 0.70, v: 0.56, radius: 0.115, speed: -2.3, blades: 4 },
+      { u: 0.30, v: 0.56, radius: 0.11, speed: 2.2, blades: 4 },
+      { u: 0.70, v: 0.56, radius: 0.11, speed: -2.2, blades: 4 },
     ],
-    gates: [
-      { u: 0.50, v: 0.74, width: 0.26, mode: 'mul', value: 2, label: 'x2', color: 0x00e5ff },
-    ],
-    voids: [
-      { u: 0.14, v: 0.74, r: 0.068 },
-      { u: 0.86, v: 0.74, r: 0.068 },
-    ],
-  },
+    gates: [{ u: 0.50, v: 0.76, width: 0.26, mode: 'mul', value: 2, label: 'x2', color: 0x00e5ff }],
+    voids: [{ u: 0.12, v: 0.78, r: 0.06 }, { u: 0.88, v: 0.78, r: 0.06 }],
+  }, [
+    [[0.50, 0.12], [0.50, 0.20], [0.22, 0.26], [0.22, 0.34], [0.30, 0.56], [0.50, 0.70], [0.50, 0.97]],
+    [[0.50, 0.20], [0.78, 0.26], [0.78, 0.34], [0.70, 0.56], [0.50, 0.70]],
+  ]),
 ];
 
 // Deterministic fast PRNG (Mulberry32) so endless levels stay identical on Reset
@@ -205,7 +173,7 @@ function seededRng(seed) {
   };
 }
 
-// Guaranteed-solvable procedural stage generator for Level 9, 10, 11, ...
+// Procedural stage generator for Level 21, 22, 23, ...
 export function generateEndlessLevel(levelIdx) {
   const n = Math.max(LEVELS.length, Math.floor(levelIdx));
   const rng = seededRng(n + 17);
@@ -320,7 +288,7 @@ export function generateEndlessLevel(levelIdx) {
   };
 }
 
-// Unified level lookup: 0..7 return handcrafted levels; 8+ synthesize deterministic Endless levels.
+// Unified level lookup: 0..19 return handcrafted levels; 20+ synthesize deterministic Endless levels.
 export function getLevel(index) {
   const safe = Math.max(0, Math.floor(index));
   if (safe < LEVELS.length) return LEVELS[safe];
