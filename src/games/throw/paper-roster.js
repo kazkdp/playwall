@@ -14,7 +14,14 @@ export const SPECIES = [
   'plane', 'butterfly', 'crane', 'manta', 'bat',
   'dragonfly', 'jellyfish', 'pterodactyl', 'shuriken',
 ];
-export const ALL_MESH_KEYS = [...SPECIES, 'dragonHead', 'dragonSeg'];
+export const HERO_SPECIES = ['dragon', 'koi', 'phoenix'];
+export const isHero = kind => kind === 'dragon' || kind === 'koi' || kind === 'phoenix';
+export const ALL_MESH_KEYS = [
+  ...SPECIES,
+  'dragonHead', 'dragonSeg',
+  'koiHead', 'koiSeg',
+  'phoenixHead', 'phoenixSeg',
+];
 
 // Pattern ID per mesh key (drives matching 3D shader & 2D watercolour patterns)
 export const SPECIES_PAT_ID = {
@@ -30,6 +37,12 @@ export const SPECIES_PAT_ID = {
   dragonHead: 9,
   dragonSeg: 9,
   dragon: 9,
+  koiHead: 10,
+  koiSeg: 10,
+  koi: 10,
+  phoenixHead: 11,
+  phoenixSeg: 11,
+  phoenix: 11,
 };
 
 // Vibrant random paint ball palette for Throw!
@@ -67,6 +80,8 @@ const CAPACITY = {
   plane: 32, butterfly: 32, crane: 24, manta: 16, bat: 24,
   dragonfly: 24, jellyfish: 20, pterodactyl: 16, shuriken: 24,
   dragonHead: 4, dragonSeg: 96,
+  koiHead: 4, koiSeg: 96,
+  phoenixHead: 4, phoenixSeg: 96,
 };
 const MAX_SHADOWS = 140;
 
@@ -74,7 +89,7 @@ const MAX_SHADOWS = 140;
 export const BASE_RADIUS = {
   plane: 0.11, butterfly: 0.10, crane: 0.125, manta: 0.145, bat: 0.13,
   dragonfly: 0.12, jellyfish: 0.115, pterodactyl: 0.15, shuriken: 0.095,
-  dragon: 0.14,
+  dragon: 0.14, koi: 0.14, phoenix: 0.145,
 };
 
 // ---- geometry helpers ----
@@ -420,6 +435,90 @@ function makeDragonSegGeo() {
   return buildSheet(tris);
 }
 
+function makeKoiHeadGeo() {
+  const tris = [];
+  const Nose = pt(0, 0.006, -0.118, 0.96);
+  const Brow = pt(0, 0.036, -0.044, 0.92);
+  const Crown = pt(0, 0.042, 0.026, 0.86);
+  const Lip = pt(0, -0.024, -0.092, 0.85);
+  const Chin = pt(0, -0.022, 0.024, 0.08);
+  const CheekF = pt(0.034, 0.006, -0.072, 0.55);
+  const Gill = pt(0.056, 0.014, 0.008, 0.88);
+  const GillBack = pt(0.046, -0.014, 0.040, 0.62);
+  const BarbBase = pt(0.026, -0.014, -0.078, 0.25);
+  const BarbTip = pt(0.074, -0.034, -0.026, 1.0);
+  const BarbIn = pt(0.034, -0.020, -0.034, 0.22);
+  addSym(tris, [
+    [Nose, Brow, CheekF], [CheekF, Brow, Gill], [Brow, Crown, Gill],
+    [Nose, CheekF, Lip], [Lip, CheekF, Chin], [CheekF, Gill, GillBack],
+    [CheekF, GillBack, Chin],
+    [BarbBase, BarbTip, BarbIn],
+  ]);
+  return buildSheet(tris);
+}
+
+function makeKoiSegGeo() {
+  const tris = [];
+  const FrontTop = pt(0, 0.034, -0.034, 0.78);
+  const BackTop = pt(0, 0.036, 0.032, 0.84);
+  const DorsalPeak = pt(0, 0.068, 0.018, 1.0);
+  const SideFront = pt(0.042, 0.004, -0.020, 0.42);
+  const SideBack = pt(0.044, -0.006, 0.036, 0.62);
+  const Belly = pt(0.022, -0.028, 0.008, 0.0);
+  // Sweeping origami pectoral / ventral fin pleats
+  const FinRoot = pt(0.038, -0.002, -0.006, 0.20, 0.14, 1, 0, 1);
+  const FinTip = pt(0.104, -0.018, 0.046, 1.0, 0.44, 1, 0.15, 1);
+  const FinBack = pt(0.068, -0.020, 0.054, 0.85, 0.36, 1, 0.22, 1);
+  addSym(tris, [
+    [FrontTop, BackTop, SideFront], [SideFront, BackTop, SideBack],
+    [SideFront, SideBack, Belly], [FrontTop, DorsalPeak, BackTop],
+    [FinRoot, FinTip, FinBack], [FinRoot, SideBack, FinBack],
+  ]);
+  return buildSheet(tris);
+}
+
+function makePhoenixHeadGeo() {
+  const tris = [];
+  const Beak = pt(0, -0.006, -0.142, 1.0);
+  const Forehead = pt(0, 0.032, -0.056, 0.90);
+  const Crown = pt(0, 0.046, 0.016, 0.85);
+  const Cheek = pt(0.030, 0.008, -0.048, 0.48);
+  const Jaw = pt(0.022, -0.022, -0.026, 0.22);
+  const Throat = pt(0, -0.022, 0.026, 0.0);
+  // Regal twin flame-crest plumes
+  const CrestBase = pt(0.008, 0.038, -0.020, 0.25);
+  const CrestMid = pt(0.022, 0.088, 0.034, 0.85);
+  const CrestTip = pt(0.034, 0.118, 0.096, 1.0);
+  // Sweeping collar wings
+  const CollarRoot = pt(0.024, 0.012, -0.012, 0.24, 0.15, 1, 0, 1);
+  const CollarTip = pt(0.112, 0.034, 0.044, 1.0, 0.50, 1, 0.08, 1);
+  const CollarBack = pt(0.072, -0.012, 0.058, 0.82, 0.42, 1, 0.16, 1);
+  addSym(tris, [
+    [Beak, Forehead, Cheek], [Beak, Cheek, Jaw], [Forehead, Crown, Cheek],
+    [Cheek, Jaw, Throat], [CrestBase, CrestMid, Crown], [CrestMid, CrestTip, Crown],
+    [CollarRoot, CollarTip, CollarBack], [CollarRoot, Cheek, CollarTip],
+  ]);
+  return buildSheet(tris);
+}
+
+function makePhoenixSegGeo() {
+  const tris = [];
+  const SpineF = pt(0, 0.024, -0.038, 0.72);
+  const SpineB = pt(0, 0.026, 0.036, 0.86);
+  const Ridge = pt(0, 0.054, 0.006, 0.96);
+  const Flank = pt(0.030, 0.002, 0.004, 0.22);
+  const Keel = pt(0, -0.020, 0.010, 0.0);
+  // Layered fanning origami tail-feather plumes
+  const PlumeIn = pt(0.024, 0.008, -0.018, 0.25, 0.15, 1, 0, 1);
+  const PlumeTip = pt(0.098, 0.024, 0.034, 1.0, 0.48, 1, 0.10, 1);
+  const PlumeTail = pt(0.056, 0.002, 0.068, 0.92, 0.42, 1, 0.22, 1);
+  addSym(tris, [
+    [SpineF, Ridge, Flank], [Ridge, SpineB, Flank], [Flank, SpineB, Keel],
+    [PlumeIn, PlumeTip, PlumeTail], [PlumeIn, PlumeTail, Flank],
+  ]);
+  return buildSheet(tris);
+}
+
 const GEO_BUILDERS = {
   plane: makePlaneGeo,
   butterfly: makeButterflyGeo,
@@ -432,6 +531,10 @@ const GEO_BUILDERS = {
   shuriken: makeShurikenGeo,
   dragonHead: makeDragonHeadGeo,
   dragonSeg: makeDragonSegGeo,
+  koiHead: makeKoiHeadGeo,
+  koiSeg: makeKoiSegGeo,
+  phoenixHead: makePhoenixHeadGeo,
+  phoenixSeg: makePhoenixSegGeo,
 };
 
 // ---- subtle procedural cardstock paper grain bump map ----
@@ -607,24 +710,37 @@ float origamiPattern(float patId, vec3 p) {
     float center = 1.0 - smoothstep(0.024, 0.028, r);
     float opp = (p.x * p.z > 0.0 ? 1.0 : 0.0) * smoothstep(0.028, 0.033, r);
     return clamp(max(center, opp * 0.9), 0.0, 1.0);
+  } else if (patId < 9.5) {
+    // 9: Long Ribbon Dragon — scale chevrons + contrasting dorsal spine, horns & winglet tips
+    float spine = smoothstep(0.036, 0.044, p.y);
+    float tips = smoothstep(0.050, 0.058, ax);
+    float scales = step(0.64, fract(ax * 24.0 + p.z * 18.0)) * 0.65;
+    return clamp(max(spine, max(tips, scales)), 0.0, 1.0);
+  } else if (patId < 10.5) {
+    // 10: Giant Origami Koi — Nishikigoi stepped calico patches + fin-ray pleats
+    float dorsal = smoothstep(0.034, 0.044, p.y);
+    float finRays = smoothstep(0.045, 0.055, ax) * step(0.50, fract(p.z * 32.0));
+    float calico = step(0.35, sin(p.z * 28.0 + sin(ax * 18.0) * 1.4));
+    return clamp(max(dorsal, max(finRays, calico * 0.85)), 0.0, 1.0);
   }
-  // 9: Long Ribbon Dragon — scale chevrons + contrasting dorsal spine, horns & winglet tips
-  float spine = smoothstep(0.036, 0.044, p.y);
-  float tips = smoothstep(0.050, 0.058, ax);
-  float scales = step(0.64, fract(ax * 24.0 + p.z * 18.0)) * 0.65;
-  return clamp(max(spine, max(tips, scales)), 0.0, 1.0);
+  // 11: Origami Royal Phoenix — solar tail-feather eyespots + sweeping flame-plume chevrons
+  float plumeTips = smoothstep(0.056, 0.068, ax);
+  float eye = (1.0 - smoothstep(0.016, 0.022, length(vec2(ax - 0.032, p.z - 0.012)))) * 0.95;
+  float flame = step(0.58, fract((ax * 1.4 - p.z * 0.8) * 22.0));
+  return clamp(max(plumeTips, max(eye, flame * 0.80)), 0.0, 1.0);
 }
 ` + sh.fragmentShader
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-  // Crisp per-facet origami fold shading + grazing paper-edge catchlight so every crease pops in passthrough
+  // Crisp per-facet origami fold shading + crease-valley ink contrast + grazing paper-edge catchlight
   vec3 _fn = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
   if (!gl_FrontFacing) _fn = -_fn;
   vec3 _vd = normalize(vViewPosition);
   float _key = clamp(dot(_fn, normalize(vec3(0.42, 0.78, 0.46))) * 0.5 + 0.5, 0.0, 1.0);
   float _rim = pow(1.0 - clamp(abs(dot(_fn, _vd)), 0.0, 1.0), 2.2) * 0.14;
-  vec3 _foldShade = mix(vec3(0.55, 0.58, 0.68), vec3(1.06, 1.02, 0.96), smoothstep(0.10, 0.90, _key)) + vec3(_rim);
+  float _creaseInk = mix(0.76, 1.0, smoothstep(0.42, 0.68, diffuseColor.r));
+  vec3 _foldShade = mix(vec3(0.55, 0.58, 0.68), vec3(1.06, 1.02, 0.96), smoothstep(0.10, 0.90, _key)) * _creaseInk + vec3(_rim);
   vec3 _basePaper = diffuseColor.rgb * _foldShade;
   float _sp = vPaint.w;
   float _wetEdge = 0.0;
@@ -881,6 +997,30 @@ export const OUTLINES = {
     creases: [
       [[0.82, 0.24], [0.50, 0.24], [0.14, 0.20], [-0.22, -0.10], [-0.64, -0.34], [-0.92, -0.32]],
       [[0.68, 0.36], [0.54, 0.56]], [[0.34, 0.34], [0.30, 0.48]], [[-0.08, 0.08], [-0.04, 0.24]], [[-0.48, -0.22], [-0.44, -0.08]],
+    ],
+  },
+  koi: {
+    sections: [
+      [[0.82, 0.26], [1.0, 0.14], [0.80, 0.0], [0.56, 0.30], [0.54, 0.08], [0.82, 0.26]],
+      [[0.56, 0.28], [0.24, 0.38], [0.06, 0.20], [0.18, 0.02], [0.52, 0.08], [0.56, 0.28]],
+      [[0.08, 0.18], [-0.22, 0.06], [-0.42, -0.14], [-0.24, -0.28], [0.04, -0.02], [0.08, 0.18]],
+      [[-0.38, -0.12], [-0.72, -0.22], [-1.0, -0.04], [-0.82, -0.28], [-0.96, -0.52], [-0.58, -0.36], [-0.32, -0.24], [-0.38, -0.12]],
+    ],
+    creases: [
+      [[0.86, 0.14], [0.46, 0.18], [0.04, 0.10], [-0.36, -0.18], [-0.78, -0.26]],
+      [[0.46, 0.24], [0.36, 0.48]], [[0.34, 0.06], [0.22, -0.16]], [[-0.14, -0.02], [-0.24, 0.16]],
+    ],
+  },
+  phoenix: {
+    sections: [
+      [[0.84, 0.32], [1.0, 0.22], [0.82, 0.14], [0.64, 0.54], [0.66, 0.26], [0.48, 0.32], [0.56, 0.12], [0.84, 0.32]],
+      [[0.52, 0.28], [0.26, 0.48], [0.04, 0.22], [0.20, 0.02], [0.48, 0.14], [0.52, 0.28]],
+      [[0.08, 0.20], [-0.22, 0.04], [-0.44, -0.16], [-0.24, -0.32], [0.02, -0.04], [0.08, 0.20]],
+      [[-0.38, -0.14], [-0.74, -0.06], [-1.0, -0.18], [-0.76, -0.28], [-0.98, -0.46], [-0.60, -0.38], [-0.32, -0.26], [-0.38, -0.14]],
+    ],
+    creases: [
+      [[0.88, 0.22], [0.50, 0.24], [0.12, 0.16], [-0.26, -0.12], [-0.82, -0.26]],
+      [[0.70, 0.34], [0.56, 0.56]], [[0.32, 0.32], [0.20, 0.52]], [[-0.58, -0.24], [-0.92, -0.18]], [[-0.58, -0.28], [-0.90, -0.42]],
     ],
   },
 };
