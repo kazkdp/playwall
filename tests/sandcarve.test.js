@@ -1,6 +1,6 @@
 // Unit tests for Sand Carve: decoupled 160x200 sand grid, continuous capsule carving,
 // 12-point circle-vs-grid sliding (no snagging), dormant pockets, multiplier gates,
-// void pits, curved 3D chute -> jar -> overflow -> floor dump & Quest furniture bouncing.
+// void pits, curved 3D chute -> counted marbles spilling over the floor & Quest furniture bouncing.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -52,22 +52,22 @@ test('SandField 160x200 grid carves continuous capsules, protects rocks, and onl
   assert.equal(field.cellAtUV(midU, midV), CELL_ROCK);
 });
 
-test('Level 1 curved tunnel glides marbles cleanly into chute, fills jar, tips open, and bounces on real floor', () => {
+function runLevel1(layout) {
   const field = new SandField();
   field.loadLevel(LEVELS[0], PALETTES[0]);
 
-  let jarCatches = 0;
+  let collects = 0;
   let floorBounces = 0;
-  let dumpTriggered = false;
+  let won = false;
   let levelCompleted = false;
 
   const sim = new MarbleSim(field, {
-    onJarCatch: () => { jarCatches++; },
+    onCollect: () => { collects++; },
     onFloorBounce: () => { floorBounces++; },
-    onWinDump: () => { dumpTriggered = true; },
+    onWin: () => { won = true; },
     onLevelComplete: () => { levelCompleted = true; },
   });
-  sim.setLayout({ boardW: 0.65, boardH: 0.8125, boardCenterY: 0.05, floorY: -1.35 });
+  sim.setLayout(layout);
   sim.loadLevel(LEVELS[0]);
 
   // Carve a gentle S-curve from the top marble pocket (0.30, 0.14) down into the bottom chute (0.50, 0.94)
@@ -75,16 +75,30 @@ test('Level 1 curved tunnel glides marbles cleanly into chute, fills jar, tips o
   field.carveCapsule(0.60, 0.45, 0.38, 0.72, CARVE_R_U);
   field.carveCapsule(0.38, 0.72, 0.50, 0.95, CARVE_R_U);
 
-  // Run fixed-timestep simulation until jar catches quota, tips open, dumps on floor, and completes
-  for (let i = 0; i < 650; i++) {
+  // Marbles count as they leave the chute, spill over the floor, then the next level loads
+  let spread = 0;
+  for (let i = 0; i < 900; i++) {
     sim.step(1 / 60);
+    const floorXs = sim.marbles.filter(m => m.active && m.mode === 'floor').map(m => m.x);
+    if (floorXs.length > 1) spread = Math.max(spread, Math.max(...floorXs) - Math.min(...floorXs));
     if (levelCompleted) break;
   }
+  return { collects, floorBounces, won, levelCompleted, spread };
+}
 
-  assert.ok(jarCatches >= LEVELS[0].quota, `expected >= ${LEVELS[0].quota} jar catches, got ${jarCatches}`);
-  assert.equal(dumpTriggered, true, 'end-of-level jar dump should trigger after grace timer');
-  assert.ok(floorBounces > 0, 'dumped marbles should bounce on the real floor (y = 0)');
-  assert.equal(levelCompleted, true, 'level should advance smoothly after floor dump');
+test('Level 1 tunnel: marbles count out of the chute, spill across the real floor, and the next level loads', () => {
+  const r = runLevel1({ boardW: 0.65, boardH: 0.8125, boardCenterY: 0.05, floorY: -1.35 });
+  assert.ok(r.collects >= LEVELS[0].quota, `expected >= ${LEVELS[0].quota} marbles out of the chute, got ${r.collects}`);
+  assert.equal(r.won, true, 'reaching the quota should start the win celebration');
+  assert.ok(r.floorBounces > 0, 'marbles should bounce on the real floor');
+  assert.ok(r.spread > 0.08, `marbles should spread out over the floor (spread ${r.spread.toFixed(3)} m)`);
+  assert.equal(r.levelCompleted, true, 'level should advance after the celebration');
+});
+
+test('Level 1 still advances when the wall sits low (chute exit close to the floor)', () => {
+  // Board bottom only ~0.25 m above the floor: the old jar was pushed out of the marbles' path here
+  const r = runLevel1({ boardW: 0.65, boardH: 0.8125, boardCenterY: -0.6, floorY: -1.25 });
+  assert.equal(r.levelCompleted, true, 'level should advance on a low wall too');
 });
 
 test('Level 2 dormant gray marbles wake into colorful active marbles on contact', () => {
@@ -105,7 +119,7 @@ test('Level 2 dormant gray marbles wake into colorful active marbles on contact'
   assert.ok(woke >= 4, `expected sleeping pocket marbles to wake on contact, got ${woke}`);
 });
 
-test('Level 5 multiplier gates clone marbles and trigger live jar rim overflow onto floor', () => {
+test('Level 5 multiplier gates clone marbles that all count out of the chute', () => {
   const field = new SandField();
   field.loadLevel(LEVELS[4], PALETTES[4]);
   let gateHits = 0;
@@ -118,8 +132,7 @@ test('Level 5 multiplier gates clone marbles and trigger live jar rim overflow o
   for (let i = 0; i < 280; i++) sim.step(1 / 60);
 
   assert.ok(gateHits >= 2, `both multiplier gates should trigger, got ${gateHits}`);
-  assert.ok(sim.collected >= 19, `multiplied cascade should exceed jar visual capacity (got ${sim.collected})`);
-  assert.ok(sim.overflowCount >= 1, `extra marbles beyond jar rim should overflow onto floor (got ${sim.overflowCount})`);
+  assert.ok(sim.collected >= 19, `multiplied cascade should count every clone (got ${sim.collected})`);
 });
 
 test('Level 6 void pit swallows stray marbles cleanly and Quest furniture catches/bounces spilled marbles', () => {

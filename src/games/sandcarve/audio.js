@@ -1,7 +1,7 @@
 // Sand Carve: procedural Web Audio synthesizer (zero audio files, zero network).
 // - Continuous ASMR sand-digging filtered pink/brown noise modulated by fingertip speed.
-// - Climbing pentatonic marimba/kalimba cascade as marbles drop into the floating AR jar.
-// - Rate-limited crisp glass-marble floor clatter (never clips during 40-marble floor dumps).
+// - Climbing pentatonic marimba/kalimba cascade as each marble shoots out of the chute.
+// - Rate-limited crisp glass-marble floor clatter (never clips during big floor spills).
 // - Spatialized via IWSDK PositionalAudio on player.head's AudioListener when available.
 
 import { PositionalAudio, Group } from '@iwsdk/core';
@@ -21,7 +21,7 @@ export function createSandAudio({ parent = null, listener = null } = {}) {
   let sandReady = false;
   let disposed = false;
 
-  // Spatial anchor for jar & floor sounds when IWSDK AudioListener is available
+  // Spatial anchor for chute & floor sounds when IWSDK AudioListener is available
   let spatialAnchor = null;
   let spatialAudio = null;
 
@@ -214,7 +214,7 @@ export function createSandAudio({ parent = null, listener = null } = {}) {
     },
 
     // Climbing pentatonic marimba/kalimba plink with harmonic streak shimmer & quota bloom!
-    jarCatch(pos = null, golden = false, crossedQuota = false) {
+    collect(pos = null, golden = false, crossedQuota = false) {
       const streak = cascadeIdx;
       const idx = Math.min(MARIMBA_SCALE.length - 1, streak);
       cascadeIdx = Math.min(MARIMBA_SCALE.length - 1, streak + 1);
@@ -312,7 +312,7 @@ export function createSandAudio({ parent = null, listener = null } = {}) {
     },
 
     winFanfare() {
-      // Bright sparkling pentatonic victory fanfare + soft jar-dump whoosh
+      // Bright sparkling pentatonic victory fanfare + soft whoosh
       [0, 2, 4, 5, 7, 9].forEach((n, k) => {
         sfx.tone({ type: 'triangle', f: PENTA[n], at: k * 0.07, a: 0.005, d: 0.36, peak: 0.095 });
       });

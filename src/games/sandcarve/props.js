@@ -2,7 +2,7 @@
 // - Seamless wall-integrated PBR kinetic sand (normal + roughness micro-grain maps + feathered
 //   organic dissolve skirt) over textured dark-slate cavern backing (zero boxy inner frame).
 // - Curved 3D translucent glass exit chute (~25 cm into the room) with glowing side rails.
-// - Chunky floating glossy collector jar (squash/jiggle + tip-and-dump pivot) + quota counter.
+// - Marble counter pill + Prev/Next level buttons beside the chute (marbles spill onto the floor).
 // - Rich pseudo-haptic digging feedback: 280 strata-colored 3D falling sand clumps, 96 drifting
 //   sand dust puffs, and delayed rim-crumble emitters that trickle after the finger passes.
 // - Expressive 24x18 single-draw InstancedMesh marbles with procedural swirl-band texture,
@@ -11,7 +11,7 @@
 
 import {
   Group, Mesh, PlaneGeometry, BoxGeometry, SphereGeometry, CylinderGeometry,
-  TorusGeometry, RingGeometry, LatheGeometry, TubeGeometry, DodecahedronGeometry,
+  RingGeometry, TubeGeometry, DodecahedronGeometry,
   BufferGeometry, Float32BufferAttribute, InstancedMesh, InstancedBufferAttribute,
   MeshStandardMaterial, MeshPhysicalMaterial, MeshBasicMaterial, CanvasTexture,
   SRGBColorSpace, DoubleSide, AdditiveBlending, RepeatWrapping, CatmullRomCurve3,
@@ -459,54 +459,12 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
   chuteGroup.add(new Mesh(new TubeGeometry(leftCurve, 18, 0.0032, 8, false), railMat));
   chuteGroup.add(new Mesh(new TubeGeometry(rightCurve, 18, 0.0032, 8, false), railMat));
 
-  // ---- 4. Floating Glossy AR Collector Jar + Quota Counter ----
-  const jarRoot = new Group();
-  jarRoot.position.set(sim.jarX, sim.jarY, sim.jarZ);
-  arGroup.add(jarRoot);
+  // ---- 4. Marble Counter + Level Buttons (right of the chute, same row as Reset) ----
+  const hudRoot = new Group();
+  hudRoot.position.set(sim.hud.x, sim.hud.y, sim.hud.z);
+  arGroup.add(hudRoot);
 
-  const jarPivot = new Group();
-  jarRoot.add(jarPivot);
-
-  const jr = sim.jarR, jh = sim.jarH;
-  const jarProfile = [
-    new Vector2(0.001, -jh * 0.50),
-    new Vector2(jr * 0.80, -jh * 0.50),
-    new Vector2(jr * 0.94, -jh * 0.36),
-    new Vector2(jr * 1.00, 0.0),
-    new Vector2(jr * 0.96, jh * 0.36),
-    new Vector2(jr * 1.05, jh * 0.49),
-    new Vector2(jr * 0.96, jh * 0.50),
-  ];
-  const jarGlassMat = new MeshPhysicalMaterial({
-    color: 0xdaf7ff,
-    roughness: 0.08,
-    metalness: 0.05,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
-    transparent: true,
-    opacity: 0.34,
-    depthWrite: false,
-    side: DoubleSide,
-  });
-  const jarBody = new Mesh(new LatheGeometry(jarProfile, 26), jarGlassMat);
-  jarBody.renderOrder = 8;
-  jarPivot.add(jarBody);
-
-  const jarLipMat = new MeshBasicMaterial({ color: 0xffb74d, toneMapped: false });
-  const jarLip = new Mesh(new TorusGeometry(jr * 1.01, 0.0055, 10, 28), jarLipMat);
-  jarLip.rotation.x = Math.PI * 0.5;
-  jarLip.position.y = jh * 0.49;
-  jarPivot.add(jarLip);
-
-  const jarBaseRing = new Mesh(
-    new TorusGeometry(jr * 0.82, 0.006, 10, 24),
-    new MeshStandardMaterial({ color: 0x263244, roughness: 0.3, metalness: 0.7 }),
-  );
-  jarBaseRing.rotation.x = Math.PI * 0.5;
-  jarBaseRing.position.y = -jh * 0.49;
-  jarPivot.add(jarBaseRing);
-
-  // Floating quota counter canvas above the jar
+  // Counter canvas
   const hudCanvas = document.createElement('canvas');
   hudCanvas.width = 256;
   hudCanvas.height = 96;
@@ -517,10 +475,10 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
     new PlaneGeometry(0.165, 0.062),
     new MeshBasicMaterial({ map: hudTex, transparent: true, depthWrite: false, toneMapped: false }),
   );
-  const hudY = jh * 0.5 + 0.056;
-  hudPlane.position.set(0, hudY, 0.02);
+  const hudY = 0;
+  hudPlane.position.set(0, hudY, 0.006);
   hudPlane.renderOrder = 9;
-  jarRoot.add(hudPlane);
+  hudRoot.add(hudPlane);
 
   // Tactile physical Prev (<) and Next (>) level buttons flanking the floating HUD pill
   const navBezelMat = new MeshStandardMaterial({ color: 0x222d3f, roughness: 0.35, metalness: 0.62 });
@@ -530,7 +488,7 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
 
   function buildNavBtn(offsetX, iconTex) {
     const g = new Group();
-    g.position.set(offsetX, hudY, 0.02);
+    g.position.set(offsetX, hudY, 0.006);
     const bezel = new Mesh(new CylinderGeometry(0.023, 0.026, 0.012, 20), navBezelMat);
     bezel.rotation.x = Math.PI * 0.5;
     g.add(bezel);
@@ -545,14 +503,14 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
     icon.position.z = 0.017;
     icon.renderOrder = 10;
     g.add(icon);
-    jarRoot.add(g);
+    hudRoot.add(g);
     return { group: g, cap, icon, depress: 0 };
   }
 
   const prevBtn = buildNavBtn(-0.114, prevIconTex);
   const nextBtn = buildNavBtn(0.114, nextIconTex);
-  const prevPos = new Vector3(sim.jarX - 0.114, sim.jarY + hudY, sim.jarZ + 0.028);
-  const nextPos = new Vector3(sim.jarX + 0.114, sim.jarY + hudY, sim.jarZ + 0.028);
+  const prevPos = new Vector3(sim.hud.x - 0.114, sim.hud.y + hudY, sim.hud.z + 0.014);
+  const nextPos = new Vector3(sim.hud.x + 0.114, sim.hud.y + hudY, sim.hud.z + 0.014);
 
   let lastHudKey = '';
   function updateHud(collected, quota, levelIdx, totalLevels, accentHex) {
@@ -628,7 +586,6 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
 
   function buildLevelProps(level, palette) {
     clearLevelProps();
-    jarLipMat.color.setHex(palette.accent);
 
     const rockMat = new MeshStandardMaterial({ color: 0x4b586e, roughness: 0.34, metalness: 0.62 });
     const rockRimMat = new MeshStandardMaterial({ color: 0x8da0bc, roughness: 0.25, metalness: 0.78 });
@@ -999,7 +956,7 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
         continue;
       }
 
-      // Elastic squash-and-stretch impulse on wakes, bounces, jar landings, and hand bats
+      // Elastic squash-and-stretch impulse on wakes, bounces, floor bounces, and hand bats
       const sq = m.squash > 0.001 ? Math.sin(m.squash * Math.PI) * 0.14 : 0;
       const baseR = rM * m.scale;
       dummy.position.set(m.x, m.y, m.z);
@@ -1126,13 +1083,6 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
       dustOpacityAttr.needsUpdate = true;
     }
 
-    // 5. Animate floating collector jar squash/jiggle & end-of-level tip/dump!
-    const jig = sim.jarJiggle;
-    const jWave = Math.sin(jig * Math.PI * 2.5) * jig * 0.11;
-    jarPivot.position.y = Math.sin(time * 2.2) * 0.004;
-    jarPivot.scale.set(1 + jWave, 1 - jWave * 1.15, 1 + jWave);
-    jarPivot.rotation.x = sim.jarTilt * 2.35;
-
     // 6. Animate in-board level elements (pinwheels, multiplier gates, void pits)
     for (let i = 0; i < sim.pinwheels.length; i++) {
       if (pinwheelMeshes[i]) pinwheelMeshes[i].rotation.z = -sim.pinwheels[i].angle;
@@ -1252,7 +1202,7 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
     enclosure,
     sandPlane,
     chuteGroup,
-    jarRoot,
+    hudRoot,
     resetGroup,
     resetCap,
     resetPos,
@@ -1273,10 +1223,10 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
     triggerNavVisual,
     setResetStuck,
     setHintVisible,
-    syncJarPos() {
-      jarRoot.position.set(sim.jarX, sim.jarY, sim.jarZ);
-      prevPos.set(sim.jarX - 0.114, sim.jarY + hudY, sim.jarZ + 0.028);
-      nextPos.set(sim.jarX + 0.114, sim.jarY + hudY, sim.jarZ + 0.028);
+    syncHudPos() {
+      hudRoot.position.set(sim.hud.x, sim.hud.y, sim.hud.z);
+      prevPos.set(sim.hud.x - 0.114, sim.hud.y + hudY, sim.hud.z + 0.014);
+      nextPos.set(sim.hud.x + 0.114, sim.hud.y + hudY, sim.hud.z + 0.014);
     },
     update,
     dispose() {
