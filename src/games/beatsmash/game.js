@@ -102,14 +102,14 @@ function instanced(geo, mat, n, parent, order = 0) {
 }
 
 export default {
-  create({ PW, PH, group, head = null, space = null }) {
+  create({ PW, PH, group, head = null, space = null, listener = null }) {
     const root = new Group(); group.add(root);
-    const audio = createBeatAudio();
+    const audio = createBeatAudio({ listener, parent: root });
     const ZERO = new Matrix4().makeScale(0, 0, 0);
     // scratch (no allocations per frame)
     const _m = new Matrix4(), _q = new Quaternion(), _e = new Euler(), _s = new Vector3(), _p = new Vector3(), _v = new Vector3(), _w = new Vector3();
     const _x = new Vector3(), _y = new Vector3(), _z = new Vector3(), _c = new Color(), _c2 = new Color(), _toWall = new Matrix4(), _head = new Vector3();
-    const UP = new Vector3(0, 1, 0);
+    const UP = new Vector3(0, 1, 0), FLAT = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -Math.PI / 2);
 
     // ---------- the wall ----------
     const back = backdrop(PW, PH, (g, w, h) => {
@@ -136,12 +136,25 @@ export default {
     const eye = { x: 0, y: .15, z: 1.3 }, eyeRaw = { x: 0, y: 0, z: 0 }, anchor = { x: 0, y: .15, z: 1.3 };
     const strikes = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, z: 0 })), portals = [0, 1, 2, 3].map(() => ({ x: 0, y: 0, z: 0 }));
     const portalOpen = new Float32Array(4), laneFlash = new Float32Array(4), laneStream = new Float32Array(4);
-    const portalRing = instanced(new TorusGeometry(.075, .009, 6, 32), additive(0xffffff, .9), 4, root, 3);
+    const portalRing = instanced(new TorusGeometry(.075, .009, 6, 32), additive(0xffffff, .9), 8, root, 3);
     const portalDisc = instanced(new PlaneGeometry(.3, .3), additive(0xffffff, .7, textures().glow), 4, root, 3);
     const beam = instanced(new BoxGeometry(1, 1, 1), additive(0xffffff, .12), 4, root, 3);
     const strikeRing = instanced(new TorusGeometry(.085, .005, 6, 36), additive(0xffffff, .7), 4, root, 6);
-    const strikeGlow = instanced(new PlaneGeometry(.26, .26), additive(0xffffff, .28, textures().glow), 4, root, 6);
-    for (let i = 0; i < 4; i++) { _c.setHex(LANE_COLOR[i]); for (const m of [portalRing, portalDisc, beam, strikeRing, strikeGlow]) m.setColorAt(i, _c); }
+    // soft glows in one draw call: 0-3 behind the strike rings, 4-7 light pools on
+    // the real floor under them, 8.. a halo behind each block
+    const G_FLOOR = 4, G_HALO = 8;
+    const strikeGlow = instanced(new PlaneGeometry(.26, .26), additive(0xffffff, .28, textures().glow), G_HALO + POOL * 2, root, 6);
+    // launch shockwaves share the portal rings' draw call (instances 4-7)
+    const launchK = new Float32Array(4).fill(1);
+    for (let i = 0; i < 4; i++) {
+      _c.setHex(LANE_COLOR[i]); for (const m of [portalRing, portalDisc, beam, strikeRing, strikeGlow]) m.setColorAt(i, _c);
+      portalRing.setColorAt(4 + i, _c); strikeGlow.setColorAt(G_FLOOR + i, _c);
+    }
+    for (let i = 0; i < POOL * 2; i++) { _c.setHex(i < POOL ? CYAN : MAGENTA); strikeGlow.setColorAt(G_HALO + i, _c); }
+    // floor shadows under the blocks (soft dark discs; the SDK's ContactShadow
+    // renders the scene again per shadow, too heavy for up to 24 moving blocks)
+    const shadowMat = new MeshBasicMaterial({ color: 0x000000, map: textures().glow, transparent: true, opacity: .5, depthWrite: false });
+    const shadows = instanced(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shadowMat, POOL * 2, root, 1);
 
     // ---------- blocks ----------
     const shellGeo = roundedBox(CUBE, .035);
@@ -227,6 +240,7 @@ export default {
       c.s.set(strikes[e.lane].x, strikes[e.lane].y, strikes[e.lane].z);
       c.dir.subVectors(c.s, c.p0); c.speed = c.dir.length() / (S.travel * S.spb); c.dir.normalize();
       c.pos.copy(c.p0);
+      launchK[e.lane] = 0; // shockwave ring out of the portal
     }
     function spawnStream(e, T) {
       const st = streams.find(s => !s.on); // at most one a frame, a few a song
@@ -272,10 +286,10 @@ export default {
     function smash(c, g, now) {
       const matched = laneSide(c.lane) === g.side;
       const color = LANE_COLOR[c.lane];
-      audio.note(c.midi, now, 1, S.lead);
+      audio.note(c.midi, now, 1, S.lead, c.pos); // heard from where it was smashed
       state.hits++;
       if (matched) {
-        state.matched++; audio.chime(c.midi, now); eqBoost = 1; laneFlash[c.lane] = 1;
+        state.matched++; audio.chime(c.midi, now, c.pos); eqBoost = 1; laneFlash[c.lane] = 1;
         burst(c.pos, 34, 1.5, color, 0xffffff, .012, .9, 1.1);
         burst(c.pos, 10, .7, 0xfff3a0, color, .008, .6, .4);
         shatter(c.pos, g.vel, color, 8);
@@ -289,7 +303,8 @@ export default {
     }
     function release(c) {
       c.on = false;
-      shells[c.col].setMatrixAt(c.slot, ZERO); cores.setMatrixAt(c.col * POOL + c.slot, ZERO);
+      const k = c.col * POOL + c.slot;
+      shells[c.col].setMatrixAt(c.slot, ZERO); cores.setMatrixAt(k, ZERO); strikeGlow.setMatrixAt(G_HALO + k, ZERO); shadows.setMatrixAt(k, ZERO);
     }
 
     // ---- the frame ----
@@ -300,6 +315,7 @@ export default {
       smashNext(side = 'left') { const c = cubes.filter(k => k.on && !k.fade).sort((a, b) => a.T - b.T)[0]; if (c) smash(c, gloves[side === 'right' ? 1 : 0], audio.now()); return !!c; },
       holdStream() { const st = streams.find(s => s.on); if (st) { st.forceHold = true; } return !!st; },
       cubes: () => cubes.filter(c => c.on).length,
+      audio: () => ({ running: audio.running(), spatial: audio.spatial() }),
       streams: () => streams.filter(s => s.on).length,
     };
 
@@ -431,7 +447,13 @@ export default {
         _m.compose(c.pos, _q, _s); shells[c.col].setMatrixAt(c.slot, _m);
         const cs = scale * (.8 + .5 * beatPulse) * alpha;
         _s.setScalar(Math.max(.001, cs)); _m.compose(c.pos, _q, _s); cores.setMatrixAt(c.col * POOL + c.slot, _m);
+        // halo behind the block and its shadow on the real floor
+        _q.identity(); _s.setScalar(Math.max(.001, scale * alpha * (.85 + .3 * beatPulse)));
+        _m.compose(_p.set(c.pos.x, c.pos.y, c.pos.z - .03), _q, _s); strikeGlow.setMatrixAt(G_HALO + c.col * POOL + c.slot, _m);
+        const hgt = Math.max(0, c.pos.y - floorY), sh = .22 * scale * alpha * Math.max(.35, 1.1 - hgt * .4);
+        _m.makeScale(sh, 1, sh).setPosition(c.pos.x, floorY + .004, c.pos.z); shadows.setMatrixAt(c.col * POOL + c.slot, _m);
       }
+      shadows.instanceMatrix.needsUpdate = true;
       for (const m of shells) { m.instanceMatrix.needsUpdate = true; m.material.emissiveIntensity = .5 + .7 * beatPulse; }
       cores.instanceMatrix.needsUpdate = true;
 
@@ -510,6 +532,11 @@ export default {
         const P = portals[i], St = strikes[i], open = portalOpen[i];
         _s.setScalar(.55 + .45 * open + .08 * beatPulse); _q.identity();
         _m.compose(_v.set(P.x, P.y, P.z), _q, _s); portalRing.setMatrixAt(i, _m);
+        // launch shockwave: a ring that leaps out of the portal and fades
+        launchK[i] = Math.min(1, launchK[i] + dt * 2.6);
+        const lk = launchK[i];
+        _s.setScalar(lk < 1 ? .7 + 1.8 * lk : 0); _m.compose(_v.set(P.x, P.y, P.z + .05 * lk), _q, _s); portalRing.setMatrixAt(4 + i, _m);
+        _c.setHex(LANE_COLOR[i]).multiplyScalar(1 - lk); portalRing.setColorAt(4 + i, _c);
         _s.setScalar(.4 + .8 * open + .1 * beatPulse); _m.compose(_v.set(P.x, P.y, P.z - .005), _q, _s); portalDisc.setMatrixAt(i, _m);
         // beam: a faint line from the portal to the strike ring
         _v.set(P.x, P.y, P.z); _w.set(St.x, St.y, St.z);
@@ -519,9 +546,13 @@ export default {
         const ring = 1 + .1 * beatPulse + .35 * laneFlash[i] + .2 * laneStream[i];
         _s.setScalar(ring); _m.compose(_w, _q, _s); strikeRing.setMatrixAt(i, _m);
         _s.setScalar(.7 + .8 * laneFlash[i] + .5 * laneStream[i] + .1 * beatPulse); _m.compose(_w, _q, _s); strikeGlow.setMatrixAt(i, _m);
+        // a pool of the lane's light on the real floor under its ring
+        _s.setScalar(1.7 + .9 * laneFlash[i] + .6 * laneStream[i] + .25 * beatPulse);
+        _m.compose(_p.set(St.x, floorY + .006, St.z), FLAT, _s); strikeGlow.setMatrixAt(G_FLOOR + i, _m);
         laneStream[i] = Math.max(0, laneStream[i] - dt * 3);
       }
       for (const m of [portalRing, portalDisc, beam, strikeRing, strikeGlow]) m.instanceMatrix.needsUpdate = true;
+      portalRing.instanceColor.needsUpdate = true;
       strikeRing.material.opacity = .55 + .3 * beatPulse;
 
       // wall: equaliser, guides, accent glow
@@ -597,7 +628,7 @@ export default {
       dispose() {
         audio.dispose();
         for (const st of streams) st.voice = null;
-        for (const m of [eq, guides, portalRing, portalDisc, beam, strikeRing, strikeGlow, ...shells, cores, beads, shardMesh, sparkMesh, trail, halo]) m.dispose();
+        for (const m of [eq, guides, portalRing, portalDisc, beam, strikeRing, strikeGlow, shadows, ...shells, cores, beads, shardMesh, sparkMesh, trail, halo]) m.dispose();
         disposeTree(root); group.remove(root);
         if (typeof window !== 'undefined' && window.__beatsmash?.state === state) delete window.__beatsmash;
       },

@@ -7,14 +7,34 @@
 // lead voices (marimba, synth pop pluck, kalimba). Songs crossfade on two
 // alternating buses; block notes, chimes and stream shimmer go to their own
 // bus. An AnalyserNode after the mix feeds the wall equaliser.
+// 3D (polish pass): when the wall gives us the SDK player's AudioListener, the
+// whole synth runs on the listener's AudioContext (one clock for music and
+// notes) and a smashed block's note and chime play from where it was smashed,
+// through a small pool of three.js PositionalAudio emitters (the SDK's
+// AudioSource only plays files). Without a listener: the wall's shared stereo
+// context (kit.audioOut()).
+import { Group, PositionalAudio } from '@iwsdk/core';
 import { audioOut } from '../kit.js';
 import { chord, freq } from './songs.js';
 
 const LOOKAHEAD = 0.2;   // schedule drums/bass/pads this far ahead (s)
 const FADE = 0.7;        // song crossfade (s)
 
-export function createBeatAudio() {
-  const out = audioOut();
+const EMITTERS = 4;
+
+function listenerOut(listener) {
+  try {
+    const L = typeof listener === 'function' ? listener() : listener;
+    if (!L?.context || !L.getInput) return null;
+    const ctx = L.context, noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const master = ctx.createGain(); master.gain.value = .55; master.connect(L.getInput());
+    return { ctx, master, noise, L, own: master };
+  } catch { return null; }
+}
+
+export function createBeatAudio({ listener = null, parent = null } = {}) {
+  const out = (parent && listenerOut(listener)) || audioOut();
   // The game clock: AudioContext time when audio runs (offset so it never
   // jumps), otherwise frame time (no audio, or a suspended context).
   let clock = 0, off = 0, wasRunning = false;
@@ -25,7 +45,7 @@ export function createBeatAudio() {
   if (!ctx) {
     const nop = () => {};
     return {
-      tick(dt) { clock += dt; return clock; }, now: () => clock, running: () => false,
+      tick(dt) { clock += dt; return clock; }, now: () => clock, running: () => false, spatial: () => false,
       startSong: nop, update: nop, note: nop, chime: nop, levels: () => false,
       sustain: () => null, sustainSet: nop, sustainStop: nop, dispose: nop,
     };
@@ -41,6 +61,20 @@ export function createBeatAudio() {
   for (const b of buses) { b.gain.value = 0; b.connect(mix); }
   const fxBus = ctx.createGain(); fxBus.gain.value = 1; fxBus.connect(mix);
   let busI = 0;
+  // positional emitters for smashed notes (only with the SDK listener)
+  const emitters = [];
+  if (out.L) {
+    try {
+      for (let i = 0; i < EMITTERS; i++) {
+        const anchor = new Group(); parent.add(anchor);
+        const input = ctx.createGain(); input.gain.value = 1.5;
+        const pa = new PositionalAudio(out.L); pa.setRefDistance(.7); pa.setRolloffFactor(1.1); pa.setNodeSource(input);
+        anchor.add(pa); emitters.push({ anchor, input, pa });
+      }
+    } catch { emitters.length = 0; }
+  }
+  let emitNext = 0;
+  const spot = pos => { if (!pos || !emitters.length) return fxBus; const e = emitters[emitNext]; emitNext = (emitNext + 1) % emitters.length; e.anchor.position.copy(pos); return e.input; };
 
   // every scheduled source, so dispose() can stop what is still waiting
   const live = new Set();
@@ -129,11 +163,11 @@ export function createBeatAudio() {
     }
   }
   // The matching-colour sparkle: a little bell an octave and a fifth up.
-  function chimeAt(t, m) {
+  function chimeAt(t, m, dest = fxBus) {
     const f = freq(m);
     [[2, .1, .9], [3, .06, .7], [4.02, .04, .4]].forEach(([k, peak, d], i) => {
       const o = osc('sine', f * k, t + i * .035), g = ctx.createGain();
-      o.connect(g).connect(fxBus); o.start(t + i * .035); keep(o, env(g, t + i * .035, peak, .002, d));
+      o.connect(g).connect(dest); o.start(t + i * .035); keep(o, env(g, t + i * .035, peak, .002, d));
     });
   }
 
@@ -206,8 +240,10 @@ export function createBeatAudio() {
     },
     update() { if (running()) scheduleSong(clock + LOOKAHEAD); },
     // A melody note at game time t (v: 1 for a smashed block, ~.2 for background).
-    note(m, t, v, kind) { if (running()) lead(kind, Math.max(ctx.currentTime, toCtx(t)), m, v, fxBus); },
-    chime(m, t) { if (running()) chimeAt(Math.max(ctx.currentTime, toCtx(t)), m); },
+    // pos (game group coordinates, optional): play it from there.
+    note(m, t, v, kind, pos = null) { if (running()) lead(kind, Math.max(ctx.currentTime, toCtx(t)), m, v, spot(pos)); },
+    chime(m, t, pos = null) { if (running()) chimeAt(Math.max(ctx.currentTime, toCtx(t)), m, spot(pos)); },
+    spatial: () => emitters.length > 0,
     // Fill `buf` (Uint8Array) with the mix's spectrum; false without audio.
     levels(buf) { if (!running()) return false; analyser.getByteFrequencyData(buf); return true; },
     bins: analyser.frequencyBinCount, sampleRate: ctx.sampleRate,
@@ -223,7 +259,9 @@ export function createBeatAudio() {
       song = null;
       for (const n of live) { try { n.onended = null; n.stop(t); } catch { /* not started or stopped */ } }
       live.clear();
-      for (const n of [...buses, fxBus, mix, comp, analyser]) { try { n.disconnect(); } catch { /* gone */ } }
+      for (const e of emitters) { try { e.pa.disconnect(); } catch { /* not playing */ } try { e.pa.getOutput().disconnect(); } catch { /* gone */ } e.input.disconnect(); e.anchor.parent?.remove(e.anchor); }
+      emitters.length = 0;
+      for (const n of [...buses, fxBus, mix, comp, analyser, out.own]) { try { n?.disconnect(); } catch { /* gone */ } }
     },
   };
 }
