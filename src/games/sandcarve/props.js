@@ -224,47 +224,6 @@ function makeSlateTexture() {
   });
 }
 
-// Chunky Reset button cap icon (circular arrow — zero text)
-function makeResetIconTexture() {
-  return canvasTex(128, 128, g => {
-    g.clearRect(0, 0, 128, 128);
-    g.strokeStyle = '#ffffff';
-    g.lineWidth = 12;
-    g.lineCap = 'round';
-    g.beginPath();
-    g.arc(64, 64, 34, -Math.PI * 0.72, Math.PI * 0.88);
-    g.stroke();
-    g.fillStyle = '#ffffff';
-    g.beginPath();
-    g.moveTo(36, 30);
-    g.lineTo(54, 18);
-    g.lineTo(52, 42);
-    g.closePath();
-    g.fill();
-  });
-}
-
-// Crisp chevron arrow texture for physical Prev / Next level poke buttons
-function makeArrowIconTexture(dir) {
-  return canvasTex(96, 96, g => {
-    g.strokeStyle = '#ffffff';
-    g.lineWidth = 12;
-    g.lineCap = 'round';
-    g.lineJoin = 'round';
-    g.beginPath();
-    if (dir < 0) {
-      g.moveTo(58, 24);
-      g.lineTo(34, 48);
-      g.lineTo(58, 72);
-    } else {
-      g.moveTo(38, 24);
-      g.lineTo(62, 48);
-      g.lineTo(38, 72);
-    }
-    g.stroke();
-  });
-}
-
 export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, onTrickle = null }) {
   const {
     boardW, boardH, boardCenterY,
@@ -310,56 +269,6 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
   sandPlane.position.set(visCenterX, visCenterY, 0.019);
   sandPlane.renderOrder = 2;
   enclosure.add(sandPlane);
-
-  // ---- 2. Chunky Physical Reset Button (cleanly tucked bottom-left beside the chute) ----
-  const resetGroup = new Group();
-  const resetPos = new Vector3(-boardW * 0.42, boardBottomY - 0.048, 0.022);
-  resetGroup.position.copy(resetPos);
-  arGroup.add(resetGroup);
-
-  const resetBezel = new Mesh(
-    new CylinderGeometry(0.037, 0.041, 0.016, 24),
-    new MeshStandardMaterial({ color: 0x263142, roughness: 0.35, metalness: 0.65 }),
-  );
-  resetBezel.rotation.x = Math.PI * 0.5;
-  resetGroup.add(resetBezel);
-
-  const resetCapMat = new MeshStandardMaterial({
-    color: 0xff6b4a,
-    emissive: 0x6b1e10,
-    emissiveIntensity: 0.45,
-    roughness: 0.25,
-    metalness: 0.1,
-  });
-  const resetCap = new Mesh(new CylinderGeometry(0.030, 0.032, 0.020, 24), resetCapMat);
-  resetCap.rotation.x = Math.PI * 0.5;
-  resetCap.position.z = 0.012;
-  resetGroup.add(resetCap);
-
-  const resetIconTex = makeResetIconTexture();
-  const resetIcon = new Mesh(
-    new PlaneGeometry(0.040, 0.040),
-    new MeshBasicMaterial({ map: resetIconTex, transparent: true, depthWrite: false, toneMapped: false }),
-  );
-  resetIcon.position.z = 0.024;
-  resetGroup.add(resetIcon);
-
-  // Expanding warm gold rescue halo (visible ONLY when sim detects stuck/unreachable quota)
-  const resetHaloMat = new MeshBasicMaterial({
-    color: 0xffd54f,
-    transparent: true,
-    opacity: 0,
-    blending: AdditiveBlending,
-    depthWrite: false,
-    toneMapped: false,
-  });
-  const resetHalo = new Mesh(new RingGeometry(0.039, 0.049, 28), resetHaloMat);
-  resetHalo.position.z = 0.010;
-  resetHalo.visible = false;
-  resetGroup.add(resetHalo);
-
-  let resetDepress = 0;
-  let resetStuck = false;
 
   // ---- 2b. Zero-Text Level 1 Animated Fingertip Swipe Hint (fades away on first carve) ----
   const hintGroup = new Group();
@@ -459,7 +368,7 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
   chuteGroup.add(new Mesh(new TubeGeometry(leftCurve, 18, 0.0032, 8, false), railMat));
   chuteGroup.add(new Mesh(new TubeGeometry(rightCurve, 18, 0.0032, 8, false), railMat));
 
-  // ---- 4. Marble Counter + Level Buttons (right of the chute, same row as Reset) ----
+  // ---- 4. Marble Counter (right of the chute, just under the sand) ----
   const hudRoot = new Group();
   hudRoot.position.set(sim.hud.x, sim.hud.y, sim.hud.z);
   arGroup.add(hudRoot);
@@ -480,48 +389,11 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
   hudPlane.renderOrder = 9;
   hudRoot.add(hudPlane);
 
-  // Tactile physical Prev (<) and Next (>) level buttons flanking the floating HUD pill
-  const navBezelMat = new MeshStandardMaterial({ color: 0x222d3f, roughness: 0.35, metalness: 0.62 });
-  const navCapMat = new MeshStandardMaterial({ color: 0x334763, emissive: 0x162438, emissiveIntensity: 0.45, roughness: 0.28, metalness: 0.2 });
-  const prevIconTex = makeArrowIconTexture(-1);
-  const nextIconTex = makeArrowIconTexture(1);
-
-  function buildNavBtn(offsetX, iconTex) {
-    const g = new Group();
-    g.position.set(offsetX, hudY, 0.006);
-    const bezel = new Mesh(new CylinderGeometry(0.023, 0.026, 0.012, 20), navBezelMat);
-    bezel.rotation.x = Math.PI * 0.5;
-    g.add(bezel);
-    const cap = new Mesh(new CylinderGeometry(0.019, 0.020, 0.014, 20), navCapMat.clone());
-    cap.rotation.x = Math.PI * 0.5;
-    cap.position.z = 0.008;
-    g.add(cap);
-    const icon = new Mesh(
-      new PlaneGeometry(0.024, 0.024),
-      new MeshBasicMaterial({ map: iconTex, transparent: true, depthWrite: false, toneMapped: false }),
-    );
-    icon.position.z = 0.017;
-    icon.renderOrder = 10;
-    g.add(icon);
-    hudRoot.add(g);
-    return { group: g, cap, icon, depress: 0 };
-  }
-
-  const prevBtn = buildNavBtn(-0.114, prevIconTex);
-  const nextBtn = buildNavBtn(0.114, nextIconTex);
-  const prevPos = new Vector3(sim.hud.x - 0.114, sim.hud.y + hudY, sim.hud.z + 0.014);
-  const nextPos = new Vector3(sim.hud.x + 0.114, sim.hud.y + hudY, sim.hud.z + 0.014);
-
   let lastHudKey = '';
   function updateHud(collected, quota, levelIdx, totalLevels, accentHex) {
     const key = `${collected}/${quota}:${levelIdx}:${accentHex}`;
     if (key === lastHudKey) return;
     lastHudKey = key;
-    prevBtn.cap.material.emissive.setHex(accentHex);
-    prevBtn.cap.material.emissiveIntensity = levelIdx > 0 ? 0.25 : 0.05;
-    prevBtn.icon.material.opacity = levelIdx > 0 ? 0.95 : 0.35;
-    nextBtn.cap.material.emissive.setHex(accentHex);
-    nextBtn.cap.material.emissiveIntensity = 0.32;
 
     const g = hudCtx;
     g.clearRect(0, 0, 256, 96);
@@ -539,12 +411,12 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
     g.fillText(`${collected} / ${quota}`, 128, 39);
 
     if (levelIdx < totalLevels) {
-      const dotGap = 16;
+      const dotGap = Math.min(16, 204 / Math.max(1, totalLevels - 1));
       const startX = 128 - ((totalLevels - 1) * dotGap) * 0.5;
       for (let i = 0; i < totalLevels; i++) {
         g.fillStyle = i < levelIdx ? '#69db7c' : (i === levelIdx ? '#ffd43b' : 'rgba(255,255,255,0.28)');
         g.beginPath();
-        g.arc(startX + i * dotGap, 72, i === levelIdx ? 4.5 : 3.2, 0, Math.PI * 2);
+        g.arc(startX + i * dotGap, 72, i === levelIdx ? 4.5 : 3.0, 0, Math.PI * 2);
         g.fill();
       }
     } else {
@@ -1101,38 +973,6 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
       voidMeshes[i].scale.set(pulse, pulse, 1);
     }
 
-    // 7. Reset button tactile spring-back + stuck-level rescue gold beacon
-    if (resetDepress > 0) {
-      resetDepress = Math.max(0, resetDepress - dt * 5);
-      resetCap.position.z = 0.012 - resetDepress * 0.009;
-      resetIcon.position.z = 0.024 - resetDepress * 0.009;
-    }
-    if (resetStuck) {
-      const pulse = 0.5 + 0.5 * Math.sin(time * 5.2);
-      const wave = (time * 1.15) % 1;
-      resetCapMat.color.setHex(0xffb74d);
-      resetCapMat.emissive.setHex(0xffa000);
-      resetCapMat.emissiveIntensity = 0.55 + pulse * 0.65;
-      resetHalo.visible = true;
-      resetHalo.scale.setScalar(0.98 + wave * 0.58);
-      resetHaloMat.opacity = (1 - wave) * 0.72;
-    } else if (resetHalo.visible) {
-      resetCapMat.color.setHex(0xff6b4a);
-      resetCapMat.emissive.setHex(0x6b1e10);
-      resetCapMat.emissiveIntensity = 0.45;
-      resetHalo.visible = false;
-      resetHaloMat.opacity = 0;
-    }
-
-    // 8. Prev / Next level button tactile spring-back
-    for (const btn of [prevBtn, nextBtn]) {
-      if (btn.depress > 0) {
-        btn.depress = Math.max(0, btn.depress - dt * 6);
-        btn.cap.position.z = 0.008 - btn.depress * 0.006;
-        btn.icon.position.z = 0.017 - btn.depress * 0.006;
-      }
-    }
-
     // 9. Zero-text Level 1 animated swipe hint (glides smoothly from pocket to chute until first carve)
     const targetHint = hintWanted ? 1 : 0;
     if (hintAlpha !== targetHint) {
@@ -1180,19 +1020,6 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
     c.innerMat.opacity = digging ? 0.88 : (active ? 0.65 : 0.12 * proximity);
   }
 
-  function triggerResetVisual() {
-    resetDepress = 1;
-  }
-
-  function triggerNavVisual(dir) {
-    if (dir < 0) prevBtn.depress = 1;
-    else nextBtn.depress = 1;
-  }
-
-  function setResetStuck(stuck) {
-    resetStuck = !!stuck;
-  }
-
   function setHintVisible(show) {
     hintWanted = !!show;
     if (hintWanted && hintAlpha < 0.6) hintAlpha = 0.85;
@@ -1203,13 +1030,6 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
     sandPlane,
     chuteGroup,
     hudRoot,
-    resetGroup,
-    resetCap,
-    resetPos,
-    prevCap: prevBtn.cap,
-    nextCap: nextBtn.cap,
-    prevPos,
-    nextPos,
     marbleMesh,
     crumbMesh,
     dustMesh,
@@ -1219,23 +1039,15 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
     spawnCrumbs,
     addRimCrumble,
     setCursor,
-    triggerResetVisual,
-    triggerNavVisual,
-    setResetStuck,
     setHintVisible,
     syncHudPos() {
       hudRoot.position.set(sim.hud.x, sim.hud.y, sim.hud.z);
-      prevPos.set(sim.hud.x - 0.114, sim.hud.y + hudY, sim.hud.z + 0.014);
-      nextPos.set(sim.hud.x + 0.114, sim.hud.y + hudY, sim.hud.z + 0.014);
     },
     update,
     dispose() {
       clearLevelProps();
       voidTex.dispose();
       slateTex.dispose();
-      resetIconTex.dispose();
-      prevIconTex.dispose();
-      nextIconTex.dispose();
       hudTex.dispose();
       shadowTex.dispose();
       dustTex.dispose();

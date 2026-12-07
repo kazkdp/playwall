@@ -414,4 +414,5 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Tests 61/61, build OK, IWER open/home clean. Quest test pending.
 - Fix pass (Kas Quest feedback): removed the jar; marbles count when they leave the chute and spill onto the floor; level advance fixed (jar was clamped above the flight path on low walls). Depth occlusion stays off until Kas approves enabling depth sensing in the wall config.
 - Reach zone (Kas chose "game fits itself to the player" over changing wall setup): sand board placed from the player's eye height (eye - 0.75 m to eye + 0.10 m), min aspect 0.50 so short boards stay wide. Pure layout maths in `layout.js` with unit tests.
+- Step 1 of Kas's level plan: buttons removed, auto-restart only when the quota is unreachable (never on idle), 20 curated levels each with a stored solution path that the tests play on three board shapes. Step 2 (new objects) waits for Kas to pick which go first.
 

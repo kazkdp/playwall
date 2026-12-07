@@ -296,15 +296,10 @@ export function createSandAudio({ parent = null, listener = null } = {}) {
       sfx.noise({ type: 'lowpass', f: 900, f2: 240, a: 0.01, d: 0.2, peak: 0.03 });
     },
 
-    resetClick() {
-      sfx.tone({ type: 'triangle', f: 620, f2: 320, a: 0.003, d: 0.08, peak: 0.09 });
-      sfx.tone({ type: 'sine', f: 880, at: 0.05, a: 0.004, d: 0.12, peak: 0.05 });
-    },
-
-    navClick(dir = 1) {
-      const f1 = dir > 0 ? 520 : 640;
-      const f2 = dir > 0 ? 780 : 440;
-      sfx.tone({ type: 'triangle', f: f1, f2, a: 0.002, d: 0.07, peak: 0.075 });
+    // Soft sandy swoosh when the level smooths itself over and starts again
+    smoothOver() {
+      sfx.noise({ type: 'bandpass', f: 500, f2: 1400, q: 0.9, a: 0.12, d: 0.55, peak: 0.05 });
+      sfx.tone({ type: 'sine', f: 660, f2: 880, at: 0.25, a: 0.01, d: 0.25, peak: 0.035 });
     },
 
     handBat() {

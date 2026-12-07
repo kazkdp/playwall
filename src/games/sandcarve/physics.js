@@ -387,18 +387,12 @@ export class MarbleSim {
 
     let reachable = 0;
     let wallOrDormant = 0;
-    let anyMoving = false;
     for (let i = 0; i < MAX_MARBLES; i++) {
       const m = this.marbles[i];
       if (!m.active) continue;
       if (m.mode === 'wall' || m.mode === 'dormant' || m.mode === 'chute' || m.mode === 'air') {
         reachable++;
         if (m.mode === 'wall' || m.mode === 'dormant') wallOrDormant++;
-        if (m.mode === 'chute' || m.mode === 'air') {
-          anyMoving = true;
-        } else if (m.mode === 'wall' && Math.hypot(m.vu, m.vv) > 0.045) {
-          anyMoving = true;
-        }
       }
     }
 
@@ -416,13 +410,9 @@ export class MarbleSim {
       return;
     }
 
-    if (this.hasCarved && !anyMoving) {
-      this.stallTime += checkDt;
-      this.isStuck = this.stallTime >= 5.0;
-    } else {
-      this.stallTime = 0;
-      this.isStuck = false;
-    }
+    // Marbles sitting still is NOT stuck: the player may just be thinking, and more digging
+    // always helps. Only an unreachable quota counts (the game then restarts the level itself).
+    this.isStuck = false;
   }
 
   _substep(dt) {
