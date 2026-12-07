@@ -399,4 +399,14 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
   4. **Decoupled SDK `OneHandGrabbable` Proxies & Pour Stream (`game.js`, `liquid-shader.js`):** Followed PlayWall's `makeRing()` pattern (invisible `OneHandGrabbable` `CapsuleGeometry` proxy entities separated from visible bottles), fixing the v1 rotated-frame lip-assist bug, adding hover glow/lift, smart `65 ms` open-hand vs `200 ms` tracking-dropout grace, gentle spout aiming, zero-allocation `NormalBlending` pour stream (mutating `posAttr.array` directly — caught via IWER screenshot!), pooled `InstancedMesh` particles, and reactive potion bounce `PointLight`.
 - Checks: 49/49 unit tests, production `vite build`, and IWER visual screenshot verification (Level 1, Mid-Pour stream + tilted gravity liquid + meniscus ripple, Level 6, Level 11, clean `__home()`) with `0` shader/page/console errors. Physical Quest 3 retest pending.
 
+## 2026-12-07 — Potion Pour v3 (`src/games/potions/`)
+- Kas feedback on v2: some caps missing (first completed bottle had cap, others missing), background overlaid as a separate layer instead of using PlayWall's wall itself, liquid looked opaque/mercury-like, and fluid levels could look false from steep angles.
+- Root-cause fixes:
+  1. **Wall-integrated backdrop (`index.js`, `shelf.js`):** Dropped `room: true` so PlayWall unfolds the painted apothecary alcove directly across the actual `PW × PH` wall plane (`group`), while 3D shelf ledges, lanterns, curios, bottles, and floating completed bottles live in unclipped `stageRoot` (same split as `Throw!`).
+  2. **Translucent optical water + IWSDK HDR IBL PBR glass (`liquid-shader.js`, `game.js`):** Replaced opaque `alpha = 1.0` Fresnel liquid ("mercury") with strict 5-pass transparent rendering: Back glass (`1`), Beer-Lambert translucent liquid back wall with far-depth bubbles (`2`), matched-wave 3D water meniscus (`3`), Beer-Lambert liquid front wall with caustics & near-depth bubbles (`4`), and `MeshPhysicalMaterial` front glass (`5`, `clearcoat: 1.0`, `ior: 1.52`, `transmission: 0`) sampling IWSDK's native room IBL + warm lantern `PointLight`s.
+  3. **Consistent fluid-level readability (`shelf.js`, `liquid-shader.js`):** Straight uniform `4.0 cm/unit` cylinder, 360° wrap-around frosted glass graduation rings at 25/50/75/100%, and eye-height adaptive shelf placement reading PlayWall's `head` pose.
+  4. **Missing caps bugfix (`game.js`, `liquid-shader.js`):** Fixed `celebrating` returning early before `animateCorkPop()` ran on the final completed bottle(s), added a `0.50 s` cork-pop beat before the toast, fixed opposite wave sign between liquid wall & meniscus disc, and clamped `hCut` inside the cavity.
+- Checks: 49/49 unit tests, production `vite build`, IWER visual screenshots verified (Level 1, Mid-Pour, Solved Celebration with corks on all completed bottles, Level 6, clean Vacuum Collapse `__home()`) with `0` errors. Physical Quest 3 retest pending.
+
+
 

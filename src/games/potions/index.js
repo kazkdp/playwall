@@ -1,5 +1,9 @@
 // Potion Pour: light metadata & portal preview loaded at startup.
 // The game itself is in game.js and loads lazily when its portal opens.
+// Wall-integrated game (no `room: true`): PlayWall's Portal Unfold expands the
+// apothecary backdrop directly across the full PW x PH wall surface, while 3D
+// shelf ledges, bottles, pour streams, and floating corked bottles live in an
+// unclipped room group (just like Throw!).
 import { Group, Mesh, CylinderGeometry, BoxGeometry, MeshBasicMaterial } from '@iwsdk/core';
 import { toy, sky, stars } from '../preview-kit.js';
 
@@ -7,7 +11,6 @@ export default {
   id: 'potions',
   title: 'Potion Pour',
   color: 0x00e5c8,
-  room: true,
   order: 95,
   icon(g, w, h) {
     // Stylized tall apothecary tube with stacked glowing potion bands & brass collar
@@ -42,7 +45,6 @@ export default {
       shelf.position.set(0, -r * 0.30, depth * 0.45);
       group.add(shelf);
 
-      // Tiny dark wood shelf bar with brass edge
       const plank = new Mesh(new BoxGeometry(r * 1.15, r * 0.07, r * 0.30), toy(0x221b38, 0.5));
       plank.position.set(0, -r * 0.04, 0);
       shelf.add(plank);
