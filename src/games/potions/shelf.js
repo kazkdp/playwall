@@ -1,6 +1,6 @@
 // Potion Pour v3 — Wall-integrated Apothecary Alcove (mounts directly onto
 // PlayWall's PW x PH wall surface so it expands seamlessly with the wall!) +
-// unclipped 3D curved walnut-brass shelf, eye-height adaptive slot placement,
+// unclipped 3D stepped rack of floating walnut-brass ledges (layout.js), eye-height placement,
 // warm flickering lanterns (real PointLights), decorative curios, floating
 // golden motes, and chunky physical Undo / Reset PokeInteractable buttons.
 import {
@@ -12,59 +12,12 @@ import {
 } from '@iwsdk/core';
 import { canvasTex, textures, rand } from '../kit.js';
 import { BOTTLE_BOTTOM_Y } from './liquid-shader.js';
+import { computeRackLayout } from './layout.js';
 
 const WOOD_PLANK  = 0x1a152e;
 const BRASS       = 0xd8a654;
 const BRASS_DARK  = 0x8a642c;
 const WARM_GLOW   = 0xffc870;
-
-// Compute bottle slot positions in wall-local coordinates for the tall ~25 cm tubes.
-// Uses optional `eyeY` (player head height in wall coords) so 1-row bottles sit at
-// the ideal ~10-14 cm below eye level for crystal-clear fluid-level readability.
-export function computeShelfSlots(count, pw, ph, eyeY = 0.06) {
-  const slots = [];
-  const usableW = Math.min(0.72, Math.max(0.46, pw * 0.72));
-  const baseZ = 0.105;
-
-  if (count <= 6) {
-    const idealStep = count <= 3 ? 0.150 : count <= 5 ? 0.124 : 0.114;
-    const span = Math.min(usableW, idealStep * Math.max(1, count - 1));
-    // Ideal ergonomic viewing band: ~11 cm below player eye level, safely clamped inside the wall
-    const minY = -ph * 0.20;
-    const maxY =  ph * 0.06;
-    const y = Math.max(minY, Math.min(maxY, eyeY - 0.11));
-    for (let i = 0; i < count; i++) {
-      const u = count === 1 ? 0 : (i / (count - 1)) * 2 - 1;
-      const x = u * (span * 0.5);
-      const z = baseZ + (u * u) * 0.040;
-      const yaw = -u * 0.16;
-      slots.push({ x, y, z, yaw, row: 0, scale: 1.0 });
-    }
-  } else {
-    const topCount = Math.ceil(count / 2);
-    const botCount = count - topCount;
-    const rowScale = Math.min(0.76, Math.max(0.64, ph * 1.05));
-    const topY = ph * 0.165;
-    const botY = -ph * 0.185;
-
-    const topSpan = Math.min(usableW, 0.124 * Math.max(1, topCount - 1));
-    for (let i = 0; i < topCount; i++) {
-      const u = topCount === 1 ? 0 : (i / (topCount - 1)) * 2 - 1;
-      const x = u * (topSpan * 0.5);
-      const z = baseZ + (u * u) * 0.034;
-      slots.push({ x, y: topY, z, yaw: -u * 0.14, row: 0, scale: rowScale });
-    }
-
-    const botSpan = Math.min(usableW * 0.86, 0.124 * Math.max(1, botCount - 1));
-    for (let i = 0; i < botCount; i++) {
-      const u = botCount === 1 ? 0 : (i / (botCount - 1)) * 2 - 1;
-      const x = u * (botSpan * 0.5);
-      const z = baseZ + 0.035 + (u * u) * 0.032;
-      slots.push({ x, y: botY, z, yaw: -u * 0.14, row: 1, scale: rowScale });
-    }
-  }
-  return slots;
-}
 
 // Painted apothecary alcove mounted DIRECTLY onto the full PW x PH wall surface (no separate floating box!).
 function makeWallBackground(pw, ph) {
@@ -663,32 +616,43 @@ export function createApothecaryShelf({ world, wallGroup, stageEntity, pw, ph, o
   const coasterRingGeo = new RingGeometry(0.036, 0.044, 28);
   const shadowDiscGeo  = new PlaneGeometry(0.088, 0.088);
 
-  function setLayout(bottleCount, pwCur, phCur, eyeY = 0.06) {
-    const slots = computeShelfSlots(bottleCount, pwCur, phCur, eyeY);
+  // Stepped rack: one floating walnut-and-brass ledge per tier, held to the wall by brass rods.
+  const rodMat = new MeshStandardMaterial({ color: BRASS_DARK, roughness: 0.4, metalness: 0.75 });
+  function clearGroup(g) {
+    while (g.children.length) {
+      const c = g.children[0];
+      g.remove(c);
+      c.traverse(o => {
+        if (o.geometry && o.geometry !== coasterBaseGeo && o.geometry !== coasterRingGeo && o.geometry !== shadowDiscGeo) o.geometry.dispose();
+        if (o.material && o.material !== rodMat) o.material.dispose();
+      });
+    }
+  }
 
-    while (planksGroup.children.length) planksGroup.remove(planksGroup.children[0]);
-    while (coastersGroup.children.length) coastersGroup.remove(coastersGroup.children[0]);
+  function setLayout(bottleCount, pwCur, phCur, eyeY = 0.06) {
+    const layout = computeRackLayout(bottleCount, pwCur, phCur, eyeY);
+    const slots = layout.slots;
+
+    clearGroup(planksGroup);
+    clearGroup(coastersGroup);
     coasters = [];
 
-    const twoRows = bottleCount > 6;
-    const plankW = Math.min(pwCur * 0.82, Math.max(0.56, slots.length > 3 ? 0.76 : 0.56));
     const plankThick = 0.022;
-
-    if (twoRows) {
-      const topY = slots[0].y + BOTTLE_BOTTOM_Y * slots[0].scale - plankThick * 0.5 - 0.004;
-      const botY = slots[slots.length - 1].y + BOTTLE_BOTTOM_Y * slots[slots.length - 1].scale - plankThick * 0.5 - 0.004;
-      const p1 = makeSmoothCurvedPlank(plankW, 0.125, plankThick);
-      p1.position.set(0, topY, 0.028);
-      planksGroup.add(p1);
-
-      const p2 = makeSmoothCurvedPlank(plankW * 0.92, 0.125, plankThick);
-      p2.position.set(0, botY, 0.062);
-      planksGroup.add(p2);
-    } else {
-      const shelfY = slots[0].y + BOTTLE_BOTTOM_Y * slots[0].scale - plankThick * 0.5 - 0.004;
-      const p = makeSmoothCurvedPlank(plankW, 0.135, plankThick);
-      p.position.set(0, shelfY, 0.028);
+    const plankDepth = 0.13;
+    for (const tr of layout.tiers) {
+      const width = (tr.xMax - tr.xMin) + 0.17;
+      const cx = (tr.xMin + tr.xMax) * 0.5;
+      const y = tr.y + BOTTLE_BOTTOM_Y - plankThick * 0.5 - 0.004;
+      const p = makeSmoothCurvedPlank(width, plankDepth, plankThick);
+      p.position.set(cx, y, tr.z - plankDepth * 0.5);
       planksGroup.add(p);
+      const rodLen = Math.max(0.02, tr.z - plankDepth * 0.5);
+      for (const sx of [-1, 1]) {
+        const rod = new Mesh(new CylinderGeometry(0.006, 0.006, rodLen, 8), rodMat);
+        rod.rotation.x = Math.PI / 2;
+        rod.position.set(cx + sx * width * 0.36, y - 0.004, rodLen * 0.5);
+        planksGroup.add(rod);
+      }
     }
 
     for (const s of slots) {
@@ -727,7 +691,7 @@ export function createApothecaryShelf({ world, wallGroup, stageEntity, pw, ph, o
       coasters.push({ padMat, glowMat, shadowMat });
     }
 
-    return slots;
+    return layout;
   }
 
   // Chunky physical Undo and Reset buttons tucked cleanly inside the lower wall corners
@@ -764,6 +728,9 @@ export function createApothecaryShelf({ world, wallGroup, stageEntity, pw, ph, o
       resetBtn.update(dt, touches);
     },
     dispose() {
+      clearGroup(planksGroup);
+      clearGroup(coastersGroup);
+      rodMat.dispose();
       undoBtn.dispose();
       resetBtn.dispose();
     },
