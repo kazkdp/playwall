@@ -19,7 +19,7 @@ export function tierCounts(count) {
   return [n - front - mid, mid, front];
 }
 
-// Bottle slots, tier ledges and the cauldron spot, from the player's eye height.
+// Bottle slots and tier ledges, from the player's eye height.
 export function computeRackLayout(count, pw, ph, eyeY = 0.06) {
   const counts = tierCounts(count);
   // Back tier just below eye level; never let the front tier sink far below the wall.
@@ -27,7 +27,7 @@ export function computeRackLayout(count, pw, ph, eyeY = 0.06) {
   const hi = ph * 0.5;
   const eye = Number.isFinite(eyeY) ? eyeY : 0.06;
   const backY = lo <= hi ? Math.max(lo, Math.min(hi, eye - 0.10)) : hi;
-  const rackX = -0.05; // leave room for the cauldron on the right
+  const rackX = 0;
 
   const slots = [];
   const tiers = [];
@@ -42,13 +42,7 @@ export function computeRackLayout(count, pw, ph, eyeY = 0.06) {
     tiers.push({ tier: t, y, z, xMin: xs[0], xMax: xs[xs.length - 1] });
   });
 
-  const frontY = backY - 2 * TIER_DROP;
-  const cauldron = {
-    x: Math.min(0.52, Math.max(0.36, pw * 0.36)),
-    y: frontY - 0.16,
-    z: BACK_Z + 2 * TIER_STEP - 0.04,
-  };
-  return { slots, tiers, cauldron };
+  return { slots, tiers };
 }
 
 // Pour speed from how far the bottle is tipped: a small tilt trickles, a big tip glugs.
@@ -56,54 +50,4 @@ export const POUR_START_DEG = 30;
 export function pourRate(tiltDeg) {
   const k = Math.max(0, Math.min(1, (tiltDeg - POUR_START_DEG) / 80));
   return 0.55 + k * k * 0.6 + k * 2.1; // units per second: 0.55 .. 3.25
-}
-
-// Throw velocity from recent held positions [{t, x, y, z}], newest last.
-// A late pinch release means the hand is already slowing down, so take the
-// fastest short window in the last 0.16 s rather than the very last frames.
-export function releaseVelocity(samples, span = 0.05, lookback = 0.16) {
-  const out = { x: 0, y: 0, z: 0 };
-  if (!samples || samples.length < 2) return out;
-  const tEnd = samples[samples.length - 1].t;
-  let best = -1;
-  for (let j = samples.length - 1; j > 0; j--) {
-    const b = samples[j];
-    if (tEnd - b.t > lookback) break;
-    let i = j - 1;
-    while (i > 0 && b.t - samples[i].t < span) i--;
-    const a = samples[i];
-    const dt = b.t - a.t;
-    if (dt <= 1e-4) continue;
-    const vx = (b.x - a.x) / dt, vy = (b.y - a.y) / dt, vz = (b.z - a.z) / dt;
-    const s = vx * vx + vy * vy + vz * vz;
-    if (s > best) { best = s; out.x = vx; out.y = vy; out.z = vz; }
-  }
-  return out;
-}
-
-// Velocity that carries `p` to `target` in time T under gravity g (m/s², positive).
-export function launchVelocity(p, target, T, g) {
-  return {
-    x: (target.x - p.x) / T,
-    y: (target.y - p.y + 0.5 * g * T * T) / T,
-    z: (target.z - p.z) / T,
-  };
-}
-
-// Gentle aim help: a throw heading roughly at the cauldron is bent into it.
-// Returns the (possibly) adjusted velocity.
-export function assistThrow(p, v, target, g, { maxAngleDeg = 38, blend = 0.75, maxDist = 3.0 } = {}) {
-  const dx = target.x - p.x, dz = target.z - p.z;
-  const hd = Math.hypot(dx, dz);
-  const hs = Math.hypot(v.x, v.z);
-  if (hd > maxDist || hs < 0.25) return { ...v };
-  const cos = (v.x * dx + v.z * dz) / (hs * Math.max(1e-6, hd));
-  if (hd > 0.08 && cos < Math.cos((maxAngleDeg * Math.PI) / 180)) return { ...v };
-  const T = Math.max(0.3, Math.min(1.1, hd / Math.max(0.9, hs)));
-  const need = launchVelocity(p, target, T, g);
-  return {
-    x: v.x + (need.x - v.x) * blend,
-    y: v.y + (need.y - v.y) * blend,
-    z: v.z + (need.z - v.z) * blend,
-  };
 }

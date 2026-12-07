@@ -1,7 +1,8 @@
 // Potion Pour v4 — Bare-hand Quest 3 MR apothecary pouring game (IWSDK 1.2.0).
 // v4 (2026-12-07): hold a bottle in each hand and pour in mid-air; tilt sets the
 // pour speed; bottles stand on a stepped rack coming out of the wall; finished
-// (corked) potions are thrown into the cauldron or smashed on the wall.
+// (corked) potions stay put; when every bottle is done they fly into a spinning
+// ring, burst into colour across the dark wall, and the next level pops in.
 // - Wall-integrated backdrop mounted directly on PlayWall's PW x PH wall surface
 //   (unfolds & expands to any wall size) + unclipped 3D room shelf & bottles.
 // - Eye-height adaptive shelf placement via PlayWall's `head` pose + 360° etched
@@ -16,7 +17,7 @@ import {
   Group, Mesh, CapsuleGeometry, SphereGeometry, RingGeometry, InstancedMesh,
   MeshStandardMaterial, MeshBasicMaterial, Sprite, SpriteMaterial, PointLight,
   OneHandGrabbable, Grabbed, Hovered, GrabSystem,
-  Vector3, Quaternion, Matrix4, Euler, Color, DoubleSide, AdditiveBlending, DynamicDrawUsage,
+  Vector3, Quaternion, Matrix4, Color, DoubleSide, AdditiveBlending, DynamicDrawUsage,
 } from '@iwsdk/core';
 import { clamp01, easeOutBack, rand, textures } from '../kit.js';
 import {
@@ -30,8 +31,8 @@ import {
 } from './liquid-shader.js';
 import { createPotionAudio } from './audio.js';
 import { createApothecaryShelf } from './shelf.js';
-import { POUR_START_DEG, pourRate, releaseVelocity, assistThrow, launchVelocity } from './layout.js';
-import { createCauldron, createWallSplats } from './cauldron.js';
+import { POUR_START_DEG, pourRate } from './layout.js';
+import { createFinale } from './finale.js';
 
 const RELEASE_GRACE_TRACKING = 0.20;  // 200 ms grace against Quest hand-tracking flicker
 const RELEASE_GRACE_OPEN     = 0.065; // snappy 65 ms release on clean open-hand drop
@@ -39,9 +40,11 @@ const ASSIST_RADIUS          = 0.165; // 16.5 cm smart lip assist zone
 const POUR_STOP_DEG          = 18;    // tilt <= 18 deg stops pouring
 const SPILL_DEG              = 65;    // open-air playful spill > 65 deg (visual only, nothing is lost)
 const UPRIGHT_DEG            = 50;    // a bottle held in the other hand must be this upright to be poured into
-const THROW_MIN_SPEED        = 1.0;   // m/s: a finished potion released faster than this flies
-const GRAVITY                = 7.0;   // m/s^2, a little floaty so kids can follow the flight
-const AUTO_HOP_AFTER         = 9.0;   // s: finished potions nobody throws hop into the cauldron themselves
+// Level-complete finale timeline (seconds)
+const FIN_GATHER = 1.3;   // finished potions rise off the rack into a ring
+const FIN_SPIN   = 3.0;   // ring spins faster, wall glow builds
+const FIN_MEET   = 3.4;   // they rush together and clink
+const FIN_NEXT   = 5.0;   // colour burst fades, next level pops in
 
 const UP = new Vector3(0, 1, 0);
 
@@ -174,7 +177,7 @@ export default {
     const corkMat = new MeshStandardMaterial({ color: 0xc28346, roughness: 0.68, metalness: 0.06 });
 
     // Pooled instanced droplets & sparkles
-    const pool = createParticlePool(stageRoot, 110);
+    const pool = createParticlePool(stageRoot, 360);
 
     function burstSparkles(pos, colorHex, count = 20, speed = 0.44) {
       for (let i = 0; i < count; i++) {
@@ -212,10 +215,10 @@ export default {
     let undoStack = [];
     let phase = 'play';         // play -> finishing (throw the potions) -> celebrating -> next level
     let phaseT = 0;
-    let hopT = 0;
     let lastAssistTarget = null;
     let timeTotal = 0;
-    let brewed = 0;             // potions finished this session (shown on the cauldron)
+    let finCenter = new Vector3();
+    let finBottles = [];
     let buzzT = 0;
     const demoGrab = new Set(); // dev helper: bottles treated as held without a hand
     const heldBottles = () => bottles.filter(b => b.held);
@@ -230,15 +233,13 @@ export default {
       onUndo: () => { audio.buttonClick(); doUndo(); },
       onReset: () => {
         audio.buttonClick();
-        for (const b of bottles) if (b.done && b.state !== 'gone') uncork(b);
         loadLevel(currentLevel);
       },
     });
     stageRoot.add(shelf.group);
 
-    // Cauldron for finished potions + colour splats on the dark wall
-    const cauldron = createCauldron(stageRoot, (p, v, hex, size, life, grav) => pool.spawn(p, v, hex, size, life, grav));
-    const splats = createWallSplats(stageRoot);
+    // Level-complete finale glow + colour rings on the dark wall
+    const finale = createFinale(stageRoot, PW, PH);
 
     // Scratch math objects
     const _v1 = new Vector3();
@@ -252,7 +253,6 @@ export default {
     const _qAim = new Quaternion();
     const _targetPos = new Vector3();
     const _targetQuat = new Quaternion();
-    const _euler = new Euler();
 
     function createBottle(index, slot, units) {
       const root = new Group();
@@ -363,16 +363,16 @@ export default {
         units: units.slice(),
         homePos,
         homeQuat,
-        state: 'rack',          // rack | held | returning | flying | gone
+        state: 'rack',          // rack | held | returning | finale | gone
         held: false,
         done: false,            // corked: four of one colour, ready to throw
         grabbable: true,
         releaseGrace: 0,
-        releaseVel: null,
-        hist: [],
-        flyVel: new Vector3(),
-        flyT: 0,
-        spin: new Vector3(),
+        popT: -index * 0.08,    // pop-in when the level appears
+        finFrom: new Vector3(),
+        finFromQuat: new Quaternion(),
+        finAngle: 0,
+        finNote: false,
         spillAccum: 0,
         hover: 0,
         targetGlow: 0,
@@ -462,14 +462,13 @@ export default {
       currentLevel = lv;
       phase = 'play';
       phaseT = 0;
-      hopT = 0;
       undoStack = [];
 
       const data = generateLevel(lv);
       const layout = shelf.setLayout(data.bottles.length, PW, PH, getEyeY());
       shelf.setLevel(lv);
-      cauldron.setPosition(layout.cauldron.x, layout.cauldron.y, layout.cauldron.z);
-      cauldron.setBeckon(false);
+      finale.reset();
+      finBottles = [];
       bottles = data.bottles.map((units, i) => createBottle(i, layout.slots[i], units));
     }
 
@@ -492,8 +491,6 @@ export default {
       b.cork.visible = true;
       b.cork.scale.setScalar(0.01);
       b.corkPop = 0;
-      brewed++;
-      cauldron.setCount(brewed);
       const colorIdx = b.units[0] ?? 0;
       burstSparkles(b.root.position.clone().add(new Vector3(0, 0.11, 0)), potionHex(b), 26, 0.48);
       audio.corkAndChord(colorIdx);
@@ -505,8 +502,6 @@ export default {
       b.cork.visible = false;
       b.cork.scale.setScalar(0.01);
       b.corkPop = 0;
-      brewed = Math.max(0, brewed - 1);
-      cauldron.setCount(brewed);
     }
 
     function doUndo() {
@@ -514,10 +509,7 @@ export default {
       const move = undoStack.pop();
       const src = bottles[move.from];
       const dst = bottles[move.to];
-      if (!src || !dst || src.state === 'gone' || dst.state === 'gone' || src.state === 'flying' || dst.state === 'flying') {
-        undoStack = [];
-        return;
-      }
+      if (!src || !dst) return;
       uncork(dst);
       uncork(src);
       for (let i = 0; i < move.count; i++) {
@@ -528,79 +520,104 @@ export default {
       dst.bounceVel = 0.08;
     }
 
-    // ---- Throwing finished potions ----
-    function launch(b, vel) {
-      b.state = 'flying';
-      b.held = false;
-      b.flyT = 0;
-      b.flyVel.copy(vel);
-      b.spin.set(rand(-6, 6), rand(-3, 3), rand(-6, 6));
-      setGrabbable(b, false);
-      b.proxy.position.set(0, -100, 0);
-      undoStack = []; // a thrown potion can't be un-poured
-      audio.whoosh(Math.min(1, vel.length() / 4));
-    }
-
-    function launchToCauldron(b) {
-      const m = cauldron.mouth(_v3);
-      const T = 0.85;
-      const v = launchVelocity(b.root.position, { x: m.x, y: m.y + 0.02, z: m.z }, T, GRAVITY);
-      launch(b, _v1.set(v.x, v.y, v.z));
-    }
-
-    function removeBottle(b) {
-      b.state = 'gone';
-      b.root.visible = false;
-      b.proxy.position.set(0, -100, 0);
-      setGrabbable(b, false);
-    }
-
-    function landInCauldron(b) {
-      const hex = potionHex(b);
-      removeBottle(b);
-      cauldron.splash(hex);
-      audio.cauldronPlop();
-    }
-
-    function smashOnWall(b, x, y) {
-      const hex = potionHex(b);
-      removeBottle(b);
-      splats.add(x, y, hex);
-      burstSparkles(_v1.set(x, y, 0.03), hex, 30, 0.6);
-      audio.splat();
-    }
-
-    function poof(b) {
-      const hex = potionHex(b);
-      burstSparkles(b.root.position.clone(), hex, 24, 0.5);
-      removeBottle(b);
-      audio.bubblePop(0.8);
-    }
-
-    function updateFlying(b, dt) {
-      const p = b.root.position;
-      const m = cauldron.mouth(_v3);
-      const prevY = p.y;
-      b.flyT += dt;
-      // Friendly magnet: a potion coming down near the cauldron is pulled in.
-      const hd = Math.hypot(m.x - p.x, m.z - p.z);
-      if (b.flyVel.y < 0 && hd < 0.4 && p.y > m.y - 0.05) {
-        const k = Math.min(1, dt * 5);
-        b.flyVel.x += ((m.x - p.x) / Math.max(0.15, b.flyT + 0.25) - b.flyVel.x) * k * 0.5;
-        b.flyVel.z += ((m.z - p.z) / Math.max(0.15, b.flyT + 0.25) - b.flyVel.z) * k * 0.5;
+    // ---- Grand finale: every bottle is done ----
+    function startFinale() {
+      phase = 'finale';
+      phaseT = 0;
+      audio.updatePour(false, 0);
+      for (const b of bottles) {
+        b.held = false;
+        demoGrab.delete(b);
+        setGrabbable(b, false);
       }
-      b.flyVel.y -= GRAVITY * dt;
-      p.addScaledVector(b.flyVel, dt);
-      _q1.setFromEuler(_euler.set(b.spin.x * dt, b.spin.y * dt, b.spin.z * dt));
-      b.root.quaternion.multiply(_q1);
+      demoGrab.clear();
+      const eye = getEyeY();
+      finCenter.set(0, Math.max(-PH * 0.3, Math.min(PH * 0.35, eye - 0.08)), 0.42);
+      finBottles = bottles.filter(b => b.units.length > 0);
+      finBottles.forEach((b, i) => {
+        b.state = 'finale';
+        b.finFrom.copy(b.root.position);
+        b.finFromQuat.copy(b.root.quaternion);
+        b.finAngle = (i / finBottles.length) * Math.PI * 2 + Math.PI / 2;
+        b.finNote = false;
+      });
+      for (const b of bottles) if (b.units.length === 0) b.state = 'gone';
+    }
 
-      if (prevY >= m.y - 0.02 && p.y < m.y - 0.02 && Math.hypot(m.x - p.x, m.z - p.z) < cauldron.radius + 0.05) {
-        landInCauldron(b);
-      } else if (p.z <= 0.03) {
-        if (Math.abs(p.x) <= PW * 0.5 && Math.abs(p.y) <= PH * 0.5) smashOnWall(b, p.x, p.y);
-        else poof(b);
-      } else if (b.flyT > 3 || p.y < getEyeY() - 2.2) {
-        poof(b);
+    function finaleRadius() {
+      return 0.11 + 0.03 * finBottles.length;
+    }
+
+    // Where bottle i sits on the ring at time T (a circle facing the player)
+    function ringPos(b, T, out) {
+      const R0 = finaleRadius();
+      let R = R0, spinA = 0;
+      if (T > FIN_GATHER) {
+        const s = Math.min(T, FIN_SPIN) - FIN_GATHER;
+        spinA = 1.2 * s + 0.9 * s * s;                     // speeds up
+        R = R0 * (1 - 0.35 * Math.min(1, s / (FIN_SPIN - FIN_GATHER)));
+      }
+      if (T > FIN_SPIN) {
+        const m = Math.min(1, (T - FIN_SPIN) / (FIN_MEET - FIN_SPIN));
+        const s = T - FIN_SPIN;
+        spinA += 6.0 * s;
+        R = R * (1 - m * m) + 0.035 * m * m;               // rush together
+      }
+      const a = b.finAngle + spinA;
+      return out.set(finCenter.x + Math.cos(a) * R, finCenter.y + Math.sin(a) * R, finCenter.z);
+    }
+
+    function updateFinale(dt) {
+      const T = phaseT;
+      const hexes = finBottles.map(potionHex);
+      for (const [i, b] of finBottles.entries()) {
+        if (b.state !== 'finale') continue;
+        const target = ringPos(b, T, _v2);
+        if (T < FIN_GATHER) {
+          // staggered lift off the rack: up first, then into place
+          const k = clamp01((T - i * 0.1) / (FIN_GATHER - 0.3));
+          const e = k * k * (3 - 2 * k);
+          b.root.position.lerpVectors(b.finFrom, target, e);
+          b.root.position.y += Math.sin(e * Math.PI) * 0.12;
+          b.root.quaternion.slerpQuaternions(b.finFromQuat, _q2.identity(), e);
+          if (!b.finNote && k >= 1) { b.finNote = true; audio.finaleNote(i); }
+        } else {
+          b.root.position.copy(target);
+          // gentle wobble then lean into the spin
+          const lean = T > FIN_GATHER ? Math.min(0.45, (T - FIN_GATHER) * 0.25) : 0;
+          _q2.setFromAxisAngle(_v3.set(0, 0, 1), Math.sin(T * 6 + i) * 0.08 + lean * Math.sign(Math.cos(b.finAngle)));
+          b.root.quaternion.slerp(_q2, Math.min(1, dt * 8));
+        }
+        b.targetGlow = T > FIN_GATHER ? 1 : clamp01(T / FIN_GATHER);
+        // sparkle trail while spinning
+        if (T > FIN_GATHER && T < FIN_MEET && Math.random() < dt * (10 + T * 6)) {
+          pool.spawn(b.root.position, _v1.set(rand(-0.05, 0.05), rand(-0.08, 0.02), rand(-0.05, 0.05)), potionHex(b), rand(0.7, 1.3), rand(0.4, 0.8), -0.4);
+        }
+      }
+      // wall glow builds behind the ring in the potions' colours
+      const glowK = T < FIN_GATHER ? 0 : T < FIN_MEET ? clamp01((T - FIN_GATHER) / (FIN_MEET - FIN_GATHER)) : 0;
+      if (T < FIN_MEET) finale.charge(finCenter.x, finCenter.y, glowK, hexes[Math.floor(T * 4) % Math.max(1, hexes.length)] ?? 0xffffff);
+      if (T >= FIN_GATHER && T - dt < FIN_GATHER) audio.finaleRise();
+      if (T >= FIN_MEET - 0.15 && T - dt < FIN_MEET - 0.15) audio.toastClink();
+      if (T >= FIN_MEET && T - dt < FIN_MEET) {
+        // BURST: bottles vanish into a firework of their colours + rings across the wall
+        for (const b of finBottles) { b.state = 'gone'; b.root.visible = false; }
+        for (let i = 0; i < 150; i++) {
+          const th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
+          const sp = rand(0.5, 1.6);
+          _v1.set(Math.sin(ph) * Math.cos(th) * sp, Math.cos(ph) * sp * 0.8 + 0.35, Math.sin(ph) * Math.sin(th) * sp * 0.6);
+          pool.spawn(finCenter, _v1, i % 5 === 0 ? 0xfff6d6 : hexes[i % hexes.length], rand(1.2, 2.4), rand(0.9, 1.6), -0.9);
+        }
+        finale.burst(finCenter.x, finCenter.y, finCenter.z, hexes);
+        audio.fanfare();
+      }
+      // empty bottles shrink away at the start
+      for (const b of bottles) {
+        if (b.units.length === 0 && b.root.visible) {
+          const k = clamp01(1 - T / 0.5);
+          b.visual.scale.setScalar(Math.max(0.001, k));
+          if (k <= 0) b.root.visible = false;
+        }
       }
     }
 
@@ -785,10 +802,8 @@ export default {
           return {
             level: currentLevel,
             phase,
-            brewed,
             held: heldBottles().map(b => b.index),
             pouring: activePour ? { src: activePour.src.index, dst: activePour.dst.index, rate: +activePour.rate.toFixed(2) } : null,
-            cauldron: cauldron.mouth(new Vector3()).toArray().map(v => +v.toFixed(3)),
             bottles: bottles.map(b => ({
               index: b.index,
               state: b.state,
@@ -803,7 +818,7 @@ export default {
         // Hold bottle `idx` (as if grabbed) at wall-local position/tilt (degrees about z).
         demoHold(idx, x, y, z, tiltDeg = 0) {
           const b = bottles[idx];
-          if (!b || b.state === 'gone' || b.state === 'flying') return false;
+          if (!b || b.state === 'gone' || b.state === 'finale') return false;
           demoGrab.add(b);
           b.proxy.position.set(x, y, z);
           b.proxy.quaternion.setFromAxisAngle(new Vector3(0, 0, 1), (tiltDeg * Math.PI) / 180);
@@ -817,12 +832,10 @@ export default {
           const dstLipY = dst.root.position.y + BOTTLE_LOCAL_LIP_Y * dst.scale;
           return this.demoHold(srcIdx, dst.root.position.x + sideSign * 0.12, dstLipY + 0.04, dst.root.position.z + 0.02, sideSign * tiltDeg);
         },
-        // Let go; `vel` [x,y,z] throws a finished potion.
-        demoRelease(idx, vel = null) {
+        demoRelease(idx) {
           const b = bottles[idx];
           if (!b || !demoGrab.has(b)) return false;
           demoGrab.delete(b);
-          b.demoVel = vel ? new Vector3(...vel) : new Vector3();
           return true;
         },
         demoSolve() {
@@ -889,16 +902,8 @@ export default {
       b.held = false;
       b.releaseGrace = 0;
       if (activePour && (activePour.src === b || activePour.dst === b)) finishActivePour(true);
-      const v = b.releaseVel ?? _v1.set(0, 0, 0);
-      b.releaseVel = null;
-      if (b.done && v.length() >= THROW_MIN_SPEED) {
-        const m = cauldron.mouth(_v3);
-        const a = assistThrow(b.root.position, v, m, GRAVITY);
-        launch(b, _v1.set(a.x, a.y, a.z));
-      } else {
-        b.state = 'returning';
-        audio.clink(0.94, 0.05);
-      }
+      b.state = 'returning';
+      audio.clink(0.94, 0.05);
     }
 
     function nearestHand(hands, pos) {
@@ -917,36 +922,25 @@ export default {
         syncFrame();
         shelf.update(dt, t, touches);
         pool.update(dt);
-        cauldron.update(dt, t);
-        splats.update(dt);
+        finale.update(dt);
 
         // ---- Grab & release, per bottle (two can be held: one per hand) ----
         for (const b of bottles) {
-          if (b.state === 'gone' || b.state === 'flying') continue;
+          if (b.state === 'gone' || b.state === 'finale') continue;
           const grabbed = demoGrab.has(b) || (b.grabbable && b.proxyEntity.hasComponent(Grabbed));
           if (!b.held && grabbed) {
             b.held = true;
             b.state = 'held';
             b.releaseGrace = 0;
-            b.releaseVel = null;
-            b.hist.length = 0;
             audio.clink(1.12, 0.065);
           } else if (b.held) {
             if (grabbed) {
               b.releaseGrace = 0;
-              b.releaseVel = null;
-              b.hist.push({ t, x: b.proxy.position.x, y: b.proxy.position.y, z: b.proxy.position.z });
-              while (b.hist.length > 24 || (b.hist.length > 2 && t - b.hist[0].t > 0.3)) b.hist.shift();
             } else {
-              if (!b.releaseVel) {
-                if (b.demoVel) { b.releaseVel = b.demoVel; b.demoVel = null; }
-                else { const v = releaseVelocity(b.hist); b.releaseVel = new Vector3(v.x, v.y, v.z); }
-              }
               const h = nearestHand(hands, b.root.position);
               const openHand = !!(h && h.hand && h.shape && h.shape.curl < 0.28 && !h.active);
-              const fast = b.done && b.releaseVel.length() >= THROW_MIN_SPEED;
               b.releaseGrace += dt;
-              if (fast || b.releaseGrace >= (openHand ? RELEASE_GRACE_OPEN : RELEASE_GRACE_TRACKING)) {
+              if (b.releaseGrace >= (openHand ? RELEASE_GRACE_OPEN : RELEASE_GRACE_TRACKING)) {
                 releaseBottle(b);
               }
             }
@@ -956,7 +950,7 @@ export default {
 
         // ---- Hover feedback & coaster colours ----
         for (const b of bottles) {
-          if (b.state === 'gone') { shelf.setSlotState(b.index, { colorHex: 0xd8a654, highlight: 0, occupied: false }); continue; }
+          if (b.state === 'gone' || b.state === 'finale') { shelf.setSlotState(b.index, { colorHex: 0xd8a654, highlight: 0, occupied: false }); continue; }
           const p = b.root.position;
           const isHovered = !b.held && b.grabbable && b.state === 'rack' && (
             b.proxyEntity.hasComponent(Hovered) ||
@@ -964,7 +958,7 @@ export default {
             touches.some(q => Math.hypot(q.x - p.x, q.y - p.y, (q.d + 0.018) - p.z) < 0.13)
           );
           b.hover += ((isHovered ? 1 : 0) - b.hover) * Math.min(1, dt * 12);
-          const beckon = b.done && b.state !== 'flying' ? 0.35 + 0.35 * Math.sin(t * 4 + b.index) : 0;
+          const beckon = b.done ? 0.25 + 0.2 * Math.sin(t * 3 + b.index) : 0;
           b.targetGlow += (beckon - b.targetGlow) * Math.min(1, dt * 12);
           b.haloMat.opacity += (0 - b.haloMat.opacity) * Math.min(1, dt * 12);
           const baseHex = b.units.length > 0 ? POTION_COLORS[b.units[b.units.length - 1] % POTION_COLORS.length].hex : 0xd8a654;
@@ -1098,10 +1092,11 @@ export default {
         // ---- Bottles: return home, fly, bubble ----
         for (const b of bottles) {
           if (b.state === 'gone') continue;
-          if (b.state === 'flying') {
-            updateFlying(b, dt);
-            if (b.state === 'gone') continue;
-          } else if (b.state === 'returning') {
+          if (b.popT < 1) {
+            b.popT = Math.min(1, b.popT + dt * 2.6);
+            b.visual.scale.setScalar(Math.max(0.001, easeOutBack(Math.max(0, b.popT))));
+          }
+          if (b.state === 'returning') {
             b.root.position.lerp(b.homePos, Math.min(1, dt * 12));
             b.root.quaternion.slerp(b.homeQuat, Math.min(1, dt * 12));
             if (b.root.position.distanceTo(b.homePos) < 0.004 && b.root.quaternion.angleTo(b.homeQuat) < 0.02) {
@@ -1130,39 +1125,27 @@ export default {
           updateBottleSlosh(b, dt);
         }
 
-        // ---- Level flow: solve -> throw the potions -> cauldron eruption -> next level ----
+        // ---- Level flow: solve -> grand finale -> next level ----
         phaseT += dt;
         if (phase === 'play' && !activePour && isLevelSolved(bottles.map(b => b.units))) {
-          for (const b of bottles) if (!b.done && b.state !== 'gone' && isBottleComplete(b.units)) completeBottle(b);
-          phase = 'finishing';
+          for (const b of bottles) if (!b.done && isBottleComplete(b.units)) completeBottle(b);
+          phase = 'solved';
           phaseT = 0;
-          hopT = 0;
-          cauldron.setBeckon(true);
         }
-        if (phase === 'finishing') {
-          const waiting = bottles.filter(b => b.done && b.state !== 'gone');
-          if (waiting.length === 0) {
-            phase = 'celebrating';
-            phaseT = 0;
-            cauldron.setBeckon(false);
-            cauldron.erupt(bottles.filter(b => b.units.length).map(potionHex));
-            audio.toastClink();
-            audio.cauldronPlop();
+        // short beat so the last cork pops before the show
+        if (phase === 'solved' && phaseT > 0.6) startFinale();
+        if (phase === 'finale') {
+          updateFinale(dt);
+          if (phaseT > FIN_NEXT) {
             this.state.level = currentLevel + 1;
-          } else if (phaseT > AUTO_HOP_AFTER) {
-            hopT -= dt;
-            const next = waiting.find(b => b.state === 'rack');
-            if (next && hopT <= 0) { hopT = 0.45; launchToCauldron(next); }
+            loadLevel(currentLevel + 1);
           }
-        } else if (phase === 'celebrating' && phaseT > 2.4) {
-          loadLevel(currentLevel + 1);
         }
       },
       dispose() {
         clearBottles();
         shelf.dispose();
-        cauldron.dispose();
-        splats.dispose();
+        finale.dispose();
         audio.dispose();
         pool.dispose();
         stream.geo.dispose();

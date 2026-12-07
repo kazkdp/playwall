@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  tierCounts, computeRackLayout, pourRate, releaseVelocity, launchVelocity, assistThrow,
+  tierCounts, computeRackLayout, pourRate,
   TIER_DROP, TIER_STEP, POUR_START_DEG,
 } from '../src/games/potions/layout.js';
 
@@ -24,15 +24,12 @@ test('rack steps out of the wall and down towards the player', () => {
   assert.ok(byTier[0].z > 0.05, 'nothing touches the wall');
 });
 
-test('bottles on one tier never overlap and the cauldron is clear of the rack', () => {
+test('bottles on one tier never overlap', () => {
   for (let n = 3; n <= 8; n++) {
     const L = computeRackLayout(n, 1.2, 0.9, 0.2);
     for (const a of L.slots) for (const b of L.slots) {
       if (a !== b && a.tier === b.tier) assert.ok(Math.abs(a.x - b.x) >= 0.12);
     }
-    const maxX = Math.max(...L.slots.map(s => s.x));
-    assert.ok(L.cauldron.x - maxX > 0.15, `cauldron clear of rack at n=${n}`);
-    assert.ok(L.cauldron.y < Math.min(...L.slots.map(s => s.y)));
   }
 });
 
@@ -51,25 +48,4 @@ test('tilt sets pour speed: trickle at the start, glug when tipped right over', 
   assert.ok(slow > 0.4 && slow < 0.7);
   assert.ok(mid > slow && fast > mid);
   assert.ok(fast > 3 && fast < 3.5);
-});
-
-test('release velocity takes the fastest recent swing, not the slowing end', () => {
-  const s = [];
-  for (let i = 0; i <= 10; i++) s.push({ t: i * 0.0125, x: 0, y: 0, z: -i * 0.03 }); // 2.4 m/s towards wall
-  for (let i = 1; i <= 4; i++) s.push({ t: 0.125 + i * 0.0125, x: 0, y: 0, z: -0.3 - i * 0.003 }); // slowed
-  const v = releaseVelocity(s);
-  assert.ok(v.z < -2.0, `got ${v.z}`);
-  assert.deepEqual(releaseVelocity([]), { x: 0, y: 0, z: 0 });
-});
-
-test('launch velocity lands on target; aim help bends a near-miss into the cauldron', () => {
-  const g = 7, p = { x: 0, y: 0, z: 0.8 }, target = { x: 0.4, y: -0.3, z: 0.45 }, T = 0.6;
-  const v = launchVelocity(p, target, T, g);
-  const land = { x: p.x + v.x * T, y: p.y + v.y * T - 0.5 * g * T * T, z: p.z + v.z * T };
-  for (const k of ['x', 'y', 'z']) assert.ok(Math.abs(land[k] - target[k]) < 1e-9);
-
-  const roughly = assistThrow(p, { x: 1.2, y: 0.5, z: -0.9 }, target, g);
-  assert.ok(Math.abs(roughly.x - 1.2) > 1e-3, 'toward cauldron gets help');
-  const away = assistThrow(p, { x: -2, y: 0.5, z: 0 }, target, g);
-  assert.deepEqual(away, { x: -2, y: 0.5, z: 0 }, 'throw away from cauldron is left alone');
 });
