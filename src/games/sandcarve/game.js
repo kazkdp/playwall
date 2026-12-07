@@ -22,6 +22,7 @@ import { MarbleSim } from './physics.js';
 import { createSandProps } from './props.js';
 import { createSandAudio } from './audio.js';
 import { computeBoardLayout } from './layout.js';
+import { createGemSlots } from './gem-slots.js';
 
 const SAND_Z = 0.019;
 const CARVE_BAND_Z = 0.08;      // generous ±8 cm depth band
@@ -119,10 +120,11 @@ export default {
         });
       },
       onGemFound(g) {
-        const at = props.popGem(g.i);
+        const got = props.popGem(g.i);
         audio.gemChime();
-        if (at) {
-          arFx.burst(tmpPos.copy(at), {
+        if (got) {
+          gemSlots.free(got.position, got.color);
+          arFx.burst(tmpPos.copy(got.position).setZ(0.05), {
             n: 18, colors: [g.color ?? 0x7cf7ff, 0xffffff, 0xffe066], tex: 'star', speed: 0.45, up: 0.5, grav: 0.4, life: 0.7, size: 0.016,
           });
         }
@@ -202,6 +204,17 @@ export default {
     // Move dynamic 3D marbles, sand clumps, and dust puffs into the optional DepthOccludable container
     occludedGroup.add(props.marbleMesh, props.crumbMesh, props.dustMesh);
 
+    // Gem slots on the free wall beside the sand: pluck freed gems and put them in
+    const gemSlots = createGemSlots({
+      arGroup: free, world, freeEntity, layout, PW,
+      onPlaced(g, all) {
+        audio.gemSlot(all);
+        arFx.burst(tmpPos.copy(g.slot.pos), {
+          n: all ? 26 : 12, colors: [g.color, 0xffffff, 0xffe066], tex: 'star', speed: all ? 0.5 : 0.3, up: 0.4, grav: 0.3, life: 0.6, size: 0.014,
+        });
+      },
+    });
+
     function loadLevel(idx) {
       levelIndex = Math.max(0, Math.floor(idx));
       const lvl = getLevel(levelIndex);
@@ -209,6 +222,7 @@ export default {
       sandField.loadLevel(lvl, currentPalette, sim.marbleRU);
       sim.loadLevel(lvl);
       props.buildLevelProps(lvl, currentPalette);
+      gemSlots.setLevel(lvl.gems?.length ?? 0);
       props.updateHud(0, lvl.quota, levelIndex, LEVELS.length, currentPalette.accent);
       stuckT = 0;
       props.setHintVisible(levelIndex === 0 && !hasCarvedOnce);
@@ -495,6 +509,8 @@ export default {
           sandField.flushTexture();
         },
         sim,
+        gemSlots,
+        placeGems: () => gemSlots.placeAll(),
       };
     }
 
@@ -606,6 +622,7 @@ export default {
 
         // 6. Update InstancedMesh marbles, sand crumbs, grounded shadows, & particles
         props.update(clampedDt, time);
+        gemSlots.update(clampedDt, time);
         arFx.update(clampedDt);
 
         // Sync public inspectable state
@@ -628,6 +645,7 @@ export default {
         }
         if (import.meta.env?.DEV && window.__sandcarve) delete window.__sandcarve;
         audio.dispose();
+        gemSlots.dispose();
         props.dispose();
         sandField.dispose();
         if (occludedEntity) { occludedEntity.dispose(); occludedEntity = null; }

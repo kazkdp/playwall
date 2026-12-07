@@ -76,3 +76,25 @@ export function computeBoardLayout(PW, PH, floorY, eyeY = null) {
     visW, visH, visCenterX, visCenterY,
   };
 }
+
+// ---- Gem slots (gem-slots.js) ----
+const SLOT_GAP = 0.095;   // metres between slots
+const MIN_SIDE = 0.11;    // free wall needed beside the sand for a slot column
+
+// Where the slots go (wall-local metres). Pure maths, unit-tested.
+// Prefer a column on the wall right of the playable sand, then left; otherwise a row under the sand,
+// left of the chute (the counter sits right of the chute).
+export function slotPositions(layout, PW, count) {
+  if (count <= 0) return [];
+  // The sand only feathers out past the board edge, so slots may sit on that fade
+  const { boardW, boardH, boardCenterY } = layout;
+  const rightEdge = boardW * 0.5, leftEdge = boardW * 0.5;
+  const rightSpace = PW * 0.5 - rightEdge, leftSpace = PW * 0.5 - leftEdge;
+  const midY = boardCenterY + boardH * 0.12;
+  const column = x => Array.from({ length: count }, (_, i) => ({ x, y: midY + ((count - 1) * 0.5 - i) * SLOT_GAP }));
+  if (rightSpace >= MIN_SIDE) return column(rightEdge + Math.min(0.09, rightSpace * 0.5));
+  if (leftSpace >= MIN_SIDE) return column(-(leftEdge + Math.min(0.09, leftSpace * 0.5)));
+  const y = boardCenterY - boardH * 0.5 - 0.048;
+  const x0 = -Math.max(0.19, boardW * 0.3);
+  return Array.from({ length: count }, (_, i) => ({ x: x0 - i * SLOT_GAP, y }));
+}
