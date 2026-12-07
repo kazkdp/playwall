@@ -413,4 +413,5 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - The game manages its own IWSDK entities (an unclipped room group, optional DepthOccludable group, PokeInteractable buttons) and disposes them on exit; checked in IWER.
 - Tests 61/61, build OK, IWER open/home clean. Quest test pending.
 - Fix pass (Kas Quest feedback): removed the jar; marbles count when they leave the chute and spill onto the floor; level advance fixed (jar was clamped above the flight path on low walls). Depth occlusion stays off until Kas approves enabling depth sensing in the wall config.
+- Reach zone (Kas chose "game fits itself to the player" over changing wall setup): sand board placed from the player's eye height (eye - 0.75 m to eye + 0.10 m), min aspect 0.50 so short boards stay wide. Pure layout maths in `layout.js` with unit tests.
 
