@@ -13,7 +13,7 @@ import {
   Vector3, Quaternion, Matrix4, Color,
 } from '@iwsdk/core';
 import { rand, pick, easeOutBack, glowPlane, sfx, createFx, tracker, PENTA, RAINBOW } from '../kit.js';
-import { accentColorFor, BALL_COLORS } from './paper-roster.js';
+import { accentColorFor, BALL_COLORS, isHero } from './paper-roster.js';
 import { createSplash } from './splash.js';
 import { createSketchbook } from './sketchbook.js';
 import { createFlyers } from './flyers.js';
@@ -574,7 +574,7 @@ export default {
             applyHit(hit, b, b.vel, contact);
             for (const f of flyers.list.slice()) {
               if (f === hit.f || (f.state !== 'fly' && f.state !== 'out')) continue;
-              if (f.kind !== 'dragon' && f.pos.distanceTo(b.pos) < f.hitRadius + b.r + AREA_GIANT) {
+              if (!isHero(f.kind) && f.pos.distanceTo(b.pos) < f.hitRadius + b.r + AREA_GIANT) {
                 applyHit({ f, segIdx: -1, pos: f.pos.clone() }, b, b.vel, f.pos);
               }
             }

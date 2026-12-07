@@ -9,11 +9,11 @@
 //   drawn right on the sketchbook page itself.
 // - Completing a page flips a real 3D paper sheet across the gutter to the next spread.
 import {
-  Group, Mesh, PlaneGeometry, MeshBasicMaterial, MeshStandardMaterial,
-  CanvasTexture, SRGBColorSpace, DoubleSide, Color,
+  Group, Mesh, InstancedMesh, PlaneGeometry, MeshBasicMaterial, MeshStandardMaterial,
+  CanvasTexture, SRGBColorSpace, DoubleSide, DynamicDrawUsage, Object3D, Color,
 } from '@iwsdk/core';
 import { rand, clamp01, easeOutBack, sfx, RAINBOW, animateSpillIn } from '../kit.js';
-import { OUTLINES, accentColorFor } from './paper-roster.js';
+import { OUTLINES, accentColorFor, isHero } from './paper-roster.js';
 import { splatCanvases } from './splash.js';
 
 export const PEEL_T = 0.42;
@@ -223,19 +223,22 @@ export function drawCreatureArt(g, kind, cx, cy, r, rot, {
       g.lineCap = 'round';
       for (const c of (art.creases ?? []).slice(5)) { trace(c); g.stroke(); }
     }
-    // Dragon dorsal spine accents
-    if (kind === 'dragon' && sectionColors) {
+    // Hero dorsal spine / fin / tail-plume accents (Dragon, Koi, Phoenix)
+    if (isHero(kind) && sectionColors) {
       g.strokeStyle = css(accentColorFor(sectionColors[0] ?? mainCol));
       g.lineWidth = Math.max(2.2, r * 0.045);
       g.lineCap = 'round';
       for (const c of (art.creases ?? []).slice(1)) { trace(c); g.stroke(); }
     }
-    // Crisp dark ink outline & fold lines
-    g.strokeStyle = 'rgba(34, 30, 46, 0.92)';
-    g.lineWidth = Math.max(2.0, r * 0.038);
+    // Delicate illuminated gold-leaf rim + crisp dark ink outline & fold lines
+    g.strokeStyle = 'rgba(246, 206, 98, 0.88)';
+    g.lineWidth = Math.max(3.6, r * 0.064);
     g.lineJoin = 'round'; g.lineCap = 'round';
     for (const p of polys) { trace(p); g.closePath(); g.stroke(); }
-    g.strokeStyle = 'rgba(34, 30, 46, 0.36)';
+    g.strokeStyle = 'rgba(34, 30, 46, 0.92)';
+    g.lineWidth = Math.max(2.0, r * 0.036);
+    for (const p of polys) { trace(p); g.closePath(); g.stroke(); }
+    g.strokeStyle = 'rgba(34, 30, 46, 0.38)';
     g.lineWidth = Math.max(1.2, r * 0.022);
     for (const c of art.creases ?? []) { trace(c); g.stroke(); }
   }
@@ -707,7 +710,22 @@ export function createSketchbook({ PW, PH, group, free }) {
     flipMesh.visible = false;
   }
 
+  // ---- Living golden shimmer motes rising off painted creatures on the antique book ----
+  const MOTE_CAP = 18;
+  const moteGeo = new PlaneGeometry(0.011, 0.011);
+  moteGeo.rotateZ(Math.PI * 0.25);
+  const moteMat = new MeshBasicMaterial({ color: 0xffdf7a, transparent: true, opacity: 0.72, depthWrite: false, toneMapped: false });
+  const moteMesh = new InstancedMesh(moteGeo, moteMat, MOTE_CAP);
+  moteMesh.instanceMatrix.setUsage(DynamicDrawUsage);
+  moteMesh.frustumCulled = false;
+  moteMesh.renderOrder = 6;
+  moteMesh.count = 0;
+  free.add(moteMesh);
+  const moteDummy = new Object3D();
+  let moteTime = 0;
+
   function update(dt) {
+    moteTime += dt;
     for (let i = peels.length - 1; i >= 0; i--) {
       const p = peels[i];
       p.t += dt;
@@ -741,6 +759,33 @@ export function createSketchbook({ PW, PH, group, free }) {
       }
     }
     if (dirty) redraw();
+
+    // Update gentle rising golden motes over painted slots
+    const coloredSlots = slots.filter(s => s.state === 'colored');
+    let mc = 0;
+    if (coloredSlots.length && !flip) {
+      const perSlot = Math.max(1, Math.min(3, Math.floor(MOTE_CAP / coloredSlots.length)));
+      for (let si = 0; si < coloredSlots.length && mc < MOTE_CAP; si++) {
+        const s = coloredSlots[si];
+        for (let m = 0; m < perSlot && mc < MOTE_CAP; m++) {
+          const u = (moteTime * 0.42 + si * 0.31 + m * 0.37) % 1;
+          const ang = si * 1.7 + m * 2.1 + moteTime * 1.1;
+          const rad = s.r * 0.55 * (0.5 + 0.5 * Math.sin(ang * 0.7));
+          moteDummy.position.set(
+            s.x + Math.cos(ang) * rad,
+            s.y + Math.sin(ang) * rad * 0.4 + u * 0.08,
+            0.012 + Math.sin(u * Math.PI) * 0.024,
+          );
+          const sc = Math.sin(u * Math.PI) * (hud.complete ? 1.25 : 0.85);
+          moteDummy.scale.setScalar(Math.max(0.001, sc));
+          moteDummy.rotation.z = moteTime * 1.8 + m;
+          moteDummy.updateMatrix();
+          moteMesh.setMatrixAt(mc++, moteDummy.matrix);
+        }
+      }
+    }
+    moteMesh.count = mc;
+    if (mc > 0) moteMesh.instanceMatrix.needsUpdate = true;
   }
 
   function dispose() {
@@ -750,6 +795,10 @@ export function createSketchbook({ PW, PH, group, free }) {
     flipHinge.removeFromParent();
     flipGeo.dispose();
     flipMat.dispose();
+    moteMesh.removeFromParent();
+    moteGeo.dispose();
+    moteMat.dispose();
+    moteMesh.dispose();
     backdrop.removeFromParent();
     backdrop.geometry.dispose();
     backdrop.material.dispose();

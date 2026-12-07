@@ -8,7 +8,7 @@ import {
   SceneUnderstandingSystem, XRMesh, XRPlane,
 } from '@iwsdk/core';
 import { rand, pick, clamp01, sfx } from '../kit.js';
-import { createPaperRenderer, SPECIES, BASE_RADIUS, accentColorFor } from './paper-roster.js';
+import { createPaperRenderer, SPECIES, HERO_SPECIES, isHero, BASE_RADIUS, accentColorFor } from './paper-roster.js';
 import { PEEL_T } from './sketchbook.js';
 
 const NEAR_EYE = 0.58;        // personal-space bubble around player's head
@@ -24,7 +24,7 @@ const FORMATION_OFFSETS = [
   [0.04, 0.11, 0.46],      // 3: Trailing smallest youngling
 ];
 
-// Curated sketchbook spreads organized into multi-size schools & flocks!
+// Curated sketchbook spreads organized into multi-size schools & flocks + 1 Hero per chapter!
 const SPREADS = [
   // Page 1: The Escape — Hero Ribbon Dragon + Manta School + Plane Pair + Butterfly Trio
   [
@@ -38,44 +38,41 @@ const SPREADS = [
     { kind: 'butterfly', scale: 0.82, flock: 3, wave: 1 },
     { kind: 'butterfly', scale: 0.60, flock: 3, wave: 1 },
   ],
-  // Page 2: Sky Squadron & Night Swoopers — Crane V-Flock, Pterodactyls, Bats, Shurikens
+  // Page 2: Sky & River — Giant Origami Koi + Crane V-Flock + Pterodactyls + Bats + Shurikens
   [
-    { kind: 'crane', scale: 1.28, flock: 0, wave: 0 },
-    { kind: 'crane', scale: 0.80, flock: 0, wave: 0 },
-    { kind: 'crane', scale: 0.66, flock: 0, wave: 0 },
-    { kind: 'pterodactyl', scale: 1.28, flock: 1, wave: 0 },
-    { kind: 'pterodactyl', scale: 0.78, flock: 1, wave: 0 },
-    { kind: 'bat', scale: 1.20, flock: 2, wave: 1 },
-    { kind: 'bat', scale: 0.74, flock: 2, wave: 1 },
-    { kind: 'shuriken', scale: 1.18, flock: 3, wave: 1 },
-    { kind: 'shuriken', scale: 0.84, flock: 3, wave: 1 },
-    { kind: 'shuriken', scale: 0.62, flock: 3, wave: 1 },
+    { kind: 'koi', scale: 1.06, flock: 0, wave: 0 },
+    { kind: 'crane', scale: 1.28, flock: 1, wave: 0 },
+    { kind: 'crane', scale: 0.80, flock: 1, wave: 0 },
+    { kind: 'crane', scale: 0.66, flock: 1, wave: 0 },
+    { kind: 'pterodactyl', scale: 1.24, flock: 2, wave: 1 },
+    { kind: 'pterodactyl', scale: 0.78, flock: 2, wave: 1 },
+    { kind: 'bat', scale: 1.18, flock: 3, wave: 1 },
+    { kind: 'shuriken', scale: 1.16, flock: 4, wave: 1 },
+    { kind: 'shuriken', scale: 0.82, flock: 4, wave: 1 },
   ],
-  // Page 3: Deep Reef & Lantern Bloom — Ribbon Dragon + Jellyfish Family + Mantas + Dragonflies
+  // Page 3: Solar Reef & Lantern Bloom — Origami Royal Phoenix + Jellyfish Family + Mantas + Dragonflies
   [
-    { kind: 'dragon', scale: 1.04, flock: 0, wave: 0 },
+    { kind: 'phoenix', scale: 1.06, flock: 0, wave: 0 },
     { kind: 'jellyfish', scale: 1.28, flock: 1, wave: 0 },
     { kind: 'jellyfish', scale: 0.92, flock: 1, wave: 0 },
     { kind: 'jellyfish', scale: 0.68, flock: 1, wave: 0 },
-    { kind: 'jellyfish', scale: 0.54, flock: 1, wave: 0 },
     { kind: 'manta', scale: 1.24, flock: 2, wave: 1 },
     { kind: 'manta', scale: 0.68, flock: 2, wave: 1 },
     { kind: 'dragonfly', scale: 1.16, flock: 3, wave: 1 },
     { kind: 'dragonfly', scale: 0.82, flock: 3, wave: 1 },
     { kind: 'dragonfly', scale: 0.64, flock: 3, wave: 1 },
   ],
-  // Page 4: Grand Origami Menagerie
+  // Page 4: Grand Origami Menagerie (Hero Ribbon Dragon returns!)
   [
-    { kind: 'pterodactyl', scale: 1.28, flock: 0, wave: 0 },
-    { kind: 'pterodactyl', scale: 0.76, flock: 0, wave: 0 },
-    { kind: 'plane', scale: 1.24, flock: 1, wave: 0 },
-    { kind: 'plane', scale: 0.82, flock: 1, wave: 0 },
-    { kind: 'plane', scale: 0.62, flock: 1, wave: 0 },
-    { kind: 'crane', scale: 1.22, flock: 2, wave: 1 },
-    { kind: 'crane', scale: 0.76, flock: 2, wave: 1 },
-    { kind: 'butterfly', scale: 1.16, flock: 3, wave: 1 },
-    { kind: 'butterfly', scale: 0.72, flock: 3, wave: 1 },
-    { kind: 'dragonfly', scale: 1.12, flock: 4, wave: 1 },
+    { kind: 'dragon', scale: 1.06, flock: 0, wave: 0 },
+    { kind: 'pterodactyl', scale: 1.26, flock: 1, wave: 0 },
+    { kind: 'pterodactyl', scale: 0.76, flock: 1, wave: 0 },
+    { kind: 'plane', scale: 1.24, flock: 2, wave: 0 },
+    { kind: 'plane', scale: 0.78, flock: 2, wave: 0 },
+    { kind: 'crane', scale: 1.22, flock: 3, wave: 1 },
+    { kind: 'crane', scale: 0.76, flock: 3, wave: 1 },
+    { kind: 'butterfly', scale: 1.16, flock: 4, wave: 1 },
+    { kind: 'butterfly', scale: 0.72, flock: 4, wave: 1 },
     { kind: 'shuriken', scale: 1.08, flock: 4, wave: 1 },
   ],
 ];
@@ -84,7 +81,8 @@ function makeSpread(pageNum) {
   if (pageNum <= SPREADS.length) return SPREADS[pageNum - 1].map(x => ({ ...x }));
   const items = [];
   let flock = 0;
-  if (pageNum % 2 === 1) items.push({ kind: 'dragon', scale: rand(1.0, 1.1), flock: flock++, wave: 0 });
+  const heroKind = HERO_SPECIES[(pageNum - 1) % HERO_SPECIES.length];
+  items.push({ kind: heroKind, scale: rand(1.02, 1.10), flock: flock++, wave: 0 });
   const schoolCount = 3 + (pageNum % 2);
   for (let s = 0; s < schoolCount; s++) {
     const kind = pick(SPECIES);
@@ -109,6 +107,10 @@ const ANIM_CFG = {
   shuriken: { freq: 9.2, amp: 1.0 },
   dragonHead: { freq: 3.0, amp: 0.4 },
   dragonSeg: { freq: 3.0, amp: 0.4 },
+  koiHead: { freq: 2.8, amp: 0.45 },
+  koiSeg: { freq: 3.4, amp: 0.55 },
+  phoenixHead: { freq: 3.6, amp: 0.50 },
+  phoenixSeg: { freq: 3.8, amp: 0.55 },
 };
 
 // Lay out varied-size creature outlines cleanly across both sketchbook pages (schoolmates near each other!)
@@ -121,16 +123,16 @@ function layoutPage(items, PW, PH) {
   const flockCenter = new Map();
 
   const sorted = items.map((it, idx) => ({ ...it, idx }))
-    .sort((a, b) => (b.kind === 'dragon' ? 10 : b.scale) - (a.kind === 'dragon' ? 10 : a.scale));
+    .sort((a, b) => (isHero(b.kind) ? 10 : b.scale) - (isHero(a.kind) ? 10 : a.scale));
 
   for (const it of sorted) {
-    const r = it.kind === 'dragon'
+    const r = isHero(it.kind)
       ? Math.min(PW * 0.132, PH * 0.185)
       : baseUnit * (0.58 + 0.48 * it.scale);
     const anchor = flockCenter.get(it.flock);
     let best = null, bestAny = null;
     for (let tries = 0; tries < 180; tries++) {
-      const pageSide = it.kind === 'dragon' ? -1 : (anchor ? Math.sign(anchor.x) : (it.flock % 2 === 0 ? -1 : 1)) * (tries > 120 ? -1 : 1);
+      const pageSide = isHero(it.kind) ? -1 : (anchor ? Math.sign(anchor.x) : (it.flock % 2 === 0 ? -1 : 1)) * (tries > 120 ? -1 : 1);
       const xMin = pageSide < 0 ? -maxX + r : gutterHalf + r * 0.88;
       const xMax = pageSide < 0 ? -gutterHalf - r * 0.88 : maxX - r;
       if (xMin >= xMax) continue;
@@ -171,11 +173,11 @@ function layoutPage(items, PW, PH) {
       x: pos.x,
       y: pos.y,
       r,
-      rot: it.kind === 'dragon' ? rand(-0.14, 0.14) : rand(-0.30, 0.30),
+      rot: isHero(it.kind) ? rand(-0.14, 0.14) : rand(-0.30, 0.30),
       state: 'on_page',
       colors: null,
       rainbow: false,
-      sectionColors: it.kind === 'dragon' ? [null, null, null, null] : null,
+      sectionColors: isHero(it.kind) ? [null, null, null, null] : null,
     });
   }
   return slots;
@@ -245,8 +247,8 @@ function createSpatialPool(parent, getListener) {
   function update(flyerList, headPos) {
     if (!ensureInit()) return;
     const now = slots[0].ctx.currentTime;
-    // Slot 0 tracks active Ribbon Dragon
-    const dragon = flyerList.find(f => f.kind === 'dragon' && (f.state === 'fly' || f.state === 'out' || f.state === 'return'));
+    // Slot 0 tracks active Hero (Dragon / Koi / Phoenix)
+    const dragon = flyerList.find(f => isHero(f.kind) && (f.state === 'fly' || f.state === 'out' || f.state === 'return'));
     if (dragon) {
       slots[0].holder.position.copy(dragon.pos);
       slots[0].out.gain.setTargetAtTime(slots[0].peak, now, 0.08);
@@ -256,7 +258,7 @@ function createSpatialPool(parent, getListener) {
 
     // Slots 1..4 track up to 4 unpainted flyers (prioritizing stragglers & nearby flyers so you can hear behind you!)
     const active = flyerList
-      .filter(f => f.kind !== 'dragon' && (f.state === 'fly' || f.state === 'out'))
+      .filter(f => !isHero(f.kind) && (f.state === 'fly' || f.state === 'out'))
       .sort((a, b) => a.pos.distanceToSquared(headPos) - b.pos.distanceToSquared(headPos));
 
     for (let i = 1; i < slots.length; i++) {
@@ -568,15 +570,15 @@ export function createFlyers({
     for (const [flockId, members] of flockMembers) {
       const lead = members[0];
       const startFrom = new Vector3(lead.x, lead.y, 0.35);
-      if (lead.kind !== 'dragon') {
+      if (!isHero(lead.kind)) {
         flocks.set(flockId, makeFlockState(flockId, lead.kind, startFrom));
       }
       const flockBaseDelay = lead.wave === 0
-        ? (lead.kind === 'dragon' ? 0.90 : (wave0Delay += rand(0.55, 0.85)))
+        ? (isHero(lead.kind) ? 0.90 : (wave0Delay += rand(0.55, 0.85)))
         : 7.2 + flockId * 1.1; // Wave 1 waits calmly on the page until poked, 1 hit scored, or ~7s!
 
       members.forEach((slot, rank) => {
-        const isDragon = slot.kind === 'dragon';
+        const isDragon = isHero(slot.kind);
         const from = new Vector3(slot.x, slot.y, 0.014);
         const peelAt = flockBaseDelay + rank * 0.18;
         const off = FORMATION_OFFSETS[rank % FORMATION_OFFSETS.length];
@@ -802,10 +804,10 @@ export function createFlyers({
     if (allDone && f.state === 'fly') {
       f.state = 'hit';
       f.t = 0;
-      f.dragonShimmer = 0.65;
+      f.dragonShimmer = 1.65;
       f.slot.colors = f.slot.sectionColors.slice();
       f.slot.rainbow = rainbow;
-      f.segs.forEach((seg, idx) => { seg.delay = idx * 0.015; seg.flash = 1.0; seg.swell = 0.9; });
+      f.segs.forEach((seg, idx) => { seg.delay = idx * 0.015; seg.flash = 1.0; seg.swell = 1.0; });
     }
     return { newlyPainted, allDone, sectionsHit: f.sectionsHit, totalSections: DRAGON_SECTIONS };
   }
@@ -817,7 +819,7 @@ export function createFlyers({
     for (const f of list) {
       if (f.state !== 'fly' && f.state !== 'out') continue;
       if (f.state === 'out' && f.t < 0.22) continue;
-      if (f.kind === 'dragon') {
+      if (isHero(f.kind)) {
         const hr = 0.145 * f.scale + r;
         const dhSq = closestPointOnSeg(a, p1, f.pos, _segPt);
         if (dhSq < hr * hr && dhSq < bdSq) { bdSq = dhSq; best = { f, segIdx: 0, pos: f.pos.clone(), contact: _segPt.clone() }; }
@@ -857,7 +859,7 @@ export function createFlyers({
     const out = [];
     for (const f of list) {
       if (f.state !== 'fly' && f.state !== 'out') continue;
-      if (f.kind === 'dragon') {
+      if (isHero(f.kind)) {
         for (let s = 0; s < DRAGON_SECTIONS; s++) {
           if (f.sectionPainted[s]) continue;
           const midIdx = Math.min(DRAGON_SEGS - 1, Math.floor(((s + 0.5) * DRAGON_SEGS) / DRAGON_SECTIONS));
@@ -874,7 +876,7 @@ export function createFlyers({
 
   function paint(hit, color, rainbow, pushVel, contactPos) {
     const { f, segIdx } = hit;
-    if (f.kind === 'dragon') {
+    if (isHero(f.kind)) {
       const res = paintDragonSection(f, segIdx, color, rainbow);
       if (!wave1Released) {
         const paintedCount = list.filter(x => x.state === 'hit' || x.state === 'knock' || x.state === 'return' || x.state === 'done').length;
@@ -918,7 +920,7 @@ export function createFlyers({
         f.t = 0;
         f.retFrom.copy(f.pos);
         f.retMid.copy(f.pos).lerp(f.from, 0.5).add(_c.set(rand(-0.25, 0.25), rand(0.16, 0.34), 0.25));
-        f.retDur = f.kind === 'dragon' ? 1.8 : 1.15;
+        f.retDur = isHero(f.kind) ? 1.8 : 1.15;
         f.uncoloredRecall = true;
       }
     }
@@ -975,10 +977,10 @@ export function createFlyers({
       let renderScale = f.scale;
 
       if (f.state === 'out') {
-        const dur = f.kind === 'dragon' ? 1.35 : 0.95;
+        const dur = isHero(f.kind) ? 1.35 : 0.95;
         const k = clamp01(f.t / dur);
         const e = k * k * (3 - 2 * k);
-        if (f.kind === 'dragon') {
+        if (isHero(f.kind)) {
           f.angle += f.orbit.w * dt;
           sampleDragon(f, _a);
         } else {
@@ -992,7 +994,7 @@ export function createFlyers({
           if (f.kind === 'dragonfly') f.hoverOff.set(0, 0, 0);
         }
       } else if (f.state === 'fly') {
-        if (f.kind === 'dragon') {
+        if (isHero(f.kind)) {
           f.angle += f.orbit.w * dt;
           sampleDragon(f, f.pos);
         } else if (f.kind === 'dragonfly') {
@@ -1060,9 +1062,15 @@ export function createFlyers({
         }
       } else if (f.state === 'hit') {
         // Beat 1 (0 -> 0.24s): Crisp contact pop & visible radial paint-wash wave across the origami folds!
-        if (f.kind === 'dragon') {
-          f.angle += f.orbit.w * dt * 1.25;
+        if (isHero(f.kind)) {
+          // Celebratory glowing Hero Victory Loop showering colourful paint petals around the room!
+          f.angle += f.orbit.w * dt * 1.45;
           sampleDragon(f, f.pos);
+          if ((f.trailTimer += dt) > 0.045) {
+            f.trailTimer = 0;
+            const secCol = f.slot.sectionColors?.[Math.floor(rand(0, DRAGON_SECTIONS))] ?? f.paintColor;
+            onReturnTrail(f.pos, f.vel, secCol, f.rainbow);
+          }
           if (f.t >= f.dragonShimmer) {
             f.state = 'return';
             f.t = 0;
@@ -1124,7 +1132,7 @@ export function createFlyers({
           u * u * f.retFrom.z + 2 * u * e * f.retMid.z + e * e * f.from.z,
         );
         // Playful corkscrew spiral flourish mid-flight on coloured return!
-        if (!f.uncoloredRecall && f.kind !== 'dragon') {
+        if (!f.uncoloredRecall && !isHero(f.kind)) {
           const spiralEnv = Math.sin(k * Math.PI) * 0.085;
           const spA = k * Math.PI * 4.0 * f.retRollDir;
           f.pos.x += Math.cos(spA) * spiralEnv;
@@ -1133,12 +1141,12 @@ export function createFlyers({
             f.trailTimer = 0;
             onReturnTrail(f.pos, f.vel, f.paintColor, f.rainbow);
           }
-        } else if (!f.uncoloredRecall && f.kind === 'dragon' && (f.trailTimer += dt) > 0.035) {
+        } else if (!f.uncoloredRecall && isHero(f.kind) && (f.trailTimer += dt) > 0.035) {
           f.trailTimer = 0;
           onReturnTrail(f.pos, f.vel, f.slot.sectionColors?.[0] ?? 0xff4081, f.rainbow);
         }
 
-        if (f.kind === 'dragon') {
+        if (isHero(f.kind)) {
           const doneK = clamp01((f.t - f.retDur) / 0.85);
           renderScale = f.scale * Math.max(0.001, 1 - clamp01((k - 0.72) / 0.28));
           if (doneK >= 1) {
@@ -1187,13 +1195,16 @@ export function createFlyers({
       }
 
       // Push origami mesh instances + floor contact shadow!
-      if (f.kind === 'dragon') {
+      if (isHero(f.kind)) {
         updateDragonChain(f, dt, time);
+        const headKey = `${f.kind}Head`, segKey = `${f.kind}Seg`;
+        const headCfg = ANIM_CFG[headKey] ?? ANIM_CFG.dragonHead;
+        const segCfg = ANIM_CFG[segKey] ?? ANIM_CFG.dragonSeg;
         if (renderScale > 0.01) {
           _scl.setScalar(renderScale);
           _mat.compose(f.pos, f.quat, _scl);
-          renderer.push('dragonHead', _mat, {
-            phase: f.phase, freq: 3.0, amp: 0.4, flash: f.flash,
+          renderer.push(headKey, _mat, {
+            phase: f.phase, freq: headCfg.freq, amp: headCfg.amp, flash: f.flash,
             paintColor: f.paintColor, accentColor: f.accentColor, spread: f.spread, rainbow: f.rainbow,
           });
           renderer.pushShadow(f.pos.x, fy, f.pos.z, 0.13 * renderScale, f.pos.y - fy);
@@ -1204,8 +1215,8 @@ export function createFlyers({
           if (s < 0.01) continue;
           _scl.setScalar(s);
           _mat.compose(seg.pos, seg.quat, _scl);
-          renderer.push('dragonSeg', _mat, {
-            phase: f.phase + seg.idx * 0.25, freq: 3.2, amp: 0.4, flash: seg.flash,
+          renderer.push(segKey, _mat, {
+            phase: f.phase + seg.idx * 0.25, freq: segCfg.freq, amp: segCfg.amp, flash: seg.flash,
             paintColor: seg.color, accentColor: seg.accent, spread: seg.delay > 0 ? 0 : seg.spread, rainbow: seg.rainbow,
           });
           if (seg.idx % 4 === 1) renderer.pushShadow(seg.pos.x, fy, seg.pos.z, 0.09 * s, seg.pos.y - fy);
