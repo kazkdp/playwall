@@ -218,12 +218,13 @@ export const GEM_TYPES = [
   { id: 'emerald', color: 0x3ee08a },
   { id: 'topaz', color: 0xffcf3e },
 ];
-for (const lvl of LEVELS) {
-  lvl.gems = lvl.gems.map((g, i) => {
-    const type = g.type ?? GEM_TYPES[(lvl.id - 1 + i * 2) % GEM_TYPES.length].id;
+function typedGems(gems, id) {
+  return gems.map((g, i) => {
+    const type = g.type ?? GEM_TYPES[(id - 1 + i * 2) % GEM_TYPES.length].id;
     return { ...g, type, color: GEM_TYPES.find(t => t.id === type).color };
   });
 }
+for (const lvl of LEVELS) lvl.gems = typedGems(lvl.gems, lvl.id);
 
 // Deterministic fast PRNG (Mulberry32) so endless levels stay identical on Reset
 function seededRng(seed) {
@@ -338,9 +339,33 @@ export function generateEndlessLevel(levelIdx) {
   }
 
   const quota = Math.max(12, Math.min(28, Math.round(potential * 0.68)));
+  // One or two buried gems (Kas 2026-12-07: gems after level 20 too), in plain sand away from
+  // everything else: never on a ledge, pocket, gate, wheel or hole.
+  const clearOf = (u, v) => {
+    const segD = (r) => {
+      const du = r.u1 - r.u0, dv = r.v1 - r.v0, L2 = du * du + dv * dv || 1e-9;
+      const t = Math.max(0, Math.min(1, ((u - r.u0) * du + (v - r.v0) * dv) / L2));
+      return Math.hypot(u - (r.u0 + t * du), v - (r.v0 + t * dv)) - r.r;
+    };
+    if (spawns.some(o => Math.hypot(u - o.u, v - o.v) < o.r + 0.07)) return false;
+    if (pockets.some(o => Math.hypot(u - o.u, v - o.v) < o.r + 0.07)) return false;
+    if (rocks.some(r => segD(r) < 0.06)) return false;
+    if (pinwheels.some(o => Math.hypot(u - o.u, v - o.v) < (o.radius ?? o.r ?? 0.1) + 0.07)) return false;
+    if (voids.some(o => Math.hypot(u - o.u, v - o.v) < (o.r ?? 0.06) + 0.07)) return false;
+    if (gates.some(o => Math.abs(v - o.v) < 0.08 && Math.abs(u - o.u) < o.width / 2 + 0.06)) return false;
+    return Math.abs(u - 0.5) > 0.12 || v < 0.75; // keep out of the drop to the chute
+  };
+  const gems = [];
+  const wantGems = 1 + (n % 2);
+  for (let tries = 0; tries < 200 && gems.length < wantGems; tries++) {
+    const u = rand(0.12, 0.88), v = rand(0.2, 0.82);
+    if (clearOf(u, v) && gems.every(g => Math.hypot(u - g.u, v - g.v) > 0.25)) gems.push({ u, v });
+  }
+
   return {
     id: n + 1,
     endless: true,
+    gems: typedGems(gems, n + 1),
     palette,
     quota,
     spawns,

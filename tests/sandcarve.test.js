@@ -504,3 +504,38 @@ test('a marble resting on top of any rock bar rolls off it', () => {
     }
   }
 });
+
+test('endless levels (21+) bury one or two typed gems in plain sand too', () => {
+  for (let i = 20; i < 80; i++) {
+    const lvl = getLevel(i);
+    assert.ok(lvl.gems.length >= 1 && lvl.gems.length <= 2, `level ${i + 1}: ${lvl.gems.length} gems`);
+    assert.equal(new Set(lvl.gems.map(g => g.type)).size, lvl.gems.length);
+    const field = new SandField();
+    const found = [];
+    const sim = new MarbleSim(field, { onGemFound: g => found.push(g.i) });
+    sim.setLayout({ boardW: 0.65, boardH: 0.8125, boardCenterY: 0.05, floorY: -1.35 });
+    field.loadLevel(lvl, PALETTES[lvl.palette], sim.marbleRU);
+    sim.loadLevel(lvl);
+    sim.step(1 / 60);
+    assert.equal(found.length, 0, `level ${i + 1}: gems start buried`);
+    for (const g of lvl.gems) field.carveCapsule(g.u, g.v, g.u, g.v, CARVE_R_U);
+    sim.step(1 / 60);
+    assert.equal(found.length, lvl.gems.length, `level ${i + 1}: every gem can be dug free`);
+  }
+});
+
+// ---- Gem crown placement ----
+import { crownPosition, CROWN_W, CROWN_H, computeBoardLayout } from '../src/games/sandcarve/layout.js';
+
+test('the crown sits on the wall: above the sand when there is room, else on its top edge', () => {
+  for (const [PW, PH, eye] of [[1.2, 1.6, 0.2], [1.6, 0.9, 0.1], [0.7, 0.8, null], [2.0, 2.2, 0.0], [1.6, 0.75, 0.3], [1.0, 0.7, 0.3]]) {
+    const L = computeBoardLayout(PW, PH, -1.3, eye);
+    const c = crownPosition(L, PW, PH);
+    const top = L.boardCenterY + L.boardH / 2;
+    assert.ok(Math.abs(c.x) + (CROWN_W * c.scale) / 2 <= PW / 2 + 1e-9, 'inside the wall sideways');
+    assert.ok(c.y + (CROWN_H * c.scale) / 2 <= PH / 2 + 1e-9, `inside the wall at the top (${PW}x${PH})`);
+    if (c.above) assert.ok(c.y - (CROWN_H * c.scale) / 2 >= top - 1e-9, 'above the sand');
+    else if (c.side) assert.ok(c.x + (CROWN_W * c.scale) / 2 <= -L.boardW / 2 + 1e-9, 'beside the sand, not over it');
+    else assert.ok(c.y < top);
+  }
+});
