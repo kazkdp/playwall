@@ -20,7 +20,11 @@ try {
 }
 
 export const PACK_MAX = 5;
-export const PACK_WOLF_SCALE = 0.36;
+// Kas (2026-12-07): heroes (flyers/swimmers) and super-heroes (floor walkers)
+// were a bit too big. One shared size knob shrinks every GLB Hero's model, hit
+// spheres and floor shadow together; the wolf pack shrinks with its alpha.
+export const HERO_SIZE = 0.8;
+export const PACK_WOLF_SCALE = 0.36 * HERO_SIZE;
 
 export const HERO_ROSTER = {
   dragon: {
@@ -218,6 +222,11 @@ export const HERO_ROSTER = {
     orbitPreset: 'seaGlide',
   },
 };
+
+for (const cfg of Object.values(HERO_ROSTER)) {
+  cfg.scale *= HERO_SIZE;
+  cfg.shadowR *= HERO_SIZE;
+}
 
 export const HERO_SEQUENCE = [
   'dragon',
