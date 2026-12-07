@@ -4,15 +4,18 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  SPECIES, HERO_SPECIES, ALL_MESH_KEYS, BASE_RADIUS, OUTLINES, SPECIES_PAT_ID, accentColorFor,
+  SPECIES, HERO_SPECIES, GLB_HERO_SPECIES, isHero, ALL_MESH_KEYS, BASE_RADIUS, OUTLINES, SPECIES_PAT_ID, accentColorFor,
 } from '../src/games/throw/paper-roster.js';
+import { HERO_ROSTER, HERO_SEQUENCE } from '../src/games/throw/hero-roster.js';
 
 const THROW_DIR = new URL('../src/games/throw/', import.meta.url).pathname;
 const ROOT_DIR = new URL('../', import.meta.url).pathname;
 
-test('Throw! has all 9 flying species plus 3 articulated Heroes (Dragon, Koi, Phoenix) with distinct pattern IDs', () => {
+test('Throw! has all 9 flying species plus 3 procedural keys & all 7 flying/swimming GLB Heroes with 4-section outlines', () => {
   assert.equal(SPECIES.length, 9);
   assert.deepEqual(HERO_SPECIES, ['dragon', 'koi', 'phoenix']);
+  assert.deepEqual(GLB_HERO_SPECIES, ['dragon', 'koi', 'phoenix', 'hammerhead', 'whale', 'owl', 'turtle']);
+  assert.deepEqual(HERO_SEQUENCE, GLB_HERO_SPECIES);
   for (const kind of ['plane', 'butterfly', 'crane', 'manta', 'bat', 'dragonfly', 'jellyfish', 'pterodactyl', 'shuriken']) {
     assert.ok(SPECIES.includes(kind), `missing species ${kind}`);
     assert.ok(OUTLINES[kind], `missing sketchbook outline for ${kind}`);
@@ -22,7 +25,13 @@ test('Throw! has all 9 flying species plus 3 articulated Heroes (Dragon, Koi, Ph
   for (const hero of HERO_SPECIES) {
     assert.ok(ALL_MESH_KEYS.includes(`${hero}Head`), `missing ${hero}Head`);
     assert.ok(ALL_MESH_KEYS.includes(`${hero}Seg`), `missing ${hero}Seg`);
+  }
+  for (const hero of GLB_HERO_SPECIES) {
+    assert.ok(isHero(hero), `isHero(${hero}) must be true`);
+    assert.ok(HERO_ROSTER[hero], `missing HERO_ROSTER[${hero}]`);
+    assert.ok(existsSync(join(THROW_DIR, 'assets', HERO_ROSTER[hero].file)), `missing asset ${HERO_ROSTER[hero].file}`);
     assert.equal(OUTLINES[hero].sections.length, 4, `${hero} outline has 4 colourable sections`);
+    assert.ok(BASE_RADIUS[hero] > 0, `missing BASE_RADIUS for ${hero}`);
     assert.equal(typeof SPECIES_PAT_ID[hero], 'number', `missing pattern ID for ${hero}`);
   }
   assert.notEqual(accentColorFor(0xff4081), 0xff4081, 'duo-tone accent colour differs from primary');
