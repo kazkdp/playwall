@@ -430,3 +430,6 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Throw!: balls only splat on the wall's own pane; past its edges they fly on and burst on the scanned real walls (or land on the floor). Behind a free-standing wall, a ball bursts on the back of the pane. In `around`, flocks pick waypoints all round the player, heroes loop round the player (only if the room fits a loop that passes outside the pane's edges), walkers prowl round the player and keep 45 cm off the glass; movers steer round the pane's side edges instead of through it.
 - Escaping toys (leaks.js) in `around` may fly up to 1.2 m behind the wall and 1.6 m past its sides, going round the pane's edges.
 - IWER: `?space=around` 43% of flyer samples behind the wall, 0 inside the pane; `front` min z 0.26 (unchanged); a ball thrown past the right edge flies on behind the wall in both. Tests 71/71, build OK. Quest test pending (needs Quest room setup for real planes).
+
+## 2026-12-07 — Potion Pour: grand finale replaces throwing
+- Kas tried v4 and rejected the cauldron and throwing. Level end is now a show (ring of finished potions spins, clinks, bursts into colour across the dark wall) followed straight away by the next level. Two-hand pour, tilt speed and the stepped rack stay.
