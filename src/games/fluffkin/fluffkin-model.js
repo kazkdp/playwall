@@ -12,11 +12,12 @@
 //
 // This file adapts StarSoot to the game: the same kit as before
 // (makeFluffkin / animateFluffkin, f.root, f.col, f.cy, f.mood, f.squash ...),
-// so game.js only changed where the catch uses StarSoot's own pop. StarSoot does
+// so game.js didn't have to change when the creature did. StarSoot does
 // the fur, eyes, blinking, gaze, squash and stretch, the hug-the-star idle and
 // the tickle; on top of it this file poses the long noodle arms for the game's
 // moments (wave, beg, clap, scratch, peekaboo, flail, climb, holding a buddy's
-// hand; otherwise loose at its sides), widens the eyes in surprise, droops them
+// hand, wriggling and kicking when held, cheering, gripping the cage bars;
+// otherwise loose at its sides), widens the eyes in surprise, droops them
 // when sleepy, and lowers the fur shells with distance. The star is hidden (Kas 20:42).
 import * as THREE from '@iwsdk/core';
 import { createStarSoot, CANDY_COLORS } from './star-soot.js';
@@ -36,10 +37,7 @@ export const FLUFF_COLOURS = [
   { name: 'mint', base: '#56f0b0', bulb: 0x9dffd6, css: '#22c98a' },
   { name: 'lavender', base: '#b788ff', bulb: 0xd5c0ff, css: '#9466ff' },
   { name: 'orange', base: '#ff9a4a', bulb: 0xffbe8a, css: '#ff7d26' },
-  // the rare golden one (not in the normal mix): glitters and is quick
-  { name: 'golden', base: '#ffcd45', bulb: 0xfff3b0, css: '#ffb800', gold: true },
 ];
-export const GOLD = 6;
 export { CANDY_COLORS };
 
 const SOOT_R = .092;        // StarSoot's outer radius at scale 1 (core 6.8 cm + fur 2.4 cm)
@@ -68,9 +66,7 @@ export function fluffkinKit({ pool = 'game' } = {}) {
     const st = soot.state;
     const f = {
       root, soot, col, ci, k, r, cy: SOOT_CY * S, mood: 'smile', t: Math.random() * 10, phase: Math.random() * 6.28,
-      // about four in ten have a heartbeat: their star beats (and a catch dazes the ones round them)
-      pulser: Math.random() < .4, pulseRate: .8 + Math.random() * .5,
-      glowMeshes: [], mode: 'idle', popping: false, lodT: Math.random() * .5,
+      mode: 'idle', lodT: Math.random() * .5,
       dispose() { soot.dispose({ disposeDetachedStar: true }); },
     };
     // the game squashes it on a hit or a landing: StarSoot's own spring
@@ -97,19 +93,13 @@ export function fluffkinKit({ pool = 'game' } = {}) {
     P[0].lerpVectors(_sh, _v, .33).add(_w.set(s * .035, -.005, 0));
   }
 
-  // opts: still, air, wiggle, flail, cling, climb, wave (-1 / 1), beg, sleepy, charge (0-1:
-  // hit, about to burst: StarSoot's pop), peek, dazed, clap, scratch (-1 / 1), doze,
-  // near (0-1), tilt (-1..1), lookAt (world point), hold / grip ({ at: world point }).
+  // opts: still, air, wiggle, flail, cling, climb, wave (-1 / 1), wave2 (both arms),
+  // beg, sleepy, peek, dazed, clap, scratch (-1 / 1), doze, near (0-1), tilt (-1..1),
+  // lookAt (world point), hold / grip ({ at: world point }), held (wriggling in a
+  // hand), cheer (both arms up), nyah (cheeky hands at its ears), kick (feet swinging).
   function animateFluffkin(f, dt, vel, opts = {}) {
     f.t += dt;
     const soot = f.soot, st = soot.state, m = f.mood, t = f.t;
-    // the catch: StarSoot swells, giggles and pops; its star is let go (the game's motes carry the energy)
-    if (opts.charge != null && !f.popping) {
-      f.popping = true;
-      soot.triggerPop();
-    }
-    if (f.popping) { soot.update(dt, null); return; }
-
     // its mood: happy = tickled (squinty ^ ^ eyes, flailing arms, giggles)
     const mode = m === 'happy' ? 'tickled' : 'idle';
     if (mode !== f.mode) { f.mode = mode; soot.setState(mode); }
@@ -135,12 +125,44 @@ export function fluffkinKit({ pool = 'game' } = {}) {
     f.tilt = (f.tilt ?? 0) + ((opts.tilt ?? 0) * .3 - (f.tilt ?? 0)) * Math.min(1, dt * 6);
     bp.rotation.z += f.tilt + (opts.dazed ? .16 * Math.sin(t * 5.5) : 0);
     if (opts.doze) bp.rotation.x += .12 + .06 * Math.sin(t * 1.3);
+    // held in a hand: it wriggles its whole body to get free
+    if (opts.held) {
+      st.eyeScale.set(1.16, 1.24); st.pupilScale = .6;
+      bp.rotation.z += .24 * Math.sin(t * 8.5) + .08 * Math.sin(t * 19);
+      bp.rotation.x += .1 * Math.sin(t * 6.1);
+      bp.rotation.y += .18 * Math.sin(t * 4.3);
+    }
+    if (opts.cheer) bp.rotation.z += .08 * Math.sin(t * 7);
+
+    // ---- feet: kicking when held, swinging when sitting on the perch ----
+    if (opts.held || opts.kick) {
+      const sp = opts.held ? 17 : 5.5, a = opts.held ? .7 : .4;
+      st.leftFootPos.set(-.028, .006 + (opts.held ? .006 * Math.sin(t * sp) : 0), .01);
+      st.rightFootPos.set(.028, .006 - (opts.held ? .006 * Math.sin(t * sp) : 0), .01);
+      st.leftFootPitch = .5 + a * Math.sin(t * sp); st.rightFootPitch = .5 - a * Math.sin(t * sp);
+    }
 
     // ---- arms ----
     if (f.mode === 'tickled') return; // StarSoot's own giggly flailing
     const w = Math.sin(t * 14);
     for (const s of [-1, 1]) {
+      if (opts.held) {
+        // both arms thrash: up over its head, out, down, each to its own beat
+        const a = Math.sin(t * 11 + s * 1.9), b = Math.cos(t * 7.3 + s), c = Math.sin(t * 23 + s * 2);
+        arm(st, s, .1 + .01 * b, .02 + .03 * a, .02, .125 + .02 * b, .06 + .06 * a, .03 + .02 * c, .115 + .035 * b, .1 + .07 * a, .05 + .02 * c); continue;
+      }
       if (opts.grip) { soot.bodyPivot.updateWorldMatrix(true, false); reach(f, s, opts.grip.at, s * .03); continue; }
+      if (opts.cheer) {
+        // both arms straight up, hands waggling
+        const g = Math.sin(t * 16 + s);
+        arm(st, s, .075, .06, .01, .08 + .01 * g, .13, .02, .06 + .02 * g, .19 + .01 * g, .02); continue;
+      }
+      if (opts.nyah) {
+        // cheeky: thumbs at its ears, hands waggling at you
+        const g = Math.sin(t * 18 + (s > 0 ? 0 : 1));
+        arm(st, s, .09, .05, .03, .1, .1, .04, .1 + .015 * g, .12, .045 + .02 * g); continue;
+      }
+      if (opts.wave2) { const g = Math.sin(t * 9 + (s > 0 ? 0 : Math.PI)); arm(st, s, .095, .03, .02, .12 + .02 * g, .1, .03, .1 + .04 * g, .16, .04); continue; }
       if (opts.hold && s === Math.sign(bp.worldToLocal(_v.copy(opts.hold.at)).x || 1)) { reach(f, s, opts.hold.at); continue; }
       if (opts.peek) {
         // hands over its eyes; now and then one slides aside to peek
