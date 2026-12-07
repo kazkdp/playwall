@@ -363,7 +363,9 @@ export function createLiquidMaterials() {
     vertexShader: LIQUID_VERT,
     fragmentShader: LIQUID_FRONT_FRAG,
     side: FrontSide,
-    depthWrite: false,
+    // Writes depth so a real hand BEHIND the liquid stays hidden (hand-punch.js);
+    // the empty part of the tube is discarded by the shader, so it writes nothing.
+    depthWrite: true,
     transparent: true,
     uniforms: shared,
   });

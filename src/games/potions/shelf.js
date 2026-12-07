@@ -12,7 +12,7 @@ import {
 } from '@iwsdk/core';
 import { canvasTex, textures, rand } from '../kit.js';
 import { BOTTLE_BOTTOM_Y } from './liquid-shader.js';
-import { computeRackLayout } from './layout.js';
+import { computeRackLayout, ledgeBelow } from './layout.js';
 
 const WOOD_PLANK  = 0x1a152e;
 const BRASS       = 0xd8a654;
@@ -261,11 +261,28 @@ function makeHangingLantern(x, y, z) {
   light.position.set(0, -0.01, 0.045);
   body.add(light);
 
+  // Room tint: the lantern takes on a finished potion's colour
+  const warmLight = new Color(0xffbe6b), warmHalo = new Color(0xffb85c), warmFlame = new Color(0xffe4a0);
+  const tLight = warmLight.clone(), tHalo = warmHalo.clone(), tFlame = warmFlame.clone();
+  const tmp = new Color();
+
   return {
     root,
-    update(t, phase) {
+    worldPos(out) { return body.getWorldPosition(out); },
+    localPos(out) { return out.set(x, y, z + 0.008); },
+    setTint(hex, k) {
+      tmp.setHex(hex);
+      tLight.copy(warmLight).lerp(tmp, k);
+      tHalo.copy(warmHalo).lerp(tmp, k);
+      tFlame.copy(warmFlame).lerp(tmp, k * 0.6);
+    },
+    update(t, phase, dt = 0.016) {
       body.rotation.z = Math.sin(t * 1.15 + phase) * 0.042;
       const flick = 0.92 + 0.08 * Math.sin(t * 9.3 + phase) * Math.cos(t * 5.7 + phase * 2);
+      const a = Math.min(1, dt * 2.5);
+      light.color.lerp(tLight, a);
+      halo.material.color.lerp(tHalo, a);
+      flame.material.color.lerp(tFlame, a);
       light.intensity = 1.35 * flick;
       halo.material.opacity = 0.32 * flick;
     },
@@ -543,6 +560,14 @@ export function createApothecaryShelf({ world, wallGroup, stageEntity, pw, ph, o
   const backdrop = makeWallBackground(pw, ph);
   wallGroup.add(backdrop);
 
+  // Room tint: a soft wash of the finished potions' colours on the dark wall
+  const washMat = new MeshBasicMaterial({ map: textures().glow, color: 0xffffff, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
+  const wash = new Mesh(new PlaneGeometry(pw * 1.1, ph * 1.1), washMat);
+  wash.position.set(0, 0, 0.004);
+  wallGroup.add(wash);
+  const washTarget = new Color(0xffffff);
+  let washOpacity = 0;
+
   const astrolabe = makeAstrolabe(Math.min(pw, ph) * 0.27);
   astrolabe.root.position.set(0, ph * 0.06, 0.009);
   wallGroup.add(astrolabe.root);
@@ -611,10 +636,10 @@ export function createApothecaryShelf({ world, wallGroup, stageEntity, pw, ph, o
   const coastersGroup = new Group();
   group.add(coastersGroup);
   let coasters = [];
+  let currentTiers = [];
 
   const coasterBaseGeo = new CylinderGeometry(0.040, 0.044, 0.008, 24);
   const coasterRingGeo = new RingGeometry(0.036, 0.044, 28);
-  const shadowDiscGeo  = new PlaneGeometry(0.088, 0.088);
 
   // Stepped rack: one floating walnut-and-brass ledge per tier, held to the wall by brass rods.
   const rodMat = new MeshStandardMaterial({ color: BRASS_DARK, roughness: 0.4, metalness: 0.75 });
@@ -623,7 +648,7 @@ export function createApothecaryShelf({ world, wallGroup, stageEntity, pw, ph, o
       const c = g.children[0];
       g.remove(c);
       c.traverse(o => {
-        if (o.geometry && o.geometry !== coasterBaseGeo && o.geometry !== coasterRingGeo && o.geometry !== shadowDiscGeo) o.geometry.dispose();
+        if (o.geometry && o.geometry !== coasterBaseGeo && o.geometry !== coasterRingGeo) o.geometry.dispose();
         if (o.material && o.material !== rodMat) o.material.dispose();
       });
     }
@@ -631,6 +656,7 @@ export function createApothecaryShelf({ world, wallGroup, stageEntity, pw, ph, o
 
   function setLayout(bottleCount, pwCur, phCur, eyeY = 0.06) {
     const layout = computeRackLayout(bottleCount, pwCur, phCur, eyeY);
+    currentTiers = layout.tiers;
     const slots = layout.slots;
 
     clearGroup(planksGroup);
@@ -663,18 +689,6 @@ export function createApothecaryShelf({ world, wallGroup, stageEntity, pw, ph, o
       pad.position.set(s.x, ySurf - 0.004, s.z);
       coastersGroup.add(pad);
 
-      const shadowMat = new MeshBasicMaterial({
-        map: textures().glow,
-        color: 0x03030a,
-        transparent: true,
-        opacity: 0.65,
-        depthWrite: false,
-      });
-      const shadow = new Mesh(shadowDiscGeo, shadowMat);
-      shadow.rotation.x = -Math.PI / 2;
-      shadow.scale.setScalar(s.scale);
-      shadow.position.set(s.x, ySurf + 0.001, s.z);
-      coastersGroup.add(shadow);
 
       const glowMat = new MeshBasicMaterial({
         color: BRASS,
@@ -688,7 +702,7 @@ export function createApothecaryShelf({ world, wallGroup, stageEntity, pw, ph, o
       glow.position.set(s.x, ySurf + 0.0015, s.z);
       coastersGroup.add(glow);
 
-      coasters.push({ padMat, glowMat, shadowMat });
+      coasters.push({ padMat, glowMat });
     }
 
     return layout;
@@ -706,11 +720,26 @@ export function createApothecaryShelf({ world, wallGroup, stageEntity, pw, ph, o
     cabW: pw,
     cabH: ph,
     setLayout,
+    // Top of the ledge under a point (stage coords), or null: for shadows & light pools
+    surfaceBelow(x, y, z) { return ledgeBelow(currentTiers, x, y, z); },
     setLevel,
+    lanterns: [lanternL, lanternR],
+    // Finished potions tint the room: `colors` of the corked bottles, `k` 0..1 how much of the level is done
+    setRoomTint(colors, k) {
+      const c0 = colors[0], c1 = colors[colors.length - 1];
+      lanternL.setTint(c0 ?? 0xffbe6b, c0 === undefined ? 0 : 0.35 + 0.65 * k);
+      lanternR.setTint(c1 ?? 0xffbe6b, c1 === undefined ? 0 : 0.35 + 0.65 * k);
+      if (colors.length) {
+        washTarget.setRGB(0, 0, 0);
+        const c = new Color();
+        for (const h of colors) washTarget.add(c.setHex(h));
+        washTarget.multiplyScalar(1 / colors.length);
+      }
+      washOpacity = colors.length ? 0.12 + 0.33 * k : 0;
+    },
     setSlotState(index, { colorHex = BRASS, highlight = 0, occupied = true }) {
       const c = coasters[index];
       if (!c) return;
-      c.shadowMat.opacity = occupied ? 0.65 : 0.12;
       if (highlight > 0.01) {
         c.glowMat.color.setHex(colorHex);
         c.glowMat.opacity = 0.55 + 0.45 * highlight;
@@ -721,13 +750,18 @@ export function createApothecaryShelf({ world, wallGroup, stageEntity, pw, ph, o
     },
     update(dt, t, touches) {
       astrolabe.update(dt);
-      lanternL.update(t, 0);
-      lanternR.update(t, 2.1);
+      lanternL.update(t, 0, dt);
+      lanternR.update(t, 2.1, dt);
+      washMat.color.lerp(washTarget, Math.min(1, dt * 2));
+      washMat.opacity += (washOpacity - washMat.opacity) * Math.min(1, dt * 2);
       motes.update(dt, t);
       undoBtn.update(dt, touches);
       resetBtn.update(dt, touches);
     },
     dispose() {
+      wallGroup.remove(wash);
+      wash.geometry.dispose();
+      washMat.dispose();
       clearGroup(planksGroup);
       clearGroup(coastersGroup);
       rodMat.dispose();
