@@ -52,3 +52,17 @@ test('Discrete pour rules and topRunLength', () => {
   assert.equal(isBottleComplete([2, 2, 2, 2]), true);
   assert.equal(isBottleComplete([2, 2, 2]), false);
 });
+
+import { mysteryMask, MYSTERY_FROM } from '../src/games/potions/levels.js';
+
+test('mystery layers only appear much later, and never on top', () => {
+  const early = generateLevel(MYSTERY_FROM - 1);
+  assert.ok(mysteryMask(MYSTERY_FROM - 1, early.bottles).flat().every(h => !h));
+  const late = generateLevel(MYSTERY_FROM);
+  const mask = mysteryMask(MYSTERY_FROM, late.bottles);
+  late.bottles.forEach((b, i) => {
+    assert.equal(mask[i].length, b.length);
+    if (b.length) assert.equal(mask[i][b.length - 1], false, 'top layer is always visible');
+  });
+  assert.ok(mask.flat().some(h => h));
+});
