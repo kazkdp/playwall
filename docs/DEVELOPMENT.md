@@ -457,6 +457,9 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Kas: picking repeats and nothing starts, random games; sometimes the wall does not come back. Not reproducible in IWER (hand models served locally, real pokes, pull ring).
 - Cause: a page from before a Pages deploy loads game chunks that the deploy deleted. Decision: keep 3 days of earlier builds' assets in each deploy (pages.yml, actions/cache) and reload a stale page on Enter (src/version.js, version.json). Never reload inside an XR session.
 
+## 2026-12-07 — Brick Breaker and Window Wipe retired
+- Kas asked to remove both games and their leftovers. Deleted `src/games/bricks/` and `src/games/wipe/`; README and PLAYWALL.md no longer list games by name. No test or core file referenced them. The aeroplane escapee stays in core art, unused for now. Save point `claude/backup-before-retire-bricks-wipe`.
+
 ## 2026-12-07 — Flumpkin Catch: grab them and put them in a bird cage
 - Kas: "I don't like the way it currently plays. Make them 20% bigger, 10 - 15 of them come out, the player needs to grab them by hand and then put them in a bird cage or something like that, then the game is done. Remove all the features we no longer need. Make sure they stay on top of furniture, and more animated hands, especially when they are caught."
 - Built as in NEXT.md. SDK: grab is IWSDK `OneHandGrabbable` + `Grabbed`/`GrabSystem.forceRelease` on invisible proxies (Potion Pour pattern); the proxy follows a free Flumpkin, a held Flumpkin follows its proxy. Custom on purpose: the drop after release (SDK has no release velocity for its own grabs; hand velocity is smoothed from proxy motion) and the furniture logic (the SDK gives boxes from room setup; standing on tops and keeping out of boxes is game arithmetic).
