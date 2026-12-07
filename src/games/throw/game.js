@@ -198,15 +198,15 @@ export default {
       const res = flyers.paint(hit, col, ball.rainbow, vLocal, contactPos);
       const acc = accentColorFor(col);
       const burstCols = ball.rainbow ? RAINBOW : [col, acc, 0xffffff];
-      const comboBoost = 1 + Math.min(0.35, page.streak * 0.08);
-      const baseBig = ball.kind === 'giant' ? 1.50 : (res.dragon ? 1.28 : 1.0);
+      const comboBoost = 1 + Math.min(0.22, page.streak * 0.05);
+      const baseBig = ball.kind === 'giant' ? 1.32 : (res.dragon ? 1.18 : 1.0);
 
-      // Grand 1 m mid-air gouache explosion + fluttering paper confetti!
-      splash.airSplash(res.pos, vLocal, col, {
+      // Crisp, unobstructed mid-air paint contact burst at the exact contact point + paper confetti!
+      splash.airSplash(contactPos ?? res.pos, vLocal, col, {
         rainbow: ball.rainbow,
         big: baseBig * comboBoost,
       });
-      fx.burst(res.pos, { n: res.dragon ? 24 : Math.round(16 * comboBoost), colors: burstCols, tex: 'square', speed: 1.2, up: 0.25, grav: 1.3, life: 0.72, size: 0.024, spin: 7 });
+      fx.burst(contactPos ?? res.pos, { n: res.dragon ? 22 : Math.round(14 * comboBoost), colors: burstCols, tex: 'square', speed: 1.2, up: 0.25, grav: 1.3, life: 0.68, size: 0.020, spin: 7 });
 
       // Punchy wet slap + paper crunch + bass thump (plus prismatic harp / giant sub-boom!)
       sfx.noise({ type: 'lowpass', f: 1150, f2: 130, q: 1.1, a: 0.001, d: 0.19, peak: 0.48 });
