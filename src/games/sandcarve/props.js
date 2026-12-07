@@ -240,6 +240,8 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
   const slateMat = new MeshStandardMaterial({
     map: slateTex,
     transparent: true,
+    // Smoky, see-through (idea three): the cave behind (cave.js) shows through dug channels
+    opacity: 0.45,
     roughness: 0.92,
     metalness: 0.06,
     depthWrite: false,
