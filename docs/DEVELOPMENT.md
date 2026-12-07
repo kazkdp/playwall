@@ -448,3 +448,7 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 ## 2026-12-07 — Potion Pour: SDK polish (hand punch, 3D sound, ContactShadow), high pours, room tint, mystery layers
 - Real hands in front of game content without depth sensing: clone the SDK hand visual's SkinnedMesh with a NoBlending transparent-black material after the scene (renderOrder 998, before the SDK outline at 999). Anything that should hide a hand behind it must write depth (Potion's liquid front pass now does). Reusable by other games if Kas likes it.
 - SDK `AudioSource` is file-based; synthesized sounds go through three `PositionalAudio.setNodeSource` on the SDK listener (as Flumpkin/Sand Carve). `ContactShadow` (GroundShadowSystem, registered by default) is used on separate nodes moved under held objects.
+
+## 2026-12-07 — wall vanishing, freezing and flicker
+- Kas (Quest): wall vanished when the controller was put down (2 of 3), flickered and tried to move in a game, and got stuck after closing a game.
+- Decisions: frame guard (`src/frame-guard.js`) so a thrown error can't end the XR frame loop; games that throw go home. A reset never hides the wall for good (apply the reset transform, or ask to place again). A locked wall holds still when its anchor is briefly untracked or the session is visible-blurred. Hidden wall controls drop their SDK interaction components. See NEXT.md for checks.
