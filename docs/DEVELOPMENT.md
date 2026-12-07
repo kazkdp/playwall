@@ -408,5 +408,8 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
   4. **Missing caps bugfix (`game.js`, `liquid-shader.js`):** Fixed `celebrating` returning early before `animateCorkPop()` ran on the final completed bottle(s), added a `0.50 s` cork-pop beat before the toast, fixed opposite wave sign between liquid wall & meniscus disc, and clamped `hCut` inside the cavity.
 - Checks: 49/49 unit tests, production `vite build`, IWER visual screenshots verified (Level 1, Mid-Pour, Solved Celebration with corks on all completed bottles, Level 6, clean Vacuum Collapse `__home()`) with `0` errors. Physical Quest 3 retest pending.
 
-
+## 2026-12-07 — Sand Carve (`src/games/sandcarve/`)
+- Kas's game made with Gemini in Google AI Studio from a backup of the workspace, handed over as a zip (game folder + `tests/sandcarve.test.js`). Copied as-is; it only imports the shared `kit.js` / `preview-kit.js` helpers, which still match on main. Changed `leak: 'firefly'` to `'fireflies'`.
+- The game manages its own IWSDK entities (an unclipped room group, optional DepthOccludable group, PokeInteractable buttons) and disposes them on exit; checked in IWER.
+- Tests 61/61, build OK, IWER open/home clean. Quest test pending.
 
