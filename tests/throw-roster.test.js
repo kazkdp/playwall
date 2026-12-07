@@ -11,11 +11,15 @@ import { HERO_ROSTER, HERO_SEQUENCE } from '../src/games/throw/hero-roster.js';
 const THROW_DIR = new URL('../src/games/throw/', import.meta.url).pathname;
 const ROOT_DIR = new URL('../', import.meta.url).pathname;
 
-test('Throw! has all 9 flying species plus 3 procedural keys & all 7 flying/swimming GLB Heroes with 4-section outlines', () => {
+test('Throw! has all 9 flying species plus 3 procedural keys & all 11 GLB Heroes (including walkers & wolf pack)', () => {
   assert.equal(SPECIES.length, 9);
   assert.deepEqual(HERO_SPECIES, ['dragon', 'koi', 'phoenix']);
-  assert.deepEqual(GLB_HERO_SPECIES, ['dragon', 'koi', 'phoenix', 'hammerhead', 'whale', 'owl', 'turtle']);
-  assert.deepEqual(HERO_SEQUENCE, GLB_HERO_SPECIES);
+  const expected11 = [
+    'dragon', 'trex', 'koi', 'mantis', 'phoenix', 'wolf',
+    'hammerhead', 'octopus', 'whale', 'owl', 'turtle',
+  ];
+  assert.deepEqual(GLB_HERO_SPECIES, expected11);
+  assert.deepEqual(HERO_SEQUENCE, expected11);
   for (const kind of ['plane', 'butterfly', 'crane', 'manta', 'bat', 'dragonfly', 'jellyfish', 'pterodactyl', 'shuriken']) {
     assert.ok(SPECIES.includes(kind), `missing species ${kind}`);
     assert.ok(OUTLINES[kind], `missing sketchbook outline for ${kind}`);
@@ -34,6 +38,8 @@ test('Throw! has all 9 flying species plus 3 procedural keys & all 7 flying/swim
     assert.ok(BASE_RADIUS[hero] > 0, `missing BASE_RADIUS for ${hero}`);
     assert.equal(typeof SPECIES_PAT_ID[hero], 'number', `missing pattern ID for ${hero}`);
   }
+  assert.ok(OUTLINES.wolfPup?.fill?.length >= 1, 'wolfPup pack outline exists');
+  assert.ok(BASE_RADIUS.wolfPup > 0, 'wolfPup has BASE_RADIUS');
   assert.notEqual(accentColorFor(0xff4081), 0xff4081, 'duo-tone accent colour differs from primary');
 });
 
