@@ -23,6 +23,7 @@ import { createSandProps } from './props.js';
 import { createSandAudio } from './audio.js';
 import { computeBoardLayout } from './layout.js';
 import { createGemSlots } from './gem-slots.js';
+import { createCave } from './cave.js';
 
 const SAND_Z = 0.019;
 const CARVE_BAND_Z = 0.08;      // generous ±8 cm depth band
@@ -124,6 +125,7 @@ export default {
         audio.gemChime();
         if (got) {
           gemSlots.free(got.position, got.color);
+          cave.stir(got.position.x);
           arFx.burst(tmpPos.copy(got.position).setZ(0.05), {
             n: 18, colors: [g.color ?? 0x7cf7ff, 0xffffff, 0xffe066], tex: 'star', speed: 0.45, up: 0.5, grav: 0.4, life: 0.7, size: 0.016,
           });
@@ -184,6 +186,7 @@ export default {
       },
       onWin(x, y, z) {
         audio.winFanfare();
+        cave.cheer();
         arFx.confetti(tmpPos.set(x, y + 0.06, z), 42);
       },
       onLevelComplete() {
@@ -204,6 +207,9 @@ export default {
     // Move dynamic 3D marbles, sand clumps, and dust puffs into the optional DepthOccludable container
     occludedGroup.add(props.marbleMesh, props.crumbMesh, props.dustMesh);
 
+    // The little cave behind the sand: seen through dug channels, lean in to look
+    const cave = createCave({ parent: group, layout });
+
     // Gem slots on the free wall beside the sand: pluck freed gems and put them in
     const gemSlots = createGemSlots({
       arGroup: free, world, freeEntity, layout, PW,
@@ -223,6 +229,7 @@ export default {
       sim.loadLevel(lvl);
       props.buildLevelProps(lvl, currentPalette);
       gemSlots.setLevel(lvl.gems?.length ?? 0);
+      cave.setLevel(levelIndex, currentPalette.accent);
       props.updateHud(0, lvl.quota, levelIndex, LEVELS.length, currentPalette.accent);
       stuckT = 0;
       props.setHintVisible(levelIndex === 0 && !hasCarvedOnce);
@@ -511,6 +518,9 @@ export default {
         sim,
         gemSlots,
         placeGems: () => gemSlots.placeAll(),
+        cave: () => cave.state,
+        stirCave: () => cave.stir(),
+        caveGroup: cave.group,
       };
     }
 
@@ -623,6 +633,7 @@ export default {
         // 6. Update InstancedMesh marbles, sand crumbs, grounded shadows, & particles
         props.update(clampedDt, time);
         gemSlots.update(clampedDt, time);
+        cave.update(clampedDt, time);
         arFx.update(clampedDt);
 
         // Sync public inspectable state
@@ -646,6 +657,7 @@ export default {
         if (import.meta.env?.DEV && window.__sandcarve) delete window.__sandcarve;
         audio.dispose();
         gemSlots.dispose();
+        cave.dispose();
         props.dispose();
         sandField.dispose();
         if (occludedEntity) { occludedEntity.dispose(); occludedEntity = null; }
