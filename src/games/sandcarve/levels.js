@@ -41,9 +41,23 @@ export const PALETTES = [
 // them and play every level to the end, so every level is proven finishable.
 // Order: 1-5 just dig · 6-7 sleeping marbles · 8-10 rocks · 11-12 spinning wheel ·
 //        13-15 bonus gates · 16-17 holes to avoid · 18-20 a bit of everything.
+// Rock bars always slope (Kas 2026-12-07: marbles sat still on flat or nearly flat bars).
+// A bar flatter than ROCK_MIN_SLOPE (v per u) is turned about its middle to that slope;
+// it keeps the way it already leant, and a flat bar leans down towards the board's middle.
+export const ROCK_MIN_SLOPE = 0.3;
+export function slantRock(r, flip = false) {
+  const du = r.u1 - r.u0, dv = r.v1 - r.v0;
+  if (Math.abs(du) < 1e-6 || Math.abs(dv / du) >= ROCK_MIN_SLOPE) return r;
+  const cu = (r.u0 + r.u1) / 2, cv = (r.v0 + r.v1) / 2;
+  let sign = Math.abs(dv) > 1e-4 ? Math.sign(dv / du) : (cu < 0.5 ? 1 : -1);
+  if (Math.abs(cu - 0.5) < 0.02 && Math.abs(dv) <= 1e-4 && flip) sign = -sign;
+  const half = (ROCK_MIN_SLOPE * du) / 2 * sign;
+  return { ...r, v0: cv - half, v1: cv + half };
+}
+
 const L = (id, palette, quota, parts, paths) => ({
   id, palette, quota,
-  spawns: parts.spawns || [], pockets: parts.pockets || [], rocks: parts.rocks || [],
+  spawns: parts.spawns || [], pockets: parts.pockets || [], rocks: (parts.rocks || []).map(r => slantRock(r, id % 2 === 0)),
   pinwheels: parts.pinwheels || [], gates: parts.gates || [], voids: parts.voids || [],
   bumpers: parts.bumpers || [], paints: parts.paints || [], gems: parts.gems || [],
   paths,
@@ -69,7 +83,7 @@ export const LEVELS = [
     [[[0.28, 0.13], [0.28, 0.28], [0.70, 0.50], [0.52, 0.76], [0.50, 0.97]]]),
 
   // 8-10: rocks can't be dug, so dig around them
-  L(8, 7, 6, { spawns: [{ u: 0.50, v: 0.13, count: 10, r: 0.11 }], rocks: [{ u0: 0.28, v0: 0.48, u1: 0.68, v1: 0.48, r: 0.034 }] },
+  L(8, 7, 6, { spawns: [{ u: 0.50, v: 0.13, count: 10, r: 0.11 }], rocks: [{ u0: 0.28, v0: 0.43, u1: 0.68, v1: 0.55, r: 0.034 }] },
     [[[0.50, 0.13], [0.50, 0.30], [0.84, 0.42], [0.84, 0.58], [0.50, 0.82], [0.50, 0.97]]]),
   L(9, 0, 10, {
     spawns: [{ u: 0.25, v: 0.13, count: 8, r: 0.105 }],
@@ -129,7 +143,7 @@ export const LEVELS = [
   L(18, 1, 13, {
     spawns: [{ u: 0.50, v: 0.13, count: 10, r: 0.11 }],
     pockets: [{ u: 0.22, v: 0.46, count: 6, r: 0.092 }, { u: 0.78, v: 0.46, count: 6, r: 0.092 }],
-    rocks: [{ u0: 0.38, v0: 0.32, u1: 0.62, v1: 0.32, r: 0.030 }],
+    rocks: [{ u0: 0.38, v0: 0.36, u1: 0.62, v1: 0.29, r: 0.030 }],
     voids: [{ u: 0.50, v: 0.58, r: 0.085 }],
   }, [
     [[0.50, 0.13], [0.50, 0.24], [0.22, 0.30], [0.22, 0.46], [0.24, 0.70], [0.50, 0.86], [0.50, 0.97]],
@@ -190,6 +204,11 @@ const EXTRAS = {
   20: { gems: [{ u: 0.50, v: 0.42 }, { u: 0.12, v: 0.55 }] },
 };
 for (const lvl of LEVELS) Object.assign(lvl, EXTRAS[lvl.id] || {});
+
+// Gate and paint bars are carved on a slant (Kas 2026-12-07: marbles got stuck in flat bars).
+// Slope in v per u, lower end towards the middle of the board (where the chute is).
+export const BAR_SLOPE = 0.4;
+export const barTilt = b => b.tilt ?? (b.u < 0.5 ? BAR_SLOPE : -BAR_SLOPE);
 
 // Four kinds of gem (Kas 2026-12-07), each with its own shape and colour and its own lock
 // shape in the wall. A level uses one or two of them; the two in one level always differ.
@@ -326,7 +345,7 @@ export function generateEndlessLevel(levelIdx) {
     quota,
     spawns,
     pockets,
-    rocks,
+    rocks: rocks.map(r => slantRock(r, n % 2 === 0)),
     pinwheels,
     gates,
     voids,

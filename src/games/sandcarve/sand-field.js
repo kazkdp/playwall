@@ -6,6 +6,8 @@
 //   dither and flags texture.needsUpdate = true ONLY on frames where sand was carved.
 // - Exposes sampleColorUV(u, v) so falling 3D sand clumps & dust puffs match the exact stripe dug!
 
+import { barTilt } from './levels.js';
+
 export const GRID_W = 160;
 export const GRID_H = 200;
 export const TEX_W = 512;
@@ -261,13 +263,13 @@ export class SandField {
       this.carveCircle(pw.u, pw.v, pw.radius + marbleRU * 1.15, { bevel: true });
     }
     for (const gate of level.gates) {
-      this.carveCapsule(gate.u - gate.width * 0.42, gate.v, gate.u + gate.width * 0.42, gate.v, marbleRU * 2.1, { bevel: true });
+      { const hw = gate.width * 0.42, dv = barTilt(gate) * hw; this.carveCapsule(gate.u - hw, gate.v - dv, gate.u + hw, gate.v + dv, marbleRU * 2.1, { bevel: true }); }
     }
     for (const bp of level.bumpers || []) {
       this.carveCircle(bp.u, bp.v, bp.r + marbleRU * 2.4, { bevel: true });
     }
     for (const pt of level.paints || []) {
-      this.carveCapsule(pt.u - pt.width * 0.42, pt.v, pt.u + pt.width * 0.42, pt.v, marbleRU * 2.1, { bevel: true });
+      { const hw = pt.width * 0.42, dv = barTilt(pt) * hw; this.carveCapsule(pt.u - hw, pt.v - dv, pt.u + hw, pt.v + dv, marbleRU * 2.1, { bevel: true }); }
     }
     for (const vd of level.voids) {
       this.carveCircle(vd.u, vd.v, vd.r * 1.15, { bevel: true });

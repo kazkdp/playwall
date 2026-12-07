@@ -18,6 +18,7 @@ import {
   Object3D, Vector2, Vector3, Color,
 } from '@iwsdk/core';
 import { canvasTex } from '../kit.js';
+import { barTilt } from './levels.js';
 import { gemGeometry, GEM_SCALE } from './gem-slots.js';
 import { MAX_MARBLES, evalChutePoint } from './physics.js';
 import { EXIT_U_MIN, EXIT_U_MAX, createSandMicroMaps } from './sand-field.js';
@@ -441,6 +442,7 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
   let bumperMeshes = [];
   let paintMeshes = [];
   let gemMeshes = [];
+  let gemHint = false;
 
   function clearLevelProps() {
     while (levelProps.children.length) {
@@ -526,6 +528,7 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
       const gw = gate.width * boardW;
       const gg = new Group();
       gg.position.set(gx, gy, 0.026);
+      gg.rotation.z = Math.atan(-barTilt(gate) * boardH / boardW);
       const col = gate.color ?? 0x00e5ff;
 
       const barMat = new MeshBasicMaterial({ color: col, transparent: true, opacity: 0.9, toneMapped: false });
@@ -584,6 +587,7 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
       const pw = pt.width * boardW;
       const pg = new Group();
       pg.position.set(px, py, 0.025);
+      pg.rotation.z = Math.atan(-barTilt(pt) * boardH / boardW);
       const stripeMat = new MeshBasicMaterial({ color: pt.color, transparent: true, opacity: 0.75, toneMapped: false });
       const stripe = new Mesh(new BoxGeometry(pw, 0.012, 0.006), stripeMat);
       pg.add(stripe);
@@ -605,7 +609,7 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
       const col = gem.color ?? 0x7cf7ff;
       const crystal = new Mesh(
         gemGeometry(gem.type, 0.82),
-        new MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.45, roughness: 0.12, metalness: 0.2, flatShading: true }),
+        new MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.8, roughness: 0.12, metalness: 0.2, flatShading: true }),
       );
       crystal.position.set(gx, gy, 0.011);
       const gs = GEM_SCALE[gem.type] || [1, 1, 1];
@@ -1059,12 +1063,13 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
       const gm = gemMeshes[i];
       if (!gm.crystal.visible) continue;
       gm.crystal.rotation.y = time * 1.4 + gm.phase;
-      // short twinkle every ~3 s, at a different moment for each gem
-      const w = (time * 0.33 + gm.phase) % 1;
+      // short twinkle every ~3 s, at a different moment for each gem; much more often and
+      // bigger while the level waits for its gems
+      const w = (time * (gemHint ? 1.1 : 0.33) + gm.phase) % 1;
       const tw = w < 0.12 ? Math.sin((w / 0.12) * Math.PI) : 0;
-      gm.twinkleMat.opacity = tw * 0.9;
+      gm.twinkleMat.opacity = tw * (gemHint ? 1 : 0.9);
       gm.twinkle.rotation.z = time * 2;
-      gm.twinkle.scale.setScalar(0.6 + tw * 0.8);
+      gm.twinkle.scale.setScalar((gemHint ? 1.4 : 0.6) + tw * (gemHint ? 1.6 : 0.8));
     }
 
     // 9. Zero-text Level 1 animated swipe hint (glides smoothly from pocket to chute until first carve)
@@ -1144,6 +1149,7 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
     setCursor,
     setHintVisible,
     popGem,
+    setGemHint(on) { gemHint = !!on; },
     syncHudPos() {
       hudRoot.position.set(sim.hud.x, sim.hud.y, sim.hud.z);
     },

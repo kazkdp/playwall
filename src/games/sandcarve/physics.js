@@ -9,7 +9,7 @@ import {
   GRID_W, GRID_H, CELL_AIR, CELL_ROCK,
   MARBLE_R_U, EXIT_U_MIN, EXIT_U_MAX, EXIT_V_START,
 } from './sand-field.js';
-import { MARBLE_COLORS, DORMANT_COLOR, GOLDEN_COLOR } from './levels.js';
+import { MARBLE_COLORS, DORMANT_COLOR, GOLDEN_COLOR, barTilt } from './levels.js';
 
 export const MAX_MARBLES = 160;
 const DEFAULT_ASPECT = GRID_H / GRID_W; // 1.25
@@ -645,7 +645,7 @@ export class MarbleSim {
         const bit = 1 << g;
         if (m.gatesMask & bit) continue;
         const gate = this.gates[g];
-        if (Math.abs(m.v - gate.v) < 0.025 && Math.abs(m.u - gate.u) < gate.width * 0.5) {
+        if (Math.abs(m.v - (gate.v + barTilt(gate) * (m.u - gate.u))) < 0.03 && Math.abs(m.u - gate.u) < gate.width * 0.5) {
           m.gatesMask |= bit;
           m.squash = 0.72;
           if (gate.mode === 'mul') {
@@ -693,7 +693,7 @@ export class MarbleSim {
       for (let pIdx = 0; pIdx < this.paints.length; pIdx++) {
         const pt = this.paints[pIdx];
         if (m.paintMask & (1 << pIdx)) continue;
-        if (Math.abs(m.v - pt.v) < 0.025 && Math.abs(m.u - pt.u) < pt.width * 0.5) {
+        if (Math.abs(m.v - (pt.v + barTilt(pt) * (m.u - pt.u))) < 0.03 && Math.abs(m.u - pt.u) < pt.width * 0.5) {
           m.paintMask |= 1 << pIdx;
           if (!m.golden) m.color = pt.color;
           m.squash = Math.max(m.squash, 0.6);
