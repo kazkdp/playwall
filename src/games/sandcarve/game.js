@@ -24,6 +24,7 @@ import { createSandAudio } from './audio.js';
 import { computeBoardLayout } from './layout.js';
 import { createGemSlots } from './gem-slots.js';
 import { createCave } from './cave.js';
+import { createSpill } from './spill.js';
 
 const SAND_Z = 0.019;
 const CARVE_BAND_Z = 0.08;      // generous ±8 cm depth band
@@ -164,6 +165,9 @@ export default {
           size: m.golden ? 0.016 : 0.011,
         });
       },
+      onSandRoll() {
+        audio.sandSpray();
+      },
       onFloorBounce(m, impact, surface) {
         audio.floorBounce(impact, tmpPos.set(m.x, m.y, m.z), surface);
       },
@@ -209,6 +213,10 @@ export default {
 
     // The little cave behind the sand: seen through dug channels, lean in to look
     const cave = createCave({ parent: group, layout });
+
+    // Dug sand trickles off the wall and heaps up on the floor / furniture below
+    const spill = createSpill({ arGroup: free, sim, onLand: () => audio.sandPatter(), onSpray: () => audio.sandSpray() });
+    sim.mounds = spill.mounds;
 
     // Gem slots on the free wall beside the sand: pluck freed gems and put them in
     const gemSlots = createGemSlots({
@@ -390,6 +398,7 @@ export default {
         const crumbCount = Math.min(12, Math.max(2, Math.ceil(res.carvedCells / 6)));
         props.spawnCrumbs(wx, wy, crumbCount, clumpColor, currentPalette.dust, true);
         props.addRimCrumble(wx, wy, clumpColor);
+        spill.pour(wx, wy, Math.ceil(crumbCount * 0.5), clumpColor);
       }
       if (res.hitRock && rockScrapeCd <= 0) {
         rockScrapeCd = 0.14;
@@ -521,6 +530,8 @@ export default {
         cave: () => cave.state,
         stirCave: () => cave.stir(),
         caveGroup: cave.group,
+        spill: () => spill.state,
+        piles: spill.piles,
       };
     }
 
@@ -634,6 +645,7 @@ export default {
         props.update(clampedDt, time);
         gemSlots.update(clampedDt, time);
         cave.update(clampedDt, time);
+        spill.update(clampedDt, batSlice);
         arFx.update(clampedDt);
 
         // Sync public inspectable state
@@ -658,6 +670,8 @@ export default {
         audio.dispose();
         gemSlots.dispose();
         cave.dispose();
+        spill.dispose();
+        sim.mounds = null;
         props.dispose();
         sandField.dispose();
         if (occludedEntity) { occludedEntity.dispose(); occludedEntity = null; }

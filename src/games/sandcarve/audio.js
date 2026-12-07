@@ -30,7 +30,7 @@ export function createSandAudio({ parent = null, listener = null } = {}) {
   let clatterCount = 0;
   let lastClatterAt = -1;
   let crunchCd = 0;
-  let trickleCd = 0;
+  let trickleCd = 0, patterCd = 0, sprayCd = 0;
   let chuteCd = 0;
   let cascadeIdx = 0;
   let cascadeResetT = 0;
@@ -149,7 +149,7 @@ export function createSandAudio({ parent = null, listener = null } = {}) {
       if (disposed) return;
       clatterWindowT += dt;
       crunchCd = Math.max(0, crunchCd - dt);
-      trickleCd = Math.max(0, trickleCd - dt);
+      trickleCd = Math.max(0, trickleCd - dt); patterCd = Math.max(0, patterCd - dt); sprayCd = Math.max(0, sprayCd - dt);
       chuteCd = Math.max(0, chuteCd - dt);
       if (clatterWindowT >= 0.12) {
         clatterWindowT = 0;
@@ -203,6 +203,20 @@ export function createSandAudio({ parent = null, listener = null } = {}) {
         d: 0.018,
         peak: 0.012,
       });
+    },
+
+    // Sand landing on a heap on the floor: a soft, low patter (throttled)
+    sandPatter() {
+      if (disposed || patterCd > 0) return;
+      patterCd = 0.07 + Math.random() * 0.07;
+      sfx.noise({ type: 'bandpass', f: 900 + Math.random() * 700, q: 2.5, a: 0.001, d: 0.03, peak: 0.01 });
+    },
+
+    // A hand swept through a sand heap, or a marble ploughing through one
+    sandSpray() {
+      if (disposed || sprayCd > 0) return;
+      sprayCd = 0.1;
+      sfx.noise({ type: 'bandpass', f: 1400 + Math.random() * 900, f2: 700, q: 1.6, a: 0.004, d: 0.16, peak: 0.035 });
     },
 
     // Soft glass-slide tick when a marble enters the 3D AR chute
