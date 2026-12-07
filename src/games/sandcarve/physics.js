@@ -24,7 +24,8 @@ const FLOOR_RESTITUTION = 0.56;
 const TABLE_RESTITUTION = 0.52;
 const FLOOR_RADIUS_MAX = 3.0;   // clamp floor marbles within 3m of wall origin
 const FLOOR_LIFE = 7.0;         // stay rolling on floor ~7s before shimmer pop-out
-const WIN_PAUSE = 4.0;          // seconds of celebration (marbles spreading over the floor) before the next level
+const WIN_PAUSE = 4.0;
+export const RAIN_PAUSE = 9.5;   // a level that ends a set of five: marble rain, then the next level          // seconds of celebration (marbles spreading over the floor) before the next level
 
 // Pre-computed 12-point circumference sampling table (zero trig in hot loop)
 const N_SAMPLES = 12;
@@ -67,6 +68,7 @@ function makeMarble(id) {
     mode: 'wall', // 'dormant' | 'wall' | 'chute' | 'air' | 'floor' | 'shimmer' | 'void'
     color: MARBLE_COLORS[0],
     golden: false,
+    rain: false, // thrown out by the marble rain (batted in mid-air too)
     // 2D normalized board state (u in [0,1], v in [0,1])
     u: 0.5,
     v: 0.15,
@@ -150,6 +152,9 @@ export class MarbleSim {
     this.isStuck = false;
     this._stuckCheckT = 0;
     this._wasQuotaMet = false;
+    this.winPause = WIN_PAUSE;
+    this._rainLeft = 0;
+    this._rainT = 0;
 
     // Reusable scratch vectors (zero allocations in tick!)
     this._p = { x: 0, y: 0, z: 0 };
@@ -224,6 +229,7 @@ export class MarbleSim {
       m.shimmerT = 0;
       m.voidT = 0;
       m.golden = false;
+      m.rain = false;
       m.resting = false;
     }
 
@@ -257,6 +263,47 @@ export class MarbleSim {
     }
   }
 
+  // Marble rain (Kas 2026-12-07, idea 6): when a set of levels is done, a
+  // burst of marbles pours out of the whole sand wall into the room to bat
+  // about. They don't count; the level waits RAIN_PAUSE before moving on.
+  startRain(n = 40, colors = MARBLE_COLORS) {
+    this._rainLeft = n;
+    this._rainT = 0;
+    this._rainColors = colors;
+    this._rainI = 0;
+    this.winPause = Math.max(this.winPause, RAIN_PAUSE);
+  }
+
+  _stepRain(dt) {
+    this._rainT += dt;
+    // about 2 seconds of pouring, a few marbles per frame
+    let n = Math.min(this._rainLeft, Math.max(1, Math.round(dt * 22)));
+    while (n-- > 0) {
+      const m = this._allocMarble();
+      this._rainLeft--;
+      if (!m) continue;
+      const cols = this._rainColors;
+      m.active = true;
+      m.mode = 'air';
+      m.rain = true;
+      m.golden = false;
+      m.color = cols[(this._rainI++) % cols.length];
+      m.scale = 1;
+      m.squash = 0.6;
+      m.floorAge = 0;
+      m.shimmerT = 0;
+      m.resting = false;
+      m.x = (Math.random() - 0.5) * this.boardW * 0.9;
+      m.y = this.boardBottomY + this.boardH * (0.15 + Math.random() * 0.8);
+      m.z = 0.03;
+      m.vx = (Math.random() - 0.5) * 0.9;
+      m.vy = 0.5 + Math.random() * 0.9;
+      m.vz = 0.8 + Math.random() * 0.9;
+      m.shadowY = this._supportYBelow(m.x, m.y, m.z);
+      this.cb.onRainMarble?.(m);
+    }
+  }
+
   _allocMarble() {
     for (let i = 0; i < MAX_MARBLES; i++) {
       if (!this.marbles[i].active) return this.marbles[i];
@@ -284,6 +331,7 @@ export class MarbleSim {
       m.mode = mode;
       m.color = pickColor(i);
       m.golden = false;
+      m.rain = false;
       m.u = cu + Math.cos(a) * dist;
       m.v = cv + (Math.sin(a) * dist) / aspect;
       m.vu = 0;
@@ -312,7 +360,7 @@ export class MarbleSim {
     const reachSq = reach * reach;
     for (let i = 0; i < MAX_MARBLES; i++) {
       const m = this.marbles[i];
-      if (!m.active || (m.mode !== 'floor' && !(m.mode === 'air' && m.golden))) continue;
+      if (!m.active || (m.mode !== 'floor' && !(m.mode === 'air' && (m.golden || m.rain)))) continue;
       for (let h = 0; h < handPoints.length; h++) {
         const hp = handPoints[h];
         const dx = m.x - hp.x, dy = m.y - hp.y, dz = m.z - hp.z;
@@ -362,11 +410,13 @@ export class MarbleSim {
     // Quota met -> short celebration while the last marbles spread over the floor -> next level
     if (this.phase === 'grace') {
       this.phaseT += clamped;
-      if (this.phaseT >= WIN_PAUSE) {
+      if (this.phaseT >= this.winPause) {
         this.phase = 'complete';
         this.cb.onLevelComplete?.();
       }
     }
+
+    if (this._rainLeft > 0) this._stepRain(clamped);
 
     if (handPoints) this.batNearHands(handPoints);
 
@@ -715,6 +765,7 @@ export class MarbleSim {
     c.mode = 'wall';
     c.color = MARBLE_COLORS[(src.id + idx + 2) % MARBLE_COLORS.length];
     c.golden = false;
+    c.rain = false;
     const spread = ((idx % 2 === 0 ? 1 : -1) * (Math.floor(idx / 2) + 1)) * (rU * 1.15);
     c.u = Math.max(0.06, Math.min(0.94, src.u + spread * 0.6));
     c.v = Math.min(0.90, gate.v + 0.022 + (idx % 3) * 0.012);

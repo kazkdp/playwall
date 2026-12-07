@@ -16,7 +16,7 @@ import {
   DepthOccludable, DepthSensingSystem, SceneUnderstandingSystem, XRMesh,
 } from '@iwsdk/core';
 import { createFx, disposeTree, clamp01, animateSpillIn } from '../kit.js';
-import { LEVELS, PALETTES, getLevel } from './levels.js';
+import { LEVELS, PALETTES, MARBLE_COLORS, getLevel } from './levels.js';
 import { SandField, CARVE_R_U } from './sand-field.js';
 import { MarbleSim } from './physics.js';
 import { createSandProps } from './props.js';
@@ -27,6 +27,7 @@ import { createCave } from './cave.js';
 import { createSpill } from './spill.js';
 
 const SAND_Z = 0.019;
+const RAIN_COUNT = 40;     // marbles in the rain at the end of each set of five levels
 const CARVE_BAND_Z = 0.08;      // generous ±8 cm depth band
 const PROXIMITY_Z = 0.20;       // 20 cm cursor preview reach
 
@@ -165,6 +166,13 @@ export default {
           size: m.golden ? 0.016 : 0.011,
         });
       },
+      onRainMarble(m) {
+        if (Math.random() < 0.35) {
+          arFx.burst(tmpPos.set(m.x, m.y, 0.04), {
+            n: 4, colors: [m.color, 0xffffff], tex: 'star', speed: 0.3, grav: 0.5, life: 0.35, size: 0.012,
+          });
+        }
+      },
       onSandRoll() {
         audio.sandSpray();
       },
@@ -191,6 +199,11 @@ export default {
       onWin(x, y, z) {
         audio.winFanfare();
         cave.cheer();
+        // Last level of a set of five: marble rain into the room (idea 6)
+        if ((levelIndex + 1) % 5 === 0) {
+          sim.startRain(RAIN_COUNT, MARBLE_COLORS);
+          audio.rainBurst();
+        }
         arFx.confetti(tmpPos.set(x, y + 0.06, z), 42);
       },
       onLevelComplete() {
@@ -529,6 +542,7 @@ export default {
         placeGems: () => gemSlots.placeAll(),
         cave: () => cave.state,
         stirCave: () => cave.stir(),
+        rain: () => sim.startRain(RAIN_COUNT, MARBLE_COLORS),
         caveGroup: cave.group,
         spill: () => spill.state,
         piles: spill.piles,

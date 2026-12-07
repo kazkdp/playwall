@@ -471,3 +471,32 @@ test('marbles landing on a heap ride on top of it and roll off downhill', () => 
   for (let i = 0; i < 120; i++) sim.step(1 / 60);
   assert.ok(m.x > 0.03, 'rolled away from the peak');
 });
+
+// ---- Marble rain (end of each set of five levels) ----
+import { RAIN_PAUSE } from '../src/games/sandcarve/physics.js';
+
+test('marble rain pours marbles into the room, they can be batted mid-air, and the level waits for it', () => {
+  const sand = new SandField();
+  let rained = 0, batted = 0, completed = 0, rainCounted = 0;
+  const sim = new MarbleSim(sand, { onCollect: m => { if (m.rain) rainCounted++; }, onRainMarble: () => rained++, onHandBat: () => batted++, onLevelComplete: () => completed++ });
+  sim.setLayout({ boardW: 1.0, boardH: 0.8, boardCenterY: 0, floorY: -1.2 });
+  sim.loadLevel(byId(1));
+  sim.phase = 'grace'; sim.phaseT = 0;
+  sim.startRain(40);
+  for (let i = 0; i < 180; i++) sim.step(1 / 60);
+  assert.equal(rained, 40);
+  const out = sim.marbles.filter(m => m.active && m.rain);
+  assert.ok(out.length >= 30, `rain marbles out: ${out.length}`);
+  assert.ok(out.every(m => m.z > 0.03), 'all in front of the wall');
+  assert.equal(rainCounted, 0, 'rain does not count');
+  // a hand in the way of a flying rain marble bats it
+  sim.startRain(1);
+  sim.step(1 / 60);
+  const m = sim.marbles.find(k => k.active && k.rain && k.mode === 'air');
+  assert.ok(m);
+  sim.step(1 / 60, [{ x: m.x, y: m.y, z: m.z + 0.05, vx: 0, vy: 0, vz: -1, speed: 1 }]);
+  assert.ok(batted >= 1);
+  assert.equal(completed, 0, 'still celebrating after 3 s');
+  for (let i = 0; i < Math.ceil(RAIN_PAUSE * 60); i++) sim.step(1 / 60);
+  assert.equal(completed, 1);
+});
