@@ -22,7 +22,7 @@ import { readPlanes, wallGapBehind, TOO_CLOSE } from './play-space.js';
 import { WallControl } from './wall-control.js';
 import { Wall } from './wall-state.js';
 import { clamp, resizeFromCorner, moveFrame, toLocal, facingYaw } from './placement-math.js';
-import { readSaved, saveWall, usablePose } from './wall-anchor.js';
+import { readSaved, saveWall, usablePose, shouldFollow } from './wall-anchor.js';
 
 const white = 0xffffff;
 const yAxis = new Vector3(0,1,0);
@@ -96,6 +96,10 @@ export class WallSystem extends createSystem({
     let unlockStart=null,active=false,drag=null,lockedAt=0,wasLocked=false;
     let anchor=null, pendingAnchor=null, restoreUntil=0, epoch=0, saveRequested=false, recovery=false;
     let lockStatus='SET FOR THIS SESSION';
+    // Holding still: see shouldFollow. snapNext = take the anchor's pose on the
+    // next good frame (after a reset or a tracking gap); gapAt = when the gap began.
+    const follow={since:null}, seen={x:0,y:0,z:0,yaw:0}, heldPose={x:0,y:0,z:0,yaw:0};
+    let snapNext=false, gapAt=null;
     let storage;
     try { storage=window.localStorage; } catch {}
     const controls=[], handles=[], buttons=[];
@@ -194,6 +198,7 @@ export class WallSystem extends createSystem({
     }
     function onReset() {
       if(!anchor) { resetBlocked=true; cancelAnchor(); }
+      snapNext=true;
       active=false;clearInput();layout();
     }
     async function restore(saved) {
@@ -237,13 +242,24 @@ export class WallSystem extends createSystem({
         }else if(id)discardSaved(owner,id);
       } catch { /* The session-only wall remains locked. */ }
     }
-    function anchoredPose(frame,value=anchor) {
+    // Read the anchor's pose into `seen`; false if it isn't tracked right now.
+    function anchorSeen(frame,value=anchor) {
       let pose; try {pose=frame.getPose(value.anchorSpace,ref);}catch{}
       if(!usablePose(pose))return false;
       const {position,orientation}=pose.transform;
-      center.set(position.x,position.y,position.z);
       forward.set(0,0,-1).applyQuaternion(quat.set(orientation.x,orientation.y,orientation.z,orientation.w));
-      if(Math.hypot(forward.x,forward.z)>.001) yaw=Math.atan2(-forward.x,-forward.z);
+      seen.x=position.x;seen.y=position.y;seen.z=position.z;
+      seen.yaw=Math.hypot(forward.x,forward.z)>.001?Math.atan2(-forward.x,-forward.z):yaw;
+      return true;
+    }
+    // Move the wall to the anchor's pose (only on restore, reset, a tracking
+    // gap or a real re-localisation; never for a passing wobble).
+    function takeSeen() { center.set(seen.x,seen.y,seen.z); yaw=seen.yaw; follow.since=null; }
+    function anchoredPose(frame,value=anchor) {
+      if(!anchorSeen(frame,value))return false;
+      if(snapNext){takeSeen();snapNext=false;return true;}
+      heldPose.x=center.x;heldPose.y=center.y;heldPose.z=center.z;heldPose.yaw=yaw;
+      if(shouldFollow(heldPose,seen,performance.now(),follow))takeSeen();
       return true;
     }
     function end() {
@@ -283,23 +299,27 @@ export class WallSystem extends createSystem({
       let pose;
       try {pose=frame.getViewerPose(ref);} catch {pose=null;}
       if(resetBlocked || !pose || pose.emulatedPosition || !finite(pose.transform.position) || (current.visibilityState&&current.visibilityState!=='visible')) {
-        active=false;clearInput();layout();return;
+        gapAt??=performance.now();active=false;clearInput();layout();return;
       }
+      // Back from a tracking gap of over a second (headset off, Quest menu):
+      // the room coordinates may have shifted, so take the anchor's pose once.
+      if(gapAt!==null){if(performance.now()-gapAt>1000)snapNext=true;gapAt=null;}
       const {position,orientation}=pose.transform;
       viewer.set(position.x,position.y,position.z);
       active=true;
       if(restoreUntil) {
-        if(anchor&&anchoredPose(frame)) {
-          restoreUntil=0;placed=true;locked=true;lockStatus='WALL SAVED';
+        if(anchor&&anchorSeen(frame)) {
+          takeSeen();snapNext=false;restoreUntil=0;placed=true;locked=true;lockStatus='WALL SAVED';
           clearInput();layout();return;
         }
         if(performance.now()<restoreUntil){active=false;layout();return;}
         cancelAnchor();recovery=true;
       }
-      if(locked&&anchor&&!anchoredPose(frame)){active=false;clearInput();layout();return;}
+      if(locked&&anchor&&!anchoredPose(frame)){gapAt??=performance.now();active=false;clearInput();layout();return;}
       if(locked&&pendingAnchor) {
         const {value,until}=pendingAnchor;
-        if(anchoredPose(frame,value)){anchor=value;pendingAnchor=null;void persistTrackedAnchor(value);}
+        // The new anchor was made where the wall stands: adopt it, don't move.
+        if(anchorSeen(frame,value)){anchor=value;follow.since=null;pendingAnchor=null;void persistTrackedAnchor(value);}
         else if(performance.now()>=until){releaseAnchor(value);pendingAnchor=null;}
       }
       if(!placed) {
