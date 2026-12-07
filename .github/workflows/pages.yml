@@ -23,6 +23,37 @@ jobs:
           node -p "'Three.js runtime: ' + require('./node_modules/three/package.json').version"
       - run: npm test
       - run: npm run build
+      # Every update replaces the whole site, and Quest Browser may keep an
+      # older page (open tab, or its 10-minute cache). That page asks for
+      # its own game files by their old names; once they were gone, games
+      # could not start. So the files of the last 3 days of builds stay online.
+      - name: Restore earlier builds' files
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/cache/restore@v4
+        with:
+          path: previous-assets
+          key: pages-assets-${{ github.run_id }}
+          restore-keys: pages-assets-
+      - name: Keep earlier builds' files online (3 days)
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p previous-assets
+          find previous-assets -type f -mtime +3 -delete
+          kept=0
+          for f in previous-assets/*; do
+            [ -f "$f" ] || continue
+            case "$f" in *.map) continue;; esac
+            if [ ! -e "dist/assets/$(basename "$f")" ]; then cp -p "$f" dist/assets/; kept=$((kept+1)); fi
+          done
+          echo "Kept $kept files from earlier builds"
+          rm -rf previous-assets && mkdir previous-assets
+          find dist/assets -maxdepth 1 -type f ! -name '*.map' -exec cp -p {} previous-assets/ \;
+      - name: Save this build's files for the next update
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v4
+        with:
+          path: previous-assets
+          key: pages-assets-${{ github.run_id }}
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:

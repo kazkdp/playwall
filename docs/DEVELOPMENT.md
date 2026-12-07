@@ -452,3 +452,7 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 ## 2026-12-07 — wall vanishing, freezing and flicker
 - Kas (Quest): wall vanished when the controller was put down (2 of 3), flickered and tried to move in a game, and got stuck after closing a game.
 - Decisions: frame guard (`src/frame-guard.js`) so a thrown error can't end the XR frame loop; games that throw go home. A reset never hides the wall for good (apply the reset transform, or ask to place again). A locked wall holds still when its anchor is briefly untracked or the session is visible-blurred. Hidden wall controls drop their SDK interaction components. See NEXT.md for checks.
+
+## 2026-12-07 — games fail to start after a deploy
+- Kas: picking repeats and nothing starts, random games; sometimes the wall does not come back. Not reproducible in IWER (hand models served locally, real pokes, pull ring).
+- Cause: a page from before a Pages deploy loads game chunks that the deploy deleted. Decision: keep 3 days of earlier builds' assets in each deploy (pages.yml, actions/cache) and reload a stale page on Enter (src/version.js, version.json). Never reload inside an XR session.
