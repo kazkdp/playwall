@@ -98,6 +98,10 @@ function drawSpeciesMarkings(g, kind, r, accCss) {
     g.fillRect(-r, 0, r, r);
     g.fillStyle = '#fffdf6';
     g.beginPath(); g.arc(0, 0, r * 0.18, 0, Math.PI * 2); g.fill();
+  } else if (kind === 'wolfPack') {
+    // Timber wolf pale neck ruff + bushy tail tip accent
+    g.beginPath(); g.arc(r * 0.34, -r * 0.14, r * 0.24, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(-r * 0.80, 0.08 * r, r * 0.22, 0, Math.PI * 2); g.fill();
   }
   g.globalAlpha = 1;
 }
