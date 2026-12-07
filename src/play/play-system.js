@@ -1212,8 +1212,15 @@ export class PlaySystem extends createSystem({
     if (this.phase === 'playing' && this.current) {
       // Hands at the ring belong to the ring, never to the game.
       const s = this.ring.parts.group.position, away = (x, y) => Math.hypot(x - s.x, y - s.y) > RING_KEEP;
-      this.current.inst.update(dt, this.time, this.touches.filter(t => away(t.x, t.y)), this.hands.filter(h => away(h.x, h.y)));
-      this.current.fx.update(dt);
+      // A game that throws goes home instead of stopping the wall.
+      try {
+        this.current.inst.update(dt, this.time, this.touches.filter(t => away(t.x, t.y)), this.hands.filter(h => away(h.x, h.y)));
+        this.current.fx.update(dt);
+      } catch (error) {
+        console.error('[PlayWall] game error in', this.current.def?.id, error);
+        (window.__frameErrors ??= []).push(`${this.current.def?.id}: ${error?.message}`);
+        this.goHome();
+      }
     }
   }
 }

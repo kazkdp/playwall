@@ -2,6 +2,7 @@ import { World } from '@iwsdk/core';
 import projectOptions from 'virtual:iwsdk-project';
 import { WallSystem } from './wall/wall-system.js';
 import { PlaySystem } from './play/play-system.js';
+import { guardFrames } from './frame-guard.js';
 
 const el = id => document.getElementById(id);
 const enter = el('enter'), status = el('status');
@@ -11,6 +12,7 @@ async function start() {
   // The wall is always loaded. PlaySystem runs the honeycomb and the games on it.
   world.registerSystem(WallSystem);
   world.registerSystem(PlaySystem, { priority: 1 });
+  guardFrames(world, key => { (window.__frameErrors ??= []).push(key); });
 
   // Sharper picture on Quest: render above the default resolution and blur the
   // edges of the view less (three.js WebXR settings; set before the session starts).

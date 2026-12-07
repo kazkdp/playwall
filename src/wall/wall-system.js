@@ -92,7 +92,7 @@ export class WallSystem extends createSystem({
     const center = new Vector3(0,1.39,-.8);
     const forward = new Vector3(), viewer = new Vector3(), local = new Vector3();
     const quat = new Quaternion();
-    let width=1.1,height=.66,yaw=0,locked=false,session=null,ref=null,placed=false,resetBlocked=false;
+    let width=1.1,height=.66,yaw=0,locked=false,session=null,ref=null,placed=false;
     let unlockStart=null,active=false,drag=null,lockedAt=0,wasLocked=false;
     let anchor=null, pendingAnchor=null, restoreUntil=0, epoch=0, saveRequested=false, recovery=false;
     let lockStatus='SET FOR THIS SESSION';
@@ -112,7 +112,7 @@ export class WallSystem extends createSystem({
       const entity=world.createTransformEntity(mesh,{persistent:true})
         .addComponent(RayInteractable).addComponent(OneHandGrabbable,{translate:true,rotate:false})
         .addComponent(WallControl,{action:name,kind:'handle'});
-      const result={title:name,mesh,entity,color,ready:false,...spec};
+      const result={title:name,mesh,entity,color,ready:false,on:true,...spec};
       controls.push(result); handles.push(result); byEntity.set(entity,result); return result;
     }
     const edges=[['top',0,1],['bottom',0,-1],['left',-1,0],['right',1,0]]
@@ -138,7 +138,7 @@ export class WallSystem extends createSystem({
       const entity=world.createTransformEntity(volume,{persistent:true})
         .addComponent(RayInteractable).addComponent(PokeInteractable).addComponent(WallControl,{action:title,kind});
       actions[title]=action;
-      const result={title,mesh:volume,cap,entity,color,face:faceLabel,kind,wasPressed:false,push:0};
+      const result={title,mesh:volume,cap,entity,color,face:faceLabel,kind,wasPressed:false,push:0,on:true};
       controls.push(result); buttons.push(result); byEntity.set(entity,result); return result;
     }
     const lock=button('SET WALL',0xffcb72,.30,.14,'setup',()=>{
@@ -148,6 +148,19 @@ export class WallSystem extends createSystem({
     // Edit: a small cream pencil button above the top-right corner (hold five seconds).
     const unlock=button('EDIT',0xf3ece2,.085,.085,'unlock',()=>{},['#f3ece2','#7d746a',150]);
 
+    // A hidden wall control is not an SDK target at all: its Ray/Grab/Poke
+    // components come off, so a hand reaching into a game near the wall's edge
+    // can never grab or press an invisible wall handle (three.js raycasts
+    // ignore visibility). The SDK releases a grab cleanly when they go.
+    function interactive(c,on) {
+      if(c.on===on)return;
+      c.on=on;
+      const e=c.entity, use=c.type?OneHandGrabbable:PokeInteractable;
+      if(on){e.addComponent(RayInteractable);if(use===OneHandGrabbable)e.addComponent(use,{translate:true,rotate:false});else e.addComponent(use);}
+      else{if(e.hasComponent(use))e.removeComponent(use);if(e.hasComponent(RayInteractable))e.removeComponent(RayInteractable);
+        for(const tag of [Hovered,Pressed])if(e.hasComponent(tag))e.removeComponent(tag); // the SDK leaves these
+        if(c.type)c.ready=false;}
+    }
     function offset(x,y,z,into) { return into.set(x,y,z).applyAxisAngle(yAxis,yaw); }
     function place(control,x,y,z,show) {
       control.mesh.visible=show;
@@ -179,8 +192,11 @@ export class WallSystem extends createSystem({
         else h.mesh.scale.set(CORNER,CORNER,.06);
       }
       place(lock,0,-.02,.045,showSetup);
+      for(const h of handles)interactive(h,showSetup);
+      interactive(lock,showSetup);
       // Edit sits just above the wall's top-right corner: easy for an adult, out of a child's way.
       place(unlock,width/2-.05,height/2+.07,.045,active&&locked&&!wallEntity.getValue(Wall,'playing'));
+      interactive(unlock,unlock.mesh.visible);
     }
     function clearInput() {
       unlockStart=null; drag=null;
@@ -196,10 +212,25 @@ export class WallSystem extends createSystem({
       epoch++; restoreUntil=0; saveRequested=false;
       releaseAnchor(pendingAnchor?.value);pendingAnchor=null;releaseAnchor(anchor);anchor=null;
     }
-    function onReset() {
-      if(!anchor) { resetBlocked=true; cancelAnchor(); }
-      snapNext=true;
-      active=false;clearInput();layout();
+    // The room's coordinates were reset (recentre, or the Quest re-found the
+    // room). With an anchor the wall takes the anchor's pose on the next frame.
+    // Without one, move the wall by the reset's own transform (the new origin
+    // in the old coordinates) so it stays on the same spot in the room; if the
+    // browser gives none, ask the adult to place it again. (It used to hide the
+    // wall for the rest of the session, which looked like the wall vanishing.)
+    const resetM=new Matrix4(), wallPoseM=new Matrix4();
+    function onReset(event) {
+      const t=event?.transform;
+      if(anchor) snapNext=true;
+      else if(placed&&t?.matrix) {
+        quat.setFromAxisAngle(yAxis,yaw);
+        wallPoseM.compose(center,quat,one);
+        resetM.fromArray(t.matrix).invert().multiply(wallPoseM);
+        center.setFromMatrixPosition(resetM);
+        forward.set(0,0,-1).transformDirection(resetM);
+        if(Math.hypot(forward.x,forward.z)>.001)yaw=Math.atan2(-forward.x,-forward.z);
+      } else if(locked) { cancelAnchor(); locked=false; recovery=true; }
+      clearInput();layout();
     }
     async function restore(saved) {
       const owner=session, generation=++epoch;
@@ -264,7 +295,7 @@ export class WallSystem extends createSystem({
     }
     function end() {
       ref?.removeEventListener('reset',onReset);
-      cancelAnchor();session=null;ref=null;placed=false;locked=false;resetBlocked=false;recovery=false;
+      cancelAnchor();session=null;ref=null;placed=false;locked=false;recovery=false;snapNext=false;gapAt=null;
       active=false;clearInput();layout();
     }
     // Turn the held handle's position into wall position, yaw and size.
@@ -298,7 +329,10 @@ export class WallSystem extends createSystem({
       }
       let pose;
       try {pose=frame.getViewerPose(ref);} catch {pose=null;}
-      if(resetBlocked || !pose || pose.emulatedPosition || !finite(pose.transform.position) || (current.visibilityState&&current.visibilityState!=='visible')) {
+      // Hide only when the headset itself has lost tracking or the session is
+      // hidden. 'visible-blurred' (a Quest system prompt, e.g. while switching
+      // between controllers and hands) still shows the wall; input just pauses.
+      if(!pose || pose.emulatedPosition || !finite(pose.transform.position) || current.visibilityState==='hidden') {
         gapAt??=performance.now();active=false;clearInput();layout();return;
       }
       // Back from a tracking gap of over a second (headset off, Quest menu):
@@ -315,13 +349,16 @@ export class WallSystem extends createSystem({
         if(performance.now()<restoreUntil){active=false;layout();return;}
         cancelAnchor();recovery=true;
       }
-      if(locked&&anchor&&!anchoredPose(frame)){gapAt??=performance.now();active=false;clearInput();layout();return;}
+      // An anchor that is not tracked for a moment (hands or a controller in
+      // front of the cameras) leaves the wall where it is: no hiding, no flicker.
+      if(locked&&anchor)anchoredPose(frame);
       if(locked&&pendingAnchor) {
         const {value,until}=pendingAnchor;
         // The new anchor was made where the wall stands: adopt it, don't move.
         if(anchorSeen(frame,value)){anchor=value;follow.since=null;pendingAnchor=null;void persistTrackedAnchor(value);}
         else if(performance.now()>=until){releaseAnchor(value);pendingAnchor=null;}
       }
+      if(current.visibilityState==='visible-blurred'){clearInput();layout();return;}
       if(!placed) {
         quat.set(orientation.x,orientation.y,orientation.z,orientation.w);
         forward.set(0,0,-1).applyQuaternion(quat);forward.y=0;
@@ -385,6 +422,11 @@ export class WallSystem extends createSystem({
     };
 
     // Development-only state probe for emulator checks; removed from production builds.
+    if(import.meta.env.DEV){
+      window.__unlockWall=()=>{cancelAnchor();locked=false;recovery=false;}; // dev: as holding EDIT
+      window.__wallReset=t=>onReset({transform:t}); // dev: a reference-space reset
+      window.__wallTargets=()=>controls.map(c=>[c.title,c.entity.hasComponent(RayInteractable),c.entity.hasComponent(OneHandGrabbable)||c.entity.hasComponent(PokeInteractable)]);
+    }
     if(import.meta.env.DEV)window.__wallPreview=()=>({session:Boolean(session),placed,locked,width,height,yaw,dragging:Boolean(drag),lockStatus,
       center:center.toArray(),controls:Object.fromEntries(controls.map(c=>[c.title,{position:c.mesh.position.toArray(),visible:c.mesh.visible,push:c.push}]))});
   }
