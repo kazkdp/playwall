@@ -118,6 +118,27 @@ export default {
           n: 14, colors: [gate.color ?? 0x00e5ff, 0xffffff, 0xffd43b], tex: 'star', speed: 0.42, grav: 0.35, life: 0.55, size: 0.015,
         });
       },
+      onGemFound(g) {
+        const at = props.popGem(g.i);
+        audio.gemChime();
+        if (at) {
+          arFx.burst(tmpPos.copy(at), {
+            n: 18, colors: [g.color ?? 0x7cf7ff, 0xffffff, 0xffe066], tex: 'star', speed: 0.45, up: 0.5, grav: 0.4, life: 0.7, size: 0.016,
+          });
+        }
+      },
+      onBumper(bp, m) {
+        audio.boing();
+        arFx.burst(tmpPos.set(m.x, m.y, m.z + 0.015), {
+          n: 6, colors: [bp.color ?? 0xff7eb6, 0xffffff], tex: 'dot', speed: 0.25, grav: 0.4, life: 0.3, size: 0.009,
+        });
+      },
+      onPaint(pt, m) {
+        audio.paintBlip();
+        arFx.burst(tmpPos.set(m.x, m.y, m.z + 0.015), {
+          n: 5, colors: [pt.color], tex: 'dot', speed: 0.2, grav: 0.9, life: 0.35, size: 0.008,
+        });
+      },
       onVoidSwallow(m) {
         audio.voidWhoosh();
         arFx.ripple(m.x, m.y, 0x9c4dff, 0.08);
@@ -593,6 +614,8 @@ export default {
         state.collected = sim.collected;
         state.quota = sim.quota;
         state.phase = sim.phase;
+        state.gems = sim.gems.filter(g => g.found).length;
+        state.gemsTotal = sim.gems.length;
         state.isStuck = sim.isStuck;
       },
 

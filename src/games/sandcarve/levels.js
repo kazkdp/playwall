@@ -45,6 +45,7 @@ const L = (id, palette, quota, parts, paths) => ({
   id, palette, quota,
   spawns: parts.spawns || [], pockets: parts.pockets || [], rocks: parts.rocks || [],
   pinwheels: parts.pinwheels || [], gates: parts.gates || [], voids: parts.voids || [],
+  bumpers: parts.bumpers || [], paints: parts.paints || [], gems: parts.gems || [],
   paths,
 });
 const DOWN = [[0.50, 0.13], [0.50, 0.97]];
@@ -160,6 +161,35 @@ export const LEVELS = [
     [[0.50, 0.20], [0.78, 0.26], [0.78, 0.34], [0.70, 0.56], [0.50, 0.70]],
   ]),
 ];
+
+// Simple extras (Kas 2026-12-07: "the main satisfaction for kids comes from clearing the sand";
+// keep the screen tidy). Gems are buried in the sand and pop out when dug free, which rewards
+// clearing more sand; most sit off the path. One bouncy pad or paint bar now and then, never
+// more than one extra object per level besides the gems.
+const PINK = 0xff7eb6;
+const EXTRAS = {
+  1: { gems: [{ u: 0.62, v: 0.45 }] },
+  2: { gems: [{ u: 0.66, v: 0.30 }] },
+  3: { gems: [{ u: 0.25, v: 0.45 }], paints: [{ u: 0.46, v: 0.80, width: 0.22, color: 0xffd43b }] },
+  4: { gems: [{ u: 0.50, v: 0.32 }] },
+  5: { gems: [{ u: 0.80, v: 0.25 }], bumpers: [{ u: 0.74, v: 0.54, r: 0.035, color: PINK }] },
+  6: { gems: [{ u: 0.25, v: 0.62 }, { u: 0.78, v: 0.35 }] },
+  7: { gems: [{ u: 0.20, v: 0.75 }] },
+  8: { gems: [{ u: 0.20, v: 0.30 }] },
+  9: { gems: [{ u: 0.40, v: 0.62 }], paints: [{ u: 0.76, v: 0.43, width: 0.18, color: 0x2ee67a }] },
+  10: { gems: [{ u: 0.55, v: 0.50 }] },
+  11: { gems: [{ u: 0.25, v: 0.40 }, { u: 0.75, v: 0.75 }] },
+  12: { gems: [{ u: 0.80, v: 0.60 }] },
+  13: { gems: [{ u: 0.25, v: 0.75 }], bumpers: [{ u: 0.50, v: 0.33, r: 0.035, color: PINK }] },
+  14: { gems: [{ u: 0.78, v: 0.30 }] },
+  15: { gems: [{ u: 0.20, v: 0.60 }, { u: 0.80, v: 0.60 }] },
+  16: { gems: [{ u: 0.60, v: 0.25 }] },
+  17: { gems: [{ u: 0.80, v: 0.75 }] },
+  18: { gems: [{ u: 0.90, v: 0.20 }], paints: [{ u: 0.23, v: 0.60, width: 0.16, color: 0xb266ff }] },
+  19: { gems: [{ u: 0.15, v: 0.25 }] },
+  20: { gems: [{ u: 0.50, v: 0.42 }, { u: 0.12, v: 0.55 }] },
+};
+for (const lvl of LEVELS) Object.assign(lvl, EXTRAS[lvl.id] || {});
 
 // Deterministic fast PRNG (Mulberry32) so endless levels stay identical on Reset
 function seededRng(seed) {

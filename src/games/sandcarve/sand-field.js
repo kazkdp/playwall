@@ -263,6 +263,12 @@ export class SandField {
     for (const gate of level.gates) {
       this.carveCapsule(gate.u - gate.width * 0.42, gate.v, gate.u + gate.width * 0.42, gate.v, marbleRU * 2.1, { bevel: true });
     }
+    for (const bp of level.bumpers || []) {
+      this.carveCircle(bp.u, bp.v, bp.r + marbleRU * 2.4, { bevel: true });
+    }
+    for (const pt of level.paints || []) {
+      this.carveCapsule(pt.u - pt.width * 0.42, pt.v, pt.u + pt.width * 0.42, pt.v, marbleRU * 2.1, { bevel: true });
+    }
     for (const vd of level.voids) {
       this.carveCircle(vd.u, vd.v, vd.r * 1.15, { bevel: true });
     }

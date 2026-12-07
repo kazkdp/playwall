@@ -73,6 +73,7 @@ function makeMarble(id) {
     vu: 0,
     vv: 0, // vertical velocity in board-width units / s (divide by aspect for dv/dt)
     gatesMask: 0,
+    paintMask: 0,
     wakePop: 0,
     // Expressive visual reaction state (rolling orientation + elastic squash-and-stretch)
     rotX: (id * 1.37) % (Math.PI * 2),
@@ -127,6 +128,9 @@ export class MarbleSim {
     this.pinwheels = [];
     this.gates = [];
     this.voids = [];
+    this.bumpers = [];  // bouncy pads: marbles boing off them
+    this.paints = [];   // paint bars: marbles change colour as they roll through
+    this.gems = [];     // gems buried in the sand: digging them free pops them out
 
     // Counters & win flow: a marble counts the moment it shoots out of the chute
     this.collected = 0;
@@ -210,6 +214,7 @@ export class MarbleSim {
       m.active = false;
       m.scale = 1;
       m.gatesMask = 0;
+      m.paintMask = 0;
       m.wakePop = 0;
       m.squash = 0;
       m.floorAge = 0;
@@ -233,6 +238,9 @@ export class MarbleSim {
       ...vd,
       phase: 0,
     }));
+    this.bumpers = (level.bumpers || []).map(b => ({ ...b, hit: 0 }));
+    this.paints = (level.paints || []).map(pt => ({ ...pt, flash: 0 }));
+    this.gems = (level.gems || []).map((g, i) => ({ ...g, i, found: false }));
 
     let colorIdx = 0;
     const rScale = this.marbleRU / MARBLE_R_U;
@@ -278,6 +286,7 @@ export class MarbleSim {
       m.vu = 0;
       m.vv = 0;
       m.gatesMask = 0;
+      m.paintMask = 0;
       m.wakePop = 0;
       m.squash = 0;
       m.rotX = (i * 1.13 + cu * 5.2) % (Math.PI * 2);
@@ -336,6 +345,9 @@ export class MarbleSim {
 
     for (const g of this.gates) g.flash = Math.max(0, g.flash - clamped * 2.4);
     for (const vd of this.voids) vd.phase += clamped * 3.2;
+    for (const b of this.bumpers) b.hit = Math.max(0, b.hit - clamped * 5);
+    for (const pt of this.paints) pt.flash = Math.max(0, pt.flash - clamped * 2.4);
+    this._checkGems();
 
     // Decay elastic squash-and-stretch cleanly (~110 ms snappy bounce-back)
     const sqDecay = clamped * 8.5;
@@ -604,6 +616,42 @@ export class MarbleSim {
         }
       }
 
+      // Bouncy pads: push the marble out and send it off a little faster (a happy boing)
+      for (let b = 0; b < this.bumpers.length; b++) {
+        const bp = this.bumpers[b];
+        const du = m.u - bp.u;
+        const dv = (m.v - bp.v) * aspect;
+        const minD = bp.r + rU;
+        const dSq = du * du + dv * dv;
+        if (dSq >= minD * minD || dSq < 1e-10) continue;
+        const d = Math.sqrt(dSq);
+        const nx = du / d, ny = dv / d;
+        m.u += nx * (minD - d);
+        m.v += (ny * (minD - d)) / aspect;
+        const vn = m.vu * nx + m.vv * ny;
+        if (vn < 0.35) {
+          const kick = Math.max(0.55, -vn * 1.25);
+          m.vu += (kick - vn) * nx;
+          m.vv += (kick - vn) * ny;
+          m.squash = 0.85;
+          if (bp.hit < 0.5) this.cb.onBumper?.(bp, m);
+          bp.hit = 1;
+        }
+      }
+
+      // Paint bars: roll through to change colour (purely for fun)
+      for (let pIdx = 0; pIdx < this.paints.length; pIdx++) {
+        const pt = this.paints[pIdx];
+        if (m.paintMask & (1 << pIdx)) continue;
+        if (Math.abs(m.v - pt.v) < 0.025 && Math.abs(m.u - pt.u) < pt.width * 0.5) {
+          m.paintMask |= 1 << pIdx;
+          if (!m.golden) m.color = pt.color;
+          m.squash = Math.max(m.squash, 0.6);
+          pt.flash = 1;
+          this.cb.onPaint?.(pt, m);
+        }
+      }
+
       // Void hazard pits (Levels 6–8)
       for (let vIdx = 0; vIdx < this.voids.length; vIdx++) {
         const vd = this.voids[vIdx];
@@ -670,6 +718,7 @@ export class MarbleSim {
     c.vu = src.vu * 0.6 + spread * 2.2;
     c.vv = Math.max(0.28, src.vv * 0.85);
     c.gatesMask = src.gatesMask | bit;
+    c.paintMask = src.paintMask;
     c.wakePop = 0.85;
     c.squash = 0.85;
     c.rotX = src.rotX + idx * 1.1;
@@ -893,6 +942,17 @@ export class MarbleSim {
         const k = Math.min(1, m.shimmerT);
         m.scale = k < 0.25 ? (1 + k * 1.4) : Math.max(0.001, (1 - (k - 0.25) / 0.75) * 1.35);
         if (m.shimmerT >= 1) m.active = false;
+      }
+    }
+  }
+
+  // A gem counts as found once the sand over its centre has been dug away.
+  _checkGems() {
+    for (const g of this.gems) {
+      if (g.found) continue;
+      if (this.sand.cellAtUV(g.u, g.v) === 0) {
+        g.found = true;
+        this.cb.onGemFound?.(g);
       }
     }
   }

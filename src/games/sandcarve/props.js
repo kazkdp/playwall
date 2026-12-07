@@ -11,7 +11,7 @@
 
 import {
   Group, Mesh, PlaneGeometry, BoxGeometry, SphereGeometry, CylinderGeometry,
-  RingGeometry, TubeGeometry, DodecahedronGeometry,
+  RingGeometry, TubeGeometry, DodecahedronGeometry, OctahedronGeometry, TorusGeometry,
   BufferGeometry, Float32BufferAttribute, InstancedMesh, InstancedBufferAttribute,
   MeshStandardMaterial, MeshPhysicalMaterial, MeshBasicMaterial, CanvasTexture,
   SRGBColorSpace, DoubleSide, AdditiveBlending, RepeatWrapping, CatmullRomCurve3,
@@ -435,6 +435,10 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
   let pinwheelMeshes = [];
   let gateMeshes = [];
   let voidMeshes = [];
+  let bumperMeshes = [];
+  let paintMeshes = [];
+  let gemMeshes = [];
+  const poppingGems = []; // gems dug free, flying out into the room
 
   function clearLevelProps() {
     while (levelProps.children.length) {
@@ -454,6 +458,11 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
     pinwheelMeshes = [];
     gateMeshes = [];
     voidMeshes = [];
+    bumperMeshes = [];
+    paintMeshes = [];
+    gemMeshes = [];
+    for (const pg of poppingGems) { arGroup.remove(pg.mesh); pg.mesh.geometry.dispose(); pg.mesh.material.dispose(); }
+    poppingGems.length = 0;
   }
 
   function buildLevelProps(level, palette) {
@@ -548,6 +557,65 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
 
       levelProps.add(gg);
       gateMeshes.push({ group: gg, barMat, badge });
+    }
+
+    // Bouncy pads: chunky round cushions that squash when a marble boings off
+    for (const bp of level.bumpers || []) {
+      const bx = (bp.u - 0.5) * boardW, by = boardCenterY + (0.5 - bp.v) * boardH;
+      const br = bp.r * boardW;
+      const bg = new Group();
+      bg.position.set(bx, by, 0.024);
+      const col = bp.color ?? 0xff7eb6;
+      const padMat = new MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.25, roughness: 0.35 });
+      const pad = new Mesh(new SphereGeometry(br, 20, 14), padMat);
+      pad.scale.set(1, 1, 0.45);
+      const rim = new Mesh(new TorusGeometry(br * 0.98, br * 0.16, 10, 28), new MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 }));
+      const dot = new Mesh(new SphereGeometry(br * 0.32, 14, 10), new MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.35, roughness: 0.3 }));
+      dot.position.z = br * 0.38;
+      dot.scale.set(1, 1, 0.5);
+      bg.add(pad, rim, dot);
+      levelProps.add(bg);
+      bumperMeshes.push({ group: bg, padMat });
+    }
+
+    // Paint bars: a soft glowing stripe of colour that tints marbles rolling through
+    for (const pt of level.paints || []) {
+      const px = (pt.u - 0.5) * boardW, py = boardCenterY + (0.5 - pt.v) * boardH;
+      const pw = pt.width * boardW;
+      const pg = new Group();
+      pg.position.set(px, py, 0.025);
+      const stripeMat = new MeshBasicMaterial({ color: pt.color, transparent: true, opacity: 0.75, toneMapped: false });
+      const stripe = new Mesh(new BoxGeometry(pw, 0.012, 0.006), stripeMat);
+      pg.add(stripe);
+      // little paint drips under the stripe
+      for (let d = 0; d < 4; d++) {
+        const drip = new Mesh(new SphereGeometry(0.006, 10, 8), stripeMat);
+        drip.position.set((d / 3 - 0.5) * pw * 0.8, -0.011 - (d % 2) * 0.005, 0);
+        drip.scale.set(1, 1.5, 0.6);
+        pg.add(drip);
+      }
+      levelProps.add(pg);
+      paintMeshes.push({ group: pg, stripeMat });
+    }
+
+    // Gems buried in the sand: sit just behind the sand surface, so digging uncovers them.
+    // A faint twinkle on the sand above hints where one is hiding.
+    for (const gem of level.gems || []) {
+      const gx = (gem.u - 0.5) * boardW, gy = boardCenterY + (0.5 - gem.v) * boardH;
+      const col = gem.color ?? 0x7cf7ff;
+      const crystal = new Mesh(
+        new OctahedronGeometry(0.018, 0),
+        new MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.45, roughness: 0.12, metalness: 0.2 }),
+      );
+      crystal.position.set(gx, gy, 0.011);
+      crystal.scale.set(1, 1.35, 0.3);
+      levelProps.add(crystal);
+      const twinkleMat = new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
+      const twinkle = new Mesh(new RingGeometry(0.002, 0.009, 4), twinkleMat);
+      twinkle.position.set(gx + 0.008, gy + 0.01, 0.022);
+      twinkle.renderOrder = 9;
+      levelProps.add(twinkle);
+      gemMeshes.push({ crystal, twinkle, twinkleMat, col, phase: gem.u * 13 + gem.v * 7 });
     }
 
     // Swirling dark void hazard pits (Levels 6–8)
@@ -973,6 +1041,50 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
       voidMeshes[i].scale.set(pulse, pulse, 1);
     }
 
+    for (let i = 0; i < bumperMeshes.length; i++) {
+      const bm = bumperMeshes[i], bd = sim.bumpers[i];
+      if (!bm || !bd) continue;
+      const k = bd.hit;
+      bm.group.scale.set(1 + k * 0.22, 1 + k * 0.22, 1 - k * 0.35);
+      bm.padMat.emissiveIntensity = 0.25 + k * 0.6;
+    }
+    for (let i = 0; i < paintMeshes.length; i++) {
+      const pm = paintMeshes[i], pd = sim.paints[i];
+      if (!pm || !pd) continue;
+      pm.stripeMat.opacity = 0.7 + 0.25 * pd.flash + 0.05 * Math.sin(time * 3 + i);
+      pm.group.scale.y = 1 + pd.flash * 0.6;
+    }
+    for (let i = 0; i < gemMeshes.length; i++) {
+      const gm = gemMeshes[i];
+      if (!gm.crystal.visible) continue;
+      gm.crystal.rotation.y = time * 1.4 + gm.phase;
+      // short twinkle every ~3 s, at a different moment for each gem
+      const w = (time * 0.33 + gm.phase) % 1;
+      const tw = w < 0.12 ? Math.sin((w / 0.12) * Math.PI) : 0;
+      gm.twinkleMat.opacity = tw * 0.9;
+      gm.twinkle.rotation.z = time * 2;
+      gm.twinkle.scale.setScalar(0.6 + tw * 0.8);
+    }
+    for (let i = poppingGems.length - 1; i >= 0; i--) {
+      const pg = poppingGems[i];
+      pg.t += dt;
+      pg.vy -= 2.2 * dt;
+      pg.mesh.position.x += pg.vx * dt;
+      pg.mesh.position.y += pg.vy * dt;
+      pg.mesh.position.z += pg.vz * dt;
+      pg.mesh.rotation.y += dt * 7;
+      pg.mesh.rotation.x += dt * 3;
+      const life = 1.6;
+      const k = pg.t / life;
+      pg.mesh.scale.setScalar(k < 0.15 ? 1 + k * 4 : Math.max(0.001, 1.6 * (1 - (k - 0.15) / 0.85)));
+      if (pg.t >= life) {
+        arGroup.remove(pg.mesh);
+        pg.mesh.geometry.dispose();
+        pg.mesh.material.dispose();
+        poppingGems.splice(i, 1);
+      }
+    }
+
     // 9. Zero-text Level 1 animated swipe hint (glides smoothly from pocket to chute until first carve)
     const targetHint = hintWanted ? 1 : 0;
     if (hintAlpha !== targetHint) {
@@ -1020,6 +1132,20 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
     c.innerMat.opacity = digging ? 0.88 : (active ? 0.65 : 0.12 * proximity);
   }
 
+  // A gem was dug free: hide the buried one and send a bigger copy spinning out towards the player.
+  function popGem(index) {
+    const gm = gemMeshes[index];
+    if (!gm || !gm.crystal.visible) return null;
+    gm.crystal.visible = false;
+    gm.twinkle.visible = false;
+    const mesh = new Mesh(gm.crystal.geometry.clone(), gm.crystal.material.clone());
+    mesh.position.copy(gm.crystal.position).setZ(0.03);
+    mesh.scale.set(1, 1.35, 1);
+    arGroup.add(mesh);
+    poppingGems.push({ mesh, t: 0, vx: (Math.random() - 0.5) * 0.12, vy: 0.55, vz: 0.42 });
+    return mesh.position;
+  }
+
   function setHintVisible(show) {
     hintWanted = !!show;
     if (hintWanted && hintAlpha < 0.6) hintAlpha = 0.85;
@@ -1040,6 +1166,7 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
     addRimCrumble,
     setCursor,
     setHintVisible,
+    popGem,
     syncHudPos() {
       hudRoot.position.set(sim.hud.x, sim.hud.y, sim.hud.z);
     },

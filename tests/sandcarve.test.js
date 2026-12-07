@@ -366,3 +366,40 @@ for (const lvl of LEVELS) {
     }
   });
 }
+
+test('Buried gems start hidden in sand, never in the way, and pop out when dug free', () => {
+  for (const lvl of LEVELS) {
+    const field = new SandField();
+    const found = [];
+    const sim = new MarbleSim(field, { onGemFound: g => found.push(g.i) });
+    sim.setLayout({ boardW: 0.65, boardH: 0.8125, boardCenterY: 0.05, floorY: -1.35 });
+    field.loadLevel(lvl, PALETTES[lvl.palette], sim.marbleRU);
+    sim.loadLevel(lvl);
+    assert.ok(lvl.gems.length >= 1 && lvl.gems.length <= 2, `level ${lvl.id}: one or two gems, screen stays tidy`);
+    sim.step(1 / 60);
+    assert.equal(found.length, 0, `level ${lvl.id}: gems start buried`);
+    for (const g of lvl.gems) field.carveCapsule(g.u, g.v, g.u, g.v, CARVE_R_U);
+    sim.step(1 / 60);
+    assert.equal(found.length, lvl.gems.length, `level ${lvl.id}: digging a gem free pops it out`);
+    const extras = lvl.bumpers.length + lvl.paints.length;
+    assert.ok(extras <= 1, `level ${lvl.id}: at most one extra object`);
+  }
+});
+
+test('Bouncy pads boing marbles and paint bars recolour them', () => {
+  const run = id => {
+    const lvl = byId(id);
+    const field = new SandField();
+    let bumps = 0, paints = 0;
+    const sim = new MarbleSim(field, { onBumper: () => bumps++, onPaint: () => paints++ });
+    sim.setLayout({ boardW: 0.65, boardH: 0.8125, boardCenterY: 0.05, floorY: -1.35 });
+    field.loadLevel(lvl, PALETTES[lvl.palette], sim.marbleRU);
+    sim.loadLevel(lvl);
+    for (const path of lvl.paths) for (let k = 0; k < path.length - 1; k++) field.carveCapsule(path[k][0], path[k][1], path[k + 1][0], path[k + 1][1], CARVE_R_U);
+    for (let i = 0; i < 600; i++) sim.step(1 / 60);
+    return { bumps, paints, lvl };
+  };
+  assert.ok(run(5).bumps > 0, 'level 5 marbles boing off the bouncy pad');
+  const p = run(3);
+  assert.ok(p.paints > 0, 'level 3 marbles roll through the paint bar');
+});
