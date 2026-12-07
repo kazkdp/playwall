@@ -415,3 +415,13 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Fix pass (Kas Quest feedback): removed the jar; marbles count when they leave the chute and spill onto the floor; level advance fixed (jar was clamped above the flight path on low walls). Depth occlusion stays off until Kas approves enabling depth sensing in the wall config.
 - Reach zone (Kas chose "game fits itself to the player" over changing wall setup): sand board placed from the player's eye height (eye - 0.75 m to eye + 0.10 m), min aspect 0.50 so short boards stay wide. Pure layout maths in `layout.js` with unit tests.
 
+
+## 2026-12-07 — play space from the room scan (`src/wall/play-space.js`)
+- Kas saw an invisible "force field" across the room at the wall's plane in every game. Causes: games assumed the wall sits on a real wall. Throw! splatted balls on an endless z = 0 sheet (any x/y); flyers were kept z >= 0.26 m and walkers 1.3-3.2 m in front; escaping toys were boxed between the wall and the player.
+- Kas's rule: the adult places the wall near the edge of the room so the whole room is in play, but never flat on a real wall (children tap and slap it). Kas picked "automatic by room scan".
+- `play-space.js` reads the SDK's XRPlane entities (SceneUnderstandingSystem) into wall coordinates. A parallel real wall within 1.5 m behind the glass, or no scan at all, = `front` (as before). Otherwise `around`: the whole scanned room, 25 cm inside its walls. Pure maths, unit tested. `?space=around|front` forces a mode.
+- PlaySystem passes `space()` to every game's `create()` (cached, refreshed once a second). Games opt in; old games ignore it.
+- Wall setup: a line at the bottom says "NEAR THE ROOM'S EDGE · NOT ON A REAL WALL"; it turns orange ("TOO CLOSE TO THE REAL WALL · PULL IT OUT") when the scan sees a real wall < 50 cm behind. Advice only; Set Wall still works.
+- Throw!: balls only splat on the wall's own pane; past its edges they fly on and burst on the scanned real walls (or land on the floor). Behind a free-standing wall, a ball bursts on the back of the pane. In `around`, flocks pick waypoints all round the player, heroes loop round the player (only if the room fits a loop that passes outside the pane's edges), walkers prowl round the player and keep 45 cm off the glass; movers steer round the pane's side edges instead of through it.
+- Escaping toys (leaks.js) in `around` may fly up to 1.2 m behind the wall and 1.6 m past its sides, going round the pane's edges.
+- IWER: `?space=around` 43% of flyer samples behind the wall, 0 inside the pane; `front` min z 0.26 (unchanged); a ball thrown past the right edge flies on behind the wall in both. Tests 71/71, build OK. Quest test pending (needs Quest room setup for real planes).
