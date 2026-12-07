@@ -98,6 +98,20 @@ function drawSpeciesMarkings(g, kind, r, accCss) {
     g.fillRect(-r, 0, r, r);
     g.fillStyle = '#fffdf6';
     g.beginPath(); g.arc(0, 0, r * 0.18, 0, Math.PI * 2); g.fill();
+  } else if (kind === 'hummingbird') {
+    // Shining throat patch + wingtip
+    g.beginPath(); g.arc(r * 0.30, r * 0.02, r * 0.16, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(-r * 0.30, -r * 0.80, r * 0.14, 0, Math.PI * 2); g.fill();
+  } else if (kind === 'bee') {
+    // Bold body bands
+    for (const x of [0.46, 0.12, -0.22, -0.56]) g.fillRect(x * r - r * 0.08, -r * 0.42, r * 0.16, r * 0.84);
+  } else if (kind === 'goldfish') {
+    // Scale dots + striped fan tail
+    for (const [ux, uy] of [[0.30, 0.12], [0.06, -0.06], [0.30, -0.16], [0.06, 0.20]]) {
+      g.beginPath(); g.arc(ux * r, uy * r, r * 0.08, 0, Math.PI * 2); g.fill();
+    }
+    g.lineWidth = Math.max(1.8, r * 0.06);
+    for (const uy of [-0.40, 0, 0.40]) { g.beginPath(); g.moveTo(-r * 0.50, 0); g.lineTo(-r * 0.86, uy * r); g.stroke(); }
   } else if (kind === 'wolfPup') {
     // Wolf ear/neck ruff + fluffy tail-tip blaze
     g.beginPath(); g.arc(r * 0.56, -r * 0.42, r * 0.22, 0, Math.PI * 2); g.fill();

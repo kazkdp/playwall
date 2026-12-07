@@ -34,17 +34,17 @@ const SPREADS = [
     { kind: 'manta', scale: 0.58, flock: 1, wave: 0 },
     { kind: 'plane', scale: 1.24, flock: 2, wave: 1 },
     { kind: 'plane', scale: 0.74, flock: 2, wave: 1 },
-    { kind: 'butterfly', scale: 1.18, flock: 3, wave: 1 },
-    { kind: 'butterfly', scale: 0.82, flock: 3, wave: 1 },
-    { kind: 'butterfly', scale: 0.60, flock: 3, wave: 1 },
+    { kind: 'bee', scale: 1.18, flock: 3, wave: 1 },
+    { kind: 'bee', scale: 0.82, flock: 3, wave: 1 },
+    { kind: 'bee', scale: 0.60, flock: 3, wave: 1 },
   ],
   // Page 2: Colossus T-Rex (Floor Walker!)
   [
     { kind: 'trex', scale: 1.0, flock: 0, wave: 0 },
     { kind: 'pterodactyl', scale: 1.26, flock: 1, wave: 0 },
     { kind: 'pterodactyl', scale: 0.78, flock: 1, wave: 0 },
-    { kind: 'dragonfly', scale: 1.18, flock: 2, wave: 0 },
-    { kind: 'dragonfly', scale: 0.80, flock: 2, wave: 0 },
+    { kind: 'hummingbird', scale: 1.18, flock: 2, wave: 0 },
+    { kind: 'hummingbird', scale: 0.80, flock: 2, wave: 0 },
     { kind: 'crane', scale: 1.22, flock: 3, wave: 1 },
     { kind: 'crane', scale: 0.74, flock: 3, wave: 1 },
     { kind: 'plane', scale: 1.18, flock: 4, wave: 1 },
@@ -52,9 +52,9 @@ const SPREADS = [
   // Page 3: Giant Origami Koi (Eye-Level Swimmer)
   [
     { kind: 'koi', scale: 1.0, flock: 0, wave: 0 },
-    { kind: 'crane', scale: 1.28, flock: 1, wave: 0 },
-    { kind: 'crane', scale: 0.80, flock: 1, wave: 0 },
-    { kind: 'crane', scale: 0.66, flock: 1, wave: 0 },
+    { kind: 'goldfish', scale: 1.28, flock: 1, wave: 0 },
+    { kind: 'goldfish', scale: 0.80, flock: 1, wave: 0 },
+    { kind: 'goldfish', scale: 0.66, flock: 1, wave: 0 },
     { kind: 'pterodactyl', scale: 1.24, flock: 2, wave: 1 },
     { kind: 'pterodactyl', scale: 0.78, flock: 2, wave: 1 },
     { kind: 'bat', scale: 1.18, flock: 3, wave: 1 },
@@ -78,8 +78,9 @@ const SPREADS = [
     { kind: 'jellyfish', scale: 1.28, flock: 1, wave: 0 },
     { kind: 'jellyfish', scale: 0.92, flock: 1, wave: 0 },
     { kind: 'jellyfish', scale: 0.68, flock: 1, wave: 0 },
-    { kind: 'manta', scale: 1.24, flock: 2, wave: 1 },
-    { kind: 'manta', scale: 0.68, flock: 2, wave: 1 },
+    { kind: 'goldfish', scale: 1.24, flock: 2, wave: 1 },
+    { kind: 'goldfish', scale: 0.86, flock: 2, wave: 1 },
+    { kind: 'goldfish', scale: 0.68, flock: 2, wave: 1 },
     { kind: 'dragonfly', scale: 1.16, flock: 3, wave: 1 },
     { kind: 'dragonfly', scale: 0.82, flock: 3, wave: 1 },
     { kind: 'dragonfly', scale: 0.64, flock: 3, wave: 1 },
@@ -198,6 +199,9 @@ const ANIM_CFG = {
   manta: { freq: 3.1, amp: 1.0 },
   bat: { freq: 9.8, amp: 1.0 },
   dragonfly: { freq: 26.0, amp: 0.9 },
+  hummingbird: { freq: 34.0, amp: 1.0 },
+  bee: { freq: 30.0, amp: 0.85 },
+  goldfish: { freq: 5.2, amp: 1.0 },
   jellyfish: { freq: 2.6, amp: 1.0 },
   pterodactyl: { freq: 3.5, amp: 0.95 },
   shuriken: { freq: 9.2, amp: 1.0 },
@@ -366,7 +370,7 @@ function createSpatialPool(parent, getListener) {
         continue;
       }
       s.holder.position.copy(f.pos);
-      const targetFreq = f.kind === 'dragonfly' ? 3100 : f.kind === 'jellyfish' ? 1200 : f.kind === 'shuriken' ? 2400 : 1550;
+      const targetFreq = f.kind === 'dragonfly' || f.kind === 'bee' || f.kind === 'hummingbird' ? 3100 : f.kind === 'jellyfish' ? 1200 : f.kind === 'shuriken' ? 2400 : 1550;
       s.filt.frequency.setTargetAtTime(targetFreq, now, 0.1);
       // Boost volume slightly when only 1-2 creatures remain so stragglers behind you are easy to locate!
       const boost = active.length <= 2 ? 1.55 : 1.0;
@@ -594,9 +598,25 @@ export function createFlyers({
     return safeFloorPos(out.set(x, floor(), z));
   }
 
+  // The flying hero's loop angle whose entry path (book -> loop) passes
+  // furthest from the player's head, preferring points nearer the wall.
+  function safeEntryAngle(f) {
+    const hp = head(), probe = { orbit: f.orbit, angle: 0 }, p = new Vector3(), q = new Vector3();
+    let best = f.angle, bestScore = -1e9;
+    for (let i = 0; i < 24; i++) {
+      probe.angle = (i / 24) * Math.PI * 2;
+      sampleHeroOrbit(probe, p);
+      const clear = Math.sqrt(closestPointOnSeg(f.from, p, hp, q));
+      const score = Math.min(clear, 1.6) - 0.12 * p.z + rand(0, 0.05);
+      if (score > bestScore) { bestScore = score; best = probe.angle; }
+    }
+    return best;
+  }
+
   function makeWalkerState(cfg) {
     const dir = Math.random() < 0.5 ? -1 : 1;
-    const target = pickFloorWaypoint(0, dir, new Vector3());
+    // First stop: beside the wall, off to one side, never towards the player
+    const target = safeFloorPos(new Vector3(dir * (PW / 2 + 0.8), floor(), room.around ? 0.6 : room.walkZMin + 0.05));
     const nextTarget = pickFloorWaypoint(1, dir, new Vector3());
     return {
       dir,
@@ -691,6 +711,15 @@ export function createFlyers({
     } else if (kind === 'butterfly') {
       minFloor = 0.20;
       y = fy + rand(0.26, 1.15);
+    } else if (kind === 'bee') {
+      // Bees buzz low round the furniture and the player's knees
+      minFloor = 0.20;
+      y = fy + rand(0.30, 1.05);
+    } else if (kind === 'goldfish') {
+      // Goldfish swim through the air at chest-to-eye height, like an aquarium in the room
+      y = fy + rand(0.85, Math.min(1.70, ceilH * 0.70));
+    } else if (kind === 'hummingbird') {
+      y = fy + rand(0.70, ceilH * 0.80);
     } else {
       y = fy + rand(0.45, ceilH * 0.72);
     }
@@ -791,6 +820,7 @@ export function createFlyers({
     const speedMap = {
       plane: 1.50, bat: 1.42, shuriken: 1.38, pterodactyl: 1.20,
       crane: 1.08, dragonfly: 1.28, manta: 0.84, butterfly: 0.88, jellyfish: 0.60,
+      hummingbird: 1.30, bee: 0.95, goldfish: 0.78,
     };
     const wp0 = pickRoomWaypoint(kind, id, new Vector3(), id);
     const wp1 = pickRoomWaypoint(kind, id + 1, new Vector3(), id);
@@ -988,6 +1018,9 @@ export function createFlyers({
           wingWakeT: 0,
           rollBank: 0,
         };
+        // Big animals never come straight at the player as they leave the book
+        // (Kas 2026-12-07): start the loop where the way out keeps clear of the head.
+        if (f.orbit) f.angle = safeEntryAngle(f);
         list.push(f);
       });
     }
@@ -1029,6 +1062,14 @@ export function createFlyers({
     } else if (f.kind === 'bat') {
       // Deep swooping dive arcs
       out.y += Math.cos(time * 2.3 + ph) * 0.22;
+    } else if (f.kind === 'bee') {
+      // Busy zigzag buzz
+      out.x += Math.sin(time * 5.2 + ph) * 0.09 + Math.sin(time * 11.0 + ph * 2.0) * 0.025;
+      out.y += Math.abs(Math.sin(time * 3.1 + ph)) * 0.08 - 0.04;
+    } else if (f.kind === 'goldfish') {
+      // Lazy swim: slow side drift and gentle rise and fall
+      out.x += Math.sin(time * 1.3 + ph) * 0.07;
+      out.y += Math.sin(time * 0.9 + ph * 1.4) * 0.05;
     } else if (f.kind === 'plane' || f.kind === 'shuriken') {
       out.y += Math.sin(time * 1.9 + ph) * 0.07;
     } else if (f.kind === 'crane' || f.kind === 'pterodactyl') {
@@ -1354,7 +1395,7 @@ export function createFlyers({
           f.state = 'fly';
           f.t = 0;
           if (isWalkerHero || isPackPup) f.pos.y = fy;
-          if (f.kind === 'dragonfly') f.hoverOff.set(0, 0, 0);
+          if (f.kind === 'dragonfly' || f.kind === 'hummingbird') f.hoverOff.set(0, 0, 0);
         }
       } else if (f.state === 'fly') {
         if (isWalkerHero) {
@@ -1403,8 +1444,9 @@ export function createFlyers({
           f.pos.z += f.packVel.z * dt;
           safeFloorPos(f.pos, 1.15, 0.78);
           f.pos.y = fy;
-        } else if (f.kind === 'dragonfly') {
+        } else if (f.kind === 'dragonfly' || f.kind === 'hummingbird') {
           // Hover dead still in mid-air around its school zone, then dart sharply!
+          // (hummingbirds hover with a little more bob and dart quicker)
           const fl = flocks.get(f.flockId);
           const base = fl ? fl.pos : f.pos;
           f.dartT -= dt;
@@ -1423,8 +1465,8 @@ export function createFlyers({
               f.dartTo.x += rand(-0.35, 0.35);
               f.dartTo.y += rand(-0.18, 0.22);
               safe(f.dartTo);
-              f.dartDur = 0.38;
-              f.dartT = 0.38;
+              f.dartDur = f.kind === 'hummingbird' ? 0.30 : 0.38;
+              f.dartT = f.dartDur;
             }
           } else {
             const u = clamp01(1 - f.dartT / f.dartDur);
