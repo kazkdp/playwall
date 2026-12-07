@@ -1,10 +1,10 @@
 // Sand Carve: light metadata & live portal diorama loaded at startup.
 // The full game lives in game.js and loads lazily when its portal opens.
 import {
-  Mesh, PlaneGeometry, SphereGeometry, CylinderGeometry,
+  Mesh, PlaneGeometry, SphereGeometry,
   MeshStandardMaterial, MeshBasicMaterial,
 } from '@iwsdk/core';
-import { toy, wrap } from '../preview-kit.js';
+import { wrap } from '../preview-kit.js';
 
 export default {
   id: 'sandcarve', title: 'Sand Carve', color: 0xffb74d, order: 100,
@@ -87,21 +87,14 @@ export default {
       g.stroke();
     },
     build(group, { r, depth }) {
-      // Frameless layered kinetic sand diorama: soft translucent chute, glossy lip jar, & rolling marbles
+      // Frameless layered kinetic sand diorama: soft translucent chute & marbles spilling out into the room
       const fh = r * 1.08;
-      const lipMat = toy(0xffb74d, 0.25);
       const glassMat = new MeshBasicMaterial({ color: 0x9be7ff, transparent: true, opacity: 0.36, depthWrite: false });
       const chute = new Mesh(new PlaneGeometry(r * 0.25, r * 0.30), glassMat);
       chute.position.set(0, -fh * 0.42, depth * 0.38);
       chute.rotation.x = -0.95;
       group.add(chute);
-      const jar = new Mesh(new CylinderGeometry(r * 0.22, r * 0.19, r * 0.26, 18, 1, true), glassMat);
-      jar.position.set(0, -fh * 0.66, depth * 0.54);
-      group.add(jar);
-      const jarRim = new Mesh(new CylinderGeometry(r * 0.23, r * 0.23, r * 0.032, 18, 1, true), lipMat);
-      jarRim.position.set(0, -fh * 0.53, depth * 0.54);
-      group.add(jarRim);
-      // 4 bright jewel marbles rolling smoothly down the frameless channel into the jar
+      // 4 bright jewel marbles rolling down the channel, then spilling out of the chute
       const cols = [0xff3366, 0x00d9ff, 0xffca28, 0x2ee67a];
       const marbles = cols.map(c => {
         const m = new Mesh(new SphereGeometry(r * 0.078, 16, 12), new MeshStandardMaterial({ color: c, roughness: 0.14, metalness: 0.06 }));
@@ -120,14 +113,13 @@ export default {
               m.scale.setScalar(Math.min(1, p * 8));
             } else {
               const p = (u - 0.65) / 0.35;
-              const x = (i - 1.5) * r * 0.055 * p;
+              const x = (i - 1.5) * r * 0.16 * p;
               const y = -fh * 0.42 - fh * 0.28 * p * p + Math.sin(p * Math.PI) * r * 0.08;
               const z = depth * (0.24 + 0.30 * p);
               m.position.set(x, y, z);
               m.scale.setScalar(p > 0.82 ? Math.max(0.01, (1 - p) / 0.18) : 1);
             }
           });
-          jar.scale.y = 1 + 0.05 * Math.sin(time * 4.5);
         },
       };
     },

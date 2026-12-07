@@ -1,4 +1,4 @@
-// Sand Carve: decoupled 2D wall marble physics + 3D AR chute/jar/furniture/floor ballistics.
+// Sand Carve: decoupled 2D wall marble physics + 3D AR chute/furniture/floor ballistics.
 // - Fixed 1/60s timestep with 3 substeps per frame (decoupled from 72/90Hz XR refresh).
 // - Zero per-frame heap allocations inside the simulation loop.
 // - Adaptive aspect-ratio & physical marble radius scaling up to 1.20m x 1.15m walls.
@@ -23,8 +23,8 @@ const G_3D = 6.8;               // 3D AR gravity (m/s^2)
 const FLOOR_RESTITUTION = 0.56;
 const TABLE_RESTITUTION = 0.52;
 const FLOOR_RADIUS_MAX = 3.0;   // clamp floor marbles within 3m of wall origin
-const FLOOR_LIFE = 5.0;         // stay rolling on floor ~5s before shimmer pop-out
-const JAR_VISUAL_CAP = 18;      // marbles stacked visibly inside jar before rim overflow
+const FLOOR_LIFE = 7.0;         // stay rolling on floor ~7s before shimmer pop-out
+const WIN_PAUSE = 4.0;          // seconds of celebration (marbles spreading over the floor) before the next level
 
 // Pre-computed 12-point circumference sampling table (zero trig in hot loop)
 const N_SAMPLES = 12;
@@ -64,7 +64,7 @@ function makeMarble(id) {
   return {
     id,
     active: false,
-    mode: 'wall', // 'dormant' | 'wall' | 'chute' | 'air' | 'jar' | 'floor' | 'shimmer' | 'void'
+    mode: 'wall', // 'dormant' | 'wall' | 'chute' | 'air' | 'floor' | 'shimmer' | 'void'
     color: MARBLE_COLORS[0],
     golden: false,
     // 2D normalized board state (u in [0,1], v in [0,1])
@@ -89,9 +89,6 @@ function makeMarble(id) {
     chuteT: 0,
     chuteSpeed: 1.5,
     chuteOffX: 0,
-    jarOffX: 0,
-    jarOffY: 0,
-    jarOffZ: 0,
     floorAge: 0,
     resting: false,
     shadowY: -1.2,
@@ -120,12 +117,8 @@ export class MarbleSim {
     this.marbleR = 0.0182;
     this.marbleRU = MARBLE_R_U;
 
-    // Jar geometry in wall-local metres
-    this.jarX = 0;
-    this.jarY = -0.52;
-    this.jarZ = 0.34;
-    this.jarR = 0.095;
-    this.jarH = 0.145;
+    // Counter pill + level buttons anchor, wall-local metres (beside the chute, under the board)
+    this.hud = { x: 0.2, y: -0.45, z: 0.022 };
 
     // Live furniture AABBs in wall-local metres: [{ minX, maxX, minY, maxY, minZ, maxZ }]
     this.furniture = [];
@@ -135,16 +128,12 @@ export class MarbleSim {
     this.gates = [];
     this.voids = [];
 
-    // Counters & win/dump flow
+    // Counters & win flow: a marble counts the moment it shoots out of the chute
     this.collected = 0;
     this.quota = 8;
-    this.jarCount = 0;
-    this.overflowCount = 0;
     this.chuteLaunched = 0;
-    this.phase = 'play'; // 'play' | 'grace' | 'dumping' | 'complete'
+    this.phase = 'play'; // 'play' | 'grace' (quota met, celebrating) | 'complete'
     this.phaseT = 0;
-    this.jarTilt = 0;
-    this.jarJiggle = 0;
     this.rockSoundCd = 0;
     this.pinSoundCd = 0;
 
@@ -172,12 +161,10 @@ export class MarbleSim {
     this.marbleRU = this.marbleR / boardW;
 
     const boardBottomY = boardCenterY - boardH * 0.5;
-    const idealJarY = boardBottomY - 0.27;
-    this.jarX = 0;
-    this.jarY = Math.max(floorY + 0.20, idealJarY);
-    this.jarZ = 0.345;
-    this.jarR = Math.max(0.080, Math.min(0.112, this.marbleR * 5.2));
-    this.jarH = Math.max(0.125, Math.min(0.165, this.marbleR * 7.6));
+    // Same row as the Reset button (bottom-left), mirrored to the right of the chute
+    this.hud.x = Math.max(0.19, boardW * 0.30);
+    this.hud.y = boardBottomY - 0.048;
+    this.hud.z = 0.022;
   }
 
   setFurniture(boxes) {
@@ -210,13 +197,9 @@ export class MarbleSim {
     this.accum = 0;
     this.collected = 0;
     this.quota = level.quota;
-    this.jarCount = 0;
-    this.overflowCount = 0;
     this.chuteLaunched = 0;
     this.phase = 'play';
     this.phaseT = 0;
-    this.jarTilt = 0;
-    this.jarJiggle = 0;
     this.hasCarved = false;
     this.stallTime = 0;
     this.isStuck = false;
@@ -333,9 +316,6 @@ export class MarbleSim {
           m.resting = false;
           m.floorAge = Math.min(m.floorAge, FLOOR_LIFE * 0.45);
           if (m.mode === 'air' && m.golden) {
-            const toJarX = this.jarX - m.x, toJarZ = this.jarZ - m.z;
-            m.vx = m.vx * 0.5 + toJarX * 2.2;
-            m.vz = m.vz * 0.5 + toJarZ * 2.2;
             m.vy = Math.max(0.45, m.vy);
             this.cb.onGoldenBat?.(m);
           } else {
@@ -353,7 +333,6 @@ export class MarbleSim {
     this.accum += clamped;
     this.rockSoundCd = Math.max(0, this.rockSoundCd - clamped);
     this.pinSoundCd = Math.max(0, this.pinSoundCd - clamped);
-    this.jarJiggle = Math.max(0, this.jarJiggle - clamped * 4.5);
 
     for (const g of this.gates) g.flash = Math.max(0, g.flash - clamped * 2.4);
     for (const vd of this.voids) vd.phase += clamped * 3.2;
@@ -365,24 +344,10 @@ export class MarbleSim {
       if (m.squash > 0) m.squash = Math.max(0, m.squash - sqDecay);
     }
 
-    // Level grace -> dump -> complete state machine
+    // Quota met -> short celebration while the last marbles spread over the floor -> next level
     if (this.phase === 'grace') {
       this.phaseT += clamped;
-      if (this.phaseT >= 1.5) {
-        this._beginFloorDump();
-      }
-    } else if (this.phase === 'dumping') {
-      this.phaseT += clamped;
-      if (this.phaseT < 0.45) {
-        const u = this.phaseT / 0.45;
-        this.jarTilt = u * u * (3 - 2 * u);
-      } else if (this.phaseT < 4.2) {
-        this.jarTilt = 1;
-      } else {
-        const u = Math.min(1, (this.phaseT - 4.2) / 0.5);
-        this.jarTilt = 1 - u * u * (3 - 2 * u);
-      }
-      if (this.phaseT >= 4.9) {
+      if (this.phaseT >= WIN_PAUSE) {
         this.phase = 'complete';
         this.cb.onLevelComplete?.();
       }
@@ -458,32 +423,6 @@ export class MarbleSim {
       this.stallTime = 0;
       this.isStuck = false;
     }
-  }
-
-  _beginFloorDump() {
-    this.phase = 'dumping';
-    this.phaseT = 0;
-    this.cb.onWinDump?.(this.jarX, this.jarY, this.jarZ);
-
-    let idx = 0;
-    for (let i = 0; i < MAX_MARBLES; i++) {
-      const m = this.marbles[i];
-      if (!m.active || m.mode !== 'jar') continue;
-      m.mode = 'floor';
-      m.floorAge = 0;
-      m.resting = false;
-      m.squash = 0.45;
-      const spreadA = (idx * 2.39996) + (Math.random() - 0.5) * 0.45;
-      const spreadSpd = 0.34 + Math.random() * 0.62;
-      m.x = this.jarX + m.jarOffX * 0.8;
-      m.y = this.jarY - this.jarH * 0.25 + (Math.random() - 0.5) * 0.04;
-      m.z = this.jarZ + 0.04 + Math.abs(m.jarOffZ) * 0.6;
-      m.vx = Math.cos(spreadA) * spreadSpd;
-      m.vy = -0.35 - Math.random() * 0.55;
-      m.vz = 0.34 + Math.abs(Math.sin(spreadA)) * spreadSpd * 0.90;
-      idx++;
-    }
-    this.jarCount = 0;
   }
 
   _substep(dt) {
@@ -813,9 +752,6 @@ export class MarbleSim {
   _stepARMarbles(dt) {
     const rM = this.marbleRadiusM;
     const invRM = 1 / Math.max(0.008, rM);
-    const jarBottomY = this.jarY - this.jarH * 0.5 + rM;
-    const jarTopY = this.jarY + this.jarH * 0.5;
-    const innerJarR = Math.max(rM * 1.4, this.jarR - rM * 1.15);
 
     for (let i = 0; i < MAX_MARBLES; i++) {
       const m = this.marbles[i];
@@ -833,10 +769,12 @@ export class MarbleSim {
           m.x = this._p.x + m.chuteOffX;
           m.y = this._p.y;
           m.z = this._p.z;
-          m.vx = (Math.random() - 0.5) * 0.10 - m.chuteOffX * 0.8;
+          // Fan out so the marbles spread across the floor instead of piling up in one spot
+          m.vx = (Math.random() - 0.5) * 0.55 + m.chuteOffX * 4.0;
           m.vy = m.golden ? 0.36 : (this._t.y * launchSpd + 0.08);
-          m.vz = this._t.z * launchSpd * (m.golden ? 1.15 : 1.0);
+          m.vz = this._t.z * launchSpd * (m.golden ? 1.15 : 1.0) + Math.random() * 0.25;
           m.shadowY = this._supportYBelow(m.x, m.y, m.z);
+          this._countMarble(m);
         } else {
           evalChutePoint(m.chuteT, this.boardBottomY, this._p);
           m.x = this._p.x + m.chuteOffX * (1 - 0.35 * m.chuteT);
@@ -856,55 +794,6 @@ export class MarbleSim {
         m.rotX += m.vz * dt * invRM * 0.65;
         m.rotZ -= m.vx * dt * invRM * 0.65;
 
-        if (this.phase !== 'dumping') {
-          const dx = m.x - this.jarX, dz = m.z - this.jarZ;
-          const distXZ = Math.hypot(dx, dz);
-          if (distXZ < this.jarR * 1.04 && prevY >= jarBottomY && m.y <= jarTopY + rM && m.y >= jarBottomY - rM * 2) {
-            this.collected++;
-            this.jarJiggle = 1;
-            m.squash = 0.82;
-            const overflowed = this.jarCount >= JAR_VISUAL_CAP;
-            const crossedQuota = !this._wasQuotaMet && this.collected >= this.quota;
-            if (crossedQuota) {
-              this._wasQuotaMet = true;
-              this.isStuck = false;
-            }
-            this.cb.onJarCatch?.(m, this.collected, this.quota, overflowed, crossedQuota);
-
-            if (this.phase === 'play' && this.collected >= this.quota) {
-              this.phase = 'grace';
-              this.phaseT = 0;
-            }
-
-            if (!overflowed) {
-              m.mode = 'jar';
-              this.jarCount++;
-              const clampR = Math.min(distXZ, innerJarR * 0.85);
-              const ang = distXZ > 1e-4 ? Math.atan2(dz, dx) : (this.jarCount * 2.3999);
-              m.jarOffX = Math.cos(ang) * clampR;
-              m.jarOffZ = Math.sin(ang) * clampR;
-              const layer = Math.floor((this.jarCount - 1) / 6);
-              m.jarOffY = -this.jarH * 0.44 + rM + layer * (rM * 1.72);
-              m.vx *= 0.25; m.vy = -0.15; m.vz *= 0.25;
-              m.x = this.jarX + m.jarOffX;
-              m.y = this.jarY + m.jarOffY;
-              m.z = this.jarZ + m.jarOffZ;
-            } else {
-              this.overflowCount++;
-              m.mode = 'floor';
-              m.floorAge = 0;
-              m.resting = false;
-              const spillA = Math.atan2(dz || 0.01, dx || (Math.random() - 0.5)) + (Math.random() - 0.5) * 0.6;
-              const outSpd = 0.55 + Math.random() * 0.45;
-              m.y = jarTopY + rM * 0.8;
-              m.vx = Math.cos(spillA) * outSpd;
-              m.vy = 0.42 + Math.random() * 0.35;
-              m.vz = Math.abs(Math.sin(spillA)) * outSpd + 0.22;
-            }
-            continue;
-          }
-        }
-
         const supY = this._supportYBelow(m.x, m.y, m.z);
         m.shadowY = supY;
         if (m.y <= supY + rM) {
@@ -912,34 +801,6 @@ export class MarbleSim {
           m.floorAge = 0;
           m.resting = false;
         }
-        continue;
-      }
-
-      if (m.mode === 'jar') {
-        m.vy -= G_3D * 0.55 * dt;
-        m.jarOffX += m.vx * dt;
-        m.jarOffY += m.vy * dt;
-        m.jarOffZ += m.vz * dt;
-        m.rotX += m.vz * dt * invRM * 0.7;
-        m.rotZ -= m.vx * dt * invRM * 0.7;
-        m.vx *= 0.94; m.vz *= 0.94;
-
-        const minOffY = -this.jarH * 0.47 + rM;
-        if (m.jarOffY < minOffY) {
-          m.jarOffY = minOffY;
-          if (m.vy < -0.15) m.vy = -m.vy * 0.25;
-          else m.vy = 0;
-        }
-        const rad = Math.hypot(m.jarOffX, m.jarOffZ);
-        if (rad > innerJarR) {
-          const s = innerJarR / rad;
-          m.jarOffX *= s;
-          m.jarOffZ *= s;
-          m.vx *= -0.3; m.vz *= -0.3;
-        }
-        m.x = this.jarX + m.jarOffX;
-        m.y = this.jarY + m.jarOffY;
-        m.z = this.jarZ + m.jarOffZ;
         continue;
       }
 
@@ -1046,6 +907,23 @@ export class MarbleSim {
     }
   }
 
+  // A marble leaving the chute counts towards the level quota.
+  _countMarble(m) {
+    if (this.phase === 'complete') return;
+    this.collected++;
+    const crossedQuota = !this._wasQuotaMet && this.collected >= this.quota;
+    if (crossedQuota) {
+      this._wasQuotaMet = true;
+      this.isStuck = false;
+    }
+    this.cb.onCollect?.(m, this.collected, this.quota, crossedQuota);
+    if (this.phase === 'play' && this.collected >= this.quota) {
+      this.phase = 'grace';
+      this.phaseT = 0;
+      this.cb.onWin?.(m.x, m.y, m.z);
+    }
+  }
+
   _supportYBelow(x, y, z) {
     let best = this.floorY;
     for (let f = 0; f < this.furniture.length; f++) {
@@ -1062,7 +940,7 @@ export class MarbleSim {
     const minDSq = minD * minD;
     for (let i = 0; i < MAX_MARBLES; i++) {
       const a = this.marbles[i];
-      if (!a.active || (a.mode !== 'jar' && a.mode !== 'floor')) continue;
+      if (!a.active || a.mode !== 'floor') continue;
       for (let j = i + 1; j < MAX_MARBLES; j++) {
         const b = this.marbles[j];
         if (!b.active || b.mode !== a.mode) continue;
@@ -1074,13 +952,8 @@ export class MarbleSim {
         const d = Math.sqrt(dSq);
         const nx = dx / d, ny = dy / d, nz = dz / d;
         const pen = (minD - d) * 0.45;
-        if (a.mode === 'jar') {
-          a.jarOffX -= nx * pen; a.jarOffY -= ny * pen; a.jarOffZ -= nz * pen;
-          b.jarOffX += nx * pen; b.jarOffY += ny * pen; b.jarOffZ += nz * pen;
-        } else {
-          a.x -= nx * pen; a.y -= ny * pen * 0.5; a.z -= nz * pen;
-          b.x += nx * pen; b.y += ny * pen * 0.5; b.z += nz * pen;
-        }
+        a.x -= nx * pen; a.y -= ny * pen * 0.5; a.z -= nz * pen;
+        b.x += nx * pen; b.y += ny * pen * 0.5; b.z += nz * pen;
         const rvx = b.vx - a.vx, rvy = b.vy - a.vy, rvz = b.vz - a.vz;
         const vn = rvx * nx + rvy * ny + rvz * nz;
         if (vn < 0) {

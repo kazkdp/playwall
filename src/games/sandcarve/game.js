@@ -8,7 +8,7 @@
 // - Pseudo-haptic bare-hand feedback: strata-colored 3D clumps, drifting dust puffs,
 //   delayed rim-crumble trickles, tactile cursor pulse, and layered ASMR crunch audio.
 // - Expressive swirling marbles with 3D rolling spin, impact squash-and-stretch, curved 3D glass
-//   chute -> collector jar -> live rim overflow + floor dump onto Quest furniture & floor.
+//   chute -> marbles count as they shoot out and spill over Quest furniture & the real floor.
 
 import {
   Group, Mesh, SphereGeometry, MeshBasicMaterial,
@@ -95,7 +95,7 @@ export default {
     }
     readFrame();
 
-    // Unclipped 3D AR group synced to the wall so chute, jar, sand crumbs, and floor marbles
+    // Unclipped 3D AR group synced to the wall so chute, sand crumbs, and floor marbles
     // extend freely into the player's living room without wall-stencil clipping.
     const free = new Group();
     const freeEntity = world ? world.createTransformEntity(free) : null;
@@ -166,11 +166,11 @@ export default {
       onChuteEnter(m) {
         audio.chuteEntry(tmpPos.set(m.x, m.y, m.z));
       },
-      onJarCatch(m, collected, quota, overflowed, crossedQuota) {
-        audio.jarCatch(tmpPos.set(m.x, m.y, m.z), m.golden, crossedQuota);
+      onCollect(m, collected, quota, crossedQuota) {
+        audio.collect(tmpPos.set(m.x, m.y, m.z), m.golden, crossedQuota);
         props.updateHud(collected, quota, levelIndex, LEVELS.length, currentPalette.accent);
         arFx.burst(tmpPos.set(m.x, m.y + 0.02, m.z), {
-          n: m.golden ? 18 : (crossedQuota ? 16 : (overflowed ? 10 : 7)),
+          n: m.golden ? 18 : (crossedQuota ? 16 : 7),
           colors: (m.golden || crossedQuota) ? [0xffe066, 0xffffff, 0x69db7c] : [m.color, 0xffffff],
           tex: (m.golden || crossedQuota) ? 'star' : 'dot',
           speed: m.golden ? 0.55 : 0.34,
@@ -200,9 +200,9 @@ export default {
           n: 6, colors: [m.color, 0xffffff], tex: 'star', speed: 0.22, up: 0.6, grav: 0.2, life: 0.45, size: 0.011,
         });
       },
-      onWinDump(jx, jy, jz) {
+      onWin(x, y, z) {
         audio.winFanfare();
-        arFx.confetti(tmpPos.set(jx, jy + 0.06, jz), 42);
+        arFx.confetti(tmpPos.set(x, y + 0.06, z), 42);
       },
       onLevelComplete() {
         loadLevel(levelIndex + 1);
@@ -483,7 +483,7 @@ export default {
     loadLevel(0);
     refreshFurniture();
     if (origin) {
-      animateSpillIn([props.enclosure, props.chuteGroup, props.jarRoot, props.resetGroup], origin, {
+      animateSpillIn([props.enclosure, props.chuteGroup, props.hudRoot, props.resetGroup], origin, {
         dur: 0.46, stagger: 0.045, arc: 0.10,
       });
     }
@@ -501,7 +501,7 @@ export default {
       if (freeEntity) { free.position.copy(wallPos); free.quaternion.copy(wallQ); }
       layout.floorY = floorY;
       sim.setLayout(layout);
-      props.syncJarPos();
+      props.syncHudPos();
       if (prevEntity?.object3D) prevEntity.object3D.position.copy(props.prevPos);
       if (nextEntity?.object3D) nextEntity.object3D.position.copy(props.nextPos);
       refreshFurniture();
@@ -514,44 +514,20 @@ export default {
       collected: 0,
       quota: LEVELS[0].quota,
       phase: 'play',
-      jarCount: 0,
-      overflowCount: 0,
       isStuck: false,
     };
 
-    function triggerForceDump() {
-      // If jar doesn't have enough marbles yet (e.g. quick preview test), fill 14 into the jar first
-      if (sim.jarCount < 8) {
-        let filled = 0;
-        for (const m of sim.marbles) {
-          if (filled >= 14) break;
-          if (!m.active || m.mode === 'board' || m.mode === 'dormant') {
-            m.active = true;
-            m.dormant = false;
-            m.golden = filled === 13;
-            m.color = m.golden ? 0xffe066 : MARBLE_COLORS[filled % MARBLE_COLORS.length];
-            m.mode = 'jar';
-            m.scale = 1;
-            m.squash = 0.45;
-            m.rotX = m.rotY = m.rotZ = 0;
-            const slot = sim.jarCount++;
-            const ang = slot * 2.39996;
-            const ring = Math.min(0.75, Math.sqrt(slot % 8) * 0.28);
-            const layer = Math.floor(slot / 7);
-            m.jarOffX = Math.cos(ang) * sim.jarR * ring;
-            m.jarOffZ = Math.sin(ang) * sim.jarR * ring;
-            m.jarOffY = -sim.jarH * 0.36 + layer * sim.marbleR * 1.65;
-            m.x = sim.jarX + m.jarOffX;
-            m.y = sim.jarY + m.jarOffY;
-            m.z = sim.jarZ + m.jarOffZ;
-            filled++;
-          }
-        }
-      }
+    // Dev/test shortcut: count the level as done (as if the quota had just poured out).
+    function triggerForceWin() {
+      if (sim.phase !== 'play') return;
       sim.collected = Math.max(sim.collected, sim.quota);
+      sim._wasQuotaMet = true;
       props.updateHud(sim.collected, sim.quota, levelIndex, LEVELS.length, currentPalette.accent);
       sim.phase = 'grace';
-      sim.phaseT = 1.49;
+      sim.phaseT = 0;
+      const p = props.resetPos;
+      audio.winFanfare();
+      arFx.confetti(tmpPos.set(0, p.y + 0.06, 0.2), 42);
     }
 
     // Dev probe for quick IWER / browser inspection
@@ -569,7 +545,7 @@ export default {
         nextLevel: () => triggerNav(1),
         prevLevel: () => triggerNav(-1),
         reset: () => triggerReset(),
-        forceDump: () => triggerForceDump(),
+        forceWin: () => triggerForceWin(),
       };
     }
 
@@ -577,7 +553,7 @@ export default {
       state,
       loadLevel: i => loadLevel(i),
       reset: () => triggerReset(),
-      forceDump: () => triggerForceDump(),
+      forceWin: () => triggerForceWin(),
       sandPlane: props.sandPlane,
       resetCap: props.resetCap,
       prevCap: props.prevCap,
@@ -709,7 +685,7 @@ export default {
         // Sync stuck-level rescue glow onto physical Reset button
         props.setResetStuck(sim.isStuck);
 
-        // 6. Update InstancedMesh marbles, sand crumbs, grounded shadows, jar tilt/jiggle, & particles
+        // 6. Update InstancedMesh marbles, sand crumbs, grounded shadows, & particles
         props.update(clampedDt, time);
         arFx.update(clampedDt);
 
@@ -719,8 +695,6 @@ export default {
         state.collected = sim.collected;
         state.quota = sim.quota;
         state.phase = sim.phase;
-        state.jarCount = sim.jarCount;
-        state.overflowCount = sim.overflowCount;
         state.isStuck = sim.isStuck;
       },
 

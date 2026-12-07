@@ -412,4 +412,5 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Kas's game made with Gemini in Google AI Studio from a backup of the workspace, handed over as a zip (game folder + `tests/sandcarve.test.js`). Copied as-is; it only imports the shared `kit.js` / `preview-kit.js` helpers, which still match on main. Changed `leak: 'firefly'` to `'fireflies'`.
 - The game manages its own IWSDK entities (an unclipped room group, optional DepthOccludable group, PokeInteractable buttons) and disposes them on exit; checked in IWER.
 - Tests 61/61, build OK, IWER open/home clean. Quest test pending.
+- Fix pass (Kas Quest feedback): removed the jar; marbles count when they leave the chute and spill onto the floor; level advance fixed (jar was clamped above the flight path on low walls). Depth occlusion stays off until Kas approves enabling depth sensing in the wall config.
 
