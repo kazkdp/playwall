@@ -421,3 +421,53 @@ test('Gem slots sit on the wall beside the sand, inside the wall, one per gem', 
   }
   assert.deepEqual(slotPositions(computeBoardLayout(1.6, 1.2, -1, 0.6), 1.6, 0), []);
 });
+
+// ---- Sand spilling into the room (heaps.js) ----
+import { GRAIN_V, PILE_ASPECT, PILE_MAX_R, MAX_PILES, pileRadius, pileHeight, addGrain } from '../src/games/sandcarve/heaps.js';
+
+test('falling sand builds one heap where it lands, growing with volume', () => {
+  const piles = [];
+  for (let i = 0; i < 400; i++) addGrain(piles, 0.01 * Math.sin(i), 0.1 + 0.01 * Math.cos(i), -1.2);
+  assert.equal(piles.length, 1);
+  const p = piles[0];
+  assert.ok(Math.abs(p.v - 400 * GRAIN_V) < 1e-12);
+  assert.ok(p.r > 0.03 && p.r < PILE_MAX_R, `radius ${p.r}`);
+  assert.ok(Math.abs(pileRadius(p.v) - p.r) < 1e-12);
+  // sand on a table top makes its own heap
+  addGrain(piles, 0, 0.1, -0.5);
+  assert.equal(piles.length, 2);
+});
+
+test('heap height peaks in the middle and slopes downhill outwards', () => {
+  const piles = [{ x: 0, z: 0.2, y: -1, v: 0, r: 0.1 }];
+  const top = pileHeight(piles, 0, 0.2, -1);
+  assert.ok(Math.abs(top.h - 0.1 * PILE_ASPECT) < 1e-9);
+  const side = pileHeight(piles, 0.05, 0.2, -1);
+  assert.ok(side.h > 0 && side.h < top.h);
+  assert.ok(side.gx < 0, 'height falls towards +x on the +x side');
+  assert.equal(pileHeight(piles, 0.2, 0.2, -1).h, 0);
+  assert.equal(pileHeight(piles, 0, 0.2, -0.4).h, 0, 'other surfaces are not affected');
+});
+
+test('heaps stop growing at the cap and never exceed MAX_PILES', () => {
+  const piles = [];
+  for (let i = 0; i < 60; i++) for (let k = 0; k < 20; k++) addGrain(piles, i * 0.5, 0.1, -1.2, 1e-3);
+  assert.ok(piles.length <= MAX_PILES);
+  assert.ok(piles.every(p => p.r <= PILE_MAX_R));
+});
+
+test('marbles landing on a heap ride on top of it and roll off downhill', () => {
+  const sand = new SandField();
+  const sim = new MarbleSim(sand, {});
+  sim.setLayout({ boardW: 1.0, boardH: 0.8, boardCenterY: 0, floorY: -1.2 });
+  const piles = [{ x: 0, z: 0.4, y: -1.2, v: 0, r: 0.12 }];
+  sim.mounds = { heightAt: (x, z, b, out) => pileHeight(piles, x, z, b, out) };
+  const m = sim.marbles[0];
+  Object.assign(m, { active: true, mode: 'air', x: 0.03, y: -0.9, z: 0.4, vx: 0, vy: 0, vz: 0, scale: 1, golden: false });
+  for (let i = 0; i < 30; i++) sim.step(1 / 60);
+  const h = pileHeight(piles, m.x, m.z, -1.2).h;
+  assert.ok(m.y > -1.2 + sim.marbleRadiusM + 0.01, `rests on the heap, y=${m.y}`);
+  assert.ok(Math.abs(m.y - (-1.2 + sim.marbleRadiusM + h)) < 0.02);
+  for (let i = 0; i < 120; i++) sim.step(1 / 60);
+  assert.ok(m.x > 0.03, 'rolled away from the peak');
+});
