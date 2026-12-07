@@ -415,3 +415,7 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Fix pass (Kas Quest feedback): removed the jar; marbles count when they leave the chute and spill onto the floor; level advance fixed (jar was clamped above the flight path on low walls). Depth occlusion stays off until Kas approves enabling depth sensing in the wall config.
 - Reach zone (Kas chose "game fits itself to the player" over changing wall setup): sand board placed from the player's eye height (eye - 0.75 m to eye + 0.10 m), min aspect 0.50 so short boards stay wide. Pure layout maths in `layout.js` with unit tests.
 
+## 2026-12-07 — Potion Pour v4: two-hand pour, stepped rack, throwing (`src/games/potions/`)
+- Kas wanted it to stop feeling like a flat phone game; picked: one bottle per hand, tilt sets the speed, bottles at different heights and depths, throw finished potions into a cauldron or at the wall. Keep the dark backdrop (it's there so the liquids glow), so everything stays in front of the wall.
+- SDK: `GrabSystem` routes a separate grab pointer per hand (`multiPointers.left/right`), so two `OneHandGrabbable` proxies can be held at once; the old lockout was game code. Throwing is custom (SDK has no throw/velocity on release); physics stays off (no collision callbacks in 1.2.0), flights are ballistic with plane/cauldron checks like Throw!.
+- Pure maths (rack layout, pour rate, release velocity, aim help) in `layout.js` with unit tests.

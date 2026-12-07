@@ -55,7 +55,7 @@ export function createPotionAudio() {
 
   return {
     // Update continuous pour synth: `active` bool, `fill01` in [0..1] of receiving bottle.
-    updatePour(active, fill01) {
+    updatePour(active, fill01, flow01 = 0.4) {
       if (!active && !pour) return;
       const p = active ? ensurePour() : pour;
       if (!p) return;
@@ -65,8 +65,12 @@ export function createPotionAudio() {
       const baseFreq = 260 + clamped * 520;
       p.filter.frequency.setTargetAtTime(baseFreq * 1.35, now, 0.04);
       p.osc.frequency.setTargetAtTime(baseFreq, now, 0.04);
-      p.lfo.frequency.setTargetAtTime(11 + clamped * 10, now, 0.06);
-      p.masterGain.gain.setTargetAtTime(active ? 0.14 : 0.0001, now, active ? 0.035 : 0.05);
+      const flow = Math.max(0, Math.min(1, flow01));
+      // Trickle = quick light bubbling; big tip = slow deep glugs, louder
+      p.lfo.frequency.setTargetAtTime(14 + clamped * 8 - flow * 8, now, 0.06);
+      p.lfoGain.gain.setTargetAtTime(30 + flow * 60, now, 0.06);
+      p.filter.Q.setTargetAtTime(3.2 - flow * 1.6, now, 0.06);
+      p.masterGain.gain.setTargetAtTime(active ? 0.08 + flow * 0.12 : 0.0001, now, active ? 0.035 : 0.05);
       p.active = active;
     },
 
@@ -117,6 +121,24 @@ export function createPotionAudio() {
     toastClink() {
       this.clink(1.05, 0.09);
       setTimeout(() => this.clink(1.22, 0.08), 95);
+    },
+
+    // Throw swish
+    whoosh(k = 0.5) {
+      sfx.noise({ type: 'bandpass', f: 500 + k * 400, f2: 1400 + k * 900, q: 1.4, a: 0.03, d: 0.22, peak: 0.05 + k * 0.04 });
+    },
+
+    // Potion smashes on the wall: glassy crack + wet splat
+    splat() {
+      sfx.noise({ type: 'highpass', f: 3200, a: 0.001, d: 0.07, peak: 0.07 });
+      sfx.noise({ type: 'lowpass', f: 900, f2: 300, a: 0.002, d: 0.2, peak: 0.12 });
+      [0, 1, 2].forEach(i => sfx.tone({ type: 'sine', f: 2400 + i * 700, at: 0.01 + i * 0.03, a: 0.002, d: 0.08, peak: 0.03 }));
+    },
+
+    // Potion lands in the cauldron: deep plop + bubbling rise
+    cauldronPlop() {
+      sfx.tone({ type: 'sine', f: 140, f2: 420, a: 0.004, d: 0.18, peak: 0.16 });
+      [0, 1, 2, 3].forEach(i => sfx.tone({ type: 'sine', f: 380 + i * 160, f2: 900 + i * 200, at: 0.12 + i * 0.07, a: 0.002, d: 0.06, peak: 0.04 }));
     },
 
     bubblePop(pitch = 1.0) {
