@@ -296,3 +296,42 @@ test('Endless procedural mode generates deterministic, valid, solvable levels fr
 });
 
 
+
+test('Board fits the player\'s reach zone: bottom no lower than waist height, wide walls still used', async () => {
+  const { computeBoardLayout, REACH_ABOVE_EYE, REACH_BELOW_EYE } = await import('../src/games/sandcarve/layout.js');
+  // Wall 1.6 x 1.2 m centred 1.0 m above the floor (bottom edge at 0.4 m)
+  const wallCY = 1.0, floorY = -wallCY;
+  const fit = (eye, PW = 1.6, PH = 1.2) => {
+    const L = computeBoardLayout(PW, PH, floorY, eye - wallCY);
+    const bottom = L.boardCenterY - L.boardH / 2 + wallCY;
+    return { ...L, bottom, top: bottom + L.boardH };
+  };
+  const adult = fit(1.6);
+  assert.ok(adult.bottom >= 1.6 - REACH_BELOW_EYE - 1e-6, `adult: sand starts at ${adult.bottom.toFixed(2)} m, not near the floor`);
+  assert.ok(adult.top <= 1.6 + REACH_ABOVE_EYE + 1e-6);
+  assert.ok(adult.boardW >= 1.15, `adult: wide wall still used (${adult.boardW.toFixed(2)} m)`);
+  const child = fit(1.1);
+  assert.ok(child.bottom >= 1.1 - REACH_BELOW_EYE - 1e-6 && child.top <= 1.1 + REACH_ABOVE_EYE + 1e-6, 'child: sand inside the child\'s reach');
+  assert.ok(child.bottom < adult.bottom, 'sand sits lower for a shorter player');
+  // No eye height: old placement on the wall's bottom edge
+  const none = computeBoardLayout(1.6, 1.2, floorY, null);
+  assert.ok(Math.abs(none.boardCenterY - none.boardH / 2 + 0.6) < 1e-6);
+});
+
+test('Wide, short boards (aspect 0.5) still let marbles flow through a carved path', () => {
+  const [W, H] = [1.2, 0.6];
+  const field = new SandField({ margins: { boardW: W, boardH: H } });
+  field.loadLevel(LEVELS[0], PALETTES[0]);
+  let done = false;
+  const sim = new MarbleSim(field, { onLevelComplete: () => { done = true; } });
+  sim.setLayout({ boardW: W, boardH: H, boardCenterY: 0, floorY: -1.2 });
+  sim.loadLevel(LEVELS[0]);
+  // Dig down out of the marble pocket, then across and down to the chute
+  const pocketBottom = 0.14 + (0.115 / (H / W)) * 0.9;
+  field.carveCapsule(0.30, 0.14, 0.30, pocketBottom, CARVE_R_U);
+  field.carveCapsule(0.30, pocketBottom, 0.60, 0.50, CARVE_R_U);
+  field.carveCapsule(0.60, 0.50, 0.38, 0.72, CARVE_R_U);
+  field.carveCapsule(0.38, 0.72, 0.50, 0.95, CARVE_R_U);
+  for (let i = 0; i < 1200 && !done; i++) sim.step(1 / 60);
+  assert.equal(done, true, `level should complete on a 1.2 x 0.6 m board (collected ${sim.collected}/${sim.quota})`);
+});

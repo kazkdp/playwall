@@ -22,63 +22,16 @@ import { SandField, CARVE_R_U } from './sand-field.js';
 import { MarbleSim } from './physics.js';
 import { createSandProps } from './props.js';
 import { createSandAudio } from './audio.js';
+import { computeBoardLayout } from './layout.js';
 
-const MAX_BOARD_W = 1.20;       // Safe Quest 3 playable width ceiling (up to 1024px crisp texels)
-const MAX_BOARD_H = 1.15;       // Safe Quest 3 playable height ceiling
-const MIN_ASPECT = 0.65;        // Prevent extreme ribbon-wide boards on short walls
-const MAX_ASPECT = 1.35;        // Prevent overly skinny vertical boards on narrow walls
 const SAND_Z = 0.019;
 const CARVE_BAND_Z = 0.08;      // generous ±8 cm depth band
 const PROXIMITY_Z = 0.20;       // 20 cm cursor preview reach
 
-// Compute seamless wall-integrated layout:
-// - Playable core fills Compact & Standard walls edge-to-edge up to 1.20m x 1.15m while keeping
-//   a comfortable aspect ratio and aligning flush with PlayWall's bottom edge for the 3D chute.
-// - On huge walls beyond the safe ceiling, sand naturally feathers & dissolves away over up to
-//   18 cm (strictly inside PW x PH) with zero inner metal frame.
-export function computeBoardLayout(PW, PH, floorY) {
-  let boardW = Math.max(0.32, Math.min(MAX_BOARD_W, PW));
-  let boardH = Math.max(0.40, Math.min(MAX_BOARD_H, PH));
-  if (boardH / boardW > MAX_ASPECT) {
-    boardH = boardW * MAX_ASPECT;
-  } else if (boardH / boardW < MIN_ASPECT) {
-    boardW = boardH / MIN_ASPECT;
-  }
-
-  // Keep bottom flush with PlayWall's bottom edge unless the wall is extra tall (> 1.35 m)
-  const liftY = PH > 1.35 ? Math.min(0.14, (PH - 1.35) * 0.5) : 0;
-  const boardBottomY = -PH * 0.5 + liftY;
-  const boardCenterY = boardBottomY + boardH * 0.5;
-  const boardTopY = boardCenterY + boardH * 0.5;
-
-  const MAX_FADE = 0.18;
-  const extraSide = Math.max(0, (PW - boardW) * 0.5);
-  const extraTop = Math.max(0, PH * 0.5 - boardTopY);
-  const extraBot = Math.max(0, boardBottomY - (-PH * 0.5));
-
-  const padL = Math.min(MAX_FADE, extraSide);
-  const padR = Math.min(MAX_FADE, extraSide);
-  const padT = Math.min(MAX_FADE, extraTop);
-  const padB = Math.min(MAX_FADE * 0.7, extraBot);
-
-  const visW = boardW + padL + padR;
-  const visH = boardH + padT + padB;
-  const visCenterX = (padR - padL) * 0.5;
-  const visCenterY = boardCenterY + (padT - padB) * 0.5;
-
-  return {
-    boardW, boardH, boardCenterY, floorY,
-    padL, padR, padT, padB,
-    padFracL: padL / boardW,
-    padFracR: padR / boardW,
-    padFracT: padT / boardH,
-    padFracB: padB / boardH,
-    visW, visH, visCenterX, visCenterY,
-  };
-}
+export { computeBoardLayout };
 
 export default {
-  create({ PW, PH, group, world = null, listener = null, origin = null }) {
+  create({ PW, PH, group, head = null, world = null, listener = null, origin = null }) {
     // ---- 1. Wall <-> World Frame Tracking (stays anchored across headset wakeups) ----
     group.updateWorldMatrix(true, false);
     const toWorld = new Matrix4().copy(group.matrixWorld);
@@ -115,7 +68,15 @@ export default {
     }
 
     // ---- 2. Core Systems: Layout, SandField, MarbleSim, Audio, 3D Props ----
-    const layout = computeBoardLayout(PW, PH, floorY);
+    // Fit the sand to the player's comfortable reach (eye height when the game opens), so
+    // nobody has to bend down to the floor to finish a path.
+    let eyeY = null;
+    if (head) {
+      head.updateWorldMatrix(true, false);
+      const eyeW = new Vector3().setFromMatrixPosition(head.matrixWorld);
+      if (eyeW.y > 0.5 && eyeW.y < 2.4) eyeY = eyeW.applyMatrix4(toWall).y;
+    }
+    const layout = computeBoardLayout(PW, PH, floorY, eyeY);
     const sandField = new SandField({
       CanvasTextureCtor: CanvasTexture,
       srgbSpace: SRGBColorSpace,
@@ -534,6 +495,7 @@ export default {
     if (import.meta.env?.DEV) {
       window.__sandcarve = {
         get state() { return { ...state }; },
+        get layout() { return { ...layout, eyeY, wallY: wallPos.y }; },
         carve: (u0, v0, u1, v1) => {
           const wx = (u1 - 0.5) * layout.boardW;
           const wy = layout.boardCenterY + (0.5 - v1) * layout.boardH;
