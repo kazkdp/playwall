@@ -438,7 +438,6 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
   let bumperMeshes = [];
   let paintMeshes = [];
   let gemMeshes = [];
-  const poppingGems = []; // gems dug free, flying out into the room
 
   function clearLevelProps() {
     while (levelProps.children.length) {
@@ -461,8 +460,6 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
     bumperMeshes = [];
     paintMeshes = [];
     gemMeshes = [];
-    for (const pg of poppingGems) { arGroup.remove(pg.mesh); pg.mesh.geometry.dispose(); pg.mesh.material.dispose(); }
-    poppingGems.length = 0;
   }
 
   function buildLevelProps(level, palette) {
@@ -1065,25 +1062,6 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
       gm.twinkle.rotation.z = time * 2;
       gm.twinkle.scale.setScalar(0.6 + tw * 0.8);
     }
-    for (let i = poppingGems.length - 1; i >= 0; i--) {
-      const pg = poppingGems[i];
-      pg.t += dt;
-      pg.vy -= 2.2 * dt;
-      pg.mesh.position.x += pg.vx * dt;
-      pg.mesh.position.y += pg.vy * dt;
-      pg.mesh.position.z += pg.vz * dt;
-      pg.mesh.rotation.y += dt * 7;
-      pg.mesh.rotation.x += dt * 3;
-      const life = 1.6;
-      const k = pg.t / life;
-      pg.mesh.scale.setScalar(k < 0.15 ? 1 + k * 4 : Math.max(0.001, 1.6 * (1 - (k - 0.15) / 0.85)));
-      if (pg.t >= life) {
-        arGroup.remove(pg.mesh);
-        pg.mesh.geometry.dispose();
-        pg.mesh.material.dispose();
-        poppingGems.splice(i, 1);
-      }
-    }
 
     // 9. Zero-text Level 1 animated swipe hint (glides smoothly from pocket to chute until first carve)
     const targetHint = hintWanted ? 1 : 0;
@@ -1132,18 +1110,13 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
     c.innerMat.opacity = digging ? 0.88 : (active ? 0.65 : 0.12 * proximity);
   }
 
-  // A gem was dug free: hide the buried one and send a bigger copy spinning out towards the player.
+  // A gem was dug free: hide the buried one; gem-slots.js takes over with a gem you can pluck.
   function popGem(index) {
     const gm = gemMeshes[index];
     if (!gm || !gm.crystal.visible) return null;
     gm.crystal.visible = false;
     gm.twinkle.visible = false;
-    const mesh = new Mesh(gm.crystal.geometry.clone(), gm.crystal.material.clone());
-    mesh.position.copy(gm.crystal.position).setZ(0.03);
-    mesh.scale.set(1, 1.35, 1);
-    arGroup.add(mesh);
-    poppingGems.push({ mesh, t: 0, vx: (Math.random() - 0.5) * 0.12, vy: 0.55, vz: 0.42 });
-    return mesh.position;
+    return { position: gm.crystal.position.clone(), color: gm.col };
   }
 
   function setHintVisible(show) {

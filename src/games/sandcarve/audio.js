@@ -309,6 +309,12 @@ export function createSandAudio({ parent = null, listener = null } = {}) {
       });
     },
 
+    // Satisfying click when a gem drops into its slot (a little tune when every slot is full)
+    gemSlot(all = false) {
+      sfx.tone({ type: 'triangle', f: 1046, f2: 1320, a: 0.002, d: 0.12, peak: 0.08 });
+      if (all) [0, 2, 4, 7].forEach((n, k) => sfx.tone({ type: 'sine', f: PENTA[n] * 2, at: 0.12 + k * 0.08, a: 0.004, d: 0.35, peak: 0.07 }));
+    },
+
     // Rubbery boing off a bouncy pad
     boing() {
       sfx.tone({ type: 'sine', f: 180, f2: 420, a: 0.003, d: 0.16, peak: 0.09 });

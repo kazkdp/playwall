@@ -403,3 +403,21 @@ test('Bouncy pads boing marbles and paint bars recolour them', () => {
   const p = run(3);
   assert.ok(p.paints > 0, 'level 3 marbles roll through the paint bar');
 });
+
+test('Gem slots sit on the wall beside the sand, inside the wall, one per gem', async () => {
+  const { computeBoardLayout, slotPositions } = await import('../src/games/sandcarve/layout.js');
+  for (const [PW, PH] of [[1.6, 1.2], [1.2, 1.0], [0.9, 1.0], [2.4, 1.4]]) {
+    const L = computeBoardLayout(PW, PH, -1.0, 0.6);
+    for (const n of [1, 2]) {
+      const ps = slotPositions(L, PW, n);
+      assert.equal(ps.length, n);
+      for (const p of ps) {
+        assert.ok(Math.abs(p.x) <= PW / 2 - 0.015, `slot inside the wall (${PW} m wide, x ${p.x.toFixed(2)})`);
+        const besideSand = Math.abs(p.x) >= L.boardW / 2 + 0.03;
+        const underSand = p.y < L.boardCenterY - L.boardH / 2;
+        assert.ok(besideSand || underSand, 'slot never covers the playable sand');
+      }
+    }
+  }
+  assert.deepEqual(slotPositions(computeBoardLayout(1.6, 1.2, -1, 0.6), 1.6, 0), []);
+});
