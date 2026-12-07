@@ -468,3 +468,39 @@ test('every gem has one of the four kinds, in its colour, and the gems in one le
   }
   assert.equal(used.size, 4, 'all four kinds appear across the 20 levels');
 });
+
+// ---- No flat bars (Kas 2026-12-07: marbles got stuck on horizontal bars) ----
+import { getLevel, ROCK_MIN_SLOPE, barTilt } from '../src/games/sandcarve/levels.js';
+
+test('every rock bar slopes, in handmade and endless levels, and gate/paint bars are slanted', () => {
+  for (let i = 0; i < 40; i++) {
+    const lvl = getLevel(i);
+    for (const r of lvl.rocks) {
+      const s = Math.abs((r.v1 - r.v0) / (r.u1 - r.u0));
+      assert.ok(s >= ROCK_MIN_SLOPE - 1e-9, `level ${i + 1} rock slope ${s.toFixed(3)}`);
+    }
+    for (const b of [...(lvl.gates || []), ...(lvl.paints || [])]) assert.ok(Math.abs(barTilt(b)) >= 0.3);
+  }
+});
+
+test('a marble resting on top of any rock bar rolls off it', () => {
+  for (const lvl of LEVELS) {
+    for (const r of lvl.rocks) {
+      const field = new SandField({ margins: { boardW: 1.2, boardH: 0.78 } });
+      const sim = new MarbleSim(field, {});
+      sim.setLayout({ boardW: 1.2, boardH: 0.78, boardCenterY: 0, floorY: -1.2 });
+      field.loadLevel(lvl, PALETTES[lvl.palette], sim.marbleRU);
+      sim.loadLevel(lvl);
+      for (const m of sim.marbles) m.active = false;
+      // open the sand above the bar so only the rock holds the marble
+      const cu = (r.u0 + r.u1) / 2, cv = (r.v0 + r.v1) / 2;
+      const up = r.r + sim.marbleRU * 1.6;
+      field.carveCapsule(r.u0, r.v0 - up, r.u1, r.v1 - up, sim.marbleRU * 2.2);
+      const m = sim.marbles[0];
+      Object.assign(m, { active: true, mode: 'wall', u: cu, v: cv - up, vu: 0, vv: 0, scale: 1, golden: false });
+      const u0 = m.u;
+      for (let i = 0; i < 240; i++) sim.step(1 / 60);
+      assert.ok(Math.abs(m.u - u0) > 0.08 || m.mode !== 'wall', `level ${lvl.id}: marble stayed on the bar at u ${m.u.toFixed(2)}`);
+    }
+  }
+});

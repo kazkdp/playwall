@@ -26,7 +26,6 @@ import { createGemSlots } from './gem-slots.js';
 import { createCave } from './cave.js';
 
 const SAND_Z = 0.019;
-const GEM_IDLE = 10;       // seconds with no gem fetched before the next level comes anyway
 const GEM_DONE_PAUSE = 1.5; // last gem locked in -> next level
 const RAIN_COUNT = 40;     // marbles in the rain at the end of each set of five levels
 const CARVE_BAND_Z = 0.08;      // generous ±8 cm depth band
@@ -92,7 +91,7 @@ export default {
     let currentPalette = PALETTES[0];
     let rockScrapeCd = 0;
     let stuckT = 0; // seconds the level has been impossible to finish
-    let gemWait = false, gemIdle = 0, gemDoneT = -1; // level done, waiting for gems to be locked in
+    let gemWait = false, gemDoneT = -1; // level done, waiting for gems to be locked in
     let furnTimer = 0;
     let hasCarvedOnce = false;
 
@@ -205,8 +204,9 @@ export default {
       },
       onLevelComplete() {
         // Gems first (Kas 2026-12-07): the next level waits until every gem is in its lock.
-        // If nobody has fetched or placed a gem for GEM_IDLE seconds, move on anyway.
-        if (!gemSlots.allPlaced) { gemWait = true; gemIdle = 0; return; }
+        // No timeout (Kas: "all gems need to be collected in order to progress"); buried gems
+        // twinkle harder while the game waits for them.
+        if (!gemSlots.allPlaced) { gemWait = true; props.setGemHint(true); return; }
         loadLevel(levelIndex + 1);
       },
     });
@@ -231,7 +231,6 @@ export default {
     const gemSlots = createGemSlots({
       arGroup: free, world, freeEntity, layout, PW,
       onPlaced(g, all) {
-        gemIdle = 0;
         audio.gemSlot(all);
         arFx.burst(tmpPos.copy(g.slot.pos), {
           n: all ? 26 : 12, colors: [g.color, 0xffffff, 0xffe066], tex: 'star', speed: all ? 0.5 : 0.3, up: 0.4, grav: 0.3, life: 0.6, size: 0.014,
@@ -247,7 +246,8 @@ export default {
       sim.loadLevel(lvl);
       props.buildLevelProps(lvl, currentPalette);
       gemSlots.setLevel(lvl.gems || []);
-      gemWait = false; gemIdle = 0; gemDoneT = -1;
+      gemWait = false; gemDoneT = -1;
+      props.setGemHint(false);
       cave.setLevel(levelIndex, currentPalette.accent);
       props.updateHud(0, lvl.quota, levelIndex, LEVELS.length, currentPalette.accent);
       stuckT = 0;
@@ -657,9 +657,6 @@ export default {
             if (gemDoneT < 0) gemDoneT = 0;
             gemDoneT += clampedDt;
             if (gemDoneT >= GEM_DONE_PAUSE) loadLevel(levelIndex + 1);
-          } else {
-            gemIdle = gemSlots.anyHeld ? 0 : gemIdle + clampedDt;
-            if (gemIdle >= GEM_IDLE) loadLevel(levelIndex + 1);
           }
         }
         cave.update(clampedDt, time);
