@@ -123,22 +123,27 @@ export function createPotionAudio() {
       setTimeout(() => this.clink(1.22, 0.08), 95);
     },
 
-    // Throw swish
-    whoosh(k = 0.5) {
-      sfx.noise({ type: 'bandpass', f: 500 + k * 400, f2: 1400 + k * 900, q: 1.4, a: 0.03, d: 0.22, peak: 0.05 + k * 0.04 });
+    // Finale: one bell note per finished potion as it joins the ring
+    finaleNote(i = 0) {
+      const f = PENTA[(i * 2) % PENTA.length];
+      sfx.tone({ type: 'triangle', f, a: 0.004, d: 0.5, peak: 0.08 });
+      sfx.tone({ type: 'sine', f: f * 2, a: 0.004, d: 0.3, peak: 0.025 });
     },
 
-    // Potion smashes on the wall: glassy crack + wet splat
-    splat() {
-      sfx.noise({ type: 'highpass', f: 3200, a: 0.001, d: 0.07, peak: 0.07 });
-      sfx.noise({ type: 'lowpass', f: 900, f2: 300, a: 0.002, d: 0.2, peak: 0.12 });
-      [0, 1, 2].forEach(i => sfx.tone({ type: 'sine', f: 2400 + i * 700, at: 0.01 + i * 0.03, a: 0.002, d: 0.08, peak: 0.03 }));
+    // Finale: rising shimmer while the ring spins
+    finaleRise() {
+      sfx.noise({ type: 'bandpass', f: 600, f2: 3200, q: 2.5, a: 1.2, d: 0.6, peak: 0.05 });
     },
 
-    // Potion lands in the cauldron: deep plop + bubbling rise
-    cauldronPlop() {
-      sfx.tone({ type: 'sine', f: 140, f2: 420, a: 0.004, d: 0.18, peak: 0.16 });
-      [0, 1, 2, 3].forEach(i => sfx.tone({ type: 'sine', f: 380 + i * 160, f2: 900 + i * 200, at: 0.12 + i * 0.07, a: 0.002, d: 0.06, peak: 0.04 }));
+    // Finale burst: soft boom + bright rising arpeggio
+    fanfare() {
+      sfx.tone({ type: 'sine', f: 110, f2: 55, a: 0.005, d: 0.6, peak: 0.14 });
+      sfx.noise({ type: 'lowpass', f: 1800, f2: 200, a: 0.004, d: 0.5, peak: 0.08 });
+      [0, 2, 4, 5, 7, 9].forEach((step, k) => {
+        const f = PENTA[step % PENTA.length] * (step >= PENTA.length ? 2 : 1);
+        sfx.tone({ type: 'triangle', f, at: 0.05 + k * 0.07, a: 0.004, d: 0.45, peak: 0.08 });
+        sfx.tone({ type: 'sine', f: f * 2, at: 0.05 + k * 0.07, a: 0.004, d: 0.3, peak: 0.03 });
+      });
     },
 
     bubblePop(pitch = 1.0) {
