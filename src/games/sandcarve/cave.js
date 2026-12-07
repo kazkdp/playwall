@@ -1,8 +1,9 @@
 // Sand Carve: the little cave behind the sand (Kas, 2026-12-07, "idea three").
 // Dug holes are not flat: they open into a small cave world a hand's depth
 // behind the wall. Lean in close and look through a channel to see glowing
-// roots, crystals, gems buried deeper down, and a sleeping creature that
-// stirs when you free a gem and wakes up happy when a level is done.
+// roots, crystals and gems glinting deeper down. Gems dug free sink into it
+// and the player reaches into the wall to fetch them (gem-slots.js).
+// (A sleeping creature was tried and taken out: Kas 2026-12-07, always the same.)
 //
 // How it stays inside the board: a game-owned stencil bit (0x80). An
 // invisible, front-facing plane over the board writes only that bit, and
@@ -14,8 +15,8 @@
 // own state back once the window is gone. Custom on purpose: the SDK has no
 // portal/stencil component (see glass-wall.js).
 import {
-  Group, Mesh, Points, PlaneGeometry, SphereGeometry, ConeGeometry, OctahedronGeometry,
-  TubeGeometry, TorusGeometry, BufferGeometry, BufferAttribute, CatmullRomCurve3, Vector3, Color,
+  Group, Mesh, Points, PlaneGeometry, ConeGeometry, OctahedronGeometry,
+  TubeGeometry, BufferGeometry, BufferAttribute, CatmullRomCurve3, Vector3, Color,
   MeshBasicMaterial, MeshStandardMaterial, PointsMaterial, AdditiveBlending, FrontSide, BackSide,
   AlwaysStencilFunc, EqualStencilFunc, ReplaceStencilOp, KeepStencilOp,
 } from '@iwsdk/core';
@@ -59,13 +60,6 @@ function rockTexture() {
       g.fillStyle = r() < .3 ? 'rgba(150, 230, 255, .5)' : 'rgba(255, 220, 170, .22)';
       g.fillRect(r() * w, r() * h, 1.5, 1.5);
     }
-  });
-}
-
-function zzzTexture() {
-  return canvasTex(64, 64, g => {
-    g.fillStyle = '#fff'; g.font = 'bold 46px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('z', 32, 34);
   });
 }
 
@@ -220,53 +214,6 @@ export function createCave({ parent, layout }) {
     }
   }
 
-  // --- the sleeping creature: a round, soft cave-mole, curled up on the floor ---
-  const R = S * .075;
-  const critter = new Group();
-  const body = mat(new MeshStandardMaterial({ color: 0xc9b8ff, emissive: 0x5a3fa0, emissiveIntensity: .45, roughness: .9 }));
-  const dark = mat(new MeshBasicMaterial({ color: 0x1a1024, toneMapped: false }));
-  const cheekM = mat(new MeshBasicMaterial({ color: 0xff8fc0, transparent: true, opacity: .8, toneMapped: false }));
-  const shine = mat(new MeshBasicMaterial({ color: 0xffffff, toneMapped: false }));
-  const torso = new Mesh(own(new SphereGeometry(R, 20, 14)), body);
-  torso.scale.set(1.15, .85, .9);
-  critter.add(torso);
-  for (const s of [-1, 1]) {
-    const ear = new Mesh(own(new SphereGeometry(R * .32, 10, 8)), body);
-    ear.position.set(s * R * .62, R * .62, -R * .1); ear.scale.set(1, .7, .5);
-    critter.add(ear);
-    const cheek = new Mesh(own(new SphereGeometry(R * .14, 8, 6)), cheekM);
-    cheek.position.set(s * R * .55, -R * .12, R * .72); cheek.scale.set(1, .6, .3);
-    critter.add(cheek);
-  }
-  // closed eyes: little arcs; open eyes: dark beads with a shine
-  const eyesClosed = new Group(), eyesOpen = new Group();
-  for (const s of [-1, 1]) {
-    const arc = new Mesh(own(new TorusGeometry(R * .13, R * .028, 4, 10, Math.PI)), dark);
-    arc.position.set(s * R * .34, R * .1, R * .8); arc.rotation.z = Math.PI;
-    eyesClosed.add(arc);
-    const bead = new Mesh(own(new SphereGeometry(R * .13, 10, 8)), dark);
-    bead.position.set(s * R * .34, R * .1, R * .74);
-    const dot = new Mesh(own(new SphereGeometry(R * .04, 6, 4)), shine);
-    dot.position.set(R * .04, R * .05, R * .11);
-    bead.add(dot);
-    eyesOpen.add(bead);
-  }
-  eyesOpen.visible = false;
-  critter.add(eyesClosed, eyesOpen);
-  critter.traverse(o => { if (o.isMesh) o.renderOrder = CAVE_ORDER; });
-  critter.position.set(cx + W * .18, y0 + R * .8, -D * .55);
-  group.add(critter);
-  const critterHome = critter.position.clone();
-
-  // Zzz drifting up while it sleeps.
-  const zTex = own(zzzTexture());
-  const zMat = mat(new MeshBasicMaterial({ map: zTex, color: 0xe6dcff, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
-  const zzz = [0, 1, 2].map(i => {
-    const m = new Mesh(own(new PlaneGeometry(R * .7, R * .7)), zMat);
-    m.renderOrder = GLOW_ORDER; group.add(m);
-    return { m, ph: i / 3 };
-  });
-
   // Drifting motes of light through the whole cave.
   const N = 50, pos = new Float32Array(N * 3), seeds = [];
   const mr = rng(99);
@@ -280,16 +227,6 @@ export function createCave({ parent, layout }) {
   motes.renderOrder = GLOW_ORDER; motes.frustumCulled = false;
   group.add(motes);
 
-  // --- creature moods ---
-  let awakeT = 0, hopT = 0, cheerT = 0, lookX = 0;
-  function stir(x = cx) {          // a gem was freed: it opens its eyes and looks
-    awakeT = Math.max(awakeT, 2.4); hopT = .45;
-    lookX = Math.max(-1, Math.min(1, (x - critter.position.x) / (W * .5)));
-  }
-  function cheer() {               // level done: wide awake, happy hops
-    awakeT = Math.max(awakeT, 3.6); cheerT = 3.2; lookX = 0;
-  }
-
   function update(dt, t) {
     applyStencil();
     for (const g of glowMats) g.m.opacity = g.base * (.65 + .35 * Math.sin(t * g.sp + g.ph));
@@ -302,25 +239,6 @@ export function createCave({ parent, layout }) {
     }
     moteGeo.attributes.position.needsUpdate = true;
 
-    awakeT = Math.max(0, awakeT - dt);
-    const awake = awakeT > 0;
-    eyesOpen.visible = awake; eyesClosed.visible = !awake;
-    // breathing while asleep, little hops when stirred or cheering
-    const breath = awake ? 0 : Math.sin(t * 1.6) * .045;
-    torso.scale.set(1.15 + breath * .5, .85 + breath, .9);
-    let lift = 0;
-    if (hopT > 0) { hopT = Math.max(0, hopT - dt); lift = Math.sin((1 - hopT / .45) * Math.PI) * R * .5; }
-    if (cheerT > 0) { cheerT = Math.max(0, cheerT - dt); lift = Math.abs(Math.sin(cheerT * 7)) * R * .7; }
-    critter.position.y = critterHome.y + lift;
-    critter.rotation.y += ((awake ? lookX * .6 : 0) - critter.rotation.y) * Math.min(1, dt * 5);
-    critter.rotation.z = awake ? 0 : Math.sin(t * .8) * .04;
-    for (const z of zzz) {
-      const u = (t * .22 + z.ph) % 1;
-      z.m.position.set(critterHome.x + R * (.6 + u * .5 + Math.sin(u * 6) * .15), critterHome.y + R * (.7 + u * 2.2), critterHome.z + R * .3);
-      z.m.scale.setScalar(.5 + u);
-      z.m.visible = zMat.opacity > .02 && u > .05;
-    }
-    zMat.opacity += ((awake ? 0 : .85) - zMat.opacity) * Math.min(1, dt * 3);
   }
 
   applyStencil();
@@ -328,8 +246,7 @@ export function createCave({ parent, layout }) {
   return {
     group, depth: D,
     setLevel(levelIndex, accent = 0xffb74d) { buildDecor(levelIndex, accent); applyStencil(); },
-    stir, cheer,
-    get state() { return { awake: awakeT > 0, depth: D, roots: glowMats.length, gems: deepGems.length }; },
+    get state() { return { depth: D, roots: glowMats.length, gems: deepGems.length }; },
     update,
     dispose() {
       parent.remove(group);

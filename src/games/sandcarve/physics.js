@@ -125,9 +125,6 @@ export class MarbleSim {
 
     // Live furniture AABBs in wall-local metres: [{ minX, maxX, minY, maxY, minZ, maxZ }]
     this.furniture = [];
-    // Sand heaps on the floor/furniture (spill.js): { heightAt(x, z, baseY, out) -> {h, gx, gz} }
-    this.mounds = null;
-    this._mh = { h: 0, gx: 0, gz: 0 };
 
     // Dynamic level elements
     this.pinwheels = [];
@@ -889,8 +886,7 @@ export class MarbleSim {
 
         const supY = this._supportYBelow(m.x, m.y, m.z);
         m.shadowY = supY;
-        const airMh = this.mounds ? this.mounds.heightAt(m.x, m.z, supY, this._mh).h : 0;
-        if (m.y <= supY + rM + airMh) {
+        if (m.y <= supY + rM) {
           m.mode = 'floor';
           m.floorAge = 0;
           m.resting = false;
@@ -922,10 +918,8 @@ export class MarbleSim {
         for (let f = 0; f < this.furniture.length; f++) {
           const box = this.furniture[f];
           if (m.x + rM < box.minX || m.x - rM > box.maxX || m.z + rM < box.minZ || m.z - rM > box.maxZ) continue;
-          const topH = this.mounds ? this.mounds.heightAt(m.x, m.z, box.maxY, this._mh).h : 0;
-          if (prevY >= box.maxY + rM * 0.25 && m.y < box.maxY + rM + topH) {
-            m.y = box.maxY + rM + topH;
-            if (topH > 0) this._sandRoll(m, dt);
+          if (prevY >= box.maxY + rM * 0.25 && m.y < box.maxY + rM) {
+            m.y = box.maxY + rM;
             const impact = -m.vy;
             if (impact > 0.20) {
               m.vy = impact * TABLE_RESTITUTION;
@@ -954,11 +948,9 @@ export class MarbleSim {
         }
 
         // 2. Real physical floor plane (y = 0 in local-floor space -> wall-local floorY)
-        const floorH = (!landedOnFurniture && this.mounds) ? this.mounds.heightAt(m.x, m.z, this.floorY, this._mh).h : 0;
-        const floorTop = this.floorY + rM + floorH;
+        const floorTop = this.floorY + rM;
         if (!landedOnFurniture && m.y <= floorTop) {
           m.y = floorTop;
-          if (floorH > 0) this._sandRoll(m, dt);
           const impact = -m.vy;
           if (impact > 0.20) {
             m.vy = impact * FLOOR_RESTITUTION;
@@ -1003,17 +995,6 @@ export class MarbleSim {
         if (m.shimmerT >= 1) m.active = false;
       }
     }
-  }
-
-  // A marble on a sand heap (this._mh holds its slope): it slows in the sand
-  // and rolls off downhill.
-  _sandRoll(m, dt) {
-    const g = this._mh, drag = Math.exp(-2.2 * dt);
-    m.vx = (m.vx - g.gx * G_3D * 0.55 * dt) * drag;
-    m.vz = (m.vz - g.gz * G_3D * 0.55 * dt) * drag;
-    if (m.vy < 0) m.vy = 0;
-    m.resting = false;
-    if (Math.hypot(m.vx, m.vz) > 0.12) this.cb.onSandRoll?.(m);
   }
 
   // A gem counts as found once the sand over its centre has been dug away.
