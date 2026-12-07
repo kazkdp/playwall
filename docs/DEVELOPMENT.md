@@ -431,5 +431,11 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Escaping toys (leaks.js) in `around` may fly up to 1.2 m behind the wall and 1.6 m past its sides, going round the pane's edges.
 - IWER: `?space=around` 43% of flyer samples behind the wall, 0 inside the pane; `front` min z 0.26 (unchanged); a ball thrown past the right edge flies on behind the wall in both. Tests 71/71, build OK. Quest test pending (needs Quest room setup for real planes).
 
+## 2026-12-07 — set wall holds still
+- Issue (Kas, Quest): the locked wall shifted about 5 cm and settled back after looking away and back, or when pulling a hand out of it (Throw!, Sand Carve).
+- Cause: `wall-system.js` set the wall to its spatial anchor's pose every frame. Quest refines anchors continuously, so the pose wobbles briefly; games that re-lay out on wall moves (`syncFrame` in Throw! and Sand Carve) made it obvious.
+- Decision: the wall holds still once set. It follows the anchor only for a change over 12 cm / 5° lasting 1.2 s, and snaps once after a reference-space reset or a tracking gap over 1 s (`shouldFollow`, `HOLD` in `wall-anchor.js`). Tune `HOLD` if a real re-localisation is ever missed.
+- Checks: 100/100 unit tests, build, IWER lock + head move (no anchors in IWER). Quest test pending.
+
 ## 2026-12-07 — Potion Pour: grand finale replaces throwing
 - Kas tried v4 and rejected the cauldron and throwing. Level end is now a show (ring of finished potions spins, clinks, bursts into colour across the dark wall) followed straight away by the next level. Two-hand pour, tilt speed and the stepped rack stay.
