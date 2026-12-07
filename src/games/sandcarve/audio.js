@@ -302,6 +302,23 @@ export function createSandAudio({ parent = null, listener = null } = {}) {
       sfx.tone({ type: 'sine', f: 660, f2: 880, at: 0.25, a: 0.01, d: 0.25, peak: 0.035 });
     },
 
+    // Bright rising sparkle when a buried gem is dug free
+    gemChime() {
+      [0, 4, 7, 9].forEach((n, k) => {
+        sfx.tone({ type: 'sine', f: PENTA[n] * 2, at: k * 0.06, a: 0.004, d: 0.32, peak: 0.07 });
+      });
+    },
+
+    // Rubbery boing off a bouncy pad
+    boing() {
+      sfx.tone({ type: 'sine', f: 180, f2: 420, a: 0.003, d: 0.16, peak: 0.09 });
+    },
+
+    // Soft wet blip when a marble rolls through a paint bar
+    paintBlip() {
+      sfx.tone({ type: 'triangle', f: 760, f2: 980, a: 0.002, d: 0.06, peak: 0.04 });
+    },
+
     handBat() {
       sfx.tone({ type: 'sine', f: 680, f2: 1020, a: 0.002, d: 0.07, peak: 0.055 });
     },
