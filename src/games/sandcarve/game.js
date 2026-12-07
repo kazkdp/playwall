@@ -24,9 +24,12 @@ import { createSandAudio } from './audio.js';
 import { computeBoardLayout } from './layout.js';
 import { createGemSlots } from './gem-slots.js';
 import { createCave } from './cave.js';
+import { createCrown } from './crown.js';
 
 const SAND_Z = 0.019;
-const GEM_DONE_PAUSE = 1.5; // last gem locked in -> next level
+const GEM_TO_CROWN = 0.45; // last gem locked in -> its jewel flies to the crown
+const AFTER_JEWEL = 0.9;   // jewel landed -> next level
+const RAIN_WAIT = 9;       // crown full -> marble rain -> next level
 const RAIN_COUNT = 40;     // marbles in the rain at the end of each set of five levels
 const CARVE_BAND_Z = 0.08;      // generous ±8 cm depth band
 const PROXIMITY_Z = 0.20;       // 20 cm cursor preview reach
@@ -91,7 +94,8 @@ export default {
     let currentPalette = PALETTES[0];
     let rockScrapeCd = 0;
     let stuckT = 0; // seconds the level has been impossible to finish
-    let gemWait = false, gemDoneT = -1; // level done, waiting for gems to be locked in
+    let gemWait = false, gemDoneT = -1, finishAt = Infinity; // level done, waiting for gems to be locked in
+    let crownColors = [];  // jewel colours on the crown in this set of five
     let furnTimer = 0;
     let hasCarvedOnce = false;
 
@@ -195,19 +199,15 @@ export default {
       },
       onWin(x, y, z) {
         audio.winFanfare();
-        // Last level of a set of five: marble rain into the room (idea 6)
-        if ((levelIndex + 1) % 5 === 0) {
-          sim.startRain(RAIN_COUNT, MARBLE_COLORS);
-          audio.rainBurst();
-        }
         arFx.confetti(tmpPos.set(x, y + 0.06, z), 42);
       },
       onLevelComplete() {
         // Gems first (Kas 2026-12-07): the next level waits until every gem is in its lock.
         // No timeout (Kas: "all gems need to be collected in order to progress"); buried gems
         // twinkle harder while the game waits for them.
-        if (!gemSlots.allPlaced) { gemWait = true; props.setGemHint(true); return; }
-        loadLevel(levelIndex + 1);
+        // Then a jewel flies up to the crown; the fifth fills it and sets off the marble rain.
+        gemWait = true;
+        if (!gemSlots.allPlaced) props.setGemHint(true);
       },
     });
     sim.setLayout(layout);
@@ -230,13 +230,27 @@ export default {
     // Gem slots on the free wall beside the sand: pluck freed gems and put them in
     const gemSlots = createGemSlots({
       arGroup: free, world, freeEntity, layout, PW,
+      onHint(g) { audio.gemHint(g.type); },
       onPlaced(g, all) {
-        audio.gemSlot(all);
+        audio.gemSlot(all, g.type);
         arFx.burst(tmpPos.copy(g.slot.pos), {
           n: all ? 26 : 12, colors: [g.color, 0xffffff, 0xffe066], tex: 'star', speed: all ? 0.5 : 0.3, up: 0.4, grav: 0.3, life: 0.6, size: 0.014,
         });
       },
     });
+
+    // The gem crown: one jewel per finished level, five fill it and set off the marble rain
+    const crown = createCrown({ parent: group, layout, PW, PH });
+    crown.onLand = (i, full, at) => {
+      crownColors[i] = getLevel(levelIndex).gems?.[0]?.color ?? currentPalette.accent;
+      audio.crownJewel(full);
+      arFx.burst(tmpPos.copy(at), { n: full ? 30 : 12, colors: [crownColors[i], 0xffe066, 0xffffff], tex: 'star', speed: full ? 0.5 : 0.3, up: 0.5, grav: 0.3, life: 0.7, size: 0.014 });
+      if (full) {
+        sim.startRain(RAIN_COUNT, MARBLE_COLORS);
+        audio.rainBurst();
+        arFx.confetti(tmpPos.copy(at), 50);
+      }
+    };
 
     function loadLevel(idx) {
       levelIndex = Math.max(0, Math.floor(idx));
@@ -246,8 +260,11 @@ export default {
       sim.loadLevel(lvl);
       props.buildLevelProps(lvl, currentPalette);
       gemSlots.setLevel(lvl.gems || []);
-      gemWait = false; gemDoneT = -1;
+      gemWait = false; gemDoneT = -1; finishAt = Infinity;
       props.setGemHint(false);
+      gemSlots.setTutorial(levelIndex === 0);
+      if (levelIndex % 5 === 0) crownColors = [];
+      crown.setFilled(levelIndex % 5, crownColors);
       cave.setLevel(levelIndex, currentPalette.accent);
       props.updateHud(0, lvl.quota, levelIndex, LEVELS.length, currentPalette.accent);
       stuckT = 0;
@@ -539,6 +556,7 @@ export default {
         placeGems: () => gemSlots.placeAll(),
         cave: () => cave.state,
         rain: () => sim.startRain(RAIN_COUNT, MARBLE_COLORS),
+        crown: () => ({ filled: crown.filled, colors: crownColors.slice() }),
         caveGroup: cave.group,
       };
     }
@@ -652,12 +670,20 @@ export default {
         // 6. Update InstancedMesh marbles, sand crumbs, grounded shadows, & particles
         props.update(clampedDt, time);
         gemSlots.update(clampedDt, time);
-        if (gemWait) {
-          if (gemSlots.allPlaced) {
-            if (gemDoneT < 0) gemDoneT = 0;
-            gemDoneT += clampedDt;
-            if (gemDoneT >= GEM_DONE_PAUSE) loadLevel(levelIndex + 1);
+        crown.update(clampedDt, time);
+        if (gemWait && gemSlots.allPlaced) {
+          if (gemDoneT < 0) gemDoneT = 0;
+          const before = gemDoneT;
+          gemDoneT += clampedDt;
+          if (before < GEM_TO_CROWN && gemDoneT >= GEM_TO_CROWN) {
+            // the level's jewel: from the locks up to the crown, in the colour of its first gem
+            const sl = gemSlots.slots;
+            const from = sl.length ? sl[sl.length - 1].pos.clone() : tmpPos.set(0, layout.boardCenterY, 0.05).clone();
+            const lvl = getLevel(levelIndex);
+            const res = crown.addJewel(from, lvl.gems?.[0]?.color ?? currentPalette.accent);
+            finishAt = gemDoneT + res.t + (res.full ? RAIN_WAIT : AFTER_JEWEL);
           }
+          if (gemDoneT >= finishAt) loadLevel(levelIndex + 1);
         }
         cave.update(clampedDt, time);
         arFx.update(clampedDt);
@@ -686,6 +712,7 @@ export default {
         audio.dispose();
         gemSlots.dispose();
         cave.dispose();
+        crown.dispose();
         props.dispose();
         sandField.dispose();
         if (occludedEntity) { occludedEntity.dispose(); occludedEntity = null; }

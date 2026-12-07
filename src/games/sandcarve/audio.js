@@ -318,10 +318,46 @@ export function createSandAudio({ parent = null, listener = null } = {}) {
       });
     },
 
-    // Satisfying click when a gem drops into its slot (a little tune when every slot is full)
-    gemSlot(all = false) {
+    // Each kind of gem has its own voice (Kas 2026-12-07): heard when it locks in, and softly
+    // as the level 1 hint. diamond = high glass bell, ruby = warm low chord, emerald = wooden
+    // double knock, topaz = sparkly rising run.
+    gemVoice(type, vol = 1, at = 0) {
+      if (disposed) return;
+      const v = vol;
+      if (type === 'ruby') {
+        [523.25, 659.25, 783.99].forEach((f, k) => sfx.tone({ type: 'triangle', f, at: at + k * 0.03, a: 0.006, d: 0.55, peak: 0.06 * v }));
+      } else if (type === 'emerald') {
+        [783.99, 1046.5].forEach((f, k) => sfx.tone({ type: 'square', f, at: at + k * 0.11, a: 0.002, d: 0.09, peak: 0.035 * v }));
+        [783.99, 1046.5].forEach((f, k) => sfx.tone({ type: 'sine', f: f * 2, at: at + k * 0.11, a: 0.002, d: 0.18, peak: 0.04 * v }));
+      } else if (type === 'topaz') {
+        [1318.5, 1568, 2093, 2637].forEach((f, k) => sfx.tone({ type: 'sine', f, at: at + k * 0.045, a: 0.003, d: 0.25, peak: 0.05 * v }));
+      } else {
+        sfx.tone({ type: 'sine', f: 2093, at, a: 0.002, d: 0.7, peak: 0.07 * v });
+        sfx.tone({ type: 'sine', f: 3136, at: at + 0.05, a: 0.002, d: 0.6, peak: 0.045 * v });
+      }
+    },
+
+    // Satisfying click when a gem drops into its lock, then that gem's own voice
+    // (a little tune when every lock is full)
+    gemSlot(all = false, type = 'diamond') {
       sfx.tone({ type: 'triangle', f: 1046, f2: 1320, a: 0.002, d: 0.12, peak: 0.08 });
-      if (all) [0, 2, 4, 7].forEach((n, k) => sfx.tone({ type: 'sine', f: PENTA[n] * 2, at: 0.12 + k * 0.08, a: 0.004, d: 0.35, peak: 0.07 }));
+      sfx.noise({ type: 'highpass', f: 3000, a: 0.001, d: 0.03, peak: 0.05 });
+      this.gemVoice(type, 1, 0.06);
+      if (all) [0, 2, 4, 7].forEach((n, k) => sfx.tone({ type: 'sine', f: PENTA[n] * 2, at: 0.45 + k * 0.08, a: 0.004, d: 0.35, peak: 0.07 }));
+    },
+
+    // Level 1 hint: the waiting gem softly calls with its own voice
+    gemHint(type) {
+      this.gemVoice(type, 0.55);
+    },
+
+    // A jewel lands on the crown; a big shimmer when the crown is full
+    crownJewel(full = false) {
+      [4, 7, 9].forEach((n, k) => sfx.tone({ type: 'sine', f: PENTA[n] * 2, at: k * 0.05, a: 0.003, d: 0.4, peak: 0.06 }));
+      if (full) {
+        [0, 2, 4, 5, 7, 9].forEach((n, k) => sfx.tone({ type: 'triangle', f: PENTA[n] * 2, at: 0.25 + k * 0.06, a: 0.004, d: 0.5, peak: 0.07 }));
+        sfx.noise({ type: 'bandpass', f: 1200, f2: 4000, q: 1.2, a: 0.05, d: 1.1, peak: 0.05 });
+      }
     },
 
     // Rubbery boing off a bouncy pad

@@ -53,7 +53,11 @@ function stencilToCave(mat, on) {
   mat.needsUpdate = true;
 }
 
-export function createGemSlots({ arGroup, world = null, freeEntity = null, layout, PW, onPlaced = null }) {
+const HINT_AFTER = 3;     // level 1: seconds a gem waits untouched before the hint starts
+const HINT_EVERY = 4;     // ... and how often its voice calls
+const GUIDE_DOTS = 9;
+
+export function createGemSlots({ arGroup, world = null, freeEntity = null, layout, PW, onPlaced = null, onHint = null }) {
   const grabSystem = world?.getSystem?.(GrabSystem) ?? null;
   const root = new Group();
   arGroup.add(root);
@@ -68,6 +72,23 @@ export function createGemSlots({ arGroup, world = null, freeEntity = null, layou
 
   let slots = [];
   let gems = [];
+  let tutorial = false;
+
+  // Level 1 hint (Kas 2026-12-07): if the child doesn't know to fetch the gem, the gem and its
+  // lock both pulse bright, a trail of light dots flows from the gem to its lock, and the gem
+  // softly calls with its own sound every few seconds.
+  const dotGeo = new PlaneGeometry(0.03, 0.03);
+  const guide = Array.from({ length: GUIDE_DOTS }, () => {
+    const m = new Mesh(dotGeo, new MeshBasicMaterial({ map: textures().glow, color: 0xffffff, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
+    m.visible = false; m.renderOrder = 12; root.add(m);
+    return m;
+  });
+  const bez = (a, c, b, t, out) => out.set(
+    (1 - t) * (1 - t) * a.x + 2 * (1 - t) * t * c.x + t * t * b.x,
+    (1 - t) * (1 - t) * a.y + 2 * (1 - t) * t * c.y + t * t * b.y,
+    (1 - t) * (1 - t) * a.z + 2 * (1 - t) * t * c.z + t * t * b.z);
+  const hintA = new Vector3(), hintC = new Vector3();
+  let hintCd = 0;
 
   function clear() {
     for (const g of gems) dropGem(g);
@@ -298,9 +319,41 @@ export function createGemSlots({ arGroup, world = null, freeEntity = null, layou
       g.halo.scale.setScalar(big * (0.9 + 0.25 * glow));
       g.haloMat.opacity = Math.min(1, 0.35 + 0.4 * glow);
     }
+    updateHint(dt, time);
+  }
+
+  function updateHint(dt, time) {
+    // the first gem that is out but not yet in its lock, and has waited long enough
+    const g = tutorial ? gems.find(q => !q.slot && q.state !== 'sinking' && (q.state !== 'waiting' || q.t > HINT_AFTER)) : null;
+    const lock = g ? slots.find(s => !s.gem && s.type === g.type) : null;
+    if (!g || !lock) { for (const d of guide) d.visible = false; hintCd = 0; return; }
+    const beat = 0.5 + 0.5 * Math.sin(time * 5);
+    // gem and lock pulse together
+    g.mesh.material.emissiveIntensity = 1.2 + 0.8 * beat;
+    g.halo.scale.setScalar(1.2 + 0.6 * beat);
+    g.haloMat.opacity = 1;
+    lock.group.scale.setScalar(1.1 + 0.15 * beat);
+    lock.glowMat.opacity = 0.7 + 0.3 * beat;
+    lock.haloMat.opacity = 0.5 + 0.4 * beat;
+    lock.rimMat.emissiveIntensity = 1.2 + beat;
+    // a stream of light from just in front of the gem, out towards the player, into the lock
+    hintA.copy(g.mesh.position); hintA.z = Math.max(hintA.z, 0) + 0.03;
+    hintC.copy(hintA).lerp(lock.pos, 0.5); hintC.z += 0.12;
+    for (let i = 0; i < GUIDE_DOTS; i++) {
+      const d = guide[i];
+      const t = ((time * 0.45) + i / GUIDE_DOTS) % 1;
+      bez(hintA, hintC, lock.pos, t, d.position);
+      d.visible = true;
+      d.material.color.setHex(g.color);
+      d.material.opacity = Math.sin(t * Math.PI) * 0.95;
+      d.scale.setScalar(0.6 + 0.6 * Math.sin(t * Math.PI));
+    }
+    hintCd -= dt;
+    if (g.state === 'waiting' && hintCd <= 0) { hintCd = HINT_EVERY; onHint?.(g); }
   }
 
   return {
+    setTutorial(on) { tutorial = !!on; },
     setLevel,
     free,
     update,
@@ -316,6 +369,7 @@ export function createGemSlots({ arGroup, world = null, freeEntity = null, layou
       arGroup.remove(root);
       for (const k in geos) geos[k].dispose();
       proxyGeo.dispose(); proxyMat.dispose(); haloGeo.dispose(); gemHaloGeo.dispose();
+      dotGeo.dispose(); for (const d of guide) d.material.dispose();
     },
   };
 }

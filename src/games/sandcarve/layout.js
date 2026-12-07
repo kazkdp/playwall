@@ -98,3 +98,20 @@ export function slotPositions(layout, PW, count) {
   const x0 = -Math.max(0.19, boardW * 0.3);
   return Array.from({ length: count }, (_, i) => ({ x: x0 - i * SLOT_GAP, y }));
 }
+
+// ---- Crown (crown.js) ----
+// Where the crown goes: centred above the sand if the wall has room there, else on the free wall
+// left of the sand, else resting on the sand's top edge. Returns { x, y, scale } in wall-local metres. Pure, unit-tested.
+export const CROWN_W = 0.22, CROWN_H = 0.075;
+export function crownPosition(layout, PW, PH) {
+  const top = layout.boardCenterY + layout.boardH * 0.5;
+  const room = PH * 0.5 - top;
+  const scale = Math.min(1, (PW * 0.9) / CROWN_W);
+  if (room >= CROWN_H * scale + 0.02) return { x: 0, y: top + Math.min(room * 0.5, 0.01 + CROWN_H * scale * 0.5 + 0.03), scale, above: true };
+  // no room above: the free wall left of the sand, at its top (gem locks take the right side)
+  const side = PW * 0.5 - layout.boardW * 0.5;
+  const sideScale = Math.min(1, (side - 0.02) / CROWN_W);
+  if (sideScale >= 0.5) return { x: -(layout.boardW * 0.5 + side * 0.5), y: top - CROWN_H * sideScale * 0.5 - 0.02, scale: sideScale, side: true };
+  const s = Math.min(scale, 0.8);
+  return { x: 0, y: top - CROWN_H * s * 0.5 - 0.01, scale: s, above: false };
+}
