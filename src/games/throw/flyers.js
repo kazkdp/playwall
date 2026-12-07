@@ -462,34 +462,35 @@ export function createFlyers({
     return safe(out.set(x, y, z), 0.08, 0.25);
   }
 
-  // Regal overhead figure-eight & lazy banked glides for the 1.2m GLB Hero Dragon (1.55-2.30m altitude, 1.5-2.7m from player)
+  // Swirling room-depth choreography for the ~2.0m GLB Hero Dragon:
+  // sweeps wide across the room, dips to 1.25m eye-level passes, then climbs into big banked overhead turns!
   function makeGlbDragonOrbit() {
     const hp = head();
     const fy = floor();
     const ceilH = Math.max(2.35, room.yCeil - fy);
     const dir = Math.random() < 0.5 ? -1 : 1;
-    const minY = fy + 1.55;
-    const maxY = Math.min(fy + 2.30, fy + ceilH - 0.18);
-    const cy = (minY + Math.max(minY + 0.25, maxY)) * 0.5;
-    const ay = Math.max(0.12, (maxY - minY) * 0.5);
-    const cz = Math.max(1.55, Math.min(2.65, hp.z + 0.90));
+    const minY = fy + 1.25;
+    const maxY = Math.min(fy + 2.35, fy + ceilH - 0.16);
+    const cy = (minY + Math.max(minY + 0.45, maxY)) * 0.5;
+    const ay = Math.max(0.24, (maxY - minY) * 0.5);
+    const cz = Math.max(1.50, Math.min(2.70, hp.z + 0.85));
     return {
       cx: 0,
       cy,
-      ax: Math.min(room.xMax * 0.88, Math.max(1.45, PW * 0.75 + 0.55)),
+      ax: Math.min(room.xMax * 0.92, Math.max(1.65, PW * 0.82 + 0.72)),
       ay,
       cz,
-      az: 0.58,
-      w: 0.36 * dir,
+      az: Math.max(0.75, Math.min(1.25, room.zMax * 0.42)),
+      w: 0.46 * dir,
     };
   }
 
   function sampleGlbDragon(f, out) {
     const L = f.orbit, a = f.angle;
-    const x = L.cx + Math.sin(a) * L.ax;
-    const z = L.cz + Math.sin(a * 2.0 + 0.4) * L.az;
-    const y = L.cy + Math.sin(a * 1.0 + 0.2) * L.ay * 0.75 + Math.cos(a * 2.0) * L.ay * 0.25;
-    return safe(out.set(x, y, z), 0.10, 1.55);
+    const x = L.cx + Math.sin(a) * L.ax + Math.sin(a * 2.0 + 0.7) * 0.24;
+    const z = L.cz + Math.sin(a * 0.5 + 0.5) * L.az + Math.cos(a * 1.5) * 0.22;
+    const y = L.cy + Math.sin(a * 1.5 + 0.3) * L.ay * 0.78 + Math.cos(a * 0.75) * L.ay * 0.22;
+    return safe(out.set(x, y, z), 0.12, 1.25);
   }
 
   function makeFlockState(id, kind, startPos) {
@@ -667,10 +668,18 @@ export function createFlyers({
           zoneReveal: isGlbDragon ? [0, 0, 0, 0] : null,
           zoneHitPos: isGlbDragon ? [new Vector3(), new Vector3(), new Vector3(), new Vector3()] : null,
           zoneTint: isGlbDragon ? [0xffffff, 0xffffff, 0xffffff, 0xffffff] : null,
+          zoneRainbow: isGlbDragon ? [0, 0, 0, 0] : null,
           flapPhase: rand(0, Math.PI * 2),
           wakeAmount: 0,
           hitPulseT: 0,
           hitPulse: 0,
+          hitRollT: 0,
+          hitRollDone: 0,
+          turnRate: 0,
+          pitchRate: 0,
+          prevHeading: 0,
+          prevPitch: 0,
+          wingWakeT: 0,
           rollBank: 0,
         };
         if (isChainHero) {
@@ -825,6 +834,7 @@ export function createFlyers({
     f.sectionPainted[zone] = true;
     f.slot.sectionColors[zone] = color;
     f.zoneTint[zone] = color;
+    f.zoneRainbow[zone] = rainbow ? 1 : 0;
     f.zoneReveal[zone] = Math.max(f.zoneReveal[zone], 0.02);
     f.zoneHitPos[zone].copy(cascaded ? ZONE_FALLBACK_ORIGINS[zone] : localHit);
 
@@ -833,9 +843,22 @@ export function createFlyers({
       f.accentColor = accentColorFor(color);
       f.rainbow = rainbow;
     }
-    // 240 ms elastic swell + flutter burst
-    f.hitPulseT = 0.24;
+    // 420 ms elastic swell, 2.2x flutter burst & celebratory barrel-roll + droplet wake
+    f.hitPulseT = 0.42;
     f.hitPulse = 1.0;
+    f.hitRollT = 0.42;
+    f.hitRollDone = 0;
+    if (onReturnTrail) {
+      const origin = contactPos ?? f.pos;
+      for (let d = 0; d < 3; d++) {
+        _b.set(
+          origin.x + rand(-0.08, 0.08),
+          origin.y + rand(-0.06, 0.06),
+          origin.z + rand(-0.08, 0.08),
+        );
+        onReturnTrail(_b, f.vel, color, rainbow);
+      }
+    }
 
     f.sectionsHit = f.sectionPainted.filter(Boolean).length;
     const allDone = f.sectionsHit >= DRAGON_SECTIONS;
@@ -1094,7 +1117,7 @@ export function createFlyers({
       let renderScale = f.kind === 'dragon' ? f.scale * HERO_DRAGON_SCALE : f.scale;
 
       if (f.state === 'out') {
-        const dur = f.kind === 'dragon' ? 0.90 : (isHero(f.kind) ? 1.35 : 0.95);
+        const dur = f.kind === 'dragon' ? 1.00 : (isHero(f.kind) ? 1.35 : 0.95);
         const k = clamp01(f.t / dur);
         const e = k * k * (3 - 2 * k);
         if (f.kind === 'dragon') {
@@ -1102,7 +1125,7 @@ export function createFlyers({
           sampleGlbDragon(f, _a);
           f.pos.lerpVectors(f.from, _a, e);
           const unfurl = 1 - Math.pow(1 - k, 2.2);
-          renderScale = f.scale * HERO_DRAGON_SCALE * (0.18 + 0.82 * unfurl);
+          renderScale = f.scale * HERO_DRAGON_SCALE * (0.15 + 0.85 * unfurl);
         } else if (isHero(f.kind)) {
           f.angle += f.orbit.w * dt;
           sampleDragon(f, _a);
@@ -1299,7 +1322,7 @@ export function createFlyers({
         }
 
         if (f.kind === 'dragon') {
-          renderScale = f.scale * HERO_DRAGON_SCALE * (1 - 0.82 * clamp01((k - 0.45) / 0.55));
+          renderScale = f.scale * HERO_DRAGON_SCALE * (1 - 0.85 * clamp01((k - 0.45) / 0.55));
           if (k >= 1) {
             if (!f.uncoloredRecall) { f.slot.state = 'colored'; sketchbook.markDirty(); onReturnLand(f.slot); }
             else { f.slot.state = 'on_page'; sketchbook.markDirty(); }
@@ -1344,15 +1367,38 @@ export function createFlyers({
         } else if (f.vel.lengthSq() > 1e-4) {
           _b.copy(f.pos).add(f.vel);
           if (f.kind === 'dragon') {
+            const heading = Math.atan2(f.vel.x, f.vel.z);
+            const horiz = Math.hypot(f.vel.x, f.vel.z) + 1e-4;
+            const pitch = Math.atan2(f.vel.y, horiz);
+            let dHeading = heading - f.prevHeading;
+            if (dHeading > Math.PI) dHeading -= Math.PI * 2;
+            if (dHeading < -Math.PI) dHeading += Math.PI * 2;
+            const dPitch = pitch - f.prevPitch;
+            f.prevHeading = heading;
+            f.prevPitch = pitch;
+            const safeDt = Math.max(dt, 1e-4);
+            const rawTurn = Math.max(-1.6, Math.min(1.6, dHeading / safeDt));
+            const rawPitch = Math.max(-1.2, Math.min(1.2, dPitch / safeDt));
+            f.turnRate += (rawTurn - f.turnRate) * Math.min(1, dt * 8);
+            f.pitchRate += (rawPitch - f.pitchRate) * Math.min(1, dt * 8);
+
             _rotMat.lookAt(_b, f.pos, _up); // +Z nose points toward velocity!
             _q.setFromRotationMatrix(_rotMat);
             const targetBank = f.state === 'return' && !f.uncoloredRecall
-              ? Math.sin(clamp01(f.t / f.retDur) * Math.PI * 2) * 0.56 * f.retRollDir
-              : Math.max(-0.56, Math.min(0.56, -f.vel.x * 0.36));
+              ? Math.sin(clamp01(f.t / f.retDur) * Math.PI * 2) * 0.73 * f.retRollDir
+              : Math.max(-0.73, Math.min(0.73, -f.vel.x * 0.44 - f.turnRate * 0.35));
             f.rollBank += (targetBank - f.rollBank) * Math.min(1, dt * 5);
-            _q2.setFromAxisAngle(_c.set(0, 0, 1), f.rollBank);
+
+            // 420 ms celebratory barrel-roll on hit
+            let hitRoll = 0;
+            if (f.hitRollT > 0) {
+              f.hitRollT = Math.max(0, f.hitRollT - dt);
+              const rk = 1 - f.hitRollT / 0.42;
+              hitRoll = Math.sin(rk * Math.PI) * Math.PI * 0.65;
+            }
+            _q2.setFromAxisAngle(_c.set(0, 0, 1), f.rollBank + hitRoll);
             _q.multiply(_q2);
-            f.quat.slerp(_q, Math.min(1, dt * 7));
+            f.quat.slerp(_q, Math.min(1, dt * 8));
           } else {
             _rotMat.lookAt(f.pos, _b, _up);
             _q.setFromRotationMatrix(_rotMat);
@@ -1375,8 +1421,8 @@ export function createFlyers({
         }
         f.wakeAmount += (f.sectionsHit / 4 - f.wakeAmount) * Math.min(1, dt * 4);
         f.hitPulseT = Math.max(0, f.hitPulseT - dt);
-        f.hitPulse = f.hitPulseT > 0 ? Math.sin((f.hitPulseT / 0.24) * Math.PI) : 0;
-        const beatHz = (1.18 + 0.22 * f.wakeAmount + (f.state === 'hit' ? 0.30 : 0)) * (1 + f.hitPulse * 0.85);
+        f.hitPulse = f.hitPulseT > 0 ? Math.sin((f.hitPulseT / 0.42) * Math.PI) : 0;
+        const beatHz = (1.35 + 0.25 * f.wakeAmount + (f.state === 'hit' ? 0.35 : 0)) * (1 + f.hitPulse * 1.2);
         f.flapPhase += dt * Math.PI * 2 * beatHz;
 
         heroDragon.sync({
@@ -1388,13 +1434,34 @@ export function createFlyers({
           flapPhase: f.flapPhase,
           wakeAmount: f.wakeAmount,
           hitPulse: f.hitPulse,
+          turnRate: f.turnRate,
+          pitchRate: f.pitchRate,
           zoneReveal: f.zoneReveal,
           zoneHitPos: f.zoneHitPos,
           zoneTint: f.zoneTint,
+          zoneRainbow: f.zoneRainbow,
         });
         glbDragonSynced = true;
         if (renderScale > 0.01) {
-          renderer.pushShadow(f.pos.x, fy, f.pos.z, 0.43 * (renderScale / HERO_DRAGON_SCALE), f.pos.y - fy);
+          renderer.pushShadow(f.pos.x, fy, f.pos.z, 0.71 * (renderScale / HERO_DRAGON_SCALE), f.pos.y - fy);
+        }
+
+        // Wingtip & tail-tip floating motes once >= 1 zone is painted (peaking during victory swirl)
+        if (onReturnTrail && f.sectionsHit >= 1 && renderScale > 0.25) {
+          const interval = f.state === 'hit' ? 0.055 : Math.max(0.08, 0.22 - f.sectionsHit * 0.035);
+          f.wingWakeT += dt;
+          if (f.wingWakeT >= interval) {
+            f.wingWakeT = 0;
+            const wingColor = f.zoneTint[1] !== 0xffffff ? f.zoneTint[1] : f.paintColor;
+            const tailColor = f.zoneTint[3] !== 0xffffff ? f.zoneTint[3] : f.paintColor;
+            const wingRb = !!(f.zoneRainbow[1] || f.rainbow);
+            const tailRb = !!(f.zoneRainbow[3] || f.rainbow);
+            const side = Math.random() < 0.5 ? -1 : 1;
+            _a.set(side * 0.64 * renderScale, 0.05 * renderScale, -0.05 * renderScale).applyQuaternion(f.quat).add(f.pos);
+            onReturnTrail(_a, f.vel, wingColor, wingRb);
+            _a.set(0, 0.02 * renderScale, -0.66 * renderScale).applyQuaternion(f.quat).add(f.pos);
+            onReturnTrail(_a, f.vel, tailColor, tailRb);
+          }
         }
       } else if (isHero(f.kind)) {
         updateDragonChain(f, dt, time);
