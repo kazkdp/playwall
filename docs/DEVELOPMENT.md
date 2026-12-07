@@ -456,3 +456,6 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 ## 2026-12-07 — games fail to start after a deploy
 - Kas: picking repeats and nothing starts, random games; sometimes the wall does not come back. Not reproducible in IWER (hand models served locally, real pokes, pull ring).
 - Cause: a page from before a Pages deploy loads game chunks that the deploy deleted. Decision: keep 3 days of earlier builds' assets in each deploy (pages.yml, actions/cache) and reload a stale page on Enter (src/version.js, version.json). Never reload inside an XR session.
+
+## 2026-12-07 — Brick Breaker and Window Wipe retired
+- Kas asked to remove both games and their leftovers. Deleted `src/games/bricks/` and `src/games/wipe/`; README and PLAYWALL.md no longer list games by name. No test or core file referenced them. The aeroplane escapee stays in core art, unused for now. Save point `claude/backup-before-retire-bricks-wipe`.
