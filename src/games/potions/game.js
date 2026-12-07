@@ -1,11 +1,14 @@
-// Potion Pour — Bare-hand Quest 3 AR apothecary pouring game (IWSDK 1.2.0).
-// - Full-wall dark midnight-indigo apothecary cabinet backdrop (no occlusion portal).
-// - Tall heroic ~25 cm chunky apothecary test-tube flasks with true 3D plane-clipped
-//   meniscus, volumetric stacked slosh shader, and two-pass crystal Fresnel glass.
-// - Decoupled invisible IWSDK OneHandGrabbable proxy entities (PlayWall makeRing pattern),
-//   single-bottle lockout, smart intentional-release vs 200 ms flicker grace, hover glow,
-//   coordinate-space-exact smart lip assist + spout aiming, zero-allocation parabolic pour
-//   stream, pooled instanced sparkles/droplets, and reactive colored PointLight bounce.
+// Potion Pour v3 — Bare-hand Quest 3 AR apothecary pouring game (IWSDK 1.2.0).
+// - Wall-integrated backdrop mounted directly on PlayWall's PW x PH wall surface
+//   (unfolds & expands to any wall size) + unclipped 3D room shelf & bottles.
+// - Eye-height adaptive shelf placement via PlayWall's `head` pose + 360° etched
+//   graduation rings so fluid levels are 100% consistent and readable from any angle.
+// - True optical Beer-Lambert translucent water/elixir (strict 5-pass render order,
+//   stereo 3D parallax bubbles, matched-wave water meniscus, IWSDK HDR IBL PBR glass
+//   with zero transmission pass).
+// - Decoupled invisible IWSDK OneHandGrabbable tall capsule proxies, smart release
+//   grace, smart lip assist + spout aiming, zero-allocation pour stream, pooled
+//   instanced particles, reactive PointLight, and reliable cork-pop on every bottle.
 import {
   Group, Mesh, CapsuleGeometry, SphereGeometry, RingGeometry, InstancedMesh,
   MeshStandardMaterial, MeshBasicMaterial, Sprite, SpriteMaterial, PointLight,
@@ -19,13 +22,13 @@ import {
 } from './levels.js';
 import {
   BOTTLE_LOCAL_LIP_Y, BOTTLE_LIP_RADIUS, LIQUID_CENTER_Y, LIQUID_HALF_H, LIQUID_RADIUS,
-  createBottleGeometries, createLiquidMaterial, createMeniscusMaterial,
+  createBottleGeometries, createLiquidMaterials, createMeniscusMaterial,
   createGlassBackMaterial, createGlassFrontMaterial, createReusablePourStream,
 } from './liquid-shader.js';
 import { createPotionAudio } from './audio.js';
 import { createApothecaryShelf } from './shelf.js';
 
-const RELEASE_GRACE_TRACKING = 0.20; // 200 ms grace against Quest hand-tracking flicker
+const RELEASE_GRACE_TRACKING = 0.20;  // 200 ms grace against Quest hand-tracking flicker
 const RELEASE_GRACE_OPEN     = 0.065; // snappy 65 ms release on clean open-hand drop
 const ASSIST_RADIUS          = 0.165; // 16.5 cm smart lip assist zone
 const POUR_START_DEG         = 30;    // tilt >= 30 deg starts pouring
@@ -43,7 +46,8 @@ function createParticlePool(parent, maxCount = 110) {
   mesh.instanceMatrix.setUsage(DynamicDrawUsage);
   mesh.frustumCulled = false;
 
-  const data = new Float32Array(maxCount * 9); // x,y,z, vx,vy,vz, life, maxLife, size
+  const data = new Float32Array(maxCount * 9);
+  const gravs = new Float32Array(maxCount);
   const m = new Matrix4();
   const zero = new Matrix4().makeScale(0, 0, 0);
   const col = new Color();
@@ -72,7 +76,6 @@ function createParticlePool(parent, maxCount = 110) {
       data[o + 6] = life;
       data[o + 7] = life;
       data[o + 8] = size;
-      // Store gravity in an auxiliary array? Keep a separate Float32Array for grav!
       gravs[i] = grav;
       mesh.setColorAt(i, col.setHex(colorHex));
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
@@ -113,13 +116,13 @@ function createParticlePool(parent, maxCount = 110) {
     },
   };
 }
-const gravs = new Float32Array(110);
 
 export default {
-  create({ PW, PH, group, world }) {
-    // ---- Synced stageRoot entity in wall coordinates (unclipped room game) ----
+  create({ PW, PH, group, world, head = null }) {
+    // ---- Synced unclipped room stage (`stageRoot`) matching PlayWall's wall frame ----
     group.updateWorldMatrix(true, false);
     const toWorld = new Matrix4().copy(group.matrixWorld);
+    const toWall = toWorld.clone().invert();
     const stagePos = new Vector3();
     const stageQuat = new Quaternion();
     const stageScale = new Vector3();
@@ -140,21 +143,28 @@ export default {
       }
       if (!moved) return;
       toWorld.copy(group.matrixWorld);
+      toWall.copy(toWorld).invert();
       toWorld.decompose(stagePos, stageQuat, stageScale);
       stageRoot.position.copy(stagePos);
       stageRoot.quaternion.copy(stageQuat);
+    }
+
+    const _headTmp = new Vector3();
+    function getEyeY() {
+      if (!head) return 0.06;
+      head.getWorldPosition(_headTmp).applyMatrix4(toWall);
+      return Number.isFinite(_headTmp.y) ? _headTmp.y : 0.06;
     }
 
     const grabSystem = world.getSystem?.(GrabSystem) ?? null;
     const audio = createPotionAudio();
     const geos = createBottleGeometries();
 
-    // Tall generous capsule grab collider covering the full ~25 cm tall bottle
     const grabGeo = new CapsuleGeometry(0.064, 0.145, 8, 12);
     const grabMat = new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
     const haloGeo = new RingGeometry(0.025, 0.036, 28);
     const collarMat = new MeshStandardMaterial({ color: 0xd8a654, roughness: 0.30, metalness: 0.82 });
-    const corkMat = new MeshStandardMaterial({ color: 0xb97b42, roughness: 0.72, metalness: 0.06 });
+    const corkMat = new MeshStandardMaterial({ color: 0xc28346, roughness: 0.68, metalness: 0.06 });
 
     // Pooled instanced droplets & sparkles
     const pool = createParticlePool(stageRoot, 110);
@@ -172,7 +182,7 @@ export default {
       }
     }
 
-    // Dynamic reactive colored PointLight that bounces live elixir light onto the cabinet & glass
+    // Dynamic reactive colored PointLight bouncing live elixir light onto the cabinet & glass
     const potionLight = new PointLight(0x00e5ff, 0, 0.95, 2.0);
     stageRoot.add(potionLight);
 
@@ -181,7 +191,7 @@ export default {
     const streamMesh = new Mesh(stream.geo, stream.mat);
     streamMesh.visible = false;
     streamMesh.frustumCulled = false;
-    streamMesh.renderOrder = 3;
+    streamMesh.renderOrder = 6;
     stageRoot.add(streamMesh);
     let streamAlpha = 0;
 
@@ -199,10 +209,12 @@ export default {
     let spillAccum = 0;
     let lastAssistTarget = null;
     let timeTotal = 0;
+    let demoHold = false;
 
-    // ---- Grand Full-Wall Apothecary Cabinet Shelf & Buttons ----
+    // ---- Wall-integrated Apothecary Alcove (`group`) + 3D Shelf & Buttons (`stageRoot`) ----
     const shelf = createApothecaryShelf({
       world,
+      wallGroup: group,
       stageEntity,
       pw: PW,
       ph: PH,
@@ -225,7 +237,6 @@ export default {
     const _targetQuat = new Quaternion();
 
     function createBottle(index, slot, units) {
-      // Visible bottle root (decoupled from SDK grab proxy!)
       const root = new Group();
       root.position.set(slot.x, slot.y, slot.z);
       root.rotation.set(0, slot.yaw, 0);
@@ -235,37 +246,43 @@ export default {
       const visual = new Group();
       root.add(visual);
 
-      // 0. Back inner glass wall (renderOrder = 0, BackSide, depthWrite = false)
+      // Strict 5-pass optical glass + translucent water render order:
+      // 1. Outer glass back inner wall
       const glassBackMat = createGlassBackMaterial();
       const glassBackMesh = new Mesh(geos.glassGeo, glassBackMat);
-      glassBackMesh.renderOrder = 0;
+      glassBackMesh.renderOrder = 1;
       visual.add(glassBackMesh);
 
-      // 1a. Inner liquid column (renderOrder = 1, FrontSide, depthWrite = true)
-      const liqMat = createLiquidMaterial();
-      const liqMesh = new Mesh(geos.liquidGeo, liqMat);
-      liqMesh.renderOrder = 1;
-      visual.add(liqMesh);
+      // 2. Liquid back wall (Beer-Lambert optical depth + far stereo bubbles)
+      const liq = createLiquidMaterials();
+      const liqBackMesh = new Mesh(geos.liquidGeo, liq.backMat);
+      liqBackMesh.renderOrder = 2;
+      visual.add(liqBackMesh);
 
-      // 1b. True 3D plane-clipped Meniscus Disc (renderOrder = 1, depthWrite = true)
+      // 3. True 3D Meniscus water surface (matched wave sign, wet specular + capillary rim)
       const meniscusMat = createMeniscusMaterial();
       const meniscusMesh = new Mesh(geos.meniscusGeo, meniscusMat);
-      meniscusMesh.renderOrder = 1;
+      meniscusMesh.renderOrder = 3;
       meniscusMesh.visible = false;
       visual.add(meniscusMesh);
 
-      // 2. Front outer crystal glass (renderOrder = 2, FrontSide, depthWrite = false)
+      // 4. Liquid front wall (Beer-Lambert translucent jewel body + near stereo bubbles)
+      const liqFrontMesh = new Mesh(geos.liquidGeo, liq.frontMat);
+      liqFrontMesh.renderOrder = 4;
+      visual.add(liqFrontMesh);
+
+      // 5. Outer glass front wall (IWSDK HDR IBL PBR MeshPhysicalMaterial + 360° graduation rings)
       const glassFrontMat = createGlassFrontMaterial();
       const glassFrontMesh = new Mesh(geos.glassGeo, glassFrontMat);
-      glassFrontMesh.renderOrder = 2;
+      glassFrontMesh.renderOrder = 5;
       visual.add(glassFrontMesh);
 
-      // 3. Sculpted brass neck collar
+      // Sculpted brass neck collar
       const collar = new Mesh(geos.collarGeo, collarMat);
-      collar.position.set(0, 0.098, 0);
+      collar.position.set(0, 0.100, 0);
       visual.add(collar);
 
-      // 4. Subtle potion glow halo sprite behind the liquid belly (low alpha for crisp AR)
+      // Subtle potion glow halo sprite behind the tube
       const glowMat = new SpriteMaterial({
         map: textures().glow,
         color: 0x00e5ff,
@@ -277,10 +294,10 @@ export default {
       });
       const aura = new Sprite(glowMat);
       aura.scale.set(0.18, 0.24, 1);
-      aura.position.set(0, -0.01, -0.045);
+      aura.position.set(0, -0.01, -0.048);
       visual.add(aura);
 
-      // 5. Target lip glowing halo ring
+      // Target lip glowing halo ring
       const haloMat = new MeshBasicMaterial({
         color: 0xffffff,
         transparent: true,
@@ -293,13 +310,14 @@ export default {
       halo.position.set(0, BOTTLE_LOCAL_LIP_Y + 0.003, 0);
       visual.add(halo);
 
-      // 6. Chunky cork stopper + wax crest (shown on completion)
+      // Chunky beveled cork stopper (hidden until bottle completes 4 matching units)
       const cork = new Mesh(geos.corkGeo, corkMat);
       cork.position.set(0, BOTTLE_LOCAL_LIP_Y - 0.004, 0);
+      cork.scale.setScalar(0.01);
       cork.visible = false;
       visual.add(cork);
 
-      // Decoupled invisible SDK OneHandGrabbable proxy entity inside stageEntity
+      // Decoupled invisible IWSDK OneHandGrabbable tall capsule proxy
       const proxy = new Mesh(grabGeo, grabMat);
       proxy.position.set(slot.x, slot.y, slot.z);
       proxy.rotation.set(0, slot.yaw, 0);
@@ -315,7 +333,7 @@ export default {
         visual,
         proxy,
         proxyEntity,
-        liqMat,
+        liq,
         meniscusMat,
         meniscusMesh,
         glassBackMat,
@@ -327,18 +345,16 @@ export default {
         units: units.slice(),
         homePos,
         homeQuat,
-        state: 'shelf', // 'shelf' | 'held' | 'returning' | 'floating' | 'burst'
+        state: 'shelf',
         grabbable: true,
         hover: 0,
         targetGlow: 0,
-        // Slosh damped spring oscillator
         wobbleX: 0,
         wobbleZ: 0,
         wobbleVx: 0,
         wobbleVz: 0,
         prevPos: homePos.clone(),
         vel: new Vector3(),
-        // Visual micro-animations
         bounceY: 0,
         bounceVel: 0,
         ripple: 0,
@@ -355,8 +371,8 @@ export default {
 
     function syncBottleColors(b, overrideUnits = null) {
       const u = overrideUnits ?? b.units;
-      const cols = b.liqMat.uniforms.uColors.value;
-      const diffs = b.liqMat.uniforms.uColorDiffs.value;
+      const cols = b.liq.uniforms.uColors.value;
+      const diffs = b.liq.uniforms.uColorDiffs.value;
       for (let i = 0; i < CAPACITY; i++) {
         const cIdx = i < u.length ? u[i] : (u.length > 0 ? u[u.length - 1] : 0);
         cols[i].setHex(POTION_COLORS[cIdx % POTION_COLORS.length].hex);
@@ -365,15 +381,16 @@ export default {
         diffs[i] = (i + 1 < u.length && u[i] !== u[i + 1]) ? 1.0 : 0.0;
       }
 
+      const gU = b.glassFrontMat.userData.glassUniforms;
       if (u.length > 0) {
         const topHex = POTION_COLORS[u[u.length - 1] % POTION_COLORS.length].hex;
         b.meniscusMat.uniforms.uTopColor.value.setHex(topHex);
         b.glassBackMat.uniforms.uTint.value.setHex(topHex);
-        b.glassFrontMat.uniforms.uTint.value.setHex(topHex);
+        gU.uTint.value.setHex(topHex);
         b.glowMat.color.setHex(topHex);
       } else {
-        b.glassBackMat.uniforms.uTint.value.setHex(0x88ccff);
-        b.glassFrontMat.uniforms.uTint.value.setHex(0x88ccff);
+        b.glassBackMat.uniforms.uTint.value.setHex(0x99dcff);
+        gU.uTint.value.setHex(0x99dcff);
       }
     }
 
@@ -403,7 +420,8 @@ export default {
         if (b.proxyEntity.hasComponent(Grabbed)) grabSystem?.forceRelease(b.proxyEntity);
         b.proxyEntity.dispose({ disposeResources: false });
         stageRoot.remove(b.root);
-        b.liqMat.dispose();
+        b.liq.backMat.dispose();
+        b.liq.frontMat.dispose();
         b.meniscusMat.dispose();
         b.glassBackMat.dispose();
         b.glassFrontMat.dispose();
@@ -421,9 +439,10 @@ export default {
       toastDone = false;
       popDone = false;
       undoStack = [];
+      demoHold = false;
 
       const data = generateLevel(lv);
-      const slots = shelf.setLayout(data.bottles.length, PW, PH);
+      const slots = shelf.setLayout(data.bottles.length, PW, PH, getEyeY());
       shelf.setLevel(lv);
       bottles = data.bottles.map((units, i) => createBottle(i, slots[i], units));
     }
@@ -441,7 +460,16 @@ export default {
       );
     }
 
+    function animateCorkPop(b, dt) {
+      if (!b.cork.visible) return;
+      b.corkPop = Math.min(1, b.corkPop + dt * 4.5);
+      const cs = easeOutBack(b.corkPop);
+      b.cork.scale.setScalar(Math.max(0.01, cs));
+      b.cork.position.y = BOTTLE_LOCAL_LIP_Y - 0.004 + (1 - cs) * 0.042;
+    }
+
     function completeBottle(b) {
+      if (b.state === 'floating' || b.state === 'burst') return;
       if (b === heldBottle) {
         heldBottle = null;
         releaseGrace = 0;
@@ -455,12 +483,13 @@ export default {
       b.proxy.position.set(0, -100, 0);
       b.state = 'floating';
       b.cork.visible = true;
+      b.cork.scale.setScalar(0.01);
       b.corkPop = 0;
       assignFloatSpot(b);
 
       const colorIdx = b.units[0] ?? 0;
       const hex = POTION_COLORS[colorIdx % POTION_COLORS.length].hex;
-      burstSparkles(b.root.position.clone().add(new Vector3(0, 0.10, 0)), hex, 26, 0.48);
+      burstSparkles(b.root.position.clone().add(new Vector3(0, 0.11, 0)), hex, 26, 0.48);
       audio.corkAndChord(colorIdx);
     }
 
@@ -473,6 +502,8 @@ export default {
 
       if (dst.state === 'floating') {
         dst.cork.visible = false;
+        dst.cork.scale.setScalar(0.01);
+        dst.corkPop = 0;
         dst.state = 'returning';
         setGrabbable(dst, heldBottle === null);
       }
@@ -484,12 +515,8 @@ export default {
       dst.bounceVel = 0.08;
     }
 
-    // Exact lowest point on the circular flared lip rim in stageRoot space.
     function getLipPos(b, out = new Vector3()) {
       const s = b.scale;
-      // Local up axis in stage space
-      _v1.set(0, 1, 0).applyQuaternion(b.root.quaternion);
-      // Downward gravity vector projected onto the bottle's local XZ lip plane
       _q1.copy(b.root.quaternion).invert();
       _lipDir.set(0, -1, 0).applyQuaternion(_q1);
       _lipDir.y = 0;
@@ -511,16 +538,15 @@ export default {
       b.vel.copy(_v1);
       b.prevPos.copy(b.root.position);
 
-      // Subtle slosh swoosh when shaken fast
       const speed = b.vel.length();
       if (b.state === 'held' && speed > 0.72 && b.units.length > 0) {
         audio.slosh(clamp01((speed - 0.72) / 1.5), timeTotal);
       }
 
       // Damped spring oscillator
-      const stiffness = 34.0;
-      const damping = 4.8;
-      const gain = 0.036;
+      const stiffness = 32.0;
+      const damping = 4.4;
+      const gain = 0.038;
       const ax = Math.max(-12, Math.min(12, _v2.x));
       const az = Math.max(-12, Math.min(12, _v2.z));
 
@@ -529,7 +555,7 @@ export default {
       b.wobbleX = Math.max(-0.55, Math.min(0.55, b.wobbleX + b.wobbleVx * dt));
       b.wobbleZ = Math.max(-0.55, Math.min(0.55, b.wobbleZ + b.wobbleVz * dt));
 
-      // Gravity + slosh-tilted axis transformed cleanly into bottle local space
+      // Gravity + slosh-tilted axis in bottle local space
       _tiltUp.set(b.wobbleX, 1.0, b.wobbleZ).normalize();
       _q1.copy(b.root.quaternion).invert();
       _tiltUp.applyQuaternion(_q1).normalize();
@@ -538,17 +564,18 @@ export default {
       const spanHalf = Math.abs(_tiltUp.y) * LIQUID_HALF_H + Math.hypot(_tiltUp.x, _tiltUp.z) * LIQUID_RADIUS * 0.92;
       const hMin = -spanHalf;
       const hMax =  spanHalf;
-      const hCut = hMin + fill * (hMax - hMin);
+      // Keep hCut safely inside cavity range so the top meniscus NEVER clips out!
+      const hCut = Math.max(hMin + 0.002, Math.min(hMax - 0.0005, hMin + fill * (hMax - hMin)));
       const sloshMag = Math.hypot(b.wobbleX, b.wobbleZ) + Math.hypot(b.wobbleVx, b.wobbleVz) * 0.12;
-      const waveAmp = 0.0008 + Math.min(0.005, sloshMag * 0.0065);
+      const waveAmp = 0.0007 + Math.min(0.0048, sloshMag * 0.0062);
 
       if (b.ripple > 0) {
         b.ripple = Math.min(1, b.ripple + dt * 2.1);
         if (b.ripple >= 1) b.ripple = 0;
       }
 
-      // Update outer liquid column uniforms
-      const u = b.liqMat.uniforms;
+      // Shared liquid uniforms update BOTH BackSide & FrontSide liquid passes!
+      const u = b.liq.uniforms;
       u.uLocalUp.value.copy(_tiltUp);
       u.uHMin.value = hMin;
       u.uHMax.value = hMax;
@@ -557,7 +584,7 @@ export default {
       u.uWaveAmp.value = waveAmp;
       u.uRipple.value = b.ripple;
 
-      // Update true 3D plane-clipped Meniscus Disc position, orientation & matrix
+      // Update true 3D Meniscus Disc (welded with identical wave sign!)
       b.meniscusMesh.visible = fill > 0.005;
       if (b.meniscusMesh.visible) {
         b.meniscusMesh.position.set(
@@ -573,14 +600,16 @@ export default {
         b.meniscusMat.uniforms.uRipple.value = b.ripple;
       }
 
-      // Glass & subtle aura glow uniforms
+      // Glass PBR + aura glow uniforms
       b.glassBackMat.uniforms.uFill.value = fill;
-      b.glassFrontMat.uniforms.uHover.value = b.hover;
-      b.glassFrontMat.uniforms.uTargetGlow.value = b.targetGlow;
+      const gU = b.glassFrontMat.userData.glassUniforms;
+      gU.uHover.value = b.hover;
+      gU.uTargetGlow.value = b.targetGlow;
+      gU.uFill.value = fill;
+
       const targetAura = fill > 0.02 ? (0.14 + 0.12 * fill + 0.10 * b.hover + 0.14 * b.targetGlow) : 0;
       b.glowMat.opacity += (targetAura - b.glowMat.opacity) * Math.min(1, dt * 10);
 
-      // Micro-bounce & hover lift along visual local Y
       b.bounceVel += (-180 * b.bounceY - 14 * b.bounceVel) * dt;
       b.bounceY += b.bounceVel * dt;
       const hoverLift = b.state === 'shelf' ? b.hover * 0.007 : 0;
@@ -614,7 +643,6 @@ export default {
       if (active) {
         if (dst.ripple === 0) dst.ripple = 0.01;
         dst.bounceVel = Math.min(dst.bounceVel, -0.022);
-        // Splashing droplets on meniscus impact (zero allocation)
         if (Math.random() < dt * 20) {
           pool.spawn(
             pEnd,
@@ -649,14 +677,16 @@ export default {
       activePour = null;
       audio.updatePour(false, 0);
 
-      if (isBottleComplete(dst.units)) {
-        completeBottle(dst);
+      // Guarantee ANY bottle that reached 4 matching units gets its cork & floats off!
+      for (const b of bottles) {
+        if (b.state !== 'floating' && b.state !== 'burst' && isBottleComplete(b.units)) {
+          completeBottle(b);
+        }
       }
     }
 
     // Load Level 1 immediately
     loadLevel(1);
-    let demoHold = false;
 
     if (import.meta.env.DEV) {
       window.__potions = {
@@ -666,11 +696,17 @@ export default {
             phase,
             held: heldBottle?.index ?? null,
             pouring: !!activePour,
-            bottles: bottles.map(b => ({ index: b.index, state: b.state, units: b.units.slice(), pos: b.root.position.toArray() })),
+            bottles: bottles.map(b => ({
+              index: b.index,
+              state: b.state,
+              units: b.units.slice(),
+              corkVisible: b.cork.visible,
+              corkScale: +b.cork.scale.x.toFixed(2),
+              pos: b.root.position.toArray(),
+            })),
           };
         },
         loadLevel,
-        // Dev helper to simulate holding & tilting bottle `srcIdx` over `dstIdx` to test meniscus & pour stream in IWER
         demoPour(srcIdx = 0, dstIdx = 2, tiltDeg = 46) {
           const src = bottles[srcIdx], dst = bottles[dstIdx];
           if (!src || !dst) return false;
@@ -688,6 +724,19 @@ export default {
           if (activePour) finishActivePour(true);
           if (heldBottle) { heldBottle.state = 'returning'; heldBottle = null; }
         },
+        // Dev helper: solve Level 1 cleanly to verify ALL completed bottles get their corks!
+        demoSolve() {
+          if (bottles.length < 3) return false;
+          bottles[0].units = [0, 0, 0, 0];
+          bottles[1].units = [1, 1, 1, 1];
+          bottles[2].units = [];
+          syncBottleColors(bottles[0]);
+          syncBottleColors(bottles[1]);
+          syncBottleColors(bottles[2]);
+          completeBottle(bottles[0]);
+          completeBottle(bottles[1]);
+          return true;
+        },
       };
     }
 
@@ -699,7 +748,7 @@ export default {
         shelf.update(dt, t, touches);
         pool.update(dt);
 
-        // ---- Celebratory Toast & Level Advance ----
+        // ---- Celebratory Toast & Level Advance (ALL corks animate cleanly!) ----
         if (phase === 'celebrating') {
           celebT += dt;
           potionLight.intensity += (0 - potionLight.intensity) * Math.min(1, dt * 6);
@@ -707,9 +756,18 @@ export default {
           const centerZ = 0.44;
           const centerY = 0.05;
 
-          if (celebT < 1.75) {
-            const gather = clamp01(celebT / 0.85);
-            const clinkBump = celebT > 0.92 ? Math.sin(Math.min(1, (celebT - 0.92) / 0.35) * Math.PI) * 0.038 : 0;
+          // Always finish cork-pop animation on EVERY floating bottle (fixes missing last-bottle cork!)
+          for (const b of floaters) {
+            if (b.state === 'floating') animateCorkPop(b, dt);
+          }
+
+          if (celebT < 0.50) {
+            // Brief beat so the final bottle's cork pops cleanly before gathering to toast
+            for (const b of floaters) updateBottleSlosh(b, dt);
+          } else if (celebT < 2.15) {
+            const gT = celebT - 0.50;
+            const gather = clamp01(gT / 0.85);
+            const clinkBump = gT > 0.90 ? Math.sin(Math.min(1, (gT - 0.90) / 0.35) * Math.PI) * 0.038 : 0;
             floaters.forEach((b, idx) => {
               const ang = (idx / Math.max(1, floaters.length)) * Math.PI * 2;
               const rad = Math.max(0.055, 0.14 * (1 - gather * 0.45) - clinkBump);
@@ -720,7 +778,7 @@ export default {
               b.root.quaternion.slerp(_q2.identity(), Math.min(1, dt * 6));
               updateBottleSlosh(b, dt);
             });
-            if (!toastDone && celebT >= 1.02) {
+            if (!toastDone && gT >= 1.00) {
               toastDone = true;
               audio.toastClink();
               burstSparkles(new Vector3(0, centerY + 0.08, centerZ), 0xffd166, 32, 0.55);
@@ -734,7 +792,7 @@ export default {
               burstSparkles(b.root.position.clone(), hex, 26, 0.52);
               audio.bubblePop(0.9 + idx * 0.12);
             });
-          } else if (celebT >= 2.4) {
+          } else if (celebT >= 2.85) {
             loadLevel(currentLevel + 1);
           }
           return;
@@ -758,7 +816,6 @@ export default {
           if (demoHold || heldBottle.proxyEntity.hasComponent(Grabbed)) {
             releaseGrace = 0;
           } else {
-            // Check if a tracked bare hand intentionally opened cleanly vs tracking dropout
             let cleanOpenRelease = false;
             for (const h of hands) {
               if (h.hand && h.shape && h.shape.curl < 0.28 && !h.active) {
@@ -813,14 +870,10 @@ export default {
           const rawPos = src.proxy.position;
           const rawQuat = src.proxy.quaternion;
 
-          // Compute raw tilt angle from proxy quaternion
           const localUpWorld = _v1.set(0, 1, 0).applyQuaternion(rawQuat);
           const tiltDeg = Math.acos(Math.max(-1, Math.min(1, localUpWorld.y))) * (180 / Math.PI);
-
-          // Estimate raw lip position in stageRoot space
           const rawLip = _v2.set(0, BOTTLE_LOCAL_LIP_Y * src.scale, 0).applyQuaternion(rawQuat).add(rawPos);
 
-          // Find closest valid shelved receiving bottle within ASSIST_RADIUS (16.5 cm)
           let assistTarget = null;
           let bestDist = ASSIST_RADIUS;
           if (src.units.length > 0) {
@@ -836,7 +889,6 @@ export default {
             }
           }
 
-          // Smoothly track proxy pose + coordinate-space-EXACT smart lip assist in stageRoot space!
           _targetPos.copy(rawPos);
           _targetQuat.copy(rawQuat);
 
@@ -851,14 +903,12 @@ export default {
             assistTarget.haloMat.opacity += (0.92 - assistTarget.haloMat.opacity) * Math.min(1, dt * 15);
             shelf.setSlotState(assistTarget.index, { colorHex: topHex, highlight: 1.0, occupied: true });
 
-            // Gently magnetize position so held lip hovers cleanly beside the target rim
             const dstLip = _v3.set(0, BOTTLE_LOCAL_LIP_Y * assistTarget.scale, 0).add(assistTarget.root.position);
             const sideSign = rawPos.x >= dstLip.x ? 1 : -1;
             const idealLipX = dstLip.x + sideSign * 0.045;
             const idealLipY = dstLip.y + 0.056;
             const idealLipZ = dstLip.z + 0.036;
 
-            // Current lip offset from bottle center in stageRoot space
             const lipOffset = _v2.sub(rawPos);
             _targetPos.set(
               rawPos.x + (idealLipX - (rawPos.x + lipOffset.x)) * 0.58,
@@ -866,7 +916,6 @@ export default {
               rawPos.z + (idealLipZ - (rawPos.z + lipOffset.z)) * 0.58
             );
 
-            // Soft spout-aim assist when tilted > 16 deg: gently guide lip toward receiving bottle
             if (tiltDeg > 16) {
               const aimAngle = Math.min(1.15, (tiltDeg * Math.PI) / 180);
               const desiredUp = new Vector3(-sideSign * Math.sin(aimAngle), Math.cos(aimAngle), 0).normalize();
@@ -874,7 +923,6 @@ export default {
               _targetQuat.slerp(_qAim, 0.32);
             }
 
-            // Dynamic reactive potion glow light at the pouring rim
             potionLight.color.setHex(topHex);
             potionLight.position.set(dstLip.x, dstLip.y + 0.05, dstLip.z + 0.09);
             wantLightIntensity = 1.15;
@@ -888,16 +936,13 @@ export default {
             }
           }
 
-          // Smooth follow (filters tiny Quest tracking micro-jitter while staying 1:1 responsive)
           const follow = 1 - Math.exp(-dt * 26);
           src.root.position.lerp(_targetPos, follow);
           src.root.quaternion.slerp(_targetQuat, follow);
 
-          // Effective tilt after assist
           const effUp = _v1.set(0, 1, 0).applyQuaternion(src.root.quaternion);
           const effTiltDeg = Math.acos(Math.max(-1, Math.min(1, effUp.y))) * (180 / Math.PI);
 
-          // Pouring state machine with jitter-proof tilt hysteresis
           if (!activePour && assistTarget && effTiltDeg >= POUR_START_DEG) {
             const colorIdx = src.units[src.units.length - 1];
             const run = topRunLength(src.units);
@@ -949,7 +994,6 @@ export default {
             }
           } else {
             audio.updatePour(false, 0);
-            // Playful open-air spill (> 65 deg away from any shelf target)
             if (!assistTarget && effTiltDeg >= SPILL_DEG && src.units.length > 0) {
               spillAccum += dt;
               if (spillAccum >= 0.07) {
@@ -980,7 +1024,7 @@ export default {
           updatePourStream(null, null, streamColor, false, dt);
         }
 
-        // ---- Update all bottles (return springs, proxy sync, floating AR bob + bubbles, slosh) ----
+        // ---- Update all bottles ----
         for (const b of bottles) {
           if (b.state === 'returning') {
             b.root.position.lerp(b.homePos, Math.min(1, dt * 12));
@@ -992,11 +1036,7 @@ export default {
               b.bounceVel = -0.09;
             }
           } else if (b.state === 'floating') {
-            b.corkPop = Math.min(1, b.corkPop + dt * 4.2);
-            const cs = easeOutBack(b.corkPop);
-            b.cork.scale.setScalar(Math.max(0.01, cs));
-            b.cork.position.y = BOTTLE_LOCAL_LIP_Y - 0.004 + (1 - cs) * 0.04;
-
+            animateCorkPop(b, dt);
             const bobY = Math.sin(t * 1.9 + b.floatIdx * 1.4) * 0.024;
             b.root.position.lerp(_v1.set(b.floatPos.x, b.floatPos.y + bobY, b.floatPos.z), Math.min(1, dt * 4.5));
             b.root.quaternion.slerp(_q2.setFromAxisAngle(UP, Math.sin(t * 0.7 + b.floatIdx) * 0.18), Math.min(1, dt * 4.5));
@@ -1016,7 +1056,6 @@ export default {
             }
           }
 
-          // Keep invisible SDK grab proxy parked on the bottle whenever not held
           if (b !== heldBottle && (b.state === 'shelf' || b.state === 'returning')) {
             b.proxy.position.copy(b.root.position);
             b.proxy.quaternion.copy(b.root.quaternion);
@@ -1027,6 +1066,11 @@ export default {
 
         // ---- Check level completion ----
         if (!activePour && isLevelSolved(bottles.map(b => b.units))) {
+          for (const b of bottles) {
+            if (b.state !== 'floating' && b.state !== 'burst' && isBottleComplete(b.units)) {
+              completeBottle(b);
+            }
+          }
           phase = 'celebrating';
           celebT = 0;
           toastDone = false;
