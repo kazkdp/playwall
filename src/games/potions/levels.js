@@ -202,3 +202,14 @@ export function generateLevel(level) {
   for (let e = 0; e < cfg.empty; e++) fallback.push([]);
   return { level, ...cfg, bottles: fallback };
 }
+
+// Mystery layers (Kas 2026-12-07: "much, much later"): from this level on,
+// every layer under the top one starts dark. A dark layer shows its colour when
+// it becomes the top layer, or when the child holds the bottle up to a lantern
+// (or right up to their eyes).
+export const MYSTERY_FROM = 20;
+
+export function mysteryMask(level, bottles) {
+  const on = Math.floor(level) >= MYSTERY_FROM;
+  return bottles.map(b => b.map((_, i) => on && i < b.length - 1));
+}

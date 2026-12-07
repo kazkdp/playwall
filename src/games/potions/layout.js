@@ -51,3 +51,43 @@ export function pourRate(tiltDeg) {
   const k = Math.max(0, Math.min(1, (tiltDeg - POUR_START_DEG) / 80));
   return 0.55 + k * k * 0.6 + k * 2.1; // units per second: 0.55 .. 3.25
 }
+
+// Where the pouring lip may be, relative to the receiving bottle's lip
+// (dx, dy, dz = source lip minus target lip, metres). Either close to it, or
+// anywhere in a column above it (pouring from high up). Returns a score
+// (higher = better match) or -1 when the target isn't in reach.
+export const NEAR_RADIUS = 0.165;  // the old lip-to-lip assist zone
+export const HIGH_FROM   = 0.09;   // above this the pour counts as "from high up"
+export const HIGH_MAX    = 0.50;   // highest lip that still lands in the bottle
+export function pourZone(dx, dy, dz, pouring = false) {
+  const d = Math.hypot(dx, dy, dz);
+  const horiz = Math.hypot(dx, dz);
+  const slack = pouring ? 1.6 : 1;           // a running pour holds on a bit longer
+  if (d < NEAR_RADIUS * slack) return 1 + (NEAR_RADIUS - Math.min(d, NEAR_RADIUS));
+  const col = 0.07 * slack;
+  if (dy >= 0.03 && dy <= HIGH_MAX * (pouring ? 1.15 : 1) && horiz < col) return 0.5 + (col - horiz);
+  return -1;
+}
+
+// 0..1 how "high" a pour is from the lip height above the target's lip.
+export function pourHeight01(dy) {
+  return Math.max(0, Math.min(1, (dy - HIGH_FROM) / (HIGH_MAX - HIGH_FROM)));
+}
+
+// Ledges are this deep (z) and stick out this far past the outer bottles (x).
+export const LEDGE_DEPTH = 0.13;
+export const LEDGE_PAD = 0.085;
+export const LEDGE_TOP = -0.118; // ledge top relative to a tier's bottle-centre y (bottle base)
+
+// Highest ledge top under the point, or null if nothing is below it.
+export function ledgeBelow(tiers, x, y, z) {
+  let best = null;
+  for (const t of tiers) {
+    const top = t.y + LEDGE_TOP;
+    if (top > y) continue;
+    if (x < t.xMin - LEDGE_PAD || x > t.xMax + LEDGE_PAD) continue;
+    if (Math.abs(z - t.z) > LEDGE_DEPTH * 0.5 + 0.02) continue;
+    if (best === null || top > best) best = top;
+  }
+  return best;
+}
