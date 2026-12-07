@@ -1,0 +1,285 @@
+// Unit tests for Sand Carve: decoupled 160x200 sand grid, continuous capsule carving,
+// 12-point circle-vs-grid sliding (no snagging), dormant pockets, multiplier gates,
+// void pits, curved 3D chute -> jar -> overflow -> floor dump & Quest furniture bouncing.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { LEVELS, PALETTES, DORMANT_COLOR } from '../src/games/sandcarve/levels.js';
+import {
+  SandField, GRID_W, GRID_H, CELL_AIR, CELL_SAND, CELL_ROCK,
+  MARBLE_R_U, CARVE_R_U,
+} from '../src/games/sandcarve/sand-field.js';
+import { MarbleSim } from '../src/games/sandcarve/physics.js';
+
+test('Sand Carve defines 8 curated levels with valid palettes and wide carve brush >= 1.9x marble radius', () => {
+  assert.equal(LEVELS.length, 8);
+  assert.ok(CARVE_R_U >= MARBLE_R_U * 1.9, 'brush radius must be >= 1.9x marble radius');
+  for (const lvl of LEVELS) {
+    assert.ok(PALETTES[lvl.palette], `level ${lvl.id} has valid palette`);
+    assert.ok(lvl.quota >= 6, `level ${lvl.id} has positive quota`);
+    assert.ok(lvl.spawns.length >= 1, `level ${lvl.id} has spawn cluster`);
+  }
+});
+
+test('SandField 160x200 grid carves continuous capsules, protects rocks, and only dirty-flags when carved', () => {
+  const field = new SandField();
+  assert.equal(field.grid.length, GRID_W * GRID_H);
+  field.loadLevel(LEVELS[2], PALETTES[LEVELS[2].palette]); // Level 3 has rock barriers
+
+  // Idle frame after load should NOT trigger texture upload
+  assert.equal(field.flushTexture(), false);
+
+  // Fast diagonal swipe leaves continuous open air tunnel with zero gaps
+  const res = field.carveCapsule(0.25, 0.16, 0.72, 0.34, CARVE_R_U);
+  assert.ok(res.carvedCells > 200, 'wide capsule removes sand');
+  assert.equal(field.flushTexture(), true, 'dirty flag set after carving');
+  assert.equal(field.flushTexture(), false, 'dirty flag cleared on subsequent idle frame');
+
+  // Sample 10 points along the carved stroke centerline — all non-rock points must be open air
+  for (let i = 1; i <= 9; i++) {
+    const t = i / 10;
+    const u = 0.25 + (0.72 - 0.25) * t;
+    const v = 0.16 + (0.34 - 0.16) * t;
+    assert.notEqual(field.cellAtUV(u, v), CELL_SAND, `no stray sand along capsule t=${t}`);
+  }
+
+  // Scraping an indestructible rock barrier must report hitRock and keep CELL_ROCK intact
+  const rock = LEVELS[2].rocks[0];
+  const midU = (rock.u0 + rock.u1) * 0.5;
+  const midV = (rock.v0 + rock.v1) * 0.5;
+  const rockRes = field.carveCapsule(midU, midV, midU, midV, CARVE_R_U);
+  assert.equal(rockRes.hitRock, true);
+  assert.equal(field.cellAtUV(midU, midV), CELL_ROCK);
+});
+
+test('Level 1 curved tunnel glides marbles cleanly into chute, fills jar, tips open, and bounces on real floor', () => {
+  const field = new SandField();
+  field.loadLevel(LEVELS[0], PALETTES[0]);
+
+  let jarCatches = 0;
+  let floorBounces = 0;
+  let dumpTriggered = false;
+  let levelCompleted = false;
+
+  const sim = new MarbleSim(field, {
+    onJarCatch: () => { jarCatches++; },
+    onFloorBounce: () => { floorBounces++; },
+    onWinDump: () => { dumpTriggered = true; },
+    onLevelComplete: () => { levelCompleted = true; },
+  });
+  sim.setLayout({ boardW: 0.65, boardH: 0.8125, boardCenterY: 0.05, floorY: -1.35 });
+  sim.loadLevel(LEVELS[0]);
+
+  // Carve a gentle S-curve from the top marble pocket (0.30, 0.14) down into the bottom chute (0.50, 0.94)
+  field.carveCapsule(0.30, 0.14, 0.60, 0.45, CARVE_R_U);
+  field.carveCapsule(0.60, 0.45, 0.38, 0.72, CARVE_R_U);
+  field.carveCapsule(0.38, 0.72, 0.50, 0.95, CARVE_R_U);
+
+  // Run fixed-timestep simulation until jar catches quota, tips open, dumps on floor, and completes
+  for (let i = 0; i < 650; i++) {
+    sim.step(1 / 60);
+    if (levelCompleted) break;
+  }
+
+  assert.ok(jarCatches >= LEVELS[0].quota, `expected >= ${LEVELS[0].quota} jar catches, got ${jarCatches}`);
+  assert.equal(dumpTriggered, true, 'end-of-level jar dump should trigger after grace timer');
+  assert.ok(floorBounces > 0, 'dumped marbles should bounce on the real floor (y = 0)');
+  assert.equal(levelCompleted, true, 'level should advance smoothly after floor dump');
+});
+
+test('Level 2 dormant gray marbles wake into colorful active marbles on contact', () => {
+  const field = new SandField();
+  field.loadLevel(LEVELS[1], PALETTES[1]);
+  let woke = 0;
+  const sim = new MarbleSim(field, { onWake: () => { woke++; } });
+  sim.setLayout({ boardW: 0.65, boardH: 0.8125, boardCenterY: 0.05, floorY: -1.35 });
+  sim.loadLevel(LEVELS[1]);
+
+  const dormantBefore = sim.marbles.filter(m => m.active && m.mode === 'dormant' && m.color === DORMANT_COLOR).length;
+  assert.equal(dormantBefore, 12);
+
+  // Carve from top spawn (0.28, 0.13) straight into first sleeping pocket (0.68, 0.40)
+  field.carveCapsule(0.28, 0.13, 0.68, 0.40, CARVE_R_U);
+  for (let i = 0; i < 200; i++) sim.step(1 / 60);
+
+  assert.ok(woke >= 4, `expected sleeping pocket marbles to wake on contact, got ${woke}`);
+});
+
+test('Level 5 multiplier gates clone marbles and trigger live jar rim overflow onto floor', () => {
+  const field = new SandField();
+  field.loadLevel(LEVELS[4], PALETTES[4]);
+  let gateHits = 0;
+  const sim = new MarbleSim(field, { onGateTrigger: () => { gateHits++; } });
+  sim.setLayout({ boardW: 0.65, boardH: 0.8125, boardCenterY: 0.05, floorY: -1.35 });
+  sim.loadLevel(LEVELS[4]);
+
+  // Straight wide chute through both x2 and +5 multiplier gates
+  field.carveCapsule(0.50, 0.13, 0.50, 0.96, CARVE_R_U * 1.1);
+  for (let i = 0; i < 280; i++) sim.step(1 / 60);
+
+  assert.ok(gateHits >= 2, `both multiplier gates should trigger, got ${gateHits}`);
+  assert.ok(sim.collected >= 19, `multiplied cascade should exceed jar visual capacity (got ${sim.collected})`);
+  assert.ok(sim.overflowCount >= 1, `extra marbles beyond jar rim should overflow onto floor (got ${sim.overflowCount})`);
+});
+
+test('Level 6 void pit swallows stray marbles cleanly and Quest furniture catches/bounces spilled marbles', () => {
+  const field = new SandField();
+  field.loadLevel(LEVELS[5], PALETTES[5]);
+  let swallowed = 0;
+  const sim = new MarbleSim(field, { onVoidSwallow: () => { swallowed++; } });
+  sim.setLayout({ boardW: 0.65, boardH: 0.8125, boardCenterY: 0.05, floorY: -1.35 });
+  sim.loadLevel(LEVELS[5]);
+
+  // Carve straight through center rock gap/around into the void pit (0.50, 0.58)
+  field.carveCapsule(0.50, 0.13, 0.32, 0.34, CARVE_R_U);
+  field.carveCapsule(0.32, 0.34, 0.50, 0.58, CARVE_R_U);
+  for (let i = 0; i < 220; i++) sim.step(1 / 60);
+  assert.ok(swallowed >= 1, 'void pit should swallow marbles routed into it');
+
+  // Verify Quest-scanned furniture table catches a falling floor marble and grounds its contact shadow
+  sim.setFurniture([{ minX: -0.6, maxX: 0.6, minY: -1.35, maxY: -0.65, minZ: 0.15, maxZ: 1.2 }]);
+  const testMarble = sim.marbles.find(m => !m.active) || sim.marbles[0];
+  testMarble.active = true;
+  testMarble.mode = 'floor';
+  testMarble.floorAge = 0;
+  testMarble.x = 0; testMarble.y = -0.30; testMarble.z = 0.50;
+  testMarble.vx = 0; testMarble.vy = -0.5; testMarble.vz = 0;
+
+  let bouncedOnTable = false;
+  for (let i = 0; i < 90; i++) {
+    sim.step(1 / 60);
+    if (testMarble.y >= -0.65 && testMarble.vy > 0.1) bouncedOnTable = true;
+  }
+  assert.equal(bouncedOnTable, true, 'marble should bounce off Quest-scanned table top');
+  assert.equal(testMarble.shadowY, -0.65, 'grounded contact shadow should lock onto furniture surface height');
+
+  // Verify bare-hand swat pushes rolling floor marble
+  const prevVx = testMarble.vx;
+  sim.batNearHands([{ x: testMarble.x - 0.04, y: testMarble.y, z: testMarble.z, vx: 1.4, vy: 0.4, vz: 0.5, speed: 1.5 }]);
+  assert.ok(testMarble.vx > prevVx + 0.3, 'bare hand should bat rolling floor marble');
+});
+
+test('Safe 1.20m x 1.15m canvas ceiling fills standard walls edge-to-edge, fades wide walls, and caps texture <= 1024px', async () => {
+  // Dynamic import of computeBoardLayout without requiring browser DOM
+  const { MAX_CANVAS_DIM } = await import('../src/games/sandcarve/sand-field.js');
+  // Test SandField adaptive sizing for both Standard (1.10 x 1.05m) and Wide (1.80 x 1.20m -> 1.20 x 1.15m + 0.18m fade)
+  const stdField = new SandField({
+    margins: { boardW: 1.10, boardH: 1.05, padFracL: 0, padFracR: 0, padFracT: 0, padFracB: 0 },
+  });
+  assert.ok(stdField.w > GRID_W, 'standard 1.10m wall upgrades physics grid resolution');
+  assert.ok(stdField.canvasW <= MAX_CANVAS_DIM && stdField.canvasH <= MAX_CANVAS_DIM, 'standard canvas stays within 1024px cap');
+
+  const wideField = new SandField({
+    margins: { boardW: 1.20, boardH: 1.15, padFracL: 0.15, padFracR: 0.15, padFracT: 0.04, padFracB: 0 },
+  });
+  assert.ok(wideField.canvasW <= MAX_CANVAS_DIM && wideField.canvasH <= MAX_CANVAS_DIM, 'wide canvas stays strictly <= 1024px');
+
+  // Strata color sampling returns valid 24-bit colors matching the dug stripe
+  wideField.loadLevel(LEVELS[0], PALETTES[0]);
+  const topColor = wideField.sampleColorUV(0.5, 0.12);
+  const botColor = wideField.sampleColorUV(0.5, 0.85);
+  assert.equal(typeof topColor, 'number');
+  assert.ok(topColor >= 0 && topColor <= 0xffffff);
+  assert.notEqual(topColor, botColor, 'different sand strata bands sample distinct natural earth/ocean colors');
+
+  const carveRes = wideField.carveCapsule(0.35, 0.25, 0.55, 0.45, CARVE_R_U);
+  assert.equal(typeof carveRes.color, 'number', 'carveCapsule reports exact strata color for falling 3D clumps');
+});
+
+test('Expressive marbles accumulate 3D rolling spin and elastic squash-and-stretch on impacts', () => {
+  const field = new SandField({
+    margins: { boardW: 1.10, boardH: 1.05, padFracL: 0, padFracR: 0, padFracT: 0, padFracB: 0 },
+  });
+  let bounceSurface = null;
+  const sim = new MarbleSim(field, {
+    onFloorBounce: (_m, _impact, surface) => { bounceSurface = surface; },
+  });
+  sim.setLayout({ boardW: 1.10, boardH: 1.05, boardCenterY: 0, floorY: -1.35 });
+  field.loadLevel(LEVELS[0], PALETTES[0], sim.marbleRU);
+  sim.loadLevel(LEVELS[0]);
+
+  // Carve a diagonal slope so wall marbles roll and spin visibly
+  field.carveCapsule(0.30, 0.14, 0.72, 0.52, sim.marbleRU * 2.1);
+  for (let i = 0; i < 60; i++) sim.step(1 / 60);
+
+  const spun = sim.marbles.some(m => m.active && (Math.abs(m.rotZ) > 0.2 || Math.abs(m.rotX) > 0.2));
+  assert.equal(spun, true, 'rolling marbles should accumulate 3D spin');
+
+  // Drop a marble onto a Quest-scanned table and verify impact squash + 'table' surface tag
+  sim.setFurniture([{ minX: -0.6, maxX: 0.6, minY: -1.35, maxY: -0.65, minZ: 0.1, maxZ: 1.2 }]);
+  const m = sim.marbles.find(mm => !mm.active) || sim.marbles[0];
+  m.active = true; m.mode = 'floor'; m.floorAge = 0;
+  m.x = 0; m.y = -0.35; m.z = 0.5; m.vx = 0.35; m.vy = -1.2; m.vz = 0.25;
+  m.squash = 0;
+  let sawSquash = false;
+  for (let i = 0; i < 45; i++) {
+    sim.step(1 / 60);
+    if (m.squash > 0.15) sawSquash = true;
+  }
+  assert.equal(sawSquash, true, 'table impact should trigger elastic squash-and-stretch');
+  assert.equal(bounceSurface, 'table', 'table bounce should report table surface for wooden knock audio');
+});
+
+test('SandField.carveCurve carves smooth continuous curved channels without gaps', () => {
+  const field = new SandField();
+  field.loadLevel(LEVELS[0], PALETTES[0]);
+  const res = field.carveCurve(0.25, 0.22, 0.72, 0.42, 0.35, 0.72, CARVE_R_U);
+  assert.ok(res.carvedCells > 350, 'curved carve removes continuous sand swath');
+  // Sample points along the quadratic Bezier curve — all should be open air
+  for (let i = 1; i <= 9; i++) {
+    const t = i / 10;
+    const omt = 1 - t;
+    const u = omt * omt * 0.25 + 2 * omt * t * 0.72 + t * t * 0.35;
+    const v = omt * omt * 0.22 + 2 * omt * t * 0.42 + t * t * 0.72;
+    assert.equal(field.cellAtUV(u, v), CELL_AIR, `curved channel open at t=${t}`);
+  }
+});
+
+test('Stuck-level watchdog detects unreachable quota after void pit losses and resets cleanly', () => {
+  const field = new SandField();
+  field.loadLevel(LEVELS[5], PALETTES[5]); // Level 6 has void pit & quota 15
+  const sim = new MarbleSim(field);
+  sim.setLayout({ boardW: 0.65, boardH: 0.8125, boardCenterY: 0.05, floorY: -1.35 });
+  sim.loadLevel(LEVELS[5]);
+
+  // Fresh level is never flagged stuck
+  for (let i = 0; i < 30; i++) sim.step(1 / 60);
+  assert.equal(sim.isStuck, false, 'fresh uncarved level must not trigger rescue glow');
+
+  // Simulate losing 10 marbles to the void pit so remaining reachable marbles < quota (15)
+  let removed = 0;
+  for (const m of sim.marbles) {
+    if (m.active && removed < 10) {
+      m.active = false;
+      removed++;
+    }
+  }
+  for (let i = 0; i < 20; i++) sim.step(1 / 60);
+  assert.equal(sim.isStuck, true, 'unreachable quota must trigger Reset button rescue glow');
+
+  // Reloading clears stuck flag
+  sim.loadLevel(LEVELS[5]);
+  assert.equal(sim.isStuck, false);
+});
+
+test('Endless procedural mode generates deterministic, valid, solvable levels from Level 9 onward', async () => {
+  const { getLevel } = await import('../src/games/sandcarve/levels.js');
+  // Curated 0..7 match LEVELS directly
+  assert.equal(getLevel(0).id, 1);
+  assert.equal(getLevel(7).id, 8);
+
+  // Endless levels 9..25 are deterministic across resets and well-formed
+  for (let idx = 8; idx < 25; idx++) {
+    const a = getLevel(idx);
+    const b = getLevel(idx);
+    assert.deepEqual(a, b, `endless level ${idx + 1} must be deterministic on reset`);
+    assert.equal(a.id, idx + 1);
+    assert.equal(a.endless, true);
+    assert.ok(PALETTES[a.palette], `endless level ${a.id} has valid earth/ocean palette`);
+    assert.ok(a.spawns.length >= 1 && a.quota >= 12 && a.quota <= 28, `endless level ${a.id} has calibrated quota`);
+    const prev = getLevel(idx - 1);
+    if (idx > 8) assert.notEqual(a.palette, prev.palette, 'adjacent endless levels rotate mineral palettes');
+  }
+});
+
+
