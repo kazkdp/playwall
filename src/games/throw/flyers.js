@@ -1059,7 +1059,7 @@ export function createFlyers({
           safe(f.pos);
         }
       } else if (f.state === 'hit') {
-        // Juicy hit-stop swell while patterned paint wave ignites!
+        // Beat 1 (0 -> 0.24s): Crisp contact pop & visible radial paint-wash wave across the origami folds!
         if (f.kind === 'dragon') {
           f.angle += f.orbit.w * dt * 1.25;
           sampleDragon(f, f.pos);
@@ -1071,32 +1071,44 @@ export function createFlyers({
             f.retDur = 2.0;
           }
         } else {
-          f.spread = Math.min(1, f.spread + dt * 2.8);
-          f.flash = Math.max(0, f.flash - dt * 5.0);
-          renderScale = f.scale * (1 + 0.36 * Math.sin(Math.PI * clamp01(f.t / 0.10)));
-          if (f.t >= 0.10) { f.state = 'knock'; f.t = 0; }
+          const k = clamp01(f.t / 0.24);
+          f.spread = Math.min(0.88, 0.05 + k * 0.83);
+          f.flash = Math.max(0, 1 - k * 1.6);
+          f.pos.addScaledVector(f.knockVel, dt * 0.22 * (1 - k * 0.5));
+          f.pos.y = Math.max(fy + 0.24, f.pos.y);
+          f.pos.z = Math.max(0.10, f.pos.z);
+          // Expressive paper-puff swell + rapid excited wing-flutter phase boost
+          f.phase += dt * 10;
+          renderScale = f.scale * (1 + 0.26 * Math.sin(Math.PI * k));
+          if (k >= 1) { f.state = 'knock'; f.t = 0; f.rollDone = 0; }
         }
       } else if (f.state === 'knock') {
-        // Playful acrobatic knockback tumble while colour & pattern wash over all folds!
-        f.spread = Math.min(1, f.spread + dt * 2.8);
-        f.flash = Math.max(0, f.flash - dt * 4.2);
-        f.pos.addScaledVector(f.knockVel, dt);
-        f.knockVel.multiplyScalar(Math.exp(-3.2 * dt));
-        f.pos.y = Math.max(fy + 0.28, f.pos.y);
+        // Beat 2 (0 -> 0.50s): Smooth recoil glide with one clean celebratory barrel-roll!
+        const k = clamp01(f.t / 0.50);
+        f.spread = Math.min(1.0, 0.88 + k * 0.24);
+        f.flash = Math.max(0, f.flash - dt * 4.5);
+        f.pos.addScaledVector(f.knockVel, dt * (1 - 0.55 * k));
+        f.knockVel.multiplyScalar(Math.exp(-2.6 * dt));
+        f.pos.y = Math.max(fy + 0.26, f.pos.y);
         f.pos.z = Math.max(0.10, f.pos.z);
-        _eul.set(f.knockSpin.x * dt, f.knockSpin.y * dt, f.knockSpin.z * dt);
+        // Smooth ease-in-out single barrel roll around local forward axis (readable & joyful!)
+        const rollEase = k * k * (3 - 2 * k);
+        const targetRoll = rollEase * Math.PI * 2 * f.retRollDir;
+        const dRoll = targetRoll - (f.rollDone ?? 0);
+        f.rollDone = targetRoll;
+        _eul.set(0, 0, dRoll);
         _q2.setFromEuler(_eul);
         f.quat.multiply(_q2);
-        if ((f.trailTimer += dt) > 0.035) {
+        if ((f.trailTimer += dt) > 0.032) {
           f.trailTimer = 0;
           onReturnTrail(f.pos, f.knockVel, f.paintColor, f.rainbow);
         }
-        if (f.t >= 0.46) {
+        if (k >= 1) {
           f.spread = 1.0;
           f.state = 'return';
           f.t = 0;
           f.retFrom.copy(f.pos);
-          // High, celebratory sweeping ribbon arc back to its sketchbook outline!
+          // High, celebratory sweeping ribbon arc back to its antique sketchbook outline!
           f.retMid.copy(f.pos).lerp(f.from, 0.46).add(_c.set(f.retRollDir * rand(0.22, 0.45), rand(0.24, 0.46), 0.34));
           f.retDur = rand(1.12, 1.44);
         }
