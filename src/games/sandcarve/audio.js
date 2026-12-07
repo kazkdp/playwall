@@ -205,6 +205,15 @@ export function createSandAudio({ parent = null, listener = null } = {}) {
       });
     },
 
+    // Marble rain: a rising sparkle run as the wall bursts open
+    rainBurst() {
+      if (disposed) return;
+      for (let i = 0; i < 8; i++) {
+        setTimeout(() => { if (!disposed) playMarimbaNote(MARIMBA_SCALE[Math.min(MARIMBA_SCALE.length - 1, i)] * 2, 0.07, 0.3); }, i * 70);
+      }
+      sfx.noise({ type: 'bandpass', f: 600, f2: 3200, q: 1.2, a: 0.05, d: 0.9, peak: 0.05 });
+    },
+
     // Sand landing on a heap on the floor: a soft, low patter (throttled)
     sandPatter() {
       if (disposed || patterCd > 0) return;
