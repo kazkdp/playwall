@@ -163,7 +163,7 @@ export const LEVELS = [
 ];
 
 // Simple extras (Kas 2026-12-07: "the main satisfaction for kids comes from clearing the sand";
-// keep the screen tidy). Gems are buried in the sand and pop out when dug free, which rewards
+// keep the screen tidy). Gems are buried in the sand and sink into the cave when dug free, which rewards
 // clearing more sand; most sit off the path. One bouncy pad or paint bar now and then, never
 // more than one extra object per level besides the gems.
 const PINK = 0xff7eb6;
@@ -190,6 +190,21 @@ const EXTRAS = {
   20: { gems: [{ u: 0.50, v: 0.42 }, { u: 0.12, v: 0.55 }] },
 };
 for (const lvl of LEVELS) Object.assign(lvl, EXTRAS[lvl.id] || {});
+
+// Four kinds of gem (Kas 2026-12-07), each with its own shape and colour and its own lock
+// shape in the wall. A level uses one or two of them; the two in one level always differ.
+export const GEM_TYPES = [
+  { id: 'diamond', color: 0x7cf7ff },
+  { id: 'ruby', color: 0xff4f6d },
+  { id: 'emerald', color: 0x3ee08a },
+  { id: 'topaz', color: 0xffcf3e },
+];
+for (const lvl of LEVELS) {
+  lvl.gems = lvl.gems.map((g, i) => {
+    const type = g.type ?? GEM_TYPES[(lvl.id - 1 + i * 2) % GEM_TYPES.length].id;
+    return { ...g, type, color: GEM_TYPES.find(t => t.id === type).color };
+  });
+}
 
 // Deterministic fast PRNG (Mulberry32) so endless levels stay identical on Reset
 function seededRng(seed) {

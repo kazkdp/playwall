@@ -24,9 +24,10 @@ import { createSandAudio } from './audio.js';
 import { computeBoardLayout } from './layout.js';
 import { createGemSlots } from './gem-slots.js';
 import { createCave } from './cave.js';
-import { createSpill } from './spill.js';
 
 const SAND_Z = 0.019;
+const GEM_IDLE = 10;       // seconds with no gem fetched before the next level comes anyway
+const GEM_DONE_PAUSE = 1.5; // last gem locked in -> next level
 const RAIN_COUNT = 40;     // marbles in the rain at the end of each set of five levels
 const CARVE_BAND_Z = 0.08;      // generous ±8 cm depth band
 const PROXIMITY_Z = 0.20;       // 20 cm cursor preview reach
@@ -91,6 +92,7 @@ export default {
     let currentPalette = PALETTES[0];
     let rockScrapeCd = 0;
     let stuckT = 0; // seconds the level has been impossible to finish
+    let gemWait = false, gemIdle = 0, gemDoneT = -1; // level done, waiting for gems to be locked in
     let furnTimer = 0;
     let hasCarvedOnce = false;
 
@@ -126,8 +128,7 @@ export default {
         const got = props.popGem(g.i);
         audio.gemChime();
         if (got) {
-          gemSlots.free(got.position, got.color);
-          cave.stir(got.position.x);
+          gemSlots.free(got.position, got.type, got.color);
           arFx.burst(tmpPos.copy(got.position).setZ(0.05), {
             n: 18, colors: [g.color ?? 0x7cf7ff, 0xffffff, 0xffe066], tex: 'star', speed: 0.45, up: 0.5, grav: 0.4, life: 0.7, size: 0.016,
           });
@@ -173,9 +174,6 @@ export default {
           });
         }
       },
-      onSandRoll() {
-        audio.sandSpray();
-      },
       onFloorBounce(m, impact, surface) {
         audio.floorBounce(impact, tmpPos.set(m.x, m.y, m.z), surface);
       },
@@ -198,7 +196,6 @@ export default {
       },
       onWin(x, y, z) {
         audio.winFanfare();
-        cave.cheer();
         // Last level of a set of five: marble rain into the room (idea 6)
         if ((levelIndex + 1) % 5 === 0) {
           sim.startRain(RAIN_COUNT, MARBLE_COLORS);
@@ -207,6 +204,9 @@ export default {
         arFx.confetti(tmpPos.set(x, y + 0.06, z), 42);
       },
       onLevelComplete() {
+        // Gems first (Kas 2026-12-07): the next level waits until every gem is in its lock.
+        // If nobody has fetched or placed a gem for GEM_IDLE seconds, move on anyway.
+        if (!gemSlots.allPlaced) { gemWait = true; gemIdle = 0; return; }
         loadLevel(levelIndex + 1);
       },
     });
@@ -227,14 +227,11 @@ export default {
     // The little cave behind the sand: seen through dug channels, lean in to look
     const cave = createCave({ parent: group, layout });
 
-    // Dug sand trickles off the wall and heaps up on the floor / furniture below
-    const spill = createSpill({ arGroup: free, sim, onLand: () => audio.sandPatter(), onSpray: () => audio.sandSpray() });
-    sim.mounds = spill.mounds;
-
     // Gem slots on the free wall beside the sand: pluck freed gems and put them in
     const gemSlots = createGemSlots({
       arGroup: free, world, freeEntity, layout, PW,
       onPlaced(g, all) {
+        gemIdle = 0;
         audio.gemSlot(all);
         arFx.burst(tmpPos.copy(g.slot.pos), {
           n: all ? 26 : 12, colors: [g.color, 0xffffff, 0xffe066], tex: 'star', speed: all ? 0.5 : 0.3, up: 0.4, grav: 0.3, life: 0.6, size: 0.014,
@@ -249,7 +246,8 @@ export default {
       sandField.loadLevel(lvl, currentPalette, sim.marbleRU);
       sim.loadLevel(lvl);
       props.buildLevelProps(lvl, currentPalette);
-      gemSlots.setLevel(lvl.gems?.length ?? 0);
+      gemSlots.setLevel(lvl.gems || []);
+      gemWait = false; gemIdle = 0; gemDoneT = -1;
       cave.setLevel(levelIndex, currentPalette.accent);
       props.updateHud(0, lvl.quota, levelIndex, LEVELS.length, currentPalette.accent);
       stuckT = 0;
@@ -411,7 +409,6 @@ export default {
         const crumbCount = Math.min(12, Math.max(2, Math.ceil(res.carvedCells / 6)));
         props.spawnCrumbs(wx, wy, crumbCount, clumpColor, currentPalette.dust, true);
         props.addRimCrumble(wx, wy, clumpColor);
-        spill.pour(wx, wy, Math.ceil(crumbCount * 0.5), clumpColor);
       }
       if (res.hitRock && rockScrapeCd <= 0) {
         rockScrapeCd = 0.14;
@@ -541,11 +538,8 @@ export default {
         gemSlots,
         placeGems: () => gemSlots.placeAll(),
         cave: () => cave.state,
-        stirCave: () => cave.stir(),
         rain: () => sim.startRain(RAIN_COUNT, MARBLE_COLORS),
         caveGroup: cave.group,
-        spill: () => spill.state,
-        piles: spill.piles,
       };
     }
 
@@ -658,8 +652,17 @@ export default {
         // 6. Update InstancedMesh marbles, sand crumbs, grounded shadows, & particles
         props.update(clampedDt, time);
         gemSlots.update(clampedDt, time);
+        if (gemWait) {
+          if (gemSlots.allPlaced) {
+            if (gemDoneT < 0) gemDoneT = 0;
+            gemDoneT += clampedDt;
+            if (gemDoneT >= GEM_DONE_PAUSE) loadLevel(levelIndex + 1);
+          } else {
+            gemIdle = gemSlots.anyHeld ? 0 : gemIdle + clampedDt;
+            if (gemIdle >= GEM_IDLE) loadLevel(levelIndex + 1);
+          }
+        }
         cave.update(clampedDt, time);
-        spill.update(clampedDt, batSlice);
         arFx.update(clampedDt);
 
         // Sync public inspectable state
@@ -670,6 +673,8 @@ export default {
         state.phase = sim.phase;
         state.gems = sim.gems.filter(g => g.found).length;
         state.gemsTotal = sim.gems.length;
+        state.gemsPlaced = gemSlots.slots.filter(sl => sl.gem && sl.gem.state === 'placed').length;
+        state.waitingForGems = gemWait;
         state.isStuck = sim.isStuck;
       },
 
@@ -684,8 +689,6 @@ export default {
         audio.dispose();
         gemSlots.dispose();
         cave.dispose();
-        spill.dispose();
-        sim.mounds = null;
         props.dispose();
         sandField.dispose();
         if (occludedEntity) { occludedEntity.dispose(); occludedEntity = null; }

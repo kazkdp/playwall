@@ -18,6 +18,7 @@ import {
   Object3D, Vector2, Vector3, Color,
 } from '@iwsdk/core';
 import { canvasTex } from '../kit.js';
+import { gemGeometry, GEM_SCALE } from './gem-slots.js';
 import { MAX_MARBLES, evalChutePoint } from './physics.js';
 import { EXIT_U_MIN, EXIT_U_MAX, createSandMicroMaps } from './sand-field.js';
 
@@ -603,18 +604,19 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
       const gx = (gem.u - 0.5) * boardW, gy = boardCenterY + (0.5 - gem.v) * boardH;
       const col = gem.color ?? 0x7cf7ff;
       const crystal = new Mesh(
-        new OctahedronGeometry(0.018, 0),
-        new MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.45, roughness: 0.12, metalness: 0.2 }),
+        gemGeometry(gem.type, 0.82),
+        new MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.45, roughness: 0.12, metalness: 0.2, flatShading: true }),
       );
       crystal.position.set(gx, gy, 0.011);
-      crystal.scale.set(1, 1.35, 0.3);
+      const gs = GEM_SCALE[gem.type] || [1, 1, 1];
+      crystal.scale.set(gs[0], gs[1], 0.3);
       levelProps.add(crystal);
       const twinkleMat = new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
       const twinkle = new Mesh(new RingGeometry(0.002, 0.009, 4), twinkleMat);
       twinkle.position.set(gx + 0.008, gy + 0.01, 0.022);
       twinkle.renderOrder = 9;
       levelProps.add(twinkle);
-      gemMeshes.push({ crystal, twinkle, twinkleMat, col, phase: gem.u * 13 + gem.v * 7 });
+      gemMeshes.push({ crystal, twinkle, twinkleMat, col, type: gem.type, phase: gem.u * 13 + gem.v * 7 });
     }
 
     // Swirling dark void hazard pits (Levels 6–8)
@@ -1112,13 +1114,13 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
     c.innerMat.opacity = digging ? 0.88 : (active ? 0.65 : 0.12 * proximity);
   }
 
-  // A gem was dug free: hide the buried one; gem-slots.js takes over with a gem you can pluck.
+  // A gem was dug free: hide the buried one; gem-slots.js takes over (it sinks into the cave).
   function popGem(index) {
     const gm = gemMeshes[index];
     if (!gm || !gm.crystal.visible) return null;
     gm.crystal.visible = false;
     gm.twinkle.visible = false;
-    return { position: gm.crystal.position.clone(), color: gm.col };
+    return { position: gm.crystal.position.clone(), color: gm.col, type: gm.type };
   }
 
   function setHintVisible(show) {
