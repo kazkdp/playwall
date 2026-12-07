@@ -1,14 +1,15 @@
 // Articulated 1,260-triangle Hero Origami Dragon loader & custom watercolour reveal shader.
 // Loaded on the main thread via Three.js GLTFLoader (required for embedded WebP BaseColor).
-// Renders in 1 draw call with 4 anatomical paint zones, GPU wing/tail/head flight motion,
-// warm cream-ivory cardstock + sumi-ink edge contrast when unpainted, and wet watercolour reveal.
+// Renders in 1 draw call with 4 anatomical paint zones, true shoulder-hinged wing flapping,
+// live spine-curvature bending, luminance-preserving player-colour watercolour recolouring,
+// and warm cream-ivory cardstock + sumi-ink edge contrast when unpainted.
 import {
   Mesh, MeshStandardMaterial, Vector3, Color, DoubleSide, SRGBColorSpace,
 } from '@iwsdk/core';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import heroDragonUrl from './assets/hero_dragon.glb?url';
 
-export const HERO_DRAGON_SCALE = 0.85;
+export const HERO_DRAGON_SCALE = 1.40;
 
 // 5 world-space hit spheres in local hero_dragon.glb coordinates (+Z nose, +Y horns, ±X wings)
 // Mapped to the 4 anatomical paint zones: 0=Head/Neck, 1=Left Wing, 2=Right Wing, 3=Torso/Tail
@@ -34,9 +35,12 @@ function makeHeroDragonMaterial(baseColorTex) {
     uFlapPhase: { value: 0 },
     uWakeAmount: { value: 0 },
     uHitPulse: { value: 0 },
+    uTurnRate: { value: 0 },
+    uPitchRate: { value: 0 },
     uZoneReveal: { value: [0, 0, 0, 0] },
     uZoneHitPos: { value: [new Vector3(), new Vector3(), new Vector3(), new Vector3()] },
     uZoneTint: { value: [new Color(0xffffff), new Color(0xffffff), new Color(0xffffff), new Color(0xffffff)] },
+    uZoneRainbow: { value: [0, 0, 0, 0] },
   };
 
   const mat = new MeshStandardMaterial({
@@ -47,22 +51,28 @@ function makeHeroDragonMaterial(baseColorTex) {
     roughness: 0.92,
     metalness: 0.0,
   });
-  mat.customProgramCacheKey = () => 'playwall-throw-hero-dragon-v1';
+  mat.customProgramCacheKey = () => 'playwall-throw-hero-dragon-v2';
 
   mat.onBeforeCompile = sh => {
     sh.uniforms.uTime = uniforms.uTime;
     sh.uniforms.uFlapPhase = uniforms.uFlapPhase;
     sh.uniforms.uWakeAmount = uniforms.uWakeAmount;
     sh.uniforms.uHitPulse = uniforms.uHitPulse;
+    sh.uniforms.uTurnRate = uniforms.uTurnRate;
+    sh.uniforms.uPitchRate = uniforms.uPitchRate;
     sh.uniforms.uZoneReveal = uniforms.uZoneReveal;
     sh.uniforms.uZoneHitPos = uniforms.uZoneHitPos;
     sh.uniforms.uZoneTint = uniforms.uZoneTint;
+    sh.uniforms.uZoneRainbow = uniforms.uZoneRainbow;
+    mat.userData.shader = sh;
 
     sh.vertexShader = `
 uniform float uTime;
 uniform float uFlapPhase;
 uniform float uWakeAmount;
 uniform float uHitPulse;
+uniform float uTurnRate;
+uniform float uPitchRate;
 varying vec3 vOrigPos;
 varying vec3 vLocalPos;
 ` + sh.vertexShader.replace(
@@ -70,41 +80,49 @@ varying vec3 vLocalPos;
       `#include <begin_vertex>
   vOrigPos = position;
   vec3 _p = transformed;
-  float _ampScale = mix(0.72, 1.0, uWakeAmount) * (1.0 + uHitPulse * 0.45);
 
-  // Wing flapping (abs(x) > 0.15) with tip lag & subtle inward pull so wings don't stretch
-  if (abs(_p.x) > 0.15) {
-    float _wingT = clamp((abs(_p.x) - 0.15) / 0.56, 0.0, 1.0);
-    float _wPhase = uFlapPhase - _wingT * 0.75 + _p.z * 0.45;
-    float _flap = sin(_wPhase) * pow(_wingT, 1.35) * 0.22 * _ampScale;
-    _p.y += _flap;
-    _p.x -= sign(_p.x) * (1.0 - cos(_flap * 1.1)) * _wingT * 0.14;
+  // 1. True angular shoulder-hinge wing flapping (abs(x) > 0.14)
+  if (abs(position.x) > 0.14) {
+    float _side = sign(position.x);
+    float _rx = abs(position.x) - 0.14;
+    float _ry = position.y;
+    float _wingT = clamp(_rx / 0.57, 0.0, 1.0);
+    float _maxAng = mix(0.65, 0.82, max(uHitPulse, uWakeAmount * 0.45));
+    float _wPhase = uFlapPhase - _wingT * 0.65 - position.z * 0.45;
+    float _ang = 0.12 + sin(_wPhase) * _maxAng;
+    float _c = cos(_ang), _s = sin(_ang);
+    _p.x = _side * (0.14 + _rx * _c - _ry * _s);
+    _p.y = _rx * _s + _ry * _c;
   }
 
-  // Pleated tail & spine quadratic undulation (z < 0.08)
-  if (_p.z < 0.08) {
-    float _tailT = clamp((0.08 - _p.z) / 0.78, 0.0, 1.0);
-    float _tWave = _tailT * _tailT;
-    _p.y += sin(uFlapPhase * 1.1 - _tailT * 2.4) * _tWave * 0.085 * _ampScale;
-    _p.x += cos(uFlapPhase * 0.65 - _tailT * 2.0) * _tWave * 0.045 * _ampScale;
+  // 2. Torso counter-bob powered by wing downstroke
+  _p.y -= 0.06 * sin(uFlapPhase);
+
+  // 3. Big pleated tail & spine whip behind z < 0.05 (+/-0.16m at tail tip)
+  if (position.z < 0.05) {
+    float _tailT = clamp((0.05 - position.z) / 0.75, 0.0, 1.0);
+    float _tw = _tailT * _tailT;
+    float _tAmp = mix(0.11, 0.16, max(uWakeAmount, uHitPulse));
+    _p.y += sin(uFlapPhase * 1.08 - _tailT * 2.6) * _tw * _tAmp;
+    _p.x += cos(uFlapPhase * 0.72 - _tailT * 2.2) * _tw * (_tAmp * 0.78);
   }
 
-  // Subtle head stabilization counter-bob (z > 0.24)
-  if (_p.z > 0.24) {
-    float _headT = clamp((_p.z - 0.24) / 0.46, 0.0, 1.0);
-    _p.y -= sin(uFlapPhase) * 0.018 * _headT * _ampScale;
-  }
+  // 4. Live turn-curvature spine bending (flexes into tight swirling arcs!)
+  _p.x += clamp(uTurnRate, -1.2, 1.2) * position.z * position.z * 0.55;
+  _p.y += clamp(uPitchRate, -0.8, 0.8) * position.z * position.z * 0.35;
 
-  // Elastic hit reaction swell (+7%)
+  // 5. Elastic hit reaction swell (+7%)
   _p *= (1.0 + uHitPulse * 0.07);
   transformed = _p;
   vLocalPos = _p;`
     );
 
     sh.fragmentShader = `
+uniform float uTime;
 uniform float uZoneReveal[4];
 uniform vec3 uZoneHitPos[4];
 uniform vec3 uZoneTint[4];
+uniform float uZoneRainbow[4];
 varying vec3 vOrigPos;
 varying vec3 vLocalPos;
 ` + sh.fragmentShader
@@ -128,14 +146,15 @@ varying vec3 vLocalPos;
   float _rev = 0.0;
   vec3 _hitP = vec3(0.0);
   vec3 _tint = vec3(1.0);
+  float _isRb = 0.0;
   if (vOrigPos.z > 0.16 && abs(vOrigPos.x) < 0.24) {
-    _rev = uZoneReveal[0]; _hitP = uZoneHitPos[0]; _tint = uZoneTint[0];
+    _rev = uZoneReveal[0]; _hitP = uZoneHitPos[0]; _tint = uZoneTint[0]; _isRb = uZoneRainbow[0];
   } else if (vOrigPos.x <= -0.16) {
-    _rev = uZoneReveal[1]; _hitP = uZoneHitPos[1]; _tint = uZoneTint[1];
+    _rev = uZoneReveal[1]; _hitP = uZoneHitPos[1]; _tint = uZoneTint[1]; _isRb = uZoneRainbow[1];
   } else if (vOrigPos.x >= 0.16) {
-    _rev = uZoneReveal[2]; _hitP = uZoneHitPos[2]; _tint = uZoneTint[2];
+    _rev = uZoneReveal[2]; _hitP = uZoneHitPos[2]; _tint = uZoneTint[2]; _isRb = uZoneRainbow[2];
   } else {
-    _rev = uZoneReveal[3]; _hitP = uZoneHitPos[3]; _tint = uZoneTint[3];
+    _rev = uZoneReveal[3]; _hitP = uZoneHitPos[3]; _tint = uZoneTint[3]; _isRb = uZoneRainbow[3];
   }
 
   float _mask = 0.0;
@@ -150,21 +169,32 @@ varying vec3 vLocalPos;
     _wetEdge = (1.0 - abs(_mask * 2.0 - 1.0)) * step(0.01, _mask) * step(_mask, 0.99) * (1.0 - smoothstep(0.90, 1.0, _rev));
   }
 
-  // Protect dark ink pixels (eye, darkest fold lines) from ball tinting
+  // Luminance-preserving 3-stop watercolour recolouring driven 100% by uZoneTint (or Rainbow hue cycle)
   float _luma = dot(_texCol, vec3(0.299, 0.587, 0.114));
-  float _inkProtect = smoothstep(0.16, 0.28, _luma);
-  vec3 _tinted = mix(_texCol, _texCol * 0.82 + _tint * 0.26, 0.15 * _inkProtect);
-  vec3 _painted = _tinted
+  float _shade = clamp((_luma - 0.14) / 0.72, 0.0, 1.0);
+  float _inkMask = smoothstep(0.10, 0.24, _luma);
+  vec3 _zoneCol = _tint;
+  if (_isRb > 0.5) {
+    float _rbBand = fract(vLocalPos.x * 1.6 + vLocalPos.z * 1.4 + uTime * 0.45);
+    _zoneCol = clamp(abs(mod(_rbBand * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
+  }
+  vec3 _deepCol = _zoneCol * 0.42;
+  vec3 _midCol = _zoneCol;
+  vec3 _lightCol = mix(_zoneCol, vec3(1.0, 0.96, 0.88), 0.48);
+  vec3 _wc = mix(_deepCol, _midCol, smoothstep(0.0, 0.55, _shade));
+  _wc = mix(_wc, _lightCol, smoothstep(0.45, 1.0, _shade));
+  _wc = mix(vec3(0.09, 0.07, 0.06), _wc, _inkMask);
+
+  vec3 _painted = _wc
     * mix(vec3(0.76, 0.77, 0.82), vec3(1.06, 1.03, 0.98), smoothstep(0.10, 0.90, _key))
-    * (1.0 - _inkEdge * 0.20) * (1.0 - _wetEdge * 0.18);
+    * (1.0 - _inkEdge * 0.18) * (1.0 - _wetEdge * 0.18);
 
   diffuseColor.rgb = mix(_cardstock, _painted, _mask);`
       )
       .replace(
         '#include <roughnessmap_fragment>',
         `#include <roughnessmap_fragment>
-  float _isGold = step(0.55, _texCol.r) * step(0.35, _texCol.g) * (1.0 - step(0.45, _texCol.b));
-  roughnessFactor = mix(roughnessFactor, 0.76, _mask * _isGold);
+  roughnessFactor = mix(roughnessFactor, 0.78, _mask * smoothstep(0.45, 0.95, _shade));
   roughnessFactor = mix(roughnessFactor, 0.35, _wetEdge);`
       );
   };
@@ -223,7 +253,7 @@ export function createHeroDragon(parent) {
 
   function sync({
     visible, pos, quat, scale, time, flapPhase, wakeAmount, hitPulse,
-    zoneReveal, zoneHitPos, zoneTint,
+    turnRate = 0, pitchRate = 0, zoneReveal, zoneHitPos, zoneTint, zoneRainbow,
   }) {
     if (!mesh || !matObj) return;
     mesh.visible = visible;
@@ -232,15 +262,18 @@ export function createHeroDragon(parent) {
     mesh.quaternion.copy(quat);
     mesh.scale.setScalar(scale);
 
-    const u = matObj.uniforms;
+    const u = matObj.mat.userData?.shader?.uniforms ?? matObj.uniforms;
     u.uTime.value = time;
     u.uFlapPhase.value = flapPhase;
     u.uWakeAmount.value = wakeAmount;
     u.uHitPulse.value = hitPulse;
+    u.uTurnRate.value = turnRate;
+    u.uPitchRate.value = pitchRate;
     for (let i = 0; i < 4; i++) {
       u.uZoneReveal.value[i] = zoneReveal[i];
       u.uZoneHitPos.value[i].copy(zoneHitPos[i]);
       u.uZoneTint.value[i].setHex(zoneTint[i] ?? 0xffffff);
+      u.uZoneRainbow.value[i] = zoneRainbow?.[i] ? 1 : 0;
     }
   }
 
