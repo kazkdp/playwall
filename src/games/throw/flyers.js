@@ -409,7 +409,7 @@ function closestPointOnSeg(a, b, p, out) {
 
 export function createFlyers({
   parent, PW, PH, floor, head, sketchbook,
-  world = null, parentEntity = null, toWall = null, listener = null,
+  world = null, parentEntity = null, toWall = null, listener = null, space = null,
   onPeel = () => {}, onReturnLand = () => {}, onReturnTrail = () => {},
 }) {
   const renderer = createPaperRenderer(parent, { world, parentEntity });
@@ -422,7 +422,7 @@ export function createFlyers({
   const _segPt = new Vector3(), _right = new Vector3(), _fwd = new Vector3();
   const _up = new Vector3(0, 1, 0), _mat = new Matrix4(), _rotMat = new Matrix4();
   const _q = new Quaternion(), _q2 = new Quaternion(), _scl = new Vector3(), _eul = new Euler();
-  const _inv = new Matrix4(), _box = new Box3();
+  const _inv = new Matrix4(), _box = new Box3(), _det = new Vector3();
 
   // Real-room space & furniture tops from IWSDK SceneUnderstandingSystem (updated every 1.5 s)
   let roomScanT = 0;
@@ -433,6 +433,9 @@ export function createFlyers({
     walkXMax: 1.80,
     walkZMin: 1.30,
     walkZMax: 3.20,
+    // 'around' (free-standing wall, src/wall/play-space.js): play all round the
+    // player, behind the wall too, inside the scanned room [x0..x1] x [z0..z1]
+    around: false, x0: -2.1, x1: 2.1, z0: 0.26,
     perches: [], // [{x, y, z, r}] real table/sofa/bed surfaces in wall coordinates
   };
 
@@ -441,6 +444,14 @@ export function createFlyers({
     room.xMax = Math.max(2.1, PW * 0.88 + 0.85);
     room.zMax = Math.max(2.9, hp.z + 1.55);
     room.yCeil = floor() + 2.55;
+    const sp = space?.();
+    room.around = sp?.mode === 'around';
+    if (room.around) {
+      room.x0 = sp.x0; room.x1 = sp.x1; room.z0 = sp.z0; room.zMax = Math.max(hp.z + 0.6, sp.z1);
+      room.walkZMin = sp.z0;
+    } else {
+      room.x0 = -room.xMax; room.x1 = room.xMax; room.z0 = 0.26; room.walkZMin = 1.30;
+    }
     let detectedWalkXMax = 1.80;
     let detectedWalkZMax = 3.20;
     if (!world || !toWall) {
@@ -495,6 +506,7 @@ export function createFlyers({
     }
     room.walkXMax = Math.max(1.15, detectedWalkXMax);
     room.walkZMax = Math.max(2.25, detectedWalkZMax);
+    if (room.around) { room.walkXMax = Math.max(-room.x0, room.x1); room.walkZMax = room.zMax; }
     room.perches = perches;
   }
 
@@ -506,9 +518,34 @@ export function createFlyers({
       else p.sub(hp).multiplyScalar(minD / d).add(hp);
     }
     p.y = Math.max(floor() + minAboveFloor, Math.min(room.yCeil, p.y));
-    p.z = Math.max(0.26, Math.min(room.zMax, p.z));
-    p.x = Math.max(-room.xMax, Math.min(room.xMax, p.x));
+    p.z = Math.max(room.z0, Math.min(room.zMax, p.z));
+    p.x = Math.max(room.x0, Math.min(room.x1, p.x));
+    if (room.around) clearOfPane(p, 0.12);
     return p;
+  }
+
+  // Free-standing wall: nothing passes through the glass pane itself. A point
+  // inside the pane's slab is nudged out to the nearer face (steering, below,
+  // does the real work of going round the edges).
+  // Walkers ignore height: the pane stands above the floor they walk on.
+  function walkerDetour(pos, target, out) {
+    if (!room.around || (pos.z > 0) === (target.z > 0) || Math.abs(pos.x) > PW / 2 + 0.5) return target;
+    const side = (target.x + pos.x) >= 0 ? 1 : -1;
+    return out.set(side * (PW / 2 + 0.8), pos.y, pos.z > 0 ? 0.5 : -0.5);
+  }
+  function clearOfPane(p, half) {
+    if (Math.abs(p.x) < PW / 2 + 0.2 && Math.abs(p.y) < PH / 2 + 0.2 && Math.abs(p.z) < half) {
+      p.z = p.z >= 0 ? half : -half;
+    }
+    return p;
+  }
+  // Steer a mover at pos heading for target round the pane's nearest side edge
+  // when the target is on the other side of the glass. Returns the point to aim at.
+  function paneDetour(pos, target, out) {
+    if (!room.around || (pos.z > 0) === (target.z > 0)) return target;
+    if (Math.abs(pos.x) > PW / 2 + 0.35 || Math.abs(pos.y) > PH / 2 + 0.35) return target;
+    const side = (target.x + pos.x) >= 0 ? 1 : -1;
+    return out.set(side * (PW / 2 + 0.55), pos.y, pos.z > 0 ? 0.25 : -0.25);
   }
 
   // Clamp floor walkers strictly inside room XZ bounds, clear of the PlayWall book (z >= 1.3m),
@@ -516,7 +553,7 @@ export function createFlyers({
   function safeFloorPos(p, minZ = room.walkZMin, minHeadR = WALKER_HEAD_MIN) {
     const hp = head();
     const fy = floor();
-    p.x = Math.max(-room.walkXMax, Math.min(room.walkXMax, p.x));
+    p.x = room.around ? Math.max(room.x0, Math.min(room.x1, p.x)) : Math.max(-room.walkXMax, Math.min(room.walkXMax, p.x));
     p.z = Math.max(minZ, Math.min(room.walkZMax, p.z));
     const dx = p.x - hp.x, dz = p.z - hp.z;
     const dXZ = Math.hypot(dx, dz);
@@ -535,14 +572,21 @@ export function createFlyers({
         const rem = Math.sqrt(Math.max(0, minHeadR * minHeadR - (p.z - hp.z) * (p.z - hp.z)));
         p.x = hp.x + side * Math.max(rem, 0.55);
       }
-      p.x = Math.max(-room.walkXMax, Math.min(room.walkXMax, p.x));
+      p.x = room.around ? Math.max(room.x0, Math.min(room.x1, p.x)) : Math.max(-room.walkXMax, Math.min(room.walkXMax, p.x));
       p.z = Math.max(minZ, Math.min(room.walkZMax, p.z));
     }
+    // walkers are tall: keep their whole footprint 45 cm off the glass
+    if (room.around && Math.abs(p.x) < PW / 2 + 0.35 && Math.abs(p.z) < 0.45) p.z = p.z >= 0 ? 0.45 : -0.45;
     p.y = fy;
     return p;
   }
 
   function pickFloorWaypoint(step, dir, out) {
+    if (room.around) {
+      // prowl in a loop round the player, through the whole room
+      const hp = head(), a = step * 1.05 * dir + 0.4, r = rand(1.3, 2.4);
+      return safeFloorPos(out.set(hp.x + Math.cos(a) * r, floor(), hp.z + Math.sin(a) * r));
+    }
     const a = step * 1.15 * dir + 0.4;
     const x = Math.sin(a) * room.walkXMax * rand(0.65, 0.95);
     const zSpan = room.walkZMax - room.walkZMin;
@@ -574,6 +618,7 @@ export function createFlyers({
     _a.subVectors(w.target, f.pos);
     _a.y = 0;
     const dist = _a.length();
+    if (room.around) { _a.subVectors(walkerDetour(f.pos, w.target, _det), f.pos); _a.y = 0; _a.setLength(Math.max(dist, 1e-3)); }
     if (dist < 0.35 || w.retargetT <= 0) {
       w.target.copy(w.nextTarget);
       pickFloorWaypoint(w.step++, w.dir, w.nextTarget);
@@ -614,8 +659,13 @@ export function createFlyers({
     // Spread flocks around different compass quadrants so they never bunch up
     const angle = ((flockIdx * 2.15) + stepIdx * 1.37 + rand(-0.4, 0.4));
     const rFrac = stepIdx % 3 === 0 ? rand(0.68, 0.96) : rand(0.45, 0.85);
-    const x = Math.cos(angle) * room.xMax * rFrac;
-    const z = Math.max(0.45, Math.min(room.zMax * 0.95, hp.z * 0.85 + Math.sin(angle) * (room.zMax * 0.55) + 0.35));
+    let x = Math.cos(angle) * room.xMax * rFrac;
+    let z = Math.max(0.45, Math.min(room.zMax * 0.95, hp.z * 0.85 + Math.sin(angle) * (room.zMax * 0.55) + 0.35));
+    if (room.around) {
+      // compass points all round the player, out to the scanned room's walls
+      const r = 2.6 * rFrac;
+      x = hp.x + Math.cos(angle) * r; z = hp.z + Math.sin(angle) * r;
+    }
 
     let y;
     let minFloor = 0.14;
@@ -700,6 +750,14 @@ export function createFlyers({
 
     const minY = fy + minAlt;
     const maxY = Math.max(minY + 0.40, fy + maxAlt);
+    if (room.around) {
+      // A loop all the way round the player, wide enough to pass outside the
+      // wall's side edges (never through the glass), if the room has space.
+      const r = Math.max(1.5, Math.sqrt(hp.z * hp.z + (PW / 2 + 0.7) ** 2));
+      if (hp.z - r > room.z0 && hp.x - r > room.x0 && hp.x + r < room.x1) {
+        return { cx: hp.x, cy: (minY + maxY) * 0.5, ax: r, ay: Math.max(0.20, (maxY - minY) * 0.5), cz: hp.z, az: r, minAlt, w, preset, around: true };
+      }
+    }
     return {
       cx: 0,
       cy: (minY + maxY) * 0.5,
@@ -715,8 +773,9 @@ export function createFlyers({
 
   function sampleHeroOrbit(f, out) {
     const L = f.orbit, a = f.angle;
-    const x = L.cx + Math.sin(a) * L.ax + Math.sin(a * 2.0 + 0.7) * 0.24;
-    const z = L.cz + Math.sin(a * 0.5 + 0.5) * L.az + Math.cos(a * 1.5) * 0.22;
+    const x = L.cx + Math.sin(a) * L.ax + Math.sin(a * 2.0 + 0.7) * (L.around ? 0.12 : 0.24);
+    const z = L.around ? L.cz + Math.cos(a) * L.az + Math.cos(a * 1.5) * 0.12
+      : L.cz + Math.sin(a * 0.5 + 0.5) * L.az + Math.cos(a * 1.5) * 0.22;
     let y;
     if (L.preset === 'eyeCruise') {
       y = L.cy + Math.sin(a * 1.2 + 0.3) * L.ay;
@@ -756,6 +815,7 @@ export function createFlyers({
       fl.retargetT -= dt;
       _a.subVectors(fl.target, fl.pos);
       const dist = _a.length();
+      if (room.around) _a.subVectors(paneDetour(fl.pos, fl.target, _det), fl.pos).setLength(Math.max(dist, 1e-3));
       if (dist < 0.36 || fl.retargetT <= 0) {
         fl.target.copy(fl.nextTarget);
         if (unpaintedTotal <= 2 && fl.step % 2 === 0) {

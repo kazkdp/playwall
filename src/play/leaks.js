@@ -89,7 +89,7 @@ const bezier = (P, u, out) => {
 export function createLeaks(parent, getListener = () => null, shadows = null) {
   const group = new Group(); parent.add(group);
   const out = [];
-  const m4 = new Matrix4(), q = new Quaternion(), tmp = new Vector3(), dir = new Vector3(), b0 = new Vector3(), b1 = new Vector3(), eyeL = new Vector3();
+  const m4 = new Matrix4(), q = new Quaternion(), tmp = new Vector3(), dir = new Vector3(), b0 = new Vector3(), b1 = new Vector3(), eyeL = new Vector3(), round = new Vector3();
   let room = { floorY: -1.4, w: 1, h: 1 };
   const pickTarget = (box, prefer) => {
     const t = new Vector3(box.x0 + Math.random() * (box.x1 - box.x0), box.y0 + Math.random() * (box.y1 - box.y0), box.z0 + Math.random() * (box.z1 - box.z0));
@@ -274,11 +274,17 @@ export function createLeaks(parent, getListener = () => null, shadows = null) {
           if (!f || L.perchT <= 0 || L.phase === 'home') { L.perch = null; L.cool = 2; L.target = pickTarget(box, L.prefer); L.vel.set(0, .08, .05); }
           else { L.pos.lerp(tmp.set(f.x, f.y + .015, f.z), Math.min(1, dt * 8)); L.vel.set(0, 0, .01); }
         } else {
-          const want = tmp.subVectors(L.target, L.pos); const d = want.length();
+          // Behind a free-standing wall (box.z0 < 0): go round the pane's
+          // nearest side edge rather than through the glass.
+          let aim = L.target;
+          if (box.z0 < 0 && (L.target.z > 0) !== (L.pos.z > 0) && Math.abs(L.pos.x) < w / 2 + .3 && Math.abs(L.pos.y) < h / 2 + .3) {
+            aim = round.set((L.pos.x < 0 ? -1 : 1) * (w / 2 + .4), L.pos.y, L.pos.z > 0 ? .15 : -.15);
+          }
+          const want = tmp.subVectors(aim, L.pos); const d = want.length();
           want.setLength(L.speed * Math.min(1, d / .1 + .3));
           L.vel.lerp(want, Math.min(1, dt * L.turn));
           L.pos.addScaledVector(L.vel, dt);
-          L.pos.x = Math.min(box.x1, Math.max(box.x0, L.pos.x)); L.pos.y = Math.min(box.y1, Math.max(box.y0, L.pos.y)); L.pos.z = Math.min(box.z1 + .2, Math.max(.02, L.pos.z));
+          L.pos.x = Math.min(box.x1, Math.max(box.x0, L.pos.x)); L.pos.y = Math.min(box.y1, Math.max(box.y0, L.pos.y)); L.pos.z = Math.min(box.z1 + .2, Math.max(Math.min(.02, box.z0), L.pos.z));
         }
         // Touch: each floater reacts its own way (then ignores touches for a moment).
         L.cool -= dt;
