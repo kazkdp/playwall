@@ -138,7 +138,49 @@ function ballToy(color) {
   };
 }
 
-const TOYS = { glove: gloveToy, ball: ballToy };
+// Flumpkin paws (`tool: 'paw'`, Kas 2026-12-08: "make the glove design fun"):
+// a big round paw of soot-black fuzz with pink squishy toe beans and a palm
+// pad, shown palm-first in the core, with two little eyes peeking over the top.
+// In the game you wear one on each hand (wearGlove with { paw: true }).
+const PAW_FUR = 0x1e1c26, PAW_PAD = 0xff8fc0;
+function pawToy(color) {
+  const root = new Group();
+  const fur = new MeshPhysicalMaterial({ color: PAW_FUR, roughness: .95, sheen: 1, sheenRoughness: .35, sheenColor: new Color(0x8a86a0), emissive: new Color(color), emissiveIntensity: .04 });
+  const pad = new MeshPhysicalMaterial({ color: PAW_PAD, roughness: .35, clearcoat: .6, clearcoatRoughness: .3, emissive: new Color(PAW_PAD), emissiveIntensity: .25 });
+  const paw = new Mesh(new SphereGeometry(1, 32, 22), fur); paw.scale.set(.052, .056, .03); root.add(paw);
+  // fuzzy bumps all round the edge
+  for (let i = 0; i < 18; i++) {
+    const a = i / 18 * Math.PI * 2, b = new Mesh(new SphereGeometry(.011, 10, 8), fur);
+    b.position.set(Math.cos(a) * .05, Math.sin(a) * .054, -.004); root.add(b);
+  }
+  // the palm pad and four toe beans, facing you (+z)
+  const big = new Mesh(new SphereGeometry(1, 24, 16), pad); big.scale.set(.022, .018, .008); big.position.set(0, -.012, .026); root.add(big);
+  const beans = [[-.027, .024], [-.009, .036], [.009, .036], [.027, .024]].map(([x, y]) => {
+    const m = new Mesh(new SphereGeometry(1, 16, 12), pad); m.scale.set(.0085, .0095, .005); m.position.set(x, y, .022); root.add(m); return m;
+  });
+  // eyes peeking over the top
+  const white = new MeshBasicMaterial({ color: 0xfffdf8 }), dark = new MeshBasicMaterial({ color: 0x15131c });
+  const eyes = [-1, 1].map(sx => {
+    const g = new Group(); g.position.set(sx * .013, .052, .012);
+    const w = new Mesh(new SphereGeometry(.0095, 16, 12), white); w.scale.z = .5; g.add(w);
+    const pp = new Mesh(new SphereGeometry(.0048, 12, 10), dark); pp.position.z = .004; g.add(pp);
+    root.add(g); return g;
+  });
+  return {
+    root,
+    tick(T) {
+      const p = pulseAt(T - .06);
+      beans.forEach((m, i) => m.scale.setScalar(1).multiply(new Vector3(.0085, .0095, .005)).multiplyScalar(1 + .12 * pulseAt(T - .05 * i)));
+      big.scale.set(.022, .018, .008).multiplyScalar(1 + .08 * p);
+      const blink = (T % 3.1) < .12 ? .15 : 1;
+      for (const e of eyes) e.scale.y = blink;
+    },
+  };
+}
+
+const TOYS = { glove: gloveToy, ball: ballToy, paw: pawToy };
+// tools that go on the hand as a glove
+export const isGloveTool = kind => kind === 'glove' || kind === 'paw';
 
 // The tool as shown in the reactor's core: the toy with a soft glow behind
 // it in the game's colour. tick(T) animates it (call every frame).
@@ -152,10 +194,34 @@ export function toolModel(kind, color) {
   return { group, toy: made.root, glow, tick: T => made.tick(T) };
 }
 
+// Two little eyes for the back of a paw (facing +z like the badge): they blink.
+function pawEyes() {
+  const group = new Group(), white = new MeshBasicMaterial({ color: 0xfffdf8 }), dark = new MeshBasicMaterial({ color: 0x15131c });
+  const eyes = [-1, 1].map(sx => {
+    const g = new Group(); g.position.set(sx * .0105, 0, 0);
+    const w = new Mesh(new SphereGeometry(.0078, 16, 12), white); w.scale.z = .45; g.add(w);
+    const p = new Mesh(new SphereGeometry(.004, 12, 10), dark); p.position.set(0, -.0008, .0033); p.scale.z = .5; g.add(p);
+    const hl = new Mesh(new SphereGeometry(.0012, 8, 6), white); hl.position.set(.0015, .0012, .0052); g.add(hl);
+    group.add(g); return g;
+  });
+  let t = 0, next = 2;
+  return {
+    group,
+    beat() {
+      t += 1 / 72;
+      const b = t > next ? Math.max(.1, 1 - Math.sin(Math.min(1, (t - next) / .16) * Math.PI)) : 1;
+      if (t > next + .16) { t = 0; next = 1.5 + Math.random() * 3; }
+      for (const e of eyes) e.scale.y = b;
+    },
+  };
+}
+
 // Dress the SDK hand model (the visual's `model` group) in a glove.
 // Returns {set(k): 0 off .. 1 fully on, update(dt), remove()} or null if the
 // hand has no skinned mesh (for example a controller).
-export function wearGlove(model, color) {
+// { paw: true }: Flumpkin paws (soot-black fuzz, pink toe beans and palm pad,
+// two blinking eyes on the back of the hand instead of the little reactor).
+export function wearGlove(model, color, { paw = false } = {}) {
   let skin = null;
   model?.traverse(o => { if (!skin && o.isSkinnedMesh && o.renderOrder !== 999) skin = o; });
   if (!skin || !skin.parent) return null;
@@ -171,17 +237,56 @@ export function wearGlove(model, color) {
     for (let i = 0; i < n; i++) for (let c = 0; c < 4; c++) if (isTip[A.skinIndex.getComponent(i, c)]) tipW[i] += A.skinWeight.getComponent(i, c);
   }
   // The glove's geometry shares the SDK's buffers and adds the tip weights.
+  // Paws: how much each vertex is a pink pad (palm side of a fingertip: a toe
+  // bean; palm side of the hand: the palm pad), from its main bone's frame
+  // (WebXR joints: +y out of the back of the hand).
+  const padW = new Float32Array(n);
+  if (paw && A.skinIndex && A.skinWeight && A.normal) {
+    const inv = bones.map((b, i) => new Matrix4().multiplyMatrices(skin.skeleton.boneInverses[i], skin.bindMatrix));
+    const nv = new Vector3(), pv = new Vector3();
+    for (let i = 0; i < n; i++) {
+      let bi = 0, bw = -1;
+      for (let c = 0; c < 4; c++) { const w = A.skinWeight.getComponent(i, c); if (w > bw) { bw = w; bi = A.skinIndex.getComponent(i, c); } }
+      const name = bones[bi]?.name ?? '';
+      nv.fromBufferAttribute(A.normal, i).transformDirection(inv[bi]);
+      const palm = Math.max(0, Math.min(1, (-nv.y - .35) / .35));
+      if (/(index|middle|ring|pinky)-finger-(phalanx-distal|tip)$/.test(name)) padW[i] = palm;
+      else if (/(index|middle|ring)-finger-metacarpal$/.test(name)) {
+        pv.fromBufferAttribute(A.position, i).applyMatrix4(inv[bi]);
+        padW[i] = palm * (pv.z < -.012 && pv.z > -.06 ? 1 : 0);
+      }
+    }
+  }
   const geo = new BufferGeometry();
   for (const k in A) geo.setAttribute(k, A[k]);
-  geo.setIndex(src.index); geo.setAttribute('tipW', new BufferAttribute(tipW, 1));
+  geo.setIndex(src.index); geo.setAttribute('tipW', new BufferAttribute(tipW, 1)); geo.setAttribute('padW', new BufferAttribute(padW, 1));
   geo.boundingSphere = src.boundingSphere; geo.boundingBox = src.boundingBox;
 
   const u = {
     uFrom: { value: maxWD + .01 }, uPulse: { value: 0 },
     uEdge: { value: new Color(color).lerp(WHITE, .35) }, uCuff: { value: new Color(SHELL) }, uGlow: { value: bright(color) }, uRim: { value: new Color(color) },
   };
-  const mat = fabric(color, .1);
-  if (wd) {
+  const mat = paw ? new MeshPhysicalMaterial({ color: PAW_FUR, roughness: .95, sheen: 1, sheenRoughness: .35, sheenColor: new Color(0x8a86a0), emissive: new Color(color), emissiveIntensity: .03 }) : fabric(color, .1);
+  if (paw) { u.uCuff.value.set(color).lerp(WHITE, .25); u.uPad = { value: new Color(PAW_PAD) }; }
+  if (wd && paw) {
+    mat.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, u);
+      // Puffier than the glove (fur), the palm and toe pads plumper still.
+      sh.vertexShader = 'attribute float wristDist;\nattribute float tipW;\nattribute float padW;\nvarying float vWD;\nvarying float vPad;\nvarying vec3 vLoc;\n' + sh.vertexShader
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed += normal * (0.006 + 0.003 * padW + 0.003 * (1.0 - smoothstep(0.034, 0.046, wristDist)));\n  vWD = wristDist;\n  vPad = padW;\n  vLoc = position;');
+      sh.fragmentShader = 'uniform float uFrom;\nuniform float uPulse;\nuniform vec3 uEdge;\nuniform vec3 uCuff;\nuniform vec3 uGlow;\nuniform vec3 uRim;\nuniform vec3 uPad;\nvarying float vWD;\nvarying float vPad;\nvarying vec3 vLoc;\n'
+        + 'float pawHash(vec3 p) { return fract(sin(dot(floor(p), vec3(127.1, 311.7, 74.7))) * 43758.5453); }\n' + sh.fragmentShader
+        .replace('#include <color_fragment>', '#include <color_fragment>\n  if (vWD < uFrom) discard;\n  float cuff = 1.0 - smoothstep(0.039, 0.042, vWD);\n'
+          + '  float fuzz = pawHash(vLoc * 900.0);\n  float pad = smoothstep(0.45, 0.8, vPad) * (1.0 - cuff);\n'
+          + '  diffuseColor.rgb = mix(diffuseColor.rgb * (0.75 + 0.5 * fuzz), uCuff, cuff);\n  diffuseColor.rgb = mix(diffuseColor.rgb, uPad, pad);')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n'
+          + '  totalEmissiveRadiance += uEdge * (1.0 - smoothstep(0.0, 0.018, vWD - uFrom)) * 1.4;\n'
+          + '  totalEmissiveRadiance += uGlow * (1.0 - smoothstep(0.0012, 0.003, abs(vWD - 0.0435))) * 1.5;\n'
+          + '  totalEmissiveRadiance += uPad * pad * (0.22 + 0.12 * uPulse);\n'
+          + '  float rim = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.0);\n'
+          + '  totalEmissiveRadiance += vec3(0.55, 0.52, 0.66) * rim * fuzz * 0.55 * (1.0 - cuff) * (1.0 - pad);');   // fuzzy light on the silhouette
+    };
+  } else if (wd) {
     mat.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, u);
       // Puffy: the glove stands 4 mm off the hand and the cuff swells round the wrist.
@@ -222,9 +327,9 @@ export function wearGlove(model, color) {
       }
       if (top < .005 || top > .04) top = .012;
     }
-    badge = reactorBadge(color, .014);
+    badge = paw ? pawEyes() : reactorBadge(color, .014);
     badge.group.rotation.x = -Math.PI / 2;
-    badge.group.position.set(0, top + .0045, z);
+    badge.group.position.set(0, top + (paw ? .007 : .0045), z);
     badge.group.scale.setScalar(.001);
     bone.add(badge.group);
   }
@@ -252,7 +357,7 @@ export function wearGlove(model, color) {
     remove() {
       glove.parent?.remove(glove); mat.dispose();
       if (badge) { badge.group.parent?.remove(badge.group); disposeTree(badge.group); }
-      for (const name of Object.keys(geo.attributes)) if (name !== 'tipW') geo.deleteAttribute(name);
+      for (const name of Object.keys(geo.attributes)) if (name !== 'tipW' && name !== 'padW') geo.deleteAttribute(name);
       geo.setIndex(null); geo.dispose();
     },
   };

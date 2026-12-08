@@ -478,3 +478,10 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Decisions: missed fruit cost nothing (only the fish costs a heart: kind, no harsh fail state); the pufferfish was chosen over the bee (Throw! already has a bumblebee); custom swept-segment hits instead of SDK grab/poke (a swipe moves several cm a frame and needs no grab); instanced blob shadows instead of per-fruit ContactShadow (draw-call budget). Splat colours come from the drop colour; additive pools fade by darkening.
 - Next: Kas's Quest test. Tunables at the top of `logic.js` (SLICE_SPEED, G_FRUIT, HANG_K, PERSONAL, CALM_T) and `game.js` (SLOW_T, RAINBOW_HOVER).
 - Polish round 2 (2026-12-08): spatial audio through PositionalAudio on the SDK listener (SDK AudioSource only plays files), reach glow, cut flash, controller rumble. Shadows stay one instanced blob mesh (see above).
+
+## 2026-12-08 Flumpkin Catch: easy grab, paws on both hands
+- Kas: grabbing too hard; gloves should be on both hands; make the glove fun.
+- Decision: custom grab instead of SDK `OneHandGrabbable`. The SDK grab needs a pinch/squeeze inside its fixed 7 cm grab sphere, which kids miss on small moving creatures. The game reads the play system's hand shape (curl, pinch, palm, normal) and uses a 19 cm fist reach, a palm-up 32 cm hop-in and a two-hand scoop. Same reason as Throw!'s custom hold.
+- Glove tools (`glove`, `paw`) are worn on both hands by the play system. Only Flumpkin Catch uses one.
+- Kas picked "Home to the Soot World" for the wall (decision 09:58): next round turns the wall into a deep soot-sprite world that Flumpkins are returned to, replacing the cage.
+

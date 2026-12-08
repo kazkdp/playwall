@@ -46,7 +46,7 @@ import {
   SceneUnderstandingSystem, XRMesh, Box3, ContactShadow,
 } from '@iwsdk/core';
 import { glassPane, reactor, portal, emptySlot, chargePath, neonHex, liftFrame, wallOutline, pullRing, stencil, NEON, NEON_GLOW, PORTAL_REF, REACTOR_REF, WINDOW_REF } from './glass-wall.js';
-import { toolModel, wearGlove } from './tools.js';
+import { toolModel, wearGlove, isGloveTool } from './tools.js';
 import { createLeaks, leakFor, WHIZ } from './leaks.js';
 import { createUnrest } from './unrest.js';
 import { createUnfold } from './portal-unfold.js';
@@ -191,7 +191,7 @@ export class PlaySystem extends createSystem({
       lifted: this.launch && this.phase !== 'menu' ? this.launch.lz ?? 0 : 0,
       egg: this.eggs.state, orbs: this.orbs?.points.visible ?? false, accent: this.accentK ?? 0,
       tool: this.toolSt ? { phase: this.toolSt.phase, t: this.toolSt.T, position: this.toolSt.m?.group.getWorldPosition(new Vector3()).toArray() ?? null } : null,
-      worn: this.worn ? { kind: this.worn.kind, side: this.worn.side, glove: !!this.worn.glove, k: this.worn.k } : null,
+      worn: this.worn ? { kind: this.worn.kind, side: this.worn.side, glove: !!this.worn.glove, glove2: !!this.worn.glove2, k: this.worn.k } : null,
       boops: this.boops, state: this.current?.inst?.state ?? null, touches: this.touches, hands: this.hands,
       unrest: { shards: this.unrest.shards, tense: this.tense ? this.portals[this.tense.i]?.game.id : null, shake: this.shakeA },
     });
@@ -355,7 +355,8 @@ export class PlaySystem extends createSystem({
         // buzz(intensity 0..1, ms): a controller rumble (hands have no motor; does nothing then)
         buzz: (k, ms) => { try { source.gamepad?.hapticActuators?.[0]?.pulse?.(k, ms); } catch { /* optional */ } },
         // tool: the tool this hand took from the reactor ('glove'), or null
-        tool: this.worn && !this.worn.off && this.worn.side === side ? this.worn.kind : null });
+        // (glove tools go on both hands, so both hands carry it)
+        tool: this.worn && !this.worn.off && (this.worn.side === side || isGloveTool(this.worn.kind)) ? this.worn.kind : null });
     }
   }
 
@@ -707,8 +708,9 @@ export class PlaySystem extends createSystem({
     const S = this.toolSt, L = this.launch;
     const src = side ? this.input?.xr?.getPrimaryInputSource?.(side) : null;
     const model = src?.hand ? this.input?.xr?.visualAdapters?.hand?.[side]?.visual?.model : null;
-    if (this.worn) this.worn.glove?.remove();
-    this.worn = side ? { kind: L.game.tool, side, glove: model && L.game.tool === 'glove' ? wearGlove(model, L.game.color) : null, k: 0, off: false } : null;
+    if (this.worn) this.dropGloves();
+    const kind = L.game.tool, glove = isGloveTool(kind);
+    this.worn = side ? { kind, side, color: L.game.color, glove: model && glove ? wearGlove(model, L.game.color, { paw: kind === 'paw' }) : null, glove2: null, k: 0, k2: 0, off: false } : null;
     if (S?.m) { S.m.group.parent?.remove(S.m.group); disposeTree(S.m.group); S.m = null; }
     this.fx.burst(at.setZ(Math.max(at.z, .01)), { n: 22, colors: [L.game.color, 0xffffff], tex: 'dot', speed: .3, grav: .02, life: .7, size: .009 });
     sfx.noise({ type: 'highpass', f: 2000, f2: 8000, a: .05, d: .5, peak: .04 });
@@ -737,7 +739,28 @@ export class PlaySystem extends createSystem({
     if (!W) return;
     W.k = W.off ? Math.max(0, W.k - dt / .5) : Math.min(1, W.k + dt / .6);
     W.glove?.set(W.k); W.glove?.update(dt);
-    if (W.off && W.k <= 0) { W.glove?.remove(); this.worn = null; }
+    // Glove tools go on BOTH hands: the other hand's glove rolls on as soon
+    // as that hand is tracked (a moment after the first).
+    if (isGloveTool(W.kind) && !W.off) {
+      const other = W.side === 'left' ? 'right' : 'left';
+      if (!W.glove) W.glove = this.gloveFor(W.side, W);
+      if (!W.glove2) W.glove2 = this.gloveFor(other, W);
+    }
+    if (W.glove2) {
+      W.k2 = W.off ? Math.max(0, W.k2 - dt / .5) : Math.min(1, W.k2 + dt / .6);
+      W.glove2.set(W.k2); W.glove2.update(dt);
+    }
+    if (W.off && W.k <= 0 && W.k2 <= 0) { this.dropGloves(); this.worn = null; }
+  }
+  gloveFor(side, W) {
+    const src = this.input?.xr?.getPrimaryInputSource?.(side);
+    const model = src?.hand ? this.input?.xr?.visualAdapters?.hand?.[side]?.visual?.model : null;
+    return model ? wearGlove(model, W.color, { paw: W.kind === 'paw' }) : null;
+  }
+  dropGloves() {
+    const W = this.worn;
+    if (!W) return;
+    W.glove?.remove(); W.glove2?.remove(); W.glove = W.glove2 = null;
   }
   animateReturn(t, dt) {
     const L = this.launch, R = this.reactor, room = !!this.wave?.room;
@@ -1166,7 +1189,7 @@ export class PlaySystem extends createSystem({
       // Unlocking for setup ends any game and resets to the hub.
       if (this.current || this.phase !== 'menu') {
         this.endGame(); this.toMenu();
-        if (this.worn) { this.worn.glove?.remove(); this.worn = null; }
+        if (this.worn) { this.dropGloves(); this.worn = null; }
         for (const p of this.portals) if (p.inside) p.inside.visible = true;
         this.leaks.stop(); this.leakPending = null;
         this.unrest.clear(); this.tense = null; this.nextLeak = null; this.burstQ = [];

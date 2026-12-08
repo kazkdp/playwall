@@ -31,7 +31,7 @@ const preview = {
 };
 
 export default {
-  id: 'fluff', title: 'Flumpkin Catch', color: 0x9466ff, room: true, tool: 'glove', order: 80,
+  id: 'fluff', title: 'Flumpkin Catch', color: 0x9466ff, room: true, tool: 'paw', order: 80,
   icon(g, w, h) {
     g.fillStyle = '#9466ff'; g.beginPath(); g.ellipse(w * .5, h * .58, w * .3, h * .27, 0, 0, Math.PI * 2); g.fill();
     g.fillStyle = '#fff'; for (const s of [-1, 1]) { g.beginPath(); g.arc(w * (.5 + s * .11), h * .54, w * .07, 0, Math.PI * 2); g.fill(); }

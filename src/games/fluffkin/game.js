@@ -17,13 +17,11 @@
 // the room). The wall is always upright, so -y is straight down and the real
 // floor is at y = -(height of the wall centre).
 //
-// SDK: grabbing is IWSDK's OneHandGrabbable on an invisible sphere proxy per
-// Flumpkin (the Potion Pour / Sand Carve pattern): the proxy follows the
-// Flumpkin while it is free, and the Flumpkin follows the proxy while it is
-// held. Furniture comes from the SDK's scene understanding (room setup) and the
+// Grabbing is custom (see "grabbing" below: a closing hand, an open hand they
+// hop into, or two cupped hands; SDK OneHandGrabbable needed a precise pinch). Furniture comes from the SDK's scene understanding (room setup) and the
 // room's extent from its planes (`space()`).
 import * as THREE from '@iwsdk/core';
-import { OneHandGrabbable, Grabbed, GrabSystem, ContactShadow } from '@iwsdk/core';
+import { ContactShadow } from '@iwsdk/core';
 import { rand, pick, canvasTex, backdrop, sfx, PENTA } from '../kit.js';
 import { fluffkinKit, FLUFF_COLOURS } from './fluffkin-model.js';
 import { VOID_GEO, voidMaterial } from './space-hole.js';
@@ -42,11 +40,10 @@ const C_R = .0768;           // Flumpkin radius: 20% bigger than the old .064 (K
 const SEP = .32;             // how close two Flumpkins on the ground may stand (centre to centre)
 const BUDDY_GAP = .24;
 const MIN_N = 10, MAX_N = 15; // how many come out (Kas: "10 - 15 of them")
-const GRAB_R = .1;           // the invisible grab sphere round each one (the SDK's grab pointer adds 7 cm)
 const CAGE_FLOOR = .72;      // the cage's floor above the real floor: easy for a child to reach
 const CAGE_SCALE = .8;       // a Flumpkin in the cage, so 15 fit
 const HOP = 1.1;             // hop time multiplier
-const DODGE = .3;            // chance a free one hops away from a reaching hand
+const DODGE = .08;           // chance a free one hops away from a reaching hand (rare: catching should be easy)
 const FALL_G = 6;            // a dropped one falls a bit floaty
 
 // ---- sounds (played through the shared synth or each Flumpkin's own voice) ----
@@ -254,6 +251,9 @@ export default {
     const cageLocal = (p, out = V()) => out.copy(p).applyMatrix4(cageInv);
     const cageToWall = (p, out = V()) => out.copy(p).applyMatrix4(cage.root.matrix);
     const cageCentre = (out = V()) => cageToWall(_g.set(0, CAGE_H * .5, 0), out);
+    // a held one touching the cage (a generous zone round it)
+    const _cl = V();
+    const inCage = p => { cageLocal(p, _cl); return Math.hypot(_cl.x, _cl.z) < CAGE_R + .1 && _cl.y > -.08 && _cl.y < cage.topY + .08; };
 
     // ---- the hole in the wall they come out of ----
     const portals = [];
@@ -300,35 +300,99 @@ export default {
     const portalMouth = (p, out = V()) => out.copy(p.P).addScaledVector(p.n, .17).addScaledVector(UPV, -C_R * .95);
     const portalInside = (p, out = V()) => out.copy(p.P).addScaledVector(p.n, -.04).addScaledVector(UPV, -C_R * .95);
 
-    // ---- grabbing: the SDK's grab on an invisible sphere per Flumpkin ----
-    // The proxies live under their own transform entity, which copies the game
-    // group's pose every frame, so a proxy's position is in wall coordinates.
-    const grabSystem = world?.getSystem?.(GrabSystem) ?? null;
+    // ---- grabbing (Kas 2026-12-08: "make it easy") ----
+    // Custom on purpose: the SDK's OneHandGrabbable only holds on a pinch inside
+    // a 7 cm sphere at the hand, which was too fiddly for a child on a moving
+    // creature. Here a hand simply closes round one (any finger curl, or a
+    // pinch, or a controller's trigger) within REACH of the palm; an open hand
+    // held near one makes it hop into the palm by itself; and two cupped hands
+    // round one scoop it up. Either hand works, and each can hold one.
+    // The stage entity (copying the game group's pose) carries the SDK contact shadows.
     const stageRoot = new THREE.Group();
     const stageEntity = world ? world.createTransformEntity(stageRoot) : null;
-    const proxyGeo = new THREE.SphereGeometry(GRAB_R, 12, 8);
-    const proxyMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false });
     function syncStage() { group.matrixWorld.decompose(stageRoot.position, stageRoot.quaternion, stageRoot.scale); }
-    function addProxy(c) {
-      if (!stageEntity) return;
-      const m = new THREE.Mesh(proxyGeo, proxyMat);
-      creatureCenter(c, m.position);
-      c.proxy = m;
-      c.proxyE = world.createTransformEntity(m, { parent: stageEntity }).addComponent(OneHandGrabbable, { translate: true, rotate: false });
-      c.grabbable = true;
+    const REACH = .19;        // palm to Flumpkin centre for a closing hand to catch it
+    const LURE = .32;         // an open hand this near: it hops into your palm
+    const grabbers = new Map();
+    const grabberOf = id => grabbers.get(id) ?? grabbers.set(id, { id, palm: V(), up: V(0, 1, 0), vel: V(), prev: null, closed: false, closeT: 9, lostT: 0, seen: false, holding: null, lureC: null, lureT: 0, hand: true, speed: 0 }).get(id);
+    const isHeld = c => c.demoHeld || !!c.heldBy;
+    const catchable = c => c.grabbable && ['idle', 'taunt', 'walk', 'hop', 'crouch', 'cling', 'fall', 'stumble'].includes(c.state) && !c.heldBy && !c.demoHeld;
+    function nearestFree(p, r) {
+      let best = null, bd = r;
+      for (const c of creatures) { if (!catchable(c)) continue; const d = creatureCenter(c, _g).distanceTo(p); if (d < bd) { bd = d; best = c; } }
+      return best;
     }
-    function setGrabbable(c, on) {
-      if (c.grabbable === on) return;
-      c.grabbable = on;
-      const e = c.proxyE; if (!e) return;
-      if (on) { if (!e.hasComponent(OneHandGrabbable)) e.addComponent(OneHandGrabbable, { translate: true, rotate: false }); }
-      else {
-        if (e.hasComponent(Grabbed)) grabSystem?.forceRelease(e);
-        if (e.hasComponent(OneHandGrabbable)) e.removeComponent(OneHandGrabbable);
+    function updateGrabbers(dt, hands) {
+      for (const g of grabbers.values()) g.seen = false;
+      for (const h of hands) {
+        const g = grabberOf(h.id); g.seen = true; g.lostT = 0; g.hand = !!h.hand;
+        const sh = h.shape;
+        if (sh) { g.palm.set(sh.palm.x, sh.palm.y, sh.palm.z); g.up.set(sh.normal.x, sh.normal.y, sh.normal.z).normalize(); }
+        else { g.palm.set(h.x, h.y, h.z); g.up.set(0, 1, 0); }
+        if (g.prev) { _a.subVectors(g.palm, g.prev).divideScalar(Math.max(dt, 1e-3)); g.vel.lerp(_a, Math.min(1, dt * 20)); } else g.prev = V();
+        g.prev.copy(g.palm); g.speed = g.vel.length();
+        // closed: fingers curled (or a pinch); a controller: the trigger
+        const curl = sh ? Math.max(sh.curl, (sh.pinch ?? 0) > .85 ? 1 : 0) : (h.active ? 1 : 0);
+        const was = g.closed;
+        if (!g.closed && curl > .5) g.closed = true; else if (g.closed && curl < .32) g.closed = false;
+        if (g.closed && !was) g.closeT = 0; else g.closeT += dt;
+        if (g.holding) {
+          const c = g.holding;
+          if (!creatures.includes(c) || c.heldBy !== g) { g.holding = null; continue; }
+          c.holdMode = g.closed ? 'fist' : 'palm';
+          // let go: an open hand turned over, or flung open fast (a throw); a controller lets go with the trigger
+          if (!g.closed && (!g.hand || g.up.y < -.15 || (was && g.speed > 1.4))) { drop(c, g.vel); continue; }
+          continue;
+        }
+        // a hand closing round one (just closed, or closing as it arrives)
+        if (g.closed && g.closeT < .35) { const c = nearestFree(g.palm, REACH); if (c) { hold(c, g, 'fist'); continue; } }
+        // an open hand held out near it, palm up: it hops in
+        if (!g.closed && g.hand && g.up.y > .2) {
+          const c = nearestFree(g.palm, LURE);
+          if (c && c === g.lureC) g.lureT += dt; else { g.lureC = c; g.lureT = 0; }
+          if (c && g.lureT > .22 && c.state !== 'fall' && c.state !== 'cling' && g.speed < 1.2) { hopIn(c, g); g.lureC = null; }
+        } else g.lureC = null;
+      }
+      // two cupped hands round one
+      const gs = [...grabbers.values()].filter(g => g.seen && !g.holding);
+      if (gs.length === 2 && gs[0].palm.distanceTo(gs[1].palm) < .34) {
+        _b.addVectors(gs[0].palm, gs[1].palm).multiplyScalar(.5);
+        const c = nearestFree(_b, .17);
+        if (c) hold(c, gs[0].palm.distanceTo(_b) < gs[1].palm.distanceTo(_b) ? gs[0] : gs[1], 'palm');
+      }
+      // a hand gone (tracking lost, or it went to the pull-ring): what it held drops
+      for (const g of grabbers.values()) {
+        if (g.seen) continue;
+        g.lostT += dt; g.prev = null; g.closed = false; g.lureC = null;
+        if (g.holding && g.lostT > .35) drop(g.holding, _a.set(0, 0, 0));
       }
     }
-    const sdkHeld = c => !!c.proxyE && c.grabbable && c.proxyE.hasComponent(Grabbed);
-    const isHeld = c => c.demoHeld || sdkHeld(c);
+    // where a held one sits: on the open palm, or poking out of a fist
+    function holdPoint(c, g, out) {
+      const lift = c.holdMode === 'palm' ? C_R * 1.05 : C_R * .55;
+      if (g.up.y > .2 || !g.hand) return out.copy(g.palm).addScaledVector(g.hand ? g.up : UPV, lift);
+      return out.copy(g.palm).addScaledVector(g.up, lift * .8);
+    }
+    function hold(c, g, mode) {
+      if (g.holding) return;
+      g.holding = c; c.heldBy = g; c.holdMode = mode;
+      startHeld(c);
+      h0Buzz(g);
+    }
+    function h0Buzz(g) { handsNow.find(h => h.id === g.id)?.buzz?.(.5, 40); }
+    function hopIn(c, g) {
+      endBuddy(c);
+      g.holding = c; c.heldBy = g; c.holdMode = 'palm';
+      c.state = 'jumpIn'; c.t = 0; c.hop = null; c.cling = null; c.surf = null; c.fidget = null;
+      c.jump = { from: creatureCenter(c, V()) };
+      setMood(c, 'happy', 1); SND.wee(c.pitch * 1.15, c.bus);
+    }
+    function drop(c, vel) {
+      const g = c.heldBy;
+      if (g) { g.holding = null; g.lureC = null; }
+      c.heldBy = null;
+      c.dropVel = V().copy(vel);
+    }
 
     // ---- the Flumpkins ----
     const creatures = [];
@@ -345,7 +409,7 @@ export default {
         dodgeCool: rand(0, 2), handNear: false, shyT: 0, hv: V(), hc: V(), squirmT: 0, ...extra };
       f.root.position.copy(c.pos); f.root.scale.setScalar(.01);
       group.add(f.root); creatures.push(c);
-      addProxy(c);
+      c.grabbable = true;
       // its own voice, heard from where it is
       const L = getListener();
       if (L) {
@@ -361,7 +425,7 @@ export default {
     function removeCreature(c) {
       group.remove(c.f.root); dropShadow(c.shadow);
       c.f.dispose();
-      if (c.proxyE) { if (c.proxyE.hasComponent(Grabbed)) grabSystem?.forceRelease(c.proxyE); c.proxyE.dispose({ disposeResources: false }); c.proxy.removeFromParent(); c.proxyE = null; }
+      if (c.heldBy) { c.heldBy.holding = null; c.heldBy = null; }
       if (c.audio) { const a = c.audio, b = c.bus; c.audio = null; c.bus = null; setTimeout(() => { try { b.disconnect(); a.panner.disconnect(); a.gain.disconnect(); } catch { /* gone */ } }, 1500); }
       const i = creatures.indexOf(c); if (i >= 0) creatures.splice(i, 1);
     }
@@ -494,7 +558,8 @@ export default {
         const to = floorTarget(c.pos, .35, .55, hand, c);
         if (to) { startHop(c, to, .2, .3 * HOP, 'idle', { scamper: false }); c.dodgeCool = rand(4, 7); setMood(c, 'cheeky', 1); SND.giggle(c.pitch * 1.15, c.bus); return; }
       }
-      c.shyT = rand(1, 2); setMood(c, 'oh', .5); SND.chirp(c.pitch * 1.3, c.bus);
+      // mostly it holds its arms up to be picked up
+      c.begT = rand(1.5, 2.5); setMood(c, 'happy', .6); SND.chirp(c.pitch * 1.3, c.bus);
     }
 
     let handsNow = [];   // this frame's hands and controllers (wall coordinates)
@@ -554,8 +619,8 @@ export default {
 
     // ---- into the cage ----
     function cageIt(c) {
-      if (c.proxyE?.hasComponent(Grabbed)) grabSystem?.forceRelease(c.proxyE);
-      c.demoHeld = false; setGrabbable(c, false); endBuddy(c);
+      if (c.heldBy) { c.heldBy.holding = null; c.heldBy = null; }
+      c.demoHeld = false; c.grabbable = false; endBuddy(c);
       const slot = slots[round.caged % slots.length];
       round.caged++;
       c.slot = slot; c.cageN = round.caged; c.slotAt = null;
@@ -785,13 +850,38 @@ export default {
           }
           break;
         }
+        case 'jumpIn': {
+          // it hops up into your open hand
+          const g = c.heldBy;
+          if (!g) { c.state = 'fall'; c.fv = V(0, 0, 0); break; }
+          const k = Math.min(1, c.t / .32), u = smooth(k);
+          holdPoint(c, g, _b);
+          _a.lerpVectors(c.jump.from, _b, u).addScaledVector(UPV, Math.sin(k * Math.PI) * .12);
+          c.pos.copy(_a).addScaledVector(UPV, -f.cy);
+          opts.rise = k < .5; opts.air = k >= .5;
+          c.targetYaw = yawTo(head.x - c.pos.x, head.z - c.pos.z);
+          if (k >= 1) { startHeld(c); f.squashV -= 5; }
+          break;
+        }
         case 'held': {
-          // wriggling in your hand: it follows the hand (the SDK moves the proxy)
-          _a.copy(c.demoHeld ? c.demoAt : c.proxy.position);
+          // in your hand: it follows the hand; in a fist it struggles, on an open palm it sits and plays
+          if (c.demoHeld) _a.copy(c.demoAt);
+          else { holdPoint(c, c.heldBy, _b); _a.copy(c.hc).lerp(_b, Math.min(1, dt * 30)); }
           c.hv.lerp(_b.subVectors(_a, c.hc).divideScalar(Math.max(dt, 1e-3)), Math.min(1, dt * 15)); c.hc.copy(_a);
           c.pos.copy(_a).addScaledVector(UPV, -f.cy);
           c.targetYaw = yawTo(head.x - c.pos.x, head.z - c.pos.z);
           opts.lookAt = headW;
+          if (c.holdMode === 'palm' && !c.demoHeld) {
+            // sitting on your palm: happy, bouncing a little, waving or cheering, feet swinging
+            c.floppy = false; opts.kick = true;
+            c.palmAct = c.palmAct ?? 'cheer'; c.palmT = (c.palmT ?? 0) - dt;
+            if (c.palmT <= 0) { c.palmT = rand(1.2, 2.4); c.palmAct = pick(['cheer', 'wave2', 'clap', 'wave']); if (Math.random() < .5) SND.chirp(c.pitch * 1.1, c.bus); }
+            if (c.palmAct === 'cheer') opts.cheer = true; else if (c.palmAct === 'wave2') opts.wave2 = true; else if (c.palmAct === 'clap') opts.clap = (c.t % 1.4) < 1; else opts.wave = 1;
+            if (c.moodT <= 0) setMood(c, 'happy', 1);
+            c.pos.y += Math.abs(Math.sin(c.t * 6)) * .01;
+            if (inCage(_a)) { cageIt(c); return; }
+            break;
+          }
           // it struggles, then gives up and goes floppy for a moment, then struggles again
           c.phaseT -= dt;
           if (c.phaseT <= 0) {
@@ -807,8 +897,7 @@ export default {
             if (c.squirmT <= 0) { c.squirmT = rand(.25, .6); SND.squirm(c.pitch, c.bus); }
           }
           // touching the cage with it: in it goes
-          cageLocal(_a, _b);
-          if (Math.hypot(_b.x, _b.z) < CAGE_R + .08 && _b.y > -.06 && _b.y < cage.topY + .06) { cageIt(c); return; }
+          if (inCage(_a)) { cageIt(c); return; }
           break;
         }
         case 'enter': {
@@ -840,7 +929,7 @@ export default {
           const from = cageToWall(_a.copy(cage.doorPoint).setZ(cage.doorPoint.z + .05)).addScaledVector(UPV, -f.cy);
           c.pos.copy(from); c.surf = null; scale = 1;
           const to = floorTarget(c.pos, .5, 1.3, cageCentre(_d), c) ?? floorTarget(c.pos, .3, 1.5, null, c);
-          setGrabbable(c, true);
+          c.grabbable = true;
           if (to) { startHop(c, to, .3, hopTime(c.pos, to, .3) + .15, 'idle'); SND.wee(c.pitch, c.bus); setMood(c, 'happy', 1); }
           else { c.state = 'fall'; c.fv = V(rand(-.3, .3), .8, .6); }
           break;
@@ -855,8 +944,6 @@ export default {
       c.vel.subVectors(c.pos, c.prev).divideScalar(Math.max(dt, 1e-3)); c.prev.copy(c.pos);
       kit.animateFluffkin(f, dt, c.state === 'held' ? _g.set(0, 0, 0) : c.vel, opts);
       updateShadow(c);
-      // the grab sphere follows a free one
-      if (c.proxy && c.state !== 'held') creatureCenter(c, c.proxy.position);
     }
     const hd0 = c => Math.hypot(c.pos.x - head.x, c.pos.z - head.z);
     const groundY = c => c.surf ? c.surf.y : room.floorY;
@@ -878,7 +965,7 @@ export default {
       for (const h of handsNow) { const d = Math.hypot(h.x - ctr.x, h.y - ctr.y, h.z - ctr.z); if (d < bd) { bd = d; best = h; } }
       if (bd < .3 && !c.handNear) { c.handNear = true; handReach(c, _b.set(best.x, best.y, best.z)); }
       else if (bd > .42) c.handNear = false;
-      if (c.shyT > 0) { c.shyT -= dt; opts.peek = true; if (c.state === 'idle') c.idleT = Math.max(c.idleT, c.t + .1); c.fidget = null; }
+      if (c.begT > 0) { c.begT -= dt; opts.beg = true; if (c.state === 'idle') c.idleT = Math.max(c.idleT, c.t + .1); c.fidget = null; }
       const near = clamp(1 - (bd - .12) / .45, 0, 1);
       // its eyes follow a hand that comes near
       if (best && bd < .8 && !opts.doze) opts.lookAt = _hold.set(best.x, best.y, best.z).applyMatrix4(group.matrixWorld);
@@ -988,7 +1075,8 @@ export default {
       endBuddy(c);
       c.state = 'held'; c.t = 0; c.hop = null; c.cling = null; c.surf = null; c.fidget = null; c.shyT = 0;
       creatureCenter(c, c.hc); c.hv.set(0, 0, 0);
-      setMood(c, 'oh', 1); SND.eep(c.pitch, c.bus); c.squirmT = .3; c.floppy = false; c.phaseT = rand(1.4, 2.2);
+      if (c.holdMode === 'palm') { setMood(c, 'happy', 1); SND.giggle(c.pitch, c.bus); } else { setMood(c, 'oh', 1); SND.eep(c.pitch, c.bus); }
+      c.squirmT = .3; c.floppy = false; c.phaseT = rand(1.4, 2.2); c.palmT = 0;
       c.f.squashV += 4;
       sparkles(creatureCenter(c, _a), 5, [0xffffff, FLUFF_COLOURS[c.ci].bulb], .4, .016);
     }
@@ -996,17 +1084,16 @@ export default {
       // near the cage: it goes in; anywhere else it drops and runs off
       if (creatureCenter(c, _a).distanceTo(cageCentre(_b)) < .45) { cageIt(c); return; }
       c.state = 'fall'; c.t = 0;
-      c.fv = V().copy(c.demoVel ?? c.hv); c.demoVel = null;
+      c.fv = V().copy(c.demoVel ?? c.dropVel ?? c.hv); c.demoVel = null; c.dropVel = null;
       if (c.fv.length() > 3) c.fv.setLength(3);
       setMood(c, 'oh', .6); SND.wee(c.pitch, c.bus);
     }
     // the falling one keeps its own velocity (updateCreature measures the others from their motion)
     function updateHolds() {
       for (const c of creatures) {
-        if (!c.grabbable) continue;
         const held = isHeld(c);
-        if (held && c.state !== 'held') startHeld(c);
-        else if (!held && c.state === 'held') letGo(c);
+        if (c.demoHeld && c.grabbable && c.state !== 'held') startHeld(c);
+        else if (!held && (c.state === 'held' || c.state === 'jumpIn')) letGo(c);
       }
     }
 
@@ -1032,7 +1119,7 @@ export default {
     }
 
     const api = {
-      cage, creatures, round, portals, obstacles, homePortal, head, room, groundAt, slots, hook,
+      cage, creatures, round, portals, obstacles, homePortal, head, room, groundAt, slots, hook, grabbers,
       get box() { return box; },
       // dev helpers (IWER has no reliable pinch on a moving target): hold one without a hand
       demoGrab(i) { const c = creatures[i]; if (!c || !c.grabbable) return false; c.demoHeld = true; c.demoAt = creatureCenter(c, V()); return true; },
@@ -1057,6 +1144,7 @@ export default {
         updateObstacles(dt);
         spawnNext(dt);
         for (const p of [...portals]) updatePortal(p, dt, t);
+        updateGrabbers(dt, hands);
         updateHolds();
         for (const c of [...creatures]) updateCreature(c, dt);
         separate(dt);
@@ -1067,7 +1155,6 @@ export default {
       dispose() {
         for (const c of [...creatures]) removeCreature(c);
         cage.dispose();
-        proxyGeo.dispose(); proxyMat.dispose();
         if (stageEntity) { stageEntity.dispose({ disposeResources: false }); stageRoot.removeFromParent(); }
         for (const P of pops) P.sp.material.dispose();
         for (const tx of popTex.values()) tx.dispose();
