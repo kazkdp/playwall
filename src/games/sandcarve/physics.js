@@ -38,14 +38,14 @@ for (let k = 0; k < N_SAMPLES; k++) {
 }
 
 // Curved 3D glass chute spline from bottom of board (z = 0.015) jutting ~25 cm forward into room.
-export function evalChutePoint(t, boardBottomY, out) {
+export function evalChutePoint(t, boardBottomY, out, z0 = 0.016) {
   const s = Math.max(0, Math.min(1, t));
   const angle = s * (Math.PI * 0.44);
   const reachZ = 0.255;
   const dropY = 0.135;
   out.x = 0;
   out.y = boardBottomY + 0.012 - Math.sin(angle) * dropY - s * s * 0.025;
-  out.z = 0.016 + (1 - Math.cos(angle)) * reachZ;
+  out.z = z0 + (1 - Math.cos(angle)) * reachZ;
   return out;
 }
 
@@ -103,8 +103,21 @@ function makeMarble(id) {
   };
 }
 
+// Small seeded PRNG (Mulberry32): the simulation's randomness is repeatable, so a level plays
+// the same way every time it is loaded (and the unit tests are deterministic).
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 export class MarbleSim {
   constructor(sandField, callbacks = {}) {
+    this._rand = mulberry32(0x5a17c0de);
     this.sand = sandField;
     this.cb = callbacks;
     this.marbles = Array.from({ length: MAX_MARBLES }, (_, i) => makeMarble(i));
@@ -122,6 +135,13 @@ export class MarbleSim {
 
     // Counter pill + level buttons anchor, wall-local metres (beside the chute, under the board)
     this.hud = { x: 0.2, y: -0.45, z: 0.022 };
+
+    // Depth of the board (the frame sticks out of the wall; layout.js): marbles on the board roll
+    // just behind the sand's face, the chute starts there, and nothing in the room goes into the frame.
+    this.wallZ = 0.016;
+    this.chuteZ0 = 0.016;
+    this.frameFrontZ = 0;
+    this.frameBottomY = -Infinity;
 
     // Live furniture AABBs in wall-local metres: [{ minX, maxX, minY, maxY, minZ, maxZ }]
     this.furniture = [];
@@ -158,7 +178,7 @@ export class MarbleSim {
     this._t = { x: 0, y: 0, z: 0 };
   }
 
-  setLayout({ boardW, boardH, boardCenterY, floorY }) {
+  setLayout({ boardW, boardH, boardCenterY, floorY, sandZ = null, frame = null }) {
     this.boardW = boardW;
     this.boardH = boardH;
     this.aspect = boardH / boardW;
@@ -170,10 +190,22 @@ export class MarbleSim {
     this.marbleRU = this.marbleR / boardW;
 
     const boardBottomY = boardCenterY - boardH * 0.5;
-    // Same row as the Reset button (bottom-left), mirrored to the right of the chute
-    this.hud.x = Math.max(0.19, boardW * 0.30);
-    this.hud.y = boardBottomY - 0.048;
-    this.hud.z = 0.022;
+    if (Number.isFinite(sandZ)) {
+      this.wallZ = sandZ - this.marbleR * 1.05;
+      this.chuteZ0 = sandZ - 0.004;
+    }
+    if (frame) {
+      this.frameFrontZ = frame.frontZ + 0.02;
+      this.frameBottomY = frame.y0;
+      // the marble counter sits on the bottom beam, right of the chute
+      this.hud.x = Math.max(0.19, boardW * 0.30);
+      this.hud.y = frame.y0 + frame.beamH * 0.5;
+      this.hud.z = frame.frontZ + 0.018;
+    } else {
+      this.hud.x = Math.max(0.19, boardW * 0.30);
+      this.hud.y = boardBottomY - 0.048;
+      this.hud.z = 0.022;
+    }
   }
 
   setFurniture(boxes) {
@@ -191,7 +223,7 @@ export class MarbleSim {
   uvToWall(u, v, out) {
     out.x = (u - 0.5) * this.boardW;
     out.y = this.boardCenterY + (0.5 - v) * this.boardH;
-    out.z = 0.016;
+    out.z = this.wallZ;
     return out;
   }
 
@@ -203,6 +235,7 @@ export class MarbleSim {
 
   loadLevel(level) {
     this.level = level;
+    this._rand = mulberry32(0x5a17c0de + (level.id ?? 0) * 7919);
     this.accum = 0;
     this.collected = 0;
     this.quota = level.quota;
@@ -290,12 +323,12 @@ export class MarbleSim {
       m.floorAge = 0;
       m.shimmerT = 0;
       m.resting = false;
-      m.x = (Math.random() - 0.5) * this.boardW * 0.9;
-      m.y = this.boardBottomY + this.boardH * (0.15 + Math.random() * 0.8);
-      m.z = 0.03;
-      m.vx = (Math.random() - 0.5) * 0.9;
-      m.vy = 0.5 + Math.random() * 0.9;
-      m.vz = 0.8 + Math.random() * 0.9;
+      m.x = (this._rand() - 0.5) * this.boardW * 0.9;
+      m.y = this.boardBottomY + this.boardH * (0.15 + this._rand() * 0.8);
+      m.z = this.wallZ + 0.03;
+      m.vx = (this._rand() - 0.5) * 0.9;
+      m.vy = 0.5 + this._rand() * 0.9;
+      m.vz = 0.8 + this._rand() * 0.9;
       m.shadowY = this._supportYBelow(m.x, m.y, m.z);
       this.cb.onRainMarble?.(m);
     }
@@ -742,7 +775,7 @@ export class MarbleSim {
           m.golden = true;
           m.color = GOLDEN_COLOR;
         }
-        evalChutePoint(0, this.boardBottomY, this._p);
+        evalChutePoint(0, this.boardBottomY, this._p, this.chuteZ0);
         m.x = this._p.x + m.chuteOffX;
         m.y = this._p.y;
         m.z = this._p.z;
@@ -835,7 +868,7 @@ export class MarbleSim {
     m.wakePop = 1;
     m.squash = 0.92;
     m.vv = -0.22;
-    m.vu = (Math.random() - 0.5) * 0.26;
+    m.vu = (this._rand() - 0.5) * 0.26;
     this.cb.onWake?.(m);
   }
 
@@ -852,21 +885,21 @@ export class MarbleSim {
         // Spin rapidly forward as marble shoots down the translucent 3D glass chute!
         m.rotX += m.chuteSpeed * dt * 11.5;
         if (m.chuteT >= 1) {
-          evalChutePoint(1, this.boardBottomY, this._p);
+          evalChutePoint(1, this.boardBottomY, this._p, this.chuteZ0);
           evalChuteTangent(1, this._t);
-          const launchSpd = m.golden ? 0.72 : (0.58 + (Math.random() - 0.5) * 0.08);
+          const launchSpd = m.golden ? 0.72 : (0.58 + (this._rand() - 0.5) * 0.08);
           m.mode = 'air';
           m.x = this._p.x + m.chuteOffX;
           m.y = this._p.y;
           m.z = this._p.z;
           // Fan out so the marbles spread across the floor instead of piling up in one spot
-          m.vx = (Math.random() - 0.5) * 0.55 + m.chuteOffX * 4.0;
+          m.vx = (this._rand() - 0.5) * 0.55 + m.chuteOffX * 4.0;
           m.vy = m.golden ? 0.36 : (this._t.y * launchSpd + 0.08);
-          m.vz = this._t.z * launchSpd * (m.golden ? 1.15 : 1.0) + Math.random() * 0.25;
+          m.vz = this._t.z * launchSpd * (m.golden ? 1.15 : 1.0) + this._rand() * 0.25;
           m.shadowY = this._supportYBelow(m.x, m.y, m.z);
           this._countMarble(m);
         } else {
-          evalChutePoint(m.chuteT, this.boardBottomY, this._p);
+          evalChutePoint(m.chuteT, this.boardBottomY, this._p, this.chuteZ0);
           m.x = this._p.x + m.chuteOffX * (1 - 0.35 * m.chuteT);
           m.y = this._p.y + rM * 0.65;
           m.z = this._p.z;
@@ -923,8 +956,8 @@ export class MarbleSim {
             const impact = -m.vy;
             if (impact > 0.20) {
               m.vy = impact * TABLE_RESTITUTION;
-              m.vx += (Math.random() - 0.5) * 0.22;
-              m.vz += (Math.random() - 0.5) * 0.22;
+              m.vx += (this._rand() - 0.5) * 0.22;
+              m.vz += (this._rand() - 0.5) * 0.22;
               m.squash = Math.min(1, impact * 0.42);
               this.cb.onFloorBounce?.(m, impact, 'table');
             } else {
@@ -954,8 +987,8 @@ export class MarbleSim {
           const impact = -m.vy;
           if (impact > 0.20) {
             m.vy = impact * FLOOR_RESTITUTION;
-            m.vx += (Math.random() - 0.5) * 0.24;
-            m.vz += (Math.random() - 0.5) * 0.24;
+            m.vx += (this._rand() - 0.5) * 0.24;
+            m.vz += (this._rand() - 0.5) * 0.24;
             m.squash = Math.min(1, impact * 0.44);
             m.resting = false;
             this.cb.onFloorBounce?.(m, impact, 'floor');
@@ -969,7 +1002,8 @@ export class MarbleSim {
         }
 
         // 3. Keep marbles gently in front of the wall & within 3.0m radius of the living room
-        if (m.z < 0.05) { m.z = 0.05; m.vz = Math.abs(m.vz) * 0.55; }
+        const minZ = m.y + rM > this.frameBottomY ? this.frameFrontZ + rM : 0.05;
+        if (m.z < minZ) { m.z = minZ; m.vz = Math.abs(m.vz) * 0.55; }
         const radRoom = Math.hypot(m.x, m.z - 0.35);
         if (radRoom > FLOOR_RADIUS_MAX) {
           const nx = m.x / radRoom, nz = (m.z - 0.35) / radRoom;

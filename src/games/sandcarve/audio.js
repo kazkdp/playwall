@@ -346,6 +346,20 @@ export function createSandAudio({ parent = null, listener = null } = {}) {
       if (all) [0, 2, 4, 7].forEach((n, k) => sfx.tone({ type: 'sine', f: PENTA[n] * 2, at: 0.45 + k * 0.08, a: 0.004, d: 0.35, peak: 0.07 }));
     },
 
+    // A freed gem clinks onto the stone shelf in the cave (a softer second bounce)
+    gemLand(first = true) {
+      const k = first ? 1 : 0.55;
+      sfx.tone({ type: 'sine', f: 2637, f2: 2500, a: 0.001, d: 0.18, peak: 0.07 * k });
+      sfx.tone({ type: 'triangle', f: 1568, a: 0.001, d: 0.12, peak: 0.05 * k });
+      sfx.noise({ type: 'highpass', f: 4200, a: 0.001, d: 0.025, peak: 0.04 * k });
+    },
+
+    // The pull-ring catches a gem: a crisp harmonic chord (major triad + octave) as it slorps in
+    gemChord(type = 'diamond') {
+      const root = { diamond: 659.25, ruby: 523.25, emerald: 587.33, topaz: 783.99 }[type] ?? 659.25;
+      [1, 1.25, 1.5, 2].forEach((r, k) => sfx.tone({ type: k === 3 ? 'triangle' : 'sine', f: root * r, at: k * 0.025, a: 0.004, d: 0.7, peak: 0.055 }));
+    },
+
     // Level 1 hint: the waiting gem softly calls with its own voice
     gemHint(type) {
       this.gemVoice(type, 0.55);

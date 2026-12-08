@@ -15,24 +15,14 @@ export const MARBLE_COLORS = [
 export const DORMANT_COLOR = 0x7b8594;
 export const GOLDEN_COLOR = 0xffd54f;
 
-// 8 curated realistic kinetic-sand mineral palettes (Earth & Ocean geological strata)
+// 5 curated high-contrast sedimentary palettes (Kas 2026-12-08), cycling across the levels.
+// Stops alternate light and dark so the wavy strata pop against a sunlit passthrough room.
 export const PALETTES = [
-  // 1: Sahara Gold & Terracotta
-  { name: 'Sahara Terracotta', stops: ['#f0d39a', '#dda35e', '#c66b3d', '#9e472d', '#e4b876'], crumb: 0xd58a4c, dust: 0xf0d0a0, accent: 0xffb74d },
-  // 2: Coastal Tide & Sea-Glass
-  { name: 'Coastal Tide', stops: ['#ece1c4', '#a8d5cf', '#4fa8ad', '#2b7a88', '#d9c59a'], crumb: 0x6eb6b5, dust: 0xd9ece6, accent: 0x26c6da },
-  // 3: Sedona Red Canyon
-  { name: 'Sedona Canyon', stops: ['#efd7b4', '#d88c5a', '#bd563c', '#8f3a32', '#df9f6c'], crumb: 0xc96c48, dust: 0xebc29d, accent: 0xff7043 },
-  // 4: Pacific Cove
-  { name: 'Pacific Cove', stops: ['#e8dec8', '#9ec5bf', '#5f8f9b', '#3b6475', '#cfc1a3'], crumb: 0x78a3aa, dust: 0xd5e3e0, accent: 0x4dd0e1 },
-  // 5: Amber & Basalt
-  { name: 'Amber Basalt', stops: ['#e9c47c', '#c88c48', '#7d6b66', '#4c464a', '#d7a55e'], crumb: 0xc48c4d, dust: 0xe3cca0, accent: 0xffca28 },
-  // 6: Oasis Moss & Sandstone
-  { name: 'Oasis Sandstone', stops: ['#ebe0be', '#9fb886', '#c99e67', '#678c6c', '#d8c292'], crumb: 0x9ab07e, dust: 0xdfd9be, accent: 0x9ccc65 },
-  // 7: Mediterranean Clay & Azure
-  { name: 'Aegean Clay', stops: ['#f1e3c6', '#d9845b', '#4d98b5', '#b85c45', '#e4c291'], crumb: 0xcc7f5b, dust: 0xead6b8, accent: 0x40c4ff },
-  // 8: Grand Mineral Strata
-  { name: 'Grand Strata', stops: ['#edd39c', '#58b3b0', '#cf6e4e', '#7484a6', '#e2b270'], crumb: 0xd1945c, dust: 0xe8d9bc, accent: 0xffb74d },
+  { name: 'Terracotta Canyon', stops: ['#f6d6a8', '#c2502b', '#f2a65e', '#86301f', '#eac28c'], crumb: 0xd0703f, dust: 0xf2d2a6, accent: 0xff7043, cave: 0x4a2a22 },
+  { name: 'Reef Lagoon', stops: ['#f4e7c6', '#16a2a6', '#bfeadc', '#0d6680', '#f3c58f'], crumb: 0x55b8b2, dust: 0xd8efe7, accent: 0x26c6da, cave: 0x163a48 },
+  { name: 'Amethyst Geode', stops: ['#f1e4f8', '#7b48c0', '#caa7ee', '#47267a', '#f4c6e1'], crumb: 0xa57fd6, dust: 0xeadcf6, accent: 0xc77dff, cave: 0x2e1d48 },
+  { name: 'Emerald Jungle', stops: ['#eff1c9', '#2d9c57', '#b6dc88', '#1b5a38', '#e3d08f'], crumb: 0x6fb86a, dust: 0xe4edc8, accent: 0x69db7c, cave: 0x1b3a2a },
+  { name: 'Sunlit Sahara', stops: ['#fff1c4', '#e69c36', '#ffd978', '#b25f26', '#f8c86b'], crumb: 0xe8a94c, dust: 0xfbe6b8, accent: 0xffca28, cave: 0x4a3020 },
 ];
 
 // 20 hand-made levels (Kas 2026-12-07: "quite easy and straightforward, so any child can do it").
@@ -55,8 +45,9 @@ export function slantRock(r, flip = false) {
   return { ...r, v0: cv - half, v1: cv + half };
 }
 
-const L = (id, palette, quota, parts, paths) => ({
-  id, palette, quota,
+// The five palettes simply cycle with the level number (the second argument is kept for reading).
+const L = (id, _palette, quota, parts, paths) => ({
+  id, palette: (id - 1) % PALETTES.length, quota,
   spawns: parts.spawns || [], pockets: parts.pockets || [], rocks: (parts.rocks || []).map(r => slantRock(r, id % 2 === 0)),
   pinwheels: parts.pinwheels || [], gates: parts.gates || [], voids: parts.voids || [],
   bumpers: parts.bumpers || [], paints: parts.paints || [], gems: parts.gems || [],
@@ -213,10 +204,10 @@ export const barTilt = b => b.tilt ?? (b.u < 0.5 ? BAR_SLOPE : -BAR_SLOPE);
 // Four kinds of gem (Kas 2026-12-07), each with its own shape and colour and its own lock
 // shape in the wall. A level uses one or two of them; the two in one level always differ.
 export const GEM_TYPES = [
-  { id: 'diamond', color: 0x7cf7ff },
-  { id: 'ruby', color: 0xff4f6d },
-  { id: 'emerald', color: 0x3ee08a },
-  { id: 'topaz', color: 0xffcf3e },
+  { id: 'diamond', color: 0x3f8cff }, // sapphire diamond
+  { id: 'ruby', color: 0xff2f55 }, // ruby pentagon
+  { id: 'emerald', color: 0x22d17a }, // emerald hexagon
+  { id: 'topaz', color: 0xffa51f }, // amber triangle
 ];
 function typedGems(gems, id) {
   return gems.map((g, i) => {

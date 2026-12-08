@@ -1,38 +1,45 @@
 // Sand Carve — Bare-Hand Quest 3 Mixed-Reality Toybox Game (IWSDK 1.2.0).
-// - Seamless wall-integrated PBR kinetic sand filling up to 1.20m x 1.15m edge-to-edge,
-//   then naturally feathering & dissolving out on oversized walls (zero boxy inner frame).
-// - Bare-hand index fingertip carving (±8 cm active band, 20 cm proximity lock-in cursor,
-//   continuous wide capsule strokes >= 2.05x marble radius) + desktop mouse drag fallback.
-// - Adaptive occupancy grid (up to 224x224) + up-to-1024px PBR stratified kinetic sand
-//   (normal + roughness micro-grain maps, sculpted 3D bevel, dirty-flagged ONLY when carved).
-// - Pseudo-haptic bare-hand feedback: strata-colored 3D clumps, drifting dust puffs,
-//   delayed rim-crumble trickles, tactile cursor pulse, and layered ASMR crunch audio.
-// - Expressive swirling marbles with 3D rolling spin, impact squash-and-stretch, curved 3D glass
-//   chute -> marbles count as they shoot out and spill over Quest furniture & the real floor.
+// Studio pass (Kas 2026-12-08, part 1):
+// - A chunky 3D diorama frame of carved stone and warm timber fills ~94% x 90% of the wall and
+//   stands out of it (cave back wall at z = 0, sand face at z = 0.18 m); frame.js, layout.js.
+// - The sand is one GPU-lit plane: a single-channel RedFormat carve mask with dirty-rectangle
+//   uploads, and a shader for crisp edges, 3D bevels, five sedimentary palettes and gems that glow
+//   through the sand (sand-field.js, sand-shader.js).
+// - Real hands show in front of the sand and the cave (hand-cutout.js, Potion Pour's method).
+// - A lantern-lit cave inside the frame; freed gems tumble onto its stone shelf (cave.js).
+// - Chunky faceted gems, forgiving grab and a 14 cm magnetic pull into their sockets (gem-slots.js).
+// - Bare-hand index fingertip carving + desktop mouse drag fallback; marbles roll through the
+//   channels, down a glass chute and out over the real floor and furniture (physics.js).
+// Quest 3 rules kept: no transmission, no DepthOccludable, no Havok, no bloom or SDK contact
+// shadows, nothing allocated per frame, instanced pools for everything that repeats.
 
 import {
-  Group,
-  CanvasTexture, SRGBColorSpace, Vector2, Vector3, Quaternion, Matrix4, Raycaster, Box3,
-  DepthOccludable, DepthSensingSystem, SceneUnderstandingSystem, XRMesh,
+  Group, Vector2, Vector3, Quaternion, Matrix4, Raycaster, Box3,
+  DataTexture, RedFormat, UnsignedByteType, LinearFilter,
+  SceneUnderstandingSystem, XRMesh,
 } from '@iwsdk/core';
-import { createFx, disposeTree, clamp01, animateSpillIn } from '../kit.js';
+import { disposeTree, clamp01, animateSpillIn } from '../kit.js';
 import { LEVELS, PALETTES, MARBLE_COLORS, getLevel } from './levels.js';
 import { SandField, CARVE_R_U } from './sand-field.js';
 import { MarbleSim } from './physics.js';
 import { createSandProps } from './props.js';
 import { createSandAudio } from './audio.js';
-import { computeBoardLayout } from './layout.js';
+import { computeBoardLayout, SAND_Z } from './layout.js';
 import { createGemSlots } from './gem-slots.js';
 import { createCave } from './cave.js';
 import { createCrown } from './crown.js';
+import { createFrame } from './frame.js';
+import { createHandCutout } from './hand-cutout.js';
+import { createSparkles } from './sparkles.js';
 
-const SAND_Z = 0.019;
 const GEM_TO_CROWN = 0.45; // last gem locked in -> its jewel flies to the crown
 const AFTER_JEWEL = 0.9;   // jewel landed -> next level
 const RAIN_WAIT = 9;       // crown full -> marble rain -> next level
 const RAIN_COUNT = 40;     // marbles in the rain at the end of each set of five levels
-const CARVE_BAND_Z = 0.08;      // generous ±8 cm depth band
+const CARVE_FRONT = 0.08;       // carving starts 8 cm in front of the sand's face ...
+const CARVE_BEHIND = 0.16;      // ... and keeps going as the hand pushes 16 cm into it
 const PROXIMITY_Z = 0.20;       // 20 cm cursor preview reach
+const SAND_TEXTURES = { DataTexture, RedFormat, UnsignedByteType, LinearFilter };
 
 export { computeBoardLayout };
 
@@ -61,17 +68,10 @@ export default {
     if (!freeEntity) group.add(free);
     else { free.position.copy(wallPos); free.quaternion.copy(wallQ); }
 
-    const arFx = createFx(free);
-
-    // Optional IWSDK DepthOccludable container for 3D marbles & sand crumbs in the room
-    const occludedGroup = new Group();
-    let occludedEntity = null;
-    if (world?.getSystem?.(DepthSensingSystem) && freeEntity) {
-      occludedEntity = world.createTransformEntity(occludedGroup, { parent: freeEntity });
-      try { occludedEntity.addComponent(DepthOccludable, { mode: 'HardOcclusion' }); } catch { /* optional */ }
-    } else {
-      free.add(occludedGroup);
-    }
+    // pooled sparkles (three instanced draws)
+    const arFx = createSparkles(free);
+    // the player's real hands show in front of the sand and the cave
+    const handCutout = createHandCutout(world);
 
     // ---- 2. Core Systems: Layout, SandField, MarbleSim, Audio, 3D Props ----
     // Fit the sand to the player's comfortable reach (eye height when the game opens), so
@@ -83,11 +83,8 @@ export default {
       if (eyeW.y > 0.5 && eyeW.y < 2.4) eyeY = eyeW.applyMatrix4(toWall).y;
     }
     const layout = computeBoardLayout(PW, PH, floorY, eyeY);
-    const sandField = new SandField({
-      CanvasTextureCtor: CanvasTexture,
-      srgbSpace: SRGBColorSpace,
-      margins: layout,
-    });
+    const sandField = new SandField({ margins: layout, textures: SAND_TEXTURES });
+    const renderer = world?.renderer ?? null;
     const audio = createSandAudio({ parent: free, listener });
 
     let levelIndex = 0;
@@ -131,8 +128,8 @@ export default {
         const got = props.popGem(g.i);
         audio.gemChime();
         if (got) {
-          gemSlots.free(got.position, got.type, got.color);
-          arFx.burst(tmpPos.copy(got.position).setZ(0.05), {
+          gemSlots.free(got.position, g.type, got.color);
+          arFx.burst(tmpPos.copy(got.position).setZ(SAND_Z + 0.03), {
             n: 18, colors: [g.color ?? 0x7cf7ff, 0xffffff, 0xffe066], tex: 'star', speed: 0.45, up: 0.5, grav: 0.4, life: 0.7, size: 0.016,
           });
         }
@@ -151,7 +148,7 @@ export default {
       },
       onVoidSwallow(m) {
         audio.voidWhoosh();
-        arFx.ripple(m.x, m.y, 0x9c4dff, 0.08);
+        arFx.ripple(m.x, m.y, 0x9c4dff, 0.08, SAND_Z + 0.004);
       },
       onChuteEnter(m) {
         audio.chuteEntry(tmpPos.set(m.x, m.y, m.z));
@@ -221,21 +218,26 @@ export default {
       onTrickle: () => audio.sandTrickle(),
     });
 
-    // Move dynamic 3D marbles, sand clumps, and dust puffs into the optional DepthOccludable container
-    occludedGroup.add(props.marbleMesh, props.crumbMesh, props.dustMesh);
-
-    // The little cave behind the sand: seen through dug channels, lean in to look
+    // The diorama frame and the lantern-lit cave inside it (both static, merged geometry)
+    const frame = createFrame({ parent: group, layout, PW });
     const cave = createCave({ parent: group, layout });
 
-    // Gem slots on the free wall beside the sand: pluck freed gems and put them in
+    // Gems: tumble to the cave shelf, pinch one and bring it to its socket in the right pillar
     const gemSlots = createGemSlots({
-      arGroup: free, world, freeEntity, layout, PW,
+      arGroup: free, world, freeEntity, layout, PW, shelfTopY: cave.shelfTopY,
       onHint(g) { audio.gemHint(g.type); },
+      onLand(g, first) {
+        audio.gemLand(first);
+        cave.stir();
+        if (first) arFx.burst(tmpPos.copy(g.mesh.position), { n: 8, colors: [g.color, 0xffffff], tex: 'star', speed: 0.18, up: 0.6, grav: 0.3, life: 0.5, size: 0.01 });
+      },
+      onCapture(g) { audio.gemChord(g.type); },
       onPlaced(g, all) {
         audio.gemSlot(all, g.type);
-        arFx.burst(tmpPos.copy(g.slot.pos), {
-          n: all ? 26 : 12, colors: [g.color, 0xffffff, 0xffe066], tex: 'star', speed: all ? 0.5 : 0.3, up: 0.4, grav: 0.3, life: 0.6, size: 0.014,
+        arFx.burst(tmpPos.copy(g.slot.pos).setZ(g.slot.pos.z + 0.02), {
+          n: all ? 30 : 16, colors: [g.color, 0xffffff, 0xffe066], tex: 'star', speed: all ? 0.5 : 0.32, up: 0.4, grav: 0.3, life: 0.6, size: 0.014,
         });
+        arFx.ripple(g.slot.pos.x, g.slot.pos.y, g.color, 0.16, g.slot.pos.z + 0.015);
       },
     });
 
@@ -244,7 +246,7 @@ export default {
     crown.onLand = (i, full, at) => {
       crownColors[i] = getLevel(levelIndex).gems?.[0]?.color ?? currentPalette.accent;
       audio.crownJewel(full);
-      arFx.burst(tmpPos.copy(at), { n: full ? 30 : 12, colors: [crownColors[i], 0xffe066, 0xffffff], tex: 'star', speed: full ? 0.5 : 0.3, up: 0.5, grav: 0.3, life: 0.7, size: 0.014 });
+      arFx.burst(tmpPos.copy(at).setZ(at.z + 0.02), { n: full ? 30 : 12, colors: [crownColors[i], 0xffe066, 0xffffff], tex: 'star', speed: full ? 0.5 : 0.3, up: 0.5, grav: 0.3, life: 0.7, size: 0.014 });
       if (full) {
         sim.startRain(RAIN_COUNT, MARBLE_COLORS);
         audio.rainBurst();
@@ -280,7 +282,7 @@ export default {
       for (let i = 0; i < n; i++) {
         const x = (Math.random() - 0.5) * layout.boardW * 0.9;
         const y = layout.boardCenterY + (Math.random() - 0.5) * layout.boardH * 0.9;
-        arFx.burst(tmpPos.set(x, y, 0.03), {
+        arFx.burst(tmpPos.set(x, y, SAND_Z + 0.01), {
           n: 3, colors: [currentPalette.crumb, currentPalette.dust], tex: 'dot', speed: 0.12, up: 0.3, grav: 0.4, life: 0.6, size: 0.012,
         });
       }
@@ -338,7 +340,7 @@ export default {
     const raycaster = new Raycaster();
     const ndc = new Vector2();
     const pointer = { down: false, over: false, digging: false, u: 0.5, v: 0.5, x: 0, y: 0, speed: 0 };
-    const pointerStroke = { p0: null, p1: null };
+    const pointerStroke = { has: false, u0: 0, v0: 0, u1: 0, v1: 0 };
 
     function raycastPointer(ev) {
       if (!domEl || !world?.camera) return null;
@@ -410,8 +412,7 @@ export default {
     let frameCarveSpeed = 0;
 
     function resetStroke(st) {
-      st.p0 = null;
-      st.p1 = null;
+      st.has = false;
     }
 
     function applyCarveFeedback(res, wx, wy, speed) {
@@ -430,57 +431,62 @@ export default {
       if (res.hitRock && rockScrapeCd <= 0) {
         rockScrapeCd = 0.14;
         audio.rockTock(0.65);
-        arFx.burst(tmpPos.set(wx, wy, SAND_Z + 0.015), {
+        arFx.burst(tmpPos.set(wx, wy, SAND_Z + 0.012), {
           n: 6, colors: [0xffe082, 0xffffff], tex: 'dot', speed: 0.30, grav: 0.7, life: 0.28, size: 0.008,
         });
       }
       return res;
     }
 
+    const brushR = () => Math.max(CARVE_R_U * 0.72, sim.marbleRU * 2.08);
+    const carveRes = { carvedCells: 0, hitRock: false, color: 0 };
+
     function carveAt(u0, v0, u1, v1, wx, wy, speed = 0.45) {
-      const brushR = Math.max(CARVE_R_U * 0.72, sim.marbleRU * 2.08);
-      const res = sandField.carveCapsule(u0, v0, u1, v1, brushR, { bevel: true });
-      return applyCarveFeedback(res, wx, wy, speed);
+      const r = sandField.carveCapsule(u0, v0, u1, v1, brushR());
+      carveRes.carvedCells = r.carvedCells; carveRes.hitRock = r.hitRock; carveRes.color = r.color;
+      return applyCarveFeedback(carveRes, wx, wy, speed);
     }
 
-    // 3-point midpoint quadratic smoothing turns fast finger drags into silky rounded sand channels!
+    // 3-point midpoint quadratic smoothing turns fast finger drags into silky rounded sand channels
+    // (stroke points live in each stroke's own two slots: nothing is allocated while digging)
     function pushStrokePoint(st, u, v, wx, wy, speed = 0.45) {
-      const brushR = Math.max(CARVE_R_U * 0.72, sim.marbleRU * 2.08);
-      if (!st.p1) {
-        st.p0 = { u, v };
-        st.p1 = { u, v };
-        const res = sandField.carveCapsule(u, v, u, v, brushR, { bevel: true });
-        return applyCarveFeedback(res, wx, wy, speed);
+      const R = brushR();
+      if (!st.has) {
+        st.has = true;
+        st.u0 = u; st.v0 = v; st.u1 = u; st.v1 = v;
+        return carveAt(u, v, u, v, wx, wy, speed);
       }
-      const mid0u = (st.p0.u + st.p1.u) * 0.5;
-      const mid0v = (st.p0.v + st.p1.v) * 0.5;
-      const mid1u = (st.p1.u + u) * 0.5;
-      const mid1v = (st.p1.v + v) * 0.5;
-      const res = sandField.carveCurve(mid0u, mid0v, st.p1.u, st.p1.v, mid1u, mid1v, brushR, { bevel: true });
-      // Also finish to exact current fingertip so digging never lags half a frame behind the hand
-      const tail = sandField.carveCapsule(mid1u, mid1v, u, v, brushR, { bevel: true });
-      res.carvedCells += tail.carvedCells;
-      if (tail.hitRock) { res.hitRock = true; res.rockU = tail.rockU; res.rockV = tail.rockV; }
-      res.color = tail.color;
-      st.p0.u = st.p1.u; st.p0.v = st.p1.v;
-      st.p1.u = u; st.p1.v = v;
-      return applyCarveFeedback(res, wx, wy, speed);
+      const mid0u = (st.u0 + st.u1) * 0.5, mid0v = (st.v0 + st.v1) * 0.5;
+      const mid1u = (st.u1 + u) * 0.5, mid1v = (st.v1 + v) * 0.5;
+      const a = sandField.carveCurve(mid0u, mid0v, st.u1, st.v1, mid1u, mid1v, R);
+      let cells = a.carvedCells, rock = a.hitRock;
+      // finish to the fingertip itself so digging never lags half a frame behind the hand
+      const b = sandField.carveCapsule(mid1u, mid1v, u, v, R);
+      cells += b.carvedCells; rock = rock || b.hitRock;
+      carveRes.carvedCells = cells; carveRes.hitRock = rock; carveRes.color = b.color;
+      st.u0 = st.u1; st.v0 = st.v1;
+      st.u1 = u; st.v1 = v;
+      return applyCarveFeedback(carveRes, wx, wy, speed);
     }
 
     // ---- 6. Per-Hand Tracking State (Bare Hands Only!) ----
-    const handStrokes = { left: { p0: null, p1: null }, right: { p0: null, p1: null } };
-    const prevBatPos = { left: null, right: null };
+    const handStrokes = [{ has: false, u0: 0, v0: 0, u1: 0, v1: 0 }, { has: false, u0: 0, v0: 0, u1: 0, v1: 0 }];
+    const prevBat = [{ on: false, x: 0, y: 0, z: 0 }, { on: false, x: 0, y: 0, z: 0 }];
     const handBatPoints = [
       { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, speed: 0 },
       { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, speed: 0 },
     ];
+    const oneBat = [handBatPoints[0]];
     const uvScratch = { u: 0, v: 0 };
+    const SIDES = ['left', 'right'];
+    const findHand = (hands, side) => { for (let i = 0; i < hands.length; i++) if (hands[i].id === side && hands[i].hand) return hands[i]; return null; };
+    const findTouch = (touches, side) => { for (let i = 0; i < touches.length; i++) if (touches[i].id === side) return touches[i]; return null; };
 
     // Load Level 1 and spill into view from the hex portal!
     loadLevel(0);
     refreshFurniture();
     if (origin) {
-      animateSpillIn([props.enclosure, props.chuteGroup, props.hudRoot], origin, {
+      animateSpillIn([props.enclosure, props.chuteGroup, props.hudRoot, crown.root], origin, {
         dur: 0.46, stagger: 0.045, arc: 0.10,
       });
     }
@@ -521,7 +527,26 @@ export default {
       sim.phase = 'grace';
       sim.phaseT = 0;
       audio.winFanfare();
-      arFx.confetti(tmpPos.set(0, layout.boardCenterY - layout.boardH * 0.5, 0.2), 42);
+      arFx.confetti(tmpPos.set(0, layout.boardCenterY - layout.boardH * 0.5, SAND_Z + 0.2), 42);
+    }
+
+    // What this game draws right now: draw calls and triangles of its own visible meshes
+    // (instanced meshes count their live instances). The headset's numbers also include the wall.
+    function sceneStats() {
+      let calls = 0, tris = 0;
+      const visit = o => {
+        if (!o.visible) return;
+        if ((o.isMesh || o.isPoints) && o.material && o.geometry) {
+          const geo = o.geometry;
+          const per = (geo.index ? geo.index.count : geo.attributes.position.count) / 3;
+          const inst = o.isInstancedMesh ? o.count : 1;
+          if (inst > 0 && o.material.colorWrite !== false) { calls++; tris += per * inst; }
+        }
+        for (const c of o.children) visit(c);
+      };
+      visit(group); visit(free);
+      const info = renderer?.info?.render;
+      return { calls, triangles: Math.round(tris), frame: frame.triangles, cave: cave.triangles, renderer: info ? { calls: info.calls, triangles: info.triangles } : null };
     }
 
     // Dev probe for quick IWER / browser inspection
@@ -533,8 +558,8 @@ export default {
           const wx = (u1 - 0.5) * layout.boardW;
           const wy = layout.boardCenterY + (0.5 - v1) * layout.boardH;
           const res = carveAt(u0, v0, u1, v1, wx, wy, 0.5);
-          sandField.flushTexture();
-          return res;
+          sandField.flushTexture(renderer);
+          return { carvedCells: res.carvedCells, hitRock: res.hitRock };
         },
         loadLevel: i => loadLevel(i),
         nextLevel: () => loadLevel(levelIndex + 1),
@@ -549,7 +574,7 @@ export default {
           sim.markCarved();
           hasCarvedOnce = true;
           props.setHintVisible(false);
-          sandField.flushTexture();
+          sandField.flushTexture(renderer);
         },
         sim,
         gemSlots,
@@ -557,7 +582,9 @@ export default {
         cave: () => cave.state,
         rain: () => sim.startRain(RAIN_COUNT, MARBLE_COLORS),
         crown: () => ({ filled: crown.filled, colors: crownColors.slice() }),
-        caveGroup: cave.group,
+        carry: (i, x, y, z, release) => gemSlots.carry(i, x, y, z, release),
+        uploads: () => ({ ...sandField.uploads, mask: [sandField.maskW, sandField.maskH] }),
+        stats: () => sceneStats(),
       };
     }
 
@@ -581,35 +608,31 @@ export default {
         frameCarveSpeed = pointer.down ? pointer.speed : 0;
 
         // 2. Bare-hand ONLY input (ignore controllers completely; no laser/ray carving!)
-        const bareLeft = hands.find(h => h.id === 'left' && h.hand);
-        const bareRight = hands.find(h => h.id === 'right' && h.hand);
-        const bareHands = [bareLeft, bareRight];
         let activeBatCount = 0;
-
-        const halfW = layout.boardW * 0.5 + 0.04;
-        const minY = layout.boardCenterY - layout.boardH * 0.5 - 0.04;
-        const maxY = layout.boardCenterY + layout.boardH * 0.5 + 0.04;
+        const halfW = layout.boardW * 0.5 + 0.02;
+        const minY = layout.boardCenterY - layout.boardH * 0.5;
+        const maxY = layout.boardCenterY + layout.boardH * 0.5 + 0.02;
 
         for (let s = 0; s < 2; s++) {
-          const side = s === 0 ? 'left' : 'right';
-          const h = bareHands[s];
-          const tip = h ? touches.find(t => t.id === side) : null;
+          const side = SIDES[s];
+          const h = findHand(hands, side);
+          const tip = h ? findTouch(touches, side) : null;
+          const stroke = handStrokes[s], prevB = prevBat[s];
 
           if (!h || !tip) {
-            resetStroke(handStrokes[side]);
-            prevBatPos[side] = null;
+            resetStroke(stroke);
+            prevB.on = false;
             props.setCursor(s, { visible: false });
             continue;
           }
 
-          // Collect bare-hand palm / fingertip position for batting rolling floor & golden marbles
+          // palm / fingertip position for batting marbles out in the room
           const px = h.shape?.palm ? h.shape.palm.x : h.x;
           const py = h.shape?.palm ? h.shape.palm.y : h.y;
           const pz = h.shape?.palm ? h.shape.palm.z : h.z;
           const bp = handBatPoints[activeBatCount++];
-          const prevB = prevBatPos[side];
           bp.x = px; bp.y = py; bp.z = pz;
-          if (prevB && clampedDt > 1e-4) {
+          if (prevB.on && clampedDt > 1e-4) {
             bp.vx = (px - prevB.x) / clampedDt;
             bp.vy = (py - prevB.y) / clampedDt;
             bp.vz = (pz - prevB.z) / clampedDt;
@@ -617,28 +640,26 @@ export default {
           } else {
             bp.vx = bp.vy = bp.vz = bp.speed = 0;
           }
-          prevBatPos[side] = prevB ? (prevB.x = px, prevB.y = py, prevB.z = pz, prevB) : { x: px, y: py, z: pz };
+          prevB.on = true; prevB.x = px; prevB.y = py; prevB.z = pz;
 
-          // Surface proximity cursor (< 20 cm) & generous ±8 cm active carving depth band
-          const distZ = Math.abs(tip.d - SAND_Z);
+          // Cursor within 20 cm of the sand; carving from 8 cm in front of it to 16 cm into it.
+          // Only over the sand itself, so a hand reaching into the cave mouth for a gem never digs.
+          const front = tip.d - SAND_Z;
           const inXY = Math.abs(tip.x) <= halfW && tip.y >= minY && tip.y <= maxY;
-          if (inXY && distZ <= PROXIMITY_Z) {
-            const active = distZ <= CARVE_BAND_Z;
-            const proximity = clamp01(1 - distZ / PROXIMITY_Z);
+          if (inXY && front <= PROXIMITY_Z && front >= -CARVE_BEHIND) {
+            const active = front <= CARVE_FRONT;
+            const proximity = clamp01(1 - Math.max(0, front) / PROXIMITY_Z);
             let digging = false;
-
             if (active) {
               sim.wallToUV(tip.x, tip.y, uvScratch);
-              const u = clamp01(uvScratch.u);
-              const v = clamp01(uvScratch.v);
-              const res = pushStrokePoint(handStrokes[side], u, v, tip.x, tip.y, tip.speed);
+              const res = pushStrokePoint(stroke, clamp01(uvScratch.u), clamp01(uvScratch.v), tip.x, tip.y, tip.speed);
               digging = res.carvedCells > 0;
             } else {
-              resetStroke(handStrokes[side]);
+              resetStroke(stroke);
             }
             props.setCursor(s, { visible: true, x: tip.x, y: tip.y, active, proximity, digging });
           } else {
-            resetStroke(handStrokes[side]);
+            resetStroke(stroke);
             props.setCursor(s, { visible: false });
           }
         }
@@ -653,14 +674,15 @@ export default {
           digging: pointer.down && pointer.digging,
         });
 
-        // 3. Upload CanvasTexture to GPU ONLY if carving actually modified sand this frame!
-        sandField.flushTexture();
+        // 3. Upload only the carved rectangle of the mask, only on frames that carved
+        sandField.flushTexture(renderer);
+        handCutout.update();
 
         // 4. Update ASMR sand-digging noise gain smoothly from active carve speed
         audio.setDigIntensity(frameCarveSpeed, clampedDt);
 
         // 5. Step decoupled 2D wall + 3D AR marble physics (with active bare-hand bat list)
-        const batSlice = activeBatCount === 2 ? handBatPoints : (activeBatCount === 1 ? [handBatPoints[0]] : null);
+        const batSlice = activeBatCount === 2 ? handBatPoints : (activeBatCount === 1 ? oneBat : null);
         sim.step(clampedDt, batSlice);
 
         // Level can't be finished any more: restart it on its own after a short beat
@@ -669,18 +691,18 @@ export default {
 
         // 6. Update InstancedMesh marbles, sand crumbs, grounded shadows, & particles
         props.update(clampedDt, time);
-        gemSlots.update(clampedDt, time);
+        gemSlots.update(clampedDt, time, hands);
         crown.update(clampedDt, time);
         if (gemWait && gemSlots.allPlaced) {
           if (gemDoneT < 0) gemDoneT = 0;
           const before = gemDoneT;
           gemDoneT += clampedDt;
           if (before < GEM_TO_CROWN && gemDoneT >= GEM_TO_CROWN) {
-            // the level's jewel: from the locks up to the crown, in the colour of its first gem
+            // the level's jewel: from the sockets up to the crown, in the colour of its first gem
             const sl = gemSlots.slots;
-            const from = sl.length ? sl[sl.length - 1].pos.clone() : tmpPos.set(0, layout.boardCenterY, 0.05).clone();
+            if (sl.length) tmpPos.copy(sl[sl.length - 1].pos); else tmpPos.set(0, layout.boardCenterY, SAND_Z + 0.05);
             const lvl = getLevel(levelIndex);
-            const res = crown.addJewel(from, lvl.gems?.[0]?.color ?? currentPalette.accent);
+            const res = crown.addJewel(tmpPos, lvl.gems?.[0]?.color ?? currentPalette.accent);
             finishAt = gemDoneT + res.t + (res.full ? RAIN_WAIT : AFTER_JEWEL);
           }
           if (gemDoneT >= finishAt) loadLevel(levelIndex + 1);
@@ -694,9 +716,12 @@ export default {
         state.collected = sim.collected;
         state.quota = sim.quota;
         state.phase = sim.phase;
-        state.gems = sim.gems.filter(g => g.found).length;
+        let found = 0, placed = 0;
+        for (const g of sim.gems) if (g.found) found++;
+        for (const sl of gemSlots.slots) if (sl.gem && sl.gem.state === 'placed') placed++;
+        state.gems = found;
         state.gemsTotal = sim.gems.length;
-        state.gemsPlaced = gemSlots.slots.filter(sl => sl.gem && sl.gem.state === 'placed').length;
+        state.gemsPlaced = placed;
         state.waitingForGems = gemWait;
         state.isStuck = sim.isStuck;
       },
@@ -710,12 +735,14 @@ export default {
         }
         if (import.meta.env?.DEV && window.__sandcarve) delete window.__sandcarve;
         audio.dispose();
+        handCutout.dispose();
         gemSlots.dispose();
+        frame.dispose();
+        arFx.dispose();
         cave.dispose();
         crown.dispose();
         props.dispose();
         sandField.dispose();
-        if (occludedEntity) { occludedEntity.dispose(); occludedEntity = null; }
         if (freeEntity) { freeEntity.dispose(); }
         disposeTree(free);
         if (free.parent) free.parent.remove(free);
