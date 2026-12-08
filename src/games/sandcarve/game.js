@@ -1,15 +1,20 @@
 // Sand Carve — Bare-Hand Quest 3 Mixed-Reality Toybox Game (IWSDK 1.2.0).
-// Studio pass (Kas 2026-12-08, part 1):
-// - A chunky 3D diorama frame of carved stone and warm timber fills ~94% x 90% of the wall and
-//   stands out of it (cave back wall at z = 0, sand face at z = 0.18 m); frame.js, layout.js.
+// Everything is on the wall itself (Kas 2026-12-08): no frame, no layer in front of the wall.
+// - The sand is a slab set into a rough rock face that fills the rest of the wall; behind the
+//   sand opens a whole underground cavern seen through every channel you dig (depth-world.js,
+//   a stencil depth window like Flumpkin Catch's Soot World).
 // - The sand is one GPU-lit plane: a single-channel RedFormat carve mask with dirty-rectangle
 //   uploads, and a shader for crisp edges, 3D bevels, five sedimentary palettes and gems that glow
 //   through the sand (sand-field.js, sand-shader.js).
-// - Real hands show in front of the sand and the cave (hand-cutout.js, Potion Pour's method).
-// - A lantern-lit cave inside the frame; freed gems tumble onto its stone shelf (cave.js).
-// - Chunky faceted gems, forgiving grab and a 14 cm magnetic pull into their sockets (gem-slots.js).
-// - Bare-hand index fingertip carving + desktop mouse drag fallback; marbles roll through the
-//   channels, down a glass chute and out over the real floor and furniture (physics.js).
+// - Real hands show in front of the sand and the cavern (hand-cutout.js, Potion Pour's method).
+// - Freed gems float in the cavern right behind where they were dug; reach in, pinch one and
+//   slot it into its glowing socket in the rock beside the sand (gem-slots.js).
+// - Deep Dig (level 6 on): two stages, one above the other. The first stage's marbles fill a
+//   corked funnel; the cork pops and the view slides down to the second stage (toys.js, physics.js).
+// - Only two toys: bouncy mushroom springs and air-draft fans; sloped stone and timber ledges.
+// - Marbles leave the chute into a treasure basin on the real floor, clear of furniture
+//   (basin.js); the full crown launches them all back up as the marble rain.
+// - Bare-hand index fingertip carving + desktop mouse drag fallback.
 // Quest 3 rules kept: no transmission, no DepthOccludable, no Havok, no bloom or SDK contact
 // shadows, nothing allocated per frame, instanced pools for everything that repeats.
 
@@ -19,23 +24,25 @@ import {
   SceneUnderstandingSystem, XRMesh,
 } from '@iwsdk/core';
 import { disposeTree, clamp01, animateSpillIn } from '../kit.js';
-import { LEVELS, PALETTES, MARBLE_COLORS, getLevel } from './levels.js';
+import { LEVELS, PALETTES, MARBLE_COLORS, getLevel, digPath } from './levels.js';
 import { SandField, CARVE_R_U } from './sand-field.js';
-import { MarbleSim } from './physics.js';
+import { MarbleSim, BASIN_R, BASIN_WALL } from './physics.js';
 import { createSandProps } from './props.js';
 import { createSandAudio } from './audio.js';
 import { computeBoardLayout, SAND_Z } from './layout.js';
 import { createGemSlots } from './gem-slots.js';
-import { createCave } from './cave.js';
+import { createDepthWorld } from './depth-world.js';
 import { createCrown } from './crown.js';
-import { createFrame } from './frame.js';
+import { createBasin } from './basin.js';
 import { createHandCutout } from './hand-cutout.js';
 import { createSparkles } from './sparkles.js';
 
 const GEM_TO_CROWN = 0.45; // last gem locked in -> its jewel flies to the crown
 const AFTER_JEWEL = 0.9;   // jewel landed -> next level
 const RAIN_WAIT = 9;       // crown full -> marble rain -> next level
-const RAIN_COUNT = 40;     // marbles in the rain at the end of each set of five levels
+const RAIN_COUNT = 40;     // marbles in the rain at the end of each set of five levels (basin marbles first)
+const PLUG_WAIT = 0.45;    // Deep Dig: funnel full -> the cork pops
+const PAN_WAIT = 0.4;      // ... cork popped -> the view slides down
 const CARVE_FRONT = 0.08;       // carving starts 8 cm in front of the sand's face ...
 const CARVE_BEHIND = 0.16;      // ... and keeps going as the hand pushes 16 cm into it
 const PROXIMITY_Z = 0.20;       // 20 cm cursor preview reach
@@ -95,6 +102,8 @@ export default {
     let crownColors = [];  // jewel colours on the crown in this set of five
     let furnTimer = 0;
     let hasCarvedOnce = false;
+    // Deep Dig progress: which stage is on the wall, and the plug -> pan sequence
+    const deep = { stage: 0, step: 'none', t: 0 };
 
     const tmpPos = new Vector3();
     const tmpBox = new Box3();
@@ -112,19 +121,8 @@ export default {
           n: 5, colors: [0xffe082, 0xffffff], tex: 'dot', speed: 0.25, grav: 0.8, life: 0.3, size: 0.008,
         });
       },
-      onPinwheelFlick(m) {
-        audio.pinwheelFlick();
-        arFx.burst(tmpPos.set(m.x, m.y, m.z + 0.015), {
-          n: 7, colors: [0x00e5ff, 0xffffff], tex: 'star', speed: 0.3, grav: 0.3, life: 0.35, size: 0.011,
-        });
-      },
-      onGateTrigger(gate, m) {
-        audio.gateChime();
-        arFx.burst(tmpPos.set(m.x, m.y, m.z + 0.018), {
-          n: 14, colors: [gate.color ?? 0x00e5ff, 0xffffff, 0xffd43b], tex: 'star', speed: 0.42, grav: 0.35, life: 0.55, size: 0.015,
-        });
-      },
       onGemFound(g) {
+        // dug free: it slips back into the cavern behind the sand and floats there
         const got = props.popGem(g.i);
         audio.gemChime();
         if (got) {
@@ -134,21 +132,48 @@ export default {
           });
         }
       },
-      onBumper(bp, m) {
-        audio.boing();
+      onSpring(sp, m) {
+        audio.mushroomBoing();
         arFx.burst(tmpPos.set(m.x, m.y, m.z + 0.015), {
-          n: 6, colors: [bp.color ?? 0xff7eb6, 0xffffff], tex: 'dot', speed: 0.25, grav: 0.4, life: 0.3, size: 0.009,
+          n: 6, colors: [0xff7eb6, 0xffffff], tex: 'dot', speed: 0.25, grav: 0.4, life: 0.3, size: 0.009,
         });
       },
-      onPaint(pt, m) {
-        audio.paintBlip();
-        arFx.burst(tmpPos.set(m.x, m.y, m.z + 0.015), {
-          n: 5, colors: [pt.color], tex: 'dot', speed: 0.2, grav: 0.9, life: 0.35, size: 0.008,
+      onFan() {
+        audio.fanWhoosh();
+      },
+      onFunnel(m, collected, quota) {
+        audio.collect(tmpPos.set(m.x, m.y, m.z), m.golden, false);
+        props.updateHud(collected, quota, levelIndex, LEVELS.length, currentPalette.accent);
+        props.setPlug(true, collected / Math.max(1, quota));
+      },
+      onFunnelFull() {
+        // Deep Dig: the cork wobbles, pops, and the view slides down to the second stage
+        deep.t = 0;
+        deep.step = 'plug';
+      },
+      onPanEnd() {
+        props.endPan();
+        deep.step = 'done';
+        props.updateHud(sim.collected, sim.quota, levelIndex, LEVELS.length, currentPalette.accent);
+      },
+      onBasinLand(m, count) {
+        audio.basinClink(count, 0.8);
+        basin.flash(1);
+      },
+      onBasinClink(m, impact) {
+        audio.basinClink(sim.basinCount, impact);
+      },
+      onBasinTick() {
+        audio.rockTock(0.3);
+      },
+      onSplash(m) {
+        audio.splash();
+        arFx.burst(tmpPos.set(m.x, m.y, m.z), {
+          n: 5, colors: [m.color, 0xffffff], tex: 'dot', speed: 0.3, up: 0.6, grav: 0.8, life: 0.35, size: 0.009,
         });
       },
-      onVoidSwallow(m) {
-        audio.voidWhoosh();
-        arFx.ripple(m.x, m.y, 0x9c4dff, 0.08, SAND_Z + 0.004);
+      onHop() {
+        audio.hop();
       },
       onChuteEnter(m) {
         audio.chuteEntry(tmpPos.set(m.x, m.y, m.z));
@@ -218,19 +243,15 @@ export default {
       onTrickle: () => audio.sandTrickle(),
     });
 
-    // The diorama frame and the lantern-lit cave inside it (both static, merged geometry)
-    const frame = createFrame({ parent: group, layout, PW });
-    const cave = createCave({ parent: group, layout });
+    // The rock face and the underground cavern behind the sand (one static world, stencilled)
+    const depthWorld = createDepthWorld({ parent: group, layout, PW, PH });
+    // The treasure basin on the real floor
+    const basin = createBasin({ parent: free });
 
-    // Gems: tumble to the cave shelf, pinch one and bring it to its socket in the right pillar
+    // Gems: float in the cavern; pinch one and bring it to its socket in the rock beside the sand
     const gemSlots = createGemSlots({
-      arGroup: free, world, freeEntity, layout, PW, shelfTopY: cave.shelfTopY,
+      arGroup: free, world, freeEntity, layout, PW, pools: depthWorld,
       onHint(g) { audio.gemHint(g.type); },
-      onLand(g, first) {
-        audio.gemLand(first);
-        cave.stir();
-        if (first) arFx.burst(tmpPos.copy(g.mesh.position), { n: 8, colors: [g.color, 0xffffff], tex: 'star', speed: 0.18, up: 0.6, grav: 0.3, life: 0.5, size: 0.01 });
-      },
       onCapture(g) { audio.gemChord(g.type); },
       onPlaced(g, all) {
         audio.gemSlot(all, g.type);
@@ -248,7 +269,9 @@ export default {
       audio.crownJewel(full);
       arFx.burst(tmpPos.copy(at).setZ(at.z + 0.02), { n: full ? 30 : 12, colors: [crownColors[i], 0xffe066, 0xffffff], tex: 'star', speed: full ? 0.5 : 0.3, up: 0.5, grav: 0.3, life: 0.7, size: 0.014 });
       if (full) {
-        sim.startRain(RAIN_COUNT, MARBLE_COLORS);
+        // every marble in the treasure basin flies back up, topped up with new ones
+        const n = sim.launchBasin();
+        sim.startRain(Math.max(8, RAIN_COUNT - n), MARBLE_COLORS);
         audio.rainBurst();
         arFx.confetti(tmpPos.copy(at), 50);
       }
@@ -258,8 +281,9 @@ export default {
       levelIndex = Math.max(0, Math.floor(idx));
       const lvl = getLevel(levelIndex);
       currentPalette = PALETTES[lvl.palette % PALETTES.length];
-      sandField.loadLevel(lvl, currentPalette, sim.marbleRU);
+      sandField.loadLevel(lvl.stages[0], currentPalette, sim.marbleRU, { levelId: lvl.id });
       sim.loadLevel(lvl);
+      deep.stage = 0; deep.step = 'none'; deep.t = 0;
       props.buildLevelProps(lvl, currentPalette);
       gemSlots.setLevel(lvl.gems || []);
       gemWait = false; gemDoneT = -1; finishAt = Infinity;
@@ -267,8 +291,8 @@ export default {
       gemSlots.setTutorial(levelIndex === 0);
       if (levelIndex % 5 === 0) crownColors = [];
       crown.setFilled(levelIndex % 5, crownColors);
-      cave.setLevel(levelIndex, currentPalette.accent);
-      props.updateHud(0, lvl.quota, levelIndex, LEVELS.length, currentPalette.accent);
+      depthWorld.setLevel(levelIndex, currentPalette.accent);
+      props.updateHud(0, sim.quota, levelIndex, LEVELS.length, currentPalette.accent);
       stuckT = 0;
       props.setHintVisible(levelIndex === 0 && !hasCarvedOnce);
     }
@@ -333,6 +357,27 @@ export default {
         } catch { /* mesh disposed */ }
       }
       sim.setFurniture(wallFurniture);
+      placeBasin();
+    }
+
+    // The treasure basin sits on the floor in front of the chute, moved aside when a scanned
+    // table or couch is in the way (it keeps its spot while that spot stays clear).
+    const BASIN_SPOTS = [[0, 0.55], [0.32, 0.5], [-0.32, 0.5], [0, 0.85], [0.5, 0.78], [-0.5, 0.78], [0, 0.35], [0.75, 0.45], [-0.75, 0.45]];
+    function basinClear(x, z) {
+      const r = BASIN_R + BASIN_WALL + 0.06;
+      for (let i = 0; i < wallFurniture.length; i++) {
+        const f = wallFurniture[i];
+        if (x + r > f.minX && x - r < f.maxX && z + r > f.minZ && z - r < f.maxZ) return false;
+      }
+      return true;
+    }
+    function placeBasin() {
+      const b = sim.basin;
+      if (b && basinClear(b.x, b.z)) return;
+      for (const [x, z] of BASIN_SPOTS) {
+        if (basinClear(x, z)) { sim.setBasin(x, z); return; }
+      }
+      if (!b) sim.setBasin(BASIN_SPOTS[0][0], BASIN_SPOTS[0][1]);
     }
 
     // ---- 4. Desktop Mouse / Pointer Drag Fallback ----
@@ -482,6 +527,33 @@ export default {
     const findHand = (hands, side) => { for (let i = 0; i < hands.length; i++) if (hands[i].id === side && hands[i].hand) return hands[i]; return null; };
     const findTouch = (touches, side) => { for (let i = 0; i < touches.length; i++) if (touches[i].id === side) return touches[i]; return null; };
 
+    // Deep Dig: funnel full -> cork wobbles and pops (stage 1's last gems shake loose) -> the
+    // second stage is loaded into the lower half of the sand and the view slides down to it.
+    function stepDeepDig(dt) {
+      if (deep.step === 'plug') {
+        deep.t += dt;
+        if (deep.t >= PLUG_WAIT) {
+          props.popPlug();
+          audio.plugPop();
+          sim.freeAllGems();
+          deep.step = 'popped'; deep.t = 0;
+        }
+      } else if (deep.step === 'popped') {
+        deep.t += dt;
+        if (deep.t >= PAN_WAIT) {
+          const lvl = getLevel(levelIndex), next = lvl.stages[1];
+          if (!next) { deep.step = 'done'; return; }
+          deep.stage = 1;
+          sandField.loadLevel(next, currentPalette, sim.marbleRU, { levelId: lvl.id, stageIndex: 1, fresh: false });
+          props.beginPan(next);
+          sim.startPan(next);
+          audio.panWhoosh();
+          deep.step = 'pan';
+        }
+      }
+      if (sim.panning) props.setPan(sim.panE);
+    }
+
     // Load Level 1 and spill into view from the hex portal!
     loadLevel(0);
     refreshFurniture();
@@ -513,7 +585,7 @@ export default {
       level: 1,
       endless: false,
       collected: 0,
-      quota: LEVELS[0].quota,
+      quota: LEVELS[0].stages[0].quota,
       phase: 'play',
       isStuck: false,
     };
@@ -546,7 +618,7 @@ export default {
       };
       visit(group); visit(free);
       const info = renderer?.info?.render;
-      return { calls, triangles: Math.round(tris), frame: frame.triangles, cave: cave.triangles, renderer: info ? { calls: info.calls, triangles: info.triangles } : null };
+      return { calls, triangles: Math.round(tris), world: Math.round(depthWorld.triangles), basin: basin.triangles, renderer: info ? { calls: info.calls, triangles: info.triangles } : null };
     }
 
     // Dev probe for quick IWER / browser inspection
@@ -566,11 +638,10 @@ export default {
         prevLevel: () => loadLevel(Math.max(0, levelIndex - 1)),
         reset: () => loadLevel(levelIndex),
         forceWin: () => triggerForceWin(),
-        // Dig the level's stored solution path (the same one the unit tests play)
+        // Dig the stage's stored solution path (the same one the unit tests play)
         solve: () => {
-          for (const path of getLevel(levelIndex).paths || []) {
-            for (let k = 0; k < path.length - 1; k++) sandField.carveCapsule(path[k][0], path[k][1], path[k + 1][0], path[k + 1][1], CARVE_R_U);
-          }
+          const st = getLevel(levelIndex).stages[deep.stage];
+          for (const path of st.paths || []) digPath(sandField, path, CARVE_R_U);
           sim.markCarved();
           hasCarvedOnce = true;
           props.setHintVisible(false);
@@ -579,7 +650,9 @@ export default {
         sim,
         gemSlots,
         placeGems: () => gemSlots.placeAll(),
-        cave: () => cave.state,
+        world: () => depthWorld.state,
+        deep: () => ({ ...deep, panning: sim.panning, basin: sim.basin ? { ...sim.basin, count: sim.basinCount } : null }),
+        gemInfo: i => gemSlots.gemInfo(i),
         rain: () => sim.startRain(RAIN_COUNT, MARBLE_COLORS),
         crown: () => ({ filled: crown.filled, colors: crownColors.slice() }),
         carry: (i, x, y, z, release) => gemSlots.carry(i, x, y, z, release),
@@ -643,10 +716,11 @@ export default {
           prevB.on = true; prevB.x = px; prevB.y = py; prevB.z = pz;
 
           // Cursor within 20 cm of the sand; carving from 8 cm in front of it to 16 cm into it.
-          // Only over the sand itself, so a hand reaching into the cave mouth for a gem never digs.
+          // Only over the sand itself, and never with a hand that is carrying a gem out of the
+          // cavern (that would dig a trench all the way to the socket).
           const front = tip.d - SAND_Z;
           const inXY = Math.abs(tip.x) <= halfW && tip.y >= minY && tip.y <= maxY;
-          if (inXY && front <= PROXIMITY_Z && front >= -CARVE_BEHIND) {
+          if (inXY && front <= PROXIMITY_Z && front >= -CARVE_BEHIND && !gemSlots.heldNear(tip.x, tip.y, tip.d)) {
             const active = front <= CARVE_FRONT;
             const proximity = clamp01(1 - Math.max(0, front) / PROXIMITY_Z);
             let digging = false;
@@ -684,6 +758,8 @@ export default {
         // 5. Step decoupled 2D wall + 3D AR marble physics (with active bare-hand bat list)
         const batSlice = activeBatCount === 2 ? handBatPoints : (activeBatCount === 1 ? oneBat : null);
         sim.step(clampedDt, batSlice);
+        audio.tick(clampedDt);
+        stepDeepDig(clampedDt);
 
         // Level can't be finished any more: restart it on its own after a short beat
         stuckT = sim.isStuck ? stuckT + clampedDt : 0;
@@ -707,7 +783,8 @@ export default {
           }
           if (gemDoneT >= finishAt) loadLevel(levelIndex + 1);
         }
-        cave.update(clampedDt, time);
+        depthWorld.update(clampedDt, time);
+        basin.update(clampedDt, time, sim.basin);
         arFx.update(clampedDt);
 
         // Sync public inspectable state
@@ -737,9 +814,9 @@ export default {
         audio.dispose();
         handCutout.dispose();
         gemSlots.dispose();
-        frame.dispose();
         arFx.dispose();
-        cave.dispose();
+        depthWorld.dispose();
+        basin.dispose();
         crown.dispose();
         props.dispose();
         sandField.dispose();

@@ -1,10 +1,10 @@
-// Sand Carve — let the player's REAL hands show in front of the sand, the frame and the cave.
+// Sand Carve — let the player's REAL hands show in front of the sand and the cavern.
 // Ported from Potion Pour's hand-punch.js (src/games/potions/, Kas 2026-12-08: "use the Potion
 // Pour method", never the Depth API; a game may not import from another game's folder).
 //
 // The SDK's hand visual (@iwsdk/xr-input AnimatedHand) draws the tracked hand as an invisible
 // depth-only SkinnedMesh plus a glowing outline. That hides game content BEHIND the hand, but
-// anything drawn before it (the sand, the frame, the cave) still covers the passthrough hand, so
+// anything drawn before it (the sand, the rock, the cavern) still covers the passthrough hand, so
 // fingers look like they are inside the wall. Here one clone of the SDK's own hand mesh (same
 // skeleton, same shrink, so the same depth) writes transparent black with no blending after the
 // game has drawn: where the hand is nearest, the pixels clear and Quest passthrough shows the

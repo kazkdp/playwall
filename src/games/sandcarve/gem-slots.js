@@ -1,22 +1,27 @@
-// Sand Carve: gems, the cave shelf and the gem sockets (Kas 2026-12-07, studio pass 2026-12-08).
+// Sand Carve: gems and the gem sockets (Kas 2026-12-07; on the wall itself again 2026-12-08).
 // Four chunky faceted gems with silhouettes you can't mix up: Sapphire Diamond (blue rhombus),
 // Ruby Pentagon, Emerald Hexagon, Amber Triangle (type ids diamond / ruby / emerald / topaz).
-// A gem dug free pops out of the sand, tumbles down with gravity and clinks onto the stone shelf
-// in the cave mouth under the sand, where it waits glinting. The child reaches in and pinches it
-// (IWSDK OneHandGrabbable on an oversized invisible proxy) and brings it to the socket of the same
-// shape in the frame's right pillar. Within 14 cm the socket shows a glowing pull-ring and a
-// tether of light; let go there (or push within 5 cm) and the gem slorps in by itself, lines up
-// whatever way the hand held it, and locks with a chord and sparkles. A gem only fits its own
-// socket; let go anywhere else and it floats back to its spot on the shelf. A short grace
-// (65 ms with the hand there, 200 ms if hand tracking drops out) means a flickering pinch never
-// drops a gem mid-reach: if the pinch comes back in time the gem is still held.
+// A gem dug free slips back out of the sand into the cavern behind the wall (depth-world.js) and
+// floats there, right behind where it was dug, bobbing and glinting through the channel (Kas: "let
+// the gems float so we can go in and grab them as we did before"). The child reaches into the
+// wall and pinches it (IWSDK OneHandGrabbable on an oversized invisible proxy) and brings it to
+// the socket of the same shape, carved into the rock face beside the sand. Sockets glow and throw
+// a little light on the rock around them. Within 14 cm the socket shows a glowing pull-ring and a
+// tether of light; let go there (or push within 5 cm) and the gem slorps in by itself, lines up,
+// clicks home and the socket's brass rim turns a notch like a lock, with a chord and sparkles.
+// A gem only fits its own socket; let go anywhere else and it floats back to its spot in the
+// cavern. A short grace (65 ms with the hand there, 200 ms if hand tracking drops out) means a
+// flickering pinch never drops a gem mid-reach.
+// While a gem is behind the glass it is drawn only inside the wall's window (stencil), so it
+// never shows past the wall's edges; pulled out into the room, it is drawn everywhere.
 // No allocations per frame: every vector a gem needs is made when it is freed.
 import {
   Group, Mesh, SphereGeometry, PlaneGeometry, InstancedMesh, Object3D, Color,
   MeshBasicMaterial, MeshStandardMaterial, AdditiveBlending, Vector3,
   OneHandGrabbable, Grabbed, GrabSystem,
 } from '@iwsdk/core';
-import { slotPositions, shelfSpot } from './layout.js';
+import { slotPositions, gemHome, WINDOW_Z, ROCK_Z } from './layout.js';
+import { stencilIn, stencilOut } from './depth-world.js';
 import { GeoBuilder } from './geo-builder.js';
 import { textures } from '../kit.js';
 
@@ -26,7 +31,8 @@ const GRACE_HAND = 0.065;          // s: a released gem is still "held" if the p
 const GRACE_LOST = 0.2;            // s: the same while hand tracking has dropped out
 const PROXY_R = 0.075;             // the invisible grab sphere (oversized on purpose)
 const SLORP_T = 0.5;
-const GRAVITY = 2.4;               // toy gravity for the tumble (m/s^2)
+const POP_T = 0.45;                // dug free -> floating in the cavern
+const RETURN_T = 0.6;              // let go away from a socket -> back to its spot
 const HINT_AFTER = 3;              // level 1: seconds a gem waits untouched before the hint starts
 const HINT_EVERY = 4;
 const DOTS = 12;
@@ -70,7 +76,8 @@ export function gemGeometry(type) {
 }
 export const GEM_SCALE = { diamond: [1, 1, 1], ruby: [1, 1, 1], emerald: [1, 1, 1], topaz: [1, 1, 1] };
 
-// The socket: a brass rim in the gem's outline around a dark recess of the same shape.
+// The socket: a brass rim in the gem's outline around a dark recess of the same shape, on a stone
+// collar that rises out of the rock face.
 function socketGeometry(type) {
   const inner = outlinePts(type, 1.18), outer = outlinePts(type, 1.42);
   const n = inner.length;
@@ -83,19 +90,24 @@ function socketGeometry(type) {
     g.quad([inner[i][0], inner[i][1], zf], [inner[j][0], inner[j][1], zf], [inner[j][0], inner[j][1], zr], [inner[i][0], inner[i][1], zr], 0x5a4630, 0.6);
   }
   for (let i = 1; i < n - 1; i++) g.tri([inner[0][0], inner[0][1], zr], [inner[i][0], inner[i][1], zr], [inner[i + 1][0], inner[i + 1][1], zr], 0x1b1520, 1);
+  // a carved stone collar from the rim back into the rock face, so the socket grows out of it
+  const collar = outlinePts(type, 1.62), zb = ROCK_Z - 0.03 - 0.008;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    g.quad([collar[i][0], collar[i][1], zb], [collar[j][0], collar[j][1], zb], [outer[j][0], outer[j][1], 0], [outer[i][0], outer[i][1], 0], 0x8a7058, 0.75 + 0.2 * (i % 2));
+  }
   return g.build();
 }
 
 const ease = k => k * k * (3 - 2 * k);
 const easeOutBack = k => { const c = 1.9; return 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2); };
 
-export function createGemSlots({ arGroup, world = null, freeEntity = null, layout, PW, shelfTopY = null, onPlaced = null, onHint = null, onLand = null, onCapture = null }) {
+export function createGemSlots({ arGroup, world = null, freeEntity = null, layout, PW, pools = null, onPlaced = null, onHint = null, onCapture = null }) {
   const grabSystem = world?.getSystem?.(GrabSystem) ?? null;
   const root = new Group();
   arGroup.add(root);
-  const f = layout.frame;
-  const shelfY = shelfTopY ?? (f.shelfBot + 0.016);
-  const frontZ = layout.sandZ + 0.045;      // where a gem tumbles down in front of the sand
+  const sandZ = layout.sandZ;
+  const insideZ = WINDOW_Z - 0.003;         // behind this a gem is inside the wall's window
 
   const geos = {};
   const gemGeo = type => (geos[type] ??= gemGeometry(type));
@@ -126,9 +138,10 @@ export function createGemSlots({ arGroup, world = null, freeEntity = null, layou
     gems = [];
     for (const s of slots) {
       s.group.removeFromParent();
-      s.mat.dispose(); s.ringMat.dispose();
+      s.mat.dispose(); s.ringMat.dispose(); s.glowMat.dispose();
     }
     slots = [];
+    pools?.clearPools();
   }
 
   function dropGem(g) {
@@ -156,27 +169,33 @@ export function createGemSlots({ arGroup, world = null, freeEntity = null, layou
       const ring = new Mesh(planeGeo, ringMat);
       ring.position.z = 0.012;
       ring.renderOrder = 11;
-      group.add(socket, ring);
+      // the light inside the empty socket
+      const glowMat = new MeshBasicMaterial({ map: textures().glow, color: def.color, transparent: true, opacity: 0.5, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
+      const glow = new Mesh(planeGeo, glowMat);
+      glow.position.z = 0.001;
+      glow.scale.setScalar(0.07);
+      glow.renderOrder = 8;
+      group.add(socket, glow, ring);
       root.add(group);
-      slots.push({ group, ring, mat, ringMat, type: def.type, color: def.color, pos: new Vector3(p.x, p.y, p.z + 0.004), gem: null, flash: 0, near: 0, pull: 0 });
+      slots.push({ group, socket, ring, mat, ringMat, glow, glowMat, type: def.type, color: def.color, pos: new Vector3(p.x, p.y, p.z + 0.004), gem: null, flash: 0, near: 0, pull: 0, twist: 0 });
     });
   }
 
-  // A gem was dug free at `pos` (wall-local): it pops out of the sand and tumbles to the shelf.
+  // A gem was dug free at `pos` (wall-local): it slips back into the cavern and floats there.
   function free(pos, type, color) {
     const mat = new MeshStandardMaterial({ vertexColors: true, color, emissive: color, emissiveIntensity: 0.5, roughness: 0.1, metalness: 0.3, flatShading: true });
     const mesh = new Mesh(gemGeo(type), mat);
-    mesh.position.copy(pos);
+    mesh.position.set(pos.x, pos.y, sandZ - 0.004);
     mesh.renderOrder = 6;
     root.add(mesh);
     const haloMat = new MeshBasicMaterial({ map: textures().glow, color, transparent: true, opacity: 0.6, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
     const halo = new Mesh(planeGeo, haloMat);
     halo.renderOrder = 7;
     root.add(halo);
-    const spot = shelfSpot(layout, pos.x, gems.filter(q => !q.slot).map(q => q.home.x));
-    const home = new Vector3(spot.x, shelfY + 0.03, spot.z);
+    const spot = gemHome(layout, pos.x, pos.y, gems.filter(q => !q.slot).map(q => q.home));
+    const home = new Vector3(spot.x, spot.y, spot.z);
     const proxy = new Mesh(proxyGeo, proxyMat);
-    proxy.position.copy(pos);
+    proxy.position.copy(home);
     let entity = null;
     if (world && freeEntity) {
       entity = world.createTransformEntity(proxy, { parent: freeEntity });
@@ -187,12 +206,20 @@ export function createGemSlots({ arGroup, world = null, freeEntity = null, layou
     const g = {
       mesh, halo, haloMat, proxy, entity, home, type, color,
       state: 'pop', t: 0, phase: Math.random() * 6,
-      from: new Vector3().copy(pos), to: new Vector3(), mid: new Vector3(),
-      vy: 0, x0: pos.x, y0: pos.y, bounces: 0, grace: 0, spin: 0, turn: 0, scale0: 1,
-      slot: null, clicked: false,
+      from: new Vector3().copy(mesh.position), to: new Vector3(), mid: new Vector3(),
+      grace: 0, spin: 0, turn: 0,
+      slot: null, clicked: false, inside: null,
     };
     gems.push(g);
+    setInside(g, false);
     return g;
+  }
+
+  // behind the glass: drawn only inside the wall's window; in the room: everywhere
+  function setInside(g, inside) {
+    if (g.inside === inside) return;
+    g.inside = inside;
+    if (inside) { stencilIn(g.mesh.material); stencilIn(g.haloMat); } else { stencilOut(g.mesh.material); stencilOut(g.haloMat); }
   }
 
   function nearestSlot(g, p, maxDist) {
@@ -235,7 +262,8 @@ export function createGemSlots({ arGroup, world = null, freeEntity = null, layou
   }
 
   function update(dt, time, hands = null) {
-    for (const s of slots) {
+    for (let si = 0; si < slots.length; si++) {
+      const s = slots[si];
       s.flash = Math.max(0, s.flash - dt * 1.2);
       // its own gem being carried close: the pull-ring
       let near = 0;
@@ -248,11 +276,21 @@ export function createGemSlots({ arGroup, world = null, freeEntity = null, layou
       let free = false;
       for (const g of gems) if (g.type === s.type && !g.slot) free = true;
       const pulse = 0.5 + 0.5 * Math.sin(time * 3 + s.pos.y * 9);
+      let light;
       if (s.gem && s.gem.state === 'placed') {
         s.mat.emissiveIntensity = 0.8 + s.flash * 1.2;
+        light = 0.9 + 0.1 * pulse + s.flash * 1.4;
+        s.glowMat.opacity = 0.25 + s.flash * 0.6;
       } else {
         s.mat.emissiveIntensity = 0.25 + (free ? 0.35 * pulse : 0.1 * pulse) + s.near * 0.9;
+        light = 0.35 + (free ? 0.3 * pulse : 0.08 * pulse) + s.near * 0.7;
+        s.glowMat.opacity = 0.35 + (free ? 0.35 * pulse : 0.1) + s.near * 0.4;
       }
+      // a little light on the rock face around the socket
+      pools?.setPool(si, s.pos.x, s.pos.y, s.color, light, 0.07 + s.flash * 0.04);
+      // the lock: the brass rim turns a notch as the gem clicks home, and settles back
+      s.twist = Math.max(0, s.twist - dt * 2.2);
+      s.socket.rotation.z = -0.3 * Math.sin(s.twist * Math.PI) * s.twist;
       // pull-ring: shown while the gem is inside the capture radius, drawn in towards the socket
       s.pull += ((s.near >= 0.99 ? 1 : 0) - s.pull) * Math.min(1, dt * 12);
       const ringK = Math.max(s.pull, s.flash);
@@ -273,40 +311,30 @@ export function createGemSlots({ arGroup, world = null, freeEntity = null, layou
       let glow = 0.5 + 0.2 * Math.sin(time * 3 + g.phase);
       let spinRate = 1.2;
       if (g.state === 'pop') {
-        // out of the sand towards the player with a little hop
-        const k = Math.min(1, g.t / 0.28);
-        m.position.set(g.from.x, g.from.y + Math.sin(k * Math.PI) * 0.03, g.from.z + (frontZ - g.from.z) * ease(k));
-        m.scale.setScalar(0.6 + 0.4 * k);
-        spinRate = 6;
+        // out of the sand and back into the cavern, growing to full size with a twirl
+        const k = Math.min(1, g.t / POP_T);
+        m.position.lerpVectors(g.from, g.home, ease(k));
+        m.position.y += Math.sin(k * Math.PI) * 0.012;
+        m.scale.setScalar(0.6 + 0.4 * ease(k));
+        spinRate = 6 * (1 - k) + 1;
         glow = 1.2;
-        if (k >= 1) { g.state = 'fall'; g.t = 0; g.vy = 0.15; g.x0 = m.position.x; g.y0 = m.position.y; }
-      } else if (g.state === 'fall' || g.state === 'return') {
-        // tumble down the sand's face, then duck back into the cave mouth onto the shelf
+        g.proxy.position.copy(g.home);
+        if (k >= 1) { g.state = 'waiting'; g.t = 0; }
+      } else if (g.state === 'return') {
+        // let go away from a socket: it drifts back to its spot in the cavern
         if (isHeld(g)) { g.state = 'held'; g.t = 0; continue; }
-        g.vy -= GRAVITY * dt;
-        m.position.y += g.vy * dt;
-        const span = Math.max(0.02, g.y0 - g.home.y);
-        const k = Math.min(1, Math.max(0, (g.y0 - m.position.y) / span));
-        m.position.x = g.x0 + (g.home.x - g.x0) * ease(k);
-        const intoMouth = Math.min(1, Math.max(0, (f.sandBot + 0.03 - m.position.y) / (f.sandBot + 0.03 - g.home.y + 1e-4)));
-        m.position.z = g.state === 'return' ? g.from.z + (g.home.z - g.from.z) * ease(k) : frontZ + (g.home.z - frontZ) * ease(intoMouth);
-        spinRate = 5;
-        if (m.position.y <= g.home.y) {
-          m.position.y = g.home.y;
-          if (g.vy < -0.18 && g.bounces < 2) {
-            g.vy = -g.vy * 0.35;
-            g.bounces++;
-            onLand?.(g, g.bounces === 1);
-          } else {
-            m.position.set(g.home.x, g.home.y, g.home.z);
-            g.state = 'waiting'; g.t = 0; g.bounces = 0;
-          }
-        }
+        const k = Math.min(1, g.t / RETURN_T);
+        m.position.lerpVectors(g.from, g.home, ease(k));
+        spinRate = 2.5;
         g.proxy.position.copy(m.position);
+        if (k >= 1) { g.state = 'waiting'; g.t = 0; }
       } else if (g.state === 'waiting') {
+        // floating in the cavern behind where it was dug, bobbing gently
         if (isHeld(g)) { g.state = 'held'; g.t = 0; continue; }
-        m.position.copy(g.home);
-        m.position.y += Math.max(0, Math.sin(time * 2.2 + g.phase)) * 0.004;
+        m.position.set(
+          g.home.x + Math.sin(time * 0.9 + g.phase) * 0.003,
+          g.home.y + Math.sin(time * 1.7 + g.phase) * 0.006,
+          g.home.z + Math.sin(time * 1.1 + g.phase * 2) * 0.004);
         g.proxy.position.copy(g.home);
         spinRate = 0.8;
       } else if (g.state === 'held' || g.state === 'grace') {
@@ -341,8 +369,8 @@ export function createGemSlots({ arGroup, world = null, freeEntity = null, layou
         if (g.state === 'grace' && g.grace <= 0) {
           if (s) sendToSlot(g, s);
           else {
-            g.state = 'return'; g.t = 0; g.vy = 0.2; g.bounces = 1;
-            g.from.copy(m.position); g.x0 = m.position.x; g.y0 = Math.max(m.position.y, g.home.y + 0.02);
+            g.state = 'return'; g.t = 0;
+            g.from.copy(m.position);
           }
         }
       } else if (g.state === 'slorp') {
@@ -363,6 +391,7 @@ export function createGemSlots({ arGroup, world = null, freeEntity = null, layou
           if (!g.clicked && a > 0.45) {
             g.clicked = true;
             g.slot.flash = 1;
+            g.slot.twist = 1;
             let all = true;
             for (const s2 of slots) if (!(s2.gem && (s2.gem.state === 'placed' || s2.gem.clicked))) all = false;
             onPlaced?.(g, all);
@@ -376,9 +405,11 @@ export function createGemSlots({ arGroup, world = null, freeEntity = null, layou
         spinRate = 0;
       }
       if (g.state !== 'pop' && g.state !== 'slorp' && g.state !== 'placed') m.scale.setScalar(1);
+      setInside(g, m.position.z < insideZ);
       g.spin += spinRate * dt;
       m.rotation.set(0, g.spin, g.turn);
       m.material.emissiveIntensity = 0.35 + glow * 0.5;
+      if ((g.state === 'placed' || g.clicked) && g.slot) m.rotation.z += g.slot.socket.rotation.z;
       g.halo.position.copy(m.position); g.halo.position.z -= 0.01;
       g.halo.scale.setScalar(0.1 * (0.8 + 0.35 * glow));
       g.haloMat.opacity = Math.min(1, 0.25 + 0.4 * glow);
@@ -433,6 +464,16 @@ export function createGemSlots({ arGroup, world = null, freeEntity = null, layou
     get gems() { return gems; },
     get allPlaced() { return slots.every(s => s.gem && s.gem.state === 'placed'); },
     get waiting() { return gems.filter(g => !g.slot).length; },
+    // is a carried gem within reach of this point (a fingertip)? Then that hand doesn't dig.
+    heldNear(x, y, z, r = 0.12) {
+      for (let i = 0; i < gems.length; i++) {
+        const g = gems[i];
+        if (g.state !== 'held' && g.state !== 'grace' && g.state !== 'slorp') continue;
+        const p = g.mesh.position, dx = p.x - x, dy = p.y - y, dz = p.z - z;
+        if (dx * dx + dy * dy + dz * dz < r * r) return true;
+      }
+      return false;
+    },
     get anyHeld() { return gems.some(g => g.state === 'held' || g.state === 'grace' || g.state === 'slorp'); },
     // dev/test: put every free gem into its socket
     placeAll() {
@@ -451,6 +492,11 @@ export function createGemSlots({ arGroup, world = null, freeEntity = null, layou
       g.proxy.position.set(x, y, z);
       g.mesh.position.set(x, y, z);
       return g.state;
+    },
+    // dev/test: where a freed gem floats, and whether it is drawn inside the window
+    gemInfo(i) {
+      const g = gems[i];
+      return g ? { state: g.state, inside: g.inside, x: g.mesh.position.x, y: g.mesh.position.y, z: g.mesh.position.z, home: { x: g.home.x, y: g.home.y, z: g.home.z } } : null;
     },
     dispose() {
       clear();

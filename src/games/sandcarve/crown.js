@@ -1,4 +1,4 @@
-// Sand Carve: the gem crown (Kas 2026-12-07; mounted in the frame's top beam 2026-12-08).
+// Sand Carve: the gem crown (Kas 2026-12-07; on the rock above the sand 2026-12-08).
 // Something to collect towards: a golden crown with five points, one per level of the current
 // set of five. When every gem of a level is locked in, a jewel in that level's gem colour flies
 // from the sockets up to the next point of the crown. When the fifth jewel lands the crown is

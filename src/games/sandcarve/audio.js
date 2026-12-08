@@ -14,6 +14,48 @@ const MARIMBA_SCALE = [
 ];
 
 export function createSandAudio({ parent = null, listener = null } = {}) {
+  // The game's own bus for the busy sounds (basin clinks, splashes, hops, the plug, the lock):
+  // a gain into a DynamicsCompressorNode into the shared master, so forty marbles landing at
+  // once never clip. Made on first use, disconnected on dispose.
+  let bus = null;
+  function busOut() {
+    if (bus) return bus;
+    const out = audioOut();
+    if (!out) return null;
+    const { ctx, master, noise } = out;
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -20; comp.knee.value = 12; comp.ratio.value = 6;
+    comp.attack.value = 0.003; comp.release.value = 0.18;
+    const gain = ctx.createGain();
+    gain.gain.value = 0.9;
+    gain.connect(comp).connect(master);
+    bus = { ctx, gain, comp, noise };
+    return bus;
+  }
+  const env = (g, t, a, d, peak) => {
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), t + a);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + a + d);
+    return t + a + d + 0.02;
+  };
+  function btone({ type = 'sine', f = 440, f2 = 0, at = 0, a = 0.003, d = 0.15, peak = 0.06 }) {
+    const b = disposed ? null : busOut();
+    if (!b) return;
+    const t = b.ctx.currentTime + at, o = b.ctx.createOscillator(), g = b.ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + a + d);
+    o.connect(g).connect(b.gain); o.start(t); o.stop(env(g, t, a, d, peak));
+  }
+  function bnoise({ type = 'bandpass', f = 1500, f2 = 0, q = 1, at = 0, a = 0.003, d = 0.15, peak = 0.05 }) {
+    const b = disposed ? null : busOut();
+    if (!b) return;
+    const t = b.ctx.currentTime + at, src = b.ctx.createBufferSource(), fl = b.ctx.createBiquadFilter(), g = b.ctx.createGain();
+    src.buffer = b.noise; fl.type = type; fl.Q.value = q; fl.frequency.setValueAtTime(f, t);
+    if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t + a + d);
+    src.connect(fl).connect(g).connect(b.gain); src.start(t); src.stop(env(g, t, a, d, peak));
+  }
+  let clinkCd = 0;
+
   let sandNode = null;
   let sandGain = null;
   let sandBand = null;
@@ -290,9 +332,6 @@ export function createSandAudio({ parent = null, listener = null } = {}) {
       sfx.noise({ type: 'bandpass', f: 1450, q: 3.5, a: 0.002, d: 0.045, peak: 0.045 * k });
     },
 
-    pinwheelFlick() {
-      sfx.tone({ type: 'triangle', f: 480, f2: 760, a: 0.003, d: 0.08, peak: 0.065 });
-    },
 
     gateChime() {
       [2, 4, 7].forEach((n, i) => {
@@ -300,10 +339,6 @@ export function createSandAudio({ parent = null, listener = null } = {}) {
       });
     },
 
-    voidWhoosh() {
-      sfx.tone({ type: 'sine', f: 340, f2: 95, a: 0.01, d: 0.22, peak: 0.06 });
-      sfx.noise({ type: 'lowpass', f: 900, f2: 240, a: 0.01, d: 0.2, peak: 0.03 });
-    },
 
     // Soft sandy swoosh when the level smooths itself over and starts again
     smoothOver() {
@@ -337,22 +372,19 @@ export function createSandAudio({ parent = null, listener = null } = {}) {
       }
     },
 
-    // Satisfying click when a gem drops into its lock, then that gem's own voice
-    // (a little tune when every lock is full)
+    // A gem clicks home: a stone thunk, the brass latch turning (two clicks and a short bolt
+    // slide), then that gem's own voice (a little tune when every lock is full)
     gemSlot(all = false, type = 'diamond') {
-      sfx.tone({ type: 'triangle', f: 1046, f2: 1320, a: 0.002, d: 0.12, peak: 0.08 });
-      sfx.noise({ type: 'highpass', f: 3000, a: 0.001, d: 0.03, peak: 0.05 });
-      this.gemVoice(type, 1, 0.06);
+      btone({ type: 'sine', f: 150, f2: 70, a: 0.002, d: 0.14, peak: 0.16 });
+      bnoise({ type: 'lowpass', f: 700, a: 0.001, d: 0.06, peak: 0.08 });
+      bnoise({ type: 'bandpass', f: 3800, q: 6, at: 0.05, a: 0.001, d: 0.02, peak: 0.07 });
+      bnoise({ type: 'bandpass', f: 2600, f2: 1900, q: 3, at: 0.075, a: 0.004, d: 0.07, peak: 0.035 });
+      bnoise({ type: 'bandpass', f: 4400, q: 7, at: 0.15, a: 0.001, d: 0.02, peak: 0.08 });
+      btone({ type: 'triangle', f: 1046, f2: 1320, at: 0.16, a: 0.002, d: 0.12, peak: 0.06 });
+      this.gemVoice(type, 1, 0.22);
       if (all) [0, 2, 4, 7].forEach((n, k) => sfx.tone({ type: 'sine', f: PENTA[n] * 2, at: 0.45 + k * 0.08, a: 0.004, d: 0.35, peak: 0.07 }));
     },
 
-    // A freed gem clinks onto the stone shelf in the cave (a softer second bounce)
-    gemLand(first = true) {
-      const k = first ? 1 : 0.55;
-      sfx.tone({ type: 'sine', f: 2637, f2: 2500, a: 0.001, d: 0.18, peak: 0.07 * k });
-      sfx.tone({ type: 'triangle', f: 1568, a: 0.001, d: 0.12, peak: 0.05 * k });
-      sfx.noise({ type: 'highpass', f: 4200, a: 0.001, d: 0.025, peak: 0.04 * k });
-    },
 
     // The pull-ring catches a gem: a crisp harmonic chord (major triad + octave) as it slorps in
     gemChord(type = 'diamond') {
@@ -379,10 +411,6 @@ export function createSandAudio({ parent = null, listener = null } = {}) {
       sfx.tone({ type: 'sine', f: 180, f2: 420, a: 0.003, d: 0.16, peak: 0.09 });
     },
 
-    // Soft wet blip when a marble rolls through a paint bar
-    paintBlip() {
-      sfx.tone({ type: 'triangle', f: 760, f2: 980, a: 0.002, d: 0.06, peak: 0.04 });
-    },
 
     handBat() {
       sfx.tone({ type: 'sine', f: 680, f2: 1020, a: 0.002, d: 0.07, peak: 0.055 });
@@ -396,8 +424,54 @@ export function createSandAudio({ parent = null, listener = null } = {}) {
       sfx.noise({ type: 'bandpass', at: 0.12, f: 900, f2: 2200, q: 1.2, a: 0.04, d: 0.35, peak: 0.04 });
     },
 
+    // A marble lands in the treasure basin: a glassy clink, a little higher with every marble in
+    // it (rate-limited so a downpour stays a shimmer, not a roar)
+    basinClink(count = 1, impact = 0.6) {
+      if (clinkCd > 0) return;
+      clinkCd = 0.035;
+      const step = Math.min(14, count) % MARIMBA_SCALE.length;
+      const f = MARIMBA_SCALE[step] * (0.98 + Math.random() * 0.04);
+      const k = Math.min(1, Math.max(0.35, impact));
+      btone({ type: 'sine', f, a: 0.001, d: 0.22, peak: 0.06 * k });
+      btone({ type: 'sine', f: f * 2.76, a: 0.001, d: 0.08, peak: 0.025 * k });
+      bnoise({ type: 'highpass', f: 5200, a: 0.001, d: 0.02, peak: 0.025 * k });
+    },
+    // A hand splashes marbles up out of the basin
+    splash() {
+      bnoise({ type: 'bandpass', f: 2600, f2: 5200, q: 1.4, a: 0.004, d: 0.12, peak: 0.05 });
+      btone({ type: 'sine', f: 900, f2: 1500, a: 0.002, d: 0.08, peak: 0.035 });
+    },
+    // A marble that rolled off hops back into the basin
+    hop() {
+      btone({ type: 'sine', f: 520, f2: 980, a: 0.003, d: 0.12, peak: 0.04 });
+    },
+    // The funnel's cork pops out (Deep Dig)
+    plugPop() {
+      btone({ type: 'sine', f: 420, f2: 1250, a: 0.002, d: 0.07, peak: 0.14 });
+      bnoise({ type: 'bandpass', f: 1800, q: 2, a: 0.001, d: 0.05, peak: 0.09 });
+      btone({ type: 'triangle', f: 1568, at: 0.08, a: 0.003, d: 0.25, peak: 0.04 });
+    },
+    // The view slides down to the deeper stage
+    panWhoosh() {
+      bnoise({ type: 'bandpass', f: 1400, f2: 320, q: 0.9, a: 0.18, d: 0.75, peak: 0.06 });
+      btone({ type: 'sine', f: 330, f2: 165, a: 0.2, d: 0.7, peak: 0.035 });
+    },
+    // Air draft fan pushes a marble
+    fanWhoosh() {
+      bnoise({ type: 'bandpass', f: 900, f2: 2200, q: 0.8, a: 0.02, d: 0.16, peak: 0.03 });
+    },
+    // Bouncy mushroom spring
+    mushroomBoing() {
+      btone({ type: 'sine', f: 160, f2: 480, a: 0.003, d: 0.18, peak: 0.08 });
+      btone({ type: 'triangle', f: 320, f2: 960, a: 0.003, d: 0.1, peak: 0.025 });
+    },
+    tick(dt) {
+      clinkCd = Math.max(0, clinkCd - dt);
+    },
+
     dispose() {
       disposed = true;
+      if (bus) { try { bus.gain.disconnect(); bus.comp.disconnect(); } catch { /* ignore */ } bus = null; }
       if (sandNode) {
         try { sandNode.stop(); sandNode.disconnect(); } catch { /* already stopped */ }
         sandNode = null;
