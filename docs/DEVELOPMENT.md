@@ -511,3 +511,10 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Decisions (not yet confirmed by Kas): a song is ~2 minutes then a clap-to-replay ball (timers allowed; short rounds against arm fatigue); every phrase rests the arms and the middle of the song is a Chill Wave; a miss halves the streak instead of resetting it; touching a beam never costs anything; drums accept either hand (colour suggests which); words on the board are SCORE / STREAK / BEST as the spec asked.
 - Custom on purpose: riding a moving curve, swept slap tests and a beat clock are not SDK grab/poke interactions; Havok is off in this app. Sound uses three PositionalAudio on the SDK AudioListener (AudioSource only plays files).
 - Results: see docs/NEXT.md. Not a headset test.
+
+## 2026-12-08 Flumpkin Catch: endless rounds and personalities (Kas's spec)
+- Kas: "the same game repeating". Built Kas's 5-part spec: 3-round cycles (5/7/8 + The Big One), Eager/Dasher/Floater/Big, capped sneak-outs, bead progress (no text), 5 persistent Soot World unlocks.
+- Spec said `baseEyeY`; there is none, so the Floater cap uses the live head height in wall space (head.y + 0.2 m max).
+- Sneak-out giggle uses the shared synth, not a PositionalAudio (the world Flumpkins have no voice bus); the house flicker shows where.
+- The Big One's two-hand lift is custom (same reason as the rest of the grab: SDK grab is one-hand pinch in a 7 cm sphere; IWSDK TwoHandsGrabbable starts from a one-hand pinch, follows the first hand and scales with the second, so it cannot demand both palms).
+
