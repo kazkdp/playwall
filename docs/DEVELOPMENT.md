@@ -478,6 +478,7 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Decisions: missed fruit cost nothing (only the fish costs a heart: kind, no harsh fail state); the pufferfish was chosen over the bee (Throw! already has a bumblebee); custom swept-segment hits instead of SDK grab/poke (a swipe moves several cm a frame and needs no grab); instanced blob shadows instead of per-fruit ContactShadow (draw-call budget). Splat colours come from the drop colour; additive pools fade by darkening.
 - Next: Kas's Quest test. Tunables at the top of `logic.js` (SLICE_SPEED, G_FRUIT, HANG_K, PERSONAL, CALM_T) and `game.js` (SLOW_T, RAINBOW_HOVER).
 - Polish round 2 (2026-12-08): spatial audio through PositionalAudio on the SDK listener (SDK AudioSource only plays files), reach glow, cut flash, controller rumble. Shadows stay one instanced blob mesh (see above).
+- Round 3 (2026-12-08, Kas picked from a research pitch): buzz (blade hum, 3-layer cut, hit-stop, slash mark), weighty textured fruit (maps generated from the atlas, rind lip, glowing flesh, 3D seeds, drips, mass), streak multiplier, critical cuts, Grumpy Storm Cloud instead of the pufferfish. Decision: no bananas or other borrowed signature mechanics. Frame budget: all new effects are InstancedMesh pools; the maps are half-atlas canvases made once.
 
 ## 2026-12-08 Flumpkin Catch: easy grab, paws on both hands
 - Kas: grabbing too hard; gloves should be on both hands; make the glove fun.

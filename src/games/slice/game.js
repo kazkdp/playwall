@@ -1,8 +1,9 @@
 // Fruit Slice (Kas, 2026-12-07): wave or slash your bare hands through giant
 // fruits that rise from the real floor, hang for a moment at chest height and
 // fall again. One verb, no menus: even "play again" is a fruit to slice.
-// Three hearts; a grumpy pufferfish costs one if you bonk it (it never gets
-// sliced, it puffs up and spins away dizzy). Score and best (localStorage) on
+// Three hearts; a Grumpy Storm Cloud costs one if a hand touches it (it zaps
+// the hand and storms off raining). Cuts in a row build a streak multiplier
+// (x2/x3/x4); a rare critical cut is worth extra. Score and best (localStorage) on
 // the wall. Specials: the Giant Rainbow Melon (hovers, four slashes to burst
 // it into confetti) and the Frost Berry (5 s of slow motion).
 // Layout: the dark backdrop, score board and wall splats live on the wall
@@ -19,12 +20,13 @@ import { Group, Mesh, SphereGeometry, PlaneGeometry, MeshStandardMaterial, MeshB
 import { canvasTex, textures, RAINBOW } from '../kit.js';
 import { createFruitMeshes, FRUITS, FRUIT_INDEX, NORMAL_FRUITS, drawRainbowMelon } from './fruits.js';
 import { createFx, createRibbon, createPopups } from './fx.js';
-import { createCritterKit, CRITTER_R } from './critter.js';
+import { createCloudKit, createBolt, CLOUD_R, CLOUD_FLAT } from './cloud.js';
 import { createHud, sliceBackdrop } from './hud.js';
 import { createSliceAudio } from './audio.js';
 import {
   G_FRUIT, SLICE_SPEED, BONK_SPEED, SLICE_PAD, LIVES, stepFlight, segDist, apexFor, launchTo,
   planWave, RAINBOW_POINTS, FROST_POINTS, readHigh, saveHigh, cutNormal, CALM_T,
+  streakMult, CRIT_CHANCE, CRIT_POINTS, gravityFor, kickFor,
 } from './logic.js';
 
 const MAX_FRUITS = 16;
@@ -93,7 +95,7 @@ export default {
     const ribbons = { left: createRibbon(free, LEFT_HEX), right: createRibbon(free, RIGHT_HEX) };
     const popups = createPopups(free);
     const audio = createSliceAudio({ parent: free, listener });
-    const critterKit = createCritterKit();
+    const cloudKit = createCloudKit(), bolt = createBolt(free);
     // the rainbow melon: its own sphere and a canvas that gets cracks as it is hit
     const rainbowTex = canvasTex(512, 256, (g, w, h) => drawRainbowMelon(g, w, h, 0));
     const rainbowGeo = new SphereGeometry(RAINBOW_R, 40, 28);
@@ -111,11 +113,11 @@ export default {
       on: false, type: 0, scale: 1, special: null, split: false, delay: 0, t: 0, flash: 0, hover: 0, apexY: 0,
       pos: v3(), vel: v3(), q: new Quaternion(), axis: v3(), spin: 0,
       halves: [0, 1].map(() => ({ pos: v3(), vel: v3(), q: new Quaternion(), axis: v3(), spin: 0, bounced: false, rest: 0 })),
-      leafHalf: 0,
+      leafHalf: 0, g: G_FRUIT, hold: 0, cut: v3(),
     });
-    const critters = [0, 1].map(() => {
-      const c = critterKit.make(); c.group.visible = false; free.add(c.group);
-      return { ...c, on: false, state: 'fly', t: 0, delay: 0, pos: v3(), vel: v3(), spinA: 0, spinV: 0, puff: 0 };
+    const clouds = [0, 1].map(() => {
+      const c = cloudKit.make(); c.group.visible = false; free.add(c.group);
+      return { ...c, on: false, state: 'drift', t: 0, delay: 0, pos: v3(), vel: v3(), dir: 1, y0: 0, flick: 0, puff: 0 };
     });
     const rainbow = { on: false, phase: 'rise', t: 0, hits: 0, cd: 0, shake: 0, pos: v3(), vel: v3(), home: v3(), rot: 0 };
     const hand = side => ({ buzz: null, side, seen: false, tip: v3(), prev: v3(), grip: v3(), gprev: v3(), dir: v3(), speed: 0, raw: 0, whoosh: 0, sweepN: 0, sweepT: -9, hasGrip: false, gseen: false });
@@ -123,9 +125,10 @@ export default {
 
     const state = {
       phase: 'play', score: 0, best: readHigh(storage()), lives: LIVES, roundT: 0, newBest: false, hurt: 0,
-      waveT: 1.2, rainbowT: 28, slowT: 0, overT: 0, againOut: false, sliced: 0, bonks: 0, frostSpark: 0, combos: 0,
+      waveT: 1.2, rainbowT: 28, slowT: 0, overT: 0, againOut: false, sliced: 0, bonks: 0, frostSpark: 0, combos: 0, streak: 0, crits: 0,
     };
     let time = 0, disposed = false;
+    const setPower = p => { ribbons.left.setPower(p); ribbons.right.setPower(p); };
 
     // ---- scratch ----
     const _n = { x: 0, y: 0, z: 0 }, _seg = v3(), _yw = v3(), _nv = v3(), _dq = new Quaternion(), _a = v3();
@@ -140,23 +143,25 @@ export default {
       wallArg.floorY = floorY;
       const apex = opts.apex ?? apexFor(eye, lane, Math.random(), wallArg);
       const drift = opts.drift ?? (Math.random() < 0.5 ? -1 : 1) * (0.08 + Math.random() * 0.22);
-      const L = launchTo(apex, floorY, drift);
+      f.g = opts.special === 'again' ? G_FRUIT : gravityFor(FRUITS[type].mass);
+      const L = launchTo(apex, floorY, drift, f.g);
       f.on = true; f.type = type; f.scale = opts.scale ?? 1; f.special = opts.special ?? null; f.split = false;
       f.delay = delay; f.t = 0; f.flash = 0; f.hover = 0; f.apexY = apex.y; f.leafHalf = Math.random() < 0.5 ? 0 : 1;
       f.pos.set(L.x, L.y, L.z); f.vel.set(L.vx, L.vy, L.vz);
       randAxis(_a); f.q.setFromAxisAngle(_a, Math.random() * 6.28); randAxis(f.axis); f.spin = 0.8 + Math.random() * 1.6;
       return f;
     }
-    function launchCritter(lane, delay) {
-      const c = critters.find(k => !k.on); if (!c) return;
+    // The Storm Cloud drifts in from one side at chest height and out the other
+    // (it never arcs up from the floor like fruit).
+    function launchCloud(lane, delay) {
+      const c = clouds.find(k => !k.on); if (!c) return;
       wallArg.floorY = floorY;
-      const apex = apexFor(eye, lane, Math.random() * 0.5, wallArg);
-      const L = launchTo(apex, floorY, (Math.random() - 0.5) * 0.3);
-      c.on = true; c.state = 'fly'; c.t = 0; c.delay = delay; c.puff = 0; c.spinA = 0; c.spinV = 0;
-      c.pos.set(L.x, L.y, L.z); c.vel.set(L.vx, L.vy, L.vz);
-      c.group.scale.setScalar(1);
-      c.group.visible = delay <= 0;
-      if (delay <= 0) { audio.critterLaunch(c.pos); fx.ring(c.pos.x, c.pos.z, 0xffa020, 0.3); }
+      const apex = apexFor(eye, lane * 0.5, Math.random() * 0.6, wallArg);
+      c.dir = Math.random() < 0.5 ? 1 : -1;
+      c.on = true; c.state = 'drift'; c.t = 0; c.delay = delay; c.puff = 0; c.flick = 0;
+      c.pos.set(eye.x - c.dir * 1.15, apex.y, apex.z); c.y0 = apex.y;
+      c.vel.set(c.dir * (0.34 + Math.random() * 0.08), 0, 0);
+      c.group.scale.setScalar(0.01); c.group.visible = false;
     }
     function launchRainbow() {
       if (rainbow.on) return;
@@ -180,7 +185,7 @@ export default {
         launchFruit(type, lane, i * 0.22 + Math.random() * 0.1);
       }
       if (plan.frost) launchFruit(FRUIT_INDEX.frost, (Math.random() - 0.5) * 1.6, n * 0.22 + 0.2);
-      if (plan.animal) launchCritter((Math.random() - 0.5) * 1.4, n * 0.22 + 0.15);
+      if (plan.animal) launchCloud((Math.random() - 0.5) * 1.4, n * 0.22 + 0.15);
       state.waveT = plan.gap * (0.85 + Math.random() * 0.3);
     }
 
@@ -196,30 +201,48 @@ export default {
       if (_yw.dot(_nv) < 0) _nv.negate();
       _dq.setFromUnitVectors(_yw, _nv); f.q.premultiply(_dq);
       _a.crossVectors(_nv, _seg); if (_a.lengthSq() < 1e-8) _a.set(0, 0, 1); _a.normalize();
-      const kick = 0.75 + Math.random() * 0.25;
+      const F = FRUITS[f.type], mass = F.mass, crit = f.special !== 'again' && !F.special && state.phase === 'play' && Math.random() < CRIT_CHANCE;
+      // weight: heavy halves barely part, light ones fly off with the swing
+      const kick = (0.75 + Math.random() * 0.25) * kickFor(mass) * (crit ? 1.4 : 1), push = Math.min(1.2, h.speed * 0.25) / mass;
       f.halves.forEach((hf, i) => {
         const s = i === 0 ? 1 : -1;
         hf.pos.copy(f.pos).addScaledVector(_nv, s * r * 0.04);
-        hf.vel.copy(f.vel).multiplyScalar(0.35).addScaledVector(_nv, s * kick).addScaledVector(_seg, 0.45);
-        hf.vel.y += 0.35;
+        hf.vel.copy(f.vel).multiplyScalar(0.35).addScaledVector(_nv, s * kick).addScaledVector(_seg, 0.3 + push);
+        hf.vel.y += 0.35 / Math.sqrt(mass);
         hf.q.copy(f.q); if (i === 1) hf.q.multiply(FLIP);
         hf.axis.copy(_a); hf.spin = s * (5 + Math.random() * 3);
         hf.bounced = false; hf.rest = 0;
       });
-      f.split = true; f.t = 0;
-      const pulp = FRUITS[f.type].pulp;
-      fx.juice(f.pos.x, f.pos.y, f.pos.z, pulp, f.special === 'again' ? 46 : 28, _nv.x, _nv.y, _nv.z, 1);
+      // hit-stop: the halves hold at the cut for a beat before they fly
+      f.split = true; f.t = 0; f.hold = crit ? 0.09 : 0.055; f.cut.copy(_nv);
+      const pulp = F.pulp;
+      fx.juice(f.pos.x, f.pos.y, f.pos.z, pulp, f.special === 'again' ? 46 : crit ? 44 : 28, _nv.x, _nv.y, _nv.z, 1);
+      // the slash mark along the cut, in the hand's colour
+      const hc = crit ? 0xffd000 : h.side === 'left' ? 0xffe680 : 0x9ff8ff;
+      fx.slash(f.pos.x, f.pos.y, f.pos.z, _seg.x, _seg.y, _seg.z, r * (crit ? 4 : 3), hc, crit ? 0.06 : 0.035);
+      // seeds and pips spill out
+      fx.seeds(f.pos.x, f.pos.y, f.pos.z, F.seed, F.seeds, F.seeds === 1 ? r * 0.28 : F.id === 'coconut' ? 0.016 : 0.009, f.vel.x * 0.3, 0, f.vel.z * 0.3);
       fx.sparkle(f.pos.x, f.pos.y, f.pos.z, 0xffffff, 6, 0.5, 0.02, 0.4, 0);
       fx.sparkle(f.pos.x, f.pos.y, f.pos.z, 0xffffff, 1, 0, r * 2.4, 0.16, 0); // a bright flash at the cut
       h.buzz?.(0.45, 35); // a click in a controller (hands have no motor)
       state.sliced++;
-      if (f.special === 'again') { audio.slice(1, f.pos); restart(); return; }
-      if (state.phase !== 'play') { audio.slice(1, f.pos); return; }
+      if (f.special === 'again') { audio.slice(1, f.pos, F.crunch, mass); restart(); return; }
+      if (state.phase !== 'play') { audio.slice(1, f.pos, F.crunch, mass); return; }
       // combo: fruits sliced in one swift sweep of this hand
       h.sweepN = time - h.sweepT < 0.45 ? h.sweepN + 1 : 1; h.sweepT = time;
-      state.score += 1;
-      if (h.sweepN >= 2) { state.score += 1; state.combos++; popups.show(h.sweepN, f.pos.x, f.pos.y, f.pos.z); fx.sparkle(f.pos.x, f.pos.y + 0.05, f.pos.z, 0xffd000, 12, 0.6, 0.025, 0.7, 0.1); }
-      audio.slice(h.sweepN, f.pos);
+      // streak: fruits cut in a row; the multiplier climbs x2, x3, x4
+      const before = streakMult(state.streak); state.streak++; const mult = streakMult(state.streak);
+      state.score += mult;
+      if (mult > before) { popups.show('x' + mult, f.pos.x, f.pos.y + 0.12, f.pos.z); audio.streakUp(mult, hud.mesh.position); setPower(mult); }
+      if (h.sweepN >= 2) { state.score += mult; state.combos++; popups.show(h.sweepN, f.pos.x, f.pos.y, f.pos.z); fx.sparkle(f.pos.x, f.pos.y + 0.05, f.pos.z, 0xffd000, 12, 0.6, 0.025, 0.7, 0.1); }
+      audio.slice(h.sweepN, f.pos, F.crunch, mass, state.streak);
+      if (crit) {
+        state.score += CRIT_POINTS * mult; state.crits++;
+        popups.show('crit', f.pos.x, f.pos.y - 0.05, f.pos.z); audio.crit(f.pos);
+        fx.sparkle(f.pos.x, f.pos.y, f.pos.z, 0xffd000, 24, 1.0, 0.03, 0.8, 0.1);
+        fx.sparkle(f.pos.x, f.pos.y, f.pos.z, 0xffffff, 1, 0, r * 4, 0.22, 0);
+        h.buzz?.(1, 70);
+      }
       if (FRUITS[f.type].special === 'frost') {
         state.score += FROST_POINTS - 1; state.slowT = SLOW_T; audio.frost(f.pos);
         fx.sparkle(f.pos.x, f.pos.y, f.pos.z, 0xbff4ff, 40, 0.9, 0.03, 1.6, -0.05);
@@ -227,15 +250,15 @@ export default {
         for (let i = 0; i < 4; i++) launchFruit(NORMAL_FRUITS[Math.floor(Math.random() * NORMAL_FRUITS.length)], -0.8 + i * 0.53, 0.25 + i * 0.12);
       }
     }
-    function bonk(c, h) {
-      c.state = 'dizzy'; c.t = 0; c.puff = 0;
-      c.vel.copy(h.dir).multiplyScalar(1.3); c.vel.y = Math.max(c.vel.y, 0) + 1.1;
-      // it spins away from the player, never at them
-      if (c.vel.z > 0) c.vel.z = -c.vel.z * 0.5;
-      c.spinV = 14;
-      audio.bonk(c.pos); state.bonks++; h.buzz?.(1, 120);
-      fx.sparkle(c.pos.x, c.pos.y + 0.12, c.pos.z, 0xffe14d, 14, 0.5, 0.03, 0.9, 0.2);
-      h.sweepN = 0;
+    // touched: the cloud zaps the hand (a bolt from cloud to hand), puffs up,
+    // goes dark and rains, and floats away up and back
+    function zap(c, h) {
+      c.state = 'zapped'; c.t = 0; c.puff = 0;
+      c.vel.set(c.dir * 0.15, 0.22, -0.25);
+      bolt.strike(c.pos, h.tip, eye);
+      audio.zap(c.pos); state.bonks++; h.buzz?.(1, 160);
+      fx.sparkle(h.tip.x, h.tip.y, h.tip.z, 0xfff6a0, 16, 0.5, 0.025, 0.5, 0.2);
+      h.sweepN = 0; state.streak = 0; setPower(1);
       if (state.phase !== 'play') return;
       state.lives = Math.max(0, state.lives - 1); state.hurt = 0.7;
       // the lost heart bursts on the wall
@@ -273,7 +296,7 @@ export default {
       }
     }
     function restart() {
-      state.phase = 'play'; state.score = 0; state.lives = LIVES; state.roundT = 0; state.newBest = false; state.hurt = 0;
+      state.phase = 'play'; state.score = 0; state.streak = 0; setPower(1); state.lives = LIVES; state.roundT = 0; state.newBest = false; state.hurt = 0;
       state.waveT = 1.0; state.rainbowT = 28 + Math.random() * 10; state.slowT = 0; state.againOut = false;
       againRing.visible = false;
       audio.restart(hud.mesh.position);
@@ -293,7 +316,7 @@ export default {
         const h = H[side];
         const tp = fake?.side === side ? fake.to : touches.find(q => q.id === side);
         const gp = fake?.side === side ? null : hands.find(q => q.id === side);
-        if (!tp) { h.seen = false; h.speed = 0; h.raw = 0; ribbons[side].hide(); continue; }
+        if (!tp) { h.seen = false; h.speed = 0; h.raw = 0; ribbons[side].hide(); audio.blade(side, 0, null); continue; }
         const wasSeen = h.seen;
         h.prev.copy(h.tip);
         if (fake?.side === side) { h.prev.set(fake.from.x, fake.from.y, fake.from.z); h.tip.set(fake.to.x, fake.to.y, fake.to.z); }
@@ -311,6 +334,7 @@ export default {
         h.seen = true;
         if (h.speed < SLICE_SPEED * 0.8) h.sweepN = 0;
         ribbons[side].push(h.tip.x, h.tip.y, h.tip.z, h.speed, eye);
+        audio.blade(side, h.speed, h.tip, streakMult(state.streak));
         h.whoosh -= dt;
         if (h.speed > 1.7 && h.whoosh <= 0) { h.whoosh = 0.4; audio.whoosh(Math.min(1, (h.speed - 1.5) / 2.5), h.tip); }
       }
@@ -363,8 +387,8 @@ export default {
           }
           if (rainbow.on && rainbow.cd <= 0 && handDist(h, rainbow.pos) < RAINBOW_R + SLICE_PAD) hitRainbow();
         }
-        if (h.speed >= BONK_SPEED) for (const c of critters) {
-          if (c.on && c.state === 'fly' && c.delay <= 0 && handDist(h, c.pos) < CRITTER_R + 0.03) bonk(c, h);
+        if (h.speed >= BONK_SPEED) for (const c of clouds) {
+          if (c.on && c.state === 'drift' && c.delay <= 0 && c.t > 0.3 && handDist(h, c.pos) < CLOUD_R * 0.85) zap(c, h);
         }
       }
 
@@ -383,11 +407,13 @@ export default {
             againRing.visible = true; againRing.position.copy(f.pos); againRing.lookAt(eye);
             const pulse = 1 + 0.12 * Math.sin(time * 4);
             againRing.scale.setScalar(r * 2.9 * pulse); ringMat.opacity = 0.55 + 0.35 * Math.sin(time * 4);
-          } else stepFlight(f.pos, f.vel, sdt, G_FRUIT);
+          } else stepFlight(f.pos, f.vel, sdt, f.g);
           _dq.setFromAxisAngle(f.axis, f.spin * sdt * (f.special === 'again' ? 0.3 : 1)); f.q.premultiply(_dq);
           if (f.vel.y < 0 && f.pos.y < floorY + r) {
-            // a missed fruit lands softly and pops into a ring (no penalty)
-            fx.ring(f.pos.x, f.pos.z, FRUITS[f.type].pulp, 0.25); f.on = false; continue;
+            // a missed fruit lands softly and pops into a ring; it only ends the streak (quietly)
+            fx.ring(f.pos.x, f.pos.z, FRUITS[f.type].pulp, 0.25); f.on = false;
+            if (state.phase === 'play' && !f.special && state.streak) { state.streak = 0; setPower(1); }
+            continue;
           }
           const glow = FRUITS[f.type].special === 'frost';
           // reach glow: a fruit brightens as a hand comes near it
@@ -401,22 +427,31 @@ export default {
           fx.shadow(f.pos.x, f.pos.y, f.pos.z, r);
         } else {
           let alive = false;
+          const F = FRUITS[f.type];
+          const holding = f.hold > 0; if (holding) f.hold -= dt;
           for (let i = 0; i < 2; i++) {
             const hf = f.halves[i];
-            hf.vel.y -= HALF_G * sdt;
-            hf.pos.addScaledVector(hf.vel, sdt);
-            _dq.setFromAxisAngle(hf.axis, hf.spin * sdt); hf.q.premultiply(_dq);
+            if (holding) {
+              // hit-stop: held at the cut, just parting
+              hf.pos.copy(f.pos).addScaledVector(f.cut, (i ? -1 : 1) * r * (0.04 + 0.3 * (0.06 - Math.max(0, f.hold))));
+            } else {
+              hf.vel.y -= HALF_G * (0.85 + 0.15 * F.mass) * sdt;
+              hf.pos.addScaledVector(hf.vel, sdt);
+              _dq.setFromAxisAngle(hf.axis, hf.spin * sdt); hf.q.premultiply(_dq);
+              // juice dribbles off the cut for a moment
+              if (f.t < 0.9 && Math.random() < 0.35 * sdt * 60) fx.drip(hf.pos.x, hf.pos.y - r * 0.2, hf.pos.z, F.pulp, hf.vel.y * 0.5 - 0.1);
+            }
             if (hf.pos.y < floorY + r * 0.5) {
               hf.pos.y = floorY + r * 0.5;
               if (hf.vel.y < 0) {
-                if (!hf.bounced) { fx.ring(hf.pos.x, hf.pos.z, FRUITS[f.type].pulp, 0.2 + r); fx.juice(hf.pos.x, floorY + 0.02, hf.pos.z, FRUITS[f.type].pulp, 4, 0, 1, 0, 0.4); }
+                if (!hf.bounced) { fx.ring(hf.pos.x, hf.pos.z, F.pulp, 0.2 + r); fx.juice(hf.pos.x, floorY + 0.02, hf.pos.z, F.pulp, 4, 0, 1, 0, 0.4); if (F.mass >= 1 && i === 0) audio.thud(F.mass, hf.pos); }
                 hf.bounced = true; hf.vel.y = Math.abs(hf.vel.y) * 0.32; hf.vel.x *= 0.6; hf.vel.z *= 0.6; hf.spin *= 0.5;
                 if (hf.vel.y < 0.12) hf.vel.y = 0;
               }
             }
             const fade = f.t > 1.9 ? Math.max(0, 1 - (f.t - 1.9) / 0.5) : 1;
             if (fade > 0) alive = true;
-            meshes.half(hf.pos, hf.q, f.type, f.scale * fade, false, f.t < 0.08 ? 0.6 : 0, f.leafHalf === i);
+            meshes.half(hf.pos, hf.q, f.type, f.scale * fade, false, holding ? 0.9 : f.t < 0.12 ? 0.5 : 0, f.leafHalf === i);
             fx.shadow(hf.pos.x, hf.pos.y, hf.pos.z, r * 0.8 * fade);
           }
           if (!alive) f.on = false;
@@ -449,40 +484,42 @@ export default {
         fx.shadow(p.x, p.y, p.z, RAINBOW_R);
       }
 
-      // ---- fish ----
-      for (const c of critters) {
+      // ---- storm clouds ----
+      for (const c of clouds) {
         if (!c.on) continue;
-        if (c.delay > 0) { c.delay -= sdt; if (c.delay <= 0) { c.group.visible = true; audio.critterLaunch(c.pos); fx.ring(c.pos.x, c.pos.z, 0xffa020, 0.3); } continue; }
+        if (c.delay > 0) { c.delay -= sdt; continue; }
+        if (!c.group.visible) { c.group.visible = true; audio.cloudLaunch(c.pos); }
         c.t += sdt;
-        stepFlight(c.pos, c.vel, sdt, c.state === 'dizzy' ? HALF_G : G_FRUIT);
-        c.group.position.copy(c.pos);
-        c.group.lookAt(eye);
-        if (c.state === 'fly') {
-          // a little grumpy wobble, eyes darting
-          c.group.rotateZ(Math.sin(time * 5 + c.pos.x) * 0.18);
-          c.pupils.position.x = Math.sin(time * 7.3) * 0.006; c.pupils.position.y = CRITTER_R * 0.28 + Math.cos(time * 5.1) * 0.005;
-          const k = 0.55 + 0.45 * Math.sin(time * 9);
-          fx.glow(c.pos.x, c.pos.y, c.pos.z, CRITTER_R * 5, k > 0.6 ? 0xff7a1a : 0xff3030, 0.55 + 0.35 * k);
-          c.group.scale.setScalar(1 + 0.04 * Math.sin(time * 12));
+        const R = CLOUD_R;
+        let s = 1;
+        if (c.state === 'drift') {
+          // drifts across, bobbing, grumbling, lightning flickering inside, a light drizzle
+          c.pos.x += c.vel.x * sdt; c.pos.y = c.y0 + Math.sin(c.t * 1.6) * 0.03;
+          const out = c.dir * (c.pos.x - eye.x);          // how far past the player it has drifted
+          s = Math.min(1, c.t / 0.5, Math.max(0, (1.45 - out) / 0.3));
+          if (out > 1.45) { c.on = false; c.group.visible = false; continue; }
+          c.flick -= sdt; if (c.flick < -1.2 - Math.random() * 2) c.flick = 0.12;
+          c.mat.emissiveIntensity = c.flick > 0 ? (Math.floor(c.flick * 50) % 2 ? 0.9 : 0.2) : 0.04;
+          if (Math.random() < 6 * sdt) fx.drip(c.pos.x + (Math.random() - 0.5) * R * 1.4, c.pos.y - R * CLOUD_FLAT * 0.5, c.pos.z, 0x9ec8ff, -0.9, 0.004, 0.05);
+          c.group.rotation.set(0, Math.atan2(eye.x - c.pos.x, eye.z - c.pos.z), Math.sin(c.t * 2) * 0.05);
+          c.pupils.position.x = Math.sin(time * 1.7) * 0.004 + (eye.x > c.pos.x ? 0.004 : -0.004);
+          fx.glow(c.pos.x, c.pos.y, c.pos.z, R * 4.2, c.flick > 0 ? 0xfff6a0 : 0x5a6aa0, c.flick > 0 ? 0.6 : 0.3);
         } else {
-          // bonked: puffs up indignantly, spins off dizzy with stars round its head
-          c.puff = Math.min(1, c.puff + dt * 6);
-          c.spinA += c.spinV * sdt; c.spinV *= Math.exp(-1.2 * sdt);
-          c.group.rotateZ(c.spinA);
-          c.group.scale.setScalar(1 + 0.45 * Math.sin(Math.min(1, c.puff) * Math.PI * 0.5) * (c.t < 1.2 ? 1 : Math.max(0, 1 - (c.t - 1.2) * 2)));
-          c.pupils.position.x = Math.cos(time * 14) * 0.012; c.pupils.position.y = CRITTER_R * 0.28 + Math.sin(time * 14) * 0.012;
-          if (Math.floor(time * 20) % 2 === 0) {
-            const a = time * 6;
-            fx.sparkle(c.pos.x + Math.cos(a) * 0.12, c.pos.y + CRITTER_R * 1.4, c.pos.z + Math.sin(a) * 0.12, 0xffe14d, 1, 0.02, 0.028, 0.35, 0);
-          }
+          // zapped: puffs up dark, rains hard, floats away up and back, then fades
+          c.puff = Math.min(1, c.puff + dt * 5);
+          c.pos.addScaledVector(c.vel, sdt);
+          s = (1 + 0.35 * c.puff) * (c.t < 1.4 ? 1 : Math.max(0, 1 - (c.t - 1.4) / 0.5));
+          c.mat.emissiveIntensity = Math.random() < 0.15 ? 0.9 : 0.1;
+          c.mat.color.setScalar(0.55);
+          for (let k = 0; k < 3; k++) fx.drip(c.pos.x + (Math.random() - 0.5) * R * 1.6, c.pos.y - R * CLOUD_FLAT * 0.5, c.pos.z + (Math.random() - 0.5) * R * 0.6, 0x7fb0ff, -1.4, 0.005, 0.02);
+          c.group.rotation.set(0, Math.atan2(eye.x - c.pos.x, eye.z - c.pos.z), Math.sin(c.t * 18) * 0.06);
+          if (c.t > 1.9) { c.on = false; c.group.visible = false; c.mat.color.setScalar(1); continue; }
         }
-        fx.shadow(c.pos.x, c.pos.y, c.pos.z, CRITTER_R);
-        if (c.pos.y < floorY + CRITTER_R * 0.8 && c.vel.y < 0) {
-          // lands and pops away in a puff (a missed fish costs nothing)
-          fx.sparkle(c.pos.x, c.pos.y, c.pos.z, 0xffd27a, 14, 0.4, 0.025, 0.6, 0);
-          c.on = false; c.group.visible = false;
-        }
+        c.group.position.copy(c.pos);
+        c.group.scale.set(s, s, s);
+        fx.shadow(c.pos.x, c.pos.y, c.pos.z, R * Math.max(0.01, s));
       }
+      bolt.update(dt, eye);
 
       // ---- effects, ribbons, board ----
       fx.update(sdt);
@@ -497,8 +534,8 @@ export default {
       audio.dispose();
       meshes.dispose(); fx.dispose(); popups.dispose();
       ribbons.left.dispose(); ribbons.right.dispose();
-      for (const c of critters) c.group.removeFromParent();
-      critterKit.dispose();
+      for (const c of clouds) { c.group.removeFromParent(); c.mat.dispose(); }
+      cloudKit.dispose(); bolt.dispose();
       rainbowMesh.removeFromParent(); rainbowGeo.dispose(); rainbowMat.dispose(); rainbowTex.dispose();
       againRing.removeFromParent(); ringGeo.dispose(); ringMat.dispose();
       hud.dispose(); frostPane.removeFromParent(); frostGeo.dispose(); frostMat.dispose(); frostTex.dispose();
@@ -507,12 +544,12 @@ export default {
     }
 
     const api = {
-      update, dispose, state, fruits, critters, rainbow, eye, free, group,
+      update, dispose, state, fruits, clouds, rainbow, eye, free, group,
       get disposed() { return disposed; },
       // dev/test hooks: a swipe from a to b ({x,y,z}, wall coords) by one hand this frame
       swipe(side, from, to) { fake = { side, from, to }; },
       spawn(type = 'watermelon', lane = 0) { return launchFruit(FRUIT_INDEX[type] ?? 0, lane, 0); },
-      spawnCritter(lane = 0) { launchCritter(lane, 0); },
+      spawnCloud(lane = 0) { launchCloud(lane, 0); },
       spawnRainbow() { launchRainbow(); },
       endRound() { state.lives = 1; gameOver(); state.lives = 0; },
       counts: () => ({ fruits: fruits.filter(f => f.on).length, ...fx.counts() }),

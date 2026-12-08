@@ -5,7 +5,7 @@
 // katana ribbons on the hands and the combo pop-ups.
 // Additive pools fade by darkening their instance colour (black adds nothing).
 import {
-  InstancedMesh, PlaneGeometry, IcosahedronGeometry, MeshBasicMaterial, AdditiveBlending,
+  InstancedMesh, PlaneGeometry, IcosahedronGeometry, MeshBasicMaterial, MeshStandardMaterial, AdditiveBlending,
   DynamicDrawUsage, Color, BufferGeometry, BufferAttribute, Mesh, DoubleSide, Vector3,
 } from '@iwsdk/core';
 import { canvasTex, RAINBOW, textures } from '../kit.js';
@@ -46,6 +46,10 @@ export function createFx({ free, wallParent, PW, PH, floor, mode = () => 'front'
     for (const [r, w, a] of [[56, 7, 1], [44, 3, 0.55], [30, 2, 0.3]]) { g.strokeStyle = `rgba(255,255,255,${a})`; g.lineWidth = w; g.beginPath(); g.arc(64, 64, r, 0, 7); g.stroke(); }
   });
   const shadowTex = canvasTex(64, 64, g => { const gr = g.createRadialGradient(32, 32, 2, 32, 32, 31); gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(0.6, 'rgba(0,0,0,.25)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); });
+  const slashTex = canvasTex(256, 32, (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.beginPath(); g.moveTo(0, h / 2); g.quadraticCurveTo(w / 2, -h * 0.1, w, h / 2); g.quadraticCurveTo(w / 2, h * 1.1, 0, h / 2); g.fill();
+  });
   const plane = new PlaneGeometry(1, 1);
   const flatPlane = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const dropGeo = new IcosahedronGeometry(1, 0);
@@ -55,6 +59,8 @@ export function createFx({ free, wallParent, PW, PH, floor, mode = () => 'front'
     splat: addM(splatTex), ring: addM(ringTex), spark: addM(tex.star), glow: addM(tex.glow),
     confetti: new MeshBasicMaterial({ side: DoubleSide, toneMapped: false }),
     shadow: new MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }),
+    slash: addM(slashTex),
+    seed: new MeshStandardMaterial({ roughness: 0.3 }),
   };
   mats.splat.polygonOffset = true; mats.splat.polygonOffsetFactor = -2;
 
@@ -80,6 +86,14 @@ export function createFx({ free, wallParent, PW, PH, floor, mode = () => 'front'
   const HN = 24; let hn = 0;
   const shadows = pool(free, flatPlane, mats.shadow, HN); shadows.renderOrder = 1;
 
+  // ---- slash marks: a bright line along each cut (room, additive, face the eye) ----
+  const LN = 12, Lq = { n: 0, p: new Float32Array(LN * 3), d: new Float32Array(LN * 3), len: new Float32Array(LN), w: new Float32Array(LN), age: new Float32Array(LN), c: new Float32Array(LN * 3) };
+  const slashes = pool(free, plane, mats.slash, LN); slashes.renderOrder = 8;
+  // ---- seeds and pips: little tumbling ellipsoids that bounce on the floor ----
+  const PN = 140, P = { n: 0, p: new Float32Array(PN * 3), v: new Float32Array(PN * 3), a: new Float32Array(PN * 2), w: new Float32Array(PN * 2), s: new Float32Array(PN), age: new Float32Array(PN), b: new Uint8Array(PN), c: new Float32Array(PN * 3) };
+  const seeds = pool(free, dropGeo, mats.seed, PN);
+  const LF = [['p', 3], ['d', 3], ['len', 1], ['w', 1], ['age', 1], ['c', 3]];
+  const PF = [['p', 3], ['v', 3], ['a', 2], ['w', 2], ['s', 1], ['age', 1], ['b', 1], ['c', 3]];
   const col = new Color();
   const remove = (st, i, fields) => {
     const last = --st.n; if (i === last) return;
@@ -117,6 +131,15 @@ export function createFx({ free, wallParent, PW, PH, floor, mode = () => 'front'
         D.life[i] = 1.6 + Math.random() * 0.8; D.s[i] = 0.006 + Math.random() * 0.009; D.b[i] = 0;
       }
     },
+    // one drop falling from (x,y,z): juice dribbling off a half, or rain (no wall splat needed)
+    drip(x, y, z, hex, vy = -0.2, size = 0.006, spread = 0.02) {
+      if (D.n >= DN) return;
+      const i = D.n++; col.setHex(hex);
+      D.p[i * 3] = x + (Math.random() - 0.5) * spread; D.p[i * 3 + 1] = y; D.p[i * 3 + 2] = z + (Math.random() - 0.5) * spread;
+      D.v[i * 3] = (Math.random() - 0.5) * 0.1; D.v[i * 3 + 1] = vy; D.v[i * 3 + 2] = (Math.random() - 0.5) * 0.1;
+      D.c[i * 3] = col.r; D.c[i * 3 + 1] = col.g; D.c[i * 3 + 2] = col.b;
+      D.life[i] = 1.6; D.s[i] = size * (0.8 + Math.random() * 0.4); D.b[i] = 0;
+    },
     splat(x, y, hex, size = 0.07) {
       if (S.n >= SN) remove(S, 0, SF); // the oldest goes
       const i = S.n++; col.setHex(hex);
@@ -153,6 +176,26 @@ export function createFx({ free, wallParent, PW, PH, floor, mode = () => 'front'
         K.v[i * 3] = Math.cos(a) * Math.cos(e) * r; K.v[i * 3 + 1] = Math.sin(e) * r; K.v[i * 3 + 2] = Math.sin(a) * Math.cos(e) * r;
         K.age[i] = 0; K.life[i] = life * (0.7 + Math.random() * 0.6); K.s[i] = size * (0.6 + Math.random() * 0.8); K.spin[i] = (Math.random() - 0.5) * 6; K.g[i] = grav;
         K.c[i * 3] = col.r; K.c[i * 3 + 1] = col.g; K.c[i * 3 + 2] = col.b;
+      }
+    },
+    // a slash mark along the cut: centre, unit direction, length (m), width (m)
+    slash(x, y, z, dx, dy, dz, len, hex, width = 0.03) {
+      if (Lq.n >= LN) remove(Lq, 0, LF);
+      const i = Lq.n++; col.setHex(hex);
+      Lq.p[i * 3] = x; Lq.p[i * 3 + 1] = y; Lq.p[i * 3 + 2] = z; Lq.d[i * 3] = dx; Lq.d[i * 3 + 1] = dy; Lq.d[i * 3 + 2] = dz;
+      Lq.len[i] = len; Lq.w[i] = width; Lq.age[i] = 0; Lq.c[i * 3] = col.r; Lq.c[i * 3 + 1] = col.g; Lq.c[i * 3 + 2] = col.b;
+    },
+    // n seeds of colour hex spill out at (x,y,z), size (m) each
+    seeds(x, y, z, hex, n, size = 0.008, vx = 0, vy = 0, vz = 0) {
+      col.setHex(hex);
+      for (let k = 0; k < n && P.n < PN; k++) {
+        const i = P.n++;
+        P.p[i * 3] = x; P.p[i * 3 + 1] = y; P.p[i * 3 + 2] = z;
+        const a = Math.random() * Math.PI * 2;
+        P.v[i * 3] = vx + Math.cos(a) * (0.3 + Math.random() * 0.8); P.v[i * 3 + 1] = vy + 0.2 + Math.random() * 1.0; P.v[i * 3 + 2] = vz + Math.sin(a) * (0.3 + Math.random() * 0.8);
+        P.a[i * 2] = Math.random() * 6; P.a[i * 2 + 1] = Math.random() * 6; P.w[i * 2] = (Math.random() - 0.5) * 20; P.w[i * 2 + 1] = (Math.random() - 0.5) * 20;
+        P.s[i] = size * (0.8 + Math.random() * 0.4); P.age[i] = 0; P.b[i] = 0;
+        P.c[i * 3] = col.r; P.c[i * 3 + 1] = col.g; P.c[i * 3 + 2] = col.b;
       }
     },
     // per frame: glows and shadows are re-listed by the game between beginFrame/endFrame
@@ -274,19 +317,54 @@ export function createFx({ free, wallParent, PW, PH, floor, mode = () => 'front'
         const f = 1 - k * k; setRGB(kc, i, K.c[o] * f, K.c[o + 1] * f, K.c[o + 2] * f);
       }
       sparks.count = K.n;
-      for (const m of [drops, splats, rings, confetti, sparks]) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
+      // slash marks: flash wide, then thin out and fade
+      const la = slashes.instanceMatrix.array, lc = slashes.instanceColor.array;
+      for (let i = Lq.n - 1; i >= 0; i--) { Lq.age[i] += dt; if (Lq.age[i] >= 0.24) remove(Lq, i, LF); }
+      for (let i = 0; i < Lq.n; i++) {
+        const o = i * 3, k = Lq.age[i] / 0.24, w = Lq.w[i] * (k < 0.15 ? k / 0.15 : 1 - (k - 0.15) / 0.85), L = Lq.len[i] * (0.8 + 0.3 * Math.min(1, k * 4));
+        const cx = Lq.p[o], cy = Lq.p[o + 1], cz = Lq.p[o + 2], dx = Lq.d[o], dy = Lq.d[o + 1], dz = Lq.d[o + 2];
+        fwd.set(eye.x - cx, eye.y - cy, eye.z - cz).normalize();
+        upv.set(fwd.y * dz - fwd.z * dy, fwd.z * dx - fwd.x * dz, fwd.x * dy - fwd.y * dx); if (upv.lengthSq() < 1e-8) upv.set(0, 1, 0); upv.normalize();
+        writeM(la, i, dx * L, dy * L, dz * L, upv.x * w, upv.y * w, upv.z * w, fwd.x, fwd.y, fwd.z, cx, cy, cz);
+        const f = 1.6 * (1 - k * k); setRGB(lc, i, Lq.c[o] * f, Lq.c[o + 1] * f, Lq.c[o + 2] * f);
+      }
+      slashes.count = Lq.n;
+      // seeds: tumble, bounce twice, lie still, shrink away
+      const pa = seeds.instanceMatrix.array, pc = seeds.instanceColor.array;
+      for (let i = P.n - 1; i >= 0; i--) {
+        P.age[i] += dt; if (P.age[i] >= 2.6) { remove(P, i, PF); continue; }
+        const o = i * 3;
+        if (P.b[i] < 3) {
+          P.v[o + 1] -= 5 * dt;
+          P.p[o] += P.v[o] * dt; P.p[o + 1] += P.v[o + 1] * dt; P.p[o + 2] += P.v[o + 2] * dt;
+          P.a[i * 2] += P.w[i * 2] * dt; P.a[i * 2 + 1] += P.w[i * 2 + 1] * dt;
+          if (P.p[o + 1] < fy + P.s[i] * 0.4 && P.v[o + 1] < 0) {
+            P.p[o + 1] = fy + P.s[i] * 0.4; P.b[i]++;
+            P.v[o + 1] = P.b[i] < 3 ? -P.v[o + 1] * 0.35 : 0; P.v[o] *= 0.55; P.v[o + 2] *= 0.55; P.w[i * 2] *= 0.5; P.w[i * 2 + 1] *= 0.5;
+            if (P.b[i] >= 3) { P.a[i * 2] = Math.PI / 2; }
+          }
+        }
+      }
+      for (let i = 0; i < P.n; i++) {
+        const o = i * 3, s = P.s[i] * Math.min(1, (2.6 - P.age[i]) * 2), a = P.a[i * 2], b = P.a[i * 2 + 1];
+        const ca1 = Math.cos(a), sa1 = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), sx = s, sy = s * 0.55, sz = s * 0.35;
+        writeM(pa, i, cb * sx, 0, -sb * sx, sb * sa1 * sy, ca1 * sy, cb * sa1 * sy, sb * ca1 * sz, -sa1 * sz, cb * ca1 * sz, P.p[o], P.p[o + 1], P.p[o + 2]);
+        setRGB(pc, i, P.c[o], P.c[o + 1], P.c[o + 2]);
+      }
+      seeds.count = P.n;
+      for (const m of [drops, splats, rings, confetti, sparks, slashes, seeds]) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
     },
     endFrame() {
       glows.count = gn; shadows.count = hn;
       for (const m of [glows, shadows]) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
     },
-    clear() { D.n = 0; R.n = 0; C.n = 0; K.n = 0; },
-    counts: () => ({ drops: D.n, splats: S.n, rings: R.n, confetti: C.n, sparks: K.n }),
+    clear() { D.n = 0; R.n = 0; C.n = 0; K.n = 0; Lq.n = 0; P.n = 0; },
+    counts: () => ({ drops: D.n, splats: S.n, rings: R.n, confetti: C.n, sparks: K.n, slashes: Lq.n, seeds: P.n }),
     dispose() {
-      for (const m of [drops, splats, rings, confetti, sparks, glows, shadows]) { m.removeFromParent(); m.dispose?.(); }
+      for (const m of [drops, splats, rings, confetti, sparks, glows, shadows, slashes, seeds]) { m.removeFromParent(); m.dispose?.(); }
       for (const g of [plane, flatPlane, dropGeo]) g.dispose();
       for (const m of Object.values(mats)) m.dispose();
-      splatTex.dispose(); ringTex.dispose(); shadowTex.dispose();
+      splatTex.dispose(); ringTex.dispose(); shadowTex.dispose(); slashTex.dispose();
     },
   };
   return api;
@@ -307,10 +385,12 @@ export function createRibbon(parent, hex) {
   const mesh = new Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = 7; parent.add(mesh);
   const hx = new Float32Array(RIB_N), hy = new Float32Array(RIB_N), hz = new Float32Array(RIB_N), hs = new Float32Array(RIB_N);
   const base = new Color(hex);
-  let n = 0;
+  let n = 0, power = 1;
   const t = new Vector3(), v = new Vector3(), w = new Vector3();
   return {
     mesh,
+    // the streak (1..4) makes the ribbon wider and hotter
+    setPower(p) { power = p; },
     // push the hand's newest point (wall coords) and speed; eye: Vector3
     push(x, y, z, speed, eye) {
       for (let i = RIB_N - 1; i > 0; i--) { hx[i] = hx[i - 1]; hy[i] = hy[i - 1]; hz[i] = hz[i - 1]; hs[i] = hs[i - 1]; }
@@ -323,11 +403,11 @@ export function createRibbon(parent, hex) {
         w.crossVectors(t, v); const l = w.length();
         if (l < 1e-7) w.set(0, 0.001, 0); else w.multiplyScalar(1 / l);
         const taper = 1 - i / (RIB_N - 1), k = Math.min(1, Math.max(0, (hs[i] - 0.25) / 2.2));
-        const width = (0.003 + 0.034 * k) * taper * (0.4 + 0.6 * taper);
+        const width = (0.003 + 0.034 * k) * taper * (0.4 + 0.6 * taper) * (1 + (power - 1) * 0.22);
         const o = i * 6;
         pos[o] = hx[i] + w.x * width; pos[o + 1] = hy[i] + w.y * width; pos[o + 2] = hz[i] + w.z * width;
         pos[o + 3] = hx[i] - w.x * width; pos[o + 4] = hy[i] - w.y * width; pos[o + 5] = hz[i] - w.z * width;
-        const br = (0.12 + 0.95 * k) * taper, hot = 0.55 * k * taper ** 5; // white-hot near the hand
+        const br = (0.12 + 0.95 * k) * taper * (1 + (power - 1) * 0.15), hot = (0.55 + (power - 1) * 0.25) * k * taper ** 4; // white-hot near the hand
         colr[o] = colr[o + 3] = base.r * br + hot; colr[o + 1] = colr[o + 4] = base.g * br + hot; colr[o + 2] = colr[o + 5] = base.b * br + hot;
       }
       geo.attributes.position.needsUpdate = true; geo.attributes.color.needsUpdate = true;
@@ -341,19 +421,21 @@ export function createRibbon(parent, hex) {
 // ---------- combo pop-ups ("2x COMBO!") ----------
 export function createPopups(parent) {
   const texs = new Map();
+  // key: a combo count (number) or a word: 'crit', 'x2'..'x4' (streak)
+  const STYLE = { crit: ['CRITICAL!', '#ffffff', '#ff3b6b', '#8a0030'], x2: ['x2 STREAK!', '#d8fbff', '#00f0ff', '#003a5a'], x3: ['x3 STREAK!', '#f6dcff', '#c05cff', '#2a0050'], x4: ['x4 STREAK!', '#fff0c8', '#ff7a00', '#5a1a00'] };
   const texFor = n => {
-    const key = Math.min(n, 9);
+    const key = typeof n === 'number' ? Math.min(n, 9) : n;
     if (!texs.has(key)) texs.set(key, canvasTex(512, 192, (g, w, h) => {
       g.font = '900 112px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      const text = `${key}x COMBO!`;
-      g.lineJoin = 'round'; g.lineWidth = 22; g.strokeStyle = '#3a0a5a'; g.strokeText(text, w / 2, h / 2, w - 20);
-      const gr = g.createLinearGradient(0, 30, 0, h - 30); gr.addColorStop(0, '#fff6a0'); gr.addColorStop(0.5, '#ffd000'); gr.addColorStop(1, '#ff7a00');
+      const st = STYLE[key], text = st ? st[0] : `${key}x COMBO!`;
+      g.lineJoin = 'round'; g.lineWidth = 22; g.strokeStyle = st ? st[3] : '#3a0a5a'; g.strokeText(text, w / 2, h / 2, w - 20);
+      const gr = g.createLinearGradient(0, 30, 0, h - 30); gr.addColorStop(0, st ? st[1] : '#fff6a0'); gr.addColorStop(0.5, st ? st[2] : '#ffd000'); gr.addColorStop(1, st ? st[2] : '#ff7a00');
       g.fillStyle = gr; g.fillText(text, w / 2, h / 2, w - 20);
     }));
     return texs.get(key);
   };
   const geo = new PlaneGeometry(0.3, 0.1125);
-  const items = [0, 1, 2].map(() => {
+  const items = [0, 1, 2, 3].map(() => {
     const mat = new MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, side: DoubleSide });
     const m = new Mesh(geo, mat); m.visible = false; m.renderOrder = 9; parent.add(m);
     return { m, mat, t: 9, x: 0, y: 0, z: 0 };
@@ -362,9 +444,9 @@ export function createPopups(parent) {
   return {
     show(n, x, y, z) {
       // a newer combo from the same sweep replaces the last pop-up if it is still young and near
-      let it = items.find(q => q.t < 0.5 && Math.hypot(q.x - x, q.y - y, q.z - z) < 0.6);
+      let it = typeof n === 'number' ? items.find(q => q.num && q.t < 0.5 && Math.hypot(q.x - x, q.y - y, q.z - z) < 0.6) : null;
       if (!it) { it = items[next]; next = (next + 1) % items.length; }
-      it.mat.map = texFor(n); it.mat.needsUpdate = true; it.t = 0; it.x = x; it.y = y + 0.08; it.z = z; it.m.visible = true;
+      it.num = typeof n === 'number'; it.mat.map = texFor(n); it.mat.needsUpdate = true; it.t = 0; it.x = x; it.y = y + 0.08; it.z = z; it.m.visible = true;
     },
     update(dt, eye) {
       for (const it of items) {
