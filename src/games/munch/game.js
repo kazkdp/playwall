@@ -455,11 +455,34 @@ export default {
       if (playWaterfall) audio.playWaterfallPour();
     }
 
-    // Body-Leashed + Hand-Steered Floor Hole:
-    // By default rests ~0.50 m ahead of where your body faces so you never have to look straight down.
-    // Pointing a free hand toward the floor steers the hole with a visible glowing tether,
-    // strictly clamped to MAX_PIT_LEASH (0.95 m) around your body so you still have to walk around the room!
+    // Body-Leashed + Single-Hand-Steered Floor Hole:
+    // Only one hand steers at a time. Switching to the other hand (when the first lifts or the second
+    // actively points/pinches down) runs a 0.22 s visual jump arc of the glowing tether across hands.
     let activeTetherHand = null;
+    let steeringSide = null;
+    let steerGraceTimer = 0;
+    let tetherJumpT = 1;
+    let lastSteerPos = null;
+    const tetherJumpFrom = new Vector3();
+    const TETHER_JUMP_DUR = 0.22;
+    let scannedRoomApplied = false;
+
+    function isHandAimingFloor(h, side) {
+      if (!h || handTrackers[side]?.heldIdx >= 0) return null;
+      const dir = h.dir;
+      if (!dir || dir.y >= -0.14) return null;
+      const tHit = (wallFloorY - h.y) / dir.y;
+      if (tHit <= 0.10 || tHit >= 5.5) return null;
+      return {
+        h,
+        side,
+        rawX: h.x + dir.x * tHit,
+        rawZ: h.z + dir.z * tHit,
+        pinch: h.shape ? (h.shape.pinch ?? 0) : (h.active ? 1 : 0),
+        start: Boolean(h.start),
+      };
+    }
+
     function updateBodyAnchoredPit(dt, hands = []) {
       let headX = 0;
       let headZ = 1.45;
@@ -492,20 +515,65 @@ export default {
       let targetZ = headZ + fwdZ * REST_FORWARD_OFFSET;
       let tether = null;
 
+      if (tetherJumpT < 1) {
+        tetherJumpT = Math.min(1, tetherJumpT + dt / TETHER_JUMP_DUR);
+      }
+
       if (!mockHeadXZ && hands && hands.length > 0) {
+        let leftAim = null;
+        let rightAim = null;
         for (let i = 0; i < hands.length; i++) {
           const h = hands[i];
           const side = h.id === 'left' ? 'left' : 'right';
-          if (handTrackers[side]?.heldIdx >= 0) continue;
-          const dir = h.dir;
-          if (!dir || dir.y >= -0.14) continue;
-          const tHit = (wallFloorY - h.y) / dir.y;
-          if (tHit <= 0.10 || tHit >= 5.5) continue;
+          const aim = isHandAimingFloor(h, side);
+          if (side === 'left') leftAim = aim;
+          else rightAim = aim;
+        }
 
-          const rawX = h.x + dir.x * tHit;
-          const rawZ = h.z + dir.z * tHit;
-          const dx = rawX - headX;
-          const dz = rawZ - headZ;
+        const prevSide = steeringSide;
+        const curAim = steeringSide === 'left' ? leftAim : (steeringSide === 'right' ? rightAim : null);
+        const otherAim = steeringSide === 'left' ? rightAim : leftAim;
+
+        if (!steeringSide) {
+          if (rightAim) steeringSide = 'right';
+          else if (leftAim) steeringSide = 'left';
+        } else if (curAim) {
+          steerGraceTimer = 0.28;
+          // Other hand can explicitly steal control by pointing steeply and pinching/clicking
+          if (otherAim && (otherAim.start || otherAim.pinch > 0.65) && otherAim.h.dir.y < -0.20) {
+            steeringSide = otherAim.side;
+          }
+        } else {
+          steerGraceTimer = Math.max(0, steerGraceTimer - dt);
+          if (otherAim && (steerGraceTimer <= 0 || otherAim.start || otherAim.pinch > 0.55)) {
+            steeringSide = otherAim.side;
+            steerGraceTimer = 0.28;
+          } else if (!otherAim && steerGraceTimer <= 0) {
+            steeringSide = null;
+            lastSteerPos = null;
+          }
+        }
+
+        const chosen = steeringSide === 'left' ? leftAim : (steeringSide === 'right' ? rightAim : null);
+        if (chosen) {
+          if (prevSide && prevSide !== steeringSide && lastSteerPos) {
+            tetherJumpFrom.set(lastSteerPos.x, lastSteerPos.y, lastSteerPos.z);
+            tetherJumpT = 0;
+            audio.setHandEmitterPosition(chosen.h.x, chosen.h.y, chosen.h.z);
+            audio.playHandHover();
+            toys.spawnVfxBurst(chosen.h.x, chosen.h.y, chosen.h.z, 6, HOVER_COLORS, {
+              speedMin: 0.25, speedMax: 0.75, upMin: 0.1, upMax: 0.5, scale: 0.5, gravity: 1.5, lifeMin: 0.18, lifeMax: 0.34,
+            });
+          }
+          if (!lastSteerPos) lastSteerPos = { x: chosen.h.x, y: chosen.h.y, z: chosen.h.z };
+          else {
+            lastSteerPos.x = chosen.h.x;
+            lastSteerPos.y = chosen.h.y;
+            lastSteerPos.z = chosen.h.z;
+          }
+
+          const dx = chosen.rawX - headX;
+          const dz = chosen.rawZ - headZ;
           const rawDist = Math.hypot(dx, dz);
           let taut = 0;
           if (rawDist > MAX_PIT_LEASH) {
@@ -514,16 +582,15 @@ export default {
             targetZ = headZ + dz * k;
             taut = Math.min(1, (rawDist - MAX_PIT_LEASH) / 0.85);
           } else {
-            targetX = rawX;
-            targetZ = rawZ;
+            targetX = chosen.rawX;
+            targetZ = chosen.rawZ;
           }
-          tether = { x: h.x, y: h.y, z: h.z, taut };
-          break;
+          tether = { x: chosen.h.x, y: chosen.h.y, z: chosen.h.z, taut };
         }
       }
       activeTetherHand = tether;
 
-      const pad = Math.max(0.18, state.holeR * 0.6);
+      const pad = Math.max(0.14, state.holeR * 0.75);
       targetX = Math.max(zoneBounds.x0 + pad, Math.min(zoneBounds.x1 - pad, targetX));
       targetZ = Math.max(zoneBounds.z0 + pad, Math.min(zoneBounds.z1 - pad, targetZ));
 
@@ -707,6 +774,7 @@ export default {
       streakTimer = 0;
       audio.playSwallow(streak, item.tier, state.twist === 'ice');
       monster.triggerGulpPulse(0.60 + item.tier * 0.14);
+      diorama.triggerVaultPulse(0.35 + item.tier * 0.12);
 
       if (item.tier >= 4) {
         buzzAll(0.76, 54);
@@ -780,11 +848,14 @@ export default {
       audio.playRunawaySqueak();
     }
 
-    function handleCannonLand() {
+    function handleCannonLand(item) {
       state.fed++;
       const progress = state.swallowed > 0 ? state.fed / state.swallowed : 1;
       monster.triggerChomp(progress);
       audio.playChomp(state.fed);
+      if (item) {
+        diorama.spawnVaultSplash(item.fireEndX, item.fireEndY, item.colorHex);
+      }
     }
 
     // Boot Level 1 right away!
@@ -803,6 +874,19 @@ export default {
       if (scanTimer >= 1.25) {
         scanTimer = 0;
         scanSceneUnderstanding();
+        if (!scannedRoomApplied) {
+          try {
+            const sp = space?.();
+            if (sp?.scanned) {
+              scannedRoomApplied = true;
+              if (state.level === 1 && state.swallowed === 0 && state.phase === 'collecting') {
+                startLevel(1, false);
+              } else {
+                zoneBounds = resolveZoneBounds(sp);
+              }
+            }
+          } catch { /* optional */ }
+        }
       }
 
       toys.setWorldFloorY(worldFloorY);
@@ -1100,7 +1184,7 @@ export default {
       // Monster opens mouth wide & tracks whenever a toy is held or flying toward the PlayWall!
       const catchReady = toys.getCatchLookTarget(_catchLookPos);
 
-      // Update the recessed 3D stencil floor pit, tether, guide arrow, golden craving beacon & sill monster
+      // Update the recessed 3D stencil floor pit, tether, guide arrow, and golden craving beacon
       monster.update(safeDt, time, {
         vortexX: state.vortexX,
         vortexZ: state.vortexZ,
@@ -1113,6 +1197,8 @@ export default {
         catchReady,
         catchLookPos: catchReady ? _catchLookPos : null,
         tetherHand: activeTetherHand,
+        tetherJumpFrom: tetherJumpT < 1 ? tetherJumpFrom : null,
+        tetherJumpU: tetherJumpT,
       });
     }
 
