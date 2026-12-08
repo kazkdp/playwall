@@ -7,11 +7,11 @@
 // - wavy, high-contrast sedimentary strata from the level's palette (same maths as
 //   sand-field.js strataAt, so falling crumbs match), fine grain and a few sparkling grains,
 // - a gentle pulse of colour through the sand above each buried gem.
-// uScrollOffset / uVisibleFrac choose which part of a taller mask is on the wall (part 2, Deep
-// Dig); in part 1 the whole mask is shown (offset 0, fraction 1).
+// uScrollOffset / uVisibleFrac choose which block of the two-block mask is on the wall (part 2,
+// Deep Dig); the second block is a deeper, darker stratum whose bands start two stops further on.
 // No lights, no transmission, no post-processing: the shading is all in this shader.
 import { ShaderMaterial, Vector2, Vector3, Vector4 } from '@iwsdk/core';
-import { parseHex, STRATA_BAND_M } from './sand-field.js';
+import { parseHex, STRATA_BAND_M, DEEP_TINT } from './sand-field.js';
 
 export const MAX_SHADER_GEMS = 4;
 
@@ -30,6 +30,7 @@ const FRAG = /* glsl */`
   uniform float uPhase;
   uniform float uScrollOffset;  // top of the visible window, as a fraction of the whole mask
   uniform float uVisibleFrac;   // how much of the mask is on the wall at once
+  uniform float uStages;
   uniform float uTime;
   uniform vec3 uStops[5];
   uniform vec4 uGems[${MAX_SHADER_GEMS}];    // u, v (whole mask), strength 0..1, radius (m)
@@ -69,12 +70,13 @@ const FRAG = /* glsl */`
     float wave = sin(x * 2.6 + uPhase) * 0.03 + sin(x * 6.3 - y * 2.2 + uPhase * 1.7) * 0.014
       + cos(x * 15.0 + y * 9.0) * 0.004;
     float tb = (y + wave) / ${STRATA_BAND_M.toFixed(4)} + uPhase * 0.37;
+    float deep = step(1.0, floor(v * uStages + 1e-4));
     float bi = floor(tb), bf = tb - bi;
-    int i0 = int(mod(bi, 5.0));
-    int i1 = int(mod(bi + 1.0, 5.0));
+    int i0 = int(mod(bi + 2.0 * deep, 5.0));
+    int i1 = int(mod(bi + 2.0 * deep + 1.0, 5.0));
     vec3 c0 = uStops[0], c1 = uStops[1];
     for (int k = 0; k < 5; k++) { if (k == i0) c0 = uStops[k]; if (k == i1) c1 = uStops[k]; }
-    vec3 col = mix(c0, c1, smoothstep(0.80, 1.0, bf));
+    vec3 col = mix(c0, c1, smoothstep(0.80, 1.0, bf)) * mix(1.0, ${DEEP_TINT.toFixed(3)}, deep);
     col *= 1.0 + 0.035 * sin((y + wave) * 260.0);                        // fine sediment lines
 
     // grain (~1.6 mm) and a few sparkling grains
@@ -116,6 +118,7 @@ export function createSandMaterial(field) {
     uPhase: { value: 0 },
     uScrollOffset: { value: 0 },
     uVisibleFrac: { value: 1 / field.stages },
+    uStages: { value: field.stages },
     uTime: { value: 0 },
     uStops: { value: Array.from({ length: 5 }, () => new Vector3(0.9, 0.7, 0.5)) },
     uGems: { value: Array.from({ length: MAX_SHADER_GEMS }, () => new Vector4(0, 0, 0, 0.05)) },
@@ -138,12 +141,13 @@ export function createSandMaterial(field) {
       palette.stops.forEach((hex, i) => srgb(hex, uniforms.uStops.value[i]));
       uniforms.uPhase.value = phase;
     },
-    // gems: [{ u, v, color, found }]; strength eases in the game loop (setGemStrength)
+    // gems: [{ u, v, stage, color, found }] (u, v of their own stage); strength eases in the
+    // game loop (setGemStrength)
     setGems(gems) {
       for (let i = 0; i < MAX_SHADER_GEMS; i++) {
         const g = gems[i], slot = uniforms.uGems.value[i];
         if (!g) { slot.z = 0; continue; }
-        slot.set(g.u, g.v, g.found ? 0 : 1, 0.045);
+        slot.set(g.u, ((g.stage ?? 0) + g.v) / field.stages, g.found ? 0 : 1, 0.045);
         srgb('#' + (g.color ?? 0xffffff).toString(16).padStart(6, '0'), uniforms.uGemCol.value[i]);
       }
     },
@@ -151,7 +155,8 @@ export function createSandMaterial(field) {
       const slot = uniforms.uGems.value[i];
       if (slot) { slot.z = k; slot.w = radius; }
     },
-    setScroll(offset) { uniforms.uScrollOffset.value = offset; },
+    // 0 = first stage on the wall, 1 = second stage (in stages, eased by the game)
+    setScroll(stagePos) { uniforms.uScrollOffset.value = stagePos / field.stages; },
     update(time) { uniforms.uTime.value = time; },
     dispose() { material.dispose(); },
   };

@@ -1,7 +1,4 @@
 // Sand Carve: 20 curated zero-text levels with rotating strata palettes, then endless ones.
-// All coordinates are normalized board coordinates:
-//   u in [0, 1] (left -> right)
-//   v in [0, 1] (top  -> bottom; chute exit sits centered at u = 0.50, v = 0.97)
 
 export const MARBLE_COLORS = [
   0xff3366, // vivid ruby coral
@@ -25,181 +22,214 @@ export const PALETTES = [
   { name: 'Sunlit Sahara', stops: ['#fff1c4', '#e69c36', '#ffd978', '#b25f26', '#f8c86b'], crumb: 0xe8a94c, dust: 0xfbe6b8, accent: 0xffca28, cave: 0x4a3020 },
 ];
 
-// 20 hand-made levels (Kas 2026-12-07: "quite easy and straightforward, so any child can do it").
-// One new idea at a time, never more than one new thing per level, quotas well under the marbles
-// available. `paths` is one way to finish each level (polylines of [u, v]); the unit tests carve
-// them and play every level to the end, so every level is proven finishable.
-// Order: 1-5 just dig · 6-7 sleeping marbles · 8-10 rocks · 11-12 spinning wheel ·
-//        13-15 bonus gates · 16-17 holes to avoid · 18-20 a bit of everything.
-// Rock bars always slope (Kas 2026-12-07: marbles sat still on flat or nearly flat bars).
-// A bar flatter than ROCK_MIN_SLOPE (v per u) is turned about its middle to that slope;
-// it keeps the way it already leant, and a flat bar leans down towards the board's middle.
-export const ROCK_MIN_SLOPE = 0.3;
-export function slantRock(r, flip = false) {
-  const du = r.u1 - r.u0, dv = r.v1 - r.v0;
-  if (Math.abs(du) < 1e-6 || Math.abs(dv / du) >= ROCK_MIN_SLOPE) return r;
-  const cu = (r.u0 + r.u1) / 2, cv = (r.v0 + r.v1) / 2;
-  let sign = Math.abs(dv) > 1e-4 ? Math.sign(dv / du) : (cu < 0.5 ? 1 : -1);
-  if (Math.abs(cu - 0.5) < 0.02 && Math.abs(dv) <= 1e-4 && flip) sign = -sign;
-  const half = (ROCK_MIN_SLOPE * du) / 2 * sign;
-  return { ...r, v0: cv - half, v1: cv + half };
+// ---- Levels (Kas 2026-12-08, studio pass part 2) ----
+// Wide landscape boards: marbles flow in diagonal switchbacks over permanent stone and timber
+// ledges (they can't be dug), and there are only two toys: Bouncy Mushroom Springs and Air
+// Draft Fans. From level 6 on (and in every endless level) a level is a two-stage Deep Dig:
+// stage 1 ends in a corked funnel; once enough marbles are in it the plug pops, the sand pans
+// down to the second stratum and the funnel's marbles drop in at its top.
+//
+// All coordinates are normalised board coordinates of one stage:
+//   u in [0, 1] (left -> right), v in [0, 1] (top -> bottom); the exit (chute or funnel) is at
+//   u = 0.50, v = 0.97.
+// A level: { id, palette, stages: [stage, stage?], quota (of the last stage), gems (all) }.
+// A stage: { exit: 'chute' | 'funnel', quota, spawns, pockets, rocks, springs, fans, gems,
+//            paths, entry? } - `paths` is one way to finish it (polylines of [u, v]); the unit
+//            tests dig them and play every stage to the end on several board sizes.
+
+// Ledges are never flatter than this real slope (rise over run in metres) on the flattest
+// board the layout allows (sand aspect 0.5), so a marble never sits still on one
+// (Kas 2026-12-07: marbles got stuck on flat bars).
+export const ROCK_MIN_SLOPE = 0.27;
+export const MIN_BOARD_ASPECT = 0.5;
+export const ENTRY = { u: 0.5, v: 0.1 };          // where the funnel's marbles drop into stage 2
+export const SPAWN_R = 0.085;                     // marble pocket radius (22% smaller than before)
+export const POCKET_R = 0.072;
+
+const LEDGE_R = 0.016;
+const mir = (side, u) => (side < 0 ? u : 1 - u);
+// Ledge from (u0, v0) to (u1, v1) in the left-hand design, mirrored for side +1.
+const ledge = (side, u0, v0, u1, v1, kind) => ({ u0: mir(side, u0), v0, u1: mir(side, u1), v1, r: LEDGE_R, kind });
+const vOn = (r, u) => r.v0 + ((u - r.u0) / (r.u1 - r.u0)) * (r.v1 - r.v0);
+const pt = (side, u, v) => [mir(side, u), v];
+// Path points along a ledge carry a third number: how far above the ledge's centre line to dig
+// (board widths, so the same on every board); digPath turns it into v for the board's aspect.
+export const LEDGE_LIFT = 0.062;
+const on = (r, u) => [u, vOn(r, u), LEDGE_LIFT];
+
+// Dig a stored solution path (unit tests, dev "solve"): capsules between its points.
+export function digPath(field, path, rU) {
+  const a = field.aspect;
+  const v = p => p[1] - (p[2] || 0) / a;
+  for (let k = 0; k < path.length - 1; k++) field.carveCapsule(path[k][0], v(path[k]), path[k + 1][0], v(path[k + 1]), rU);
 }
 
-// The five palettes simply cycle with the level number (the second argument is kept for reading).
-const L = (id, _palette, quota, parts, paths) => ({
-  id, palette: (id - 1) % PALETTES.length, quota,
-  spawns: parts.spawns || [], pockets: parts.pockets || [], rocks: (parts.rocks || []).map(r => slantRock(r, id % 2 === 0)),
-  pinwheels: parts.pinwheels || [], gates: parts.gates || [], voids: parts.voids || [],
-  bumpers: parts.bumpers || [], paints: parts.paints || [], gems: parts.gems || [],
-  paths,
-});
-const DOWN = [[0.50, 0.13], [0.50, 0.97]];
+// Stage pieces. `src` is where the marbles start (spawn or entry u), `side` which half of the
+// board the action happens on (-1 left, +1 right). Each returns rocks/springs/fans/path.
+const PIECES = {
+  // Just dig: a diagonal channel to the exit
+  dig(src) {
+    return { path: [[src, 0.12], [src, 0.35], [0.5, 0.8], [0.5, 0.97]] };
+  },
+  // One sloping ledge: dig onto it, the marbles roll along it and drop off its low end
+  ledge(src, side, kind = 'stone') {
+    const r = ledge(side, 0.06, 0.34, 0.58, 0.635, kind);
+    return {
+      rocks: [r],
+      path: [[src, 0.12], on(r, src), on(r, r.u1), pt(side, 0.65, 0.67), pt(side, 0.56, 0.84), [0.5, 0.97]],
+    };
+  },
+  // Switchback: two ledges, the second under the first one's low end, leaning back
+  switch(src, side) {
+    const a = ledge(side, 0.06, 0.18, 0.52, 0.51, 'stone');
+    const b = ledge(side, 0.94, 0.53, 0.46, 0.875, 'timber');
+    return {
+      rocks: [a, b],
+      path: [[src, 0.12], on(a, src), on(a, a.u1), pt(side, 0.59, a.v1 + 0.06), on(b, mir(side, 0.6)), on(b, b.u1), pt(side, 0.4, 0.92), [0.5, 0.97]],
+    };
+  },
+  // Bouncy Mushroom Spring: marbles drop down a shaft onto it and boing off towards the middle
+  spring(src, side) {
+    const su = mir(side, 0.24);
+    return {
+      springs: [{ u: su, v: 0.62, r: 0.034, dir: -side }],
+      path: [[src, 0.12], [src, 0.3], [su, 0.47], [su, 0.55], pt(side, 0.4, 0.6), [0.5, 0.82], [0.5, 0.97]],
+    };
+  },
+  // Air Draft Fan: marbles drop into its draft and are blown along a nearly flat tunnel
+  fan(src, side) {
+    const fu = mir(side, 0.08);
+    return {
+      fans: [{ u: fu, v: 0.52, angle: side < 0 ? 0 : 180, len: 0.46, w: 0.11 }],
+      path: [[src, 0.12], [src, 0.3], [mir(side, 0.16), 0.46], [mir(side, 0.13), 0.53], pt(side, 0.54, 0.57), [0.5, 0.8], [0.5, 0.97]],
+    };
+  },
+};
+export const PIECE_KINDS = Object.keys(PIECES);
 
-export const LEVELS = [
-  // 1-5: just dig a path to the chute
-  L(1, 0, 5, { spawns: [{ u: 0.50, v: 0.14, count: 8, r: 0.11 }] }, [DOWN]),
-  L(2, 1, 5, { spawns: [{ u: 0.30, v: 0.14, count: 8, r: 0.11 }] },
-    [[[0.30, 0.14], [0.30, 0.30], [0.50, 0.75], [0.50, 0.97]]]),
-  L(3, 2, 6, { spawns: [{ u: 0.72, v: 0.14, count: 9, r: 0.11 }] },
-    [[[0.72, 0.14], [0.72, 0.32], [0.42, 0.62], [0.50, 0.97]]]),
-  L(4, 3, 8, { spawns: [{ u: 0.24, v: 0.14, count: 6, r: 0.10 }, { u: 0.76, v: 0.14, count: 6, r: 0.10 }] },
-    [[[0.24, 0.14], [0.24, 0.30], [0.50, 0.62], [0.50, 0.97]], [[0.76, 0.14], [0.76, 0.30], [0.50, 0.62]]]),
-  L(5, 4, 7, { spawns: [{ u: 0.22, v: 0.13, count: 10, r: 0.11 }] },
-    [[[0.22, 0.13], [0.22, 0.30], [0.72, 0.52], [0.40, 0.78], [0.50, 0.97]]]),
+// Build a stage from a piece. first: the level's first stage (marbles from a spawn pocket)
+// or the second (marbles from the funnel, at ENTRY). Options: spawn count, sleeping pocket.
+function stage(kind, { src = 0.5, side = -1, first = true, last = true, count = 9, pocket = 0, quota = null, prev = 0 } = {}) {
+  const p = PIECES[kind](src, side);
+  const path = p.path;
+  const pockets = [];
+  if (pocket > 0) {
+    // sleeping marbles sit right on the path, just under the start (the first marble down
+    // wakes them); on a piece with a ledge under the start, they sleep on that ledge
+    if (p.rocks?.length) {
+      const [a, b] = [path[1], path[2]];
+      pockets.push({ u: (a[0] + b[0]) / 2, v: (a[1] + b[1]) / 2, lift: LEDGE_LIFT * 0.9, count: pocket, r: POCKET_R });
+    } else {
+      const [a, b] = [path[0], path[1]];
+      pockets.push({ u: (a[0] + b[0]) / 2, v: Math.max(0.27, (a[1] + b[1]) / 2), count: pocket, r: POCKET_R });
+    }
+  }
+  const spawns = first ? [{ u: src, v: 0.12, count, r: SPAWN_R }] : [];
+  const supply = (first ? count : prev) + pocket;
+  return {
+    kind, exit: last ? 'chute' : 'funnel',
+    quota: quota ?? Math.max(4, Math.round(supply * (first ? 0.62 : 0.68))),
+    entry: first ? null : { ...ENTRY },
+    spawns, pockets, rocks: p.rocks || [], springs: p.springs || [], fans: p.fans || [],
+    gems: [], paths: [path],
+  };
+}
 
-  // 6-7: sleeping grey marbles wake up when a marble touches them
-  L(6, 5, 9, { spawns: [{ u: 0.50, v: 0.13, count: 6, r: 0.10 }], pockets: [{ u: 0.50, v: 0.50, count: 6, r: 0.095 }] },
-    [DOWN]),
-  L(7, 6, 10, { spawns: [{ u: 0.28, v: 0.13, count: 6, r: 0.10 }], pockets: [{ u: 0.70, v: 0.50, count: 7, r: 0.095 }] },
-    [[[0.28, 0.13], [0.28, 0.28], [0.70, 0.50], [0.52, 0.76], [0.50, 0.97]]]),
-
-  // 8-10: rocks can't be dug, so dig around them
-  L(8, 7, 6, { spawns: [{ u: 0.50, v: 0.13, count: 10, r: 0.11 }], rocks: [{ u0: 0.28, v0: 0.43, u1: 0.68, v1: 0.55, r: 0.034 }] },
-    [[[0.50, 0.13], [0.50, 0.30], [0.84, 0.42], [0.84, 0.58], [0.50, 0.82], [0.50, 0.97]]]),
-  L(9, 0, 10, {
-    spawns: [{ u: 0.25, v: 0.13, count: 8, r: 0.105 }],
-    pockets: [{ u: 0.76, v: 0.56, count: 6, r: 0.092 }],
-    rocks: [{ u0: 0.06, v0: 0.40, u1: 0.56, v1: 0.46, r: 0.034 }],
-  }, [[[0.25, 0.13], [0.25, 0.24], [0.76, 0.38], [0.76, 0.56], [0.50, 0.80], [0.50, 0.97]]]),
-  L(10, 1, 11, {
-    spawns: [{ u: 0.25, v: 0.13, count: 10, r: 0.11 }],
-    pockets: [{ u: 0.74, v: 0.50, count: 6, r: 0.095 }],
-    rocks: [
-      { u0: 0.06, v0: 0.34, u1: 0.60, v1: 0.39, r: 0.036 },
-      { u0: 0.40, v0: 0.68, u1: 0.94, v1: 0.63, r: 0.036 },
+// Level 4: two spawn pockets and two timber ledges making a V
+function twinV() {
+  const l = ledge(-1, 0.08, 0.38, 0.42, 0.58, 'timber');
+  const r = ledge(1, 0.08, 0.38, 0.42, 0.58, 'timber');
+  return {
+    kind: 'twin', exit: 'chute', quota: 8, entry: null,
+    spawns: [{ u: 0.18, v: 0.12, count: 6, r: SPAWN_R }, { u: 0.82, v: 0.12, count: 6, r: SPAWN_R }],
+    pockets: [], rocks: [l, r], springs: [], fans: [], gems: [],
+    paths: [
+      [[0.18, 0.12], on(l, 0.18), on(l, l.u1), [0.5, 0.75], [0.5, 0.97]],
+      [[0.82, 0.12], on(r, 0.82), on(r, r.u1), [0.5, 0.75]],
     ],
-  }, [[[0.25, 0.13], [0.25, 0.22], [0.78, 0.30], [0.78, 0.52], [0.24, 0.66], [0.30, 0.82], [0.50, 0.97]]]),
+  };
+}
 
-  // 11-12: a spinning wheel flicks marbles about
-  L(11, 2, 6, { spawns: [{ u: 0.50, v: 0.13, count: 10, r: 0.11 }], pinwheels: [{ u: 0.50, v: 0.52, radius: 0.12, speed: 2.0, blades: 4 }] },
-    [DOWN]),
-  L(12, 3, 11, {
-    spawns: [{ u: 0.50, v: 0.13, count: 10, r: 0.11 }],
-    pockets: [{ u: 0.50, v: 0.78, count: 6, r: 0.09 }],
-    rocks: [
-      { u0: 0.64, v0: 0.36, u1: 0.94, v1: 0.42, r: 0.034 },
-      { u0: 0.06, v0: 0.40, u1: 0.32, v1: 0.46, r: 0.034 },
-    ],
-    pinwheels: [{ u: 0.50, v: 0.50, radius: 0.13, speed: 2.2, blades: 4 }],
-  }, [DOWN]),
+// A Deep Dig level: two stages, the first ending in the funnel
+function deep(a, b) {
+  const s0 = stage(a.kind, { ...a, first: true, last: false });
+  const s1 = stage(b.kind, { ...b, src: 0.5, first: false, last: true, prev: s0.quota });
+  return [s0, s1];
+}
 
-  // 13-15: bonus gates make more marbles
-  L(13, 4, 10, {
-    spawns: [{ u: 0.50, v: 0.13, count: 8, r: 0.105 }],
-    gates: [{ u: 0.50, v: 0.55, width: 0.26, mode: 'add', value: 5, label: '+5', color: 0xff4081 }],
-  }, [DOWN]),
-  L(14, 5, 11, {
-    spawns: [{ u: 0.50, v: 0.13, count: 7, r: 0.10 }],
-    gates: [{ u: 0.50, v: 0.50, width: 0.26, mode: 'mul', value: 2, label: 'x2', color: 0x00e5ff }],
-  }, [DOWN]),
-  L(15, 6, 16, {
-    spawns: [{ u: 0.50, v: 0.13, count: 8, r: 0.105 }],
-    rocks: [
-      { u0: 0.08, v0: 0.38, u1: 0.30, v1: 0.43, r: 0.032 },
-      { u0: 0.70, v0: 0.38, u1: 0.92, v1: 0.43, r: 0.032 },
-    ],
-    gates: [
-      { u: 0.50, v: 0.42, width: 0.24, mode: 'mul', value: 2, label: 'x2', color: 0x00e5ff },
-      { u: 0.50, v: 0.71, width: 0.24, mode: 'add', value: 5, label: '+5', color: 0xff4081 },
-    ],
-  }, [DOWN]),
-
-  // 16-17: swirling holes swallow marbles, so dig around them
-  L(16, 7, 7, { spawns: [{ u: 0.30, v: 0.13, count: 10, r: 0.11 }], voids: [{ u: 0.76, v: 0.50, r: 0.08 }] },
-    [[[0.30, 0.13], [0.30, 0.55], [0.50, 0.80], [0.50, 0.97]]]),
-  L(17, 0, 6, { spawns: [{ u: 0.50, v: 0.13, count: 10, r: 0.11 }], voids: [{ u: 0.50, v: 0.52, r: 0.07 }] },
-    [[[0.50, 0.13], [0.50, 0.20], [0.20, 0.30], [0.20, 0.80], [0.50, 0.95], [0.50, 0.97]]]),
-
-  // 18-20: a bit of everything
-  L(18, 1, 13, {
-    spawns: [{ u: 0.50, v: 0.13, count: 10, r: 0.11 }],
-    pockets: [{ u: 0.22, v: 0.46, count: 6, r: 0.092 }, { u: 0.78, v: 0.46, count: 6, r: 0.092 }],
-    rocks: [{ u0: 0.38, v0: 0.36, u1: 0.62, v1: 0.29, r: 0.030 }],
-    voids: [{ u: 0.50, v: 0.58, r: 0.085 }],
-  }, [
-    [[0.50, 0.13], [0.50, 0.24], [0.22, 0.30], [0.22, 0.46], [0.24, 0.70], [0.50, 0.86], [0.50, 0.97]],
-    [[0.50, 0.24], [0.78, 0.30], [0.78, 0.46], [0.76, 0.70], [0.50, 0.86]],
-  ]),
-  L(19, 2, 16, {
-    spawns: [{ u: 0.30, v: 0.12, count: 8, r: 0.105 }],
-    pockets: [{ u: 0.30, v: 0.30, count: 6, r: 0.09 }],
-    rocks: [
-      { u0: 0.06, v0: 0.44, u1: 0.40, v1: 0.48, r: 0.032 },
-      { u0: 0.70, v0: 0.76, u1: 0.94, v1: 0.70, r: 0.032 },
-    ],
-    pinwheels: [{ u: 0.62, v: 0.54, radius: 0.11, speed: -2.2, blades: 4 }],
-    gates: [{ u: 0.50, v: 0.80, width: 0.26, mode: 'add', value: 5, label: '+5', color: 0xffd43b }],
-    voids: [{ u: 0.88, v: 0.58, r: 0.06 }],
-  }, [[[0.30, 0.12], [0.30, 0.36], [0.56, 0.44], [0.62, 0.54], [0.50, 0.80], [0.50, 0.97]]]),
-  L(20, 3, 20, {
-    spawns: [{ u: 0.50, v: 0.12, count: 10, r: 0.11 }],
-    pockets: [{ u: 0.22, v: 0.34, count: 6, r: 0.09 }, { u: 0.78, v: 0.34, count: 6, r: 0.09 }],
-    rocks: [{ u0: 0.40, v0: 0.28, u1: 0.60, v1: 0.28, r: 0.028 }],
-    pinwheels: [
-      { u: 0.30, v: 0.56, radius: 0.11, speed: 2.2, blades: 4 },
-      { u: 0.70, v: 0.56, radius: 0.11, speed: -2.2, blades: 4 },
-    ],
-    gates: [{ u: 0.50, v: 0.76, width: 0.26, mode: 'mul', value: 2, label: 'x2', color: 0x00e5ff }],
-    voids: [{ u: 0.12, v: 0.78, r: 0.06 }, { u: 0.88, v: 0.78, r: 0.06 }],
-  }, [
-    [[0.50, 0.12], [0.50, 0.20], [0.22, 0.26], [0.22, 0.34], [0.30, 0.56], [0.50, 0.70], [0.50, 0.97]],
-    [[0.50, 0.20], [0.78, 0.26], [0.78, 0.34], [0.70, 0.56], [0.50, 0.70]],
-  ]),
+// 20 hand-made levels, one new idea at a time, every one easy (quotas well under the marbles).
+// 1-5 single stage: dig, diagonal, a ledge, two pockets and a V, the first switchback.
+// 6-7 Deep Dig arrives (and sleeping marbles). 8 springs. 9 fans. 10-20 mixes of them.
+const DESIGNS = [
+  [stage('dig', { src: 0.5, count: 8, quota: 5 })],
+  [stage('dig', { src: 0.2, count: 8, quota: 5 })],
+  [stage('ledge', { src: 0.78, side: 1, count: 9, quota: 6 })],
+  [twinV()],
+  [stage('switch', { src: 0.15, side: -1, count: 10, quota: 7 })],
+  deep({ kind: 'dig', src: 0.3, count: 9 }, { kind: 'dig' }),
+  deep({ kind: 'ledge', src: 0.75, side: 1, count: 9 }, { kind: 'dig', pocket: 5 }),
+  deep({ kind: 'spring', src: 0.5, side: -1, count: 9 }, { kind: 'ledge', side: 1 }),
+  deep({ kind: 'fan', src: 0.2, side: -1, count: 9 }, { kind: 'spring', side: 1 }),
+  deep({ kind: 'switch', src: 0.82, side: 1, count: 10 }, { kind: 'fan', side: 1, pocket: 5 }),
+  deep({ kind: 'spring', src: 0.8, side: 1, count: 10 }, { kind: 'switch', side: -1 }),
+  deep({ kind: 'fan', src: 0.85, side: 1, count: 10 }, { kind: 'ledge', side: -1, pocket: 5 }),
+  deep({ kind: 'switch', src: 0.2, side: -1, count: 10 }, { kind: 'spring', side: -1 }),
+  deep({ kind: 'ledge', src: 0.25, side: -1, count: 10, pocket: 5 }, { kind: 'fan', side: -1 }),
+  deep({ kind: 'spring', src: 0.2, side: -1, count: 11 }, { kind: 'switch', side: 1 }),
+  deep({ kind: 'fan', src: 0.15, side: -1, count: 11 }, { kind: 'switch', side: -1, pocket: 5 }),
+  deep({ kind: 'switch', src: 0.8, side: 1, count: 11, pocket: 5 }, { kind: 'spring', side: 1 }),
+  deep({ kind: 'spring', src: 0.5, side: 1, count: 11 }, { kind: 'fan', side: 1, pocket: 5 }),
+  deep({ kind: 'switch', src: 0.15, side: -1, count: 12 }, { kind: 'fan', side: -1, pocket: 6 }),
+  deep({ kind: 'fan', src: 0.85, side: 1, count: 12, pocket: 5 }, { kind: 'switch', side: -1, pocket: 5 }),
 ];
 
-// Simple extras (Kas 2026-12-07: "the main satisfaction for kids comes from clearing the sand";
-// keep the screen tidy). Gems are buried in the sand and sink into the cave when dug free, which rewards
-// clearing more sand; most sit off the path. One bouncy pad or paint bar now and then, never
-// more than one extra object per level besides the gems.
-const PINK = 0xff7eb6;
-const EXTRAS = {
-  1: { gems: [{ u: 0.62, v: 0.45 }] },
-  2: { gems: [{ u: 0.66, v: 0.30 }] },
-  3: { gems: [{ u: 0.25, v: 0.45 }], paints: [{ u: 0.46, v: 0.80, width: 0.22, color: 0xffd43b }] },
-  4: { gems: [{ u: 0.50, v: 0.32 }] },
-  5: { gems: [{ u: 0.80, v: 0.25 }], bumpers: [{ u: 0.74, v: 0.54, r: 0.035, color: PINK }] },
-  6: { gems: [{ u: 0.25, v: 0.62 }, { u: 0.78, v: 0.35 }] },
-  7: { gems: [{ u: 0.20, v: 0.75 }] },
-  8: { gems: [{ u: 0.20, v: 0.30 }] },
-  9: { gems: [{ u: 0.40, v: 0.62 }], paints: [{ u: 0.76, v: 0.43, width: 0.18, color: 0x2ee67a }] },
-  10: { gems: [{ u: 0.55, v: 0.50 }] },
-  11: { gems: [{ u: 0.25, v: 0.40 }, { u: 0.75, v: 0.75 }] },
-  12: { gems: [{ u: 0.80, v: 0.60 }] },
-  13: { gems: [{ u: 0.25, v: 0.75 }], bumpers: [{ u: 0.50, v: 0.33, r: 0.035, color: PINK }] },
-  14: { gems: [{ u: 0.78, v: 0.30 }] },
-  15: { gems: [{ u: 0.20, v: 0.60 }, { u: 0.80, v: 0.60 }] },
-  16: { gems: [{ u: 0.60, v: 0.25 }] },
-  17: { gems: [{ u: 0.80, v: 0.75 }] },
-  18: { gems: [{ u: 0.90, v: 0.20 }], paints: [{ u: 0.23, v: 0.60, width: 0.16, color: 0xb266ff }] },
-  19: { gems: [{ u: 0.15, v: 0.25 }] },
-  20: { gems: [{ u: 0.50, v: 0.42 }, { u: 0.12, v: 0.55 }] },
-};
-for (const lvl of LEVELS) Object.assign(lvl, EXTRAS[lvl.id] || {});
+// ---- Gems: buried in plain sand, clear of the path, ledges, toys and the exit ----
+function segDist(u, v, a, b, aspect) {
+  const ax = a[0], ay = a[1] * aspect, bx = b[0], by = b[1] * aspect, px = u, py = v * aspect;
+  const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1e-9;
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L2));
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+function gemSpotClear(st, u, v) {
+  const A = 0.62;
+  for (const path of st.paths) for (let k = 0; k < path.length - 1; k++) if (segDist(u, v, path[k], path[k + 1], A) < 0.11) return false;
+  for (const r of st.rocks) if (segDist(u, v, [r.u0, r.v0], [r.u1, r.v1], A) < r.r + 0.07) return false;
+  for (const o of [...st.spawns, ...st.pockets]) if (Math.hypot(u - o.u, (v - o.v) * A) < o.r + 0.07) return false;
+  for (const s of st.springs) if (Math.hypot(u - s.u, (v - s.v) * A) < s.r + 0.1) return false;
+  for (const f of st.fans) if (segDist(u, v, [f.u, f.v], [f.u + Math.cos(f.angle * Math.PI / 180) * f.len, f.v], A) < f.w) return false;
+  if (st.entry && Math.hypot(u - st.entry.u, (v - st.entry.v) * A) < 0.14) return false;
+  return Math.abs(u - 0.5) > 0.14 || v < 0.72;
+}
+function buryGems(stages, id, rng) {
+  const want = stages.length > 1 ? [1, 1] : [1];
+  const all = [];
+  stages.forEach((st, si) => {
+    for (let tries = 0; tries < 400 && st.gems.length < want[si]; tries++) {
+      const u = 0.1 + rng() * 0.8, v = 0.18 + rng() * 0.64;
+      if (gemSpotClear(st, u, v) && all.every(g => g.stage !== si || Math.hypot(u - g.u, v - g.v) > 0.25)) {
+        const g = { u, v, stage: si };
+        st.gems.push(g);
+        all.push(g);
+      }
+    }
+  });
+  const typed = typedGems(all, id);
+  typed.forEach((g, i) => {
+    g.index = i;
+    const st = stages[g.stage];
+    st.gems[st.gems.indexOf(all[i])] = g;
+  });
+  return typed;
+}
 
-// Gate and paint bars are carved on a slant (Kas 2026-12-07: marbles got stuck in flat bars).
-// Slope in v per u, lower end towards the middle of the board (where the chute is).
-export const BAR_SLOPE = 0.4;
-export const barTilt = b => b.tilt ?? (b.u < 0.5 ? BAR_SLOPE : -BAR_SLOPE);
+function makeLevel(id, stages, endless = false) {
+  const rng = seededRng(id * 31 + 7);
+  const gems = buryGems(stages, id, rng);
+  return {
+    id, endless, palette: (id - 1) % PALETTES.length, stages, gems,
+    quota: stages[stages.length - 1].quota, deep: stages.length > 1,
+  };
+}
 
 // Four kinds of gem (Kas 2026-12-07), each with its own shape and colour and its own lock
 // shape in the wall. A level uses one or two of them; the two in one level always differ.
@@ -215,9 +245,7 @@ function typedGems(gems, id) {
     return { ...g, type, color: GEM_TYPES.find(t => t.id === type).color };
   });
 }
-for (const lvl of LEVELS) lvl.gems = typedGems(lvl.gems, lvl.id);
-
-// Deterministic fast PRNG (Mulberry32) so endless levels stay identical on Reset
+// Deterministic fast PRNG (Mulberry32) so levels and their gems are the same every time
 function seededRng(seed) {
   let a = (seed * 2654435761 + 1013904223) >>> 0;
   return () => {
@@ -229,143 +257,29 @@ function seededRng(seed) {
   };
 }
 
-// Procedural stage generator for Level 21, 22, 23, ...
+export const LEVELS = DESIGNS.map((stages, i) => makeLevel(i + 1, stages));
+
+// Endless levels (21, 22, ...): always a two-stage Deep Dig, each stage one piece picked at
+// random (never the same piece twice in a row), sleeping marbles now and then.
 export function generateEndlessLevel(levelIdx) {
   const n = Math.max(LEVELS.length, Math.floor(levelIdx));
   const rng = seededRng(n + 17);
-  const rand = (lo, hi) => lo + rng() * (hi - lo);
-  const flip = rng() < 0.5 ? 1 : -1;
-  const mirrorU = u => (flip < 0 ? 1 - u : u);
-
-  // Rotate mineral palettes cleanly with zero back-to-back repeats
-  const palette = ((n - LEVELS.length) * 3 + 1) % PALETTES.length;
-  const template = (n - LEVELS.length) % 4;
-  const gateColors = [0x00e5ff, 0xff4081, 0xffd43b, 0x2ee67a];
-
-  let spawns = [];
-  let pockets = [];
-  let rocks = [];
-  let pinwheels = [];
-  let gates = [];
-  let voids = [];
-  let potential = 0;
-
-  if (template === 0) {
-    // Template A: Zigzag Sandstone Canyon (2 opposing shelves + mid pocket + optional lower +5 gate)
-    const sCount = 9 + Math.floor(rng() * 3);
-    spawns = [{ u: mirrorU(rand(0.22, 0.34)), v: 0.13, count: sCount, r: 0.105 }];
-    pockets = [{ u: mirrorU(rand(0.68, 0.78)), v: rand(0.46, 0.54), count: 6, r: 0.092 }];
-    rocks = [
-      { u0: mirrorU(0.06), v0: rand(0.30, 0.35), u1: mirrorU(rand(0.52, 0.60)), v1: rand(0.36, 0.41), r: 0.032 },
-      { u0: mirrorU(rand(0.40, 0.48)), v0: rand(0.64, 0.69), u1: mirrorU(0.94), v1: rand(0.58, 0.64), r: 0.032 },
-    ];
-    if (rng() > 0.35) {
-      gates = [{ u: mirrorU(rand(0.30, 0.46)), v: 0.76, width: 0.24, mode: 'add', value: 5, label: '+5', color: gateColors[n % gateColors.length] }];
-      potential = sCount + 6 + 5;
-    } else {
-      potential = sCount + 6;
-    }
-  } else if (template === 1) {
-    // Template B: Twin-Stream Pinwheel Playground
-    const sCount = 9 + Math.floor(rng() * 3);
-    spawns = [{ u: rand(0.42, 0.58), v: 0.13, count: sCount, r: 0.108 }];
-    pockets = [
-      { u: 0.22, v: rand(0.56, 0.66), count: 5, r: 0.088 },
-      { u: 0.78, v: rand(0.56, 0.66), count: 5, r: 0.088 },
-    ];
-    rocks = [
-      { u0: 0.06, v0: 0.34, u1: rand(0.28, 0.34), v1: 0.40, r: 0.030 },
-      { u0: rand(0.66, 0.72), v0: 0.40, u1: 0.94, v1: 0.34, r: 0.030 },
-    ];
-    const speed = (2.1 + rng() * 0.7) * flip;
-    pinwheels = [
-      { u: 0.50, v: rand(0.48, 0.55), radius: 0.125, speed, blades: 4 },
-    ];
-    if (rng() > 0.5) {
-      gates = [{ u: 0.50, v: 0.77, width: 0.25, mode: 'add', value: 5, label: '+5', color: gateColors[(n + 1) % gateColors.length] }];
-      potential = sCount + 10 + 5;
-    } else {
-      potential = sCount + 10;
-    }
-  } else if (template === 2) {
-    // Template C: Overflow Multiplier Gate Cascade
-    const sCount = 8 + Math.floor(rng() * 3);
-    spawns = [{ u: mirrorU(rand(0.36, 0.52)), v: 0.13, count: sCount, r: 0.105 }];
-    pockets = [{ u: mirrorU(rand(0.72, 0.80)), v: rand(0.34, 0.42), count: 5, r: 0.088 }];
-    rocks = [
-      { u0: 0.06, v0: 0.36, u1: 0.26, v1: 0.42, r: 0.030 },
-      { u0: 0.74, v0: 0.64, u1: 0.94, v1: 0.58, r: 0.030 },
-    ];
-    const upperMul = rng() > 0.4;
-    gates = [
-      {
-        u: mirrorU(rand(0.44, 0.56)), v: 0.43, width: 0.24,
-        mode: upperMul ? 'mul' : 'add', value: upperMul ? 2 : 5,
-        label: upperMul ? 'x2' : '+5', color: gateColors[n % gateColors.length],
-      },
-      {
-        u: mirrorU(rand(0.42, 0.56)), v: 0.72, width: 0.25,
-        mode: 'add', value: 5, label: '+5', color: gateColors[(n + 2) % gateColors.length],
-      },
-    ];
-    potential = (upperMul ? sCount * 2 : sCount + 5) + 5 + 5;
-  } else {
-    // Template D: Safe-Corridor Void Slalom (wide bypasses + twin pockets + bonus lower spinner)
-    const sCount = 10 + Math.floor(rng() * 2);
-    spawns = [{ u: 0.50, v: 0.13, count: sCount, r: 0.108 }];
-    pockets = [
-      { u: 0.20, v: rand(0.40, 0.48), count: 6, r: 0.090 },
-      { u: 0.80, v: rand(0.40, 0.48), count: 6, r: 0.090 },
-    ];
-    rocks = [
-      { u0: 0.39, v0: 0.31, u1: 0.61, v1: 0.31, r: 0.028 },
-    ];
-    voids = [
-      { u: 0.50, v: rand(0.54, 0.60), r: 0.076 },
-    ];
-    if (rng() > 0.45) {
-      pinwheels = [{ u: mirrorU(0.28), v: 0.72, radius: 0.105, speed: 2.2 * flip, blades: 4 }];
-    }
-    potential = sCount + 12;
-  }
-
-  const quota = Math.max(12, Math.min(28, Math.round(potential * 0.68)));
-  // One or two buried gems (Kas 2026-12-07: gems after level 20 too), in plain sand away from
-  // everything else: never on a ledge, pocket, gate, wheel or hole.
-  const clearOf = (u, v) => {
-    const segD = (r) => {
-      const du = r.u1 - r.u0, dv = r.v1 - r.v0, L2 = du * du + dv * dv || 1e-9;
-      const t = Math.max(0, Math.min(1, ((u - r.u0) * du + (v - r.v0) * dv) / L2));
-      return Math.hypot(u - (r.u0 + t * du), v - (r.v0 + t * dv)) - r.r;
-    };
-    if (spawns.some(o => Math.hypot(u - o.u, v - o.v) < o.r + 0.07)) return false;
-    if (pockets.some(o => Math.hypot(u - o.u, v - o.v) < o.r + 0.07)) return false;
-    if (rocks.some(r => segD(r) < 0.06)) return false;
-    if (pinwheels.some(o => Math.hypot(u - o.u, v - o.v) < (o.radius ?? o.r ?? 0.1) + 0.07)) return false;
-    if (voids.some(o => Math.hypot(u - o.u, v - o.v) < (o.r ?? 0.06) + 0.07)) return false;
-    if (gates.some(o => Math.abs(v - o.v) < 0.08 && Math.abs(u - o.u) < o.width / 2 + 0.06)) return false;
-    return Math.abs(u - 0.5) > 0.12 || v < 0.75; // keep out of the drop to the chute
+  const pick = (not) => {
+    let k;
+    do { k = PIECE_KINDS[Math.floor(rng() * PIECE_KINDS.length)]; } while (k === not);
+    return k;
   };
-  const gems = [];
-  const wantGems = 1 + (n % 2);
-  for (let tries = 0; tries < 200 && gems.length < wantGems; tries++) {
-    const u = rand(0.12, 0.88), v = rand(0.2, 0.82);
-    if (clearOf(u, v) && gems.every(g => Math.hypot(u - g.u, v - g.v) > 0.25)) gems.push({ u, v });
-  }
-
-  return {
-    id: n + 1,
-    endless: true,
-    gems: typedGems(gems, n + 1),
-    palette,
-    quota,
-    spawns,
-    pockets,
-    rocks: rocks.map(r => slantRock(r, n % 2 === 0)),
-    pinwheels,
-    gates,
-    voids,
-  };
+  const k0 = pick(null), k1 = pick(k0);
+  const side0 = rng() < 0.5 ? -1 : 1, side1 = rng() < 0.5 ? -1 : 1;
+  // the first stage's spawn sits over the piece's working range
+  const lo = k0 === 'ledge' || k0 === 'switch' ? 0.14 : 0.15, hi = k0 === 'ledge' || k0 === 'switch' ? 0.42 : 0.5;
+  const src = mir(side0, lo + rng() * (hi - lo));
+  const count = 10 + Math.floor(rng() * 3);
+  const stages = deep(
+    { kind: k0, src, side: side0, count, pocket: rng() < 0.35 ? 5 : 0 },
+    { kind: k1, side: side1, pocket: rng() < 0.45 ? 5 : 0 },
+  );
+  return makeLevel(n + 1, stages, true);
 }
 
 // Unified level lookup: 0..19 return handcrafted levels; 20+ synthesize deterministic Endless levels.
@@ -374,4 +288,3 @@ export function getLevel(index) {
   if (safe < LEVELS.length) return LEVELS[safe];
   return generateEndlessLevel(safe);
 }
-
