@@ -93,6 +93,10 @@ const SND = {
   bigHello() { [196, 247, 294].forEach((f, i) => tone({ type: 'triangle', f, f2: f * 1.2, at: i * .14, a: .02, d: .35, peak: .12 })); },
   // The Big One goes home: a big warm chord
   bigHome() { [130.8, 196, 261.6, 329.6, 392, 523.3].forEach((f, i) => tone({ type: i < 2 ? 'triangle' : 'sine', f, at: i * .05, a: .04, d: 1.6, peak: .09 })); },
+  // the soot storm: a long rising and falling howl
+  wind() { noise({ type: 'bandpass', f: 300, f2: 900, q: 1.2, a: 1.2, d: 5.5, peak: .05 }); noise({ type: 'bandpass', f: 700, f2: 1500, q: 2, at: 1.4, a: 1, d: 4, peak: .03 }); },
+  // flung out through the glass
+  whoosh() { noise({ type: 'bandpass', f: 2400, f2: 600, q: 1.5, a: .02, d: .35, peak: .05 }); },
   // a cheeky one about to sneak out: a sly little giggle from the wall
   sneaky() { [1320, 1180, 1400, 1250].forEach((f, i) => tone({ type: 'triangle', f, at: .1 + i * .09, a: .005, d: .07, peak: .05 })); },
   // through the glass: a soft gloopy bloop
@@ -366,7 +370,15 @@ export default {
     // where a held one sits: on the open palm, or poking out of a fist
     function holdPoint(c, g, out) {
       if (c.big && c.twoHand) return out.addVectors(g.palm, c.twoHand.palm).multiplyScalar(.5).addScaledVector(UPV, c.f.r * .25);
-      const lift = c.holdMode === 'palm' ? C_R * 1.05 : C_R * .55;
+      // a closed hand: it dangles below your fist, holding on to your fingers (never inside the paw)
+      if (c.holdMode === 'fist' && g.hand) {
+        const a = g.anchor ?? (g.anchor = V());
+        a.copy(g.palm).addScaledVector(g.up, .03);
+        const L = C_R * 1.6, sx = c.swingX ?? 0, sz = c.swingZ ?? 0;
+        return out.set(a.x + Math.sin(sx) * L, a.y - Math.cos(sx) * Math.cos(sz) * L, a.z + Math.sin(sz) * L);
+      }
+      // an open palm: it sits on top of the paw's pads
+      const lift = c.holdMode === 'palm' ? C_R * 1.35 : C_R * .55;
       if (g.up.y > .2 || !g.hand) return out.copy(g.palm).addScaledVector(g.hand ? g.up : UPV, lift);
       return out.copy(g.palm).addScaledVector(g.up, lift * .8);
     }
@@ -651,8 +663,10 @@ export default {
       round.sneaks = 0; round.sneakT = 8; round.big = null; round.spawnT = 1.2;
       round.kinds = kindsFor(n, round.cycle);
       soot.beginRound(round.total, { big: n === 3 });
-      // the ones already home hop back out for the next round; the rest pour out of the portal
-      round.spawned = soot.callOut(round.total, (ci, at) => comeOut(ci, at));
+      // a soot twister sweeps through their world and blows them all out through the glass
+      round.spawned = round.total;
+      soot.storm(round.total, (ci, at) => { comeOut(ci, at); SND.whoosh(); }, nextColour, { onSuck: () => SND.wee(1300) });
+      SND.wind();
     }
     // out through the glass at `at` (on the glass, game coordinates)
     function comeOut(ci, at, kind = null) {
@@ -983,8 +997,9 @@ export default {
           }
           // close to the glass it stops struggling and reaches for home
           if (nearGlass(_a)) {
-            opts.cheer = true; opts.kick = true; c.floppy = false;
-            opts.lookAt = _grip.set(_a.x, _a.y, glassZ - .5).applyMatrix4(group.matrixWorld);
+            opts.kick = true; c.floppy = false;
+            if (c.heldBy?.hand && c.heldBy.anchor) { opts.dangle = true; opts.grip = { at: _grip.copy(c.heldBy.anchor).applyMatrix4(group.matrixWorld) }; c.swingX = lerp(c.swingX ?? 0, 0, Math.min(1, dt * 6)); } else opts.cheer = true;
+            opts.lookAt = _hold.set(_a.x, _a.y, glassZ - .5).applyMatrix4(group.matrixWorld);
             if (c.moodT <= 0) setMood(c, 'happy', .5);
             if (atGlass(_a)) { goHome(c); return; }
             break;
@@ -994,6 +1009,14 @@ export default {
           if (c.phaseT <= 0) {
             c.floppy = !c.floppy; c.phaseT = c.floppy ? rand(.9, 1.6) : rand(1.3, 2.2);
             if (c.floppy) { SND.sigh(c.pitch, c.bus); setMood(c, 'smile', c.phaseT); } else { SND.eep(c.pitch * 1.1, c.bus); setMood(c, 'oh', .8); f.squashV += 4; }
+          }
+          // dangling: it swings like a pendulum as your hand moves, kicking when it struggles
+          if (c.heldBy?.hand && c.heldBy.anchor) {
+            const v = c.heldBy.vel, wig = c.floppy ? 0 : .22 * Math.sin(c.t * 7);
+            c.swingX = lerp(c.swingX ?? 0, clamp(-v.x * .35, -.7, .7) + wig, Math.min(1, dt * 6));
+            c.swingZ = lerp(c.swingZ ?? 0, clamp(-v.z * .35, -.6, .6), Math.min(1, dt * 6));
+            opts.dangle = true; opts.kick = true;
+            opts.grip = { at: _grip.copy(c.heldBy.anchor).applyMatrix4(group.matrixWorld) };
           }
           if (c.floppy) opts.floppy = true;
           else {
@@ -1012,7 +1035,8 @@ export default {
       c.yaw = angleLerp(c.yaw, c.targetYaw, Math.min(1, dt * 9));
       if (c.state !== 'idle' || c.fidget !== 'spin') c.spin = 0;
       f.root.position.copy(c.pos); f.root.rotation.set(0, c.yaw + (c.spin || 0), 0);
-      if (c.state === 'held') f.root.rotation.z = c.floppy ? clamp(-c.hv.x * .25, -.5, .5) + .1 * Math.sin(c.t * 2.1) : .25 * Math.sin(c.t * 7);
+      if (c.state === 'held' && c.holdMode === 'fist' && c.heldBy?.anchor && c.heldBy.hand) f.root.rotation.z = c.swingX ?? 0;
+      else if (c.state === 'held') f.root.rotation.z = c.floppy ? clamp(-c.hv.x * .25, -.5, .5) + .1 * Math.sin(c.t * 2.1) : .25 * Math.sin(c.t * 7);
       f.root.scale.setScalar(Math.max(.01, (c.state === 'peek' ? c.grow : scale) * c.base * (c.puff ?? 1)));
       if (c.wobbleT > 0) { c.wobbleT -= dt; f.root.rotation.z += Math.sin(c.t * 22) * .18 * Math.min(1, c.wobbleT * 2); }
       c.vel.subVectors(c.pos, c.prev).divideScalar(Math.max(dt, 1e-3)); c.prev.copy(c.pos);

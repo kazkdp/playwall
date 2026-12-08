@@ -73,7 +73,7 @@ export function makeSootWorld({ PW, PH, kit, signSide = 1 }) {
   const unlockU = Array.from({ length: 5 }, () => ({ value: 0 }));
   const unlockTo = [0, 0, 0, 0, 0];
   const U = {                                  // shared by every shader here
-    uT: { value: 0 }, uLight: { value: 0 },
+    uT: { value: 0 }, uLight: { value: 0 }, uStorm: { value: 0 },
     uTop: { value: SKY_TOP[0].clone() }, uHor: { value: SKY_HOR[0].clone() },
   };
 
@@ -94,7 +94,7 @@ export function makeSootWorld({ PW, PH, kit, signSide = 1 }) {
     uniforms: { ...U, uMoon: { value: new THREE.Vector2(-signSide * (PW * .6 + .9), 1.35) }, uAura: unlockU[4] },
     vertexShader: `varying vec2 vP; void main() { vP = position.xy + vec2(0.0, ${skyCY.toFixed(3)}); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `
-      uniform float uT, uLight, uAura; uniform vec3 uTop, uHor; uniform vec2 uMoon; varying vec2 vP;
+      uniform float uT, uLight, uAura, uStorm; uniform vec3 uTop, uHor; uniform vec2 uMoon; varying vec2 vP;
       ${HASH}
       void main() {
         float y = vP.y;
@@ -113,6 +113,9 @@ export function makeSootWorld({ PW, PH, kit, signSide = 1 }) {
         float mist = fbm(vec2(vP.x * 0.5 - uT * 0.02, y * 5.0)) * smoothstep(ridge + 0.55, ridge + 0.1, y) * smoothstep(ridge - 0.05, ridge + 0.12, y);
         col += mix(uHor, vec3(0.85, 0.8, 1.0), 0.4) * mist * uAura * 0.35;
         col = mix(col, mix(uHor * 0.5, uTop * 1.3, 0.35), smoothstep(ridge + 0.012, ridge - 0.012, y) * 0.92);
+        // the soot storm: the sky goes dark and churns
+        float sn = fbm(vec2(vP.x * 0.6 + uT * 0.35, y * 1.3 - uT * 0.12));
+        col = mix(col, vec3(0.05, 0.045, 0.08) + vec3(0.12, 0.1, 0.16) * sn, uStorm * 0.75);
         gl_FragColor = vec4(col, 1.0);
       }`,
   }));
@@ -372,6 +375,75 @@ export function makeSootWorld({ PW, PH, kit, signSide = 1 }) {
     puffs.push({ s, t: 0, life, size });
   }
 
+  // ---- the soot twister: what blows them out of their world each round ----
+  // A funnel of soot puffs spiralling up a bending, moving column: each puff
+  // has a height, an angle and a speed; the funnel widens towards the top.
+  const TW_N = 1200, twPos = new Float32Array(TW_N * 3), twInfo = [];
+  for (let i = 0; i < TW_N; i++) twInfo.push({ h: Math.random(), a: Math.random() * Math.PI * 2, sp: rand(4, 9), rr: rand(.6, 1.25), up: rand(.08, .25) });
+  const twGeo = new THREE.BufferGeometry(); twGeo.setAttribute('position', new THREE.BufferAttribute(twPos, 3));
+  const twDark = new THREE.Points(twGeo, new THREE.PointsMaterial({ size: .09, map: glowTex, color: 0x141019, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
+  const twLight = new THREE.Points(twGeo, new THREE.PointsMaterial({ size: .05, map: glowTex, color: 0xa898d8, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+  for (const p of [twDark, twLight]) { p.frustumCulled = false; p.renderOrder = 4; p.visible = false; world.add(p); }
+  const TW_H = PH / 2 + 2.2;
+  const tw = { on: false, t: 0, k: 0, x: 0, z: -3.6, x0: 0, x1: 0, phase: 'off', list: [], onOut: null, gap: 0, queue: [] };
+  function twisterAt(h, out) {
+    // the column bends and wobbles; h = 0 at the ground, 1 at the top
+    const bend = Math.sin(tw.t * 1.3 + h * 2.5) * .18 * h + Math.sin(tw.t * 3.1) * .05;
+    out.set(tw.x + bend, groundH(tw.x, tw.z) + h * TW_H, tw.z + Math.cos(tw.t * 1.1 + h * 2) * .1 * h);
+    return out;
+  }
+  const twR = h => (.06 + .95 * Math.pow(h, 1.5)) * tw.k;
+  const _tw = V();
+  function updateTwister(dt) {
+    if (!tw.on) return;
+    tw.t += dt;
+    if (tw.phase === 'gust') {
+      // the wind picks up and the lights go out; it forms far back
+      tw.k = Math.min(1, tw.k + dt * .7);
+      if (tw.t > 1.6) { tw.phase = 'sweep'; tw.ts = tw.t; }
+    } else if (tw.phase === 'sweep') {
+      // it wanders down the valley towards the glass, sucking them up as it passes
+      const k = Math.min(1, (tw.t - tw.ts) / 4.2);
+      tw.x = lerp(tw.x0, tw.x1, smooth(k)) + Math.sin(tw.t * 1.7) * .35;
+      tw.z = lerp(-3.6, -.55, smooth(k));
+      for (const d of tw.list) if (d.state === 'brace' && (Math.hypot(d.pos.x - tw.x, d.pos.z - tw.z) < .5 || k >= 1)) suck(d);
+      if (k >= 1 && tw.list.every(d => d.state !== 'brace')) { tw.phase = 'hold'; tw.th = tw.t; }
+    } else if (tw.phase === 'hold') {
+      if (!tw.list.some(d => d.state === 'sucked' || d.state === 'leap') && !tw.queue.length) { tw.phase = 'leave'; tw.tl = tw.t; }
+    } else if (tw.phase === 'leave') {
+      // off over the hills, shrinking; the sky clears
+      const k = Math.min(1, (tw.t - tw.tl) / 2.2);
+      tw.z = lerp(-.55, -4.2, smooth(k)); tw.x += dt * .3 * Math.sign(tw.x1 || 1);
+      tw.k = 1 - smooth(k);
+      if (k >= 1) { tw.on = false; tw.phase = 'off'; }
+    }
+    // let the sucked ones fly out one at a time
+    tw.gap -= dt;
+    if (tw.queue.length && tw.gap <= 0) {
+      const d = tw.queue.shift(); tw.gap = .22;
+      d.state = 'leap'; d.t = 0; d.leapFrom = d.pos.clone(); d.leapT = .5; d.onOut = tw.onOut;
+      d.leapTo = V(rand(-PW / 2 + .12, PW / 2 - .12), rand(-PH * .2, PH * .3), -.02);
+    }
+    U.uStorm.value = tw.k;
+    const P = twGeo.attributes.position;
+    for (let i = 0; i < TW_N; i++) {
+      const q = twInfo[i];
+      q.h += q.up * dt * (.6 + tw.k); if (q.h > 1) q.h -= 1;
+      q.a += q.sp * dt * (1.4 - q.h * .6);
+      twisterAt(q.h, _tw);
+      const r = twR(q.h) * q.rr;
+      P.setXYZ(i, _tw.x + Math.cos(q.a) * r, _tw.y + Math.sin(q.a * 3) * .02, _tw.z + Math.sin(q.a) * r);
+    }
+    P.needsUpdate = true;
+    twDark.material.opacity = .7 * tw.k; twLight.material.opacity = .5 * tw.k;
+    twDark.visible = twLight.visible = tw.k > .01;
+  }
+  function suck(d) {
+    d.state = 'sucked'; d.t = 0; d.suckA = Math.atan2(d.pos.z - tw.z, d.pos.x - tw.x); d.suckH = 0;
+    if (d.home) { d.home.litTo = 0; d.home.taken = null; const L = lanterns[d.home.lantern ?? 0]; if (L) L.litTo = 0; }
+    tw.onSuck?.(d);
+  }
+
   inWorld(world);
 
   // ---- the Flumpkins at home ----
@@ -491,10 +563,26 @@ export function makeSootWorld({ PW, PH, kit, signSide = 1 }) {
         }
         break;
       }
+      case 'brace': {
+        // the wind is up: it clings on by its doorstep, arms flailing
+        d.pos.copy(spotOf(d)); opts.held = true; opts.lookAt = null;
+        d.yaw = Math.atan2(tw.x - d.pos.x, tw.z - d.pos.z) + Math.PI + Math.sin(d.t * 9) * .3;
+        break;
+      }
+      case 'sucked': {
+        // up and round the twister...
+        d.suckA += dt * 8; d.suckH = Math.min(.45, d.suckH + dt * .5);
+        twisterAt(d.suckH, _a);
+        const r = twR(d.suckH) + d.r;
+        d.pos.set(_a.x + Math.cos(d.suckA) * r, _a.y, _a.z + Math.sin(d.suckA) * r);
+        d.yaw += dt * 12; opts.air = true; opts.wiggle = true; opts.cheer = true;
+        if (d.t > .9 && !d.queued) { d.queued = true; tw.queue.push(d); }
+        break;
+      }
       case 'leap': {
-        // out through the glass: a jump up to the window
-        const k = Math.min(1, d.t / .45);
-        d.pos.lerpVectors(d.leapFrom, d.leapTo, k); d.pos.y += .18 * 4 * k * (1 - k);
+        // out through the glass: a jump up to the window (flung by the twister: straight at it)
+        const k = Math.min(1, d.t / (d.leapT ?? .45));
+        d.pos.lerpVectors(d.leapFrom, d.leapTo, k); d.pos.y += (d.leapT ? .1 : .18) * 4 * k * (1 - k);
         d.yaw = 0; opts.air = true;
         if (k >= 1) { d.gone = true; d.onOut?.(d.ci, _b.set(d.pos.x, d.pos.y + d.r, .002), d); }
         break;
@@ -571,6 +659,31 @@ export function makeSootWorld({ PW, PH, kit, signSide = 1 }) {
     const d = pick(ds); d.state = 'sneak'; d.t = 0; sneakCb = onOut; sneakOk = ok;
     return d;
   }
+  // A new round's twister: makes sure n Flumpkins are at home (new ones pop out
+  // of their doors, extra ones go in to sleep), then the storm blows them all
+  // out through the glass. onOut(ci, at) for each; colour() picks a new one's colour.
+  function storm(n, onOut, colour, { onSuck = null } = {}) {
+    for (const d of dwellers.filter(d => d.big && d.state === 'door')) goInside(d);
+    let ds = dwellers.filter(d => d.state === 'door' && !d.big);
+    for (const d of ds.slice(n)) goInside(d);
+    ds = ds.slice(0, n);
+    while (ds.length < n) {
+      const free = homes.filter(h => !h.taken);
+      if (!free.length) break;
+      const home = pick(free), ci = colour();
+      home.taken = true; home.ci = ci;
+      const f = kit.makeFluffkin(ci, .0768);
+      inWorld(f.root); world.add(f.root);
+      const shadow = new THREE.Mesh(shadowGeo, shadowMat); shadow.renderOrder = 1; world.add(shadow);
+      const d = { f, ci, r: .0768, big: false, home, pitch: 900, state: 'door', t: 0, pos: home.step.clone(), yaw: 0, hop: null, act: null, actT: 0, prev: home.step.clone(), shadow };
+      dwellers.push(d); ds.push(d);
+      home.litTo = .6;
+    }
+    for (const d of ds) { d.state = 'brace'; d.t = rand(0, 1); d.queued = false; }
+    Object.assign(tw, { on: true, t: 0, k: 0, phase: 'gust', list: ds, onOut, onSuck, queue: [], gap: 0 });
+    tw.x0 = rand(-1, 1) * PW * .6; tw.x1 = -Math.sign(tw.x0 || 1) * rand(.1, .4) * PW; tw.x = tw.x0; tw.z = -3.6;
+    return ds.length;
+  }
   function party({ float = false } = {}) { partyT = 0; floatUp = float; }
   function bigOut() { bigState = 'waiting'; }
   // the world shakes a little (The Big One landing); never the player's view
@@ -590,7 +703,7 @@ export function makeSootWorld({ PW, PH, kit, signSide = 1 }) {
   let light = 0;
   const WARM = new THREE.Color(1, .8, .5);
   return {
-    root, homes, dwellers, lanterns, beads, groundH, beginRound, arrive, callOut, sneakOut, party, bigOut, rumble, setUnlocks, beckon, unlockU,
+    root, homes, dwellers, lanterns, beads, groundH, beginRound, arrive, callOut, storm, get storming() { return tw.on; }, sneakOut, party, bigOut, rumble, setUnlocks, beckon, unlockU,
     get light() { return light; }, get home() { return homeCount; }, get settled() { return dwellers.filter(d => d.state === 'door' && !d.big).length; },
     update(dt, t, headLocal, headWorld) {
       headL.copy(headLocal); headW.copy(headWorld);
@@ -602,6 +715,7 @@ export function makeSootWorld({ PW, PH, kit, signSide = 1 }) {
       U.uTop.value.copy(SKY_TOP[0]).lerp(SKY_TOP[1], L2);
       U.uHor.value.copy(SKY_HOR[0]).lerp(SKY_HOR[1], L2 * .9);
       for (let i = 0; i < 5; i++) unlockU[i].value += (unlockTo[i] - unlockU[i].value) * Math.min(1, dt * .5);
+      updateTwister(dt);
       // the world rumbles (The Big One)
       rumbleK = Math.max(0, rumbleK - dt * .8);
       world.position.set(Math.sin(t * 37) * .006 * rumbleK, Math.sin(t * 53) * .004 * rumbleK, 0);
@@ -630,7 +744,7 @@ export function makeSootWorld({ PW, PH, kit, signSide = 1 }) {
         if (floatUp && partyT > 1 + i * .12) L.float += dt;
         else if (!floatUp) L.float = Math.max(0, L.float - dt * 2);
         const fy = L.float * L.float * .05 + L.float * .16;
-        L.g.position.set(L.home.x + Math.sin(t * 1.3 + L.ph) * .015 * (1 + L.float + rumbleK * 2), L.home.y + Math.sin(t * 2 + L.ph) * .006 + fy, L.home.z - L.float * .12);
+        L.g.position.set(L.home.x + Math.sin(t * 1.3 + L.ph) * .015 * (1 + L.float + rumbleK * 2) + Math.sin(t * 6 + L.ph) * .03 * tw.k, L.home.y + Math.sin(t * 2 + L.ph) * .006 + fy, L.home.z - L.float * .12);
       }
       // unlock 3: the deep garland, warm with the light
       const k3 = unlockU[2].value;

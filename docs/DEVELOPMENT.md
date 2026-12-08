@@ -523,3 +523,7 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Changes (inside `src/games/lava/` + `tests/lava.test.js`): v1 footing values; `addBlend()` for every glow; `ACTIVE = [lava]`; wall.js without arch/badges/sockets; lava valley + river + distant volcano in worlds/lava.js; hearts and level slab on rock shelves in the valley; game.js without hazards, laser, Sanctuary, world shifts, halos and tethers.
 - Results: see NEXT.md (Floor is Lava). Not a headset test.
 
+## 2026-12-08 Flumpkin Catch: soot twister + dangle hold
+- Kas: Flumpkins jumping out of their own free will made no sense; asked for an event in their world (twister/tornado) that blows them out, after which home is safe. Built as a point-cloud twister (two Points layers, no new textures) so it stays cheap in the stencil window.
+- Kas: held in the paw glove, a Flumpkin looked like it sat inside the hand. Chose to keep the gloves and change the hold: fist = it dangles below, holding your fingers; palm = it sits on top. Removing the gloves stays the fallback if it still reads wrong on Quest.
+

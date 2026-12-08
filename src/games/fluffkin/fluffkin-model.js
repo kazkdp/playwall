@@ -99,7 +99,7 @@ export function fluffkinKit({ pool = 'game' } = {}) {
   // lookAt (world point), hold / grip ({ at: world point }), held (wriggling in a
   // hand), floppy (gave up, hanging limp), cheer (both arms up), nyah (cheeky hands at
   // its ears), kick (feet swinging), yawn (0-1), sneeze (0-1: ah... choo), crouch, rise,
-  // lean (extra body tilt, radians).
+  // lean (extra body tilt, radians), dangle (with grip: hanging from a hand by both arms).
   function animateFluffkin(f, dt, vel, opts = {}) {
     f.t += dt;
     const soot = f.soot, st = soot.state, m = f.mood, t = f.t;
@@ -162,6 +162,8 @@ export function fluffkinKit({ pool = 'game' } = {}) {
     if (f.mode === 'tickled') return; // StarSoot's own giggly flailing
     const w = Math.sin(t * 14);
     for (const s of [-1, 1]) {
+      // dangling from your fist: both little hands hold on to your fingers, whatever else it does
+      if (opts.dangle && opts.grip) { soot.bodyPivot.updateWorldMatrix(true, false); reach(f, s, opts.grip.at, s * .02); continue; }
       if (opts.held) {
         // both arms thrash: up over its head, out, down, each to its own beat
         const a = Math.sin(t * 11 + s * 1.9), b = Math.cos(t * 7.3 + s), c = Math.sin(t * 23 + s * 2);
