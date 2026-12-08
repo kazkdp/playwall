@@ -694,8 +694,13 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
     setGemHint(on) { gemHint = !!on; },
     // Deep Dig: the next stage's toys come up from below while the sand scrolls (e = 0..1)
     beginPan(nextStage) { toys.beginPan(nextStage); },
-    setPan(e) { toys.setPan(e); sand.setScroll(e); },
-    endPan() { toys.endPan(); sand.setScroll(1); },
+    setPan(e, fromStage = 0) { toys.setPan(e); sand.setScroll(fromStage + e); },
+    // the new screen is in place: its own cork (a fresh one) if it ends in a funnel again
+    endPan(stageIndex = 1, stage = null) {
+      toys.endPan();
+      sand.setScroll(stageIndex);
+      if (stage?.exit === 'funnel') { toys.setPlug(false); toys.setPlug(true, 0); }
+    },
     setPlug: (on, fill) => toys.setPlug(on, fill),
     popPlug: () => toys.popPlug(),
     get toyDraws() { return toys.draws; },

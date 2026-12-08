@@ -408,11 +408,13 @@ export function createGemSlots({ arGroup, world = null, freeEntity = null, layou
       setInside(g, m.position.z < insideZ);
       g.spin += spinRate * dt;
       m.rotation.set(0, g.spin, g.turn);
-      m.material.emissiveIntensity = 0.35 + glow * 0.5;
+      // brighter while it floats in the dark cavern (Kas 2026-12-08: "should glow a little more")
+      const deep = g.inside ? 1 : 0;
+      m.material.emissiveIntensity = 0.35 + glow * 0.5 + deep * (0.55 + 0.25 * Math.sin(time * 2.4 + g.phase));
       if ((g.state === 'placed' || g.clicked) && g.slot) m.rotation.z += g.slot.socket.rotation.z;
       g.halo.position.copy(m.position); g.halo.position.z -= 0.01;
-      g.halo.scale.setScalar(0.1 * (0.8 + 0.35 * glow));
-      g.haloMat.opacity = Math.min(1, 0.25 + 0.4 * glow);
+      g.halo.scale.setScalar((0.1 + deep * 0.07) * (0.8 + 0.35 * glow));
+      g.haloMat.opacity = Math.min(1, 0.25 + 0.4 * glow + deep * 0.35);
     }
     dotN = updateHint(dt, time, dotN);
     dots.count = dotN;

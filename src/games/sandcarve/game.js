@@ -90,7 +90,7 @@ export default {
       if (eyeW.y > 0.5 && eyeW.y < 2.4) eyeY = eyeW.applyMatrix4(toWall).y;
     }
     const layout = computeBoardLayout(PW, PH, floorY, eyeY);
-    const sandField = new SandField({ margins: layout, textures: SAND_TEXTURES });
+    const sandField = new SandField({ margins: layout, textures: SAND_TEXTURES, stages: 3 });
     const renderer = world?.renderer ?? null;
     const audio = createSandAudio({ parent: free, listener });
 
@@ -152,8 +152,9 @@ export default {
         deep.step = 'plug';
       },
       onPanEnd() {
-        props.endPan();
-        deep.step = 'done';
+        const st = getLevel(levelIndex).stages[deep.stage];
+        props.endPan(deep.stage, st);
+        deep.step = 'none';   // a middle screen ends in a funnel again
         props.updateHud(sim.collected, sim.quota, levelIndex, LEVELS.length, currentPalette.accent);
       },
       onBasinLand(m, count) {
@@ -541,17 +542,17 @@ export default {
       } else if (deep.step === 'popped') {
         deep.t += dt;
         if (deep.t >= PAN_WAIT) {
-          const lvl = getLevel(levelIndex), next = lvl.stages[1];
-          if (!next) { deep.step = 'done'; return; }
-          deep.stage = 1;
-          sandField.loadLevel(next, currentPalette, sim.marbleRU, { levelId: lvl.id, stageIndex: 1, fresh: false });
+          const lvl = getLevel(levelIndex), next = lvl.stages[deep.stage + 1];
+          if (!next) { deep.step = 'none'; return; }
+          deep.stage++;
+          sandField.loadLevel(next, currentPalette, sim.marbleRU, { levelId: lvl.id, stageIndex: deep.stage, fresh: false });
           props.beginPan(next);
           sim.startPan(next);
           audio.panWhoosh();
           deep.step = 'pan';
         }
       }
-      if (sim.panning) props.setPan(sim.panE);
+      if (sim.panning) props.setPan(sim.panE, deep.stage - 1);
     }
 
     // Load Level 1 and spill into view from the hex portal!
