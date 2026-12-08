@@ -2,17 +2,18 @@
 // player needs to grab them by hand and then put them in ... then the game is
 // done"; 2026-12-08: the cage became their own world, seen through the wall).
 //
-// 10 to 15 Flumpkins (Kas's StarSoot soot sprites) pour out of the game's
-// portal and play all over the room: they hop about, climb onto real
-// furniture (always on top of it, never inside), cling to the wall pane, hold
-// hands, pull faces at you and now and then dodge a hand. The glass wall is a
-// window into their home, the Soot World (soot-world.js), asleep and dark.
-// Catch one (close your hand on it, or hold your palm out and it hops on),
-// then push it through the glass or toss it at the wall: it tumbles into
-// its world, hops to its own little house and the house, its lantern and the
-// world light up. When every one is home the world throws a party and the
-// lanterns float up; the sign shows how long it took. Then touch the glass
-// and they all come tumbling back out to play again.
+// Rounds (Kas, 2026-12-08, endless, no menus): 5 Eager Runners, then 7 with
+// Cheeky Dashers (dodge ONE fast hand from the front; two hands corral them)
+// and Floaters (puff up and drift to about eye level), then 8 and The Big One
+// (2.7x, needs both hands, the Soot World rumbles when it goes home). Then a
+// new cycle, livelier each time. From round 2 a settled one may sneak back
+// out (1 in round 2, 2 in round 3). The glass wall is their home, the Soot
+// World (soot-world.js): push or toss one through the glass and it hops to
+// its house, which lights up with its lantern and the next bead on the beam.
+// Each finished cycle unlocks one Soot World layer for good (localStorage
+// playwall_fluffkin_cycles). They play all over the room: hop about, climb
+// onto real furniture (on top, never inside), cling to the wall pane, hold
+// hands and pull faces at you.
 //
 // Coordinates are wall-local metres (x across, y up, z out of the wall into
 // the room). The wall is always upright, so -y is straight down and the real
@@ -40,7 +41,7 @@ const angleLerp = (a, b, k) => { let d = b - a; while (d > Math.PI) d -= Math.PI
 const C_R = .0768;           // Flumpkin radius: 20% bigger than the old .064 (Kas, 2026-12-07)
 const SEP = .32;             // how close two Flumpkins on the ground may stand (centre to centre)
 const BUDDY_GAP = .24;
-const MIN_N = 10, MAX_N = 15; // how many come out (Kas: "10 - 15 of them")
+const BIG_K = 2.7;           // The Big One: this many times a Flumpkin's size
 const HOP = 1.1;             // hop time multiplier
 const DODGE = .08;           // chance a free one hops away from a reaching hand (rare: catching should be easy)
 const FALL_G = 6;            // a dropped one falls a bit floaty
@@ -86,6 +87,14 @@ const SND = {
   eep(p = 900, bus) { tone({ bus, type: 'triangle', f: p * 1.1, f2: p * 2.2, a: .006, d: .12, peak: .14 }); tone({ bus, type: 'sine', f: p * 2.2, f2: p * 1.8, at: .12, a: .01, d: .1, peak: .06 }); },
   // wriggling: little cross squeaks
   squirm(p = 900, bus) { const f = p * rand(1.1, 1.6); tone({ bus, type: 'triangle', f, f2: f * rand(.7, 1.3), a: .006, d: rand(.05, .1), peak: .07 }); },
+  // a Floater puffing up: a rising airy whistle
+  puff(p = 900, bus) { tone({ bus, type: 'sine', f: p * .5, f2: p * 1.3, a: .15, d: .6, peak: .06 }); noise({ bus, type: 'bandpass', f: 1200, f2: 2600, a: .2, d: .5, peak: .02 }); },
+  // The Big One arrives: a deep happy "hoo-hoo"
+  bigHello() { [196, 247, 294].forEach((f, i) => tone({ type: 'triangle', f, f2: f * 1.2, at: i * .14, a: .02, d: .35, peak: .12 })); },
+  // The Big One goes home: a big warm chord
+  bigHome() { [130.8, 196, 261.6, 329.6, 392, 523.3].forEach((f, i) => tone({ type: i < 2 ? 'triangle' : 'sine', f, at: i * .05, a: .04, d: 1.6, peak: .09 })); },
+  // a cheeky one about to sneak out: a sly little giggle from the wall
+  sneaky() { [1320, 1180, 1400, 1250].forEach((f, i) => tone({ type: 'triangle', f, at: .1 + i * .09, a: .005, d: .07, peak: .05 })); },
   // through the glass: a soft gloopy bloop
   bloop(p = 900) { tone({ type: 'sine', f: p * .9, f2: p * .32, a: .005, d: .22, peak: .12 }); tone({ type: 'sine', f: p * .45, f2: p * .9, at: .12, a: .01, d: .2, peak: .06 }); },
   // one more home: a note that climbs with the count
@@ -212,7 +221,7 @@ export default {
     const soot = makeSootWorld({ PW, PH, kit: homeKit, signSide: hook && hook.portal.x > .05 ? -1 : 1 });
     soot.root.position.z = glassZ; group.add(soot.root);
     // a Flumpkin (its centre) at the glass, inside the window: through it goes
-    const atGlass = p => p.z < glassZ + .075 && p.z > glassZ - .2 && Math.abs(p.x) < PW / 2 - .03 && Math.abs(p.y) < PH / 2 - .02;
+    const atGlass = (p, r = .075) => p.z < glassZ + r && p.z > glassZ - .2 && Math.abs(p.x) < PW / 2 - .03 && Math.abs(p.y) < PH / 2 - .02;
     const nearGlass = p => p.z < glassZ + .32 && p.z > glassZ && Math.abs(p.x) < PW / 2 + .05 && Math.abs(p.y) < PH / 2 + .05;
 
     // ---- the hole in the wall they come out of ----
@@ -276,10 +285,10 @@ export default {
     const grabbers = new Map();
     const grabberOf = id => grabbers.get(id) ?? grabbers.set(id, { id, palm: V(), up: V(0, 1, 0), vel: V(), prev: null, closed: false, closeT: 9, lostT: 0, seen: false, holding: null, lureC: null, lureT: 0, hand: true, speed: 0 }).get(id);
     const isHeld = c => c.demoHeld || !!c.heldBy;
-    const catchable = c => c.grabbable && ['idle', 'taunt', 'walk', 'hop', 'crouch', 'cling', 'fall', 'stumble'].includes(c.state) && !c.heldBy && !c.demoHeld;
+    const catchable = c => c.grabbable && ['idle', 'taunt', 'walk', 'hop', 'crouch', 'cling', 'fall', 'stumble', 'float'].includes(c.state) && !c.heldBy && !c.demoHeld;
     function nearestFree(p, r) {
       let best = null, bd = r;
-      for (const c of creatures) { if (!catchable(c)) continue; const d = creatureCenter(c, _g).distanceTo(p); if (d < bd) { bd = d; best = c; } }
+      for (const c of creatures) { if (!catchable(c) || c.big) continue; const d = creatureCenter(c, _g).distanceTo(p); if (d < bd) { bd = d; best = c; } }
       return best;
     }
     function updateGrabbers(dt, hands) {
@@ -298,6 +307,7 @@ export default {
         if (g.closed && !was) g.closeT = 0; else g.closeT += dt;
         if (g.holding) {
           const c = g.holding;
+          if (c.big) continue;   // The Big One: both hands, handled below
           if (!creatures.includes(c) || c.heldBy !== g) { g.holding = null; continue; }
           c.holdMode = g.closed ? 'fist' : 'palm';
           // let go: an open hand turned over, or flung open fast (a throw); a controller lets go with the trigger
@@ -306,12 +316,38 @@ export default {
         }
         // a hand closing round one (just closed, or closing as it arrives)
         if (g.closed && g.closeT < .35) { const c = nearestFree(g.palm, REACH); if (c) { hold(c, g, 'fist'); continue; } }
+        // one hand on The Big One: it wobbles and giggles ("use both hands!")
+        const B = round.big && typeof round.big === 'object' && creatures.includes(round.big) ? round.big : null;
+        if (B && !B.heldBy && creatureCenter(B, _c).distanceTo(g.palm) < B.f.r + .08 && (B.wobbleCool ?? 0) <= 0) {
+          B.wobbleT = .8; B.wobbleCool = 1.2; SND.giggle(B.pitch, B.bus); setMood(B, 'happy', .8); B.f.squashV += 3;
+        }
         // an open hand held out near it, palm up: it hops in
         if (!g.closed && g.hand && g.up.y > .2) {
           const c = nearestFree(g.palm, LURE);
           if (c && c === g.lureC) g.lureT += dt; else { g.lureC = c; g.lureT = 0; }
           if (c && g.lureT > .22 && c.state !== 'fall' && c.state !== 'cling' && g.speed < 1.2) { hopIn(c, g); g.lureC = null; }
         } else g.lureC = null;
+      }
+      // The Big One: two hands either side of it lift it; it drops when they part (or one goes)
+      const B = round.big && typeof round.big === 'object' && creatures.includes(round.big) ? round.big : null;
+      if (B) {
+        B.wobbleCool = (B.wobbleCool ?? 0) - dt;
+        if (B.heldBy) {
+          const g1 = B.heldBy, g2 = B.twoHand;
+          if (!g1.seen || !g2?.seen || g1.palm.distanceTo(g2.palm) > B.f.r * 2 + .3) {
+            _a.addVectors(g1.vel, g2?.vel ?? g1.vel).multiplyScalar(.5);
+            drop(B, _a);
+          }
+        } else if (catchable(B)) {
+          const hs = [...grabbers.values()].filter(g => g.seen && !g.holding);
+          if (hs.length === 2) {
+            const ctr = creatureCenter(B, _c), reach = B.f.r + .14;
+            if (hs[0].palm.distanceTo(ctr) < reach && hs[1].palm.distanceTo(ctr) < reach && hs[0].palm.distanceTo(hs[1].palm) > B.f.r * .8) {
+              hs[0].holding = B; hs[1].holding = B; B.heldBy = hs[0]; B.twoHand = hs[1]; B.holdMode = 'palm';
+              startHeld(B); h0Buzz(hs[0]); h0Buzz(hs[1]);
+            }
+          }
+        }
       }
       // two cupped hands round one
       const gs = [...grabbers.values()].filter(g => g.seen && !g.holding);
@@ -329,6 +365,7 @@ export default {
     }
     // where a held one sits: on the open palm, or poking out of a fist
     function holdPoint(c, g, out) {
+      if (c.big && c.twoHand) return out.addVectors(g.palm, c.twoHand.palm).multiplyScalar(.5).addScaledVector(UPV, c.f.r * .25);
       const lift = c.holdMode === 'palm' ? C_R * 1.05 : C_R * .55;
       if (g.up.y > .2 || !g.hand) return out.copy(g.palm).addScaledVector(g.hand ? g.up : UPV, lift);
       return out.copy(g.palm).addScaledVector(g.up, lift * .8);
@@ -350,6 +387,7 @@ export default {
     function drop(c, vel) {
       const g = c.heldBy;
       if (g) { g.holding = null; g.lureC = null; }
+      if (c.twoHand) { c.twoHand.holding = null; c.twoHand = null; }
       c.heldBy = null;
       c.dropVel = V().copy(vel);
     }
@@ -361,8 +399,12 @@ export default {
     const shadowGeo = new THREE.PlaneGeometry(C_R * 2.6, C_R * 2.6).rotateX(-Math.PI / 2);
     let colourBag = [];
     const nextColour = () => { if (!colourBag.length) colourBag = [0, 1, 2, 3, 4, 5].sort(() => Math.random() - .5); return colourBag.pop(); };
+    // kinds: 'eager' (wants to be caught), 'dasher' (cheeky, dodges one hand),
+    // 'floater' (puffs up and drifts into the air), 'big' (The Big One: two hands)
     function newCreature(ci, pos, extra) {
-      const f = kit.makeFluffkin(ci, C_R);
+      const big = extra?.kind === 'big';
+      const f = kit.makeFluffkin(ci, big ? C_R * BIG_K : C_R);
+      if (big) { f.glow.set(0xffc36b); f.glowK = 2.2; }
       const shadow = makeShadow();
       const c = { f, ci, shadow, bounce: rand(.85, 1.25), speed: rand(.85, 1.15), quirk: pick(['yawn', 'sneeze', 'spin']), state: 'peek', t: 0, pos: pos.clone(), yaw: 0, targetYaw: 0, vel: V(), prev: pos.clone(), hop: null, idleT: 0, surf: null,
         pitch: 820 + ci * 55 + rand(-40, 40), moodT: 0, grow: 0, waveCool: rand(1, 4), waveT: 0, waveSide: 1, begs: Math.random() < .5,
@@ -370,6 +412,10 @@ export default {
       f.root.position.copy(c.pos); f.root.scale.setScalar(.01);
       group.add(f.root); creatures.push(c);
       c.grabbable = true;
+      c.kind = c.kind ?? 'eager'; c.big = big; c.base = 1; c.floatCool = rand(2, 4);
+      if (c.kind === 'dasher') { c.bounce *= 1.35; c.speed *= .85; c.pitch += 160; c.begs = false; }
+      if (c.kind === 'floater') { c.base = 1.08; c.pitch -= 120; f.glow.lerp(new THREE.Color(0x9fd8ff), .6); }
+      if (big) { c.pitch = 420; c.bounce = .7; c.speed = 1.3; c.begs = false; }
       // its own voice, heard from where it is
       const L = getListener();
       if (L) {
@@ -386,6 +432,7 @@ export default {
       group.remove(c.f.root); dropShadow(c.shadow);
       c.f.dispose();
       if (c.heldBy) { c.heldBy.holding = null; c.heldBy = null; }
+      if (c.twoHand) { c.twoHand.holding = null; c.twoHand = null; }
       if (c.audio) { const a = c.audio, b = c.bus; c.audio = null; c.bus = null; setTimeout(() => { try { b.disconnect(); a.panner.disconnect(); a.gain.disconnect(); } catch { /* gone */ } }, 1500); }
       const i = creatures.indexOf(c); if (i >= 0) creatures.splice(i, 1);
     }
@@ -499,7 +546,35 @@ export default {
       startHop(c, to, h, T, 'idle'); startHop(o, to2, h, T, 'idle');
       if (Math.random() < .3) SND.wee(c.pitch, c.bus);
     }
+    function startFloat(c) {
+      endBuddy(c);
+      // up to about eye level: never more than 20 cm above your eyes
+      const top = clamp(head.y + rand(-.4, .05), c.pos.y + .4, head.y + .2);
+      if (top <= c.pos.y + .2) { c.floatCool = 2; c.idleT = c.t + .5; return; }
+      c.float = { y0: c.pos.y, top, up: 1.4, stay: rand(4, 6) };
+      c.state = 'float'; c.t = 0; c.hop = null; c.surf = null; c.fidget = null;
+      setMood(c, 'happy', 1.2); SND.puff(c.pitch, c.bus);
+    }
     function chooseNext(c) {
+      // The Big One just bumbles about on the floor, giggling
+      if (c.big) {
+        const to = floorTarget(c.pos, .3, .8, null, c);
+        if (to && !to.surf) { startHop(c, to, .12, hopTime(c.pos, to, .12) * 1.3, 'idle', { scamper: false }); if (Math.random() < .4) SND.giggle(c.pitch, c.bus); }
+        else c.idleT = c.t + 1;
+        return;
+      }
+      // a Floater now and then puffs up and drifts into the air
+      if (c.kind === 'floater' && c.floatCool <= 0 && Math.random() < .55) { startFloat(c); return; }
+      // an Eager Runner often hops towards you, wanting to be picked up
+      if (c.kind === 'eager' && Math.random() < .35) {
+        const d = Math.hypot(c.pos.x - head.x, c.pos.z - head.z);
+        if (d > 1) {
+          // a hop or two closer, stopping about 75 cm from you
+          const stop = Math.max(.75, d - .7), to = V(head.x + (c.pos.x - head.x) / d * stop, 0, head.z + (c.pos.z - head.z) / d * stop);
+          const g = insideRoom(to, .2) && !throughGlass(c.pos, to) ? groundAt(to.x, to.z) : null;
+          if (g && pathClear(c.pos, to, .2)) { to.y = g.y; to.surf = g.sf; startHop(c, to, .22, hopTime(c.pos, to, .22), 'idle'); if (Math.random() < .5) SND.chirp(c.pitch * 1.2, c.bus); return; }
+        }
+      }
       if (c.buddy) { if (c.lead) buddyHop(c); else c.idleT = c.t + .2; return; }
       if (tryBuddy(c)) { c.idleT = c.t + .35; c.buddy.idleT = c.buddy.t + 5; return; }
       const hd = Math.hypot(c.pos.x - head.x, c.pos.z - head.z);
@@ -514,6 +589,7 @@ export default {
     }
     // a hand reaching for it: now and then it hops out of the way, giggling; otherwise it hides its eyes
     function handReach(c, hand) {
+      if (c.kind === 'dasher' || c.big) return;   // Dashers dodge in nearHands; The Big One just giggles
       if (c.dodgeCool <= 0 && Math.random() < DODGE && c.state === 'idle' && !c.buddy) {
         const to = floorTarget(c.pos, .35, .55, hand, c);
         if (to) { startHop(c, to, .2, .3 * HOP, 'idle', { scamper: false }); c.dodgeCool = rand(4, 7); setMood(c, 'cheeky', 1); SND.giggle(c.pitch * 1.15, c.bus); return; }
@@ -548,70 +624,102 @@ export default {
       }
     }
 
-    // ---- the round: how many, how many are home, how long it took ----
-    const round = { total: 0, spawned: 0, home: 0, time: 0, running: false, over: false, overT: 0, best: 0, spawnT: 1.2 };
-    try { round.best = +window.localStorage.getItem('playwall.fluffkin.homeTime') || 0; } catch { /* no storage */ }
-    const pouring = () => !round.over && round.spawned < round.total;
-    const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-    let ownPortal = null;
-    function newRound() {
-      round.total = MIN_N + Math.floor(Math.random() * (MAX_N - MIN_N + 1));
-      round.spawned = 0; round.home = 0; round.time = 0; round.running = false; round.over = false; round.overT = 0; round.spawnT = 1.2;
-      soot.setRound(round.total);
-      soot.drawSign(`0 / ${round.total}`);
+    // ---- rounds (Kas, 2026-12-08): 5, then 7, then 8 + The Big One; then a new cycle, forever ----
+    // Round 1 is all Eager Runners; 2 and 3 mix in Cheeky Dashers and
+    // Floaters (more of them each cycle). From round 2 a settled one may sneak
+    // back out (1 in round 2, 2 in round 3, spaced). Each finished cycle
+    // unlocks one more layer of the Soot World for good.
+    const ROUND_N = [5, 7, 8];
+    const round = { cycle: 0, n: 1, total: 0, spawned: 0, time: 0, running: false, phase: 'play', wait: 0, spawnT: 1.2, kinds: [], sneaks: 0, sneakT: 0, big: null, bigT: 0 };
+    let cyclesDone = 0;
+    try { cyclesDone = +window.localStorage.getItem('playwall_fluffkin_cycles') || 0; } catch { /* no storage */ }
+    soot.setUnlocks(Math.min(5, cyclesDone));
+    const pouring = () => round.phase === 'play' && round.spawned < round.total;
+    function kindsFor(n, cycle) {
+      const N = ROUND_N[n - 1];
+      if (n === 1) return Array(N).fill('eager');
+      const more = Math.min(cycle, 3);
+      const dash = Math.min(N - 2, (n === 2 ? 2 : 3) + Math.floor(more / 2));
+      const flo = Math.min(N - 1 - dash, (n === 2 ? 2 : 3) + Math.ceil(more / 2));
+      const k = [...Array(dash).fill('dasher'), ...Array(flo).fill('floater')];
+      while (k.length < N) k.push('eager');
+      return k.sort(() => Math.random() - .5);
     }
-    newRound();
+    let ownPortal = null;
+    function startRound(n) {
+      round.n = n; round.total = ROUND_N[n - 1]; round.time = 0; round.running = false; round.phase = 'play';
+      round.sneaks = 0; round.sneakT = 8; round.big = null; round.spawnT = 1.2;
+      round.kinds = kindsFor(n, round.cycle);
+      soot.beginRound(round.total, { big: n === 3 });
+      // the ones already home hop back out for the next round; the rest pour out of the portal
+      round.spawned = soot.callOut(round.total, (ci, at) => comeOut(ci, at));
+    }
+    // out through the glass at `at` (on the glass, game coordinates)
+    function comeOut(ci, at, kind = null) {
+      const P = { P: V(at.x, at.y, glassZ + .004), n: V(0, 0, 1), R: .1, Rmax: .1, state: 'open', age: 0, fixed: true };
+      newCreature(ci, portalInside(P), { portal: P, kind: kind ?? round.kinds.pop() ?? 'eager' });
+      round.running = true;
+    }
+    function portalNow() {
+      if (homePortal) return homePortal;
+      if (!ownPortal) ownPortal = openPortal(V(0, clamp(PH * .1, -PH / 2 + holeR, PH / 2 - holeR), .004));
+      return ownPortal.state === 'open' ? ownPortal : null;
+    }
     function spawnNext(dt) {
-      if (!pouring()) { if (ownPortal && !creatures.some(c => c.state === 'peek')) { closePortal(ownPortal); ownPortal = null; } return; }
-      let p = homePortal;
-      if (!p) {
-        if (!ownPortal) ownPortal = openPortal(V(clamp(0, -PW / 2 + holeR, PW / 2 - holeR), clamp(PH * .1, -PH / 2 + holeR, PH / 2 - holeR), .004));
-        if (ownPortal.state !== 'open') return;
-        p = ownPortal;
+      // The Big One, once the regular ones of round 3 are all home
+      if (round.phase === 'big' && !round.big) {
+        round.bigT -= dt;
+        const p = round.bigT <= 0 ? portalNow() : null;
+        if (p) {
+          round.big = newCreature(pick([0, 1, 2, 3, 4, 5]), portalInside(p), { portal: p, kind: 'big' });
+          soot.bigOut(); SND.bigHello(); sparkles(p.P, 16, [0xffd28a, 0xffffff, 0xffb347], 1.2, .03);
+        }
+        return;
       }
+      if (!pouring()) { if (ownPortal && !creatures.some(c => c.state === 'peek')) { closePortal(ownPortal); ownPortal = null; } return; }
+      const p = portalNow();
+      if (!p) return;
       round.spawnT -= dt;
       if (round.spawnT > 0) return;
       round.spawnT = rand(.35, .65);
-      if (round.spawned === 0) { round.running = true; if (homePortal) { SND.rift(); sparkles(p.P, 8, [0xb38cff, 0x8ff7ff, 0xffffff], .9); } }
+      if (!round.running) { round.running = true; if (homePortal) { SND.rift(); sparkles(p.P, 8, [0xb38cff, 0x8ff7ff, 0xffffff], .9); } }
       round.spawned++;
-      newCreature(nextColour(), portalInside(p), { portal: p });
+      newCreature(nextColour(), portalInside(p), { portal: p, kind: round.kinds.pop() ?? 'eager' });
     }
 
     // ---- home: through the glass into the Soot World ----
     function goHome(c) {
       const at = creatureCenter(c, V());
       at.set(clamp(at.x, -PW / 2 + .06, PW / 2 - .06), clamp(at.y, -PH / 2 + .05, PH / 2 - .05), glassZ);
-      const ci = c.ci, pitch = c.pitch;
-      round.home++;
-      SND.bloop(pitch); SND.wee(pitch * 1.2);
-      sparkles(_a.copy(at).setZ(glassZ + .03), 8, [0xffffff, FLUFF_COLOURS[ci].bulb, 0xffe066], .5, .016);
-      handsNow.forEach(h => h.buzz?.(.4, 40));
+      const ci = c.ci, pitch = c.pitch, big = !!c.big, r = c.f.r;
+      if (big) { SND.bigHome(); handsNow.forEach(h => h.buzz?.(1, 120)); soot.rumble(1); }
+      else { SND.bloop(pitch); SND.wee(pitch * 1.2); handsNow.forEach(h => h.buzz?.(.4, 40)); }
+      sparkles(_a.copy(at).setZ(glassZ + .03), big ? 24 : 8, [0xffffff, FLUFF_COLOURS[ci].bulb, 0xffe066], big ? .9 : .5, big ? .03 : .016);
       removeCreature(c);
-      soot.arrive(ci, at, { r: C_R, pitch, onHome(n, total) {
+      if (big) round.big = 'home';
+      soot.arrive(ci, at, { r, pitch, big, onHome(n, total, isBig) {
+        if (isBig) { cycleEnd(); return; }
         SND.home(n - 1); SND.giggle(pitch);
-        soot.drawSign(`${n} / ${total}`);
-        if (n >= total && !round.over) finish();
+        if (n >= total && round.phase === 'play') regularDone();
       } });
     }
-    function finish() {
-      round.over = true; round.overT = 0; round.running = false;
-      const first = !round.best || round.time < round.best;
-      if (first) { round.best = round.time; try { window.localStorage.setItem('playwall.fluffkin.homeTime', String(round.best)); } catch { /* no storage */ } }
-      soot.drawSign(`All ${round.total} home!`, first ? `${fmt(round.time)}  best!` : `${fmt(round.time)}  best ${fmt(round.best)}`);
-      soot.finale(); SND.party();
-      fx.confetti(_a.set(0, PH * .2, glassZ + .05), 40);
+    function regularDone() {
+      if (round.n === 3) { round.phase = 'big'; round.bigT = 1.2; return; }
+      round.phase = 'party'; round.wait = 4;
+      soot.party(); SND.party();
+      fx.confetti(_a.set(0, PH * .2, glassZ + .05), 30);
     }
-    // touch the glass: they all come tumbling back out to play again
-    function releaseAll() {
-      round.over = false; round.overT = 0; round.home = 0; round.time = 0; round.running = true;
-      round.spawned = round.total;
-      soot.drawSign(`0 / ${round.total}`);
-      SND.rift();
-      soot.callOut((ci, at) => {
-        const P = { P: V(at.x, at.y, glassZ + .004), n: V(0, 0, 1), R: .1, Rmax: .1, state: 'open', age: 0, fixed: true };
-        newCreature(ci, portalInside(P), { portal: P });
-      });
+    function cycleEnd() {
+      round.phase = 'party'; round.wait = 8; round.running = false;
+      cyclesDone++;
+      try { window.localStorage.setItem('playwall_fluffkin_cycles', String(cyclesDone)); } catch { /* no storage */ }
+      soot.setUnlocks(Math.min(5, cyclesDone), true);
+      soot.party({ float: true }); SND.party(); SND.bigHome();
+      fx.confetti(_a.set(0, PH * .2, glassZ + .05), 50);
     }
+    // dev: send them all back out at once (same as the next round starting)
+    function releaseAll() { startRound(round.n); }
+    startRound(1);
 
     // ---- popping numbers ----
     const popTex = new Map(), pops = [];
@@ -638,7 +746,8 @@ export default {
       const f = c.f;
       c.t += dt;
       if (c.moodT > 0) { c.moodT -= dt; if (c.moodT <= 0) f.mood = 'smile'; }
-      c.dodgeCool -= dt;
+      c.dodgeCool -= dt; c.floatCool -= dt;
+      if (c.state !== 'float' && c.puff && c.puff !== 1) c.puff = Math.max(1, c.puff - dt * .5);
       const opts = { still: false, air: false, wiggle: false, lookAt: headW };
       let scale = 1;
       if (c.buddy && (c.buddy.buddy !== c || !creatures.includes(c.buddy) || !['idle', 'hop', 'crouch', 'taunt'].includes(c.buddy.state) || !['idle', 'hop', 'crouch', 'taunt'].includes(c.state))) endBuddy(c);
@@ -818,6 +927,27 @@ export default {
           }
           break;
         }
+        case 'float': {
+          // a Floater: puffs up, drifts up to about your eye level, bobs about, then sinks back down
+          const F = c.float;
+          if (c.t < F.up) {
+            const k = smooth(c.t / F.up);
+            c.pos.y = lerp(F.y0, F.top, k); c.puff = 1 + .18 * k;
+          } else if (c.t < F.up + F.stay) {
+            c.pos.y = F.top + Math.sin((c.t - F.up) * 2.2) * .03;
+            c.pos.x += Math.sin(c.t * .7 + c.pitch) * .05 * dt; c.pos.z += Math.cos(c.t * .6 + c.pitch) * .05 * dt;
+            c.puff = 1.18 + .03 * Math.sin(c.t * 5);
+          } else {
+            const g = groundAt(c.pos.x, c.pos.z);
+            const gy = g ? g.y : room.floorY;
+            c.pos.y -= dt * .35; c.puff = Math.max(1, (c.puff ?? 1) - dt * .4);
+            if (c.pos.y <= gy) { c.pos.y = gy; c.surf = g?.sf ?? null; c.puff = 1; f.squashV -= 4; SND.land(c.bus); c.state = 'idle'; c.t = 0; landIdle(c); c.floatCool = rand(3, 6); }
+          }
+          if (box) { c.pos.x = clamp(c.pos.x, box.x0 + .15, box.x1 - .15); c.pos.z = clamp(c.pos.z, box.z0 + .15, box.z1 - .15); }
+          opts.air = true; opts.kick = true; opts.cheer = c.t < F.up + F.stay;
+          c.targetYaw = yawTo(head.x - c.pos.x, head.z - c.pos.z);
+          break;
+        }
         case 'jumpIn': {
           // it hops up into your open hand
           const g = c.heldBy;
@@ -847,7 +977,7 @@ export default {
             if (c.palmAct === 'cheer') opts.cheer = true; else if (c.palmAct === 'wave2') opts.wave2 = true; else if (c.palmAct === 'clap') opts.clap = (c.t % 1.4) < 1; else opts.wave = 1;
             if (c.moodT <= 0) setMood(c, 'happy', 1);
             c.pos.y += Math.abs(Math.sin(c.t * 6)) * .01;
-            if (atGlass(_a)) { goHome(c); return; }
+            if (atGlass(_a, c.big ? f.r * .9 : .075)) { goHome(c); return; }
             if (nearGlass(_a)) { opts.wave2 = true; opts.lookAt = _grip.set(_a.x, _a.y, glassZ - .5).applyMatrix4(group.matrixWorld); }
             break;
           }
@@ -877,11 +1007,14 @@ export default {
         }
       }
       if (c.state === 'idle' || c.state === 'taunt' || c.state === 'cling' || c.state === 'walk') nearHands(c, opts, dt);
+      // a Dasher is perkier: a cheeky head tilt and a little bounce on the spot
+      if (c.kind === 'dasher' && c.state === 'idle' && !opts.tilt) { opts.tilt = .55 * Math.sin(c.t * 3.1 + c.pitch); if (Math.sin(c.t * 6) > .95) f.squashV -= .6; }
       c.yaw = angleLerp(c.yaw, c.targetYaw, Math.min(1, dt * 9));
       if (c.state !== 'idle' || c.fidget !== 'spin') c.spin = 0;
       f.root.position.copy(c.pos); f.root.rotation.set(0, c.yaw + (c.spin || 0), 0);
       if (c.state === 'held') f.root.rotation.z = c.floppy ? clamp(-c.hv.x * .25, -.5, .5) + .1 * Math.sin(c.t * 2.1) : .25 * Math.sin(c.t * 7);
-      f.root.scale.setScalar(Math.max(.01, c.state === 'peek' ? c.grow : scale));
+      f.root.scale.setScalar(Math.max(.01, (c.state === 'peek' ? c.grow : scale) * c.base * (c.puff ?? 1)));
+      if (c.wobbleT > 0) { c.wobbleT -= dt; f.root.rotation.z += Math.sin(c.t * 22) * .18 * Math.min(1, c.wobbleT * 2); }
       c.vel.subVectors(c.pos, c.prev).divideScalar(Math.max(dt, 1e-3)); c.prev.copy(c.pos);
       kit.animateFluffkin(f, dt, c.state === 'held' ? _g.set(0, 0, 0) : c.vel, opts);
       updateShadow(c);
@@ -904,6 +1037,23 @@ export default {
       const ctr = creatureCenter(c, _a);
       let best = null, bd = 9;
       for (const h of handsNow) { const d = Math.hypot(h.x - ctr.x, h.y - ctr.y, h.z - ctr.z); if (d < bd) { bd = d; best = h; } }
+      // a Cheeky Dasher: ONE hand coming at it fast from the front and it giggles and zips sideways
+      // (two hands corralling it, or catching it while it gets its breath back, and it can't)
+      if (c.kind === 'dasher' && c.dodgeCool <= 0 && !c.dodgeTo && best && bd < .42 && (c.state === 'idle' || c.state === 'taunt' || c.state === 'walk') && !c.buddy) {
+        const fast = best.speed > .5;
+        const other = handsNow.some(h => h !== best && Math.hypot(h.x - ctr.x, h.y - ctr.y, h.z - ctr.z) < .55);
+        const toHand = _c.set(best.x - c.pos.x, 0, best.z - c.pos.z), front = Math.cos(c.yaw) * toHand.z + Math.sin(c.yaw) * toHand.x > 0;
+        if (fast && !other && front) {
+          toHand.normalize();
+          const side = Math.random() < .5 ? -1 : 1;
+          for (const sd of [side, -side]) {
+            const d = rand(.4, .6), to = V(c.pos.x - toHand.z * sd * d + toHand.x * -.1, 0, c.pos.z + toHand.x * sd * d + toHand.z * -.1);
+            const g = insideRoom(to, .2) && !throughGlass(c.pos, to) ? groundAt(to.x, to.z) : null;
+            if (g && !taken(to, c)) { to.y = g.y; to.surf = g.sf; c.dodgeTo = to; c.dodgeAt = c.t + .16; c.idleT = c.t + 1; c.state = 'idle'; c.hop = null; c.dodgeCool = 3.5; setMood(c, 'cheeky', 1); SND.giggle(c.pitch * 1.15, c.bus); break; }
+          }
+        }
+      }
+      if (c.dodgeTo && c.t >= c.dodgeAt) { const to = c.dodgeTo; c.dodgeTo = null; startHop(c, to, .14, .26 * HOP, 'idle', { scamper: false }); opts.nyah = true; }
       if (bd < .3 && !c.handNear) { c.handNear = true; handReach(c, _b.set(best.x, best.y, best.z)); }
       else if (bd > .42) c.handNear = false;
       if (c.begT > 0) { c.begT -= dt; opts.beg = true; if (c.state === 'idle') c.idleT = Math.max(c.idleT, c.t + .1); c.fidget = null; }
@@ -939,7 +1089,7 @@ export default {
       const sh = c.shadow, k = clamp(1 - above / 1.4, 0, 1);
       sh.node.visible = !hidden && above < 1.4 && above > -.02;
       sh.node.position.set(c.pos.x, gy + (sh.e ? 0 : .003), c.pos.z);
-      const sc = c.f.root.scale.x;
+      const sc = c.f.root.scale.x * (c.big ? BIG_K : 1);
       if (sh.e) {
         const size = .19 * sc * (1 + (1 - k) * 1.2);
         const v = sh.e.getVectorView(ContactShadow, 'size'); v[0] = size; v[1] = size;
@@ -974,30 +1124,23 @@ export default {
       }
     }
 
-    // ---- the end: once the party is over, a paw print glows on the glass; touch the glass to call them out ----
-    const pawTex = canvasTex(256, 256, (g, w, h) => {
-      g.fillStyle = '#ffb3d9'; g.shadowColor = '#ff7fc0'; g.shadowBlur = 26;
-      g.beginPath(); g.ellipse(w * .5, h * .64, w * .2, h * .17, 0, 0, Math.PI * 2); g.fill();
-      for (const [x, y, r] of [[.27, .4, .085], [.42, .27, .09], [.58, .27, .09], [.73, .4, .085]]) { g.beginPath(); g.arc(w * x, h * y, w * r, 0, Math.PI * 2); g.fill(); }
-    });
-    const paw = new THREE.Mesh(new THREE.PlaneGeometry(.13, .13), new THREE.MeshBasicMaterial({ map: pawTex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
-    paw.position.set(0, -PH * .12, glassZ + .004); paw.renderOrder = 8; paw.visible = false;
-    group.add(paw);
-    function updateRound(dt, t, touches, hands) {
+    function updateRound(dt) {
       if (round.running) round.time += dt;
-      const ready = round.over && round.overT > 4.5;
-      if (round.over) {
-        round.overT += dt;
-        if (ready) {
-          const touch = touches.some(q => q.d < glassZ + .05 && Math.abs(q.x) < PW / 2 && Math.abs(q.y) < PH / 2)
-            || hands.some(h => h.z < glassZ + .06 && h.z > glassZ - .1 && Math.abs(h.x) < PW / 2 && Math.abs(h.y) < PH / 2);
-          if (touch) releaseAll();
+      if (round.phase === 'party') {
+        round.wait -= dt;
+        if (round.wait <= 0) { const next = round.n === 3 ? 1 : round.n + 1; if (next === 1) round.cycle++; startRound(next); }
+        return;
+      }
+      // a cheeky one sneaks back out (1 in round 2, 2 in round 3, spaced; never once all are home or The Big One is out)
+      const cap = round.n === 1 ? 0 : round.n === 2 ? 1 : 2;
+      round.sneakT -= dt;
+      const loose = () => creatures.some(c => !c.big && c.state !== 'peek');
+      const canSneak = () => round.phase === 'play' && soot.home >= 2 && soot.home < round.total && loose();
+      if (round.sneaks < cap && round.sneakT <= 0 && canSneak() && Math.random() < dt / 5) {
+        if (soot.sneakOut((ci, at) => { comeOut(ci, at, Math.random() < .5 ? 'dasher' : 'eager'); SND.giggle(1150); }, canSneak)) {
+          round.sneaks++; round.sneakT = 15; SND.sneaky();
         }
       }
-      const a = ready ? .55 + .35 * Math.sin(t * 4) : 0;
-      paw.material.opacity += (a - paw.material.opacity) * Math.min(1, dt * 5);
-      paw.visible = paw.material.opacity > .01;
-      paw.scale.setScalar(1 + .08 * Math.sin(t * 4));
     }
 
     const _hl = V();
@@ -1008,11 +1151,14 @@ export default {
       demoGrab(i) { const c = creatures[i]; if (!c || !c.grabbable) return false; c.demoHeld = true; c.demoAt = creatureCenter(c, V()); return true; },
       demoMove(i, x, y, z) { const c = creatures[i]; if (c?.demoAt) c.demoAt.set(x, y, z); },
       demoRelease(i, vx = 0, vy = 0, vz = 0) { const c = creatures[i]; if (!c) return; c.demoHeld = false; c.demoVel = V(vx, vy, vz); },
+      sneak() { round.sneakT = 0; round.sneaks = 0; return soot.sneakOut((ci, at) => comeOut(ci, at, 'dasher')); },
+      startRound,
+      bigNow() { round.n = 3; round.phase = 'big'; round.bigT = 0; round.big = null; },
       homeAll() { for (const c of [...creatures]) if (c.grabbable && c.state !== 'peek') goHome(c); },
       releaseAll,
     };
     if (import.meta.env?.DEV) window.__fluff = api;
-    const state = { get caught() { return round.home; }, get home() { return soot.home; }, get total() { return round.total; }, get over() { return round.over; }, get time() { return round.time; }, get creatures() { return creatures.length; }, get held() { return creatures.filter(c => c.state === 'held').length; } };
+    const state = { get caught() { return soot.home; }, get home() { return soot.home; }, get total() { return round.total; }, get round() { return round.n; }, get cycle() { return round.cycle; }, get phase() { return round.phase; }, get over() { return round.phase === 'party'; }, get time() { return round.time; }, get creatures() { return creatures.length; }, get held() { return creatures.filter(c => c.state === 'held').length; } };
     return {
       state,
       api,
@@ -1035,12 +1181,11 @@ export default {
         separate(dt);
         soot.update(dt, t, _hl.copy(head).setZ(head.z - glassZ), headW);
         updatePops(dt);
-        updateRound(dt, t, touches, hands);
+        updateRound(dt);
       },
       dispose() {
         for (const c of [...creatures]) removeCreature(c);
         soot.dispose();
-        group.remove(paw); paw.geometry.dispose(); paw.material.dispose(); pawTex.dispose();
         if (stageEntity) { stageEntity.dispose({ disposeResources: false }); stageRoot.removeFromParent(); }
         for (const P of pops) P.sp.material.dispose();
         for (const tx of popTex.values()) tx.dispose();
