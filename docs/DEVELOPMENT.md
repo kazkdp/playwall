@@ -529,3 +529,8 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 
 ## 2026-12-08 Portals: touch only
 Kas: kids wandering at the wall started games by accident with Quest's far pointer (ray + pinch). Decision: hub portals use only `PokeInteractable`; `RayInteractable` removed from them. Setup controls and the in-game pull-ring keep ray input. No game code changed. Next: Kas checks on Quest that a far pinch does nothing and a touch still starts a game.
+
+## 2026-12-08 — Flumpkin Catch: "let us back in"
+- Kas: twister should vanish once all are out, a couple should bang on the wall to show they want back (no text/tags), close the hole after they're out (it looked like the only way home), no eyes on the gloves.
+- Twister never left (gone dwellers kept state `leap`): fixed. Room games get `room.setPortal(open)`; Flumpkin Catch shuts its portal after the first twister and brings The Big One out through the glass. New `bang` behaviour on the glass (2 at round start, 1 more after 25 s with nobody home). Paw eyes removed from `tools.js`.
+

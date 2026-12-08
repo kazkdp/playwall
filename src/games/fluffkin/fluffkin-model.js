@@ -99,7 +99,8 @@ export function fluffkinKit({ pool = 'game' } = {}) {
   // lookAt (world point), hold / grip ({ at: world point }), held (wriggling in a
   // hand), floppy (gave up, hanging limp), cheer (both arms up), nyah (cheeky hands at
   // its ears), kick (feet swinging), yawn (0-1), sneeze (0-1: ah... choo), crouch, rise,
-  // lean (extra body tilt, radians), dangle (with grip: hanging from a hand by both arms).
+  // lean (extra body tilt, radians), dangle (with grip: hanging from a hand by both arms),
+  // bang (phase in radians: both fists pounding on the glass in front of it).
   function animateFluffkin(f, dt, vel, opts = {}) {
     f.t += dt;
     const soot = f.soot, st = soot.state, m = f.mood, t = f.t;
@@ -175,6 +176,12 @@ export function fluffkinKit({ pool = 'game' } = {}) {
         arm(st, s, .08, -.04, .01, .09 + .01 * g, -.09, .015, .075 + .015 * g, -.13, .02 + .01 * g); continue;
       }
       if (opts.grip) { soot.bodyPivot.updateWorldMatrix(true, false); reach(f, s, opts.grip.at, s * .03); continue; }
+      if (opts.bang != null) {
+        // banging on the glass in front of it: fists up and forward, each arm on its own
+        // beat (opts.bang = phase in radians; a fist lands at each whole turn, the other arm half a turn later)
+        const p = Math.pow(.5 + .5 * Math.cos(opts.bang + (s > 0 ? 0 : Math.PI)), 3);
+        arm(st, s, .08, .05, .03, .085, .09, .06 + .03 * p, .05, .1 + .01 * (1 - p), .07 + .065 * p); continue;
+      }
       if (opts.yawn) {
         // a long stretch: both arms reach up and out
         const k = opts.yawn;

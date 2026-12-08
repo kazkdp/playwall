@@ -42,7 +42,8 @@ const C_R = .0768;           // Flumpkin radius: 20% bigger than the old .064 (K
 const SEP = .32;             // how close two Flumpkins on the ground may stand (centre to centre)
 const BUDDY_GAP = .24;
 const BIG_K = 2.7;           // The Big One: this many times a Flumpkin's size
-const HOP = 1.1;             // hop time multiplier
+const HOP = 1.1;
+const KNOCK_RATE = 2.2;      // fist beats a second (each arm) when they bang on the glass             // hop time multiplier
 const DODGE = .08;           // chance a free one hops away from a reaching hand (rare: catching should be easy)
 const FALL_G = 6;            // a dropped one falls a bit floaty
 
@@ -90,6 +91,10 @@ const SND = {
   // a Floater puffing up: a rising airy whistle
   puff(p = 900, bus) { tone({ bus, type: 'sine', f: p * .5, f2: p * 1.3, a: .15, d: .6, peak: .06 }); noise({ bus, type: 'bandpass', f: 1200, f2: 2600, a: .2, d: .5, peak: .02 }); },
   // The Big One arrives: a deep happy "hoo-hoo"
+  // a little fist on the glass: a soft thump and a tiny glassy tick
+  knock(p = 900, bus) { tone({ bus, type: 'sine', f: 210, f2: 95, a: .003, d: .09, peak: .14 }); noise({ bus, type: 'lowpass', f: 900, a: .002, d: .05, peak: .06 }); tone({ bus, type: 'triangle', f: p * 2.4, a: .002, d: .035, peak: .012 }); },
+  // looking back at you: a small pleading "mm-mm?"
+  plead(p = 900, bus) { tone({ bus, type: 'triangle', f: p * .95, f2: p * 1.05, a: .02, d: .14, peak: .07 }); tone({ bus, type: 'triangle', f: p * 1.05, f2: p * 1.35, at: .17, a: .02, d: .2, peak: .07 }); },
   bigHello() { [196, 247, 294].forEach((f, i) => tone({ type: 'triangle', f, f2: f * 1.2, at: i * .14, a: .02, d: .35, peak: .12 })); },
   // The Big One goes home: a big warm chord
   bigHome() { [130.8, 196, 261.6, 329.6, 392, 523.3].forEach((f, i) => tone({ type: i < 2 ? 'triangle' : 'sine', f, at: i * .05, a: .04, d: 1.6, peak: .09 })); },
@@ -289,7 +294,7 @@ export default {
     const grabbers = new Map();
     const grabberOf = id => grabbers.get(id) ?? grabbers.set(id, { id, palm: V(), up: V(0, 1, 0), vel: V(), prev: null, closed: false, closeT: 9, lostT: 0, seen: false, holding: null, lureC: null, lureT: 0, hand: true, speed: 0 }).get(id);
     const isHeld = c => c.demoHeld || !!c.heldBy;
-    const catchable = c => c.grabbable && ['idle', 'taunt', 'walk', 'hop', 'crouch', 'cling', 'fall', 'stumble', 'float'].includes(c.state) && !c.heldBy && !c.demoHeld;
+    const catchable = c => c.grabbable && ['idle', 'taunt', 'walk', 'hop', 'crouch', 'cling', 'bang', 'fall', 'stumble', 'float'].includes(c.state) && !c.heldBy && !c.demoHeld;
     function nearestFree(p, r) {
       let best = null, bd = r;
       for (const c of creatures) { if (!catchable(c) || c.big) continue; const d = creatureCenter(c, _g).distanceTo(p); if (d < bd) { bd = d; best = c; } }
@@ -513,6 +518,26 @@ export default {
       }
       return false;
     }
+    // ---- "let us back in!" (Kas, 2026-12-08) ----
+    // Nothing tells a child the glass is the way home (no words, no tags), so
+    // once the twister has gone a couple of them hop up onto the glass, turn
+    // their backs to you and bang on it with their little fists, now and then
+    // looking back over their shoulder at you. Their houses inside flicker.
+    // It happens again later if nobody has gone home for a while.
+    function tryBang(c) {
+      const yLo = Math.max(-PH / 2 + .08, room.floorY + .35), yHi = Math.min(PH / 2 - .2, yLo + .3);
+      if (yHi < yLo) return false;
+      for (let k = 0; k < 12; k++) {
+        const F = V(clamp(c.pos.x * .6 + rand(-.25, .25), -PW / 2 + .16, PW / 2 - .16), rand(yLo, yHi) - C_R * .95, C_R * 1.25);
+        if (F.distanceTo(c.pos) > 3) continue;
+        if (portals.some(p => Math.hypot(p.P.x - F.x, p.P.y - F.y) < p.Rmax + .12) || taken(F, c, SEP * 1.1)) continue;
+        endBuddy(c);
+        startHop(c, F, .22, (.5 + Math.hypot(F.x - c.pos.x, F.z - c.pos.z) * .15 + Math.max(0, F.y - c.pos.y) * .25) * HOP, 'bang', { scamper: false });
+        c.knock = { T: rand(4.2, 5.4), n: [null, null], lookT: rand(1.2, 1.8), lookSide: Math.random() < .5 ? -1 : 1 };
+        return true;
+      }
+      return false;
+    }
     // climb onto a nearby table, sofa or bed on purpose
     function hopOnFurniture(c) {
       const tops = obstacles.filter(o => o.top && Math.hypot((o.x0 + o.x1) / 2 - c.pos.x, (o.z0 + o.z1) / 2 - c.pos.z) < 2.6);
@@ -658,7 +683,11 @@ export default {
       return k.sort(() => Math.random() - .5);
     }
     let ownPortal = null;
+    // the bangers' schedule: wait = seconds to the next one; first = the round's opening pair
+    const knock = { first: true, wait: 1.2 };
+    let portalShut = false;
     function startRound(n) {
+      knock.first = true; knock.wait = 1.2;
       round.n = n; round.total = ROUND_N[n - 1]; round.time = 0; round.running = false; round.phase = 'play';
       round.sneaks = 0; round.sneakT = 8; round.big = null; round.spawnT = 1.2;
       round.kinds = kindsFor(n, round.cycle);
@@ -683,7 +712,8 @@ export default {
       // The Big One, once the regular ones of round 3 are all home
       if (round.phase === 'big' && !round.big) {
         round.bigT -= dt;
-        const p = round.bigT <= 0 ? portalNow() : null;
+        // through the glass like the rest (the wall's hole stays shut: Kas 2026-12-08)
+        const p = round.bigT <= 0 ? (hook ? { P: V(rand(-.15, .15) * PW, clamp(-PH * .1, -PH / 2 + .2, PH / 2 - .2), glassZ + .004), n: V(0, 0, 1), R: .18, Rmax: .18, state: 'open', age: 0, fixed: true } : portalNow()) : null;
         if (p) {
           round.big = newCreature(pick([0, 1, 2, 3, 4, 5]), portalInside(p), { portal: p, kind: 'big' });
           soot.bigOut(); SND.bigHello(); sparkles(p.P, 16, [0xffd28a, 0xffffff, 0xffb347], 1.2, .03);
@@ -710,6 +740,7 @@ export default {
       else { SND.bloop(pitch); SND.wee(pitch * 1.2); handsNow.forEach(h => h.buzz?.(.4, 40)); }
       sparkles(_a.copy(at).setZ(glassZ + .03), big ? 24 : 8, [0xffffff, FLUFF_COLOURS[ci].bulb, 0xffe066], big ? .9 : .5, big ? .03 : .016);
       removeCreature(c);
+      if (!knock.first) knock.wait = Math.max(knock.wait, 25);
       if (big) round.big = 'home';
       soot.arrive(ci, at, { r, pitch, big, onHome(n, total, isBig) {
         if (isBig) { cycleEnd(); return; }
@@ -800,6 +831,40 @@ export default {
           }
           break;
         }
+        case 'bang': {
+          // its back to you, both little fists pounding on the glass (KNOCK_RATE beats a second each)
+          const K = c.knock;
+          c.pos.y -= .004 * dt;
+          const look = c.t > K.lookT && c.t < K.lookT + .9;
+          if (c.t > K.lookT + .9) { K.lookT = c.t + rand(1.3, 2); K.lookSide = -K.lookSide; }
+          if (look) {
+            // a look back over its shoulder at you: "please?"
+            c.targetYaw = Math.PI - K.lookSide * 1.35; opts.lookAt = headW; opts.cling = true;
+            if (!K.pled) { K.pled = true; SND.plead(c.pitch, c.bus); setMood(c, 'oh', .8); }
+          } else {
+            K.pled = false;
+            c.targetYaw = Math.PI; opts.lookAt = null;
+            opts.bang = c.t * KNOCK_RATE * Math.PI * 2;
+            for (const [i, s] of [[0, -1], [1, 1]]) {
+              // a fist lands each time its arm's beat comes round (see animateFluffkin's bang)
+              const n = Math.floor((opts.bang + (s > 0 ? 0 : Math.PI)) / (Math.PI * 2));
+              if (K.n[i] === null) K.n[i] = n;
+              if (n !== K.n[i]) {
+                K.n[i] = n;
+                const at = _a.set(c.pos.x + s * .035, c.pos.y + f.cy * 1.15, glassZ + .006);
+                SND.knock(c.pitch, c.bus); f.squashV -= 1.2;
+                fx.spark({ pos: at, vel: _d.set(rand(-.15, .15), rand(-.05, .15), .12), tex: 'dot', color: pick([0xffffff, FLUFF_COLOURS[c.ci].bulb]), life: .35, grav: 0, drag: 3, size: .012 });
+              }
+            }
+          }
+          if (c.t > K.T) {
+            const base = _c.set(c.pos.x, room.floorY, .45);
+            const to = floorTarget(base, .2, .7, null, c) || (() => { const g = groundAt(base.x, base.z); const q = base.clone(); q.y = g ? g.y : room.floorY; q.surf = g?.sf ?? null; return q; })();
+            c.knock = null;
+            startHop(c, to, .12, (.45 + Math.sqrt(Math.max(0, c.pos.y - to.y)) * .3) * HOP, 'idle');
+          }
+          break;
+        }
         case 'taunt': {
           // pulls a face at you: hands at its ears, bouncing
           opts.nyah = true; opts.wiggle = true;
@@ -842,7 +907,7 @@ export default {
           if (u < .45) { opts.rise = true; f.squash = .14 * (1 - u / .45); f.squashV = 0; } else opts.air = true;
           if (u >= 1) {
             c.pos.copy(h.to); f.squashV -= 6.5; SND.land(c.bus);
-            c.surf = h.next === 'cling' ? null : h.surf;
+            c.surf = h.next === 'cling' || h.next === 'bang' ? null : h.surf;
             c.state = h.next; c.t = 0;
             if (c.state === 'idle') {
               // now and then the landing goes wrong
@@ -1106,7 +1171,7 @@ export default {
     }
     function dropShadow(sh) { if (sh.e) { sh.e.dispose({ disposeResources: false }); sh.node.removeFromParent(); } else group.remove(sh.node); }
     function updateShadow(c) {
-      const hidden = ['cling', 'peek'].includes(c.state);
+      const hidden = ['cling', 'bang', 'peek'].includes(c.state);
       const g = groundAt(c.pos.x, c.pos.z);
       const gy = ['idle', 'taunt', 'walk', 'stumble'].includes(c.state) ? groundY(c) : g ? (g.y <= c.pos.y + .01 ? g.y : room.floorY) : room.floorY;
       const above = c.pos.y - gy;
@@ -1124,7 +1189,7 @@ export default {
     // ---- picking up and letting go ----
     function startHeld(c) {
       endBuddy(c);
-      c.state = 'held'; c.t = 0; c.hop = null; c.cling = null; c.surf = null; c.fidget = null; c.shyT = 0;
+      c.state = 'held'; c.t = 0; c.hop = null; c.cling = null; c.knock = null; c.surf = null; c.fidget = null; c.shyT = 0;
       creatureCenter(c, c.hc); c.hv.set(0, 0, 0);
       if (c.holdMode === 'palm') { setMood(c, 'happy', 1); SND.giggle(c.pitch, c.bus); } else { setMood(c, 'oh', 1); SND.eep(c.pitch, c.bus); }
       c.squirmT = .3; c.floppy = false; c.phaseT = rand(1.4, 2.2); c.palmT = 0;
@@ -1148,8 +1213,23 @@ export default {
       }
     }
 
+    // Once the twister has gone and every one is out: the wall's hole shuts (it
+    // looked like the only way home), then a couple of them bang on the glass;
+    // later, if nobody has gone home for a while, one bangs again.
+    function updateKnocks(dt) {
+      if (round.phase !== 'play' || soot.storming || creatures.some(c => c.state === 'peek')) return;
+      if (!portalShut && hook) { portalShut = true; hook.setPortal?.(false); }
+      knock.wait -= dt;
+      if (knock.wait > 0) return;
+      const want = knock.first ? 2 : 1;
+      const free = creatures.filter(c => c.state === 'idle' && !c.big && !c.buddy && !c.knock).sort((a, b) => Math.abs(a.pos.x) + a.pos.z * .5 - Math.abs(b.pos.x) - b.pos.z * .5);
+      let n = 0;
+      for (const c of free) { if (n >= want) break; if (tryBang(c)) { n++; if (n === 1) SND.plead(c.pitch, c.bus); } }
+      if (n) { knock.first = false; knock.wait = 25; } else knock.wait = .5;
+    }
     function updateRound(dt) {
       if (round.running) round.time += dt;
+      updateKnocks(dt);
       if (round.phase === 'party') {
         round.wait -= dt;
         if (round.wait <= 0) { const next = round.n === 3 ? 1 : round.n + 1; if (next === 1) round.cycle++; startRound(next); }
@@ -1177,6 +1257,7 @@ export default {
       demoRelease(i, vx = 0, vy = 0, vz = 0) { const c = creatures[i]; if (!c) return; c.demoHeld = false; c.demoVel = V(vx, vy, vz); },
       sneak() { round.sneakT = 0; round.sneaks = 0; return soot.sneakOut((ci, at) => comeOut(ci, at, 'dasher')); },
       startRound,
+      knockNow() { knock.wait = 0; },
       bigNow() { round.n = 3; round.phase = 'big'; round.bigT = 0; round.big = null; },
       homeAll() { for (const c of [...creatures]) if (c.grabbable && c.state !== 'peek') goHome(c); },
       releaseAll,
@@ -1201,7 +1282,9 @@ export default {
         for (const c of [...creatures]) { if (creatures.includes(c)) updateCreature(c, dt); }
         // a Flumpkin held close to the glass: its house calls it
         const near = creatures.find(c => c.state === 'held' && nearGlass(creatureCenter(c, _a)));
-        soot.beckon(near ? near.pos.x : null);
+        // ...and one banging on the glass makes the houses behind it flicker too
+        const banger = near ? null : creatures.find(c => c.state === 'bang' && c.t > .2);
+        soot.beckon(near ? near.pos.x : banger ? banger.pos.x : null);
         separate(dt);
         soot.update(dt, t, _hl.copy(head).setZ(head.z - glassZ), headW);
         updatePops(dt);

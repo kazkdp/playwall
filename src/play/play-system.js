@@ -473,6 +473,11 @@ export class PlaySystem extends createSystem({
     // head: the SDK's player head (an Object3D); listener(): the SDK's AudioListener on it, or null
     const head = this.player?.head ?? null, listener = () => this.player?.head?.children.find(o => o.type === 'AudioListener') ?? null;
     if (room) room.furniture = () => this.furniture();
+    // setPortal(false): the game's portal irises shut while it plays (Flumpkin
+    // Catch, Kas 2026-12-08: an open hole looked like the only way home);
+    // true opens it again. Leaving the game always reopens it for the collapse.
+    this.roomShut = false; if (this.launch) this.launch.roomK = 1;
+    if (room) room.setPortal = open => { this.roomShut = !open; };
     // tool: {kind, side} when the player took this game's tool from the reactor
     const tool = this.worn && !this.worn.off ? { kind: this.worn.kind, side: this.worn.side } : undefined;
     // world: the SDK world, for games that make their own ECS entities (Throw!'s physics balls; the game disposes them)
@@ -567,7 +572,7 @@ export class PlaySystem extends createSystem({
       for (const p of [...this.portals, ...this.empties, ...this.conduits]) p.k = 0;
       R.k = 0;
       // A room game keeps its portal open in its game's colour.
-      if (W?.room && L) { L.k = 1; L.zoom = 1; L.tint = 1; L.tintC = L.color; L.lz = 0; L.rs = 1; L.px = L.cell.x; L.py = L.cell.y; }
+      if (W?.room && L) { L.roomK = (L.roomK ?? 1) + ((this.roomShut ? 0 : 1) - (L.roomK ?? 1)) * Math.min(1, dt * 3); L.k = L.roomK; L.zoom = 1; L.tint = 1; L.tintC = L.color; L.lz = 0; L.rs = 1; L.px = L.cell.x; L.py = L.cell.y; }
     } else {
       // The hub: a portal you reach for glows in its colour and its world
       // rises to meet your finger.

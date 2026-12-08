@@ -140,7 +140,7 @@ function ballToy(color) {
 
 // Flumpkin paws (`tool: 'paw'`, Kas 2026-12-08: "make the glove design fun"):
 // a big round paw of soot-black fuzz with pink squishy toe beans and a palm
-// pad, shown palm-first in the core, with two little eyes peeking over the top.
+// pad, shown palm-first in the core (no eyes: Kas 2026-12-08).
 // In the game you wear one on each hand (wearGlove with { paw: true }).
 const PAW_FUR = 0x1e1c26, PAW_PAD = 0xff8fc0;
 function pawToy(color) {
@@ -158,22 +158,12 @@ function pawToy(color) {
   const beans = [[-.027, .024], [-.009, .036], [.009, .036], [.027, .024]].map(([x, y]) => {
     const m = new Mesh(new SphereGeometry(1, 16, 12), pad); m.scale.set(.0085, .0095, .005); m.position.set(x, y, .022); root.add(m); return m;
   });
-  // eyes peeking over the top
-  const white = new MeshBasicMaterial({ color: 0xfffdf8 }), dark = new MeshBasicMaterial({ color: 0x15131c });
-  const eyes = [-1, 1].map(sx => {
-    const g = new Group(); g.position.set(sx * .013, .052, .012);
-    const w = new Mesh(new SphereGeometry(.0095, 16, 12), white); w.scale.z = .5; g.add(w);
-    const pp = new Mesh(new SphereGeometry(.0048, 12, 10), dark); pp.position.z = .004; g.add(pp);
-    root.add(g); return g;
-  });
   return {
     root,
     tick(T) {
       const p = pulseAt(T - .06);
       beans.forEach((m, i) => m.scale.setScalar(1).multiply(new Vector3(.0085, .0095, .005)).multiplyScalar(1 + .12 * pulseAt(T - .05 * i)));
       big.scale.set(.022, .018, .008).multiplyScalar(1 + .08 * p);
-      const blink = (T % 3.1) < .12 ? .15 : 1;
-      for (const e of eyes) e.scale.y = blink;
     },
   };
 }
@@ -194,33 +184,11 @@ export function toolModel(kind, color) {
   return { group, toy: made.root, glow, tick: T => made.tick(T) };
 }
 
-// Two little eyes for the back of a paw (facing +z like the badge): they blink.
-function pawEyes() {
-  const group = new Group(), white = new MeshBasicMaterial({ color: 0xfffdf8 }), dark = new MeshBasicMaterial({ color: 0x15131c });
-  const eyes = [-1, 1].map(sx => {
-    const g = new Group(); g.position.set(sx * .0105, 0, 0);
-    const w = new Mesh(new SphereGeometry(.0078, 16, 12), white); w.scale.z = .45; g.add(w);
-    const p = new Mesh(new SphereGeometry(.004, 12, 10), dark); p.position.set(0, -.0008, .0033); p.scale.z = .5; g.add(p);
-    const hl = new Mesh(new SphereGeometry(.0012, 8, 6), white); hl.position.set(.0015, .0012, .0052); g.add(hl);
-    group.add(g); return g;
-  });
-  let t = 0, next = 2;
-  return {
-    group,
-    beat() {
-      t += 1 / 72;
-      const b = t > next ? Math.max(.1, 1 - Math.sin(Math.min(1, (t - next) / .16) * Math.PI)) : 1;
-      if (t > next + .16) { t = 0; next = 1.5 + Math.random() * 3; }
-      for (const e of eyes) e.scale.y = b;
-    },
-  };
-}
-
 // Dress the SDK hand model (the visual's `model` group) in a glove.
 // Returns {set(k): 0 off .. 1 fully on, update(dt), remove()} or null if the
 // hand has no skinned mesh (for example a controller).
 // { paw: true }: Flumpkin paws (soot-black fuzz, pink toe beans and palm pad,
-// two blinking eyes on the back of the hand instead of the little reactor).
+// and nothing on the back of the hand: Kas 2026-12-08 had the eyes removed).
 export function wearGlove(model, color, { paw = false } = {}) {
   let skin = null;
   model?.traverse(o => { if (!skin && o.isSkinnedMesh && o.renderOrder !== 999) skin = o; });
@@ -311,7 +279,7 @@ export function wearGlove(model, color, { paw = false } = {}) {
   // back of the hand), sitting on the glove's surface.
   const bone = bones.find(b => b.name === 'middle-finger-metacarpal');
   let badge = null;
-  if (bone) {
+  if (bone && !paw) {
     const bi = bones.indexOf(bone), inv = new Matrix4().multiplyMatrices(skin.skeleton.boneInverses[bi], skin.bindMatrix);
     const v = new Vector3(); let top = .012, z = -.032;
     if (A.skinIndex) {
@@ -327,9 +295,9 @@ export function wearGlove(model, color, { paw = false } = {}) {
       }
       if (top < .005 || top > .04) top = .012;
     }
-    badge = paw ? pawEyes() : reactorBadge(color, .014);
+    badge = reactorBadge(color, .014);
     badge.group.rotation.x = -Math.PI / 2;
-    badge.group.position.set(0, top + (paw ? .007 : .0045), z);
+    badge.group.position.set(0, top + .0045, z);
     badge.group.scale.setScalar(.001);
     bone.add(badge.group);
   }
