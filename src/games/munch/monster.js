@@ -219,8 +219,8 @@ function createFloorPit(freeGroup) {
 
   const wellMat = new ShaderMaterial({
     uniforms,
-    depthTest: false,
-    depthWrite: false,
+    depthTest: true,
+    depthWrite: true,
     stencilWrite: true,
     stencilRef: MUNCH_PIT_REF,
     stencilFuncMask: 0xff,
@@ -984,6 +984,69 @@ function createMonsterFace(PW, PH, freeGroup) {
 }
 
 // ---------------------------------------------------------------------------
+// 5. Direct Hand-to-Pit Energy Tether (1 InstancedMesh draw call, zero alloc)
+// ---------------------------------------------------------------------------
+function createTether(freeGroup) {
+  const NODES = 12;
+  const geo = new SphereGeometry(0.012, 10, 8);
+  const mat = new MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+  const mesh = new InstancedMesh(geo, mat, NODES);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 6;
+  mesh.visible = false;
+  freeGroup.add(mesh);
+
+  const cSlack = new Color(0x00f0ff);
+  const cTaut = new Color(0xffb830);
+  const cNode = new Color();
+
+  return {
+    mesh,
+    update(time, handPos, pitX, floorY, pitZ, pitR, taut = 0) {
+      if (!handPos) {
+        mesh.visible = false;
+        return;
+      }
+      mesh.visible = true;
+      const dx = pitX - handPos.x;
+      const dz = pitZ - handPos.z;
+      const d = Math.hypot(dx, dz) || 0.001;
+      const rimPull = Math.min(d * 0.45, pitR * 0.85);
+      const ex = pitX - (dx / d) * rimPull;
+      const ez = pitZ - (dz / d) * rimPull;
+      const ey = floorY + 0.016;
+
+      cNode.copy(cSlack).lerp(cTaut, taut);
+      for (let i = 0; i < NODES; i++) {
+        const u = i / (NODES - 1);
+        const px = handPos.x + (ex - handPos.x) * u;
+        const pz = handPos.z + (ez - handPos.z) * u;
+        const sag = Math.sin(u * Math.PI) * 0.08 * (1 - taut * 0.75);
+        const py = handPos.y + (ey - handPos.y) * u - sag;
+        const pulse = 0.75 + 0.35 * Math.sin(u * 10 - time * 9.0);
+        const s = (i === 0 ? 1.35 : (i === NODES - 1 ? 1.2 : 0.75)) * pulse;
+        _pos.set(px, py, pz);
+        _quat.identity();
+        _scl.setScalar(s);
+        _mat.compose(_pos, _quat, _scl);
+        mesh.setMatrixAt(i, _mat);
+        mesh.setColorAt(i, cNode);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    },
+    setColor(hex) {
+      cSlack.setHex(hex);
+    },
+    dispose() {
+      mesh.removeFromParent();
+      geo.dispose();
+      mat.dispose();
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Combined Controller exported to game.js
 // ---------------------------------------------------------------------------
 export function createMonsterAndVortex({ PW, PH, freeGroup }) {
@@ -991,6 +1054,7 @@ export function createMonsterAndVortex({ PW, PH, freeGroup }) {
   const arrow = createFloorArrow(freeGroup);
   const cravingBeacon = createCravingBeacon(freeGroup);
   const face = createMonsterFace(PW, PH, freeGroup);
+  const tether = createTether(freeGroup);
 
   let goldBlend = 0;
   let magnetBlend = 0;
@@ -999,6 +1063,7 @@ export function createMonsterAndVortex({ PW, PH, freeGroup }) {
   function applyTheme(theme) {
     pit.uniforms.uColorA.value.setHex(theme.vortexA);
     pit.uniforms.uColorB.value.setHex(theme.vortexB);
+    tether.setColor(theme.vortexA);
     face.applyTheme(theme);
   }
 
@@ -1019,6 +1084,7 @@ export function createMonsterAndVortex({ PW, PH, freeGroup }) {
       cravingGlance = false,
       catchReady = false,
       catchLookPos = null,
+      tetherHand = null,
     } = state;
 
     const isGold = phase === 'feed_ready' || phase === 'feeding' || phase === 'burping' || phase === 'celebrating';
@@ -1080,6 +1146,8 @@ export function createMonsterAndVortex({ PW, PH, freeGroup }) {
       cravingBeacon.uniforms.uAlpha.value = 0;
     }
 
+    tether.update(time, tetherHand, vortexX, wallFloorY, vortexZ, vortexR, tetherHand?.taut ?? 0);
+
     let lookTarget = null;
     if (catchReady && catchLookPos) lookTarget = catchLookPos;
     else if (showCraving && cravingGlance) lookTarget = cravingPos;
@@ -1098,6 +1166,7 @@ export function createMonsterAndVortex({ PW, PH, freeGroup }) {
     pit.dispose();
     arrow.dispose();
     cravingBeacon.dispose();
+    tether.dispose();
     face.dispose();
   }
 

@@ -7,8 +7,8 @@ import {
   SceneUnderstandingSystem, XRPlane, XRMesh,
 } from '@iwsdk/core';
 import {
-  THEMES, TIERS, HOLE_MIN_R, FEED_READY_RATIO, FEED_WALL_DIST,
-  holeRadiusForWeight, highestUnlockedTier,
+  THEMES, TIERS, DEFAULT_ZONE, HOLE_MIN_R, FEED_READY_RATIO, FEED_WALL_DIST,
+  holeRadiusForWeight, highestUnlockedTier, resolveZoneBounds,
 } from './themes.js';
 import { createMunchAudio } from './audio.js';
 import { createDioramaWindow, MUNCH_PORTAL_REF } from './diorama.js';
@@ -16,7 +16,9 @@ import { createToyBox } from './toys.js';
 import { createMonsterAndVortex, MUNCH_PIT_REF } from './monster.js';
 
 const BEST_STORAGE_KEY = 'playwall_munch_bestlevel';
-const FIRE_INTERVAL = 0.032;       // ~31 items/sec rapid popcorn cannon burst (300+ toys!)
+const MAX_PIT_LEASH = 0.95;        // Max hand-steering reach around player's body (still must walk!)
+const REST_FORWARD_OFFSET = 0.50;  // Default resting spot in front of body so you don't look straight down
+const FIRE_INTERVAL = 0.032;       // ~31 items/sec rapid popcorn cannon burst
 const BURP_DUR = 0.42;             // comedic puffy-cheek pause before rainbow confetti burp
 const CELEBRATE_DUR = 2.55;        // synchronized room confetti + diorama sky fireworks!
 const STREAK_TIMEOUT = 1.45;
@@ -33,6 +35,8 @@ const TABLETOP_LABELS = ['table', 'desk', 'couch', 'sofa', 'storage', 'bed'];
 // Reusable scratch math objects (zero per-frame heap allocations)
 const _headWorld = new Vector3();
 const _headWall = new Vector3();
+const _headDirWorld = new Vector3();
+const _headDirWall = new Vector3();
 const _mouthPos = new Vector3();
 const _nosePos = new Vector3();
 const _cravingPos = new Vector3();
@@ -83,7 +87,7 @@ function createHandTracker() {
 }
 
 export default {
-  create({ PW, PH, group, world = null, head = null, listener = null }) {
+  create({ PW, PH, group, world = null, head = null, listener = null, space = null }) {
     // ---- Wall <-> World Frame Synchronization ----
     group.updateWorldMatrix(true, false);
     const toWorld = new Matrix4().copy(group.matrixWorld);
@@ -98,6 +102,7 @@ export default {
     let furnitureRects = [];
     let tabletopSurfaces = [];
     let roomWalls = [];
+    let zoneBounds = { ...DEFAULT_ZONE };
     let scanTimer = 0;
 
     function recomputeFloor() {
@@ -388,8 +393,13 @@ export default {
       }
     }
 
-    function startLevel(levelNum, playWaterfall = true) {
+    function startLevel(levelNum, playWaterfall = false) {
       scanSceneUnderstanding();
+      try {
+        zoneBounds = resolveZoneBounds(space?.());
+      } catch {
+        zoneBounds = { ...DEFAULT_ZONE };
+      }
       state.level = levelNum;
       if (levelNum > state.bestLevel) {
         state.bestLevel = levelNum;
@@ -404,7 +414,8 @@ export default {
       const info = toys.loadLevel(levelNum, furnitureRects, tabletopSurfaces, {
         sillY,
         wallFloorY,
-        waterfall: true,
+        waterfall: playWaterfall && false,
+        zoneBounds,
       });
       state.theme = info.theme.id;
       state.twist = info.theme.twist;
@@ -444,35 +455,85 @@ export default {
       if (playWaterfall) audio.playWaterfallPour();
     }
 
-    // Body-Anchored Floor Hole Steering:
-    // Projects (head.x, head.z) straight down onto wallFloorY with zero gaze projection!
-    // Walking moves the pit; looking up at the monster or around the room NEVER yanks the pit away.
-    function updateBodyAnchoredPit(dt) {
+    // Body-Leashed + Hand-Steered Floor Hole:
+    // By default rests ~0.50 m ahead of where your body faces so you never have to look straight down.
+    // Pointing a free hand toward the floor steers the hole with a visible glowing tether,
+    // strictly clamped to MAX_PIT_LEASH (0.95 m) around your body so you still have to walk around the room!
+    let activeTetherHand = null;
+    function updateBodyAnchoredPit(dt, hands = []) {
       let headX = 0;
       let headZ = 1.45;
+      let fwdX = 0;
+      let fwdZ = 1;
 
       if (mockHeadXZ) {
         headX = mockHeadXZ.x;
         headZ = mockHeadXZ.z;
+        fwdX = 0;
+        fwdZ = 0; // mockHead places pit directly at (x, z) for deterministic tests
       } else if (head) {
         head.getWorldPosition(_headWorld);
         _headWall.copy(_headWorld).applyMatrix4(toWall);
         headX = _headWall.x;
         headZ = _headWall.z;
+        head.getWorldDirection(_headDirWorld).negate();
+        _headDirWall.copy(_headDirWorld).transformDirection(toWall);
+        const fl = Math.hypot(_headDirWall.x, _headDirWall.z);
+        if (fl > 0.15) {
+          fwdX = _headDirWall.x / fl;
+          fwdZ = _headDirWall.z / fl;
+        }
       }
 
       state.headX = headX;
       state.headZ = headZ;
 
-      const targetX = Math.max(-1.35, Math.min(1.35, headX));
-      const targetZ = Math.max(0.34, Math.min(2.55, headZ));
+      let targetX = headX + fwdX * REST_FORWARD_OFFSET;
+      let targetZ = headZ + fwdZ * REST_FORWARD_OFFSET;
+      let tether = null;
+
+      if (!mockHeadXZ && hands && hands.length > 0) {
+        for (let i = 0; i < hands.length; i++) {
+          const h = hands[i];
+          const side = h.id === 'left' ? 'left' : 'right';
+          if (handTrackers[side]?.heldIdx >= 0) continue;
+          const dir = h.dir;
+          if (!dir || dir.y >= -0.14) continue;
+          const tHit = (wallFloorY - h.y) / dir.y;
+          if (tHit <= 0.10 || tHit >= 5.5) continue;
+
+          const rawX = h.x + dir.x * tHit;
+          const rawZ = h.z + dir.z * tHit;
+          const dx = rawX - headX;
+          const dz = rawZ - headZ;
+          const rawDist = Math.hypot(dx, dz);
+          let taut = 0;
+          if (rawDist > MAX_PIT_LEASH) {
+            const k = MAX_PIT_LEASH / rawDist;
+            targetX = headX + dx * k;
+            targetZ = headZ + dz * k;
+            taut = Math.min(1, (rawDist - MAX_PIT_LEASH) / 0.85);
+          } else {
+            targetX = rawX;
+            targetZ = rawZ;
+          }
+          tether = { x: h.x, y: h.y, z: h.z, taut };
+          break;
+        }
+      }
+      activeTetherHand = tether;
+
+      const pad = Math.max(0.18, state.holeR * 0.6);
+      targetX = Math.max(zoneBounds.x0 + pad, Math.min(zoneBounds.x1 - pad, targetX));
+      targetZ = Math.max(zoneBounds.z0 + pad, Math.min(zoneBounds.z1 - pad, targetZ));
 
       if (!vortexInitialized) {
         state.vortexX = targetX;
         state.vortexZ = targetZ;
         vortexInitialized = true;
       } else {
-        const alpha = 1 - Math.exp(-10.0 * dt);
+        const rate = tether ? 14.0 : 9.5;
+        const alpha = 1 - Math.exp(-rate * dt);
         state.vortexX += (targetX - state.vortexX) * alpha;
         state.vortexZ += (targetZ - state.vortexZ) * alpha;
       }
@@ -749,7 +810,7 @@ export default {
       state.wallFloorY = wallFloorY;
       state.roomWallCount = roomWalls.length;
 
-      updateBodyAnchoredPit(safeDt);
+      updateBodyAnchoredPit(safeDt, currentHands);
 
       // Update spatial audio emitter positions (floor pit + wall monster mouth)
       monster.getMouthTarget(_mouthPos);
@@ -1039,7 +1100,7 @@ export default {
       // Monster opens mouth wide & tracks whenever a toy is held or flying toward the PlayWall!
       const catchReady = toys.getCatchLookTarget(_catchLookPos);
 
-      // Update the recessed 3D stencil floor pit, guide arrow, golden craving beacon & 6-draw-call sill monster!
+      // Update the recessed 3D stencil floor pit, tether, guide arrow, golden craving beacon & sill monster
       monster.update(safeDt, time, {
         vortexX: state.vortexX,
         vortexZ: state.vortexZ,
@@ -1051,6 +1112,7 @@ export default {
         cravingGlance: cravingGlanceTimer > 0,
         catchReady,
         catchLookPos: catchReady ? _catchLookPos : null,
+        tetherHand: activeTetherHand,
       });
     }
 
