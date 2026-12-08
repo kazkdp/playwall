@@ -512,6 +512,13 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Custom on purpose: riding a moving curve, swept slap tests and a beat clock are not SDK grab/poke interactions; Havok is off in this app. Sound uses three PositionalAudio on the SDK AudioListener (AudioSource only plays files).
 - Results: see docs/NEXT.md. Not a headset test.
 
+## 2026-12-08 Beat Flow round 2 (Kas: tunnel + Floor Drop)
+- Kas picked "Build round 2 as pitched": tunnel with depth, Floor Drop -> Launch Pad, no gold rails, 3 new tracks, better graphics. Round 3 ideas (arrows, spirals, pose walls, drum walls, star card) wait for his Quest test.
+- Hit Line 1.3 m from the wall (Kas said ~1.5 m; 1.3 keeps it inside small rooms). Lanes follow the head (where you stand), not feet tracking, which Quest doesn't have. The hop/stomp is read from head vertical speed and is optional: standing in the lane always scores.
+- Things crossing from the tunnel into the room can't use the stencil (they must show in the room too), so `windowClip()` discards fragments behind the glass unless the eye ray to them passes through the wall rectangle. The static tunnel uses the DEPTH-WINDOW stencil recipe.
+- One track per song, rotating on replay, so each round sounds different.
+- Bug found in IWER: the Launch Pad had no lane, a NaN position reached a PositionalAudio and threw inside the renderer, which stopped the frame loop. Pads now carry `lane: 0` and positions default to 0.
+
 ## 2026-12-08 Flumpkin Catch: endless rounds and personalities (Kas's spec)
 - Kas: "the same game repeating". Built Kas's 5-part spec: 3-round cycles (5/7/8 + The Big One), Eager/Dasher/Floater/Big, capped sneak-outs, bead progress (no text), 5 persistent Soot World unlocks.
 - Spec said `baseEyeY`; there is none, so the Floater cap uses the live head height in wall space (head.y + 0.2 m max).

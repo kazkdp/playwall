@@ -4,13 +4,18 @@
 //   immediate pools (refilled every frame): orbs (taiko orbs, rail lead orbs,
 //   hand cuffs), glows (soft halos), rings (pulsing orb rings), chevrons
 //   (the drums' downward cue), floor pools (coloured light under rails and
-//   hands), beams (duck beams and side curtains, glowing jelly bars)
-//   live pools (spawned, then simulated): sparks (drift down to the floor),
-//   confetti, floor shockwave rings.
+//   hands), beams (duck beams and side curtains, glowing jelly bars), floor
+//   tiles and their rising light shafts (Floor Drops)
+//   live pools (spawned, then simulated): sparks (stretched along their
+//   flight into light streaks, then drifting down to the floor), confetti,
+//   floor shockwave rings.
+// Every material is window-clipped (clip.js): behind the glass it only shows
+// through the wall.
 // Additive pools fade by darkening the instance colour (black adds nothing).
+import { GLOW } from './clip.js';
 import {
   InstancedMesh, PlaneGeometry, SphereGeometry, BoxGeometry, MeshBasicMaterial, MeshStandardMaterial,
-  AdditiveBlending, DynamicDrawUsage, Color, DoubleSide,
+  DynamicDrawUsage, Color, DoubleSide,
 } from '@iwsdk/core';
 import { canvasTex, textures, RAINBOW } from '../kit.js';
 
@@ -32,7 +37,7 @@ function writeM(arr, i, ax, ay, az, bx, by, bz, cx, cy, cz, px, py, pz) {
 const C = new Color();
 function rgb(arr, i, hex, k) { C.setHex(hex); arr[i * 3] = C.r * k; arr[i * 3 + 1] = C.g * k; arr[i * 3 + 2] = C.b * k; }
 
-export function createFx({ free, floor }) {
+export function createFx({ free, floor, clip = m => m }) {
   const tex = textures();
   const chevTex = canvasTex(128, 128, g => {
     g.strokeStyle = '#fff'; g.lineCap = 'round'; g.lineJoin = 'round';
@@ -53,16 +58,30 @@ export function createFx({ free, floor }) {
     g.fillStyle = gr; g.fillRect(0, 0, w, h);
     g.fillStyle = 'rgba(255,255,255,.9)'; g.fillRect(0, 0, 4, h); g.fillRect(w - 4, 0, 4, h);
   });
-  const addM = (map, side = DoubleSide) => new MeshBasicMaterial({ map, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false, side });
+  const tileTex = canvasTex(128, 128, g => {
+    g.fillStyle = 'rgba(255,255,255,.22)'; g.beginPath(); g.roundRect(10, 10, 108, 108, 18); g.fill();
+    g.strokeStyle = '#fff'; g.lineWidth = 9; g.beginPath(); g.roundRect(10, 10, 108, 108, 18); g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 3; g.beginPath(); g.roundRect(26, 26, 76, 76, 10); g.stroke();
+  });
+  const shaftTex = canvasTex(64, 128, (g, w, h) => {
+    const gr = g.createLinearGradient(0, h, 0, 0); gr.addColorStop(0, 'rgba(255,255,255,.85)'); gr.addColorStop(0.3, 'rgba(255,255,255,.3)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    const sx = g.createLinearGradient(0, 0, w, 0); sx.addColorStop(0, 'rgba(0,0,0,1)'); sx.addColorStop(0.5, 'rgba(0,0,0,0)'); sx.addColorStop(1, 'rgba(0,0,0,1)');
+    g.globalCompositeOperation = 'destination-out'; g.fillStyle = sx; g.fillRect(0, 0, w, h);
+  });
+  const addM = (map, side = DoubleSide) => clip(new MeshBasicMaterial({ map, transparent: true, ...GLOW, depthWrite: false, toneMapped: false, side }));
   // orbs: lit spheres that also glow in their own colour (emissive x instance colour)
-  const orbMat = new MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.75, roughness: 0.25, metalness: 0.1 });
+  // glassy: a shiny surface and a bright fresnel rim in its own colour
+  const orbMat = new MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.6, roughness: 0.08, metalness: 0.15 });
   orbMat.onBeforeCompile = sh => {
-    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_COLOR\ntotalEmissiveRadiance *= vColor.rgb;\n#endif');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_COLOR\ntotalEmissiveRadiance *= vColor.rgb;\n{ float fr = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.5); totalEmissiveRadiance += vColor.rgb * fr * 1.4 + vec3(fr * 0.25); }\n#endif');
   };
+  clip(orbMat);
   const mats = {
     orb: orbMat, glow: addM(tex.glow), ring: addM(tex.ring), chev: addM(chevTex),
     pool: addM(poolTex), shock: addM(shockTex), spark: addM(tex.star),
-    beam: addM(beamTex), confetti: new MeshBasicMaterial({ side: DoubleSide, toneMapped: false }),
+    beam: addM(beamTex), confetti: clip(new MeshBasicMaterial({ side: DoubleSide, toneMapped: false })),
+    tile: addM(tileTex), shaft: addM(shaftTex),
   };
   const plane = new PlaneGeometry(1, 1), flat = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   const sphere = new SphereGeometry(1, 20, 14), box = new BoxGeometry(1, 1, 1);
@@ -77,6 +96,8 @@ export function createFx({ free, floor }) {
     chevs: imm(plane, mats.chev, 20, 7),
     pools: imm(flat, mats.pool, 24, 3),
     beams: imm(box, mats.beam, 6, 6),
+    tiles: imm(flat, mats.tile, 12, 4),
+    shafts: imm(plane, mats.shaft, 12, 7),
   };
   let eye = { x: 0, y: 0, z: 1 };
   // camera-facing basis for billboards at (x,y,z)
@@ -127,6 +148,19 @@ export function createFx({ free, floor }) {
       writeM(p.m.instanceMatrix.array, p.n, sx * (1 + 0.06 * a), 0.03 * b * sy, 0, 0, sy * (1 - 0.35 * a), 0, 0, 0, sz * (1 + 0.3 * a), x, y + 0.02 * b, z);
       rgb(p.m.instanceColor.array, p.n, hex, k); p.n++;
     },
+    // a glowing floor tile (w across, d deep) on the floor at (x, z)
+    tile(x, z, w, d, hex, k = 1) {
+      const p = P.tiles; if (p.n >= p.cap) return;
+      writeM(p.m.instanceMatrix.array, p.n, w, 0, 0, 0, 1, 0, 0, 0, d, x, floor() + 0.008, z);
+      rgb(p.m.instanceColor.array, p.n, hex, k); p.n++;
+    },
+    // a soft shaft of light rising h metres from the floor at (x, z), turned to face the eye
+    shaft(x, z, w, h, hex, k = 0.6) {
+      const p = P.shafts; if (p.n >= p.cap) return;
+      let fx = eye.x - x, fz = eye.z - z; const l = Math.hypot(fx, fz) || 1; fx /= l; fz /= l;
+      writeM(p.m.instanceMatrix.array, p.n, fz * w, 0, -fx * w, 0, h, 0, fx, 0, fz, x, floor() + h / 2, z);
+      rgb(p.m.instanceColor.array, p.n, hex, k); p.n++;
+    },
     // sparks: n at (x,y,z) with spread speed sp, size s, life, drifting down to the floor
     sparks(x, y, z, hex, n, sp = 0.5, s = 0.02, life = 1, up = 0.2) {
       C.setHex(hex);
@@ -172,7 +206,14 @@ export function createFx({ free, floor }) {
         if (K.p[o + 1] < fy + 0.005) { K.p[o + 1] = fy + 0.005; K.v[o + 1] = 0; }
         const u = K.age[i] / K.life[i], f = u < 0.1 ? u / 0.1 : 1 - (u - 0.1) / 0.9, s = K.s[i] * (0.5 + f * 0.5);
         face(K.p[o], K.p[o + 1], K.p[o + 2]);
-        writeM(km, n, B.rx * s, B.ry * s, B.rz * s, B.ux * s, B.uy * s, B.uz * s, B.fx, B.fy, B.fz, K.p[o], K.p[o + 1], K.p[o + 2]);
+        // fast sparks stretch into streaks along their flight (across the view)
+        const vx = K.v[o], vy = K.v[o + 1], vz = K.v[o + 2], vd = vx * B.fx + vy * B.fy + vz * B.fz;
+        let ax = vx - B.fx * vd, ay = vy - B.fy * vd, az = vz - B.fz * vd; const al = Math.hypot(ax, ay, az);
+        if (al > 0.25) {
+          ax /= al; ay /= al; az /= al;
+          const len = s * Math.min(8, 1 + al * 2.2), bx = B.fy * az - B.fz * ay, by = B.fz * ax - B.fx * az, bz = B.fx * ay - B.fy * ax;
+          writeM(km, n, bx * s * 0.6, by * s * 0.6, bz * s * 0.6, ax * len, ay * len, az * len, B.fx, B.fy, B.fz, K.p[o], K.p[o + 1], K.p[o + 2]);
+        } else writeM(km, n, B.rx * s, B.ry * s, B.rz * s, B.ux * s, B.uy * s, B.uz * s, B.fx, B.fy, B.fz, K.p[o], K.p[o + 1], K.p[o + 2]);
         kc[n * 3] = K.c[o] * f; kc[n * 3 + 1] = K.c[o + 1] * f; kc[n * 3 + 2] = K.c[o + 2] * f; n++;
       }
       sparks.count = n; sparks.instanceMatrix.needsUpdate = true; sparks.instanceColor.needsUpdate = true;
@@ -226,7 +267,7 @@ export function createFx({ free, floor }) {
       sparks.dispose(); confetti.dispose(); shocks.dispose();
       for (const g of geos) g.dispose();
       for (const k in mats) mats[k].dispose();
-      chevTex.dispose(); poolTex.dispose(); shockTex.dispose(); beamTex.dispose();
+      chevTex.dispose(); poolTex.dispose(); shockTex.dispose(); beamTex.dispose(); tileTex.dispose(); shaftTex.dispose();
     },
   };
 }

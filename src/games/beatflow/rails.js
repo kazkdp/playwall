@@ -5,13 +5,17 @@
 // the game writes the slots in use straight into the position and colour
 // arrays (attr.array, needsUpdate) and collapses the unused ones. No
 // TubeGeometry, no allocation while playing.
-import { BufferGeometry, BufferAttribute, DynamicDrawUsage, MeshBasicMaterial, Mesh, AdditiveBlending, DoubleSide, Color, Vector3 } from '@iwsdk/core';
+// Round 2: rails snake out of the tunnel (fading in from the dark), and a
+// bright band of light sits on every beat of a rail, so the beat flows
+// towards you along it. Window-clipped behind the glass (clip.js).
+import { GLOW } from './clip.js';
+import { BufferGeometry, BufferAttribute, DynamicDrawUsage, MeshBasicMaterial, Mesh, DoubleSide, Color, Vector3 } from '@iwsdk/core';
 
 export const SLOTS = 8, SAMPLES = 40;
 const SIDES = 6, PER = SIDES + 3;         // tube ring + halo (edge, centre, edge)
 const CORE_R = 0.011, HALO_W = 0.05;
 
-export function createRails(parent) {
+export function createRails(parent, clip = m => m) {
   const V = SLOTS * SAMPLES * PER;
   const pos = new Float32Array(V * 3), col = new Float32Array(V * 3), idx = [];
   for (let s = 0; s < SLOTS; s++) for (let i = 0; i < SAMPLES - 1; i++) {
@@ -23,7 +27,7 @@ export function createRails(parent) {
   const geo = new BufferGeometry();
   const pa = new BufferAttribute(pos, 3).setUsage(DynamicDrawUsage), ca = new BufferAttribute(col, 3).setUsage(DynamicDrawUsage);
   geo.setAttribute('position', pa); geo.setAttribute('color', ca); geo.setIndex(idx);
-  const mat = new MeshBasicMaterial({ vertexColors: true, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false });
+  const mat = clip(new MeshBasicMaterial({ vertexColors: true, transparent: true, ...GLOW, depthWrite: false, side: DoubleSide, toneMapped: false }));
   const mesh = new Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = 6; parent.add(mesh);
   const used = new Uint8Array(SLOTS), was = new Uint8Array(SLOTS);
   const c = new Color(), T = new Vector3(), D = new Vector3(), N1 = new Vector3(), N2 = new Vector3();
@@ -34,8 +38,9 @@ export function createRails(parent) {
     mesh,
     begin() { was.set(used); used.fill(0); },
     // pts: Float32Array of n points (x,y,z), front (nearest the player) first;
-    // hex: colour; glow: 0..1 extra (ridden); fade: 0..1 overall; eye: Vector3
-    write(slot, pts, n, hex, glow, fade, eye) {
+    // hex: colour; glow: 0..1 extra (ridden); fade: 0..1 overall; eye: Vector3;
+    // beats: Float32Array, each point's song beat (for the beat bands); far: launch depth
+    write(slot, pts, n, hex, glow, fade, eye, beats = null, far = -7) {
       used[slot] = 1;
       c.setHex(hex);
       const base = (slot * SAMPLES) * PER;
@@ -50,7 +55,9 @@ export function createRails(parent) {
         N2.crossVectors(T, N1).normalize();
         const along = j / Math.max(1, n - 1);                     // 0 at the front, 1 at the wall end
         const r = CORE_R * (1 + glow * 0.5) * (i >= n ? 0 : 1);
-        const br = (1.0 - 0.45 * along) * fade * (1 + glow * 0.6);
+        const fb = beats ? beats[j] - Math.floor(beats[j]) : 0.5, band = beats ? Math.max(0, Math.cos(fb * 6.2832)) ** 16 : 0;
+        const depthK = Math.min(1, Math.max(0.12, (pz - far) / 3));
+        const br = ((1.0 - 0.35 * along) * (1 + band * 1.3)) * fade * depthK * (1 + glow * 0.6);
         let o = (base + i * PER) * 3;
         for (let k = 0; k < SIDES; k++, o += 3) {
           pos[o] = px + (N1.x * cosK[k] + N2.x * sinK[k]) * r;

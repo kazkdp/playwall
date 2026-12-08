@@ -26,27 +26,40 @@
 // AudioListener. Custom on purpose: riding a moving curve, swept slap tests
 // and a beat clock aren't SDK interactions (grab/poke are for static
 // targets), and Havok is off in this app.
+// Round 2 (Kas, 2026-12-08 evening): the wall opens into a glowing tunnel
+// 10 m deep (tunnel.js, seen only through the wall, clip.js), everything
+// launches from a ring at its far end so you see it coming, and the tunnel
+// floor runs on into the room as a runway to a Hit Line 1.3 m from the wall.
+// Twice a song a Floor Drop takes over: the top goes quiet and red (left) and
+// green (right) tiles slide out of the tunnel along the floor to the Hit Line;
+// be in the tile's lane when it arrives (thump), stomp or hop for a Super
+// Stomp (a shockwave races back down the tunnel); the gold Launch Pad at the
+// end shoots a fountain of sparks up and the chorus fires back in. Rails are
+// cyan (left) or magenta (right) only. Three tracks (audio.js), one a round.
 // Performance: about 20 draw calls and under ~16k triangles at the busiest;
 // no transmission, no DepthOccludable, no physics, no post-processing; all
 // pools and scratch objects are made here, nothing is allocated per frame.
 import { Group, Mesh, SphereGeometry, MeshStandardMaterial, Vector3, Quaternion, Matrix4 } from '@iwsdk/core';
 import { RAINBOW } from '../kit.js';
 import {
-  BEAT, CAPTURE, DRUM_DROP, CLAP_DROP, DUCK_DROP, DRUM_R, CLAP_R, SPAWN_Z, POINTS,
-  laneX, railY, railAt, hitZ, glideSpeed, depthAt, emerge, railTau, createCalib, stepCalib,
+  BEAT, CAPTURE, DRUM_DROP, CLAP_DROP, DUCK_DROP, DRUM_R, CLAP_R, SPAWN_Z, POINTS, V_NEAR, HIT_LINE, LANE, STOMP_V,
+  laneX, railY, railAt, hitZ, glideFor, depthAt, aheadFor, emerge, railTau, createCalib, stepCalib, inLane, setBpm,
   flowLevel, multFor, missStreak, clapHit, duckCleared, curtainCleared, readHigh, saveHigh,
 } from './logic.js';
 import { buildSong } from './patterns.js';
-import { createBeatAudio } from './audio.js';
+import { createBeatAudio, TRACKS } from './audio.js';
 import { createRibbon } from './ribbons.js';
 import { createRails, SAMPLES, SLOTS } from './rails.js';
 import { createFx } from './fx.js';
-import { stageBackdrop, createEqualizer, createHud } from './stage.js';
+import { createEqualizer, createHud } from './stage.js';
+import { createWindow } from './clip.js';
+import { createTunnel, RED, GREEN } from './tunnel.js';
 
 const CYAN = 0x00f0ff, MAGENTA = 0xff2bd6, GOLD = 0xffc830;
 const HAND_HEX = { left: CYAN, right: MAGENTA };
 const RAIL_HEX = { L: CYAN, R: MAGENTA, G: GOLD };
 const SIDES = ['left', 'right'];
+const FLOW_HEX = [0x8a7bff, 0x00c8ff, 0xff2bd6, 0xffc830, 0xffffff];
 const storage = () => { try { return window.localStorage; } catch { return null; } };
 
 export default {
@@ -81,24 +94,33 @@ export default {
     const calib = createCalib();
 
     // ---- wall ----
-    group.add(stageBackdrop(PW, PH));
-    const eq = createEqualizer(group, PW, PH);
     const hud = createHud(PW, PH); group.add(hud.mesh);
+    // the window onto the tunnel, the tunnel and runway, the launch ring at its far end
+    const win = createWindow(PW, PH); free.add(win.mask);
+    const tunnel = createTunnel(free, win, PW);
+    const eqGroup = new Group(); eqGroup.position.z = tunnel.launchZ; free.add(eqGroup);
+    const eq = createEqualizer(eqGroup, 0.8, win.inWorld);
 
     // ---- room ----
-    const rails = createRails(free);
+    const clip = m => win.windowClip(m);
+    const rails = createRails(free, clip);
     const ribbons = { left: createRibbon(free, CYAN), right: createRibbon(free, MAGENTA) };
-    const fx = createFx({ free, floor: () => floorY });
+    const fx = createFx({ free, floor: () => floorY, clip });
     const audio = createBeatAudio({ parent: free, listener });
     const clapGeo = new SphereGeometry(1, 36, 24);
-    const clapMat = new MeshStandardMaterial({ color: 0xffc830, emissive: 0xff9a00, emissiveIntensity: 0.7, roughness: 0.2, metalness: 0.55 });
+    const clapMat = clip(new MeshStandardMaterial({ color: 0xffc830, emissive: 0xff9a00, emissiveIntensity: 0.7, roughness: 0.15, metalness: 0.55 }));
     const clapMesh = new Mesh(clapGeo, clapMat); clapMesh.visible = false; free.add(clapMesh);
 
     // ---- state ----
     const state = {
       phase: 'play', score: 0, streak: 0, best: readHigh(storage()), flow: 0, newBest: false, progress: 0,
       section: 'idle', hits: 0, misses: 0, rideBeats: 0, ducks: 0, jelly: 0, claps: 0, overT: 0,
+      tiles: 0, stomps: 0, launches: 0, track: TRACKS[0].name,
     };
+    let trackIdx = 0, floorK = 0, riserAt = -1;
+    // head bounce for Super Stomps: vertical speed (m/s), and its recent peak
+    let headVy = 0, stompPeak = 0;
+    const lastHead = new Vector3(); let headSeen = false;
     let musicT = 0, beatNow = 0, prevBeat = 0, time = 0, disposed = false;
     let song = buildSong(0), songStart = 0, first = 0, secIdx = -1;
     const slotUsed = new Uint8Array(SLOTS);
@@ -157,14 +179,14 @@ export default {
     }
 
     // ---- scratch (nothing below allocates per frame) ----
-    const pts = new Float32Array(SAMPLES * 3), _rp = { x: 0, y: 0 }, _p = v3();
+    const pts = new Float32Array(SAMPLES * 3), railBeats = new Float32Array(SAMPLES), _rp = { x: 0, y: 0 }, _p = v3();
     // a rail's point at absolute beat b: writes x,y,z into out
     function railPoint(ev, b, out) {
       railAt(ev.pts, b - ev.origin, _rp);
       const x = laneX(eye.x, _rp.x), y = railY(eye.y, _rp.y);
-      return out.set(x, y, depthAt(hitZ(eye, x, y), b - beatNow, speed));
+      return out.set(x, y, depthAt(hitZ(eye, x, y), b - beatNow, gk));
     }
-    let speed = 0.34;
+    let gk = 0.3;   // the glide (logic.js glideFor): fast out of the tunnel, slow at the player
 
     // ---- the four toys ----
     function updateRail(ev, dB) {
@@ -178,16 +200,16 @@ export default {
         ev.done = true; return;
       }
       // the visible stretch: from now (or its start) to where it leaves the wall
-      const ahead = (hitZ(eye, eye.x, eye.y - 0.2) - SPAWN_Z) / (BEAT * speed);
+      const ahead = aheadFor(hitZ(eye, eye.x, eye.y - 0.2), SPAWN_Z + 0.02, gk);
       const b0 = Math.max(ev.t0, beatNow - 0.1), b1 = Math.min(ev.t1, beatNow + ahead);
       if (b1 <= b0 + 0.02) return;
       if (ev.slot < 0) { const s = slotUsed.indexOf(0); if (s < 0) return; slotUsed[s] = 1; ev.slot = s; }
       for (let j = 0; j < SAMPLES; j++) {
         railPoint(ev, b0 + (b1 - b0) * j / (SAMPLES - 1), _p);
-        pts[j * 3] = _p.x; pts[j * 3 + 1] = _p.y; pts[j * 3 + 2] = _p.z;
+        pts[j * 3] = _p.x; pts[j * 3 + 1] = _p.y; pts[j * 3 + 2] = _p.z; railBeats[j] = b0 + (b1 - b0) * j / (SAMPLES - 1);
       }
       const front = emerge(pts[2]);
-      rails.write(ev.slot, pts, SAMPLES, hex, ev.glow, Math.min(1, 0.25 + front), live);
+      rails.write(ev.slot, pts, SAMPLES, hex, ev.glow, Math.min(1, 0.25 + front), live, railBeats, SPAWN_Z);
       // the lead orb at the front
       const pulse = 1 + 0.12 * Math.max(0, 1 - ((beatNow % 1) + 1) % 1 * 4);
       fx.orb(pts[0], pts[1], pts[2], 0.034 * front * pulse * (1 + ev.glow * 0.3), hex, 1);
@@ -202,7 +224,7 @@ export default {
         if (!h.seen || (ev.hand === 'L' && side !== 'left') || (ev.hand === 'R' && side !== 'right')) continue;
         if (h.riding && h.riding !== ev) continue;
         railPoint(ev, Math.min(ev.t1, Math.max(ev.t0, beatNow)), _p);
-        const tau = railTau(hitZ(eye, _p.x, _p.y), h.p.z, speed);
+        const tau = railTau(hitZ(eye, _p.x, _p.y), h.p.z, gk);
         const bc = Math.min(ev.t1, Math.max(ev.t0, beatNow + tau));
         railPoint(ev, bc, _p);
         const cap = CAPTURE + (h.riding === ev ? 0.06 : 0);
@@ -229,7 +251,7 @@ export default {
       const x = laneX(eye.x, ev.nx), y = eye.y - DRUM_DROP, hz = hitZ(eye, x, y);
       const late = beatNow - ev.t;
       // past its beat it drifts on a little, but never into the personal bubble
-      const z = late <= 0 ? depthAt(hz, -late, speed) : Math.min(hz + late * BEAT * speed * 0.6, eye.z - 0.36);
+      const z = late <= 0 ? depthAt(hz, -late, gk) : Math.min(hz + late * BEAT * V_NEAR * 0.6, eye.z - 0.36);
       return out.set(x, y, z);
     }
     function updateDrum(ev) {
@@ -300,7 +322,7 @@ export default {
       clapPos(_p);
       const ahead = ev.t - beatNow;
       // it glides straight down the middle and waits a moment at the climax
-      if (ahead > 0) _p.z = depthAt(_p.z, ahead, speed);
+      if (ahead > 0) _p.z = depthAt(_p.z, ahead, gk);
       if (ev.hit >= 0) {
         const u = (musicT - ev.hit) / 0.3;
         if (u >= 1) { ev.done = true; return; }
@@ -326,7 +348,7 @@ export default {
     // duck beams and side curtains: glowing jelly bars that glide out and pass the player
     function updateBeam(ev, dB) {
       const duck = ev.kind === 'duck';
-      const z = depthAt(eye.z, ev.t - beatNow, speed);   // past its beat it carries on behind the player
+      const z = depthAt(eye.z, ev.t - beatNow, gk);   // past its beat it carries on behind the player
       const e = emerge(z);
       const late = beatNow - ev.t;
       if (late > 0.9) { ev.done = true; return; }
@@ -369,8 +391,72 @@ export default {
       fx.floorPool(x, z, duck ? 0.9 : 0.6, hex, 0.18 * k);
     }
 
+    // ---- Floor Drop tiles: slide out of the tunnel along the floor to the Hit Line ----
+    function tilePos(ev, out) {
+      const x = eye.x + (ev.lane ?? 0) * LANE, late = beatNow - ev.t;
+      return out.set(x, floorY, late <= 0 ? depthAt(HIT_LINE, -late, gk) : HIT_LINE + late * BEAT * V_NEAR);
+    }
+    function updateTile(ev) {
+      const pad = ev.kind === 'pad', hex = pad ? GOLD : ev.lane < 0 ? RED : GREEN;
+      tilePos(ev, _p);
+      const late = beatNow - ev.t, w = pad ? 1.05 : 0.46, d = pad ? 0.5 : 0.4;
+      if (ev.hit >= 0) {
+        // landed: a flash that grows and fades
+        const u = (musicT - ev.hit) / 0.45;
+        if (u >= 1) { ev.done = true; return; }
+        fx.tile(ev.hx, ev.hz, w * (1 + u * 0.6), d * (1 + u * 0.6), 0xffffff, 1.4 * (1 - u));
+        fx.shaft(ev.hx, ev.hz, w * (1 + u), (pad ? 2.4 : 1.4) * (1 + u), hex, 0.8 * (1 - u));
+        return;
+      }
+      if (late >= 0 && !ev.resolved) {
+        ev.resolved = true;
+        if (inLane(live.x, eye.x, pad ? 0 : ev.lane)) {
+          const sup = stompPeak > STOMP_V;
+          ev.hit = musicT; ev.hx = _p.x; ev.hz = _p.z;
+          state.hits++; addStreak(1);
+          _p.y = floorY + 0.05;
+          if (pad) {
+            state.launches++; score(POINTS.pad);
+            audio.launch(_p); eq.flashGold();
+            // the fountain: sparks straight up past eye level, confetti on top
+            fx.sparks(_p.x, floorY + 0.05, _p.z, GOLD, 70, 0.5, 0.03, 1.8, 3.2);
+            fx.sparks(_p.x, floorY + 0.05, _p.z, 0xffffff, 30, 0.4, 0.024, 1.4, 2.6);
+            fx.confetti(_p.x, eye.y + 0.2, _p.z - 0.2, 90, 0.9);
+            for (let i = 0; i < 4; i++) fx.shock(_p.x, _p.z, RAINBOW[i * 2 % RAINBOW.length], 1.2 + i * 0.4, 1.1, i * 0.08);
+            tunnel.wave(GOLD);
+          } else {
+            state.tiles++; score(POINTS.tile + (sup ? POINTS.stomp : 0));
+            audio.thump(_p, 1);
+            fx.shock(_p.x, _p.z, hex, 1.0, 0.8);
+            fx.sparks(_p.x, floorY + 0.05, _p.z, hex, 18, 0.6, 0.022, 1.0, 0.9);
+          }
+          if (sup) {
+            // Super Stomp: a huge ring and a wave racing back into the tunnel
+            state.stomps++; audio.stomp(_p); tunnel.wave(hex);
+            fx.shock(_p.x, _p.z, 0xffffff, 2.4, 1.2); fx.shock(_p.x, _p.z, hex, 3.2, 1.5, 0.08);
+            fx.sparks(_p.x, floorY + 0.05, _p.z, hex, 30, 1.4, 0.026, 1.2, 0.6);
+          }
+          for (const side of SIDES) H[side].buzz?.(0.6, 50);
+          return;
+        }
+        if (state.phase === 'play' && !pad) miss();
+      }
+      if (late > 1.5) { ev.done = true; return; }
+      const e = emerge(_p.z), fade = late > 0 ? Math.max(0, 1 - late / 1.5) * 0.5 : 1;
+      if (e <= 0.01) return;
+      const ph = ((beatNow % 1) + 1) % 1, pulse = 1 + 0.25 * Math.max(0, 1 - ph * 4);
+      const near = Math.max(0, Math.min(1, 1 - (ev.t - beatNow) / 2));
+      fx.tile(_p.x, _p.z, w * e, d * e, hex, (0.6 + 0.4 * near) * pulse * fade);
+      fx.shaft(_p.x, _p.z, w * 0.9 * e, (pad ? 1.7 : 1.1) * e, hex, (0.25 + 0.35 * near) * fade);
+      fx.floorPool(_p.x, _p.z, w * 1.6, hex, 0.25 * fade);
+    }
+
     // ---- round flow ----
     function startSong(atBeat) {
+      // each round plays the next track; the beat clock restarts with its tempo
+      const tr = TRACKS[trackIdx % TRACKS.length];
+      setBpm(tr.bpm); audio.setTrack(trackIdx); audio.restart(); state.track = tr.name;
+      musicT = 0; beatNow = 0; prevBeat = 0; atBeat = 0; riserAt = -1;
       song = buildSong(atBeat);
       for (const ev of song.events) { ev.slot = -1; ev.rideAcc = 0; ev.glow = 0; ev.hit = -1; ev.touchL = -9; ev.touchR = -9; ev.low = 9; ev.lean = 9; ev.resolved = false; ev.wob = 0; }
       songStart = atBeat; first = 0; secIdx = -1; state.section = 'idle'; audio.setSection('idle');
@@ -400,7 +486,7 @@ export default {
       fx.ring(again.pos.x, again.pos.y, again.pos.z, CLAP_R * (2.6 + 0.4 * Math.sin(time * 4)), GOLD, 0.7);
       if (e >= 1 && clapTest(again, again.pos)) {
         clapMesh.visible = false; again.on = false; detonate(again.pos);
-        startSong(Math.ceil(beatNow / 4) * 4);
+        trackIdx++; startSong(0);
       }
     }
 
@@ -414,7 +500,7 @@ export default {
       let freezeX = false, hold = false;
       for (let i = first; i < song.events.length; i++) {
         const ev = song.events[i]; if (ev.t > beatNow + 6) break;
-        if (ev.done || (ev.kind !== 'duck' && ev.kind !== 'curtain')) continue;
+        if (ev.done || (ev.kind !== 'duck' && ev.kind !== 'curtain' && ev.kind !== 'tile' && ev.kind !== 'pad')) continue;
         if (ev.t > beatNow - 1.5) { freezeX = true; if (ev.kind === 'duck' && ev.t < beatNow + 3) hold = true; }
       }
       stepCalib(calib, dt, live, { freezeX, hold, min: floorY + 0.75, max: floorY + 2.0 });
@@ -425,14 +511,23 @@ export default {
       prevBeat = beatNow; beatNow = musicT / BEAT;
       const dB = Math.max(0, Math.min(0.2, beatNow - prevBeat));
       audio.pump(musicT);
-      speed = glideSpeed(eye);
+      gk = glideFor(eye.z - 0.5);
+      // head bounce (Super Stomp): vertical speed and a peak that fades over ~0.35 s
+      if (headSeen && dt > 0) headVy += ((live.y - lastHead.y) / dt - headVy) * Math.min(1, dt * 20);
+      lastHead.copy(live); headSeen = true;
+      stompPeak = Math.max(Math.abs(headVy), stompPeak * Math.exp(-dt / 0.35));
 
       // song sections
       if (state.phase === 'play') {
         while (secIdx + 1 < song.sections.length && beatNow >= song.sections[secIdx + 1].beat) {
           secIdx++; state.section = song.sections[secIdx].name; audio.setSection(state.section);
-          if (state.section === 'drop' || state.section === 'peak') { eq.flashGold(); fx.shock(eye.x, eye.z - 0.3, GOLD, 2.2, 1.4); }
+          if (state.section === 'drop' || state.section === 'peak' || state.section === 'floor') {
+            audio.drop(); eq.flashGold(); fx.shock(eye.x, Math.min(HIT_LINE, eye.z - 0.3), state.section === 'floor' ? 0xffffff : GOLD, 2.2, 1.4);
+          }
         }
+        // a riser in the bar before the Drop, the Peak and each Floor Drop
+        const nx = song.sections[secIdx + 1];
+        if (nx && (nx.name === 'drop' || nx.name === 'peak' || nx.name === 'floor') && beatNow >= nx.beat - 4 && riserAt !== nx.beat) { riserAt = nx.beat; audio.riser(4); }
         state.progress = Math.max(0, Math.min(1, (beatNow - songStart) / (song.end - songStart)));
         if (beatNow >= song.end + 1) endSong();
       } else {
@@ -460,6 +555,7 @@ export default {
         if (ev.kind === 'rail') updateRail(ev, dB);
         else if (ev.kind === 'drum') updateDrum(ev);
         else if (ev.kind === 'clap') updateClap(ev);
+        else if (ev.kind === 'tile' || ev.kind === 'pad') updateTile(ev);
         else updateBeam(ev, dB);
       }
       if (again.on) updateAgain(dt);
@@ -489,9 +585,16 @@ export default {
       // ---- wall and effects ----
       rails.end(); fx.update(dt); fx.end();
       const kick = Math.max(0, 1 - (((beatNow % 1) + 1) % 1) * 2.5);   // the beat clock follows the audio clock
-      const ringY = Math.max(-PH / 2 + 0.12, Math.min(PH / 2 - 0.12, eye.y - 0.22));
-      const ringX = Math.max(-PW / 2 + 0.12, Math.min(PW / 2 - 0.12, eye.x));
+      const ringX = eye.x, ringY = eye.y - 0.22;
       eq.update(dt, ringX, ringY, kick, (H.left.riding || H.right.riding) ? 1 : 0.15, state.flow, time);
+      // the tunnel: lights in the flow colour, lanes lit up during Floor Drops
+      let toFloor = 0;
+      const nx = song.sections[secIdx + 1];
+      if (state.phase === 'play' && (state.section === 'floor' || (nx?.name === 'floor' && beatNow > nx.beat - 6))) toFloor = 1;
+      floorK += (toFloor - floorK) * Math.min(1, dt * 2);
+      const flowHex = state.flow >= 4 ? RAINBOW[Math.floor(beatNow) % RAINBOW.length] : FLOW_HEX[state.flow];
+      tunnel.update(dt, floorY, beatNow, kick, eye.x, floorK, flowHex, ringX, ringY);
+      free.updateWorldMatrix(true, false); win.update(live, free.matrixWorld);
       hud.draw(state);
     }
 
@@ -500,6 +603,7 @@ export default {
       disposed = true;
       audio.dispose();
       rails.dispose(); ribbons.left.dispose(); ribbons.right.dispose(); fx.dispose(); eq.dispose(); hud.dispose();
+      tunnel.dispose(); win.dispose(); eqGroup.removeFromParent();
       clapMesh.removeFromParent(); clapGeo.dispose(); clapMat.dispose();
       free.removeFromParent();
       if (freeEntity) { try { freeEntity.dispose({ disposeResources: false }); } catch { /* gone */ } }
@@ -520,6 +624,9 @@ export default {
       railPoint(id, b = beatNow) { const ev = song.events.find(e => e.id === id); return ev ? railPoint(ev, b, new Vector3()) : null; },
       drumPoint(id) { const ev = song.events.find(e => e.id === id); return ev ? drumPos(ev, new Vector3()) : null; },
       clapPoint() { return clapPos(new Vector3()); },
+      tilePoint(id) { const ev = song.events.find(e => e.id === id); return ev ? tilePos(ev, new Vector3()) : null; },
+      get floorK() { return floorK; },
+      get track() { return audio.track?.name ?? null; },
       endSong() { songStart = Math.min(songStart, beatNow - 1); song.end = beatNow - 1; },
       againOn: () => again.on,
       counts: () => ({ rails: slotUsed.reduce((a, b) => a + b, 0), ...fx.counts() }),

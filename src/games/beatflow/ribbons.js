@@ -1,7 +1,7 @@
 // Beat Flow's silk-light hand ribbons, grown from Fruit Slice's katana
 // ribbons (src/games/slice/fx.js createRibbon: a camera-facing strip whose
 // points shift down a fixed history each frame). Here each ribbon is longer
-// (56 points), three vertices wide (a hot centre line with soft silk edges),
+// (56 points), five vertices wide (a hot centre line, silk body, a soft halo),
 // never fully thin even when the hand is slow, flutters along its length,
 // and sinks gently like silk when the hand stops. Flow escalation: the streak
 // level (0-4) widens and brightens it, and from level 3 it turns iridescent
@@ -9,22 +9,26 @@
 // rail (it snaps to the rail and takes its colour).
 // One mesh, one draw call per hand. All buffers are allocated once here and
 // written in place every frame (attr.array + needsUpdate), nothing per frame.
-import { BufferGeometry, BufferAttribute, DynamicDrawUsage, MeshBasicMaterial, Mesh, AdditiveBlending, DoubleSide, Color, Vector3 } from '@iwsdk/core';
+import { GLOW } from './clip.js';
+import { BufferGeometry, BufferAttribute, DynamicDrawUsage, MeshBasicMaterial, Mesh, DoubleSide, Color, Vector3 } from '@iwsdk/core';
 import { hue } from './logic.js';
 
 const N = 56;
 const SINK = 0.045;   // m/s the trail sinks when the hand rests (silk falling)
+// across the ribbon: outer halo, silk, centre, silk, outer halo (offset x width, brightness)
+const OFF = [1.9, 0.75, 0, -0.75, -1.9], LIGHT = [0, 0.4, 1, 0.4, 0];
 
+const W = 5;
 export function createRibbon(parent, hex) {
-  const pos = new Float32Array(N * 3 * 3), col = new Float32Array(N * 3 * 3), idx = [];
+  const pos = new Float32Array(N * W * 3), col = new Float32Array(N * W * 3), idx = [];
   for (let i = 0; i < N - 1; i++) {
-    const a = i * 3, b = a + 3;
-    idx.push(a, a + 1, b, a + 1, b + 1, b, a + 1, a + 2, b + 1, a + 2, b + 2, b + 1);
+    const a = i * W, b = a + W;
+    for (let k = 0; k < W - 1; k++) idx.push(a + k, a + k + 1, b + k, a + k + 1, b + k + 1, b + k);
   }
   const geo = new BufferGeometry();
   const pa = new BufferAttribute(pos, 3).setUsage(DynamicDrawUsage), ca = new BufferAttribute(col, 3).setUsage(DynamicDrawUsage);
   geo.setAttribute('position', pa); geo.setAttribute('color', ca); geo.setIndex(idx);
-  const mat = new MeshBasicMaterial({ vertexColors: true, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false });
+  const mat = new MeshBasicMaterial({ vertexColors: true, transparent: true, ...GLOW, depthWrite: false, side: DoubleSide, toneMapped: false });
   const mesh = new Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = 8; mesh.visible = false; parent.add(mesh);
   const hx = new Float32Array(N), hy = new Float32Array(N), hz = new Float32Array(N), hs = new Float32Array(N), hf = new Float32Array(N);
   const base = new Color(hex), fuseC = new Color();
@@ -56,17 +60,19 @@ export function createRibbon(parent, hex) {
         const taper = 1 - i / (N - 1), k = Math.min(1, Math.max(0, (hs[i] - 0.1) / 1.6));
         const flutter = 1 + 0.25 * Math.sin(time * 7 - i * 0.45) * taper;
         const width = (0.012 + 0.05 * k + 0.02 * hf[i]) * (0.25 + 0.75 * taper) * wide * flutter;
-        const o = i * 9;
-        pos[o] = hx[i] + w.x * width; pos[o + 1] = hy[i] + w.y * width; pos[o + 2] = hz[i] + w.z * width;
-        pos[o + 3] = hx[i]; pos[o + 4] = hy[i]; pos[o + 5] = hz[i];
-        pos[o + 6] = hx[i] - w.x * width; pos[o + 7] = hy[i] - w.y * width; pos[o + 8] = hz[i] - w.z * width;
+        const o = i * W * 3;
+        for (let k = 0; k < W; k++) {
+          const f = OFF[k] * width, q = o + k * 3;
+          pos[q] = hx[i] + w.x * f; pos[q + 1] = hy[i] + w.y * f; pos[q + 2] = hz[i] + w.z * f;
+        }
         let r = base.r, g = base.g, bl = base.b;
         if (rainbow) { hue(time * 0.22 + i * 0.02 + (hex & 1) * 0.5, 1, 0.55, rgb); r = rgb[0]; g = rgb[1]; bl = rgb[2]; }
         if (hf[i] > 0) { const f = hf[i]; r += (fuseC.r - r) * f; g += (fuseC.g - g) * f; bl += (fuseC.b - bl) * f; }
         const br = (0.28 + 0.8 * k + 0.4 * hf[i]) * taper * bright, hot = (0.35 + flow * 0.12 + 0.3 * hf[i]) * (0.3 + k) * taper ** 5;
-        const edge = br * 0.22;
-        col[o] = col[o + 6] = r * edge; col[o + 1] = col[o + 7] = g * edge; col[o + 2] = col[o + 8] = bl * edge;
-        col[o + 3] = r * br + hot; col[o + 4] = g * br + hot; col[o + 5] = bl * br + hot;
+        for (let k = 0; k < W; k++) {
+          const q = o + k * 3, lk = LIGHT[k] * br, hk = k === 2 ? hot : 0;
+          col[q] = r * lk + hk; col[q + 1] = g * lk + hk; col[q + 2] = bl * lk + hk;
+        }
       }
       pa.needsUpdate = true; ca.needsUpdate = true;
       mesh.visible = true;
