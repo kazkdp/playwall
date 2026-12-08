@@ -4,35 +4,57 @@
 // (collapsing stacked towers, car roundabouts, penguin parades, banquet rings) that strictly avoid
 // real Quest-detected living-room furniture footprints.
 
-export const ZONE_W = 2.30;      // walkable width in front of the PlayWall (m)
-export const ZONE_D = 1.90;      // walkable depth out from the wall (m)
-export const ZONE_Z_MIN = 0.44;  // closest floor spawn distance from PlayWall (m)
-export const ZONE_Z_MAX = ZONE_Z_MIN + ZONE_D; // 2.34 m
-export const ZONE_X_HALF = ZONE_W * 0.5;       // 1.15 m
+export const ZONE_W = 3.70;      // fallback walkable width in front of the PlayWall (m)
+export const ZONE_D = 2.75;      // fallback walkable depth out from the wall (m)
+export const ZONE_Z_MIN = 0.42;  // closest floor spawn distance from PlayWall (m)
+export const ZONE_Z_MAX = ZONE_Z_MIN + ZONE_D; // 3.17 m
+export const ZONE_X_HALF = ZONE_W * 0.5;       // 1.85 m
+
+export const DEFAULT_ZONE = {
+  x0: -ZONE_X_HALF,
+  x1: ZONE_X_HALF,
+  z0: ZONE_Z_MIN,
+  z1: ZONE_Z_MAX,
+  mode: 'front',
+  wallHalfW: 0.60,
+};
+
+export function resolveZoneBounds(spaceBox) {
+  if (!spaceBox) return { ...DEFAULT_ZONE };
+  const mode = spaceBox.mode === 'around' ? 'around' : 'front';
+  const x0 = Math.max(-3.2, Math.min(-1.25, (spaceBox.x0 ?? -ZONE_X_HALF) + 0.14));
+  const x1 = Math.min(3.2, Math.max(1.25, (spaceBox.x1 ?? ZONE_X_HALF) - 0.14));
+  const z0 = mode === 'around'
+    ? Math.max(-2.6, Math.min(-0.4, (spaceBox.z0 ?? -1.8) + 0.18))
+    : Math.max(0.42, (spaceBox.z0 ?? ZONE_Z_MIN) + 0.24);
+  const z1 = Math.min(3.5, Math.max(2.3, (spaceBox.z1 ?? ZONE_Z_MAX) - 0.16));
+  const wallHalfW = (spaceBox.width ?? 1.1) * 0.5;
+  return { x0, x1, z0, z1, mode, wallHalfW };
+}
 
 export const HOLE_MIN_R = 0.16;
-export const HOLE_MAX_R = 0.66;
+export const HOLE_MAX_R = 0.62;
 export const FEED_READY_RATIO = 0.75;
 export const FEED_WALL_DIST = 0.92;
 
-// 7 multi-scale InstancedMesh pools spanning 2.5 cm tiny morsels up to 36 cm hero landmarks!
-// `mass` drives rim teeter duration, tipping angular inertia, micro-domino pushes, and haptics.
+// 7 multi-scale InstancedMesh pools (60 active floor items + 32 reserve = 92 capacity),
+// spanning ~8.5 cm chunky morsels up to ~42 cm hero landmarks so every object reads clearly in MR.
 export const TIERS = [
-  { id: 'morsels',    count: 110, reserve: 74, minHoleR: 0.145, footprint: 0.024, height: 0.036, weight: 0.75, mass: 0.4,  teeter: 0.0,  spin: 1.5,  bob: 0.008 },
-  { id: 'trinkets',   count: 70,  reserve: 0,  minHoleR: 0.210, footprint: 0.044, height: 0.078, weight: 1.45, mass: 1.1,  teeter: 0.0,  spin: 1.15, bob: 0.010 },
-  { id: 'cruisers',   count: 50,  reserve: 0,  minHoleR: 0.285, footprint: 0.068, height: 0.088, weight: 2.40, mass: 2.6,  teeter: 0.08, spin: 0.35, bob: 0.004 },
-  { id: 'treats',     count: 36,  reserve: 0,  minHoleR: 0.365, footprint: 0.090, height: 0.155, weight: 3.80, mass: 4.8,  teeter: 0.15, spin: 0.0,  bob: 0.002 },
-  { id: 'landmarks',  count: 22,  reserve: 0,  minHoleR: 0.440, footprint: 0.118, height: 0.270, weight: 5.80, mass: 8.5,  teeter: 0.26, spin: 0.0,  bob: 0.0 },
-  { id: 'structures', count: 12,  reserve: 0,  minHoleR: 0.515, footprint: 0.158, height: 0.310, weight: 8.80, mass: 13.5, teeter: 0.36, spin: 0.0,  bob: 0.0 },
-  { id: 'heroes',     count: 6,   reserve: 0,  minHoleR: 0.535, footprint: 0.148, height: 0.355, weight: 9.80, mass: 16.0, teeter: 0.42, spin: 0.0,  bob: 0.0 },
+  { id: 'morsels',    count: 16, reserve: 32, minHoleR: 0.145, footprint: 0.046, height: 0.075, weight: 1.2,  mass: 0.6,  teeter: 0.0,  spin: 1.35, bob: 0.011 },
+  { id: 'trinkets',   count: 14, reserve: 0,  minHoleR: 0.205, footprint: 0.068, height: 0.115, weight: 2.2,  mass: 1.4,  teeter: 0.0,  spin: 0.95, bob: 0.009 },
+  { id: 'cruisers',   count: 10, reserve: 0,  minHoleR: 0.265, footprint: 0.092, height: 0.115, weight: 3.6,  mass: 2.8,  teeter: 0.08, spin: 0.25, bob: 0.004 },
+  { id: 'treats',     count: 8,  reserve: 0,  minHoleR: 0.335, footprint: 0.115, height: 0.185, weight: 5.5,  mass: 4.8,  teeter: 0.16, spin: 0.0,  bob: 0.002 },
+  { id: 'landmarks',  count: 6,  reserve: 0,  minHoleR: 0.405, footprint: 0.145, height: 0.320, weight: 8.2,  mass: 8.5,  teeter: 0.26, spin: 0.0,  bob: 0.0 },
+  { id: 'structures', count: 4,  reserve: 0,  minHoleR: 0.475, footprint: 0.185, height: 0.360, weight: 12.0, mass: 13.5, teeter: 0.36, spin: 0.0,  bob: 0.0 },
+  { id: 'heroes',     count: 2,  reserve: 0,  minHoleR: 0.520, footprint: 0.175, height: 0.420, weight: 16.0, mass: 16.0, teeter: 0.42, spin: 0.0,  bob: 0.0 },
 ];
 
-export const BURST_RESERVE_COUNT = 50; // Shared by Pinata, Nested Structures, Multipliers, & Sill Tosses
+export const BURST_RESERVE_COUNT = 20; // Shared by Pinata, Nested Structures, & Sill Tosses
 export const PINATA_RESERVE_COUNT = BURST_RESERVE_COUNT;
-export const TABLETOP_RESERVE_COUNT = 24;
-export const ACTIVE_BASE_ITEMS = TIERS.reduce((sum, t) => sum + t.count, 0); // 306
-export const TOTAL_POOL_CAPACITY = TIERS.reduce((sum, t) => sum + t.count + (t.reserve ?? 0), 0); // 380
-export const WEIGHT_FOR_MAX_HOLE = 560;
+export const TABLETOP_RESERVE_COUNT = 12;
+export const ACTIVE_BASE_ITEMS = TIERS.reduce((sum, t) => sum + t.count, 0); // 60
+export const TOTAL_POOL_CAPACITY = TIERS.reduce((sum, t) => sum + t.count + (t.reserve ?? 0), 0); // 92
+export const WEIGHT_FOR_MAX_HOLE = 205;
 
 export function holeRadiusForWeight(weight) {
   const u = Math.max(0, Math.min(1, weight / WEIGHT_FOR_MAX_HOLE));
@@ -206,47 +228,48 @@ export function insideFurniture(x, z, pad, furnitureRects) {
   return false;
 }
 
-function clampToZone(x, z, margin) {
-  return {
-    x: Math.max(-ZONE_X_HALF + margin, Math.min(ZONE_X_HALF - margin, x)),
-    z: Math.max(ZONE_Z_MIN + margin, Math.min(ZONE_Z_MAX - margin, z)),
-  };
+function insideWallFootprint(x, z, pad, bounds) {
+  if (bounds.mode !== 'around') return false;
+  const hw = (bounds.wallHalfW ?? 0.6) + pad;
+  return Math.abs(x) < hw && Math.abs(z) < 0.34 + pad;
+}
+
+function clampToZone(x, z, margin, bounds = DEFAULT_ZONE) {
+  let cx = Math.max(bounds.x0 + margin, Math.min(bounds.x1 - margin, x));
+  let cz = Math.max(bounds.z0 + margin, Math.min(bounds.z1 - margin, z));
+  if (insideWallFootprint(cx, cz, margin, bounds)) {
+    cz = cz >= 0 ? 0.36 + margin : -0.36 - margin;
+  }
+  return { x: cx, z: cz };
 }
 
 /**
- * Generates 306 active multi-scale floor spawn positions across all 7 pools for the given level,
- * building Katamari / Donut County style living miniature vignettes:
- *  - Collapsing multi-story stacked towers (gift/cupcake/cargo-pod/snowman bases + blocks + crown gems)
- *  - Orbiting car roundabouts, UFO squadrons, & marching penguin conga lines
- *  - Concentric cake-pedestal banquet rings & domino avenues
- *  - Cause-and-effect elemental power-ups (fire, frost, bounce), multiplying critters, & nested homes
- * Strictly avoids any detected living-room furniture footprints.
+ * Generates 60 well-spaced, multi-scale floor spawn positions across all 7 pools for the given level,
+ * spreading landmarks, roundabouts, towers, and toy trails across the whole available room floor
+ * while strictly avoiding detected furniture footprints and the PlayWall itself.
  */
-export function generateLevelLayout(level, furnitureRects = []) {
+export function generateLevelLayout(level, furnitureRects = [], zoneBounds = DEFAULT_ZONE) {
+  const bounds = zoneBounds || DEFAULT_ZONE;
   const rng = mulberry32(level * 7919 + 1337);
   const theme = THEMES[(level - 1) % THEMES.length];
   const pattern = (level - 1) % 4;
   const placed = [];
-  const cx = 0;
-  const cz = ZONE_Z_MIN + ZONE_D * 0.5;
+  const zw = bounds.x1 - bounds.x0;
+  const zd = bounds.z1 - bounds.z0;
+  const cx = (bounds.x0 + bounds.x1) * 0.5;
+  const cz = bounds.mode === 'around' ? (bounds.z1 * 0.45) : (bounds.z0 + zd * 0.50);
 
-  // Track placed centerpiece anchors so stacked towers, banquet rings & orbits hug real landmarks!
   const tierAnchors = [[], [], [], [], [], [], []];
-  // Pending stacked tower blueprints created from placed Tier-3 / Tier-1 bases:
-  // Map key = `${tier}:${slot}` -> { x, z, stackY, supportTier, supportSlot, yaw }
   const stackedOverrides = new Map();
-  // Pending circular orbit / marching parade blueprints:
-  // Map key = `${tier}:${slot}` -> { x, z, behavior, orbitCx, orbitCz, orbitR, orbitSpeed, orbitPhase }
   const paradeOverrides = new Map();
-
   const out = [];
 
-  // Helper to verify whether a candidate (x, z) is clear of furniture & existing floor footprints
   function isClear(x, z, fp, sepFactor, furnPad) {
+    if (insideWallFootprint(x, z, furnPad, bounds)) return false;
     if (furnitureRects.length > 0 && insideFurniture(x, z, furnPad, furnitureRects)) return false;
     for (let j = 0; j < placed.length; j++) {
       const p = placed[j];
-      const minD = (fp + p.fp) * sepFactor;
+      const minD = (fp + p.fp) * sepFactor + 0.04;
       const dx = x - p.x;
       const dz = z - p.z;
       if (dx * dx + dz * dz < minD * minD) return false;
@@ -254,34 +277,32 @@ export function generateLevelLayout(level, furnitureRects = []) {
     return true;
   }
 
-  // Place from giant landmarks (tier 6) down to tiny morsels (tier 0) so small toys build
-  // storytelling rings, towers, and parades naturally around the big hero structures!
   for (let tier = TIERS.length - 1; tier >= 0; tier--) {
     const def = TIERS[tier];
     const count = def.count;
     const fp = def.footprint;
 
-    // After placing Tier 5 (structures) & Tier 6 (heroes), plan theme roundabouts / penguin parades!
+    // Plan 1 spacious roundabout / penguin parade around a hero/structure
     if (tier === 2) {
-      const candidateHubs = [...tierAnchors[5], ...tierAnchors[6]];
-      const orbitR = 0.35;
+      const candidateHubs = [...tierAnchors[6], ...tierAnchors[5]];
+      const orbitR = 0.46;
       let loopsBuilt = 0;
       let assigned = 0;
-      for (let h = 0; h < candidateHubs.length && loopsBuilt < 2; h++) {
+      for (let h = 0; h < candidateHubs.length && loopsBuilt < 1; h++) {
         const hub = candidateHubs[h];
-        const riders = theme.id === 'icekingdom' ? 6 : 5;
-        const speed = theme.id === 'neonspace' ? 1.15 : (theme.id === 'icekingdom' ? 0.72 : 0.92);
-        const dir = loopsBuilt % 2 === 0 ? 1 : -1;
-        // Verify full loop fits comfortably inside carpet bounds and clear of furniture
+        const riders = 4;
+        const speed = theme.id === 'neonspace' ? 1.05 : (theme.id === 'icekingdom' ? 0.68 : 0.85);
+        const dir = level % 2 === 0 ? 1 : -1;
         let clearLoop = true;
         for (let k = 0; k < 8; k++) {
           const a = (k / 8) * Math.PI * 2;
           const ox = hub.x + Math.cos(a) * orbitR;
           const oz = hub.z + Math.sin(a) * orbitR;
           if (
-            ox < -ZONE_X_HALF + fp + 0.05 || ox > ZONE_X_HALF - fp - 0.05 ||
-            oz < ZONE_Z_MIN + fp + 0.05 || oz > ZONE_Z_MAX - fp - 0.05 ||
-            (furnitureRects.length > 0 && insideFurniture(ox, oz, fp + 0.05, furnitureRects))
+            ox < bounds.x0 + fp + 0.08 || ox > bounds.x1 - fp - 0.08 ||
+            oz < bounds.z0 + fp + 0.08 || oz > bounds.z1 - fp - 0.08 ||
+            insideWallFootprint(ox, oz, fp + 0.06, bounds) ||
+            (furnitureRects.length > 0 && insideFurniture(ox, oz, fp + 0.06, furnitureRects))
           ) {
             clearLoop = false;
             break;
@@ -289,8 +310,8 @@ export function generateLevelLayout(level, furnitureRects = []) {
         }
         if (!clearLoop) continue;
         loopsBuilt++;
-        for (let r = 0; r < riders && assigned < count - 6; r++) {
-          const slot = 6 + assigned++; // Leave slots 0..5 free for elemental/magnet specials!
+        for (let r = 0; r < riders && assigned < count - 4; r++) {
+          const slot = 2 + assigned++;
           const phase = (r / riders) * Math.PI * 2;
           paradeOverrides.set(`2:${slot}`, {
             x: hub.x + Math.cos(phase) * orbitR,
@@ -306,19 +327,16 @@ export function generateLevelLayout(level, furnitureRects = []) {
       }
     }
 
-    // After placing Tier 3 (gifts/cupcakes/cargo pods/snowmen), construct 5 collapsing 3-to-4-story
-    // stacked towers! Tipping the base block drops every stacked block & crown gem above it!
+    // Build 2 clean 3-story stacked towers on Tier-3 bases
     if (tier === 1) {
       const bases = tierAnchors[3];
-      const towerCount = Math.min(5, Math.max(0, bases.length - 4));
-      let t1Slot = 10; // Leave slots 0..9 free for elemental power-ups & multiplying critters
+      const towerCount = Math.min(2, Math.max(0, bases.length - 3));
+      let t1Slot = 2;
       let t0Slot = 0;
       for (let b = 0; b < towerCount; b++) {
-        // Pick stable non-pinata Tier-3 bases (slots 4..8)
-        const base = bases[4 + b];
+        const base = bases[3 + b];
         if (!base) continue;
         const baseTop = TIERS[3].height * base.scale * 0.78;
-        // Tier 1 middle block perched on Tier 3 base
         const midSlot = t1Slot++;
         stackedOverrides.set(`1:${midSlot}`, {
           x: base.x,
@@ -328,47 +346,13 @@ export function generateLevelLayout(level, furnitureRects = []) {
           supportSlot: base.slotIndex,
           yaw: base.yaw + 0.25,
         });
-        // Second Tier 1 upper block perched on middle block
-        const topBlockSlot = t1Slot++;
-        const midTop = baseTop + TIERS[1].height * 0.88;
-        stackedOverrides.set(`1:${topBlockSlot}`, {
-          x: base.x + 0.004,
-          z: base.z - 0.004,
-          stackY: midTop,
-          supportTier: 1,
-          supportSlot: midSlot,
-          yaw: base.yaw - 0.35,
-        });
-        // Tier 0 glittering crown gem/jellybean/shard perched atop the whole tower!
         const crownSlot = t0Slot++;
-        const crownY = midTop + TIERS[1].height * 0.86;
         stackedOverrides.set(`0:${crownSlot}`, {
           x: base.x,
           z: base.z,
-          stackY: crownY,
+          stackY: baseTop + TIERS[1].height * 0.85,
           supportTier: 1,
-          supportSlot: topBlockSlot,
-          yaw: rng() * Math.PI * 2,
-        });
-      }
-
-      // Plus 5 crisp 2-tier mini wooden/ice/lollipop cairns on Tier-1 floor blocks (top Tier-0 gem)
-      // Built right after Tier 1 finishes — handled below when tier === 0!
-    }
-
-    if (tier === 0) {
-      // Top 6 floor-standing Tier-1 trinkets with sparkling Tier-0 morsels for mini-cairns!
-      const t1Bases = tierAnchors[1];
-      let cSlot = 12;
-      for (let i = 0; i < t1Bases.length && cSlot < 20; i++) {
-        const b = t1Bases[i];
-        if (b.isStacked) continue;
-        stackedOverrides.set(`0:${cSlot++}`, {
-          x: b.x,
-          z: b.z,
-          stackY: TIERS[1].height * b.scale * 0.90,
-          supportTier: 1,
-          supportSlot: b.slotIndex,
+          supportSlot: midSlot,
           yaw: rng() * Math.PI * 2,
         });
       }
@@ -416,72 +400,48 @@ export function generateLevelLayout(level, furnitureRects = []) {
           let x, z;
           const tFrac = (slot + 0.5) / count;
 
-          if (attempt < 44) {
+          if (attempt < 48) {
             if (tier === 6) {
-              // Hero landmarks frame the carpet in a bold scenic arc!
-              const ang = -Math.PI * 0.85 + tFrac * Math.PI * 0.70;
-              const rx = 0.74 + (slot % 2) * 0.20;
-              const rz = 0.54 + (slot % 3) * 0.14;
-              x = cx + Math.cos(ang) * rx + (rng() - 0.5) * 0.12;
-              z = cz + Math.sin(ang) * rz + 0.22 + (rng() - 0.5) * 0.10;
+              // Spread hero landmarks wide across left & right halves of the room
+              const side = slot % 2 === 0 ? -1 : 1;
+              x = cx + side * (zw * 0.24 + rng() * zw * 0.14);
+              z = bounds.z0 + zd * (0.45 + rng() * 0.32);
             } else if (tier === 5) {
-              // Structures sit in distinct neighborhoods so orbits & rings fit cleanly around them
-              const col = (slot % 4) - 1.5;
-              const row = Math.floor(slot / 4) - 0.8;
-              x = col * 0.58 + (rng() - 0.5) * 0.16;
-              z = cz + row * 0.56 + (rng() - 0.5) * 0.14;
-            } else if (pattern === 1 && (tier === 0 || tier === 1 || tier === 2) && tierAnchors[6].length > 0 && slot % 2 === 0) {
-              // Candy Land Bakery Banquet Rings around giant birthday cakes!
+              // Structures spread across all quadrants of the room
+              const col = (slot % 2) === 0 ? -1 : 1;
+              const row = Math.floor(slot / 2) === 0 ? -1 : 1;
+              x = cx + col * (zw * 0.20 + rng() * zw * 0.18);
+              z = cz + row * (zd * 0.22 + rng() * zd * 0.14);
+            } else if (pattern === 1 && tier <= 2 && tierAnchors[6].length > 0 && slot % 2 === 0) {
               const cake = tierAnchors[6][slot % tierAnchors[6].length];
-              const ringR = 0.26 + (tier === 2 ? 0.14 : (tier === 1 ? 0.08 : 0.02)) + (rng() - 0.5) * 0.06;
-              const theta = tFrac * Math.PI * 6 + tier * 0.6;
+              const ringR = 0.40 + tier * 0.12 + rng() * 0.10;
+              const theta = tFrac * Math.PI * 4 + tier * 0.7;
               x = cake.x + Math.cos(theta) * ringR;
               z = cake.z + Math.sin(theta) * ringR;
-            } else if (pattern === 2 && tier <= 2 && tierAnchors[5].length > 0 && slot % 2 === 0) {
-              // Neon Space Orbital Crystal Halos around lunar domes!
-              const dome = tierAnchors[5][slot % tierAnchors[5].length];
-              const ringR = 0.28 + tier * 0.07 + rng() * 0.08;
-              const theta = tFrac * Math.PI * 8 + tier * 0.9;
-              x = dome.x + Math.cos(theta) * ringR;
-              z = dome.z + Math.sin(theta) * ringR;
-            } else if (pattern === 0 && tier <= 2 && slot < 28) {
-              // Toy Town Domino Ribbon curving playfully across the front carpet!
-              const u = slot / 28;
-              x = -0.92 + u * 1.84;
-              z = ZONE_Z_MIN + 0.34 + Math.sin(u * Math.PI * 2.2 + tier * 0.6) * 0.34 + tier * 0.12;
-            } else if (pattern === 3 && tier <= 2 && slot < 30) {
-              // Ice Kingdom Winding Glacier S-Trail!
-              const u = slot / 30;
-              x = Math.sin(u * Math.PI * 2.5 + tier * 0.5) * 0.78;
-              z = ZONE_Z_MIN + 0.18 + u * (ZONE_D - 0.36);
+            } else if (pattern === 0 && tier <= 2 && slot % 2 === 1) {
+              // Sweeping ribbon across the full width of the floor
+              const u = tFrac;
+              x = bounds.x0 + fp + 0.2 + u * (zw - fp * 2 - 0.4);
+              z = cz + Math.sin(u * Math.PI * 2.0 + tier * 0.7) * (zd * 0.34);
             } else {
-              // Lush organic vignette pockets hugging existing landmarks & open play floor
-              const anchorPool = tierAnchors[Math.min(5, tier + 2)];
-              if (anchorPool.length > 0 && slot % 3 !== 0) {
-                const aHub = anchorPool[slot % anchorPool.length];
-                const a = rng() * Math.PI * 2;
-                const d = (TIERS[Math.min(5, tier + 2)].footprint + fp + 0.06) + rng() * 0.44;
-                x = aHub.x + Math.cos(a) * d;
-                z = aHub.z + Math.sin(a) * d;
-              } else {
-                const turns = 2.8;
-                const theta = tFrac * turns * Math.PI * 2 + tier * 0.72 + attempt * 0.21;
-                const rNorm = 0.12 + 0.86 * Math.sqrt(tFrac);
-                x = cx + Math.cos(theta) * (ZONE_X_HALF - fp - 0.06) * rNorm;
-                z = cz + Math.sin(theta) * (ZONE_D * 0.5 - fp - 0.06) * rNorm;
-              }
+              // Broad organic scatter across the whole room floor (golden-angle spiral)
+              const golden = 2.3999632;
+              const theta = (slot + attempt * 0.37 + tier * 3.1) * golden + rng() * 0.35;
+              const rNorm = 0.20 + 0.78 * Math.sqrt(tFrac);
+              x = cx + Math.cos(theta) * (zw * 0.5 - fp - 0.12) * rNorm;
+              z = cz + Math.sin(theta) * (zd * 0.5 - fp - 0.12) * rNorm;
             }
           } else {
-            x = (rng() * 2 - 1) * (ZONE_X_HALF - fp - 0.04);
-            z = ZONE_Z_MIN + fp + 0.04 + rng() * (ZONE_D - fp * 2 - 0.08);
+            x = bounds.x0 + fp + 0.08 + rng() * (zw - fp * 2 - 0.16);
+            z = bounds.z0 + fp + 0.08 + rng() * (zd - fp * 2 - 0.16);
           }
 
-          const clamped = clampToZone(x, z, fp + 0.04);
+          const clamped = clampToZone(x, z, fp + 0.06, bounds);
           x = clamped.x;
           z = clamped.z;
 
-          const furnPad = attempt < 56 ? fp + 0.12 : fp + 0.03;
-          const sepFactor = attempt < 42 ? 1.00 : (attempt < 72 ? 0.68 : 0.38);
+          const furnPad = attempt < 56 ? fp + 0.14 : fp + 0.04;
+          const sepFactor = attempt < 42 ? 1.32 : (attempt < 72 ? 1.05 : 0.78);
           if (!isClear(x, z, fp, sepFactor, furnPad)) continue;
 
           bestX = x;
@@ -492,8 +452,16 @@ export function generateLevelLayout(level, furnitureRects = []) {
 
         if (!found) {
           for (let tries = 0; tries < 48; tries++) {
-            const clamped = clampToZone((rng() * 2 - 1) * (ZONE_X_HALF - fp), ZONE_Z_MIN + fp + rng() * (ZONE_D - fp * 2), fp + 0.03);
-            if (furnitureRects.length === 0 || !insideFurniture(clamped.x, clamped.z, fp + 0.02, furnitureRects)) {
+            const clamped = clampToZone(
+              bounds.x0 + fp + rng() * (zw - fp * 2),
+              bounds.z0 + fp + rng() * (zd - fp * 2),
+              fp + 0.04,
+              bounds,
+            );
+            if (
+              !insideWallFootprint(clamped.x, clamped.z, fp + 0.02, bounds) &&
+              (furnitureRects.length === 0 || !insideFurniture(clamped.x, clamped.z, fp + 0.02, furnitureRects))
+            ) {
               bestX = clamped.x;
               bestZ = clamped.z;
               found = true;
@@ -501,42 +469,41 @@ export function generateLevelLayout(level, furnitureRects = []) {
             }
           }
           if (!found) {
-            const clamped = clampToZone((rng() * 2 - 1) * (ZONE_X_HALF - fp), ZONE_Z_MIN + fp + rng() * (ZONE_D - fp * 2), fp + 0.03);
+            const clamped = clampToZone(
+              bounds.x0 + fp + rng() * (zw - fp * 2),
+              bounds.z0 + fp + rng() * (zd - fp * 2),
+              fp + 0.04,
+              bounds,
+            );
             bestX = clamped.x;
             bestZ = clamped.z;
           }
         }
       }
 
-      // Assign physical 3D sculpted specials (BatchedMesh: Coiled Spring, Horseshoe Magnet, Star Pinata)
-      // plus Nested Surprise Homes & Hero Rockets!
       let behavior = forcedBehavior || 'static';
       let special = 'none';
 
       if (tier === 6) {
         special = 'rocket';
-      } else if (tier === 5 && slot < 4) {
-        special = 'nested'; // Giant homes burst 4 hidden tiny treasures from their roof when swallowed!
-      } else if (tier === 3 && slot < 3) {
-        special = 'pinata'; // 3 Whackable Fiesta Star Pinatas (hand-whack or swallow for 6 bonus morsels!)
-      } else if (tier === 2 && slot === 0) {
-        special = 'bounce'; // Mid Coiled Trampoline Spring (slap or swallow for catapult shockwave!)
-      } else if (tier === 2 && slot === 1) {
-        special = 'magnet'; // Mid U-Shaped Horseshoe Magnet (4.0s magnetic toy rush!)
+      } else if (tier === 5 && slot < 2) {
+        special = 'nested';
+      } else if (tier === 3 && slot < 2) {
+        special = 'pinata';
       } else if (tier === 1 && slot === 0) {
-        special = 'bounce'; // Early Coiled Trampoline Spring reachable right away!
+        special = 'bounce';
       } else if (tier === 1 && slot === 1) {
-        special = 'magnet'; // Early U-Shaped Horseshoe Magnet available in all 4 worlds!
+        special = 'magnet';
       }
 
       if (!forcedBehavior && supportTier < 0) {
         if (theme.twist === 'space' && (tier === 0 || tier === 1)) {
           behavior = 'floater';
-        } else if (theme.twist === 'ice' && (tier === 1 || tier === 2 || tier === 3)) {
+        } else if (theme.twist === 'ice' && (tier === 1 || tier === 2)) {
           behavior = 'skater';
         } else if (theme.twist === 'streets' && tier === 2 && slot % 2 === 0 && special === 'none') {
           behavior = 'roller';
-        } else if ((tier === 1 || tier === 2) && slot % 7 === 1 && special === 'none') {
+        } else if ((tier === 1 || tier === 2) && slot % 6 === 1 && special === 'none') {
           behavior = 'runaway';
         }
       }
@@ -546,9 +513,9 @@ export function generateLevelLayout(level, furnitureRects = []) {
       }
       const isSpecialGlow = special !== 'none' && special !== 'rocket' && special !== 'nested';
       const scaleJitter = supportTier >= 0
-        ? (tier === 0 ? 1.15 : 0.96)
-        : (tier === 0 ? (0.78 + rng() * 0.44) : (0.86 + rng() * 0.28));
-      const finalScale = isSpecialGlow ? 1.16 : scaleJitter;
+        ? (tier === 0 ? 1.12 : 0.96)
+        : (tier === 0 ? (0.88 + rng() * 0.28) : (0.90 + rng() * 0.22));
+      const finalScale = isSpecialGlow ? 1.14 : scaleJitter;
 
       tierAnchors[tier].push({
         x: bestX,
