@@ -33,11 +33,12 @@ const SLOW_T = 5, SLOW_K = 0.38; // Frost Berry: 5 s at 38% speed
 const RAINBOW_R = 0.16, RAINBOW_HOVER = 7;
 const AGAIN_SCALE = 1.45;
 const LEFT_HEX = 0xffd000, RIGHT_HEX = 0x00f0ff;
+const SIDES = ['left', 'right'];
 
 const storage = () => { try { return window.localStorage; } catch { return null; } };
 
 export default {
-  create({ PW, PH, group, world = null, head = null, space = null }) {
+  create({ PW, PH, group, world = null, head = null, space = null, listener = null }) {
     // ---- frames: wall <-> world (as in Throw!) ----
     group.updateWorldMatrix(true, false);
     const toWorld = new Matrix4().copy(group.matrixWorld);
@@ -91,7 +92,7 @@ export default {
     const fx = createFx({ free, wallParent: group, PW, PH, floor: () => floorY, mode });
     const ribbons = { left: createRibbon(free, LEFT_HEX), right: createRibbon(free, RIGHT_HEX) };
     const popups = createPopups(free);
-    const audio = createSliceAudio();
+    const audio = createSliceAudio({ parent: free, listener });
     const critterKit = createCritterKit();
     // the rainbow melon: its own sphere and a canvas that gets cracks as it is hit
     const rainbowTex = canvasTex(512, 256, (g, w, h) => drawRainbowMelon(g, w, h, 0));
@@ -117,7 +118,7 @@ export default {
       return { ...c, on: false, state: 'fly', t: 0, delay: 0, pos: v3(), vel: v3(), spinA: 0, spinV: 0, puff: 0 };
     });
     const rainbow = { on: false, phase: 'rise', t: 0, hits: 0, cd: 0, shake: 0, pos: v3(), vel: v3(), home: v3(), rot: 0 };
-    const hand = side => ({ side, seen: false, tip: v3(), prev: v3(), grip: v3(), gprev: v3(), dir: v3(), speed: 0, raw: 0, whoosh: 0, sweepN: 0, sweepT: -9, hasGrip: false, gseen: false });
+    const hand = side => ({ buzz: null, side, seen: false, tip: v3(), prev: v3(), grip: v3(), gprev: v3(), dir: v3(), speed: 0, raw: 0, whoosh: 0, sweepN: 0, sweepT: -9, hasGrip: false, gseen: false });
     const H = { left: hand('left'), right: hand('right') };
 
     const state = {
@@ -155,7 +156,7 @@ export default {
       c.pos.set(L.x, L.y, L.z); c.vel.set(L.vx, L.vy, L.vz);
       c.group.scale.setScalar(1);
       c.group.visible = delay <= 0;
-      if (delay <= 0) { audio.critterLaunch(); fx.ring(c.pos.x, c.pos.z, 0xffa020, 0.3); }
+      if (delay <= 0) { audio.critterLaunch(c.pos); fx.ring(c.pos.x, c.pos.z, 0xffa020, 0.3); }
     }
     function launchRainbow() {
       if (rainbow.on) return;
@@ -164,7 +165,7 @@ export default {
       const L = launchTo(apex, floorY, 0.05);
       rainbow.on = true; rainbow.phase = 'rise'; rainbow.t = 0; rainbow.hits = 0; rainbow.cd = 0; rainbow.shake = 0; rainbow.rot = 0;
       rainbow.pos.set(L.x, L.y, L.z); rainbow.vel.set(L.vx, L.vy, L.vz); rainbow.home.set(apex.x, apex.y, apex.z);
-      redrawRainbow(0); rainbowMesh.visible = true; audio.launch();
+      redrawRainbow(0); rainbowMesh.visible = true; audio.launch(rainbow.pos);
     }
     function redrawRainbow(cracks) {
       const g = rainbowTex.image.getContext('2d');
@@ -209,16 +210,18 @@ export default {
       const pulp = FRUITS[f.type].pulp;
       fx.juice(f.pos.x, f.pos.y, f.pos.z, pulp, f.special === 'again' ? 46 : 28, _nv.x, _nv.y, _nv.z, 1);
       fx.sparkle(f.pos.x, f.pos.y, f.pos.z, 0xffffff, 6, 0.5, 0.02, 0.4, 0);
+      fx.sparkle(f.pos.x, f.pos.y, f.pos.z, 0xffffff, 1, 0, r * 2.4, 0.16, 0); // a bright flash at the cut
+      h.buzz?.(0.45, 35); // a click in a controller (hands have no motor)
       state.sliced++;
-      if (f.special === 'again') { restart(); audio.slice(1); return; }
-      if (state.phase !== 'play') { audio.slice(1); return; }
+      if (f.special === 'again') { audio.slice(1, f.pos); restart(); return; }
+      if (state.phase !== 'play') { audio.slice(1, f.pos); return; }
       // combo: fruits sliced in one swift sweep of this hand
       h.sweepN = time - h.sweepT < 0.45 ? h.sweepN + 1 : 1; h.sweepT = time;
       state.score += 1;
       if (h.sweepN >= 2) { state.score += 1; state.combos++; popups.show(h.sweepN, f.pos.x, f.pos.y, f.pos.z); fx.sparkle(f.pos.x, f.pos.y + 0.05, f.pos.z, 0xffd000, 12, 0.6, 0.025, 0.7, 0.1); }
-      audio.slice(h.sweepN);
+      audio.slice(h.sweepN, f.pos);
       if (FRUITS[f.type].special === 'frost') {
-        state.score += FROST_POINTS - 1; state.slowT = SLOW_T; audio.frost();
+        state.score += FROST_POINTS - 1; state.slowT = SLOW_T; audio.frost(f.pos);
         fx.sparkle(f.pos.x, f.pos.y, f.pos.z, 0xbff4ff, 40, 0.9, 0.03, 1.6, -0.05);
         // a few lazy extra fruits drift up for an easy combo
         for (let i = 0; i < 4; i++) launchFruit(NORMAL_FRUITS[Math.floor(Math.random() * NORMAL_FRUITS.length)], -0.8 + i * 0.53, 0.25 + i * 0.12);
@@ -230,7 +233,7 @@ export default {
       // it spins away from the player, never at them
       if (c.vel.z > 0) c.vel.z = -c.vel.z * 0.5;
       c.spinV = 14;
-      audio.bonk(); state.bonks++;
+      audio.bonk(c.pos); state.bonks++; h.buzz?.(1, 120);
       fx.sparkle(c.pos.x, c.pos.y + 0.12, c.pos.z, 0xffe14d, 14, 0.5, 0.03, 0.9, 0.2);
       h.sweepN = 0;
       if (state.phase !== 'play') return;
@@ -244,13 +247,13 @@ export default {
       state.score += RAINBOW_POINTS[Math.min(3, rainbow.hits - 1)];
       const p = rainbow.pos;
       if (rainbow.hits < 4) {
-        redrawRainbow(rainbow.hits); audio.rainbowHit(rainbow.hits);
+        redrawRainbow(rainbow.hits); audio.rainbowHit(rainbow.hits, rainbow.pos);
         fx.juice(p.x, p.y, p.z, RAINBOW[rainbow.hits * 2 % RAINBOW.length], 14, 0, 1, 0, 0.8);
         fx.sparkle(p.x, p.y, p.z, 0xffffff, 10, 0.5, 0.025, 0.6, 0);
         return;
       }
       // the fourth slash: burst into a room-wide confetti shower
-      audio.rainbowBurst(); rainbow.on = false; rainbowMesh.visible = false;
+      audio.rainbowBurst(rainbow.pos); rainbow.on = false; rainbowMesh.visible = false;
       for (const c of [0xff4d6d, 0xffe14d, 0x3fb6ff, 0x5ee05a]) fx.juice(p.x, p.y, p.z, c, 12, 0, 1, 0, 1.2);
       fx.confetti(p.x, p.y, p.z, 110, 2.0);
       fx.confetti(eye.x, eye.y + 0.7, eye.z - 0.5, 140, 0.3, 2.6);
@@ -262,9 +265,9 @@ export default {
       state.phase = 'over'; state.overT = 0; state.againOut = false;
       state.newBest = saveHigh(storage(), state.score);
       state.best = Math.max(state.best, readHigh(storage()), state.newBest ? state.score : 0);
-      audio.gameOver();
+      audio.gameOver(hud.mesh.position);
       if (state.newBest) {
-        audio.fanfare();
+        audio.fanfare(hud.mesh.position);
         fx.confetti(0, PH / 2 - 0.1, 0.25, 120, 1.8);
         fx.confetti(eye.x, eye.y + 0.6, eye.z - 0.5, 120, 0.3, 2.2);
       }
@@ -273,7 +276,7 @@ export default {
       state.phase = 'play'; state.score = 0; state.lives = LIVES; state.roundT = 0; state.newBest = false; state.hurt = 0;
       state.waveT = 1.0; state.rainbowT = 28 + Math.random() * 10; state.slowT = 0; state.againOut = false;
       againRing.visible = false;
-      audio.restart();
+      audio.restart(hud.mesh.position);
       fx.sparkle(eye.x, eye.y - 0.3, eye.z - 0.5, 0x7dff6a, 24, 0.9, 0.03, 0.9, 0);
     }
     function launchAgain() {
@@ -281,7 +284,7 @@ export default {
       const x = Math.max(-PW / 2 + 0.15, Math.min(PW / 2 - 0.15, eye.x));
       const apex = { x, y: Math.max(floorY + 0.7, eye.y - 0.3), z: 0.4 };
       const f = launchFruit(FRUIT_INDEX.watermelon, 0, 0, { apex, drift: 0.02, scale: AGAIN_SCALE, special: 'again' });
-      if (f) { state.againOut = true; audio.launch(); }
+      if (f) { state.againOut = true; audio.launch(f.pos); }
     }
 
     // ---- hands ----
@@ -296,7 +299,7 @@ export default {
         if (fake?.side === side) { h.prev.set(fake.from.x, fake.from.y, fake.from.z); h.tip.set(fake.to.x, fake.to.y, fake.to.z); }
         else h.tip.set(tp.x, tp.y, tp.d);
         h.gprev.copy(h.grip); h.hasGrip = !!gp && h.gseen;
-        if (gp) { h.grip.set(gp.x, gp.y, gp.z); h.gseen = true; } else h.gseen = false;
+        if (gp) { h.grip.set(gp.x, gp.y, gp.z); h.gseen = true; h.buzz = gp.buzz; } else h.gseen = false;
         // a hand that was lost, or jumped (tracking glitch), starts a fresh trail
         const jump = h.tip.distanceTo(h.prev);
         if (fake?.side !== side && (!wasSeen || jump > 0.45)) { h.prev.copy(h.tip); h.gprev.copy(h.grip); h.hasGrip = false; }
@@ -309,7 +312,7 @@ export default {
         if (h.speed < SLICE_SPEED * 0.8) h.sweepN = 0;
         ribbons[side].push(h.tip.x, h.tip.y, h.tip.z, h.speed, eye);
         h.whoosh -= dt;
-        if (h.speed > 1.7 && h.whoosh <= 0) { h.whoosh = 0.4; audio.whoosh(Math.min(1, (h.speed - 1.5) / 2.5)); }
+        if (h.speed > 1.7 && h.whoosh <= 0) { h.whoosh = 0.4; audio.whoosh(Math.min(1, (h.speed - 1.5) / 2.5), h.tip); }
       }
     }
     // distance from a hand's sweep this frame (fingertip, and grip point) to p
@@ -369,7 +372,7 @@ export default {
       meshes.begin(); fx.beginFrame();
       for (const f of fruits) {
         if (!f.on) continue;
-        if (f.delay > 0) { f.delay -= sdt; if (f.delay <= 0) { fx.ring(f.pos.x, f.pos.z, FRUITS[f.type].pulp, 0.18); audio.launch(); } continue; }
+        if (f.delay > 0) { f.delay -= sdt; if (f.delay <= 0) { fx.ring(f.pos.x, f.pos.z, FRUITS[f.type].pulp, 0.18); audio.launch(f.pos); } continue; }
         f.t += sdt;
         const r = meshes.radius(f.type, f.scale);
         if (!f.split) {
@@ -387,8 +390,12 @@ export default {
             fx.ring(f.pos.x, f.pos.z, FRUITS[f.type].pulp, 0.25); f.on = false; continue;
           }
           const glow = FRUITS[f.type].special === 'frost';
-          meshes.half(f.pos, f.q, f.type, f.scale, false, glow ? 0.25 : 0, f.leafHalf === 0);
-          meshes.half(f.pos, f.q, f.type, f.scale, true, glow ? 0.25 : 0, f.leafHalf === 1);
+          // reach glow: a fruit brightens as a hand comes near it
+          let near = 9;
+          for (const side of SIDES) { const h = H[side]; if (h.seen) near = Math.min(near, h.tip.distanceTo(f.pos) - r); }
+          const lit = Math.max(glow ? 0.25 : 0, 0.3 * Math.max(0, 1 - near / 0.2));
+          meshes.half(f.pos, f.q, f.type, f.scale, false, lit, f.leafHalf === 0);
+          meshes.half(f.pos, f.q, f.type, f.scale, true, lit, f.leafHalf === 1);
           if (glow) fx.glow(f.pos.x, f.pos.y, f.pos.z, r * 4.2, 0x6fdcff, 0.7 + 0.3 * Math.sin(time * 6));
           if (f.special === 'again') fx.glow(f.pos.x, f.pos.y, f.pos.z, r * 4, 0x7dff6a, 0.5 + 0.2 * Math.sin(time * 4));
           fx.shadow(f.pos.x, f.pos.y, f.pos.z, r);
@@ -445,7 +452,7 @@ export default {
       // ---- fish ----
       for (const c of critters) {
         if (!c.on) continue;
-        if (c.delay > 0) { c.delay -= sdt; if (c.delay <= 0) { c.group.visible = true; audio.critterLaunch(); fx.ring(c.pos.x, c.pos.z, 0xffa020, 0.3); } continue; }
+        if (c.delay > 0) { c.delay -= sdt; if (c.delay <= 0) { c.group.visible = true; audio.critterLaunch(c.pos); fx.ring(c.pos.x, c.pos.z, 0xffa020, 0.3); } continue; }
         c.t += sdt;
         stepFlight(c.pos, c.vel, sdt, c.state === 'dizzy' ? HALF_G : G_FRUIT);
         c.group.position.copy(c.pos);
