@@ -5,7 +5,6 @@ import {
   ACTIVE_BASE_ITEMS,
   HOLE_MIN_R,
   HOLE_MAX_R,
-  DEFAULT_ZONE,
   resolveZoneBounds,
   generateLevelLayout,
   holeRadiusForWeight,
@@ -14,6 +13,7 @@ import {
 
 test('munch layout generates 60 well-spaced toys spread across dynamic room bounds', () => {
   const wideBounds = resolveZoneBounds({
+    scanned: true,
     mode: 'front',
     x0: -2.8,
     x1: 2.8,
@@ -36,8 +36,31 @@ test('munch layout generates 60 well-spaced toys spread across dynamic room boun
   assert.ok(maxZ - minZ > 1.8, `expected toys spread > 1.8m deep, got ${(maxZ - minZ).toFixed(2)}`);
 });
 
+test('munch scanned room bounds never expand past actual room walls', () => {
+  const narrow = resolveZoneBounds({
+    scanned: true,
+    mode: 'front',
+    x0: -0.75,
+    x1: 0.80,
+    z0: 0.3,
+    z1: 1.85,
+    width: 1.0,
+  });
+  assert.ok(narrow.x0 >= -0.75 + 0.13);
+  assert.ok(narrow.x1 <= 0.80 - 0.13);
+  assert.ok(narrow.z1 <= 1.85 - 0.13);
+
+  const items = generateLevelLayout(1, [], narrow);
+  for (const it of items) {
+    const fp = TIERS[it.tier].footprint;
+    assert.ok(it.x >= narrow.x0 + fp * 0.5 && it.x <= narrow.x1 - fp * 0.5, `x=${it.x} out of bounds`);
+    assert.ok(it.z >= narrow.z0 + fp * 0.5 && it.z <= narrow.z1 - fp * 0.5, `z=${it.z} out of bounds`);
+  }
+});
+
 test('munch around-mode layout avoids the PlayWall footprint', () => {
   const aroundBounds = resolveZoneBounds({
+    scanned: true,
     mode: 'around',
     x0: -2.4,
     x1: 2.4,
@@ -52,7 +75,11 @@ test('munch around-mode layout avoids the PlayWall footprint', () => {
   }
 });
 
-test('munch hole growth unlocks all 7 tiers before feed_ready', () => {
+test('munch hole starts small and minHoleR matches actual visual object sizes', () => {
+  assert.ok(HOLE_MIN_R <= 0.08, `expected small starting hole <= 8cm radius, got ${HOLE_MIN_R}`);
+  for (const t of TIERS) {
+    assert.ok(t.minHoleR <= t.footprint * 1.75, `${t.id} minHoleR ${t.minHoleR} too big for footprint ${t.footprint}`);
+  }
   const totalWeight = TIERS.reduce((s, t) => s + t.count * t.weight, 0);
   const rStart = holeRadiusForWeight(0);
   const r80 = holeRadiusForWeight(totalWeight * 0.80);

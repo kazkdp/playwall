@@ -652,9 +652,9 @@ export function createToyBox({ parent }) {
       }
     }
 
-    // 2. Graceful virtual playzone bounds fallback (including PlayWall plane at z = 0.08 for high throws!)
-    const minX = levelBounds.x0 - 0.22 + fp;
-    const maxX = levelBounds.x1 + 0.22 - fp;
+    // 2. Strict room playzone boundary clamping (never let toys leave the room!)
+    const minX = levelBounds.x0 + fp + 0.03;
+    const maxX = levelBounds.x1 - fp - 0.03;
     if (it.x < minX) {
       it.x = minX;
       if (it.vx < -0.2) hitWall = true;
@@ -665,8 +665,8 @@ export function createToyBox({ parent }) {
       it.vx = -Math.abs(it.vx) * 0.60;
     }
 
-    const minZ = it.state === STATE_THROWN ? (levelBounds.mode === 'around' ? levelBounds.z0 : 0.09) : levelBounds.z0 + 0.05;
-    const maxZ = levelBounds.z1 + 0.22 - fp;
+    const minZ = it.state === STATE_THROWN ? (levelBounds.mode === 'around' ? levelBounds.z0 + fp : 0.09) : levelBounds.z0 + fp + 0.03;
+    const maxZ = levelBounds.z1 - fp - 0.03;
     if (it.z < minZ) {
       it.z = minZ;
       if (it.vz < -0.2) hitWall = true;
@@ -1668,8 +1668,8 @@ export function createToyBox({ parent }) {
         const dist = Math.hypot(dx, dz) || 0.0001;
         const isGrounded = it.supportIdx < 0;
         const canSwallow = allowSwallow && isGrounded && popScale > 0.6 && def.minHoleR <= vortexR;
-        const captureR = vortexR * (magnetActive ? 1.08 : 0.95);
-        const pullR = vortexR * (magnetActive ? 1.92 : 1.44);
+        const captureR = vortexR * (magnetActive ? 1.12 : 0.96);
+        const pullR = vortexR * (magnetActive ? 1.98 : 1.48);
 
         let hopY = 0;
         let waddleRoll = 0;
@@ -1685,7 +1685,7 @@ export function createToyBox({ parent }) {
             it.baseZ = it.z;
           }
         } else if (popScale > 0.85 && isGrounded) {
-          const blockPitR = (def.minHoleR > vortexR) ? (vortexR + def.footprint * 0.82) : 0;
+          const blockPitR = (def.minHoleR > vortexR) ? (vortexR + def.footprint * 0.72) : 0;
 
           if (it.behavior === 'orbit' && it.orbitR > 0.05) {
             const nextPhase = it.orbitPhase + it.orbitSpeed * dt;
@@ -1800,7 +1800,7 @@ export function createToyBox({ parent }) {
         if (canSwallow && it.hopTimer <= 0 && dist < pullR && dist >= captureR) {
           const pullStrength = 1 - (dist - captureR) / Math.max(0.05, pullR - captureR);
           const massFactor = 1.0 / Math.sqrt(Math.max(0.5, def.mass));
-          const slideSpeed = (magnetActive ? 1.65 : 0.48) * pullStrength * pullStrength * (0.45 + 0.85 * massFactor);
+          const slideSpeed = (magnetActive ? 1.65 : 0.56) * pullStrength * pullStrength * (0.45 + 0.85 * massFactor);
           const step = Math.min(dist - captureR * 0.5, slideSpeed * dt);
           it.x -= (dx / dist) * step;
           it.z -= (dz / dist) * step;
@@ -1830,8 +1830,8 @@ export function createToyBox({ parent }) {
             it.wobbleAmp = 0.28;
             it.wobbleAngle = Math.atan2(dz, dx);
             const push = (bumpR - dist) * (it.behavior === 'skater' ? 0.55 : 0.32);
-            const nx = Math.max(levelBounds.x0 + def.footprint, Math.min(levelBounds.x1 - def.footprint, it.x + (dx / dist) * push));
-            const nz = Math.max(levelBounds.z0 + def.footprint, Math.min(levelBounds.z1 - def.footprint, it.z + (dz / dist) * push));
+            const nx = Math.max(levelBounds.x0 + def.footprint + 0.04, Math.min(levelBounds.x1 - def.footprint - 0.04, it.x + (dx / dist) * push));
+            const nz = Math.max(levelBounds.z0 + def.footprint + 0.04, Math.min(levelBounds.z1 - def.footprint - 0.04, it.z + (dz / dist) * push));
             if (levelFurniture.length === 0 || !insideFurniture(nx, nz, def.footprint + 0.02, levelFurniture)) {
               it.x = nx;
               it.z = nz;
@@ -1844,6 +1844,10 @@ export function createToyBox({ parent }) {
         }
 
         if (it.state !== STATE_STANDING) continue;
+
+        // Hard safety clamp so nothing ever drifts past room boundaries
+        it.x = Math.max(levelBounds.x0 + def.footprint + 0.02, Math.min(levelBounds.x1 - def.footprint - 0.02, it.x));
+        it.z = Math.max(levelBounds.z0 + def.footprint + 0.02, Math.min(levelBounds.z1 - def.footprint - 0.02, it.z));
 
         if (it.wobbleAmp > 0.001) {
           it.wobbleAmp *= Math.exp(-6.5 * dt);
