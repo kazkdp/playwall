@@ -3,6 +3,7 @@
 // redrawn only when something on it changes. No words, just numbers and icons.
 import { Mesh, PlaneGeometry, MeshBasicMaterial } from '@iwsdk/core';
 import { canvasTex, backdrop } from '../kit.js';
+import { streakMult } from './logic.js';
 
 export function sliceBackdrop(PW, PH) {
   return backdrop(PW, PH, (g, w, h) => {
@@ -76,7 +77,8 @@ export function createHud(PW, PH) {
   let key = '';
   function draw(s) {
     const over = s.phase === 'over';
-    const k = `${s.score}|${s.best}|${s.lives}|${over}|${s.newBest}|${s.hurt > 0}`;
+    const mult = streakMult(s.streak || 0);
+    const k = `${mult}|${s.score}|${s.best}|${s.lives}|${over}|${s.newBest}|${s.hurt > 0}`;
     if (k === key) return; key = k;
     g.clearRect(0, 0, W, H);
     // a rounded dark glass panel with a soft neon edge
@@ -86,6 +88,13 @@ export function createHud(PW, PH) {
     if (!over) {
       fruitIcon(g, 92, 118, 46);
       g.textAlign = 'left'; g.fillStyle = '#ffffff'; g.shadowColor = '#00f0ff'; g.shadowBlur = 24; g.fillText(String(s.score), 156, 134); g.shadowBlur = 0;
+      if (mult > 1) {
+        // the streak multiplier rides just after the score, hotter as it climbs
+        const x = 156 + g.measureText(String(s.score)).width + 14;
+        g.font = '900 64px system-ui, sans-serif'; g.fillStyle = ['#ffffff', '#ffffff', '#7dfcff', '#ffd000', '#ff5ad1'][mult];
+        g.shadowColor = g.fillStyle; g.shadowBlur = 28; g.fillText('x' + mult, x, 150); g.shadowBlur = 0;
+        g.font = '900 120px system-ui, sans-serif';
+      }
       for (let i = 0; i < 3; i++) heart(g, W / 2 - 110 + i * 110, 140, 88, i < s.lives ? '#ff3b6b' : 'rgba(255,255,255,.08)', i < s.lives ? '#ff3b6b' : null);
       trophy(g, W - 270, 132, 70, false);
       g.textAlign = 'right'; g.fillStyle = '#ffe680'; g.font = '900 96px system-ui, sans-serif'; g.fillText(String(s.best), W - 60, 134);

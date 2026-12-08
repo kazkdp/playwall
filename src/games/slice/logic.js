@@ -111,6 +111,16 @@ export function planWave(t, score, r = Math.random) {
 // Points: 1 a fruit; a sweep that slices n >= 2 fruits adds n - 1 more as it
 // grows (so 2x = +1, 3x = +2 more, ...). The Rainbow Melon gives 1, 2, 3 for
 // its first hits and 6 when it bursts; the Frost Berry 3.
+// The streak: fruits cut in a row (a missed fruit or a zap ends it).
+// x2 from 5, x3 from 12, x4 from 20.
+export const STREAK_STEPS = [5, 12, 20];
+export const streakMult = n => 1 + STREAK_STEPS.filter(k => n >= k).length;
+// Now and then a cut is critical: big flash, +5 x the streak multiplier.
+export const CRIT_CHANCE = 0.08, CRIT_POINTS = 5;
+// Fruit weight: heavy fruit flies a slower, floatier arc and its halves barely
+// move when cut; light fruit flies off with the swing.
+export const gravityFor = mass => G_FRUIT * (0.88 + 0.12 * mass);  // heavy fruit drop a touch faster
+export const kickFor = mass => 1 / Math.sqrt(mass);
 export const comboBonus = n => (n >= 2 ? n - 1 : 0);
 export const RAINBOW_POINTS = [1, 2, 3, 6];
 export const FROST_POINTS = 3;
