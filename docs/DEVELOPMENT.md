@@ -534,3 +534,8 @@ Kas: kids wandering at the wall started games by accident with Quest's far point
 - Kas: twister should vanish once all are out, a couple should bang on the wall to show they want back (no text/tags), close the hole after they're out (it looked like the only way home), no eyes on the gloves.
 - Twister never left (gone dwellers kept state `leap`): fixed. Room games get `room.setPortal(open)`; Flumpkin Catch shuts its portal after the first twister and brings The Big One out through the glass. New `bang` behaviour on the glass (2 at round start, 1 more after 25 s with nobody home). Paw eyes removed from `tools.js`.
 
+
+## 2026-12-08 Repo tidy-up
+- Kas: "all games are working, tidy your house". Restore point: tag `pre-cleanup-2026-12-08` on main 91f824b (made by the one-shot branch-cleanup workflow, as the proxy refuses tag pushes).
+- Deleted on GitHub: all `claude/backup-*` save points (incl. `claude/backup-2026-12-05`) and every feature branch whose PR was merged. Kept: main, branches with open PRs, and the branch of a thread still working.
+- Deleted files: `src/games/throw/assets/origami_heroes_batch1.zip` and `origami_walkers_batch2.zip` (byte-identical copies of the hero GLBs already in that folder), `assets/.gitkeep`, and `tools/crystal-split.py` + `tools/glow-mask.py` (the Energy Crystal they built was removed with the Flumpkin rework). Retired games' folders were already gone; no source file imports anything missing.
