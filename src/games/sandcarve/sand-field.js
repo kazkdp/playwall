@@ -6,11 +6,10 @@
 //   (the GPU sand shader in sand-shader.js turns that slope into a lit 3D bevel). Carving only
 //   ever lowers values and remembers the dirty rectangle, so a frame of digging uploads just that
 //   rectangle (renderer.copyTextureToTexture) instead of a whole RGBA canvas.
-// The mask is laid out for a taller dig later (Kas's part 2, "Deep Dig"): `stages` stacks of
-// the visible window, with the shader's uScrollOffset choosing what is on the wall.
+// Deep Dig (Kas 2026-12-08, part 2): the mask holds two stacked blocks, one per stage of a
+// level; the grid holds the stage being played, and the shader's uScrollOffset pans from the
+// first block to the second when the funnel's plug pops.
 // Zero allocations while carving: carve calls return one shared result object.
-
-import { barTilt } from './levels.js';
 
 export const GRID_W = 160;
 export const GRID_H = 200;
@@ -20,8 +19,10 @@ export const CELL_SAND = 1;
 export const CELL_ROCK = 2;
 
 // Default normalized ratios (on a standard 4:5 board); scaled automatically by boardW on wide walls
-export const MARBLE_R_U = 0.028;
-export const CARVE_R_U = MARBLE_R_U * 2.05; // >= 1.9x marble radius so tunnels never snag
+// Marbles are 22% smaller than before the studio pass (Kas 2026-12-08); the carve brush keeps
+// its old, generous size.
+export const MARBLE_R_U = 0.028 * 0.78;
+export const CARVE_R_U = 0.0574;
 
 // Chute exit opening at bottom center (normalized u in [0, 1])
 export const EXIT_U_MIN = 0.39;
@@ -56,12 +57,15 @@ export function parseHex(hex) {
 // x, y: metres across / down the sand from its top-left corner. Returns the band index
 // (0..4, two of them) and the blend between them.
 export const STRATA_BAND_M = 0.046;
-export function strataAt(x, y, phase, out) {
+// deep: the second stage of a Deep Dig, a darker stratum whose bands start two stops further on.
+export const DEEP_TINT = 0.86;
+export function strataAt(x, y, phase, out, deep = false) {
   const wave = Math.sin(x * 2.6 + phase) * 0.03 + Math.sin(x * 6.3 - y * 2.2 + phase * 1.7) * 0.014
     + Math.cos(x * 15.0 + y * 9.0) * 0.004;
   const t = (y + wave) / STRATA_BAND_M + phase * 0.37;
   const i = Math.floor(t), f = t - i;
-  out.i0 = ((i % 5) + 5) % 5;
+  const shift = deep ? 2 : 0;
+  out.i0 = (((i + shift) % 5) + 5) % 5;
   out.i1 = (out.i0 + 1) % 5;
   const s = Math.max(0, Math.min(1, (f - 0.80) / 0.2));
   out.blend = s * s * (3 - 2 * s);
@@ -70,7 +74,7 @@ export function strataAt(x, y, phase, out) {
 
 export class SandField {
   // textures: { DataTexture, RedFormat, UnsignedByteType, LinearFilter } from @iwsdk/core (left out in tests)
-  constructor({ margins = null, textures = null, stages = 1 } = {}) {
+  constructor({ margins = null, textures = null, stages = 2 } = {}) {
     const m = margins || {};
     this.boardW = m.boardW || 0.65;
     this.boardH = m.boardH || 0.8125;
@@ -86,6 +90,7 @@ export class SandField {
     this._parsedStops = null;
     this._phase = 0;
     this.rocks = [];
+    this.stage = 0;             // which stage of a Deep Dig the grid holds (mask block)
 
     // Carve mask (the look)
     this.maskW = Math.max(MASK_MIN_W, Math.min(MASK_MAX_W, Math.round((this.boardW * MASK_PX_PER_M) / 4) * 4));
@@ -137,25 +142,30 @@ export class SandField {
     const colors = this._parsedStops;
     if (!colors || !colors.length) return this.palette?.crumb ?? 0xd58a4c;
     const x = Math.max(0, Math.min(1, u)) * this.boardW;
-    const y = Math.max(0, Math.min(1, v)) * this.boardH;
-    const s = strataAt(x, y, this._phase, this._strata);
-    const c0 = colors[s.i0], c1 = colors[s.i1], b = s.blend;
-    const r = Math.round(c0[0] + (c1[0] - c0[0]) * b);
-    const g = Math.round(c0[1] + (c1[1] - c0[1]) * b);
-    const bl = Math.round(c0[2] + (c1[2] - c0[2]) * b);
+    const y = (this.stage + Math.max(0, Math.min(1, v))) * this.boardH;
+    const deep = this.stage > 0;
+    const s = strataAt(x, y, this._phase, this._strata, deep);
+    const c0 = colors[s.i0], c1 = colors[s.i1], b = s.blend, k = deep ? DEEP_TINT : 1;
+    const r = Math.round((c0[0] + (c1[0] - c0[0]) * b) * k);
+    const g = Math.round((c0[1] + (c1[1] - c0[1]) * b) * k);
+    const bl = Math.round((c0[2] + (c1[2] - c0[2]) * b) * k);
     return (r << 16) | (g << 8) | bl;
   }
 
   get phase() { return this._phase; }
 
-  // Load a level: fill grid with sand, seal borders, stamp rock barriers, and pre-carve chambers.
-  loadLevel(level, palette, marbleRU = MARBLE_R_U) {
+  // Load a stage of a level: fill the grid with sand, seal the borders, stamp the ledges and
+  // pre-carve the marble pockets, the toys' chambers, the funnel's entry and the exit funnel.
+  // opts.stageIndex picks the block of the carve mask (Deep Dig); opts.fresh (a new level)
+  // resets the whole mask, a second stage keeps the first one's carving above it.
+  loadLevel(level, palette, marbleRU = MARBLE_R_U, { levelId = level.id ?? 0, stageIndex = 0, fresh = true } = {}) {
     this.palette = palette;
     this._parsedStops = palette.stops.map(parseHex);
-    this._phase = (palette.stops[0].charCodeAt(1) % 7) * 0.85 + (level.id ?? 0) * 0.61;
+    this._phase = (palette.stops[0].charCodeAt(1) % 7) * 0.85 + levelId * 0.61;
+    this.stage = Math.min(this.stages - 1, Math.max(0, stageIndex));
     this.rocks = level.rocks || [];
     this.grid.fill(CELL_SAND);
-    this.mask.fill(255);
+    if (fresh) this.mask.fill(255);
 
     // 1. Indestructible perimeter walls (3 cells thick), leaving bottom chute opening clear.
     const border = BORDER_CELLS;
@@ -169,29 +179,27 @@ export class SandField {
       }
     }
 
-    // 2. Indestructible rock capsule barriers (CELL_ROCK = 2)
+    // 2. Ledges (rock capsules, never dug)
     for (const rock of this.rocks) this._stampRockGrid(rock);
 
-    // 3. Pre-carve clean initial pockets & chambers (scaled cleanly with marbleRU across all wall widths)
+    // 3. Pre-carve the pockets and chambers (scaled with marbleRU across all wall widths)
     const rScale = marbleRU / MARBLE_R_U;
-    for (const s of level.spawns) this.carveCircle(s.u, s.v, Math.max(marbleRU * 3.25, s.r * rScale));
-    for (const p of level.pockets) this.carveCircle(p.u, p.v, Math.max(marbleRU * 3.0, p.r * rScale));
-    for (const pw of level.pinwheels) this.carveCircle(pw.u, pw.v, pw.radius + marbleRU * 1.15);
-    for (const gate of level.gates) {
-      const hw = gate.width * 0.42, dv = barTilt(gate) * hw;
-      this.carveCapsule(gate.u - hw, gate.v - dv, gate.u + hw, gate.v + dv, marbleRU * 2.1);
+    for (const s of level.spawns || []) this.carveCircle(s.u, s.v, Math.max(marbleRU * 3.25, s.r * rScale));
+    for (const p of level.pockets || []) this.carveCircle(p.u, p.v - (p.lift || 0) / this.aspect, Math.max(marbleRU * 3.0, p.r * rScale));
+    if (level.entry) this.carveCircle(level.entry.u, level.entry.v, Math.max(marbleRU * 3.6, 0.08 * rScale));
+    // a spring sits in a little chamber with room above it, open towards where it bounces
+    // (metric offsets: v distances are divided by the board's aspect)
+    for (const sp of level.springs || []) {
+      const up = d => d / this.aspect;
+      this.carveCircle(sp.u, sp.v - up(sp.r * 0.3), sp.r + marbleRU * 1.7);
+      this.carveCapsule(sp.u, sp.v - up(sp.r + 0.02), sp.u + sp.dir * 0.13, sp.v - up(0.05), marbleRU * 2.3);
     }
-    for (const bp of level.bumpers || []) this.carveCircle(bp.u, bp.v, bp.r + marbleRU * 2.4);
-    for (const pt of level.paints || []) {
-      const hw = pt.width * 0.42, dv = barTilt(pt) * hw;
-      this.carveCapsule(pt.u - hw, pt.v - dv, pt.u + hw, pt.v + dv, marbleRU * 2.1);
-    }
-    for (const vd of level.voids) this.carveCircle(vd.u, vd.v, vd.r * 1.15);
-    // Pre-carve welcoming V-funnel at the bottom chute mouth so marbles glide straight out
+    for (const f of level.fans || []) this.carveCircle(f.u, f.v, 0.05);
+    // Pre-carve welcoming V-funnel at the bottom exit so marbles glide straight out
     this.carveCapsule(0.45, 0.96, 0.55, 0.96, 0.055);
     this.carveCapsule(0.50, 0.92, 0.50, 1.02, 0.072);
 
-    // Re-assert rock cells so pre-carving never accidentally chips a rock barrier
+    // Re-assert rock cells so pre-carving never accidentally chips a ledge
     for (const rock of this.rocks) this._stampRockGrid(rock);
 
     this.dirty = true;
@@ -284,18 +292,18 @@ export class SandField {
 
   // Lower the carve mask along the capsule: 0 inside, rising to 255 across the soft lip.
   _carveMask(u0, v0, u1, v1, rU) {
-    const W = this.maskW, H = this.maskH / this.stages, aspect = this.aspect;
+    const W = this.maskW, H = this.maskH / this.stages, aspect = this.aspect, off = this.stage * H;
     const band = this.bevelU, outer = rU + band;
     const ax = u0, ay = v0 * aspect, bx = u1, by = v1 * aspect;
     const x0 = Math.max(0, Math.floor((Math.min(u0, u1) - outer) * W));
     const x1 = Math.min(W - 1, Math.ceil((Math.max(u0, u1) + outer) * W));
-    const y0 = Math.max(0, Math.floor((Math.min(v0, v1) - outer / aspect) * H));
-    const y1 = Math.min(H - 1, Math.ceil((Math.max(v0, v1) + outer / aspect) * H));
+    let y0 = Math.max(0, Math.floor((Math.min(v0, v1) - outer / aspect) * H));
+    let y1 = Math.min(H - 1, Math.ceil((Math.max(v0, v1) + outer / aspect) * H));
     if (x1 < x0 || y1 < y0) return;
     const outerSq = outer * outer, mask = this.mask, inv = 255 / band;
     let changed = false;
     for (let y = y0; y <= y1; y++) {
-      const v = (y + 0.5) / H, py = v * aspect, row = y * W;
+      const v = (y + 0.5) / H, py = v * aspect, row = (y + off) * W;
       for (let x = x0; x <= x1; x++) {
         const u = (x + 0.5) / W;
         const dSq = distSqToSegment(u, py, ax, ay, bx, by);
@@ -309,6 +317,7 @@ export class SandField {
       }
     }
     if (!changed) return;
+    y0 += off; y1 += off;
     if (!this.dirty || this._full) {
       if (!this._full) { this._dx0 = x0; this._dy0 = y0; this._dx1 = x1; this._dy1 = y1; }
     } else {
@@ -324,7 +333,7 @@ export class SandField {
   maskAt(u, v) {
     const H = this.maskH / this.stages;
     const x = Math.max(0, Math.min(this.maskW - 1, Math.floor(u * this.maskW)));
-    const y = Math.max(0, Math.min(H - 1, Math.floor(v * H)));
+    const y = Math.max(0, Math.min(H - 1, Math.floor(v * H))) + this.stage * H;
     return this.mask[y * this.maskW + x] / 255;
   }
 

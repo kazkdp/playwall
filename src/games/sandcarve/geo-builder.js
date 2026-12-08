@@ -1,5 +1,5 @@
-// Sand Carve: a tiny builder for merged, vertex-coloured static geometry (the frame and the cave).
-// Everything added ends up in ONE BufferGeometry, so a whole carved-stone frame or a whole cave
+// Sand Carve: a tiny builder for merged, vertex-coloured static geometry (the depth world, the basin, the toys).
+// Everything added ends up in ONE BufferGeometry, so a whole cavern full of crystals
 // is one draw call. Flat normals per face, colours per vertex. Build-time only (it allocates).
 import { BufferGeometry, Float32BufferAttribute, Color } from '@iwsdk/core';
 
