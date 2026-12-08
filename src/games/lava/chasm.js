@@ -1,21 +1,26 @@
-// Floor is Lava: the sunken volcanic pit under the real floor.
+// Floor is Lava: the sunken pit under the real floor, one for all five worlds.
 // How it works: an invisible mask shaped like the fissure, flat on the floor,
-// sets this game's own stencil bit wherever it is seen; the pit walls (1.4 m of
-// jagged obsidian) and the magma at the bottom only draw where that bit is
-// set, so you look down through the carpet into the chasm. Furniture from the
-// room scan is drawn first as invisible depth-only boxes, so the mask (and
-// the pit) stop at a real sofa or table instead of painting over it.
+// sets this game's own stencil bit wherever it is seen; the pit walls and the
+// world's floor at the bottom only draw where that bit is set, so you look
+// down through the carpet into the chasm. Furniture from the room scan is
+// drawn first as invisible depth-only boxes, so the mask (and the pit) stop at
+// a real sofa or table instead of painting over it.
 // Stencil bit: 0x20. The brief suggested 0x02, but the wall's own masks use
 // the low five bits (glass 1, reactor 2, portals 3..31, see
-// src/play/glass-wall.js) and 64 for the unfold window; Sand Carve and
-// Flumpkin use 0x80. 0x20 is free, and with write/func masks of 0x20 the pit
-// never disturbs the wall's values.
+// src/play/glass-wall.js) and 64 for the unfold window; the wall window of
+// this game uses 0x80 (wall.js). 0x20 is free, and with write/func masks of
+// 0x20 the pit never disturbs the wall's values.
+// Worlds: every world's pit-floor material, life (mantas, planets) and colours
+// are built here at the start; setWorld() only flips visibility and uniform
+// colours, so a world shift costs well under a millisecond. 'void' worlds
+// (space) hide the pit walls and the rocky lip and show a sleek bevel instead.
 import {
   Group, Mesh, InstancedMesh, BufferGeometry, BufferAttribute, Float32BufferAttribute, Shape, ShapeGeometry, PlaneGeometry,
-  OctahedronGeometry, MeshBasicMaterial, ShaderMaterial, DoubleSide, AdditiveBlending, Matrix4, Color, Vector3, Quaternion,
+  OctahedronGeometry, SphereGeometry, MeshBasicMaterial, ShaderMaterial, DoubleSide, AdditiveBlending, Matrix4, Color, Vector3, Quaternion,
   AlwaysStencilFunc, EqualStencilFunc, ReplaceStencilOp, KeepStencilOp,
 } from '@iwsdk/core';
 import { insidePoly } from './logic.js';
+import { NOISE } from './worlds/common.js';
 
 export const LAVA_BIT = 0x20;
 export const PIT_DEPTH = 1.4;
@@ -30,76 +35,45 @@ export function inPit(m) {
   return m;
 }
 
-export const NOISE_GLSL = /* glsl */`
-float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float vnoise(vec2 p) {
-  vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
-float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 3; i++) { s += a * vnoise(p); p = p * 2.03 + 17.1; a *= 0.5; } return s; }
-`;
-
+// pit walls: rock strata (cavern) or knobbly coral (reef), veins and a glow
+// from below in the world's colours. One shader; the style is a uniform mix.
 const wallVert = /* glsl */`
 varying vec3 vP;
 void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 const wallFrag = /* glsl */`
-uniform float uT, uDepth, uHeat;
+uniform float uT, uDepth, uHeat, uReef;
+uniform vec3 uRock, uVein, uUnder;
 varying vec3 vP;
-${NOISE_GLSL}
+${NOISE}
 void main() {
   float h = clamp(-vP.y / uDepth, 0.0, 1.0);
   vec2 q = vec2((vP.x + vP.z) * 5.0, vP.y * 4.0);
   float n = fbm(q);
-  float strata = 0.5 + 0.5 * sin(vP.y * 38.0 + n * 6.0);
-  vec3 rock = vec3(0.045, 0.032, 0.04) * (0.55 + 0.9 * n) * (0.8 + 0.3 * strata);
+  float strata = mix(0.5 + 0.5 * sin(vP.y * 38.0 + n * 6.0), 1.0 - cells(q * 1.6), uReef);
+  vec3 rock = uRock * (0.55 + 0.9 * n) * (0.75 + 0.45 * strata) + uRock * 0.4;
   float vein = 1.0 - smoothstep(0.0, 0.035, abs(n - 0.52));
   float flick = 0.85 + 0.15 * sin(uT * 2.3 + vP.x * 4.0 + vP.z * 3.0);
-  vec3 glow = vec3(1.0, 0.32, 0.05) * pow(h, 2.6) * 1.5 + vec3(1.0, 0.55, 0.12) * vein * (0.15 + 1.4 * pow(h, 1.4));
+  vec3 glow = uUnder * pow(h, 2.6) * 1.4 + uVein * vein * (0.15 + 1.3 * pow(h, 1.4));
   gl_FragColor = vec4(rock + glow * flick * uHeat, 1.0);
 }`;
 
-const magmaVert = /* glsl */`
-uniform float uT;
-varying vec3 vP;
-void main() {
-  vec3 p = position;
-  p.z += 0.025 * sin(p.x * 3.1 + uT * 0.9) * sin(p.y * 2.7 - uT * 0.7);
-  vP = vec3(p.x, -p.z, p.y);
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
-}`;
-const magmaFrag = /* glsl */`
-uniform float uT, uHeat;
-varying vec3 vP;
-${NOISE_GLSL}
-void main() {
-  vec2 p = vP.xz * 2.4;
-  vec2 w = vec2(fbm(p + vec2(0.0, uT * 0.05)), fbm(p + vec2(5.2, 1.3) - uT * 0.04));
-  float n = fbm(p + 2.2 * w + vec2(uT * 0.03, 0.0));
-  float crust = smoothstep(0.44, 0.56, n);
-  float edge = 1.0 - smoothstep(0.0, 0.05, abs(n - 0.47));
-  float pulse = 0.85 + 0.15 * sin(uT * 1.7 + n * 9.0);
-  vec3 hot = mix(vec3(1.0, 0.22, 0.02), vec3(1.0, 0.86, 0.35), smoothstep(0.42, 0.15, n)) * 1.6 * pulse;
-  vec3 plate = vec3(0.07, 0.035, 0.03) * (0.7 + 0.6 * fbm(p * 3.0));
-  vec3 col = mix(hot, plate, crust) + vec3(1.0, 0.5, 0.08) * edge * 0.9 * pulse;
-  gl_FragColor = vec4(col * uHeat, 1.0);
-}`;
-
-const rimVert = /* glsl */`
+// the lip on the real floor round the hole: rocky and lumpy, or a sleek bevel
+const lipVert = /* glsl */`
 attribute float aU;
 varying float vU; varying vec3 vP;
 void main() { vU = aU; vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
-const rimFrag = /* glsl */`
-uniform float uT, uHeat;
+const lipFrag = /* glsl */`
+uniform float uT, uHeat, uSleek;
+uniform vec3 uLip, uLipGlow;
 varying float vU; varying vec3 vP;
-${NOISE_GLSL}
+${NOISE}
 void main() {
   float n = vnoise(vP.xz * 22.0), n2 = vnoise(vP.xz * 7.0 + 3.0);
-  // rock lip: dark basalt with glowing cracks, hot at the pit's edge
-  float crack = 1.0 - smoothstep(0.0, 0.08, abs(n - 0.5));
-  vec3 rock = vec3(0.07, 0.05, 0.05) * (0.6 + 0.8 * n2);
-  vec3 hot = vec3(1.0, 0.42, 0.06) * (1.0 - smoothstep(0.0, 0.45, vU)) * 1.6;
-  vec3 col = rock + hot + vec3(1.0, 0.55, 0.1) * crack * (1.0 - vU) * 1.2;
-  float a = 1.0 - smoothstep(0.55 + 0.35 * n2, 1.0, vU);
+  float crack = (1.0 - smoothstep(0.0, 0.08, abs(n - 0.5))) * (1.0 - uSleek);
+  vec3 rock = uLip * mix(0.6 + 0.8 * n2, 1.0, uSleek) * (0.7 + 0.5 * smoothstep(0.0, 0.5, vU));
+  float edge = 1.0 - smoothstep(0.0, mix(0.45, 0.12, uSleek), vU);
+  vec3 col = rock + uLipGlow * edge * mix(1.4, 1.1, uSleek) + uLipGlow * crack * (1.0 - vU) * 1.1;
+  float a = 1.0 - smoothstep(mix(0.55 + 0.35 * n2, 0.8, uSleek), 1.0, vU);
   gl_FragColor = vec4(col * (0.85 + 0.15 * sin(uT * 2.0 + vP.x * 5.0)) * uHeat, a);
 }`;
 
@@ -111,16 +85,43 @@ const outward = (poly, i) => {
 };
 function signedArea(poly) { let s = 0; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) s += (poly[j].x * poly[i].z - poly[i].x * poly[j].z); return s / 2; }
 
+// A strip round the outline. rows: [[outward offset, height], ...] from the
+// pit's edge outwards; jag adds a lumpy height per point (rocky lips).
+function lipGeometry(P, rows, jag) {
+  const N = P.length, pos = [], u = [], idx = [];
+  for (let i = 0; i <= N; i++) {
+    const p = P[i % N], o = outward(P, i % N);
+    const lump = 0.5 + 0.5 * Math.sin(i * 1.3) * Math.sin(i * 0.37 + 1.1), wid = 1 + 0.6 * lump * jag;
+    rows.forEach(([off, y], r) => {
+      const w = off > 0 ? off * wid : off;
+      const yy = y * (1 + jag * (lump - 0.3) * (r === 1 || r === 2 ? 1.6 : 0));
+      pos.push(p.x + o.x * w, yy, p.z + o.z * w); u.push(r / (rows.length - 1));
+    });
+  }
+  const R = rows.length;
+  for (let i = 0; i < N; i++) for (let r = 0; r < R - 1; r++) {
+    const a = i * R + r, b = a + 1, c = a + R, d = c + 1;
+    idx.push(a, b, c, b, d, c);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3)); g.setAttribute('aU', new Float32BufferAttribute(u, 1)); g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
 // parent: the floor group (y = 0 is the real floor, wall frame); poly: outline
-// [{x,z}]; furniture: [{x0,x1,z0,z1,y1}] footprints with height.
-export function createChasm({ parent, poly, furniture = [], depth = PIT_DEPTH }) {
+// [{x,z}]; furniture: [{x0,x1,z0,z1,y1}] footprints with height; worlds: the
+// world plug-ins (worlds/index.js).
+export function createChasm({ parent, poly, furniture = [], worlds, depth = PIT_DEPTH }) {
   const group = new Group(); parent.add(group);
   const disposables = [];
   const keep = (...xs) => { disposables.push(...xs); return xs[0]; };
   // the outline turning the right way for the normals
   const P = signedArea(poly) < 0 ? poly.slice().reverse() : poly.slice();
   const N = P.length;
-  const sign = signedArea(poly) < 0 ? -1 : 1;
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const p of P) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
+  const box = { x0, x1, z0, z1 };
 
   // ---- furniture: depth only, drawn first ----
   if (furniture.length) {
@@ -145,6 +146,13 @@ export function createChasm({ parent, poly, furniture = [], depth = PIT_DEPTH })
   }));
   const mask = new Mesh(maskGeo, maskMat); mask.position.y = 0.002; mask.renderOrder = ORDER.mask; group.add(mask);
 
+  // ---- shared uniforms (every world's floor reads uT and uHeat) ----
+  const uniforms = {
+    uT: { value: 0 }, uDepth: { value: depth }, uHeat: { value: 1 }, uReef: { value: 0 }, uSleek: { value: 0 },
+    uRock: { value: new Color() }, uVein: { value: new Color() }, uUnder: { value: new Color() },
+    uLip: { value: new Color() }, uLipGlow: { value: new Color() },
+  };
+
   // ---- pit walls: rings going down, jagged, widening a little ----
   const rings = [0, 0.06, 0.18, 0.38, 0.62, 0.9, 1.18, depth + 0.08];
   const wpos = new Float32Array((N + 1) * rings.length * 3);
@@ -160,74 +168,154 @@ export function createChasm({ parent, poly, furniture = [], depth = PIT_DEPTH })
     widx.push(a, c, b, b, c, d);
   }
   const wallGeo = keep(new BufferGeometry()); wallGeo.setAttribute('position', new BufferAttribute(wpos, 3)); wallGeo.setIndex(widx);
-  const uniforms = { uT: { value: 0 }, uDepth: { value: depth }, uHeat: { value: 1 } };
   const wallMat = keep(inPit(new ShaderMaterial({ vertexShader: wallVert, fragmentShader: wallFrag, uniforms, side: DoubleSide })));
   const walls = new Mesh(wallGeo, wallMat); walls.renderOrder = ORDER.pit; walls.frustumCulled = false; group.add(walls);
 
-  // ---- magma at the bottom ----
-  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-  for (const p of P) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
-  const mw = x1 - x0 + 0.6, md = z1 - z0 + 0.6;
-  const magmaGeo = keep(new PlaneGeometry(mw, md, 36, 30));
-  const magmaMat = keep(inPit(new ShaderMaterial({ vertexShader: magmaVert, fragmentShader: magmaFrag, uniforms })));
-  const magma = new Mesh(magmaGeo, magmaMat);
-  magma.rotation.x = -Math.PI / 2; magma.position.set((x0 + x1) / 2, -depth, (z0 + z1) / 2); magma.renderOrder = ORDER.pit; group.add(magma);
+  // ---- the world's floor at the bottom: one plane, one material per world ----
+  const fw = x1 - x0 + 0.8, fd = z1 - z0 + 0.8;
+  const floorGeo = keep(new PlaneGeometry(fw, fd, 1, 1)); floorGeo.rotateX(-Math.PI / 2);
+  const floors = worlds.map(w => {
+    const m = keep(inPit(w.createPitMaterial(uniforms)));
+    const mesh = new Mesh(floorGeo, m);
+    mesh.position.set((x0 + x1) / 2, -depth, (z0 + z1) / 2); mesh.renderOrder = ORDER.pit; mesh.frustumCulled = false; mesh.visible = false;
+    group.add(mesh);
+    return mesh;
+  });
 
-  // ---- the rocky glowing lip on the floor round the hole ----
-  const rpos = [], ru = [], ridx = [];
-  for (let i = 0; i <= N; i++) {
-    const p = P[i % N], o = outward(P, i % N);
-    const w = 0.07 + 0.06 * (0.5 + 0.5 * Math.sin(i * 1.3)) + 0.04 * ((i * 7919) % 13) / 13;
-    rpos.push(p.x - o.x * 0.012, 0.004, p.z - o.z * 0.012, p.x + o.x * w, 0.004, p.z + o.z * w);
-    ru.push(0, 1);
-    if (i < N) { const a = i * 2; ridx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-  }
-  const rimGeo = keep(new BufferGeometry()); rimGeo.setAttribute('position', new Float32BufferAttribute(rpos, 3)); rimGeo.setAttribute('aU', new Float32BufferAttribute(ru, 1)); rimGeo.setIndex(ridx);
-  const rimMat = keep(new ShaderMaterial({ vertexShader: rimVert, fragmentShader: rimFrag, uniforms, transparent: true, depthWrite: false, side: DoubleSide }));
-  const rim = new Mesh(rimGeo, rimMat); rim.renderOrder = 2; group.add(rim);
+  // ---- the lip on the floor round the hole (rocky, or a sleek bevel) ----
+  const lipMat = keep(new ShaderMaterial({ vertexShader: lipVert, fragmentShader: lipFrag, uniforms, transparent: true, depthWrite: false, side: DoubleSide }));
+  const rocky = new Mesh(keep(lipGeometry(P, [[-0.012, 0.004], [0.03, 0.02], [0.08, 0.016], [0.15, 0.002]], 1)), lipMat);
+  const bevel = new Mesh(keep(lipGeometry(P, [[-0.006, 0.012], [0.012, 0.01], [0.05, 0.002]], 0)), lipMat);
+  rocky.renderOrder = bevel.renderOrder = 2;
+  group.add(rocky, bevel);
 
-  // ---- embers drifting up out of the chasm (one instanced pool) ----
-  const EMBERS = 140;
-  const emberGeo = keep(new OctahedronGeometry(1, 0));
-  const emberMat = keep(new MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
-  const embers = new InstancedMesh(emberGeo, emberMat, EMBERS); embers.frustumCulled = false; embers.renderOrder = 3;
-  const E = new Float32Array(EMBERS * 6); // x, y, z, speed, size, phase
-  const _c = new Color(), _m = new Matrix4(), _q = new Quaternion(), _s = new Vector3(), _p = new Vector3();
-  const spawnEmber = (i, anyY) => {
+  // ---- life under the floor (mantas, planets): built now, shown per world ----
+  const lives = worlds.map(w => {
+    const L = w.ambientConfig.createLife?.(group, inPit, box) ?? null;
+    if (L) L.object.visible = false;
+    return L;
+  });
+
+  // ---- rising particles (embers, bubbles, stardust, spores, snow) ----
+  const RISE = 140;
+  const riseGeo = keep(new OctahedronGeometry(1, 0));
+  const riseMat = keep(new MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
+  const rise = new InstancedMesh(riseGeo, riseMat, RISE); rise.frustumCulled = false; rise.renderOrder = 3;
+  const E = new Float32Array(RISE * 6); // x, y, z, speed, size, phase
+  const _c = new Color(), _c2 = new Color(), _m = new Matrix4(), _q = new Quaternion(), _s = new Vector3(), _p = new Vector3();
+  let cfg = worlds[0].ambientConfig;
+  const randIn = (r) => r[0] + Math.random() * (r[1] - r[0]);
+  const spawnRise = (i, anyY) => {
     let x = 0, z = 0;
     for (let k = 0; k < 12; k++) { x = x0 + Math.random() * (x1 - x0); z = z0 + Math.random() * (z1 - z0); if (insidePoly(x, z, P)) break; }
-    E[i * 6] = x; E[i * 6 + 1] = anyY ? Math.random() * 2.2 : -0.05; E[i * 6 + 2] = z;
-    E[i * 6 + 3] = 0.12 + Math.random() * 0.22; E[i * 6 + 4] = 0.004 + Math.random() * 0.007; E[i * 6 + 5] = Math.random() * 6.28;
-    embers.setColorAt(i, _c.setHSL(0.03 + Math.random() * 0.08, 1, 0.5 + Math.random() * 0.15));
+    const R = cfg.rise;
+    E[i * 6] = x; E[i * 6 + 1] = anyY ? Math.random() * R.top : -0.05; E[i * 6 + 2] = z;
+    E[i * 6 + 3] = randIn(R.speed); E[i * 6 + 4] = randIn(R.size); E[i * 6 + 5] = Math.random() * 6.28;
+    rise.setColorAt(i, _c.set(R.color).lerp(_c2.set(R.color2), Math.random()));
   };
-  for (let i = 0; i < EMBERS; i++) spawnEmber(i, true);
-  group.add(embers);
-  let heatK = 1;
+  group.add(rise);
+
+  // ---- soft wisps (heat haze, mist, nebula puffs) ----
+  const WISPS = 24;
+  const wispGeo = keep(new SphereGeometry(1, 10, 8));
+  // soft puffs: bright in the middle, fading to nothing at the edge
+  const wispMat = keep(new ShaderMaterial({
+    transparent: true, blending: AdditiveBlending, depthWrite: false,
+    uniforms: { uColor: { value: new Color() }, uOpacity: { value: 0.06 } },
+    vertexShader: `varying float vF; varying vec3 vC;
+      void main() {
+        vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+        vec3 n = normalize(normalMatrix * mat3(instanceMatrix) * normal);
+        vF = pow(abs(dot(n, normalize(-mv.xyz))), 2.5);
+        vC = vec3(1.0);
+        #ifdef USE_INSTANCING_COLOR
+        vC = instanceColor;
+        #endif
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `uniform vec3 uColor; uniform float uOpacity; varying float vF; varying vec3 vC;
+      void main() { gl_FragColor = vec4(uColor * vC * vF * uOpacity * 2.0, 1.0); }`,
+  }));
+  const wisps = new InstancedMesh(wispGeo, wispMat, WISPS); wisps.frustumCulled = false; wisps.renderOrder = 3;
+  const Wd = new Float32Array(WISPS * 6);
+  const spawnWisp = (i, anyY) => {
+    const W = cfg.wisp;
+    let x = 0, z = 0;
+    for (let k = 0; k < 12; k++) { x = x0 + Math.random() * (x1 - x0); z = z0 + Math.random() * (z1 - z0); if (insidePoly(x, z, P)) break; }
+    Wd[i * 6] = x; Wd[i * 6 + 1] = anyY ? Math.random() * 1.2 : -0.1; Wd[i * 6 + 2] = z;
+    Wd[i * 6 + 3] = randIn(W.speed); Wd[i * 6 + 4] = randIn(W.size); Wd[i * 6 + 5] = Math.random() * 6.28;
+  };
+  for (let i = 0; i < WISPS; i++) wisps.setColorAt(i, _c.set(0xffffff));
+  group.add(wisps);
+
+  let heatK = 1, cur = -1, warm = 3;
+
+  function setWorld(i) {
+    cur = i;
+    const w = worlds[i], pal = w.palette, sleek = w.pitWallStyle === 'void';
+    // open space has no walls: its floor reaches far past the hole's edges
+    floors.forEach((f, k) => { f.visible = k === i; const sc = worlds[k].pitWallStyle === 'void' ? 8 : 1; f.scale.set(sc, 1, sc); });
+    walls.visible = !sleek; rocky.visible = !sleek; bevel.visible = sleek;
+    uniforms.uReef.value = w.pitWallStyle === 'reef' ? 1 : 0; uniforms.uSleek.value = sleek ? 1 : 0;
+    uniforms.uRock.value.set(pal.wallRock); uniforms.uVein.value.set(pal.wallVein); uniforms.uUnder.value.set(pal.pitUnderlight);
+    uniforms.uLip.value.set(pal.lip); uniforms.uLipGlow.value.set(pal.lipGlow);
+    lives.forEach((L, k) => { if (L) L.object.visible = k === i; });
+    cfg = w.ambientConfig;
+    for (let k = 0; k < RISE; k++) spawnRise(k, true);
+    for (let k = 0; k < WISPS; k++) spawnWisp(k, true);
+    wispMat.uniforms.uColor.value.set(cfg.wisp.color); wispMat.uniforms.uOpacity.value = cfg.wisp.opacity;
+    if (rise.instanceColor) rise.instanceColor.needsUpdate = true;
+  }
+  setWorld(0);
 
   return {
-    group, poly: P, sign,
-    // heat: 1 normal; lower for a moment when the core is cooled (frost blast)
+    group, poly: P, box,
+    setWorld,
+    get world() { return cur; },
+    // heat: 1 normal; lower for a moment when the core is cooled
     setHeat(k) { heatK = k; },
     update(dt, t) {
       uniforms.uT.value = t;
       uniforms.uHeat.value += (heatK - uniforms.uHeat.value) * Math.min(1, dt * 3);
+      // warm-up: the first frames draw every world's floor (tiny) so all
+      // their shaders compile now, not at the first world shift
+      if (warm > 0) {
+        warm--;
+        floors.forEach((f, k) => { if (k !== cur) { f.visible = warm > 0; f.scale.setScalar(1e-4); } });
+        lives.forEach((L, k) => { if (L && k !== cur) L.object.visible = warm > 0; });
+      }
+      const L = lives[cur]; if (L && L.object.visible) L.update(dt, t);
+      const R = cfg.rise, sw = R.swirl ?? 0.05;
       let rc = false;
-      for (let i = 0; i < EMBERS; i++) {
+      for (let i = 0; i < RISE; i++) {
         const o = i * 6;
         E[o + 1] += E[o + 3] * dt;
         const y = E[o + 1];
-        if (y > 2.4) { spawnEmber(i, false); rc = true; continue; }
-        _p.set(E[o] + Math.sin(t * 0.8 + E[o + 5]) * 0.05 * y, y, E[o + 2] + Math.cos(t * 0.7 + E[o + 5]) * 0.05 * y);
-        const life = Math.max(0, 1 - y / 2.4), tw = 0.7 + 0.3 * Math.sin(t * 9 + E[o + 5]);
+        if (y > R.top) { spawnRise(i, false); rc = true; continue; }
+        _p.set(E[o] + Math.sin(t * 0.8 + E[o + 5]) * sw * y, y, E[o + 2] + Math.cos(t * 0.7 + E[o + 5]) * sw * y);
+        const life = Math.max(0, 1 - y / R.top), tw = 0.7 + 0.3 * Math.sin(t * 9 + E[o + 5]);
         _s.setScalar(E[o + 4] * life * tw + 1e-4);
-        embers.setMatrixAt(i, _m.compose(_p, _q, _s));
+        rise.setMatrixAt(i, _m.compose(_p, _q, _s));
       }
-      embers.instanceMatrix.needsUpdate = true;
-      if (rc && embers.instanceColor) embers.instanceColor.needsUpdate = true;
+      rise.instanceMatrix.needsUpdate = true;
+      if (rc && rise.instanceColor) rise.instanceColor.needsUpdate = true;
+      for (let i = 0; i < WISPS; i++) {
+        const o = i * 6;
+        Wd[o + 1] += Wd[o + 3] * dt;
+        const y = Wd[o + 1];
+        if (y > 1.3) { spawnWisp(i, false); continue; }
+        const k = Math.sin(Math.min(1, (y + 0.1) / 1.4) * Math.PI);
+        _p.set(Wd[o] + Math.sin(t * 0.3 + Wd[o + 5]) * 0.15, y, Wd[o + 2] + Math.cos(t * 0.25 + Wd[o + 5]) * 0.15);
+        _s.set(Wd[o + 4] * (0.6 + 0.6 * k), Wd[o + 4] * (0.4 + 0.4 * k), Wd[o + 4] * (0.6 + 0.6 * k));
+        wisps.setMatrixAt(i, _m.compose(_p, _q, _s));
+        wisps.setColorAt(i, _c.setScalar(k));
+      }
+      wisps.instanceMatrix.needsUpdate = true; if (wisps.instanceColor) wisps.instanceColor.needsUpdate = true;
     },
     dispose() {
       group.removeFromParent();
-      embers.dispose();
+      for (const L of lives) L?.dispose();
+      rise.dispose(); wisps.dispose();
       for (const d of disposables) d.dispose?.();
     },
   };
