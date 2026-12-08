@@ -16,7 +16,8 @@
 // the fur, eyes, blinking, gaze, squash and stretch, the hug-the-star idle and
 // the tickle; on top of it this file poses the long noodle arms for the game's
 // moments (wave, beg, clap, scratch, peekaboo, flail, climb, holding a buddy's
-// hand, wriggling and kicking when held, cheering, gripping the cage bars;
+// hand, wriggling and kicking when held, going floppy, cheering, gripping the cage bars,
+// yawning, sneezing, swinging its arms back before a jump and up as it rises;
 // otherwise loose at its sides), widens the eyes in surprise, droops them
 // when sleepy, and lowers the fur shells with distance. The star is hidden (Kas 20:42).
 import * as THREE from '@iwsdk/core';
@@ -66,7 +67,7 @@ export function fluffkinKit({ pool = 'game' } = {}) {
     const st = soot.state;
     const f = {
       root, soot, col, ci, k, r, cy: SOOT_CY * S, mood: 'smile', t: Math.random() * 10, phase: Math.random() * 6.28,
-      mode: 'idle', lodT: Math.random() * .5,
+      mode: 'idle', lodT: Math.random() * .5, glow: new THREE.Color(col.base), glowK: 1,
       dispose() { soot.dispose({ disposeDetachedStar: true }); },
     };
     // the game squashes it on a hit or a landing: StarSoot's own spring
@@ -96,7 +97,9 @@ export function fluffkinKit({ pool = 'game' } = {}) {
   // opts: still, air, wiggle, flail, cling, climb, wave (-1 / 1), wave2 (both arms),
   // beg, sleepy, peek, dazed, clap, scratch (-1 / 1), doze, near (0-1), tilt (-1..1),
   // lookAt (world point), hold / grip ({ at: world point }), held (wriggling in a
-  // hand), cheer (both arms up), nyah (cheeky hands at its ears), kick (feet swinging).
+  // hand), floppy (gave up, hanging limp), cheer (both arms up), nyah (cheeky hands at
+  // its ears), kick (feet swinging), yawn (0-1), sneeze (0-1: ah... choo), crouch, rise,
+  // lean (extra body tilt, radians).
   function animateFluffkin(f, dt, vel, opts = {}) {
     f.t += dt;
     const soot = f.soot, st = soot.state, m = f.mood, t = f.t;
@@ -109,9 +112,12 @@ export function fluffkinKit({ pool = 'game' } = {}) {
     if ((f.lodT -= dt) <= 0) {
       f.lodT = .5;
       const d = soot.group.getWorldPosition(_v).distanceTo(viewer);
-      soot.setDetailLevel(d < 1.2 ? 12 : d < 2.6 ? 6 : 3);
+      soot.setDetailLevel(d < 1.6 ? 16 : d < 3 ? 10 : 5);   // fewer Flumpkins now (10-15), so thicker fur
     }
     soot.update(dt, vel);
+    // a hint of its own colour in the fur, breathing slowly, brighter when it is happy or excited
+    const gk = (.75 + .25 * Math.sin(t * 1.7 + f.phase)) * (m === 'happy' || opts.cheer ? 1.5 : 1) * f.glowK;
+    st.innerGlow.copy(f.glow).multiplyScalar(gk);
 
     // ---- faces ----
     if (m === 'oh' || opts.air || opts.flail) { st.eyeScale.set(1.14, 1.22); st.pupilScale = .62; }
@@ -133,9 +139,19 @@ export function fluffkinKit({ pool = 'game' } = {}) {
       bp.rotation.y += .18 * Math.sin(t * 4.3);
     }
     if (opts.cheer) bp.rotation.z += .08 * Math.sin(t * 7);
+    // gone floppy in your hand: it hangs, swaying, eyes half shut
+    if (opts.floppy) { bp.rotation.z += .12 * Math.sin(t * 2.1); bp.rotation.x += .18; st.blinkValue = Math.max(st.blinkValue, .55); st.gaze.y = -.15; }
+    // a big yawn: eyes shut, body stretched tall
+    if (opts.yawn) { st.blinkValue = Math.max(st.blinkValue, .9 * opts.yawn); }
+    // a sneeze: "ah... ah..." it tips back, then "choo!" it snaps forward
+    if (opts.sneeze != null) { const k = opts.sneeze; bp.rotation.x += k < .75 ? -.35 * (k / .75) : .45 * Math.sin((k - .75) / .25 * Math.PI); st.blinkValue = Math.max(st.blinkValue, k > .5 ? .95 : 0); }
+    if (opts.lean) bp.rotation.z += opts.lean;
 
     // ---- feet: kicking when held, swinging when sitting on the perch ----
-    if (opts.held || opts.kick) {
+    if (opts.floppy) {
+      st.leftFootPos.set(-.028, .004, .006); st.rightFootPos.set(.028, .004, .006);
+      st.leftFootPitch = .7 + .15 * Math.sin(t * 2.1); st.rightFootPitch = .7 - .15 * Math.sin(t * 2.1);
+    } else if (opts.held || opts.kick) {
       const sp = opts.held ? 17 : 5.5, a = opts.held ? .7 : .4;
       st.leftFootPos.set(-.028, .006 + (opts.held ? .006 * Math.sin(t * sp) : 0), .01);
       st.rightFootPos.set(.028, .006 - (opts.held ? .006 * Math.sin(t * sp) : 0), .01);
@@ -151,7 +167,33 @@ export function fluffkinKit({ pool = 'game' } = {}) {
         const a = Math.sin(t * 11 + s * 1.9), b = Math.cos(t * 7.3 + s), c = Math.sin(t * 23 + s * 2);
         arm(st, s, .1 + .01 * b, .02 + .03 * a, .02, .125 + .02 * b, .06 + .06 * a, .03 + .02 * c, .115 + .035 * b, .1 + .07 * a, .05 + .02 * c); continue;
       }
+      if (opts.floppy) {
+        // limp noodle arms hanging down, swinging a little
+        const g = Math.sin(t * 2.1 + s * .6);
+        arm(st, s, .08, -.04, .01, .09 + .01 * g, -.09, .015, .075 + .015 * g, -.13, .02 + .01 * g); continue;
+      }
       if (opts.grip) { soot.bodyPivot.updateWorldMatrix(true, false); reach(f, s, opts.grip.at, s * .03); continue; }
+      if (opts.yawn) {
+        // a long stretch: both arms reach up and out
+        const k = opts.yawn;
+        arm(st, s, .085, .02 + .04 * k, .0, .1 + .03 * k, .06 + .08 * k, .0, .09 + .04 * k, .08 + .12 * k, .0); continue;
+      }
+      if (opts.sneeze != null) {
+        // hands fly up to its face, then out with the "choo"
+        const k = opts.sneeze;
+        if (k < .75) arm(st, s, .085, .0, .05, .06, .02, .095, .025, .035, .105);
+        else arm(st, s, .1, .02, .03, .13, .05, .04, .14, .08, .05);
+        continue;
+      }
+      if (opts.crouch) {
+        // getting ready to jump: arms swing back
+        arm(st, s, .085, -.02, -.02, .095, -.04, -.05, .085, -.05, -.08); continue;
+      }
+      if (opts.rise) {
+        // going up: arms flung up over its head
+        const g = Math.sin(t * 18 + s);
+        arm(st, s, .08, .04, .0, .095, .1, .01, .085 + .01 * g, .16, .015); continue;
+      }
       if (opts.cheer) {
         // both arms straight up, hands waggling
         const g = Math.sin(t * 16 + s);

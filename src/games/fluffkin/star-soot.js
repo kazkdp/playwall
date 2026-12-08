@@ -418,6 +418,7 @@ function createFurMaterial() {
       uLocalLag:     { value: new THREE.Vector3(0, 0, 0) },
       uCandyColor:   { value: new THREE.Color(CANDY_COLORS.pink.base) },
       uCandyBounce:  { value: 1.0 },
+      uInnerGlow:    { value: new THREE.Color(0, 0, 0) },
       uLightDir:     { value: _defaultLightDir.clone() },
     },
     vertexShader: /* glsl */ `
@@ -480,6 +481,7 @@ function createFurMaterial() {
       uniform float uFurThickness;
       uniform vec3 uCandyColor;
       uniform float uCandyBounce;
+      uniform vec3 uInnerGlow;
       uniform vec3 uLightDir;
 
       varying vec3 vLocalDir;
@@ -578,7 +580,10 @@ function createFurMaterial() {
         float bounce = exp(-dCandy * 17.0) * (0.24 + 0.48 * vShellT) * uCandyBounce;
         vec3 candyCol = uCandyColor * bounce;
 
-        gl_FragColor = vec4(litCol + rimCol + candyCol, alpha);
+        // PlayWall: a hint of this one's own colour, glowing deep in the fur and catching the fuzzy rim
+        vec3 innerCol = uInnerGlow * (0.11 * (1.0 - vShellT) + 0.03 + 0.5 * rim * vShellT);
+
+        gl_FragColor = vec4(litCol + rimCol + candyCol + innerCol, alpha);
       }
     `,
   });
@@ -1242,6 +1247,7 @@ export function createStarSoot({ color = 'pink', scale = 1.0, pool = 'game' } = 
 
     // Candy colors
     candyColor: new THREE.Color(preset.base),
+    innerGlow: new THREE.Color(0, 0, 0),   // PlayWall: the colour hint in the fur (black = none)
     candyGlow: new THREE.Color(preset.glow),
     candyPulse: 0,
     starDetached: false,
@@ -1349,6 +1355,7 @@ export function createStarSoot({ color = 'pink', scale = 1.0, pool = 'game' } = 
     u.uLocalLag.value.copy(state.localLag);
     u.uCandyColor.value.copy(state.candyColor);
     u.uCandyBounce.value = state.starDetached ? 0.0 : 1.0;
+    u.uInnerGlow.value.copy(state.innerGlow);
     shared.furMat.uniformsNeedUpdate = true;
   };
   bodyPivot.add(furMesh);
