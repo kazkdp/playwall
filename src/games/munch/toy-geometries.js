@@ -137,25 +137,30 @@ function buildIceCubeGeo() {
 // ===========================================================================
 
 function buildWoodBlockGeo() {
-  // Sculpted wooden spinning top (classic toy!)
+  // Classic painted wooden spinning top with crisp coloured stripes & brass tip
   const parts = [];
-  const tip = new ConeGeometry(0.018, 0.030, 14);
+  const tip = new ConeGeometry(0.016, 0.028, 14);
   tip.rotateX(Math.PI);
-  tip.translate(0, 0.015, 0);
-  parts.push(prepPart(tip, 0xe2e8f0, { tint: 0.0, rough: 0.20, metal: 0.80, glow: 0.04, aoHeight: 0.08 }));
+  tip.translate(0, 0.014, 0);
+  parts.push(prepPart(tip, 0xd8b45a, { tint: 0.0, rough: 0.22, metal: 0.82, glow: 0.02, aoHeight: 0.08 }));
 
-  const body = new ConeGeometry(0.058, 0.062, 18);
-  body.rotateX(Math.PI);
-  body.translate(0, 0.056, 0);
-  parts.push(prepPart(body, 0xffffff, { tint: 1.0, rough: 0.34, metal: 0.04, glow: 0.06, aoHeight: 0.10 }));
+  const lower = new ConeGeometry(0.056, 0.058, 18);
+  lower.rotateX(Math.PI);
+  lower.translate(0, 0.054, 0);
+  parts.push(prepPart(lower, 0xffffff, { tint: 1.0, rough: 0.34, metal: 0.04, glow: 0.02, aoHeight: 0.10 }));
 
-  const stripe = new CylinderGeometry(0.060, 0.056, 0.014, 18);
-  stripe.translate(0, 0.082, 0);
-  parts.push(prepPart(stripe, 0xfff8dc, { tint: 0.0, rough: 0.26, metal: 0.06, glow: 0.14, aoHeight: 0.10 }));
+  const collar = new CylinderGeometry(0.058, 0.058, 0.014, 18);
+  collar.translate(0, 0.086, 0);
+  parts.push(prepPart(collar, 0xffd24c, { tint: 0.0, rough: 0.28, metal: 0.12, glow: 0.04, aoHeight: 0.10 }));
 
-  const stem = new CylinderGeometry(0.011, 0.014, 0.034, 12);
-  stem.translate(0, 0.104, 0);
-  parts.push(prepPart(stem, 0xd48e48, { tint: 0.0, rough: 0.56, metal: 0.02, glow: 0.02, aoHeight: 0.10 }));
+  const crown = new SphereGeometry(0.052, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.45);
+  crown.scale(1.0, 0.55, 1.0);
+  crown.translate(0, 0.092, 0);
+  parts.push(prepPart(crown, 0xffffff, { tint: 1.0, rough: 0.30, metal: 0.06, glow: 0.02, aoHeight: 0.10 }));
+
+  const stem = new CylinderGeometry(0.010, 0.014, 0.036, 12);
+  stem.translate(0, 0.126, 0);
+  parts.push(prepPart(stem, 0xb86f34, { tint: 0.0, rough: 0.52, metal: 0.04, glow: 0.0, aoHeight: 0.10 }));
   return mergeParts(parts);
 }
 
@@ -168,15 +173,15 @@ function buildLollipopGeo() {
   const disc = new CylinderGeometry(0.052, 0.052, 0.024, 18);
   disc.rotateX(Math.PI / 2);
   disc.translate(0, 0.096, 0);
-  parts.push(prepPart(disc, 0xffffff, { tint: 1.0, rough: 0.16, metal: 0.04, glow: 0.16, aoHeight: 0.12 }));
+  parts.push(prepPart(disc, 0xffffff, { tint: 1.0, rough: 0.16, metal: 0.04, glow: 0.12, aoHeight: 0.12 }));
 
   const swirl = new TorusGeometry(0.034, 0.008, 8, 18);
   swirl.translate(0, 0.096, 0.011);
-  parts.push(prepPart(swirl, 0xffffff, { tint: 0.0, rough: 0.14, metal: 0.02, glow: 0.24, aoHeight: 0.12 }));
+  parts.push(prepPart(swirl, 0xffffff, { tint: 0.0, rough: 0.14, metal: 0.02, glow: 0.18, aoHeight: 0.12 }));
 
   const centerDot = new SphereGeometry(0.015, 12, 10);
   centerDot.translate(0, 0.096, 0.012);
-  parts.push(prepPart(centerDot, 0xffd166, { tint: 0.0, rough: 0.16, metal: 0.06, glow: 0.28, aoHeight: 0.12 }));
+  parts.push(prepPart(centerDot, 0xffd166, { tint: 0.0, rough: 0.16, metal: 0.06, glow: 0.22, aoHeight: 0.12 }));
   return mergeParts(parts);
 }
 
@@ -194,7 +199,7 @@ function buildStarCrystalGeo() {
   shape.closePath();
   const star = new ExtrudeGeometry(shape, { depth: 0.028, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.005, bevelSegments: 2, curveSegments: 2 });
   star.translate(0, 0.064, -0.014);
-  parts.push(prepPart(star, 0xffffff, { tint: 1.0, rough: 0.16, metal: 0.30, glow: 0.45, aoHeight: 0.10 }));
+  parts.push(prepPart(star, 0xffffff, { tint: 1.0, rough: 0.16, metal: 0.30, glow: 0.40, aoHeight: 0.10 }));
   return mergeParts(parts);
 }
 
@@ -204,11 +209,11 @@ function buildSnowflakeGeo() {
     const arm = new BoxGeometry(0.112, 0.018, 0.016);
     arm.rotateZ((k * Math.PI) / 3);
     arm.translate(0, 0.064, 0);
-    parts.push(prepPart(arm, 0xffffff, { tint: 1.0, rough: 0.14, metal: 0.12, glow: 0.30, aoHeight: 0.10 }));
+    parts.push(prepPart(arm, 0xffffff, { tint: 1.0, rough: 0.14, metal: 0.12, glow: 0.24, aoHeight: 0.10 }));
   }
   const hub = new SphereGeometry(0.024, 14, 10);
   hub.translate(0, 0.064, 0);
-  parts.push(prepPart(hub, 0xe8fcff, { tint: 0.0, rough: 0.12, metal: 0.16, glow: 0.45, aoHeight: 0.10 }));
+  parts.push(prepPart(hub, 0xe8fcff, { tint: 0.0, rough: 0.12, metal: 0.16, glow: 0.35, aoHeight: 0.10 }));
   return mergeParts(parts);
 }
 
@@ -218,28 +223,27 @@ function buildSnowflakeGeo() {
 
 function buildToyCarGeo() {
   const parts = [];
-  // Rounded retro beetle / racer chassis
+  // Rounded retro coupe chassis with body-coloured roof & tinted glass windows
   const body = new BoxGeometry(0.116, 0.044, 0.192);
   body.translate(0, 0.040, 0);
-  parts.push(prepPart(body, 0xffffff, { tint: 1.0, rough: 0.20, metal: 0.22, glow: 0.04, aoHeight: 0.10 }));
+  parts.push(prepPart(body, 0xffffff, { tint: 1.0, rough: 0.20, metal: 0.24, glow: 0.02, aoHeight: 0.10 }));
 
   const hood = new CylinderGeometry(0.056, 0.056, 0.108, 12, 1, false, 0, Math.PI);
   hood.rotateZ(Math.PI / 2);
   hood.translate(0, 0.044, 0.046);
-  parts.push(prepPart(hood, 0xffffff, { tint: 1.0, rough: 0.20, metal: 0.22, glow: 0.04, aoHeight: 0.10 }));
+  parts.push(prepPart(hood, 0xffffff, { tint: 1.0, rough: 0.20, metal: 0.24, glow: 0.02, aoHeight: 0.10 }));
 
-  const cab = new BoxGeometry(0.094, 0.042, 0.092);
-  cab.translate(0, 0.080, -0.012);
-  parts.push(prepPart(cab, 0xffffff, { tint: 1.0, rough: 0.22, metal: 0.18, glow: 0.04, aoHeight: 0.11 }));
+  const cab = new BoxGeometry(0.092, 0.036, 0.088);
+  cab.translate(0, 0.078, -0.012);
+  parts.push(prepPart(cab, 0xffffff, { tint: 1.0, rough: 0.22, metal: 0.20, glow: 0.02, aoHeight: 0.11 }));
 
-  const roof = new SphereGeometry(0.048, 14, 10);
-  roof.scale(1.0, 0.45, 1.02);
-  roof.translate(0, 0.098, -0.012);
-  parts.push(prepPart(roof, 0xfff8eb, { tint: 0.0, rough: 0.24, metal: 0.10, glow: 0.06, aoHeight: 0.11 }));
+  const roofCap = new BoxGeometry(0.088, 0.010, 0.082);
+  roofCap.translate(0, 0.098, -0.012);
+  parts.push(prepPart(roofCap, 0xffffff, { tint: 1.0, rough: 0.18, metal: 0.26, glow: 0.02, aoHeight: 0.11 }));
 
-  const windshield = new BoxGeometry(0.096, 0.028, 0.078);
-  windshield.translate(0, 0.078, -0.010);
-  parts.push(prepPart(windshield, 0x9cecff, { tint: 0.0, rough: 0.08, metal: 0.15, glow: 0.24, aoHeight: 0.11 }));
+  const windshield = new BoxGeometry(0.095, 0.024, 0.070);
+  windshield.translate(0, 0.077, -0.010);
+  parts.push(prepPart(windshield, 0x26384d, { tint: 0.0, rough: 0.08, metal: 0.35, glow: 0.08, aoHeight: 0.11 }));
 
   for (const [wx, wz] of [[-0.060, 0.056], [0.060, 0.056], [-0.060, -0.056], [0.060, -0.056]]) {
     const tire = new CylinderGeometry(0.027, 0.027, 0.018, 16);

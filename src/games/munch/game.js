@@ -262,6 +262,7 @@ export default {
       }
 
       const meshEntities = su.queries?.meshEntities?.entities;
+      const occluderBoxes = [];
       if (meshEntities) {
         for (const entity of meshEntities) {
           try {
@@ -275,7 +276,7 @@ export default {
             const heightAboveFloor = topWorldY - floorYRef;
 
             let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-            let topWallY = -Infinity;
+            let minWallY = Infinity, topWallY = -Infinity;
             _boxMin.copy(_box.min);
             _boxMax.copy(_box.max);
             for (let ci = 0; ci < 8; ci++) {
@@ -288,9 +289,11 @@ export default {
               if (_planeWorld.x > maxX) maxX = _planeWorld.x;
               if (_planeWorld.z < minZ) minZ = _planeWorld.z;
               if (_planeWorld.z > maxZ) maxZ = _planeWorld.z;
+              if (_planeWorld.y < minWallY) minWallY = _planeWorld.y;
               if (_planeWorld.y > topWallY) topWallY = _planeWorld.y;
             }
             rects.push({ label, minX, maxX, minZ, maxZ });
+            occluderBoxes.push({ minX, maxX, minY: minWallY, maxY: topWallY, minZ, maxZ });
 
             const isTabletop = TABLETOP_LABELS.some((k) => label.includes(k));
             if (isTabletop && heightAboveFloor >= 0.28 && heightAboveFloor <= 1.15 && maxZ > 0.35 && minZ < 2.65 && maxX > -1.45 && minX < 1.45) {
@@ -309,6 +312,7 @@ export default {
       roomWalls = detectedWalls;
       recomputeFloor();
       toys.setRoomWalls(roomWalls);
+      monster?.setFurnitureOccluders?.(occluderBoxes);
     }
 
     // ---- Subsystems ----
@@ -467,10 +471,13 @@ export default {
     const TETHER_JUMP_DUR = 0.22;
     let scannedRoomApplied = false;
 
-    function isHandAimingFloor(h, side) {
+    function isHandAimingFloor(h, side, headX, headZ) {
       if (!h || handTrackers[side]?.heldIdx >= 0) return null;
+      // Ignore hands hanging relaxed low at your side or straight down at your thigh
+      if (h.y < wallFloorY + 0.45) return null;
+      if (Math.hypot(h.x - headX, h.z - headZ) > 1.35) return null;
       const dir = h.dir;
-      if (!dir || dir.y >= -0.14) return null;
+      if (!dir || dir.y >= -0.18 || dir.y <= -0.92) return null;
       const tHit = (wallFloorY - h.y) / dir.y;
       if (tHit <= 0.10 || tHit >= 5.5) return null;
       return {
@@ -525,7 +532,7 @@ export default {
         for (let i = 0; i < hands.length; i++) {
           const h = hands[i];
           const side = h.id === 'left' ? 'left' : 'right';
-          const aim = isHandAimingFloor(h, side);
+          const aim = isHandAimingFloor(h, side, headX, headZ);
           if (side === 'left') leftAim = aim;
           else rightAim = aim;
         }
@@ -538,16 +545,16 @@ export default {
           if (rightAim) steeringSide = 'right';
           else if (leftAim) steeringSide = 'left';
         } else if (curAim) {
-          steerGraceTimer = 0.28;
-          // Other hand can explicitly steal control by pointing steeply and pinching/clicking
-          if (otherAim && (otherAim.start || otherAim.pinch > 0.65) && otherAim.h.dir.y < -0.20) {
+          steerGraceTimer = 0.35;
+          // Other hand only takes over when raised AND explicitly pinching/clicking
+          if (otherAim && (otherAim.start || otherAim.pinch > 0.65)) {
             steeringSide = otherAim.side;
           }
         } else {
           steerGraceTimer = Math.max(0, steerGraceTimer - dt);
           if (otherAim && (steerGraceTimer <= 0 || otherAim.start || otherAim.pinch > 0.55)) {
             steeringSide = otherAim.side;
-            steerGraceTimer = 0.28;
+            steerGraceTimer = 0.35;
           } else if (!otherAim && steerGraceTimer <= 0) {
             steeringSide = null;
             lastSteerPos = null;
@@ -1199,6 +1206,7 @@ export default {
         tetherHand: activeTetherHand,
         tetherJumpFrom: tetherJumpT < 1 ? tetherJumpFrom : null,
         tetherJumpU: tetherJumpT,
+        eyeWallPos: _headWall,
       });
     }
 

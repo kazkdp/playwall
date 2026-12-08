@@ -65,6 +65,8 @@ const _zeroMat = new Matrix4().makeScale(0, 0, 0);
 const _pos = new Vector3();
 const _scl = new Vector3();
 const _quat = new Quaternion();
+const _tipQuat = new Quaternion();
+const _tipAxis = new Vector3();
 const _euler = new Euler();
 const _col = new Color();
 
@@ -145,8 +147,7 @@ attribute vec4 aToyMat;
 attribute float aBaseAO;
 varying vec4 vToyMat;
 varying float vBaseAO;
-varying float vWorldY;
-varying vec2 vWorldXZ;`,
+varying vec3 vWorldPos;`,
       )
       .replace(
         '#include <color_vertex>',
@@ -168,8 +169,7 @@ vec4 munchWorldPos = vec4( transformed, 1.0 );
   munchWorldPos = instanceMatrix * munchWorldPos;
 #endif
 munchWorldPos = modelMatrix * munchWorldPos;
-vWorldY = munchWorldPos.y;
-vWorldXZ = munchWorldPos.xz;`,
+vWorldPos = munchWorldPos.xyz;`,
       );
 
     shader.fragmentShader = shader.fragmentShader
@@ -180,17 +180,25 @@ uniform float uFloorY;
 uniform vec4 uVortexWorld;
 varying vec4 vToyMat;
 varying float vBaseAO;
-varying float vWorldY;
-varying vec2 vWorldXZ;`,
+varying vec3 vWorldPos;`,
       )
       .replace(
         '#include <clipping_planes_fragment>',
-        `if ( vWorldY < uFloorY ) {
-  float munchDepth = uFloorY - vWorldY;
-  if ( munchDepth > 0.74 ) discard;
-  float munchFrac = clamp(munchDepth / 0.78, 0.0, 1.0);
+        `if ( vWorldPos.y < uFloorY ) {
+  float munchDepth = uFloorY - vWorldPos.y;
+  if ( munchDepth > 1.10 ) discard;
+  // Exact eye-ray intersection with floor plane y = uFloorY so nothing pokes through carpet!
+  float rayDenom = cameraPosition.y - vWorldPos.y;
+  if ( rayDenom > 0.001 ) {
+    float tFloor = clamp(munchDepth / rayDenom, 0.0, 1.0);
+    vec2 floorHit = mix(vWorldPos.xz, cameraPosition.xz, tFloor);
+    if ( length(floorHit - uVortexWorld.xy) > uVortexWorld.z ) discard;
+  } else {
+    discard;
+  }
+  float munchFrac = clamp(munchDepth / 1.15, 0.0, 1.0);
   float munchPitR = mix(uVortexWorld.z, uVortexWorld.w, munchFrac);
-  if ( length(vWorldXZ - uVortexWorld.xy) > munchPitR ) discard;
+  if ( length(vWorldPos.xz - uVortexWorld.xy) > munchPitR + 0.02 ) discard;
 }
 #include <clipping_planes_fragment>`,
       )
@@ -198,9 +206,9 @@ varying vec2 vWorldXZ;`,
         '#include <color_fragment>',
         `#include <color_fragment>
 diffuseColor.rgb *= vBaseAO;
-if ( vWorldY < uFloorY ) {
-  float pitDark = clamp((uFloorY - vWorldY) / 0.56, 0.0, 1.0);
-  diffuseColor.rgb *= (1.0 - pitDark * pitDark * 0.90);
+if ( vWorldPos.y < uFloorY ) {
+  float pitDark = clamp((uFloorY - vWorldPos.y) / 0.85, 0.0, 1.0);
+  diffuseColor.rgb *= (1.0 - pitDark * pitDark * 0.92);
 }`,
       )
       .replace(
@@ -217,17 +225,17 @@ metalnessFactor = clamp(vToyMat.z, 0.0, 0.88);`,
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
 #if defined( USE_COLOR )
-  totalEmissiveRadiance += vColor.rgb * (0.03 + vToyMat.w * 0.62);
+  totalEmissiveRadiance += vColor.rgb * (0.012 + vToyMat.w * 0.56);
 #endif
 float munchFres = 1.0 - clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0);
-totalEmissiveRadiance += vec3(1.0, 0.96, 0.90) * (munchFres * munchFres * munchFres) * 0.16;
-if ( vWorldY < uFloorY ) {
-  float pitDarkE = clamp((uFloorY - vWorldY) / 0.56, 0.0, 1.0);
-  totalEmissiveRadiance *= (1.0 - pitDarkE * pitDarkE * 0.92);
+totalEmissiveRadiance += vec3(1.0, 0.96, 0.90) * (munchFres * munchFres * munchFres) * 0.10;
+if ( vWorldPos.y < uFloorY ) {
+  float pitDarkE = clamp((uFloorY - vWorldPos.y) / 0.85, 0.0, 1.0);
+  totalEmissiveRadiance *= (1.0 - pitDarkE * pitDarkE * 0.94);
 }`,
       );
   };
-  mat.customProgramCacheKey = () => 'munch_toy_pbr_v5_pitfall';
+  mat.customProgramCacheKey = () => 'munch_toy_pbr_v6_raylip';
   return mat;
 }
 
@@ -1812,6 +1820,7 @@ export function createToyBox({ parent }) {
           leanDir = Math.atan2(dz, dx);
         }
 
+        let rimDipY = 0;
         if (canSwallow && it.hopTimer <= 0 && dist < captureR) {
           if (def.teeter > 0 && !magnetActive) {
             collapseDependents(it.index, wallFloorY, onTowerCollapse, 1.0);
@@ -1826,20 +1835,15 @@ export function createToyBox({ parent }) {
         } else if (allowSwallow && isGrounded && popScale > 0.6 && def.minHoleR > vortexR) {
           const bumpR = vortexR + def.footprint * 0.65;
           if (dist < bumpR) {
+            // Physically dip & rattle against the rim instead of repelling across the floor!
+            const fitRatio = Math.min(0.95, vortexR / Math.max(0.04, def.minHoleR));
+            const overlap = Math.min(1, (bumpR - dist) / Math.max(0.04, bumpR));
             if (it.wobbleAmp < 0.14 && onBump) onBump(it);
-            it.wobbleAmp = 0.28;
+            it.wobbleAmp = Math.max(it.wobbleAmp, 0.24 + fitRatio * 0.14);
             it.wobbleAngle = Math.atan2(dz, dx);
-            const push = (bumpR - dist) * (it.behavior === 'skater' ? 0.55 : 0.32);
-            const nx = Math.max(levelBounds.x0 + def.footprint + 0.04, Math.min(levelBounds.x1 - def.footprint - 0.04, it.x + (dx / dist) * push));
-            const nz = Math.max(levelBounds.z0 + def.footprint + 0.04, Math.min(levelBounds.z1 - def.footprint - 0.04, it.z + (dz / dist) * push));
-            if (levelFurniture.length === 0 || !insideFurniture(nx, nz, def.footprint + 0.02, levelFurniture)) {
-              it.x = nx;
-              it.z = nz;
-              if (it.behavior === 'skater') {
-                it.vx += (dx / dist) * 0.85;
-                it.vz += (dz / dist) * 0.85;
-              }
-            }
+            leanAngle = Math.max(leanAngle, overlap * (0.14 + fitRatio * 0.24));
+            leanDir = Math.atan2(dz, dx);
+            rimDipY = -overlap * (0.008 + fitRatio * 0.018);
           }
         }
 
@@ -1895,7 +1899,7 @@ export function createToyBox({ parent }) {
         const tiltX = Math.cos(it.wobbleAngle) * wob - Math.sin(leanDir) * leanAngle;
         const tiltZ = Math.sin(it.wobbleAngle) * wob + Math.cos(leanDir) * leanAngle + waddleRoll;
 
-        _pos.set(it.x + floatX, wallFloorY + it.stackY + bob + hopY, it.z + floatZ);
+        _pos.set(it.x + floatX, wallFloorY + it.stackY + bob + hopY + rimDipY, it.z + floatZ);
         _euler.set(tiltX, spin, tiltZ);
         _quat.setFromEuler(_euler);
         _scl.set(sx, sy, sz);
@@ -1911,39 +1915,42 @@ export function createToyBox({ parent }) {
         _mat.compose(_pos, _quat, _scl);
         shadowMesh.setMatrixAt(it.shadowIndex, _mat);
       } else if (it.state === STATE_SWALLOWING) {
-        const fallDur = it.special === 'rocket' ? 1.05 : (0.76 + it.tier * 0.045);
+        const fallDur = it.special === 'rocket' ? 1.15 : (0.82 + it.tier * 0.05);
         it.swallowT += dt / fallDur;
         const u = Math.min(1.0, it.swallowT);
 
         const startR = Math.hypot(it.swallowStartX - vortexX, it.swallowStartZ - vortexZ);
+        const dirX = startR > 0.001 ? (it.swallowStartX - vortexX) / startR : Math.cos(it.swallowAngle);
+        const dirZ = startR > 0.001 ? (it.swallowStartZ - vortexZ) / startR : Math.sin(it.swallowAngle);
+
         let rNow;
         let ang;
         let dropY;
-        let tilt;
+        let tipAngle;
 
-        if (it.special === 'rocket' && u < 0.25) {
-          const ru = u / 0.25;
-          rNow = startR * (1 - ru * 0.25);
-          ang = it.swallowAngle + ru * 0.4;
+        if (it.special === 'rocket' && u < 0.22) {
+          const ru = u / 0.22;
+          rNow = startR * (1 - ru * 0.22);
+          ang = it.swallowAngle + ru * 0.25;
           dropY = Math.sin(ru * Math.PI) * 0.16;
-          tilt = ru * 0.5;
+          tipAngle = ru * 0.45;
         } else {
-          const fu = it.special === 'rocket' ? (u - 0.25) / 0.75 : u;
-          if (fu < 0.26) {
-            // Stage 1: tip nose-first over the rim and slide into the opening
-            const t1 = fu / 0.26;
+          const fu = it.special === 'rocket' ? (u - 0.22) / 0.78 : u;
+          if (fu < 0.30) {
+            // Stage 1: pivot sideways over the bottom rim directly toward pit center
+            const t1 = fu / 0.30;
             const ease1 = t1 * t1;
-            rNow = startR * (1 - ease1 * 0.52);
-            ang = it.swallowAngle + ease1 * 0.55;
-            dropY = -ease1 * 0.055;
-            tilt = ease1 * 1.15;
+            rNow = startR * (1 - ease1 * 0.48);
+            ang = it.swallowAngle + ease1 * 0.22;
+            dropY = -ease1 * 0.07;
+            tipAngle = ease1 * 1.28;
           } else {
-            // Stage 2: gravity free-fall & tumble deep into the 3D pit
-            const t2 = (fu - 0.26) / 0.74;
-            rNow = startR * 0.48 * (1 - t2 * 0.85);
-            ang = it.swallowAngle + 0.55 + t2 * (2.6 - it.tier * 0.18);
-            dropY = -0.055 - t2 * t2 * (0.66 + def.height * 0.45);
-            tilt = 1.15 + t2 * (3.8 - it.tier * 0.25);
+            // Stage 2: gravity free-fall & tumble straight down the 1.15m shaft
+            const t2 = (fu - 0.30) / 0.70;
+            rNow = startR * 0.52 * (1 - t2 * 0.88);
+            ang = it.swallowAngle + 0.22 + t2 * (1.2 - it.tier * 0.08);
+            dropY = -0.07 - t2 * t2 * (0.98 + def.height * 0.35);
+            tipAngle = 1.28 + t2 * (3.4 - it.tier * 0.20);
           }
         }
 
@@ -1951,13 +1958,16 @@ export function createToyBox({ parent }) {
         const pz = vortexZ + Math.sin(ang) * rNow;
 
         _pos.set(px, wallFloorY + dropY, pz);
-        _euler.set(Math.sin(it.swallowTiltDir) * tilt, it.yaw + u * 3.4, Math.cos(it.swallowTiltDir) * tilt);
-        _quat.setFromEuler(_euler);
+        // World-space axis perpendicular to radial inward vector -> true sideways/nose-first rim tip!
+        _tipAxis.set(dirZ, 0, -dirX).normalize();
+        _tipQuat.setFromAxisAngle(_tipAxis, tipAngle);
+        _euler.set(0, it.yaw + u * 0.85, 0);
+        _quat.setFromEuler(_euler).premultiply(_tipQuat);
         _scl.setScalar(it.baseScale);
         _mat.compose(_pos, _quat, _scl);
         setItemMatrix(it, _mat);
 
-        const shScale = Math.max(0, 1 - u * 4.5) * def.footprint * 2.2 * it.baseScale;
+        const shScale = Math.max(0, 1 - u * 4.8) * def.footprint * 2.2 * it.baseScale;
         if (shScale > 0.002) {
           _pos.set(px, wallFloorY + 0.002, pz);
           _quat.identity();
