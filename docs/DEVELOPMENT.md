@@ -496,3 +496,9 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Dwellers are real StarSoots from a separate pool so their shared materials can carry the stencil without hiding the Flumpkins out in the room.
 - Next ideas if Kas wants more: Flumpkins peeking out of windows, the world reacting to taps on the glass, per-house details.
 
+
+## 2026-12-08 Floor is Lava (new game)
+- Kas's spec (written with another AI that researched the SDK; Claude used its own judgment where it didn't fit). Built in `src/games/lava/` only, plus `tests/lava.test.js`.
+- Decisions: stencil bit 0x20 instead of the brief's 0x02 (0x02 is the wall's reactor value); stones 26-34 cm radius instead of 34-44 cm (too big for the fallback zone); the pit is a fissure in a zone in front of the wall, not the whole scanned floor; the rim outside the pit is safe ground; a raft falls back to a drifting stone when there is no open lava for a ferry.
+- Stone pillars use a small ShaderMaterial: MeshBasicMaterial with vertex colours rendered at full brightness on these instanced pillars in IWER (data checked correct; cause not found).
+- Checks: see NEXT.md (Floor is Lava). Not a headset test.
