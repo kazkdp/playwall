@@ -29,7 +29,8 @@ test('SandField 160x200 grid carves continuous capsules, protects rocks, and onl
   const rockLevel = byId(10); // two rock barriers
   field.loadLevel(rockLevel, PALETTES[rockLevel.palette]);
 
-  // Idle frame after load should NOT trigger texture upload
+  // A new level uploads the whole carve mask once, then idle frames upload nothing
+  assert.equal(field.flushTexture(), true);
   assert.equal(field.flushTexture(), false);
 
   // Fast diagonal swipe leaves continuous open air tunnel with zero gaps
@@ -179,31 +180,45 @@ test('Level 18 void pit swallows stray marbles cleanly and Quest furniture catch
   assert.ok(testMarble.vx > prevVx + 0.3, 'bare hand should bat rolling floor marble');
 });
 
-test('Safe 1.20m x 1.15m canvas ceiling fills standard walls edge-to-edge, fades wide walls, and caps texture <= 1024px', async () => {
-  // Dynamic import of computeBoardLayout without requiring browser DOM
-  const { MAX_CANVAS_DIM } = await import('../src/games/sandcarve/sand-field.js');
-  // Test SandField adaptive sizing for both Standard (1.10 x 1.05m) and Wide (1.80 x 1.20m -> 1.20 x 1.15m + 0.18m fade)
-  const stdField = new SandField({
-    margins: { boardW: 1.10, boardH: 1.05, padFracL: 0, padFracR: 0, padFracT: 0, padFracB: 0 },
-  });
-  assert.ok(stdField.w > GRID_W, 'standard 1.10m wall upgrades physics grid resolution');
-  assert.ok(stdField.canvasW <= MAX_CANVAS_DIM && stdField.canvasH <= MAX_CANVAS_DIM, 'standard canvas stays within 1024px cap');
+test('Carve mask: one byte per texel, small dirty-rectangle uploads, rocks never carved in the look', () => {
+  // stand-ins for three's DataTexture and the renderer (the game passes the real ones)
+  class FakeTex { constructor(data, w, h) { this.image = { data, width: w, height: h }; } dispose() {} }
+  const textures = { DataTexture: FakeTex, RedFormat: 'red', UnsignedByteType: 'u8', LinearFilter: 'lin' };
+  const copies = [];
+  const renderer = { copyTextureToTexture: (src, dst, region, pos) => copies.push({ src, dst, w: region.max.x - region.min.x, h: region.max.y - region.min.y, x: pos.x, y: pos.y }) };
 
-  const wideField = new SandField({
-    margins: { boardW: 1.20, boardH: 1.15, padFracL: 0.15, padFracR: 0.15, padFracT: 0.04, padFracB: 0 },
-  });
-  assert.ok(wideField.canvasW <= MAX_CANVAS_DIM && wideField.canvasH <= MAX_CANVAS_DIM, 'wide canvas stays strictly <= 1024px');
+  const field = new SandField({ margins: { boardW: 1.40, boardH: 0.75 }, textures });
+  assert.ok(field.maskW <= 768 && field.maskW % 4 === 0, `mask width ${field.maskW}`);
+  assert.equal(field.mask.length, field.maskW * field.maskH, 'single channel: one byte per texel');
+  assert.ok(field.w > GRID_W, 'wide board gets a finer physics grid');
 
-  // Strata color sampling returns valid 24-bit colors matching the dug stripe
-  wideField.loadLevel(LEVELS[0], PALETTES[0]);
-  const topColor = wideField.sampleColorUV(0.5, 0.12);
-  const botColor = wideField.sampleColorUV(0.5, 0.85);
-  assert.equal(typeof topColor, 'number');
-  assert.ok(topColor >= 0 && topColor <= 0xffffff);
-  assert.notEqual(topColor, botColor, 'different sand strata bands sample distinct natural earth/ocean colors');
+  const lvl = byId(10);
+  field.loadLevel(lvl, PALETTES[lvl.palette]);
+  assert.equal(field.flushTexture(renderer), true);
+  assert.equal(copies.length, 0, 'a new level uploads the whole mask (needsUpdate), not a region');
+  assert.equal(field.flushTexture(renderer), false, 'idle frame uploads nothing');
 
-  const carveRes = wideField.carveCapsule(0.35, 0.25, 0.55, 0.45, CARVE_R_U);
-  assert.equal(typeof carveRes.color, 'number', 'carveCapsule reports exact strata color for falling 3D clumps');
+  // a short finger stroke uploads only the rectangle it touched, from the CPU copy into the GPU texture
+  field.carveCapsule(0.30, 0.20, 0.36, 0.22, CARVE_R_U * 0.72);
+  assert.equal(field.flushTexture(renderer), true);
+  assert.equal(copies.length, 1);
+  const c = copies[0];
+  assert.notEqual(c.src, c.dst, 'partial uploads read from a never-uploaded CPU source texture');
+  assert.equal(c.dst, field.texture);
+  assert.ok(c.w * c.h < field.maskW * field.maskH * 0.05, `dirty rect ${c.w}x${c.h} is a small part of ${field.maskW}x${field.maskH}`);
+  assert.ok(field.maskAt(0.33, 0.21) < 0.05, 'carved in the look');
+  assert.ok(field.maskAt(0.10, 0.80) > 0.99, 'untouched sand stays full');
+
+  // rocks stay whole in the look too
+  const rock = lvl.rocks[0];
+  const mu = (rock.u0 + rock.u1) / 2, mv = (rock.v0 + rock.v1) / 2;
+  field.carveCapsule(mu, mv, mu + 0.02, mv, CARVE_R_U);
+  assert.ok(field.maskAt(mu, mv) > 0.99, 'rock centre not carved in the mask');
+
+  // strata colours for the falling clumps: valid, and different bands down the sand
+  const top = field.sampleColorUV(0.5, 0.12), bot = field.sampleColorUV(0.5, 0.55);
+  assert.ok(top >= 0 && top <= 0xffffff);
+  assert.notEqual(top, bot);
 });
 
 test('Expressive marbles accumulate 3D rolling spin and elastic squash-and-stretch on impacts', () => {
@@ -321,9 +336,10 @@ test('Board fits the player\'s reach zone: bottom no lower than waist height, wi
   const child = fit(1.1);
   assert.ok(child.bottom >= 1.1 - REACH_BELOW_EYE - 1e-6 && child.top <= 1.1 + REACH_ABOVE_EYE + 1e-6, 'child: sand inside the child\'s reach');
   assert.ok(child.bottom < adult.bottom, 'sand sits lower for a shorter player');
-  // No eye height: old placement on the wall's bottom edge
+  // No eye height: the frame fills 94% x 90% of the wall, centred, and stays inside it
   const none = computeBoardLayout(1.6, 1.2, floorY, null);
-  assert.ok(Math.abs(none.boardCenterY - none.boardH / 2 + 0.6) < 1e-6);
+  assert.ok(Math.abs(none.frame.y0 + 0.54) < 1e-6 && Math.abs(none.frame.y1 - 0.54) < 1e-6, 'frame is 90% of the wall height');
+  assert.ok(none.frame.x1 - none.frame.x0 <= 1.6 * 0.94 + 1e-6);
 });
 
 test('Wide, short boards (aspect 0.5) still let marbles flow through a carved path', () => {

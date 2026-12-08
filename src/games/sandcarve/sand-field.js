@@ -1,18 +1,19 @@
-// Sand Carve: adaptive occupancy grid + dynamic up-to-1024px realistic kinetic-sand CanvasTexture.
-// - Grid values: 0 = open air, 1 = carveable sand, 2 = indestructible rock / perimeter border.
-// - Dynamically scales grid (up to 224x224) and texture (up to 1024x1024 total with feathered
-//   dissolve margins) to match the adult's wall aspect ratio up to 1.20m x 1.15m with zero stretching.
-// - Smooth capsule carving sculpts a 3D lit+shadowed kinetic-sand relief edge with organic grain
-//   dither and flags texture.needsUpdate = true ONLY on frames where sand was carved.
-// - Exposes sampleColorUV(u, v) so falling 3D sand clumps & dust puffs match the exact stripe dug!
+// Sand Carve: the sand. Two layers that are carved together:
+// - the physics grid (Uint8, ~5 mm cells): 0 = open air, 1 = carvable sand, 2 = rock / border;
+//   the marbles roll on it (physics.js).
+// - the look: a single-channel carve mask (Uint8, RedFormat DataTexture, ~2.4 mm texels). 255 is
+//   untouched sand, 0 is dug out, and the values in between are the soft slope of a channel's lip
+//   (the GPU sand shader in sand-shader.js turns that slope into a lit 3D bevel). Carving only
+//   ever lowers values and remembers the dirty rectangle, so a frame of digging uploads just that
+//   rectangle (renderer.copyTextureToTexture) instead of a whole RGBA canvas.
+// The mask is laid out for a taller dig later (Kas's part 2, "Deep Dig"): `stages` stacks of
+// the visible window, with the shader's uScrollOffset choosing what is on the wall.
+// Zero allocations while carving: carve calls return one shared result object.
 
 import { barTilt } from './levels.js';
 
 export const GRID_W = 160;
 export const GRID_H = 200;
-export const TEX_W = 512;
-export const TEX_H = 640;
-export const MAX_CANVAS_DIM = 1024;
 
 export const CELL_AIR = 0;
 export const CELL_SAND = 1;
@@ -26,6 +27,11 @@ export const CARVE_R_U = MARBLE_R_U * 2.05; // >= 1.9x marble radius so tunnels 
 export const EXIT_U_MIN = 0.39;
 export const EXIT_U_MAX = 0.61;
 export const EXIT_V_START = 0.935;
+
+const MASK_PX_PER_M = 420;     // ~2.4 mm mask texels
+const MASK_MIN_W = 256, MASK_MAX_W = 768;
+const BEVEL_M = 0.014;         // how wide the soft lip of a channel is
+const BORDER_CELLS = 3;
 
 // Minimum squared distance from point (px, py) to segment (ax, ay)-(bx, by).
 export function distSqToSegment(px, py, ax, ay, bx, by) {
@@ -41,146 +47,75 @@ export function distSqToSegment(px, py, ax, ay, bx, by) {
   return dx * dx + dy * dy;
 }
 
-function parseHex(hex) {
+export function parseHex(hex) {
   const n = parseInt(hex.slice(1), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-// Deterministic fast hash for sand grain & mica flecks
-function grainHash(x, y) {
-  let n = (x * 374761393 + y * 668265263) ^ 0x5bf03635;
-  n = (n ^ (n >>> 13)) * 1274126177;
-  return ((n ^ (n >>> 16)) & 255) / 255;
-}
-
-// Seamless tiling procedural normal + roughness maps for realistic kinetic-sand PBR lighting
-export function createSandMicroMaps(CanvasTextureCtor, repeatWrap) {
-  if (typeof document === 'undefined' || !CanvasTextureCtor) return { normalMap: null, roughnessMap: null };
-  const S = 256;
-  const h = new Float32Array(S * S);
-
-  // Multi-scale silica grain heightfield (wrapped seamlessly modulo S)
-  for (let y = 0; y < S; y++) {
-    const wy = Math.sin((y / S) * Math.PI * 16) * 0.14 + Math.cos((y / S) * Math.PI * 32) * 0.06;
-    for (let x = 0; x < S; x++) {
-      const fine = grainHash(x, y);
-      const med = grainHash(x >> 1, y >> 1);
-      const coarse = grainHash(x >> 2, y >> 2);
-      h[y * S + x] = fine * 0.56 + med * 0.28 + coarse * 0.16 + wy;
-    }
-  }
-
-  // Normal map (tangent-space RGB)
-  const nCanvas = document.createElement('canvas');
-  nCanvas.width = S; nCanvas.height = S;
-  const nCtx = nCanvas.getContext('2d');
-  const nImg = nCtx.createImageData(S, S);
-  const nd = nImg.data;
-
-  // Roughness map (matte sand 0.80..0.96 with tiny specular quartz/mica flecks down to 0.32)
-  const rCanvas = document.createElement('canvas');
-  rCanvas.width = S; rCanvas.height = S;
-  const rCtx = rCanvas.getContext('2d');
-  const rImg = rCtx.createImageData(S, S);
-  const rd = rImg.data;
-
-  const strength = 2.6;
-  for (let y = 0; y < S; y++) {
-    const ym = (y - 1 + S) & (S - 1);
-    const yp = (y + 1) & (S - 1);
-    for (let x = 0; x < S; x++) {
-      const xm = (x - 1 + S) & (S - 1);
-      const xp = (x + 1) & (S - 1);
-      const dx = (h[y * S + xp] - h[y * S + xm]) * strength;
-      const dy = (h[yp * S + x] - h[ym * S + x]) * strength;
-      const len = Math.hypot(dx, dy, 1);
-      const nx = -dx / len, ny = -dy / len, nz = 1 / len;
-      const i = (y * S + x) * 4;
-      nd[i]     = Math.round((nx * 0.5 + 0.5) * 255);
-      nd[i + 1] = Math.round((ny * 0.5 + 0.5) * 255);
-      nd[i + 2] = Math.round((nz * 0.5 + 0.5) * 255);
-      nd[i + 3] = 255;
-
-      // Occasional tiny mineral quartz sparkle fleck (~2.5% of grains)
-      const sparkle = grainHash(x + 911, y + 353);
-      const roughVal = sparkle > 0.976 ? 0.34 : (0.78 + h[y * S + x] * 0.18);
-      const rv = Math.max(60, Math.min(250, Math.round(roughVal * 255)));
-      rd[i] = rd[i + 1] = rd[i + 2] = rv;
-      rd[i + 3] = 255;
-    }
-  }
-  nCtx.putImageData(nImg, 0, 0);
-  rCtx.putImageData(rImg, 0, 0);
-
-  const normalMap = new CanvasTextureCtor(nCanvas);
-  const roughnessMap = new CanvasTextureCtor(rCanvas);
-  if (repeatWrap !== undefined) {
-    normalMap.wrapS = normalMap.wrapT = repeatWrap;
-    roughnessMap.wrapS = roughnessMap.wrapT = repeatWrap;
-  }
-  normalMap.anisotropy = 4;
-  roughnessMap.anisotropy = 4;
-  return { normalMap, roughnessMap };
+// ---- Strata: shared with the GPU shader (sand-shader.js has the same maths in GLSL) ----
+// x, y: metres across / down the sand from its top-left corner. Returns the band index
+// (0..4, two of them) and the blend between them.
+export const STRATA_BAND_M = 0.046;
+export function strataAt(x, y, phase, out) {
+  const wave = Math.sin(x * 2.6 + phase) * 0.03 + Math.sin(x * 6.3 - y * 2.2 + phase * 1.7) * 0.014
+    + Math.cos(x * 15.0 + y * 9.0) * 0.004;
+  const t = (y + wave) / STRATA_BAND_M + phase * 0.37;
+  const i = Math.floor(t), f = t - i;
+  out.i0 = ((i % 5) + 5) % 5;
+  out.i1 = (out.i0 + 1) % 5;
+  const s = Math.max(0, Math.min(1, (f - 0.80) / 0.2));
+  out.blend = s * s * (3 - 2 * s);
+  return out;
 }
 
 export class SandField {
-  constructor({ CanvasTextureCtor = null, srgbSpace = null, margins = null } = {}) {
+  // textures: { DataTexture, RedFormat, UnsignedByteType, LinearFilter } from @iwsdk/core (left out in tests)
+  constructor({ margins = null, textures = null, stages = 1 } = {}) {
     const m = margins || {};
     this.boardW = m.boardW || 0.65;
     this.boardH = m.boardH || 0.8125;
+    this.stages = Math.max(1, stages | 0);
     this.aspect = this.boardH / this.boardW;
 
-    // Adaptive physics grid (keeps ~5mm physical cell density, capped cleanly for Quest 3 90 FPS)
+    // Physics grid (~5 mm cells, capped for Quest 3 frame time)
     const hasCustomLayout = Boolean(m.boardW && m.boardH);
-    this.w = hasCustomLayout ? Math.max(144, Math.min(224, Math.round(this.boardW * 200))) : GRID_W;
-    this.h = hasCustomLayout ? Math.max(144, Math.min(224, Math.round(this.boardH * 200))) : GRID_H;
+    this.w = hasCustomLayout ? Math.max(144, Math.min(320, Math.round(this.boardW * 200))) : GRID_W;
+    this.h = hasCustomLayout ? Math.max(144, Math.min(240, Math.round(this.boardH * 200))) : GRID_H;
     this.grid = new Uint8Array(this.w * this.h);
-    this.dirty = false;
     this.palette = null;
     this._parsedStops = null;
     this._phase = 0;
     this.rocks = [];
-    this.canvas = null;
-    this.ctx = null;
+
+    // Carve mask (the look)
+    this.maskW = Math.max(MASK_MIN_W, Math.min(MASK_MAX_W, Math.round((this.boardW * MASK_PX_PER_M) / 4) * 4));
+    this.maskH = Math.max(64, Math.round(this.maskW * this.aspect)) * this.stages;
+    this.mask = new Uint8Array(this.maskW * this.maskH);
+    this.mask.fill(255);
+    this.bevelU = BEVEL_M / this.boardW;
+    this.dirty = false;
+    this._full = true;          // next upload sends the whole mask (new level)
+    this._dx0 = 0; this._dy0 = 0; this._dx1 = 0; this._dy1 = 0;
+    this._region = { isBox3: false, min: { x: 0, y: 0 }, max: { x: 0, y: 0 } };
+    this._dst = { x: 0, y: 0, z: 0 };
+    this._strata = { i0: 0, i1: 1, blend: 0 };
+    this._res = { carvedCells: 0, hitRock: false, rockU: 0, rockV: 0, color: 0 };
+    this.uploads = { full: 0, partial: 0, texels: 0 };
+
     this.texture = null;
-
-    // Visual fade-out margins as fractions of playable boardW / boardH (0 = flush wall edge)
-    this.padL = Math.max(0, m.padFracL || 0);
-    this.padR = Math.max(0, m.padFracR || 0);
-    this.padT = Math.max(0, m.padFracT || 0);
-    this.padB = Math.max(0, m.padFracB || 0);
-
-    // Dynamic canvas resolution targeting ~1.2mm/texel, capped strictly at 1024x1024 total!
-    const totalWFrac = 1 + this.padL + this.padR;
-    const totalHFrac = 1 + this.padT + this.padB;
-    const desiredPxPerM = hasCustomLayout ? 780 : (TEX_W / 0.65);
-    let playTexW = hasCustomLayout ? Math.round(this.boardW * desiredPxPerM) : TEX_W;
-    let playTexH = hasCustomLayout ? Math.round(this.boardH * desiredPxPerM) : TEX_H;
-    const scaleCap = Math.min(
-      1,
-      MAX_CANVAS_DIM / Math.max(1, playTexW * totalWFrac),
-      MAX_CANVAS_DIM / Math.max(1, playTexH * totalHFrac),
-    );
-    this.texW = Math.max(384, Math.round(playTexW * scaleCap));
-    this.texH = Math.max(384, Math.round(playTexH * scaleCap));
-
-    this.padPxL = Math.round(this.padL * this.texW);
-    this.padPxR = Math.round(this.padR * this.texW);
-    this.padPxT = Math.round(this.padT * this.texH);
-    this.padPxB = Math.round(this.padB * this.texH);
-    this.canvasW = this.texW + this.padPxL + this.padPxR;
-    this.canvasH = this.texH + this.padPxT + this.padPxB;
-
-    if (typeof document !== 'undefined') {
-      this.canvas = document.createElement('canvas');
-      this.canvas.width = this.canvasW;
-      this.canvas.height = this.canvasH;
-      this.ctx = this.canvas.getContext('2d');
-      if (CanvasTextureCtor) {
-        this.texture = new CanvasTextureCtor(this.canvas);
-        if (srgbSpace) this.texture.colorSpace = srgbSpace;
-        this.texture.anisotropy = 4;
-      }
+    this._srcTexture = null;
+    if (textures?.DataTexture) {
+      const T = textures;
+      const make = () => {
+        const t = new T.DataTexture(this.mask, this.maskW, this.maskH, T.RedFormat, T.UnsignedByteType);
+        t.magFilter = T.LinearFilter; t.minFilter = T.LinearFilter;
+        t.generateMipmaps = false; t.unpackAlignment = 1; t.flipY = false;
+        return t;
+      };
+      this.texture = make();
+      this.texture.needsUpdate = true;
+      // never uploaded itself: the CPU source for partial uploads into this.texture
+      this._srcTexture = make();
     }
   }
 
@@ -197,40 +132,33 @@ export class SandField {
     return this.cellAt(Math.floor(u * this.w), Math.floor(v * this.h));
   }
 
-  // Sample exact strata color at normalized (u, v) for matching 3D sand clumps & dust puffs!
+  // The strata colour at (u, v), for 3D sand clumps that match the stripe being dug.
   sampleColorUV(u, v) {
     const colors = this._parsedStops;
     if (!colors || !colors.length) return this.palette?.crumb ?? 0xd58a4c;
-    const un = Math.max(0, Math.min(1, u));
-    const vn = Math.max(0, Math.min(1, v));
-    const phase = this._phase;
-    const wave =
-      Math.sin(un * Math.PI * 2.4 + phase) * 0.036 +
-      Math.sin(un * Math.PI * 5.7 - vn * 3.1 + phase * 1.7) * 0.014 +
-      Math.cos(un * Math.PI * 11.2 + vn * 7.5) * 0.005;
-    const bandCount = colors.length;
-    const rawT = Math.max(0, Math.min(0.9999, vn + wave)) * (bandCount * 2.2);
-    const bi = Math.floor(rawT) % bandCount;
-    const ni = (bi + 1) % bandCount;
-    const frac = rawT - Math.floor(rawT);
-    const blend = frac * frac * (3 - 2 * frac);
-    const c0 = colors[bi], c1 = colors[ni];
-    const r = Math.round(c0[0] + (c1[0] - c0[0]) * blend);
-    const g = Math.round(c0[1] + (c1[1] - c0[1]) * blend);
-    const b = Math.round(c0[2] + (c1[2] - c0[2]) * blend);
-    return (r << 16) | (g << 8) | b;
+    const x = Math.max(0, Math.min(1, u)) * this.boardW;
+    const y = Math.max(0, Math.min(1, v)) * this.boardH;
+    const s = strataAt(x, y, this._phase, this._strata);
+    const c0 = colors[s.i0], c1 = colors[s.i1], b = s.blend;
+    const r = Math.round(c0[0] + (c1[0] - c0[0]) * b);
+    const g = Math.round(c0[1] + (c1[1] - c0[1]) * b);
+    const bl = Math.round(c0[2] + (c1[2] - c0[2]) * b);
+    return (r << 16) | (g << 8) | bl;
   }
+
+  get phase() { return this._phase; }
 
   // Load a level: fill grid with sand, seal borders, stamp rock barriers, and pre-carve chambers.
   loadLevel(level, palette, marbleRU = MARBLE_R_U) {
     this.palette = palette;
     this._parsedStops = palette.stops.map(parseHex);
-    this._phase = (palette.stops[0].charCodeAt(1) % 7) * 0.85;
+    this._phase = (palette.stops[0].charCodeAt(1) % 7) * 0.85 + (level.id ?? 0) * 0.61;
     this.rocks = level.rocks || [];
     this.grid.fill(CELL_SAND);
+    this.mask.fill(255);
 
     // 1. Indestructible perimeter walls (3 cells thick), leaving bottom chute opening clear.
-    const border = 3;
+    const border = BORDER_CELLS;
     for (let y = 0; y < this.h; y++) {
       for (let x = 0; x < this.w; x++) {
         const atSide = x < border || x >= this.w - border;
@@ -242,49 +170,32 @@ export class SandField {
     }
 
     // 2. Indestructible rock capsule barriers (CELL_ROCK = 2)
-    for (const rock of this.rocks) {
-      this._stampRockGrid(rock);
-    }
+    for (const rock of this.rocks) this._stampRockGrid(rock);
 
-    // 3. Draw realistic kinetic sand strata on unified canvas (core + seamless faded margins)
-    if (this.ctx) {
-      this._drawStrataCanvas(palette);
-    }
-
-    // 4. Pre-carve clean initial pockets & chambers (scaled cleanly with marbleRU across all wall widths)
+    // 3. Pre-carve clean initial pockets & chambers (scaled cleanly with marbleRU across all wall widths)
     const rScale = marbleRU / MARBLE_R_U;
-    for (const s of level.spawns) {
-      this.carveCircle(s.u, s.v, Math.max(marbleRU * 3.25, s.r * rScale), { bevel: true });
-    }
-    for (const p of level.pockets) {
-      this.carveCircle(p.u, p.v, Math.max(marbleRU * 3.0, p.r * rScale), { bevel: true });
-    }
-    for (const pw of level.pinwheels) {
-      this.carveCircle(pw.u, pw.v, pw.radius + marbleRU * 1.15, { bevel: true });
-    }
+    for (const s of level.spawns) this.carveCircle(s.u, s.v, Math.max(marbleRU * 3.25, s.r * rScale));
+    for (const p of level.pockets) this.carveCircle(p.u, p.v, Math.max(marbleRU * 3.0, p.r * rScale));
+    for (const pw of level.pinwheels) this.carveCircle(pw.u, pw.v, pw.radius + marbleRU * 1.15);
     for (const gate of level.gates) {
-      { const hw = gate.width * 0.42, dv = barTilt(gate) * hw; this.carveCapsule(gate.u - hw, gate.v - dv, gate.u + hw, gate.v + dv, marbleRU * 2.1, { bevel: true }); }
+      const hw = gate.width * 0.42, dv = barTilt(gate) * hw;
+      this.carveCapsule(gate.u - hw, gate.v - dv, gate.u + hw, gate.v + dv, marbleRU * 2.1);
     }
-    for (const bp of level.bumpers || []) {
-      this.carveCircle(bp.u, bp.v, bp.r + marbleRU * 2.4, { bevel: true });
-    }
+    for (const bp of level.bumpers || []) this.carveCircle(bp.u, bp.v, bp.r + marbleRU * 2.4);
     for (const pt of level.paints || []) {
-      { const hw = pt.width * 0.42, dv = barTilt(pt) * hw; this.carveCapsule(pt.u - hw, pt.v - dv, pt.u + hw, pt.v + dv, marbleRU * 2.1, { bevel: true }); }
+      const hw = pt.width * 0.42, dv = barTilt(pt) * hw;
+      this.carveCapsule(pt.u - hw, pt.v - dv, pt.u + hw, pt.v + dv, marbleRU * 2.1);
     }
-    for (const vd of level.voids) {
-      this.carveCircle(vd.u, vd.v, vd.r * 1.15, { bevel: true });
-    }
+    for (const vd of level.voids) this.carveCircle(vd.u, vd.v, vd.r * 1.15);
     // Pre-carve welcoming V-funnel at the bottom chute mouth so marbles glide straight out
-    this.carveCapsule(0.45, 0.96, 0.55, 0.96, 0.055, { bevel: true });
-    this.carveCapsule(0.50, 0.92, 0.50, 1.02, 0.072, { bevel: true });
+    this.carveCapsule(0.45, 0.96, 0.55, 0.96, 0.055);
+    this.carveCapsule(0.50, 0.92, 0.50, 1.02, 0.072);
 
     // Re-assert rock cells so pre-carving never accidentally chips a rock barrier
-    for (const rock of this.rocks) {
-      this._stampRockGrid(rock);
-    }
+    for (const rock of this.rocks) this._stampRockGrid(rock);
 
     this.dirty = true;
-    this.flushTexture();
+    this._full = true;
   }
 
   _stampRockGrid(rock) {
@@ -302,104 +213,22 @@ export class SandField {
       const row = y * this.w;
       for (let x = minX; x <= maxX; x++) {
         const px = (x + 0.5) / this.w;
-        if (distSqToSegment(px, py, ax, ay, bx, by) <= rSq) {
-          this.grid[row + x] = CELL_ROCK;
-        }
+        if (distSqToSegment(px, py, ax, ay, bx, by) <= rSq) this.grid[row + x] = CELL_ROCK;
       }
     }
   }
 
-  _drawStrataCanvas(palette) {
-    const ctx = this.ctx;
-    const cw = this.canvasW, ch = this.canvasH;
-    const tw = this.texW, th = this.texH;
-    const img = ctx.createImageData(cw, ch);
-    const data = img.data;
-    const colors = this._parsedStops || palette.stops.map(parseHex);
-    const bandCount = colors.length;
-    const phase = this._phase;
-    const pL = this.padPxL, pT = this.padPxT;
-    const padL = this.padL, padR = this.padR, padT = this.padT, padB = this.padB;
-
-    const smoothstep = v => {
-      const c = Math.max(0, Math.min(1, v));
-      return c * c * (3 - 2 * c);
-    };
-
-    for (let y = 0; y < ch; y++) {
-      const vn = (y - pT) / th;
-      for (let x = 0; x < cw; x++) {
-        const un = (x - pL) / tw;
-
-        // Continuous geological wave distortion across both playable core and feathered fade skirt
-        const wave =
-          Math.sin(un * Math.PI * 2.4 + phase) * 0.036 +
-          Math.sin(un * Math.PI * 5.7 - vn * 3.1 + phase * 1.7) * 0.014 +
-          Math.cos(un * Math.PI * 11.2 + vn * 7.5) * 0.005;
-        const rawT = Math.max(0, Math.min(0.9999, vn + wave)) * (bandCount * 2.2);
-        const bi = Math.floor(rawT) % bandCount;
-        const ni = (bi + 1) % bandCount;
-        const frac = rawT - Math.floor(rawT);
-        const blend = frac * frac * (3 - 2 * frac);
-        const c0 = colors[bi], c1 = colors[ni];
-
-        // Multi-scale kinetic sand mineral grain + dark mineral specks + delicate sediment striation
-        const gFine = grainHash(x, y);
-        const gMed = grainHash(x >> 1, y >> 1);
-        const gFleck = grainHash(x + 733, y + 199);
-        const grainShift = (gFine - 0.5) * 24 + (gMed - 0.5) * 14;
-        // Occasional dark iron/basalt speck or bright quartz grain for real tactile sand depth
-        const mineral = gFleck < 0.045 ? -26 : (gFleck > 0.965 ? 20 : 0);
-        const stria = Math.sin((vn + wave) * 210) * 6.5;
-
-        // Organic sand-grain alpha fade ONLY on edges where the wall extends beyond the play limit
-        let alpha = 1;
-        if (padL > 0 && un < 0.025) {
-          const wob = Math.sin(vn * 15.0 + phase) * 0.12 + Math.cos(vn * 31.0) * 0.06 + (gFine - 0.5) * 0.24;
-          const d = (0.025 - un) / (padL + 0.025);
-          alpha *= 1 - smoothstep((d + wob * d) * 1.06);
-        }
-        if (padR > 0 && un > 0.975) {
-          const wob = Math.sin(vn * 16.5 - phase) * 0.12 + Math.cos(vn * 29.0) * 0.06 + (gFine - 0.5) * 0.24;
-          const d = (un - 0.975) / (padR + 0.025);
-          alpha *= 1 - smoothstep((d + wob * d) * 1.06);
-        }
-        if (padT > 0 && vn < 0.025) {
-          const wob = Math.sin(un * 14.0 + phase) * 0.12 + Math.cos(un * 27.0) * 0.06 + (gFine - 0.5) * 0.24;
-          const d = (0.025 - vn) / (padT + 0.025);
-          alpha *= 1 - smoothstep((d + wob * d) * 1.06);
-        }
-        if (padB > 0 && vn > 0.975) {
-          const wob = Math.sin(un * 14.5 - phase) * 0.10 + (gFine - 0.5) * 0.22;
-          const d = (vn - 0.975) / (padB + 0.025);
-          alpha *= 1 - smoothstep((d + wob * d) * 1.06);
-        }
-
-        const shade = 0.88 + 0.12 * alpha;
-        const delta = grainShift + mineral + stria;
-        const idx = (y * cw + x) * 4;
-        data[idx]     = Math.max(0, Math.min(255, (c0[0] + (c1[0] - c0[0]) * blend + delta) * shade));
-        data[idx + 1] = Math.max(0, Math.min(255, (c0[1] + (c1[1] - c0[1]) * blend + delta) * shade));
-        data[idx + 2] = Math.max(0, Math.min(255, (c0[2] + (c1[2] - c0[2]) * blend + delta) * shade));
-        data[idx + 3] = Math.round(Math.max(0, Math.min(1, alpha)) * 255);
-      }
+  // Is this mask texel part of a rock or the frame border (never carved, even in the look)?
+  _maskProtected(u, v) {
+    const bu = BORDER_CELLS / this.w, bv = BORDER_CELLS / this.h;
+    if (u < bu || u > 1 - bu || v < bv) return true;
+    if (v > 1 - bv && (u < EXIT_U_MIN || u > EXIT_U_MAX)) return true;
+    const rocks = this.rocks, aspect = this.aspect;
+    for (let k = 0; k < rocks.length; k++) {
+      const r = rocks[k];
+      if (distSqToSegment(u, v * aspect, r.u0, r.v0 * aspect, r.u1, r.v1 * aspect) <= r.r * r.r) return true;
     }
-    ctx.putImageData(img, 0, 0);
-
-    // Subtle dark recessed trim around rock zones so the 3D rock meshes sit snugly in sand
-    if (this.rocks.length) {
-      ctx.save();
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = 'rgba(20, 18, 22, 0.58)';
-      for (const rock of this.rocks) {
-        ctx.lineWidth = rock.r * 2 * tw + 6;
-        ctx.beginPath();
-        ctx.moveTo(pL + rock.u0 * tw, pT + rock.v0 * th);
-        ctx.lineTo(pL + rock.u1 * tw, pT + rock.v1 * th);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
+    return false;
   }
 
   carveCircle(u, v, rU = CARVE_R_U, opts) {
@@ -407,8 +236,8 @@ export class SandField {
   }
 
   // Carve a smooth capsule from (u0, v0) to (u1, v1) with radius rU (fraction of board width).
-  // Returns { carvedCells, hitRock, rockU, rockV, color }.
-  carveCapsule(u0, v0, u1, v1, rU = CARVE_R_U, { bevel = true } = {}) {
+  // Returns the shared result { carvedCells, hitRock, rockU, rockV, color } (read it straight away).
+  carveCapsule(u0, v0, u1, v1, rU = CARVE_R_U) {
     const aspect = this.aspect;
     const ax = u0, ay = v0 * aspect;
     const bx = u1, by = v1 * aspect;
@@ -442,139 +271,125 @@ export class SandField {
       }
     }
 
-    const color = this.sampleColorUV(u1, v1);
+    if (carvedCells > 0) this._carveMask(u0, v0, u1, v1, rU);
 
-    if (carvedCells > 0) {
-      this.dirty = true;
-      if (this.ctx) {
-        this._carveCanvasCapsule(u0, v0, u1, v1, rU, bevel);
+    const res = this._res;
+    res.carvedCells = carvedCells;
+    res.hitRock = hitRock;
+    res.rockU = rockU;
+    res.rockV = rockV;
+    res.color = this.sampleColorUV(u1, v1);
+    return res;
+  }
+
+  // Lower the carve mask along the capsule: 0 inside, rising to 255 across the soft lip.
+  _carveMask(u0, v0, u1, v1, rU) {
+    const W = this.maskW, H = this.maskH / this.stages, aspect = this.aspect;
+    const band = this.bevelU, outer = rU + band;
+    const ax = u0, ay = v0 * aspect, bx = u1, by = v1 * aspect;
+    const x0 = Math.max(0, Math.floor((Math.min(u0, u1) - outer) * W));
+    const x1 = Math.min(W - 1, Math.ceil((Math.max(u0, u1) + outer) * W));
+    const y0 = Math.max(0, Math.floor((Math.min(v0, v1) - outer / aspect) * H));
+    const y1 = Math.min(H - 1, Math.ceil((Math.max(v0, v1) + outer / aspect) * H));
+    if (x1 < x0 || y1 < y0) return;
+    const outerSq = outer * outer, mask = this.mask, inv = 255 / band;
+    let changed = false;
+    for (let y = y0; y <= y1; y++) {
+      const v = (y + 0.5) / H, py = v * aspect, row = y * W;
+      for (let x = x0; x <= x1; x++) {
+        const u = (x + 0.5) / W;
+        const dSq = distSqToSegment(u, py, ax, ay, bx, by);
+        if (dSq >= outerSq) continue;
+        const d = Math.sqrt(dSq);
+        const val = d <= rU ? 0 : Math.round((d - rU) * inv);
+        const i = row + x;
+        if (val >= mask[i] || this._maskProtected(u, v)) continue;
+        mask[i] = val;
+        changed = true;
       }
     }
+    if (!changed) return;
+    if (!this.dirty || this._full) {
+      if (!this._full) { this._dx0 = x0; this._dy0 = y0; this._dx1 = x1; this._dy1 = y1; }
+    } else {
+      if (x0 < this._dx0) this._dx0 = x0;
+      if (y0 < this._dy0) this._dy0 = y0;
+      if (x1 > this._dx1) this._dx1 = x1;
+      if (y1 > this._dy1) this._dy1 = y1;
+    }
+    this.dirty = true;
+  }
 
-    return { carvedCells, hitRock, rockU, rockV, color };
+  // How much sand is left over (u, v) in the look: 0 = dug out .. 1 = untouched.
+  maskAt(u, v) {
+    const H = this.maskH / this.stages;
+    const x = Math.max(0, Math.min(this.maskW - 1, Math.floor(u * this.maskW)));
+    const y = Math.max(0, Math.min(H - 1, Math.floor(v * H)));
+    return this.mask[y * this.maskW + x] / 255;
   }
 
   // Smoothly subdivide a quadratic Bezier curve (u0,v0) -> control (cu,cv) -> (u1,v1)
   // so brisk bare-hand arcs feel hand-scooped with zero sharp polygonal corners.
-  carveCurve(u0, v0, cu, cv, u1, v1, rU = CARVE_R_U, opts = {}) {
+  carveCurve(u0, v0, cu, cv, u1, v1, rU = CARVE_R_U) {
     const chord = Math.hypot(u1 - u0, (v1 - v0) * this.aspect);
     const bend = Math.hypot(cu - (u0 + u1) * 0.5, (cv - (v0 + v1) * 0.5) * this.aspect);
     const steps = Math.max(1, Math.min(7, Math.ceil((chord + bend * 2.2) / Math.max(0.015, rU * 0.48))));
-    if (steps === 1) return this.carveCapsule(u0, v0, u1, v1, rU, opts);
+    if (steps === 1) return this.carveCapsule(u0, v0, u1, v1, rU);
 
     let totalCells = 0;
     let hitRock = false;
     let rockU = u1, rockV = v1;
-    let color = this.sampleColorUV(u1, v1);
-
     let px = u0, py = v0;
     for (let i = 1; i <= steps; i++) {
       const t = i / steps;
       const omt = 1 - t;
       const nx = omt * omt * u0 + 2 * omt * t * cu + t * t * u1;
       const ny = omt * omt * v0 + 2 * omt * t * cv + t * t * v1;
-      const res = this.carveCapsule(px, py, nx, ny, rU, opts);
+      const res = this.carveCapsule(px, py, nx, ny, rU);
       totalCells += res.carvedCells;
-      if (res.hitRock) {
-        hitRock = true;
-        rockU = res.rockU;
-        rockV = res.rockV;
-      }
-      if (i === steps) color = res.color;
+      if (res.hitRock) { hitRock = true; rockU = res.rockU; rockV = res.rockV; }
       px = nx;
       py = ny;
     }
-    return { carvedCells: totalCells, hitRock, rockU, rockV, color };
+    const res = this._res;
+    res.carvedCells = totalCells;
+    res.hitRock = hitRock;
+    res.rockU = rockU;
+    res.rockV = rockV;
+    return res;
   }
 
-  _carveCanvasCapsule(u0, v0, u1, v1, rU, bevel) {
-    const ctx = this.ctx;
-    const tw = this.texW, th = this.texH;
-    const x0 = this.padPxL + u0 * tw, y0 = this.padPxT + v0 * th;
-    const x1 = this.padPxL + u1 * tw, y1 = this.padPxT + v1 * th;
-    const rPx = rU * tw;
-    const pxScale = tw / TEX_W;
-
-    ctx.save();
-    // Clip carving neatly inside the playable core (leaving bottom chute opening unclipped)
-    const inset = Math.round(6 * pxScale);
-    ctx.beginPath();
-    ctx.rect(this.padPxL + inset, this.padPxT + inset, tw - inset * 2, th - inset + this.padPxB + 4);
-    ctx.clip();
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-
-    const drawStroke = (ox, oy) => {
-      ctx.beginPath();
-      ctx.moveTo(x0 + ox, y0 + oy);
-      if (Math.abs(x1 - x0) < 0.01 && Math.abs(y1 - y0) < 0.01) {
-        ctx.lineTo(x1 + ox + 0.05, y1 + oy);
-      } else {
-        ctx.lineTo(x1 + ox, y1 + oy);
-      }
-      ctx.stroke();
-    };
-
-    // 1. Two-sided 3D sculpted kinetic-sand relief (lit bottom-right lip + deep top-left overhang shadow)
-    if (bevel) {
-      ctx.globalCompositeOperation = 'source-atop';
-
-      // Warm overhead-key-lit ridge along the lower/right carved sand lip
-      ctx.strokeStyle = 'rgba(255, 245, 224, 0.28)';
-      ctx.lineWidth = rPx * 2 + 10 * pxScale;
-      drawStroke(-1.4 * pxScale, -3.0 * pxScale);
-
-      // Soft outer compacted-sand mound darkening
-      ctx.strokeStyle = 'rgba(30, 18, 12, 0.26)';
-      ctx.lineWidth = rPx * 2 + 16 * pxScale;
-      drawStroke(1.8 * pxScale, 4.2 * pxScale);
-
-      // Deep ambient-occlusion overhang shadow right on the carved cut face
-      ctx.strokeStyle = 'rgba(16, 10, 10, 0.58)';
-      ctx.lineWidth = rPx * 2 + 6 * pxScale;
-      drawStroke(0.8 * pxScale, 1.8 * pxScale);
-    }
-
-    // 2. Punch smooth open tunnel through sand to reveal textured dark-slate cavern backing
-    ctx.globalCompositeOperation = 'destination-out';
-    ctx.strokeStyle = '#000';
-    ctx.lineWidth = rPx * 2;
-    drawStroke(0, 0);
-
-    // 3. Subtle organic sandy micro-dither flecks along the freshly cut rim (breaks vector smoothness)
-    const segLen = Math.hypot(x1 - x0, y1 - y0);
-    const nNicks = Math.min(18, Math.max(4, Math.ceil(segLen / (9 * pxScale))));
-    ctx.fillStyle = '#000';
-    for (let i = 0; i < nNicks; i++) {
-      const t = nNicks === 1 ? 0.5 : i / (nNicks - 1);
-      const cx = x0 + (x1 - x0) * t;
-      const cy = y0 + (y1 - y0) * t;
-      const h1 = grainHash(Math.round(cx * 3) + i * 17, Math.round(cy * 3));
-      const h2 = grainHash(Math.round(cx * 5) + 41, Math.round(cy * 5) + i * 29);
-      const ang = h1 * Math.PI * 2;
-      const nr = (1.6 + h2 * 2.4) * pxScale;
-      ctx.beginPath();
-      ctx.arc(cx + Math.cos(ang) * (rPx - nr * 0.2), cy + Math.sin(ang) * (rPx - nr * 0.2), nr, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    ctx.restore();
-  }
-
-  // Flag GPU texture upload ONLY on frames where carving actually modified sand.
-  flushTexture() {
+  // Send the carved part of the mask to the GPU. With a renderer only the dirty rectangle goes
+  // (one texSubImage2D); without one (tests, first frame) the texture is flagged for upload.
+  flushTexture(renderer = null) {
     if (!this.dirty) return false;
     this.dirty = false;
-    if (this.texture) this.texture.needsUpdate = true;
+    if (!this.texture) { this._full = false; return true; }
+    if (this._full || !renderer?.copyTextureToTexture) {
+      this.texture.needsUpdate = true;
+      this._full = false;
+      this.uploads.full++;
+      return true;
+    }
+    const r = this._region;
+    r.min.x = this._dx0; r.min.y = this._dy0;
+    r.max.x = this._dx1 + 1; r.max.y = this._dy1 + 1;
+    this._dst.x = this._dx0; this._dst.y = this._dy0;
+    try {
+      renderer.copyTextureToTexture(this._srcTexture, this.texture, r, this._dst);
+      this.uploads.partial++;
+      this.uploads.texels += (r.max.x - r.min.x) * (r.max.y - r.min.y);
+    } catch {
+      this.texture.needsUpdate = true;
+      this.uploads.full++;
+    }
     return true;
   }
 
   dispose() {
-    if (this.texture) {
-      this.texture.dispose();
-      this.texture = null;
-    }
-    this.canvas = null;
-    this.ctx = null;
+    this.texture?.dispose();
+    this._srcTexture?.dispose();
+    this.texture = null;
+    this._srcTexture = null;
   }
 }

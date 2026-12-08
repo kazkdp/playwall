@@ -1,34 +1,36 @@
-// Sand Carve: composite procedural 3D props & single-draw-call InstancedMesh pools.
-// - Seamless wall-integrated PBR kinetic sand (normal + roughness micro-grain maps + feathered
-//   organic dissolve skirt) over textured dark-slate cavern backing (zero boxy inner frame).
-// - Curved 3D translucent glass exit chute (~25 cm into the room) with glowing side rails.
-// - Marble counter pill + Prev/Next level buttons beside the chute (marbles spill onto the floor).
-// - Rich pseudo-haptic digging feedback: 280 strata-colored 3D falling sand clumps, 96 drifting
-//   sand dust puffs, and delayed rim-crumble emitters that trickle after the finger passes.
-// - Expressive 24x18 single-draw InstancedMesh marbles with procedural swirl-band texture,
-//   view-angle Fresnel rim contrast, matte-vs-glossy dormant state, true 3D rolling spin,
-//   and elastic impact squash-and-stretch.
+// Sand Carve: the props on and around the sand, and the single-draw-call instanced pools.
+// - The sand plane: one plane at the frame's face with the GPU sand shader (sand-shader.js).
+// - A faint smoky glass "channel floor" just behind the marbles, so they read as rolling in the sand.
+// - Curved 3D glass exit chute (~25 cm into the room) with glowing side rails (2 draws).
+// - Marble counter on the frame's bottom beam.
+// - Instanced pools, packed so only live instances are drawn: marbles (16x12 spheres with a
+//   swirl texture, Fresnel rim, matte dormant state, rolling spin, squash-and-stretch), their floor
+//   shadows, falling strata-coloured sand clumps, dust puffs; plus the level 1 swipe hint.
+// - Per-level props (rock bars merged into one mesh, wheels, gates, pads, paint bars, holes).
+// Buried gems are no longer meshes: they glow through the sand in the shader until dug free.
+// Zero allocations per frame.
 
 import {
   Group, Mesh, PlaneGeometry, BoxGeometry, SphereGeometry, CylinderGeometry,
-  RingGeometry, TubeGeometry, DodecahedronGeometry, OctahedronGeometry, TorusGeometry,
+  RingGeometry, TubeGeometry, DodecahedronGeometry, TorusGeometry,
   BufferGeometry, Float32BufferAttribute, InstancedMesh, InstancedBufferAttribute,
   MeshStandardMaterial, MeshPhysicalMaterial, MeshBasicMaterial, CanvasTexture,
-  SRGBColorSpace, DoubleSide, AdditiveBlending, RepeatWrapping, CatmullRomCurve3,
-  Object3D, Vector2, Vector3, Color,
+  SRGBColorSpace, DoubleSide, AdditiveBlending, CatmullRomCurve3,
+  Object3D, Vector3, Color, Matrix4,
 } from '@iwsdk/core';
-import { canvasTex } from '../kit.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { canvasTex, textures } from '../kit.js';
 import { barTilt } from './levels.js';
-import { gemGeometry, GEM_SCALE } from './gem-slots.js';
 import { MAX_MARBLES, evalChutePoint } from './physics.js';
-import { EXIT_U_MIN, EXIT_U_MAX, createSandMicroMaps } from './sand-field.js';
+import { EXIT_U_MIN, EXIT_U_MAX } from './sand-field.js';
+import { createSandMaterial } from './sand-shader.js';
 
 const MAX_CRUMBS = 280;
 const MAX_DUST = 96;
 const MAX_RIM_EMITTERS = 14;
 
 // Build a smooth curved U-trough BufferGeometry along the 25 cm AR glass exit chute.
-function buildChuteTroughGeometry(boardBottomY, halfW = 0.052, wallH = 0.032, steps = 18) {
+function buildChuteTroughGeometry(boardBottomY, halfW = 0.052, wallH = 0.032, steps = 18, z0 = 0.016) {
   const profile = [
     [-halfW, wallH],
     [-halfW * 0.94, wallH * 0.25],
@@ -48,8 +50,8 @@ function buildChuteTroughGeometry(boardBottomY, halfW = 0.052, wallH = 0.032, st
 
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
-    evalChutePoint(t, boardBottomY, pt);
-    evalChutePoint(Math.min(1, t + 0.02), boardBottomY, next);
+    evalChutePoint(t, boardBottomY, pt, z0);
+    evalChutePoint(Math.min(1, t + 0.02), boardBottomY, next, z0);
     let ty = next.y - pt.y, tz = next.z - pt.z;
     const tLen = Math.hypot(ty, tz) || 1;
     ty /= tLen; tz /= tLen;
@@ -81,14 +83,14 @@ function buildChuteTroughGeometry(boardBottomY, halfW = 0.052, wallH = 0.032, st
   return geo;
 }
 
-function buildChuteRailCurves(boardBottomY, halfW = 0.052, wallH = 0.032) {
+function buildChuteRailCurves(boardBottomY, halfW = 0.052, wallH = 0.032, z0 = 0.016) {
   const leftPts = [], rightPts = [];
   const pt = { x: 0, y: 0, z: 0 };
   const next = { x: 0, y: 0, z: 0 };
   for (let i = 0; i <= 14; i++) {
     const t = i / 14;
-    evalChutePoint(t, boardBottomY, pt);
-    evalChutePoint(Math.min(1, t + 0.02), boardBottomY, next);
+    evalChutePoint(t, boardBottomY, pt, z0);
+    evalChutePoint(Math.min(1, t + 0.02), boardBottomY, next, z0);
     let ty = next.y - pt.y, tz = next.z - pt.z;
     const tLen = Math.hypot(ty, tz) || 1;
     ty /= tLen; tz /= tLen;
@@ -189,207 +191,95 @@ function makeVoidTexture() {
   });
 }
 
-// Textured dark matte sandstone/slate cavern backing strictly behind carved tunnels
-function makeSlateTexture() {
-  return canvasTex(256, 320, (g, w, h) => {
-    const gr = g.createLinearGradient(0, 0, 0, h);
-    gr.addColorStop(0, '#171c26');
-    gr.addColorStop(0.5, '#11161f');
-    gr.addColorStop(1, '#0c1018');
-    g.fillStyle = gr;
-    g.fillRect(0, 0, w, h);
-
-    // Subtle stone grain speckles so revealed cavern walls look deeply matte & geological
-    for (let i = 0; i < 1600; i++) {
-      const px = (i * 73) % w;
-      const py = (i * 137 + ((i * 29) % 19)) % h;
-      const bright = (i % 3 === 0);
-      g.fillStyle = bright ? 'rgba(180, 196, 218, 0.045)' : 'rgba(4, 6, 10, 0.16)';
-      g.fillRect(px, py, 2, 2);
-    }
-
-    // Subtle recessed architectural vignette
-    const vig = g.createRadialGradient(w * 0.5, h * 0.45, w * 0.14, w * 0.5, h * 0.5, h * 0.65);
-    vig.addColorStop(0, 'rgba(0,0,0,0)');
-    vig.addColorStop(1, 'rgba(3,5,10,0.52)');
-    g.fillStyle = vig;
-    g.fillRect(0, 0, w, h);
-
-    // Soft alpha inset along outer border so backing never peaks past faded sand edges
-    g.globalCompositeOperation = 'destination-in';
-    const mx = 10, my = 10;
-    const mask = g.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.42, w * 0.5, h * 0.5, Math.max(w, h) * 0.68);
-    mask.addColorStop(0, 'rgba(255,255,255,1)');
-    mask.addColorStop(1, 'rgba(255,255,255,0.92)');
-    g.fillStyle = mask;
-    g.fillRect(mx, my, w - mx * 2, h - my);
-  });
-}
-
 export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, onTrickle = null }) {
-  const {
-    boardW, boardH, boardCenterY,
-    visW = boardW, visH = boardH, visCenterX = 0, visCenterY = boardCenterY,
-  } = layout;
+  const { boardW, boardH, boardCenterY } = layout;
+  const zf = layout.sandZ ?? 0.019;                 // the sand's face
   const boardBottomY = boardCenterY - boardH * 0.5;
+  const toWallX = u => (u - 0.5) * boardW;
+  const toWallY = v => boardCenterY + (0.5 - v) * boardH;
 
-  // ---- 1. Seamless Wall-Integrated PBR Kinetic Sand Surface ----
+  // ---- 1. The sand (GPU shader) and the channel floor behind the marbles ----
   const enclosure = new Group();
   wallGroup.add(enclosure);
-
-  // Recessed dark matte sandstone/slate cavern strictly behind active diggable interior
-  const slateTex = makeSlateTexture();
-  const slateMat = new MeshStandardMaterial({
-    map: slateTex,
-    transparent: true,
-    // Smoky, see-through (idea three): the cave behind (cave.js) shows through dug channels
-    opacity: 0.45,
-    roughness: 0.92,
-    metalness: 0.06,
-    depthWrite: false,
-  });
-  const backing = new Mesh(new PlaneGeometry(boardW * 0.96, boardH * 0.985), slateMat);
-  backing.position.set(0, boardCenterY - boardH * 0.005, 0.004);
-  backing.renderOrder = 1;
-  enclosure.add(backing);
-
-  // Procedural seamless silica micro-grain normal & roughness maps (tiled in physical meters)
-  const { normalMap: sandNormalMap, roughnessMap: sandRoughnessMap } = createSandMicroMaps(CanvasTexture, RepeatWrapping);
-  if (sandNormalMap) sandNormalMap.repeat.set(visW * 4.4, visH * 4.4);
-  if (sandRoughnessMap) sandRoughnessMap.repeat.set(visW * 4.4, visH * 4.4);
-
-  const sandMat = new MeshStandardMaterial({
-    map: sandField.texture,
-    normalMap: sandNormalMap,
-    normalScale: new Vector2(0.55, 0.55),
-    roughnessMap: sandRoughnessMap,
-    roughness: 0.92,
-    metalness: 0.04,
-    transparent: true,
-    alphaTest: 0.004,
-    depthWrite: false,
-  });
-  const sandPlane = new Mesh(new PlaneGeometry(visW, visH), sandMat);
-  sandPlane.position.set(visCenterX, visCenterY, 0.019);
+  const sand = createSandMaterial(sandField);
+  const sandGeo = new PlaneGeometry(boardW, boardH);
+  const sandPlane = new Mesh(sandGeo, sand.material);
+  sandPlane.position.set(0, boardCenterY, zf);
   sandPlane.renderOrder = 2;
   enclosure.add(sandPlane);
 
-  // ---- 2b. Zero-Text Level 1 Animated Fingertip Swipe Hint (fades away on first carve) ----
-  const hintGroup = new Group();
-  hintGroup.visible = false;
-  enclosure.add(hintGroup);
+  const floorGeo = new PlaneGeometry(boardW, boardH);
+  const floorMat = new MeshBasicMaterial({ color: 0x2a2018, transparent: true, opacity: 0.28, depthWrite: false });
+  const channelFloor = new Mesh(floorGeo, floorMat);
+  channelFloor.position.set(0, boardCenterY, sim.wallZ - sim.marbleRadiusM * 1.15);
+  channelFloor.renderOrder = 1;
+  enclosure.add(channelFloor);
 
+  // ---- 2. Level 1 swipe hint (fades away on the first carve): beads along a path + a leader ring ----
   const hintCurvePts = [
     [0.30, 0.21], [0.43, 0.30], [0.55, 0.41], [0.51, 0.54],
     [0.42, 0.65], [0.45, 0.77], [0.50, 0.89],
   ];
-  const hintBeads = [];
-  const hintBeadGeo = new SphereGeometry(0.010, 12, 10);
-  const hintRimGeo = new RingGeometry(0.009, 0.014, 18);
-  for (let i = 0; i < 12; i++) {
-    const t = i / 11;
+  const HINT_BEADS = 12;
+  const hintGeo = new PlaneGeometry(1, 1);
+  const hintMat = new MeshBasicMaterial({ map: textures().glow, color: 0xfff2c8, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
+  const hintBeads = new InstancedMesh(hintGeo, hintMat, HINT_BEADS);
+  hintBeads.frustumCulled = false;
+  hintBeads.renderOrder = 10;
+  hintBeads.visible = false;
+  enclosure.add(hintBeads);
+  const beadPos = [];
+  for (let i = 0; i < HINT_BEADS; i++) {
+    const t = i / (HINT_BEADS - 1);
     const seg = t * (hintCurvePts.length - 1);
     const si = Math.min(hintCurvePts.length - 2, Math.floor(seg));
-    const f = seg - si;
-    const u = hintCurvePts[si][0] + (hintCurvePts[si + 1][0] - hintCurvePts[si][0]) * f;
-    const v = hintCurvePts[si][1] + (hintCurvePts[si + 1][1] - hintCurvePts[si][1]) * f;
-    const bg = new Group();
-    bg.position.set((u - 0.5) * boardW, boardCenterY + (0.5 - v) * boardH, 0.028);
-    const rimMat = new MeshBasicMaterial({
-      color: 0x1a1410,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    const rim = new Mesh(hintRimGeo, rimMat);
-    rim.renderOrder = 9;
-    bg.add(rim);
-    const mat = new MeshBasicMaterial({
-      color: 0xfff6dc,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    const bead = new Mesh(hintBeadGeo, mat);
-    bead.position.z = 0.001;
-    bead.renderOrder = 10;
-    bg.add(bead);
-    hintGroup.add(bg);
-    hintBeads.push({ mesh: bg, mat, rimMat, t });
+    const fr = seg - si;
+    const u = hintCurvePts[si][0] + (hintCurvePts[si + 1][0] - hintCurvePts[si][0]) * fr;
+    const v = hintCurvePts[si][1] + (hintCurvePts[si + 1][1] - hintCurvePts[si][1]) * fr;
+    beadPos.push({ x: toWallX(u), y: toWallY(v), t });
   }
-  const hintLeaderGroup = new Group();
-  hintLeaderGroup.position.z = 0.031;
-  const hintLeaderBgMat = new MeshBasicMaterial({
-    color: 0x1a1410,
-    transparent: true,
-    opacity: 0,
-    depthWrite: false,
-    toneMapped: false,
-  });
-  const hintLeaderBg = new Mesh(new RingGeometry(0.015, 0.029, 28), hintLeaderBgMat);
-  hintLeaderBg.renderOrder = 10;
-  hintLeaderGroup.add(hintLeaderBg);
-  const hintLeaderMat = new MeshBasicMaterial({
-    color: 0xffd54f,
-    transparent: true,
-    opacity: 0,
-    depthWrite: false,
-    toneMapped: false,
-  });
-  const hintLeader = new Mesh(new RingGeometry(0.017, 0.025, 28), hintLeaderMat);
-  hintLeader.position.z = 0.001;
+  const hintLeaderMat = new MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0, depthWrite: false, toneMapped: false });
+  const hintLeader = new Mesh(new RingGeometry(0.017, 0.026, 28), hintLeaderMat);
   hintLeader.renderOrder = 11;
-  hintLeaderGroup.add(hintLeader);
-  hintGroup.add(hintLeaderGroup);
-
+  hintLeader.visible = false;
+  enclosure.add(hintLeader);
   let hintWanted = false;
   let hintAlpha = 0;
 
-  // ---- 3. Curved 3D Translucent Glass Exit Chute (~25 cm forward into AR room) ----
+  // ---- 3. Curved 3D translucent glass exit chute (~25 cm forward into the room) ----
   const chuteGroup = new Group();
   arGroup.add(chuteGroup);
-
   const chuteHalfW = Math.max(0.048, Math.min(0.068, boardW * (EXIT_U_MAX - EXIT_U_MIN) * 0.38));
   const chuteGlassMat = new MeshPhysicalMaterial({
-    color: 0xbef2ff,
-    roughness: 0.10,
-    metalness: 0.05,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.06,
-    transparent: true,
-    opacity: 0.34,
-    depthWrite: false,
-    side: DoubleSide,
+    color: 0xbef2ff, roughness: 0.10, metalness: 0.05, clearcoat: 1.0, clearcoatRoughness: 0.06,
+    transparent: true, opacity: 0.34, depthWrite: false, side: DoubleSide,
   });
-  const chuteMesh = new Mesh(buildChuteTroughGeometry(boardBottomY, chuteHalfW, 0.030), chuteGlassMat);
+  const chuteGeo = buildChuteTroughGeometry(boardBottomY, chuteHalfW, 0.030, 18, sim.chuteZ0);
+  const chuteMesh = new Mesh(chuteGeo, chuteGlassMat);
   chuteMesh.renderOrder = 7;
   chuteGroup.add(chuteMesh);
-
   const railMat = new MeshBasicMaterial({ color: 0x80ecff, transparent: true, opacity: 0.85, toneMapped: false });
-  const [leftCurve, rightCurve] = buildChuteRailCurves(boardBottomY, chuteHalfW, 0.030);
-  chuteGroup.add(new Mesh(new TubeGeometry(leftCurve, 18, 0.0032, 8, false), railMat));
-  chuteGroup.add(new Mesh(new TubeGeometry(rightCurve, 18, 0.0032, 8, false), railMat));
+  const [leftCurve, rightCurve] = buildChuteRailCurves(boardBottomY, chuteHalfW, 0.030, sim.chuteZ0);
+  const railA = new TubeGeometry(leftCurve, 18, 0.0032, 8, false), railB = new TubeGeometry(rightCurve, 18, 0.0032, 8, false);
+  const railGeo = mergeGeometries([railA, railB]);
+  railA.dispose(); railB.dispose();
+  chuteGroup.add(new Mesh(railGeo, railMat));
 
-  // ---- 4. Marble Counter (right of the chute, just under the sand) ----
+  // ---- 4. Marble counter on the bottom beam ----
   const hudRoot = new Group();
   hudRoot.position.set(sim.hud.x, sim.hud.y, sim.hud.z);
   arGroup.add(hudRoot);
-
-  // Counter canvas
   const hudCanvas = document.createElement('canvas');
   hudCanvas.width = 256;
   hudCanvas.height = 96;
   const hudCtx = hudCanvas.getContext('2d');
   const hudTex = new CanvasTexture(hudCanvas);
   hudTex.colorSpace = SRGBColorSpace;
-  const hudPlane = new Mesh(
-    new PlaneGeometry(0.165, 0.062),
-    new MeshBasicMaterial({ map: hudTex, transparent: true, depthWrite: false, toneMapped: false }),
-  );
-  const hudY = 0;
-  hudPlane.position.set(0, hudY, 0.006);
+  const hudH = Math.min(0.062, (layout.frame?.beamH ?? 0.062) * 1.05);
+  const hudGeo = new PlaneGeometry(hudH * 2.66, hudH);
+  const hudMat = new MeshBasicMaterial({ map: hudTex, transparent: true, depthWrite: false, toneMapped: false });
+  const hudPlane = new Mesh(hudGeo, hudMat);
+  hudPlane.position.set(0, 0, 0.004);
   hudPlane.renderOrder = 9;
   hudRoot.add(hudPlane);
 
@@ -398,7 +288,6 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
     const key = `${collected}/${quota}:${levelIdx}:${accentHex}`;
     if (key === lastHudKey) return;
     lastHudKey = key;
-
     const g = hudCtx;
     g.clearRect(0, 0, 256, 96);
     g.fillStyle = 'rgba(14, 22, 34, 0.84)';
@@ -413,7 +302,6 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText(`${collected} / ${quota}`, 128, 39);
-
     if (levelIdx < totalLevels) {
       const dotGap = Math.min(16, 204 / Math.max(1, totalLevels - 1));
       const startX = 128 - ((totalLevels - 1) * dotGap) * 0.5;
@@ -424,25 +312,28 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
         g.fill();
       }
     } else {
-      // Endless procedural stage golden star badge (★ 9, ★ 10, ...)
       g.fillStyle = '#ffd43b';
       g.font = '800 18px system-ui, sans-serif';
-      g.fillText(`★ ENDLESS ${levelIdx + 1}`, 128, 72);
+      g.fillText(`★ ${levelIdx + 1}`, 128, 72);
     }
     hudTex.needsUpdate = true;
   }
 
-  // ---- 5. Dynamic Per-Level Props (Rocks, Pinwheels, Multiplier Gates, Void Pits) ----
+  // ---- 5. Per-level props (rock bars merged, wheels, gates, pads, paint bars, holes) ----
   const levelProps = new Group();
   wallGroup.add(levelProps);
   const voidTex = makeVoidTexture();
+  const rockMat = new MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.55 });
+  const hubMat = new MeshStandardMaterial({ color: 0xffffff, emissive: 0x00e5ff, emissiveIntensity: 0.6, roughness: 0.2 });
+  const bladeMat = new MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00b8d4, emissiveIntensity: 0.55, roughness: 0.22, metalness: 0.25 });
   let pinwheelMeshes = [];
   let gateMeshes = [];
   let voidMeshes = [];
   let bumperMeshes = [];
   let paintMeshes = [];
-  let gemMeshes = [];
+  let levelGems = [];
   let gemHint = false;
+  const gemStrength = [0, 0, 0, 0];
 
   function clearLevelProps() {
     while (levelProps.children.length) {
@@ -451,8 +342,8 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
       child.traverse(o => {
         if (o.geometry) o.geometry.dispose();
         if (o.material) {
-          const mats = Array.isArray(o.material) ? o.material : [o.material];
-          for (const m of mats) {
+          for (const m of [].concat(o.material)) {
+            if (m === rockMat || m === hubMat || m === bladeMat) continue;
             if (m.map && m.map !== voidTex) m.map.dispose();
             m.dispose();
           }
@@ -464,82 +355,76 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
     voidMeshes = [];
     bumperMeshes = [];
     paintMeshes = [];
-    gemMeshes = [];
   }
+
+  const paint = (geo, hex) => {
+    const c = new Color(hex), n = geo.attributes.position.count, a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+    geo.setAttribute('color', new Float32BufferAttribute(a, 3));
+    geo.deleteAttribute('uv');
+    return geo;
+  };
 
   function buildLevelProps(level, palette) {
     clearLevelProps();
+    sand.setPalette(palette, sandField.phase);
 
-    const rockMat = new MeshStandardMaterial({ color: 0x4b586e, roughness: 0.34, metalness: 0.62 });
-    const rockRimMat = new MeshStandardMaterial({ color: 0x8da0bc, roughness: 0.25, metalness: 0.78 });
-
-    // Indestructible metallic/rock capsule barriers
+    // Rock bars: every bar of the level in one merged mesh
+    const parts = [];
+    const m4 = new Matrix4(), q = new Object3D();
     for (const rock of level.rocks || []) {
-      const x0 = (rock.u0 - 0.5) * boardW, y0 = boardCenterY + (0.5 - rock.v0) * boardH;
-      const x1 = (rock.u1 - 0.5) * boardW, y1 = boardCenterY + (0.5 - rock.v1) * boardH;
-      const dx = x1 - x0, dy = y1 - y0;
-      const len = Math.hypot(dx, dy);
-      const rM = rock.r * boardW;
-
-      const rg = new Group();
-      rg.position.set((x0 + x1) * 0.5, (y0 + y1) * 0.5, 0.022);
-      rg.rotation.z = Math.atan2(dy, dx);
-
-      const bar = new Mesh(new CylinderGeometry(rM, rM, len, 14), rockMat);
-      bar.rotation.z = Math.PI * 0.5;
-      bar.scale.set(1, 1, 0.55);
-      rg.add(bar);
-
-      const capA = new Mesh(new SphereGeometry(rM, 14, 10), rockRimMat);
-      capA.position.x = -len * 0.5;
-      capA.scale.set(1, 1, 0.55);
-      const capB = new Mesh(new SphereGeometry(rM, 14, 10), rockRimMat);
-      capB.position.x = len * 0.5;
-      capB.scale.set(1, 1, 0.55);
-      rg.add(capA, capB);
-      levelProps.add(rg);
+      const x0 = toWallX(rock.u0), y0 = toWallY(rock.v0), x1 = toWallX(rock.u1), y1 = toWallY(rock.v1);
+      const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy), rM = rock.r * boardW;
+      q.position.set((x0 + x1) * 0.5, (y0 + y1) * 0.5, zf - 0.002);
+      q.rotation.set(0, 0, Math.atan2(dy, dx));
+      q.scale.set(1, 1, 0.55);
+      q.updateMatrix();
+      const bar = new CylinderGeometry(rM, rM, len, 14).rotateZ(Math.PI * 0.5);
+      parts.push(paint(bar, 0x4b586e).applyMatrix4(q.matrix));
+      for (const side of [-1, 1]) {
+        const cap = new SphereGeometry(rM, 14, 10).translate(side * len * 0.5, 0, 0);
+        parts.push(paint(cap, 0x8da0bc).applyMatrix4(q.matrix));
+      }
     }
+    if (parts.length) {
+      const merged = mergeGeometries(parts.map(g => (g.index ? g.toNonIndexed() : g)));
+      for (const g of parts) g.dispose();
+      levelProps.add(new Mesh(merged, rockMat));
+    }
+    void m4;
 
-    // Spinning glowing pinwheel bumpers (Level 4+)
-    const hubMat = new MeshStandardMaterial({ color: 0xffffff, emissive: 0x00e5ff, emissiveIntensity: 0.6, roughness: 0.2 });
-    const bladeMat = new MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00b8d4, emissiveIntensity: 0.55, roughness: 0.22, metalness: 0.25 });
+    // Spinning glowing wheels
     for (const pw of level.pinwheels || []) {
-      const px = (pw.u - 0.5) * boardW, py = boardCenterY + (0.5 - pw.v) * boardH;
-      const rad = pw.radius * boardW;
       const pg = new Group();
-      pg.position.set(px, py, 0.022);
-      const hub = new Mesh(new CylinderGeometry(0.014, 0.014, 0.020, 16), hubMat);
-      hub.rotation.x = Math.PI * 0.5;
-      pg.add(hub);
+      pg.position.set(toWallX(pw.u), toWallY(pw.v), sim.wallZ + 0.004);
+      const rad = pw.radius * boardW;
+      const bits = [new CylinderGeometry(0.014, 0.014, 0.020, 16).rotateX(Math.PI * 0.5)];
       for (let b = 0; b < pw.blades; b++) {
         const a = (b / pw.blades) * Math.PI * 2;
-        const blade = new Mesh(new BoxGeometry(rad, 0.014, 0.015), bladeMat);
-        blade.position.set(Math.cos(a) * rad * 0.5, Math.sin(a) * rad * 0.5, 0);
-        blade.rotation.z = a;
-        pg.add(blade);
+        bits.push(new BoxGeometry(rad, 0.014, 0.015).rotateZ(a).translate(Math.cos(a) * rad * 0.5, Math.sin(a) * rad * 0.5, 0));
       }
+      const hubGeo = bits.shift();
+      const blades = mergeGeometries(bits.map(g => g.toNonIndexed()));
+      for (const g of bits) g.dispose();
+      pg.add(new Mesh(hubGeo, hubMat), new Mesh(blades, bladeMat));
       levelProps.add(pg);
       pinwheelMeshes.push(pg);
     }
 
-    // Glowing neon multiplier gates (+5 / x2)
+    // Glowing bonus gates (+5 / x2)
     for (const gate of level.gates || []) {
-      const gx = (gate.u - 0.5) * boardW, gy = boardCenterY + (0.5 - gate.v) * boardH;
-      const gw = gate.width * boardW;
       const gg = new Group();
-      gg.position.set(gx, gy, 0.026);
+      gg.position.set(toWallX(gate.u), toWallY(gate.v), zf + 0.007);
       gg.rotation.z = Math.atan(-barTilt(gate) * boardH / boardW);
       const col = gate.color ?? 0x00e5ff;
-
+      const gw = gate.width * boardW;
       const barMat = new MeshBasicMaterial({ color: col, transparent: true, opacity: 0.9, toneMapped: false });
-      const bar = new Mesh(new BoxGeometry(gw, 0.008, 0.008), barMat);
-      gg.add(bar);
-      const postL = new Mesh(new CylinderGeometry(0.006, 0.006, 0.036, 10), barMat);
-      postL.position.set(-gw * 0.5, 0, 0);
-      const postR = new Mesh(new CylinderGeometry(0.006, 0.006, 0.036, 10), barMat);
-      postR.position.set(gw * 0.5, 0, 0);
-      gg.add(postL, postR);
-
+      const frameGeo = mergeGeometries([
+        new BoxGeometry(gw, 0.008, 0.008).toNonIndexed(),
+        new CylinderGeometry(0.006, 0.006, 0.036, 10).translate(-gw * 0.5, 0, 0).toNonIndexed(),
+        new CylinderGeometry(0.006, 0.006, 0.036, 10).translate(gw * 0.5, 0, 0).toNonIndexed(),
+      ]);
+      gg.add(new Mesh(frameGeo, barMat));
       const labelTex = canvasTex(128, 64, g => {
         g.fillStyle = 'rgba(10, 18, 30, 0.88)';
         g.beginPath(); g.roundRect(8, 6, 112, 52, 18); g.fill();
@@ -550,193 +435,128 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
         g.textAlign = 'center'; g.textBaseline = 'middle';
         g.fillText(gate.label, 64, 34);
       });
-      const badge = new Mesh(
-        new PlaneGeometry(0.095, 0.048),
-        new MeshBasicMaterial({ map: labelTex, transparent: true, depthWrite: false, toneMapped: false }),
-      );
+      const badge = new Mesh(new PlaneGeometry(0.095, 0.048), new MeshBasicMaterial({ map: labelTex, transparent: true, depthWrite: false, toneMapped: false }));
       badge.position.set(0, 0.022, 0.008);
       badge.renderOrder = 8;
       gg.add(badge);
-
       levelProps.add(gg);
-      gateMeshes.push({ group: gg, barMat, badge });
+      gateMeshes.push({ group: gg, barMat });
     }
 
-    // Bouncy pads: chunky round cushions that squash when a marble boings off
+    // Bouncy pads
     for (const bp of level.bumpers || []) {
-      const bx = (bp.u - 0.5) * boardW, by = boardCenterY + (0.5 - bp.v) * boardH;
       const br = bp.r * boardW;
       const bg = new Group();
-      bg.position.set(bx, by, 0.024);
+      bg.position.set(toWallX(bp.u), toWallY(bp.v), zf + 0.003);
       const col = bp.color ?? 0xff7eb6;
-      const padMat = new MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.25, roughness: 0.35 });
-      const pad = new Mesh(new SphereGeometry(br, 20, 14), padMat);
-      pad.scale.set(1, 1, 0.45);
-      const rim = new Mesh(new TorusGeometry(br * 0.98, br * 0.16, 10, 28), new MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 }));
-      const dot = new Mesh(new SphereGeometry(br * 0.32, 14, 10), new MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.35, roughness: 0.3 }));
-      dot.position.z = br * 0.38;
-      dot.scale.set(1, 1, 0.5);
-      bg.add(pad, rim, dot);
+      const padMat = new MeshStandardMaterial({ vertexColors: true, emissive: col, emissiveIntensity: 0.25, roughness: 0.35 });
+      const padGeo = mergeGeometries([
+        paint(new SphereGeometry(br, 20, 14).scale(1, 1, 0.45), col).toNonIndexed(),
+        paint(new TorusGeometry(br * 0.98, br * 0.16, 10, 28), 0xffffff).toNonIndexed(),
+        paint(new SphereGeometry(br * 0.32, 14, 10).scale(1, 1, 0.5).translate(0, 0, br * 0.38), 0xffffff).toNonIndexed(),
+      ]);
+      bg.add(new Mesh(padGeo, padMat));
       levelProps.add(bg);
       bumperMeshes.push({ group: bg, padMat });
     }
 
-    // Paint bars: a soft glowing stripe of colour that tints marbles rolling through
+    // Paint bars
     for (const pt of level.paints || []) {
-      const px = (pt.u - 0.5) * boardW, py = boardCenterY + (0.5 - pt.v) * boardH;
-      const pw = pt.width * boardW;
       const pg = new Group();
-      pg.position.set(px, py, 0.025);
+      pg.position.set(toWallX(pt.u), toWallY(pt.v), zf + 0.006);
       pg.rotation.z = Math.atan(-barTilt(pt) * boardH / boardW);
+      const pw = pt.width * boardW;
       const stripeMat = new MeshBasicMaterial({ color: pt.color, transparent: true, opacity: 0.75, toneMapped: false });
-      const stripe = new Mesh(new BoxGeometry(pw, 0.012, 0.006), stripeMat);
-      pg.add(stripe);
-      // little paint drips under the stripe
+      const bits = [new BoxGeometry(pw, 0.012, 0.006).toNonIndexed()];
       for (let d = 0; d < 4; d++) {
-        const drip = new Mesh(new SphereGeometry(0.006, 10, 8), stripeMat);
-        drip.position.set((d / 3 - 0.5) * pw * 0.8, -0.011 - (d % 2) * 0.005, 0);
-        drip.scale.set(1, 1.5, 0.6);
-        pg.add(drip);
+        bits.push(new SphereGeometry(0.006, 10, 8).scale(1, 1.5, 0.6).translate((d / 3 - 0.5) * pw * 0.8, -0.011 - (d % 2) * 0.005, 0).toNonIndexed());
       }
+      pg.add(new Mesh(mergeGeometries(bits), stripeMat));
       levelProps.add(pg);
       paintMeshes.push({ group: pg, stripeMat });
     }
 
-    // Gems buried in the sand: sit just behind the sand surface, so digging uncovers them.
-    // A faint twinkle on the sand above hints where one is hiding.
-    for (const gem of level.gems || []) {
-      const gx = (gem.u - 0.5) * boardW, gy = boardCenterY + (0.5 - gem.v) * boardH;
-      const col = gem.color ?? 0x7cf7ff;
-      const crystal = new Mesh(
-        gemGeometry(gem.type, 0.82),
-        new MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.8, roughness: 0.12, metalness: 0.2, flatShading: true }),
-      );
-      crystal.position.set(gx, gy, 0.011);
-      const gs = GEM_SCALE[gem.type] || [1, 1, 1];
-      crystal.scale.set(gs[0], gs[1], 0.3);
-      levelProps.add(crystal);
-      const twinkleMat = new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
-      const twinkle = new Mesh(new RingGeometry(0.002, 0.009, 4), twinkleMat);
-      twinkle.position.set(gx + 0.008, gy + 0.01, 0.022);
-      twinkle.renderOrder = 9;
-      levelProps.add(twinkle);
-      gemMeshes.push({ crystal, twinkle, twinkleMat, col, type: gem.type, phase: gem.u * 13 + gem.v * 7 });
-    }
-
-    // Swirling dark void hazard pits (Levels 6–8)
+    // Swirling holes
     for (const vd of level.voids || []) {
-      const vx = (vd.u - 0.5) * boardW, vy = boardCenterY + (0.5 - vd.v) * boardH;
       const vr = vd.r * boardW;
-      const vm = new Mesh(
-        new PlaneGeometry(vr * 2.25, vr * 2.25),
-        new MeshBasicMaterial({ map: voidTex, transparent: true, depthWrite: false, toneMapped: false }),
-      );
-      vm.position.set(vx, vy, 0.021);
+      const vm = new Mesh(new PlaneGeometry(vr * 2.25, vr * 2.25), new MeshBasicMaterial({ map: voidTex, transparent: true, depthWrite: false, toneMapped: false }));
+      vm.position.set(toWallX(vd.u), toWallY(vd.v), zf + 0.002);
       vm.renderOrder = 4;
       levelProps.add(vm);
       voidMeshes.push(vm);
     }
+
+    // Buried gems glow through the sand (shader), until dug free
+    levelGems = (level.gems || []).map(g => ({ u: g.u, v: g.v, color: g.color ?? 0x7cf7ff, found: false }));
+    sand.setGems(levelGems);
+    for (let i = 0; i < gemStrength.length; i++) gemStrength[i] = levelGems[i] ? 1 : 0;
   }
 
-  // ---- 6. Tactile Finger-Pressure Surface Cursor Rings ----
+  // ---- 6. Finger cursor rings ----
   const cursors = [];
+  const cursorOuterGeo = new RingGeometry(0.026, 0.033, 28), cursorInnerGeo = new RingGeometry(0.004, 0.015, 20);
   for (let i = 0; i < 3; i++) {
     const cg = new Group();
     cg.visible = false;
-    const outerMat = new MeshBasicMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.75,
-      blending: AdditiveBlending,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    const outer = new Mesh(new RingGeometry(0.026, 0.033, 28), outerMat);
-    const innerMat = new MeshBasicMaterial({
-      color: 0xffe082,
-      transparent: true,
-      opacity: 0.45,
-      blending: AdditiveBlending,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    const inner = new Mesh(new RingGeometry(0.004, 0.015, 20), innerMat);
-    cg.add(outer, inner);
-    cg.position.z = 0.027;
+    const outerMat = new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
+    const innerMat = new MeshBasicMaterial({ color: 0xffe082, transparent: true, opacity: 0.45, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
+    cg.add(new Mesh(cursorOuterGeo, outerMat), new Mesh(cursorInnerGeo, innerMat));
     cg.renderOrder = 10;
     wallGroup.add(cg);
-    cursors.push({ group: cg, outerMat, innerMat, pulse: 0 });
+    cursors.push({ group: cg, outerMat, innerMat });
   }
 
-  // ---- 7. Shared Single-Draw InstancedMesh Pools ----
-
-  // 7a. Expressive 24x18 Toy-Glass Marbles (swirl map + Fresnel rim sheen + matte dormant state!)
-  const marbleGeo = new SphereGeometry(1, 24, 18);
+  // ---- 7. Instanced pools (packed: only live instances are drawn) ----
+  // 7a. Toy-glass marbles (swirl map + Fresnel rim sheen + matte dormant state)
+  const marbleGeo = new SphereGeometry(1, 16, 12);
   const dormantAttrData = new Float32Array(MAX_MARBLES);
   const dormantAttr = new InstancedBufferAttribute(dormantAttrData, 1);
   marbleGeo.setAttribute('aInstDormant', dormantAttr);
-
   const marbleSwirlTex = makeMarbleSwirlTexture();
   const marbleMat = new MeshPhysicalMaterial({
-    color: 0xffffff,
-    map: marbleSwirlTex,
-    roughness: 0.12,
-    metalness: 0.05,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.06,
-    envMapIntensity: 1.25,
+    color: 0xffffff, map: marbleSwirlTex, roughness: 0.12, metalness: 0.05,
+    clearcoat: 1.0, clearcoatRoughness: 0.06, envMapIntensity: 1.25,
   });
-  // Cheap Fresnel rim-sheen + cluster-separating underside AO + matte-stone dormant mode
   marbleMat.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aInstDormant;\nvarying float vInstDormant;\nvarying vec3 vLocalNorm;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInstDormant = aInstDormant;\nvLocalNorm = normal;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vInstDormant;\nvarying vec3 vLocalNorm;')
-      .replace(
-        '#include <roughnessmap_fragment>',
-        '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.82, vInstDormant);',
-      )
-      .replace(
-        '#include <dithering_fragment>',
-        `vec3 viewDirF = normalize(vViewPosition);
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.82, vInstDormant);')
+      .replace('#include <dithering_fragment>', `vec3 viewDirF = normalize(vViewPosition);
          float fres = pow(1.0 - clamp(abs(dot(normalize(vNormal), viewDirF)), 0.0, 1.0), 2.8);
          float rimBoost = mix(0.28, 0.04, vInstDormant);
          float clusterAO = mix(0.84, 1.04, smoothstep(-0.7, 0.6, vLocalNorm.y));
          gl_FragColor.rgb = gl_FragColor.rgb * clusterAO + vec3(1.0, 0.99, 0.96) * fres * rimBoost;
-         #include <dithering_fragment>`,
-      );
+         #include <dithering_fragment>`);
   };
-
   const marbleMesh = new InstancedMesh(marbleGeo, marbleMat, MAX_MARBLES);
   marbleMesh.frustumCulled = false;
   marbleMesh.renderOrder = 5;
+  marbleMesh.count = 0;
   arGroup.add(marbleMesh);
 
-  // 7b. Strata-Colored 3D Falling Sand Clumps (280 irregular tumbling chunks!)
+  // 7b. Strata-coloured falling sand clumps
   const crumbGeo = new DodecahedronGeometry(0.0052, 0);
   const crumbMat = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.94, metalness: 0.0 });
   const crumbMesh = new InstancedMesh(crumbGeo, crumbMat, MAX_CRUMBS);
   crumbMesh.frustumCulled = false;
   crumbMesh.renderOrder = 4;
+  crumbMesh.count = 0;
   arGroup.add(crumbMesh);
   const crumbs = Array.from({ length: MAX_CRUMBS }, () => ({
-    active: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, age: 0, life: 0.7, scale: 1,
+    active: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, age: 0, life: 0.7, scale: 1, color: new Color(),
   }));
   let crumbHead = 0;
 
-  // 7c. Fine Translucent Sand Dust Puffs (96 soft drifting dust clouds for tactile crumble feel!)
+  // 7c. Soft sand dust puffs
   const dustGeo = new PlaneGeometry(1, 1);
   const dustOpacities = new Float32Array(MAX_DUST);
   const dustOpacityAttr = new InstancedBufferAttribute(dustOpacities, 1);
   dustGeo.setAttribute('aInstOpacity', dustOpacityAttr);
   const dustTex = makeDustTexture();
-  const dustMat = new MeshBasicMaterial({
-    map: dustTex,
-    color: 0xffffff,
-    transparent: true,
-    depthWrite: false,
-  });
+  const dustMat = new MeshBasicMaterial({ map: dustTex, color: 0xffffff, transparent: true, depthWrite: false });
   dustMat.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aInstOpacity;\nvarying float vInstOpacity;')
@@ -748,173 +568,115 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
   const dustMesh = new InstancedMesh(dustGeo, dustMat, MAX_DUST);
   dustMesh.frustumCulled = false;
   dustMesh.renderOrder = 6;
+  dustMesh.count = 0;
   arGroup.add(dustMesh);
   const dustPool = Array.from({ length: MAX_DUST }, () => ({
-    active: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, age: 0, life: 0.55, size: 0.04,
+    active: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, age: 0, life: 0.55, size: 0.04, color: new Color(),
   }));
   let dustHead = 0;
 
-  // 7d. Delayed Rim-Crumble Emitters (sand keeps trickling off freshly dug upper edges!)
+  // 7d. Delayed rim-crumble emitters (sand keeps trickling off freshly dug upper edges)
   const rimEmitters = Array.from({ length: MAX_RIM_EMITTERS }, () => ({
     active: false, x: 0, y: 0, color: 0xd58a4c, age: 0, life: 0.38, tickCd: 0,
   }));
   let rimHead = 0;
 
-  // 7e. Grounded AR Radial Contact Shadows on Furniture & Floor
+  // 7e. Soft floor/furniture shadows under marbles in the room
   const shadowGeo = new PlaneGeometry(1, 1);
   shadowGeo.rotateX(-Math.PI * 0.5);
   const shadowOpacities = new Float32Array(MAX_MARBLES);
   const shadowOpacityAttr = new InstancedBufferAttribute(shadowOpacities, 1);
   shadowGeo.setAttribute('aInstOpacity', shadowOpacityAttr);
-
   const shadowTex = makeShadowTexture();
-  const shadowMat = new MeshBasicMaterial({
-    map: shadowTex,
-    transparent: true,
-    depthWrite: false,
-    toneMapped: false,
-  });
-  shadowMat.onBeforeCompile = shader => {
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aInstOpacity;\nvarying float vInstOpacity;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvInstOpacity = aInstOpacity;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vInstOpacity;')
-      .replace('#include <opacity_fragment>', '#include <opacity_fragment>\ndiffuseColor.a *= vInstOpacity;');
-  };
+  const shadowMat = new MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false, toneMapped: false });
+  shadowMat.onBeforeCompile = dustMat.onBeforeCompile;
   const shadowMesh = new InstancedMesh(shadowGeo, shadowMat, MAX_MARBLES);
   shadowMesh.frustumCulled = false;
   shadowMesh.renderOrder = 3;
+  shadowMesh.count = 0;
   arGroup.add(shadowMesh);
 
-  // Pre-allocated matrix/color helpers (zero allocations per frame!)
+  // Pre-allocated helpers (zero allocations per frame)
   const dummy = new Object3D();
   const tmpColor = new Color();
-  const hiddenMat = new Object3D();
-  hiddenMat.scale.set(0, 0, 0);
-  hiddenMat.updateMatrix();
+  const dustTint = new Color(0xfff4e0);
 
-  for (let i = 0; i < MAX_MARBLES; i++) {
-    marbleMesh.setMatrixAt(i, hiddenMat.matrix);
-    marbleMesh.setColorAt(i, tmpColor.setHex(0xffffff));
-    shadowMesh.setMatrixAt(i, hiddenMat.matrix);
-  }
-  for (let i = 0; i < MAX_CRUMBS; i++) {
-    crumbMesh.setMatrixAt(i, hiddenMat.matrix);
-    crumbMesh.setColorAt(i, tmpColor.setHex(0xd58a4c));
-  }
-  for (let i = 0; i < MAX_DUST; i++) {
-    dustMesh.setMatrixAt(i, hiddenMat.matrix);
-    dustMesh.setColorAt(i, tmpColor.setHex(0xe8d5b5));
-    dustOpacities[i] = 0;
-  }
-  marbleMesh.instanceMatrix.needsUpdate = true;
-  if (marbleMesh.instanceColor) marbleMesh.instanceColor.needsUpdate = true;
-  crumbMesh.instanceMatrix.needsUpdate = true;
-  if (crumbMesh.instanceColor) crumbMesh.instanceColor.needsUpdate = true;
-  dustMesh.instanceMatrix.needsUpdate = true;
-  if (dustMesh.instanceColor) dustMesh.instanceColor.needsUpdate = true;
-  dustOpacityAttr.needsUpdate = true;
-  shadowMesh.instanceMatrix.needsUpdate = true;
-  shadowOpacityAttr.needsUpdate = true;
-
-  // Spawn strata-matched tumbling 3D sand clumps + optional fine dust puff!
   function spawnCrumbs(x, y, count, colorHex, dustColorHex = null, withDust = true) {
-    let spawnedAny = false;
     for (let k = 0; k < count; k++) {
       const c = crumbs[crumbHead];
-      const idx = crumbHead;
       crumbHead = (crumbHead + 1) % MAX_CRUMBS;
       c.active = true;
       c.x = x + (Math.random() - 0.5) * 0.044;
       c.y = y + (Math.random() - 0.5) * 0.040;
-      c.z = 0.024 + Math.random() * 0.012;
+      c.z = zf + 0.005 + Math.random() * 0.012;
       c.vx = (Math.random() - 0.5) * 0.42;
       c.vy = 0.08 + Math.random() * 0.28;
-      // Pop outward into AR room toward the player before tumbling down
-      c.vz = 0.20 + Math.random() * 0.36;
+      c.vz = 0.20 + Math.random() * 0.36;      // pop out towards the player, then tumble down
       c.rx = Math.random() * 6;
       c.ry = Math.random() * 6;
       c.age = 0;
       c.life = 0.48 + Math.random() * 0.46;
-      // Mix fine grains and chunkier clumps for tactile variety
       c.scale = Math.random() < 0.30 ? (1.15 + Math.random() * 0.75) : (0.50 + Math.random() * 0.65);
-
-      // Slight organic lightness variation around the exact dug stripe color
-      tmpColor.setHex(colorHex);
-      const jitter = 0.88 + Math.random() * 0.24;
-      tmpColor.multiplyScalar(jitter);
-      crumbMesh.setColorAt(idx, tmpColor);
-      spawnedAny = true;
+      c.color.setHex(colorHex).multiplyScalar(0.88 + Math.random() * 0.24);
     }
-    if (spawnedAny && crumbMesh.instanceColor) crumbMesh.instanceColor.needsUpdate = true;
-
-    // Soft drifting sand-dust plume right where sand breaks apart
     if (withDust) {
       const puffCount = count >= 5 ? 2 : 1;
       for (let p = 0; p < puffCount; p++) {
         const d = dustPool[dustHead];
-        const di = dustHead;
         dustHead = (dustHead + 1) % MAX_DUST;
         d.active = true;
         d.x = x + (Math.random() - 0.5) * 0.036;
         d.y = y + (Math.random() - 0.5) * 0.032;
-        d.z = 0.034 + Math.random() * 0.014;
+        d.z = zf + 0.015 + Math.random() * 0.014;
         d.vx = (Math.random() - 0.5) * 0.14;
         d.vy = -0.04 + Math.random() * 0.06;
         d.vz = 0.08 + Math.random() * 0.12;
         d.age = 0;
         d.life = 0.42 + Math.random() * 0.32;
         d.size = 0.042 + Math.random() * 0.034;
-        tmpColor.setHex(dustColorHex ?? colorHex).lerp(new Color(0xfff4e0), 0.25);
-        dustMesh.setColorAt(di, tmpColor);
+        d.color.setHex(dustColorHex ?? colorHex).lerp(dustTint, 0.25);
       }
-      if (dustMesh.instanceColor) dustMesh.instanceColor.needsUpdate = true;
     }
   }
 
-  // Register a freshly dug spot so loose grains keep trickling off the upper lip for ~0.35s
   function addRimCrumble(x, y, colorHex) {
     const r = rimEmitters[rimHead];
     rimHead = (rimHead + 1) % MAX_RIM_EMITTERS;
     r.active = true;
     r.x = x;
-    r.y = y + 0.018; // slightly above stroke centerline (upper crumbling overhang!)
+    r.y = y + 0.018;
     r.color = colorHex;
     r.age = 0;
     r.life = 0.26 + Math.random() * 0.20;
     r.tickCd = 0.05 + Math.random() * 0.06;
   }
 
-  // Per-frame sync from MarbleSim -> GPU InstancedMeshes (zero heap allocations!)
   function update(dt, time) {
     const rM = sim.marbleRadiusM;
+    sand.update(time);
 
-    // 1. Update rolling, squashing marbles & grounded AR floor/furniture contact shadows
+    // buried gems: ease their glow out once dug free; stronger while the level waits for them
+    for (let i = 0; i < levelGems.length && i < gemStrength.length; i++) {
+      const target = levelGems[i].found ? 0 : (gemHint ? 1.6 : 1);
+      gemStrength[i] += (target - gemStrength[i]) * Math.min(1, dt * 4);
+      sand.setGemStrength(i, gemStrength[i], gemHint ? 0.06 : 0.045);
+    }
+
+    // 1. marbles and their shadows, packed
+    let mk = 0, sk = 0;
     for (let i = 0; i < MAX_MARBLES; i++) {
       const m = sim.marbles[i];
-      if (!m.active) {
-        marbleMesh.setMatrixAt(i, hiddenMat.matrix);
-        shadowMesh.setMatrixAt(i, hiddenMat.matrix);
-        shadowOpacities[i] = 0;
-        dormantAttrData[i] = 0;
-        continue;
-      }
-
-      // Elastic squash-and-stretch impulse on wakes, bounces, floor bounces, and hand bats
+      if (!m.active) continue;
       const sq = m.squash > 0.001 ? Math.sin(m.squash * Math.PI) * 0.14 : 0;
       const baseR = rM * m.scale;
       dummy.position.set(m.x, m.y, m.z);
       dummy.rotation.set(m.rotX, m.rotY, m.rotZ);
       dummy.scale.set(baseR * (1 + sq), baseR * (1 - sq * 1.05), baseR * (1 + sq));
       dummy.updateMatrix();
-      marbleMesh.setMatrixAt(i, dummy.matrix);
-
-      tmpColor.setHex(m.color);
-      marbleMesh.setColorAt(i, tmpColor);
-      dormantAttrData[i] = m.mode === 'dormant' ? 1.0 : 0.0;
-
-      // Grounded contact shadow on floor / Quest furniture underneath AR marbles
+      marbleMesh.setMatrixAt(mk, dummy.matrix);
+      marbleMesh.setColorAt(mk, tmpColor.setHex(m.color));
+      dormantAttrData[mk] = m.mode === 'dormant' ? 1.0 : 0.0;
+      mk++;
       if (m.mode === 'floor' || m.mode === 'air' || m.mode === 'shimmer') {
         const h = Math.max(0, m.y - rM - m.shadowY);
         const fade = Math.max(0, 1 - h / 1.35) * (m.mode === 'shimmer' ? Math.max(0, 1 - m.shimmerT) : 1);
@@ -924,32 +686,30 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
           dummy.rotation.set(0, 0, 0);
           dummy.scale.set(sr, 1, sr);
           dummy.updateMatrix();
-          shadowMesh.setMatrixAt(i, dummy.matrix);
-          shadowOpacities[i] = fade * 0.85;
-        } else {
-          shadowMesh.setMatrixAt(i, hiddenMat.matrix);
-          shadowOpacities[i] = 0;
+          shadowMesh.setMatrixAt(sk, dummy.matrix);
+          shadowOpacities[sk] = fade * 0.85;
+          sk++;
         }
-      } else {
-        shadowMesh.setMatrixAt(i, hiddenMat.matrix);
-        shadowOpacities[i] = 0;
       }
     }
-    marbleMesh.instanceMatrix.needsUpdate = true;
-    if (marbleMesh.instanceColor) marbleMesh.instanceColor.needsUpdate = true;
-    dormantAttr.needsUpdate = true;
-    shadowMesh.instanceMatrix.needsUpdate = true;
-    shadowOpacityAttr.needsUpdate = true;
+    marbleMesh.count = mk;
+    shadowMesh.count = sk;
+    if (mk) {
+      marbleMesh.instanceMatrix.needsUpdate = true;
+      if (marbleMesh.instanceColor) marbleMesh.instanceColor.needsUpdate = true;
+      dormantAttr.needsUpdate = true;
+    }
+    if (sk) {
+      shadowMesh.instanceMatrix.needsUpdate = true;
+      shadowOpacityAttr.needsUpdate = true;
+    }
 
-    // 2. Tick delayed rim-crumble emitters (trickling loose sand off freshly carved upper lips)
+    // 2. rim-crumble emitters
     for (let i = 0; i < MAX_RIM_EMITTERS; i++) {
       const re = rimEmitters[i];
       if (!re.active) continue;
       re.age += dt;
-      if (re.age >= re.life) {
-        re.active = false;
-        continue;
-      }
+      if (re.age >= re.life) { re.active = false; continue; }
       re.tickCd -= dt;
       if (re.tickCd <= 0) {
         re.tickCd = 0.065 + Math.random() * 0.07;
@@ -958,83 +718,68 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
       }
     }
 
-    // 3. Update 3D outward tumbling sand clumps
-    let anyCrumb = false;
+    // 3. falling sand clumps, packed
+    let ck = 0;
     for (let i = 0; i < MAX_CRUMBS; i++) {
       const c = crumbs[i];
-      if (!c.active) {
-        crumbMesh.setMatrixAt(i, hiddenMat.matrix);
-        continue;
-      }
-      anyCrumb = true;
+      if (!c.active) continue;
       c.age += dt;
-      if (c.age >= c.life) {
-        c.active = false;
-        crumbMesh.setMatrixAt(i, hiddenMat.matrix);
-        continue;
-      }
+      if (c.age >= c.life) { c.active = false; continue; }
       c.vy -= 4.1 * dt;
       c.vx *= Math.exp(-1.4 * dt);
       c.vz *= Math.exp(-1.3 * dt);
-      c.x += c.vx * dt;
-      c.y += c.vy * dt;
-      c.z += c.vz * dt;
-      c.rx += dt * 7.5;
-      c.ry += dt * 5.5;
+      c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt;
+      c.rx += dt * 7.5; c.ry += dt * 5.5;
       const k = 1 - c.age / c.life;
       dummy.position.set(c.x, c.y, c.z);
       dummy.rotation.set(c.rx, c.ry, 0);
       dummy.scale.setScalar(c.scale * (0.35 + 0.65 * k));
       dummy.updateMatrix();
-      crumbMesh.setMatrixAt(i, dummy.matrix);
+      crumbMesh.setMatrixAt(ck, dummy.matrix);
+      crumbMesh.setColorAt(ck, c.color);
+      ck++;
     }
-    if (anyCrumb) crumbMesh.instanceMatrix.needsUpdate = true;
+    crumbMesh.count = ck;
+    if (ck) {
+      crumbMesh.instanceMatrix.needsUpdate = true;
+      if (crumbMesh.instanceColor) crumbMesh.instanceColor.needsUpdate = true;
+    }
 
-    // 4. Update drifting translucent sand dust puffs
-    let anyDust = false;
+    // 4. dust puffs, packed
+    let dk = 0;
     for (let i = 0; i < MAX_DUST; i++) {
       const d = dustPool[i];
-      if (!d.active) {
-        dustMesh.setMatrixAt(i, hiddenMat.matrix);
-        dustOpacities[i] = 0;
-        continue;
-      }
-      anyDust = true;
+      if (!d.active) continue;
       d.age += dt;
-      if (d.age >= d.life) {
-        d.active = false;
-        dustMesh.setMatrixAt(i, hiddenMat.matrix);
-        dustOpacities[i] = 0;
-        continue;
-      }
-      d.vy -= 0.42 * dt; // soft air-cushioned fall
+      if (d.age >= d.life) { d.active = false; continue; }
+      d.vy -= 0.42 * dt;
       d.vx *= Math.exp(-2.8 * dt);
       d.vz *= Math.exp(-2.5 * dt);
-      d.x += d.vx * dt;
-      d.y += d.vy * dt;
-      d.z += d.vz * dt;
+      d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
       const p = d.age / d.life;
       const sc = d.size * (0.65 + p * 1.15);
-      const fade = Math.sin(p * Math.PI) * 0.42;
       dummy.position.set(d.x, d.y, d.z);
       dummy.rotation.set(0, 0, p * 0.6);
       dummy.scale.set(sc, sc, 1);
       dummy.updateMatrix();
-      dustMesh.setMatrixAt(i, dummy.matrix);
-      dustOpacities[i] = fade;
+      dustMesh.setMatrixAt(dk, dummy.matrix);
+      dustMesh.setColorAt(dk, d.color);
+      dustOpacities[dk] = Math.sin(p * Math.PI) * 0.42;
+      dk++;
     }
-    if (anyDust) {
+    dustMesh.count = dk;
+    if (dk) {
       dustMesh.instanceMatrix.needsUpdate = true;
+      if (dustMesh.instanceColor) dustMesh.instanceColor.needsUpdate = true;
       dustOpacityAttr.needsUpdate = true;
     }
 
-    // 6. Animate in-board level elements (pinwheels, multiplier gates, void pits)
+    // 5. level elements
     for (let i = 0; i < sim.pinwheels.length; i++) {
       if (pinwheelMeshes[i]) pinwheelMeshes[i].rotation.z = -sim.pinwheels[i].angle;
     }
     for (let i = 0; i < sim.gates.length; i++) {
-      const gm = gateMeshes[i];
-      const gd = sim.gates[i];
+      const gm = gateMeshes[i], gd = sim.gates[i];
       if (!gm) continue;
       const sc = 1 + gd.flash * 0.28;
       gm.group.scale.set(sc, sc, 1);
@@ -1045,7 +790,6 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
       const pulse = 1 + 0.05 * Math.sin(time * 4 + i);
       voidMeshes[i].scale.set(pulse, pulse, 1);
     }
-
     for (let i = 0; i < bumperMeshes.length; i++) {
       const bm = bumperMeshes[i], bd = sim.bumpers[i];
       if (!bm || !bd) continue;
@@ -1059,48 +803,40 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
       pm.stripeMat.opacity = 0.7 + 0.25 * pd.flash + 0.05 * Math.sin(time * 3 + i);
       pm.group.scale.y = 1 + pd.flash * 0.6;
     }
-    for (let i = 0; i < gemMeshes.length; i++) {
-      const gm = gemMeshes[i];
-      if (!gm.crystal.visible) continue;
-      gm.crystal.rotation.y = time * 1.4 + gm.phase;
-      // short twinkle every ~3 s, at a different moment for each gem; much more often and
-      // bigger while the level waits for its gems
-      const w = (time * (gemHint ? 1.1 : 0.33) + gm.phase) % 1;
-      const tw = w < 0.12 ? Math.sin((w / 0.12) * Math.PI) : 0;
-      gm.twinkleMat.opacity = tw * (gemHint ? 1 : 0.9);
-      gm.twinkle.rotation.z = time * 2;
-      gm.twinkle.scale.setScalar((gemHint ? 1.4 : 0.6) + tw * (gemHint ? 1.6 : 0.8));
-    }
 
-    // 9. Zero-text Level 1 animated swipe hint (glides smoothly from pocket to chute until first carve)
+    // 6. level 1 swipe hint
     const targetHint = hintWanted ? 1 : 0;
     if (hintAlpha !== targetHint) {
-      const rate = hintWanted ? 4.5 : 5.0;
-      hintAlpha += (targetHint - hintAlpha) * Math.min(1, dt * rate);
+      hintAlpha += (targetHint - hintAlpha) * Math.min(1, dt * (hintWanted ? 4.5 : 5.0));
       if (Math.abs(hintAlpha - targetHint) < 0.01) hintAlpha = targetHint;
     }
-    hintGroup.visible = hintAlpha > 0.01;
-    if (hintGroup.visible) {
+    const showHint = hintAlpha > 0.01;
+    hintBeads.visible = showHint;
+    hintLeader.visible = showHint;
+    if (showHint) {
       const phase = (time * 0.48) % 1.25;
       const headT = Math.min(1, phase);
       const cycleFade = phase > 1.0 ? Math.max(0, 1 - (phase - 1.0) * 4) : Math.min(1, phase * 5);
-      for (const b of hintBeads) {
-        const dist = Math.abs(b.t - headT);
-        const glow = Math.max(0, 1 - dist * 3.8);
-        const op = hintAlpha * (0.28 + glow * 0.62) * (0.55 + 0.45 * cycleFade);
-        b.mat.opacity = op;
-        b.rimMat.opacity = op * 0.55;
-        b.mesh.scale.setScalar(0.72 + glow * 0.55);
+      for (let i = 0; i < HINT_BEADS; i++) {
+        const b = beadPos[i];
+        const glow = Math.max(0, 1 - Math.abs(b.t - headT) * 3.8);
+        dummy.position.set(b.x, b.y, zf + 0.009);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.setScalar(0.03 * (0.72 + glow * 0.55));
+        dummy.updateMatrix();
+        hintBeads.setMatrixAt(i, dummy.matrix);
+        hintBeads.setColorAt(i, tmpColor.setRGB(1, 1, 1).multiplyScalar(hintAlpha * (0.28 + glow * 0.62) * (0.55 + 0.45 * cycleFade)));
       }
+      hintBeads.instanceMatrix.needsUpdate = true;
+      if (hintBeads.instanceColor) hintBeads.instanceColor.needsUpdate = true;
       const seg = headT * (hintCurvePts.length - 1);
       const si = Math.min(hintCurvePts.length - 2, Math.floor(seg));
-      const f = seg - si;
-      const lu = hintCurvePts[si][0] + (hintCurvePts[si + 1][0] - hintCurvePts[si][0]) * f;
-      const lv = hintCurvePts[si][1] + (hintCurvePts[si + 1][1] - hintCurvePts[si][1]) * f;
-      hintLeaderGroup.position.set((lu - 0.5) * boardW, boardCenterY + (0.5 - lv) * boardH, 0.031);
-      hintLeaderGroup.scale.setScalar(0.92 + 0.14 * Math.sin(time * 7));
+      const fr = seg - si;
+      const lu = hintCurvePts[si][0] + (hintCurvePts[si + 1][0] - hintCurvePts[si][0]) * fr;
+      const lv = hintCurvePts[si][1] + (hintCurvePts[si + 1][1] - hintCurvePts[si][1]) * fr;
+      hintLeader.position.set(toWallX(lu), toWallY(lv), zf + 0.012);
+      hintLeader.scale.setScalar(0.92 + 0.14 * Math.sin(time * 7));
       hintLeaderMat.opacity = hintAlpha * cycleFade * 0.92;
-      hintLeaderBgMat.opacity = hintAlpha * cycleFade * 0.52;
     }
   }
 
@@ -1109,8 +845,7 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
     if (!c) return;
     c.group.visible = !!visible;
     if (!visible) return;
-    c.group.position.set(x, y, 0.028);
-    // Subtle tactile compression & pulse while actively carving sand!
+    c.group.position.set(x, y, zf + 0.009);
     const digPulse = digging ? (0.06 * Math.sin(performance.now() * 0.045)) : 0;
     const sc = active ? (0.76 + digPulse) : (1.35 - 0.50 * proximity);
     c.group.scale.setScalar(sc);
@@ -1119,13 +854,14 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
     c.innerMat.opacity = digging ? 0.88 : (active ? 0.65 : 0.12 * proximity);
   }
 
-  // A gem was dug free: hide the buried one; gem-slots.js takes over (it sinks into the cave).
+  // A gem was dug free: its glow leaves the sand; gem-slots.js takes over (it tumbles to the shelf).
+  const popPos = new Vector3();
   function popGem(index) {
-    const gm = gemMeshes[index];
-    if (!gm || !gm.crystal.visible) return null;
-    gm.crystal.visible = false;
-    gm.twinkle.visible = false;
-    return { position: gm.crystal.position.clone(), color: gm.col, type: gm.type };
+    const g = levelGems[index];
+    if (!g || g.found) return null;
+    g.found = true;
+    popPos.set(toWallX(g.u), toWallY(g.v), zf - 0.01);
+    return { position: popPos, color: g.color };
   }
 
   function setHintVisible(show) {
@@ -1136,6 +872,7 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
   return {
     enclosure,
     sandPlane,
+    sand,
     chuteGroup,
     hudRoot,
     marbleMesh,
@@ -1150,20 +887,22 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
     setHintVisible,
     popGem,
     setGemHint(on) { gemHint = !!on; },
-    syncHudPos() {
-      hudRoot.position.set(sim.hud.x, sim.hud.y, sim.hud.z);
-    },
+    syncHudPos() { hudRoot.position.set(sim.hud.x, sim.hud.y, sim.hud.z); },
     update,
     dispose() {
       clearLevelProps();
-      voidTex.dispose();
-      slateTex.dispose();
-      hudTex.dispose();
-      shadowTex.dispose();
-      dustTex.dispose();
-      marbleSwirlTex.dispose();
-      sandNormalMap?.dispose();
-      sandRoughnessMap?.dispose();
+      for (const o of [enclosure, chuteGroup, hudRoot, levelProps, marbleMesh, crumbMesh, dustMesh, shadowMesh]) o.removeFromParent();
+      for (const c of cursors) { c.group.removeFromParent(); c.outerMat.dispose(); c.innerMat.dispose(); }
+      sand.dispose(); sandGeo.dispose(); floorGeo.dispose(); floorMat.dispose();
+      hintGeo.dispose(); hintMat.dispose(); hintBeads.dispose(); hintLeader.geometry.dispose(); hintLeaderMat.dispose();
+      chuteGeo.dispose(); chuteGlassMat.dispose(); railGeo.dispose(); railMat.dispose();
+      hudGeo.dispose(); hudMat.dispose(); hudTex.dispose();
+      rockMat.dispose(); hubMat.dispose(); bladeMat.dispose(); voidTex.dispose();
+      cursorOuterGeo.dispose(); cursorInnerGeo.dispose();
+      marbleGeo.dispose(); marbleMat.dispose(); marbleSwirlTex.dispose(); marbleMesh.dispose();
+      crumbGeo.dispose(); crumbMat.dispose(); crumbMesh.dispose();
+      dustGeo.dispose(); dustMat.dispose(); dustTex.dispose(); dustMesh.dispose();
+      shadowGeo.dispose(); shadowMat.dispose(); shadowTex.dispose(); shadowMesh.dispose();
     },
   };
 }
