@@ -1,0 +1,131 @@
+name: One-shot branch cleanup
+on: pull_request
+permissions:
+  contents: write
+jobs:
+  cleanup:
+    if: startsWith(github.head_ref, 'claude/branch-cleanup-')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Tag restore point
+        run: gh api repos/$REPO/git/refs -f ref=refs/tags/pre-cleanup-2026-12-08 -f sha=91f824bb594e5ab4aaa3da09c5f87e3d423c9dd5 || true
+      - name: Delete branches
+        run: |
+          for b in \
+            claude/backup-2026-12-05 \
+            claude/backup-before-beat-flow \
+            claude/backup-before-beatsmash \
+            claude/backup-before-eggs \
+            claude/backup-before-floor-lava \
+            claude/backup-before-flumpkin-cage \
+            claude/backup-before-flumpkin-grab \
+            claude/backup-before-flumpkin-knock \
+            claude/backup-before-flumpkin-look \
+            claude/backup-before-flumpkin-rounds \
+            claude/backup-before-fruit-slice \
+            claude/backup-before-fruit-slice-polish \
+            claude/backup-before-fruit-slice-round3 \
+            claude/backup-before-keep-assets \
+            claude/backup-before-lava-base \
+            claude/backup-before-lava-worlds \
+            claude/backup-before-munch \
+            claude/backup-before-play-space \
+            claude/backup-before-potion-3d \
+            claude/backup-before-retire-bricks-wipe \
+            claude/backup-before-sandcarve \
+            claude/backup-before-sandcarve-fixes \
+            claude/backup-before-sandcarve-gemslots \
+            claude/backup-before-sandcarve-levels \
+            claude/backup-before-sandcarve-objects \
+            claude/backup-before-sandcarve-onwall \
+            claude/backup-before-sandcarve-reach \
+            claude/backup-before-sandcarve-studio \
+            claude/backup-before-showcase \
+            claude/backup-before-smaller-heroes \
+            claude/backup-before-soot-twister \
+            claude/backup-before-soot-world \
+            claude/backup-before-storm \
+            claude/backup-before-terrarium-drop \
+            claude/backup-before-throw-creatures2 \
+            claude/backup-before-touch-only-portals \
+            claude/backup-before-unfold \
+            claude/backup-before-wall-alive \
+            claude/backup-before-wall-guard \
+            claude/backup-before-wall-hold \
+            claude/depth-window-doc-1796734801 \
+            claude/easter-eggs-1796587998 \
+            claude/egg-showcase-1796592064 \
+            claude/fix-throw-quest-freeze \
+            claude/flumpkin-grab-1796723536 \
+            claude/flumpkin-look-1796690332 \
+            claude/flumpkin-rounds-1796735538 \
+            claude/hub-unfold-m1-1796566245 \
+            claude/hub-unfold-m2-1796566787 \
+            claude/lava-base-1796751063 \
+            claude/lava-worlds-1796735301 \
+            claude/play-space-1796661773 \
+            claude/potion-finale-1796663263 \
+            claude/potion-pour \
+            claude/potion-pour-v2 \
+            claude/potion-pour-v3 \
+            claude/potion-sdk-polish-1796663696 \
+            claude/project-thread-00z5x8 \
+            claude/project-thread-0jywcv \
+            claude/project-thread-6579w9 \
+            claude/project-thread-8fanog \
+            claude/project-thread-awytjj \
+            claude/project-thread-bolvil \
+            claude/project-thread-fi16y5 \
+            claude/project-thread-grka2v \
+            claude/project-thread-hjuiwj \
+            claude/project-thread-n8k84i \
+            claude/project-thread-ofg44p \
+            claude/project-thread-oqg0vw \
+            claude/project-thread-ruj9jz \
+            claude/project-thread-vu4hrm \
+            claude/project-thread-w81czu \
+            claude/project-thread-yc7cuk \
+            claude/project-thread-ylribz \
+            claude/retire-beatsmash-1796725045 \
+            claude/revert-throw-pass2 \
+            claude/sandcarve-cave-1796664277 \
+            claude/sandcarve-crown-1796677864 \
+            claude/sandcarve-fixes-179665906016970 \
+            claude/sandcarve-gemslots-1796663900 \
+            claude/sandcarve-levels-1796661514 \
+            claude/sandcarve-objects-1796663328 \
+            claude/sandcarve-onwall-1796752151 \
+            claude/sandcarve-rain-1796664985 \
+            claude/sandcarve-reach-1796659983 \
+            claude/sandcarve-reach-gems-1796672838 \
+            claude/sandcarve-seeded-sim \
+            claude/sandcarve-sockets-1796676583 \
+            claude/sandcarve-spill-1796664761 \
+            claude/soot-twister-1796752904 \
+            claude/soot-world-1796724430 \
+            claude/throw-chase-batch \
+            claude/throw-creatures-1796678077 \
+            claude/throw-dragon-upgrade \
+            claude/throw-glb-heroes-pass1 \
+            claude/throw-glb-heroes-pass2 \
+            claude/throw-hero-dragon-glb \
+            claude/throw-heroes-and-shimmer \
+            claude/throw-hit-animation \
+            claude/throw-masterpiece \
+            claude/throw-reset-polish \
+            claude/throw-smaller-heroes-1796660324 \
+            claude/throw-walkers-pass2 \
+            claude/wall-blackhole-179655732122756 \
+            claude/wall-guard-1796672299 \
+            claude/wall-off-limits-rule \
+            claude/wall-pick-fix \
+            claude/wall-storm-1796560268 \
+          ; do
+            gh api -X DELETE "repos/$REPO/git/refs/heads/$b" && echo "deleted $b" || echo "FAILED $b"
+          done
+      - name: Delete this cleanup branch
+        if: always()
+        run: gh api -X DELETE "repos/$REPO/git/refs/heads/${{ github.head_ref }}" || true
