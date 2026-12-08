@@ -46,9 +46,10 @@ const SLAP_COOLDOWN = 3;
 const OVER_HOLD = 3;              // fruit above the rim this long ends the round
 const TROPHY_R = 0.065, PLAY_AGAIN_R = 0.13, MAX_TROPHIES = 3;
 const BEST_KEY = 'playwall_drop_highscore';
+const RAINBOW_HEX = [0xff6b6b, 0xffa94d, 0xffd43b, 0x69db7c, 0x4dabf7, 0x9775fa, 0xf783ac];
 
 export default {
-  create({ PW, PH, group, world, head = null, space = null, origin = null }) {
+  create({ PW, PH, group, world, head = null, space = null, origin = null, listener = null }) {
     // ---------- scene ----------
     const hud = createHud({ PW, PH, group });
     const play = new Group(); group.add(play);
@@ -66,7 +67,7 @@ export default {
     const parts = createParticles(play, 420);
     const badges = createBadges(play, 4);
     const floorShadows = createFloorShadows(play, 64);
-    const audio = createDropAudio();
+    const audio = createDropAudio({ parent: play, listener });
 
     // SDK ContactShadow under the bowl and under each trophy (top-level
     // entities moved to follow; the SDK blob doesn't follow by itself).
@@ -108,7 +109,7 @@ export default {
     let lastMergeT = -9, chain = 0, rainbow = 0, flash = 0, warn = 0, overT = 0, warnBeep = 0;
     let slapT = SLAP_COOLDOWN, wobble = 0, wobbleV = 0;
     let phaseT = 0, newBest = false, paPopped = false;
-    let time = 0;
+    let time = 0, reachGlow = 0, inlayK = 0, ambientT = 0, panelPop = 0;
     const trophies = [];
     const popAnim = new Map();      // body id -> merge pop (0..1)
     const handPts = new Map();      // id -> {x,y,z,vx,vy,vz,ok,closed,open,point,...}
@@ -194,7 +195,7 @@ export default {
       if (sinceStar >= starAt && !solver.bodies.some(b => b.star)) { nextStar = true; sinceStar = 0; starAt = 13 + Math.floor(Math.random() * 5); }
       else nextStar = false;
       nextTier = pickSpawnTier();
-      audio.whoosh();
+      audio.at(current.fx, current.fy, current.fz); audio.whoosh();
     }
     function updateCurrent(dt) {
       if (!current) { spawnT -= dt; if (spawnT <= 0 && state.phase === 'play') spawnCurrent(); return; }
@@ -208,12 +209,18 @@ export default {
       } else if (C.mode === 'hover') {
         hoverPos(C.r, _w); C.x = _w.x; C.y = _w.y; C.z = _w.z;
       }
+      reachGlow = 0;
       if (C.mode !== 'held') {
-        // a hand that is (or closes) near it takes it
+        // a hand near it makes it glow ("take me"); a hand that is (or closes) near it takes it
+        for (const p of handPts.values()) {
+          if (!p.ok) continue;
+          const d = Math.min(Math.hypot(p.ax - C.x, p.ay - C.y, p.az - C.z), Math.hypot(p.x - C.x, p.y - C.y, p.z - C.z));
+          reachGlow = Math.max(reachGlow, clamp01(1 - (d - C.r) / 0.25));
+        }
         for (const [id, p] of handPts) {
           if (!p.ok || !p.closed) continue;
           const d = Math.hypot(p.ax - C.x, p.ay - C.y, p.az - C.z);
-          if (d < C.r + GRAB_REACH) { C.mode = 'held'; C.hand = id; C.openT = 0; C.lostT = 0; audio.boop(C.tier, 1); break; }
+          if (d < C.r + GRAB_REACH) { C.mode = 'held'; C.hand = id; C.openT = 0; C.lostT = 0; audio.at(C.x, C.y, C.z); audio.boop(C.tier, 1); break; }
         }
       }
       if (C.mode === 'held') {
@@ -235,13 +242,13 @@ export default {
       const C = current; if (!C) return;
       clampToBowl(C.x, C.z, C.r, BOWL_R, _o);
       solver.add(C.tier, _o.x, Math.max(C.y, BOWL_H + C.r + 0.01), _o.z, { star: C.star, vy: -0.15 });
-      audio.plop(C.tier);
+      audio.at(_o.x, C.y, _o.z); audio.plop(C.tier);
       current = null; spawnT = 0.45; state.drops++;
     }
 
     // ---------- merging ----------
     function addScore(n) {
-      state.score += n;
+      state.score += n; inlayK = 1; panelPop = 1;
       hud.setScore(state.score, Math.max(best, state.score), state.score > best && best > 0 ? 'best' : '');
     }
     function nudge(x, y, z, r) {
@@ -278,7 +285,7 @@ export default {
       parts.firework(x, y + 0.1, z, 110);
       parts.confetti(x, y + 0.1, z, 60, 1.1);
       badges.show(`+${FINALE_PTS * Math.max(1, chain)}`, x, y + 0.3, z, { w: 0.3, color: '#ffffff', glow: '#ff6bd5', life: 1.8 });
-      audio.firework(); audio.harp(true);
+      audio.at(x, y, z); audio.firework(); audio.at(x, y + 0.3, z); audio.harp(true);
       launchTrophy(x, y, z);
       flash = 1;
     }
@@ -295,14 +302,14 @@ export default {
         makeTier(tier, x, y, z, (a.vx + b.vx) / 2, (a.vy + b.vy) / 2, (a.vz + b.vz) / 2);
         addScore(pts);
         badges.show(`+${pts}`, x, y + TIERS[tier].r + 0.05, z + 0.02, { w: 0.12 + Math.min(0.08, tier * 0.01), color: '#ffffff', glow: '#' + new Color(FRUIT_COLORS[tier]).getHexString(), life: 1 });
-        audio.merge(tier, c);
+        audio.at(x, y, z); audio.merge(tier, c);
         flash = Math.max(flash, 0.35);
       }
       for (const ev of solver.stars) {
         const { star: s, fruit: f } = ev;
         if (!s.alive || !f.alive) continue;
         solver.remove(s); solver.remove(f); popAnim.delete(f.id);
-        audio.harp(true);
+        audio.at(f.x, f.y, f.z); audio.harp(true);
         parts.firework(f.x, f.y, f.z, 50);
         state.merges++;
         if (f.tier >= TOP_TIER) { finale(f.x, f.y, f.z); continue; }
@@ -311,7 +318,7 @@ export default {
         addScore(pts);
         badges.show(`+${pts}`, f.x, f.y + TIERS[tier].r + 0.05, f.z + 0.02, { w: 0.14, color: '#ffffff', glow: '#c07dff', life: 1 });
       }
-      for (const b of solver.hits) audio.boop(b.tier, Math.min(1, Math.abs(b.vy)));
+      for (const b of solver.hits) { b.squash = Math.min(0.28, Math.abs(b.vy) * 0.12 + 0.08); audio.at(b.x, b.y, b.z); audio.boop(b.tier, Math.min(1, Math.abs(b.vy))); }
       solver.sweep();
     }
 
@@ -333,7 +340,7 @@ export default {
     }
     function slap() {
       slapT = 0; flash = 1; wobbleV += 2.2;
-      audio.chime();
+      audio.at(0, BOWL_H * 0.6, BOWL_R); audio.chime();
       for (const b of solver.bodies) {
         if (!b.alive || b.out) continue;
         b.vy += 0.75 + Math.random() * 0.45;
@@ -388,7 +395,7 @@ export default {
           if (d < TROPHY_R + 0.06 && d > 1e-3 && p.speed > 0.25 && (T.batT ?? 0) <= 0) {
             const k = (0.4 + p.speed * 0.7) / d;
             T.vx = dx * k + p.vx * 0.5; T.vy = dy * k + p.vy * 0.5 + 0.2; T.vz = dz * k + p.vz * 0.5;
-            T.batT = 0.25; audio.boop(3, 1); audio.harp(true);
+            T.batT = 0.25; audio.at(T.x, T.y, T.z); audio.boop(3, 1); audio.harp(true);
             parts.burst(T.x, T.y, T.z, 0xffffff, 14, 0.4);
           }
         }
@@ -418,7 +425,7 @@ export default {
         best = state.score;
         try { localStorage.setItem(BEST_KEY, String(best)); } catch { /* private mode */ }
         parts.confetti(0, BOWL_H + 0.3, 0.1, 140, 1.4);
-        audio.fanfare();
+        audio.at(0, BOWL_H + 0.3, 0); audio.fanfare();
       }
       state.best = best;
       hud.setScore(state.score, best, newBest ? 'best' : 'over');
@@ -448,7 +455,7 @@ export default {
       paPopped = true;
       playAgainPos(_w);
       parts.confetti(_w.x, _w.y, _w.z, 70, 1.0); parts.burst(_w.x, _w.y, _w.z, 0xff3b5c, 30, 0.7);
-      audio.pop(1.4);
+      audio.at(_w.x, _w.y, _w.z); audio.pop(1.4);
       state.phase = 'dump'; phaseT = 0;
       hud.setScore(0, best);
       state.score = 0;
@@ -458,12 +465,12 @@ export default {
       const T = phaseT;
       if (T < 0.4) bowl.setDoor(easeOutBack(T / 0.4));
       else if (T < 4.2) bowl.setDoor(1);
-      if (T >= 0.25 && !solver.open) { solver.open = true; audio.clunk(); for (const b of solver.bodies) b.vy -= 0.2; }
+      if (T >= 0.25 && !solver.open) { solver.open = true; audio.at(0, -0.05, 0); audio.clunk(); for (const b of solver.bodies) b.vy -= 0.2; }
       // fruit on the floor pop into sparkles one by one
       for (const b of solver.bodies) {
         if (!b.alive) continue;
         const ready = (b.out && b.floorT > 1.1 + (b.id % 7) * 0.12) || T > 4.4;
-        if (ready) { solver.remove(b); parts.burst(b.x, b.y, b.z, PULP_COLORS[b.tier] ?? 0xffffff, 12, 0.5); audio.pop(0.7); }
+        if (ready) { solver.remove(b); parts.burst(b.x, b.y, b.z, PULP_COLORS[b.tier] ?? 0xffffff, 12, 0.5); audio.at(b.x, b.y, b.z); audio.pop(0.7); }
       }
       solver.sweep();
       if (T >= 4.2) bowl.setDoor(1 - clamp01((T - 4.2) / 0.5));
@@ -476,15 +483,16 @@ export default {
       placeBowl();
       hud.setScore(0, best);
       spawnT = 0.5; current = null;
-      audio.harp(true);
+      audio.at(0, BOWL_H, 0); audio.harp(true);
     }
 
     // ---------- drawing ----------
     let inst = 0;
-    function put(x, y, z, r, tier, mood, yaw, roll, tilt, glow, leaf = true, tint = null) {
+    function put(x, y, z, r, tier, mood, yaw, roll, tilt, glow, leaf = true, tint = null, sq = 0) {
       if (inst >= fruits.mesh.instanceMatrix.count) return;
       _q.setFromEuler(_e.set(roll, yaw, tilt, 'YXZ'));
-      _m.compose(_v.set(x, y, z), _q, _s.set(r, r, r));
+      // squash and stretch: sq > 0 squashes (wider, lower), sq < 0 stretches
+      _m.compose(_v.set(x, y - r * sq * 0.5, z), _q, _s.set(r * (1 + sq * 0.6), r * (1 - sq), r * (1 + sq * 0.6)));
       fruits.mesh.setMatrixAt(inst, _m);
       const c = cellOf(tier, mood);
       fruits.cells[inst * 2] = (c % COLS) / COLS;
@@ -528,15 +536,18 @@ export default {
         }
         const mood = b.vy < -0.45 || (warn > 0 && b === worst) ? 1 : 0;
         const roll = b.out ? b.spin * 3 : Math.sin(b.spin) * 0.25;
+        if (b.squash) { b.squash *= Math.exp(-dt * 9); if (b.squash < 0.005) b.squash = 0; }
+        const sq = (b.squash ?? 0) - (b.vy < -0.6 ? Math.min(0.12, -b.vy * 0.04) : 0);
         put(b.x, b.y, b.z, r, b.tier, mood, faceYaw(b.x, b.z), roll, Math.sin(time * 3 + b.id) * 0.04 * (b.speed > 0.1 ? 1 : 0.3), g,
-          !b.out || true, b === worst ? warnTint : null);
+          true, b === worst ? warnTint : null, sq);
         if (b.out) floorShadows.add(b.x, floorLocal + 0.002, b.z, r * 2.4 * clamp01(1.2 - (b.y - floorLocal - r) * 2));
       }
       // the fruit over the bowl (held or waiting) and its plumb line
       if (current) {
         const C = current;
         if (C.star) { starShown = true; showStar(C.x, C.y, C.z, C.r); }
-        else put(C.x, C.y, C.z, C.r, C.tier, 1, faceYaw(C.x, C.z), 0, Math.sin(time * 4) * 0.08, C.mode === 'hover' ? 0.15 + 0.15 * Math.sin(time * 4) : 0);
+        else put(C.x, C.y, C.z, C.r, C.tier, 1, faceYaw(C.x, C.z), 0, Math.sin(time * 4) * 0.08, C.mode === 'hover' ? 0.15 + 0.15 * Math.sin(time * 4) + reachGlow * 0.6 : 0,
+          true, null, C.mode === 'hover' ? Math.sin(time * 4.4) * 0.05 : 0);
         if (C.mode !== 'arrive') {
           clampToBowl(C.x, C.z, C.r, BOWL_R, _o);
           const ly = landingY(solver.bodies, _o.x, _o.z, C.r);
@@ -612,7 +623,7 @@ export default {
           const ov = overflowing(solver.bodies, BOWL_H);
           if (ov) {
             overT += dt; warnBeep -= dt;
-            if (warnBeep <= 0) { audio.warn(); warnBeep = 1; }
+            if (warnBeep <= 0) { audio.at(0, BOWL_H, 0); audio.warn(); warnBeep = 1; }
             if (overT >= OVER_HOLD) endRound();
           } else { overT = Math.max(0, overT - dt * 2); warnBeep = 0; }
           warn = clamp01(overT / 1.2);
@@ -626,6 +637,16 @@ export default {
         bowl.root.rotation.z = wobble * 0.02; bowl.root.rotation.x = wobble * 0.012;
         bowl.setRim(clamp01(slapT / SLAP_COOLDOWN), flash, warn, rainbow, t);
         bowl.halo.rotation.z = t * 0.2;
+        inlayK = Math.max(0, inlayK - dt * 1.5); bowl.setInlay(inlayK, t);
+        panelPop = Math.max(0, panelPop - dt * 3); hud.panel.scale.setScalar(1 + 0.08 * Math.sin(panelPop * Math.PI));
+        // a few fireflies always drift up out of the terrarium, and trophies leave a glitter trail
+        ambientT -= dt;
+        if (ambientT <= 0 && state.phase !== 'dump') {
+          ambientT = rand(0.6, 1.2);
+          const a = Math.random() * Math.PI * 2;
+          parts.fireflies(Math.cos(a) * BOWL_R * 0.6, BOWL_H * rand(0.3, 0.9), Math.sin(a) * BOWL_R * 0.6, 1);
+          for (const T of trophies) parts.burst(T.x, T.y, T.z, RAINBOW_HEX[(Math.random() * 7) | 0], 2, 0.12, 0.005);
+        }
         if (!play.userData.spilling) setShadow(bowlShadow, 0, floorLocal + 0.003, 0, 0.95, 0.75);
         draw(dt);
         parts.update(dt, t);
