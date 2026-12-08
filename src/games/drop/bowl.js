@@ -106,6 +106,8 @@ export function createBowl() {
     // the trapdoor angle (0 shut .. 1 wide open)
     setDoor(k) { doorAngle = k; hinge.rotation.z = -k * 1.75; },
     get doorAngle() { return doorAngle; },
+    // the glowing inlay on the bowl floor (brightens on merges)
+    setInlay(k, t) { inlayMat.opacity = 0.22 + 0.1 * Math.sin(t * 1.5) + 0.6 * k; inlay.rotation.z = t * 0.15; },
     // charge 0..1 (slap cooldown), flash 0..1 (white), warn 0..1 (amber-red), rainbow 0..1, t: time
     setRim(charge, flash, warn, rainbow, t) {
       rimCol.copy(rimBase).multiplyScalar(0.35 + 0.65 * charge);

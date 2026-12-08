@@ -2,20 +2,53 @@
 // no network). It plays through the wall's shared audio context (kit.js) on
 // its own bus, so dispose() can silence and disconnect everything this game
 // started without touching the wall's own sounds.
+import { Group, PositionalAudio } from '@iwsdk/core';
 import { audioOut, PENTA } from '../kit.js';
 
-export function createDropAudio() {
-  const out = audioOut();
-  if (!out) {
+const EMITTERS = 5;
+
+// parent: the game's bowl frame (sounds are placed in it); listener(): the
+// SDK's AudioListener on the player's head, or null (then plain stereo).
+export function createDropAudio({ parent = null, listener = null } = {}) {
+  let L = null;
+  try { L = typeof listener === 'function' ? listener() : listener; } catch { L = null; }
+  const shared = audioOut();
+  const ctx = L?.context ?? shared?.ctx ?? null;
+  if (!ctx) {
     const noop = () => {};
-    return { plop: noop, boop: noop, merge: noop, chime: noop, harp: noop, clunk: noop, pop: noop, fanfare: noop, warn: noop, whoosh: noop, firework: noop, dispose: noop };
+    return { plop: noop, boop: noop, merge: noop, chime: noop, harp: noop, clunk: noop, pop: noop, fanfare: noop, warn: noop, whoosh: noop, firework: noop, at: noop, dispose: noop };
   }
-  const { ctx, master, noise } = out;
-  const bus = ctx.createGain(); bus.gain.value = 0.9; bus.connect(master);
+  const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+  { const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  // 3D: a small pool of PositionalAudio emitters (the SDK's AudioSource only
+  // plays files, so the synth feeds three's PositionalAudio on the SDK
+  // listener, like Potion Pour). Each sound plays from where it happens.
+  const emitters = [];
+  let bus;
+  if (L && parent) {
+    for (let i = 0; i < EMITTERS; i++) {
+      const anchor = new Group(); parent.add(anchor);
+      const g = ctx.createGain(); g.gain.value = 1.5;
+      const pa = new PositionalAudio(L); pa.setRefDistance(0.7); pa.setRolloffFactor(1.1); pa.setNodeSource(g);
+      anchor.add(pa);
+      emitters.push({ anchor, pa, g });
+    }
+    bus = emitters[0].g;
+  } else {
+    bus = ctx.createGain(); bus.gain.value = 0.9; bus.connect(shared.master);
+  }
+  let nextE = 0;
+  // the next sound plays at (x, y, z) in the bowl frame
+  function at(x, y, z) {
+    if (!emitters.length) return;
+    const e = emitters[nextE]; nextE = (nextE + 1) % emitters.length;
+    e.anchor.position.set(x, y, z); bus = e.g;
+  }
   const live = new Set();
   let lastBoop = 0, lastPlop = 0;
 
   function track(node, end) {
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
     live.add(node);
     node.onended = () => live.delete(node);
     node.start(ctx.currentTime + Math.max(0, end.at ?? 0));
@@ -50,6 +83,7 @@ export function createDropAudio() {
   const now = () => ctx.currentTime;
 
   return {
+    at,
     // a soft woody plop when a fruit is let go / lands (bigger fruit, lower)
     plop(tier = 0) {
       if (now() - lastPlop < 0.05) return; lastPlop = now();
@@ -117,7 +151,8 @@ export function createDropAudio() {
     dispose() {
       for (const n of live) { try { n.onended = null; n.stop(); } catch { /* already stopped */ } }
       live.clear();
-      try { bus.gain.setValueAtTime(0, ctx.currentTime); bus.disconnect(); } catch { /* gone */ }
+      for (const e of emitters) { try { e.g.disconnect(); e.pa.disconnect(); e.anchor.removeFromParent(); } catch { /* gone */ } }
+      if (!emitters.length) { try { bus.gain.setValueAtTime(0, ctx.currentTime); bus.disconnect(); } catch { /* gone */ } }
     },
   };
 }
