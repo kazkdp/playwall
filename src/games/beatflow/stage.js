@@ -1,45 +1,30 @@
-// Beat Flow's wall: a midnight-indigo stage backdrop (z = 0.001), a
-// beat-reactive radial equalizer round the launch ring (the dark portal
-// everything streams out of), and the score board (SCORE, STREAK with five
+// Beat Flow's stage pieces: the beat-reactive radial equalizer round the
+// launch ring (at the far end of the tunnel, everything streams out of it),
+// and the score board on the wall (SCORE, STREAK with five
 // flow pips, BEST, and a thin song-progress line). The equalizer is one
 // InstancedMesh; the board is one canvas, redrawn only when it changes.
-import { InstancedMesh, PlaneGeometry, MeshBasicMaterial, Mesh, AdditiveBlending, DynamicDrawUsage, Color } from '@iwsdk/core';
-import { canvasTex, backdrop, textures } from '../kit.js';
+import { GLOW } from './clip.js';
+import { InstancedMesh, PlaneGeometry, MeshBasicMaterial, Mesh, DynamicDrawUsage, Color } from '@iwsdk/core';
+import { canvasTex, textures } from '../kit.js';
 import { hue } from './logic.js';
 
-export function stageBackdrop(PW, PH) {
-  return backdrop(PW, PH, (g, w, h) => {
-    const gr = g.createRadialGradient(w / 2, h * 0.55, 10, w / 2, h * 0.5, Math.max(w, h) * 0.75);
-    gr.addColorStop(0, '#1d1450'); gr.addColorStop(0.45, '#110c33'); gr.addColorStop(1, '#05040f');
-    g.fillStyle = gr; g.fillRect(0, 0, w, h);
-    // a faint perspective dance floor grid in the lower half, a starry upper half
-    g.strokeStyle = 'rgba(140,120,255,.10)'; g.lineWidth = 2;
-    for (let i = -12; i <= 12; i++) { g.beginPath(); g.moveTo(w / 2 + i * w * 0.012, h * 0.55); g.lineTo(w / 2 + i * w * 0.11, h); g.stroke(); }
-    for (let k = 0; k < 9; k++) { const y = h * 0.55 + (h * 0.45) * (k / 8) ** 1.8; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
-    g.fillStyle = '#fff';
-    for (let i = 0; i < 160; i++) { const x = (i * 197) % w, y = (i * 89) % (h * 0.5), s = 1 + (i % 3); g.globalAlpha = 0.15 + (i % 6) * 0.08; g.fillRect(x, y, s, s); }
-    g.globalAlpha = 1;
-    const v = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.3, w / 2, h / 2, Math.max(w, h) * 0.75);
-    v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.55)'); g.fillStyle = v; g.fillRect(0, 0, w, h);
-  }, 1536);
-}
-
 const BARS = 48;
-// The equalizer and the launch ring, centred at (cx, cy) on the wall.
-export function createEqualizer(parent, PW, PH) {
+// The equalizer and the launch ring, centred at (cx, cy) in its parent (round 2:
+// at the far end of the tunnel). R0: ring radius; decorate(material): the
+// tunnel's stencil tag.
+export function createEqualizer(parent, R0, decorate = m => m) {
   const geo = new PlaneGeometry(1, 1).translate(0, 0.5, 0);
-  const mat = new MeshBasicMaterial({ map: textures().glow, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
+  const mat = decorate(new MeshBasicMaterial({ map: textures().glow, transparent: true, ...GLOW, depthWrite: false, toneMapped: false }));
   const bars = new InstancedMesh(geo, mat, BARS);
   bars.instanceMatrix.setUsage(DynamicDrawUsage); bars.setColorAt(0, new Color()); bars.instanceColor.setUsage(DynamicDrawUsage);
   bars.frustumCulled = false; bars.renderOrder = 2; bars.position.z = 0.003; parent.add(bars);
   const ringGeo = new PlaneGeometry(1, 1);
-  const ringMat = new MeshBasicMaterial({ map: textures().ring, color: 0x8a7bff, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
+  const ringMat = decorate(new MeshBasicMaterial({ map: textures().ring, color: 0x8a7bff, transparent: true, ...GLOW, depthWrite: false, toneMapped: false }));
   const ring = new Mesh(ringGeo, ringMat); ring.position.z = 0.004; ring.renderOrder = 2; parent.add(ring);
-  const holeTex = canvasTex(128, 128, g => { const gr = g.createRadialGradient(64, 64, 4, 64, 64, 63); gr.addColorStop(0, 'rgba(0,0,0,.95)'); gr.addColorStop(0.7, 'rgba(0,0,0,.7)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); });
-  const holeMat = new MeshBasicMaterial({ map: holeTex, transparent: true, depthWrite: false, toneMapped: false });
-  const hole = new Mesh(ringGeo, holeMat); hole.position.z = 0.002; hole.renderOrder = 1; parent.add(hole);
+  const holeTex = canvasTex(128, 128, g => { const gr = g.createRadialGradient(64, 64, 4, 64, 64, 63); gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(0.3, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); });
+  const holeMat = decorate(new MeshBasicMaterial({ map: holeTex, color: 0x8a7bff, transparent: true, ...GLOW, depthWrite: false, toneMapped: false }));
+  const hole = new Mesh(ringGeo, holeMat); hole.position.z = -0.02; hole.renderOrder = 1; parent.add(hole);
   const arr = bars.instanceMatrix.array, col = bars.instanceColor.array, rgb = [0, 0, 0];
-  const R0 = Math.min(PW, PH) * 0.2;
   let gold = 0;
   return {
     flashGold() { gold = 1; },
@@ -59,7 +44,7 @@ export function createEqualizer(parent, PW, PH) {
         arr[o + 4] = ca * len; arr[o + 5] = sa * len; arr[o + 6] = 0; arr[o + 7] = 0;
         arr[o + 8] = 0; arr[o + 9] = 0; arr[o + 10] = 1; arr[o + 11] = 0;
         arr[o + 12] = cx + ca * r0; arr[o + 13] = cy + sa * r0; arr[o + 14] = 0; arr[o + 15] = 1;
-        hue(0.72 - 0.25 * energy + (flow >= 3 ? i / BARS + t * 0.1 : 0) * (flow >= 3 ? 1 : 0), 0.9, 0.55, rgb);
+        hue(0.72 - 0.25 * energy + (flow >= 3 ? i / BARS + t * 0.1 : 0), 0.9, 0.55, rgb);
         const k = 0.35 + kick * 0.5 + energy * 0.3;
         col[i * 3] = (rgb[0] + (1 - rgb[0]) * gold * 0.2 + gold) * k; col[i * 3 + 1] = (rgb[1] + gold * 0.8) * k; col[i * 3 + 2] = rgb[2] * (1 - gold * 0.7) * k;
       }
@@ -68,6 +53,7 @@ export function createEqualizer(parent, PW, PH) {
       ring.position.x = hole.position.x = cx; ring.position.y = hole.position.y = cy;
       ring.scale.set(s, s, 1); hole.scale.set(s * 1.05, s * 1.05, 1);
       ringMat.color.setHex(gold > 0.05 ? 0xffd34d : 0x8a7bff).multiplyScalar(0.6 + kick * 0.8 + gold);
+      holeMat.color.setHex(gold > 0.05 ? 0xffd34d : 0x8a7bff).multiplyScalar(0.35 + kick * 0.4 + energy * 0.3 + gold);
     },
     dispose() {
       bars.removeFromParent(); ring.removeFromParent(); hole.removeFromParent();

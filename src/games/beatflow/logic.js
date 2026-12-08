@@ -5,7 +5,9 @@
 // Coordinates are the wall's (metres): x right, y up, z out of the wall
 // towards the player.
 
-export const BPM = 112, BEAT = 60 / BPM, BAR = 4 * BEAT;
+// The tempo changes per track (setBpm); importers see the live values.
+export let BPM = 112, BEAT = 60 / 112, BAR = 4 * BEAT;
+export function setBpm(bpm) { BPM = bpm; BEAT = 60 / bpm; BAR = 4 * BEAT; }
 
 // ---- the child-friendly reach envelope (all relative to the calibrated player) ----
 export const HALF_W = 0.52;       // targets stay within ±0.52 m of the player's centre
@@ -17,9 +19,12 @@ export const DUCK_DROP = 0.14;    // a duck beam's bottom edge at eye - 0.14
 export const PERSONAL = 0.58;     // targets meet the player on this shell round the eye
 export const MIN_REACH = 0.32;    // ... but always at least this far in front
 export const CAPTURE = 0.18;      // a hand within 18 cm of a rail rides it
-export const LEAD_BEATS = 4;      // things leave the wall 4 beats before they reach you
-export const SPAWN_Z = 0.02;      // just in front of the wall's backdrop
-export const MAX_SPEED = 0.7;     // m/s; a player far from the wall sees things start closer
+export const LEAD_BEATS = 6;      // things launch deep in the tunnel 6 beats before they reach you
+export const SPAWN_Z = -7;        // the launch ring, 7 m behind the glass
+export const TUNNEL_D = 10;       // the tunnel goes 10 m back
+export const V_NEAR = 0.6;        // m/s as things reach the player (they glide in fast and slow down)
+export const HIT_LINE = 1.3;      // the Hit Line on the floor, 1.3 m out from the wall
+export const LANE = 0.28;         // floor lanes: centres 28 cm left and right of the player's centre
 export const CLAP_WINDOW = 0.25;  // both hands into the clap drop within 250 ms
 export const DRUM_R = 0.085, CLAP_R = 0.15;
 export const HIGH_KEY = 'playwall_beatflow_highscore';
@@ -39,7 +44,7 @@ export function flowLevel(streak) {
 export const multFor = streak => 1 + flowLevel(streak);
 // A miss never ends anything: the streak only halves (no buzzer, the music plays on).
 export const missStreak = s => Math.floor(s / 2);
-export const POINTS = { ride: 5, drum: 10, perfect: 5, clap: 50, duck: 25, curtain: 15 };
+export const POINTS = { ride: 5, drum: 10, perfect: 5, clap: 50, duck: 25, curtain: 15, tile: 10, stomp: 15, pad: 40 };
 
 // ---- rails: Catmull-Rom through authored keypoints [[beat, nx, ny], ...] ----
 // b: beats since the rail's start. Writes {x: nx, y: ny} into out (clamped at the ends).
@@ -65,20 +70,39 @@ export function hitZ(eye, x, y) {
   const dx = x - eye.x, dy = y - eye.y, r2 = PERSONAL * PERSONAL - dx * dx - dy * dy;
   return eye.z - Math.max(MIN_REACH, Math.sqrt(Math.max(0, r2)));
 }
-// How fast things glide out of the wall (m/s): LEAD_BEATS from the wall to the player.
-export function glideSpeed(eye) {
-  return Math.min(MAX_SPEED, Math.max(0.15, (eye.z - 0.45 - SPAWN_Z) / (LEAD_BEATS * BEAT)));
+// The glide: things launch from the far end of the tunnel and decelerate
+// as they come: distance still to go = V_NEAR*s + k*s^2 for s seconds ahead.
+// k is chosen so a target due LEAD_BEATS ahead is at the launch ring.
+// hz0: where the player meets things (calibrated eye.z - 0.5).
+export function glideFor(hz0) {
+  const s = LEAD_BEATS * BEAT;
+  return Math.max(0, (hz0 - SPAWN_Z - V_NEAR * s) / (s * s));
 }
-// Depth of a target due `ahead` beats from now that meets the player at hz.
-export const depthAt = (hz, ahead, speed) => Math.max(SPAWN_Z, hz - ahead * BEAT * speed);
-// 0 at the wall, 1 once it has fully come out (it grows out of the portal)
-export const emerge = z => clamp01((z - SPAWN_Z) / 0.14);
+// Depth of a target due `ahead` beats from now that meets the player at hz
+// (past its beat it carries on at V_NEAR).
+export function depthAt(hz, ahead, k) {
+  const s = ahead * BEAT;
+  return s >= 0 ? Math.max(SPAWN_Z, hz - V_NEAR * s - k * s * s) : hz - V_NEAR * s;
+}
+// The inverse: how many beats ahead a target at depth z is (meeting at hz).
+export function aheadFor(hz, z, k) {
+  const d = hz - z;
+  if (d <= 0) return d / (V_NEAR * BEAT);
+  const s = k > 1e-6 ? (-V_NEAR + Math.sqrt(V_NEAR * V_NEAR + 4 * k * d)) / (2 * k) : d / V_NEAR;
+  return s / BEAT;
+}
+// 0 at the launch ring, 1 once it has come well out of it
+export const emerge = z => clamp01((z - SPAWN_Z) / 1.2);
 // Beats along a rail for a hand at depth handZ (the rail's point at the hand's
 // depth), so a hand can ride a rail anywhere along its depth near the front.
-export function railTau(hz, handZ, speed) {
-  const tau = (hz - handZ) / (BEAT * speed);
-  return Math.max(-0.6, Math.min(0.9, tau));
+export function railTau(hz, handZ, k) {
+  return Math.max(-0.6, Math.min(0.9, aheadFor(hz, handZ, k)));
 }
+// Floor tiles: is the player in the tile's lane (lane -1 left, +1 right; 0 = the
+// launch pad, anywhere on the runway)? headX live, centreX calibrated.
+export const inLane = (headX, centreX, lane) => lane === 0 ? Math.abs(headX - centreX) < 0.7 : (headX - centreX) * lane > 0.04;
+// A stomp or hop: the head moved up or down fast (m/s) around the tile's beat.
+export const STOMP_V = 0.45;
 
 // ---- calibrated upright eye ----
 // Never follows the live head down (a duck would drag the beams down with it).

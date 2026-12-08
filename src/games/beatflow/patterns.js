@@ -5,10 +5,13 @@
 // waist-high drums) so nobody holds their arms up for long.
 // Units: beats from the phrase start; nx -1 (left) .. 1 (right) across the
 // player's ±0.52 m lane; ny 0 (eye - 0.36 m) .. 1 (eye - 0.08 m) for rails.
-// Hands: 'L' cyan (left), 'R' magenta (right), 'G' gold (either hand).
+// Hands: 'L' cyan (left), 'R' magenta (right). (No either-hand gold rail:
+// Kas found it confusing; gold only means clap and launch.)
 // Kinds: rail {hand, pts: [[beat, nx, ny], ...]}, drum {at, nx, hand},
 // clap {at} (gold clap drop, phrase climax), duck {at} (high beam passes
 // over the head at `at`), curtain {at, side} (covers side +1 right / -1 left).
+// Floor phrases: tile {at, lane: -1 left (red) / +1 right (green)} reaches the
+// Hit Line at `at`; pad {at} is the gold Launch Pad that ends a Floor Drop.
 
 const mirror = pts => pts.map(([b, x, y]) => [b, -x, y]);
 const rail = (hand, pts) => ({ kind: 'rail', hand, pts });
@@ -54,7 +57,8 @@ export const PHRASES = [
   { name: 'Cascade Drums', events: [
     drum(0, 'L', -0.5), drum(1, 'R', 0.5), drum(2, 'L', -0.25), drum(3, 'R', 0.25),
     drum(4, 'L', -0.5), drum(5, 'R', 0.5), drum(6, 'L', -0.2), drum(7, 'R', 0.2),
-    rail('G', [[9, -0.6, 0.2], [11, 0, 0.7], [13, 0.6, 0.2]]),
+    rail('L', [[9, -0.7, 0.2], [11, -0.25, 0.75], [13, -0.6, 0.25]]),
+    rail('R', [[9, 0.7, 0.2], [11, 0.25, 0.75], [13, 0.6, 0.25]]),
   ] },
   { name: 'Grand Chorus Flow', events: [
     rail('L', CHORUS_L), rail('R', mirror(CHORUS_L)),
@@ -65,21 +69,33 @@ export const PHRASES = [
 export const PHRASE_BEATS = 16;
 export const INTRO_BEATS = 8;   // the groove plays two bars before the first phrase
 
-// The song: Warmup -> Groove -> Build -> Drop -> Chill Wave -> Peak, 14
-// phrases (about 2 minutes). Chill Wave phrases keep only one low, slow gold
-// rail: a breather for the arms in the middle of the song.
+// Floor Drops: the top goes quiet and red (left) / green (right) tiles slide
+// out of the tunnel along the floor to the Hit Line, one every two beats;
+// the last is the gold Launch Pad that fires the chorus back up.
+const tile = (at, lane) => ({ kind: 'tile', at, lane });
+export const FLOOR_PHRASES = [
+  { name: 'Stepping Stones', events: [tile(0, -1), tile(2, 1), tile(4, -1), tile(6, 1), tile(8, -1), tile(10, 1), tile(12, -1), { kind: 'pad', at: 14, lane: 0 }] },
+  { name: 'Hop Scotch', events: [tile(0, -1), tile(2, -1), tile(4, 1), tile(6, 1), tile(8, -1), tile(10, 1), tile(12, 1), { kind: 'pad', at: 14, lane: 0 }] },
+];
+
+// The song: Warmup -> Groove -> Floor Drop -> Build -> Drop -> Chill Wave ->
+// Floor Drop -> Peak, 15 phrases (about 2 to 2.4 minutes depending on the
+// track's tempo); the floor is about an eighth of it. Chill Wave keeps only
+// one low, slow rail: a breather for the arms.
 export const SONG = [
   { name: 'warmup', phrases: [0, 1] },
   { name: 'groove', phrases: [2, 4, 5] },
+  { name: 'floor', floor: [0] },
   { name: 'build', phrases: [6, 3] },
   { name: 'drop', phrases: [7, 2, 3] },
-  { name: 'chill', phrases: [1, 5], chill: true },
+  { name: 'chill', phrases: [1], chill: true },
+  { name: 'floor', floor: [1] },
   { name: 'peak', phrases: [4, 7] },
 ];
 
 function chillOf(events) {
   const first = events.find(e => e.kind === 'rail');
-  return first ? [{ kind: 'rail', hand: 'G', pts: first.pts.map(([b, x, y]) => [b * 1.25, x * 0.8, y * 0.45]) }] : [];
+  return first ? [{ kind: 'rail', hand: first.hand, pts: first.pts.map(([b, x, y]) => [b * 1.25, x * 0.8, y * 0.45]) }] : [];
 }
 
 // The whole song as a flat, time-sorted list, starting at absolute beat `start`.
@@ -90,8 +106,8 @@ export function buildSong(start = 0) {
   let beat = start + INTRO_BEATS, id = 0;
   for (const sec of SONG) {
     sections.push({ name: sec.name, beat });
-    for (const p of sec.phrases) {
-      const src = sec.chill ? chillOf(PHRASES[p].events) : PHRASES[p].events;
+    for (const p of sec.phrases ?? sec.floor) {
+      const src = sec.floor ? FLOOR_PHRASES[p].events : sec.chill ? chillOf(PHRASES[p].events) : PHRASES[p].events;
       for (const e of src) {
         const ev = { ...e, id: id++, phrase: p, section: sec.name, done: false };
         if (e.kind === 'rail') { ev.origin = beat; ev.t0 = beat + e.pts[0][0]; ev.t1 = beat + e.pts[e.pts.length - 1][0]; ev.t = ev.t0; }
