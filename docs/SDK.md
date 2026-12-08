@@ -26,11 +26,11 @@ Last checked 2026-12-04. A map to the official SDK and the few places PlayWall d
 | Depth occlusion | deferred (2026-12-06): `DepthSensingSystem` + `DepthOccludable` on Throw!'s instanced shaders + `MeshPhysicalMaterial.transmission` on the glass capsule froze Quest 3 on Throw! launch; removed until tested in isolation on headset |
 | Sounds from a creature's position | three `PositionalAudio` on the SDK's `AudioListener` (on `player.head`), fed by synth nodes (Fluffkin, leaks, Throw! 5-voice spatial pool) |
 | Controller rumble | `gamepad.hapticActuators[0].pulse` of the SDK's primary input source (`hands[i].buzz`) |
-| Hand or controller, pointing ray | `source.hand` and `this.player.raySpaces.left/right` (passed to games as `hand` and `dir`; Fluffkin aims controllers with it) |
+| Hand or controller, pointing ray | `source.hand` and `this.player.raySpaces.left/right` (passed to games as `hand` and `dir`) |
 | Hand shape (fist, open palm, palm direction) | custom `src/play/hand-shape.js` over the SDK hand adapter's joint poses (`visualAdapters.hand[side].jointTransforms`); IWSDK has no fist/palm gesture. Passed to games as `hands[i].shape` |
 | Hiding the controller model for a game's own tool | game sets `hidesControllers`; PlaySystem hides the children of the SDK controller adapter's `visual.model` (custom; IWSDK's `toggleVisual` would hide the model itself, which PlaySystem reads as tracking lost) |
 | Emulator | `@iwsdk/vite-plugin-dev` injects IWER in dev only (`injectOnBuild: false`) |
-| glTF models | `AssetManager.loadGLTF(url, key)` (the SDK's GLTFLoader with caching; WebP textures need no decoder). Flumpkin's Energy Crystal collector (`src/games/fluffkin/models/energy_crystal.glb`, imported with `?url` so Vite hashes it). Creatures are NOT GLBs: Flumpkins are pure three.js (`star-soot.js`) and Throw! origami creatures are pure-code open-sheet `InstancedMesh` geometries (`paper-roster.js`, Kas's decision 2026-12-05) |
+| glTF models | `AssetManager.loadGLTF(url, key)` (the SDK's GLTFLoader with caching; WebP textures need no decoder). Creatures are NOT GLBs: Flumpkins are pure three.js (`star-soot.js`) and Throw! origami creatures are pure-code open-sheet `InstancedMesh` geometries (`paper-roster.js`, Kas's decision 2026-12-05) |
 
 Physics: `world.features.physics: false` (2026-12-06). Throw! no longer bounces balls and IWSDK 1.2.0 exposes no collision callbacks, so spinning up the 2.1 MB Havok WASM worker just to apply gravity to 1-4 non-bouncing balls was unnecessary overhead; Throw! integrates ballistic arcs + swept segment hit-testing directly.
 

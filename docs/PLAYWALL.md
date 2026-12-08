@@ -35,7 +35,7 @@ Kas, 2026-12-04, after the pod cluster: the depth goes behind the glass; hexes a
 A game comes out of its hex: creatures and toys emerge from the opened cubby. A game that does not play on the wall face makes the wall cascade or fold into the props it needs (for the Mochi catcher, for example, a jar on a table and a few things to count). 0.9 starts this with the pod's own world growing out of it to fill the wall; per-game emerging and folding comes with those games.
 
 ## Games
-- **Live:** Balloon Pop, Splat Attack, Brick Breaker, Meteor Shower, Reaction Lights, Throw!, Window Wipe (ported from the vrtest Power Wall; Kas picked the second four on 2026-12-04). Reaction Lights' "3 in a row!" text was replaced by a confetti burst every 5 in a row, and Window Wipe's picture names were dropped, to keep text off the wall.
+- **Live:** one folder per game in `src/games/` (the portals follow those folders). Retired and not to be rebuilt: Tug-o-War, Little Garden, Hex Crush, Hex Match, Brick Breaker and Window Wipe (the last two removed 2026-12-07).
 - **Could port from vrtest:** Join the Stars, Simon Wall, Colour Call; Power Path (without its level and star systems).
 - **Bigger ideas:** Mochi catcher (from vrtest Fluffkin Catch, minus sticker book, levels and settings: a portal opens in the wall, little creatures hop into the room and you catch them); diorama drawers; marble run, levers and dials, musical pads.
 

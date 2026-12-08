@@ -206,7 +206,7 @@ function job(objects, origin, { dur, stagger, onLand, onDone }, out) {
   const o = new Vector3(origin.x, origin.y, origin.z ?? 0);
   const items = objects.filter(Boolean).map(obj => ({ obj, to: obj.position.clone(), s: obj.scale.clone(), d: obj.position.distanceTo(o), done: false }));
   items.sort((a, b) => a.d - b.d);  // the nearest go first, both ways
-  // a big game (many bricks) still takes no longer than about maxSpan
+  // a big game (many pieces) still takes no longer than about maxSpan
   const step = Math.min(stagger, (out ? .18 : .4) / Math.max(1, items.length - 1));
   items.forEach((it, i) => { it.at = i * step; it.i = objects.indexOf(it.obj); it.obj.userData.spilling = true; });
   return { o, items, t: 0, dur, onLand, onDone };
