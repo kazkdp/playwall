@@ -489,3 +489,10 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 
 ## 2026-12-08 — Beat Smash retired
 - Kas: not fun. Deleted `src/games/beatsmash/` and its test. Still in Git history (PR 109).
+
+## 2026-12-08 Flumpkin Catch: Soot World behind the glass
+- Kas: the cage beside an empty wall wasted the wall; picked "Home to the Soot World" on the decision card.
+- Built `soot-world.js`; the cage is gone. Custom stencil window (the SDK has no portal component; same technique as the wall's portals in `src/play/glass-wall.js`). The game draws its own mask over the wall during play, which also hides its portal's little preview world (the neon hex stays).
+- Dwellers are real StarSoots from a separate pool so their shared materials can carry the stencil without hiding the Flumpkins out in the room.
+- Next ideas if Kas wants more: Flumpkins peeking out of windows, the world reacting to taps on the glass, per-house details.
+
