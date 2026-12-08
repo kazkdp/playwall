@@ -496,3 +496,9 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Dwellers are real StarSoots from a separate pool so their shared materials can carry the stencil without hiding the Flumpkins out in the room.
 - Next ideas if Kas wants more: Flumpkins peeking out of windows, the world reacting to taps on the glass, per-house details.
 
+
+## Beat Flow (2026-12-08, new game)
+- Kas's spec: a Synth Riders-style ribbon dance game for bare hands. Built in `src/games/beatflow/` only (no core files touched): `logic.js` (pure maths), `patterns.js` (8 phrases + song), `audio.js` (groove engine), `ribbons.js`, `rails.js`, `fx.js`, `stage.js`, `game.js`, `index.js`; tests in `tests/beatflow.test.js`.
+- Decisions (not yet confirmed by Kas): a song is ~2 minutes then a clap-to-replay ball (timers allowed; short rounds against arm fatigue); every phrase rests the arms and the middle of the song is a Chill Wave; a miss halves the streak instead of resetting it; touching a beam never costs anything; drums accept either hand (colour suggests which); words on the board are SCORE / STREAK / BEST as the spec asked.
+- Custom on purpose: riding a moving curve, swept slap tests and a beat clock are not SDK grab/poke interactions; Havok is off in this app. Sound uses three PositionalAudio on the SDK AudioListener (AudioSource only plays files).
+- Results: see docs/NEXT.md. Not a headset test.

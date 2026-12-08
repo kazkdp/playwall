@@ -1,0 +1,106 @@
+// Beat Flow choreography: eight hand-made 4-bar dance phrases (16 beats at
+// 112 BPM, about 8.6 s each) and the song that strings them together.
+// Nothing is random: each phrase guides the body through one movement idea,
+// and every phrase leaves the arms a rest (beats with no rail, or only
+// waist-high drums) so nobody holds their arms up for long.
+// Units: beats from the phrase start; nx -1 (left) .. 1 (right) across the
+// player's ±0.52 m lane; ny 0 (eye - 0.36 m) .. 1 (eye - 0.08 m) for rails.
+// Hands: 'L' cyan (left), 'R' magenta (right), 'G' gold (either hand).
+// Kinds: rail {hand, pts: [[beat, nx, ny], ...]}, drum {at, nx, hand},
+// clap {at} (gold clap drop, phrase climax), duck {at} (high beam passes
+// over the head at `at`), curtain {at, side} (covers side +1 right / -1 left).
+
+const mirror = pts => pts.map(([b, x, y]) => [b, -x, y]);
+const rail = (hand, pts) => ({ kind: 'rail', hand, pts });
+const drum = (at, hand, nx) => ({ kind: 'drum', at, hand, nx });
+const clap = at => ({ kind: 'clap', at });
+const duck = at => ({ kind: 'duck', at });
+const curtain = (at, side) => ({ kind: 'curtain', at, side });
+
+const ARCH_L = [[0, -0.15, 0.15], [2, -0.55, 0.75], [4, -0.95, 0.55], [6, -0.8, 0.1]];
+const CHORUS_L = [[0, -0.2, 0.3], [2, -0.7, 0.9], [4, -1, 0.4], [6, -0.6, 0.1], [8, -0.3, 0.6]];
+
+export const PHRASES = [
+  { name: 'The Rainbow Arch', events: [
+    rail('L', ARCH_L), rail('R', mirror(ARCH_L)),
+    drum(8, 'L', -0.4), drum(10, 'R', 0.4), drum(12, 'L', -0.4), drum(13, 'R', 0.4),
+  ] },
+  { name: 'Double Side-Wave', events: [
+    rail('L', [[0, -0.5, 0.4], [2, -0.05, 0.6], [4, -0.75, 0.3], [6, -0.2, 0.55], [8, -0.6, 0.35]]),
+    rail('R', [[0, 0.25, 0.35], [2, 0.7, 0.55], [4, 0.0, 0.3], [6, 0.55, 0.5], [8, 0.15, 0.35]]),
+    drum(10, 'L', -0.35), drum(11, 'R', 0.35), drum(12, 'L', -0.35),
+  ] },
+  { name: 'Taiko Groove', events: [
+    drum(0, 'L', -0.4), drum(2, 'R', 0.4), drum(4, 'L', -0.4), drum(6, 'R', 0.4),
+    drum(8, 'L', -0.25), drum(9, 'R', 0.25), drum(10, 'L', -0.45), drum(11, 'R', 0.45),
+    clap(14),
+  ] },
+  { name: 'Duck & Sweep', events: [
+    duck(3),
+    rail('L', [[6, -0.1, 0.0], [8, -0.45, 0.45], [10, -0.8, 0.95]]),
+    rail('R', [[6, 0.1, 0.0], [8, 0.45, 0.45], [10, 0.8, 0.95]]),
+    drum(12, 'L', -0.3), drum(13, 'R', 0.3),
+  ] },
+  { name: 'Curtain Sway', events: [
+    curtain(4, 1), rail('L', [[1, -0.2, 0.3], [3, -0.7, 0.6], [5, -0.9, 0.3]]),
+    curtain(11, -1), rail('R', [[8, 0.2, 0.3], [10, 0.7, 0.6], [12, 0.9, 0.3]]),
+    drum(14, 'L', -0.2), drum(15, 'R', 0.2),
+  ] },
+  { name: 'Twin Figure-Eight', events: [
+    rail('L', [[0, -0.6, 0.5], [2, 0.15, 0.8], [4, 0.5, 0.5], [6, -0.1, 0.2], [8, -0.6, 0.5]]),
+    rail('R', [[0, 0.6, 0.5], [2, -0.15, 0.2], [4, -0.5, 0.5], [6, 0.1, 0.8], [8, 0.6, 0.5]]),
+    drum(10, 'R', 0.35), drum(12, 'L', -0.35),
+  ] },
+  { name: 'Cascade Drums', events: [
+    drum(0, 'L', -0.5), drum(1, 'R', 0.5), drum(2, 'L', -0.25), drum(3, 'R', 0.25),
+    drum(4, 'L', -0.5), drum(5, 'R', 0.5), drum(6, 'L', -0.2), drum(7, 'R', 0.2),
+    rail('G', [[9, -0.6, 0.2], [11, 0, 0.7], [13, 0.6, 0.2]]),
+  ] },
+  { name: 'Grand Chorus Flow', events: [
+    rail('L', CHORUS_L), rail('R', mirror(CHORUS_L)),
+    drum(9, 'L', -0.35), drum(10, 'R', 0.35),
+    clap(13),
+  ] },
+];
+export const PHRASE_BEATS = 16;
+export const INTRO_BEATS = 8;   // the groove plays two bars before the first phrase
+
+// The song: Warmup -> Groove -> Build -> Drop -> Chill Wave -> Peak, 14
+// phrases (about 2 minutes). Chill Wave phrases keep only one low, slow gold
+// rail: a breather for the arms in the middle of the song.
+export const SONG = [
+  { name: 'warmup', phrases: [0, 1] },
+  { name: 'groove', phrases: [2, 4, 5] },
+  { name: 'build', phrases: [6, 3] },
+  { name: 'drop', phrases: [7, 2, 3] },
+  { name: 'chill', phrases: [1, 5], chill: true },
+  { name: 'peak', phrases: [4, 7] },
+];
+
+function chillOf(events) {
+  const first = events.find(e => e.kind === 'rail');
+  return first ? [{ kind: 'rail', hand: 'G', pts: first.pts.map(([b, x, y]) => [b * 1.25, x * 0.8, y * 0.45]) }] : [];
+}
+
+// The whole song as a flat, time-sorted list, starting at absolute beat `start`.
+// Rails get t0/t1 (absolute beats) and origin (the beat their pts count from);
+// everything else gets t (absolute beat). Also the section starts and the end.
+export function buildSong(start = 0) {
+  const events = [], sections = [];
+  let beat = start + INTRO_BEATS, id = 0;
+  for (const sec of SONG) {
+    sections.push({ name: sec.name, beat });
+    for (const p of sec.phrases) {
+      const src = sec.chill ? chillOf(PHRASES[p].events) : PHRASES[p].events;
+      for (const e of src) {
+        const ev = { ...e, id: id++, phrase: p, section: sec.name, done: false };
+        if (e.kind === 'rail') { ev.origin = beat; ev.t0 = beat + e.pts[0][0]; ev.t1 = beat + e.pts[e.pts.length - 1][0]; ev.t = ev.t0; }
+        else ev.t = beat + e.at;
+        events.push(ev);
+      }
+      beat += PHRASE_BEATS;
+    }
+  }
+  events.sort((a, b) => a.t - b.t);
+  return { events, sections, end: beat };
+}
