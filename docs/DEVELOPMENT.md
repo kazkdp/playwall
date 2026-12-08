@@ -485,3 +485,6 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Glove tools (`glove`, `paw`) are worn on both hands by the play system. Only Flumpkin Catch uses one.
 - Kas picked "Home to the Soot World" for the wall (decision 09:58): next round turns the wall into a deep soot-sprite world that Flumpkins are returned to, replacing the cage.
 
+
+## 2026-12-08 — Beat Smash retired
+- Kas: not fun. Deleted `src/games/beatsmash/` and its test. Still in Git history (PR 109).
