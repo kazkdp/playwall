@@ -472,11 +472,6 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - The cage is a bird cage on a stand, not a jar (Kas removed the jar/lantern jar earlier).
 - Kas's standing rules kept: StarSoot unchanged, three.js only, no GLB (the crystal GLB is gone, so the game has no model files now), flat set-in eyes, no rings round creatures.
 
-## 2026-12-07 — Terrarium Drop (new game, `src/games/drop/`)
-- Kas's spec (relayed): Suika-style merging in a crystal bowl in front of the wall; one verb (grab, aim, open hand); 9-tier ladder with exact radii and points; slap to jiggle; Rainbow Star wildcard; chain fireflies; overflow then Play Again melon and a trapdoor dump onto the real floor; no Havok, no transmission, instanced pools, Web Audio only.
-- Repo over spec: the wall is a `group` in wall coordinates and the bowl is placed in it (not a separate `free` container); hands come from the play system (`hands[i].shape` pinch/curl/tip/palm, `active` select), not a game-side tracker. Grab is custom (like Throw!) rather than `OneHandGrabbable`, because the fruit has to stay clamped inside the glass while held and the drop needs the 65/200 ms graces. The Play Again melon floats over the bowl rather than 0.4 m in front of the wall, and slides back from the player's head if it would sit inside the 58 cm bubble.
-- Solver decision: pure position projection made spawn overlaps fling fruit across the bowl (velocity from corrections). Now positions are projected without adding speed and velocities change only by contact impulses (restitution 0.18 on hard hits), with contact damping so piles settle.
-
 ## 2026-12-08 — Fruit Slice (new game, `src/games/slice/`)
 - Kas's spec (relayed 2026-12-07): bare-hand slicing, fruits rising from the floor to chest height, 3 hearts, pufferfish to bonk not slice, Rainbow Melon, Frost Berry, Play Again melon, procedural audio, strict Quest budget. Built in the game folder only (plus `tests/slice.test.js` and these docs).
 - Repo over spec: floorY comes from the wall pose (local-floor), not a SceneUnderstanding call; order 115 (Beat Smash took 110).

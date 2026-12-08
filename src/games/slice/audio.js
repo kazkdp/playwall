@@ -4,7 +4,7 @@
 // PositionalAudio emitters in the room group: a slice at the fruit, the
 // pufferfish where it is, a whoosh at your hand, the fanfare from the score
 // board. The SDK's AudioSource only plays files, so the synth feeds
-// PositionalAudio directly (as Potion Pour and Terrarium Drop do). Without a
+// PositionalAudio directly (as Potion Pour does). Without a
 // listener it falls back to the wall's shared stereo context (kit.audioOut)
 // through this game's own bus. dispose() stops and disconnects everything this
 // game started without closing the context the wall still uses.
