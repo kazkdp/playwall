@@ -16,11 +16,11 @@
 // (space) hide the pit walls and the rocky lip and show a sleek bevel instead.
 import {
   Group, Mesh, InstancedMesh, BufferGeometry, BufferAttribute, Float32BufferAttribute, Shape, ShapeGeometry, PlaneGeometry,
-  OctahedronGeometry, SphereGeometry, MeshBasicMaterial, ShaderMaterial, DoubleSide, AdditiveBlending, Matrix4, Color, Vector3, Quaternion,
+  OctahedronGeometry, MeshBasicMaterial, ShaderMaterial, DoubleSide, Matrix4, Color, Vector3, Quaternion,
   AlwaysStencilFunc, EqualStencilFunc, ReplaceStencilOp, KeepStencilOp,
 } from '@iwsdk/core';
 import { insidePoly } from './logic.js';
-import { NOISE } from './worlds/common.js';
+import { NOISE, addBlend } from './worlds/common.js';
 
 export const LAVA_BIT = 0x20;
 export const PIT_DEPTH = 1.4;
@@ -199,7 +199,8 @@ export function createChasm({ parent, poly, furniture = [], worlds, depth = PIT_
   // ---- rising particles (embers, bubbles, stardust, spores, snow) ----
   const RISE = 140;
   const riseGeo = keep(new OctahedronGeometry(1, 0));
-  const riseMat = keep(new MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
+  // adds light only and leaves alpha alone, so no black dots over passthrough
+  const riseMat = keep(addBlend(new MeshBasicMaterial({ color: 0xffffff, toneMapped: false })));
   const rise = new InstancedMesh(riseGeo, riseMat, RISE); rise.frustumCulled = false; rise.renderOrder = 3;
   const E = new Float32Array(RISE * 6); // x, y, z, speed, size, phase
   const _c = new Color(), _c2 = new Color(), _m = new Matrix4(), _q = new Quaternion(), _s = new Vector3(), _p = new Vector3();
@@ -215,39 +216,6 @@ export function createChasm({ parent, poly, furniture = [], worlds, depth = PIT_
   };
   group.add(rise);
 
-  // ---- soft wisps (heat haze, mist, nebula puffs) ----
-  const WISPS = 24;
-  const wispGeo = keep(new SphereGeometry(1, 10, 8));
-  // soft puffs: bright in the middle, fading to nothing at the edge
-  const wispMat = keep(new ShaderMaterial({
-    transparent: true, blending: AdditiveBlending, depthWrite: false,
-    uniforms: { uColor: { value: new Color() }, uOpacity: { value: 0.06 } },
-    vertexShader: `varying float vF; varying vec3 vC;
-      void main() {
-        vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
-        vec3 n = normalize(normalMatrix * mat3(instanceMatrix) * normal);
-        vF = pow(abs(dot(n, normalize(-mv.xyz))), 2.5);
-        vC = vec3(1.0);
-        #ifdef USE_INSTANCING_COLOR
-        vC = instanceColor;
-        #endif
-        gl_Position = projectionMatrix * mv;
-      }`,
-    fragmentShader: `uniform vec3 uColor; uniform float uOpacity; varying float vF; varying vec3 vC;
-      void main() { gl_FragColor = vec4(uColor * vC * vF * uOpacity * 2.0, 1.0); }`,
-  }));
-  const wisps = new InstancedMesh(wispGeo, wispMat, WISPS); wisps.frustumCulled = false; wisps.renderOrder = 3;
-  const Wd = new Float32Array(WISPS * 6);
-  const spawnWisp = (i, anyY) => {
-    const W = cfg.wisp;
-    let x = 0, z = 0;
-    for (let k = 0; k < 12; k++) { x = x0 + Math.random() * (x1 - x0); z = z0 + Math.random() * (z1 - z0); if (insidePoly(x, z, P)) break; }
-    Wd[i * 6] = x; Wd[i * 6 + 1] = anyY ? Math.random() * 1.2 : -0.1; Wd[i * 6 + 2] = z;
-    Wd[i * 6 + 3] = randIn(W.speed); Wd[i * 6 + 4] = randIn(W.size); Wd[i * 6 + 5] = Math.random() * 6.28;
-  };
-  for (let i = 0; i < WISPS; i++) wisps.setColorAt(i, _c.set(0xffffff));
-  group.add(wisps);
-
   let heatK = 1, cur = -1, warm = 3;
 
   function setWorld(i) {
@@ -262,8 +230,6 @@ export function createChasm({ parent, poly, furniture = [], worlds, depth = PIT_
     lives.forEach((L, k) => { if (L) L.object.visible = k === i; });
     cfg = w.ambientConfig;
     for (let k = 0; k < RISE; k++) spawnRise(k, true);
-    for (let k = 0; k < WISPS; k++) spawnWisp(k, true);
-    wispMat.uniforms.uColor.value.set(cfg.wisp.color); wispMat.uniforms.uOpacity.value = cfg.wisp.opacity;
     if (rise.instanceColor) rise.instanceColor.needsUpdate = true;
   }
   setWorld(0);
@@ -299,23 +265,11 @@ export function createChasm({ parent, poly, furniture = [], worlds, depth = PIT_
       }
       rise.instanceMatrix.needsUpdate = true;
       if (rc && rise.instanceColor) rise.instanceColor.needsUpdate = true;
-      for (let i = 0; i < WISPS; i++) {
-        const o = i * 6;
-        Wd[o + 1] += Wd[o + 3] * dt;
-        const y = Wd[o + 1];
-        if (y > 1.3) { spawnWisp(i, false); continue; }
-        const k = Math.sin(Math.min(1, (y + 0.1) / 1.4) * Math.PI);
-        _p.set(Wd[o] + Math.sin(t * 0.3 + Wd[o + 5]) * 0.15, y, Wd[o + 2] + Math.cos(t * 0.25 + Wd[o + 5]) * 0.15);
-        _s.set(Wd[o + 4] * (0.6 + 0.6 * k), Wd[o + 4] * (0.4 + 0.4 * k), Wd[o + 4] * (0.6 + 0.6 * k));
-        wisps.setMatrixAt(i, _m.compose(_p, _q, _s));
-        wisps.setColorAt(i, _c.setScalar(k));
-      }
-      wisps.instanceMatrix.needsUpdate = true; if (wisps.instanceColor) wisps.instanceColor.needsUpdate = true;
     },
     dispose() {
       group.removeFromParent();
       for (const L of lives) L?.dispose();
-      rise.dispose(); wisps.dispose();
+      rise.dispose();
       for (const d of disposables) d.dispose?.();
     },
   };

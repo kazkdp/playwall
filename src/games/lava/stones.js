@@ -11,11 +11,12 @@
 //   rescue stone (soft white).
 // Colours come from the world's palette (setWorld); nothing is rebuilt.
 import {
-  InstancedMesh, CylinderGeometry, RingGeometry, MeshStandardMaterial, MeshBasicMaterial, ShaderMaterial, AdditiveBlending, DoubleSide,
+  InstancedMesh, CylinderGeometry, RingGeometry, MeshStandardMaterial, MeshBasicMaterial, ShaderMaterial, DoubleSide,
   Matrix4, Vector3, Quaternion, Color,
 } from '@iwsdk/core';
 import { canvasTex } from '../kit.js';
 import { inPit, ORDER, PIT_DEPTH } from './chasm.js';
+import { addBlend } from './worlds/common.js';
 
 export const TOP_Y = 0.015;
 const GOLD = new Color(0xffd24a), RESCUE = new Color(0xeaffff);
@@ -76,7 +77,7 @@ export function createStoneMeshes(parent, max = 28) {
   const pillars = new InstancedMesh(pilGeo, pilMat, max);
   // rim glow on the top's edge
   const ringGeo = new RingGeometry(0.8, 1.04, 8, 1); ringGeo.rotateX(-Math.PI / 2); ringGeo.rotateY(Math.PI / 8); ringGeo.translate(0, TOP_Y + 0.003, 0);
-  const ringMat = new MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false });
+  const ringMat = addBlend(new MeshBasicMaterial({ color: 0xffffff, side: DoubleSide, toneMapped: false }));
   const rings = new InstancedMesh(ringGeo, ringMat, max);
   for (const m of [topsPit, topsUp, pillars, rings]) { m.frustumCulled = false; m.count = 0; parent.add(m); }
   topsPit.renderOrder = pillars.renderOrder = ORDER.pit + 1; rings.renderOrder = 4;

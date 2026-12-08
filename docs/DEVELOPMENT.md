@@ -511,3 +511,9 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Decisions (not yet confirmed by Kas): a song is ~2 minutes then a clap-to-replay ball (timers allowed; short rounds against arm fatigue); every phrase rests the arms and the middle of the song is a Chill Wave; a miss halves the streak instead of resetting it; touching a beam never costs anything; drums accept either hand (colour suggests which); words on the board are SCORE / STREAK / BEST as the spec asked.
 - Custom on purpose: riding a moving curve, swept slap tests and a beat clock are not SDK grab/poke interactions; Havok is off in this app. Sound uses three PositionalAudio on the SDK AudioListener (AudioSource only plays files).
 - Results: see docs/NEXT.md. Not a headset test.
+## 2026-12-08 Floor is Lava: back to the base (lava only)
+- Kas's Quest test of the five-world version: no step possible without a burn, a fake blue overlay on the wall, black blobs, too much clutter. Asked to strip it to the base, use the wall's own glass for depth (as Flumpkin Catch's Soot World), connect the volcano's lava flow to the floor, and work on one world at a time.
+- Causes: footing used a point behind the head plus a 10 cm pad and gaps of 35-42 cm; glows used AdditiveBlending, which writes alpha and so hides passthrough on Quest; the pit crust's round Voronoi cells read as bubbles.
+- Changes (inside `src/games/lava/` + `tests/lava.test.js`): v1 footing values; `addBlend()` for every glow; `ACTIVE = [lava]`; wall.js without arch/badges/sockets; lava valley + river + distant volcano in worlds/lava.js; hearts and level slab on rock shelves in the valley; game.js without hazards, laser, Sanctuary, world shifts, halos and tethers.
+- Results: see NEXT.md (Floor is Lava). Not a headset test.
+

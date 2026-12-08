@@ -8,26 +8,22 @@ export const BEST_LVL_KEY = 'playwall_lava_bestlevel';
 export const LAST_WORLD_KEY = 'playwall_lava_lastworld';
 export const LIVES = 3;
 
-// stones (Kas's Quest playtest 2026-12-08: wide stones + wide forgiveness
-// overlapped across the gaps, so stepping off barely burned; now fixed sizes
-// with a real hazard strip between stones)
-export const STONE_R = 0.32;     // 64 cm across
-export const MIN_GAP = 0.35;     // edge to edge: centres ~0.99 m apart
-export const MAX_GAP = 0.42;     // still an easy hop for a child
+// stones (Kas on Quest 2026-12-08 14:30: the tight 0.35 m gaps + 10 cm
+// forgiveness made every step a burn, "not playable"; back to the first
+// version's spacing and forgiveness, which worked)
+export const STONE_R = 0.3;      // 60 cm across
+export const MIN_GAP = 0.15;     // edge to edge: stones never touch
+export const MAX_GAP = 0.35;     // an easy step for a child
 export const RESCUE_GAP = 0.1;   // a rescue stone may sit closer
 export const FURN_PAD = 0.32;    // keep stones this far from real furniture
-export const GEM_OFF = 0.44;     // gems float this far from their stone's centre
 
 // the player (the headset is all we know about where the feet are)
-export const SAFE_PAD = 0.10;    // lean forgiveness: safe within r + 0.10
-export const REACH_PAD = 0.06;   // + this while a hand is reaching for a gem
-export const BURN_DELAY = 0.12;  // off every stone this long before a burn
+export const SAFE_PAD = 0.22;    // leaning over a stone's edge never burns
+export const BURN_DELAY = 0.18;  // off every stone this long before a burn
 export const JUMP_UP = 0.08;     // head this far above standing height = a jump
 export const JUMP_VY = 0.9;      // or rising this fast (m/s)
-export const LEAP_GRACE = 0.45;  // mid-air grace after a jump
-export const SHIELD_T = 2.0;     // invulnerable after a burn
-export const HOT_FEET_T = 4.5;   // turbo levels: standing still this long heats your stone
-export const SHIFT_T = 5.0;      // the Sanctuary Stone: outer stones sink over this long
+export const LEAP_GRACE = 0.5;   // mid-air grace after a jump
+export const SHIELD_T = 2.5;     // invulnerable after a burn
 
 // the zone the pit fills
 export const ZONE_W = 2.8, ZONE_D = 2.4, ZONE_Z0 = 0.45;
@@ -39,21 +35,6 @@ export const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 export function rng(seed = 1) {
   let s = (seed >>> 0) || 1;
   return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
-}
-
-// ---------- the player's footprint ----------
-// The headset sits ~10 cm ahead of the spine and swings further forward when
-// you look down at your feet, so the feet are BEHIND the head: shift back
-// along the horizontal facing by 0.10 m + up to 0.14 m more as the head pitches
-// down to ~60 degrees. eye {x,z}; fwd {x,y,z} the head's forward (unit).
-export function footPoint(eye, fwd, out = { x: 0, z: 0 }) {
-  const h = Math.hypot(fwd.x, fwd.z);
-  const pitchDown = Math.asin(clamp(-fwd.y, -1, 1));            // radians, + looking down
-  const k = clamp(pitchDown / (Math.PI / 3), 0, 1);
-  const back = 0.10 + k * 0.14;
-  if (h < 1e-4) { out.x = eye.x; out.z = eye.z; return out; }     // straight down: no direction to go
-  out.x = eye.x - fwd.x / h * back; out.z = eye.z - fwd.z / h * back;
-  return out;
 }
 
 // ---------- the pit's zone and outline ----------
@@ -211,23 +192,6 @@ export function planLayout({ poly, zone, furniture = [], start, keep = null, see
   return { stones: out };
 }
 
-// Where a gem floats: GEM_OFF from its stone's centre, ~12 cm past the rim,
-// over open chasm, preferably on the side facing the wall, never over another
-// stone or into real furniture, and apart from other gems. Returns {x, z} or null.
-export function gemSpot(stone, stones, poly, furniture = [], taken = [], rand = Math.random) {
-  let best = null, bestScore = -Infinity;
-  for (let k = 0; k < 16; k++) {
-    const a = k / 16 * Math.PI * 2 + rand() * 0.1, x = stone.x + Math.cos(a) * GEM_OFF, z = stone.z + Math.sin(a) * GEM_OFF;
-    if (edgeDist(x, z, poly) < -0.15) continue;                              // not out over the real floor
-    if (stones.some(s => s !== stone && s.on !== false && Math.hypot(s.x - x, s.z - z) < s.r + 0.08)) continue;
-    if (furniture.some(f => furnDist(x, z, f) < 0.2)) continue;
-    if (taken.some(t => Math.hypot(t.x - x, t.z - z) < 0.3)) continue;
-    const score = -Math.sin(a) * 0.6 + rand() * 0.3;                          // -z: the wall side
-    if (score > bestScore) { bestScore = score; best = { x, z }; }
-  }
-  return best;
-}
-
 // ---------- the player's feet ----------
 export function createBody() { return { base: null, y: 0, vy: 0, leap: 0, high: 0, air: false, jumps: 0 }; }
 // eyeY: head height above the floor. Calibrates standing eye height (adapts
@@ -296,22 +260,15 @@ export function swatVelocity(p, core, out = { x: 0, y: 0, z: 0 }) {
 
 // ---------- levels and worlds ----------
 export const crystalPoints = (streak, longShot) => 10 + 5 * Math.min(6, Math.max(0, streak - 1)) + (longShot ? 5 : 0);
-// gems per level: 3, 4, 4, 5, 5, 6, 6, 7, 7, ...
-export const gemsFor = lvl => Math.min(7, 3 + Math.floor(lvl / 2));
-// A level's plan. Each world gets two levels: the first with still stones, the
-// second with cracking stones and the world's hazard. From level 11 (turbo):
-// every level cracks, crack time tightens 4.0 -> 2.2 s, hot feet, more hazards.
+// gems per level: 2, 3, 3, 4, 4, 5, ...
+export const gemsFor = lvl => Math.min(5, 2 + Math.floor(lvl / 2));
+// A level's plan: level 1 still stones; from level 2 stones you leave crack
+// and sink, a little faster each level (4 s down to 2.2 s by level 12).
 export function planLevel(lvl) {
-  const second = lvl % 2 === 0, turbo = lvl >= 11;
-  const k = turbo ? clamp((lvl - 11) / 10, 0, 1) : 0;
   return {
     gems: gemsFor(lvl),
-    cracking: second || turbo,
-    hazard: second || turbo,
-    crackT: turbo ? 4.0 - 1.8 * k : 4.0,
-    hotFeet: turbo,
-    hazardGap: turbo ? 5.5 - 2.5 * k : 6.5,
-    shiftAfter: second,           // clearing an even level shifts the world
+    cracking: lvl >= 2,
+    crackT: clamp(4.0 - (lvl - 2) * 0.18, 2.2, 4.0),
   };
 }
 // Which worlds a run visits: a random start (not last run's), then the others
