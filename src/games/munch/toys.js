@@ -20,16 +20,16 @@ import {
   RepeatWrapping,
   SRGBColorSpace,
   Vector3,
+  Vector4,
 } from '@iwsdk/core';
 import {
   TIERS,
   THEMES,
+  DEFAULT_ZONE,
   ACTIVE_BASE_ITEMS,
   BURST_RESERVE_COUNT,
   TOTAL_POOL_CAPACITY,
-  ZONE_X_HALF,
   ZONE_Z_MIN,
-  ZONE_Z_MAX,
   generateLevelLayout,
   generateTabletopSpawns,
   insideFurniture,
@@ -123,7 +123,7 @@ function createShadowTexture() {
  *  - Passthrough-calibrated emissive wash (`0.03`) and subtle Fresnel rim (`0.16`) so toys sit grounded in real room light
  *  - True world-space `floorY` clipping supporting BOTH `USE_INSTANCING` and `USE_BATCHING`!
  */
-export function createToyMaterial(uFloorYRef, bumpMap) {
+export function createToyMaterial(uFloorYRef, uVortexWorldRef, bumpMap) {
   const mat = new MeshStandardMaterial({
     color: 0xffffff,
     vertexColors: true,
@@ -135,6 +135,7 @@ export function createToyMaterial(uFloorYRef, bumpMap) {
 
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uFloorY = uFloorYRef;
+    shader.uniforms.uVortexWorld = uVortexWorldRef;
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -144,7 +145,8 @@ attribute vec4 aToyMat;
 attribute float aBaseAO;
 varying vec4 vToyMat;
 varying float vBaseAO;
-varying float vWorldY;`,
+varying float vWorldY;
+varying vec2 vWorldXZ;`,
       )
       .replace(
         '#include <color_vertex>',
@@ -166,7 +168,8 @@ vec4 munchWorldPos = vec4( transformed, 1.0 );
   munchWorldPos = instanceMatrix * munchWorldPos;
 #endif
 munchWorldPos = modelMatrix * munchWorldPos;
-vWorldY = munchWorldPos.y;`,
+vWorldY = munchWorldPos.y;
+vWorldXZ = munchWorldPos.xz;`,
       );
 
     shader.fragmentShader = shader.fragmentShader
@@ -174,19 +177,31 @@ vWorldY = munchWorldPos.y;`,
         '#include <common>',
         `#include <common>
 uniform float uFloorY;
+uniform vec4 uVortexWorld;
 varying vec4 vToyMat;
 varying float vBaseAO;
-varying float vWorldY;`,
+varying float vWorldY;
+varying vec2 vWorldXZ;`,
       )
       .replace(
         '#include <clipping_planes_fragment>',
-        `if ( vWorldY < uFloorY ) discard;
+        `if ( vWorldY < uFloorY ) {
+  float munchDepth = uFloorY - vWorldY;
+  if ( munchDepth > 0.74 ) discard;
+  float munchFrac = clamp(munchDepth / 0.78, 0.0, 1.0);
+  float munchPitR = mix(uVortexWorld.z, uVortexWorld.w, munchFrac);
+  if ( length(vWorldXZ - uVortexWorld.xy) > munchPitR ) discard;
+}
 #include <clipping_planes_fragment>`,
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-diffuseColor.rgb *= vBaseAO;`,
+diffuseColor.rgb *= vBaseAO;
+if ( vWorldY < uFloorY ) {
+  float pitDark = clamp((uFloorY - vWorldY) / 0.56, 0.0, 1.0);
+  diffuseColor.rgb *= (1.0 - pitDark * pitDark * 0.90);
+}`,
       )
       .replace(
         '#include <roughnessmap_fragment>',
@@ -205,17 +220,23 @@ metalnessFactor = clamp(vToyMat.z, 0.0, 0.88);`,
   totalEmissiveRadiance += vColor.rgb * (0.03 + vToyMat.w * 0.62);
 #endif
 float munchFres = 1.0 - clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0);
-totalEmissiveRadiance += vec3(1.0, 0.96, 0.90) * (munchFres * munchFres * munchFres) * 0.16;`,
+totalEmissiveRadiance += vec3(1.0, 0.96, 0.90) * (munchFres * munchFres * munchFres) * 0.16;
+if ( vWorldY < uFloorY ) {
+  float pitDarkE = clamp((uFloorY - vWorldY) / 0.56, 0.0, 1.0);
+  totalEmissiveRadiance *= (1.0 - pitDarkE * pitDarkE * 0.92);
+}`,
       );
   };
-  mat.customProgramCacheKey = () => 'munch_toy_pbr_v4_passthrough';
+  mat.customProgramCacheKey = () => 'munch_toy_pbr_v5_pitfall';
   return mat;
 }
 
 export function createToyBox({ parent }) {
   const uFloorY = { value: 0.0 };
+  const uVortexWorld = { value: new Vector4(0, 1.45, 0.15, 0.11) };
+  const _vortexWorld = new Vector3();
   const bumpTex = createSurfaceBumpTexture();
-  const toyMaterial = createToyMaterial(uFloorY, bumpTex);
+  const toyMaterial = createToyMaterial(uFloorY, uVortexWorld, bumpTex);
 
   const toysGroup = new Group();
   parent.add(toysGroup);
@@ -429,6 +450,7 @@ export function createToyBox({ parent }) {
   let activeFiring = 0;
   let currentTheme = THEMES[0];
   let levelFurniture = [];
+  let levelBounds = { ...DEFAULT_ZONE };
   let roomWalls = [];
   let magnetMoteTimer = 0;
   let hoverIdxLeft = -1;
@@ -631,19 +653,20 @@ export function createToyBox({ parent }) {
     }
 
     // 2. Graceful virtual playzone bounds fallback (including PlayWall plane at z = 0.08 for high throws!)
-    const limX = ZONE_X_HALF + 0.22 - fp;
-    if (it.x < -limX) {
-      it.x = -limX;
+    const minX = levelBounds.x0 - 0.22 + fp;
+    const maxX = levelBounds.x1 + 0.22 - fp;
+    if (it.x < minX) {
+      it.x = minX;
       if (it.vx < -0.2) hitWall = true;
       it.vx = Math.abs(it.vx) * 0.60;
-    } else if (it.x > limX) {
-      it.x = limX;
+    } else if (it.x > maxX) {
+      it.x = maxX;
       if (it.vx > 0.2) hitWall = true;
       it.vx = -Math.abs(it.vx) * 0.60;
     }
 
-    const minZ = it.state === STATE_THROWN ? 0.09 : ZONE_Z_MIN + 0.05;
-    const maxZ = ZONE_Z_MAX + 0.22 - fp;
+    const minZ = it.state === STATE_THROWN ? (levelBounds.mode === 'around' ? levelBounds.z0 : 0.09) : levelBounds.z0 + 0.05;
+    const maxZ = levelBounds.z1 + 0.22 - fp;
     if (it.z < minZ) {
       it.z = minZ;
       if (it.vz < -0.2) hitWall = true;
@@ -666,7 +689,8 @@ export function createToyBox({ parent }) {
   function loadLevel(level, furnitureRects = [], tabletops = [], opts = {}) {
     const sillY = opts.sillY ?? -0.52;
     const wallFloorY = opts.wallFloorY ?? -1.35;
-    const useWaterfall = opts.waterfall !== false;
+    const useWaterfall = opts.waterfall === true;
+    levelBounds = opts.zoneBounds || { ...DEFAULT_ZONE };
 
     currentTheme = THEMES[(level - 1) % THEMES.length];
     swapGeometriesForTheme(currentTheme.id);
@@ -711,8 +735,8 @@ export function createToyBox({ parent }) {
       shadowMesh.setMatrixAt(it.shadowIndex, _zeroMat);
     }
 
-    // 1. Place 306 active multi-scale floor toys + assign BatchedMesh slots to bounce/magnet/pinata!
-    const layout = generateLevelLayout(level, furnitureRects);
+    // 1. Place 60 well-spaced multi-scale floor toys across the whole room floor
+    const layout = generateLevelLayout(level, furnitureRects, levelBounds);
     let stackedCount = 0;
     let paradeCount = 0;
     let specialCount = 0;
@@ -851,8 +875,8 @@ export function createToyBox({ parent }) {
       for (let tries = 0; tries < 10; tries++) {
         const ang = (spawned / count) * Math.PI * 2 + 0.4 + tries * 0.55;
         const dist = 0.26 + (tries < 5 ? 0.20 : 0.08);
-        const cx = Math.max(-ZONE_X_HALF + fp + 0.05, Math.min(ZONE_X_HALF - fp - 0.05, ox + Math.cos(ang) * dist));
-        const cz = Math.max(ZONE_Z_MIN + fp + 0.05, Math.min(ZONE_Z_MAX - fp - 0.05, oz + Math.sin(ang) * dist));
+        const cx = Math.max(levelBounds.x0 + fp + 0.05, Math.min(levelBounds.x1 - fp - 0.05, ox + Math.cos(ang) * dist));
+        const cz = Math.max(levelBounds.z0 + fp + 0.05, Math.min(levelBounds.z1 - fp - 0.05, oz + Math.sin(ang) * dist));
         if (levelFurniture.length === 0 || !insideFurniture(cx, cz, fp + 0.05, levelFurniture)) {
           tx = cx;
           tz = cz;
@@ -922,8 +946,8 @@ export function createToyBox({ parent }) {
       const sx = (k - (count - 1) * 0.5) * 0.14;
       const sz = 0.12;
       const spreadA = (k / Math.max(1, count)) * Math.PI * 2 + 0.4;
-      const tx = Math.max(-ZONE_X_HALF + fp + 0.12, Math.min(ZONE_X_HALF - fp - 0.12, targetX + Math.cos(spreadA) * 0.32));
-      const tz = Math.max(ZONE_Z_MIN + 0.14, Math.min(ZONE_Z_MAX - 0.14, targetZ + Math.sin(spreadA) * 0.28));
+      const tx = Math.max(levelBounds.x0 + fp + 0.12, Math.min(levelBounds.x1 - fp - 0.12, targetX + Math.cos(spreadA) * 0.32));
+      const tz = Math.max(levelBounds.z0 + 0.14, Math.min(levelBounds.z1 - 0.14, targetZ + Math.sin(spreadA) * 0.28));
       const flightT = 0.62 + k * 0.05;
       it.state = STATE_FALLING;
       it.supportIdx = -1;
@@ -1302,7 +1326,6 @@ export function createToyBox({ parent }) {
     it.swallowAngle = Math.atan2(dz, dx);
     it.swallowTiltDir = it.swallowAngle + Math.PI * 0.5;
     swallowedQueue.push(it);
-    spawnVortexMote(vortexX, wallFloorY, vortexZ, vortexR, it.colorHex);
 
     if (it.tier >= 4) {
       spawnVfxBurst(it.x, wallFloorY + 0.04, it.z, 10, DUST_COLORS, {
@@ -1335,6 +1358,11 @@ export function createToyBox({ parent }) {
       onMouthCatch,
       onWallRicochet,
     } = opts;
+
+    _vortexWorld.set(vortexX, wallFloorY, vortexZ);
+    parent.updateWorldMatrix(true, false);
+    _vortexWorld.applyMatrix4(parent.matrixWorld);
+    uVortexWorld.value.set(_vortexWorld.x, _vortexWorld.z, vortexR * 0.95, vortexR * 0.70);
 
     const twist = currentTheme.twist;
 
@@ -1657,11 +1685,20 @@ export function createToyBox({ parent }) {
             it.baseZ = it.z;
           }
         } else if (popScale > 0.85 && isGrounded) {
+          const blockPitR = (def.minHoleR > vortexR) ? (vortexR + def.footprint * 0.82) : 0;
+
           if (it.behavior === 'orbit' && it.orbitR > 0.05) {
-            it.orbitPhase += it.orbitSpeed * dt;
-            const nx = it.orbitCx + Math.cos(it.orbitPhase) * it.orbitR;
-            const nz = it.orbitCz + Math.sin(it.orbitPhase) * it.orbitR;
-            if (levelFurniture.length === 0 || !insideFurniture(nx, nz, def.footprint + 0.04, levelFurniture)) {
+            const nextPhase = it.orbitPhase + it.orbitSpeed * dt;
+            const nx = it.orbitCx + Math.cos(nextPhase) * it.orbitR;
+            const nz = it.orbitCz + Math.sin(nextPhase) * it.orbitR;
+            const hitPit = blockPitR > 0 && Math.hypot(nx - vortexX, nz - vortexZ) < blockPitR;
+            if (hitPit) {
+              it.orbitSpeed = -it.orbitSpeed;
+              it.wobbleAmp = Math.max(it.wobbleAmp, 0.22);
+              it.wobbleAngle = Math.atan2(dz, dx);
+              if (onBump) onBump(it);
+            } else if (levelFurniture.length === 0 || !insideFurniture(nx, nz, def.footprint + 0.04, levelFurniture)) {
+              it.orbitPhase = nextPhase;
               it.x = nx;
               it.z = nz;
               it.yaw = -it.orbitPhase + (it.orbitSpeed > 0 ? 0 : Math.PI);
@@ -1669,11 +1706,18 @@ export function createToyBox({ parent }) {
           }
 
           if (it.behavior === 'parade' && it.orbitR > 0.05) {
-            it.orbitPhase += it.orbitSpeed * dt;
-            const rMod = it.orbitR + Math.sin(it.orbitPhase * 2.0) * 0.055;
-            const nx = it.orbitCx + Math.cos(it.orbitPhase) * rMod;
-            const nz = it.orbitCz + Math.sin(it.orbitPhase) * rMod;
-            if (levelFurniture.length === 0 || !insideFurniture(nx, nz, def.footprint + 0.04, levelFurniture)) {
+            const nextPhase = it.orbitPhase + it.orbitSpeed * dt;
+            const rMod = it.orbitR + Math.sin(nextPhase * 2.0) * 0.055;
+            const nx = it.orbitCx + Math.cos(nextPhase) * rMod;
+            const nz = it.orbitCz + Math.sin(nextPhase) * rMod;
+            const hitPit = blockPitR > 0 && Math.hypot(nx - vortexX, nz - vortexZ) < blockPitR;
+            if (hitPit) {
+              it.orbitSpeed = -it.orbitSpeed;
+              it.wobbleAmp = Math.max(it.wobbleAmp, 0.22);
+              it.wobbleAngle = Math.atan2(dz, dx);
+              if (onBump) onBump(it);
+            } else if (levelFurniture.length === 0 || !insideFurniture(nx, nz, def.footprint + 0.04, levelFurniture)) {
+              it.orbitPhase = nextPhase;
               it.x = nx;
               it.z = nz;
               it.yaw = -it.orbitPhase + (it.orbitSpeed > 0 ? 0 : Math.PI);
@@ -1686,14 +1730,21 @@ export function createToyBox({ parent }) {
             const spd = 0.24;
             const nx = it.laneAxis === 0 ? it.x + it.laneDir * spd * dt : it.x;
             const nz = it.laneAxis === 1 ? it.z + it.laneDir * spd * dt : it.z;
+            const hitPit = blockPitR > 0 && Math.hypot(nx - vortexX, nz - vortexZ) < blockPitR;
             const outBounds =
-              nx < -ZONE_X_HALF + def.footprint + 0.06 ||
-              nx > ZONE_X_HALF - def.footprint - 0.06 ||
-              nz < ZONE_Z_MIN + def.footprint + 0.06 ||
-              nz > ZONE_Z_MAX - def.footprint - 0.06 ||
+              hitPit ||
+              nx < levelBounds.x0 + def.footprint + 0.06 ||
+              nx > levelBounds.x1 - def.footprint - 0.06 ||
+              nz < levelBounds.z0 + def.footprint + 0.06 ||
+              nz > levelBounds.z1 - def.footprint - 0.06 ||
               (levelFurniture.length > 0 && insideFurniture(nx, nz, def.footprint + 0.06, levelFurniture));
             if (outBounds) {
               it.laneDir = -it.laneDir;
+              if (hitPit) {
+                it.wobbleAmp = Math.max(it.wobbleAmp, 0.24);
+                it.wobbleAngle = Math.atan2(dz, dx);
+                if (onBump) onBump(it);
+              }
             } else {
               it.x = nx;
               it.z = nz;
@@ -1705,8 +1756,8 @@ export function createToyBox({ parent }) {
             if (it.runawayCooldown > 0) it.runawayCooldown -= dt;
             if (canSwallow && it.runawayCooldown <= 0 && dist > captureR * 0.92 && dist < vortexR + 0.40) {
               const hopDist = 0.26;
-              const nx = Math.max(-ZONE_X_HALF + def.footprint + 0.05, Math.min(ZONE_X_HALF - def.footprint - 0.05, it.x + (dx / dist) * hopDist));
-              const nz = Math.max(ZONE_Z_MIN + def.footprint + 0.05, Math.min(ZONE_Z_MAX - def.footprint - 0.05, it.z + (dz / dist) * hopDist));
+              const nx = Math.max(levelBounds.x0 + def.footprint + 0.05, Math.min(levelBounds.x1 - def.footprint - 0.05, it.x + (dx / dist) * hopDist));
+              const nz = Math.max(levelBounds.z0 + def.footprint + 0.05, Math.min(levelBounds.z1 - def.footprint - 0.05, it.z + (dz / dist) * hopDist));
               if (levelFurniture.length === 0 || !insideFurniture(nx, nz, def.footprint + 0.05, levelFurniture)) {
                 it.hopTimer = 0.001;
                 it.hopDur = 0.30;
@@ -1725,10 +1776,10 @@ export function createToyBox({ parent }) {
             const nx = it.x + it.vx * dt;
             const nz = it.z + it.vz * dt;
             if (
-              nx > -ZONE_X_HALF + def.footprint + 0.04 &&
-              nx < ZONE_X_HALF - def.footprint - 0.04 &&
-              nz > ZONE_Z_MIN + def.footprint + 0.04 &&
-              nz < ZONE_Z_MAX - def.footprint - 0.04 &&
+              nx > levelBounds.x0 + def.footprint + 0.04 &&
+              nx < levelBounds.x1 - def.footprint - 0.04 &&
+              nz > levelBounds.z0 + def.footprint + 0.04 &&
+              nz < levelBounds.z1 - def.footprint - 0.04 &&
               (levelFurniture.length === 0 || !insideFurniture(nx, nz, def.footprint + 0.04, levelFurniture))
             ) {
               it.x = nx;
@@ -1779,8 +1830,8 @@ export function createToyBox({ parent }) {
             it.wobbleAmp = 0.28;
             it.wobbleAngle = Math.atan2(dz, dx);
             const push = (bumpR - dist) * (it.behavior === 'skater' ? 0.55 : 0.32);
-            const nx = Math.max(-ZONE_X_HALF + def.footprint, Math.min(ZONE_X_HALF - def.footprint, it.x + (dx / dist) * push));
-            const nz = Math.max(ZONE_Z_MIN + def.footprint, Math.min(ZONE_Z_MAX - def.footprint, it.z + (dz / dist) * push));
+            const nx = Math.max(levelBounds.x0 + def.footprint, Math.min(levelBounds.x1 - def.footprint, it.x + (dx / dist) * push));
+            const nz = Math.max(levelBounds.z0 + def.footprint, Math.min(levelBounds.z1 - def.footprint, it.z + (dz / dist) * push));
             if (levelFurniture.length === 0 || !insideFurniture(nx, nz, def.footprint + 0.02, levelFurniture)) {
               it.x = nx;
               it.z = nz;
@@ -1856,34 +1907,53 @@ export function createToyBox({ parent }) {
         _mat.compose(_pos, _quat, _scl);
         shadowMesh.setMatrixAt(it.shadowIndex, _mat);
       } else if (it.state === STATE_SWALLOWING) {
-        const dropRate = it.special === 'rocket' ? 2.1 : (2.95 - it.tier * 0.16);
-        it.swallowT += dt * dropRate;
+        const fallDur = it.special === 'rocket' ? 1.05 : (0.76 + it.tier * 0.045);
+        it.swallowT += dt / fallDur;
         const u = Math.min(1.0, it.swallowT);
 
         const startR = Math.hypot(it.swallowStartX - vortexX, it.swallowStartZ - vortexZ);
-        const rNow = startR * (1 - u) * (1 - u * 0.45);
-        const ang = it.swallowAngle + u * (4.8 - it.tier * 0.32);
+        let rNow;
+        let ang;
+        let dropY;
+        let tilt;
+
+        if (it.special === 'rocket' && u < 0.25) {
+          const ru = u / 0.25;
+          rNow = startR * (1 - ru * 0.25);
+          ang = it.swallowAngle + ru * 0.4;
+          dropY = Math.sin(ru * Math.PI) * 0.16;
+          tilt = ru * 0.5;
+        } else {
+          const fu = it.special === 'rocket' ? (u - 0.25) / 0.75 : u;
+          if (fu < 0.26) {
+            // Stage 1: tip nose-first over the rim and slide into the opening
+            const t1 = fu / 0.26;
+            const ease1 = t1 * t1;
+            rNow = startR * (1 - ease1 * 0.52);
+            ang = it.swallowAngle + ease1 * 0.55;
+            dropY = -ease1 * 0.055;
+            tilt = ease1 * 1.15;
+          } else {
+            // Stage 2: gravity free-fall & tumble deep into the 3D pit
+            const t2 = (fu - 0.26) / 0.74;
+            rNow = startR * 0.48 * (1 - t2 * 0.85);
+            ang = it.swallowAngle + 0.55 + t2 * (2.6 - it.tier * 0.18);
+            dropY = -0.055 - t2 * t2 * (0.66 + def.height * 0.45);
+            tilt = 1.15 + t2 * (3.8 - it.tier * 0.25);
+          }
+        }
+
         const px = vortexX + Math.cos(ang) * rNow;
         const pz = vortexZ + Math.sin(ang) * rNow;
 
-        let dropY;
-        if (it.special === 'rocket' && u < 0.28) {
-          dropY = Math.sin((u / 0.28) * Math.PI) * 0.16;
-        } else {
-          const dropU = it.special === 'rocket' ? (u - 0.28) / 0.72 : u;
-          dropY = -Math.pow(Math.max(0, dropU), 1.55) * (def.height * 1.45 + 0.15);
-        }
-
-        const tilt = Math.min(1.60, u * 2.3);
         _pos.set(px, wallFloorY + dropY, pz);
-        _euler.set(Math.sin(it.swallowTiltDir) * tilt, it.yaw + u * 5.8, Math.cos(it.swallowTiltDir) * tilt);
+        _euler.set(Math.sin(it.swallowTiltDir) * tilt, it.yaw + u * 3.4, Math.cos(it.swallowTiltDir) * tilt);
         _quat.setFromEuler(_euler);
-        const shrink = it.baseScale * (1 - u * 0.20);
-        _scl.set(shrink, shrink, shrink);
+        _scl.setScalar(it.baseScale);
         _mat.compose(_pos, _quat, _scl);
         setItemMatrix(it, _mat);
 
-        const shScale = Math.max(0, 1 - u * 1.65) * def.footprint * 2.2 * it.baseScale;
+        const shScale = Math.max(0, 1 - u * 4.5) * def.footprint * 2.2 * it.baseScale;
         if (shScale > 0.002) {
           _pos.set(px, wallFloorY + 0.002, pz);
           _quat.identity();

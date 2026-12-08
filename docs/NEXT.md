@@ -4,7 +4,7 @@ Live Quest URL: https://kazkdp.github.io/playwall/ (Quest Browser). There is no 
 
 Lead agent: Claude (from 2026-12-03). Earlier rebuild work was done with ChatGPT/Codex.
 
-Save point (rollback): branch `claude/backup-2026-12-05` = main eb46bd9, the build Kas confirmed working on 2026-12-05 (all games incl. Gemini's Throw! sketchbook). All older backup branches were deleted that day; save-point branch names further down are history only (the commits stay in main's history). Make a new save point only before a risky change, and delete it once Kas confirms the change.
+Restore point: tag `pre-cleanup-2026-12-08` = main 91f824b (all live games working, Kas 2026-12-08). On 2026-12-08 every `claude/backup-*` save-point branch and every merged feature branch was deleted, so save-point branch names further down are history only (their commits stay in main's history). Make a new save point only before a risky change (a branch `claude/backup-before-<topic>`), and delete it once Kas confirms the change.
 
 ## Current state
 - **Games start from the wall by touch only (Kas 2026-12-08).** Quest's distance pointing (ray + pinch) started games by accident while kids wandered. The hub portals now carry only the SDK `PokeInteractable` (works for hands and controllers), no `RayInteractable`, so a far pinch does nothing and a portal only glows when a fingertip is near (`src/play/play-system.js`). Setup controls (adult) and the in-game home pull-ring keep their ray; games are unchanged. Test: `tests/portal-touch-only.test.js`. Save point `claude/backup-before-touch-only-portals` (main 7c845c5). Quest test pending.
