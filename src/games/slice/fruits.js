@@ -12,7 +12,7 @@
 import {
   BufferGeometry, Float32BufferAttribute, InstancedMesh, InstancedBufferAttribute,
   MeshStandardMaterial, Matrix4, Quaternion, Vector3, Color, DynamicDrawUsage,
-  ConeGeometry, CylinderGeometry, DoubleSide,
+  ConeGeometry, CylinderGeometry, DoubleSide, NoColorSpace,
 } from '@iwsdk/core';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { canvasTex } from '../kit.js';
@@ -20,16 +20,16 @@ import { canvasTex } from '../kit.js';
 // r: radius (m); s: shape scale [x, y, z] in half space (x and z lie in the
 // cut, y is across it); pulp: juice colour; leaf: crown/stem (null = none).
 export const FRUITS = [
-  { id: 'watermelon', r: 0.125, s: [1.12, 1, 1], pulp: 0xff2448, rind: 0x2f8a32, leaf: null },
-  { id: 'orange', r: 0.1, s: [1, 1, 1], pulp: 0xffa21a, rind: 0xff8a00, leaf: { color: 0x3fae3a, size: 0.45 } },
-  { id: 'kiwi', r: 0.092, s: [1.2, 0.95, 0.95], pulp: 0x8cff3a, rind: 0x8a5a2b, leaf: null },
-  { id: 'dragonfruit', r: 0.108, s: [1.22, 0.96, 0.96], pulp: 0xfff4f4, rind: 0xff2d8f, leaf: null },
-  { id: 'lemon', r: 0.095, s: [1.28, 0.92, 0.92], pulp: 0xfff04a, rind: 0xffe21a, leaf: { color: 0x58b83a, size: 0.35 } },
-  { id: 'strawberry', r: 0.1, s: [1, 1, 1.12], pulp: 0xff2a4a, rind: 0xff1e3c, leaf: { color: 0x2fbf3a, size: 1 }, berry: true },
-  { id: 'coconut', r: 0.11, s: [1, 1, 1], pulp: 0xf4fbff, rind: 0x5a3a1e, leaf: null },
-  { id: 'plum', r: 0.095, s: [1, 1, 1], pulp: 0xff2fb0, rind: 0x3b1f7a, leaf: { color: 0x4aa83a, size: 0.4 } },
-  { id: 'peach', r: 0.105, s: [1, 0.98, 1], pulp: 0xffae2e, rind: 0xff6a3a, leaf: { color: 0x4cbf44, size: 0.5 } },
-  { id: 'frost', r: 0.092, s: [1, 1, 1], pulp: 0xbff4ff, rind: 0x8fe8ff, leaf: { color: 0xc8f8ff, size: 0.55 }, special: 'frost' },
+  { id: 'watermelon', mass: 2.2, seed: 0x1a0d10, seeds: 10, crunch: 'thunk', r: 0.125, s: [1.12, 1, 1], pulp: 0xff2448, rind: 0x2f8a32, leaf: null },
+  { id: 'orange', mass: 1, seed: 0xfff1c0, seeds: 4, crunch: 'spray', r: 0.1, s: [1, 1, 1], pulp: 0xffa21a, rind: 0xff8a00, leaf: { color: 0x3fae3a, size: 0.45 } },
+  { id: 'kiwi', mass: 0.7, seed: 0x140c06, seeds: 8, crunch: 'squish', r: 0.092, s: [1.2, 0.95, 0.95], pulp: 0x8cff3a, rind: 0x8a5a2b, leaf: null },
+  { id: 'dragonfruit', mass: 1.2, seed: 0x111111, seeds: 10, crunch: 'squish', r: 0.108, s: [1.22, 0.96, 0.96], pulp: 0xfff4f4, rind: 0xff2d8f, leaf: null },
+  { id: 'lemon', mass: 0.8, seed: 0xfff7c8, seeds: 4, crunch: 'spray', r: 0.095, s: [1.28, 0.92, 0.92], pulp: 0xfff04a, rind: 0xffe21a, leaf: { color: 0x58b83a, size: 0.35 } },
+  { id: 'strawberry', mass: 0.5, seed: 0xffe14a, seeds: 6, crunch: 'squish', r: 0.1, s: [1, 1, 1.12], pulp: 0xff2a4a, rind: 0xff1e3c, leaf: { color: 0x2fbf3a, size: 1 }, berry: true },
+  { id: 'coconut', mass: 1.8, seed: 0xffffff, seeds: 6, crunch: 'crack', r: 0.11, s: [1, 1, 1], pulp: 0xf4fbff, rind: 0x5a3a1e, leaf: null },
+  { id: 'plum', mass: 0.7, seed: 0x8a2a5a, seeds: 1, crunch: 'squish', r: 0.095, s: [1, 1, 1], pulp: 0xff2fb0, rind: 0x3b1f7a, leaf: { color: 0x4aa83a, size: 0.4 } },
+  { id: 'peach', mass: 1, seed: 0x7a3a1a, seeds: 1, crunch: 'squish', r: 0.105, s: [1, 0.98, 1], pulp: 0xffae2e, rind: 0xff6a3a, leaf: { color: 0x4cbf44, size: 0.5 } },
+  { id: 'frost', mass: 0.6, seed: 0xe8fbff, seeds: 6, crunch: 'ice', r: 0.092, s: [1, 1, 1], pulp: 0xbff4ff, rind: 0x8fe8ff, leaf: { color: 0xc8f8ff, size: 0.55 }, special: 'frost' },
 ];
 export const FRUIT_INDEX = Object.fromEntries(FRUITS.map((f, i) => [f.id, i]));
 export const NORMAL_FRUITS = FRUITS.filter(f => !f.special).map(f => FRUIT_INDEX[f.id]);
@@ -184,8 +184,71 @@ function makeAtlas() {
   });
 }
 
+// ---------- surface maps: bumps, gloss, glow ----------
+// Heights (grey, 128 = flat) for each tile at half the atlas size: the rind
+// gets its dimples, fuzz, fibres or scales; the cut face its membranes and
+// seeds. Turned into a normal map below. Rind roughness is per fruit (waxy
+// citrus, fuzzy kiwi, dry coconut); the cut flesh is wet and glossy.
+const BUMP = {
+  watermelon(g, x, y, s) { for (let i = 0; i < 9; i++) { g.fillStyle = 'rgb(160,160,160)'; g.fillRect(x + (i + 0.5) * s / 9 - 4, y, 8, s); } dots(g, 120, x, y, s, s, 0.6, 1.6, 'rgb(110,110,110)', 21); },
+  orange(g, x, y, s) { dots(g, 700, x, y, s, s, 0.8, 1.8, 'rgb(70,70,70)', 22); },
+  kiwi(g, x, y, s) { for (let i = 0; i < 2600; i++) { const v = 90 + ((i * 7919) % 90); g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x + ((i * 97) % s), y + ((i * 53) % s), 1, 2); } },
+  dragonfruit(g, x, y, s) { for (let row = 0; row < 4; row++) for (let i = 0; i < 6; i++) { const px = x + (i + (row % 2) * 0.5) * s / 6, py = y + s - (row + 0.6) * s / 4.2; const gr = g.createRadialGradient(px, py, 1, px, py, 14); gr.addColorStop(0, 'rgb(230,230,230)'); gr.addColorStop(1, 'rgb(128,128,128)'); g.fillStyle = gr; g.beginPath(); g.ellipse(px, py, 9, 14, 0, 0, 7); g.fill(); } },
+  lemon(g, x, y, s) { dots(g, 600, x, y, s, s, 0.6, 1.4, 'rgb(85,85,85)', 23); },
+  strawberry(g, x, y, s) { for (let row = 0; row < 9; row++) for (let i = 0; i < 9; i++) { const px = x + (i + (row % 2) * 0.5) * s / 9, py = y + (row + 0.5) * s / 9; g.fillStyle = 'rgb(60,60,60)'; g.beginPath(); g.ellipse(px, py, 3, 4, 0, 0, 7); g.fill(); g.fillStyle = 'rgb(200,200,200)'; g.beginPath(); g.ellipse(px, py, 1.3, 2, 0, 0, 7); g.fill(); } },
+  coconut(g, x, y, s) { g.lineWidth = 1.2; for (let i = 0; i < 420; i++) { const v = 60 + ((i * 31) % 160); g.strokeStyle = `rgb(${v},${v},${v})`; const px = x + ((i * 89) % s), py = y + ((i * 37) % s); g.beginPath(); g.moveTo(px, py); g.lineTo(px + 9, py + (i % 3) - 1); g.stroke(); } },
+  plum(g, x, y, s) { dots(g, 40, x, y, s, s, 6, 14, 'rgba(140,140,140,.4)', 24); },
+  peach(g, x, y, s) { dots(g, 900, x, y, s, s, 0.4, 0.9, 'rgb(150,150,150)', 25); g.strokeStyle = 'rgb(90,90,90)'; g.lineWidth = 3; g.beginPath(); g.moveTo(x + s * 0.5, y); g.lineTo(x + s * 0.5, y + s); g.stroke(); },
+  frost(g, x, y, s) { for (let i = 0; i < 60; i++) { const v = 80 + ((i * 53) % 150); g.fillStyle = `rgb(${v},${v},${v})`; const px = x + ((i * 61) % s), py = y + ((i * 29) % s); g.beginPath(); g.moveTo(px, py - 7); g.lineTo(px + 6, py); g.lineTo(px, py + 7); g.lineTo(px - 6, py); g.fill(); } },
+};
+const ROUGH = { watermelon: 0.32, orange: 0.5, kiwi: 0.95, dragonfruit: 0.4, lemon: 0.45, strawberry: 0.3, coconut: 0.95, plum: 0.25, peach: 0.8, frost: 0.15 };
+function fleshBump(g, f, cx, cy, R) {
+  // the cut face: rind ring raised, membranes and seeds raised a little, wet flesh smooth
+  disc(g, cx, cy, R, 'rgb(170,170,170)'); disc(g, cx, cy, R * 0.9, 'rgb(128,128,128)');
+  if (f.id === 'orange' || f.id === 'lemon') { g.strokeStyle = 'rgb(175,175,175)'; g.lineWidth = 2; for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * R * 0.85, cy + Math.sin(a) * R * 0.85); g.stroke(); } }
+  dots(g, 160, cx - R * 0.8, cy - R * 0.8, R * 1.6, R * 1.6, 0.6, 1.5, 'rgba(150,150,150,.8)', 31);
+  if (f.seeds > 1) dots(g, f.seeds * 3, cx - R * 0.5, cy - R * 0.5, R, R, 1.5, 3, 'rgb(200,200,200)', 32);
+}
+function makeMaps(atlas) {
+  const W = TILE_W * COLS / 2, H = TILE_H * ROWS / 2, s = TILE_H / 2;
+  const heights = document.createElement('canvas'); heights.width = W; heights.height = H;
+  const g = heights.getContext('2d');
+  g.fillStyle = 'rgb(128,128,128)'; g.fillRect(0, 0, W, H);
+  const rough = canvasTex(W, H, (r) => { r.fillStyle = 'rgb(255,128,0)'; r.fillRect(0, 0, W, H); });
+  const rg = rough.image.getContext('2d');
+  FRUITS.forEach((f, i) => {
+    const x = (i % COLS) * TILE_W / 2, y = Math.floor(i / COLS) * TILE_H / 2;
+    g.save(); g.beginPath(); g.rect(x, y, s, s); g.clip(); BUMP[f.id](g, x, y, s); g.restore();
+    fleshBump(g, f, x + s * 1.5, y + s / 2, s * 0.47);
+    const rv = Math.round(ROUGH[f.id] * 255);
+    rg.fillStyle = `rgb(255,${rv},0)`; rg.fillRect(x, y, s, s);
+    rg.fillStyle = 'rgb(255,40,0)'; rg.fillRect(x + s, y, s, s);
+    rg.fillStyle = `rgb(255,${rv},0)`; rg.beginPath(); rg.arc(x + s * 1.5, y + s / 2, s * 0.47, 0, 7); rg.arc(x + s * 1.5, y + s / 2, s * 0.43, 0, 7, true); rg.fill();
+  });
+  // heights -> normals (Sobel), strength k
+  const src = g.getImageData(0, 0, W, H).data, k = 2.2;
+  const normal = canvasTex(W, H, () => {});
+  const ng = normal.image.getContext('2d'), out = ng.createImageData(W, H), o = out.data;
+  const h = (x, y) => src[((Math.min(H - 1, Math.max(0, y)) * W) + Math.min(W - 1, Math.max(0, x))) * 4] / 255;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const dx = (h(x + 1, y - 1) + 2 * h(x + 1, y) + h(x + 1, y + 1)) - (h(x - 1, y - 1) + 2 * h(x - 1, y) + h(x - 1, y + 1));
+    const dy = (h(x - 1, y + 1) + 2 * h(x, y + 1) + h(x + 1, y + 1)) - (h(x - 1, y - 1) + 2 * h(x, y - 1) + h(x + 1, y - 1));
+    let nx = -dx * k, ny = dy * k, nz = 1; const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
+    const j = (y * W + x) * 4; o[j] = (nx * 0.5 + 0.5) * 255; o[j + 1] = (ny * 0.5 + 0.5) * 255; o[j + 2] = (nz * 0.5 + 0.5) * 255; o[j + 3] = 255;
+  }
+  ng.putImageData(out, 0, 0);
+  // glow: the cut face glows, the rind only a little
+  const emissive = canvasTex(W, H, (e) => {
+    e.drawImage(atlas.image, 0, 0, W, H);
+    e.fillStyle = 'rgba(0,0,0,.72)';
+    FRUITS.forEach((f, i) => { const x = (i % COLS) * TILE_W / 2, y = Math.floor(i / COLS) * TILE_H / 2; e.fillRect(x, y, s, s); });
+  });
+  for (const t of [normal, rough]) { t.colorSpace = NoColorSpace; t.needsUpdate = true; }
+  return { normal, rough, emissive };
+}
+
 // ---------- the half geometry ----------
-const SEG_U = 28, SEG_V = 10;
+const SEG_U = 28, SEG_V = 10, BULGE = 0.07;
 // A unit half: dome (rind UVs in the tile's left half) + cap disc (flesh UVs, right half).
 function halfGeometry(berry) {
   const pos = [], nor = [], uv = [], idx = [];
@@ -202,14 +265,22 @@ function halfGeometry(berry) {
     const a = j * (SEG_U + 1) + i, b = a + SEG_U + 1;
     idx.push(a, b, a + 1, a + 1, b, b + 1); // outward-facing
   }
-  const c0 = pos.length / 3;
-  pos.push(0, 0, 0); nor.push(0, -1, 0); uv.push(0.75, 0.5);
-  for (let i = 0; i <= SEG_U; i++) {
-    const th = i / SEG_U * Math.PI * 2;
-    pos.push(Math.cos(th), 0, Math.sin(th)); nor.push(0, -1, 0);
-    uv.push(0.75 + Math.cos(th) * 0.235, 0.5 + Math.sin(th) * 0.47);
+  // the cut face: concentric rings; the rind lip stays flush at the edge and the
+  // flesh inside bulges out a little (juicy, solid, not a flat lid)
+  const c0 = pos.length / 3, RINGS = [1, 0.92, 0.8, 0.6, 0.35, 0.12];
+  pos.push(0, -BULGE, 0); nor.push(0, -1, 0); uv.push(0.75, 0.5);
+  for (const rho of RINGS) for (let i = 0; i <= SEG_U; i++) {
+    const th = i / SEG_U * Math.PI * 2, y = rho >= 0.92 ? 0 : -BULGE * (1 - (rho / 0.92) ** 2);
+    pos.push(Math.cos(th) * rho, y, Math.sin(th) * rho); nor.push(0, -1, 0);
+    uv.push(0.75 + Math.cos(th) * 0.235 * rho, 0.5 + Math.sin(th) * 0.47 * rho);
   }
-  for (let i = 0; i < SEG_U; i++) idx.push(c0, c0 + 1 + i, c0 + 2 + i); // faces -y
+  const ring = k => c0 + 1 + k * (SEG_U + 1);
+  for (let k = 0; k < RINGS.length - 1; k++) for (let i = 0; i < SEG_U; i++) {
+    const a = ring(k) + i, b = ring(k + 1) + i;
+    idx.push(a, a + 1, b, a + 1, b + 1, b); // faces -y
+  }
+  const last = ring(RINGS.length - 1);
+  for (let i = 0; i < SEG_U; i++) idx.push(c0, last + i, last + i + 1);
   if (berry) {
     // a strawberry: long along z, wide at the crown (z = -1), coming to a point (z = +1)
     for (let k = 0; k < pos.length; k += 3) {
@@ -222,7 +293,11 @@ function halfGeometry(berry) {
   geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
   geo.setAttribute('uv', new Float32BufferAttribute(uv, 2));
   geo.setAttribute('normal', new Float32BufferAttribute(nor, 3));
-  if (berry) geo.computeVertexNormals();
+  geo.computeVertexNormals();
+  if (!berry) { // the round dome keeps its exact sphere normals (no seam)
+    const n = geo.attributes.normal;
+    for (let i = 0; i < c0; i++) n.setXYZ(i, pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]);
+  }
   return geo;
 }
 // A leaf crown (5 sepals and a stem), pointing along +y from its base.
@@ -240,9 +315,9 @@ function leafGeometry() {
 // The fruit bowl's meshes. render(list) packs every visible half and leaf into
 // the instance buffers each frame.
 export function createFruitMeshes(parent, cap = 40) {
-  const atlas = makeAtlas();
+  const atlas = makeAtlas(), maps = makeMaps(atlas);
   const mkMat = () => {
-    const m = new MeshStandardMaterial({ map: atlas, emissiveMap: atlas, emissive: 0xffffff, emissiveIntensity: 0.32, roughness: 0.42, metalness: 0 });
+    const m = new MeshStandardMaterial({ map: atlas, emissiveMap: maps.emissive, emissive: 0xffffff, emissiveIntensity: 0.6, normalMap: maps.normal, roughnessMap: maps.rough, roughness: 1, metalness: 0 });
     m.onBeforeCompile = sh => {
       sh.vertexShader = sh.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec2 aTile;')
@@ -252,13 +327,19 @@ vMapUv = vMapUv * vec2(${(1 / COLS).toFixed(4)}, ${(1 / ROWS).toFixed(4)}) + aTi
 #endif
 #ifdef USE_EMISSIVEMAP
 vEmissiveMapUv = vEmissiveMapUv * vec2(${(1 / COLS).toFixed(4)}, ${(1 / ROWS).toFixed(4)}) + aTile;
+#endif
+#ifdef USE_NORMALMAP
+vNormalMapUv = vNormalMapUv * vec2(${(1 / COLS).toFixed(4)}, ${(1 / ROWS).toFixed(4)}) + aTile;
+#endif
+#ifdef USE_ROUGHNESSMAP
+vRoughnessMapUv = vRoughnessMapUv * vec2(${(1 / COLS).toFixed(4)}, ${(1 / ROWS).toFixed(4)}) + aTile;
 #endif`);
       // a soft rim light, so the fruit reads against any real room in passthrough
       sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 float pwRim = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
 totalEmissiveRadiance += (diffuseColor.rgb * 0.6 + 0.4) * pow(pwRim, 2.5) * 0.5;`);
     };
-    m.customProgramCacheKey = () => 'slice-fruit-atlas-rim';
+    m.customProgramCacheKey = () => 'slice-fruit-atlas-rim-maps';
     return m;
   };
   const mkMesh = (geo, mat) => {
@@ -330,7 +411,7 @@ totalEmissiveRadiance += (diffuseColor.rgb * 0.6 + 0.4) * pow(pwRim, 2.5) * 0.5;
     radius(type, s = 1) { const f = FRUITS[type]; return f.r * s * Math.max(...f.s); },
     dispose() {
       for (const m of [round, berry, leaves]) { m.removeFromParent(); m.dispose?.(); }
-      roundGeo.dispose(); berryGeo.dispose(); leafGeo.dispose(); mat.dispose(); leafMat.dispose(); atlas.dispose();
+      roundGeo.dispose(); berryGeo.dispose(); leafGeo.dispose(); mat.dispose(); leafMat.dispose(); atlas.dispose(); maps.normal.dispose(); maps.rough.dispose(); maps.emissive.dispose();
     },
   };
   return api;

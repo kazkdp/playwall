@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   G_FRUIT, PERSONAL, APEX_LOW, APEX_HIGH, CALM_T, SLICE_SPEED, launchFor, riseOf, stepFlight, segDist, apexFor, launchTo,
   planWave, comboBonus, readHigh, saveHigh, HIGH_KEY, cutNormal, gravityAt,
+  streakMult, STREAK_STEPS, gravityFor, kickFor, CRIT_CHANCE, CRIT_POINTS,
 } from '../src/games/slice/logic.js';
 
 const fly = (L, until) => {
@@ -99,4 +100,20 @@ test('combo bonus and high score storage', () => {
   assert.equal(saveHigh(store, 5), false);
   assert.equal(readHigh(store), 12);
   assert.equal(readHigh(null), 0);
+});
+
+test('streak multiplier climbs x2, x3, x4 and resets to x1', () => {
+  assert.equal(streakMult(0), 1);
+  assert.equal(streakMult(STREAK_STEPS[0] - 1), 1);
+  assert.equal(streakMult(STREAK_STEPS[0]), 2);
+  assert.equal(streakMult(STREAK_STEPS[1]), 3);
+  assert.equal(streakMult(STREAK_STEPS[2]), 4);
+  assert.equal(streakMult(500), 4);
+  assert.ok(CRIT_CHANCE > 0 && CRIT_CHANCE < 0.2 && CRIT_POINTS > 1);
+});
+
+test('heavy fruit fall a little faster and kick less than light ones', () => {
+  assert.ok(gravityFor(2.2) > gravityFor(1) && gravityFor(1) > gravityFor(0.5));
+  assert.ok(Math.abs(gravityFor(1) - G_FRUIT) < 1e-9);
+  assert.ok(kickFor(2.2) < kickFor(1) && kickFor(1) < kickFor(0.5));
 });
