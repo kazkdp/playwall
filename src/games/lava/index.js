@@ -4,7 +4,7 @@ import { Mesh, CylinderGeometry, OctahedronGeometry, MeshStandardMaterial } from
 import { toy, sky } from '../preview-kit.js';
 
 export default {
-  id: 'lava', title: 'Floor is Lava', color: 0xff5a14, order: 120,
+  id: 'lava', title: 'Floor is Lava', color: 0xff5a14, order: 125,
   icon(g, w, h) {
     // a glowing lava pool, two stones and an ice crystal
     const lg = g.createRadialGradient(w * 0.5, h * 0.66, 4, w * 0.5, h * 0.66, w * 0.42);

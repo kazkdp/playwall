@@ -502,3 +502,8 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Decisions: stencil bit 0x20 instead of the brief's 0x02 (0x02 is the wall's reactor value); stones 26-34 cm radius instead of 34-44 cm (too big for the fallback zone); the pit is a fissure in a zone in front of the wall, not the whole scanned floor; the rim outside the pit is safe ground; a raft falls back to a drifting stone when there is no open lava for a ferry.
 - Stone pillars use a small ShaderMaterial: MeshBasicMaterial with vertex colours rendered at full brightness on these instanced pillars in IWER (data checked correct; cause not found).
 - Checks: see NEXT.md (Floor is Lava). Not a headset test.
+## Beat Flow (2026-12-08, new game)
+- Kas's spec: a Synth Riders-style ribbon dance game for bare hands. Built in `src/games/beatflow/` only (no core files touched): `logic.js` (pure maths), `patterns.js` (8 phrases + song), `audio.js` (groove engine), `ribbons.js`, `rails.js`, `fx.js`, `stage.js`, `game.js`, `index.js`; tests in `tests/beatflow.test.js`.
+- Decisions (not yet confirmed by Kas): a song is ~2 minutes then a clap-to-replay ball (timers allowed; short rounds against arm fatigue); every phrase rests the arms and the middle of the song is a Chill Wave; a miss halves the streak instead of resetting it; touching a beam never costs anything; drums accept either hand (colour suggests which); words on the board are SCORE / STREAK / BEST as the spec asked.
+- Custom on purpose: riding a moving curve, swept slap tests and a beat clock are not SDK grab/poke interactions; Havok is off in this app. Sound uses three PositionalAudio on the SDK AudioListener (AudioSource only plays files).
+- Results: see docs/NEXT.md. Not a headset test.
