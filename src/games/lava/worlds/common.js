@@ -1,7 +1,7 @@
 // Floor is Lava worlds: shared pieces for the world plug-ins (GLSL chunks,
 // the pit-floor vertex shader, and small helpers for the wall window).
 // A world file only describes its own look; nothing here knows any world.
-import { ShaderMaterial, PlaneGeometry, Mesh, Color, DoubleSide, AdditiveBlending, MeshBasicMaterial } from '@iwsdk/core';
+import { ShaderMaterial, PlaneGeometry, Mesh, Color, DoubleSide, MeshBasicMaterial, CustomBlending, AddEquation, OneFactor, ZeroFactor } from '@iwsdk/core';
 
 export const NOISE = /* glsl */`
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -63,8 +63,21 @@ export function skyPlane({ PW, PH, z, fragment, uniforms, inWindow }) {
   return m;
 }
 export const flat = (color, inWindow, opts = {}) => inWindow(new MeshBasicMaterial({ color, side: DoubleSide, toneMapped: false, ...opts }));
-export const glowMat = (color, opacity, inWindow) => inWindow(new MeshBasicMaterial({ color, transparent: true, opacity, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false }));
+export const glowMat = (color, opacity, inWindow) => inWindow(addBlend(new MeshBasicMaterial({ color: new Color(color).multiplyScalar(opacity), side: DoubleSide, toneMapped: false })));
 export const col = hex => new Color(hex);
+
+// Additive light over passthrough. Three's AdditiveBlending also writes the
+// fragment's alpha into the framebuffer, and on Quest the framebuffer alpha
+// hides the real room: a faint glow drawn with alpha 1 shows as a dark blob
+// (Kas saw big black bubbles, 2026-12-08). This adds colour only and leaves
+// the alpha as it was, so dim parts stay see-through.
+export function addBlend(m) {
+  m.transparent = true; m.depthWrite = false;
+  m.blending = CustomBlending; m.blendEquation = AddEquation; m.blendEquationAlpha = AddEquation;
+  m.blendSrc = OneFactor; m.blendDst = OneFactor; m.blendSrcAlpha = ZeroFactor; m.blendDstAlpha = OneFactor;
+  m.premultipliedAlpha = false;
+  return m;
+}
 
 // free everything under a group
 export function disposeAll(group) {

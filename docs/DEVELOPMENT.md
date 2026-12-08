@@ -517,4 +517,9 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Spec said `baseEyeY`; there is none, so the Floater cap uses the live head height in wall space (head.y + 0.2 m max).
 - Sneak-out giggle uses the shared synth, not a PositionalAudio (the world Flumpkins have no voice bus); the house flicker shows where.
 - The Big One's two-hand lift is custom (same reason as the rest of the grab: SDK grab is one-hand pinch in a 7 cm sphere; IWSDK TwoHandsGrabbable starts from a one-hand pinch, follows the first hand and scales with the second, so it cannot demand both palms).
+## 2026-12-08 Floor is Lava: back to the base (lava only)
+- Kas's Quest test of the five-world version: no step possible without a burn, a fake blue overlay on the wall, black blobs, too much clutter. Asked to strip it to the base, use the wall's own glass for depth (as Flumpkin Catch's Soot World), connect the volcano's lava flow to the floor, and work on one world at a time.
+- Causes: footing used a point behind the head plus a 10 cm pad and gaps of 35-42 cm; glows used AdditiveBlending, which writes alpha and so hides passthrough on Quest; the pit crust's round Voronoi cells read as bubbles.
+- Changes (inside `src/games/lava/` + `tests/lava.test.js`): v1 footing values; `addBlend()` for every glow; `ACTIVE = [lava]`; wall.js without arch/badges/sockets; lava valley + river + distant volcano in worlds/lava.js; hearts and level slab on rock shelves in the valley; game.js without hazards, laser, Sanctuary, world shifts, halos and tethers.
+- Results: see NEXT.md (Floor is Lava). Not a headset test.
 

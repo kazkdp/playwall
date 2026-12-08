@@ -1,46 +1,40 @@
-// Floor is Lava (Kas, 2026-12-08; playtest polish + five worlds 12:13): the
-// real floor in front of the wall opens into a pit, stepping stones rise out
-// of it, and the wall becomes a window into one of five worlds (Volcano,
-// Deep Ocean, Outer Space, Neon Slime, Frozen Canyon; worlds/*.js). One loop,
-// no menus: the Core in the window spits the world's gems out; they float
-// beside the stones over the pit. Hop across, grab one with a bare hand (a
-// magnetic halo and tether lock on within 15 cm; CHING, a shockwave round the
-// wrist, it glows in your hand) and throw it back at the Core, carry it over
-// and push it in, or swat it with an open hand and it lobs into the Core.
-// Every gem fills a socket on the wall with the next note up the scale; fill
-// them all and the stones reshape for the next level.
-// Levels: a world lasts two levels: still stones, then cracking stones and
-// the world's hazard (bubbles, jellyfish, slime blobs and frost shards to
-// slap for points; in space, laser rings to duck under). From level 11
-// (turbo) stones crack faster, standing still too long heats your stone
-// ("hot feet") and hazards come quicker. After every second level the
-// Sanctuary Stone appears: a golden beam to the ceiling and a chord, the
-// other stones tremble and sink over 5 s; get onto it and a portal ring
-// sweeps up, the world shifts and you get a heart back. Miss it and you take
-// a gentle splash (one heart) and the world shifts anyway.
-// Three hearts on the wall: stepping into the pit costs one: a geyser in the
-// world's colours, a soft warm-red glow round the edge of your view (the
-// camera never moves), the world's fall-in sound, the heart on the wall
-// shatters, 2 s of safety, and a rescue stone rises under you only if you are
-// stranded. No hearts left: a Mega-Eruption of fireworks, the level reached
-// and the best level on the wall, and a giant Play Again gem.
+// Floor is Lava (Kas, 2026-12-08; rebuilt to the base after the 14:30 Quest
+// test: "take everything off and let's get the base right", one world only).
+// The real floor in front of the wall opens into a lava pit and stepping
+// stones rise out of it. The wall's glass is a window onto a lava valley: a
+// volcano far away, a lava river running down the valley towards you, under
+// the glass and on into the pit, so wall and floor read as one place. The
+// Volcano Core hangs in the river just behind the glass and spits gems out;
+// each one hovers over a stone. Hop across, grab it with a bare hand and
+// throw it back into the Core, carry it over and push it in, or swat it with
+// an open hand. All gems in = level clear, the stones reshape for the next.
+// From level 2 a stone you step off cracks and sinks, a little faster each
+// level (stones holding a waiting gem never crack).
+// Three magma hearts on a ledge in the valley: stepping into the pit costs one
+// (a geyser, a warm-red glow round the edge of your view, the heart cools to
+// rock, 2.5 s of safety, and a rescue stone only if you are stranded). No
+// hearts left: fireworks, the level reached and the best carved in the slab
+// in the valley, and a big Play Again gem to grab.
+// Footing is the v1 rule: the head straight down, 22 cm of forgiveness round
+// every stone and 0.18 s off a stone before a burn.
 //
-// Layout: the arch, window, core, hearts, sockets and badges are on the wall
-// (`group`, wall.js); the pit, stones, gems and effects are in the room
-// (`free`, an SDK transform entity copying the wall's pose, as in Throw! and
-// Fruit Slice). Wall coordinates: x across, y up (floor at floorY), z out of
-// the glass. The floor group `ground` sits at floorY.
-// SDK use: the head is the SDK XROrigin head (getWorldPosition and
-// getWorldQuaternion); hands are the play system's SDK hand/controller
-// readings; the room comes from the SDK's SceneUnderstandingSystem (XRPlane
-// floor/walls through space(), XRMesh furniture boxes read here). Custom on
-// purpose: grabbing and throwing copy Throw!'s bare-hand feel (curl or pinch
-// to hold, fast-window release velocity) because a gem must also be pushed
-// into the core while held or swatted, which the SDK grab doesn't report;
-// flight is simple kinematics with a magnetic pull (Havok is off in this app).
-// The stencil pit and window are plain three.js stencil state (chasm.js, wall.js).
-import { Group, Vector3, Quaternion, Matrix4, Box3, Color, Euler, SceneUnderstandingSystem, XRMesh } from '@iwsdk/core';
-import { WORLDS } from './worlds/index.js';
+// Layout: the window, core, hearts and level slab are on the wall (`group`,
+// wall.js); the pit, stones, gems and effects are in the room (`free`, an SDK
+// transform entity copying the wall's pose, as in Throw! and Fruit Slice).
+// Wall coordinates: x across, y up (floor at floorY), z out of the glass.
+// SDK use: the head is the SDK XROrigin head; hands are the play system's SDK
+// hand/controller readings; the room comes from the SDK's
+// SceneUnderstandingSystem (XRPlane floor/walls through space(), XRMesh
+// furniture boxes read here). Custom on purpose: grabbing and throwing copy
+// Throw!'s bare-hand feel (curl or pinch to hold, fast-window release
+// velocity) because a gem must also be pushed into the core while held or
+// swatted, which the SDK grab doesn't report; flight is simple kinematics
+// with a magnetic pull (Havok is off in this app). The stencil pit and window
+// are plain three.js stencil state (chasm.js, wall.js).
+// The other worlds (ocean, space, slime, ice) stay in worlds/ but are switched
+// off (worlds/index.js ACTIVE) until lava is right.
+import { Group, Vector3, Quaternion, Matrix4, Box3, Color, SceneUnderstandingSystem, XRMesh } from '@iwsdk/core';
+import { ACTIVE } from './worlds/index.js';
 import { createChasm } from './chasm.js';
 import { createStoneMeshes } from './stones.js';
 import { createWall } from './wall.js';
@@ -48,15 +42,13 @@ import { createCrystalMeshes, CRYSTAL_R, AGAIN } from './crystals.js';
 import { createFx } from './fx.js';
 import { createLavaAudio } from './audio.js';
 import {
-  LIVES, STONE_R, MIN_GAP, MAX_GAP, RESCUE_GAP, GEM_OFF, SAFE_PAD, REACH_PAD, SHIELD_T, HOT_FEET_T, SHIFT_T, BEST_LVL_KEY, LAST_WORLD_KEY,
-  lavaZone, fissureOutline, planLayout, reachable, rimStone, walkTo, gemSpot, fits, edgeDist, insideNear, footPoint,
-  createBody, stepBody, footing, stepBurn, stepThrow, swatVelocity, crystalPoints, planLevel, worldOrder, readNum, saveMax, readHigh, saveHigh, clamp,
+  LIVES, STONE_R, MAX_GAP, RESCUE_GAP, SHIELD_T, BEST_LVL_KEY,
+  lavaZone, fissureOutline, planLayout, reachable, rimStone, walkTo, edgeDist, insideNear,
+  createBody, stepBody, footing, stepBurn, stepThrow, swatVelocity, crystalPoints, planLevel, readNum, saveMax, readHigh, saveHigh,
 } from './logic.js';
 
-const MAX_STONES = 30, MAX_GEMS = 9, MAX_HAZARDS = 6;
+const MAX_STONES = 30, MAX_GEMS = 8;
 const GRAB_R = 0.16;                  // oversized, forgiving grab reach
-const LOCK_R = 0.15;                  // the magnetic halo and tether lock on
-const REACH_NEAR = 0.25;              // a hand this near a gem: lean a little further
 const HOLD_ON = 0.5, HOLD_OFF = 0.34; // curl/pinch to hold, open to let go
 const OPEN_GRACE = 0.065, LOST_GRACE = 0.2;
 const MIN_THROW = 0.8, THROW_BOOST = 1.15, MAX_SPEED = 9;
@@ -64,7 +56,7 @@ const SWAT_SPEED = 1.4, SWAT_R = 0.14;
 const ARC_T = 1.3, CRACK_LEAVE = 0.8;
 const AGAIN_SIZE = 2.3;
 const SIDES = ['left', 'right'];
-const FWD = new Vector3(0, 0, -1);
+const LAVA = [0xff5a14, 0xffb020, 0xffffff];
 
 const storage = () => { try { return window.localStorage; } catch { return null; } };
 
@@ -117,22 +109,16 @@ export default {
       if (freeEntity) { free.position.copy(wallPos); free.quaternion.copy(wallQ); }
       ground.position.y = floorY;
     }
-    // the head: position and orientation in wall coordinates
-    const eye = new Vector3(0, floorY + 1.4, 1.4), headQ = new Quaternion(), fwd = new Vector3(0, 0, -1);
-    const foot = { x: 0, z: 1.4 };
-    const _he = new Euler();
+    // the head in wall coordinates; the feet are straight below it (v1 rule)
+    const eye = new Vector3(0, floorY + 1.4, 1.4), headQ = new Quaternion();
     let eyeFake = null;
     function readEye() {
-      if (eyeFake) {
-        eye.set(eyeFake.x, floorY + eyeFake.h, eyeFake.z);
-        headQ.setFromEuler(_he.set(-(eyeFake.pitch ?? 0) * Math.PI / 180, 0, 0));
-      } else if (head) {
+      if (eyeFake) { eye.set(eyeFake.x, floorY + eyeFake.h, eyeFake.z); headQ.identity(); }
+      else if (head) {
         head.getWorldPosition(eye).applyMatrix4(toWall);
         head.getWorldQuaternion(headQ); headQ.premultiply(wallQi);
         if (!Number.isFinite(eye.y)) eye.set(0, floorY + 1.4, 1.4);
       } else { eye.set(0, floorY + 1.4, 1.4); headQ.identity(); }
-      fwd.copy(FWD).applyQuaternion(headQ);
-      footPoint(eye, fwd, foot);
     }
     readEye();
 
@@ -141,105 +127,94 @@ export default {
     const zone = lavaZone(sp);
     const poly = fissureOutline(zone, 72, (Math.random() * 1e6) | 0);
     const furniture = readFurniture(world, toWall, floorY);
-    let cx = 0, cz = 0; for (const p of poly) { cx += p.x; cz += p.z; } cx /= poly.length; cz /= poly.length;
+    let cx = 0; for (const p of poly) cx += p.x; cx /= poly.length;
 
-    // ---- build (every world at once; a shift only flips switches) ----
-    const chasm = createChasm({ parent: ground, poly, furniture, worlds: WORLDS });
+    // ---- build ----
+    const chasm = createChasm({ parent: ground, poly, furniture, worlds: ACTIVE });
     const stoneMeshes = createStoneMeshes(ground, MAX_STONES);
-    const wall = createWall({ group, PW, PH, worlds: WORLDS });
-    const gemMeshes = createCrystalMeshes(free, MAX_GEMS, WORLDS);
-    const fx = createFx(free, WORLDS);
-    const audio = createLavaAudio(WORLDS);
+    stoneMeshes.setWorld(ACTIVE[0]);
+    // the valley's river lines up with the pit, so the lava runs from the
+    // volcano, under the glass and into the floor
+    const wall = createWall({ group, PW, PH, worlds: ACTIVE, floorY, riverX0: cx });
+    const gemMeshes = createCrystalMeshes(free, MAX_GEMS);
+    const fx = createFx(free);
+    const audio = createLavaAudio(ACTIVE);
+    const gemCol = new Color(ACTIVE[0].palette.crystalColor);
 
     // ---- pools ----
     const v3 = () => new Vector3();
     const stones = [];
     for (let i = 0; i < MAX_STONES; i++) stones.push({
       on: false, solid: false, x: 0, z: 0, r: STONE_R, y: -0.8, state: 'off', t: 0, delay: 0, role: 'path',
-      visited: false, leftT: 0, rescue: 0, spin: 0, tremble: 0, crackK: 0, crackT: 4, tickT: 0, under: false, sanctuary: false, still: 0, hot: 0, anchor: false,
+      visited: false, leftT: 0, rescue: 0, spin: 0, tremble: 0, crackK: 0, crackT: 4, tickT: 0, under: false, anchor: false,
     });
     const gems = [];
     for (let i = 0; i < MAX_GEMS; i++) gems.push({
-      on: false, kind: 'gem', state: 'off', stone: null, spot: { x: 0, z: 0 }, h: 1, pos: v3(), vel: v3(), from: v3(), to: v3(), t: 0, delay: 0,
-      spin: Math.random() * 6, hand: null, openT: 0, lostT: 0, throwZ: 0, size: 1, lock: 0, locked: false,
+      on: false, kind: 'gem', state: 'off', stone: null, h: 1, pos: v3(), vel: v3(), from: v3(), to: v3(), t: 0, delay: 0,
+      spin: Math.random() * 6, hand: null, openT: 0, lostT: 0, throwZ: 0, size: 1, how: 'throw',
       samp: new Float32Array(16 * 4), sn: 0,
     });
-    const hazards = [];
-    for (let i = 0; i < MAX_HAZARDS; i++) hazards.push({ on: false, x: 0, y: 0, z: 0, r: 0.12, t: 0, top: 1, seed: Math.random() * 6, spin: 0, state: 'rise' });
-    const laser = { on: false, state: 'charge', t: 0, r: 0, y: 0, hit: false };
     const H = {};
     for (const side of SIDES) H[side] = { side, seen: false, grab: v3(), tip: v3(), metric: 0, holding: null, buzz: null, speed: 0 };
 
     const body = createBody();
     const burnSt = { off: 0, shield: 0 };
     const state = {
-      phase: 'intro', level: 0, world: 0, worldName: '', score: 0, high: readHigh(storage()), bestLvl: readNum(storage(), BEST_LVL_KEY),
+      phase: 'intro', level: 0, score: 0, high: readHigh(storage()), bestLvl: readNum(storage(), BEST_LVL_KEY),
       lives: LIVES, newBest: false, streak: 0, total: 0, filled: 0,
-      introT: 0, clearT: 0, next: 'level', shiftT: 0, overT: 0, hazardT: 5, under: -1, burns: 0, delivered: 0, slams: 0, throws: 0, swats: 0,
-      pops: 0, ducks: 0, leaps: 0, shifts: 0, heatT: 0, againOut: false,
+      introT: 0, clearT: 0, overT: 0, under: -1, burns: 0, delivered: 0, slams: 0, throws: 0, swats: 0, leaps: 0, heatT: 0, againOut: false,
     };
-    let time = 0, disposed = false, lastJumps = 0, wasOff = false, prevUnder = -1, reachNear = false;
-    let order = [0, 1, 2, 3, 4], wi = 0, sanctuary = null, plan = planLevel(1);
-    const gemCol = new Color(), geyserCols = [0, 0, 0xffffff], accent = new Color();
+    let time = 0, disposed = false, lastJumps = 0, wasOff = false, plan = planLevel(1);
     const _a = v3(), _b = v3(), _p = v3(), _core = { x: 0, y: 0, z: 0, r: 0.2 };
-
-    // ---- worlds ----
-    function setWorld(id) {
-      state.world = id; state.worldName = WORLDS[id].name;
-      const w = WORLDS[id], pal = w.palette;
-      chasm.setWorld(id); stoneMeshes.setWorld(w); gemMeshes.setWorld(id); fx.setWorld(id); wall.setWorld(id); audio.setWorld(id);
-      gemCol.set(pal.crystalColor); accent.set(pal.accentColor);
-      geyserCols[0] = pal.pitUnderlight; geyserCols[1] = pal.accentColor;
-      for (const h of hazards) h.on = false;
-      laser.on = false;
-    }
-    function startRun() {
-      const last = readNum(storage(), LAST_WORLD_KEY) - 1;
-      order = worldOrder(WORLDS.length, last);
-      try { storage()?.setItem(LAST_WORLD_KEY, String(order[0] + 1)); } catch { /* private mode */ }
-      wi = 0; setWorld(order[0]);
-    }
 
     // ---- stones ----
     function allocStone() { for (const s of stones) if (!s.on && s.state === 'off') return s; return null; }
     function riseStone(x, z, r, role, delay = 0, fast = false) {
       const s = allocStone(); if (!s) return null;
-      Object.assign(s, { on: true, solid: false, x, z, r, y: -0.8, state: 'rise', t: fast ? 0.5 : 0, delay, role, visited: false, leftT: 0, rescue: role === 'rescue' ? 1 : 0, spin: Math.random() * 0.8, tremble: 0, crackK: 0, tickT: 0, sanctuary: false, still: 0, hot: 0 });
+      Object.assign(s, { on: true, solid: false, x, z, r, y: -0.8, state: 'rise', t: fast ? 0.5 : 0, delay, role, visited: false, leftT: 0, rescue: role === 'rescue' ? 1 : 0, spin: Math.random() * 0.8, tremble: 0, crackK: 0, tickT: 0 });
       return s;
     }
     function sinkStone(s, quiet = false) {
       if (s.state === 'sink' || s.state === 'off') return;
-      s.state = 'sink'; s.t = 0; s.on = false; s.solid = false; s.sanctuary = false;
+      s.state = 'sink'; s.t = 0; s.on = false; s.solid = false;
       if (!quiet) audio.sink();
     }
     function crackStone(s, T) { if (s.state !== 'solid') return; s.state = 'crack'; s.t = 0; s.crackT = T; s.tickT = 0; audio.crack(); }
     const live = () => stones.filter(s => s.on);
 
-    // ---- gems ----
-    function hoverH() { return clamp((body.base ?? 1.4) - 0.25, 0.6, 1.6); }
-    function launchGem(stone, spot, delay) {
+    // ---- gems: each hovers over its own stone, at a comfy reach (v1) ----
+    function hoverHeight() {
+      const eh = body.base ?? 1.4, lo = Math.min(0.85, eh - 0.45), hi = Math.max(lo + 0.02, eh - 0.25);
+      return lo + Math.random() * (hi - lo);
+    }
+    function launchGem(stone, delay) {
       const c = gems.find(k => !k.on); if (!c) return null;
-      Object.assign(c, { on: true, kind: 'gem', state: 'arc', stone, h: hoverH(), t: 0, delay, hand: null, openT: 0, lostT: 0, size: 1, sn: 0, lock: 0, locked: false });
-      c.spot.x = spot.x; c.spot.z = spot.z;
+      Object.assign(c, { on: true, kind: 'gem', state: 'arc', stone, h: hoverHeight(), t: 0, delay, hand: null, openT: 0, lostT: 0, size: 1, sn: 0 });
       c.from.copy(wall.corePos); c.from.z += wall.R * 0.9; c.pos.copy(c.from);
       return c;
     }
-    function hoverPoint(c, out) { return out.set(c.spot.x, floorY + c.h + Math.sin(time * 1.8 + c.spin) * 0.025, c.spot.z); }
-    // which stone a gem's spot is reached from
-    function anchorFor(c) {
-      let best = null, bd = GEM_OFF + 0.12;
-      for (const s of stones) if (s.on && s.solid !== false) { const d = Math.hypot(s.x - c.spot.x, s.z - c.spot.z); if (d < bd) { bd = d; best = s; } }
+    function hoverPoint(c, out) { return out.set(c.stone.x, floorY + c.h + Math.sin(time * 1.8 + c.spin) * 0.025, c.stone.z); }
+    // the nearest solid stone that holds no other waiting gem
+    function freeStoneNear(x, z) {
+      let best = null, bd = Infinity;
+      for (const s of stones) {
+        if (!s.on || !s.solid || s.state !== 'solid') continue;
+        if (gems.some(c => c.on && c.stone === s && waiting(c))) continue;
+        const d = Math.hypot(s.x - x, s.z - z); if (d < bd) { bd = d; best = s; }
+      }
       return best;
     }
-    // a dropped, missed or fizzled gem: out of the core again to its spot
+    // a dropped, missed or fizzled gem: out of the core again to a stone
     function returnGem(c, delay = 0.5) {
-      c.state = 'arc'; c.t = 0; c.delay = delay; c.hand = null; c.lock = 0; c.locked = false;
+      const near = c.stone ?? c.pos;
+      c.state = 'arc'; c.t = 0; c.delay = delay; c.hand = null;
       c.from.copy(wall.corePos); c.from.z += wall.R * 0.9; c.pos.copy(c.from);
-      if (!c.stone?.on) c.stone = anchorFor(c);
+      if (!c.stone?.on || c.stone.state === 'sink') c.stone = freeStoneNear(near.x, near.z);
+      if (!c.stone) { c.on = false; c.state = 'off'; }
     }
     function waiting(c) { return c.on && c.kind === 'gem' && (c.state === 'arc' || c.state === 'hover'); }
 
-    // keep every waiting gem, and the way back to the rim, in reach of the player
+    // keep every gem's stone, and the way back to the rim, in reach of the player
     function repair() {
       const L = live(); if (!L.length) return;
       const from = state.under >= 0 ? L.indexOf(stones[state.under]) : -1;
@@ -255,134 +230,77 @@ export default {
         walkTo(L, best, tx, tz, { poly, furniture, close });
         for (const j of reachable(L, best)) reachSet.add(j);
       };
-      for (const c of gems) if (waiting(c)) fix(c.spot.x, c.spot.z, GEM_OFF + 0.08);
+      for (const c of gems) if (waiting(c) && c.stone?.on) fix(c.stone.x, c.stone.z, 0.05);
       // a way back towards the wall
       if (![...reachSet].some(i => rimStone(L[i], poly) && L[i].z < zone.z0 + 0.9)) {
-        const p = insideNear(foot.x, zone.z0 + 0.25, poly, STONE_R);
+        const p = insideNear(eye.x, zone.z0 + 0.25, poly, STONE_R);
         fix(p.x, p.z, 0.2);
       }
       for (let i = before; i < L.length; i++) riseStone(L[i].x, L[i].z, L[i].r, 'path', 0.1 + (i - before) * 0.2);
       if (L.length > before) audio.grind(1);
-      for (const c of gems) if (waiting(c) && !c.stone?.on) c.stone = anchorFor(c);
     }
 
     // ---- levels ----
-    function startLevel(n, keepStone = null) {
+    function startLevel(n) {
       state.level = n; state.streak = 0; state.filled = 0; state.phase = 'play';
       plan = planLevel(n);
-      state.total = plan.gems; wall.sockets(state.total, 0);
-      state.hazardT = plan.hazardGap * 0.6;
       burnSt.shield = Math.max(burnSt.shield, n === 1 ? 2.0 : 1.2); // a moment to find your feet
-      const cur = keepStone ?? (state.under >= 0 && stones[state.under].on ? stones[state.under] : null);
+      const cur = state.under >= 0 && stones[state.under].on ? stones[state.under] : null;
       const keep = cur ? { x: cur.x, z: cur.z, r: cur.r } : null;
-      const L = planLayout({ poly, zone, furniture, start: { x: foot.x, z: foot.z }, keep, seed: (Math.random() * 1e9) | 0, want: 9 });
+      const L = planLayout({ poly, zone, furniture, start: { x: eye.x, z: eye.z }, keep, seed: (Math.random() * 1e9) | 0, want: 9 });
       for (const s of stones) if (s.on && s !== cur) sinkStone(s, true);
       if (stones.some(s => s.state === 'sink')) audio.sink();
       const map = L.stones.map((q, i) => {
-        if (i === 0 && cur) { cur.role = 'start'; cur.sanctuary = false; return cur; }
-        return riseStone(q.x, q.z, q.r, q.role, 0.15 + Math.hypot(q.x - foot.x, q.z - foot.z) * 0.35);
+        if (i === 0 && cur) { cur.role = 'start'; return cur; }
+        return riseStone(q.x, q.z, q.r, q.role, 0.15 + Math.hypot(q.x - eye.x, q.z - eye.z) * 0.35);
       });
       audio.grind(1.4);
-      // the gems: spread round the stones, farthest first, beside each stone over the pit
-      const idx = L.stones.map((q, i) => i).sort((a, b) => Math.hypot(L.stones[b].x - foot.x, L.stones[b].z - foot.z) - Math.hypot(L.stones[a].x - foot.x, L.stones[a].z - foot.z));
-      const hosts = idx.length > 1 ? idx.filter(i => i !== 0).concat([0]) : idx;
-      const taken = [];
-      for (let g = 0; g < plan.gems; g++) {
-        let spot = null, host = -1;
-        for (let k = 0; k < hosts.length && !spot; k++) {
-          host = hosts[(g + k) % hosts.length];
-          spot = gemSpot(L.stones[host], L.stones, poly, furniture, taken);
-        }
-        if (!spot) { host = hosts[g % hosts.length]; const q = L.stones[host]; spot = { x: q.x + (g % 2 ? 0.2 : -0.2), z: q.z - 0.3 }; }
-        taken.push(spot);
-        if (map[host]) launchGem(map[host], spot, 1.4 + g * 0.35);
-      }
+      // one gem per stone, never the start stone, farthest first
+      const hosts = map.map((s, i) => i).filter(i => i > 0 && map[i])
+        .sort((a, b) => Math.hypot(L.stones[b].x - eye.x, L.stones[b].z - eye.z) - Math.hypot(L.stones[a].x - eye.x, L.stones[a].z - eye.z));
+      const n2 = Math.min(plan.gems, hosts.length) || 1;
+      state.total = 0;
+      for (let g = 0; g < n2; g++) if (launchGem(map[hosts[g] ?? 0], 1.4 + g * 0.35)) state.total++;
+      wall.slab(n, Math.max(state.bestLvl, n), false);
     }
     function levelCleared() {
       state.score += 10 * state.level;
       audio.levelClear();
       const cp = wall.corePos;
-      for (let i = 0; i < 4; i++) fx.firework(cp.x + (Math.random() - 0.5) * 1.2, cp.y + 0.4 + Math.random() * 0.5, 0.6 + Math.random() * 0.8, [gemCol.getHex(), 0xffd24a, accent.getHex(), 0xffffff][i]);
-      state.phase = 'clear'; state.clearT = 0; state.next = plan.shiftAfter ? 'shift' : 'level';
-      for (const h of hazards) h.on = false;
-      laser.on = false;
-    }
-
-    // ---- the Sanctuary Stone ----
-    function startShift() {
-      state.phase = 'shift'; state.shiftT = 0;
-      const L = live();
-      let s = null;
-      const c = insideNear(cx, cz, poly, STONE_R * 0.8);
-      const cand = { x: c.x, z: c.z, r: STONE_R };
-      if (fits(cand, L, poly, furniture)) s = riseStone(cand.x, cand.z, STONE_R, 'sanctuary', 0, true);
-      if (!s) {
-        let bd = Infinity;
-        for (const q of stones) {
-          if (!q.on || !q.solid) continue;
-          const d = Math.hypot(q.x - cx, q.z - cz) + (q.under ? 5 : 0);
-          if (d < bd) { bd = d; s = q; }
-        }
-      }
-      if (!s) { doShift(false); return; }
-      s.sanctuary = true; s.role = 'sanctuary'; sanctuary = s;
-      // make sure it can be reached
-      const L2 = live(), from = state.under >= 0 ? L2.indexOf(stones[state.under]) : -1, k = L2.indexOf(s);
-      if (from >= 0 && k >= 0 && !reachable(L2, from).has(k)) {
-        const before = L2.length;
-        walkTo(L2, from, s.x, s.z, { poly, furniture, close: 0.2 });
-        for (let i = before; i < L2.length; i++) riseStone(L2[i].x, L2[i].z, L2[i].r, 'path', 0.1 + (i - before) * 0.2, true);
-      }
-      audio.beacon();
-    }
-    function doShift(landed) {
-      const s = sanctuary; sanctuary = null;
-      if (s) s.sanctuary = false;
-      state.shifts++;
-      wi++; setWorld(order[wi % order.length]);
-      audio.shift();
-      const px = s ? s.x : foot.x, pz = s ? s.z : foot.z;
-      fx.shock(px, floorY + 0.03, pz, accent.getHex(), 0.35, 1.5, 1.7, true, 1.5);
-      fx.shock(px, floorY + 0.03, pz, 0xffd24a, 0.3, 1.1, 1.4, true, 1.9);
-      fx.burst(px, floorY + 0.1, pz, 40, [accent.getHex(), 0xffffff, gemCol.getHex()], 1.2, 0.012, 1.0, 1.2, 1);
-      if (landed && state.lives < LIVES) {
-        state.lives++; wall.setLives(state.lives); audio.heal();
-        wall.heartPos(state.lives - 1, _b); fx.burst(_b.x, _b.y, _b.z + 0.03, 24, [0xff2f55, 0xffd0d8, 0xffffff], 0.5, 0.014, 0.8, 0.3, -0.5);
-      }
-      startLevel(state.level + 1, s && s.on ? s : null);
-      if (!landed) { burnSt.shield = 0; burn(true); }
+      for (let i = 0; i < 4; i++) fx.firework(cp.x + (Math.random() - 0.5) * 1.2, cp.y + 0.4 + Math.random() * 0.5, 0.6 + Math.random() * 0.8, [gemCol.getHex(), 0xffd24a, 0xff7a1a, 0xffffff][i]);
+      state.phase = 'clear'; state.clearT = 0;
     }
 
     // ---- the player's feet ----
     function stranded() {
-      if (edgeDist(foot.x, foot.z, poly) < MAX_GAP + 0.1) return false;
-      for (const s of stones) if (s.on && s.solid && Math.hypot(s.x - foot.x, s.z - foot.z) - s.r <= MAX_GAP + 0.15) return false;
+      if (edgeDist(eye.x, eye.z, poly) < MAX_GAP + 0.1) return false;
+      for (const s of stones) if (s.on && s.solid && Math.hypot(s.x - eye.x, s.z - eye.z) - s.r <= MAX_GAP + 0.15) return false;
       return true;
     }
-    function burn(gentle = false) {
+    function burn() {
       if (state.phase === 'over') return;
       state.burns++; state.streak = 0;
       burnSt.shield = SHIELD_T; burnSt.off = 0;
-      _a.set(foot.x, floorY, foot.z);
-      fx.geyser(_a.x, _a.y, _a.z, gentle ? 40 : 90, geyserCols);
+      _a.set(eye.x, floorY, eye.z);
+      fx.geyser(_a.x, _a.y, _a.z, 90, LAVA);
       fx.burst(_a.x, _a.y + 0.05, _a.z, 20, [0xffffff, 0xd0d0d0], 0.8, 0.02, 0.9, 1.2, 0.5); // steam
-      fx.shock(_a.x, _a.y + 0.01, _a.z, geyserCols[0], 0.1, 0.6, 0.6);
+      fx.shock(_a.x, _a.y + 0.01, _a.z, LAVA[0], 0.1, 0.6, 0.6);
       fx.hurt(); audio.burn();
       for (const side of SIDES) H[side].buzz?.(1, 180);
       state.lives = Math.max(0, state.lives - 1);
       wall.setLives(state.lives);
       wall.heartPos(state.lives, _b); audio.shatter();
-      fx.burst(_b.x, _b.y, _b.z + 0.03, 26, [0xff2f55, 0xff7a8a, 0xffd0d8], 0.5, 0.016, 1.3, 0.1, 3.5); // shards falling
+      fx.burst(_b.x, _b.y, _b.z + 0.03, 22, [0xff5a14, 0xffb020, 0x3a2a26], 0.4, 0.014, 1.0, 0.1, 3.5);
       if (state.lives === 0) { gameOver(); return; }
       // a rescue stone rises under their feet, but only if they are stranded
-      if (footing(foot.x, foot.z, stones, poly) === -1 && stranded()) {
+      if (footing(eye.x, eye.z, stones, poly) === -1 && stranded()) {
         let bestP = null, bestR = 0;
         for (let k = 0; k < 9; k++) {
           const a = k * Math.PI / 4, d = k ? 0.12 : 0;
-          const p = insideNear(foot.x + Math.cos(a) * d, foot.z + Math.sin(a) * d, poly, 0.15);
+          const p = insideNear(eye.x + Math.cos(a) * d, eye.z + Math.sin(a) * d, poly, 0.15);
           let r = STONE_R;
           for (const s of stones) if (s.on) r = Math.min(r, Math.hypot(s.x - p.x, s.z - p.z) - s.r - RESCUE_GAP);
-          if (r >= 0.2 && Math.hypot(p.x - foot.x, p.z - foot.z) < r + 0.1 && r > bestR) { bestR = r; bestP = p; }
+          if (r >= 0.2 && Math.hypot(p.x - eye.x, p.z - eye.z) < r + 0.1 && r > bestR) { bestR = r; bestP = p; }
         }
         if (bestP) { riseStone(bestP.x, bestP.z, bestR, 'rescue', 0, true); audio.grind(0.6); }
       }
@@ -394,15 +312,13 @@ export default {
       const p = c.pos, kind = c.kind;
       c.on = false; c.state = 'off'; c.stone = null;
       wall.blast(); chasm.setHeat(0.55); state.heatT = 1.0;
-      fx.burst(p.x, p.y, p.z, 50, [gemCol.getHex(), 0xffffff, accent.getHex()], 1.6, 0.016, 1.0, 0.2, 1.5);
+      fx.burst(p.x, p.y, p.z, 50, [gemCol.getHex(), 0xffffff, 0xff9a3a], 1.6, 0.016, 1.0, 0.2, 1.5);
       if (kind === 'again') { restart(); return; }
       state.streak++; state.delivered++; state.filled++;
       if (how === 'slam') state.slams++; else if (how === 'swat') state.swats++; else state.throws++;
       const longShot = how === 'throw' && c.throwZ > 1.2;
       state.score += crystalPoints(state.streak, longShot);
       audio.hit(state.filled - 1, state.streak);
-      wall.sockets(state.total, state.filled);
-      wall.socketPos(state.filled - 1, _b); fx.burst(_b.x, _b.y, _b.z + 0.02, 14, [gemCol.getHex(), 0xffffff], 0.4, 0.01, 0.6, 0.2, 0.5);
       if (state.phase === 'play' && state.filled >= state.total && !gems.some(waiting)) levelCleared();
     }
 
@@ -413,51 +329,24 @@ export default {
       state.bestLvl = Math.max(state.bestLvl, state.level);
       if (saveHigh(storage(), state.score)) state.high = state.score;
       audio.finale(state.newBest);
-      wall.rumble(1); wall.over({ lvl: state.level, best: state.bestLvl, newBest: state.newBest });
+      wall.rumble(1); wall.slab(state.level, state.bestLvl, true);
       for (const c of gems) if (c.on) { fx.burst(c.pos.x, c.pos.y, c.pos.z, 14, [gemCol.getHex(), 0xffffff], 0.6, 0.012, 0.6, 0.2, 1); if (c.hand) H[c.hand].holding = null; c.on = false; c.state = 'off'; }
-      for (const h of hazards) h.on = false;
-      laser.on = false;
-      if (sanctuary) { sanctuary.sanctuary = false; sanctuary = null; }
     }
     function restart() {
       state.score = 0; state.lives = LIVES; state.newBest = false; state.streak = 0; state.againOut = false;
       burnSt.off = 0; burnSt.shield = 2.0;
-      wall.setLives(LIVES); wall.over(null); audio.restart();
-      startRun();
-      fx.shock(foot.x, floorY + 0.03, foot.z, accent.getHex(), 0.3, 1.4, 1.5, true, 1.5);
+      wall.setLives(LIVES); audio.restart();
+      fx.shock(eye.x, floorY + 0.03, eye.z, 0xff7a1a, 0.3, 1.4, 1.5);
       startLevel(1);
     }
     function spawnAgain() {
       const c = gems.find(k => !k.on); if (!c) return;
       _a.set(-eye.x * 0.2, 0, -1).normalize();
       const x = eye.x + _a.x * 0.45, z = Math.max(0.3, eye.z - 0.45), y = Math.max(floorY + 0.7, eye.y - 0.3);
-      Object.assign(c, { on: true, kind: 'again', state: 'again', stone: null, t: 0, delay: 0, hand: null, size: AGAIN_SIZE, lock: 0 });
+      Object.assign(c, { on: true, kind: 'again', state: 'again', stone: null, t: 0, delay: 0, hand: null, size: AGAIN_SIZE });
       c.to.set(x, y, z); c.pos.set(x, y - 0.6, z);
       state.againOut = true;
       audio.heal();
-    }
-
-    // ---- hazards ----
-    function spawnHazard() {
-      const hc = WORLDS[state.world].hazardConfig;
-      if (hc.kind === 'ring') {
-        if (laser.on) return;
-        Object.assign(laser, { on: true, state: 'charge', t: 0, r: wall.R * 1.2, y: floorY + (body.base ?? 1.4) - 0.05, hit: false });
-        audio.charge();
-        return;
-      }
-      const b = hazards.find(k => !k.on); if (!b) return;
-      for (let k = 0; k < 10; k++) {
-        const a = Math.random() * Math.PI * 2, d = 0.45 + Math.random() * 0.35;
-        const x = eye.x + Math.cos(a) * d, z = eye.z + Math.sin(a) * d;
-        if (edgeDist(x, z, poly) < 0.15) continue;
-        let clash = false;
-        for (const s of stones) if (s.on && Math.hypot(s.x - x, s.z - z) < s.r + 0.05) { clash = true; break; }
-        if (clash) continue;
-        Object.assign(b, { on: true, x, z, y: floorY - 0.1, r: 0.04, t: 0, state: 'rise', spin: Math.random() * 6, top: floorY + clamp((body.base ?? 1.4) - 0.45, 0.6, 1.4) });
-        audio.grind(0.3);
-        return;
-      }
     }
 
     // ---- hands ----
@@ -506,16 +395,14 @@ export default {
     }
     function handDist(R, p) { return Math.min(R.grab.distanceTo(p), R.tip.distanceTo(p)); }
     function grabCheck() {
-      reachNear = false;
       for (const side of SIDES) {
         const R = H[side];
         if (!R.seen || R.holding) continue;
         let best = null, bd = Infinity;
         for (const c of gems) {
-          if (!c.on || c.hand || !(c.state === 'hover' || c.state === 'arc' || c.state === 'again' || c.state === 'fly')) continue;
+          if (!c.on || c.hand || c.delay > 0 || !(c.state === 'hover' || c.state === 'arc' || c.state === 'again' || c.state === 'fly')) continue;
           if (c.state === 'arc' && c.t < 0.5) continue;
           const d = handDist(R, c.pos);
-          if (c.kind === 'gem' && d < REACH_NEAR) reachNear = true;
           if (d < bd) { bd = d; best = c; }
         }
         if (!best) continue;
@@ -523,7 +410,7 @@ export default {
         // a swat: a fast open hand through a waiting gem lobs it into the core
         if (best.kind === 'gem' && best.state !== 'fly' && R.metric < HOLD_ON && R.speed > SWAT_SPEED && bd < SWAT_R) {
           swatVelocity(best.pos, _core, best.vel);
-          best.state = 'fly'; best.t = 0; best.throwZ = best.pos.z; best.lock = 0; best.how = 'swat';
+          best.state = 'fly'; best.t = 0; best.throwZ = best.pos.z; best.how = 'swat';
           audio.swat(); R.buzz?.(0.6, 40);
           fx.burst(best.pos.x, best.pos.y, best.pos.z, 16, [gemCol.getHex(), 0xffffff], 0.7, 0.01, 0.4, 0.2, 0.5);
           continue;
@@ -533,7 +420,6 @@ export default {
         best.state = 'held'; best.hand = side; best.openT = 0; best.lostT = 0; best.sn = 0; best.how = 'throw';
         R.holding = best;
         audio.grab(); R.buzz?.(0.5, 35);
-        fx.shock(R.grab.x, R.grab.y, R.grab.z, gemCol.getHex(), 0.03, 0.26, 0.45, true);
         fx.burst(best.pos.x, best.pos.y, best.pos.z, 12, [gemCol.getHex(), 0xffffff], 0.4, 0.01, 0.4, 0.2, 0.5);
       }
     }
@@ -547,39 +433,28 @@ export default {
       const base = body.base ?? 1.4;
       if (body.jumps !== lastJumps) {
         lastJumps = body.jumps; state.leaps++;
-        if (state.phase === 'play' || state.phase === 'shift') audio.leap();
+        if (state.phase === 'play') audio.leap();
       }
       wall.place(floorY + base - 0.12);
       _core.x = wall.corePos.x; _core.y = wall.corePos.y; _core.z = wall.corePos.z + wall.R * 0.4; _core.r = wall.R;
       readHands(dt, touches, hands); fakeHand = null;
       audio.tick(dt, state.level, state.phase === 'play');
       state.heatT = Math.max(0, state.heatT - dt); if (state.heatT <= 0) chasm.setHeat(1);
-      const playing = state.phase === 'play' || state.phase === 'clear' || state.phase === 'shift';
+      const playing = state.phase === 'play' || state.phase === 'clear';
 
       // ---- phases ----
       if (state.phase === 'intro') {
         state.introT += dt;
-        if (state.introT > 0.6) { startRun(); startLevel(1); }
-      } else if (state.phase === 'play') {
-        if (plan.hazard) {
-          state.hazardT -= dt;
-          if (state.hazardT <= 0) { state.hazardT = plan.hazardGap * (0.75 + Math.random() * 0.5); spawnHazard(); }
-        }
+        if (state.introT > 0.6) startLevel(1);
       } else if (state.phase === 'clear') {
         state.clearT += dt;
-        if (state.clearT > 1.6) { if (state.next === 'shift') startShift(); else startLevel(state.level + 1); }
-      } else if (state.phase === 'shift') {
-        state.shiftT += dt;
-        const k = Math.min(1, state.shiftT / SHIFT_T);
-        for (const s of stones) if (s.on && s !== sanctuary && s.state === 'solid') { s.tremble = 0.4 + k * 1.2; s.y = -k * 0.03; }
-        if (sanctuary && state.under >= 0 && stones[state.under] === sanctuary && sanctuary.solid) doShift(true);
-        else if (state.shiftT >= SHIFT_T) doShift(false);
+        if (state.clearT > 1.6) startLevel(state.level + 1);
       } else if (state.phase === 'over') {
         state.overT += dt;
         if (state.overT < 3.2 && Math.random() < dt * 7) {
           const cp = wall.corePos;
-          fx.firework(cp.x + (Math.random() - 0.5) * 2, floorY + 1.3 + Math.random() * 1.1, 0.5 + Math.random() * 1.6, [geyserCols[0], 0xffd24a, gemCol.getHex(), 0xff4fa0, accent.getHex()][(Math.random() * 5) | 0]);
-          if (Math.random() < 0.5) fx.geyser(cp.x + (Math.random() - 0.5) * 0.4, cp.y, cp.z + 0.2, 16, geyserCols);
+          fx.firework(cp.x + (Math.random() - 0.5) * 2, floorY + 1.3 + Math.random() * 1.1, 0.5 + Math.random() * 1.6, [0xff5a14, 0xffd24a, gemCol.getHex(), 0xff4fa0, 0xffffff][(Math.random() * 5) | 0]);
+          if (Math.random() < 0.5) fx.geyser(cp.x + (Math.random() - 0.5) * 0.4, cp.y, cp.z + 0.2, 16, LAVA);
         }
         if (state.overT > 2.2 && !state.againOut) spawnAgain();
       }
@@ -599,45 +474,35 @@ export default {
           s.crackK = Math.min(1, s.t / s.crackT); s.tremble = 0.3 + s.crackK * 1.2; s.y = -s.crackK * 0.012;
           const left = s.crackT - s.t;
           if (left < 2) { s.tickT -= dt; if (s.tickT <= 0) { s.tickT = left < 1 ? 0.25 : 0.5; audio.tick2(); } }
-          if (Math.random() < dt * 8) fx.spark(s.x + (Math.random() - 0.5) * s.r * 1.6, floorY + 0.02, s.z + (Math.random() - 0.5) * s.r * 1.6, (Math.random() - 0.5) * 0.2, 0.6 + Math.random() * 0.6, (Math.random() - 0.5) * 0.2, geyserCols[0], 0.008, 0.6, 1);
-          if (s.crackK >= 1) { sinkStone(s); fx.burst(s.x, floorY + 0.02, s.z, 26, geyserCols, 0.8, 0.012, 0.7, 0.6, 3); }
+          if (Math.random() < dt * 8) fx.spark(s.x + (Math.random() - 0.5) * s.r * 1.6, floorY + 0.02, s.z + (Math.random() - 0.5) * s.r * 1.6, (Math.random() - 0.5) * 0.2, 0.6 + Math.random() * 0.6, (Math.random() - 0.5) * 0.2, LAVA[0], 0.008, 0.6, 1);
+          if (s.crackK >= 1) { sinkStone(s); fx.burst(s.x, floorY + 0.02, s.z, 26, LAVA, 0.8, 0.012, 0.7, 0.6, 3); }
         } else if (s.state === 'sink') {
           s.y -= dt * (0.35 + s.t * 0.8); s.tremble = 0.4;
           if (s.y < -0.9) { s.state = 'off'; s.y = -0.9; if (state.phase === 'play') repair(); }
-        } else if (s.state === 'solid' && state.phase !== 'shift') { s.tremble = 0; s.y = 0; }
+        } else if (s.state === 'solid') { s.tremble = 0; s.y = 0; }
       }
-      // where the player is
-      const pad = SAFE_PAD + (reachNear ? REACH_PAD : 0);
-      const under = footing(foot.x, foot.z, stones, poly, pad);
+      // where the player is: straight below the head, 22 cm forgiveness
+      const under = footing(eye.x, eye.z, stones, poly);
       for (let i = 0; i < stones.length; i++) stones[i].under = i === under;
       if (under >= 0) stones[under].visited = true;
-      if (under !== prevUnder) { if (prevUnder >= 0) { stones[prevUnder].still = 0; stones[prevUnder].hot = 0; } prevUnder = under; }
       state.under = under;
-      // which stones hold a gem's spot in reach (they never crack)
+      // stones holding a waiting gem never crack
       for (const s of stones) s.anchor = false;
       for (const c of gems) if (waiting(c) && c.stone) c.stone.anchor = true;
       if (state.phase === 'play' && plan.cracking) {
         for (let i = 0; i < stones.length; i++) {
           const s = stones[i];
-          if (!s.on || s.state !== 'solid' || !s.visited || i === under || s.anchor || s.sanctuary) { s.leftT = 0; continue; }
+          if (!s.on || s.state !== 'solid' || !s.visited || i === under || s.anchor) { s.leftT = 0; continue; }
           s.leftT += dt;
           if (s.leftT > CRACK_LEAVE) crackStone(s, plan.crackT);
-        }
-        // hot feet (turbo): standing still too long heats your stone
-        if (plan.hotFeet && under >= 0) {
-          const s = stones[under];
-          s.still += dt; s.hot = clamp((s.still - (HOT_FEET_T - 1.5)) / 1.5, 0, 1);
-          if (s.still > HOT_FEET_T && s.state === 'solid') crackStone(s, Math.max(1.5, plan.crackT * 0.6));
         }
       }
       // burns: a ripple where you step off, then the burn if you stay off
       if (playing) {
-        const safe = under !== -1;
-        if (stepBurn(burnSt, safe, body.leap, dt)) burn();
+        if (stepBurn(burnSt, under !== -1, body.leap, dt)) burn();
         const off = burnSt.off > 0;
         if (off && !wasOff) {
-          fx.shock(foot.x, floorY + 0.012, foot.z, accent.getHex(), 0.06, 0.38, 0.55);
-          fx.burst(foot.x, floorY + 0.02, foot.z, 10, geyserCols, 0.5, 0.01, 0.4, 0.8, 3);
+          fx.shock(eye.x, floorY + 0.012, eye.z, LAVA[1], 0.06, 0.38, 0.55);
           audio.plip();
         }
         wasOff = off;
@@ -648,28 +513,17 @@ export default {
       for (const c of gems) {
         if (!c.on) continue;
         c.spin += dt * (c.state === 'hover' ? 1.4 : c.state === 'held' ? 0.4 : 4);
-        if (c.delay > 0) { c.delay -= dt; if (c.delay <= 0 && c.state === 'arc') { audio.launch(); wall.rumble(0.6); fx.burst(c.from.x, c.from.y, c.from.z, 16, [gemCol.getHex(), accent.getHex()], 0.8, 0.012, 0.5, 0.3, 2); } continue; }
+        if (c.delay > 0) { c.delay -= dt; if (c.delay <= 0 && c.state === 'arc') { audio.launch(); wall.rumble(0.6); fx.burst(c.from.x, c.from.y, c.from.z, 16, [gemCol.getHex(), 0xff9a3a], 0.8, 0.012, 0.5, 0.3, 2); } continue; }
         c.t += dt;
         if (c.state === 'arc') {
+          if (!c.stone?.on) { c.stone = freeStoneNear(c.pos.x, c.pos.z); if (!c.stone) { c.on = false; c.state = 'off'; continue; } }
           hoverPoint(c, c.to);
           const k = Math.min(1, c.t / ARC_T), e = k * k * (3 - 2 * k);
           c.pos.lerpVectors(c.from, c.to, e); c.pos.y += Math.sin(k * Math.PI) * 0.7;
-          if (k >= 1) { c.state = 'hover'; audio.land(); fx.burst(c.pos.x, c.pos.y, c.pos.z, 12, [gemCol.getHex(), 0xffffff], 0.4, 0.01, 0.5, 0.1, 0.4); }
+          if (k >= 1) { c.state = 'hover'; audio.land(); }
         } else if (c.state === 'hover') {
+          if (!c.stone?.on) { returnGem(c, 0.2); continue; }
           hoverPoint(c, c.pos);
-          // the magnetic lock: a hand within 15 cm draws the gem in a little
-          let lock = 0, hand = null;
-          for (const side of SIDES) {
-            const R = H[side];
-            if (!R.seen || R.holding) continue;
-            const d = R.grab.distanceTo(c.pos), k = clamp(1 - (d - 0.04) / (LOCK_R - 0.04), 0, 1);
-            if (k > lock) { lock = k; hand = R; }
-          }
-          c.lock += (lock - c.lock) * Math.min(1, dt * 12);
-          if (lock > 0 && !c.locked) { c.locked = true; audio.near(); }
-          if (lock <= 0) c.locked = false;
-          if (hand && c.lock > 0.02) { _a.subVectors(hand.grab, c.pos); c.pos.addScaledVector(_a, c.lock * 0.3); }
-          c.handRef = hand;
         } else if (c.state === 'held') {
           const R = H[c.hand];
           if (!R.seen) {
@@ -698,7 +552,7 @@ export default {
             returnGem(c, 0.7); continue;
           }
           if (c.pos.y < floorY + 0.02) {
-            if (edgeDist(c.pos.x, c.pos.z, poly) > 0) { fx.burst(c.pos.x, floorY + 0.02, c.pos.z, 20, geyserCols, 0.8, 0.012, 0.6, 1, 3); audio.fizzle(); }
+            if (edgeDist(c.pos.x, c.pos.z, poly) > 0) { fx.burst(c.pos.x, floorY + 0.02, c.pos.z, 20, LAVA, 0.8, 0.012, 0.6, 1, 3); audio.fizzle(); }
             else { fx.burst(c.pos.x, floorY + 0.02, c.pos.z, 12, [gemCol.getHex(), 0xffffff], 0.5, 0.01, 0.4, 0.5, 2); audio.miss(); }
             returnGem(c, 0.7); continue;
           }
@@ -712,49 +566,8 @@ export default {
           }
         }
       }
-
-      // ---- hazards: slap the bubbles ----
-      const hc = WORLDS[state.world].hazardConfig;
-      for (const b of hazards) {
-        if (!b.on) continue;
-        b.t += dt; b.spin += dt * 0.6;
-        if (b.state === 'rise') { const k = Math.min(1, b.t / 2.6); b.y = floorY - 0.1 + (b.top - (floorY - 0.1)) * (1 - Math.pow(1 - k, 2)); b.r = 0.04 + 0.08 * k; if (k >= 1) { b.state = 'bob'; b.t = 0; } }
-        else if (b.state === 'bob') { b.y = b.top + (hc.bounce ? Math.abs(Math.sin(b.t * 3 + b.seed)) * 0.14 : Math.sin(b.t * 2.4 + b.seed) * 0.03); if (b.t > 6) { b.state = 'sink'; b.t = 0; } }
-        else { b.y -= dt * 0.5; b.r *= 1 - dt * 0.6; if (b.y < floorY - 0.1) { b.on = false; continue; } }
-        if (state.phase !== 'play') continue;
-        for (const side of SIDES) {
-          const R = H[side];
-          if (!R.seen) continue;
-          const d = handDist(R, _a.set(b.x, b.y, b.z));
-          if (d < b.r + 0.05 && (R.speed > 0.35 || b.state === 'bob')) {
-            b.on = false; state.pops++; state.score += hc.points;
-            fx.burst(b.x, b.y, b.z, 34, [hc.color, 0xffffff, accent.getHex()], 1.1, 0.013, 0.7, 0.3, 2); audio.pop(); R.buzz?.(0.5, 40);
-            break;
-          }
-        }
-      }
-      fx.hazards(hazards, time);
-      // ---- the laser ring: duck! ----
-      if (laser.on) {
-        laser.t += dt;
-        const cp = wall.corePos;
-        if (laser.state === 'charge') {
-          fx.laser(cp.x, laser.y, 0.05, wall.R * (1.1 + 0.15 * Math.sin(time * 20)), 0.4 + 0.4 * Math.min(1, laser.t / 1.4), hc.color);
-          if (laser.t > 1.4) { laser.state = 'sweep'; laser.t = 0; laser.r = wall.R; audio.zap(); }
-        } else {
-          const r0 = laser.r; laser.r += dt * 0.8;
-          const dEye = Math.hypot(eye.x - cp.x, eye.z);
-          if (!laser.hit && r0 <= dEye && laser.r > dEye) {
-            if (eye.y > laser.y - 0.07 && burnSt.shield <= 0 && state.phase === 'play') { laser.hit = true; burn(); }
-            else { state.ducks++; state.score += hc.points; audio.pop(); }
-          }
-          fx.laser(cp.x, laser.y, 0.05, laser.r, 0.9 * (1 - Math.max(0, laser.r - 3.5)), hc.color);
-          if (laser.r > 4.4) { laser.on = false; fx.laser(0, 0, 0, 0, 0, 0); }
-        }
-      }
-      // the Sanctuary beacon
-      if (sanctuary && state.phase === 'shift') fx.beacon(sanctuary.x, floorY, sanctuary.z, Math.min(1, state.shiftT * 2) * (0.8 + 0.2 * Math.sin(time * 6)), time);
-      else fx.beacon(0, 0, 0, 0, time);
+      // a level can also end when the last gem was lost (no stone left for it)
+      if (state.phase === 'play' && state.total > 0 && !gems.some(c => c.on && c.kind === 'gem')) levelCleared();
 
       // ---- draw ----
       stoneMeshes.begin();
@@ -765,17 +578,12 @@ export default {
         if (!c.on || c.delay > 0) continue;
         const col = c.kind === 'again' ? AGAIN : gemCol;
         const glow = c.state === 'held' ? 1.6 : 0.7 + 0.3 * Math.sin(time * 4 + c.spin);
-        gemMeshes.draw(c.pos, c.spin, c.state === 'fly' ? c.spin * 0.7 : 0.15, c.size * (c.state === 'again' ? 1 + 0.06 * Math.sin(time * 4) : 1), col, glow, c.state === 'hover' ? c.lock : 0);
-        if (c.state === 'hover') {
-          gemMeshes.beam(c.spot.x, floorY - 0.05, c.spot.z, c.pos.y - CRYSTAL_R, col, 0.5 + 0.3 * Math.sin(time * 3 + c.spin));
-          if (c.lock > 0.05 && c.handRef) gemMeshes.tether(c.handRef.grab, c.pos, col, c.lock);
-        }
+        gemMeshes.draw(c.pos, c.spin, c.state === 'fly' ? c.spin * 0.7 : 0.15, c.size * (c.state === 'again' ? 1 + 0.06 * Math.sin(time * 4) : 1), col, glow);
       }
       gemMeshes.end();
       chasm.update(dt, time);
-      fx.update(dt, time, eye, headQ);
+      fx.update(dt, eye, headQ);
       wall.update(dt, time);
-      wall.badges(Math.max(1, state.level), Math.max(state.bestLvl, state.level), state.score, state.streak);
     }
 
     function dispose() {
@@ -788,18 +596,15 @@ export default {
     }
 
     const api = {
-      update, dispose, state, stones, gems, hazards, laser, body, eye, foot, poly, zone, furniture, free, group,
+      update, dispose, state, stones, gems, body, eye, poly, zone, furniture, free, group,
       get disposed() { return disposed; },
-      get order() { return order; },
       // dev/test hooks (the emulator): a hand at p (wall coords) closed by m (0..1) this frame (v: force its speed)
       hand(side, p, m, v) { fakeHand = { side, p, m, v }; },
-      // pin the eye (x, z wall coords, h above floor, pitch degrees down); null gives it back to the headset
-      pinEye(x, z, h, pitch = 0) { eyeFake = x == null ? null : { x, z, h, pitch }; },
+      // pin the eye (x, z wall coords, h above floor); null gives it back to the headset
+      pinEye(x, z, h) { eyeFake = x == null ? null : { x, z, h }; },
       endRound() { state.lives = 1; burnSt.shield = 0; burn(); },
       clearLevel() { for (const c of gems) if (c.on && c.kind === 'gem') deliver(c, 'throw'); },
-      setWorld(i) { setWorld(i); },
-      hazard() { spawnHazard(); },
-      counts: () => ({ stones: stones.filter(s => s.on).length, gems: gems.filter(c => c.on).length, sparks: fx.live(), hazards: hazards.filter(b => b.on).length }),
+      counts: () => ({ stones: stones.filter(s => s.on).length, gems: gems.filter(c => c.on).length, sparks: fx.live() }),
       corePos: () => wall.corePos.clone(),
     };
     if (import.meta.env?.DEV) window.__lava = api;
