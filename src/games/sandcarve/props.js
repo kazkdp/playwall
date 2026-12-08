@@ -6,7 +6,7 @@
 // - Marble counter on the rock under the sand, beside the chute.
 // - Instanced pools, packed so only live instances are drawn: marbles (16x12 spheres with a
 //   swirl texture, Fresnel rim, matte dormant state, rolling spin, squash-and-stretch), their floor
-//   shadows (and the treasure basin's), falling strata-coloured sand clumps, dust puffs; plus the
+//   shadows, falling strata-coloured sand clumps, dust puffs; plus the
 //   level 1 swipe hint.
 // - The stage's ledges, springs, fans and funnel plug (toys.js), sliding during the Deep Dig pan.
 // Buried gems are no longer meshes: they glow through the sand in the shader until dug free.
@@ -513,17 +513,6 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
         }
       }
     }
-    // the treasure basin's own soft shadow on the floor
-    const bs = sim.basin;
-    if (bs && sk < MAX_MARBLES) {
-      dummy.position.set(bs.x, bs.y + 0.002, bs.z);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set((bs.r + bs.wall) * 2.7, 1, (bs.r + bs.wall) * 2.7);
-      dummy.updateMatrix();
-      shadowMesh.setMatrixAt(sk, dummy.matrix);
-      shadowOpacities[sk] = 0.75;
-      sk++;
-    }
     marbleMesh.count = mk;
     shadowMesh.count = sk;
     if (mk) {
@@ -694,8 +683,13 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
     setGemHint(on) { gemHint = !!on; },
     // Deep Dig: the next stage's toys come up from below while the sand scrolls (e = 0..1)
     beginPan(nextStage) { toys.beginPan(nextStage); },
-    setPan(e) { toys.setPan(e); sand.setScroll(e); },
-    endPan() { toys.endPan(); sand.setScroll(1); },
+    setPan(e, fromStage = 0) { toys.setPan(e); sand.setScroll(fromStage + e); },
+    // the new screen is in place: its own cork (a fresh one) if it ends in a funnel again
+    endPan(stageIndex = 1, stage = null) {
+      toys.endPan();
+      sand.setScroll(stageIndex);
+      if (stage?.exit === 'funnel') { toys.setPlug(false); toys.setPlug(true, 0); }
+    },
     setPlug: (on, fill) => toys.setPlug(on, fill),
     popPlug: () => toys.popPlug(),
     get toyDraws() { return toys.draws; },

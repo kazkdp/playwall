@@ -23,7 +23,7 @@
 import {
   Group, Mesh, Points, PlaneGeometry, BufferGeometry, Float32BufferAttribute, IcosahedronGeometry,
   InstancedMesh, Object3D, Color, Vector4,
-  MeshBasicMaterial, ShaderMaterial, AdditiveBlending, FrontSide, DoubleSide, RepeatWrapping,
+  MeshBasicMaterial, ShaderMaterial, AdditiveBlending, FrontSide, BackSide, DoubleSide, RepeatWrapping, BoxGeometry,
   AlwaysStencilFunc, EqualStencilFunc, ReplaceStencilOp, KeepStencilOp,
 } from '@iwsdk/core';
 import { canvasTex, textures } from '../kit.js';
@@ -242,7 +242,7 @@ export function createDepthWorld({ parent, layout, PW, PH }) {
     wall(hx1, hy1, hx1, hy0, 1, 0, [2, 1]);     // right
   }
   // the cavern
-  const CX0 = hx0 - 0.95, CX1 = hx1 + 0.95, BACK = -1.9;
+  const CX0 = hx0 - 1.25, CX1 = hx1 + 1.25, BACK = -2.8;
   const floorY = hy0 - 0.38, ceilY = hy1 + 0.42;
   const groundH = (x, z) => floorY + Math.max(0, (-z - 0.4)) * 0.16 + noise(x * 2.2, z * 2.2) * 0.12 + 0.05;
   const ceilH = (x, z) => ceilY - Math.max(0, (-z - 0.6)) * 0.08 + noise(x * 2.6 + 9, z * 2.6) * 0.14;
@@ -251,10 +251,7 @@ export function createDepthWorld({ parent, layout, PW, PH }) {
     rb.grid(nx, nz, (u, v) => { const x = CX0 + (CX1 - CX0) * u, z = TUNNEL_Z - (BACK - TUNNEL_Z) * -v; return [x, groundH(x, z), z]; }, [0, 2], 3);
     rb.grid(nx, nz, (u, v) => { const x = CX1 - (CX1 - CX0) * u, z = TUNNEL_Z - (BACK - TUNNEL_Z) * -v; return [x, ceilH(x, z), z]; }, [0, 2], 4);
     const ny = 12;
-    rb.grid(nx, ny, (u, v) => {
-      const x = CX0 + (CX1 - CX0) * u, y = floorY - 0.1 + (ceilY + 0.25 - floorY) * v;
-      return [x, y, BACK + noise(x * 3, y * 3) * 0.25];
-    }, [0, 1], 5);
+    // no back wall: the cavern runs on into darkness (the black void below closes everything)
     rb.grid(nz, ny, (u, v) => {
       const z = BACK + (TUNNEL_Z - BACK) * u, y = floorY - 0.1 + (ceilY + 0.25 - floorY) * v;
       return [CX0 + noise(z * 3 + 4, y * 3) * 0.2, y, z];
@@ -298,7 +295,7 @@ export function createDepthWorld({ parent, layout, PW, PH }) {
   const CRYSTAL_COLS = [0x7cf7ff, 0xb28dff, 0x8dffcf, 0x6fb8ff];
   for (let c = 0; c < 9; c++) {
     const onFloor = c < 6;
-    const x = CX0 + 0.15 + rnd() * (CX1 - CX0 - 0.3), z = -0.3 - rnd() * 1.5;
+    const x = CX0 + 0.15 + rnd() * (CX1 - CX0 - 0.3), z = -0.3 - rnd() * 2.1;
     const y = onFloor ? groundH(x, z) - 0.01 : ceilH(x, z) + 0.02;
     const col = CRYSTAL_COLS[c % CRYSTAL_COLS.length];
     crystalSpots.push({ x, y, z, col });
@@ -323,7 +320,7 @@ export function createDepthWorld({ parent, layout, PW, PH }) {
   }
   // lanterns hanging from the ceiling on chains
   const lanterns = [];
-  const lanternSpots = [[-0.45, -0.55], [0.5, -0.8], [-0.15, -1.35], [0.85, -1.45], [-0.95, -1.1]];
+  const lanternSpots = [[-0.45, -0.55], [0.5, -0.8], [-0.15, -1.35], [0.85, -1.45], [-0.95, -1.1], [0.3, -2.0], [-0.6, -2.4]];
   for (const [fx, z] of lanternSpots) {
     const x = fx * (hx1 - hx0) * 0.5 + (fx > 0 ? 0.1 : -0.1);
     const top = ceilH(x, z);
@@ -339,7 +336,7 @@ export function createDepthWorld({ parent, layout, PW, PH }) {
   const crysGeo = own(gb.build());
 
   // ---- 3. Baked light: lanterns, crystals, the pool, the sockets' wall, fog with depth ----
-  const FOG = new Color(0x1a1426);
+  const FOG = new Color(0x000000);   // the deep dark: everything fades to pure black
   const ROCK_FACE = new Color(0x8f7259);     // warm sandstone-brown rock face
   const ROCK_DEEP = new Color(0x7a6a72);     // cooler cavern rock
   const LANTERN = new Color(0xffb35c);
@@ -349,6 +346,8 @@ export function createDepthWorld({ parent, layout, PW, PH }) {
     { x: poolX, y: groundH(poolX, poolZ) + 0.05, z: poolZ, c: new Color(0x45e0d0), r: 0.5, k: 0.8 },
   ];
   const tmpC = new Color();
+  // 0 near the wall, 1 (black) from about 2.1 m in
+  function fogAt(z) { const k = Math.min(1, Math.max(0, (-z - 0.3) / 1.8)); return k * k * (3 - 2 * k); }
   function bake(geo, tags) {
     const p = geo.attributes.position, nrm = geo.attributes.normal;
     const col = new Float32Array(p.count * 3);
@@ -380,8 +379,7 @@ export function createDepthWorld({ parent, layout, PW, PH }) {
         tmpC.multiplyScalar(0.9 + noise(x * 13 + z * 7, y * 13) * 0.35);
       }
       // fog towards the deep dark
-      const fog = Math.min(1, Math.max(0, (-z - 0.35) / 1.6));
-      tmpC.lerp(FOG, fog * fog * 0.85);
+      tmpC.lerp(FOG, fogAt(z));
       col[i * 3] = tmpC.r; col[i * 3 + 1] = tmpC.g; col[i * 3 + 2] = tmpC.b;
     }
     geo.setAttribute('color', new Float32BufferAttribute(col, 3));
@@ -392,8 +390,7 @@ export function createDepthWorld({ parent, layout, PW, PH }) {
     const p = crysGeo.attributes.position, c = crysGeo.attributes.color;
     for (let i = 0; i < p.count; i++) {
       const z = p.getZ(i);
-      const fog = Math.min(1, Math.max(0, (-z - 0.35) / 1.6));
-      tmpC.setRGB(c.getX(i), c.getY(i), c.getZ(i)).lerp(FOG, fog * fog * 0.7);
+      tmpC.setRGB(c.getX(i), c.getY(i), c.getZ(i)).lerp(FOG, fogAt(z) * 0.92);
       c.setXYZ(i, tmpC.r, tmpC.g, tmpC.b);
     }
   }
@@ -442,6 +439,7 @@ export function createDepthWorld({ parent, layout, PW, PH }) {
     ...crystalSpots.map((s, i) => ({ x: s.x, y: s.y + 0.05, z: s.z + 0.03, s: 0.22, c: new Color(s.col), ph: i * 1.7, fl: 0 })),
     { x: poolX, y: groundH(poolX, poolZ) + 0.06, z: poolZ + 0.1, s: 0.7, c: new Color(0x3fd6c6), ph: 0, fl: 0 },
   ];
+  for (const g of glowSrc) g.c.multiplyScalar(1 - fogAt(g.z) * 0.9);   // far lights sink into the dark
   const glows = new InstancedMesh(glowGeo, glowMat, glowSrc.length);
   glows.renderOrder = GLOW_ORDER;
   glows.frustumCulled = false;
@@ -473,6 +471,16 @@ export function createDepthWorld({ parent, layout, PW, PH }) {
   pond.renderOrder = WORLD_ORDER;
   root.add(pond);
 
+  // ---- 6b. The void: a black box round the whole cavern, so wherever you look past the rock at a
+  // steep angle there is only darkness, never the room behind the wall ----
+  const voidGeo = own(new BoxGeometry(CX1 - CX0 + 6, ceilY - floorY + 6, 8));
+  const voidMat = wmat(new MeshBasicMaterial({ color: 0x000000, side: BackSide }));
+  const voidBox = new Mesh(voidGeo, voidMat);
+  voidBox.position.set((CX0 + CX1) / 2, (floorY + ceilY) / 2, TUNNEL_Z - 0.01 - 4);
+  voidBox.renderOrder = WORLD_ORDER + 1;
+  voidBox.frustumCulled = false;
+  root.add(voidBox);
+
   // ---- 7. Drifting motes (dust and sparks catching the lantern light) ----
   const MOTES = 90;
   const mp = new Float32Array(MOTES * 3), ma = new Float32Array(MOTES * 4);
@@ -481,7 +489,7 @@ export function createDepthWorld({ parent, layout, PW, PH }) {
     mp[i * 3] = near ? hx0 + rnd() * (hx1 - hx0) : CX0 + rnd() * (CX1 - CX0);
     mp[i * 3 + 1] = near ? hy0 + rnd() * (hy1 - hy0) : floorY + 0.1 + rnd() * (ceilY - floorY);
     mp[i * 3 + 2] = near ? -0.03 - rnd() * 0.25 : -0.3 - rnd() * 1.5;
-    ma[i * 4] = rnd() * 6.28; ma[i * 4 + 1] = 0.4 + rnd() * 0.8; ma[i * 4 + 2] = rnd(); ma[i * 4 + 3] = near ? 0.5 : 1;
+    ma[i * 4] = rnd() * 6.28; ma[i * 4 + 1] = 0.4 + rnd() * 0.8; ma[i * 4 + 2] = rnd(); ma[i * 4 + 3] = (near ? 0.5 : 1) * (1 - fogAt(mp[i * 3 + 2]) * 0.85);
   }
   const moteGeo = own(new BufferGeometry());
   moteGeo.setAttribute('position', new Float32BufferAttribute(mp, 3));
@@ -520,8 +528,8 @@ export function createDepthWorld({ parent, layout, PW, PH }) {
 
   const api = {
     root,
-    triangles: rockGeo.index.count / 3 + crysGeo.attributes.position.count / 3 + 2 * glowSrc.length + 2 + MOTES,
-    draws: 6,
+    triangles: rockGeo.index.count / 3 + crysGeo.attributes.position.count / 3 + 2 * glowSrc.length + 2 + MOTES + 12,
+    draws: 7,
     get state() { return { ...state }; },
     // A new level: the crystals and the pool take on a little of the palette's accent.
     setLevel(levelIndex, accent) {

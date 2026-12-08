@@ -72,20 +72,22 @@ const PIECES = {
     return { path: [[src, 0.12], [src, 0.35], [0.5, 0.8], [0.5, 0.97]] };
   },
   // One sloping ledge: dig onto it, the marbles roll along it and drop off its low end
+  // (it runs out to the side, so its low end is never over the exit: Kas 2026-12-08)
   ledge(src, side, kind = 'stone') {
-    const r = ledge(side, 0.06, 0.34, 0.58, 0.635, kind);
+    const r = ledge(side, 0.56, 0.30, 0.12, 0.56, kind);
     return {
       rocks: [r],
-      path: [[src, 0.12], on(r, src), on(r, r.u1), pt(side, 0.65, 0.67), pt(side, 0.56, 0.84), [0.5, 0.97]],
+      path: [[src, 0.12], on(r, src), on(r, r.u1), pt(side, 0.075, 0.63), pt(side, 0.27, 0.84), [0.5, 0.97]],
     };
   },
-  // Switchback: two ledges, the second under the first one's low end, leaning back
+  // Switchback: two ledges, the second under the first one's low end, leaning back; the second
+  // one ends well to the side of the exit
   switch(src, side) {
-    const a = ledge(side, 0.06, 0.18, 0.52, 0.51, 'stone');
-    const b = ledge(side, 0.94, 0.53, 0.46, 0.875, 'timber');
+    const a = ledge(side, 0.06, 0.15, 0.58, 0.44, 'stone');
+    const b = ledge(side, 0.84, 0.52, 0.30, 0.82, 'timber');
     return {
       rocks: [a, b],
-      path: [[src, 0.12], on(a, src), on(a, a.u1), pt(side, 0.59, a.v1 + 0.06), on(b, mir(side, 0.6)), on(b, b.u1), pt(side, 0.4, 0.92), [0.5, 0.97]],
+      path: [[src, 0.12], on(a, src), on(a, a.u1), pt(side, 0.66, 0.47), on(b, mir(side, 0.66)), on(b, b.u1), pt(side, 0.26, 0.87), pt(side, 0.4, 0.93), [0.5, 0.97]],
     };
   },
   // Bouncy Mushroom Spring: marbles drop down a shaft onto it and boing off towards the middle
@@ -101,7 +103,7 @@ const PIECES = {
     const fu = mir(side, 0.08);
     return {
       fans: [{ u: fu, v: 0.52, angle: side < 0 ? 0 : 180, len: 0.46, w: 0.11 }],
-      path: [[src, 0.12], [src, 0.3], [mir(side, 0.16), 0.46], [mir(side, 0.13), 0.53], pt(side, 0.54, 0.57), [0.5, 0.8], [0.5, 0.97]],
+      path: [[src, 0.12], [src, 0.22], [mir(side, 0.16), 0.46], [mir(side, 0.13), 0.53], pt(side, 0.54, 0.57), [0.5, 0.8], [0.5, 0.97]],
     };
   },
 };
@@ -125,7 +127,7 @@ function stage(kind, { src = 0.5, side = -1, first = true, last = true, count = 
     }
   }
   const spawns = first ? [{ u: src, v: 0.12, count, r: SPAWN_R }] : [];
-  const supply = (first ? count : prev) + pocket;
+  const supply = (first ? count : prev) + pocket * 0.5;   // sleeping marbles only half count: not all wake
   return {
     kind, exit: last ? 'chute' : 'funnel',
     quota: quota ?? Math.max(4, Math.round(supply * (first ? 0.62 : 0.68))),
@@ -137,8 +139,8 @@ function stage(kind, { src = 0.5, side = -1, first = true, last = true, count = 
 
 // Level 4: two spawn pockets and two timber ledges making a V
 function twinV() {
-  const l = ledge(-1, 0.08, 0.38, 0.42, 0.58, 'timber');
-  const r = ledge(1, 0.08, 0.38, 0.42, 0.58, 'timber');
+  const l = ledge(-1, 0.06, 0.34, 0.32, 0.56, 'timber');
+  const r = ledge(1, 0.06, 0.34, 0.32, 0.56, 'timber');
   return {
     kind: 'twin', exit: 'chute', quota: 8, entry: null,
     spawns: [{ u: 0.18, v: 0.12, count: 6, r: SPAWN_R }, { u: 0.82, v: 0.12, count: 6, r: SPAWN_R }],
@@ -150,16 +152,21 @@ function twinV() {
   };
 }
 
-// A Deep Dig level: two stages, the first ending in the funnel
-function deep(a, b) {
-  const s0 = stage(a.kind, { ...a, first: true, last: false });
-  const s1 = stage(b.kind, { ...b, src: 0.5, first: false, last: true, prev: s0.quota });
-  return [s0, s1];
+// A Deep Dig level: two or three stages (screens), each but the last ending in a corked funnel
+// (Kas 2026-12-08: up to three screens; slides between them, never a constant scroll)
+function deep(...specs) {
+  const out = [];
+  specs.forEach((sp, i) => {
+    const first = i === 0, last = i === specs.length - 1;
+    out.push(stage(sp.kind, { ...sp, ...(first ? {} : { src: 0.5 }), first, last, prev: first ? 0 : out[i - 1].quota }));
+  });
+  return out;
 }
 
 // 20 hand-made levels, one new idea at a time, every one easy (quotas well under the marbles).
 // 1-5 single stage: dig, diagonal, a ledge, two pockets and a V, the first switchback.
-// 6-7 Deep Dig arrives (and sleeping marbles). 8 springs. 9 fans. 10-20 mixes of them.
+// 6-7 Deep Dig arrives (and sleeping marbles). 8 springs. 9 fans. 10-12 mixes of them on two
+// screens, 13-20 three screens.
 const DESIGNS = [
   [stage('dig', { src: 0.5, count: 8, quota: 5 })],
   [stage('dig', { src: 0.2, count: 8, quota: 5 })],
@@ -173,14 +180,14 @@ const DESIGNS = [
   deep({ kind: 'switch', src: 0.82, side: 1, count: 10 }, { kind: 'fan', side: 1, pocket: 5 }),
   deep({ kind: 'spring', src: 0.8, side: 1, count: 10 }, { kind: 'switch', side: -1 }),
   deep({ kind: 'fan', src: 0.85, side: 1, count: 10 }, { kind: 'ledge', side: -1, pocket: 5 }),
-  deep({ kind: 'switch', src: 0.2, side: -1, count: 10 }, { kind: 'spring', side: -1 }),
-  deep({ kind: 'ledge', src: 0.25, side: -1, count: 10, pocket: 5 }, { kind: 'fan', side: -1 }),
-  deep({ kind: 'spring', src: 0.2, side: -1, count: 11 }, { kind: 'switch', side: 1 }),
-  deep({ kind: 'fan', src: 0.15, side: -1, count: 11 }, { kind: 'switch', side: -1, pocket: 5 }),
-  deep({ kind: 'switch', src: 0.8, side: 1, count: 11, pocket: 5 }, { kind: 'spring', side: 1 }),
-  deep({ kind: 'spring', src: 0.5, side: 1, count: 11 }, { kind: 'fan', side: 1, pocket: 5 }),
-  deep({ kind: 'switch', src: 0.15, side: -1, count: 12 }, { kind: 'fan', side: -1, pocket: 6 }),
-  deep({ kind: 'fan', src: 0.85, side: 1, count: 12, pocket: 5 }, { kind: 'switch', side: -1, pocket: 5 }),
+  deep({ kind: 'switch', src: 0.2, side: -1, count: 10 }, { kind: 'dig' }, { kind: 'spring', side: -1 }),
+  deep({ kind: 'ledge', src: 0.25, side: -1, count: 10, pocket: 5 }, { kind: 'spring', side: 1 }, { kind: 'fan', side: -1 }),
+  deep({ kind: 'spring', src: 0.2, side: -1, count: 11 }, { kind: 'fan', side: 1 }, { kind: 'switch', side: 1 }),
+  deep({ kind: 'fan', src: 0.15, side: -1, count: 11 }, { kind: 'ledge', side: 1, pocket: 4 }, { kind: 'switch', side: -1 }),
+  deep({ kind: 'switch', src: 0.8, side: 1, count: 11, pocket: 5 }, { kind: 'fan', side: -1 }, { kind: 'spring', side: 1 }),
+  deep({ kind: 'spring', src: 0.5, side: 1, count: 11 }, { kind: 'switch', side: -1 }, { kind: 'fan', side: 1, pocket: 5 }),
+  deep({ kind: 'switch', src: 0.15, side: -1, count: 12 }, { kind: 'spring', side: 1, pocket: 4 }, { kind: 'fan', side: -1 }),
+  deep({ kind: 'fan', src: 0.85, side: 1, count: 12, pocket: 5 }, { kind: 'ledge', side: -1 }, { kind: 'switch', side: 1, pocket: 5 }),
 ];
 
 // ---- Gems: buried in plain sand, clear of the path, ledges, toys and the exit ----
@@ -200,13 +207,17 @@ function gemSpotClear(st, u, v) {
   if (st.entry && Math.hypot(u - st.entry.u, (v - st.entry.v) * A) < 0.14) return false;
   return Math.abs(u - 0.5) > 0.14 || v < 0.72;
 }
+// Gems only on the last screen (Kas 2026-12-08: the upper screens are pure digging, the gem hunt
+// is the finale): one early on, two from level 4, three from level 13.
+export function gemCount(id) { return id < 4 ? 1 : (id < 13 ? 2 : 3); }
 function buryGems(stages, id, rng) {
-  const want = stages.length > 1 ? [1, 1] : [1];
+  const lastI = stages.length - 1;
   const all = [];
   stages.forEach((st, si) => {
-    for (let tries = 0; tries < 400 && st.gems.length < want[si]; tries++) {
+    const want = si === lastI ? gemCount(id) : 0;
+    for (let tries = 0; tries < 600 && st.gems.length < want; tries++) {
       const u = 0.1 + rng() * 0.8, v = 0.18 + rng() * 0.64;
-      if (gemSpotClear(st, u, v) && all.every(g => g.stage !== si || Math.hypot(u - g.u, v - g.v) > 0.25)) {
+      if (gemSpotClear(st, u, v) && all.every(g => g.stage !== si || Math.hypot(u - g.u, v - g.v) > 0.2)) {
         const g = { u, v, stage: si };
         st.gems.push(g);
         all.push(g);
@@ -241,7 +252,7 @@ export const GEM_TYPES = [
 ];
 function typedGems(gems, id) {
   return gems.map((g, i) => {
-    const type = g.type ?? GEM_TYPES[(id - 1 + i * 2) % GEM_TYPES.length].id;
+    const type = g.type ?? GEM_TYPES[(id - 1 + [0, 2, 1, 3][i % 4]) % GEM_TYPES.length].id;
     return { ...g, type, color: GEM_TYPES.find(t => t.id === type).color };
   });
 }
@@ -259,7 +270,7 @@ function seededRng(seed) {
 
 export const LEVELS = DESIGNS.map((stages, i) => makeLevel(i + 1, stages));
 
-// Endless levels (21, 22, ...): always a two-stage Deep Dig, each stage one piece picked at
+// Endless levels (21, 22, ...): always a three-screen Deep Dig, each screen one piece picked at
 // random (never the same piece twice in a row), sleeping marbles now and then.
 export function generateEndlessLevel(levelIdx) {
   const n = Math.max(LEVELS.length, Math.floor(levelIdx));
@@ -269,15 +280,16 @@ export function generateEndlessLevel(levelIdx) {
     do { k = PIECE_KINDS[Math.floor(rng() * PIECE_KINDS.length)]; } while (k === not);
     return k;
   };
-  const k0 = pick(null), k1 = pick(k0);
-  const side0 = rng() < 0.5 ? -1 : 1, side1 = rng() < 0.5 ? -1 : 1;
+  const k0 = pick(null), k1 = pick(k0), k2 = pick(k1);
+  const side0 = rng() < 0.5 ? -1 : 1, side1 = rng() < 0.5 ? -1 : 1, side2 = rng() < 0.5 ? -1 : 1;
   // the first stage's spawn sits over the piece's working range
-  const lo = k0 === 'ledge' || k0 === 'switch' ? 0.14 : 0.15, hi = k0 === 'ledge' || k0 === 'switch' ? 0.42 : 0.5;
+  const lo = k0 === 'ledge' ? 0.22 : (k0 === 'switch' ? 0.14 : 0.15), hi = k0 === 'ledge' ? 0.5 : (k0 === 'switch' ? 0.42 : 0.5);
   const src = mir(side0, lo + rng() * (hi - lo));
   const count = 10 + Math.floor(rng() * 3);
   const stages = deep(
     { kind: k0, src, side: side0, count, pocket: rng() < 0.35 ? 5 : 0 },
-    { kind: k1, side: side1, pocket: rng() < 0.45 ? 5 : 0 },
+    { kind: k1, side: side1, pocket: rng() < 0.4 ? 4 : 0 },
+    { kind: k2, side: side2, pocket: rng() < 0.45 ? 5 : 0 },
   );
   return makeLevel(n + 1, stages, true);
 }
