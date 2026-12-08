@@ -6,9 +6,9 @@
 // centimetres behind the glass, and behind the sand opens a whole underground cavern
 // (depth-world.js, a stencil depth window). Freed gems float in the cavern just behind the sand,
 // where they were dug; the player reaches in to fetch them and slots them into glowing sockets
-// carved into the rock face beside the sand (right, then left). The crown sits above the sand.
+// carved into the rock face beside the sand: four, one per gem kind, two each side, always there;
+// only the ones this level wants glow (Kas 2026-12-08: no crown).
 //   ┌──────────────── rock face (whole wall) ────────────────┐
-//   │                       crown                            │
 //   │ socket ┌────────────── sand ──────────────┐ socket     │
 //   │ socket │   (cavern behind, gems float)    │ socket     │
 //   │        └──────────────── chute ───────────┘   counter  │
@@ -22,24 +22,26 @@ export const SOCKET_Z = 0.008;       // the sockets' faces, on the wall
 
 const MIN_SAND_H = 0.30;
 const MAX_SAND_H = 1.10;
-const MAX_SAND_W = 1.60;
+const MAX_SAND_W = 1.90;        // as big as the wall allows (Kas 2026-12-08)
 const MIN_SAND_W = 0.36;
 const MIN_ASPECT = 0.50;        // h / w. Levels are tested down to 0.50
 const MAX_ASPECT = 1.35;
 export const SIDE_ROOM = 0.105;  // rock kept beside the sand on each side, for the sockets
-export const TOP_ROOM = 0.085;   // rock kept above the sand, for the crown
+export const TOP_ROOM = 0.03;    // rock kept above the sand
+const TOP_ROOM_SOCKETS = 0.095;  // ... or room for the sockets, when the wall is too narrow for them at the sides
 const BOTTOM_ROOM = 0.03;
 
 // Comfortable reach zone around the player's eyes (Kas 2026-12-07: nobody should have to bend
 // down to the floor to finish a path). Works for a child and an adult because it follows the eyes.
 export const REACH_ABOVE_EYE = 0.10;  // top of the sand: a little above eye level
-export const REACH_BELOW_EYE = 0.75;  // bottom of the sand (and the chute): about waist height
+export const REACH_BELOW_EYE = 0.85;  // bottom of the sand (and the chute): a little below the waist
 const MIN_CHUTE_ABOVE_FLOOR = 0.35;   // the chute always has room for marbles to fall out
 
 // eyeY: the player's eye height in wall-local metres when the game opens (null when unknown).
 export function computeBoardLayout(PW, PH, floorY, eyeY = null) {
   const wallTop = PH * 0.5, wallBot = -PH * 0.5;
-  let sandTop = wallTop - TOP_ROOM;
+  const socketsAtSides = PW - SIDE_ROOM * 2 >= MIN_SAND_W;
+  let sandTop = wallTop - (socketsAtSides ? TOP_ROOM : TOP_ROOM_SOCKETS);
   let sandBot = wallBot + BOTTOM_ROOM;
   if (Number.isFinite(eyeY)) {
     const reachTop = eyeY + REACH_ABOVE_EYE;
@@ -80,7 +82,7 @@ export const SOCKET_HALF = 0.04;
 
 // Sockets are carved into the rock face beside the sand, a little below its top edge: the first
 // right of the sand, the second left, then down again. When the wall has no rock beside the sand
-// they sit above it, either side of the crown. They never cover the sand. Pure, unit-tested.
+// they sit in a row above it. They never cover the sand. Pure, unit-tested.
 export function slotPositions(layout, PW, count) {
   if (count <= 0) return [];
   const side = layout.sideW ?? Math.max(0, (PW - layout.boardW) * 0.5);
@@ -93,25 +95,12 @@ export function slotPositions(layout, PW, count) {
       return { x: s * off, y: top - Math.floor(i / 2) * gap, z: SOCKET_Z };
     });
   }
-  // no room at the sides: a row above the sand, outside the crown
+  // no room at the sides: a row above the sand
   const y = layout.sandTop + Math.max(SOCKET_HALF + 0.005, (layout.topRoom ?? 0.08) * 0.5);
   return Array.from({ length: count }, (_, i) => {
     const s = i % 2 === 0 ? 1 : -1;
-    return { x: s * (CROWN_W * 0.5 + 0.06 + Math.floor(i / 2) * SLOT_GAP), y, z: SOCKET_Z };
+    return { x: s * (SLOT_GAP * 0.5 + Math.floor(i / 2) * SLOT_GAP), y, z: SOCKET_Z };
   });
-}
-
-// ---- Crown (crown.js) ----
-// The crown sits on the rock above the middle of the sand; with too little rock there, it rests
-// on the sand's top edge, a little smaller. Returns { x, y, scale, z } (y = the crown's centre).
-export const CROWN_W = 0.22, CROWN_H = 0.075;
-export function crownPosition(layout, PW, PH) {
-  const room = layout.topRoom ?? (PH * 0.5 - layout.sandTop);
-  const above = room >= CROWN_H * 0.7;
-  const scale = Math.min(1, (layout.boardW * 0.5) / CROWN_W, above ? (room * 0.9) / CROWN_H : 0.8);
-  const h = CROWN_H * scale;
-  const y = above ? layout.sandTop + room * 0.5 : layout.sandTop - h * 0.15;
-  return { x: 0, y, scale, above, z: SAND_Z + 0.004 };
 }
 
 // ---- Freed gems (gem-slots.js) ----

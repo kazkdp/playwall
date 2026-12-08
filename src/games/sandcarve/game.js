@@ -12,8 +12,8 @@
 // - Deep Dig (level 6 on): two stages, one above the other. The first stage's marbles fill a
 //   corked funnel; the cork pops and the view slides down to the second stage (toys.js, physics.js).
 // - Only two toys: bouncy mushroom springs and air-draft fans; sloped stone and timber ledges.
-// - Marbles leave the chute into a treasure basin on the real floor, clear of furniture
-//   (basin.js); the full crown launches them all back up as the marble rain.
+// - Marbles leave the chute extra bouncy, bounce round the room ~2 s and sparkle away; when a
+//   level's gems are all locked in, every marble bursts out into the room (no basin, no crown).
 // - Bare-hand index fingertip carving + desktop mouse drag fallback.
 // Quest 3 rules kept: no transmission, no DepthOccludable, no Havok, no bloom or SDK contact
 // shadows, nothing allocated per frame, instanced pools for everything that repeats.
@@ -26,21 +26,19 @@ import {
 import { disposeTree, clamp01, animateSpillIn } from '../kit.js';
 import { LEVELS, PALETTES, MARBLE_COLORS, getLevel, digPath } from './levels.js';
 import { SandField, CARVE_R_U } from './sand-field.js';
-import { MarbleSim, BASIN_R, BASIN_WALL } from './physics.js';
+import { MarbleSim } from './physics.js';
 import { createSandProps } from './props.js';
 import { createSandAudio } from './audio.js';
 import { computeBoardLayout, SAND_Z } from './layout.js';
 import { createGemSlots } from './gem-slots.js';
 import { createDepthWorld } from './depth-world.js';
-import { createCrown } from './crown.js';
-import { createBasin } from './basin.js';
 import { createHandCutout } from './hand-cutout.js';
 import { createSparkles } from './sparkles.js';
 
-const GEM_TO_CROWN = 0.45; // last gem locked in -> its jewel flies to the crown
-const AFTER_JEWEL = 0.9;   // jewel landed -> next level
-const RAIN_WAIT = 9;       // crown full -> marble rain -> next level
-const RAIN_COUNT = 40;     // marbles in the rain at the end of each set of five levels (basin marbles first)
+const BURST_AT = 0.45;     // last gem locked in -> every marble bursts out into the room
+const NEXT_AFTER = 3.4;    // ... burst -> next level
+const BURST_EXTRA = 18;    // extra marbles out of the sand in the end-of-level burst ...
+const BURST_EXTRA_BIG = 40; // ... and at the end of every fifth level
 const PLUG_WAIT = 0.45;    // Deep Dig: funnel full -> the cork pops
 const PAN_WAIT = 0.4;      // ... cork popped -> the view slides down
 const CARVE_FRONT = 0.08;       // carving starts 8 cm in front of the sand's face ...
@@ -99,7 +97,6 @@ export default {
     let rockScrapeCd = 0;
     let stuckT = 0; // seconds the level has been impossible to finish
     let gemWait = false, gemDoneT = -1, finishAt = Infinity; // level done, waiting for gems to be locked in
-    let crownColors = [];  // jewel colours on the crown in this set of five
     let furnTimer = 0;
     let hasCarvedOnce = false;
     // Deep Dig progress: which stage is on the wall, and the plug -> pan sequence
@@ -157,25 +154,6 @@ export default {
         deep.step = 'none';   // a middle screen ends in a funnel again
         props.updateHud(sim.collected, sim.quota, levelIndex, LEVELS.length, currentPalette.accent);
       },
-      onBasinLand(m, count) {
-        audio.basinClink(count, 0.8);
-        basin.flash(1);
-      },
-      onBasinClink(m, impact) {
-        audio.basinClink(sim.basinCount, impact);
-      },
-      onBasinTick() {
-        audio.rockTock(0.3);
-      },
-      onSplash(m) {
-        audio.splash();
-        arFx.burst(tmpPos.set(m.x, m.y, m.z), {
-          n: 5, colors: [m.color, 0xffffff], tex: 'dot', speed: 0.3, up: 0.6, grav: 0.8, life: 0.35, size: 0.009,
-        });
-      },
-      onHop() {
-        audio.hop();
-      },
       onChuteEnter(m) {
         audio.chuteEntry(tmpPos.set(m.x, m.y, m.z));
       },
@@ -228,7 +206,7 @@ export default {
         // Gems first (Kas 2026-12-07): the next level waits until every gem is in its lock.
         // No timeout (Kas: "all gems need to be collected in order to progress"); buried gems
         // twinkle harder while the game waits for them.
-        // Then a jewel flies up to the crown; the fifth fills it and sets off the marble rain.
+        // Then every marble bursts out into the room, bouncing (Kas 2026-12-08: no crown).
         gemWait = true;
         if (!gemSlots.allPlaced) props.setGemHint(true);
       },
@@ -246,8 +224,6 @@ export default {
 
     // The rock face and the underground cavern behind the sand (one static world, stencilled)
     const depthWorld = createDepthWorld({ parent: group, layout, PW, PH });
-    // The treasure basin on the real floor
-    const basin = createBasin({ parent: free });
 
     // Gems: float in the cavern; pinch one and bring it to its socket in the rock beside the sand
     const gemSlots = createGemSlots({
@@ -263,21 +239,6 @@ export default {
       },
     });
 
-    // The gem crown: one jewel per finished level, five fill it and set off the marble rain
-    const crown = createCrown({ parent: group, layout, PW, PH });
-    crown.onLand = (i, full, at) => {
-      crownColors[i] = getLevel(levelIndex).gems?.[0]?.color ?? currentPalette.accent;
-      audio.crownJewel(full);
-      arFx.burst(tmpPos.copy(at).setZ(at.z + 0.02), { n: full ? 30 : 12, colors: [crownColors[i], 0xffe066, 0xffffff], tex: 'star', speed: full ? 0.5 : 0.3, up: 0.5, grav: 0.3, life: 0.7, size: 0.014 });
-      if (full) {
-        // every marble in the treasure basin flies back up, topped up with new ones
-        const n = sim.launchBasin();
-        sim.startRain(Math.max(8, RAIN_COUNT - n), MARBLE_COLORS);
-        audio.rainBurst();
-        arFx.confetti(tmpPos.copy(at), 50);
-      }
-    };
-
     function loadLevel(idx) {
       levelIndex = Math.max(0, Math.floor(idx));
       const lvl = getLevel(levelIndex);
@@ -290,8 +251,6 @@ export default {
       gemWait = false; gemDoneT = -1; finishAt = Infinity;
       props.setGemHint(false);
       gemSlots.setTutorial(levelIndex === 0);
-      if (levelIndex % 5 === 0) crownColors = [];
-      crown.setFilled(levelIndex % 5, crownColors);
       depthWorld.setLevel(levelIndex, currentPalette.accent);
       props.updateHud(0, sim.quota, levelIndex, LEVELS.length, currentPalette.accent);
       stuckT = 0;
@@ -358,27 +317,6 @@ export default {
         } catch { /* mesh disposed */ }
       }
       sim.setFurniture(wallFurniture);
-      placeBasin();
-    }
-
-    // The treasure basin sits on the floor in front of the chute, moved aside when a scanned
-    // table or couch is in the way (it keeps its spot while that spot stays clear).
-    const BASIN_SPOTS = [[0, 0.55], [0.32, 0.5], [-0.32, 0.5], [0, 0.85], [0.5, 0.78], [-0.5, 0.78], [0, 0.35], [0.75, 0.45], [-0.75, 0.45]];
-    function basinClear(x, z) {
-      const r = BASIN_R + BASIN_WALL + 0.06;
-      for (let i = 0; i < wallFurniture.length; i++) {
-        const f = wallFurniture[i];
-        if (x + r > f.minX && x - r < f.maxX && z + r > f.minZ && z - r < f.maxZ) return false;
-      }
-      return true;
-    }
-    function placeBasin() {
-      const b = sim.basin;
-      if (b && basinClear(b.x, b.z)) return;
-      for (const [x, z] of BASIN_SPOTS) {
-        if (basinClear(x, z)) { sim.setBasin(x, z); return; }
-      }
-      if (!b) sim.setBasin(BASIN_SPOTS[0][0], BASIN_SPOTS[0][1]);
     }
 
     // ---- 4. Desktop Mouse / Pointer Drag Fallback ----
@@ -559,7 +497,7 @@ export default {
     loadLevel(0);
     refreshFurniture();
     if (origin) {
-      animateSpillIn([props.enclosure, props.chuteGroup, props.hudRoot, crown.root], origin, {
+      animateSpillIn([props.enclosure, props.chuteGroup, props.hudRoot], origin, {
         dur: 0.46, stagger: 0.045, arc: 0.10,
       });
     }
@@ -619,7 +557,7 @@ export default {
       };
       visit(group); visit(free);
       const info = renderer?.info?.render;
-      return { calls, triangles: Math.round(tris), world: Math.round(depthWorld.triangles), basin: basin.triangles, renderer: info ? { calls: info.calls, triangles: info.triangles } : null };
+      return { calls, triangles: Math.round(tris), world: Math.round(depthWorld.triangles), renderer: info ? { calls: info.calls, triangles: info.triangles } : null };
     }
 
     // Dev probe for quick IWER / browser inspection
@@ -652,10 +590,9 @@ export default {
         gemSlots,
         placeGems: () => gemSlots.placeAll(),
         world: () => depthWorld.state,
-        deep: () => ({ ...deep, panning: sim.panning, basin: sim.basin ? { ...sim.basin, count: sim.basinCount } : null }),
+        deep: () => ({ ...deep, panning: sim.panning }),
         gemInfo: i => gemSlots.gemInfo(i),
-        rain: () => sim.startRain(RAIN_COUNT, MARBLE_COLORS),
-        crown: () => ({ filled: crown.filled, colors: crownColors.slice() }),
+        burst: () => sim.burstAll(BURST_EXTRA_BIG, MARBLE_COLORS),
         carry: (i, x, y, z, release) => gemSlots.carry(i, x, y, z, release),
         uploads: () => ({ ...sandField.uploads, mask: [sandField.maskW, sandField.maskH] }),
         stats: () => sceneStats(),
@@ -769,23 +706,21 @@ export default {
         // 6. Update InstancedMesh marbles, sand crumbs, grounded shadows, & particles
         props.update(clampedDt, time);
         gemSlots.update(clampedDt, time, hands);
-        crown.update(clampedDt, time);
         if (gemWait && gemSlots.allPlaced) {
           if (gemDoneT < 0) gemDoneT = 0;
           const before = gemDoneT;
           gemDoneT += clampedDt;
-          if (before < GEM_TO_CROWN && gemDoneT >= GEM_TO_CROWN) {
-            // the level's jewel: from the sockets up to the crown, in the colour of its first gem
-            const sl = gemSlots.slots;
-            if (sl.length) tmpPos.copy(sl[sl.length - 1].pos); else tmpPos.set(0, layout.boardCenterY, SAND_Z + 0.05);
-            const lvl = getLevel(levelIndex);
-            const res = crown.addJewel(tmpPos, lvl.gems?.[0]?.color ?? currentPalette.accent);
-            finishAt = gemDoneT + res.t + (res.full ? RAIN_WAIT : AFTER_JEWEL);
+          if (before < BURST_AT && gemDoneT >= BURST_AT) {
+            // the level's send-off: every marble pops out of the sand and bounces round the room
+            const big = (levelIndex + 1) % 5 === 0;
+            sim.burstAll(big ? BURST_EXTRA_BIG : BURST_EXTRA, MARBLE_COLORS);
+            audio.rainBurst();
+            arFx.confetti(tmpPos.set(0, layout.boardCenterY, SAND_Z + 0.05), big ? 60 : 36);
+            finishAt = gemDoneT + NEXT_AFTER + (big ? 1.5 : 0);
           }
           if (gemDoneT >= finishAt) loadLevel(levelIndex + 1);
         }
         depthWorld.update(clampedDt, time);
-        basin.update(clampedDt, time, sim.basin);
         arFx.update(clampedDt);
 
         // Sync public inspectable state
@@ -817,8 +752,6 @@ export default {
         gemSlots.dispose();
         arFx.dispose();
         depthWorld.dispose();
-        basin.dispose();
-        crown.dispose();
         props.dispose();
         sandField.dispose();
         if (freeEntity) { freeEntity.dispose(); }

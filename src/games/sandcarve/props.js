@@ -6,7 +6,7 @@
 // - Marble counter on the rock under the sand, beside the chute.
 // - Instanced pools, packed so only live instances are drawn: marbles (16x12 spheres with a
 //   swirl texture, Fresnel rim, matte dormant state, rolling spin, squash-and-stretch), their floor
-//   shadows (and the treasure basin's), falling strata-coloured sand clumps, dust puffs; plus the
+//   shadows, falling strata-coloured sand clumps, dust puffs; plus the
 //   level 1 swipe hint.
 // - The stage's ledges, springs, fans and funnel plug (toys.js), sliding during the Deep Dig pan.
 // Buried gems are no longer meshes: they glow through the sand in the shader until dug free.
@@ -512,17 +512,6 @@ export function createSandProps({ wallGroup, arGroup, sandField, layout, sim, on
           sk++;
         }
       }
-    }
-    // the treasure basin's own soft shadow on the floor
-    const bs = sim.basin;
-    if (bs && sk < MAX_MARBLES) {
-      dummy.position.set(bs.x, bs.y + 0.002, bs.z);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set((bs.r + bs.wall) * 2.7, 1, (bs.r + bs.wall) * 2.7);
-      dummy.updateMatrix();
-      shadowMesh.setMatrixAt(sk, dummy.matrix);
-      shadowOpacities[sk] = 0.75;
-      sk++;
     }
     marbleMesh.count = mk;
     shadowMesh.count = sk;

@@ -103,7 +103,7 @@ const PIECES = {
     const fu = mir(side, 0.08);
     return {
       fans: [{ u: fu, v: 0.52, angle: side < 0 ? 0 : 180, len: 0.46, w: 0.11 }],
-      path: [[src, 0.12], [src, 0.3], [mir(side, 0.16), 0.46], [mir(side, 0.13), 0.53], pt(side, 0.54, 0.57), [0.5, 0.8], [0.5, 0.97]],
+      path: [[src, 0.12], [src, 0.22], [mir(side, 0.16), 0.46], [mir(side, 0.13), 0.53], pt(side, 0.54, 0.57), [0.5, 0.8], [0.5, 0.97]],
     };
   },
 };

@@ -5,8 +5,9 @@
 // floats there, right behind where it was dug, bobbing and glinting through the channel (Kas: "let
 // the gems float so we can go in and grab them as we did before"). The child reaches into the
 // wall and pinches it (IWSDK OneHandGrabbable on an oversized invisible proxy) and brings it to
-// the socket of the same shape, carved into the rock face beside the sand. Sockets glow and throw
-// a little light on the rock around them. Within 14 cm the socket shows a glowing pull-ring and a
+// the socket of the same shape, carved into the rock face beside the sand. There are always four
+// sockets, one per kind, two each side (Kas 2026-12-08: no crown); only the ones this level
+// wants glow and throw a little light on the rock around them, the others sit dark. Within 14 cm the socket shows a glowing pull-ring and a
 // tether of light; let go there (or push within 5 cm) and the gem slorps in by itself, lines up,
 // clicks home and the socket's brass rim turns a notch like a lock, with a chord and sparkles.
 // A gem only fits its own socket; let go anywhere else and it floats back to its spot in the
@@ -24,6 +25,7 @@ import { slotPositions, gemHome, WINDOW_Z, ROCK_Z } from './layout.js';
 import { stencilIn, stencilOut } from './depth-world.js';
 import { GeoBuilder } from './geo-builder.js';
 import { textures } from '../kit.js';
+import { GEM_TYPES } from './levels.js';
 
 export const CAPTURE_DIST = 0.14;  // a held gem this close to its socket: pull-ring + tether, let go = slorp in
 export const PUSH_DIST = 0.05;     // ... and this close it goes in without letting go
@@ -133,9 +135,14 @@ export function createGemSlots({ arGroup, world = null, freeEntity = null, layou
   let hintCd = 0;
   const hintA = new Vector3(), hintC = new Vector3(), tmp = new Vector3();
 
-  function clear() {
+  function clearGems() {
     for (const g of gems) dropGem(g);
     gems = [];
+    for (const s of slots) { s.gem = null; s.flash = 0; s.near = 0; s.pull = 0; s.twist = 0; s.wanted = false; }
+  }
+
+  function clear() {
+    clearGems();
     for (const s of slots) {
       s.group.removeFromParent();
       s.mat.dispose(); s.ringMat.dispose(); s.glowMat.dispose();
@@ -155,16 +162,15 @@ export function createGemSlots({ arGroup, world = null, freeEntity = null, layou
     g.mesh.material.dispose(); g.haloMat.dispose();
   }
 
-  // New level: one empty socket per buried gem, shaped for its kind. gemDefs: [{ type, color }]
-  function setLevel(gemDefs = []) {
-    clear();
-    const pos = slotPositions(layout, PW, gemDefs.length);
-    gemDefs.forEach((def, i) => {
+  // The four sockets, one per gem kind, carved into the rock once for the whole game
+  function buildSockets() {
+    const pos = slotPositions(layout, PW, GEM_TYPES.length);
+    GEM_TYPES.forEach((def, i) => {
       const p = pos[i];
       const group = new Group();
       group.position.set(p.x, p.y, p.z - 0.008);
       const mat = new MeshStandardMaterial({ vertexColors: true, color: 0xffffff, emissive: def.color, emissiveIntensity: 0.3, roughness: 0.35, metalness: 0.55 });
-      const socket = new Mesh(sockGeo(def.type), mat);
+      const socket = new Mesh(sockGeo(def.id), mat);
       const ringMat = new MeshBasicMaterial({ map: textures().ring, color: def.color, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
       const ring = new Mesh(planeGeo, ringMat);
       ring.position.z = 0.012;
@@ -177,8 +183,19 @@ export function createGemSlots({ arGroup, world = null, freeEntity = null, layou
       glow.renderOrder = 8;
       group.add(socket, glow, ring);
       root.add(group);
-      slots.push({ group, socket, ring, mat, ringMat, glow, glowMat, type: def.type, color: def.color, pos: new Vector3(p.x, p.y, p.z + 0.004), gem: null, flash: 0, near: 0, pull: 0, twist: 0 });
+      slots.push({ group, socket, ring, mat, ringMat, glow, glowMat, type: def.id, color: def.color, pos: new Vector3(p.x, p.y, p.z + 0.004), gem: null, wanted: false, flash: 0, near: 0, pull: 0, twist: 0 });
     });
+  }
+  buildSockets();
+
+  // New level: last level's gems go, and the sockets for this level's gems light up.
+  // gemDefs: [{ type, color }]
+  function setLevel(gemDefs = []) {
+    clearGems();
+    for (const def of gemDefs) {
+      const s = slots.find(q => q.type === def.type);
+      if (s) s.wanted = true;
+    }
   }
 
   // A gem was dug free at `pos` (wall-local): it slips back into the cavern and floats there.
@@ -225,7 +242,7 @@ export function createGemSlots({ arGroup, world = null, freeEntity = null, layou
   function nearestSlot(g, p, maxDist) {
     let best = null, bestD = maxDist;
     for (const s of slots) {
-      if (s.gem || s.type !== g.type) continue;
+      if (s.gem || !s.wanted || s.type !== g.type) continue;
       const d = p.distanceTo(s.pos);
       if (d < bestD) { bestD = d; best = s; }
     }
@@ -277,7 +294,12 @@ export function createGemSlots({ arGroup, world = null, freeEntity = null, layou
       for (const g of gems) if (g.type === s.type && !g.slot) free = true;
       const pulse = 0.5 + 0.5 * Math.sin(time * 3 + s.pos.y * 9);
       let light;
-      if (s.gem && s.gem.state === 'placed') {
+      if (!s.wanted && !s.gem) {
+        // not wanted this level: a dark, quiet socket
+        s.mat.emissiveIntensity = 0.06;
+        light = 0;
+        s.glowMat.opacity = 0;
+      } else if (s.gem && s.gem.state === 'placed') {
         s.mat.emissiveIntensity = 0.8 + s.flash * 1.2;
         light = 0.9 + 0.1 * pulse + s.flash * 1.4;
         s.glowMat.opacity = 0.25 + s.flash * 0.6;
@@ -286,6 +308,7 @@ export function createGemSlots({ arGroup, world = null, freeEntity = null, layou
         light = 0.35 + (free ? 0.3 * pulse : 0.08 * pulse) + s.near * 0.7;
         s.glowMat.opacity = 0.35 + (free ? 0.35 * pulse : 0.1) + s.near * 0.4;
       }
+      s.glow.visible = s.glowMat.opacity > 0.01;
       // a little light on the rock face around the socket
       pools?.setPool(si, s.pos.x, s.pos.y, s.color, light, 0.07 + s.flash * 0.04);
       // the lock: the brass rim turns a notch as the gem clicks home, and settles back
@@ -393,7 +416,7 @@ export function createGemSlots({ arGroup, world = null, freeEntity = null, layou
             g.slot.flash = 1;
             g.slot.twist = 1;
             let all = true;
-            for (const s2 of slots) if (!(s2.gem && (s2.gem.state === 'placed' || s2.gem.clicked))) all = false;
+            for (const s2 of slots) if (s2.wanted && !(s2.gem && (s2.gem.state === 'placed' || s2.gem.clicked))) all = false;
             onPlaced?.(g, all);
           }
         }
@@ -431,7 +454,7 @@ export function createGemSlots({ arGroup, world = null, freeEntity = null, layou
     let g = null;
     for (const q of gems) if (!q.slot && (q.state === 'held' || (q.state === 'waiting' && q.t > HINT_AFTER))) { g = q; break; }
     let lock = null;
-    if (g) for (const s of slots) if (!s.gem && s.type === g.type) { lock = s; break; }
+    if (g) for (const s of slots) if (!s.gem && s.wanted && s.type === g.type) { lock = s; break; }
     if (!g || !lock) { hintCd = 0; return dotN; }
     const beat = 0.5 + 0.5 * Math.sin(time * 5);
     g.mesh.material.emissiveIntensity = 0.9 + 0.8 * beat;
@@ -464,7 +487,7 @@ export function createGemSlots({ arGroup, world = null, freeEntity = null, layou
     update,
     get slots() { return slots; },
     get gems() { return gems; },
-    get allPlaced() { return slots.every(s => s.gem && s.gem.state === 'placed'); },
+    get allPlaced() { return slots.every(s => !s.wanted || (s.gem && s.gem.state === 'placed')); },
     get waiting() { return gems.filter(g => !g.slot).length; },
     // is a carried gem within reach of this point (a fingertip)? Then that hand doesn't dig.
     heldNear(x, y, z, r = 0.12) {

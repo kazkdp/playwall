@@ -1,35 +1,36 @@
-// Unit tests for Sand Carve (studio pass, Kas 2026-12-08): the sand grid and carve mask, the 20
-// hand-made levels and endless ones (Deep Dig: two stages, a corked funnel and a pan), bouncy
-// mushroom springs and air-draft fans, the treasure basin on the floor, marble rain, gems and
-// where everything sits on the wall (no frame: sand set into a rock face, cavern behind).
+// Unit tests for Sand Carve (studio pass, Kas 2026-12-08, round 3): the sand grid and carve mask,
+// the 20 hand-made levels and endless ones (Deep Dig: up to three screens, a corked funnel and a
+// pan between them), bouncy mushroom springs and air-draft fans, ledges that never cover the exit,
+// the extra-bouncy send-off and the end-of-level burst, gems (only on the last screen), the four
+// sockets and where everything sits on the wall (no frame: sand set into a rock face, cavern behind).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
   LEVELS, PALETTES, DORMANT_COLOR, GEM_TYPES, ROCK_MIN_SLOPE, MIN_BOARD_ASPECT,
-  getLevel, digPath,
+  getLevel, digPath, gemCount,
 } from '../src/games/sandcarve/levels.js';
 import {
   SandField, GRID_W, GRID_H, CELL_AIR, CELL_SAND, CELL_ROCK,
   MARBLE_R_U, CARVE_R_U,
 } from '../src/games/sandcarve/sand-field.js';
 import {
-  MarbleSim, RAIN_PAUSE, PAN_TIME, BASIN_MAX, MARBLE_R_MAX,
+  MarbleSim, PAN_TIME, MARBLE_R_MAX,
 } from '../src/games/sandcarve/physics.js';
 import {
-  computeBoardLayout, slotPositions, crownPosition, gemHome, CROWN_W, CROWN_H,
+  computeBoardLayout, slotPositions, gemHome,
   REACH_ABOVE_EYE, REACH_BELOW_EYE, SAND_Z, ROCK_Z, GEM_HOME_Z, WINDOW_Z, SOCKET_HALF,
 } from '../src/games/sandcarve/layout.js';
 
 const byId = id => LEVELS.find(l => l.id === id);
 const STEP = 1 / 60;
 
-// Play a whole level the way the game does: dig stage 1's stored path; on a Deep Dig, once the
-// funnel is full the plug pops (0.5 s), stage 2 goes into the lower half of the mask and the
-// view pans down; then dig stage 2's path. Returns what happened.
-function playLevel(lvl, W, H, { basin = true, maxT = 40, cb = {} } = {}) {
-  const field = new SandField({ margins: { boardW: W, boardH: H } });
-  let done = false, full = false, panEnd = false;
+// Play a whole level the way the game does: dig the first screen's stored path; on a Deep Dig,
+// once the funnel is full the plug pops (0.5 s), the next screen goes into the next block of the
+// mask and the view pans down; then dig that screen's path, and so on. Returns what happened.
+function playLevel(lvl, W, H, { maxT = 60, cb = {} } = {}) {
+  const field = new SandField({ margins: { boardW: W, boardH: H }, stages: 3 });
+  let done = false, full = false, panEnd = false, pans = 0;
   const sim = new MarbleSim(field, {
     ...cb,
     onLevelComplete: () => { done = true; cb.onLevelComplete?.(); },
@@ -37,47 +38,48 @@ function playLevel(lvl, W, H, { basin = true, maxT = 40, cb = {} } = {}) {
     onPanEnd: () => { panEnd = true; cb.onPanEnd?.(); },
   });
   sim.setLayout({ boardW: W, boardH: H, boardCenterY: 0, floorY: -1.2 });
-  if (basin) sim.setBasin(0, 0.6);
   const pal = PALETTES[lvl.palette];
   const dig = st => { for (const path of st.paths) digPath(field, path, CARVE_R_U); };
   field.loadLevel(lvl.stages[0], pal, sim.marbleRU, { levelId: lvl.id });
   sim.loadLevel(lvl);
   dig(lvl.stages[0]);
-  let stageIdx = 0, plugT = -1, panned = false;
+  let stageIdx = 0, plugT = -1;
   let t = 0;
   for (let i = 0; i < 60 * maxT && !done; i++) {
     sim.step(STEP); t += STEP;
     if (full && plugT < 0) plugT = 0;
-    if (plugT >= 0 && stageIdx === 0) {
+    if (plugT >= 0) {
       plugT += STEP;
       if (plugT > 0.5) {
-        stageIdx = 1;
-        sim.freeAllGems();
-        field.loadLevel(lvl.stages[1], pal, sim.marbleRU, { levelId: lvl.id, stageIndex: 1, fresh: false });
-        sim.startPan(lvl.stages[1]);
+        full = false; plugT = -1;
+        stageIdx++;
+        field.loadLevel(lvl.stages[stageIdx], pal, sim.marbleRU, { levelId: lvl.id, stageIndex: stageIdx, fresh: false });
+        sim.startPan(lvl.stages[stageIdx]);
       }
     }
-    if (panEnd) { panEnd = false; panned = true; dig(lvl.stages[1]); }
+    if (panEnd) { panEnd = false; pans++; dig(lvl.stages[stageIdx]); }
     if (sim.isStuck) return { ok: false, why: 'stuck', stageIdx, sim, t };
   }
-  return { ok: done, stageIdx, panned, sim, field, t };
+  return { ok: done, stageIdx, panned: pans > 0, pans, sim, field, t };
 }
 
 // ---------------------------------------------------------------- levels
 
-test('20 hand-made levels: 1-5 one stage, 6-20 Deep Dig (funnel then chute), easy quotas, brush >= 1.9x marble', () => {
+test('20 hand-made levels: 1-5 one screen, 6-12 two, 13-20 three (funnels then chute), easy quotas, brush >= 1.9x marble', () => {
   assert.equal(LEVELS.length, 20);
   assert.ok(CARVE_R_U >= MARBLE_R_U * 1.9, 'brush radius must be >= 1.9x marble radius');
   for (const lvl of LEVELS) {
     assert.ok(PALETTES[lvl.palette], `level ${lvl.id} has a palette`);
     const deep = lvl.id >= 6;
-    assert.equal(lvl.stages.length, deep ? 2 : 1, `level ${lvl.id} stages`);
+    assert.equal(lvl.stages.length, lvl.id < 6 ? 1 : (lvl.id < 13 ? 2 : 3), `level ${lvl.id} stages`);
     assert.equal(lvl.deep, deep);
-    if (deep) {
-      assert.equal(lvl.stages[0].exit, 'funnel');
-      assert.ok(lvl.stages[1].entry, 'second stage has an entry');
-      assert.equal(lvl.stages[1].spawns.length, 0, 'second stage gets its marbles from the funnel');
-    }
+    lvl.stages.forEach((st, si) => {
+      if (si < lvl.stages.length - 1) assert.equal(st.exit, 'funnel', `level ${lvl.id}: screen ${si + 1} ends in a funnel`);
+      if (si > 0) {
+        assert.ok(st.entry, 'a lower screen has an entry');
+        assert.equal(st.spawns.length, 0, 'a lower screen gets its marbles from the funnel');
+      }
+    });
     const last = lvl.stages[lvl.stages.length - 1];
     assert.equal(last.exit, 'chute');
     for (const st of lvl.stages) {
@@ -115,18 +117,18 @@ test('marbles and pockets are smaller than before (about -22%), the brush stays 
 
 // Every hand-made level can be finished by digging its stored paths, on a wide short board, a
 // big wall, a landscape board and the old portrait board.
-const SIZES = [[0.8, 0.4], [1.3, 0.85], [1.2, 0.6], [0.65, 0.8125]];
+const SIZES = [[0.8, 0.4], [1.3, 0.85], [1.2, 0.6], [0.65, 0.8125], [1.9, 0.95]];
 for (const lvl of LEVELS) {
   test(`Level ${lvl.id} (${lvl.stages.map(s => s.kind).join(' + ')}) can be finished on every board`, () => {
     for (const [W, H] of SIZES) {
       const r = playLevel(lvl, W, H);
       assert.equal(r.ok, true, `level ${lvl.id} on ${W} x ${H} m: ${r.why ?? ''} stage ${r.stageIdx + 1}, ${r.sim.collected}/${r.sim.quota}`);
-      if (lvl.deep) assert.equal(r.panned, true, 'the view panned to stage 2');
+      assert.equal(r.pans, lvl.stages.length - 1, 'the view panned down to every screen');
     }
   });
 }
 
-test('endless levels (21+) are deterministic two-stage Deep Digs that can be finished', () => {
+test('endless levels (21+) are deterministic three-screen Deep Digs that can be finished', () => {
   assert.equal(getLevel(0).id, 1);
   assert.equal(getLevel(19).id, 20);
   for (let idx = 20; idx < 40; idx++) {
@@ -134,8 +136,8 @@ test('endless levels (21+) are deterministic two-stage Deep Digs that can be fin
     assert.deepEqual(a, b, `endless level ${idx + 1} is the same every time`);
     assert.equal(a.id, idx + 1);
     assert.equal(a.endless, true);
-    assert.equal(a.stages.length, 2);
-    assert.notEqual(a.stages[0].kind, a.stages[1].kind, 'never the same piece twice in a row');
+    assert.equal(a.stages.length, 3);
+    for (let k = 1; k < 3; k++) assert.notEqual(a.stages[k - 1].kind, a.stages[k].kind, 'never the same piece twice in a row');
     assert.notEqual(a.palette, getLevel(idx - 1).palette, 'palettes rotate');
   }
   for (let idx = 20; idx < 30; idx++) {
@@ -183,18 +185,20 @@ test('Deep Dig: the funnel fills, the plug phase starts, the pan drops the funne
   assert.equal(field.stage, 1);
 });
 
-test('Deep Dig: stage 1 gems still buried are shaken loose before the pan', () => {
-  const lvl = byId(7);
-  const field = new SandField();
-  const found = [];
-  const sim = new MarbleSim(field, { onGemFound: g => found.push(g.i) });
-  sim.setLayout({ boardW: 1.2, boardH: 0.6, boardCenterY: 0, floorY: -1.2 });
-  field.loadLevel(lvl.stages[0], PALETTES[lvl.palette], sim.marbleRU, { levelId: lvl.id });
-  sim.loadLevel(lvl);
-  sim.step(STEP);
-  assert.equal(found.length, 0);
-  sim.freeAllGems();
-  assert.deepEqual(found, lvl.stages[0].gems.map(g => g.index));
+test('ledges never cover the exit: their low ends drop well to the side of the chute or funnel', () => {
+  for (let i = 0; i < 100; i++) {
+    const lvl = getLevel(i);
+    for (const st of lvl.stages) {
+      for (const r of st.rocks) {
+        const low = r.v0 > r.v1 ? { u: r.u0, v: r.v0 } : { u: r.u1, v: r.v1 };
+        if (low.v > 0.6) assert.ok(Math.abs(low.u - 0.5) >= 0.17 - 1e-9, `level ${lvl.id}: ledge ends over the exit (u ${low.u.toFixed(2)})`);
+        for (let k = 0; k <= 10; k++) {
+          const u = r.u0 + (r.u1 - r.u0) * k / 10, v = r.v0 + (r.v1 - r.v0) * k / 10;
+          assert.ok(!(v > 0.8 && Math.abs(u - 0.5) < 0.12), `level ${lvl.id}: a ledge lies over the exit`);
+        }
+      }
+    }
+  }
 });
 
 // ---------------------------------------------------------------- toys
@@ -220,67 +224,70 @@ test('sleeping grey marbles wake into colour when a rolling marble touches them'
   assert.ok(DORMANT_COLOR > 0);
 });
 
-// ---------------------------------------------------------------- treasure basin
+// ---------------------------------------------------------------- send-off and burst
 
-test('marbles out of the chute settle in the treasure basin, a hand splashes them, the full crown launches them', () => {
+test('marbles leave the chute extra bouncy, bounce round the room for about 2 s and sparkle away', () => {
   const lvl = byId(1);
-  let clinks = 0, splashes = 0, rained = 0;
-  const r = playLevel(lvl, 1.2, 0.6, { cb: { onBasinLand: () => clinks++, onSplash: () => splashes++, onRainMarble: () => rained++ } });
+  let bounces = 0, pops = 0, collected = 0;
+  const r = playLevel(lvl, 1.2, 0.6, { cb: { onFloorBounce: () => bounces++, onShimmerPop: () => pops++, onCollect: () => collected++ } });
   assert.equal(r.ok, true);
   const sim = r.sim;
-  for (let i = 0; i < 240; i++) sim.step(STEP);
-  const inBasin = sim.marbles.filter(m => m.active && m.mode === 'basin');
-  assert.ok(inBasin.length >= lvl.quota, `${inBasin.length} marbles in the basin`);
-  assert.equal(sim.basinCount, inBasin.length);
-  assert.ok(clinks >= inBasin.length);
-  const b = sim.basin;
-  for (const m of inBasin) assert.ok(Math.hypot(m.x - b.x, m.z - b.z) < b.r, 'inside the tub');
-  // a quick hand through the basin splashes marbles up
-  const m0 = inBasin[0];
-  sim.step(STEP, [{ x: m0.x, y: m0.y + 0.03, z: m0.z, vx: 0.5, vy: 0.4, vz: 0.6, speed: 1.2 }]);
-  assert.ok(splashes >= 1);
-  // the full crown launches every basin marble up as rain
-  const before = sim.basinCount;
-  const n = sim.launchBasin();
-  assert.ok(n >= before);
-  assert.equal(sim.basinCount, 0);
-  assert.ok(rained >= n);
-  assert.ok(BASIN_MAX >= 40);
+  assert.ok(bounces >= collected * 2, `${bounces} bounces for ${collected} marbles: each bounces several times`);
+  assert.ok(pops >= collected - 2, `${pops} sparkled away`);
+  // a fresh one: still out after 1.5 s, gone by 3 s
+  const m = sim.marbles.find(k => !k.active);
+  Object.assign(m, { active: true, mode: 'air', rain: false, golden: false, floorAge: 0, x: 0, y: -0.3, z: 0.4, vx: 0.4, vy: 0.5, vz: 0.6, scale: 1, squash: 0, restT: 0 });
+  let maxBounceY = -Infinity, landed = false;
+  for (let i = 0; i < 90; i++) {
+    sim.step(STEP);
+    if (m.mode === 'floor') landed = true;
+    if (landed && m.vy > 0) maxBounceY = Math.max(maxBounceY, m.y);
+  }
+  assert.ok(m.active && m.mode !== 'shimmer', 'still bouncing after 1.5 s');
+  assert.ok(maxBounceY > -1.2 + 0.15, `bounces high (${(maxBounceY + 1.2).toFixed(2)} m off the floor)`);
+  for (let i = 0; i < 90; i++) sim.step(STEP);
+  assert.ok(!m.active || m.mode === 'shimmer', 'sparkled away by 3 s');
+  assert.equal(sim.basin, undefined, 'no basin any more');
 });
 
-test('marble rain pours marbles into the room, they can be batted mid-air, and the level waits for it', () => {
-  const sand = new SandField();
-  let rained = 0, batted = 0, completed = 0, rainCounted = 0;
-  const sim = new MarbleSim(sand, { onCollect: m => { if (m.rain) rainCounted++; }, onRainMarble: () => rained++, onHandBat: () => batted++, onLevelComplete: () => completed++ });
+test('at the end of a level every marble bursts out of the sand into the room, bouncing, and none of them count', () => {
+  const lvl = byId(1);
+  const field = new SandField();
+  let thrown = 0, counted = 0, batted = 0;
+  const sim = new MarbleSim(field, { onRainMarble: () => thrown++, onCollect: () => counted++, onHandBat: () => batted++ });
   sim.setLayout({ boardW: 1.0, boardH: 0.8, boardCenterY: 0, floorY: -1.2 });
-  sim.loadLevel(byId(1));
-  sim.phase = 'grace'; sim.phaseT = 0;
-  sim.startRain(40);
-  for (let i = 0; i < 180; i++) sim.step(STEP);
-  assert.equal(rained, 40);
+  field.loadLevel(lvl.stages[0], PALETTES[lvl.palette], sim.marbleRU, { levelId: lvl.id });
+  sim.loadLevel(lvl);
+  const onWall = sim.marbles.filter(m => m.active && (m.mode === 'wall' || m.mode === 'dormant')).length;
+  assert.ok(onWall > 5);
+  const n = sim.burstAll(20);
+  assert.equal(n, onWall, 'every marble on the wall flew');
+  for (let i = 0; i < 60; i++) sim.step(STEP);
+  assert.equal(thrown, onWall + 20);
+  assert.equal(counted, 0, 'the burst does not count');
   const out = sim.marbles.filter(m => m.active && m.rain);
-  assert.ok(out.length >= 30, `rain marbles out: ${out.length}`);
+  assert.ok(out.length >= onWall + 15, `${out.length} marbles out in the room`);
   assert.ok(out.every(m => m.z > 0.03), 'all in front of the wall');
-  assert.equal(rainCounted, 0, 'rain does not count');
-  sim.startRain(1);
-  sim.step(STEP);
-  const m = sim.marbles.find(k => k.active && k.rain && k.mode === 'air');
-  assert.ok(m);
+  assert.equal(sim.marbles.filter(m => m.active && (m.mode === 'wall' || m.mode === 'dormant')).length, 0, 'the sand is empty');
+  const m = out.find(k => k.mode === 'air' || k.mode === 'floor');
   sim.step(STEP, [{ x: m.x, y: m.y, z: m.z + 0.05, vx: 0, vy: 0, vz: -1, speed: 1 }]);
-  assert.ok(batted >= 1);
-  assert.equal(completed, 0, 'still celebrating after 3 s');
-  for (let i = 0; i < Math.ceil(RAIN_PAUSE * 60); i++) sim.step(STEP);
-  assert.equal(completed, 1);
+  assert.ok(batted >= 1, 'they can be batted');
+  for (let i = 0; i < 60 * 6; i++) sim.step(STEP);
+  assert.equal(sim.marbles.filter(k => k.active && k.rain && k.mode !== 'shimmer').length, 0, 'all sparkled away after a few seconds');
 });
 
 // ---------------------------------------------------------------- gems
 
-test('gems: one buried per stage, clear of the path, four kinds that differ in a level, dug free = found', () => {
+test('gems: only on the last screen (1, then 2, then 3), clear of the path, kinds differ in a level, dug free = found', () => {
   const ids = GEM_TYPES.map(t => t.id);
   const used = new Set();
   for (let i = 0; i < 40; i++) {
     const lvl = getLevel(i);
-    assert.equal(lvl.gems.length, lvl.stages.length, `level ${lvl.id}: one gem per stage`);
+    assert.equal(lvl.gems.length, gemCount(lvl.id), `level ${lvl.id}: gem count`);
+    assert.equal(lvl.gems.length, lvl.id < 4 ? 1 : (lvl.id < 13 ? 2 : 3));
+    lvl.stages.forEach((st, si) => {
+      if (si < lvl.stages.length - 1) assert.equal(st.gems.length, 0, `level ${lvl.id}: no gems on upper screens`);
+    });
     assert.equal(new Set(lvl.gems.map(g => g.type)).size, lvl.gems.length, `level ${lvl.id} repeats a kind`);
     for (const g of lvl.gems) {
       assert.ok(ids.includes(g.type));
@@ -299,7 +306,7 @@ test('gems: one buried per stage, clear of the path, four kinds that differ in a
       assert.equal(found.length, 0, `level ${lvl.id} stage ${si + 1}: digging the path leaves the gem buried`);
       for (const g of st.gems) field.carveCapsule(g.u, g.v, g.u, g.v, CARVE_R_U);
       sim.step(STEP);
-      assert.equal(found.length, st.gems.length, `level ${lvl.id} stage ${si + 1}: the gem can be dug free`);
+      assert.equal(found.length, st.gems.length, `level ${lvl.id} stage ${si + 1}: the gems can be dug free`);
     });
   }
   assert.equal(used.size, 4, 'all four kinds appear');
@@ -318,6 +325,9 @@ test('the sand sits on the wall itself, inside the player\'s reach, with rock le
   assert.ok(adult.bottom >= 1.6 - REACH_BELOW_EYE - 1e-6, `adult: sand starts at ${adult.bottom.toFixed(2)} m`);
   assert.ok(adult.top <= 1.6 + REACH_ABOVE_EYE + 1e-6);
   assert.ok(adult.boardW >= 1.15, `adult: wide wall still used (${adult.boardW.toFixed(2)} m)`);
+  const big = fit(1.6, 2.4, 1.6);
+  assert.ok(big.boardW > 1.7 && big.boardH > 0.85, `a big wall gets big sand (${big.boardW.toFixed(2)} x ${big.boardH.toFixed(2)} m)`);
+  assert.ok(big.topRoom < 0.05 || big.top >= 1.6 + REACH_ABOVE_EYE - 1e-6, 'no crown room kept above the sand');
   const child = fit(1.1);
   assert.ok(child.bottom >= 1.1 - REACH_BELOW_EYE - 1e-6 && child.top <= 1.1 + REACH_ABOVE_EYE + 1e-6);
   assert.ok(child.bottom < adult.bottom, 'sand sits lower for a shorter player');
@@ -332,13 +342,15 @@ test('the sand sits on the wall itself, inside the player\'s reach, with rock le
   assert.ok(SAND_Z > WINDOW_Z && ROCK_Z < WINDOW_Z && GEM_HOME_Z < ROCK_Z + 0.02, 'sand on the wall, rock and gems behind the glass');
 });
 
-test('gem sockets are carved into the rock beside the sand (right, then left), inside the wall, never over the sand', () => {
+test('four gem sockets are carved into the rock beside the sand (two each side), inside the wall, never over the sand', () => {
   for (const [PW, PH] of [[1.6, 1.2], [1.2, 1.0], [1.1, 0.66], [0.9, 1.0], [2.4, 1.4], [0.5, 0.9]]) {
     const L = computeBoardLayout(PW, PH, -1.0, 0.3);
-    for (const n of [1, 2]) {
+    for (const n of [1, 2, 4]) {
       const ps = slotPositions(L, PW, n);
       assert.equal(ps.length, n);
-      if (n === 2 && L.sideW >= SOCKET_HALF * 2 + 0.01) assert.ok(ps[0].x > 0 && ps[1].x < 0, 'right first, then left');
+      if (n >= 2 && L.sideW >= SOCKET_HALF * 2 + 0.01) assert.ok(ps[0].x > 0 && ps[1].x < 0, 'right first, then left');
+      if (n === 4 && L.sideW >= SOCKET_HALF * 2 + 0.01) assert.equal(ps.filter(p => p.x > 0).length, 2, 'two each side');
+      if (n === 4) for (let a = 0; a < 4; a++) for (let b = a + 1; b < 4; b++) assert.ok(Math.hypot(ps[a].x - ps[b].x, ps[a].y - ps[b].y) >= SOCKET_HALF * 2, 'sockets apart');
       for (const p of ps) {
         assert.ok(Math.abs(p.x) + SOCKET_HALF <= PW / 2 + 1e-6, `socket inside the wall (${PW} m wide, x ${p.x.toFixed(3)})`);
         const besideSand = Math.abs(p.x) - SOCKET_HALF >= L.boardW / 2 - 1e-6;
@@ -360,17 +372,6 @@ test('a freed gem floats in the cavern behind where it was dug, inside the sand 
   assert.ok(Math.abs(edge.x) < L.boardW / 2 && edge.y < L.sandTop && edge.y > L.sandBot, 'kept inside the sand opening');
   const b = gemHome(L, 0.1, L.sandTop - 0.1, [a]);
   assert.ok(Math.hypot(b.x - a.x, b.y - a.y) >= 0.07, 'two gems never overlap');
-});
-
-test('the crown sits on the rock above the sand when there is room, else on its top edge', () => {
-  for (const [PW, PH, eye] of [[1.2, 1.6, 0.2], [1.6, 0.9, 0.1], [0.7, 0.8, null], [2.0, 2.2, 0.0], [1.6, 0.75, 0.3], [1.0, 0.7, 0.3]]) {
-    const L = computeBoardLayout(PW, PH, -1.3, eye);
-    const c = crownPosition(L, PW, PH);
-    assert.ok(Math.abs(c.x) + (CROWN_W * c.scale) / 2 <= PW / 2 + 1e-9, 'inside the wall sideways');
-    assert.ok(c.y + (CROWN_H * c.scale) / 2 <= PH / 2 + 1e-9, `inside the wall at the top (${PW}x${PH})`);
-    if (c.above) assert.ok(c.y - (CROWN_H * c.scale) / 2 >= L.sandTop - 1e-9, 'above the sand');
-    else assert.ok(c.y < L.sandTop);
-  }
 });
 
 // ---------------------------------------------------------------- sand and physics basics
@@ -455,7 +456,7 @@ test('marbles roll with 3D spin, squash on impacts, bounce on scanned furniture 
 
   sim.setFurniture([{ minX: -0.6, maxX: 0.6, minY: -1.35, maxY: -0.65, minZ: 0.1, maxZ: 1.2 }]);
   const m = sim.marbles.find(k => !k.active);
-  Object.assign(m, { active: true, mode: 'floor', floorAge: 0, x: 0, y: -0.35, z: 0.5, vx: 0.35, vy: -1.2, vz: 0.25, squash: 0, scale: 1, rain: false, golden: false, hops: 0, restT: 0 });
+  Object.assign(m, { active: true, mode: 'floor', floorAge: 0, x: 0, y: -0.35, z: 0.5, vx: 0.35, vy: -1.2, vz: 0.25, squash: 0, scale: 1, rain: false, golden: false, restT: 0 });
   let squashed = false, bounced = false;
   for (let i = 0; i < 45; i++) {
     sim.step(STEP);
