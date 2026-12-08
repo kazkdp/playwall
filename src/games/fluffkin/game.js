@@ -23,7 +23,7 @@
 // held. Furniture comes from the SDK's scene understanding (room setup) and the
 // room's extent from its planes (`space()`).
 import * as THREE from '@iwsdk/core';
-import { OneHandGrabbable, Grabbed, GrabSystem } from '@iwsdk/core';
+import { OneHandGrabbable, Grabbed, GrabSystem, ContactShadow } from '@iwsdk/core';
 import { rand, pick, canvasTex, backdrop, sfx, PENTA } from '../kit.js';
 import { fluffkinKit, FLUFF_COLOURS } from './fluffkin-model.js';
 import { VOID_GEO, voidMaterial } from './space-hole.js';
@@ -96,6 +96,17 @@ const SND = {
   caged(n) { const f = PENTA[Math.min(PENTA.length - 1, n % PENTA.length)] * (n >= PENTA.length ? 2 : 1); tone({ type: 'sine', f, a: .004, d: .4, peak: .1 }); tone({ type: 'triangle', f: f * 1.5, at: .08, a: .004, d: .3, peak: .05 }); },
   party() { [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => { tone({ type: 'square', f, at: i * .08, d: .16, peak: .035 }); tone({ f, at: i * .08, d: .5, peak: .09 }); }); },
   open() { [784, 988, 1175, 1568].forEach((f, i) => tone({ type: 'triangle', f, at: i * .06, d: .2, peak: .05 })); },
+  // a big sleepy yawn: a long falling sigh
+  yawn(p = 900, bus) { tone({ bus, type: 'sine', f: p * .55, f2: p * .9, a: .25, d: .5, peak: .06 }); tone({ bus, type: 'sine', f: p * .9, f2: p * .4, at: .7, a: .05, d: .7, peak: .06 }); },
+  // "ah... ah... choo!"
+  ahh(p = 900, bus) { tone({ bus, type: 'triangle', f: p * .8, f2: p * 1.1, a: .1, d: .35, peak: .05 }); },
+  choo(p = 900, bus) { noise({ bus, type: 'bandpass', f: 2600, f2: 900, q: .8, a: .004, d: .16, peak: .14 }); tone({ bus, type: 'triangle', f: p * 1.4, f2: p * .7, a: .004, d: .12, peak: .08 }); },
+  // giving up in your hand: a little deflating sigh
+  sigh(p = 900, bus) { tone({ bus, type: 'sine', f: p * .9, f2: p * .5, a: .03, d: .45, peak: .06 }); },
+  // whoops: a wobbly falling note
+  oops(p = 900, bus) { tone({ bus, type: 'triangle', f: p * 1.2, f2: p * .6, a: .01, d: .25, peak: .07 }); },
+  // rattling the cage bars
+  rattle() { for (let i = 0; i < 3; i++) tone({ type: 'triangle', f: rand(2200, 3200), at: i * .05, a: .002, d: .06, peak: .025 }); },
 };
 
 // A soft round shadow under each Flumpkin, so they sit on the real floor.
@@ -328,8 +339,8 @@ export default {
     const nextColour = () => { if (!colourBag.length) colourBag = [0, 1, 2, 3, 4, 5].sort(() => Math.random() - .5); return colourBag.pop(); };
     function newCreature(ci, pos, extra) {
       const f = kit.makeFluffkin(ci, C_R);
-      const shadow = new THREE.Mesh(shadowGeo, shadowMat); shadow.renderOrder = 1; group.add(shadow);
-      const c = { f, ci, shadow, state: 'peek', t: 0, pos: pos.clone(), yaw: 0, targetYaw: 0, vel: V(), prev: pos.clone(), hop: null, idleT: 0, surf: null,
+      const shadow = makeShadow();
+      const c = { f, ci, shadow, bounce: rand(.85, 1.25), speed: rand(.85, 1.15), quirk: pick(['yawn', 'sneeze', 'spin']), state: 'peek', t: 0, pos: pos.clone(), yaw: 0, targetYaw: 0, vel: V(), prev: pos.clone(), hop: null, idleT: 0, surf: null,
         pitch: 820 + ci * 55 + rand(-40, 40), moodT: 0, grow: 0, waveCool: rand(1, 4), waveT: 0, waveSide: 1, begs: Math.random() < .5,
         dodgeCool: rand(0, 2), handNear: false, shyT: 0, hv: V(), hc: V(), squirmT: 0, ...extra };
       f.root.position.copy(c.pos); f.root.scale.setScalar(.01);
@@ -348,15 +359,22 @@ export default {
       return c;
     }
     function removeCreature(c) {
-      group.remove(c.f.root); group.remove(c.shadow);
+      group.remove(c.f.root); dropShadow(c.shadow);
       c.f.dispose();
       if (c.proxyE) { if (c.proxyE.hasComponent(Grabbed)) grabSystem?.forceRelease(c.proxyE); c.proxyE.dispose({ disposeResources: false }); c.proxy.removeFromParent(); c.proxyE = null; }
       if (c.audio) { const a = c.audio, b = c.bus; c.audio = null; c.bus = null; setTimeout(() => { try { b.disconnect(); a.panner.disconnect(); a.gain.disconnect(); } catch { /* gone */ } }, 1500); }
       const i = creatures.indexOf(c); if (i >= 0) creatures.splice(i, 1);
     }
     function setMood(c, m, secs = .6) { c.f.mood = m; c.moodT = secs; }
-    function startHop(c, to, h, T, next) {
-      c.hop = { from: c.pos.clone(), to: to.clone(), h: hopH(c.pos, to, h), T, t: 0, next, surf: to.surf ?? null };
+    function startHop(c, to, h, T, next, { scamper = true } = {}) {
+      const dist = Math.hypot(to.x - c.pos.x, to.z - c.pos.z);
+      c.hop = { from: c.pos.clone(), to: to.clone(), h: hopH(c.pos, to, h * c.bounce), T: T * c.speed, t: 0, next, surf: to.surf ?? null };
+      // a short way on the same level: it scampers there on its tiny feet instead of hopping
+      if (scamper && next === 'idle' && !c.buddy && dist < .5 && Math.abs(to.y - c.pos.y) < .02 && Math.random() < .6) {
+        c.hop.T = .1 + dist / (.5 / c.speed); c.state = 'walk'; c.t = 0;
+        c.targetYaw = yawTo(to.x - c.pos.x, to.z - c.pos.z);
+        return;
+      }
       c.state = 'crouch'; c.t = 0;
       const dx = to.x - c.pos.x, dz = to.z - c.pos.z;
       if (dx * dx + dz * dz > .0025) c.targetYaw = yawTo(dx, dz);
@@ -474,7 +492,7 @@ export default {
     function handReach(c, hand) {
       if (c.dodgeCool <= 0 && Math.random() < DODGE && c.state === 'idle' && !c.buddy) {
         const to = floorTarget(c.pos, .35, .55, hand, c);
-        if (to) { startHop(c, to, .2, .3 * HOP, 'idle'); c.dodgeCool = rand(4, 7); setMood(c, 'cheeky', 1); SND.giggle(c.pitch * 1.15, c.bus); return; }
+        if (to) { startHop(c, to, .2, .3 * HOP, 'idle', { scamper: false }); c.dodgeCool = rand(4, 7); setMood(c, 'cheeky', 1); SND.giggle(c.pitch * 1.15, c.bus); return; }
       }
       c.shyT = rand(1, 2); setMood(c, 'oh', .5); SND.chirp(c.pitch * 1.3, c.bus);
     }
@@ -561,7 +579,7 @@ export default {
       cage.drawSign(`0 / ${round.total}`);
       cage.openDoor(creatures.length * .22 + 1); SND.open(); cage.bump(.6);
       const inCage = creatures.filter(c => c.state === 'caged' || c.state === 'enter').sort((a, b) => (a.slot.perch - b.slot.perch) || (b.slot.z - a.slot.z));
-      inCage.forEach((c, i) => { c.state = 'leave'; c.t = 0; c.leaveAt = .3 + i * .22; });
+      inCage.forEach((c, i) => { c.hugWith = null; c.state = 'leave'; c.t = 0; c.leaveAt = .3 + i * .22; });
     }
 
     // ---- popping numbers over the cage ----
@@ -637,9 +655,28 @@ export default {
           break;
         }
         case 'crouch': {
-          f.squash += (-.16 - f.squash) * Math.min(1, dt * 30); f.squashV = 0;
-          opts.still = true;
-          if (c.t > .1) { c.state = 'hop'; c.t = 0; f.squashV = 3.5; }
+          // getting ready: it squats down low with its arms swung back
+          f.squash += (-.22 - f.squash) * Math.min(1, dt * 26); f.squashV = 0;
+          opts.still = true; opts.crouch = true;
+          if (c.t > .14) { c.state = 'hop'; c.t = 0; f.squashV = 4.5; }
+          break;
+        }
+        case 'walk': {
+          // scampering: a quick little bob and a waddle; StarSoot pitter-patters its feet
+          const h = c.hop; h.t += dt;
+          const u = Math.min(1, h.t / h.T);
+          c.pos.lerpVectors(h.from, h.to, smooth(u));
+          c.pos.y += Math.abs(Math.sin(c.t * 22)) * .008;
+          opts.lean = .09 * Math.sin(c.t * 22);
+          if (u >= 1) { c.pos.copy(h.to); c.surf = h.surf ?? c.surf; c.state = 'idle'; c.t = 0; landIdle(c); }
+          break;
+        }
+        case 'stumble': {
+          // a wobbly landing: it tips, flails, catches itself and shakes it off
+          const k = c.t / .9;
+          opts.flail = k < .55; opts.lean = c.stumbleSide * .55 * Math.sin(Math.min(1, k * 1.6) * Math.PI) * (1 - k * .5);
+          if (k > .6 && k < .95) opts.lean += .12 * Math.sin(c.t * 40);
+          if (k >= 1) { c.state = 'idle'; c.t = 0; landIdle(c); setMood(c, 'happy', .6); SND.giggle(c.pitch, c.bus); }
           break;
         }
         case 'hop': {
@@ -647,12 +684,17 @@ export default {
           const u = Math.min(1, h.t / h.T);
           c.pos.lerpVectors(h.from, h.to, u);
           c.pos.y += 4 * h.h * u * (1 - u);
-          opts.air = true;
+          // stretched tall with arms up on the way up, round with arms out on the way down
+          if (u < .45) { opts.rise = true; f.squash = .14 * (1 - u / .45); f.squashV = 0; } else opts.air = true;
           if (u >= 1) {
-            c.pos.copy(h.to); f.squashV -= 5.5; SND.land(c.bus);
+            c.pos.copy(h.to); f.squashV -= 6.5; SND.land(c.bus);
             c.surf = h.next === 'cling' ? null : h.surf;
             c.state = h.next; c.t = 0;
-            if (c.state === 'idle') landIdle(c);
+            if (c.state === 'idle') {
+              // now and then the landing goes wrong
+              if (!c.buddy && h.h > .14 && Math.random() < .12) { c.state = 'stumble'; c.stumbleSide = Math.random() < .5 ? -1 : 1; SND.oops(c.pitch, c.bus); setMood(c, 'oh', .6); }
+              else landIdle(c);
+            }
           }
           break;
         }
@@ -708,6 +750,33 @@ export default {
           else if (c.fidget === 'cheer') opts.cheer = true;
           else if (c.fidget === 'wave2') opts.wave2 = true;
           else if (c.fidget === 'doze') { opts.doze = true; opts.lookAt = null; }
+          else if (c.fidget === 'yawn') {
+            const k = Math.sin(Math.PI * clamp(c.t / 2.2, 0, 1));
+            opts.yawn = k; f.squash = .1 * k; f.squashV = 0;
+            if (c.t < dt * 1.5) SND.yawn(c.pitch, c.bus);
+            if (c.t > 2.2) { c.fidget = null; c.idleT = c.t + .3; }
+          } else if (c.fidget === 'sneeze') {
+            const k = clamp(c.t / 1.3, 0, 1);
+            opts.sneeze = k;
+            if (c.t < dt * 1.5) SND.ahh(c.pitch, c.bus);
+            if (k >= .75 && !c.sneezed) {
+              c.sneezed = true; SND.choo(c.pitch, c.bus); f.squashV -= 5;
+              // a puff of soot blown out in front
+              _a.set(Math.sin(c.yaw), 0, Math.cos(c.yaw));
+              for (let i = 0; i < 9; i++) fx.spark({ pos: creatureCenter(c, _b).addScaledVector(_a, f.r * .9), vel: _d.copy(_a).multiplyScalar(rand(.25, .5)).add(_c.set(rand(-.12, .12), rand(-.05, .15), rand(-.12, .12))), tex: 'dot', color: pick([0x1c1b22, 0x2c2a33, 0x3a3842]), life: rand(.6, 1), grav: -.05, drag: 2.5, size: rand(.018, .03) });
+            }
+            if (k >= 1) { c.fidget = null; c.sneezed = false; c.idleT = c.t + .4; setMood(c, 'happy', .6); }
+          } else if (c.fidget === 'spin') {
+            // a happy spin on the spot
+            const k = clamp(c.t / .9, 0, 1);
+            c.spin = smooth(k) * Math.PI * 2; opts.cheer = true;
+            if (c.t < dt * 1.5) { SND.giggle(c.pitch * 1.1, c.bus); setMood(c, 'happy', 1); }
+            if (k >= 1) { c.fidget = null; c.spin = 0; c.idleT = c.t + .3; }
+          }
+          // now and then it glances at a friend
+          c.glanceT = (c.glanceT ?? rand(2, 5)) - dt;
+          if (c.glanceT <= 0) { c.glanceT = rand(3, 7); c.glanceAt = Math.random() < .6 ? pick(creatures.filter(o => o !== c && o.state !== 'caged')) ?? null : null; c.glanceEnd = c.t + rand(1, 1.8); }
+          if (c.glanceAt && c.t < c.glanceEnd && creatures.includes(c.glanceAt) && !opts.doze) opts.lookAt = creatureCenter(c.glanceAt, _hold).applyMatrix4(group.matrixWorld);
           opts.wiggle = Math.sin(c.t * 2.3 + c.pitch) > .92;
           if (c.t > c.idleT) {
             // dropped: it runs off, away from you
@@ -722,12 +791,21 @@ export default {
           c.hv.lerp(_b.subVectors(_a, c.hc).divideScalar(Math.max(dt, 1e-3)), Math.min(1, dt * 15)); c.hc.copy(_a);
           c.pos.copy(_a).addScaledVector(UPV, -f.cy);
           c.targetYaw = yawTo(head.x - c.pos.x, head.z - c.pos.z);
-          opts.held = true; opts.lookAt = headW;
-          // now and then it gives up for a moment and giggles (tickled), then wriggles again
-          if (c.t > 1.2 && Math.random() < dt * .5) setMood(c, 'happy', .7);
-          else if (c.moodT <= 0 && f.mood !== 'oh') setMood(c, 'oh', 1);
-          c.squirmT -= dt;
-          if (c.squirmT <= 0) { c.squirmT = rand(.25, .6); SND.squirm(c.pitch, c.bus); }
+          opts.lookAt = headW;
+          // it struggles, then gives up and goes floppy for a moment, then struggles again
+          c.phaseT -= dt;
+          if (c.phaseT <= 0) {
+            c.floppy = !c.floppy; c.phaseT = c.floppy ? rand(.9, 1.6) : rand(1.3, 2.2);
+            if (c.floppy) { SND.sigh(c.pitch, c.bus); setMood(c, 'smile', c.phaseT); } else { SND.eep(c.pitch * 1.1, c.bus); setMood(c, 'oh', .8); f.squashV += 4; }
+          }
+          if (c.floppy) opts.floppy = true;
+          else {
+            opts.held = true;
+            // in a struggle it sometimes bursts out giggling (tickled)
+            if (c.t > 1 && Math.random() < dt * .35) setMood(c, 'happy', .6);
+            c.squirmT -= dt;
+            if (c.squirmT <= 0) { c.squirmT = rand(.25, .6); SND.squirm(c.pitch, c.bus); }
+          }
           // touching the cage with it: in it goes
           cageLocal(_a, _b);
           if (Math.hypot(_b.x, _b.z) < CAGE_R + .08 && _b.y > -.06 && _b.y < cage.topY + .06) { cageIt(c); return; }
@@ -768,10 +846,11 @@ export default {
           break;
         }
       }
-      if (c.state === 'idle' || c.state === 'taunt' || c.state === 'cling') nearHands(c, opts, dt);
+      if (c.state === 'idle' || c.state === 'taunt' || c.state === 'cling' || c.state === 'walk') nearHands(c, opts, dt);
       c.yaw = angleLerp(c.yaw, c.targetYaw, Math.min(1, dt * 9));
-      f.root.position.copy(c.pos); f.root.rotation.set(0, c.yaw, 0);
-      if (c.state === 'held') f.root.rotation.z = .25 * Math.sin(c.t * 7);
+      if (c.state !== 'idle' || c.fidget !== 'spin') c.spin = 0;
+      f.root.position.copy(c.pos); f.root.rotation.set(0, c.yaw + (c.spin || 0), 0);
+      if (c.state === 'held') f.root.rotation.z = c.floppy ? clamp(-c.hv.x * .25, -.5, .5) + .1 * Math.sin(c.t * 2.1) : .25 * Math.sin(c.t * 7);
       f.root.scale.setScalar(Math.max(.01, c.state === 'peek' ? c.grow : scale));
       c.vel.subVectors(c.pos, c.prev).divideScalar(Math.max(dt, 1e-3)); c.prev.copy(c.pos);
       kit.animateFluffkin(f, dt, c.state === 'held' ? _g.set(0, 0, 0) : c.vel, opts);
@@ -787,8 +866,9 @@ export default {
       // now and then it stays a while and fidgets: claps, scratches its head, cheers, waves both arms, or (far from you) dozes off
       c.fidget = null;
       if (!c.buddy && Math.random() < .3) {
-        c.fidget = hd0(c) > 1.6 && Math.random() < .3 ? 'doze' : pick(['clap', 'scratch', 'cheer', 'wave2', 'clap']);
-        c.fidgetSide = Math.random() < .5 ? -1 : 1; c.idleT = rand(2.2, 3.8);
+        c.fidget = hd0(c) > 1.6 && Math.random() < .3 ? 'doze' : pick(['clap', 'scratch', 'cheer', 'wave2', c.quirk, c.quirk, 'yawn', 'sneeze', 'spin']);
+        c.fidgetSide = Math.random() < .5 ? -1 : 1; c.idleT = c.fidget === 'spin' ? 1.3 : c.fidget === 'sneeze' ? 1.8 : c.fidget === 'yawn' ? 2.6 : rand(2.2, 3.8);
+        c.sneezed = false; c.spin = 0;
       }
     }
     // a hand coming close: it blushes and tilts its head, hides its eyes or hops away
@@ -800,6 +880,8 @@ export default {
       else if (bd > .42) c.handNear = false;
       if (c.shyT > 0) { c.shyT -= dt; opts.peek = true; if (c.state === 'idle') c.idleT = Math.max(c.idleT, c.t + .1); c.fidget = null; }
       const near = clamp(1 - (bd - .12) / .45, 0, 1);
+      // its eyes follow a hand that comes near
+      if (best && bd < .8 && !opts.doze) opts.lookAt = _hold.set(best.x, best.y, best.z).applyMatrix4(group.matrixWorld);
       if (near > 0 && best) {
         opts.near = near;
         const lx = (best.x - c.pos.x) * Math.cos(c.yaw) - (best.z - c.pos.z) * Math.sin(c.yaw);
@@ -810,13 +892,26 @@ export default {
     }
     // in the cage: it waves, cheers, grips the bars and peers out, claps, bounces;
     // on the perch its feet swing. All of them cheer when the last one is in.
-    const CAGE_ACTS = ['wave', 'cheer', 'grip', 'clap', 'bounce', 'wave2', 'grip', 'wave'];
+    // in the cage: it waves, cheers, claps, bounces, grips the bars and peers out,
+    // rattles the bars, plays peekaboo, or hugs the one next to it.
+    const CAGE_ACTS = ['wave', 'cheer', 'grip', 'clap', 'bounce', 'wave2', 'grip', 'wave', 'rattle', 'hug', 'hug', 'peekaboo'];
+    const BAR_ACTS = ['grip', 'rattle'];
+    function endHug(c) { const o = c.hugWith; c.hugWith = null; if (o && o.hugWith === c) { o.hugWith = null; o.actT = Math.min(o.actT, .3); } }
     function updateCaged(c, dt, opts) {
       const f = c.f, s = c.slot;
       c.actT -= dt;
+      if (c.act === 'hug' && (!c.hugWith || !creatures.includes(c.hugWith) || c.hugWith.state !== 'caged')) { c.hugWith = null; c.actT = Math.min(c.actT, 0); }
       if (c.actT <= 0) {
-        c.act = pick(s.perch ? CAGE_ACTS.filter(a => a !== 'grip') : CAGE_ACTS); c.actT = rand(1.8, 4);
-        if (Math.random() < .35) SND.chirp(c.pitch * rand(1, 1.3), c.bus);
+        endHug(c);
+        c.act = pick(s.perch ? CAGE_ACTS.filter(a => !BAR_ACTS.includes(a)) : CAGE_ACTS); c.actT = rand(1.8, 4);
+        if (c.act === 'hug') {
+          // a cuddle with a neighbour on the same level who isn't busy hugging
+          const o = creatures.find(o => o !== c && o.state === 'caged' && !o.hugWith && o.slot.perch === s.perch && Math.hypot(o.slot.x - s.x, o.slot.z - s.z) < .2);
+          if (o) { c.hugWith = o; o.hugWith = c; o.act = 'hug'; o.actT = c.actT; SND.giggle(c.pitch, c.bus); setMood(c, 'happy', 1.2); setMood(o, 'happy', 1.2); }
+          else c.act = 'wave2';
+        }
+        if (c.act === 'rattle') SND.chirp(c.pitch * 1.2, c.bus);
+        else if (Math.random() < .35) SND.chirp(c.pitch * rand(1, 1.3), c.bus);
       }
       const partyOn = round.over && round.overT < 5;
       const act = partyOn ? 'party' : c.act;
@@ -827,31 +922,65 @@ export default {
       else if (act === 'cheer') opts.cheer = true;
       else if (act === 'clap') opts.clap = (c.t % 1.4) < 1;
       else if (act === 'bounce') bounce = Math.abs(Math.sin(c.t * 7)) * .03;
+      else if (act === 'peekaboo') opts.peek = true;
       if (s.perch) { opts.kick = true; }
       // where it sits, in the cage (which rocks a little)
       _a.set(s.x, s.y + bounce, s.z);
-      if (act === 'grip') {
+      if (act === 'hug' && c.hugWith) {
+        // lean in towards its friend and wrap both arms round
+        const o = c.hugWith.slot;
+        _a.x += (o.x - s.x) * .22; _a.z += (o.z - s.z) * .22;
+        opts.grip = { at: cageToWall(_grip.set((s.x + o.x) / 2, s.y + f.cy * CAGE_SCALE, (s.z + o.z) / 2)).applyMatrix4(group.matrixWorld) };
+        opts.lean = .1 * Math.sin(c.t * 3);
+      }
+      if (act === 'grip' || act === 'rattle') {
         // it scoots to the bars and holds them, peering out at you
         const r = Math.hypot(s.x, s.z) || 1;
         _a.x = s.x / r * (CAGE_R - .075); _a.z = s.z / r * (CAGE_R - .075);
         opts.grip = { at: cageToWall(_grip.set(s.x / r * CAGE_R, s.y + .1, s.z / r * CAGE_R)).applyMatrix4(group.matrixWorld) };
+        if (act === 'rattle') {
+          // shaking the bars: the body jiggles, the cage rattles
+          opts.lean = .14 * Math.sin(c.t * 24); _a.y += Math.abs(Math.sin(c.t * 24)) * .006;
+          c.rattleT = (c.rattleT ?? 0) - dt;
+          if (c.rattleT <= 0) { c.rattleT = .28; SND.rattle(); cage.bump(.12); }
+          if (c.moodT <= 0) setMood(c, 'cheeky', .6);
+        }
       }
       c.slotAt = c.slotAt ?? _a.clone();
       c.slotAt.lerp(_a, Math.min(1, dt * 6));
       cageToWall(c.slotAt, c.pos);
       // it faces you (or, gripping, the bars it holds)
-      c.targetYaw = act === 'grip' ? cage.root.rotation.y + Math.atan2(s.x, s.z) : yawTo(head.x - c.pos.x, head.z - c.pos.z);
+      c.targetYaw = act === 'grip' || act === 'rattle' ? cage.root.rotation.y + Math.atan2(s.x, s.z)
+        : act === 'hug' && c.hugWith ? yawTo(c.hugWith.pos.x - c.pos.x, c.hugWith.pos.z - c.pos.z) : yawTo(head.x - c.pos.x, head.z - c.pos.z);
       if (Math.random() < dt * .08) setMood(c, 'happy', .6);
     }
+    // Soft shadows: the SDK's ContactShadow on a node that is moved under each
+    // Flumpkin (it doesn't follow by itself), growing fainter and wider as it
+    // rises. Without the SDK world (tests), a painted blob instead.
+    function makeShadow() {
+      if (stageEntity) {
+        const node = new THREE.Group();
+        const e = world.createTransformEntity(node, { parent: stageEntity }).addComponent(ContactShadow, { size: [.2, .2], opacity: .62, color: [.02, .02, .05, 1], height: .002 });
+        return { node, e };
+      }
+      const m = new THREE.Mesh(shadowGeo, shadowMat); m.renderOrder = 1; group.add(m);
+      return { node: m, e: null };
+    }
+    function dropShadow(sh) { if (sh.e) { sh.e.dispose({ disposeResources: false }); sh.node.removeFromParent(); } else group.remove(sh.node); }
     function updateShadow(c) {
       const hidden = ['cling', 'peek', 'caged', 'enter', 'leave'].includes(c.state);
       const g = groundAt(c.pos.x, c.pos.z);
-      const gy = c.state === 'idle' || c.state === 'taunt' ? groundY(c) : g ? (g.y <= c.pos.y + .01 ? g.y : room.floorY) : room.floorY;
+      const gy = ['idle', 'taunt', 'walk', 'stumble'].includes(c.state) ? groundY(c) : g ? (g.y <= c.pos.y + .01 ? g.y : room.floorY) : room.floorY;
       const above = c.pos.y - gy;
-      c.shadow.visible = !hidden && above < 1.4 && above > -.02;
-      c.shadow.position.set(c.pos.x, gy + .003, c.pos.z);
-      const k = clamp(1 - above / 1.4, 0, 1);
-      c.shadow.scale.setScalar(Math.max(.01, (.55 + .45 * k) * c.f.root.scale.x));
+      const sh = c.shadow, k = clamp(1 - above / 1.4, 0, 1);
+      sh.node.visible = !hidden && above < 1.4 && above > -.02;
+      sh.node.position.set(c.pos.x, gy + (sh.e ? 0 : .003), c.pos.z);
+      const sc = c.f.root.scale.x;
+      if (sh.e) {
+        const size = .19 * sc * (1 + (1 - k) * 1.2);
+        const v = sh.e.getVectorView(ContactShadow, 'size'); v[0] = size; v[1] = size;
+        sh.e.setValue(ContactShadow, 'opacity', .62 * k * k);
+      } else sh.node.scale.setScalar(Math.max(.01, (.55 + .45 * k) * sc));
     }
 
     // ---- picking up and letting go ----
@@ -859,7 +988,7 @@ export default {
       endBuddy(c);
       c.state = 'held'; c.t = 0; c.hop = null; c.cling = null; c.surf = null; c.fidget = null; c.shyT = 0;
       creatureCenter(c, c.hc); c.hv.set(0, 0, 0);
-      setMood(c, 'oh', 1); SND.eep(c.pitch, c.bus); c.squirmT = .3;
+      setMood(c, 'oh', 1); SND.eep(c.pitch, c.bus); c.squirmT = .3; c.floppy = false; c.phaseT = rand(1.4, 2.2);
       c.f.squashV += 4;
       sparkles(creatureCenter(c, _a), 5, [0xffffff, FLUFF_COLOURS[c.ci].bulb], .4, .016);
     }
