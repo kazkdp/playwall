@@ -1,17 +1,18 @@
-// Flumpkin Catch: grab them and put them in the bird cage (Kas, 2026-12-07:
-// "the player needs to grab them by hand and then put them in a bird cage,
-// then the game is done, that's it").
+// Flumpkin Catch: catch them and send them home (Kas, 2026-12-07: "the
+// player needs to grab them by hand and then put them in ... then the game is
+// done"; 2026-12-08: the cage became their own world, seen through the wall).
 //
-// 10 to 15 Flumpkins (Kas's StarSoot soot sprites, 20% bigger than before)
-// pour out of the game's portal and play all over the room: they hop about,
-// climb onto real furniture (always on top of it, never inside), cling to the
-// wall pane, hold hands, pull faces at you and now and then dodge a hand.
-// Grab one (the SDK's own grab: pinch or squeeze), and it wriggles and kicks in
-// your hand. Bring it to the bird cage (touch the cage with it, or let go near
-// it) and the door flips open and it hops in. Let go anywhere else and it drops
-// and runs off. When every one is in the cage they all cheer, and the sign on
-// the cage shows how long it took. Touch the cage's glowing latch to let them
-// all out and play again.
+// 10 to 15 Flumpkins (Kas's StarSoot soot sprites) pour out of the game's
+// portal and play all over the room: they hop about, climb onto real
+// furniture (always on top of it, never inside), cling to the wall pane, hold
+// hands, pull faces at you and now and then dodge a hand. The glass wall is a
+// window into their home, the Soot World (soot-world.js), asleep and dark.
+// Catch one (close your hand on it, or hold your palm out and it hops on),
+// then push it through the glass or toss it at the wall: it tumbles into
+// its world, hops to its own little house and the house, its lantern and the
+// world light up. When every one is home the world throws a party and the
+// lanterns float up; the sign shows how long it took. Then touch the glass
+// and they all come tumbling back out to play again.
 //
 // Coordinates are wall-local metres (x across, y up, z out of the wall into
 // the room). The wall is always upright, so -y is straight down and the real
@@ -22,10 +23,10 @@
 // room's extent from its planes (`space()`).
 import * as THREE from '@iwsdk/core';
 import { ContactShadow } from '@iwsdk/core';
-import { rand, pick, canvasTex, backdrop, sfx, PENTA } from '../kit.js';
+import { rand, pick, canvasTex, sfx, PENTA } from '../kit.js';
 import { fluffkinKit, FLUFF_COLOURS } from './fluffkin-model.js';
 import { VOID_GEO, voidMaterial } from './space-hole.js';
-import { makeCage, cageSlots, CAGE_R, CAGE_H } from './cage.js';
+import { makeSootWorld } from './soot-world.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const UPV = V(0, 1, 0);
@@ -40,8 +41,6 @@ const C_R = .0768;           // Flumpkin radius: 20% bigger than the old .064 (K
 const SEP = .32;             // how close two Flumpkins on the ground may stand (centre to centre)
 const BUDDY_GAP = .24;
 const MIN_N = 10, MAX_N = 15; // how many come out (Kas: "10 - 15 of them")
-const CAGE_FLOOR = .72;      // the cage's floor above the real floor: easy for a child to reach
-const CAGE_SCALE = .8;       // a Flumpkin in the cage, so 15 fit
 const HOP = 1.1;             // hop time multiplier
 const DODGE = .08;           // chance a free one hops away from a reaching hand (rare: catching should be easy)
 const FALL_G = 6;            // a dropped one falls a bit floaty
@@ -87,12 +86,11 @@ const SND = {
   eep(p = 900, bus) { tone({ bus, type: 'triangle', f: p * 1.1, f2: p * 2.2, a: .006, d: .12, peak: .14 }); tone({ bus, type: 'sine', f: p * 2.2, f2: p * 1.8, at: .12, a: .01, d: .1, peak: .06 }); },
   // wriggling: little cross squeaks
   squirm(p = 900, bus) { const f = p * rand(1.1, 1.6); tone({ bus, type: 'triangle', f, f2: f * rand(.7, 1.3), a: .006, d: rand(.05, .1), peak: .07 }); },
-  // the cage door: a bright metal clink
-  clink() { [2637, 3520].forEach((f, i) => tone({ type: 'triangle', f, at: i * .03, a: .002, d: .18, peak: .05 })); noise({ type: 'highpass', f: 4000, a: .001, d: .04, peak: .03 }); },
-  // one more in the cage: a note that climbs with the count
-  caged(n) { const f = PENTA[Math.min(PENTA.length - 1, n % PENTA.length)] * (n >= PENTA.length ? 2 : 1); tone({ type: 'sine', f, a: .004, d: .4, peak: .1 }); tone({ type: 'triangle', f: f * 1.5, at: .08, a: .004, d: .3, peak: .05 }); },
+  // through the glass: a soft gloopy bloop
+  bloop(p = 900) { tone({ type: 'sine', f: p * .9, f2: p * .32, a: .005, d: .22, peak: .12 }); tone({ type: 'sine', f: p * .45, f2: p * .9, at: .12, a: .01, d: .2, peak: .06 }); },
+  // one more home: a note that climbs with the count
+  home(n) { const f = PENTA[Math.min(PENTA.length - 1, n % PENTA.length)] * (n >= PENTA.length ? 2 : 1); tone({ type: 'sine', f, a: .004, d: .4, peak: .1 }); tone({ type: 'triangle', f: f * 1.5, at: .08, a: .004, d: .3, peak: .05 }); },
   party() { [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => { tone({ type: 'square', f, at: i * .08, d: .16, peak: .035 }); tone({ f, at: i * .08, d: .5, peak: .09 }); }); },
-  open() { [784, 988, 1175, 1568].forEach((f, i) => tone({ type: 'triangle', f, at: i * .06, d: .2, peak: .05 })); },
   // a big sleepy yawn: a long falling sigh
   yawn(p = 900, bus) { tone({ bus, type: 'sine', f: p * .55, f2: p * .9, a: .25, d: .5, peak: .06 }); tone({ bus, type: 'sine', f: p * .9, f2: p * .4, at: .7, a: .05, d: .7, peak: .06 }); },
   // "ah... ah... choo!"
@@ -102,8 +100,6 @@ const SND = {
   sigh(p = 900, bus) { tone({ bus, type: 'sine', f: p * .9, f2: p * .5, a: .03, d: .45, peak: .06 }); },
   // whoops: a wobbly falling note
   oops(p = 900, bus) { tone({ bus, type: 'triangle', f: p * 1.2, f2: p * .6, a: .01, d: .25, peak: .07 }); },
-  // rattling the cage bars
-  rattle() { for (let i = 0; i < 3; i++) tone({ type: 'triangle', f: rand(2200, 3200), at: i * .05, a: .002, d: .06, peak: .025 }); },
 };
 
 // A soft round shadow under each Flumpkin, so they sit on the real floor.
@@ -144,16 +140,7 @@ export default {
       if (boxT <= 0 && space) { boxT = 1; try { box = space(); } catch { box = null; } }
     }
 
-    // ---- the wall: a deep-space window the hole opens in (only when not launched from the glass wall) ----
-    const back = backdrop(PW, PH, (g, w, h) => {
-      const gr = g.createRadialGradient(w / 2, h * .45, 10, w / 2, h / 2, w * .7);
-      gr.addColorStop(0, '#2a1a5e'); gr.addColorStop(1, '#090418'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(255,255,255,${.2 + Math.random() * .6})`; const s = Math.random() < .1 ? 3 : 1.5; g.fillRect(Math.random() * w, Math.random() * h, s, s); }
-    }, 1024);
-    back.frustumCulled = false;
-    if (!headObj) back.onBeforeRender = (r, s, cam) => { headW.setFromMatrixPosition(cam.matrixWorld); _q.setFromRotationMatrix(cam.matrixWorld); headRight.set(1, 0, 0).applyQuaternion(_q); headFwd.set(0, 0, -1).applyQuaternion(_q); };
-    if (!hook) group.add(back);
-
+    // without the SDK head (tests) the head stays where it is
     // ---- real furniture (the SDK's scene understanding of Quest's room setup) ----
     // Every piece is a box the Flumpkins never go inside. Tables, sofas, beds
     // and the like (tops between 15 cm and 1.3 m) are also tops they stand on:
@@ -177,8 +164,6 @@ export default {
         if (up < .04 || w > 6 || d > 6) continue;
         obstacles.push({ x0: _bx.min.x, x1: _bx.max.x, z0: _bx.min.z, z1: _bx.max.z, y: _bx.max.y, label, top: !NO_TOP.includes(label) && up > .15 && up < 1.3 && w > .25 && d > .25 });
       }
-      // the cage and its stand: keep out from under it
-      if (cage) obstacles.push({ x0: cage.root.position.x - CAGE_R - .05, x1: cage.root.position.x + CAGE_R + .05, z0: cage.root.position.z - CAGE_R - .05, z1: cage.root.position.z + CAGE_R + .05, y: cage.root.position.y + cage.topY, label: 'cage', top: false });
     }
     // The ground at (x, z): {y, sf (the top it is, or null for the floor)}, or
     // null where a Flumpkin can't stand (against or inside a piece of furniture,
@@ -221,39 +206,14 @@ export default {
     // how high a hop must go to get from a to b
     const hopH = (a, b, h) => { const rise = b.y - a.y; return rise > .02 ? Math.max(h, rise + .12) : h; };
 
-    // ---- the bird cage, standing on the floor beside the wall ----
-    let cage = null;
-    const slots = cageSlots();
-    const cageInv = new THREE.Matrix4();
-    function placeCage() {
-      updateRoom(0); updateObstacles(0);
-      const portalX = hook ? hook.portal.x : 0;
-      const side = portalX > .05 ? -1 : 1;
-      const cands = [
-        V(side * (PW / 2 + .4), 0, .35), V(-side * (PW / 2 + .4), 0, .35),
-        V(side * (PW / 2 - .1), 0, .55), V(-side * (PW / 2 - .1), 0, .55), V(0, 0, .6),
-      ];
-      let at = cands[0];
-      for (const p of cands) {
-        if (box && (p.x < box.x0 + .3 || p.x > box.x1 - .3 || p.z > box.z1 - .3 || p.z < box.z0)) continue;
-        let ok = true;
-        for (const k of [[0, 0], [.3, 0], [-.3, 0], [0, .3], [0, -.3]]) { const g = groundAt(p.x + k[0], p.z + k[1]); if (!g || g.sf) { ok = false; break; } }
-        if (ok) { at = p; break; }
-      }
-      cage = makeCage({ standH: CAGE_FLOOR });
-      cage.root.position.set(at.x, room.floorY + CAGE_FLOOR, at.z);
-      // the door faces where you are standing
-      cage.root.rotation.y = yawTo(head.x - at.x, head.z - at.z);
-      group.add(cage.root);
-      surfT = 0;
-    }
-    placeCage();
-    const cageLocal = (p, out = V()) => out.copy(p).applyMatrix4(cageInv);
-    const cageToWall = (p, out = V()) => out.copy(p).applyMatrix4(cage.root.matrix);
-    const cageCentre = (out = V()) => cageToWall(_g.set(0, CAGE_H * .5, 0), out);
-    // a held one touching the cage (a generous zone round it)
-    const _cl = V();
-    const inCage = p => { cageLocal(p, _cl); return Math.hypot(_cl.x, _cl.z) < CAGE_R + .1 && _cl.y > -.08 && _cl.y < cage.topY + .08; };
+    // ---- their home: the Soot World behind the glass ----
+    const glassZ = hook ? hook.glassZ : 0;
+    const homeKit = fluffkinKit({ pool: 'home' });
+    const soot = makeSootWorld({ PW, PH, kit: homeKit, signSide: hook && hook.portal.x > .05 ? -1 : 1 });
+    soot.root.position.z = glassZ; group.add(soot.root);
+    // a Flumpkin (its centre) at the glass, inside the window: through it goes
+    const atGlass = p => p.z < glassZ + .075 && p.z > glassZ - .2 && Math.abs(p.x) < PW / 2 - .03 && Math.abs(p.y) < PH / 2 - .02;
+    const nearGlass = p => p.z < glassZ + .32 && p.z > glassZ && Math.abs(p.x) < PW / 2 + .05 && Math.abs(p.y) < PH / 2 + .05;
 
     // ---- the hole in the wall they come out of ----
     const portals = [];
@@ -444,7 +404,7 @@ export default {
       if (dx * dx + dz * dz > .0025) c.targetYaw = yawTo(dx, dz);
     }
     const hopTime = (a, b, h) => (.36 + Math.hypot(b.x - a.x, b.z - a.z) * .2 + Math.max(0, b.y - a.y) * .3 + Math.max(0, h - .25) * .4) * HOP;
-    const taken = (p, c, gap = SEP) => creatures.some(o => o !== c && (o.state !== 'caged' && o.state !== 'enter') && ((o.hop && o.state !== 'held' && o.hop.to.distanceTo(p) < gap) || o.pos.distanceTo(p) < gap));
+    const taken = (p, c, gap = SEP) => creatures.some(o => o !== c && o.state !== 'home' && ((o.hop && o.state !== 'held' && o.hop.to.distanceTo(p) < gap) || o.pos.distanceTo(p) < gap));
     // a place to hop to: on the floor or on top of a piece of furniture, never inside one
     function floorTarget(from, dmin, dmax, awayFrom = null, c = null) {
       let best = null, bestS = Infinity;
@@ -588,24 +548,24 @@ export default {
       }
     }
 
-    // ---- the round: how many, how many caged, how long it took ----
-    const round = { total: 0, spawned: 0, caged: 0, time: 0, running: false, over: false, overT: 0, best: 0, spawnT: 1.2, releasing: 0 };
-    try { round.best = +window.localStorage.getItem('playwall.fluffkin.cageTime') || 0; } catch { /* no storage */ }
+    // ---- the round: how many, how many are home, how long it took ----
+    const round = { total: 0, spawned: 0, home: 0, time: 0, running: false, over: false, overT: 0, best: 0, spawnT: 1.2 };
+    try { round.best = +window.localStorage.getItem('playwall.fluffkin.homeTime') || 0; } catch { /* no storage */ }
     const pouring = () => !round.over && round.spawned < round.total;
     const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
     let ownPortal = null;
     function newRound() {
       round.total = MIN_N + Math.floor(Math.random() * (MAX_N - MIN_N + 1));
-      round.spawned = 0; round.caged = 0; round.time = 0; round.running = false; round.over = false; round.overT = 0; round.spawnT = 1.2;
-      cage.setLatch(0);
-      cage.drawSign(`0 / ${round.total}`);
+      round.spawned = 0; round.home = 0; round.time = 0; round.running = false; round.over = false; round.overT = 0; round.spawnT = 1.2;
+      soot.setRound(round.total);
+      soot.drawSign(`0 / ${round.total}`);
     }
     newRound();
     function spawnNext(dt) {
       if (!pouring()) { if (ownPortal && !creatures.some(c => c.state === 'peek')) { closePortal(ownPortal); ownPortal = null; } return; }
       let p = homePortal;
       if (!p) {
-        if (!ownPortal) ownPortal = openPortal(V(clamp(-cage.root.position.x * .3, -PW / 2 + holeR, PW / 2 - holeR), clamp(PH * .1, -PH / 2 + holeR, PH / 2 - holeR), .004));
+        if (!ownPortal) ownPortal = openPortal(V(clamp(0, -PW / 2 + holeR, PW / 2 - holeR), clamp(PH * .1, -PH / 2 + holeR, PH / 2 - holeR), .004));
         if (ownPortal.state !== 'open') return;
         p = ownPortal;
       }
@@ -617,37 +577,43 @@ export default {
       newCreature(nextColour(), portalInside(p), { portal: p });
     }
 
-    // ---- into the cage ----
-    function cageIt(c) {
-      if (c.heldBy) { c.heldBy.holding = null; c.heldBy = null; }
-      c.demoHeld = false; c.grabbable = false; endBuddy(c);
-      const slot = slots[round.caged % slots.length];
-      round.caged++;
-      c.slot = slot; c.cageN = round.caged; c.slotAt = null;
-      c.state = 'enter'; c.t = 0; c.cling = null; c.hop = null; c.surf = null;
-      c.enter = { from: cageLocal(creatureCenter(c, V())), scale0: c.f.root.scale.x };
-      cage.openDoor(.75); SND.clink(); SND.wee(c.pitch * 1.2, c.bus);
-      setMood(c, 'oh', .6);
-      cage.drawSign(`${round.caged} / ${round.total}`);
-      if (round.caged >= round.total) finish();
+    // ---- home: through the glass into the Soot World ----
+    function goHome(c) {
+      const at = creatureCenter(c, V());
+      at.set(clamp(at.x, -PW / 2 + .06, PW / 2 - .06), clamp(at.y, -PH / 2 + .05, PH / 2 - .05), glassZ);
+      const ci = c.ci, pitch = c.pitch;
+      round.home++;
+      SND.bloop(pitch); SND.wee(pitch * 1.2);
+      sparkles(_a.copy(at).setZ(glassZ + .03), 8, [0xffffff, FLUFF_COLOURS[ci].bulb, 0xffe066], .5, .016);
+      handsNow.forEach(h => h.buzz?.(.4, 40));
+      removeCreature(c);
+      soot.arrive(ci, at, { r: C_R, pitch, onHome(n, total) {
+        SND.home(n - 1); SND.giggle(pitch);
+        soot.drawSign(`${n} / ${total}`);
+        if (n >= total && !round.over) finish();
+      } });
     }
     function finish() {
       round.over = true; round.overT = 0; round.running = false;
       const first = !round.best || round.time < round.best;
-      if (first) { round.best = round.time; try { window.localStorage.setItem('playwall.fluffkin.cageTime', String(round.best)); } catch { /* no storage */ } }
-      cage.drawSign(`All ${round.total}!`, first ? `${fmt(round.time)}  best!` : `${fmt(round.time)}  best ${fmt(round.best)}`);
+      if (first) { round.best = round.time; try { window.localStorage.setItem('playwall.fluffkin.homeTime', String(round.best)); } catch { /* no storage */ } }
+      soot.drawSign(`All ${round.total} home!`, first ? `${fmt(round.time)}  best!` : `${fmt(round.time)}  best ${fmt(round.best)}`);
+      soot.finale(); SND.party();
+      fx.confetti(_a.set(0, PH * .2, glassZ + .05), 40);
     }
-    // touch the glowing latch: the door opens and they all jump out again
+    // touch the glass: they all come tumbling back out to play again
     function releaseAll() {
-      newRound();
-      round.spawned = round.total = creatures.length; round.running = true;
-      cage.drawSign(`0 / ${round.total}`);
-      cage.openDoor(creatures.length * .22 + 1); SND.open(); cage.bump(.6);
-      const inCage = creatures.filter(c => c.state === 'caged' || c.state === 'enter').sort((a, b) => (a.slot.perch - b.slot.perch) || (b.slot.z - a.slot.z));
-      inCage.forEach((c, i) => { c.hugWith = null; c.state = 'leave'; c.t = 0; c.leaveAt = .3 + i * .22; });
+      round.over = false; round.overT = 0; round.home = 0; round.time = 0; round.running = true;
+      round.spawned = round.total;
+      soot.drawSign(`0 / ${round.total}`);
+      SND.rift();
+      soot.callOut((ci, at) => {
+        const P = { P: V(at.x, at.y, glassZ + .004), n: V(0, 0, 1), R: .1, Rmax: .1, state: 'open', age: 0, fixed: true };
+        newCreature(ci, portalInside(P), { portal: P });
+      });
     }
 
-    // ---- popping numbers over the cage ----
+    // ---- popping numbers ----
     const popTex = new Map(), pops = [];
     function popText(text, at, color = '#ffffff', size = .07) {
       if (!popTex.has(text + color)) popTex.set(text + color, canvasTex(192, 96, (g, w, h) => { g.font = 'bold 68px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 10; g.strokeStyle = 'rgba(30,10,60,0.85)'; g.strokeText(text, w / 2, h / 2); g.fillStyle = color; g.fillText(text, w / 2, h / 2); }));
@@ -764,7 +730,7 @@ export default {
           break;
         }
         case 'fall': {
-          // let go away from the cage: it drops (with the swing of your hand) and lands on whatever is under it
+          // let go: it drops (with the swing of your hand) and lands on whatever is under it
           const v = c.fv;
           v.y -= FALL_G * dt;
           _a.copy(c.pos); c.pos.addScaledVector(v, dt);
@@ -773,7 +739,9 @@ export default {
             if (c.pos.x < box.x0 + .05 || c.pos.x > box.x1 - .05) { c.pos.x = _a.x; v.x *= -.4; }
             if (c.pos.z < box.z0 + .05 || c.pos.z > box.z1 - .05) { c.pos.z = _a.z; v.z *= -.4; }
           }
-          if ((_a.z > 0) !== (c.pos.z > 0) && Math.abs(c.pos.x) < PW / 2 + .05 && Math.abs(c.pos.y) < PH / 2 + .1) { c.pos.z = _a.z; v.z *= -.4; }
+          // thrown at the wall from the front: into the glass and home it goes (from behind it bounces off)
+          if (_a.z > glassZ && c.pos.z <= glassZ + C_R * .6 && atGlass(_b.set(c.pos.x, c.pos.y + f.cy, glassZ))) { goHome(c); return; }
+          if ((_a.z > glassZ) !== (c.pos.z > glassZ) && Math.abs(c.pos.x) < PW / 2 + .05 && Math.abs(c.pos.y) < PH / 2 + .1) { c.pos.z = _a.z; v.z *= -.4; }
           let g = groundAt(c.pos.x, c.pos.z);
           if (!g) {
             // over the edge of a table, a lamp or a tall cupboard: on top of a table it
@@ -840,7 +808,7 @@ export default {
           }
           // now and then it glances at a friend
           c.glanceT = (c.glanceT ?? rand(2, 5)) - dt;
-          if (c.glanceT <= 0) { c.glanceT = rand(3, 7); c.glanceAt = Math.random() < .6 ? pick(creatures.filter(o => o !== c && o.state !== 'caged')) ?? null : null; c.glanceEnd = c.t + rand(1, 1.8); }
+          if (c.glanceT <= 0) { c.glanceT = rand(3, 7); c.glanceAt = Math.random() < .6 ? pick(creatures.filter(o => o !== c && o.state !== 'home')) ?? null : null; c.glanceEnd = c.t + rand(1, 1.8); }
           if (c.glanceAt && c.t < c.glanceEnd && creatures.includes(c.glanceAt) && !opts.doze) opts.lookAt = creatureCenter(c.glanceAt, _hold).applyMatrix4(group.matrixWorld);
           opts.wiggle = Math.sin(c.t * 2.3 + c.pitch) > .92;
           if (c.t > c.idleT) {
@@ -879,7 +847,16 @@ export default {
             if (c.palmAct === 'cheer') opts.cheer = true; else if (c.palmAct === 'wave2') opts.wave2 = true; else if (c.palmAct === 'clap') opts.clap = (c.t % 1.4) < 1; else opts.wave = 1;
             if (c.moodT <= 0) setMood(c, 'happy', 1);
             c.pos.y += Math.abs(Math.sin(c.t * 6)) * .01;
-            if (inCage(_a)) { cageIt(c); return; }
+            if (atGlass(_a)) { goHome(c); return; }
+            if (nearGlass(_a)) { opts.wave2 = true; opts.lookAt = _grip.set(_a.x, _a.y, glassZ - .5).applyMatrix4(group.matrixWorld); }
+            break;
+          }
+          // close to the glass it stops struggling and reaches for home
+          if (nearGlass(_a)) {
+            opts.cheer = true; opts.kick = true; c.floppy = false;
+            opts.lookAt = _grip.set(_a.x, _a.y, glassZ - .5).applyMatrix4(group.matrixWorld);
+            if (c.moodT <= 0) setMood(c, 'happy', .5);
+            if (atGlass(_a)) { goHome(c); return; }
             break;
           }
           // it struggles, then gives up and goes floppy for a moment, then struggles again
@@ -896,42 +873,6 @@ export default {
             c.squirmT -= dt;
             if (c.squirmT <= 0) { c.squirmT = rand(.25, .6); SND.squirm(c.pitch, c.bus); }
           }
-          // touching the cage with it: in it goes
-          if (inCage(_a)) { cageIt(c); return; }
-          break;
-        }
-        case 'enter': {
-          // through the door and onto its place, shrinking a little to fit
-          const E = c.enter, k = Math.min(1, c.t / .6), u = smooth(k);
-          const door = _b.copy(cage.doorPoint).setZ(cage.doorPoint.z + .06);
-          const to = _c.set(c.slot.x, c.slot.y + f.cy * CAGE_SCALE, c.slot.z);
-          // a curve from where you let go, in through the door, to its place
-          const a = 1 - u;
-          _a.set(a * a * E.from.x + 2 * a * u * door.x + u * u * to.x, a * a * E.from.y + 2 * a * u * door.y + u * u * to.y + Math.sin(u * Math.PI) * .06, a * a * E.from.z + 2 * a * u * door.z + u * u * to.z);
-          cageToWall(_a, c.pos).addScaledVector(UPV, -f.cy * lerp(E.scale0, CAGE_SCALE, u));
-          scale = lerp(E.scale0, CAGE_SCALE, u);
-          opts.air = true;
-          c.targetYaw = yawTo(head.x - c.pos.x, head.z - c.pos.z);
-          if (k >= 1) {
-            c.state = 'caged'; c.t = 0; c.act = null; c.actT = 0; f.squashV -= 4;
-            cage.bump(.5); SND.caged(c.cageN); SND.giggle(c.pitch, c.bus); setMood(c, 'happy', .8);
-            popText(`${c.cageN}`, cageToWall(_a.set(0, cage.topY + .12, 0)), '#ffe066', .07);
-            sparkles(creatureCenter(c, _a), 6, [0xffe066, 0xffffff, FLUFF_COLOURS[c.ci].bulb], .45, .018);
-            if (round.over) party();
-          }
-          break;
-        }
-        case 'caged': updateCaged(c, dt, opts); scale = CAGE_SCALE; break;
-        case 'leave': {
-          scale = CAGE_SCALE;
-          if (c.t < c.leaveAt) { updateCaged(c, dt, opts); break; }
-          // out through the door and off into the room
-          const from = cageToWall(_a.copy(cage.doorPoint).setZ(cage.doorPoint.z + .05)).addScaledVector(UPV, -f.cy);
-          c.pos.copy(from); c.surf = null; scale = 1;
-          const to = floorTarget(c.pos, .5, 1.3, cageCentre(_d), c) ?? floorTarget(c.pos, .3, 1.5, null, c);
-          c.grabbable = true;
-          if (to) { startHop(c, to, .3, hopTime(c.pos, to, .3) + .15, 'idle'); SND.wee(c.pitch, c.bus); setMood(c, 'happy', 1); }
-          else { c.state = 'fall'; c.fv = V(rand(-.3, .3), .8, .6); }
           break;
         }
       }
@@ -977,70 +918,6 @@ export default {
         if (c.fidget === 'doze' && near > .35) { c.fidget = null; setMood(c, 'oh', .6); SND.chirp(c.pitch * 1.3, c.bus); c.idleT = c.t + .5; }
       }
     }
-    // in the cage: it waves, cheers, grips the bars and peers out, claps, bounces;
-    // on the perch its feet swing. All of them cheer when the last one is in.
-    // in the cage: it waves, cheers, claps, bounces, grips the bars and peers out,
-    // rattles the bars, plays peekaboo, or hugs the one next to it.
-    const CAGE_ACTS = ['wave', 'cheer', 'grip', 'clap', 'bounce', 'wave2', 'grip', 'wave', 'rattle', 'hug', 'hug', 'peekaboo'];
-    const BAR_ACTS = ['grip', 'rattle'];
-    function endHug(c) { const o = c.hugWith; c.hugWith = null; if (o && o.hugWith === c) { o.hugWith = null; o.actT = Math.min(o.actT, .3); } }
-    function updateCaged(c, dt, opts) {
-      const f = c.f, s = c.slot;
-      c.actT -= dt;
-      if (c.act === 'hug' && (!c.hugWith || !creatures.includes(c.hugWith) || c.hugWith.state !== 'caged')) { c.hugWith = null; c.actT = Math.min(c.actT, 0); }
-      if (c.actT <= 0) {
-        endHug(c);
-        c.act = pick(s.perch ? CAGE_ACTS.filter(a => !BAR_ACTS.includes(a)) : CAGE_ACTS); c.actT = rand(1.8, 4);
-        if (c.act === 'hug') {
-          // a cuddle with a neighbour on the same level who isn't busy hugging
-          const o = creatures.find(o => o !== c && o.state === 'caged' && !o.hugWith && o.slot.perch === s.perch && Math.hypot(o.slot.x - s.x, o.slot.z - s.z) < .2);
-          if (o) { c.hugWith = o; o.hugWith = c; o.act = 'hug'; o.actT = c.actT; SND.giggle(c.pitch, c.bus); setMood(c, 'happy', 1.2); setMood(o, 'happy', 1.2); }
-          else c.act = 'wave2';
-        }
-        if (c.act === 'rattle') SND.chirp(c.pitch * 1.2, c.bus);
-        else if (Math.random() < .35) SND.chirp(c.pitch * rand(1, 1.3), c.bus);
-      }
-      const partyOn = round.over && round.overT < 5;
-      const act = partyOn ? 'party' : c.act;
-      let bounce = 0;
-      if (act === 'party') { opts.cheer = true; bounce = Math.abs(Math.sin(c.t * 8 + c.pitch)) * .035; }
-      else if (act === 'wave') opts.wave = c.pitch % 2 > 1 ? 1 : -1;
-      else if (act === 'wave2') opts.wave2 = true;
-      else if (act === 'cheer') opts.cheer = true;
-      else if (act === 'clap') opts.clap = (c.t % 1.4) < 1;
-      else if (act === 'bounce') bounce = Math.abs(Math.sin(c.t * 7)) * .03;
-      else if (act === 'peekaboo') opts.peek = true;
-      if (s.perch) { opts.kick = true; }
-      // where it sits, in the cage (which rocks a little)
-      _a.set(s.x, s.y + bounce, s.z);
-      if (act === 'hug' && c.hugWith) {
-        // lean in towards its friend and wrap both arms round
-        const o = c.hugWith.slot;
-        _a.x += (o.x - s.x) * .22; _a.z += (o.z - s.z) * .22;
-        opts.grip = { at: cageToWall(_grip.set((s.x + o.x) / 2, s.y + f.cy * CAGE_SCALE, (s.z + o.z) / 2)).applyMatrix4(group.matrixWorld) };
-        opts.lean = .1 * Math.sin(c.t * 3);
-      }
-      if (act === 'grip' || act === 'rattle') {
-        // it scoots to the bars and holds them, peering out at you
-        const r = Math.hypot(s.x, s.z) || 1;
-        _a.x = s.x / r * (CAGE_R - .075); _a.z = s.z / r * (CAGE_R - .075);
-        opts.grip = { at: cageToWall(_grip.set(s.x / r * CAGE_R, s.y + .1, s.z / r * CAGE_R)).applyMatrix4(group.matrixWorld) };
-        if (act === 'rattle') {
-          // shaking the bars: the body jiggles, the cage rattles
-          opts.lean = .14 * Math.sin(c.t * 24); _a.y += Math.abs(Math.sin(c.t * 24)) * .006;
-          c.rattleT = (c.rattleT ?? 0) - dt;
-          if (c.rattleT <= 0) { c.rattleT = .28; SND.rattle(); cage.bump(.12); }
-          if (c.moodT <= 0) setMood(c, 'cheeky', .6);
-        }
-      }
-      c.slotAt = c.slotAt ?? _a.clone();
-      c.slotAt.lerp(_a, Math.min(1, dt * 6));
-      cageToWall(c.slotAt, c.pos);
-      // it faces you (or, gripping, the bars it holds)
-      c.targetYaw = act === 'grip' || act === 'rattle' ? cage.root.rotation.y + Math.atan2(s.x, s.z)
-        : act === 'hug' && c.hugWith ? yawTo(c.hugWith.pos.x - c.pos.x, c.hugWith.pos.z - c.pos.z) : yawTo(head.x - c.pos.x, head.z - c.pos.z);
-      if (Math.random() < dt * .08) setMood(c, 'happy', .6);
-    }
     // Soft shadows: the SDK's ContactShadow on a node that is moved under each
     // Flumpkin (it doesn't follow by itself), growing fainter and wider as it
     // rises. Without the SDK world (tests), a painted blob instead.
@@ -1055,7 +932,7 @@ export default {
     }
     function dropShadow(sh) { if (sh.e) { sh.e.dispose({ disposeResources: false }); sh.node.removeFromParent(); } else group.remove(sh.node); }
     function updateShadow(c) {
-      const hidden = ['cling', 'peek', 'caged', 'enter', 'leave'].includes(c.state);
+      const hidden = ['cling', 'peek'].includes(c.state);
       const g = groundAt(c.pos.x, c.pos.z);
       const gy = ['idle', 'taunt', 'walk', 'stumble'].includes(c.state) ? groundY(c) : g ? (g.y <= c.pos.y + .01 ? g.y : room.floorY) : room.floorY;
       const above = c.pos.y - gy;
@@ -1081,8 +958,8 @@ export default {
       sparkles(creatureCenter(c, _a), 5, [0xffffff, FLUFF_COLOURS[c.ci].bulb], .4, .016);
     }
     function letGo(c) {
-      // near the cage: it goes in; anywhere else it drops and runs off
-      if (creatureCenter(c, _a).distanceTo(cageCentre(_b)) < .45) { cageIt(c); return; }
+      // at the glass: home it goes; anywhere else it drops and runs off
+      if (atGlass(creatureCenter(c, _a))) { goHome(c); return; }
       c.state = 'fall'; c.t = 0;
       c.fv = V().copy(c.demoVel ?? c.dropVel ?? c.hv); c.demoVel = null; c.dropVel = null;
       if (c.fv.length() > 3) c.fv.setLength(3);
@@ -1097,39 +974,45 @@ export default {
       }
     }
 
-    // ---- the end: a party in the cage ----
-    function party() {
-      SND.party(); cage.bump(2.2); cage.openDoor(0);
-      const at = cageToWall(_a.set(0, cage.topY + .05, 0));
-      fx.confetti(at, 40);
-    }
-    function updateRound(dt, touches, hands) {
+    // ---- the end: once the party is over, a paw print glows on the glass; touch the glass to call them out ----
+    const pawTex = canvasTex(256, 256, (g, w, h) => {
+      g.fillStyle = '#ffb3d9'; g.shadowColor = '#ff7fc0'; g.shadowBlur = 26;
+      g.beginPath(); g.ellipse(w * .5, h * .64, w * .2, h * .17, 0, 0, Math.PI * 2); g.fill();
+      for (const [x, y, r] of [[.27, .4, .085], [.42, .27, .09], [.58, .27, .09], [.73, .4, .085]]) { g.beginPath(); g.arc(w * x, h * y, w * r, 0, Math.PI * 2); g.fill(); }
+    });
+    const paw = new THREE.Mesh(new THREE.PlaneGeometry(.13, .13), new THREE.MeshBasicMaterial({ map: pawTex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+    paw.position.set(0, -PH * .12, glassZ + .004); paw.renderOrder = 8; paw.visible = false;
+    group.add(paw);
+    function updateRound(dt, t, touches, hands) {
       if (round.running) round.time += dt;
+      const ready = round.over && round.overT > 4.5;
       if (round.over) {
         round.overT += dt;
-        // after the cheering: the latch glows; touch it to let them all out
-        const ready = round.overT > 4;
-        cage.setLatch(ready ? 1 : 0);
         if (ready) {
-          const L = cageToWall(_a.copy(cage.latchPoint));
-          const near = touches.some(q => Math.hypot(q.x - L.x, q.y - L.y, q.d - L.z) < .1) || hands.some(h => Math.hypot(h.x - L.x, h.y - L.y, h.z - L.z) < .09);
-          if (near) releaseAll();
+          const touch = touches.some(q => q.d < glassZ + .05 && Math.abs(q.x) < PW / 2 && Math.abs(q.y) < PH / 2)
+            || hands.some(h => h.z < glassZ + .06 && h.z > glassZ - .1 && Math.abs(h.x) < PW / 2 && Math.abs(h.y) < PH / 2);
+          if (touch) releaseAll();
         }
       }
+      const a = ready ? .55 + .35 * Math.sin(t * 4) : 0;
+      paw.material.opacity += (a - paw.material.opacity) * Math.min(1, dt * 5);
+      paw.visible = paw.material.opacity > .01;
+      paw.scale.setScalar(1 + .08 * Math.sin(t * 4));
     }
 
+    const _hl = V();
     const api = {
-      cage, creatures, round, portals, obstacles, homePortal, head, room, groundAt, slots, hook, grabbers,
+      soot, creatures, round, portals, obstacles, homePortal, head, room, groundAt, hook, grabbers, glassZ,
       get box() { return box; },
       // dev helpers (IWER has no reliable pinch on a moving target): hold one without a hand
       demoGrab(i) { const c = creatures[i]; if (!c || !c.grabbable) return false; c.demoHeld = true; c.demoAt = creatureCenter(c, V()); return true; },
       demoMove(i, x, y, z) { const c = creatures[i]; if (c?.demoAt) c.demoAt.set(x, y, z); },
       demoRelease(i, vx = 0, vy = 0, vz = 0) { const c = creatures[i]; if (!c) return; c.demoHeld = false; c.demoVel = V(vx, vy, vz); },
-      cageAll() { for (const c of creatures) if (c.grabbable && c.state !== 'peek') cageIt(c); },
+      homeAll() { for (const c of [...creatures]) if (c.grabbable && c.state !== 'peek') goHome(c); },
       releaseAll,
     };
     if (import.meta.env?.DEV) window.__fluff = api;
-    const state = { get caught() { return round.caged; }, get total() { return round.total; }, get over() { return round.over; }, get time() { return round.time; }, get creatures() { return creatures.length; }, get held() { return creatures.filter(c => c.state === 'held').length; } };
+    const state = { get caught() { return round.home; }, get home() { return soot.home; }, get total() { return round.total; }, get over() { return round.over; }, get time() { return round.time; }, get creatures() { return creatures.length; }, get held() { return creatures.filter(c => c.state === 'held').length; } };
     return {
       state,
       api,
@@ -1138,7 +1021,6 @@ export default {
         kit.time.value = t; kit.viewer.copy(headW);
         updateRoom(dt);
         group.updateMatrixWorld(true);
-        cage.root.updateMatrix(); cageInv.copy(cage.root.matrix).invert();
         syncStage();
         handsNow = hands;
         updateObstacles(dt);
@@ -1146,15 +1028,19 @@ export default {
         for (const p of [...portals]) updatePortal(p, dt, t);
         updateGrabbers(dt, hands);
         updateHolds();
-        for (const c of [...creatures]) updateCreature(c, dt);
+        for (const c of [...creatures]) { if (creatures.includes(c)) updateCreature(c, dt); }
+        // a Flumpkin held close to the glass: its house calls it
+        const near = creatures.find(c => c.state === 'held' && nearGlass(creatureCenter(c, _a)));
+        soot.beckon(near ? near.pos.x : null);
         separate(dt);
-        cage.update(dt, t);
+        soot.update(dt, t, _hl.copy(head).setZ(head.z - glassZ), headW);
         updatePops(dt);
-        updateRound(dt, touches, hands);
+        updateRound(dt, t, touches, hands);
       },
       dispose() {
         for (const c of [...creatures]) removeCreature(c);
-        cage.dispose();
+        soot.dispose();
+        group.remove(paw); paw.geometry.dispose(); paw.material.dispose(); pawTex.dispose();
         if (stageEntity) { stageEntity.dispose({ disposeResources: false }); stageRoot.removeFromParent(); }
         for (const P of pops) P.sp.material.dispose();
         for (const tx of popTex.values()) tx.dispose();
