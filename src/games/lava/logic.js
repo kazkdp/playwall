@@ -4,24 +4,30 @@
 // y up from the real floor.
 
 export const HIGH_KEY = 'playwall_lava_highscore';
+export const BEST_LVL_KEY = 'playwall_lava_bestlevel';
+export const LAST_WORLD_KEY = 'playwall_lava_lastworld';
 export const LIVES = 3;
 
-// stones
-// (the brief asked for 34-44 cm radius; that is 0.9 m across and only ~5 fit the
-// 2.2 x 1.8 m fallback zone, so stones are a child's stride: 52-68 cm across)
-export const STONE_R0 = 0.26, STONE_R1 = 0.34, RAFT_R = 0.36;
-export const MAX_GAP = 0.35;     // edge-to-edge: a child can always step or hop it
-export const MIN_GAP = 0.12;     // stones never touch
+// stones (Kas's Quest playtest 2026-12-08: wide stones + wide forgiveness
+// overlapped across the gaps, so stepping off barely burned; now fixed sizes
+// with a real hazard strip between stones)
+export const STONE_R = 0.32;     // 64 cm across
+export const MIN_GAP = 0.35;     // edge to edge: centres ~0.99 m apart
+export const MAX_GAP = 0.42;     // still an easy hop for a child
+export const RESCUE_GAP = 0.1;   // a rescue stone may sit closer
 export const FURN_PAD = 0.32;    // keep stones this far from real furniture
-export const CRACK_T = 3.5;      // a cracking stone glows and rumbles this long, then sinks
+export const GEM_OFF = 0.44;     // gems float this far from their stone's centre
 
 // the player (the headset is all we know about where the feet are)
-export const SAFE_PAD = 0.22;    // leaning over a stone's edge never burns
-export const BURN_DELAY = 0.18;  // off every stone this long before a burn
+export const SAFE_PAD = 0.10;    // lean forgiveness: safe within r + 0.10
+export const REACH_PAD = 0.06;   // + this while a hand is reaching for a gem
+export const BURN_DELAY = 0.12;  // off every stone this long before a burn
 export const JUMP_UP = 0.08;     // head this far above standing height = a jump
 export const JUMP_VY = 0.9;      // or rising this fast (m/s)
-export const LEAP_GRACE = 0.5;   // mid-air grace after a jump
-export const SHIELD_T = 2.5;     // invulnerable after a burn
+export const LEAP_GRACE = 0.45;  // mid-air grace after a jump
+export const SHIELD_T = 2.0;     // invulnerable after a burn
+export const HOT_FEET_T = 4.5;   // turbo levels: standing still this long heats your stone
+export const SHIFT_T = 5.0;      // the Sanctuary Stone: outer stones sink over this long
 
 // the zone the pit fills
 export const ZONE_W = 2.8, ZONE_D = 2.4, ZONE_Z0 = 0.45;
@@ -35,28 +41,39 @@ export function rng(seed = 1) {
   return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
 }
 
+// ---------- the player's footprint ----------
+// The headset sits ~10 cm ahead of the spine and swings further forward when
+// you look down at your feet, so the feet are BEHIND the head: shift back
+// along the horizontal facing by 0.10 m + up to 0.14 m more as the head pitches
+// down to ~60 degrees. eye {x,z}; fwd {x,y,z} the head's forward (unit).
+export function footPoint(eye, fwd, out = { x: 0, z: 0 }) {
+  const h = Math.hypot(fwd.x, fwd.z);
+  const pitchDown = Math.asin(clamp(-fwd.y, -1, 1));            // radians, + looking down
+  const k = clamp(pitchDown / (Math.PI / 3), 0, 1);
+  const back = 0.10 + k * 0.14;
+  if (h < 1e-4) { out.x = eye.x; out.z = eye.z; return out; }     // straight down: no direction to go
+  out.x = eye.x - fwd.x / h * back; out.z = eye.z - fwd.z / h * back;
+  return out;
+}
+
 // ---------- the pit's zone and outline ----------
-// space: play-space box (wall coordinates) or null; furniture: [{x0,x1,z0,z1}]
-// footprints (floor-local) in the wall frame. Returns {x0,x1,z0,z1}.
 export function lavaZone(space = null) {
   if (!space || !space.scanned) return { ...FALLBACK, scanned: false };
   const x0 = Math.max(-ZONE_W / 2, space.x0 + 0.2), x1 = Math.min(ZONE_W / 2, space.x1 - 0.2);
   const z0 = ZONE_Z0, z1 = Math.min(ZONE_Z0 + ZONE_D, space.z1 - 0.2);
-  // a room too small for the full pit still gets the small clear zone
   if (x1 - x0 < 1.4 || z1 - z0 < 1.2) return { ...FALLBACK, scanned: true };
   return { x0, x1, z0, z1, scanned: true };
 }
 
-// An organic fissure: a rounded box (superellipse) with a rocky, jagged edge.
+// An organic fissure: a rounded box (superellipse) with a rocky edge.
 // Returns [{x, z}] counter-clockwise, n points.
 export function fissureOutline(zone, n = 72, seed = 7) {
   const r = rng(seed), cx = (zone.x0 + zone.x1) / 2, cz = (zone.z0 + zone.z1) / 2;
   const ax = (zone.x1 - zone.x0) / 2, az = (zone.z1 - zone.z0) / 2;
-  const ph = [r() * 6.28, r() * 6.28, r() * 6.28];
+  const ph = [r() * 6.28, r() * 6.28];
   const pts = [];
   for (let i = 0; i < n; i++) {
     const a = i / n * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
-    // superellipse (exponent 4): squarish so the zone is used well
     const k = Math.pow(Math.pow(Math.abs(c), 4) + Math.pow(Math.abs(s), 4), -0.25);
     const wob = 0.955 + 0.02 * Math.sin(a * 3 + ph[0]) + 0.012 * Math.sin(a * 7 + ph[1]) + 0.01 * (r() - 0.5) + (i % 2 ? -0.006 : 0.006);
     pts.push({ x: cx + c * k * ax * wob, z: cz + s * k * az * wob });
@@ -82,7 +99,7 @@ export function edgeDist(x, z, poly) {
   }
   return insidePoly(x, z, poly) ? d : -d;
 }
-// the nearest point a little inside the outline (for a start stone)
+// the nearest point a little inside the outline
 export function insideNear(x, z, poly, inset) {
   if (edgeDist(x, z, poly) >= inset) return { x, z };
   let cx = 0, cz = 0; for (const p of poly) { cx += p.x; cz += p.z; } cx /= poly.length; cz /= poly.length;
@@ -92,8 +109,6 @@ export function insideNear(x, z, poly, inset) {
   }
   return { x: cx, z: cz };
 }
-
-// distance from (x,z) to a furniture footprint box (0 inside)
 export function furnDist(x, z, f) {
   const dx = Math.max(f.x0 - x, 0, x - f.x1), dz = Math.max(f.z0 - z, 0, z - f.z1);
   return Math.hypot(dx, dz);
@@ -102,9 +117,9 @@ export function furnDist(x, z, f) {
 // ---------- stones ----------
 export const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) - a.r - b.r;
 
-function fits(c, stones, poly, furniture, skip = -1) {
-  if (edgeDist(c.x, c.z, poly) < c.r * 0.75) return false;
-  for (let i = 0; i < stones.length; i++) if (i !== skip && stones[i].on !== false && gap(c, stones[i]) < MIN_GAP) return false;
+export function fits(c, stones, poly, furniture, minGap = MIN_GAP, skip = -1) {
+  if (edgeDist(c.x, c.z, poly) < 0.12) return false;          // may overhang the rim a little
+  for (let i = 0; i < stones.length; i++) if (i !== skip && stones[i].on !== false && gap(c, stones[i]) < minGap - 1e-9) return false;
   for (const f of furniture) if (furnDist(c.x, c.z, f) < c.r + FURN_PAD) return false;
   return true;
 }
@@ -116,7 +131,7 @@ export function reachable(stones, from) {
     const i = q.pop();
     for (let j = 0; j < stones.length; j++) {
       if (seen.has(j) || stones[j].on === false) continue;
-      if (gap(stones[i], stones[j]) <= MAX_GAP) { seen.add(j); q.push(j); }
+      if (gap(stones[i], stones[j]) <= MAX_GAP + 1e-9) { seen.add(j); q.push(j); }
     }
   }
   return seen;
@@ -124,33 +139,33 @@ export function reachable(stones, from) {
 // stones the player can step onto straight from the rim (real floor)
 export const rimStone = (s, poly) => edgeDist(s.x, s.z, poly) - s.r <= MAX_GAP;
 
-// Lay a chain of new stones from stone `from` towards (tx, tz) until one is
-// close enough to hold a crystal over it. Appends to `stones`; returns the
-// index of the stone nearest the target the chain reached.
-export function walkTo(stones, from, tx, tz, { poly, furniture = [], rand = Math.random, maxSteps = 14, close = 0.3 } = {}) {
+const stepGap = rand => MIN_GAP + 0.005 + rand() * (MAX_GAP - MIN_GAP - 0.01);
+
+// Lay a chain of new stones from stone `from` towards (tx, tz). Appends to
+// `stones`; returns the index of the reached stone nearest the target.
+export function walkTo(stones, from, tx, tz, { poly, furniture = [], rand = Math.random, maxSteps = 10, close = 0.5 } = {}) {
   let cur = from;
   for (let step = 0; step < maxSteps; step++) {
     const p = stones[cur];
-    if (Math.hypot(tx - p.x, tz - p.z) < close) return cur;
+    const dNow = Math.hypot(tx - p.x, tz - p.z);
+    if (dNow < close) return cur;
     // an existing stone in reach that is closer to the target: hop onto it
-    let best = -1, bestD = Math.hypot(tx - p.x, tz - p.z) - 0.05;
+    let best = -1, bestD = dNow - 0.05;
     for (let j = 0; j < stones.length; j++) {
       if (j === cur || stones[j].on === false || gap(p, stones[j]) > MAX_GAP) continue;
       const d = Math.hypot(tx - stones[j].x, tz - stones[j].z);
       if (d < bestD) { bestD = d; best = j; }
     }
     if (best >= 0) { cur = best; continue; }
-    // a stone closer to the target but out of reach: bridge to it with a
-    // stone beside both (circle intersection), so chains can join up
+    // a stone closer to the target but out of reach: bridge with one beside both
     let placed = false;
     for (let j = 0; j < stones.length && !placed; j++) {
       const q = stones[j];
-      if (j === cur || q.on === false || Math.hypot(tx - q.x, tz - q.z) >= Math.hypot(tx - p.x, tz - p.z)) continue;
+      if (j === cur || q.on === false || Math.hypot(tx - q.x, tz - q.z) >= dNow) continue;
       const D = Math.hypot(q.x - p.x, q.z - p.z);
-      if (gap(p, q) > 2 * STONE_R1 + 2 * MAX_GAP) continue;
+      if (gap(p, q) > 2 * STONE_R + 2 * MAX_GAP) continue;
       for (let k = 0; k < 8 && !placed; k++) {
-        const r = STONE_R0 + rand() * (STONE_R1 - STONE_R0);
-        const a1 = p.r + r + MIN_GAP + 0.03 + rand() * (MAX_GAP - MIN_GAP - 0.06), a2 = q.r + r + MIN_GAP + 0.03 + rand() * (MAX_GAP - MIN_GAP - 0.06);
+        const r = STONE_R, a1 = p.r + r + stepGap(rand), a2 = q.r + r + stepGap(rand);
         const x = (a1 * a1 - a2 * a2 + D * D) / (2 * D), h2 = a1 * a1 - x * x;
         if (h2 < 0) continue;
         const h = Math.sqrt(h2) * (k % 2 ? 1 : -1), ux = (q.x - p.x) / D, uz = (q.z - p.z) / D;
@@ -161,11 +176,8 @@ export function walkTo(stones, from, tx, tz, { poly, furniture = [], rand = Math
     if (placed) continue;
     const base = Math.atan2(tz - p.z, tx - p.x);
     for (let k = 0; k < 18 && !placed; k++) {
-      const r = STONE_R0 + rand() * (STONE_R1 - STONE_R0) * (k < 12 ? 1 : 0.3);
-      const g = MIN_GAP + 0.04 + rand() * (MAX_GAP - MIN_GAP - 0.09);
-      const a = base + (rand() - 0.5) * (k < 6 ? 0.7 : k < 12 ? 1.6 : 2.6);
-      const d = p.r + r + g, c = { x: p.x + Math.cos(a) * d, z: p.z + Math.sin(a) * d, r };
-      // don't overshoot: a stone right on the target is fine
+      const r = STONE_R, a = base + (rand() - 0.5) * (k < 6 ? 0.7 : k < 12 ? 1.6 : 2.6);
+      const d = p.r + r + stepGap(rand), c = { x: p.x + Math.cos(a) * d, z: p.z + Math.sin(a) * d, r };
       if (fits(c, stones, poly, furniture)) { stones.push(c); cur = stones.length - 1; placed = true; }
     }
     if (!placed) return cur;
@@ -173,59 +185,47 @@ export function walkTo(stones, from, tx, tz, { poly, furniture = [], rand = Math
   return cur;
 }
 
-// A wave's stone layout. start: {x, z, r?} where the player stands (a stone is
-// put under them, kept if it already exists); crystals: how many crystal
-// stones to aim for. Returns {stones: [{x,z,r,role}], crystal: [index...]}.
-export function planLayout({ poly, zone, furniture = [], start, crystals = 2, fillers = 4, seed = 1, keep = null }) {
+// A level's stone layout: as many stones as fit with the gaps (up to want),
+// all joined up to the start stone (under the player, or kept). Returns
+// {stones} with role 'start' | 'path'.
+export function planLayout({ poly, zone, furniture = [], start, keep = null, seed = 1, want = 9 }) {
   const rand = rng(seed);
   const stones = [];
-  const r0 = keep?.r ?? STONE_R1;
-  const s0 = keep ? { x: keep.x, z: keep.z, r: keep.r } : { ...insideNear(start.x, start.z, poly, r0 * 0.8), r: r0 };
+  const s0 = keep ? { x: keep.x, z: keep.z, r: keep.r } : { ...insideNear(start.x, start.z, poly, STONE_R * 0.8), r: STONE_R };
   s0.role = 'start'; stones.push(s0);
-  // crystal targets: far from the start, well inside, spread apart
-  const targets = [];
-  for (let c = 0; c < crystals; c++) {
-    let best = null, bestScore = -Infinity;
-    for (let k = 0; k < 80; k++) {
-      const x = zone.x0 + rand() * (zone.x1 - zone.x0), z = zone.z0 + rand() * (zone.z1 - zone.z0);
-      const e = edgeDist(x, z, poly);
-      if (e < 0.35) continue;
-      if (furniture.some(f => furnDist(x, z, f) < STONE_R1 + FURN_PAD)) continue;
-      const ds = Math.hypot(x - s0.x, z - s0.z);
-      let dt = 9; for (const t of targets) dt = Math.min(dt, Math.hypot(x - t.x, z - t.z));
-      const score = (ds < 0.9 ? -2 : 0) + Math.min(ds, 1.6) + Math.min(dt, 1.0) * 0.8 + Math.min(e, 0.8) * 0.5 + rand() * 0.2;
-      if (score > bestScore) { bestScore = score; best = { x, z }; }
-    }
-    if (best) targets.push(best);
-  }
-  const crystal = [];
-  for (const t of targets) {
-    // start each chain from the reached stone nearest the target
+  for (let k = 0; k < 40 && stones.length < want; k++) {
+    const tx = zone.x0 + rand() * (zone.x1 - zone.x0), tz = zone.z0 + rand() * (zone.z1 - zone.z0);
+    if (edgeDist(tx, tz, poly) < 0.2) continue;
     let from = 0, fd = Infinity;
-    const reach = reachable(stones, 0);
-    for (const i of reach) { const d = Math.hypot(t.x - stones[i].x, t.z - stones[i].z); if (d < fd) { fd = d; from = i; } }
-    const at = walkTo(stones, from, t.x, t.z, { poly, furniture, rand });
-    if (at !== 0 && !crystal.includes(at)) { stones[at].role = 'crystal'; crystal.push(at); }
+    for (let i = 0; i < stones.length; i++) { const d = Math.hypot(stones[i].x - tx, stones[i].z - tz); if (d < fd) { fd = d; from = i; } }
+    walkTo(stones, from, tx, tz, { poly, furniture, rand, maxSteps: 3 });
   }
-  // always at least one crystal: the reachable stone farthest from the start
-  if (!crystal.length) {
-    let far = -1, fd = -1;
-    for (const i of reachable(stones, 0)) { const d = Math.hypot(stones[i].x - s0.x, stones[i].z - s0.z); if (i && d > fd) { fd = d; far = i; } }
-    for (let k = 0; far < 0 && k < 8; k++) {
-      const a = k * Math.PI / 4, at = walkTo(stones, 0, s0.x + Math.cos(a) * 1.1, s0.z + Math.sin(a) * 1.1, { poly, furniture, rand, maxSteps: 3 });
-      if (at > 0) far = at;
-    }
-    if (far > 0) { stones[far].role = 'crystal'; crystal.push(far); }
+  // then pack: stones beside stones wherever another one fits
+  for (let k = 0; k < 300 && stones.length < want; k++) {
+    const p = stones[Math.floor(rand() * stones.length)], a = rand() * Math.PI * 2, d = p.r + STONE_R + stepGap(rand);
+    const c = { x: p.x + Math.cos(a) * d, z: p.z + Math.sin(a) * d, r: STONE_R };
+    if (fits(c, stones, poly, furniture)) stones.push(c);
   }
-  for (const s of stones) s.role ??= 'path';
-  // fillers: a few more stones next to the path, for choice and looks
-  for (let k = 0, made = 0; k < fillers * 40 && made < fillers; k++) {
-    const p = stones[Math.floor(rand() * stones.length)];
-    const r = STONE_R0 + rand() * (STONE_R1 - STONE_R0), a = rand() * Math.PI * 2, d = p.r + r + MIN_GAP + 0.04 + rand() * 0.18;
-    const c = { x: p.x + Math.cos(a) * d, z: p.z + Math.sin(a) * d, r, role: 'filler' };
-    if (fits(c, stones, poly, furniture)) { stones.push(c); made++; }
+  const out = stones.slice(0, Math.max(want, 1));
+  for (const s of out) s.role ??= 'path';
+  return { stones: out };
+}
+
+// Where a gem floats: GEM_OFF from its stone's centre, ~12 cm past the rim,
+// over open chasm, preferably on the side facing the wall, never over another
+// stone or into real furniture, and apart from other gems. Returns {x, z} or null.
+export function gemSpot(stone, stones, poly, furniture = [], taken = [], rand = Math.random) {
+  let best = null, bestScore = -Infinity;
+  for (let k = 0; k < 16; k++) {
+    const a = k / 16 * Math.PI * 2 + rand() * 0.1, x = stone.x + Math.cos(a) * GEM_OFF, z = stone.z + Math.sin(a) * GEM_OFF;
+    if (edgeDist(x, z, poly) < -0.15) continue;                              // not out over the real floor
+    if (stones.some(s => s !== stone && s.on !== false && Math.hypot(s.x - x, s.z - z) < s.r + 0.08)) continue;
+    if (furniture.some(f => furnDist(x, z, f) < 0.2)) continue;
+    if (taken.some(t => Math.hypot(t.x - x, t.z - z) < 0.3)) continue;
+    const score = -Math.sin(a) * 0.6 + rand() * 0.3;                          // -z: the wall side
+    if (score > bestScore) { bestScore = score; best = { x, z }; }
   }
-  return { stones, crystal };
+  return best;
 }
 
 // ---------- the player's feet ----------
@@ -239,7 +239,6 @@ export function stepBody(b, eyeY, dt) {
   b.vy += (v - b.vy) * Math.min(1, dt * 20);
   b.y = eyeY;
   b.leap = Math.max(0, b.leap - dt);
-  // standing taller and still for a while: a taller player, not a jump
   if (eyeY > b.base + 0.03 && Math.abs(b.vy) < 0.2) { b.high += dt; if (b.high > 0.8) { b.base = eyeY; b.high = 0; } } else b.high = 0;
   const up = eyeY > b.base + JUMP_UP || b.vy > JUMP_VY;
   if (up) { if (!b.air) b.jumps++; b.air = true; b.leap = LEAP_GRACE; } else b.air = false;
@@ -247,7 +246,7 @@ export function stepBody(b, eyeY, dt) {
 }
 
 // Where is the player safe? Returns the stone index, -2 on the real floor
-// outside the pit, -1 over lava.
+// outside the pit, -1 over the hazard.
 export function footing(x, z, stones, poly, pad = SAFE_PAD) {
   let best = -1, bd = Infinity;
   for (let i = 0; i < stones.length; i++) {
@@ -259,8 +258,6 @@ export function footing(x, z, stones, poly, pad = SAFE_PAD) {
   if (best >= 0) return best;
   return edgeDist(x, z, poly) < 0.06 ? -2 : -1;
 }
-// The burn rule: off every stone for BURN_DELAY while not in a leap or shield.
-// st: {off, shield}; returns true when the player gets burnt this frame.
 export function stepBurn(st, safe, leap, dt) {
   st.shield = Math.max(0, st.shield - dt);
   if (safe || leap > 0 || st.shield > 0) { st.off = 0; return false; }
@@ -269,17 +266,15 @@ export function stepBurn(st, safe, leap, dt) {
   return false;
 }
 
-// ---------- crystals in flight ----------
+// ---------- gems in flight ----------
 export const G_CRYSTAL = 4.5;   // light gravity: cross-room throws carry
-// One step of a thrown crystal with the magnetic pull to the core. p, v:
-// {x,y,z}; core {x,y,z,r}. Mutates p and v.
+// One step of a thrown gem with the magnetic pull to the core. Mutates p, v.
 export function stepThrow(p, v, core, dt) {
   const dx = core.x - p.x, dy = core.y - p.y, dz = core.z - p.z, d = Math.hypot(dx, dy, dz);
   const sp = Math.hypot(v.x, v.y, v.z);
   let pull = 0;
   if (d > 1e-3 && sp > 0.6) {
     const cos = (dx * v.x + dy * v.y + dz * v.z) / (d * sp);
-    // within ~40 degrees of the core, heading for the wall: steer in, harder when close
     if (cos > 0.76 && v.z < 0) pull = (cos - 0.76) / 0.24 * (d < 0.7 ? 9 : 4.5);
   }
   if (pull > 0) {
@@ -290,103 +285,51 @@ export function stepThrow(p, v, core, dt) {
   p.x += v.x * dt; p.y += v.y * dt; p.z += v.z * dt;
   return pull;
 }
-
-// Points: a crystal is worth 10, +5 for each delivery in a row (up to +30),
-// +5 for a long throw.
-export const crystalPoints = (streak, longShot) => 10 + 5 * Math.min(6, Math.max(0, streak - 1)) + (longShot ? 5 : 0);
-
-// A wave's plan: crystals, cracking, rafts, bubbles, golden heart.
-export function planWave(wave, lives) {
-  return {
-    crystals: wave <= 1 ? 2 : Math.min(4, 2 + Math.floor((wave - 1) / 2)),
-    cracking: wave >= 2,
-    rafts: wave >= 3 ? Math.min(2, 1 + Math.floor((wave - 3) / 3)) : 0,
-    bubbles: wave >= 3,
-    golden: wave % 3 === 0 && lives < LIVES,
-    fillers: wave <= 1 ? 3 : 4,
-  };
+// A swat: the launch velocity that lobs a gem from p into the core under
+// G_CRYSTAL (the pull then keeps it on line).
+export function swatVelocity(p, core, out = { x: 0, y: 0, z: 0 }) {
+  const dx = core.x - p.x, dy = core.y - p.y, dz = core.z - p.z;
+  const t = clamp(Math.hypot(dx, dz) / 3.2, 0.25, 0.9);
+  out.x = dx / t; out.z = dz / t; out.y = dy / t + 0.5 * G_CRYSTAL * t;
+  return out;
 }
 
-export function readHigh(store) { try { return Math.max(0, parseInt(store?.getItem(HIGH_KEY) ?? '0', 10) || 0); } catch { return 0; } }
-export function saveHigh(store, score) {
-  const best = readHigh(store);
-  if (score <= best) return false;
-  try { store?.setItem(HIGH_KEY, String(score)); } catch { /* private mode */ }
+// ---------- levels and worlds ----------
+export const crystalPoints = (streak, longShot) => 10 + 5 * Math.min(6, Math.max(0, streak - 1)) + (longShot ? 5 : 0);
+// gems per level: 3, 4, 4, 5, 5, 6, 6, 7, 7, ...
+export const gemsFor = lvl => Math.min(7, 3 + Math.floor(lvl / 2));
+// A level's plan. Each world gets two levels: the first with still stones, the
+// second with cracking stones and the world's hazard. From level 11 (turbo):
+// every level cracks, crack time tightens 4.0 -> 2.2 s, hot feet, more hazards.
+export function planLevel(lvl) {
+  const second = lvl % 2 === 0, turbo = lvl >= 11;
+  const k = turbo ? clamp((lvl - 11) / 10, 0, 1) : 0;
+  return {
+    gems: gemsFor(lvl),
+    cracking: second || turbo,
+    hazard: second || turbo,
+    crackT: turbo ? 4.0 - 1.8 * k : 4.0,
+    hotFeet: turbo,
+    hazardGap: turbo ? 5.5 - 2.5 * k : 6.5,
+    shiftAfter: second,           // clearing an even level shifts the world
+  };
+}
+// Which worlds a run visits: a random start (not last run's), then the others
+// in a shuffled order; the run cycles through this list forever.
+export function worldOrder(count, last = -1, rand = Math.random) {
+  let start = Math.floor(rand() * count);
+  if (count > 1 && start === last) start = (start + 1 + Math.floor(rand() * (count - 1))) % count;
+  const rest = [];
+  for (let i = 0; i < count; i++) if (i !== start) rest.push(i);
+  for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
+  return [start, ...rest];
+}
+
+export function readNum(store, key) { try { return Math.max(0, parseInt(store?.getItem(key) ?? '0', 10) || 0); } catch { return 0; } }
+export function saveMax(store, key, v) {
+  if (v <= readNum(store, key)) return false;
+  try { store?.setItem(key, String(v)); } catch { /* private mode */ }
   return true;
 }
-
-// A raft's back-and-forth path between two stones, over open lava: it
-// docks next to each (gap 0.15) so you can step on and off. Returns
-// {ax, az, bx, bz} or null if no pair has a clear run.
-export function raftPath(stones, poly, furniture = [], rand = Math.random) {
-  const ids = stones.map((s, i) => i).filter(i => stones[i].on !== false && stones[i].role !== 'raft');
-  let best = null, bestScore = -Infinity;
-  for (let k = 0; k < 60; k++) {
-    const i = ids[Math.floor(rand() * ids.length)], j = ids[Math.floor(rand() * ids.length)];
-    if (i === j || i === undefined || j === undefined) continue;
-    const a = stones[i], b = stones[j], d = Math.hypot(b.x - a.x, b.z - a.z);
-    if (d < 1.0 || d > 2.6) continue;
-    const ux = (b.x - a.x) / d, uz = (b.z - a.z) / d;
-    const A = { x: a.x + ux * (a.r + RAFT_R + 0.12), z: a.z + uz * (a.r + RAFT_R + 0.12) };
-    const B = { x: b.x - ux * (b.r + RAFT_R + 0.15), z: b.z - uz * (b.r + RAFT_R + 0.15) };
-    const run = Math.hypot(B.x - A.x, B.z - A.z);
-    if (run < 0.25) continue;
-    let ok = true;
-    for (let t = 0; t <= 1.001 && ok; t += 0.1) {
-      const x = A.x + (B.x - A.x) * t, z = A.z + (B.z - A.z) * t;
-      if (edgeDist(x, z, poly) < RAFT_R * 0.8) ok = false;
-      for (const f of furniture) if (furnDist(x, z, f) < RAFT_R + FURN_PAD) ok = false;
-      for (const m of ids) if (m !== i && m !== j && Math.hypot(x - stones[m].x, z - stones[m].z) < stones[m].r + RAFT_R + 0.06) ok = false;
-    }
-    if (!ok) continue;
-    const score = run + rand() * 0.3;
-    if (score > bestScore) { bestScore = score; best = { ax: A.x, az: A.z, bx: B.x, bz: B.z, from: i, to: j }; }
-  }
-  if (best) return best;
-  // no pair of stones with open lava between them: the raft ferries from a
-  // stone out to a new little island across the lava
-  for (let k = 0; k < 120; k++) {
-    const i = ids[Math.floor(rand() * ids.length)]; if (i === undefined) break;
-    const a = stones[i], ang = rand() * Math.PI * 2, ux = Math.cos(ang), uz = Math.sin(ang);
-    const run = 0.3 + rand() * 0.5, r = STONE_R0 + rand() * (STONE_R1 - STONE_R0);
-    const A = { x: a.x + ux * (a.r + RAFT_R + 0.12), z: a.z + uz * (a.r + RAFT_R + 0.12) };
-    const B = { x: A.x + ux * run, z: A.z + uz * run };
-    const island = { x: B.x + ux * (RAFT_R + 0.12 + r), z: B.z + uz * (RAFT_R + 0.12 + r), r };
-    if (!fits(island, stones, poly, furniture)) continue;
-    let ok = true;
-    for (let t = 0; t <= 1.001 && ok; t += 0.1) {
-      const x = A.x + (B.x - A.x) * t, z = A.z + (B.z - A.z) * t;
-      if (edgeDist(x, z, poly) < RAFT_R * 0.8) ok = false;
-      for (const f of furniture) if (furnDist(x, z, f) < RAFT_R + FURN_PAD) ok = false;
-      for (const m of ids) if (m !== i && Math.hypot(x - stones[m].x, z - stones[m].z) < stones[m].r + RAFT_R + 0.06) ok = false;
-      if (Math.hypot(x - island.x, z - island.z) < island.r + RAFT_R + 0.06) ok = false;
-    }
-    if (ok) return { ax: A.x, az: A.z, bx: B.x, bz: B.z, from: i, to: -1, island };
-  }
-  return null;
-}
-
-// When there is no room for a ferry, a path stone becomes a gliding raft
-// instead: it drifts back and forth across its spot, as far as it can go
-// without bumping anything, and never drifts more than a short hop (MAX_GAP
-// + 0.12) from the stones it joined. Returns {ax, az, bx, bz} or null.
-export function raftSwing(stones, i, poly, furniture = [], rand = Math.random) {
-  const s = stones[i], nb = [];
-  for (let j = 0; j < stones.length; j++) if (j !== i && stones[j].on !== false && gap(s, stones[j]) <= MAX_GAP) nb.push(j);
-  const ok = (x, z) => {
-    const c = { x, z, r: s.r };
-    if (!fits(c, stones, poly, furniture, i)) return false;
-    for (const j of nb) if (gap(c, stones[j]) > MAX_GAP + 0.12) return false;
-    return true;
-  };
-  let best = null;
-  for (let k = 0; k < 16; k++) {
-    const a = rand() * Math.PI, ux = Math.cos(a), uz = Math.sin(a);
-    for (let A = 0.45; A >= 0.18; A -= 0.03) {
-      let good = true;
-      for (const t of [-1, -0.5, 0.5, 1]) if (!ok(s.x + ux * A * t, s.z + uz * A * t)) { good = false; break; }
-      if (good) { if (!best || A > best.A) best = { A, ax: s.x - ux * A, az: s.z - uz * A, bx: s.x + ux * A, bz: s.z + uz * A }; break; }
-    }
-  }
-  return best;
-}
+export const readHigh = store => readNum(store, HIGH_KEY);
+export const saveHigh = (store, score) => saveMax(store, HIGH_KEY, score);
