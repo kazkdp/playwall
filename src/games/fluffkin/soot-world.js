@@ -395,7 +395,7 @@ export function makeSootWorld({ PW, PH, kit, signSide = 1 }) {
   const twR = h => (.06 + .95 * Math.pow(h, 1.5)) * tw.k;
   const _tw = V();
   function updateTwister(dt) {
-    if (!tw.on) return;
+    if (!tw.on) { if (twDark.visible || U.uStorm.value) { twDark.visible = twLight.visible = false; U.uStorm.value = 0; } return; }
     tw.t += dt;
     if (tw.phase === 'gust') {
       // the wind picks up and the lights go out; it forms far back
@@ -409,13 +409,15 @@ export function makeSootWorld({ PW, PH, kit, signSide = 1 }) {
       for (const d of tw.list) if (d.state === 'brace' && (Math.hypot(d.pos.x - tw.x, d.pos.z - tw.z) < .5 || k >= 1)) suck(d);
       if (k >= 1 && tw.list.every(d => d.state !== 'brace')) { tw.phase = 'hold'; tw.th = tw.t; }
     } else if (tw.phase === 'hold') {
-      if (!tw.list.some(d => d.state === 'sucked' || d.state === 'leap') && !tw.queue.length) { tw.phase = 'leave'; tw.tl = tw.t; }
+      // (one that has leapt out is gone from the world but keeps its 'leap' state:
+      // counting it kept the twister there for good; Kas 2026-12-08: it must go)
+      if (!tw.list.some(d => !d.gone && (d.state === 'sucked' || d.state === 'leap')) && !tw.queue.length) { tw.phase = 'leave'; tw.tl = tw.t; }
     } else if (tw.phase === 'leave') {
       // off over the hills, shrinking; the sky clears
       const k = Math.min(1, (tw.t - tw.tl) / 2.2);
       tw.z = lerp(-.55, -4.2, smooth(k)); tw.x += dt * .3 * Math.sign(tw.x1 || 1);
       tw.k = 1 - smooth(k);
-      if (k >= 1) { tw.on = false; tw.phase = 'off'; }
+      if (k >= 1) { tw.on = false; tw.phase = 'off'; tw.list = []; tw.k = 0; }
     }
     // let the sucked ones fly out one at a time
     tw.gap -= dt;
