@@ -103,8 +103,21 @@ function makeMarble(id) {
   };
 }
 
+// Small seeded PRNG (Mulberry32): the simulation's randomness is repeatable, so a level plays
+// the same way every time it is loaded (and the unit tests are deterministic).
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 export class MarbleSim {
   constructor(sandField, callbacks = {}) {
+    this._rand = mulberry32(0x5a17c0de);
     this.sand = sandField;
     this.cb = callbacks;
     this.marbles = Array.from({ length: MAX_MARBLES }, (_, i) => makeMarble(i));
@@ -222,6 +235,7 @@ export class MarbleSim {
 
   loadLevel(level) {
     this.level = level;
+    this._rand = mulberry32(0x5a17c0de + (level.id ?? 0) * 7919);
     this.accum = 0;
     this.collected = 0;
     this.quota = level.quota;
@@ -309,12 +323,12 @@ export class MarbleSim {
       m.floorAge = 0;
       m.shimmerT = 0;
       m.resting = false;
-      m.x = (Math.random() - 0.5) * this.boardW * 0.9;
-      m.y = this.boardBottomY + this.boardH * (0.15 + Math.random() * 0.8);
+      m.x = (this._rand() - 0.5) * this.boardW * 0.9;
+      m.y = this.boardBottomY + this.boardH * (0.15 + this._rand() * 0.8);
       m.z = this.wallZ + 0.03;
-      m.vx = (Math.random() - 0.5) * 0.9;
-      m.vy = 0.5 + Math.random() * 0.9;
-      m.vz = 0.8 + Math.random() * 0.9;
+      m.vx = (this._rand() - 0.5) * 0.9;
+      m.vy = 0.5 + this._rand() * 0.9;
+      m.vz = 0.8 + this._rand() * 0.9;
       m.shadowY = this._supportYBelow(m.x, m.y, m.z);
       this.cb.onRainMarble?.(m);
     }
@@ -854,7 +868,7 @@ export class MarbleSim {
     m.wakePop = 1;
     m.squash = 0.92;
     m.vv = -0.22;
-    m.vu = (Math.random() - 0.5) * 0.26;
+    m.vu = (this._rand() - 0.5) * 0.26;
     this.cb.onWake?.(m);
   }
 
@@ -873,15 +887,15 @@ export class MarbleSim {
         if (m.chuteT >= 1) {
           evalChutePoint(1, this.boardBottomY, this._p, this.chuteZ0);
           evalChuteTangent(1, this._t);
-          const launchSpd = m.golden ? 0.72 : (0.58 + (Math.random() - 0.5) * 0.08);
+          const launchSpd = m.golden ? 0.72 : (0.58 + (this._rand() - 0.5) * 0.08);
           m.mode = 'air';
           m.x = this._p.x + m.chuteOffX;
           m.y = this._p.y;
           m.z = this._p.z;
           // Fan out so the marbles spread across the floor instead of piling up in one spot
-          m.vx = (Math.random() - 0.5) * 0.55 + m.chuteOffX * 4.0;
+          m.vx = (this._rand() - 0.5) * 0.55 + m.chuteOffX * 4.0;
           m.vy = m.golden ? 0.36 : (this._t.y * launchSpd + 0.08);
-          m.vz = this._t.z * launchSpd * (m.golden ? 1.15 : 1.0) + Math.random() * 0.25;
+          m.vz = this._t.z * launchSpd * (m.golden ? 1.15 : 1.0) + this._rand() * 0.25;
           m.shadowY = this._supportYBelow(m.x, m.y, m.z);
           this._countMarble(m);
         } else {
@@ -942,8 +956,8 @@ export class MarbleSim {
             const impact = -m.vy;
             if (impact > 0.20) {
               m.vy = impact * TABLE_RESTITUTION;
-              m.vx += (Math.random() - 0.5) * 0.22;
-              m.vz += (Math.random() - 0.5) * 0.22;
+              m.vx += (this._rand() - 0.5) * 0.22;
+              m.vz += (this._rand() - 0.5) * 0.22;
               m.squash = Math.min(1, impact * 0.42);
               this.cb.onFloorBounce?.(m, impact, 'table');
             } else {
@@ -973,8 +987,8 @@ export class MarbleSim {
           const impact = -m.vy;
           if (impact > 0.20) {
             m.vy = impact * FLOOR_RESTITUTION;
-            m.vx += (Math.random() - 0.5) * 0.24;
-            m.vz += (Math.random() - 0.5) * 0.24;
+            m.vx += (this._rand() - 0.5) * 0.24;
+            m.vz += (this._rand() - 0.5) * 0.24;
             m.squash = Math.min(1, impact * 0.44);
             m.resting = false;
             this.cb.onFloorBounce?.(m, impact, 'floor');
