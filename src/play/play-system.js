@@ -32,7 +32,8 @@
 // Ownership: WallSystem owns placement and lock state (Wall component). This
 // system owns the glass hub and the running game, and the running game owns
 // everything inside its own group, which is freed when it ends.
-// Input: portal presses use IWSDK PokeInteractable/RayInteractable; the ring
+// Input: portal presses use IWSDK PokeInteractable only (touch-only, Kas
+// 2026-12-08: a far ray pinch started games by accident); the ring
 // is an IWSDK OneHandGrabbable proxy. Games read fingertips from the SDK's
 // own XROrigin.indexTipSpaces, converted into wall coordinates here; the eye
 // is the SDK's XROrigin.head.
@@ -234,7 +235,7 @@ export class PlaySystem extends createSystem({
     this.portals = L.games.map((slot, i) => {
       const p = portal(slot, GAMES[i], PORTAL_REF(i), { shade });
       p.world.matrixAutoUpdate = false;
-      const entity = this.world.createTransformEntity(p.volume, { parent: this.honeyEntity, persistent: true }).addComponent(PokeInteractable).addComponent(RayInteractable);
+      const entity = this.world.createTransformEntity(p.volume, { parent: this.honeyEntity, persistent: true }).addComponent(PokeInteractable); // touch only: no ray (far pinch) launches
       const color = p.accent;
       return { ...p, i, entity, cell: slot, wasPressed: true, k: 1, hover: 0, flare: 0, glint: 0, zoom: 0, sx: 0, sy: 0,
         px: slot.x, py: slot.y, lz: 0, rs: 1, tint: 0, color, tintC: color };
@@ -1218,7 +1219,7 @@ export class PlaySystem extends createSystem({
     this.boop();
     this.updateLeaks(dt, width, height, panel.position.y);
 
-    // Portals: press to play. They brighten when a fingertip or ray is on them.
+    // Portals: touch to play. They brighten when a fingertip is on them.
     const R = this.reactor;
     const nearR = this.touches.some(t => t.d < .25 && Math.hypot(t.x - R.cell.x, t.y - R.cell.y) < R.cell.r * 1.5);
     R.near += ((nearR ? 1 : 0) - R.near) * Math.min(1, dt * 4);
