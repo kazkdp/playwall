@@ -20,33 +20,38 @@ export const DEFAULT_ZONE = {
 };
 
 export function resolveZoneBounds(spaceBox) {
-  if (!spaceBox) return { ...DEFAULT_ZONE };
+  if (!spaceBox || spaceBox.scanned === false) return { ...DEFAULT_ZONE };
   const mode = spaceBox.mode === 'around' ? 'around' : 'front';
-  const x0 = Math.max(-3.2, Math.min(-1.25, (spaceBox.x0 ?? -ZONE_X_HALF) + 0.14));
-  const x1 = Math.min(3.2, Math.max(1.25, (spaceBox.x1 ?? ZONE_X_HALF) - 0.14));
-  const z0 = mode === 'around'
-    ? Math.max(-2.6, Math.min(-0.4, (spaceBox.z0 ?? -1.8) + 0.18))
-    : Math.max(0.42, (spaceBox.z0 ?? ZONE_Z_MIN) + 0.24);
-  const z1 = Math.min(3.5, Math.max(2.3, (spaceBox.z1 ?? ZONE_Z_MAX) - 0.16));
+  const rawX0 = (spaceBox.x0 ?? -ZONE_X_HALF) + 0.14;
+  const rawX1 = (spaceBox.x1 ?? ZONE_X_HALF) - 0.14;
+  const x0 = Math.max(-3.2, Math.min(-0.45, rawX0));
+  const x1 = Math.min(3.2, Math.max(0.45, rawX1));
+  const rawZ0 = mode === 'around'
+    ? (spaceBox.z0 ?? -1.8) + 0.16
+    : Math.max(0.42, (spaceBox.z0 ?? ZONE_Z_MIN) + 0.22);
+  const rawZ1 = (spaceBox.z1 ?? ZONE_Z_MAX) - 0.14;
+  const z0 = mode === 'around' ? Math.max(-2.6, Math.min(-0.35, rawZ0)) : rawZ0;
+  const z1 = Math.min(3.4, Math.max(z0 + 1.1, rawZ1));
   const wallHalfW = (spaceBox.width ?? 1.1) * 0.5;
   return { x0, x1, z0, z1, mode, wallHalfW };
 }
 
-export const HOLE_MIN_R = 0.16;
-export const HOLE_MAX_R = 0.62;
+export const HOLE_MIN_R = 0.075;
+export const HOLE_MAX_R = 0.36;
 export const FEED_READY_RATIO = 0.75;
 export const FEED_WALL_DIST = 0.92;
 
 // 7 multi-scale InstancedMesh pools (60 active floor items + 32 reserve = 92 capacity),
-// spanning ~8.5 cm chunky morsels up to ~42 cm hero landmarks so every object reads clearly in MR.
+// with minHoleR matched tightly to each object's true visual radius so anything that
+// visually fits inside the hole drops straight in.
 export const TIERS = [
-  { id: 'morsels',    count: 16, reserve: 32, minHoleR: 0.145, footprint: 0.046, height: 0.075, weight: 1.2,  mass: 0.6,  teeter: 0.0,  spin: 1.35, bob: 0.011 },
-  { id: 'trinkets',   count: 14, reserve: 0,  minHoleR: 0.205, footprint: 0.068, height: 0.115, weight: 2.2,  mass: 1.4,  teeter: 0.0,  spin: 0.95, bob: 0.009 },
-  { id: 'cruisers',   count: 10, reserve: 0,  minHoleR: 0.265, footprint: 0.092, height: 0.115, weight: 3.6,  mass: 2.8,  teeter: 0.08, spin: 0.25, bob: 0.004 },
-  { id: 'treats',     count: 8,  reserve: 0,  minHoleR: 0.335, footprint: 0.115, height: 0.185, weight: 5.5,  mass: 4.8,  teeter: 0.16, spin: 0.0,  bob: 0.002 },
-  { id: 'landmarks',  count: 6,  reserve: 0,  minHoleR: 0.405, footprint: 0.145, height: 0.320, weight: 8.2,  mass: 8.5,  teeter: 0.26, spin: 0.0,  bob: 0.0 },
-  { id: 'structures', count: 4,  reserve: 0,  minHoleR: 0.475, footprint: 0.185, height: 0.360, weight: 12.0, mass: 13.5, teeter: 0.36, spin: 0.0,  bob: 0.0 },
-  { id: 'heroes',     count: 2,  reserve: 0,  minHoleR: 0.520, footprint: 0.175, height: 0.420, weight: 16.0, mass: 16.0, teeter: 0.42, spin: 0.0,  bob: 0.0 },
+  { id: 'morsels',    count: 16, reserve: 32, minHoleR: 0.060, footprint: 0.042, height: 0.075, weight: 1.2,  mass: 0.6,  teeter: 0.0,  spin: 1.35, bob: 0.011 },
+  { id: 'trinkets',   count: 14, reserve: 0,  minHoleR: 0.088, footprint: 0.060, height: 0.115, weight: 2.2,  mass: 1.4,  teeter: 0.0,  spin: 0.95, bob: 0.009 },
+  { id: 'cruisers',   count: 10, reserve: 0,  minHoleR: 0.125, footprint: 0.092, height: 0.115, weight: 3.6,  mass: 2.8,  teeter: 0.08, spin: 0.25, bob: 0.004 },
+  { id: 'treats',     count: 8,  reserve: 0,  minHoleR: 0.155, footprint: 0.115, height: 0.185, weight: 5.5,  mass: 4.8,  teeter: 0.16, spin: 0.0,  bob: 0.002 },
+  { id: 'landmarks',  count: 6,  reserve: 0,  minHoleR: 0.195, footprint: 0.142, height: 0.320, weight: 8.2,  mass: 8.5,  teeter: 0.26, spin: 0.0,  bob: 0.0 },
+  { id: 'structures', count: 4,  reserve: 0,  minHoleR: 0.245, footprint: 0.180, height: 0.360, weight: 12.0, mass: 13.5, teeter: 0.36, spin: 0.0,  bob: 0.0 },
+  { id: 'heroes',     count: 2,  reserve: 0,  minHoleR: 0.290, footprint: 0.175, height: 0.420, weight: 16.0, mass: 16.0, teeter: 0.42, spin: 0.0,  bob: 0.0 },
 ];
 
 export const BURST_RESERVE_COUNT = 20; // Shared by Pinata, Nested Structures, & Sill Tosses
@@ -54,7 +59,7 @@ export const PINATA_RESERVE_COUNT = BURST_RESERVE_COUNT;
 export const TABLETOP_RESERVE_COUNT = 12;
 export const ACTIVE_BASE_ITEMS = TIERS.reduce((sum, t) => sum + t.count, 0); // 60
 export const TOTAL_POOL_CAPACITY = TIERS.reduce((sum, t) => sum + t.count + (t.reserve ?? 0), 0); // 92
-export const WEIGHT_FOR_MAX_HOLE = 205;
+export const WEIGHT_FOR_MAX_HOLE = 195;
 
 export function holeRadiusForWeight(weight) {
   const u = Math.max(0, Math.min(1, weight / WEIGHT_FOR_MAX_HOLE));
