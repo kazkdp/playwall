@@ -4,7 +4,7 @@
 // - Angular stone rubble chunks + billowing lingering limestone dust clouds
 // - Luminous cyan/gold crystal core shards + flexing brass anchor strain sparks
 // - Expanding blast & heavy masonry shockwave rings + real-room floor bounce dust puffs
-import { GROUND_DROP } from './world-config.js';
+import { ARCH_HEIGHT } from './world-config.js';
 import {
   Group, InstancedMesh, Mesh, BufferGeometry, Float32BufferAttribute,
   TetrahedronGeometry, BoxGeometry, OctahedronGeometry,
@@ -73,7 +73,7 @@ function createPool(parent, geo, mat, cap) {
     }
   }
 
-  function update(dt, deckY, roomFloorY) {
+  function update(dt, deckY, roomFloorY, meadowY) {
     let any = false;
     for (let i = 0; i < cap; i++) {
       const it = items[i];
@@ -97,7 +97,7 @@ function createPool(parent, geo, mat, cap) {
       const inRoom = it.z > 0.05;
       const inMeadow = it.z < -0.4;
       if (onDais || inRoom || inMeadow) {
-        const floor = inRoom ? roomFloorY : (onDais && it.y > deckY - 0.2 ? deckY : deckY - GROUND_DROP);
+        const floor = inRoom ? roomFloorY : (onDais && it.y > deckY - 0.2 ? deckY : meadowY);
         if (it.y < floor + 0.01 && it.vy < 0) {
           it.y = floor + 0.01;
           it.vy = -it.vy * it.bounce;
@@ -802,12 +802,12 @@ export function createDestructionVfx(parent) {
     spawnRing(x, y, z, 0xffd54f, 0.58, 0.44);
   }
 
-  function update(dt, deckY, roomFloorY) {
-    glassPool.update(dt, deckY, roomFloorY);
-    woodPool.update(dt, deckY, roomFloorY);
-    stonePool.update(dt, deckY, roomFloorY);
-    dustPool.update(dt, deckY, roomFloorY);
-    sparkPool.update(dt, deckY, roomFloorY);
+  function update(dt, deckY, roomFloorY, meadowY = deckY - ARCH_HEIGHT) {
+    glassPool.update(dt, deckY, roomFloorY, meadowY);
+    woodPool.update(dt, deckY, roomFloorY, meadowY);
+    stonePool.update(dt, deckY, roomFloorY, meadowY);
+    dustPool.update(dt, deckY, roomFloorY, meadowY);
+    sparkPool.update(dt, deckY, roomFloorY, meadowY);
 
     for (let i = 0; i < rings.length; i++) {
       const r = rings[i];

@@ -9,35 +9,97 @@
 
 export const FORTRESS_Z = -1.65;
 export const DECK = Object.freeze({ w: 1.50, d: 0.70 });
-/** The meadow lies this far below the deck top (the arch's height). */
-export const GROUND_DROP = 0.88;
+/** The stone arch's own height (never stretched): deck top to the arch's feet. */
+export const ARCH_HEIGHT = 0.88;
+/** Older name kept for callers that only need the arch height. */
+export const GROUND_DROP = ARCH_HEIGHT;
+/** The fortress deck sits this far under the sling's rest height, so shots go straight or slightly up. */
+export const SLING_TO_DECK = 0.14;
+/** A typical fortress height kept inside the window from the eye. */
+export const TOWER_VIEW = 0.6;
+/** Tallest grassy knoll we build under the arch's feet (the rest is clamped). */
+export const MOUND_MAX = 1.3;
+/** Painted hill line target: this fraction of the window's height from its bottom, with angle limits (rad). */
+export const HORIZON = Object.freeze({ target: 0.45, steepest: -0.30, flattest: -0.02 });
 
-/** Nominal eye (wall-local) the painted arc is centred on; the 3D meadow samples the painting from here. */
-export const EYE = Object.freeze({ x: 0, y: 0, z: 1.5 });
+/** Default eye (wall-local) used when the head isn't known yet. */
+export const EYE = Object.freeze({ x: 0, y: 0.2, z: 1.0 });
+
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 /**
- * Painted backdrop arc: radius R around EYE, horizontal half-angle hA (rad), vertical view angles
- * [v0, v1] (rad, 0 = eye level) mapped linearly onto the image's v. The painting's hill line
- * (horizonV) sits just under eye level, where the 3D meadow's far edge converges.
+ * Where everything sits for this player and room (wall-local metres, all fixed when the game opens):
+ *   meadowY  = the real room floor (things that fall off land where the child's own floor is),
+ *   deckY    = just under the sling's rest height (sling - 0.14), but never so low that the arch
+ *              (ARCH_HEIGHT tall) would sink into the floor, and never above the window,
+ *   moundH   = the grassy knoll that lifts the arch's feet from the floor up to deckY - ARCH_HEIGHT,
+ *   eye      = the painting's centre (the real head when known),
+ *   horizonAngle = view angle of the painted hill line, aimed at HORIZON.target of the window,
+ *   blendNear/Far = where the 3D meadow hands over to the painting's own colour.
  */
-export function paintingArc(horizonV = 0.28, aspect = 2048 / 1152) {
-  const hA = 1.0;
-  const span = (2 * hA / aspect) * 1.1; // 10% vertical stretch keeps the sky tall enough
-  const horizonAngle = -0.025;
-  const v0 = horizonAngle - horizonV * span;
-  return Object.freeze({ R: 22, hA, v0, v1: v0 + span, horizonAngle });
+export function frameWorld({ PH, slingY = null, floorY = null, eyeY = null, eyeZ = null }) {
+  const sY = Number.isFinite(slingY) ? slingY : -PH * 0.14;
+  const fl = Number.isFinite(floorY) ? floorY : sY - SLING_TO_DECK - ARCH_HEIGHT - 0.25;
+  const ey = Number.isFinite(eyeY) ? eyeY : sY + 0.34;
+  const ez = clamp(Number.isFinite(eyeZ) ? eyeZ : EYE.z, 0.45, 2.2);
+  // keep a typical tower (TOWER_VIEW tall) inside the window's top edge as seen from the eye,
+  // but never put the deck lower than the old layout (-0.42 PH); the floor rule wins over both
+  const topVisible = ey + (PH * 0.5 - 0.04 - ey) * (ez - FORTRESS_Z) / ez;
+  const cap = Math.max(-PH * 0.42, Math.min(PH * 0.5 - 0.12, topVisible - TOWER_VIEW));
+  const deckY = Math.max(Math.min(sY - SLING_TO_DECK, cap), fl + ARCH_HEIGHT);
+  const meadowY = clamp(fl, deckY - ARCH_HEIGHT - MOUND_MAX, deckY - ARCH_HEIGHT);
+  const moundH = deckY - ARCH_HEIGHT - meadowY;
+  const targetY = -PH * 0.5 + HORIZON.target * PH;
+  const horizonAngle = clamp(Math.atan2(targetY - ey, ez), HORIZON.steepest, HORIZON.flattest);
+  const windowHorizon = (ey + ez * Math.tan(horizonAngle) + PH * 0.5) / PH;
+  const eyeAbove = Math.max(0.3, ey - meadowY);
+  const groundReach = eyeAbove / Math.tan(-horizonAngle + 0.015); // floor distance seen at the hill line
+  const blendFar = clamp(groundReach * 0.92, 4.5, 21);
+  const blendNear = clamp(blendFar * 0.32, 2.0, 6);
+  return Object.freeze({
+    deckY, meadowY, moundH, horizonAngle, windowHorizon, blendNear, blendFar,
+    eye: Object.freeze({ x: 0, y: ey, z: ez }),
+  });
 }
 
-/** Meadow mesh extent (wall-local): from just behind the glass to far behind the painting. */
+/**
+ * Painted backdrop: a full 360-degree cylinder of radius R around the eye. Horizontally the image
+ * repeats mirrored every `period` radians (u = angle / period + 0.5, MirroredRepeat): 2*pi / period
+ * is even, so the wrap has no seam and the image's centre faces the wall. Vertically the view angles
+ * [v0, v1] (rad, 0 = eye level) map linearly onto the image's v; the hill line (horizonV) sits at
+ * horizonAngle.
+ */
+export function paintingArc(horizonV = 0.28, horizonAngle = -0.025) {
+  const period = Math.PI;
+  const span = 1.05; // squeezed so the painted blue sky and clouds reach down into the window
+  const v0 = horizonAngle - horizonV * span;
+  return Object.freeze({ R: 22, period, v0, v1: v0 + span, horizonAngle });
+}
+
+/** Meadow mesh extent (wall-local): from just in front of the glass to far behind the painting, 36 m+ wide. */
 export const MEADOW = Object.freeze({
-  zNear: -0.05,
+  zNear: 0.4,
   zFar: -70,
-  halfWidthNear: 5,
+  halfWidthNear: 18,
   widenPerMetre: 1.3,
   tile: 1.4,             // metres per grass texture repeat
-  blendNear: 6,          // the painting's own colour takes over between these distances (m)
-  blendFar: 21,
 });
+
+/** Knoll under the arch: flat top (rx x rz half sizes) at the arch's feet, grassy slopes down to the floor. */
+export const MOUND = Object.freeze({ rx: 1.28, rz: 0.62, slope: 0.9, skirt: 0.5 });
+
+/** Height of the knoll above the meadow at (x, z), for a knoll of height h centred on (0, cz). */
+export function moundHeight(x, z, h, cz = FORTRESS_Z) {
+  if (h <= 0) return 0;
+  const run = MOUND.skirt + h * MOUND.slope;
+  const ex = Math.max(0, Math.abs(x) - MOUND.rx);
+  const ez = Math.max(0, Math.abs(z - cz) - MOUND.rz);
+  const d = Math.hypot(ex, ez) / run;
+  if (d >= 1) return 0;
+  const k = 1 - d;
+  return h * k * k * (3 - 2 * k);
+}
+
 
 /**
  * Meadow height above the base level at (x, z), wall-local metres. Dead flat around the arch and the
@@ -115,14 +177,14 @@ export function worldTheme(def) {
 /**
  * Fit the stone arch model to the deck. bounds = { min:{x,y,z}, max:{x,y,z} } of the raw model,
  * topHalf = { x, z, cx, cz } half-extents and centre of its flat top (vertices near max.y).
- * The flat top is scaled to exactly the deck footprint, the height to exactly GROUND_DROP, and the
+ * The flat top is scaled to exactly the deck footprint, the height to exactly ARCH_HEIGHT, and the
  * model is placed so its top is flush with deckY over the fortress centre and its feet stand on the meadow.
  */
 export function fitArch(bounds, topHalf, deckY, fortressZ = FORTRESS_Z) {
   const h = Math.max(1e-6, bounds.max.y - bounds.min.y);
   const sx = (DECK.w / 2) / Math.max(1e-6, topHalf.x);
   const sz = (DECK.d / 2) / Math.max(1e-6, topHalf.z);
-  const sy = GROUND_DROP / h;
+  const sy = ARCH_HEIGHT / h;
   const cx = topHalf.cx ?? (bounds.min.x + bounds.max.x) / 2;
   const cz = topHalf.cz ?? (bounds.min.z + bounds.max.z) / 2;
   return Object.freeze({
@@ -145,3 +207,35 @@ export function measureFlatTop(positions, tol = 0.01) {
   }
   return { x: (x1 - x0) / 2, z: (z1 - z0) / 2, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2 };
 }
+
+/**
+ * The arch model has a triangle on its flat top wound the wrong way (normal pointing down), so it was
+ * culled and showed as a pitch-black hole beside the blocks. Re-wind every flat-top triangle so it faces
+ * up, and lift top vertex normals that point sideways. Works in place on flat arrays; returns the count.
+ */
+export function repairFlatTop(positions, normals, index, tol = 0.004) {
+  let maxY = -Infinity;
+  for (let i = 1; i < positions.length; i += 3) maxY = Math.max(maxY, positions[i]);
+  const onTop = v => positions[v * 3 + 1] >= maxY - tol;
+  let fixed = 0;
+  const count = index ? index.length : positions.length / 3;
+  const at = i => (index ? index[i] : i);
+  for (let t = 0; t + 2 < count; t += 3) {
+    const a = at(t); const b = at(t + 1); const c = at(t + 2);
+    if (!onTop(a) || !onTop(b) || !onTop(c)) continue;
+    const ux = positions[b * 3] - positions[a * 3]; const uz = positions[b * 3 + 2] - positions[a * 3 + 2];
+    const vx = positions[c * 3] - positions[a * 3]; const vz = positions[c * 3 + 2] - positions[a * 3 + 2];
+    const ny = uz * vx - ux * vz;
+    if (ny < 0 && index) { index[t + 1] = c; index[t + 2] = b; fixed++; }
+    if (normals) {
+      for (const v of [a, b, c]) {
+        if (normals[v * 3 + 1] >= 0.5) continue;
+        const x = normals[v * 3] * 0.3; const z = normals[v * 3 + 2] * 0.3;
+        const l = Math.hypot(x, 1, z);
+        normals[v * 3] = x / l; normals[v * 3 + 1] = 1 / l; normals[v * 3 + 2] = z / l;
+      }
+    }
+  }
+  return fixed;
+}
+
