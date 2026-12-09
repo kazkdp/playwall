@@ -107,11 +107,23 @@ export function createBeachAudio() {
       tone(p, { f: 150, f2: 70, a: 0.004, d: 0.16, peak: 0.16 * k });
       hiss(p, { type: 'lowpass', f: 700, d: 0.07, peak: 0.05 * k });
     },
-    // the PONK of a palm bat: hollow, bouncy
-    ponk(p) {
-      tone(p, { type: 'triangle', f: 330, f2: 170, a: 0.002, d: 0.14, peak: 0.2 });
-      tone(p, { f: 660, f2: 420, a: 0.002, d: 0.07, peak: 0.06 });
-      hiss(p, { f: 3000, q: 0.8, d: 0.05, peak: 0.05 });
+    // Round 4 (Kas: are we happy with the hit sound? No: the old PONK was a synth beep).
+    // A beach ball hit as layers: the skin's slap (a short bright noise click), the hollow body
+    // ringing (two resonant band-passes on noise, falling a little as the vinyl relaxes) and a
+    // soft low thump. k 0..1.4 = how hard (louder, brighter, a touch higher); pitch for who hits
+    // it (a kick is deeper, a header lighter).
+    hit(p, k = 1, pitch = 1) {
+      const kk = Math.max(0.3, Math.min(1.4, k)), f = pitch * (0.92 + kk * 0.1);
+      hiss(p, { type: 'highpass', f: 2200 + kk * 1400, a: 0.001, d: 0.025 + kk * 0.01, peak: 0.07 * kk });
+      hiss(p, { type: 'bandpass', f: 250 * f, f2: 200 * f, q: 7, a: 0.002, d: 0.13 + kk * 0.05, peak: 0.34 * kk });
+      hiss(p, { type: 'bandpass', f: 560 * f, f2: 470 * f, q: 6, a: 0.002, d: 0.08, peak: 0.16 * kk });
+      tone(p, { f: 120 * f, f2: 62 * f, a: 0.002, d: 0.12, peak: 0.12 * kk });
+    },
+    // a new best run: a bright rising flourish with a sparkle on top
+    newBest() {
+      for (let i = 0; i < 6; i++) tone(null, { type: 'triangle', f: PENTA[2 + i] ?? 1568, at: i * 0.075, d: 0.3, peak: 0.06 });
+      tone(null, { f: 2093, at: 0.48, d: 0.6, peak: 0.05 });
+      hiss(null, { type: 'highpass', f: 6000, at: 0.45, a: 0.05, d: 0.6, peak: 0.025 });
     },
     // a wave washing up the sand (k: its size 0..1.6, dur: surge seconds), then the backwash
     wash(p, k = 1, dur = 1.6) {

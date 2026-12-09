@@ -565,3 +565,8 @@ Kas: kids wandering at the wall started games by accident with Quest's far point
 - New play: toss up from a hold, one-hand scoop of a floor ball, kick/header/keepy-ups, robot at 0.7 scale facing the ball before contact.
 - Water: painted wave animation removed; 3D swash mesh on the back of the sand with per-wave noise, set waves and wet sand.
 - Known: kick/header contact points are estimated from the part pivots; check on Quest that the ball meets the foot/head (the last-0.3 s magnet hides small gaps).
+
+## 2026-12-09 Beach Catch round 4
+- Far sand edge: the sand is a transparent material drawn after the painted bay so its back can fade with a ragged edge; keep render orders bay 1 < sand 1.5 < swash 1.6 < cliffs 2.
+- cove_l1_bay.webp regenerated at 2048x1152 from the original (Lanczos 2x, unsharp mask, alpha feather 5 px, colour bled under transparent pixels, saved with exact=True so WebP keeps that colour).
+- Start/idle variety and the new hit/newBest sounds live in game.js / audio.js; picks never repeat twice in a row.

@@ -39,6 +39,7 @@ import sandNUrl from './assets/sand_normal.webp?url';
 
 export const WORLD_BIT = 0x80;
 export const SAND_DEPTH = 4.8;      // the 3D sand runs this far back
+const SAND_FADE = [4.35, 5.25];     // ... and fades out over this depth range (ragged)
 export const HUT = { x: -2.35, z: -4.1, rot: 0.55, scale: 0.85 };
 export const BULBS = 8;
 const MASK_ORDER = -60;
@@ -210,7 +211,7 @@ export function createCove({ PW, PH, sandY, eye, opening, light, renderer = null
   const keep = x => { own.push(x); return x; };
   const wmat = m => { mats.push(m); own.push(m); return m; };
   const loader = new TextureLoader();
-  const aniso = Math.min(4, renderer?.capabilities?.getMaxAnisotropy?.() ?? 4);
+  const aniso = Math.min(8, renderer?.capabilities?.getMaxAnisotropy?.() ?? 4);
   const tex = (url, srgb = true, repeat = false) => {
     const t = keep(loader.load(url));
     if (srgb) t.colorSpace = SRGBColorSpace;
@@ -306,15 +307,23 @@ export function createCove({ PW, PH, sandY, eye, opening, light, renderer = null
     g.setAttribute('normal', new Float32BufferAttribute(nor, 3));
     g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
+    // Round 4 (Kas: the sand's far edge was a hard horizontal line): the sand is transparent at
+    // the back, fading out along a ragged, noisy line into the painted shore behind it.
     const sandMat = wmat(new ShaderMaterial({
-      vertexShader: LIT_VERT,
+      vertexShader: LIT_VERT.replace('varying vec3 vW;', 'varying vec3 vW; varying vec3 vL;').replace('vUv = uv;', 'vUv = uv; vL = position;'),
       fragmentShader: /* glsl */`
         uniform sampler2D map; uniform sampler2D nmap;
         uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uAmb;
         uniform vec3 uBall; uniform vec3 uBallCol; uniform float uBallK;
         uniform vec3 uFar; uniform vec3 uX; uniform vec3 uZ; uniform float uWallZ;
-        varying vec2 vUv; varying vec3 vN; varying vec3 vW;
+        uniform float uFade0; uniform float uFade1;
+        varying vec2 vUv; varying vec3 vN; varying vec3 vW; varying vec3 vL;
+        float h1(float n) { return fract(sin(n) * 43758.5453); }
+        float vn(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h1(i), h1(i + 1.0), f); }
         void main() {
+          float rag = (vn(vL.x * 0.9 + 3.0) - 0.5) * 0.7 + (vn(vL.x * 3.1 + 7.0) - 0.5) * 0.25;
+          float fade = 1.0 - smoothstep(uFade0, uFade1, -vL.z + rag);
+          if (fade < 0.004) discard;
           vec3 alb = texture2D(map, vUv).rgb * vec3(1.06, 1.0, 0.9);
           vec3 n = texture2D(nmap, vUv).rgb * 2.0 - 1.0;
           vec3 Nf = normalize(vN);
@@ -325,18 +334,20 @@ export function createCove({ PW, PH, sandY, eye, opening, light, renderer = null
           vec3 col = alb * light;
           // distance haze toward the painted bay's sand
           float far = smoothstep(2.2, 5.2, length(vW - cameraPosition) - uWallZ);
-          gl_FragColor = vec4(mix(col, uFar, far * 0.55), 1.0);
+          gl_FragColor = vec4(mix(col, uFar, far * 0.55), fade);
           #include <colorspace_fragment>
         }
       `,
       uniforms: {
         ...light, map: { value: tex(sandUrl, true, true) }, nmap: { value: tex(sandNUrl, false, true) },
         uFar: { value: new Color(0.93, 0.83, 0.64) }, uX: { value: new Vector3(1, 0, 0) }, uZ: { value: new Vector3(0, 0, 1) },
-        uWallZ: { value: ez },
+        uWallZ: { value: ez }, uFade0: { value: SAND_FADE[0] }, uFade1: { value: SAND_FADE[1] },
       },
+      transparent: true,
     }));
     const sand = new Mesh(g, sandMat);
-    sand.renderOrder = -10;
+    // drawn after the painted bay (1) so its faded back edge shows the painting, before the cliffs
+    sand.renderOrder = 1.5;
     root.add(sand);
     root.userData.sandMat = sandMat;
     root.userData.sandHeight = hAt;
@@ -346,8 +357,8 @@ export function createCove({ PW, PH, sandY, eye, opening, light, renderer = null
   // Each wave has its own size, speed and ragged edge (value noise along x, re-seeded per
   // wave); every few waves a bigger set wave; the water leaves dark wet sand as it drains.
   // zSea: the waterline just behind the sand's crest; waves run forward from it
-  const SW = { zBack: -(SAND_DEPTH + 0.6), zFront: -3.2, zSea: -(SAND_DEPTH - 0.05) };
-  const swU = { uReach: { value: 0 }, uWet: { value: 0 }, uWetK: { value: 0 }, uSeed: { value: 0 }, uT: { value: 0 }, uBack: { value: SW.zSea }, uFlow: { value: 0 } };
+  const SW = { zBack: -(SAND_DEPTH + 0.6), zFront: -3.2, zSea: -(SAND_DEPTH - 0.3) };
+  const swU = { uReach: { value: 0 }, uWet: { value: 0 }, uWetK: { value: 0 }, uSeed: { value: 0 }, uT: { value: 0 }, uBack: { value: SW.zSea }, uFlow: { value: 0 }, uFade0: { value: SAND_FADE[0] }, uFade1: { value: SAND_FADE[1] } };
   {
     const hAt = root.userData.sandHeight;
     const NX = 36, NZ = 14, pos = [], idx = [];
@@ -370,7 +381,7 @@ export function createCove({ PW, PH, sandY, eye, opening, light, renderer = null
       `,
       fragmentShader: /* glsl */`
         uniform float uReach; uniform float uWet; uniform float uWetK; uniform float uSeed; uniform float uT;
-        uniform float uBack; uniform float uFlow;
+        uniform float uBack; uniform float uFlow; uniform float uFade0; uniform float uFade1;
         varying vec3 vL; varying vec3 vW;
         float h1(float n) { return fract(sin(n) * 43758.5453); }
         float vnoise(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h1(i), h1(i + 1.0), f); }
@@ -398,6 +409,8 @@ export function createCove({ PW, PH, sandY, eye, opening, light, renderer = null
           vec3 col = mix(vec3(0.36, 0.27, 0.17), wc, smoothstep(0.0, 0.05, d));
           float a = max(wk * 0.32, water);
           col = mix(col, vec3(1.0, 0.99, 0.95), foam); a = max(a, foam * 0.92);
+          float rag0 = (vnoise(x * 0.9 + 3.0) - 0.5) * 0.7 + (vnoise(x * 3.1 + 7.0) - 0.5) * 0.25;
+          a *= 1.0 - smoothstep(uFade0, uFade1 + 0.1, -z + rag0);
           if (a < 0.004) discard;
           gl_FragColor = vec4(col, a);
           #include <colorspace_fragment>
@@ -407,7 +420,7 @@ export function createCove({ PW, PH, sandY, eye, opening, light, renderer = null
       polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
     }));
     const swash = new Mesh(g, swMat);
-    swash.renderOrder = -9;
+    swash.renderOrder = 1.6;
     swash.frustumCulled = false;
     root.add(swash);
   }
