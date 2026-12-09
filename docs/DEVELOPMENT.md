@@ -558,3 +558,10 @@ Kas: kids wandering at the wall started games by accident with Quest's far point
 ## 2026-12-09 Beach Catch round 2
 - Kas's Quest test: hands upside down, dive sank into the sand, the frame looked fake, lantern string didn't match the hut, wanted moving water, the companion missed most hits, hits should lift so they don't look like they'll clip the edge, and a pass counter that restarts on a drop. All done; details in docs/NEXT.md. 172/172 tests, build, IWER flow check. Not a headset test.
 
+
+## 2026-12-09 Beach Catch round 3
+- Decision: no Havok/SDK grab for the ball. IWSDK grab has no release velocity, and passes must be steered so the companion nearly always returns them. Custom kinematics stay (documented in game.js).
+- Natural passes: the child's direction and speed are kept; only the wall crossing is clamped and the speed scaled (closest to 1x) until a catchable point exists. The last catchable point is used, so harder hits go deeper. Short balls bounce on the sand first.
+- New play: toss up from a hold, one-hand scoop of a floor ball, kick/header/keepy-ups, robot at 0.7 scale facing the ball before contact.
+- Water: painted wave animation removed; 3D swash mesh on the back of the sand with per-wave noise, set waves and wet sand.
+- Known: kick/header contact points are estimated from the part pivots; check on Quest that the ball meets the foot/head (the last-0.3 s magnet hides small gaps).

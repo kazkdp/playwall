@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   G, BALL_R, HEAD_BUBBLE, LOB_T, solveLob, wallCrossing, windowFor, inWindow, openingFor, assistPass,
-  lobThroughWindow, returnTarget, aimFunnel, chooseReturn, canCradle, segDist, slowFactor,
+  lobThroughWindow, returnTarget, aimFunnel, chooseReturn, canCradle, segDist, slowFactor, isToss, catchPoint,
   palmVelocity, isThrow, rallyStep,
 } from '../src/games/beach-catch/logic.js';
 
@@ -111,7 +111,7 @@ test('return selection: chest for a soft pass, scoop low, jump high, slap for a 
   const high = solveLob(start, { x: 0, y: sandY + 1.25, z: -3.9 }, 0.9);
   assert.equal(pick(start, high), 'jump');
   // a fast bat
-  assert.equal(pick(start, soft, true), 'slap');
+  assert.ok(['slap', 'kick', 'header'].includes(pick(start, soft, true)));
   // a wide shot far to the side
   const wide = solveLob(start, { x: 3.5, y: sandY + 0.2, z: -2.4 }, 0.6);
   assert.equal(pick(start, wide), 'dive');
@@ -169,7 +169,18 @@ test('rally: every third pass lights a bulb and changes the stripes', () => {
   assert.equal(r.palette, 9);
 });
 
-test('assisted passes: every throw and hit crosses the window with lift and is caught, never a dive', () => {
+// where a ball launched from p with v is after t seconds, bouncing on flat sand like catchPoint
+function path(p, v, t, sandY, dt = 1 / 90) {
+  let x = p.x, y = p.y, z = p.z, vx = v.x, vy = v.y, vz = v.z, b = 0;
+  const n = Math.round(t / dt);
+  for (let i = 1; i <= n; i++) {
+    x += vx * dt; z += vz * dt; vy -= G * dt; y += vy * dt;
+    if (y - sandY < 0.04 && z < 0 && b < 2 && vy < 0 && i < n) { b++; y = sandY + 0.04; vy = -vy * 0.42; vx *= 0.6; vz *= 0.6; }
+  }
+  return { x, y, z };
+}
+
+test('natural passes: every throw and hit crosses the window and comes down where the companion can catch it', () => {
   let n = 0;
   for (const [PW, PH] of WALLS) {
     const win = windowFor(PW, PH), sandY = -PH / 2 - 0.9;
@@ -179,12 +190,11 @@ test('assisted passes: every throw and hit crosses the window with lift and is c
           const r = assistPass(p, v, win, sandY, PW, bat);
           const c = wallCrossing(p, r.v);
           assert.ok(c && inWindow(c, win), `crosses inside the window (${PW}x${PH})`);
-          assert.ok(c.y >= win.cy - win.hh * 0.8, 'never skims the bottom edge');
-          const end = at(p, r.v, r.T);
-          assert.ok(Math.hypot(end.x - r.target.x, end.y - r.target.y, end.z - r.target.z) < 1e-6, 'lands in the hands');
-          assert.ok(r.target.z <= -1.5 && r.target.z >= -3.4, 'in the companion zone');
-          assert.ok(r.target.y - sandY > 0.15 && r.target.y - sandY < 1.4, 'at a catchable height');
-          if (bat) assert.equal(r.kind, 'slap');
+          const end = path(p, r.v, r.T, sandY);
+          assert.ok(Math.hypot(end.x - r.target.x, end.y - r.target.y, end.z - r.target.z) < 0.03, 'reaches the catch point');
+          assert.ok(r.target.z <= -1.6 && r.target.z >= -4.3, 'in the companion zone');
+          assert.ok(r.target.y - sandY > 0.03 && r.target.y - sandY < 1.2, 'at a catchable height');
+          if (bat) assert.ok(['slap', 'kick', 'header'].includes(r.kind));
           n++;
         }
       }
@@ -193,12 +203,29 @@ test('assisted passes: every throw and hit crosses the window with lift and is c
   assert.equal(n, 144);
 });
 
-test('assisted passes follow the child: aim left/right and push harder for a deeper pass', () => {
+test('natural passes follow the child: aim, little lift, harder hits fly further', () => {
   const win = windowFor(1.6, 1), sandY = -1.4, p = { x: 0, y: 0.1, z: 0.9 };
   const left = assistPass(p, { x: -0.8, y: 0.3, z: -1.5 }, win, sandY, 1.6);
   const right = assistPass(p, { x: 0.8, y: 0.3, z: -1.5 }, win, sandY, 1.6);
   assert.ok(left.target.x < -0.2 && right.target.x > 0.2);
-  const soft = assistPass(p, { x: 0, y: 0.3, z: -1.0 }, win, sandY, 1.6), hard = assistPass(p, { x: 0, y: 0.3, z: -3.5 }, win, sandY, 1.6);
-  assert.ok(hard.target.z < soft.target.z);
-  assert.equal(assistPass(p, { x: 0, y: -1.2, z: -0.8 }, win, sandY, 1.6).kind, 'scoop');
+  const soft = assistPass(p, { x: 0, y: 0.2, z: -2 }, win, sandY, 1.6, true);
+  const hard = assistPass(p, { x: 0, y: 0.2, z: -5 }, win, sandY, 1.6, true);
+  assert.ok(hard.target.z < soft.target.z - 0.5, 'a harder hit is caught further back');
+  // a flat hit stays flat: only the faintest lift
+  const flat = assistPass(p, { x: 0, y: 0, z: -4 }, win, sandY, 1.6, true);
+  assert.ok(flat.v.y < 0.6 && flat.v.y >= 0, `flat hit lift ${flat.v.y}`);
+});
+
+test('toss: lifting the held ball straight up is a toss, a push to the wall is not', () => {
+  assert.ok(isToss({ x: 0, y: 1.6, z: -0.3 }));
+  assert.ok(!isToss({ x: 0, y: 0.4, z: -0.2 }), 'too gentle');
+  assert.ok(!isToss({ x: 0, y: 1.0, z: -2.0 }), 'mostly forward is a throw');
+});
+
+test('a short pass bounces on the sand and is caught after the bounce', () => {
+  const sandY = -1.4, p = { x: 0, y: -0.6, z: -0.05 };
+  // lands near z -0.9, well short of the companion's zone
+  const c = catchPoint(p, { x: 0, y: -1.5, z: -3 }, sandY, 1.6);
+  assert.ok(c, 'still caught');
+  assert.ok(c.z <= -1.65);
 });

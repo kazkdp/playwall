@@ -40,8 +40,9 @@ export function createBeachAudio() {
       src.start(); lfo.start();
       nodes.push(src, f, g, lfo, lg, p);
     };
-    waves(-0.6, 520, 0.085, 0.05, 0.07);   // surf swell, left
-    waves(0.6, 600, 0.11, 0.05, 0.065);    // surf swell, right
+    // a low, distant sea under everything (the waves on the sand bring their own wash)
+    waves(-0.6, 420, 0.085, 0.02, 0.04);
+    waves(0.6, 480, 0.11, 0.02, 0.035);
     // breeze: high, soft, slowly moving
     {
       const src = ctx.createBufferSource(); src.buffer = noise; src.loop = true;
@@ -111,6 +112,12 @@ export function createBeachAudio() {
       tone(p, { type: 'triangle', f: 330, f2: 170, a: 0.002, d: 0.14, peak: 0.2 });
       tone(p, { f: 660, f2: 420, a: 0.002, d: 0.07, peak: 0.06 });
       hiss(p, { f: 3000, q: 0.8, d: 0.05, peak: 0.05 });
+    },
+    // a wave washing up the sand (k: its size 0..1.6, dur: surge seconds), then the backwash
+    wash(p, k = 1, dur = 1.6) {
+      hiss(p, { type: 'lowpass', f: 1400, f2: 500, a: dur * 0.35, d: dur * 0.9, peak: 0.05 * k });
+      hiss(p, { type: 'bandpass', f: 2600, f2: 1500, q: 0.5, at: dur * 0.15, a: dur * 0.4, d: dur * 0.7, peak: 0.018 * k });
+      hiss(p, { type: 'bandpass', f: 3800, f2: 2200, q: 0.6, at: dur * 0.9, a: 0.4, d: 1.8, peak: 0.012 * k });
     },
     skid(p) { hiss(p, { f: 900, f2: 380, q: 0.7, a: 0.02, d: 0.32, peak: 0.08 }); },
     step(p) { hiss(p, { f: 650, q: 1.2, a: 0.003, d: 0.05, peak: 0.018 }); },

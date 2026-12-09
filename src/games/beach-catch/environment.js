@@ -151,15 +151,11 @@ const WATER_FRAG = /* glsl */`
     float w = waterAt(c0, vUv.y);
     // depth into the sea: 0 at the horizon, 1 near the shore
     float d = clamp((0.5 - vUv.y) * 4.0, 0.0, 1.0);
-    vec2 off = vec2(sin(vUv.y * 260.0 + uT * 1.4 + sin(vUv.x * 30.0) * 2.0) * 0.0016,
-                    sin(vUv.x * 120.0 - uT * 1.1) * 0.0009) * (0.3 + d) * w;
-    vec4 c = texture2D(map, vUv + off);
-    // rolling swell bands toward the shore (brighter crests)
-    float band = pow(max(0.0, sin(vUv.y * 70.0 + uT * 1.3 + sin(vUv.x * 9.0 + uT * 0.4) * 1.5)), 6.0);
-    c.rgb += vec3(0.12, 0.16, 0.16) * band * w * d * uShore;
-    // sun glints, sparse and twinkling
-    float g = sin(vUv.x * 900.0 + uT * 2.3) * sin(vUv.y * 1500.0 - uT * 1.7) * sin(vUv.x * 410.0 - vUv.y * 620.0 + uT * 3.1);
-    c.rgb += vec3(1.0, 0.97, 0.85) * pow(max(g, 0.0), 14.0) * 0.9 * w * (1.0 - d * 0.6);
+    // Round 3 (Kas: the moving bands looked fake and uniform): the painted sea stays still
+    // apart from a few faint, slow sun glints far out; the real waves are 3D, on the sand.
+    vec4 c = c0;
+    float g = sin(vUv.x * 900.0 + uT * 0.9) * sin(vUv.y * 1500.0 - uT * 0.7) * sin(vUv.x * 410.0 - vUv.y * 620.0 + uT * 1.3);
+    c.rgb += vec3(1.0, 0.97, 0.85) * pow(max(g, 0.0), 22.0) * 0.35 * w * (1.0 - d) * uShore;
     gl_FragColor = c;
     #include <colorspace_fragment>
   }
@@ -346,6 +342,107 @@ export function createCove({ PW, PH, sandY, eye, opening, light, renderer = null
     root.userData.sandHeight = hAt;
   }
 
+  // ---- the swash: real waves washing up the back of the sand (round 3) ----
+  // Each wave has its own size, speed and ragged edge (value noise along x, re-seeded per
+  // wave); every few waves a bigger set wave; the water leaves dark wet sand as it drains.
+  // zSea: the waterline just behind the sand's crest; waves run forward from it
+  const SW = { zBack: -(SAND_DEPTH + 0.6), zFront: -3.2, zSea: -(SAND_DEPTH - 0.05) };
+  const swU = { uReach: { value: 0 }, uWet: { value: 0 }, uWetK: { value: 0 }, uSeed: { value: 0 }, uT: { value: 0 }, uBack: { value: SW.zSea }, uFlow: { value: 0 } };
+  {
+    const hAt = root.userData.sandHeight;
+    const NX = 36, NZ = 14, pos = [], idx = [];
+    for (let j = 0; j <= NZ; j++) {
+      const z = SW.zFront + (SW.zBack - SW.zFront) * (j / NZ);
+      const half = 1.8 + -z * 1.25;
+      for (let i = 0; i <= NX; i++) { const x = -half + 2 * half * (i / NX); pos.push(x, sandY + hAt(x, z) + 0.008, z); }
+    }
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
+      const a = j * (NX + 1) + i, b = a + 1, c = a + NX + 1, d = c + 1;
+      idx.push(a, b, d, a, d, c);
+    }
+    const g = keep(new BufferGeometry());
+    g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    const swMat = wmat(new ShaderMaterial({
+      vertexShader: /* glsl */`
+        varying vec3 vL; varying vec3 vW;
+        void main() { vL = position; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }
+      `,
+      fragmentShader: /* glsl */`
+        uniform float uReach; uniform float uWet; uniform float uWetK; uniform float uSeed; uniform float uT;
+        uniform float uBack; uniform float uFlow;
+        varying vec3 vL; varying vec3 vW;
+        float h1(float n) { return fract(sin(n) * 43758.5453); }
+        float vnoise(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h1(i), h1(i + 1.0), f); }
+        float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
+        void main() {
+          float x = vL.x, z = vL.z;
+          // ragged edge: two octaves of noise along the shore, fresh for every wave
+          float rag = (vnoise(x * 1.3 + uSeed) - 0.5) * 0.55 + (vnoise(x * 4.1 + uSeed * 1.7) - 0.5) * 0.18;
+          float edge = uBack + uReach * (1.0 + rag);
+          float wet = uBack + uWet * (1.0 + rag * 0.8);
+          float d = edge - z;                       // > 0: under water (water comes from the back)
+          // foam: a bright ragged line at the edge, broken lace behind it, drifting with the flow
+          vec2 q = vec2(x * 3.2, z * 3.2 + uFlow);
+          float lace = n2(q) * 0.65 + n2(q * 2.7 + 3.1) * 0.35;
+          float line = smoothstep(0.0, 0.03, d) * (1.0 - smoothstep(0.05, 0.16 + lace * 0.12, d));
+          float laceK = smoothstep(0.55, 0.75, lace) * smoothstep(0.08, 0.3, d) * (1.0 - smoothstep(0.6, 1.4, d));
+          float foam = clamp(line * (0.6 + lace * 0.6) + laceK * 0.55, 0.0, 1.0);
+          // thin clear water over the sand, deepening toward the back
+          float water = smoothstep(0.0, 0.05, d) * (0.22 + 0.4 * smoothstep(0.1, 1.2, d));
+          vec3 wc = mix(vec3(0.42, 0.74, 0.72), vec3(0.18, 0.5, 0.58), smoothstep(0.2, 1.4, d));
+          // wet sand left behind as it drains
+          float wk = uWetK * smoothstep(-0.02, 0.06, wet - z) * (1.0 - smoothstep(0.0, 0.05, d));
+          vec3 col = mix(vec3(0.36, 0.27, 0.17), wc, smoothstep(0.0, 0.05, d));
+          float a = max(wk * 0.32, water);
+          col = mix(col, vec3(1.0, 0.99, 0.95), foam); a = max(a, foam * 0.92);
+          if (a < 0.004) discard;
+          gl_FragColor = vec4(col, a);
+          #include <colorspace_fragment>
+        }
+      `,
+      uniforms: swU, transparent: true, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+    }));
+    const swash = new Mesh(g, swMat);
+    swash.renderOrder = -9;
+    swash.frustumCulled = false;
+    root.add(swash);
+  }
+  // wave driver: surge (ease out) -> backwash (ease in) -> a pause; sizes vary, every 4-6th is big
+  const wave = { ph: 'pause', t: 0, dur: 1.5, A: 0.8, n: 0, big: 4, back: 3, event: 0 };
+  let swReach = 0, swWet = 0, swWetK = 0;
+  function stepWaves(dt) {
+    wave.t += dt;
+    if (wave.ph === 'pause' && wave.t >= wave.dur) {
+      wave.n++;
+      const big = wave.n % wave.big === 0;
+      if (big) wave.big = 4 + Math.floor(Math.random() * 3);
+      wave.A = big ? 1.2 + Math.random() * 0.3 : 0.4 + Math.random() * 0.5;
+      wave.dur = 1.2 + wave.A * 0.8 + Math.random() * 0.4;
+      wave.from = swReach;
+      wave.ph = 'surge'; wave.t = 0;
+      swU.uSeed.value = Math.random() * 100;
+      wave.event = wave.A;
+    } else if (wave.ph === 'surge') {
+      const u = Math.min(1, wave.t / wave.dur);
+      swReach = wave.from + (wave.A - wave.from) * (1 - (1 - u) * (1 - u));
+      if (u >= 1) { wave.ph = 'back'; wave.t = 0; wave.back = 2.4 + Math.random() * 1.4; }
+    } else if (wave.ph === 'back') {
+      const u = Math.min(1, wave.t / wave.back);
+      swReach = wave.A * (1 - u * u) - 0.25 * u * u;
+      // the next wave may roll in before this one has fully drained
+      if (u >= 1 || (u > 0.55 && Math.random() < dt * 0.8)) { wave.ph = 'pause'; wave.t = 0; wave.dur = u >= 1 ? 0.2 + Math.random() * 2.2 : 0; }
+    }
+    if (swReach > swWet) { swWet = swReach; swWetK = 1; }
+    else { swWetK = Math.max(0, swWetK - dt * 0.12); if (swWetK <= 0) swWet = swReach; }
+    swU.uReach.value = swReach; swU.uWet.value = swWet; swU.uWetK.value = swWetK;
+    // foam drifts in with the surge, out with the backwash
+    swU.uFlow.value += dt * (wave.ph === 'surge' ? 0.9 : -0.35);
+  }
+
   // ---- hut lanterns: a catenary wire and 8 bulbs (unlit until the rally lights them) ----
   const hutGroup = new Group();
   hutGroup.position.set(HUT.x, sandY, HUT.z);
@@ -445,11 +542,16 @@ export function createCove({ PW, PH, sandY, eye, opening, light, renderer = null
 
   return {
     root, applyStencil, bulbPos, hutGroup, setShadow, puff, materials: mats,
+    // a new wave started this frame: its size (0 otherwise), and where it breaks (wall-local)
+    takeWave() { const k = wave.event; wave.event = 0; return k; },
+    shoreZ: SW.zSea,
     sandHeight: (x, z) => root.userData.sandHeight(x, z),
     // the rally tracker: n bulbs lit (0..8); party: all twinkle
     setBulbs(n, isParty = false) { litN = n; if (isParty) party = 3.5; },
     update(dt, time) {
       waterT.value = time;
+      swU.uT.value = time;
+      stepWaves(dt);
       // bulbs ease on, flicker warmly; in a party they chase
       if (party > 0) party -= dt;
       for (let i = 0; i < BULBS; i++) {
