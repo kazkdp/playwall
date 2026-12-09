@@ -592,3 +592,8 @@ Kas: kids wandering at the wall started games by accident with Quest's far point
 - "Ball magically goes to his feet": the last-0.3 s pull covered for a companion that hadn't arrived. Now reachability decides run / dash / dive up front, so the pull only closes a few cm.
 - Mask rounded in the game itself (environment.js), copying the hub's corner rule rather than importing core code.
 - Sand height now includes side dune banks; anything placed with `sandHeight` outside the play zone sits on the dunes.
+
+## 2026-12-09 Slingshot Smash meadow world
+- Pivot from the pure-3D sky (same day) to Beach Catch's painted backdrop + 3D foreground, because that worked in Beach Catch. Art packs live in src/games/slingshot/assets/worlds/<pack>/ (sky_backdrop, ground_seamless, tex_wood(+_normal), tex_stone(+_normal)); worlds in world-config.js are colour grades that name a pack.
+- The meadow has a real static collider now (the deep drop is gone): landing logic in game.js (meadowT) replaces the old fall-below-3.2 m rule.
+- Material.clone() does not copy onBeforeCompile; game.js copies it onto the portal clones.

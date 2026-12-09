@@ -4,6 +4,7 @@
 // - Angular stone rubble chunks + billowing lingering limestone dust clouds
 // - Luminous cyan/gold crystal core shards + flexing brass anchor strain sparks
 // - Expanding blast & heavy masonry shockwave rings + real-room floor bounce dust puffs
+import { GROUND_DROP } from './world-config.js';
 import {
   Group, InstancedMesh, Mesh, BufferGeometry, Float32BufferAttribute,
   TetrahedronGeometry, BoxGeometry, OctahedronGeometry,
@@ -90,12 +91,13 @@ function createPool(parent, geo, mat, cap) {
       it.x += it.vx * dt; it.y += it.vy * dt; it.z += it.vz * dt;
       it.rx += it.vrx * dt; it.ry += it.vry * dt; it.rz += it.vrz * dt;
 
-      // Bounce off the carved stone fortress dais (-2.02.. -1.28, |x| < 0.80) or real living room floor (z > 0.05);
-      // debris knocked past the bridge edge plummets naturally into the open valley gorge!
+      // Bounce off the stone arch deck (-2.02.. -1.28, |x| < 0.80), the real living room floor (z > 0.05),
+      // or the meadow below the arch (behind the wall).
       const onDais = it.z < -1.26 && it.z > -2.04 && Math.abs(it.x) < 0.82;
       const inRoom = it.z > 0.05;
-      if (onDais || inRoom) {
-        const floor = inRoom ? roomFloorY : deckY;
+      const inMeadow = it.z < -0.4;
+      if (onDais || inRoom || inMeadow) {
+        const floor = inRoom ? roomFloorY : (onDais && it.y > deckY - 0.2 ? deckY : deckY - GROUND_DROP);
         if (it.y < floor + 0.01 && it.vy < 0) {
           it.y = floor + 0.01;
           it.vy = -it.vy * it.bounce;

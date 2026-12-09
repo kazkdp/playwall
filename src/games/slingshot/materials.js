@@ -1,12 +1,14 @@
-// Procedural PBR material & bevelled architectural geometry factory for Slingshot Smash.
-// Zero external images or GLBs: every stone, oak, glass, gadget, Gold Star, and unmistakable
-// 3D ammo silhouette (Heavy Iron Cannonball, 3-Orb Cluster Pod, Sizzling-Fuse Bomb) is built once and shared.
+// PBR material & bevelled block geometry factory for Slingshot Smash.
+// Wood and stone use the active world's hand-painted textures + normal maps (diorama.js loads them per
+// art pack and calls applyWorldTextures); the canvas textures below are only the fallback until they load.
+// Blocks: chamfered boxes with metric UVs (1 tile = 0.40 m, wood grain along the longest axis), per-block
+// tone / AO / bevel wear baked into vertex colours, iron straps merged into each plank's draw call.
 import {
   CanvasTexture, SRGBColorSpace, NoColorSpace, RepeatWrapping,
   MeshStandardMaterial, MeshPhysicalMaterial, MeshBasicMaterial,
   Shape, ExtrudeGeometry, CylinderGeometry, LatheGeometry, OctahedronGeometry,
   DodecahedronGeometry, TorusGeometry, SphereGeometry, BoxGeometry, ConeGeometry,
-  Float32BufferAttribute, Color, Vector2, Group, Mesh, DoubleSide,
+  Float32BufferAttribute, Color, Vector2, Group, Mesh, DoubleSide, BufferGeometry,
 } from '@iwsdk/core';
 
 function hash2(x, y) {
@@ -51,7 +53,7 @@ export function bakeEdgeAO(geo, baseHex = 0xffffff, strength = 0.24) {
   return g;
 }
 
-export function createChamferBoxGeometry(w, h, d, bevel = null, bevelSegments = 2, uvScale = 3.2) {
+export function createChamferBoxGeometry(w, h, d, bevel = null, bevelSegments = 2, uvScale = 3.2, grain = false) {
   const b = bevel ?? Math.min(w, h, d) * 0.11;
   const hw = Math.max(0.004, w * 0.5 - b);
   const hh = Math.max(0.004, h * 0.5 - b);
@@ -76,17 +78,113 @@ export function createChamferBoxGeometry(w, h, d, bevel = null, bevelSegments = 
   const norm = geo.attributes.normal;
   const uv = geo.attributes.uv;
   const scale = uvScale;
+  // With grain on, the texture's v (the painted grain direction) runs along the block's longest axis.
+  const L = !grain ? -1 : (w >= h && w >= d ? 0 : (h >= d ? 1 : 2));
   for (let i = 0; i < pos.count; i++) {
     const nx = Math.abs(norm.getX(i));
     const ny = Math.abs(norm.getY(i));
     const nz = Math.abs(norm.getZ(i));
     const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    if (nz >= nx && nz >= ny) uv.setXY(i, x * scale + 0.5, y * scale + 0.5);
-    else if (nx >= ny && nx >= nz) uv.setXY(i, z * scale + 0.5, y * scale + 0.5);
-    else uv.setXY(i, x * scale + 0.5, z * scale + 0.5);
+    let u; let v;
+    if (nz >= nx && nz >= ny) { if (L === 0) { u = y; v = x; } else { u = x; v = y; } }
+    else if (nx >= ny && nx >= nz) { if (L === 2) { u = y; v = z; } else { u = z; v = y; } }
+    else if (L === 0) { u = z; v = x; } else { u = x; v = z; }
+    uv.setXY(i, u * scale + 0.5, v * scale + 0.5);
   }
   uv.needsUpdate = true;
   return bakeEdgeAO(geo, 0xffffff, 0.22);
+}
+
+/** Metres per texture tile on blocks (1 tile = 0.40 m), as a UV scale. */
+export const BLOCK_UV_SCALE = 1 / 0.40;
+
+/**
+ * Per-block finish baked into vertex colours (0 extra draw calls): a deterministic +-6% tone per block,
+ * darker crevice AO at the bottom, and along the bevels either light dusty wear (stone) or a darker
+ * oiled edge (wood).
+ */
+export function finishBlockColors(geo, seed, kind) {
+  const col = geo.attributes.color;
+  const norm = geo.attributes.normal;
+  const pos = geo.attributes.position;
+  if (!col || !norm) return geo;
+  geo.computeBoundingBox();
+  const minY = geo.boundingBox.min.y;
+  const spanY = Math.max(1e-4, geo.boundingBox.max.y - minY);
+  const tone = 1 + (hash2(seed, 7.3) - 0.5) * 0.12;
+  for (let i = 0; i < col.count; i++) {
+    const nx = Math.abs(norm.getX(i)); const ny = Math.abs(norm.getY(i)); const nz = Math.abs(norm.getZ(i));
+    const bevel = Math.max(nx, ny, nz) < 0.97 ? 1 : 0;
+    const low = 1 - Math.min(1, (pos.getY(i) - minY) / (spanY * 0.25));
+    let k = tone * (1 - 0.10 * low);
+    if (kind === 'stone') k *= 1 + 0.12 * bevel;
+    else if (kind === 'wood') k *= 1 - 0.08 * bevel;
+    col.setXYZ(i, col.getX(i) * k, col.getY(i) * k, col.getZ(i) * k);
+  }
+  col.needsUpdate = true;
+  return geo;
+}
+
+/**
+ * Dark forged-iron straps for a wooden plank, merged into the plank's own geometry (same draw call):
+ * a collar a fixed 3.5 cm in from each end of the longest axis (never stretched), with two rivet bumps
+ * on the front and back. Their UVs all point at one texel so the wood grain doesn't show on the iron.
+ */
+export function addIronStraps(geo, w, h, d) {
+  const L = w >= h && w >= d ? 0 : (h >= d ? 1 : 2);
+  const len = [w, h, d][L];
+  if (len < 0.14) return geo;
+  const parts = [geo];
+  const inset = 0.035; const band = 0.016; const proud = 0.004;
+  for (const side of [-1, 1]) {
+    const c = side * (len / 2 - inset);
+    const size = [w + proud * 2, h + proud * 2, d + proud * 2];
+    size[L] = band;
+    const at = [0, 0, 0]; at[L] = c;
+    parts.push(ironPiece(new BoxGeometry(size[0], size[1], size[2]), at, 0x40434a));
+    // rivets on the faces that are not end grain and not the axis itself
+    const faceAxis = L === 2 ? 0 : 2;
+    const half = [w, h, d][faceAxis] / 2 + proud + 0.002;
+    const across = L === 1 ? 0 : 1;
+    const spread = Math.min(0.025, [w, h, d][across] * 0.28);
+    for (const fs of [-1, 1]) {
+      for (const rs of [-1, 1]) {
+        const p = [0, 0, 0]; p[L] = c; p[faceAxis] = fs * half; p[across] = rs * spread;
+        parts.push(ironPiece(new BoxGeometry(0.006, 0.006, 0.006), p, 0x585c63));
+      }
+    }
+  }
+  return mergeNonIndexed(parts);
+}
+
+function ironPiece(raw, at, hex) {
+  const g = raw.toNonIndexed();
+  raw.dispose();
+  g.translate(at[0], at[1], at[2]);
+  const n = g.attributes.position.count;
+  const c = new Color(hex);
+  const col = new Float32Array(n * 3);
+  const uv = new Float32Array(n * 2).fill(0.5);
+  for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+  g.setAttribute('color', new Float32BufferAttribute(col, 3));
+  g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  return g;
+}
+
+function mergeNonIndexed(geos) {
+  let n = 0;
+  for (const g of geos) n += g.attributes.position.count;
+  const out = new BufferGeometry();
+  for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3]]) {
+    const arr = new Float32Array(n * size);
+    let o = 0;
+    for (const g of geos) { arr.set(g.attributes[name].array, o); o += g.attributes[name].array.length; }
+    out.setAttribute(name, new Float32BufferAttribute(arr, size));
+  }
+  for (const g of geos) g.dispose();
+  out.computeBoundingBox();
+  out.computeBoundingSphere();
+  return out;
 }
 
 export function createBarrelGeometry(r = 0.058, h = 0.145) {
@@ -360,50 +458,107 @@ export function createMaterialLibrary() {
   }, true));
 
   // ---- Passthrough PBR Calibration (Constant ~0.03 Ambient Floor + Subtle ~0.16 Fresnel Rim, transmission: 0) ----
-  function calibratePassthroughPBR(mat, rimStrength = 0.16) {
+  // crack = null, or an sRGB hex: dark jagged fissures / splinter lines drawn over the block in the shader
+  // (branch-free cell-edge pattern in metric UV space), so a damaged block reads as cracked even with the
+  // hand-painted textures.
+  function calibratePassthroughPBR(mat, rimStrength = 0.16, crack = null) {
     if (!mat.emissive || mat.emissive.getHex() === 0x000000) {
       mat.emissive = new Color(0xebe4d8);
       mat.emissiveIntensity = 0.03;
     }
     if ('transmission' in mat) mat.transmission = 0;
+    const crackCol = crack === null ? null : new Color(crack);
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uRimStrength = { value: rimStrength };
       shader.uniforms.uRimColor = { value: new Color(0xfff6e4) };
+      if (crackCol) shader.uniforms.uCrackColor = { value: crackCol };
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <common>',
           `#include <common>
           uniform float uRimStrength;
-          uniform vec3 uRimColor;`,
+          uniform vec3 uRimColor;
+          ${crackCol ? `uniform vec3 uCrackColor;
+          vec2 _ch(vec2 p) { return fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))) * 43758.5453); }
+          float _crackEdge(vec2 p) {
+            vec2 i = floor(p); vec2 f = fract(p);
+            float d1 = 8.0; float d2 = 8.0;
+            for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+              vec2 g = vec2(float(x), float(y));
+              vec2 r = g + _ch(i + g) - f;
+              float dd = dot(r, r);
+              d2 = min(max(d1, dd), d2);
+              d1 = min(d1, dd);
+            }
+            return 1.0 - smoothstep(0.0, 0.06, sqrt(d2) - sqrt(d1));
+          }` : ''}`,
         )
         .replace(
           '#include <dithering_fragment>',
           `float _fresnelRim = pow(1.0 - clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0.0, 1.0), 3.0);
           gl_FragColor.rgb += uRimColor * (_fresnelRim * uRimStrength);
+          ${crackCol ? `float _ce = _crackEdge(vMapUv * 3.0 + vec2(0.37, 0.11));
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, uCrackColor, _ce * 0.85);` : ''}
           #include <dithering_fragment>`,
         );
     };
-    mat.customProgramCacheKey = () => `pw_rim_${rimStrength}`;
+    mat.customProgramCacheKey = () => `pw_rim_${rimStrength}_${crack ?? 'n'}`;
+    return mat;
+  }
+
+  // Ice: no transmission. A clear glacial body with a frost-white Fresnel rim, and inside it diagonal frost
+  // fractures and tiny trapped bubbles sampled at three depths along the view ray in the block's own space,
+  // so they shift in true stereo when you move your head (branch-free, fixed 3-step loop).
+  function iceShader(mat) {
+    mat.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>
+          varying vec3 vIceP; varying vec3 vIceV;`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          vIceP = position;
+          vIceV = position - (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
+          varying vec3 vIceP; varying vec3 vIceV;
+          float _ih(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }`)
+        .replace('#include <dithering_fragment>', `
+          vec3 _V = normalize(vIceV);
+          float _fr = 0.0; float _bu = 0.0;
+          for (int k = 1; k <= 3; k++) {
+            vec3 q = vIceP + _V * (0.011 * float(k));
+            float a = abs(sin(dot(q, vec3(0.71, 0.55, 0.43)) * 48.0 + sin(q.y * 70.0) * 0.6));
+            float b = abs(sin(dot(q, vec3(-0.42, 0.81, 0.4)) * 37.0 + 1.3));
+            _fr += (1.0 - smoothstep(0.0, 0.07, a)) * 0.5 + (1.0 - smoothstep(0.0, 0.05, b)) * 0.35;
+            vec3 c = q * 110.0; vec3 id = floor(c); vec3 f = fract(c) - 0.5;
+            float h = _ih(id + float(k));
+            _bu += (1.0 - smoothstep(0.12, 0.2, length(f))) * step(0.9, h);
+          }
+          float _rimI = pow(1.0 - clamp(abs(dot(normalize(vNormal), normalize(vViewPosition))), 0.0, 1.0), 2.5);
+          gl_FragColor.rgb += vec3(0.92, 0.98, 1.0) * (_fr * 0.18 + _bu * 0.35 + _rimI * 0.35);
+          gl_FragColor.a = min(1.0, gl_FragColor.a + _fr * 0.12 + _bu * 0.2 + _rimI * 0.3);
+          #include <dithering_fragment>`);
+    };
+    mat.customProgramCacheKey = () => 'slingshot_ice_parallax';
     return mat;
   }
 
   // ---- Shared PBR Materials ----
   const stone = regMat(calibratePassthroughPBR(new MeshStandardMaterial({
     color: 0xffffff, map: stoneColor, bumpMap: stoneBump, bumpScale: 0.013,
-    roughness: 0.86, metalness: 0.04, vertexColors: true,
+    roughness: 0.92, metalness: 0.04, vertexColors: true,
   }), 0.16));
   const stoneCracked = regMat(calibratePassthroughPBR(new MeshStandardMaterial({
     color: 0xf0e8de, map: stoneCrackedColor, bumpMap: stoneBump, bumpScale: 0.017,
-    roughness: 0.90, metalness: 0.04, vertexColors: true,
-  }), 0.15));
+    roughness: 0.92, metalness: 0.04, vertexColors: true,
+  }), 0.15, 0x2a221c));
   const wood = regMat(calibratePassthroughPBR(new MeshStandardMaterial({
     color: 0xffffff, map: woodColor, bumpMap: woodBump, bumpScale: 0.010,
-    roughness: 0.76, metalness: 0.05, vertexColors: true,
+    roughness: 0.8, metalness: 0.05, vertexColors: true,
   }), 0.16));
   const woodCracked = regMat(calibratePassthroughPBR(new MeshStandardMaterial({
     color: 0xebd8c4, map: woodCrackedColor, bumpMap: woodBump, bumpScale: 0.014,
-    roughness: 0.82, metalness: 0.05, vertexColors: true,
-  }), 0.15));
+    roughness: 0.84, metalness: 0.05, vertexColors: true,
+  }), 0.15, 0x2c1608));
   const glass = regMat(new MeshPhysicalMaterial({
     color: 0xd8f6ff, map: glassColor, roughness: 0.08, metalness: 0.06,
     clearcoat: 1.0, clearcoatRoughness: 0.08, transparent: true, opacity: 0.54,
@@ -413,10 +568,10 @@ export function createMaterialLibrary() {
     color: 0xe6fbff, map: glassCrackedColor, roughness: 0.16, metalness: 0.08,
     clearcoat: 0.85, transparent: true, opacity: 0.70, transmission: 0, depthWrite: false, side: DoubleSide,
   }));
-  const ice = regMat(new MeshPhysicalMaterial({
-    color: 0xdcf6ff, map: iceColor, roughness: 0.06, metalness: 0.04,
-    clearcoat: 1.0, clearcoatRoughness: 0.05, transparent: true, opacity: 0.84, transmission: 0,
-  }));
+  const ice = regMat(iceShader(new MeshPhysicalMaterial({
+    color: 0xc4ecfa, map: iceColor, roughness: 0.06, metalness: 0.04, vertexColors: true,
+    clearcoat: 1.0, clearcoatRoughness: 0.05, transparent: true, opacity: 0.6, transmission: 0,
+  })));
   const barrel = regMat(calibratePassthroughPBR(new MeshStandardMaterial({
     color: 0xffffff, map: barrelColor, bumpMap: woodBump, bumpScale: 0.012,
     roughness: 0.72, metalness: 0.12, vertexColors: true,
@@ -514,6 +669,13 @@ export function createMaterialLibrary() {
   /**
    * Builds a rich multi-part composite 3D mesh for every fortress block & world gadget.
    */
+  let pieceCounter = 0;
+  function blockSeed(def) {
+    pieceCounter++;
+    const n = (def.x ?? 0) * 13.1 + (def.y ?? 0) * 7.7 + (def.z ?? 0) * 3.3 + def.w * 17 + def.h * 29;
+    return Number.isFinite(n) && n !== 0 ? n : pieceCounter;
+  }
+
   function buildPieceVisual(def) {
     const root = new Group();
     let mainMesh = null;
@@ -590,7 +752,7 @@ export function createMaterialLibrary() {
       root.userData.ownedGeos = [geo];
       mainMesh = plate;
     } else if (def.material === 'ice') {
-      const geo = createChamferBoxGeometry(def.w, def.h, def.d);
+      const geo = finishBlockColors(createChamferBoxGeometry(def.w, def.h, def.d, null, 2, BLOCK_UV_SCALE), blockSeed(def), 'ice');
       const slab = new Mesh(geo, ice);
       const frostCap = new Mesh(geos.bracket, crystalCoreGlow);
       frostCap.scale.set((def.w * 0.92) / 0.018, 0.22, (def.d * 0.92) / 0.018);
@@ -626,20 +788,14 @@ export function createMaterialLibrary() {
       root.userData.animHazard = { runeRing, halo };
       mainMesh = body;
     } else {
-      const geo = createChamferBoxGeometry(def.w, def.h, def.d);
+      const isWood = def.material === 'wood';
+      let geo = createChamferBoxGeometry(def.w, def.h, def.d, null, 2, BLOCK_UV_SCALE, isWood);
+      geo = finishBlockColors(geo, blockSeed(def), def.material);
+      if (isWood) geo = addIronStraps(geo, def.w, def.h, def.d); // same draw call as the plank
       const mat = def.material === 'stone' ? stone : (def.material === 'glass' ? glass : wood);
       mainMesh = new Mesh(geo, mat);
       root.add(mainMesh);
       root.userData.ownedGeos = [geo];
-
-      if (def.material === 'wood' && def.shape === 'beam' && def.w >= 0.28) {
-        for (const s of [-1, 1]) {
-          const cap = new Mesh(geos.bracket, darkIron);
-          cap.scale.set(1.1, (def.h * 1.04) / 0.018, (def.d * 1.04) / 0.018);
-          cap.position.set(s * (def.w * 0.5 - 0.016), 0, 0);
-          root.add(cap);
-        }
-      }
       if (def.material === 'glass') {
         const mullionH = new Mesh(geos.bracket, brass);
         mullionH.scale.set((def.w * 1.03) / 0.018, 0.45, (def.d * 1.06) / 0.018);
@@ -751,33 +907,39 @@ export function createMaterialLibrary() {
   let activeWorldWoodTex = null;
   let activeWorldStoneTex = null;
 
-  function applyWorldTextures({ woodTex = null, stoneTex = null } = {}) {
+  function applyWorldTextures({ woodTex = null, stoneTex = null, woodNormal = null, stoneNormal = null } = {}) {
     activeWorldWoodTex = woodTex;
     activeWorldStoneTex = stoneTex;
 
     const nextWood = woodTex || woodColor;
     const nextStone = stoneTex || stoneColor;
+    const setNormal = (m, n, bump, s) => {
+      m.normalMap = n;
+      m.normalScale.set(s, s);
+      m.bumpMap = n ? null : bump;
+      m.needsUpdate = true;
+    };
 
     wood.map = nextWood;
-    wood.needsUpdate = true;
+    setNormal(wood, woodNormal, woodBump, 0.9);
     woodCracked.map = woodTex ? nextWood : woodCrackedColor;
-    woodCracked.color.setHex(woodTex ? 0xcab49e : 0xebd8c4);
-    woodCracked.needsUpdate = true;
+    woodCracked.color.setHex(woodTex ? 0xd8c4ae : 0xebd8c4);
+    setNormal(woodCracked, woodNormal, woodBump, 0.9);
     walnut.map = nextWood;
-    walnut.needsUpdate = true;
+    setNormal(walnut, woodNormal, woodBump, 0.7);
 
     stone.map = nextStone;
-    stone.needsUpdate = true;
+    setNormal(stone, stoneNormal, stoneBump, 1.0);
     stoneCracked.map = stoneTex ? nextStone : stoneCrackedColor;
-    stoneCracked.color.setHex(stoneTex ? 0xc4bbb0 : 0xf0e8de);
-    stoneCracked.needsUpdate = true;
+    stoneCracked.color.setHex(stoneTex ? 0xd6cec4 : 0xf0e8de);
+    setNormal(stoneCracked, stoneNormal, stoneBump, 1.0);
     boulderMat.map = nextStone;
-    boulderMat.needsUpdate = true;
+    setNormal(boulderMat, stoneNormal, stoneBump, 1.0);
     deck.map = stoneTex || deckColor;
     deck.needsUpdate = true;
 
     for (let i = 0; i < textureSyncListeners.length; i++) {
-      textureSyncListeners[i]({ woodTex: nextWood, stoneTex: nextStone, hasWorldWood: Boolean(woodTex), hasWorldStone: Boolean(stoneTex) });
+      textureSyncListeners[i]({ woodTex: nextWood, stoneTex: nextStone, woodNormal, stoneNormal, hasWorldWood: Boolean(woodTex), hasWorldStone: Boolean(stoneTex) });
     }
   }
 

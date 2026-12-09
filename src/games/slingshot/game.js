@@ -9,7 +9,7 @@
 // - Six tactile world physics gadgets: Rolling Boulders, Glass-Link Pendulum Drops, Brass Ricochet
 //   Plates, Glacial Ice Sliders, Swaying Bridge Platforms, and Cursed Obsidian Hazard Urns.
 import {
-  Group, Mesh, BoxGeometry, MeshBasicMaterial,
+  Group, Mesh, BoxGeometry, MeshBasicMaterial, InstancedMesh, PlaneGeometry,
   Vector3, Quaternion, Matrix4, Box3,
   PhysicsSystem, PhysicsBody, PhysicsShape, PhysicsManipulation,
   PhysicsState, PhysicsShapeType,
@@ -29,7 +29,7 @@ import {
   getTotalStars, getWorldIndexForLevel, getLevelInWorld,
 } from './campaign.js';
 import { createMaterialLibrary } from './materials.js';
-import { createFortressDiorama, applyPortalStencil, SLINGSHOT_PORTAL_REF } from './diorama.js';
+import { createFortressDiorama, applyPortalStencil, createSoftShadowTexture, SLINGSHOT_PORTAL_REF } from './diorama.js';
 import { createSlingshotRig } from './slingshot-rig.js';
 import { createDestructionVfx } from './vfx.js';
 import { createSlingshotAudio } from './audio.js';
@@ -52,6 +52,10 @@ const _headLocal = new Vector3();
 const _scaleScratch = new Vector3();
 const _box = new Box3();
 const _corner = new Vector3();
+const _shadowMat4 = new Matrix4();
+const _shadowQ = new Quaternion();
+const _shadowPos = new Vector3();
+const _shadowScale = new Vector3();
 
 export default {
   create({ PW, PH, group, world = null, head = null, listener = null, origin = null }) {
@@ -168,34 +172,39 @@ export default {
       const rm = lib.materials[k];
       if (!rm) continue;
       const pm = applyPortalStencil(rm.clone(), hasStencil);
+      // Material.clone() drops shader hooks: keep the rim / crack / ice-parallax code on the portal copy too.
+      pm.onBeforeCompile = rm.onBeforeCompile;
+      pm.customProgramCacheKey = rm.customProgramCacheKey;
       portalMats[k] = pm;
       roomMatToPortal.set(rm, pm);
       portalMatToRoom.set(pm, rm);
     }
 
-    lib.onTexturesUpdated(({ woodTex, stoneTex, hasWorldWood, hasWorldStone }) => {
-      if (portalMats.wood) { portalMats.wood.map = woodTex; portalMats.wood.needsUpdate = true; }
-      if (portalMats.woodCracked) {
-        portalMats.woodCracked.map = lib.materials.woodCracked.map;
-        portalMats.woodCracked.color.setHex(hasWorldWood ? 0xcab49e : 0xebd8c4);
-        portalMats.woodCracked.needsUpdate = true;
+    // Portal copies follow the room materials' world textures (map, normal map, bump fallback, tint).
+    lib.onTexturesUpdated(() => {
+      for (const k of ['wood', 'woodCracked', 'walnut', 'stone', 'stoneCracked', 'boulderMat']) {
+        const rm = lib.materials[k]; const pm = portalMats[k];
+        if (!rm || !pm) continue;
+        pm.map = rm.map;
+        pm.normalMap = rm.normalMap;
+        pm.normalScale.copy(rm.normalScale);
+        pm.bumpMap = rm.bumpMap;
+        pm.color.copy(rm.color);
+        pm.needsUpdate = true;
       }
-      if (portalMats.walnut) { portalMats.walnut.map = woodTex; portalMats.walnut.needsUpdate = true; }
-      if (portalMats.stone) { portalMats.stone.map = stoneTex; portalMats.stone.needsUpdate = true; }
-      if (portalMats.stoneCracked) {
-        portalMats.stoneCracked.map = lib.materials.stoneCracked.map;
-        portalMats.stoneCracked.color.setHex(hasWorldStone ? 0xc4bbb0 : 0xf0e8de);
-        portalMats.stoneCracked.needsUpdate = true;
-      }
-      if (portalMats.boulderMat) { portalMats.boulderMat.map = stoneTex; portalMats.boulderMat.needsUpdate = true; }
     });
     vfx.setFogColor(diorama.activeTheme?.fogColor);
-    // Fortress crystals pick up the sky world's reflections (room and portal copies).
+    // Every block, gadget and the brass sling pick up the meadow world's sky/sun reflections (one PMREM,
+    // zero extra draw calls). Metals reflect more, matte wood and stone just a soft sheen.
+    const envMats = [];
+    for (const m of [...Object.values(lib.materials), ...Object.values(portalMats)]) {
+      if (m && (m.isMeshStandardMaterial || m.isMeshPhysicalMaterial) && !envMats.includes(m)) envMats.push(m);
+    }
     diorama.worldDiorama.onEnvironment((tex) => {
-      for (const m of [lib.materials.crystalMat, portalMats.crystalMat]) {
-        if (!m) continue;
+      for (const m of envMats) {
         const had = Boolean(m.envMap);
         m.envMap = tex;
+        m.envMapIntensity = m.metalness > 0.5 ? 0.9 : 0.45;
         if (!had) m.needsUpdate = true;
       }
     });
@@ -257,6 +266,10 @@ export default {
       makeStaticBox(pc.w, pc.h, pc.d, pc.x, pc.y, pc.z);
     }
     const roomFloorEntity = makeStaticBox(5.5, 0.20, 4.2, 0, roomFloorY - 0.10, 2.0);
+    // The meadow under the arch: things that fall off the deck land in the grass (flat where they land;
+    // starts 40 cm behind the glass so nothing ever rests against the wall from behind).
+    const MEADOW_Y = diorama.groundY;
+    makeStaticBox(40, 0.2, 40, 0, MEADOW_Y - 0.1, -20.4);
 
     function clearFurnitureColliders() {
       for (const f of furnitureEntities) {
@@ -760,6 +773,78 @@ export default {
       }
     }
 
+    // ---- Grounding: soft contact shadows under blocks resting on the deck (1 InstancedMesh) and cheap
+    // stack occlusion (a block with another resting on it gets 15% darker vertex colours). ----
+    const SHADOW_POOL = 48;
+    const contactShadowTex = createSoftShadowTexture();
+    const contactShadowGeo = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    const contactShadowMat = applyPortalStencil(new MeshBasicMaterial({
+      map: contactShadowTex, transparent: true, opacity: 0.75, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -2,
+    }), hasStencil);
+    const contactShadows = new InstancedMesh(contactShadowGeo, contactShadowMat, SHADOW_POOL);
+    contactShadows.count = 0;
+    contactShadows.frustumCulled = false;
+    contactShadows.renderOrder = useDepthWindow ? 5 : -7;
+    free.add(contactShadows);
+    let occlusionTimer = 0;
+
+    function baseColorsOf(visual) {
+      const g = visual.userData.mainMesh?.geometry;
+      const c = g?.attributes?.color;
+      return c && visual.userData.ownedGeos?.includes(g) ? new Float32Array(c.array) : null;
+    }
+
+    function setOccluded(b, on) {
+      if (b.occluded === on || !b.baseCol) return;
+      b.occluded = on;
+      const c = b.mesh.userData.mainMesh?.geometry?.attributes?.color;
+      if (!c || c.array.length !== b.baseCol.length) return;
+      const k = on ? 0.85 : 1;
+      for (let i = 0; i < c.array.length; i++) c.array[i] = b.baseCol[i] * k;
+      c.needsUpdate = true;
+    }
+
+    function updateGrounding(dt) {
+      const deckY = diorama.deckY;
+      const fz = diorama.fortressZ;
+      let n = 0;
+      for (let i = 0; i < blocks.length && n < SHADOW_POOL; i++) {
+        const b = blocks[i];
+        if (b.broken || b.inRoom) continue;
+        const p = b.mesh.position;
+        const bottom = p.y - b.def.h * 0.5;
+        if (Math.abs(bottom - deckY) > 0.03 || Math.abs(p.x) > 0.78 || Math.abs(p.z - fz) > 0.38) continue;
+        _shadowPos.set(p.x, deckY + 0.002, p.z);
+        _shadowScale.set(b.def.w * 1.35 + 0.04, 1, b.def.d * 1.35 + 0.04);
+        _shadowMat4.compose(_shadowPos, _shadowQ, _shadowScale);
+        contactShadows.setMatrixAt(n++, _shadowMat4);
+      }
+      contactShadows.count = n;
+      contactShadows.instanceMatrix.needsUpdate = true;
+
+      occlusionTimer -= dt;
+      if (occlusionTimer > 0) return;
+      occlusionTimer = 0.2;
+      for (let i = 0; i < blocks.length; i++) {
+        const lo = blocks[i];
+        if (lo.broken || !lo.baseCol) continue;
+        const lp = lo.mesh.position;
+        const top = lp.y + lo.def.h * 0.5;
+        let covered = false;
+        for (let j = 0; j < blocks.length && !covered; j++) {
+          if (j === i) continue;
+          const hi = blocks[j];
+          if (hi.broken) continue;
+          const hp = hi.mesh.position;
+          covered = Math.abs(hp.y - hi.def.h * 0.5 - top) < 0.025
+            && Math.abs(hp.x - lp.x) < (hi.def.w + lo.def.w) * 0.5 - 0.01
+            && Math.abs(hp.z - lp.z) < (hi.def.d + lo.def.d) * 0.5 - 0.01;
+        }
+        setOccluded(lo, covered);
+      }
+    }
+
     function destroyBlockEntity(b) {
       if (b.entity) {
         try { b.entity.dispose({ disposeResources: false }); } catch { /* gone */ }
@@ -866,6 +951,9 @@ export default {
           tiltWarned: false,
           ricochetCd: 0,
           gorgePlayed: false,
+          meadowT: 0,
+          baseCol: baseColorsOf(visual),
+          occluded: false,
         });
       }
 
@@ -1580,7 +1668,7 @@ export default {
         const py = p.mesh.position.y;
         const pz = p.mesh.position.z;
         const depthHaze = pz < -3.0 ? Math.min(1, (-3.0 - pz) / 11.5) : 0;
-        const dropHaze = py < diorama.deckY - 0.45 ? Math.min(1, (diorama.deckY - 0.45 - py) / 2.8) : 0;
+        const dropHaze = 0; // no bottomless drop any more: things land in the meadow below the arch
         const hazeMix = Math.max(depthHaze, dropHaze);
         if (hazeMix > 0.01) {
           p.mesh.scale.setScalar(Math.max(0.18, 1.0 - hazeMix * 0.72));
@@ -1591,7 +1679,7 @@ export default {
         vfx.pushTrailPoint(p.trailId, px, py, pz, speedWidth, hazeMix);
 
         // Distant muffled gorge landing audio cue once projectile drops deep below the dais
-        if (!p.gorgePlayed && pz < -0.5 && py < diorama.deckY - 1.35) {
+        if (!p.gorgePlayed && pz < -0.5 && py < MEADOW_Y + p.radius + 0.06) {
           p.gorgePlayed = true;
           audio.playGorgeLanding(activeGorgeAudio, p.mesh.position);
         }
@@ -1748,13 +1836,17 @@ export default {
         const blockY = b.mesh.position.y;
         const blockZ = b.mesh.position.z;
         if (!b.inRoom && blockZ < -0.5 && blockY < diorama.deckY - 0.45) {
-          const dropFade = Math.min(1, (diorama.deckY - 0.45 - blockY) / 2.6);
-          b.mesh.scale.setScalar(Math.max(0.15, 1.0 - dropFade * 0.78));
-          if (!b.gorgePlayed && blockY < diorama.deckY - 1.35) {
+          // Landed in the meadow below the arch: thump once, lie there a moment, then sink away.
+          if (!b.gorgePlayed && blockY < MEADOW_Y + 0.12) {
             b.gorgePlayed = true;
             audio.playGorgeLanding(activeGorgeAudio, b.mesh.position);
           }
-          if (blockY < diorama.deckY - 3.2) {
+          b.meadowT = (b.meadowT ?? 0) + rawDt;
+          if (b.meadowT > 2.6) {
+            const k = Math.min(1, (b.meadowT - 2.6) / 0.6);
+            b.mesh.scale.setScalar(Math.max(0.02, 1 - k));
+          }
+          if (b.meadowT > 3.2 || blockY < MEADOW_Y - 0.5) {
             destroyBlockEntity(b);
             b.broken = true;
             state.blocksBroken++;
@@ -1814,6 +1906,7 @@ export default {
         }
       }
 
+      updateGrounding(rawDt);
       diorama.update(rawDt, elapsed);
       rig.update(rawDt, elapsed);
       vfx.update(rawDt, diorama.deckY, roomFloorY);
@@ -1849,6 +1942,11 @@ export default {
       for (const m of Object.values(portalMats)) m.dispose();
       vfx.dispose();
       rig.dispose();
+      contactShadows.removeFromParent();
+      contactShadows.dispose();
+      contactShadowGeo.dispose();
+      contactShadowMat.dispose();
+      contactShadowTex?.dispose();
       diorama.dispose();
       lib.dispose();
 
