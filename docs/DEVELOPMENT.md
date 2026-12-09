@@ -497,15 +497,6 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Next ideas if Kas wants more: Flumpkins peeking out of windows, the world reacting to taps on the glass, per-house details.
 
 
-## 2026-12-08 Floor is Lava (new game)
-- Kas's spec (written with another AI that researched the SDK; Claude used its own judgment where it didn't fit). Built in `src/games/lava/` only, plus `tests/lava.test.js`.
-- Decisions: stencil bit 0x20 instead of the brief's 0x02 (0x02 is the wall's reactor value); stones 26-34 cm radius instead of 34-44 cm (too big for the fallback zone); the pit is a fissure in a zone in front of the wall, not the whole scanned floor; the rim outside the pit is safe ground; a raft falls back to a drifting stone when there is no open lava for a ferry.
-- Stone pillars use a small ShaderMaterial: MeshBasicMaterial with vertex colours rendered at full brightness on these instanced pillars in IWER (data checked correct; cause not found).
-- Checks: see NEXT.md (Floor is Lava). Not a headset test.
-## 2026-12-08 Floor is Lava: playtest polish + five worlds
-- Kas's brief (12:13), built in `src/games/lava/` only plus `tests/lava.test.js`. New: `worlds/` (common.js + one file per world + index.js), `wall.js` (replaces volcano.js). Rewritten: logic.js, chasm.js, stones.js, crystals.js, fx.js, audio.js, game.js.
-- Decisions: wall window stencil 0x80 (full replace, like Flumpkin's Soot World and Sand Carve's cave) instead of the brief's 0x04, and the pit keeps 0x20 instead of 0x02, because the wall's own masks use the low five bits (glass 1, reactor 2, portals 3..31) and 64. Missing the Sanctuary Stone costs one heart and gives no heart back (landing on it gives +1). The Golden Heart Crystal is gone (hearts now come from the Sanctuary). Slap-hazards stay harmless bonus targets; only the space laser ring costs a heart. Stones may overhang the pit's rim (edge >= 0.12 m inside), so settled stone tops are drawn outside the stencil and rising/sinking ones inside it.
-- Results: see NEXT.md (Floor is Lava). Not a headset test.
 ## Beat Flow (2026-12-08, new game)
 - Kas's spec: a Synth Riders-style ribbon dance game for bare hands. Built in `src/games/beatflow/` only (no core files touched): `logic.js` (pure maths), `patterns.js` (8 phrases + song), `audio.js` (groove engine), `ribbons.js`, `rails.js`, `fx.js`, `stage.js`, `game.js`, `index.js`; tests in `tests/beatflow.test.js`.
 - Decisions (not yet confirmed by Kas): a song is ~2 minutes then a clap-to-replay ball (timers allowed; short rounds against arm fatigue); every phrase rests the arms and the middle of the song is a Chill Wave; a miss halves the streak instead of resetting it; touching a beam never costs anything; drums accept either hand (colour suggests which); words on the board are SCORE / STREAK / BEST as the spec asked.
@@ -532,12 +523,6 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Spec said `baseEyeY`; there is none, so the Floater cap uses the live head height in wall space (head.y + 0.2 m max).
 - Sneak-out giggle uses the shared synth, not a PositionalAudio (the world Flumpkins have no voice bus); the house flicker shows where.
 - The Big One's two-hand lift is custom (same reason as the rest of the grab: SDK grab is one-hand pinch in a 7 cm sphere; IWSDK TwoHandsGrabbable starts from a one-hand pinch, follows the first hand and scales with the second, so it cannot demand both palms).
-## 2026-12-08 Floor is Lava: back to the base (lava only)
-- Kas's Quest test of the five-world version: no step possible without a burn, a fake blue overlay on the wall, black blobs, too much clutter. Asked to strip it to the base, use the wall's own glass for depth (as Flumpkin Catch's Soot World), connect the volcano's lava flow to the floor, and work on one world at a time.
-- Causes: footing used a point behind the head plus a 10 cm pad and gaps of 35-42 cm; glows used AdditiveBlending, which writes alpha and so hides passthrough on Quest; the pit crust's round Voronoi cells read as bubbles.
-- Changes (inside `src/games/lava/` + `tests/lava.test.js`): v1 footing values; `addBlend()` for every glow; `ACTIVE = [lava]`; wall.js without arch/badges/sockets; lava valley + river + distant volcano in worlds/lava.js; hearts and level slab on rock shelves in the valley; game.js without hazards, laser, Sanctuary, world shifts, halos and tethers.
-- Results: see NEXT.md (Floor is Lava). Not a headset test.
-
 ## 2026-12-08 Flumpkin Catch: soot twister + dangle hold
 - Kas: Flumpkins jumping out of their own free will made no sense; asked for an event in their world (twister/tornado) that blows them out, after which home is safe. Built as a point-cloud twister (two Points layers, no new textures) so it stays cheap in the stencil window.
 - Kas: held in the paw glove, a Flumpkin looked like it sat inside the hand. Chose to keep the gloves and change the hold: fist = it dangles below, holding your fingers; palm = it sits on top. Removing the gloves stays the fallback if it still reads wrong on Quest.
@@ -554,3 +539,6 @@ Kas: kids wandering at the wall started games by accident with Quest's far point
 - Kas: "all games are working, tidy your house". Restore point: tag `pre-cleanup-2026-12-08` on main 91f824b (made by the one-shot branch-cleanup workflow, as the proxy refuses tag pushes).
 - Deleted on GitHub: all `claude/backup-*` save points (incl. `claude/backup-2026-12-05`) and every feature branch whose PR was merged. Kept: main, branches with open PRs, and the branch of a thread still working.
 - Deleted files: `src/games/throw/assets/origami_heroes_batch1.zip` and `origami_walkers_batch2.zip` (byte-identical copies of the hero GLBs already in that folder), `assets/.gitkeep`, and `tools/crystal-split.py` + `tools/glow-mask.py` (the Energy Crystal they built was removed with the Flumpkin rework). Retired games' folders were already gone; no source file imports anything missing.
+
+## 2026-12-09 Seal Volleyball and Floor is Lava retired
+- Kas retired both games for good ("a failed project"). Deleted `src/games/seal-volleyball/` (incl. the 14 MB seal.glb), `src/games/lava/` and `tests/lava.test.js`, plus doc references. Save point: branch `claude/backup-before-retire-seal-lava` (main 68b020f). Do not rebuild.
