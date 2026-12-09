@@ -111,7 +111,7 @@ export function createBeatAudio({ parent = null, listener = null } = {}) {
   const ctx = L?.context ?? shared?.ctx ?? null;
   const nop = () => {};
   if (!ctx) {
-    return { clock: t => t, pump: nop, restart: nop, lock: nop, ready: () => true, setTrack: nop, setSection: nop, setFlow: nop, ride: nop, taiko: nop, clapDrop: nop, duckDrop: nop, curtain: nop, boing: nop, flowUp: nop, finale: nop, riser: nop, drop: nop, thump: nop, stomp: nop, launch: nop, running: () => false, track: TRACKS[0], dispose: nop };
+    return { clock: t => t, pump: nop, restart: nop, seek: nop, lock: nop, ready: () => true, setTrack: nop, setSection: nop, setFlow: nop, ride: nop, taiko: nop, clapDrop: nop, duckDrop: nop, curtain: nop, boing: nop, flowUp: nop, finale: nop, riser: nop, drop: nop, thump: nop, stomp: nop, launch: nop, running: () => false, track: TRACKS[0], dispose: nop };
   }
   let noise = shared?.ctx === ctx ? shared.noise : null;
   if (!noise) {
@@ -240,6 +240,14 @@ export function createBeatAudio({ parent = null, listener = null } = {}) {
     if (src) { try { src.onended = null; src.stop(); } catch { /* not started */ } try { src.disconnect(); } catch { /* gone */ } src = null; }
     fileOn = false;
   }
+  // play the song file from `from` seconds; beat 0 of the song lands at zero
+  function startFile(buf, from) {
+    stopFile();
+    const t0 = ctx.currentTime + 0.08;
+    src = ctx.createBufferSource(); src.buffer = buf; src.connect(fileGain); src.start(t0, Math.max(0, from));
+    const me = src; src.onended = () => { if (src === me) { fileOn = false; fileEnded = true; src = null; } try { me.disconnect(); } catch { /* gone */ } };
+    fileOn = true; fileEnded = false; zero = t0 - from; nextStep = Math.max(0, Math.ceil(from / (BEAT / 4)));
+  }
   // The game's beat clock, nudged onto the audio clock while audio runs (a
   // stalled or suspended context leaves the game's own clock in charge).
   // With a song file it holds at 0 until the file is decoded and started
@@ -251,9 +259,7 @@ export function createBeatAudio({ parent = null, listener = null } = {}) {
       if (buf === undefined && waitT < 4) { waitT += 1 / 60; return 0; }
       if (buf) {
         const t0 = ctx.currentTime + 0.08;
-        src = ctx.createBufferSource(); src.buffer = buf; src.connect(fileGain); src.start(t0);
-        const me = src; src.onended = () => { if (src === me) { fileOn = false; fileEnded = true; src = null; } try { me.disconnect(); } catch { /* gone */ } };
-        fileOn = true; zero = t0; nextStep = 0;
+        startFile(buf, 0);
         return musicT > 0 ? 0 : musicT;
       }
       fileEnded = true;   // failed to load: the synth fallback takes over from here
@@ -315,6 +321,11 @@ export function createBeatAudio({ parent = null, listener = null } = {}) {
     },
     // the game's clock went back to 0 (a new track): start the steps (and the file) again
     restart() { stopFile(); nextStep = 0; zero = null; fileEnded = false; waitT = 0; },
+    // jump the song to t seconds (dev skipTo)
+    seek(t) {
+      const buf = T.file ? buffers.get(T.file) : null;
+      if (buf && running()) startFile(buf, t); else { zero = null; nextStep = Math.max(0, Math.ceil(t / (BEAT / 4))); }
+    },
     // is the song file playing (or not needed)?
     ready() { return !T.file || fileOn || fileEnded; },
     setSection(name) {

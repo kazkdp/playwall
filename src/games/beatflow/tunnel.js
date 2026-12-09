@@ -20,7 +20,9 @@ import {
 import { TUNNEL_D, HIT_LINE, LANE, SPAWN_Z } from './logic.js';
 
 const FRAMES = 10, FRAME_SP = 0.9;
-export const RED = 0xff3355, GREEN = 0x33ff88;
+// Floor lanes in the game's two hand colours (Kas 2026-12-09: the theme's colours, brighter):
+// left lane cyan, right lane magenta (names kept from round 2)
+export const RED = 0x00f0ff, GREEN = 0xff2bd6;
 
 export function createTunnel(free, win, PW) {
   const TW = Math.max(PW + 1.6, 3.0), TH = 3.0;

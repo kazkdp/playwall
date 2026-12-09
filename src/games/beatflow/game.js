@@ -122,6 +122,9 @@ export default {
     let trackIdx = 0, floorK = 0, riserAt = -1;
     // head bounce for Super Stomps: vertical speed (m/s), and its recent peak
     let headVy = 0, stompPeak = 0;
+    // sideways lean/step for floor tiles: how far the head went left / right of centre lately
+    let leanPeakL = 0, leanPeakR = 0;
+    const LEAN_IN = 0.03;
     const lastHead = new Vector3(); let headSeen = false;
     let musicT = 0, beatNow = 0, prevBeat = 0, time = 0, disposed = false;
     let song = buildSong(0), songStart = 0, first = 0, secIdx = -1;
@@ -197,6 +200,7 @@ export default {
     const RAIL_IN = 0.42, RAIL_TAIL = () => RAIL_IN / (V_NEAR * BEAT);
     const LOCK_R = 0.15, LOCK_KEEP = 0.07, LOCK_GRACE = 0.12, AIM_R = 0.42;
     const _q = v3();
+    let nearB = 0;   // the rail beat of the last nearestOnRail() point
     // the nearest point of the drawn rail (pts, n samples) to p; returns distance
     function nearestOnRail(p, n, out) {
       let best = 1e9;
@@ -209,7 +213,7 @@ export default {
         t = t < 0 ? 0 : t > 1 ? 1 : t;
         const x = ax + ux * t, y = ay + uy * t, z = az + uz * t;
         const d = (p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2;
-        if (d < best) { best = d; out.set(x, y, z); }
+        if (d < best) { best = d; out.set(x, y, z); nearB = railBeats[j] + (railBeats[j + 1] - railBeats[j]) * t; }
       }
       return Math.sqrt(best);
     }
@@ -230,7 +234,8 @@ export default {
       }
       // the visible stretch: from where it passes the hands to where it leaves the wall
       const ahead = aheadFor(hitZ(eye, eye.x, eye.y - 0.2), SPAWN_Z + 0.02, gk);
-      const b0 = Math.max(ev.t0, beatNow - tail), b1 = Math.min(ev.t1, beatNow + ahead);
+      // while (and after) a hand rides it, the rail ends at the hand: it runs into your hand, never behind it
+      const b0 = Math.max(ev.t0, beatNow - tail, ev.cutB ?? -1e9), b1 = Math.min(ev.t1, beatNow + ahead);
       if (b1 <= b0 + 0.02) return;
       if (ev.slot < 0) { const s = slotUsed.indexOf(0); if (s < 0) return; slotUsed[s] = 1; ev.slot = s; }
       for (let j = 0; j < SAMPLES; j++) {
@@ -263,6 +268,7 @@ export default {
             fx.sparks(_p.x, _p.y, _p.z, 0xffffff, 14, 0.9, 0.02, 0.5, 0.1);
           }
           h.offT = 0; h.aimK = 0;
+          ev.cutB = Math.max(ev.cutB ?? -1e9, nearB - 0.04);
           h.ridePt.lerp(_p, mine ? 0.6 : 1); h.rideK = Math.min(1, h.rideK + dB * 6);
           if (!rider) rider = h;
         } else if (mine) {
@@ -481,7 +487,11 @@ export default {
       }
       if (late >= 0 && !ev.resolved) {
         ev.resolved = true;
-        if (inLane(live.x, eye.x, pad ? 0 : ev.lane)) {
+        // Quest can't see feet, so a step is read from the body: the head moving
+        // over to that side within the last beat or so (a lean or a step), or a
+        // hop or stomp anywhere (Kas 2026-12-09: one foot on a colour didn't count)
+        const leaned = pad ? true : (ev.lane < 0 ? leanPeakL : leanPeakR) > LEAN_IN;
+        if (leaned || inLane(live.x, eye.x, pad ? 0 : ev.lane) || stompPeak > STOMP_V * 0.7) {
           const sup = stompPeak > STOMP_V;
           ev.hit = musicT; ev.hx = _p.x; ev.hz = _p.z;
           state.hits++; addStreak(1);
@@ -517,9 +527,10 @@ export default {
       if (e <= 0.01) return;
       const ph = ((beatNow % 1) + 1) % 1, pulse = 1 + 0.25 * Math.max(0, 1 - ph * 4);
       const near = Math.max(0, Math.min(1, 1 - (ev.t - beatNow) / 2));
-      fx.tile(_p.x, _p.z, w * e, d * e, hex, (0.6 + 0.4 * near) * pulse * fade);
-      fx.shaft(_p.x, _p.z, w * 0.9 * e, (pad ? 1.7 : 1.1) * e, hex, (0.25 + 0.35 * near) * fade);
-      fx.floorPool(_p.x, _p.z, w * 1.6, hex, 0.25 * fade);
+      fx.tile(_p.x, _p.z, w * e, d * e, hex, (1.1 + 0.7 * near) * pulse * fade);
+      fx.tile(_p.x, _p.z, w * 0.55 * e, d * 0.55 * e, 0xffffff, (0.35 + 0.4 * near) * pulse * fade);   // a hot centre
+      fx.shaft(_p.x, _p.z, w * 0.9 * e, (pad ? 1.9 : 1.3) * e, hex, (0.5 + 0.5 * near) * fade);
+      fx.floorPool(_p.x, _p.z, w * 1.6, hex, 0.5 * fade);
     }
 
     // ---- round flow ----
@@ -529,7 +540,7 @@ export default {
       setBpm(tr.bpm); audio.setTrack(trackIdx); audio.restart(); state.track = tr.name;
       musicT = 0; beatNow = 0; prevBeat = 0; atBeat = 0; riserAt = -1;
       song = buildSong(atBeat);
-      for (const ev of song.events) { ev.slot = -1; ev.rideAcc = 0; ev.glow = 0; ev.hit = -1; ev.touchL = -9; ev.touchR = -9; ev.low = 9; ev.lean = 9; ev.resolved = false; ev.wob = 0; }
+      for (const ev of song.events) { ev.slot = -1; ev.cutB = -1e9; ev.rideAcc = 0; ev.glow = 0; ev.hit = -1; ev.touchL = -9; ev.touchR = -9; ev.low = 9; ev.lean = 9; ev.resolved = false; ev.wob = 0; }
       songStart = atBeat; first = 0; secIdx = -1; state.section = 'idle'; audio.setSection('idle');
       state.phase = 'play'; state.score = 0; state.streak = 0; state.flow = 0; state.newBest = false; state.overT = 0;
       state.hits = 0; state.misses = 0; state.rideBeats = 0; state.ducks = 0; state.jelly = 0; state.claps = 0;
@@ -587,6 +598,8 @@ export default {
       if (headSeen && dt > 0) headVy += ((live.y - lastHead.y) / dt - headVy) * Math.min(1, dt * 20);
       lastHead.copy(live); headSeen = true;
       stompPeak = Math.max(Math.abs(headVy), stompPeak * Math.exp(-dt / 0.35));
+      const hdx = live.x - eye.x, leanFade = Math.exp(-dt / 0.9);
+      leanPeakL = Math.max(-hdx, leanPeakL * leanFade); leanPeakR = Math.max(hdx, leanPeakR * leanFade);
 
       // song sections
       if (state.phase === 'play') {
@@ -671,6 +684,13 @@ export default {
         }
       }
 
+      // Floor Drops: a light under you in the colour of the side you're on, so you see where you stand
+      if (floorK > 0.05) {
+        const side = live.x - eye.x < -LEAN_IN * 0.7 ? -1 : live.x - eye.x > LEAN_IN * 0.7 ? 1 : 0;
+        const mhex = side < 0 ? RED : side > 0 ? GREEN : 0xffffff;
+        fx.floorPool(live.x, live.z, 0.42, mhex, 0.9 * floorK);
+        fx.tile(live.x, live.z, 0.2, 0.2, mhex, 0.5 * floorK);
+      }
       // your hands glow as the riders: hand colour, the rail's while riding, a flash on every hit
       for (const side of SIDES) {
         const h = H[side], L = glowLook[side];
@@ -717,13 +737,14 @@ export default {
       hand(side, p) { H[side].override = p ? new Vector3(p.x, p.y, p.z) : null; },
       head(p) { headOverride = p ? { ...p } : null; },
       // jump the song to beat b (earlier events are dropped quietly)
-      skipTo(b) { musicT = b * BEAT; beatNow = b; for (const ev of song.events) if ((ev.t1 ?? ev.t) < b - 1) { ev.done = true; if (ev.slot >= 0) { slotUsed[ev.slot] = 0; ev.slot = -1; } } },
+      skipTo(b) { musicT = b * BEAT; beatNow = b; audio.seek(musicT); for (const ev of song.events) if ((ev.t1 ?? ev.t) < b - 1) { ev.done = true; if (ev.slot >= 0) { slotUsed[ev.slot] = 0; ev.slot = -1; } } },
       // where a live event is now (for scripted hands)
       railPoint(id, b = beatNow) { const ev = song.events.find(e => e.id === id); return ev ? railPoint(ev, b, new Vector3()) : null; },
       drumPoint(id) { const ev = song.events.find(e => e.id === id); return ev ? drumPos(ev, new Vector3()) : null; },
       clapPoint() { return clapPos(new Vector3()); },
       tilePoint(id) { const ev = song.events.find(e => e.id === id); return ev ? tilePos(ev, new Vector3()) : null; },
       get handsGlow() { return handGlow.active; },
+      get lean() { return [leanPeakL, leanPeakR, live.x - eye.x, eye.x]; },
       get musicOn() { return audio.ready(); },
       get floorK() { return floorK; },
       get track() { return audio.track?.name ?? null; },
