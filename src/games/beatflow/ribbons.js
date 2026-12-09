@@ -69,7 +69,7 @@ export function createRibbon(parent, hex) {
         let r = base.r, g = base.g, bl = base.b;
         if (rainbow) { hue(time * 0.22 + i * 0.02 + (hex & 1) * 0.5, 1, 0.55, rgb); r = rgb[0]; g = rgb[1]; bl = rgb[2]; }
         if (hf[i] > 0) { const f = hf[i]; r += (fuseC.r - r) * f; g += (fuseC.g - g) * f; bl += (fuseC.b - bl) * f; }
-        const br = (0.14 + 0.85 * k + 0.4 * hf[i]) * taper * bright, hot = (0.35 + flow * 0.12 + 0.3 * hf[i]) * (0.3 + k) * taper ** 5;
+        const br = 1.35 * (0.2 + 0.85 * k + 0.4 * hf[i]) * taper * bright, hot = 1.4 * (0.35 + flow * 0.12 + 0.3 * hf[i]) * (0.3 + k) * taper ** 5;
         for (let k = 0; k < W; k++) {
           const q = o + k * 3, lk = LIGHT[k] * br, hk = k === 2 ? hot : 0;
           col[q] = r * lk + hk; col[q + 1] = g * lk + hk; col[q + 2] = bl * lk + hk;

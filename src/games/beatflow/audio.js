@@ -1,15 +1,18 @@
-// Beat Flow's music engine. The songs (round 3, Kas 2026-12-09: "royalty-free
-// music is the way to go") are produced tracks played from files, one per
-// round in turn, all CC0 (public domain, no credit needed) from "Free Rhythm
-// Game Music Pack 1" by Tricks & Traps on OpenGameArt (see music/README.md):
-//   Flying Temple (128 BPM, A minor), Ascend (130, C major), Lost Utopia (127, E).
-// Each file was cut to start exactly on a downbeat (beat 0 = 0 s) and
-// loudness-normalised; the tempo and beat grid were measured from the audio.
-// While a file plays, the game's beat clock is locked to it. The original
-// synth tracks below stay as the fallback (file missing or not decoded yet
-// never blocks a round for long) and play the idle groove after a song.
-// Synth tracks: Neon Bounce (112 BPM), Sunny Funk (104), Pixel Rush (124),
-// each with its own drums, bassline, chord part and a 4-bar hook melody.
+// Beat Flow's music engine: three original synth tracks made live with Web
+// Audio (no audio files, no network), one per round in turn. (Round 3 tried
+// CC0 song files; Kas 2026-12-09: the live synth sounded better, and only a
+// live band can answer the player, so the files were dropped.)
+// You play the music (Kas 2026-12-09): the backing keeps the groove; your
+// taiko hits are drums placed exactly on the beat (taiko(.., when)), a missed
+// orb is a dead thud (dud()); a rail's melody always plays while its rail is
+// on, bright and in tune from a riding hand, muffled and a little out of tune
+// when the hand isn't on it (railOn()), so you hear when you slip off. Your
+// hits are the loudest thing: the backing dips under each one, and a light
+// room reverb glues the synths together.
+//   Neon Bounce (112 BPM, C-G-Am-F, EDM-pop: sidechained supersaw stabs),
+//   Sunny Funk (104 BPM, Dm-G-C-Am: funky bass, clav plucks, swingy drums),
+//   Pixel Rush (124 BPM, Am-F-C-G, chiptune: square arps, octave bass, noise hats).
+// Each has its own drums, bassline, chord part and a 4-bar hook melody.
 // A lookahead scheduler queues every 16th note ~0.25 s ahead on the audio
 // clock (pump(), called each frame) and the game's beat clock is pulled onto
 // the audio clock (clock()), so what you see lands on what you hear.
@@ -46,7 +49,7 @@ function melody(str) {
 const pat = s => [...s].map(c => (c === 'x' ? 1 : c === 'o' ? 0.55 : 0));
 const _ = null;
 
-const SYNTH = [
+export const TRACKS = [
   {
     name: 'Neon Bounce', bpm: 112, bass: 'saw', chordsound: 'supersaw', lead: 'saw',
     chords: [{ root: 36, tones: [60, 64, 67] }, { root: 43, tones: [59, 62, 67] }, { root: 45, tones: [57, 60, 64] }, { root: 41, tones: [57, 60, 65] }],
@@ -72,23 +75,6 @@ const SYNTH = [
     melody: melody('A5 C6 E6 C6 A5 . E5 . | F5 A5 C6 A5 F5 . C6 . | G5 C6 E6 C6 G5 . E6 . | G5 B5 D6 B5 G5 . D6 B5'),
   },
 ];
-export const FALLBACK = SYNTH[0];
-// File tracks: tempo, the key's tonic chord (for the effects' bells and the
-// ride sparkle, which play in key over the music) and a pentatonic sparkle
-// line heard from a riding hand.
-const fileTrack = (name, file, bpm, root, tones, line) => ({
-  ...FALLBACK, name, file, bpm, lead: 'bell',
-  chords: [0, 1, 2, 3].map(() => ({ root, tones })),
-  melody: melody(line),
-});
-export const TRACKS = [
-  fileTrack('Flying Temple', new URL('./music/flying-temple.mp3', import.meta.url).href, 128, 45, [57, 60, 64],
-    'A5 . C6 . E6 . C6 . | G5 . C6 . E6 . G6 . | A5 . C6 . E6 . A6 . | G6 . E6 . D6 . C6 .'),
-  fileTrack('Ascend', new URL('./music/ascend.mp3', import.meta.url).href, 130, 36, [60, 64, 67],
-    'C6 . E6 . G6 . E6 . | D6 . G6 . A6 . G6 . | E6 . G6 . C7 . G6 . | A6 . G6 . E6 . D6 .'),
-  fileTrack('Lost Utopia', new URL('./music/lost-utopia.mp3', import.meta.url).href, 127, 40, [64, 67, 71],
-    'E6 . G6 . B6 . G6 . | D6 . G6 . B6 . D7 . | E6 . B6 . G6 . E6 . | D6 . E6 . G6 . B6 .'),
-];
 export const chordAt = (track, musicT) => track.chords[((Math.floor(musicT / BAR) % 4) + 4) % 4];
 
 // section mixes: drum, bass, chord and pad levels, kick every beat or half, filter
@@ -111,7 +97,7 @@ export function createBeatAudio({ parent = null, listener = null } = {}) {
   const ctx = L?.context ?? shared?.ctx ?? null;
   const nop = () => {};
   if (!ctx) {
-    return { clock: t => t, pump: nop, restart: nop, seek: nop, lock: nop, ready: () => true, setTrack: nop, setSection: nop, setFlow: nop, ride: nop, taiko: nop, clapDrop: nop, duckDrop: nop, curtain: nop, boing: nop, flowUp: nop, finale: nop, riser: nop, drop: nop, thump: nop, stomp: nop, launch: nop, running: () => false, track: TRACKS[0], dispose: nop };
+    return { clock: t => t, pump: nop, restart: nop, seek: nop, ready: () => true, timeOf: () => null, railOn: nop, dud: nop, dive: nop, lock: nop, setTrack: nop, setSection: nop, setFlow: nop, ride: nop, taiko: nop, clapDrop: nop, duckDrop: nop, curtain: nop, boing: nop, flowUp: nop, finale: nop, riser: nop, drop: nop, thump: nop, stomp: nop, launch: nop, running: () => false, track: TRACKS[0], dispose: nop };
   }
   let noise = shared?.ctx === ctx ? shared.noise : null;
   if (!noise) {
@@ -129,14 +115,6 @@ export function createBeatAudio({ parent = null, listener = null } = {}) {
   const music = keep(ctx.createGain()); music.gain.value = 0.8; music.connect(lp);
   const pump = keep(ctx.createGain()); pump.gain.value = 1; pump.connect(music);      // chords + pad, ducked by the kick
   const flat = keep(ctx.createGain()); flat.gain.value = 0.9; flat.connect(comp);
-  // the song file: under the compressor's threshold most of the time (it is mastered already)
-  const fileGain = keep(ctx.createGain()); fileGain.gain.value = 0.42; fileGain.connect(lp);
-  const buffers = new Map(), loading = new Map();
-  function load(url) {
-    if (!url || buffers.has(url) || loading.has(url)) return;
-    loading.set(url, fetch(url).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
-      .then(b => ctx.decodeAudioData(b)).then(buf => { buffers.set(url, buf); }).catch(() => { buffers.set(url, null); }));
-  }
 
   // 3D emitters (one-shots), and one per hand for the lead stems
   const spatial = !!(L && parent);
@@ -149,14 +127,29 @@ export function createBeatAudio({ parent = null, listener = null } = {}) {
     return { anchor, pa, g };
   };
   if (spatial) for (let i = 0; i < EMITTERS; i++) emitters.push(emitter());
+  // a small room: generated stereo impulse (decaying noise), a send from the leads, pads and bells
+  const verb = keep(ctx.createConvolver());
+  {
+    const len = Math.floor(ctx.sampleRate * 1.8), ir = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 3; }
+    verb.buffer = ir;
+  }
+  const verbOut = keep(ctx.createGain()); verbOut.gain.value = 0.28; verb.connect(verbOut); verbOut.connect(comp);
+  const toVerb = (node, k) => { const g = keep(ctx.createGain()); g.gain.value = k; node.connect(g); g.connect(verb); };
+  toVerb(pump, 0.35); toVerb(flat, 0.12);
   const lead = {};
   for (const side of ['left', 'right']) {
     const gain = keep(ctx.createGain()); gain.gain.value = 0;
     const filt = keep(ctx.createBiquadFilter()); filt.type = 'lowpass'; filt.frequency.value = 500; filt.Q.value = 4;
     gain.connect(filt);
+    // the sour path: notes while this hand's rail is on but the hand isn't on it
+    const sour = keep(ctx.createGain()); sour.gain.value = 0.55;
+    const sourF = keep(ctx.createBiquadFilter()); sourF.type = 'lowpass'; sourF.frequency.value = 650; sourF.Q.value = 0.7;
+    sour.connect(sourF);
     let e = null;
-    if (spatial) { e = emitter(); filt.connect(e.g); } else filt.connect(flat);
-    lead[side] = { gain, filt, e, on: false, offT: -9 };
+    if (spatial) { e = emitter(); filt.connect(e.g); sourF.connect(e.g); } else { filt.connect(flat); sourF.connect(flat); }
+    toVerb(filt, 0.4);
+    lead[side] = { gain, filt, sour, e, on: false, offT: -9, active: false };
   }
   let nextE = 0;
   const at = p => {
@@ -197,6 +190,7 @@ export function createBeatAudio({ parent = null, listener = null } = {}) {
   // drums
   const kick = (t, k) => {
     osc(music, t, { f: 165, f2: 46, glide: 0.1, a: 0.002, d: 0.36, peak: 1.0 * k });
+    osc(music, t, { f: 55, f2: 42, glide: 0.3, a: 0.004, d: 0.3, peak: 0.35 * k });   // sub
     osc(music, t, { type: 'triangle', f: 320, f2: 80, glide: 0.03, a: 0.001, d: 0.04, peak: 0.35 * k });
     hiss(music, t, { type: 'highpass', f: 3000, d: 0.01, peak: 0.16 * k });
     // sidechain: the chords and pad duck under every kick
@@ -224,77 +218,47 @@ export function createBeatAudio({ parent = null, listener = null } = {}) {
   const padChord = (t, ch, k) => { for (let i = 0; i < 3; i++) osc(pump, t, { type: 'triangle', f: mtof(ch.tones[i]), a: 0.4, d: BAR - 0.3, peak: 0.035 * k, detune: (i - 1) * 7 }); };
   const bell = (t, m, k, dest = music) => { osc(dest, t, { f: mtof(m), a: 0.003, d: 0.5, peak: 0.06 * k }); osc(dest, t, { f: mtof(m + 19), a: 0.003, d: 0.25, peak: 0.02 * k }); };
   const crash = (t, k, dest = music) => hiss(dest, t, { type: 'highpass', f: 4200, f2: 2600, d: 1.7, peak: 0.24 * k, q: 0.5 });
-  function leadNote(dest, t, m, kind, len) {
+  function leadNote(dest, t, m, kind, len, det = 0) {
     const d = Math.min(0.45, len);
-    if (kind === 'bell') { osc(dest, t, { f: mtof(m), a: 0.003, d: 0.35, peak: 0.12 }); osc(dest, t, { type: 'triangle', f: mtof(m + 12), a: 0.002, d: 0.12, peak: 0.04 }); }
-    else if (kind === 'square' || kind === 'chip') { osc(dest, t, { type: 'square', f: mtof(m), a: 0.004, d, peak: 0.1 }); if (kind === 'chip') osc(dest, t, { type: 'square', f: mtof(m + 12), a: 0.002, d: 0.05, peak: 0.04 }); }
+    if (det) { osc(dest, t, { type: 'triangle', f: mtof(m), a: 0.01, d, peak: 0.12, detune: det }); osc(dest, t, { type: 'sawtooth', f: mtof(m), a: 0.02, d: d * 0.8, peak: 0.05, detune: -det * 0.6 }); return; }
+    if (kind === 'square' || kind === 'chip') { osc(dest, t, { type: 'square', f: mtof(m), a: 0.004, d, peak: 0.1 }); if (kind === 'chip') osc(dest, t, { type: 'square', f: mtof(m + 12), a: 0.002, d: 0.05, peak: 0.04 }); }
     else { osc(dest, t, { type: 'sawtooth', f: mtof(m), a: 0.01, d, peak: 0.12, detune: -8 }); osc(dest, t, { type: 'sawtooth', f: mtof(m), a: 0.01, d, peak: 0.08, detune: 9 }); }
   }
 
   // ---- clock & scheduler ----
-  let zero = null, nextStep = 0, mix = MIX.idle, mixName = 'idle', flow = 0, musicNow = 0, T = TRACKS[0];
-  let src = null, fileOn = false, fileEnded = false, waitT = 0;
+  let zero = null, nextStep = 0, mix = MIX.idle, flow = 0, musicNow = 0, T = TRACKS[0];
   const latency = () => (ctx.outputLatency || ctx.baseLatency || 0);
   function running() { return ctx.state === 'running'; }
-  function stopFile() {
-    if (src) { try { src.onended = null; src.stop(); } catch { /* not started */ } try { src.disconnect(); } catch { /* gone */ } src = null; }
-    fileOn = false;
-  }
-  // play the song file from `from` seconds; beat 0 of the song lands at zero
-  function startFile(buf, from) {
-    stopFile();
-    const t0 = ctx.currentTime + 0.08;
-    src = ctx.createBufferSource(); src.buffer = buf; src.connect(fileGain); src.start(t0, Math.max(0, from));
-    const me = src; src.onended = () => { if (src === me) { fileOn = false; fileEnded = true; src = null; } try { me.disconnect(); } catch { /* gone */ } };
-    fileOn = true; fileEnded = false; zero = t0 - from; nextStep = Math.max(0, Math.ceil(from / (BEAT / 4)));
-  }
   // The game's beat clock, nudged onto the audio clock while audio runs (a
   // stalled or suspended context leaves the game's own clock in charge).
-  // With a song file it holds at 0 until the file is decoded and started
-  // (at most ~4 s, then the synth fallback plays instead), then follows it.
   function clock(musicT) {
     if (!running()) { if (ctx.state === 'suspended') ctx.resume().catch(() => {}); zero = null; return musicT; }
-    if (T.file && !fileOn && !fileEnded) {
-      const buf = buffers.get(T.file);
-      if (buf === undefined && waitT < 4) { waitT += 1 / 60; return 0; }
-      if (buf) {
-        const t0 = ctx.currentTime + 0.08;
-        startFile(buf, 0);
-        return musicT > 0 ? 0 : musicT;
-      }
-      fileEnded = true;   // failed to load: the synth fallback takes over from here
-    }
     const now = ctx.currentTime - latency();
     if (zero === null) zero = now - musicT;
     const err = now - zero - musicT;
-    if (Math.abs(err) > 0.25) { if (fileOn) return now - zero; zero = now - musicT; return musicT; }
+    if (Math.abs(err) > 0.25) { zero = now - musicT; return musicT; }
     return musicT + err * 0.08;
   }
   function playStep(step, t) {
-    const s = step % 16, bar = Math.floor(step / 16), m = mix;
-    const P = T.file ? (fileOn ? null : FALLBACK) : T;    // who plays the band
-    let ch = T.chords[bar % 4];
-    if (P) {
-    const T = P; ch = P.chords[bar % 4];
+    const s = step % 16, bar = Math.floor(step / 16), ch = T.chords[bar % 4], m = mix;
     if (T.kick[s] && (!m.half || s % 8 === 0)) kick(t, m.kick * T.kick[s]);
-    if (T.snare[s]) snare(t, m.snare * T.snare[s]);
-    if (T.hat[s]) hat(t, m.hat * T.hat[s], T === SYNTH[0] && s % 4 === 2);
+    if (T.snare[s]) snare(t, m.snare * T.snare[s] * 0.6);   // quieter: the backbeat is yours to play
+    if (T.hat[s]) hat(t, m.hat * T.hat[s], T === TRACKS[0] && s % 4 === 2);
     if (flow >= 2 && T.shaker[s]) shake(t, T.shaker[s]);
     const bn = T.bassline[s];
     if (bn !== null) bassNote(t, ch.root + bn, m.bass * (s % 4 === 0 ? 1 : 0.82), T.bass);
     if (flow >= 4 && s % 8 === 4) bassNote(t, ch.root + 24, m.bass * 0.3, T.bass);
     if (m.chord > 0 && T.stab[s]) chordHit(t, ch, m.chord, T.chordsound, s);
     if (s === 0 && m.pad > 0 && (flow >= 1 || m.pad > 0.9)) padChord(t, ch, m.pad * (flow >= 1 ? 1 : 0.7));
-    }
-    if (flow >= 3 && (s === 6 || s === 14)) bell(t, ch.tones[(bar + s) % 3] + 12, P ? 1 : 0.6);
+    if (flow >= 3 && (s === 6 || s === 14)) bell(t, ch.tones[(bar + s) % 3] + 12, 1);
     // lead stems: the hook melody, audible only while a hand rides (or just let go)
     const i = (bar % 4) * 16 + s, mel = T.melody[i];
     if (mel !== null) {
       let len = 1; while (len < 8 && T.melody[(i + len) % 64] === null) len++;
       for (const side of ['left', 'right']) {
-        const ld = lead[side];
-        if (!ld.on && musicNow - ld.offT > 1.2) continue;
-        leadNote(ld.gain, t, mel - (side === 'left' ? 12 : 0), T.lead, len * BEAT / 4 * 0.9);
+        const ld = lead[side], m2 = mel - (side === 'left' ? 12 : 0), ln = len * BEAT / 4 * 0.9;
+        if (ld.on || musicNow - ld.offT < 0.25) leadNote(ld.gain, t, m2, T.lead, ln);
+        else if (ld.active) leadNote(ld.sour, t, m2, T.lead, ln, (Math.random() < 0.5 ? -1 : 1) * (28 + Math.random() * 22));
       }
     }
   }
@@ -308,34 +272,28 @@ export function createBeatAudio({ parent = null, listener = null } = {}) {
     }
   }
   const nowT = () => ctx.currentTime + 0.005;
-  // the sweep filter: a Floor Drop takes a song file down to its kick and bass
-  const lpFor = () => (fileOn && mixName === 'floor' ? 380 : mix.lp);
   const curChord = () => chordAt(T, musicNow);
 
   return {
     clock, pump: pumpSteps, running,
     get track() { return T; },
-    setTrack(i) {
-      T = TRACKS[((i % TRACKS.length) + TRACKS.length) % TRACKS.length];
-      load(T.file); load(TRACKS[(TRACKS.indexOf(T) + 1) % TRACKS.length].file);   // this song and the next
-    },
-    // the game's clock went back to 0 (a new track): start the steps (and the file) again
-    restart() { stopFile(); nextStep = 0; zero = null; fileEnded = false; waitT = 0; },
-    // jump the song to t seconds (dev skipTo)
-    seek(t) {
-      const buf = T.file ? buffers.get(T.file) : null;
-      if (buf && running()) startFile(buf, t); else { zero = null; nextStep = Math.max(0, Math.ceil(t / (BEAT / 4))); }
-    },
-    // is the song file playing (or not needed)?
-    ready() { return !T.file || fileOn || fileEnded; },
+    setTrack(i) { T = TRACKS[((i % TRACKS.length) + TRACKS.length) % TRACKS.length]; },
+    // the game's clock went back to 0 (a new track): start the steps again
+    restart() { nextStep = 0; zero = null; },
+    // jump the beat clock (dev skipTo)
+    seek(t) { zero = null; nextStep = Math.max(0, Math.ceil(t / (BEAT / 4))); },
+    ready: () => true,
+    // the audio-clock time a moment of the song (musicT seconds) is heard; null if not running
+    timeOf(mt) { return running() && zero !== null ? zero + mt + latency() : null; },
+    // is a rail for this hand on right now? (its melody plays, sour if the hand isn't on it)
+    railOn(side, on) { if (lead[side]) lead[side].active = on; },
     setSection(name) {
-      mix = MIX[name] ?? MIX.idle; mixName = name;
-      const t = ctx.currentTime; lp.frequency.cancelScheduledValues(t); lp.frequency.setTargetAtTime(lpFor(), t, 0.3);
+      mix = MIX[name] ?? MIX.idle;
+      const t = ctx.currentTime; lp.frequency.cancelScheduledValues(t); lp.frequency.setTargetAtTime(mix.lp, t, 0.3);
     },
     setFlow(level) { flow = level; },
     // the bar before a drop: noise riser, snare roll, the filter closes
-    riser(beats = 4, next = 'drop') {
-      if (fileOn && next !== 'floor') return;   // a produced song builds its own drops
+    riser(beats = 4) {
       const t = nowT(), dur = beats * BEAT;
       hiss(flat, t, { f: 400, f2: 7000, q: 2, a: dur * 0.9, d: 0.1, peak: 0.16 });
       for (let i = 0; i < beats * 4; i++) hiss(music, t + i * BEAT / 4, { f: 1900, q: 0.7, d: 0.06, peak: 0.03 + 0.12 * i / (beats * 4) });
@@ -344,9 +302,8 @@ export function createBeatAudio({ parent = null, listener = null } = {}) {
     // the drop lands: crash, sub boom, filter back open
     drop() {
       const t = nowT();
-      if (fileOn) { lp.frequency.cancelScheduledValues(t); lp.frequency.setTargetAtTime(lpFor(), t, 0.05); return; }
       crash(t, 1.3, flat); osc(flat, t, { f: 90, f2: 35, glide: 0.6, a: 0.005, d: 0.8, peak: 0.8 });
-      lp.frequency.cancelScheduledValues(t); lp.frequency.setValueAtTime(lpFor(), t);
+      lp.frequency.cancelScheduledValues(t); lp.frequency.setValueAtTime(mix.lp, t);
     },
     // a hand riding a rail (on) at p: opens its lead stem, heard from the hand
     ride(side, on, p, amount = 1) {
@@ -359,14 +316,30 @@ export function createBeatAudio({ parent = null, listener = null } = {}) {
       }
       if (ld.e && p) ld.e.anchor.position.set(p.x, p.y, p.z);
     },
-    // k: how hard the slap was (0.5 soft .. 1.5 hard): louder, deeper, a crack on top
-    taiko(p, perfect, k = 1) {
-      const t = nowT(), d = at(p), ch = curChord(), v = 0.65 + 0.35 * Math.min(1.5, k);
-      osc(d, t, { f: 140 - 15 * k, f2: 48, glide: 0.16 + 0.05 * k, a: 0.002, d: 0.42, peak: 1.0 * v });
-      osc(d, t, { type: 'triangle', f: 210, f2: 120, glide: 0.08, a: 0.002, d: 0.12, peak: 0.35 * v });
+    // your drum: k = how hard (0.5 tap .. 1.5 big slap); when = the audio time of its
+    // beat, so an early hit still lands on the beat. The backing dips under it.
+    taiko(p, perfect, k = 1, when = null) {
+      const t = when !== null && when > ctx.currentTime ? when : nowT(), d = at(p), ch = curChord(), v = 0.7 + 0.35 * Math.min(1.5, k);
+      osc(d, t, { f: 140 - 15 * k, f2: 48, glide: 0.16 + 0.05 * k, a: 0.002, d: 0.42, peak: 1.15 * v });
+      osc(d, t, { type: 'triangle', f: 210, f2: 120, glide: 0.08, a: 0.002, d: 0.12, peak: 0.4 * v });
       hiss(d, t, { type: 'lowpass', f: 900, d: 0.07, peak: 0.6 * v });
+      hiss(d, t, { f: 2000, q: 0.8, d: 0.14, peak: 0.28 * v });                       // the snare in it: your backbeat
       if (k > 1.05) hiss(d, t, { type: 'highpass', f: 2500, d: 0.05, peak: 0.25 * (k - 1) });
       bell(t, ch.tones[Math.floor(Math.random() * 3)] + 12, perfect ? 2.2 : 1.6, d);
+      music.gain.cancelScheduledValues(t); music.gain.setValueAtTime(0.5, t); music.gain.linearRampToValueAtTime(0.8, t + 0.16);
+    },
+    // a missed drum: a dull, short, slightly flat thud (no buzzer, just "that wasn't it")
+    dud(p) {
+      const t = nowT(), d = at(p);
+      osc(d, t, { type: 'triangle', f: 96, f2: 70, glide: 0.12, a: 0.004, d: 0.16, peak: 0.45, detune: -40 });
+      hiss(d, t, { type: 'lowpass', f: 350, d: 0.08, peak: 0.25 });
+    },
+    // the Floor Drop is coming: a long falling whoosh and a dropping tone (look down)
+    dive() {
+      const t = nowT();
+      osc(flat, t, { f: 880, f2: 110, glide: 0.9, a: 0.02, d: 0.9, peak: 0.12 });
+      osc(flat, t + 0.05, { type: 'triangle', f: 660, f2: 82, glide: 0.9, a: 0.02, d: 0.9, peak: 0.08 });
+      hiss(flat, t, { f: 5000, f2: 300, q: 1.2, a: 0.05, d: 0.9, peak: 0.12 });
     },
     clapDrop(p) {
       const t = nowT(), ch = curChord();
@@ -435,7 +408,6 @@ export function createBeatAudio({ parent = null, listener = null } = {}) {
       for (const m of ch.tones) osc(flat, t + 0.66, { type: 'sawtooth', f: mtof(m), a: 0.1, d: 1.6, peak: 0.07, lp: 600, lp2: 3000 });
     },
     dispose() {
-      stopFile();
       for (const x of live) { try { x.onended = null; x.stop(); } catch { /* not started */ } try { x.disconnect(); } catch { /* gone */ } }
       live.clear();
       for (const x of nodes) { try { x.disconnect(); } catch { /* gone */ } }
