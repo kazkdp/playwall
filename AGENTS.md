@@ -1,6 +1,7 @@
 # PlayWall development instructions
 
-Read docs/PLAYWALL.md, docs/NEXT.md and docs/SDK.md before work. To show a deep 3D world behind the wall (a "depth window"), read docs/DEPTH-WINDOW.md.
+Read docs/PLAYWALL.md, docs/NEXT.md and docs/SDK.md before work.
+To plug in a finished game folder by hand, follow docs/ADD-A-GAME.md. To show a deep 3D world behind the wall (a "depth window"), read docs/DEPTH-WINDOW.md.
 
 ## Who may change what (Kas, 2026-12-06) — applies to every AI agent
 Claude is the project lead and owns the core wall. Every other agent (Antigravity/Gemini, ChatGPT/Codex, Google AI Studio or any other) may only build individual games and plug them into the wall:
