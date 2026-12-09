@@ -46,7 +46,7 @@ export function wallCrossing(p, v, g = G, out = { t: 0, x: 0, y: 0 }) {
 
 // The open window: the whole wall (Kas 2026-12-09: no fake frame), inset 1 cm.
 export function openingFor(PW, PH) {
-  return { x0: -PW / 2 + 0.01, x1: PW / 2 - 0.01, y0: -PH / 2 + 0.01, y1: PH / 2 - 0.01 };
+  return { x0: -PW / 2, x1: PW / 2, y0: -PH / 2, y1: PH / 2 };
 }
 // The window the ball may pass through: {hw, hh, cy} half-sizes and centre y of the opening,
 // shrunk by the ball radius. inWindow: is a crossing inside it?

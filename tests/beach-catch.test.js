@@ -238,3 +238,12 @@ test('release: lifting the ball is a toss even with some forward motion; a push 
   assert.equal(releaseKind({ x: 0, y: 0.1, z: 0.4 }), null, 'slow');
   assert.equal(releaseKind({ x: 0, y: -0.2, z: 1.2 }), null, 'pulling back');
 });
+
+test('round 9: a harder hit lands deeper in the cove', async () => {
+  const { assistPass, windowFor } = await import('../src/games/beach-catch/logic.js');
+  const PW = 1.6, PH = 1.0, sandY = -0.75, win = windowFor(PW, PH);
+  const p = { x: 0, y: 0.1, z: 0.35 };
+  const zs = [1.4, 2.4, 3.6, 5].map(sp => assistPass(p, { x: 0, y: sp * 0.15, z: -sp }, win, sandY, PW, true, 5.6).target.z);
+  for (let i = 1; i < zs.length; i++) assert.ok(zs[i] <= zs[i - 1] + 0.1, `hit ${i} landed nearer: ${zs}`);
+  assert.ok(zs[3] < zs[0] - 1.5, `a hard hit must go well past a soft one: ${zs}`);
+});

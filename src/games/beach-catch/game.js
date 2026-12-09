@@ -55,7 +55,7 @@ import rockUrl from './assets/coastal_rock.glb?url';
 const DIRECT = { slap: 1, bump: 1, kick: 1, header: 1 };       // returns hit straight back, no hold
 const JUG_HOP = 0.5;                                  // s per keepy-up
 const FOOT_SIDE = 0.04;                               // kicking foot's x offset (m, at 0.7 size)
-const FLOOR_WAIT = 10;                                // s a dropped ball waits on the room floor
+const FLOOR_WAIT = 8;                                 // s a dropped ball waits on the room floor
 const HUT_SPOT = { x: HUT.x + 0.95, z: HUT.z + 0.75 };
 const SIDES = ['left', 'right'];
 
@@ -206,7 +206,7 @@ export default {
       if (!script) return;
       script.i++; script.t = 0;
       const s = script.steps[script.i];
-      if (!s) { script = null; return; }
+      if (!s) { script = null; if (ball.state === 'gone' && comp) freshBall(); return; }
       const mine = script;
       s.go?.();
       // a step may have started another script
@@ -216,7 +216,7 @@ export default {
       if (!script) return;
       script.t += dt;
       const s = script.steps[script.i];
-      if (!s) { script = null; return; }
+      if (!s) { script = null; if (ball.state === 'gone' && comp) freshBall(); return; }
       if ((s.dur != null && script.t >= s.dur) || (s.until && s.until())) next();
     }
 
@@ -839,7 +839,11 @@ export default {
         }
       } else {
         const ground = sandY + cove.sandHeight(ball.p.x, ball.p.z) + BALL_R;
-        if (ball.p.y < ground && ball.v.y < 0) {
+        if (ball.p.y < ground && ball.v.y < 0 && plan) {
+          // never a bounce before his catch (round 9, Kas): the ball skims the sand and he takes it now
+          ball.p.y = ground; ball.v.y = 0; ball.v.x *= 0.5; ball.v.z *= 0.5;
+          plan.at = Math.min(plan.at, time0 + 0.12);
+        } else if (ball.p.y < ground && ball.v.y < 0) {
           ball.p.y = ground;
           ball.bounces++;
           cove.puff(ball.p.x, ball.p.z, 5, 0.6);
@@ -854,6 +858,39 @@ export default {
       if (ball.p.z < -6.5 || Math.abs(ball.p.x) > 8 || ball.p.y < floorY - 0.5 || ball.p.z > 8) loseBall();
     }
 
+    // The ball can never sink under the room floor or the sand, whatever moves it (hands,
+    // his gestures, the catch pull) (round 9, Kas)
+    function keepAboveGround() {
+      if (ball.state === 'gone') return;
+      if (!Number.isFinite(ball.p.x + ball.p.y + ball.p.z)) return;
+      const g = ball.p.z >= -0.05 ? floorY + BALL_R : sandY + cove.sandHeight(ball.p.x, ball.p.z) + BALL_R * 0.95;
+      if (ball.p.y < g) { ball.p.y = g; if (ball.v.y < 0) ball.v.y = 0; }
+    }
+    // A ball that can't be found for 8 s is replaced by a new one (round 9, Kas: the ball went
+    // missing and the game had to be restarted). 'Found' = in someone's hands, on the floor
+    // waiting, or in a flight/scene that is still going somewhere.
+    let lostT = 0, flightT = 0;
+    function watchdog(dt) {
+      const st = ball.state;
+      flightT = st === 'flight' ? flightT + dt : 0;
+      const finite = Number.isFinite(ball.p.x + ball.p.y + ball.p.z);
+      const ok = finite && (
+        st === 'held' || st === 'floor' ||
+        (st === 'flight' && flightT < 8) ||
+        (st === 'rest' && plan) ||
+        (st === 'companion' && (script || plan || ball.jug)) ||
+        ((st === 'lying' || st === 'gone') && script));
+      lostT = ok ? 0 : lostT + dt;
+      if (lostT < (finite ? 8 : 0.5)) return;
+      lostT = 0; flightT = 0;
+      plan = null; script = null; ball.jug = null;
+      if (!finite) ball.p.set(0, sandY + 0.3, -2.5);
+      ball.v.set(0, 0, 0);
+      if (comp) { comp.faceLock = false; comp.stop(); }
+      if (ball.state !== 'gone' && ball.state !== 'companion') { balls.sparks.burst(ball.p, 12, [0xffd23f, 0xfff3b0, 0xffffff], 1.2, 0.7); audio.pop(at(ball.p)); }
+      ball.state = 'gone';
+      if (comp) freshBall();
+    }
     // a ball resting on the room floor rolls to a stop and waits; the companion waves for it
     function stepFloor(dt) {
       ball.floorT += dt;
@@ -950,6 +987,8 @@ export default {
 
     // ---- dev hooks for emulator checks ----
     const dev = {
+      // simulate the lost-ball bug: the ball stranded with nobody coming for it
+      lose() { plan = null; script = null; ball.state = "rest"; ball.p.set(0.3, sandY + 0.2, -2.6); },
       get state() { return { ball: ball.state, by: ball.by, plan: plan?.kind ?? null, script: !!script, rally: { ...rally }, ready, p: ball.p.toArray().map(v => +v.toFixed(2)), comp: comp ? [+comp.x.toFixed(2), +comp.z.toFixed(2)] : null }; },
       // throw from in front of the eye: dx sideways bias, up, speed
       throwNow(speed = 2.2, dx = 0, up = 0.6) {
@@ -1028,6 +1067,8 @@ export default {
         stepScript(dt);
         stepPlan(dt);
         stepBall(dt);
+        keepAboveGround();
+        watchdog(dt);
         stepWait(dt, time);
         stepInteract(dt, time);
         comp.update(dt, time);
