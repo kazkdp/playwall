@@ -512,6 +512,11 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Custom on purpose: riding a moving curve, swept slap tests and a beat clock are not SDK grab/poke interactions; Havok is off in this app. Sound uses three PositionalAudio on the SDK AudioListener (AudioSource only plays files).
 - Results: see docs/NEXT.md. Not a headset test.
 
+## 2026-12-09 Beat Flow round 3 (review items + royalty-free music)
+- Music licence: CC0 only, so files can sit in this public repo and be served from Pages with no credit or terms to track. OpenGameArt was added to the cloud environment's allowed hosts (Kas approved) to fetch them. Tempo was confirmed from the audio (onset comb fit matched the pack's stated BPMs to 0.01). Key estimated from chroma (Lost Utopia is E Phrygian-ish, so its bells use E minor).
+- A produced song builds its own drops, so file tracks skip our riser and crash except into Floor Drops; the Floor Drop is a 380 Hz low-pass on the song (Kas's "melody strips to bassline and kick").
+- Glowing hands reuse the SDK hand mesh (same skeleton) rather than a custom hand; controllers keep their orbs.
+
 ## 2026-12-09 Beat Flow: lock-on
 - Cause of "hands don't reach the waves": rails ended at the meeting shell 0.58 m from the eye (near full arm reach) and capture only looked at the rail point at the hand's depth. Now rails continue in to the hands and capture uses the nearest point on the drawn rail. Lock-on is shown with a ring, flash, collar, chime and per-beat haptics, without new UI.
 

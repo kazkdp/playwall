@@ -20,18 +20,30 @@ const clap = at => ({ kind: 'clap', at });
 const duck = at => ({ kind: 'duck', at });
 const curtain = (at, side) => ({ kind: 'curtain', at, side });
 
-const ARCH_L = [[0, -0.15, 0.15], [2, -0.55, 0.75], [4, -0.95, 0.55], [6, -0.8, 0.1]];
-const CHORUS_L = [[0, -0.2, 0.3], [2, -0.7, 0.9], [4, -1, 0.4], [6, -0.6, 0.1], [8, -0.3, 0.6]];
+// Round 3 (Kas 2026-12-09, outside review): phrases are dance moves, not
+// shapes. Like Beat Saber's "instructed motion", each one leads the body
+// through a movement a dancer would make (open the arms, a wave passing from
+// one hand to the other, crossing the arms, both hands circling) so you dance
+// without being taught.
+const OPEN_L = [[0, -0.1, 0.2], [2, -0.5, 0.55], [4, -0.95, 0.8], [6, -0.6, 0.45], [8, -0.15, 0.15]];
+// a circle (rx, ry in lane units) round (cx, cy), one beat per eighth of a turn
+const circle = (b0, cx, cy, rx, ry, a0 = Math.PI) => Array.from({ length: 9 }, (_, i) => {
+  const a = a0 - i * Math.PI / 4;
+  return [b0 + i, +(cx + rx * Math.cos(a)).toFixed(3), +(cy + ry * Math.sin(a)).toFixed(3)];
+});
+const SPIRAL_L = circle(0, -0.45, 0.5, 0.35, 0.4);
 
 export const PHRASES = [
-  { name: 'The Rainbow Arch', events: [
-    rail('L', ARCH_L), rail('R', mirror(ARCH_L)),
-    drum(8, 'L', -0.4), drum(10, 'R', 0.4), drum(12, 'L', -0.4), drum(13, 'R', 0.4),
+  // both hands start together low in the middle, open wide and up, and close again
+  { name: 'Open Arms', events: [
+    rail('L', OPEN_L), rail('R', mirror(OPEN_L)),
+    drum(10, 'L', -0.4), drum(11, 'R', 0.4), drum(12, 'L', -0.4), drum(14, 'R', 0.4),
   ] },
-  { name: 'Double Side-Wave', events: [
-    rail('L', [[0, -0.5, 0.4], [2, -0.05, 0.6], [4, -0.75, 0.3], [6, -0.2, 0.55], [8, -0.6, 0.35]]),
-    rail('R', [[0, 0.25, 0.35], [2, 0.7, 0.55], [4, 0.0, 0.3], [6, 0.55, 0.5], [8, 0.15, 0.35]]),
-    drum(10, 'L', -0.35), drum(11, 'R', 0.35), drum(12, 'L', -0.35),
+  // a wave rolls in from the left hand, then the right hand rolls it back
+  { name: 'Passing Wave', events: [
+    rail('L', [[0, -0.9, 0.3], [1, -0.7, 0.7], [2, -0.4, 0.85], [3, -0.2, 0.5], [4, -0.05, 0.2]]),
+    rail('R', [[4, 0.9, 0.3], [5, 0.7, 0.7], [6, 0.4, 0.85], [7, 0.2, 0.5], [8, 0.05, 0.2]]),
+    drum(10, 'L', -0.35), drum(11, 'R', 0.35), drum(12, 'L', -0.35), drum(13, 'R', 0.35),
   ] },
   { name: 'Taiko Groove', events: [
     drum(0, 'L', -0.4), drum(2, 'R', 0.4), drum(4, 'L', -0.4), drum(6, 'R', 0.4),
@@ -49,10 +61,13 @@ export const PHRASES = [
     curtain(11, -1), rail('R', [[8, 0.2, 0.3], [10, 0.7, 0.6], [12, 0.9, 0.3]]),
     drum(14, 'L', -0.2), drum(15, 'R', 0.2),
   ] },
-  { name: 'Twin Figure-Eight', events: [
-    rail('L', [[0, -0.6, 0.5], [2, 0.15, 0.8], [4, 0.5, 0.5], [6, -0.1, 0.2], [8, -0.6, 0.5]]),
-    rail('R', [[0, 0.6, 0.5], [2, -0.15, 0.2], [4, -0.5, 0.5], [6, 0.1, 0.8], [8, 0.6, 0.5]]),
-    drum(10, 'R', 0.35), drum(12, 'L', -0.35),
+  // cross the arms (left under, right over), hold, and open them again
+  { name: 'Crossover', events: [
+    rail('L', [[0, -0.55, 0.45], [2, 0.0, 0.15], [4, 0.5, 0.4]]),
+    rail('R', [[0, 0.55, 0.55], [2, 0.0, 0.85], [4, -0.5, 0.6]]),
+    rail('L', [[6, 0.5, 0.4], [8, 0.0, 0.15], [10, -0.55, 0.45]]),
+    rail('R', [[6, -0.5, 0.6], [8, 0.0, 0.85], [10, 0.55, 0.55]]),
+    drum(12, 'L', -0.4), drum(14, 'R', 0.4),
   ] },
   { name: 'Cascade Drums', events: [
     drum(0, 'L', -0.5), drum(1, 'R', 0.5), drum(2, 'L', -0.25), drum(3, 'R', 0.25),
@@ -60,8 +75,9 @@ export const PHRASES = [
     rail('L', [[9, -0.7, 0.2], [11, -0.25, 0.75], [13, -0.6, 0.25]]),
     rail('R', [[9, 0.7, 0.2], [11, 0.25, 0.75], [13, 0.6, 0.25]]),
   ] },
-  { name: 'Grand Chorus Flow', events: [
-    rail('L', CHORUS_L), rail('R', mirror(CHORUS_L)),
+  // the chorus: both hands draw a full circle, mirrored, then the gold clap
+  { name: 'Spiral Chorus', events: [
+    rail('L', SPIRAL_L), rail('R', mirror(SPIRAL_L)),
     drum(9, 'L', -0.35), drum(10, 'R', 0.35),
     clap(13),
   ] },

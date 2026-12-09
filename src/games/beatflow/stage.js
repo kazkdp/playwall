@@ -70,7 +70,7 @@ export function createHud(PW, PH) {
   const geo = new PlaneGeometry(w, h);
   const mat = new MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false });
   const mesh = new Mesh(geo, mat);
-  mesh.position.set(0, PH / 2 - h / 2 - Math.min(0.03, PH * 0.04), 0.005);
+  mesh.position.set(0, PH / 2 - h / 2 - Math.min(0.015, PH * 0.02), 0.005);
   mesh.renderOrder = 3;
   let key = '';
   const FLOW_C = ['#8a7bff', '#00f0ff', '#ff2bd6', '#ffd34d', '#ffffff'];
@@ -79,24 +79,36 @@ export function createHud(PW, PH) {
     const k = `${s.phase}|${s.score}|${s.streak}|${s.best}|${s.flow}|${s.newBest}|${prog}`;
     if (k === key) return; key = k;
     g.clearRect(0, 0, W, H);
-    g.fillStyle = 'rgba(8,6,24,.84)'; g.beginPath(); g.roundRect(8, 8, W - 16, H - 16, 56); g.fill();
-    g.lineWidth = 6; g.strokeStyle = FLOW_C[s.flow] + 'aa'; g.stroke();
+    if (s.phase === 'over') {
+      g.fillStyle = 'rgba(8,6,24,.84)'; g.beginPath(); g.roundRect(8, 8, W - 16, H - 16, 56); g.fill();
+      g.lineWidth = 6; g.strokeStyle = FLOW_C[s.flow] + 'aa'; g.stroke();
+    }
     g.textAlign = 'center'; g.textBaseline = 'middle';
     const col = (x, label, value, c, big = 96) => {
       g.font = '800 34px system-ui, sans-serif'; g.fillStyle = 'rgba(200,190,255,.75)'; g.fillText(label, x, 58);
       g.font = `900 ${big}px system-ui, sans-serif`; g.fillStyle = '#fff'; g.shadowColor = c; g.shadowBlur = 26; g.fillText(String(value), x, 140, 300); g.shadowBlur = 0;
     };
     if (s.phase !== 'over') {
-      col(190, 'SCORE', s.score, '#00f0ff');
-      col(W / 2, 'STREAK', s.streak, FLOW_C[s.flow]);
+      // round 3: a slim strip along the top edge of the wall (the tunnel stays clear);
+      // no board, just glowing numbers, the flow pips and the song's progress
+      g.textBaseline = 'alphabetic';
+      const num = (x, label, value, c, align) => {
+        g.textAlign = align;
+        g.font = '800 26px system-ui, sans-serif'; g.fillStyle = 'rgba(210,200,255,.8)'; g.fillText(label, x, 34);
+        g.font = '900 60px system-ui, sans-serif'; g.fillStyle = '#fff'; g.shadowColor = c; g.shadowBlur = 22; g.fillText(String(value), x, 92); g.shadowBlur = 0;
+      };
+      num(70, 'SCORE', s.score, '#00f0ff', 'left');
+      num(W - 70, 'BEST', s.best, '#ffd34d', 'right');
+      g.textAlign = 'center';
+      g.font = '900 54px system-ui, sans-serif'; g.fillStyle = FLOW_C[s.flow]; g.shadowColor = FLOW_C[s.flow]; g.shadowBlur = 20;
+      g.fillText(s.streak > 0 ? `${s.streak}` : '', W / 2, 70); g.shadowBlur = 0;
       for (let i = 0; i < 4; i++) {
-        g.beginPath(); g.arc(W / 2 - 54 + i * 36, 204, 11, 0, 7);
-        g.fillStyle = i < s.flow ? FLOW_C[i + 1] : 'rgba(255,255,255,.12)'; g.fill();
+        g.beginPath(); g.arc(W / 2 - 54 + i * 36, 92, 8, 0, 7);
+        g.fillStyle = i < s.flow ? FLOW_C[i + 1] : 'rgba(255,255,255,.15)'; g.fill();
       }
-      col(W - 190, 'BEST', s.best, '#ffd34d', 80);
-      // song progress
-      g.fillStyle = 'rgba(255,255,255,.1)'; g.fillRect(90, H - 30, W - 180, 6);
-      g.fillStyle = FLOW_C[s.flow]; g.fillRect(90, H - 30, (W - 180) * Math.min(1, s.progress ?? 0), 6);
+      g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(70, 112, W - 140, 4);
+      g.fillStyle = FLOW_C[s.flow]; g.fillRect(70, 112, (W - 140) * Math.min(1, s.progress ?? 0), 4);
+      g.textBaseline = 'middle';
     } else {
       col(W / 2 - 150, 'SCORE', s.score, s.newBest ? '#ffd34d' : '#00f0ff', 120);
       col(W - 200, s.newBest ? 'NEW BEST!' : 'BEST', s.best, '#ffd34d', 90);
@@ -106,6 +118,8 @@ export function createHud(PW, PH) {
   }
   return {
     mesh, draw, width: w, height: h,
+    // where the score number sits (wall coords), for the score sparks to fly to
+    scoreAt(out) { return out.set(mesh.position.x - w / 2 + w * (150 / W), mesh.position.y + h / 2 - h * (70 / H), mesh.position.z); },
     dispose() { mesh.removeFromParent(); geo.dispose(); mat.dispose(); tex.dispose(); },
   };
 }

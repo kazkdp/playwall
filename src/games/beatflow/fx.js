@@ -35,6 +35,7 @@ function writeM(arr, i, ax, ay, az, bx, by, bz, cx, cy, cz, px, py, pz) {
   arr[o + 12] = px; arr[o + 13] = py; arr[o + 14] = pz; arr[o + 15] = 1;
 }
 const C = new Color();
+const HAZE = 0.6, POOL = 0.75;
 function rgb(arr, i, hex, k) { C.setHex(hex); arr[i * 3] = C.r * k; arr[i * 3 + 1] = C.g * k; arr[i * 3 + 2] = C.b * k; }
 
 export function createFx({ free, floor, clip = m => m }) {
@@ -133,13 +134,14 @@ export function createFx({ free, floor, clip = m => m }) {
       writeM(p.m.instanceMatrix.array, p.n, r, 0, 0, 0, r, 0, 0, 0, r, x, y, z);
       rgb(p.m.instanceColor.array, p.n, hex, k); p.n++;
     },
-    glow(x, y, z, s, hex, k = 0.6) { billboard(P.glows, x, y, z, s, hex, k); },
+    // round 3 art pass: crisp cores, less haze (HAZE scales every soft glow and floor pool)
+    glow(x, y, z, s, hex, k = 0.6) { billboard(P.glows, x, y, z, s * 0.8, hex, k * HAZE); },
     ring(x, y, z, s, hex, k = 0.8) { billboard(P.rings, x, y, z, s, hex, k); },
     chevron(x, y, z, s, hex, k = 0.8) { billboard(P.chevs, x, y, z, s, hex, k); },
     floorPool(x, z, s, hex, k = 0.5) {
       const p = P.pools; if (p.n >= p.cap) return;
       writeM(p.m.instanceMatrix.array, p.n, s, 0, 0, 0, 1, 0, 0, 0, s, x, floor() + 0.004, z);
-      rgb(p.m.instanceColor.array, p.n, hex, k); p.n++;
+      rgb(p.m.instanceColor.array, p.n, hex, k * POOL); p.n++;
     },
     // a glowing bar: centre, size, colour, jelly wobble (0..1) and its phase
     beam(x, y, z, sx, sy, sz, hex, k, wob = 0, ph = 0) {
@@ -162,13 +164,15 @@ export function createFx({ free, floor, clip = m => m }) {
       rgb(p.m.instanceColor.array, p.n, hex, k); p.n++;
     },
     // sparks: n at (x,y,z) with spread speed sp, size s, life, drifting down to the floor
-    sparks(x, y, z, hex, n, sp = 0.5, s = 0.02, life = 1, up = 0.2) {
+    // dir (optional, unit vector) + bias 0..1: a shatter thrown the way the hand went
+    sparks(x, y, z, hex, n, sp = 0.5, s = 0.02, life = 1, up = 0.2, dir = null, bias = 0) {
       C.setHex(hex);
       for (let j = 0; j < n; j++) {
         const i = ki; ki = (ki + 1) % KN; if (K.n < KN) K.n++;
         K.p[i * 3] = x; K.p[i * 3 + 1] = y; K.p[i * 3 + 2] = z;
         const a = Math.random() * 6.283, e = Math.random() * 2 - 1, r = Math.sqrt(1 - e * e), v = sp * (0.4 + Math.random() * 0.6);
         K.v[i * 3] = Math.cos(a) * r * v; K.v[i * 3 + 1] = e * v + up; K.v[i * 3 + 2] = Math.sin(a) * r * v;
+        if (dir) { const b = bias * (0.6 + Math.random() * 0.8) * sp * 1.6; K.v[i * 3] = K.v[i * 3] * (1 - bias * 0.5) + dir.x * b; K.v[i * 3 + 1] = K.v[i * 3 + 1] * (1 - bias * 0.5) + dir.y * b; K.v[i * 3 + 2] = K.v[i * 3 + 2] * (1 - bias * 0.5) + dir.z * b; }
         K.age[i] = 0; K.life[i] = life * (0.6 + Math.random() * 0.6); K.s[i] = s * (0.6 + Math.random() * 0.8);
         K.c[i * 3] = C.r; K.c[i * 3 + 1] = C.g; K.c[i * 3 + 2] = C.b;
       }
