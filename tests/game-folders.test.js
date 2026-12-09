@@ -8,7 +8,10 @@ import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const ROOT = new URL('../src/games/', import.meta.url).pathname;
-const folders = readdirSync(ROOT).filter(f => statSync(join(ROOT, f)).isDirectory());
+// A folder with no .js files yet (only assets, e.g. art dropped in ahead of the game) is not a game:
+// src/games/index.js only finds folders with an index.js.
+const hasCode = f => readdirSync(join(ROOT, f)).some(n => n.endsWith('.js'));
+const folders = readdirSync(ROOT).filter(f => statSync(join(ROOT, f)).isDirectory() && hasCode(f));
 const meta = f => readFileSync(join(ROOT, f, 'index.js'), 'utf8');
 
 test('there are game folders', () => assert.ok(folders.length > 0));
