@@ -14,7 +14,7 @@ export const WORLD_ORDER = Object.freeze(['valley', 'sunset', 'twilight', 'alpin
 export const MOODS = [
   {
     id: 'golden',
-    name: 'Ghibli Valley',
+    name: 'Sky Meadow',
     worldId: 'valley',
     skyTop: 0x3b78b8,
     skyHorizon: 0xf3bf85,
@@ -25,7 +25,7 @@ export const MOODS = [
   },
   {
     id: 'canyon',
-    name: 'Amber Highlands',
+    name: 'Golden Canyon',
     worldId: 'sunset',
     skyTop: 0x4c3575,
     skyHorizon: 0xf59d62,
@@ -36,7 +36,7 @@ export const MOODS = [
   },
   {
     id: 'twilight',
-    name: 'Lantern Cliffs',
+    name: 'Ember Caldera',
     worldId: 'twilight',
     skyTop: 0x131d47,
     skyHorizon: 0x5c5c9c,
@@ -47,7 +47,7 @@ export const MOODS = [
   },
   {
     id: 'alpine',
-    name: 'Alpine Dawn',
+    name: 'Frozen Peaks',
     worldId: 'alpine',
     skyTop: 0x26548c,
     skyHorizon: 0xc2dced,
@@ -58,7 +58,7 @@ export const MOODS = [
   },
   {
     id: 'citadel',
-    name: 'Sky Citadel',
+    name: 'Cloud Citadel',
     worldId: 'citadel',
     skyTop: 0x2c68b2,
     skyHorizon: 0xebdcb8,
@@ -114,7 +114,7 @@ const swayPlatform = (w, x, bottomY, z = 0, swayAmp = 0.20, swaySpeed = 1.15, sw
   piece('swayPlatform', 'platform', w, 0.055, 0.16, x, bottomY, z, { swayAmp, swaySpeed, swayPhase });
 const cursedUrn = (x, bottomY, z = 0) => piece('cursedUrn', 'urn', 0.105, 0.145, 0.105, x, bottomY, z);
 
-// ---- Handcrafted Onboarding Levels 1–6 (World 1: Ghibli Valley — ZERO exposed bombs!) ----
+// ---- Handcrafted Onboarding Levels 1–6 (World 1: Sky Meadow — ZERO exposed bombs!) ----
 const HANDCRAFTED_OPENING = [
   // LEVEL 1: Glass Archway — Pure keystone collapse, zero bombs, teaches glass vs stone instantly!
   {
