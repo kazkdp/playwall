@@ -256,13 +256,15 @@ export function createCove({ PW, PH, sandY, eye, opening, light, renderer = null
   const maskMat = keep(new MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false, side: FrontSide }));
   // rounded corners that follow the wall's own outline (round 7, Kas: "the wall edge and the
   // game edge are two different things"); same radius rule as the hub outline, minus the inset
-  const rc = Math.max(0.005, Math.min(0.05, Math.min(PW, PH) * 0.08) - 0.01);
+  const rc = Math.max(0.005, Math.min(0.05, Math.min(PW, PH) * 0.08));
   const rr = new Shape();
   rr.moveTo(-ow / 2 + rc, -oh / 2); rr.lineTo(ow / 2 - rc, -oh / 2); rr.quadraticCurveTo(ow / 2, -oh / 2, ow / 2, -oh / 2 + rc);
   rr.lineTo(ow / 2, oh / 2 - rc); rr.quadraticCurveTo(ow / 2, oh / 2, ow / 2 - rc, oh / 2); rr.lineTo(-ow / 2 + rc, oh / 2);
   rr.quadraticCurveTo(-ow / 2, oh / 2, -ow / 2, oh / 2 - rc); rr.lineTo(-ow / 2, -oh / 2 + rc); rr.quadraticCurveTo(-ow / 2, -oh / 2, -ow / 2 + rc, -oh / 2);
   const mask = new Mesh(keep(new ShapeGeometry(rr, 8)), maskMat);
-  mask.position.set((opening.x0 + opening.x1) / 2, (opening.y0 + opening.y1) / 2, 0);
+  // on the wall outline's own plane (the game group sits 18 mm in front of the glass; the
+  // outline is 4 mm in front), so from an angle the window's edge and the wall's edge are one
+  mask.position.set((opening.x0 + opening.x1) / 2, (opening.y0 + opening.y1) / 2, -0.014);
   mask.renderOrder = MASK_ORDER;
   root.add(mask);
   function applyStencil() {
