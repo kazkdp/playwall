@@ -587,3 +587,8 @@ Kas: kids wandering at the wall started games by accident with Quest's far point
 - Bounce catches removed: Kas: catching on the rebound "is not on". Short passes are lifted the minimum needed instead.
 - The "cliff" look: the painted sea sat far below the sand's back edge. A 3D sea plane at sand level now meets the sand along `lipDepth(x)` (JS and GLSL copies in environment.js must stay the same).
 - The portal mask is still a square rect inside the rounded hub outline; matching the rounded corners would be a core wall change.
+
+## 2026-12-09 Beach Catch round 7
+- "Ball magically goes to his feet": the last-0.3 s pull covered for a companion that hadn't arrived. Now reachability decides run / dash / dive up front, so the pull only closes a few cm.
+- Mask rounded in the game itself (environment.js), copying the hub's corner rule rather than importing core code.
+- Sand height now includes side dune banks; anything placed with `sandHeight` outside the play zone sits on the dunes.

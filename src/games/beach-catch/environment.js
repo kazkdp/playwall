@@ -23,7 +23,7 @@ import {
   Group, Mesh, InstancedMesh, Object3D, PlaneGeometry, BufferGeometry, Float32BufferAttribute,
   SphereGeometry, TubeGeometry, CatmullRomCurve3, Vector3, Color,
   MeshBasicMaterial, ShaderMaterial, TextureLoader, SRGBColorSpace, RepeatWrapping, ClampToEdgeWrapping,
-  AlwaysStencilFunc, EqualStencilFunc, ReplaceStencilOp, KeepStencilOp, FrontSide, DoubleSide,
+  Shape, ShapeGeometry, AlwaysStencilFunc, EqualStencilFunc, ReplaceStencilOp, KeepStencilOp, FrontSide, DoubleSide,
   CustomBlending, OneFactor, AddEquation, LinearMipmapLinearFilter, DataTexture,
 } from '@iwsdk/core';
 import { canvasTex } from '../kit.js';
@@ -132,7 +132,9 @@ const SHELL_FRAG = /* glsl */`
     vec3 light = uAmb * 0.8 + uSunCol * max(dot(N, uSun), 0.0) * 0.55 + uLift;
     vec3 tb = uBall - vW; float dist = length(tb);
     light += uBallCol * uBallK * 1.6 * max(dot(N, tb / max(dist, 1e-3)), 0.0) * smoothstep(9.0, 0.0, dist);
-    gl_FragColor = vec4(a.rgb * light, a.a);
+    // soft edges, so a painting never ends in a hard line when you look in from the side (round 7)
+    float ef = smoothstep(0.0, 0.08, vUv.x) * smoothstep(1.0, 0.92, vUv.x) * smoothstep(0.0, 0.05, vUv.y) * smoothstep(1.0, 0.95, vUv.y);
+    gl_FragColor = vec4(a.rgb * light, a.a * ef);
     #include <colorspace_fragment>
   }
 `;
@@ -252,7 +254,14 @@ export function createCove({ PW, PH, sandY, eye, opening, light, renderer = null
   // ---- the mask: the opening (the whole wall) writes WORLD_BIT ----
   const ow = opening.x1 - opening.x0, oh = opening.y1 - opening.y0;
   const maskMat = keep(new MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false, side: FrontSide }));
-  const mask = new Mesh(keep(new PlaneGeometry(ow, oh)), maskMat);
+  // rounded corners that follow the wall's own outline (round 7, Kas: "the wall edge and the
+  // game edge are two different things"); same radius rule as the hub outline, minus the inset
+  const rc = Math.max(0.005, Math.min(0.05, Math.min(PW, PH) * 0.08) - 0.01);
+  const rr = new Shape();
+  rr.moveTo(-ow / 2 + rc, -oh / 2); rr.lineTo(ow / 2 - rc, -oh / 2); rr.quadraticCurveTo(ow / 2, -oh / 2, ow / 2, -oh / 2 + rc);
+  rr.lineTo(ow / 2, oh / 2 - rc); rr.quadraticCurveTo(ow / 2, oh / 2, ow / 2 - rc, oh / 2); rr.lineTo(-ow / 2 + rc, oh / 2);
+  rr.quadraticCurveTo(-ow / 2, oh / 2, -ow / 2, oh / 2 - rc); rr.lineTo(-ow / 2, -oh / 2 + rc); rr.quadraticCurveTo(-ow / 2, -oh / 2, -ow / 2 + rc, -oh / 2);
+  const mask = new Mesh(keep(new ShapeGeometry(rr, 8)), maskMat);
   mask.position.set((opening.x0 + opening.x1) / 2, (opening.y0 + opening.y1) / 2, 0);
   mask.renderOrder = MASK_ORDER;
   root.add(mask);
@@ -306,7 +315,9 @@ export function createCove({ PW, PH, sandY, eye, opening, light, renderer = null
 
   // ---- 3D sand: x widens with depth, far edge rolls down over a soft lip ----
   {
-    const NX = 40, NZ = 24, pos = [], nor = [], uv = [], idx = [];
+    const NX = 72, NZ = 24, pos = [], nor = [], uv = [], idx = [], bank = [];
+    const smoothstep = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const bankStart = d => Math.min(2.0, Math.max(0.4, PW * 0.5 * (1 + d / 1.7) * 0.82)) + 0.9;
     const rnd = seeded(7);
     const bumps = Array.from({ length: 6 }, () => [rnd() * 6 - 3, -rnd() * 4.2 - 0.4, 0.4 + rnd() * 0.8, (rnd() - 0.3) * 0.09]);
     const hAt = (x, z) => {
@@ -315,16 +326,28 @@ export function createCove({ PW, PH, sandY, eye, opening, light, renderer = null
       const d = -z;
       const lip = lipDepth(x);
       if (d > lip) { const k = (d - lip) / 0.9; h -= 0.55 * k * k; }
-      return h * Math.min(1, d / 0.5);
+      h *= Math.min(1, d / 0.5);
+      // round 7 (Kas: peeking left and right showed the sand's side edge): past the play area
+      // the sand climbs into dune banks on both sides, so the cove is closed in, and the banks
+      // sink back down to the waterline at the back
+      const s = Math.abs(x) - bankStart(d);
+      if (s > 0) {
+        const fade = 1 - smoothstep(lip - 1.4, lip + 0.2, d);
+        const rise = 1.5 * smoothstep(0, 2.4, s) + 0.5 * smoothstep(1.8, 6, s);
+        h += (rise + 0.28 * (vn(x * 0.9 + d * 0.7 + 11) - 0.5) * smoothstep(0, 1.2, s)) * fade;
+      }
+      return h;
     };
     for (let j = 0; j <= NZ; j++) {
       const v = j / NZ, z = -(v * (SAND_DEPTH + 0.8));
       // wide enough that its side edges never show, even looking in from the side
-      const half = 3.2 + -z * 1.7;
+      const half = 7 + -z * 1.7;
       for (let i = 0; i <= NX; i++) {
-        const x = -half + 2 * half * (i / NX);
+        // denser near the middle, where the play is
+        const u = 2 * (i / NX) - 1, x = half * Math.sign(u) * Math.abs(u) ** 1.6;
         const y = sandY + hAt(x, z);
         pos.push(x, y, z);
+        bank.push(Math.min(1, Math.max(0, (Math.abs(x) - bankStart(-z)) / 1.6)) * (1 - smoothstep(lipDepth(x) - 1.4, lipDepth(x) + 0.2, -z)));
         const e = 0.05, nx = hAt(x - e, z) - hAt(x + e, z), nz = hAt(x, z - e) - hAt(x, z + e);
         const l = Math.hypot(nx, 2 * e, nz);
         nor.push(nx / l, 2 * e / l, nz / l);
@@ -339,17 +362,25 @@ export function createCove({ PW, PH, sandY, eye, opening, light, renderer = null
     g.setAttribute('position', new Float32BufferAttribute(pos, 3));
     g.setAttribute('normal', new Float32BufferAttribute(nor, 3));
     g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+    g.setAttribute('bank', new Float32BufferAttribute(bank, 1));
     g.setIndex(idx);
     const sandMat = wmat(new ShaderMaterial({
-      vertexShader: LIT_VERT,
+      vertexShader: LIT_VERT.replace('varying vec2 vUv;', 'attribute float bank; varying float vBank; varying vec2 vUv;').replace('vUv = uv;', 'vUv = uv; vBank = bank;'),
       fragmentShader: /* glsl */`
         uniform sampler2D map; uniform sampler2D nmap;
         uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uAmb;
         uniform vec3 uBall; uniform vec3 uBallCol; uniform float uBallK;
         uniform vec3 uFar; uniform vec3 uX; uniform vec3 uZ; uniform float uWallZ;
-        varying vec2 vUv; varying vec3 vN; varying vec3 vW;
+        varying vec2 vUv; varying vec3 vN; varying vec3 vW; varying float vBank;
+        float hb(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float nb(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hb(i), hb(i + vec2(1, 0)), f.x), mix(hb(i + vec2(0, 1)), hb(i + vec2(1, 1)), f.x), f.y); }
         void main() {
           vec3 alb = texture2D(map, vUv).rgb * vec3(1.06, 1.0, 0.9);
+          // the side dunes: warmer, darker sand with patches of dune grass
+          float grass = smoothstep(0.45, 0.75, nb(vUv * 2.3) * 0.7 + nb(vUv * 7.0) * 0.3 + vBank * 0.35) * vBank;
+          alb = mix(alb, alb * vec3(0.92, 0.86, 0.76), vBank * 0.6);
+          alb = mix(alb, vec3(0.42, 0.55, 0.24) * (0.8 + 0.4 * nb(vUv * 19.0)), grass * 0.85);
           vec3 n = texture2D(nmap, vUv).rgb * 2.0 - 1.0;
           vec3 Nf = normalize(vN);
           vec3 N = normalize(uX * n.x - uZ * n.y + Nf * n.z * 1.4);
