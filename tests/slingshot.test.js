@@ -29,8 +29,7 @@ import {
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  DECK, FORTRESS_Z, SKY_LAYOUT, WORLD_DEFS, buildRockMass, computeCloudLayout, computeIsletLayout,
-  islandProfile, laneHalfWidth, worldTheme,
+  DECK, EYE, FORTRESS_Z, GROUND_DROP, MEADOW, WORLD_DEFS, fitArch, meadowHeight, measureFlatTop, paintingArc, worldTheme,
 } from '../src/games/slingshot/world-config.js';
 
 test('auto-height rail clamps comfortably inside wall frame for kids and adults', () => {
@@ -235,115 +234,98 @@ test('all 200 campaign levels have valid bounds, finite shot queues, zero spawn 
   ]), 1);
 });
 
-test('sky world presets: one code-only palette per campaign world, in level order', () => {
+const SLING = path.resolve('src/games/slingshot');
+
+function readGlbPositions(file) {
+  const buf = fs.readFileSync(file);
+  const jsonLen = buf.readUInt32LE(12);
+  const json = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'));
+  const binStart = 20 + jsonLen + 8;
+  const accIdx = json.meshes[0].primitives[0].attributes.POSITION;
+  const acc = json.accessors[accIdx];
+  const view = json.bufferViews[acc.bufferView];
+  const off = binStart + (view.byteOffset ?? 0) + (acc.byteOffset ?? 0);
+  const out = new Float32Array(acc.count * 3);
+  for (let i = 0; i < out.length; i++) out[i] = buf.readFloatLE(off + i * 4);
+  return { pos: out, min: acc.min, max: acc.max };
+}
+
+test('meadow world presets: one colour grade per campaign world over a complete art pack', () => {
   assert.deepEqual(WORLD_DEFS.map(w => w.id), [...WORLD_ORDER]);
   assert.equal(WORLD_DEFS[0].name, 'Sky Meadow');
   const hex = v => Number.isInteger(v) && v >= 0 && v <= 0xffffff;
   for (const w of WORLD_DEFS) {
     for (const k of ['zenith', 'mid', 'fog']) assert.ok(hex(w.sky[k]), `${w.id} sky.${k}`);
-    for (const k of ['under', 'mid', 'top']) assert.ok(hex(w.cloud[k]), `${w.id} cloud.${k}`);
-    for (const k of ['dark', 'light', 'cap']) assert.ok(hex(w.rock[k]), `${w.id} rock.${k}`);
-    assert.ok(hex(w.sunColor) && hex(w.hemiSky) && hex(w.hemiGround) && hex(w.particleColor));
-    // Sun sits behind the wall, above the horizon and off the fortress centre line.
-    const [sx, sy, sz] = w.sun.dir;
-    assert.ok(sz < 0 && sy > 0.05 && Math.abs(sx) > 0.2, `${w.id} sun placement`);
+    assert.ok(hex(w.grade) && hex(w.lift) && hex(w.sunColor) && hex(w.hemiSky) && hex(w.hemiGround));
     const t = worldTheme(w);
     assert.match(t.fogColor, /^#[0-9a-f]{6}$/);
-    assert.equal(t.gorgeAudio, 'echo'); // bottomless sky: no water splash
-    assert.ok(['pollen', 'dust', 'embers', 'snow', 'stardust'].includes(t.particleStyle));
-  }
-  assert.equal(new Set(WORLD_DEFS.map(w => w.particleMode)).size, WORLD_DEFS.length);
-  assert.ok(fs.existsSync(path.resolve('src/games/slingshot/assets/tex_wood.webp')));
-  assert.ok(fs.existsSync(path.resolve('src/games/slingshot/assets/tex_stone.webp')));
-  assert.ok(!fs.existsSync(path.resolve('src/games/slingshot/assets/worlds')), 'painted world layers removed');
-});
-
-test('clouds: upper band stays out of the aiming lane, lower band drifts in the abyss under the island', () => {
-  for (const [PW, PH] of [[1.1, 0.66], [1.6, 1.0], [2.4, 1.4]]) {
-    const deckY = -PH * 0.42;
-    const clouds = computeCloudLayout(PW, PH, deckY);
-    assert.equal(clouds.length, SKY_LAYOUT.upperClouds + SKY_LAYOUT.lowerClouds);
-    for (const c of clouds) {
-      assert.ok(c.z < -5, 'clouds are far behind the fortress');
-      if (c.band === 'upper') {
-        assert.ok(c.z <= -12 && c.z >= -22);
-        const wide = Math.abs(c.x) > laneHalfWidth(c.z);
-        const high = c.y > deckY + 2.5;
-        assert.ok(wide || high, `upper cloud at x=${c.x.toFixed(2)} y=${c.y.toFixed(2)} z=${c.z.toFixed(2)} clutters the lane`);
-      } else {
-        assert.ok(c.y < deckY - 1.5, 'lower band is below the island');
-        assert.ok(c.z <= -6 && c.z >= -18);
-      }
+    assert.equal(t.gorgeAudio, 'echo');
+    // each pack folder holds the 2 world images + the 4 block maps, all WebP
+    for (const f of ['sky_backdrop', 'ground_seamless', 'tex_wood', 'tex_wood_normal', 'tex_stone', 'tex_stone_normal']) {
+      const fp = path.join(SLING, 'assets/worlds', w.pack, `${f}.webp`);
+      assert.ok(fs.existsSync(fp), `missing ${fp}`);
+      const head = fs.readFileSync(fp).subarray(0, 12).toString('latin1');
+      assert.ok(head.startsWith('RIFF') && head.endsWith('WEBP'), `${f} is WebP`);
     }
   }
+  const glb = path.join(SLING, 'assets/natural_stone_arch.glb');
+  assert.ok(fs.statSync(glb).size < 1024 * 1024, 'arch GLB under 1 MB');
 });
 
-test('islets sit in the far outer thirds, clear of the aiming lane', () => {
+test('painted arc: hill line just under eye level, the meadow meets it far away and stays flat where things land', () => {
+  const arc = paintingArc();
+  assert.ok(arc.v0 < 0 && arc.v1 > 0.6, 'arc spans below and well above eye level');
+  assert.ok(Math.abs(arc.horizonAngle) < 0.05);
+  // the meadow's far edge sits within ~2 degrees of eye level, so it closes against the painted hills
+  const groundBelowEye = EYE.y - (-0.42 - GROUND_DROP);
+  const farAngle = Math.atan(groundBelowEye / (EYE.z - MEADOW.zFar));
+  assert.ok(farAngle < 0.035, `far edge ${farAngle} rad below eye`);
+  assert.ok(MEADOW.blendFar < arc.R + EYE.z, 'meadow has fully taken the painted colour before the painting');
+  // landing area around the arch is dead flat (matches the flat physics floor)
+  for (let x = -3; x <= 3; x += 0.5) for (let z = -0.4; z >= -5; z -= 0.5) assert.ok(Math.abs(meadowHeight(x, z)) < 1e-12);
+  assert.ok(Math.abs(meadowHeight(3, -30)) > 0.01, 'rolling swells far away');
+});
+
+test('stone arch is fitted so its flat top is exactly the 1.50 m x 0.70 m deck and its feet stand on the meadow', () => {
+  const { pos, min, max } = readGlbPositions(path.join(SLING, 'assets/natural_stone_arch.glb'));
+  const top = measureFlatTop(pos, 0.01);
   const deckY = -0.42;
-  const islets = computeIsletLayout(1.6, 1.0, deckY);
-  assert.equal(islets.length, SKY_LAYOUT.islets);
-  for (const s of islets) {
-    assert.ok(s.z <= -13 && s.z >= -21);
-    // islet radius is about 1 m x scale
-    assert.ok(Math.abs(s.x) - s.scale > laneHalfWidth(s.z), `islet at x=${s.x.toFixed(2)} z=${s.z} overlaps the lane`);
+  const fit = fitArch({ min: { x: min[0], y: min[1], z: min[2] }, max: { x: max[0], y: max[1], z: max[2] } }, top, deckY);
+  const X = v => v * fit.sx + fit.px; const Y = v => v * fit.sy + fit.py; const Z = v => v * fit.sz + fit.pz;
+  assert.ok(Math.abs(Y(max[1]) - deckY) < 1e-6, 'top flush with the deck');
+  assert.ok(Math.abs(Y(min[1]) - (deckY - GROUND_DROP)) < 1e-6, 'feet on the meadow');
+  assert.ok(Math.abs(X(top.cx - top.x) + DECK.w / 2) < 1e-6 && Math.abs(X(top.cx + top.x) - DECK.w / 2) < 1e-6);
+  assert.ok(Math.abs(Z(top.cz - top.z) - (FORTRESS_Z - DECK.d / 2)) < 1e-6 && Math.abs(Z(top.cz + top.z) - (FORTRESS_Z + DECK.d / 2)) < 1e-6);
+  // nothing pokes above the deck, and the archway is open through the middle near the ground
+  let blocked = 0;
+  for (let i = 0; i < pos.length; i += 3) {
+    assert.ok(Y(pos[i + 1]) <= deckY + 1e-6);
+    if (Math.abs(X(pos[i])) < 0.2 && Y(pos[i + 1]) < deckY - 0.45) blocked++;
   }
+  assert.equal(blocked, 0, 'arch opening is clear');
 });
 
-function faceNormals(pos) {
-  const out = [];
-  for (let i = 0; i < pos.length; i += 9) {
-    const u = [pos[i + 3] - pos[i], pos[i + 4] - pos[i + 1], pos[i + 5] - pos[i + 2]];
-    const v = [pos[i + 6] - pos[i], pos[i + 7] - pos[i + 1], pos[i + 8] - pos[i + 2]];
-    out.push({
-      n: [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]],
-      c: [(pos[i] + pos[i + 3] + pos[i + 6]) / 3, (pos[i + 1] + pos[i + 4] + pos[i + 7]) / 3, (pos[i + 2] + pos[i + 5] + pos[i + 8]) / 3],
-    });
-  }
-  return out;
-}
-
-test('floating island hugs the 1.50 m x 0.70 m physics deck and stays under the budget', () => {
-  assert.deepEqual({ ...DECK }, { w: 1.5, d: 0.7 });
-  assert.equal(FORTRESS_Z, -1.65);
-  const rings = islandProfile();
-  const m = buildRockMass({ hx: DECK.w / 2, hz: DECK.d / 2, rings, tipY: -SKY_LAYOUT.islandDepth, sides: 24, seed: 2 });
-  const tris = m.pos.length / 9;
-  assert.ok(tris < 900, `island tris ${tris}`);
-  let maxY = -Infinity; let minY = Infinity; let maxX = 0; let maxZ = 0;
-  for (let i = 0; i < m.pos.length; i += 3) {
-    maxY = Math.max(maxY, m.pos[i + 1]); minY = Math.min(minY, m.pos[i + 1]);
-    maxX = Math.max(maxX, Math.abs(m.pos[i])); maxZ = Math.max(maxZ, Math.abs(m.pos[i + 2]));
-  }
-  assert.ok(maxY < 0, 'nothing pokes above the deck top, so blocks sit flush');
-  assert.ok(minY <= -0.85 && minY >= -1.1, `rock drops ${-minY} m`);
-  // The grass lip may overhang the deck by a few cm only (debris must still tumble off).
-  assert.ok(maxX <= DECK.w / 2 + 0.06 && maxZ <= DECK.d / 2 + 0.06, `overhang ${maxX} ${maxZ}`);
-  // The top ring meets the deck edge exactly.
-  assert.equal(rings[0].inset, 0);
-  // Faces point outwards (seen from outside).
-  let inward = 0;
-  for (const f of faceNormals(m.pos)) {
-    if (f.n[0] * f.c[0] + f.n[2] * f.c[2] < -1e-6) inward++;
-  }
-  assert.ok(inward <= 2, `${inward} inward faces`);
-  // Grass on top, rock below.
-  assert.equal(m.tone[0], 1);
-  assert.ok(m.tone[m.tone.length - 1] < 0.5);
-});
-
-test('slingshot sky world code: stencilled, disposed, no per-frame allocation in update loops', () => {
-  const src = fs.readFileSync(path.resolve('src/games/slingshot/world-diorama.js'), 'utf8');
-  assert.ok(!/import\.meta\.glob|\.webp/.test(src), 'no painted layers bundled');
+test('slingshot meadow world code: stencilled, disposed, no per-frame allocation in update loops', () => {
+  const src = fs.readFileSync(path.join(SLING, 'world-diorama.js'), 'utf8');
   assert.ok(!/transmission/.test(src));
-  // every material goes through clipMat (portal stencil) except the off-screen PMREM sky copy
+  // every visible material goes through clipMat (portal stencil); only the off-screen PMREM copies don't
   const mats = (src.match(/new ShaderMaterial\(/g) || []).length;
   const clipped = (src.match(/clipMat\(regM\(new ShaderMaterial\(/g) || []).length;
-  assert.equal(mats - clipped, 1);
+  assert.equal(mats - clipped, 2);
   assert.match(src, /envTarget\.dispose\(\)/);
   assert.match(src, /pmrem\.dispose\(\)/);
   const upd = src.slice(src.indexOf('function update(dt, time)'), src.indexOf('function dispose()'));
-  assert.ok(!/new [A-Z]|\[\]|\{\s*\}|=>/.test(upd.replace(/\/\/.*$/gm, '')), 'update() allocates');
-  const dio = fs.readFileSync(path.resolve('src/games/slingshot/diorama.js'), 'utf8');
-  assert.match(dio, /pebbles\.dispose\(\)/);
+  assert.ok(!/new [A-Z]|\[\]|\{\s*\}|=>/.test(upd.replace(/\/\/.*$/gm, '')), 'world update() allocates');
+  const dio = fs.readFileSync(path.join(SLING, 'diorama.js'), 'utf8');
   assert.match(dio, /SLINGSHOT_PORTAL_REF = 160/);
+  assert.match(dio, /new GLTFLoader\(\)/);
+  assert.match(dio, /natural_stone_arch\.glb\?url/);
+  assert.match(dio, /archGltfRes\) r\.dispose\(\)/);
+  assert.match(dio, /clipMat\(regM\(new MeshStandardMaterial/);
+  const game = fs.readFileSync(path.join(SLING, 'game.js'), 'utf8');
+  assert.match(game, /contactShadows\.dispose\(\)/);
+  const grounding = game.slice(game.indexOf('function updateGrounding('), game.indexOf('function destroyBlockEntity('));
+  assert.ok(!/new [A-Z]|\[\]|=>/.test(grounding), 'grounding update allocates');
+  const mats2 = fs.readFileSync(path.join(SLING, 'materials.js'), 'utf8');
+  assert.ok(!/transmission:\s*[1-9]|transmission:\s*0\.[1-9]/.test(mats2));
 });

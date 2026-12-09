@@ -1,11 +1,11 @@
-// Slingshot Smash portal stage: the game's own stencil window, the 3D sky world behind it
-// (world-diorama.js) and the floating bastion island the fortress stands on.
+// Slingshot Smash portal stage: the game's own stencil window, the painted meadow world behind it
+// (world-diorama.js) and the natural stone arch the fortress stands on.
 // - Owns an isolated portal stencil mask (SLINGSHOT_PORTAL_REF = 160; bitmask-safe >= 65,
 //   disjoint from PlayWall's 0x01 window mask and WINDOW_REF = 64) mounted on freeGroup so
-//   PlayWall's post-unfold clip release never leaks the sky world into MR passthrough.
-// - The island: stone deck slab exactly matching the 1.50 m x 0.70 m physics collider, a grass lip,
-//   and a faceted rock mass tapering about 1 m down, plus 3 pebbles bobbing under the tip.
-//   No side piers or backstop, so shots and debris tumble off every edge into the sky.
+//   PlayWall's post-unfold clip release never leaks the world into MR passthrough.
+// - The arch (assets/natural_stone_arch.glb, main-thread GLTFLoader) is fitted so its flat top is exactly
+//   the 1.50 m x 0.70 m physics deck, flush with deckY, and its feet stand on the meadow GROUND_DROP below.
+//   No side piers or backstop: shots and debris tumble off every edge onto the meadow.
 import {
   AlwaysStencilFunc,
   EqualStencilFunc,
@@ -14,9 +14,7 @@ import {
   AlwaysDepth,
   BufferGeometry,
   Color,
-  DodecahedronGeometry,
   Float32BufferAttribute,
-  InstancedMesh,
   MeshStandardMaterial,
   RepeatWrapping,
   SRGBColorSpace,
@@ -38,9 +36,12 @@ import {
 } from '@iwsdk/core';
 import { bakeEdgeAO, createChamferBoxGeometry } from './materials.js';
 import { createWorldDiorama } from './world-diorama.js';
-import { DECK, SKY_LAYOUT, buildRockMass, islandProfile } from './world-config.js';
-import texWoodUrl from './assets/tex_wood.webp';
-import texStoneUrl from './assets/tex_stone.webp';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DECK, GROUND_DROP, fitArch, measureFlatTop } from './world-config.js';
+import archUrl from './assets/natural_stone_arch.glb?url';
+
+// Block textures per art pack: assets/worlds/<pack>/tex_{wood,stone}{,_normal}.webp
+const BLOCK_TEX_URLS = import.meta.glob('./assets/worlds/*/tex_*.webp', { eager: true, query: '?url', import: 'default' });
 
 export const SLINGSHOT_PORTAL_REF = 160;
 
@@ -126,7 +127,7 @@ function buildLowPolyBox(w, h, d, x, y, z, rx = 0, ry = 0, rz = 0, uvScale = 0.9
   return bakeEdgeAO(g, 0xf6f0e6, 0.30);
 }
 
-function createSoftShadowTexture() {
+export function createSoftShadowTexture() {
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas');
   c.width = 256;
@@ -245,13 +246,14 @@ export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, lib, rende
     useDepthWindow,
   });
 
-  // ---- 4. Floating Bastion Island ----
-  // Stone deck slab: exact 1.50 m x 0.70 m span matching the physics collider, top flush at deckY.
+  // ---- 4. Natural Stone Arch (GLB) under the deck ----
+  // Fallback stone slab: only shown if the arch model can't load (exact 1.50 m x 0.70 m deck).
   const daisMat = clipMat(lib.materials.stone.clone());
   regM(daisMat);
   const daisGeo = regG(mergeGeometries([buildLowPolyBox(DECK.w, 0.068, DECK.d, 0, deckY - 0.034, fortressZ)]));
   const daisMesh = new Mesh(daisGeo, daisMat);
   daisMesh.renderOrder = useDepthWindow ? 5 : -9;
+  daisMesh.visible = false;
   root.add(daisMesh);
 
   const shadowTex = regT(createSoftShadowTexture());
@@ -268,28 +270,16 @@ export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, lib, rende
   fortressShadow.renderOrder = useDepthWindow ? 5 : -8;
   root.add(fortressShadow);
 
-  // Rock mass + grass lip: one merged faceted mesh, vertex colours rebuilt on world swap.
-  const rock = buildRockMass({
-    hx: DECK.w * 0.5, hz: DECK.d * 0.5, rings: islandProfile(), tipY: -SKY_LAYOUT.islandDepth, sides: 24, seed: 2,
-  });
-  const islandPos = new Float32Array(rock.pos);
-  for (let i = 0; i < islandPos.length; i += 3) { islandPos[i + 1] += deckY; islandPos[i + 2] += fortressZ; }
-  const islandGeo = regG(new BufferGeometry());
-  islandGeo.setAttribute('position', new Float32BufferAttribute(islandPos, 3));
-  islandGeo.setAttribute('color', new Float32BufferAttribute(new Float32Array(islandPos.length), 3));
-  islandGeo.computeVertexNormals();
-  islandGeo.computeBoundingSphere();
-
-  const islandMat = clipMat(regM(new MeshStandardMaterial({
-    vertexColors: true,
-    flatShading: true,
-    roughness: 0.9,
+  // Passthrough-calibrated rock: matte, low constant emissive, soft Fresnel rim, sky env reflections.
+  const archMat = clipMat(regM(new MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.95,
     metalness: 0.0,
     emissive: new Color(0xebe4d8),
     emissiveIntensity: 0.03,
-    envMapIntensity: 0.7,
+    envMapIntensity: 0.6,
   })));
-  islandMat.onBeforeCompile = (shader) => {
+  archMat.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <dithering_fragment>',
       `float _rim = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 3.0);
@@ -297,89 +287,92 @@ export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, lib, rende
       #include <dithering_fragment>`,
     );
   };
-  islandMat.customProgramCacheKey = () => 'slingshot_island_rim';
-  const islandMesh = new Mesh(islandGeo, islandMat);
-  islandMesh.renderOrder = useDepthWindow ? 5 : -9;
-  root.add(islandMesh);
-
-  // Pebbles bobbing under the tip (1 InstancedMesh, same material).
-  const pebbleGeo = regG(new DodecahedronGeometry(0.055, 0)); // already non-indexed
-  pebbleGeo.setAttribute('color', new Float32BufferAttribute(new Float32Array(pebbleGeo.attributes.position.count * 3), 3));
-  pebbleGeo.computeVertexNormals();
-  const PEBBLES = [
-    { x: -0.16, y: -SKY_LAYOUT.islandDepth - 0.22, z: 0.05, s: 1.0, ph: 0.0 },
-    { x: 0.2, y: -SKY_LAYOUT.islandDepth - 0.36, z: -0.08, s: 0.7, ph: 2.1 },
-    { x: 0.02, y: -SKY_LAYOUT.islandDepth - 0.55, z: 0.12, s: 0.5, ph: 4.2 },
-  ];
-  const pebbles = new InstancedMesh(pebbleGeo, islandMat, PEBBLES.length);
-  pebbles.frustumCulled = false;
-  pebbles.renderOrder = islandMesh.renderOrder;
-  root.add(pebbles);
-  const _pm = new Matrix4();
-  const _pp = new Vector3();
-  const _pq = new Quaternion();
-  const _pe = new Euler();
-  const _ps = new Vector3();
-
-  const _cDark = new Color();
-  const _cLight = new Color();
-  const _cCap = new Color();
-  const _c = new Color();
-  function paintIsland(def) {
-    _cDark.setHex(def.rock.dark);
-    _cLight.setHex(def.rock.light);
-    _cCap.setHex(def.rock.cap);
-    const col = islandGeo.attributes.color.array;
-    for (let v = 0; v < rock.tone.length; v++) {
-      const t = rock.tone[v];
-      if (t >= 0.9) _c.copy(_cCap);
-      else _c.copy(_cDark).lerp(_cLight, Math.min(1, t / 0.65));
-      _c.multiplyScalar(rock.ao[v]);
-      col[v * 3] = _c.r; col[v * 3 + 1] = _c.g; col[v * 3 + 2] = _c.b;
-    }
-    islandGeo.attributes.color.needsUpdate = true;
-    const pc = pebbleGeo.attributes.color.array;
-    _c.copy(_cDark).lerp(_cLight, 0.45);
-    for (let v = 0; v < pc.length; v += 3) { pc[v] = _c.r; pc[v + 1] = _c.g; pc[v + 2] = _c.b; }
-    pebbleGeo.attributes.color.needsUpdate = true;
+  archMat.customProgramCacheKey = () => 'slingshot_arch_rim';
+  let archMesh = null;
+  let archGltfRes = [];
+  let archFit = null;
+  let disposed = false;
+  if (typeof document !== 'undefined') {
+    new GLTFLoader().load(archUrl, (gltf) => {
+      let src = null;
+      gltf.scene.traverse(o => { if (!src && o.isMesh) src = o; });
+      gltf.scene.traverse(o => {
+        if (!o.isMesh) return;
+        archGltfRes.push(o.geometry);
+        for (const m of [].concat(o.material)) { archGltfRes.push(m); if (m.map) archGltfRes.push(m.map); }
+      });
+      if (disposed || !src) { for (const r of archGltfRes) r.dispose(); archGltfRes = []; return; }
+      const geo = src.geometry;
+      geo.computeBoundingBox();
+      const top = measureFlatTop(geo.attributes.position.array, 0.01);
+      archFit = fitArch(geo.boundingBox, top, deckY, fortressZ);
+      archMat.map = src.material?.map ?? null;
+      if (archMat.map) archMat.map.colorSpace = SRGBColorSpace;
+      archMat.needsUpdate = true;
+      archMesh = new Mesh(geo, archMat);
+      archMesh.scale.set(archFit.sx, archFit.sy, archFit.sz);
+      archMesh.position.set(archFit.px, archFit.py, archFit.pz);
+      archMesh.renderOrder = useDepthWindow ? 5 : -9;
+      root.add(archMesh);
+      // contact shadows on the meadow under the two feet (the opening is in the middle)
+      const bb = geo.boundingBox;
+      const footX = Math.max(Math.abs(bb.min.x), Math.abs(bb.max.x)) * archFit.sx * 0.62;
+      const footR = (bb.max.x - bb.min.x) * archFit.sx * 0.2;
+      worldDiorama.setArchFootprint({
+        left: { x: -footX, z: fortressZ, rx: footR, rz: DECK.d * 0.62 },
+        right: { x: footX, z: fortressZ, rx: footR, rz: DECK.d * 0.62 },
+        whole: { x: 0, z: fortressZ, rx: (bb.max.x - bb.min.x) * archFit.sx * 0.62, rz: DECK.d * 0.8 },
+      });
+    }, undefined, (err) => {
+      console.warn('Slingshot Smash: stone arch failed to load, using the stone slab', err);
+      daisMesh.visible = true;
+    });
   }
 
-  // Sky reflections on the island (game.js adds the fortress crystals). The slingshot's brass
-  // keeps the room lighting: it sits in the real room.
   worldDiorama.onEnvironment((tex) => {
-    const had = Boolean(islandMat.envMap);
-    islandMat.envMap = tex;
-    if (!had) islandMat.needsUpdate = true;
+    const had = Boolean(archMat.envMap);
+    archMat.envMap = tex;
+    if (!had) archMat.needsUpdate = true;
   });
 
-  // No side piers any more: the bastion floats free.
+  // No side piers: shots and debris tumble off every edge onto the meadow.
   const pierColliders = Object.freeze([]);
-  const framingTriCount = Math.round(
-    (islandGeo.attributes.position.count + daisGeo.attributes.position.count
-      + PEBBLES.length * pebbleGeo.attributes.position.count) / 3,
-  );
+  const framingTriCount = 1574 + Math.round(daisGeo.attributes.position.count / 3);
 
-  // Block textures stay exactly as before (the block upgrade is a separate pass).
+  // Hand-painted block textures for the active art pack (loaded once per pack).
   const texLoader = new TextureLoader();
-  function loadTex(url) {
+  const blockTexPacks = new Map();
+  function loadBlockTex(pack, name, color) {
+    const url = BLOCK_TEX_URLS[`./assets/worlds/${pack}/${name}.webp`];
+    if (!url || typeof document === 'undefined') return null;
     const t = texLoader.load(url);
-    t.colorSpace = SRGBColorSpace;
+    if (color) t.colorSpace = SRGBColorSpace;
     t.wrapS = RepeatWrapping;
     t.wrapT = RepeatWrapping;
     t.anisotropy = 8;
     return regT(t);
   }
-  const woodTex = typeof document !== 'undefined' ? loadTex(texWoodUrl) : null;
-  const stoneTex = typeof document !== 'undefined' ? loadTex(texStoneUrl) : null;
-  if (stoneTex) { daisMat.map = stoneTex; daisMat.needsUpdate = true; }
-  if (typeof lib.applyWorldTextures === 'function') lib.applyWorldTextures({ woodTex, stoneTex });
+  function applyBlockPack(pack) {
+    if (!blockTexPacks.has(pack)) {
+      blockTexPacks.set(pack, {
+        woodTex: loadBlockTex(pack, 'tex_wood', true),
+        woodNormal: loadBlockTex(pack, 'tex_wood_normal', false),
+        stoneTex: loadBlockTex(pack, 'tex_stone', true),
+        stoneNormal: loadBlockTex(pack, 'tex_stone_normal', false),
+      });
+    }
+    const t = blockTexPacks.get(pack);
+    if (t.stoneTex) { daisMat.map = t.stoneTex; daisMat.needsUpdate = true; }
+    if (typeof lib.applyWorldTextures === 'function') lib.applyWorldTextures(t);
+  }
 
+  // Sky-to-meadow light: sky-blue hemisphere over meadow-green bounce, warm golden sun from upper right.
   function applyWorldLook(def) {
     sunKey.color.setHex(def.sunColor);
-    sunKey.position.set(def.sun.dir[0] * 2.2, Math.max(1.6, def.sun.dir[1] * 6), 1.15);
+    sunKey.position.set(1.6, 2.6, 1.4);
     skyHemi.color.setHex(def.hemiSky);
     skyHemi.groundColor.setHex(def.hemiGround);
-    paintIsland(def);
+    applyBlockPack(def.pack);
   }
   worldDiorama.onWorldChange(applyWorldLook);
 
@@ -417,16 +410,6 @@ export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, lib, rende
   function update(dt, time) {
     worldDiorama.update(dt, time);
 
-    for (let i = 0; i < PEBBLES.length; i++) {
-      const p = PEBBLES[i];
-      _pp.set(p.x + Math.sin(time * 0.5 + p.ph) * 0.03, deckY + p.y + Math.sin(time * 0.8 + p.ph) * 0.05, fortressZ + p.z);
-      _pe.set(time * 0.2 + p.ph, time * 0.3, 0);
-      _pq.setFromEuler(_pe);
-      _ps.set(p.s, p.s, p.s);
-      _pm.compose(_pp, _pq, _ps);
-      pebbles.setMatrixAt(i, _pm);
-    }
-    pebbles.instanceMatrix.needsUpdate = true;
 
     if (shakeTrauma > 0) {
       shakeTrauma = Math.max(0, shakeTrauma - dt * 3.2);
@@ -442,7 +425,10 @@ export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, lib, rende
   }
 
   function dispose() {
-    pebbles.dispose();
+    disposed = true;
+    if (archMesh) archMesh.removeFromParent();
+    for (const r of archGltfRes) r.dispose();
+    archGltfRes = [];
     worldDiorama.dispose();
     root.removeFromParent();
     for (const g of ownedGeos) g.dispose();
@@ -456,6 +442,9 @@ export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, lib, rende
     fortressZ,
     pierColliders,
     framingTriCount,
+    groundY: deckY - GROUND_DROP,
+    get archFit() { return archFit; },
+    get archLoaded() { return Boolean(archMesh); },
     worldDiorama,
     get activeWorldId() { return worldDiorama.activeWorldId; },
     get activeTheme() { return worldDiorama.activeTheme; },
