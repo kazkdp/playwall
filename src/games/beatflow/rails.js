@@ -56,7 +56,7 @@ export function createRails(parent, clip = m => m) {
         const along = j / Math.max(1, n - 1);                     // 0 at the front, 1 at the wall end
         const r = CORE_R * (1 + glow * 0.5) * (i >= n ? 0 : 1);
         const fb = beats ? beats[j] - Math.floor(beats[j]) : 0.5, band = beats ? Math.max(0, Math.cos(fb * 6.2832)) ** 16 : 0;
-        const depthK = Math.min(1, Math.max(0.12, (pz - far) / 3));
+        const depthK = Math.min(1, Math.max(0.12, (pz - far) / 3)) * Math.min(1, Math.max(0, (eye.z - pz - 0.1) / 0.22));   // fades out just before the face
         const br = ((1.0 - 0.35 * along) * (1 + band * 1.3)) * fade * depthK * (1 + glow * 0.6);
         let o = (base + i * PER) * 3;
         for (let k = 0; k < SIDES; k++, o += 3) {

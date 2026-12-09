@@ -303,6 +303,11 @@ export function createBeatAudio({ parent = null, listener = null } = {}) {
       const ch = curChord();
       for (let i = 0; i < 5; i++) bell(t + 0.12 + i * 0.07, ch.tones[i % 3] + 12 + (i >= 3 ? 12 : 0), 1.3, flat);
     },
+    // a hand locks onto its rail: a quick bright chime from the hand
+    lock(side, p) {
+      const t = nowT(), ch = curChord();
+      bell(t, ch.tones[side === 'left' ? 0 : 2] + 24, 0.9, at(p)); bell(t + 0.05, ch.tones[1] + 36, 0.6, at(p));
+    },
     curtain(p) {
       const t = nowT();
       hiss(at(p), t, { f: 600, f2: 3000, q: 1.2, a: 0.05, d: 0.35, peak: 0.25 });
