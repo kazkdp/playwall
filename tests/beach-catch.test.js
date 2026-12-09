@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   G, BALL_R, HEAD_BUBBLE, LOB_T, solveLob, wallCrossing, windowFor, inWindow, openingFor, assistPass,
-  lobThroughWindow, returnTarget, aimFunnel, chooseReturn, canCradle, segDist, slowFactor, isToss, catchPoint,
+  lobThroughWindow, returnTarget, aimFunnel, chooseReturn, canCradle, segDist, slowFactor, isToss, catchPoint, releaseKind,
   palmVelocity, isThrow, rallyStep,
 } from '../src/games/beach-catch/logic.js';
 
@@ -222,10 +222,19 @@ test('toss: lifting the held ball straight up is a toss, a push to the wall is n
   assert.ok(!isToss({ x: 0, y: 1.0, z: -2.0 }), 'mostly forward is a throw');
 });
 
-test('a short pass bounces on the sand and is caught after the bounce', () => {
+test('never a bounce catch: a short pass has no catch point, and a weak push is sped up instead', () => {
   const sandY = -1.4, p = { x: 0, y: -0.6, z: -0.05 };
   // lands near z -0.9, well short of the companion's zone
-  const c = catchPoint(p, { x: 0, y: -1.5, z: -3 }, sandY, 1.6);
-  assert.ok(c, 'still caught');
-  assert.ok(c.z <= -1.65);
+  assert.equal(catchPoint(p, { x: 0, y: -1.5, z: -3 }, sandY, 1.6), null);
+  const win = windowFor(1.6, 1);
+  const r = assistPass({ x: 0, y: -0.2, z: 0.8 }, { x: 0, y: -0.3, z: -1.0 }, win, sandY, 1.6);
+  assert.ok(r.target.z <= -1.6 && r.target.y - sandY >= 0.14, 'caught in the air, in the zone');
+});
+
+test('release: lifting the ball is a toss even with some forward motion; a push is a throw', () => {
+  assert.equal(releaseKind({ x: 0, y: 1.2, z: -0.9 }), 'toss');
+  assert.equal(releaseKind({ x: 0, y: 0.9, z: -0.3 }), 'toss');
+  assert.equal(releaseKind({ x: 0, y: 0.3, z: -1.6 }), 'throw');
+  assert.equal(releaseKind({ x: 0, y: 0.1, z: 0.4 }), null, 'slow');
+  assert.equal(releaseKind({ x: 0, y: -0.2, z: 1.2 }), null, 'pulling back');
 });

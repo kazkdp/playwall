@@ -19,7 +19,7 @@ export const BAT_SPEED = 1.05;     // a palm faster than this bats the ball
 export const ZONE = { zNear: -1.7, zFar: -4.1, reach: 0.3, run: 3.1, react: 0.16 };
 export const COMP_SCALE = 0.7;
 // catch heights above the sand (m)
-export const BANDS = { scoop: [0.04, 0.3], chest: [0.3, 0.68], jump: [0.68, 1.15] };
+export const BANDS = { scoop: [0.14, 0.3], chest: [0.3, 0.68], jump: [0.68, 1.15] };
 // how long a return lob takes, by kind (s): longer = higher and slower
 export const LOB_T = { chest: 1.35, scoop: 1.7, jump: 1.25, slap: 1.0, kick: 1.15, header: 1.05, opening: 1.55, fresh: 1.45 };
 
@@ -128,16 +128,15 @@ export function catchPoint(p, v, sandY, PW, g = G, dt = 1 / 90) {
   // the LAST catchable point on the path inside the zone: where the ball naturally comes down,
   // so a harder hit is caught further back. Chest height (about 0.45 m) first, then an
   // overhead catch at the back of the zone, then a low scoop.
-  // A ball that lands short bounces on the sand (as it really would) and is caught after.
-  let x = p.x, y = p.y, z = p.z, vx = v.x, vy = v.y, vz = v.z, bounces = 0;
+  // Round 6 (Kas: "he lets the ball drop and hits it on the rebound, that's not on"): never
+  // a bounce catch; a path that lands short finds no point, and assistPass speeds it up.
+  let x = p.x, y = p.y, z = p.z;
+  const vx = v.x, vz = v.z;
+  let vy = v.y;
   let chest = null, chestHi = null, jump = null, scoop = null;
   for (let i = 1; i < 90 * 3.5; i++) {
     x += vx * dt; z += vz * dt; vy -= g * dt; y += vy * dt;
     const h = y - sandY;
-    if (h < BANDS.scoop[0] && z < 0 && !chest && !jump && !scoop && bounces < 2 && vy < 0) {
-      bounces++; y = sandY + BANDS.scoop[0]; vy = -vy * 0.42; vx *= 0.6; vz *= 0.6;
-      continue;
-    }
     if (h < BANDS.scoop[0] || z < ZONE.zFar) break;
     if (z > ZONE.zNear - 0.05 || Math.abs(x) > zoneHalfWidth(z, PW) * 0.9) continue;
     const t = i * dt, pt = { t, x, y, z };
@@ -168,8 +167,8 @@ export function assistPass(p, v, win, sandY, PW, bat = false, g = G) {
   }
   const mx = Math.min(0.1, win.hw * 0.3), my = Math.min(0.1, win.hh * 0.3);
   const out = { x: 0, y: 0, z: 0 };
-  const fit = k => {
-    out.x = nat.x * k; out.y = nat.y * k; out.z = nat.z * k;
+  const fit = (k, lift) => {
+    out.x = nat.x * k; out.y = nat.y * k + lift; out.z = nat.z * k;
     const t = -p.z / out.z;
     if (t > 0) {
       // clamp the wall crossing inside the window, changing only what has to change
@@ -180,12 +179,15 @@ export function assistPass(p, v, win, sandY, PW, bat = false, g = G) {
     return catchPoint(p, out, sandY, PW, g);
   };
   let best = null;
-  for (let i = 0; i <= 30 && !best; i++) {
-    // 1, 0.95, 1.05, 0.9, 1.1, ...
-    const k = 1 + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * 0.05;
-    if (k < 0.35) continue;
-    const c = fit(k);
-    if (c) best = { v: { ...out }, target: { x: c.x, y: c.y, z: c.z }, kind: c.kind, T: c.t };
+  // the least lift that works (a downward throw is raised only as much as it needs), and at
+  // each lift the speed scale closest to 1: 1, 0.95, 1.05, 0.9, 1.1, ...
+  for (let lift = 0; lift <= 2.5 + 1e-9 && !best; lift += 0.25) {
+    for (let i = 0; i <= 30 && !best; i++) {
+      const k = 1 + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * 0.05;
+      if (k < 0.35) continue;
+      const c = fit(k, lift);
+      if (c) best = { v: { ...out }, target: { x: c.x, y: c.y, z: c.z }, kind: c.kind, T: c.t };
+    }
   }
   if (!best) {
     // nothing natural works (a very odd throw): fall back to a plain lob into the hands
@@ -281,15 +283,26 @@ export function palmVelocity(samples, n, now, win = 0.045, out = { x: 0, y: 0, z
 }
 
 // Is this two-hand motion a throw? v: palm-midpoint velocity. Forward means toward the wall.
+// (Round 6: an upward lift is never a throw, that's a toss; see releaseKind.)
 export function isThrow(v) {
   const speed = Math.hypot(v.x, v.y, v.z);
-  return speed > THROW_SPEED && (-v.z + Math.max(0, v.y) * 0.6) > THROW_SPEED * 0.6;
+  return speed > THROW_SPEED && -v.z > THROW_SPEED * 0.6 && v.y < -v.z * 1.0;
+}
+// What a release motion means, from its peak velocity: 'toss' (mostly up), 'throw' (mostly
+// toward the wall) or null (too slow, or pulling back). Kas 2026-12-09: "even if I try to
+// throw it up, the ball really wants to go to the other side".
+export function releaseKind(v) {
+  const speed = Math.hypot(v.x, v.y, v.z);
+  if (speed < THROW_SPEED) return null;
+  if (v.y > 0.55 && v.y >= -v.z * 0.9) return 'toss';
+  if (-v.z > THROW_SPEED * 0.6) return 'throw';
+  return null;
 }
 
 // Is this hand motion a toss straight up (round 3: hold the ball, toss it up, then hit it or
 // catch it again)? Mostly upward, not mostly toward the wall.
 export function isToss(v) {
-  return v.y > 0.9 && v.y > Math.max(0, -v.z) * 1.25;
+  return releaseKind(v) === 'toss';
 }
 
 // Rally: every 3 consecutive passes changes the ball's stripes and lights a hut bulb.
