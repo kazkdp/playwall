@@ -128,7 +128,7 @@ export default {
 
     // ---- hands ----
     const v3 = () => new Vector3();
-    const mkHand = side => ({ side, seen: false, p: v3(), prev: v3(), tip: v3(), tprev: v3(), vel: v3(), speed: 0, hasTip: false, riding: null, rideK: 0, ridePt: v3(), buzz: null, sparkT: 0, jellyT: 0, override: null });
+    const mkHand = side => ({ side, seen: false, p: v3(), prev: v3(), tip: v3(), tprev: v3(), vel: v3(), speed: 0, hasTip: false, riding: null, rideK: 0, ridePt: v3(), lockT: 0, offT: 0, aimK: 0, aimPt: v3(), aimHex: 0, buzz: null, sparkT: 0, jellyT: 0, override: null });
     const H = { left: mkHand('left'), right: mkHand('right') };
     function readHands(dt, touches, hands) {
       for (const side of SIDES) {
@@ -189,58 +189,97 @@ export default {
     let gk = 0.3;   // the glide (logic.js glideFor): fast out of the tunnel, slow at the player
 
     // ---- the four toys ----
+    // How far a rail runs on past the player's meeting shell, in beats, so it
+    // reaches right in to the hands (Kas 2026-12-09: "the hand and the waves
+    // don't reach"). RAIL_IN metres nearer than the shell, at the near speed.
+    const RAIL_IN = 0.42, RAIL_TAIL = () => RAIL_IN / (V_NEAR * BEAT);
+    const LOCK_R = 0.15, LOCK_KEEP = 0.07, LOCK_GRACE = 0.12, AIM_R = 0.42;
+    const _q = v3();
+    // the nearest point of the drawn rail (pts, n samples) to p; returns distance
+    function nearestOnRail(p, n, out) {
+      let best = 1e9;
+      for (let j = 0; j < n - 1; j++) {
+        const a = j * 3, b = a + 3;
+        const ax = pts[a], ay = pts[a + 1], az = pts[a + 2];
+        const ux = pts[b] - ax, uy = pts[b + 1] - ay, uz = pts[b + 2] - az;
+        const L = ux * ux + uy * uy + uz * uz;
+        let t = L > 1e-9 ? ((p.x - ax) * ux + (p.y - ay) * uy + (p.z - az) * uz) / L : 0;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const x = ax + ux * t, y = ay + uy * t, z = az + uz * t;
+        const d = (p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2;
+        if (d < best) { best = d; out.set(x, y, z); }
+      }
+      return Math.sqrt(best);
+    }
     function updateRail(ev, dB) {
       const hex = RAIL_HEX[ev.hand];
-      if (beatNow > ev.t1 + 0.15) {
-        // done: a burst at the end of a well-ridden rail; a missed one halves the streak
-        if (ev.slot >= 0) { slotUsed[ev.slot] = 0; ev.slot = -1; }
+      const tail = RAIL_TAIL();
+      // scored once its last beat has passed: a burst if well ridden, else a miss
+      if (!ev.scored && beatNow > ev.t1 + 0.15) {
+        ev.scored = true;
         const len = ev.t1 - ev.t0;
         if (ev.rideAcc >= len * 0.5) { railPoint(ev, ev.t1, _p); fx.sparks(_p.x, _p.y, _p.z, hex, 30, 0.8, 0.024, 1.3, 0.25); fx.shock(_p.x, _p.z, hex, 0.9, 0.8); state.hits++; }
         else if (state.phase === 'play') miss();
+      }
+      // ... and drawn on until its end has slid past the player
+      if (beatNow > ev.t1 + tail) {
+        if (ev.slot >= 0) { slotUsed[ev.slot] = 0; ev.slot = -1; }
         ev.done = true; return;
       }
-      // the visible stretch: from now (or its start) to where it leaves the wall
+      // the visible stretch: from where it passes the hands to where it leaves the wall
       const ahead = aheadFor(hitZ(eye, eye.x, eye.y - 0.2), SPAWN_Z + 0.02, gk);
-      const b0 = Math.max(ev.t0, beatNow - 0.1), b1 = Math.min(ev.t1, beatNow + ahead);
+      const b0 = Math.max(ev.t0, beatNow - tail), b1 = Math.min(ev.t1, beatNow + ahead);
       if (b1 <= b0 + 0.02) return;
       if (ev.slot < 0) { const s = slotUsed.indexOf(0); if (s < 0) return; slotUsed[s] = 1; ev.slot = s; }
       for (let j = 0; j < SAMPLES; j++) {
-        railPoint(ev, b0 + (b1 - b0) * j / (SAMPLES - 1), _p);
-        pts[j * 3] = _p.x; pts[j * 3 + 1] = _p.y; pts[j * 3 + 2] = _p.z; railBeats[j] = b0 + (b1 - b0) * j / (SAMPLES - 1);
+        const b = b0 + (b1 - b0) * j / (SAMPLES - 1);   // j = 0 is the near end
+        railPoint(ev, b, _p);
+        pts[j * 3] = _p.x; pts[j * 3 + 1] = _p.y; pts[j * 3 + 2] = _p.z; railBeats[j] = b;
       }
-      const front = emerge(pts[2]);
+      // the lead orb sits on the rail at the present beat: put your hand on it
+      railPoint(ev, Math.min(ev.t1, Math.max(ev.t0, beatNow)), _q);
+      const front = emerge(_q.z);
       rails.write(ev.slot, pts, SAMPLES, hex, ev.glow, Math.min(1, 0.25 + front), live, railBeats, SPAWN_Z);
-      // the lead orb at the front
       const pulse = 1 + 0.12 * Math.max(0, 1 - ((beatNow % 1) + 1) % 1 * 4);
-      fx.orb(pts[0], pts[1], pts[2], 0.034 * front * pulse * (1 + ev.glow * 0.3), hex, 1);
-      fx.glow(pts[0], pts[1], pts[2], 0.2 * front * (1 + ev.glow), hex, 0.55 + ev.glow * 0.4);
-      fx.floorPool(pts[0], pts[2], 0.22 + ev.glow * 0.25, hex, 0.18 + ev.glow * 0.4);
-      // riding: a matching hand within reach of the rail at the hand's own depth
+      fx.orb(_q.x, _q.y, _q.z, 0.034 * front * pulse * (1 + ev.glow * 0.3), hex, 1);
+      fx.glow(_q.x, _q.y, _q.z, 0.2 * front * (1 + ev.glow), hex, 0.55 + ev.glow * 0.4);
+      fx.floorPool(_q.x, _q.z, 0.22 + ev.glow * 0.25, hex, 0.18 + ev.glow * 0.4);
       ev.glow = Math.max(0, ev.glow - dB * 3);
-      if (beatNow < ev.t0 - 0.3) return;
+      if (beatNow < ev.t0 - 0.6 || beatNow > ev.t1 + 0.1) return;
+      // riding: its hand anywhere on the drawn rail (nearest point in 3D)
       let rider = null;
       for (const side of SIDES) {
         const h = H[side];
         if (!h.seen || (ev.hand === 'L' && side !== 'left') || (ev.hand === 'R' && side !== 'right')) continue;
         if (h.riding && h.riding !== ev) continue;
-        railPoint(ev, Math.min(ev.t1, Math.max(ev.t0, beatNow)), _p);
-        const tau = railTau(hitZ(eye, _p.x, _p.y), h.p.z, gk);
-        const bc = Math.min(ev.t1, Math.max(ev.t0, beatNow + tau));
-        railPoint(ev, bc, _p);
-        const cap = CAPTURE + (h.riding === ev ? 0.06 : 0);
-        const dx = h.p.x - _p.x, dy = h.p.y - _p.y, dz = h.p.z - _p.z;
-        if (dx * dx + dy * dy < cap * cap && Math.abs(dz) < 0.32) {
-          if (h.riding !== ev) { h.riding = ev; audio.ride(side, true, h.p, 1); h.buzz?.(0.3, 25); }
-          h.ridePt.copy(_p); h.rideK = Math.min(1, h.rideK + dB * 4);
+        const d = nearestOnRail(h.p, SAMPLES, _p);
+        const mine = h.riding === ev;
+        if (d < LOCK_R + (mine ? LOCK_KEEP : 0)) {
+          if (!mine) {
+            h.riding = ev; h.lockT = 0.35; audio.ride(side, true, h.p, 1); audio.lock?.(side, h.p);
+            h.buzz?.(0.7, 50);
+            fx.sparks(_p.x, _p.y, _p.z, 0xffffff, 14, 0.9, 0.02, 0.5, 0.1);
+          }
+          h.offT = 0; h.aimK = 0;
+          h.ridePt.lerp(_p, mine ? 0.6 : 1); h.rideK = Math.min(1, h.rideK + dB * 6);
           if (!rider) rider = h;
-        } else if (h.riding === ev) { h.riding = null; audio.ride(side, false); }
+        } else if (mine) {
+          // a short grace so a wobble doesn't drop you off
+          h.offT += dB * BEAT;
+          if (h.offT > LOCK_GRACE) { h.riding = null; audio.ride(side, false); }
+          else if (!rider) rider = h;
+        } else if (!h.riding && d < AIM_R && beatNow >= ev.t0 - 0.6) {
+          // close but not on: a target ring on the rail shows where to put the hand
+          const k = 1 - d / AIM_R;
+          if (k > h.aimK) { h.aimK = k; h.aimPt.copy(_p); h.aimHex = hex; }
+        }
       }
       if (rider && beatNow >= ev.t0 - 0.1 && beatNow <= ev.t1) {
         ev.glow = 1;
         const halfBefore = Math.floor(ev.rideAcc * 2), beatBefore = Math.floor(ev.rideAcc);
         ev.rideAcc += dB; state.rideBeats += dB;
         if (Math.floor(ev.rideAcc * 2) > halfBefore) score(POINTS.ride);
-        if (Math.floor(ev.rideAcc) > beatBefore) addStreak(1);
+        if (Math.floor(ev.rideAcc) > beatBefore) { addStreak(1); rider.buzz?.(0.35, 22); }   // a tick in the hand every beat
         audio.ride(rider.side, true, rider.ridePt, 1);
         rider.sparkT -= dB * BEAT;
         if (rider.sparkT <= 0) { rider.sparkT = 0.03; fx.sparks(rider.ridePt.x, rider.ridePt.y, rider.ridePt.z, Math.random() < 0.3 ? 0xffffff : hex, 2, 0.35, 0.018, 0.9, 0.05); }
@@ -544,6 +583,7 @@ export default {
 
       // ---- the toys ----
       fx.begin(); rails.begin();
+      for (const side of SIDES) H[side].aimK = 0;
       clapMesh.visible = false;
       for (const side of SIDES) { const h = H[side]; if (h.riding?.done) { h.riding = null; audio.ride(side, false); } }
       const evs = song.events;
@@ -575,6 +615,22 @@ export default {
         fx.orb(h.p.x, h.p.y, h.p.z, 0.022 * (1 + state.flow * 0.08), hex, 1);
         fx.glow(h.p.x, h.p.y, h.p.z, 0.12 + state.flow * 0.03 + (riding ? 0.08 : 0), hex, 0.55);
         fx.floorPool(h.p.x, h.p.z, 0.3 + state.flow * 0.06, riding ? rh : hex, 0.12 + (riding ? 0.25 : 0) + state.flow * 0.03);
+        // lock-on: a target ring on a near rail, a flash on lock, a collar while riding
+        if (h.aimK > 0) {
+          fx.ring(h.aimPt.x, h.aimPt.y, h.aimPt.z, 0.05 + 0.06 * (1 - h.aimK), h.aimHex, 0.25 + 0.6 * h.aimK);
+          fx.glow(h.aimPt.x, h.aimPt.y, h.aimPt.z, 0.06, h.aimHex, 0.3 * h.aimK);
+        }
+        if (riding) {
+          const kick = Math.max(0, 1 - (((beatNow % 1) + 1) % 1) * 3);
+          fx.ring(h.ridePt.x, h.ridePt.y, h.ridePt.z, 0.075 * (1 + 0.2 * kick), rh, 0.9);
+          fx.orb(h.ridePt.x, h.ridePt.y, h.ridePt.z, 0.026, 0xffffff, 1);
+          fx.glow(h.ridePt.x, h.ridePt.y, h.ridePt.z, 0.22 + 0.08 * kick, rh, 0.8);
+        }
+        if (h.lockT > 0) {
+          h.lockT = Math.max(0, h.lockT - dt);
+          const k = h.lockT / 0.35;
+          fx.ring(h.ridePt.x, h.ridePt.y, h.ridePt.z, 0.07 + (1 - k) * 0.22, 0xffffff, k);
+        }
         // flow 2+: the ribbons shed sparks that drift to the floor
         if (state.flow >= 2) {
           h.sparkT -= dt * Math.min(3, 0.5 + h.speed) * (state.flow - 1);

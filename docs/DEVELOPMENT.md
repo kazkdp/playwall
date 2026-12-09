@@ -512,6 +512,9 @@ Versions 0.1 to 0.3.4 and Wall 01 were built with ChatGPT/Codex on raw WebXR ins
 - Custom on purpose: riding a moving curve, swept slap tests and a beat clock are not SDK grab/poke interactions; Havok is off in this app. Sound uses three PositionalAudio on the SDK AudioListener (AudioSource only plays files).
 - Results: see docs/NEXT.md. Not a headset test.
 
+## 2026-12-09 Beat Flow: lock-on
+- Cause of "hands don't reach the waves": rails ended at the meeting shell 0.58 m from the eye (near full arm reach) and capture only looked at the rail point at the hand's depth. Now rails continue in to the hands and capture uses the nearest point on the drawn rail. Lock-on is shown with a ring, flash, collar, chime and per-beat haptics, without new UI.
+
 ## 2026-12-08 Beat Flow round 2 (Kas: tunnel + Floor Drop)
 - Kas picked "Build round 2 as pitched": tunnel with depth, Floor Drop -> Launch Pad, no gold rails, 3 new tracks, better graphics. Round 3 ideas (arrows, spirals, pose walls, drum walls, star card) wait for his Quest test.
 - Hit Line 1.3 m from the wall (Kas said ~1.5 m; 1.3 keeps it inside small rooms). Lanes follow the head (where you stand), not feet tracking, which Quest doesn't have. The hop/stomp is read from head vertical speed and is optional: standing in the lane always scores.
