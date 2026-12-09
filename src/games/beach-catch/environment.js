@@ -61,6 +61,7 @@ export function createLight() {
     uBall: { value: new Vector3(0, -100, 0) },                 // world position of the ball
     uBallCol: { value: new Color(1, 0.5, 0.3) },
     uBallK: { value: 0 },
+    uDusk: { value: 0 },                                       // 0 day .. 1 golden sunset
   };
 }
 
@@ -142,7 +143,7 @@ const WATER_VERT = /* glsl */`
   void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
 `;
 const WATER_FRAG = /* glsl */`
-  uniform sampler2D map; uniform float uT; uniform float uShore;
+  uniform sampler2D map; uniform float uT; uniform float uShore; uniform float uDusk;
   varying vec2 vUv;
   float waterAt(vec4 c, float v) {
     return smoothstep(0.06, 0.2, c.b - c.r) * smoothstep(0.505, 0.485, v);
@@ -157,6 +158,20 @@ const WATER_FRAG = /* glsl */`
     vec4 c = c0;
     float g = sin(vUv.x * 900.0 + uT * 0.9) * sin(vUv.y * 1500.0 - uT * 0.7) * sin(vUv.x * 410.0 - vUv.y * 620.0 + uT * 1.3);
     c.rgb += vec3(1.0, 0.97, 0.85) * pow(max(g, 0.0), 22.0) * 0.35 * w * (1.0 - d) * uShore;
+    // Round 5 (Kas: the sky slowly turns to sunset as the run grows): warm the sky toward
+    // orange at the horizon and rose-violet above, a low sun glow, and a gold path on the sea
+    if (uDusk > 0.001) {
+      float above = smoothstep(0.47, 0.53, vUv.y);
+      vec3 skyT = mix(vec3(1.35, 0.72, 0.45), vec3(0.95, 0.6, 0.88), smoothstep(0.52, 0.9, vUv.y));
+      vec3 seaT = vec3(0.92, 0.7, 0.72);
+      vec3 tint = mix(seaT, skyT, above);
+      c.rgb = mix(c.rgb, c.rgb * tint, uDusk);
+      float sx = vUv.x - 0.62;
+      float glow = exp(-sx * sx * 30.0 - pow((vUv.y - 0.52) * 9.0, 2.0));
+      c.rgb += vec3(1.0, 0.55, 0.25) * glow * 0.55 * uDusk * above;
+      float path = exp(-sx * sx * 260.0) * smoothstep(0.2, 0.49, vUv.y) * (1.0 - above);
+      c.rgb += vec3(1.0, 0.7, 0.35) * path * 0.4 * uDusk * w;
+    }
     gl_FragColor = c;
     #include <colorspace_fragment>
   }
@@ -252,7 +267,7 @@ export function createCove({ PW, PH, sandY, eye, opening, light, renderer = null
   const waterT = { value: 0 };
   const waterMat = (map, opts) => wmat(new ShaderMaterial({
     vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, side: DoubleSide,
-    uniforms: { map: { value: map }, uT: waterT, uShore: { value: opts.shore } }, ...opts.mat,
+    uniforms: { map: { value: map }, uT: waterT, uShore: { value: opts.shore }, uDusk: light.uDusk }, ...opts.mat,
   }));
   const skyMat = waterMat(tex(skyUrl), { shore: 0.6, mat: { depthWrite: true } });
   const sky = new Mesh(keep(arcGeometry(E, ez + 24, 1.35, -0.75, 0.75, 32, 10)), skyMat);

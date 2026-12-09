@@ -97,7 +97,7 @@ export function createCompanion({ light, parts, sandHeight, sandY }) {
   let stride = 0, strideAmp = 0;
   let squash = 0, squashV = 0;
   let hop = 0, hopV = 0;
-  let lean = 0, extraLean = 0, sink = 0, sinkT = 0;
+  let lean = 0, extraLean = 0, sink = 0, sinkT = 0, roll = 0;
   let headTilt = 0, headTiltT = 0;
   let gesture = null, gT = 0, gDur = 0;  // timed gesture
   let pose = 'rest';
@@ -128,7 +128,8 @@ export function createCompanion({ light, parts, sandHeight, sandY }) {
     stop() { target.copy(pos); },
     lookAt(p) { look.set(p.x, p.y, p.z); },
     pose: setPose,
-    // gestures: wave, bounce, catch, scoop, set, slap, windup, lob, dive, getup, twirl, clap, cheer, beckon, sit, tilt
+    // gestures: wave, bounce, windup, lob, slap, kick, header, juggle, dive, getup, twirl, clap, cheer, beckon, sit,
+    // flail, phew, dance, wiggle, stretch, lookaround, whoa, trip
     play(name, dur) { gesture = name; gT = 0; gDur = dur; if (name === 'twirl') { spinV = Math.PI * 2 / dur; } },
     squish(k = 0.25) { squashV -= k * 6; },
     jump(v = 2.6) { if (hop <= 0.001) hopV = v; },
@@ -211,6 +212,17 @@ export function createCompanion({ light, parts, sandHeight, sandY }) {
       else if (gesture === 'kick') { leanT = -0.22 * Math.sin(gk * Math.PI); sinkT = 0.03; }
       else if (gesture === 'header') { leanT = gk < 0.5 ? -0.25 * gk * 2 : MathUtils.lerp(-0.25, 0.3, (gk - 0.5) * 2); }
       else if (gesture === 'juggle') { leanT = -0.08; }
+      else if (gesture === 'flail') { leanT = -0.18 + Math.sin(gT * 18) * 0.06; }
+      else if (gesture === 'whoa') { leanT = -0.3 * Math.sin(gk * Math.PI); }
+      else if (gesture === 'stretch') { leanT = -0.22 * Math.sin(gk * Math.PI); }
+      else if (gesture === 'trip') { leanT = gk < 0.35 ? 0.9 * gk / 0.35 : 0.9 * (1 - (gk - 0.35) / 0.65); }
+      // dance and wiggle: hips sway side to side (body roll), little bounces
+      let rollT = 0;
+      if (gesture === 'dance') rollT = Math.sin(gT * 9) * 0.22;
+      else if (gesture === 'wiggle') rollT = Math.sin(gT * 14) * 0.15;
+      else if (gesture === 'lookaround') rollT = Math.sin(gT * 2.5) * 0.06;
+      roll += (rollT - roll) * Math.min(1, dt * 12);
+      body.rotation.z = roll;
       if (gesture === 'sit' || pose === 'sit') { sinkT = 0.24; leanT = -0.12; }
       lean += (leanT - lean) * Math.min(1, dt * 10);
       sink += (sinkT - sink) * Math.min(1, dt * 10);
@@ -255,6 +267,30 @@ export function createCompanion({ light, parts, sandHeight, sandY }) {
               use(POSES.clap, 0.7, 0.27, h.s * (0.06 + c * 0.14));
               break;
             }
+            case 'flail': // both arms windmilling in a panic
+              use(POSES.cheer, 0.75 + Math.sin(gT * 22 + h.s * 1.6) * 0.22, 0.1 + Math.cos(gT * 22 + h.s * 1.6) * 0.18, h.s * 0.34); wig = Math.sin(gT * 25) * 0.6;
+              break;
+            case 'phew': // wipe the brow with one hand, the other on the hip
+              if (h === rightHand) use(POSES.wave, 0.98, 0.16, -0.1 - Math.sin(gT * 6) * 0.08);
+              else use(POSES.rest, 0.4, -0.02, 0.3);
+              break;
+            case 'dance': { // arm pumps, alternating, on the beat
+              const up = Math.sin(gT * 9 + (h.s > 0 ? Math.PI : 0)) > 0;
+              use(POSES.cheer, up ? 1.08 : 0.62, 0.06, h.s * (up ? 0.3 : 0.38)); wig = Math.sin(gT * 18) * 0.4;
+              break;
+            }
+            case 'wiggle':
+              use(POSES.rest, 0.45 + Math.sin(gT * 14 + h.s) * 0.04, 0.05, h.s * 0.36);
+              break;
+            case 'stretch':
+              use(POSES.cheer, 1.12, 0.0, h.s * 0.16);
+              break;
+            case 'lookaround': // hand shading the eyes, scanning the beach
+              if (h === leftHand) use(POSES.wave, 0.9, 0.2, 0.08);
+              break;
+            case 'whoa': case 'trip':
+              use(POSES.cheer, 0.8, 0.1, h.s * 0.4); wig = Math.sin(gT * 20) * 0.3;
+              break;
             case 'cheer': case 'twirl':
               use(POSES.cheer, POSES.cheer.p[1] + Math.sin(gT * 14 + h.s) * 0.05); wig = Math.sin(gT * 14) * 0.3;
               break;

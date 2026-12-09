@@ -570,3 +570,9 @@ Kas: kids wandering at the wall started games by accident with Quest's far point
 - Far sand edge: the sand is a transparent material drawn after the painted bay so its back can fade with a ragged edge; keep render orders bay 1 < sand 1.5 < swash 1.6 < cliffs 2.
 - cove_l1_bay.webp regenerated at 2048x1152 from the original (Lanczos 2x, unsharp mask, alpha feather 5 px, colour bled under transparent pixels, saved with exact=True so WebP keeps that colour).
 - Start/idle variety and the new hit/newBest sounds live in game.js / audio.js; picks never repeat twice in a row.
+
+## 2026-12-09 Beach Catch round 5
+- Fumbles reuse the normal planner (ball.by = 'companion' during the scramble so the pass isn't counted twice); `fumbling` marks the save for the phew.
+- countPass returns 'best' for a new best run; holdAndLob turns that into the dance.
+- Copycat and wave-back read only the head pose and palm velocities from the play system; no new input code.
+- Sunset is one shared uniform (`light.uDusk`) plus the light colours; no extra draw calls.

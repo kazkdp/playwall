@@ -175,7 +175,8 @@ export default {
     let holdT = 0;                        // how long the player has held the ball
     let waitStage = 0;
     let celebrations = 0;
-    let readyStyle = 'bounce';
+    let dusk = 0;
+    let readyStyle = 'bounce', idleStyle = 'ask';
     let script = null;
     let time0 = 0;
     const tmp = new Vector3(), tmp2 = new Vector3();
@@ -252,6 +253,11 @@ export default {
       return v;
     }
     const chirpAt = (k, y = 0.6) => audio.chirp(k, at(tmp.set(comp.x, sandY + y, comp.z)));
+    const confetti = () => {
+      tmp2.set(comp.x, sandY + 0.75, comp.z);
+      balls.sparks.burst(tmp2, 18, [0xff5a3c, 0xffd23f, 0x3cc8ff, 0x7cff6b, 0xff7ad9], 1.6, 0.9);
+      balls.sparks.ring(tmp2, 0xfff1c1, 0.5, 0.5);
+    };
     // a playful tease before a throw: a pump fake, a dribble, a spin, keepy-ups, or straight in
     function teaseSteps(kind) {
       const t = pick('tease', kind === 'opening' || kind === 'fresh' ? ['pump', 'dribble', 'spin', 'juggle'] : ['plain', 'plain', 'pump', 'dribble', 'spin']);
@@ -276,7 +282,15 @@ export default {
     function holdAndLob(kind, celebrate) {
       const steps = [];
       if (kind === 'chest' || kind === 'opening' || kind === 'fresh') steps.push({ dur: 0.45, go: () => { comp.lookAt(eye); } });
-      if (celebrate && (celebrations++ % 2 === 1)) {
+      if (celebrate === 'best') {
+        // a new best run: put the ball down, a happy dance with confetti, pick it up again
+        steps.push({ dur: 0.2, go: () => { comp.holding = false; ball.state = 'lying'; ball.bob = false; comp.ballPoint(ball.p); ball.p.x += 0.22; ball.p.y = sandY + cove.sandHeight(ball.p.x, ball.p.z) + BALL_R; comp.lookAt(eye); } });
+        steps.push({ dur: 2.0, go: () => { comp.play('dance', 2.0); comp.visor.set('happy', 2.6); chirpAt('cheer', 0.8); confetti(); } });
+        steps.push({ dur: 0.01, go: () => { comp.jump(2.6); confetti(); chirpAt('cheer', 0.8); } });
+        steps.push({ dur: 0.5, go: () => { comp.runTo(ball.p.x - 0.12, ball.p.z - 0.25 * SCALE, 2); } });
+        steps.push({ dur: 0.3, go: () => { comp.pose('low'); } });
+        steps.push({ dur: 0.1, go: () => { comp.pose('rest'); comp.holding = true; ball.state = 'companion'; audio.thump(at(ball.p), 0.4); } });
+      } else if (celebrate && (celebrations++ % 2 === 1)) {
         // keepy-ups on the head: three bounces, then catch it again
         steps.push({ dur: 0.25, go: () => { comp.lookAt(eye); comp.visor.set('happy', 2.2); chirpAt('cheer'); } });
         steps.push({ dur: JUG_HOP * 3, go: () => { comp.holding = false; comp.play('juggle', JUG_HOP * 3); ball.jug = { t: 0, n: 0 }; } });
@@ -380,7 +394,14 @@ export default {
     function companionCatch(kind) {
       plan = null;
       comp.faceLock = false;
+      const saved = fumbling; fumbling = false;
       const celebrate = ball.by !== 'companion' && countPass();
+      // now and then a comic fumble: the ball pops off his hands (or bonks his head), he
+      // scrambles after it and saves it at the last moment (Kas: "the fake comic miss")
+      if (!DIRECT[kind] && !saved && celebrate !== 'best' && rally.passes >= 2 && passesSinceFumble >= 4 && Math.random() < 0.22) {
+        fumble(kind === 'jump'); return;
+      }
+      passesSinceFumble++;
       if (DIRECT[kind]) {
         // a slap, a volley kick or a header: the ball goes straight back from the contact point
         contactPoint(kind, tmp);
@@ -396,7 +417,8 @@ export default {
         ball.v.set(lob.v.x, lob.v.y, lob.v.z);
         ball.state = 'flight'; ball.by = 'companion'; ball.bounces = 0; ball.spin = 8;
         audio.chirp('cheer', at(tmp));
-        if (celebrate) run([{ dur: 0.45 }, { dur: 0.7, go: () => { comp.play('twirl', 0.7); comp.jump(2.2); } }, { dur: 0, go: () => goHome(1.8) }]);
+        if (celebrate === 'best') run([{ dur: 0.45 }, { dur: 1.8, go: () => { comp.play('dance', 1.8); comp.visor.set('happy', 2.2); confetti(); } }, { dur: 0, go: () => goHome(1.8) }]);
+        else if (celebrate) run([{ dur: 0.45 }, { dur: 0.7, go: () => { comp.play('twirl', 0.7); comp.jump(2.2); } }, { dur: 0, go: () => goHome(1.8) }]);
         else run([{ dur: 0.5 }, { dur: 0, go: () => goHome(1.8) }]);
         return;
       }
@@ -407,8 +429,42 @@ export default {
       audio.thump(at(ball.p), 0.8);
       audio.chirp('happy', at(ball.p));
       comp.pose('rest');
+      if (saved) {
+        // phew! wipe the brow, a little wobble, then carry on
+        run([
+          { dur: 0.25, go: () => { comp.visor.set('happy', 1.6); chirpAt('happy'); } },
+          { dur: 0.8, go: () => { comp.holding = false; comp.play('phew', 0.8); comp.tilt(0.25); chirpAt('dizzy', 0.7); } },
+          { dur: 0.05, go: () => { comp.holding = true; comp.tilt(0); } },
+          { dur: 0, go: () => holdAndLob('chest', celebrate) },
+        ]);
+        return;
+      }
       if (kind === 'jump') { run([{ until: () => comp.speed < 5 && true, dur: 0.25 }, { dur: 0, go: () => holdAndLob('jump', celebrate) }]); return; }
       holdAndLob(kind, celebrate);
+    }
+    // the fumble: the ball pops up and away off the hands or the head; the companion flails,
+    // then the ordinary catch planner sends him scrambling (or diving) to save it
+    let fumbling = false, passesSinceFumble = 0;
+    function fumble(head) {
+      passesSinceFumble = 0;
+      fumbling = true;
+      comp.holding = false; comp.pose('rest');
+      if (head) comp.headPoint(tmp, BALL_R); else comp.ballPoint(tmp);
+      ball.p.copy(tmp);
+      const side = Math.random() < 0.5 ? -1 : 1;
+      ball.v.set(side * (0.5 + Math.random() * 0.5), 2.6 + Math.random() * 0.5, -(0.2 + Math.random() * 0.5));
+      ball.state = 'flight'; ball.by = 'companion'; ball.bounces = 0; ball.spin = 9; ball.fast = false;
+      if (head) { audio.hit(at(tmp), 0.6, 1.5); comp.visor.set('dizzy', 0.9); chirpAt('dizzy', 0.8); }
+      else { audio.hit(at(tmp), 0.5, 1.2); comp.visor.set('surprised', 0.9); chirpAt('surprised'); }
+      comp.squish(0.3);
+      run([
+        { dur: 0.5, go: () => { comp.play('flail', 0.5); comp.lookAt(ball.p); } },
+        { dur: 0, go: () => { script = null; makeFumblePlan(); } },
+      ]);
+    }
+    function makeFumblePlan() {
+      makePlan();
+      if (plan) plan.at = Math.max(plan.at, time0 + 0.25);
     }
 
     // a pass the child sent reached the companion: count it (true at every third)
@@ -418,14 +474,16 @@ export default {
       rally = { passes: step.passes, bulbs: step.bulbs, palette: step.palette };
       if (step.milestone) { balls.nextPalette(); cove.setBulbs(rally.bulbs, step.party); }
       audio.chime(step.milestone);
+      let best = false;
       if (sign.set(rally.passes)) {
+        best = true;
         // a new best run: the sign sparkles and a bright flourish plays (once per run)
         audio.newBest();
         sign.root.getWorldPosition(tmp2); tmp2.applyMatrix4(toWall); tmp2.y -= 0.12; tmp2.z = 0.02;
         balls.sparks.burst(tmp2, 22, [0xffd23f, 0xfff3b0, 0xffffff, 0xff9a3c], 1.4, 0.9);
         balls.sparks.ring(tmp2, 0xffe28a, 0.6, 0.6);
       }
-      return step.milestone;
+      return best ? 'best' : step.milestone;
     }
     // the ball touched the room floor: the count starts again (gently: no buzzer)
     function resetCount() {
@@ -505,7 +563,8 @@ export default {
       plan = null;
       comp.faceLock = false;
       ball.state = 'companion'; comp.holding = true;
-      countPass();
+      const celebrate = countPass();
+      const saved = fumbling; fumbling = false;
       comp.squish(0.4);
       cove.puff(comp.x, comp.z + 0.3, 10, 1.1, 0, 0.6);
       audio.thump(at(ball.p), 0.8);
@@ -516,7 +575,8 @@ export default {
         { dur: 1.2 },
         { dur: 0.45, go: () => { comp.play('getup', 0.45); comp.jump(2.2); } },
         { dur: 0.35, go: () => { comp.visor.set('happy', 1); } },
-        { dur: 0, go: () => holdAndLob('chest', false) },
+        ...(saved ? [{ dur: 0.8, go: () => { comp.holding = false; comp.play('phew', 0.8); chirpAt('happy'); } }, { dur: 0.05, go: () => { comp.holding = true; } }] : []),
+        { dur: 0, go: () => holdAndLob('chest', celebrate) },
       ]);
     }
 
@@ -651,6 +711,8 @@ export default {
       audio.hit(at(ball.p), h.speed / 3.2);
       h.buzz?.(0.7, 60);
       makePlan({ kind: r.kind, t: r.T, x: r.target.x, y: r.target.y, z: r.target.z });
+      // a really hard hit: "whoa!" (a little lean back as he sets off)
+      if (h.speed > 3.4 && comp) { comp.play('whoa', 0.35); comp.visor.set('surprised', 0.6); }
     }
 
     // ---- ball flight ----
@@ -749,8 +811,17 @@ export default {
           else if (readyStyle === 'crouch') { comp.pose('low'); if (Math.sin(time * 6) > 0.97 && comp.speed < 0.2) comp.jump(0.6); }
           else if (comp.speed < 0.2 && Math.sin(time * 12.5) > 0.98) comp.jump(0.9);
         } else if (holdT < 6) {
-          comp.lookAt(eye);
-          if (waitStage < 1) { waitStage = 1; comp.pose('rest'); comp.stop(); comp.tilt(0.32); comp.play('wave', 1.2); audio.chirp('ask', at(tmp.set(comp.x, sandY + 0.9, comp.z))); }
+          // 3-6 s: something to watch while waiting, different each time
+          if (waitStage < 1) {
+            waitStage = 1; comp.pose('rest'); comp.stop();
+            idleStyle = pick('idle', ['ask', 'lookaround', 'stretch', 'wiggle']);
+            if (idleStyle === 'ask') { comp.tilt(0.32); comp.play('wave', 1.2); chirpAt('ask', 0.8); }
+            else if (idleStyle === 'lookaround') { comp.play('lookaround', 2.6); }
+            else if (idleStyle === 'stretch') { comp.play('stretch', 1.4); comp.visor.set('happy', 1.4); }
+            else { comp.play('wiggle', 1.4); comp.visor.set('happy', 1.4); chirpAt('happy'); }
+          }
+          if (idleStyle === 'lookaround' && comp.gesture === 'lookaround') comp.lookAt(tmp.set(comp.x + Math.sin(time * 1.6) * 3, sandY + 1, comp.z + 2));
+          else comp.lookAt(eye);
         } else {
           comp.lookAt(eye);
           if (waitStage < 2) { waitStage = 2; comp.tilt(0); comp.play('beckon', 1.4); comp.visor.set('happy', 1.4); }
@@ -770,6 +841,42 @@ export default {
       }
     }
 
+    // ---- the companion notices the child (round 5: "really make him interactive") ----
+    // - a wave (a raised hand swinging side to side) gets a wave back, with a hop
+    // - copycat: when the child crouches he crouches, when the child jumps he jumps
+    const waveT = [[], []], waveSign = [0, 0];
+    let lastWaveBack = -9, eyeBase = null, lastEyeY = null, copyCrouch = false, lastHop = -9;
+    function stepInteract(dt, time) {
+      if (!comp) return;
+      const free = !plan && !script && ball.state !== 'flight' && ball.state !== 'companion' && ball.state !== 'lying';
+      // waves
+      balls.palms.forEach((h, i) => {
+        const list = waveT[i];
+        while (list.length && time - list[0] > 1.4) list.shift();
+        if (!h.ok || !h.hand || h.p.y < eye.y - 0.35 || Math.abs(h.v.x) < 0.5) return;
+        const sg = Math.sign(h.v.x);
+        if (sg !== waveSign[i]) { waveSign[i] = sg; list.push(time); }
+        if (list.length >= 4 && free && ball.state !== 'held' && time - lastWaveBack > 4) {
+          lastWaveBack = time; list.length = 0;
+          comp.pose('rest');
+          run([
+            { dur: 1.1, go: () => { comp.lookAt(eye); comp.play('wave', 1.1); comp.jump(1.8); comp.visor.set('happy', 1.6); chirpAt('wave', 0.8); } },
+            { dur: 0.05 },
+          ]);
+        }
+      });
+      // copycat (eye height against a slow baseline)
+      if (lastEyeY == null) { lastEyeY = eye.y; eyeBase = eye.y; }
+      const vy = (eye.y - lastEyeY) / Math.max(dt, 1e-3);
+      lastEyeY = eye.y;
+      if (!copyCrouch) eyeBase += (eye.y - eyeBase) * Math.min(1, dt * 0.4);
+      if (!free) { if (copyCrouch) { copyCrouch = false; } return; }
+      if (!copyCrouch && eye.y < eyeBase - 0.28) { copyCrouch = true; comp.pose('low'); comp.lookAt(eye); chirpAt('surprised'); }
+      else if (copyCrouch && eye.y > eyeBase - 0.15) { copyCrouch = false; comp.pose('rest'); comp.jump(2.2); chirpAt('happy'); }
+      if (copyCrouch) comp.pose('low');
+      if (vy > 1.1 && time - lastHop > 1.2 && !copyCrouch) { lastHop = time; comp.jump(2.8); comp.visor.set('happy', 1); chirpAt('happy'); }
+    }
+
     // ---- dev hooks for emulator checks ----
     const dev = {
       get state() { return { ball: ball.state, by: ball.by, plan: plan?.kind ?? null, script: !!script, rally: { ...rally }, ready, p: ball.p.toArray().map(v => +v.toFixed(2)), comp: comp ? [+comp.x.toFixed(2), +comp.z.toFixed(2)] : null }; },
@@ -782,6 +889,9 @@ export default {
       catchNow() { if (ball.state === 'flight') playerCatch('both'); },
       wide() { ball.p.set(eye.x, eye.y - 0.3, eye.z - 0.45); ball.v.set(1.4, 0.9, -2.0); ball.state = 'flight'; ball.by = 'player'; ball.bounces = 0; lastThrowT = time0; makePlan(); },
       dropNow() { if (ball.state === 'held') drop(); },
+      setRun(n) { rally = { passes: n, bulbs: Math.min(8, Math.floor(n / 3)), palette: rally.palette }; sign.set(n); cove.setBulbs(rally.bulbs); },
+      fumbleNow() { if (comp) { rally.passes = Math.max(2, rally.passes); fumble(false); } },
+      danceNow() { if (comp && ball.state === 'companion') holdAndLob('chest', 'best'); },
       holdNow() { ball.p.set(eye.x, eye.y - 0.35, eye.z - 0.4); playerCatch('both'); },
       tossNow(up = 2.4) { if (ball.state !== 'held') dev.holdNow(); toss(tmp2.set(0, up, -0.2)); },
       floorNow() { ball.p.set(eye.x + 0.2, floorY + 0.6, eye.z - 0.5); ball.v.set(0.3, -0.5, -0.4); ball.state = 'flight'; ball.by = 'player'; ball.bounces = 0; plan = null; script = null; },
@@ -803,6 +913,7 @@ export default {
         const r = world?.renderer?.info?.render;
         return { calls, tris: Math.round(tris), renderer: r ? { calls: r.calls, triangles: r.triangles } : null };
       },
+      get dusk() { return light.uDusk.value; },
       get win() { return { ...win, opening, sandY, floorY }; },
     };
     try { if (typeof window !== 'undefined') window.__beach = dev; } catch { /* no window */ }
@@ -819,7 +930,13 @@ export default {
         handCutout.update();
 
         // light: the sun and the sand's axes follow the wall; the ball lights the cliffs
-        light.uSun.value.set(0.35, 0.85, 0.4).normalize().applyQuaternion(wallQ);
+        // sunset with the run: up slowly as passes add up (golden hour at 30), back gently on a drop
+        const duskT = dev.forceDusk ?? Math.min(0.9, rally.passes / 30 * 0.9);
+        dusk += (duskT - dusk) * Math.min(1, dt * (duskT > dusk ? 0.25 : 0.35));
+        light.uDusk.value = dusk;
+        light.uSunCol.value.setRGB(1.0, 0.92 - 0.3 * dusk, 0.78 - 0.4 * dusk);
+        light.uAmb.value.setRGB(0.52 - 0.04 * dusk, 0.6 - 0.16 * dusk, 0.72 - 0.12 * dusk);
+        light.uSun.value.set(0.35 + 0.25 * dusk, 0.85 - 0.5 * dusk, 0.4).normalize().applyQuaternion(wallQ);
         const sm = cove.root.userData.sandMat;
         sm.uniforms.uX.value.set(1, 0, 0).applyQuaternion(wallQ);
         sm.uniforms.uZ.value.set(0, 0, 1).applyQuaternion(wallQ);
@@ -841,6 +958,7 @@ export default {
         stepPlan(dt);
         stepBall(dt);
         stepWait(dt, time);
+        stepInteract(dt, time);
         comp.update(dt, time);
         // footsteps kick up sand when sprinting
         if (comp.speed > 2.2 && Math.random() < dt * 9) cove.puff(comp.x, comp.z, 1, 0.4);
