@@ -104,7 +104,7 @@ export function createCompanion({ light, parts, sandHeight, sandY }) {
   let gesture = null, gT = 0, gDur = 0;  // timed gesture
   let pose = 'rest';
   let holding = false;
-  let faceLock = false, slapY = 0.62;
+  let faceLock = false, slapY = 0.62, facePt = null;
   const look = new Vector3(0, 1.4, 1.4); // world-ish (wall-local) point to look at
   const tmpV = new Vector3(), tmpQ = new Quaternion();
   const out = new Vector3();
@@ -125,6 +125,8 @@ export function createCompanion({ light, parts, sandHeight, sandY }) {
     set holding(v) { holding = v; },
     get holding() { return holding; },
     set faceLock(v) { faceLock = v; },
+    // who he squares up to for a catch or hit, and faces while backpedalling (the player's eye)
+    set facePoint(p) { facePt = p; },
     // height of the slapping palm above the sand (m, world): matched to the incoming ball
     set slapAt(h) { slapY = Math.max(0.3, Math.min(1.15, h / SCALE)); },
     teleport(x, z) { pos.set(x, 0, z); target.set(x, 0, z); vel.set(0, 0, 0); arrived = true; place(); },
@@ -171,8 +173,13 @@ export function createCompanion({ light, parts, sandHeight, sandY }) {
       // facing: into the run when fast, otherwise toward what it looks at
       let wantYaw;
       // (faceLock: square up to the ball for a catch or a hit, side-stepping if still moving)
-      if (sp > 0.6 && gesture !== 'dive' && !faceLock) wantYaw = Math.atan2(vel.x, vel.z);
-      else wantYaw = Math.atan2(look.x - pos.x, look.z - pos.z);
+      // (round 7, Kas: he turned his back to hit too often): he squares up to the player, not to
+      // the ball (a ball at his side used to swing him round), and backpedals on short runs back
+      const runDist = Math.hypot(target.x - pos.x, target.z - pos.z);
+      if (faceLock && facePt) wantYaw = Math.atan2(facePt.x - pos.x, facePt.z - pos.z);
+      else if (sp > 0.6 && gesture !== 'dive' && !faceLock) {
+        wantYaw = facePt && vel.z < -0.25 && runDist < 2.2 ? Math.atan2(facePt.x - pos.x, facePt.z - pos.z) : Math.atan2(vel.x, vel.z);
+      } else wantYaw = Math.atan2(look.x - pos.x, look.z - pos.z);
       let dy = wantYaw - yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
       yaw += dy * Math.min(1, dt * (faceLock ? 16 : 9));
       if (spinV) { spin += spinV * dt; if (spin >= Math.PI * 2) { spin = 0; spinV = 0; } }

@@ -158,6 +158,7 @@ export default {
     function makeCompanion() {
       if (comp) return;
       comp = createCompanion({ light, parts, sandHeight: cove.sandHeight, sandY });
+      comp.facePoint = eye;
       for (const m of comp.materials) cove.materials.push(m);
       for (const k of ['torso', 'head', 'hand', 'foot']) if (parts[k]) extra.push(parts[k].geometry, parts[k].map);
       cove.root.add(comp.root);
@@ -185,7 +186,8 @@ export default {
     let readyStyle = 'bounce', idleStyle = 'ask';
     let script = null;
     let time0 = 0;
-    const tmp = new Vector3(), tmp2 = new Vector3();
+    const tmp = new Vector3(), tmp2 = new Vector3(), backPt = new Vector3();
+    let passesSinceBack = 0;
     const mid = new Vector3(), midV = new Vector3();
     const headInv = new Matrix4();
     const hp = { x: 0, y: 0, z: 0 };
@@ -535,6 +537,8 @@ export default {
       r ??= chooseReturn(ball.p, ball.v, { x: comp.x, z: comp.z }, sandY, PW, ball.fast, G);
       if (r.kind === 'slap') r = { ...r, kind: pick('hit', ['slap', 'bump', 'bump']) };
       plan = { ...r, at: time0 + r.t, jumped: false, dove: false, prepped: false, landed: false };
+      plan.back = DIRECT[plan.kind] && plan.kind !== 'header' && r.z < -3.2 && passesSinceBack >= 4 && Math.random() < 0.3;
+      passesSinceBack = plan.back ? 0 : passesSinceBack + 1;
       script = null;
       comp.holding = false;
       comp.pose('rest');
@@ -573,6 +577,8 @@ export default {
       comp.lookAt(ball.p);
       // square up to the ball for the last moment (Kas: face the right way when hitting)
       comp.faceLock = left < 0.6 && plan.kind !== 'dive';
+      // now and then, on a deep ball, the over-the-shoulder shot with his back to the player
+      comp.facePoint = plan.back ? backPt.set(comp.x, 0, comp.z - 5) : eye;
       if (plan.kind === 'dive' && !plan.dove && left < 0.5) {
         plan.dove = true;
         comp.play('dive', 2);
