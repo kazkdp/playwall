@@ -52,7 +52,6 @@ import footUrl from './assets/companion_foot.glb?url';
 import hutUrl from './assets/beach_hut.glb?url';
 import rockUrl from './assets/coastal_rock.glb?url';
 
-const HOME = { x: 0, z: -2.3 };
 const DIRECT = { slap: 1, kick: 1, header: 1 };       // returns hit straight back, no hold
 const JUG_HOP = 0.5;                                  // s per keepy-up
 const FOOT_SIDE = 0.04;                               // kicking foot's x offset (m, at 0.7 size)
@@ -169,13 +168,14 @@ export default {
     const ball = {
       p: new Vector3(HUT_SPOT.x, sandY + 0.5, HUT_SPOT.z), v: new Vector3(),
       state: 'companion', by: 'companion', fast: false, bounces: 0, spin: 0, grace: 0, heldBy: null, sepT: 0,
-      floorT: 0, near: 0, jug: null,
+      floorT: 0, near: 0, jug: null, bob: false,
     };
     let rally = { passes: 0, bulbs: 0, palette: 0 };
     let plan = null, planT = 0;           // companion's plan for the ball in flight
     let holdT = 0;                        // how long the player has held the ball
     let waitStage = 0;
     let celebrations = 0;
+    let readyStyle = 'bounce';
     let script = null;
     let time0 = 0;
     const tmp = new Vector3(), tmp2 = new Vector3();
@@ -229,51 +229,133 @@ export default {
       audio.thump(at(ball.p), 0.6);
       audio.chirp(kind === 'slap' ? 'cheer' : 'default', at(ball.p));
     }
+    // ---- variety (round 4, Kas: "he goes to the same place and pose, it's repetitive") ----
+    // a fresh spot to wait at every pass, never right where it stood last time
+    const lastSpot = { x: 0, z: -2.3 };
+    function homeSpot() {
+      let x = 0, z = -2.3;
+      for (let i = 0; i < 8; i++) {
+        z = -1.95 - Math.random() * 1.05;
+        x = (Math.random() * 2 - 1) * zoneHalfWidth(z, PW) * 0.55;
+        if (Math.hypot(x - lastSpot.x, z - lastSpot.z) > 0.45) break;
+      }
+      lastSpot.x = x; lastSpot.z = z;
+      return lastSpot;
+    }
+    const goHome = (speed = 1.7) => { const h = homeSpot(); comp.runTo(h.x, h.z, speed); };
+    // pick from a list, not the same as last time
+    const lastPick = {};
+    function pick(key, list) {
+      let v = list[Math.floor(Math.random() * list.length)];
+      if (v === lastPick[key] && list.length > 1) v = list[(list.indexOf(v) + 1 + Math.floor(Math.random() * (list.length - 1))) % list.length];
+      lastPick[key] = v;
+      return v;
+    }
+    const chirpAt = (k, y = 0.6) => audio.chirp(k, at(tmp.set(comp.x, sandY + y, comp.z)));
+    // a playful tease before a throw: a pump fake, a dribble, a spin, keepy-ups, or straight in
+    function teaseSteps(kind) {
+      const t = pick('tease', kind === 'opening' || kind === 'fresh' ? ['pump', 'dribble', 'spin', 'juggle'] : ['plain', 'plain', 'pump', 'dribble', 'spin']);
+      if (t === 'pump') return [
+        { dur: 0.3, go: () => { comp.play('windup', 0.3); comp.visor.set('focused'); } },
+        { dur: 0.45, go: () => { comp.pose('present'); comp.visor.set('happy', 0.6); comp.tilt(0.3); chirpAt('surprised'); } },
+        { dur: 0.05, go: () => { comp.pose('rest'); comp.tilt(0); } },
+      ];
+      if (t === 'dribble') return [
+        { dur: 0.4, go: () => { comp.play('bounce', 0.4); } },
+        { dur: 0.4, go: () => { audio.thump(at(ball.p), 0.4); comp.play('bounce', 0.4); } },
+        { dur: 0.05, go: () => { audio.thump(at(ball.p), 0.4); } },
+      ];
+      if (t === 'spin') return [{ dur: 0.75, go: () => { comp.play('twirl', 0.75); chirpAt('happy'); } }];
+      if (t === 'juggle') return [
+        { dur: JUG_HOP * 2, go: () => { comp.holding = false; comp.play('juggle', JUG_HOP * 2); ball.jug = { t: 0, n: 0 }; } },
+        { dur: 0.15, go: () => { ball.jug = null; comp.holding = true; comp.squish(0.2); } },
+      ];
+      return [];
+    }
     // lob from wherever the companion is: catch kinds and the opening
     function holdAndLob(kind, celebrate) {
       const steps = [];
-      if (kind === 'chest' || kind === 'opening' || kind === 'fresh') steps.push({ dur: 0.55, go: () => { comp.lookAt(eye); } });
+      if (kind === 'chest' || kind === 'opening' || kind === 'fresh') steps.push({ dur: 0.45, go: () => { comp.lookAt(eye); } });
       if (celebrate && (celebrations++ % 2 === 1)) {
         // keepy-ups on the head: three bounces, then catch it again
-        steps.push({ dur: 0.25, go: () => { comp.lookAt(eye); comp.visor.set('happy', 2.2); audio.chirp('cheer', at(tmp.set(comp.x, sandY + 0.6, comp.z))); } });
+        steps.push({ dur: 0.25, go: () => { comp.lookAt(eye); comp.visor.set('happy', 2.2); chirpAt('cheer'); } });
         steps.push({ dur: JUG_HOP * 3, go: () => { comp.holding = false; comp.play('juggle', JUG_HOP * 3); ball.jug = { t: 0, n: 0 }; } });
         steps.push({ dur: 0.2, go: () => { ball.jug = null; comp.holding = true; comp.squish(0.2); audio.thump(at(ball.p), 0.5); } });
       } else if (celebrate) {
-        steps.push({ dur: 0.7, go: () => { comp.play('twirl', 0.7); comp.jump(2.4); comp.visor.set('happy', 1.6); audio.chirp('cheer', at(tmp.set(comp.x, sandY + 0.8, comp.z))); } });
+        steps.push({ dur: 0.7, go: () => { comp.play('twirl', 0.7); comp.jump(2.4); comp.visor.set('happy', 1.6); chirpAt('cheer', 0.8); } });
         steps.push({ dur: 0.55, go: () => { comp.holding = false; comp.play('clap', 0.55); } });
         steps.push({ dur: 0.05, go: () => { comp.holding = true; } });
-      }
+      } else if (kind !== 'jump') steps.push(...teaseSteps(kind));
       if (kind !== 'jump') steps.push({ dur: 0.42, go: () => { comp.play('windup', 0.42); comp.visor.set('focused'); } });
       steps.push({ dur: 0, go: () => release(kind) });
       steps.push({ dur: 0.35 });
-      steps.push({ dur: 0, go: () => { comp.runTo(HOME.x + (Math.random() - 0.5) * 0.5, HOME.z, 1.6); } });
+      steps.push({ dur: 0, go: () => goHome(1.6) });
       run(steps);
     }
 
-    // the opening beat: trot out from beside the hut with the ball, wave, bounce, lob
-    function intro() {
-      comp.teleport(HUT_SPOT.x, HUT_SPOT.z);
-      comp.holding = true; ball.state = 'companion';
-      run([
-        { dur: 0, go: () => { comp.runTo(HOME.x, HOME.z, 1.5); comp.lookAt(eye); } },
-        { until: () => comp.arrived, dur: 2.2 },
-        { dur: 0.9, go: () => { comp.lookAt(eye); comp.holding = false; comp.play('wave', 0.9); comp.visor.set('happy', 1.2); audio.chirp('wave', at(tmp.set(comp.x, sandY + 0.9, comp.z))); } },
-        { dur: 0.5, go: () => { comp.holding = true; comp.play('bounce', 0.5); } },
-        { dur: 0, go: () => { audio.thump(at(ball.p), 0.4); holdAndLob('opening', false); } },
-      ]);
+    // Where a ball waits for the companion to fetch it: the basket by the hut, lying on the
+    // sand, or bobbing in the shallows. Returns the spot it runs to.
+    function placeBall() {
+      const where = pick('ballAt', ['basket', 'sand', 'surf']);
+      ball.v.set(0, 0, 0); ball.jug = null;
+      if (where === 'basket') { ball.state = 'gone'; return { where, x: HUT_SPOT.x, z: HUT_SPOT.z }; }
+      const z = where === 'surf' ? -3.95 : -2.0 - Math.random() * 1.4;
+      const x = (Math.random() * 2 - 1) * zoneHalfWidth(z, PW) * 0.7;
+      ball.p.set(x, sandY + cove.sandHeight(x, z) + BALL_R, z);
+      ball.state = 'lying'; ball.bob = where === 'surf';
+      return { where, x: x + 0.12, z: z - 0.25 * SCALE };
     }
-    // a fresh ball from the basket by the hut, then a cheerful lob
+    function fetchSteps(spot) {
+      return [
+        { dur: 0, go: () => { comp.runTo(spot.x, spot.z, 2.6); comp.lookAt(ball.state === 'lying' ? ball.p : eye); } },
+        { until: () => comp.arrived, dur: 3 },
+        { dur: 0.3, go: () => { comp.pose('low'); if (spot.where !== 'basket') cove.puff(spot.x, spot.z + 0.2, 5, 0.6); } },
+        { dur: 0.25, go: () => {
+          comp.pose('rest'); comp.holding = true; ball.state = 'companion'; balls.pulse(1);
+          if (spot.where === 'basket') audio.pop(at(ball.p)); else audio.thump(at(ball.p), 0.5);
+          chirpAt('happy');
+        } },
+      ];
+    }
+    // The opening (round 4): every game starts a little differently. The companion appears
+    // (runs in from a side, pops out from behind the hut, or wakes up sitting on the sand),
+    // says hello, fetches the ball from wherever it is, runs to a spot and teases a throw.
+    function intro() {
+      const appear = pick('appear', ['side', 'hut', 'sit']);
+      const spot = homeSpot();
+      const s = [];
+      comp.holding = false; comp.pose('rest');
+      if (appear === 'side') {
+        const side = Math.random() < 0.5 ? -1 : 1;
+        comp.teleport(side * (zoneHalfWidth(-2.6, PW) + 1.4), -2.6);
+        s.push({ dur: 0, go: () => { comp.runTo(spot.x, spot.z, 2.8); comp.lookAt(eye); } }, { until: () => comp.arrived, dur: 2.2 });
+      } else if (appear === 'hut') {
+        comp.teleport(HUT.x - 0.4, HUT.z - 1.1);
+        s.push({ dur: 0, go: () => { comp.runTo(spot.x, spot.z, 2.6); comp.lookAt(eye); } }, { until: () => comp.arrived, dur: 2.4 },
+          { dur: 0.35, go: () => { comp.jump(2.2); chirpAt('surprised'); } });
+      } else {
+        comp.teleport(spot.x, spot.z);
+        comp.play('sit', 1); comp.pose('sit'); comp.visor.set('neutral');
+        s.push({ dur: 0.7, go: () => comp.lookAt(eye) },
+          { dur: 0.45, go: () => { comp.pose('rest'); comp.play('getup', 0.45); comp.jump(2.4); comp.visor.set('surprised', 0.6); chirpAt('surprised'); } });
+      }
+      const ballSpot = placeBall();
+      s.push({ dur: 0.9, go: () => { comp.lookAt(eye); comp.play('wave', 0.9); comp.visor.set('happy', 1.2); chirpAt('wave', 0.8); } });
+      s.push(...fetchSteps(ballSpot));
+      s.push({ dur: 0, go: () => { const h = homeSpot(); comp.runTo(h.x, h.z, 2.4); comp.lookAt(eye); } }, { until: () => comp.arrived, dur: 2 });
+      s.push({ dur: 0, go: () => holdAndLob('opening', false) });
+      run(s);
+    }
+    // a fresh ball after one was lost: fetch it from wherever it turns up, then a cheerful lob
     function freshBall() {
-      ball.state = 'gone';
       comp.holding = false;
       comp.pose('rest');
+      const ballSpot = placeBall();
       run([
-        { dur: 0, go: () => { comp.runTo(HUT_SPOT.x, HUT_SPOT.z, 2.4); } },
-        { until: () => comp.arrived, dur: 2.5 },
-        { dur: 0.35, go: () => { comp.holding = true; ball.state = 'companion'; balls.pulse(1); audio.pop(at(ball.p)); } },
-        { dur: 0, go: () => { comp.runTo(HOME.x, HOME.z, 1.8); comp.lookAt(eye); } },
+        ...fetchSteps(ballSpot),
+        { dur: 0, go: () => { const h = homeSpot(); comp.runTo(h.x, h.z, 2.2); comp.lookAt(eye); } },
         { until: () => comp.arrived, dur: 2.2 },
-        { dur: 0.6, go: () => { comp.visor.set('happy', 1); comp.lookAt(eye); audio.chirp('happy', at(tmp.set(comp.x, sandY + 0.9, comp.z))); } },
+        { dur: 0.4, go: () => { comp.visor.set('happy', 1); comp.lookAt(eye); chirpAt('happy', 0.8); } },
         { dur: 0, go: () => holdAndLob('fresh', false) },
       ]);
     }
@@ -305,7 +387,7 @@ export default {
         ball.p.copy(tmp);
         balls.sparks.ring(tmp, 0xffffff, 0.55, 0.4);
         balls.sparks.burst(tmp, 10, [0xffffff, 0x9be7ff, 0xffd23f], 1.8, 0.5);
-        if (kind === 'slap') audio.ponk(at(tmp)); else audio.thump(at(tmp), 1);
+        audio.hit(at(tmp), kind === 'kick' ? 1.1 : 0.85, kind === 'kick' ? 0.8 : kind === 'header' ? 1.25 : 1);
         if (kind === 'kick') cove.puff(comp.x, comp.z + 0.1, 6, 0.7, 0, 0.6);
         comp.visor.set('happy', 1.2);
         from.x = tmp.x; from.y = tmp.y; from.z = tmp.z;
@@ -314,8 +396,8 @@ export default {
         ball.v.set(lob.v.x, lob.v.y, lob.v.z);
         ball.state = 'flight'; ball.by = 'companion'; ball.bounces = 0; ball.spin = 8;
         audio.chirp('cheer', at(tmp));
-        if (celebrate) run([{ dur: 0.45 }, { dur: 0.7, go: () => { comp.play('twirl', 0.7); comp.jump(2.2); } }, { dur: 0, go: () => comp.runTo(HOME.x, HOME.z, 1.8) }]);
-        else run([{ dur: 0.5 }, { dur: 0, go: () => comp.runTo(HOME.x, HOME.z, 1.8) }]);
+        if (celebrate) run([{ dur: 0.45 }, { dur: 0.7, go: () => { comp.play('twirl', 0.7); comp.jump(2.2); } }, { dur: 0, go: () => goHome(1.8) }]);
+        else run([{ dur: 0.5 }, { dur: 0, go: () => goHome(1.8) }]);
         return;
       }
       ball.state = 'companion'; comp.holding = true;
@@ -336,7 +418,13 @@ export default {
       rally = { passes: step.passes, bulbs: step.bulbs, palette: step.palette };
       if (step.milestone) { balls.nextPalette(); cove.setBulbs(rally.bulbs, step.party); }
       audio.chime(step.milestone);
-      sign.set(rally.passes);
+      if (sign.set(rally.passes)) {
+        // a new best run: the sign sparkles and a bright flourish plays (once per run)
+        audio.newBest();
+        sign.root.getWorldPosition(tmp2); tmp2.applyMatrix4(toWall); tmp2.y -= 0.12; tmp2.z = 0.02;
+        balls.sparks.burst(tmp2, 22, [0xffd23f, 0xfff3b0, 0xffffff, 0xff9a3c], 1.4, 0.9);
+        balls.sparks.ring(tmp2, 0xffe28a, 0.6, 0.6);
+      }
       return step.milestone;
     }
     // the ball touched the room floor: the count starts again (gently: no buzzer)
@@ -560,7 +648,7 @@ export default {
       lastThrowT = time0;
       balls.sparks.ring(ball.p, 0xffffff, 0.6, 0.4);
       balls.sparks.burst(ball.p, 12, [0xffffff, 0x9be7ff, 0xffd23f], 1.9, 0.45);
-      audio.ponk(at(ball.p));
+      audio.hit(at(ball.p), h.speed / 3.2);
       h.buzz?.(0.7, 60);
       makePlan({ kind: r.kind, t: r.T, x: r.target.x, y: r.target.y, z: r.target.z });
     }
@@ -579,6 +667,11 @@ export default {
           return;
         }
         comp.ballPoint(tmp); ball.p.lerp(tmp, Math.min(1, dt * 25)); return;
+      }
+      if (ball.state === 'lying') {
+        // waiting on the sand, or bobbing in the shallows, for the companion to fetch it
+        if (ball.bob) ball.p.y = sandY + cove.sandHeight(ball.p.x, ball.p.z) + BALL_R * 0.8 + Math.sin(time0 * 2.2) * 0.025;
+        return;
       }
       if (ball.state === 'floor') return stepFloor(dt);
       if (ball.state !== 'flight') return;
@@ -647,13 +740,17 @@ export default {
     function stepWait(dt, time) {
       if (!comp || script || plan) return;
       if (ball.state === 'held') {
-        // 0-3 s eager toe-bounces, glancing between ball and face
+        // 0-3 s: ready, glancing between ball and face, in a different way each pass:
+        // toe-bounces, a side-to-side shuffle, a low goalkeeper crouch, or a clap first
         if (holdT < 3) {
+          if (waitStage === 0) { waitStage = 0.5; readyStyle = pick('ready', ['bounce', 'shuffle', 'crouch', 'clap']); if (readyStyle === 'clap') comp.play('clap', 0.6); }
           comp.lookAt(Math.sin(time * 4.4) > 0.2 ? ball.p : eye);
-          if (comp.speed < 0.2 && Math.sin(time * 12.5) > 0.98) comp.jump(0.9);
+          if (readyStyle === 'shuffle') { if (holdT > 0.8) comp.runTo(lastSpot.x + Math.sin(time * 2.6) * 0.22, lastSpot.z, 1.2); }
+          else if (readyStyle === 'crouch') { comp.pose('low'); if (Math.sin(time * 6) > 0.97 && comp.speed < 0.2) comp.jump(0.6); }
+          else if (comp.speed < 0.2 && Math.sin(time * 12.5) > 0.98) comp.jump(0.9);
         } else if (holdT < 6) {
           comp.lookAt(eye);
-          if (waitStage < 1) { waitStage = 1; comp.tilt(0.32); comp.play('wave', 1.2); audio.chirp('ask', at(tmp.set(comp.x, sandY + 0.9, comp.z))); }
+          if (waitStage < 1) { waitStage = 1; comp.pose('rest'); comp.stop(); comp.tilt(0.32); comp.play('wave', 1.2); audio.chirp('ask', at(tmp.set(comp.x, sandY + 0.9, comp.z))); }
         } else {
           comp.lookAt(eye);
           if (waitStage < 2) { waitStage = 2; comp.tilt(0); comp.play('beckon', 1.4); comp.visor.set('happy', 1.4); }
@@ -665,7 +762,7 @@ export default {
       } else if (ball.state === 'floor') {
         // point it out: look at it, then wave the child to pick it up
         comp.lookAt(ball.floorT % 3 < 1.6 ? ball.p : eye);
-        if (ball.floorT > 1.2 && waitStage !== 7) { waitStage = 7; comp.tilt(0.3); comp.play('beckon', 1.4); audio.chirp('ask', at(tmp.set(comp.x, sandY + 0.6, comp.z))); }
+        if (ball.floorT > 1.2 && waitStage !== 7) { waitStage = 7; comp.pose('rest'); comp.tilt(0.3); comp.play('beckon', 1.4); audio.chirp('ask', at(tmp.set(comp.x, sandY + 0.6, comp.z))); }
       } else {
         comp.tilt(0);
         if (comp.gesture === 'sit') comp.play('getup', 0.3);

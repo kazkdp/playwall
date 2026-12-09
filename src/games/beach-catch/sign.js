@@ -4,7 +4,9 @@
 // window, so it is always in view and never in the ball's path. Big painted number for the
 // passes in a row, and a small gold star with the best run (kept in localStorage). The number
 // pops when it grows and the sign swings gently when it starts again. Its canvas is redrawn only
-// when the number changes.
+// when the number changes. Round 4 (Kas: show the top score and update it every time it's
+// beaten): the best run is as big as the count, under a gold star, and climbs live with the
+// count once it is beaten; the first time in a run, set() reports a new best (the star glows).
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Group, Mesh, PlaneGeometry, BoxGeometry, CylinderGeometry, MeshBasicMaterial, CanvasTexture, SRGBColorSpace } from '@iwsdk/core';
 
@@ -13,7 +15,7 @@ const store = () => { try { return window.localStorage; } catch { return null; }
 
 export function createSign({ PW, PH }) {
   const root = new Group();
-  const w = Math.min(0.3, PW * 0.26), h = w * 0.5;
+  const w = Math.min(0.36, PW * 0.3), h = w * 0.5;
   const own = [], materials = [];
   const mat = m => { own.push(m); materials.push(m); return m; };
   // hang from the top edge, inside the top-left corner
@@ -24,7 +26,7 @@ export function createSign({ PW, PH }) {
   let tex = null;
   if (canvas) { canvas.width = 256; canvas.height = 128; tex = new CanvasTexture(canvas); tex.colorSpace = SRGBColorSpace; own.push(tex); }
   let best = Number(store()?.getItem(KEY) ?? 0) || 0;
-  let shown = -1;
+  let shown = -1, beaten = false;
   function draw(n) {
     if (!canvas) return;
     const g = canvas.getContext('2d'), W = canvas.width, H = canvas.height;
@@ -35,17 +37,21 @@ export function createSign({ PW, PH }) {
     g.strokeStyle = 'rgba(90,60,30,0.35)'; g.lineWidth = 2;
     for (let i = 1; i < 5; i++) { g.beginPath(); g.moveTo(0, i * H / 5 + Math.sin(i) * 3); g.bezierCurveTo(W * 0.3, i * H / 5 - 4, W * 0.7, i * H / 5 + 5, W, i * H / 5); g.stroke(); }
     g.strokeStyle = '#7a5532'; g.lineWidth = 8; g.strokeRect(4, 4, W - 8, H - 8);
-    // the count
+    // the count (left) and the best run (right, on a gold star), split by a carved line
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = 'bold 92px system-ui, sans-serif';
-    g.lineWidth = 10; g.strokeStyle = '#ffffff'; g.strokeText(String(n), W * 0.38, H * 0.54);
-    g.fillStyle = '#ff5a3c'; g.fillText(String(n), W * 0.38, H * 0.54);
-    // best: a gold star and the number
-    const sx = W * 0.8, sy = H * 0.36, r = 22;
+    const big = n >= 100 ? 64 : 84;
+    g.font = `bold ${big}px system-ui, sans-serif`;
+    g.lineWidth = 10; g.strokeStyle = '#ffffff'; g.strokeText(String(n), W * 0.3, H * 0.55);
+    g.fillStyle = '#ff5a3c'; g.fillText(String(n), W * 0.3, H * 0.55);
+    g.strokeStyle = 'rgba(90,60,30,0.6)'; g.lineWidth = 4;
+    g.beginPath(); g.moveTo(W * 0.56, H * 0.16); g.lineTo(W * 0.56, H * 0.84); g.stroke();
+    const sx = W * 0.78, sy = H * 0.52, r = 50;
     g.beginPath();
-    for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; g.lineTo(sx + Math.cos(a) * rr, sy + Math.sin(a) * rr); }
-    g.closePath(); g.fillStyle = '#ffd23f'; g.fill(); g.strokeStyle = '#b8860b'; g.lineWidth = 3; g.stroke();
-    g.font = 'bold 40px system-ui, sans-serif'; g.fillStyle = '#5a3a1a'; g.fillText(String(best), sx, H * 0.74);
+    for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.5 : r; g.lineTo(sx + Math.cos(a) * rr, sy + Math.sin(a) * rr); }
+    g.closePath(); g.fillStyle = beaten ? '#ffe680' : '#ffd23f'; g.fill(); g.strokeStyle = '#b8860b'; g.lineWidth = 4; g.stroke();
+    g.font = `bold ${best >= 100 ? 30 : 40}px system-ui, sans-serif`;
+    g.lineWidth = 6; g.strokeStyle = '#fff6d0'; g.strokeText(String(best), sx, sy + 4);
+    g.fillStyle = '#6b3d10'; g.fillText(String(best), sx, sy + 4);
     if (tex) tex.needsUpdate = true;
   }
 
@@ -68,12 +74,21 @@ export function createSign({ PW, PH }) {
   let pop = 0, sway = 0, swayV = 0;
   return {
     root, materials,
+    get best() { return best; },
+    // returns true the first time in a run that the best is beaten
     set(n) {
-      if (n === shown) return;
-      if (n > best) { best = n; try { store()?.setItem(KEY, String(best)); } catch { /* private mode */ } }
+      if (n === shown) return false;
+      let fresh = false;
+      if (n === 0) beaten = false;
+      if (n > best) {
+        best = n; fresh = !beaten; beaten = true;
+        try { store()?.setItem(KEY, String(best)); } catch { /* private mode */ }
+      }
       if (n > shown) pop = 1; else swayV += 2.4;
+      if (fresh) swayV += 1.6;
       shown = n;
       draw(n);
+      return fresh;
     },
     update(dt) {
       pop = Math.max(0, pop - dt * 3.5);

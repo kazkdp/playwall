@@ -16,7 +16,7 @@ export const BAT_SPEED = 1.05;     // a palm faster than this bats the ball
 // companion play zone in the cove
 // (round 3: the companion is 70% of its old size, so every height is 0.7x; zFar reaches further
 // back because a harder hit now really flies further)
-export const ZONE = { zNear: -1.7, zFar: -4.3, reach: 0.3, run: 3.1, react: 0.16 };
+export const ZONE = { zNear: -1.7, zFar: -4.1, reach: 0.3, run: 3.1, react: 0.16 };
 export const COMP_SCALE = 0.7;
 // catch heights above the sand (m)
 export const BANDS = { scoop: [0.04, 0.3], chest: [0.3, 0.68], jump: [0.68, 1.15] };
