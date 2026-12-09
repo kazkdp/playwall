@@ -67,7 +67,7 @@ export function createWindow(PW, PH) {
 // Additive glow that leaves the framebuffer's alpha alone. Three's
 // AdditiveBlending also adds the fragment's alpha, and on Quest the
 // framebuffer alpha hides passthrough, so faint glows over the room show as
-// dark blobs (found in Floor is Lava, 2026-12-08). Spread into a material's
+// dark blobs (found 2026-12-08). Spread into a material's
 // parameters instead of `blending: AdditiveBlending`.
 export const GLOW = {
   blending: CustomBlending, blendEquation: AddEquation, blendEquationAlpha: AddEquation,
