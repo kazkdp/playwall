@@ -542,3 +542,10 @@ Kas: kids wandering at the wall started games by accident with Quest's far point
 
 ## 2026-12-09 Seal Volleyball and Floor is Lava retired
 - Kas retired both games for good ("a failed project"). Deleted `src/games/seal-volleyball/` (incl. the 14 MB seal.glb), `src/games/lava/` and `tests/lava.test.js`, plus doc references. Save point: branch `claude/backup-before-retire-seal-lava` (main 68b020f). Do not rebuild.
+
+## 2026-12-09 Beach Catch (new game)
+- Kas's brief: a catch-and-pass toy for young and autistic children, zero UI. Built `src/games/beach-catch/` around the art Antigravity committed (8 WebPs, 6 GLBs). Details in docs/NEXT.md.
+- Main's CI was red from that asset-only folder (no index.js); PR 148 made `tests/game-folders.test.js` skip folders with no .js files.
+- Decisions: stencil bit 0x80 (hub uses the low bits and 0x40); the ball never swaps worlds, a ray clip in its shader hides it behind the wall outside the opening; GLB parts get a small lit ShaderMaterial (fixed sun + ball bounce) instead of relying on scene lights; no DepthOccludable, transmission, Havok, bloom or shadow maps.
+- Tests: 156/156, build passes. IWER emulator: game flow checked with dev hooks (IWER has no tracked hands here). Not a headset test. Save point `claude/backup-before-beach-catch` (main 039ff43).
+
