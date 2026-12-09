@@ -571,6 +571,11 @@ Kas: kids wandering at the wall started games by accident with Quest's far point
 - cove_l1_bay.webp regenerated at 2048x1152 from the original (Lanczos 2x, unsharp mask, alpha feather 5 px, colour bled under transparent pixels, saved with exact=True so WebP keeps that colour).
 - Start/idle variety and the new hit/newBest sounds live in game.js / audio.js; picks never repeat twice in a row.
 
+## 2026-12-09 Beach Catch round 5
+- Fumbles reuse the normal planner (ball.by = 'companion' during the scramble so the pass isn't counted twice); `fumbling` marks the save for the phew.
+- countPass returns 'best' for a new best run; holdAndLob turns that into the dance.
+- Copycat and wave-back read only the head pose and palm velocities from the play system; no new input code.
+- Sunset is one shared uniform (`light.uDusk`) plus the light colours; no extra draw calls.
 ## 2026-12-09 Slingshot Smash sky world
 - Pure 3D sky instead of painted cylinder shells (figure-ground clutter behind the blocks). Pure layout maths (cloud/islet placement, aiming-lane width, island profile, rock builder) lives in world-config.js so node tests check it; world-diorama.js only builds meshes.
 - Far props stay out of the aiming lane: `laneHalfWidth(z)` projects the fortress (|x| <= 0.85) from a viewer 1.5 m in front of the wall.
