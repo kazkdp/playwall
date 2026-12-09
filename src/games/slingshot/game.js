@@ -144,7 +144,7 @@ export default {
     const useDepthWindow = !hasIwsdkPhysics;
     const lib = createMaterialLibrary();
     const diorama = createFortressDiorama({
-      PW, PH, wallGroup: group, freeGroup: free, lib, useStencil: hasStencil, useDepthWindow,
+      PW, PH, wallGroup: group, freeGroup: free, lib, renderer: world?.renderer ?? null, useStencil: hasStencil, useDepthWindow,
     });
     const rig = createSlingshotRig({ PW, PH, freeGroup: free, lib });
     const vfx = createDestructionVfx(vfxContainer);
@@ -190,6 +190,15 @@ export default {
       if (portalMats.boulderMat) { portalMats.boulderMat.map = stoneTex; portalMats.boulderMat.needsUpdate = true; }
     });
     vfx.setFogColor(diorama.activeTheme?.fogColor);
+    // Fortress crystals pick up the sky world's reflections (room and portal copies).
+    diorama.worldDiorama.onEnvironment((tex) => {
+      for (const m of [lib.materials.crystalMat, portalMats.crystalMat]) {
+        if (!m) continue;
+        const had = Boolean(m.envMap);
+        m.envMap = tex;
+        if (!had) m.needsUpdate = true;
+      }
+    });
 
     function setTreePortalClipped(obj, clipped) {
       const lookup = clipped ? roomMatToPortal : portalMatToRoom;
@@ -353,7 +362,7 @@ export default {
       totalLevels: TOTAL_LEVELS,
       stageName: LEVELS[0].name,
       worldId: diorama.activeWorldId,
-      worldName: 'Ghibli Valley',
+      worldName: 'Sky Meadow',
       worldIndex: 0,
       levelInWorld: 1,
       isBoss: false,
@@ -864,7 +873,7 @@ export default {
       state.stage = levelNum;
       state.stageName = lvl.name;
       state.worldId = diorama.activeWorldId;
-      state.worldName = diorama.worldDiorama.activeWorldDef?.name ?? mood.name ?? 'Ghibli Valley';
+      state.worldName = diorama.worldDiorama.activeWorldDef?.name ?? mood.name ?? 'Sky Meadow';
       state.worldIndex = getWorldIndexForLevel(levelNum);
       state.levelInWorld = getLevelInWorld(levelNum);
       state.isBoss = Boolean(lvl.isBoss);

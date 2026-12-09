@@ -28,7 +28,10 @@ import {
 } from '../src/games/slingshot/campaign.js';
 import fs from 'node:fs';
 import path from 'node:path';
-import { WORLD_DEFS, WORLD_LAYER_DEPTHS, computeShadowboxArcLayout, normalizeWorldTheme } from '../src/games/slingshot/world-config.js';
+import {
+  DECK, FORTRESS_Z, SKY_LAYOUT, WORLD_DEFS, buildRockMass, computeCloudLayout, computeIsletLayout,
+  islandProfile, laneHalfWidth, worldTheme,
+} from '../src/games/slingshot/world-config.js';
 
 test('auto-height rail clamps comfortably inside wall frame for kids and adults', () => {
   const kidY = clampRailHeight(-0.20, 1.05);
@@ -232,62 +235,115 @@ test('all 200 campaign levels have valid bounds, finite shot queues, zero spawn 
   ]), 1);
 });
 
-test('world diorama catalog holds 5 pre-built worlds starting with Ghibli Valley', () => {
-  assert.equal(WORLD_DEFS.length, 5);
-  assert.equal(WORLD_DEFS[0].id, 'valley');
-  assert.equal(WORLD_DEFS[0].name, 'Ghibli Valley');
-  assert.equal(WORLD_DEFS[0].sunColor, 0xfff0cc);
-  assert.equal(WORLD_DEFS[0].hemiSky, 0x9cc8f0);
+test('sky world presets: one code-only palette per campaign world, in level order', () => {
+  assert.deepEqual(WORLD_DEFS.map(w => w.id), [...WORLD_ORDER]);
+  assert.equal(WORLD_DEFS[0].name, 'Sky Meadow');
+  const hex = v => Number.isInteger(v) && v >= 0 && v <= 0xffffff;
   for (const w of WORLD_DEFS) {
-    assert.ok(w.particleMode && w.particleColor > 0, `world ${w.id} has atmosphere particle definition`);
+    for (const k of ['zenith', 'mid', 'fog']) assert.ok(hex(w.sky[k]), `${w.id} sky.${k}`);
+    for (const k of ['under', 'mid', 'top']) assert.ok(hex(w.cloud[k]), `${w.id} cloud.${k}`);
+    for (const k of ['dark', 'light', 'cap']) assert.ok(hex(w.rock[k]), `${w.id} rock.${k}`);
+    assert.ok(hex(w.sunColor) && hex(w.hemiSky) && hex(w.hemiGround) && hex(w.particleColor));
+    // Sun sits behind the wall, above the horizon and off the fortress centre line.
+    const [sx, sy, sz] = w.sun.dir;
+    assert.ok(sz < 0 && sy > 0.05 && Math.abs(sx) > 0.2, `${w.id} sun placement`);
+    const t = worldTheme(w);
+    assert.match(t.fogColor, /^#[0-9a-f]{6}$/);
+    assert.equal(t.gorgeAudio, 'echo'); // bottomless sky: no water splash
+    assert.ok(['pollen', 'dust', 'embers', 'snow', 'stardust'].includes(t.particleStyle));
+  }
+  assert.equal(new Set(WORLD_DEFS.map(w => w.particleMode)).size, WORLD_DEFS.length);
+  assert.ok(fs.existsSync(path.resolve('src/games/slingshot/assets/tex_wood.webp')));
+  assert.ok(fs.existsSync(path.resolve('src/games/slingshot/assets/tex_stone.webp')));
+  assert.ok(!fs.existsSync(path.resolve('src/games/slingshot/assets/worlds')), 'painted world layers removed');
+});
+
+test('clouds: upper band stays out of the aiming lane, lower band drifts in the abyss under the island', () => {
+  for (const [PW, PH] of [[1.1, 0.66], [1.6, 1.0], [2.4, 1.4]]) {
+    const deckY = -PH * 0.42;
+    const clouds = computeCloudLayout(PW, PH, deckY);
+    assert.equal(clouds.length, SKY_LAYOUT.upperClouds + SKY_LAYOUT.lowerClouds);
+    for (const c of clouds) {
+      assert.ok(c.z < -5, 'clouds are far behind the fortress');
+      if (c.band === 'upper') {
+        assert.ok(c.z <= -12 && c.z >= -22);
+        const wide = Math.abs(c.x) > laneHalfWidth(c.z);
+        const high = c.y > deckY + 2.5;
+        assert.ok(wide || high, `upper cloud at x=${c.x.toFixed(2)} y=${c.y.toFixed(2)} z=${c.z.toFixed(2)} clutters the lane`);
+      } else {
+        assert.ok(c.y < deckY - 1.5, 'lower band is below the island');
+        assert.ok(c.z <= -6 && c.z >= -18);
+      }
+    }
   }
 });
 
-test('deep-stereo curved shadowbox arcs maintain -1.15m / -8.0m / -20.0m depth ordering and stay behind portal plane', () => {
-  assert.equal(WORLD_LAYER_DEPTHS.layer2FrameZ, -1.15);
-  assert.equal(WORLD_LAYER_DEPTHS.layer1MidZ, -8.00);
-  assert.equal(WORLD_LAYER_DEPTHS.layer0SkyZ, -20.00);
-  assert.ok(WORLD_LAYER_DEPTHS.layer2FrameZ > WORLD_LAYER_DEPTHS.layer1MidZ);
-  assert.ok(WORLD_LAYER_DEPTHS.layer1MidZ > WORLD_LAYER_DEPTHS.layer0SkyZ);
-  const lay = computeShadowboxArcLayout(1.1, 1.05);
-  assert.ok(lay.layer2.radius < lay.layer1.radius && lay.layer1.radius < lay.layer0.radius);
-  assert.ok(lay.layer2.thetaLength >= 1.8 && lay.layer1.thetaLength >= 1.9 && lay.layer0.thetaLength >= 2.0);
-  assert.ok(lay.layer2.zWing < -0.18, `layer2 wing z=${lay.layer2.zWing} must stay strictly behind wall`);
-  assert.ok(lay.layer1.zWing < -2.50, `layer1 wing z=${lay.layer1.zWing} must stay strictly behind fortress`);
-  assert.ok(lay.layer0.zWing < -7.50, `layer0 wing z=${lay.layer0.zWing} must stay strictly behind midground`);
-  assert.ok(Math.abs((lay.layer2.centerZ - lay.layer2.radius) - WORLD_LAYER_DEPTHS.layer2FrameZ) < 1e-6);
-  assert.ok(Math.abs((lay.layer1.centerZ - lay.layer1.radius) - WORLD_LAYER_DEPTHS.layer1MidZ) < 1e-6);
-  assert.ok(Math.abs((lay.layer0.centerZ - lay.layer0.radius) - WORLD_LAYER_DEPTHS.layer0SkyZ) < 1e-6);
+test('islets sit in the far outer thirds, clear of the aiming lane', () => {
+  const deckY = -0.42;
+  const islets = computeIsletLayout(1.6, 1.0, deckY);
+  assert.equal(islets.length, SKY_LAYOUT.islets);
+  for (const s of islets) {
+    assert.ok(s.z <= -13 && s.z >= -21);
+    // islet radius is about 1 m x scale
+    assert.ok(Math.abs(s.x) - s.scale > laneHalfWidth(s.z), `islet at x=${s.x.toFixed(2)} z=${s.z} overlaps the lane`);
+  }
 });
 
-test('valley world pack ships all 7 Quest-3 WebP assets and valid auto-sampled theme.json', () => {
-  const valleyDir = path.resolve('src/games/slingshot/assets/worlds/valley');
-  const expectedFiles = [
-    'layer0_sky.webp',
-    'layer1_mid.webp',
-    'layer1_mid_normal.webp',
-    'layer2_frame.webp',
-    'layer2_frame_normal.webp',
-    'tex_wood.webp',
-    'tex_stone.webp',
-    'theme.json',
-  ];
-  for (const f of expectedFiles) {
-    const fp = path.join(valleyDir, f);
-    assert.ok(fs.existsSync(fp), `missing world asset: ${f}`);
-    assert.ok(fs.statSync(fp).size > 50, `non-empty world asset: ${f}`);
+function faceNormals(pos) {
+  const out = [];
+  for (let i = 0; i < pos.length; i += 9) {
+    const u = [pos[i + 3] - pos[i], pos[i + 4] - pos[i + 1], pos[i + 5] - pos[i + 2]];
+    const v = [pos[i + 6] - pos[i], pos[i + 7] - pos[i + 1], pos[i + 8] - pos[i + 2]];
+    out.push({
+      n: [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]],
+      c: [(pos[i] + pos[i + 3] + pos[i + 6]) / 3, (pos[i + 1] + pos[i + 4] + pos[i + 7]) / 3, (pos[i + 2] + pos[i + 5] + pos[i + 8]) / 3],
+    });
   }
-  const rawTheme = JSON.parse(fs.readFileSync(path.join(valleyDir, 'theme.json'), 'utf8'));
-  const norm = normalizeWorldTheme(rawTheme, WORLD_DEFS[0]);
-  assert.match(norm.fogColor, /^#[0-9a-fA-F]{6}$/);
-  assert.match(norm.ambientTint, /^#[0-9a-fA-F]{6}$/);
-  assert.equal(typeof norm.showFramingRocks, 'boolean');
-  assert.equal(norm.particleStyle, 'pollen');
-  assert.equal(norm.gorgeAudio, 'splash');
+  return out;
+}
 
-  // Verify graceful fallback when optional theme.json fields are missing or invalid
-  const fb = normalizeWorldTheme({ fogColor: 'bad', gorgeAudio: 'unknown' }, WORLD_DEFS[1]);
-  assert.match(fb.fogColor, /^#[0-9a-fA-F]{6}$/);
-  assert.equal(fb.gorgeAudio, 'echo');
-  assert.equal(fb.particleStyle, 'leaves');
+test('floating island hugs the 1.50 m x 0.70 m physics deck and stays under the budget', () => {
+  assert.deepEqual({ ...DECK }, { w: 1.5, d: 0.7 });
+  assert.equal(FORTRESS_Z, -1.65);
+  const rings = islandProfile();
+  const m = buildRockMass({ hx: DECK.w / 2, hz: DECK.d / 2, rings, tipY: -SKY_LAYOUT.islandDepth, sides: 24, seed: 2 });
+  const tris = m.pos.length / 9;
+  assert.ok(tris < 900, `island tris ${tris}`);
+  let maxY = -Infinity; let minY = Infinity; let maxX = 0; let maxZ = 0;
+  for (let i = 0; i < m.pos.length; i += 3) {
+    maxY = Math.max(maxY, m.pos[i + 1]); minY = Math.min(minY, m.pos[i + 1]);
+    maxX = Math.max(maxX, Math.abs(m.pos[i])); maxZ = Math.max(maxZ, Math.abs(m.pos[i + 2]));
+  }
+  assert.ok(maxY < 0, 'nothing pokes above the deck top, so blocks sit flush');
+  assert.ok(minY <= -0.85 && minY >= -1.1, `rock drops ${-minY} m`);
+  // The grass lip may overhang the deck by a few cm only (debris must still tumble off).
+  assert.ok(maxX <= DECK.w / 2 + 0.06 && maxZ <= DECK.d / 2 + 0.06, `overhang ${maxX} ${maxZ}`);
+  // The top ring meets the deck edge exactly.
+  assert.equal(rings[0].inset, 0);
+  // Faces point outwards (seen from outside).
+  let inward = 0;
+  for (const f of faceNormals(m.pos)) {
+    if (f.n[0] * f.c[0] + f.n[2] * f.c[2] < -1e-6) inward++;
+  }
+  assert.ok(inward <= 2, `${inward} inward faces`);
+  // Grass on top, rock below.
+  assert.equal(m.tone[0], 1);
+  assert.ok(m.tone[m.tone.length - 1] < 0.5);
+});
+
+test('slingshot sky world code: stencilled, disposed, no per-frame allocation in update loops', () => {
+  const src = fs.readFileSync(path.resolve('src/games/slingshot/world-diorama.js'), 'utf8');
+  assert.ok(!/import\.meta\.glob|\.webp/.test(src), 'no painted layers bundled');
+  assert.ok(!/transmission/.test(src));
+  // every material goes through clipMat (portal stencil) except the off-screen PMREM sky copy
+  const mats = (src.match(/new ShaderMaterial\(/g) || []).length;
+  const clipped = (src.match(/clipMat\(regM\(new ShaderMaterial\(/g) || []).length;
+  assert.equal(mats - clipped, 1);
+  assert.match(src, /envTarget\.dispose\(\)/);
+  assert.match(src, /pmrem\.dispose\(\)/);
+  const upd = src.slice(src.indexOf('function update(dt, time)'), src.indexOf('function dispose()'));
+  assert.ok(!/new [A-Z]|\[\]|\{\s*\}|=>/.test(upd.replace(/\/\/.*$/gm, '')), 'update() allocates');
+  const dio = fs.readFileSync(path.resolve('src/games/slingshot/diorama.js'), 'utf8');
+  assert.match(dio, /pebbles\.dispose\(\)/);
+  assert.match(dio, /SLINGSHOT_PORTAL_REF = 160/);
 });
