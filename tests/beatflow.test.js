@@ -7,7 +7,7 @@ import {
   setBpm, SPAWN_Z, LEAD_BEATS, V_NEAR, inLane,
   createCalib, stepCalib, flowLevel, multFor, missStreak, clapHit, duckCleared, curtainCleared, readHigh, saveHigh, HIGH_KEY, hue,
 } from '../src/games/beatflow/logic.js';
-import { PHRASES, FLOOR_PHRASES, PHRASE_BEATS, SONG, buildSong } from '../src/games/beatflow/patterns.js';
+import { PHRASES, FLOOR_PHRASES, PHRASE_BEATS, SONG, AFTER_FLOOR, buildSong } from '../src/games/beatflow/patterns.js';
 import { TRACKS, FALLBACK, chordAt, midi } from '../src/games/beatflow/audio.js';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -71,6 +71,12 @@ test('floor drops: red/green tiles every two beats, ending on the gold launch pa
   }
   const s = buildSong(0), floorBeats = s.sections.filter(x => x.name === 'floor').length * PHRASE_BEATS;
   assert.ok(floorBeats / s.end < 0.2, `floor share ${(floorBeats / s.end).toFixed(2)}`);
+  // a breath after each floor drop: nothing up top for the first bar after it
+  for (let i = 0; i < s.sections.length - 1; i++) {
+    if (s.sections[i].name !== 'floor') continue;
+    const next = s.sections[i + 1].beat;
+    assert.ok(!s.events.some(e => e.section !== 'floor' && e.t >= next && e.t < next + AFTER_FLOOR), 'gap after floor');
+  }
   // nothing up top during a floor drop
   for (const e of s.events) if (e.section === 'floor') assert.ok(e.kind === 'tile' || e.kind === 'pad');
 });

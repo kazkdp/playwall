@@ -83,7 +83,8 @@ export const PHRASES = [
   ] },
 ];
 export const PHRASE_BEATS = 16;
-export const INTRO_BEATS = 8;   // the groove plays two bars before the first phrase
+export const INTRO_BEATS = 8;
+export const AFTER_FLOOR = 4;   // beats left empty after a Floor Drop   // the groove plays two bars before the first phrase
 
 // Floor Drops: the top goes quiet and red (left) / green (right) tiles slide
 // out of the tunnel along the floor to the Hit Line, one every two beats;
@@ -120,11 +121,17 @@ function chillOf(events) {
 export function buildSong(start = 0) {
   const events = [], sections = [];
   let beat = start + INTRO_BEATS, id = 0;
+  let afterFloor = false;
   for (const sec of SONG) {
     sections.push({ name: sec.name, beat });
     for (const p of sec.phrases ?? sec.floor) {
       const src = sec.floor ? FLOOR_PHRASES[p].events : sec.chill ? chillOf(PHRASES[p].events) : PHRASES[p].events;
+      // the first bar after a Floor Drop stays empty up top: a breath to look up again
+      // (Kas 2026-12-09) without moving the phrases off the music's 4-bar grid
+      const gap = afterFloor ? AFTER_FLOOR : 0;
+      afterFloor = !!sec.floor;
       for (const e of src) {
+        if (gap && (e.kind === 'rail' ? e.pts[0][0] : e.at) < gap) continue;
         const ev = { ...e, id: id++, phrase: p, section: sec.name, done: false };
         if (e.kind === 'rail') { ev.origin = beat; ev.t0 = beat + e.pts[0][0]; ev.t1 = beat + e.pts[e.pts.length - 1][0]; ev.t = ev.t0; }
         else ev.t = beat + e.at;
