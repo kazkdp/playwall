@@ -61,6 +61,11 @@ const HAND_HEX = { left: CYAN, right: MAGENTA };
 const RAIL_HEX = { L: CYAN, R: MAGENTA, G: GOLD };
 const SIDES = ['left', 'right'];
 const FLOW_HEX = [0x8a7bff, 0x00c8ff, 0xff2bd6, 0xffc830, 0xffffff];
+// blend two colours (t 0 = a, 1 = b)
+function mixHex(a, b, t) {
+  const ch = (x, s) => (x >> s) & 255, m = s => Math.round(ch(a, s) + (ch(b, s) - ch(a, s)) * t);
+  return (m(16) << 16) | (m(8) << 8) | m(0);
+}
 const storage = () => { try { return window.localStorage; } catch { return null; } };
 
 export default {
@@ -200,6 +205,7 @@ export default {
     const RAIL_IN = 0.42, RAIL_TAIL = () => RAIL_IN / (V_NEAR * BEAT);
     const LOCK_R = 0.15, LOCK_KEEP = 0.07, LOCK_GRACE = 0.12, AIM_R = 0.42;
     const _q = v3();
+    const railActive = { left: false, right: false };
     let nearB = 0;   // the rail beat of the last nearestOnRail() point
     // the nearest point of the drawn rail (pts, n samples) to p; returns distance
     function nearestOnRail(p, n, out) {
@@ -246,7 +252,7 @@ export default {
       // the lead orb sits on the rail at the present beat: put your hand on it
       railPoint(ev, Math.min(ev.t1, Math.max(ev.t0, beatNow)), _q);
       const front = emerge(_q.z);
-      rails.write(ev.slot, pts, SAMPLES, hex, ev.glow, Math.min(1, 0.25 + front), live, railBeats, SPAWN_Z);
+      rails.write(ev.slot, pts, SAMPLES, ev.grey > 0.01 ? mixHex(hex, 0x505868, ev.grey * 0.8) : hex, ev.glow, Math.min(1, 0.25 + front) * (1 - ev.grey * 0.35), live, railBeats, SPAWN_Z);
       const pulse = 1 + 0.12 * Math.max(0, 1 - ((beatNow % 1) + 1) % 1 * 4);
       fx.orb(_q.x, _q.y, _q.z, 0.034 * front * pulse * (1 + ev.glow * 0.3), hex, 1);
       fx.glow(_q.x, _q.y, _q.z, 0.2 * front * (1 + ev.glow), hex, 0.55 + ev.glow * 0.4);
@@ -282,6 +288,9 @@ export default {
           if (k > h.aimK) { h.aimK = k; h.aimPt.copy(_p); h.aimHex = hex; }
         }
       }
+      // its melody plays while it's on; a rail nobody rides goes grey
+      if (beatNow >= ev.t0 && beatNow <= ev.t1) railActive[ev.hand === 'L' ? 'left' : 'right'] = true;
+      if (beatNow >= ev.t0 + 0.25 && beatNow <= ev.t1) ev.grey = rider ? Math.max(0, ev.grey - dB * 4) : Math.min(1, ev.grey + dB * 1.5);
       if (rider && beatNow >= ev.t0 - 0.1 && beatNow <= ev.t1) {
         ev.glow = 1;
         const halfBefore = Math.floor(ev.rideAcc * 2), beatBefore = Math.floor(ev.rideAcc);
@@ -338,8 +347,21 @@ export default {
         return;
       }
       const late = beatNow - ev.t;
-      if (late > 0.75) { ev.done = true; if (state.phase === 'play') miss(); return; }
-      const e = emerge(_p.z), fade = late > 0 ? 1 - late / 0.75 : 1;
+      if (ev.missT >= 0) {
+        // missed: it cracks, goes grey and drops to the floor (no penalty, but you see it)
+        const u = (musicT - ev.missT) / 0.6;
+        if (u >= 1) { ev.done = true; return; }
+        fx.orb(ev.hx, ev.hy - u * u * 0.5, ev.hz, DRUM_R * (1 - u * 0.4), 0x5a6070, 1 - u);
+        return;
+      }
+      if (late > 0.4) {
+        ev.missT = musicT; ev.hx = _p.x; ev.hy = _p.y; ev.hz = _p.z;
+        audio.dud(_p);
+        fx.sparks(_p.x, _p.y, _p.z, 0x6a7080, 14, 0.35, 0.02, 0.9, -0.3);
+        if (state.phase === 'play') miss();
+        return;
+      }
+      const e = emerge(_p.z), fade = 1;
       if (e <= 0.01) return;
       const ph = ((beatNow % 1) + 1) % 1, pulse = 1 + 0.1 * Math.max(0, 1 - ph * 4);
       const sink = late > 0 ? late * 0.08 : 0;
@@ -354,15 +376,16 @@ export default {
       // a slap: a hand sweeping down (or fast) through it
       for (const side of SIDES) {
         const h = H[side];
-        if (!h.seen || h.speed < 0.4) continue;
-        if (h.vel.y > -0.2 && h.speed < 1.0) continue;
+        if (!h.seen || h.speed < 0.25) continue;   // any touch with a little speed: taps and swipes count
         if (sweepDist(h, _p.x, _p.y, _p.z) > DRUM_R + 0.07) continue;
         const perfect = Math.abs(beatNow - ev.t) < 0.3;
         ev.hit = musicT; ev.hx = _p.x; ev.hy = _p.y; ev.hz = _p.z;
         // how hard: hand speed -> 0.5 (a tap) .. 1.5 (a big slap); the shatter flies the way the hand went
         const k = Math.max(0.5, Math.min(1.5, h.speed / 1.6));
         _dir.copy(h.vel).normalize();
-        audio.taiko(_p, perfect, k);
+        // early (up to a third of a beat): the drum still sounds exactly on its beat
+        const early = ev.t - beatNow;
+        audio.taiko(_p, perfect, k, early > 0 && early < 0.35 ? audio.timeOf(ev.t * BEAT) : null);
         fx.sparks(_p.x, _p.y, _p.z, hex, Math.round(18 + 22 * k), 0.8 + 0.5 * k, 0.026, 1.3, 0.15, _dir, 0.75);
         fx.sparks(_p.x, _p.y, _p.z, 0xffffff, Math.round(6 + 8 * k), 0.5 + 0.3 * k, 0.02, 0.6, 0.1, _dir, 0.5);
         fx.shock(_p.x, _p.z, hex, 0.9 + 0.5 * k, 0.9);
@@ -540,7 +563,7 @@ export default {
       setBpm(tr.bpm); audio.setTrack(trackIdx); audio.restart(); state.track = tr.name;
       musicT = 0; beatNow = 0; prevBeat = 0; atBeat = 0; riserAt = -1;
       song = buildSong(atBeat);
-      for (const ev of song.events) { ev.slot = -1; ev.cutB = -1e9; ev.rideAcc = 0; ev.glow = 0; ev.hit = -1; ev.touchL = -9; ev.touchR = -9; ev.low = 9; ev.lean = 9; ev.resolved = false; ev.wob = 0; }
+      for (const ev of song.events) { ev.slot = -1; ev.cutB = -1e9; ev.grey = 0; ev.missT = -1; ev.rideAcc = 0; ev.glow = 0; ev.hit = -1; ev.touchL = -9; ev.touchR = -9; ev.low = 9; ev.lean = 9; ev.resolved = false; ev.wob = 0; }
       songStart = atBeat; first = 0; secIdx = -1; state.section = 'idle'; audio.setSection('idle');
       state.phase = 'play'; state.score = 0; state.streak = 0; state.flow = 0; state.newBest = false; state.overT = 0;
       state.hits = 0; state.misses = 0; state.rideBeats = 0; state.ducks = 0; state.jelly = 0; state.claps = 0;
@@ -611,7 +634,7 @@ export default {
         }
         // a riser in the bar before the Drop, the Peak and each Floor Drop
         const nx = song.sections[secIdx + 1];
-        if (nx && (nx.name === 'drop' || nx.name === 'peak' || nx.name === 'floor') && beatNow >= nx.beat - 4 && riserAt !== nx.beat) { riserAt = nx.beat; audio.riser(4, nx.name); }
+        if (nx && (nx.name === 'drop' || nx.name === 'peak' || nx.name === 'floor') && beatNow >= nx.beat - 4 && riserAt !== nx.beat) { riserAt = nx.beat; audio.riser(4, nx.name); if (nx.name === 'floor') audio.dive(); }
         state.progress = Math.max(0, Math.min(1, (beatNow - songStart) / (song.end - songStart)));
         if (beatNow >= song.end + 1) endSong();
       } else {
@@ -627,6 +650,7 @@ export default {
       }
 
       // ---- the toys ----
+      railActive.left = railActive.right = false;
       fx.begin(); rails.begin(Math.max(0, 1 - (((beatNow % 1) + 1) % 1) * 3));
       for (const side of SIDES) H[side].aimK = 0;
       clapMesh.visible = false;
@@ -644,6 +668,7 @@ export default {
         else updateBeam(ev, dB);
       }
       if (again.on) updateAgain(dt);
+      for (const side of SIDES) audio.railOn(side, state.phase === 'play' && railActive[side]);
       // a hand that left its rail lets the lead fall quiet
       for (const side of SIDES) {
         const h = H[side];
@@ -658,8 +683,9 @@ export default {
         const riding = !!h.riding, rh = riding ? RAIL_HEX[h.riding.hand] : hex;
         ribbons[side].push(h.p.x, h.p.y, h.p.z, h.speed, live, dt, riding || h.rideK > 0 ? h.ridePt : null, rh, h.rideK);
         h.flash = Math.max(0, h.flash - dt * 4);
-        fx.orb(h.p.x, h.p.y, h.p.z, (handGlow.active ? 0.012 : 0.022) * (1 + state.flow * 0.08), hex, 1);
-        fx.glow(h.p.x, h.p.y, h.p.z, 0.12 + state.flow * 0.03 + (riding ? 0.08 : 0), hex, 0.55);
+        // no ball in the hand (Kas 2026-12-09): the hand glow and the ribbon are the light; controllers keep a small one
+        if (!handGlow.active) fx.orb(h.p.x, h.p.y, h.p.z, 0.016 * (1 + state.flow * 0.08), hex, 1);
+        if (!handGlow.active) fx.glow(h.p.x, h.p.y, h.p.z, 0.12 + state.flow * 0.03 + (riding ? 0.08 : 0), hex, 0.55);
         fx.floorPool(h.p.x, h.p.z, 0.3 + state.flow * 0.06, riding ? rh : hex, 0.12 + (riding ? 0.25 : 0) + state.flow * 0.03);
         // lock-on: a target ring on a near rail, a flash on lock, a collar while riding
         if (h.aimK > 0) {
@@ -684,6 +710,17 @@ export default {
         }
       }
 
+      // Floor Drop coming: arrows slide down the wall (look down!) for the last bars before it
+      {
+        const nf = song.sections[secIdx + 1];
+        if (state.phase === 'play' && nf?.name === 'floor' && beatNow > nf.beat - 6 && beatNow < nf.beat + 1) {
+          const k = Math.min(1, (beatNow - (nf.beat - 6)) / 1.5) * Math.min(1, (nf.beat + 1 - beatNow) / 1.5);
+          for (let i = 0; i < 3; i++) {
+            const ph = ((beatNow * 0.75 + i / 3) % 1 + 1) % 1;
+            fx.chevron(eye.x, eye.y - 0.15 - ph * 0.55, 0.06, 0.16, i === 0 ? 0xffffff : CYAN, k * (1 - ph) * 0.95);
+          }
+        }
+      }
       // Floor Drops: a light under you in the colour of the side you're on, so you see where you stand
       if (floorK > 0.05) {
         const side = live.x - eye.x < -LEAN_IN * 0.7 ? -1 : live.x - eye.x > LEAN_IN * 0.7 ? 1 : 0;
@@ -695,7 +732,7 @@ export default {
       for (const side of SIDES) {
         const h = H[side], L = glowLook[side];
         L.hex = h.riding ? RAIL_HEX[h.riding.hand] : HAND_HEX[side];
-        L.k = h.seen ? 0.55 + state.flow * 0.08 + (h.riding ? 0.45 : 0) + h.flash * 0.9 : 0;
+        L.k = h.seen ? 0.8 + state.flow * 0.08 + (h.riding ? 0.45 : 0) + h.flash * 0.9 : 0;
       }
       handGlow.update(glowLook);
       updateComets(dt);

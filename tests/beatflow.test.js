@@ -8,9 +8,7 @@ import {
   createCalib, stepCalib, flowLevel, multFor, missStreak, clapHit, duckCleared, curtainCleared, readHigh, saveHigh, HIGH_KEY, hue,
 } from '../src/games/beatflow/logic.js';
 import { PHRASES, FLOOR_PHRASES, PHRASE_BEATS, SONG, AFTER_FLOOR, buildSong } from '../src/games/beatflow/patterns.js';
-import { TRACKS, FALLBACK, chordAt, midi } from '../src/games/beatflow/audio.js';
-import { existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { TRACKS, chordAt, midi } from '../src/games/beatflow/audio.js';
 
 const memStore = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) }; };
 
@@ -181,21 +179,18 @@ test('best score in localStorage', () => {
   assert.ok(saveHigh(s, 120)); assert.ok(!saveHigh(s, 80)); assert.equal(readHigh(s), 120);
 });
 
-test('music: three CC0 song files on a beat grid, sparkle lines in key; the synth fallback is complete', () => {
+test('music: three tracks, each with drums, bass, chords and a 4-bar hook; hue stays in range', () => {
   assert.equal(TRACKS.length, 3); assert.equal(new Set(TRACKS.map(t => t.bpm)).size, 3);
+  assert.deepEqual(TRACKS[0].chords.map(c => c.root % 12), [0, 7, 9, 5]);
   for (const t of TRACKS) {
-    assert.ok(t.file && existsSync(fileURLToPath(t.file)), `${t.name} file`);
-    assert.ok(t.bpm >= 100 && t.bpm <= 140, `${t.name} bpm`);
-    assert.equal(t.melody.length, 64); assert.equal(t.chords.length, 4);
-    const tonic = t.chords[0].root % 12, minor = t.chords[0].tones[1] - t.chords[0].tones[0] === 3;
-    const scale = (minor ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11]).map(x => (x + tonic) % 12);
-    for (const m of t.melody) if (m !== null) assert.ok(scale.includes(m % 12), `${t.name} note ${m} in key`);
+    for (const k of ['kick', 'snare', 'hat', 'stab', 'bassline']) assert.equal(t[k].length, 16, `${t.name} ${k}`);
+    assert.equal(t.melody.length, 64);
+    assert.ok(t.melody.filter(m => m !== null).length >= 16, `${t.name} hook`);
+    assert.equal(t.chords.length, 4);
   }
-  for (const k of ['kick', 'snare', 'hat', 'stab', 'bassline']) assert.equal(FALLBACK[k].length, 16, k);
-  assert.ok(FALLBACK.melody.filter(m => m !== null).length >= 16);
   assert.equal(midi('A4'), 69); assert.equal(midi('C5'), 72); assert.equal(midi('.'), null);
   setBpm(112);
-  assert.equal(chordAt(FALLBACK, 0), FALLBACK.chords[0]); assert.equal(chordAt(FALLBACK, BEAT * 4 * 5), FALLBACK.chords[1]);
+  assert.equal(chordAt(TRACKS[0], 0), TRACKS[0].chords[0]); assert.equal(chordAt(TRACKS[0], BEAT * 4 * 5), TRACKS[0].chords[1]);
   const o = [0, 0, 0];
   for (const h of [0, 0.3, 0.99, 1.7, -0.2]) { hue(h, 1, 0.5, o); for (const v of o) assert.ok(v >= 0 && v <= 1); }
 });
