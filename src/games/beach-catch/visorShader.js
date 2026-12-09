@@ -7,9 +7,10 @@
 //   surprised O O wide rings
 //   focused   determined ovals with a slanted lid
 //   dizzy     little spirals
+//   sad       droopy ovals (cry: plus streaming tears)
 import { Mesh, BufferGeometry, Float32BufferAttribute, ShaderMaterial, Vector2, Vector4, Color } from '@iwsdk/core';
 
-export const EXPRESSIONS = ['neutral', 'happy', 'surprised', 'focused', 'dizzy'];
+export const EXPRESSIONS = ['neutral', 'happy', 'surprised', 'focused', 'dizzy', 'sad', 'cry'];
 
 const VERT = /* glsl */`
   varying vec2 vUv;
@@ -55,7 +56,10 @@ const FRAG = /* glsl */`
     float r = length(p);
     float sp = abs(fract((r * 26.0 - a / 6.2831853) ) - 0.5) / 26.0 * 6.2831853 * 0.16;
     float dD = max(sp - 0.012, r - 0.14);
-    return dN * uExprA.x + dH * uExprA.y + dS * uExprA.z + dF * uExprA.w + dD * uExprB.x;
+    // sad (and crying): droopy ovals, the lid slanting down to the outer corner
+    float sl = p.y - 0.035 + side * p.x * 0.6;
+    float dSd = max(sdEllipse(pb + vec2(0.0, 0.02), vec2(0.105, 0.12)), sl);
+    return dN * uExprA.x + dH * uExprA.y + dS * uExprA.z + dF * uExprA.w + dD * uExprB.x + dSd * (uExprB.y + uExprB.z);
   }
   void main() {
     vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0);
@@ -69,6 +73,17 @@ const FRAG = /* glsl */`
     // scanline shimmer, very soft
     float scan = 0.92 + 0.08 * sin(vUv.y * 140.0 + uTime * 3.0);
     vec3 col = uBg + uCol * (body * 1.25 * scan + halo);
+    // crying: little drops streaming down under each eye
+    if (uExprB.z > 0.01) {
+      for (int i = 0; i < 2; i++) {
+        float sx = i == 0 ? -sep : sep;
+        vec2 q = p - vec2(sx + (i == 0 ? -0.05 : 0.05), -0.13);
+        float yy = fract(q.y * 5.0 + uTime * 1.6);
+        float drop = length(vec2(q.x * 2.2, (yy - 0.5) / 5.0)) - 0.035;
+        float tear = (1.0 - smoothstep(-0.004, 0.006, drop)) * step(q.y, 0.03);
+        col += vec3(0.35, 0.65, 1.0) * tear * uExprB.z * 1.2;
+      }
+    }
     col += vec3(1.0) * body * smoothstep(0.02, -0.03, d) * 0.25; // hot white core
     // gentle edge fade into the visor so the screen has no visible border
     vec2 e = smoothstep(vec2(0.0), vec2(0.08), vUv) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - vUv);
@@ -124,7 +139,7 @@ export function createVisor(headMesh) {
   mesh.renderOrder = 1;
 
   // state driven by the companion
-  const weights = [1, 0, 0, 0, 0];
+  const weights = [1, 0, 0, 0, 0, 0, 0];
   const target = { expr: 'neutral', gx: 0, gy: 0 };
   let blinkT = 2 + Math.random() * 2, blinkK = 0, holdExpr = 0;
   return {
@@ -137,9 +152,9 @@ export function createVisor(headMesh) {
       if (holdExpr > 0) { holdExpr -= dt; if (holdExpr <= 0) target.expr = 'neutral'; }
       const ti = EXPRESSIONS.indexOf(target.expr);
       const k = Math.min(1, dt * 12);
-      for (let i = 0; i < 5; i++) weights[i] += ((i === ti ? 1 : 0) - weights[i]) * k;
+      for (let i = 0; i < 7; i++) weights[i] += ((i === ti ? 1 : 0) - weights[i]) * k;
       u.uExprA.value.set(weights[0], weights[1], weights[2], weights[3]);
-      u.uExprB.value.x = weights[4];
+      u.uExprB.value.set(weights[4], weights[5], weights[6], 0);
       u.uGaze.value.x += (target.gx - u.uGaze.value.x) * Math.min(1, dt * 14);
       u.uGaze.value.y += (target.gy - u.uGaze.value.y) * Math.min(1, dt * 14);
       // natural blinking: a quick close-open every 2-5 s, sometimes a double blink
@@ -147,7 +162,7 @@ export function createVisor(headMesh) {
       if (blinkT <= 0) { blinkK = 0.16; blinkT = Math.random() < 0.18 ? 0.28 : 2 + Math.random() * 3.2; }
       if (blinkK > 0) { blinkK -= dt; u.uBlink.value = Math.sin(Math.max(0, blinkK) / 0.16 * Math.PI); } else u.uBlink.value = 0;
       // happy/surprised/dizzy eyes don't blink
-      u.uBlink.value *= weights[0] + weights[3];
+      u.uBlink.value *= weights[0] + weights[3] + weights[5];
       u.uTime.value = time;
       u.uGlow.value = 0.85 + 0.15 * Math.sin(time * 2.3);
     },

@@ -38,6 +38,8 @@ const POSES = {
   sit:     { p: [0.26, 0.2, 0.12], f: [0, -0.3, 1], n: [0, -1, 0] },        // resting on the knees
   wave:    { p: [0.32, 0.98, 0.08], f: [0, 1, 0], n: [0, 0, 1] },
   slap:    { p: [0.36, 0.62, 0.05], f: [0.15, 1, 0.1], n: [0, 0.1, 1] },
+  bump:    { p: [0.07, 0.4, 0.2], f: [0, -0.15, 1], n: [-0.3, 1, 0] },      // forearm bump: palms up, together
+  push:    { p: [0.09, 0.7, 0.2], f: [0, 1, 0.15], n: [0, 0, 1] },          // two-hand push: palms forward
 };
 const _f = new Vector3(), _n = new Vector3(), _x = new Vector3(), _m = new Matrix4();
 // orientation from finger and palm directions; s mirrors x for the -x hand
@@ -92,7 +94,7 @@ export function createCompanion({ light, parts, sandHeight, sandY }) {
   const pos = new Vector3(0, 0, -2.4);   // x, (unused), z on the sand
   const vel = new Vector3();
   const target = new Vector3(0, 0, -2.4);
-  let runSpeed = RUN_MAX, arrived = true;
+  let runSpeed = RUN_MAX, arrived = true, dash = false;
   let yaw = 0, spin = 0, spinV = 0;
   let stride = 0, strideAmp = 0;
   let squash = 0, squashV = 0;
@@ -126,12 +128,14 @@ export function createCompanion({ light, parts, sandHeight, sandY }) {
     // height of the slapping palm above the sand (m, world): matched to the incoming ball
     set slapAt(h) { slapY = Math.max(0.3, Math.min(1.15, h / SCALE)); },
     teleport(x, z) { pos.set(x, 0, z); target.set(x, 0, z); vel.set(0, 0, 0); arrived = true; place(); },
-    runTo(x, z, speed = RUN_MAX) { target.set(x, 0, z); runSpeed = speed; arrived = false; },
+    runTo(x, z, speed = RUN_MAX, burst = false) { target.set(x, 0, z); runSpeed = speed; arrived = false; dash = burst; },
+    // how long a run to (x, z) takes from here (accelerate, cruise, arrive softly)
+    runTime(x, z, speed = RUN_MAX) { const d = Math.hypot(x - pos.x, z - pos.z); return d < 0.03 ? 0 : d / speed + speed / ACCEL * 0.5 + 0.22; },
     stop() { target.copy(pos); },
     lookAt(p) { look.set(p.x, p.y, p.z); },
     pose: setPose,
     // gestures: wave, bounce, windup, lob, slap, kick, header, juggle, dive, getup, twirl, clap, cheer, beckon, sit,
-    // flail, phew, dance, wiggle, stretch, lookaround, whoa, trip
+    // flail, phew, dance, wiggle, stretch, lookaround, whoa, trip, bump, slump, shrug, facepalm, sob
     play(name, dur) { gesture = name; gT = 0; gDur = dur; if (name === 'twirl') { spinV = Math.PI * 2 / dur; } },
     squish(k = 0.25) { squashV -= k * 6; },
     jump(v = 2.6) { if (hop <= 0.001) hopV = v; },
@@ -153,11 +157,13 @@ export function createCompanion({ light, parts, sandHeight, sandY }) {
       // ---- locomotion: accelerate toward the target, arrive softly ----
       tmpV.subVectors(target, pos); tmpV.y = 0;
       const dist = tmpV.length();
-      const want = dist > 0.02 ? Math.min(runSpeed, dist * 4.5) : 0;
+      // (a dash, to reach a ball in time: full speed to the spot, a hard stop there)
+      const want = dist > 0.02 ? (dash ? runSpeed : Math.min(runSpeed, dist * 4.5)) : 0;
       if (dist > 0.02) tmpV.multiplyScalar(want / dist); else tmpV.set(0, 0, 0);
-      const dv = Math.min(1, ACCEL * dt / Math.max(0.001, tmpV.distanceTo(vel)));
+      const dv = Math.min(1, ACCEL * (dash ? 2.5 : 1) * dt / Math.max(0.001, tmpV.distanceTo(vel)));
       vel.lerp(tmpV, dv);
-      pos.addScaledVector(vel, dt);
+      if (dash && dist <= vel.length() * dt + 0.01) { pos.copy(target); vel.multiplyScalar(0.3); dash = false; }
+      else pos.addScaledVector(vel, dt);
       if (dist < 0.05 && vel.length() < 0.2) arrived = true;
       const sp = Math.hypot(vel.x, vel.z);
       place();
@@ -226,6 +232,9 @@ export function createCompanion({ light, parts, sandHeight, sandY }) {
       roll += (rollT - roll) * Math.min(1, dt * 12);
       body.rotation.z = roll;
       if (gesture === 'sit' || pose === 'sit') { sinkT = 0.24; leanT = -0.12; }
+      if (gesture === 'slump') { leanT = 0.28; sinkT = 0.05; }
+      else if (gesture === 'facepalm') { leanT = 0.12; }
+      else if (gesture === 'sob') { sinkT = 0.26; leanT = 0.1 + Math.abs(Math.sin(gT * 8)) * 0.08; }
       lean += (leanT - lean) * Math.min(1, dt * 10);
       sink += (sinkT - sink) * Math.min(1, dt * 10);
       body.rotation.x = lean;
@@ -264,6 +273,24 @@ export function createCompanion({ light, parts, sandHeight, sandY }) {
                 if (ph < 0.45) { const k = ph / 0.45; use(POSES.slap, slapY, MathUtils.lerp(0.05, -0.18, k), -0.34); }
                 else { const k = Math.min(1, (ph - 0.45) / 0.2); use(POSES.slap, slapY, MathUtils.lerp(-0.18, 0.36, k), MathUtils.lerp(-0.34, -0.16, k)); }
               }
+              break;
+            case 'bump': { // both hands meet the ball in front: a low bump or a chest-high push
+              const Q = slapY < 0.55 ? POSES.bump : POSES.push;
+              if (ph < 0.45) { const k = ph / 0.45; use(Q, slapY - 0.06 * k, MathUtils.lerp(0.2, 0.08, k), h.s * Q.p[0]); }
+              else { const k = Math.min(1, (ph - 0.45) / 0.2); use(Q, slapY - 0.06 + 0.12 * k, MathUtils.lerp(0.08, 0.36, k), h.s * Q.p[0]); }
+              break;
+            }
+            case 'slump': // arms hanging, a little limp swing
+              use(POSES.rest, 0.24, 0.06, h.s * 0.2); wig = Math.sin(gT * 2 + h.s) * 0.1;
+              break;
+            case 'shrug': // palms up at the sides: "oh well"
+              use(POSES.present, 0.5 + Math.sin(Math.min(1, gk * 2) * Math.PI) * 0.08, 0.16, h.s * 0.34);
+              break;
+            case 'facepalm':
+              if (h === rightHand) use(POSES.wave, 0.92, 0.3, -0.05); else use(POSES.rest, 0.35, 0.02, 0.24);
+              break;
+            case 'sob': // flopped on the sand, hands over the visor, shoulders shaking
+              use(POSES.clap, 0.78 + Math.sin(gT * 16) * 0.02, 0.3, h.s * 0.1); wig = Math.sin(gT * 16) * 0.15;
               break;
             case 'clap': {
               const c = Math.abs(Math.sin(gT * 12));
@@ -312,7 +339,7 @@ export function createCompanion({ light, parts, sandHeight, sandY }) {
             default: break;
           }
         }
-        const k = Math.min(1, dt * (gesture === 'slap' ? 30 : 16));
+        const k = Math.min(1, dt * (gesture === 'slap' || gesture === 'bump' ? 30 : 16));
         h.pivot.position.x += (x - h.pivot.position.x) * k;
         h.pivot.position.y += (y - h.pivot.position.y) * k;
         h.pivot.position.z += (z - h.pivot.position.z) * k;

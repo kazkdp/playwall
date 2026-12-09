@@ -154,6 +154,8 @@ export function createBeachAudio() {
         case 'surprised': tone(p, { type: 'triangle', f: 700, f2: 1700, d: 0.16, peak: 0.08 }); break;
         case 'dizzy': tone(p, { f: 990, f2: 520, d: 0.5, peak: 0.07 }); tone(p, { f: 930, f2: 480, at: 0.05, d: 0.5, peak: 0.03 }); break;
         case 'cheer': for (let i = 0; i < 4; i++) tone(p, { f: PENTA[3 + i], at: i * 0.07, d: 0.12, peak: 0.06 }); break;
+        case 'sad': tone(p, { f: 660, f2: 440, d: 0.35, peak: 0.06 }); tone(p, { f: 520, f2: 330, at: 0.32, d: 0.45, peak: 0.05 }); break;
+        case 'sob': for (let i = 0; i < 3; i++) tone(p, { type: 'triangle', f: 760 - i * 40, f2: 560 - i * 40, at: i * 0.2, d: 0.16, peak: 0.05 }); break;
         case 'ask': tone(p, { f: 784, f2: 1175, d: 0.2, peak: 0.06 }); break;
         default: tone(p, { f: 990, d: 0.1, peak: 0.05 });
       }

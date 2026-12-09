@@ -52,7 +52,7 @@ import footUrl from './assets/companion_foot.glb?url';
 import hutUrl from './assets/beach_hut.glb?url';
 import rockUrl from './assets/coastal_rock.glb?url';
 
-const DIRECT = { slap: 1, kick: 1, header: 1 };       // returns hit straight back, no hold
+const DIRECT = { slap: 1, bump: 1, kick: 1, header: 1 };       // returns hit straight back, no hold
 const JUG_HOP = 0.5;                                  // s per keepy-up
 const FOOT_SIDE = 0.04;                               // kicking foot's x offset (m, at 0.7 size)
 const FLOOR_WAIT = 10;                                // s a dropped ball waits on the room floor
@@ -140,7 +140,9 @@ export default {
         // outside the companion's zone, plus one at the far right on the waterline
         const side = z => zoneHalfWidth(z, PW) + 0.55;
         const spots = [[side(-1.4) + 0.2, -1.4, 1.5, 0.3], [side(-2.9) + 0.4, -2.9, 1.9, 2.1], [-side(-1.6) - 0.3, -1.6, 1.4, 4.0],
-          [3.3, -4.6, 1.3, 1.2], [-side(-3.0) - 0.9, -3.0, 1.0, 5.2]].filter(([x, z]) => Math.hypot(x - HUT.x, z - HUT.z) > 1.6);
+          [3.3, -4.6, 1.3, 1.2], [-side(-3.0) - 0.9, -3.0, 1.0, 5.2],
+          // round 7: more up on the side dunes, so a look in from the side meets rocks and dunes
+          [side(-0.8) + 1.7, -0.8, 1.8, 0.9], [-side(-0.9) - 1.8, -0.9, 1.7, 2.8], [side(-2.2) + 2.3, -2.2, 2.1, 5.5], [-side(-2.4) - 2.5, -2.4, 1.9, 1.7]].filter(([x, z]) => Math.hypot(x - HUT.x, z - HUT.z) > 1.6);
         const inst = new InstancedMesh(rock.geometry, m, spots.length);
         const o = new Object3D();
         spots.forEach(([x, z, s, r], i) => {
@@ -389,6 +391,7 @@ export default {
     // where the ball meets the companion for each kind of return
     function contactPoint(kind, o) {
       if (kind === 'slap') return comp.handPoint(-1, o);
+      if (kind === 'bump') { comp.ballPoint(o); o.z += BALL_R * 0.6; return o; }
       if (kind === 'kick') return comp.footPoint(o);
       if (kind === 'header') return comp.headPoint(o, BALL_R * 0.9);
       return comp.ballPoint(o);
@@ -492,21 +495,53 @@ export default {
     // the ball touched the room floor: the count starts again (gently: no buzzer)
     function resetCount() {
       if (rally.passes === 0) return;
+      dropReact(rally.passes);
       rally = { passes: 0, bulbs: 0, palette: rally.palette };
       cove.setBulbs(0);
       sign.set(0);
       audio.resetChime();
     }
 
+    // The child dropped it (round 7, Kas): every drop gets a sad or disappointed beat; after a
+    // long run he flops onto the sand and has a little comic cry, then shakes it off. Never
+    // while he's busy, and a new throw interrupts it (makePlan clears the script).
+    function dropReact(n) {
+      if (!comp || plan || (script && script.intro)) return;
+      comp.stop(); comp.pose('rest'); comp.holding = false;
+      const down = { x: comp.x, y: sandY, z: comp.z + 0.6 };
+      if (n >= 10) {
+        run([
+          { dur: 0.35, go: () => { comp.play('whoa', 0.35); comp.visor.set('surprised', 0.4); chirpAt('surprised'); } },
+          { dur: 0.3, go: () => { comp.play('sit', 1); comp.pose('sit'); comp.squish(0.35); cove.puff(comp.x, comp.z, 6, 0.6); audio.thump(at(tmp.set(comp.x, sandY, comp.z)), 0.4); } },
+          { dur: 2.6, go: () => { comp.play('sob', 2.6); comp.visor.set('cry', 2.8); chirpAt('sob'); } },
+          { dur: 0.01, go: () => chirpAt('sob') },
+          { dur: 0.5, go: () => { comp.play('getup', 0.5); comp.pose('rest'); comp.jump(1.6); comp.visor.set('neutral'); } },
+          { dur: 0.5, go: () => { comp.play('wiggle', 0.5); } },
+          { dur: 0.01, go: () => { comp.visor.set('happy', 0.8); comp.lookAt(eye); } },
+        ]);
+        return;
+      }
+      const how = pick('drop', ['slump', 'shrug', 'facepalm']);
+      run([
+        { dur: 0.25, go: () => { comp.lookAt(ball.p); comp.visor.set('sad', 1.8); } },
+        { dur: 1.3, go: () => { comp.play(how, 1.3); chirpAt('sad'); if (how === 'slump') comp.lookAt(down); } },
+        { dur: 0.01, go: () => { comp.lookAt(eye); } },
+      ]);
+    }
     // plan the companion's answer to a ball now flying into the cove
     // r: a ready plan {kind, t, x, y, z} (an assisted pass), or read the ball's own path
     function makePlan(r = null) {
       if (!comp) return;
       r ??= chooseReturn(ball.p, ball.v, { x: comp.x, z: comp.z }, sandY, PW, ball.fast, G);
+      if (r.kind === 'slap') r = { ...r, kind: pick('hit', ['slap', 'bump', 'bump']) };
       plan = { ...r, at: time0 + r.t, jumped: false, dove: false, prepped: false, landed: false };
       script = null;
       comp.holding = false;
       comp.pose('rest');
+      // snap out of a sad moment: there's a ball to get
+      if (comp.gesture === 'sob' || comp.gesture === 'sit') comp.play('getup', 0.3);
+      else if (comp.gesture === 'slump' || comp.gesture === 'shrug' || comp.gesture === 'facepalm') comp.play('bounce', 0.05);
+      if (comp.visor.expr === 'sad' || comp.visor.expr === 'cry') comp.visor.set('neutral');
       // stand so the catch point meets the ball
       // (offsets from the contact point to where the companion's feet stand, at its 0.7 size)
       let sx = r.x, sz = r.z;
@@ -514,13 +549,21 @@ export default {
       else if (r.kind === 'scoop') sz -= 0.3 * SCALE;
       else if (r.kind === 'jump' || r.kind === 'header') sz -= 0.05;
       else if (r.kind === 'slap') { sx += 0.3 * SCALE; sz -= 0.1; }
+      else if (r.kind === 'bump') { sz -= 0.3 * SCALE; }
       else if (r.kind === 'kick') { sx += FOOT_SIDE; sz -= 0.2 * SCALE; }
       else if (r.kind === 'dive') { sz -= 0.5 * SCALE; }
       const lim = zoneHalfWidth(sz, PW) + 0.3;
       sx = Math.max(-lim, Math.min(lim, sx)); sz = Math.max(ZONE.zFar - 0.3, Math.min(ZONE.zNear + 0.1, sz));
-      comp.runTo(sx, sz, 4.2);
-      comp.visor.set(DIRECT[r.kind] ? 'surprised' : 'focused', DIRECT[r.kind] ? 0.5 : 0);
-      if (DIRECT[r.kind]) audio.chirp('surprised', at(tmp.set(comp.x, sandY + 0.6, comp.z)));
+      // he really gets there (round 7, Kas: "the ball magically goes to his feet"): a normal run
+      // when there's time, a dash when it's tight, and a diving catch when even a dash can't make it
+      const tAvail = r.t - 0.1, d = Math.hypot(sx - comp.x, sz - comp.z);
+      if (comp.runTime(sx, sz, 4.2) <= tAvail) comp.runTo(sx, sz, 4.2);
+      else if (r.kind !== 'dive' && d / Math.max(0.05, tAvail - 0.12) <= 5.5) comp.runTo(sx, sz, Math.max(4.2, d / Math.max(0.05, tAvail - 0.12)), true);
+      else if (r.kind !== 'dive') { plan.kind = 'dive'; sx = r.x; sz = r.z - 0.5 * SCALE; comp.runTo(sx, sz, 5.5, true); }
+      else comp.runTo(sx, sz, 5.5, true);
+      plan.sx = sx; plan.sz = sz;
+      comp.visor.set(DIRECT[plan.kind] ? 'surprised' : 'focused', DIRECT[plan.kind] ? 0.5 : 0);
+      if (DIRECT[plan.kind]) audio.chirp('surprised', at(tmp.set(comp.x, sandY + 0.6, comp.z)));
     }
     // Every pass gets caught (Kas 2026-12-09): over its last 0.3 s the ball is drawn into the
     // companion's hands, and a ball out of reach gets a diving catch.
@@ -533,9 +576,15 @@ export default {
       if (plan.kind === 'dive' && !plan.dove && left < 0.5) {
         plan.dove = true;
         comp.play('dive', 2);
-        comp.runTo(plan.x, plan.z - 0.45, 4.5);
+        const dd = Math.hypot(plan.x - comp.x, plan.z - 0.45 - comp.z);
+        comp.runTo(plan.x, plan.z - 0.45, Math.min(8, Math.max(4.5, dd / Math.max(0.1, left - 0.05))), true);
         comp.visor.set('focused');
         audio.skid(at(tmp.set(comp.x, sandY, comp.z)));
+      }
+      // running late (a ball that changed its mind, a slow start): dash to the spot
+      if (plan.kind !== 'dive' && left > 0.08 && !comp.arrived && comp.runTime(plan.sx, plan.sz, 4.2) > left) {
+        const dd = Math.hypot(plan.sx - comp.x, plan.sz - comp.z);
+        comp.runTo(plan.sx, plan.sz, Math.min(8, Math.max(4.2, dd / Math.max(0.06, left - 0.05))), true);
       }
       if (!plan.prepped && left < 0.5 && plan.kind !== 'dive') {
         plan.prepped = true;
@@ -543,7 +592,7 @@ export default {
         else if (plan.kind === 'jump') comp.pose('high');
       }
       // the slap swings late, so the palm meets the ball at the end of the swing
-      if (plan.kind === 'slap' && !plan.slapped && left < 0.3) { plan.slapped = true; comp.slapAt = plan.y - sandY; comp.play('slap', 0.42); }
+      if ((plan.kind === 'slap' || plan.kind === 'bump') && !plan.slapped && left < 0.3) { plan.slapped = true; comp.slapAt = plan.y - sandY; comp.play(plan.kind, 0.42); }
       if (plan.kind === 'kick' && !plan.kicked && left < 0.33) { plan.kicked = true; comp.play('kick', 0.6); }
       // jumps: hop so the hands (overhead set) or the head (header) meet the ball, at 0.7 size
       if ((plan.kind === 'jump' || plan.kind === 'header') && !plan.jumped && left < 0.3) {

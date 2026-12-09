@@ -50,6 +50,15 @@ Nothing is faked with a picture. Real 3D objects are placed **behind** the wall 
 
 8. **Crossing the glass.** An object does not move from room to world. At the glass the room copy is removed and a world copy appears at the same spot (`goHome` → `soot.arrive`). The reverse (`callOut` → `onOut` → `newCreature`) works the same way. Add a glow puff and a sound at the crossing so the swap reads as one motion.
 
+## Painted backdrop + 3D foreground: merging them into one world (Beach Catch, rounds 6-7)
+Kas's verdict on Beach Catch's sea: "building the 3D sea onto the image and merging it as one is brilliant". Use this whenever a painting sits behind real 3D ground. Code: `src/games/beach-catch/environment.js`.
+- **Never let the painting show ground the 3D floor should own.** Beach Catch's painted bay had its own sea far below the 3D sand, so the beach read as a cliff top. Fix: cut the painting off below its horizon (`uCut` discard in the shader) so only the far things stay painted (islands, sky), and put a **real 3D plane** where the painted floor was (the sea, 4 cm below the sand).
+- **Make the 3D plane take its far colour from the painting itself.** The sea shader looks up the sky painting along the view direction (same cylinder mapping as the shell: `uE` = shell centre, `uSky` = (half angle, v0, v1)), and blends from its own shallow/deep colour to that sampled colour between 5 and 40 m. At the horizon the 3D sea is exactly the painted colour, so there is no seam.
+- **Meet the 3D ground along a ragged line, not a straight one.** One noise function `lipDepth(x)` (a JS copy for the mesh and an identical GLSL copy for shaders) decides where the sand ends, where the waves wash and where the sea's shallow colour starts. All three follow the same line.
+- **Life on the 3D part, not the painting.** Ripples, glints and swash are 3D/shader on the near water; the painting stays still. Animated paintings looked fake to Kas.
+- **Close the sides in 3D.** Players peek in from the sides, so the 3D ground must not end in an edge: it runs wide (7 m + 1.7 m per metre of depth) and rises into dune banks past the play area (with rocks on them), and every painted shell fades its own edges to transparent (`ef` in SHELL_FRAG). Check from steep side angles in IWER.
+- **Round the mask** like the hub's outline (same corner rule as `outlineCorner` in src/play/glass-wall.js, minus the inset), so the game's edge and the wall's edge are one line.
+
 ## Gotchas
 - **Additive materials over passthrough** must output alpha equal to their brightness, or they show as dark boxes. Inside an opaque world (sky behind them) this is not an issue.
 - **Seen from behind the wall** (free-standing wall), the mask is a front-facing plane, so it is culled and nothing of the world shows. That is intended.
