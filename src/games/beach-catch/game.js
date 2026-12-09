@@ -4,6 +4,9 @@
 // companion's opening wave and gentle lob teach it in two seconds. Round 2 (Kas's Quest test):
 // a pass counter on a hanging sign (a ball on the room floor starts it again), every pass and
 // hit is helped into the companion's hands with a little lift (assistPass), no frame.
+// Round 3: passes keep the child's own direction and strength (harder = deeper), a toss up
+// from a hold, a dropped ball waits on the floor to be picked up, the companion is 30% smaller,
+// faces the ball, and answers with slaps, volley kicks, headers and keepy-ups; real 3D waves.
 //
 // Play:
 // - Catch with two open hands (cradle, no pinching), throw by pushing both hands forward. Every
@@ -38,8 +41,9 @@ import { createHandCutout } from './hand-cutout.js';
 import {
   G, BALL_R, LOB_T, PALM_R, BAT_SPEED, ZONE,
   windowFor, openingFor, assistPass, lobThroughWindow, returnTarget, chooseReturn, canCradle, segDist,
-  slowFactor, isThrow, rallyStep, zoneHalfWidth,
+  slowFactor, isThrow, isToss, rallyStep, zoneHalfWidth,
 } from './logic.js';
+import { SCALE } from './companion.js';
 
 import torsoUrl from './assets/companion_torso.glb?url';
 import headUrl from './assets/companion_head.glb?url';
@@ -49,6 +53,10 @@ import hutUrl from './assets/beach_hut.glb?url';
 import rockUrl from './assets/coastal_rock.glb?url';
 
 const HOME = { x: 0, z: -2.3 };
+const DIRECT = { slap: 1, kick: 1, header: 1 };       // returns hit straight back, no hold
+const JUG_HOP = 0.5;                                  // s per keepy-up
+const FOOT_SIDE = 0.04;                               // kicking foot's x offset (m, at 0.7 size)
+const FLOOR_WAIT = 10;                                // s a dropped ball waits on the room floor
 const HUT_SPOT = { x: HUT.x + 0.95, z: HUT.z + 0.75 };
 const SIDES = ['left', 'right'];
 
@@ -161,11 +169,13 @@ export default {
     const ball = {
       p: new Vector3(HUT_SPOT.x, sandY + 0.5, HUT_SPOT.z), v: new Vector3(),
       state: 'companion', by: 'companion', fast: false, bounces: 0, spin: 0, grace: 0, heldBy: null, sepT: 0,
+      floorT: 0, near: 0, jug: null,
     };
     let rally = { passes: 0, bulbs: 0, palette: 0 };
     let plan = null, planT = 0;           // companion's plan for the ball in flight
     let holdT = 0;                        // how long the player has held the ball
     let waitStage = 0;
+    let celebrations = 0;
     let script = null;
     let time0 = 0;
     const tmp = new Vector3(), tmp2 = new Vector3();
@@ -223,7 +233,12 @@ export default {
     function holdAndLob(kind, celebrate) {
       const steps = [];
       if (kind === 'chest' || kind === 'opening' || kind === 'fresh') steps.push({ dur: 0.55, go: () => { comp.lookAt(eye); } });
-      if (celebrate) {
+      if (celebrate && (celebrations++ % 2 === 1)) {
+        // keepy-ups on the head: three bounces, then catch it again
+        steps.push({ dur: 0.25, go: () => { comp.lookAt(eye); comp.visor.set('happy', 2.2); audio.chirp('cheer', at(tmp.set(comp.x, sandY + 0.6, comp.z))); } });
+        steps.push({ dur: JUG_HOP * 3, go: () => { comp.holding = false; comp.play('juggle', JUG_HOP * 3); ball.jug = { t: 0, n: 0 }; } });
+        steps.push({ dur: 0.2, go: () => { ball.jug = null; comp.holding = true; comp.squish(0.2); audio.thump(at(ball.p), 0.5); } });
+      } else if (celebrate) {
         steps.push({ dur: 0.7, go: () => { comp.play('twirl', 0.7); comp.jump(2.4); comp.visor.set('happy', 1.6); audio.chirp('cheer', at(tmp.set(comp.x, sandY + 0.8, comp.z))); } });
         steps.push({ dur: 0.55, go: () => { comp.holding = false; comp.play('clap', 0.55); } });
         steps.push({ dur: 0.05, go: () => { comp.holding = true; } });
@@ -271,25 +286,35 @@ export default {
       if (!script) freshBall();
     }
 
+    // where the ball meets the companion for each kind of return
+    function contactPoint(kind, o) {
+      if (kind === 'slap') return comp.handPoint(-1, o);
+      if (kind === 'kick') return comp.footPoint(o);
+      if (kind === 'header') return comp.headPoint(o, BALL_R * 0.9);
+      return comp.ballPoint(o);
+    }
+
     // ---- the companion's catch ----
     function companionCatch(kind) {
       plan = null;
+      comp.faceLock = false;
       const celebrate = ball.by !== 'companion' && countPass();
-      if (kind === 'slap') {
-        comp.ballPoint(tmp);
-        comp.handPoint(-1, tmp);
+      if (DIRECT[kind]) {
+        // a slap, a volley kick or a header: the ball goes straight back from the contact point
+        contactPoint(kind, tmp);
         ball.p.copy(tmp);
         balls.sparks.ring(tmp, 0xffffff, 0.55, 0.4);
         balls.sparks.burst(tmp, 10, [0xffffff, 0x9be7ff, 0xffd23f], 1.8, 0.5);
-        audio.ponk(at(tmp));
+        if (kind === 'slap') audio.ponk(at(tmp)); else audio.thump(at(tmp), 1);
+        if (kind === 'kick') cove.puff(comp.x, comp.z + 0.1, 6, 0.7, 0, 0.6);
         comp.visor.set('happy', 1.2);
-        // launch straight from the hand
         from.x = tmp.x; from.y = tmp.y; from.z = tmp.z;
         returnTarget(eye, to);
-        const lob = lobThroughWindow(from, to, win, LOB_T.slap, G);
+        const lob = lobThroughWindow(from, to, win, LOB_T[kind] ?? LOB_T.slap, G);
         ball.v.set(lob.v.x, lob.v.y, lob.v.z);
         ball.state = 'flight'; ball.by = 'companion'; ball.bounces = 0; ball.spin = 8;
-        if (celebrate) run([{ dur: 0.4 }, { dur: 0.7, go: () => { comp.play('twirl', 0.7); comp.jump(2.2); } }]);
+        audio.chirp('cheer', at(tmp));
+        if (celebrate) run([{ dur: 0.45 }, { dur: 0.7, go: () => { comp.play('twirl', 0.7); comp.jump(2.2); } }, { dur: 0, go: () => comp.runTo(HOME.x, HOME.z, 1.8) }]);
         else run([{ dur: 0.5 }, { dur: 0, go: () => comp.runTo(HOME.x, HOME.z, 1.8) }]);
         return;
       }
@@ -333,17 +358,19 @@ export default {
       comp.holding = false;
       comp.pose('rest');
       // stand so the catch point meets the ball
+      // (offsets from the contact point to where the companion's feet stand, at its 0.7 size)
       let sx = r.x, sz = r.z;
-      if (r.kind === 'chest') sz -= 0.2;
-      else if (r.kind === 'scoop') sz -= 0.3;
-      else if (r.kind === 'jump') sz -= 0.1;
-      else if (r.kind === 'slap') { sx += 0.3; sz -= 0.1; }
-      else if (r.kind === 'dive') { sz -= 0.5; }
+      if (r.kind === 'chest') sz -= 0.2 * SCALE;
+      else if (r.kind === 'scoop') sz -= 0.3 * SCALE;
+      else if (r.kind === 'jump' || r.kind === 'header') sz -= 0.05;
+      else if (r.kind === 'slap') { sx += 0.3 * SCALE; sz -= 0.1; }
+      else if (r.kind === 'kick') { sx += FOOT_SIDE; sz -= 0.2 * SCALE; }
+      else if (r.kind === 'dive') { sz -= 0.5 * SCALE; }
       const lim = zoneHalfWidth(sz, PW) + 0.3;
       sx = Math.max(-lim, Math.min(lim, sx)); sz = Math.max(ZONE.zFar - 0.3, Math.min(ZONE.zNear + 0.1, sz));
       comp.runTo(sx, sz, 4.2);
-      comp.visor.set(r.kind === 'slap' ? 'surprised' : 'focused', r.kind === 'slap' ? 0.5 : 0);
-      if (r.kind === 'slap') audio.chirp('surprised', at(tmp.set(comp.x, sandY + 0.9, comp.z)));
+      comp.visor.set(DIRECT[r.kind] ? 'surprised' : 'focused', DIRECT[r.kind] ? 0.5 : 0);
+      if (DIRECT[r.kind]) audio.chirp('surprised', at(tmp.set(comp.x, sandY + 0.6, comp.z)));
     }
     // Every pass gets caught (Kas 2026-12-09): over its last 0.3 s the ball is drawn into the
     // companion's hands, and a ball out of reach gets a diving catch.
@@ -351,6 +378,8 @@ export default {
       if (!plan || !comp) return;
       const left = plan.at - time0;
       comp.lookAt(ball.p);
+      // square up to the ball for the last moment (Kas: face the right way when hitting)
+      comp.faceLock = left < 0.6 && plan.kind !== 'dive';
       if (plan.kind === 'dive' && !plan.dove && left < 0.5) {
         plan.dove = true;
         comp.play('dive', 2);
@@ -364,14 +393,18 @@ export default {
         else if (plan.kind === 'jump') comp.pose('high');
         else if (plan.kind === 'slap') comp.play('slap', 0.5);
       }
-      if (plan.kind === 'jump' && !plan.jumped && left < 0.3) {
+      if (plan.kind === 'kick' && !plan.kicked && left < 0.33) { plan.kicked = true; comp.play('kick', 0.6); }
+      // jumps: hop so the hands (overhead set) or the head (header) meet the ball, at 0.7 size
+      if ((plan.kind === 'jump' || plan.kind === 'header') && !plan.jumped && left < 0.3) {
         plan.jumped = true;
-        comp.jump(Math.sqrt(2 * 9.8 * Math.max(0.05, plan.y - sandY - 1.12)) + 0.3);
+        const reach = plan.kind === 'jump' ? 1.12 * SCALE : 1.2 * SCALE;
+        comp.jump(Math.sqrt(2 * 9.8 * Math.max(0.03, plan.y - sandY - reach) / SCALE) + 0.3);
+        if (plan.kind === 'header') comp.play('header', 0.5);
         cove.puff(comp.x, comp.z, 4, 0.5);
       }
       if (ball.state !== 'flight' && ball.state !== 'rest') return;
       if (left < 0.3) {
-        if (plan.kind === 'slap') comp.handPoint(-1, tmp); else comp.ballPoint(tmp);
+        contactPoint(plan.kind, tmp);
         const k = Math.min(1, Math.max(0, 1 - left / 0.3));
         ball.p.lerp(tmp, Math.min(1, k * k * 0.5 + dt * 6 * k));
         if (left <= 0 || ball.p.distanceTo(tmp) < 0.06) {
@@ -382,6 +415,7 @@ export default {
     // a diving catch: belly flop with the ball, dizzy eyes, hop up, and return it
     function divingCatch() {
       plan = null;
+      comp.faceLock = false;
       ball.state = 'companion'; comp.holding = true;
       countPass();
       comp.squish(0.4);
@@ -399,6 +433,9 @@ export default {
     }
 
     // ---- the player's hands and the ball ----
+    // Held modes: 'both' (two-hand cradle), 'left'/'right' (a controller's grip), and
+    // 'palm-left'/'palm-right' (round 3: a bare hand scooped a ball up off the floor; it rides on
+    // that palm until the hand moves off fast, or the other hand joins it).
     let lastThrowT = -1;
     function playerHands(dt) {
       const [L, R] = balls.palms;
@@ -414,58 +451,100 @@ export default {
             ball.sepT = gap > 0.62 ? ball.sepT + dt : 0;
             if (ball.sepT > 0.065) return drop();
             ball.p.lerp(mid, Math.min(1, dt * 22));
+            if (holdT > 0.18 && isToss(midV)) return toss(midV);
             if (holdT > 0.18 && isThrow(midV)) return throwBall(midV);
+          }
+        } else if (ball.heldBy.startsWith('palm')) {
+          const h = ball.heldBy === 'palm-left' ? L : R, o = h === L ? R : L;
+          if (!h.ok) return drop();
+          tmp.copy(h.p); tmp.y += BALL_R * 0.75;
+          ball.p.lerp(tmp, Math.min(1, dt * 20));
+          midV.copy(h.v);
+          // the other hand joins: a proper two-hand hold
+          if (o.ok && o.p.distanceTo(ball.p) < BALL_R + 0.1) { ball.heldBy = 'both'; ball.sepT = 0; return; }
+          if (holdT > 0.25 && h.speed > 1.1) {
+            if (isToss(h.v)) return toss(h.v);
+            if (h.v.z < -0.4 || h.speed > 1.8) return throwBall(h.v);
           }
         } else {
           const h = ball.heldBy === 'left' ? L : R;
           if (!h.ok) return drop();
           ball.p.lerp(h.p, Math.min(1, dt * 22));
-          if (!h.grip) { if (h.speed > 0.6) return throwBall(h.v); return drop(); }
+          if (!h.grip) { if (h.speed > 0.6) return isToss(h.v) ? toss(h.v) : throwBall(h.v); return drop(); }
         }
         return;
       }
-      if (ball.state !== 'flight' || ball.p.z < 0.05 || time0 - lastThrowT < 0.35) return;
-      // two-hand cradle catch
+      const onFloor = ball.state === 'floor';
+      if ((ball.state !== 'flight' && !onFloor) || ball.p.z < 0.05 || time0 - lastThrowT < 0.35) return;
+      // two-hand cradle catch (also picks a ball up off the floor)
       if (L.ok && R.ok && L.hand && R.hand && canCradle(L.p, R.p, ball.p, L.speed, R.speed)) return playerCatch('both');
       // controller fallback: squeeze near the ball
       for (const h of balls.palms) {
         if (h.ok && !h.hand && h.grip && h.p.distanceTo(ball.p) < 0.24) return playerCatch(h.id);
+      }
+      // a dropped ball: one bare hand reaching down to it scoops it up
+      if (onFloor || (ball.p.y < floorY + 0.5 && ball.by !== 'companion')) {
+        let near = false;
+        for (const h of balls.palms) {
+          if (!h.ok || !h.hand || h.speed > 0.9 || h.p.distanceTo(ball.p) > BALL_R + 0.09) continue;
+          near = true;
+          ball.near += dt;
+          if (ball.near > 0.15) return playerCatch('palm-' + h.id);
+        }
+        if (!near) ball.near = 0;
       }
       // one-hand palm bat, swept palm segment vs the ball
       for (const h of balls.palms) {
         if (!h.ok || h.speed < BAT_SPEED) continue;
         if (segDist(h.prev, h.p, ball.p) < BALL_R + PALM_R * 0.6) return palmBat(h);
       }
+      if (onFloor) return;
       // keepy-uppy: a calm palm under a falling ball boops it up
       for (const h of balls.palms) {
         if (!h.ok || h.speed > 0.6 || ball.v.y > 0) continue;
         const dx = ball.p.x - h.p.x, dz = ball.p.z - h.p.z, dy = ball.p.y - h.p.y;
         if (Math.hypot(dx, dz) < 0.16 && dy > 0.04 && dy < BALL_R + 0.07) {
-          ball.v.set(ball.v.x * 0.3, 2.5, Math.min(ball.v.z * 0.3, -0.35));
+          ball.v.set(ball.v.x * 0.3, 2.5, ball.by === 'companion' ? Math.min(ball.v.z * 0.3, -0.35) : ball.v.z * 0.3);
+          if (ball.by === 'companion') ball.by = 'toss';
           audio.thump(at(ball.p), 0.5); balls.pulse(0.5); h.buzz?.(0.3, 30);
           return;
         }
       }
     }
     function playerCatch(by) {
-      ball.state = 'held'; ball.heldBy = by; ball.sepT = 0; holdT = 0; waitStage = 0;
+      const fromFloor = ball.state === 'floor';
+      ball.state = 'held'; ball.heldBy = by; ball.sepT = 0; holdT = 0; waitStage = 0; ball.near = 0; ball.floorT = 0;
       ball.v.set(0, 0, 0); ball.spin = 0;
       balls.pulse(1);
       balls.sparks.ring(ball.p, 0xfff1c1, 0.45, 0.35);
-      audio.thump(at(ball.p), 1);
+      audio.thump(at(ball.p), fromFloor ? 0.6 : 1);
       for (const h of balls.palms) h.buzz?.(0.5, 50);
-      if (comp && !script) { comp.visor.set('happy', 0.9); audio.chirp('happy', at(tmp.set(comp.x, sandY + 0.9, comp.z))); }
+      if (comp && !script) { comp.visor.set('happy', 0.9); audio.chirp('happy', at(tmp.set(comp.x, sandY + 0.6, comp.z))); }
+    }
+    // toss it straight up (round 3): a real, floaty arc above the hands to hit or catch again
+    function toss(v) {
+      ball.v.set(v.x * 0.4, Math.min(3.3, Math.max(1.7, v.y * 1.15)), v.z * 0.4);
+      ball.state = 'flight'; ball.by = 'toss'; ball.fast = false; ball.bounces = 0; ball.spin = 2;
+      lastThrowT = time0 - 0.1;
+      audio.thump(at(ball.p), 0.35);
+      if (comp && !script && !plan) { comp.lookAt(ball.p); comp.visor.set('happy', 0.8); }
+    }
+    // a pass that is low or high is sometimes answered with a volley kick or a header (fun moves)
+    function flair(kind) {
+      if (kind === 'scoop' && Math.random() < 0.45) return 'kick';
+      if (kind === 'jump' && Math.random() < 0.35) return 'header';
+      return kind;
     }
     function throwBall(v) {
-      // every pass is helped into the companion's hands (assistPass, logic.js)
-      tmp.copy(v).multiplyScalar(1.3);
-      const r = assistPass(ball.p, tmp, win, sandY, PW, false, G);
+      // the pass keeps the child's direction and strength, nudged only to clear the wall and
+      // come down where the companion can get it (assistPass, logic.js)
+      const r = assistPass(ball.p, v, win, sandY, PW, false, G);
       ball.v.set(r.v.x, r.v.y, r.v.z);
       ball.state = 'flight'; ball.by = 'player'; ball.fast = false; ball.bounces = 0; ball.spin = 5;
       lastThrowT = time0;
       audio.thump(at(ball.p), 0.7);
       if (comp && comp.gesture === 'sit') comp.play('getup', 0.3);
-      makePlan({ kind: r.kind, t: r.T, x: r.target.x, y: r.target.y, z: r.target.z });
+      makePlan({ kind: flair(r.kind), t: r.T, x: r.target.x, y: r.target.y, z: r.target.z });
     }
     function drop() {
       ball.state = 'flight'; ball.by = 'player'; ball.bounces = 0; ball.spin = 2; ball.fast = false;
@@ -473,23 +552,38 @@ export default {
       lastThrowT = time0;
     }
     function palmBat(h) {
-      // a hit always gets a little lift so it clearly sails through the window (Kas 2026-12-09)
+      // a hit flies the way the palm swings and as hard as it swings; harder goes deeper
       const r = assistPass(ball.p, h.v, win, sandY, PW, true, G);
       ball.v.set(r.v.x, r.v.y, r.v.z);
       ball.state = 'flight'; ball.by = 'bat'; ball.fast = true; ball.bounces = 0; ball.spin = 10;
+      ball.floorT = 0;
       lastThrowT = time0;
       balls.sparks.ring(ball.p, 0xffffff, 0.6, 0.4);
       balls.sparks.burst(ball.p, 12, [0xffffff, 0x9be7ff, 0xffd23f], 1.9, 0.45);
       audio.ponk(at(ball.p));
       h.buzz?.(0.7, 60);
-      makePlan({ kind: 'slap', t: r.T, x: r.target.x, y: r.target.y, z: r.target.z });
+      makePlan({ kind: r.kind, t: r.T, x: r.target.x, y: r.target.y, z: r.target.z });
     }
 
     // ---- ball flight ----
     function stepBall(dt) {
-      if (ball.state === 'companion' && comp) { comp.ballPoint(tmp); ball.p.lerp(tmp, Math.min(1, dt * 25)); return; }
+      if (ball.state === 'companion' && comp) {
+        if (ball.jug) {
+          // keepy-ups: the ball pops off the head in little arcs
+          const j = ball.jug; j.t += dt;
+          const n = Math.floor(j.t / JUG_HOP), u = (j.t % JUG_HOP) / JUG_HOP;
+          if (n !== j.n) { j.n = n; audio.thump(at(ball.p), 0.45); comp.squish(0.12); balls.pulse(0.4); }
+          comp.headPoint(tmp, BALL_R * 0.9 + 4 * u * (1 - u) * 0.32);
+          ball.p.lerp(tmp, Math.min(1, dt * 30));
+          ball.v.set(0, 0, 0);
+          return;
+        }
+        comp.ballPoint(tmp); ball.p.lerp(tmp, Math.min(1, dt * 25)); return;
+      }
+      if (ball.state === 'floor') return stepFloor(dt);
       if (ball.state !== 'flight') return;
-      const incoming = ball.by === 'companion' && ball.p.z > 0 && ball.v.z > 0;
+      // floaty near the player: an incoming return, and a toss above the hands
+      const incoming = (ball.by === 'companion' && ball.p.z > 0 && ball.v.z > 0) || (ball.by === 'toss' && ball.p.z > 0);
       const k = slowFactor(ball.p, eye, incoming);
       const h = dt * k;
       const z0 = ball.p.z;
@@ -507,14 +601,15 @@ export default {
         } else if (ball.by !== 'companion' && ball.p.z < 0 && !plan && !script) makePlan();
       }
       if (ball.p.z >= 0) {
-        // the room floor: two soft bounces, then sparkles and a fresh ball
+        // the room floor: soft bounces (the count starts again), then it rolls and waits there
+        // to be picked up (round 3)
         if (ball.p.y < floorY + BALL_R && ball.v.y < 0) {
           ball.p.y = floorY + BALL_R;
           ball.bounces++;
           audio.floor(at(ball.p), 1 / ball.bounces);
           if (ball.bounces === 1) resetCount();
-          if (ball.bounces >= 3 || Math.abs(ball.v.y) < 0.5) return loseBall();
-          ball.v.y = -ball.v.y * 0.5; ball.v.x *= 0.7; ball.v.z *= 0.7;
+          ball.v.y = -ball.v.y * 0.5; ball.v.x *= 0.75; ball.v.z *= 0.75;
+          if (Math.abs(ball.v.y) < 0.45 || ball.bounces >= 5) { ball.v.y = 0; ball.state = 'floor'; ball.floorT = 0; ball.near = 0; return; }
         }
       } else {
         const ground = sandY + cove.sandHeight(ball.p.x, ball.p.z) + BALL_R;
@@ -531,6 +626,21 @@ export default {
         }
       }
       if (ball.p.z < -6.5 || Math.abs(ball.p.x) > 8 || ball.p.y < floorY - 0.5 || ball.p.z > 8) loseBall();
+    }
+
+    // a ball resting on the room floor rolls to a stop and waits; the companion waves for it
+    function stepFloor(dt) {
+      ball.floorT += dt;
+      ball.p.y = floorY + BALL_R;
+      ball.v.y = 0;
+      const damp = Math.exp(-1.3 * dt);
+      ball.v.x *= damp; ball.v.z *= damp;
+      ball.p.x += ball.v.x * dt; ball.p.z += ball.v.z * dt;
+      // the wall stops it rolling under
+      if (ball.p.z < BALL_R + 0.02) { ball.p.z = BALL_R + 0.02; ball.v.z = Math.abs(ball.v.z) * 0.4; }
+      ball.spin = Math.hypot(ball.v.x, ball.v.z) / BALL_R;
+      const far = Math.hypot(ball.p.x - eye.x, ball.p.z - eye.z) > 2.6;
+      if (ball.floorT > FLOOR_WAIT || far) loseBall();
     }
 
     // ---- the companion while the ball is with the player ----
@@ -552,6 +662,10 @@ export default {
           // the moment hands move to throw, pop up again
           if (waitStage === 4 && (balls.palms[0].speed > 0.5 || balls.palms[1].speed > 0.5)) { waitStage = 5; comp.pose('rest'); comp.play('getup', 0.3); comp.jump(1.6); }
         }
+      } else if (ball.state === 'floor') {
+        // point it out: look at it, then wave the child to pick it up
+        comp.lookAt(ball.floorT % 3 < 1.6 ? ball.p : eye);
+        if (ball.floorT > 1.2 && waitStage !== 7) { waitStage = 7; comp.tilt(0.3); comp.play('beckon', 1.4); audio.chirp('ask', at(tmp.set(comp.x, sandY + 0.6, comp.z))); }
       } else {
         comp.tilt(0);
         if (comp.gesture === 'sit') comp.play('getup', 0.3);
@@ -571,6 +685,11 @@ export default {
       catchNow() { if (ball.state === 'flight') playerCatch('both'); },
       wide() { ball.p.set(eye.x, eye.y - 0.3, eye.z - 0.45); ball.v.set(1.4, 0.9, -2.0); ball.state = 'flight'; ball.by = 'player'; ball.bounces = 0; lastThrowT = time0; makePlan(); },
       dropNow() { if (ball.state === 'held') drop(); },
+      holdNow() { ball.p.set(eye.x, eye.y - 0.35, eye.z - 0.4); playerCatch('both'); },
+      tossNow(up = 2.4) { if (ball.state !== 'held') dev.holdNow(); toss(tmp2.set(0, up, -0.2)); },
+      floorNow() { ball.p.set(eye.x + 0.2, floorY + 0.6, eye.z - 0.5); ball.v.set(0.3, -0.5, -0.4); ball.state = 'flight'; ball.by = 'player'; ball.bounces = 0; plan = null; script = null; },
+      pickNow() { if (ball.state === 'floor') playerCatch('palm-right'); },
+      batAt(speed = 3, up = 0.3) { ball.p.set(eye.x, eye.y - 0.3, eye.z - 0.45); palmBat({ v: new Vector3(0, up, -speed), speed, buzz: null }); },
       get eye() { return eye.toArray(); },
       get plan() { return plan ? { ...plan, left: +(plan.at - time0).toFixed(2) } : null; },
       info() {
@@ -634,9 +753,11 @@ export default {
         const hb = ball.p.y - (sandY + cove.sandHeight(ball.p.x, ball.p.z));
         cove.setShadow(1, ball.p.x, ball.p.z, BALL_R * 2.6, ballInCove ? Math.max(0.2, 1 - hb / 2.2) : 0);
         cove.update(dt, time);
+        const wk = cove.takeWave();
+        if (wk) audio.wash(at(tmp.set(eye.x * 0.3, sandY, cove.shoreZ)), wk, 1.3 + wk * 0.6);
         sign.update(dt, time);
         balls.update(dt, {
-          wallMatrix: toWorld, wallQuat: wallQ, pos: ball.p, vel: ball.v, spin: ball.state === 'flight' ? ball.spin : 0,
+          wallMatrix: toWorld, wallQuat: wallQ, pos: ball.p, vel: ball.v, spin: ball.state === 'flight' || ball.state === 'floor' ? ball.spin : 0,
           visible: ball.state !== 'gone', inRoom: ball.p.z > 0,
         });
       },

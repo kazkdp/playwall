@@ -14,11 +14,14 @@ export const PALM_R = 0.16;        // forgiving palm radius for a one-hand bat
 export const BAT_SPEED = 1.05;     // a palm faster than this bats the ball
 
 // companion play zone in the cove
-export const ZONE = { zNear: -1.7, zFar: -3.7, reach: 0.38, run: 3.1, react: 0.16 };
+// (round 3: the companion is 70% of its old size, so every height is 0.7x; zFar reaches further
+// back because a harder hit now really flies further)
+export const ZONE = { zNear: -1.7, zFar: -4.3, reach: 0.3, run: 3.1, react: 0.16 };
+export const COMP_SCALE = 0.7;
 // catch heights above the sand (m)
-export const BANDS = { scoop: [0.06, 0.42], chest: [0.42, 0.95], jump: [0.95, 1.6] };
+export const BANDS = { scoop: [0.04, 0.3], chest: [0.3, 0.68], jump: [0.68, 1.15] };
 // how long a return lob takes, by kind (s): longer = higher and slower
-export const LOB_T = { chest: 1.35, scoop: 1.7, jump: 1.25, slap: 1.0, opening: 1.55, fresh: 1.45 };
+export const LOB_T = { chest: 1.35, scoop: 1.7, jump: 1.25, slap: 1.0, kick: 1.15, header: 1.05, opening: 1.55, fresh: 1.45 };
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
@@ -115,33 +118,83 @@ export function aimFunnel(p, v, win, g = G, k = FUNNEL_K) {
   return v;
 }
 
-// Assisted pass (Kas 2026-12-09: the companion must return nearly every pass, and a hit needs
-// a little lift so it never looks like it will clip the wall's edge). Turns any throw or palm
-// hit (p, v in the room) into a lob that passes through the window's middle-upper part and
-// drops into the companion's hands. The child's aim still matters: left/right follows the
-// throw's direction, depth follows its strength, and a steep-up throw becomes an overhead set,
-// a downward one a low scoop. Returns {v, target, kind, T}.
+// Natural pass (round 3, Kas 2026-12-09: "the up momentum is too much, realism isn't there",
+// "harder hits travel further"). The ball keeps the child's own direction and speed; it is only
+// nudged as much as it takes to (a) clear the wall's edges and (b) come down somewhere the
+// companion can reach. Among speed scales near 1 the one closest to 1 that works wins, so a
+// hard hit flies deep, a soft one lands close, and a flat hit stays flat.
+// Returns {v, target, kind, T}: kind = scoop | chest | jump by the catch height (slap for a bat).
+export function catchPoint(p, v, sandY, PW, g = G, dt = 1 / 90) {
+  // the LAST catchable point on the path inside the zone: where the ball naturally comes down,
+  // so a harder hit is caught further back. Chest height (about 0.45 m) first, then an
+  // overhead catch at the back of the zone, then a low scoop.
+  // A ball that lands short bounces on the sand (as it really would) and is caught after.
+  let x = p.x, y = p.y, z = p.z, vx = v.x, vy = v.y, vz = v.z, bounces = 0;
+  let chest = null, chestHi = null, jump = null, scoop = null;
+  for (let i = 1; i < 90 * 3.5; i++) {
+    x += vx * dt; z += vz * dt; vy -= g * dt; y += vy * dt;
+    const h = y - sandY;
+    if (h < BANDS.scoop[0] && z < 0 && !chest && !jump && !scoop && bounces < 2 && vy < 0) {
+      bounces++; y = sandY + BANDS.scoop[0]; vy = -vy * 0.42; vx *= 0.6; vz *= 0.6;
+      continue;
+    }
+    if (h < BANDS.scoop[0] || z < ZONE.zFar) break;
+    if (z > ZONE.zNear - 0.05 || Math.abs(x) > zoneHalfWidth(z, PW) * 0.9) continue;
+    const t = i * dt, pt = { t, x, y, z };
+    if (h >= BANDS.chest[0] && h < BANDS.chest[1]) { chest = pt; if (h >= 0.42) chestHi = pt; }
+    else if (h < BANDS.scoop[1]) { scoop ??= pt; }
+    else if (h < BANDS.jump[1] && vy < 0.3) jump = pt;
+  }
+  const c = chestHi ?? chest;
+  if (c) return { kind: 'chest', ...c };
+  if (jump) return { kind: 'jump', ...jump };
+  if (scoop) return { kind: 'scoop', ...scoop };
+  return null;
+}
 export function assistPass(p, v, win, sandY, PW, bat = false, g = G) {
-  const speed = Math.max(0.5, Math.hypot(v.x, v.y, v.z));
-  const fwd = Math.max(0.35, -v.z);
-  // where it would go sideways, kept inside what the window shows
-  const zT = clamp(ZONE.zNear - 0.15 - (speed - 1) * 0.45, ZONE.zFar + 0.4, ZONE.zNear - 0.15);
-  const run = p.z - zT;
-  let xT = p.x + (v.x / fwd) * run * 0.6;
-  const lim = zoneHalfWidth(zT, PW) * 0.8;
-  xT = clamp(xT, -lim, lim);
-  const up = v.y / speed;
-  const kind = bat ? 'slap' : up > 0.75 ? 'jump' : up < -0.45 ? 'scoop' : 'chest';
-  const h = kind === 'jump' ? 1.2 : kind === 'scoop' ? 0.26 : kind === 'slap' ? 0.62 : 0.58;
-  const target = { x: xT, y: sandY + h, z: zT };
-  // flight time from the push: a harder throw flies a bit faster (never a rocket)
-  const prefer = clamp(Math.hypot(target.x - p.x, target.z - p.z) / clamp(speed * (bat ? 1.0 : 1.35), 2.4, 4.6), 0.8, 1.3);
-  // through the window's middle-to-upper part: a little lift, never skimming the bottom edge
-  const lob = lobThroughWindow(p, target, { ...win, cy: win.cy + win.hh * 0.12, hh: win.hh * 0.88 }, prefer, g);
-  if (!lob) return { v: { x: 0, y: 2.6, z: -3 }, target, kind, T: 1 };
-  // a small window only allows flat, quick shots: then an overhead set becomes a chest catch
-  if (kind === 'jump' && lob.T < 0.6) return assistPass(p, { x: v.x, y: 0, z: v.z }, win, sandY, PW, false, g);
-  return { v: lob.v, target: lob.to, kind, T: lob.T };
+  const s = Math.max(0.3, Math.hypot(v.x, v.y, v.z));
+  // launch speed from the hand speed: a bat a bit livelier than a push
+  const ls = bat ? clamp(s * 1.3, 2.4, 6.5) : clamp(s * 1.2, 2.2, 5.5);
+  // direction: the child's own, but always some way toward the wall
+  let dx = v.x / s, dy = v.y / s, dz = Math.min(v.z / s, -0.5);
+  const dl = Math.hypot(dx, dy, dz); dx /= dl; dy /= dl; dz /= dl;
+  // the faintest lift on a hit (a palm hits a little under the ball's middle)
+  // (at least 2.4 m/s toward the beach: a gentle push is still a pass)
+  const nat = { x: dx * ls, y: dy * ls + (bat ? 0.3 : 0), z: Math.min(dz * ls, -2.4) };
+  // sideways aim is kept, but only as far as the beach the window shows
+  {
+    const run = p.z + 2.6, lim = zoneHalfWidth(-2.6, PW) * 0.8;
+    nat.x = clamp(nat.x / -nat.z, (-lim - p.x) / run, (lim - p.x) / run) * -nat.z;
+  }
+  const mx = Math.min(0.1, win.hw * 0.3), my = Math.min(0.1, win.hh * 0.3);
+  const out = { x: 0, y: 0, z: 0 };
+  const fit = k => {
+    out.x = nat.x * k; out.y = nat.y * k; out.z = nat.z * k;
+    const t = -p.z / out.z;
+    if (t > 0) {
+      // clamp the wall crossing inside the window, changing only what has to change
+      const cx = p.x + out.x * t, cy = p.y + out.y * t - 0.5 * g * t * t;
+      const ccx = clamp(cx, -win.hw + mx, win.hw - mx), ccy = clamp(cy, win.cy - win.hh + my, win.cy + win.hh - my);
+      out.x += (ccx - cx) / t; out.y += (ccy - cy) / t;
+    }
+    return catchPoint(p, out, sandY, PW, g);
+  };
+  let best = null;
+  for (let i = 0; i <= 30 && !best; i++) {
+    // 1, 0.95, 1.05, 0.9, 1.1, ...
+    const k = 1 + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * 0.05;
+    if (k < 0.35) continue;
+    const c = fit(k);
+    if (c) best = { v: { ...out }, target: { x: c.x, y: c.y, z: c.z }, kind: c.kind, T: c.t };
+  }
+  if (!best) {
+    // nothing natural works (a very odd throw): fall back to a plain lob into the hands
+    const target = { x: clamp(p.x * 0.5, -0.6, 0.6), y: sandY + 0.45, z: -2.6 };
+    const lob = lobThroughWindow(p, target, win, 1.0, g);
+    best = { v: lob.v, target: lob.to, kind: 'chest', T: lob.T };
+  }
+  if (bat) best.kind = best.kind === 'scoop' ? 'kick' : best.kind === 'jump' ? 'header' : 'slap';
+  return best;
 }
 
 // How wide the companion may run at depth z (it stays where the window shows it).
@@ -170,7 +223,7 @@ export function chooseReturn(p0, v0, comp, sandY, PW, fast = false, g = G) {
     else if (h >= BANDS.scoop[0] && h < BANDS.scoop[1]) kind = 'scoop';
     else if (h >= BANDS.jump[0] && h < BANDS.jump[1]) kind = 'jump';
     if (!kind) continue;
-    if (fast) return { kind: 'slap', t, x, y, z };
+    if (fast) return { kind: kind === 'scoop' ? 'kick' : kind === 'jump' ? 'header' : 'slap', t, x, y, z };
     if (kind === 'chest') return { kind, t, x, y, z };
     // a scoop or a jump is only used when no chest catch comes later on the same path
     if (!firstOther) firstOther = { kind, t, x, y, z };
@@ -231,6 +284,12 @@ export function palmVelocity(samples, n, now, win = 0.045, out = { x: 0, y: 0, z
 export function isThrow(v) {
   const speed = Math.hypot(v.x, v.y, v.z);
   return speed > THROW_SPEED && (-v.z + Math.max(0, v.y) * 0.6) > THROW_SPEED * 0.6;
+}
+
+// Is this hand motion a toss straight up (round 3: hold the ball, toss it up, then hit it or
+// catch it again)? Mostly upward, not mostly toward the wall.
+export function isToss(v) {
+  return v.y > 0.9 && v.y > Math.max(0, -v.z) * 1.25;
 }
 
 // Rally: every 3 consecutive passes changes the ball's stripes and lights a hut bulb.
