@@ -570,3 +570,9 @@ Kas: kids wandering at the wall started games by accident with Quest's far point
 - Far sand edge: the sand is a transparent material drawn after the painted bay so its back can fade with a ragged edge; keep render orders bay 1 < sand 1.5 < swash 1.6 < cliffs 2.
 - cove_l1_bay.webp regenerated at 2048x1152 from the original (Lanczos 2x, unsharp mask, alpha feather 5 px, colour bled under transparent pixels, saved with exact=True so WebP keeps that colour).
 - Start/idle variety and the new hit/newBest sounds live in game.js / audio.js; picks never repeat twice in a row.
+
+## 2026-12-09 Slingshot Smash sky world
+- Pure 3D sky instead of painted cylinder shells (figure-ground clutter behind the blocks). Pure layout maths (cloud/islet placement, aiming-lane width, island profile, rock builder) lives in world-config.js so node tests check it; world-diorama.js only builds meshes.
+- Far props stay out of the aiming lane: `laneHalfWidth(z)` projects the fortress (|x| <= 0.85) from a viewer 1.5 m in front of the wall.
+- No side piers: shots and debris tumble off every edge. `pierColliders` is now empty (game.js still loops over it).
+- Sky env map: PMREMGenerator.fromScene on an unstencilled copy of the sky (same program), size 64, rebuilt on world swap; listeners swap the texture before the old target is disposed. Applied to the island + crystalMat (room and portal clones, in game.js). Brass not changed on purpose.

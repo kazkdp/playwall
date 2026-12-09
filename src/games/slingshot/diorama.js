@@ -1,12 +1,11 @@
-// Slingshot Smash Portal Stage, Deep-Stereo Multi-World Shadowbox & Biome-Adaptable 3D Framing Piers.
+// Slingshot Smash portal stage: the game's own stencil window, the 3D sky world behind it
+// (world-diorama.js) and the floating bastion island the fortress stands on.
 // - Owns an isolated portal stencil mask (SLINGSHOT_PORTAL_REF = 160; bitmask-safe >= 65,
 //   disjoint from PlayWall's 0x01 window mask and WINDOW_REF = 64) mounted on freeGroup so
-//   PlayWall's post-unfold clip release never leaks the deep valley into MR passthrough.
-// - Zone 2 Biome-Adaptable 3D Framing Bridge Piers & Optional Rocks:
-//   Flank the far left/right of the carved stone fortress dais (z = -1.25 m .. -2.35 m) as
-//   single merged low-poly BufferGeometry meshes (< 1,200 tris total, 1–2 draw calls) skinned
-//   with the active world's `tex_stone.webp` + vertex-color AO, toggled by `theme.showFramingRocks`,
-//   and backed by lightweight static physics colliders so stray shots & blasted planks ricochet!
+//   PlayWall's post-unfold clip release never leaks the sky world into MR passthrough.
+// - The island: stone deck slab exactly matching the 1.50 m x 0.70 m physics collider, a grass lip,
+//   and a faceted rock mass tapering about 1 m down, plus 3 pebbles bobbing under the tip.
+//   No side piers or backstop, so shots and debris tumble off every edge into the sky.
 import {
   AlwaysStencilFunc,
   EqualStencilFunc,
@@ -14,8 +13,14 @@ import {
   ReplaceStencilOp,
   AlwaysDepth,
   BufferGeometry,
+  Color,
   DodecahedronGeometry,
   Float32BufferAttribute,
+  InstancedMesh,
+  MeshStandardMaterial,
+  RepeatWrapping,
+  SRGBColorSpace,
+  TextureLoader,
   Group,
   Mesh,
   PlaneGeometry,
@@ -33,6 +38,9 @@ import {
 } from '@iwsdk/core';
 import { bakeEdgeAO, createChamferBoxGeometry } from './materials.js';
 import { createWorldDiorama } from './world-diorama.js';
+import { DECK, SKY_LAYOUT, buildRockMass, islandProfile } from './world-config.js';
+import texWoodUrl from './assets/tex_wood.webp';
+import texStoneUrl from './assets/tex_stone.webp';
 
 export const SLINGSHOT_PORTAL_REF = 160;
 
@@ -118,28 +126,6 @@ function buildLowPolyBox(w, h, d, x, y, z, rx = 0, ry = 0, rz = 0, uvScale = 0.9
   return bakeEdgeAO(g, 0xf6f0e6, 0.30);
 }
 
-function buildFacetedRock(r, sx, sy, sz, x, y, z, rx, ry, rz, tintHex = 0xdcd4c6) {
-  const raw = new DodecahedronGeometry(r, 0);
-  const g = raw.index ? raw.toNonIndexed() : raw;
-  const pos = g.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const vx = pos.getX(i);
-    const vy = pos.getY(i);
-    const vz = pos.getZ(i);
-    // Subtle deterministic facet irregularity so each boulder feels hand-sculpted
-    const jitter = 0.88 + 0.22 * Math.abs(Math.sin(vx * 17.3 + vy * 23.1 + vz * 13.7));
-    pos.setXYZ(i, vx * sx * jitter, vy * sy * jitter, vz * sz * jitter);
-  }
-  const m = new Matrix4().compose(
-    new Vector3(x, y, z),
-    new Quaternion().setFromEuler(new Euler(rx, ry, rz)),
-    new Vector3(1, 1, 1),
-  );
-  g.applyMatrix4(m);
-  g.computeVertexNormals();
-  return bakeEdgeAO(g, tintHex, 0.34);
-}
-
 function createSoftShadowTexture() {
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas');
@@ -159,7 +145,7 @@ function createSoftShadowTexture() {
   return tex;
 }
 
-export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, lib, useStencil = true, useDepthWindow = false }) {
+export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, lib, renderer = null, useStencil = true, useDepthWindow = false }) {
   const root = new Group();
   (freeGroup ?? wallGroup).add(root);
 
@@ -248,26 +234,22 @@ export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, lib, useSt
     mkBlocker(PW, pad, 0, -(PH * 0.5 + pad * 0.5));
   }
 
-  // ---- 3. Deep-Stereo Multi-World Shadowbox Diorama (z = -1.15 m, -8.0 m, -20.0 m) ----
+  // ---- 3. 3D Sky World (dome, clouds, islets, motes, birds) ----
   const worldDiorama = createWorldDiorama({
     PW,
     PH,
     parent: root,
     deckY,
     clipMat,
+    renderer,
     useDepthWindow,
   });
 
-  // ---- 4. Carved Stone Fortress Bridge Dais (Overhanging Open Valley Gorge!) ----
+  // ---- 4. Floating Bastion Island ----
+  // Stone deck slab: exact 1.50 m x 0.70 m span matching the physics collider, top flush at deckY.
   const daisMat = clipMat(lib.materials.stone.clone());
   regM(daisMat);
-  const daisParts = [
-    // Main carved stone bridge deck (exact 1.50 m x 0.70 m span matching trimmed physics collider)
-    buildLowPolyBox(1.50, 0.068, 0.70, 0, deckY - 0.034, fortressZ),
-    // Recessed masonry underside corbel arch block so looking downward reveals carved bridge thickness
-    buildLowPolyBox(1.26, 0.14, 0.54, 0, deckY - 0.135, fortressZ),
-  ];
-  const daisGeo = regG(mergeGeometries(daisParts));
+  const daisGeo = regG(mergeGeometries([buildLowPolyBox(DECK.w, 0.068, DECK.d, 0, deckY - 0.034, fortressZ)]));
   const daisMesh = new Mesh(daisGeo, daisMat);
   daisMesh.renderOrder = useDepthWindow ? 5 : -9;
   root.add(daisMesh);
@@ -286,98 +268,130 @@ export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, lib, useSt
   fortressShadow.renderOrder = useDepthWindow ? 5 : -8;
   root.add(fortressShadow);
 
-  // ---- 5. Zone 2 Biome-Adaptable 3D Framing Bridge Piers & Optional Rocks (< 1,200 tris, 1–2 draw calls) ----
-  // Sleek low carved stone bridge abutments flanking far outside the fortress lane (x = ±1.12 m)
-  // so the open valley gorge stays dramatic from front & 3/4 AR angles while stray shots ricochet!
-  const pierMat = clipMat(lib.materials.stone.clone());
-  regM(pierMat);
+  // Rock mass + grass lip: one merged faceted mesh, vertex colours rebuilt on world swap.
+  const rock = buildRockMass({
+    hx: DECK.w * 0.5, hz: DECK.d * 0.5, rings: islandProfile(), tipY: -SKY_LAYOUT.islandDepth, sides: 24, seed: 2,
+  });
+  const islandPos = new Float32Array(rock.pos);
+  for (let i = 0; i < islandPos.length; i += 3) { islandPos[i + 1] += deckY; islandPos[i + 2] += fortressZ; }
+  const islandGeo = regG(new BufferGeometry());
+  islandGeo.setAttribute('position', new Float32BufferAttribute(islandPos, 3));
+  islandGeo.setAttribute('color', new Float32BufferAttribute(new Float32Array(islandPos.length), 3));
+  islandGeo.computeVertexNormals();
+  islandGeo.computeBoundingSphere();
 
-  const pierGeos = [];
-  for (const side of [-1, 1]) {
-    // Primary stone bridge abutment pillar plunging down into the canyon mist
-    pierGeos.push(buildLowPolyBox(0.32, 0.92, 0.74, side * 1.12, deckY - 0.45, fortressZ - 0.02));
-    // Carved stone parapet capstone sitting cleanly flush just above bridge deck level
-    pierGeos.push(buildLowPolyBox(0.38, 0.072, 0.80, side * 1.12, deckY + 0.044, fortressZ - 0.02));
-    // Rear stepped stone buttress tapering into the cliffside
-    pierGeos.push(buildLowPolyBox(0.24, 0.44, 0.40, side * 1.18, deckY - 0.38, fortressZ - 0.48, 0.18, 0, side * 0.08));
+  const islandMat = clipMat(regM(new MeshStandardMaterial({
+    vertexColors: true,
+    flatShading: true,
+    roughness: 0.9,
+    metalness: 0.0,
+    emissive: new Color(0xebe4d8),
+    emissiveIntensity: 0.03,
+    envMapIntensity: 0.7,
+  })));
+  islandMat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <dithering_fragment>',
+      `float _rim = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 3.0);
+      gl_FragColor.rgb += vec3(1.0, 0.97, 0.9) * (_rim * 0.16);
+      #include <dithering_fragment>`,
+    );
+  };
+  islandMat.customProgramCacheKey = () => 'slingshot_island_rim';
+  const islandMesh = new Mesh(islandGeo, islandMat);
+  islandMesh.renderOrder = useDepthWindow ? 5 : -9;
+  root.add(islandMesh);
+
+  // Pebbles bobbing under the tip (1 InstancedMesh, same material).
+  const pebbleGeo = regG(new DodecahedronGeometry(0.055, 0)); // already non-indexed
+  pebbleGeo.setAttribute('color', new Float32BufferAttribute(new Float32Array(pebbleGeo.attributes.position.count * 3), 3));
+  pebbleGeo.computeVertexNormals();
+  const PEBBLES = [
+    { x: -0.16, y: -SKY_LAYOUT.islandDepth - 0.22, z: 0.05, s: 1.0, ph: 0.0 },
+    { x: 0.2, y: -SKY_LAYOUT.islandDepth - 0.36, z: -0.08, s: 0.7, ph: 2.1 },
+    { x: 0.02, y: -SKY_LAYOUT.islandDepth - 0.55, z: 0.12, s: 0.5, ph: 4.2 },
+  ];
+  const pebbles = new InstancedMesh(pebbleGeo, islandMat, PEBBLES.length);
+  pebbles.frustumCulled = false;
+  pebbles.renderOrder = islandMesh.renderOrder;
+  root.add(pebbles);
+  const _pm = new Matrix4();
+  const _pp = new Vector3();
+  const _pq = new Quaternion();
+  const _pe = new Euler();
+  const _ps = new Vector3();
+
+  const _cDark = new Color();
+  const _cLight = new Color();
+  const _cCap = new Color();
+  const _c = new Color();
+  function paintIsland(def) {
+    _cDark.setHex(def.rock.dark);
+    _cLight.setHex(def.rock.light);
+    _cCap.setHex(def.rock.cap);
+    const col = islandGeo.attributes.color.array;
+    for (let v = 0; v < rock.tone.length; v++) {
+      const t = rock.tone[v];
+      if (t >= 0.9) _c.copy(_cCap);
+      else _c.copy(_cDark).lerp(_cLight, Math.min(1, t / 0.65));
+      _c.multiplyScalar(rock.ao[v]);
+      col[v * 3] = _c.r; col[v * 3 + 1] = _c.g; col[v * 3 + 2] = _c.b;
+    }
+    islandGeo.attributes.color.needsUpdate = true;
+    const pc = pebbleGeo.attributes.color.array;
+    _c.copy(_cDark).lerp(_cLight, 0.45);
+    for (let v = 0; v < pc.length; v += 3) { pc[v] = _c.r; pc[v + 1] = _c.g; pc[v + 2] = _c.b; }
+    pebbleGeo.attributes.color.needsUpdate = true;
   }
-  const piersGeo = regG(mergeGeometries(pierGeos));
-  const piersMesh = new Mesh(piersGeo, pierMat);
-  piersMesh.renderOrder = useDepthWindow ? 5 : -8;
-  root.add(piersMesh);
 
-  // Optional low-poly faceted framing rock clusters toggled by `theme.showFramingRocks`
-  const rockMat = clipMat(lib.materials.stone.clone());
-  rockMat.color.setHex(0xdbd5c8);
-  regM(rockMat);
+  // Sky reflections on the island (game.js adds the fortress crystals). The slingshot's brass
+  // keeps the room lighting: it sits in the real room.
+  worldDiorama.onEnvironment((tex) => {
+    const had = Boolean(islandMat.envMap);
+    islandMat.envMap = tex;
+    if (!had) islandMat.needsUpdate = true;
+  });
 
-  const rockGeos = [];
-  for (const side of [-1, 1]) {
-    rockGeos.push(buildFacetedRock(0.22, 1.25, 0.82, 1.12, side * 1.44, deckY - 0.20, fortressZ - 0.14, 0.2, side * 0.5, 0.15));
-    rockGeos.push(buildFacetedRock(0.16, 1.12, 0.78, 1.08, side * 1.32, deckY - 0.08, fortressZ - 0.44, 0.4, side * 1.1, -0.2));
-    rockGeos.push(buildFacetedRock(0.22, 1.30, 1.00, 1.18, side * 1.50, deckY - 0.42, fortressZ - 0.54, -0.3, side * 0.8, 0.25));
-    rockGeos.push(buildFacetedRock(0.13, 1.08, 0.68, 1.02, side * 1.30, deckY - 0.10, fortressZ + 0.28, 0.1, side * 0.4, -0.15));
-  }
-  const rocksGeo = regG(mergeGeometries(rockGeos));
-  const rocksMesh = new Mesh(rocksGeo, rockMat);
-  rocksMesh.renderOrder = useDepthWindow ? 5 : -8;
-  rocksMesh.visible = Boolean(worldDiorama.activeTheme?.showFramingRocks ?? true);
-  root.add(rocksMesh);
-
-  // Lightweight static physics collider specs for the 3D framing bridge piers
-  const pierColliders = Object.freeze([
-    Object.freeze({ x: -1.12, y: deckY - 0.42, z: fortressZ - 0.02, w: 0.36, h: 0.96, d: 0.78 }),
-    Object.freeze({ x:  1.12, y: deckY - 0.42, z: fortressZ - 0.02, w: 0.36, h: 0.96, d: 0.78 }),
-  ]);
-
+  // No side piers any more: the bastion floats free.
+  const pierColliders = Object.freeze([]);
   const framingTriCount = Math.round(
-    (piersGeo.attributes.position.count + rocksGeo.attributes.position.count) / 3,
+    (islandGeo.attributes.position.count + daisGeo.attributes.position.count
+      + PEBBLES.length * pebbleGeo.attributes.position.count) / 3,
   );
 
-  function syncActiveWorldMaterials() {
-    const theme = worldDiorama.activeTheme;
-    const textures = worldDiorama.activeTextures;
-    if (rocksMesh) rocksMesh.visible = Boolean(theme?.showFramingRocks ?? true);
-    if (textures?.stoneTex) {
-      daisMat.map = textures.stoneTex;
-      daisMat.needsUpdate = true;
-      pierMat.map = textures.stoneTex;
-      pierMat.needsUpdate = true;
-      rockMat.map = textures.stoneTex;
-      rockMat.needsUpdate = true;
-    }
-    if (typeof lib.applyWorldTextures === 'function') {
-      lib.applyWorldTextures({
-        woodTex: textures?.woodTex ?? null,
-        stoneTex: textures?.stoneTex ?? null,
-        theme,
-      });
-    }
+  // Block textures stay exactly as before (the block upgrade is a separate pass).
+  const texLoader = new TextureLoader();
+  function loadTex(url) {
+    const t = texLoader.load(url);
+    t.colorSpace = SRGBColorSpace;
+    t.wrapS = RepeatWrapping;
+    t.wrapT = RepeatWrapping;
+    t.anisotropy = 8;
+    return regT(t);
   }
-  syncActiveWorldMaterials();
+  const woodTex = typeof document !== 'undefined' ? loadTex(texWoodUrl) : null;
+  const stoneTex = typeof document !== 'undefined' ? loadTex(texStoneUrl) : null;
+  if (stoneTex) { daisMat.map = stoneTex; daisMat.needsUpdate = true; }
+  if (typeof lib.applyWorldTextures === 'function') lib.applyWorldTextures({ woodTex, stoneTex });
+
+  function applyWorldLook(def) {
+    sunKey.color.setHex(def.sunColor);
+    sunKey.position.set(def.sun.dir[0] * 2.2, Math.max(1.6, def.sun.dir[1] * 6), 1.15);
+    skyHemi.color.setHex(def.hemiSky);
+    skyHemi.groundColor.setHex(def.hemiGround);
+    paintIsland(def);
+  }
+  worldDiorama.onWorldChange(applyWorldLook);
 
   let shakeTrauma = 0;
 
   function applyMood(mood) {
     worldDiorama.applyMood(mood);
-    if (mood?.stoneTint) {
-      daisMat.color.setHex(mood.stoneTint);
-      pierMat.color.setHex(mood.stoneTint);
-    }
+    if (mood?.stoneTint) daisMat.color.setHex(mood.stoneTint);
   }
 
   function setWorld(worldId) {
-    const ok = worldDiorama.setWorld(worldId);
-    if (ok) {
-      const def = worldDiorama.activeWorldDef;
-      if (def) {
-        if (def.sunColor) sunKey.color.setHex(def.sunColor);
-        if (def.hemiSky) skyHemi.color.setHex(def.hemiSky);
-        if (def.hemiGround) skyHemi.groundColor.setHex(def.hemiGround);
-      }
-      syncActiveWorldMaterials();
-    }
-    return ok;
+    return worldDiorama.setWorld(worldId);
   }
 
   function setProjectileLight(x, y, z, colorHex, intensity) {
@@ -403,6 +417,17 @@ export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, lib, useSt
   function update(dt, time) {
     worldDiorama.update(dt, time);
 
+    for (let i = 0; i < PEBBLES.length; i++) {
+      const p = PEBBLES[i];
+      _pp.set(p.x + Math.sin(time * 0.5 + p.ph) * 0.03, deckY + p.y + Math.sin(time * 0.8 + p.ph) * 0.05, fortressZ + p.z);
+      _pe.set(time * 0.2 + p.ph, time * 0.3, 0);
+      _pq.setFromEuler(_pe);
+      _ps.set(p.s, p.s, p.s);
+      _pm.compose(_pp, _pq, _ps);
+      pebbles.setMatrixAt(i, _pm);
+    }
+    pebbles.instanceMatrix.needsUpdate = true;
+
     if (shakeTrauma > 0) {
       shakeTrauma = Math.max(0, shakeTrauma - dt * 3.2);
       const mag = shakeTrauma * shakeTrauma * 0.016;
@@ -417,6 +442,7 @@ export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, lib, useSt
   }
 
   function dispose() {
+    pebbles.dispose();
     worldDiorama.dispose();
     root.removeFromParent();
     for (const g of ownedGeos) g.dispose();
