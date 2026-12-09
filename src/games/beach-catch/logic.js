@@ -41,16 +41,14 @@ export function wallCrossing(p, v, g = G, out = { t: 0, x: 0, y: 0 }) {
   return out;
 }
 
-// The driftwood frame: posts at ~94% of the wall's width, a sill and a lintel.
-export function frameDims(PW, PH) {
-  const half = PW * 0.47, post = Math.min(0.085, PW * 0.06);
-  const sillH = 0.05, lintelH = Math.min(0.075, PH * 0.1);
-  return { half, post, sillH, lintelH, x0: -half + post, x1: half - post, y0: -PH / 2 + sillH, y1: PH / 2 - lintelH };
+// The open window: the whole wall (Kas 2026-12-09: no fake frame), inset 1 cm.
+export function openingFor(PW, PH) {
+  return { x0: -PW / 2 + 0.01, x1: PW / 2 - 0.01, y0: -PH / 2 + 0.01, y1: PH / 2 - 0.01 };
 }
-// The window the ball may pass through: {hw, hh, cy} half-sizes and centre y of the frame's
-// opening, shrunk by the ball radius. inWindow: is a crossing inside it?
+// The window the ball may pass through: {hw, hh, cy} half-sizes and centre y of the opening,
+// shrunk by the ball radius. inWindow: is a crossing inside it?
 export function windowFor(PW, PH) {
-  const f = frameDims(PW, PH);
+  const f = openingFor(PW, PH);
   const hw = Math.max(0.1, (f.x1 - f.x0) / 2 - BALL_R * 0.8);
   const bottom = f.y0 + BALL_R * 0.85, top = f.y1 - BALL_R * 0.85;
   return { hw, hh: Math.max(0.06, (top - bottom) / 2), cy: (top + bottom) / 2 };
@@ -115,6 +113,35 @@ export function aimFunnel(p, v, win, g = G, k = FUNNEL_K) {
   v.y = (cy - p.y + 0.5 * g * t * t) / t;
   v.z = vz;
   return v;
+}
+
+// Assisted pass (Kas 2026-12-09: the companion must return nearly every pass, and a hit needs
+// a little lift so it never looks like it will clip the wall's edge). Turns any throw or palm
+// hit (p, v in the room) into a lob that passes through the window's middle-upper part and
+// drops into the companion's hands. The child's aim still matters: left/right follows the
+// throw's direction, depth follows its strength, and a steep-up throw becomes an overhead set,
+// a downward one a low scoop. Returns {v, target, kind, T}.
+export function assistPass(p, v, win, sandY, PW, bat = false, g = G) {
+  const speed = Math.max(0.5, Math.hypot(v.x, v.y, v.z));
+  const fwd = Math.max(0.35, -v.z);
+  // where it would go sideways, kept inside what the window shows
+  const zT = clamp(ZONE.zNear - 0.15 - (speed - 1) * 0.45, ZONE.zFar + 0.4, ZONE.zNear - 0.15);
+  const run = p.z - zT;
+  let xT = p.x + (v.x / fwd) * run * 0.6;
+  const lim = zoneHalfWidth(zT, PW) * 0.8;
+  xT = clamp(xT, -lim, lim);
+  const up = v.y / speed;
+  const kind = bat ? 'slap' : up > 0.75 ? 'jump' : up < -0.45 ? 'scoop' : 'chest';
+  const h = kind === 'jump' ? 1.2 : kind === 'scoop' ? 0.26 : kind === 'slap' ? 0.62 : 0.58;
+  const target = { x: xT, y: sandY + h, z: zT };
+  // flight time from the push: a harder throw flies a bit faster (never a rocket)
+  const prefer = clamp(Math.hypot(target.x - p.x, target.z - p.z) / clamp(speed * (bat ? 1.0 : 1.35), 2.4, 4.6), 0.8, 1.3);
+  // through the window's middle-to-upper part: a little lift, never skimming the bottom edge
+  const lob = lobThroughWindow(p, target, { ...win, cy: win.cy + win.hh * 0.12, hh: win.hh * 0.88 }, prefer, g);
+  if (!lob) return { v: { x: 0, y: 2.6, z: -3 }, target, kind, T: 1 };
+  // a small window only allows flat, quick shots: then an overhead set becomes a chest catch
+  if (kind === 'jump' && lob.T < 0.6) return assistPass(p, { x: v.x, y: 0, z: v.z }, win, sandY, PW, false, g);
+  return { v: lob.v, target: lob.to, kind, T: lob.T };
 }
 
 // How wide the companion may run at depth z (it stays where the window shows it).

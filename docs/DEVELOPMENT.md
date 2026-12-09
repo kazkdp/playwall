@@ -554,3 +554,7 @@ Kas: kids wandering at the wall started games by accident with Quest's far point
 - Kas's decision: plug in the other AI's Havok game as it is, Havok ONLY for this game, lazily, never app-wide.
 - Found: with `features.physics: false` the IWSDK build replaces `@babylonjs/havok` with a throwing stub (dev and IWER still work, so it only fails on Pages). Fix: `lazyHavok` resolver in `vite.config.js` points the alias back at the real package; config stays physics false; the game registers PhysicsSystem itself and unregisters it on dispose. Any other game that wants Havok would get it the same way, but only with Kas's approval.
 - Details and checks in docs/NEXT.md.
+
+## 2026-12-09 Beach Catch round 2
+- Kas's Quest test: hands upside down, dive sank into the sand, the frame looked fake, lantern string didn't match the hut, wanted moving water, the companion missed most hits, hits should lift so they don't look like they'll clip the edge, and a pass counter that restarts on a drop. All done; details in docs/NEXT.md. 172/172 tests, build, IWER flow check. Not a headset test.
+

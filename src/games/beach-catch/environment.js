@@ -2,7 +2,7 @@
 //
 // Behind the wall (all in `root`, a child of the game group, z < 0):
 // - A self-owned stencil window (the DEPTH-WINDOW recipe, docs/DEPTH-WINDOW.md): an invisible
-//   mask over the frame's opening writes the game's own stencil bit (WORLD_BIT 0x80, write mask
+//   mask over the wall's opening writes the game's own stencil bit (WORLD_BIT 0x80, write mask
 //   0x80, so the hub's portal bits 0x01..0x1f and the unfold window 0x40 are never touched) and
 //   every cove material draws only where that bit is set. The core's unfold clip
 //   (clipToWindow, userData.pwClip) overwrites game materials while the game opens; applyStencil()
@@ -15,8 +15,9 @@
 //   opened): L3 canopy fronds 5.8 m, L2 cliffs 10 m (7% wider so its cliff edges overlap L1's
 //   cutouts from anywhere in the room), L1 bay 12.5 m, L0 sky 24 m. L2 and L3 use a small
 //   normal-mapped shader that adds coloured bounce light from the flying beach ball.
-// In the room (`free`): a weathered-driftwood window frame and sill standing 18 cm out of the
-// wall, no glass, so the ball flies between the worlds through open air.
+// The whole wall is the open window (Kas 2026-12-09: no fake frame); the ball flies between the
+// worlds through open air. The bay and the sea in the sky painting move: a soft swell, sun
+// glints and waves rolling in to the shore (WATER_FRAG).
 // Nothing here allocates per frame.
 import {
   Group, Mesh, InstancedMesh, Object3D, PlaneGeometry, BufferGeometry, Float32BufferAttribute,
@@ -26,7 +27,6 @@ import {
   CustomBlending, OneFactor, AddEquation, LinearMipmapLinearFilter, DataTexture,
 } from '@iwsdk/core';
 import { canvasTex } from '../kit.js';
-import { frameDims } from './logic.js';
 
 import skyUrl from './assets/cove_l0_sky.webp?url';
 import bayUrl from './assets/cove_l1_bay.webp?url';
@@ -38,7 +38,6 @@ import sandUrl from './assets/sand_albedo.webp?url';
 import sandNUrl from './assets/sand_normal.webp?url';
 
 export const WORLD_BIT = 0x80;
-export const FRAME_DEPTH = 0.18;    // the driftwood frame stands this far out of the wall
 export const SAND_DEPTH = 4.8;      // the 3D sand runs this far back
 export const HUT = { x: -2.35, z: -4.1, rot: 0.55, scale: 0.85 };
 export const BULBS = 8;
@@ -134,6 +133,38 @@ const SHELL_VERT = /* glsl */`
   }
 `;
 
+// L0 / L1: the painted sea moves. Water is found by colour (blue-green, below the painting's
+// horizon at v = 0.5); there the texture is gently displaced by a swell, sun glints twinkle,
+// and soft bright bands roll in toward the shore. Everything else is the painting as it is.
+const WATER_VERT = /* glsl */`
+  varying vec2 vUv;
+  void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+`;
+const WATER_FRAG = /* glsl */`
+  uniform sampler2D map; uniform float uT; uniform float uShore;
+  varying vec2 vUv;
+  float waterAt(vec4 c, float v) {
+    return smoothstep(0.06, 0.2, c.b - c.r) * smoothstep(0.505, 0.485, v);
+  }
+  void main() {
+    vec4 c0 = texture2D(map, vUv);
+    float w = waterAt(c0, vUv.y);
+    // depth into the sea: 0 at the horizon, 1 near the shore
+    float d = clamp((0.5 - vUv.y) * 4.0, 0.0, 1.0);
+    vec2 off = vec2(sin(vUv.y * 260.0 + uT * 1.4 + sin(vUv.x * 30.0) * 2.0) * 0.0016,
+                    sin(vUv.x * 120.0 - uT * 1.1) * 0.0009) * (0.3 + d) * w;
+    vec4 c = texture2D(map, vUv + off);
+    // rolling swell bands toward the shore (brighter crests)
+    float band = pow(max(0.0, sin(vUv.y * 70.0 + uT * 1.3 + sin(vUv.x * 9.0 + uT * 0.4) * 1.5)), 6.0);
+    c.rgb += vec3(0.12, 0.16, 0.16) * band * w * d * uShore;
+    // sun glints, sparse and twinkling
+    float g = sin(vUv.x * 900.0 + uT * 2.3) * sin(vUv.y * 1500.0 - uT * 1.7) * sin(vUv.x * 410.0 - vUv.y * 620.0 + uT * 3.1);
+    c.rgb += vec3(1.0, 0.97, 0.85) * pow(max(g, 0.0), 14.0) * 0.9 * w * (1.0 - d * 0.6);
+    gl_FragColor = c;
+    #include <colorspace_fragment>
+  }
+`;
+
 // A cylinder arc centred on the eye E: radius R, horizontal half-angle hA, vertical angles
 // [vA0, vA1] (radians, 0 = eye level). Normals face the eye; tangent3 runs along +u.
 function arcGeometry(E, R, hA, vA0, vA1, NX = 24, NY = 8) {
@@ -193,7 +224,7 @@ export function createCove({ PW, PH, sandY, eye, opening, light, renderer = null
     return t;
   };
 
-  // ---- the mask: the frame's opening writes WORLD_BIT ----
+  // ---- the mask: the opening (the whole wall) writes WORLD_BIT ----
   const ow = opening.x1 - opening.x0, oh = opening.y1 - opening.y0;
   const maskMat = keep(new MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false, side: FrontSide }));
   const mask = new Mesh(keep(new PlaneGeometry(ow, oh)), maskMat);
@@ -221,11 +252,16 @@ export function createCove({ PW, PH, sandY, eye, opening, light, renderer = null
   const hHalf = Math.min(1.25, Math.max(winH * 1.3, vHalf * 1.55));
 
   // L0 sky: opaque, far, wide
-  const skyMat = wmat(new MeshBasicMaterial({ map: tex(skyUrl), depthWrite: true, side: DoubleSide }));
+  const waterT = { value: 0 };
+  const waterMat = (map, opts) => wmat(new ShaderMaterial({
+    vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, side: DoubleSide,
+    uniforms: { map: { value: map }, uT: waterT, uShore: { value: opts.shore } }, ...opts.mat,
+  }));
+  const skyMat = waterMat(tex(skyUrl), { shore: 0.6, mat: { depthWrite: true } });
   const sky = new Mesh(keep(arcGeometry(E, ez + 24, 1.35, -0.75, 0.75, 32, 10)), skyMat);
   sky.renderOrder = -20;
   // L1 bay
-  const bayMat = wmat(new MeshBasicMaterial({ map: tex(bayUrl), transparent: true, depthWrite: false, alphaTest: 0.02, side: DoubleSide }));
+  const bayMat = waterMat(tex(bayUrl), { shore: 1, mat: { transparent: true, depthWrite: false } });
   const bay = new Mesh(keep(arcGeometry(E, ez + 12.5, hHalf, -vHalf, vHalf)), bayMat);
   bay.renderOrder = 1;
   // L2 cliffs (7% wider than the bay's fit) and L3 canopy (fitted to the window's top corners)
@@ -316,11 +352,15 @@ export function createCove({ PW, PH, sandY, eye, opening, light, renderer = null
   hutGroup.rotation.y = HUT.rot;
   hutGroup.scale.setScalar(HUT.scale);
   root.add(hutGroup);
+  // the string follows the hut's front gable trim (measured from beach_hut.glb: eaves at
+  // x = +-1.45, y 1.42, the ridge at y 2.28, front face z ~1.55), sagging a little between
   const wirePts = [];
-  const WL = -1.25, WR = 1.25, WY = 1.82, WZ = 1.62, SAG = 0.22;
-  for (let i = 0; i <= 16; i++) {
-    const u = i / 16, x = WL + (WR - WL) * u;
-    wirePts.push(new Vector3(x, WY - SAG * (1 - Math.cosh((u - 0.5) * 2.2) / Math.cosh(1.1)) / (1 - 1 / Math.cosh(1.1)), WZ));
+  const EAVE = [1.42, 1.42], RIDGE = 2.24, GZ = 1.6, GX = 1.42;
+  for (let i = 0; i <= 24; i++) {
+    const u = i / 24, x = -GX + 2 * GX * u;
+    const line = EAVE[0] + (RIDGE - EAVE[0]) * (1 - Math.abs(x) / GX);
+    const seg = (u * 2) % 1;                       // 0..1 along each side of the gable
+    wirePts.push(new Vector3(x, line - 0.07 - Math.sin(seg * Math.PI) * 0.07, GZ));
   }
   const wireCurve = new CatmullRomCurve3(wirePts);
   const wireMat = wmat(new MeshBasicMaterial({ color: 0x3a2a1c }));
@@ -409,6 +449,7 @@ export function createCove({ PW, PH, sandY, eye, opening, light, renderer = null
     // the rally tracker: n bulbs lit (0..8); party: all twinkle
     setBulbs(n, isParty = false) { litN = n; if (isParty) party = 3.5; },
     update(dt, time) {
+      waterT.value = time;
       // bulbs ease on, flicker warmly; in a party they chase
       if (party > 0) party -= dt;
       for (let i = 0; i < BULBS; i++) {
@@ -441,69 +482,3 @@ export function createCove({ PW, PH, sandY, eye, opening, light, renderer = null
     dispose() { for (const o of own) o.dispose?.(); },
   };
 }
-
-// ---------- the driftwood window frame (room side, unstencilled) ----------
-// Weathered silver-brown boards: two posts, a lintel and a deep sill, ~94% of the wall's width,
-// standing FRAME_DEPTH out of the wall. One merged, vertex-coloured mesh with baked light.
-export function createFrame(PW, PH) {
-  const pos = [], col = [];
-  const rnd = seeded(Math.round(PW * 1000 + PH * 37));
-  const sun = new Vector3(0.3, 0.8, 0.5).normalize();
-  const base = [new Color(0x9c8a74), new Color(0xb3a28a), new Color(0x8a7864), new Color(0xa89880)];
-  const v = new Vector3(), n = new Vector3(), a = new Vector3(), b = new Vector3(), c = new Vector3();
-  // a board: box from (x0,y0,z0) to (x1,y1,z1), split along its long axis, wobbled
-  function board(x0, y0, z0, x1, y1, z1, seg = 8) {
-    const sx = x1 - x0, sy = y1 - y0;
-    const alongX = sx >= sy;
-    const tint = base[Math.floor(rnd() * base.length)];
-    const wob = [];
-    for (let i = 0; i <= seg; i++) wob.push([(rnd() - 0.5) * 0.008, (rnd() - 0.5) * 0.006, 0.9 + rnd() * 0.2]);
-    const P = (u, s, t) => {
-      // u along, s across, t depth (0..1 each)
-      const i = Math.min(seg, Math.round(u * seg)), w = wob[i];
-      const rough = 1 + (w[0] * 2) * (s - 0.5) * 2;
-      if (alongX) return v.set(x0 + sx * u, y0 + sy * s * rough + w[1], z0 + (z1 - z0) * t);
-      return v.set(x0 + sx * s * rough + w[1], y0 + sy * u, z0 + (z1 - z0) * t);
-    };
-    const quad = (f) => {
-      // f(k) -> point for corners k = 0..3 (counter-clockwise from outside)
-      for (let i = 0; i < seg; i++) {
-        const u0 = i / seg, u1 = (i + 1) / seg;
-        const pts = [f(u0, 0).clone(), f(u1, 0).clone(), f(u1, 1).clone(), f(u0, 1).clone()];
-        a.subVectors(pts[1], pts[0]); b.subVectors(pts[2], pts[0]); n.crossVectors(a, b).normalize();
-        const grain = 0.85 + rnd() * 0.25;
-        const l = (0.55 + 0.5 * Math.max(0, n.dot(sun))) * grain;
-        for (const k of [0, 1, 2, 0, 2, 3]) {
-          pos.push(pts[k].x, pts[k].y, pts[k].z);
-          c.set(tint.r * l, tint.g * l, tint.b * l);
-          col.push(c.x, c.y, c.z);
-        }
-      }
-    };
-    // 4 long faces + front cap (+z); back is against the wall
-    quad((u, s) => P(u, s, 1));                    // front (t=1)
-    quad((u, t) => P(u, 1, t));                    // top / right side
-    quad((u, t) => P(u, 0, 1 - t));                // bottom / left side
-    quad((u, s) => P(u, 1 - s, 0));                // back
-    // end caps
-    for (const u of [0, 1]) {
-      const p = [P(u, 0, 0).clone(), P(u, 1, 0).clone(), P(u, 1, 1).clone(), P(u, 0, 1).clone()];
-      for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(p[k].x, p[k].y, p[k].z); col.push(tint.r * 0.7, tint.g * 0.7, tint.b * 0.7); }
-    }
-  }
-  const { half, post, sillH, lintelH } = frameDims(PW, PH), D = FRAME_DEPTH;
-  board(-half, -PH / 2, 0, -half + post, PH / 2, D * 0.92, 6);             // left post
-  board(half - post, -PH / 2, 0, half, PH / 2, D * 0.92, 6);               // right post
-  board(-half - 0.03, PH / 2 - lintelH, 0, half + 0.03, PH / 2, D, 10);    // lintel
-  board(-half - 0.05, -PH / 2 - 0.01, 0, half + 0.05, -PH / 2 + sillH, D + 0.04, 12); // deep sill
-  board(-half + post, -PH / 2 + sillH, D * 0.55, half - post, -PH / 2 + sillH + 0.018, D * 0.85, 10); // sill lip
-  const g = new BufferGeometry();
-  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new Float32BufferAttribute(col, 3));
-  g.computeVertexNormals();
-  const m = new MeshBasicMaterial({ vertexColors: true, side: DoubleSide });
-  const mesh = new Mesh(g, m);
-  mesh.userData.opening = { x0: -half + post, x1: half - post, y0: -PH / 2 + sillH, y1: PH / 2 - lintelH };
-  return mesh;
-}
-

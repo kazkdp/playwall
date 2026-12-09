@@ -7,7 +7,7 @@
 // beckon, clap, lob, dive, sit). The face is a procedural visor screen (visorShader.js).
 // The game (game.js) decides WHAT the companion does; this file only makes it look alive.
 // Companion-local frame: +z faces the player, y up from the sand. Nothing allocates per frame.
-import { Group, Mesh, SphereGeometry, Vector3, Quaternion, Euler, MathUtils } from '@iwsdk/core';
+import { Group, Mesh, SphereGeometry, Vector3, Quaternion, Matrix4, MathUtils } from '@iwsdk/core';
 import { litMaterial } from './environment.js';
 import { createVisor } from './visorShader.js';
 
@@ -17,19 +17,32 @@ const TORSO_Y = 0.39, HEAD_Y = 0.81;
 const RUN_MAX = 3.1, ACCEL = 10;
 const UP = new Vector3(0, 1, 0);
 
-// hand poses in body space: [x (for the +x hand; mirrored), y, z, rotX, rotY(+x hand), rotZ]
+// Hand poses in body space, for the +x hand (the -x hand mirrors x): position, the way the
+// fingers point (the mitten's +Y) and the way the palm faces (its +Z). Kas 2026-12-09: fingers
+// hang DOWN at rest.
 const POSES = {
-  rest:     [0.27, 0.37, 0.04, 0, -1.4, 0.15],
-  hold:     [0.155, 0.43, 0.23, 0, -1.57, 0],
-  present:  [0.155, 0.56, 0.33, -0.3, -1.57, 0],
-  low:      [0.13, 0.13, 0.3, -1.45, 0, 0],      // scoop ready, palms up
-  high:     [0.14, 1.12, 0.1, -1.1, 0, 0],       // overhead set, palms up-forward
-  beckon:   [0.22, 0.58, 0.26, -1.2, 0, 0],
-  clap:     [0.06, 0.68, 0.27, 0, -1.57, 0],
-  cheer:    [0.3, 1.05, 0.02, 0, -0.4, 0.5],
-  dive:     [0.15, 1.12, 0.08, -0.6, -1.0, 0],
-  sit:      [0.3, 0.22, 0.1, -0.8, -0.6, 0],
+  rest:    { p: [0.27, 0.37, 0.04], f: [0.15, -1, 0.1], n: [-1, 0, 0] },
+  hold:    { p: [0.155, 0.43, 0.2], f: [0, -0.35, 1], n: [-1, 0, 0] },      // hugging the ball's sides
+  present: { p: [0.14, 0.52, 0.3], f: [-0.2, 0.1, 1], n: [-0.6, 1, 0] },    // ball held out on the palms
+  low:     { p: [0.13, 0.13, 0.3], f: [0, -0.2, 1], n: [-0.3, 1, 0] },      // scoop: palms up, fingers forward
+  high:    { p: [0.14, 1.1, 0.1], f: [0, 1, 0.15], n: [-0.2, 0.2, 1] },      // overhead set: palms to the ball
+  beckon:  { p: [0.22, 0.58, 0.26], f: [0, 0.2, 1], n: [0, 1, 0] },
+  clap:    { p: [0.06, 0.68, 0.27], f: [0, 1, 0.3], n: [-1, 0, 0] },
+  cheer:   { p: [0.3, 1.05, 0.02], f: [0.4, 1, 0], n: [0, 0, 1] },
+  dive:    { p: [0.15, 1.1, 0.12], f: [0, 1, 0.2], n: [0, -0.2, 1] },       // arms stretched out ahead
+  sit:     { p: [0.26, 0.2, 0.12], f: [0, -0.3, 1], n: [0, -1, 0] },        // resting on the knees
+  wave:    { p: [0.32, 0.98, 0.08], f: [0, 1, 0], n: [0, 0, 1] },
+  slap:    { p: [0.36, 0.62, 0.05], f: [0, 1, 0], n: [0, 0, 1] },
 };
+const _f = new Vector3(), _n = new Vector3(), _x = new Vector3(), _m = new Matrix4();
+// orientation from finger and palm directions; s mirrors x for the -x hand
+function handQuat(q, f, n, s, wiggle = 0) {
+  _f.set(f[0] * s + wiggle, f[1], f[2]).normalize();
+  _n.set(n[0] * s, n[1], n[2]);
+  _n.addScaledVector(_f, -_n.dot(_f)).normalize();
+  _x.crossVectors(_f, _n);
+  return q.setFromRotationMatrix(_m.makeBasis(_x, _f, _n));
+}
 
 export function createCompanion({ light, parts, sandHeight, sandY }) {
   const root = new Group();
@@ -56,8 +69,8 @@ export function createCompanion({ light, parts, sandHeight, sandY }) {
     const m = mesh(parts?.hand, 0.08, 0xff7a45);
     if (s > 0) m.scale.x = -1;
     pivot.add(m); body.add(pivot);
-    pivot.position.set(s * POSES.rest[0], POSES.rest[1], POSES.rest[2]);
-    return { s, pivot, pose: POSES.rest, override: null, cur: new Vector3(), q: new Quaternion() };
+    pivot.position.set(s * POSES.rest.p[0], POSES.rest.p[1], POSES.rest.p[2]);
+    return { s, pivot };
   });
   const feet = [-1, 1].map(s => {
     const pivot = new Group();
@@ -84,7 +97,7 @@ export function createCompanion({ light, parts, sandHeight, sandY }) {
   let pose = 'rest';
   let holding = false;
   const look = new Vector3(0, 1.4, 1.4); // world-ish (wall-local) point to look at
-  const tmpV = new Vector3(), tmpE = new Euler(), tmpQ = new Quaternion();
+  const tmpV = new Vector3(), tmpQ = new Quaternion();
   const out = new Vector3();
 
   function place() {
@@ -164,8 +177,12 @@ export function createCompanion({ light, parts, sandHeight, sandY }) {
       const bob = Math.abs(Math.sin(stride)) * 0.045 * strideAmp;
       let leanT = Math.min(0.42, sp * 0.13) + extraLean;
       sinkT = 0;
-      if (gesture === 'dive') { leanT = MathUtils.lerp(0.4, 1.38, Math.min(1, gk * 2.2)); sinkT = MathUtils.lerp(0, 0.42, Math.min(1, gk * 2.2)); }
-      else if (gesture === 'getup') { leanT = 1.38 * (1 - gk); sinkT = 0.42 * (1 - gk); }
+      if (gesture === 'dive') {
+        // a belly flop that stays ON the sand: the body pivots at the feet, so lift it as it tips
+        // until the tummy (about 0.17 m deep) rests on the sand
+        leanT = MathUtils.lerp(0.4, 1.32, Math.min(1, gk * 2.2));
+        sinkT = -Math.max(0, 0.19 - TORSO_Y * Math.cos(leanT));
+      } else if (gesture === 'getup') { leanT = 1.32 * (1 - gk); sinkT = -Math.max(0, 0.19 - TORSO_Y * Math.cos(leanT)); }
       else if (pose === 'low') { leanT = 0.32; sinkT = 0.12; }
       else if (gesture === 'windup') { sinkT = 0.08 * Math.sin(gk * Math.PI); }
       if (gesture === 'sit' || pose === 'sit') { sinkT = 0.24; leanT = -0.12; }
@@ -182,13 +199,14 @@ export function createCompanion({ light, parts, sandHeight, sandY }) {
       for (const h of hands) {
         let P = POSES[pose] ?? POSES.rest;
         if (holding && pose !== 'present') P = POSES.hold;
-        let x = h.s * P[0], y = P[1], z = P[2], rx = P[3], ry = h.s * P[4], rz = h.s * P[5];
+        let x = h.s * P.p[0], y = P.p[1], z = P.p[2], wig = 0;
         if (!holding && pose === 'rest') { z += runSwing * h.s; y += Math.abs(runSwing) * 0.3; }
+        const use = (Q, yy = Q.p[1], zz = Q.p[2], xx = h.s * Q.p[0]) => { P = Q; x = xx; y = yy; z = zz; };
         if (gesture) {
           const ph = gk;
           switch (gesture) {
             case 'wave':
-              if (h === rightHand) { x = -0.32; y = 0.98; z = 0.08; rx = 0; ry = 0; rz = Math.sin(gT * 11) * 0.45; }
+              if (h === rightHand) { use(POSES.wave); wig = Math.sin(gT * 11) * 0.6; }
               break;
             case 'bounce': // dribble the held ball once
               y -= Math.sin(ph * Math.PI) * 0.3;
@@ -198,30 +216,30 @@ export function createCompanion({ light, parts, sandHeight, sandY }) {
               else { const k = (ph - 0.6) / 0.4; y = MathUtils.lerp(0.2, 0.72, k); z = MathUtils.lerp(0.12, 0.4, k); }
               break;
             case 'lob':
-              y = 0.75 + ph * 0.1; z = 0.42; rx = -0.8;
+              use(POSES.present, 0.75 + ph * 0.1, 0.42);
               break;
             case 'slap':
               if (h === rightHand) {
-                if (ph < 0.45) { const k = ph / 0.45; x = -0.36; y = 0.62; z = MathUtils.lerp(0.05, -0.22, k); ry = 0.4; }
-                else { const k = Math.min(1, (ph - 0.45) / 0.2); x = MathUtils.lerp(-0.36, -0.12, k); y = 0.62; z = MathUtils.lerp(-0.22, 0.42, k); rx = 0; ry = 0; }
+                if (ph < 0.45) { const k = ph / 0.45; use(POSES.slap, 0.62, MathUtils.lerp(0.05, -0.22, k), -0.36); }
+                else { const k = Math.min(1, (ph - 0.45) / 0.2); use(POSES.slap, 0.62, MathUtils.lerp(-0.22, 0.42, k), MathUtils.lerp(-0.36, -0.12, k)); }
               }
               break;
             case 'clap': {
               const c = Math.abs(Math.sin(gT * 12));
-              x = h.s * (0.06 + c * 0.14); y = 0.7; z = 0.27; rx = 0; ry = -h.s * 1.57; rz = 0;
+              use(POSES.clap, 0.7, 0.27, h.s * (0.06 + c * 0.14));
               break;
             }
             case 'cheer': case 'twirl':
-              x = h.s * POSES.cheer[0]; y = POSES.cheer[1] + Math.sin(gT * 14 + h.s) * 0.05; z = POSES.cheer[2]; rx = 0; ry = h.s * POSES.cheer[4]; rz = h.s * POSES.cheer[5];
+              use(POSES.cheer, POSES.cheer.p[1] + Math.sin(gT * 14 + h.s) * 0.05); wig = Math.sin(gT * 14) * 0.3;
               break;
             case 'beckon':
-              x = h.s * POSES.beckon[0]; y = POSES.beckon[1] + Math.max(0, Math.sin(gT * 9)) * 0.08; z = POSES.beckon[2] - Math.max(0, Math.sin(gT * 9)) * 0.1; rx = POSES.beckon[3]; ry = 0; rz = 0;
+              use(POSES.beckon, POSES.beckon.p[1] + Math.max(0, Math.sin(gT * 9)) * 0.08, POSES.beckon.p[2] - Math.max(0, Math.sin(gT * 9)) * 0.1);
               break;
             case 'dive': case 'getup':
-              x = h.s * POSES.dive[0]; y = POSES.dive[1]; z = POSES.dive[2]; rx = POSES.dive[3]; ry = h.s * POSES.dive[4]; rz = 0;
+              use(POSES.dive);
               break;
             case 'sit':
-              x = h.s * POSES.sit[0]; y = POSES.sit[1] + Math.sin(time * 2 + h.s) * 0.02; z = POSES.sit[2]; rx = POSES.sit[3]; ry = h.s * POSES.sit[4]; rz = 0;
+              use(POSES.sit, POSES.sit.p[1] + Math.sin(time * 2 + h.s) * 0.02);
               break;
             default: break;
           }
@@ -230,7 +248,7 @@ export function createCompanion({ light, parts, sandHeight, sandY }) {
         h.pivot.position.x += (x - h.pivot.position.x) * k;
         h.pivot.position.y += (y - h.pivot.position.y) * k;
         h.pivot.position.z += (z - h.pivot.position.z) * k;
-        tmpQ.setFromEuler(tmpE.set(rx, ry, rz));
+        handQuat(tmpQ, P.f, P.n, h.s, wig);
         h.pivot.quaternion.slerp(tmpQ, k);
       }
 
