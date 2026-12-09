@@ -54,6 +54,7 @@ import { createFx } from './fx.js';
 import { createEqualizer, createHud } from './stage.js';
 import { createWindow } from './clip.js';
 import { createTunnel, RED, GREEN } from './tunnel.js';
+import { createHandGlow } from './hand-glow.js';
 
 const CYAN = 0x00f0ff, MAGENTA = 0xff2bd6, GOLD = 0xffc830;
 const HAND_HEX = { left: CYAN, right: MAGENTA };
@@ -95,6 +96,7 @@ export default {
 
     // ---- wall ----
     const hud = createHud(PW, PH); group.add(hud.mesh);
+    const handGlow = createHandGlow(world);
     // the window onto the tunnel, the tunnel and runway, the launch ring at its far end
     const win = createWindow(PW, PH); free.add(win.mask);
     const tunnel = createTunnel(free, win, PW);
@@ -128,7 +130,7 @@ export default {
 
     // ---- hands ----
     const v3 = () => new Vector3();
-    const mkHand = side => ({ side, seen: false, p: v3(), prev: v3(), tip: v3(), tprev: v3(), vel: v3(), speed: 0, hasTip: false, riding: null, rideK: 0, ridePt: v3(), lockT: 0, offT: 0, aimK: 0, aimPt: v3(), aimHex: 0, buzz: null, sparkT: 0, jellyT: 0, override: null });
+    const mkHand = side => ({ side, seen: false, p: v3(), prev: v3(), tip: v3(), tprev: v3(), vel: v3(), speed: 0, hasTip: false, flash: 0, riding: null, rideK: 0, ridePt: v3(), lockT: 0, offT: 0, aimK: 0, aimPt: v3(), aimHex: 0, buzz: null, sparkT: 0, jellyT: 0, override: null });
     const H = { left: mkHand('left'), right: mkHand('right') };
     function readHands(dt, touches, hands) {
       for (const side of SIDES) {
@@ -256,7 +258,7 @@ export default {
         const mine = h.riding === ev;
         if (d < LOCK_R + (mine ? LOCK_KEEP : 0)) {
           if (!mine) {
-            h.riding = ev; h.lockT = 0.35; audio.ride(side, true, h.p, 1); audio.lock?.(side, h.p);
+            h.riding = ev; h.lockT = 0.35; h.flash = 0.7; audio.ride(side, true, h.p, 1); audio.lock?.(side, h.p);
             h.buzz?.(0.7, 50);
             fx.sparks(_p.x, _p.y, _p.z, 0xffffff, 14, 0.9, 0.02, 0.5, 0.1);
           }
@@ -285,6 +287,32 @@ export default {
         if (rider.sparkT <= 0) { rider.sparkT = 0.03; fx.sparks(rider.ridePt.x, rider.ridePt.y, rider.ridePt.z, Math.random() < 0.3 ? 0xffffff : hex, 2, 0.35, 0.018, 0.9, 0.05); }
         fx.floorPool(eye.x * 0.5 + rider.ridePt.x * 0.5, eye.z - 0.15, 0.9, hex, 0.35);
       }
+    }
+    // score sparks: a hit sends a little comet up to the score on the wall
+    const _dir = v3(), _to = v3();
+    const comets = Array.from({ length: 10 }, () => ({ on: false, t: 0, f: v3(), hex: 0, big: false }));
+    let hudPop = 0;
+    const glowLook = { left: { hex: CYAN, k: 0 }, right: { hex: MAGENTA, k: 0 } };
+    function comet(p, hex, big) {
+      const c = comets.find(q => !q.on) ?? comets[0];
+      c.on = true; c.t = 0; c.f.copy(p); c.hex = hex; c.big = big;
+    }
+    function updateComets(dt) {
+      hud.scoreAt(_to);
+      for (const c of comets) {
+        if (!c.on) continue;
+        c.t += dt / 0.6;
+        if (c.t >= 1) { c.on = false; hudPop = Math.min(1, hudPop + 0.5); fx.sparks(_to.x, _to.y, _to.z + 0.02, c.hex, 6, 0.25, 0.012, 0.4, 0); continue; }
+        const u = c.t * c.t * (3 - 2 * c.t), a = 1 - u;
+        // a curve that lifts up and away before dropping into the score
+        const x = c.f.x * a + _to.x * u, z = c.f.z * a + (_to.z + 0.02) * u;
+        const y = c.f.y * a + _to.y * u + Math.sin(Math.PI * u) * 0.22;
+        const s = c.big ? 0.02 : 0.014;
+        fx.orb(x, y, z, s, 0xffffff, 1);
+        fx.glow(x, y, z, s * 7, c.hex, 0.7);
+      }
+      hudPop = Math.max(0, hudPop - dt * 4);
+      hud.mesh.scale.setScalar(1 + hudPop * 0.06);
     }
     function drumPos(ev, out) {
       const x = laneX(eye.x, ev.nx), y = eye.y - DRUM_DROP, hz = hitZ(eye, x, y);
@@ -325,12 +353,16 @@ export default {
         if (sweepDist(h, _p.x, _p.y, _p.z) > DRUM_R + 0.07) continue;
         const perfect = Math.abs(beatNow - ev.t) < 0.3;
         ev.hit = musicT; ev.hx = _p.x; ev.hy = _p.y; ev.hz = _p.z;
-        audio.taiko(_p, perfect);
-        fx.sparks(_p.x, _p.y, _p.z, hex, 34, 1.1, 0.026, 1.4, 0.2);
-        fx.sparks(_p.x, _p.y, _p.z, 0xffffff, 10, 0.6, 0.02, 0.6, 0.1);
-        fx.shock(_p.x, _p.z, hex, 1.3, 0.9);
+        // how hard: hand speed -> 0.5 (a tap) .. 1.5 (a big slap); the shatter flies the way the hand went
+        const k = Math.max(0.5, Math.min(1.5, h.speed / 1.6));
+        _dir.copy(h.vel).normalize();
+        audio.taiko(_p, perfect, k);
+        fx.sparks(_p.x, _p.y, _p.z, hex, Math.round(18 + 22 * k), 0.8 + 0.5 * k, 0.026, 1.3, 0.15, _dir, 0.75);
+        fx.sparks(_p.x, _p.y, _p.z, 0xffffff, Math.round(6 + 8 * k), 0.5 + 0.3 * k, 0.02, 0.6, 0.1, _dir, 0.5);
+        fx.shock(_p.x, _p.z, hex, 0.9 + 0.5 * k, 0.9);
         if (perfect) fx.shock(_p.x, _p.z, 0xffffff, 0.7, 0.6, 0.08);
-        h.buzz?.(0.8, 60);
+        h.buzz?.(Math.min(1, 0.45 + 0.4 * k), 40 + 30 * k);
+        h.flash = 1; comet(_p, hex, perfect);
         state.hits++; score(POINTS.drum + (perfect ? POINTS.perfect : 0)); addStreak(1);
         return;
       }
@@ -381,7 +413,7 @@ export default {
       if (beatNow < ev.t - 2) return;
       if (clapTest(ev, _p)) {
         ev.hit = musicT; ev.hx = _p.x; ev.hy = _p.y; ev.hz = _p.z; clapMesh.visible = false;
-        detonate(_p); state.claps++; state.hits++; score(POINTS.clap); addStreak(2);
+        detonate(_p); state.claps++; state.hits++; score(POINTS.clap); addStreak(2); comet(_p, GOLD, true); H.left.flash = H.right.flash = 1;
       }
     }
     // duck beams and side curtains: glowing jelly bars that glide out and pass the player
@@ -465,7 +497,7 @@ export default {
             tunnel.wave(GOLD);
           } else {
             state.tiles++; score(POINTS.tile + (sup ? POINTS.stomp : 0));
-            audio.thump(_p, 1);
+            audio.thump(_p, 1); comet(_p, ev.lane < 0 ? RED : GREEN, false);
             fx.shock(_p.x, _p.z, hex, 1.0, 0.8);
             fx.sparks(_p.x, floorY + 0.05, _p.z, hex, 18, 0.6, 0.022, 1.0, 0.9);
           }
@@ -566,7 +598,7 @@ export default {
         }
         // a riser in the bar before the Drop, the Peak and each Floor Drop
         const nx = song.sections[secIdx + 1];
-        if (nx && (nx.name === 'drop' || nx.name === 'peak' || nx.name === 'floor') && beatNow >= nx.beat - 4 && riserAt !== nx.beat) { riserAt = nx.beat; audio.riser(4); }
+        if (nx && (nx.name === 'drop' || nx.name === 'peak' || nx.name === 'floor') && beatNow >= nx.beat - 4 && riserAt !== nx.beat) { riserAt = nx.beat; audio.riser(4, nx.name); }
         state.progress = Math.max(0, Math.min(1, (beatNow - songStart) / (song.end - songStart)));
         if (beatNow >= song.end + 1) endSong();
       } else {
@@ -582,7 +614,7 @@ export default {
       }
 
       // ---- the toys ----
-      fx.begin(); rails.begin();
+      fx.begin(); rails.begin(Math.max(0, 1 - (((beatNow % 1) + 1) % 1) * 3));
       for (const side of SIDES) H[side].aimK = 0;
       clapMesh.visible = false;
       for (const side of SIDES) { const h = H[side]; if (h.riding?.done) { h.riding = null; audio.ride(side, false); } }
@@ -612,7 +644,8 @@ export default {
         const hex = HAND_HEX[side];
         const riding = !!h.riding, rh = riding ? RAIL_HEX[h.riding.hand] : hex;
         ribbons[side].push(h.p.x, h.p.y, h.p.z, h.speed, live, dt, riding || h.rideK > 0 ? h.ridePt : null, rh, h.rideK);
-        fx.orb(h.p.x, h.p.y, h.p.z, 0.022 * (1 + state.flow * 0.08), hex, 1);
+        h.flash = Math.max(0, h.flash - dt * 4);
+        fx.orb(h.p.x, h.p.y, h.p.z, (handGlow.active ? 0.012 : 0.022) * (1 + state.flow * 0.08), hex, 1);
         fx.glow(h.p.x, h.p.y, h.p.z, 0.12 + state.flow * 0.03 + (riding ? 0.08 : 0), hex, 0.55);
         fx.floorPool(h.p.x, h.p.z, 0.3 + state.flow * 0.06, riding ? rh : hex, 0.12 + (riding ? 0.25 : 0) + state.flow * 0.03);
         // lock-on: a target ring on a near rail, a flash on lock, a collar while riding
@@ -638,6 +671,15 @@ export default {
         }
       }
 
+      // your hands glow as the riders: hand colour, the rail's while riding, a flash on every hit
+      for (const side of SIDES) {
+        const h = H[side], L = glowLook[side];
+        L.hex = h.riding ? RAIL_HEX[h.riding.hand] : HAND_HEX[side];
+        L.k = h.seen ? 0.55 + state.flow * 0.08 + (h.riding ? 0.45 : 0) + h.flash * 0.9 : 0;
+      }
+      handGlow.update(glowLook);
+      updateComets(dt);
+
       // ---- wall and effects ----
       rails.end(); fx.update(dt); fx.end();
       const kick = Math.max(0, 1 - (((beatNow % 1) + 1) % 1) * 2.5);   // the beat clock follows the audio clock
@@ -657,7 +699,7 @@ export default {
     function dispose() {
       if (disposed) return;
       disposed = true;
-      audio.dispose();
+      audio.dispose(); handGlow.dispose();
       rails.dispose(); ribbons.left.dispose(); ribbons.right.dispose(); fx.dispose(); eq.dispose(); hud.dispose();
       tunnel.dispose(); win.dispose(); eqGroup.removeFromParent();
       clapMesh.removeFromParent(); clapGeo.dispose(); clapMat.dispose();
@@ -681,6 +723,8 @@ export default {
       drumPoint(id) { const ev = song.events.find(e => e.id === id); return ev ? drumPos(ev, new Vector3()) : null; },
       clapPoint() { return clapPos(new Vector3()); },
       tilePoint(id) { const ev = song.events.find(e => e.id === id); return ev ? tilePos(ev, new Vector3()) : null; },
+      get handsGlow() { return handGlow.active; },
+      get musicOn() { return audio.ready(); },
       get floorK() { return floorK; },
       get track() { return audio.track?.name ?? null; },
       endSong() { songStart = Math.min(songStart, beatNow - 1); song.end = beatNow - 1; },

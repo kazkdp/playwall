@@ -1,9 +1,15 @@
-// Beat Flow's music engine: three original synth tracks made live with Web
-// Audio (no audio files, no network), one per round in turn:
-//   Neon Bounce (112 BPM, C-G-Am-F, EDM-pop: sidechained supersaw stabs),
-//   Sunny Funk (104 BPM, Dm-G-C-Am: funky bass, clav plucks, swingy drums),
-//   Pixel Rush (124 BPM, Am-F-C-G, chiptune: square arps, octave bass, noise hats).
-// Each has its own drums, bassline, chord part and a 4-bar hook melody.
+// Beat Flow's music engine. The songs (round 3, Kas 2026-12-09: "royalty-free
+// music is the way to go") are produced tracks played from files, one per
+// round in turn, all CC0 (public domain, no credit needed) from "Free Rhythm
+// Game Music Pack 1" by Tricks & Traps on OpenGameArt (see music/README.md):
+//   Flying Temple (128 BPM, A minor), Ascend (130, C major), Lost Utopia (127, E).
+// Each file was cut to start exactly on a downbeat (beat 0 = 0 s) and
+// loudness-normalised; the tempo and beat grid were measured from the audio.
+// While a file plays, the game's beat clock is locked to it. The original
+// synth tracks below stay as the fallback (file missing or not decoded yet
+// never blocks a round for long) and play the idle groove after a song.
+// Synth tracks: Neon Bounce (112 BPM), Sunny Funk (104), Pixel Rush (124),
+// each with its own drums, bassline, chord part and a 4-bar hook melody.
 // A lookahead scheduler queues every 16th note ~0.25 s ahead on the audio
 // clock (pump(), called each frame) and the game's beat clock is pulled onto
 // the audio clock (clock()), so what you see lands on what you hear.
@@ -40,7 +46,7 @@ function melody(str) {
 const pat = s => [...s].map(c => (c === 'x' ? 1 : c === 'o' ? 0.55 : 0));
 const _ = null;
 
-export const TRACKS = [
+const SYNTH = [
   {
     name: 'Neon Bounce', bpm: 112, bass: 'saw', chordsound: 'supersaw', lead: 'saw',
     chords: [{ root: 36, tones: [60, 64, 67] }, { root: 43, tones: [59, 62, 67] }, { root: 45, tones: [57, 60, 64] }, { root: 41, tones: [57, 60, 65] }],
@@ -66,6 +72,23 @@ export const TRACKS = [
     melody: melody('A5 C6 E6 C6 A5 . E5 . | F5 A5 C6 A5 F5 . C6 . | G5 C6 E6 C6 G5 . E6 . | G5 B5 D6 B5 G5 . D6 B5'),
   },
 ];
+export const FALLBACK = SYNTH[0];
+// File tracks: tempo, the key's tonic chord (for the effects' bells and the
+// ride sparkle, which play in key over the music) and a pentatonic sparkle
+// line heard from a riding hand.
+const fileTrack = (name, file, bpm, root, tones, line) => ({
+  ...FALLBACK, name, file, bpm, lead: 'bell',
+  chords: [0, 1, 2, 3].map(() => ({ root, tones })),
+  melody: melody(line),
+});
+export const TRACKS = [
+  fileTrack('Flying Temple', new URL('./music/flying-temple.mp3', import.meta.url).href, 128, 45, [57, 60, 64],
+    'A5 . C6 . E6 . C6 . | G5 . C6 . E6 . G6 . | A5 . C6 . E6 . A6 . | G6 . E6 . D6 . C6 .'),
+  fileTrack('Ascend', new URL('./music/ascend.mp3', import.meta.url).href, 130, 36, [60, 64, 67],
+    'C6 . E6 . G6 . E6 . | D6 . G6 . A6 . G6 . | E6 . G6 . C7 . G6 . | A6 . G6 . E6 . D6 .'),
+  fileTrack('Lost Utopia', new URL('./music/lost-utopia.mp3', import.meta.url).href, 127, 40, [64, 67, 71],
+    'E6 . G6 . B6 . G6 . | D6 . G6 . B6 . D7 . | E6 . B6 . G6 . E6 . | D6 . E6 . G6 . B6 .'),
+];
 export const chordAt = (track, musicT) => track.chords[((Math.floor(musicT / BAR) % 4) + 4) % 4];
 
 // section mixes: drum, bass, chord and pad levels, kick every beat or half, filter
@@ -88,7 +111,7 @@ export function createBeatAudio({ parent = null, listener = null } = {}) {
   const ctx = L?.context ?? shared?.ctx ?? null;
   const nop = () => {};
   if (!ctx) {
-    return { clock: t => t, pump: nop, restart: nop, setTrack: nop, setSection: nop, setFlow: nop, ride: nop, taiko: nop, clapDrop: nop, duckDrop: nop, curtain: nop, boing: nop, flowUp: nop, finale: nop, riser: nop, drop: nop, thump: nop, stomp: nop, launch: nop, running: () => false, track: TRACKS[0], dispose: nop };
+    return { clock: t => t, pump: nop, restart: nop, lock: nop, ready: () => true, setTrack: nop, setSection: nop, setFlow: nop, ride: nop, taiko: nop, clapDrop: nop, duckDrop: nop, curtain: nop, boing: nop, flowUp: nop, finale: nop, riser: nop, drop: nop, thump: nop, stomp: nop, launch: nop, running: () => false, track: TRACKS[0], dispose: nop };
   }
   let noise = shared?.ctx === ctx ? shared.noise : null;
   if (!noise) {
@@ -106,6 +129,14 @@ export function createBeatAudio({ parent = null, listener = null } = {}) {
   const music = keep(ctx.createGain()); music.gain.value = 0.8; music.connect(lp);
   const pump = keep(ctx.createGain()); pump.gain.value = 1; pump.connect(music);      // chords + pad, ducked by the kick
   const flat = keep(ctx.createGain()); flat.gain.value = 0.9; flat.connect(comp);
+  // the song file: under the compressor's threshold most of the time (it is mastered already)
+  const fileGain = keep(ctx.createGain()); fileGain.gain.value = 0.42; fileGain.connect(lp);
+  const buffers = new Map(), loading = new Map();
+  function load(url) {
+    if (!url || buffers.has(url) || loading.has(url)) return;
+    loading.set(url, fetch(url).then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(r.status))))
+      .then(b => ctx.decodeAudioData(b)).then(buf => { buffers.set(url, buf); }).catch(() => { buffers.set(url, null); }));
+  }
 
   // 3D emitters (one-shots), and one per hand for the lead stems
   const spatial = !!(L && parent);
@@ -195,36 +226,61 @@ export function createBeatAudio({ parent = null, listener = null } = {}) {
   const crash = (t, k, dest = music) => hiss(dest, t, { type: 'highpass', f: 4200, f2: 2600, d: 1.7, peak: 0.24 * k, q: 0.5 });
   function leadNote(dest, t, m, kind, len) {
     const d = Math.min(0.45, len);
-    if (kind === 'square' || kind === 'chip') { osc(dest, t, { type: 'square', f: mtof(m), a: 0.004, d, peak: 0.1 }); if (kind === 'chip') osc(dest, t, { type: 'square', f: mtof(m + 12), a: 0.002, d: 0.05, peak: 0.04 }); }
+    if (kind === 'bell') { osc(dest, t, { f: mtof(m), a: 0.003, d: 0.35, peak: 0.12 }); osc(dest, t, { type: 'triangle', f: mtof(m + 12), a: 0.002, d: 0.12, peak: 0.04 }); }
+    else if (kind === 'square' || kind === 'chip') { osc(dest, t, { type: 'square', f: mtof(m), a: 0.004, d, peak: 0.1 }); if (kind === 'chip') osc(dest, t, { type: 'square', f: mtof(m + 12), a: 0.002, d: 0.05, peak: 0.04 }); }
     else { osc(dest, t, { type: 'sawtooth', f: mtof(m), a: 0.01, d, peak: 0.12, detune: -8 }); osc(dest, t, { type: 'sawtooth', f: mtof(m), a: 0.01, d, peak: 0.08, detune: 9 }); }
   }
 
   // ---- clock & scheduler ----
-  let zero = null, nextStep = 0, mix = MIX.idle, flow = 0, musicNow = 0, T = TRACKS[0];
+  let zero = null, nextStep = 0, mix = MIX.idle, mixName = 'idle', flow = 0, musicNow = 0, T = TRACKS[0];
+  let src = null, fileOn = false, fileEnded = false, waitT = 0;
   const latency = () => (ctx.outputLatency || ctx.baseLatency || 0);
   function running() { return ctx.state === 'running'; }
+  function stopFile() {
+    if (src) { try { src.onended = null; src.stop(); } catch { /* not started */ } try { src.disconnect(); } catch { /* gone */ } src = null; }
+    fileOn = false;
+  }
   // The game's beat clock, nudged onto the audio clock while audio runs (a
   // stalled or suspended context leaves the game's own clock in charge).
+  // With a song file it holds at 0 until the file is decoded and started
+  // (at most ~4 s, then the synth fallback plays instead), then follows it.
   function clock(musicT) {
     if (!running()) { if (ctx.state === 'suspended') ctx.resume().catch(() => {}); zero = null; return musicT; }
+    if (T.file && !fileOn && !fileEnded) {
+      const buf = buffers.get(T.file);
+      if (buf === undefined && waitT < 4) { waitT += 1 / 60; return 0; }
+      if (buf) {
+        const t0 = ctx.currentTime + 0.08;
+        src = ctx.createBufferSource(); src.buffer = buf; src.connect(fileGain); src.start(t0);
+        const me = src; src.onended = () => { if (src === me) { fileOn = false; fileEnded = true; src = null; } try { me.disconnect(); } catch { /* gone */ } };
+        fileOn = true; zero = t0; nextStep = 0;
+        return musicT > 0 ? 0 : musicT;
+      }
+      fileEnded = true;   // failed to load: the synth fallback takes over from here
+    }
     const now = ctx.currentTime - latency();
     if (zero === null) zero = now - musicT;
     const err = now - zero - musicT;
-    if (Math.abs(err) > 0.25) { zero = now - musicT; return musicT; }
+    if (Math.abs(err) > 0.25) { if (fileOn) return now - zero; zero = now - musicT; return musicT; }
     return musicT + err * 0.08;
   }
   function playStep(step, t) {
-    const s = step % 16, bar = Math.floor(step / 16), ch = T.chords[bar % 4], m = mix;
+    const s = step % 16, bar = Math.floor(step / 16), m = mix;
+    const P = T.file ? (fileOn ? null : FALLBACK) : T;    // who plays the band
+    let ch = T.chords[bar % 4];
+    if (P) {
+    const T = P; ch = P.chords[bar % 4];
     if (T.kick[s] && (!m.half || s % 8 === 0)) kick(t, m.kick * T.kick[s]);
     if (T.snare[s]) snare(t, m.snare * T.snare[s]);
-    if (T.hat[s]) hat(t, m.hat * T.hat[s], T === TRACKS[0] && s % 4 === 2);
+    if (T.hat[s]) hat(t, m.hat * T.hat[s], T === SYNTH[0] && s % 4 === 2);
     if (flow >= 2 && T.shaker[s]) shake(t, T.shaker[s]);
     const bn = T.bassline[s];
     if (bn !== null) bassNote(t, ch.root + bn, m.bass * (s % 4 === 0 ? 1 : 0.82), T.bass);
     if (flow >= 4 && s % 8 === 4) bassNote(t, ch.root + 24, m.bass * 0.3, T.bass);
     if (m.chord > 0 && T.stab[s]) chordHit(t, ch, m.chord, T.chordsound, s);
     if (s === 0 && m.pad > 0 && (flow >= 1 || m.pad > 0.9)) padChord(t, ch, m.pad * (flow >= 1 ? 1 : 0.7));
-    if (flow >= 3 && (s === 6 || s === 14)) bell(t, ch.tones[(bar + s) % 3] + 12, 1);
+    }
+    if (flow >= 3 && (s === 6 || s === 14)) bell(t, ch.tones[(bar + s) % 3] + 12, P ? 1 : 0.6);
     // lead stems: the hook melody, audible only while a hand rides (or just let go)
     const i = (bar % 4) * 16 + s, mel = T.melody[i];
     if (mel !== null) {
@@ -246,21 +302,29 @@ export function createBeatAudio({ parent = null, listener = null } = {}) {
     }
   }
   const nowT = () => ctx.currentTime + 0.005;
+  // the sweep filter: a Floor Drop takes a song file down to its kick and bass
+  const lpFor = () => (fileOn && mixName === 'floor' ? 380 : mix.lp);
   const curChord = () => chordAt(T, musicNow);
 
   return {
     clock, pump: pumpSteps, running,
     get track() { return T; },
-    setTrack(i) { T = TRACKS[((i % TRACKS.length) + TRACKS.length) % TRACKS.length]; },
-    // the game's clock went back to 0 (a new track): start the steps again
-    restart() { nextStep = 0; zero = null; },
+    setTrack(i) {
+      T = TRACKS[((i % TRACKS.length) + TRACKS.length) % TRACKS.length];
+      load(T.file); load(TRACKS[(TRACKS.indexOf(T) + 1) % TRACKS.length].file);   // this song and the next
+    },
+    // the game's clock went back to 0 (a new track): start the steps (and the file) again
+    restart() { stopFile(); nextStep = 0; zero = null; fileEnded = false; waitT = 0; },
+    // is the song file playing (or not needed)?
+    ready() { return !T.file || fileOn || fileEnded; },
     setSection(name) {
-      mix = MIX[name] ?? MIX.idle;
-      const t = ctx.currentTime; lp.frequency.cancelScheduledValues(t); lp.frequency.setTargetAtTime(mix.lp, t, 0.3);
+      mix = MIX[name] ?? MIX.idle; mixName = name;
+      const t = ctx.currentTime; lp.frequency.cancelScheduledValues(t); lp.frequency.setTargetAtTime(lpFor(), t, 0.3);
     },
     setFlow(level) { flow = level; },
     // the bar before a drop: noise riser, snare roll, the filter closes
-    riser(beats = 4) {
+    riser(beats = 4, next = 'drop') {
+      if (fileOn && next !== 'floor') return;   // a produced song builds its own drops
       const t = nowT(), dur = beats * BEAT;
       hiss(flat, t, { f: 400, f2: 7000, q: 2, a: dur * 0.9, d: 0.1, peak: 0.16 });
       for (let i = 0; i < beats * 4; i++) hiss(music, t + i * BEAT / 4, { f: 1900, q: 0.7, d: 0.06, peak: 0.03 + 0.12 * i / (beats * 4) });
@@ -269,8 +333,9 @@ export function createBeatAudio({ parent = null, listener = null } = {}) {
     // the drop lands: crash, sub boom, filter back open
     drop() {
       const t = nowT();
+      if (fileOn) { lp.frequency.cancelScheduledValues(t); lp.frequency.setTargetAtTime(lpFor(), t, 0.05); return; }
       crash(t, 1.3, flat); osc(flat, t, { f: 90, f2: 35, glide: 0.6, a: 0.005, d: 0.8, peak: 0.8 });
-      lp.frequency.cancelScheduledValues(t); lp.frequency.setValueAtTime(mix.lp, t);
+      lp.frequency.cancelScheduledValues(t); lp.frequency.setValueAtTime(lpFor(), t);
     },
     // a hand riding a rail (on) at p: opens its lead stem, heard from the hand
     ride(side, on, p, amount = 1) {
@@ -283,11 +348,13 @@ export function createBeatAudio({ parent = null, listener = null } = {}) {
       }
       if (ld.e && p) ld.e.anchor.position.set(p.x, p.y, p.z);
     },
-    taiko(p, perfect) {
-      const t = nowT(), d = at(p), ch = curChord();
-      osc(d, t, { f: 130, f2: 52, glide: 0.16, a: 0.002, d: 0.42, peak: 1.0 });
-      osc(d, t, { type: 'triangle', f: 210, f2: 120, glide: 0.08, a: 0.002, d: 0.12, peak: 0.35 });
-      hiss(d, t, { type: 'lowpass', f: 900, d: 0.07, peak: 0.6 });
+    // k: how hard the slap was (0.5 soft .. 1.5 hard): louder, deeper, a crack on top
+    taiko(p, perfect, k = 1) {
+      const t = nowT(), d = at(p), ch = curChord(), v = 0.65 + 0.35 * Math.min(1.5, k);
+      osc(d, t, { f: 140 - 15 * k, f2: 48, glide: 0.16 + 0.05 * k, a: 0.002, d: 0.42, peak: 1.0 * v });
+      osc(d, t, { type: 'triangle', f: 210, f2: 120, glide: 0.08, a: 0.002, d: 0.12, peak: 0.35 * v });
+      hiss(d, t, { type: 'lowpass', f: 900, d: 0.07, peak: 0.6 * v });
+      if (k > 1.05) hiss(d, t, { type: 'highpass', f: 2500, d: 0.05, peak: 0.25 * (k - 1) });
       bell(t, ch.tones[Math.floor(Math.random() * 3)] + 12, perfect ? 2.2 : 1.6, d);
     },
     clapDrop(p) {
@@ -357,6 +424,7 @@ export function createBeatAudio({ parent = null, listener = null } = {}) {
       for (const m of ch.tones) osc(flat, t + 0.66, { type: 'sawtooth', f: mtof(m), a: 0.1, d: 1.6, peak: 0.07, lp: 600, lp2: 3000 });
     },
     dispose() {
+      stopFile();
       for (const x of live) { try { x.onended = null; x.stop(); } catch { /* not started */ } try { x.disconnect(); } catch { /* gone */ } }
       live.clear();
       for (const x of nodes) { try { x.disconnect(); } catch { /* gone */ } }

@@ -13,7 +13,7 @@ import { BufferGeometry, BufferAttribute, DynamicDrawUsage, MeshBasicMaterial, M
 
 export const SLOTS = 8, SAMPLES = 40;
 const SIDES = 6, PER = SIDES + 3;         // tube ring + halo (edge, centre, edge)
-const CORE_R = 0.011, HALO_W = 0.05;
+const CORE_R = 0.011, HALO_W = 0.04;
 
 export function createRails(parent, clip = m => m) {
   const V = SLOTS * SAMPLES * PER;
@@ -30,13 +30,14 @@ export function createRails(parent, clip = m => m) {
   const mat = clip(new MeshBasicMaterial({ vertexColors: true, transparent: true, ...GLOW, depthWrite: false, side: DoubleSide, toneMapped: false }));
   const mesh = new Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = 6; parent.add(mesh);
   const used = new Uint8Array(SLOTS), was = new Uint8Array(SLOTS);
+  let kick = 0;
   const c = new Color(), T = new Vector3(), D = new Vector3(), N1 = new Vector3(), N2 = new Vector3();
   const cosK = new Float32Array(SIDES), sinK = new Float32Array(SIDES);
   for (let k = 0; k < SIDES; k++) { cosK[k] = Math.cos(k / SIDES * Math.PI * 2); sinK[k] = Math.sin(k / SIDES * Math.PI * 2); }
 
   return {
     mesh,
-    begin() { was.set(used); used.fill(0); },
+    begin(k = 0) { was.set(used); used.fill(0); kick = k; },
     // pts: Float32Array of n points (x,y,z), front (nearest the player) first;
     // hex: colour; glow: 0..1 extra (ridden); fade: 0..1 overall; eye: Vector3;
     // beats: Float32Array, each point's song beat (for the beat bands); far: launch depth
@@ -57,7 +58,7 @@ export function createRails(parent, clip = m => m) {
         const r = CORE_R * (1 + glow * 0.5) * (i >= n ? 0 : 1);
         const fb = beats ? beats[j] - Math.floor(beats[j]) : 0.5, band = beats ? Math.max(0, Math.cos(fb * 6.2832)) ** 16 : 0;
         const depthK = Math.min(1, Math.max(0.12, (pz - far) / 3)) * Math.min(1, Math.max(0, (eye.z - pz - 0.1) / 0.22));   // fades out just before the face
-        const br = ((1.0 - 0.35 * along) * (1 + band * 1.3)) * fade * depthK * (1 + glow * 0.6);
+        const br = ((1.0 - 0.35 * along) * (1 + band * 1.3)) * fade * depthK * (1 + glow * 0.6) * (1 + 0.3 * kick);   // pulses on every kick
         let o = (base + i * PER) * 3;
         for (let k = 0; k < SIDES; k++, o += 3) {
           pos[o] = px + (N1.x * cosK[k] + N2.x * sinK[k]) * r;
@@ -66,7 +67,7 @@ export function createRails(parent, clip = m => m) {
           const hot = 0.35 * glow * fade;
           col[o] = c.r * br * 0.9 + hot; col[o + 1] = c.g * br * 0.9 + hot; col[o + 2] = c.b * br * 0.9 + hot;
         }
-        const hw = HALO_W * (1 + glow * 0.8) * (i >= n ? 0 : 1), hb = br * (0.3 + glow * 0.25);
+        const hw = HALO_W * (1 + glow * 0.8) * (i >= n ? 0 : 1), hb = br * (0.18 + glow * 0.2);
         pos[o] = px + N1.x * hw; pos[o + 1] = py + N1.y * hw; pos[o + 2] = pz + N1.z * hw;
         col[o] = col[o + 1] = col[o + 2] = 0;
         pos[o + 3] = px; pos[o + 4] = py; pos[o + 5] = pz;
