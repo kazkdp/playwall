@@ -4,7 +4,7 @@
 //   disjoint from PlayWall's 0x01 window mask and WINDOW_REF = 64) mounted on freeGroup so
 //   PlayWall's post-unfold clip release never leaks the world into MR passthrough.
 // - The arch (assets/natural_stone_arch.glb, main-thread GLTFLoader) is fitted so its flat top is exactly
-//   the 1.50 m x 0.70 m physics deck, flush with deckY, and its feet stand on the meadow GROUND_DROP below.
+//   the 1.50 m x 0.70 m physics deck, flush with deckY, and its feet stand on a grassy knoll that reaches down to the real room floor.
 //   No side piers or backstop: shots and debris tumble off every edge onto the meadow.
 import {
   AlwaysStencilFunc,
@@ -37,7 +37,7 @@ import {
 import { bakeEdgeAO, createChamferBoxGeometry } from './materials.js';
 import { createWorldDiorama } from './world-diorama.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { DECK, GROUND_DROP, fitArch, measureFlatTop } from './world-config.js';
+import { ARCH_HEIGHT, DECK, fitArch, frameWorld, measureFlatTop, repairFlatTop } from './world-config.js';
 import archUrl from './assets/natural_stone_arch.glb?url';
 
 // Block textures per art pack: assets/worlds/<pack>/tex_{wood,stone}{,_normal}.webp
@@ -146,11 +146,14 @@ export function createSoftShadowTexture() {
   return tex;
 }
 
-export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, lib, renderer = null, useStencil = true, useDepthWindow = false }) {
+export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, lib, framing = null, renderer = null, useStencil = true, useDepthWindow = false }) {
   const root = new Group();
   (freeGroup ?? wallGroup).add(root);
 
-  const deckY = -PH * 0.42;
+  // Heights come from the player and the room (world-config.js frameWorld): deck just under the sling,
+  // meadow on the real floor, a grassy knoll in between under the arch's feet.
+  const frame = framing ?? frameWorld({ PH });
+  const deckY = frame.deckY;
   const fortressZ = -1.65;
   const ownedGeos = [];
   const ownedMats = [];
@@ -241,6 +244,7 @@ export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, lib, rende
     PH,
     parent: root,
     deckY,
+    framing: frame,
     clipMat,
     renderer,
     useDepthWindow,
@@ -303,6 +307,12 @@ export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, lib, rende
       });
       if (disposed || !src) { for (const r of archGltfRes) r.dispose(); archGltfRes = []; return; }
       const geo = src.geometry;
+      // one flat-top triangle is wound downwards in the model (it rendered as a black hole): fix it
+      if (geo.index && geo.attributes.normal) {
+        repairFlatTop(geo.attributes.position.array, geo.attributes.normal.array, geo.index.array);
+        geo.index.needsUpdate = true;
+        geo.attributes.normal.needsUpdate = true;
+      }
       geo.computeBoundingBox();
       const top = measureFlatTop(geo.attributes.position.array, 0.01);
       archFit = fitArch(geo.boundingBox, top, deckY, fortressZ);
@@ -442,7 +452,10 @@ export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, lib, rende
     fortressZ,
     pierColliders,
     framingTriCount,
-    groundY: deckY - GROUND_DROP,
+    groundY: frame.meadowY,
+    meadowY: frame.meadowY,
+    moundH: frame.moundH,
+    framing: frame,
     get archFit() { return archFit; },
     get archLoaded() { return Boolean(archMesh); },
     worldDiorama,

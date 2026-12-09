@@ -21,8 +21,9 @@ import {
   AMMO_TYPES, MATERIAL_SPECS,
   computeSlingshotLaunch, computePseudoHapticPull, computeTriSplitVelocities,
   evaluateImpactDamage, computeBlastImpulse,
-  countRemainingCrystals, computeStageStars,
+  countRemainingCrystals, computeStageStars, clampRailHeight,
 } from './ballistics.js';
+import { frameWorld } from './world-config.js';
 import { TOTAL_LEVELS, LEVELS, getLevel, getMood } from './levels.js';
 import {
   loadCampaignProgress, saveCampaignProgress, recordLevelClear,
@@ -147,8 +148,19 @@ export default {
     // ---- 3. Subsystems: Materials, Multi-World Diorama, Catapult Rig, VFX, 3D Spatial Audio ----
     const useDepthWindow = !hasIwsdkPhysics;
     const lib = createMaterialLibrary();
+    // Fix the world's heights for this player and room once: meadow on the real floor, deck just under
+    // where the sling rests for this head height, painted hill line low in the window (world-config.js).
+    let openHeadY = null;
+    let openHeadZ = null;
+    if (head && typeof head.getWorldPosition === 'function') {
+      head.getWorldPosition(_v0).applyMatrix4(toWall);
+      if (Number.isFinite(_v0.y)) { openHeadY = _v0.y; openHeadZ = _v0.z; }
+    }
+    const framing = frameWorld({
+      PH, slingY: clampRailHeight(openHeadY, PH), floorY: roomFloorY, eyeY: openHeadY, eyeZ: openHeadZ,
+    });
     const diorama = createFortressDiorama({
-      PW, PH, wallGroup: group, freeGroup: free, lib, renderer: world?.renderer ?? null, useStencil: hasStencil, useDepthWindow,
+      PW, PH, wallGroup: group, freeGroup: free, lib, framing, renderer: world?.renderer ?? null, useStencil: hasStencil, useDepthWindow,
     });
     const rig = createSlingshotRig({ PW, PH, freeGroup: free, lib });
     const vfx = createDestructionVfx(vfxContainer);
@@ -268,8 +280,12 @@ export default {
     const roomFloorEntity = makeStaticBox(5.5, 0.20, 4.2, 0, roomFloorY - 0.10, 2.0);
     // The meadow under the arch: things that fall off the deck land in the grass (flat where they land;
     // starts 40 cm behind the glass so nothing ever rests against the wall from behind).
-    const MEADOW_Y = diorama.groundY;
+    const MEADOW_Y = diorama.meadowY;
     makeStaticBox(40, 0.2, 40, 0, MEADOW_Y - 0.1, -20.4);
+    // the grassy knoll under the arch (its flat top, where the arch's feet stand)
+    if (diorama.moundH > 0.03) {
+      makeStaticBox(2.4, diorama.moundH, 1.1, 0, MEADOW_Y + diorama.moundH * 0.5, diorama.fortressZ);
+    }
 
     function clearFurnitureColliders() {
       for (const f of furnitureEntities) {
@@ -1909,7 +1925,7 @@ export default {
       updateGrounding(rawDt);
       diorama.update(rawDt, elapsed);
       rig.update(rawDt, elapsed);
-      vfx.update(rawDt, diorama.deckY, roomFloorY);
+      vfx.update(rawDt, diorama.deckY, roomFloorY, diorama.meadowY);
     }
 
     function dispose() {
