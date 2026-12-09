@@ -37,7 +37,7 @@ const POSES = {
   dive:    { p: [0.22, 1.1, 0.12], f: [0, 1, 0.2], n: [0, -0.2, 1] },       // arms stretched out ahead
   sit:     { p: [0.26, 0.2, 0.12], f: [0, -0.3, 1], n: [0, -1, 0] },        // resting on the knees
   wave:    { p: [0.32, 0.98, 0.08], f: [0, 1, 0], n: [0, 0, 1] },
-  slap:    { p: [0.36, 0.62, 0.05], f: [0, 1, 0], n: [0, 0, 1] },
+  slap:    { p: [0.36, 0.62, 0.05], f: [0.15, 1, 0.1], n: [0, 0.1, 1] },
 };
 const _f = new Vector3(), _n = new Vector3(), _x = new Vector3(), _m = new Matrix4();
 // orientation from finger and palm directions; s mirrors x for the -x hand
@@ -102,7 +102,7 @@ export function createCompanion({ light, parts, sandHeight, sandY }) {
   let gesture = null, gT = 0, gDur = 0;  // timed gesture
   let pose = 'rest';
   let holding = false;
-  let faceLock = false;
+  let faceLock = false, slapY = 0.62;
   const look = new Vector3(0, 1.4, 1.4); // world-ish (wall-local) point to look at
   const tmpV = new Vector3(), tmpQ = new Quaternion();
   const out = new Vector3();
@@ -123,6 +123,8 @@ export function createCompanion({ light, parts, sandHeight, sandY }) {
     set holding(v) { holding = v; },
     get holding() { return holding; },
     set faceLock(v) { faceLock = v; },
+    // height of the slapping palm above the sand (m, world): matched to the incoming ball
+    set slapAt(h) { slapY = Math.max(0.3, Math.min(1.15, h / SCALE)); },
     teleport(x, z) { pos.set(x, 0, z); target.set(x, 0, z); vel.set(0, 0, 0); arrived = true; place(); },
     runTo(x, z, speed = RUN_MAX) { target.set(x, 0, z); runSpeed = speed; arrived = false; },
     stop() { target.copy(pos); },
@@ -258,8 +260,9 @@ export function createCompanion({ light, parts, sandHeight, sandY }) {
               break;
             case 'slap':
               if (h === rightHand) {
-                if (ph < 0.45) { const k = ph / 0.45; use(POSES.slap, 0.62, MathUtils.lerp(0.05, -0.22, k), -0.36); }
-                else { const k = Math.min(1, (ph - 0.45) / 0.2); use(POSES.slap, 0.62, MathUtils.lerp(-0.22, 0.42, k), MathUtils.lerp(-0.36, -0.12, k)); }
+                // (round 6: the palm swings at the ball's own height, flat and forward)
+                if (ph < 0.45) { const k = ph / 0.45; use(POSES.slap, slapY, MathUtils.lerp(0.05, -0.18, k), -0.34); }
+                else { const k = Math.min(1, (ph - 0.45) / 0.2); use(POSES.slap, slapY, MathUtils.lerp(-0.18, 0.36, k), MathUtils.lerp(-0.34, -0.16, k)); }
               }
               break;
             case 'clap': {

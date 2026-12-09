@@ -41,7 +41,7 @@ import { createHandCutout } from './hand-cutout.js';
 import {
   G, BALL_R, LOB_T, PALM_R, BAT_SPEED, ZONE,
   windowFor, openingFor, assistPass, lobThroughWindow, returnTarget, chooseReturn, canCradle, segDist,
-  slowFactor, isThrow, isToss, rallyStep, zoneHalfWidth,
+  slowFactor, isToss, releaseKind, rallyStep, zoneHalfWidth, THROW_SPEED,
 } from './logic.js';
 import { SCALE } from './companion.js';
 
@@ -136,7 +136,11 @@ export default {
       if (rock) {
         const m = litMaterial(light, rock.map, 0xf2e2cc);
         cove.materials.push(m);
-        const spots = [[-2.7, -4.55, 1.5, 0.3], [2.5, -4.65, 1.3, 2.1], [3.4, -4.1, 1.8, 4.0], [-3.6, -3.9, 1.6, 1.2], [1.25, -5.0, 0.9, 5.2]];
+        // round 6 (Kas: rocks stood inside the hut): rocks frame the beach at the sides, just
+        // outside the companion's zone, plus one at the far right on the waterline
+        const side = z => zoneHalfWidth(z, PW) + 0.55;
+        const spots = [[side(-1.4) + 0.2, -1.4, 1.5, 0.3], [side(-2.9) + 0.4, -2.9, 1.9, 2.1], [-side(-1.6) - 0.3, -1.6, 1.4, 4.0],
+          [3.3, -4.6, 1.3, 1.2], [-side(-3.0) - 0.9, -3.0, 1.0, 5.2]].filter(([x, z]) => Math.hypot(x - HUT.x, z - HUT.z) > 1.6);
         const inst = new InstancedMesh(rock.geometry, m, spots.length);
         const o = new Object3D();
         spots.forEach(([x, z, s, r], i) => {
@@ -537,8 +541,9 @@ export default {
         plan.prepped = true;
         if (plan.kind === 'scoop') { comp.pose('low'); audio.skid(at(tmp.set(comp.x, sandY, comp.z))); cove.puff(comp.x, comp.z, 7, 0.8, 0, 0.5); }
         else if (plan.kind === 'jump') comp.pose('high');
-        else if (plan.kind === 'slap') comp.play('slap', 0.5);
       }
+      // the slap swings late, so the palm meets the ball at the end of the swing
+      if (plan.kind === 'slap' && !plan.slapped && left < 0.3) { plan.slapped = true; comp.slapAt = plan.y - sandY; comp.play('slap', 0.42); }
       if (plan.kind === 'kick' && !plan.kicked && left < 0.33) { plan.kicked = true; comp.play('kick', 0.6); }
       // jumps: hop so the hands (overhead set) or the head (header) meet the ball, at 0.7 size
       if ((plan.kind === 'jump' || plan.kind === 'header') && !plan.jumped && left < 0.3) {
@@ -585,6 +590,19 @@ export default {
     // 'palm-left'/'palm-right' (round 3: a bare hand scooped a ball up off the floor; it rides on
     // that palm until the hand moves off fast, or the other hand joins it).
     let lastThrowT = -1;
+    // A release is judged on the motion's peak, over a short window after the hands pass the
+    // throw speed, so a lift that starts a little forward is still a toss (round 6).
+    const relPeak = new Vector3();
+    let relT = -1;
+    function watchRelease(v, dt) {
+      const sp = v.length();
+      if (relT < 0) { if (sp < THROW_SPEED) return null; relT = 0; relPeak.copy(v); return null; }
+      relT += dt;
+      if (sp > relPeak.length()) relPeak.copy(v);
+      if (relT < 0.08) return null;
+      relT = -1;
+      return releaseKind(relPeak);
+    }
     function playerHands(dt) {
       const [L, R] = balls.palms;
       if (ball.state === 'held') {
@@ -599,8 +617,7 @@ export default {
             ball.sepT = gap > 0.62 ? ball.sepT + dt : 0;
             if (ball.sepT > 0.065) return drop();
             ball.p.lerp(mid, Math.min(1, dt * 22));
-            if (holdT > 0.18 && isToss(midV)) return toss(midV);
-            if (holdT > 0.18 && isThrow(midV)) return throwBall(midV);
+            if (holdT > 0.18) { const k = watchRelease(midV, dt); if (k === 'toss') return toss(relPeak); if (k === 'throw') return throwBall(relPeak); }
           }
         } else if (ball.heldBy.startsWith('palm')) {
           const h = ball.heldBy === 'palm-left' ? L : R, o = h === L ? R : L;
@@ -610,10 +627,7 @@ export default {
           midV.copy(h.v);
           // the other hand joins: a proper two-hand hold
           if (o.ok && o.p.distanceTo(ball.p) < BALL_R + 0.1) { ball.heldBy = 'both'; ball.sepT = 0; return; }
-          if (holdT > 0.25 && h.speed > 1.1) {
-            if (isToss(h.v)) return toss(h.v);
-            if (h.v.z < -0.4 || h.speed > 1.8) return throwBall(h.v);
-          }
+          if (holdT > 0.25) { const k = watchRelease(h.v, dt); if (k === 'toss') return toss(relPeak); if (k === 'throw') return throwBall(relPeak); }
         } else {
           const h = ball.heldBy === 'left' ? L : R;
           if (!h.ok) return drop();
@@ -661,6 +675,7 @@ export default {
     }
     function playerCatch(by) {
       const fromFloor = ball.state === 'floor';
+      relT = -1;
       ball.state = 'held'; ball.heldBy = by; ball.sepT = 0; holdT = 0; waitStage = 0; ball.near = 0; ball.floorT = 0;
       ball.v.set(0, 0, 0); ball.spin = 0;
       balls.pulse(1);
@@ -671,7 +686,8 @@ export default {
     }
     // toss it straight up (round 3): a real, floaty arc above the hands to hit or catch again
     function toss(v) {
-      ball.v.set(v.x * 0.4, Math.min(3.3, Math.max(1.7, v.y * 1.15)), v.z * 0.4);
+      // straight up over the hands: drift is kept small so it comes back down to them
+      ball.v.set(Math.max(-0.25, Math.min(0.25, v.x * 0.3)), Math.min(3.3, Math.max(1.7, v.y * 1.15)), Math.max(-0.25, Math.min(0.25, v.z * 0.3)));
       ball.state = 'flight'; ball.by = 'toss'; ball.fast = false; ball.bounces = 0; ball.spin = 2;
       lastThrowT = time0 - 0.1;
       audio.thump(at(ball.p), 0.35);

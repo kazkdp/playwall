@@ -39,8 +39,20 @@ import sandNUrl from './assets/sand_normal.webp?url';
 
 export const WORLD_BIT = 0x80;
 export const SAND_DEPTH = 4.8;      // the 3D sand runs this far back
-const SAND_FADE = [4.35, 5.25];     // ... and fades out over this depth range (ragged)
-export const HUT = { x: -2.35, z: -4.1, rot: 0.55, scale: 0.85 };
+const HUT_X = -2.35;
+// Round 6 (Kas: "this place is high above and the sea is down below, like a cliff edge"): the
+// sea is a real 3D plane at sand level now, and the sand's back edge (the lip where it dips
+// under the water) wanders in and out along a noise line, held back around the hut.
+export const SEA_DROP = 0.04;       // sea surface below the sand's base height (m)
+const h1 = n => { const v = Math.sin(n) * 43758.5453; return v - Math.floor(v); };
+const vn = x => { const i = Math.floor(x); let f = x - i; f = f * f * (3 - 2 * f); return h1(i) + (h1(i + 1) - h1(i)) * f; };
+export const lipDepth = x => SAND_DEPTH - 0.35 + (vn(x * 0.35 + 2.0) - 0.5) * 0.8 + 0.5 * Math.exp(-(((x - HUT_X) / 1.5) ** 2));
+const LIP_GLSL = /* glsl */`
+  float lh1(float n) { return fract(sin(n) * 43758.5453); }
+  float lvn(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(lh1(i), lh1(i + 1.0), f); }
+  float lipDepth(float x) { float hx = (x - (${HUT_X.toFixed(3)})) / 1.5; return ${(SAND_DEPTH - 0.35).toFixed(3)} + (lvn(x * 0.35 + 2.0) - 0.5) * 0.8 + 0.5 * exp(-hx * hx); }
+`;
+export const HUT = { x: HUT_X, z: -4.1, rot: 0.55, scale: 0.85 };
 export const BULBS = 8;
 const MASK_ORDER = -60;
 
@@ -143,12 +155,13 @@ const WATER_VERT = /* glsl */`
   void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
 `;
 const WATER_FRAG = /* glsl */`
-  uniform sampler2D map; uniform float uT; uniform float uShore; uniform float uDusk;
+  uniform sampler2D map; uniform float uT; uniform float uShore; uniform float uDusk; uniform float uCut;
   varying vec2 vUv;
   float waterAt(vec4 c, float v) {
     return smoothstep(0.06, 0.2, c.b - c.r) * smoothstep(0.505, 0.485, v);
   }
   void main() {
+    if (vUv.y < uCut) discard;
     vec4 c0 = texture2D(map, vUv);
     float w = waterAt(c0, vUv.y);
     // depth into the sea: 0 at the horizon, 1 near the shore
@@ -267,13 +280,16 @@ export function createCove({ PW, PH, sandY, eye, opening, light, renderer = null
   const waterT = { value: 0 };
   const waterMat = (map, opts) => wmat(new ShaderMaterial({
     vertexShader: WATER_VERT, fragmentShader: WATER_FRAG, side: DoubleSide,
-    uniforms: { map: { value: map }, uT: waterT, uShore: { value: opts.shore }, uDusk: light.uDusk }, ...opts.mat,
+    uniforms: { map: { value: map }, uT: waterT, uShore: { value: opts.shore }, uDusk: light.uDusk, uCut: { value: opts.cut } }, ...opts.mat,
   }));
-  const skyMat = waterMat(tex(skyUrl), { shore: 0.6, mat: { depthWrite: true } });
+  const skyTex = tex(skyUrl);
+  const skyMat = waterMat(skyTex, { shore: 0.6, cut: -1, mat: { depthWrite: true } });
   const sky = new Mesh(keep(arcGeometry(E, ez + 24, 1.35, -0.75, 0.75, 32, 10)), skyMat);
   sky.renderOrder = -20;
   // L1 bay
-  const bayMat = waterMat(tex(bayUrl), { shore: 1, mat: { transparent: true, depthWrite: false } });
+  // the bay painting keeps only what stands above its horizon (the islands); its painted
+  // water and beach are replaced by the 3D sea and sand (round 6)
+  const bayMat = waterMat(tex(bayUrl), { shore: 1, cut: 0.497, mat: { transparent: true, depthWrite: false } });
   const bay = new Mesh(keep(arcGeometry(E, ez + 12.5, hHalf, -vHalf, vHalf)), bayMat);
   bay.renderOrder = 1;
   // L2 cliffs (7% wider than the bay's fit) and L3 canopy (fitted to the window's top corners)
@@ -290,19 +306,21 @@ export function createCove({ PW, PH, sandY, eye, opening, light, renderer = null
 
   // ---- 3D sand: x widens with depth, far edge rolls down over a soft lip ----
   {
-    const NX = 24, NZ = 20, pos = [], nor = [], uv = [], idx = [];
+    const NX = 40, NZ = 24, pos = [], nor = [], uv = [], idx = [];
     const rnd = seeded(7);
     const bumps = Array.from({ length: 6 }, () => [rnd() * 6 - 3, -rnd() * 4.2 - 0.4, 0.4 + rnd() * 0.8, (rnd() - 0.3) * 0.09]);
     const hAt = (x, z) => {
       let h = 0;
       for (const [bx, bz, r, a] of bumps) h += a * Math.exp(-((x - bx) ** 2 + (z - bz) ** 2) / (r * r));
       const d = -z;
-      if (d > SAND_DEPTH - 0.3) { const k = (d - SAND_DEPTH + 0.3) / 0.9; h -= 0.55 * k * k; }
+      const lip = lipDepth(x);
+      if (d > lip) { const k = (d - lip) / 0.9; h -= 0.55 * k * k; }
       return h * Math.min(1, d / 0.5);
     };
     for (let j = 0; j <= NZ; j++) {
-      const v = j / NZ, z = -(v * (SAND_DEPTH + 0.6));
-      const half = 1.8 + -z * 1.25;
+      const v = j / NZ, z = -(v * (SAND_DEPTH + 0.8));
+      // wide enough that its side edges never show, even looking in from the side
+      const half = 3.2 + -z * 1.7;
       for (let i = 0; i <= NX; i++) {
         const x = -half + 2 * half * (i / NX);
         const y = sandY + hAt(x, z);
@@ -322,23 +340,15 @@ export function createCove({ PW, PH, sandY, eye, opening, light, renderer = null
     g.setAttribute('normal', new Float32BufferAttribute(nor, 3));
     g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
-    // Round 4 (Kas: the sand's far edge was a hard horizontal line): the sand is transparent at
-    // the back, fading out along a ragged, noisy line into the painted shore behind it.
     const sandMat = wmat(new ShaderMaterial({
-      vertexShader: LIT_VERT.replace('varying vec3 vW;', 'varying vec3 vW; varying vec3 vL;').replace('vUv = uv;', 'vUv = uv; vL = position;'),
+      vertexShader: LIT_VERT,
       fragmentShader: /* glsl */`
         uniform sampler2D map; uniform sampler2D nmap;
         uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uAmb;
         uniform vec3 uBall; uniform vec3 uBallCol; uniform float uBallK;
         uniform vec3 uFar; uniform vec3 uX; uniform vec3 uZ; uniform float uWallZ;
-        uniform float uFade0; uniform float uFade1;
-        varying vec2 vUv; varying vec3 vN; varying vec3 vW; varying vec3 vL;
-        float h1(float n) { return fract(sin(n) * 43758.5453); }
-        float vn(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h1(i), h1(i + 1.0), f); }
+        varying vec2 vUv; varying vec3 vN; varying vec3 vW;
         void main() {
-          float rag = (vn(vL.x * 0.9 + 3.0) - 0.5) * 0.7 + (vn(vL.x * 3.1 + 7.0) - 0.5) * 0.25;
-          float fade = 1.0 - smoothstep(uFade0, uFade1, -vL.z + rag);
-          if (fade < 0.004) discard;
           vec3 alb = texture2D(map, vUv).rgb * vec3(1.06, 1.0, 0.9);
           vec3 n = texture2D(nmap, vUv).rgb * 2.0 - 1.0;
           vec3 Nf = normalize(vN);
@@ -349,20 +359,18 @@ export function createCove({ PW, PH, sandY, eye, opening, light, renderer = null
           vec3 col = alb * light;
           // distance haze toward the painted bay's sand
           float far = smoothstep(2.2, 5.2, length(vW - cameraPosition) - uWallZ);
-          gl_FragColor = vec4(mix(col, uFar, far * 0.55), fade);
+          gl_FragColor = vec4(mix(col, uFar, far * 0.4), 1.0);
           #include <colorspace_fragment>
         }
       `,
       uniforms: {
         ...light, map: { value: tex(sandUrl, true, true) }, nmap: { value: tex(sandNUrl, false, true) },
         uFar: { value: new Color(0.93, 0.83, 0.64) }, uX: { value: new Vector3(1, 0, 0) }, uZ: { value: new Vector3(0, 0, 1) },
-        uWallZ: { value: ez }, uFade0: { value: SAND_FADE[0] }, uFade1: { value: SAND_FADE[1] },
+        uWallZ: { value: ez },
       },
-      transparent: true,
     }));
     const sand = new Mesh(g, sandMat);
-    // drawn after the painted bay (1) so its faded back edge shows the painting, before the cliffs
-    sand.renderOrder = 1.5;
+    sand.renderOrder = -10;
     root.add(sand);
     root.userData.sandMat = sandMat;
     root.userData.sandHeight = hAt;
@@ -372,14 +380,14 @@ export function createCove({ PW, PH, sandY, eye, opening, light, renderer = null
   // Each wave has its own size, speed and ragged edge (value noise along x, re-seeded per
   // wave); every few waves a bigger set wave; the water leaves dark wet sand as it drains.
   // zSea: the waterline just behind the sand's crest; waves run forward from it
-  const SW = { zBack: -(SAND_DEPTH + 0.6), zFront: -3.2, zSea: -(SAND_DEPTH - 0.3) };
-  const swU = { uReach: { value: 0 }, uWet: { value: 0 }, uWetK: { value: 0 }, uSeed: { value: 0 }, uT: { value: 0 }, uBack: { value: SW.zSea }, uFlow: { value: 0 }, uFade0: { value: SAND_FADE[0] }, uFade1: { value: SAND_FADE[1] } };
+  const SW = { zBack: -(SAND_DEPTH + 0.8), zFront: -3.2, zSea: -(SAND_DEPTH - 0.1) };
+  const swU = { uReach: { value: 0 }, uWet: { value: 0 }, uWetK: { value: 0 }, uSeed: { value: 0 }, uT: { value: 0 }, uBack: { value: SW.zSea }, uFlow: { value: 0 } };
   {
     const hAt = root.userData.sandHeight;
-    const NX = 36, NZ = 14, pos = [], idx = [];
+    const NX = 48, NZ = 14, pos = [], idx = [];
     for (let j = 0; j <= NZ; j++) {
       const z = SW.zFront + (SW.zBack - SW.zFront) * (j / NZ);
-      const half = 1.8 + -z * 1.25;
+      const half = 3.2 + -z * 1.7;
       for (let i = 0; i <= NX; i++) { const x = -half + 2 * half * (i / NX); pos.push(x, sandY + hAt(x, z) + 0.008, z); }
     }
     for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
@@ -396,8 +404,9 @@ export function createCove({ PW, PH, sandY, eye, opening, light, renderer = null
       `,
       fragmentShader: /* glsl */`
         uniform float uReach; uniform float uWet; uniform float uWetK; uniform float uSeed; uniform float uT;
-        uniform float uBack; uniform float uFlow; uniform float uFade0; uniform float uFade1;
+        uniform float uBack; uniform float uFlow;
         varying vec3 vL; varying vec3 vW;
+        ${LIP_GLSL}
         float h1(float n) { return fract(sin(n) * 43758.5453); }
         float vnoise(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h1(i), h1(i + 1.0), f); }
         float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -407,8 +416,10 @@ export function createCove({ PW, PH, sandY, eye, opening, light, renderer = null
           float x = vL.x, z = vL.z;
           // ragged edge: two octaves of noise along the shore, fresh for every wave
           float rag = (vnoise(x * 1.3 + uSeed) - 0.5) * 0.55 + (vnoise(x * 4.1 + uSeed * 1.7) - 0.5) * 0.18;
-          float edge = uBack + uReach * (1.0 + rag);
-          float wet = uBack + uWet * (1.0 + rag * 0.8);
+          // waves run up from the real waterline (where the lip dips under the sea)
+          float back = -(lipDepth(x) + 0.24);
+          float edge = back + uReach * (1.0 + rag);
+          float wet = back + uWet * (1.0 + rag * 0.8);
           float d = edge - z;                       // > 0: under water (water comes from the back)
           // foam: a bright ragged line at the edge, broken lace behind it, drifting with the flow
           vec2 q = vec2(x * 3.2, z * 3.2 + uFlow);
@@ -424,8 +435,6 @@ export function createCove({ PW, PH, sandY, eye, opening, light, renderer = null
           vec3 col = mix(vec3(0.36, 0.27, 0.17), wc, smoothstep(0.0, 0.05, d));
           float a = max(wk * 0.32, water);
           col = mix(col, vec3(1.0, 0.99, 0.95), foam); a = max(a, foam * 0.92);
-          float rag0 = (vnoise(x * 0.9 + 3.0) - 0.5) * 0.7 + (vnoise(x * 3.1 + 7.0) - 0.5) * 0.25;
-          a *= 1.0 - smoothstep(uFade0, uFade1 + 0.1, -z + rag0);
           if (a < 0.004) discard;
           gl_FragColor = vec4(col, a);
           #include <colorspace_fragment>
@@ -469,6 +478,64 @@ export function createCove({ PW, PH, sandY, eye, opening, light, renderer = null
     swU.uReach.value = swReach; swU.uWet.value = swWet; swU.uWetK.value = swWetK;
     // foam drifts in with the surge, out with the backwash
     swU.uFlow.value += dt * (wave.ph === 'surge' ? 0.9 : -0.35);
+  }
+
+  // ---- the sea: a real water plane at sand level out to the horizon (round 6) ----
+  // Shallow turquoise at the waterline, deeper blue further out, and far away it takes the
+  // painted sky's own sea colour in exactly that direction, so it meets the painted horizon
+  // without a seam. Slow, irregular two-octave ripples and sparse sun glints (no bands).
+  const seaU = {
+    skyMap: { value: skyTex }, uE: { value: new Vector3(E.x, E.y, E.z) }, uSky: { value: new Vector3(1.35, -0.75, 0.75) },
+    uT: waterT, uDusk: light.uDusk,
+  };
+  {
+    const y = sandY - SEA_DROP, z0 = -3.4, z1 = -160, X = 160;
+    const g = keep(new BufferGeometry());
+    g.setAttribute('position', new Float32BufferAttribute([-X, y, z0, X, y, z0, -X, y, z1, X, y, z1], 3));
+    g.setIndex([0, 1, 3, 0, 3, 2]);
+    const seaMat = wmat(new ShaderMaterial({
+      vertexShader: /* glsl */`
+        varying vec3 vL;
+        void main() { vL = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+      `,
+      fragmentShader: /* glsl */`
+        uniform sampler2D skyMap; uniform vec3 uE; uniform vec3 uSky; uniform float uT; uniform float uDusk;
+        varying vec3 vL;
+        ${LIP_GLSL}
+        float sh2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float sn2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(sh2(i), sh2(i + vec2(1, 0)), f.x), mix(sh2(i + vec2(0, 1)), sh2(i + vec2(1, 1)), f.x), f.y); }
+        void main() {
+          vec3 d = vL - uE;
+          float hd = length(d.xz);
+          // the painted sky's sea in this direction (the far colour)
+          float ph = atan(d.x, -d.z), th = atan(d.y, hd);
+          vec2 suv = vec2((ph + uSky.x) / (2.0 * uSky.x), (th - uSky.y) / (uSky.z - uSky.y));
+          vec3 far = texture2D(skyMap, clamp(suv, 0.001, 0.999)).rgb;
+          // near: shallow over sand at the waterline, deeper further out
+          float ds = max(0.0, -vL.z - lipDepth(vL.x) - 0.2);
+          vec3 col = mix(vec3(0.3, 0.78, 0.76), vec3(0.07, 0.42, 0.58), 1.0 - exp(-ds / 1.6));
+          vec2 q = vL.xz;
+          float n = sn2(q * 0.7 + vec2(uT * 0.05, uT * 0.11)) * 0.6 + sn2(q * 2.1 - vec2(uT * 0.17, uT * 0.07)) * 0.4;
+          col *= 0.92 + 0.16 * n;
+          float gl = pow(sn2(q * 6.0 + vec2(uT * 0.4, -uT * 0.3)) * sn2(q * 4.3 - uT * 0.25), 7.0);
+          col += vec3(1.0, 0.97, 0.88) * gl * 1.6 * (1.0 - smoothstep(4.0, 25.0, hd));
+          col = mix(col, far, smoothstep(5.0, 40.0, hd));
+          // sunset: warmer water, a soft gold path toward the low sun
+          col = mix(col, col * vec3(0.95, 0.72, 0.72), uDusk);
+          float sunPh = (0.62 * 2.0 - 1.0) * uSky.x;
+          float path = exp(-pow((ph - sunPh) * 7.0, 2.0)) * smoothstep(3.0, 30.0, hd);
+          col += vec3(1.0, 0.66, 0.32) * path * (0.25 + 0.5 * n) * uDusk * 0.6;
+          gl_FragColor = vec4(col, 1.0);
+          #include <colorspace_fragment>
+        }
+      `,
+      uniforms: seaU,
+    }));
+    const sea = new Mesh(g, seaMat);
+    sea.renderOrder = -12;
+    sea.frustumCulled = false;
+    root.add(sea);
   }
 
   // ---- hut lanterns: a catenary wire and 8 bulbs (unlit until the rally lights them) ----

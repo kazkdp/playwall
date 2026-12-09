@@ -581,3 +581,9 @@ Kas: kids wandering at the wall started games by accident with Quest's far point
 - Far props stay out of the aiming lane: `laneHalfWidth(z)` projects the fortress (|x| <= 0.85) from a viewer 1.5 m in front of the wall.
 - No side piers: shots and debris tumble off every edge. `pierColliders` is now empty (game.js still loops over it).
 - Sky env map: PMREMGenerator.fromScene on an unstencilled copy of the sky (same program), size 64, rebuilt on world swap; listeners swap the texture before the old target is disposed. Applied to the island + crystalMat (room and portal clones, in game.js). Brass not changed on purpose.
+
+## 2026-12-09 Beach Catch round 6
+- The magnet feel on a toss came from judging the release on one frame's hand velocity: a lift that ended with a forward flick read as a throw and was steered into the robot's hands. Release now uses the peak velocity over 80 ms, and upward wins.
+- Bounce catches removed: Kas: catching on the rebound "is not on". Short passes are lifted the minimum needed instead.
+- The "cliff" look: the painted sea sat far below the sand's back edge. A 3D sea plane at sand level now meets the sand along `lipDepth(x)` (JS and GLSL copies in environment.js must stay the same).
+- The portal mask is still a square rect inside the rounded hub outline; matching the rounded corners would be a core wall change.
