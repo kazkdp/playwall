@@ -1,23 +1,26 @@
-// Beach Catch (Kas, 2026-12-09): a joyful catch-and-pass toy. A weathered driftwood window in the
-// wall opens onto a deep sunlit cove, where a little beach companion runs across the sand to play
+// Beach Catch (Kas, 2026-12-09): a joyful catch-and-pass toy. The whole wall is an open window
+// onto a deep sunlit cove, where a little beach companion runs across the sand to play
 // catch with a big beach ball. No menus, no text, no score, no timer, no fail state: the
-// companion's opening wave and gentle lob teach it in two seconds.
+// companion's opening wave and gentle lob teach it in two seconds. Round 2 (Kas's Quest test):
+// a pass counter on a hanging sign (a ball on the room floor starts it again), every pass and
+// hit is helped into the companion's hands with a little lift (assistPass), no frame.
 //
 // Play:
-// - Catch with two open hands (cradle, no pinching), throw by pushing both hands forward. Crooked
-//   throws are bent gently into the window (aim funnel, logic.js). One fast palm bats the ball
+// - Catch with two open hands (cradle, no pinching), throw by pushing both hands forward. Every
+//   throw is bent gently into the companion's hands (assistPass, logic.js). One fast palm bats the ball
 //   back (PONK); a calm palm under a falling ball boops it up.
 // - The companion reads every incoming ball and picks one of four returns: two-hand chest catch
-//   and lob, low scoop, jumping overhead set, or a scramble one-hand slap for a fast bat. A shot
-//   it can't reach gets a comic dive, dizzy eyes, and a fresh ball from the hut.
+//   and lob, low scoop, jumping overhead set, or a scramble one-hand slap for a fast bat; a ball
+//   that strays (a drop through the window) gets a diving catch with dizzy eyes.
 // - Every 3 passes in a row: new stripes on the ball, one more lantern bulb on the hut, a
-//   celebration. A missed ball just bounces softly twice, pops into sparkles and a new one comes.
+//   celebration. A missed ball bounces softly on the floor (the count starts again), pops into
+//   sparkles and a new one comes.
 //
-// Files: environment.js (cove + frame), companion.js (+ visorShader.js), ballAndHands.js (ball,
+// Files: environment.js (the cove), sign.js (pass counter), companion.js (+ visorShader.js), ballAndHands.js (ball,
 // hands, sparks), audio.js, logic.js (pure maths, unit-tested), hand-cutout.js (real hands show
 // in front of the ball, Sand Carve's method).
 // Coordinates: wall-local metres (x right, y up, +z into the room). The cove lives in the game
-// group under its own stencil window; the frame, ball and sparks live in `free`, an SDK transform
+// group under its own stencil window; the ball and sparks live in `free`, an SDK transform
 // entity copying the wall's pose, so they are never clipped by the hub.
 // SDK use: hands and the eye come from the play system (SDK XROrigin spaces and hand joints);
 // GLBs load with three's GLTFLoader on the main thread. Custom on purpose: catch/throw/bat need
@@ -26,14 +29,15 @@
 import { Group, Vector3, Quaternion, Matrix4, InstancedMesh, Object3D, Mesh } from '@iwsdk/core';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { disposeTree } from '../kit.js';
-import { createCove, createFrame, createLight, litMaterial, HUT } from './environment.js';
+import { createCove, createLight, litMaterial, HUT } from './environment.js';
+import { createSign } from './sign.js';
 import { createCompanion } from './companion.js';
 import { createBallAndHands } from './ballAndHands.js';
 import { createBeachAudio } from './audio.js';
 import { createHandCutout } from './hand-cutout.js';
 import {
   G, BALL_R, LOB_T, PALM_R, BAT_SPEED, ZONE,
-  windowFor, lobThroughWindow, returnTarget, aimFunnel, chooseReturn, canCradle, segDist,
+  windowFor, openingFor, assistPass, lobThroughWindow, returnTarget, chooseReturn, canCradle, segDist,
   slowFactor, isThrow, rallyStep, zoneHalfWidth,
 } from './logic.js';
 
@@ -90,11 +94,8 @@ export default {
     }
     readEye();
 
-    // ---- the window frame (room) and the cove (behind the wall) ----
-    const frame = createFrame(PW, PH);
-    frame.scale.z = 0.01;
-    free.add(frame);
-    const opening = frame.userData.opening;
+    // ---- the cove behind the wall, seen through the whole wall (Kas 2026-12-09: no frame) ----
+    const opening = openingFor(PW, PH);
     const win = windowFor(PW, PH);
     // the sand is the room's floor carried on behind the wall, but always in view
     const sandY = Math.min(-PH / 2 - 0.02, Math.max(floorY, -PH / 2 - 1.3));
@@ -102,6 +103,10 @@ export default {
     const nominalEye = { x: eye.x, y: eye.y, z: eye.z };
     const cove = createCove({ PW, PH, sandY, eye: nominalEye, opening, light, renderer: world?.renderer });
     group.add(cove.root);
+    // the pass counter: a driftwood sign hanging just behind the glass, top left
+    const sign = createSign({ PW, PH, light });
+    cove.root.add(sign.root);
+    for (const m of sign.materials) cove.materials.push(m);
 
     // ---- the companion and props (GLBs load on the main thread) ----
     let comp = null, ready = false, loadT = 0;
@@ -262,8 +267,6 @@ export default {
       balls.sparks.ring(ball.p, 0xffe28a, 0.5, 0.5);
       audio.pop(at(ball.p));
       ball.state = 'gone';
-      rally.passes = 0;
-      audio.resetChime();
       plan = null;
       if (!script) freshBall();
     }
@@ -271,14 +274,7 @@ export default {
     // ---- the companion's catch ----
     function companionCatch(kind) {
       plan = null;
-      const step = rallyStep(rally);
-      const fromPlayer = ball.by !== 'companion';
-      if (fromPlayer) {
-        rally = { passes: step.passes, bulbs: step.bulbs, palette: step.palette };
-        if (step.milestone) { balls.nextPalette(); cove.setBulbs(rally.bulbs, step.party); }
-        audio.chime(step.milestone);
-      }
-      const celebrate = fromPlayer && step.milestone;
+      const celebrate = ball.by !== 'companion' && countPass();
       if (kind === 'slap') {
         comp.ballPoint(tmp);
         comp.handPoint(-1, tmp);
@@ -308,40 +304,61 @@ export default {
       holdAndLob(kind, celebrate);
     }
 
+    // a pass the child sent reached the companion: count it (true at every third)
+    function countPass() {
+      if (ball.by === 'companion') return false;
+      const step = rallyStep(rally);
+      rally = { passes: step.passes, bulbs: step.bulbs, palette: step.palette };
+      if (step.milestone) { balls.nextPalette(); cove.setBulbs(rally.bulbs, step.party); }
+      audio.chime(step.milestone);
+      sign.set(rally.passes);
+      return step.milestone;
+    }
+    // the ball touched the room floor: the count starts again (gently: no buzzer)
+    function resetCount() {
+      if (rally.passes === 0) return;
+      rally = { passes: 0, bulbs: 0, palette: rally.palette };
+      cove.setBulbs(0);
+      sign.set(0);
+      audio.resetChime();
+    }
+
     // plan the companion's answer to a ball now flying into the cove
-    function makePlan() {
+    // r: a ready plan {kind, t, x, y, z} (an assisted pass), or read the ball's own path
+    function makePlan(r = null) {
       if (!comp) return;
-      const r = chooseReturn(ball.p, ball.v, { x: comp.x, z: comp.z }, sandY, PW, ball.fast, G);
-      plan = { ...r, at: time0 + r.t, jumped: false, dove: false, prepped: false };
+      r ??= chooseReturn(ball.p, ball.v, { x: comp.x, z: comp.z }, sandY, PW, ball.fast, G);
+      plan = { ...r, at: time0 + r.t, jumped: false, dove: false, prepped: false, landed: false };
       script = null;
       comp.holding = false;
+      comp.pose('rest');
       // stand so the catch point meets the ball
       let sx = r.x, sz = r.z;
-      if (r.kind === 'chest') sz -= 0.23;
+      if (r.kind === 'chest') sz -= 0.2;
       else if (r.kind === 'scoop') sz -= 0.3;
       else if (r.kind === 'jump') sz -= 0.1;
-      else if (r.kind === 'slap') { sx += 0.25; sz -= 0.15; }
-      else if (r.kind === 'dive') { const lim = zoneHalfWidth(-2.7, PW); sx = Math.max(-lim, Math.min(lim, r.x)); sz = Math.max(ZONE.zFar, Math.min(ZONE.zNear, r.z)); }
-      const lim = zoneHalfWidth(sz, PW);
-      sx = Math.max(-lim, Math.min(lim, sx)); sz = Math.max(ZONE.zFar - 0.2, Math.min(ZONE.zNear + 0.1, sz));
-      comp.runTo(sx, sz, 3.1);
+      else if (r.kind === 'slap') { sx += 0.3; sz -= 0.1; }
+      else if (r.kind === 'dive') { sz -= 0.5; }
+      const lim = zoneHalfWidth(sz, PW) + 0.3;
+      sx = Math.max(-lim, Math.min(lim, sx)); sz = Math.max(ZONE.zFar - 0.3, Math.min(ZONE.zNear + 0.1, sz));
+      comp.runTo(sx, sz, 4.2);
       comp.visor.set(r.kind === 'slap' ? 'surprised' : 'focused', r.kind === 'slap' ? 0.5 : 0);
       if (r.kind === 'slap') audio.chirp('surprised', at(tmp.set(comp.x, sandY + 0.9, comp.z)));
     }
-    function stepPlan() {
+    // Every pass gets caught (Kas 2026-12-09): over its last 0.3 s the ball is drawn into the
+    // companion's hands, and a ball out of reach gets a diving catch.
+    function stepPlan(dt) {
       if (!plan || !comp) return;
       const left = plan.at - time0;
       comp.lookAt(ball.p);
-      if (plan.kind === 'dive') {
-        if (!plan.dove && left < 0.45) {
-          plan.dove = true;
-          comp.play('dive', 2);
-          comp.runTo(plan.x, plan.z, 3.4);
-          comp.visor.set('focused');
-        }
-        return;
+      if (plan.kind === 'dive' && !plan.dove && left < 0.5) {
+        plan.dove = true;
+        comp.play('dive', 2);
+        comp.runTo(plan.x, plan.z - 0.45, 4.5);
+        comp.visor.set('focused');
+        audio.skid(at(tmp.set(comp.x, sandY, comp.z)));
       }
-      if (!plan.prepped && left < 0.5) {
+      if (!plan.prepped && left < 0.5 && plan.kind !== 'dive') {
         plan.prepped = true;
         if (plan.kind === 'scoop') { comp.pose('low'); audio.skid(at(tmp.set(comp.x, sandY, comp.z))); cove.puff(comp.x, comp.z, 7, 0.8, 0, 0.5); }
         else if (plan.kind === 'jump') comp.pose('high');
@@ -352,13 +369,33 @@ export default {
         comp.jump(Math.sqrt(2 * 9.8 * Math.max(0.05, plan.y - sandY - 1.12)) + 0.3);
         cove.puff(comp.x, comp.z, 4, 0.5);
       }
-      // the catch: a short magnet so the ball meets the hands
-      if (left < 0.1) {
+      if (ball.state !== 'flight' && ball.state !== 'rest') return;
+      if (left < 0.3) {
         if (plan.kind === 'slap') comp.handPoint(-1, tmp); else comp.ballPoint(tmp);
-        const d = tmp.distanceTo(ball.p);
-        if (d < 0.55) { ball.p.lerp(tmp, 0.6); if (d < 0.12 || left < -0.05) companionCatch(plan.kind); }
-        else if (left < -0.25) { comp.pose('rest'); plan = null; } // missed after all: it will land and be fetched
+        const k = Math.min(1, Math.max(0, 1 - left / 0.3));
+        ball.p.lerp(tmp, Math.min(1, k * k * 0.5 + dt * 6 * k));
+        if (left <= 0 || ball.p.distanceTo(tmp) < 0.06) {
+          if (plan.kind === 'dive') divingCatch(); else companionCatch(plan.kind);
+        }
       }
+    }
+    // a diving catch: belly flop with the ball, dizzy eyes, hop up, and return it
+    function divingCatch() {
+      plan = null;
+      ball.state = 'companion'; comp.holding = true;
+      countPass();
+      comp.squish(0.4);
+      cove.puff(comp.x, comp.z + 0.3, 10, 1.1, 0, 0.6);
+      audio.thump(at(ball.p), 0.8);
+      audio.chirp('dizzy', at(ball.p));
+      comp.visor.set('dizzy', 1.9);
+      comp.stop();
+      run([
+        { dur: 1.2 },
+        { dur: 0.45, go: () => { comp.play('getup', 0.45); comp.jump(2.2); } },
+        { dur: 0.35, go: () => { comp.visor.set('happy', 1); } },
+        { dur: 0, go: () => holdAndLob('chest', false) },
+      ]);
     }
 
     // ---- the player's hands and the ball ----
@@ -420,14 +457,15 @@ export default {
       if (comp && !script) { comp.visor.set('happy', 0.9); audio.chirp('happy', at(tmp.set(comp.x, sandY + 0.9, comp.z))); }
     }
     function throwBall(v) {
+      // every pass is helped into the companion's hands (assistPass, logic.js)
       tmp.copy(v).multiplyScalar(1.3);
-      aimFunnel(ball.p, tmp, win, G);
-      ball.v.copy(tmp);
+      const r = assistPass(ball.p, tmp, win, sandY, PW, false, G);
+      ball.v.set(r.v.x, r.v.y, r.v.z);
       ball.state = 'flight'; ball.by = 'player'; ball.fast = false; ball.bounces = 0; ball.spin = 5;
       lastThrowT = time0;
       audio.thump(at(ball.p), 0.7);
       if (comp && comp.gesture === 'sit') comp.play('getup', 0.3);
-      makePlan();
+      makePlan({ kind: r.kind, t: r.T, x: r.target.x, y: r.target.y, z: r.target.z });
     }
     function drop() {
       ball.state = 'flight'; ball.by = 'player'; ball.bounces = 0; ball.spin = 2; ball.fast = false;
@@ -435,17 +473,16 @@ export default {
       lastThrowT = time0;
     }
     function palmBat(h) {
-      tmp.copy(h.v).normalize().multiplyScalar(Math.min(5.2, Math.max(3.2, h.speed * 1.7)));
-      if (tmp.z > -1) tmp.z = -Math.max(2.6, Math.abs(tmp.z));
-      aimFunnel(ball.p, tmp, win, G);
-      ball.v.copy(tmp);
+      // a hit always gets a little lift so it clearly sails through the window (Kas 2026-12-09)
+      const r = assistPass(ball.p, h.v, win, sandY, PW, true, G);
+      ball.v.set(r.v.x, r.v.y, r.v.z);
       ball.state = 'flight'; ball.by = 'bat'; ball.fast = true; ball.bounces = 0; ball.spin = 10;
       lastThrowT = time0;
       balls.sparks.ring(ball.p, 0xffffff, 0.6, 0.4);
       balls.sparks.burst(ball.p, 12, [0xffffff, 0x9be7ff, 0xffd23f], 1.9, 0.45);
       audio.ponk(at(ball.p));
       h.buzz?.(0.7, 60);
-      makePlan();
+      makePlan({ kind: 'slap', t: r.T, x: r.target.x, y: r.target.y, z: r.target.z });
     }
 
     // ---- ball flight ----
@@ -475,6 +512,7 @@ export default {
           ball.p.y = floorY + BALL_R;
           ball.bounces++;
           audio.floor(at(ball.p), 1 / ball.bounces);
+          if (ball.bounces === 1) resetCount();
           if (ball.bounces >= 3 || Math.abs(ball.v.y) < 0.5) return loseBall();
           ball.v.y = -ball.v.y * 0.5; ball.v.x *= 0.7; ball.v.z *= 0.7;
         }
@@ -486,34 +524,13 @@ export default {
           cove.puff(ball.p.x, ball.p.z, 5, 0.6);
           audio.thump(at(ball.p), 0.5 / ball.bounces);
           if (ball.bounces >= 2 || Math.abs(ball.v.y) < 0.6) {
-            // let the dive (if any) finish first; then a fresh ball
-            if (plan?.kind === 'dive') { ball.state = 'rest'; return; }
-            plan = null;
+            if (plan) { ball.state = 'rest'; return; } // the companion is coming for it
             return loseBall();
           }
           ball.v.y = -ball.v.y * 0.42; ball.v.x *= 0.6; ball.v.z *= 0.6;
         }
       }
       if (ball.p.z < -6.5 || Math.abs(ball.p.x) > 8 || ball.p.y < floorY - 0.5 || ball.p.z > 8) loseBall();
-    }
-
-    // after a dive: squish, dizzy, hop up, then a fresh ball
-    function stepDive() {
-      if (!plan || plan.kind !== 'dive' || !plan.dove) return;
-      if ((time0 > plan.at + 0.1 || ball.state === 'rest') && !plan.landed) {
-        plan.landed = true;
-        comp.squish(0.4);
-        cove.puff(comp.x, comp.z, 10, 1.1, 0, 0.6);
-        audio.skid(at(tmp.set(comp.x, sandY, comp.z)));
-        audio.chirp('dizzy', at(tmp));
-        comp.visor.set('dizzy', 1.8);
-        comp.stop();
-        run([
-          { dur: 1.3 },
-          { dur: 0.45, go: () => { comp.play('getup', 0.45); comp.jump(2.2); } },
-          { dur: 0, go: () => { plan = null; script = null; if (ball.state === 'flight' || ball.state === 'rest') loseBall(); else freshBall(); } },
-        ]);
-      }
     }
 
     // ---- the companion while the ball is with the player ----
@@ -574,7 +591,6 @@ export default {
     };
     try { if (typeof window !== 'undefined') window.__beach = dev; } catch { /* no window */ }
 
-    let frameK = 0;
     return {
       get state() { return dev.state; },
       update(dt, time, _touches, hands) {
@@ -585,8 +601,6 @@ export default {
         if (head) { head.updateWorldMatrix(true, false); headInv.copy(head.matrixWorld).invert(); }
         cove.applyStencil();
         handCutout.update();
-        // the frame grows out of the wall
-        if (frameK < 1) { frameK = Math.min(1, frameK + dt / 0.5); frame.scale.z = 0.01 + 0.99 * (1 - (1 - frameK) ** 3); }
 
         // light: the sun and the sand's axes follow the wall; the ball lights the cliffs
         light.uSun.value.set(0.35, 0.85, 0.4).normalize().applyQuaternion(wallQ);
@@ -608,8 +622,7 @@ export default {
         balls.readHands(hands, time, dt);
         playerHands(dt);
         stepScript(dt);
-        stepPlan();
-        stepDive();
+        stepPlan(dt);
         stepBall(dt);
         stepWait(dt, time);
         comp.update(dt, time);
@@ -621,6 +634,7 @@ export default {
         const hb = ball.p.y - (sandY + cove.sandHeight(ball.p.x, ball.p.z));
         cove.setShadow(1, ball.p.x, ball.p.z, BALL_R * 2.6, ballInCove ? Math.max(0.2, 1 - hb / 2.2) : 0);
         cove.update(dt, time);
+        sign.update(dt, time);
         balls.update(dt, {
           wallMatrix: toWorld, wallQuat: wallQ, pos: ball.p, vel: ball.v, spin: ball.state === 'flight' ? ball.spin : 0,
           visible: ball.state !== 'gone', inRoom: ball.p.z > 0,
@@ -635,7 +649,7 @@ export default {
         comp?.dispose();
         cove.dispose();
         for (const x of extra) x?.dispose?.();
-        frame.geometry.dispose(); frame.material.dispose();
+        sign.dispose();
         if (freeEntity) freeEntity.dispose();
         disposeTree(free);
         free.removeFromParent();

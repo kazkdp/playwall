@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  G, BALL_R, HEAD_BUBBLE, LOB_T, solveLob, wallCrossing, windowFor, inWindow, frameDims,
+  G, BALL_R, HEAD_BUBBLE, LOB_T, solveLob, wallCrossing, windowFor, inWindow, openingFor, assistPass,
   lobThroughWindow, returnTarget, aimFunnel, chooseReturn, canCradle, segDist, slowFactor,
   palmVelocity, isThrow, rallyStep,
 } from '../src/games/beach-catch/logic.js';
@@ -29,10 +29,10 @@ test('wallCrossing finds where a ball passes z = 0', () => {
   assert.equal(wallCrossing(p, { x: 0, y: 0, z: 1 }), null, 'moving away never crosses');
 });
 
-test('the window sits inside the frame opening', () => {
+test('the window is the whole wall, less the ball radius', () => {
   for (const [PW, PH] of WALLS) {
-    const f = frameDims(PW, PH), w = windowFor(PW, PH);
-    assert.ok(f.x1 - f.x0 > PW * 0.75, 'opening keeps most of the width');
+    const f = openingFor(PW, PH), w = windowFor(PW, PH);
+    assert.ok(f.x1 - f.x0 > PW * 0.97, 'the whole wall is open');
     assert.ok(w.hw + BALL_R * 0.8 <= (f.x1 - f.x0) / 2 + 1e-9);
     assert.ok(w.cy + w.hh <= f.y1 && w.cy - w.hh >= f.y0);
   }
@@ -167,4 +167,38 @@ test('rally: every third pass lights a bulb and changes the stripes', () => {
   assert.equal(marks.filter(Boolean).length, 9);
   assert.equal(r.bulbs, 8, 'eight bulbs at most');
   assert.equal(r.palette, 9);
+});
+
+test('assisted passes: every throw and hit crosses the window with lift and is caught, never a dive', () => {
+  let n = 0;
+  for (const [PW, PH] of WALLS) {
+    const win = windowFor(PW, PH), sandY = -PH / 2 - 0.9;
+    for (const p of [{ x: 0, y: 0.1, z: 0.9 }, { x: 0.4, y: -0.1, z: 0.6 }, { x: -0.5, y: 0.3, z: 1.3 }]) {
+      for (const v of [{ x: 0, y: 0.5, z: -1.5 }, { x: 1.2, y: -1, z: -0.6 }, { x: -0.3, y: 2, z: -0.5 }, { x: 0, y: 0, z: -4 }, { x: 0.5, y: -0.8, z: -2.5 }, { x: -2, y: 0.2, z: 0.3 }]) {
+        for (const bat of [false, true]) {
+          const r = assistPass(p, v, win, sandY, PW, bat);
+          const c = wallCrossing(p, r.v);
+          assert.ok(c && inWindow(c, win), `crosses inside the window (${PW}x${PH})`);
+          assert.ok(c.y >= win.cy - win.hh * 0.8, 'never skims the bottom edge');
+          const end = at(p, r.v, r.T);
+          assert.ok(Math.hypot(end.x - r.target.x, end.y - r.target.y, end.z - r.target.z) < 1e-6, 'lands in the hands');
+          assert.ok(r.target.z <= -1.5 && r.target.z >= -3.4, 'in the companion zone');
+          assert.ok(r.target.y - sandY > 0.15 && r.target.y - sandY < 1.4, 'at a catchable height');
+          if (bat) assert.equal(r.kind, 'slap');
+          n++;
+        }
+      }
+    }
+  }
+  assert.equal(n, 144);
+});
+
+test('assisted passes follow the child: aim left/right and push harder for a deeper pass', () => {
+  const win = windowFor(1.6, 1), sandY = -1.4, p = { x: 0, y: 0.1, z: 0.9 };
+  const left = assistPass(p, { x: -0.8, y: 0.3, z: -1.5 }, win, sandY, 1.6);
+  const right = assistPass(p, { x: 0.8, y: 0.3, z: -1.5 }, win, sandY, 1.6);
+  assert.ok(left.target.x < -0.2 && right.target.x > 0.2);
+  const soft = assistPass(p, { x: 0, y: 0.3, z: -1.0 }, win, sandY, 1.6), hard = assistPass(p, { x: 0, y: 0.3, z: -3.5 }, win, sandY, 1.6);
+  assert.ok(hard.target.z < soft.target.z);
+  assert.equal(assistPass(p, { x: 0, y: -1.2, z: -0.8 }, win, sandY, 1.6).kind, 'scoop');
 });
