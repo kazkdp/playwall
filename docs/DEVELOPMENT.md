@@ -549,3 +549,8 @@ Kas: kids wandering at the wall started games by accident with Quest's far point
 - Decisions: stencil bit 0x80 (hub uses the low bits and 0x40); the ball never swaps worlds, a ray clip in its shader hides it behind the wall outside the opening; GLB parts get a small lit ShaderMaterial (fixed sun + ball bounce) instead of relying on scene lights; no DepthOccludable, transmission, Havok, bloom or shadow maps.
 - Tests: 156/156, build passes. IWER emulator: game flow checked with dev hooks (IWER has no tracked hands here). Not a headset test. Save point `claude/backup-before-beach-catch` (main 039ff43).
 
+
+## 2026-12-09 Slingshot Smash (new game, Havok for this game only)
+- Kas's decision: plug in the other AI's Havok game as it is, Havok ONLY for this game, lazily, never app-wide.
+- Found: with `features.physics: false` the IWSDK build replaces `@babylonjs/havok` with a throwing stub (dev and IWER still work, so it only fails on Pages). Fix: `lazyHavok` resolver in `vite.config.js` points the alias back at the real package; config stays physics false; the game registers PhysicsSystem itself and unregisters it on dispose. Any other game that wants Havok would get it the same way, but only with Kas's approval.
+- Details and checks in docs/NEXT.md.
