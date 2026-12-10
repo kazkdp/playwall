@@ -29,7 +29,7 @@ import {
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  ARCH_HEIGHT, DECK, FORTRESS_Z, GROUND_DROP, HORIZON, MEADOW, MOUND, MOUND_MAX, SLING_TO_DECK, WORLD_DEFS, fitArch, frameWorld,
+  ARCH_HEIGHT, LAYERS, DECK, FORTRESS_Z, GROUND_DROP, HORIZON, MEADOW, MOUND, MOUND_MAX, SLING_TO_DECK, WORLD_DEFS, fitArch, frameWorld,
   meadowHeight, measureFlatTop, moundHeight, paintingArc, repairFlatTop, worldTheme,
 } from '../src/games/slingshot/world-config.js';
 
@@ -294,7 +294,7 @@ test('meadow world presets: one colour grade per campaign world over a complete 
     assert.match(t.fogColor, /^#[0-9a-f]{6}$/);
     assert.equal(t.gorgeAudio, 'echo');
     // each pack folder holds the 2 world images + the 4 block maps, all WebP
-    for (const f of ['sky_backdrop', 'ground_seamless', 'tex_wood', 'tex_wood_normal', 'tex_stone', 'tex_stone_normal']) {
+    for (const f of ['sky', 'mountains', 'hills', 'ground_seamless', 'tex_wood', 'tex_wood_normal', 'tex_stone', 'tex_stone_normal']) {
       const fp = path.join(SLING, 'assets/worlds', w.pack, `${f}.webp`);
       assert.ok(fs.existsSync(fp), `missing ${fp}`);
       const head = fs.readFileSync(fp).subarray(0, 12).toString('latin1');
@@ -342,16 +342,25 @@ test('framing: meadow on the real floor, deck just under the sling, knoll fills 
   assert.equal(moundHeight(0, FORTRESS_Z, 0), 0);
 });
 
-test('painted backdrop wraps a full 360 degrees with no seam, the meadow is 36 m+ wide, flat where things land', () => {
-  const arc = paintingArc(0.28, -0.3);
-  // u = angle / period + 0.5 with mirrored repeat: both ends of the wrap must hit the same texel
-  const mirror = u => { const t = ((u % 2) + 2) % 2; return t > 1 ? 2 - t : t; };
-  assert.ok(Math.abs(mirror(Math.PI / arc.period + 0.5) - mirror(-Math.PI / arc.period + 0.5)) < 1e-9);
-  assert.equal((2 * Math.PI / arc.period) % 2, 0, 'even repeat count');
-  assert.equal(mirror(0.5), 0.5, 'image centre faces the wall');
-  assert.ok(arc.v0 < arc.horizonAngle && arc.v1 > 0.3, 'painting spans from under the hill line to well above eye level');
-  // painted blue sky (v >= 0.7 of the image) is reached within 20 degrees above eye level
-  assert.ok(arc.v0 + 0.7 * (arc.v1 - arc.v0) < 0.35);
+test('painted layers: 3 open 200-degree arcs at natural 4:1 aspect, back to front, horizon row at 25%', () => {
+  const arc = paintingArc(-0.3);
+  assert.ok(Math.abs(arc.hA - (100 * Math.PI) / 180) < 1e-12);
+  assert.ok(Math.abs(arc.span - (2 * arc.hA) / 4) < 1e-12, 'no vertical squash or stretch');
+  assert.ok(Math.abs(arc.v0 + 0.25 * arc.span - arc.horizonAngle) < 1e-12, 'horizon row sits at the horizon angle');
+  assert.deepEqual(LAYERS.map(l => l.id), ['sky', 'mountains', 'hills']);
+  for (let i = 1; i < LAYERS.length; i++) assert.ok(LAYERS[i].R < LAYERS[i - 1].R, 'nearer layers are closer');
+  assert.equal(LAYERS[0].alpha, false);
+  // the meadow has fully become the painting before the nearest layer
+  for (const c of [{ PH: 0.66, slingY: -0.1, floorY: -1.36, eyeY: 0.24, eyeZ: 0.79 }, { PH: 1 }]) {
+    assert.ok(frameWorld(c).blendFar < LAYERS[2].R);
+  }
+  // hills / mountains have real transparency above their ridges, the sky is opaque (WebP VP8L/VP8X alpha)
+  for (const f of ['mountains', 'hills']) {
+    const b = fs.readFileSync(path.join(SLING, 'assets/worlds/meadow', `${f}.webp`));
+    assert.equal(b.subarray(12, 16).toString('latin1'), 'VP8X');
+    assert.ok(b[20] & 0x10, `${f} has alpha`);
+  }
+  assert.ok(!fs.existsSync(path.join(SLING, 'assets/worlds/meadow/sky_backdrop.webp')), 'old single backdrop removed');
   assert.ok(MEADOW.zNear >= 0.4 && MEADOW.zFar <= -24);
   assert.ok(2 * MEADOW.halfWidthNear >= 36, 'meadow at least 36 m wide');
   for (let x = -3; x <= 3; x += 0.5) for (let z = -0.4; z >= -5; z -= 0.5) assert.ok(Math.abs(meadowHeight(x, z)) < 1e-12);
