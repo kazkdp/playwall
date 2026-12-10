@@ -1494,7 +1494,6 @@ export default {
         head.getWorldPosition(_headWorld);
         _headLocal.copy(_headWorld).applyMatrix4(toWall);
         rig.setHeadHeight(_headLocal.y);
-        diorama.worldDiorama.setEye(_headLocal); // the 360 panorama stays centred on the eye (infinitely far)
       }
       state.railY = rig.railY;
 
@@ -1997,8 +1996,6 @@ export default {
       loadStage,
       loadLevel: loadStage,
       reset: () => loadStage(stageIndex),
-      // Tune the 360 environment live: __slingshot.env({ ground: true, yaw: 0.1, bright: 1.1, blend: [5, 16] })
-      env(opts) { return diorama.worldDiorama.tuneEnvironment(opts); },
       setWorld(worldId) {
         const ok = diorama.setWorld(worldId);
         if (ok) {
