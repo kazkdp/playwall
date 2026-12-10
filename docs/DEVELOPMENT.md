@@ -631,3 +631,6 @@ Kas: kids wandering at the wall started games by accident with Quest's far point
 - Honest note: some swim of virtual content against passthrough is normal on Quest (rendering vs camera latency, most visible up close and when frames drop). If Kas still sees it after this, measure fps with OVR Metrics Tool before more code changes.
 - Tests 179/179, build OK, IWER all 14 games open/play/home. Quest test pending.
 
+## 2026-12-10 Build games at the press
+- Kas: the drag depends on the game (Slingshot most, Splat none) and in tool games happens as the hand leaves the reactor. Cause: the frame that builds/first draws a game is long; during it Quest's reprojection only corrects rotation, so content follows head translation. Decision: build every game hidden at the press, warm it during the launch, hold the charging box at the pop until warm (cap 3 s from press). Kas asked for an animation while loading, so this hold is wanted (unlike the earlier still pause).
+
