@@ -1,8 +1,8 @@
 // Zero-GC InstancedMesh destruction & tension VFX engine for Slingshot Smash:
-// - Refractive glass shards (Smash Hit crystalline bursts!)
+// - Ice shards
 // - Jagged oak timber splinters
 // - Angular stone rubble chunks + billowing lingering limestone dust clouds
-// - Luminous cyan/gold crystal core shards + flexing brass anchor strain sparks
+// - Cyan/gold sparkle shards (imp pops, star pops) + brass anchor strain sparks
 // - Expanding blast & heavy masonry shockwave rings + real-room floor bounce dust puffs
 import {
   Group, InstancedMesh, Mesh, BufferGeometry, Float32BufferAttribute,
@@ -572,14 +572,14 @@ export function createDestructionVfx(parent) {
         life: 0.28,
         grav: 7.5,
         drag: 1.4,
-        color: matKey === 'glass' ? 0x9ef6ff : 0xffe4b5,
+        color: 0xffe4b5,
       });
     }
   }
 
   function burstMaterial(matKey, x, y, z, intensity = 1.0, broken = true) {
     const nMul = broken ? 1.0 : 0.42;
-    if (matKey === 'glass' || matKey === 'ice' || matKey === 'glassLink') {
+    if (matKey === 'ice') {
       const n = Math.round(18 * nMul * (0.65 + intensity * 0.5));
       for (let i = 0; i < n; i++) {
         const a = Math.random() * 6.28, sp = (1.1 + Math.random() * 2.8) * (0.6 + intensity * 0.5);
@@ -636,7 +636,7 @@ export function createDestructionVfx(parent) {
           color: 0xd8b88c,
         });
       }
-    } else if (matKey === 'stone' || matKey === 'boulder' || matKey === 'pendulumWeight') {
+    } else if (matKey === 'stone') {
       const n = Math.round(16 * nMul * (0.65 + intensity * 0.45));
       for (let i = 0; i < n; i++) {
         const a = Math.random() * 6.28, sp = (0.7 + Math.random() * 2.1) * (0.6 + intensity * 0.5);
@@ -697,26 +697,7 @@ export function createDestructionVfx(parent) {
         });
       }
       spawnRing(x, y, z, 0x4df5ff, 0.68, 0.42);
-    } else if (matKey === 'cursedUrn') {
-      for (let i = 0; i < 24; i++) {
-        const a = Math.random() * 6.28, sp = 1.0 + Math.random() * 2.6;
-        sparkPool.spawn({
-          x, y, z,
-          vx: Math.cos(a) * sp,
-          vy: 0.7 + Math.random() * 2.1,
-          vz: Math.sin(a) * sp + 0.8,
-          sx: 0.8 + Math.random() * 0.8,
-          sy: 0.9 + Math.random() * 1.0,
-          sz: 0.8 + Math.random() * 0.8,
-          spin: 14,
-          life: 1.0 + Math.random() * 0.55,
-          grav: 3.8,
-          drag: 1.2,
-          color: i % 2 === 0 ? 0xf43f8e : 0x9b30ff,
-        });
-      }
-      spawnRing(x, y, z, 0xf43f8e, 0.62, 0.40);
-    } else if (matKey === 'ricochet') {
+    } else if (matKey === 'sparkle') {
       for (let i = 0; i < 12; i++) {
         const a = Math.random() * 6.28, sp = 1.4 + Math.random() * 2.2;
         sparkPool.spawn({

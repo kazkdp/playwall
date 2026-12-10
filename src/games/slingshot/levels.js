@@ -1,6 +1,6 @@
 // Slingshot Smash forts: 5 handcrafted, asymmetric miniature buildings from the Hybrid Fort Kit
 // (Kas 2026-12-10), each with its own silhouette and toy payoff, then the same 5 mirrored
-// (levels 6-10) on another floating platform. After level 10 the campaign starts again at 1.
+// (levels 6-10) under another night sky. After level 10 the campaign starts again at 1.
 //
 // Coordinates are fortress-local metres on the 1.50 x 0.70 m floating deck:
 //   x = across (-0.72 .. +0.72), y = CENTRE height above the deck (0 = resting on it),
@@ -12,16 +12,6 @@
 import { KIT, JELLY, kitCollider, lanternLength } from './fort-config.js';
 
 export const WORLD_ORDER = Object.freeze(['valley', 'sunset', 'twilight', 'alpine', 'citadel']);
-
-// Colour moods per campaign world (the painted backdrop's grade comes from world-config.js; these only
-// tint the fallback deck slab).
-export const MOODS = [
-  { id: 'golden', name: 'Sky Meadow', worldId: 'valley', stoneTint: 0xd8cbb8 },
-  { id: 'canyon', name: 'Golden Meadow', worldId: 'sunset', stoneTint: 0xdfc1a2 },
-  { id: 'twilight', name: 'Lantern Dusk', worldId: 'twilight', stoneTint: 0xbac4d6 },
-  { id: 'alpine', name: 'Frost Morning', worldId: 'alpine', stoneTint: 0xc8ccd2 },
-  { id: 'citadel', name: 'Cloud Citadel', worldId: 'citadel', stoneTint: 0xdcd3c2 },
-];
 
 const r3 = v => Math.round(v * 1000) / 1000;
 
@@ -293,7 +283,6 @@ function buildLevel(index) {
     level: index + 1,
     name: mirrored ? `${fort.name} II` : fort.name,
     worldId: fort.worldId,
-    mood: WORLD_ORDER.indexOf(fort.worldId),
     shots: Object.freeze([...fort.shots]),
     parShots: fort.parShots,
     defaultAmmo: fort.shots[0],
@@ -314,9 +303,6 @@ export function getWorldForLevel(index) {
   return getLevel(index).worldId;
 }
 
-export function getMood(moodIndex) {
-  return MOODS[Math.max(0, Math.min(MOODS.length - 1, Math.floor(Number(moodIndex) || 0)))];
-}
 
 /** Axis-aligned extents of a piece (handles pillars lying on their side). */
 export function pieceExtents(p) {

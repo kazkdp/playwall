@@ -45,15 +45,6 @@ export const AMMO_TYPES = {
 };
 
 export const MATERIAL_SPECS = {
-  glass: {
-    density: 1.35,
-    friction: 0.42,
-    restitution: 0.14,
-    hp: 24,
-    crackThreshold: 1.30,
-    breakThreshold: 2.75,
-    massResist: 0.65,
-  },
   wood: {
     density: 1.95,
     friction: 0.68,
@@ -72,66 +63,6 @@ export const MATERIAL_SPECS = {
     breakThreshold: 8.30,
     massResist: 1.65,
   },
-  tnt: {
-    density: 1.85,
-    friction: 0.65,
-    restitution: 0.18,
-    hp: 20,
-    crackThreshold: 1.25,
-    breakThreshold: 2.40,
-    massResist: 0.60,
-    // Surgical powder keg radius (down from 1.05m so bombs catalyze localized collapses, not full wipes)
-    blastRadius: 0.58,
-    blastImpulse: 6.8,
-  },
-  crystal: {
-    density: 2.1,
-    friction: 0.62,
-    restitution: 0.12,
-    hp: 22,
-    crackThreshold: 1.15,
-    breakThreshold: 2.25,
-    massResist: 0.55,
-  },
-  // ---- World 2-5 Tactile Physics Gadgets ----
-  boulder: {
-    density: 5.6,
-    friction: 0.36,
-    restitution: 0.14,
-    hp: 260,
-    crackThreshold: 5.8,
-    breakThreshold: 12.5,
-    massResist: 2.2,
-  },
-  glassLink: {
-    density: 1.25,
-    friction: 0.42,
-    restitution: 0.12,
-    hp: 12,
-    crackThreshold: 0.85,
-    breakThreshold: 1.65,
-    massResist: 0.45,
-  },
-  pendulumWeight: {
-    density: 6.0,
-    friction: 0.65,
-    restitution: 0.12,
-    hp: 300,
-    crackThreshold: 6.2,
-    breakThreshold: 13.5,
-    massResist: 2.5,
-  },
-  ricochet: {
-    density: 8.0,
-    friction: 0.10,
-    restitution: 0.92,
-    hp: 9999,
-    crackThreshold: 99,
-    breakThreshold: 99,
-    massResist: 10.0,
-    indestructible: true,
-    isStatic: true,
-  },
   ice: {
     density: 1.65,
     friction: 0.04,
@@ -140,27 +71,6 @@ export const MATERIAL_SPECS = {
     crackThreshold: 1.85,
     breakThreshold: 4.0,
     massResist: 0.80,
-  },
-  swayPlatform: {
-    density: 4.5,
-    friction: 0.76,
-    restitution: 0.10,
-    hp: 9999,
-    crackThreshold: 99,
-    breakThreshold: 99,
-    massResist: 10.0,
-    indestructible: true,
-    isKinematic: true,
-  },
-  cursedUrn: {
-    density: 1.85,
-    friction: 0.58,
-    restitution: 0.14,
-    hp: 18,
-    crackThreshold: 1.10,
-    breakThreshold: 2.05,
-    massResist: 0.55,
-    isHazard: true,
   },
   // ---- Hybrid Fort Kit (2026-12-10) ----
   // Soot-Imp targets: a firm bonk, a crush or a fall pops them (like the old crystals, a touch sturdier)
@@ -498,40 +408,27 @@ export function computeBlastImpulse(origin, targetPos, radius, maxImpulse, roomO
 }
 
 /**
- * Counts the targets still standing: Soot-Imps (and the old crystal relics).
+ * Counts the Soot-Imps (the targets) still standing.
  */
-export function countRemainingCrystals(blocks) {
+export function countRemainingImps(blocks) {
   let left = 0;
   for (let i = 0; i < blocks.length; i++) {
     const b = blocks[i];
-    if ((b.material === 'crystal' || b.material === 'imp') && !b.broken) left++;
+    if (b.material === 'imp' && !b.broken) left++;
   }
   return left;
 }
 
 /**
- * Counts intact Cursed Obsidian Hazard Urns in the current stage.
+ * Computes 1-3 Gold Stars from unused shots and the level's par.
+ * - 3 Stars: 2+ shots spare, or 1 spare at/under par
+ * - 2 Stars: 1 shot spare, or at/under par
+ * - 1 Star:  cleared on the final shot
  */
-export function countRemainingHazards(blocks) {
-  let left = 0;
-  for (let i = 0; i < blocks.length; i++) {
-    const b = blocks[i];
-    if (b.material === 'cursedUrn' && !b.broken) left++;
-  }
-  return left;
-}
-
-/**
- * Computes 1-3 Gold Star mastery from remaining unused shots, par target, and cursed-urn restraint.
- * - 3 Stars: cleared at/under Par OR with 2+ shots spare (and zero cursed urns broken)
- * - 2 Stars: cleared with 1 shot spare (or 3-star shot efficiency minus 1 cursed urn penalty)
- * - 1 Star:  cleared on the final shot (minimum reward for shattering all Relics)
- */
-export function computeStageStars({ unusedShots = 0, shotsFired = 1, parShots = 2, cursedBroken = 0 } = {}) {
+export function computeStageStars({ unusedShots = 0, shotsFired = 1, parShots = 2 } = {}) {
   const safeUnused = Math.max(0, Math.floor(unusedShots));
   const safeFired = Math.max(1, Math.floor(shotsFired));
   const safePar = Math.max(1, Math.floor(parShots));
-  const safeCursed = Math.max(0, Math.floor(cursedBroken));
 
   let baseStars = 1;
   if (safeUnused >= 2 || (safeUnused >= 1 && safeFired <= safePar)) {
@@ -539,5 +436,5 @@ export function computeStageStars({ unusedShots = 0, shotsFired = 1, parShots = 
   } else if (safeUnused >= 1 || safeFired <= safePar) {
     baseStars = 2;
   }
-  return clamp(baseStars - safeCursed, 1, 3);
+  return baseStars;
 }

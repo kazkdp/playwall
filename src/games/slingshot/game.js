@@ -1,13 +1,10 @@
 // Slingshot Smash — Mixed-Reality Havok 3D Physics Destruction Campaign for PlayWall (IWSDK 1.2.0).
-// - 200-level campaign across 5 themed 2.5D curved shadowbox worlds (40 stages per world, 25 bosses).
+// - 10 handcrafted Fort Kit levels (5 forts + mirrored), Soot-Imp targets, lanterns, jelly cubes and
+//   firework boxes on a procedural floating sky-plinth under a starry Ghibli night (sky-world.js).
 // - Lazily registers IWSDK PhysicsSystem (Havok WASM) without touching any PlayWall hub or config files.
-// - Wall-frame auto-height brass & walnut rails span the PlayWall window, tracking eye height when idle
-//   and locking rock-solid during deep 84 cm across-the-room elastic draws.
-// - Curated finite Shot Queue Rack with unmistakable 3D silhouettes (Iron Cannonball, 3-Orb Orbiting
-//   Cluster Pod, Spiky Sizzling-Fuse Bomb), 1-3 spinning 3D Gold Stars on stage clear, localStorage
-//   campaign persistence, and gentle Out-of-Shots auto-retry.
-// - Six tactile world physics gadgets: Rolling Boulders, Glass-Link Pendulum Drops, Brass Ricochet
-//   Plates, Glacial Ice Sliders, Swaying Bridge Platforms, and Cursed Obsidian Hazard Urns.
+// - Wall-frame auto-height brass & walnut rails span the PlayWall window; finite shot queue (iron,
+//   3-orb cluster, fuse bomb), 1-3 gold stars on clear, localStorage campaign, out-of-shots auto-retry.
+
 import {
   Group, Mesh, BoxGeometry, MeshBasicMaterial, InstancedMesh, PlaneGeometry,
   Vector3, Quaternion, Matrix4, Box3,
@@ -21,10 +18,10 @@ import {
   AMMO_TYPES, MATERIAL_SPECS,
   computeSlingshotLaunch, computePseudoHapticPull, computeTriSplitVelocities,
   evaluateImpactDamage, computeBlastImpulse,
-  countRemainingCrystals, computeStageStars, clampRailHeight,
+  countRemainingImps, computeStageStars, clampRailHeight,
 } from './ballistics.js';
 import { frameWorld } from './world-config.js';
-import { TOTAL_LEVELS, LEVELS, getLevel, getMood } from './levels.js';
+import { TOTAL_LEVELS, LEVELS, getLevel } from './levels.js';
 import {
   loadCampaignProgress, saveCampaignProgress, recordLevelClear,
   getTotalStars, getWorldIndexForLevel, getLevelInWorld,
@@ -155,8 +152,8 @@ export default {
     // ---- 3. Subsystems: Materials, Multi-World Diorama, Catapult Rig, VFX, 3D Spatial Audio ----
     const useDepthWindow = !hasIwsdkPhysics;
     const lib = createMaterialLibrary();
-    // Fix the world's heights for this player and room once: meadow on the real floor, deck just under
-    // where the sling rests for this head height, painted hill line low in the window (world-config.js).
+    // Fix the world's heights for this player and room once: the floating deck just under where the
+    // sling rests for this head height, the sky band framed in the window (world-config.js).
     let openHeadY = null;
     let openHeadZ = null;
     if (head && typeof head.getWorldPosition === 'function') {
@@ -167,7 +164,7 @@ export default {
       PW, PH, slingY: clampRailHeight(openHeadY, PH), eyeY: openHeadY, eyeZ: openHeadZ,
     });
     const diorama = createFortressDiorama({
-      PW, PH, wallGroup: group, freeGroup: free, lib, framing, renderer: world?.renderer ?? null, useStencil: hasStencil, useDepthWindow,
+      PW, PH, wallGroup: group, freeGroup: free, framing, renderer: world?.renderer ?? null, useStencil: hasStencil, useDepthWindow,
     });
     const rig = createSlingshotRig({ PW, PH, freeGroup: free, lib });
     const vfx = createDestructionVfx(vfxContainer);
@@ -195,46 +192,11 @@ export default {
       rig.root.traverse(o => { if (o.isMesh && o.renderOrder < 11) o.renderOrder = 11; });
     }
 
-    // Clone portal-stencilled variants for all fortress & gadget materials so pieces behind z = -0.02
-    // stay razor-sharp inside the PlayWall frame, then unclip seamlessly into the room on breakout!
-    const portalMatKeys = [
-      'stone', 'stoneCracked', 'wood', 'woodCracked', 'glass', 'glassCracked', 'ice',
-      'barrel', 'brass', 'brightBrass', 'goldStarMat', 'darkIron', 'boulderMat', 'walnut', 'leather',
-      'crystalMat', 'crystalCoreGlow', 'cursedObsidian', 'cursedGlow', 'fuseGlow',
-    ];
-    const portalMats = {};
-    const roomMatToPortal = new Map();
-    const portalMatToRoom = new Map();
-    for (const k of portalMatKeys) {
-      const rm = lib.materials[k];
-      if (!rm) continue;
-      const pm = applyPortalStencil(rm.clone(), hasStencil);
-      // Material.clone() drops shader hooks: keep the rim / crack / ice-parallax code on the portal copy too.
-      pm.onBeforeCompile = rm.onBeforeCompile;
-      pm.customProgramCacheKey = rm.customProgramCacheKey;
-      portalMats[k] = pm;
-      roomMatToPortal.set(rm, pm);
-      portalMatToRoom.set(pm, rm);
-    }
-
-    // Portal copies follow the room materials' world textures (map, normal map, bump fallback, tint).
-    lib.onTexturesUpdated(() => {
-      for (const k of ['wood', 'woodCracked', 'walnut', 'stone', 'stoneCracked', 'boulderMat']) {
-        const rm = lib.materials[k]; const pm = portalMats[k];
-        if (!rm || !pm) continue;
-        pm.map = rm.map;
-        pm.normalMap = rm.normalMap;
-        pm.normalScale.copy(rm.normalScale);
-        pm.bumpMap = rm.bumpMap;
-        pm.color.copy(rm.color);
-        pm.needsUpdate = true;
-      }
-    });
     vfx.setFogColor(diorama.activeTheme?.fogColor);
-    // Every block, gadget and the brass sling pick up the meadow world's sky/sun reflections (one PMREM,
+    // The brass sling and the fort pick up the night sky's moon / star reflections (one PMREM,
     // zero extra draw calls). Metals reflect more, matte wood and stone just a soft sheen.
     const envMats = [];
-    for (const m of [...Object.values(lib.materials), ...Object.values(portalMats), ...fortKit.materials]) {
+    for (const m of [...Object.values(lib.materials), ...fortKit.materials]) {
       if (m && (m.isMeshStandardMaterial || m.isMeshPhysicalMaterial) && !envMats.includes(m)) envMats.push(m);
     }
     const iceMats = [fortKit.propMats.icePillar, fortKit.propMats.iceCube].flatMap(p => [p.room, p.portal]);
@@ -246,17 +208,6 @@ export default {
         if (!had) m.needsUpdate = true;
       }
     });
-
-    function setTreePortalClipped(obj, clipped) {
-      const lookup = clipped ? roomMatToPortal : portalMatToRoom;
-      const order = useDepthWindow ? (clipped ? 6 : 11) : 0;
-      obj.traverse(o => {
-        if (!o.isMesh || !o.material) return;
-        o.renderOrder = order;
-        const next = lookup.get(o.material);
-        if (next) o.material = next;
-      });
-    }
 
     // ---- 4. Static Havok Colliders (Courtyard Deck, Backstop, Room Floor & Quest Furniture) ----
     const invisibleMat = new MeshBasicMaterial({ visible: false });
@@ -294,15 +245,10 @@ export default {
       return null;
     }
 
-    // Trimmed fortress dais collider (exact carved stone bridge footprint: x in [-0.75, +0.75], z in [-2.00, -1.30])
-    // Backstop wall at z = -3.72 m and long side parapets removed so overshot shots & blasted blocks plunge off
-    // the cliff edge into the deep valley gorge!
+    // The plinth's deck collider (1.50 x 0.70 m): STATIC, never bobbed (the plinth's floating pebbles
+    // are visual only). Overshot shots and knocked-off blocks fall off every edge into the night void.
     const DAIS_COLLIDER = Object.freeze({ w: 1.50, h: 0.24, d: 0.70, x: 0, y: diorama.deckY - 0.12, z: diorama.fortressZ });
     makeStaticBox(DAIS_COLLIDER.w, DAIS_COLLIDER.h, DAIS_COLLIDER.d, DAIS_COLLIDER.x, DAIS_COLLIDER.y, DAIS_COLLIDER.z);
-    // Lightweight static Havok colliders for the 3D framing bridge piers so stray shots & blasted planks ricochet!
-    for (const pc of diorama.pierColliders) {
-      makeStaticBox(pc.w, pc.h, pc.d, pc.x, pc.y, pc.z);
-    }
     const roomFloorEntity = makeStaticBox(5.5, 0.20, 4.2, 0, roomFloorY - 0.10, 2.0);
     // No ground behind the glass: the fortress floats. Below VOID_Y a fallen block or shot is gone.
     const VOID_Y = diorama.voidY;
@@ -404,7 +350,6 @@ export default {
     let elapsed = 0;
     let currentHands = [];
     let prevPullDist = 0;
-    let cursedBroken = 0;
     let fortAwake = false;
 
     const state = {
@@ -412,7 +357,7 @@ export default {
       totalLevels: TOTAL_LEVELS,
       stageName: LEVELS[0].name,
       worldId: diorama.activeWorldId,
-      worldName: 'Sky Meadow',
+      worldName: 'Blue Moon Night',
       worldIndex: 0,
       levelInWorld: 1,
       isBoss: false,
@@ -425,10 +370,9 @@ export default {
       starsEarned: 0,
       bestStars: 0,
       totalStars: getTotalStars(campaignProgress),
-      cursedBroken: 0,
       railY: rig.railY,
-      crystalsTotal: 0,
-      crystalsRemaining: 0,
+      impsTotal: 0,
+      impsRemaining: 0,
       blocksTotal: 0,
       blocksIntact: 0,
       blocksBroken: 0,
@@ -745,7 +689,7 @@ export default {
     }
 
     function createBlockPhysicsEntity(visual, def, spec, isStatic) {
-      const shapeIsSphere = def.shape === 'sphere' || def.material === 'boulder';
+      const shapeIsSphere = def.shape === 'sphere';
       const shapeIsCyl = def.shape === 'barrel' || def.shape === 'urn';
 
       if (physicsSys && world && freeEntity) {
@@ -759,8 +703,8 @@ export default {
         return world.createTransformEntity(visual, { parent: freeEntity })
           .addComponent(PhysicsBody, {
             state: isStatic ? PhysicsState.Static : PhysicsState.Dynamic,
-            linearDamping: def.material === 'boulder' ? 0.03 : 0.08,
-            angularDamping: def.material === 'boulder' ? 0.05 : 0.14,
+            linearDamping: 0.08,
+            angularDamping: 0.14,
             gravityFactor: 1.0,
           })
           .addComponent(PhysicsShape, {
@@ -782,8 +726,8 @@ export default {
           mesh: visual,
           isStatic,
           shapeDesc,
-          linearDamping: def.material === 'boulder' ? 0.03 : 0.08,
-          angularDamping: def.material === 'boulder' ? 0.05 : 0.14,
+          linearDamping: 0.08,
+          angularDamping: 0.14,
           gravityFactor: 1.0,
         });
       }
@@ -791,29 +735,10 @@ export default {
       return null;
     }
 
-    function releasePendulumWeights(linkId) {
-      if (!linkId) return;
-      for (let i = 0; i < blocks.length; i++) {
-        const pw = blocks[i];
-        if (pw.broken || pw.material !== 'pendulumWeight' || pw.def.linkId !== linkId || !pw.isLockedStatic) continue;
-        pw.isLockedStatic = false;
-        const spec = MATERIAL_SPECS.pendulumWeight;
-        if (pw.entity?.isDirectHavok) {
-          pw.entity.setMotionType(false);
-          applyVelocityImpulse(pw.entity, { x: 0, y: -0.9, z: 0 });
-        } else if (physicsSys && world && freeEntity && pw.entity) {
-          try { pw.entity.dispose({ disposeResources: false }); } catch { /* gone */ }
-          pw.entity = createBlockPhysicsEntity(pw.mesh, pw.def, spec, false);
-          applyVelocityImpulse(pw.entity, { x: 0, y: -0.9, z: 0 });
-        }
-        audio.playWobbleCreak(pw.mesh.position);
-      }
-    }
-
     // ---- Fort kit pieces: visuals live in shared batches / instance layers that follow the proxy ----
     function setPieceRoom(b, inRoom) {
       const v = b.vis;
-      if (!v) { setTreePortalClipped(b.mesh, !inRoom); return; }
+      if (!v) return;
       if (v.kind === 'batch' && v.handle) v.layer.setRoom(v.handle, inRoom);
       else if (v.kind === 'prop' && v.handle) v.layer.setRoom(v.handle, inRoom);
       else if (v.kind === 'jelly' && b.jelly) jellies.setRoom(b.jelly, inRoom);
@@ -827,7 +752,7 @@ export default {
 
     function setPieceCracked(b) {
       const v = b.vis;
-      if (!v) { lib.setCrackedVisual(b.mesh, b.material); if (!b.inRoom) setTreePortalClipped(b.mesh, true); return; }
+      if (!v) return;
       if (v.kind === 'batch' && v.handle) v.layer.setCrack(v.handle, 1);
       else if (v.kind === 'prop' && v.handle) {
         // ice frosts over, everything else darkens a little
@@ -945,24 +870,8 @@ export default {
     free.add(contactShadows);
     let occlusionTimer = 0;
 
-    function baseColorsOf(visual) {
-      const g = visual.userData.mainMesh?.geometry;
-      const c = g?.attributes?.color;
-      return c && visual.userData.ownedGeos?.includes(g) ? new Float32Array(c.array) : null;
-    }
-
     function setOccluded(b, on) {
-      if (b.vis) {
-        if (b.occluded !== on) { b.occluded = on; setPieceShade(b, on ? 0.85 : 1); }
-        return;
-      }
-      if (b.occluded === on || !b.baseCol) return;
-      b.occluded = on;
-      const c = b.mesh.userData.mainMesh?.geometry?.attributes?.color;
-      if (!c || c.array.length !== b.baseCol.length) return;
-      const k = on ? 0.85 : 1;
-      for (let i = 0; i < c.array.length; i++) c.array[i] = b.baseCol[i] * k;
-      c.needsUpdate = true;
+      if (b.vis && b.occluded !== on) { b.occluded = on; setPieceShade(b, on ? 0.85 : 1); }
     }
 
     function updateGrounding(dt) {
@@ -1021,7 +930,6 @@ export default {
     function clearStage() {
       clearCelebrationStars();
       vfx.clearTrails();
-      diorama.clearProjectileLight();
       for (const b of blocks) destroyBlockEntity(b);
       blocks.length = 0;
       fortKit.woodLayer.clear();
@@ -1046,16 +954,12 @@ export default {
       const clampedIdx = ((Math.floor(idx) % TOTAL_LEVELS) + TOTAL_LEVELS) % TOTAL_LEVELS;
       stageIndex = clampedIdx;
       const lvl = getLevel(stageIndex);
-      const mood = getMood(lvl.mood);
 
       if (lvl.worldId && diorama.activeWorldId !== lvl.worldId) {
         diorama.setWorld(lvl.worldId);
       }
-      diorama.applyMood(mood);
-      diorama.setPlatform(stageIndex); // level n -> PLATFORMS[n % 3]: levels 1, 2, 3 show all three
       vfx.setFogColor(diorama.activeTheme?.fogColor);
       audio.setWorldAmbience(diorama.worldDiorama.activeWorldDef);
-      audio.resetStageCombo();
 
       phase = 'playing';
       settleTimer = SETTLE_GRACE;
@@ -1064,7 +968,6 @@ export default {
       outOfShotsSettle = 0;
       outOfShotsHold = 0;
       reloadTimer = 0;
-      cursedBroken = 0;
 
       // Initialize Curated Finite Shot Queue for this stage
       const levelShots = Array.isArray(lvl.shots) && lvl.shots.length > 0 ? [...lvl.shots] : ['iron', 'iron', 'iron'];
@@ -1079,7 +982,7 @@ export default {
       // The fort spawns ASLEEP (static bodies): tall stacks stay rock-solid until a shot comes near,
       // then wakeFort() makes every piece dynamic at once.
       fortAwake = false;
-      let crystals = 0;
+      let impCount = 0;
       const batchEntries = { wood: [], stone: [] };
       const lanternDefs = [];
       for (let i = 0; i < lvl.pieces.length; i++) {
@@ -1108,24 +1011,16 @@ export default {
           visual = new Group();
           vis = { kind: 'jelly' };
         } else {
-          visual = lib.buildPieceVisual(def);
+          throw new Error(`Slingshot Smash: unknown fort piece ${def.shape}/${def.material}`);
         }
         visual.position.set(startX, startY, startZ);
         if (def.ry) visual.rotation.y = def.ry;
         if (def.rz) visual.rotation.z = def.rz;
 
-        if (!vis) setTreePortalClipped(visual, true);
-
-        const isInitiallyStatic = Boolean(
-          def.isStatic
-          || spec.isStatic
-          || spec.isKinematic
-          || def.material === 'glassLink'
-          || def.material === 'pendulumWeight',
-        );
+        const isInitiallyStatic = Boolean(def.isStatic || spec.isStatic || spec.isKinematic);
         const ent = createBlockPhysicsEntity(visual, def, spec, true);
 
-        if (def.material === 'crystal' || def.material === 'imp') crystals++;
+        if (def.material === 'imp') impCount++;
         const rec = {
           def,
           material: def.material,
@@ -1147,10 +1042,7 @@ export default {
           spd: 0, wspd: 0,
           startY,
           tiltWarned: false,
-          ricochetCd: 0,
           gorgePlayed: false,
-          meadowT: 0,
-          baseCol: vis ? null : baseColorsOf(visual),
           occluded: false,
           imp: null,
           jelly: null,
@@ -1184,7 +1076,7 @@ export default {
       state.stage = levelNum;
       state.stageName = lvl.name;
       state.worldId = diorama.activeWorldId;
-      state.worldName = diorama.worldDiorama.activeWorldDef?.name ?? mood.name ?? 'Sky Meadow';
+      state.worldName = diorama.worldDiorama.activeWorldDef?.name ?? state.worldName;
       state.worldIndex = getWorldIndexForLevel(levelNum);
       state.levelInWorld = getLevelInWorld(levelNum);
       state.isBoss = Boolean(lvl.isBoss);
@@ -1197,9 +1089,8 @@ export default {
       state.starsEarned = 0;
       state.bestStars = campaignProgress.starsByLevel[String(levelNum)] ?? 0;
       state.totalStars = getTotalStars(campaignProgress);
-      state.cursedBroken = 0;
-      state.crystalsTotal = crystals;
-      state.crystalsRemaining = crystals;
+      state.impsTotal = impCount;
+      state.impsRemaining = impCount;
       state.blocksTotal = blocks.length;
       state.blocksIntact = blocks.length;
       state.blocksBroken = 0;
@@ -1261,7 +1152,7 @@ export default {
 
         b.hp -= blast.damage;
         if (b.hp <= 0) {
-          if (b.material === 'tnt' || b.material === 'firework') chainKegs.push(b);
+          if (b.material === 'firework') chainKegs.push(b);
           else shatterBlock(b, 1.0, false);
         } else if (!b.cracked && b.hp < b.maxHp * 0.68) {
           markCracked(b);
@@ -1289,7 +1180,6 @@ export default {
         unusedShots,
         shotsFired: Math.max(1, state.shotsFiredStage),
         parShots: state.parShots,
-        cursedBroken,
       });
 
       state.starsEarned = stars;
@@ -1323,21 +1213,7 @@ export default {
       const posObj = { x, y, z };
       destroyBlockEntity(b);
 
-      if (b.material === 'tnt') {
-        triggerExplosion(x, y, z, spec.blastRadius, spec.blastImpulse);
-      } else if (b.material === 'glassLink') {
-        vfx.burstMaterial('glassLink', x, y, z, 0.9, true);
-        audio.playMaterialHit('glassLink', 0.9, true, posObj);
-        releasePendulumWeights(b.def.linkId);
-        buzzHands(0.35, 28);
-      } else if (b.material === 'cursedUrn') {
-        cursedBroken++;
-        state.cursedBroken = cursedBroken;
-        vfx.burstMaterial('cursedUrn', x, y, z, 0.95, true);
-        audio.playHazardPenalty(posObj);
-        diorama.addShake(0.30);
-        buzzHands(0.50, 42);
-      } else if (b.material === 'imp') {
+      if (b.material === 'imp') {      } else if (b.material === 'imp') {
         // non-violent pop: the spirit bursts into glowing star-candy and sparkles
         fortFx.konpeito(x, y, z);
         audio.playImpPop(posObj);
@@ -1349,29 +1225,22 @@ export default {
         vfx.burstMaterial('wood', x, y, z, 1.0, true);
         triggerExplosion(x, y, z, FIREWORK.blastRadius, FIREWORK.blastImpulse);
         fortFx.launchFireworks(posObj, readEyeLocal(_eye), PW, PH);
-      } else if (b.material === 'crystal') {
-        vfx.burstMaterial('crystal', x, y, z, 1.0, true);
-        audio.playCrystalShatter(posObj);
-        diorama.addShake(0.38);
-        diorama.triggerBounceFlash(x, y, z, 0x3ef0ff, 2.2);
-        if (allowHitstop) hitstopTimer = Math.max(hitstopTimer, 0.036);
-        buzzHands(0.58, 40);
       } else {
         const look = KIT_BURST[b.material] ?? b.material;
         vfx.burstMaterial(look, x, y, z, strength, true);
         audio.playMaterialHit(look, strength, true, posObj);
-        if ((b.material === 'stone' || b.material === 'boulder') && allowHitstop) {
+        if (b.material === 'stone' && allowHitstop) {
           diorama.addShake(0.32);
           diorama.triggerImpactGust(0.65);
           audio.pulseWindGust(0.55);
           hitstopTimer = Math.max(hitstopTimer, 0.038);
         }
-        buzzHands(b.material === 'glass' || b.material === 'ice' ? 0.25 : 0.44, 26);
+        buzzHands(b.material === 'ice' ? 0.25 : 0.44, 26);
       }
 
       lanterns.kick(x, y, z, 0.8 * strength);
-      const rem = countRemainingCrystals(blocks);
-      state.crystalsRemaining = rem;
+      const rem = countRemainingImps(blocks);
+      state.impsRemaining = rem;
 
       if (rem === 0 && phase === 'playing') {
         triggerStageClear();
@@ -1809,50 +1678,12 @@ export default {
         audio.updateStretchAudio(0, 0, rig.pouchPos, false);
       }
 
-      // ---- 10. Kinematic Swaying Bridge Platforms & Direct Havok Step ----
-      for (let i = 0; i < blocks.length; i++) {
-        const b = blocks[i];
-        if (b.broken || b.material !== 'swayPlatform') continue;
-        const prevX = b.mesh.position.x;
-        const amp = b.def.swayAmp ?? 0.18;
-        const spd = b.def.swaySpeed ?? 1.1;
-        const ph = b.def.swayPhase ?? 0;
-        const nx = b.baseX + Math.sin(elapsed * spd + ph) * amp;
-        const dx = nx - prevX;
-        b.prevX = prevX;
-        if (b.entity?.setPosition) {
-          b.entity.setPosition(nx, b.mesh.position.y, b.mesh.position.z);
-        } else {
-          b.mesh.position.x = nx;
-        }
-        // Gently carry resting dynamic blocks horizontally along the swaying bridge
-        if (Math.abs(dx) > 1e-6) {
-          const platTopY = b.mesh.position.y + b.def.h * 0.5;
-          for (let j = 0; j < blocks.length; j++) {
-            const rider = blocks[j];
-            if (rider.broken || rider === b || rider.isLockedStatic) continue;
-            const ryBot = rider.mesh.position.y - rider.def.h * 0.5;
-            if (
-              Math.abs(ryBot - platTopY) <= 0.055
-              && Math.abs(rider.mesh.position.x - prevX) <= b.def.w * 0.56
-              && Math.abs(rider.mesh.position.z - b.mesh.position.z) <= b.def.d * 0.85
-            ) {
-              if (rider.entity?.setPosition) {
-                rider.entity.setPosition(rider.mesh.position.x + dx, rider.mesh.position.y, rider.mesh.position.z);
-              } else {
-                rider.mesh.position.x += dx;
-              }
-            }
-          }
-        }
-      }
-
+      // ---- 10. Direct Havok Step ----
       if (directHavok) directHavok.step(safeDt);
 
       // ---- 11. Advance Projectiles, Velocity Trails, Normal-Map Glow & Deep-Valley Drop ----
       const activeGorgeAudio = diorama.activeTheme?.gorgeAudio ?? 'splash';
       let maxProjSpeed = 0;
-      let leadLightProj = null;
       for (let i = projectiles.length - 1; i >= 0; i--) {
         const p = projectiles[i];
         p.age += safeDt;
@@ -1875,23 +1706,6 @@ export default {
           curSpeed = Math.hypot(cvx, cvy, cvz);
           const drop = p.prevSpeed - curSpeed;
 
-          // Check Brass Ricochet Plate deflection ping!
-          for (let bi = 0; bi < blocks.length; bi++) {
-            const b = blocks[bi];
-            if (b.broken || b.material !== 'ricochet' || b.ricochetCd > 0) continue;
-            const d = p.mesh.position.distanceTo(b.mesh.position);
-            if (d < p.radius + Math.max(b.def.w, b.def.h, b.def.d) * 0.56) {
-              const dot = (cvx * p.prevVx + cvy * p.prevVy + cvz * p.prevVz)
-                / Math.max(0.01, curSpeed * p.prevSpeed);
-              if (dot < 0.80) {
-                b.ricochetCd = 0.22;
-                audio.playRicochet(p.mesh.position);
-                vfx.burstMaterial('ricochet', p.mesh.position.x, p.mesh.position.y, p.mesh.position.z, 0.9, false);
-                buzzHands(0.28, 18);
-              }
-            }
-          }
-
           // Fuse Bomb detonates surgically on first solid impact!
           if (p.type === 'blast' && !p.detonated && p.age > 0.08 && drop > 2.4) {
             p.detonated = true;
@@ -1906,7 +1720,6 @@ export default {
           p.prevSpeed = curSpeed;
         }
         if (curSpeed > maxProjSpeed) maxProjSpeed = curSpeed;
-        if (!leadLightProj && curSpeed > 0.6) leadLightProj = p;
 
         // Horizon haze fade when overshooting past z < -3.0 m or plunging off the bridge cliff!
         const px = p.mesh.position.x;
@@ -1950,16 +1763,6 @@ export default {
           audio.playGorgeLanding(activeGorgeAudio, p.mesh.position);
         }
 
-        // Direct projectile proximity shatter for Static Glass-Link chains (drops Pendulum Weights!)
-        for (let bi = 0; bi < blocks.length; bi++) {
-          const b = blocks[bi];
-          if (b.broken || b.material !== 'glassLink') continue;
-          const dist = p.mesh.position.distanceTo(b.mesh.position);
-          if (dist < p.radius + Math.max(b.def.w, b.def.h) * 0.72) {
-            shatterBlock(b, 1.0, false);
-          }
-        }
-
         if (p.age > PROJ_MAX_LIFE || pz < -15.5 || py < diorama.deckY - 3.6 || py < roomFloorY - 2.4) {
           vfx.releaseTrail(p.trailId);
           if (p.entity) {
@@ -1970,42 +1773,11 @@ export default {
         }
       }
 
-      if (leadLightProj) {
-        const lp = leadLightProj.mesh.position;
-        const glowInt = leadLightProj.type === 'blast' ? 0.95 : (leadLightProj.type === 'split' ? 0.80 : 0.45);
-        diorama.setProjectileLight(lp.x, lp.y, lp.z, leadLightProj.trailColor, glowInt);
-      } else {
-        diorama.clearProjectileLight();
-      }
-
       // ---- 12. Monitor Fortress Rigid-Body Impacts, Wobble Creaks, Shattering & Room Breakouts ----
       let maxBlockSpeed = 0;
       for (let i = 0; i < blocks.length; i++) {
         const b = blocks[i];
         if (b.broken) continue;
-        if (b.ricochetCd > 0) b.ricochetCd = Math.max(0, b.ricochetCd - rawDt);
-
-        if (b.mesh.userData.animCrystal) {
-          const ac = b.mesh.userData.animCrystal;
-          ac.prism.rotation.y = elapsed * 2.1 + i;
-          ac.heart.rotation.y = -elapsed * 2.8 + i;
-          ac.ring.rotation.z = elapsed * 1.6 + i;
-          const pulse = phase === 'out_of_shots' ? (1.16 + Math.sin(elapsed * 12 + i) * 0.18) : 1.0;
-          ac.prism.scale.set(0.95 * pulse, 1.38 * pulse, 0.95 * pulse);
-          ac.prism.position.y = 0.012 + Math.sin(elapsed * 3.1 + i) * 0.004;
-          ac.heart.position.y = ac.prism.position.y;
-          ac.ring.position.y = ac.prism.position.y;
-        }
-        if (b.mesh.userData.animFuse) {
-          b.mesh.userData.animFuse.scale.setScalar(0.82 + Math.sin(elapsed * 24 + i * 2) * 0.35);
-        }
-        if (b.mesh.userData.animHazard) {
-          b.mesh.userData.animHazard.runeRing.rotation.z = elapsed * 1.8 + i;
-          b.mesh.userData.animHazard.halo.rotation.z = -elapsed * 2.4 + i;
-        }
-        if (b.mesh.userData.animLink) {
-          b.mesh.userData.animLink.scale.x = 1.0 + Math.sin(elapsed * 5 + i) * 0.05;
-        }
 
         if (!b.inRoom && b.mesh.position.z > -0.02) {
           b.inRoom = true;
@@ -2089,7 +1861,7 @@ export default {
               }
             }
 
-            if (b.material === 'crystal' || b.material === 'cursedUrn' || b.material === 'imp') {
+            if (b.material === 'imp') {
               const fellFar = (b.startY - by) > 0.22 && spd > 0.85;
               const tippedOver = (Math.abs(b.mesh.rotation.x) + Math.abs(b.mesh.rotation.z)) > 1.15;
               if (fellFar || tippedOver || by < diorama.deckY - 0.35) {
@@ -2103,7 +1875,6 @@ export default {
         b.prevVx = vx; b.prevVy = vy; b.prevVz = vz;
         b.prevWx = wx; b.prevWy = wy; b.prevWz = wz;
 
-        // Knocked-off fortress blocks tumbling into the open valley gorge fade smoothly into mist & splash/echo!
         const blockY = b.mesh.position.y;
         const blockZ = b.mesh.position.z;
         if (!b.inRoom && blockZ < -0.5 && blockY < diorama.deckY - 0.45) {
@@ -2164,7 +1935,7 @@ export default {
         if (settled) outOfShotsSettle += rawDt;
         else outOfShotsSettle = Math.max(0, outOfShotsSettle - rawDt * 0.5);
 
-        if ((outOfShotsSettle >= 1.1 || outOfShotsWait >= 3.4) && state.crystalsRemaining > 0) {
+        if ((outOfShotsSettle >= 1.1 || outOfShotsWait >= 3.4) && state.impsRemaining > 0) {
           phase = 'out_of_shots';
           state.phase = 'out_of_shots';
           outOfShotsHold = 0;
@@ -2189,7 +1960,7 @@ export default {
           if (!st.popped) {
             st.popped = true;
             audio.playStarPop(st.index);
-            vfx.burstMaterial('ricochet', st.targetPos.x, st.targetPos.y, st.targetPos.z, 0.85, false);
+            vfx.burstMaterial('sparkle', st.targetPos.x, st.targetPos.y, st.targetPos.z, 0.85, false);
           }
           const u = Math.min(1, localT / 0.52);
           const ease = 1 - Math.pow(1 - u, 3);
@@ -2239,7 +2010,6 @@ export default {
       for (const g of colliderGeos) g.dispose();
       invisibleMat.dispose();
 
-      for (const m of Object.values(portalMats)) m.dispose();
       imps.dispose();
       lanterns.dispose();
       jellies.dispose();
@@ -2277,21 +2047,19 @@ export default {
       update,
       dispose,
       // PlayWall waits for this (a few seconds at most) before showing the
-      // game, so the arch and the painted world are warmed with the rest.
-      get ready() { return diorama.platformLoaded && diorama.worldDiorama.artReady && fortKit.ready; },
+      // game, so the plinth textures and the night sky are warmed with the rest.
+      get ready() { return diorama.ready && fortKit.ready; },
       // and the block, ammo and star materials it only puts in the window later
       get warmMaterials() {
         return [
-          ...Object.values(lib.materials), ...Object.values(portalMats), ...fortKit.materials,
-          ...imps.materials, ...lanterns.materials, ...jellies.materials, ...fortFx.materials,
+          ...Object.values(lib.materials), ...fortKit.materials,
+          ...imps.materials, ...lanterns.materials, ...jellies.materials, ...fortFx.materials, ...diorama.materials,
         ];
       },
       state,
       loadStage,
       loadLevel: loadStage,
       reset: () => loadStage(stageIndex),
-      // Dev: show floating platform i (0 basalt, 1 timber fort, 2 mossy islet) without changing level.
-      setPlatform(i) { return diorama.setPlatform(i); },
       setWorld(worldId) {
         const ok = diorama.setWorld(worldId);
         if (ok) {
@@ -2326,7 +2094,7 @@ export default {
       },
       forceClear() {
         for (const b of blocks) {
-          if ((b.material === 'crystal' || b.material === 'imp') && !b.broken) shatterBlock(b, 1.0, false);
+          if (b.material === 'imp' && !b.broken) shatterBlock(b, 1.0, false);
         }
       },
       drainShots() {
@@ -2381,7 +2149,6 @@ export default {
             zMin: DAIS_COLLIDER.z - DAIS_COLLIDER.d * 0.5,
             zMax: DAIS_COLLIDER.z + DAIS_COLLIDER.d * 0.5,
           },
-          pierColliders: diorama.pierColliders,
           activeProjectiles: projectiles.map(p => ({
             type: p.type,
             x: +p.mesh.position.x.toFixed(3),
