@@ -625,3 +625,9 @@ Kas: kids wandering at the wall started games by accident with Quest's far point
 
 ## 2026-12-10 Slingshot Smash far-only layers (360 dropped)
 - **Slingshot Smash: 360 panorama dropped, far-only painted layers (Kas 2026-12-10 12:33).** Kas tested PR 167 on Quest: both modes were "the worst so far": the 360 picture read as a fuzzy sphere far away with no clear detail (1774x887 = about 5 px/deg), Mode A felt like floating. Back to the PR 164 window-fitted layers (game folder + test restored from `claude/backup-before-slingshot-360`; `assets/sky360/` removed), WITHOUT the painted flanking-trees layer `L2_flanking_trees` (painted near trees looked flat / "on the floor"). Now: L0 sky (19 m) + L1 far mountains and hills (14.5 m), fitted to the window, 3D meadow + knoll in front, fully painted by 11 m. One fewer draw call. Rule: painted art must be FAR things only; anything near is real 3D. Checks: 180/180 tests, build; IWER: sky, mountains and meadow show, shot breaks blocks, `__home()` disposes, no frame errors. Quest test pending.
+
+## 2026-12-10 Wall refresh (static wall, no launch hold)
+- Kas: "the wall does not stay static"; wants no unnecessary processes and no slower game starts. Decision: the wall's content never moves except during the launch/return animation the person triggers. Removed shake/jelly/tremble/hover rise/press dip, the prewarm hold, and dead per-frame work (hidden charge paths, conduits, lean). Prewarm now only runs in the background.
+- Honest note: some swim of virtual content against passthrough is normal on Quest (rendering vs camera latency, most visible up close and when frames drop). If Kas still sees it after this, measure fps with OVR Metrics Tool before more code changes.
+- Tests 179/179, build OK, IWER all 14 games open/play/home. Quest test pending.
+

@@ -4,12 +4,12 @@
 // game is a neon hex portal in the glass, stepping back in rings of its
 // accent colour, that looks into that game's little world behind the glass.
 // Visuals: glass-wall.js.
-// Choosing: a portal you reach for glows in its game's colour and its world
-// rises to meet your finger.
+// Choosing: a portal you reach for glows in its game's colour. The wall
+// itself never moves or wobbles (2026-12-10, Kas: the wall stays static).
 // Opening a game (0.14, one motion of about 2 s; Kas found the 0.12 launch
 // "layered and fake" and wants the wall to feel alive and the games
-// connected): the portal dips under your finger and takes its game's
-// colour; the reactor beats; every other world is pulled across the glass into it (each lands with a
+// connected): the portal takes its game's colour; the reactor beats;
+// every other world is pulled across the glass into it (each lands with a
 // spark and a note); the portal lifts out of the glass towards you as a
 // glowing hex box, its world surging up to the front; then it pops and the
 // game unfolds across the wall from it (0.19 Portal Unfold: a neon loop
@@ -45,7 +45,7 @@ import {
   EqualStencilFunc, KeepStencilOp,
   SceneUnderstandingSystem, XRMesh, Box3,
 } from '@iwsdk/core';
-import { glassPane, reactor, portal, emptySlot, chargePath, neonHex, liftFrame, wallOutline, pullRing, stencil, NEON, NEON_GLOW, PORTAL_REF, REACTOR_REF, WINDOW_REF } from './glass-wall.js';
+import { glassPane, reactor, portal, emptySlot, neonHex, liftFrame, wallOutline, pullRing, stencil, NEON, NEON_GLOW, PORTAL_REF, REACTOR_REF, WINDOW_REF } from './glass-wall.js';
 import { toolModel, wearGlove, isGloveTool } from './tools.js';
 import { createUnfold } from './portal-unfold.js';
 import { createOrbStream } from './orb-stream.js';
@@ -85,7 +85,7 @@ const NEON_C = new Color(NEON), GLOW_C = new Color(NEON_GLOW);
 // game's accent over about ACCENT_T s when it opens.
 const BASE_TINT = .45, ACCENT_T = .35;
 const FRAME_C = new Color(0xe9f4ff), FRAME_GLOW_C = new Color(0x9fd0ff);
-// The living wall: a heartbeat runs from the reactor down every conduit,
+// The living wall: the reactor beats and the portals glint, near ones first,
 // faster when a hand is near it. (2026-12-10, Kas: back to basics. The
 // escaping toys, Easter Egg visitors, glass shards and the storm are gone;
 // they are in Git history before this change if they are wanted again.)
@@ -98,11 +98,6 @@ const TOOL_AT = .95, TOOL_WAIT = 7, TOOL_GIVE = 16;
 const smooth = x => { x = clamp01(x); return x * x * x * (x * (x * 6 - 15) + 10); };
 const easeInBack = x => { x = clamp01(x); return x * x * (2.70158 * x - 1.70158); }; // a little back first, then faster and faster
 const bump = (t, at, w) => Math.max(0, 1 - Math.abs(t - at) / w);
-// Where the wave's front is, t s after it left the reactor: it speeds up
-// along the conduits, then runs round the portal's tube.
-const waveFront = (P, t, lineT, wrapT) => t < lineT ? P.wrapAt * Math.pow(clamp01(t / lineT), 1.5)
-  : P.wrapAt + (P.length - P.wrapAt) * clamp01((t - lineT) / wrapT);
-
 export class PlaySystem extends createSystem({
   wall: { required: [Wall] },
 }) {
@@ -118,9 +113,7 @@ export class PlaySystem extends createSystem({
     this.art = null;          // everything of the hub that is not an SDK target
     this.glass = null; this.reactor = null;
     this.portals = [];        // game portals: {entity, volume, mask, world, neon, live, game, cell, ...}
-    this.conduits = [];       // the neon wiring, one per portal (see glassLayout wires)
-    this.paths = [];          // per portal: the energy wave's way from the reactor
-    this.wave = null;         // the launch's energy wave {P, lineT, wrapT, room}
+    this.wave = null;         // the launch under way {room}
     this.unfoldFx = createUnfold(this.root); // the neon loop and window a wall game unfolds through
     this.lift = null;         // the glowing box edges of the lifted portal
     this.others = []; this.dmax = 1; // what gets pulled into the opened portal
@@ -129,8 +122,7 @@ export class PlaySystem extends createSystem({
     this.touching = new Set(); // empties (and the reactor) a fingertip is in, for the boop
     this.inv = new Matrix4(); this.tip = new Vector3(); this.tmp = new Vector3();
     this.rootInv = new Matrix4(); this.eye = new Vector3(0, 0, 1);
-    this.idleT = 0; this.idleNext = 0;
-    this.beatGap = BEAT; this.shakeA = 0;
+    this.idleT = 0; this.beatGap = BEAT;
     this.orbs = createOrbStream(this.root);  // tapped portal -> core while a tool game waits
     this.accentK = 0; this.accentC = new Color(NEON_GLOW); // the frame and core's turn to the game's colour
     this.ripples = [];                     // neon hex ripples on the glass
@@ -144,8 +136,8 @@ export class PlaySystem extends createSystem({
     this.time = 0; this.boops = 0;
     if (import.meta.env.DEV) window.__play = () => ({
       phase: this.phase, game: this.current?.def.id ?? null, t: this.time,
-      wave: this.wave ? { game: this.launch?.game.id, front: this.wave.front ?? -1, length: this.wave.P.length } : null,
-      eye: this.eye.toArray(), lean: this.portals.map(p => [p.sx, p.sy]), ripples: this.ripples.length,
+      wave: this.wave ? { game: this.launch?.game.id, room: this.wave.room } : null,
+      eye: this.eye.toArray(), ripples: this.ripples.length,
       hexes: this.portals.map(h => ({ id: h.game.id, position: h.volume.getWorldPosition(new Vector3()).toArray(), r: h.cell.r, visible: h.volume.visible })),
       outlines: this.empties.map(o => o.root.getWorldPosition(new Vector3()).toArray()),
       reactor: this.reactor ? { position: this.reactor.group.getWorldPosition(new Vector3()).toArray(), r: this.reactor.cell.r, k: this.reactor.k } : null,
@@ -185,37 +177,17 @@ export class PlaySystem extends createSystem({
     const L = glassLayout(width, height, GAMES.length), shade = SHADE;
     this.art = new Group(); this.honey.add(this.art);
     this.glass = glassPane(width, height); this.art.add(this.glass.group);
-    this.reactor = Object.assign(reactor(L.reactor.r, { shade }), { cell: L.reactor, k: 1, flare: 0, near: 0, rise: null, sx: 0, sy: 0 });
+    this.reactor = Object.assign(reactor(L.reactor.r, { shade }), { cell: L.reactor, k: 1, flare: 0, near: 0 });
     this.reactor.group.position.set(L.reactor.x, L.reactor.y, 0); this.art.add(this.reactor.group);
-    this.reactor.inner.matrixAutoUpdate = false;
-    // 0.19: no conduit lines on the glass (Kas's hub redesign). The wiring
-    // layout still times the heartbeat (paths, hidden).
-    this.conduits = [];
-    const unseen = new Group(); unseen.visible = false; this.art.add(unseen);
     this.portals = L.games.map((slot, i) => {
       const p = portal(slot, GAMES[i], PORTAL_REF(i), { shade });
-      p.world.matrixAutoUpdate = false;
       const entity = this.world.createTransformEntity(p.volume, { parent: this.honeyEntity, persistent: true }).addComponent(PokeInteractable); // touch only: no ray (far pinch) launches
       const color = p.accent;
-      return { ...p, i, entity, cell: slot, wasPressed: true, k: 1, hover: 0, flare: 0, glint: 0, zoom: 0, sx: 0, sy: 0,
+      return { ...p, i, entity, cell: slot, wasPressed: true, k: 1, hover: 0, flare: 0, glint: 0, glintAt: -1, zoom: 0,
         px: slot.x, py: slot.y, lz: 0, rs: 1, tint: 0, color, tintC: color };
     });
-    // Each portal's energy path: along its chain of conduits from the
-    // reactor (round the tube of any portal it passes), then round its own tube.
-    this.paths = L.games.map((g, i) => {
-      const chain = [];
-      for (let j = i; j >= 0 && chain.length <= L.games.length; j = L.wires[j].from) chain.unshift(j);
-      const steps = [];
-      chain.forEach((j, k) => {
-        if (k > 0) { const w0 = L.wires[chain[k - 1]]; steps.push({ arc: L.games[chain[k - 1]], from: { x: w0.x1, y: w0.y1 }, to: { x: L.wires[j].x0, y: L.wires[j].y0 } }); }
-        steps.push({ line: L.wires[j] });
-      });
-      steps.push({ wrap: g, from: { x: L.wires[i].x1, y: L.wires[i].y1 } });
-      const path = chargePath(steps, { tint: GAMES[i].color }); unseen.add(path.group);
-      return Object.assign(path, { chain, hops: chain.length, run: -1 });
-    });
     this.empties = L.empties.map(slot => { const o = emptySlot(slot, { shade }); this.art.add(o.root); return { ...o, cell: slot, k: 1, wobble: 0, wobbleT: 0, px: slot.x, py: slot.y }; });
-    this.idleT = 0; this.idleNext = 0;
+    this.idleT = 0;
     for (const r of this.ripples) { this.root.remove(r.group); disposeTree(r.group); }
     this.ripples.length = 0;
     this.accentK = 0;
@@ -244,13 +216,11 @@ export class PlaySystem extends createSystem({
     return { parts, proxy, entity, ready: false, pull: 0, shown: 0, near: 0, tick: 0, pos: new Vector3(0, 0, RING_REST), vel: new Vector3(), fired: false };
   }
 
-  // Something hit the glass from inside at (x, y): it rings (two neon
-  // ripples), the glass jolts and nearby portals shake.
+  // A press or a shut at (x, y): the glass rings (two neon ripples). Nothing
+  // moves: the wall and the portals stay exactly where they are.
   thump(x, y, k = 1) {
     this.ripple(x, y, .02, .09 + .08 * k, NEON_GLOW, .5);
     this.ripple(x, y, .01, .05 + .05 * k, 0xffffff, .35);
-    this.shakeA = Math.max(this.shakeA, .0022 * k);
-    for (const p of this.portals) { const d = Math.hypot(p.cell.x - x, p.cell.y - y); if (d < .35) p.shake = Math.max(p.shake ?? 0, k * (1 - d / .35)); }
   }
   // Fingertips (touches) and hands (grip point + pinch/trigger state from the
   // SDK's select state) in wall coordinates, relative to the wall face.
@@ -293,10 +263,9 @@ export class PlaySystem extends createSystem({
 
   // Opening a game: see the top of the file.
   startGame(p) {
-    const P = this.paths[p.i], room = !!p.game.room, R = this.reactor;
+    const room = !!p.game.room, R = this.reactor;
     this.clearLaunch();
-    this.wave = { P, lineT: .13 * P.hops, wrapT: .22, room, front: -1 };
-    P.run = -1;
+    this.wave = { room };
     // The game's code loads now (if reaching for the portal has not already
     // started it); the launch waits for it at the pop. If it cannot load
     // (offline), the wall goes home and the portal can be pressed again.
@@ -354,14 +323,12 @@ export class PlaySystem extends createSystem({
     if (this.current && !this.current.room) this.clipToWindow(this.current.group, false);
     this.clearLaunch();
     const L = this.launch; L.mask.renderOrder = -100; L.lz = 0; L.rs = 1;
-    if (this.wave) this.wave.P.group.visible = false;
     this.phase = 'playing'; this.phaseT = 0; this.ring.ready = false;
   }
   // Back in the hub; the wall's heart beats at once.
   toMenu() {
     this.clearLaunch(); this.dropToolShow(); clearSpills();
     for (const p of this.portals) p.mask.renderOrder = -100;
-    if (this.wave) this.wave.P.group.visible = false;
     this.wave = null; this.phase = 'menu'; this.phaseT = 0; this.idleT = 1e3;
     this.glass?.setFade(1);
   }
@@ -413,15 +380,13 @@ export class PlaySystem extends createSystem({
     this.warm.game = this.current;
     this.warm.show = () => { group.visible = true; extras.forEach((o, i) => { o.visible = shown[i]; }); };
   }
-  // One frame of prewarm; the game is shown once it is warm and show is true.
-  // Returns true when warm, false while still warming, undefined with no game.
+  // One frame of background prewarm. The game is shown as soon as show is
+  // true, warm or not: the launch never waits for warming (Kas, 2026-12-10).
   warmGame(dt, show) {
     const w = this.warm, cur = this.current;
-    if (!cur) return undefined;
-    if (!w || w.game !== cur) return true;
+    if (!cur || !w || w.game !== cur) return;
     if (!w.done) w.step(dt);
-    if (w.done && show && !w.shown) { w.shown = true; w.show(); }
-    return w.done;
+    if (show && !w.shown) { w.shown = true; w.show(); }
   }
   // The play space from the SDK's room scan, in the stage's (games') wall
   // coordinates; worked out again at most once a second, since planes arrive
@@ -481,7 +446,6 @@ export class PlaySystem extends createSystem({
       if (!room) { this.unfoldFx.begin(L.cell, this.wallW, this.wallH); this.setUnfold(1, 1); }
     }
     if (this.worn) this.worn.off = true; // the glove rolls off
-    if (this.wave) this.wave.P.group.visible = false;
     if (L) {
       this.setPull(L);
       for (const o of this.others) { o.back = .85 + .3 * o.d / this.dmax + .05 * Math.random(); o.out = false; }
@@ -501,21 +465,20 @@ export class PlaySystem extends createSystem({
   animate(dt, width, height) {
     const L = this.launch, R = this.reactor, W = this.wave;
     for (const p of this.portals) p.flare = 0;
-    R.rise = null;
     if (this.phase === 'launch') this.animateLaunch(this.phaseT, dt, width, height);
     else if (this.phase === 'return') this.animateReturn(this.phaseT, dt);
     else if (this.phase === 'playing') {
-      for (const p of [...this.portals, ...this.empties, ...this.conduits]) p.k = 0;
+      for (const p of [...this.portals, ...this.empties]) p.k = 0;
       R.k = 0;
       // A room game keeps its portal open in its game's colour.
       if (W?.room && L) { L.roomK = (L.roomK ?? 1) + ((this.roomShut ? 0 : 1) - (L.roomK ?? 1)) * Math.min(1, dt * 3); L.k = L.roomK; L.zoom = 1; L.tint = 1; L.tintC = L.color; L.lz = 0; L.rs = 1; L.px = L.cell.x; L.py = L.cell.y; }
     } else {
-      // The hub: a portal you reach for glows in its colour and its world
-      // rises to meet your finger.
-      for (const p of [...this.portals, ...this.empties, ...this.conduits]) p.k = 1;
+      // The hub: a portal you reach for glows in its colour (it does not
+      // move or grow: nothing on the wall moves until a game is picked).
+      for (const p of [...this.portals, ...this.empties]) p.k = 1;
       for (const p of this.portals) {
-        p.px = p.cell.x; p.py = p.cell.y; p.lz = 0; p.rs = 1 + .04 * p.hover;
-        p.zoom = .22 * p.hover; p.tint = .55 * p.hover; p.tintC = p.color;
+        p.px = p.cell.x; p.py = p.cell.y; p.lz = 0; p.rs = 1;
+        p.zoom = 0; p.tint = .55 * p.hover; p.tintC = p.color;
       }
       for (const o of this.empties) { o.px = o.cell.x; o.py = o.cell.y; }
       R.k = 1; R.flare = Math.max(0, R.flare - dt * 1.5);
@@ -528,24 +491,18 @@ export class PlaySystem extends createSystem({
     this.fx.update(dt);
   }
   animateLaunch(t, dt, width, height) {
-    const L = this.launch, R = this.reactor, W = this.wave, P = W.P, cx = L.cell.x, cy = L.cell.y;
+    const L = this.launch, R = this.reactor, W = this.wave, cx = L.cell.x, cy = L.cell.y;
     // A game with a tool holds here, box out, until the tool is on a hand.
     const waiting = !this.toolGo && t >= TOOL_AT;
     if (waiting) t = this.phaseT = TOOL_AT;
-    // A wall game is built hidden while the box lifts, and the launch holds
-    // just before the pop until its shaders and textures are on the GPU
-    // (prewarm.js), so showing it never freezes a frame.
+    // A wall game is built hidden while the box lifts, and its shaders and
+    // textures go to the GPU a few at a time in the background (prewarm.js).
+    // The launch never waits for that: a wall game shows at the pop, a room
+    // game as soon as it is made.
     if (!W.room && !this.current && t > LIFT_AT && L.game.module && this.toolGo) this.createHidden(L.game, width, height);
-    // (A wall game appears at the pop, a room game as soon as it is warm.)
-    if (this.warmGame(dt, W.room || t >= POP - .05) === false && !W.room && t >= POP - .05) t = this.phaseT = POP - .05;
-    // 1. The press: the portal dips under the finger, springs back and takes
-    // its game's colour; the reactor beats (R.beat) and the energy runs down
-    // the conduits to it, in the game's colour.
-    W.front = waveFront(P, t, W.lineT, W.wrapT);
-    const pk = 1 - smooth((t - POP) / .3);
-    P.update(W.front, 'fill', pk, t < W.lineT ? 1 : 0);
+    this.warmGame(dt, W.room || t >= POP - .05);
+    // 1. The press: the portal takes its game's colour and the reactor beats.
     R.k = L.game.tool ? 1 - smooth((t - POP - .05) / .4) : 1 - smooth((t - .35) / .4); // a tool game keeps the core open
-    this.conduits.forEach((c, j) => { c.k = P.chain.includes(j) ? pk : 1 - smooth((t - .1) / .3); });
     if (waiting) { this.toolWell(dt); return; }
     // 2. The gather: everything else is pulled across the glass into it.
     for (const o of this.others) {
@@ -563,11 +520,11 @@ export class PlaySystem extends createSystem({
     const up = easeOutBack((t - LIFT_AT) / LIFT_T);
     const lift = t < POP ? (t < LIFT_AT ? 0 : up) : 1 - smooth((t - POP) / (W.room ? .4 : .25));
     L.px = cx; L.py = cy;
-    L.lz = LIFT * lift - .012 * Math.exp(-8 * t) * Math.cos(16 * t);
-    L.rs = 1 + .04 * L.hover + .12 * lift;
+    L.lz = LIFT * lift;
+    L.rs = 1 + .12 * lift;
     L.k = W.room ? 1 : 1 - smooth((t - POP - .05) / .3);
     L.tint = Math.max(.55 * L.hover, smooth(t / .25)); L.tintC = L.color;
-    L.zoom = .22 + .78 * smooth((t - LIFT_AT) / (LIFT_T + .1));
+    L.zoom = smooth((t - LIFT_AT) / (LIFT_T + .1));
     L.flare = .6 * bump(t, .05, .15) + 1.2 * bump(t, POP, .2);
     const frameA = smooth((t - LIFT_AT) / .2) * (1 - smooth((t - POP) / (W.room ? .4 : .25)));
     this.lift?.set(Math.max(0, L.lz), L.cell.r * L.rs, L.color, frameA);
@@ -577,7 +534,6 @@ export class PlaySystem extends createSystem({
       // It breaks out: the cracks flash and heal, a shockwave rings across
       // the glass, and the stampede pours out into the room.
       for (const [r1, life, col] of [[.35, .55, L.game.color], [.6, .75, NEON_GLOW], [.9, .95, 0xffffff]]) this.ripple(cx, cy, L.cell.r, r1 + L.cell.r, col, life);
-      this.shakeA = Math.max(this.shakeA, .004);
       sfx.noise({ type: 'bandpass', f: 300, f2: 2800, a: .05, d: .9, peak: .07, q: .8 });
       sfx.noise({ type: 'highpass', at: .15, f: 2000, f2: 6000, a: .1, d: .6, peak: .03 });
       if (!W.room) { this.unfoldFx.begin(L.cell, width, height); this.setUnfold(0, 1.2); }
@@ -605,7 +561,7 @@ export class PlaySystem extends createSystem({
   // goes on. If nobody reaches in, it floats out to meet you: touch it to
   // put it on. Called every frame while the launch waits (see animateLaunch).
   toolWell(dt) {
-    const L = this.launch, R = this.reactor, P = this.wave.P;
+    const L = this.launch, R = this.reactor;
     let S = this.toolSt;
     if (!S) {
       const m = toolModel(L.game.tool, L.game.color);
@@ -615,9 +571,7 @@ export class PlaySystem extends createSystem({
       [0, 2, 4, 7].forEach((i, k) => sfx.tone({ type: 'sine', f: PENTA[i], at: k * .08, d: .3, peak: .04 }));
     }
     S.t += dt; S.T += dt;
-    // The chosen world feeds the core: pulses in its colour run down the
-    // conduits from the portal to the reactor, and the core beckons.
-    P.update(P.length * (1 - (S.T * .8) % 1), 'pulse', 1, 0);
+    // The core beckons.
     const beat = Math.floor(S.T / 1.6);
     R.flare = .25 + .5 * bump(S.T % 1.6, .08, .14);
     if (beat !== S.beat) { S.beat = beat; if (beat % 2 === 0 && S.phase !== 'worn') sfx.tone({ type: 'sine', f: PENTA[4], d: .25, peak: .02 }); }
@@ -729,7 +683,7 @@ export class PlaySystem extends createSystem({
       if (L.inside) L.inside.visible = true;
       this.phaseT = t = FOLDED;
       this.fx.burst(new Vector3(cx, cy, .04), { n: 14, colors: [L.game.color, 0xffffff], tex: 'dot', speed: .22, grav: .03, life: .55, size: .008 });
-      this.thump(cx, cy, 1); this.jelly = .6; this.jellyT = 0;
+      this.thump(cx, cy, 1);
       for (const [r1, life, col] of [[.2, .45, 0xffffff], [.45, .6, L.accent]]) this.ripple(cx, cy, L.cell.r, r1 + L.cell.r, col, life);
     }
     // 2. The portal is back in the glass; its colour fades back to neon.
@@ -753,87 +707,50 @@ export class PlaySystem extends createSystem({
     if (t > end) this.toMenu();
   }
 
-  // No lean: what is behind the glass is never sheared towards the eye
-  // (see the top of the file). st keeps the shear {sx, sy} for shearMatrix.
-  lean(px, py, st) { st.sx = 0; st.sy = 0; }
-  // A matrix that shears (sx, sy) about the glass, then moves by z and scales.
-  shearMatrix(obj, st, z = 0, scale = 1) {
-    obj.matrix.set(scale, 0, st.sx * scale, st.sx * z, 0, scale, st.sy * scale, st.sy * z, 0, 0, scale, z, 0, 0, 0, 1);
-    obj.matrixWorldNeedsUpdate = true;
-  }
-
   // Pose and light everything in the hub from its k (0 closed .. 1 open).
   drawHub(dt) {
     const T = this.time, room = this.phase === 'playing' && this.wave?.room, shown = this.phase !== 'playing' || room, R = this.reactor;
     this.art.visible = shown;
     if (!shown) { for (const p of this.portals) p.volume.visible = false; return; }
-    this.glass.update(dt, T);
-    // A thump jolts everything behind and on the glass a few millimetres
-    // (the wall's own outline never moves).
-    this.shakeA = Math.max(0, this.shakeA - dt * .012);
-    const sa = this.shakeA;
-    this.art.position.set(sa * (Math.random() * 2 - 1), sa * (Math.random() * 2 - 1), -sa * Math.random());
-    // jelly: after the portal shuts on the way home the glass wobbles and settles
-    this.jelly = Math.max(0, (this.jelly ?? 0) - dt * 1.3); this.jellyT = (this.jellyT ?? 0) + dt;
-    const jw = .018 * this.jelly * this.jelly * Math.sin(this.jellyT * 22);
-    this.art.scale.set(1 + jw, 1 - jw, 1);
     this.rootInv.copy(this.root.matrixWorld).invert();
     if (this.player?.head) this.player.head.getWorldPosition(this.eye).applyMatrix4(this.rootInv);
     // Reactor: its opening closes like an iris; it glows brighter when a hand
-    // is near; its tunnel leans towards your eyes.
+    // is near.
     const rk = Math.max(0, R.k);
     R.mask.scale.setScalar(Math.max(.001, Math.min(1.08, rk)));
     R.inner.visible = R.rim.group.visible = rk > .01;
     R.rim.group.scale.setScalar(.9 + .1 * Math.min(1, rk));
-    if (R.inner.visible) { this.lean(R.cell.x, R.cell.y, R); this.shearMatrix(R.inner, R); }
     const heart = R.beat !== undefined ? .45 * bump(R.beat, .06, .12) + .3 * bump(R.beat, .32, .12) : 0;
-    R.update(dt, T, Math.min(1, rk) * (.85 + .3 * R.near) + R.flare + heart, R.rise);
-    // Conduits: steady neon wiring.
-    for (const c of this.conduits) {
-      const k = clamp01(c.k);
-      c.group.visible = k > .01;
-      c.core.material.opacity = .55 * k; c.glow.material.opacity = .3 * k;
-      if (c.shade) c.shade.material.opacity = k;
-    }
-    // Heartbeat: the reactor beats (a double glow) and a pulse runs down
-    // every conduit at once, taking on each world's colour, and glints its
-    // portal. Faster while a hand is near the reactor.
-    if (this.phase === 'menu' && this.paths.length) {
+    R.update(dt, T, Math.min(1, rk) * (.85 + .3 * R.near) + R.flare + heart);
+    // Heartbeat: the reactor beats (a double glow) and every portal glints,
+    // the near ones first. Faster while a hand is near the reactor.
+    if (this.phase === 'menu') {
       this.idleT += dt;
-      if (this.idleT > (R.near > .5 ? BEAT_NEAR : this.beatGap)) { this.idleT = 0; R.beat = 0; this.beatGap = rand(...BEAT_GAP); for (const P of this.paths) if (P.run < 0) { P.run = 0; P.pk = .75; P.fast = false; } }
+      if (this.idleT > (R.near > .5 ? BEAT_NEAR : this.beatGap)) {
+        this.idleT = 0; R.beat = 0; this.beatGap = rand(...BEAT_GAP);
+        for (const p of this.portals) p.glintAt = .08 + .5 * Math.hypot(p.cell.x - R.cell.x, p.cell.y - R.cell.y);
+      }
     }
     if (R.beat !== undefined) R.beat += dt;
-    this.paths.forEach((P, i) => {
-      if (this.wave?.P === P && this.phase !== 'menu') return; // the launch wave, posed in animate
-      if (P.run < 0 || this.phase !== 'menu') { P.group.visible = false; P.run = -1; return; }
-      const lineT = (P.fast ? .3 : .6) * P.hops, wrapT = P.fast ? .35 : .55, before = P.run;
-      P.run += dt;
-      if (before < lineT && P.run >= lineT && this.portals[i]) this.portals[i].glint = .6;
-      if (P.run > lineT + wrapT + .3) { P.group.visible = false; P.run = -1; return; }
-      P.update(waveFront(P, P.run, lineT, wrapT), 'pulse', P.pk ?? .9, .7);
-    });
+    for (const p of this.portals) if (p.glintAt >= 0 && R.beat >= p.glintAt) { p.glintAt = -1; if (this.phase === 'menu') p.glint = .6; }
     // Portals: open/close like an iris; the neon breathes, brightens and
     // takes its game's colour when a hand comes near, glints when a pulse
-    // arrives and flares when opened. The world inside leans towards your
-    // eyes. During a launch they move (px, py), and the opened one lifts out
+    // arrives and flares when opened. During a launch they move (px, py), and the opened one lifts out
     // of the glass (lz) and grows (rs).
     for (const p of this.portals) {
       const k = Math.max(0, p.k);
       p.volume.visible = k > .002;
-      // Knocked (shake): it trembles and its neon flickers.
-      p.shake = Math.max(0, (p.shake ?? 0) - dt * 2.5);
-      const tr = .003 * p.shake, flick = 1 - (tr > 0 ? Math.random() * Math.min(.6, tr * 260) : 0);
-      p.volume.position.set(p.px + tr * (Math.random() * 2 - 1), p.py + tr * (Math.random() * 2 - 1), .008);
+      p.volume.position.set(p.px, p.py, .008);
       p.root.position.z = -.008 + p.lz; p.root.scale.setScalar(p.rs);
       p.mask.scale.setScalar(Math.max(.001, Math.min(1.1, k)));
       p.world.visible = k > .002;
-      if (p.world.visible) { this.lean(p.px, p.py, p); this.shearMatrix(p.world, p, -p.depth * (1 - .85 * p.zoom), 1 + .9 * p.zoom); }
+      if (p.world.visible) { p.world.position.z = -p.depth * (1 - .85 * p.zoom); p.world.scale.setScalar(1 + .9 * p.zoom); }
       const tint = clamp01(Math.max(p.tint, BASE_TINT));
       p.neon.glow.material.color.copy(GLOW_C).lerp(p.tintC, tint);
       p.neon.core.material.color.copy(NEON_C).lerp(p.tintC, .35 * tint);
       p.glint = Math.max(0, p.glint - dt * 1.8);
       const breathe = .5 + .5 * Math.sin(T * 1.8 + p.i * 1.3);
-      const lit = (Math.min(1, k) * (.75 + .1 * breathe + .25 * p.hover + .25 * p.glint) + p.flare) * flick;
+      const lit = (Math.min(1, k) * (.75 + .1 * breathe + .25 * p.hover + .25 * p.glint) + p.flare);
       p.neon.group.visible = k > .01;
       p.neon.group.scale.setScalar(Math.max(.001, .8 + .2 * Math.min(1.05, k)));
       p.neon.core.material.opacity = Math.min(1, lit);

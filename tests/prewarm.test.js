@@ -71,8 +71,9 @@ test('waits for the GPU to finish, but never longer than WARM_MAX', () => {
   assert.ok(w.done && t > WARM_MAX - .2 && t <= WARM_MAX + .2, `gave up after ${t.toFixed(1)} s`);
 });
 
-test('the launch holds at the pop until the game is warm, and shows it there', () => {
+test('the launch never waits for warming: the game shows at the pop', () => {
   const src = readFileSync(new URL('../src/play/play-system.js', import.meta.url), 'utf8');
-  assert.match(src, /this\.warmGame\(dt, W\.room \|\| t >= POP - \.05\) === false && !W\.room && t >= POP - \.05\) t = this\.phaseT = POP - \.05/);
+  assert.match(src, /this\.warmGame\(dt, W\.room \|\| t >= POP - \.05\);/);
+  assert.doesNotMatch(src, /t = this\.phaseT = POP - \.05/, 'no hold before the pop');
   assert.doesNotMatch(src, /&& L\.game\.module\) this\.createGame\(/, 'launches build games hidden (createHidden)');
 });

@@ -1,6 +1,5 @@
 // The glass wall (Kas, 2026-12-04): a large hex "reactor" in the middle of
-// the glass, game portals around it in different sizes, each wired into the
-// reactor by a conduit, and a few faint empty slots. Positions are in units
+// the glass, game portals around it in different sizes, and a few faint empty slots. Positions are in units
 // u; the layout is centred and scaled to fit the wall. On a tall wall the
 // same layout is turned on its side (x and y swapped; the hexes stay
 // flat-top). Coordinates are wall-local metres, origin at the wall centre, y up.
@@ -47,24 +46,7 @@ export function hexReach(r, dx, dy) {
   return (r * H) / Math.cos(a - (Math.PI / 6 + k * Math.PI / 3));
 }
 
-// A straight conduit from hex a's edge to hex b's edge.
-function link(a, b) {
-  const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
-  const s = hexReach(a.r, dx, dy), e = len - hexReach(b.r, -dx, -dy);
-  return { x0: a.x + ux * s, y0: a.y + uy * s, x1: a.x + ux * e, y1: a.y + uy * e };
-}
-// Does the segment stay clear of every hex in the list (with a small margin)?
-function clear(seg, hexes, margin) {
-  for (let k = 0; k <= 24; k++) {
-    const x = seg.x0 + (seg.x1 - seg.x0) * k / 24, y = seg.y0 + (seg.y1 - seg.y0) * k / 24;
-    for (const h of hexes) if (Math.hypot(x - h.x, y - h.y) < h.r * H + margin) return false;
-  }
-  return true;
-}
-
-// Lay out the reactor, n game portals, the empty slots, and the wiring.
-// wires[i] is game i's conduit: from the reactor (from = -1) or, when another
-// hex is in the way, from the nearest game closer in (from = that game).
+// Lay out the reactor, n game portals and the empty slots.
 export function glassLayout(width, height, n) {
   const count = Math.max(0, Math.min(n, SLOTS.length)), shown = SLOTS.slice(0, Math.max(MIN_SHOWN, count));
   const fit = slots => { const b = bounds(slots); return { b, u: Math.min(MAX_U, (width * FIT) / (b.x1 - b.x0), (height * FIT) / (b.y1 - b.y0)) }; };
@@ -77,19 +59,7 @@ export function glassLayout(width, height, n) {
     return { x: (x - cx) * u, y: (y - cy) * u, r: s.size * u };
   };
   const reactor = place(REACTOR), all = shown.map(place), games = all.slice(0, count), empties = all.slice(count);
-  // Wire nearer games first; a game whose straight line to the reactor is
-  // blocked hangs off the nearest already-wired game it can see.
-  const wires = new Array(count), order = games.map((g, i) => i).sort((i, j) => Math.hypot(games[i].x - reactor.x, games[i].y - reactor.y) - Math.hypot(games[j].x - reactor.x, games[j].y - reactor.y));
-  const others = i => [reactor, ...all.filter((_, j) => j !== i)];
-  for (const i of order) {
-    const g = games[i], direct = link(reactor, g);
-    if (clear(direct, others(i).filter(h => h !== reactor), u * .08)) { wires[i] = { from: -1, ...direct }; continue; }
-    const cands = order.filter(j => wires[j] && j !== i).map(j => ({ j, seg: link(games[j], g) }))
-      .filter(c => clear(c.seg, others(i).filter(h => h !== games[c.j]), u * .08))
-      .sort((a, c) => Math.hypot(games[a.j].x - g.x, games[a.j].y - g.y) - Math.hypot(games[c.j].x - g.x, games[c.j].y - g.y));
-    wires[i] = cands.length ? { from: cands[0].j, ...cands[0].seg } : { from: -1, ...direct };
-  }
-  return { u, turned, reactor, games, empties, wires };
+  return { u, turned, reactor, games, empties };
 }
 
 // The pull-ring that takes you home during a game: its socket is docked on
