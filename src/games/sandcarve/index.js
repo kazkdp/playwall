@@ -8,7 +8,6 @@ import { wrap } from '../preview-kit.js';
 
 export default {
   id: 'sandcarve', title: 'Sand Carve', color: 0xffb74d, order: 100,
-  leak: ['paper', 'fireflies'],
   icon(g, w, h) {
     // Stratified desert sand layers
     const bands = ['#f6d08c', '#e89f54', '#d96b43', '#f2be72', '#c85a3b'];

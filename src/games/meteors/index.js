@@ -6,8 +6,6 @@ import { toy, wrap, sky, stars } from '../preview-kit.js';
 
 export default {
   id: 'meteors', title: 'Meteor Shower', color: 0xff6d00, order: 40,
-  // what slips out of this world into the room (see src/play/leaks.js)
-  leak: ['comet', 'comet', 'paper'],
   icon(g, w, h) {
     g.fillStyle = '#3b7d4f'; g.beginPath(); g.ellipse(w * .5, h * 1.05, w * .5, h * .3, 0, 0, Math.PI * 2); g.fill();
     for (const [x, y, s] of [[.38, .32, 1], [.66, .5, .75]]) {

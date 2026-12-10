@@ -1,6 +1,6 @@
 // Games on the wall, one portal each. Every game is one folder here:
 //   <game>/index.js  light metadata, loaded at startup:
-//     { id, title, color, order, icon(ctx2d, w, h), preview?, leak?, tool?, room?,
+//     { id, title, color, order, icon(ctx2d, w, h), preview?, tool?, room?,
 //       load: () => import('./game.js') }
 //   <game>/game.js   the game itself, loaded only when its portal opens:
 //     export default { create({PW, PH, group, fx, origin, ...}) } (see PlaySystem.createGame;
@@ -10,7 +10,6 @@
 // touches: fingertips {id, x, y, d (out from the wall), speed, inArea}.
 // hands: grip points {id, x, y, z, speed, start, active, end} with pinch/trigger state.
 // preview {back, build} is the live mini diorama in the game's portal (see preview-kit.js).
-// leak: what can slip out of its world into the room (see ../play/leaks.js).
 // Everything a game builds goes inside `group`; the play system frees it when the game ends.
 // Adding a game = adding a folder; removing one = deleting its folder. The
 // portals are in `order` (smallest first). Shared code: kit.js, preview-kit.js.

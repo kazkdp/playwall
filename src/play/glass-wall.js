@@ -22,7 +22,7 @@
 import {
   Group, Mesh, InstancedMesh, Matrix4, Vector3, Points, Shape, Path, ShapeGeometry, PlaneGeometry, CircleGeometry, CylinderGeometry, TorusGeometry, SphereGeometry,
   BufferGeometry, BufferAttribute, MeshBasicMaterial, MeshStandardMaterial, MeshPhysicalMaterial, PointsMaterial, Color,
-  AdditiveBlending, NormalBlending, DoubleSide, ShaderMaterial, RepeatWrapping,
+  AdditiveBlending, NormalBlending, DoubleSide,
   AlwaysStencilFunc, EqualStencilFunc, NotEqualStencilFunc, LessStencilFunc, ReplaceStencilOp, KeepStencilOp,
 } from '@iwsdk/core';
 import { canvasTex, roundHex, textures } from '../games/kit.js';
@@ -30,7 +30,6 @@ import { canvasTex, roundHex, textures } from '../games/kit.js';
 export const NEON = 0xe8f9ff;        // the tube's bright core: white with a little cyan
 export const NEON_GLOW = 0x4fc3ff;   // the soft light round it
 const CORE = 0x46e6ff;        // reactor core
-const SPARK = 0xffb45c;       // warm sparks in the dimension
 const SHADE = 0x06121a;              // dark edge under the tubes on light glass
 export const GLASS_REF = 1, REACTOR_REF = 2, PORTAL_REF = i => 3 + i; // up to 29 portals
 // The play system's growing game window writes WINDOW_REF. It has none of the
@@ -158,31 +157,10 @@ const outlineCorner = (width, height) => Math.min(.05, Math.min(width, height) *
 // The glass is clear (0.19, Kas's hub redesign: no grey sheet, the room
 // shows straight through); only the portals and the reactor look into the
 // dimension. The wall outline (wallOutline) is the only edge.
-// Behind it the dimension is a churning storm (0.18, Kas: the wall holds
-// "the fabric of space behind it"): a shader of slowly boiling clouds and
-// energy that surges with the wall's pressure (setSurge).
-// Returns {group, update(dt, t), setFade(f), setSurge(k)}; setFade(0) clears
+// Behind it is a plain deep blue-black (2026-12-10, back to basics: the
+// churning storm shader and the drifting sparks went; see Git history).
+// Returns {group, update(dt, t), setFade(f)}; setFade(0) clears
 // the glass away for room games and setFade(1) brings it back.
-const stormVert = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
-const stormFrag = `
-precision mediump float;
-uniform float uT; uniform float uSurge; uniform float uA;
-varying vec2 vUv;
-float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
-float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 3; i++) { v += a * n(p); p = p * 2.03 + 7.1; a *= 0.5; } return v; }
-void main() {
-  vec2 p = vUv * vec2(9.0, 6.0);
-  float t = uT * (0.05 + 0.08 * uSurge);
-  vec2 w = vec2(fbm(p + vec2(t, -t * 0.7)), fbm(p * 1.3 - vec2(t * 0.8, t)));
-  float c = fbm(p + 2.5 * w + vec2(0.0, t * 2.0));
-  float fil = pow(1.0 - abs(2.0 * fbm(p * 1.7 + 3.0 * w - t) - 1.0), 6.0);   // bright filaments of energy
-  vec3 deep = vec3(0.02, 0.07, 0.11), cyan = vec3(0.12, 0.55, 0.75), violet = vec3(0.45, 0.2, 0.7), ember = vec3(1.0, 0.55, 0.2);
-  vec3 col = deep + cyan * c * c * 1.2 + violet * w.x * w.y * 0.9 + ember * pow(c, 4.0) * (0.35 + 0.8 * uSurge);
-  col += vec3(0.6, 0.9, 1.0) * fil * (0.35 + 0.9 * uSurge);
-  gl_FragColor = vec4(col, uA);
-}`;
 export function glassPane(width, height, hexes = []) {
   const group = new Group();
   const c = outlineCorner(width, height);
@@ -190,62 +168,21 @@ export function glassPane(width, height, hexes = []) {
   // Behind the glass: only where a portal or the reactor writes its value.
   const behind = obj => stencil(obj, GLASS_REF, LessStencilFunc, BEHIND);
 
-  // The dimension: a big storm plane far back, only seen through the
+  // The dimension: a big dark plane far back, only seen through the
   // openings. Very large, so it still fills them when you look in steeply.
   const D = 1.0, VW = width + 10, VH = height + 10, voidA = .94;
-  const storm = new ShaderMaterial({ vertexShader: stormVert, fragmentShader: stormFrag, transparent: true, depthWrite: false,
-    uniforms: { uT: { value: 0 }, uSurge: { value: 0 }, uA: { value: voidA } } });
-  const voidPlane = new Mesh(new PlaneGeometry(VW, VH), storm);
+  const voidPlane = new Mesh(new PlaneGeometry(VW, VH), new MeshBasicMaterial({ color: 0x05141c, transparent: true, opacity: voidA, depthWrite: false }));
   voidPlane.position.z = -D; voidPlane.renderOrder = -20;
   behind(voidPlane);
-  // Drifting sparks at all depths: cool specks and fewer warm ones.
-  const specks = sparkField(width, height, 240, .0042, 0xd8f3ff, .45, behind);
-  const embers = sparkField(width, height, 70, .0075, SPARK, .9, behind);
-
-  group.add(voidPlane, specks.points, embers.points);
+  group.add(voidPlane);
   const base = [[voidPlane, voidA]];
-  let fade = 1, surge = 0;
+  let fade = 1;
   return {
     group, voidPlane,
-    update(dt, t) {
-      storm.uniforms.uT.value = t; storm.uniforms.uSurge.value = surge;
-      if (fade > .01) { specks.update(dt, t, fade); embers.update(dt, t, fade); }
-    },
-    setSurge(k) { surge = k; },
+    update() {},
     setFade(k) {
       fade = Math.max(0, Math.min(1, k));
-      for (const [m, a] of base) { if (m === voidPlane) storm.uniforms.uA.value = a * fade; else m.material.opacity = a * fade; m.visible = fade > .01; }
-      specks.points.visible = embers.points.visible = fade > .01;
-    },
-  };
-}
-
-// Points drifting slowly upwards behind the glass, twinkling. Spread wider
-// with depth so the glass stays full when you look in from the side.
-function sparkField(width, height, n, size, color, alpha, behind) {
-  const pos = new Float32Array(n * 3), col = new Float32Array(n * 4), c = new Color(color), info = [];
-  for (let i = 0; i < n; i++) {
-    const z = -(.03 + Math.pow(Math.random(), .75) * .9), sx = width / 2 + .5 * -z + .04, sy = height / 2 + .4 * -z + .04;
-    pos.set([(Math.random() * 2 - 1) * sx, (Math.random() * 2 - 1) * sy, z], i * 3);
-    col.set([c.r, c.g, c.b, 0], i * 4);
-    info.push({ sy, sp: .006 + Math.random() * .016, ph: Math.random() * 7, tw: .6 + Math.random() * 1.8, a: alpha * (.35 + .65 * Math.random()) });
-  }
-  const geo = new BufferGeometry();
-  geo.setAttribute('position', new BufferAttribute(pos, 3)); geo.setAttribute('color', new BufferAttribute(col, 4));
-  const points = new Points(geo, new PointsMaterial({ size, map: textures().glow, vertexColors: true, transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false, sizeAttenuation: true }));
-  points.renderOrder = -10; points.frustumCulled = false;
-  behind(points);
-  return {
-    points,
-    update(dt, t, fade = 1) {
-      const P = geo.attributes.position, C = geo.attributes.color;
-      for (let i = 0; i < n; i++) {
-        const s = info[i];
-        let y = P.getY(i) + s.sp * dt; if (y > s.sy) y = -s.sy;
-        P.setXY(i, P.getX(i) + Math.sin(t * .4 + s.ph) * .0015 * dt, y);
-        C.setW(i, fade * s.a * (.55 + .45 * Math.sin(t * s.tw + s.ph)));
-      }
-      P.needsUpdate = true; C.needsUpdate = true;
+      for (const [m, a] of base) { m.material.opacity = a * fade; m.visible = fade > .01; }
     },
   };
 }

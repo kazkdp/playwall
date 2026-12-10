@@ -8,7 +8,6 @@ import { toy, sky, stars } from '../preview-kit.js';
 
 export default {
   id: 'munch', title: 'Monster Munch', color: 0xff4081, order: 110,
-  leak: ['fireflies', 'butterflies'],
   icon(g, w, h) {
     // Deep playful backdrop
     const gr = g.createRadialGradient(w * 0.5, h * 0.45, w * 0.06, w * 0.5, h * 0.5, w * 0.6);

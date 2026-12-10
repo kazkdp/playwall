@@ -5,12 +5,10 @@ The wall is plug and play. `src/games/index.js` finds every folder in
 
 ## What the game folder needs
 - `src/games/<game>/index.js`: light metadata (`id`, `title`, `color`, `order`,
-  `icon`, optional `preview`, `leak`, `tool`, `room`) and `load: () => import('./game.js')`.
+  `icon`, optional `preview`, `tool`, `room`) and `load: () => import('./game.js')`.
 - `src/games/<game>/game.js`: the game itself, plus any files only it uses (models, sounds).
 - `id` and `order` must not clash with another game. `order` sets the portal's place;
   the next free one is after the highest `order` in the other `index.js` files.
-- `leak` kinds must be ones listed in `src/play/escapee-art.js`
-  (plane, paper, hotair, butterflies, comet, fireflies).
 - It may import only from `@iwsdk/core`, `three/...`, its own folder,
   `../kit.js` and `../preview-kit.js`. Never from another game's folder.
 - Optional, to open smoothly: the wall builds a game hidden while the portal box

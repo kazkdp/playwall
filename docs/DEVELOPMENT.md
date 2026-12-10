@@ -615,3 +615,7 @@ Kas: kids wandering at the wall started games by accident with Quest's far point
 - Decision: prewarm instead of changing games. `src/play/prewarm.js` builds the hidden game a few milliseconds per frame (custom: three's compileAsync compiles everything in one frame and never resolves without KHR_parallel_shader_compile; the SDK has no prewarm). The launch holds before the pop until warm, at most 3 s. Games may add `ready` and `warmMaterials` (docs/ADD-A-GAME.md). Wall games are now created at LIFT_AT (0.5 s) instead of 0.95 s.
 - Tests: 183/183, build OK. IWER: all 14 games open/play/home with no frame errors. Quest test pending.
 
+## 2026-12-10 Wall back to basics
+- Kas still saw the slide after PR 165 and asked to keep the wall basic. Decision card: "Strip to basics". Removed escapees/stampede, Easter Eggs, shards, storm, portal tension, game `leak` fields, and the eye-level lean (content behind the glass now has true parallax). All in Git history before this change.
+- Measured in IWER: hub draw calls about the same (portals dominate), triangles ~146k reported for both eyes. Not a headset test.
+
