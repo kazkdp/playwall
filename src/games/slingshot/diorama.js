@@ -22,7 +22,7 @@ import {
 } from '@iwsdk/core';
 import { createSkyWorld } from './sky-world.js';
 import { createPlinth } from './plinth.js';
-import { frameWorld } from './world-config.js';
+import { frameWorld, DECK } from './world-config.js';
 
 export const SLINGSHOT_PORTAL_REF = 160;
 
@@ -159,7 +159,7 @@ export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, framing = 
     opacity: 0.88,
     depthWrite: false,
   })));
-  const fortressShadow = new Mesh(regG(new PlaneGeometry(1.56, 0.74)), shadowMat);
+  const fortressShadow = new Mesh(regG(new PlaneGeometry(DECK.w + 0.06, DECK.d + 0.04)), shadowMat);
   fortressShadow.rotation.x = -Math.PI * 0.5;
   fortressShadow.position.set(0, deckY + 0.002, fortressZ);
   fortressShadow.renderOrder = useDepthWindow ? 5 : -8;

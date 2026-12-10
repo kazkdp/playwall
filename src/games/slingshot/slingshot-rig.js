@@ -540,7 +540,7 @@ export function createSlingshotRig({ PW, PH, freeGroup, lib }) {
         } else {
           targetRingGroup.rotation.set(0, 0, 0);
         }
-        const ringHex = hit.material === 'imp' ? 0x30f6ff : 0xffd86b;
+        const ringHex = hit.material === 'gem' ? 0x30f6ff : 0xffd86b;
         targetOuterMat.color.setHex(ringHex);
       } else {
         targetRingGroup.visible = false;

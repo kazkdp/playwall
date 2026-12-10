@@ -1,6 +1,6 @@
 // Slingshot Smash fort payoffs, all purely visual (no physics bodies), from pre-allocated InstancedMesh
 // pools (createPool from vfx.js: simple gravity, drag, deck / room-floor bounce):
-//   - konpeito: a popped Soot-Imp bursts into glowing star candy and sparkles
+//   - konpeito: a collected gem star bursts into glowing star candy and sparkles
 //   - jelly droplets when a swollen Jelly Cube pops
 //   - golden sparks when a lantern shatters
 //   - firework rockets: launched from a Firework Box, they streak out through the open window and burst

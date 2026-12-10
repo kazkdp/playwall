@@ -1,6 +1,7 @@
 // Slingshot Smash — Mixed-Reality Havok 3D Physics Destruction Campaign for PlayWall (IWSDK 1.2.0).
-// - 10 handcrafted Fort Kit levels (5 forts + mirrored), Soot-Imp targets, lanterns, jelly cubes and
-//   firework boxes on a procedural floating sky-plinth under a starry Ghibli night (sky-world.js).
+// - 10 handcrafted Fort Kit levels (5 open timber forts + mirrored): glowing gem stars to collect (a fall
+//   collects them), lanterns, bells, windmills, sky-sails, jelly cubes and firework boxes, on a procedural
+//   floating sky-plinth high above a Ghibli countryside (sky-world.js).
 // - Lazily registers IWSDK PhysicsSystem (Havok WASM) without touching any PlayWall hub or config files.
 // - Wall-frame auto-height brass & walnut rails span the PlayWall window; finite shot queue (iron,
 //   3-orb cluster, fuse bomb), 1-3 gold stars on clear, localStorage campaign, out-of-shots auto-retry.
@@ -18,9 +19,9 @@ import {
   AMMO_TYPES, MATERIAL_SPECS,
   computeSlingshotLaunch, computePseudoHapticPull, computeTriSplitVelocities,
   evaluateImpactDamage, computeBlastImpulse,
-  countRemainingImps, computeStageStars, clampRailHeight,
+  countRemainingGems, computeStageStars, clampRailHeight,
 } from './ballistics.js';
-import { frameWorld } from './world-config.js';
+import { frameWorld, DECK } from './world-config.js';
 import { TOTAL_LEVELS, LEVELS, getLevel } from './levels.js';
 import {
   loadCampaignProgress, saveCampaignProgress, recordLevelClear,
@@ -34,11 +35,12 @@ import { createSlingshotAudio } from './audio.js';
 import { createDirectHavok } from './havok-direct.js';
 import { createFortKit, kitOffset } from './fort-kit.js';
 import { createFortUniforms } from './fort-render.js';
-import { createImps } from './imps.js';
+import { createGems } from './gems.js';
+import { createWindmills } from './windmills.js';
 import { createLanterns } from './lanterns.js';
 import { createJellies } from './jelly.js';
 import { createFortFx, createClipUniforms, windowClip } from './fort-fx.js';
-import { FIREWORK, JELLY } from './fort-config.js';
+import { FIREWORK, JELLY, GEM } from './fort-config.js';
 
 const MAX_PULL = 0.84;
 const RELOAD_DELAY = 0.42;
@@ -170,13 +172,18 @@ export default {
     const vfx = createDestructionVfx(vfxContainer);
     const audio = createSlingshotAudio({ listener, parent: free });
 
-    // ---- 3b. Hybrid Fort Kit: batched blocks, kit props, Soot-Imps, lanterns, jelly, firework payoffs ----
+    // ---- 3b. Hybrid Fort Kit: batched blocks, kit props, gem stars, lanterns, bells, windmills, jelly, fireworks ----
     const fortUniforms = createFortUniforms();
     const clipUniforms = createClipUniforms(PW, PH);
     const stencil = (m) => applyPortalStencil(m, hasStencil);
     const fortOrder = useDepthWindow ? 6 : 0;
     const fortKit = createFortKit({ parent: free, applyStencil: stencil, uniforms: fortUniforms, renderOrder: fortOrder });
-    const imps = createImps({ kit: fortKit, layer: fortKit.props.imp, parent: free, applyStencil: stencil, renderOrder: fortOrder });
+    const gems = createGems({ layer: fortKit.props.gem, parent: free, applyStencil: stencil, renderOrder: fortOrder });
+    const bells = createLanterns({
+      layer: fortKit.props.bell, parent: free, applyStencil: stencil, uniforms: fortUniforms, renderOrder: fortOrder,
+      bell: true, onRing: (l, k) => audio.playBell(l.core, k),
+    });
+    const windmills = createWindmills({ layer: fortKit.props.windmill });
     const lanterns = createLanterns({ layer: fortKit.props.lantern, parent: free, applyStencil: stencil, uniforms: fortUniforms, renderOrder: fortOrder });
     const jellies = createJellies({ parent: free, applyStencil: stencil, renderOrder: fortOrder });
     const fortFx = createFortFx({ parent: vfxContainer, clip: clipUniforms, audio });
@@ -186,7 +193,7 @@ export default {
     const lanternHits = [];
     const _eye = new Vector3();
     const _lanternPt = new Vector3();
-    const deckBounds = { y: 0, x0: -0.75, x1: 0.75, z0: 0, z1: 0 };
+    const deckBounds = { y: 0, x0: -DECK.w / 2, x1: DECK.w / 2, z0: 0, z1: 0 };
 
     if (useDepthWindow) {
       rig.root.traverse(o => { if (o.isMesh && o.renderOrder < 11) o.renderOrder = 11; });
@@ -245,9 +252,9 @@ export default {
       return null;
     }
 
-    // The plinth's deck collider (1.50 x 0.70 m): STATIC, never bobbed (the plinth's floating pebbles
+    // The plinth's deck collider (DECK, 1.30 x 0.60 m): STATIC, never bobbed (the plinth's floating pebbles
     // are visual only). Overshot shots and knocked-off blocks fall off every edge into the night void.
-    const DAIS_COLLIDER = Object.freeze({ w: 1.50, h: 0.24, d: 0.70, x: 0, y: diorama.deckY - 0.12, z: diorama.fortressZ });
+    const DAIS_COLLIDER = Object.freeze({ w: DECK.w, h: 0.24, d: DECK.d, x: 0, y: diorama.deckY - 0.12, z: diorama.fortressZ });
     makeStaticBox(DAIS_COLLIDER.w, DAIS_COLLIDER.h, DAIS_COLLIDER.d, DAIS_COLLIDER.x, DAIS_COLLIDER.y, DAIS_COLLIDER.z);
     const roomFloorEntity = makeStaticBox(5.5, 0.20, 4.2, 0, roomFloorY - 0.10, 2.0);
     // No ground behind the glass: the fortress floats. Below VOID_Y a fallen block or shot is gone.
@@ -371,8 +378,8 @@ export default {
       bestStars: 0,
       totalStars: getTotalStars(campaignProgress),
       railY: rig.railY,
-      impsTotal: 0,
-      impsRemaining: 0,
+      gemsTotal: 0,
+      gemsRemaining: 0,
       blocksTotal: 0,
       blocksIntact: 0,
       blocksBroken: 0,
@@ -765,7 +772,7 @@ export default {
       if (!v) return;
       if (v.kind === 'batch' && v.handle) v.layer.remove(v.handle);
       else if (v.kind === 'prop' && v.handle) v.layer.remove(v.handle);
-      if (b.imp) imps.remove(b.imp);
+      if (b.gem) gems.remove(b.gem);
       if (b.jelly && !b.jelly.popped) jellies.remove(b.jelly);
     }
 
@@ -815,7 +822,6 @@ export default {
           else _v1.set(cur[0], cur[1], cur[2]).applyQuaternion(wallInvQ);
         } else _v1.set(0, 0, 0);
         applyVelocityImpulse(o.entity, { x: _v1.x + _v2.x, y: _v1.y + _v2.y, z: _v1.z + _v2.z });
-        if (o.imp) imps.scare(o.imp, 0.8);
       }
     }
 
@@ -825,6 +831,7 @@ export default {
       fortFx.jellyPop(p.x, p.y, p.z, JELLY.size * JELLY.maxScale * 0.5);
       audio.playJellyPop(p);
       lanterns.kick(p.x, p.y, p.z, 1);
+      bells.kick(p.x, p.y, p.z, 1);
       diorama.addShake(0.25);
       buzzHands(0.4, 30);
       if (!b.broken) {
@@ -843,10 +850,12 @@ export default {
       }
     }
 
-    function scareImp(b, t) {
-      const fresh = b.imp.panic <= 0.05;
-      imps.scare(b.imp, t);
-      if (fresh && b.eepCd <= 0) { b.eepCd = 1.2; audio.playImpEep(b.mesh.position); }
+    function wheelLoose(w) {
+      audio.playWobbleCreak(w.center);
+      vfx.burstMaterial('wood', w.center.x, w.center.y, w.center.z, 0.5, false);
+    }
+    function wheelLand(w) {
+      audio.playMaterialHit('wood', 0.5, false, w.proxy.position);
     }
 
     function lanternShattered(l, at) {
@@ -935,8 +944,10 @@ export default {
       fortKit.woodLayer.clear();
       fortKit.stoneLayer.clear();
       for (const k of Object.keys(fortKit.props)) fortKit.props[k].clear();
-      imps.clear();
+      gems.clear();
       lanterns.clear();
+      bells.clear();
+      windmills.clear();
       jellies.clear();
       fortFx.clear();
       for (const p of projectiles) {
@@ -982,12 +993,13 @@ export default {
       // The fort spawns ASLEEP (static bodies): tall stacks stay rock-solid until a shot comes near,
       // then wakeFort() makes every piece dynamic at once.
       fortAwake = false;
-      let impCount = 0;
+      let gemCount = 0;
       const batchEntries = { wood: [], stone: [] };
       const lanternDefs = [];
+      const wheelDefs = [];
       for (let i = 0; i < lvl.pieces.length; i++) {
         const def = lvl.pieces[i];
-        if (def.visualOnly) { lanternDefs.push(def); continue; }
+        if (def.visualOnly) { (def.shape === 'windmill' ? wheelDefs : lanternDefs).push(def); continue; }
         const spec = MATERIAL_SPECS[def.material] ?? MATERIAL_SPECS.wood;
         const startX = def.x;
         const startY = diorama.deckY + def.y;
@@ -1020,7 +1032,7 @@ export default {
         const isInitiallyStatic = Boolean(def.isStatic || spec.isStatic || spec.isKinematic);
         const ent = createBlockPhysicsEntity(visual, def, spec, true);
 
-        if (def.material === 'imp') impCount++;
+        if (def.material === 'gem') gemCount++;
         const rec = {
           def,
           material: def.material,
@@ -1044,12 +1056,11 @@ export default {
           tiltWarned: false,
           gorgePlayed: false,
           occluded: false,
-          imp: null,
+          gem: null,
           jelly: null,
-          eepCd: 0,
         };
         if (vis?.kind === 'batch') batchEntries[def.material][batchEntries[def.material].length - 1].rec = rec;
-        if (def.material === 'imp' && vis?.handle) rec.imp = imps.add(vis.handle, (i * 0.618) % 1);
+        if (def.material === 'gem' && vis?.handle) rec.gem = gems.add(vis.handle, (i * 0.618) % 1);
         if (vis?.kind === 'jelly') rec.jelly = jellies.add(rec);
         blocks.push(rec);
       }
@@ -1069,7 +1080,18 @@ export default {
           if (Math.abs(diorama.deckY + d.y - d.h * 0.5 - _lanternPt.y) > 0.004) continue;
           if (Math.abs(d.x - def.x) <= d.w * 0.5 && Math.abs(d.z - def.z) <= d.d * 0.5) { support = b; break; }
         }
-        lanterns.add(def, _lanternPt, support);
+        (def.shape === 'bell' ? bells : lanterns).add(def, _lanternPt, support);
+      }
+      // windmill wheels sit on the front face of an upper crossbeam
+      for (const def of wheelDefs) {
+        _lanternPt.set(def.x, diorama.deckY + def.y, diorama.fortressZ + def.mountZ);
+        let support = null;
+        for (const b of blocks) {
+          const d = b.def;
+          if (Math.abs(d.z + d.d * 0.5 - def.mountZ) > 0.004) continue;
+          if (Math.abs(d.x - def.x) <= d.w * 0.5 && Math.abs(d.y - def.y) <= d.h * 0.5) { support = b; break; }
+        }
+        windmills.add(def, _lanternPt, support);
       }
 
       const levelNum = stageIndex + 1;
@@ -1089,8 +1111,8 @@ export default {
       state.starsEarned = 0;
       state.bestStars = campaignProgress.starsByLevel[String(levelNum)] ?? 0;
       state.totalStars = getTotalStars(campaignProgress);
-      state.impsTotal = impCount;
-      state.impsRemaining = impCount;
+      state.gemsTotal = gemCount;
+      state.gemsRemaining = gemCount;
       state.blocksTotal = blocks.length;
       state.blocksIntact = blocks.length;
       state.blocksBroken = 0;
@@ -1129,7 +1151,6 @@ export default {
         const blast = computeBlastImpulse(originPt, pos, radius, maxImpulse, 0.24);
         if (!blast.affected) continue;
         if (b.jelly) { triggerJelly(b); continue; }
-        if (b.imp) imps.scare(b.imp, 1.2);
 
         if (b.entity && !b.isLockedStatic) {
           const cur = readBodyLinVel(b.entity);
@@ -1195,7 +1216,7 @@ export default {
     }
 
     // kit props break into the closest debris look and sound
-    const KIT_BURST = { roof: 'stone', battlement: 'stone', spire: 'stone', firework: 'wood', imp: 'crystal' };
+    const KIT_BURST = { roof: 'stone', battlement: 'stone', spire: 'stone', firework: 'wood', sail: 'wood' };
 
     function shatterBlock(b, strength = 0.85, allowHitstop = true) {
       if (b.broken) return;
@@ -1213,14 +1234,14 @@ export default {
       const posObj = { x, y, z };
       destroyBlockEntity(b);
 
-      if (b.material === 'imp') {      } else if (b.material === 'imp') {
-        // non-violent pop: the spirit bursts into glowing star-candy and sparkles
+      if (b.material === 'gem') {
+        // collected: the star bursts into glowing sparkles and star candy with a bright chime
         fortFx.konpeito(x, y, z);
-        audio.playImpPop(posObj);
-        diorama.addShake(0.3);
-        diorama.triggerBounceFlash(x, y, z, 0xffb84a, 2.0);
-        if (allowHitstop) hitstopTimer = Math.max(hitstopTimer, 0.036);
-        buzzHands(0.58, 40);
+        vfx.burstMaterial('sparkle', x, y, z, 1.0, false);
+        audio.playGemCollect(posObj);
+        diorama.triggerBounceFlash(x, y, z, 0xffc840, 1.6);
+        if (allowHitstop) hitstopTimer = Math.max(hitstopTimer, 0.03);
+        buzzHands(0.5, 36);
       } else if (b.material === 'firework') {
         vfx.burstMaterial('wood', x, y, z, 1.0, true);
         triggerExplosion(x, y, z, FIREWORK.blastRadius, FIREWORK.blastImpulse);
@@ -1239,8 +1260,9 @@ export default {
       }
 
       lanterns.kick(x, y, z, 0.8 * strength);
-      const rem = countRemainingImps(blocks);
-      state.impsRemaining = rem;
+      bells.kick(x, y, z, 0.8 * strength);
+      const rem = countRemainingGems(blocks);
+      state.gemsRemaining = rem;
 
       if (rem === 0 && phase === 'playing') {
         triggerStageClear();
@@ -1737,14 +1759,14 @@ export default {
             if (at) lanternShattered(l, at);
           }
         }
-        // imps flinch when a shot whizzes close
-        if (pz < diorama.fortressZ + 0.6) {
-          for (let bi = 0; bi < blocks.length; bi++) {
-            const b = blocks[bi];
-            if (!b.imp || b.broken) continue;
-            const bp = b.mesh.position;
-            if (Math.hypot(bp.x - px, bp.y - py, bp.z - pz) < 0.32) scareImp(b, 0.7);
-          }
+        // a shot that clips a bell swings it and rings it; one that clips a windmill tears the wheel loose
+        if (bells.lanterns.length) {
+          bells.hitBy(px, py, pz, p.radius, lanternHits);
+          for (const l of lanternHits) bells.strike(l, px, 1);
+        }
+        if (windmills.wheels.length) {
+          const pv = readBodyLinVel(p.entity);
+          windmills.hitBy(px, py, pz, p.radius, pv?.[0] ?? 0, pv?.[1] ?? 0, pv?.[2] ?? -3, wheelLoose);
         }
         const depthHaze = pz < -3.0 ? Math.min(1, (-3.0 - pz) / 11.5) : 0;
         const dropHaze = pz < -0.5 && py < diorama.deckY - 0.4 ? Math.min(1, (diorama.deckY - 0.4 - py) / (diorama.deckY - 0.4 - VOID_Y)) : 0; // fades into the mist as it falls
@@ -1799,7 +1821,6 @@ export default {
         if (spd > maxBlockSpeed) maxBlockSpeed = spd;
         b.spd = spd;
         b.wspd = Math.hypot(wx, wy, wz);
-        if (b.eepCd > 0) b.eepCd -= rawDt;
 
         if (!b.hasVelSample) {
           b.hasVelSample = true;
@@ -1861,9 +1882,10 @@ export default {
               }
             }
 
-            if (b.material === 'imp') {
-              const fellFar = (b.startY - by) > 0.22 && spd > 0.85;
-              const tippedOver = (Math.abs(b.mesh.rotation.x) + Math.abs(b.mesh.rotation.z)) > 1.15;
+            if (b.material === 'gem') {
+              // falls collect the stars (Kas): a real drop, tipping over or leaving the deck
+              const fellFar = (b.startY - by) > GEM.fallCollect && spd > 0.5;
+              const tippedOver = (Math.abs(b.mesh.rotation.x) + Math.abs(b.mesh.rotation.z)) > GEM.tiltCollect;
               if (fellFar || tippedOver || by < diorama.deckY - 0.35) {
                 shatterBlock(b, 0.9, true);
                 continue;
@@ -1896,37 +1918,21 @@ export default {
         }
       }
 
-      // ---- 12b. Soot-Imp panic: a moving or tilting block near (or above) an imp makes it eep ----
-      if (fortAwake) {
-        for (let i = 0; i < blocks.length; i++) {
-          const imp = blocks[i];
-          if (!imp.imp || imp.broken) continue;
-          const ip = imp.mesh.position;
-          for (let j = 0; j < blocks.length; j++) {
-            const o = blocks[j];
-            if (o === imp || o.broken || o.frozen || (o.spd < 0.45 && o.wspd < 1.6)) continue;
-            const op = o.mesh.position;
-            const dx = op.x - ip.x; const dz = op.z - ip.z; const dy = op.y - ip.y;
-            const near = Math.hypot(dx, dz) < 0.26 + o.def.w * 0.5 && dy > -0.12 && dy < 0.6;
-            if (near) { scareImp(imp, 0.9); break; }
-          }
-        }
-      }
-
-      // ---- Fort kit: imps, lanterns, jelly, room fireworks, then batched visuals follow the bodies ----
-      const aimAt = (rig.pulling || mouseDrag.active) && rig.loaded ? rig.pouchPos : null;
-      imps.update(rawDt, elapsed, aimAt);
+      // ---- Fort kit: gems, lanterns, bells, windmills, jelly, room fireworks, then visuals follow the bodies ----
+      gems.update(rawDt, elapsed);
+      fortUniforms.uTime.value = elapsed;
       deckBounds.y = diorama.deckY;
-      deckBounds.z0 = diorama.fortressZ - 0.36;
-      deckBounds.z1 = diorama.fortressZ + 0.36;
+      deckBounds.z0 = diorama.fortressZ - DECK.d / 2 - 0.01;
+      deckBounds.z1 = diorama.fortressZ + DECK.d / 2 + 0.01;
       lanterns.update(rawDt, elapsed, deckBounds, VOID_Y, free.matrixWorld, lanternShattered);
+      bells.update(rawDt, elapsed, deckBounds, VOID_Y, free.matrixWorld, null);
+      windmills.update(rawDt, deckBounds, VOID_Y, wheelLoose, wheelLand);
       jellies.update(rawDt, elapsed, jellyPush, jellyPop);
       fortFx.update(rawDt, diorama.deckY, roomFloorY, VOID_Y);
       _v0.copy(SUN_DIR_WALL).applyQuaternion(wallQ);
       fortUniforms.uSunDir.value.copy(_v0);
       clipUniforms.uWallInv.value.copy(toWall);
       fortKit.sync();
-      imps.sync();
 
       // ---- 13. Out-of-Shots Detection & Gentle Auto-Retry ----
       if (phase === 'playing' && !rig.loaded && shotQueue.length === 0 && reloadTimer <= 0) {
@@ -1935,7 +1941,7 @@ export default {
         if (settled) outOfShotsSettle += rawDt;
         else outOfShotsSettle = Math.max(0, outOfShotsSettle - rawDt * 0.5);
 
-        if ((outOfShotsSettle >= 1.1 || outOfShotsWait >= 3.4) && state.impsRemaining > 0) {
+        if ((outOfShotsSettle >= 1.1 || outOfShotsWait >= 3.4) && state.gemsRemaining > 0) {
           phase = 'out_of_shots';
           state.phase = 'out_of_shots';
           outOfShotsHold = 0;
@@ -2010,7 +2016,8 @@ export default {
       for (const g of colliderGeos) g.dispose();
       invisibleMat.dispose();
 
-      imps.dispose();
+      gems.dispose();
+      bells.dispose();
       lanterns.dispose();
       jellies.dispose();
       fortFx.dispose();
@@ -2053,7 +2060,7 @@ export default {
       get warmMaterials() {
         return [
           ...Object.values(lib.materials), ...fortKit.materials,
-          ...imps.materials, ...lanterns.materials, ...jellies.materials, ...fortFx.materials, ...diorama.materials,
+          ...gems.materials, ...lanterns.materials, ...jellies.materials, ...fortFx.materials, ...diorama.materials,
         ];
       },
       state,
@@ -2094,7 +2101,7 @@ export default {
       },
       forceClear() {
         for (const b of blocks) {
-          if (b.material === 'imp' && !b.broken) shatterBlock(b, 1.0, false);
+          if (b.material === 'gem' && !b.broken) shatterBlock(b, 1.0, false);
         }
       },
       drainShots() {
@@ -2136,7 +2143,9 @@ export default {
           fortDrawCalls: fortKit.drawCalls,
           blockTriangles: fortKit.woodLayer.triangles + fortKit.stoneLayer.triangles,
           fortAwake,
-          imps: blocks.filter(b => b.imp && !b.broken).map(b => ({ panic: +b.imp.panic.toFixed(2) })),
+          gems: blocks.filter(b => b.gem && !b.broken).length,
+          bells: bells.lanterns.map(l => l.state),
+          windmills: windmills.wheels.map(w => w.state),
           lanterns: lanterns.lanterns.map(l => l.state),
           pieces: blocks.length,
           rockets: fortFx.rocketsInFlight,
