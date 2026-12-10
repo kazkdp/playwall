@@ -4,7 +4,7 @@
 // - Continuous velocity- & tension-modulated rubber/leather stretch voice mounted on the pouch,
 //   with discrete fiber notch clicks at 25/50/75% and a resonant harmonic Full-Charge Lock Hum at 92%+.
 // - 6-voice 3D positional impact pool so ice chimes, oak splinters, sub-bass limestone crunches,
-//   leaning tower creaks, imp pops, firework bursts, and real-room floor bounces emit from exact 3D points.
+//   leaning tower creaks, gem chimes, bells, firework bursts, and real-room floor bounces emit from exact 3D points.
 import { Group, PositionalAudio } from '@iwsdk/core';
 import { PENTA, sfx } from '../kit.js';
 
@@ -308,6 +308,7 @@ export function createSlingshotAudio({ listener = null, parent = null } = {}) {
     if (creakCd > 0) creakCd = Math.max(0, creakCd - dt);
     if (bounceCd > 0) bounceCd = Math.max(0, bounceCd - dt);
     if (gorgeCd > 0) gorgeCd = Math.max(0, gorgeCd - dt);
+    if (bellCd > 0) bellCd = Math.max(0, bellCd - dt);
   }
 
   // Continuous 3D positional stretch audio driven every frame during pull!
@@ -557,22 +558,36 @@ export function createSlingshotAudio({ listener = null, parent = null } = {}) {
 
 
   // ---- Fort kit toys ----
-  // Soot-Imp pop: a playful rising squeak, a soft "pff" and a sprinkle of candy tinkles
-  function playImpPop(pos = null) {
+  // Gem star collected: a bright rising glass chime (a little arpeggio, higher with each gem in a row)
+  let gemRun = 0;
+  let gemRunT = 0;
+  function playGemCollect(pos = null) {
     const slot = acquireBusAt(pos);
-    const f = jitter(720, 0.1);
-    emitTone({ type: 'sine', f, f2: f * 2.4, a: 0.004, d: 0.13, peak: 0.2 }, slot);
-    emitTone({ type: 'triangle', f: f * 1.5, f2: f * 3.2, at: 0.05, a: 0.003, d: 0.1, peak: 0.09 }, slot);
-    emitNoise({ type: 'bandpass', f: 1800, q: 0.8, a: 0.003, d: 0.09, peak: 0.12 }, slot);
-    [0, 2, 4, 7].forEach((n, i) => {
-      emitTone({ type: 'sine', f: PENTA[Math.min(PENTA.length - 1, n + 3)] * 2, at: 0.08 + i * 0.045, a: 0.002, d: 0.18, peak: 0.05 }, slot);
+    const now = (typeof performance !== 'undefined' ? performance.now() : 0) / 1000;
+    gemRun = now - gemRunT < 2.5 ? Math.min(4, gemRun + 1) : 0;
+    gemRunT = now;
+    const base = PENTA[Math.min(PENTA.length - 5, gemRun)] * 2;
+    [0, 2, 4].forEach((n, i) => {
+      const f = PENTA[Math.min(PENTA.length - 1, n + gemRun)] * 2;
+      emitTone({ type: 'sine', f, at: i * 0.055, a: 0.003, d: 0.5, peak: 0.13 }, slot);
+      emitTone({ type: 'sine', f: f * 2.01, at: i * 0.055 + 0.004, a: 0.002, d: 0.3, peak: 0.04 }, slot);
     });
+    emitTone({ type: 'triangle', f: base * 3, f2: base * 4, at: 0.16, a: 0.002, d: 0.35, peak: 0.05 }, slot);
+    emitNoise({ type: 'highpass', f: 5200, q: 0.7, a: 0.002, d: 0.16, peak: 0.06 }, slot);
   }
-  // Soot-Imp panic: a tiny "eep"
-  function playImpEep(pos = null) {
+  // Brass bell: a deep, resonant BONG (inharmonic bell partials, long decay), with a cooldown
+  let bellCd = 0;
+  function playBell(pos = null, strength = 1) {
+    if (bellCd > 0) return;
+    bellCd = 0.35;
     const slot = acquireBusAt(pos);
-    const f = jitter(1150, 0.12);
-    emitTone({ type: 'sine', f, f2: f * 1.35, a: 0.003, d: 0.07, peak: 0.07 }, slot);
+    const s = Math.max(0.3, Math.min(1, strength));
+    const f0 = jitter(196, 0.03);
+    // hum, prime, tierce, quint, nominal
+    [[0.5, 0.16, 2.6], [1, 0.2, 2.2], [1.19, 0.08, 1.6], [1.5, 0.07, 1.3], [2.0, 0.09, 1.1], [2.66, 0.04, 0.7]].forEach(([m, pk, d]) => {
+      emitTone({ type: 'sine', f: f0 * m, a: 0.003, d, peak: pk * s }, slot);
+    });
+    emitNoise({ type: 'bandpass', f: 2400, q: 1.6, a: 0.002, d: 0.06, peak: 0.08 * s }, slot);
   }
   // Jelly Cube: a rubbery rising "bwoing" while it swells, then a wet pop
   function playJellySwell(pos = null) {
@@ -659,8 +674,8 @@ export function createSlingshotAudio({ listener = null, parent = null } = {}) {
     playStageClear,
     playButtonClick,
     pulseWindGust,
-    playImpPop,
-    playImpEep,
+    playGemCollect,
+    playBell,
     playJellySwell,
     playJellyPop,
     playFireworkLaunch,

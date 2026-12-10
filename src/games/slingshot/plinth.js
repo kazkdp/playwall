@@ -103,7 +103,7 @@ export function createPlinth({ parent, deckY, fortressZ, clipMat, renderOrder = 
   const pebbles = new InstancedMesh(pebbleGeo, pebbleMat, PEBBLES);
   pebbles.frustumCulled = false;
   const pebbleSeeds = Array.from({ length: PEBBLES }, (_, i) => ({
-    x: (hash(i * 3.1) - 0.5) * 0.5, y: -1.16 - hash(i * 5.7) * 0.32, z: (hash(i * 9.3) - 0.5) * 0.22,
+    x: (hash(i * 3.1) - 0.5) * 0.42, y: -1.0 - hash(i * 5.7) * 0.28, z: (hash(i * 9.3) - 0.5) * 0.2,
     s: 0.025 + hash(i * 2.2) * 0.03, ph: hash(i * 4.4) * 6.28, sp: 0.6 + hash(i * 7.7) * 0.5,
   }));
 

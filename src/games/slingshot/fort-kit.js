@@ -1,5 +1,5 @@
 // Slingshot Smash: the Hybrid Fort Kit at runtime.
-// - Loads the 8 kit GLBs (main-thread GLTFLoader, Vite ?url imports, embedded 512 px WebP) and the two
+// - Loads the 10 kit GLBs (the gem star targets are procedural, gems.js) (main-thread GLTFLoader, Vite ?url imports, embedded 512 px WebP) and the two
 //   seamless block textures (wood / stone albedo + normal maps made from them).
 // - Builds the fort materials (fort-render.js shading: key/fill, lantern light, rim, edge AO, cracks,
 //   glossy ice) with a stencilled portal copy and an unclipped room copy of each.
@@ -10,11 +10,12 @@
 // tells PlayWall's warm-up when everything is there.
 import {
   BufferGeometry, Float32BufferAttribute, MeshStandardMaterial, SRGBColorSpace, NoColorSpace,
-  RepeatWrapping, TextureLoader, Matrix4, Color, Raycaster, Vector3,
+  RepeatWrapping, TextureLoader, Matrix4, Color,
 } from '@iwsdk/core';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { createChamferBoxGeometry, finishBlockColors, addIronStraps } from './materials.js';
-import { KIT } from './fort-config.js';
+import { KIT, GEM } from './fort-config.js';
+import { createGemGeometry } from './gems.js';
 import { fortShading, createBatchLayer, createPropLayer } from './fort-render.js';
 
 const KIT_URLS = import.meta.glob('./assets/fort-kit/*.glb', { eager: true, query: '?url', import: 'default' });
@@ -97,7 +98,11 @@ export function createFortKit({ parent, applyStencil, uniforms, renderOrder = 0 
     spire: { rough: 0.7, rim: 0.14 },
     firework: { rough: 0.55, rim: 0.16 },
     lantern: { rough: 0.38, rim: 0.18, metal: 0.35, glow: true },
-    imp: { rough: 0.3, rim: 0.32, key: 0.6 },
+    bell: { rough: 0.32, rim: 0.2, metal: 0.55 },
+    windmill: { rough: 0.8, rim: 0.12 },
+    sail: { rough: 0.85, rim: 0.12, sail: true },
+    // the targets: a glowing gold star gem (procedural, flat-shaded facets)
+    gem: { rough: 0.2, rim: 0.55, metal: 0.35, key: 0.5, color: GEM.color, emissive: GEM.glow, glowK: 0.9 },
     icePillar: { rough: 0.14, rim: 0.3, ice: true },
     iceCube: { rough: 0.14, rim: 0.3, ice: true },
   };
@@ -112,13 +117,14 @@ export function createFortKit({ parent, applyStencil, uniforms, renderOrder = 0 
     const o = propOpts[kind];
     if (!o) continue;
     const m = pair(fortShading(new MeshStandardMaterial({
-      color: 0xffffff, roughness: o.rough, metalness: o.metal ?? 0,
-      emissive: new Color(0xebe4d8), emissiveIntensity: 0.03,
-    }), uniforms, { rim: o.rim, glow: Boolean(o.glow), ice: Boolean(o.ice), key: o.key ?? 1 }));
+      color: o.color ?? 0xffffff, roughness: o.rough, metalness: o.metal ?? 0,
+      emissive: new Color(o.emissive ?? 0xebe4d8), emissiveIntensity: o.glowK ?? 0.03,
+      flatShading: kind === 'gem', vertexColors: kind === 'gem',
+    }), uniforms, { rim: o.rim, glow: Boolean(o.glow), ice: Boolean(o.ice), key: o.key ?? 1, sail: Boolean(o.sail) }));
     propMats[kind] = m;
     props[kind] = createPropLayer({
       parent, geometry: placeholder, portalMat: m.portal, roomMat: m.room,
-      capacity: kind === 'lantern' ? 4 : 12, renderOrder,
+      capacity: kind === 'lantern' || kind === 'bell' ? 4 : 12, renderOrder,
     });
     props[kind].portal.name = `fort-${kind}`; props[kind].room.name = `fort-${kind}-room`;
   }
@@ -128,7 +134,12 @@ export function createFortKit({ parent, applyStencil, uniforms, renderOrder = 0 
   let modelsLoaded = 0;
   let modelsFailed = 0;
   const onLoadFns = [];
-  const kinds = Object.keys(KIT);
+  const kinds = Object.keys(KIT).filter(k => KIT[k].file);
+  // the gem star is procedural: its geometry is there from the start
+  const gemGeo = createGemGeometry();
+  geometries.push(gemGeo);
+  props.gem.portal.geometry = gemGeo;
+  props.gem.room.geometry = gemGeo;
   if (typeof document !== 'undefined') {
     const loader = new GLTFLoader();
     for (const kind of kinds) {
@@ -186,34 +197,6 @@ export function createFortKit({ parent, applyStencil, uniforms, renderOrder = 0 
     return out.setRGB(tone * (1 + warm * 0.08), tone, tone * (1 - warm * 0.1));
   }
 
-  /** Imp visor surface: raycast the loaded imp model inside the measured recess (model metres). */
-  function sampleSurface(kind, xs, ys) {
-    const geo = loaded[kind]?.geometry;
-    if (!geo) return null;
-    const ray = new Raycaster();
-    const out = [];
-    const origin = new Vector3();
-    const dir = new Vector3(0, 0, -1);
-    // a lightweight raycast against the raw geometry (no scene object needed)
-    const pos = geo.attributes.position; const idx = geo.index;
-    const a = new Vector3(); const b = new Vector3(); const c = new Vector3(); const hit = new Vector3();
-    for (const y of ys) {
-      for (const x of xs) {
-        origin.set(x, y, 1);
-        ray.set(origin, dir);
-        let best = -Infinity;
-        const n = idx ? idx.count : pos.count;
-        for (let i = 0; i < n; i += 3) {
-          const i0 = idx ? idx.getX(i) : i; const i1 = idx ? idx.getX(i + 1) : i + 1; const i2 = idx ? idx.getX(i + 2) : i + 2;
-          a.fromBufferAttribute(pos, i0); b.fromBufferAttribute(pos, i1); c.fromBufferAttribute(pos, i2);
-          if (ray.ray.intersectTriangle(a, b, c, false, hit) && hit.z > best) best = hit.z;
-        }
-        out.push(Number.isFinite(best) ? best : null);
-      }
-    }
-    return out;
-  }
-
   function onModel(fn) {
     onLoadFns.push(fn);
     for (const k of Object.keys(loaded)) fn(k, loaded[k]);
@@ -232,7 +215,7 @@ export function createFortKit({ parent, applyStencil, uniforms, renderOrder = 0 
 
   return {
     wood, stone, woodLayer, stoneLayer, props, propMats,
-    blockGeometry, blockTint, sampleSurface, onModel,
+    blockGeometry, blockTint, onModel,
     /** copy every piece's physics proxy into the batches and instance layers (once a frame) */
     sync() {
       woodLayer.sync(); stoneLayer.sync();

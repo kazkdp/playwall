@@ -1,26 +1,24 @@
-// Slingshot Smash world behind the wall (Kas 2026-12-10: no painted backgrounds; a dark, massive depth
-// like Flumpkin's soot world, with stars in the depth, Studio Ghibli feel). 100% procedural, everything
-// inside the game's own portal stencil (ref 160, diorama.js). Wall-local metres, eye = frame.eye.
-//   1 draw call  night dome     gradient, painterly moonlit clouds near the horizon, milky way, far stars,
-//                               a big soft moon with halo, optional aurora ribbons, blast wash
-//   1 draw call  star field     ~700 stars at 3.5-30 m (real stereo depth and parallax), twinkling,
-//                               the brightest with a little four-point sparkle; warm window lights on the islets
-//   1 draw call  cloud puffs    16 soft moonlit clouds at 4.5-22 m, above and below the fort ("castle in the
-//                               sky" depth); the void below glows with mist, nothing to land on
-//   1 draw call  far islets     3 small floating islands with towers, dark against the sky, moon rim
-//   1 draw call  fireflies      drifting warm motes round the fort (animated on the GPU)
-//   1 draw call  shooting star  now and then, far away
+// Slingshot Smash world behind the wall (Kas 2026-12-10 21:51: no void, "simple, minimal and elegant",
+// Studio Ghibli, a floor). 100% procedural, everything inside the game's own portal stencil (ref 160,
+// diorama.js). Wall-local metres, eye = frame.eye. The fort's floating plinth hangs high above a
+// patchwork countryside:
+//   1 draw call  sky dome       gradient, sun with a soft glow, painterly cumulus band, (dusk) far stars
+//   1 draw call  countryside    a real ground disc ~9 m under the deck: patchwork fields, hedgerows,
+//                               tree clumps, drifting cloud shadows, aerial haze (true stereo depth;
+//                               its horizon sits at eye level like a real floor), village lights at dusk
+//   1 draw call  hills + islets rolling hills round the horizon and 3 small floating islands, sunlit
+//   1 draw call  cloud puffs    16 soft cumulus at 4.5-22 m, above and below the fort
+//   1 draw call  motes          pollen by day, fireflies at dusk (animated on the GPU)
+//   (dusk only)  star field     real-depth stars above the horizon + a shooting star now and then
 // World swaps change uniforms only (no shader compiles). A 64 px PMREM of the dome lights the fort.
 import {
-  AdditiveBlending, BackSide, BufferGeometry, Color, ConeGeometry, BoxGeometry, Float32BufferAttribute, Group,
-  InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, PMREMGenerator, PlaneGeometry, Points, Quaternion, Scene,
-  ShaderMaterial, SphereGeometry,
-  Vector3,
+  AdditiveBlending, BackSide, BufferGeometry, CircleGeometry, Color, ConeGeometry, BoxGeometry,
+  Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, PMREMGenerator,
+  PlaneGeometry, Points, Quaternion, Scene, ShaderMaterial, SphereGeometry, Vector3,
 } from '@iwsdk/core';
 import { WORLD_DEFS, frameWorld, worldTheme } from './world-config.js';
 
 export const WORLD_CATALOG = Object.freeze(WORLD_DEFS.map(def => Object.freeze({ ...def, theme: worldTheme(def) })));
-
 
 const NOISE = `
   float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
@@ -35,64 +33,159 @@ const DOME_VERT = `
   void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
 `;
 const DOME_FRAG = `
-  uniform vec3 uZenith, uMid, uHorizon, uAbyss, uCloudLit, uCloudDark, uBand, uMoon, uMoonDir, uFlash;
-  uniform float uT, uHorEl, uAurora, uAurEl;
+  uniform vec3 uZenith, uMid, uHorizon, uCloudLit, uCloudDark, uSun, uSunDir, uFlash;
+  uniform float uT, uStars;
   varying vec3 vDir;
   ${NOISE}
   void main() {
     vec3 d = normalize(vDir);
-    float h = d.y - uHorEl;
+    float h = d.y;
     float az = atan(d.x, -d.z);
-    // deep zenith -> dusky middle -> a glowing band of mist in the void below the fort -> deep abyss
-    vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.3, h));
-    col = mix(col, uZenith, smoothstep(0.25, 0.9, h));
-    col = mix(col, uAbyss, smoothstep(0.0, -0.4, h));
-    col += uHorizon * 0.3 * exp(-h * h * 40.0);
-    // milky way: a soft band of dust and light across the sky, with dark lanes
-    vec3 nB = normalize(vec3(0.42, 0.5, 0.76));
-    float b = dot(d, nB);
-    vec2 bp = vec2(az * 2.2, d.y * 3.0);
-    float mw = exp(-b * b * 26.0) * (0.35 + 0.65 * fbm(bp * 2.0));
-    mw *= 1.0 - 0.7 * smoothstep(0.5, 0.72, fbm(bp * 3.3 + 4.0)) * exp(-b * b * 90.0);
-    float skyMask = 0.55 + 0.45 * smoothstep(-0.3, 0.1, h);
-    col += uBand * mw * 0.32 * skyMask;
-    // far stars (the 3D star field adds the near ones)
+    // the real horizon is at eye level (the countryside is a real floor): sky above, haze below
+    vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.22, h));
+    col = mix(col, uZenith, smoothstep(0.18, 0.85, h));
+    col = mix(col, uHorizon * 0.92, smoothstep(0.0, -0.3, h));
+    // sun: small bright disc, warm glow round it
+    float sd = acos(clamp(dot(d, normalize(uSunDir)), -1.0, 1.0));
+    float disc = smoothstep(0.034, 0.028, sd);
+    vec3 glow = uSun * (exp(-sd * sd * 60.0) * 0.55 + exp(-sd * sd * 4.0) * 0.18);
+    col += glow * smoothstep(-0.05, 0.05, h);
+    // painterly cumulus band above the horizon: lit tops, soft blue bellies
+    vec2 cu = vec2(az * 2.4 + uT * 0.003, h * 7.0);
+    float n = fbm(cu);
+    float top = fbm(cu + vec2(0.0, 0.16));
+    float cloud = smoothstep(0.5, 0.66, n) * smoothstep(-0.02, 0.05, h) * exp(-h * h * 9.0);
+    float lit = clamp((n - top) * 5.0 + 0.5, 0.0, 1.0);
+    vec3 cc = mix(uCloudDark, uCloudLit, lit) + uSun * exp(-sd * sd * 8.0) * 0.25 * lit;
+    // far stars at dusk
     vec3 sp = d * 210.0;
     vec3 cell = floor(sp);
     float hs = hash13(cell);
     vec3 cp = cell + 0.5 + (vec3(hash13(cell + 1.3), hash13(cell + 2.7), hash13(cell + 5.1)) - 0.5) * 0.7;
-    float sd = length(sp - cp);
-    float star = step(0.955 - mw * 0.04, hs) * smoothstep(0.38, 0.0, sd) * (0.55 + 0.45 * sin(uT * (1.3 + hs * 3.0) + hs * 70.0));
-    // painterly clouds near the horizon: moonlit tops, dusky bellies
-    vec2 cu = vec2(az * 2.6 + uT * 0.004, h * 8.5);
-    float n = fbm(cu);
-    float top = fbm(cu + vec2(0.0, 0.18));
-    float cloud = smoothstep(0.52, 0.7, n) * exp(-h * h * 18.0);
-    float lit = clamp((n - top) * 5.0 + 0.45, 0.0, 1.0);
-    vec3 cc = mix(uCloudDark, uCloudLit, lit);
-    // moon: big soft disc with a painterly face, halo and a faint ring
-    float md = acos(clamp(dot(d, normalize(uMoonDir)), -1.0, 1.0));
-    float disc = smoothstep(0.046, 0.041, md);
-    vec3 mp = d - normalize(uMoonDir);
-    float face = 0.72 + 0.28 * smoothstep(0.35, 0.65, fbm(mp.xy * 70.0 + 3.0)) - 0.12 * smoothstep(0.02, 0.046, md);
-    vec3 moon = uMoon * disc * face * 0.92;
-    vec3 halo = uMoon * (exp(-md * md * 90.0) * 0.45 + exp(-md * md * 7.0) * 0.12 + smoothstep(0.03, 0.0, abs(md - 0.2)) * 0.03);
-    // clouds near the moon catch its light
-    cc += uMoon * exp(-md * md * 10.0) * 0.35 * lit;
-    col += vec3(0.95, 0.93, 1.0) * star * skyMask * (1.0 - cloud);
-    col += halo * skyMask;
-    col = mix(col, cc, cloud * 0.9);
-    col = mix(col, moon, disc * (1.0 - cloud * 0.8));
-    // aurora (frosty worlds): slow green-teal ribbons
-    if (uAurora > 0.0) {
-      float wav = d.y - uAurEl - 0.07 * sin(az * 3.0 + uT * 0.07) - 0.05 * fbm(vec2(az * 4.0 + uT * 0.03, 1.0));
-      float rib = exp(-wav * wav * 260.0) * (0.4 + 0.6 * fbm(vec2(az * 12.0 - uT * 0.05, h * 4.0)));
-      float curtain = smoothstep(0.0, 0.16, -wav) * smoothstep(-0.3, -0.02, wav) * 0.35 * fbm(vec2(az * 20.0, uT * 0.05));
-      col += vec3(0.25, 1.0, 0.65) * (rib + curtain) * uAurora * 0.45;
-    }
-    col += uFlash * (0.4 + 0.6 * skyMask);
+    float star = step(0.965, hs) * smoothstep(0.38, 0.0, length(sp - cp)) * (0.55 + 0.45 * sin(uT * (1.3 + hs * 3.0) + hs * 70.0));
+    col += vec3(0.95, 0.93, 1.0) * star * uStars * smoothstep(0.08, 0.3, h) * (1.0 - cloud);
+    col = mix(col, cc, cloud * 0.92);
+    col = mix(col, uSun, disc * (1.0 - cloud * 0.85));
+    col += uFlash;
     gl_FragColor = vec4(col, 1.0);
   }
+`;
+
+const GROUND_VERT = `
+  varying vec3 vW;
+  void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }
+`;
+const GROUND_FRAG = `
+  uniform vec3 uA, uB, uC, uHedge, uHaze, uEye, uFlash;
+  uniform float uT, uLights;
+  varying vec3 vW;
+  ${NOISE}
+  float fbm3(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 3; i++) { s += a * vnoise(p); p = p * 2.07 + vec2(3.1, 7.7); a *= 0.5; } return s; }
+  void main() {
+    vec2 p = vW.xz;
+    float dist = length(vW - uEye);
+    // patchwork fields in softly warped cells (3-5 m)
+    vec2 q = p * 0.24 + (vec2(fbm3(p * 0.05), fbm3(p * 0.05 + 7.0)) - 0.5) * 2.4;
+    vec2 cell = floor(q); vec2 f = fract(q);
+    float h = hash12(cell);
+    vec3 col = h < 0.42 ? uA : (h < 0.78 ? uB : uC);
+    col *= 0.9 + 0.18 * vnoise(p * 0.9 + h * 13.0);
+    // hedgerows along the field edges (wider with distance, so they never shimmer)
+    float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
+    float hw = 0.035 + dist * 0.0012;
+    col = mix(col, uHedge, (1.0 - smoothstep(hw * 0.45, hw, edge)) * 0.75);
+    // tree clumps
+    vec2 tq = p * 0.7; vec2 tc = floor(tq);
+    vec2 to = fract(tq) - 0.5 - (vec2(hash12(tc + 3.0), hash12(tc + 9.0)) - 0.5) * 0.5;
+    float tree = step(0.84, hash12(tc + 31.0)) * smoothstep(0.32, 0.18, length(to));
+    col = mix(col, uHedge * 0.85, tree * (1.0 - smoothstep(18.0, 40.0, dist)));
+    // drifting cloud shadows
+    float cs = smoothstep(0.55, 0.72, fbm3(p * 0.035 + vec2(uT * 0.006, uT * 0.0025)));
+    col *= 1.0 - 0.26 * cs;
+    // village windows at dusk
+    vec2 lq = p * 1.1; vec2 lc = floor(lq);
+    float lamp = step(0.988, hash12(lc + 71.0)) * smoothstep(0.2, 0.0, length(fract(lq) - 0.5));
+    col += vec3(1.0, 0.7, 0.32) * lamp * uLights * 1.6;
+    // aerial haze into the horizon colour
+    col = mix(col, uHaze, smoothstep(9.0, 62.0, dist) * 0.92);
+    col += uFlash * 0.5;
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
+
+const PUFF_VERT = `
+  attribute vec4 aSeed; varying vec2 vUv; varying vec4 vSeed; varying float vD;
+  void main() {
+    vUv = uv; vSeed = aSeed;
+    #ifdef USE_INSTANCING
+      vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+    #else
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+    #endif
+    vD = -mv.z;
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+const PUFF_FRAG = `
+  uniform vec3 uLit, uDark, uHorizon, uSun, uFlash; uniform float uT;
+  varying vec2 vUv; varying vec4 vSeed; varying float vD;
+  ${NOISE}
+  void main() {
+    vec2 p = vUv * 2.0 - 1.0;
+    // a cumulus: lumpy round top, flatter belly
+    vec2 q = p * vec2(1.0, 1.6) + vec2(0.0, 0.25);
+    float n = fbm(vUv * 3.2 + vSeed.xy * 17.0 + vec2(uT * 0.01, 0.0));
+    float shape = 1.0 - length(q) + (n - 0.5) * 0.9;
+    float a = smoothstep(0.0, 0.32, shape) * smoothstep(-0.85, -0.45, p.y + (n - 0.5) * 0.3);
+    if (a < 0.01) discard;
+    float lit = clamp(p.y * 0.9 + 0.35 + (n - 0.5) * 0.8, 0.0, 1.0);
+    vec3 col = mix(uDark, uLit, lit) + uSun * 0.1 * smoothstep(0.1, 0.0, shape) * step(0.0, p.y);
+    col = mix(col, uHorizon, smoothstep(8.0, 26.0, vD) * 0.4);
+    col += uFlash * 0.3;
+    gl_FragColor = vec4(col, a * vSeed.z);
+  }
+`;
+
+const ISLE_VERT = `
+  attribute vec3 color; varying vec3 vC; varying vec3 vN; varying vec3 vV; varying float vD;
+  void main() {
+    vec4 w = modelMatrix * vec4(position, 1.0);
+    vec4 mv = viewMatrix * w;
+    vC = color; vN = normalize(mat3(modelMatrix) * normal); vV = cameraPosition - w.xyz; vD = length(mv.xyz);
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+const ISLE_FRAG = `
+  uniform vec3 uSun, uSunDir, uHorizon, uMid, uFlash; varying vec3 vC; varying vec3 vN; varying vec3 vV; varying float vD;
+  void main() {
+    vec3 n = normalize(vN);
+    float ndl = max(0.0, dot(n, normalize(uSunDir)));
+    float rim = pow(1.0 - abs(dot(n, normalize(vV))), 3.0);
+    vec3 col = vC * (0.55 + 0.6 * ndl) * mix(vec3(1.0), uSun, 0.3) + uMid * 0.12 + uSun * rim * 0.2;
+    col = mix(col, uHorizon, smoothstep(10.0, 62.0, vD) * 0.75);
+    gl_FragColor = vec4(col + uFlash * 0.4, 1.0);
+  }
+`;
+
+const FLY_VERT = `
+  attribute vec4 aSeed; uniform float uT, uScale, uSpanY;
+  varying float vA;
+  void main() {
+    vec3 p = position;
+    float t = uT * (0.05 + aSeed.y * 0.06);
+    p.y += mod(aSeed.x * uSpanY + t, uSpanY);
+    p.x += sin(uT * (0.3 + aSeed.z * 0.4) + aSeed.w * 6.28) * 0.09;
+    p.z += cos(uT * (0.25 + aSeed.y * 0.3) + aSeed.w * 4.0) * 0.06;
+    vec4 mv = modelViewMatrix * vec4(p, 1.0);
+    float k = mod(aSeed.x * uSpanY + t, uSpanY) / uSpanY;
+    vA = pow(0.5 + 0.5 * sin(uT * (2.0 + aSeed.z * 2.0) + aSeed.w * 30.0), 2.0) * smoothstep(0.0, 0.15, k) * smoothstep(1.0, 0.8, k);
+    gl_PointSize = uScale * (0.006 + aSeed.y * 0.006) / max(0.3, -mv.z);
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+const FLY_FRAG = `
+  uniform vec3 uColor; uniform float uGain; varying float vA;
+  void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float a = exp(-dot(p, p) * 5.0) * vA * uGain; if (a < 0.01) discard; gl_FragColor = vec4(uColor * a, 1.0); }
 `;
 
 const STAR_VERT = `
@@ -124,78 +217,6 @@ const STAR_FRAG = `
   }
 `;
 
-const PUFF_VERT = `
-  attribute vec4 aSeed; varying vec2 vUv; varying vec4 vSeed; varying float vD;
-  void main() {
-    vUv = uv; vSeed = aSeed;
-    #ifdef USE_INSTANCING
-      vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
-    #else
-      vec4 mv = modelViewMatrix * vec4(position, 1.0);
-    #endif
-    vD = -mv.z;
-    gl_Position = projectionMatrix * mv;
-  }
-`;
-const PUFF_FRAG = `
-  uniform vec3 uLit, uDark, uHorizon, uMoon, uFlash; uniform float uT;
-  varying vec2 vUv; varying vec4 vSeed; varying float vD;
-  ${NOISE}
-  void main() {
-    vec2 p = vUv * 2.0 - 1.0;
-    // a cumulus: lumpy round top, flatter belly
-    vec2 q = p * vec2(1.0, 1.6) + vec2(0.0, 0.25);
-    float n = fbm(vUv * 3.2 + vSeed.xy * 17.0 + vec2(uT * 0.01, 0.0));
-    float shape = 1.0 - length(q) + (n - 0.5) * 0.9;
-    float a = smoothstep(0.0, 0.32, shape) * smoothstep(-0.85, -0.45, p.y + (n - 0.5) * 0.3);
-    if (a < 0.01) discard;
-    float lit = clamp(p.y * 0.9 + 0.35 + (n - 0.5) * 0.8, 0.0, 1.0);
-    vec3 col = mix(uDark, uLit, lit) + uMoon * 0.12 * smoothstep(0.1, 0.0, shape) * step(0.0, p.y);
-    col = mix(col, uHorizon, smoothstep(6.0, 24.0, vD) * 0.5);
-    col += uFlash * 0.3;
-    gl_FragColor = vec4(col, a * vSeed.z);
-  }
-`;
-
-const ISLE_VERT = `
-  attribute vec3 color; varying vec3 vC; varying vec3 vN; varying vec3 vV; varying float vD;
-  void main() {
-    vec4 mv = modelViewMatrix * vec4(position, 1.0);
-    vC = color; vN = normalize(normalMatrix * normal); vV = -mv.xyz; vD = length(mv.xyz);
-    gl_Position = projectionMatrix * mv;
-  }
-`;
-const ISLE_FRAG = `
-  uniform vec3 uMoon, uHorizon, uZenith; varying vec3 vC; varying vec3 vN; varying vec3 vV; varying float vD;
-  void main() {
-    float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 3.0);
-    vec3 col = mix(uZenith * 0.9, vC, 0.5) + uMoon * rim * 0.35;
-    col = mix(col, uHorizon * 0.9, smoothstep(10.0, 40.0, vD) * 0.55);
-    gl_FragColor = vec4(col, 1.0);
-  }
-`;
-
-const FLY_VERT = `
-  attribute vec4 aSeed; uniform float uT, uScale, uSpanY;
-  varying float vA;
-  void main() {
-    vec3 p = position;
-    float t = uT * (0.05 + aSeed.y * 0.06);
-    p.y += mod(aSeed.x * uSpanY + t, uSpanY);
-    p.x += sin(uT * (0.3 + aSeed.z * 0.4) + aSeed.w * 6.28) * 0.09;
-    p.z += cos(uT * (0.25 + aSeed.y * 0.3) + aSeed.w * 4.0) * 0.06;
-    vec4 mv = modelViewMatrix * vec4(p, 1.0);
-    float k = mod(aSeed.x * uSpanY + t, uSpanY) / uSpanY;
-    vA = pow(0.5 + 0.5 * sin(uT * (2.0 + aSeed.z * 2.0) + aSeed.w * 30.0), 2.0) * smoothstep(0.0, 0.15, k) * smoothstep(1.0, 0.8, k);
-    gl_PointSize = uScale * (0.006 + aSeed.y * 0.006) / max(0.3, -mv.z);
-    gl_Position = projectionMatrix * mv;
-  }
-`;
-const FLY_FRAG = `
-  uniform vec3 uColor; varying float vA;
-  void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float a = exp(-dot(p, p) * 5.0) * vA; if (a < 0.01) discard; gl_FragColor = vec4(uColor * a * 1.4, 1.0); }
-`;
-
 const SHOOT_VERT = `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 const SHOOT_FRAG = `
   uniform float uK; varying vec2 vUv;
@@ -209,19 +230,14 @@ const SHOOT_FRAG = `
 
 const _c = new Color();
 
-/** Three small floating islands with a tower or two (merged, vertex-coloured, flat-ish). */
-function createIsletsGeometry(E, win) {
+/** Rolling hills round the horizon + 3 small floating islands (merged, vertex-coloured). */
+function createHillsAndIsletsGeometry(E, win, groundY) {
   const parts = [];
-  // placed by view angle from the eye so they always show in the window (u across, v up, 0..1)
-  const isles = [
-    { u: 0.1, v: 0.48, dist: 22, s: 0.7 },
-    { u: 0.78, v: 0.66, dist: 30, s: 0.9 },
-    { u: 0.93, v: 0.3, dist: 18, s: 0.45 },
-  ];
   const m = new Matrix4(); const q = new Quaternion(); const v = new Vector3(); const sc = new Vector3();
   const add = (g, x, y, z, s, hex) => {
     m.compose(v.set(x, y, z), q.identity(), sc.set(s, s, s));
-    const ng = g.toNonIndexed(); g.dispose();
+    const ng = g.index ? g.toNonIndexed() : g;
+    if (ng !== g) g.dispose();
     ng.applyMatrix4(m);
     ng.computeVertexNormals();
     const c = new Float32Array(ng.attributes.position.count * 3);
@@ -230,21 +246,45 @@ function createIsletsGeometry(E, win) {
     ng.setAttribute('color', new Float32BufferAttribute(c, 3));
     parts.push(ng);
   };
-  const lights = [];
+  // hills: a ring of soft rises at 46-58 m, lower in front so the countryside stays open
+  const N = 72;
+  const ring = [];
+  for (let i = 0; i <= N; i++) {
+    const a = (i / N) * Math.PI * 2;
+    const R = 52 + Math.sin(a * 3.0 + 1.1) * 4;
+    const hgt = 2.2 + 2.6 * (0.5 + 0.5 * Math.sin(a * 5.0 + 0.4)) + 1.6 * (0.5 + 0.5 * Math.sin(a * 11.0 + 2.2));
+    ring.push([E.x + Math.sin(a) * R, groundY + hgt, E.z - Math.cos(a) * R, E.x + Math.sin(a) * (R + 10), E.z - Math.cos(a) * (R + 10)]);
+  }
+  const hp = [];
+  for (let i = 0; i < N; i++) {
+    const [ax, ay, az, abx, abz] = ring[i]; const [bx, by, bz, bbx, bbz] = ring[i + 1];
+    // front slope (towards the eye) down to the floor, back slope away
+    const fa = [E.x + (ax - E.x) * 0.84, groundY - 0.2, E.z + (az - E.z) * 0.84];
+    const fb = [E.x + (bx - E.x) * 0.84, groundY - 0.2, E.z + (bz - E.z) * 0.84];
+    hp.push(...fa, ax, ay, az, bx, by, bz, ...fa, bx, by, bz, ...fb);
+    hp.push(ax, ay, az, abx, groundY - 0.2, abz, bbx, groundY - 0.2, bbz, ax, ay, az, bbx, groundY - 0.2, bbz, bx, by, bz);
+  }
+  const hills = new BufferGeometry();
+  hills.setAttribute('position', new Float32BufferAttribute(hp, 3));
+  add(hills, 0, 0, 0, 1, 0x5e8a5a);
+  // floating islets: placed by view angle so they show in the window, never below the countryside
+  const isles = [
+    { u: 0.08, v: 0.62, dist: 20, s: 0.75 },
+    { u: 0.8, v: 0.8, dist: 26, s: 0.95 },
+    { u: 0.94, v: 0.35, dist: 15, s: 0.5 },
+  ];
   for (const it of isles) {
     const el = win.bot + it.v * (win.top - win.bot);
     const az = (it.u * 2 - 1) * win.h * 0.92;
-    it.az = az;
-    const x = E.x + Math.sin(it.az) * Math.cos(el) * it.dist;
-    const y = E.y + Math.sin(el) * it.dist;
-    const z = E.z - Math.cos(it.az) * Math.cos(el) * it.dist;
+    const x = E.x + Math.sin(az) * Math.cos(el) * it.dist;
+    const y = Math.max(groundY + 4.5, E.y + Math.sin(el) * it.dist);
+    const z = E.z - Math.cos(az) * Math.cos(el) * it.dist;
     const s = it.s;
-    add(new ConeGeometry(0.9, 1.6, 7, 1).rotateX(Math.PI), x, y - 0.8 * s, z, s, 0x2a3046);   // rock under
-    add(new ConeGeometry(1.0, 0.22, 9, 1), x, y + 0.06 * s, z, s, 0x3a5a4a);               // grassy cap
-    add(new BoxGeometry(0.26, 0.9, 0.26), x + 0.3 * s, y + 0.5 * s, z, s, 0x8a8494);         // tower
-    add(new ConeGeometry(0.24, 0.38, 6, 1), x + 0.3 * s, y + 1.14 * s, z, s, 0x4a5a8a);    // slate cap
-    if (s > 0.9) add(new BoxGeometry(0.18, 0.5, 0.18), x - 0.35 * s, y + 0.3 * s, z + 0.1, s, 0x8a8494);
-    lights.push([x + 0.3 * s, y + 0.62 * s, z + 0.14 * s], [x - 0.35 * s, y + 0.38 * s, z + 0.2 * s]);
+    add(new ConeGeometry(0.9, 1.6, 7, 1).rotateX(Math.PI), x, y - 0.8 * s, z, s, 0x7a6a5a);  // rock under
+    add(new ConeGeometry(1.0, 0.22, 9, 1), x, y + 0.06 * s, z, s, 0x6aa05a);               // grassy cap
+    add(new BoxGeometry(0.26, 0.9, 0.26), x + 0.3 * s, y + 0.5 * s, z, s, 0xe8dcc8);         // tower
+    add(new ConeGeometry(0.24, 0.38, 6, 1), x + 0.3 * s, y + 1.14 * s, z, s, 0xc4553a);    // terracotta cap
+    if (s > 0.9) add(new BoxGeometry(0.18, 0.5, 0.18), x - 0.35 * s, y + 0.3 * s, z + 0.1, s, 0xe8dcc8);
   }
   let n = 0;
   for (const g of parts) n += g.attributes.position.count;
@@ -258,21 +298,19 @@ function createIsletsGeometry(E, win) {
   geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
   geo.setAttribute('normal', new Float32BufferAttribute(nor, 3));
   geo.setAttribute('color', new Float32BufferAttribute(col, 3));
-  return { geo, lights };
+  return geo;
 }
 
-/** Star positions: a wide cone in front of the eye, 3.5-30 m away, more of them far. Deterministic. */
-export function makeStarField(E, win, count = 700, lights = []) {
+/** Star positions (dusk): a wide cone above the horizon in front of the eye, 6-30 m away. Deterministic. */
+export function makeStarField(E, win, count = 500) {
   let seed = 9173;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  const n = count + lights.length;
-  const pos = new Float32Array(n * 3); const size = new Float32Array(n); const ph = new Float32Array(n); const col = new Float32Array(n * 3);
+  const pos = new Float32Array(count * 3); const size = new Float32Array(count); const ph = new Float32Array(count); const col = new Float32Array(count * 3);
   const tints = [0xffffff, 0xcfe0ff, 0xfff0d0, 0xd8d0ff, 0xbfe8ff];
   for (let i = 0; i < count; i++) {
-    // the window as seen from the eye, with room to lean
     const az = (rnd() * 2 - 1) * (win.h + 0.5);
-    const el = win.bot - 0.3 + rnd() * (win.top - win.bot + 0.7);
-    const r = 3.5 + 26.5 * Math.pow(rnd(), 0.65);
+    const el = 0.04 + rnd() * Math.max(0.3, win.top + 0.4);
+    const r = 6 + 24 * Math.pow(rnd(), 0.65);
     pos[i * 3] = E.x + Math.sin(az) * Math.cos(el) * r;
     pos[i * 3 + 1] = E.y + Math.sin(el) * r;
     pos[i * 3 + 2] = E.z - Math.cos(az) * Math.cos(el) * r;
@@ -282,15 +320,7 @@ export function makeStarField(E, win, count = 700, lights = []) {
     _c.setHex(tints[Math.floor(rnd() * tints.length)]).multiplyScalar(bright ? 1.3 : 0.8 + rnd() * 0.4);
     col[i * 3] = _c.r; col[i * 3 + 1] = _c.g; col[i * 3 + 2] = _c.b;
   }
-  // warm window lights on the far islets
-  lights.forEach((p, k) => {
-    const i = count + k;
-    pos.set(p, i * 3);
-    size[i] = 0.07; ph[i] = 0.1 + k * 0.13;
-    _c.setHex(0xffb24a).multiplyScalar(1.4);
-    col[i * 3] = _c.r; col[i * 3 + 1] = _c.g; col[i * 3 + 2] = _c.b;
-  });
-  return { pos, size, ph, col, count: n };
+  return { pos, size, ph, col, count };
 }
 
 export function createSkyWorld({ PW, PH, parent, deckY, framing = null, clipMat, renderer = null, useDepthWindow = false }) {
@@ -300,22 +330,20 @@ export function createSkyWorld({ PW, PH, parent, deckY, framing = null, clipMat,
   const regG = (g) => { geos.push(g); return g; };
   const regM = (m) => { mats.push(m); return m; };
 
-  const order = { dome: useDepthWindow ? 2 : -16, far: useDepthWindow ? 2.5 : -15, fly: useDepthWindow ? 7 : 3 };
+  const order = { dome: useDepthWindow ? 2 : -16, ground: useDepthWindow ? 2.2 : -15.5, far: useDepthWindow ? 2.5 : -15, fly: useDepthWindow ? 7 : 3 };
   const frame = framing ?? frameWorld({ PW, PH, slingY: deckY + 0.14 });
   const E = new Vector3(frame.eye.x, frame.eye.y, frame.eye.z);
   const win = frame.win;
-  // the glowing band of mist in the void sits in the lower part of the window, under the plinth
-  const horEl = win.bot + (win.top - win.bot) * 0.3;
+  const groundY = frame.groundY ?? deckY - 9;
 
   const U = {
     uZenith: { value: new Color() }, uMid: { value: new Color() }, uHorizon: { value: new Color() },
-    uAbyss: { value: new Color() }, uCloudLit: { value: new Color() }, uCloudDark: { value: new Color() },
-    uBand: { value: new Color() }, uMoon: { value: new Color() }, uMoonDir: { value: new Vector3() },
-    uFlash: { value: new Color(0, 0, 0) }, uT: { value: 0 }, uHorEl: { value: horEl }, uAurora: { value: 0 },
-    uAurEl: { value: win.top - 0.04 },
+    uCloudLit: { value: new Color() }, uCloudDark: { value: new Color() }, uSun: { value: new Color() },
+    uSunDir: { value: new Vector3(0, 0.2, -1) }, uFlash: { value: new Color(0, 0, 0) }, uT: { value: 0 },
+    uStars: { value: 0 },
   };
 
-  // ---- night dome ----
+  // ---- sky dome ----
   const domeGeo = regG(new SphereGeometry(45, 40, 20));
   const domeMat = clipMat(regM(new ShaderMaterial({ uniforms: U, vertexShader: DOME_VERT, fragmentShader: DOME_FRAG, side: BackSide, depthWrite: false })));
   const dome = new Mesh(domeGeo, domeMat);
@@ -324,19 +352,32 @@ export function createSkyWorld({ PW, PH, parent, deckY, framing = null, clipMat,
   dome.frustumCulled = false;
   root.add(dome);
 
-  // ---- far islets (and their window lights, which join the star field) ----
-  const isl = createIsletsGeometry(E, win);
-  regG(isl.geo);
+  // ---- countryside floor far below ----
+  const G = {
+    uA: { value: new Color() }, uB: { value: new Color() }, uC: { value: new Color() }, uHedge: { value: new Color() },
+    uHaze: U.uHorizon, uEye: { value: E.clone() }, uFlash: U.uFlash, uT: U.uT, uLights: { value: 0 },
+  };
+  const groundGeo = regG(new CircleGeometry(72, 48).rotateX(-Math.PI / 2));
+  const groundMat = clipMat(regM(new ShaderMaterial({ uniforms: G, vertexShader: GROUND_VERT, fragmentShader: GROUND_FRAG })));
+  const ground = new Mesh(groundGeo, groundMat);
+  ground.position.set(E.x, groundY, E.z);
+  ground.renderOrder = order.ground;
+  ground.frustumCulled = false;
+  root.add(ground);
+
+  // ---- hills + floating islets ----
+  const islGeo = regG(createHillsAndIsletsGeometry(E, win, groundY));
   const isleMat = clipMat(regM(new ShaderMaterial({
-    uniforms: { uMoon: U.uMoon, uHorizon: U.uHorizon, uZenith: U.uZenith }, vertexShader: ISLE_VERT, fragmentShader: ISLE_FRAG,
+    uniforms: { uSun: U.uSun, uSunDir: U.uSunDir, uHorizon: U.uHorizon, uMid: U.uMid, uFlash: U.uFlash },
+    vertexShader: ISLE_VERT, fragmentShader: ISLE_FRAG,
   })));
-  const isles = new Mesh(isl.geo, isleMat);
+  const isles = new Mesh(islGeo, isleMat);
   isles.renderOrder = order.far;
   isles.frustumCulled = false;
   root.add(isles);
 
-  // ---- star field in real depth ----
-  const sf = makeStarField(E, win, 900, isl.lights);
+  // ---- star field (dusk only) ----
+  const sf = makeStarField(E, win, 500);
   const starGeo = regG(new BufferGeometry());
   starGeo.setAttribute('position', new Float32BufferAttribute(sf.pos, 3));
   starGeo.setAttribute('aSize', new Float32BufferAttribute(sf.size, 1));
@@ -351,13 +392,13 @@ export function createSkyWorld({ PW, PH, parent, deckY, framing = null, clipMat,
   stars.frustumCulled = false;
   root.add(stars);
 
-  // ---- cloud puffs at many depths (above and below the fort), facing the eye ----
+  // ---- cumulus puffs at many depths (above and below the fort), facing the eye ----
   const PUFFS = 16;
   const puffGeo = regG(new PlaneGeometry(1, 1));
   const puffSeed = new Float32Array(PUFFS * 4);
   const puffLit = new Color(); const puffDark = new Color();
   const puffMat = clipMat(regM(new ShaderMaterial({
-    uniforms: { uLit: { value: puffLit }, uDark: { value: puffDark }, uHorizon: U.uHorizon, uMoon: U.uMoon, uFlash: U.uFlash, uT: U.uT },
+    uniforms: { uLit: { value: puffLit }, uDark: { value: puffDark }, uHorizon: U.uHorizon, uSun: U.uSun, uFlash: U.uFlash, uT: U.uT },
     vertexShader: PUFF_VERT, fragmentShader: PUFF_FRAG, transparent: true, depthWrite: false,
   })));
   const puffs = new InstancedMesh(puffGeo, puffMat, PUFFS);
@@ -370,18 +411,19 @@ export function createSkyWorld({ PW, PH, parent, deckY, framing = null, clipMat,
     for (let i = 0; i < PUFFS; i++) {
       const dist = 22 - (i / PUFFS) * 17.5 + pr() * 1.5; // far first: drawn back to front
       const az = (pr() * 2 - 1) * (win.h + 0.35);
-      const el = win.bot - 0.15 + pr() * (win.top - win.bot + 0.15);
+      const el = win.bot - 0.1 + pr() * (win.top - win.bot + 0.2);
+      const y = Math.max(groundY + 2.5, E.y + Math.sin(el) * dist);
       puffState.push({
-        base: new Vector3(E.x + Math.sin(az) * Math.cos(el) * dist, E.y + Math.sin(el) * dist, E.z - Math.cos(az) * Math.cos(el) * dist),
+        base: new Vector3(E.x + Math.sin(az) * Math.cos(el) * dist, y, E.z - Math.cos(az) * Math.cos(el) * dist),
         w: dist * (0.14 + pr() * 0.12), ph: pr() * 6.28,
       });
-      puffSeed.set([pr(), pr(), 0.55 + pr() * 0.4, 0], i * 4);
+      puffSeed.set([pr(), pr(), 0.6 + pr() * 0.35, 0], i * 4);
     }
   }
   puffGeo.setAttribute('aSeed', new InstancedBufferAttribute(puffSeed, 4));
   root.add(puffs);
 
-  // ---- fireflies round the fort (GPU-animated) ----
+  // ---- motes round the fort: pollen by day, fireflies at dusk (GPU-animated) ----
   const FLIES = 36;
   const flyPos = new Float32Array(FLIES * 3); const flySeed = new Float32Array(FLIES * 4);
   let s = 77;
@@ -396,7 +438,7 @@ export function createSkyWorld({ PW, PH, parent, deckY, framing = null, clipMat,
   flyGeo.setAttribute('position', new Float32BufferAttribute(flyPos, 3));
   flyGeo.setAttribute('aSeed', new Float32BufferAttribute(flySeed, 4));
   const flyMat = clipMat(regM(new ShaderMaterial({
-    uniforms: { uT: U.uT, uScale: { value: 900 }, uSpanY: { value: 1.3 }, uColor: { value: new Color(0xffd27a) } },
+    uniforms: { uT: U.uT, uScale: { value: 900 }, uSpanY: { value: 1.3 }, uColor: { value: new Color(0xffd27a) }, uGain: { value: 1.4 } },
     vertexShader: FLY_VERT, fragmentShader: FLY_FRAG, transparent: true, depthWrite: false, blending: AdditiveBlending,
   })));
   const flies = new Points(flyGeo, flyMat);
@@ -404,7 +446,7 @@ export function createSkyWorld({ PW, PH, parent, deckY, framing = null, clipMat,
   flies.frustumCulled = false;
   root.add(flies);
 
-  // ---- shooting star ----
+  // ---- shooting star (dusk) ----
   const shootGeo = regG(new PlaneGeometry(1, 1));
   const shootMat = clipMat(regM(new ShaderMaterial({
     uniforms: { uK: { value: 0 } }, vertexShader: SHOOT_VERT, fragmentShader: SHOOT_FRAG,
@@ -451,16 +493,24 @@ export function createSkyWorld({ PW, PH, parent, deckY, framing = null, clipMat,
   // ---- worlds: uniforms only ----
   let activeWorld = WORLD_CATALOG[0];
   const worldListeners = [];
+  let starAmount = 0;
   function applyWorldDef(def) {
     const k = def.sky;
     U.uZenith.value.setHex(k.zenith); U.uMid.value.setHex(k.mid); U.uHorizon.value.setHex(k.horizon);
-    U.uAbyss.value.setHex(k.abyss); U.uCloudLit.value.setHex(k.cloudLit); U.uCloudDark.value.setHex(k.cloudDark);
-    U.uBand.value.setHex(k.band); U.uMoon.value.setHex(k.moon);
-    const mAz = k.moonU * win.h * 0.92; const mEl = win.bot + k.moonV * (win.top - win.bot);
-    U.uMoonDir.value.set(Math.sin(mAz) * Math.cos(mEl), Math.sin(mEl), -Math.cos(mAz) * Math.cos(mEl));
-    U.uAurora.value = k.aurora ?? 0;
+    U.uCloudLit.value.setHex(k.cloudLit); U.uCloudDark.value.setHex(k.cloudDark); U.uSun.value.setHex(k.sun);
+    // the sun sits in the sky band above the horizon (eye level), inside the window's width
+    const sAz = k.sunU * win.h * 0.9; const sEl = 0.05 + k.sunV * Math.max(0.12, win.top);
+    U.uSunDir.value.set(Math.sin(sAz) * Math.cos(sEl), Math.sin(sEl), -Math.cos(sAz) * Math.cos(sEl));
+    starAmount = k.stars ?? 0;
+    U.uStars.value = starAmount;
+    stars.visible = starAmount > 0;
+    const g = def.ground;
+    G.uA.value.setHex(g.a); G.uB.value.setHex(g.b); G.uC.value.setHex(g.c); G.uHedge.value.setHex(g.hedge);
+    G.uLights.value = g.lights ?? 0;
     puffLit.setHex(k.mistLit); puffDark.setHex(k.mistDark);
+    const dusk = def.particleMode === 'fireflies';
     flyMat.uniforms.uColor.value.setHex(def.particleColor ?? 0xffd27a);
+    flyMat.uniforms.uGain.value = dusk ? 1.4 : 0.55;
     for (const fn of worldListeners) fn(def);
     rebuildEnvironment();
   }
@@ -479,9 +529,9 @@ export function createSkyWorld({ PW, PH, parent, deckY, framing = null, clipMat,
     U.uT.value = time;
     flash.k *= Math.exp(-dt * 4.6);
     if (flash.k < 0.003) flash.k = 0;
-    U.uFlash.value.setRGB(flash.r * flash.k * 0.12, flash.g * flash.k * 0.12, flash.b * flash.k * 0.12);
+    U.uFlash.value.setRGB(flash.r * flash.k * 0.06, flash.g * flash.k * 0.06, flash.b * flash.k * 0.06);
     if (gust > 0) gust = Math.max(0, gust - dt / 0.8);
-    // cloud puffs drift slowly sideways and always face the eye
+    // cumulus drift slowly sideways and always face the eye
     for (let i = 0; i < PUFFS; i++) {
       const p = puffState[i];
       _v.copy(p.base);
@@ -493,12 +543,13 @@ export function createSkyWorld({ PW, PH, parent, deckY, framing = null, clipMat,
       puffs.setMatrixAt(i, _m4);
     }
     puffs.instanceMatrix.needsUpdate = true;
-    // shooting star now and then
+    // a shooting star now and then at dusk
     const st = shootState;
     if (!shoot.visible) {
+      if (starAmount <= 0) return;
       st.wait -= dt;
       if (st.wait <= 0) {
-        const az = (rnd() - 0.5) * 1.6; const el = horEl + 0.25 + rnd() * 0.45; const r = 28;
+        const az = (rnd() - 0.5) * 1.6; const el = 0.12 + rnd() * 0.35; const r = 28;
         st.from.set(E.x + Math.sin(az) * Math.cos(el) * r, E.y + Math.sin(el) * r, E.z - Math.cos(az) * Math.cos(el) * r);
         st.dir.set(rnd() < 0.5 ? -1 : 1, -0.45 - rnd() * 0.3, 0).normalize();
         st.t = 0; st.dur = 0.7 + rnd() * 0.5;
@@ -538,8 +589,8 @@ export function createSkyWorld({ PW, PH, parent, deckY, framing = null, clipMat,
     root,
     worldIds: WORLD_CATALOG.map(w => w.id),
     framing: frame,
-    horizonElevation: horEl,
-    triCount: Math.round(domeGeo.index.count / 3 + isl.geo.attributes.position.count / 3 + 4),
+    groundY,
+    triCount: Math.round(domeGeo.index.count / 3 + groundGeo.index.count / 3 + islGeo.attributes.position.count / 3 + 4),
     get activeWorldId() { return activeWorld.id; },
     get activeWorldDef() { return activeWorld; },
     get activeTheme() { return activeWorld.theme; },

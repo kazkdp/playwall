@@ -27,6 +27,7 @@ export function createFortUniforms() {
     uLanternColor: { value: new Color(0xffa040) },
     uLanternRange: { value: 0.5 },
     uSunDir: { value: new Vector3(0.45, 0.8, 0.4).normalize() },
+    uTime: { value: 0 },
   };
 }
 
@@ -34,19 +35,30 @@ export function createFortUniforms() {
  * Patch a MeshStandardMaterial with the fort look. opts:
  *   edgeAO: procedural blocks (needs the aEdge attribute), crack: sRGB hex of the crack lines (batched
  *   blocks: crack amount = 1 - instance alpha), rim: Fresnel rim strength, glow: lantern-glass mask,
- *   ice: glossy crystal / matte snow split, key: key/fill strength.
+ *   ice: glossy crystal / matte snow split, key: key/fill strength, sail: wind ripple on the upper sail
+ *   (sky_sail.glb, model space: the mast foot at y = 0 stays still).
  */
 export function fortShading(mat, uniforms, opts = {}) {
-  const { edgeAO = false, crack = null, rim = 0.14, glow = false, ice = false, key = 1 } = opts;
+  const { edgeAO = false, crack = null, rim = 0.14, glow = false, ice = false, key = 1, sail = false } = opts;
   if ('transmission' in mat) mat.transmission = 0;
   const crackCol = crack === null ? null : new Color(crack);
-  const key8 = `fort_${edgeAO ? 'e' : ''}${crack !== null ? 'c' : ''}${glow ? 'g' : ''}${ice ? 'i' : ''}_${rim}_${key}`;
+  const key8 = `fort_${edgeAO ? 'e' : ''}${crack !== null ? 'c' : ''}${glow ? 'g' : ''}${ice ? 'i' : ''}${sail ? 's' : ''}_${rim}_${key}`;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uLanterns = uniforms.uLanterns;
     shader.uniforms.uLanternColor = uniforms.uLanternColor;
     shader.uniforms.uLanternRange = uniforms.uLanternRange;
     shader.uniforms.uSunDir = uniforms.uSunDir;
     if (crackCol) shader.uniforms.uCrackColor = { value: crackCol };
+    if (sail) {
+      shader.uniforms.uTime = uniforms.uTime;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>
+          uniform float uTime;`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          float _k = smoothstep(0.14, 0.7, position.y) * clamp(1.0 - abs(position.x) / 0.32, 0.0, 1.0);
+          transformed.z += (0.018 + 0.016 * sin(uTime * 2.2 + position.y * 7.0 + position.x * 5.0)) * _k;
+          transformed.x += 0.006 * sin(uTime * 1.7 + position.y * 9.0) * _k;`);
+    }
     if (edgeAO) {
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>

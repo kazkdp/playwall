@@ -73,10 +73,10 @@ export const MATERIAL_SPECS = {
     massResist: 0.80,
   },
   // ---- Hybrid Fort Kit (2026-12-10) ----
-  // Soot-Imp targets: a firm bonk, a crush or a fall pops them (like the old crystals, a touch sturdier)
-  imp: {
-    density: 1.6, friction: 0.7, restitution: 0.18, hp: 24,
-    crackThreshold: 1.2, breakThreshold: 2.4, massResist: 0.55, isTarget: true,
+  // gem star targets: a firm bonk, a crush or a fall collects them
+  gem: {
+    density: 1.6, friction: 0.7, restitution: 0.18, hp: 22,
+    crackThreshold: 1.1, breakThreshold: 2.2, massResist: 0.55, isTarget: true,
   },
   // Jelly Cube: any real knock starts the swell (game.js); it never breaks on its own
   jelly: {
@@ -97,6 +97,11 @@ export const MATERIAL_SPECS = {
   battlement: {
     density: 3.6, friction: 0.8, restitution: 0.08, hp: 110,
     crackThreshold: 3.2, breakThreshold: 7.6, massResist: 1.5,
+  },
+  // striped sky-sail on a timber mast: light, tumbles when its tower goes
+  sail: {
+    density: 0.9, friction: 0.7, restitution: 0.12, hp: 40,
+    crackThreshold: 2.0, breakThreshold: 4.4, massResist: 0.8,
   },
   // slate spire: timber frame under slate shingles
   spire: {
@@ -408,13 +413,13 @@ export function computeBlastImpulse(origin, targetPos, radius, maxImpulse, roomO
 }
 
 /**
- * Counts the Soot-Imps (the targets) still standing.
+ * Counts the gem stars (the targets) still standing.
  */
-export function countRemainingImps(blocks) {
+export function countRemainingGems(blocks) {
   let left = 0;
   for (let i = 0; i < blocks.length; i++) {
     const b = blocks[i];
-    if (b.material === 'imp' && !b.broken) left++;
+    if (b.material === 'gem' && !b.broken) left++;
   }
   return left;
 }
