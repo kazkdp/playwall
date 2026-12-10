@@ -4,7 +4,6 @@
 // - Angular stone rubble chunks + billowing lingering limestone dust clouds
 // - Luminous cyan/gold crystal core shards + flexing brass anchor strain sparks
 // - Expanding blast & heavy masonry shockwave rings + real-room floor bounce dust puffs
-import { ARCH_HEIGHT } from './world-config.js';
 import {
   Group, InstancedMesh, Mesh, BufferGeometry, Float32BufferAttribute,
   TetrahedronGeometry, BoxGeometry, OctahedronGeometry,
@@ -91,8 +90,8 @@ function createPool(parent, geo, mat, cap) {
       it.x += it.vx * dt; it.y += it.vy * dt; it.z += it.vz * dt;
       it.rx += it.vrx * dt; it.ry += it.vry * dt; it.rz += it.vrz * dt;
 
-      // Bounce off the stone arch deck (-2.02.. -1.28, |x| < 0.80), the real living room floor (z > 0.05),
-      // or the meadow below the arch (behind the wall).
+      // Bounce off the floating deck (-2.02.. -1.28, |x| < 0.80) or the real living room floor (z > 0.05);
+      // behind the wall there is no ground (meadowY is far below: debris falls into the void).
       const onDais = it.z < -1.26 && it.z > -2.04 && Math.abs(it.x) < 0.82;
       const inRoom = it.z > 0.05;
       const inMeadow = it.z < -0.4;
@@ -802,7 +801,7 @@ export function createDestructionVfx(parent) {
     spawnRing(x, y, z, 0xffd54f, 0.58, 0.44);
   }
 
-  function update(dt, deckY, roomFloorY, meadowY = deckY - ARCH_HEIGHT) {
+  function update(dt, deckY, roomFloorY, meadowY = deckY - 30) {
     glassPool.update(dt, deckY, roomFloorY, meadowY);
     woodPool.update(dt, deckY, roomFloorY, meadowY);
     stonePool.update(dt, deckY, roomFloorY, meadowY);
