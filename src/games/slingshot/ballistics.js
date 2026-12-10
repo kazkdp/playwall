@@ -162,6 +162,37 @@ export const MATERIAL_SPECS = {
     massResist: 0.55,
     isHazard: true,
   },
+  // ---- Hybrid Fort Kit (2026-12-10) ----
+  // Soot-Imp targets: a firm bonk, a crush or a fall pops them (like the old crystals, a touch sturdier)
+  imp: {
+    density: 1.6, friction: 0.7, restitution: 0.18, hp: 24,
+    crackThreshold: 1.2, breakThreshold: 2.4, massResist: 0.55, isTarget: true,
+  },
+  // Jelly Cube: any real knock starts the swell (game.js); it never breaks on its own
+  jelly: {
+    density: 1.1, friction: 0.9, restitution: 0.4, hp: 9999,
+    crackThreshold: 0.9, breakThreshold: 99, massResist: 10.0,
+  },
+  // Firework Box: lacquered crate, goes off when hit or crushed
+  firework: {
+    density: 1.4, friction: 0.65, restitution: 0.16, hp: 18,
+    crackThreshold: 1.1, breakThreshold: 2.3, massResist: 0.6,
+  },
+  // terracotta roof cap: shatters into tile shards
+  roof: {
+    density: 2.0, friction: 0.7, restitution: 0.1, hp: 46,
+    crackThreshold: 2.1, breakThreshold: 4.6, massResist: 0.95,
+  },
+  // stone battlement crown: heavy
+  battlement: {
+    density: 3.6, friction: 0.8, restitution: 0.08, hp: 110,
+    crackThreshold: 3.2, breakThreshold: 7.6, massResist: 1.5,
+  },
+  // slate spire: timber frame under slate shingles
+  spire: {
+    density: 1.8, friction: 0.7, restitution: 0.12, hp: 50,
+    crackThreshold: 2.2, breakThreshold: 5.0, massResist: 1.0,
+  },
 };
 
 export function clamp(x, min, max) {
@@ -467,13 +498,13 @@ export function computeBlastImpulse(origin, targetPos, radius, maxImpulse, roomO
 }
 
 /**
- * Checks whether all Crystal Relics in the current stage have been shattered or knocked off-stage.
+ * Counts the targets still standing: Soot-Imps (and the old crystal relics).
  */
 export function countRemainingCrystals(blocks) {
   let left = 0;
   for (let i = 0; i < blocks.length; i++) {
     const b = blocks[i];
-    if (b.material === 'crystal' && !b.broken) left++;
+    if ((b.material === 'crystal' || b.material === 'imp') && !b.broken) left++;
   }
   return left;
 }

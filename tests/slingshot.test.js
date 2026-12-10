@@ -15,9 +15,11 @@ import {
   countRemainingHazards,
   computeStageStars,
 } from '../src/games/slingshot/ballistics.js';
-import { TOTAL_LEVELS, LEVELS_PER_WORLD, WORLD_ORDER, LEVELS, getLevel, getMood } from '../src/games/slingshot/levels.js';
+import { TOTAL_LEVELS, FORT_COUNT, WORLD_ORDER, LEVELS, getLevel, getMood, pieceExtents } from '../src/games/slingshot/levels.js';
+import { KIT, KIT_FILES, kitCollider, fireworkBurstPoints, FIREWORK, JELLY } from '../src/games/slingshot/fort-config.js';
 import {
   CAMPAIGN_STORAGE_KEY,
+  MAX_CAMPAIGN_LEVELS,
   createDefaultProgress,
   recordLevelClear,
   getTotalStars,
@@ -137,95 +139,86 @@ test('campaign persistence tracks best stars, unlocks next stage, and round-trip
 
   // Improving to 3 stars updates total
   p = recordLevelClear(p, 1, 3);
-  p = recordLevelClear(p, 41, 2);
+  p = recordLevelClear(p, 7, 2);
   assert.equal(getTotalStars(p), 5);
+  assert.equal(MAX_CAMPAIGN_LEVELS, TOTAL_LEVELS);
   assert.equal(getWorldIndexForLevel(1), 0);
-  assert.equal(getWorldIndexForLevel(40), 0);
-  assert.equal(getWorldIndexForLevel(41), 1);
-  assert.equal(getLevelInWorld(41), 1);
-  assert.equal(getWorldIndexForLevel(200), 4);
-  assert.equal(getLevelInWorld(200), 40);
+  assert.equal(getWorldIndexForLevel(5), 4);
+  assert.equal(getWorldIndexForLevel(6), 0);
+  assert.equal(getLevelInWorld(5), 1);
+  assert.equal(getLevelInWorld(6), 2);
+  assert.match(CAMPAIGN_STORAGE_KEY, /v2$/, 'new campaign: old 200-level progress is not reused');
 
   saveCampaignProgress(p, mockStorage);
   assert.ok(mem.has(CAMPAIGN_STORAGE_KEY));
   const loaded = loadCampaignProgress(mockStorage);
   assert.equal(loaded.starsByLevel['1'], 3);
-  assert.equal(loaded.starsByLevel['41'], 2);
+  assert.equal(loaded.starsByLevel['7'], 2);
   assert.equal(getTotalStars(loaded), 5);
 });
 
-test('all 200 campaign levels have valid bounds, finite shot queues, zero spawn overlaps, and proper gadget schedule', () => {
-  assert.equal(TOTAL_LEVELS, 200);
-  assert.equal(LEVELS.length, 200);
+test('Fort Kit: 5 hand-built asymmetric forts (25-45 pieces) then mirrored, no overlaps, every piece supported', () => {
+  assert.equal(FORT_COUNT, 5);
+  assert.equal(TOTAL_LEVELS, 10);
+  assert.equal(LEVELS.length, 10);
   assert.equal(WORLD_ORDER.length, 5);
-
-  let bossCount = 0;
-  let w1TntCount = 0;
-  let w2GadgetCount = 0;
-  let w3GadgetCount = 0;
-  let w4GadgetCount = 0;
-  let w5ComboCount = 0;
-
+  const names = new Set();
+  const propsSeen = new Set();
   for (let i = 0; i < TOTAL_LEVELS; i++) {
     const lvl = getLevel(i);
-    const expectedWorld = WORLD_ORDER[Math.floor(i / LEVELS_PER_WORLD)];
-    assert.equal(lvl.worldId, expectedWorld, `level ${i + 1} belongs to world ${expectedWorld}`);
-    assert.ok(Array.isArray(lvl.shots) && lvl.shots.length >= 3 && lvl.shots.length <= 6, `level ${i + 1} has 3-6 curated shots`);
-    for (const s of lvl.shots) {
-      assert.ok(AMMO_TYPES[s], `level ${i + 1} uses valid ammo ${s}`);
+    const P = lvl.pieces;
+    names.add(lvl.name);
+    assert.ok(WORLD_ORDER.includes(lvl.worldId));
+    assert.ok(P.length >= 25 && P.length <= 45, `${lvl.name}: ${P.length} pieces`);
+    assert.ok(Array.isArray(lvl.shots) && lvl.shots.length >= 3 && lvl.shots.length <= 6);
+    for (const s of lvl.shots) assert.ok(AMMO_TYPES[s], `${lvl.name} uses valid ammo ${s}`);
+    assert.ok(lvl.parShots >= 1 && lvl.parShots <= lvl.shots.length);
+    assert.ok(getMood(lvl.mood).worldId === lvl.worldId);
+    assert.ok(P.filter(p => p.material === 'imp').length >= 2, `${lvl.name} has Soot-Imps`);
+    assert.equal(P.filter(p => p.material === 'crystal').length, 0, 'crystals replaced by imps');
+    assert.ok(P.filter(p => p.visualOnly).length <= 3, 'at most 3 lanterns (3 light slots)');
+    for (const q of P) {
+      if (q.shape === 'kit') propsSeen.add(q.kit);
+      if (q.shape === 'jelly') propsSeen.add('jelly');
+      if (!q.visualOnly) assert.ok(MATERIAL_SPECS[q.material], `${lvl.name}: ${q.material} has a spec`);
     }
-    assert.ok(lvl.parShots >= 1 && lvl.parShots <= lvl.shots.length, `level ${i + 1} parShots valid`);
-    assert.ok(lvl.pieces.length >= 8, `level ${i + 1} has substantial structure`);
-    assert.ok(getMood(lvl.mood).skyTop > 0);
-    if (lvl.isBoss) bossCount++;
+    // asymmetric: the mirror image differs from the fort
+    const key = (q) => `${q.material}${q.kit ?? ''}@${q.x.toFixed(3)},${q.y.toFixed(3)},${q.z.toFixed(3)}`;
+    const set = new Set(P.map(key));
+    const mirroredSame = P.every(q => set.has(key({ ...q, x: -q.x })));
+    assert.ok(!mirroredSame, `${lvl.name} is asymmetric`);
 
-    const crystals = lvl.pieces.filter(p => p.material === 'crystal');
-    assert.ok(crystals.length >= 1, `level ${i + 1} has at least 1 Crystal Relic`);
-
-    const mats = new Set(lvl.pieces.map(p => p.material));
-    if (i < 40 && mats.has('tnt')) w1TntCount++;
-    if (i >= 40 && i < 80 && (mats.has('boulder') || mats.has('pendulumWeight'))) w2GadgetCount++;
-    if (i >= 80 && i < 120 && (mats.has('ricochet') || mats.has('ice') || mats.has('tnt'))) w3GadgetCount++;
-    if (i >= 120 && i < 160 && (mats.has('swayPlatform') || mats.has('cursedUrn'))) w4GadgetCount++;
-    if (i >= 160) {
-      const gadgetTypes = ['boulder', 'pendulumWeight', 'ricochet', 'ice', 'swayPlatform', 'cursedUrn', 'tnt']
-        .filter(g => mats.has(g)).length;
-      if (gadgetTypes >= 2) w5ComboCount++;
-    }
-
-    // Bounds & zero AABB spawn interpenetration check across every piece in all 200 stages
-    const EPS = 0.004;
-    for (let a = 0; a < lvl.pieces.length; a++) {
-      const pa = lvl.pieces[a];
-      assert.ok(pa.y - pa.h * 0.5 >= -0.002, `level ${i + 1} piece ${a} (${pa.material}) does not sink below deck`);
-      assert.ok(Math.abs(pa.x) + pa.w * 0.5 <= 0.90, `level ${i + 1} piece ${a} stays inside courtyard width`);
-      if (pa.material === 'ricochet' || pa.rz) continue; // tilted deflector plates have rotated local bounds
-
-      for (let b = a + 1; b < lvl.pieces.length; b++) {
-        const pb = lvl.pieces[b];
-        if (pb.material === 'ricochet' || pb.rz) continue;
-        const ox = (pa.w + pb.w) * 0.5 - Math.abs(pa.x - pb.x);
-        const oy = (pa.h + pb.h) * 0.5 - Math.abs(pa.y - pb.y);
-        const oz = (pa.d + pb.d) * 0.5 - Math.abs(pa.z - pb.z);
-        const overlaps = ox > EPS && oy > EPS && oz > EPS;
-        assert.equal(
-          overlaps,
-          false,
-          `level ${i + 1} (${lvl.name}) overlap between #${a} ${pa.material}@(${pa.x},${pa.y},${pa.z}) and #${b} ${pb.material}@(${pb.x},${pb.y},${pb.z}) [ox=${ox.toFixed(3)}, oy=${oy.toFixed(3)}, oz=${oz.toFixed(3)}]`,
-        );
+    const E = P.map(pieceExtents);
+    const eps = 1e-4;
+    for (let a = 0; a < P.length; a++) {
+      const A = E[a];
+      assert.ok(A.x0 >= -0.75 - eps && A.x1 <= 0.75 + eps && A.z0 >= -0.35 - eps && A.z1 <= 0.35 + eps, `${lvl.name} #${a} on the deck`);
+      assert.ok(A.y1 <= 0.72, `${lvl.name} #${a} fits the window view (TOWER_VIEW)`);
+      for (let b = a + 1; b < P.length; b++) {
+        const B = E[b];
+        const overlap = A.x0 < B.x1 - eps && B.x0 < A.x1 - eps && A.y0 < B.y1 - eps && B.y0 < A.y1 - eps
+          && A.z0 < B.z1 - eps && B.z0 < A.z1 - eps;
+        assert.equal(overlap, false, `${lvl.name}: #${a} ${P[a].material} overlaps #${b} ${P[b].material}`);
+      }
+      if (P[a].visualOnly) {
+        const hang = P.some((q, k) => !q.visualOnly && Math.abs(E[k].y0 - P[a].hangY) < 2e-3
+          && E[k].x0 <= P[a].x && P[a].x <= E[k].x1 && E[k].z0 <= P[a].z && P[a].z <= E[k].z1);
+        assert.ok(hang, `${lvl.name}: lantern #${a} hangs from a beam`);
+        continue;
+      }
+      if (A.y0 > 1e-3) {
+        const sup = P.some((q, k) => k !== a && !q.visualOnly && Math.abs(E[k].y1 - A.y0) < 2e-3
+          && E[k].x0 < A.x1 && A.x0 < E[k].x1 && E[k].z0 < A.z1 && A.z0 < E[k].z1);
+        assert.ok(sup, `${lvl.name}: #${a} ${P[a].material} rests on something`);
       }
     }
   }
-
-  assert.equal(w1TntCount, 0, 'World 1 (Levels 1-40) has ZERO TNT kegs');
-  assert.ok(w2GadgetCount >= 25, 'World 2 prominently features Boulders & Pendulum Drops');
-  assert.ok(w3GadgetCount >= 30, 'World 3 prominently features Ricochet Plates, Ice Sliders & Shielded TNT');
-  assert.ok(w4GadgetCount >= 30, 'World 4 prominently features Swaying Platforms & Cursed Hazard Urns');
-  assert.ok(w5ComboCount >= 30, 'World 5 combines multiple world gadgets in master fortresses');
-  assert.equal(bossCount, 25, 'Campaign features 25 milestone boss fortresses (5 per world)');
-
+  assert.equal(names.size, 10);
+  for (const k of ['roof', 'battlement', 'spire', 'firework', 'icePillar', 'iceCube', 'jelly']) {
+    assert.ok(propsSeen.has(k), `${k} appears in some fort`);
+  }
   assert.equal(countRemainingCrystals([
-    { material: 'crystal', broken: false },
+    { material: 'imp', broken: false },
     { material: 'crystal', broken: true },
     { material: 'stone', broken: false },
   ]), 1);
@@ -233,6 +226,41 @@ test('all 200 campaign levels have valid bounds, finite shot queues, zero spawn 
     { material: 'cursedUrn', broken: false },
     { material: 'cursedUrn', broken: true },
   ]), 1);
+});
+
+test('Fort Kit assets and payoffs: 8 GLBs + textures, primitive colliders, fireworks keep out of the face', () => {
+  const dir = path.resolve('src/games/slingshot/assets/fort-kit');
+  for (const f of KIT_FILES) assert.ok(fs.existsSync(path.join(dir, `${f}.glb`)), `${f}.glb present`);
+  assert.equal(KIT_FILES.length, 8);
+  for (const t of ['wood_albedo', 'stone_albedo', 'wood_normal', 'stone_normal']) {
+    assert.ok(fs.existsSync(path.join(dir, `${t}.webp`)), `${t}.webp present`);
+  }
+  for (const kind of Object.keys(KIT)) {
+    const c = kitCollider(kind);
+    if (kind === 'lantern') { assert.equal(c, null, 'lanterns are visual only'); continue; }
+    assert.ok(c.length === 3 && c.every(v => v > 0 && v < 0.5), `${kind} collider is a small box`);
+  }
+  let seed = 7;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const eye = { x: 0, y: 0.25, z: 0.85 };
+  for (let k = 0; k < 40; k++) {
+    for (const p of fireworkBurstPoints(eye, 5, rnd)) {
+      const d = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z);
+      assert.ok(d >= FIREWORK.headBubble + FIREWORK.burstRadius - 1e-6, `burst ${d.toFixed(2)} m from the eye`);
+      assert.ok(p.z > 0, 'bursts happen in the room');
+    }
+  }
+  assert.ok(JELLY.maxScale >= 3 && JELLY.swell > 0.3, 'jelly swells ~3x (visual only)');
+  const src = ['fort-kit.js', 'fort-render.js', 'imps.js', 'lanterns.js', 'jelly.js', 'fort-fx.js', 'game.js']
+    .map(f => fs.readFileSync(path.resolve('src/games/slingshot', f), 'utf8')).join('\n');
+  assert.ok(!/transmission\s*[:=]\s*(0\.[1-9]|[1-9])/.test(src), 'no transmission');
+  assert.ok(!/new PointLight|castShadow\s*=\s*true|UnrealBloom|MinMaxSoftOcclusion/.test(src), 'no point lights, shadow maps or bloom');
+  assert.ok(!/PhysicsShapeType\.TriMesh|ConvexHull/.test(src), 'primitive colliders only');
+  assert.match(src, /new GLTFLoader\(\)/);
+  assert.ok(!/new Worker/.test(src));
+  assert.match(src, /fortKit\.dispose\(\)/);
+  assert.match(src, /imps\.dispose\(\)/);
+  assert.match(src, /fortFx\.dispose\(\)/);
 });
 
 const SLING = path.resolve('src/games/slingshot');
@@ -301,7 +329,8 @@ test('framing: floating deck just under the sling, tower kept in the window, pai
     assert.ok(f.win.h > 0 && f.win.top > f.win.bot);
   }
   const a = frameWorld(cases[0]);
-  assert.ok(Math.abs(a.deckY - (-0.24)) < 1e-9, 'ordinary adult: deck exactly 14 cm under the sling');
+  // the taller Fort Kit forts (TOWER_VIEW 0.70) pull the deck down to its floor in a 0.66 m window
+  assert.ok(Math.abs(a.deckY - (-0.66 * 0.42)) < 1e-9, 'ordinary adult: deck at the low limit so the spires stay in view');
   assert.ok(a.windowHorizon > 0.4 && a.windowHorizon < 0.5);
   const d = frameWorld({ PH: 0.66 });
   assert.ok(Number.isFinite(d.deckY) && d.voidY < d.deckY);

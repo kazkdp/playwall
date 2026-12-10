@@ -19,7 +19,7 @@ const _quat = new Quaternion();
 const _eul = new Euler();
 const _col = new Color();
 
-function createPool(parent, geo, mat, cap) {
+export function createPool(parent, geo, mat, cap) {
   const mesh = new InstancedMesh(geo, mat, cap);
   mesh.frustumCulled = false;
   mesh.renderOrder = 12;
@@ -45,12 +45,17 @@ function createPool(parent, geo, mat, cap) {
     mesh.setMatrixAt(i, _mat);
   }
   mesh.instanceMatrix.needsUpdate = true;
+  // idle pools cost nothing: draw only up to the highest live particle, hide when none are alive
+  mesh.count = 0;
+  mesh.visible = false;
 
   let cursor = 0;
   function spawn(o) {
     const it = items[cursor];
     const idx = cursor;
     cursor = (cursor + 1) % cap;
+    if (idx + 1 > mesh.count) mesh.count = idx + 1;
+    mesh.visible = true;
     it.alive = true;
     it.x = o.x; it.y = o.y; it.z = o.z;
     it.vx = o.vx; it.vy = o.vy; it.vz = o.vz;
@@ -74,10 +79,12 @@ function createPool(parent, geo, mat, cap) {
 
   function update(dt, deckY, roomFloorY, meadowY) {
     let any = false;
+    let hi = -1;
     for (let i = 0; i < cap; i++) {
       const it = items[i];
       if (!it.alive) continue;
       any = true;
+      hi = i;
       it.t += dt;
       if (it.t >= it.life) {
         it.alive = false;
@@ -119,6 +126,8 @@ function createPool(parent, geo, mat, cap) {
       mesh.setMatrixAt(i, _mat);
     }
     if (any) mesh.instanceMatrix.needsUpdate = true;
+    mesh.count = hi + 1;
+    mesh.visible = hi >= 0;
   }
 
   return { mesh, spawn, update };
