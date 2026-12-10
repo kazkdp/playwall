@@ -11,38 +11,43 @@ const UP = new Vector3(0, 1, 0);
 export default {
   id: 'slingshot', title: 'Slingshot Smash', color: 0xff9f2e, order: 130,
   icon(g, w, h) {
-    // Sunlit courtyard sky gradient
+    // Deep Ghibli night: indigo sky, stars and a big moon
     const gr = g.createLinearGradient(0, 0, 0, h);
-    gr.addColorStop(0, '#2d68a8');
-    gr.addColorStop(0.65, '#f0be7a');
-    gr.addColorStop(1, '#5a4e42');
+    gr.addColorStop(0, '#060b26');
+    gr.addColorStop(0.6, '#1b2f68');
+    gr.addColorStop(1, '#3a4c8a');
     g.fillStyle = gr;
     g.fillRect(0, 0, w, h);
-
-    // Stone pillars & oak lintel arch
-    g.fillStyle = '#d4c6b2';
-    g.fillRect(w * 0.22, h * 0.30, w * 0.14, h * 0.44);
-    g.fillRect(w * 0.64, h * 0.30, w * 0.14, h * 0.44);
-    g.fillStyle = '#9c6635';
-    g.fillRect(w * 0.16, h * 0.22, w * 0.68, h * 0.10);
-
-    // Glowing cyan crystal core nestled under the arch
-    g.fillStyle = '#4df5ff';
-    g.beginPath();
-    g.moveTo(w * 0.50, h * 0.36);
-    g.lineTo(w * 0.60, h * 0.50);
-    g.lineTo(w * 0.50, h * 0.64);
-    g.lineTo(w * 0.40, h * 0.50);
-    g.closePath();
-    g.fill();
     g.fillStyle = '#ffffff';
+    for (let i = 0; i < 26; i++) {
+      const x = ((i * 0.618) % 1) * w; const y = ((i * 0.377) % 0.6) * h;
+      g.fillRect(x, y, w * 0.008, w * 0.008);
+    }
+    g.fillStyle = '#fff2d6';
+    g.beginPath(); g.arc(w * 0.22, h * 0.24, w * 0.09, 0, Math.PI * 2); g.fill();
+
+    // Floating plinth: mossy slab over a tapering rock
+    g.fillStyle = '#4a4038';
     g.beginPath();
-    g.moveTo(w * 0.50, h * 0.40);
-    g.lineTo(w * 0.54, h * 0.49);
-    g.lineTo(w * 0.50, h * 0.56);
-    g.lineTo(w * 0.46, h * 0.49);
-    g.closePath();
+    g.moveTo(w * 0.22, h * 0.56); g.lineTo(w * 0.78, h * 0.56); g.lineTo(w * 0.52, h * 0.86); g.closePath();
     g.fill();
+    g.fillStyle = '#5d6b55';
+    g.fillRect(w * 0.18, h * 0.50, w * 0.64, h * 0.07);
+    g.fillStyle = '#ffb347';
+    g.beginPath(); g.arc(w * 0.50, h * 0.63, w * 0.025, 0, Math.PI * 2); g.fill();
+
+    // Little fort: stone tower with a terracotta roof and a soot-imp peeking out
+    g.fillStyle = '#d4c6b2';
+    g.fillRect(w * 0.40, h * 0.30, w * 0.20, h * 0.20);
+    g.fillStyle = '#c4553a';
+    g.beginPath();
+    g.moveTo(w * 0.36, h * 0.31); g.lineTo(w * 0.50, h * 0.17); g.lineTo(w * 0.64, h * 0.31); g.closePath();
+    g.fill();
+    g.fillStyle = '#16121c';
+    g.beginPath(); g.arc(w * 0.50, h * 0.43, w * 0.06, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffffff';
+    g.fillRect(w * 0.47, h * 0.41, w * 0.018, w * 0.018);
+    g.fillRect(w * 0.51, h * 0.41, w * 0.018, w * 0.018);
 
     // Wall-frame vertical brass rails on left & right edges
     g.fillStyle = '#d8a648';
@@ -70,72 +75,66 @@ export default {
   },
   preview: {
     back(g, w, h) {
-      sky(g, w, h, '#2f6aa8', '#f2c182');
-      g.fillStyle = '#6e768f';
-      g.beginPath();
-      g.moveTo(0, h * 0.76);
-      g.lineTo(w * 0.28, h * 0.52);
-      g.lineTo(w * 0.55, h * 0.66);
-      g.lineTo(w * 0.80, h * 0.46);
-      g.lineTo(w, h * 0.74);
-      g.lineTo(w, h);
-      g.lineTo(0, h);
-      g.closePath();
-      g.fill();
-      g.fillStyle = '#9a8f7e';
-      g.fillRect(0, h * 0.74, w, h * 0.26);
+      sky(g, w, h, '#060b26', '#2c3f7c');
+      g.fillStyle = '#ffffff';
+      for (let i = 0; i < 60; i++) {
+        const x = ((i * 0.618) % 1) * w; const y = ((i * 0.377) % 0.8) * h;
+        const s = i % 7 === 0 ? 2.4 : 1.2;
+        g.fillRect(x, y, s, s);
+      }
+      g.fillStyle = '#fff2d6';
+      g.beginPath(); g.arc(w * 0.78, h * 0.22, w * 0.07, 0, Math.PI * 2); g.fill();
+      g.fillStyle = 'rgba(150, 170, 225, 0.35)';
+      for (const [x, y, rx] of [[0.2, 0.82, 0.3], [0.7, 0.9, 0.35], [0.45, 0.72, 0.2]]) {
+        g.beginPath(); g.ellipse(w * x, h * y, w * rx, h * 0.06, 0, 0, Math.PI * 2); g.fill();
+      }
     },
     build(group, { r, depth }) {
       const stoneMat = toy(0xd4c6b0, 0.85);
-      const woodMat = toy(0x9b6434, 0.75);
-      const glassMat = new MeshStandardMaterial({
-        color: 0xaef4ff,
-        roughness: 0.12,
-        metalness: 0.1,
-        transparent: true,
-        opacity: 0.58,
-      });
-      const crystalMat = new MeshStandardMaterial({
-        color: 0x6ef6ff,
-        emissive: 0x00c8ff,
-        emissiveIntensity: 0.9,
-        roughness: 0.14,
-      });
+      const slabMat = toy(0x5d6b55, 0.9);
+      const rockMat = toy(0x4a4038, 0.95);
+      const woodMat = toy(0x5a3c28, 0.75);
+      const roofMat = toy(0xc4553a, 0.7);
+      const sootMat = toy(0x16121c, 0.9);
+      const eyeMat = new MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.6 });
+      const coreMat = new MeshStandardMaterial({ color: 0xffb347, emissive: 0xff8a1a, emissiveIntensity: 1.1 });
       const brassMat = new MeshStandardMaterial({ color: 0xd4a44a, roughness: 0.3, metalness: 0.82 });
       const ironMat = new MeshStandardMaterial({ color: 0x454c58, roughness: 0.28, metalness: 0.85 });
       const cordMat = new MeshStandardMaterial({ color: 0xf08c2e, emissive: 0x6b2800, emissiveIntensity: 0.45, roughness: 0.45 });
 
-      // Mini sunlit stone & timber fortress arch inside the portal
+      // Mini floating sky-plinth with a little fort and a soot-imp, drifting gently in the night
       const fort = new Group();
-      fort.position.set(0, -r * 0.28, depth * 0.26);
-      const deck = new Mesh(new BoxGeometry(r * 1.15, r * 0.10, r * 0.48), stoneMat);
-      deck.position.y = -r * 0.05;
-      fort.add(deck);
-
+      fort.position.set(0, -r * 0.16, depth * 0.26);
+      const slab = new Mesh(new BoxGeometry(r * 1.15, r * 0.10, r * 0.48), slabMat);
+      slab.position.y = -r * 0.05;
+      const rock = new Mesh(new CylinderGeometry(r * 0.46, r * 0.02, r * 0.62, 7), rockMat);
+      rock.scale.z = 0.45;
+      rock.position.y = -r * 0.41;
+      const core = new Mesh(new OctahedronGeometry(r * 0.06, 0), coreMat);
+      core.position.set(0, -r * 0.26, r * 0.13);
+      fort.add(slab, rock, core);
       for (const s of [-1, 1]) {
-        const pillar = new Mesh(new BoxGeometry(r * 0.16, r * 0.52, r * 0.18), stoneMat);
-        pillar.position.set(s * r * 0.36, r * 0.26, 0);
-        fort.add(pillar);
-
-        const pane = new Mesh(new BoxGeometry(r * 0.08, r * 0.48, r * 0.16), glassMat);
-        pane.position.set(s * r * 0.17, r * 0.24, r * 0.04);
-        fort.add(pane);
+        const rail = new Mesh(new BoxGeometry(r * 1.0, r * 0.04, r * 0.04), woodMat);
+        rail.position.set(0, -r * 0.12, s * r * 0.2);
+        fort.add(rail);
       }
-
-      const beam = new Mesh(new BoxGeometry(r * 0.96, r * 0.10, r * 0.20), woodMat);
-      beam.position.y = r * 0.57;
-      const cap = new Mesh(new BoxGeometry(r * 0.40, r * 0.16, r * 0.18), stoneMat);
-      cap.position.y = r * 0.70;
-      fort.add(beam, cap);
-
-      // Glowing Crystal Core hovering in the arch center
-      const crystal = new Mesh(new OctahedronGeometry(r * 0.14, 0), crystalMat);
-      crystal.scale.set(0.82, 1.32, 0.82);
-      crystal.position.set(0, r * 0.24, 0);
-      const ring = new Mesh(new TorusGeometry(r * 0.17, r * 0.018, 6, 18), brassMat);
-      ring.position.copy(crystal.position);
-      ring.rotation.x = Math.PI * 0.4;
-      fort.add(crystal, ring);
+      const tower = new Mesh(new BoxGeometry(r * 0.34, r * 0.40, r * 0.26), stoneMat);
+      tower.position.set(-r * 0.18, r * 0.20, 0);
+      const roof = new Mesh(new CylinderGeometry(0, r * 0.28, r * 0.24, 4), roofMat);
+      roof.rotation.y = Math.PI * 0.25;
+      roof.position.set(-r * 0.18, r * 0.52, 0);
+      const crate = new Mesh(new BoxGeometry(r * 0.22, r * 0.22, r * 0.22), woodMat);
+      crate.position.set(r * 0.30, r * 0.11, 0);
+      fort.add(tower, roof, crate);
+      const imp = new Mesh(new SphereGeometry(r * 0.09, 12, 9), sootMat);
+      imp.position.set(r * 0.30, r * 0.31, r * 0.02);
+      for (const s of [-1, 1]) {
+        const eye = new Mesh(new SphereGeometry(r * 0.022, 8, 6), eyeMat);
+        eye.scale.z = 0.4;
+        eye.position.set(s * r * 0.032, r * 0.012, r * 0.082);
+        imp.add(eye);
+      }
+      fort.add(imp);
       group.add(fort);
 
       // Mini wall-wide brass rails & animated stretching elastic cords across the portal opening!
@@ -153,7 +152,7 @@ export default {
       const cordR = new Mesh(cordGeo, cordMat);
       group.add(cordL, cordR);
 
-      // Mini iron wrecking ball launching playfully in front of the arch
+      // Mini iron ball launching playfully at the fort
       const orb = new Mesh(new SphereGeometry(r * 0.11, 14, 10), ironMat);
       const orbBand = new Mesh(new TorusGeometry(r * 0.112, r * 0.014, 6, 16), brassMat);
       orb.add(orbBand);
@@ -177,10 +176,9 @@ export default {
 
       return {
         update(_dt, t) {
-          crystal.rotation.y = t * 1.9;
-          crystal.position.y = r * 0.24 + Math.sin(t * 2.8) * r * 0.03;
-          ring.rotation.z = -t * 1.4;
-          ring.position.y = crystal.position.y;
+          fort.position.y = -r * 0.16 + Math.sin(t * 0.9) * r * 0.02;
+          imp.position.y = r * 0.31 + Math.abs(Math.sin(t * 3.1)) * r * 0.05;
+          core.rotation.y = t * 1.5;
 
           const c = (t * 0.55) % 1;
           if (c < 0.55) {

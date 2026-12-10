@@ -3,8 +3,8 @@
 //   for true Quest 3 HRTF 3D spatial sound, with clean stereo fallback when listener is absent.
 // - Continuous velocity- & tension-modulated rubber/leather stretch voice mounted on the pouch,
 //   with discrete fiber notch clicks at 25/50/75% and a resonant harmonic Full-Charge Lock Hum at 92%+.
-// - 6-voice 3D positional impact pool so glass chimes, oak splinters, sub-bass limestone crunches,
-//   leaning tower creaks, crystal chords, keg explosions, and real-room floor bounces emit from exact 3D points.
+// - 6-voice 3D positional impact pool so ice chimes, oak splinters, sub-bass limestone crunches,
+//   leaning tower creaks, imp pops, firework bursts, and real-room floor bounces emit from exact 3D points.
 import { Group, PositionalAudio } from '@iwsdk/core';
 import { PENTA, sfx } from '../kit.js';
 
@@ -29,7 +29,6 @@ export function createSlingshotAudio({ listener = null, parent = null } = {}) {
   let bounceCd = 0;
   let gorgeCd = 0;
   let glassNoteIdx = 0;
-  let crystalCombo = 0;
   let lastNotchIdx = -1;
   let disposed = false;
 
@@ -431,9 +430,9 @@ export function createSlingshotAudio({ listener = null, parent = null } = {}) {
     const s = Number.isFinite(strength) ? Math.max(0.2, Math.min(1, strength)) : 0.6;
     const slot = acquireBusAt(pos);
 
-    if (matKey === 'glass' || matKey === 'glassLink' || matKey === 'ice') {
+    if (matKey === 'ice') {
       const note = PENTA[(glassNoteIdx++) % PENTA.length];
-      const pitchMul = matKey === 'ice' ? 2.4 : (matKey === 'glassLink' ? 2.8 : 2.0);
+      const pitchMul = 2.4;
       emitTone({ type: 'sine', f: jitter(note * pitchMul, 0.02), a: 0.002, d: broken ? 0.36 : 0.16, peak: (broken ? 0.17 : 0.095) * s }, slot);
       if (broken) {
         emitTone({ type: 'triangle', f: jitter(note * (pitchMul + 1), 0.03), at: 0.018, a: 0.002, d: 0.26, peak: 0.11 * s }, slot);
@@ -447,7 +446,7 @@ export function createSlingshotAudio({ listener = null, parent = null } = {}) {
       if (broken) {
         emitNoise({ type: 'bandpass', f: 2450, q: 1.8, at: 0.02, a: 0.002, d: 0.14, peak: 0.13 * s }, slot);
       }
-    } else if (matKey === 'stone' || matKey === 'boulder' || matKey === 'pendulumWeight') {
+    } else if (matKey === 'stone') {
       const lowF = matKey === 'stone' ? 92 : 70;
       emitTone({ type: 'sine', f: jitter(lowF, 0.10), f2: 30, a: 0.004, d: broken ? 0.32 : 0.18, peak: (broken ? 0.30 : 0.19) * s }, slot);
       emitNoise({ type: 'lowpass', f: broken ? 980 : 520, q: 1.0, a: 0.003, d: broken ? 0.28 : 0.12, peak: (broken ? 0.22 : 0.12) * s }, slot);
@@ -457,18 +456,7 @@ export function createSlingshotAudio({ listener = null, parent = null } = {}) {
     }
   }
 
-  function playRicochet(pos = null) {
-    const slot = acquireBusAt(pos);
-    emitTone({ type: 'triangle', f: jitter(1180, 0.04), f2: 1540, a: 0.002, d: 0.18, peak: 0.15 }, slot);
-    emitTone({ type: 'sine', f: jitter(2360, 0.03), f2: 2040, at: 0.006, a: 0.002, d: 0.24, peak: 0.09 }, slot);
-  }
 
-  function playHazardPenalty(pos = null) {
-    const slot = acquireBusAt(pos);
-    emitTone({ type: 'sawtooth', f: 196, f2: 112, a: 0.006, d: 0.36, peak: 0.14 }, slot);
-    emitTone({ type: 'triangle', f: 277, f2: 155, at: 0.04, a: 0.006, d: 0.32, peak: 0.10 }, slot);
-    emitNoise({ type: 'bandpass', f: 1850, q: 2.0, a: 0.003, d: 0.18, peak: 0.10 }, slot);
-  }
 
   function playStarPop(starIdx = 0) {
     const idx = Math.max(0, Math.min(2, Math.floor(starIdx)));
@@ -496,9 +484,9 @@ export function createSlingshotAudio({ listener = null, parent = null } = {}) {
     bounceCd = 0.065;
     const s = Math.max(0.22, Math.min(1, speed / 3.8));
     const slot = acquireBusAt(pos);
-    const baseF = matKey === 'wood' ? 240 : (matKey === 'glass' || matKey === 'ice' ? 1480 : 128);
-    emitTone({ type: matKey === 'glass' || matKey === 'ice' ? 'sine' : 'triangle', f: jitter(baseF, 0.12), f2: baseF * 0.55, a: 0.002, d: 0.09, peak: 0.16 * s }, slot);
-    emitNoise({ type: 'bandpass', f: matKey === 'glass' || matKey === 'ice' ? 3600 : 880, q: 1.8, a: 0.002, d: 0.075, peak: 0.11 * s }, slot);
+    const baseF = matKey === 'wood' ? 240 : (matKey === 'ice' ? 1480 : 128);
+    emitTone({ type: matKey === 'ice' ? 'sine' : 'triangle', f: jitter(baseF, 0.12), f2: baseF * 0.55, a: 0.002, d: 0.09, peak: 0.16 * s }, slot);
+    emitNoise({ type: 'bandpass', f: matKey === 'ice' ? 3600 : 880, q: 1.8, a: 0.002, d: 0.075, peak: 0.11 * s }, slot);
   }
 
   // Distant muffled gorge landing cue (water splash or rocky valley echo) when overshot balls
@@ -533,15 +521,6 @@ export function createSlingshotAudio({ listener = null, parent = null } = {}) {
     emitNoise({ type: 'bandpass', f: 520, f2: 330, q: 5.2, a: 0.03, d: 0.20, peak: 0.030 }, slot);
   }
 
-  function playCrystalShatter(pos = null) {
-    const base = PENTA[Math.min(PENTA.length - 3, crystalCombo * 2)];
-    crystalCombo = (crystalCombo + 1) % 4;
-    const slot = acquireBusAt(pos);
-    [1, 1.25, 1.5, 2.0].forEach((m, i) => {
-      emitTone({ type: 'sine', f: base * m, at: i * 0.038, a: 0.004, d: 0.44, peak: 0.14 }, slot);
-    });
-    emitNoise({ type: 'highpass', f: 3800, q: 1.5, a: 0.003, d: 0.19, peak: 0.11 }, slot);
-  }
 
   function playExplosion(pos = null) {
     const slot = acquireBusAt(pos);
@@ -552,7 +531,6 @@ export function createSlingshotAudio({ listener = null, parent = null } = {}) {
   }
 
   function playStageClear() {
-    crystalCombo = 0;
     [0, 2, 4, 5, 7].forEach((n, i) => {
       safeTone({ type: 'triangle', f: PENTA[n], at: i * 0.075, a: 0.005, d: 0.38, peak: 0.14 });
       safeTone({ type: 'sine', f: PENTA[n] * 2, at: i * 0.075 + 0.01, a: 0.005, d: 0.28, peak: 0.06 });
@@ -577,9 +555,6 @@ export function createSlingshotAudio({ listener = null, parent = null } = {}) {
     } catch { /* audio node guard */ }
   }
 
-  function resetStageCombo() {
-    crystalCombo = 0;
-  }
 
   // ---- Fort kit toys ----
   // Soot-Imp pop: a playful rising squeak, a soft "pff" and a sprinkle of candy tinkles
@@ -674,20 +649,16 @@ export function createSlingshotAudio({ listener = null, parent = null } = {}) {
     playAmmoSelect,
     playTriSplit,
     playMaterialHit,
-    playRicochet,
-    playHazardPenalty,
     playStarPop,
     playOutOfShots,
     setWorldAmbience,
     playRoomBounce,
     playGorgeLanding,
     playWobbleCreak,
-    playCrystalShatter,
     playExplosion,
     playStageClear,
     playButtonClick,
     pulseWindGust,
-    resetStageCombo,
     playImpPop,
     playImpEep,
     playJellySwell,

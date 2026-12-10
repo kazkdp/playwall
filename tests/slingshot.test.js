@@ -11,11 +11,10 @@ import {
   computeTriSplitVelocities,
   evaluateImpactDamage,
   computeBlastImpulse,
-  countRemainingCrystals,
-  countRemainingHazards,
+  countRemainingImps,
   computeStageStars,
 } from '../src/games/slingshot/ballistics.js';
-import { TOTAL_LEVELS, FORT_COUNT, WORLD_ORDER, LEVELS, getLevel, getMood, pieceExtents } from '../src/games/slingshot/levels.js';
+import { TOTAL_LEVELS, FORT_COUNT, WORLD_ORDER, LEVELS, getLevel, pieceExtents } from '../src/games/slingshot/levels.js';
 import { KIT, KIT_FILES, kitCollider, fireworkBurstPoints, FIREWORK, JELLY } from '../src/games/slingshot/fort-config.js';
 import {
   CAMPAIGN_STORAGE_KEY,
@@ -31,9 +30,9 @@ import {
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  LAYERS, LAYER_ASPECT, LAYER_HORIZON_V, DECK, HORIZON, PLATFORMS, SLING_TO_DECK, VOID_DROP, WORLD_DEFS, frameWorld,
-  paintingArc, platformForLevel, worldTheme,
+  DECK, SLING_TO_DECK, VOID_DROP, WORLD_DEFS, VALID_PARTICLE_STYLES, frameWorld, worldTheme,
 } from '../src/games/slingshot/world-config.js';
+import { PLINTH, createRockGeometry, createTimberGeometry } from '../src/games/slingshot/plinth-geometry.js';
 
 test('auto-height rail clamps comfortably inside wall frame for kids and adults', () => {
   const kidY = clampRailHeight(-0.20, 1.05);
@@ -87,37 +86,40 @@ test('tri-split produces 3 diverged high-speed trajectories', () => {
   assert.ok(vels[0].y > vels[1].y, 'center bearing lifts slightly higher');
 });
 
-test('material damage reflects glass brittleness, stone toughness, and indestructible gadgets', () => {
-  const glassHit = evaluateImpactDamage('glass', MATERIAL_SPECS.glass.hp, 3.2, 2.0, 1.0);
+test('material damage: ice is brittle, stone is tough, iron shots crack stone', () => {
+  const iceHit = evaluateImpactDamage('ice', MATERIAL_SPECS.ice.hp, 4.2, 2.0, 1.0);
   const stoneHit = evaluateImpactDamage('stone', MATERIAL_SPECS.stone.hp, 3.2, 2.0, 1.0);
-  const ricochetHit = evaluateImpactDamage('ricochet', MATERIAL_SPECS.ricochet.hp, 14.0, 8.0, 2.0);
-  assert.equal(glassHit.broken, true, 'sharp hit shatters glass immediately');
-  assert.equal(stoneHit.broken, false, 'same hit does not break heavy stone');
-  assert.equal(ricochetHit.damaged, false, 'brass ricochet plates never break');
+  assert.equal(iceHit.broken, true, 'a sharp hit shatters ice');
+  assert.equal(stoneHit.broken, false, 'the same kind of hit does not break heavy stone');
 
   const heavyIronOnStone = evaluateImpactDamage('stone', MATERIAL_SPECS.stone.hp, 7.5, 4.0, AMMO_TYPES.iron.damageMul);
   assert.equal(heavyIronOnStone.damaged, true);
   assert.ok(heavyIronOnStone.nextHp < MATERIAL_SPECS.stone.hp * 0.4);
 });
 
+test('only Fort Kit materials remain (old gadgets removed)', () => {
+  assert.deepEqual(Object.keys(MATERIAL_SPECS).sort(),
+    ['battlement', 'firework', 'ice', 'imp', 'jelly', 'roof', 'spire', 'stone', 'wood']);
+  for (const l of LEVELS) for (const p of l.pieces) {
+    if (!p.visualOnly) assert.ok(MATERIAL_SPECS[p.material], `${l.name}: ${p.material} has a spec`);
+  }
+});
+
 test('surgical blast balance avoids wiping distant towers while delivering punchy local impulse', () => {
-  assert.ok(MATERIAL_SPECS.tnt.blastRadius <= 0.62, 'TNT radius stays surgical (<= 0.62m)');
+  assert.ok(FIREWORK.blastRadius <= 0.62, 'firework box radius stays surgical (<= 0.62m)');
   assert.ok(AMMO_TYPES.blast.blastRadius <= 0.65, 'Fuse Bomb radius stays surgical (<= 0.65m)');
   const close = computeBlastImpulse({ x: 0, y: 0, z: -1.0 }, { x: 0.1, y: 0.1, z: -0.9 }, 0.58, 6.8);
   const far = computeBlastImpulse({ x: 0, y: 0, z: -1.0 }, { x: 0.85, y: 0, z: -1.0 }, 0.58, 6.8);
   assert.equal(close.affected, true);
   assert.ok(close.impulse.y > 0 && close.impulse.z > 0);
-  assert.equal(far.affected, false, 'adjacent wing 0.85m away is spared from surgical TNT');
+  assert.equal(far.affected, false, 'an adjacent wing 0.85m away is spared');
 });
 
-test('star mastery rewards shot efficiency and penalizes broken cursed hazard urns', () => {
-  assert.equal(computeStageStars({ unusedShots: 2, shotsFired: 2, parShots: 2, cursedBroken: 0 }), 3);
-  assert.equal(computeStageStars({ unusedShots: 1, shotsFired: 2, parShots: 2, cursedBroken: 0 }), 3);
-  assert.equal(computeStageStars({ unusedShots: 1, shotsFired: 3, parShots: 2, cursedBroken: 0 }), 2);
-  assert.equal(computeStageStars({ unusedShots: 0, shotsFired: 4, parShots: 2, cursedBroken: 0 }), 1);
-  // Cursed urn deducts 1 star but never below 1 star on stage clear
-  assert.equal(computeStageStars({ unusedShots: 2, shotsFired: 2, parShots: 2, cursedBroken: 1 }), 2);
-  assert.equal(computeStageStars({ unusedShots: 0, shotsFired: 4, parShots: 2, cursedBroken: 2 }), 1);
+test('stars reward shot efficiency', () => {
+  assert.equal(computeStageStars({ unusedShots: 2, shotsFired: 2, parShots: 2 }), 3);
+  assert.equal(computeStageStars({ unusedShots: 1, shotsFired: 2, parShots: 2 }), 3);
+  assert.equal(computeStageStars({ unusedShots: 1, shotsFired: 3, parShots: 2 }), 2);
+  assert.equal(computeStageStars({ unusedShots: 0, shotsFired: 4, parShots: 2 }), 1);
 });
 
 test('campaign persistence tracks best stars, unlocks next stage, and round-trips through storage', () => {
@@ -173,7 +175,6 @@ test('Fort Kit: 5 hand-built asymmetric forts (25-45 pieces) then mirrored, no o
     assert.ok(Array.isArray(lvl.shots) && lvl.shots.length >= 3 && lvl.shots.length <= 6);
     for (const s of lvl.shots) assert.ok(AMMO_TYPES[s], `${lvl.name} uses valid ammo ${s}`);
     assert.ok(lvl.parShots >= 1 && lvl.parShots <= lvl.shots.length);
-    assert.ok(getMood(lvl.mood).worldId === lvl.worldId);
     assert.ok(P.filter(p => p.material === 'imp').length >= 2, `${lvl.name} has Soot-Imps`);
     assert.equal(P.filter(p => p.material === 'crystal').length, 0, 'crystals replaced by imps');
     assert.ok(P.filter(p => p.visualOnly).length <= 3, 'at most 3 lanterns (3 light slots)');
@@ -217,14 +218,10 @@ test('Fort Kit: 5 hand-built asymmetric forts (25-45 pieces) then mirrored, no o
   for (const k of ['roof', 'battlement', 'spire', 'firework', 'icePillar', 'iceCube', 'jelly']) {
     assert.ok(propsSeen.has(k), `${k} appears in some fort`);
   }
-  assert.equal(countRemainingCrystals([
+  assert.equal(countRemainingImps([
     { material: 'imp', broken: false },
-    { material: 'crystal', broken: true },
+    { material: 'imp', broken: true },
     { material: 'stone', broken: false },
-  ]), 1);
-  assert.equal(countRemainingHazards([
-    { material: 'cursedUrn', broken: false },
-    { material: 'cursedUrn', broken: true },
   ]), 1);
 });
 
@@ -265,20 +262,6 @@ test('Fort Kit assets and payoffs: 8 GLBs + textures, primitive colliders, firew
 
 const SLING = path.resolve('src/games/slingshot');
 
-function readGlbPositions(file) {
-  const buf = fs.readFileSync(file);
-  const jsonLen = buf.readUInt32LE(12);
-  const json = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'));
-  const binStart = 20 + jsonLen + 8;
-  const accIdx = json.meshes[0].primitives[0].attributes.POSITION;
-  const acc = json.accessors[accIdx];
-  const view = json.bufferViews[acc.bufferView];
-  const off = binStart + (view.byteOffset ?? 0) + (acc.byteOffset ?? 0);
-  const out = new Float32Array(acc.count * 3);
-  for (let i = 0; i < out.length; i++) out[i] = buf.readFloatLE(off + i * 4);
-  return { pos: out, min: acc.min, max: acc.max };
-}
-
 function webpInfo(fp) {
   const b = fs.readFileSync(fp);
   assert.ok(b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP', `${fp} is WebP`);
@@ -290,29 +273,29 @@ function webpInfo(fp) {
   return { w, h, alpha };
 }
 
-test('world presets: one colour grade per campaign world over a complete art pack (far art only)', () => {
+test('night worlds: one Ghibli night palette per campaign world, no painted art left', () => {
   assert.deepEqual(WORLD_DEFS.map(w => w.id), [...WORLD_ORDER]);
-  assert.equal(WORLD_DEFS[0].name, 'Sky Meadow');
+  assert.equal(WORLD_DEFS[0].name, 'Blue Moon Night');
   const hex = v => Number.isInteger(v) && v >= 0 && v <= 0xffffff;
   for (const w of WORLD_DEFS) {
-    for (const k of ['zenith', 'mid', 'fog']) assert.ok(hex(w.sky[k]), `${w.id} sky.${k}`);
-    assert.ok(hex(w.grade) && hex(w.lift) && hex(w.sunColor) && hex(w.hemiSky) && hex(w.hemiGround));
+    for (const k of ['zenith', 'mid', 'horizon', 'abyss', 'cloudLit', 'cloudDark', 'band', 'moon', 'mistLit', 'mistDark']) {
+      assert.ok(hex(w.sky[k]), `${w.id} sky.${k}`);
+    }
+    assert.ok(Math.abs(w.sky.moonU) <= 1 && w.sky.moonV > 0.5 && w.sky.moonV <= 1, `${w.id} moon inside the window`);
+    assert.ok(w.sky.aurora >= 0 && w.sky.aurora <= 1);
+    assert.ok(hex(w.keyColor) && hex(w.hemiSky) && hex(w.hemiGround) && hex(w.particleColor));
+    assert.ok(VALID_PARTICLE_STYLES.includes(w.particleMode));
     const t = worldTheme(w);
     assert.match(t.fogColor, /^#[0-9a-f]{6}$/);
     assert.equal(t.gorgeAudio, 'echo');
-    for (const f of ['L0_sky', 'L1_mountains', 'tex_wood', 'tex_wood_normal', 'tex_stone', 'tex_stone_normal']) {
-      webpInfo(path.join(SLING, 'assets/worlds', w.pack, `${f}.webp`));
-    }
   }
-  // nothing near is painted any more, and the grounded arch / meadow art is gone
-  for (const old of ['L1_mountains_hills', 'L2_flanking_trees', 'ground_seamless', 'sky_backdrop', 'sky', 'mountains', 'hills']) {
-    assert.ok(!fs.existsSync(path.join(SLING, 'assets/worlds/meadow', `${old}.webp`)), `old ${old}.webp removed`);
+  // every painted backdrop, the arch, the 360 sky and the platform GLBs are gone
+  for (const old of ['assets/worlds', 'assets/platforms', 'assets/sky360', 'assets/natural_stone_arch.glb', 'world-diorama.js']) {
+    assert.ok(!fs.existsSync(path.join(SLING, old)), `${old} removed`);
   }
-  assert.ok(!fs.existsSync(path.join(SLING, 'assets/natural_stone_arch.glb')));
-  assert.ok(!fs.existsSync(path.join(SLING, 'assets/sky360')));
 });
 
-test('framing: floating deck just under the sling, tower kept in the window, painted horizon low in the window', () => {
+test('framing: floating deck just under the sling, tower kept in the window', () => {
   const cases = [
     { PH: 0.66, slingY: -0.1, eyeY: 0.24, eyeZ: 0.79 },
     { PH: 1.0, slingY: 0.0, eyeY: 0.34, eyeZ: 0.8 },
@@ -324,84 +307,63 @@ test('framing: floating deck just under the sling, tower kept in the window, pai
     assert.ok(f.deckY <= c.slingY - SLING_TO_DECK + 1e-9, 'deck at most sling - 0.14');
     assert.ok(f.deckY > -c.PH * 0.5, 'deck inside the window');
     assert.ok(Math.abs(f.voidY - (f.deckY - VOID_DROP)) < 1e-9);
-    assert.ok(f.horizonAngle >= HORIZON.steepest && f.horizonAngle <= HORIZON.flattest);
-    assert.ok(f.windowHorizon < 0.6, `horizon at ${f.windowHorizon} of the window`);
     assert.ok(f.win.h > 0 && f.win.top > f.win.bot);
+    assert.ok(f.eye.z === c.eyeZ && f.eye.y === c.eyeY);
   }
   const a = frameWorld(cases[0]);
   // the taller Fort Kit forts (TOWER_VIEW 0.70) pull the deck down to its floor in a 0.66 m window
   assert.ok(Math.abs(a.deckY - (-0.66 * 0.42)) < 1e-9, 'ordinary adult: deck at the low limit so the spires stay in view');
-  assert.ok(a.windowHorizon > 0.4 && a.windowHorizon < 0.5);
   const d = frameWorld({ PH: 0.66 });
   assert.ok(Number.isFinite(d.deckY) && d.voidY < d.deckY);
 });
 
-test('painted layers: fitted to the window (16:9 kept), mirrored past the sides, mist reaches below the window', () => {
-  const f = frameWorld({ PW: 1.1, PH: 0.66, slingY: -0.1, eyeY: 0.24, eyeZ: 0.79 });
-  const arc = paintingArc(f.horizonAngle, undefined, f.win);
-  assert.ok(Math.abs(arc.span - (2 * arc.hA) / LAYER_ASPECT) < 1e-9, '16:9 kept: no squash or stretch');
-  assert.ok(arc.hA >= f.win.h * 1.3 - 1e-9, 'covers the window width with margin');
-  assert.ok(arc.v1 > f.win.top, 'picture top above the window top (no cropped sky)');
-  assert.ok(arc.span < 1.0 && arc.hA < 0.9, 'not a wide panorama: the mountains stay as big as in the picture');
-  assert.ok(arc.vLow <= f.win.bot - 0.2 && arc.vLow <= arc.v0, 'mist reaches under the window bottom');
-  assert.ok(Math.abs(arc.v0 + arc.horizonV * arc.span - arc.horizonAngle) < 1e-12, 'horizon row sits at the horizon angle');
-  assert.ok(LAYER_HORIZON_V > 0.3 && LAYER_HORIZON_V < 0.42);
-  assert.deepEqual(LAYERS.map(l => l.id), ['sky', 'mountains'], 'far art only: sky + far mountains');
-  assert.ok(LAYERS[1].R < LAYERS[0].R);
-  for (const l of LAYERS) {
-    assert.ok(l.mirror >= 2, 'mirrored wide enough that leaning never finds an edge');
-    assert.ok(arc.hA * l.mirror < Math.PI);
-    const info = webpInfo(path.join(SLING, 'assets/worlds/meadow', `${l.file}.webp`));
-    assert.equal(info.alpha, l.alpha, `${l.file} alpha`);
-    assert.ok(Math.abs(info.w / info.h - LAYER_ASPECT) < 0.01, `${l.file} is 16:9`);
+test('sky-plinth: procedural, deck slab covers the collider, low-poly crag and timber under it', () => {
+  assert.ok(PLINTH.slab.w >= DECK.w && PLINTH.slab.d >= DECK.d, 'slab covers the 1.50 x 0.70 m deck');
+  assert.ok(PLINTH.slab.w - DECK.w <= 0.04 && PLINTH.slab.d - DECK.d <= 0.04, 'slab hugs the deck');
+  const tri = g => (g.index ? g.index.count : g.attributes.position.count) / 3;
+  const rock = createRockGeometry();
+  const wood = createTimberGeometry();
+  for (const g of [rock, wood]) {
+    for (const a of ['position', 'normal', 'uv']) assert.ok(g.attributes[a], `has ${a}`);
+    g.computeBoundingBox();
+    assert.ok(g.boundingBox.max.y <= -PLINTH.slab.h + 0.001, 'everything sits under the slab (the deck top stays flat)');
+    assert.ok(g.boundingBox.max.x <= PLINTH.slab.w / 2 && g.boundingBox.max.z <= PLINTH.slab.d / 2, 'inside the slab footprint');
   }
-});
-
-test('floating platforms: 3 GLBs with a flat 1.50 x 0.70 m top at y = 0, one per level in turn', () => {
-  assert.equal(PLATFORMS.length, 3);
-  for (const p of PLATFORMS) {
-    const fp = path.join(SLING, 'assets/platforms', `${p.file}.glb`);
-    assert.ok(fs.statSync(fp).size < 1024 * 1024, `${p.file} under 1 MB`);
-    const { pos, min, max } = readGlbPositions(fp);
-    assert.ok(Math.abs(max[1]) < 1e-4, 'top at y = 0');
-    assert.ok(Math.abs(max[0] - DECK.w / 2) < 0.01 && Math.abs(min[0] + DECK.w / 2) < 0.01, 'deck width');
-    assert.ok(Math.abs(max[2] - DECK.d / 2) < 0.01 && Math.abs(min[2] + DECK.d / 2) < 0.01, 'deck depth');
-    assert.ok(Math.abs(-min[1] - p.depth) < 0.01, 'depth matches the model');
-    // the top really is a flat surface over the whole deck (corners present at y = 0)
-    let top = 0;
-    for (let i = 0; i < pos.length; i += 3) if (Math.abs(pos[i + 1]) < 0.003) top++;
-    assert.ok(top >= 4);
+  assert.ok(rock.attributes.color, 'crag darkens towards the tip (baked colour)');
+  assert.ok(rock.boundingBox.min.y < -0.9, 'a deep crag under the deck');
+  assert.ok(tri(rock) + tri(wood) <= 300, `crag + timber ${tri(rock) + tri(wood)} triangles`);
+  for (const f of ['platform_top_albedo', 'platform_rock_albedo']) {
+    const info = webpInfo(path.join(SLING, 'assets/plinth', `${f}.webp`));
+    assert.ok(info.w <= 1024 && info.h <= 1024, `${f} small`);
   }
-  assert.deepEqual([0, 1, 2, 3].map(i => platformForLevel(i).id), ['basalt', 'timber_fort', 'mossy_islet', 'basalt']);
+  const src = fs.readFileSync(path.join(SLING, 'plinth.js'), 'utf8');
+  assert.ok(!/GLTFLoader|\.glb/.test(src), 'no GLB');
+  assert.ok(!/PhysicsBody|setPosition/.test(src), 'the plinth never touches physics (deck collider stays static in game.js)');
+  assert.match(src, /pebbles\.dispose\(\)/);
 });
 
 test('slingshot world code: stencilled, disposed, no per-frame allocation in update loops', () => {
-  const src = fs.readFileSync(path.join(SLING, 'world-diorama.js'), 'utf8');
+  const src = fs.readFileSync(path.join(SLING, 'sky-world.js'), 'utf8');
   assert.ok(!/transmission/.test(src));
-  // every visible material goes through clipMat (portal stencil); only the off-screen PMREM copies don't
+  // every visible material goes through clipMat (portal stencil); only the off-screen PMREM copy doesn't
   const mats = (src.match(/new ShaderMaterial\(/g) || []).length;
   const clipped = (src.match(/clipMat\(regM\(new ShaderMaterial\(/g) || []).length;
-  assert.equal(mats - clipped, 2);
+  assert.equal(mats - clipped, 1);
   assert.match(src, /envTarget\.dispose\(\)/);
   assert.match(src, /pmrem\.dispose\(\)/);
+  assert.ok(!/TextureLoader|\.webp|\.png|\.jpg/.test(src), 'nothing painted: the night is all shader and geometry');
   const upd = src.slice(src.indexOf('function update(dt, time)'), src.indexOf('function dispose()'));
   assert.ok(!/new [A-Z]|\[\]|\{\s*\}|=>/.test(upd.replace(/\/\/.*$/gm, '')), 'world update() allocates');
-  assert.ok(!/meadow|Meadow|mound/.test(src.replace(/assets\/worlds\/meadow/g, '')), 'no 3D meadow or knoll');
   const dio = fs.readFileSync(path.join(SLING, 'diorama.js'), 'utf8');
   assert.match(dio, /SLINGSHOT_PORTAL_REF = 160/);
-  assert.match(dio, /new GLTFLoader\(\)/);
-  assert.match(dio, /assets\/platforms\/\*\.glb/);
-  assert.match(dio, /platformGltfRes\) r\.dispose\(\)/);
-  assert.match(dio, /clipMat\(regM\(new MeshStandardMaterial/);
-  assert.ok(!/arch/i.test(dio.replace(/archive/g, '')), 'no stone arch');
-  assert.match(src, /birdsMesh\.dispose\(\)/);
-  assert.ok(!/fence|bush/i.test(src + dio), 'no 3D fences or bushes');
+  assert.match(dio, /createPlinth\(/);
+  assert.ok(!/GLTFLoader|\.glb|PointLight/.test(dio), 'no platform GLBs, no point lights');
   const game = fs.readFileSync(path.join(SLING, 'game.js'), 'utf8');
   assert.match(game, /contactShadows\.dispose\(\)/);
-  assert.match(game, /diorama\.setPlatform\(stageIndex\)/);
-  assert.ok(!/MEADOW_Y|moundH/.test(game), 'no meadow or knoll colliders');
+  assert.ok(!/setPlatform|portalMats|buildPieceVisual|glassLink|cursedUrn|swayPlatform|ricochet/.test(game), 'old gadgets and platform code gone');
   const grounding = game.slice(game.indexOf('function updateGrounding('), game.indexOf('function destroyBlockEntity('));
   assert.ok(!/new [A-Z]|\[\]|=>/.test(grounding), 'grounding update allocates');
   const mats2 = fs.readFileSync(path.join(SLING, 'materials.js'), 'utf8');
-  assert.ok(!/transmission:\s*[1-9]|transmission:\s*0\.[1-9]/.test(mats2));
+  assert.ok(!/transmission|buildPieceVisual|applyWorldTextures/.test(mats2));
+
 });

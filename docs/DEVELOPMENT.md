@@ -645,3 +645,7 @@ Kas: kids wandering at the wall started games by accident with Quest's far point
 - Decisions: kit at ~0.5 scale for the 1.65 m-deep window (brief assumed 3.5-4.5 m); 5 handcrafted forts + mirrored set instead of 200 generated levels (new campaign key); bodies static until a shot nears (`wakeFort`) since IWSDK PhysicsBody state is not reactive; lantern light as a 3-slot uniform in an onBeforeCompile hook; jelly heave via velocity impulses, never a scaled collider; firework bursts placed outside a 0.58 m head bubble and window-clipped behind the wall.
 - Open: Quest test of feel (imp size/readability at 1.65 m, lantern light strength, jelly push strength, firework brightness against passthrough).
 
+## 2026-12-10 Slingshot Smash sky-plinth + starry night
+- Kas: replace the floating platform GLBs ("look so bad"), remove all painted backgrounds, a dark deep background like Flumpkin's with stars, Studio Ghibli style everywhere; clean out every leftover file and code path.
+- Decisions: plinth is procedural with Kas's two textures (no GLB), collider never moves (pebbles + core sell the float); night sky is pure shader + geometry (no textures), framed to the window as seen from the eye so moon/islets always show; the cloud sea plane idea was dropped (it filled the lower view) in favour of a glowing mist void with puffs above and below; PLINTH shapes live in plinth-geometry.js so node tests can build them.
+- Open: Quest test of the night look against passthrough and the plinth texture scale.
