@@ -15,7 +15,7 @@ export const DECK = Object.freeze({ w: 1.50, d: 0.70 });
 /** The fortress deck sits this far under the sling's rest height, so shots go straight or slightly up. */
 export const SLING_TO_DECK = 0.14;
 /** A typical fortress height kept inside the window from the eye. */
-export const TOWER_VIEW = 0.6;
+export const TOWER_VIEW = 0.7; // tallest Fort Kit fort (spire tips ~0.69 m) stays inside the window
 /** How far below the deck something that fell off is gone for good (counted as broken). */
 export const VOID_DROP = 1.8;
 /** Painted horizon (the mountains' misty feet) target: this fraction of the window's height from its bottom. */

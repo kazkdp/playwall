@@ -581,6 +581,58 @@ export function createSlingshotAudio({ listener = null, parent = null } = {}) {
     crystalCombo = 0;
   }
 
+  // ---- Fort kit toys ----
+  // Soot-Imp pop: a playful rising squeak, a soft "pff" and a sprinkle of candy tinkles
+  function playImpPop(pos = null) {
+    const slot = acquireBusAt(pos);
+    const f = jitter(720, 0.1);
+    emitTone({ type: 'sine', f, f2: f * 2.4, a: 0.004, d: 0.13, peak: 0.2 }, slot);
+    emitTone({ type: 'triangle', f: f * 1.5, f2: f * 3.2, at: 0.05, a: 0.003, d: 0.1, peak: 0.09 }, slot);
+    emitNoise({ type: 'bandpass', f: 1800, q: 0.8, a: 0.003, d: 0.09, peak: 0.12 }, slot);
+    [0, 2, 4, 7].forEach((n, i) => {
+      emitTone({ type: 'sine', f: PENTA[Math.min(PENTA.length - 1, n + 3)] * 2, at: 0.08 + i * 0.045, a: 0.002, d: 0.18, peak: 0.05 }, slot);
+    });
+  }
+  // Soot-Imp panic: a tiny "eep"
+  function playImpEep(pos = null) {
+    const slot = acquireBusAt(pos);
+    const f = jitter(1150, 0.12);
+    emitTone({ type: 'sine', f, f2: f * 1.35, a: 0.003, d: 0.07, peak: 0.07 }, slot);
+  }
+  // Jelly Cube: a rubbery rising "bwoing" while it swells, then a wet pop
+  function playJellySwell(pos = null) {
+    const slot = acquireBusAt(pos);
+    emitTone({ type: 'sine', f: 150, f2: 420, a: 0.02, d: 0.42, peak: 0.22 }, slot);
+    emitTone({ type: 'triangle', f: 300, f2: 760, a: 0.02, d: 0.38, peak: 0.08 }, slot);
+  }
+  function playJellyPop(pos = null) {
+    const slot = acquireBusAt(pos);
+    emitTone({ type: 'sine', f: 520, f2: 140, a: 0.003, d: 0.16, peak: 0.26 }, slot);
+    emitNoise({ type: 'lowpass', f: 1600, f2: 300, q: 0.9, a: 0.003, d: 0.22, peak: 0.22 }, slot);
+    emitNoise({ type: 'bandpass', f: 3200, q: 2, at: 0.05, a: 0.003, d: 0.12, peak: 0.07 }, slot);
+  }
+  // Firework rockets: a rising whistle on launch, a pop and crackle at the burst (in the room)
+  function playFireworkLaunch(pos = null) {
+    const slot = acquireBusAt(pos);
+    emitNoise({ type: 'bandpass', f: 900, f2: 3600, q: 3, a: 0.02, d: 0.7, peak: 0.12 }, slot);
+    emitTone({ type: 'sine', f: jitter(1400, 0.1), f2: 2600, a: 0.05, d: 0.6, peak: 0.035 }, slot);
+  }
+  function playFireworkBurst(pos = null) {
+    const slot = acquireBusAt(pos);
+    emitTone({ type: 'sine', f: 140, f2: 45, a: 0.003, d: 0.32, peak: 0.24 }, slot);
+    emitNoise({ type: 'lowpass', f: 2200, f2: 400, q: 0.7, a: 0.003, d: 0.3, peak: 0.2 }, slot);
+    for (let i = 0; i < 7; i++) {
+      emitNoise({ type: 'highpass', f: 4200 + Math.random() * 2400, q: 1.5, at: 0.12 + Math.random() * 0.6, a: 0.002, d: 0.03, peak: 0.07 }, slot);
+    }
+  }
+  // Lantern: brass clank and glass tinkle
+  function playLanternShatter(pos = null) {
+    const slot = acquireBusAt(pos);
+    emitTone({ type: 'triangle', f: 1240, f2: 980, a: 0.002, d: 0.3, peak: 0.08 }, slot);
+    emitTone({ type: 'sine', f: 2480, a: 0.002, at: 0.03, d: 0.4, peak: 0.05 }, slot);
+    emitNoise({ type: 'highpass', f: 4000, q: 1.2, a: 0.002, d: 0.2, peak: 0.12 }, slot);
+  }
+
   function dispose() {
     disposed = true;
     if (ambientBed) {
@@ -636,6 +688,13 @@ export function createSlingshotAudio({ listener = null, parent = null } = {}) {
     playButtonClick,
     pulseWindGust,
     resetStageCombo,
+    playImpPop,
+    playImpEep,
+    playJellySwell,
+    playJellyPop,
+    playFireworkLaunch,
+    playFireworkBurst,
+    playLanternShatter,
     dispose,
   };
 }
