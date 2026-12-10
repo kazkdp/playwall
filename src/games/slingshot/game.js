@@ -1987,6 +1987,11 @@ export default {
     const api = {
       update,
       dispose,
+      // PlayWall waits for this (a few seconds at most) before showing the
+      // game, so the arch and the painted world are warmed with the rest.
+      get ready() { return diorama.archLoaded && diorama.worldDiorama.artReady; },
+      // and the block, ammo and star materials it only puts in the window later
+      get warmMaterials() { return [...Object.values(lib.materials), ...Object.values(portalMats)]; },
       state,
       loadStage,
       loadLevel: loadStage,
