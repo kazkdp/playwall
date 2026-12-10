@@ -3,20 +3,21 @@
 // - fortShading(): one shader hook for every fort material: warm-sun key vs cool-sky fill on the block's
 //   own normal, up to 3 swinging lanterns lighting nearby wood and stone through one vec4[3] uniform
 //   (no PointLights), a soft Fresnel rim, crisp contact AO bands at the top / bottom edges of the
-//   procedural blocks (aEdge attribute) and the crack overlay (per-instance alpha of the batch colour).
-// - createBatchLayer(): procedural wood / stone blocks of any size in ONE BatchedMesh per material
+//   procedural blocks (aEdge attribute) and the crack overlay (vertex colour alpha).
+// - createBatchLayer(): procedural wood / stone blocks of any size merged into ONE plain Mesh per material
 //   (geometries baked at metric scale, so nothing stretches), plus a room copy for blocks that fly out
 //   through the window (no stencil), made the first time one does.
 // - createPropLayer(): one InstancedMesh per kit model (and a room copy), rebuilt compactly each frame.
 // Every visual follows a plain Object3D proxy that the physics body moves (visuals stay separate from
 // the simulation and the game state).
 import {
-  BatchedMesh, InstancedMesh, Matrix4, Vector4, Vector3, Color, DynamicDrawUsage,
+  BufferGeometry, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3, Color, DynamicDrawUsage,
 } from '@iwsdk/core';
 
 const _m = new Matrix4();
 const _m2 = new Matrix4();
-const _v4 = new Vector4();
+const _q = new Quaternion();
+const _n = new Vector3();
 const _col = new Color();
 
 /** Shared uniforms (one set per game): lantern lights + sun direction. */
@@ -112,62 +113,111 @@ export function fortShading(mat, uniforms, opts = {}) {
 }
 
 /**
- * Procedural blocks of one material in one BatchedMesh (portal) + a room copy made on demand.
- * entries: [{ geometry, proxy, tint: Color }]. The geometries must share their attributes.
+ * Procedural blocks of one material merged into ONE plain Mesh (portal) + a room copy made on demand.
+ * entries: [{ geometry, proxy, tint: Color }].
+ *
+ * Why not BatchedMesh: on Quest the game renders in multiview stereo, and BatchedMesh (multi-draw +
+ * data textures uploaded inside the multiview pass) did not show there (Kas 2026-12-10) although it
+ * did in the emulator. A merged mesh is the plainest draw there is: each block owns a vertex range,
+ * and only blocks that moved (or changed tint / shade / crack) are re-transformed on the CPU, so a
+ * sleeping fort costs nothing per frame. Hidden blocks collapse to zero-area triangles.
  */
 export function createBatchLayer({ parent, portalMat, roomMat, renderOrder = 0 }) {
   let portal = null;
   let room = null;
-  let geos = [];
-  let geoIds = [];
   const handles = [];
+  let total = 0;
 
   function makeMesh(mat) {
-    let verts = 0;
-    for (const g of geos) verts += g.attributes.position.count;
-    const m = new BatchedMesh(Math.max(1, handles.length), Math.max(3, verts), 0, mat);
+    const g = new BufferGeometry();
+    g.setAttribute('position', new Float32BufferAttribute(new Float32Array(total * 3), 3).setUsage(DynamicDrawUsage));
+    g.setAttribute('normal', new Float32BufferAttribute(new Float32Array(total * 3), 3).setUsage(DynamicDrawUsage));
+    g.setAttribute('color', new Float32BufferAttribute(new Float32Array(total * 4), 4).setUsage(DynamicDrawUsage));
+    const uv = new Float32Array(total * 2);
+    const edge = new Float32Array(total * 2);
+    for (const h of handles) {
+      const src = h.geometry.attributes;
+      uv.set(src.uv.array.subarray(0, h.count * 2), h.start * 2);
+      if (src.aEdge) edge.set(src.aEdge.array.subarray(0, h.count * 2), h.start * 2);
+    }
+    g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+    g.setAttribute('aEdge', new Float32BufferAttribute(edge, 2));
+    const m = new Mesh(g, mat);
     m.frustumCulled = false;
-    m.sortObjects = false;
-    m.perObjectFrustumCulled = false;
+    m.matrixAutoUpdate = false;
     m.renderOrder = renderOrder;
-    const ids = geos.map(g => m.addGeometry(g));
-    m.name = `fort-${mat.name || 'batch'}`;
+    m.name = `fort-${mat.name || 'blocks'}`;
     parent.add(m);
-    return { m, ids };
+    return m;
   }
 
   function build(entries) {
     clear();
     if (!entries.length) return [];
-    // blocks with the same size share one geometry (their tint makes each one different)
-    const gi = new Map();
+    total = 0;
     for (const e of entries) {
-      if (!gi.has(e.geometry)) { gi.set(e.geometry, geos.length); geos.push(e.geometry); }
-      handles.push({ proxy: e.proxy, tint: e.tint.clone(), shade: 1, crack: 0, inRoom: false, removed: false, pid: -1, rid: -1, gi: gi.get(e.geometry), dirty: true });
+      const g = e.geometry.index ? e.geometry.toNonIndexed() : e.geometry;
+      const count = g.attributes.position.count;
+      handles.push({
+        geometry: g, ownsGeo: g !== e.geometry, start: total, count,
+        proxy: e.proxy, tint: e.tint.clone(), shade: 1, crack: 0, inRoom: false, removed: false,
+        dirty: true, lastPos: new Vector3(NaN, 0, 0), lastQuat: new Quaternion(), lastScale: new Vector3(),
+      });
+      total += count;
     }
-    const p = makeMesh(portalMat);
-    portal = p.m; geoIds = p.ids;
-    for (const h of handles) h.pid = portal.addInstance(geoIds[h.gi]);
+    portal = makeMesh(portalMat);
     return handles.slice();
   }
 
   function ensureRoom() {
     if (room || !portal) return;
-    const r = makeMesh(roomMat);
-    room = r.m;
-    handles.forEach((h) => {
-      h.rid = room.addInstance(r.ids[h.gi]);
-      room.setVisibleAt(h.rid, false);
-      h.dirty = true;
-    });
+    room = makeMesh(roomMat);
+    for (const h of handles) h.dirty = true;
   }
 
-  function writeColor(mesh, id, h) {
-    _v4.set(h.tint.r * h.shade, h.tint.g * h.shade, h.tint.b * h.shade, 1 - h.crack);
-    mesh.setColorAt(id, _v4);
+  function writeBlock(mesh, h, show) {
+    const pos = mesh.geometry.attributes.position.array;
+    const nor = mesh.geometry.attributes.normal.array;
+    const col = mesh.geometry.attributes.color.array;
+    const src = h.geometry.attributes;
+    const sp = src.position.array; const sn = src.normal.array; const sc = src.color?.array ?? null;
+    const cs = src.color?.itemSize ?? 3;
+    const o3 = h.start * 3; const o4 = h.start * 4;
+    if (!show) {
+      pos.fill(0, o3, o3 + h.count * 3);
+      return;
+    }
+    const p = h.proxy;
+    _m.compose(p.position, p.quaternion, p.scale);
+    const e = _m.elements;
+    _q.copy(p.quaternion);
+    const r = h.tint.r * h.shade; const gg = h.tint.g * h.shade; const b = h.tint.b * h.shade; const a = 1 - h.crack;
+    for (let i = 0; i < h.count; i++) {
+      const i3 = i * 3;
+      const x = sp[i3]; const y = sp[i3 + 1]; const z = sp[i3 + 2];
+      pos[o3 + i3] = e[0] * x + e[4] * y + e[8] * z + e[12];
+      pos[o3 + i3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+      pos[o3 + i3 + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+      _n.set(sn[i3], sn[i3 + 1], sn[i3 + 2]).applyQuaternion(_q);
+      nor[o3 + i3] = _n.x; nor[o3 + i3 + 1] = _n.y; nor[o3 + i3 + 2] = _n.z;
+      const i4 = o4 + i * 4; const ic = i * cs;
+      col[i4] = (sc ? sc[ic] : 1) * r;
+      col[i4 + 1] = (sc ? sc[ic + 1] : 1) * gg;
+      col[i4 + 2] = (sc ? sc[ic + 2] : 1) * b;
+      col[i4 + 3] = a;
+    }
   }
 
-  /** Copy every live proxy's transform into the batch (call once a frame). */
+  function flag(mesh, h) {
+    const g = mesh.geometry;
+    for (const [name, n] of [['position', 3], ['normal', 3], ['color', 4]]) {
+      const at = g.attributes[name];
+      at.addUpdateRange(h.start * n, h.count * n);
+      at.needsUpdate = true;
+    }
+  }
+
+  /** Re-transform the blocks whose proxy moved (or whose look changed) since last frame. */
   function sync() {
     if (!portal) return;
     let anyRoom = false;
@@ -175,16 +225,20 @@ export function createBatchLayer({ parent, portalMat, roomMat, renderOrder = 0 }
     for (let i = 0; i < handles.length; i++) {
       const h = handles[i];
       if (h.removed) continue;
-      const p = h.proxy;
-      _m.compose(p.position, p.quaternion, p.scale);
-      const mesh = h.inRoom ? room : portal;
-      const id = h.inRoom ? h.rid : h.pid;
-      mesh.setMatrixAt(id, _m);
-      if (h.dirty) {
-        h.dirty = false;
-        writeColor(mesh, id, h);
-      }
       if (h.inRoom) anyRoom = true; else anyPortal = true;
+      const p = h.proxy;
+      const moved = !h.lastPos.equals(p.position) || !h.lastQuat.equals(p.quaternion) || !h.lastScale.equals(p.scale);
+      if (!moved && !h.dirty) continue;
+      h.lastPos.copy(p.position); h.lastQuat.copy(p.quaternion); h.lastScale.copy(p.scale);
+      const target = h.inRoom ? room : portal;
+      writeBlock(target, h, true);
+      flag(target, h);
+      if (h.dirty) {
+        // the other copy keeps this block collapsed
+        const other = h.inRoom ? portal : room;
+        if (other) { writeBlock(other, h, false); flag(other, h); }
+        h.dirty = false;
+      }
     }
     portal.visible = anyPortal;
     if (room) room.visible = anyRoom;
@@ -195,8 +249,6 @@ export function createBatchLayer({ parent, portalMat, roomMat, renderOrder = 0 }
     if (inRoom) ensureRoom();
     if (!room) return;
     h.inRoom = inRoom;
-    portal.setVisibleAt(h.pid, !inRoom);
-    room.setVisibleAt(h.rid, inRoom);
     h.dirty = true;
   }
 
@@ -206,20 +258,20 @@ export function createBatchLayer({ parent, portalMat, roomMat, renderOrder = 0 }
   function remove(h) {
     if (h.removed) return;
     h.removed = true;
-    if (portal && h.pid >= 0) portal.setVisibleAt(h.pid, false);
-    if (room && h.rid >= 0) room.setVisibleAt(h.rid, false);
+    for (const m of [portal, room]) if (m) { writeBlock(m, h, false); flag(m, h); }
   }
 
   function clear() {
     for (const m of [portal, room]) {
       if (!m) continue;
       m.removeFromParent();
-      m.dispose();
+      m.geometry.dispose();
     }
     portal = null; room = null;
-    // geometries belong to the kit's size cache (reused next level); the kit disposes them
-    geos = []; geoIds = [];
+    // block geometries belong to the kit's size cache (reused next level); only drop our own copies
+    for (const h of handles) if (h.ownsGeo) h.geometry.dispose();
     handles.length = 0;
+    total = 0;
   }
 
   return {
@@ -228,7 +280,7 @@ export function createBatchLayer({ parent, portalMat, roomMat, renderOrder = 0 }
     /** triangles drawn by the live pieces */
     get triangles() {
       let t = 0;
-      for (const h of handles) if (!h.removed) t += geos[h.gi].attributes.position.count / 3;
+      for (const h of handles) if (!h.removed) t += h.count / 3;
       return Math.round(t);
     },
   };
