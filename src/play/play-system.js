@@ -42,7 +42,7 @@
 // iwsdk.config.json); the SDK has no reveal or portal component.
 import {
   createSystem, PokeInteractable, RayInteractable, OneHandGrabbable, Grabbed, Hovered, Pressed,
-  Group, Mesh, SphereGeometry, MeshBasicMaterial, Matrix4, Vector3, Color,
+  Group, Mesh, SphereGeometry, BoxGeometry, MeshBasicMaterial, Matrix4, Vector3, Color,
   EqualStencilFunc, KeepStencilOp,
   SceneUnderstandingSystem, XRMesh, Box3, ContactShadow,
 } from '@iwsdk/core';
@@ -53,6 +53,7 @@ import { createUnrest } from './unrest.js';
 import { createUnfold } from './portal-unfold.js';
 import { createStorm } from './storm.js';
 import { createOrbStream } from './orb-stream.js';
+import { createPrewarm } from './prewarm.js';
 import { createEncounters } from './encounters/index.js';
 import { handShape } from './hand-shape.js';
 import { Wall } from '../wall/wall-state.js';
@@ -487,6 +488,36 @@ export class PlaySystem extends createSystem({
     const inst = def.module.create({ PW: width, PH: height, group, fx, room, head, listener, tool, world: this.world, origin, space });
     this.current = { def, group, fx, inst, w: width, h: height, room: !!room };
   }
+  // Build the game hidden and start sending it to the GPU (prewarm.js).
+  // Some games also put things straight into the room (their own SDK
+  // entities, e.g. Slingshot Smash's physics world): those are found by
+  // comparing the scene before and after, and are hidden while warming too.
+  createHidden(def, width, height) {
+    const W = this.world, scene = W.scene, before = new Set();
+    scene?.traverse(o => before.add(o));
+    this.createGame(def, width, height);
+    const group = this.current.group, extras = [];
+    scene?.traverse(o => { if (!before.has(o) && o !== group && before.has(o.parent) && !group.getObjectById(o.id)) extras.push(o); });
+    const shown = extras.map(o => o.visible);
+    group.visible = false; for (const o of extras) o.visible = false;
+    this.warm = W.renderer && scene && W.camera ? createPrewarm(W.renderer, scene, W.camera, [group, ...extras], {
+      loaded: () => this.current?.inst?.ready !== false, // a game's optional `ready` getter
+      spare: () => this.current?.inst?.warmMaterials,    // a game's optional `warmMaterials`
+      standIn: m => new Mesh(this.standInBox ??= new BoxGeometry(.01, .01, .01), m), // one tiny box, kept
+    }) : { done: true, step: () => true };
+    this.warm.game = this.current;
+    this.warm.show = () => { group.visible = true; extras.forEach((o, i) => { o.visible = shown[i]; }); };
+  }
+  // One frame of prewarm; the game is shown once it is warm and show is true.
+  // Returns true when warm, false while still warming, undefined with no game.
+  warmGame(dt, show) {
+    const w = this.warm, cur = this.current;
+    if (!cur) return undefined;
+    if (!w || w.game !== cur) return true;
+    if (!w.done) w.step(dt);
+    if (w.done && show && !w.shown) { w.shown = true; w.show(); }
+    return w.done;
+  }
   // The play space from the SDK's room scan, in the stage's (games') wall
   // coordinates; worked out again at most once a second, since planes arrive
   // a little after the session starts. ?space=around|front forces a mode
@@ -596,6 +627,12 @@ export class PlaySystem extends createSystem({
     // A game with a tool holds here, box out, until the tool is on a hand.
     const waiting = !this.toolGo && t >= TOOL_AT;
     if (waiting) t = this.phaseT = TOOL_AT;
+    // A wall game is built hidden while the box lifts, and the launch holds
+    // just before the pop until its shaders and textures are on the GPU
+    // (prewarm.js), so showing it never freezes a frame.
+    if (!W.room && !this.current && t > LIFT_AT && L.game.module && this.toolGo) this.createHidden(L.game, width, height);
+    // (A wall game appears at the pop, a room game as soon as it is warm.)
+    if (this.warmGame(dt, W.room || t >= POP - .05) === false && !W.room && t >= POP - .05) t = this.phaseT = POP - .05;
     // 1. The press: the portal dips under the finger, springs back and takes
     // its game's colour; the reactor beats (R.beat) and the energy runs down
     // the conduits to it, in the game's colour.
@@ -646,17 +683,17 @@ export class PlaySystem extends createSystem({
       this.glass.setFade(1 - smooth((t - POP) / .6));
       // Its preview toys leave the portal: the game's own creatures take over
       // (Kas saw the preview Flumpkin stay behind in the portal).
-      if (!this.current && t > POP + .05 && L.game.module) { this.createGame(L.game, width, height); if (L.inside) L.inside.visible = false; }
-      if (this.current) { this.current.fx.update(dt); this.current.inst.update(dt, this.time, [], []); }
-      if (t > POP + .7 && this.current) this.toPlaying();
+      if (!this.current && t > POP + .05 && L.game.module) { this.createHidden(L.game, width, height); if (L.inside) L.inside.visible = false; }
+      if (this.current && this.warm?.shown) { this.current.fx.update(dt); this.current.inst.update(dt, this.time, [], []); }
+      if (t > POP + .7 && this.current && this.warm?.shown) this.toPlaying();
     } else {
       // 4. The unfold: the game is drawn only inside the growing loop.
-      if (!this.current && t > POP - .05 && L.game.module) this.createGame(L.game, width, height);
-      if (this.current) { this.clipToWindow(this.current.group, true); this.current.fx.update(dt); this.current.inst.update(dt, this.time, [], []); }
+      if (!this.current && t > POP - .05 && L.game.module) this.createHidden(L.game, width, height);
+      if (this.current && this.warm?.shown) { this.clipToWindow(this.current.group, true); this.current.fx.update(dt); this.current.inst.update(dt, this.time, [], []); }
       // the loop races out to the border (ease-out), brightest as it lands
       const u = clamp01((t - POP) / UNFOLD_T);
       if (this.popDone) this.setUnfold(1 - Math.pow(1 - u, 3), 1.2 + .6 * bump(u, 1, .25));
-      if (this.popDone && u >= 1 && t > POP + UNFOLD_T + .05 && this.current) this.toPlaying();
+      if (this.popDone && u >= 1 && t > POP + UNFOLD_T + .05 && this.current && this.warm?.shown) this.toPlaying();
     }
   }
   // The tool well: the chosen game's tool floats up in the reactor's core,
