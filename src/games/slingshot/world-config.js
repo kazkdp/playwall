@@ -37,7 +37,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
  *   horizonAngle = view angle of the painted hill line, aimed at HORIZON.target of the window,
  *   blendNear/Far = where the 3D meadow hands over to the painting's own colour.
  */
-export function frameWorld({ PH, slingY = null, floorY = null, eyeY = null, eyeZ = null }) {
+export function frameWorld({ PH, PW = PH * 1.6, slingY = null, floorY = null, eyeY = null, eyeZ = null }) {
   const sY = Number.isFinite(slingY) ? slingY : -PH * 0.14;
   const fl = Number.isFinite(floorY) ? floorY : sY - SLING_TO_DECK - ARCH_HEIGHT - 0.25;
   const ey = Number.isFinite(eyeY) ? eyeY : sY + 0.34;
@@ -56,31 +56,45 @@ export function frameWorld({ PH, slingY = null, floorY = null, eyeY = null, eyeZ
   const groundReach = eyeAbove / Math.tan(-horizonAngle + 0.015); // floor distance seen at the hill line
   const blendFar = clamp(groundReach * 0.92, 4.5, 11); // fully painted before the nearest layer (12 m)
   const blendNear = clamp(blendFar * 0.32, 2.0, 6);
+  // the window as the player sees it (radians): half-width, top and bottom edge angles
+  const win = Object.freeze({
+    h: Math.atan((PW * 0.5) / ez),
+    top: Math.atan((PH * 0.5 - ey) / ez),
+    bot: Math.atan((-PH * 0.5 - ey) / ez),
+  });
   return Object.freeze({
-    deckY, meadowY, moundH, horizonAngle, windowHorizon, blendNear, blendFar,
+    deckY, meadowY, moundH, horizonAngle, windowHorizon, blendNear, blendFar, win,
     eye: Object.freeze({ x: 0, y: ey, z: ez }),
   });
 }
 
 /**
- * Painted backdrop (Beach Catch recipe): hand-painted 16:9 layers on open cylinder arcs centred on the eye,
- * straight ahead along -z, at their natural aspect (no stretch): horizontal half-angle hA * widen, vertical
- * span 2 * hA / ASPECT. All layers share one framing: the horizon row (where the far valley floor meets the
- * mountains' feet) sits horizonV up from the bottom and is placed at horizonAngle. Radii differ (sky
- * farthest, flanking trees nearest) so the layers slide against each other when the player leans.
+ * Painted backdrop (Beach Catch recipe): hand-painted 16:9 layers on open cylinder arcs centred on the eye.
+ * Like the beach, the picture is FITTED TO THE WINDOW as the player sees it: it spans a little more than
+ * the window (so the mountains look as big as in the picture), not a wide panorama (that shrank them).
+ * All layers share one framing: the horizon row (where the far valley meets the mountains' feet) sits
+ * horizonV up from the bottom and is placed at horizonAngle; the picture keeps its 16:9 shape unless the
+ * window is very wide. Radii differ (sky farthest, trees nearest) so the layers slide when you lean.
  * To swap the art: replace these files in assets/worlds/<pack>/ (same names, same 16:9 framing).
  */
 export const LAYERS = Object.freeze([
-  Object.freeze({ id: 'sky', file: 'L0_sky', R: 19, widen: 1, alpha: false }),
+  Object.freeze({ id: 'sky', file: 'L0_sky', R: 19, widen: 1.35, alpha: false }), // plain sky: wider so leaning never finds its edge
   Object.freeze({ id: 'hills', file: 'L1_mountains_hills', R: 14.5, widen: 1, alpha: true }),
   Object.freeze({ id: 'trees', file: 'L2_flanking_trees', R: 12, widen: 1.065, alpha: true }),
 ]);
 export const LAYER_ASPECT = 2048 / 1152;
 export const LAYER_HORIZON_V = 0.4;
 
-export function paintingArc(horizonAngle = -0.2, horizonV = LAYER_HORIZON_V) {
-  const hA = (82 * Math.PI) / 180;
-  const span = (2 * hA) / LAYER_ASPECT;
+/**
+ * win = frame.win (window half-width / top / bottom angles from the eye). The picture's top clears the
+ * window top by 20% of the gap above the horizon; the width covers the window by 30% (Beach Catch numbers).
+ */
+export function paintingArc(horizonAngle = -0.2, horizonV = LAYER_HORIZON_V, win = null) {
+  const w = win ?? { h: 0.6, top: 0.15, bot: -0.6 };
+  const above = Math.max(0.12, w.top - horizonAngle);
+  let span = Math.max(0.5, (above * 1.2) / (1 - horizonV));
+  const hA = Math.min(1.25, Math.max(w.h * 1.3, (span * LAYER_ASPECT) / 2));
+  span = Math.max(span, (2 * hA) / LAYER_ASPECT); // keep the picture's 16:9 shape
   const v0 = horizonAngle - horizonV * span;
   return Object.freeze({ hA, span, v0, v1: v0 + span, horizonAngle, horizonV });
 }

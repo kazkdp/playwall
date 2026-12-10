@@ -157,7 +157,7 @@ export default {
       if (Number.isFinite(_v0.y)) { openHeadY = _v0.y; openHeadZ = _v0.z; }
     }
     const framing = frameWorld({
-      PH, slingY: clampRailHeight(openHeadY, PH), floorY: roomFloorY, eyeY: openHeadY, eyeZ: openHeadZ,
+      PW, PH, slingY: clampRailHeight(openHeadY, PH), floorY: roomFloorY, eyeY: openHeadY, eyeZ: openHeadZ,
     });
     const diorama = createFortressDiorama({
       PW, PH, wallGroup: group, freeGroup: free, lib, framing, renderer: world?.renderer ?? null, useStencil: hasStencil, useDepthWindow,

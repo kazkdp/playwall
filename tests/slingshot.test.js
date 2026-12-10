@@ -342,10 +342,15 @@ test('framing: meadow on the real floor, deck just under the sling, knoll fills 
   assert.equal(moundHeight(0, FORTRESS_Z, 0), 0);
 });
 
-test('painted layers: 3 open arcs at natural 16:9 aspect, back to front, shared horizon row', () => {
-  const arc = paintingArc(-0.3);
-  assert.ok(Math.abs(arc.span - (2 * arc.hA) / LAYER_ASPECT) < 1e-12, 'no vertical squash or stretch');
-  assert.ok(arc.hA * 2 * 180 / Math.PI >= 155 && arc.hA * 2 * 180 / Math.PI <= 175);
+test('painted layers: fitted to the window like Beach Catch (16:9 kept), back to front, shared horizon row', () => {
+  const f = frameWorld({ PW: 1.1, PH: 0.66, slingY: -0.1, floorY: -1.36, eyeY: 0.24, eyeZ: 0.79 });
+  const arc = paintingArc(f.horizonAngle, undefined, f.win);
+  assert.ok(Math.abs(arc.span - (2 * arc.hA) / LAYER_ASPECT) < 1e-9, '16:9 kept: no squash or stretch');
+  assert.ok(arc.hA >= f.win.h * 1.3 - 1e-9, 'covers the window width with margin');
+  assert.ok(arc.v1 > f.win.top, 'picture top above the window top (no cropped sky)');
+  assert.ok(arc.span < 1.0 && arc.hA < 0.9, 'not a wide panorama: the mountains stay as big as in the picture');
+  const wide = paintingArc(-0.1, undefined, { h: 1.1, top: 0.3, bot: -0.5 });
+  assert.ok(wide.hA <= 1.25);
   assert.ok(Math.abs(arc.v0 + arc.horizonV * arc.span - arc.horizonAngle) < 1e-12, 'horizon row sits at the horizon angle');
   assert.deepEqual(LAYERS.map(l => l.id), ['sky', 'hills', 'trees']);
   for (let i = 1; i < LAYERS.length; i++) assert.ok(LAYERS[i].R < LAYERS[i - 1].R, 'nearer layers are closer');

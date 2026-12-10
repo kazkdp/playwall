@@ -152,7 +152,7 @@ export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, lib, frami
 
   // Heights come from the player and the room (world-config.js frameWorld): deck just under the sling,
   // meadow on the real floor, a grassy knoll in between under the arch's feet.
-  const frame = framing ?? frameWorld({ PH });
+  const frame = framing ?? frameWorld({ PW, PH });
   const deckY = frame.deckY;
   const fortressZ = -1.65;
   const ownedGeos = [];

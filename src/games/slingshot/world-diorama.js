@@ -2,8 +2,8 @@
 // 3D wind-rippled meadow under the fortress (Beach Catch recipe, docs/DEPTH-WINDOW.md). Everything is
 // drawn only inside the game's own portal stencil (see diorama.js).
 //   1 draw call  sky dome      (gradient fallback beyond the painting's edges, blast wash)
-//   3 draw calls painted layers (L0 sky / L1 mountains+hills / L2 flanking trees, 16:9, on open 164-degree
-//                               arcs around the eye at 19 / 14.5 / 12 m: natural aspect, parallax when leaning)
+//   3 draw calls painted layers (L0 sky / L1 mountains+hills / L2 flanking trees, 16:9, fitted to the window
+//                               like Beach Catch, at 19 / 14.5 / 12 m: parallax when leaning)
 //   1 draw call  meadow + knoll (ground_seamless.webp tiled in metres on the real room floor, wind bands, drifting cloud shadows,
 //                               arch contact shadow, the grassy knoll under the arch merged in; far away
 //                               the painting's own colour looked up along the view ray, so there is no seam)
@@ -330,7 +330,7 @@ export function createWorldDiorama({
 
   const frame = framing ?? frameWorld({ PH, slingY: deckY + 0.14 });
   const groundY = frame.meadowY;
-  const arc = paintingArc(frame.horizonAngle);
+  const arc = paintingArc(frame.horizonAngle, undefined, frame.win);
   const E = new Vector3(frame.eye.x, frame.eye.y, frame.eye.z);
 
   // Shared uniforms (one object per value so a world swap is a few setHex() calls)
