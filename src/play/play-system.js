@@ -69,6 +69,7 @@ const SHADE = .55; // dark band under the tubes on the smoked glass
 // Launch timing (s), see the top of the file.
 const LIFT = .09;                 // how far the chosen portal comes out of the glass (m)
 const LIFT_AT = .5, LIFT_T = .45; // when it starts to come out, and for how long
+const BUILD_AT = .06;              // the game is built hidden just after the press
 const POP = 1.0;                  // it pops and the game starts to unfold
 // Portal Unfold (0.19, portal-unfold.js): at the pop a neon loop morphs from
 // the portal's hex out to the wall's border in UNFOLD_T s and the wall game
@@ -352,12 +353,13 @@ export class PlaySystem extends createSystem({
     this.roomShut = false; if (this.launch) this.launch.roomK = 1;
     if (room) room.setPortal = open => { this.roomShut = !open; };
     // tool: {kind, side} when the player took this game's tool from the reactor
-    const tool = this.worn && !this.worn.off ? { kind: this.worn.kind, side: this.worn.side } : undefined;
+    // (games are built before the tool is taken, so it is read when asked for)
+    const worn = () => this.worn && !this.worn.off ? { kind: this.worn.kind, side: this.worn.side } : undefined;
     // world: the SDK world, for games that make their own ECS entities (Throw!'s physics balls; the game disposes them)
     // space(): where the game may put things (src/wall/play-space.js): 'front' of
     // the wall, or 'around' the player when the wall stands free in the room.
     const space = () => this.playSpace();
-    const inst = def.module.create({ PW: width, PH: height, group, fx, room, head, listener, tool, world: this.world, origin, space });
+    const inst = def.module.create({ PW: width, PH: height, group, fx, room, head, listener, get tool() { return worn(); }, world: this.world, origin, space });
     this.current = { def, group, fx, inst, w: width, h: height, room: !!room };
   }
   // Build the game hidden and start sending it to the GPU (prewarm.js).
@@ -380,13 +382,15 @@ export class PlaySystem extends createSystem({
     this.warm.game = this.current;
     this.warm.show = () => { group.visible = true; extras.forEach((o, i) => { o.visible = shown[i]; }); };
   }
-  // One frame of background prewarm. The game is shown as soon as show is
-  // true, warm or not: the launch never waits for warming (Kas, 2026-12-10).
+  // One frame of prewarm; the game is shown once it is warm and show is true.
+  // Returns true when warm, false while warming, undefined with no game.
   warmGame(dt, show) {
     const w = this.warm, cur = this.current;
-    if (!cur || !w || w.game !== cur) return;
+    if (!cur) return undefined;
+    if (!w || w.game !== cur) return true;
     if (!w.done) w.step(dt);
-    if (show && !w.shown) { w.shown = true; w.show(); }
+    if (w.done && show && !w.shown) { w.shown = true; w.show(); }
+    return w.done;
   }
   // The play space from the SDK's room scan, in the stage's (games') wall
   // coordinates; worked out again at most once a second, since planes arrive
@@ -495,12 +499,20 @@ export class PlaySystem extends createSystem({
     // A game with a tool holds here, box out, until the tool is on a hand.
     const waiting = !this.toolGo && t >= TOOL_AT;
     if (waiting) t = this.phaseT = TOOL_AT;
-    // A wall game is built hidden while the box lifts, and its shaders and
-    // textures go to the GPU a few at a time in the background (prewarm.js).
-    // The launch never waits for that: a wall game shows at the pop, a room
-    // game as soon as it is made.
-    if (!W.room && !this.current && t > LIFT_AT && L.game.module && this.toolGo) this.createHidden(L.game, width, height);
-    this.warmGame(dt, W.room || t >= POP - .05);
+    // Every game is built hidden right after the press, while the finger is
+    // still in the portal and the head is still: building it is the one big
+    // piece of work (a few hundred ms on Quest), and a frame that long while
+    // the head moves makes the whole wall ride along with you and snap back
+    // (Kas 2026-12-10: Flumpkin and Throw! built only once the hand came back
+    // out of the reactor; Slingshot moved most). Its shaders and textures then
+    // go to the GPU a few at a time (prewarm.js) during the launch animation
+    // and the tool well. A wall game shows at the pop, a room game just after;
+    // if it is still warming then, the lifted box keeps charging (glowing
+    // pulses) until it is ready, at most WARM_MAX s.
+    if (!this.current && t > BUILD_AT && L.game.module) this.createHidden(L.game, width, height);
+    const showAt = W.room ? POP + .05 : POP - .05;
+    if (this.warmGame(dt, t >= showAt) === false && t >= showAt && this.toolGo) { t = this.phaseT = showAt; this.charging = (this.charging ?? 0) + dt; }
+    else this.charging = 0;
     // 1. The press: the portal takes its game's colour and the reactor beats.
     R.k = L.game.tool ? 1 - smooth((t - POP - .05) / .4) : 1 - smooth((t - .35) / .4); // a tool game keeps the core open
     if (waiting) { this.toolWell(dt); return; }
@@ -525,7 +537,7 @@ export class PlaySystem extends createSystem({
     L.k = W.room ? 1 : 1 - smooth((t - POP - .05) / .3);
     L.tint = Math.max(.55 * L.hover, smooth(t / .25)); L.tintC = L.color;
     L.zoom = smooth((t - LIFT_AT) / (LIFT_T + .1));
-    L.flare = .6 * bump(t, .05, .15) + 1.2 * bump(t, POP, .2);
+    L.flare = .6 * bump(t, .05, .15) + 1.2 * bump(t, POP, .2) + (this.charging ? .35 + .35 * Math.sin(this.charging * 9) : 0);
     const frameA = smooth((t - LIFT_AT) / .2) * (1 - smooth((t - POP) / (W.room ? .4 : .25)));
     this.lift?.set(Math.max(0, L.lz), L.cell.r * L.rs, L.color, frameA);
     if (!this.popDone && t >= POP) {
@@ -542,12 +554,11 @@ export class PlaySystem extends createSystem({
       this.glass.setFade(1 - smooth((t - POP) / .6));
       // Its preview toys leave the portal: the game's own creatures take over
       // (Kas saw the preview Flumpkin stay behind in the portal).
-      if (!this.current && t > POP + .05 && L.game.module) { this.createHidden(L.game, width, height); if (L.inside) L.inside.visible = false; }
+      if (this.warm?.shown && L.inside) L.inside.visible = false;
       if (this.current && this.warm?.shown) { this.current.fx.update(dt); this.current.inst.update(dt, this.time, [], []); }
       if (t > POP + .7 && this.current && this.warm?.shown) this.toPlaying();
     } else {
       // 4. The unfold: the game is drawn only inside the growing loop.
-      if (!this.current && t > POP - .05 && L.game.module) this.createHidden(L.game, width, height);
       if (this.current && this.warm?.shown) { this.clipToWindow(this.current.group, true); this.current.fx.update(dt); this.current.inst.update(dt, this.time, [], []); }
       // the loop races out to the border (ease-out), brightest as it lands
       const u = clamp01((t - POP) / UNFOLD_T);

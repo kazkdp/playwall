@@ -11,13 +11,16 @@ The wall is plug and play. `src/games/index.js` finds every folder in
   the next free one is after the highest `order` in the other `index.js` files.
 - It may import only from `@iwsdk/core`, `three/...`, its own folder,
   `../kit.js` and `../preview-kit.js`. Never from another game's folder.
-- Optional, to open smoothly: the wall builds a game hidden while the portal box
-  lifts and sends its shaders and textures to the GPU a little at a time
-  (`src/play/prewarm.js`). The launch never waits for this: the game shows at
-  the pop, warm or not. A game that loads pieces later (models, pictures) can
-  return `get ready()` (false while loading; warming carries on for up to 3 s)
-  and `warmMaterials` (materials it only puts on screen later, such as pieces
-  made while playing).
+- Optional, to open smoothly: the wall builds a game (calls `create`) hidden
+  right after its portal is pressed, then sends its shaders and textures to the
+  GPU a little at a time (`src/play/prewarm.js`) during the launch animation; the
+  game shows at the pop once warm (the lifted box keeps glowing if it needs a
+  moment, at most 3 s from the press). So `create` must not start sounds or
+  timers that should wait for the game to appear; start those in the first
+  `update`. `tool` (the reactor tool taken) is read when the game asks for it.
+  A game that loads pieces later (models, pictures) can return `get ready()`
+  (false while loading) and `warmMaterials` (materials it only puts on screen
+  later, such as pieces made while playing).
 
 ## Steps on GitHub's website (from a computer)
 1. Unzip the game. You want the folder named after the game (for example `my-game`)
