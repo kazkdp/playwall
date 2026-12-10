@@ -2,8 +2,8 @@
 // 3D wind-rippled meadow under the fortress (Beach Catch recipe, docs/DEPTH-WINDOW.md). Everything is
 // drawn only inside the game's own portal stencil (see diorama.js).
 //   1 draw call  sky dome      (gradient fallback beyond the painting's edges, blast wash)
-//   3 draw calls painted layers (sky / mountains / hills .webp, 4:1, on open 200-degree arcs around the
-//                               eye at 18 / 16 / 14 m: natural aspect, parallax when leaning, Beach Catch recipe)
+//   3 draw calls painted layers (L0 sky / L1 mountains+hills / L2 flanking trees, 16:9, on open 164-degree
+//                               arcs around the eye at 19 / 14.5 / 12 m: natural aspect, parallax when leaning)
 //   1 draw call  meadow + knoll (ground_seamless.webp tiled in metres on the real room floor, wind bands, drifting cloud shadows,
 //                               arch contact shadow, the grassy knoll under the arch merged in; far away
 //                               the painting's own colour looked up along the view ray, so there is no seam)
@@ -57,10 +57,10 @@ import {
   worldTheme,
 } from './world-config.js';
 
-// Art packs: assets/worlds/<pack>/{sky,mountains,hills,ground_seamless}.webp (Vite hashes the urls;
+// Art packs: assets/worlds/<pack>/{L0_sky,L1_mountains_hills,L2_flanking_trees,ground_seamless}.webp (Vite hashes the urls;
 // the images download only when a world using that pack is shown).
-const ART_URLS = import.meta.glob('./assets/worlds/*/{sky,mountains,hills,ground_seamless}.webp', { eager: true, query: '?url', import: 'default' });
-const PACK_FILES = ['sky', 'mountains', 'hills', 'ground_seamless'];
+const ART_URLS = import.meta.glob('./assets/worlds/*/{L0_sky,L1_mountains_hills,L2_flanking_trees,ground_seamless}.webp', { eager: true, query: '?url', import: 'default' });
+const PACK_FILES = [...LAYERS.map(l => l.file), 'ground_seamless'];
 function packUrl(pack, file) {
   return ART_URLS[`./assets/worlds/${pack}/${file}.webp`] ?? ART_URLS[`./assets/worlds/meadow/${file}.webp`];
 }
@@ -253,7 +253,8 @@ const MEADOW_VERT = `
 // Grass tiled in metres (two scales to hide the repeat), two diagonal sunlit wind bands rolling over it,
 // soft contact shadow under the arch, and far away exactly the painting's colour in that direction.
 const MEADOW_FRAG = `
-  uniform sampler2D map; uniform sampler2D skyMap; uniform sampler2D mtnMap; uniform sampler2D hillMap; uniform float uReady;
+  uniform sampler2D map; uniform sampler2D skyMap; uniform sampler2D hillMap; uniform sampler2D treeMap; uniform float uReady;
+  uniform float uTreeWiden;
   uniform vec3 uE; uniform vec3 uSky; uniform float uTile; uniform vec2 uBlend; uniform float uT;
   uniform vec3 uGrade; uniform vec3 uLift; uniform vec3 uFlash; uniform vec3 uBase; uniform vec3 uFog;
   uniform vec4 uShadowA; uniform vec4 uShadowB; uniform vec4 uShadowC;
@@ -283,10 +284,12 @@ const MEADOW_FRAG = `
     vec3 d = vL - uE;
     float hd = length(d.xz);
     float ph = atan(d.x, -d.z); float th = atan(d.y, hd);
-    vec2 suv = clamp(vec2((ph + uSky.x) / (2.0 * uSky.x), (th - uSky.y) / (uSky.z - uSky.y)), 0.002, 0.998);
+    float sv = clamp((th - uSky.y) / (uSky.z - uSky.y), 0.002, 0.998);
+    vec2 suv = vec2(clamp((ph + uSky.x) / (2.0 * uSky.x), 0.002, 0.998), sv);
     vec3 paint = texture2D(skyMap, suv).rgb;
-    vec4 mtn = texture2D(mtnMap, suv); paint = mix(paint, mtn.rgb, mtn.a);
     vec4 hill = texture2D(hillMap, suv); paint = mix(paint, hill.rgb, hill.a);
+    float tw = uSky.x * uTreeWiden;
+    vec4 tree = texture2D(treeMap, vec2(clamp((ph + tw) / (2.0 * tw), 0.002, 0.998), sv)); paint = mix(paint, tree.rgb, tree.a);
     vec3 far = mix(uFog, paint, uReady);
     float k = smoothstep(uBlend.x, uBlend.y, hd);
     vec3 col = mix(grass, far, k);
@@ -343,8 +346,8 @@ export function createWorldDiorama({
     T: { value: 0 },
     ready: { value: 0 },
     skyMap: { value: null },
-    mtnMap: { value: null },
     hillMap: { value: null },
+    treeMap: { value: null },
     groundMap: { value: null },
   };
 
@@ -364,12 +367,12 @@ export function createWorldDiorama({
   dome.frustumCulled = false;
   root.add(dome);
 
-  // ---- Painted layers: sky (18 m), mountains (16 m), hills (14 m), drawn back to front ----
-  const layerMaps = { sky: U.skyMap, mountains: U.mtnMap, hills: U.hillMap };
+  // ---- Painted layers: sky (19 m), mountains + hills (14.5 m), flanking trees (12 m), back to front ----
+  const layerMaps = { sky: U.skyMap, hills: U.hillMap, trees: U.treeMap };
   const arcGeos = [];
   let arcUniforms = null;
   LAYERS.forEach((layer, li) => {
-    const geo = regG(createArcGeometry(E, layer.R, arc.hA, arc.v0, arc.v1));
+    const geo = regG(createArcGeometry(E, layer.R, arc.hA * layer.widen, arc.v0, arc.v1));
     arcGeos.push(geo);
     const uniforms = {
       map: layerMaps[layer.id], uGrade: U.grade, uLift: U.lift, uFlash: U.flash, uReady: U.ready, uWarm: U.warm,
@@ -391,7 +394,8 @@ export function createWorldDiorama({
   const shadowB = new Vector4(0, 0, 0.3, 0.3);
   const shadowC = new Vector4(0, FORTRESS_Z, 1.0, 0.55);
   const meadowUniforms = {
-    map: U.groundMap, skyMap: U.skyMap, mtnMap: U.mtnMap, hillMap: U.hillMap, uReady: U.ready,
+    map: U.groundMap, skyMap: U.skyMap, hillMap: U.hillMap, treeMap: U.treeMap, uReady: U.ready,
+    uTreeWiden: { value: LAYERS[2].widen },
     uE: { value: E }, uSky: { value: new Vector3(arc.hA, arc.v0, arc.v1) },
     uTile: { value: MEADOW.tile }, uBlend: { value: new Vector2(frame.blendNear, frame.blendFar) }, uT: U.T,
     uGrade: U.grade, uLift: U.lift, uFlash: U.flash, uBase: U.ground, uFog: U.fog,
@@ -447,9 +451,9 @@ export function createWorldDiorama({
   function showPack(pack) {
     const entry = packs.get(pack);
     if (!entry || entry.ready < PACK_FILES.length) { U.ready.value = 0; return; }
-    U.skyMap.value = entry.tex.sky;
-    U.mtnMap.value = entry.tex.mountains;
-    U.hillMap.value = entry.tex.hills;
+    U.skyMap.value = entry.tex[LAYERS[0].file];
+    U.hillMap.value = entry.tex[LAYERS[1].file];
+    U.treeMap.value = entry.tex[LAYERS[2].file];
     U.groundMap.value = entry.tex.ground_seamless;
     U.ready.value = 1;
     rebuildEnvironment();
@@ -541,7 +545,7 @@ export function createWorldDiorama({
   // gliders: centre, radius, height angle above the painted hill line, speed (rad/s), phase
   const gliders = [];
   for (let i = 0; i < GLIDE_COUNT; i++) {
-    const z = -9 - i * 0.9; // in front of the nearest painted layer (14 m)
+    const z = -8 - i * 0.7; // in front of the nearest painted layer (12 m)
     const dist = E.z - z;
     gliders.push({
       cx: (i - 1.5) * 2.6, cz: z, r: 2.2 + (i % 2) * 1.4,
