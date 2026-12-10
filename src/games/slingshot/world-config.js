@@ -54,7 +54,7 @@ export function frameWorld({ PH, slingY = null, floorY = null, eyeY = null, eyeZ
   const windowHorizon = (ey + ez * Math.tan(horizonAngle) + PH * 0.5) / PH;
   const eyeAbove = Math.max(0.3, ey - meadowY);
   const groundReach = eyeAbove / Math.tan(-horizonAngle + 0.015); // floor distance seen at the hill line
-  const blendFar = clamp(groundReach * 0.92, 4.5, 12); // fully painted before the nearest layer (14 m)
+  const blendFar = clamp(groundReach * 0.92, 4.5, 11); // fully painted before the nearest layer (12 m)
   const blendNear = clamp(blendFar * 0.32, 2.0, 6);
   return Object.freeze({
     deckY, meadowY, moundH, horizonAngle, windowHorizon, blendNear, blendFar,
@@ -63,21 +63,24 @@ export function frameWorld({ PH, slingY = null, floorY = null, eyeY = null, eyeZ
 }
 
 /**
- * Painted backdrop (Beach Catch recipe): three hand-painted 4:1 layers (sky, mountains, hills) on open
- * 200-degree cylinder arcs centred on the eye, straight ahead along -z, at their natural aspect (no
- * stretch): horizontal half-angle hA, vertical span 2*hA/4. The layers share one framing, with the
- * horizon row (meadow meets hill bases) horizonV up from the bottom, placed at horizonAngle. Radii differ
- * (sky farthest, hills nearest) so the layers slide against each other when the player leans.
+ * Painted backdrop (Beach Catch recipe): hand-painted 16:9 layers on open cylinder arcs centred on the eye,
+ * straight ahead along -z, at their natural aspect (no stretch): horizontal half-angle hA * widen, vertical
+ * span 2 * hA / ASPECT. All layers share one framing: the horizon row (where the far valley floor meets the
+ * mountains' feet) sits horizonV up from the bottom and is placed at horizonAngle. Radii differ (sky
+ * farthest, flanking trees nearest) so the layers slide against each other when the player leans.
+ * To swap the art: replace these files in assets/worlds/<pack>/ (same names, same 16:9 framing).
  */
 export const LAYERS = Object.freeze([
-  Object.freeze({ id: 'sky', R: 18, alpha: false }),
-  Object.freeze({ id: 'mountains', R: 16, alpha: true }),
-  Object.freeze({ id: 'hills', R: 14, alpha: true }),
+  Object.freeze({ id: 'sky', file: 'L0_sky', R: 19, widen: 1, alpha: false }),
+  Object.freeze({ id: 'hills', file: 'L1_mountains_hills', R: 14.5, widen: 1, alpha: true }),
+  Object.freeze({ id: 'trees', file: 'L2_flanking_trees', R: 12, widen: 1.065, alpha: true }),
 ]);
+export const LAYER_ASPECT = 2048 / 1152;
+export const LAYER_HORIZON_V = 0.4;
 
-export function paintingArc(horizonAngle = -0.2, horizonV = 0.25) {
-  const hA = (100 * Math.PI) / 180;
-  const span = (2 * hA) / 4;
+export function paintingArc(horizonAngle = -0.2, horizonV = LAYER_HORIZON_V) {
+  const hA = (82 * Math.PI) / 180;
+  const span = (2 * hA) / LAYER_ASPECT;
   const v0 = horizonAngle - horizonV * span;
   return Object.freeze({ hA, span, v0, v1: v0 + span, horizonAngle, horizonV });
 }
@@ -121,40 +124,40 @@ export function meadowHeight(x, z) {
 
 // Colour grades over the shared meadow art, one per campaign world (ids match levels.js WORLD_ORDER).
 // grade multiplies the painting/meadow, lift adds a little light; sky = dome colours above the painted sky
-// (zenith/mid sampled from the top of sky.webp so it continues seamlessly; the grade tints it per world).
+// (zenith/mid sampled from the top of L0_sky.webp so it continues seamlessly; the grade tints it per world).
 export const WORLD_DEFS = Object.freeze([
   {
     id: 'valley', name: 'Sky Meadow', pack: 'meadow',
     grade: 0xffffff, lift: 0x000000,
-    sky: { zenith: 0x579fd1, mid: 0x7abcdc, fog: 0xf2edd8 },
+    sky: { zenith: 0x0f72bb, mid: 0x1a7fc4, fog: 0xf2edd8 },
     sunColor: 0xfff0cc, hemiSky: 0xb4d8ee, hemiGround: 0x8a9a52,
     particleColor: 0xfff2c4, particleMode: 'pollen', breezeFreq: 390,
   },
   {
     id: 'sunset', name: 'Golden Meadow', pack: 'meadow',
     grade: 0xffd9b0, lift: 0x140600,
-    sky: { zenith: 0x579fd1, mid: 0x7abcdc, fog: 0xf6d6b0 },
+    sky: { zenith: 0x0f72bb, mid: 0x1a7fc4, fog: 0xf6d6b0 },
     sunColor: 0xffd496, hemiSky: 0xe0c0b0, hemiGround: 0x8a6a3a,
     particleColor: 0xffc070, particleMode: 'dust', breezeFreq: 340,
   },
   {
     id: 'twilight', name: 'Lantern Dusk', pack: 'meadow',
     grade: 0xb4b0e0, lift: 0x0a0414,
-    sky: { zenith: 0x579fd1, mid: 0x7abcdc, fog: 0xc8b4c4 },
+    sky: { zenith: 0x0f72bb, mid: 0x1a7fc4, fog: 0xc8b4c4 },
     sunColor: 0xffd0a8, hemiSky: 0x9a9ad0, hemiGround: 0x4a4a42,
     particleColor: 0xffe074, particleMode: 'fireflies', breezeFreq: 300,
   },
   {
     id: 'alpine', name: 'Frost Morning', pack: 'meadow',
     grade: 0xe0eeff, lift: 0x0c1014,
-    sky: { zenith: 0x579fd1, mid: 0x7abcdc, fog: 0xeef4f6 },
+    sky: { zenith: 0x0f72bb, mid: 0x1a7fc4, fog: 0xeef4f6 },
     sunColor: 0xfff6e4, hemiSky: 0xb0d8f6, hemiGround: 0x7a8a7a,
     particleColor: 0xf4fbff, particleMode: 'snow', breezeFreq: 480,
   },
   {
     id: 'citadel', name: 'Cloud Citadel', pack: 'meadow',
     grade: 0xfff6ea, lift: 0x0c0a04,
-    sky: { zenith: 0x579fd1, mid: 0x7abcdc, fog: 0xf6f0dc },
+    sky: { zenith: 0x0f72bb, mid: 0x1a7fc4, fog: 0xf6f0dc },
     sunColor: 0xfff2c6, hemiSky: 0xb0d4f4, hemiGround: 0x8b9068,
     particleColor: 0xffe68a, particleMode: 'stardust', breezeFreq: 430,
   },
