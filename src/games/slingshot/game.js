@@ -157,7 +157,7 @@ export default {
       if (Number.isFinite(_v0.y)) { openHeadY = _v0.y; openHeadZ = _v0.z; }
     }
     const framing = frameWorld({
-      PW, PH, slingY: clampRailHeight(openHeadY, PH), floorY: roomFloorY, eyeY: openHeadY, eyeZ: openHeadZ,
+      PW, PH, slingY: clampRailHeight(openHeadY, PH), eyeY: openHeadY, eyeZ: openHeadZ,
     });
     const diorama = createFortressDiorama({
       PW, PH, wallGroup: group, freeGroup: free, lib, framing, renderer: world?.renderer ?? null, useStencil: hasStencil, useDepthWindow,
@@ -278,14 +278,8 @@ export default {
       makeStaticBox(pc.w, pc.h, pc.d, pc.x, pc.y, pc.z);
     }
     const roomFloorEntity = makeStaticBox(5.5, 0.20, 4.2, 0, roomFloorY - 0.10, 2.0);
-    // The meadow under the arch: things that fall off the deck land in the grass (flat where they land;
-    // starts 40 cm behind the glass so nothing ever rests against the wall from behind).
-    const MEADOW_Y = diorama.meadowY;
-    makeStaticBox(40, 0.2, 40, 0, MEADOW_Y - 0.1, -20.4);
-    // the grassy knoll under the arch (its flat top, where the arch's feet stand)
-    if (diorama.moundH > 0.03) {
-      makeStaticBox(2.4, diorama.moundH, 1.1, 0, MEADOW_Y + diorama.moundH * 0.5, diorama.fortressZ);
-    }
+    // No ground behind the glass: the fortress floats. Below VOID_Y a fallen block or shot is gone.
+    const VOID_Y = diorama.voidY;
 
     function clearFurnitureColliders() {
       for (const f of furnitureEntities) {
@@ -900,6 +894,7 @@ export default {
         diorama.setWorld(lvl.worldId);
       }
       diorama.applyMood(mood);
+      diorama.setPlatform(stageIndex); // level n -> PLATFORMS[n % 3]: levels 1, 2, 3 show all three
       vfx.setFogColor(diorama.activeTheme?.fogColor);
       audio.setWorldAmbience(diorama.worldDiorama.activeWorldDef);
       audio.resetStageCombo();
@@ -1684,7 +1679,7 @@ export default {
         const py = p.mesh.position.y;
         const pz = p.mesh.position.z;
         const depthHaze = pz < -3.0 ? Math.min(1, (-3.0 - pz) / 11.5) : 0;
-        const dropHaze = 0; // no bottomless drop any more: things land in the meadow below the arch
+        const dropHaze = pz < -0.5 && py < diorama.deckY - 0.4 ? Math.min(1, (diorama.deckY - 0.4 - py) / (diorama.deckY - 0.4 - VOID_Y)) : 0; // fades into the mist as it falls
         const hazeMix = Math.max(depthHaze, dropHaze);
         if (hazeMix > 0.01) {
           p.mesh.scale.setScalar(Math.max(0.18, 1.0 - hazeMix * 0.72));
@@ -1695,7 +1690,7 @@ export default {
         vfx.pushTrailPoint(p.trailId, px, py, pz, speedWidth, hazeMix);
 
         // Distant muffled gorge landing audio cue once projectile drops deep below the dais
-        if (!p.gorgePlayed && pz < -0.5 && py < MEADOW_Y + p.radius + 0.06) {
+        if (!p.gorgePlayed && pz < -0.5 && py < VOID_Y + 0.6) {
           p.gorgePlayed = true;
           audio.playGorgeLanding(activeGorgeAudio, p.mesh.position);
         }
@@ -1852,17 +1847,14 @@ export default {
         const blockY = b.mesh.position.y;
         const blockZ = b.mesh.position.z;
         if (!b.inRoom && blockZ < -0.5 && blockY < diorama.deckY - 0.45) {
-          // Landed in the meadow below the arch: thump once, lie there a moment, then sink away.
-          if (!b.gorgePlayed && blockY < MEADOW_Y + 0.12) {
+          // Off the floating platform: it tumbles down into the mist, shrinking away, with a distant echo.
+          const fall = Math.min(1, (diorama.deckY - 0.45 - blockY) / (diorama.deckY - 0.45 - VOID_Y));
+          if (fall > 0.45) b.mesh.scale.setScalar(Math.max(0.02, 1 - (fall - 0.45) / 0.55));
+          if (!b.gorgePlayed && fall > 0.6) {
             b.gorgePlayed = true;
             audio.playGorgeLanding(activeGorgeAudio, b.mesh.position);
           }
-          b.meadowT = (b.meadowT ?? 0) + rawDt;
-          if (b.meadowT > 2.6) {
-            const k = Math.min(1, (b.meadowT - 2.6) / 0.6);
-            b.mesh.scale.setScalar(Math.max(0.02, 1 - k));
-          }
-          if (b.meadowT > 3.2 || blockY < MEADOW_Y - 0.5) {
+          if (fall >= 1) {
             destroyBlockEntity(b);
             b.broken = true;
             state.blocksBroken++;
@@ -1925,7 +1917,7 @@ export default {
       updateGrounding(rawDt);
       diorama.update(rawDt, elapsed);
       rig.update(rawDt, elapsed);
-      vfx.update(rawDt, diorama.deckY, roomFloorY, diorama.meadowY);
+      vfx.update(rawDt, diorama.deckY, roomFloorY, diorama.voidY - 30); // debris falls through the void
     }
 
     function dispose() {
@@ -1989,13 +1981,15 @@ export default {
       dispose,
       // PlayWall waits for this (a few seconds at most) before showing the
       // game, so the arch and the painted world are warmed with the rest.
-      get ready() { return diorama.archLoaded && diorama.worldDiorama.artReady; },
+      get ready() { return diorama.platformLoaded && diorama.worldDiorama.artReady; },
       // and the block, ammo and star materials it only puts in the window later
       get warmMaterials() { return [...Object.values(lib.materials), ...Object.values(portalMats)]; },
       state,
       loadStage,
       loadLevel: loadStage,
       reset: () => loadStage(stageIndex),
+      // Dev: show floating platform i (0 basalt, 1 timber fort, 2 mossy islet) without changing level.
+      setPlatform(i) { return diorama.setPlatform(i); },
       setWorld(worldId) {
         const ok = diorama.setWorld(worldId);
         if (ok) {

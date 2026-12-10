@@ -1,24 +1,18 @@
-// Slingshot Smash meadow world: a hand-painted sky + hills cyclorama far behind, merged with a real
-// 3D wind-rippled meadow under the fortress (Beach Catch recipe, docs/DEPTH-WINDOW.md). Everything is
-// drawn only inside the game's own portal stencil (see diorama.js).
-//   1 draw call  sky dome      (gradient fallback beyond the painting's edges, blast wash)
-//   2 draw calls painted layers (L0 sky / L1 far mountains+hills, 16:9, fitted to the window; FAR art only:
-//                               painted near trees looked flat on Quest, so they were dropped)
-//                               like Beach Catch, at 19 / 14.5 / 12 m: parallax when leaning)
-//   1 draw call  meadow + knoll (ground_seamless.webp tiled in metres on the real room floor, wind bands, drifting cloud shadows,
-//                               arch contact shadow, the grassy knoll under the arch merged in; far away
-//                               the painting's own colour looked up along the view ray, so there is no seam)
+// Slingshot Smash world behind the wall: FAR painted art only, fitted to the window (Beach Catch recipe,
+// docs/DEPTH-WINDOW.md), with the fortress's floating platform in front (diorama.js). Everything is drawn
+// only inside the game's own portal stencil (ref 160, see diorama.js).
+//   1 draw call  sky dome      (gradient fallback beyond the painting, blast wash)
+//   2 draw calls painted layers (L0 sky / L1 far mountains + misty void, 16:9, fitted to the window, mirrored
+//                               past its sides so leaning never finds an edge; at 20 / 15.5 m)
 //   1 draw call  motes         (pollen / dust / fireflies / snow / stardust)
-//   1 draw call  birds         (4 tiny gliders far over the hills; startled birds join after a blast)
-// The painting stays still (animated paintings looked fake to Kas in Beach Catch); life is on the
-// 3D meadow. A small PMREM environment is rendered from the sky + painting + meadow once per world.
-// World swaps change uniforms only (no shader compiles); a new art pack loads its 2 images once.
+//   1 draw call  birds         (4 tiny gliders far away; startled birds join after a blast)
+// No ground: blocks and shots tumble off the platform into the mist. A small PMREM environment is
+// rendered from the sky + painting once per world. World swaps change uniforms only (no shader compiles).
 import {
   AdditiveBlending,
   BackSide,
   BufferGeometry,
   CanvasTexture,
-  CircleGeometry,
   Color,
   DoubleSide,
   Euler,
@@ -27,11 +21,9 @@ import {
   InstancedMesh,
   Matrix4,
   Mesh,
-  MeshBasicMaterial,
   PMREMGenerator,
   PlaneGeometry,
   Quaternion,
-  RepeatWrapping,
   SRGBColorSpace,
   Scene,
   ShaderMaterial,
@@ -39,29 +31,22 @@ import {
   ShapeGeometry,
   SphereGeometry,
   TextureLoader,
-  Vector2,
   Vector3,
-  Vector4,
   ClampToEdgeWrapping,
 } from '@iwsdk/core';
 
 import {
-  FORTRESS_Z,
-  MEADOW,
-  MOUND,
   WORLD_DEFS,
   frameWorld,
-  meadowHeight,
-  moundHeight,
   LAYERS,
   paintingArc,
   worldTheme,
 } from './world-config.js';
 
-// Art packs: assets/worlds/<pack>/{L0_sky,L1_mountains_hills,ground_seamless}.webp (Vite hashes the urls;
+// Art packs: assets/worlds/<pack>/{L0_sky,L1_mountains}.webp (Vite hashes the urls;
 // the images download only when a world using that pack is shown).
-const ART_URLS = import.meta.glob('./assets/worlds/*/{L0_sky,L1_mountains_hills,ground_seamless}.webp', { eager: true, query: '?url', import: 'default' });
-const PACK_FILES = [...LAYERS.map(l => l.file), 'ground_seamless'];
+const ART_URLS = import.meta.glob('./assets/worlds/*/{L0_sky,L1_mountains}.webp', { eager: true, query: '?url', import: 'default' });
+const PACK_FILES = LAYERS.map(l => l.file);
 function packUrl(pack, file) {
   return ART_URLS[`./assets/worlds/${pack}/${file}.webp`] ?? ART_URLS[`./assets/worlds/meadow/${file}.webp`];
 }
@@ -77,15 +62,21 @@ const _tmpCol = new Color();
 
 // ---------------------------------------------------------------- geometry
 
-/** Open cylinder arc around E: radius R, half-angle hA (0 = straight ahead), view angles [v0, v1] linear in v. */
-export function createArcGeometry(E, R, hA, v0, v1, NX = 40, NY = 12) {
+/**
+ * Open cylinder arc around E: radius R. The picture spans half-angle hA and view angles [v0, v1]
+ * (uv 0..1 there); the mesh reaches mirror x hA to each side (uv.x beyond 0..1, mirrored in the shader)
+ * and down to vLow (uv.y below 0, clamped to the picture's bottom row in the shader).
+ */
+export function createArcGeometry(E, R, hA, v0, v1, NX = 40, NY = 12, vLow = v0, mirror = 1) {
   const pos = []; const uv = []; const idx = [];
+  const span = v1 - v0;
+  const hFull = hA * mirror;
   for (let j = 0; j <= NY; j++) {
-    const v = j / NY; const th = v0 + (v1 - v0) * v;
+    const th = vLow + (v1 - vLow) * (j / NY);
     for (let i = 0; i <= NX; i++) {
-      const u = i / NX; const ph = -hA + 2 * hA * u;
+      const ph = -hFull + 2 * hFull * (i / NX);
       pos.push(E.x + R * Math.sin(ph), E.y + R * Math.tan(th), E.z - R * Math.cos(ph));
-      uv.push(u, v);
+      uv.push(0.5 + ph / (2 * hA), (th - v0) / span);
     }
   }
   for (let j = 0; j < NY; j++) {
@@ -100,73 +91,6 @@ export function createArcGeometry(E, R, hA, v0, v1, NX = 40, NY = 12) {
   g.setIndex(idx);
   g.computeBoundingSphere();
   return g;
-}
-
-/**
- * Meadow grid on the room floor (rows packed densely near the fortress, sparser far away; CPU height from
- * meadowHeight()) with the grassy knoll under the arch merged into the same mesh when moundH > 0.
- * Vertex colour: 1 on the open meadow; on the knoll, shade under the arch and earthier steep slopes.
- */
-export function createMeadowGeometry(groundY, moundH = 0, NX = 44, NZ = 44) {
-  const pos = []; const col = []; const idx = [];
-  for (let j = 0; j <= NZ; j++) {
-    const t = j / NZ;
-    const z = MEADOW.zNear + (MEADOW.zFar - MEADOW.zNear) * Math.pow(t, 2.1);
-    const half = MEADOW.halfWidthNear + MEADOW.widenPerMetre * Math.max(0, -z);
-    for (let i = 0; i <= NX; i++) {
-      const s = i / NX * 2 - 1;
-      const x = Math.sign(s) * Math.pow(Math.abs(s), 1.6) * half;
-      pos.push(x, groundY + meadowHeight(x, z), z);
-      col.push(1, 1, 1);
-    }
-  }
-  for (let j = 0; j < NZ; j++) {
-    for (let i = 0; i < NX; i++) {
-      const a = j * (NX + 1) + i; const b = a + 1; const c = a + NX + 1; const d = c + 1;
-      idx.push(a, b, d, a, d, c);
-    }
-  }
-  if (moundH > 0.015) appendMound(pos, col, idx, groundY, moundH);
-  const g = new BufferGeometry();
-  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new Float32BufferAttribute(col, 3));
-  g.setIndex(idx);
-  g.computeBoundingSphere();
-  return g;
-}
-
-/** Knoll: a flat rounded-rectangle top at groundY + h (the arch's feet) easing down to the meadow. */
-function appendMound(pos, col, idx, groundY, h, cz = FORTRESS_Z) {
-  const NA = 40; const NR = 7;
-  const run = MOUND.skirt + h * MOUND.slope;
-  const base = pos.length / 3;
-  pos.push(0, groundY + h, cz); col.push(0.74, 0.74, 0.7);
-  for (let r = 0; r <= NR; r++) {
-    const off = (r / NR) * run;
-    for (let i = 0; i < NA; i++) {
-      const a = (i / NA) * Math.PI * 2;
-      const ca = Math.cos(a); const sa = Math.sin(a);
-      // rounded rectangle: plateau edge (superellipse) pushed out by `off` along its outward direction
-      const ex = Math.sign(ca) * Math.pow(Math.abs(ca), 0.35) * MOUND.rx;
-      const ez = Math.sign(sa) * Math.pow(Math.abs(sa), 0.35) * MOUND.rz;
-      const x = ex + ca * off; const z = cz + ez + sa * off;
-      let y = groundY + moundHeight(x, z, h, cz);
-      if (r === NR) y -= 0.012; // tuck the rim just under the meadow (no z-fight)
-      pos.push(x, y, z);
-      // shade: dark under the arch top, a lighter lip, earthier where the slope is steep
-      const steep = r === 0 || r === NR ? 0 : Math.min(1, h / run * 1.6) * Math.sin(Math.PI * r / NR);
-      const ao = r === 0 ? 0.78 : 0.9 + 0.1 * (r / NR);
-      col.push(ao * (1 - 0.1 * steep), ao * (1 - 0.22 * steep), ao * (1 - 0.38 * steep));
-    }
-  }
-  for (let i = 0; i < NA; i++) idx.push(base, base + 1 + i, base + 1 + ((i + 1) % NA));
-  for (let r = 0; r < NR; r++) {
-    for (let i = 0; i < NA; i++) {
-      const a = base + 1 + r * NA + i; const b = base + 1 + r * NA + ((i + 1) % NA);
-      const c = a + NA; const d = b + NA;
-      idx.push(a, c, d, a, d, b);
-    }
-  }
 }
 
 function createBirdSilhouetteGeometry() {
@@ -228,71 +152,21 @@ const ARC_VERT = `
   varying vec2 vUv;
   void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
 `;
-// One painted layer (alpha from the texture). Sides and top fade into the dome; a warm sunlit glow.
+// One painted layer (alpha from the texture). Mirrored past its sides, the bottom row (mist) continues
+// below it, the top fades into the dome; a warm sunlit glow.
 const ARC_FRAG = `
   uniform sampler2D map; uniform vec3 uGrade; uniform vec3 uLift; uniform vec3 uFlash; uniform float uReady;
   uniform vec3 uWarm;
   varying vec2 vUv;
   void main() {
-    vec4 tex = texture2D(map, vUv);
+    vec2 st = vec2(1.0 - abs(mod(vUv.x, 2.0) - 1.0), clamp(vUv.y, 0.002, 0.999));
+    vec4 tex = texture2D(map, st);
     vec3 c = tex.rgb;
     vec2 w = vUv - vec2(0.86, 0.94);
     c += uWarm * exp(-dot(w, w) * 9.0) * 0.16;
     c = c * uGrade + uLift + uFlash * (0.08 + 0.2 * vUv.y);
-    float ef = smoothstep(0.0, 0.04, vUv.x) * smoothstep(1.0, 0.96, vUv.x) * smoothstep(1.0, 0.96, vUv.y);
+    float ef = smoothstep(1.0, 0.96, vUv.y);
     gl_FragColor = vec4(c, tex.a * ef * uReady);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
-  }
-`;
-
-const MEADOW_VERT = `
-  attribute vec3 color;
-  varying vec3 vL; varying vec3 vShade;
-  void main() { vL = position; vShade = color; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
-`;
-// Grass tiled in metres (two scales to hide the repeat), two diagonal sunlit wind bands rolling over it,
-// soft contact shadow under the arch, and far away exactly the painting's colour in that direction.
-const MEADOW_FRAG = `
-  uniform sampler2D map; uniform sampler2D skyMap; uniform sampler2D hillMap; uniform float uReady;
-  uniform vec3 uE; uniform vec3 uSky; uniform float uTile; uniform vec2 uBlend; uniform float uT;
-  uniform vec3 uGrade; uniform vec3 uLift; uniform vec3 uFlash; uniform vec3 uBase; uniform vec3 uFog;
-  uniform vec4 uShadowA; uniform vec4 uShadowB; uniform vec4 uShadowC;
-  varying vec3 vL; varying vec3 vShade;
-  float blob(vec2 p, vec4 s) { vec2 d = (p - s.xy) / s.zw; return exp(-dot(d, d)); }
-  void main() {
-    vec2 p = vL.xz;
-    vec3 g1 = texture2D(map, p / uTile).rgb;
-    vec3 g2 = texture2D(map, vec2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8) / (uTile * 3.7)).rgb;
-    vec3 grass = mix(g1, g2, 0.38);
-    grass = mix(uBase, grass, uReady);
-    // wind: two soft bands sweeping diagonally, brighter golden-green where they pass
-    // one breeze (BREEZE_DIR, the same way the pollen drifts): two sunlit bands rolling with it ...
-    float b1 = smoothstep(0.5, 1.0, sin(dot(p, vec2(0.66, 0.42)) - uT * 0.85));
-    float b2 = smoothstep(0.62, 1.0, sin(dot(p, vec2(0.48, 0.71)) * 0.8 - uT * 1.25 + 1.7));
-    float wind = b1 * 0.65 + b2 * 0.45;
-    grass = mix(grass, grass * vec3(1.24, 1.22, 0.84) + vec3(0.045, 0.045, 0.0), wind * 0.6);
-    // ... and broad soft cloud shadows gliding the same way, slower (sky-high clouds)
-    vec2 q = p - vec2(0.84, 0.54) * uT * 0.55;
-    float cl = sin(q.x * 0.21 + 0.4) * sin(q.y * 0.17 + 1.3) + 0.55 * sin(q.x * 0.37 + q.y * 0.11 + 2.1);
-    grass *= 1.0 - 0.3 * smoothstep(0.25, 0.95, cl);
-    // contact shadow: two arch feet + the arch's soft footprint
-    float sh = blob(p, uShadowA) + blob(p, uShadowB) + 0.6 * blob(p, uShadowC);
-    grass *= 1.0 - 0.5 * min(1.0, sh);
-    grass *= vShade;
-    // far: the painting's own colour in this view direction (same mapping as the arc)
-    vec3 d = vL - uE;
-    float hd = length(d.xz);
-    float ph = atan(d.x, -d.z); float th = atan(d.y, hd);
-    float sv = clamp((th - uSky.y) / (uSky.z - uSky.y), 0.002, 0.998);
-    vec2 suv = vec2(clamp((ph + uSky.x) / (2.0 * uSky.x), 0.002, 0.998), sv);
-    vec3 paint = texture2D(skyMap, suv).rgb;
-    vec4 hill = texture2D(hillMap, suv); paint = mix(paint, hill.rgb, hill.a);
-    vec3 far = mix(uFog, paint, uReady);
-    float k = smoothstep(uBlend.x, uBlend.y, hd);
-    vec3 col = mix(grass, far, k);
-    col = col * uGrade + uLift + uFlash * 0.1;
-    gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -322,12 +196,10 @@ export function createWorldDiorama({
 
   const orderSky = useDepthWindow ? 2 : -16;
   const orderArc = useDepthWindow ? 2 : -15;
-  const orderGround = useDepthWindow ? 3 : -12;
   const orderMotes = useDepthWindow ? 7 : 3;
   const orderBirds = useDepthWindow ? 4 : -7;
 
   const frame = framing ?? frameWorld({ PH, slingY: deckY + 0.14 });
-  const groundY = frame.meadowY;
   const arc = paintingArc(frame.horizonAngle, undefined, frame.win);
   const E = new Vector3(frame.eye.x, frame.eye.y, frame.eye.z);
 
@@ -336,7 +208,7 @@ export function createWorldDiorama({
     zenith: { value: new Color() },
     mid: { value: new Color() },
     fog: { value: new Color() },
-    ground: { value: new Color(0x9aae5a) },
+    ground: { value: new Color(0xa8d0d0) }, // the misty void under the mountains
     grade: { value: new Color(1, 1, 1) },
     lift: { value: new Color(0, 0, 0) },
     flash: { value: new Color(0, 0, 0) },
@@ -344,8 +216,7 @@ export function createWorldDiorama({
     T: { value: 0 },
     ready: { value: 0 },
     skyMap: { value: null },
-    hillMap: { value: null },
-    groundMap: { value: null },
+    mountainMap: { value: null },
   };
 
   // ---- Sky dome (fallback past the painting's edges) ----
@@ -364,12 +235,12 @@ export function createWorldDiorama({
   dome.frustumCulled = false;
   root.add(dome);
 
-  // ---- Painted layers: sky (19 m), far mountains + hills (14.5 m), back to front ----
-  const layerMaps = { sky: U.skyMap, hills: U.hillMap };
+  // ---- Painted layers: sky (20 m), far mountains + mist (15.5 m), back to front ----
+  const layerMaps = { sky: U.skyMap, mountains: U.mountainMap };
   const arcGeos = [];
   let arcUniforms = null;
   LAYERS.forEach((layer, li) => {
-    const geo = regG(createArcGeometry(E, layer.R, arc.hA * layer.widen, arc.v0, arc.v1));
+    const geo = regG(createArcGeometry(E, layer.R, arc.hA, arc.v0, arc.v1, 48, 14, arc.vLow, layer.mirror));
     arcGeos.push(geo);
     const uniforms = {
       map: layerMaps[layer.id], uGrade: U.grade, uLift: U.lift, uFlash: U.flash, uReady: U.ready, uWarm: U.warm,
@@ -383,37 +254,6 @@ export function createWorldDiorama({
     mesh.renderOrder = orderArc + li * 0.1;
     mesh.frustumCulled = false;
     root.add(mesh);
-  });
-
-  // ---- 3D meadow ----
-  const meadowGeo = regG(createMeadowGeometry(groundY, frame.moundH));
-  const shadowA = new Vector4(0, 0, 0.3, 0.3);
-  const shadowB = new Vector4(0, 0, 0.3, 0.3);
-  const shadowC = new Vector4(0, FORTRESS_Z, 1.0, 0.55);
-  const meadowUniforms = {
-    map: U.groundMap, skyMap: U.skyMap, hillMap: U.hillMap, uReady: U.ready,
-    uE: { value: E }, uSky: { value: new Vector3(arc.hA, arc.v0, arc.v1) },
-    uTile: { value: MEADOW.tile }, uBlend: { value: new Vector2(frame.blendNear, frame.blendFar) }, uT: U.T,
-    uGrade: U.grade, uLift: U.lift, uFlash: U.flash, uBase: U.ground, uFog: U.fog,
-    uShadowA: { value: shadowA }, uShadowB: { value: shadowB }, uShadowC: { value: shadowC },
-  };
-  const meadowMat = clipMat(regM(new ShaderMaterial({
-    uniforms: meadowUniforms, vertexShader: MEADOW_VERT, fragmentShader: MEADOW_FRAG,
-  })));
-  const meadow = new Mesh(meadowGeo, meadowMat);
-  meadow.renderOrder = orderGround;
-  meadow.frustumCulled = false;
-  root.add(meadow);
-
-  /** diorama.js tells us where the arch's feet stand once the model is fitted. */
-  function setArchFootprint(feet) {
-    if (feet?.left) shadowA.set(feet.left.x, feet.left.z, feet.left.rx, feet.left.rz);
-    if (feet?.right) shadowB.set(feet.right.x, feet.right.z, feet.right.rx, feet.right.rz);
-    if (feet?.whole) shadowC.set(feet.whole.x, feet.whole.z, feet.whole.rx, feet.whole.rz);
-  }
-  setArchFootprint({
-    left: { x: -0.85, z: FORTRESS_Z, rx: 0.42, rz: 0.42 },
-    right: { x: 0.85, z: FORTRESS_Z, rx: 0.42, rz: 0.42 },
   });
 
   // ---- Art packs (load once each) ----
@@ -432,14 +272,8 @@ export function createWorldDiorama({
     for (const f of PACK_FILES) {
       const t = regT(loader.load(packUrl(pack, f), done));
       t.colorSpace = SRGBColorSpace;
-      if (f === 'ground_seamless') {
-        t.wrapS = RepeatWrapping;
-        t.wrapT = RepeatWrapping;
-        t.anisotropy = 4;
-      } else {
-        t.wrapS = ClampToEdgeWrapping;
-        t.wrapT = ClampToEdgeWrapping;
-      }
+      t.wrapS = ClampToEdgeWrapping; // mirroring and the bottom row are done in the shader
+      t.wrapT = ClampToEdgeWrapping;
       entry.tex[f] = t;
     }
     return entry;
@@ -448,8 +282,7 @@ export function createWorldDiorama({
     const entry = packs.get(pack);
     if (!entry || entry.ready < PACK_FILES.length) { U.ready.value = 0; return; }
     U.skyMap.value = entry.tex[LAYERS[0].file];
-    U.hillMap.value = entry.tex[LAYERS[1].file];
-    U.groundMap.value = entry.tex.ground_seamless;
+    U.mountainMap.value = entry.tex[LAYERS[1].file];
     U.ready.value = 1;
     rebuildEnvironment();
   }
@@ -550,31 +383,25 @@ export function createWorldDiorama({
   }
 
 
-  // ---- PMREM environment: dome + painting + meadow colour, rendered once per world ----
+  // ---- PMREM environment: dome + painted sky, rendered once per world ----
   const envScene = new Scene();
   const envDome = new Mesh(domeGeo, regM(new ShaderMaterial({
     uniforms: domeUniforms, vertexShader: DOME_VERT, fragmentShader: DOME_FRAG, side: BackSide, depthWrite: false,
   })));
   envDome.renderOrder = 0;
-  const envArcGeo = regG(createArcGeometry({ x: 0, y: 0, z: 0 }, 17, arc.hA, arc.v0, arc.v1, 24, 6));
+  const envArcGeo = regG(createArcGeometry({ x: 0, y: 0, z: 0 }, 17, arc.hA, arc.v0, arc.v1, 24, 6, arc.vLow, LAYERS[0].mirror));
   const envArc = new Mesh(envArcGeo, regM(new ShaderMaterial({
     uniforms: arcUniforms, vertexShader: ARC_VERT, fragmentShader: ARC_FRAG,
     side: DoubleSide, transparent: true, depthWrite: false,
   })));
   envArc.renderOrder = 1;
-  const envGroundMat = regM(new MeshBasicMaterial({ color: 0x8fa04c }));
-  const envGround = new Mesh(regG(new CircleGeometry(40, 16)), envGroundMat);
-  envGround.rotation.x = -Math.PI / 2;
-  envGround.position.y = Math.min(-0.3, groundY - E.y);
-  envGround.renderOrder = 2;
-  envScene.add(envDome, envArc, envGround);
+  envScene.add(envDome, envArc);
   let pmrem = null;
   let envTarget = null;
   const envListeners = [];
   function rebuildEnvironment() {
     if (!renderer) return;
     try {
-      envGroundMat.color.copy(U.ground.value).multiply(U.grade.value);
       if (!pmrem) pmrem = new PMREMGenerator(renderer);
       const next = pmrem.fromScene(envScene, 0.02, 0.1, 100, { size: 64 });
       const old = envTarget;
@@ -590,7 +417,7 @@ export function createWorldDiorama({
     if (envTarget) fn(envTarget.texture);
   }
 
-  // ---- Blast flashes (sky, painting and meadow pick up a warm wash) ----
+  // ---- Blast flashes (sky and painting pick up a warm wash) ----
   const flashState = [
     { r: 0, g: 0, b: 0, intensity: 0 },
     { r: 0, g: 0, b: 0, intensity: 0 },
@@ -778,13 +605,12 @@ export function createWorldDiorama({
     packs.clear();
   }
 
-  const triCount = Math.round(domeGeo.index.count / 3 + arcGeos.reduce((n, g) => n + g.index.count / 3, 0) + meadowGeo.index.count / 3);
+  const triCount = Math.round(domeGeo.index.count / 3 + arcGeos.reduce((n, g) => n + g.index.count / 3, 0));
 
   return {
     root,
     worldIds: WORLD_CATALOG.map(w => w.id),
     triCount,
-    groundY,
     framing: frame,
     get activeWorldId() { return activeWorld.id; },
     get activeWorldDef() { return activeWorld; },
@@ -796,7 +622,6 @@ export function createWorldDiorama({
     setWorld,
     onWorldChange,
     onEnvironment,
-    setArchFootprint,
     applyMood,
     setProjectileLight,
     clearProjectileLight,

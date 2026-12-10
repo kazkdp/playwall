@@ -1,11 +1,12 @@
-// Slingshot Smash portal stage: the game's own stencil window, the painted meadow world behind it
-// (world-diorama.js) and the natural stone arch the fortress stands on.
+// Slingshot Smash portal stage: the game's own stencil window, the painted far world behind it
+// (world-diorama.js) and the floating platform the fortress stands on.
 // - Owns an isolated portal stencil mask (SLINGSHOT_PORTAL_REF = 160; bitmask-safe >= 65,
 //   disjoint from PlayWall's 0x01 window mask and WINDOW_REF = 64) mounted on freeGroup so
 //   PlayWall's post-unfold clip release never leaks the world into MR passthrough.
-// - The arch (assets/natural_stone_arch.glb, main-thread GLTFLoader) is fitted so its flat top is exactly
-//   the 1.50 m x 0.70 m physics deck, flush with deckY, and its feet stand on a grassy knoll that reaches down to the real room floor.
-//   No side piers or backstop: shots and debris tumble off every edge onto the meadow.
+// - Floating platforms (assets/platforms/*.glb, main-thread GLTFLoader, all 3 loaded at open): each is
+//   authored with its flat top exactly the 1.50 m x 0.70 m physics deck at y = 0, so it is only moved to
+//   deckY over the fortress. setPlatform(i) shows one (game.js: level n -> PLATFORMS[n % 3]).
+//   No ground, piers or backstop: shots and debris tumble off every edge into the misty void.
 import {
   AlwaysStencilFunc,
   EqualStencilFunc,
@@ -14,6 +15,7 @@ import {
   AlwaysDepth,
   BufferGeometry,
   Color,
+  DoubleSide,
   Float32BufferAttribute,
   MeshStandardMaterial,
   RepeatWrapping,
@@ -37,8 +39,9 @@ import {
 import { bakeEdgeAO, createChamferBoxGeometry } from './materials.js';
 import { createWorldDiorama } from './world-diorama.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { ARCH_HEIGHT, DECK, fitArch, frameWorld, measureFlatTop, repairFlatTop } from './world-config.js';
-import archUrl from './assets/natural_stone_arch.glb?url';
+import { DECK, PLATFORMS, frameWorld } from './world-config.js';
+
+const PLATFORM_URLS = import.meta.glob('./assets/platforms/*.glb', { eager: true, query: '?url', import: 'default' });
 
 // Block textures per art pack: assets/worlds/<pack>/tex_{wood,stone}{,_normal}.webp
 const BLOCK_TEX_URLS = import.meta.glob('./assets/worlds/*/tex_*.webp', { eager: true, query: '?url', import: 'default' });
@@ -150,8 +153,7 @@ export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, lib, frami
   const root = new Group();
   (freeGroup ?? wallGroup).add(root);
 
-  // Heights come from the player and the room (world-config.js frameWorld): deck just under the sling,
-  // meadow on the real floor, a grassy knoll in between under the arch's feet.
+  // Heights come from the player (world-config.js frameWorld): deck just under the sling, floating in mid-air.
   const frame = framing ?? frameWorld({ PW, PH });
   const deckY = frame.deckY;
   const fortressZ = -1.65;
@@ -250,8 +252,8 @@ export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, lib, frami
     useDepthWindow,
   });
 
-  // ---- 4. Natural Stone Arch (GLB) under the deck ----
-  // Fallback stone slab: only shown if the arch model can't load (exact 1.50 m x 0.70 m deck).
+  // ---- 4. Floating platform (GLB) under the deck ----
+  // Fallback stone slab: only shown if the platform model can't load (exact 1.50 m x 0.70 m deck).
   const daisMat = clipMat(lib.materials.stone.clone());
   regM(daisMat);
   const daisGeo = regG(mergeGeometries([buildLowPolyBox(DECK.w, 0.068, DECK.d, 0, deckY - 0.034, fortressZ)]));
@@ -274,16 +276,9 @@ export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, lib, frami
   fortressShadow.renderOrder = useDepthWindow ? 5 : -8;
   root.add(fortressShadow);
 
-  // Passthrough-calibrated rock: matte, low constant emissive, soft Fresnel rim, sky env reflections.
-  const archMat = clipMat(regM(new MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.95,
-    metalness: 0.0,
-    emissive: new Color(0xebe4d8),
-    emissiveIntensity: 0.03,
-    envMapIntensity: 0.6,
-  })));
-  archMat.onBeforeCompile = (shader) => {
+  // Passthrough-calibrated platform look: matte, low constant emissive, soft Fresnel rim, sky env reflections.
+  // One material per platform (its own painted texture); they share one program.
+  const platformRim = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <dithering_fragment>',
       `float _rim = pow(1.0 - clamp(abs(dot(normal, normalize(vViewPosition))), 0.0, 1.0), 3.0);
@@ -291,63 +286,82 @@ export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, lib, frami
       #include <dithering_fragment>`,
     );
   };
-  archMat.customProgramCacheKey = () => 'slingshot_arch_rim';
-  let archMesh = null;
-  let archGltfRes = [];
-  let archFit = null;
+  const platformMats = PLATFORMS.map(() => {
+    const m = clipMat(regM(new MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.92,
+      metalness: 0.0,
+      emissive: new Color(0xebe4d8),
+      emissiveIntensity: 0.03,
+      envMapIntensity: 0.6,
+      side: DoubleSide,
+    })));
+    m.onBeforeCompile = platformRim;
+    m.customProgramCacheKey = () => 'slingshot_platform_rim';
+    return m;
+  });
+  const platformMeshes = PLATFORMS.map(() => null);
+  let platformGltfRes = [];
+  let activePlatform = 0;
   let disposed = false;
+  function showPlatform() {
+    for (let i = 0; i < platformMeshes.length; i++) {
+      if (platformMeshes[i]) platformMeshes[i].visible = i === activePlatform;
+    }
+    daisMesh.visible = platformFailed[activePlatform];
+  }
+  const platformFailed = PLATFORMS.map(() => false);
   if (typeof document !== 'undefined') {
-    new GLTFLoader().load(archUrl, (gltf) => {
-      let src = null;
-      gltf.scene.traverse(o => { if (!src && o.isMesh) src = o; });
-      gltf.scene.traverse(o => {
-        if (!o.isMesh) return;
-        archGltfRes.push(o.geometry);
-        for (const m of [].concat(o.material)) { archGltfRes.push(m); if (m.map) archGltfRes.push(m.map); }
+    const loader = new GLTFLoader();
+    PLATFORMS.forEach((p, i) => {
+      const url = PLATFORM_URLS[`./assets/platforms/${p.file}.glb`];
+      if (!url) { platformFailed[i] = true; showPlatform(); return; }
+      loader.load(url, (gltf) => {
+        let src = null;
+        gltf.scene.traverse(o => {
+          if (!o.isMesh) return;
+          if (!src) src = o;
+          platformGltfRes.push(o.geometry);
+          for (const m of [].concat(o.material)) { platformGltfRes.push(m); if (m.map) platformGltfRes.push(m.map); }
+        });
+        if (disposed || !src) { for (const r of platformGltfRes) r.dispose(); platformGltfRes = []; return; }
+        const mat = platformMats[i];
+        mat.map = src.material?.map ?? null;
+        if (mat.map) { mat.map.colorSpace = SRGBColorSpace; mat.map.anisotropy = 4; }
+        mat.needsUpdate = true;
+        const mesh = new Mesh(src.geometry, mat);
+        // authored at real size with the flat top at y = 0: just seat it on the deck
+        mesh.position.set(0, deckY, fortressZ);
+        mesh.renderOrder = useDepthWindow ? 5 : -9;
+        root.add(mesh);
+        platformMeshes[i] = mesh;
+        showPlatform();
+      }, undefined, (err) => {
+        console.warn(`Slingshot Smash: platform ${p.file} failed to load, using the stone slab`, err);
+        platformFailed[i] = true;
+        showPlatform();
       });
-      if (disposed || !src) { for (const r of archGltfRes) r.dispose(); archGltfRes = []; return; }
-      const geo = src.geometry;
-      // one flat-top triangle is wound downwards in the model (it rendered as a black hole): fix it
-      if (geo.index && geo.attributes.normal) {
-        repairFlatTop(geo.attributes.position.array, geo.attributes.normal.array, geo.index.array);
-        geo.index.needsUpdate = true;
-        geo.attributes.normal.needsUpdate = true;
-      }
-      geo.computeBoundingBox();
-      const top = measureFlatTop(geo.attributes.position.array, 0.01);
-      archFit = fitArch(geo.boundingBox, top, deckY, fortressZ);
-      archMat.map = src.material?.map ?? null;
-      if (archMat.map) archMat.map.colorSpace = SRGBColorSpace;
-      archMat.needsUpdate = true;
-      archMesh = new Mesh(geo, archMat);
-      archMesh.scale.set(archFit.sx, archFit.sy, archFit.sz);
-      archMesh.position.set(archFit.px, archFit.py, archFit.pz);
-      archMesh.renderOrder = useDepthWindow ? 5 : -9;
-      root.add(archMesh);
-      // contact shadows on the meadow under the two feet (the opening is in the middle)
-      const bb = geo.boundingBox;
-      const footX = Math.max(Math.abs(bb.min.x), Math.abs(bb.max.x)) * archFit.sx * 0.62;
-      const footR = (bb.max.x - bb.min.x) * archFit.sx * 0.2;
-      worldDiorama.setArchFootprint({
-        left: { x: -footX, z: fortressZ, rx: footR, rz: DECK.d * 0.62 },
-        right: { x: footX, z: fortressZ, rx: footR, rz: DECK.d * 0.62 },
-        whole: { x: 0, z: fortressZ, rx: (bb.max.x - bb.min.x) * archFit.sx * 0.62, rz: DECK.d * 0.8 },
-      });
-    }, undefined, (err) => {
-      console.warn('Slingshot Smash: stone arch failed to load, using the stone slab', err);
-      daisMesh.visible = true;
     });
+  }
+  /** Show platform i (wraps); the deck collider is the same for all of them. */
+  function setPlatform(i) {
+    const n = PLATFORMS.length;
+    activePlatform = ((Math.floor(Number(i) || 0) % n) + n) % n;
+    showPlatform();
+    return PLATFORMS[activePlatform].id;
   }
 
   worldDiorama.onEnvironment((tex) => {
-    const had = Boolean(archMat.envMap);
-    archMat.envMap = tex;
-    if (!had) archMat.needsUpdate = true;
+    for (const m of platformMats) {
+      const had = Boolean(m.envMap);
+      m.envMap = tex;
+      if (!had) m.needsUpdate = true;
+    }
   });
 
-  // No side piers: shots and debris tumble off every edge onto the meadow.
+  // No side piers: shots and debris tumble off every edge into the void.
   const pierColliders = Object.freeze([]);
-  const framingTriCount = 1574 + Math.round(daisGeo.attributes.position.count / 3);
+  const framingTriCount = 1400 + Math.round(daisGeo.attributes.position.count / 3);
 
   // Hand-painted block textures for the active art pack (loaded once per pack).
   const texLoader = new TextureLoader();
@@ -376,7 +390,7 @@ export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, lib, frami
     if (typeof lib.applyWorldTextures === 'function') lib.applyWorldTextures(t);
   }
 
-  // Sky-to-meadow light: sky-blue hemisphere over meadow-green bounce, warm golden sun from upper right.
+  // Sky light: sky-blue hemisphere over a soft bounce, warm golden sun from upper right.
   function applyWorldLook(def) {
     sunKey.color.setHex(def.sunColor);
     sunKey.position.set(1.6, 2.6, 1.4);
@@ -436,9 +450,9 @@ export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, lib, frami
 
   function dispose() {
     disposed = true;
-    if (archMesh) archMesh.removeFromParent();
-    for (const r of archGltfRes) r.dispose();
-    archGltfRes = [];
+    for (const m of platformMeshes) if (m) m.removeFromParent();
+    for (const r of platformGltfRes) r.dispose();
+    platformGltfRes = [];
     worldDiorama.dispose();
     root.removeFromParent();
     for (const g of ownedGeos) g.dispose();
@@ -452,12 +466,11 @@ export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, lib, frami
     fortressZ,
     pierColliders,
     framingTriCount,
-    groundY: frame.meadowY,
-    meadowY: frame.meadowY,
-    moundH: frame.moundH,
+    voidY: frame.voidY,
     framing: frame,
-    get archFit() { return archFit; },
-    get archLoaded() { return Boolean(archMesh); },
+    setPlatform,
+    get platformId() { return PLATFORMS[activePlatform].id; },
+    get platformLoaded() { return Boolean(platformMeshes[activePlatform]) || platformFailed[activePlatform]; },
     worldDiorama,
     get activeWorldId() { return worldDiorama.activeWorldId; },
     get activeTheme() { return worldDiorama.activeTheme; },

@@ -29,8 +29,8 @@ import {
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  ARCH_HEIGHT, LAYERS, LAYER_ASPECT, DECK, FORTRESS_Z, GROUND_DROP, HORIZON, MEADOW, MOUND, MOUND_MAX, SLING_TO_DECK, WORLD_DEFS, fitArch, frameWorld,
-  meadowHeight, measureFlatTop, moundHeight, paintingArc, repairFlatTop, worldTheme,
+  LAYERS, LAYER_ASPECT, LAYER_HORIZON_V, DECK, HORIZON, PLATFORMS, SLING_TO_DECK, VOID_DROP, WORLD_DEFS, frameWorld,
+  paintingArc, platformForLevel, worldTheme,
 } from '../src/games/slingshot/world-config.js';
 
 test('auto-height rail clamps comfortably inside wall frame for kids and adults', () => {
@@ -251,39 +251,18 @@ function readGlbPositions(file) {
   return { pos: out, min: acc.min, max: acc.max };
 }
 
-function readGlbTriangles(file) {
-  const buf = fs.readFileSync(file);
-  const jsonLen = buf.readUInt32LE(12);
-  const json = JSON.parse(buf.subarray(20, 20 + jsonLen).toString('utf8'));
-  const binStart = 20 + jsonLen + 8;
-  const prim = json.meshes[0].primitives[0];
-  const read = (i) => {
-    const acc = json.accessors[i];
-    const view = json.bufferViews[acc.bufferView];
-    const off = binStart + (view.byteOffset ?? 0) + (acc.byteOffset ?? 0);
-    const n = { SCALAR: 1, VEC2: 2, VEC3: 3 }[acc.type] * acc.count;
-    if (acc.componentType === 5126) { const a = new Float32Array(n); for (let k = 0; k < n; k++) a[k] = buf.readFloatLE(off + k * 4); return a; }
-    if (acc.componentType === 5123) { const a = new Uint16Array(n); for (let k = 0; k < n; k++) a[k] = buf.readUInt16LE(off + k * 2); return a; }
-    const a = new Uint32Array(n); for (let k = 0; k < n; k++) a[k] = buf.readUInt32LE(off + k * 4); return a;
-  };
-  return { pos: read(prim.attributes.POSITION), nor: read(prim.attributes.NORMAL), idx: read(prim.indices) };
+function webpInfo(fp) {
+  const b = fs.readFileSync(fp);
+  assert.ok(b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP', `${fp} is WebP`);
+  const kind = b.subarray(12, 16).toString('latin1');
+  let w; let h; let alpha = false;
+  if (kind === 'VP8X') { w = 1 + b.readUIntLE(24, 3); h = 1 + b.readUIntLE(27, 3); alpha = Boolean(b[20] & 0x10); }
+  else if (kind === 'VP8L') { const v = b.readUInt32LE(21); w = 1 + (v & 0x3fff); h = 1 + ((v >> 14) & 0x3fff); alpha = true; }
+  else { w = b.readUInt16LE(26) & 0x3fff; h = b.readUInt16LE(28) & 0x3fff; }
+  return { w, h, alpha };
 }
 
-function downFacingTopTris(pos, idx) {
-  let maxY = -Infinity;
-  for (let i = 1; i < pos.length; i += 3) maxY = Math.max(maxY, pos[i]);
-  let n = 0;
-  for (let t = 0; t < idx.length; t += 3) {
-    const [a, b, c] = [idx[t], idx[t + 1], idx[t + 2]];
-    if ([a, b, c].some(v => pos[v * 3 + 1] < maxY - 0.004)) continue;
-    const ux = pos[b * 3] - pos[a * 3]; const uz = pos[b * 3 + 2] - pos[a * 3 + 2];
-    const vx = pos[c * 3] - pos[a * 3]; const vz = pos[c * 3 + 2] - pos[a * 3 + 2];
-    if (uz * vx - ux * vz < 0) n++;
-  }
-  return n;
-}
-
-test('meadow world presets: one colour grade per campaign world over a complete art pack', () => {
+test('world presets: one colour grade per campaign world over a complete art pack (far art only)', () => {
   assert.deepEqual(WORLD_DEFS.map(w => w.id), [...WORLD_ORDER]);
   assert.equal(WORLD_DEFS[0].name, 'Sky Meadow');
   const hex = v => Number.isInteger(v) && v >= 0 && v <= 0xffffff;
@@ -293,116 +272,81 @@ test('meadow world presets: one colour grade per campaign world over a complete 
     const t = worldTheme(w);
     assert.match(t.fogColor, /^#[0-9a-f]{6}$/);
     assert.equal(t.gorgeAudio, 'echo');
-    // each pack folder holds the 2 world images + the 4 block maps, all WebP
-    for (const f of ['L0_sky', 'L1_mountains_hills', 'ground_seamless', 'tex_wood', 'tex_wood_normal', 'tex_stone', 'tex_stone_normal']) {
-      const fp = path.join(SLING, 'assets/worlds', w.pack, `${f}.webp`);
-      assert.ok(fs.existsSync(fp), `missing ${fp}`);
-      const head = fs.readFileSync(fp).subarray(0, 12).toString('latin1');
-      assert.ok(head.startsWith('RIFF') && head.endsWith('WEBP'), `${f} is WebP`);
+    for (const f of ['L0_sky', 'L1_mountains', 'tex_wood', 'tex_wood_normal', 'tex_stone', 'tex_stone_normal']) {
+      webpInfo(path.join(SLING, 'assets/worlds', w.pack, `${f}.webp`));
     }
   }
-  const glb = path.join(SLING, 'assets/natural_stone_arch.glb');
-  assert.ok(fs.statSync(glb).size < 1024 * 1024, 'arch GLB under 1 MB');
+  // nothing near is painted any more, and the grounded arch / meadow art is gone
+  for (const old of ['L1_mountains_hills', 'L2_flanking_trees', 'ground_seamless', 'sky_backdrop', 'sky', 'mountains', 'hills']) {
+    assert.ok(!fs.existsSync(path.join(SLING, 'assets/worlds/meadow', `${old}.webp`)), `old ${old}.webp removed`);
+  }
+  assert.ok(!fs.existsSync(path.join(SLING, 'assets/natural_stone_arch.glb')));
+  assert.ok(!fs.existsSync(path.join(SLING, 'assets/sky360')));
 });
 
-test('framing: meadow on the real floor, deck just under the sling, knoll fills the gap, horizon low in the window', () => {
+test('framing: floating deck just under the sling, tower kept in the window, painted horizon low in the window', () => {
   const cases = [
-    { PH: 0.66, slingY: -0.1, floorY: -1.36, eyeY: 0.24, eyeZ: 0.79 },
-    { PH: 1.0, slingY: 0.0, floorY: -1.2, eyeY: 0.34, eyeZ: 0.8 },
-    { PH: 1.0, slingY: -0.3, floorY: -1.0, eyeY: 0.04, eyeZ: 0.8 },
-    { PH: 0.8, slingY: -0.2, floorY: -0.95, eyeY: 0.14, eyeZ: 1.2 },
+    { PH: 0.66, slingY: -0.1, eyeY: 0.24, eyeZ: 0.79 },
+    { PH: 1.0, slingY: 0.0, eyeY: 0.34, eyeZ: 0.8 },
+    { PH: 1.0, slingY: -0.3, eyeY: 0.04, eyeZ: 0.8 },
+    { PH: 0.8, slingY: -0.2, eyeY: 0.14, eyeZ: 1.2 },
   ];
   for (const c of cases) {
     const f = frameWorld(c);
-    const floorClamped = Math.abs(f.deckY - (c.floorY + ARCH_HEIGHT)) < 1e-9;
-    assert.ok(f.deckY <= c.slingY - SLING_TO_DECK + 1e-9 || floorClamped, 'deck at most sling - 0.14 unless the floor lifts it');
-    assert.ok(f.deckY >= c.slingY - SLING_TO_DECK - 0.25, 'deck close under the sling (no steep downward shots)');
-    assert.ok(f.deckY >= c.floorY + ARCH_HEIGHT - 1e-9, 'arch never sinks into the floor');
-    assert.ok(Math.abs(f.meadowY - c.floorY) < 1e-9, 'meadow sits on the real floor');
-    assert.ok(Math.abs(f.deckY - ARCH_HEIGHT - f.moundH - f.meadowY) < 1e-9, 'knoll top meets the arch feet');
-    assert.ok(f.moundH >= 0 && f.moundH <= MOUND_MAX);
+    assert.ok(f.deckY <= c.slingY - SLING_TO_DECK + 1e-9, 'deck at most sling - 0.14');
+    assert.ok(f.deckY > -c.PH * 0.5, 'deck inside the window');
+    assert.ok(Math.abs(f.voidY - (f.deckY - VOID_DROP)) < 1e-9);
     assert.ok(f.horizonAngle >= HORIZON.steepest && f.horizonAngle <= HORIZON.flattest);
-    assert.ok(f.windowHorizon < 0.62, `hill line at ${f.windowHorizon} of the window`);
-    assert.ok(f.blendNear < f.blendFar && f.blendFar <= 21);
+    assert.ok(f.windowHorizon < 0.6, `horizon at ${f.windowHorizon} of the window`);
+    assert.ok(f.win.h > 0 && f.win.top > f.win.bot);
   }
-  // an ordinary adult setup lands the deck exactly 14 cm under the sling, with the hill line near mid-window
   const a = frameWorld(cases[0]);
-  assert.ok(Math.abs(a.deckY - (-0.24)) < 1e-9);
-  assert.ok(a.windowHorizon > 0.42 && a.windowHorizon < 0.52);
-  // a child-height eye: deck clamps up to floor + arch height and the knoll disappears
-  const kid = frameWorld({ PH: 0.66, slingY: -0.3, floorY: -0.9, eyeY: 0.04, eyeZ: 0.6 });
-  assert.ok(Math.abs(kid.deckY - (-0.9 + ARCH_HEIGHT)) < 1e-9 && kid.moundH === 0);
-  // no head / floor yet (desktop): still a sane layout
+  assert.ok(Math.abs(a.deckY - (-0.24)) < 1e-9, 'ordinary adult: deck exactly 14 cm under the sling');
+  assert.ok(a.windowHorizon > 0.4 && a.windowHorizon < 0.5);
   const d = frameWorld({ PH: 0.66 });
-  assert.ok(Number.isFinite(d.deckY) && d.meadowY < d.deckY - ARCH_HEIGHT + 1e-9);
-  // knoll: flat under the arch feet, eases to zero on the meadow
-  assert.ok(Math.abs(moundHeight(0, FORTRESS_Z, 0.3) - 0.3) < 1e-9);
-  assert.ok(Math.abs(moundHeight(MOUND.rx, FORTRESS_Z + MOUND.rz, 0.3) - 0.3) < 1e-9);
-  assert.equal(moundHeight(MOUND.rx + 3, FORTRESS_Z, 0.3), 0);
-  assert.equal(moundHeight(0, FORTRESS_Z, 0), 0);
+  assert.ok(Number.isFinite(d.deckY) && d.voidY < d.deckY);
 });
 
-test('painted layers: fitted to the window like Beach Catch (16:9 kept), back to front, shared horizon row', () => {
-  const f = frameWorld({ PW: 1.1, PH: 0.66, slingY: -0.1, floorY: -1.36, eyeY: 0.24, eyeZ: 0.79 });
+test('painted layers: fitted to the window (16:9 kept), mirrored past the sides, mist reaches below the window', () => {
+  const f = frameWorld({ PW: 1.1, PH: 0.66, slingY: -0.1, eyeY: 0.24, eyeZ: 0.79 });
   const arc = paintingArc(f.horizonAngle, undefined, f.win);
   assert.ok(Math.abs(arc.span - (2 * arc.hA) / LAYER_ASPECT) < 1e-9, '16:9 kept: no squash or stretch');
   assert.ok(arc.hA >= f.win.h * 1.3 - 1e-9, 'covers the window width with margin');
   assert.ok(arc.v1 > f.win.top, 'picture top above the window top (no cropped sky)');
   assert.ok(arc.span < 1.0 && arc.hA < 0.9, 'not a wide panorama: the mountains stay as big as in the picture');
-  const wide = paintingArc(-0.1, undefined, { h: 1.1, top: 0.3, bot: -0.5 });
-  assert.ok(wide.hA <= 1.25);
+  assert.ok(arc.vLow <= f.win.bot - 0.2 && arc.vLow <= arc.v0, 'mist reaches under the window bottom');
   assert.ok(Math.abs(arc.v0 + arc.horizonV * arc.span - arc.horizonAngle) < 1e-12, 'horizon row sits at the horizon angle');
-  assert.deepEqual(LAYERS.map(l => l.id), ['sky', 'hills'], 'far art only: no painted near trees');
-  for (let i = 1; i < LAYERS.length; i++) assert.ok(LAYERS[i].R < LAYERS[i - 1].R, 'nearer layers are closer');
-  assert.equal(LAYERS[0].alpha, false);
-  // the meadow has fully become the painting before the nearest layer
-  for (const c of [{ PH: 0.66, slingY: -0.1, floorY: -1.36, eyeY: 0.24, eyeZ: 0.79 }, { PH: 1 }]) {
-    assert.ok(frameWorld(c).blendFar < LAYERS[LAYERS.length - 1].R);
-  }
-  // the hill and tree layers have real transparency (WebP with alpha), the sky is opaque
+  assert.ok(LAYER_HORIZON_V > 0.3 && LAYER_HORIZON_V < 0.42);
+  assert.deepEqual(LAYERS.map(l => l.id), ['sky', 'mountains'], 'far art only: sky + far mountains');
+  assert.ok(LAYERS[1].R < LAYERS[0].R);
   for (const l of LAYERS) {
-    const b = fs.readFileSync(path.join(SLING, 'assets/worlds/meadow', `${l.file}.webp`));
-    const hasAlpha = b.subarray(12, 16).toString('latin1') === 'VP8X' ? Boolean(b[20] & 0x10) : b.subarray(12, 16).toString('latin1') === 'VP8L';
-    assert.equal(hasAlpha, l.alpha, `${l.file} alpha`);
+    assert.ok(l.mirror >= 2, 'mirrored wide enough that leaning never finds an edge');
+    assert.ok(arc.hA * l.mirror < Math.PI);
+    const info = webpInfo(path.join(SLING, 'assets/worlds/meadow', `${l.file}.webp`));
+    assert.equal(info.alpha, l.alpha, `${l.file} alpha`);
+    assert.ok(Math.abs(info.w / info.h - LAYER_ASPECT) < 0.01, `${l.file} is 16:9`);
   }
-  for (const old of ['sky_backdrop', 'sky', 'mountains', 'hills', 'L2_flanking_trees']) {
-    assert.ok(!fs.existsSync(path.join(SLING, 'assets/worlds/meadow', `${old}.webp`)), `old ${old}.webp removed`);
-  }
-  assert.ok(MEADOW.zNear >= 0.4 && MEADOW.zFar <= -24);
-  assert.ok(2 * MEADOW.halfWidthNear >= 36, 'meadow at least 36 m wide');
-  for (let x = -3; x <= 3; x += 0.5) for (let z = -0.4; z >= -5; z -= 0.5) assert.ok(Math.abs(meadowHeight(x, z)) < 1e-12);
-  assert.ok(Math.abs(meadowHeight(3, -30)) > 0.01, 'rolling swells far away');
 });
 
-test('arch model: the flat-top triangle that faced down (the black triangle on Quest) is re-wound', () => {
-  const { pos, nor, idx } = readGlbTriangles(path.join(SLING, 'assets/natural_stone_arch.glb'));
-  assert.ok(downFacingTopTris(pos, idx) > 0, 'the raw model still has the bad triangle');
-  const fixed = repairFlatTop(pos, nor, idx);
-  assert.ok(fixed > 0);
-  assert.equal(downFacingTopTris(pos, idx), 0);
-});
-
-test('stone arch is fitted so its flat top is exactly the 1.50 m x 0.70 m deck and its feet stand on the meadow', () => {
-  const { pos, min, max } = readGlbPositions(path.join(SLING, 'assets/natural_stone_arch.glb'));
-  const top = measureFlatTop(pos, 0.01);
-  const deckY = -0.42;
-  const fit = fitArch({ min: { x: min[0], y: min[1], z: min[2] }, max: { x: max[0], y: max[1], z: max[2] } }, top, deckY);
-  const X = v => v * fit.sx + fit.px; const Y = v => v * fit.sy + fit.py; const Z = v => v * fit.sz + fit.pz;
-  assert.ok(Math.abs(Y(max[1]) - deckY) < 1e-6, 'top flush with the deck');
-  assert.ok(Math.abs(Y(min[1]) - (deckY - GROUND_DROP)) < 1e-6, 'feet on the knoll, arch not stretched');
-  assert.ok(Math.abs(fit.sy - 1) < 0.01, 'arch keeps its own height');
-  assert.ok(Math.abs(X(top.cx - top.x) + DECK.w / 2) < 1e-6 && Math.abs(X(top.cx + top.x) - DECK.w / 2) < 1e-6);
-  assert.ok(Math.abs(Z(top.cz - top.z) - (FORTRESS_Z - DECK.d / 2)) < 1e-6 && Math.abs(Z(top.cz + top.z) - (FORTRESS_Z + DECK.d / 2)) < 1e-6);
-  // nothing pokes above the deck, and the archway is open through the middle near the ground
-  let blocked = 0;
-  for (let i = 0; i < pos.length; i += 3) {
-    assert.ok(Y(pos[i + 1]) <= deckY + 1e-6);
-    if (Math.abs(X(pos[i])) < 0.2 && Y(pos[i + 1]) < deckY - 0.45) blocked++;
+test('floating platforms: 3 GLBs with a flat 1.50 x 0.70 m top at y = 0, one per level in turn', () => {
+  assert.equal(PLATFORMS.length, 3);
+  for (const p of PLATFORMS) {
+    const fp = path.join(SLING, 'assets/platforms', `${p.file}.glb`);
+    assert.ok(fs.statSync(fp).size < 1024 * 1024, `${p.file} under 1 MB`);
+    const { pos, min, max } = readGlbPositions(fp);
+    assert.ok(Math.abs(max[1]) < 1e-4, 'top at y = 0');
+    assert.ok(Math.abs(max[0] - DECK.w / 2) < 0.01 && Math.abs(min[0] + DECK.w / 2) < 0.01, 'deck width');
+    assert.ok(Math.abs(max[2] - DECK.d / 2) < 0.01 && Math.abs(min[2] + DECK.d / 2) < 0.01, 'deck depth');
+    assert.ok(Math.abs(-min[1] - p.depth) < 0.01, 'depth matches the model');
+    // the top really is a flat surface over the whole deck (corners present at y = 0)
+    let top = 0;
+    for (let i = 0; i < pos.length; i += 3) if (Math.abs(pos[i + 1]) < 0.003) top++;
+    assert.ok(top >= 4);
   }
-  assert.equal(blocked, 0, 'arch opening is clear');
+  assert.deepEqual([0, 1, 2, 3].map(i => platformForLevel(i).id), ['basalt', 'timber_fort', 'mossy_islet', 'basalt']);
 });
 
-test('slingshot meadow world code: stencilled, disposed, no per-frame allocation in update loops', () => {
+test('slingshot world code: stencilled, disposed, no per-frame allocation in update loops', () => {
   const src = fs.readFileSync(path.join(SLING, 'world-diorama.js'), 'utf8');
   assert.ok(!/transmission/.test(src));
   // every visible material goes through clipMat (portal stencil); only the off-screen PMREM copies don't
@@ -413,19 +357,20 @@ test('slingshot meadow world code: stencilled, disposed, no per-frame allocation
   assert.match(src, /pmrem\.dispose\(\)/);
   const upd = src.slice(src.indexOf('function update(dt, time)'), src.indexOf('function dispose()'));
   assert.ok(!/new [A-Z]|\[\]|\{\s*\}|=>/.test(upd.replace(/\/\/.*$/gm, '')), 'world update() allocates');
+  assert.ok(!/meadow|Meadow|mound/.test(src.replace(/assets\/worlds\/meadow/g, '')), 'no 3D meadow or knoll');
   const dio = fs.readFileSync(path.join(SLING, 'diorama.js'), 'utf8');
   assert.match(dio, /SLINGSHOT_PORTAL_REF = 160/);
   assert.match(dio, /new GLTFLoader\(\)/);
-  assert.match(dio, /natural_stone_arch\.glb\?url/);
-  assert.match(dio, /archGltfRes\) r\.dispose\(\)/);
+  assert.match(dio, /assets\/platforms\/\*\.glb/);
+  assert.match(dio, /platformGltfRes\) r\.dispose\(\)/);
   assert.match(dio, /clipMat\(regM\(new MeshStandardMaterial/);
-  assert.match(dio, /repairFlatTop\(/);
+  assert.ok(!/arch/i.test(dio.replace(/archive/g, '')), 'no stone arch');
   assert.match(src, /birdsMesh\.dispose\(\)/);
-  assert.match(src, /createMeadowGeometry\(groundY, frame\.moundH\)/, 'knoll is merged into the meadow mesh (disposed with it)');
   assert.ok(!/fence|bush/i.test(src + dio), 'no 3D fences or bushes');
-  assert.ok(!fs.existsSync(path.join(SLING, 'meadow-props.js')));
   const game = fs.readFileSync(path.join(SLING, 'game.js'), 'utf8');
   assert.match(game, /contactShadows\.dispose\(\)/);
+  assert.match(game, /diorama\.setPlatform\(stageIndex\)/);
+  assert.ok(!/MEADOW_Y|moundH/.test(game), 'no meadow or knoll colliders');
   const grounding = game.slice(game.indexOf('function updateGrounding('), game.indexOf('function destroyBlockEntity('));
   assert.ok(!/new [A-Z]|\[\]|=>/.test(grounding), 'grounding update allocates');
   const mats2 = fs.readFileSync(path.join(SLING, 'materials.js'), 'utf8');
