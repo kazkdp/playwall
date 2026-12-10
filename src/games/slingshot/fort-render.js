@@ -11,7 +11,7 @@
 // Every visual follows a plain Object3D proxy that the physics body moves (visuals stay separate from
 // the simulation and the game state).
 import {
-  BufferGeometry, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3, Color, DynamicDrawUsage,
+  BufferGeometry, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3, Vector4, Color, DynamicDrawUsage,
 } from '@iwsdk/core';
 
 const _m = new Matrix4();
