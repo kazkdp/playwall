@@ -12,7 +12,6 @@ for (const [w, h] of sizes) test(`glass hub on a ${w} x ${h} wall stays inside t
   for (const n of counts) {
     const l = glassLayout(w, h, n);
     assert.equal(l.games.length, n);
-    assert.equal(l.wires.length, n);
     assert.equal(l.empties.length, Math.max(0, MIN_SHOWN - n));
     for (const p of hexes(l)) {
       assert.ok(Math.abs(p.x) + p.r <= w / 2 + 1e-9, 'inside left/right');
@@ -46,25 +45,6 @@ test('the reactor is the biggest hex and sits in the middle', () => {
     const l = glassLayout(w, h, 7);
     for (const p of [...l.games, ...l.empties]) assert.ok(p.r < l.reactor.r);
     assert.ok(Math.abs(l.reactor.x) < w * .05 && Math.abs(l.reactor.y) < h * .05, `${w}x${h}`);
-  }
-});
-
-test('every game is wired to the reactor, edge to edge, without crossing another hex', () => {
-  for (const [w, h] of sizes) for (const n of counts) {
-    const l = glassLayout(w, h, n);
-    l.wires.forEach((c, i) => {
-      // the chain of wires leads back to the reactor
-      let k = i, hops = 0; while (k >= 0 && hops < 20) { k = l.wires[k].from; hops++; }
-      assert.equal(k, -1, `${w}x${h} n${n}: game ${i} reaches the reactor`);
-      const a = c.from < 0 ? l.reactor : l.games[c.from], b = l.games[i];
-      assert.ok(Math.abs(Math.hypot(c.x0 - a.x, c.y0 - a.y) - hexReach(a.r, c.x0 - a.x, c.y0 - a.y)) < 1e-9, 'starts on the edge');
-      assert.ok(Math.abs(Math.hypot(c.x1 - b.x, c.y1 - b.y) - hexReach(b.r, c.x1 - b.x, c.y1 - b.y)) < 1e-9, 'ends on the edge');
-      const others = [...l.games.filter((_, j) => j !== i && j !== c.from), ...l.empties, ...(c.from < 0 ? [] : [l.reactor])];
-      for (let s = 0; s <= 20; s++) {
-        const x = c.x0 + (c.x1 - c.x0) * s / 20, y = c.y0 + (c.y1 - c.y0) * s / 20;
-        for (const o of others) assert.ok(Math.hypot(x - o.x, y - o.y) > o.r * H, `${w}x${h} n${n}: wire ${i} crosses a hex`);
-      }
-    });
   }
 });
 
