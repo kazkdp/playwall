@@ -2,10 +2,10 @@
 // No browser / three.js / Vite dependencies, so node:test checks the numbers directly.
 //
 // The world behind the wall (Beach Catch recipe, docs/DEPTH-WINDOW.md "Painted backdrop + 3D foreground"):
-//   - a 360-degree painted panorama on a sphere that follows the eye (infinitely far, see ENVIRONMENTS),
-//   - optionally a real 3D meadow below the fortress that fades into the panorama far away (no seam),
+//   - a painted sky + hills cyclorama on a cylinder arc around the nominal eye (far, still),
+//   - a real 3D meadow below the fortress that takes the painting's own colour far away (no seam),
 //   - the sculpted stone arch (GLB) under the exact 1.50 m x 0.70 m physics deck.
-// A world = a 360 environment (ENVIRONMENTS: one panorama) + block textures (assets/worlds/<pack>/) + a colour grade.
+// A world = an art pack (2 opaque images in assets/worlds/<pack>/) + a small colour grade.
 
 export const FORTRESS_Z = -1.65;
 export const DECK = Object.freeze({ w: 1.50, d: 0.70 });
@@ -69,38 +69,33 @@ export function frameWorld({ PH, PW = PH * 1.6, slingY = null, floorY = null, ey
 }
 
 /**
- * 360-degree environments. Each is ONE equirectangular panorama (2:1, horizon on the middle row, the
- * picture's centre straight through the window) drawn on a sphere that follows the eye, so it reads as
- * infinitely far away: it turns with your head and never slides when you lean (same picture in both eyes).
- * A new world = drop a 2:1 WebP in assets/sky360/ and add a line here. No world-specific code.
- *   sky        file name in assets/sky360/ (no extension)
- *   yaw        turns the panorama (fraction of a full turn, + = the picture moves left)
- *   intensity  brightness of the panorama (1 = as painted)
- *   ground     false = Mode A (the painted ground only); true = Mode B (real 3D meadow in front, fading
- *              into the panorama between blend.near and blend.far metres from the eye)
- *   groundTexture / groundColor  the 3D meadow's tiled texture (assets/worlds/<pack>/) and its fallback colour
- * The knoll under the stone arch is always real 3D (the arch needs something to stand on).
+ * Painted backdrop (Beach Catch recipe): hand-painted 16:9 layers on open cylinder arcs centred on the eye.
+ * Like the beach, the picture is FITTED TO THE WINDOW as the player sees it: it spans a little more than
+ * the window (so the mountains look as big as in the picture), not a wide panorama (that shrank them).
+ * All layers share one framing: the horizon row (where the far valley meets the mountains' feet) sits
+ * horizonV up from the bottom and is placed at horizonAngle; the picture keeps its 16:9 shape unless the
+ * window is very wide. Radii differ (sky farthest). FAR art only: painted near things (trees, foreground) look flat in VR so the layers slide when you lean.
+ * To swap the art: replace these files in assets/worlds/<pack>/ (same names, same 16:9 framing).
  */
-export const ENVIRONMENTS = Object.freeze([
-  Object.freeze({
-    id: 'woodland', name: 'Enchanted Woodland', sky: 'woodland',
-    yaw: 0, intensity: 1, ground: false,
-    groundTexture: 'ground_seamless', groundColor: 0x8fae4a,
-    blend: Object.freeze({ near: 5, far: 16 }),
-  }),
+export const LAYERS = Object.freeze([
+  Object.freeze({ id: 'sky', file: 'L0_sky', R: 19, widen: 1.35, alpha: false }), // plain sky: wider so leaning never finds its edge
+  Object.freeze({ id: 'hills', file: 'L1_mountains_hills', R: 14.5, widen: 1, alpha: true }),
 ]);
+export const LAYER_ASPECT = 2048 / 1152;
+export const LAYER_HORIZON_V = 0.4;
 
-/** The environment a world uses (its `env` id), or the first one. */
-export function environmentFor(def) {
-  return ENVIRONMENTS.find(e => e.id === def?.env) ?? ENVIRONMENTS[0];
-}
-
-/** Direction (wall-local, unit or not) -> panorama uv. Matches the sky shader exactly. */
-export function panoramaUV(dx, dy, dz, yaw = 0) {
-  const len = Math.hypot(dx, dy, dz) || 1;
-  const u = Math.atan2(dx, -dz) / (2 * Math.PI) + 0.5 + yaw;
-  const v = Math.asin(Math.max(-1, Math.min(1, dy / len))) / Math.PI + 0.5;
-  return { u: u - Math.floor(u), v };
+/**
+ * win = frame.win (window half-width / top / bottom angles from the eye). The picture's top clears the
+ * window top by 20% of the gap above the horizon; the width covers the window by 30% (Beach Catch numbers).
+ */
+export function paintingArc(horizonAngle = -0.2, horizonV = LAYER_HORIZON_V, win = null) {
+  const w = win ?? { h: 0.6, top: 0.15, bot: -0.6 };
+  const above = Math.max(0.12, w.top - horizonAngle);
+  let span = Math.max(0.5, (above * 1.2) / (1 - horizonV));
+  const hA = Math.min(1.25, Math.max(w.h * 1.3, (span * LAYER_ASPECT) / 2));
+  span = Math.max(span, (2 * hA) / LAYER_ASPECT); // keep the picture's 16:9 shape
+  const v0 = horizonAngle - horizonV * span;
+  return Object.freeze({ hA, span, v0, v1: v0 + span, horizonAngle, horizonV });
 }
 
 /** Meadow mesh extent (wall-local): from just in front of the glass to far behind the painting, 36 m+ wide. */
@@ -145,35 +140,35 @@ export function meadowHeight(x, z) {
 // (zenith/mid sampled from the top of L0_sky.webp so it continues seamlessly; the grade tints it per world).
 export const WORLD_DEFS = Object.freeze([
   {
-    id: 'valley', name: 'Sky Meadow', pack: 'meadow', env: 'woodland',
+    id: 'valley', name: 'Sky Meadow', pack: 'meadow',
     grade: 0xffffff, lift: 0x000000,
     sky: { zenith: 0x0f72bb, mid: 0x1a7fc4, fog: 0xf2edd8 },
     sunColor: 0xfff0cc, hemiSky: 0xb4d8ee, hemiGround: 0x8a9a52,
     particleColor: 0xfff2c4, particleMode: 'pollen', breezeFreq: 390,
   },
   {
-    id: 'sunset', name: 'Golden Meadow', pack: 'meadow', env: 'woodland',
+    id: 'sunset', name: 'Golden Meadow', pack: 'meadow',
     grade: 0xffd9b0, lift: 0x140600,
     sky: { zenith: 0x0f72bb, mid: 0x1a7fc4, fog: 0xf6d6b0 },
     sunColor: 0xffd496, hemiSky: 0xe0c0b0, hemiGround: 0x8a6a3a,
     particleColor: 0xffc070, particleMode: 'dust', breezeFreq: 340,
   },
   {
-    id: 'twilight', name: 'Lantern Dusk', pack: 'meadow', env: 'woodland',
+    id: 'twilight', name: 'Lantern Dusk', pack: 'meadow',
     grade: 0xb4b0e0, lift: 0x0a0414,
     sky: { zenith: 0x0f72bb, mid: 0x1a7fc4, fog: 0xc8b4c4 },
     sunColor: 0xffd0a8, hemiSky: 0x9a9ad0, hemiGround: 0x4a4a42,
     particleColor: 0xffe074, particleMode: 'fireflies', breezeFreq: 300,
   },
   {
-    id: 'alpine', name: 'Frost Morning', pack: 'meadow', env: 'woodland',
+    id: 'alpine', name: 'Frost Morning', pack: 'meadow',
     grade: 0xe0eeff, lift: 0x0c1014,
     sky: { zenith: 0x0f72bb, mid: 0x1a7fc4, fog: 0xeef4f6 },
     sunColor: 0xfff6e4, hemiSky: 0xb0d8f6, hemiGround: 0x7a8a7a,
     particleColor: 0xf4fbff, particleMode: 'snow', breezeFreq: 480,
   },
   {
-    id: 'citadel', name: 'Cloud Citadel', pack: 'meadow', env: 'woodland',
+    id: 'citadel', name: 'Cloud Citadel', pack: 'meadow',
     grade: 0xfff6ea, lift: 0x0c0a04,
     sky: { zenith: 0x0f72bb, mid: 0x1a7fc4, fog: 0xf6f0dc },
     sunColor: 0xfff2c6, hemiSky: 0xb0d4f4, hemiGround: 0x8b9068,

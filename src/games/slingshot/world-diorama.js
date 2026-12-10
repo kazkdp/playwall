@@ -1,21 +1,24 @@
-// Slingshot Smash world behind the wall: ONE 360-degree painted panorama (equirectangular, 2:1) on a sphere
-// that follows the eye, so it is infinitely far away: it turns with the head, never slides when you lean and
-// looks the same in both eyes. Optionally (ENVIRONMENTS[].ground, Mode B) a real 3D meadow lies in front and
-// fades into the panorama's own colour far away. Everything is drawn only inside the game's portal stencil.
-//   1 draw call  panorama sphere (the picture; a soft gradient until it loads; blast wash)
-//   1 draw call  meadow + knoll   (Mode B: tiled grass on the real room floor, wind bands, cloud shadows,
-//                                  arch contact shadow; Mode A draws only the knoll the arch stands on)
-//   1 draw call  motes           (pollen / dust / fireflies / snow / stardust)
-//   1 draw call  birds           (4 tiny gliders far away; startled birds join after a blast)
-// A small PMREM environment is rendered from the panorama (+ ground colour) once per world, for the blocks.
-// World swaps change uniforms only (no shader compiles); a panorama loads once.
+// Slingshot Smash meadow world: a hand-painted sky + hills cyclorama far behind, merged with a real
+// 3D wind-rippled meadow under the fortress (Beach Catch recipe, docs/DEPTH-WINDOW.md). Everything is
+// drawn only inside the game's own portal stencil (see diorama.js).
+//   1 draw call  sky dome      (gradient fallback beyond the painting's edges, blast wash)
+//   2 draw calls painted layers (L0 sky / L1 far mountains+hills, 16:9, fitted to the window; FAR art only:
+//                               painted near trees looked flat on Quest, so they were dropped)
+//                               like Beach Catch, at 19 / 14.5 / 12 m: parallax when leaning)
+//   1 draw call  meadow + knoll (ground_seamless.webp tiled in metres on the real room floor, wind bands, drifting cloud shadows,
+//                               arch contact shadow, the grassy knoll under the arch merged in; far away
+//                               the painting's own colour looked up along the view ray, so there is no seam)
+//   1 draw call  motes         (pollen / dust / fireflies / snow / stardust)
+//   1 draw call  birds         (4 tiny gliders far over the hills; startled birds join after a blast)
+// The painting stays still (animated paintings looked fake to Kas in Beach Catch); life is on the
+// 3D meadow. A small PMREM environment is rendered from the sky + painting + meadow once per world.
+// World swaps change uniforms only (no shader compiles); a new art pack loads its 2 images once.
 import {
   AdditiveBlending,
   BackSide,
   BufferGeometry,
   CanvasTexture,
   CircleGeometry,
-  LinearFilter,
   Color,
   DoubleSide,
   Euler,
@@ -50,33 +53,17 @@ import {
   frameWorld,
   meadowHeight,
   moundHeight,
-  environmentFor,
+  LAYERS,
+  paintingArc,
   worldTheme,
 } from './world-config.js';
 
-// Panoramas: assets/sky360/<name>.webp; meadow grass: assets/worlds/<pack>/<groundTexture>.webp.
-// Vite hashes the urls; an image downloads only when a world using it is shown.
-const SKY_URLS = import.meta.glob('./assets/sky360/*.webp', { eager: true, query: '?url', import: 'default' });
-const GROUND_URLS = import.meta.glob('./assets/worlds/*/ground_*.webp', { eager: true, query: '?url', import: 'default' });
-function skyUrl(name) { return SKY_URLS[`./assets/sky360/${name}.webp`] ?? null; }
-function groundUrl(pack, name) {
-  return GROUND_URLS[`./assets/worlds/${pack}/${name}.webp`] ?? GROUND_URLS[`./assets/worlds/meadow/${name}.webp`] ?? null;
-}
-
-/** Quest test overrides from the page URL: ?ground=1|0 &yaw=0.25 &bright=1.1 &blend=5,16 (all optional). */
-function readDevParams() {
-  const out = { ground: undefined, yaw: undefined, bright: undefined, blend: undefined };
-  try {
-    const q = new URLSearchParams(globalThis.location?.search ?? '');
-    if (q.has('ground')) out.ground = q.get('ground') !== '0';
-    const yaw = parseFloat(q.get('yaw'));
-    if (Number.isFinite(yaw)) out.yaw = yaw;
-    const bright = parseFloat(q.get('bright'));
-    if (Number.isFinite(bright)) out.bright = Math.max(0.2, Math.min(3, bright));
-    const bl = (q.get('blend') ?? '').split(',').map(parseFloat);
-    if (bl.length === 2 && bl.every(Number.isFinite)) out.blend = bl;
-  } catch { /* no URL (tests) */ }
-  return out;
+// Art packs: assets/worlds/<pack>/{L0_sky,L1_mountains_hills,ground_seamless}.webp (Vite hashes the urls;
+// the images download only when a world using that pack is shown).
+const ART_URLS = import.meta.glob('./assets/worlds/*/{L0_sky,L1_mountains_hills,ground_seamless}.webp', { eager: true, query: '?url', import: 'default' });
+const PACK_FILES = [...LAYERS.map(l => l.file), 'ground_seamless'];
+function packUrl(pack, file) {
+  return ART_URLS[`./assets/worlds/${pack}/${file}.webp`] ?? ART_URLS[`./assets/worlds/meadow/${file}.webp`];
 }
 
 export const WORLD_CATALOG = Object.freeze(WORLD_DEFS.map(def => Object.freeze({ ...def, theme: worldTheme(def) })));
@@ -90,14 +77,37 @@ const _tmpCol = new Color();
 
 // ---------------------------------------------------------------- geometry
 
+/** Open cylinder arc around E: radius R, half-angle hA (0 = straight ahead), view angles [v0, v1] linear in v. */
+export function createArcGeometry(E, R, hA, v0, v1, NX = 40, NY = 12) {
+  const pos = []; const uv = []; const idx = [];
+  for (let j = 0; j <= NY; j++) {
+    const v = j / NY; const th = v0 + (v1 - v0) * v;
+    for (let i = 0; i <= NX; i++) {
+      const u = i / NX; const ph = -hA + 2 * hA * u;
+      pos.push(E.x + R * Math.sin(ph), E.y + R * Math.tan(th), E.z - R * Math.cos(ph));
+      uv.push(u, v);
+    }
+  }
+  for (let j = 0; j < NY; j++) {
+    for (let i = 0; i < NX; i++) {
+      const a = j * (NX + 1) + i; const b = a + 1; const c = a + NX + 1; const d = c + 1;
+      idx.push(a, d, b, a, c, d);
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeBoundingSphere();
+  return g;
+}
+
 /**
  * Meadow grid on the room floor (rows packed densely near the fortress, sparser far away; CPU height from
  * meadowHeight()) with the grassy knoll under the arch merged into the same mesh when moundH > 0.
  * Vertex colour: 1 on the open meadow; on the knoll, shade under the arch and earthier steep slopes.
  */
-const MEADOW_NX = 44;
-const MEADOW_NZ = 44;
-export function createMeadowGeometry(groundY, moundH = 0, NX = MEADOW_NX, NZ = MEADOW_NZ) {
+export function createMeadowGeometry(groundY, moundH = 0, NX = 44, NZ = 44) {
   const pos = []; const col = []; const idx = [];
   for (let j = 0; j <= NZ; j++) {
     const t = j / NZ;
@@ -191,38 +201,46 @@ function createPollenSpriteTexture() {
 
 // ---------------------------------------------------------------- shaders
 
-const SKY_VERT = `
+const DOME_VERT = `
   varying vec3 vDir;
   void main() {
-    vDir = position;
+    vDir = normalize(position);
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `;
-// Equirectangular lookup by view direction (wall-local: -z = through the window = the picture's centre).
-// panoramaUV() in world-config.js is the same mapping. No mipmaps on the panorama, so the atan seam
-// (behind the player) can't draw a line; it is magnified on Quest anyway.
-const PANO_GLSL = `
-  vec3 pano(sampler2D map, vec3 d, float yaw) {
-    d = normalize(d);
-    float u = atan(d.x, -d.z) * 0.15915494 + 0.5 + yaw;
-    float v = asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5;
-    return texture2D(map, vec2(u, v)).rgb;
-  }
-`;
-const SKY_FRAG = `
-  uniform sampler2D map; uniform float uReady; uniform float uYaw; uniform float uIntensity;
+const DOME_FRAG = `
   uniform vec3 uZenith; uniform vec3 uMid; uniform vec3 uFog; uniform vec3 uGround;
   uniform vec3 uGrade; uniform vec3 uLift; uniform vec3 uFlash;
   varying vec3 vDir;
-  ${PANO_GLSL}
   void main() {
     float h = normalize(vDir).y;
-    vec3 grad = mix(uGround, uFog, smoothstep(-0.12, -0.01, h));
-    grad = mix(grad, uMid, smoothstep(0.0, 0.3, h));
-    grad = mix(grad, uZenith, smoothstep(0.3, 0.85, h));
-    vec3 col = uReady > 0.5 ? pano(map, vDir, uYaw) * uIntensity : grad;
-    col = col * uGrade + uLift + uFlash * 0.12;
+    vec3 col = mix(uGround, uFog, smoothstep(-0.12, -0.01, h));
+    col = mix(col, uMid, smoothstep(0.0, 0.3, h));
+    col = mix(col, uZenith, smoothstep(0.3, 0.85, h));
+    col = col * uGrade + uLift + uFlash * 0.25;
     gl_FragColor = vec4(col, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }
+`;
+
+const ARC_VERT = `
+  varying vec2 vUv;
+  void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+`;
+// One painted layer (alpha from the texture). Sides and top fade into the dome; a warm sunlit glow.
+const ARC_FRAG = `
+  uniform sampler2D map; uniform vec3 uGrade; uniform vec3 uLift; uniform vec3 uFlash; uniform float uReady;
+  uniform vec3 uWarm;
+  varying vec2 vUv;
+  void main() {
+    vec4 tex = texture2D(map, vUv);
+    vec3 c = tex.rgb;
+    vec2 w = vUv - vec2(0.86, 0.94);
+    c += uWarm * exp(-dot(w, w) * 9.0) * 0.16;
+    c = c * uGrade + uLift + uFlash * (0.08 + 0.2 * vUv.y);
+    float ef = smoothstep(0.0, 0.04, vUv.x) * smoothstep(1.0, 0.96, vUv.x) * smoothstep(1.0, 0.96, vUv.y);
+    gl_FragColor = vec4(c, tex.a * ef * uReady);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -236,14 +254,12 @@ const MEADOW_VERT = `
 // Grass tiled in metres (two scales to hide the repeat), two diagonal sunlit wind bands rolling over it,
 // soft contact shadow under the arch, and far away exactly the painting's colour in that direction.
 const MEADOW_FRAG = `
-  uniform sampler2D map; uniform sampler2D skyMap; uniform float uReady; uniform float uSkyReady;
-  uniform float uYaw; uniform float uIntensity;
-  uniform vec3 uE; uniform float uTile; uniform vec2 uBlend; uniform float uT;
+  uniform sampler2D map; uniform sampler2D skyMap; uniform sampler2D hillMap; uniform float uReady;
+  uniform vec3 uE; uniform vec3 uSky; uniform float uTile; uniform vec2 uBlend; uniform float uT;
   uniform vec3 uGrade; uniform vec3 uLift; uniform vec3 uFlash; uniform vec3 uBase; uniform vec3 uFog;
   uniform vec4 uShadowA; uniform vec4 uShadowB; uniform vec4 uShadowC;
   varying vec3 vL; varying vec3 vShade;
   float blob(vec2 p, vec4 s) { vec2 d = (p - s.xy) / s.zw; return exp(-dot(d, d)); }
-  ${PANO_GLSL}
   void main() {
     vec2 p = vL.xz;
     vec3 g1 = texture2D(map, p / uTile).rgb;
@@ -264,11 +280,15 @@ const MEADOW_FRAG = `
     float sh = blob(p, uShadowA) + blob(p, uShadowB) + 0.6 * blob(p, uShadowC);
     grass *= 1.0 - 0.5 * min(1.0, sh);
     grass *= vShade;
-    // far: the panorama's own colour in this view direction (same lookup as the sky sphere)
+    // far: the painting's own colour in this view direction (same mapping as the arc)
     vec3 d = vL - uE;
     float hd = length(d.xz);
-    vec3 paint = pano(skyMap, d, uYaw) * uIntensity;
-    vec3 far = mix(uFog, paint, uSkyReady);
+    float ph = atan(d.x, -d.z); float th = atan(d.y, hd);
+    float sv = clamp((th - uSky.y) / (uSky.z - uSky.y), 0.002, 0.998);
+    vec2 suv = vec2(clamp((ph + uSky.x) / (2.0 * uSky.x), 0.002, 0.998), sv);
+    vec3 paint = texture2D(skyMap, suv).rgb;
+    vec4 hill = texture2D(hillMap, suv); paint = mix(paint, hill.rgb, hill.a);
+    vec3 far = mix(uFog, paint, uReady);
     float k = smoothstep(uBlend.x, uBlend.y, hd);
     vec3 col = mix(grass, far, k);
     col = col * uGrade + uLift + uFlash * 0.1;
@@ -308,10 +328,8 @@ export function createWorldDiorama({
 
   const frame = framing ?? frameWorld({ PH, slingY: deckY + 0.14 });
   const groundY = frame.meadowY;
-  const E = new Vector3(frame.eye.x, frame.eye.y, frame.eye.z); // follows the eye every frame (setEye)
-
-  // Dev overrides for Quest tests (?ground=1 &yaw=0.1 &bright=1.1 &blend=5,16); the config stays the default.
-  const dev = readDevParams();
+  const arc = paintingArc(frame.horizonAngle, undefined, frame.win);
+  const E = new Vector3(frame.eye.x, frame.eye.y, frame.eye.z);
 
   // Shared uniforms (one object per value so a world swap is a few setHex() calls)
   const U = {
@@ -322,42 +340,60 @@ export function createWorldDiorama({
     grade: { value: new Color(1, 1, 1) },
     lift: { value: new Color(0, 0, 0) },
     flash: { value: new Color(0, 0, 0) },
+    warm: { value: new Color(0xfff0cc) },
     T: { value: 0 },
-    ready: { value: 0 },      // meadow grass texture loaded
-    skyReady: { value: 0 },   // panorama loaded
-    yaw: { value: 0 },
-    intensity: { value: 1 },
+    ready: { value: 0 },
     skyMap: { value: null },
+    hillMap: { value: null },
     groundMap: { value: null },
   };
 
-  // ---- 360 panorama sphere (centred on the eye every frame = infinitely far) ----
-  const skyGeo = regG(new SphereGeometry(30, 48, 24));
-  const skyUniforms = {
-    map: U.skyMap, uReady: U.skyReady, uYaw: U.yaw, uIntensity: U.intensity,
+  // ---- Sky dome (fallback past the painting's edges) ----
+  const domeGeo = regG(new SphereGeometry(30, 24, 12));
+  const domeUniforms = {
     uZenith: U.zenith, uMid: U.mid, uFog: U.fog, uGround: U.ground,
     uGrade: U.grade, uLift: U.lift, uFlash: U.flash,
   };
-  const skyMat = clipMat(regM(new ShaderMaterial({
-    uniforms: skyUniforms, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG,
+  const domeMat = clipMat(regM(new ShaderMaterial({
+    uniforms: domeUniforms, vertexShader: DOME_VERT, fragmentShader: DOME_FRAG,
     side: BackSide, depthWrite: false, depthTest: true,
   })));
-  const sky = new Mesh(skyGeo, skyMat);
-  sky.position.copy(E);
-  sky.renderOrder = orderSky;
-  sky.frustumCulled = false;
-  root.add(sky);
+  const dome = new Mesh(domeGeo, domeMat);
+  dome.position.copy(E);
+  dome.renderOrder = orderSky;
+  dome.frustumCulled = false;
+  root.add(dome);
 
-  // ---- 3D meadow (Mode B) + the knoll under the arch (always) ----
+  // ---- Painted layers: sky (19 m), far mountains + hills (14.5 m), back to front ----
+  const layerMaps = { sky: U.skyMap, hills: U.hillMap };
+  const arcGeos = [];
+  let arcUniforms = null;
+  LAYERS.forEach((layer, li) => {
+    const geo = regG(createArcGeometry(E, layer.R, arc.hA * layer.widen, arc.v0, arc.v1));
+    arcGeos.push(geo);
+    const uniforms = {
+      map: layerMaps[layer.id], uGrade: U.grade, uLift: U.lift, uFlash: U.flash, uReady: U.ready, uWarm: U.warm,
+    };
+    if (!arcUniforms) arcUniforms = uniforms;
+    const mat = clipMat(regM(new ShaderMaterial({
+      uniforms, vertexShader: ARC_VERT, fragmentShader: ARC_FRAG,
+      side: DoubleSide, transparent: true, depthWrite: false, depthTest: true,
+    })));
+    const mesh = new Mesh(geo, mat);
+    mesh.renderOrder = orderArc + li * 0.1;
+    mesh.frustumCulled = false;
+    root.add(mesh);
+  });
+
+  // ---- 3D meadow ----
   const meadowGeo = regG(createMeadowGeometry(groundY, frame.moundH));
-  const meadowIndexCount = (MEADOW_NX * MEADOW_NZ) * 6; // the knoll's triangles follow the meadow's
   const shadowA = new Vector4(0, 0, 0.3, 0.3);
   const shadowB = new Vector4(0, 0, 0.3, 0.3);
   const shadowC = new Vector4(0, FORTRESS_Z, 1.0, 0.55);
-  const blend = new Vector2(frame.blendNear, frame.blendFar);
   const meadowUniforms = {
-    map: U.groundMap, skyMap: U.skyMap, uReady: U.ready, uSkyReady: U.skyReady, uYaw: U.yaw, uIntensity: U.intensity,
-    uE: { value: E }, uTile: { value: MEADOW.tile }, uBlend: { value: blend }, uT: U.T,
+    map: U.groundMap, skyMap: U.skyMap, hillMap: U.hillMap, uReady: U.ready,
+    uE: { value: E }, uSky: { value: new Vector3(arc.hA, arc.v0, arc.v1) },
+    uTile: { value: MEADOW.tile }, uBlend: { value: new Vector2(frame.blendNear, frame.blendFar) }, uT: U.T,
     uGrade: U.grade, uLift: U.lift, uFlash: U.flash, uBase: U.ground, uFog: U.fog,
     uShadowA: { value: shadowA }, uShadowB: { value: shadowB }, uShadowC: { value: shadowC },
   };
@@ -368,16 +404,6 @@ export function createWorldDiorama({
   meadow.renderOrder = orderGround;
   meadow.frustumCulled = false;
   root.add(meadow);
-  let groundOn = true;
-  /** Mode A (false): only the knoll is drawn, the panorama's painted ground shows. Mode B (true): full meadow. */
-  function setGround(on) {
-    groundOn = !!on;
-    const total = meadowGeo.index.count;
-    if (groundOn) meadowGeo.setDrawRange(0, total);
-    else meadowGeo.setDrawRange(meadowIndexCount, Math.max(0, total - meadowIndexCount));
-    meadow.visible = groundOn || total > meadowIndexCount;
-    if (envGround) envGround.visible = groundOn;
-  }
 
   /** diorama.js tells us where the arch's feet stand once the model is fitted. */
   function setArchFootprint(feet) {
@@ -390,43 +416,42 @@ export function createWorldDiorama({
     right: { x: 0.85, z: FORTRESS_Z, rx: 0.42, rz: 0.42 },
   });
 
-  // ---- Images (each loads once, kept until the game closes) ----
+  // ---- Art packs (load once each) ----
   const loader = new TextureLoader();
-  const images = new Map(); // url -> { tex, loaded }
-  let wantSky = null;
-  let wantGround = null;
-  function loadImage(url, isSky) {
-    if (!url || typeof document === 'undefined') return null;
-    let entry = images.get(url);
-    if (entry) return entry;
-    entry = { tex: null, loaded: false };
-    images.set(url, entry);
-    const tex = regT(loader.load(url, () => { entry.loaded = true; showImages(); }));
-    tex.colorSpace = SRGBColorSpace;
-    if (isSky) {
-      // no mipmaps: the atan seam can't draw a line, and Quest magnifies the panorama anyway
-      tex.generateMipmaps = false;
-      tex.minFilter = LinearFilter;
-      tex.magFilter = LinearFilter;
-      tex.wrapS = RepeatWrapping;
-      tex.wrapT = ClampToEdgeWrapping;
-    } else {
-      tex.wrapS = RepeatWrapping;
-      tex.wrapT = RepeatWrapping;
-      tex.anisotropy = 4;
+  const packs = new Map();
+  let activePack = null;
+  function loadPack(pack) {
+    if (packs.has(pack)) return packs.get(pack);
+    const entry = { tex: {}, ready: 0 };
+    packs.set(pack, entry);
+    if (typeof document === 'undefined' || PACK_FILES.some(f => !packUrl(pack, f))) return entry;
+    const done = () => {
+      entry.ready++;
+      if (entry.ready === PACK_FILES.length && activePack === pack) showPack(pack);
+    };
+    for (const f of PACK_FILES) {
+      const t = regT(loader.load(packUrl(pack, f), done));
+      t.colorSpace = SRGBColorSpace;
+      if (f === 'ground_seamless') {
+        t.wrapS = RepeatWrapping;
+        t.wrapT = RepeatWrapping;
+        t.anisotropy = 4;
+      } else {
+        t.wrapS = ClampToEdgeWrapping;
+        t.wrapT = ClampToEdgeWrapping;
+      }
+      entry.tex[f] = t;
     }
-    entry.tex = tex;
     return entry;
   }
-  function showImages() {
-    const s = wantSky && images.get(wantSky);
-    const g = wantGround && images.get(wantGround);
-    const skyWas = U.skyReady.value;
-    U.skyMap.value = s?.loaded ? s.tex : null;
-    U.skyReady.value = s?.loaded ? 1 : 0;
-    U.groundMap.value = g?.loaded ? g.tex : null;
-    U.ready.value = g?.loaded ? 1 : 0;
-    if (U.skyReady.value !== skyWas) rebuildEnvironment();
+  function showPack(pack) {
+    const entry = packs.get(pack);
+    if (!entry || entry.ready < PACK_FILES.length) { U.ready.value = 0; return; }
+    U.skyMap.value = entry.tex[LAYERS[0].file];
+    U.hillMap.value = entry.tex[LAYERS[1].file];
+    U.groundMap.value = entry.tex.ground_seamless;
+    U.ready.value = 1;
+    rebuildEnvironment();
   }
 
   // ---- Motes ----
@@ -519,24 +544,30 @@ export function createWorldDiorama({
     const dist = E.z - z;
     gliders.push({
       cx: (i - 1.5) * 2.6, cz: z, r: 2.2 + (i % 2) * 1.4,
-      y: E.y + dist * Math.tan(0.05 + (i % 3) * 0.04), // just over the panorama's horizon (eye level)
+      y: E.y + dist * Math.tan(arc.horizonAngle + 0.13 + (i % 3) * 0.045),
       speed: (0.06 + i * 0.012) * (i % 2 ? -1 : 1), phase: i * 1.9, scale: 2.4 + (i % 2) * 0.5,
     });
   }
 
 
-  // ---- PMREM environment: the panorama (+ meadow colour in Mode B), rendered once per world ----
+  // ---- PMREM environment: dome + painting + meadow colour, rendered once per world ----
   const envScene = new Scene();
-  const envSky = new Mesh(skyGeo, regM(new ShaderMaterial({
-    uniforms: skyUniforms, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: BackSide, depthWrite: false,
+  const envDome = new Mesh(domeGeo, regM(new ShaderMaterial({
+    uniforms: domeUniforms, vertexShader: DOME_VERT, fragmentShader: DOME_FRAG, side: BackSide, depthWrite: false,
   })));
-  envSky.renderOrder = 0;
+  envDome.renderOrder = 0;
+  const envArcGeo = regG(createArcGeometry({ x: 0, y: 0, z: 0 }, 17, arc.hA, arc.v0, arc.v1, 24, 6));
+  const envArc = new Mesh(envArcGeo, regM(new ShaderMaterial({
+    uniforms: arcUniforms, vertexShader: ARC_VERT, fragmentShader: ARC_FRAG,
+    side: DoubleSide, transparent: true, depthWrite: false,
+  })));
+  envArc.renderOrder = 1;
   const envGroundMat = regM(new MeshBasicMaterial({ color: 0x8fa04c }));
-  const envGround = new Mesh(regG(new CircleGeometry(25, 16)), envGroundMat);
+  const envGround = new Mesh(regG(new CircleGeometry(40, 16)), envGroundMat);
   envGround.rotation.x = -Math.PI / 2;
   envGround.position.y = Math.min(-0.3, groundY - E.y);
   envGround.renderOrder = 2;
-  envScene.add(envSky, envGround);
+  envScene.add(envDome, envArc, envGround);
   let pmrem = null;
   let envTarget = null;
   const envListeners = [];
@@ -602,33 +633,19 @@ export function createWorldDiorama({
   // ---- World switching: uniforms only (+ the art pack once) ----
   let activeWorld = WORLD_CATALOG[0];
   const worldListeners = [];
-  let activeEnv = null;
   function applyWorldDef(def) {
     U.zenith.value.setHex(def.sky.zenith);
     U.mid.value.setHex(def.sky.mid);
     U.fog.value.setHex(def.sky.fog);
     U.grade.value.setHex(def.grade);
     U.lift.value.setHex(def.lift);
+    U.warm.value.setHex(def.sunColor);
     moteUniforms.uColor.value.setHex(def.particleColor ?? 0xfff4cf);
     for (let i = 0; i < worldListeners.length; i++) worldListeners[i](def);
-    applyEnvironment(environmentFor(def));
-  }
-  /** One environment from the config (plus the dev overrides): panorama, yaw, brightness, ground mode. */
-  function applyEnvironment(env) {
-    activeEnv = env;
-    U.yaw.value = dev.yaw ?? env.yaw ?? 0;
-    U.intensity.value = dev.bright ?? env.intensity ?? 1;
-    U.ground.value.setHex(env.groundColor ?? 0x8fae4a);
-    const bl = dev.blend ?? (env.blend ? [env.blend.near, env.blend.far] : null);
-    if (bl) blend.set(bl[0], Math.max(bl[0] + 0.5, bl[1]));
-    else blend.set(frame.blendNear, frame.blendFar);
-    setGround(dev.ground ?? !!env.ground);
-    wantSky = skyUrl(env.sky);
-    wantGround = groundUrl(activeWorld.pack ?? 'meadow', env.groundTexture ?? 'ground_seamless');
-    loadImage(wantSky, true);
-    loadImage(wantGround, false);
-    showImages();
-    rebuildEnvironment();
+    activePack = def.pack;
+    loadPack(def.pack);
+    showPack(def.pack);
+    if (U.ready.value === 0) rebuildEnvironment(); // dome-only env until the images arrive
   }
   applyWorldDef(activeWorld);
 
@@ -647,22 +664,6 @@ export function createWorldDiorama({
   }
 
   function applyMood() { /* the palette comes from the world's colour grade */ }
-
-  /** Wall-local eye position: the panorama sphere stays centred on it (no allocation). */
-  function setEye(p) {
-    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y) || !Number.isFinite(p.z)) return;
-    E.set(p.x, p.y, p.z);
-    sky.position.copy(E);
-  }
-  /** Dev / tuning: change the live environment without editing the config. */
-  function tuneEnvironment(opts = {}) {
-    if (opts.ground !== undefined) dev.ground = !!opts.ground;
-    if (opts.yaw !== undefined) dev.yaw = Number(opts.yaw) || 0;
-    if (opts.bright !== undefined) dev.bright = Math.max(0.2, Math.min(3, Number(opts.bright) || 1));
-    if (Array.isArray(opts.blend)) dev.blend = opts.blend.map(Number);
-    applyEnvironment(activeEnv);
-    return { id: activeEnv.id, ground: groundOn, yaw: U.yaw.value, bright: U.intensity.value, blend: [blend.x, blend.y] };
-  }
 
   // ---- Per-frame (no allocations) ----
   function update(dt, time) {
@@ -774,10 +775,10 @@ export function createWorldDiorama({
     pmrem = null;
     envListeners.length = 0;
     worldListeners.length = 0;
-    images.clear();
+    packs.clear();
   }
 
-  const triCount = Math.round(skyGeo.index.count / 3 + meadowGeo.index.count / 3);
+  const triCount = Math.round(domeGeo.index.count / 3 + arcGeos.reduce((n, g) => n + g.index.count / 3, 0) + meadowGeo.index.count / 3);
 
   return {
     root,
@@ -789,13 +790,10 @@ export function createWorldDiorama({
     get activeWorldDef() { return activeWorld; },
     get activeTheme() { return activeWorld.theme; },
     get envMap() { return envTarget?.texture ?? null; },
-    get artReady() { return U.skyReady.value === 1 && U.ready.value === 1; },
-    get environment() { return { id: activeEnv?.id, ground: groundOn, yaw: U.yaw.value, bright: U.intensity.value, blend: [blend.x, blend.y], skyReady: U.skyReady.value === 1 }; },
+    get artReady() { return U.ready.value === 1; },
     get gustStrength() { return gustStrength; },
     get birdsActive() { return birdsActive; },
     setWorld,
-    setEye,
-    tuneEnvironment,
     onWorldChange,
     onEnvironment,
     setArchFootprint,

@@ -29,8 +29,8 @@ import {
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  ARCH_HEIGHT, DECK, ENVIRONMENTS, FORTRESS_Z, GROUND_DROP, HORIZON, MEADOW, MOUND, MOUND_MAX, SLING_TO_DECK, WORLD_DEFS, fitArch, frameWorld,
-  environmentFor, meadowHeight, measureFlatTop, moundHeight, panoramaUV, repairFlatTop, worldTheme,
+  ARCH_HEIGHT, LAYERS, LAYER_ASPECT, DECK, FORTRESS_Z, GROUND_DROP, HORIZON, MEADOW, MOUND, MOUND_MAX, SLING_TO_DECK, WORLD_DEFS, fitArch, frameWorld,
+  meadowHeight, measureFlatTop, moundHeight, paintingArc, repairFlatTop, worldTheme,
 } from '../src/games/slingshot/world-config.js';
 
 test('auto-height rail clamps comfortably inside wall frame for kids and adults', () => {
@@ -293,8 +293,8 @@ test('meadow world presets: one colour grade per campaign world over a complete 
     const t = worldTheme(w);
     assert.match(t.fogColor, /^#[0-9a-f]{6}$/);
     assert.equal(t.gorgeAudio, 'echo');
-    // each pack folder holds the meadow grass + the 4 block maps, all WebP
-    for (const f of ['ground_seamless', 'tex_wood', 'tex_wood_normal', 'tex_stone', 'tex_stone_normal']) {
+    // each pack folder holds the 2 world images + the 4 block maps, all WebP
+    for (const f of ['L0_sky', 'L1_mountains_hills', 'ground_seamless', 'tex_wood', 'tex_wood_normal', 'tex_stone', 'tex_stone_normal']) {
       const fp = path.join(SLING, 'assets/worlds', w.pack, `${f}.webp`);
       assert.ok(fs.existsSync(fp), `missing ${fp}`);
       const head = fs.readFileSync(fp).subarray(0, 12).toString('latin1');
@@ -342,45 +342,32 @@ test('framing: meadow on the real floor, deck just under the sling, knoll fills 
   assert.equal(moundHeight(0, FORTRESS_Z, 0), 0);
 });
 
-function webpSize(b) {
-  const kind = b.subarray(12, 16).toString('latin1');
-  if (kind === 'VP8X') return { w: 1 + b.readUIntLE(24, 3), h: 1 + b.readUIntLE(27, 3) };
-  if (kind === 'VP8L') { const v = b.readUInt32LE(21); return { w: 1 + (v & 0x3fff), h: 1 + ((v >> 14) & 0x3fff) }; }
-  return { w: b.readUInt16LE(26) & 0x3fff, h: b.readUInt16LE(28) & 0x3fff };
-}
-
-test('360 environments: data-driven, one 2:1 panorama each, every world maps to one', () => {
-  assert.ok(ENVIRONMENTS.length >= 1);
-  const ids = new Set();
-  for (const e of ENVIRONMENTS) {
-    assert.ok(!ids.has(e.id)); ids.add(e.id);
-    for (const k of ['sky', 'yaw', 'intensity', 'ground', 'groundTexture', 'groundColor', 'blend']) assert.ok(k in e, `${e.id}.${k}`);
-    assert.ok(e.blend.near < e.blend.far);
-    const fp = path.join(SLING, 'assets/sky360', `${e.sky}.webp`);
-    const b = fs.readFileSync(fp);
-    assert.ok(b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP', `${e.sky} is WebP`);
-    const { w, h } = webpSize(b);
-    assert.ok(Math.abs(w / h - 2) < 0.01, `${e.sky} is 2:1 (${w}x${h})`);
-    assert.ok(fs.existsSync(path.join(SLING, 'assets/worlds/meadow', `${e.groundTexture}.webp`)));
+test('painted layers: fitted to the window like Beach Catch (16:9 kept), back to front, shared horizon row', () => {
+  const f = frameWorld({ PW: 1.1, PH: 0.66, slingY: -0.1, floorY: -1.36, eyeY: 0.24, eyeZ: 0.79 });
+  const arc = paintingArc(f.horizonAngle, undefined, f.win);
+  assert.ok(Math.abs(arc.span - (2 * arc.hA) / LAYER_ASPECT) < 1e-9, '16:9 kept: no squash or stretch');
+  assert.ok(arc.hA >= f.win.h * 1.3 - 1e-9, 'covers the window width with margin');
+  assert.ok(arc.v1 > f.win.top, 'picture top above the window top (no cropped sky)');
+  assert.ok(arc.span < 1.0 && arc.hA < 0.9, 'not a wide panorama: the mountains stay as big as in the picture');
+  const wide = paintingArc(-0.1, undefined, { h: 1.1, top: 0.3, bot: -0.5 });
+  assert.ok(wide.hA <= 1.25);
+  assert.ok(Math.abs(arc.v0 + arc.horizonV * arc.span - arc.horizonAngle) < 1e-12, 'horizon row sits at the horizon angle');
+  assert.deepEqual(LAYERS.map(l => l.id), ['sky', 'hills'], 'far art only: no painted near trees');
+  for (let i = 1; i < LAYERS.length; i++) assert.ok(LAYERS[i].R < LAYERS[i - 1].R, 'nearer layers are closer');
+  assert.equal(LAYERS[0].alpha, false);
+  // the meadow has fully become the painting before the nearest layer
+  for (const c of [{ PH: 0.66, slingY: -0.1, floorY: -1.36, eyeY: 0.24, eyeZ: 0.79 }, { PH: 1 }]) {
+    assert.ok(frameWorld(c).blendFar < LAYERS[LAYERS.length - 1].R);
   }
-  assert.equal(ENVIRONMENTS[0].id, 'woodland');
-  assert.equal(ENVIRONMENTS[0].ground, false, 'first test: Mode A, the panorama alone');
-  for (const w of WORLD_DEFS) assert.equal(environmentFor(w).id, w.env);
-  assert.equal(environmentFor({ env: 'nope' }), ENVIRONMENTS[0]);
-  // straight through the window = picture centre on the horizon row; right = right of centre; up = top
-  const c = panoramaUV(0, 0, -1);
-  assert.ok(Math.abs(c.u - 0.5) < 1e-12 && Math.abs(c.v - 0.5) < 1e-12);
-  assert.ok(Math.abs(panoramaUV(1, 0, 0).u - 0.75) < 1e-12);
-  assert.ok(Math.abs(panoramaUV(-1, 0, 0).u - 0.25) < 1e-12);
-  assert.ok(Math.abs(panoramaUV(0, 1, 0).v - 1) < 1e-12 && Math.abs(panoramaUV(0, -1, 0).v) < 1e-12);
-  assert.ok(Math.abs(panoramaUV(0, 0, -1, 0.1).u - 0.6) < 1e-12, 'yaw turns the picture');
-  // the old window-fitted layers are gone
-  for (const old of ['L0_sky', 'L1_mountains_hills', 'L2_flanking_trees', 'sky_backdrop', 'sky', 'mountains', 'hills']) {
+  // the hill and tree layers have real transparency (WebP with alpha), the sky is opaque
+  for (const l of LAYERS) {
+    const b = fs.readFileSync(path.join(SLING, 'assets/worlds/meadow', `${l.file}.webp`));
+    const hasAlpha = b.subarray(12, 16).toString('latin1') === 'VP8X' ? Boolean(b[20] & 0x10) : b.subarray(12, 16).toString('latin1') === 'VP8L';
+    assert.equal(hasAlpha, l.alpha, `${l.file} alpha`);
+  }
+  for (const old of ['sky_backdrop', 'sky', 'mountains', 'hills', 'L2_flanking_trees']) {
     assert.ok(!fs.existsSync(path.join(SLING, 'assets/worlds/meadow', `${old}.webp`)), `old ${old}.webp removed`);
   }
-});
-
-test('meadow geometry: flat around the fortress, wide, rolling far away', () => {
   assert.ok(MEADOW.zNear >= 0.4 && MEADOW.zFar <= -24);
   assert.ok(2 * MEADOW.halfWidthNear >= 36, 'meadow at least 36 m wide');
   for (let x = -3; x <= 3; x += 0.5) for (let z = -0.4; z >= -5; z -= 0.5) assert.ok(Math.abs(meadowHeight(x, z)) < 1e-12);
@@ -421,9 +408,7 @@ test('slingshot meadow world code: stencilled, disposed, no per-frame allocation
   // every visible material goes through clipMat (portal stencil); only the off-screen PMREM copies don't
   const mats = (src.match(/new ShaderMaterial\(/g) || []).length;
   const clipped = (src.match(/clipMat\(regM\(new ShaderMaterial\(/g) || []).length;
-  assert.equal(mats - clipped, 1, 'only the PMREM copy of the panorama is unclipped');
-  assert.match(src, /generateMipmaps = false/, 'panorama has no mipmaps (no seam line)');
-  assert.match(src, /setEye\(/);
+  assert.equal(mats - clipped, 2);
   assert.match(src, /envTarget\.dispose\(\)/);
   assert.match(src, /pmrem\.dispose\(\)/);
   const upd = src.slice(src.indexOf('function update(dt, time)'), src.indexOf('function dispose()'));
