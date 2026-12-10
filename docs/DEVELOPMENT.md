@@ -634,3 +634,6 @@ Kas: kids wandering at the wall started games by accident with Quest's far point
 ## 2026-12-10 Build games at the press
 - Kas: the drag depends on the game (Slingshot most, Splat none) and in tool games happens as the hand leaves the reactor. Cause: the frame that builds/first draws a game is long; during it Quest's reprojection only corrects rotation, so content follows head translation. Decision: build every game hidden at the press, warm it during the launch, hold the charging box at the pop until warm (cap 3 s from press). Kas asked for an animation while loading, so this hold is wanted (unlike the earlier still pause).
 
+## 2026-12-10 Hyperjump charge
+- Kas wanted the Slingshot wait at the pop to be a cool loading animation that doesn't slow light games. Decision: a progress-driven charge on the lifted box (edge fill + hex ring), hyperspace streaks inside the portal, sparks + rising ticks while holding, pop when full. Built only from existing neon materials plus one shader compiled at hub build, so the animation itself adds no loading. Pop sounds moved to the real pop moment.
+

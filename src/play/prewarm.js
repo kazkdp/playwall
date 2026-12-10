@@ -45,8 +45,12 @@ export function createPrewarm(renderer, scene, camera, roots, { loaded = () => t
   const one = o => ({ traverse: f => f(o), traverseVisible() {} });
   const materials = new Set(), textures = new Set(); // waiting for the GPU / to be sent
   let compiled = false, again = false, t = 0;
+  // progress counters: parts built in each pass, and GPU jobs (programs to
+  // finish + textures to send) once both passes are done
+  let firstTotal = parts.length, built = 0, secondTotal = 0, gpuTotal = 0;
   const now = () => performance.now();
   function build(o) {
+    built++;
     renderer.compile(one(o), camera, scene);
     for (const m of [].concat(o.material)) materials.add(m);
   }
@@ -63,6 +67,15 @@ export function createPrewarm(renderer, scene, camera, roots, { loaded = () => t
 
   return {
     done: false,
+    // 0..1, roughly how far along it is (for the launch's charge animation):
+    // first pass to .5, second pass to .7, the GPU work to 1. It can sit
+    // still for a while (a game loading its pieces); the wall smooths it.
+    get progress() {
+      if (this.done) return 1;
+      if (!again) return .5 * Math.min(1, built / Math.max(1, firstTotal));
+      if (!compiled) return .5 + .2 * Math.min(1, built / Math.max(1, secondTotal));
+      return .7 + .3 * (1 - (materials.size + textures.size) / Math.max(1, gpuTotal));
+    },
     // One frame of work; returns true once the game is ready to be shown.
     step(dt) {
       if (this.done) return true;
@@ -83,10 +96,14 @@ export function createPrewarm(renderer, scene, camera, roots, { loaded = () => t
         // it will use later; then collect its textures.
         if (!parts.length && !compiled) {
           if (!again && (loaded() || t > WARM_MAX)) {
-            again = true;
+            again = true; built = 0;
             parts.push(...gameParts());
             if (standIn) for (const m of spare() || []) if (m?.isMaterial) parts.push(standIn(m));
-          } else if (again) { compiled = true; collect(gameParts()); collect((spare() || []).filter(m => m?.isMaterial).map(material => ({ material }))); }
+            secondTotal = parts.length;
+          } else if (again) {
+            compiled = true; collect(gameParts()); collect((spare() || []).filter(m => m?.isMaterial).map(material => ({ material })));
+            gpuTotal = materials.size + textures.size;
+          }
         }
         if (compiled) {
           // 2. Wait for the GPU to finish them. Without the parallel-compile

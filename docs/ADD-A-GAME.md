@@ -14,8 +14,8 @@ The wall is plug and play. `src/games/index.js` finds every folder in
 - Optional, to open smoothly: the wall builds a game (calls `create`) hidden
   right after its portal is pressed, then sends its shaders and textures to the
   GPU a little at a time (`src/play/prewarm.js`) during the launch animation; the
-  game shows at the pop once warm (the lifted box keeps glowing if it needs a
-  moment, at most 3 s from the press). So `create` must not start sounds or
+  game shows at the pop once warm (the lifted box charges up, showing the
+  warm-up progress, if it needs a moment; at most 3 s from the press). So `create` must not start sounds or
   timers that should wait for the game to appear; start those in the first
   `update`. `tool` (the reactor tool taken) is read when the game asks for it.
   A game that loads pieces later (models, pictures) can return `get ready()`

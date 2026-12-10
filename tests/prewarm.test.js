@@ -74,7 +74,24 @@ test('waits for the GPU to finish, but never longer than WARM_MAX', () => {
 test('every game is built hidden right after the press, and shown once warm', () => {
   const src = readFileSync(new URL('../src/play/play-system.js', import.meta.url), 'utf8');
   assert.match(src, /if \(!this\.current && t > BUILD_AT && L\.game\.module\) this\.createHidden\(/, 'built at the press, tool or not');
-  assert.match(src, /this\.warmGame\(dt, t >= showAt\) === false && t >= showAt && this\.toolGo\) \{ t = this\.phaseT = showAt/, 'the box charges until warm');
+  assert.match(src, /const holding = t >= POP - \.05 && !this\.popDone && this\.toolGo && C\.shown < 1;/, 'the box charges until warm');
+  assert.match(src, /if \(holding\) \{ t = this\.phaseT = POP - \.05;/, 'it holds just before the pop');
   assert.doesNotMatch(src, /&& L\.game\.module\) this\.createGame\(/, 'launches build games hidden (createHidden)');
   assert.equal((src.match(/this\.createHidden\(/g) || []).length, 1, 'one place builds a launching game');
+});
+
+test('progress only climbs from 0 to 1 while a game warms (drives the launch charge)', () => {
+  const parts = Array.from({ length: 40 }, () => mesh(material({ map: { isTexture: true, version: 1, image: { complete: true, width: 4 } } })));
+  const game = node({}, parts), scene = node({}, [game]);
+  const w = createPrewarm(fakeRenderer({ readyAfter: 30 }), scene, {}, [game]);
+  let last = w.progress, steps = 0;
+  assert.equal(last, 0);
+  while (!w.done && steps < 500) {
+    w.step(.011); steps++;
+    const p = w.progress;
+    assert.ok(p >= 0 && p <= 1, `in range: ${p}`);
+    assert.ok(p >= last - 1e-9, `never goes back: ${last} -> ${p}`);
+    last = p;
+  }
+  assert.ok(w.done); assert.equal(w.progress, 1);
 });
