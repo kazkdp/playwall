@@ -5,8 +5,6 @@ import { toy, wrap, sky } from '../preview-kit.js';
 
 export default {
   id: 'balloons', title: 'Balloon Pop', color: 0xff5fb0, order: 10,
-  // what slips out of this world into the room (see src/play/leaks.js)
-  leak: ['hotair', 'paper'],
   icon(g, w, h) {
     g.fillStyle = '#ff5fb0'; g.beginPath(); g.ellipse(w * .5, h * .42, w * .2, h * .25, 0, 0, Math.PI * 2); g.fill();
     g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.ellipse(w * .43, h * .33, w * .05, h * .08, -.5, 0, Math.PI * 2); g.fill();

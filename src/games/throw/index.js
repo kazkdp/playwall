@@ -5,8 +5,6 @@ import { toy, wrap, sky } from '../preview-kit.js';
 
 export default {
   id: 'throw', title: 'Throw!', color: 0xff3d00, tool: 'ball', order: 60,
-  // what slips out of this world into the room (see src/play/leaks.js)
-  leak: ['paper'],
   icon(g, w, h) {
     // a paper crane with a splash of paint, and a ball
     g.fillStyle = '#ff3d00'; g.beginPath(); g.arc(w * .62, h * .42, w * .2, 0, Math.PI * 2); g.fill();

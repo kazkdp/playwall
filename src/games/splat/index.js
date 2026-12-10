@@ -6,8 +6,6 @@ import { drawBug } from './bug-art.js';
 
 export default {
   id: 'splat', title: 'Splat Attack', color: 0x76ff03, order: 20,
-  // what slips out of this world into the room (see src/play/leaks.js)
-  leak: ['butterflies', 'paper'],
   icon(g, w, h) { g.save(); g.translate(0, h * .04); drawBug(g, w, '#69f0ae', '#00a152'); g.restore(); },
   preview: {
     back(g, w, h) {

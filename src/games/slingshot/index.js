@@ -10,7 +10,6 @@ const UP = new Vector3(0, 1, 0);
 
 export default {
   id: 'slingshot', title: 'Slingshot Smash', color: 0xff9f2e, order: 130,
-  leak: ['paper', 'fireflies'],
   icon(g, w, h) {
     // Sunlit courtyard sky gradient
     const gr = g.createLinearGradient(0, 0, 0, h);

@@ -24,7 +24,7 @@ Last checked 2026-12-04. A map to the official SDK and the few places PlayWall d
 | Real furniture & room bounds | `world.features.sceneUnderstanding` + optional `meshDetection`/`planeDetection`: SDK `SceneUnderstandingSystem` makes `XRMesh` & `XRPlane` entities; PlaySystem.furniture() and Throw!'s `flyers.js` read bounded surfaces & ceiling height so creatures roam real room depth and skim over real tables/couches |
 | Real hands over game content | Potion Pour `hand-punch.js` (2026-12-07): clone of the SDK hand SkinnedMesh, transparent-black NoBlending, renderOrder 998; no depth sensing needed |
 | Depth occlusion | deferred (2026-12-06): `DepthSensingSystem` + `DepthOccludable` on Throw!'s instanced shaders + `MeshPhysicalMaterial.transmission` on the glass capsule froze Quest 3 on Throw! launch; removed until tested in isolation on headset |
-| Sounds from a creature's position | three `PositionalAudio` on the SDK's `AudioListener` (on `player.head`), fed by synth nodes (Fluffkin, leaks, Throw! 5-voice spatial pool) |
+| Sounds from a creature's position | three `PositionalAudio` on the SDK's `AudioListener` (on `player.head`), fed by synth nodes (Fluffkin, Throw! 5-voice spatial pool) |
 | Controller rumble | `gamepad.hapticActuators[0].pulse` of the SDK's primary input source (`hands[i].buzz`) |
 | Hand or controller, pointing ray | `source.hand` and `this.player.raySpaces.left/right` (passed to games as `hand` and `dir`) |
 | Hand shape (fist, open palm, palm direction) | custom `src/play/hand-shape.js` over the SDK hand adapter's joint poses (`visualAdapters.hand[side].jointTransforms`); IWSDK has no fist/palm gesture. Passed to games as `hands[i].shape` |
@@ -54,4 +54,4 @@ Physics: `world.features.physics: false` (2026-12-06). Throw! no longer bounces 
 
 ## Local agent setup (optional)
 On a local machine: `npx iwsdk adapter sync --tools codex`, `npx iwsdk dev up --ai-mode agent`, `npx iwsdk dev status`. Check the CLI help first. In the Claude cloud container `npm run dev` cannot download its managed Chromium, so run plain Vite (`npm run dev:runtime`) and drive the preinstalled Chromium with Playwright; see docs/NEXT.md.
-- **Leak sounds** (`src/play/leaks.js`, 0.13): three `PositionalAudio` on the AudioListener the SDK's AudioSystem puts on `player.head`, fed by synthesised WebAudio nodes (`setNodeSource`), because `AudioSource` only plays files and the project has no audio assets.
+- **Leak sounds** (`src/play/leaks.js`, 0.13; removed 2026-12-10, pattern kept for reference): three `PositionalAudio` on the AudioListener the SDK's AudioSystem puts on `player.head`, fed by synthesised WebAudio nodes (`setNodeSource`), because `AudioSource` only plays files and the project has no audio assets.

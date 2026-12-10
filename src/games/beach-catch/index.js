@@ -7,7 +7,6 @@ import { toy } from '../preview-kit.js';
 
 export default {
   id: 'beach', title: 'Beach Catch', color: 0x2fd6c8, order: 125,
-  leak: ['butterflies', 'paper'],
   icon(g, w, h) {
     // sky, sea and sand
     const sky = g.createLinearGradient(0, 0, 0, h * 0.55);
