@@ -20,10 +20,10 @@
 // tone mapping off, plus a soft additive glow strip whose alpha falls off to
 // the sides. No textures for lines.
 import {
-  Group, Mesh, InstancedMesh, Matrix4, Vector3, Points, Shape, Path, ShapeGeometry, PlaneGeometry, CircleGeometry, CylinderGeometry, TorusGeometry, SphereGeometry,
+  Group, Mesh, Points, ShaderMaterial, Shape, Path, ShapeGeometry, PlaneGeometry, CircleGeometry, CylinderGeometry, TorusGeometry, SphereGeometry,
   BufferGeometry, BufferAttribute, MeshBasicMaterial, MeshStandardMaterial, MeshPhysicalMaterial, PointsMaterial, Color,
   AdditiveBlending, NormalBlending, DoubleSide,
-  AlwaysStencilFunc, EqualStencilFunc, NotEqualStencilFunc, LessStencilFunc, ReplaceStencilOp, KeepStencilOp,
+  AlwaysStencilFunc, EqualStencilFunc, LessStencilFunc, ReplaceStencilOp, KeepStencilOp,
 } from '@iwsdk/core';
 import { canvasTex, roundHex, textures } from '../games/kit.js';
 
@@ -101,20 +101,6 @@ function strip(pts, offsets, alphas, color, closed = true) {
   geo.setAttribute('position', new BufferAttribute(pos, 3)); geo.setAttribute('color', new BufferAttribute(col, 4)); geo.setIndex(idx);
   return geo;
 }
-// Join several strips into one geometry (one draw call).
-function joinStrips(geos) {
-  let nv = 0, ni = 0; for (const g of geos) { nv += g.attributes.position.count; ni += g.index.count; }
-  const pos = new Float32Array(nv * 3), col = new Float32Array(nv * 4), idx = new Uint32Array(ni);
-  let v = 0, k = 0;
-  for (const g of geos) {
-    pos.set(g.attributes.position.array, v * 3); col.set(g.attributes.color.array, v * 4);
-    for (let i = 0; i < g.index.count; i++) idx[k++] = g.index.array[i] + v;
-    v += g.attributes.position.count; g.dispose();
-  }
-  const geo = new BufferGeometry();
-  geo.setAttribute('position', new BufferAttribute(pos, 3)); geo.setAttribute('color', new BufferAttribute(col, 4)); geo.setIndex(new BufferAttribute(idx, 1));
-  return geo;
-}
 const lineMat = additive => new MeshBasicMaterial({
   vertexColors: true, transparent: true, depthWrite: false, toneMapped: false, side: DoubleSide,
   blending: additive ? AdditiveBlending : NormalBlending,
@@ -179,7 +165,6 @@ export function glassPane(width, height, hexes = []) {
   let fade = 1;
   return {
     group, voidPlane,
-    update() {},
     setFade(k) {
       fade = Math.max(0, Math.min(1, k));
       for (const [m, a] of base) { m.material.opacity = a * fade; m.visible = fade > .01; }
@@ -264,15 +249,13 @@ export function reactor(r, { shade = 0 } = {}) {
       halo.material.color.copy(haloBase).lerp(tc, k);
       lens.material.color.setRGB(1, 1, 1).lerp(tc, .5 * k);
     },
-    // level: 0 asleep .. 1 awake (more when flaring). rise: where a band of
-    // energy is in the tunnel, 1 at the core .. 0 at the opening (null: none).
-    update(dt, t, level, rise = null) {
+    // level: 0 asleep .. 1 awake (more when flaring).
+    update(dt, t, level) {
       const L = Math.max(0, level);
       for (const ring of rings) {
         const wave = .5 + .5 * Math.sin(t * 2.2 - ring.k * .8);
-        const band = rise === null ? 0 : Math.exp(-Math.pow(ring.k / N - rise, 2) / .012);
-        ring.core.material.opacity = Math.min(1, (.25 + .55 * wave) * L * (1 - .35 * ring.k / N) + band);
-        ring.glow.material.opacity = (.12 + .4 * wave) * L * (1 - .3 * ring.k / N) + .9 * band;
+        ring.core.material.opacity = Math.min(1, (.25 + .55 * wave) * L * (1 - .35 * ring.k / N));
+        ring.glow.material.opacity = (.12 + .4 * wave) * L * (1 - .3 * ring.k / N);
       }
       lens.rotation.z -= dt * .35;
       const pulse = .85 + .15 * Math.sin(t * 1.6);
@@ -363,106 +346,6 @@ export function emptySlot(slot, { shade = 0 } = {}) {
   return { root, ring: n.core, halo: n.glow, slot };
 }
 
-// A conduit in the glass: one continuous neon tube from one hex's tube to
-// the next (edge to edge, no gaps or end dots), so the reactor, the conduits
-// and the portals read as one circuit. seg: {x0, y0, x1, y1}.
-export function conduit(seg, { shade = 0 } = {}) {
-  const pts = [{ x: seg.x0, y: seg.y0 }, { x: seg.x1, y: seg.y1 }];
-  const group = new Group(); group.position.z = .0008;
-  const core = new Mesh(strip(pts, [-.0011, .0011], [1, 1], NEON, false), lineMat(false));
-  const glow = new Mesh(strip(pts, [-.01, 0, .01], [0, 1, 0], NEON_GLOW, false), lineMat(true));
-  glow.renderOrder = 5; core.renderOrder = 6; group.add(glow, core);
-  let shadeMesh = null;
-  if (shade) { shadeMesh = new Mesh(strip(pts, [-.009, -.0027, .0027, .009], [0, shade, shade, 0], SHADE, false), lineMat(false)); shadeMesh.renderOrder = 4; group.add(shadeMesh); }
-  return { group, core, glow, shade: shadeMesh, len: Math.hypot(seg.x1 - seg.x0, seg.y1 - seg.y0) };
-}
-
-// The energy wave that runs from the reactor to a portal when it opens.
-// steps, in order: {line: {x0, y0, x1, y1}} along a conduit, {arc: {x, y, r},
-// from, to} round a portal's tube on the way to the next conduit, and last
-// {wrap: {x, y, r}, from} round the chosen portal's tube both ways at once.
-// Every point knows how far along the wave (s, metres) it is; update() lights
-// what the front has passed (fill) or what it has not yet drained (drain),
-// and moves a bright head along the path. Returns {group, length, wrapAt
-// (where the wrap round the portal starts), update}.
-export function chargePath(steps, { tint = null } = {}) {
-  const spine = [], pieces = [];        // spine: the head's path; pieces: [{pts, s}]
-  let s0 = 0, wrapAt = 0;
-  const push = (pts, closedS) => { pieces.push({ pts, s: closedS }); };
-  const near = (pts, p) => { let bi = 0, bd = Infinity; pts.forEach((q, i) => { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; bi = i; } }); return bi; };
-  const ring = h => hexPoints(h.r).map(q => ({ x: q.x + h.x, y: q.y + h.y }));
-  const walk = (pts, i0, steps, dir) => { const out = [pts[i0]]; for (let k = 1; k <= steps; k++) out.push(pts[(i0 + dir * k + pts.length * 4) % pts.length]); return out; };
-  const along = (pts, start) => { const ss = [start]; for (let i = 1; i < pts.length; i++) ss.push(ss[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y)); return ss; };
-  for (const st of steps) {
-    if (st.line) {
-      const pts = [{ x: st.line.x0, y: st.line.y0 }, { x: st.line.x1, y: st.line.y1 }], ss = along(pts, s0);
-      push(pts, ss); pts.forEach((p, i) => spine.push({ ...p, s: ss[i] })); s0 = ss[1];
-    } else if (st.arc) {
-      const R = ring(st.arc), n = R.length, i0 = near(R, st.from), i1 = near(R, st.to);
-      const ccw = (i1 - i0 + n) % n, dir = ccw <= n / 2 ? 1 : -1, cnt = dir > 0 ? ccw : n - ccw;
-      const pts = [st.from, ...walk(R, i0, cnt, dir), st.to], ss = along(pts, s0);
-      push(pts, ss); pts.forEach((p, i) => spine.push({ ...p, s: ss[i] })); s0 = ss[ss.length - 1];
-    } else if (st.wrap) {
-      const R = ring(st.wrap), n = R.length, i0 = near(R, st.from), half = Math.ceil(n / 2);
-      wrapAt = s0;
-      for (const dir of [1, -1]) { const pts = [st.from, ...walk(R, i0, half, dir)]; push(pts, along(pts, s0)); }
-      const per = along([...R, R[0]], 0); s0 += per[per.length - 1] / 2;
-    }
-  }
-  const length = s0;
-  if (!wrapAt) wrapAt = length;
-  const build = (offsets, alphas, color) => {
-    const geos = pieces.map(pc => strip(pc.pts, offsets, alphas, color, false));
-    const sv = []; pieces.forEach(pc => { for (let l = 0; l < offsets.length; l++) for (const x of pc.s) sv.push(x); });
-    const base = []; pieces.forEach(pc => { for (let l = 0; l < offsets.length; l++) for (let i = 0; i < pc.pts.length; i++) base.push(alphas[l]); });
-    const geo = joinStrips(geos);
-    return { geo, sv: new Float32Array(sv), base: new Float32Array(base) };
-  };
-  const C = build([-.0016, .0016], [1, 1], 0xffffff), G = build([-.016, 0, .016], [0, 1, 0], NEON_GLOW);
-  // tint: the game's colour. The energy leaves the reactor cyan and takes on
-  // the colour of the world it is going to as it nears the portal.
-  if (tint !== null) {
-    const tc = new Color(tint), a = new Color(), from = wrapAt * .35, span = Math.max(1e-3, wrapAt * .65);
-    for (const [B, base, mix] of [[C, new Color(0xffffff), .45], [G, new Color(NEON_GLOW), 1]]) {
-      const col = B.geo.attributes.color;
-      for (let i = 0; i < B.sv.length; i++) {
-        let f = Math.min(1, Math.max(0, (B.sv[i] - from) / span)); f = f * f * (3 - 2 * f);
-        a.copy(base).lerp(tc, f * mix); col.setXYZ(i, a.r, a.g, a.b);
-      }
-    }
-  }
-  const core = new Mesh(C.geo, lineMat(false)), glow = new Mesh(G.geo, lineMat(true));
-  core.renderOrder = 8; glow.renderOrder = 7;
-  const head = new Mesh(new PlaneGeometry(.05, .05), new MeshBasicMaterial({ map: textures().glow, color: 0xdff8ff, transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false }));
-  head.renderOrder = 9;
-  const group = new Group(); group.position.z = .0012; group.add(glow, core, head);
-  const set = (B, mesh, alphaAt) => { const col = mesh.geometry.attributes.color; for (let i = 0; i < B.sv.length; i++) col.setW(i, B.base[i] * alphaAt(B.sv[i])); col.needsUpdate = true; };
-  const headAt = sAt => {
-    if (!spine.length || sAt < 0 || sAt > spine[spine.length - 1].s) return null;
-    let i = 1; while (i < spine.length - 1 && spine[i].s < sAt) i++;
-    const a = spine[i - 1], b = spine[i], f = b.s > a.s ? (sAt - a.s) / (b.s - a.s) : 0;
-    return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
-  };
-  return {
-    group, length, wrapAt,
-    // mode 'fill': lit behind the front; 'drain': lit ahead of the front
-    // (the energy pulls back towards s = 0); 'pulse': only a short glow
-    // round the front. k scales everything; headK the head's brightness.
-    update(front, mode, k = 1, headK = 1) {
-      const soft = .012;
-      const alphaAt = mode === 'fill' ? x => Math.min(1, Math.max(0, (front - x) / soft)) * (.75 + .6 * Math.exp(-Math.abs(front - x) / .02))
-        : mode === 'drain' ? x => Math.min(1, Math.max(0, (front - x) / soft))
-        : x => Math.exp(-Math.abs(front - x) / .015) * .6;
-      group.visible = k > .01;
-      if (!group.visible) return;
-      set(C, core, x => k * alphaAt(x)); set(G, glow, x => k * alphaAt(x));
-      const h = headAt(front);
-      head.visible = !!h && headK > .01;
-      if (h) { head.position.set(h.x, h.y, .001); head.material.opacity = k * headK; }
-    },
-  };
-}
-
 // ---------- the launch (0.14) ----------
 // The chosen portal lifts out of the glass towards you. The play system
 // moves the portal itself (its tube, window and world); this is what stays
@@ -492,25 +375,50 @@ export function liftFrame(r) {
   const glow = new Mesh(ribbons(gOffs, [0, 1, 0]), lineMat(true)), core = new Mesh(ribbons(cOffs, [1, 1]), lineMat(false));
   glow.renderOrder = 5; core.renderOrder = 6; glow.frustumCulled = core.frustumCulled = false;
   group.add(glow, core);
-  const place = (mesh, offs, z, rf) => {
+  // The charge (Hyperjump charge, Kas 2026-12-10): while the game gets ready
+  // the game's colour climbs the six edges from the glass towards you, a
+  // bright ring riding its front; full = the game is ready and it pops.
+  // Same neon materials as everything else, so nothing new to load.
+  const cGlow = new Mesh(ribbons([-.011, 0, .011], [0, 1, 0]), lineMat(true)), cCore = new Mesh(ribbons([-.0016, .0016], [1, 1]), lineMat(false));
+  cGlow.renderOrder = 7; cCore.renderOrder = 8; cGlow.frustumCulled = cCore.frustumCulled = false;
+  const front = neonHex(1, { core: .0035, glow: .02, cut: false, color: 0xffffff, glowColor: 0xffffff });
+  group.add(cGlow, cCore, front.group);
+  const place = (mesh, offs, z, rf, z0 = 0, r0 = r) => {
     const P = mesh.geometry.attributes.position; let v = 0;
     for (const [dx, dy] of dirs) for (let c = 0; c < 2; c++) {
       const ux = c ? -dy : dx, uy = c ? dx : dy;
       for (const o of offs) for (let end = 0; end < 2; end++) {
-        const rr = (end ? rf : r) * .975;
-        P.setXYZ(v++, dx * rr + ux * o, dy * rr + uy * o, end ? z : 0);
+        const rr = (end ? rf : r0) * .975;
+        P.setXYZ(v++, dx * rr + ux * o, dy * rr + uy * o, end ? z : z0);
       }
     }
     P.needsUpdate = true;
   };
   const white = new Color(0xffffff), tmp = new Color();
+  let lastZ = 0, lastRf = r;
   return {
     group,
+    // fill 0..1 of the charge up the edges; color: the game's; a: brightness;
+    // pulse 0..1: a throb while it is still charging at the top.
+    charge(fill, color, a, pulse = 0) {
+      const on = a > .01 && fill > .005 && lastZ > .003;
+      cGlow.visible = cCore.visible = front.group.visible = on;
+      if (!on) return;
+      const zf = lastZ * fill, rff = r + (lastRf - r) * fill;
+      place(cGlow, [-.011, 0, .011], zf, rff); place(cCore, [-.0016, .0016], zf, rff);
+      tmp.copy(white).lerp(color, .35);
+      cCore.material.color.copy(tmp); cGlow.material.color.copy(color);
+      cCore.material.opacity = Math.min(1, a); cGlow.material.opacity = Math.min(1, (.9 + .6 * pulse) * a);
+      front.group.position.z = zf + .001; front.group.scale.setScalar(rff * .985);
+      front.core.material.color.copy(white); front.glow.material.color.copy(color);
+      front.core.material.opacity = Math.min(1, a); front.glow.material.opacity = Math.min(1.5, (1 + pulse) * a);
+    },
     // z: how far the front tube has come out; rf: its radius now; color:
     // the game's colour; a: brightness (0 hides it).
     set(z, rf, color, a) {
       group.visible = a > .01;
       if (!group.visible) return;
+      lastZ = z; lastRf = rf;
       glow.visible = core.visible = z > .003;
       if (glow.visible) { place(glow, gOffs, z, rf); place(core, cOffs, z, rf); }
       tmp.copy(white).lerp(color, .5);
@@ -554,3 +462,45 @@ export function pullRing() {
   group.add(socket, cord, ring);
   return { group, socket, cord, ring, ringMat, glow };
 }
+
+// Hyperspace streaks inside a portal while its game charges (Hyperjump
+// charge, Kas 2026-12-10): thin light streaks rush out of the portal's world
+// towards you, faster as it charges. Long in depth and thin sideways, so
+// perspective alone draws them as streaks spreading from the middle. All the
+// motion is in the vertex shader (one draw, no per-frame CPU work). One is
+// made with the hub and moved into the chosen portal (set its stencil ref).
+export function warpStreaks(n = 72) {
+  const seed = new Float32Array(n * 4 * 4), corner = new Float32Array(n * 4 * 2), idx = [];
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, rr = .15 + .85 * Math.sqrt(Math.random()), ph = Math.random(), sp = .7 + .6 * Math.random();
+    for (let c = 0; c < 4; c++) { seed.set([a, rr, ph, sp], (i * 4 + c) * 4); corner.set([c & 1 ? 1 : -1, c >> 1], (i * 4 + c) * 2); }
+    const b = i * 4; idx.push(b, b + 1, b + 3, b, b + 3, b + 2);
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new BufferAttribute(new Float32Array(n * 4 * 3), 3));
+  geo.setAttribute('aSeed', new BufferAttribute(seed, 4)); geo.setAttribute('aCorner', new BufferAttribute(corner, 2)); geo.setIndex(idx);
+  const uniforms = { uTime: { value: 0 }, uR: { value: .1 }, uDepth: { value: .13 }, uSpeed: { value: 1 }, uAlpha: { value: 0 }, uColor: { value: new Color(NEON_GLOW) } };
+  const mat = new ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false, depthTest: false, blending: AdditiveBlending, toneMapped: false,
+    vertexShader: `
+      attribute vec4 aSeed; attribute vec2 aCorner;
+      uniform float uTime, uR, uDepth, uSpeed;
+      varying float vA; varying float vEnd;
+      void main() {
+        float u = fract(aSeed.z + uTime * aSeed.w * uSpeed * .6);
+        float len = uDepth * (.12 + .35 * min(uSpeed, 3.) / 3.);
+        float z = -uDepth * 1.1 + u * uDepth * 1.25 - aCorner.y * len;
+        vec2 d = vec2(cos(aSeed.x), sin(aSeed.x)), t = vec2(-d.y, d.x);
+        vec2 p = d * uR * aSeed.y + t * aCorner.x * .0012;
+        vA = smoothstep(0., .25, u) * (1. - smoothstep(.8, 1., u)); vEnd = aCorner.y;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, z, 1.);
+      }`,
+    fragmentShader: `
+      uniform float uAlpha; uniform vec3 uColor;
+      varying float vA; varying float vEnd;
+      void main() { gl_FragColor = vec4(mix(vec3(1.), uColor, .35 + .5 * vEnd), uAlpha * vA * (1. - .8 * vEnd)); }`,
+  });
+  const mesh = new Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = 3; mesh.visible = false;
+  return { mesh, uniforms };
+}
+
