@@ -45,7 +45,7 @@ import {
   EqualStencilFunc, KeepStencilOp,
   SceneUnderstandingSystem, XRMesh, Box3,
 } from '@iwsdk/core';
-import { glassPane, reactor, portal, emptySlot, neonHex, liftFrame, wallOutline, pullRing, stencil, NEON, NEON_GLOW, PORTAL_REF, REACTOR_REF, WINDOW_REF } from './glass-wall.js';
+import { glassPane, reactor, portal, emptySlot, neonHex, liftFrame, warpStreaks, wallOutline, pullRing, stencil, NEON, NEON_GLOW, PORTAL_REF, REACTOR_REF, WINDOW_REF } from './glass-wall.js';
 import { toolModel, wearGlove, isGloveTool } from './tools.js';
 import { createUnfold } from './portal-unfold.js';
 import { createOrbStream } from './orb-stream.js';
@@ -188,6 +188,12 @@ export class PlaySystem extends createSystem({
         px: slot.x, py: slot.y, lz: 0, rs: 1, tint: 0, color, tintC: color };
     });
     this.empties = L.empties.map(slot => { const o = emptySlot(slot, { shade }); this.art.add(o.root); return { ...o, cell: slot, k: 1, wobble: 0, wobbleT: 0, px: slot.x, py: slot.y }; });
+    // The launch's hyperspace streaks: made and compiled here, with the hub,
+    // so the launch never has a new shader to build.
+    if (!this.warp) {
+      this.warp = warpStreaks();
+      try { const W = this.world; W.renderer?.compile({ traverse: f => f(this.warp.mesh), traverseVisible() {} }, W.camera, W.scene); } catch { /* compiled on first use */ }
+    }
     this.idleT = 0;
     for (const r of this.ripples) { this.root.remove(r.group); disposeTree(r.group); }
     this.ripples.length = 0;
@@ -282,6 +288,10 @@ export class PlaySystem extends createSystem({
     for (const o of this.others) { o.go = .06 + .14 * Math.random(); o.dur = .3 + .28 * o.d / this.dmax; o.u = 0; }
     p.mask.renderOrder = -85; // drawn over the unfold window while it is lifted
     this.lift = liftFrame(p.cell.r); this.lift.group.position.set(p.cell.x, p.cell.y, 0); this.root.add(this.lift.group);
+    // Hyperjump charge: the streaks run inside this portal's hole.
+    const wp = this.warp;
+    if (wp) { stencil(wp.mesh, PORTAL_REF(p.i)); p.root.add(wp.mesh); wp.mesh.visible = true; wp.uniforms.uR.value = p.cell.r * .9; wp.uniforms.uDepth.value = p.depth; wp.uniforms.uColor.value.set(p.color); wp.uniforms.uAlpha.value = 0; }
+    this.charge = { shown: 0, tick: 0, spark: 0, age: 0 };
     // A tick and a soft double thump for the press and the heartbeat, a rush
     // as the worlds pull in (each lands with a note, see arrive), a swell as
     // the box comes out, a pop and a chord, then a shimmer as it unfolds.
@@ -290,9 +300,7 @@ export class PlaySystem extends createSystem({
     sfx.noise({ type: 'bandpass', at: .08, f: 2400, f2: 500, a: .2, d: .45, peak: .03, q: 2 });
     sfx.tone({ type: 'sine', at: LIFT_AT, f: 196, f2: 392, a: .3, d: LIFT_T + .05, peak: .05 });
     sfx.noise({ type: 'bandpass', at: LIFT_AT, f: 500, f2: 2600, a: .35, d: LIFT_T, peak: .03, q: 3 });
-    sfx.tone({ type: 'sine', at: POP, f: 330, f2: 82, d: .3, peak: .1 });
-    [523.25, 659.25, 783.99].forEach((f, k) => sfx.tone({ type: 'triangle', at: POP + k * .05, f, d: .35, peak: .07 }));
-    if (!room) sfx.noise({ type: 'highpass', at: POP + .05, f: 3000, f2: 7000, a: .1, d: UNFOLD_T + .2, peak: .018 });
+    // (the pop's own sounds play when it pops, see animateLaunch)
   }
   // Everything that is pulled into (and later springs back out of) portal p.
   setPull(p) {
@@ -312,6 +320,7 @@ export class PlaySystem extends createSystem({
   // Remove the launch's own pieces: the unfold loop and the box edges.
   clearLaunch() {
     this.unfoldFx.hide();
+    if (this.warp) { this.warp.mesh.visible = false; this.warp.mesh.parent?.remove(this.warp.mesh); }
     if (this.lift) { this.root.remove(this.lift.group); disposeTree(this.lift.group); this.lift = null; }
   }
   // The loop and window at k (0 hex .. 1 the wall's border); a: line brightness.
@@ -511,8 +520,22 @@ export class PlaySystem extends createSystem({
     // pulses) until it is ready, at most WARM_MAX s.
     if (!this.current && t > BUILD_AT && L.game.module) this.createHidden(L.game, width, height);
     const showAt = W.room ? POP + .05 : POP - .05;
-    if (this.warmGame(dt, t >= showAt) === false && t >= showAt && this.toolGo) { t = this.phaseT = showAt; this.charging = (this.charging ?? 0) + dt; }
+    this.warmGame(dt, t >= showAt);
+    // Hyperjump charge: the charge (C.shown, 0..1) follows the game's real
+    // warm-up, smoothed so it only ever climbs, and keeps creeping while a
+    // game loads pieces we can't measure. The box pops only when it is full:
+    // a light game is full before the pop (no wait); a heavy one holds just
+    // before the pop, charging, until it is ready (at most WARM_MAX s).
+    const C = this.charge ?? (this.charge = { shown: 0, tick: 0, spark: 0 });
+    C.age = (C.age ?? 0) + dt;
+    const warmDone = !this.current ? false : !this.warm || this.warm.game !== this.current || this.warm.done;
+    const raw = warmDone ? 1 : this.current ? this.warm?.progress ?? 0 : 0;
+    const creep = .85 * (1 - Math.exp(-C.age / 1.6));
+    C.shown = Math.min(warmDone ? 1 : Math.max(raw * .95, creep, C.shown), C.shown + dt * (warmDone ? 3.5 : 1.1));
+    const holding = t >= POP - .05 && !this.popDone && this.toolGo && C.shown < 1;
+    if (holding) { t = this.phaseT = POP - .05; this.charging = (this.charging ?? 0) + dt; }
     else this.charging = 0;
+    this.chargeFx(dt, L, holding);
     // 1. The press: the portal takes its game's colour and the reactor beats.
     R.k = L.game.tool ? 1 - smooth((t - POP - .05) / .4) : 1 - smooth((t - .35) / .4); // a tool game keeps the core open
     if (waiting) { this.toolWell(dt); return; }
@@ -537,11 +560,17 @@ export class PlaySystem extends createSystem({
     L.k = W.room ? 1 : 1 - smooth((t - POP - .05) / .3);
     L.tint = Math.max(.55 * L.hover, smooth(t / .25)); L.tintC = L.color;
     L.zoom = smooth((t - LIFT_AT) / (LIFT_T + .1));
-    L.flare = .6 * bump(t, .05, .15) + 1.2 * bump(t, POP, .2) + (this.charging ? .35 + .35 * Math.sin(this.charging * 9) : 0);
+    L.flare = .6 * bump(t, .05, .15) + 1.2 * bump(t, POP, .2) + (this.charging ? .3 + .3 * Math.sin(this.charging * 9) : 0);
     const frameA = smooth((t - LIFT_AT) / .2) * (1 - smooth((t - POP) / (W.room ? .4 : .25)));
     this.lift?.set(Math.max(0, L.lz), L.cell.r * L.rs, L.color, frameA);
+    this.lift?.charge(this.charge?.shown ?? 0, L.color, frameA, this.charging ? .5 + .5 * Math.sin(this.charging * 9) : 0);
     if (!this.popDone && t >= POP) {
       this.popDone = true; L.glint = 1;
+      // the pop: a deep thoom, a falling zap and a bright chord
+      sfx.tone({ type: 'sine', f: 95, f2: 34, d: .55, peak: .14 });
+      sfx.tone({ type: 'sine', f: 330, f2: 82, d: .3, peak: .1 });
+      [523.25, 659.25, 783.99].forEach((f, k) => sfx.tone({ type: 'triangle', at: k * .05, f, d: .35, peak: .07 }));
+      if (!W.room) sfx.noise({ type: 'highpass', at: .05, f: 3000, f2: 7000, a: .1, d: UNFOLD_T + .2, peak: .018 });
       this.fx.burst(new Vector3(cx, cy, LIFT + .01), { n: 26, colors: [L.game.color, 0xffffff, L.game.color], tex: 'dot', speed: .45, grav: .05, life: .8, size: .01 });
       // It breaks out: the cracks flash and heal, a shockwave rings across
       // the glass, and the stampede pours out into the room.
@@ -564,6 +593,29 @@ export class PlaySystem extends createSystem({
       const u = clamp01((t - POP) / UNFOLD_T);
       if (this.popDone) this.setUnfold(1 - Math.pow(1 - u, 3), 1.2 + .6 * bump(u, 1, .25));
       if (this.popDone && u >= 1 && t > POP + UNFOLD_T + .05 && this.current && this.warm?.shown) this.toPlaying();
+    }
+  }
+  // Hyperjump charge, per frame: the hyperspace streaks in the portal speed
+  // up with the charge and fade out at the pop; while it holds, sparks
+  // crackle round the box and a ticking tone climbs with the charge.
+  chargeFx(dt, L, holding) {
+    const C = this.charge, wp = this.warp, t = this.phaseT;
+    if (wp?.mesh.visible) {
+      const u = wp.uniforms;
+      u.uSpeed.value = .5 + 3 * C.shown + (holding ? .8 : 0);
+      u.uTime.value += dt;
+      u.uAlpha.value = .9 * smooth(t / .3) * (1 - smooth((t - POP) / .25)) * (this.toolGo || !L.game.tool ? 1 : .35);
+    }
+    if (!holding) return;
+    C.tick -= dt; C.spark -= dt;
+    if (C.tick <= 0) {
+      C.tick = .16;
+      sfx.tone({ type: 'triangle', f: 330 * Math.pow(2, 1.5 * C.shown), d: .07, peak: .025 });
+    }
+    if (C.spark <= 0) {
+      C.spark = .09;
+      const a = Math.random() * Math.PI * 2, r = L.cell.r * L.rs * .95;
+      this.fx.burst(new Vector3(L.cell.x + Math.cos(a) * r, L.cell.y + Math.sin(a) * r, Math.max(0, L.lz) + .005), { n: 3, colors: [L.game.color, 0xffffff], tex: 'dot', speed: .12, grav: 0, life: .35, size: .006 });
     }
   }
   // The tool well: the chosen game's tool floats up in the reactor's core,

@@ -20,7 +20,7 @@
 // tone mapping off, plus a soft additive glow strip whose alpha falls off to
 // the sides. No textures for lines.
 import {
-  Group, Mesh, Points, Shape, Path, ShapeGeometry, PlaneGeometry, CircleGeometry, CylinderGeometry, TorusGeometry, SphereGeometry,
+  Group, Mesh, Points, ShaderMaterial, Shape, Path, ShapeGeometry, PlaneGeometry, CircleGeometry, CylinderGeometry, TorusGeometry, SphereGeometry,
   BufferGeometry, BufferAttribute, MeshBasicMaterial, MeshStandardMaterial, MeshPhysicalMaterial, PointsMaterial, Color,
   AdditiveBlending, NormalBlending, DoubleSide,
   AlwaysStencilFunc, EqualStencilFunc, LessStencilFunc, ReplaceStencilOp, KeepStencilOp,
@@ -375,25 +375,50 @@ export function liftFrame(r) {
   const glow = new Mesh(ribbons(gOffs, [0, 1, 0]), lineMat(true)), core = new Mesh(ribbons(cOffs, [1, 1]), lineMat(false));
   glow.renderOrder = 5; core.renderOrder = 6; glow.frustumCulled = core.frustumCulled = false;
   group.add(glow, core);
-  const place = (mesh, offs, z, rf) => {
+  // The charge (Hyperjump charge, Kas 2026-12-10): while the game gets ready
+  // the game's colour climbs the six edges from the glass towards you, a
+  // bright ring riding its front; full = the game is ready and it pops.
+  // Same neon materials as everything else, so nothing new to load.
+  const cGlow = new Mesh(ribbons([-.011, 0, .011], [0, 1, 0]), lineMat(true)), cCore = new Mesh(ribbons([-.0016, .0016], [1, 1]), lineMat(false));
+  cGlow.renderOrder = 7; cCore.renderOrder = 8; cGlow.frustumCulled = cCore.frustumCulled = false;
+  const front = neonHex(1, { core: .0035, glow: .02, cut: false, color: 0xffffff, glowColor: 0xffffff });
+  group.add(cGlow, cCore, front.group);
+  const place = (mesh, offs, z, rf, z0 = 0, r0 = r) => {
     const P = mesh.geometry.attributes.position; let v = 0;
     for (const [dx, dy] of dirs) for (let c = 0; c < 2; c++) {
       const ux = c ? -dy : dx, uy = c ? dx : dy;
       for (const o of offs) for (let end = 0; end < 2; end++) {
-        const rr = (end ? rf : r) * .975;
-        P.setXYZ(v++, dx * rr + ux * o, dy * rr + uy * o, end ? z : 0);
+        const rr = (end ? rf : r0) * .975;
+        P.setXYZ(v++, dx * rr + ux * o, dy * rr + uy * o, end ? z : z0);
       }
     }
     P.needsUpdate = true;
   };
   const white = new Color(0xffffff), tmp = new Color();
+  let lastZ = 0, lastRf = r;
   return {
     group,
+    // fill 0..1 of the charge up the edges; color: the game's; a: brightness;
+    // pulse 0..1: a throb while it is still charging at the top.
+    charge(fill, color, a, pulse = 0) {
+      const on = a > .01 && fill > .005 && lastZ > .003;
+      cGlow.visible = cCore.visible = front.group.visible = on;
+      if (!on) return;
+      const zf = lastZ * fill, rff = r + (lastRf - r) * fill;
+      place(cGlow, [-.011, 0, .011], zf, rff); place(cCore, [-.0016, .0016], zf, rff);
+      tmp.copy(white).lerp(color, .35);
+      cCore.material.color.copy(tmp); cGlow.material.color.copy(color);
+      cCore.material.opacity = Math.min(1, a); cGlow.material.opacity = Math.min(1, (.9 + .6 * pulse) * a);
+      front.group.position.z = zf + .001; front.group.scale.setScalar(rff * .985);
+      front.core.material.color.copy(white); front.glow.material.color.copy(color);
+      front.core.material.opacity = Math.min(1, a); front.glow.material.opacity = Math.min(1.5, (1 + pulse) * a);
+    },
     // z: how far the front tube has come out; rf: its radius now; color:
     // the game's colour; a: brightness (0 hides it).
     set(z, rf, color, a) {
       group.visible = a > .01;
       if (!group.visible) return;
+      lastZ = z; lastRf = rf;
       glow.visible = core.visible = z > .003;
       if (glow.visible) { place(glow, gOffs, z, rf); place(core, cOffs, z, rf); }
       tmp.copy(white).lerp(color, .5);
@@ -437,3 +462,45 @@ export function pullRing() {
   group.add(socket, cord, ring);
   return { group, socket, cord, ring, ringMat, glow };
 }
+
+// Hyperspace streaks inside a portal while its game charges (Hyperjump
+// charge, Kas 2026-12-10): thin light streaks rush out of the portal's world
+// towards you, faster as it charges. Long in depth and thin sideways, so
+// perspective alone draws them as streaks spreading from the middle. All the
+// motion is in the vertex shader (one draw, no per-frame CPU work). One is
+// made with the hub and moved into the chosen portal (set its stencil ref).
+export function warpStreaks(n = 72) {
+  const seed = new Float32Array(n * 4 * 4), corner = new Float32Array(n * 4 * 2), idx = [];
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, rr = .15 + .85 * Math.sqrt(Math.random()), ph = Math.random(), sp = .7 + .6 * Math.random();
+    for (let c = 0; c < 4; c++) { seed.set([a, rr, ph, sp], (i * 4 + c) * 4); corner.set([c & 1 ? 1 : -1, c >> 1], (i * 4 + c) * 2); }
+    const b = i * 4; idx.push(b, b + 1, b + 3, b, b + 3, b + 2);
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new BufferAttribute(new Float32Array(n * 4 * 3), 3));
+  geo.setAttribute('aSeed', new BufferAttribute(seed, 4)); geo.setAttribute('aCorner', new BufferAttribute(corner, 2)); geo.setIndex(idx);
+  const uniforms = { uTime: { value: 0 }, uR: { value: .1 }, uDepth: { value: .13 }, uSpeed: { value: 1 }, uAlpha: { value: 0 }, uColor: { value: new Color(NEON_GLOW) } };
+  const mat = new ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false, depthTest: false, blending: AdditiveBlending, toneMapped: false,
+    vertexShader: `
+      attribute vec4 aSeed; attribute vec2 aCorner;
+      uniform float uTime, uR, uDepth, uSpeed;
+      varying float vA; varying float vEnd;
+      void main() {
+        float u = fract(aSeed.z + uTime * aSeed.w * uSpeed * .6);
+        float len = uDepth * (.12 + .35 * min(uSpeed, 3.) / 3.);
+        float z = -uDepth * 1.1 + u * uDepth * 1.25 - aCorner.y * len;
+        vec2 d = vec2(cos(aSeed.x), sin(aSeed.x)), t = vec2(-d.y, d.x);
+        vec2 p = d * uR * aSeed.y + t * aCorner.x * .0012;
+        vA = smoothstep(0., .25, u) * (1. - smoothstep(.8, 1., u)); vEnd = aCorner.y;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, z, 1.);
+      }`,
+    fragmentShader: `
+      uniform float uAlpha; uniform vec3 uColor;
+      varying float vA; varying float vEnd;
+      void main() { gl_FragColor = vec4(mix(vec3(1.), uColor, .35 + .5 * vEnd), uAlpha * vA * (1. - .8 * vEnd)); }`,
+  });
+  const mesh = new Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = 3; mesh.visible = false;
+  return { mesh, uniforms };
+}
+
