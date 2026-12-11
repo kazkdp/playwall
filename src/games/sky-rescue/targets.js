@@ -139,6 +139,7 @@ const GASBAG_FRAG = /* glsl */`
   uniform vec3 uTint;
   uniform float uNight;
   uniform float uFlash;
+  uniform vec2 uUvRep;
   varying vec2 vUv;
   varying vec3 vN;
   varying vec3 vV;
@@ -147,7 +148,7 @@ const GASBAG_FRAG = /* glsl */`
     vec3 V = normalize(vV);
     vec3 L = normalize(vec3(0.3, 0.85, 0.5));
     float ndl = max(dot(N, L), 0.0);
-    vec3 base = texture2D(uMap, vUv * vec2(2.0, 1.0)).rgb * uTint;
+    vec3 base = texture2D(uMap, vUv * uUvRep).rgb * uTint;
     float rim = pow(1.0 - max(dot(N, V), 0.0), 2.4);
     vec3 col = base * (0.48 + 0.62 * ndl) + base * rim * (0.35 + uNight * 0.65);
     col = mix(col, vec3(1.0, 0.96, 0.82), uFlash * 0.78);
@@ -213,11 +214,13 @@ function buildAirshipVisual(regG, regM, stencilIn, canvasTex, isBoss = false) {
       uTint: { value: new Color(isBoss ? 0xd9b8ff : 0xffffff) },
       uNight: { value: 0 },
       uFlash: { value: 0 },
+      uUvRep: { value: new Vector2(2, 1) },
     },
     vertexShader: GASBAG_VERT,
     fragmentShader: GASBAG_FRAG,
   })));
-  g.add(new Mesh(hullGeo, gasbagMat));
+  const hullMesh = new Mesh(hullGeo, gasbagMat);
+  g.add(hullMesh);
 
   // 2. Chunky timber gondola + struts + smokestack + tail fins merged into 1 mesh
   const boat = new BoxGeometry(0.82, 0.28, 0.42);
@@ -240,7 +243,8 @@ function buildAirshipVisual(regG, regM, stencilIn, canvasTex, isBoss = false) {
     vertexShader: GONDOLA_VERT,
     fragmentShader: GONDOLA_FRAG,
   })));
-  g.add(new Mesh(mergedGondola, woodMat));
+  const gondolaMesh = new Mesh(mergedGondola, woodMat);
+  g.add(gondolaMesh);
 
   // 3. Glowing Amber/Coral Jelly Payload Tank (CRITICAL WEAK SPOT!)
   const tankMat = stencilIn(regM(new ShaderMaterial({
@@ -293,11 +297,11 @@ function buildAirshipVisual(regG, regM, stencilIn, canvasTex, isBoss = false) {
   }
 
   g.scale.setScalar(scale);
-  return { group: g, gasbagMat, tankMat, woodMat, propMat, propGroup, turbines, scale };
+  return { group: g, gasbagMat, tankMat, woodMat, propMat, propGroup, turbines, scale, hullMesh, gondolaMesh, noseMesh, tankMesh };
 }
 
 export function createTargetSystem({
-  worldParent, roomParent = null, stencilIn, flumpkinSys, worldSys, vfx, audio,
+  worldParent, roomParent = null, stencilIn, flumpkinSys, worldSys, vfx, audio, models = null,
 }) {
   const root = new Group();
   worldParent.add(root);
@@ -378,7 +382,7 @@ export function createTargetSystem({
       tex.wrapS = RepeatWrapping;
       tex.wrapT = RepeatWrapping;
       regT(tex);
-      for (const s of airshipPool) s.vis.gasbagMat.uniforms.uMap.value = tex;
+      for (const s of airshipPool) if (s.vis.tankBaseY === undefined) s.vis.gasbagMat.uniforms.uMap.value = tex;
     });
   } catch { /* fallback stays active */ }
 
@@ -461,15 +465,20 @@ export function createTargetSystem({
     return m;
   })();
   copterGroup.add(new Mesh(copterBodyGeo, copterBodyMat));
+  // Wind-up biplane's chunky 2-blade nose propeller (spins about +X, the flight direction)
   const rotorGeo = (() => {
-    const b1 = new BoxGeometry(1.15, 0.03, 0.12);
-    const b2 = new BoxGeometry(0.12, 0.03, 1.15);
-    const m = regG(mergeSafe([b1, b2]));
-    b1.dispose(); b2.dispose();
+    const b1 = new BoxGeometry(0.03, 0.46, 0.07);
+    const hub = new CylinderGeometry(0.04, 0.04, 0.05, 8);
+    hub.rotateZ(Math.PI * 0.5);
+    const m = regG(mergeSafe([b1, hub]));
+    b1.dispose(); hub.dispose();
     return m;
   })();
-  const copterRotor = new Mesh(rotorGeo, copterBodyMat);
-  copterRotor.position.y = 0.48;
+  const PLANE_PROP_X = 0.54;
+  const PLANE_PROP_Y = 0.05;
+  const planePropMat = stencilIn(regM(new MeshStandardMaterial({ color: 0xd9aa4c, roughness: 0.3, metalness: 0.6 })));
+  const copterRotor = new Mesh(rotorGeo, planePropMat);
+  copterRotor.position.set(PLANE_PROP_X, PLANE_PROP_Y, 0);
   copterGroup.add(copterRotor);
 
   // Unclipped living-room toy copy of the Jelly-Copter (hidden until it crosses z = 0!)
@@ -479,10 +488,54 @@ export function createTargetSystem({
   const roomCopterMat = regM(new MeshStandardMaterial({
     color: 0xf0b84a, emissive: 0x5c3400, emissiveIntensity: 0.35, roughness: 0.24, metalness: 0.82,
   }));
-  roomCopterGroup.add(new Mesh(copterBodyGeo, roomCopterMat));
-  const roomCopterRotor = new Mesh(rotorGeo, roomCopterMat);
-  roomCopterRotor.position.y = 0.48;
+  const copterBodyMesh = copterGroup.children[0];
+  const roomCopterBody = new Mesh(copterBodyGeo, roomCopterMat);
+  roomCopterGroup.add(roomCopterBody);
+  const roomPropMat = regM(new MeshStandardMaterial({ color: 0xe8b85a, roughness: 0.3, metalness: 0.5 }));
+  const roomCopterRotor = new Mesh(rotorGeo, roomPropMat);
+  roomCopterRotor.position.set(PLANE_PROP_X, PLANE_PROP_Y, 0);
   roomCopterGroup.add(roomCopterRotor);
+
+  // ---- Meshy GLB swap-in: jelly blimp hulls + wind-up biplane (procedural stand-ins until loaded) ----
+  models?.ready.then((m) => {
+    if (targetsDisposed) return;
+    if (m.blimp) {
+      // GLB nose is +Z, 1.6 m long; airships fly nose-first along +X at ~2.1 m long
+      const geo = regG(m.blimp.geometry.clone());
+      geo.rotateY(Math.PI * 0.5);
+      geo.scale(1.31, 1.31, 1.31);
+      for (const s of airshipPool) {
+        const v = s.vis;
+        v.hullMesh.geometry = geo;
+        if (m.blimp.map) v.gasbagMat.uniforms.uMap.value = m.blimp.map;
+        v.gasbagMat.uniforms.uUvRep.value.set(1, 1);
+        v.gondolaMesh.visible = false; // the model has its own wooden belly cradle
+        v.noseMesh.visible = false;
+        // live jelly cargo sits in the open cradle under the hull
+        v.tankMesh.geometry = regG(new BoxGeometry(0.42, 0.24, 0.32));
+        v.tankMesh.position.set(0.08, -0.44, 0);
+        v.propGroup.position.set(-1.08, -0.02, 0);
+        v.propGroup.scale.setScalar(0.62);
+        v.tankBaseY = -0.44;
+      }
+    }
+    if (m.biplane) {
+      // GLB nose is +Z (0.95 m wingspan); the plane flies nose-first along +X
+      const geo = regG(m.biplane.geometry.clone());
+      geo.rotateY(Math.PI * 0.5);
+      geo.scale(1.15, 1.15, 1.15);
+      copterBodyMesh.geometry = geo;
+      roomCopterBody.geometry = geo;
+      for (const mat of [copterBodyMat, roomCopterMat]) {
+        mat.map = m.biplane.map;
+        mat.color.set(0xffffff);
+        mat.metalness = 0;
+        mat.roughness = 0.55;
+        mat.emissive.set(mat === roomCopterMat ? 0x222222 : 0x000000);
+        mat.needsUpdate = true;
+      }
+    }
+  });
 
   let roomEscapeCd = 16.0; // rare & joyful surprise, never spammy!
   const copter = {
@@ -732,6 +785,9 @@ export function createTargetSystem({
     slot.vis.group.visible = true;
     slot.vis.group.scale.setScalar(slot.vis.scale);
     slot.vis.group.rotation.set(0, d > 0 ? 0 : Math.PI, 0);
+    if (slot.vis.tankBaseY !== undefined) slot.vis.propGroup.position.set(-1.08, -0.02, 0);
+    else slot.vis.propGroup.position.set(-1.10, 0, 0);
+    slot.vis.tankMesh.scale.setScalar(1);
     for (const tb of slot.vis.turbines) {
       tb.alive = true;
       tb.mesh.visible = true;
@@ -765,6 +821,7 @@ export function createTargetSystem({
     copter.spinT = 0;
     copter.phase = Math.random() * Math.PI * 2;
     copterGroup.visible = true;
+    copterGroup.scale.setScalar(1);
     copterGroup.rotation.set(0, d > 0 ? 0 : Math.PI, 0);
     return true;
   }
@@ -801,7 +858,7 @@ export function createTargetSystem({
     j.active = true;
     j.state = 'falling';
     j.x = ship.x;
-    j.y = ship.y - 0.75 * ship.vis.scale;
+    j.y = ship.y + (ship.vis.tankBaseY ?? -0.75) * ship.vis.scale;
     j.z = ship.z;
     j.vy = -0.6;
     j.rotY = 0;
@@ -1083,6 +1140,56 @@ export function createTargetSystem({
     return true;
   }
 
+  // ---- Ally firebox screen-clear: staggered chain-pop of every active sky target ----
+  const clearQueue = Array.from({ length: MAX_BOUQUETS * 1 + MAX_AIRSHIPS + 1 + MAX_JELLIES + 4 }, () => ({ at: 0, kind: '', ref: null }));
+  let clearCount = 0;
+  let clearIdx = 0;
+  let clearT = 0;
+  function queueClear(kind, ref) {
+    if (clearCount >= clearQueue.length) return;
+    const q = clearQueue[clearCount++];
+    q.kind = kind; q.ref = ref;
+  }
+  /** Firework barrage: knocks out ALL active targets over ~0.6-0.9 s. Returns how many were queued. */
+  function screenClear() {
+    clearCount = 0; clearIdx = 0; clearT = 0;
+    for (const b of bouquets) if (b.active && b.state === 'rising') queueClear('bouquet', b);
+    for (const sh of airshipPool) if (sh.active && sh.state === 'cruising') queueClear('ship', sh);
+    if (copter.active && (copter.state === 'scouting' || copter.state === 'crossing')) queueClear('copter', copter);
+    if (stormPuff.active) queueClear('storm', stormPuff);
+    for (const j of jellies) if (j.active) queueClear('jelly', j);
+    const step = clearCount > 1 ? Math.min(0.12, 0.85 / (clearCount - 1)) : 0;
+    for (let i = 0; i < clearCount; i++) clearQueue[i].at = 0.05 + i * step;
+    return clearCount;
+  }
+  function tickScreenClear(dt, callbacks) {
+    if (clearIdx >= clearCount) return;
+    clearT += dt;
+    while (clearIdx < clearCount && clearQueue[clearIdx].at <= clearT) {
+      const q = clearQueue[clearIdx];
+      const r = q.ref;
+      let x = r.x, y = r.y, z = r.z;
+      if (q.kind === 'bouquet') {
+        y = r.y + r.canopyCenterY - r.sagOffset;
+        hitBouquet(r, x, y, z, 99);
+      } else if (q.kind === 'ship') {
+        hitAirship(r, 99, callbacks.onShipDefeat ?? null, null);
+      } else if (q.kind === 'copter') {
+        if (copter.state === 'scouting') hitCopter(callbacks.onBonus ?? null);
+      } else if (q.kind === 'storm') {
+        hitStormPuff(callbacks.onRescue ?? null);
+      } else if (q.kind === 'jelly') {
+        hitJelly(r, callbacks.onRescue ?? null);
+      }
+      vfx.burstConfetti(x, y, z, 18, FLUFF_COLOURS[clearIdx % FLUFF_COLOURS.length]);
+      vfx.spawnShockwave(x, y, z, 1.2);
+      audio.playBalloonPop(clearIdx, { x, y, z });
+      if (clearIdx % 2 === 0) audio.playFireworkBurst({ x, y, z });
+      q.ref = null;
+      clearIdx++;
+    }
+  }
+
   const aimTargets = [];
   function getAimTargets() {
     aimTargets.length = 0;
@@ -1135,6 +1242,8 @@ export function createTargetSystem({
     stormFaceMat.uniforms.uTime.value = time;
 
     let bInstIdx = 0;
+
+    tickScreenClear(dt, callbacks);
 
     // 1. Update Balloon Bouquets (Storm-Puff gusts slightly speed up rising balloons!)
     const gustBoost = stormPuff.active ? 1.22 : 1.0;
@@ -1289,7 +1398,13 @@ export function createTargetSystem({
         const hoverY = s.y + Math.sin(time * (damaged ? 4.2 : 1.9) + s.phase) * (damaged ? 0.22 : 0.14);
         s.vis.group.position.set(s.x, hoverY, s.z);
         s.vis.group.rotation.z = damaged ? (0.18 + Math.sin(time * 6.0) * 0.08) : Math.sin(time * 1.4 + s.phase) * 0.04;
-        s.vis.propGroup.rotation.x += dt * (damaged ? 9 : 17);
+        s.vis.propGroup.rotation.x += dt * (damaged ? (Math.sin(time * 11) > 0 ? 3 : 14) : 17);
+        // zero-text bomb telegraph: the jelly cargo swells and wobbles before it drops
+        const tk = s.vis.tankMesh;
+        const sw = Math.abs(s.x) < 3.4 ? clamp(1 - s.dropTimer / 0.9, 0, 1) : 0;
+        const wob = Math.sin(time * 22) * 0.08 * sw;
+        tk.scale.set(1 + sw * 0.32 + wob, 1 + sw * 0.40 - wob, 1 + sw * 0.32 + wob);
+        if (s.vis.tankBaseY !== undefined) tk.position.y = s.vis.tankBaseY - sw * 0.05;
 
         s.smokeTimer -= dt;
         if (s.smokeTimer <= 0) {
@@ -1328,6 +1443,11 @@ export function createTargetSystem({
         s.vis.group.position.set(s.x, s.y, s.z);
         s.vis.group.rotation.z += dt * 11;
         s.vis.group.rotation.x += dt * 7;
+        // the tail propeller breaks off and spins away
+        s.vis.propGroup.position.x -= dt * 1.6;
+        s.vis.propGroup.position.y -= dt * 1.1;
+        s.vis.propGroup.rotation.x += dt * 30;
+        s.vis.tankMesh.scale.setScalar(1);
         const shrink = Math.max(0.05, 1 - s.deflateT * 0.52);
         s.vis.group.scale.setScalar(s.vis.scale * shrink);
         if (Math.random() < 0.42) vfx.burstConfetti(s.x, s.y, s.z, 2);
@@ -1342,14 +1462,15 @@ export function createTargetSystem({
     // 3. Update Clockwork Jelly-Copter (scouting -> crossing -> safe roomHover -> swat volleyBack!)
     if (roomEscapeCd > 0) roomEscapeCd = Math.max(0, roomEscapeCd - dt);
     if (copter.active) {
-      copterRotor.rotation.y += dt * 26;
-      roomCopterRotor.rotation.y += dt * 30;
+      copterRotor.rotation.x += dt * 34;
+      roomCopterRotor.rotation.x += dt * 38;
       if (copter.state === 'scouting') {
         copter.x += copter.vx * dt;
         const bobY = copter.y + Math.sin(time * 4.5 + copter.phase) * 0.32;
         copterGroup.position.set(copter.x, bobY, copter.z);
         copterGroup.scale.setScalar(1.0);
-        copterGroup.rotation.z = -copter.dir * 0.16;
+        copterGroup.rotation.z = -0.12 + Math.sin(time * 3.1 + copter.phase) * 0.14; // nose pitch with the bob
+        copterGroup.rotation.x = Math.sin(time * 2.3 + copter.phase) * 0.32; // wing-bob roll
 
         // Occasionally pops through the PlayWall glass into your living room as a cute 25 cm toy!
         if (roomParent && roomEscapeCd <= 0 && Math.abs(copter.x) < 1.25) {
@@ -1375,8 +1496,7 @@ export function createTargetSystem({
         const tScale = clamp(0.32 + (-copter.z / 8.3) * 0.68, 0.32, 1.0);
         copterGroup.position.set(copter.x, copter.y, copter.z);
         copterGroup.scale.setScalar(tScale);
-        copterGroup.rotation.y = Math.PI * 0.5;
-        copterGroup.rotation.z = Math.sin(time * 9) * 0.12;
+        copterGroup.rotation.set(Math.sin(time * 9) * 0.12, -Math.PI * 0.5, 0);
 
         if (copter.z >= -0.02) {
           // Crossed the glass! Swap from stenciled world mesh -> unclipped room-space toy mesh!
@@ -1410,7 +1530,7 @@ export function createTargetSystem({
         copter.y += (desiredY - copter.y) * Math.min(1, dt * 6.0);
         copter.z += (desiredZ - copter.z) * Math.min(1, dt * 6.0);
         roomCopterGroup.position.set(copter.x, copter.y, copter.z);
-        roomCopterGroup.rotation.set(0, Math.sin(time * 1.8) * 0.45 + Math.PI * 0.5, Math.sin(time * 5) * 0.10);
+        roomCopterGroup.rotation.set(Math.sin(time * 5) * 0.18, Math.sin(time * 1.8) * 0.45 - Math.PI * 0.5, 0);
 
         // Zero-punishment timeout: if ignored for 8.5 s, zips harmlessly back out!
         if (copter.hoverT > 8.5) {
@@ -1620,6 +1740,7 @@ export function createTargetSystem({
     stencilIn(jellyMat);
     stencilIn(crateMat);
     stencilIn(copterBodyMat);
+    stencilIn(planePropMat);
     stencilIn(stormCloudMat);
     stencilIn(stormFaceMat);
     stencilIn(pinataMat);
@@ -1641,6 +1762,7 @@ export function createTargetSystem({
   }
 
   return {
+    screenClear,
     root,
     bouquets,
     airshipPool,
