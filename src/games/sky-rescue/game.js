@@ -149,6 +149,7 @@ export default {
         hitEscort: () => { const e = targets.escorts.find(x => x.active && x.state === 'orbit'); return e ? targets.hitEscort(e) : false; },
         escorts: () => targets.escorts.filter(x => x.active).map(x => x.state),
         hitHijack: () => { const h = targets.hijacks.find(x => x.active && x.state === 'drift'); return h ? targets.hitHijack(h) : false; },
+        fireworks: (n = 6) => feel.skyFireworks(0, framing.meadowY + 0.4, -9.0, n, (pos) => audio.playFireworkBurst(pos), 6),
       };
     }
 
@@ -1168,7 +1169,7 @@ export default {
         },
       });
       scorePops.update(safeDt, framing);
-      feel.update(safeDt, elapsed, { headLocal: _headLocal, floorY: roomFloorY, PW, PH, meadowY: framing.meadowY });
+      feel.update(safeDt, elapsed, { headLocal: _headLocal, floorY: roomFloorY, PW, PH, meadowY: framing.meadowY, night: skyWorld.nightFactor });
       vfx.update(safeDt);
     }
 

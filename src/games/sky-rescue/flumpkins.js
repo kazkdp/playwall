@@ -6,10 +6,10 @@
 //   drops fur shells to 5 at d >= 3 m.
 // - Caps active simultaneous Flumpkins to 8 max with zero per-frame heap allocations.
 import {
-  Group, InstancedMesh, SphereGeometry, MeshStandardMaterial,
-  Vector3, Quaternion, Euler, Matrix4, Color, DoubleSide,
+  Group, Vector3, Color,
 } from '@iwsdk/core';
 import { fluffkinKit } from './fluffkin-model.js';
+import { createChuteGear } from './chute-gear.js';
 
 export const FLUFF_COLOURS = [
   0xff77b7, // pink
@@ -24,14 +24,7 @@ export const MAX_FLUMPKINS = 12; // more parachuters at once (cages, planes, hij
 const MAX_CHUTES = 12;
 const BASE_RADIUS = 0.175; // 0.35 m outer diameter (center of 0.32–0.38 m target range)
 
-const _pos = new Vector3();
-const _quat = new Quaternion();
-const _euler = new Euler();
-const _scale = new Vector3();
-const _mat4 = new Matrix4();
-const _col = new Color();
 const _white = new Color(0xffffff);
-const _zero = new Vector3(0, 0, 0);
 const _vel = new Vector3();
 const _lookWorld = new Vector3(0, 0.2, 1.4);
 const _eyeLightDir = new Vector3(0.22, 0.52, 0.82).normalize();
@@ -64,17 +57,8 @@ export function createFlumpkinSystem({ parent, stencilIn }) {
   const kit = fluffkinKit({ pool: 'sky-rescue' });
   let eyesLightBoosted = false;
 
-  // Mini-parachute canopy pool (1 draw call for all active parachuting Flumpkins)
-  const chuteGeo = new SphereGeometry(0.55, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52);
-  const chuteMat = stencilIn(new MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.42,
-    metalness: 0.04,
-    side: DoubleSide,
-  }));
-  const chuteInst = new InstancedMesh(chuteGeo, chuteMat, MAX_CHUTES);
-  chuteInst.frustumCulled = false;
-  root.add(chuteInst);
+  // Rescue gear: quilted parachutes, toy umbrellas, dandelion puffs (chute-gear.js, instanced)
+  const gear = createChuteGear({ root, stencilIn, max: MAX_CHUTES });
 
   // Pre-allocate up to MAX_FLUMPKINS genuine StarSoot Flumpkins (hidden slots = 0 draw calls)
   let allocSeq = 0;
@@ -117,6 +101,7 @@ export function createFlumpkinSystem({ parent, stencilIn }) {
       tilt: 0,
       phase: Math.random() * Math.PI * 2,
       chuteScale: 0,
+      chuteKind: 0, // 0 parachute, 1 toy umbrella, 2 dandelion puff
       homePodIdx: -1,
       hopY: 0,
       hopV: 0,
@@ -153,6 +138,7 @@ export function createFlumpkinSystem({ parent, stencilIn }) {
     f.yaw = opts.yaw ?? 0;
     f.tilt = 0;
     f.chuteScale = 0;
+    { const u = Math.random(); f.chuteKind = u < 0.1 ? 1 : (u < 0.2 ? 2 : 0); }
     f.homePodIdx = opts.homePodIdx ?? -1;
     f.hopY = 0;
     f.hopV = 0;
@@ -227,6 +213,7 @@ export function createFlumpkinSystem({ parent, stencilIn }) {
     const invDt = dt > 1e-4 ? (1 / dt) : 0;
     const furGlowK = 1.65 + nightFactor * 0.55;
     let chuteIdx = 0;
+    gear.begin(time);
 
     for (let i = 0; i < MAX_FLUMPKINS; i++) {
       const f = flumpkins[i];
@@ -273,6 +260,7 @@ export function createFlumpkinSystem({ parent, stencilIn }) {
       _animOpts.cheer = false;
       _animOpts.wave2 = false;
       _animOpts.lean = 0;
+      _animOpts.hold = null;
 
       if (f.action === 'flail' || f.action === 'boing') {
         // Carried aloft under balloons or trapped in jelly: wide panicked eyes, flailing arms & kicking feet
@@ -286,6 +274,7 @@ export function createFlumpkinSystem({ parent, stencilIn }) {
         _animOpts.air = true;
         _animOpts.kick = true;
         _animOpts.lean = f.tilt * 0.55;
+        if (f.chuteScale > 0.02) gear.armPose(f, _animOpts);
       } else if (f.action === 'cheer') {
         // Rescued / celebrating: joyful squint burst on bounce + alternating raised cheer & wave2 arms
         f.kitF.mood = f.cheerPulse > 0.25 ? 'happy' : 'smile';
@@ -303,33 +292,16 @@ export function createFlumpkinSystem({ parent, stencilIn }) {
       f.kitF.glowK = furGlowK;
       kit.animateFluffkin(f.kitF, dt, _vel, _animOpts);
 
-      // Mini-parachute canopy above Flumpkin when floating down
       if (f.chuteScale > 0.02 && chuteIdx < MAX_CHUTES) {
-        const r = f.radius;
-        _pos.set(f.x, posY + r * 2.55, f.z);
-        _euler.set(0, 0, Math.sin(time * 3.2 + f.phase) * 0.16);
-        _quat.setFromEuler(_euler);
-        _scale.setScalar(r * 2.4 * f.chuteScale);
-        _mat4.compose(_pos, _quat, _scale);
-        chuteInst.setMatrixAt(chuteIdx, _mat4);
-        _col.setHex(f.colorHex);
-        chuteInst.setColorAt(chuteIdx, _col);
+        gear.draw(f, time);
         chuteIdx++;
       }
     }
-
-    // Hide unused parachute slots
-    _quat.identity();
-    for (let c = chuteIdx; c < MAX_CHUTES; c++) {
-      _mat4.compose(_pos.set(0, -50, 0), _quat, _zero);
-      chuteInst.setMatrixAt(c, _mat4);
-    }
-    chuteInst.instanceMatrix.needsUpdate = true;
-    if (chuteInst.instanceColor) chuteInst.instanceColor.needsUpdate = true;
+    gear.end();
   }
 
   function reapplyStencils() {
-    stencilIn(chuteMat);
+    gear.reapplyStencils();
     for (let i = 0; i < MAX_FLUMPKINS; i++) {
       stencilIn(flumpkins[i].kitF.root);
     }
@@ -342,8 +314,7 @@ export function createFlumpkinSystem({ parent, stencilIn }) {
       flumpkins[i].kitF.dispose();
     }
     root.removeFromParent();
-    chuteGeo.dispose();
-    chuteMat.dispose();
+    gear.dispose();
   }
 
   return {
