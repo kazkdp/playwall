@@ -1,27 +1,14 @@
-// Pure localStorage campaign progress persistence for Slingshot Smash (5 hand-built forts, then their mirrored II versions: 10 levels, 1-3 stars each).
+// Pure localStorage campaign progress persistence for Slingshot Smash (24 generated levels in teaching order, 1-3 stars each).
 // Safe in headless Node tests, SSR, or restricted browsers with graceful in-memory fallback.
 
-export const CAMPAIGN_STORAGE_KEY = 'playwall.slingshot.campaign.v2';
-export const MAX_CAMPAIGN_LEVELS = 10;
-/** forts per round: level n is fort (n - 1) % 5, round floor((n - 1) / 5) + 1 */
-export const FORTS_PER_ROUND = 5;
-
+export const CAMPAIGN_STORAGE_KEY = 'playwall.slingshot.campaign.v3';
+export const MAX_CAMPAIGN_LEVELS = 24;
 export function createDefaultProgress() {
   return {
     currentLevel: 1,
     highestUnlocked: 1,
     starsByLevel: {},
   };
-}
-
-export function getWorldIndexForLevel(levelNum) {
-  const n = Math.max(1, Math.min(MAX_CAMPAIGN_LEVELS, Math.floor(Number(levelNum) || 1)));
-  return (n - 1) % FORTS_PER_ROUND;
-}
-
-export function getLevelInWorld(levelNum) {
-  const n = Math.max(1, Math.min(MAX_CAMPAIGN_LEVELS, Math.floor(Number(levelNum) || 1)));
-  return Math.floor((n - 1) / FORTS_PER_ROUND) + 1;
 }
 
 export function getTotalStars(progress) {

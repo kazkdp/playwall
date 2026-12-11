@@ -65,7 +65,7 @@ export const MATERIAL_SPECS = {
   },
   ice: {
     density: 1.65,
-    friction: 0.04,
+    friction: 0.2, // slippery, but an all-ice fort must still stand on its own (was 0.04)
     restitution: 0.12,
     hp: 34,
     crackThreshold: 1.85,

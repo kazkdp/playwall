@@ -8,7 +8,7 @@
 // A world = a palette (WORLD_DEFS), one per fort.
 
 export const FORTRESS_Z = -1.65;
-export const DECK = Object.freeze({ w: 1.30, d: 0.60 }); // 1.50 x 0.70 before the 14% shrink
+export const DECK = Object.freeze({ w: 1.30, d: 0.95 }); // deep enough for front / middle / back rows (Kas 2026-12-11)
 /** The fortress deck sits this far under the sling's rest height, so shots go straight or slightly up. */
 export const SLING_TO_DECK = 0.14;
 /** A typical fortress height kept inside the window from the eye. */

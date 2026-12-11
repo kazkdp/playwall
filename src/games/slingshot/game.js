@@ -1,6 +1,6 @@
 // Slingshot Smash — Mixed-Reality Havok 3D Physics Destruction Campaign for PlayWall (IWSDK 1.2.0).
-// - 10 handcrafted Fort Kit levels (5 open timber forts + mirrored): glowing gem stars to collect (a fall
-//   collects them), lanterns, bells, windmills, sky-sails, jelly cubes and firework boxes, on a procedural
+// - 24 generated levels in teaching order (levels.js + fort-gen.js, one new thing per level): forts in
+//   front / middle / back rows of wood, ice and a little stone; glowing gem stars to collect (a fall collects them), lanterns, bells, windmills, sky-sails, jelly cubes and firework boxes, on a procedural
 //   floating sky-plinth high above a Ghibli countryside (sky-world.js).
 // - Lazily registers IWSDK PhysicsSystem (Havok WASM) without touching any PlayWall hub or config files.
 // - Wall-frame auto-height brass & walnut rails span the PlayWall window; finite shot queue (iron,
@@ -25,7 +25,7 @@ import { frameWorld, DECK } from './world-config.js';
 import { TOTAL_LEVELS, LEVELS, getLevel } from './levels.js';
 import {
   loadCampaignProgress, saveCampaignProgress, recordLevelClear,
-  getTotalStars, getWorldIndexForLevel, getLevelInWorld,
+  getTotalStars,
 } from './campaign.js';
 import { createMaterialLibrary } from './materials.js';
 import { createFortressDiorama, applyPortalStencil, createSoftShadowTexture, SLINGSHOT_PORTAL_REF } from './diorama.js';
@@ -198,7 +198,7 @@ export default {
     for (const m of [...Object.values(lib.materials), ...fortKit.materials]) {
       if (m && (m.isMeshStandardMaterial || m.isMeshPhysicalMaterial) && !envMats.includes(m)) envMats.push(m);
     }
-    const iceMats = [fortKit.propMats.icePillar, fortKit.propMats.iceCube].flatMap(p => [p.room, p.portal]);
+    const iceMats = [fortKit.ice.room, fortKit.ice.portal]; // ice is procedural blocks now (no ice GLBs)
     diorama.worldDiorama.onEnvironment((tex) => {
       for (const m of envMats) {
         const had = Boolean(m.envMap);
@@ -347,8 +347,6 @@ export default {
       stageName: LEVELS[0].name,
       worldId: diorama.activeWorldId,
       worldName: 'Sky Meadow',
-      worldIndex: 0,
-      levelInWorld: 1,
       isBoss: false,
       phase: 'playing',
       ammo: 'iron',
@@ -537,9 +535,7 @@ export default {
         document.body.dataset.slingshotStars = String(state.totalStars);
       }
       if (!hudEl) return;
-      const wNum = state.worldIndex + 1;
-      const stagePad = String(state.stage).padStart(2, '0');
-      hudWorldEl.textContent = `Fort ${wNum}${state.levelInWorld > 1 ? ' II' : ''} · ${stagePad}/${TOTAL_LEVELS}`;
+      hudWorldEl.textContent = `Level ${state.stage} of ${TOTAL_LEVELS}`;
       hudTotalEl.textContent = `★ ${state.totalStars}/${TOTAL_LEVELS * 3}`;
       hudStageEl.textContent = `${state.stageName}`;
 
@@ -909,6 +905,7 @@ export default {
       blocks.length = 0;
       fortKit.woodLayer.clear();
       fortKit.stoneLayer.clear();
+      fortKit.iceLayer.clear();
       for (const k of Object.keys(fortKit.props)) fortKit.props[k].clear();
       gems.clear();
       lanterns.clear();
@@ -961,7 +958,7 @@ export default {
       // then wakeFort() makes every piece dynamic at once.
       fortAwake = false;
       let gemCount = 0;
-      const batchEntries = { wood: [], stone: [] };
+      const batchEntries = { wood: [], stone: [], ice: [] };
       const lanternDefs = [];
       const wheelDefs = [];
       for (let i = 0; i < lvl.pieces.length; i++) {
@@ -973,9 +970,9 @@ export default {
         const startZ = diorama.fortressZ + def.z;
         let visual;
         let vis = null;
-        if (def.shape === 'block' && (def.material === 'wood' || def.material === 'stone')) {
+        if (def.shape === 'block' && fortKit.layers[def.material]) {
           visual = new Group();
-          vis = { kind: 'batch', layer: def.material === 'wood' ? fortKit.woodLayer : fortKit.stoneLayer, handle: null };
+          vis = { kind: 'batch', layer: fortKit.layers[def.material], handle: null };
           batchEntries[def.material].push({
             geometry: fortKit.blockGeometry(def.material, def.w, def.h, def.d),
             proxy: visual,
@@ -1034,9 +1031,9 @@ export default {
         blocks.push(rec);
       }
       // wood and stone: one batched draw call each for the whole fort
-      for (const mat of ['wood', 'stone']) {
+      for (const mat of ['wood', 'stone', 'ice']) {
         const list = batchEntries[mat];
-        const layer = mat === 'wood' ? fortKit.woodLayer : fortKit.stoneLayer;
+        const layer = fortKit.layers[mat];
         const handles = layer.build(list);
         for (let k = 0; k < list.length; k++) list[k].rec.vis.handle = handles[k];
       }
@@ -1068,8 +1065,6 @@ export default {
       state.stageName = lvl.name;
       state.worldId = diorama.activeWorldId;
       state.worldName = diorama.worldDiorama.activeWorldDef?.name ?? state.worldName;
-      state.worldIndex = getWorldIndexForLevel(levelNum);
-      state.levelInWorld = getLevelInWorld(levelNum);
       state.isBoss = Boolean(lvl.isBoss);
       state.phase = 'playing';
       state.ammo = rig.currentAmmo;
@@ -2128,7 +2123,7 @@ export default {
           breakdown,
           framingTriCount: diorama.framingTriCount,
           fortDrawCalls: fortKit.drawCalls,
-          blockTriangles: fortKit.woodLayer.triangles + fortKit.stoneLayer.triangles,
+          blockTriangles: fortKit.woodLayer.triangles + fortKit.stoneLayer.triangles + fortKit.iceLayer.triangles,
           fortAwake,
           gems: blocks.filter(b => b.gem && !b.broken).length,
           bells: bells.lanterns.map(l => l.state),
