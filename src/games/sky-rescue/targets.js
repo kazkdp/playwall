@@ -1,26 +1,21 @@
-// Aerial & Meadow Targets in the Narrow Theatre Firing Lane (z = -5.6m to -6.8m):
-// 1. Pixar "Up" Balloon Clusters: smooth plump egg/oval LatheGeometry (20x12, knot at y=0),
-//    hollow-shell ODE packing (Small 1-hit, Medium 2-hit, Large 3-hit), opaque IBL satin-latex
-//    PBR + backlit SSS + frosted sky rim + crevice AO + GPU sway, and luminous white 3D prism
-//    string cones (2 draw calls total for up to 180 balloons across 6-7 active clusters).
-// 2. Sculpted Ghibli Jelly Zeppelins + Multi-Part Boss Blimp (Act 4):
-//    LatheGeometry dirigible hull mapped with hand-painted airship_canvas.webp, brass nose cap,
-//    walnut gondola with glowing portholes, critical amber jelly tank weak spot, and (on Boss)
-//    2 destructible side brass turbine engines!
-// 3. Clockwork Jelly-Copter (Act 1+): nimble brass-and-wood gyrocopter that zips in lower;
-//    one hit snaps its rotor and sends it whirling away like a maple seed!
-// 4. Grumpy Storm-Puff Cloud (Act 2+): dark-indigo 3D cartoon cloud with glowing SDF angry eyes;
-//    gusts speed up balloons; shooting it pops it into a pastel rainbow burst!
-// 5. Sky-Post Treasure Piñata (All Acts): golden star-piñata drifting high across the upper lane;
-//    shooting it showers confetti, launches living-room fireworks, and lobs Special Ammo!
-// 6. Batched InstancedMesh Jelly Cubes & Hand-Painted Firework Crates (2 draw calls total!).
+// Aerial & Meadow Targets in the firing lane (z = -7.6 m to -9.1 m):
+// 1. Pixar "Up" Balloon Clusters (balloons.js): 1/2/3-hit tiers, 2 instanced draw calls.
+// 2. Jelly-Bomber Blimps + Boss Blimp (jelly_blimp.glb): jelly cargo in the belly cradle is the
+//    weak spot and swells before it drops; tail propeller breaks off on defeat; the Boss adds
+//    2 destructible side turbines.
+// 3. Wind-Up Biplane (windup_biplane.glb): fast sweeping passes; now and then it swoops into
+//    the room, where a palm swat volleys it back into the sky.
+// 4. Grumpy Storm-Puff Cloud (Act 2+): shooting it pops it and frees jelly-trapped villagers.
+// 5. Sky-Post Treasure Piñata: bonus; fireworks + Special Ammo.
+// 6. Instanced Jelly Cubes & Firework Crates (2 draw calls).
+// 7. screenClear(): the ally balloon's firebox barrage chain-pops every active target.
 import {
   Group, Mesh, InstancedMesh, InstancedBufferAttribute,
-  SphereGeometry, BoxGeometry, CylinderGeometry, ConeGeometry, LatheGeometry,
+  BufferGeometry, SphereGeometry, BoxGeometry, CylinderGeometry,
   OctahedronGeometry, PlaneGeometry, TorusGeometry,
   ShaderMaterial, MeshStandardMaterial,
-  TextureLoader, SRGBColorSpace, RepeatWrapping, DataTexture, RGBAFormat,
-  Vector2, Vector3, Quaternion, Euler, Matrix4, Color,
+  TextureLoader, SRGBColorSpace, DataTexture, RGBAFormat,
+  Vector3, Quaternion, Euler, Matrix4, Color,
 } from '@iwsdk/core';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 // Mixed indexed/non-indexed parts can't merge; flatten all when any lacks an index.
@@ -33,7 +28,6 @@ import {
   createUpBalloonMaterial, createStringConeMaterial,
   packUpClusterBalloons,
 } from './balloons.js';
-import airshipCanvasUrl from './assets/airship_canvas.webp?url';
 import fireworkCrateUrl from './assets/firework_crate.webp?url';
 
 const MAX_AIRSHIPS = 2;
@@ -55,24 +49,6 @@ const _delta = new Vector3();
 const _dir = new Vector3();
 const _clusterQ = new Quaternion();
 const _instQ = new Quaternion();
-
-/** Sculpted classic Ghibli dirigible hull oriented along +X (nose at +1.05, tail at -1.05). */
-function createSculptedDirigibleGeometry() {
-  const pts = [
-    new Vector2(0.00, -1.06), // tail tip
-    new Vector2(0.16, -0.94),
-    new Vector2(0.38, -0.68),
-    new Vector2(0.55, -0.32),
-    new Vector2(0.62,  0.10), // full forward belly
-    new Vector2(0.56,  0.50),
-    new Vector2(0.38,  0.82),
-    new Vector2(0.16,  0.98),
-    new Vector2(0.00,  1.05), // brass nose tip
-  ];
-  const lathe = new LatheGeometry(pts, 18);
-  lathe.rotateZ(-Math.PI * 0.5); // align nose along +X
-  return lathe;
-}
 
 // (Pixar "Up" balloon geometry, packing & PBR satin-latex shader live in ./balloons.js)
 
@@ -139,7 +115,6 @@ const GASBAG_FRAG = /* glsl */`
   uniform vec3 uTint;
   uniform float uNight;
   uniform float uFlash;
-  uniform vec2 uUvRep;
   varying vec2 vUv;
   varying vec3 vN;
   varying vec3 vV;
@@ -148,36 +123,10 @@ const GASBAG_FRAG = /* glsl */`
     vec3 V = normalize(vV);
     vec3 L = normalize(vec3(0.3, 0.85, 0.5));
     float ndl = max(dot(N, L), 0.0);
-    vec3 base = texture2D(uMap, vUv * uUvRep).rgb * uTint;
+    vec3 base = texture2D(uMap, vUv).rgb * uTint;
     float rim = pow(1.0 - max(dot(N, V), 0.0), 2.4);
     vec3 col = base * (0.48 + 0.62 * ndl) + base * rim * (0.35 + uNight * 0.65);
     col = mix(col, vec3(1.0, 0.96, 0.82), uFlash * 0.78);
-    gl_FragColor = vec4(col, 1.0);
-  }
-`;
-
-const GONDOLA_VERT = /* glsl */`
-  varying vec3 vN;
-  varying vec3 vL;
-  void main() {
-    vL = position;
-    vN = normalize(normalMatrix * normal);
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
-
-const GONDOLA_FRAG = /* glsl */`
-  uniform float uNight;
-  varying vec3 vN;
-  varying vec3 vL;
-  void main() {
-    float ndl = max(dot(normalize(vN), normalize(vec3(0.3, 0.85, 0.5))), 0.0);
-    vec3 wood = vec3(0.46, 0.27, 0.14) * (0.55 + 0.55 * ndl);
-    float portRow = smoothstep(0.11, 0.05, abs(vL.y + 0.77));
-    float gx = fract((vL.x + 0.34) * 3.8) - 0.5;
-    float port = portRow * smoothstep(0.24, 0.16, length(vec2(gx * 0.65, (vL.y + 0.77) * 2.4))) * step(0.14, abs(vL.z));
-    vec3 glow = vec3(1.0, 0.88, 0.52) * (1.1 + uNight * 0.65);
-    vec3 col = mix(wood, glow, port);
     gl_FragColor = vec4(col, 1.0);
   }
 `;
@@ -202,49 +151,27 @@ const STORM_FACE_FRAG = /* glsl */`
   }
 `;
 
+const TANK_Y = -0.44;
+const PROP_X = -1.08;
+const PROP_Y = -0.02;
+
 function buildAirshipVisual(regG, regM, stencilIn, canvasTex, isBoss = false) {
   const g = new Group();
   const scale = isBoss ? 1.52 : 1.0;
 
-  // 1. Sculpted Lathe dirigible hull + curved tail fins
-  const hullGeo = regG(createSculptedDirigibleGeometry());
+  // 1. Jelly blimp hull (jelly_blimp.glb geometry + texture, set when models load)
   const gasbagMat = stencilIn(regM(new ShaderMaterial({
     uniforms: {
       uMap: { value: canvasTex },
       uTint: { value: new Color(isBoss ? 0xd9b8ff : 0xffffff) },
       uNight: { value: 0 },
       uFlash: { value: 0 },
-      uUvRep: { value: new Vector2(2, 1) },
     },
     vertexShader: GASBAG_VERT,
     fragmentShader: GASBAG_FRAG,
   })));
-  const hullMesh = new Mesh(hullGeo, gasbagMat);
+  const hullMesh = new Mesh(new BufferGeometry(), gasbagMat);
   g.add(hullMesh);
-
-  // 2. Chunky timber gondola + struts + smokestack + tail fins merged into 1 mesh
-  const boat = new BoxGeometry(0.82, 0.28, 0.42);
-  boat.translate(0.05, -0.78, 0);
-  const strutL = new CylinderGeometry(0.025, 0.025, 0.38, 6);
-  strutL.translate(-0.22, -0.56, 0.14);
-  const strutR = new CylinderGeometry(0.025, 0.025, 0.38, 6);
-  strutR.translate(0.28, -0.56, -0.14);
-  const stack = new CylinderGeometry(0.045, 0.055, 0.24, 8);
-  stack.translate(-0.34, -0.56, 0);
-  const finTop = new BoxGeometry(0.42, 0.36, 0.05);
-  finTop.translate(-0.82, 0.32, 0);
-  const finBot = new BoxGeometry(0.42, 0.32, 0.05);
-  finBot.translate(-0.82, -0.28, 0);
-  const mergedGondola = regG(mergeSafe([boat, strutL, strutR, stack, finTop, finBot]));
-  boat.dispose(); strutL.dispose(); strutR.dispose(); stack.dispose(); finTop.dispose(); finBot.dispose();
-
-  const woodMat = stencilIn(regM(new ShaderMaterial({
-    uniforms: { uNight: { value: 0 } },
-    vertexShader: GONDOLA_VERT,
-    fragmentShader: GONDOLA_FRAG,
-  })));
-  const gondolaMesh = new Mesh(mergedGondola, woodMat);
-  g.add(gondolaMesh);
 
   // 3. Glowing Amber/Coral Jelly Payload Tank (CRITICAL WEAK SPOT!)
   const tankMat = stencilIn(regM(new ShaderMaterial({
@@ -259,13 +186,15 @@ function buildAirshipVisual(regG, regM, stencilIn, canvasTex, isBoss = false) {
     transparent: true,
     depthWrite: false,
   })));
-  const tankMesh = new Mesh(regG(new BoxGeometry(0.46, 0.28, 0.34)), tankMat);
-  tankMesh.position.set(0.05, -0.62, 0);
+  // live jelly cargo sits in the model's open belly cradle
+  const tankMesh = new Mesh(regG(new BoxGeometry(0.42, 0.24, 0.32)), tankMat);
+  tankMesh.position.set(0.08, TANK_Y, 0);
   g.add(tankMesh);
 
-  // 4. Spinning Rear Propeller + Brass Nose Cap
+  // 4. Spinning rear propeller at the tail tip
   const propGroup = new Group();
-  propGroup.position.set(-1.10, 0, 0);
+  propGroup.position.set(PROP_X, PROP_Y, 0);
+  propGroup.scale.setScalar(0.62);
   const bladeA = new BoxGeometry(0.04, 0.56, 0.11);
   const bladeB = new BoxGeometry(0.04, 0.11, 0.56);
   const propGeo = regG(mergeSafe([bladeA, bladeB]));
@@ -275,13 +204,6 @@ function buildAirshipVisual(regG, regM, stencilIn, canvasTex, isBoss = false) {
   })));
   propGroup.add(new Mesh(propGeo, propMat));
   g.add(propGroup);
-
-  // Gleaming spun-brass nose cap at +X tip
-  const noseGeo = regG(new ConeGeometry(0.16, 0.20, 12));
-  noseGeo.rotateZ(-Math.PI * 0.5);
-  const noseMesh = new Mesh(noseGeo, propMat);
-  noseMesh.position.set(1.04, 0, 0);
-  g.add(noseMesh);
 
   // 5. Boss Blimp Exclusive: 2 Destructible Side Brass Turbine Engines!
   const turbines = [];
@@ -297,7 +219,7 @@ function buildAirshipVisual(regG, regM, stencilIn, canvasTex, isBoss = false) {
   }
 
   g.scale.setScalar(scale);
-  return { group: g, gasbagMat, tankMat, woodMat, propMat, propGroup, turbines, scale, hullMesh, gondolaMesh, noseMesh, tankMesh };
+  return { group: g, gasbagMat, tankMat, propMat, propGroup, turbines, scale, hullMesh, tankMesh };
 }
 
 export function createTargetSystem({
@@ -313,7 +235,7 @@ export function createTargetSystem({
   const regM = m => { ownedMats.push(m); return m; };
   const regT = t => { if (t) ownedTexs.push(t); return t; };
 
-  // Fallback textures while WebP loads
+  // 1x1 placeholder until the blimp texture loads
   const fallbackCanvas = regT(new DataTexture(new Uint8Array([220, 88, 72, 255]), 1, 1, RGBAFormat));
   fallbackCanvas.colorSpace = SRGBColorSpace;
   fallbackCanvas.needsUpdate = true;
@@ -374,18 +296,6 @@ export function createTargetSystem({
   }
 
   let targetsDisposed = false;
-  // Load hand-painted dirigible canvas texture
-  try {
-    new TextureLoader().load(airshipCanvasUrl, (tex) => {
-      if (targetsDisposed) { tex.dispose(); return; }
-      tex.colorSpace = SRGBColorSpace;
-      tex.wrapS = RepeatWrapping;
-      tex.wrapT = RepeatWrapping;
-      regT(tex);
-      for (const s of airshipPool) if (s.vis.tankBaseY === undefined) s.vis.gasbagMat.uniforms.uMap.value = tex;
-    });
-  } catch { /* fallback stays active */ }
-
   // ---- 3. Batched Instanced Jelly Cubes (1 draw call for all 5!) ----
   const jellyGeo = regG(new BoxGeometry(1, 1, 1, 5, 5, 5));
   const jellyMat = stencilIn(regM(new ShaderMaterial({
@@ -443,27 +353,14 @@ export function createTargetSystem({
     radius: 0.40,
   }));
 
-  // ---- 5. NEW Enemy: Clockwork Jelly-Copter (Act 1+, nimble scouter!) ----
+  // ---- 5. Wind-Up Biplane (code name copter) ----
   const copterGroup = new Group();
   copterGroup.visible = false;
   root.add(copterGroup);
   const copterBodyMat = stencilIn(regM(new MeshStandardMaterial({
     color: 0xd9a03b, roughness: 0.30, metalness: 0.78,
   })));
-  const copterBodyGeo = (() => {
-    const pod = new SphereGeometry(0.32, 12, 10);
-    pod.scale(1.25, 0.85, 0.85);
-    const tail = new CylinderGeometry(0.04, 0.07, 0.55, 6);
-    tail.rotateZ(Math.PI * 0.5);
-    tail.translate(-0.55, 0.04, 0);
-    const keyRing = new TorusGeometry(0.12, 0.025, 6, 12);
-    keyRing.translate(-0.84, 0.06, 0);
-    const mast = new CylinderGeometry(0.035, 0.035, 0.28, 6);
-    mast.translate(0, 0.34, 0);
-    const m = regG(mergeSafe([pod, tail, keyRing, mast]));
-    pod.dispose(); tail.dispose(); keyRing.dispose(); mast.dispose();
-    return m;
-  })();
+  const copterBodyGeo = new BufferGeometry(); // windup_biplane.glb geometry arrives on load
   copterGroup.add(new Mesh(copterBodyGeo, copterBodyMat));
   // Wind-up biplane's chunky 2-blade nose propeller (spins about +X, the flight direction)
   const rotorGeo = (() => {
@@ -481,7 +378,7 @@ export function createTargetSystem({
   copterRotor.position.set(PLANE_PROP_X, PLANE_PROP_Y, 0);
   copterGroup.add(copterRotor);
 
-  // Unclipped living-room toy copy of the Jelly-Copter (hidden until it crosses z = 0!)
+  // Unclipped living-room toy copy of the biplane (hidden until it crosses z = 0!)
   const roomCopterGroup = new Group();
   roomCopterGroup.visible = false;
   (roomParent ?? root).add(roomCopterGroup);
@@ -497,6 +394,8 @@ export function createTargetSystem({
   roomCopterGroup.add(roomCopterRotor);
 
   // ---- Meshy GLB swap-in: jelly blimp hulls + wind-up biplane (procedural stand-ins until loaded) ----
+  let blimpReady = false;
+  let planeReady = false;
   models?.ready.then((m) => {
     if (targetsDisposed) return;
     if (m.blimp) {
@@ -505,19 +404,10 @@ export function createTargetSystem({
       geo.rotateY(Math.PI * 0.5);
       geo.scale(1.31, 1.31, 1.31);
       for (const s of airshipPool) {
-        const v = s.vis;
-        v.hullMesh.geometry = geo;
-        if (m.blimp.map) v.gasbagMat.uniforms.uMap.value = m.blimp.map;
-        v.gasbagMat.uniforms.uUvRep.value.set(1, 1);
-        v.gondolaMesh.visible = false; // the model has its own wooden belly cradle
-        v.noseMesh.visible = false;
-        // live jelly cargo sits in the open cradle under the hull
-        v.tankMesh.geometry = regG(new BoxGeometry(0.42, 0.24, 0.32));
-        v.tankMesh.position.set(0.08, -0.44, 0);
-        v.propGroup.position.set(-1.08, -0.02, 0);
-        v.propGroup.scale.setScalar(0.62);
-        v.tankBaseY = -0.44;
+        s.vis.hullMesh.geometry = geo;
+        if (m.blimp.map) s.vis.gasbagMat.uniforms.uMap.value = m.blimp.map;
       }
+      blimpReady = true;
     }
     if (m.biplane) {
       // GLB nose is +Z (0.95 m wingspan); the plane flies nose-first along +X
@@ -526,6 +416,7 @@ export function createTargetSystem({
       geo.scale(1.15, 1.15, 1.15);
       copterBodyMesh.geometry = geo;
       roomCopterBody.geometry = geo;
+      planeReady = true;
       for (const mat of [copterBodyMat, roomCopterMat]) {
         mat.map = m.biplane.map;
         mat.color.set(0xffffff);
@@ -762,7 +653,7 @@ export function createTargetSystem({
     const slot = isBoss
       ? airshipPool[MAX_AIRSHIPS]
       : airshipPool.find((a, idx) => idx < MAX_AIRSHIPS && !a.active);
-    if (!slot || slot.active) return null;
+    if (!slot || slot.active || !blimpReady) return null;
 
     const d = dir ?? (Math.random() < 0.5 ? 1 : -1);
     slot.active = true;
@@ -785,8 +676,7 @@ export function createTargetSystem({
     slot.vis.group.visible = true;
     slot.vis.group.scale.setScalar(slot.vis.scale);
     slot.vis.group.rotation.set(0, d > 0 ? 0 : Math.PI, 0);
-    if (slot.vis.tankBaseY !== undefined) slot.vis.propGroup.position.set(-1.08, -0.02, 0);
-    else slot.vis.propGroup.position.set(-1.10, 0, 0);
+    slot.vis.propGroup.position.set(PROP_X, PROP_Y, 0);
     slot.vis.tankMesh.scale.setScalar(1);
     for (const tb of slot.vis.turbines) {
       tb.alive = true;
@@ -808,7 +698,7 @@ export function createTargetSystem({
   }
 
   function spawnCopter(framing) {
-    if (copter.active) return false;
+    if (copter.active || !planeReady) return false;
     const d = Math.random() < 0.5 ? 1 : -1;
     copter.active = true;
     copter.state = 'scouting';
@@ -858,7 +748,7 @@ export function createTargetSystem({
     j.active = true;
     j.state = 'falling';
     j.x = ship.x;
-    j.y = ship.y + (ship.vis.tankBaseY ?? -0.75) * ship.vis.scale;
+    j.y = ship.y + TANK_Y * ship.vis.scale;
     j.z = ship.z;
     j.vy = -0.6;
     j.rotY = 0;
@@ -1019,7 +909,7 @@ export function createTargetSystem({
   }
 
   /**
-   * Gentle open-palm swat or finger boop on a living-room toy Jelly-Copter!
+   * Gentle open-palm swat or finger boop on a living-room toy biplane!
    * Rockets it straight back through the PlayWall window into an active sky target!
    */
   function swatRoomCopter() {
@@ -1381,7 +1271,6 @@ export function createTargetSystem({
       const s = airshipPool[sIdx];
       if (!s.active) continue;
       s.vis.gasbagMat.uniforms.uNight.value = nightFactor;
-      s.vis.woodMat.uniforms.uNight.value = nightFactor;
       s.vis.tankMat.uniforms.uTime.value = time;
       s.vis.tankMat.uniforms.uNight.value = nightFactor;
 
@@ -1404,7 +1293,7 @@ export function createTargetSystem({
         const sw = Math.abs(s.x) < 3.4 ? clamp(1 - s.dropTimer / 0.9, 0, 1) : 0;
         const wob = Math.sin(time * 22) * 0.08 * sw;
         tk.scale.set(1 + sw * 0.32 + wob, 1 + sw * 0.40 - wob, 1 + sw * 0.32 + wob);
-        if (s.vis.tankBaseY !== undefined) tk.position.y = s.vis.tankBaseY - sw * 0.05;
+        tk.position.y = TANK_Y - sw * 0.05;
 
         s.smokeTimer -= dt;
         if (s.smokeTimer <= 0) {
@@ -1459,7 +1348,7 @@ export function createTargetSystem({
       }
     }
 
-    // 3. Update Clockwork Jelly-Copter (scouting -> crossing -> safe roomHover -> swat volleyBack!)
+    // 3. Update Wind-Up Biplane (scouting -> crossing -> safe roomHover -> swat volleyBack!)
     if (roomEscapeCd > 0) roomEscapeCd = Math.max(0, roomEscapeCd - dt);
     if (copter.active) {
       copterRotor.rotation.x += dt * 34;
@@ -1747,7 +1636,6 @@ export function createTargetSystem({
     for (const s of airshipPool) {
       stencilIn(s.vis.gasbagMat);
       stencilIn(s.vis.tankMat);
-      stencilIn(s.vis.woodMat);
       stencilIn(s.vis.propMat);
     }
   }
