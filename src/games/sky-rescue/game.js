@@ -294,7 +294,6 @@ export default {
     let waveT = WAVES[0].dur;
     let elapsed = 0;
     let disposed = false;
-    let stencilRefreshTimer = 0.8;
 
     function lobSpecialAmmo(sx, sy, sz, rewardType) {
       vfx.launchAmmoLob(sx, sy, sz, rig.anchorPos, rewardType, (arrivedType) => {
@@ -767,7 +766,7 @@ export default {
           }
         }
 
-        // C2. Clockwork Jelly-Copter
+        // C2. Wind-Up Biplane
         if (!consumed && targets.copter.active && targets.copter.state === 'scouting') {
           const c = targets.copter;
           const r = c.radius + p.radius + p.hitBonus;
@@ -946,7 +945,7 @@ export default {
         }
       }
 
-      // Gentle Living-Room Swat / Boop on an escaped toy Jelly-Copter (no force required!)
+      // Gentle Living-Room Swat / Boop on an swooping toy biplane (no force required!)
       if (targets.copter.active && targets.copter.state === 'roomHover') {
         const c = targets.copter;
         let swatted = false;

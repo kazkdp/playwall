@@ -111,7 +111,6 @@ const _scale = new Vector3();
 const _mat4 = new Matrix4();
 const _colA = new Color();
 const _zero = new Vector3(0, 0, 0);
-const AXIS_Z = new Vector3(0, 0, 1);
 
 function roundedRectShape(w, h, r) {
   const s = new Shape();
