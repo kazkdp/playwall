@@ -1,14 +1,15 @@
-// Instanced Flumpkin Character Pool & Mini-Parachutes for Sky Rescue.
-// Ported aesthetic from src/games/fluffkin/fluffkin-model.js (FLUFF_COLOURS, bouncy squash/stretch,
-// kicking feet, waving noodle arms) combined with crisp procedural SDF visor-style eyes inspired by
-// src/games/beach-catch/visorShader.js (neutral ovals, happy ^ ^ crescents, panic O O rings)
-// so every Flumpkin's face reads super clearly at z = -6 m — all in just 4 draw calls total!
+// Thin Sky Rescue wrapper around the genuine StarSoot Flumpkin (fluffkin-model.js + star-soot.js).
+// - Uses an isolated resource pool ({ pool: 'sky-rescue' }) so shared StarSoot shaders/materials
+//   carry Sky Rescue's 0x80 portal stencil cleanly without affecting any other game.
+// - Scales Flumpkins to ~0.32–0.38 m outer diameter (r = 0.16–0.19 m) so faces, eyes, and
+//   flailing noodle arms read clearly at z = -6.2 m while fluffkin-model.js's built-in distance LOD
+//   drops fur shells to 5 at d >= 3 m.
+// - Caps active simultaneous Flumpkins to 8 max with zero per-frame heap allocations.
 import {
-  Group, InstancedMesh, InstancedBufferAttribute,
-  SphereGeometry, CapsuleGeometry, PlaneGeometry,
-  ShaderMaterial, MeshStandardMaterial,
+  Group, InstancedMesh, SphereGeometry, MeshStandardMaterial,
   Vector3, Quaternion, Euler, Matrix4, Color, DoubleSide,
 } from '@iwsdk/core';
+import { fluffkinKit } from './fluffkin-model.js';
 
 export const FLUFF_COLOURS = [
   0xff77b7, // pink
@@ -19,9 +20,9 @@ export const FLUFF_COLOURS = [
   0xff9a4a, // orange
 ];
 
-const MAX_FLUMPKINS = 16;
-const LIMBS_PER_FLUMPKIN = 4; // 2 arms + 2 feet
-const MAX_CHUTES = 5;
+export const MAX_FLUMPKINS = 8;
+const MAX_CHUTES = 7;
+const BASE_RADIUS = 0.175; // 0.35 m outer diameter (center of 0.32–0.38 m target range)
 
 const _pos = new Vector3();
 const _quat = new Quaternion();
@@ -29,257 +30,209 @@ const _euler = new Euler();
 const _scale = new Vector3();
 const _mat4 = new Matrix4();
 const _col = new Color();
+const _white = new Color(0xffffff);
 const _zero = new Vector3(0, 0, 0);
+const _vel = new Vector3();
+const _lookWorld = new Vector3(0, 0.2, 1.4);
+const _eyeLightDir = new Vector3(0.22, 0.52, 0.82).normalize();
 
-// Fuzzy velvety rim-glow body shader (instanced, supports per-instance color)
-const BODY_VERT = /* glsl */`
-  varying vec3 vN;
-  varying vec3 vV;
-  varying vec3 vCol;
-  void main() {
-    #ifdef USE_INSTANCING_COLOR
-      vCol = instanceColor;
-    #else
-      vCol = vec3(1.0);
-    #endif
-    vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
-    vec4 mv = viewMatrix * wp;
-    vN = normalize(normalMatrix * mat3(instanceMatrix) * normal);
-    vV = normalize(-mv.xyz);
-    gl_Position = projectionMatrix * mv;
-  }
-`;
+// Reusable animation options object (zero GC per frame)
+const _animOpts = {
+  lookAt: null,
+  flail: false,
+  kick: false,
+  air: false,
+  cheer: false,
+  wave2: false,
+  lean: 0,
+};
 
-const BODY_FRAG = /* glsl */`
-  uniform float uNight;
-  varying vec3 vN;
-  varying vec3 vV;
-  varying vec3 vCol;
-  void main() {
-    vec3 N = normalize(vN);
-    vec3 V = normalize(vV);
-    float rim = pow(1.0 - max(dot(N, V), 0.0), 1.8);
-    float ndl = max(dot(N, normalize(vec3(0.35, 0.85, 0.45))), 0.0);
-    // Dark velvety soot-sprite core with vibrant candy-colored fuzzy rim halo!
-    vec3 core = mix(vec3(0.08, 0.06, 0.12), vCol * 0.45, 0.42 + ndl * 0.28);
-    vec3 fur = vCol * (0.78 + uNight * 0.45);
-    vec3 col = core + fur * rim * 1.18 + vec3(1.0) * pow(rim, 4.0) * 0.25;
-    gl_FragColor = vec4(col, 1.0);
-  }
-`;
-
-// Crisp SDF Eyes Shader (per-instance attribute aExpr: x = exprId [0=neutral, 1=happy ^ ^, 2=panic O O], y = blink [0..1], z = lookX, w = lookY)
-const FACE_VERT = /* glsl */`
-  attribute vec4 aExpr;
-  varying vec2 vUv;
-  varying vec4 vExpr;
-  void main() {
-    vUv = uv;
-    vExpr = aExpr;
-    gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
-  }
-`;
-
-const FACE_FRAG = /* glsl */`
-  varying vec2 vUv;
-  varying vec4 vExpr;
-
-  float sdEllipse(vec2 p, vec2 r) {
-    return (length(p / r) - 1.0) * min(r.x, r.y);
-  }
-
-  void main() {
-    vec2 p = (vUv - 0.5) * vec2(1.8, 1.0);
-    float expr = vExpr.x;
-    float blink = vExpr.y;
-    vec2 gaze = vExpr.zw * 0.08;
-
-    float sep = 0.36;
-    vec2 pl = p - vec2(-sep, 0.0);
-    vec2 pr = p - vec2(sep, 0.0);
-
-    float alpha = 0.0;
-    vec3 col = vec3(1.0);
-
-    if (expr > 1.5) {
-      // PANIC O O: wide bright white rings with tiny dark pupils!
-      float dl = length(pl) - 0.24;
-      float dr = length(pr) - 0.24;
-      float outer = 1.0 - smoothstep(-0.02, 0.02, min(dl, dr));
-      float plP = length(pl - gaze * 0.6) - 0.085;
-      float prP = length(pr - gaze * 0.6) - 0.085;
-      float pupil = 1.0 - smoothstep(-0.015, 0.015, min(plP, prP));
-      alpha = outer;
-      col = mix(vec3(1.0), vec3(0.08, 0.04, 0.14), pupil);
-    } else if (expr > 0.5) {
-      // HAPPY ^ ^: bright joyful crescent arcs!
-      vec2 hl = pl + vec2(0.0, 0.10);
-      vec2 hr = pr + vec2(0.0, 0.10);
-      float arcL = max(abs(length(hl) - 0.19) - 0.055, -hl.y + 0.01);
-      float arcR = max(abs(length(hr) - 0.19) - 0.055, -hr.y + 0.01);
-      alpha = 1.0 - smoothstep(-0.02, 0.02, min(arcL, arcR));
-      col = vec3(1.0, 0.98, 0.88);
-    } else {
-      // NEUTRAL: cute big rounded eyes with dark pupil & specular glint
-      vec2 bScale = vec2(1.0, max(0.12, 1.0 - blink * 0.9));
-      float dl = sdEllipse(pl / bScale, vec2(0.19, 0.22));
-      float dr = sdEllipse(pr / bScale, vec2(0.19, 0.22));
-      float outer = 1.0 - smoothstep(-0.02, 0.02, min(dl, dr));
-      float plP = length((pl - gaze) / bScale) - 0.105;
-      float prP = length((pr - gaze) / bScale) - 0.105;
-      float pupil = 1.0 - smoothstep(-0.015, 0.015, min(plP, prP));
-      float glintL = length(pl - gaze - vec2(-0.045, 0.055)) - 0.038;
-      float glintR = length(pr - gaze - vec2(-0.045, 0.055)) - 0.038;
-      float glint = 1.0 - smoothstep(-0.01, 0.01, min(glintL, glintR));
-      alpha = outer;
-      col = mix(vec3(1.0), vec3(0.08, 0.05, 0.14), pupil * (1.0 - glint));
-    }
-
-    if (alpha < 0.05) discard;
-    gl_FragColor = vec4(col, alpha);
-  }
-`;
+function clampVisualRadius(r) {
+  if (!Number.isFinite(r)) return BASE_RADIUS;
+  // Already in StarSoot radius range (0.16–0.19 m => 0.32–0.38 m diameter)
+  if (r >= 0.155 && r <= 0.195) return Math.max(0.16, Math.min(0.19, r));
+  // Map legacy stand-in radii (~0.22–0.25) smoothly into 0.33–0.37 m diameter
+  const t = Math.max(0, Math.min(1, (r - 0.20) / 0.06));
+  return 0.165 + t * 0.02;
+}
 
 export function createFlumpkinSystem({ parent, stencilIn }) {
   const root = new Group();
   parent.add(root);
 
-  const ownedGeos = [];
-  const ownedMats = [];
-  const regG = g => { ownedGeos.push(g); return g; };
-  const regM = m => { ownedMats.push(m); return m; };
+  const kit = fluffkinKit({ pool: 'sky-rescue' });
+  let eyesLightBoosted = false;
 
-  // 1. Fuzzy bodies (1 draw call)
-  const bodyGeo = regG(new SphereGeometry(1, 14, 10));
-  const bodyMat = stencilIn(regM(new ShaderMaterial({
-    uniforms: { uNight: { value: 0 } },
-    vertexShader: BODY_VERT,
-    fragmentShader: BODY_FRAG,
-  })));
-  const bodyInst = new InstancedMesh(bodyGeo, bodyMat, MAX_FLUMPKINS);
-  bodyInst.frustumCulled = false;
-  root.add(bodyInst);
-
-  // 2. Animated limbs: 2 arms + 2 feet per Flumpkin (1 draw call)
-  const limbGeo = regG(new CapsuleGeometry(0.18, 0.65, 4, 6));
-  const limbMat = stencilIn(regM(new MeshStandardMaterial({
-    color: 0x1b1526, roughness: 0.78, metalness: 0.05,
-  })));
-  const limbInst = new InstancedMesh(limbGeo, limbMat, MAX_FLUMPKINS * LIMBS_PER_FLUMPKIN);
-  limbInst.frustumCulled = false;
-  root.add(limbInst);
-
-  // 3. Crisp SDF Eyes (1 draw call)
-  const faceGeo = regG(new PlaneGeometry(1.32, 0.72));
-  const exprData = new Float32Array(MAX_FLUMPKINS * 4);
-  const exprAttr = new InstancedBufferAttribute(exprData, 4);
-  faceGeo.setAttribute('aExpr', exprAttr);
-
-  const faceMat = stencilIn(regM(new ShaderMaterial({
-    vertexShader: FACE_VERT,
-    fragmentShader: FACE_FRAG,
-    transparent: true,
-    depthWrite: false,
-  })));
-  const faceInst = new InstancedMesh(faceGeo, faceMat, MAX_FLUMPKINS);
-  faceInst.frustumCulled = false;
-  faceInst.renderOrder = 4;
-  root.add(faceInst);
-
-  // 4. Cute Mini-Parachutes (1 draw call)
-  const chuteGeo = regG(new SphereGeometry(0.55, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.52));
-  const chuteMat = stencilIn(regM(new MeshStandardMaterial({
-    color: 0xffffff, roughness: 0.45, metalness: 0.05, side: DoubleSide,
-  })));
+  // Mini-parachute canopy pool (1 draw call for all active parachuting Flumpkins)
+  const chuteGeo = new SphereGeometry(0.55, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.52);
+  const chuteMat = stencilIn(new MeshStandardMaterial({
+    color: 0xffffff,
+    roughness: 0.42,
+    metalness: 0.04,
+    side: DoubleSide,
+  }));
   const chuteInst = new InstancedMesh(chuteGeo, chuteMat, MAX_CHUTES);
   chuteInst.frustumCulled = false;
   root.add(chuteInst);
 
-  // Pool of Flumpkin state records
+  // Pre-allocate up to MAX_FLUMPKINS genuine StarSoot Flumpkins (hidden slots = 0 draw calls)
+  let allocSeq = 0;
   const flumpkins = [];
   for (let i = 0; i < MAX_FLUMPKINS; i++) {
+    const kitF = kit.makeFluffkin(i, BASE_RADIUS);
+    // Double-ensure carried star stays hidden (fluffkin-model.js already hides it)
+    kitF.soot.starMesh.visible = false;
+    kitF.soot.state.starDetached = true;
+    // Start at far-distance LOD (5 shells); fluffkin-model.js's built-in LOD maintains it dynamically
+    kitF.soot.setDetailLevel(5);
+    kitF.root.visible = false;
+    stencilIn(kitF.root);
+
+    // Gentle sky-world eye brightness boost (front-lit sclera) on shared pool material without altering StarSoot
+    if (!eyesLightBoosted) {
+      kitF.root.traverse((o) => {
+        if (o.name === 'StarSoot_Eyes' && o.material?.uniforms?.uLightDir) {
+          o.material.uniforms.uLightDir.value.copy(_eyeLightDir);
+          eyesLightBoosted = true;
+        }
+      });
+    }
+
+    root.add(kitF.root);
+
     flumpkins.push({
+      slotIndex: i,
       active: false,
+      allocId: 0,
+      role: 'airborne', // 'airborne' | 'villager'
+      kitF,
       x: 0, y: 0, z: -6.2,
-      radius: 0.24,
+      prevX: 0, prevY: 0, prevZ: -6.2,
+      radius: BASE_RADIUS,
       colorHex: FLUFF_COLOURS[i % FLUFF_COLOURS.length],
-      mood: 'neutral', // 'neutral' | 'happy' | 'panic'
-      action: 'idle',  // 'idle' | 'cheer' | 'flail' | 'parachute' | 'boing' | 'lookUp'
-      squash: 0,
-      squashV: 0,
+      mood: 'neutral',  // 'neutral' | 'happy' | 'panic'
+      action: 'idle',   // 'idle' | 'cheer' | 'flail' | 'parachute' | 'boing'
       yaw: 0,
       tilt: 0,
       phase: Math.random() * Math.PI * 2,
-      blinkT: 1.5 + Math.random() * 3.0,
-      blinkVal: 0,
-      lookX: 0,
-      lookY: 0,
       chuteScale: 0,
       homePodIdx: -1,
       hopY: 0,
       hopV: 0,
+      cheerPulse: 0,
+      onEvict: null,
     });
+  }
+
+  function applySlotAppearance(f) {
+    const scaleRatio = f.radius / BASE_RADIUS;
+    f.kitF.root.scale.setScalar(scaleRatio);
+    // Gentle fur rim contrast boost so the velvety black silhouette pops against bright clouds & dark balloons
+    f.kitF.glow.setHex(f.colorHex).lerp(_white, 0.16);
+    f.kitF.glowK = 1.65;
+    f.kitF.soot.setColor(f.colorHex);
+    f.kitF.soot.starMesh.visible = false;
+    f.kitF.soot.state.starDetached = true;
+  }
+
+  function initSlot(f, opts) {
+    f.active = true;
+    f.allocId = ++allocSeq;
+    f.role = opts.role ?? 'airborne';
+    f.x = opts.x ?? 0;
+    f.y = opts.y ?? 0;
+    f.z = opts.z ?? -6.2;
+    f.prevX = f.x;
+    f.prevY = f.y;
+    f.prevZ = f.z;
+    f.radius = clampVisualRadius(opts.radius ?? BASE_RADIUS);
+    f.colorHex = opts.colorHex ?? FLUFF_COLOURS[f.slotIndex % FLUFF_COLOURS.length];
+    f.mood = opts.mood ?? 'neutral';
+    f.action = opts.action ?? 'idle';
+    f.yaw = opts.yaw ?? 0;
+    f.tilt = 0;
+    f.chuteScale = 0;
+    f.homePodIdx = opts.homePodIdx ?? -1;
+    f.hopY = 0;
+    f.hopV = 0;
+    f.cheerPulse = f.action === 'cheer' ? 0.55 : 0;
+    f.onEvict = opts.onEvict ?? null;
+
+    applySlotAppearance(f);
+    f.kitF.squash = 0;
+    f.kitF.squashV = 0;
+    f.kitF.root.position.set(f.x, f.y, f.z);
+    f.kitF.root.rotation.set(0, f.yaw, 0);
+    f.kitF.root.visible = true;
+    return f;
   }
 
   function allocate(opts = {}) {
     for (let i = 0; i < MAX_FLUMPKINS; i++) {
-      const f = flumpkins[i];
-      if (!f.active) {
-        f.active = true;
-        f.x = opts.x ?? 0;
-        f.y = opts.y ?? 0;
-        f.z = opts.z ?? -6.2;
-        f.radius = opts.radius ?? 0.24;
-        f.colorHex = opts.colorHex ?? FLUFF_COLOURS[i % FLUFF_COLOURS.length];
-        f.mood = opts.mood ?? 'neutral';
-        f.action = opts.action ?? 'idle';
-        f.squash = 0;
-        f.squashV = 0;
-        f.yaw = 0;
-        f.tilt = 0;
-        f.chuteScale = 0;
-        f.homePodIdx = opts.homePodIdx ?? -1;
-        f.hopY = 0;
-        f.hopV = 0;
-        _col.setHex(f.colorHex);
-        bodyInst.setColorAt(i, _col);
-        if (bodyInst.instanceColor) bodyInst.instanceColor.needsUpdate = true;
-        return f;
+      if (!flumpkins[i].active) {
+        return initSlot(flumpkins[i], opts);
+      }
+    }
+    // If all 8 slots are occupied and an airborne cluster needs a Flumpkin,
+    // gracefully retire the oldest grounded meadow villager into its home pod.
+    if (opts.role !== 'villager') {
+      let oldest = null;
+      for (let i = 0; i < MAX_FLUMPKINS; i++) {
+        const cand = flumpkins[i];
+        if (cand.active && cand.role === 'villager') {
+          if (!oldest || cand.allocId < oldest.allocId) oldest = cand;
+        }
+      }
+      if (oldest) {
+        const evictCb = oldest.onEvict;
+        oldest.onEvict = null;
+        if (evictCb) evictCb(oldest);
+        return initSlot(oldest, opts);
       }
     }
     return null;
   }
 
   function release(f) {
-    if (f) f.active = false;
+    if (!f || !f.active) return;
+    f.active = false;
+    f.onEvict = null;
+    f.chuteScale = 0;
+    f.kitF.root.visible = false;
   }
 
   function bounce(f, strength = 4.5) {
-    if (!f) return;
-    f.squashV += strength;
+    if (!f || !f.active) return;
+    // Drive StarSoot's own volume-preserving spring directly
+    f.kitF.squashV += strength * 0.72;
     f.hopV = Math.max(f.hopV, 2.2);
+    if (f.action === 'cheer' || f.mood === 'happy') {
+      f.cheerPulse = Math.max(f.cheerPulse, 0.65);
+    }
   }
 
-  function update(dt, time, nightFactor = 0, playerPulling = false) {
-    bodyMat.uniforms.uNight.value = nightFactor;
+  function update(dt, time, nightFactor = 0, playerPulling = false, viewerWorld = null, lookTargetWorld = null) {
+    if (viewerWorld) {
+      kit.viewer.copy(viewerWorld);
+    }
+    if (lookTargetWorld) {
+      _lookWorld.copy(lookTargetWorld);
+    } else if (viewerWorld) {
+      _lookWorld.copy(viewerWorld);
+    } else {
+      _lookWorld.set(0, 0.2, 1.4);
+    }
+
+    const invDt = dt > 1e-4 ? (1 / dt) : 0;
+    const furGlowK = 1.65 + nightFactor * 0.55;
     let chuteIdx = 0;
 
     for (let i = 0; i < MAX_FLUMPKINS; i++) {
       const f = flumpkins[i];
       if (!f.active) {
-        _mat4.compose(_pos.set(0, -50, 0), _quat.identity(), _zero);
-        bodyInst.setMatrixAt(i, _mat4);
-        faceInst.setMatrixAt(i, _mat4);
-        for (let k = 0; k < LIMBS_PER_FLUMPKIN; k++) {
-          limbInst.setMatrixAt(i * LIMBS_PER_FLUMPKIN + k, _mat4);
-        }
+        if (f.kitF.root.visible) f.kitF.root.visible = false;
         continue;
       }
-
-      // Squash-and-stretch spring
-      f.squashV += (-f.squash * 120 - f.squashV * 9.5) * dt;
-      f.squash += f.squashV * dt;
-      f.squash = Math.max(-0.32, Math.min(0.38, f.squash));
 
       // Little meadow hop physics
       if (f.hopY > 0 || f.hopV > 0) {
@@ -288,96 +241,74 @@ export function createFlumpkinSystem({ parent, stencilIn }) {
         if (f.hopY <= 0) {
           f.hopY = 0;
           f.hopV = 0;
-          f.squashV -= 4.2;
+          f.kitF.squashV -= 4.2;
         }
       }
 
-      // Blink timer
-      f.blinkT -= dt;
-      if (f.blinkT <= 0) {
-        f.blinkVal = 1.0;
-        f.blinkT = 2.2 + Math.random() * 3.4;
-      } else if (f.blinkVal > 0) {
-        f.blinkVal = Math.max(0, f.blinkVal - dt * 6.5);
+      if (f.cheerPulse > 0) {
+        f.cheerPulse = Math.max(0, f.cheerPulse - dt);
       }
 
-      const r = f.radius;
-      const sx = r * (1 - f.squash * 0.55);
-      const sy = r * (1 + f.squash);
-      const sz = r * (1 - f.squash * 0.55);
-      const breathe = 1 + Math.sin(time * 2.8 + f.phase) * 0.03;
+      const posY = f.y + f.hopY;
+      f.kitF.root.position.set(f.x, posY, f.z);
+      f.kitF.root.rotation.set(0, f.yaw, 0);
 
-      const bodyY = f.y + f.hopY + sy * 0.92;
-      const swayZ = f.action === 'flail'
-        ? Math.sin(time * 16 + f.phase) * 0.24
-        : (f.action === 'cheer' ? Math.sin(time * 10 + f.phase) * 0.14 : Math.sin(time * 2.2 + f.phase) * 0.05);
-
-      _pos.set(f.x, bodyY, f.z);
-      _euler.set(playerPulling && f.action === 'idle' ? -0.18 : 0, f.yaw, f.tilt + swayZ);
-      _quat.setFromEuler(_euler);
-      _scale.set(sx * breathe, sy * breathe, sz * breathe);
-      _mat4.compose(_pos, _quat, _scale);
-      bodyInst.setMatrixAt(i, _mat4);
-
-      // Face eyes slightly in front of body (+z)
-      _pos.set(
-        f.x + Math.sin(f.yaw) * r * 0.92,
-        bodyY + sy * 0.12,
-        f.z + Math.cos(f.yaw) * r * 0.96,
+      // Compute velocity vector for StarSoot's inertial fur lag
+      _vel.set(
+        (f.x - f.prevX) * invDt,
+        (posY - f.prevY) * invDt,
+        (f.z - f.prevZ) * invDt,
       );
-      _scale.set(r * 0.85, r * 0.85, r * 0.85);
-      _mat4.compose(_pos, _quat, _scale);
-      faceInst.setMatrixAt(i, _mat4);
+      if (_vel.lengthSq() > 9.0) _vel.setLength(3.0);
+      f.prevX = f.x;
+      f.prevY = posY;
+      f.prevZ = f.z;
 
-      const exprId = f.mood === 'panic' ? 2.0 : (f.mood === 'happy' ? 1.0 : 0.0);
-      const lookY = (playerPulling && f.action === 'idle') ? 0.85 : f.lookY;
-      exprData[i * 4 + 0] = exprId;
-      exprData[i * 4 + 1] = f.mood === 'neutral' ? f.blinkVal : 0.0;
-      exprData[i * 4 + 2] = f.lookX;
-      exprData[i * 4 + 3] = lookY;
+      // Map Sky Rescue gameplay states cleanly onto StarSoot's built-in animations
+      _animOpts.lookAt = _lookWorld;
+      _animOpts.flail = false;
+      _animOpts.kick = false;
+      _animOpts.air = false;
+      _animOpts.cheer = false;
+      _animOpts.wave2 = false;
+      _animOpts.lean = 0;
 
-      // 4 Limbs: Left Arm, Right Arm, Left Foot, Right Foot
-      const baseLimb = i * LIMBS_PER_FLUMPKIN;
-      for (let sIdx = 0; sIdx < 2; sIdx++) {
-        const s = sIdx === 0 ? -1 : 1;
-        // Arm
-        let armAngZ = s * 0.75 + Math.sin(time * 3 + f.phase + s) * 0.12;
-        let armYOff = 0.0;
-        if (f.action === 'flail') {
-          armAngZ = s * (2.3 + Math.sin(time * 22 + f.phase + s * 1.7) * 0.55);
-          armYOff = r * 0.35;
-        } else if (f.action === 'cheer' || f.action === 'parachute') {
-          armAngZ = s * (2.65 + Math.sin(time * 14 + f.phase + s) * 0.25);
-          armYOff = r * 0.45;
-        } else if (playerPulling && f.action === 'idle') {
-          armAngZ = s * (2.15 + Math.sin(time * 8 + f.phase + s) * 0.3);
-          armYOff = r * 0.28;
+      if (f.action === 'flail' || f.action === 'boing') {
+        // Carried aloft under balloons or trapped in jelly: wide panicked eyes, flailing arms & kicking feet
+        f.kitF.mood = 'oh';
+        _animOpts.flail = true;
+        _animOpts.kick = true;
+        _animOpts.lean = f.tilt * 0.85;
+      } else if (f.action === 'parachute') {
+        // Floating safely under mini-parachute: airborne pose, happy feet, tracking player
+        f.kitF.mood = 'smile';
+        _animOpts.air = true;
+        _animOpts.kick = true;
+        _animOpts.lean = f.tilt * 0.55;
+      } else if (f.action === 'cheer') {
+        // Rescued / celebrating: joyful squint burst on bounce + alternating raised cheer & wave2 arms
+        f.kitF.mood = f.cheerPulse > 0.25 ? 'happy' : 'smile';
+        if ((i & 1) === 0) {
+          _animOpts.cheer = true;
+        } else {
+          _animOpts.wave2 = true;
         }
-        _pos.set(f.x + s * r * 0.92, bodyY + armYOff, f.z + r * 0.1);
-        _euler.set(0, 0, armAngZ);
-        _quat.setFromEuler(_euler);
-        _scale.setScalar(r * 0.52);
-        _mat4.compose(_pos, _quat, _scale);
-        limbInst.setMatrixAt(baseLimb + sIdx, _mat4);
-
-        // Foot
-        const kick = (f.action === 'flail' || f.action === 'boing')
-          ? Math.sin(time * 20 + f.phase + s * Math.PI) * 0.75
-          : 0;
-        _pos.set(f.x + s * r * 0.38, bodyY - sy * 0.85 + Math.abs(kick) * r * 0.12, f.z + r * 0.12);
-        _euler.set(kick, 0, s * 0.12);
-        _quat.setFromEuler(_euler);
-        _scale.setScalar(r * 0.44);
-        _mat4.compose(_pos, _quat, _scale);
-        limbInst.setMatrixAt(baseLimb + 2 + sIdx, _mat4);
+      } else {
+        // Grounded meadow villager: tracks slingshot/player and waves both arms when player pulls!
+        f.kitF.mood = f.mood === 'happy' ? 'happy' : 'smile';
+        _animOpts.wave2 = playerPulling;
       }
 
-      // Mini-parachute canopy above Flumpkin when floating safely down
+      f.kitF.glowK = furGlowK;
+      kit.animateFluffkin(f.kitF, dt, _vel, _animOpts);
+
+      // Mini-parachute canopy above Flumpkin when floating down
       if (f.chuteScale > 0.02 && chuteIdx < MAX_CHUTES) {
-        _pos.set(f.x, bodyY + r * 2.15, f.z);
+        const r = f.radius;
+        _pos.set(f.x, posY + r * 2.55, f.z);
         _euler.set(0, 0, Math.sin(time * 3.2 + f.phase) * 0.16);
         _quat.setFromEuler(_euler);
-        _scale.setScalar(r * 2.2 * f.chuteScale);
+        _scale.setScalar(r * 2.4 * f.chuteScale);
         _mat4.compose(_pos, _quat, _scale);
         chuteInst.setMatrixAt(chuteIdx, _mat4);
         _col.setHex(f.colorHex);
@@ -392,26 +323,26 @@ export function createFlumpkinSystem({ parent, stencilIn }) {
       _mat4.compose(_pos.set(0, -50, 0), _quat, _zero);
       chuteInst.setMatrixAt(c, _mat4);
     }
-
-    bodyInst.instanceMatrix.needsUpdate = true;
-    faceInst.instanceMatrix.needsUpdate = true;
-    limbInst.instanceMatrix.needsUpdate = true;
     chuteInst.instanceMatrix.needsUpdate = true;
     if (chuteInst.instanceColor) chuteInst.instanceColor.needsUpdate = true;
-    exprAttr.needsUpdate = true;
   }
 
   function reapplyStencils() {
-    stencilIn(bodyMat);
-    stencilIn(limbMat);
-    stencilIn(faceMat);
     stencilIn(chuteMat);
+    for (let i = 0; i < MAX_FLUMPKINS; i++) {
+      stencilIn(flumpkins[i].kitF.root);
+    }
   }
 
   function dispose() {
+    for (let i = 0; i < MAX_FLUMPKINS; i++) {
+      flumpkins[i].active = false;
+      flumpkins[i].onEvict = null;
+      flumpkins[i].kitF.dispose();
+    }
     root.removeFromParent();
-    for (const g of ownedGeos) g.dispose();
-    for (const m of ownedMats) m.dispose();
+    chuteGeo.dispose();
+    chuteMat.dispose();
   }
 
   return {
