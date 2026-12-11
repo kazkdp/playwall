@@ -1,6 +1,6 @@
 // Hijacked festival balloons (story, Kas 2026-12-11): the sky pirate's crew stole the festival's
-// hot air balloons. Each one drifts across the sky with a pirate Flumpkin in a tricorn hat
-// (cheeky "nyah" taunt) and a captured Flumpkin flailing beside him. One hit: the balloon
+// hot air balloons. Each one drifts across the sky with a red pirate Flumpkin
+// (cheeky "nyah" taunt, no hat: Kas 2026-12-11) and a captured Flumpkin flailing beside him. One hit: the balloon
 // sags and sinks, the captive parachutes home (targets.spawnParachuter), and the pirate
 // floats off under a little umbrella, shaking his fists.
 // Uses ally_hot_air_balloon.glb (shared geometry from models.js) and its own StarSoot kit from
@@ -30,20 +30,15 @@ export function createHijackSystem({ parent, stencilIn, models, vfx, audio }) {
   const kit = fluffkinKit({ pool: 'sky-rescue' });
 
   const balloonMat = stencilIn(new MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0 }));
-  const hatMat = stencilIn(new MeshStandardMaterial({ color: 0x2a2233, roughness: 0.7, metalness: 0 }));
-  const bandMat = stencilIn(new MeshStandardMaterial({ color: 0xffd43b, emissive: 0x553300, roughness: 0.4, metalness: 0.3 }));
+  const stickMat = stencilIn(new MeshStandardMaterial({ color: 0x2a2233, roughness: 0.7, metalness: 0 }));
   const brollyMat = stencilIn(new MeshStandardMaterial({ color: 0xff4d6d, roughness: 0.5, side: DoubleSide }));
-  mats.push(balloonMat, hatMat, bandMat, brollyMat);
+  mats.push(balloonMat, stickMat, brollyMat);
 
-  // pirate tricorn: a three-cornered brim + crown + gold band (model space, on top of the head)
-  const brimGeo = new CylinderGeometry(0.075, 0.075, 0.01, 3);
-  const crownGeo = new CylinderGeometry(0.036, 0.046, 0.04, 10);
-  const bandGeo = new CylinderGeometry(0.047, 0.047, 0.01, 10);
   // umbrella canopy + handle
   const canopyGeo = new ConeGeometry(0.13, 0.06, 8, 1, true);
   const stickGeo = new CylinderGeometry(0.004, 0.004, 0.16, 4);
   stickGeo.translate(0, -0.08, 0);
-  geos.push(brimGeo, crownGeo, bandGeo, canopyGeo, stickGeo);
+  geos.push(canopyGeo, stickGeo);
 
   const pool = [];
   for (let i = 0; i < MAX_HIJACKS; i++) {
@@ -74,17 +69,9 @@ export function createHijackSystem({ parent, stencilIn, models, vfx, audio }) {
     stencilIn(pirate.root);
     pirateGroup.add(pirate.root);
     const top = pirate.cy + pirate.r * 0.82;
-    const hat = new Group();
-    hat.position.set(0, top, 0);
-    hat.rotation.set(-0.12, Math.PI / 6, 0);
-    const brim = new Mesh(brimGeo, hatMat);
-    const crown = new Mesh(crownGeo, hatMat); crown.position.y = 0.022;
-    const band = new Mesh(bandGeo, bandMat); band.position.y = 0.01;
-    hat.add(brim, crown, band);
-    pirate.root.add(hat);
     const brolly = new Group();
     brolly.position.set(0.02, top + 0.2, 0);
-    brolly.add(new Mesh(canopyGeo, brollyMat), new Mesh(stickGeo, hatMat));
+    brolly.add(new Mesh(canopyGeo, brollyMat), new Mesh(stickGeo, stickMat));
     brolly.visible = false;
     pirate.root.add(brolly);
 

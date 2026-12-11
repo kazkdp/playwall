@@ -415,10 +415,16 @@ export function createSkyRescueAudio({ listener = null, parent = null } = {}) {
     const slot = acquireBusAt(pos);
     emitTone({ type: 'triangle', f: 165, f2: 48, a: 0.003, d: 0.26, peak: 0.22 }, slot);
     emitNoise({ type: 'bandpass', f: 1600, f2: 520, q: 1.1, a: 0.004, d: 0.32, peak: 0.18 }, slot);
+    // low BOOM you feel in the chest
+    emitTone({ type: 'sine', f: 62, f2: 34, a: 0.004, d: 0.55, peak: 0.34 }, slot);
     // Sparkling crackles
     for (let i = 0; i < 4; i++) {
       const f = PENTA[5 + (i % 4)];
       emitTone({ type: 'sine', f: jitter(f, 0.05), at: 0.05 + i * 0.055, a: 0.002, d: 0.11, peak: 0.08 }, slot);
+    }
+    // crisp crackle tail as the tips glitter
+    for (let i = 0; i < 7; i++) {
+      emitNoise({ type: 'highpass', f: jitter(5200, 0.2), f2: 4200, q: 0.8, at: 0.55 + i * 0.07 + Math.random() * 0.05, a: 0.001, d: 0.035, peak: 0.07 }, slot);
     }
   }
 
