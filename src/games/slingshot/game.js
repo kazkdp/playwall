@@ -30,7 +30,8 @@ import {
 import { createMaterialLibrary } from './materials.js';
 import { createFortressDiorama, applyPortalStencil, createSoftShadowTexture, SLINGSHOT_PORTAL_REF } from './diorama.js';
 import { createSlingshotRig } from './slingshot-rig.js';
-import { createDestructionVfx } from './vfx.js';
+import { createDestructionVfx, setParticleDeck } from './vfx.js';
+import { createChunks } from './chunks.js';
 import { createSlingshotAudio } from './audio.js';
 import { createFortKit, kitOffset } from './fort-kit.js';
 import { createFortUniforms } from './fort-render.js';
@@ -79,7 +80,8 @@ export default {
           configData: {
             useWorker: false,
             gravity: [0, -9.81, 0],
-            updateFrequency: 60,
+            // 90 steps/s (Quest refresh): tall stacks settle without jitter and lean smoothly
+            updateFrequency: 90,
             interpolation: true,
           },
         });
@@ -177,6 +179,7 @@ export default {
       bell: true, onRing: (l, k) => audio.playBell(l.core, k),
     });
     const windmills = createWindmills({ layer: fortKit.props.windmill });
+    const chunks = createChunks({ layers: { wood: fortKit.props.chunkWood, stone: fortKit.props.chunkStone } });
     const lanterns = createLanterns({ layer: fortKit.props.lantern, parent: free, applyStencil: stencil, uniforms: fortUniforms, renderOrder: fortOrder });
     const jellies = createJellies({ parent: free, applyStencil: stencil, renderOrder: fortOrder });
     const fortFx = createFortFx({ parent: vfxContainer, clip: clipUniforms, audio });
@@ -234,6 +237,7 @@ export default {
     // The plinth's deck collider (DECK, 1.30 x 0.60 m): STATIC, never bobbed (the plinth's floating pebbles
     // are visual only). Overshot shots and knocked-off blocks fall off every edge towards the fields far below.
     const DAIS_COLLIDER = Object.freeze({ w: DECK.w, h: 0.24, d: DECK.d, x: 0, y: diorama.deckY - 0.12, z: diorama.fortressZ });
+    setParticleDeck(DECK.w / 2, diorama.fortressZ - DECK.d / 2, diorama.fortressZ + DECK.d / 2);
     makeStaticBox(DAIS_COLLIDER.w, DAIS_COLLIDER.h, DAIS_COLLIDER.d, DAIS_COLLIDER.x, DAIS_COLLIDER.y, DAIS_COLLIDER.z);
     const roomFloorEntity = makeStaticBox(5.5, 0.20, 4.2, 0, roomFloorY - 0.10, 2.0);
     // No ground behind the glass: the fortress floats. Below VOID_Y a fallen block or shot is gone.
@@ -328,7 +332,6 @@ export default {
     let outOfShotsSettle = 0;
     let outOfShotsHold = 0;
     let reloadTimer = 0;
-    let hitstopTimer = 0;
     let anchorSparkCd = 0;
     let buttonCd = 0;
     let scanTimer = 0;
@@ -665,7 +668,16 @@ export default {
       }
     }
 
-    function createBlockPhysicsEntity(visual, def, spec, isStatic) {
+    // A fort is built DYNAMIC but held: no gravity and very heavy drag keep every piece exactly where the
+    // level put it. Waking only drops the drag and turns gravity on (IWSDK syncs PhysicsBody damping and
+    // gravityFactor every frame), so the first hit costs nothing: no bodies are rebuilt at impact.
+    const HOLD_DAMPING = 60;
+    const LIVE_LIN_DAMPING = 0.08;
+    const LIVE_ANG_DAMPING = 0.14;
+    // top-heavy-looking props ride down instead of flipping end over end: centre of mass in their lower part
+    const LOW_COM = { roof: -0.22, spire: -0.28, battlement: -0.12, sail: -0.18 };
+
+    function createBlockPhysicsEntity(visual, def, spec, isStatic, held = false) {
       const shapeIsSphere = def.shape === 'sphere';
 
       if (physicsSys && world && freeEntity) {
@@ -675,9 +687,10 @@ export default {
         return world.createTransformEntity(visual, { parent: freeEntity })
           .addComponent(PhysicsBody, {
             state: isStatic ? PhysicsState.Static : PhysicsState.Dynamic,
-            linearDamping: 0.08,
-            angularDamping: 0.14,
-            gravityFactor: 1.0,
+            linearDamping: held ? HOLD_DAMPING : LIVE_LIN_DAMPING,
+            angularDamping: held ? HOLD_DAMPING : LIVE_ANG_DAMPING,
+            gravityFactor: held ? 0 : 1.0,
+            ...(LOW_COM[def.kit] ? { centerOfMass: [0, def.h * LOW_COM[def.kit], 0] } : {}),
           })
           .addComponent(PhysicsShape, {
             shape: shapeType,
@@ -725,7 +738,7 @@ export default {
       if (b.jelly && !b.jelly.popped) jellies.remove(b.jelly);
     }
 
-    /** The first shot that comes near wakes the whole fort: every frozen piece becomes dynamic. */
+    /** The first shot that comes near wakes the whole fort: drag off, gravity on (no rebuild). */
     function wakeFort() {
       if (fortAwake) return;
       fortAwake = true;
@@ -733,11 +746,11 @@ export default {
         if (b.broken || !b.frozen) continue;
         b.frozen = false;
         b.hasVelSample = false;
-        const spec = MATERIAL_SPECS[b.material] ?? MATERIAL_SPECS.wood;
-        if (physicsSys && world && freeEntity && b.entity) {
-          try { b.entity.dispose({ disposeResources: false }); } catch { /* gone */ }
-          b.entity = createBlockPhysicsEntity(b.mesh, b.def, spec, false);
-        }
+        const e = b.entity;
+        if (!e || typeof e.setValue !== 'function') continue;
+        e.setValue(PhysicsBody, 'linearDamping', LIVE_LIN_DAMPING);
+        e.setValue(PhysicsBody, 'angularDamping', LIVE_ANG_DAMPING);
+        e.setValue(PhysicsBody, 'gravityFactor', 1.0);
       }
     }
 
@@ -794,6 +807,14 @@ export default {
         audio.playJellySwell(b.mesh.position);
       }
     }
+
+    /** a chunk's first hard landing: a small thunk and a puff of dust */
+    function chunkLand(x, y, z, mat, speed) {
+      _chunkPt.set(x, y, z);
+      audio.playRoomBounce(_chunkPt, speed * 0.8, mat);
+      vfx.burstRoomBounce(x, y, z, mat);
+    }
+    const _chunkPt = new Vector3();
 
     function wheelLoose(w) {
       audio.playWobbleCreak(w.center);
@@ -893,6 +914,7 @@ export default {
       lanterns.clear();
       bells.clear();
       windmills.clear();
+      chunks.clear();
       jellies.clear();
       fortFx.clear();
       for (const p of projectiles) {
@@ -975,7 +997,7 @@ export default {
         if (def.rz) visual.rotation.z = def.rz;
 
         const isInitiallyStatic = Boolean(def.isStatic || spec.isStatic || spec.isKinematic);
-        const ent = createBlockPhysicsEntity(visual, def, spec, true);
+        const ent = createBlockPhysicsEntity(visual, def, spec, isInitiallyStatic, !isInitiallyStatic);
 
         if (def.material === 'gem') gemCount++;
         const rec = {
@@ -998,7 +1020,9 @@ export default {
           prevWx: 0, prevWy: 0, prevWz: 0,
           spd: 0, wspd: 0,
           startY,
-          tiltWarned: false,
+          q0: visual.quaternion.clone(),
+          leanT: 0,
+          landCd: 0,
           gorgePlayed: false,
           occluded: false,
           gem: null,
@@ -1070,17 +1094,22 @@ export default {
       syncHud();
     }
 
-    function triggerExplosion(ox, oy, oz, radius, maxImpulse) {
+    /** a blast pushes and damages nearby pieces; quiet = a firework box lifting off (no boom, no fireball) */
+    function triggerExplosion(ox, oy, oz, radius, maxImpulse, quiet = false) {
       wakeFort();
       state.explosions++;
-      lanterns.kick(ox, oy, oz, 2.2);
-      vfx.burstExplosion(ox, oy, oz, radius);
-      audio.playExplosion({ x: ox, y: oy, z: oz });
-      audio.pulseWindGust(1.0);
-      diorama.triggerImpactGust(1.0);
-      diorama.triggerBounceFlash(ox, oy, oz, 0xff922e, 2.8);
-      hitstopTimer = Math.max(hitstopTimer, 0.044);
-      buzzHands(0.88, 68);
+      lanterns.kick(ox, oy, oz, quiet ? 1.2 : 2.2);
+      if (!quiet) {
+        vfx.burstExplosion(ox, oy, oz, radius);
+        audio.playExplosion({ x: ox, y: oy, z: oz });
+        audio.pulseWindGust(1.0);
+        diorama.triggerImpactGust(1.0);
+        diorama.triggerBounceFlash(ox, oy, oz, 0xff922e, 2.8);
+        buzzHands(0.88, 68);
+      } else {
+        diorama.triggerBounceFlash(ox, oy, oz, 0xffd070, 1.2);
+        buzzHands(0.4, 40);
+      }
 
       const originPt = { x: ox, y: oy, z: oz };
       const chainKegs = [];
@@ -1161,7 +1190,9 @@ export default {
     // kit props break into the closest debris look and sound
     const KIT_BURST = { roof: 'stone', battlement: 'stone', spire: 'stone', firework: 'wood', sail: 'wood' };
 
-    function shatterBlock(b, strength = 0.85, allowHitstop = true) {
+    const _brkV = new Vector3();
+    const _brkW = new Vector3();
+    function shatterBlock(b, strength = 0.85, loud = true) {
       if (b.broken) return;
       // a jelly never just breaks: it swells, heaves the fort apart, then pops (jellyPop removes it)
       if (b.jelly) { triggerJelly(b); return; }
@@ -1175,6 +1206,14 @@ export default {
       const p = b.mesh.position;
       const x = p.x, y = p.y, z = p.z;
       const posObj = { x, y, z };
+      // its velocity (wall space) before the body goes, so the chunks carry on moving the same way
+      let breakVel = null; let breakAng = null;
+      if (b.material === 'wood' || b.material === 'stone') {
+        const lv = readBodyLinVel(b.entity); const av = readBodyAngVel(b.entity);
+        breakVel = _brkV.set(0, 0, 0); breakAng = _brkW.set(0, 0, 0);
+        if (lv && !b.frozen) breakVel.set(lv[0], lv[1], lv[2]).applyQuaternion(wallInvQ);
+        if (av && !b.frozen) breakAng.set(av[0], av[1], av[2]).applyQuaternion(wallInvQ);
+      }
       destroyBlockEntity(b);
 
       if (b.material === 'gem') {
@@ -1183,20 +1222,26 @@ export default {
         vfx.burstMaterial('sparkle', x, y, z, 1.0, false);
         audio.playGemCollect(posObj);
         diorama.triggerBounceFlash(x, y, z, 0xffc840, 1.6);
-        if (allowHitstop) hitstopTimer = Math.max(hitstopTimer, 0.03);
         buzzHands(0.5, 36);
       } else if (b.material === 'firework') {
-        vfx.burstMaterial('wood', x, y, z, 1.0, true);
-        triggerExplosion(x, y, z, FIREWORK.blastRadius, FIREWORK.blastImpulse);
+        // the box catches: its fuse fizzes up, the shells lift off with a soft push, then fly out
+        vfx.burstMaterial('wood', x, y, z, 0.5, false);
+        fortFx.fizz(x, y + b.def.h * 0.4, z);
+        audio.playFuseFizz(posObj);
+        triggerExplosion(x, y, z, FIREWORK.blastRadius, FIREWORK.blastImpulse * 0.7, true);
         fortFx.launchFireworks(posObj, readEyeLocal(_eye), PW, PH);
       } else {
         const look = KIT_BURST[b.material] ?? b.material;
-        vfx.burstMaterial(look, x, y, z, strength, true);
+        if (breakVel && (b.material === 'wood' || b.material === 'stone')) {
+          // the block splits into a few pieces that keep its motion and tumble (chunks.js)
+          chunks.spawn(b.material, p, b.mesh.quaternion, [b.def.w, b.def.h, b.def.d], breakVel, breakAng,
+            0.35 + strength * 0.6, b.inRoom, b.vis?.handle?.tint ?? null);
+        }
+        vfx.burstMaterial(look, x, y, z, breakVel ? strength * 0.55 : strength, true);
         audio.playMaterialHit(look, strength, true, posObj);
-        if (b.material === 'stone' && allowHitstop) {
+        if (b.material === 'stone' && loud) {
           diorama.triggerImpactGust(0.65);
           audio.pulseWindGust(0.55);
-          hitstopTimer = Math.max(hitstopTimer, 0.038);
         }
         buzzHands(b.material === 'ice' ? 0.25 : 0.44, 26);
       }
@@ -1533,10 +1578,8 @@ export default {
       }
       state.railY = rig.railY;
 
-      if (hitstopTimer > 0) {
-        hitstopTimer = Math.max(0, hitstopTimer - rawDt);
-      }
-      const safeDt = hitstopTimer > 0 ? rawDt * 0.16 : rawDt;
+      // no hit-stop: freezing time on a hit reads as a stutter in a headset
+      const safeDt = rawDt;
 
       if (buttonCd > 0) buttonCd = Math.max(0, buttonCd - rawDt);
       if (settleTimer > 0) settleTimer = Math.max(0, settleTimer - safeDt);
@@ -1766,9 +1809,16 @@ export default {
           }
 
           if (!b.broken) {
-            if (b.inRoom && dSpeed > 1.25 && (vy - b.prevVy) > 0.75) {
-              audio.playRoomBounce(b.mesh.position, dSpeed, b.material);
-              vfx.burstRoomBounce(bx, by - b.def.h * 0.4, bz, b.material);
+            // landing: a piece that drops onto the deck (or the room floor) lands with a thunk and a puff
+            if (b.landCd > 0) b.landCd -= rawDt;
+            if (b.landCd <= 0 && dSpeed > 0.9 && (vy - b.prevVy) > 0.6) {
+              const bottom = by - b.def.h * 0.5;
+              const onFloor = b.inRoom || Math.abs(bottom - diorama.deckY) < 0.06;
+              if (onFloor) {
+                b.landCd = 0.3;
+                audio.playRoomBounce(b.mesh.position, dSpeed, KIT_BURST[b.material] ?? b.material);
+                vfx.burstRoomBounce(bx, b.inRoom ? roomFloorY : diorama.deckY, bz, KIT_BURST[b.material] ?? b.material);
+              }
             }
 
             const hit = evaluateImpactDamage(b.material, b.hp, dSpeed, dAng, dmgMul);
@@ -1787,18 +1837,34 @@ export default {
               audio.playMaterialHit(b.material, hit.impactStrength, false, b.mesh.position);
             }
 
-            if (!b.tiltWarned && (b.material === 'wood' || b.material === 'stone') && b.def.h >= 0.22) {
-              const tilt = Math.abs(b.mesh.rotation.x) + Math.abs(b.mesh.rotation.z);
-              if (tilt > 0.14 && tilt < 0.65 && Math.hypot(wx, wy, wz) > 0.35) {
-                b.tiltWarned = true;
-                audio.playWobbleCreak(b.mesh.position);
+            // how far this piece has turned from how the level built it (radians)
+            const q = b.mesh.quaternion;
+            const tilt = 2 * Math.acos(Math.min(1, Math.abs(q.x * b.q0.x + q.y * b.q0.y + q.z * b.q0.z + q.w * b.q0.w)));
+
+            // leaning: a piece slowly tipping groans (higher as it goes over) and sheds a little dust
+            if (!b.inRoom && (b.material === 'wood' || b.material === 'stone') && b.def.h >= 0.12
+              && tilt > 0.06 && tilt < 1.2 && b.wspd > 0.2 && b.wspd < 4 && spd < 1.2) {
+              b.leanT -= rawDt;
+              if (b.leanT <= 0) {
+                b.leanT = 0.16 + Math.random() * 0.12;
+                audio.playWobbleCreak(b.mesh.position, tilt / 1.2, b.material === 'stone');
+                vfx.dustTrickle(bx, by - b.def.h * 0.45, bz + b.def.d * 0.5, b.material);
+              }
+            }
+            // skidding along the deck / floor: a gritty scrape
+            if (Math.abs(vy) < 0.25 && Math.hypot(vx, vz) > 0.25 && spd < 2.5) {
+              const bottom = by - b.def.h * 0.5;
+              if (b.inRoom || Math.abs(bottom - diorama.deckY) < 0.04) {
+                audio.playScrape(b.mesh.position, Math.hypot(vx, vz), KIT_BURST[b.material] ?? b.material);
               }
             }
 
             if (b.material === 'gem') {
+              // its support is moving: the star trembles and glows ("about to fall")
+              if (spd > 0.06 || b.wspd > 0.35) gems.excite(b.gem, Math.min(1, spd * 3 + b.wspd * 0.5));
               // falls collect the stars (Kas): a real drop, tipping over or leaving the deck
               const fellFar = (b.startY - by) > GEM.fallCollect && spd > 0.5;
-              const tippedOver = (Math.abs(b.mesh.rotation.x) + Math.abs(b.mesh.rotation.z)) > GEM.tiltCollect;
+              const tippedOver = tilt > GEM.tiltCollect;
               if (fellFar || tippedOver || by < diorama.deckY - 0.35) {
                 shatterBlock(b, 0.9, true);
                 continue;
@@ -1813,10 +1879,10 @@ export default {
         const blockY = b.mesh.position.y;
         const blockZ = b.mesh.position.z;
         if (!b.inRoom && blockZ < -0.5 && blockY < diorama.deckY - 0.45) {
-          // Off the floating platform: it tumbles down into the mist, shrinking away, with a distant echo.
+          // Off the floating platform: it really falls towards the fields far below (the window's bottom
+          // edge hides it on the way down), with a distant echo; gone once well out of view.
           const fall = Math.min(1, (diorama.deckY - 0.45 - blockY) / (diorama.deckY - 0.45 - VOID_Y));
-          if (fall > 0.45) b.mesh.scale.setScalar(Math.max(0.02, 1 - (fall - 0.45) / 0.55));
-          if (!b.gorgePlayed && fall > 0.6) {
+          if (!b.gorgePlayed && fall > 0.35) {
             b.gorgePlayed = true;
             audio.playGorgeLanding(activeGorgeAudio, b.mesh.position);
           }
@@ -1840,6 +1906,7 @@ export default {
       lanterns.update(rawDt, elapsed, deckBounds, VOID_Y, free.matrixWorld, lanternShattered);
       bells.update(rawDt, elapsed, deckBounds, VOID_Y, free.matrixWorld, null);
       windmills.update(rawDt, deckBounds, VOID_Y, wheelLoose, wheelLand);
+      chunks.update(rawDt, deckBounds, roomFloorY, VOID_Y, chunkLand);
       jellies.update(rawDt, elapsed, jellyPush, jellyPop);
       fortFx.update(rawDt, diorama.deckY, roomFloorY, VOID_Y);
       _v0.copy(SUN_DIR_WALL).applyQuaternion(wallQ);
@@ -2011,6 +2078,14 @@ export default {
         const target = projectiles.find(p => p.canSplit);
         return target ? triggerTriSplit(target) : false;
       },
+      /** dev: break the first intact piece of a material or kit kind (e.g. 'firework', 'wood') */
+      breakPiece(kind = 'firework') {
+        const b = blocks.find(q => !q.broken && (q.material === kind || q.def.kit === kind));
+        if (!b) return false;
+        wakeFort();
+        shatterBlock(b, 1, true);
+        return true;
+      },
       forceClear() {
         for (const b of blocks) {
           if (b.material === 'gem' && !b.broken) shatterBlock(b, 1.0, false);
@@ -2058,6 +2133,7 @@ export default {
           gems: blocks.filter(b => b.gem && !b.broken).length,
           bells: bells.lanterns.map(l => l.state),
           windmills: windmills.wheels.map(w => w.state),
+          chunks: chunks.count,
           lanterns: lanterns.lanterns.map(l => l.state),
           pieces: blocks.length,
           rockets: fortFx.rocketsInFlight,

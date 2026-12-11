@@ -19,6 +19,10 @@ const _quat = new Quaternion();
 const _eul = new Euler();
 const _col = new Color();
 
+// The floating deck particles bounce on (wall space). game.js sets it from DECK + the fortress position.
+const DAIS = { x: 0.67, z0: -1.97, z1: -1.33 };
+export function setParticleDeck(halfW, z0, z1) { DAIS.x = halfW + 0.02; DAIS.z0 = z0 - 0.02; DAIS.z1 = z1 + 0.02; }
+
 export function createPool(parent, geo, mat, cap) {
   const mesh = new InstancedMesh(geo, mat, cap);
   mesh.frustumCulled = false;
@@ -97,9 +101,9 @@ export function createPool(parent, geo, mat, cap) {
       it.x += it.vx * dt; it.y += it.vy * dt; it.z += it.vz * dt;
       it.rx += it.vrx * dt; it.ry += it.vry * dt; it.rz += it.vrz * dt;
 
-      // Bounce off the floating deck (-2.02.. -1.28, |x| < 0.80) or the real living room floor (z > 0.05);
-      // behind the wall there is no ground (meadowY is far below: debris falls into the void).
-      const onDais = it.z < -1.26 && it.z > -2.04 && Math.abs(it.x) < 0.82;
+      // Bounce off the floating deck (DAIS) or the real living room floor (z > 0.05); anything else
+      // behind the wall falls away below (meadowY).
+      const onDais = it.z < DAIS.z1 && it.z > DAIS.z0 && Math.abs(it.x) < DAIS.x;
       const inRoom = it.z > 0.05;
       const inMeadow = it.z < -0.4;
       if (onDais || inRoom || inMeadow) {
@@ -539,6 +543,18 @@ export function createDestructionVfx(parent) {
   }
 
   // Dust puff + micro-chips when a tumbled block or orb bounces on the real living room floor!
+  /** a little dust trickling from a joint that is starting to give (leaning pieces) */
+  function dustTrickle(x, y, z, matKey = 'wood') {
+    for (let i = 0; i < 2; i++) {
+      dustPool.spawn({
+        x: x + (Math.random() - 0.5) * 0.04, y, z: z + (Math.random() - 0.5) * 0.03,
+        vx: (Math.random() - 0.5) * 0.12, vy: -0.05 - Math.random() * 0.1, vz: (Math.random() - 0.5) * 0.12,
+        sx: 0.4, sy: 0.3, sz: 0.4, spin: 1.2, life: 0.7 + Math.random() * 0.4,
+        grav: 0.6, drag: 2.8, grow: 1.4, color: matKey === 'wood' ? 0xc8ab84 : 0xd8cebe,
+      });
+    }
+  }
+
   function burstRoomBounce(x, y, z, matKey = 'stone') {
     for (let i = 0; i < 4; i++) {
       const a = Math.random() * 6.28;
@@ -841,6 +857,7 @@ export function createDestructionVfx(parent) {
     clearTrails,
     emitAnchorSparks,
     burstRoomBounce,
+    dustTrickle,
     burstMaterial,
     burstExplosion,
     burstCelebration,

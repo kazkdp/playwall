@@ -398,3 +398,35 @@ test('slingshot world code: stencilled, disposed, no per-frame allocation in upd
   assert.ok(!/transmission|buildPieceVisual|applyWorldTextures/.test(mats2));
 
 });
+
+test('feel pack: blocks split into chunks that fit the block, fort held (not rebuilt) until woken, real firework shells', async () => {
+  const { splitBlock } = await import('../src/games/slingshot/chunks.js');
+  for (const [w, h, d] of [[0.3, 0.03, 0.08], [0.06, 0.24, 0.06], [0.1, 0.1, 0.1]]) {
+    for (const n of [2, 3]) {
+      const parts = splitBlock(w, h, d, n, () => 0.5);
+      assert.equal(parts.length, n);
+      const L = w >= h && w >= d ? 0 : (h >= d ? 1 : 2);
+      const sum = parts.reduce((a, p) => a + p.size[L], 0);
+      assert.ok(Math.abs(sum - [w, h, d][L]) < 1e-9, 'pieces add up to the block length');
+      for (const p of parts) {
+        for (let k = 0; k < 3; k++) {
+          assert.ok(p.size[k] > 0 && p.size[k] <= [w, h, d][k] + 1e-9, 'a piece never outgrows its block');
+          assert.ok(Math.abs(p.offset[k]) + p.size[k] / 2 <= [w, h, d][k] / 2 + 1e-9, 'a piece stays inside the block');
+        }
+      }
+    }
+  }
+  const game = fs.readFileSync(path.join(SLING, 'game.js'), 'utf8');
+  const wake = game.slice(game.indexOf('function wakeFort()'), game.indexOf('function readEyeLocal('));
+  assert.ok(!/createBlockPhysicsEntity|dispose\(/.test(wake), 'waking the fort rebuilds no bodies');
+  assert.match(wake, /setValue\(PhysicsBody, 'gravityFactor', 1\.0\)/);
+  assert.ok(!/hitstop/i.test(game), 'no hit-stop');
+  assert.ok(!/addShake|havok-direct|isDirectHavok/.test(game), 'no world shake, one physics engine');
+  assert.match(game, /updateFrequency: 90/);
+  assert.match(game, /chunks\.clear\(\)/);
+  const fx = fs.readFileSync(path.join(SLING, 'fort-fx.js'), 'utf8');
+  for (const shell of ['peony', 'willow', 'ring', 'crackle']) assert.match(fx, new RegExp(`'${shell}'`));
+  const shatter = game.slice(game.indexOf("} else if (b.material === 'firework') {"), game.indexOf('const look = KIT_BURST'));
+  assert.match(shatter, /quiet|, true\)/, 'a firework box lifts off quietly, no explosion');
+  assert.ok(!/new PointLight|castShadow\s*=\s*true/.test(fs.readFileSync(path.join(SLING, 'chunks.js'), 'utf8') + fx));
+});

@@ -129,6 +129,21 @@ export function createFortKit({ parent, applyStencil, uniforms, renderOrder = 0 
     props[kind].portal.name = `fort-${kind}`; props[kind].room.name = `fort-${kind}-room`;
   }
 
+  // ---- chunks: a broken wood / stone block splits into a few pieces that tumble (chunks.js). One small
+  // chamfered cube per material (no iron straps), scaled per chunk; no crack overlay. ----
+  for (const kind of ['wood', 'stone']) {
+    const isWood = kind === 'wood';
+    const m = blockMat(isWood ? woodMap : stoneMap, isWood ? woodNormal : stoneNormal, isWood ? 0.8 : 0.92, null);
+    const g = createChamferBoxGeometry(0.1, 0.1, 0.1, 0.011, 1, 1 / (isWood ? WOOD_TILE : STONE_TILE), isWood);
+    finishBlockColors(g, isWood ? 3.1 : 5.7, kind);
+    addEdgeAttribute(g);
+    g.computeBoundingSphere();
+    geometries.push(g);
+    const key = isWood ? 'chunkWood' : 'chunkStone';
+    props[key] = createPropLayer({ parent, geometry: g, portalMat: m.portal, roomMat: m.room, capacity: 36, renderOrder });
+    props[key].portal.name = `fort-${key}`; props[key].room.name = `fort-${key}-room`;
+  }
+
   // ---- load the models ----
   const loaded = {};
   let modelsLoaded = 0;
