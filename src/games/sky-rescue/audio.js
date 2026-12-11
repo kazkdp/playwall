@@ -436,6 +436,30 @@ export function createSkyRescueAudio({ listener = null, parent = null } = {}) {
     }
   }
 
+  function playAirshipHorn(pos = null, isBoss = false) {
+    const slot = acquireBusAt(pos);
+    const f = isBoss ? 110 : 165;
+    // Cheerful brass zeppelin "tooo-tooot!" entry telegraph
+    emitTone({ type: 'sawtooth', f, f2: f * 0.96, a: 0.025, d: 0.18, peak: 0.09 }, slot);
+    emitTone({ type: 'triangle', f: f * 1.5, f2: f * 1.48, a: 0.025, d: 0.18, peak: 0.06 }, slot);
+    emitTone({ type: 'sawtooth', f: f * 1.12, f2: f * 1.06, at: 0.22, a: 0.025, d: 0.28, peak: 0.10 }, slot);
+    emitTone({ type: 'triangle', f: f * 1.68, f2: f * 1.62, at: 0.22, a: 0.025, d: 0.28, peak: 0.07 }, slot);
+  }
+
+  function playOverchargeFire(pos = null) {
+    const slot = acquireBusAt(pos);
+    emitTone({ type: 'sine', f: 880, f2: 1760, a: 0.004, d: 0.16, peak: 0.14 }, slot);
+    emitTone({ type: 'triangle', f: 523.25, f2: 1046.5, at: 0.02, a: 0.004, d: 0.20, peak: 0.12 }, slot);
+  }
+
+  function playWeakSpotCrit(pos = null) {
+    const slot = acquireBusAt(pos);
+    // Resonant bell + juicy amber jelly tank detonation!
+    emitTone({ type: 'triangle', f: 220, f2: 70, a: 0.003, d: 0.24, peak: 0.24 }, slot);
+    emitTone({ type: 'sine', f: 783.99, f2: 1567.98, a: 0.003, d: 0.22, peak: 0.16 }, slot);
+    emitNoise({ type: 'bandpass', f: 1450, f2: 420, q: 1.8, a: 0.004, d: 0.22, peak: 0.18 }, slot);
+  }
+
   function tick(dt) {
     if (popCd > 0) popCd = Math.max(0, popCd - dt);
     if (chirpCd > 0) chirpCd = Math.max(0, chirpCd - dt);
@@ -475,6 +499,9 @@ export function createSkyRescueAudio({ listener = null, parent = null } = {}) {
     playJellyTrap,
     playAirshipHit,
     playAirshipDeflate,
+    playAirshipHorn,
+    playOverchargeFire,
+    playWeakSpotCrit,
     playFlumpkinChirp,
     playDriftAway,
     playVillageCheer,

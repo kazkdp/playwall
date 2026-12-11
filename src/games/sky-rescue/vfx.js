@@ -249,7 +249,35 @@ export function createVfxSystem({ worldParent, roomParent, stencilIn }) {
     lobOrb.visible = true;
   }
 
-  function updatePool(pool, inst, dt) {
+  // Real-room scanned floor & furniture boxes (wall-local) for First-Encounters-style ember bounces!
+  let roomFloorY = -1.35;
+  let roomBoxes = [];
+
+  function setRoomSurfaces(floorY, boxes = []) {
+    if (Number.isFinite(floorY)) roomFloorY = floorY;
+    roomBoxes = boxes;
+  }
+
+  function emitTrailSpark(x, y, z, colorHex, isOvercharged = false) {
+    const size = isOvercharged ? 0.048 : 0.032;
+    const life = isOvercharged ? 0.30 : 0.20;
+    const col = isOvercharged ? 0xffe066 : colorHex;
+    if (z > -0.05) {
+      spawnRoomPart(
+        x, y, z,
+        (Math.random() - 0.5) * 0.25, (Math.random() - 0.5) * 0.25, (Math.random() - 0.5) * 0.15,
+        col, size, life, 0.2, 3.0,
+      );
+    } else {
+      spawnWorldPart(
+        x, y, z,
+        (Math.random() - 0.5) * 0.35, (Math.random() - 0.5) * 0.35, (Math.random() - 0.5) * 0.2,
+        col, size * 1.45, life, 0.3, 2.8,
+      );
+    }
+  }
+
+  function updatePool(pool, inst, dt, bounceRoom = false) {
     for (let i = 0; i < pool.length; i++) {
       const p = pool[i];
       if (!p.active) {
@@ -268,10 +296,37 @@ export function createVfxSystem({ worldParent, roomParent, stencilIn }) {
       p.vx *= damp;
       p.vy = p.vy * damp - p.grav * dt;
       p.vz *= damp;
+      const prevY = p.y;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.z += p.vz * dt;
       p.rot += p.spin * dt;
+
+      // Bounce living-room firework sparks off real floor & scanned furniture (tables/couches)!
+      if (bounceRoom && p.z > 0.05 && p.vy < 0) {
+        let bounced = false;
+        for (let b = 0; b < roomBoxes.length; b++) {
+          const box = roomBoxes[b];
+          if (
+            p.x >= box.minX && p.x <= box.maxX &&
+            p.z >= box.minZ && p.z <= box.maxZ &&
+            prevY >= box.topY - 0.04 && p.y <= box.topY + 0.015
+          ) {
+            p.y = box.topY + 0.015;
+            p.vy = -p.vy * 0.48;
+            p.vx *= 0.78;
+            p.vz *= 0.78;
+            bounced = true;
+            break;
+          }
+        }
+        if (!bounced && p.y <= roomFloorY + 0.015) {
+          p.y = roomFloorY + 0.015;
+          p.vy = -p.vy * 0.45;
+          p.vx *= 0.75;
+          p.vz *= 0.75;
+        }
+      }
 
       const k = p.age / p.life;
       const sc = p.size * (1 - k * 0.85);
@@ -285,8 +340,8 @@ export function createVfxSystem({ worldParent, roomParent, stencilIn }) {
   }
 
   function update(dt) {
-    updatePool(worldPool, worldInst, dt);
-    updatePool(roomPool, roomInst, dt);
+    updatePool(worldPool, worldInst, dt, false);
+    updatePool(roomPool, roomInst, dt, true);
 
     // Update shockwave rings
     _quat.identity();
@@ -392,6 +447,8 @@ export function createVfxSystem({ worldParent, roomParent, stencilIn }) {
     spawnShockwave,
     launchLivingRoomFireworks,
     launchAmmoLob,
+    setRoomSurfaces,
+    emitTrailSpark,
     update,
     reapplyStencils,
     dispose,

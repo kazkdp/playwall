@@ -334,3 +334,103 @@ export function findArcTarget(pts, count, targets, outHit = null) {
   }
   return null;
 }
+
+/**
+ * 60 ms ring-buffer stabilizer for bare-hand WebXR slingshot releases.
+ * Opening a pinch or fist nudges the palm 2-4 cm in the final 40-50 ms before grip drops;
+ * sampling the pull pose from ~48 ms prior keeps bare-hand release aim rock-solid.
+ */
+export function createPullStabilizer(windowSec = 0.048) {
+  const N = 10;
+  const ring = Array.from({ length: N }, () => ({ t: -1, x: 0, y: 0, z: 0 }));
+  let head = 0;
+  let count = 0;
+
+  return {
+    reset() {
+      head = 0;
+      count = 0;
+    },
+    push(t, x, y, z) {
+      const slot = ring[head];
+      slot.t = t;
+      slot.x = x;
+      slot.y = y;
+      slot.z = z;
+      head = (head + 1) % N;
+      if (count < N) count++;
+    },
+    sample(now, fallback) {
+      if (count === 0) return fallback;
+      const targetT = now - windowSec;
+      let best = null;
+      let bestErr = Infinity;
+      for (let i = 0; i < count; i++) {
+        const idx = (head - 1 - i + N) % N;
+        const s = ring[idx];
+        const err = Math.abs(s.t - targetT);
+        if (err < bestErr) {
+          bestErr = err;
+          best = s;
+        }
+      }
+      if (!best || best.z < 0.04) return fallback;
+      return { x: best.x, y: best.y, z: best.z };
+    },
+  };
+}
+
+/**
+ * Subtle invisible bullet magnetism (~42% angular pull within an ~8° cone at release):
+ * Computes where the unassisted ballistic arc passes each target's Z-plane; if within
+ * the magnetism cone, gently blends the velocity toward the exact intercept vector.
+ */
+export function applyBulletMagnetism(origin, velocity, targets, opts = {}) {
+  if (!targets || targets.length === 0 || velocity.z >= -1.0) return velocity;
+  const gravity = opts.gravity ?? GRAVITY;
+  const strength = opts.strength ?? 0.44;
+  const maxConeTan = opts.maxConeTan ?? 0.145; // ~8.2 degrees
+
+  let bestTarget = null;
+  let bestScore = Infinity;
+  let bestT = 0;
+
+  for (let i = 0; i < targets.length; i++) {
+    const tgt = targets[i];
+    const dz = tgt.z - origin.z;
+    if (dz >= -1.0) continue;
+    const t = dz / velocity.z;
+    if (t <= 0.08 || t > 1.35) continue;
+
+    // Where unassisted shot lands at target's Z plane
+    const px = origin.x + velocity.x * t;
+    const py = origin.y + velocity.y * t + 0.5 * gravity * t * t;
+    const dist = Math.hypot(px - tgt.x, py - tgt.y);
+    const maxAllowed = Math.abs(dz) * maxConeTan + (tgt.radius ?? 0.5) * 0.45;
+    if (dist <= maxAllowed && dist < bestScore) {
+      bestScore = dist;
+      bestTarget = tgt;
+      bestT = t;
+    }
+  }
+
+  if (!bestTarget) return velocity;
+
+  // Exact ballistic velocity needed to hit bestTarget at time bestT
+  const reqVx = (bestTarget.x - origin.x) / bestT;
+  const reqVy = (bestTarget.y - origin.y - 0.5 * gravity * bestT * bestT) / bestT;
+  const reqVz = (bestTarget.z - origin.z) / bestT;
+
+  const speed = Math.hypot(velocity.x, velocity.y, velocity.z) || 12;
+  const bx = velocity.x + (reqVx - velocity.x) * strength;
+  const by = velocity.y + (reqVy - velocity.y) * strength;
+  const bz = velocity.z + (reqVz - velocity.z) * strength;
+  const bLen = Math.hypot(bx, by, bz) || 1;
+
+  return {
+    x: (bx / bLen) * speed,
+    y: (by / bLen) * speed,
+    z: (bz / bLen) * speed,
+  };
+}
+

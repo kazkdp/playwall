@@ -2,6 +2,9 @@
 // Combines the bare-hand auto-height brass-rail wall slingshot (ported from slingshot)
 // with Flumpkin characters, home pods, and meadow village (ported from fluffkin) inside
 // a vibrant, pure-Three.js living sky world (zero Havok WASM, < 28 draw calls, 72-90 FPS).
+// Tier 1 + 2 Polish: Pixar SSS teardrop balloons, anti-jitter 48ms release buffer, invisible
+// bullet magnetism, Overcharged Golden Shots, glowing orb ribbon trails, critical jelly-tank
+// weak spots, real-hand passthrough cutout, real-room furniture ember bounces, and choreographed waves.
 import {
   Group, InstancedMesh, SphereGeometry, MeshBasicMaterial,
   Vector3, Quaternion, Matrix4, Color,
@@ -12,6 +15,7 @@ import {
   clampRailHeight, computeVerticalFraming,
   computePseudoHapticPull, computeSlingshotLaunch,
   computeTriSplitVelocities, closestPointOnSeg,
+  createPullStabilizer, applyBulletMagnetism,
 } from './ballistics.js';
 import { createSlingshotRig } from './slingshot-rig.js';
 import { createSkyRescueAudio } from './audio.js';
@@ -19,6 +23,7 @@ import { createSkyWorld, stencilIn } from './world.js';
 import { createFlumpkinSystem, FLUFF_COLOURS } from './flumpkins.js';
 import { createTargetSystem } from './targets.js';
 import { createVfxSystem } from './vfx.js';
+import { createHandCutout } from './hand-cutout.js';
 
 const MAX_PULL = 0.82;
 const RELOAD_DELAY = 0.32;
@@ -27,6 +32,8 @@ const MAX_VILLAGERS = 7;
 
 const _v0 = new Vector3();
 const _v1 = new Vector3();
+const _cMin = new Vector3();
+const _cMax = new Vector3();
 const _headWorld = new Vector3();
 const _headLocal = new Vector3();
 const _scaleScratch = new Vector3();
@@ -37,7 +44,7 @@ const _zero = new Vector3(0, 0, 0);
 const _hitPt = { x: 0, y: 0, z: 0, t: 0 };
 
 export default {
-  create({ PW, PH, group, world = null, head = null, listener = null, origin = null }) {
+  create({ PW, PH, group, world = null, head = null, listener = null, origin = null, room = null }) {
     const hasStencil = Boolean(
       world?.renderer?.getContext?.()?.getContextAttributes?.()?.stencil
       ?? world?.renderer?.getContextAttributes?.()?.stencil
@@ -66,7 +73,6 @@ export default {
     }
     readFrame();
 
-    // Unclipped room-space container synced to PlayWall's transform
     const free = new Group();
     const freeEntity = world ? world.createTransformEntity(free) : null;
     if (!freeEntity) {
@@ -77,7 +83,6 @@ export default {
       free.updateMatrixWorld(true);
     }
 
-    // Initial head height & vertical framing
     let openHeadY = null;
     if (head && typeof head.getWorldPosition === 'function') {
       head.getWorldPosition(_v0).applyMatrix4(toWall);
@@ -89,6 +94,7 @@ export default {
     const skyWorld = createSkyWorld({ PW, PH, freeGroup: free, meadowY: framing.meadowY, useStencil: hasStencil });
     const rig = createSlingshotRig({ PW, PH, freeGroup: free });
     const audio = createSkyRescueAudio({ listener, parent: free });
+    const handCutout = createHandCutout(world);
     const clip = m => (hasStencil ? stencilIn(m) : m);
     const flumpkins = createFlumpkinSystem({ parent: skyWorld.worldGroup, stencilIn: clip });
     const vfx = createVfxSystem({ worldParent: skyWorld.worldGroup, roomParent: free, stencilIn: clip });
@@ -101,6 +107,29 @@ export default {
       audio,
     });
 
+    // Scan real-room furniture (SceneUnderstandingSystem via room.furniture) for living-room ember bounces!
+    const roomBoxes = [];
+    let furnitureScanTimer = 0.5;
+    function refreshRoomSurfaces() {
+      roomBoxes.length = 0;
+      const list = room?.furniture?.() ?? [];
+      for (let i = 0; i < list.length; i++) {
+        const f = list[i];
+        if (!f?.min || !f?.max) continue;
+        _cMin.set(f.min[0], f.min[1], f.min[2]).applyMatrix4(toWall);
+        _cMax.set(f.max[0], f.max[1], f.max[2]).applyMatrix4(toWall);
+        const minX = Math.min(_cMin.x, _cMax.x);
+        const maxX = Math.max(_cMin.x, _cMax.x);
+        const minZ = Math.min(_cMin.z, _cMax.z);
+        const maxZ = Math.max(_cMin.z, _cMax.z);
+        const topY = Math.max(_cMin.y, _cMax.y);
+        if (maxZ > 0.05) {
+          roomBoxes.push({ minX, maxX, minZ, maxZ, topY });
+        }
+      }
+      vfx.setRoomSurfaces(roomFloorY, roomBoxes);
+    }
+
     // ---- 3. Batched Flying Projectile Pool (1 InstancedMesh = 1 draw call!) ----
     const projGeo = new SphereGeometry(1, 10, 8);
     const projMat = new MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
@@ -112,19 +141,20 @@ export default {
     const projectiles = Array.from({ length: MAX_PROJ }, () => ({
       active: false,
       type: 'berry',
+      overcharged: false,
       x: 0, y: 0, z: 0,
       px: 0, py: 0, pz: 0,
       vx: 0, vy: 0, vz: 0,
       radius: 0.056,
       hitBonus: 0.16,
       age: 0,
+      trailCd: 0,
       canSplit: false,
-      pierceCount: 0,
       hitIds: new Set(),
     }));
     let projCursor = 0;
 
-    function spawnProjectile(type, startPos, vel, canSplit = null) {
+    function spawnProjectile(type, startPos, vel, { canSplit = null, overcharged = false } = {}) {
       const spec = AMMO_TYPES[type] ?? AMMO_TYPES.berry;
       const p = projectiles[projCursor];
       const idx = projCursor;
@@ -132,17 +162,18 @@ export default {
 
       p.active = true;
       p.type = type;
+      p.overcharged = overcharged;
       p.x = startPos.x; p.y = startPos.y; p.z = startPos.z;
       p.px = startPos.x; p.py = startPos.y; p.pz = startPos.z;
       p.vx = vel.x; p.vy = vel.y; p.vz = vel.z;
-      p.radius = spec.radius;
-      p.hitBonus = spec.hitBonus;
+      p.radius = spec.radius * (overcharged ? 1.18 : 1.0);
+      p.hitBonus = spec.hitBonus + (overcharged ? 0.06 : 0);
       p.age = 0;
+      p.trailCd = 0;
       p.canSplit = canSplit ?? (spec.splitCount > 0);
-      p.pierceCount = 0;
       p.hitIds.clear();
 
-      _col.setHex(spec.color);
+      _col.setHex(overcharged ? 0xffe066 : spec.color);
       projInst.setColorAt(idx, _col);
       if (projInst.instanceColor) projInst.instanceColor.needsUpdate = true;
       return p;
@@ -154,8 +185,8 @@ export default {
       const vels = computeTriSplitVelocities({ x: proj.vx, y: proj.vy, z: proj.vz }, 0.13);
       proj.vx = vels[0].x; proj.vy = vels[0].y; proj.vz = vels[0].z;
       const originPos = { x: proj.x, y: proj.y, z: proj.z };
-      spawnProjectile('split', originPos, vels[1], false);
-      spawnProjectile('split', originPos, vels[2], false);
+      spawnProjectile('split', originPos, vels[1], { canSplit: false, overcharged: proj.overcharged });
+      spawnProjectile('split', originPos, vels[2], { canSplit: false, overcharged: proj.overcharged });
       vfx.burstConfetti(proj.x, proj.y, proj.z, 8, 0xff6bd6);
       audio.playTriSplit(originPos);
       return true;
@@ -191,11 +222,10 @@ export default {
       f.tilt = 0;
       villagers.push({ f, homeX: f.x, homeZ: f.z, podIdx: pod.index, hopCd: 1.5 + Math.random() * 2.5 });
     }
-    // Seed 2 welcoming villagers on the meadow from the start
     addVillager(2);
     addVillager(4);
 
-    // ---- 5. Progression & Living Day Loop (Zero Menus) ----
+    // ---- 5. Progression & Choreographed Living Day Loop (Zero Menus) ----
     const state = {
       rescued: 0,
       streak: 0,
@@ -205,12 +235,13 @@ export default {
       railY: rig.railY,
     };
 
-    let cycleRescues = 0; // rescues inside the current 4-act sunrise loop
+    let cycleRescues = 0;
+    let firstBouquetSpawned = false;
     let bossSpawnedInCycle = false;
     let queuedSpecialAmmo = null;
     let reloadTimer = 0;
-    let balloonSpawnTimer = 1.2;
-    let airshipSpawnTimer = 4.0;
+    let balloonSpawnTimer = 0.8;
+    let airshipSpawnTimer = 3.8;
     let elapsed = 0;
     let disposed = false;
     let stencilRefreshTimer = 0.8;
@@ -237,16 +268,10 @@ export default {
       }
       triggerVillageCheer(info?.x ?? 0, info?.y ?? framing.meadowY, info?.z ?? -6.2);
 
-      // Update seamless 4-Act Day Progression!
-      // Act 0: 0-3 rescues (Morning Breeze)
-      // Act 1: 4-8 rescues (Midday Zeppelins)
-      // Act 2: 9-13 rescues (Golden Hour Convoys + Firework Crates)
-      // Act 3: 14+ rescues (Starry Lantern Night + Giant Boss Blimp -> Sunrise!)
       const nextAct = cycleRescues < 4 ? 0 : (cycleRescues < 9 ? 1 : (cycleRescues < 14 ? 2 : 3));
       state.act = nextAct;
       skyWorld.setActProgress(nextAct);
 
-      // Rescue streak reward: village joyfully lobs a special glowing orb into your slingshot pouch!
       if (state.streak > 0 && state.streak % 3 === 0) {
         const rewardType = state.streak % 6 === 0 ? 'star' : 'split';
         const thrower = villagers[Math.floor(Math.random() * villagers.length)];
@@ -269,17 +294,15 @@ export default {
 
     function onShipDefeated(ship) {
       if (ship.isBoss) {
-        // Boss Blimp defeated! Big celebratory living-room firework shower + smooth Sunrise loop!
         vfx.launchLivingRoomFireworks(
-          ship.x, ship.y, ship.z, 5, _headLocal, PW, PH,
+          ship.x, ship.y, ship.z, 6, _headLocal, PW, PH,
           (pos) => audio.playFireworkBurst(pos),
         );
         triggerVillageCheer(0, framing.meadowY, -6.0);
-        // Dawn a fresh Sunrise!
         cycleRescues = 0;
         bossSpawnedInCycle = false;
         state.act = 0;
-        skyWorld.setActProgress(4.0); // smoothly wraps Starry Night -> Sunrise!
+        skyWorld.setActProgress(4.0); // smoothly dawns Sunrise!
       } else {
         state.rescued++;
         state.streak++;
@@ -289,9 +312,10 @@ export default {
       }
     }
 
-    // ---- 6. Bare-Hand (Pinch OR Fist) & Controller Grab/Pull + Desktop Pointer Fallback ----
+    // ---- 6. Forgiving Bare-Hand Grab/Pull with 48 ms Anti-Jitter Stabilizer & Bullet Magnetism ----
     let currentHands = [];
     let prevPullDist = 0;
+    const pullStabilizer = createPullStabilizer(0.048);
     const grabState = {
       activeSide: null,
       lastTensionStep: 0,
@@ -370,22 +394,34 @@ export default {
         return false;
       }
 
+      // Overcharged Golden Shot when released at >= 92% Full-Charge Lock!
+      const overcharged = launch.tension >= 0.92;
       _v1.set(
         rig.anchorPos.x + pseudo.visualPull.x,
         rig.anchorPos.y + pseudo.visualPull.y,
         rig.anchorPos.z + pseudo.visualPull.z,
       );
-      spawnProjectile(rig.currentAmmo, _v1, launch.velocity);
+
+      // Apply subtle invisible bullet magnetism (~44% angular pull inside ~8° cone)
+      const assistedVel = applyBulletMagnetism(_v1, launch.velocity, targets.getAimTargets());
+      if (overcharged) {
+        assistedVel.x *= 1.07;
+        assistedVel.y *= 1.07;
+        assistedVel.z *= 1.07;
+      }
+
+      spawnProjectile(rig.currentAmmo, _v1, assistedVel, { overcharged });
       rig.setLoaded(false);
-      rig.releaseSnap(launch.velocity);
+      rig.releaseSnap(assistedVel);
       audio.playTwang(launch.tension, _v1);
-      buzzHands(0.45 + launch.tension * 0.40, 32);
+      if (overcharged) audio.playOverchargeFire(_v1);
+      buzzHands(0.45 + launch.tension * 0.42, overcharged ? 42 : 32);
 
       reloadTimer = RELOAD_DELAY;
       return true;
     }
 
-    // Desktop mouse/pointer fallback for IWER / browser preview
+    // Desktop mouse/pointer fallback
     const domEl = world?.renderer?.domElement ?? (typeof document !== 'undefined' ? document.querySelector('#scene canvas') : null);
     const mouseDrag = { active: false, startX: 0, startY: 0, pull: { x: 0, y: 0, z: 0 } };
 
@@ -440,7 +476,6 @@ export default {
       window.addEventListener('keydown', onKeyDown);
     }
 
-    // Spill-in slingshot rig when portal opens
     if (origin) {
       animateSpillIn([rig.root], origin, { dur: 0.44, stagger: 0.04, arc: 0.10 });
     }
@@ -471,8 +506,15 @@ export default {
 
       syncFrame();
       audio.tick(safeDt);
+      handCutout.update();
 
-      // Re-apply stencil mask bit 0x80 briefly after unfold so core pwClip never strips it
+      // Refresh real-room scanned furniture periodically for living-room ember bounces
+      furnitureScanTimer -= safeDt;
+      if (furnitureScanTimer <= 0) {
+        furnitureScanTimer = 2.0;
+        refreshRoomSurfaces();
+      }
+
       if (stencilRefreshTimer > 0) {
         stencilRefreshTimer -= safeDt;
         if (stencilRefreshTimer <= 0 && hasStencil) {
@@ -483,7 +525,6 @@ export default {
         }
       }
 
-      // Auto-height rail tracking (locks during pull) + dynamic vertical framing!
       if (head && typeof head.getWorldPosition === 'function') {
         head.getWorldPosition(_headWorld);
         _headLocal.copy(_headWorld).applyMatrix4(toWall);
@@ -493,7 +534,6 @@ export default {
       framing = computeVerticalFraming(rig.railY, PH, roomFloorY);
       skyWorld.setMeadowY(framing.meadowY);
 
-      // Auto-reload slingshot pouch (loads queued special ammo if available, else Sky Berry)
       if (!rig.loaded && reloadTimer > 0) {
         reloadTimer -= safeDt;
         if (reloadTimer <= 0) {
@@ -506,7 +546,7 @@ export default {
         }
       }
 
-      // Forgiving Bare-Hand (Pinch OR Fist) & Controller Grab-Pull-Release
+      // Bare-Hand (Pinch OR Fist) & Controller Grab-Pull-Release with 48 ms Anti-Jitter Stabilizer
       const seenSides = { left: false, right: false };
       for (let i = 0; i < currentHands.length; i++) {
         const h = currentHands[i];
@@ -522,13 +562,16 @@ export default {
         grabState.prevGrip[side] = isGripping;
 
         if (grabState.activeSide === side) {
+          const rawPull = { x: hx - rig.anchorPos.x, y: hy - rig.anchorPos.y, z: hz - rig.anchorPos.z };
           if (!isGripping || h.end) {
-            const pull = { x: hx - rig.anchorPos.x, y: hy - rig.anchorPos.y, z: hz - rig.anchorPos.z };
+            // Sample stabilized pull from ~48 ms before finger-open to remove bare-hand release jitter!
+            const stablePull = pullStabilizer.sample(elapsed, rawPull);
             grabState.activeSide = null;
-            fireFromPull(pull);
+            pullStabilizer.reset();
+            fireFromPull(stablePull);
           } else {
-            const pull = { x: hx - rig.anchorPos.x, y: hy - rig.anchorPos.y, z: hz - rig.anchorPos.z };
-            applyPullPose(pull, safeDt, h);
+            pullStabilizer.push(elapsed, rawPull.x, rawPull.y, rawPull.z);
+            applyPullPose(rawPull, safeDt, h);
           }
         } else if (!grabState.activeSide && justGripped) {
           const distPouch = Math.hypot(hx - rig.pouchPos.x, hy - rig.pouchPos.y, hz - rig.pouchPos.z);
@@ -536,6 +579,7 @@ export default {
             grabState.activeSide = side;
             grabState.lastTensionStep = 0;
             prevPullDist = 0;
+            pullStabilizer.reset();
             h.buzz?.(0.26, 20);
           } else {
             const splitTarget = projectiles.find(p => p.active && p.canSplit);
@@ -545,6 +589,7 @@ export default {
       }
       if (grabState.activeSide && !seenSides[grabState.activeSide]) {
         grabState.activeSide = null;
+        pullStabilizer.reset();
         audio.updateStretchAudio(0, 0, rig.pouchPos, false);
         rig.cancelPull();
       }
@@ -552,7 +597,7 @@ export default {
         audio.updateStretchAudio(0, 0, rig.pouchPos, false);
       }
 
-      // ---- 8. Advance Projectiles & Swept Segment-to-Sphere Collisions (closestPointOnSeg) ----
+      // ---- 8. Advance Projectiles, Ribbon Trails & Swept Segment-to-Sphere Collisions ----
       _quat.identity();
       for (let i = 0; i < MAX_PROJ; i++) {
         const p = projectiles[i];
@@ -569,15 +614,25 @@ export default {
         p.y += p.vy * safeDt;
         p.z += p.vz * safeDt;
 
-        // Triple-Split Berry auto-splits cleanly as it approaches the firing lane!
+        // Emit silky glowing ribbon trail sparks along the 3D arc!
+        p.trailCd -= safeDt;
+        if (p.trailCd <= 0) {
+          p.trailCd = p.overcharged ? 0.016 : 0.026;
+          const spec = AMMO_TYPES[p.type] ?? AMMO_TYPES.berry;
+          vfx.emitTrailSpark(p.x, p.y, p.z, spec.glow, p.overcharged);
+        }
+
         if (p.canSplit && (p.z < -2.2 || p.age > 0.24)) {
           triggerTriSplit(p);
         }
 
         const spec = AMMO_TYPES[p.type] ?? AMMO_TYPES.berry;
+        const popCount = p.overcharged ? Math.max(spec.popCount, 8) : spec.popCount;
+        const shipDmg = p.overcharged ? Math.max(spec.airshipDamage, 2) : spec.airshipDamage;
+        const blastR = p.overcharged ? Math.max(spec.blastRadius, 0.95) : spec.blastRadius;
         let consumed = false;
 
-        // A. Test Firework Crates (highest priority!)
+        // A. Firework Crates
         for (let cIdx = 0; cIdx < targets.crates.length; cIdx++) {
           const c = targets.crates[cIdx];
           if (!c.active) continue;
@@ -599,7 +654,7 @@ export default {
           }
         }
 
-        // B. Test Balloon Bouquets (PLOW-THROUGH: orb keeps flying through balloons!)
+        // B. Balloon Bouquets (PLOW-THROUGH!)
         if (!consumed) {
           for (let bIdx = 0; bIdx < targets.bouquets.length; bIdx++) {
             const b = targets.bouquets[bIdx];
@@ -611,17 +666,17 @@ export default {
             const d2 = closestPointOnSeg(p.px, p.py, p.pz, p.x, p.y, p.z, cx, cy, cz, _hitPt);
             if (d2 <= r * r) {
               p.hitIds.add(b);
-              targets.hitBouquet(b, _hitPt.x, _hitPt.y, _hitPt.z, spec.popCount);
-              if (spec.blastRadius > 0) {
-                vfx.spawnShockwave(_hitPt.x, _hitPt.y, _hitPt.z, spec.blastRadius);
-                consumed = true;
+              targets.hitBouquet(b, _hitPt.x, _hitPt.y, _hitPt.z, popCount);
+              if (blastR > 0) {
+                vfx.spawnShockwave(_hitPt.x, _hitPt.y, _hitPt.z, blastR);
+                if (spec.blastRadius > 0) consumed = true;
               }
               buzzHands(0.32, 18);
             }
           }
         }
 
-        // C. Test Jelly Airships & Boss Blimp
+        // C. Jelly Airships & Boss Blimp (passes _hitPt.y for Amber Jelly Tank Critical Weak Spot!)
         if (!consumed) {
           for (let sIdx = 0; sIdx < targets.airshipPool.length; sIdx++) {
             const s = targets.airshipPool[sIdx];
@@ -630,10 +685,8 @@ export default {
             const d2 = closestPointOnSeg(p.px, p.py, p.pz, p.x, p.y, p.z, s.x, s.y, s.z, _hitPt);
             if (d2 <= r * r) {
               p.hitIds.add(s);
-              targets.hitAirship(s, spec.airshipDamage, onShipDefeated);
-              if (spec.blastRadius > 0) {
-                vfx.spawnShockwave(_hitPt.x, _hitPt.y, _hitPt.z, spec.blastRadius);
-              }
+              targets.hitAirship(s, shipDmg, onShipDefeated, _hitPt.y);
+              if (blastR > 0) vfx.spawnShockwave(_hitPt.x, _hitPt.y, _hitPt.z, blastR);
               buzzHands(0.55, 28);
               consumed = true;
               break;
@@ -641,7 +694,7 @@ export default {
           }
         }
 
-        // D. Test Falling & Encasing Jelly Cubes
+        // D. Falling & Encasing Jelly Cubes
         if (!consumed) {
           for (let jIdx = 0; jIdx < targets.jellies.length; jIdx++) {
             const j = targets.jellies[jIdx];
@@ -659,13 +712,11 @@ export default {
           }
         }
 
-        // Expire out-of-bounds projectiles
         if (consumed || p.age > 3.0 || p.z < -11.5 || p.y < framing.meadowY - 1.5) {
           p.active = false;
           _mat4.compose(_v0.set(0, -50, 0), _quat, _zero);
           projInst.setMatrixAt(i, _mat4);
         } else {
-          // Slightly grow orb with depth so it stays crisp and readable at 6m!
           const depthScale = p.radius * (1 + Math.max(0, -p.z) * 0.16);
           _v0.set(p.x, p.y, p.z);
           _scaleScratch.setScalar(depthScale);
@@ -675,7 +726,7 @@ export default {
       }
       projInst.instanceMatrix.needsUpdate = true;
 
-      // ---- 9. Seamless Wave Spawner (Paced by Living Day Act) ----
+      // ---- 9. Choreographed Wave Spawner (Zero Menus) ----
       const activeBouquets = targets.bouquets.reduce((acc, b) => acc + (b.active ? 1 : 0), 0);
       const activeShips = targets.airshipPool.reduce((acc, s, idx) => acc + (idx < 2 && s.active ? 1 : 0), 0);
       const bossActive = targets.airshipPool[2].active;
@@ -683,24 +734,36 @@ export default {
       balloonSpawnTimer -= safeDt;
       const desiredBouquets = state.act === 0 ? 2 : 3;
       if (balloonSpawnTimer <= 0 && activeBouquets < desiredBouquets) {
-        targets.spawnBalloonBouquet(framing);
-        balloonSpawnTimer = state.act === 0 ? 3.2 : 2.6;
+        if (!firstBouquetSpawned) {
+          // Choreographed shot #1: dead-center, gentle climb for instant POP-POP-POP dopamine!
+          firstBouquetSpawned = true;
+          targets.spawnBalloonBouquet(framing, { preferredX: 0.0, vx: 0.0, vy: 0.40 });
+          balloonSpawnTimer = 3.6;
+        } else {
+          targets.spawnBalloonBouquet(framing);
+          balloonSpawnTimer = state.act === 0 ? 3.2 : 2.5;
+        }
       }
 
       if (state.act >= 1) {
         airshipSpawnTimer -= safeDt;
         if (airshipSpawnTimer <= 0 && activeShips < (state.act >= 2 ? 2 : 1)) {
-          targets.spawnAirship(framing, {
-            isBoss: false,
-            withCrate: state.act >= 2 && Math.random() < 0.7,
-          });
-          airshipSpawnTimer = state.act >= 2 ? 5.8 : 7.2;
+          const withCrate = state.act >= 2 && Math.random() < 0.78;
+          targets.spawnAirship(framing, { isBoss: false, withCrate });
+          // Act 2 Golden Hour Convoy setup: pair a Firework Crate ship with a rising central bouquet for chain blasts!
+          if (withCrate && activeBouquets < 2) {
+            targets.spawnBalloonBouquet(framing, { preferredX: (Math.random() - 0.5) * 1.6 });
+          }
+          airshipSpawnTimer = state.act >= 2 ? 5.6 : 7.0;
         }
       }
 
       if (state.act === 3 && !bossSpawnedInCycle && !bossActive) {
         bossSpawnedInCycle = true;
         targets.spawnAirship(framing, { isBoss: true, withCrate: true });
+        // Boss escort bouquets!
+        targets.spawnBalloonBouquet(framing, { preferredX: -1.8 });
+        targets.spawnBalloonBouquet(framing, { preferredX: 1.8 });
       }
 
       // ---- 10. Animate Grateful Meadow Villagers ----
@@ -729,7 +792,6 @@ export default {
       targets.update(safeDt, elapsed, framing, skyWorld.nightFactor, {
         onRescue: onRescueSuccess,
         onDriftEscape: () => {
-          // Zero-punishment: gently resets streak without any harsh Game Over!
           state.streak = 0;
         },
       });
@@ -747,6 +809,7 @@ export default {
         window.removeEventListener('pointercancel', onPointerUp);
         window.removeEventListener('keydown', onKeyDown);
       }
+      handCutout.dispose();
       audio.dispose();
       rig.dispose();
       targets.dispose();
