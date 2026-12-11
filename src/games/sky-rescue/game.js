@@ -524,14 +524,13 @@ export default {
         refreshRoomSurfaces();
       }
 
-      if (stencilRefreshTimer > 0) {
-        stencilRefreshTimer -= safeDt;
-        if (stencilRefreshTimer <= 0 && hasStencil) {
-          skyWorld.reapplyStencils();
-          flumpkins.reapplyStencils();
-          targets.reapplyStencils();
-          vfx.reapplyStencils();
-        }
+      // Bulletproof self-healing stencil guard: if PlayWall's unfold clip (pwClip) ever touched
+      // our materials, immediately restore WORLD_BIT = 0x80 on all recessed world systems!
+      if (skyWorld.needsStencilRepair()) {
+        skyWorld.reapplyStencils();
+        flumpkins.reapplyStencils();
+        targets.reapplyStencils();
+        vfx.reapplyStencils();
       }
 
       if (head && typeof head.getWorldPosition === 'function') {
@@ -648,6 +647,7 @@ export default {
           const r = c.radius + p.radius + p.hitBonus;
           const d2 = closestPointOnSeg(p.px, p.py, p.pz, p.x, p.y, p.z, c.x, c.y, c.z, _hitPt);
           if (d2 <= r * r) {
+            skyWorld.flashSky(0.95);
             targets.hitCrate(c, {
               onShipDefeat: onShipDefeated,
               onFireworks: (fx, fy, fz) => {
@@ -663,11 +663,24 @@ export default {
           }
         }
 
-        // B. Balloon Bouquets (PLOW-THROUGH!)
+        // B. Balloon Bouquets (PLOW-THROUGH! + Playful Parachute Boop!)
         if (!consumed) {
           for (let bIdx = 0; bIdx < targets.bouquets.length; bIdx++) {
             const b = targets.bouquets[bIdx];
-            if (!b.active || b.state !== 'rising' || p.hitIds.has(b)) continue;
+            if (!b.active || p.hitIds.has(b)) continue;
+            if (b.state === 'parachute') {
+              // Harmless cheerful "whoopee!" mid-air bounce if player boops a parachuting Flumpkin!
+              const r = 0.52 + p.radius;
+              const d2 = closestPointOnSeg(p.px, p.py, p.pz, p.x, p.y, p.z, b.x, b.y + 0.4, b.z, _hitPt);
+              if (d2 <= r * r && b.flumpkin) {
+                p.hitIds.add(b);
+                flumpkins.bounce(b.flumpkin, 6.0);
+                b.tiltV += 4.5;
+                vfx.burstConfetti(b.x, b.y + 0.5, b.z, 6, b.flumpkin.colorHex);
+                audio.playFlumpkinChirp('happy', { x: b.x, y: b.y, z: b.z });
+              }
+              continue;
+            }
             const cx = b.x;
             const cy = b.y + 1.25;
             const cz = b.z;
@@ -695,6 +708,7 @@ export default {
             if (d2 <= r * r) {
               p.hitIds.add(s);
               targets.hitAirship(s, shipDmg, onShipDefeated, _hitPt.y, (boss) => {
+                skyWorld.flashSky(0.85);
                 lobSpecialAmmo(boss.x, boss.y - 0.3, boss.z, 'star');
               });
               if (blastR > 0) vfx.spawnShockwave(_hitPt.x, _hitPt.y, _hitPt.z, blastR);
@@ -728,6 +742,7 @@ export default {
           const r = sp.radius + p.radius + p.hitBonus;
           const d2 = closestPointOnSeg(p.px, p.py, p.pz, p.x, p.y, p.z, sp.x, sp.y, sp.z, _hitPt);
           if (d2 <= r * r) {
+            skyWorld.flashSky(0.70);
             targets.hitStormPuff((freed) => {
               onRescueSuccess({ x: freed.x, y: freed.y, z: freed.z, podIdx: freed.podIdx });
             });
@@ -742,6 +757,7 @@ export default {
           const r = pi.radius + p.radius + p.hitBonus;
           const d2 = closestPointOnSeg(p.px, p.py, p.pz, p.x, p.y, p.z, pi.x, pi.y, pi.z, _hitPt);
           if (d2 <= r * r) {
+            skyWorld.flashSky(0.90);
             targets.hitPinata((pos) => {
               vfx.launchLivingRoomFireworks(
                 pos.x, pos.y, pos.z, 3, _headLocal, PW, PH,

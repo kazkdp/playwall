@@ -114,8 +114,10 @@ export function createSlingshotRig({ PW, PH, freeGroup }) {
   const leatherMat = regM(new MeshStandardMaterial({
     color: 0x734124, roughness: 0.72, metalness: 0.05,
   }));
+  let rigDisposed = false;
   try {
     new TextureLoader().load(walnutWoodUrl, (tex) => {
+      if (rigDisposed) { tex.dispose(); return; }
       tex.colorSpace = SRGBColorSpace;
       tex.wrapS = RepeatWrapping;
       tex.wrapT = RepeatWrapping;
@@ -337,6 +339,7 @@ export function createSlingshotRig({ PW, PH, freeGroup }) {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
+      if (rigDisposed) return;
       signBgImg = img;
       drawSign(Math.max(0, rescuedShown), bestStreak);
     };
@@ -767,6 +770,7 @@ export function createSlingshotRig({ PW, PH, freeGroup }) {
   setAmmoType('berry');
 
   function dispose() {
+    rigDisposed = true;
     root.removeFromParent();
     for (const g of ownedGeos) g.dispose();
     for (const m of ownedMats) m.dispose();

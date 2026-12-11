@@ -343,6 +343,13 @@ function buildAirshipVisual(regG, regM, stencilIn, canvasTex, isBoss = false) {
   propGroup.add(new Mesh(propGeo, propMat));
   g.add(propGroup);
 
+  // Gleaming spun-brass nose cap at +X tip
+  const noseGeo = regG(new ConeGeometry(0.16, 0.20, 12));
+  noseGeo.rotateZ(-Math.PI * 0.5);
+  const noseMesh = new Mesh(noseGeo, propMat);
+  noseMesh.position.set(1.04, 0, 0);
+  g.add(noseMesh);
+
   // 5. Boss Blimp Exclusive: 2 Destructible Side Brass Turbine Engines!
   const turbines = [];
   if (isBoss) {
@@ -430,9 +437,11 @@ export function createTargetSystem({
     });
   }
 
+  let targetsDisposed = false;
   // Load hand-painted dirigible canvas texture
   try {
     new TextureLoader().load(airshipCanvasUrl, (tex) => {
+      if (targetsDisposed) { tex.dispose(); return; }
       tex.colorSpace = SRGBColorSpace;
       tex.wrapS = RepeatWrapping;
       tex.wrapT = RepeatWrapping;
@@ -479,6 +488,7 @@ export function createTargetSystem({
   })));
   try {
     new TextureLoader().load(fireworkCrateUrl, (tex) => {
+      if (targetsDisposed) { tex.dispose(); return; }
       tex.colorSpace = SRGBColorSpace;
       regT(tex);
       crateMat.map = tex;
@@ -1422,6 +1432,7 @@ export function createTargetSystem({
   }
 
   function dispose() {
+    targetsDisposed = true;
     root.removeFromParent();
     for (const g of ownedGeos) g.dispose();
     for (const m of ownedMats) m.dispose();

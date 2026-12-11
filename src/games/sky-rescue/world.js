@@ -149,6 +149,7 @@ const SKY_FRAG = /* glsl */`
   uniform vec3 uCloudDark;
   uniform float uNight;
   uniform float uTime;
+  uniform float uFlash;
   varying vec3 vDir;
 
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -197,6 +198,7 @@ const SKY_FRAG = /* glsl */`
       col += vec3(0.95, 0.96, 1.0) * star * tw * uNight * smoothstep(0.0, 0.24, h) * (1.0 - band);
     }
 
+    col += uSunCol * uFlash * 0.42;
     gl_FragColor = vec4(col, 1.0);
   }
 `;
@@ -422,6 +424,7 @@ export function createSkyWorld({ PW, PH, freeGroup, meadowY = -1.6, useStencil =
       uCloudDark: { value: ACT_PALETTES[0].cloudShadow.clone() },
       uNight: { value: 0 },
       uTime: { value: 0 },
+      uFlash: { value: 0 },
     },
     vertexShader: SKY_VERT,
     fragmentShader: SKY_FRAG,
@@ -523,10 +526,13 @@ export function createSkyWorld({ PW, PH, freeGroup, meadowY = -1.6, useStencil =
   meadowMesh.renderOrder = -20;
   worldGroup.add(meadowMesh);
 
+  let worldDisposed = false;
+  let skyFlashVal = 0;
   // Load hand-painted Ghibli meadow grass texture asynchronously (non-blocking)
   try {
     const loader = new TextureLoader();
     loader.load(meadowGrassUrl, (tex) => {
+      if (worldDisposed) { tex.dispose(); return; }
       tex.colorSpace = SRGBColorSpace;
       tex.wrapS = RepeatWrapping;
       tex.wrapT = RepeatWrapping;
@@ -855,11 +861,24 @@ export function createSkyWorld({ PW, PH, freeGroup, meadowY = -1.6, useStencil =
     moteGeo.attributes.position.needsUpdate = true;
     moteMat.opacity = 0.42 + nightFactor * 0.48;
 
+    if (skyFlashVal > 0) {
+      skyFlashVal = Math.max(0, skyFlashVal - dt * 2.8);
+    }
+    skyMat.uniforms.uFlash.value = skyFlashVal;
+
     rayMat.uniforms.uSunCol.value.copy(skyMat.uniforms.uSunCol.value);
     rayMat.uniforms.uTime.value = time;
     rayMat.uniforms.uNight.value = nightFactor;
     pennantMat.uniforms.uTime.value = time;
     pennantMat.uniforms.uNight.value = nightFactor;
+  }
+
+  function flashSky(intensity = 0.85) {
+    skyFlashVal = Math.max(skyFlashVal, intensity);
+  }
+
+  function needsStencilRepair() {
+    return useStencil && (skyMat.stencilRef !== WORLD_BIT || skyMat.stencilFunc !== EqualStencilFunc);
   }
 
   function reapplyStencils() {
@@ -876,6 +895,7 @@ export function createSkyWorld({ PW, PH, freeGroup, meadowY = -1.6, useStencil =
   }
 
   function dispose() {
+    worldDisposed = true;
     root.removeFromParent();
     for (const g of ownedGeos) g.dispose();
     for (const m of ownedMats) m.dispose();
@@ -892,6 +912,8 @@ export function createSkyWorld({ PW, PH, freeGroup, meadowY = -1.6, useStencil =
     setActProgress,
     setMeadowY,
     lightUpPod,
+    flashSky,
+    needsStencilRepair,
     update,
     reapplyStencils,
     dispose,
