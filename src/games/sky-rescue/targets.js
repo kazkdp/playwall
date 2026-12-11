@@ -1,21 +1,18 @@
-// Aerial & Meadow Targets in the firing lane (z = -7.6 m to -9.1 m):
-// 1. Pixar "Up" Balloon Clusters (balloons.js): 1/2/3-hit tiers, 2 instanced draw calls.
-// 2. Jelly-Bomber Blimps + Boss Blimp (jelly_blimp.glb): jelly cargo in the belly cradle is the
-//    weak spot and swells before it drops; tail propeller breaks off on defeat; the Boss adds
-//    2 destructible side turbines.
-// 3. Wind-Up Biplane (windup_biplane.glb): fast sweeping passes; now and then it swoops into
-//    the room, where a palm swat volleys it back into the sky.
-// 4. Grumpy Storm-Puff Cloud (Act 2+): shooting it pops it and frees jelly-trapped villagers.
-// 5. Sky-Post Treasure Piñata: bonus; fireworks + Special Ammo.
-// 6. Instanced Jelly Cubes & Firework Crates (2 draw calls).
-// 7. screenClear(): the ally balloon's firebox barrage chain-pops every active target.
+// Sky Rescue targets (story, Kas 2026-12-11: a sky pirate wrecked the festival), lane z -7.6..-9.1 m:
+// 1. Balloon bunches (balloons.js): Flumpkins float away; pop them and they parachute home.
+// 2. Pirate cage blimps (jelly_blimp.glb): a cage of captured Flumpkins hangs below; shoot the
+//    glowing padlock (or down the blimp) and they parachute home. The Boss is the pirate's big blimp.
+// 3. Snatching biplane (windup_biplane.glb): grabs a Flumpkin off a bunch; hit it and it lets go.
+//    Now and then it swoops into the room, where a palm swat volleys it back into the sky.
+// 4. Hijacked festival balloons (hijack.js): a pirate in a hat holds a Flumpkin; one hit frees it.
+// 5. screenClear(): the ally balloon's firebox barrage knocks out every active target.
 import {
   Group, Mesh, InstancedMesh, InstancedBufferAttribute,
   BufferGeometry, SphereGeometry, BoxGeometry, CylinderGeometry,
-  OctahedronGeometry, PlaneGeometry, TorusGeometry,
+  TorusGeometry,
   ShaderMaterial, MeshStandardMaterial,
-  TextureLoader, SRGBColorSpace, DataTexture, RGBAFormat,
-  Vector3, Quaternion, Euler, Matrix4, Color,
+  SRGBColorSpace, DataTexture, RGBAFormat,
+  Vector3, Quaternion, Matrix4, Color,
 } from '@iwsdk/core';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 // Mixed indexed/non-indexed parts can't merge; flatten all when any lacks an index.
@@ -28,15 +25,15 @@ import {
   createUpBalloonMaterial, createStringConeMaterial,
   packUpClusterBalloons,
 } from './balloons.js';
-import fireworkCrateUrl from './assets/firework_crate.webp?url';
+import { fluffkinKit } from './fluffkin-model.js';
+import { createHijackSystem } from './hijack.js';
 
 const MAX_AIRSHIPS = 2;
-const MAX_JELLIES = 5;
-const MAX_CRATES = 2;
+const CAPTIVES = 2;
+const BOSS_CAPTIVES = 3;
 
 const _pos = new Vector3();
 const _quat = new Quaternion();
-const _euler = new Euler();
 const _scale = new Vector3();
 const _mat4 = new Matrix4();
 const _col = new Color();
@@ -52,51 +49,6 @@ const _instQ = new Quaternion();
 
 // (Pixar "Up" balloon geometry, packing & PBR satin-latex shader live in ./balloons.js)
 
-// Batched Instanced Jelly Shader (STRICTLY transmission: 0!)
-const JELLY_INST_VERT = /* glsl */`
-  uniform float uTime;
-  varying vec3 vN;
-  varying vec3 vV;
-  void main() {
-    vec3 p = position;
-    float w1 = sin(uTime * 8.5 + p.y * 5.2 + p.x * 3.1) * 0.085;
-    float w2 = cos(uTime * 7.2 + p.z * 4.8) * 0.065;
-    p.x *= 1.0 + w1;
-    p.y *= 1.0 - (w1 + w2) * 0.65;
-    p.z *= 1.0 + w2;
-    #ifdef USE_INSTANCING
-      vec4 mv = modelViewMatrix * instanceMatrix * vec4(p, 1.0);
-      vN = normalize(normalMatrix * mat3(instanceMatrix) * normal);
-    #else
-      vec4 mv = modelViewMatrix * vec4(p, 1.0);
-      vN = normalize(normalMatrix * normal);
-    #endif
-    vV = normalize(-mv.xyz);
-    gl_Position = projectionMatrix * mv;
-  }
-`;
-
-const JELLY_FRAG = /* glsl */`
-  uniform float uNight;
-  uniform vec3 uCoreCol;
-  uniform vec3 uRimCol;
-  varying vec3 vN;
-  varying vec3 vV;
-  void main() {
-    vec3 N = normalize(vN);
-    vec3 V = normalize(vV);
-    vec3 L = normalize(vec3(0.4, 0.9, 0.5));
-    vec3 H = normalize(L + V);
-    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.1);
-    float spec = pow(max(dot(N, H), 0.0), 36.0);
-    vec3 col = mix(uCoreCol, uRimCol, fresnel * 0.85) + vec3(1.0, 0.95, 0.85) * spec * 0.85;
-    col += uRimCol * uNight * 0.55;
-    float alpha = clamp(0.62 + fresnel * 0.34 + spec * 0.25, 0.55, 0.96);
-    gl_FragColor = vec4(col, alpha);
-  }
-`;
-
-// Sculpted Dirigible Canvas Shader (mapped with hand-painted airship_canvas.webp!)
 const GASBAG_VERT = /* glsl */`
   varying vec2 vUv;
   varying vec3 vN;
@@ -131,31 +83,43 @@ const GASBAG_FRAG = /* glsl */`
   }
 `;
 
-// Expressive Angry Cloud SDF Eyes Shader (> < grumpy eyebrows + yellow electric glow!)
-const STORM_FACE_FRAG = /* glsl */`
-  uniform float uTime;
-  varying vec2 vUv;
-  void main() {
-    vec2 p = (vUv - 0.5) * vec2(1.9, 1.0);
-    vec2 pl = p - vec2(-0.34, 0.0);
-    vec2 pr = p - vec2(0.34, 0.0);
-    float dl = max(length(pl) - 0.19, pl.y - 0.02 + pl.x * 0.65);
-    float dr = max(length(pr) - 0.19, pr.y - 0.02 - pr.x * 0.65);
-    float d = min(dl, dr);
-    float body = 1.0 - smoothstep(-0.02, 0.02, d);
-    float glow = exp(-max(d, 0.0) * 14.0) * 0.5;
-    float a = clamp(body + glow, 0.0, 1.0);
-    if (a < 0.05) discard;
-    vec3 col = mix(vec3(1.0, 0.72, 0.15), vec3(1.0, 0.98, 0.72), body);
-    gl_FragColor = vec4(col, a);
-  }
-`;
+const CAGE_W = 0.66;
+const CAGE_H = 0.44;
+const CAGE_D = 0.40;
+const CAGE_Y = -0.80; // cage centre below the hull (hull bottom ~ -0.48)
 
-const TANK_Y = -0.44;
+/** Brass bird-cage bars, rims and two hanging chains, merged into one geometry. */
+function createCageGeometry() {
+  const parts = [];
+  const bar = (x, z) => { const c = new CylinderGeometry(0.013, 0.013, CAGE_H, 5); c.translate(x, 0, z); parts.push(c); };
+  for (let i = 0; i <= 6; i++) { const x = -CAGE_W / 2 + (i / 6) * CAGE_W; bar(x, CAGE_D / 2); bar(x, -CAGE_D / 2); }
+  for (let i = 1; i < 3; i++) { const z = -CAGE_D / 2 + (i / 3) * CAGE_D; bar(CAGE_W / 2, z); bar(-CAGE_W / 2, z); }
+  for (const y of [CAGE_H / 2, -CAGE_H / 2]) {
+    const plate = new BoxGeometry(CAGE_W + 0.05, 0.035, CAGE_D + 0.05); plate.translate(0, y, 0); parts.push(plate);
+  }
+  const dome = new SphereGeometry(0.2, 10, 5, 0, Math.PI * 2, 0, Math.PI * 0.5);
+  dome.scale(1.6, 0.55, 1.05); dome.translate(0, CAGE_H / 2, 0); parts.push(dome);
+  for (const x of [-0.2, 0.2]) {
+    const ch = new CylinderGeometry(0.012, 0.012, 0.28, 5); ch.translate(x, CAGE_H / 2 + 0.14, 0); parts.push(ch);
+  }
+  const m = mergeSafe(parts);
+  for (const q of parts) q.dispose();
+  return m;
+}
+
+/** Chunky padlock: body + shackle. */
+function createLockGeometry() {
+  const body = new BoxGeometry(0.12, 0.11, 0.045);
+  const shackle = new TorusGeometry(0.038, 0.012, 6, 12, Math.PI);
+  shackle.translate(0, 0.055, 0);
+  const m = mergeSafe([body, shackle]);
+  body.dispose(); shackle.dispose();
+  return m;
+}
 const PROP_X = -1.08;
 const PROP_Y = -0.02;
 
-function buildAirshipVisual(regG, regM, stencilIn, canvasTex, isBoss = false) {
+function buildAirshipVisual(regG, regM, stencilIn, canvasTex, kit, cageGeo, lockGeo, isBoss = false) {
   const g = new Group();
   const scale = isBoss ? 1.52 : 1.0;
 
@@ -173,23 +137,33 @@ function buildAirshipVisual(regG, regM, stencilIn, canvasTex, isBoss = false) {
   const hullMesh = new Mesh(new BufferGeometry(), gasbagMat);
   g.add(hullMesh);
 
-  // 3. Glowing Amber/Coral Jelly Payload Tank (CRITICAL WEAK SPOT!)
-  const tankMat = stencilIn(regM(new ShaderMaterial({
-    uniforms: {
-      uTime: { value: 0 },
-      uNight: { value: 0 },
-      uCoreCol: { value: new Color(isBoss ? 0xff4d6d : 0xff922b) },
-      uRimCol: { value: new Color(isBoss ? 0xffd43b : 0xfff0a8) },
-    },
-    vertexShader: JELLY_INST_VERT,
-    fragmentShader: JELLY_FRAG,
-    transparent: true,
-    depthWrite: false,
+  // 3. The pirate's cage hanging under the blimp; the glowing padlock on its door is the weak spot
+  const cageMat = stencilIn(regM(new MeshStandardMaterial({ color: 0xc9a227, roughness: 0.35, metalness: 0.8 })));
+  const lockMat = stencilIn(regM(new MeshStandardMaterial({
+    color: 0xffd43b, emissive: 0xffa41b, emissiveIntensity: 0.9, roughness: 0.3, metalness: 0.4,
   })));
-  // live jelly cargo sits in the model's open belly cradle
-  const tankMesh = new Mesh(regG(new BoxGeometry(0.42, 0.24, 0.32)), tankMat);
-  tankMesh.position.set(0.08, TANK_Y, 0);
-  g.add(tankMesh);
+  const cage = new Group();
+  cage.position.set(0, CAGE_Y, 0);
+  cage.add(new Mesh(cageGeo, cageMat));
+  const locks = [];
+  for (const side of [-1, 1]) { // a lock on both faces: blimps fly either way round
+    const lk = new Mesh(lockGeo, lockMat);
+    lk.position.set(0, -0.04, side * (CAGE_D * 0.5 + 0.035));
+    cage.add(lk);
+    locks.push(lk);
+  }
+  g.add(cage);
+  // captured Flumpkins (their own StarSoots from the stencilled pool), flailing behind the bars
+  const captives = [];
+  const nCap = isBoss ? BOSS_CAPTIVES : CAPTIVES;
+  for (let i = 0; i < nCap; i++) {
+    const f = kit.makeFluffkin(i, 0.12);
+    f.soot.setDetailLevel(5);
+    f.root.position.set((i - (nCap - 1) * 0.5) * 0.19, -CAGE_H * 0.5 + 0.02, 0);
+    stencilIn(f.root);
+    cage.add(f.root);
+    captives.push({ f, free: false, colorHex: 0xffffff });
+  }
 
   // 4. Spinning rear propeller at the tail tip
   const propGroup = new Group();
@@ -219,7 +193,7 @@ function buildAirshipVisual(regG, regM, stencilIn, canvasTex, isBoss = false) {
   }
 
   g.scale.setScalar(scale);
-  return { group: g, gasbagMat, tankMat, propMat, propGroup, turbines, scale, hullMesh, tankMesh };
+  return { group: g, gasbagMat, cageMat, lockMat, propMat, propGroup, turbines, scale, hullMesh, cage, locks, captives };
 }
 
 export function createTargetSystem({
@@ -269,10 +243,13 @@ export function createTargetSystem({
   root.add(stringInst);
 
   // ---- 2. Airship Pool (2 standard Zeppelins + 1 Multi-Part Boss Blimp) ----
+  const capKit = fluffkinKit({ pool: 'sky-rescue' }); // shares the stencilled StarSoot pool
+  const cageGeo = regG(createCageGeometry());
+  const lockGeo = regG(createLockGeometry());
   const airshipPool = [];
   for (let i = 0; i < MAX_AIRSHIPS + 1; i++) {
     const isBoss = i === MAX_AIRSHIPS;
-    const vis = buildAirshipVisual(regG, regM, stencilIn, fallbackCanvas, isBoss);
+    const vis = buildAirshipVisual(regG, regM, stencilIn, fallbackCanvas, capKit, cageGeo, lockGeo, isBoss);
     vis.group.visible = false;
     root.add(vis.group);
     airshipPool.push({
@@ -290,68 +267,14 @@ export function createTargetSystem({
       smokeTimer: 0.4,
       flashT: 0,
       deflateT: 0,
-      crateIdx: -1,
+      caged: 0,           // Flumpkins still locked in the cage
+      cageY: 0,           // world y of the cage centre (hit test), set every frame
+      cageR: 0.42 * (isBoss ? 1.52 : 1.0),
       phase: Math.random() * Math.PI * 2,
     });
   }
 
   let targetsDisposed = false;
-  // ---- 3. Batched Instanced Jelly Cubes (1 draw call for all 5!) ----
-  const jellyGeo = regG(new BoxGeometry(1, 1, 1, 5, 5, 5));
-  const jellyMat = stencilIn(regM(new ShaderMaterial({
-    uniforms: {
-      uTime: { value: 0 },
-      uNight: { value: 0 },
-      uCoreCol: { value: new Color(0xff7b38) },
-      uRimCol: { value: new Color(0xffe066) },
-    },
-    vertexShader: JELLY_INST_VERT,
-    fragmentShader: JELLY_FRAG,
-    transparent: true,
-    depthWrite: false,
-  })));
-  const jellyInst = new InstancedMesh(jellyGeo, jellyMat, MAX_JELLIES);
-  jellyInst.frustumCulled = false;
-  jellyInst.renderOrder = 6;
-  root.add(jellyInst);
-
-  const jellies = Array.from({ length: MAX_JELLIES }, () => ({
-    active: false,
-    state: 'falling',
-    x: 0, y: 0, z: LANE_Z_MID,
-    vy: 0,
-    rotY: 0,
-    radius: 0.42,
-    podIdx: -1,
-    trappedFlumpkin: null,
-    boingT: 0,
-  }));
-
-  // ---- 4. Batched Instanced Hand-Painted Firework Crates (1 draw call!) ----
-  const crateGeo = regG(new BoxGeometry(0.48, 0.48, 0.48));
-  const crateMat = stencilIn(regM(new MeshStandardMaterial({
-    color: 0xffffff, emissive: 0x3b0808, emissiveIntensity: 0.35, roughness: 0.38, metalness: 0.15,
-  })));
-  try {
-    new TextureLoader().load(fireworkCrateUrl, (tex) => {
-      if (targetsDisposed) { tex.dispose(); return; }
-      tex.colorSpace = SRGBColorSpace;
-      regT(tex);
-      crateMat.map = tex;
-      crateMat.needsUpdate = true;
-    });
-  } catch { crateMat.color.setHex(0xff3b3b); }
-
-  const crateInst = new InstancedMesh(crateGeo, crateMat, MAX_CRATES);
-  crateInst.frustumCulled = false;
-  root.add(crateInst);
-
-  const crates = Array.from({ length: MAX_CRATES }, () => ({
-    active: false,
-    shipIdx: -1,
-    x: 0, y: 0, z: LANE_Z_MID,
-    radius: 0.40,
-  }));
 
   // ---- 5. Wind-Up Biplane (code name copter) ----
   const copterGroup = new Group();
@@ -441,70 +364,48 @@ export function createTargetSystem({
     hoverSide: 1,
     targetX: 0, targetY: 0, targetZ: LANE_Z_MID,
     phase: 0,
+    carry: null,  // a snatched Flumpkin dangling under the plane
   };
 
-  // ---- 6. NEW Enemy: Grumpy Storm-Puff Cloud (Act 2+, angry SDF eyes!) ----
-  const stormGroup = new Group();
-  stormGroup.visible = false;
-  root.add(stormGroup);
-  const stormCloudGeo = (() => {
-    const c0 = new SphereGeometry(0.46, 12, 9);
-    const c1 = new SphereGeometry(0.36, 10, 8); c1.translate(-0.42, -0.08, 0.04);
-    const c2 = new SphereGeometry(0.38, 10, 8); c2.translate(0.42, -0.06, -0.04);
-    const c3 = new SphereGeometry(0.32, 10, 8); c3.translate(0, 0.28, -0.02);
-    const m = regG(mergeSafe([c0, c1, c2, c3]));
-    c0.dispose(); c1.dispose(); c2.dispose(); c3.dispose();
-    return m;
-  })();
-  const stormCloudMat = stencilIn(regM(new MeshStandardMaterial({
-    color: 0x3b3561, emissive: 0x1e1640, emissiveIntensity: 0.45, roughness: 0.85,
-  })));
-  stormGroup.add(new Mesh(stormCloudGeo, stormCloudMat));
+  let callbacks0 = {};
+  const _capOpts = { lookAt: null, flail: true, kick: true };
 
-  const stormFaceMat = stencilIn(regM(new ShaderMaterial({
-    uniforms: { uTime: { value: 0 } },
-    vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: STORM_FACE_FRAG,
-    transparent: true,
-    depthWrite: false,
-  })));
-  const stormFace = new Mesh(regG(new PlaneGeometry(0.68, 0.34)), stormFaceMat);
-  stormFace.position.set(0, 0.04, 0.46);
-  stormGroup.add(stormFace);
+  // ---- Hijacked festival balloons (hijack.js): pirate + captive in the basket ----
+  const hijack = createHijackSystem({ parent: root, stencilIn, models, vfx, audio });
+  function hitHijack(h) {
+    const fr = hijack.hit(h);
+    if (!fr) return false;
+    spawnParachuter(fr.colorHex, fr.x, fr.y, fr.z);
+    if (callbacks0.onHijackFreed) callbacks0.onHijackFreed(fr);
+    return true;
+  }
 
-  const stormPuff = {
-    active: false,
-    x: 0, y: 0, z: LANE_Z_MID,
-    vx: 0,
-    radius: 0.68,
-    phase: 0,
-  };
-
-  // ---- 7. NEW Bonus Target: Sky-Post Treasure Piñata (All Acts, skill shot!) ----
-  const pinataMat = stencilIn(regM(new MeshStandardMaterial({
-    color: 0xffd43b, emissive: 0xff922b, emissiveIntensity: 0.55, roughness: 0.25, metalness: 0.55,
-  })));
-  const pinataGeo = (() => {
-    const star = new OctahedronGeometry(0.42, 0);
-    const ring = new TorusGeometry(0.48, 0.045, 6, 18);
-    const m = regG(mergeSafe([star, ring]));
-    star.dispose(); ring.dispose();
-    return m;
-  })();
-  const pinataMesh = new Mesh(pinataGeo, pinataMat);
-  pinataMesh.visible = false;
-  root.add(pinataMesh);
-
-  const pinata = {
-    active: false,
-    x: 0, y: 0, z: LANE_Z_MID - 0.2,
-    vx: 0,
-    radius: 0.54,
-    phase: 0,
-  };
+  /** The biplane grabs the Flumpkin off a bunch; the balloons get away. */
+  function snatch(b) {
+    const f = b.flumpkin;
+    if (!f) return;
+    b.flumpkin = null;
+    const tieY = b.y + b.tieOffsetY - b.sagOffset;
+    let escapes = 0;
+    for (const bl of b.balloons) {
+      if (bl.popped) continue;
+      const bx = b.x + bl.cx, by = tieY + bl.cy, bz = b.z + bl.cz;
+      if (feel && escapes < 2 && feel.escape(bx, by, bz, bl.colorHex, false)) escapes++;
+      else vfx.burstConfetti(bx, by, bz, 3, bl.colorHex);
+      bl.popped = true;
+      bl.popDelay = -1;
+    }
+    b.active = false;
+    copter.carry = f;
+    f.action = 'flail';
+    f.mood = 'panic';
+    flumpkinSys.bounce(f, 5.0);
+    audio.playFlumpkinChirp('panic', { x: copter.x, y: copter.y, z: copter.z });
+  }
 
   // ---- 8. Balloon Bouquet State (up to 7 simultaneous clusters, 180 pooled balloons) ----
-  const bouquets = Array.from({ length: MAX_BOUQUETS }, () => ({
+  // (extra slots carry the parachuters freed from cages, planes and hijacked balloons)
+  const bouquets = Array.from({ length: MAX_BOUQUETS + 8 }, () => ({
     active: false,
     state: 'rising',
     tier: 'medium',
@@ -583,6 +484,9 @@ export function createTargetSystem({
   }
 
   function spawnBalloonBouquet(framing, opts = {}) {
+    let rising = 0;
+    for (const b of bouquets) if (b.active && b.state === 'rising') rising++;
+    if (rising >= MAX_BOUQUETS) return null;
     const slot = bouquets.find(b => !b.active);
     if (!slot) return null;
 
@@ -644,7 +548,7 @@ export function createTargetSystem({
     return slot;
   }
 
-  function spawnAirship(framing, { isBoss = false, withCrate = false, dir = null } = {}) {
+  function spawnAirship(framing, { isBoss = false, dir = null } = {}) {
     const slot = isBoss
       ? airshipPool[MAX_AIRSHIPS]
       : airshipPool.find((a, idx) => idx < MAX_AIRSHIPS && !a.active);
@@ -667,12 +571,23 @@ export function createTargetSystem({
     slot.smokeTimer = 0.35;
     slot.flashT = 0;
     slot.deflateT = 0;
-    slot.crateIdx = -1;
+    slot.caged = slot.vis.captives.length;
+    slot.cageY = slot.y + CAGE_Y * slot.vis.scale;
+    for (const c of slot.vis.captives) {
+      c.free = false;
+      c.colorHex = FLUFF_COLOURS[Math.floor(Math.random() * FLUFF_COLOURS.length)];
+      c.f.soot.setColor(c.colorHex);
+      c.f.glow.setHex(c.colorHex);
+      c.f.glowK = 1.6;
+      c.f.mood = 'oh';
+      c.f.root.visible = true;
+    }
+    for (const lk of slot.vis.locks) lk.visible = true;
+    slot.vis.lockMat.emissiveIntensity = 0.9;
     slot.vis.group.visible = true;
     slot.vis.group.scale.setScalar(slot.vis.scale);
     slot.vis.group.rotation.set(0, d > 0 ? 0 : Math.PI, 0);
     slot.vis.propGroup.position.set(PROP_X, PROP_Y, 0);
-    slot.vis.tankMesh.scale.setScalar(1);
     for (const tb of slot.vis.turbines) {
       tb.alive = true;
       tb.mesh.visible = true;
@@ -680,15 +595,6 @@ export function createTargetSystem({
 
     audio.playAirshipHorn({ x: slot.x * 0.4, y: slot.y, z: slot.z }, isBoss);
 
-    if (withCrate) {
-      const cIdx = crates.findIndex(c => !c.active);
-      if (cIdx >= 0) {
-        const c = crates[cIdx];
-        c.active = true;
-        c.shipIdx = airshipPool.indexOf(slot);
-        slot.crateIdx = cIdx;
-      }
-    }
     return slot;
   }
 
@@ -699,58 +605,81 @@ export function createTargetSystem({
     copter.state = 'scouting';
     copter.dir = d;
     copter.x = -d * 7.4;
-    copter.y = framing.centerY - 0.15;
+    copter.y = framing.centerY + 0.25; // swoops down onto a bunch to snatch its Flumpkin
     copter.z = LANE_Z_MID + 0.30;
     copter.vx = d * 1.95;
     copter.vy = 0;
     copter.spinT = 0;
     copter.phase = Math.random() * Math.PI * 2;
+    copter.carry = null;
     copterGroup.visible = true;
     copterGroup.scale.setScalar(1);
     copterGroup.rotation.set(0, d > 0 ? 0 : Math.PI, 0);
     return true;
   }
 
-  function spawnStormPuff(framing) {
-    if (stormPuff.active) return false;
-    const d = Math.random() < 0.5 ? 1 : -1;
-    stormPuff.active = true;
-    stormPuff.x = -d * 7.4;
-    stormPuff.y = framing.centerY + 0.25;
-    stormPuff.z = LANE_Z_MID - 0.1;
-    stormPuff.vx = d * 0.95;
-    stormPuff.phase = Math.random() * Math.PI * 2;
-    stormGroup.visible = true;
+  /**
+   * A freed Flumpkin (from a cage, a plane or a hijacked balloon) parachutes to its house,
+   * through the same bouquet 'parachute' path as a popped balloon bunch. Returns true if it went.
+   */
+  function spawnParachuter(colorHex, x, y, z, existing = null) {
+    const slot = bouquets.find(b => !b.active);
+    const f = existing ?? (slot ? flumpkinSys.allocate({
+      x, y, z: z + 0.08, radius: 0.185, colorHex, mood: 'panic', action: 'flail', role: 'airborne',
+    }) : null);
+    if (!slot || !f) { if (f) flumpkinSys.release(f); return false; }
+    for (const bl of slot.balloons) { bl.popped = true; bl.popDelay = -1; }
+    slot.active = true;
+    slot.state = 'parachute';
+    slot.tier = 'small';
+    slot.hitsRequired = 1;
+    slot.hitsTaken = 0;
+    slot.clearing = false;
+    slot.recoil = 0;
+    slot.sagOffset = 0;
+    slot.tieOffsetY = 0.34;
+    slot.canopyCenterY = 0.34;
+    slot.hitRadius = 0.5;
+    slot.x = x; slot.y = y; slot.z = z;
+    slot.vx = 0; slot.vy = 0;
+    slot.tilt = 0;
+    slot.tiltV = (Math.random() - 0.5) * 6;
+    slot.flumpkin = f;
+    f.mood = 'panic';
+    f.action = 'flail';
+    f.chuteScale = 0;
+    slot.totalBalloons = 0;
+    slot.poppedCount = 0;
+    slot.chainCounter = 0;
+    slot.podIdx = worldSys.claimPod(x, colorHex);
+    slot.hangT = 0.3;
+    slot.fallT = 0;
+    slot.lateChute = Math.random() < 0.15;
+    audio.playFlumpkinChirp('panic', { x, y, z });
     return true;
   }
 
-  function spawnPinata(framing) {
-    if (pinata.active) return false;
-    const d = Math.random() < 0.5 ? 1 : -1;
-    pinata.active = true;
-    pinata.x = -d * 7.4;
-    pinata.y = framing.airshipMaxY + 0.12;
-    pinata.z = LANE_Z_MID - 0.2;
-    pinata.vx = d * 1.48;
-    pinata.phase = Math.random() * Math.PI * 2;
-    pinataMesh.visible = true;
-    return true;
-  }
-
-  function spawnJellyDrop(ship) {
-    const j = jellies.find(el => !el.active);
-    if (!j) return;
-    j.active = true;
-    j.state = 'falling';
-    j.x = ship.x;
-    j.y = ship.y + TANK_Y * ship.vis.scale;
-    j.z = ship.z;
-    j.vy = -0.6;
-    j.rotY = 0;
-    j.radius = 0.40;
-    j.podIdx = -1;
-    j.trappedFlumpkin = null;
-    j.boingT = 0;
+  /** Lock shot (or blimp downed): the cage door flies open and every captive parachutes home. */
+  function freeCaptives(ship) {
+    if (ship.caged <= 0) return 0;
+    const sc = ship.vis.scale;
+    const gy = ship.vis.group.position.y;
+    const sgn = ship.vis.group.rotation.y === 0 ? 1 : -1;
+    let n = 0;
+    for (const c of ship.vis.captives) {
+      if (c.free) continue;
+      c.free = true;
+      c.f.root.visible = false;
+      const x = ship.x + sgn * c.f.root.position.x * sc;
+      const y = gy + (CAGE_Y - CAGE_H * 0.5 + 0.15) * sc;
+      if (spawnParachuter(c.colorHex, x, y, ship.z + 0.1)) n++;
+    }
+    ship.caged = 0;
+    for (const lk of ship.vis.locks) lk.visible = false;
+    vfx.spawnShockwave(ship.x, gy + CAGE_Y * sc, ship.z, 1.6);
+    vfx.burstConfetti(ship.x, gy + CAGE_Y * sc, ship.z, 26, 0xffd43b);
+    audio.playWeakSpotCrit({ x: ship.x, y: gy, z: ship.z });
+    return n;
   }
 
   // ---- Hit Handlers ----
@@ -863,7 +792,7 @@ export function createTargetSystem({
   function hitAirship(ship, damage = 1, onDefeat = null, hitY = null, onTurbineBreak = null) {
     if (!ship.active || ship.state !== 'cruising') return false;
 
-    const isWeakSpot = hitY != null && hitY < (ship.y - 0.32 * ship.vis.scale);
+    const isWeakSpot = hitY != null && hitY < ship.cageY + CAGE_H * 0.5 * ship.vis.scale + 0.05;
     const totalDmg = isWeakSpot ? damage * 2 : damage;
 
     // Multi-Part Boss Blimp: knock off a side brass turbine engine on hit!
@@ -882,17 +811,11 @@ export function createTargetSystem({
     ship.hp -= totalDmg;
     ship.flashT = 0.24;
 
-    if (isWeakSpot) {
-      vfx.burstJelly(ship.x, ship.y - 0.6 * ship.vis.scale, ship.z, 26);
-      vfx.spawnShockwave(ship.x, ship.y - 0.6 * ship.vis.scale, ship.z, 1.9);
-      audio.playWeakSpotCrit({ x: ship.x, y: ship.y, z: ship.z });
-      for (const b of bouquets) {
-        if (b.active && b.state === 'rising') {
-          if (Math.hypot(b.x - ship.x, (b.y + 1.1) - ship.y) < 2.6) {
-            hitBouquet(b, ship.x, ship.y, ship.z, 8);
-          }
-        }
-      }
+    if (isWeakSpot && ship.caged > 0) {
+      // the padlock bursts open: everyone in the cage parachutes home, and the pirate flees
+      freeCaptives(ship);
+      ship.vx *= 1.6;
+      if (callbacks0.onCageOpen) callbacks0.onCageOpen(ship);
     } else {
       vfx.burstConfetti(ship.x, ship.y, ship.z, 12);
     }
@@ -902,14 +825,11 @@ export function createTargetSystem({
       ship.deflateT = 0;
       ship.vy = 1.4;
       ship.vz = -3.8;
-      if (ship.crateIdx >= 0) {
-        crates[ship.crateIdx].active = false;
-        ship.crateIdx = -1;
-      }
+      freeCaptives(ship);
       audio.playAirshipDeflate({ x: ship.x, y: ship.y, z: ship.z });
       vfx.burstConfetti(ship.x, ship.y, ship.z, 28);
       if (onDefeat) onDefeat(ship);
-    } else if (!isWeakSpot) {
+    } else if (!isWeakSpot || ship.caged > 0) {
       audio.playAirshipHit({ x: ship.x, y: ship.y, z: ship.z });
     }
     return true;
@@ -920,6 +840,11 @@ export function createTargetSystem({
     copter.state = 'spinning';
     copter.spinT = 0;
     copter.vy = 1.8;
+    if (copter.carry) {
+      const f = copter.carry;
+      copter.carry = null;
+      spawnParachuter(f.colorHex, copter.x, f.y, copter.z, f);
+    }
     vfx.burstConfetti(copter.x, copter.y, copter.z, 20, 0xffd43b);
     audio.playCopterSpin({ x: copter.x, y: copter.y, z: copter.z });
     if (onReward) onReward({ x: copter.x, y: copter.y, z: copter.z });
@@ -944,8 +869,6 @@ export function createTargetSystem({
       tx = ship.x; ty = ship.y; tz = ship.z;
     } else if (bq) {
       tx = bq.x; ty = bq.y + 1.2; tz = bq.z;
-    } else if (stormPuff.active) {
-      tx = stormPuff.x; ty = stormPuff.y; tz = stormPuff.z;
     }
     copter.targetX = tx;
     copter.targetY = ty;
@@ -965,91 +888,8 @@ export function createTargetSystem({
     return true;
   }
 
-  function hitStormPuff(onClearTraps) {
-    if (!stormPuff.active) return false;
-    const sx = stormPuff.x;
-    const sy = stormPuff.y;
-    const sz = stormPuff.z;
-    stormPuff.active = false;
-    stormGroup.visible = false;
-    vfx.spawnShockwave(sx, sy, sz, 2.2);
-    vfx.burstConfetti(sx, sy, sz, 32); // pastel rainbow burst!
-    audio.playStormPop({ x: sx, y: sy, z: sz });
-    // Clears any active jelly traps on the meadow!
-    for (const j of jellies) {
-      if (j.active) hitJelly(j, onClearTraps);
-    }
-    return true;
-  }
-
-  function hitPinata(onJackpot) {
-    if (!pinata.active) return false;
-    const px = pinata.x;
-    const py = pinata.y;
-    const pz = pinata.z;
-    pinata.active = false;
-    pinataMesh.visible = false;
-    vfx.spawnShockwave(px, py, pz, 2.0);
-    vfx.burstConfetti(px, py, pz, 34, 0xffd43b);
-    audio.playPinataBurst({ x: px, y: py, z: pz });
-    if (onJackpot) onJackpot({ x: px, y: py, z: pz });
-    return true;
-  }
-
-  function hitJelly(jelly, onRescueFromTrap = null) {
-    if (!jelly.active) return false;
-    vfx.burstJelly(jelly.x, jelly.y, jelly.z, 20);
-    audio.playJellySplat({ x: jelly.x, y: jelly.y, z: jelly.z });
-
-    if (jelly.state === 'trapping') {
-      if (jelly.podIdx >= 0 && worldSys.pods[jelly.podIdx]) {
-        const pod = worldSys.pods[jelly.podIdx];
-        pod.trapped = false;
-        pod.bounceV += 5.0;
-      }
-      if (jelly.trappedFlumpkin) {
-        jelly.trappedFlumpkin.mood = 'happy';
-        jelly.trappedFlumpkin.action = 'cheer';
-        flumpkinSys.bounce(jelly.trappedFlumpkin, 6.0);
-        jelly.trappedFlumpkin = null;
-      }
-      if (onRescueFromTrap) onRescueFromTrap(jelly);
-    }
-    jelly.active = false;
-    return true;
-  }
-
-  function hitCrate(crate, onCrateBlast) {
-    if (!crate.active) return false;
-    const cx = crate.x;
-    const cy = crate.y;
-    const cz = crate.z;
-    crate.active = false;
-    if (crate.shipIdx >= 0 && airshipPool[crate.shipIdx]) {
-      airshipPool[crate.shipIdx].crateIdx = -1;
-    }
-    vfx.spawnShockwave(cx, cy, cz, 2.3);
-    vfx.burstConfetti(cx, cy, cz, 28);
-    audio.playFireworkLaunch({ x: cx, y: cy, z: cz });
-
-    for (const b of bouquets) {
-      if (b.active && b.state === 'rising') {
-        const d = Math.hypot(b.x - cx, (b.y + 1.1) - cy);
-        if (d < 3.0) hitBouquet(b, cx, cy, cz, 16);
-      }
-    }
-    for (const s of airshipPool) {
-      if (s.active && s.state === 'cruising') {
-        const d = Math.hypot(s.x - cx, s.y - cy);
-        if (d < 2.8) hitAirship(s, 3, onCrateBlast?.onShipDefeat, cy);
-      }
-    }
-    if (onCrateBlast?.onFireworks) onCrateBlast.onFireworks(cx, cy, cz);
-    return true;
-  }
-
   // ---- Ally firebox screen-clear: staggered chain-pop of every active sky target ----
-  const clearQueue = Array.from({ length: MAX_BOUQUETS * 1 + MAX_AIRSHIPS + 1 + MAX_JELLIES + 4 }, () => ({ at: 0, kind: '', ref: null }));
+  const clearQueue = Array.from({ length: MAX_BOUQUETS + MAX_AIRSHIPS + 6 }, () => ({ at: 0, kind: '', ref: null }));
   let clearCount = 0;
   let clearIdx = 0;
   let clearT = 0;
@@ -1064,8 +904,7 @@ export function createTargetSystem({
     for (const b of bouquets) if (b.active && b.state === 'rising') queueClear('bouquet', b);
     for (const sh of airshipPool) if (sh.active && sh.state === 'cruising') queueClear('ship', sh);
     if (copter.active && (copter.state === 'scouting' || copter.state === 'crossing')) queueClear('copter', copter);
-    if (stormPuff.active) queueClear('storm', stormPuff);
-    for (const j of jellies) if (j.active) queueClear('jelly', j);
+    for (const h of hijack.pool) if (h.active && h.state === 'drift') queueClear('hijack', h);
     const step = clearCount > 1 ? Math.min(0.12, 0.85 / (clearCount - 1)) : 0;
     for (let i = 0; i < clearCount; i++) clearQueue[i].at = 0.05 + i * step;
     return clearCount;
@@ -1084,10 +923,8 @@ export function createTargetSystem({
         hitAirship(r, 99, callbacks.onShipDefeat ?? null, null);
       } else if (q.kind === 'copter') {
         if (copter.state === 'scouting') hitCopter(callbacks.onBonus ?? null);
-      } else if (q.kind === 'storm') {
-        hitStormPuff(callbacks.onRescue ?? null);
-      } else if (q.kind === 'jelly') {
-        hitJelly(r, callbacks.onRescue ?? null);
+      } else if (q.kind === 'hijack') {
+        hitHijack(r);
       }
       vfx.burstConfetti(x, y, z, 18, FLUFF_COLOURS[clearIdx % FLUFF_COLOURS.length]);
       vfx.spawnShockwave(x, y, z, 1.2);
@@ -1120,20 +957,9 @@ export function createTargetSystem({
     if (copter.active && copter.state === 'scouting') {
       aimTargets.push({ x: copter.x, y: copter.y, z: copter.z, radius: copter.radius + 0.12, kind: 'airship' });
     }
-    if (stormPuff.active) {
-      aimTargets.push({ x: stormPuff.x, y: stormPuff.y, z: stormPuff.z, radius: stormPuff.radius + 0.12, kind: 'jelly' });
-    }
-    if (pinata.active) {
-      aimTargets.push({ x: pinata.x, y: pinata.y, z: pinata.z, radius: pinata.radius + 0.15, kind: 'crate' });
-    }
-    for (const j of jellies) {
-      if (j.active) {
-        aimTargets.push({ x: j.x, y: j.y, z: j.z, radius: j.radius + 0.14, kind: 'jelly' });
-      }
-    }
-    for (const c of crates) {
-      if (c.active) {
-        aimTargets.push({ x: c.x, y: c.y, z: c.z, radius: c.radius + 0.12, kind: 'crate' });
+    for (const h of hijack.pool) {
+      if (h.active && h.state === 'drift') {
+        aimTargets.push({ x: h.x, y: h.y - 0.2, z: h.z, radius: h.radius, kind: 'airship' });
       }
     }
     return aimTargets;
@@ -1145,16 +971,13 @@ export function createTargetSystem({
     upU.uTime.value = time;
     upU.uNight.value = nightFactor;
     if (worldSys?.sunDir) upU.uSunDir.value.copy(worldSys.sunDir);
-    jellyMat.uniforms.uTime.value = time;
-    jellyMat.uniforms.uNight.value = nightFactor;
-    stormFaceMat.uniforms.uTime.value = time;
+    callbacks0 = callbacks;
 
     let bInstIdx = 0;
 
     tickScreenClear(dt, callbacks);
 
-    // 1. Update Balloon Bouquets (Storm-Puff gusts slightly speed up rising balloons!)
-    const gustBoost = stormPuff.active ? 1.22 : 1.0;
+    // 1. Update Balloon Bouquets (and parachuters)
     for (const b of bouquets) {
       if (!b.active) continue;
 
@@ -1173,7 +996,7 @@ export function createTargetSystem({
       if (b.state === 'rising') {
         const maxX = framing.maxClusterX ?? 2.35;
         const liftRatio = Math.max(0.18, 1 - (b.poppedCount / Math.max(1, b.totalBalloons)));
-        const targetVy = 0.28 * liftRatio * gustBoost;
+        const targetVy = 0.28 * liftRatio;
         b.vy += (targetVy - b.vy) * Math.min(1, dt * 3.2);
         b.x += (b.vx + Math.sin(time * 1.4 + b.phase) * 0.12) * dt;
         b.x = clamp(b.x, -maxX, maxX);
@@ -1309,8 +1132,6 @@ export function createTargetSystem({
       const s = airshipPool[sIdx];
       if (!s.active) continue;
       s.vis.gasbagMat.uniforms.uNight.value = nightFactor;
-      s.vis.tankMat.uniforms.uTime.value = time;
-      s.vis.tankMat.uniforms.uNight.value = nightFactor;
 
       if (s.flashT > 0) {
         s.flashT = Math.max(0, s.flashT - dt);
@@ -1326,12 +1147,17 @@ export function createTargetSystem({
         s.vis.group.position.set(s.x, hoverY, s.z);
         s.vis.group.rotation.z = damaged ? (0.18 + Math.sin(time * 6.0) * 0.08) : Math.sin(time * 1.4 + s.phase) * 0.04;
         s.vis.propGroup.rotation.x += dt * (damaged ? (Math.sin(time * 11) > 0 ? 3 : 14) : 17);
-        // zero-text bomb telegraph: the jelly cargo swells and wobbles before it drops
-        const tk = s.vis.tankMesh;
-        const sw = 0; // jelly drops retired (Kas 2026-12-11); the cradle becomes a cage next
-        const wob = Math.sin(time * 22) * 0.08 * sw;
-        tk.scale.set(1 + sw * 0.32 + wob, 1 + sw * 0.40 - wob, 1 + sw * 0.32 + wob);
-        tk.position.y = TANK_Y - sw * 0.05;
+        // the cage swings under the hull; the captives flail and the padlock glows
+        s.vis.cage.rotation.z = Math.sin(time * 2.3 + s.phase) * 0.1;
+        s.cageY = hoverY + CAGE_Y * s.vis.scale;
+        if (s.caged > 0) {
+          s.vis.lockMat.emissiveIntensity = 0.7 + 0.5 * Math.abs(Math.sin(time * 4));
+          for (const c of s.vis.captives) {
+            if (c.free) continue;
+            _capOpts.lookAt = callbacks.viewerWorld ?? null;
+            capKit.animateFluffkin(c.f, dt, _zero, _capOpts);
+          }
+        }
 
         s.smokeTimer -= dt;
         if (s.smokeTimer <= 0) {
@@ -1347,15 +1173,12 @@ export function createTargetSystem({
 
 
         if (s.isBoss) {
-          if (s.x > 3.8 && s.vx > 0) { s.vx = -Math.abs(s.vx); s.vis.group.rotation.y = Math.PI; }
+          if (s.caged <= 0) { if (Math.abs(s.x) > 8.8) { s.active = false; s.vis.group.visible = false; } }
+          else if (s.x > 3.8 && s.vx > 0) { s.vx = -Math.abs(s.vx); s.vis.group.rotation.y = Math.PI; }
           else if (s.x < -3.8 && s.vx < 0) { s.vx = Math.abs(s.vx); s.vis.group.rotation.y = 0; }
         } else if (Math.abs(s.x) > 8.8) {
           s.active = false;
-          s.vis.group.visible = false;
-          if (s.crateIdx >= 0) {
-            crates[s.crateIdx].active = false;
-            s.crateIdx = -1;
-          }
+          s.vis.group.visible = false; // any Flumpkins still caged are carried off
         }
       } else {
         s.deflateT += dt;
@@ -1369,7 +1192,6 @@ export function createTargetSystem({
         s.vis.propGroup.position.x -= dt * 1.6;
         s.vis.propGroup.position.y -= dt * 1.1;
         s.vis.propGroup.rotation.x += dt * 30;
-        s.vis.tankMesh.scale.setScalar(1);
         const shrink = Math.max(0.05, 1 - s.deflateT * 0.52);
         s.vis.group.scale.setScalar(s.vis.scale * shrink);
         if (Math.random() < 0.42) vfx.burstConfetti(s.x, s.y, s.z, 2);
@@ -1388,14 +1210,36 @@ export function createTargetSystem({
       roomCopterRotor.rotation.x += dt * 38;
       if (copter.state === 'scouting') {
         copter.x += copter.vx * dt;
-        const bobY = copter.y + Math.sin(time * 4.5 + copter.phase) * 0.32;
+        // hunting: swoop down onto the nearest bunch ahead and snatch its Flumpkin
+        if (!copter.carry) {
+          let best = null;
+          let bestAhead = 5.0;
+          for (const b of bouquets) {
+            if (!b.active || b.state !== 'rising' || !b.flumpkin) continue;
+            const ahead = (b.x - copter.x) * copter.dir;
+            if (ahead > -0.2 && ahead < bestAhead) { bestAhead = ahead; best = b; }
+          }
+          if (best) {
+            const wantY = best.y + 0.45;
+            copter.y += (wantY - copter.y) * Math.min(1, dt * 1.8);
+            if (Math.abs(best.x - copter.x) < 0.38 && Math.abs(wantY - copter.y) < 0.3) snatch(best);
+          }
+        }
+        const bobY = copter.y + Math.sin(time * 4.5 + copter.phase) * (copter.carry ? 0.12 : 0.18);
+        if (copter.carry) {
+          const f = copter.carry;
+          f.x = copter.x - copter.dir * 0.05;
+          f.y = bobY - 0.5;
+          f.z = copter.z + 0.06;
+          f.tilt = Math.sin(time * 3.4) * 0.3;
+        }
         copterGroup.position.set(copter.x, bobY, copter.z);
         copterGroup.scale.setScalar(1.0);
         copterGroup.rotation.z = -0.12 + Math.sin(time * 3.1 + copter.phase) * 0.14; // nose pitch with the bob
         copterGroup.rotation.x = Math.sin(time * 2.3 + copter.phase) * 0.32; // wing-bob roll
 
         // Occasionally pops through the PlayWall glass into your living room as a cute 25 cm toy!
-        if (roomParent && roomEscapeCd <= 0 && Math.abs(copter.x) < 1.25) {
+        if (roomParent && !copter.carry && roomEscapeCd <= 0 && Math.abs(copter.x) < 1.25) {
           roomEscapeCd = 26.0;
           copter.state = 'crossing';
           copter.hoverSide = Math.random() < 0.5 ? -1 : 1;
@@ -1408,6 +1252,11 @@ export function createTargetSystem({
         } else if (Math.abs(copter.x) > 8.2) {
           copter.active = false;
           copterGroup.visible = false;
+          if (copter.carry) { // flown off with it
+            flumpkinSys.release(copter.carry);
+            copter.carry = null;
+            if (callbacks.onDriftEscape) callbacks.onDriftEscape();
+          }
         }
       } else if (copter.state === 'crossing') {
         // Dive smoothly from sky lane toward PlayWall glass, shrinking to cute 25 cm toy scale!
@@ -1512,9 +1361,6 @@ export function createTargetSystem({
               hitAirship(s, 3, callbacks.onShipDefeat, by);
             }
           }
-          if (stormPuff.active && Math.hypot(stormPuff.x - bx, stormPuff.y - by) < 2.8) {
-            hitStormPuff(callbacks.onRescue);
-          }
           if (callbacks.onVolleyImpact) callbacks.onVolleyImpact({ x: bx, y: by, z: bz });
         }
       } else {
@@ -1533,148 +1379,29 @@ export function createTargetSystem({
       }
     }
 
-    // 4. Update Grumpy Storm-Puff Cloud
-    if (stormPuff.active) {
-      stormPuff.x += stormPuff.vx * dt;
-      const sy = stormPuff.y + Math.sin(time * 2.8 + stormPuff.phase) * 0.22;
-      stormGroup.position.set(stormPuff.x, sy, stormPuff.z);
-      stormGroup.rotation.z = Math.sin(time * 5.0) * 0.08;
-      if (Math.abs(stormPuff.x) > 8.2) {
-        stormPuff.active = false;
-        stormGroup.visible = false;
-      }
-    }
-
-    // 5. Update Sky-Post Treasure Piñata
-    if (pinata.active) {
-      pinata.x += pinata.vx * dt;
-      const py = pinata.y + Math.sin(time * 3.2 + pinata.phase) * 0.26;
-      pinataMesh.position.set(pinata.x, py, pinata.z);
-      pinataMesh.rotation.y = time * 2.2;
-      pinataMesh.rotation.z = Math.sin(time * 3.0) * 0.22;
-      if (Math.abs(pinata.x) > 8.2) {
-        pinata.active = false;
-        pinataMesh.visible = false;
-      }
-    }
-
-    // 6. Update Batched Instanced Firework Crates
-    for (let i = 0; i < MAX_CRATES; i++) {
-      const c = crates[i];
-      if (!c.active) {
-        _mat4.compose(_pos.set(0, -60, 0), _quat.identity(), _zero);
-        crateInst.setMatrixAt(i, _mat4);
-        continue;
-      }
-      const ship = airshipPool[c.shipIdx];
-      if (!ship || !ship.active || ship.state !== 'cruising') {
-        c.active = false;
-        _mat4.compose(_pos.set(0, -60, 0), _quat.identity(), _zero);
-        crateInst.setMatrixAt(i, _mat4);
-        continue;
-      }
-      c.x = ship.x - ship.dir * 0.15 + Math.sin(time * 3.5) * 0.08;
-      c.y = ship.vis.group.position.y - 1.28 * ship.vis.scale;
-      c.z = ship.z;
-      _pos.set(c.x, c.y, c.z);
-      _euler.set(0, time * 1.5, Math.sin(time * 3.5) * 0.14);
-      _quat.setFromEuler(_euler);
-      _scale.setScalar(1);
-      _mat4.compose(_pos, _quat, _scale);
-      crateInst.setMatrixAt(i, _mat4);
-    }
-    crateInst.instanceMatrix.needsUpdate = true;
-
-    // 7. Update Batched Instanced Jelly Cubes
-    for (let i = 0; i < MAX_JELLIES; i++) {
-      const j = jellies[i];
-      if (!j.active) {
-        _mat4.compose(_pos.set(0, -60, 0), _quat.identity(), _zero);
-        jellyInst.setMatrixAt(i, _mat4);
-        continue;
-      }
-      if (j.state === 'falling') {
-        j.vy -= 2.4 * dt;
-        j.y += j.vy * dt;
-        j.rotY += dt * 1.8;
-
-        if (j.y <= framing.meadowY + 0.35) {
-          let bestPod = null;
-          let bestD = 1.6;
-          for (const p of worldSys.pods) {
-            if (p.trapped || p.lifted) continue;
-            const d = Math.abs(p.x - j.x);
-            if (d < bestD) { bestD = d; bestPod = p; }
-          }
-          if (bestPod) {
-            bestPod.trapped = true;
-            j.state = 'trapping';
-            j.podIdx = bestPod.index;
-            j.x = bestPod.x;
-            j.y = bestPod.y + bestPod.radius * 0.45;
-            j.z = bestPod.z;
-            j.radius = bestPod.radius * 1.45;
-            audio.playJellyTrap({ x: j.x, y: j.y, z: j.z });
-            j.trappedFlumpkin = flumpkinSys.allocate({
-              x: j.x, y: j.y - 0.1, z: j.z + 0.12,
-              radius: 0.17,
-              colorHex: bestPod.colorHex,
-              mood: 'panic',
-              action: 'boing',
-              role: 'airborne',
-              homePodIdx: bestPod.index,
-            });
-          } else {
-            vfx.burstJelly(j.x, framing.meadowY + 0.2, j.z, 10);
-            audio.playJellySplat({ x: j.x, y: framing.meadowY, z: j.z });
-            j.active = false;
-            _mat4.compose(_pos.set(0, -60, 0), _quat.identity(), _zero);
-            jellyInst.setMatrixAt(i, _mat4);
-            continue;
-          }
-        }
-        _pos.set(j.x, j.y, j.z);
-        _euler.set(0, j.rotY, 0);
-        _quat.setFromEuler(_euler);
-        _scale.setScalar(0.68);
-        _mat4.compose(_pos, _quat, _scale);
-        jellyInst.setMatrixAt(i, _mat4);
-      } else {
-        j.boingT += dt;
-        const pulse = 1 + Math.sin(j.boingT * 7.5) * 0.06;
-        const r = worldSys.pods[j.podIdx]?.radius ?? 0.45;
-        if (j.trappedFlumpkin) {
-          j.trappedFlumpkin.hopY = Math.abs(Math.sin(j.boingT * 6.5)) * 0.22;
-        }
-        _pos.set(j.x, j.y, j.z);
-        _quat.identity();
-        _scale.set(r * 2.4 * pulse, r * 2.1 / pulse, r * 2.4 * pulse);
-        _mat4.compose(_pos, _quat, _scale);
-        jellyInst.setMatrixAt(i, _mat4);
-      }
-    }
-    jellyInst.instanceMatrix.needsUpdate = true;
+    // 4. Hijacked festival balloons
+    hijack.update(dt, time, callbacks.viewerWorld ?? null);
   }
 
   function reapplyStencils() {
     stencilIn(balloonMat);
     stencilIn(stringMat);
-    stencilIn(jellyMat);
-    stencilIn(crateMat);
     stencilIn(copterBodyMat);
     stencilIn(planePropMat);
-    stencilIn(stormCloudMat);
-    stencilIn(stormFaceMat);
-    stencilIn(pinataMat);
+    hijack.reapplyStencils();
     for (const s of airshipPool) {
       stencilIn(s.vis.gasbagMat);
-      stencilIn(s.vis.tankMat);
+      stencilIn(s.vis.cageMat);
+      stencilIn(s.vis.lockMat);
+      for (const c of s.vis.captives) stencilIn(c.f.root);
       stencilIn(s.vis.propMat);
     }
   }
 
   function dispose() {
     targetsDisposed = true;
+    hijack.dispose();
+    for (const s of airshipPool) for (const c of s.vis.captives) c.f.dispose();
     root.removeFromParent();
     roomCopterGroup.removeFromParent();
     for (const g of ownedGeos) g.dispose();
@@ -1687,24 +1414,18 @@ export function createTargetSystem({
     root,
     bouquets,
     airshipPool,
-    jellies,
-    crates,
     copter,
-    stormPuff,
-    pinata,
+    hijacks: hijack.pool,
     spawnBalloonBouquet,
     spawnAirship,
     spawnCopter,
-    spawnStormPuff,
-    spawnPinata,
+    spawnHijack: framing => hijack.spawn(framing),
+    spawnParachuter,
     hitBouquet,
     hitAirship,
     hitCopter,
+    hitHijack,
     swatRoomCopter,
-    hitStormPuff,
-    hitPinata,
-    hitJelly,
-    hitCrate,
     getAimTargets,
     update,
     reapplyStencils,

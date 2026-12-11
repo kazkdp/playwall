@@ -166,23 +166,6 @@ export function createVfxSystem({ worldParent, roomParent, stencilIn }) {
     }
   }
 
-  function burstJelly(x, y, z, count = 18) {
-    for (let i = 0; i < count; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const spd = 1.8 + Math.random() * 3.0;
-      const col = i % 2 === 0 ? 0xff9f43 : 0xff6b6b;
-      spawnWorldPart(
-        x, y, z,
-        Math.cos(a) * spd,
-        0.9 + Math.random() * 2.6,
-        (Math.random() - 0.5) * spd * 0.7,
-        col,
-        0.095 + Math.random() * 0.055,
-        0.65 + Math.random() * 0.4,
-        6.5, 0.9,
-      );
-    }
-  }
 
   function spawnShockwave(x, y, z, maxR = 1.6) {
     const r = rings[ringCursor];
@@ -443,7 +426,6 @@ export function createVfxSystem({ worldParent, roomParent, stencilIn }) {
 
   return {
     burstConfetti,
-    burstJelly,
     spawnShockwave,
     launchLivingRoomFireworks,
     launchAmmoLob,

@@ -20,8 +20,8 @@ export const FLUFF_COLOURS = [
   0xff9a4a, // orange
 ];
 
-export const MAX_FLUMPKINS = 8;
-const MAX_CHUTES = 7;
+export const MAX_FLUMPKINS = 12; // more parachuters at once (cages, planes, hijacked balloons)
+const MAX_CHUTES = 12;
 const BASE_RADIUS = 0.175; // 0.35 m outer diameter (center of 0.32–0.38 m target range)
 
 const _pos = new Vector3();
