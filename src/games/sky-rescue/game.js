@@ -27,6 +27,7 @@ import { createAllyBalloon } from './ally-balloon.js';
 import { createFeel } from './feel.js';
 import { createBurrGeometry } from './burr.js';
 import { createScorePops } from './score-pop.js';
+import { createIntermission } from './intermission.js';
 import { createVfxSystem } from './vfx.js';
 import { createHandCutout } from './hand-cutout.js';
 
@@ -138,6 +139,9 @@ export default {
         run: () => ({ t: run.t, phase: run.phase, score: run.score, combo: run.combo, best: run.best }),
         skip: (t) => { run.t = t; },
         framing: () => ({ ...framing, PH, PW, floor: roomFloorY, rail: rig.railY }),
+        jelly: () => startBreak(),
+        slap: () => breakJelly.debugSlap(),
+        jellyState: () => ({ state: breakJelly.state, slapped: breakJelly.slapped, paused: skyPaused }),
         hitBoss: () => { const s = targets.airshipPool[2]; return s.active ? targets.hitAirship(s, 99, onShipDefeated, null) : false; },
         spawn: (k) => (k === 'blimp' ? !!targets.spawnAirship(framing, { escortCount: 2 }) : k === 'clinger' ? targets.spawnCopter(framing, { clinger: true }) : k === 'boss' ? !!targets.spawnAirship(framing, { isBoss: true }) : k === 'plane' ? targets.spawnCopter(framing) : k === 'hijack' ? !!targets.spawnHijack(framing) : !!targets.spawnBalloonBouquet(framing)),
         hitLock: () => { const s = targets.airshipPool.find(x => x.active && x.caged > 0); return s ? targets.hitAirship(s, 1, onShipDefeated, s.cageY) : false; },
@@ -302,7 +306,7 @@ export default {
     const WARMUP = 60;
     const FINALE = 390;
     const END_SHOW = 12;
-    const POINTS = { bunch: 50, home: 100, lock: 150, plane: 150, hijack: 150, escort: 200, ship: 250, style: 300, clinger: 400, boss: 1000 };
+    const POINTS = { swat: 100, bunch: 50, home: 100, lock: 150, plane: 150, hijack: 150, escort: 200, ship: 250, style: 300, clinger: 400, boss: 1000 };
     const store = (() => { try { return window.localStorage; } catch { return null; } })();
     const readNum = (k) => { try { return Number(store?.getItem(k) ?? 0) || 0; } catch { return 0; } };
     const writeNum = (k, v) => { try { store?.setItem(k, String(v)); } catch { /* ignore */ } };
@@ -312,6 +316,25 @@ export default {
     };
     let dayBase = 0;
     const scorePops = createScorePops({ parent: skyWorld.worldGroup, stencilIn: clip });
+    // Jelly-clogged wall intermissions between the 3 acts (Kas 2026-12-11): a hand break, no menus
+    const breakJelly = createIntermission({ room: free, PW, PH, models: skyModels, vfx, audio });
+    const BREAKS = [170, 300];
+    let breaksDone = 0;
+    let skyPaused = false;
+    function startBreak() {
+      return breakJelly.start({
+        onCovered: () => { skyPaused = true; skyWorld.worldGroup.visible = false; buzzHands(0.5, 60); },
+        onSlap: (x, y, z) => { addScore('swat', x, y, z, false); buzzHands(0.55, 34); },
+        onRevealed: () => {
+          // the next act behind the melting jelly: a later sky and a fresh wave
+          skyPaused = false;
+          skyWorld.worldGroup.visible = true;
+          skyWorld.flashSky(0.7);
+          if (run.phase === 'waves') nextWave();
+          buzzHands(0.6, 50);
+        },
+      });
+    }
     rig.setRun(0, RUN_TIME, 1);
     let firstBouquetSpawned = false;
     let bossSpawned = false;
@@ -380,7 +403,7 @@ export default {
       }
     }
 
-    function addScore(kind, x, y, z) {
+    function addScore(kind, x, y, z, pop = true) {
       if (run.phase === 'end') return;
       const base = POINTS[kind] ?? 50;
       if (kind !== 'home') {
@@ -389,7 +412,7 @@ export default {
       }
       const pts = base * run.mult;
       run.score += pts;
-      scorePops.pop(x, y + 0.5, z, pts, run.mult, kind === 'home' ? '#9dffd6' : '#ffe066');
+      if (pop) scorePops.pop(x, y + 0.5, z, pts, run.mult, kind === 'home' ? '#9dffd6' : '#ffe066');
       rig.setRun(run.score, Math.max(0, RUN_TIME - run.t), run.mult);
       // every 6th hit in a row: a villager throws you a Triple Burr, every 12th a Golden Burr
       if (kind !== 'home' && run.combo % 6 === 0) {
@@ -452,6 +475,7 @@ export default {
       run.mult = 1;
       run.bossDown = false;
       run.wave = 'warmup';
+      breaksDone = 0;
       scorePops.hideBoard();
       wave = WARM;
       waveT = WARMUP;
@@ -584,6 +608,7 @@ export default {
 
     function onPointerDown(ev) {
       if (ev.button !== 0 || disposed) return;
+      if (breakJelly.blocking) return;
       if (!rig.loaded) {
         const splitTarget = projectiles.find(p => p.active && p.canSplit);
         if (splitTarget) triggerTriSplit(splitTarget);
@@ -745,7 +770,7 @@ export default {
           }
         } else if (!grabState.activeSide && justGripped) {
           const distPouch = Math.hypot(hx - rig.pouchPos.x, hy - rig.pouchPos.y, hz - rig.pouchPos.z);
-          if (rig.loaded && distPouch < 0.2) {
+          if (rig.loaded && distPouch < 0.2 && !breakJelly.blocking) {
             grabState.activeSide = side;
             grabState.releaseT = 0;
             grabState.holdT = 0;
@@ -939,9 +964,10 @@ export default {
           run.wave = 'finale';
           copterSpawnTimer = 4.0;
         }
-        if (run.phase === 'waves') {
+        if (run.phase === 'waves' && !breakJelly.active) {
           waveT -= safeDt;
           if (waveT <= 0) nextWave();
+          if (breaksDone < BREAKS.length && run.t >= BREAKS[breaksDone]) { breaksDone++; startBreak(); }
         }
         // morning -> sunset across the run, lantern night for the finale
         skyWorld.setActProgress(dayBase + Math.min(3, (run.t / FINALE) * 2.4 + (run.phase === 'finale' ? 0.6 : 0)));
@@ -955,7 +981,7 @@ export default {
           endRun();
         }
       }
-      const celebrating = run.phase === 'end';
+      const celebrating = run.phase === 'end' || breakJelly.active;
       // busier each minute after the warm-up
       const heat = 1 + Math.max(0, run.t - WARMUP) / 60 * 0.12;
 
@@ -1087,7 +1113,16 @@ export default {
       // ---- 11. Tick All Subsystems ----
       rig.update(safeDt, elapsed);
       skyWorld.update(safeDt, elapsed);
-      targets.update(safeDt, elapsed, framing, skyWorld.nightFactor, {
+      {
+        for (let i = 0; i < 4; i++) {
+          const h = currentHands[i];
+          const shape = h?.shape && typeof h.shape === 'object' ? h.shape : null;
+          const pp = shape?.palm ?? h;
+          _palms[i] = h && Number.isFinite(pp?.x) ? _palmPts[i].set(pp.x, pp.y ?? 0, pp.z ?? 0) : null;
+        }
+        breakJelly.update(safeDt, elapsed, _headLocal, _palms, _touches || []);
+      }
+      if (!skyPaused) targets.update(safeDt, elapsed, framing, skyWorld.nightFactor, {
         railY: rig.railY,
         headLocal: _headLocal,
         onRescue: onRescueSuccess,
@@ -1154,6 +1189,7 @@ export default {
       ally.dispose();
       feel.dispose();
       scorePops.dispose();
+      breakJelly.dispose();
       skyModels.dispose();
       flumpkins.dispose();
       if (import.meta.env.DEV && window.__skyRescue?.ally) delete window.__skyRescue;
