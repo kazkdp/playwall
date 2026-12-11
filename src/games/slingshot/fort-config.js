@@ -81,7 +81,7 @@ export const JELLY = Object.freeze({
 export const FIREWORK = Object.freeze({
   rockets: [3, 5],
   headBubble: 0.58,     // the player's personal space (m), as in Beach Catch
-  burstRadius: 0.34,    // a burst's sparks spread about this far
+  burstRadius: 0.42,    // a shell's stars spread about this far
   blastRadius: 0.42,
   blastImpulse: 4.6,
 });

@@ -14,7 +14,7 @@ export const SLING_TO_DECK = 0.14;
 /** A typical fortress height kept inside the window from the eye. */
 export const TOWER_VIEW = 0.62; // tallest fort (~0.6 m) stays inside the window
 /** How far below the deck something that fell off is gone for good (counted as broken). */
-export const VOID_DROP = 1.8;
+export const VOID_DROP = 3.0;
 /** The countryside floor lies this far under the deck (real geometry: stereo depth, horizon at eye level). */
 export const GROUND_DROP = 9;
 /** Default eye (wall-local) used when the head isn't known yet. */

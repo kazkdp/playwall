@@ -73,6 +73,8 @@ const _q = new Quaternion();
 const _p = new Vector3();
 const _s = new Vector3();
 const _y = new Vector3(0, 1, 0);
+const _z = new Vector3(0, 0, 1);
+const _q2 = new Quaternion();
 
 export function createGems({ layer, parent, applyStencil, renderOrder = 0, capacity = 12 }) {
   const gems = [];
@@ -92,7 +94,7 @@ export function createGems({ layer, parent, applyStencil, renderOrder = 0, capac
   /** handle: the gem's prop-layer handle (its proxy is the physics body's visual). phase 0..1 */
   function add(handle, phase = 0) {
     handle.extra = new Matrix4();
-    const g = { handle, phase: phase * 6.28, removed: false };
+    const g = { handle, phase: phase * 6.28, removed: false, excite: 0 };
     gems.push(g);
     return g;
   }
@@ -103,20 +105,33 @@ export function createGems({ layer, parent, applyStencil, renderOrder = 0, capac
     g.handle.removed = true;
   }
 
+  /** the gem's support is moving: it trembles and glows brighter for a moment ("about to fall") */
+  function excite(g, k) {
+    if (g && !g.removed) g.excite = Math.min(1, Math.max(g.excite, k));
+  }
+
   function update(dt, time) {
     let n = 0;
     for (let i = 0; i < gems.length; i++) {
       const g = gems[i];
       if (g.removed) continue;
-      // a slow sway round the upright axis (glints) and a tiny bob, both visual only
+      g.excite = Math.max(0, g.excite - dt * 1.6);
+      const e = g.excite;
+      // a slow sway round the upright axis (glints) and a tiny bob, both visual only; excited: a quick
+      // nervous tremble and a hop
       const sway = Math.sin(time * 1.25 + g.phase) * 0.55;
       _q.setFromAxisAngle(_y, sway);
-      _p.set(0, Math.sin(time * 2.1 + g.phase) * 0.004, 0);
+      if (e > 0.01) {
+        _q2.setFromAxisAngle(_z, Math.sin(time * 38 + g.phase) * 0.16 * e);
+        _q.multiply(_q2);
+      }
+      _p.set(0, Math.sin(time * 2.1 + g.phase) * 0.004 + Math.abs(Math.sin(time * 19)) * 0.008 * e, 0);
       g.handle.extra.compose(_p, _q, _s.set(1, 1, 1));
+      g.handle.shade = 1 + 0.6 * e;
       if (n < capacity) {
         const pr = g.handle.proxy;
         _p.set(0, 0, 0).applyQuaternion(pr.quaternion).add(pr.position);
-        _m.compose(_p, pr.quaternion, _s.setScalar(height * 0.62));
+        _m.compose(_p, pr.quaternion, _s.setScalar(height * 0.62 * (1 + 0.55 * e)));
         halos.setMatrixAt(n++, _m);
       }
     }
@@ -139,5 +154,5 @@ export function createGems({ layer, parent, applyStencil, renderOrder = 0, capac
     haloMat.dispose();
   }
 
-  return { gems, add, remove, update, clear, dispose, materials: [haloMat] };
+  return { gems, add, remove, excite, update, clear, dispose, materials: [haloMat] };
 }

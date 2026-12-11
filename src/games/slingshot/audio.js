@@ -27,6 +27,8 @@ export function createSlingshotAudio({ listener = null, parent = null } = {}) {
   let impactCd = 0;
   let creakCd = 0;
   let bounceCd = 0;
+  let scrapeCd = 0;
+  let fizzCd = 0;
   let gorgeCd = 0;
   let glassNoteIdx = 0;
   let lastNotchIdx = -1;
@@ -309,6 +311,8 @@ export function createSlingshotAudio({ listener = null, parent = null } = {}) {
     if (bounceCd > 0) bounceCd = Math.max(0, bounceCd - dt);
     if (gorgeCd > 0) gorgeCd = Math.max(0, gorgeCd - dt);
     if (bellCd > 0) bellCd = Math.max(0, bellCd - dt);
+    if (scrapeCd > 0) scrapeCd = Math.max(0, scrapeCd - dt);
+    if (fizzCd > 0) fizzCd = Math.max(0, fizzCd - dt);
   }
 
   // Continuous 3D positional stretch audio driven every frame during pull!
@@ -514,12 +518,43 @@ export function createSlingshotAudio({ listener = null, parent = null } = {}) {
     }
   }
 
-  function playWobbleCreak(pos = null) {
+  // Timber creak while a piece leans: lean 0..1 raises the pitch and the strain (more lean, tighter groan)
+  function playWobbleCreak(pos = null, lean = 0.3, stone = false) {
     if (creakCd > 0) return;
-    creakCd = 0.52;
+    const k = Math.max(0, Math.min(1, lean));
+    creakCd = 0.42 - 0.22 * k;
     const slot = acquireBusAt(pos);
-    emitTone({ type: 'sawtooth', f: jitter(130, 0.1), f2: 86, a: 0.04, d: 0.24, peak: 0.032 }, slot);
-    emitNoise({ type: 'bandpass', f: 520, f2: 330, q: 5.2, a: 0.03, d: 0.20, peak: 0.030 }, slot);
+    if (stone) {
+      // stone grinds on stone
+      emitNoise({ type: 'bandpass', f: jitter(380 + 260 * k, 0.12), f2: 240, q: 2.4, a: 0.03, d: 0.22, peak: 0.05 + 0.04 * k }, slot);
+      emitTone({ type: 'sine', f: jitter(70, 0.1), f2: 52, a: 0.03, d: 0.2, peak: 0.04 + 0.03 * k }, slot);
+      return;
+    }
+    const f = jitter(110 + 120 * k, 0.1);
+    emitTone({ type: 'sawtooth', f, f2: f * (0.62 + 0.2 * Math.random()), a: 0.04, d: 0.18 + 0.12 * (1 - k), peak: 0.028 + 0.03 * k }, slot);
+    emitNoise({ type: 'bandpass', f: 480 + 520 * k, f2: 330, q: 5.2, a: 0.03, d: 0.18, peak: 0.026 + 0.024 * k }, slot);
+  }
+
+  // A piece skidding on the deck / floor: short gritty scrape, louder and brighter with speed
+  function playScrape(pos = null, speed = 0.5, matKey = 'wood') {
+    if (scrapeCd > 0) return;
+    scrapeCd = 0.085;
+    const s = Math.max(0.15, Math.min(1, speed / 1.6));
+    const slot = acquireBusAt(pos);
+    const f = matKey === 'stone' ? 700 : (matKey === 'ice' ? 2600 : 1100);
+    emitNoise({ type: 'bandpass', f: jitter(f * (0.8 + 0.5 * s), 0.15), q: 3.2, a: 0.01, d: 0.1, peak: 0.05 * s }, slot);
+  }
+
+  // Firework box catches: a fizzing fuse spray before the shells go
+  function playFuseFizz(pos = null) {
+    if (fizzCd > 0) return;
+    fizzCd = 0.3;
+    const slot = acquireBusAt(pos);
+    emitNoise({ type: 'highpass', f: 3800, q: 0.8, a: 0.02, d: 0.55, peak: 0.09 }, slot);
+    emitNoise({ type: 'bandpass', f: 1800, f2: 2800, q: 2, a: 0.03, d: 0.45, peak: 0.05 }, slot);
+    for (let i = 0; i < 6; i++) {
+      emitNoise({ type: 'highpass', f: 5200, q: 1.5, at: Math.random() * 0.5, a: 0.002, d: 0.02, peak: 0.05 }, slot);
+    }
   }
 
 
@@ -607,12 +642,18 @@ export function createSlingshotAudio({ listener = null, parent = null } = {}) {
     emitNoise({ type: 'bandpass', f: 900, f2: 3600, q: 3, a: 0.02, d: 0.7, peak: 0.12 }, slot);
     emitTone({ type: 'sine', f: jitter(1400, 0.1), f2: 2600, a: 0.05, d: 0.6, peak: 0.035 }, slot);
   }
-  function playFireworkBurst(pos = null) {
+  // shell bursts: a soft round "thup" (not a bomb), then the stars crackle (willows hiss and fall)
+  function playFireworkBurst(pos = null, kind = 'peony') {
     const slot = acquireBusAt(pos);
-    emitTone({ type: 'sine', f: 140, f2: 45, a: 0.003, d: 0.32, peak: 0.24 }, slot);
-    emitNoise({ type: 'lowpass', f: 2200, f2: 400, q: 0.7, a: 0.003, d: 0.3, peak: 0.2 }, slot);
-    for (let i = 0; i < 7; i++) {
-      emitNoise({ type: 'highpass', f: 4200 + Math.random() * 2400, q: 1.5, at: 0.12 + Math.random() * 0.6, a: 0.002, d: 0.03, peak: 0.07 }, slot);
+    emitTone({ type: 'sine', f: jitter(190, 0.1), f2: 70, a: 0.003, d: 0.18, peak: 0.16 }, slot);
+    emitNoise({ type: 'lowpass', f: 1800, f2: 500, q: 0.7, a: 0.003, d: 0.16, peak: 0.11 }, slot);
+    if (kind === 'willow') {
+      emitNoise({ type: 'highpass', f: 3000, q: 0.6, at: 0.15, a: 0.3, d: 1.4, peak: 0.05 }, slot);
+      return;
+    }
+    const n = kind === 'crackle' ? 22 : 10;
+    for (let i = 0; i < n; i++) {
+      emitNoise({ type: 'highpass', f: 4200 + Math.random() * 2600, q: 1.5, at: 0.5 + Math.random() * 0.9, a: 0.002, d: 0.025, peak: 0.04 + Math.random() * 0.04 }, slot);
     }
   }
   // Lantern: brass clank and glass tinkle
@@ -681,6 +722,8 @@ export function createSlingshotAudio({ listener = null, parent = null } = {}) {
     playFireworkLaunch,
     playFireworkBurst,
     playLanternShatter,
+    playScrape,
+    playFuseFizz,
     dispose,
   };
 }
