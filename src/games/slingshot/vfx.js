@@ -375,7 +375,6 @@ export function createDestructionVfx(parent) {
       const prevIdx = Math.max(idx - 1, 0);
       const tx = tr.ptsX[prevIdx] - tr.ptsX[nextIdx];
       const ty = tr.ptsY[prevIdx] - tr.ptsY[nextIdx];
-      const tz = tr.ptsZ[prevIdx] - tr.ptsZ[nextIdx];
 
       // Cross tangent with view direction (approx toward +Z) -> robust ribbon perpendicular even on straight -Z shots
       let sx = -ty;

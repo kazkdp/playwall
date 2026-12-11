@@ -320,10 +320,6 @@ export function getLevel(index) {
   return LEVELS[((n % TOTAL_LEVELS) + TOTAL_LEVELS) % TOTAL_LEVELS];
 }
 
-export function getWorldForLevel(index) {
-  return getLevel(index).worldId;
-}
-
 
 /** Axis-aligned extents of a piece (handles pillars lying on their side). */
 export function pieceExtents(p) {

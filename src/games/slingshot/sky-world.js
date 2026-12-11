@@ -323,14 +323,14 @@ export function makeStarField(E, win, count = 500) {
   return { pos, size, ph, col, count };
 }
 
-export function createSkyWorld({ PW, PH, parent, deckY, framing = null, clipMat, renderer = null, useDepthWindow = false }) {
+export function createSkyWorld({ PW, PH, parent, deckY, framing = null, clipMat, renderer = null }) {
   const root = new Group();
   parent.add(root);
   const geos = []; const mats = [];
   const regG = (g) => { geos.push(g); return g; };
   const regM = (m) => { mats.push(m); return m; };
 
-  const order = { dome: useDepthWindow ? 2 : -16, ground: useDepthWindow ? 2.2 : -15.5, far: useDepthWindow ? 2.5 : -15, fly: useDepthWindow ? 7 : 3 };
+  const order = { dome: -16, ground: -15.5, far: -15, fly: 3 };
   const frame = framing ?? frameWorld({ PW, PH, slingY: deckY + 0.14 });
   const E = new Vector3(frame.eye.x, frame.eye.y, frame.eye.z);
   const win = frame.win;

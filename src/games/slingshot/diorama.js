@@ -1,24 +1,21 @@
-// Slingshot Smash portal stage: the game's own stencil window, the deep night world behind it
+// Slingshot Smash portal stage: the game's own stencil window, the Ghibli sky world behind it
 // (sky-world.js) and the procedural floating plinth the fortress stands on (plinth.js).
 // - Owns an isolated portal stencil mask (SLINGSHOT_PORTAL_REF = 160; bitmask-safe >= 65,
 //   disjoint from PlayWall's 0x01 window mask and WINDOW_REF = 64) mounted on freeGroup so
 //   PlayWall's post-unfold clip release never leaks the world into MR passthrough.
-// - No ground, piers or backstop: shots and debris tumble off every edge into the misty void.
+// - No piers or backstop: shots and debris tumble off every edge towards the fields far below.
 import {
   AlwaysStencilFunc,
   EqualStencilFunc,
   KeepStencilOp,
   ReplaceStencilOp,
-  AlwaysDepth,
   CanvasTexture,
   DirectionalLight,
   HemisphereLight,
-  GLSL3,
   Group,
   Mesh,
   MeshBasicMaterial,
   PlaneGeometry,
-  ShaderMaterial,
 } from '@iwsdk/core';
 import { createSkyWorld } from './sky-world.js';
 import { createPlinth } from './plinth.js';
@@ -58,7 +55,7 @@ export function createSoftShadowTexture() {
   return tex;
 }
 
-export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, framing = null, renderer = null, useStencil = true, useDepthWindow = false }) {
+export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, framing = null, renderer = null, useStencil = true }) {
   const root = new Group();
   (freeGroup ?? wallGroup).add(root);
 
@@ -74,7 +71,7 @@ export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, framing = 
   const regT = t => { if (t) ownedTexs.push(t); return t; };
   const clipMat = m => applyPortalStencil(m, useStencil);
 
-  // ---- 1. Moonlight key + night-sky fill (colours per world) ----
+  // ---- 1. Sun key + sky fill (colours per world) ----
   const sunKey = new DirectionalLight(0xe8ecff, 1.45);
   sunKey.position.set(1.6, 2.6, 1.4);
   root.add(sunKey);
@@ -101,54 +98,11 @@ export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, framing = 
     maskMesh.renderOrder = -20;
     root.add(maskMesh);
   }
-  if (useDepthWindow) {
-    const depthWinMat = regM(new ShaderMaterial({
-      glslVersion: GLSL3,
-      colorWrite: false,
-      depthWrite: true,
-      depthTest: true,
-      depthFunc: AlwaysDepth,
-      vertexShader: `
-        void main() {
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: `
-        out vec4 outColor;
-        void main() {
-          gl_FragDepth = 0.99999;
-          outColor = vec4(0.0);
-        }
-      `,
-    }));
-    const depthWin = new Mesh(regG(new PlaneGeometry(PW, PH)), depthWinMat);
-    depthWin.position.z = -0.012;
-    depthWin.renderOrder = 1;
-    root.add(depthWin);
-
-    const surroundMat = regM(new MeshBasicMaterial({
-      colorWrite: false,
-      depthWrite: true,
-      depthTest: true,
-    }));
-    const pad = 14.0;
-    const mkBlocker = (w, h, x, y) => {
-      const m = new Mesh(regG(new PlaneGeometry(w, h)), surroundMat);
-      m.position.set(x, y, -0.010);
-      m.renderOrder = 1;
-      root.add(m);
-    };
-    mkBlocker(pad, PH + pad * 2, -(PW * 0.5 + pad * 0.5), 0);
-    mkBlocker(pad, PH + pad * 2, +(PW * 0.5 + pad * 0.5), 0);
-    mkBlocker(PW, pad, 0, +(PH * 0.5 + pad * 0.5));
-    mkBlocker(PW, pad, 0, -(PH * 0.5 + pad * 0.5));
-  }
-
-  // ---- 3. Deep night world ----
-  const worldDiorama = createSkyWorld({ PW, PH, parent: root, deckY, framing: frame, clipMat, renderer, useDepthWindow });
+  // ---- 3. Ghibli sky and countryside ----
+  const worldDiorama = createSkyWorld({ PW, PH, parent: root, deckY, framing: frame, clipMat, renderer });
 
   // ---- 4. Floating sky-plinth under the deck ----
-  const plinth = createPlinth({ parent: root, deckY, fortressZ, clipMat, renderOrder: useDepthWindow ? 5 : -9 });
+  const plinth = createPlinth({ parent: root, deckY, fortressZ, clipMat, renderOrder: -9 });
   worldDiorama.onEnvironment(t => plinth.setEnvironment(t));
 
   const shadowTex = regT(createSoftShadowTexture());
@@ -162,7 +116,7 @@ export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, framing = 
   const fortressShadow = new Mesh(regG(new PlaneGeometry(DECK.w + 0.06, DECK.d + 0.04)), shadowMat);
   fortressShadow.rotation.x = -Math.PI * 0.5;
   fortressShadow.position.set(0, deckY + 0.002, fortressZ);
-  fortressShadow.renderOrder = useDepthWindow ? 5 : -8;
+  fortressShadow.renderOrder = -8;
   root.add(fortressShadow);
 
   const framingTriCount = worldDiorama.triCount + plinth.triCount;
@@ -176,18 +130,9 @@ export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, framing = 
   }
   worldDiorama.onWorldChange(applyWorldLook);
 
-  let shakeTrauma = 0;
-
   function update(dt, time) {
     worldDiorama.update(dt, time);
     plinth.update(dt, time);
-    if (shakeTrauma > 0) {
-      shakeTrauma = Math.max(0, shakeTrauma - dt * 3.2);
-      const mag = shakeTrauma * shakeTrauma * 0.016;
-      root.position.set(Math.sin(time * 57) * mag, Math.cos(time * 63) * mag, 0);
-    } else if (root.position.x !== 0 || root.position.y !== 0) {
-      root.position.set(0, 0, 0);
-    }
   }
 
   function dispose() {
@@ -216,7 +161,6 @@ export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, framing = 
     setWorld: (id) => worldDiorama.setWorld(id),
     triggerBounceFlash: (x, y, z, c, i) => worldDiorama.triggerBounceFlash(x, y, z, c, i),
     triggerImpactGust: (s) => worldDiorama.triggerImpactGust(s),
-    addShake(amount) { shakeTrauma = Math.min(1, shakeTrauma + amount); },
     update,
     dispose,
   };
