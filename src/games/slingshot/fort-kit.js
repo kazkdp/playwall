@@ -15,7 +15,7 @@ import {
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { createChamferBoxGeometry, finishBlockColors, addIronStraps } from './materials.js';
 import { KIT, GEM } from './fort-config.js';
-import { createGemGeometry } from './gems.js';
+import { createGemGeometry, createCrystalMaterial } from './gems.js';
 import { fortShading, createBatchLayer, createPropLayer } from './fort-render.js';
 
 const KIT_URLS = import.meta.glob('./assets/fort-kit/*.glb', { eager: true, query: '?url', import: 'default' });
@@ -110,7 +110,7 @@ export function createFortKit({ parent, applyStencil, uniforms, renderOrder = 0 
     bell: { rough: 0.32, rim: 0.2, metal: 0.55 },
     windmill: { rough: 0.8, rim: 0.12 },
     sail: { rough: 0.85, rim: 0.12, sail: true },
-    // the targets: a glowing gold star gem (procedural, flat-shaded facets)
+    // the targets: a glowing star-cut crystal (procedural, gems.js crystal shader)
     gem: { rough: 0.2, rim: 0.55, metal: 0.35, key: 0.5, color: GEM.color, emissive: GEM.glow, glowK: 0.9 },
   };
   const placeholder = new BufferGeometry();
@@ -123,10 +123,14 @@ export function createFortKit({ parent, applyStencil, uniforms, renderOrder = 0 
   for (const kind of Object.keys(KIT)) {
     const o = propOpts[kind];
     if (!o) continue;
-    const m = pair(fortShading(new MeshStandardMaterial({
+    // the gem star: its own self-lit crystal shader (gems.js), one time uniform shared by both copies
+    let m;
+    if (kind === 'gem') {
+      m = pair(createCrystalMaterial());
+      m.portal.uniforms = m.room.uniforms;
+    } else m = pair(fortShading(new MeshStandardMaterial({
       color: o.color ?? 0xffffff, roughness: o.rough, metalness: o.metal ?? 0,
       emissive: new Color(o.emissive ?? 0xebe4d8), emissiveIntensity: o.glowK ?? 0.03,
-      flatShading: kind === 'gem', vertexColors: kind === 'gem',
     }), uniforms, { rim: o.rim, glow: Boolean(o.glow), ice: Boolean(o.ice), key: o.key ?? 1, sail: Boolean(o.sail) }));
     propMats[kind] = m;
     props[kind] = createPropLayer({

@@ -286,7 +286,8 @@ test('Fort Kit assets and payoffs: 8 GLBs + textures, procedural gem star, primi
   assert.ok(FORT_SCALE < 1, 'forts scaled down');
   const g = createGemGeometry(0.13);
   g.computeBoundingBox();
-  assert.equal(g.attributes.position.count / 3, 20, 'gem star: 20 triangles');
+  assert.equal(g.attributes.position.count / 3, 60, 'star-cut crystal: 60 facet triangles');
+  assert.ok(g.attributes.facet, 'per-facet sparkle value');
   assert.ok(Math.abs(g.boundingBox.min.y) < 1e-6 && Math.abs(g.boundingBox.max.y - 0.13) < 1e-3, 'gem bottom at 0, 0.13 tall');
   assert.ok(GEM.points === 5 && GEM.fallCollect > 0);
   for (const t of ['wood_albedo', 'stone_albedo', 'wood_normal', 'stone_normal']) {

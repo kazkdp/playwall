@@ -31,7 +31,7 @@ export const KIT = Object.freeze({
   // brass bell, origin at the TOP ring; visual only, hangs like a lantern and rings when knocked
   bell: Object.freeze({ file: 'bell_brass', size: [0.227, 0.32, 0.228], s: S(0.42), col: null, material: 'bell' }),
   // the targets: a procedural glowing gem star (no model), stands upright facing the player
-  gem: Object.freeze({ file: null, size: [0.13, 0.13, 0.05], s: S(1), col: [0.8, 0.86, 1], material: 'gem' }),
+  gem: Object.freeze({ file: null, size: [0.13, 0.13, 0.05], s: S(1.22), col: [0.8, 0.86, 1], material: 'gem' }),
   // crimson crate with 4 rockets; the crate (0.29 m of 0.442) collides
   firework: Object.freeze({ file: 'firework_box', size: [0.32, 0.442, 0.324], s: S(0.5), col: [1, 0.66, 1], material: 'firework' }),
   // sculpted glacial ice (melted waist, snow caps); a pillar can also lie on its side as a lintel

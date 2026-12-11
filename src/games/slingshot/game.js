@@ -174,7 +174,7 @@ export default {
     const stencil = (m) => applyPortalStencil(m, hasStencil);
     const fortOrder = 0;
     const fortKit = createFortKit({ parent: free, applyStencil: stencil, uniforms: fortUniforms, renderOrder: fortOrder });
-    const gems = createGems({ layer: fortKit.props.gem, parent: free, applyStencil: stencil, renderOrder: fortOrder });
+    const gems = createGems({ layer: fortKit.props.gem, parent: free, applyStencil: stencil, renderOrder: fortOrder, crystal: fortKit.propMats.gem.room });
     const bells = createLanterns({
       layer: fortKit.props.bell, parent: free, applyStencil: stencil, uniforms: fortUniforms, renderOrder: fortOrder,
       bell: true, onRing: (l, k) => audio.playBell(l.core, k),
