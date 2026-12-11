@@ -12,7 +12,7 @@
 //   (dusk only)  star field     real-depth stars above the horizon + a shooting star now and then
 // World swaps change uniforms only (no shader compiles). A 64 px PMREM of the dome lights the fort.
 import {
-  AdditiveBlending, BackSide, BufferGeometry, CircleGeometry, Color, ConeGeometry, BoxGeometry,
+  AdditiveBlending, BackSide, BufferGeometry, CircleGeometry, Color,
   Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, PMREMGenerator,
   PlaneGeometry, Points, Quaternion, Scene, ShaderMaterial, SphereGeometry, Vector3,
 } from '@iwsdk/core';

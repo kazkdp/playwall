@@ -3,8 +3,9 @@
 //   front / middle / back rows of wood, ice and a little stone; glowing gem stars to collect (a fall collects them), lanterns, bells, windmills, sky-sails, jelly cubes and firework boxes, on a procedural
 //   floating sky-plinth high above a Ghibli countryside (sky-world.js).
 // - Lazily registers IWSDK PhysicsSystem (Havok WASM) without touching any PlayWall hub or config files.
-// - Wall-frame auto-height brass & walnut rails span the PlayWall window; finite shot queue (iron,
-//   3-orb cluster, fuse bomb), 1-3 gold stars on clear, localStorage campaign, out-of-shots auto-retry.
+// - Wall-frame auto-height brass & walnut rails span the PlayWall window; 3 shots a level from the forest
+//   set (acorn, dandelion puff that bursts into 3 floaty seeds, bouncy pinecone), 1-3 gold stars on clear,
+//   localStorage campaign, out-of-shots auto-retry.
 
 import {
   Group, Mesh, BoxGeometry, MeshBasicMaterial, InstancedMesh, PlaneGeometry,
@@ -548,7 +549,7 @@ export default {
       for (let i = 0; i < 3; i++) starStr += i < shownStars ? '★' : '☆';
       hudStarsEl.textContent = starStr;
 
-      const ammoLabel = AMMO_TYPES[state.ammo]?.name?.split(' ')[0] ?? 'Iron';
+      const ammoLabel = AMMO_TYPES[state.ammo]?.name ?? 'Acorn';
       hudShotsEl.textContent = state.shotsRemaining > 0
         ? `${state.shotsRemaining} shots · ${ammoLabel}`
         : '0 shots left';
@@ -1265,16 +1266,18 @@ export default {
     function spawnProjectile(ammoType, startPos, velWall, customRadius = null, canSplit = true) {
       const spec = AMMO_TYPES[ammoType] ?? AMMO_TYPES.iron;
       const radius = customRadius ?? spec.radius;
-      const mesh = lib.buildAmmoOrbMesh(ammoType, radius);
+      // a dandelion puff's children are single seeds that float down on their parachutes
+      const floaty = ammoType === 'split' && !canSplit;
+      const mesh = lib.buildAmmoOrbMesh(floaty ? 'seed' : ammoType, radius);
       mesh.position.copy(startPos);
       let ent = null;
       if (physicsSys && world && freeEntity) {
         ent = world.createTransformEntity(mesh, { parent: freeEntity })
           .addComponent(PhysicsBody, {
             state: PhysicsState.Dynamic,
-            linearDamping: 0.02,
-            angularDamping: 0.06,
-            gravityFactor: 1.0,
+            linearDamping: floaty ? 0.3 : 0.02,
+            angularDamping: floaty ? 2.0 : 0.06,
+            gravityFactor: floaty ? 0.55 : 1.0,
           })
           .addComponent(PhysicsShape, {
             shape: PhysicsShapeType.Sphere,
@@ -1292,7 +1295,7 @@ export default {
         free.add(mesh);
       }
 
-      const trailColor = ammoType === 'split' ? 0x32c8ff : (ammoType === 'blast' ? 0xff7a22 : 0xf2b84b);
+      const trailColor = ammoType === 'split' ? 0xfffbe8 : (ammoType === 'blast' ? 0xc8925a : 0xf2b84b);
       const trailId = vfx.acquireTrail(trailColor, startPos.x, startPos.y, startPos.z, radius * 0.85);
 
       const proj = {
@@ -1342,7 +1345,7 @@ export default {
       if (proj.entity) applyVelocityImpulse(proj.entity, splitVels[0]);
       spawnProjectile('split', pos.clone().add(new Vector3(-0.05, 0, 0)), splitVels[1], proj.radius * 0.78, false);
       spawnProjectile('split', pos.clone().add(new Vector3( 0.05, 0, 0)), splitVels[2], proj.radius * 0.78, false);
-      vfx.burstMaterial('crystal', pos.x, pos.y, pos.z, 0.65, false);
+      vfx.burstMaterial('fluff', pos.x, pos.y, pos.z, 0.6, false);
       audio.playTriSplit(pos);
       buzzHands(0.35, 24);
       return true;
@@ -1672,12 +1675,11 @@ export default {
       for (let i = projectiles.length - 1; i >= 0; i--) {
         const p = projectiles[i];
         p.age += safeDt;
+        // the dandelion puff bursts into its 3 seeds by itself on the way (little hands needn't pinch)
+        if (p.canSplit && p.age > 0.3) triggerTriSplit(p);
 
         if (p.mesh.userData.clusterOrbit) {
           p.mesh.userData.clusterOrbit.rotation.z = elapsed * 4.5 + i;
-        }
-        if (p.mesh.userData.spark) {
-          p.mesh.userData.spark.scale.setScalar(0.85 + Math.sin(elapsed * 28 + i) * 0.38);
         }
 
         const cur = readBodyLinVel(p.entity);
@@ -1691,8 +1693,8 @@ export default {
           curSpeed = Math.hypot(cvx, cvy, cvz);
           const drop = p.prevSpeed - curSpeed;
 
-          // Fuse Bomb detonates surgically on first solid impact!
-          if (p.type === 'blast' && !p.detonated && p.age > 0.08 && drop > 2.4) {
+          // an ammo with a blast radius goes off on its first solid impact (none in the forest set)
+          if (p.spec.blastRadius > 0 && !p.detonated && p.age > 0.08 && drop > 2.4) {
             p.detonated = true;
             vfx.releaseTrail(p.trailId);
             triggerExplosion(p.mesh.position.x, p.mesh.position.y, p.mesh.position.z, p.spec.blastRadius, p.spec.blastImpulse);
@@ -1803,7 +1805,7 @@ export default {
             const dist = Math.hypot(pr.mesh.position.x - bx, pr.mesh.position.y - by, pr.mesh.position.z - bz);
             if (dist < pr.radius + Math.max(b.def.w, b.def.h, b.def.d) * 0.72) {
               dmgMul = Math.max(dmgMul, pr.spec.damageMul);
-              if (pr.type === 'blast' && !pr.detonated) {
+              if (pr.spec.blastRadius > 0 && !pr.detonated) {
                 pr.detonated = true;
                 vfx.releaseTrail(pr.trailId);
                 triggerExplosion(pr.mesh.position.x, pr.mesh.position.y, pr.mesh.position.z, pr.spec.blastRadius, pr.spec.blastImpulse);
