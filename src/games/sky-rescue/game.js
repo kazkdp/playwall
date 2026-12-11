@@ -22,6 +22,8 @@ import { createSkyRescueAudio } from './audio.js';
 import { createSkyWorld, stencilIn } from './world.js';
 import { createFlumpkinSystem, FLUFF_COLOURS } from './flumpkins.js';
 import { createTargetSystem } from './targets.js';
+import { loadSkyModels } from './models.js';
+import { createAllyBalloon } from './ally-balloon.js';
 import { createVfxSystem } from './vfx.js';
 import { createHandCutout } from './hand-cutout.js';
 
@@ -100,7 +102,9 @@ export default {
     const clip = m => (hasStencil ? stencilIn(m) : m);
     const flumpkins = createFlumpkinSystem({ parent: skyWorld.worldGroup, stencilIn: clip });
     const vfx = createVfxSystem({ worldParent: skyWorld.worldGroup, roomParent: free, stencilIn: clip });
+    const skyModels = loadSkyModels();
     const targets = createTargetSystem({
+      models: skyModels,
       worldParent: skyWorld.worldGroup,
       roomParent: free,
       stencilIn: clip,
@@ -109,6 +113,23 @@ export default {
       vfx,
       audio,
     });
+    const ally = createAllyBalloon({
+      worldParent: skyWorld.worldGroup, roomParent: free, stencilIn: clip, models: skyModels, vfx, audio,
+    });
+    const _palms = [null, null, null, null];
+    const _palmPts = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
+    if (import.meta.env.DEV) {
+      window.__skyRescue = {
+        ally: () => ally.spawn(framing),
+        allyState: () => ally.state.state,
+        push: () => ally.push(),
+        clear: () => targets.screenClear(),
+        counts: () => ({ bouquets: targets.bouquets.filter(b => b.active && b.state === 'rising').length, ships: targets.airshipPool.filter(x => x.active && x.state === 'cruising').length, plane: targets.copter.active }),
+        wave: () => (state.act === 0 ? 'balloons' : WAVES[waveIdx].name),
+        act: (n) => { state.act = n; },
+        spawn: (k) => (k === 'blimp' ? !!targets.spawnAirship(framing, {}) : k === 'plane' ? targets.spawnCopter(framing) : !!targets.spawnBalloonBouquet(framing)),
+      };
+    }
 
     // Scan real-room furniture (SceneUnderstandingSystem via room.furniture) for living-room ember bounces!
     const roomBoxes = [];
@@ -258,6 +279,19 @@ export default {
     let copterSpawnTimer = 9.0;
     let stormSpawnTimer = 14.0;
     let pinataSpawnTimer = 18.0;
+    let allyCd = 40.0;
+    // Wave pacing (Kas/Gemini brief 2026-12-11): at most 1-2 target types at a time.
+    // A = balloon clusters, B = jelly blimps, C = wind-up biplanes, D = blimp + biplanes.
+    const WAVES = [
+      { name: 'balloons', dur: 20, bouquets: -1, blimps: 0, planes: false },
+      { name: 'blimps', dur: 18, bouquets: 2, blimps: 2, planes: false },
+      { name: 'balloons', dur: 20, bouquets: -1, blimps: 0, planes: false },
+      { name: 'biplanes', dur: 16, bouquets: 2, blimps: 0, planes: true },
+      { name: 'balloons', dur: 20, bouquets: -1, blimps: 0, planes: false },
+      { name: 'mix', dur: 16, bouquets: 0, blimps: 1, planes: true },
+    ];
+    let waveIdx = 0;
+    let waveT = WAVES[0].dur;
     let elapsed = 0;
     let disposed = false;
     let stencilRefreshTimer = 0.8;
@@ -543,6 +577,7 @@ export default {
         skyWorld.reapplyStencils();
         flumpkins.reapplyStencils();
         targets.reapplyStencils();
+        ally.reapplyStencils();
         vfx.reapplyStencils();
       }
 
@@ -820,8 +855,19 @@ export default {
       const activeShips = targets.airshipPool.reduce((acc, s, idx) => acc + (idx < 2 && s.active ? 1 : 0), 0);
       const bossActive = targets.airshipPool[2].active;
 
+      // Wave pacing: act 0 is balloons only; later acts cycle A/B/A/C/A/D waves.
+      if (state.act >= 1) {
+        waveT -= safeDt;
+        if (waveT <= 0) {
+          waveIdx = (waveIdx + 1) % WAVES.length;
+          waveT = WAVES[waveIdx].dur;
+          if (WAVES[waveIdx].planes) copterSpawnTimer = Math.min(copterSpawnTimer, 1.5);
+          if (WAVES[waveIdx].blimps) airshipSpawnTimer = Math.min(airshipSpawnTimer, 1.0);
+        }
+      }
+      const wave = state.act === 0 ? WAVES[0] : WAVES[waveIdx];
       balloonSpawnTimer -= safeDt;
-      const desiredBouquets = state.act === 0 ? 5 : (state.act === 1 ? 6 : 7);
+      const desiredBouquets = wave.bouquets >= 0 ? wave.bouquets : (state.act === 0 ? 5 : (state.act === 1 ? 6 : 7));
       if (balloonSpawnTimer <= 0 && activeBouquets < desiredBouquets) {
         if (!firstBouquetSpawned) {
           firstBouquetSpawned = true;
@@ -833,37 +879,43 @@ export default {
         }
       }
 
-      // Sky-Post Treasure Piñata drifts by periodically across all acts!
+      // Sky-Post Treasure Piñata drifts by now and then (a bonus, not a wave type)
       pinataSpawnTimer -= safeDt;
       if (pinataSpawnTimer <= 0 && !targets.pinata.active) {
         targets.spawnPinata(framing);
         pinataSpawnTimer = 22.0 + Math.random() * 8.0;
       }
 
-      if (state.act >= 1) {
+      if (state.act >= 1 && wave.blimps > 0) {
         airshipSpawnTimer -= safeDt;
-        if (airshipSpawnTimer <= 0 && activeShips < (state.act >= 2 ? 2 : 1)) {
+        const maxShips = Math.min(wave.blimps, state.act >= 2 ? 2 : 1);
+        if (airshipSpawnTimer <= 0 && activeShips < maxShips) {
           const withCrate = state.act >= 2 && Math.random() < 0.78;
           targets.spawnAirship(framing, { isBoss: false, withCrate });
-          if (withCrate && activeBouquets < 2) {
-            targets.spawnBalloonBouquet(framing, { preferredX: (Math.random() - 0.5) * 1.6 });
-          }
           airshipSpawnTimer = state.act >= 2 ? 5.6 : 7.0;
         }
-
+      }
+      if (state.act >= 1 && wave.planes) {
         copterSpawnTimer -= safeDt;
         if (copterSpawnTimer <= 0 && !targets.copter.active) {
           targets.spawnCopter(framing);
-          copterSpawnTimer = 11.5 + Math.random() * 5.0;
+          copterSpawnTimer = 2.5 + Math.random() * 1.5; // a squadron: one after another
         }
       }
 
-      if (state.act >= 2) {
+      if (state.act >= 2 && wave.name === 'balloons') {
         stormSpawnTimer -= safeDt;
         if (stormSpawnTimer <= 0 && !targets.stormPuff.active) {
           targets.spawnStormPuff(framing);
           stormSpawnTimer = 15.0 + Math.random() * 6.0;
         }
+      }
+
+      // Ally hot air balloon + firebox: only when the sky is busy, never when it is empty
+      allyCd -= safeDt;
+      if (allyCd <= 0 && state.act >= 1 && !ally.active) {
+        const busy = activeBouquets + activeShips + (targets.copter.active ? 1 : 0) + (bossActive ? 2 : 0);
+        if (busy >= 4 && ally.spawn(framing)) allyCd = 55.0;
       }
 
       if (state.act === 3 && !bossSpawnedInCycle && !bossActive) {
@@ -919,6 +971,23 @@ export default {
         }
       }
 
+      // Ally balloon: an open palm pushing it toward the wall (or a finger touch) sends it home
+      if (ally.active && ally.state.state === 'hover') {
+        for (let i = 0; i < 4; i++) {
+          const h = currentHands[i];
+          const shape = h?.shape && typeof h.shape === 'object' ? h.shape : null;
+          const pp = shape?.palm ?? h;
+          _palms[i] = h && Number.isFinite(pp?.x) ? _palmPts[i].set(pp.x, pp.y ?? 0, pp.z ?? 0) : null;
+        }
+        let sent = ally.checkPush(_palms, safeDt);
+        const touchesList = _touches || [];
+        for (let i = 0; i < touchesList.length && !sent; i++) {
+          const tc = touchesList[i];
+          sent = ally.touchAt(tc.x ?? 0, tc.y ?? 0, tc.d ?? 0);
+        }
+        if (sent) buzzHands(0.5, 30);
+      }
+
       // ---- 11. Tick All Subsystems ----
       rig.update(safeDt, elapsed);
       skyWorld.update(safeDt, elapsed);
@@ -927,6 +996,12 @@ export default {
         headLocal: _headLocal,
         onRescue: onRescueSuccess,
         onShipDefeat: onShipDefeated,
+        onBonus: () => {
+          state.rescued++;
+          state.streak++;
+          rig.setScore(state.rescued, state.streak);
+          state.bestStreak = rig.bestStreak;
+        },
         onVolleyImpact: (pos) => {
           skyWorld.flashSky(0.95);
           state.rescued++;
@@ -954,6 +1029,19 @@ export default {
         _lookWorld.copy(_viewerWorld);
       }
       flumpkins.update(safeDt, elapsed, skyWorld.nightFactor, isPulling, _viewerWorld, _lookWorld);
+      ally.update(safeDt, elapsed, {
+        railY: rig.railY,
+        headLocal: _headLocal,
+        framing,
+        wallW: PW,
+        viewerWorld: _viewerWorld,
+        onBoom: (bx, by, bz) => {
+          skyWorld.flashSky(1.0);
+          targets.screenClear();
+          vfx.launchLivingRoomFireworks(bx, by, bz, 5, _headLocal, PW, PH, (fpos) => audio.playFireworkBurst(fpos));
+          buzzHands(0.7, 60);
+        },
+      });
       vfx.update(safeDt);
     }
 
@@ -971,7 +1059,10 @@ export default {
       audio.dispose();
       rig.dispose();
       targets.dispose();
+      ally.dispose();
+      skyModels.dispose();
       flumpkins.dispose();
+      if (import.meta.env.DEV && window.__skyRescue?.ally) delete window.__skyRescue;
       vfx.dispose();
       skyWorld.dispose();
       projInst.removeFromParent();
