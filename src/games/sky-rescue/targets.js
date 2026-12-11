@@ -83,6 +83,7 @@ const GASBAG_FRAG = /* glsl */`
   }
 `;
 
+const RAM_Z = -1.45; // finale: boss centre; its nose (~1.6 m half-length) pokes ~0.15 m into the room
 const CAGE_W = 0.66;
 const CAGE_H = 0.44;
 const CAGE_D = 0.40;
@@ -316,6 +317,23 @@ export function createTargetSystem({
   roomCopterRotor.position.set(PLANE_PROP_X, PLANE_PROP_Y, 0);
   roomCopterGroup.add(roomCopterRotor);
 
+  // ---- Finale: room copy of the boss hull, cut at the glass in its fragment shader ----
+  const roomBoss = new Group();
+  roomBoss.visible = false;
+  roomBoss.matrixAutoUpdate = false;
+  (roomParent ?? root).add(roomBoss);
+  const roomBossMat = regM(new MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0, emissive: 0xffe0b0, emissiveIntensity: 0.18 }));
+  roomBossMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWallM = { value: roomBoss.matrix };
+    shader.vertexShader = 'uniform mat4 uWallM;\nvarying float vWallZ;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\n  vWallZ = (uWallM * vec4(transformed, 1.0)).z;');
+    shader.fragmentShader = 'varying float vWallZ;\n' + shader.fragmentShader.replace(
+      '#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n  if (vWallZ < 0.0) discard;');
+  };
+  const roomBossHull = new Mesh(new BufferGeometry(), roomBossMat);
+  roomBossHull.frustumCulled = false;
+  roomBoss.add(roomBossHull);
+
   // ---- Meshy GLB swap-in: jelly blimp hulls + wind-up biplane (procedural stand-ins until loaded) ----
   let blimpReady = false;
   let planeReady = false;
@@ -326,6 +344,8 @@ export function createTargetSystem({
       const geo = regG(m.blimp.geometry.clone());
       geo.rotateY(Math.PI * 0.5);
       geo.scale(1.31, 1.31, 1.31);
+      roomBossHull.geometry = geo;
+      if (m.blimp.map) { roomBossMat.map = m.blimp.map; roomBossMat.needsUpdate = true; }
       for (const s of airshipPool) {
         s.vis.hullMesh.geometry = geo;
         if (m.blimp.map) s.vis.gasbagMat.uniforms.uMap.value = m.blimp.map;
@@ -376,6 +396,7 @@ export function createTargetSystem({
     const fr = hijack.hit(h);
     if (!fr) return false;
     spawnParachuter(fr.colorHex, fr.x, fr.y, fr.z);
+    if (callbacks0.onScore) callbacks0.onScore('hijack', h.x, h.y, h.z);
     if (callbacks0.onHijackFreed) callbacks0.onHijackFreed(fr);
     return true;
   }
@@ -548,7 +569,7 @@ export function createTargetSystem({
     return slot;
   }
 
-  function spawnAirship(framing, { isBoss = false, dir = null } = {}) {
+  function spawnAirship(framing, { isBoss = false, dir = null, hp = null } = {}) {
     const slot = isBoss
       ? airshipPool[MAX_AIRSHIPS]
       : airshipPool.find((a, idx) => idx < MAX_AIRSHIPS && !a.active);
@@ -566,7 +587,9 @@ export function createTargetSystem({
     slot.vx = d * (isBoss ? 0.78 : (1.12 + Math.random() * 0.32));
     slot.vy = 0;
     slot.vz = 0;
-    slot.hp = slot.maxHp;
+    slot.hp = hp ?? slot.maxHp;
+    slot.ramming = false;
+    slot.ramT = 0;
     slot.dropTimer = 1.9 + Math.random() * 1.3;
     slot.smokeTimer = 0.35;
     slot.flashT = 0;
@@ -596,6 +619,24 @@ export function createTargetSystem({
     audio.playAirshipHorn({ x: slot.x * 0.4, y: slot.y, z: slot.z }, isBoss);
 
     return slot;
+  }
+
+  /** Finale: the boss (if out) turns and pushes into the room. */
+  function bossRam() {
+    const b = airshipPool[MAX_AIRSHIPS];
+    if (!b.active || b.state !== 'cruising') return false;
+    b.ramming = true;
+    b.ramT = 0;
+    return true;
+  }
+  /** Run over: the boss sails away (no defeat). */
+  function bossLeave() {
+    const b = airshipPool[MAX_AIRSHIPS];
+    roomBoss.visible = false;
+    if (!b.active) return;
+    b.ramming = false;
+    b.active = false;
+    b.vis.group.visible = false;
   }
 
   function spawnCopter(framing) {
@@ -725,6 +766,7 @@ export function createTargetSystem({
       }
       // cartoon hang time: the Flumpkin hangs in mid-air for a beat, looks at you, drops...
       // then the parachute opens (now and then late, with a boing)
+      if (callbacks0.onScore) callbacks0.onScore('bunch', bouquet.x, tieY + bouquet.canopyCenterY * 0.5, bouquet.z);
       bouquet.state = 'parachute';
       bouquet.podIdx = worldSys.claimPod(bouquet.x, bouquet.flumpkin?.colorHex); // its house
       bouquet.vy = 0;
@@ -814,7 +856,8 @@ export function createTargetSystem({
     if (isWeakSpot && ship.caged > 0) {
       // the padlock bursts open: everyone in the cage parachutes home, and the pirate flees
       freeCaptives(ship);
-      ship.vx *= 1.6;
+      if (callbacks0.onScore) callbacks0.onScore('lock', ship.x, ship.cageY, ship.z);
+      if (!ship.ramming) ship.vx *= 1.6;
       if (callbacks0.onCageOpen) callbacks0.onCageOpen(ship);
     } else {
       vfx.burstConfetti(ship.x, ship.y, ship.z, 12);
@@ -822,6 +865,12 @@ export function createTargetSystem({
 
     if (ship.hp <= 0) {
       ship.state = 'deflating';
+      if (callbacks0.onScore) callbacks0.onScore(ship.isBoss ? 'boss' : 'ship', ship.x, ship.y, ship.z);
+      if (ship.ramming) {
+        ship.ramming = false;
+        roomBoss.visible = false;
+        vfx.burstConfetti(ship.x, ship.y, ship.z + 1.2, 40, 0xffd43b);
+      }
       ship.deflateT = 0;
       ship.vy = 1.4;
       ship.vz = -3.8;
@@ -840,6 +889,7 @@ export function createTargetSystem({
     copter.state = 'spinning';
     copter.spinT = 0;
     copter.vy = 1.8;
+    if (callbacks0.onScore) callbacks0.onScore('plane', copter.x, copter.y, copter.z);
     if (copter.carry) {
       const f = copter.carry;
       copter.carry = null;
@@ -1140,7 +1190,41 @@ export function createTargetSystem({
         s.vis.gasbagMat.uniforms.uFlash.value = 0;
       }
 
-      if (s.state === 'cruising') {
+      if (s.state === 'cruising' && s.ramming) {
+        // FINALE: the pirate's big blimp turns to face you and pushes its nose through the window
+        s.ramT += dt;
+        const k = Math.min(1, dt * 0.9);
+        s.x += (0 - s.x) * k;
+        s.y += (framing.centerY - 0.05 - s.y) * k;
+        const rz = RAM_Z + Math.sin(s.ramT * 1.4) * 0.07 + (s.flashT > 0 ? -0.08 : 0);
+        s.z += (rz - s.z) * Math.min(1, dt * (s.z < RAM_Z - 1 ? 0.7 : 2.5));
+        s.vis.group.rotation.y += (-Math.PI * 0.5 - s.vis.group.rotation.y) * Math.min(1, dt * 1.5);
+        s.vis.group.rotation.z = Math.sin(s.ramT * 1.1) * 0.05;
+        const hy = s.y + Math.sin(s.ramT * 1.7) * 0.06;
+        s.vis.group.position.set(s.x, hy, s.z);
+        s.vis.propGroup.rotation.x += dt * 17;
+        s.vis.cage.rotation.z = Math.sin(time * 2.3) * 0.08;
+        s.cageY = hy + CAGE_Y * s.vis.scale;
+        if (s.caged > 0) {
+          s.vis.lockMat.emissiveIntensity = 0.7 + 0.5 * Math.abs(Math.sin(time * 4));
+          for (const c of s.vis.captives) {
+            if (c.free) continue;
+            _capOpts.lookAt = callbacks.viewerWorld ?? null;
+            capKit.animateFluffkin(c.f, dt, _zero, _capOpts);
+          }
+        }
+        // the unclipped room copy of the hull shows whatever is in front of the glass
+        const inRoom = s.z > -1.9;
+        if (inRoom && !roomBoss.visible) {
+          roomBoss.visible = true;
+          if (callbacks.onRamBump) callbacks.onRamBump(s);
+        }
+        roomBoss.position.copy(s.vis.group.position);
+        roomBoss.rotation.copy(s.vis.group.rotation);
+        roomBoss.scale.copy(s.vis.group.scale);
+        roomBoss.updateMatrix();
+        roomBossMat.emissiveIntensity = s.flashT > 0 ? 0.9 : 0.18;
+      } else if (s.state === 'cruising') {
         s.x += s.vx * dt;
         const damaged = s.hp <= 1;
         const hoverY = s.y + Math.sin(time * (damaged ? 4.2 : 1.9) + s.phase) * (damaged ? 0.22 : 0.14);
@@ -1404,6 +1488,7 @@ export function createTargetSystem({
     for (const s of airshipPool) for (const c of s.vis.captives) c.f.dispose();
     root.removeFromParent();
     roomCopterGroup.removeFromParent();
+    roomBoss.removeFromParent();
     for (const g of ownedGeos) g.dispose();
     for (const m of ownedMats) m.dispose();
     for (const t of ownedTexs) t.dispose();
@@ -1421,6 +1506,8 @@ export function createTargetSystem({
     spawnCopter,
     spawnHijack: framing => hijack.spawn(framing),
     spawnParachuter,
+    bossRam,
+    bossLeave,
     hitBouquet,
     hitAirship,
     hitCopter,
