@@ -1,0 +1,969 @@
+// Sky Rescue (Flumpkin Sky Rescue) — Complete PlayWall VR/MR Game.
+// Combines the bare-hand auto-height brass-rail wall slingshot (ported from slingshot)
+// with Flumpkin characters, home pods, and meadow village (ported from fluffkin) inside
+// a vibrant, pure-Three.js living sky world (zero Havok WASM, < 28 draw calls, 72-90 FPS).
+// Tier 1 + 2 Polish: Pixar SSS teardrop balloons, anti-jitter 48ms release buffer, invisible
+// bullet magnetism, Overcharged Golden Shots, glowing orb ribbon trails, critical jelly-tank
+// weak spots, real-hand passthrough cutout, real-room furniture ember bounces, and choreographed waves.
+import {
+  Group, InstancedMesh, SphereGeometry, MeshBasicMaterial,
+  Vector3, Quaternion, Matrix4, Color,
+} from '@iwsdk/core';
+import { animateSpillIn } from '../kit.js';
+import {
+  AMMO_TYPES, GRAVITY,
+  clampRailHeight, computeVerticalFraming,
+  computePseudoHapticPull, computeSlingshotLaunch,
+  computeTriSplitVelocities, closestPointOnSeg,
+  createPullStabilizer, applyBulletMagnetism,
+} from './ballistics.js';
+import { createSlingshotRig } from './slingshot-rig.js';
+import { createSkyRescueAudio } from './audio.js';
+import { createSkyWorld, stencilIn } from './world.js';
+import { createFlumpkinSystem, FLUFF_COLOURS } from './flumpkins.js';
+import { createTargetSystem } from './targets.js';
+import { createVfxSystem } from './vfx.js';
+import { createHandCutout } from './hand-cutout.js';
+
+const MAX_PULL = 0.82;
+const RELOAD_DELAY = 0.32;
+const MAX_PROJ = 12;
+const MAX_VILLAGERS = 7;
+
+const _v0 = new Vector3();
+const _v1 = new Vector3();
+const _cMin = new Vector3();
+const _cMax = new Vector3();
+const _headWorld = new Vector3();
+const _headLocal = new Vector3();
+const _scaleScratch = new Vector3();
+const _quat = new Quaternion();
+const _mat4 = new Matrix4();
+const _col = new Color();
+const _zero = new Vector3(0, 0, 0);
+const _hitPt = { x: 0, y: 0, z: 0, t: 0 };
+
+export default {
+  create({ PW, PH, group, world = null, head = null, listener = null, origin = null, room = null }) {
+    const hasStencil = Boolean(
+      world?.renderer?.getContext?.()?.getContextAttributes?.()?.stencil
+      ?? world?.renderer?.getContextAttributes?.()?.stencil
+      ?? true,
+    );
+
+    // ---- 1. Wall <-> World Transform Sync ----
+    group.updateWorldMatrix(true, false);
+    const toWorld = new Matrix4().copy(group.matrixWorld);
+    const toWall = new Matrix4().copy(toWorld).invert();
+    const wallPos = new Vector3();
+    const wallQ = new Quaternion();
+    let roomFloorY = -1.35;
+
+    function readFrame() {
+      toWall.copy(toWorld).invert();
+      toWorld.decompose(wallPos, wallQ, _scaleScratch);
+      if (Math.abs(wallPos.y) > 0.25) {
+        roomFloorY = -wallPos.y;
+      } else if (head && typeof head.getWorldPosition === 'function') {
+        head.getWorldPosition(_v0);
+        roomFloorY = (_v0.y - 1.35) - wallPos.y;
+      } else {
+        roomFloorY = -1.35;
+      }
+    }
+    readFrame();
+
+    const free = new Group();
+    const freeEntity = world ? world.createTransformEntity(free) : null;
+    if (!freeEntity) {
+      group.add(free);
+    } else {
+      free.position.copy(wallPos);
+      free.quaternion.copy(wallQ);
+      free.updateMatrixWorld(true);
+    }
+
+    let openHeadY = null;
+    if (head && typeof head.getWorldPosition === 'function') {
+      head.getWorldPosition(_v0).applyMatrix4(toWall);
+      if (Number.isFinite(_v0.y)) openHeadY = _v0.y;
+    }
+    let framing = computeVerticalFraming(clampRailHeight(openHeadY, PH), PH, roomFloorY);
+
+    // ---- 2. Subsystems ----
+    const skyWorld = createSkyWorld({ PW, PH, freeGroup: free, meadowY: framing.meadowY, useStencil: hasStencil });
+    const rig = createSlingshotRig({ PW, PH, freeGroup: free });
+    const audio = createSkyRescueAudio({ listener, parent: free });
+    const handCutout = createHandCutout(world);
+    const clip = m => (hasStencil ? stencilIn(m) : m);
+    const flumpkins = createFlumpkinSystem({ parent: skyWorld.worldGroup, stencilIn: clip });
+    const vfx = createVfxSystem({ worldParent: skyWorld.worldGroup, roomParent: free, stencilIn: clip });
+    const targets = createTargetSystem({
+      worldParent: skyWorld.worldGroup,
+      roomParent: free,
+      stencilIn: clip,
+      flumpkinSys: flumpkins,
+      worldSys: skyWorld,
+      vfx,
+      audio,
+    });
+
+    // Scan real-room furniture (SceneUnderstandingSystem via room.furniture) for living-room ember bounces!
+    const roomBoxes = [];
+    let furnitureScanTimer = 0.5;
+    function refreshRoomSurfaces() {
+      roomBoxes.length = 0;
+      const list = room?.furniture?.() ?? [];
+      for (let i = 0; i < list.length; i++) {
+        const f = list[i];
+        if (!f?.min || !f?.max) continue;
+        _cMin.set(f.min[0], f.min[1], f.min[2]).applyMatrix4(toWall);
+        _cMax.set(f.max[0], f.max[1], f.max[2]).applyMatrix4(toWall);
+        const minX = Math.min(_cMin.x, _cMax.x);
+        const maxX = Math.max(_cMin.x, _cMax.x);
+        const minZ = Math.min(_cMin.z, _cMax.z);
+        const maxZ = Math.max(_cMin.z, _cMax.z);
+        const topY = Math.max(_cMin.y, _cMax.y);
+        if (maxZ > 0.05) {
+          roomBoxes.push({ minX, maxX, minZ, maxZ, topY });
+        }
+      }
+      vfx.setRoomSurfaces(roomFloorY, roomBoxes);
+    }
+
+    // ---- 3. Batched Flying Projectile Pool (1 InstancedMesh = 1 draw call!) ----
+    const projGeo = new SphereGeometry(1, 10, 8);
+    const projMat = new MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+    const projInst = new InstancedMesh(projGeo, projMat, MAX_PROJ);
+    projInst.frustumCulled = false;
+    projInst.renderOrder = 12;
+    free.add(projInst);
+
+    const projectiles = Array.from({ length: MAX_PROJ }, () => ({
+      active: false,
+      type: 'berry',
+      overcharged: false,
+      x: 0, y: 0, z: 0,
+      px: 0, py: 0, pz: 0,
+      vx: 0, vy: 0, vz: 0,
+      radius: 0.056,
+      hitBonus: 0.16,
+      age: 0,
+      trailCd: 0,
+      canSplit: false,
+      hitIds: new Set(),
+    }));
+    let projCursor = 0;
+
+    function spawnProjectile(type, startPos, vel, { canSplit = null, overcharged = false } = {}) {
+      const spec = AMMO_TYPES[type] ?? AMMO_TYPES.berry;
+      const p = projectiles[projCursor];
+      const idx = projCursor;
+      projCursor = (projCursor + 1) % MAX_PROJ;
+
+      p.active = true;
+      p.type = type;
+      p.overcharged = overcharged;
+      p.x = startPos.x; p.y = startPos.y; p.z = startPos.z;
+      p.px = startPos.x; p.py = startPos.y; p.pz = startPos.z;
+      p.vx = vel.x; p.vy = vel.y; p.vz = vel.z;
+      p.radius = spec.radius * (overcharged ? 1.18 : 1.0);
+      p.hitBonus = spec.hitBonus + (overcharged ? 0.06 : 0);
+      p.age = 0;
+      p.trailCd = 0;
+      p.canSplit = canSplit ?? (spec.splitCount > 0);
+      p.hitIds.clear();
+
+      _col.setHex(overcharged ? 0xffe066 : spec.color);
+      projInst.setColorAt(idx, _col);
+      if (projInst.instanceColor) projInst.instanceColor.needsUpdate = true;
+      return p;
+    }
+
+    function triggerTriSplit(proj) {
+      if (!proj || !proj.active || !proj.canSplit) return false;
+      proj.canSplit = false;
+      const vels = computeTriSplitVelocities({ x: proj.vx, y: proj.vy, z: proj.vz }, 0.13);
+      proj.vx = vels[0].x; proj.vy = vels[0].y; proj.vz = vels[0].z;
+      const originPos = { x: proj.x, y: proj.y, z: proj.z };
+      spawnProjectile('split', originPos, vels[1], { canSplit: false, overcharged: proj.overcharged });
+      spawnProjectile('split', originPos, vels[2], { canSplit: false, overcharged: proj.overcharged });
+      vfx.burstConfetti(proj.x, proj.y, proj.z, 8, 0xff6bd6);
+      audio.playTriSplit(originPos);
+      return true;
+    }
+
+    // ---- 4. Grateful Meadow Villagers ----
+    const villagers = [];
+    let villageCheerTimer = 0;
+
+    function addVillager(podIdx, fromFlumpkin = null) {
+      if (villagers.length >= MAX_VILLAGERS) {
+        if (fromFlumpkin) flumpkins.release(fromFlumpkin);
+        return;
+      }
+      const pod = skyWorld.pods[podIdx >= 0 ? podIdx : (villagers.length % skyWorld.pods.length)];
+      const f = fromFlumpkin ?? flumpkins.allocate({
+        x: pod.x + (Math.random() - 0.5) * 0.5,
+        y: pod.y,
+        z: pod.z + pod.radius + 0.22,
+        radius: 0.23,
+        colorHex: FLUFF_COLOURS[villagers.length % FLUFF_COLOURS.length],
+        mood: 'happy',
+        action: 'idle',
+        homePodIdx: pod.index,
+      });
+      if (!f) return;
+      f.x = pod.x + (villagers.length % 2 === 0 ? -0.35 : 0.35);
+      f.y = pod.y;
+      f.z = pod.z + pod.radius + 0.24;
+      f.mood = 'happy';
+      f.action = 'cheer';
+      f.chuteScale = 0;
+      f.tilt = 0;
+      villagers.push({ f, homeX: f.x, homeZ: f.z, podIdx: pod.index, hopCd: 1.5 + Math.random() * 2.5 });
+    }
+    addVillager(2);
+    addVillager(4);
+
+    // ---- 5. Progression & Choreographed Living Day Loop (Zero Menus) ----
+    const state = {
+      rescued: 0,
+      streak: 0,
+      bestStreak: rig.bestStreak,
+      act: 0,
+      ammo: 'berry',
+      railY: rig.railY,
+    };
+
+    let cycleRescues = 0;
+    let firstBouquetSpawned = false;
+    let bossSpawnedInCycle = false;
+    let queuedSpecialAmmo = null;
+    let reloadTimer = 0;
+    let balloonSpawnTimer = 0.8;
+    let airshipSpawnTimer = 3.8;
+    let copterSpawnTimer = 9.0;
+    let stormSpawnTimer = 14.0;
+    let pinataSpawnTimer = 18.0;
+    let elapsed = 0;
+    let disposed = false;
+    let stencilRefreshTimer = 0.8;
+
+    function lobSpecialAmmo(sx, sy, sz, rewardType) {
+      vfx.launchAmmoLob(sx, sy, sz, rig.anchorPos, rewardType, (arrivedType) => {
+        if (disposed) return;
+        if (!rig.pulling) {
+          rig.setAmmoType(arrivedType);
+          rig.setLoaded(true, true);
+          rig.triggerCatchRecoil();
+          state.ammo = arrivedType;
+        } else {
+          queuedSpecialAmmo = arrivedType;
+        }
+        audio.playAmmoCatch(rig.anchorPos);
+        buzzHands(0.32, 22);
+      });
+    }
+
+    function triggerVillageCheer(x, y, z) {
+      villageCheerTimer = 2.4;
+      audio.playVillageCheer({ x, y, z });
+      for (const v of villagers) {
+        v.f.mood = 'happy';
+        v.f.action = 'cheer';
+        flumpkins.bounce(v.f, 5.2);
+      }
+    }
+
+    function onRescueSuccess(info) {
+      state.rescued++;
+      state.streak++;
+      cycleRescues++;
+      rig.setScore(state.rescued, state.streak);
+      state.bestStreak = rig.bestStreak;
+
+      if (info?.flumpkin) {
+        addVillager(info.podIdx, info.flumpkin);
+      }
+      triggerVillageCheer(info?.x ?? 0, info?.y ?? framing.meadowY, info?.z ?? -6.2);
+
+      const nextAct = cycleRescues < 4 ? 0 : (cycleRescues < 9 ? 1 : (cycleRescues < 14 ? 2 : 3));
+      state.act = nextAct;
+      skyWorld.setActProgress(nextAct);
+
+      if (state.streak > 0 && state.streak % 3 === 0) {
+        const rewardType = state.streak % 6 === 0 ? 'star' : 'split';
+        const thrower = villagers[Math.floor(Math.random() * villagers.length)];
+        const sx = thrower ? thrower.f.x : 0;
+        const sy = thrower ? thrower.f.y + 0.5 : framing.meadowY + 0.5;
+        const sz = thrower ? thrower.f.z : -6.0;
+        lobSpecialAmmo(sx, sy, sz, rewardType);
+      }
+    }
+
+    function onShipDefeated(ship) {
+      if (ship.isBoss) {
+        vfx.launchLivingRoomFireworks(
+          ship.x, ship.y, ship.z, 6, _headLocal, PW, PH,
+          (pos) => audio.playFireworkBurst(pos),
+        );
+        triggerVillageCheer(0, framing.meadowY, -6.0);
+        cycleRescues = 0;
+        bossSpawnedInCycle = false;
+        state.act = 0;
+        skyWorld.setActProgress(4.0); // smoothly dawns Sunrise!
+      } else {
+        state.rescued++;
+        state.streak++;
+        cycleRescues++;
+        rig.setScore(state.rescued, state.streak);
+        state.bestStreak = rig.bestStreak;
+      }
+    }
+
+    // ---- 6. Forgiving Bare-Hand Grab/Pull with 48 ms Anti-Jitter Stabilizer & Bullet Magnetism ----
+    let currentHands = [];
+    let prevPullDist = 0;
+    const pullStabilizer = createPullStabilizer(0.048);
+    const grabState = {
+      activeSide: null,
+      lastTensionStep: 0,
+      prevGrip: { left: false, right: false },
+    };
+
+    function buzzHands(intensity, durationMs = 24) {
+      for (let i = 0; i < currentHands.length; i++) {
+        currentHands[i]?.buzz?.(intensity, durationMs);
+      }
+    }
+
+    function isHandGripping(h, side) {
+      if (h.active) return true;
+      const shape = h.shape;
+      if (!shape) return false;
+      if (typeof shape === 'string') {
+        return shape === 'fist' || shape === 'pinch' || shape === 'grab';
+      }
+      const isHolding = grabState.activeSide === side;
+      const pinchThresh = isHolding ? 0.36 : 0.56;
+      const curlThresh = isHolding ? 0.48 : 0.64;
+      return Boolean(
+        (shape.pinch ?? 0) > pinchThresh
+        || (shape.curl ?? 0) > curlThresh
+        || shape.fist === true,
+      );
+    }
+
+    function applyPullPose(rawPull, dt = 0.016, h = null) {
+      const spec = AMMO_TYPES[rig.currentAmmo] ?? AMMO_TYPES.berry;
+      const pseudo = computePseudoHapticPull(rawPull, { maxHandPull: MAX_PULL });
+      const launch = computeSlingshotLaunch(rawPull, { maxPull: MAX_PULL, speedMul: spec.speedMul });
+
+      rig.setPullPose(
+        pseudo.visualPull,
+        pseudo.handPull,
+        launch,
+        pseudo,
+        targets.getAimTargets(),
+        framing.meadowY,
+      );
+
+      const pullDist = launch.pullDistance;
+      const pullSpeed = dt > 0 ? Math.abs(pullDist - prevPullDist) / Math.max(0.008, dt) : 0;
+      prevPullDist = pullDist;
+
+      audio.updateStretchAudio(launch.tension, pullSpeed, rig.pouchPos, true);
+
+      const step5cm = Math.floor(pullDist / 0.05);
+      if (step5cm !== grabState.lastTensionStep) {
+        const rising = step5cm > grabState.lastTensionStep;
+        grabState.lastTensionStep = step5cm;
+        if (rising) {
+          h?.buzz?.(0.08 + launch.tension * 0.24, 14);
+          if (launch.tension >= 0.94) h?.buzz?.(0.55, 28);
+        }
+      }
+      return { launch, pseudo };
+    }
+
+    function fireFromPull(pullVec) {
+      audio.updateStretchAudio(0, 0, rig.pouchPos, false);
+      prevPullDist = 0;
+
+      if (!rig.loaded) {
+        rig.cancelPull();
+        return false;
+      }
+
+      const spec = AMMO_TYPES[rig.currentAmmo] ?? AMMO_TYPES.berry;
+      const pseudo = computePseudoHapticPull(pullVec, { maxHandPull: MAX_PULL });
+      const launch = computeSlingshotLaunch(pullVec, { maxPull: MAX_PULL, speedMul: spec.speedMul });
+      if (!launch.canFire) {
+        rig.cancelPull();
+        return false;
+      }
+
+      // Overcharged Golden Shot when released at >= 92% Full-Charge Lock!
+      const overcharged = launch.tension >= 0.92;
+      _v1.set(
+        rig.anchorPos.x + pseudo.visualPull.x,
+        rig.anchorPos.y + pseudo.visualPull.y,
+        rig.anchorPos.z + pseudo.visualPull.z,
+      );
+
+      // Apply subtle invisible bullet magnetism (~44% angular pull inside ~8° cone)
+      const assistedVel = applyBulletMagnetism(_v1, launch.velocity, targets.getAimTargets());
+      if (overcharged) {
+        assistedVel.x *= 1.07;
+        assistedVel.y *= 1.07;
+        assistedVel.z *= 1.07;
+      }
+
+      spawnProjectile(rig.currentAmmo, _v1, assistedVel, { overcharged });
+      rig.setLoaded(false);
+      rig.releaseSnap(assistedVel);
+      audio.playTwang(launch.tension, _v1);
+      if (overcharged) audio.playOverchargeFire(_v1);
+      buzzHands(0.45 + launch.tension * 0.42, overcharged ? 42 : 32);
+
+      reloadTimer = RELOAD_DELAY;
+      return true;
+    }
+
+    // Desktop mouse/pointer fallback
+    const domEl = world?.renderer?.domElement ?? (typeof document !== 'undefined' ? document.querySelector('#scene canvas') : null);
+    const mouseDrag = { active: false, startX: 0, startY: 0, pull: { x: 0, y: 0, z: 0 } };
+
+    function onPointerDown(ev) {
+      if (ev.button !== 0 || disposed) return;
+      if (!rig.loaded) {
+        const splitTarget = projectiles.find(p => p.active && p.canSplit);
+        if (splitTarget) triggerTriSplit(splitTarget);
+        return;
+      }
+      mouseDrag.active = true;
+      mouseDrag.startX = ev.clientX;
+      mouseDrag.startY = ev.clientY;
+      mouseDrag.pull.x = 0;
+      mouseDrag.pull.y = 0;
+      mouseDrag.pull.z = 0.12;
+      grabState.lastTensionStep = 0;
+      prevPullDist = 0.12;
+    }
+
+    function onPointerMove(ev) {
+      if (!mouseDrag.active || disposed) return;
+      const rect = domEl?.getBoundingClientRect();
+      const scale = rect ? Math.max(240, Math.min(rect.width, rect.height) * 0.55) : 400;
+      const dx = (ev.clientX - mouseDrag.startX) / scale;
+      const dy = (ev.clientY - mouseDrag.startY) / scale;
+      mouseDrag.pull.x = Math.max(-0.48, Math.min(0.48, dx * 0.72));
+      mouseDrag.pull.y = Math.max(-0.38, Math.min(0.32, -dy * 0.56));
+      mouseDrag.pull.z = Math.max(0.10, Math.min(MAX_PULL, 0.22 + Math.hypot(dx, Math.max(0, dy)) * 0.92));
+      applyPullPose(mouseDrag.pull, 0.016, null);
+    }
+
+    function onPointerUp() {
+      if (!mouseDrag.active) return;
+      mouseDrag.active = false;
+      fireFromPull(mouseDrag.pull);
+    }
+
+    function onKeyDown(ev) {
+      if (disposed) return;
+      if (ev.code === 'Space') {
+        const splitTarget = projectiles.find(p => p.active && p.canSplit);
+        if (splitTarget) triggerTriSplit(splitTarget);
+      }
+    }
+
+    if (domEl) {
+      domEl.addEventListener('pointerdown', onPointerDown);
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', onPointerUp);
+      window.addEventListener('pointercancel', onPointerUp);
+      window.addEventListener('keydown', onKeyDown);
+    }
+
+    if (origin) {
+      animateSpillIn([rig.root], origin, { dur: 0.44, stagger: 0.04, arc: 0.10 });
+    }
+
+    function syncFrame() {
+      group.updateWorldMatrix(true, false);
+      const a = group.matrixWorld.elements;
+      const b = toWorld.elements;
+      let moved = false;
+      for (let i = 0; i < 16; i++) {
+        if (Math.abs(a[i] - b[i]) > 1e-4) { moved = true; break; }
+      }
+      if (!moved) return;
+      toWorld.copy(group.matrixWorld);
+      readFrame();
+      if (freeEntity) {
+        free.position.copy(wallPos);
+        free.quaternion.copy(wallQ);
+      }
+    }
+
+    // ---- 7. Main Per-Frame Simulation Loop ----
+    function update(dt, _t = 0, _touches = [], hands = []) {
+      if (disposed) return;
+      const safeDt = Math.min(0.05, Math.max(0, dt));
+      elapsed += safeDt;
+      currentHands = hands || [];
+
+      syncFrame();
+      audio.tick(safeDt);
+      handCutout.update();
+
+      // Refresh real-room scanned furniture periodically for living-room ember bounces
+      furnitureScanTimer -= safeDt;
+      if (furnitureScanTimer <= 0) {
+        furnitureScanTimer = 2.0;
+        refreshRoomSurfaces();
+      }
+
+      // Bulletproof self-healing stencil guard: if PlayWall's unfold clip (pwClip) ever touched
+      // our materials, immediately restore WORLD_BIT = 0x80 on all recessed world systems!
+      if (skyWorld.needsStencilRepair()) {
+        skyWorld.reapplyStencils();
+        flumpkins.reapplyStencils();
+        targets.reapplyStencils();
+        vfx.reapplyStencils();
+      }
+
+      if (head && typeof head.getWorldPosition === 'function') {
+        head.getWorldPosition(_headWorld);
+        _headLocal.copy(_headWorld).applyMatrix4(toWall);
+        rig.setHeadHeight(_headLocal.y);
+      }
+      state.railY = rig.railY;
+      framing = computeVerticalFraming(rig.railY, PH, roomFloorY);
+      skyWorld.setMeadowY(framing.meadowY);
+
+      if (!rig.loaded && reloadTimer > 0) {
+        reloadTimer -= safeDt;
+        if (reloadTimer <= 0) {
+          const nextType = queuedSpecialAmmo ?? 'berry';
+          queuedSpecialAmmo = null;
+          rig.setAmmoType(nextType);
+          rig.setLoaded(true, true);
+          state.ammo = nextType;
+          audio.playReloadClunk(rig.anchorPos);
+        }
+      }
+
+      // Bare-Hand (Pinch OR Fist) & Controller Grab-Pull-Release with 48 ms Anti-Jitter Stabilizer
+      const seenSides = { left: false, right: false };
+      for (let i = 0; i < currentHands.length; i++) {
+        const h = currentHands[i];
+        const side = h.id === 'left' ? 'left' : 'right';
+        seenSides[side] = true;
+        const shape = h.shape && typeof h.shape === 'object' ? h.shape : null;
+        const hx = shape?.tip ? (shape.tip.x * 0.55 + (shape.palm?.x ?? shape.tip.x) * 0.45) : (h.x ?? 0);
+        const hy = shape?.tip ? (shape.tip.y * 0.55 + (shape.palm?.y ?? shape.tip.y) * 0.45) : (h.y ?? 0);
+        const hz = shape?.tip ? (shape.tip.z * 0.55 + (shape.palm?.z ?? shape.tip.z) * 0.45) : (h.z ?? 0);
+
+        const isGripping = isHandGripping(h, side);
+        const justGripped = isGripping && !grabState.prevGrip[side];
+        grabState.prevGrip[side] = isGripping;
+
+        if (grabState.activeSide === side) {
+          const rawPull = { x: hx - rig.anchorPos.x, y: hy - rig.anchorPos.y, z: hz - rig.anchorPos.z };
+          if (!isGripping || h.end) {
+            // Sample stabilized pull from ~48 ms before finger-open to remove bare-hand release jitter!
+            const stablePull = pullStabilizer.sample(elapsed, rawPull);
+            grabState.activeSide = null;
+            pullStabilizer.reset();
+            fireFromPull(stablePull);
+          } else {
+            pullStabilizer.push(elapsed, rawPull.x, rawPull.y, rawPull.z);
+            applyPullPose(rawPull, safeDt, h);
+          }
+        } else if (!grabState.activeSide && justGripped) {
+          const distPouch = Math.hypot(hx - rig.pouchPos.x, hy - rig.pouchPos.y, hz - rig.pouchPos.z);
+          if (rig.loaded && distPouch < 0.21) {
+            grabState.activeSide = side;
+            grabState.lastTensionStep = 0;
+            prevPullDist = 0;
+            pullStabilizer.reset();
+            h.buzz?.(0.26, 20);
+          } else {
+            const splitTarget = projectiles.find(p => p.active && p.canSplit);
+            if (splitTarget) triggerTriSplit(splitTarget);
+          }
+        }
+      }
+      if (grabState.activeSide && !seenSides[grabState.activeSide]) {
+        grabState.activeSide = null;
+        pullStabilizer.reset();
+        audio.updateStretchAudio(0, 0, rig.pouchPos, false);
+        rig.cancelPull();
+      }
+      if (!rig.pulling && !mouseDrag.active) {
+        audio.updateStretchAudio(0, 0, rig.pouchPos, false);
+      }
+
+      // ---- 8. Advance Projectiles, Ribbon Trails & Swept Segment-to-Sphere Collisions ----
+      _quat.identity();
+      for (let i = 0; i < MAX_PROJ; i++) {
+        const p = projectiles[i];
+        if (!p.active) {
+          _mat4.compose(_v0.set(0, -50, 0), _quat, _zero);
+          projInst.setMatrixAt(i, _mat4);
+          continue;
+        }
+
+        p.age += safeDt;
+        p.px = p.x; p.py = p.y; p.pz = p.z;
+        p.vy += GRAVITY * safeDt;
+        p.x += p.vx * safeDt;
+        p.y += p.vy * safeDt;
+        p.z += p.vz * safeDt;
+
+        // Emit silky glowing ribbon trail sparks along the 3D arc!
+        p.trailCd -= safeDt;
+        if (p.trailCd <= 0) {
+          p.trailCd = p.overcharged ? 0.016 : 0.026;
+          const spec = AMMO_TYPES[p.type] ?? AMMO_TYPES.berry;
+          vfx.emitTrailSpark(p.x, p.y, p.z, spec.glow, p.overcharged);
+        }
+
+        if (p.canSplit && (p.z < -2.2 || p.age > 0.24)) {
+          triggerTriSplit(p);
+        }
+
+        const spec = AMMO_TYPES[p.type] ?? AMMO_TYPES.berry;
+        const popCount = p.overcharged ? Math.max(spec.popCount, 8) : spec.popCount;
+        const shipDmg = p.overcharged ? Math.max(spec.airshipDamage, 2) : spec.airshipDamage;
+        const blastR = p.overcharged ? Math.max(spec.blastRadius, 0.95) : spec.blastRadius;
+        let consumed = false;
+
+        // A. Firework Crates
+        for (let cIdx = 0; cIdx < targets.crates.length; cIdx++) {
+          const c = targets.crates[cIdx];
+          if (!c.active) continue;
+          const r = c.radius + p.radius + p.hitBonus;
+          const d2 = closestPointOnSeg(p.px, p.py, p.pz, p.x, p.y, p.z, c.x, c.y, c.z, _hitPt);
+          if (d2 <= r * r) {
+            skyWorld.flashSky(0.95);
+            targets.hitCrate(c, {
+              onShipDefeat: onShipDefeated,
+              onFireworks: (fx, fy, fz) => {
+                vfx.launchLivingRoomFireworks(
+                  fx, fy, fz, 4, _headLocal, PW, PH,
+                  (pos) => audio.playFireworkBurst(pos),
+                );
+              },
+            });
+            buzzHands(0.65, 36);
+            consumed = true;
+            break;
+          }
+        }
+
+        // B. Balloon Bouquets (PLOW-THROUGH! + Playful Parachute Boop!)
+        if (!consumed) {
+          for (let bIdx = 0; bIdx < targets.bouquets.length; bIdx++) {
+            const b = targets.bouquets[bIdx];
+            if (!b.active || p.hitIds.has(b)) continue;
+            if (b.state === 'parachute') {
+              // Harmless cheerful "whoopee!" mid-air bounce if player boops a parachuting Flumpkin!
+              const r = 0.52 + p.radius;
+              const d2 = closestPointOnSeg(p.px, p.py, p.pz, p.x, p.y, p.z, b.x, b.y + 0.4, b.z, _hitPt);
+              if (d2 <= r * r && b.flumpkin) {
+                p.hitIds.add(b);
+                flumpkins.bounce(b.flumpkin, 6.0);
+                b.tiltV += 4.5;
+                vfx.burstConfetti(b.x, b.y + 0.5, b.z, 6, b.flumpkin.colorHex);
+                audio.playFlumpkinChirp('happy', { x: b.x, y: b.y, z: b.z });
+              }
+              continue;
+            }
+            const cx = b.x;
+            const cy = b.y + 1.25;
+            const cz = b.z;
+            const r = 0.82 + p.radius + p.hitBonus;
+            const d2 = closestPointOnSeg(p.px, p.py, p.pz, p.x, p.y, p.z, cx, cy, cz, _hitPt);
+            if (d2 <= r * r) {
+              p.hitIds.add(b);
+              targets.hitBouquet(b, _hitPt.x, _hitPt.y, _hitPt.z, popCount);
+              if (blastR > 0) {
+                vfx.spawnShockwave(_hitPt.x, _hitPt.y, _hitPt.z, blastR);
+                if (spec.blastRadius > 0) consumed = true;
+              }
+              buzzHands(0.32, 18);
+            }
+          }
+        }
+
+        // C. Jelly Airships & Multi-Part Boss Blimp (passes _hitPt.y for Jelly Tank Crit & turbine drops!)
+        if (!consumed) {
+          for (let sIdx = 0; sIdx < targets.airshipPool.length; sIdx++) {
+            const s = targets.airshipPool[sIdx];
+            if (!s.active || s.state !== 'cruising' || p.hitIds.has(s)) continue;
+            const r = s.radius + p.radius + p.hitBonus;
+            const d2 = closestPointOnSeg(p.px, p.py, p.pz, p.x, p.y, p.z, s.x, s.y, s.z, _hitPt);
+            if (d2 <= r * r) {
+              p.hitIds.add(s);
+              targets.hitAirship(s, shipDmg, onShipDefeated, _hitPt.y, (boss) => {
+                skyWorld.flashSky(0.85);
+                lobSpecialAmmo(boss.x, boss.y - 0.3, boss.z, 'star');
+              });
+              if (blastR > 0) vfx.spawnShockwave(_hitPt.x, _hitPt.y, _hitPt.z, blastR);
+              buzzHands(0.55, 28);
+              consumed = true;
+              break;
+            }
+          }
+        }
+
+        // C2. Clockwork Jelly-Copter
+        if (!consumed && targets.copter.active && targets.copter.state === 'scouting') {
+          const c = targets.copter;
+          const r = c.radius + p.radius + p.hitBonus;
+          const d2 = closestPointOnSeg(p.px, p.py, p.pz, p.x, p.y, p.z, c.x, c.y, c.z, _hitPt);
+          if (d2 <= r * r) {
+            targets.hitCopter(() => {
+              state.rescued++;
+              state.streak++;
+              rig.setScore(state.rescued, state.streak);
+              state.bestStreak = rig.bestStreak;
+            });
+            buzzHands(0.45, 24);
+            consumed = true;
+          }
+        }
+
+        // C3. Grumpy Storm-Puff Cloud (pops into pastel rainbow burst & clears jelly traps!)
+        if (!consumed && targets.stormPuff.active) {
+          const sp = targets.stormPuff;
+          const r = sp.radius + p.radius + p.hitBonus;
+          const d2 = closestPointOnSeg(p.px, p.py, p.pz, p.x, p.y, p.z, sp.x, sp.y, sp.z, _hitPt);
+          if (d2 <= r * r) {
+            skyWorld.flashSky(0.70);
+            targets.hitStormPuff((freed) => {
+              onRescueSuccess({ x: freed.x, y: freed.y, z: freed.z, podIdx: freed.podIdx });
+            });
+            buzzHands(0.5, 26);
+            consumed = true;
+          }
+        }
+
+        // C4. Sky-Post Treasure Piñata (fireworks + instant Special Ammo lob!)
+        if (!consumed && targets.pinata.active) {
+          const pi = targets.pinata;
+          const r = pi.radius + p.radius + p.hitBonus;
+          const d2 = closestPointOnSeg(p.px, p.py, p.pz, p.x, p.y, p.z, pi.x, pi.y, pi.z, _hitPt);
+          if (d2 <= r * r) {
+            skyWorld.flashSky(0.90);
+            targets.hitPinata((pos) => {
+              vfx.launchLivingRoomFireworks(
+                pos.x, pos.y, pos.z, 3, _headLocal, PW, PH,
+                (fpos) => audio.playFireworkBurst(fpos),
+              );
+              lobSpecialAmmo(pos.x, pos.y, pos.z, Math.random() < 0.5 ? 'star' : 'split');
+            });
+            buzzHands(0.55, 30);
+            consumed = true;
+          }
+        }
+
+        // D. Falling & Encasing Jelly Cubes
+        if (!consumed) {
+          for (let jIdx = 0; jIdx < targets.jellies.length; jIdx++) {
+            const j = targets.jellies[jIdx];
+            if (!j.active) continue;
+            const r = j.radius + p.radius + p.hitBonus;
+            const d2 = closestPointOnSeg(p.px, p.py, p.pz, p.x, p.y, p.z, j.x, j.y, j.z, _hitPt);
+            if (d2 <= r * r) {
+              targets.hitJelly(j, (freed) => {
+                onRescueSuccess({ x: freed.x, y: freed.y, z: freed.z, podIdx: freed.podIdx });
+              });
+              buzzHands(0.4, 22);
+              consumed = true;
+              break;
+            }
+          }
+        }
+
+        if (consumed || p.age > 3.0 || p.z < -11.5 || p.y < framing.meadowY - 1.5) {
+          p.active = false;
+          _mat4.compose(_v0.set(0, -50, 0), _quat, _zero);
+          projInst.setMatrixAt(i, _mat4);
+        } else {
+          const depthScale = p.radius * (1 + Math.max(0, -p.z) * 0.16);
+          _v0.set(p.x, p.y, p.z);
+          _scaleScratch.setScalar(depthScale);
+          _mat4.compose(_v0, _quat, _scaleScratch);
+          projInst.setMatrixAt(i, _mat4);
+        }
+      }
+      projInst.instanceMatrix.needsUpdate = true;
+
+      // ---- 9. Choreographed Wave Spawner (Zero Menus) ----
+      const activeBouquets = targets.bouquets.reduce((acc, b) => acc + (b.active ? 1 : 0), 0);
+      const activeShips = targets.airshipPool.reduce((acc, s, idx) => acc + (idx < 2 && s.active ? 1 : 0), 0);
+      const bossActive = targets.airshipPool[2].active;
+
+      balloonSpawnTimer -= safeDt;
+      const desiredBouquets = state.act === 0 ? 2 : 3;
+      if (balloonSpawnTimer <= 0 && activeBouquets < desiredBouquets) {
+        if (!firstBouquetSpawned) {
+          firstBouquetSpawned = true;
+          targets.spawnBalloonBouquet(framing, { preferredX: 0.0, vx: 0.0, vy: 0.40 });
+          balloonSpawnTimer = 3.6;
+        } else {
+          targets.spawnBalloonBouquet(framing);
+          balloonSpawnTimer = state.act === 0 ? 3.2 : 2.5;
+        }
+      }
+
+      // Sky-Post Treasure Piñata drifts by periodically across all acts!
+      pinataSpawnTimer -= safeDt;
+      if (pinataSpawnTimer <= 0 && !targets.pinata.active) {
+        targets.spawnPinata(framing);
+        pinataSpawnTimer = 22.0 + Math.random() * 8.0;
+      }
+
+      if (state.act >= 1) {
+        airshipSpawnTimer -= safeDt;
+        if (airshipSpawnTimer <= 0 && activeShips < (state.act >= 2 ? 2 : 1)) {
+          const withCrate = state.act >= 2 && Math.random() < 0.78;
+          targets.spawnAirship(framing, { isBoss: false, withCrate });
+          if (withCrate && activeBouquets < 2) {
+            targets.spawnBalloonBouquet(framing, { preferredX: (Math.random() - 0.5) * 1.6 });
+          }
+          airshipSpawnTimer = state.act >= 2 ? 5.6 : 7.0;
+        }
+
+        copterSpawnTimer -= safeDt;
+        if (copterSpawnTimer <= 0 && !targets.copter.active) {
+          targets.spawnCopter(framing);
+          copterSpawnTimer = 11.5 + Math.random() * 5.0;
+        }
+      }
+
+      if (state.act >= 2) {
+        stormSpawnTimer -= safeDt;
+        if (stormSpawnTimer <= 0 && !targets.stormPuff.active) {
+          targets.spawnStormPuff(framing);
+          stormSpawnTimer = 15.0 + Math.random() * 6.0;
+        }
+      }
+
+      if (state.act === 3 && !bossSpawnedInCycle && !bossActive) {
+        bossSpawnedInCycle = true;
+        targets.spawnAirship(framing, { isBoss: true, withCrate: true });
+        targets.spawnBalloonBouquet(framing, { preferredX: -1.8 });
+        targets.spawnBalloonBouquet(framing, { preferredX: 1.8 });
+      }
+
+      // ---- 10. Animate Grateful Meadow Villagers ----
+      if (villageCheerTimer > 0) {
+        villageCheerTimer -= safeDt;
+        if (villageCheerTimer <= 0) {
+          for (const v of villagers) {
+            v.f.action = 'idle';
+            v.f.mood = 'neutral';
+          }
+        }
+      }
+      for (const v of villagers) {
+        const pod = skyWorld.pods[v.podIdx];
+        if (pod) v.f.y = pod.y;
+        v.hopCd -= safeDt;
+        if (v.hopCd <= 0 && v.f.action === 'idle') {
+          v.hopCd = 2.4 + Math.random() * 3.5;
+          flumpkins.bounce(v.f, 3.0);
+        }
+      }
+
+      // Gentle Living-Room Swat / Boop on an escaped toy Jelly-Copter (no force required!)
+      if (targets.copter.active && targets.copter.state === 'roomHover') {
+        const c = targets.copter;
+        let swatted = false;
+        for (let i = 0; i < currentHands.length && !swatted; i++) {
+          const h = currentHands[i];
+          const shape = h.shape && typeof h.shape === 'object' ? h.shape : null;
+          const hx = shape?.palm?.x ?? h.x ?? 0;
+          const hy = shape?.palm?.y ?? h.y ?? 0;
+          const hz = shape?.palm?.z ?? h.z ?? 0;
+          if (Math.hypot(hx - c.x, hy - c.y, hz - c.z) < 0.22) {
+            swatted = targets.swatRoomCopter();
+            if (swatted) h.buzz?.(0.55, 34);
+          }
+        }
+        const touchesList = _touches || [];
+        for (let i = 0; i < touchesList.length && !swatted; i++) {
+          const tc = touchesList[i];
+          if (Math.hypot((tc.x ?? 0) - c.x, (tc.y ?? 0) - c.y, (tc.d ?? 0) - c.z) < 0.20) {
+            swatted = targets.swatRoomCopter();
+            if (swatted) buzzHands(0.55, 34);
+          }
+        }
+      }
+
+      // ---- 11. Tick All Subsystems ----
+      rig.update(safeDt, elapsed);
+      skyWorld.update(safeDt, elapsed);
+      targets.update(safeDt, elapsed, framing, skyWorld.nightFactor, {
+        railY: rig.railY,
+        headLocal: _headLocal,
+        onRescue: onRescueSuccess,
+        onShipDefeat: onShipDefeated,
+        onVolleyImpact: (pos) => {
+          skyWorld.flashSky(0.95);
+          state.rescued++;
+          state.streak++;
+          rig.setScore(state.rescued, state.streak);
+          state.bestStreak = rig.bestStreak;
+          vfx.launchLivingRoomFireworks(
+            pos.x, pos.y, pos.z, 3, _headLocal, PW, PH,
+            (fpos) => audio.playFireworkBurst(fpos),
+          );
+        },
+        onDriftEscape: () => {
+          state.streak = 0;
+        },
+      });
+      flumpkins.update(safeDt, elapsed, skyWorld.nightFactor, rig.pulling || mouseDrag.active);
+      vfx.update(safeDt);
+    }
+
+    function dispose() {
+      if (disposed) return;
+      disposed = true;
+      if (domEl) {
+        domEl.removeEventListener('pointerdown', onPointerDown);
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerup', onPointerUp);
+        window.removeEventListener('pointercancel', onPointerUp);
+        window.removeEventListener('keydown', onKeyDown);
+      }
+      handCutout.dispose();
+      audio.dispose();
+      rig.dispose();
+      targets.dispose();
+      flumpkins.dispose();
+      vfx.dispose();
+      skyWorld.dispose();
+      projInst.removeFromParent();
+      projGeo.dispose();
+      projMat.dispose();
+      if (freeEntity) {
+        try { freeEntity.dispose({ disposeResources: false }); } catch { /* ignore */ }
+      } else {
+        free.removeFromParent();
+      }
+    }
+
+    return {
+      update,
+      state,
+      dispose,
+    };
+  },
+};
