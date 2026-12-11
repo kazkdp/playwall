@@ -353,21 +353,7 @@ export function createSkyRescueAudio({ listener = null, parent = null } = {}) {
     emitTone({ type: 'sine', f: 1046.5, at: 0.08, a: 0.005, d: 0.24, peak: 0.10 }, slot);
   }
 
-  function playJellySplat(pos = null) {
-    const slot = acquireBusAt(pos);
-    // Wet rubbery boing + juicy splash!
-    emitTone({ type: 'sine', f: 185, f2: 430, a: 0.006, d: 0.14, peak: 0.20 }, slot);
-    emitTone({ type: 'sine', f: 410, f2: 220, at: 0.09, a: 0.006, d: 0.16, peak: 0.14 }, slot);
-    emitNoise({ type: 'bandpass', f: 1350, f2: 480, q: 2.8, a: 0.004, d: 0.14, peak: 0.14 }, slot);
-  }
 
-  function playJellyTrap(pos = null) {
-    const slot = acquireBusAt(pos);
-    // Comical wobbly *bloo-oo-oing!*
-    emitTone({ type: 'sine', f: 130, f2: 290, a: 0.008, d: 0.16, peak: 0.22 }, slot);
-    emitTone({ type: 'sine', f: 290, f2: 155, at: 0.14, a: 0.008, d: 0.22, peak: 0.16 }, slot);
-    emitTone({ type: 'triangle', f: 195, f2: 260, at: 0.26, a: 0.01, d: 0.18, peak: 0.10 }, slot);
-  }
 
   function playAirshipHit(pos = null) {
     const slot = acquireBusAt(pos);
@@ -467,22 +453,7 @@ export function createSkyRescueAudio({ listener = null, parent = null } = {}) {
     emitNoise({ type: 'bandpass', f: 1800, f2: 620, q: 2.6, a: 0.005, d: 0.26, peak: 0.12 }, slot);
   }
 
-  function playStormPop(pos = null) {
-    const slot = acquireBusAt(pos);
-    // Electric zap into a bright rainbow harp arpeggio!
-    emitNoise({ type: 'bandpass', f: 2400, f2: 800, q: 2.4, a: 0.003, d: 0.12, peak: 0.15 }, slot);
-    [2, 4, 6, 8].forEach((idx, k) => {
-      emitTone({ type: 'sine', f: PENTA[idx], at: 0.03 + k * 0.045, a: 0.003, d: 0.20, peak: 0.11 }, slot);
-    });
-  }
 
-  function playPinataBurst(pos = null) {
-    const slot = acquireBusAt(pos);
-    // Joyful sparkling wind-chime cascade!
-    [4, 5, 6, 7, 8, 9].forEach((idx, k) => {
-      emitTone({ type: 'triangle', f: PENTA[idx], at: k * 0.038, a: 0.002, d: 0.24, peak: 0.12 }, slot);
-    });
-  }
 
   function playPortalPop(pos = null) {
     const slot = acquireBusAt(pos);
@@ -641,16 +612,12 @@ export function createSkyRescueAudio({ listener = null, parent = null } = {}) {
     playTriSplit,
     playBalloonPop,
     playParachuteDeploy,
-    playJellySplat,
-    playJellyTrap,
     playAirshipHit,
     playAirshipDeflate,
     playAirshipHorn,
     playOverchargeFire,
     playWeakSpotCrit,
     playCopterSpin,
-    playStormPop,
-    playPinataBurst,
     playPortalPop,
     playCopterVolley,
     playFlumpkinChirp,
