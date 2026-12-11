@@ -112,10 +112,6 @@ export const WORLD_DEFS = Object.freeze([
 
 export const VALID_PARTICLE_STYLES = Object.freeze(['fireflies', 'pollen']);
 
-export function getWorldDef(worldId) {
-  return WORLD_DEFS.find(w => w.id === worldId) ?? WORLD_DEFS[0];
-}
-
 function hexIntToCss(hex) {
   return '#' + (hex & 0xffffff).toString(16).padStart(6, '0');
 }

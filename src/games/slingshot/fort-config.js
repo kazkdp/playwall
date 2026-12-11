@@ -44,8 +44,6 @@ export const KIT = Object.freeze({
 });
 
 /** Kit pieces the fort builder puts in as physics bodies (the rest ride along visually). */
-export const HANGING = Object.freeze(['lantern', 'bell']);
-
 /** Gem star: the target. Collected (destroyed) when it falls, tips over or takes a real hit. */
 export const GEM = Object.freeze({
   points: 5,

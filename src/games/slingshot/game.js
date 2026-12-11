@@ -32,7 +32,6 @@ import { createFortressDiorama, applyPortalStencil, createSoftShadowTexture, SLI
 import { createSlingshotRig } from './slingshot-rig.js';
 import { createDestructionVfx } from './vfx.js';
 import { createSlingshotAudio } from './audio.js';
-import { createDirectHavok } from './havok-direct.js';
 import { createFortKit, kitOffset } from './fort-kit.js';
 import { createFortUniforms } from './fort-render.js';
 import { createGems } from './gems.js';
@@ -66,17 +65,15 @@ const _shadowScale = new Vector3();
 
 export default {
   create({ PW, PH, group, world = null, head = null, listener = null, origin = null }) {
-    // ---- 1. Lazily Enable IWSDK Havok PhysicsSystem (or Direct Havok WASM in Desktop Preview) ----
-    const hasIwsdkPhysics = typeof world?.registerSystem === 'function';
+    // ---- 1. Lazily enable IWSDK's Havok PhysicsSystem (PlayWall keeps physics off app-wide) ----
     const hasStencil = Boolean(
       world?.renderer?.getContext?.()?.getContextAttributes?.()?.stencil
       ?? world?.renderer?.getContextAttributes?.()?.stencil,
     );
-    let physicsSys = hasIwsdkPhysics ? (world?.getSystem?.(PhysicsSystem) ?? null) : null;
-    let directHavok = null;
-    // PlayWall keeps physics off app-wide; remember if this game turned it on so dispose() can turn it off again.
+    let physicsSys = world?.getSystem?.(PhysicsSystem) ?? null;
+    // remember if this game turned it on so dispose() can turn it off again
     let ownsPhysicsSys = false;
-    if (hasIwsdkPhysics && !physicsSys) {
+    if (world && !physicsSys) {
       try {
         world.registerSystem(PhysicsSystem, {
           configData: {
@@ -91,9 +88,6 @@ export default {
       } catch (err) {
         console.warn('Slingshot Smash: PhysicsSystem registration failed', err);
       }
-    }
-    if (!physicsSys) {
-      directHavok = createDirectHavok([0, -9.81, 0]);
     }
 
     // ---- 2. Wall <-> World Transform Sync ----
@@ -152,7 +146,6 @@ export default {
     }
 
     // ---- 3. Subsystems: Materials, Multi-World Diorama, Catapult Rig, VFX, 3D Spatial Audio ----
-    const useDepthWindow = !hasIwsdkPhysics;
     const lib = createMaterialLibrary();
     // Fix the world's heights for this player and room once: the floating deck just under where the
     // sling rests for this head height, the sky band framed in the window (world-config.js).
@@ -166,7 +159,7 @@ export default {
       PW, PH, slingY: clampRailHeight(openHeadY, PH), eyeY: openHeadY, eyeZ: openHeadZ,
     });
     const diorama = createFortressDiorama({
-      PW, PH, wallGroup: group, freeGroup: free, framing, renderer: world?.renderer ?? null, useStencil: hasStencil, useDepthWindow,
+      PW, PH, wallGroup: group, freeGroup: free, framing, renderer: world?.renderer ?? null, useStencil: hasStencil,
     });
     const rig = createSlingshotRig({ PW, PH, freeGroup: free, lib });
     const vfx = createDestructionVfx(vfxContainer);
@@ -176,7 +169,7 @@ export default {
     const fortUniforms = createFortUniforms();
     const clipUniforms = createClipUniforms(PW, PH);
     const stencil = (m) => applyPortalStencil(m, hasStencil);
-    const fortOrder = useDepthWindow ? 6 : 0;
+    const fortOrder = 0;
     const fortKit = createFortKit({ parent: free, applyStencil: stencil, uniforms: fortUniforms, renderOrder: fortOrder });
     const gems = createGems({ layer: fortKit.props.gem, parent: free, applyStencil: stencil, renderOrder: fortOrder });
     const bells = createLanterns({
@@ -195,12 +188,8 @@ export default {
     const _lanternPt = new Vector3();
     const deckBounds = { y: 0, x0: -DECK.w / 2, x1: DECK.w / 2, z0: 0, z1: 0 };
 
-    if (useDepthWindow) {
-      rig.root.traverse(o => { if (o.isMesh && o.renderOrder < 11) o.renderOrder = 11; });
-    }
-
     vfx.setFogColor(diorama.activeTheme?.fogColor);
-    // The brass sling and the fort pick up the night sky's moon / star reflections (one PMREM,
+    // The brass sling and the fort pick up the sky's reflections (one PMREM,
     // zero extra draw calls). Metals reflect more, matte wood and stone just a soft sheen.
     const envMats = [];
     for (const m of [...Object.values(lib.materials), ...fortKit.materials]) {
@@ -239,21 +228,11 @@ export default {
         targetList.push({ ent, geo });
         return ent;
       }
-      if (directHavok) {
-        free.add(mesh);
-        const ent = directHavok.addBody({
-          mesh,
-          isStatic: true,
-          shapeDesc: { type: 'Box', dimensions: [w, h, d], friction: 0.78, restitution: 0.16 },
-        });
-        targetList.push({ ent, geo });
-        return ent;
-      }
       return null;
     }
 
     // The plinth's deck collider (DECK, 1.30 x 0.60 m): STATIC, never bobbed (the plinth's floating pebbles
-    // are visual only). Overshot shots and knocked-off blocks fall off every edge into the night void.
+    // are visual only). Overshot shots and knocked-off blocks fall off every edge towards the fields far below.
     const DAIS_COLLIDER = Object.freeze({ w: DECK.w, h: 0.24, d: DECK.d, x: 0, y: diorama.deckY - 0.12, z: diorama.fortressZ });
     makeStaticBox(DAIS_COLLIDER.w, DAIS_COLLIDER.h, DAIS_COLLIDER.d, DAIS_COLLIDER.x, DAIS_COLLIDER.y, DAIS_COLLIDER.z);
     const roomFloorEntity = makeStaticBox(5.5, 0.20, 4.2, 0, roomFloorY - 0.10, 2.0);
@@ -364,7 +343,7 @@ export default {
       totalLevels: TOTAL_LEVELS,
       stageName: LEVELS[0].name,
       worldId: diorama.activeWorldId,
-      worldName: 'Blue Moon Night',
+      worldName: 'Sky Meadow',
       worldIndex: 0,
       levelInWorld: 1,
       isBoss: false,
@@ -387,7 +366,7 @@ export default {
       explosions: 0,
       roomBreakouts: 0,
       furnitureColliders: 0,
-      physicsActive: Boolean(physicsSys || directHavok),
+      physicsActive: Boolean(physicsSys),
       portalStencilRef: SLINGSHOT_PORTAL_REF,
     };
 
@@ -615,7 +594,6 @@ export default {
 
     function readBodyLinVel(entity) {
       if (!entity) return null;
-      if (entity.isDirectHavok) return entity.getLinearVelocity();
       if (typeof entity.getVectorView === 'function') {
         return entity.getVectorView(PhysicsBody, '_linearVelocity');
       }
@@ -624,7 +602,6 @@ export default {
 
     function readBodyAngVel(entity) {
       if (!entity) return null;
-      if (entity.isDirectHavok) return entity.getAngularVelocity();
       if (typeof entity.getVectorView === 'function') {
         return entity.getVectorView(PhysicsBody, '_angularVelocity');
       }
@@ -633,13 +610,6 @@ export default {
 
     function applyVelocityImpulse(entity, velWall, angWall = null) {
       if (!entity) return;
-      if (entity.isDirectHavok) {
-        entity.addVelocity(
-          [velWall.x, velWall.y, velWall.z],
-          angWall ? [angWall.x, angWall.y, angWall.z] : null,
-        );
-        return;
-      }
       _v0.set(velWall.x, velWall.y, velWall.z).applyQuaternion(wallQ);
       const ax = angWall ? angWall.x : 0;
       const ay = angWall ? angWall.y : 0;
@@ -697,15 +667,10 @@ export default {
 
     function createBlockPhysicsEntity(visual, def, spec, isStatic) {
       const shapeIsSphere = def.shape === 'sphere';
-      const shapeIsCyl = def.shape === 'barrel' || def.shape === 'urn';
 
       if (physicsSys && world && freeEntity) {
-        const shapeType = shapeIsSphere
-          ? PhysicsShapeType.Sphere
-          : (shapeIsCyl ? PhysicsShapeType.Cylinder : PhysicsShapeType.Box);
-        const dims = shapeIsSphere
-          ? [def.radius ?? def.w * 0.5, 0, 0]
-          : (shapeIsCyl ? [def.w * 0.5, def.h, 0] : [def.w, def.h, def.d]);
+        const shapeType = shapeIsSphere ? PhysicsShapeType.Sphere : PhysicsShapeType.Box;
+        const dims = shapeIsSphere ? [def.radius ?? def.w * 0.5, 0, 0] : [def.w, def.h, def.d];
 
         return world.createTransformEntity(visual, { parent: freeEntity })
           .addComponent(PhysicsBody, {
@@ -721,22 +686,6 @@ export default {
             friction: spec.friction,
             restitution: spec.restitution,
           });
-      }
-      if (directHavok) {
-        free.add(visual);
-        const shapeDesc = shapeIsSphere
-          ? { type: 'Sphere', dimensions: [def.radius ?? def.w * 0.5], density: spec.density, friction: spec.friction, restitution: spec.restitution }
-          : (shapeIsCyl
-            ? { type: 'Cylinder', dimensions: [def.w * 0.5, def.h], density: spec.density, friction: spec.friction, restitution: spec.restitution }
-            : { type: 'Box', dimensions: [def.w, def.h, def.d], density: spec.density, friction: spec.friction, restitution: spec.restitution });
-        return directHavok.addBody({
-          mesh: visual,
-          isStatic,
-          shapeDesc,
-          linearDamping: 0.08,
-          angularDamping: 0.14,
-          gravityFactor: 1.0,
-        });
       }
       free.add(visual);
       return null;
@@ -785,9 +734,7 @@ export default {
         b.frozen = false;
         b.hasVelSample = false;
         const spec = MATERIAL_SPECS[b.material] ?? MATERIAL_SPECS.wood;
-        if (b.entity?.isDirectHavok) {
-          b.entity.setMotionType(false);
-        } else if (physicsSys && world && freeEntity && b.entity) {
+        if (physicsSys && world && freeEntity && b.entity) {
           try { b.entity.dispose({ disposeResources: false }); } catch { /* gone */ }
           b.entity = createBlockPhysicsEntity(b.mesh, b.def, spec, false);
         }
@@ -818,8 +765,7 @@ export default {
         _v2.set(dx * inv, dy * inv + JELLY.lift, dz * inv).normalize().multiplyScalar(speed * fall);
         const cur = readBodyLinVel(o.entity);
         if (cur) {
-          if (o.entity.isDirectHavok) _v1.set(cur[0], cur[1], cur[2]);
-          else _v1.set(cur[0], cur[1], cur[2]).applyQuaternion(wallInvQ);
+          _v1.set(cur[0], cur[1], cur[2]).applyQuaternion(wallInvQ);
         } else _v1.set(0, 0, 0);
         applyVelocityImpulse(o.entity, { x: _v1.x + _v2.x, y: _v1.y + _v2.y, z: _v1.z + _v2.z });
       }
@@ -832,7 +778,6 @@ export default {
       audio.playJellyPop(p);
       lanterns.kick(p.x, p.y, p.z, 1);
       bells.kick(p.x, p.y, p.z, 1);
-      diorama.addShake(0.25);
       buzzHands(0.4, 30);
       if (!b.broken) {
         b.broken = true;
@@ -875,7 +820,7 @@ export default {
     const contactShadows = new InstancedMesh(contactShadowGeo, contactShadowMat, SHADOW_POOL);
     contactShadows.count = 0;
     contactShadows.frustumCulled = false;
-    contactShadows.renderOrder = useDepthWindow ? 5 : -7;
+    contactShadows.renderOrder = -7;
     free.add(contactShadows);
     let occlusionTimer = 0;
 
@@ -1132,7 +1077,6 @@ export default {
       vfx.burstExplosion(ox, oy, oz, radius);
       audio.playExplosion({ x: ox, y: oy, z: oz });
       audio.pulseWindGust(1.0);
-      diorama.addShake(0.92);
       diorama.triggerImpactGust(1.0);
       diorama.triggerBounceFlash(ox, oy, oz, 0xff922e, 2.8);
       hitstopTimer = Math.max(hitstopTimer, 0.044);
@@ -1155,8 +1099,7 @@ export default {
         if (b.entity && !b.isLockedStatic) {
           const cur = readBodyLinVel(b.entity);
           if (cur) {
-            if (b.entity.isDirectHavok) _v1.set(cur[0], cur[1], cur[2]);
-            else _v1.set(cur[0], cur[1], cur[2]).applyQuaternion(wallInvQ);
+            _v1.set(cur[0], cur[1], cur[2]).applyQuaternion(wallInvQ);
           } else {
             _v1.set(0, 0, 0);
           }
@@ -1251,7 +1194,6 @@ export default {
         vfx.burstMaterial(look, x, y, z, strength, true);
         audio.playMaterialHit(look, strength, true, posObj);
         if (b.material === 'stone' && allowHitstop) {
-          diorama.addShake(0.32);
           diorama.triggerImpactGust(0.65);
           audio.pulseWindGust(0.55);
           hitstopTimer = Math.max(hitstopTimer, 0.038);
@@ -1274,10 +1216,6 @@ export default {
       const radius = customRadius ?? spec.radius;
       const mesh = lib.buildAmmoOrbMesh(ammoType, radius);
       mesh.position.copy(startPos);
-      if (useDepthWindow) {
-        mesh.traverse(o => { if (o.isMesh) o.renderOrder = 8; });
-      }
-
       let ent = null;
       if (physicsSys && world && freeEntity) {
         ent = world.createTransformEntity(mesh, { parent: freeEntity })
@@ -1294,27 +1232,6 @@ export default {
             friction: spec.friction,
             restitution: spec.restitution,
           });
-        applyVelocityImpulse(ent, velWall, {
-          x: (Math.random() - 0.5) * 6,
-          y: (Math.random() - 0.5) * 6,
-          z: (Math.random() - 0.5) * 6,
-        });
-      } else if (directHavok) {
-        free.add(mesh);
-        ent = directHavok.addBody({
-          mesh,
-          isStatic: false,
-          shapeDesc: {
-            type: 'Sphere',
-            dimensions: [radius],
-            density: spec.density,
-            friction: spec.friction,
-            restitution: spec.restitution,
-          },
-          linearDamping: 0.02,
-          angularDamping: 0.06,
-          gravityFactor: 1.0,
-        });
         applyVelocityImpulse(ent, velWall, {
           x: (Math.random() - 0.5) * 6,
           y: (Math.random() - 0.5) * 6,
@@ -1366,8 +1283,7 @@ export default {
       if (proj.entity) {
         const cur = readBodyLinVel(proj.entity);
         if (cur) {
-          if (proj.entity.isDirectHavok) _v2.set(cur[0], cur[1], cur[2]);
-          else _v2.set(cur[0], cur[1], cur[2]).applyQuaternion(wallInvQ);
+          _v2.set(cur[0], cur[1], cur[2]).applyQuaternion(wallInvQ);
           if (_v2.lengthSq() > 1.0) vel = _v2;
         }
       }
@@ -1700,9 +1616,6 @@ export default {
         audio.updateStretchAudio(0, 0, rig.pouchPos, false);
       }
 
-      // ---- 10. Direct Havok Step ----
-      if (directHavok) directHavok.step(safeDt);
-
       // ---- 11. Advance Projectiles, Velocity Trails, Normal-Map Glow & Deep-Valley Drop ----
       const activeGorgeAudio = diorama.activeTheme?.gorgeAudio ?? 'splash';
       let maxProjSpeed = 0;
@@ -1986,7 +1899,7 @@ export default {
       updateGrounding(rawDt);
       diorama.update(rawDt, elapsed);
       rig.update(rawDt, elapsed);
-      vfx.update(rawDt, diorama.deckY, roomFloorY, diorama.voidY - 30); // debris falls through the void
+      vfx.update(rawDt, diorama.deckY, roomFloorY, diorama.voidY - 30); // debris falls away below the deck
     }
 
     function dispose() {
@@ -2012,7 +1925,6 @@ export default {
       for (const s of staticEntities) {
         try { s.ent.dispose({ disposeResources: false }); } catch { /* gone */ }
       }
-      if (directHavok) directHavok.dispose();
       for (const g of colliderGeos) g.dispose();
       invisibleMat.dispose();
 
@@ -2054,7 +1966,7 @@ export default {
       update,
       dispose,
       // PlayWall waits for this (a few seconds at most) before showing the
-      // game, so the plinth textures and the night sky are warmed with the rest.
+      // game, so the plinth textures and the sky are warmed with the rest.
       get ready() { return diorama.ready && fortKit.ready; },
       // and the block, ammo and star materials it only puts in the window later
       get warmMaterials() {
