@@ -351,7 +351,9 @@ export function createSlingshotRig({ PW, PH, freeGroup }) {
     g.closePath();
   }
 
-  function drawSign(rescued, best) {
+  // Round sign: left = Flumpkins saved this round (n/10), right = stars earned in total
+  let roundSaved = 0, roundGoal = 10, starsShown = 0;
+  function drawSign() {
     if (!signCanvas) return;
     const g = signCanvas.getContext('2d');
     const W = signCanvas.width;
@@ -399,9 +401,9 @@ export function createSlingshotRig({ PW, PH, freeGroup }) {
 
     g.textAlign = 'left';
     g.textBaseline = 'middle';
-    g.font = `700 ${rescued >= 100 ? 34 : 42}px system-ui, -apple-system, sans-serif`;
+    g.font = '700 36px system-ui, -apple-system, sans-serif';
     g.fillStyle = '#f8fafc';
-    g.fillText(String(rescued), 72, H * 0.53);
+    g.fillText(`${roundSaved}/${roundGoal}`, 70, H * 0.53);
 
     // Subtle hairline divider
     g.strokeStyle = 'rgba(217, 170, 76, 0.42)';
@@ -431,9 +433,9 @@ export function createSlingshotRig({ PW, PH, freeGroup }) {
     g.stroke();
 
     g.textAlign = 'left';
-    g.font = `700 ${best >= 100 ? 32 : 38}px system-ui, -apple-system, sans-serif`;
+    g.font = `700 ${starsShown >= 100 ? 32 : 38}px system-ui, -apple-system, sans-serif`;
     g.fillStyle = '#ffe58f';
-    g.fillText(String(best), W * 0.765, H * 0.53);
+    g.fillText(String(starsShown), W * 0.765, H * 0.53);
 
     if (signTex) signTex.needsUpdate = true;
   }
@@ -450,7 +452,7 @@ export function createSlingshotRig({ PW, PH, freeGroup }) {
   );
   signFace.renderOrder = 16;
   signGroup.add(signFace);
-  drawSign(0, bestStreak);
+  drawSign();
   rescuedShown = 0;
 
   function setScore(rescued, streak) {
@@ -465,7 +467,13 @@ export function createSlingshotRig({ PW, PH, freeGroup }) {
       rescuedShown = rescued;
       changed = true;
     }
-    if (changed) drawSign(rescuedShown, bestStreak);
+    if (changed) drawSign();
+  }
+
+  function setRound(saved, goal, stars) {
+    if (saved > roundSaved || stars > starsShown) signPop = 1.0;
+    roundSaved = saved; roundGoal = goal; starsShown = stars;
+    drawSign();
   }
 
   // ---- Dynamic Rig State ----
@@ -807,6 +815,7 @@ export function createSlingshotRig({ PW, PH, freeGroup }) {
   }
 
   return {
+    setRound,
     root,
     anchorPos,
     pouchPos,

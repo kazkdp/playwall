@@ -223,7 +223,7 @@ function buildAirshipVisual(regG, regM, stencilIn, canvasTex, isBoss = false) {
 }
 
 export function createTargetSystem({
-  worldParent, roomParent = null, stencilIn, flumpkinSys, worldSys, vfx, audio, models = null,
+  worldParent, roomParent = null, stencilIn, flumpkinSys, worldSys, vfx, audio, models = null, feel = null,
 }) {
   const root = new Group();
   worldParent.add(root);
@@ -525,6 +525,9 @@ export function createTargetSystem({
     totalBalloons: 0,
     poppedCount: 0,
     chainCounter: 0,
+    hangT: 0,
+    fallT: 0,
+    lateChute: false,
     phase: Math.random() * Math.PI * 2,
   }));
 
@@ -769,11 +772,28 @@ export function createTargetSystem({
     const by = tieY + b.cy;
     const bz = bouquet.z + b.cz;
     vfx.burstConfetti(bx, by, bz, 7, b.colorHex);
+    feel?.scraps(bx, by, bz, b.colorHex, 3);
     audio.playBalloonPop(bouquet.chainCounter++, { x: bx, y: by, z: bz });
 
     const allDone = bouquet.poppedCount >= bouquet.totalBalloons;
     const clearThreshold = bouquet.clearing && bouquet.poppedCount >= Math.ceil(bouquet.totalBalloons * 0.78);
     if (bouquet.state === 'rising' && (allDone || clearThreshold)) {
+      // one or two spare balloons break free and zip off deflating (sometimes out into the room)
+      let escapes = 0;
+      for (const rem of bouquet.balloons) {
+        if (!feel || escapes >= 2 || rem.popped) continue;
+        const toRoom = escapes === 0 && Math.random() < 0.5;
+        if (feel.escape(bouquet.x + rem.cx, tieY + rem.cy, bouquet.z + rem.cz, rem.colorHex, toRoom)) {
+          rem.popped = true;
+          rem.popDelay = -1;
+          bouquet.poppedCount++;
+          escapes++;
+        }
+      }
+      // a big bunch also blows a puff of rubber scraps out through the window
+      if (feel && (bouquet.tier === 'large' || Math.random() < 0.3)) {
+        feel.roomPuff(bouquet.x, tieY + bouquet.canopyCenterY * 0.5, bouquet.z, FLUFF_COLOURS, bouquet.tier === 'large' ? 14 : 8);
+      }
       for (const rem of bouquet.balloons) {
         if (!rem.popped) {
           rem.popped = true;
@@ -782,14 +802,18 @@ export function createTargetSystem({
           vfx.burstConfetti(bouquet.x + rem.cx, tieY + rem.cy, bouquet.z + rem.cz, 5, rem.colorHex);
         }
       }
+      // cartoon hang time: the Flumpkin hangs in mid-air for a beat, looks at you, drops...
+      // then the parachute opens (now and then late, with a boing)
       bouquet.state = 'parachute';
-      bouquet.vy = -1.15;
+      bouquet.vy = 0;
+      bouquet.hangT = 0.5;
+      bouquet.fallT = 0;
+      bouquet.lateChute = Math.random() < 0.22;
       if (bouquet.flumpkin) {
-        bouquet.flumpkin.mood = 'happy';
-        bouquet.flumpkin.action = 'parachute';
+        bouquet.flumpkin.mood = 'panic';
+        bouquet.flumpkin.action = 'idle';
       }
-      audio.playParachuteDeploy({ x: bouquet.x, y: bouquet.y + 0.8, z: bouquet.z });
-      audio.playFlumpkinChirp('happy', { x: bouquet.x, y: bouquet.y, z: bouquet.z });
+      audio.playFlumpkinChirp('panic', { x: bouquet.x, y: bouquet.y, z: bouquet.z });
     }
   }
 
@@ -834,6 +858,7 @@ export function createTargetSystem({
     bouquet.sagOffset = Math.min(0.26, bouquet.sagOffset + (isFinalHit ? 0.14 : 0.11));
     bouquet.tiltV += (hitX >= bouquet.x ? -1 : 1) * (isFinalHit ? 4.8 : 4.2);
     bouquet.vy = Math.max(-0.55, bouquet.vy - 0.58);
+    if (!isFinalHit) audio.playRubberSqueak?.({ x: hitX, y: hitY, z: hitZ });
     if (bouquet.flumpkin) {
       bouquet.flumpkin.mood = 'panic';
       bouquet.flumpkin.action = 'flail';
@@ -1173,10 +1198,33 @@ export function createTargetSystem({
         const targetX = homePod ? homePod.x : b.x;
         const targetY = homePod ? homePod.y : framing.meadowY;
         const targetZ = homePod ? (homePod.z + homePod.radius + 0.22) : b.z;
-        b.x += (targetX - b.x) * Math.min(1, dt * 2.2) + Math.sin(time * 3.0 + b.phase) * 0.22 * dt;
-        b.z += (targetZ - b.z) * Math.min(1, dt * 1.8);
+        if (b.hangT > 0) {
+          b.hangT -= dt;
+          b.vy = 0;
+          if (b.hangT <= 0) {
+            b.fallT = b.lateChute ? 0.55 : 0.2;
+            if (b.flumpkin) { b.flumpkin.action = 'flail'; flumpkinSys.bounce(b.flumpkin, 3.5); }
+          }
+        } else if (b.fallT > 0) {
+          b.fallT -= dt;
+          b.vy = Math.max(-3.4, b.vy - 9.5 * dt);
+          if (b.fallT <= 0) {
+            if (b.flumpkin) {
+              b.flumpkin.mood = 'happy';
+              b.flumpkin.action = 'parachute';
+              if (b.lateChute) flumpkinSys.bounce(b.flumpkin, 7.0);
+            }
+            if (b.lateChute) audio.playBoing?.({ x: b.x, y: b.y, z: b.z });
+            audio.playParachuteDeploy({ x: b.x, y: b.y + 0.8, z: b.z });
+            audio.playWheee?.({ x: b.x, y: b.y, z: b.z });
+          }
+        } else {
+          b.vy += (-1.15 - b.vy) * Math.min(1, dt * 3);
+          b.x += (targetX - b.x) * Math.min(1, dt * 2.2) + Math.sin(time * 3.0 + b.phase) * 0.22 * dt;
+          b.z += (targetZ - b.z) * Math.min(1, dt * 1.8);
+          if (b.flumpkin) b.flumpkin.chuteScale = Math.min(1, b.flumpkin.chuteScale + dt * 4.5);
+        }
         b.y += b.vy * dt;
-        if (b.flumpkin) b.flumpkin.chuteScale = Math.min(1, b.flumpkin.chuteScale + dt * 4.5);
 
         if (b.y <= targetY) {
           b.y = targetY;
@@ -1188,7 +1236,7 @@ export function createTargetSystem({
             b.flumpkin.chuteScale = 0;
             b.flumpkin.mood = 'happy';
             b.flumpkin.action = 'cheer';
-            flumpkinSys.bounce(b.flumpkin, 6.0);
+            flumpkinSys.bounce(b.flumpkin, 8.5); // big squashy landing bounce on the dome
           }
           const landedF = b.flumpkin;
           b.flumpkin = null;
