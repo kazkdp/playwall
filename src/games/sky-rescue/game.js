@@ -28,7 +28,7 @@ import { createHandCutout } from './hand-cutout.js';
 const MAX_PULL = 0.82;
 const RELOAD_DELAY = 0.32;
 const MAX_PROJ = 12;
-const MAX_VILLAGERS = 7;
+const MAX_VILLAGERS = 3;
 
 const _v0 = new Vector3();
 const _v1 = new Vector3();
@@ -36,6 +36,8 @@ const _cMin = new Vector3();
 const _cMax = new Vector3();
 const _headWorld = new Vector3();
 const _headLocal = new Vector3();
+const _viewerWorld = new Vector3();
+const _lookWorld = new Vector3();
 const _scaleScratch = new Vector3();
 const _quat = new Quaternion();
 const _mat4 = new Matrix4();
@@ -88,7 +90,7 @@ export default {
       head.getWorldPosition(_v0).applyMatrix4(toWall);
       if (Number.isFinite(_v0.y)) openHeadY = _v0.y;
     }
-    let framing = computeVerticalFraming(clampRailHeight(openHeadY, PH), PH, roomFloorY);
+    let framing = computeVerticalFraming(clampRailHeight(openHeadY, PH), PH, roomFloorY, PW);
 
     // ---- 2. Subsystems ----
     const skyWorld = createSkyWorld({ PW, PH, freeGroup: free, meadowY: framing.meadowY, useStencil: hasStencil });
@@ -197,23 +199,33 @@ export default {
     const villagers = [];
     let villageCheerTimer = 0;
 
+    function evictVillager(evictedF) {
+      const idx = villagers.findIndex(v => v.f === evictedF);
+      if (idx >= 0) villagers.splice(idx, 1);
+    }
+
     function addVillager(podIdx, fromFlumpkin = null) {
       if (villagers.length >= MAX_VILLAGERS) {
-        if (fromFlumpkin) flumpkins.release(fromFlumpkin);
-        return;
+        if (!fromFlumpkin) return;
+        const oldest = villagers.shift();
+        if (oldest) flumpkins.release(oldest.f);
       }
       const pod = skyWorld.pods[podIdx >= 0 ? podIdx : (villagers.length % skyWorld.pods.length)];
       const f = fromFlumpkin ?? flumpkins.allocate({
         x: pod.x + (Math.random() - 0.5) * 0.5,
         y: pod.y,
         z: pod.z + pod.radius + 0.22,
-        radius: 0.23,
+        radius: 0.175,
         colorHex: FLUFF_COLOURS[villagers.length % FLUFF_COLOURS.length],
         mood: 'happy',
         action: 'idle',
+        role: 'villager',
         homePodIdx: pod.index,
+        onEvict: evictVillager,
       });
       if (!f) return;
+      f.role = 'villager';
+      f.onEvict = evictVillager;
       f.x = pod.x + (villagers.length % 2 === 0 ? -0.35 : 0.35);
       f.y = pod.y;
       f.z = pod.z + pod.radius + 0.24;
@@ -286,7 +298,7 @@ export default {
       if (info?.flumpkin) {
         addVillager(info.podIdx, info.flumpkin);
       }
-      triggerVillageCheer(info?.x ?? 0, info?.y ?? framing.meadowY, info?.z ?? -6.2);
+      triggerVillageCheer(info?.x ?? 0, info?.y ?? framing.meadowY, info?.z ?? -9.4);
 
       const nextAct = cycleRescues < 4 ? 0 : (cycleRescues < 9 ? 1 : (cycleRescues < 14 ? 2 : 3));
       state.act = nextAct;
@@ -297,7 +309,7 @@ export default {
         const thrower = villagers[Math.floor(Math.random() * villagers.length)];
         const sx = thrower ? thrower.f.x : 0;
         const sy = thrower ? thrower.f.y + 0.5 : framing.meadowY + 0.5;
-        const sz = thrower ? thrower.f.z : -6.0;
+        const sz = thrower ? thrower.f.z : -9.4;
         lobSpecialAmmo(sx, sy, sz, rewardType);
       }
     }
@@ -308,7 +320,7 @@ export default {
           ship.x, ship.y, ship.z, 6, _headLocal, PW, PH,
           (pos) => audio.playFireworkBurst(pos),
         );
-        triggerVillageCheer(0, framing.meadowY, -6.0);
+        triggerVillageCheer(0, framing.meadowY, -9.4);
         cycleRescues = 0;
         bossSpawnedInCycle = false;
         state.act = 0;
@@ -540,7 +552,7 @@ export default {
         rig.setHeadHeight(_headLocal.y);
       }
       state.railY = rig.railY;
-      framing = computeVerticalFraming(rig.railY, PH, roomFloorY);
+      framing = computeVerticalFraming(rig.railY, PH, roomFloorY, PW);
       skyWorld.setMeadowY(framing.meadowY);
 
       if (!rig.loaded && reloadTimer > 0) {
@@ -683,9 +695,9 @@ export default {
               continue;
             }
             const cx = b.x;
-            const cy = b.y + 1.25;
+            const cy = b.y + b.canopyCenterY - b.sagOffset;
             const cz = b.z;
-            const r = 0.82 + p.radius + p.hitBonus;
+            const r = b.hitRadius + p.radius + p.hitBonus;
             const d2 = closestPointOnSeg(p.px, p.py, p.pz, p.x, p.y, p.z, cx, cy, cz, _hitPt);
             if (d2 <= r * r) {
               p.hitIds.add(b);
@@ -789,7 +801,7 @@ export default {
           }
         }
 
-        if (consumed || p.age > 3.0 || p.z < -11.5 || p.y < framing.meadowY - 1.5) {
+        if (consumed || p.age > 3.4 || p.z < -14.5 || p.y < framing.meadowY - 1.5) {
           p.active = false;
           _mat4.compose(_v0.set(0, -50, 0), _quat, _zero);
           projInst.setMatrixAt(i, _mat4);
@@ -809,15 +821,15 @@ export default {
       const bossActive = targets.airshipPool[2].active;
 
       balloonSpawnTimer -= safeDt;
-      const desiredBouquets = state.act === 0 ? 2 : 3;
+      const desiredBouquets = state.act === 0 ? 5 : (state.act === 1 ? 6 : 7);
       if (balloonSpawnTimer <= 0 && activeBouquets < desiredBouquets) {
         if (!firstBouquetSpawned) {
           firstBouquetSpawned = true;
-          targets.spawnBalloonBouquet(framing, { preferredX: 0.0, vx: 0.0, vy: 0.40 });
-          balloonSpawnTimer = 3.6;
+          targets.spawnBalloonBouquet(framing, { preferredX: 0.0, vx: 0.0, vy: 0.26, tier: 'medium' });
+          balloonSpawnTimer = 1.4;
         } else {
           targets.spawnBalloonBouquet(framing);
-          balloonSpawnTimer = state.act === 0 ? 3.2 : 2.5;
+          balloonSpawnTimer = state.act === 0 ? 2.1 : 1.7;
         }
       }
 
@@ -857,8 +869,9 @@ export default {
       if (state.act === 3 && !bossSpawnedInCycle && !bossActive) {
         bossSpawnedInCycle = true;
         targets.spawnAirship(framing, { isBoss: true, withCrate: true });
-        targets.spawnBalloonBouquet(framing, { preferredX: -1.8 });
-        targets.spawnBalloonBouquet(framing, { preferredX: 1.8 });
+        const flankX = (framing.maxClusterX ?? 2.2) * 0.72;
+        targets.spawnBalloonBouquet(framing, { preferredX: -flankX });
+        targets.spawnBalloonBouquet(framing, { preferredX: flankX });
       }
 
       // ---- 10. Animate Grateful Meadow Villagers ----
@@ -929,7 +942,18 @@ export default {
           state.streak = 0;
         },
       });
-      flumpkins.update(safeDt, elapsed, skyWorld.nightFactor, rig.pulling || mouseDrag.active);
+      if (head && typeof head.getWorldPosition === 'function') {
+        _viewerWorld.copy(_headWorld);
+      } else {
+        _viewerWorld.set(0, 0.25, 1.45).applyMatrix4(toWorld);
+      }
+      const isPulling = rig.pulling || mouseDrag.active;
+      if (isPulling) {
+        _lookWorld.copy(rig.pouchPos).applyMatrix4(toWorld);
+      } else {
+        _lookWorld.copy(_viewerWorld);
+      }
+      flumpkins.update(safeDt, elapsed, skyWorld.nightFactor, isPulling, _viewerWorld, _lookWorld);
       vfx.update(safeDt);
     }
 

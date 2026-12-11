@@ -1,10 +1,10 @@
 // Pure ballistic, auto-height framing, slingshot tension, and swept segment-to-sphere
 // collision math for Sky Rescue (zero Three.js or DOM dependencies).
 
-export const LANE_Z_NEAR = -5.6;
-export const LANE_Z_MID = -6.2;
-export const LANE_Z_FAR = -6.8;
-export const GRAVITY = -7.2; // Gentle arcade gravity for crisp, heroic arcs across 6.2 m
+export const LANE_Z_NEAR = -7.6;
+export const LANE_Z_MID = -8.3;
+export const LANE_Z_FAR = -9.1;
+export const GRAVITY = -6.8; // Gentle arcade gravity tuned for snappy arcs across ~8.3 m
 
 export const AMMO_TYPES = {
   berry: {
@@ -68,36 +68,38 @@ export function clampRailHeight(headLocalY, wallHeight, opts = {}) {
 /**
  * Anchors the active aerial engagement zone (balloon lift band, airship cruise altitude,
  * and window frustum clamps) relative to the slingshot's auto-adjusted railY so both kids
- * and adults always shoot comfortably straight ahead without straining up or down.
+ * and adults always shoot comfortably straight ahead with clean margins inside the frame.
  */
-export function computeVerticalFraming(railY, PH, floorY) {
-  // Approximate frustum vertical half-span at the z = -6.2m theatre firing lane
-  // assuming a comfortable viewer distance of ~1.45 m in front of the wall.
+export function computeVerticalFraming(railY, PH, floorY, PW = 1.45) {
+  // Frustum span at the z = -8.3m theatre firing lane assuming viewer ~1.45 m in front of the wall.
   const viewerZ = 1.45;
-  const laneScale = (viewerZ - LANE_Z_MID) / viewerZ; // ~5.27x
-  const halfVis = (PH * 0.5) * laneScale * 0.78;
+  const laneScale = (viewerZ - LANE_Z_MID) / viewerZ; // ~6.72x
+  const halfVisY = (PH * 0.5) * laneScale * 0.72;
+  const halfVisX = (PW * 0.5) * laneScale * 0.72;
   const eyeY = railY + 0.34;
 
-  // Meadow ground plane behind the window sits naturally below the player's gaze
-  const meadowY = Math.min(floorY, eyeY - Math.max(1.05, PH * 1.15));
+  // Push meadow ground lower so distant village domes sit peacefully below the open sky stage
+  const meadowY = Math.min(floorY - 0.35, eyeY - Math.max(1.65, PH * 1.65));
 
-  // Active engagement band centered slightly above railY (right at natural forward gaze)
-  const centerY = clamp(railY + 0.32, meadowY + 1.15, eyeY + halfVis * 0.35);
-  const bandMinY = Math.max(meadowY + 0.85, centerY - 0.85);
-  const bandMaxY = Math.min(eyeY + halfVis * 0.72, centerY + 1.15);
+  // Keep airborne clusters comfortably inside the open window with breathing room around all edges
+  const maxClusterX = clamp(halfVisX - 0.85, 1.55, 3.35);
+  const centerY = clamp(railY + 0.20, meadowY + 1.45, eyeY + halfVisY * 0.22);
+  const bandMinY = Math.max(meadowY + 0.65, eyeY - halfVisY * 0.70);
+  const bandMaxY = Math.min(eyeY + halfVisY * 0.42, centerY + 0.85);
 
-  // Airships cruise along the upper third of the comfortable firing band
-  const airshipMinY = clamp(centerY + 0.38, bandMinY + 0.45, bandMaxY - 0.15);
-  const airshipMaxY = clamp(centerY + 0.92, airshipMinY + 0.2, bandMaxY + 0.18);
+  // Airships cruise cleanly in the upper open sky band without touching the top frame
+  const airshipMinY = clamp(centerY + 0.28, bandMinY + 0.45, bandMaxY - 0.10);
+  const airshipMaxY = clamp(centerY + 0.78, airshipMinY + 0.22, bandMaxY + 0.18);
 
-  // Top escape threshold (above the visible window frustum)
-  const escapeY = Math.max(bandMaxY + 1.35, eyeY + halfVis * 1.05);
+  // Top escape threshold (clearly above the visible top window border)
+  const escapeY = Math.max(bandMaxY + 1.45, eyeY + halfVisY * 1.15);
 
   return {
     meadowY,
     centerY,
     bandMinY,
     bandMaxY,
+    maxClusterX,
     airshipMinY,
     airshipMaxY,
     escapeY,
@@ -156,15 +158,15 @@ export function computePseudoHapticPull(rawPull, opts = {}) {
 
 /**
  * Converts a 3D slingshot pull offset (in wall-local metres) into a clamped pull offset,
- * normalized tension [0..1], and launch velocity vector tuned for the z = -6.2m sky lane.
+ * normalized tension [0..1], and launch velocity vector tuned for the deeper z = -8.3m sky lane.
  */
 export function computeSlingshotLaunch(pull, opts = {}) {
   const maxPull = opts.maxPull ?? 0.82;
   const minPull = opts.minPull ?? 0.06;
-  const maxSpeed = opts.maxSpeed ?? 20.5;
-  const minSpeed = opts.minSpeed ?? 7.8;
+  const maxSpeed = opts.maxSpeed ?? 24.8;
+  const minSpeed = opts.minSpeed ?? 9.8;
   const speedMul = opts.speedMul ?? 1.0;
-  const loftBias = opts.loftBias ?? 0.075;
+  const loftBias = opts.loftBias ?? 0.088;
 
   let px = Number.isFinite(pull?.x) ? pull.x : 0;
   let py = Number.isFinite(pull?.y) ? pull.y : 0;
@@ -285,9 +287,9 @@ export function closestPointOnSeg(ax, ay, az, bx, by, bz, px, py, pz, out = null
 export function sampleTrajectoryArc(origin, velocity, opts = {}, outPts = null) {
   const gravity = opts.gravity ?? GRAVITY;
   const steps = opts.steps ?? 22;
-  const dt = opts.dt ?? 0.026;
-  const floorY = opts.floorY ?? -2.4;
-  const maxDepthZ = opts.maxDepthZ ?? -7.4;
+  const dt = opts.dt ?? 0.028;
+  const floorY = opts.floorY ?? -2.8;
+  const maxDepthZ = opts.maxDepthZ ?? -9.8;
 
   const pts = outPts ?? [];
   let count = 0;
@@ -400,7 +402,7 @@ export function applyBulletMagnetism(origin, velocity, targets, opts = {}) {
     const dz = tgt.z - origin.z;
     if (dz >= -1.0) continue;
     const t = dz / velocity.z;
-    if (t <= 0.08 || t > 1.35) continue;
+    if (t <= 0.08 || t > 1.65) continue;
 
     // Where unassisted shot lands at target's Z plane
     const px = origin.x + velocity.x * t;

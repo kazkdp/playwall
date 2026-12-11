@@ -20,7 +20,6 @@ import {
   AMMO_TYPES, GRAVITY, clampRailHeight, sampleTrajectoryArc, findArcTarget,
 } from './ballistics.js';
 import walnutWoodUrl from './assets/walnut_wood.webp?url';
-import woodSignUrl from './assets/wood_sign.webp?url';
 
 const UP = new Vector3(0, 1, 0);
 const _dir = new Vector3();
@@ -317,18 +316,19 @@ export function createSlingshotRig({ PW, PH, freeGroup }) {
   targetRing.renderOrder = 15;
   root.add(targetRing);
 
-  // ---- 5. Minimal Diegetic Wooden Signpost (Rescued + Gold Star Best Streak) ----
-  const signW = Math.min(0.32, PW * 0.26);
-  const signH = signW * 0.48;
+  // ---- 5. Compact Zero-Text Corner Counter (Flumpkin Icon + Count | Gold Star + Best Streak) ----
+  // Tucked tightly onto the top-left corner of the window frame so it never blocks airborne targets.
+  const signW = Math.min(0.165, PW * 0.132);
+  const signH = signW * 0.40;
   const signGroup = new Group();
-  signGroup.position.set(-halfW + signW * 0.5 + 0.04, PH * 0.5 - signH * 0.5 - 0.03, 0.025);
+  signGroup.position.set(-halfW + signW * 0.5 + 0.006, PH * 0.5 + signH * 0.14, 0.028);
   root.add(signGroup);
 
   const signCanvas = typeof document !== 'undefined' ? document.createElement('canvas') : null;
   let signTex = null;
   if (signCanvas) {
     signCanvas.width = 256;
-    signCanvas.height = 128;
+    signCanvas.height = 104;
     signTex = regT(new CanvasTexture(signCanvas));
     signTex.colorSpace = SRGBColorSpace;
   }
@@ -336,16 +336,19 @@ export function createSlingshotRig({ PW, PH, freeGroup }) {
   let rescuedShown = -1;
   let bestStreak = Number(getStore()?.getItem(BEST_STREAK_KEY) ?? 0) || 0;
   let signPop = 0;
-  let signBgImg = null;
-  if (typeof Image !== 'undefined') {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      if (rigDisposed) return;
-      signBgImg = img;
-      drawSign(Math.max(0, rescuedShown), bestStreak);
-    };
-    img.src = woodSignUrl;
+
+  function drawRoundedCapsule(g, x, y, w, h, r) {
+    g.beginPath();
+    g.moveTo(x + r, y);
+    g.lineTo(x + w - r, y);
+    g.quadraticCurveTo(x + w, y, x + w, y + r);
+    g.lineTo(x + w, y + h - r);
+    g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    g.lineTo(x + r, y + h);
+    g.quadraticCurveTo(x, y + h, x, y + h - r);
+    g.lineTo(x, y + r);
+    g.quadraticCurveTo(x, y, x + r, y);
+    g.closePath();
   }
 
   function drawSign(rescued, best) {
@@ -353,76 +356,100 @@ export function createSlingshotRig({ PW, PH, freeGroup }) {
     const g = signCanvas.getContext('2d');
     const W = signCanvas.width;
     const H = signCanvas.height;
-    if (signBgImg) {
-      g.drawImage(signBgImg, 0, 0, W, H);
-    } else {
-      const gr = g.createLinearGradient(0, 0, 0, H);
-      gr.addColorStop(0, '#c89b66');
-      gr.addColorStop(1, '#9c6f3e');
-      g.fillStyle = gr;
-      g.fillRect(0, 0, W, H);
-      g.strokeStyle = '#6b4220';
-      g.lineWidth = 8;
-      g.strokeRect(4, 4, W - 8, H - 8);
-    }
+    g.clearRect(0, 0, W, H);
 
-    // Left: Rescued count (big friendly number)
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.font = 'bold 18px system-ui, sans-serif';
-    g.fillStyle = '#fff5df';
-    g.fillText('RESCUED', W * 0.30, H * 0.22);
-
-    const numSize = rescued >= 100 ? 54 : 66;
-    g.font = `bold ${numSize}px system-ui, sans-serif`;
-    g.lineWidth = 8;
-    g.strokeStyle = '#ffffff';
-    g.strokeText(String(rescued), W * 0.30, H * 0.62);
-    g.fillStyle = '#0ea5e9';
-    g.fillText(String(rescued), W * 0.30, H * 0.62);
-
-    // Divider
-    g.strokeStyle = 'rgba(72,42,16,0.5)';
-    g.lineWidth = 3;
-    g.beginPath();
-    g.moveTo(W * 0.56, H * 0.16);
-    g.lineTo(W * 0.56, H * 0.84);
+    // Compact dark-slate capsule with thin brushed-brass hairline border (no bulky wooden board)
+    drawRoundedCapsule(g, 4, 4, W - 8, H - 8, (H - 8) * 0.48);
+    g.fillStyle = 'rgba(18, 24, 40, 0.78)';
+    g.fill();
+    g.strokeStyle = 'rgba(217, 170, 76, 0.90)';
+    g.lineWidth = 4;
     g.stroke();
 
-    // Right: Gold Star Best Streak
-    const sx = W * 0.78;
-    const sy = H * 0.53;
-    const sr = 44;
+    // Left: Tiny StarSoot Flumpkin silhouette icon + clean rescued count (zero text)
+    const fx = 42;
+    const fy = H * 0.51;
+    const fr = 21;
+    // Fuzzy silhouette spikes
+    g.fillStyle = '#0e1118';
+    g.beginPath();
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * Math.PI * 2;
+      const rr = i % 2 === 0 ? fr + 4.5 : fr - 1.5;
+      const px = fx + Math.cos(a) * rr;
+      const py = fy + Math.sin(a) * rr;
+      if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+    }
+    g.closePath();
+    g.fill();
+    g.strokeStyle = 'rgba(186, 224, 255, 0.55)';
+    g.lineWidth = 2;
+    g.stroke();
+    // Expressive bright white oval eyes + crisp dark pupils
+    for (const side of [-1, 1]) {
+      g.fillStyle = '#ffffff';
+      g.beginPath();
+      g.ellipse(fx + side * 6.5, fy - 1.5, 4.4, 6.2, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#0f172a';
+      g.beginPath();
+      g.arc(fx + side * 6.5, fy - 1.2, 2.3, 0, Math.PI * 2);
+      g.fill();
+    }
+
+    g.textAlign = 'left';
+    g.textBaseline = 'middle';
+    g.font = `700 ${rescued >= 100 ? 34 : 42}px system-ui, -apple-system, sans-serif`;
+    g.fillStyle = '#f8fafc';
+    g.fillText(String(rescued), 72, H * 0.53);
+
+    // Subtle hairline divider
+    g.strokeStyle = 'rgba(217, 170, 76, 0.42)';
+    g.lineWidth = 2.5;
+    g.beginPath();
+    g.moveTo(W * 0.55, 22);
+    g.lineTo(W * 0.55, H - 22);
+    g.stroke();
+
+    // Right: Crisp gold 5-point star icon + clean streak/best number
+    const sx = W * 0.665;
+    const sy = H * 0.51;
+    const sr = 20;
     g.beginPath();
     for (let i = 0; i < 10; i++) {
       const a = -Math.PI / 2 + i * Math.PI / 5;
-      const rr = i % 2 ? sr * 0.48 : sr;
-      g.lineTo(sx + Math.cos(a) * rr, sy + Math.sin(a) * rr);
+      const rr = i % 2 ? sr * 0.46 : sr;
+      const px = sx + Math.cos(a) * rr;
+      const py = sy + Math.sin(a) * rr;
+      if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
     }
     g.closePath();
     g.fillStyle = '#ffd43b';
     g.fill();
-    g.strokeStyle = '#b8860b';
-    g.lineWidth = 4;
+    g.strokeStyle = '#d98a18';
+    g.lineWidth = 2.5;
     g.stroke();
 
-    g.font = `bold ${best >= 100 ? 26 : 34}px system-ui, sans-serif`;
-    g.lineWidth = 5;
-    g.strokeStyle = '#fff8dc';
-    g.strokeText(String(best), sx, sy + 3);
-    g.fillStyle = '#6b3d10';
-    g.fillText(String(best), sx, sy + 3);
+    g.textAlign = 'left';
+    g.font = `700 ${best >= 100 ? 32 : 38}px system-ui, -apple-system, sans-serif`;
+    g.fillStyle = '#ffe58f';
+    g.fillText(String(best), W * 0.765, H * 0.53);
 
     if (signTex) signTex.needsUpdate = true;
   }
 
-  const signBoard = new Mesh(regG(new BoxGeometry(signW, signH, 0.016)), walnutMat);
   const signFace = new Mesh(
-    regG(new PlaneGeometry(signW * 0.96, signH * 0.94)),
-    regM(new MeshBasicMaterial({ map: signTex, color: signTex ? 0xffffff : 0xc89b66, toneMapped: false })),
+    regG(new PlaneGeometry(signW, signH)),
+    regM(new MeshBasicMaterial({
+      map: signTex,
+      color: 0xffffff,
+      transparent: true,
+      depthWrite: false,
+      toneMapped: false,
+    })),
   );
-  signFace.position.z = 0.009;
-  signGroup.add(signBoard, signFace);
+  signFace.renderOrder = 16;
+  signGroup.add(signFace);
   drawSign(0, bestStreak);
   rescuedShown = 0;
 
@@ -557,9 +584,9 @@ export function createSlingshotRig({ PW, PH, freeGroup }) {
       const count = sampleTrajectoryArc(pouchPos, launchInfo.velocity, {
         gravity: GRAVITY,
         steps: ARC_COUNT,
-        dt: 0.025,
+        dt: 0.028,
         floorY: meadowY,
-        maxDepthZ: -7.2,
+        maxDepthZ: -9.8,
       }, arcPts);
 
       const hit = findArcTarget(arcPts, count, activeTargets, arcHitScratch);

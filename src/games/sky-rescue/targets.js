@@ -1,7 +1,8 @@
 // Aerial & Meadow Targets in the Narrow Theatre Firing Lane (z = -5.6m to -6.8m):
-// 1. Pixar-Style Balloon Bouquets: custom teardrop LatheGeometry with tied neck knot,
-//    fake SSS backlit glow, carnival stripes & gold foil, 45ms swell-before-pop flash,
-//    and 3-segment breeze-curved strings (2 draw calls total).
+// 1. Pixar "Up" Balloon Clusters: smooth plump egg/oval LatheGeometry (20x12, knot at y=0),
+//    hollow-shell ODE packing (Small 1-hit, Medium 2-hit, Large 3-hit), opaque IBL satin-latex
+//    PBR + backlit SSS + frosted sky rim + crevice AO + GPU sway, and luminous white 3D prism
+//    string cones (2 draw calls total for up to 180 balloons across 6-7 active clusters).
 // 2. Sculpted Ghibli Jelly Zeppelins + Multi-Part Boss Blimp (Act 4):
 //    LatheGeometry dirigible hull mapped with hand-painted airship_canvas.webp, brass nose cap,
 //    walnut gondola with glowing portholes, critical amber jelly tank weak spot, and (on Boss)
@@ -14,32 +15,30 @@
 //    shooting it showers confetti, launches living-room fireworks, and lobs Special Ammo!
 // 6. Batched InstancedMesh Jelly Cubes & Hand-Painted Firework Crates (2 draw calls total!).
 import {
-  Group, Mesh, InstancedMesh, InstancedBufferAttribute, LineSegments,
+  Group, Mesh, InstancedMesh, InstancedBufferAttribute,
   SphereGeometry, BoxGeometry, CylinderGeometry, ConeGeometry, LatheGeometry,
   OctahedronGeometry, PlaneGeometry, TorusGeometry,
-  BufferGeometry, Float32BufferAttribute,
-  ShaderMaterial, MeshStandardMaterial, LineBasicMaterial,
+  ShaderMaterial, MeshStandardMaterial,
   TextureLoader, SRGBColorSpace, RepeatWrapping, DataTexture, RGBAFormat,
   Vector2, Vector3, Quaternion, Euler, Matrix4, Color,
 } from '@iwsdk/core';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 // Mixed indexed/non-indexed parts can't merge; flatten all when any lacks an index.
 const mergeSafe = gs => mergeGeometries(gs.some(g => !g.index) ? gs.map(g => (g.index ? g.toNonIndexed() : g)) : gs);
-import { LANE_Z_MID, clamp } from './ballistics.js';
+import { LANE_Z_NEAR, LANE_Z_MID, LANE_Z_FAR, clamp } from './ballistics.js';
 import { FLUFF_COLOURS } from './flumpkins.js';
+import {
+  MAX_BALLOONS, MAX_BOUQUETS, CLUSTER_TIERS,
+  createUpBalloonGeometry, createStringConeGeometry,
+  createUpBalloonMaterial, createStringConeMaterial,
+  packUpClusterBalloons,
+} from './balloons.js';
 import airshipCanvasUrl from './assets/airship_canvas.webp?url';
 import fireworkCrateUrl from './assets/firework_crate.webp?url';
 
-const MAX_BALLOONS = 80;
-const STRING_SEGS = 3;
-const MAX_BOUQUETS = 4;
 const MAX_AIRSHIPS = 2;
 const MAX_JELLIES = 5;
 const MAX_CRATES = 2;
-
-const BALLOON_PALETTE = [
-  0xff4d6d, 0xff922b, 0xffd43b, 0x51cf66, 0x339af0, 0xb197fc, 0xf783ac, 0x22d3ee,
-];
 
 const _pos = new Vector3();
 const _quat = new Quaternion();
@@ -48,22 +47,14 @@ const _scale = new Vector3();
 const _mat4 = new Matrix4();
 const _col = new Color();
 const _zero = new Vector3(0, 0, 0);
-
-function createTeardropBalloonGeometry() {
-  const pts = [
-    new Vector2(0.000, -0.31),
-    new Vector2(0.036, -0.30),
-    new Vector2(0.016, -0.26),
-    new Vector2(0.055, -0.22),
-    new Vector2(0.145, -0.14),
-    new Vector2(0.225, -0.02),
-    new Vector2(0.252,  0.10),
-    new Vector2(0.225,  0.22),
-    new Vector2(0.140,  0.30),
-    new Vector2(0.000,  0.33),
-  ];
-  return new LatheGeometry(pts, 14);
-}
+const _upY = new Vector3(0, 1, 0);
+const _axisZ = new Vector3(0, 0, 1);
+const _tiePos = new Vector3();
+const _knotPos = new Vector3();
+const _delta = new Vector3();
+const _dir = new Vector3();
+const _clusterQ = new Quaternion();
+const _instQ = new Quaternion();
 
 /** Sculpted classic Ghibli dirigible hull oriented along +X (nose at +1.05, tail at -1.05). */
 function createSculptedDirigibleGeometry() {
@@ -83,71 +74,7 @@ function createSculptedDirigibleGeometry() {
   return lathe;
 }
 
-const BALLOON_VERT = /* glsl */`
-  attribute vec2 aBalloon;
-  varying vec3 vN;
-  varying vec3 vV;
-  varying vec3 vL;
-  varying vec3 vCol;
-  varying vec2 vMeta;
-  void main() {
-    #ifdef USE_INSTANCING_COLOR
-      vCol = instanceColor;
-    #else
-      vCol = vec3(1.0, 0.4, 0.5);
-    #endif
-    vL = position;
-    vMeta = aBalloon;
-    vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
-    vN = normalize(normalMatrix * mat3(instanceMatrix) * normal);
-    vV = normalize(-mv.xyz);
-    gl_Position = projectionMatrix * mv;
-  }
-`;
-
-const BALLOON_FRAG = /* glsl */`
-  uniform float uNight;
-  varying vec3 vN;
-  varying vec3 vV;
-  varying vec3 vL;
-  varying vec3 vCol;
-  varying vec2 vMeta;
-
-  void main() {
-    vec3 N = normalize(vN);
-    vec3 V = normalize(vV);
-    vec3 L = normalize(vec3(0.32, 0.86, 0.48));
-    vec3 H = normalize(L + V);
-
-    vec3 baseCol = vCol;
-    if (vMeta.x > 0.5 && vMeta.x < 1.5) {
-      float ang = atan(vL.z, vL.x);
-      float stripe = smoothstep(-0.08, 0.08, sin(ang * 4.0 + vL.y * 2.5));
-      baseCol = mix(vCol, vec3(1.0, 0.98, 0.92), stripe * 0.62);
-    } else if (vMeta.x >= 1.5) {
-      baseCol = vec3(1.0, 0.84, 0.32);
-    }
-
-    float ndl = dot(N, L);
-    float wrapDiff = clamp(ndl * 0.55 + 0.52, 0.0, 1.0);
-    float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.1);
-    float sss = pow(clamp(dot(-V, L) * 0.5 + 0.5, 0.0, 1.0), 2.0) * (0.35 + 0.65 * fresnel);
-    vec3 warmScatter = mix(baseCol, vec3(1.0, 0.92, 0.72), 0.32);
-
-    float specMain = pow(max(dot(N, H), 0.0), 54.0);
-    vec3 H2 = normalize(normalize(vec3(-0.55, -0.35, 0.75)) + V);
-    float specBounce = pow(max(dot(N, H2), 0.0), 14.0) * 0.24;
-
-    vec3 col = baseCol * wrapDiff
-      + warmScatter * sss * 0.58
-      + vec3(1.0) * (specMain * 0.92 + specBounce)
-      + baseCol * fresnel * 0.28;
-
-    col += warmScatter * uNight * (0.62 + 0.35 * (1.0 - fresnel));
-    col = mix(col, vec3(1.0, 0.99, 0.92) * 1.25, vMeta.y);
-    gl_FragColor = vec4(col, 1.0);
-  }
-`;
+// (Pixar "Up" balloon geometry, packing & PBR satin-latex shader live in ./balloons.js)
 
 // Batched Instanced Jelly Shader (STRICTLY transmission: 0!)
 const JELLY_INST_VERT = /* glsl */`
@@ -387,30 +314,33 @@ export function createTargetSystem({
   fallbackCanvas.colorSpace = SRGBColorSpace;
   fallbackCanvas.needsUpdate = true;
 
-  // ---- 1. Instanced Pixar Teardrop Balloons (1 draw call) + Curved Strings (1 draw call) ----
-  const balloonGeo = regG(createTeardropBalloonGeometry());
-  const balloonMetaData = new Float32Array(MAX_BALLOONS * 2);
-  const balloonMetaAttr = new InstancedBufferAttribute(balloonMetaData, 2);
-  balloonGeo.setAttribute('aBalloon', balloonMetaAttr);
+  // ---- 1. Instanced Pixar "Up" Balloons (1 draw call) + Luminous 3D Prism String Cones (1 draw call) ----
+  const balloonGeo = regG(createUpBalloonGeometry());
+  const clusterAOData = new Float32Array(MAX_BALLOONS);
+  const clusterAOAttr = new InstancedBufferAttribute(clusterAOData, 1);
+  balloonGeo.setAttribute('aClusterAO', clusterAOAttr);
 
-  const balloonMat = stencilIn(regM(new ShaderMaterial({
-    uniforms: { uNight: { value: 0 } },
-    vertexShader: BALLOON_VERT,
-    fragmentShader: BALLOON_FRAG,
-  })));
+  const balloonSwayData = new Float32Array(MAX_BALLOONS * 4);
+  const balloonSwayAttr = new InstancedBufferAttribute(balloonSwayData, 4);
+  balloonGeo.setAttribute('aSway', balloonSwayAttr);
+
+  const balloonMat = regM(createUpBalloonMaterial(stencilIn));
   const balloonInst = new InstancedMesh(balloonGeo, balloonMat, MAX_BALLOONS);
   balloonInst.frustumCulled = false;
+  // Seed instanceColor buffer once so Three.js compiles USE_INSTANCING_COLOR on first frame
+  _col.setHex(0xffffff);
+  for (let i = 0; i < MAX_BALLOONS; i++) {
+    balloonInst.setColorAt(i, _col);
+    clusterAOData[i] = 0.85;
+  }
+  if (balloonInst.instanceColor) balloonInst.instanceColor.needsUpdate = true;
   root.add(balloonInst);
 
-  const stringPositions = new Float32Array(MAX_BALLOONS * STRING_SEGS * 2 * 3);
-  const stringGeo = regG(new BufferGeometry());
-  stringGeo.setAttribute('position', new Float32BufferAttribute(stringPositions, 3));
-  const stringMat = stencilIn(regM(new LineBasicMaterial({
-    color: 0xf8f4e8, transparent: true, opacity: 0.65,
-  })));
-  const stringLines = new LineSegments(stringGeo, stringMat);
-  stringLines.frustumCulled = false;
-  root.add(stringLines);
+  const stringGeo = regG(createStringConeGeometry());
+  const stringMat = regM(createStringConeMaterial(stencilIn));
+  const stringInst = new InstancedMesh(stringGeo, stringMat, MAX_BALLOONS);
+  stringInst.frustumCulled = false;
+  root.add(stringInst);
 
   // ---- 2. Airship Pool (2 standard Zeppelins + 1 Multi-Part Boss Blimp) ----
   const airshipPool = [];
@@ -629,10 +559,19 @@ export function createTargetSystem({
     phase: 0,
   };
 
-  // ---- 8. Balloon Bouquet State ----
+  // ---- 8. Balloon Bouquet State (up to 7 simultaneous clusters, 180 pooled balloons) ----
   const bouquets = Array.from({ length: MAX_BOUQUETS }, () => ({
     active: false,
     state: 'rising',
+    tier: 'medium',
+    hitsRequired: 2,
+    hitsTaken: 0,
+    clearing: false,
+    recoil: 0,
+    sagOffset: 0,
+    tieOffsetY: 0.68,
+    canopyCenterY: 1.55,
+    hitRadius: 0.90,
     x: 0, y: 0, z: LANE_Z_MID,
     vx: 0, vy: 0,
     tilt: 0, tiltV: 0,
@@ -645,82 +584,124 @@ export function createTargetSystem({
     phase: Math.random() * Math.PI * 2,
   }));
 
+  function countActiveBalloons() {
+    let used = 0;
+    for (let i = 0; i < bouquets.length; i++) {
+      const b = bouquets[i];
+      if (!b.active || b.state !== 'rising') continue;
+      used += (b.totalBalloons - b.poppedCount);
+    }
+    return used;
+  }
+
+  function pickClusterTier(preferredTier = null) {
+    const remaining = MAX_BALLOONS - countActiveBalloons();
+    if (remaining < CLUSTER_TIERS.small.minCount) return null;
+    if (preferredTier && CLUSTER_TIERS[preferredTier]) {
+      const spec = CLUSTER_TIERS[preferredTier];
+      if (remaining >= spec.maxCount) return preferredTier;
+    }
+    const roll = Math.random();
+    let tier = roll < 0.30 ? 'small' : (roll < 0.68 ? 'medium' : 'large');
+    if (tier === 'large' && remaining < CLUSTER_TIERS.large.maxCount) tier = 'medium';
+    if (tier === 'medium' && remaining < CLUSTER_TIERS.medium.maxCount) tier = 'small';
+    return tier;
+  }
+
   // ---- Spawners ----
+  function pickSpacedClusterX(maxX, preferredX = null) {
+    if (preferredX != null) return clamp(preferredX, -maxX, maxX);
+    // Evaluate staggered slots across [-maxX, +maxX] and pick the roomiest open sky lane
+    // so 6-7 simultaneous clusters sit comfortably inside the window without crowding or edge clipping.
+    const SLOTS = 7;
+    let bestX = 0;
+    let bestScore = -Infinity;
+    for (let s = 0; s < SLOTS; s++) {
+      const frac = SLOTS > 1 ? (s / (SLOTS - 1)) * 2 - 1 : 0;
+      const candX = clamp(frac * maxX + (Math.random() - 0.5) * 0.26, -maxX, maxX);
+      let minDist = Infinity;
+      for (let i = 0; i < bouquets.length; i++) {
+        const b = bouquets[i];
+        if (!b.active || b.state !== 'rising') continue;
+        const d = Math.abs(b.x - candX);
+        if (d < minDist) minDist = d;
+      }
+      const score = (minDist === Infinity ? 10 : minDist) + Math.random() * 0.22;
+      if (score > bestScore) {
+        bestScore = score;
+        bestX = candX;
+      }
+    }
+    return bestX;
+  }
+
   function spawnBalloonBouquet(framing, opts = {}) {
     const slot = bouquets.find(b => !b.active);
     if (!slot) return null;
 
-    const freePods = worldSys.pods.filter(p => !p.lifted && !p.trapped);
-    let chosenPod = null;
-    if (opts.preferredX != null && freePods.length > 0) {
-      let bestD = Infinity;
-      for (const p of freePods) {
-        const d = Math.abs(p.x - opts.preferredX);
-        if (d < bestD) { bestD = d; chosenPod = p; }
-      }
-    } else if (freePods.length > 0 && Math.random() < 0.74) {
-      chosenPod = freePods[Math.floor(Math.random() * freePods.length)];
-    }
+    const tier = pickClusterTier(opts.tier ?? null);
+    if (!tier) return null;
 
-    const z = chosenPod ? clamp(chosenPod.z, -6.7, -5.75) : (LANE_Z_MID + (Math.random() - 0.5) * 0.65);
-    const x = chosenPod ? chosenPod.x : (opts.preferredX ?? ((Math.random() - 0.5) * 4.6));
-    const y = chosenPod ? chosenPod.y : framing.meadowY;
+    const maxX = framing.maxClusterX ?? 2.35;
+    const x = pickSpacedClusterX(maxX, opts.preferredX ?? null);
+    // Deeper aerial firing lane (z = -7.6 m to -9.1 m) so clusters frame cleanly with breathing room
+    const z = opts.z != null
+      ? clamp(opts.z, LANE_Z_FAR, LANE_Z_NEAR)
+      : (LANE_Z_FAR + Math.random() * (LANE_Z_NEAR - LANE_Z_FAR));
+    const y = opts.y ?? (framing.bandMinY + Math.random() * 0.34);
+
+    // Village domes stay strictly grounded on the meadow — choose a nearby pod only for color & parachute landing
+    let homePod = null;
+    if (worldSys.pods.length > 0) {
+      let bestD = Infinity;
+      for (let i = 0; i < worldSys.pods.length; i++) {
+        const p = worldSys.pods[i];
+        const d = Math.abs(p.x - x);
+        if (d < bestD) { bestD = d; homePod = p; }
+      }
+    }
 
     const flumpkin = flumpkinSys.allocate({
       x,
-      y: y + (chosenPod ? chosenPod.radius * 0.82 : 0.0),
+      y,
       z: z + 0.08,
-      radius: 0.25,
-      colorHex: chosenPod ? chosenPod.colorHex : FLUFF_COLOURS[Math.floor(Math.random() * FLUFF_COLOURS.length)],
+      radius: 0.185, // ~0.37 m real StarSoot diameter (readable at z = -8.3 m)
+      colorHex: homePod ? homePod.colorHex : FLUFF_COLOURS[Math.floor(Math.random() * FLUFF_COLOURS.length)],
       mood: 'panic',
       action: 'flail',
-      homePodIdx: chosenPod ? chosenPod.index : -1,
+      role: 'airborne',
+      homePodIdx: homePod ? homePod.index : -1,
     });
     if (!flumpkin) return null;
 
-    if (chosenPod) {
-      chosenPod.lifted = true;
-      chosenPod.liftX = x;
-      chosenPod.liftY = y;
-      chosenPod.liftTilt = 0;
-    }
-
-    const count = 12 + Math.floor(Math.random() * 5);
-    slot.balloons.length = 0;
-    for (let i = 0; i < count; i++) {
-      const ring = i < 5 ? 0 : (i < 11 ? 1 : 2);
-      const ang = (i * 2.39996) + Math.random() * 0.35;
-      const rad = ring === 0 ? 0.24 : (ring === 1 ? 0.52 : 0.70);
-      const oy = 1.05 + ring * 0.26 + Math.random() * 0.22;
-      const style = i % 9 === 0 ? 2 : (i % 4 === 0 ? 1 : 0);
-      slot.balloons.push({
-        ox: Math.cos(ang) * rad,
-        oy,
-        oz: Math.sin(ang) * rad * 0.55,
-        colorHex: BALLOON_PALETTE[(i + Math.floor(Math.random() * 4)) % BALLOON_PALETTE.length],
-        style,
-        popped: false,
-        popDelay: -1,
-        scale: 0.90 + Math.random() * 0.24,
-      });
-    }
+    const tieOffsetY = 0.34;
+    const packed = packUpClusterBalloons(tier, slot.balloons);
 
     slot.active = true;
     slot.state = 'rising';
+    slot.tier = tier;
+    slot.hitsRequired = packed.hitsRequired;
+    slot.hitsTaken = 0;
+    slot.clearing = false;
+    slot.recoil = 0;
+    slot.sagOffset = 0;
+    slot.tieOffsetY = tieOffsetY;
+    slot.canopyCenterY = tieOffsetY + packed.canopyCenterY;
+    slot.hitRadius = packed.hitRadius;
     slot.x = x;
     slot.y = y;
     slot.z = z;
-    slot.vx = opts.vx ?? ((Math.random() - 0.5) * 0.24);
-    slot.vy = opts.vy ?? (0.48 + Math.random() * 0.14);
+    slot.vx = opts.vx ?? ((Math.random() - 0.5) * 0.18);
+    slot.vy = opts.vy ?? (tier === 'large' ? 0.30 : (tier === 'medium' ? 0.27 : 0.24)) + Math.random() * 0.06;
     slot.tilt = 0;
     slot.tiltV = 0;
-    slot.podIdx = chosenPod ? chosenPod.index : -1;
+    slot.podIdx = homePod ? homePod.index : -1;
     slot.flumpkin = flumpkin;
-    slot.totalBalloons = count;
+    slot.totalBalloons = packed.count;
     slot.poppedCount = 0;
     slot.chainCounter = 0;
 
-    audio.playFlumpkinChirp('panic', { x, y: y + 0.5, z });
+    audio.playFlumpkinChirp('panic', { x, y: y + 0.4, z });
     return slot;
   }
 
@@ -734,12 +715,12 @@ export function createTargetSystem({
     slot.active = true;
     slot.state = 'cruising';
     slot.dir = d;
-    slot.x = -d * 6.8;
+    slot.x = -d * 8.0;
     slot.y = isBoss
-      ? (framing.airshipMinY + framing.airshipMaxY) * 0.5 + 0.15
+      ? (framing.airshipMinY + framing.airshipMaxY) * 0.5 + 0.10
       : framing.airshipMinY + Math.random() * (framing.airshipMaxY - framing.airshipMinY);
-    slot.z = LANE_Z_MID + (Math.random() - 0.5) * 0.40;
-    slot.vx = d * (isBoss ? 0.72 : (1.02 + Math.random() * 0.30));
+    slot.z = LANE_Z_MID + (Math.random() - 0.5) * 0.45;
+    slot.vx = d * (isBoss ? 0.78 : (1.12 + Math.random() * 0.32));
     slot.vy = 0;
     slot.vz = 0;
     slot.hp = slot.maxHp;
@@ -776,10 +757,10 @@ export function createTargetSystem({
     copter.active = true;
     copter.state = 'scouting';
     copter.dir = d;
-    copter.x = -d * 6.2;
+    copter.x = -d * 7.4;
     copter.y = framing.centerY - 0.15;
-    copter.z = LANE_Z_MID + 0.25;
-    copter.vx = d * 1.75;
+    copter.z = LANE_Z_MID + 0.30;
+    copter.vx = d * 1.95;
     copter.vy = 0;
     copter.spinT = 0;
     copter.phase = Math.random() * Math.PI * 2;
@@ -792,10 +773,10 @@ export function createTargetSystem({
     if (stormPuff.active) return false;
     const d = Math.random() < 0.5 ? 1 : -1;
     stormPuff.active = true;
-    stormPuff.x = -d * 6.2;
+    stormPuff.x = -d * 7.4;
     stormPuff.y = framing.centerY + 0.25;
     stormPuff.z = LANE_Z_MID - 0.1;
-    stormPuff.vx = d * 0.85;
+    stormPuff.vx = d * 0.95;
     stormPuff.phase = Math.random() * Math.PI * 2;
     stormGroup.visible = true;
     return true;
@@ -805,10 +786,10 @@ export function createTargetSystem({
     if (pinata.active) return false;
     const d = Math.random() < 0.5 ? 1 : -1;
     pinata.active = true;
-    pinata.x = -d * 6.2;
-    pinata.y = framing.airshipMaxY + 0.18;
+    pinata.x = -d * 7.4;
+    pinata.y = framing.airshipMaxY + 0.12;
     pinata.z = LANE_Z_MID - 0.2;
-    pinata.vx = d * 1.35;
+    pinata.vx = d * 1.48;
     pinata.phase = Math.random() * Math.PI * 2;
     pinataMesh.visible = true;
     return true;
@@ -836,17 +817,22 @@ export function createTargetSystem({
     b.popped = true;
     b.popDelay = -1;
     bouquet.poppedCount++;
-    const bx = bouquet.x + b.ox;
-    const by = bouquet.y + b.oy;
-    const bz = bouquet.z + b.oz;
-    vfx.burstConfetti(bx, by, bz, b.style === 2 ? 14 : 8, b.style === 2 ? 0xffd43b : b.colorHex);
+    const tieY = bouquet.y + bouquet.tieOffsetY - bouquet.sagOffset;
+    const bx = bouquet.x + b.cx;
+    const by = tieY + b.cy;
+    const bz = bouquet.z + b.cz;
+    vfx.burstConfetti(bx, by, bz, 7, b.colorHex);
     audio.playBalloonPop(bouquet.chainCounter++, { x: bx, y: by, z: bz });
 
-    if (bouquet.state === 'rising' && bouquet.poppedCount >= Math.ceil(bouquet.totalBalloons * 0.7)) {
+    const allDone = bouquet.poppedCount >= bouquet.totalBalloons;
+    const clearThreshold = bouquet.clearing && bouquet.poppedCount >= Math.ceil(bouquet.totalBalloons * 0.78);
+    if (bouquet.state === 'rising' && (allDone || clearThreshold)) {
       for (const rem of bouquet.balloons) {
         if (!rem.popped) {
           rem.popped = true;
-          vfx.burstConfetti(bouquet.x + rem.ox, bouquet.y + rem.oy, bouquet.z + rem.oz, 5, rem.colorHex);
+          rem.popDelay = -1;
+          bouquet.poppedCount++;
+          vfx.burstConfetti(bouquet.x + rem.cx, tieY + rem.cy, bouquet.z + rem.cz, 5, rem.colorHex);
         }
       }
       bouquet.state = 'parachute';
@@ -862,25 +848,45 @@ export function createTargetSystem({
 
   function hitBouquet(bouquet, hitX, hitY, hitZ, popBudget = 5) {
     if (!bouquet.active || bouquet.state !== 'rising') return false;
+    const tieY = bouquet.y + bouquet.tieOffsetY - bouquet.sagOffset;
     const candidates = [];
     for (let i = 0; i < bouquet.balloons.length; i++) {
       const b = bouquet.balloons[i];
       if (b.popped || b.popDelay >= 0) continue;
-      const dx = (bouquet.x + b.ox) - hitX;
-      const dy = (bouquet.y + b.oy) - hitY;
-      const dz = (bouquet.z + b.oz) - hitZ;
+      const dx = (bouquet.x + b.cx) - hitX;
+      const dy = (tieY + b.cy) - hitY;
+      const dz = (bouquet.z + b.cz) - hitZ;
       candidates.push({ b, d2: dx * dx + dy * dy + dz * dz });
     }
     if (candidates.length === 0) return false;
     candidates.sort((a, b) => a.d2 - b.d2);
 
-    const n = Math.min(popBudget, candidates.length);
-    for (let i = 0; i < n; i++) {
-      candidates[i].b.popDelay = 0.03 + i * 0.045;
+    // Strict 1 / 2 / 3-hit cap per cluster tier (Overcharged = 2 hits, Star-Bomb/Crate = 3 hits)
+    const hitPower = popBudget >= 14 ? 3 : (popBudget >= 8 ? 2 : 1);
+    bouquet.hitsTaken += hitPower;
+    const isFinalHit = bouquet.hitsTaken >= bouquet.hitsRequired;
+
+    let shearCount;
+    if (isFinalHit) {
+      bouquet.clearing = true;
+      shearCount = candidates.length;
+    } else {
+      const hitsLeftAfter = bouquet.hitsRequired - bouquet.hitsTaken;
+      // Medium Hit 1 shears ~half; Large Hit 1 shears ~1/3, Hit 2 shears ~half of remaining
+      const frac = hitsLeftAfter === 1 ? 0.52 : 0.36;
+      shearCount = Math.max(3, Math.min(candidates.length - 3, Math.ceil(candidates.length * frac)));
     }
 
-    bouquet.tiltV += (hitX >= bouquet.x ? -1 : 1) * 3.8;
-    bouquet.vy = Math.max(-0.5, bouquet.vy - 0.55);
+    const stepDelay = isFinalHit ? Math.min(0.014, 0.16 / Math.max(1, shearCount)) : 0.020;
+    for (let i = 0; i < shearCount; i++) {
+      candidates[i].b.popDelay = 0.018 + i * stepDelay;
+    }
+
+    // Dramatic tilt, sag, and GPU hit-recoil shudder impulse on impact
+    bouquet.recoil = 1.0;
+    bouquet.sagOffset = Math.min(0.26, bouquet.sagOffset + (isFinalHit ? 0.14 : 0.11));
+    bouquet.tiltV += (hitX >= bouquet.x ? -1 : 1) * (isFinalHit ? 4.8 : 4.2);
+    bouquet.vy = Math.max(-0.55, bouquet.vy - 0.58);
     if (bouquet.flumpkin) {
       bouquet.flumpkin.mood = 'panic';
       bouquet.flumpkin.action = 'flail';
@@ -1082,7 +1088,13 @@ export function createTargetSystem({
     aimTargets.length = 0;
     for (const b of bouquets) {
       if (b.active && b.state === 'rising') {
-        aimTargets.push({ x: b.x, y: b.y + 1.25, z: b.z, radius: 0.78, kind: 'balloon' });
+        aimTargets.push({
+          x: b.x,
+          y: b.y + b.canopyCenterY - b.sagOffset,
+          z: b.z,
+          radius: b.hitRadius,
+          kind: 'balloon',
+        });
       }
     }
     for (const s of airshipPool) {
@@ -1114,13 +1126,15 @@ export function createTargetSystem({
 
   // ---- Per-Frame Update ----
   function update(dt, time, framing, nightFactor, callbacks = {}) {
-    balloonMat.uniforms.uNight.value = nightFactor;
+    const upU = balloonMat.userData.upUniforms;
+    upU.uTime.value = time;
+    upU.uNight.value = nightFactor;
+    if (worldSys?.sunDir) upU.uSunDir.value.copy(worldSys.sunDir);
     jellyMat.uniforms.uTime.value = time;
     jellyMat.uniforms.uNight.value = nightFactor;
     stormFaceMat.uniforms.uTime.value = time;
 
     let bInstIdx = 0;
-    let sVertIdx = 0;
 
     // 1. Update Balloon Bouquets (Storm-Puff gusts slightly speed up rising balloons!)
     const gustBoost = stormPuff.active ? 1.22 : 1.0;
@@ -1134,38 +1148,41 @@ export function createTargetSystem({
         }
       }
 
-      b.tiltV += (-b.tilt * 28 - b.tiltV * 4.5) * dt;
+      b.tiltV += (-b.tilt * 26 - b.tiltV * 4.4) * dt;
       b.tilt += b.tiltV * dt;
+      if (b.recoil > 0) b.recoil = Math.max(0, b.recoil - dt * 2.8);
+      if (b.sagOffset > 0.001) b.sagOffset *= Math.exp(-dt * 2.2);
 
       if (b.state === 'rising') {
-        const liftRatio = Math.max(0.15, 1 - (b.poppedCount / Math.max(1, b.totalBalloons)));
-        const targetVy = 0.44 * liftRatio * gustBoost;
+        const maxX = framing.maxClusterX ?? 2.35;
+        const liftRatio = Math.max(0.18, 1 - (b.poppedCount / Math.max(1, b.totalBalloons)));
+        const targetVy = 0.28 * liftRatio * gustBoost;
         b.vy += (targetVy - b.vy) * Math.min(1, dt * 3.2);
-        b.x += (b.vx + Math.sin(time * 1.4 + b.phase) * 0.16) * dt;
-        b.x = clamp(b.x, -3.5, 3.5);
+        b.x += (b.vx + Math.sin(time * 1.4 + b.phase) * 0.12) * dt;
+        b.x = clamp(b.x, -maxX, maxX);
         b.y += b.vy * dt;
 
         if (b.y > framing.escapeY) {
           audio.playDriftAway({ x: b.x, y: b.y, z: b.z });
-          if (b.podIdx >= 0 && worldSys.pods[b.podIdx]) worldSys.pods[b.podIdx].lifted = false;
           if (b.flumpkin) { flumpkinSys.release(b.flumpkin); b.flumpkin = null; }
           b.active = false;
           if (callbacks.onDriftEscape) callbacks.onDriftEscape();
           continue;
         }
       } else {
-        const targetX = b.podIdx >= 0 ? worldSys.pods[b.podIdx].x : b.x;
-        const targetY = b.podIdx >= 0 ? worldSys.pods[b.podIdx].y : framing.meadowY;
-        b.x += (targetX - b.x) * Math.min(1, dt * 2.2) + Math.sin(time * 3.0 + b.phase) * 0.25 * dt;
+        const homePod = b.podIdx >= 0 ? worldSys.pods[b.podIdx] : null;
+        const targetX = homePod ? homePod.x : b.x;
+        const targetY = homePod ? homePod.y : framing.meadowY;
+        const targetZ = homePod ? (homePod.z + homePod.radius + 0.22) : b.z;
+        b.x += (targetX - b.x) * Math.min(1, dt * 2.2) + Math.sin(time * 3.0 + b.phase) * 0.22 * dt;
+        b.z += (targetZ - b.z) * Math.min(1, dt * 1.8);
         b.y += b.vy * dt;
         if (b.flumpkin) b.flumpkin.chuteScale = Math.min(1, b.flumpkin.chuteScale + dt * 4.5);
 
         if (b.y <= targetY) {
           b.y = targetY;
-          if (b.podIdx >= 0 && worldSys.pods[b.podIdx]) {
-            const pod = worldSys.pods[b.podIdx];
-            pod.lifted = false;
-            pod.bounceV += 5.5;
+          if (homePod) {
+            homePod.bounceV += 5.5;
             worldSys.lightUpPod(b.podIdx);
           }
           if (b.flumpkin) {
@@ -1182,59 +1199,59 @@ export function createTargetSystem({
         }
       }
 
-      if (b.podIdx >= 0 && worldSys.pods[b.podIdx]) {
-        const pod = worldSys.pods[b.podIdx];
-        pod.liftX = b.x;
-        pod.liftY = b.y;
-        pod.liftTilt = b.tilt;
-      }
       if (b.flumpkin) {
-        const podOff = b.podIdx >= 0 ? worldSys.pods[b.podIdx].radius * 0.78 : 0.0;
         b.flumpkin.x = b.x;
-        b.flumpkin.y = b.y + podOff;
-        b.flumpkin.z = b.z + 0.14;
+        b.flumpkin.y = b.y;
+        b.flumpkin.z = b.z + 0.10;
         b.flumpkin.tilt = b.tilt;
       }
 
-      const anchorY = b.y + (b.podIdx >= 0 ? 0.55 : 0.35);
-      for (const bl of b.balloons) {
+      // Single shared cluster tie-point right above the hanging Flumpkin/pod
+      _tiePos.set(b.x, b.y + b.tieOffsetY - b.sagOffset, b.z);
+      _clusterQ.setFromAxisAngle(_axisZ, b.tilt * 0.65);
+
+      for (let bi = 0; bi < b.balloons.length; bi++) {
+        const bl = b.balloons[bi];
         if (bl.popped || bInstIdx >= MAX_BALLOONS) continue;
-        const bobX = Math.sin(time * 2.6 + b.phase + bl.ox * 4) * 0.045;
-        const bobY = Math.cos(time * 2.1 + b.phase + bl.oy * 3) * 0.032;
-        const bx = b.x + bl.ox + bobX;
-        const by = b.y + bl.oy + bobY;
-        const bz = b.z + bl.oz;
+
+        // Place balloon pivot (tie knot y = 0) in cluster-tilted world space
+        _knotPos.set(bl.kx, bl.ky, bl.kz).applyQuaternion(_clusterQ).add(_tiePos);
+        _knotPos.x += Math.sin(time * 2.2 + bl.phase) * 0.016;
+        _knotPos.y += Math.cos(time * 1.9 + bl.phase) * 0.012;
 
         const aboutToPop = bl.popDelay >= 0 && bl.popDelay < 0.055;
         const popFlash = aboutToPop ? (1 - bl.popDelay / 0.055) : 0;
-        const sc = bl.scale * (1 + popFlash * 0.36);
 
-        _pos.set(bx, by, bz);
-        _euler.set(0, 0, b.tilt * 0.5 + bobX * 1.4);
-        _quat.setFromEuler(_euler);
-        _scale.setScalar(sc);
-        _mat4.compose(_pos, _quat, _scale);
+        _instQ.copy(_clusterQ).multiply(bl.baseQ);
+        _scale.setScalar(bl.scale);
+        _mat4.compose(_knotPos, _instQ, _scale);
         balloonInst.setMatrixAt(bInstIdx, _mat4);
+
         _col.setHex(bl.colorHex);
         balloonInst.setColorAt(bInstIdx, _col);
-        balloonMetaData[bInstIdx * 2 + 0] = bl.style;
-        balloonMetaData[bInstIdx * 2 + 1] = popFlash;
-        bInstIdx++;
 
-        const knotY = by - 0.30 * sc;
-        const breeze = Math.sin(time * 2.4 + b.phase + bl.ox * 2.5) * 0.06;
-        for (let seg = 0; seg < STRING_SEGS; seg++) {
-          const t0 = seg / STRING_SEGS;
-          const t1 = (seg + 1) / STRING_SEGS;
-          const bow0 = Math.sin(t0 * Math.PI) * breeze;
-          const bow1 = Math.sin(t1 * Math.PI) * breeze;
-          stringPositions[sVertIdx++] = b.x + (bx - b.x) * t0 + bow0;
-          stringPositions[sVertIdx++] = anchorY + (knotY - anchorY) * t0;
-          stringPositions[sVertIdx++] = b.z + (bz - b.z) * t0;
-          stringPositions[sVertIdx++] = b.x + (bx - b.x) * t1 + bow1;
-          stringPositions[sVertIdx++] = anchorY + (knotY - anchorY) * t1;
-          stringPositions[sVertIdx++] = b.z + (bz - b.z) * t1;
+        clusterAOData[bInstIdx] = bl.clusterAO;
+        const swOff = bInstIdx * 4;
+        balloonSwayData[swOff + 0] = bl.phase;
+        balloonSwayData[swOff + 1] = b.recoil;
+        balloonSwayData[swOff + 2] = popFlash;
+        balloonSwayData[swOff + 3] = 0;
+
+        // Luminous 3D prism string from shared tie-point straight to this balloon's knot (y = 0)
+        _delta.subVectors(_knotPos, _tiePos);
+        const sLen = _delta.length();
+        if (sLen > 1e-4) {
+          _dir.copy(_delta).multiplyScalar(1 / sLen);
+          _instQ.setFromUnitVectors(_upY, _dir);
+          _scale.set(1, sLen, 1);
+          _mat4.compose(_tiePos, _instQ, _scale);
+          stringInst.setMatrixAt(bInstIdx, _mat4);
+        } else {
+          _mat4.compose(_pos.set(0, -60, 0), _quat.identity(), _zero);
+          stringInst.setMatrixAt(bInstIdx, _mat4);
         }
+
+        bInstIdx++;
       }
     }
 
@@ -1242,12 +1259,13 @@ export function createTargetSystem({
     for (let i = bInstIdx; i < MAX_BALLOONS; i++) {
       _mat4.compose(_pos.set(0, -60, 0), _quat, _zero);
       balloonInst.setMatrixAt(i, _mat4);
+      stringInst.setMatrixAt(i, _mat4);
     }
-    while (sVertIdx < stringPositions.length) stringPositions[sVertIdx++] = 0;
     balloonInst.instanceMatrix.needsUpdate = true;
     if (balloonInst.instanceColor) balloonInst.instanceColor.needsUpdate = true;
-    balloonMetaAttr.needsUpdate = true;
-    stringGeo.attributes.position.needsUpdate = true;
+    clusterAOAttr.needsUpdate = true;
+    balloonSwayAttr.needsUpdate = true;
+    stringInst.instanceMatrix.needsUpdate = true;
 
     // 2. Update Airships & Boss Blimp
     for (let sIdx = 0; sIdx < airshipPool.length; sIdx++) {
@@ -1292,9 +1310,9 @@ export function createTargetSystem({
         }
 
         if (s.isBoss) {
-          if (s.x > 3.6 && s.vx > 0) { s.vx = -Math.abs(s.vx); s.vis.group.rotation.y = Math.PI; }
-          else if (s.x < -3.6 && s.vx < 0) { s.vx = Math.abs(s.vx); s.vis.group.rotation.y = 0; }
-        } else if (Math.abs(s.x) > 7.6) {
+          if (s.x > 3.8 && s.vx > 0) { s.vx = -Math.abs(s.vx); s.vis.group.rotation.y = Math.PI; }
+          else if (s.x < -3.8 && s.vx < 0) { s.vx = Math.abs(s.vx); s.vis.group.rotation.y = 0; }
+        } else if (Math.abs(s.x) > 8.8) {
           s.active = false;
           s.vis.group.visible = false;
           if (s.crateIdx >= 0) {
@@ -1344,7 +1362,7 @@ export function createTargetSystem({
           copter.targetX = destX;
           copter.targetY = destY;
           copter.targetZ = 0.34;
-        } else if (Math.abs(copter.x) > 7.0) {
+        } else if (Math.abs(copter.x) > 8.2) {
           copter.active = false;
           copterGroup.visible = false;
         }
@@ -1353,8 +1371,8 @@ export function createTargetSystem({
         const k = Math.min(1, dt * 2.6);
         copter.x += (copter.targetX - copter.x) * k;
         copter.y += (copter.targetY - copter.y) * k;
-        copter.z += 5.2 * dt;
-        const tScale = clamp(0.32 + (-copter.z / 6.2) * 0.68, 0.32, 1.0);
+        copter.z += 5.8 * dt;
+        const tScale = clamp(0.32 + (-copter.z / 8.3) * 0.68, 0.32, 1.0);
         copterGroup.position.set(copter.x, copter.y, copter.z);
         copterGroup.scale.setScalar(tScale);
         copterGroup.rotation.y = Math.PI * 0.5;
@@ -1423,7 +1441,7 @@ export function createTargetSystem({
             copterGroup.visible = true;
             audio.playPortalPop({ x: copter.x, y: copter.y, z: 0.0 });
           }
-          const tScale = clamp(0.32 + (-copter.z / 6.2) * 0.72, 0.32, 1.05);
+          const tScale = clamp(0.32 + (-copter.z / 8.3) * 0.72, 0.32, 1.05);
           copterGroup.position.set(copter.x, copter.y, copter.z);
           copterGroup.scale.setScalar(tScale);
           copterGroup.rotation.z += dt * 16;
@@ -1479,7 +1497,7 @@ export function createTargetSystem({
       const sy = stormPuff.y + Math.sin(time * 2.8 + stormPuff.phase) * 0.22;
       stormGroup.position.set(stormPuff.x, sy, stormPuff.z);
       stormGroup.rotation.z = Math.sin(time * 5.0) * 0.08;
-      if (Math.abs(stormPuff.x) > 7.0) {
+      if (Math.abs(stormPuff.x) > 8.2) {
         stormPuff.active = false;
         stormGroup.visible = false;
       }
@@ -1492,7 +1510,7 @@ export function createTargetSystem({
       pinataMesh.position.set(pinata.x, py, pinata.z);
       pinataMesh.rotation.y = time * 2.2;
       pinataMesh.rotation.z = Math.sin(time * 3.0) * 0.22;
-      if (Math.abs(pinata.x) > 7.0) {
+      if (Math.abs(pinata.x) > 8.2) {
         pinata.active = false;
         pinataMesh.visible = false;
       }
@@ -1557,10 +1575,11 @@ export function createTargetSystem({
             audio.playJellyTrap({ x: j.x, y: j.y, z: j.z });
             j.trappedFlumpkin = flumpkinSys.allocate({
               x: j.x, y: j.y - 0.1, z: j.z + 0.12,
-              radius: 0.22,
+              radius: 0.17,
               colorHex: bestPod.colorHex,
               mood: 'panic',
               action: 'boing',
+              role: 'airborne',
               homePodIdx: bestPod.index,
             });
           } else {

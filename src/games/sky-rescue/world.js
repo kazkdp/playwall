@@ -11,11 +11,11 @@ import {
   Group, Mesh, InstancedMesh, InstancedBufferAttribute, Points,
   SphereGeometry, PlaneGeometry, CircleGeometry, BufferGeometry, Float32BufferAttribute,
   Shape, ShapeGeometry, TextureLoader, SRGBColorSpace, RepeatWrapping, DataTexture, RGBAFormat,
-  ShaderMaterial, PointsMaterial, MeshBasicMaterial,
+  ShaderMaterial, MeshBasicMaterial,
   DirectionalLight, HemisphereLight,
   Vector3, Vector4, Quaternion, Matrix4, Color,
   AlwaysStencilFunc, EqualStencilFunc, ReplaceStencilOp, KeepStencilOp,
-  BackSide, DoubleSide, AdditiveBlending,
+  BackSide, AdditiveBlending,
 } from '@iwsdk/core';
 import { FLUFF_COLOURS } from './flumpkins.js';
 import meadowGrassUrl from './assets/meadow_grass.webp?url';
@@ -298,9 +298,9 @@ const MEADOW_FRAG = /* glsl */`
     }
     col += warmGlow * (0.35 + uNight * 0.92);
 
-    // Seamless distance fog into horizon
-    float fog = smoothstep(6.5, 16.0, -vP.z);
-    col = mix(col, uHorizon, fog * 0.90);
+    // Seamless distance fog into warm horizon
+    float fog = smoothstep(8.5, 24.0, -vP.z);
+    col = mix(col, uHorizon, fog * 0.94);
     gl_FragColor = vec4(col, 1.0);
   }
 `;
@@ -330,6 +330,7 @@ const POD_VERT = /* glsl */`
 const POD_FRAG = /* glsl */`
   uniform float uTime;
   uniform float uNight;
+  uniform vec3 uHorizon;
   varying vec3 vL;
   varying vec3 vN;
   varying vec3 vV;
@@ -361,6 +362,10 @@ const POD_FRAG = /* glsl */`
     float wframe = smoothstep(0.21, 0.18, wa) - win;
     col = mix(col, mix(vec3(0.06, 0.05, 0.10), vec3(1.0, 0.90, 0.58) * 1.25, lit), win);
     col = mix(col, vec3(0.38, 0.28, 0.22), wframe * 0.85);
+
+    // Gentle warm sky-horizon atmospheric haze so distant meadow huts blend softly behind airborne Flumpkins
+    float hazeAmt = mix(0.36, 0.14, uNight) * (1.0 - max(door, win) * lit * 0.55);
+    col = mix(col, uHorizon, hazeAmt);
 
     gl_FragColor = vec4(col, 1.0);
   }
@@ -445,8 +450,8 @@ export function createSkyWorld({ PW, PH, freeGroup, meadowY = -1.6, useStencil =
     vertexShader: HILLS_VERT,
     fragmentShader: HILLS_FRAG,
   })));
-  const hills = new Mesh(regG(new PlaneGeometry(48, 10, 1, 1)), hillMat);
-  hills.position.set(0, meadowY + 2.4, -20.0);
+  const hills = new Mesh(regG(new PlaneGeometry(64, 12, 1, 1)), hillMat);
+  hills.position.set(0, meadowY + 2.8, -24.5);
   hills.renderOrder = -42;
   worldGroup.add(hills);
 
@@ -481,22 +486,22 @@ export function createSkyWorld({ PW, PH, freeGroup, meadowY = -1.6, useStencil =
     });
   }
 
-  // ---- 5. Sealed Foreground-to-Horizon Meadow (z = -0.05m to -16.5m, zero peek-angle gaps!) ----
+  // ---- 5. Full-Frustum Sealed Meadow (z = +1.0m to -33.0m, 64m wide — zero corner clipping!) ----
   let currentMeadowY = meadowY;
-  const meadowW = 28;
-  const meadowD = 16.5;
-  const meadowGeo = regG(new PlaneGeometry(meadowW, meadowD, 44, 28));
+  const meadowW = 64;
+  const meadowD = 34.0;
+  const meadowGeo = regG(new PlaneGeometry(meadowW, meadowD, 48, 32));
   meadowGeo.rotateX(-Math.PI * 0.5);
   function meadowOffset(x, z) {
-    // Gentle valley roll; rises softly near the far edges for cosy enclosure
-    const edgeRise = Math.max(0, Math.abs(x) - 5.2) * 0.16;
-    return Math.sin(x * 0.36 + 0.4) * 0.13 + Math.cos(z * 0.48) * 0.08 + edgeRise;
+    // Gentle valley roll (kept flat near foreground/sides so ground never clips up into corners)
+    const farRoll = Math.min(1, Math.max(0, (-z - 3.5) / 6.0));
+    return (Math.sin(x * 0.30 + 0.4) * 0.09 + Math.cos(z * 0.42) * 0.06) * farRoll;
   }
   {
     const P = meadowGeo.attributes.position;
     for (let i = 0; i < P.count; i++) {
       const x = P.getX(i);
-      const z = P.getZ(i) - meadowD * 0.5 - 0.04; // runs from z = -0.04 m to -16.54 m!
+      const z = P.getZ(i) - meadowD * 0.5 + 1.0; // runs from z = +1.0 m back to -33.0 m
       P.setZ(i, z);
       P.setY(i, meadowOffset(x, z));
     }
@@ -552,6 +557,7 @@ export function createSkyWorld({ PW, PH, freeGroup, meadowY = -1.6, useStencil =
     uniforms: {
       uTime: { value: 0 },
       uNight: { value: 0 },
+      uHorizon: { value: ACT_PALETTES[0].horizon.clone() },
     },
     vertexShader: POD_VERT,
     fragmentShader: POD_FRAG,
@@ -569,7 +575,7 @@ export function createSkyWorld({ PW, PH, freeGroup, meadowY = -1.6, useStencil =
       varying vec2 vUv;
       void main() {
         float d = length(vUv - 0.5) * 2.0;
-        float a = smoothstep(1.0, 0.15, d) * 0.38;
+        float a = smoothstep(1.0, 0.15, d) * 0.34;
         if (a < 0.01) discard;
         gl_FragColor = vec4(0.06, 0.12, 0.08, a);
       }`,
@@ -581,12 +587,13 @@ export function createSkyWorld({ PW, PH, freeGroup, meadowY = -1.6, useStencil =
   shadowInst.renderOrder = -15;
   worldGroup.add(shadowInst);
 
+  // Village domes sit strictly grounded along the distant meadow below the aerial lane
   const pods = [];
   for (let i = 0; i < POD_COUNT; i++) {
     const t = i / (POD_COUNT - 1);
-    const x = -3.3 + t * 6.6 + ((i % 2) * 0.25 - 0.12);
-    const z = -6.15 - (i % 2) * 1.15;
-    const r = 0.44 + (i % 3) * 0.05;
+    const x = -4.2 + t * 8.4 + ((i % 2) * 0.24 - 0.12);
+    const z = -9.4 - (i % 2) * 1.45;
+    const r = 0.40 + (i % 3) * 0.045;
     const colHex = FLUFF_COLOURS[i % FLUFF_COLOURS.length];
     _colA.setHex(colHex);
     podInst.setColorAt(i, _colA);
@@ -611,30 +618,46 @@ export function createSkyWorld({ PW, PH, freeGroup, meadowY = -1.6, useStencil =
   }
   if (podInst.instanceColor) podInst.instanceColor.needsUpdate = true;
 
-  // ---- 7. Drifting Sunlit Pollen Motes / Near-Glass Stereo Motes / Night Fireflies ----
-  const MOTE_COUNT = 120;
+  // ---- 7. Soft Circular Radial-Gradient Sunlit Motes / Night Fireflies (zero square pixels!) ----
+  const MOTE_COUNT = 58;
   const motePos = new Float32Array(MOTE_COUNT * 3);
   const moteSeeds = [];
   for (let i = 0; i < MOTE_COUNT; i++) {
-    const near = i < 30;
-    const z = near ? (-0.45 - Math.random() * 1.65) : (-2.2 - Math.random() * 8.5);
-    const x = near ? ((Math.random() - 0.5) * (PW * 1.4)) : ((Math.random() - 0.5) * 9.5);
-    const y = near ? ((Math.random() - 0.5) * (PH * 1.3)) : (currentMeadowY + 0.3 + Math.random() * 5.2);
+    const z = -4.2 - Math.random() * 8.5;
+    const x = (Math.random() - 0.5) * 10.5;
+    const y = currentMeadowY + 0.5 + Math.random() * 4.8;
     motePos[i * 3] = x;
     motePos[i * 3 + 1] = y;
     motePos[i * 3 + 2] = z;
-    moteSeeds.push({ x0: x, y0: y, phase: Math.random() * Math.PI * 2, speed: 0.4 + Math.random() * 0.7, amp: near ? 0.14 : 0.45 });
+    moteSeeds.push({ x0: x, y0: y, phase: Math.random() * Math.PI * 2, speed: 0.35 + Math.random() * 0.55, amp: 0.35 });
   }
   const moteGeo = regG(new BufferGeometry());
   moteGeo.setAttribute('position', new Float32BufferAttribute(motePos, 3));
-  const moteMat = clip(regM(new PointsMaterial({
-    color: 0xfff3b0,
-    size: 0.052,
+  const moteMat = clip(regM(new ShaderMaterial({
+    uniforms: {
+      uColor: { value: new Color(0xfff6cc) },
+      uOpacity: { value: 0.22 },
+    },
+    vertexShader: `
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_PointSize = clamp(24.0 / max(1.0, -mv.z), 2.5, 9.0);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform vec3 uColor;
+      uniform float uOpacity;
+      void main() {
+        float d = length(gl_PointCoord - vec2(0.5)) * 2.0;
+        float glow = smoothstep(1.0, 0.08, d);
+        glow *= glow;
+        float a = glow * uOpacity;
+        if (a < 0.008) discard;
+        gl_FragColor = vec4(uColor, a);
+      }`,
     transparent: true,
-    opacity: 0.72,
     blending: AdditiveBlending,
     depthWrite: false,
-    toneMapped: false,
   })));
   const motes = new Points(moteGeo, moteMat);
   motes.frustumCulled = false;
@@ -666,57 +689,9 @@ export function createSkyWorld({ PW, PH, freeGroup, meadowY = -1.6, useStencil =
     depthWrite: false,
   })));
   const sunbeams = new Mesh(rayGeo, rayMat);
-  sunbeams.position.set(0, currentMeadowY + 5.2, -16.5);
+  sunbeams.position.set(0, currentMeadowY + 5.2, -18.5);
   sunbeams.renderOrder = -38;
   worldGroup.add(sunbeams);
-
-  // ---- 9. Near-Glass Festive Village Pennant Garland (1 draw call) ----
-  const flagCount = 12;
-  const flagPos = [];
-  const flagCol = [];
-  const flagColors = [0xff4d6d, 0xffd43b, 0x38bdf8, 0x51cf66, 0xb197fc, 0xff922b];
-  const spanW = PW * 1.18;
-  const topY = PH * 0.50;
-  for (let i = 0; i < flagCount; i++) {
-    const u0 = i / flagCount;
-    const u1 = (i + 0.85) / flagCount;
-    const x0 = -spanW * 0.5 + u0 * spanW;
-    const x1 = -spanW * 0.5 + u1 * spanW;
-    const sag0 = Math.sin(u0 * Math.PI) * 0.085;
-    const sag1 = Math.sin(u1 * Math.PI) * 0.085;
-    const xm = (x0 + x1) * 0.5;
-    const ym = topY - (sag0 + sag1) * 0.5 - 0.082;
-    flagPos.push(x0, topY - sag0, -0.34, x1, topY - sag1, -0.34, xm, ym, -0.34);
-    _colA.setHex(flagColors[i % flagColors.length]);
-    for (let v = 0; v < 3; v++) flagCol.push(_colA.r, _colA.g, _colA.b);
-  }
-  const pennantGeo = regG(new BufferGeometry());
-  pennantGeo.setAttribute('position', new Float32BufferAttribute(flagPos, 3));
-  pennantGeo.setAttribute('color', new Float32BufferAttribute(flagCol, 3));
-  const pennantMat = clip(regM(new ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uNight: { value: 0 } },
-    vertexShader: `
-      attribute vec3 color;
-      uniform float uTime;
-      varying vec3 vCol;
-      void main() {
-        vCol = color;
-        vec3 p = position;
-        p.z += sin(uTime * 3.4 + p.x * 6.0) * 0.018;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
-      }`,
-    fragmentShader: `
-      uniform float uNight;
-      varying vec3 vCol;
-      void main() {
-        vec3 col = vCol * (0.95 - uNight * 0.25) + vCol * uNight * 0.35;
-        gl_FragColor = vec4(col, 1.0);
-      }`,
-    side: DoubleSide,
-  })));
-  const pennants = new Mesh(pennantGeo, pennantMat);
-  pennants.renderOrder = 2;
-  worldGroup.add(pennants);
 
   // ---- Time-of-Day Interpolation ----
   let actProgress = 0;
@@ -779,6 +754,7 @@ export function createSkyWorld({ PW, PH, freeGroup, meadowY = -1.6, useStencil =
 
     podMat.uniforms.uTime.value = time;
     podMat.uniforms.uNight.value = nightFactor;
+    podMat.uniforms.uHorizon.value.copy(skyMat.uniforms.uHorizon.value);
 
     sunKey.color.copy(skyMat.uniforms.uSunCol.value);
     sunKey.intensity = 1.45 - nightFactor * 0.65;
@@ -809,36 +785,29 @@ export function createSkyWorld({ PW, PH, freeGroup, meadowY = -1.6, useStencil =
     }
     cloudInst.instanceMatrix.needsUpdate = true;
 
-    // Home Pods + Soft Ground Contact Shadows
+    // Village Home Pods stay strictly grounded on the meadow + soft ground contact shadows
     for (let i = 0; i < POD_COUNT; i++) {
       const p = pods[i];
+      p.lifted = false;
       p.lit += (p.litTarget - p.lit) * Math.min(1, dt * 3.0);
       p.bounceV += (-p.bounce * 110 - p.bounceV * 9.0) * dt;
       p.bounce += p.bounceV * dt;
 
-      const px = p.lifted ? p.liftX : p.x;
-      const py = p.lifted ? p.liftY : (p.y - p.radius * 0.08);
+      const py = p.y - p.radius * 0.08;
       const sx = p.radius * (1 - p.bounce * 0.35);
       const sy = p.radius * 0.86 * (1 + p.bounce * 0.55);
       const sz = p.radius * (1 - p.bounce * 0.35);
 
-      _pos.set(px, py, p.z);
-      _quat.setFromAxisAngle(AXIS_Z, p.lifted ? p.liftTilt : 0);
+      _pos.set(p.x, py, p.z);
+      _quat.identity();
       _scale.set(sx, sy, sz);
       _mat4.compose(_pos, _quat, _scale);
       podInst.setMatrixAt(i, _mat4);
 
-      // Soft contact shadow shrinks gracefully as a pod gets lifted higher!
-      const hAbove = p.lifted ? Math.max(0, p.liftY - p.y) : 0;
-      const shScale = Math.max(0, p.radius * 1.38 * Math.exp(-hAbove * 0.45));
-      _quat.identity();
-      if (shScale > 0.05) {
-        _pos.set(px, p.y + 0.015, p.z);
-        _scale.set(shScale, 1, shScale);
-        _mat4.compose(_pos, _quat, _scale);
-      } else {
-        _mat4.compose(_pos.set(0, -50, 0), _quat, _zero);
-      }
+      const shScale = p.radius * 1.38;
+      _pos.set(p.x, p.y + 0.015, p.z);
+      _scale.set(shScale, 1, shScale);
+      _mat4.compose(_pos, _quat, _scale);
       shadowInst.setMatrixAt(i, _mat4);
 
       podAttrData[i * 4 + 0] = p.lit;
@@ -846,7 +815,7 @@ export function createSkyWorld({ PW, PH, freeGroup, meadowY = -1.6, useStencil =
       podAttrData[i * 4 + 2] = p.trapped ? 1.0 : 0.0;
       podAttrData[i * 4 + 3] = 0;
 
-      podLightUniform[i].set(p.x, p.z, p.lifted ? 0.0 : p.lit, 1.0);
+      podLightUniform[i].set(p.x, p.z, p.lit, 1.0);
     }
     podInst.instanceMatrix.needsUpdate = true;
     shadowInst.instanceMatrix.needsUpdate = true;
@@ -859,7 +828,7 @@ export function createSkyWorld({ PW, PH, freeGroup, meadowY = -1.6, useStencil =
       posArr[i * 3 + 1] = s.y0 + Math.cos(time * s.speed * 0.8 + s.phase) * (s.amp * 0.72);
     }
     moteGeo.attributes.position.needsUpdate = true;
-    moteMat.opacity = 0.42 + nightFactor * 0.48;
+    moteMat.uniforms.uOpacity.value = 0.22 + nightFactor * 0.42;
 
     if (skyFlashVal > 0) {
       skyFlashVal = Math.max(0, skyFlashVal - dt * 2.8);
@@ -869,8 +838,6 @@ export function createSkyWorld({ PW, PH, freeGroup, meadowY = -1.6, useStencil =
     rayMat.uniforms.uSunCol.value.copy(skyMat.uniforms.uSunCol.value);
     rayMat.uniforms.uTime.value = time;
     rayMat.uniforms.uNight.value = nightFactor;
-    pennantMat.uniforms.uTime.value = time;
-    pennantMat.uniforms.uNight.value = nightFactor;
   }
 
   function flashSky(intensity = 0.85) {
@@ -891,7 +858,6 @@ export function createSkyWorld({ PW, PH, freeGroup, meadowY = -1.6, useStencil =
     stencilIn(shadowMat);
     stencilIn(moteMat);
     stencilIn(rayMat);
-    stencilIn(pennantMat);
   }
 
   function dispose() {
@@ -907,6 +873,7 @@ export function createSkyWorld({ PW, PH, freeGroup, meadowY = -1.6, useStencil =
     worldGroup,
     pods,
     get nightFactor() { return nightFactor; },
+    get sunDir() { return skyMat.uniforms.uSunDir.value; },
     get meadowY() { return currentMeadowY; },
     get actIndex() { return Math.floor(((actProgress % 4) + 4) % 4); },
     setActProgress,
