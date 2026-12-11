@@ -1,6 +1,7 @@
 # PlayWall development instructions
 
 Read docs/PLAYWALL.md, docs/NEXT.md and docs/SDK.md before work.
+Ignore `graveyard/` (retired games): don't read, search, fix or reuse anything there unless Kas names it.
 To plug in a finished game folder by hand, follow docs/ADD-A-GAME.md. To show a deep 3D world behind the wall (a "depth window"), read docs/DEPTH-WINDOW.md.
 
 ## Who may change what (Kas, 2026-12-06) — applies to every AI agent

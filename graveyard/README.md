@@ -1,0 +1,20 @@
+# Graveyard
+
+Retired PlayWall games. Nothing here is built, put on the wall, tested or run by CI
+(the wall only finds games in `src/games/`, and tests only run `tests/*.test.js`).
+
+**Agents: ignore this folder.** Don't read, search, fix, port from or re-pitch anything
+here unless Kas names it. Never import from it.
+
+| Folder | Game | Retired | Why |
+| --- | --- | --- | --- |
+| `slingshot/` | Slingshot Smash | 2026-12-11 | Kas: got too complicated, didn't do its own thing well. |
+| `beads/` | Bead Wall | 2026-12-11 | Kas retired it with Slingshot. |
+
+Each folder holds `game/` (the old `src/games/<id>/` folder as it was) and, for
+Slingshot, `tests/` (its old tests and the Havok level simulator). Last live
+version: main `acea99b`, save point branch `claude/backup-before-graveyard`.
+
+To bring one back (only if Kas asks): move `game/` back to `src/games/<id>/` and
+its tests back to `tests/`. Slingshot also needs the `lazyHavok` Vite plugin
+(see `vite.config.js` at `acea99b`) because it is the only game that used Havok.

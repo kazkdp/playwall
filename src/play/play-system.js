@@ -373,7 +373,7 @@ export class PlaySystem extends createSystem({
   }
   // Build the game hidden and start sending it to the GPU (prewarm.js).
   // Some games also put things straight into the room (their own SDK
-  // entities, e.g. Slingshot Smash's physics world): those are found by
+  // entities): those are found by
   // comparing the scene before and after, and are hidden while warming too.
   createHidden(def, width, height) {
     const W = this.world, scene = W.scene, before = new Set();
