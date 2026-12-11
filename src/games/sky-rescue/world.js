@@ -276,7 +276,7 @@ const MEADOW_FRAG = /* glsl */`
   uniform vec3 uMeadowTint;
   uniform vec3 uHorizon;
   uniform float uNight;
-  uniform vec4 uPodLights[7];
+  uniform vec4 uPodLights[10];
   varying vec3 vP;
   varying vec3 vN;
 
@@ -290,7 +290,7 @@ const MEADOW_FRAG = /* glsl */`
 
     // Warm glowing light pools around lit Flumpkin home pods!
     vec3 warmGlow = vec3(0.0);
-    for (int i = 0; i < 7; i++) {
+    for (int i = 0; i < 10; i++) {
       vec2 d = q - uPodLights[i].xy;
       float strength = uPodLights[i].z;
       warmGlow += vec3(1.0, 0.82, 0.48) * strength * exp(-dot(d, d) * 1.45);
@@ -339,7 +339,7 @@ const POD_FRAG = /* glsl */`
   void main() {
     vec3 d = normalize(vL);
     float rim = 1.0 - max(dot(normalize(vN), normalize(vV)), 0.0);
-    float lit = max(vPod.x, uNight * 0.78);
+    float lit = vPod.x; // dark until its Flumpkin is home (Kas 2026-12-11)
     float seed = vPod.y;
 
     vec3 base = mix(vec3(0.24, 0.21, 0.34), vec3(0.11, 0.09, 0.20), uNight);
@@ -512,7 +512,10 @@ export function createSkyWorld({ PW, PH, freeGroup, meadowY = -1.6, useStencil =
   fallbackGrass.colorSpace = SRGBColorSpace;
   fallbackGrass.needsUpdate = true;
 
-  const POD_COUNT = 7;
+  // 10 village houses = one round's goal; each starts dark and grey, takes its Flumpkin's
+  // colour when claimed and lights up when the Flumpkin walks in.
+  const POD_COUNT = 10;
+  const EMPTY_POD_COL = 0x9a92ad;
   const podLightUniform = Array.from({ length: POD_COUNT }, () => new Vector4(0, 0, 0, 0));
   const meadowMat = clip(regM(new ShaderMaterial({
     uniforms: {
@@ -590,10 +593,10 @@ export function createSkyWorld({ PW, PH, freeGroup, meadowY = -1.6, useStencil =
   const pods = [];
   for (let i = 0; i < POD_COUNT; i++) {
     const t = i / (POD_COUNT - 1);
-    const x = -4.2 + t * 8.4 + ((i % 2) * 0.24 - 0.12);
+    const x = -4.5 + t * 9.0 + ((i % 2) * 0.2 - 0.1);
     const z = -9.4 - (i % 2) * 1.45;
-    const r = 0.40 + (i % 3) * 0.045;
-    const colHex = FLUFF_COLOURS[i % FLUFF_COLOURS.length];
+    const r = 0.36 + (i % 3) * 0.04;
+    const colHex = EMPTY_POD_COL;
     _colA.setHex(colHex);
     podInst.setColorAt(i, _colA);
     pods.push({
@@ -603,8 +606,9 @@ export function createSkyWorld({ PW, PH, freeGroup, meadowY = -1.6, useStencil =
       y: currentMeadowY + meadowOffset(x, z),
       radius: r,
       colorHex: colHex,
-      lit: i === 3 ? 0.5 : 0.12,
-      litTarget: i === 3 ? 0.5 : 0.12,
+      lit: 0,
+      litTarget: 0,
+      claimed: false,
       seed: i * 11.7 + 3.1,
       trapped: false,
       lifted: false,
@@ -710,6 +714,37 @@ export function createSkyWorld({ PW, PH, freeGroup, meadowY = -1.6, useStencil =
     for (const p of pods) {
       p.y = currentMeadowY + meadowOffset(p.x, p.z);
     }
+  }
+
+  /** Give a parachuting Flumpkin the nearest free house (takes its colour). */
+  function claimPod(x, colorHex) {
+    let best = -1, bestD = Infinity, anyBest = 0, anyD = Infinity;
+    for (let i = 0; i < pods.length; i++) {
+      const d = Math.abs(pods[i].x - x);
+      if (d < anyD) { anyD = d; anyBest = i; }
+      if (!pods[i].claimed && d < bestD) { bestD = d; best = i; }
+    }
+    const idx = best >= 0 ? best : anyBest;
+    const p = pods[idx];
+    p.claimed = true;
+    if (colorHex != null && best >= 0) {
+      p.colorHex = colorHex;
+      podInst.setColorAt(idx, _colA.setHex(colorHex));
+      podInst.instanceColor.needsUpdate = true;
+    }
+    return idx;
+  }
+
+  /** New round: every house empty and dark again. */
+  function resetPods() {
+    for (let i = 0; i < pods.length; i++) {
+      const p = pods[i];
+      p.claimed = false;
+      p.litTarget = 0;
+      p.colorHex = EMPTY_POD_COL;
+      podInst.setColorAt(i, _colA.setHex(EMPTY_POD_COL));
+    }
+    podInst.instanceColor.needsUpdate = true;
   }
 
   function lightUpPod(idx) {
@@ -878,6 +913,8 @@ export function createSkyWorld({ PW, PH, freeGroup, meadowY = -1.6, useStencil =
     setActProgress,
     setMeadowY,
     lightUpPod,
+    claimPod,
+    resetPods,
     flashSky,
     needsStencilRepair,
     update,

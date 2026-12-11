@@ -6,7 +6,7 @@
 // bullet magnetism, Overcharged Golden Shots, glowing orb ribbon trails, critical jelly-tank
 // weak spots, real-hand passthrough cutout, real-room furniture ember bounces, and choreographed waves.
 import {
-  Group, InstancedMesh, SphereGeometry, MeshBasicMaterial,
+  Group, InstancedMesh, MeshStandardMaterial,
   Vector3, Quaternion, Matrix4, Color,
 } from '@iwsdk/core';
 import { animateSpillIn } from '../kit.js';
@@ -25,13 +25,14 @@ import { createTargetSystem } from './targets.js';
 import { loadSkyModels } from './models.js';
 import { createAllyBalloon } from './ally-balloon.js';
 import { createFeel } from './feel.js';
+import { createBurrGeometry } from './burr.js';
 import { createVfxSystem } from './vfx.js';
 import { createHandCutout } from './hand-cutout.js';
 
 const MAX_PULL = 0.82;
 const RELOAD_DELAY = 0.32;
 const MAX_PROJ = 12;
-const MAX_VILLAGERS = 3;
+const MAX_VILLAGERS = 6;
 
 const _v0 = new Vector3();
 const _v1 = new Vector3();
@@ -40,6 +41,8 @@ const _cMax = new Vector3();
 const _headWorld = new Vector3();
 const _headLocal = new Vector3();
 const _viewerWorld = new Vector3();
+const _spinQ = new Quaternion();
+const _spinAxis = new Vector3(0.6, 0.3, 0.74).normalize();
 const _lookWorld = new Vector3();
 const _scaleScratch = new Vector3();
 const _quat = new Quaternion();
@@ -127,6 +130,8 @@ export default {
         allyState: () => ally.state.state,
         push: () => ally.push(),
         clear: () => targets.screenClear(),
+        lit: () => skyWorld.pods.filter(q => q.litTarget > 0).length,
+        villagers: () => villagers.length,
         counts: () => ({ bouquets: targets.bouquets.filter(b => b.active && b.state === 'rising').length, ships: targets.airshipPool.filter(x => x.active && x.state === 'cruising').length, plane: targets.copter.active }),
         wave: () => (F.blimps ? WAVES[waveIdx].name : 'balloons'),
         round: (n) => { if (n) startRound(n); return { ...round }; },
@@ -159,8 +164,8 @@ export default {
     }
 
     // ---- 3. Batched Flying Projectile Pool (1 InstancedMesh = 1 draw call!) ----
-    const projGeo = new SphereGeometry(1, 10, 8);
-    const projMat = new MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+    const projGeo = createBurrGeometry(); // our own spiky seed burrs (burr.js)
+    const projMat = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0, emissive: 0x202020 });
     const projInst = new InstancedMesh(projGeo, projMat, MAX_PROJ);
     projInst.frustumCulled = false;
     projInst.renderOrder = 12;
@@ -229,12 +234,22 @@ export default {
       if (idx >= 0) villagers.splice(idx, 1);
     }
 
+    // A rescued Flumpkin cheers in front of its house, then walks in and the light comes on
+    // (Kas 2026-12-11: villagers milling about outside were confusing).
+    function enterHouse(i) {
+      const v = villagers[i];
+      villagers.splice(i, 1);
+      const pod = skyWorld.pods[v.podIdx];
+      flumpkins.release(v.f);
+      if (!pod) return;
+      skyWorld.lightUpPod(v.podIdx);
+      vfx.burstConfetti(pod.x, pod.y + pod.radius * 0.4, pod.z + pod.radius, 12, pod.colorHex);
+      audio.playFlumpkinChirp('happy', { x: pod.x, y: pod.y, z: pod.z });
+    }
+
     function addVillager(podIdx, fromFlumpkin = null) {
-      if (villagers.length >= MAX_VILLAGERS) {
-        if (!fromFlumpkin) return;
-        const oldest = villagers.shift();
-        if (oldest) flumpkins.release(oldest.f);
-      }
+      if (!fromFlumpkin) return;
+      if (villagers.length >= MAX_VILLAGERS) enterHouse(0);
       const pod = skyWorld.pods[podIdx >= 0 ? podIdx : (villagers.length % skyWorld.pods.length)];
       const f = fromFlumpkin ?? flumpkins.allocate({
         x: pod.x + (Math.random() - 0.5) * 0.5,
@@ -251,17 +266,15 @@ export default {
       if (!f) return;
       f.role = 'villager';
       f.onEvict = evictVillager;
-      f.x = pod.x + (villagers.length % 2 === 0 ? -0.35 : 0.35);
+      f.x = pod.x;
       f.y = pod.y;
-      f.z = pod.z + pod.radius + 0.24;
+      f.z = pod.z + pod.radius + 0.2;
       f.mood = 'happy';
       f.action = 'cheer';
       f.chuteScale = 0;
       f.tilt = 0;
-      villagers.push({ f, homeX: f.x, homeZ: f.z, podIdx: pod.index, hopCd: 1.5 + Math.random() * 2.5 });
+      villagers.push({ f, podIdx: pod.index, t: 0, hopCd: 0 });
     }
-    addVillager(2);
-    addVillager(4);
 
     // ---- 5. Progression & Choreographed Living Day Loop (Zero Menus) ----
     const state = {
@@ -276,13 +289,14 @@ export default {
     // thing (2 blimps, 3 biplanes + ally balloon, 4 storm + crates, every 5th a boss blimp).
     // Stars per round: 1 for finishing, +1 for a streak of 4, +1 for a streak of 8. No fail state.
     const ROUND_GOAL = 10;
-    const CELEBRATE_TIME = 6.0;
+    const CELEBRATE_TIME = 9.0;
     const store = (() => { try { return window.localStorage; } catch { return null; } })();
     const readNum = (k) => { try { return Number(store?.getItem(k) ?? 0) || 0; } catch { return 0; } };
     const writeNum = (k, v) => { try { store?.setItem(k, String(v)); } catch { /* ignore */ } };
     let totalSaved = readNum('playwall_skyrescue_saved');
     let totalStars = readNum('playwall_skyrescue_stars');
     const round = { n: 1, saved: 0, bestStreak: 0, celebrateT: 0 };
+    let dayBase = 0;
     const F = { blimps: false, planes: false, ally: false, storm: false, crates: false, boss: false };
     function setRoundFeatures() {
       const r = round.n;
@@ -391,7 +405,8 @@ export default {
       round.saved = Math.min(ROUND_GOAL, round.saved + n);
       round.bestStreak = Math.max(round.bestStreak, state.streak);
       rig.setRound(round.saved, ROUND_GOAL, totalStars);
-      skyWorld.setActProgress(Math.min(3, (round.saved / ROUND_GOAL) * 3));
+      // one slow day per round: morning -> golden afternoon as the houses fill (Kas: cycle was too fast)
+      skyWorld.setActProgress(dayBase + (round.saved / ROUND_GOAL) * 2.2);
       if (round.saved >= ROUND_GOAL) finishRound();
     }
 
@@ -403,10 +418,13 @@ export default {
       round.celebrateT = CELEBRATE_TIME;
       targets.screenClear();
       skyWorld.flashSky(1.0);
-      skyWorld.setActProgress(4.0); // sunrise
+      skyWorld.setActProgress(dayBase + 3); // lantern night for the firework show
       triggerVillageCheer(0, framing.meadowY, -9.4);
-      vfx.launchLivingRoomFireworks(0, framing.centerY, -6.5, 3 + stars, _headLocal, PW, PH,
-        (pos) => audio.playFireworkBurst(pos));
+      // the festival firework show: two volleys of big sky shells + rockets into the room
+      const fwAudio = (pos) => audio.playFireworkBurst(pos);
+      feel.skyFireworks(0, framing.meadowY + 0.4, -9.0, 7, fwAudio, 7);
+      setTimeout(() => { if (!disposed) feel.skyFireworks(0, framing.meadowY + 0.4, -9.5, 7, fwAudio, 7); }, 1800);
+      vfx.launchLivingRoomFireworks(0, framing.centerY, -6.5, 4 + stars, _headLocal, PW, PH, fwAudio);
       buzzHands(0.6, 80);
     }
 
@@ -425,16 +443,25 @@ export default {
       stormSpawnTimer = 12.0;
       allyCd = Math.min(allyCd, 25.0);
       state.streak = 0;
-      skyWorld.setActProgress(0);
+      dayBase += 4; // sunrise of a new day
+      skyWorld.setActProgress(dayBase);
+      skyWorld.resetPods();
       rig.setRound(0, ROUND_GOAL, totalStars);
     }
 
     // ---- 6. Forgiving Bare-Hand Grab/Pull with 48 ms Anti-Jitter Stabilizer & Bullet Magnetism ----
     let currentHands = [];
     let prevPullDist = 0;
-    const pullStabilizer = createPullStabilizer(0.048);
+    // Release is debounced (RELEASE_HOLD) so a one-frame tracking flicker can't fire; the stabilizer
+    // looks back past the debounce to the pull from just before the hand opened.
+    const RELEASE_HOLD = 0.07;
+    const MIN_HOLD = 0.2;
+    const MIN_PULL = 0.08;
+    const pullStabilizer = createPullStabilizer(0.048 + RELEASE_HOLD);
     const grabState = {
       activeSide: null,
+      releaseT: 0,
+      holdT: 0,
       lastTensionStep: 0,
       prevGrip: { left: false, right: false },
     };
@@ -445,21 +472,14 @@ export default {
       }
     }
 
+    // Kas 2026-12-11: pinch felt bad and sometimes fired by itself (the SDK's select = pinch).
+    // Tracked hands now grab the pouch with a full-hand fist (curl); controllers use the trigger.
     function isHandGripping(h, side) {
-      if (h.active) return true;
-      const shape = h.shape;
+      if (!h.hand) return !!h.active;
+      const shape = h.shape && typeof h.shape === 'object' ? h.shape : null;
       if (!shape) return false;
-      if (typeof shape === 'string') {
-        return shape === 'fist' || shape === 'pinch' || shape === 'grab';
-      }
       const isHolding = grabState.activeSide === side;
-      const pinchThresh = isHolding ? 0.36 : 0.56;
-      const curlThresh = isHolding ? 0.48 : 0.64;
-      return Boolean(
-        (shape.pinch ?? 0) > pinchThresh
-        || (shape.curl ?? 0) > curlThresh
-        || shape.fist === true,
-      );
+      return (shape.curl ?? 0) > (isHolding ? 0.38 : 0.6);
     }
 
     function applyPullPose(rawPull, dt = 0.016, h = null) {
@@ -482,12 +502,13 @@ export default {
 
       audio.updateStretchAudio(launch.tension, pullSpeed, rig.pouchPos, true);
 
-      const step5cm = Math.floor(pullDist / 0.05);
+      const step5cm = Math.floor(pullDist / 0.03); // a tick every 3 cm
       if (step5cm !== grabState.lastTensionStep) {
         const rising = step5cm > grabState.lastTensionStep;
         grabState.lastTensionStep = step5cm;
         if (rising) {
           h?.buzz?.(0.08 + launch.tension * 0.24, 14);
+          audio.playTensionTick?.(launch.tension, rig.pouchPos);
           if (launch.tension >= 0.94) h?.buzz?.(0.55, 28);
         }
       }
@@ -671,9 +692,10 @@ export default {
         const side = h.id === 'left' ? 'left' : 'right';
         seenSides[side] = true;
         const shape = h.shape && typeof h.shape === 'object' ? h.shape : null;
-        const hx = shape?.tip ? (shape.tip.x * 0.55 + (shape.palm?.x ?? shape.tip.x) * 0.45) : (h.x ?? 0);
-        const hy = shape?.tip ? (shape.tip.y * 0.55 + (shape.palm?.y ?? shape.tip.y) * 0.45) : (h.y ?? 0);
-        const hz = shape?.tip ? (shape.tip.z * 0.55 + (shape.palm?.z ?? shape.tip.z) * 0.45) : (h.z ?? 0);
+        // a fist holds the pouch at the palm
+        const hx = shape?.palm ? shape.palm.x : (h.x ?? 0);
+        const hy = shape?.palm ? shape.palm.y : (h.y ?? 0);
+        const hz = shape?.palm ? shape.palm.z : (h.z ?? 0);
 
         const isGripping = isHandGripping(h, side);
         const justGripped = isGripping && !grabState.prevGrip[side];
@@ -681,20 +703,32 @@ export default {
 
         if (grabState.activeSide === side) {
           const rawPull = { x: hx - rig.anchorPos.x, y: hy - rig.anchorPos.y, z: hz - rig.anchorPos.z };
-          if (!isGripping || h.end) {
-            // Sample stabilized pull from ~48 ms before finger-open to remove bare-hand release jitter!
+          const letGo = !isGripping || (!h.hand && h.end);
+          grabState.releaseT = letGo ? grabState.releaseT + safeDt : 0;
+          if (grabState.releaseT >= RELEASE_HOLD || (!h.hand && h.end)) {
             const stablePull = pullStabilizer.sample(elapsed, rawPull);
             grabState.activeSide = null;
             pullStabilizer.reset();
-            fireFromPull(stablePull);
-          } else {
+            const pulled = Math.hypot(stablePull.x, stablePull.y, stablePull.z);
+            if (grabState.holdT < MIN_HOLD || pulled < MIN_PULL) {
+              // not a real shot: the pouch just slides back, no fire
+              audio.updateStretchAudio(0, 0, rig.pouchPos, false);
+              prevPullDist = 0;
+              rig.cancelPull();
+            } else {
+              fireFromPull(stablePull);
+            }
+          } else if (!letGo) {
+            grabState.holdT += safeDt;
             pullStabilizer.push(elapsed, rawPull.x, rawPull.y, rawPull.z);
             applyPullPose(rawPull, safeDt, h);
           }
         } else if (!grabState.activeSide && justGripped) {
           const distPouch = Math.hypot(hx - rig.pouchPos.x, hy - rig.pouchPos.y, hz - rig.pouchPos.z);
-          if (rig.loaded && distPouch < 0.21) {
+          if (rig.loaded && distPouch < 0.2) {
             grabState.activeSide = side;
+            grabState.releaseT = 0;
+            grabState.holdT = 0;
             grabState.lastTensionStep = 0;
             prevPullDist = 0;
             pullStabilizer.reset();
@@ -906,7 +940,8 @@ export default {
           const depthScale = p.radius * (1 + Math.max(0, -p.z) * 0.16);
           _v0.set(p.x, p.y, p.z);
           _scaleScratch.setScalar(depthScale);
-          _mat4.compose(_v0, _quat, _scaleScratch);
+          _spinQ.setFromAxisAngle(_spinAxis, p.age * 14); // the burr tumbles in flight
+          _mat4.compose(_v0, _spinQ, _scaleScratch);
           projInst.setMatrixAt(i, _mat4);
         }
       }
@@ -948,18 +983,11 @@ export default {
         }
       }
 
-      // Sky-Post Treasure Piñata drifts by now and then (a bonus, not a wave type)
-      pinataSpawnTimer -= safeDt;
-      if (!celebrating && pinataSpawnTimer <= 0 && !targets.pinata.active) {
-        targets.spawnPinata(framing);
-        pinataSpawnTimer = 22.0 + Math.random() * 8.0;
-      }
-
       if (!celebrating && F.blimps && wave.blimps > 0) {
         airshipSpawnTimer -= safeDt;
         const maxShips = Math.min(wave.blimps, round.n >= 3 ? 2 : 1);
         if (airshipSpawnTimer <= 0 && activeShips < maxShips) {
-          const withCrate = F.crates && Math.random() < 0.78;
+          const withCrate = false; // crates retired (Kas 2026-12-11)
           targets.spawnAirship(framing, { isBoss: false, withCrate });
           airshipSpawnTimer = round.n >= 3 ? 5.6 : 7.0;
         }
@@ -969,14 +997,6 @@ export default {
         if (copterSpawnTimer <= 0 && !targets.copter.active) {
           targets.spawnCopter(framing);
           copterSpawnTimer = 2.5 + Math.random() * 1.5; // a squadron: one after another
-        }
-      }
-
-      if (!celebrating && F.storm && wave.name === 'balloons') {
-        stormSpawnTimer -= safeDt;
-        if (stormSpawnTimer <= 0 && !targets.stormPuff.active) {
-          targets.spawnStormPuff(framing);
-          stormSpawnTimer = 15.0 + Math.random() * 6.0;
         }
       }
 
@@ -1005,13 +1025,21 @@ export default {
           }
         }
       }
-      for (const v of villagers) {
+      for (let i = villagers.length - 1; i >= 0; i--) {
+        const v = villagers[i];
         const pod = skyWorld.pods[v.podIdx];
-        if (pod) v.f.y = pod.y;
-        v.hopCd -= safeDt;
-        if (v.hopCd <= 0 && v.f.action === 'idle') {
-          v.hopCd = 2.4 + Math.random() * 3.5;
-          flumpkins.bounce(v.f, 3.0);
+        v.t += safeDt;
+        if (!pod) { enterHouse(i); continue; }
+        v.f.y = pod.y;
+        if (v.t > 1.1) {
+          // little hops back in through the door
+          const k = Math.min(1, (v.t - 1.1) / 0.9);
+          v.f.action = 'idle';
+          v.f.x = pod.x;
+          v.f.z = pod.z + pod.radius + 0.2 - k * (pod.radius * 0.95 + 0.2);
+          v.hopCd -= safeDt;
+          if (v.hopCd <= 0) { v.hopCd = 0.3; flumpkins.bounce(v.f, 2.6); }
+          if (k >= 1) enterHouse(i);
         }
       }
 
@@ -1107,6 +1135,7 @@ export default {
         onBoom: (bx, by, bz) => {
           skyWorld.flashSky(1.0);
           targets.screenClear();
+          feel.skyFireworks(bx, by, bz, 8, (fpos) => audio.playFireworkBurst(fpos), 4.5);
           vfx.launchLivingRoomFireworks(bx, by, bz, 5, _headLocal, PW, PH, (fpos) => audio.playFireworkBurst(fpos));
           buzzHands(0.7, 60);
         },

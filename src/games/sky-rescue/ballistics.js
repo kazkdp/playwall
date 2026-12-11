@@ -9,7 +9,7 @@ export const GRAVITY = -6.8; // Gentle arcade gravity tuned for snappy arcs acro
 export const AMMO_TYPES = {
   berry: {
     id: 'berry',
-    name: 'Sky Berry',
+    name: 'Seed Burr',
     radius: 0.056,
     hitBonus: 0.16,
     speedMul: 1.0,
@@ -17,12 +17,12 @@ export const AMMO_TYPES = {
     airshipDamage: 1,
     blastRadius: 0,
     splitCount: 0,
-    color: 0x38bdf8,
-    glow: 0x7dd3fc,
+    color: 0x7bc043,
+    glow: 0xc6f07a,
   },
   split: {
     id: 'split',
-    name: 'Triple-Split Berry',
+    name: 'Triple Burr',
     radius: 0.054,
     hitBonus: 0.17,
     speedMul: 1.05,
@@ -35,7 +35,7 @@ export const AMMO_TYPES = {
   },
   star: {
     id: 'star',
-    name: 'Heavy Star-Bomb',
+    name: 'Golden Burr',
     radius: 0.072,
     hitBonus: 0.24,
     speedMul: 0.96,
@@ -43,7 +43,7 @@ export const AMMO_TYPES = {
     airshipDamage: 3,
     blastRadius: 1.45,
     splitCount: 0,
-    color: 0xffd43b,
+    color: 0xffc93b,
     glow: 0xfff3a1,
   },
 };

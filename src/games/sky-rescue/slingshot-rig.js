@@ -8,11 +8,12 @@
 // - Minimal wooden signpost tucked on top-left of the slingshot frame showing Rescued + Best Streak.
 import {
   Group, Mesh, InstancedMesh, CylinderGeometry, SphereGeometry, TorusGeometry,
-  BoxGeometry, ConeGeometry, PlaneGeometry, OctahedronGeometry,
+  BoxGeometry, ConeGeometry, PlaneGeometry,
   MeshStandardMaterial, MeshBasicMaterial, CanvasTexture, TextureLoader,
   SRGBColorSpace, RepeatWrapping,
   Vector3, Quaternion, Matrix4, Color, AdditiveBlending,
 } from '@iwsdk/core';
+import { createBurrGeometry } from './burr.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 // Mixed indexed/non-indexed parts can't merge; flatten all when any lacks an index.
 const mergeSafe = gs => mergeGeometries(gs.some(g => !g.index) ? gs.map(g => (g.index ? g.toNonIndexed() : g)) : gs);
@@ -44,52 +45,28 @@ function getStore() {
   try { return typeof window !== 'undefined' ? window.localStorage : null; } catch { return null; }
 }
 
-function buildAmmoVisual(type, regG, regM) {
+// Spiky seed burrs (burr.js): green = normal, pink = triple-split (3 small burrs), gold = big star burr
+function buildAmmoVisual(type, regG, regM, burrGeo) {
   const g = new Group();
-  if (type === 'berry') {
-    const core = new Mesh(
-      regG(new SphereGeometry(0.052, 14, 10)),
-      regM(new MeshStandardMaterial({
-        color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.42, roughness: 0.25, metalness: 0.1,
-      })),
-    );
-    const ring = new Mesh(
-      regG(new TorusGeometry(0.056, 0.0055, 6, 18)),
-      regM(new MeshBasicMaterial({ color: 0xe0f2fe, toneMapped: false })),
-    );
-    ring.rotation.x = Math.PI * 0.35;
-    g.add(core, ring);
-    g.userData.spin = ring;
-  } else if (type === 'split') {
-    const berryMat = regM(new MeshStandardMaterial({
-      color: 0xff6bd6, emissive: 0xd946ef, emissiveIntensity: 0.52, roughness: 0.22, metalness: 0.12,
-    }));
+  const mat = (color, emissive, k) => regM(new MeshStandardMaterial({ color, emissive, emissiveIntensity: k, roughness: 0.6, metalness: 0 }));
+  if (type === 'split') {
     const orbit = new Group();
-    const miniGeo = regG(new SphereGeometry(0.029, 10, 8));
+    const m = mat(0xff6bd6, 0xb0207a, 0.35);
     for (let i = 0; i < 3; i++) {
       const a = (i / 3) * Math.PI * 2;
-      const m = new Mesh(miniGeo, berryMat);
-      m.position.set(Math.cos(a) * 0.026, Math.sin(a) * 0.026, 0);
-      orbit.add(m);
+      const b = new Mesh(burrGeo, m);
+      b.scale.setScalar(0.032);
+      b.position.set(Math.cos(a) * 0.028, Math.sin(a) * 0.028, 0);
+      orbit.add(b);
     }
     g.add(orbit);
     g.userData.spin = orbit;
   } else {
-    // Heavy Star-Bomb
-    const starCore = new Mesh(
-      regG(new OctahedronGeometry(0.068, 1)),
-      regM(new MeshStandardMaterial({
-        color: 0xffd43b, emissive: 0xff9f1c, emissiveIntensity: 0.72, roughness: 0.22, metalness: 0.3,
-      })),
-    );
-    const halo = new Mesh(
-      regG(new TorusGeometry(0.082, 0.007, 6, 20)),
-      regM(new MeshBasicMaterial({
-        color: 0xfff3a1, transparent: true, opacity: 0.85, blending: AdditiveBlending, depthWrite: false, toneMapped: false,
-      })),
-    );
-    g.add(starCore, halo);
-    g.userData.spin = starCore;
+    const big = type === 'star';
+    const b = new Mesh(burrGeo, big ? mat(0xffc93b, 0xb86a00, 0.5) : mat(0x7bc043, 0x2f5f12, 0.3));
+    b.scale.setScalar(big ? 0.07 : 0.055);
+    g.add(b);
+    g.userData.spin = b;
   }
   return g;
 }
@@ -280,12 +257,13 @@ export function createSlingshotRig({ PW, PH, freeGroup }) {
   root.add(streakInst);
 
   // Loaded ammo visual riding inside the leather cradle
+  const burrGeo = regG(createBurrGeometry());
   const orbHolder = new Group();
   pouch.add(orbHolder);
   const loadedOrbs = {
-    berry: buildAmmoVisual('berry', regG, regM),
-    split: buildAmmoVisual('split', regG, regM),
-    star: buildAmmoVisual('star', regG, regM),
+    berry: buildAmmoVisual('berry', regG, regM, burrGeo),
+    split: buildAmmoVisual('split', regG, regM, burrGeo),
+    star: buildAmmoVisual('star', regG, regM, burrGeo),
   };
   for (const mesh of Object.values(loadedOrbs)) orbHolder.add(mesh);
 
