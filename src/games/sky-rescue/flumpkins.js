@@ -50,7 +50,8 @@ const _animOpts = {
 function clampVisualRadius(r) {
   if (!Number.isFinite(r)) return BASE_RADIUS;
   // Already in StarSoot radius range (0.16–0.19 m => 0.32–0.38 m diameter)
-  if (r >= 0.155 && r <= 0.195) return Math.max(0.16, Math.min(0.19, r));
+  // Sky Rescue mixes sizes (Kas 2026-12-11: smaller is fine, never bigger): 0.12-0.19 m used as is
+  if (r >= 0.12 && r <= 0.195) return Math.min(0.19, r);
   // Map legacy stand-in radii (~0.22–0.25) smoothly into 0.33–0.37 m diameter
   const t = Math.max(0, Math.min(1, (r - 0.20) / 0.06));
   return 0.165 + t * 0.02;

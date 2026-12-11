@@ -79,12 +79,15 @@ export function computeVerticalFraming(railY, PH, floorY, PW = 1.45) {
   const eyeY = railY + 0.34;
 
   // Push meadow ground lower so distant village domes sit peacefully below the open sky stage
-  const meadowY = Math.min(floorY - 0.35, eyeY - Math.max(1.65, PH * 1.65));
+  // Kas 2026-12-11: bring the play field down to the floor. The village meadow drops until it sits
+  // at the bottom of the window (seen from the eye at the village depth), so the window is sky.
+  const villageScale = (viewerZ + 9.4) / viewerZ;
+  const meadowY = Math.min(floorY - 0.35, eyeY + (-PH * 0.5 - eyeY) * villageScale * 0.82);
 
   // Keep airborne clusters comfortably inside the open window with breathing room around all edges
   const maxClusterX = clamp(halfVisX - 0.85, 1.55, 3.35);
   const centerY = clamp(railY + 0.20, meadowY + 1.45, eyeY + halfVisY * 0.22);
-  const bandMinY = Math.max(meadowY + 0.65, eyeY - halfVisY * 0.70);
+  const bandMinY = Math.max(meadowY + 0.55, eyeY - halfVisY * 1.2); // bunches start low, more sky to rise through
   const bandMaxY = Math.min(eyeY + halfVisY * 0.42, centerY + 0.85);
 
   // Airships cruise cleanly in the upper open sky band without touching the top frame

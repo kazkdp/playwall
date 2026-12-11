@@ -137,10 +137,13 @@ export default {
         wave: () => run.wave,
         run: () => ({ t: run.t, phase: run.phase, score: run.score, combo: run.combo, best: run.best }),
         skip: (t) => { run.t = t; },
+        framing: () => ({ ...framing, PH, PW, floor: roomFloorY, rail: rig.railY }),
         hitBoss: () => { const s = targets.airshipPool[2]; return s.active ? targets.hitAirship(s, 99, onShipDefeated, null) : false; },
-        spawn: (k) => (k === 'blimp' ? !!targets.spawnAirship(framing, {}) : k === 'boss' ? !!targets.spawnAirship(framing, { isBoss: true }) : k === 'plane' ? targets.spawnCopter(framing) : k === 'hijack' ? !!targets.spawnHijack(framing) : !!targets.spawnBalloonBouquet(framing)),
+        spawn: (k) => (k === 'blimp' ? !!targets.spawnAirship(framing, { escortCount: 2 }) : k === 'clinger' ? targets.spawnCopter(framing, { clinger: true }) : k === 'boss' ? !!targets.spawnAirship(framing, { isBoss: true }) : k === 'plane' ? targets.spawnCopter(framing) : k === 'hijack' ? !!targets.spawnHijack(framing) : !!targets.spawnBalloonBouquet(framing)),
         hitLock: () => { const s = targets.airshipPool.find(x => x.active && x.caged > 0); return s ? targets.hitAirship(s, 1, onShipDefeated, s.cageY) : false; },
         hitPlane: () => targets.hitCopter(null),
+        hitEscort: () => { const e = targets.escorts.find(x => x.active && x.state === 'orbit'); return e ? targets.hitEscort(e) : false; },
+        escorts: () => targets.escorts.filter(x => x.active).map(x => x.state),
         hitHijack: () => { const h = targets.hijacks.find(x => x.active && x.state === 'drift'); return h ? targets.hitHijack(h) : false; },
       };
     }
@@ -299,7 +302,7 @@ export default {
     const WARMUP = 60;
     const FINALE = 390;
     const END_SHOW = 12;
-    const POINTS = { bunch: 50, home: 100, lock: 150, plane: 150, hijack: 150, ship: 250, boss: 1000 };
+    const POINTS = { bunch: 50, home: 100, lock: 150, plane: 150, hijack: 150, escort: 200, ship: 250, style: 300, clinger: 400, boss: 1000 };
     const store = (() => { try { return window.localStorage; } catch { return null; } })();
     const readNum = (k) => { try { return Number(store?.getItem(k) ?? 0) || 0; } catch { return 0; } };
     const writeNum = (k, v) => { try { store?.setItem(k, String(v)); } catch { /* ignore */ } };
@@ -873,6 +876,20 @@ export default {
           }
         }
 
+        // C2b. Blimp escort planes: a hit sends them crashing into their blimp
+        if (!consumed) {
+          for (const e of targets.escorts) {
+            if (!e.active || e.state !== 'orbit') continue;
+            const r = e.radius + p.radius + p.hitBonus;
+            if (closestPointOnSeg(p.px, p.py, p.pz, p.x, p.y, p.z, e.x, e.y, e.z, _hitPt) <= r * r) {
+              targets.hitEscort(e);
+              buzzHands(0.45, 24);
+              consumed = true;
+              break;
+            }
+          }
+        }
+
         // C3. Hijacked festival balloons: one hit frees the captive
         if (!consumed) {
           for (const h of targets.hijacks) {
@@ -958,14 +975,15 @@ export default {
       if (!celebrating && wave.blimps > 0) {
         airshipSpawnTimer -= safeDt;
         if (airshipSpawnTimer <= 0 && activeShips < wave.blimps) {
-          targets.spawnAirship(framing, { isBoss: false });
+          const esc = Math.random() < 0.65 ? (Math.random() < 0.5 ? 1 : 2) : 0;
+          targets.spawnAirship(framing, { isBoss: false, escortCount: esc });
           airshipSpawnTimer = 6.0 / heat;
         }
       }
       if (!celebrating && wave.planes) {
         copterSpawnTimer -= safeDt;
         if (copterSpawnTimer <= 0 && !targets.copter.active) {
-          targets.spawnCopter(framing);
+          targets.spawnCopter(framing, { clinger: run.phase !== 'warmup' && Math.random() < 0.3 });
           copterSpawnTimer = (run.phase === 'finale' ? 5.0 : 2.5 + Math.random() * 1.5) / heat;
         }
       }
@@ -988,7 +1006,7 @@ export default {
       // FINALE: the pirate's big blimp arrives, then turns and pushes its nose into the room
       if (run.phase === 'finale' && !bossSpawned && !bossActive) {
         bossSpawned = true;
-        targets.spawnAirship(framing, { isBoss: true, hp: 14 });
+        targets.spawnAirship(framing, { isBoss: true, hp: 14, escortCount: 2 });
         const flankX = (framing.maxClusterX ?? 2.2) * 0.72;
         targets.spawnBalloonBouquet(framing, { preferredX: -flankX });
         targets.spawnBalloonBouquet(framing, { preferredX: flankX });
