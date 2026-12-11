@@ -499,6 +499,42 @@ export function createSkyRescueAudio({ listener = null, parent = null } = {}) {
     emitNoise({ type: 'bandpass', f: 1600, f2: 3200, q: 1.8, at: 0.01, a: 0.004, d: 0.18, peak: 0.12 }, slot);
   }
 
+  // ---- Feel pack (2026-12-11): comic rubber sounds, the parachute "wheee", birds ----
+  function playRubberSqueak(pos = null) {
+    const slot = acquireBusAt(pos);
+    emitTone({ type: 'sine', f: jitter(1500, 0.06), f2: 2400, a: 0.004, d: 0.07, peak: 0.07 }, slot);
+    emitTone({ type: 'sine', f: jitter(2100, 0.06), f2: 1600, a: 0.004, d: 0.06, peak: 0.05, at: 0.07 }, slot);
+  }
+
+  // a deflating-balloon raspberry: two detuned buzzy saws sliding down + breathy hiss
+  function playRaspberry(pos = null) {
+    const slot = acquireBusAt(pos);
+    const f = jitter(230, 0.12);
+    emitTone({ type: 'sawtooth', f, f2: f * 0.42, a: 0.01, d: 0.7, peak: 0.05 }, slot);
+    emitTone({ type: 'square', f: f * 1.03, f2: f * 0.45, a: 0.01, d: 0.65, peak: 0.025 }, slot);
+    emitNoise({ type: 'bandpass', f: 1600, f2: 700, q: 1.1, a: 0.01, d: 0.6, peak: 0.04 }, slot);
+  }
+
+  function playWheee(pos = null) {
+    const slot = acquireBusAt(pos);
+    const f = jitter(620, 0.1);
+    emitTone({ type: 'sine', f, f2: f * 2.1, a: 0.02, d: 0.42, peak: 0.07 }, slot);
+    emitTone({ type: 'triangle', f: f * 1.5, f2: f * 3.0, a: 0.02, d: 0.38, peak: 0.03 }, slot);
+  }
+
+  function playBoing(pos = null) {
+    const slot = acquireBusAt(pos);
+    emitTone({ type: 'triangle', f: 140, f2: 420, a: 0.005, d: 0.28, peak: 0.12 }, slot);
+    emitTone({ type: 'sine', f: 420, f2: 260, a: 0.005, d: 0.2, peak: 0.05, at: 0.12 }, slot);
+  }
+
+  function playBirdChirp(pos = null) {
+    const slot = acquireBusAt(pos);
+    const f = jitter(2900, 0.12);
+    emitTone({ type: 'sine', f, f2: f * 1.3, a: 0.004, d: 0.06, peak: 0.03 }, slot);
+    emitTone({ type: 'sine', f: f * 1.1, f2: f * 1.45, a: 0.004, d: 0.05, peak: 0.025, at: 0.09 }, slot);
+  }
+
   function tick(dt) {
     if (popCd > 0) popCd = Math.max(0, popCd - dt);
     if (chirpCd > 0) chirpCd = Math.max(0, chirpCd - dt);
@@ -552,6 +588,11 @@ export function createSkyRescueAudio({ listener = null, parent = null } = {}) {
     playAmmoCatch,
     playFireworkLaunch,
     playFireworkBurst,
+    playRubberSqueak,
+    playRaspberry,
+    playWheee,
+    playBoing,
+    playBirdChirp,
     tick,
     dispose,
   };

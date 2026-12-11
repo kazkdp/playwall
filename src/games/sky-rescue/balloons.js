@@ -43,11 +43,11 @@ const DARK_ANCHOR_PALETTE = [
   0x6d28d9, // deep violet
 ];
 
-// Tier specs (strict 1 / 2 / 3-hit cap; tight cohesive Up canopy proportions)
+// Tier specs (Kas 2026-12-11: one hit pops small + medium, big bunches take 2; tight cohesive Up canopy proportions)
 export const CLUSTER_TIERS = {
   small:  { id: 'small',  hitsRequired: 1, minCount: 9,  maxCount: 11, neckY: 0.34, topY: 0.72, maxRad: 0.24 },
-  medium: { id: 'medium', hitsRequired: 2, minCount: 16, maxCount: 19, neckY: 0.36, topY: 0.90, maxRad: 0.33 },
-  large:  { id: 'large',  hitsRequired: 3, minCount: 25, maxCount: 30, neckY: 0.38, topY: 1.12, maxRad: 0.43 },
+  medium: { id: 'medium', hitsRequired: 1, minCount: 16, maxCount: 19, neckY: 0.36, topY: 0.90, maxRad: 0.33 },
+  large:  { id: 'large',  hitsRequired: 2, minCount: 25, maxCount: 30, neckY: 0.38, topY: 1.12, maxRad: 0.43 },
 };
 
 const _colScratch = new Color();

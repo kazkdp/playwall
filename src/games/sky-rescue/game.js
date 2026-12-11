@@ -24,6 +24,7 @@ import { createFlumpkinSystem, FLUFF_COLOURS } from './flumpkins.js';
 import { createTargetSystem } from './targets.js';
 import { loadSkyModels } from './models.js';
 import { createAllyBalloon } from './ally-balloon.js';
+import { createFeel } from './feel.js';
 import { createVfxSystem } from './vfx.js';
 import { createHandCutout } from './hand-cutout.js';
 
@@ -103,8 +104,10 @@ export default {
     const flumpkins = createFlumpkinSystem({ parent: skyWorld.worldGroup, stencilIn: clip });
     const vfx = createVfxSystem({ worldParent: skyWorld.worldGroup, roomParent: free, stencilIn: clip });
     const skyModels = loadSkyModels();
+    const feel = createFeel({ worldParent: skyWorld.worldGroup, roomParent: free, stencilIn: clip, audio });
     const targets = createTargetSystem({
       models: skyModels,
+      feel,
       worldParent: skyWorld.worldGroup,
       roomParent: free,
       stencilIn: clip,
@@ -125,8 +128,9 @@ export default {
         push: () => ally.push(),
         clear: () => targets.screenClear(),
         counts: () => ({ bouquets: targets.bouquets.filter(b => b.active && b.state === 'rising').length, ships: targets.airshipPool.filter(x => x.active && x.state === 'cruising').length, plane: targets.copter.active }),
-        wave: () => (state.act === 0 ? 'balloons' : WAVES[waveIdx].name),
-        act: (n) => { state.act = n; },
+        wave: () => (F.blimps ? WAVES[waveIdx].name : 'balloons'),
+        round: (n) => { if (n) startRound(n); return { ...round }; },
+        finish: () => { round.saved = ROUND_GOAL - 1; countSave(1); },
         spawn: (k) => (k === 'blimp' ? !!targets.spawnAirship(framing, {}) : k === 'plane' ? targets.spawnCopter(framing) : !!targets.spawnBalloonBouquet(framing)),
       };
     }
@@ -264,12 +268,33 @@ export default {
       rescued: 0,
       streak: 0,
       bestStreak: rig.bestStreak,
-      act: 0,
       ammo: 'berry',
       railY: rig.railY,
     };
 
-    let cycleRescues = 0;
+    // ---- Rescue rounds (Kas, 2026-12-11): save 10 Flumpkins per round; each round adds one new
+    // thing (2 blimps, 3 biplanes + ally balloon, 4 storm + crates, every 5th a boss blimp).
+    // Stars per round: 1 for finishing, +1 for a streak of 4, +1 for a streak of 8. No fail state.
+    const ROUND_GOAL = 10;
+    const CELEBRATE_TIME = 6.0;
+    const store = (() => { try { return window.localStorage; } catch { return null; } })();
+    const readNum = (k) => { try { return Number(store?.getItem(k) ?? 0) || 0; } catch { return 0; } };
+    const writeNum = (k, v) => { try { store?.setItem(k, String(v)); } catch { /* ignore */ } };
+    let totalSaved = readNum('playwall_skyrescue_saved');
+    let totalStars = readNum('playwall_skyrescue_stars');
+    const round = { n: 1, saved: 0, bestStreak: 0, celebrateT: 0 };
+    const F = { blimps: false, planes: false, ally: false, storm: false, crates: false, boss: false };
+    function setRoundFeatures() {
+      const r = round.n;
+      F.blimps = r >= 2;
+      F.planes = r >= 3;
+      F.ally = r >= 3;
+      F.storm = r >= 4;
+      F.crates = r >= 4;
+      F.boss = r % 5 === 0;
+    }
+    setRoundFeatures();
+    rig.setRound(0, ROUND_GOAL, totalStars);
     let firstBouquetSpawned = false;
     let bossSpawnedInCycle = false;
     let queuedSpecialAmmo = null;
@@ -324,18 +349,14 @@ export default {
     function onRescueSuccess(info) {
       state.rescued++;
       state.streak++;
-      cycleRescues++;
       rig.setScore(state.rescued, state.streak);
       state.bestStreak = rig.bestStreak;
+      countSave(1);
 
       if (info?.flumpkin) {
         addVillager(info.podIdx, info.flumpkin);
       }
       triggerVillageCheer(info?.x ?? 0, info?.y ?? framing.meadowY, info?.z ?? -9.4);
-
-      const nextAct = cycleRescues < 4 ? 0 : (cycleRescues < 9 ? 1 : (cycleRescues < 14 ? 2 : 3));
-      state.act = nextAct;
-      skyWorld.setActProgress(nextAct);
 
       if (state.streak > 0 && state.streak % 3 === 0) {
         const rewardType = state.streak % 6 === 0 ? 'star' : 'split';
@@ -354,17 +375,58 @@ export default {
           (pos) => audio.playFireworkBurst(pos),
         );
         triggerVillageCheer(0, framing.meadowY, -9.4);
-        cycleRescues = 0;
-        bossSpawnedInCycle = false;
-        state.act = 0;
-        skyWorld.setActProgress(4.0); // smoothly dawns Sunrise!
+        countSave(2); // the boss blimp frees two more Flumpkins
       } else {
         state.rescued++;
         state.streak++;
-        cycleRescues++;
         rig.setScore(state.rescued, state.streak);
         state.bestStreak = rig.bestStreak;
       }
+    }
+
+    function countSave(n) {
+      totalSaved += n;
+      writeNum('playwall_skyrescue_saved', totalSaved);
+      if (round.celebrateT > 0) return; // leftovers popped by the round-end barrage
+      round.saved = Math.min(ROUND_GOAL, round.saved + n);
+      round.bestStreak = Math.max(round.bestStreak, state.streak);
+      rig.setRound(round.saved, ROUND_GOAL, totalStars);
+      skyWorld.setActProgress(Math.min(3, (round.saved / ROUND_GOAL) * 3));
+      if (round.saved >= ROUND_GOAL) finishRound();
+    }
+
+    function finishRound() {
+      const stars = 1 + (round.bestStreak >= 4 ? 1 : 0) + (round.bestStreak >= 8 ? 1 : 0);
+      totalStars += stars;
+      writeNum('playwall_skyrescue_stars', totalStars);
+      rig.setRound(ROUND_GOAL, ROUND_GOAL, totalStars);
+      round.celebrateT = CELEBRATE_TIME;
+      targets.screenClear();
+      skyWorld.flashSky(1.0);
+      skyWorld.setActProgress(4.0); // sunrise
+      triggerVillageCheer(0, framing.meadowY, -9.4);
+      vfx.launchLivingRoomFireworks(0, framing.centerY, -6.5, 3 + stars, _headLocal, PW, PH,
+        (pos) => audio.playFireworkBurst(pos));
+      buzzHands(0.6, 80);
+    }
+
+    function startRound(n) {
+      round.n = n;
+      round.saved = 0;
+      round.bestStreak = 0;
+      round.celebrateT = 0;
+      setRoundFeatures();
+      bossSpawnedInCycle = false;
+      waveIdx = 0;
+      waveT = WAVES[0].dur;
+      balloonSpawnTimer = 0.6;
+      airshipSpawnTimer = 3.0;
+      copterSpawnTimer = 8.0;
+      stormSpawnTimer = 12.0;
+      allyCd = Math.min(allyCd, 25.0);
+      state.streak = 0;
+      skyWorld.setActProgress(0);
+      rig.setRound(0, ROUND_GOAL, totalStars);
     }
 
     // ---- 6. Forgiving Bare-Hand Grab/Pull with 48 ms Anti-Jitter Stabilizer & Bullet Magnetism ----
@@ -577,6 +639,7 @@ export default {
         flumpkins.reapplyStencils();
         targets.reapplyStencils();
         ally.reapplyStencils();
+        feel.reapplyStencils();
         vfx.reapplyStencils();
       }
 
@@ -854,47 +917,54 @@ export default {
       const activeShips = targets.airshipPool.reduce((acc, s, idx) => acc + (idx < 2 && s.active ? 1 : 0), 0);
       const bossActive = targets.airshipPool[2].active;
 
-      // Wave pacing: act 0 is balloons only; later acts cycle A/B/A/C/A/D waves.
-      if (state.act >= 1) {
+      // Round end: a short celebration, then the next round
+      if (round.celebrateT > 0) {
+        round.celebrateT -= safeDt;
+        if (round.celebrateT <= 0) startRound(round.n + 1);
+      }
+      const celebrating = round.celebrateT > 0;
+
+      // Wave pacing: round 1 is balloons only; later rounds cycle waves whose types are unlocked.
+      if (F.blimps) {
         waveT -= safeDt;
         if (waveT <= 0) {
-          waveIdx = (waveIdx + 1) % WAVES.length;
+          do { waveIdx = (waveIdx + 1) % WAVES.length; } while ((WAVES[waveIdx].planes && !F.planes) || (WAVES[waveIdx].blimps && !F.blimps));
           waveT = WAVES[waveIdx].dur;
           if (WAVES[waveIdx].planes) copterSpawnTimer = Math.min(copterSpawnTimer, 1.5);
           if (WAVES[waveIdx].blimps) airshipSpawnTimer = Math.min(airshipSpawnTimer, 1.0);
         }
       }
-      const wave = state.act === 0 ? WAVES[0] : WAVES[waveIdx];
+      const wave = F.blimps ? WAVES[waveIdx] : WAVES[0];
       balloonSpawnTimer -= safeDt;
-      const desiredBouquets = wave.bouquets >= 0 ? wave.bouquets : (state.act === 0 ? 5 : (state.act === 1 ? 6 : 7));
-      if (balloonSpawnTimer <= 0 && activeBouquets < desiredBouquets) {
+      const desiredBouquets = wave.bouquets >= 0 ? wave.bouquets : Math.min(7, 4 + round.n);
+      if (!celebrating && balloonSpawnTimer <= 0 && activeBouquets < desiredBouquets) {
         if (!firstBouquetSpawned) {
           firstBouquetSpawned = true;
           targets.spawnBalloonBouquet(framing, { preferredX: 0.0, vx: 0.0, vy: 0.26, tier: 'medium' });
           balloonSpawnTimer = 1.4;
         } else {
           targets.spawnBalloonBouquet(framing);
-          balloonSpawnTimer = state.act === 0 ? 2.1 : 1.7;
+          balloonSpawnTimer = round.n === 1 ? 2.1 : 1.7;
         }
       }
 
       // Sky-Post Treasure Piñata drifts by now and then (a bonus, not a wave type)
       pinataSpawnTimer -= safeDt;
-      if (pinataSpawnTimer <= 0 && !targets.pinata.active) {
+      if (!celebrating && pinataSpawnTimer <= 0 && !targets.pinata.active) {
         targets.spawnPinata(framing);
         pinataSpawnTimer = 22.0 + Math.random() * 8.0;
       }
 
-      if (state.act >= 1 && wave.blimps > 0) {
+      if (!celebrating && F.blimps && wave.blimps > 0) {
         airshipSpawnTimer -= safeDt;
-        const maxShips = Math.min(wave.blimps, state.act >= 2 ? 2 : 1);
+        const maxShips = Math.min(wave.blimps, round.n >= 3 ? 2 : 1);
         if (airshipSpawnTimer <= 0 && activeShips < maxShips) {
-          const withCrate = state.act >= 2 && Math.random() < 0.78;
+          const withCrate = F.crates && Math.random() < 0.78;
           targets.spawnAirship(framing, { isBoss: false, withCrate });
-          airshipSpawnTimer = state.act >= 2 ? 5.6 : 7.0;
+          airshipSpawnTimer = round.n >= 3 ? 5.6 : 7.0;
         }
       }
-      if (state.act >= 1 && wave.planes) {
+      if (!celebrating && F.planes && wave.planes) {
         copterSpawnTimer -= safeDt;
         if (copterSpawnTimer <= 0 && !targets.copter.active) {
           targets.spawnCopter(framing);
@@ -902,7 +972,7 @@ export default {
         }
       }
 
-      if (state.act >= 2 && wave.name === 'balloons') {
+      if (!celebrating && F.storm && wave.name === 'balloons') {
         stormSpawnTimer -= safeDt;
         if (stormSpawnTimer <= 0 && !targets.stormPuff.active) {
           targets.spawnStormPuff(framing);
@@ -912,12 +982,12 @@ export default {
 
       // Ally hot air balloon + firebox: only when the sky is busy, never when it is empty
       allyCd -= safeDt;
-      if (allyCd <= 0 && state.act >= 1 && !ally.active) {
+      if (!celebrating && allyCd <= 0 && F.ally && !ally.active) {
         const busy = activeBouquets + activeShips + (targets.copter.active ? 1 : 0) + (bossActive ? 2 : 0);
         if (busy >= 4 && ally.spawn(framing)) allyCd = 55.0;
       }
 
-      if (state.act === 3 && !bossSpawnedInCycle && !bossActive) {
+      if (!celebrating && F.boss && round.saved >= 3 && !bossSpawnedInCycle && !bossActive) {
         bossSpawnedInCycle = true;
         targets.spawnAirship(framing, { isBoss: true, withCrate: true });
         const flankX = (framing.maxClusterX ?? 2.2) * 0.72;
@@ -1041,6 +1111,7 @@ export default {
           buzzHands(0.7, 60);
         },
       });
+      feel.update(safeDt, elapsed, { headLocal: _headLocal, floorY: roomFloorY, PW, PH, meadowY: framing.meadowY });
       vfx.update(safeDt);
     }
 
@@ -1059,6 +1130,7 @@ export default {
       rig.dispose();
       targets.dispose();
       ally.dispose();
+      feel.dispose();
       skyModels.dispose();
       flumpkins.dispose();
       if (import.meta.env.DEV && window.__skyRescue?.ally) delete window.__skyRescue;
