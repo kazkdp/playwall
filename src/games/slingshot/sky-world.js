@@ -12,11 +12,11 @@
 //   (dusk only)  star field     real-depth stars above the horizon + a shooting star now and then
 // World swaps change uniforms only (no shader compiles). A 64 px PMREM of the dome lights the fort.
 import {
-  AdditiveBlending, BackSide, BufferGeometry, CircleGeometry, Color, ConeGeometry, BoxGeometry,
+  AdditiveBlending, BackSide, BufferGeometry, CircleGeometry, Color,
   Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, PMREMGenerator,
   PlaneGeometry, Points, Quaternion, Scene, ShaderMaterial, SphereGeometry, Vector3,
 } from '@iwsdk/core';
-import { WORLD_DEFS, frameWorld, worldTheme } from './world-config.js';
+import { WORLD_DEFS, FORTRESS_Z, frameWorld, worldTheme } from './world-config.js';
 
 export const WORLD_CATALOG = Object.freeze(WORLD_DEFS.map(def => Object.freeze({ ...def, theme: worldTheme(def) })));
 
@@ -35,6 +35,7 @@ const DOME_VERT = `
 const DOME_FRAG = `
   uniform vec3 uZenith, uMid, uHorizon, uCloudLit, uCloudDark, uSun, uSunDir, uFlash;
   uniform float uT, uStars;
+  uniform vec3 uFocus; uniform float uFocusW;
   varying vec3 vDir;
   ${NOISE}
   void main() {
@@ -42,8 +43,9 @@ const DOME_FRAG = `
     float h = d.y;
     float az = atan(d.x, -d.z);
     // the real horizon is at eye level (the countryside is a real floor): sky above, haze below
-    vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.22, h));
-    col = mix(col, uZenith, smoothstep(0.18, 0.85, h));
+    // Ghibli sky: a pale band at the horizon, deep saturated blue soon above it
+    vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.12, h));
+    col = mix(col, uZenith, smoothstep(0.1, 0.55, h));
     col = mix(col, uHorizon * 0.92, smoothstep(0.0, -0.3, h));
     // sun: small bright disc, warm glow round it
     float sd = acos(clamp(dot(d, normalize(uSunDir)), -1.0, 1.0));
@@ -54,7 +56,7 @@ const DOME_FRAG = `
     vec2 cu = vec2(az * 2.4 + uT * 0.003, h * 7.0);
     float n = fbm(cu);
     float top = fbm(cu + vec2(0.0, 0.16));
-    float cloud = smoothstep(0.5, 0.66, n) * smoothstep(-0.02, 0.05, h) * exp(-h * h * 9.0);
+    float cloud = smoothstep(0.56, 0.7, n) * smoothstep(-0.02, 0.05, h) * exp(-h * h * 14.0) * 0.8;
     float lit = clamp((n - top) * 5.0 + 0.5, 0.0, 1.0);
     vec3 cc = mix(uCloudDark, uCloudLit, lit) + uSun * exp(-sd * sd * 8.0) * 0.25 * lit;
     // far stars at dusk
@@ -66,6 +68,10 @@ const DOME_FRAG = `
     col += vec3(0.95, 0.93, 1.0) * star * uStars * smoothstep(0.08, 0.3, h) * (1.0 - cloud);
     col = mix(col, cc, cloud * 0.92);
     col = mix(col, uSun, disc * (1.0 - cloud * 0.85));
+    // focus: the sky right behind the fort is a touch brighter and warmer, the window edges a touch
+    // deeper and cooler, so the eye settles on the fort
+    float fa = acos(clamp(dot(d, normalize(uFocus)), -1.0, 1.0)) / uFocusW;
+    col = mix(col * vec3(1.03, 1.02, 0.98) + uSun * 0.05, col * vec3(0.86, 0.9, 1.0), smoothstep(0.35, 1.05, fa));
     col += uFlash;
     gl_FragColor = vec4(col, 1.0);
   }
@@ -89,7 +95,8 @@ const GROUND_FRAG = `
     vec2 cell = floor(q); vec2 f = fract(q);
     float h = hash12(cell);
     vec3 col = h < 0.42 ? uA : (h < 0.78 ? uB : uC);
-    col *= 0.9 + 0.18 * vnoise(p * 0.9 + h * 13.0);
+    col *= 0.93 + 0.12 * vnoise(p * 0.9 + h * 13.0);
+    col = mix(col, (uA + uB + uC) / 3.0, 0.18); // calm: the fields stay quiet, the fort is the star
     // hedgerows along the field edges (wider with distance, so they never shimmer)
     float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
     float hw = 0.035 + dist * 0.0012;
@@ -107,7 +114,7 @@ const GROUND_FRAG = `
     float lamp = step(0.988, hash12(lc + 71.0)) * smoothstep(0.2, 0.0, length(fract(lq) - 0.5));
     col += vec3(1.0, 0.7, 0.32) * lamp * uLights * 1.6;
     // aerial haze into the horizon colour
-    col = mix(col, uHaze, smoothstep(9.0, 62.0, dist) * 0.92);
+    col = mix(col, uHaze, smoothstep(10.0, 56.0, dist) * 0.9);
     col += uFlash * 0.5;
     gl_FragColor = vec4(col, 1.0);
   }
@@ -143,6 +150,67 @@ const PUFF_FRAG = `
     col = mix(col, uHorizon, smoothstep(8.0, 26.0, vD) * 0.4);
     col += uFlash * 0.3;
     gl_FragColor = vec4(col, a * vSeed.z);
+  }
+`;
+
+// Towering Ghibli cumulus ("castle clouds"): stacked billows on a flat base, sunlit on the sun's side with a
+// silver lining, cool blue in shadow, hazed by distance. Billboards facing the eye, framing the fort.
+const TOWER_ASPECT = 0.78;
+const TOWER_VERT = `
+  attribute vec4 aSeed; varying vec2 vUv; varying vec4 vSeed; varying float vD; varying vec3 vRight;
+  void main() {
+    vUv = uv; vSeed = aSeed;
+    mat4 im = mat4(1.0);
+    #ifdef USE_INSTANCING
+      im = instanceMatrix;
+    #endif
+    vec4 w = modelMatrix * im * vec4(position, 1.0);
+    vRight = normalize(mat3(modelMatrix) * mat3(im) * vec3(1.0, 0.0, 0.0));
+    vec4 mv = viewMatrix * w;
+    vD = -mv.z;
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+const TOWER_FRAG = `
+  uniform vec3 uLit, uDark, uHorizon, uSun, uSunDir, uFlash; uniform float uT;
+  varying vec2 vUv; varying vec4 vSeed; varying float vD; varying vec3 vRight;
+  ${NOISE}
+  void main() {
+    // square-ish metres: the billboard is ASPECT wide per 1 high
+    vec2 p = vec2((vUv.x - 0.5) * ${TOWER_ASPECT.toFixed(2)}, vUv.y);
+    float sunSide = sign(dot(normalize(vec3(uSunDir.x, 0.0, uSunDir.z)), vRight) + 1e-4);
+    float F = 0.0; vec2 G = vec2(0.0);
+    // 12 round billows (a soft metaball field, so they melt into one cloud) in 4 rows: a wide base, narrowing as it climbs
+    for (int i = 0; i < 12; i++) {
+      float fi = float(i);
+      float row = fi < 4.0 ? 0.0 : (fi < 7.0 ? 1.0 : (fi < 10.0 ? 2.0 : 3.0));
+      float first = row == 0.0 ? 0.0 : (row == 1.0 ? 4.0 : (row == 2.0 ? 7.0 : 10.0));
+      float cnt = row == 0.0 ? 4.0 : (row == 3.0 ? 2.0 : 3.0);
+      float k = fi - first;
+      float hx = hash12(vSeed.xy * 31.0 + fi * 7.13);
+      float hy = hash12(vSeed.yx * 17.0 + fi * 3.71);
+      float wr = 0.3 - row * 0.06;
+      vec2 c = vec2(-wr + (k + 0.5) / cnt * 2.0 * wr + (hx - 0.5) * 0.08, 0.13 + row * 0.19 + (hy - 0.5) * 0.06);
+      float r = 0.15 - row * 0.016 + hx * 0.035;
+      vec2 d = (p - c) / r;
+      float g = exp(-dot(d, d) * 2.0);
+      F += g;
+      G += -4.0 * d / r * g;
+    }
+    vec3 nrm = normalize(vec3(-G * 0.03, 1.0));
+    float n = fbm(p * 10.0 + vSeed.zw * 9.0 + vec2(uT * 0.004, 0.0));
+    float edge = F - 0.42 + (n - 0.5) * 0.3;
+    float a = smoothstep(0.0, 0.16, edge) * smoothstep(0.02, 0.1, p.y + (n - 0.5) * 0.04);
+    if (a < 0.01) discard;
+    // light: sun from one side and above; flat darker base; silver lining on the sunlit silhouette
+    vec3 L = normalize(vec3(sunSide * 0.7, 0.65, 0.3));
+    float ndl = clamp(dot(nrm, L) * 0.6 + 0.45, 0.0, 1.0);
+    ndl = mix(ndl, 1.0, smoothstep(0.5, 1.3, F) * 0.25); // thick middles glow a little
+    float base = smoothstep(0.04, 0.3, p.y);
+    vec3 col = mix(uDark, uLit, ndl * (0.55 + 0.45 * base));
+    col += uSun * pow(1.0 - smoothstep(0.0, 0.22, edge), 2.0) * smoothstep(0.0, 0.6, ndl) * 0.35;
+    col = mix(col, uHorizon, smoothstep(14.0, 44.0, vD) * 0.6);
+    gl_FragColor = vec4(col + uFlash * 0.3, a * vSeed.w);
   }
 `;
 
@@ -183,9 +251,20 @@ const FLY_VERT = `
     gl_Position = projectionMatrix * mv;
   }
 `;
+// by day the motes are dandelion fluff drifting past the fort (a soft core and fine filaments); at dusk fireflies
 const FLY_FRAG = `
-  uniform vec3 uColor; uniform float uGain; varying float vA;
-  void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float a = exp(-dot(p, p) * 5.0) * vA * uGain; if (a < 0.01) discard; gl_FragColor = vec4(uColor * a, 1.0); }
+  uniform vec3 uColor; uniform float uGain, uFluff; varying float vA;
+  void main() {
+    vec2 p = gl_PointCoord * 2.0 - 1.0;
+    float r = length(p);
+    float glow = exp(-dot(p, p) * 5.0);
+    float ang = atan(p.y, p.x);
+    float fil = pow(abs(cos(ang * 6.0)), 18.0) * smoothstep(1.0, 0.25, r) * smoothstep(0.05, 0.2, r);
+    float fluff = exp(-r * r * 60.0) + fil * 0.55 + exp(-r * r * 3.0) * 0.12;
+    float a = mix(glow, fluff, uFluff) * vA * uGain;
+    if (a < 0.01) discard;
+    gl_FragColor = vec4(uColor * a, 1.0);
+  }
 `;
 
 const STAR_VERT = `
@@ -230,8 +309,8 @@ const SHOOT_FRAG = `
 
 const _c = new Color();
 
-/** Rolling hills round the horizon + 3 small floating islands (merged, vertex-coloured). */
-function createHillsAndIsletsGeometry(E, win, groundY) {
+/** Rolling hills round the horizon (merged, vertex-coloured). The floating islets are gone: they pulled the eye off the fort. */
+function createHillsGeometry(E, groundY) {
   const parts = [];
   const m = new Matrix4(); const q = new Quaternion(); const v = new Vector3(); const sc = new Vector3();
   const add = (g, x, y, z, s, hex) => {
@@ -267,25 +346,6 @@ function createHillsAndIsletsGeometry(E, win, groundY) {
   const hills = new BufferGeometry();
   hills.setAttribute('position', new Float32BufferAttribute(hp, 3));
   add(hills, 0, 0, 0, 1, 0x5e8a5a);
-  // floating islets: placed by view angle so they show in the window, never below the countryside
-  const isles = [
-    { u: 0.08, v: 0.62, dist: 20, s: 0.75 },
-    { u: 0.8, v: 0.8, dist: 26, s: 0.95 },
-    { u: 0.94, v: 0.35, dist: 15, s: 0.5 },
-  ];
-  for (const it of isles) {
-    const el = win.bot + it.v * (win.top - win.bot);
-    const az = (it.u * 2 - 1) * win.h * 0.92;
-    const x = E.x + Math.sin(az) * Math.cos(el) * it.dist;
-    const y = Math.max(groundY + 4.5, E.y + Math.sin(el) * it.dist);
-    const z = E.z - Math.cos(az) * Math.cos(el) * it.dist;
-    const s = it.s;
-    add(new ConeGeometry(0.9, 1.6, 7, 1).rotateX(Math.PI), x, y - 0.8 * s, z, s, 0x7a6a5a);  // rock under
-    add(new ConeGeometry(1.0, 0.22, 9, 1), x, y + 0.06 * s, z, s, 0x6aa05a);               // grassy cap
-    add(new BoxGeometry(0.26, 0.9, 0.26), x + 0.3 * s, y + 0.5 * s, z, s, 0xe8dcc8);         // tower
-    add(new ConeGeometry(0.24, 0.38, 6, 1), x + 0.3 * s, y + 1.14 * s, z, s, 0xc4553a);    // terracotta cap
-    if (s > 0.9) add(new BoxGeometry(0.18, 0.5, 0.18), x - 0.35 * s, y + 0.3 * s, z + 0.1, s, 0xe8dcc8);
-  }
   let n = 0;
   for (const g of parts) n += g.attributes.position.count;
   const pos = new Float32Array(n * 3); const nor = new Float32Array(n * 3); const col = new Float32Array(n * 3);
@@ -341,6 +401,9 @@ export function createSkyWorld({ PW, PH, parent, deckY, framing = null, clipMat,
     uCloudLit: { value: new Color() }, uCloudDark: { value: new Color() }, uSun: { value: new Color() },
     uSunDir: { value: new Vector3(0, 0.2, -1) }, uFlash: { value: new Color(0, 0, 0) }, uT: { value: 0 },
     uStars: { value: 0 },
+    // the fort's direction from the eye and the window's half-width angle (the dome's vignette)
+    uFocus: { value: new Vector3(0, deckY + 0.25 - frame.eye.y, FORTRESS_Z - frame.eye.z).normalize() },
+    uFocusW: { value: Math.max(0.35, win.h) },
   };
 
   // ---- sky dome ----
@@ -365,8 +428,8 @@ export function createSkyWorld({ PW, PH, parent, deckY, framing = null, clipMat,
   ground.frustumCulled = false;
   root.add(ground);
 
-  // ---- hills + floating islets ----
-  const islGeo = regG(createHillsAndIsletsGeometry(E, win, groundY));
+  // ---- hills round the horizon ----
+  const islGeo = regG(createHillsGeometry(E, groundY));
   const isleMat = clipMat(regM(new ShaderMaterial({
     uniforms: { uSun: U.uSun, uSunDir: U.uSunDir, uHorizon: U.uHorizon, uMid: U.uMid, uFlash: U.uFlash },
     vertexShader: ISLE_VERT, fragmentShader: ISLE_FRAG,
@@ -411,7 +474,7 @@ export function createSkyWorld({ PW, PH, parent, deckY, framing = null, clipMat,
     for (let i = 0; i < PUFFS; i++) {
       const dist = 22 - (i / PUFFS) * 17.5 + pr() * 1.5; // far first: drawn back to front
       const az = (pr() * 2 - 1) * (win.h + 0.35);
-      const el = win.bot - 0.1 + pr() * (win.top - win.bot + 0.2);
+      const el = win.bot - 0.1 + Math.pow(pr(), 1.8) * (win.top - win.bot + 0.2); // most sit low, under the deck
       const y = Math.max(groundY + 2.5, E.y + Math.sin(el) * dist);
       puffState.push({
         base: new Vector3(E.x + Math.sin(az) * Math.cos(el) * dist, y, E.z - Math.cos(az) * Math.cos(el) * dist),
@@ -422,6 +485,40 @@ export function createSkyWorld({ PW, PH, parent, deckY, framing = null, clipMat,
   }
   puffGeo.setAttribute('aSeed', new InstancedBufferAttribute(puffSeed, 4));
   root.add(puffs);
+
+  // ---- castle clouds: tall sunlit cumulus at the window's sides, framing the fort ----
+  const TOWERS = 6;
+  const towerGeo = regG(new PlaneGeometry(1, 1).translate(0, 0.5, 0));
+  const towerSeed = new Float32Array(TOWERS * 4);
+  const towerMat = clipMat(regM(new ShaderMaterial({
+    uniforms: { uLit: { value: puffLit }, uDark: { value: puffDark }, uHorizon: U.uHorizon, uSun: U.uSun, uSunDir: U.uSunDir, uFlash: U.uFlash, uT: U.uT },
+    vertexShader: TOWER_VERT, fragmentShader: TOWER_FRAG, transparent: true, depthWrite: false,
+  })));
+  const towers = new InstancedMesh(towerGeo, towerMat, TOWERS);
+  towers.frustumCulled = false;
+  towers.renderOrder = order.far + 0.02;
+  {
+    let ts = 9157;
+    const tr = () => { ts = (ts * 16807) % 2147483647; return ts / 2147483647; };
+    const m4 = new Matrix4(); const vx = new Vector3(); const vy = new Vector3(); const vz = new Vector3(); const pos = new Vector3();
+    for (let i = 0; i < TOWERS; i++) {
+      const side = i % 2 ? 1 : -1;
+      const far = i < 2 ? 0 : 1;
+      const dist = 26 + far * 8 + tr() * 6;
+      const az = side * win.h * (0.38 + tr() * 0.32 + far * 0.12);
+      const H = 10 + tr() * 7 - far * 2;
+      pos.set(E.x + Math.sin(az) * dist, groundY + 1.5 + tr() * 2, E.z - Math.cos(az) * dist);
+      vz.copy(E).sub(pos).setY(0).normalize();
+      vx.set(0, 1, 0).cross(vz).normalize();
+      vy.set(0, 1, 0);
+      m4.makeBasis(vx, vy, vz).scale(new Vector3(H * TOWER_ASPECT, H, 1)).setPosition(pos);
+      towers.setMatrixAt(i, m4);
+      towerSeed.set([tr(), tr(), tr(), 0.88], i * 4);
+    }
+  }
+  towerGeo.setAttribute('aSeed', new InstancedBufferAttribute(towerSeed, 4));
+  towers.instanceMatrix.needsUpdate = true;
+  root.add(towers);
 
   // ---- motes round the fort: pollen by day, fireflies at dusk (GPU-animated) ----
   const FLIES = 36;
@@ -438,7 +535,7 @@ export function createSkyWorld({ PW, PH, parent, deckY, framing = null, clipMat,
   flyGeo.setAttribute('position', new Float32BufferAttribute(flyPos, 3));
   flyGeo.setAttribute('aSeed', new Float32BufferAttribute(flySeed, 4));
   const flyMat = clipMat(regM(new ShaderMaterial({
-    uniforms: { uT: U.uT, uScale: { value: 900 }, uSpanY: { value: 1.3 }, uColor: { value: new Color(0xffd27a) }, uGain: { value: 1.4 } },
+    uniforms: { uT: U.uT, uScale: { value: 900 }, uSpanY: { value: 1.3 }, uColor: { value: new Color(0xffd27a) }, uGain: { value: 1.4 }, uFluff: { value: 0 } },
     vertexShader: FLY_VERT, fragmentShader: FLY_FRAG, transparent: true, depthWrite: false, blending: AdditiveBlending,
   })));
   const flies = new Points(flyGeo, flyMat);
@@ -510,7 +607,9 @@ export function createSkyWorld({ PW, PH, parent, deckY, framing = null, clipMat,
     puffLit.setHex(k.mistLit); puffDark.setHex(k.mistDark);
     const dusk = def.particleMode === 'fireflies';
     flyMat.uniforms.uColor.value.setHex(def.particleColor ?? 0xffd27a);
-    flyMat.uniforms.uGain.value = dusk ? 1.4 : 0.55;
+    flyMat.uniforms.uGain.value = dusk ? 1.4 : 0.8;
+    flyMat.uniforms.uFluff.value = dusk ? 0 : 1;
+    flyMat.uniforms.uScale.value = dusk ? 900 : 2400; // fluff is bigger than a firefly
     for (const fn of worldListeners) fn(def);
     rebuildEnvironment();
   }

@@ -5,7 +5,7 @@
 import {
   CanvasTexture, SRGBColorSpace, NoColorSpace, RepeatWrapping,
   MeshStandardMaterial, MeshBasicMaterial,
-  Shape, ExtrudeGeometry, CylinderGeometry, TorusGeometry, SphereGeometry, BoxGeometry, ConeGeometry,
+  Shape, ExtrudeGeometry, CylinderGeometry, SphereGeometry, BoxGeometry,
   Float32BufferAttribute, Color, Group, Mesh, BufferGeometry,
 } from '@iwsdk/core';
 
@@ -25,6 +25,65 @@ function makeCanvasTex(size, draw, isColor = true) {
   t.wrapT = RepeatWrapping;
   t.anisotropy = 8;
   return t;
+}
+
+/** A dandelion seed head: thin white filaments radiating from the centre (half = a seed's parachute). */
+function createFluffGeometry(count, half = false) {
+  const pos = [];
+  let sd = half ? 7 : 3;
+  const rnd = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+  for (let i = 0; i < count; i++) {
+    // even spread on the sphere (or the top half), each filament a thin tapered blade with a tiny tuft
+    const y = half ? 0.25 + rnd() * 0.75 : 1 - 2 * (i + 0.5) / count;
+    const r = Math.sqrt(Math.max(0, 1 - y * y));
+    const a = i * 2.39996 + rnd() * 0.3;
+    const d = [Math.cos(a) * r, y, Math.sin(a) * r];
+    const side = [-Math.sin(a), 0, Math.cos(a)];
+    const w = 0.035;
+    const tip = [d[0], d[1], d[2]];
+    const b0 = [side[0] * w, side[1] * w, side[2] * w];
+    const b1 = [-side[0] * w, -side[1] * w, -side[2] * w];
+    pos.push(...b0, ...tip, ...b1);
+    // tuft at the end: a small cross
+    const t = 0.13;
+    pos.push(tip[0] + side[0] * t, tip[1] + t * 0.3, tip[2] + side[2] * t, tip[0] - side[0] * t, tip[1] + t * 0.3, tip[2] - side[2] * t, tip[0], tip[1] - t * 0.2, tip[2]);
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** A pinecone along its y axis: 8 rings of 7 scales, fat in the middle, pale scale tips (vertex colours). */
+function createPineconeGeometry() {
+  const pos = []; const col = [];
+  const rings = 8; const per = 7;
+  for (let k = 0; k < rings; k++) {
+    const v = k / (rings - 1);
+    const y = -1 + v * 2;
+    const rad = Math.sin(Math.PI * (0.12 + v * 0.8)) * 0.78 + 0.1;
+    for (let j = 0; j < per; j++) {
+      const a = (j + (k % 2) * 0.5) / per * Math.PI * 2;
+      const c = [Math.cos(a), Math.sin(a)];
+      const s0 = [Math.cos(a - 0.5), Math.sin(a - 0.5)];
+      const s1 = [Math.cos(a + 0.5), Math.sin(a + 0.5)];
+      // a scale: a small pyramid with its tip sticking out and down
+      const base0 = [s0[0] * rad * 0.55, y + 0.12, s0[1] * rad * 0.55];
+      const base1 = [s1[0] * rad * 0.55, y + 0.12, s1[1] * rad * 0.55];
+      const top = [c[0] * rad * 0.4, y + 0.32, c[1] * rad * 0.4];
+      const tip = [c[0] * rad, y - 0.05, c[1] * rad];
+      const dark = [0.34, 0.2, 0.1]; const pale = [0.78, 0.55, 0.32];
+      for (const [a1, b1, c1] of [[base0, tip, top], [base1, top, tip], [base0, base1, tip]]) {
+        pos.push(...a1, ...b1, ...c1);
+        for (const vtx of [a1, b1, c1]) col.push(...(vtx === tip ? pale : dark));
+      }
+    }
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new Float32BufferAttribute(col, 3));
+  geo.computeVertexNormals();
+  return geo;
 }
 
 export function bakeEdgeAO(geo, baseHex = 0xffffff, strength = 0.24) {
@@ -316,118 +375,87 @@ export function createMaterialLibrary() {
     color: 0x57331d, emissive: 0x160c06, emissiveIntensity: 0.03,
     roughness: 0.82, metalness: 0.04,
   }));
-  const crystalCoreGlow = regMat(new MeshBasicMaterial({
-    color: 0xc8ffff, transparent: true, opacity: 0.88, toneMapped: false,
+  // ---- the forest set (Kas 2026-12-11): acorn, dandelion puff, pinecone ----
+  const ammoIron = regMat(new MeshStandardMaterial({ // acorn shell: glossy chestnut
+    color: 0xa0612a, emissive: 0x2a1406, emissiveIntensity: 0.12, roughness: 0.32, metalness: 0.0,
   }));
-  const ammoIron = regMat(new MeshStandardMaterial({
-    color: 0x3a404a, bumpMap: stoneBump, bumpScale: 0.008,
-    roughness: 0.30, metalness: 0.86,
+  const acornCap = regMat(new MeshStandardMaterial({
+    color: 0x7a5634, bumpMap: woodBump, bumpScale: 0.01, roughness: 0.92, metalness: 0.0,
   }));
-  const ammoSplit = regMat(new MeshStandardMaterial({
-    color: 0x26b2ff, emissive: 0x0088ee, emissiveIntensity: 0.48,
-    roughness: 0.18, metalness: 0.78,
+  const ammoSplit = regMat(new MeshStandardMaterial({ // dandelion seed heads: soft white, a little glow
+    color: 0xfdfbf2, emissive: 0xfff6dc, emissiveIntensity: 0.35, roughness: 0.95, metalness: 0.0,
   }));
   const ammoSplitAura = regMat(new MeshBasicMaterial({
-    color: 0x66e8ff, transparent: true, opacity: 0.22, depthWrite: false, toneMapped: false,
+    color: 0xffffff, transparent: true, opacity: 0.28, depthWrite: false, toneMapped: false,
   }));
-  const ammoBlast = regMat(new MeshStandardMaterial({
-    color: 0x2a2426, emissive: 0x8a1c08, emissiveIntensity: 0.35,
-    roughness: 0.42, metalness: 0.62,
-  }));
-  const fuseGlow = regMat(new MeshBasicMaterial({
-    color: 0xffd24d, toneMapped: false,
-  }));
-  const sparkOuterGlow = regMat(new MeshBasicMaterial({
-    color: 0xff5a1a, transparent: true, opacity: 0.85, toneMapped: false,
+  const seedBrown = regMat(new MeshStandardMaterial({ color: 0x6a4a2a, roughness: 0.8, metalness: 0.0 }));
+  const ammoBlast = regMat(new MeshStandardMaterial({ // pinecone scales (vertex colours: darker deep in, pale tips)
+    color: 0xffffff, vertexColors: true, roughness: 0.78, metalness: 0.0, flatShading: true,
   }));
 
   // ---- Shared sub-geometries for ammo and stars ----
   const geos = {
     goldStar: createGoldStarGeometry(0.072, 0.032, 0.022),
-    fuse: new CylinderGeometry(0.0055, 0.0065, 0.036, 6),
-    bombCollar: new CylinderGeometry(0.020, 0.026, 0.016, 10),
-    bombSpike: new ConeGeometry(0.009, 0.022, 5),
-    fuseSpark: new SphereGeometry(0.014, 8, 6),
     orbSphere: new SphereGeometry(1, 20, 16),
     orbMiniSphere: new SphereGeometry(1, 14, 10),
-    orbBand: new TorusGeometry(1.02, 0.10, 8, 24),
+    acornNut: new SphereGeometry(1, 18, 14),
+    acornCap: new SphereGeometry(1.06, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.42),
+    acornStem: new CylinderGeometry(0.08, 0.12, 0.34, 6),
+    fluff: createFluffGeometry(48),
+    pappus: createFluffGeometry(14, true),
+    pinecone: createPineconeGeometry(),
   };
 
   /**
-   * Builds unmistakable zero-instruction 3D ammo silhouettes:
-   * - 'iron':  Heavy forged iron cannonball with thick riveted brass equatorial hoop
-   * - 'split': 3 distinct cobalt-cyan mini-spheres visibly orbiting a tiny brass core!
-   * - 'blast': Classic cast-iron spiky bomb with brass collar, curved rope fuse & crackling spark!
+   * The forest set (Kas picked it 2026-12-11; original, nothing like birds or bombs):
+   * - 'iron':  an ACORN: a glossy chestnut nut in a rough cap with a little stem (heavy, rolls on)
+   * - 'split': a DANDELION PUFF: a white seed head with three seed tufts round it (splits into 3 seeds)
+   * - 'seed':  one dandelion seed under its little white parachute (the split's children)
+   * - 'blast': a PINECONE: stacked scales (bounces from piece to piece)
    */
   function buildAmmoOrbMesh(ammoType, radius) {
     const g = new Group();
     if (ammoType === 'iron') {
-      const core = new Mesh(geos.orbSphere, ammoIron);
-      core.scale.setScalar(radius);
-      const band = new Mesh(geos.orbBand, brass);
-      band.scale.setScalar(radius);
-      const crossBand = new Mesh(geos.orbBand, brass);
-      crossBand.scale.setScalar(radius * 0.99);
-      crossBand.rotation.y = Math.PI * 0.5;
-      g.add(core, band, crossBand);
+      const nut = new Mesh(geos.acornNut, ammoIron);
+      nut.scale.set(radius * 0.92, radius * 1.08, radius * 0.92);
+      nut.position.y = -radius * 0.12;
+      const cap = new Mesh(geos.acornCap, acornCap);
+      cap.scale.setScalar(radius * 0.95);
+      cap.position.y = -radius * 0.02;
+      const stem = new Mesh(geos.acornStem, acornCap);
+      stem.scale.setScalar(radius);
+      stem.position.y = radius * 1.08;
+      g.add(nut, cap, stem);
     } else if (ammoType === 'split') {
-      // Unmistakable 3-Orb Cluster Pod: 3 bright cobalt mini-spheres orbiting a tiny brass core!
-      const coreHub = new Mesh(geos.orbMiniSphere, brightBrass);
-      coreHub.scale.setScalar(radius * 0.30);
+      const core = new Mesh(geos.orbMiniSphere, seedBrown);
+      core.scale.setScalar(radius * 0.22);
+      const head = new Mesh(geos.fluff, ammoSplit);
+      head.scale.setScalar(radius);
       const aura = new Mesh(geos.orbSphere, ammoSplitAura);
-      aura.scale.setScalar(radius * 1.08);
+      aura.scale.setScalar(radius * 1.02);
+      // the three seeds it will split into, turning slowly round the head
       const orbitGroup = new Group();
-      const miniR = radius * 0.46;
-      const orbitR = radius * 0.62;
       for (let i = 0; i < 3; i++) {
         const a = (i / 3) * Math.PI * 2;
-        const orb = new Mesh(geos.orbMiniSphere, ammoSplit);
-        orb.scale.setScalar(miniR);
-        orb.position.set(Math.cos(a) * orbitR, Math.sin(a) * orbitR * 0.82, Math.sin(a * 2) * orbitR * 0.24);
-        const glint = new Mesh(geos.orbBand, crystalCoreGlow);
-        glint.scale.setScalar(miniR * 0.96);
-        glint.position.copy(orb.position);
-        orbitGroup.add(orb, glint);
+        const tuft = new Mesh(geos.pappus, ammoSplit);
+        tuft.scale.setScalar(radius * 0.5);
+        tuft.position.set(Math.cos(a) * radius * 0.9, Math.sin(a) * radius * 0.9, 0);
+        orbitGroup.add(tuft);
       }
-      g.add(coreHub, orbitGroup, aura);
+      g.add(core, head, aura, orbitGroup);
       g.userData.clusterOrbit = orbitGroup;
+    } else if (ammoType === 'seed') {
+      const seed = new Mesh(geos.orbMiniSphere, seedBrown);
+      seed.scale.set(radius * 0.32, radius * 0.6, radius * 0.32);
+      seed.position.y = -radius * 0.45;
+      const tuft = new Mesh(geos.pappus, ammoSplit);
+      tuft.scale.setScalar(radius * 1.1);
+      tuft.position.y = radius * 0.35;
+      g.add(seed, tuft);
     } else {
-      // Classic Cast-Iron Spiky Bomb with Flared Brass Collar, Rope Fuse & Crackling Flame Spark!
-      const core = new Mesh(geos.orbSphere, ammoBlast);
-      core.scale.setScalar(radius * 0.94);
-      const band = new Mesh(geos.orbBand, darkIron);
-      band.scale.setScalar(radius * 0.94);
-      band.rotation.x = Math.PI * 0.5;
-      g.add(core, band);
-
-      // 4 equatorial iron bomb studs so silhouette is jagged & unmistakably explosive
-      for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * Math.PI * 2 + Math.PI * 0.25;
-        const spike = new Mesh(geos.bombSpike, brightBrass);
-        const s = radius / 0.056;
-        spike.scale.setScalar(s * 0.9);
-        spike.position.set(Math.cos(a) * radius * 0.92, 0, Math.sin(a) * radius * 0.92);
-        spike.rotation.z = -Math.cos(a) * Math.PI * 0.5;
-        spike.rotation.x = Math.sin(a) * Math.PI * 0.5;
-        g.add(spike);
-      }
-
-      const collar = new Mesh(geos.bombCollar, brass);
-      collar.scale.setScalar(radius / 0.056);
-      collar.position.set(0, radius * 0.92, 0);
-      const fuse = new Mesh(geos.fuse, leather);
-      fuse.scale.setScalar(radius / 0.056);
-      fuse.position.set(radius * 0.12, radius * 1.24, 0);
-      fuse.rotation.z = -0.34;
-      const sparkGroup = new Group();
-      sparkGroup.position.set(radius * 0.24, radius * 1.50, 0);
-      const sparkCore = new Mesh(geos.fuseSpark, fuseGlow);
-      sparkCore.scale.setScalar((radius / 0.056) * 0.95);
-      const sparkHalo = new Mesh(geos.fuseSpark, sparkOuterGlow);
-      sparkHalo.scale.setScalar((radius / 0.056) * 1.45);
-      sparkGroup.add(sparkCore, sparkHalo);
-      g.add(collar, fuse, sparkGroup);
-      g.userData.spark = sparkGroup;
+      const cone = new Mesh(geos.pinecone, ammoBlast);
+      cone.scale.setScalar(radius);
+      g.add(cone);
     }
     return g;
   }
@@ -446,8 +474,8 @@ export function createMaterialLibrary() {
 
   return {
     materials: {
-      brass, brightBrass, goldStarMat, darkIron, walnut, leather, crystalCoreGlow,
-      ammoIron, ammoSplit, ammoBlast, fuseGlow,
+      brass, brightBrass, goldStarMat, darkIron, walnut, leather,
+      ammoIron, ammoSplit, ammoBlast,
     },
     buildAmmoOrbMesh,
     buildGoldStarMesh,

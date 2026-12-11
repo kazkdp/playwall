@@ -588,9 +588,6 @@ export function createSlingshotRig({ PW, PH, freeGroup, lib }) {
       mesh.userData.clusterOrbit.rotation.z = time * 2.6 + phaseOff;
       mesh.userData.clusterOrbit.rotation.y = time * 1.4 + phaseOff;
     }
-    if (mesh.userData.spark) {
-      mesh.userData.spark.scale.setScalar(0.84 + Math.sin(time * 26 + phaseOff) * 0.34);
-    }
   }
 
   function update(dt, time) {
@@ -750,6 +747,8 @@ export function createSlingshotRig({ PW, PH, freeGroup, lib }) {
     get currentAmmo() { return currentAmmo; },
     get loaded() { return loaded; },
     get pulling() { return pulling; },
+    /** where the aim arc lands right now (wall-local), or null */
+    get aimHit() { return targetRingGroup.visible ? targetRingGroup.position : null; },
     get tension() { return tension; },
     get waitingQueueCount() { return waitingQueueCount; },
     setHeadHeight,

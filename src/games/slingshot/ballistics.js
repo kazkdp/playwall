@@ -2,13 +2,15 @@
 // Zero Three.js or DOM dependencies so Node unit tests verify all physics & scoring rules deterministically.
 
 export const AMMO_TYPES = {
+  // the forest set (Kas 2026-12-11). Ids stay iron / split / blast so saved data and tests keep working.
+  // acorn: heavy, rolls on through what it hits
   iron: {
     id: 'iron',
-    name: 'Iron Cannonball',
+    name: 'Acorn',
     radius: 0.056,
     density: 8.2,
     restitution: 0.24,
-    friction: 0.55,
+    friction: 0.85,
     speedMul: 1.0,
     damageMul: 1.50,
     blastRadius: 0,
@@ -16,8 +18,9 @@ export const AMMO_TYPES = {
     splitCount: 0,
   },
   split: {
+    // dandelion puff: splits into 3 floaty seeds by itself on the way (or on a pinch)
     id: 'split',
-    name: 'Tri-Split Cluster',
+    name: 'Dandelion Puff',
     radius: 0.052,
     density: 5.4,
     restitution: 0.36,
@@ -29,17 +32,17 @@ export const AMMO_TYPES = {
     splitCount: 3,
   },
   blast: {
+    // pinecone: springy, bounces from piece to piece (no explosion)
     id: 'blast',
-    name: 'Fuse Bomb',
+    name: 'Pinecone',
     radius: 0.056,
-    density: 4.8,
-    restitution: 0.20,
-    friction: 0.60,
-    speedMul: 0.94,
-    damageMul: 1.15,
-    // Surgical blast radius: punchy and tactile without trivially wiping whole multi-wing fortresses
-    blastRadius: 0.62,
-    blastImpulse: 7.2,
+    density: 5.2,
+    restitution: 0.72,
+    friction: 0.5,
+    speedMul: 1.0,
+    damageMul: 1.2,
+    blastRadius: 0,
+    blastImpulse: 0,
     splitCount: 0,
   },
 };
@@ -65,7 +68,7 @@ export const MATERIAL_SPECS = {
   },
   ice: {
     density: 1.65,
-    friction: 0.04,
+    friction: 0.2, // slippery, but an all-ice fort must still stand on its own (was 0.04)
     restitution: 0.12,
     hp: 34,
     crackThreshold: 1.85,
@@ -294,7 +297,7 @@ export function findArcHitTarget(pts, boxes, floorY) {
 }
 
 /**
- * Computes three spread launch velocities when a Tri-Split Cluster Pod splits mid-flight.
+ * Computes three spread launch velocities when a dandelion puff bursts into its 3 seeds mid-flight.
  */
 export function computeTriSplitVelocities(baseVel, spreadAngleRad = 0.16) {
   const speed = Math.hypot(baseVel.x, baseVel.y, baseVel.z) || 6.0;

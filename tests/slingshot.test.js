@@ -14,7 +14,10 @@ import {
   countRemainingGems,
   computeStageStars,
 } from '../src/games/slingshot/ballistics.js';
-import { TOTAL_LEVELS, FORT_COUNT, WORLD_ORDER, LEVELS, getLevel, pieceExtents } from '../src/games/slingshot/levels.js';
+import { TOTAL_LEVELS, WORLD_ORDER, LEVELS, CURRICULUM, getLevel, pieceExtents } from '../src/games/slingshot/levels.js';
+import { generateFort } from '../src/games/slingshot/fort-gen.js';
+import { standCheck, winCheck, play } from './slingshot-sim.mjs';
+import { tutorialAim, hintsLearned, markHintsLearned, HINT_STORAGE_KEY } from '../src/games/slingshot/hints.js';
 import { KIT, KIT_FILES, kitCollider, fireworkBurstPoints, FIREWORK, JELLY, GEM, FORT_SCALE } from '../src/games/slingshot/fort-config.js';
 import { createGemGeometry } from '../src/games/slingshot/gems.js';
 import {
@@ -23,8 +26,6 @@ import {
   createDefaultProgress,
   recordLevelClear,
   getTotalStars,
-  getWorldIndexForLevel,
-  getLevelInWorld,
   loadCampaignProgress,
   saveCampaignProgress,
 } from '../src/games/slingshot/campaign.js';
@@ -145,12 +146,7 @@ test('campaign persistence tracks best stars, unlocks next stage, and round-trip
   p = recordLevelClear(p, 7, 2);
   assert.equal(getTotalStars(p), 5);
   assert.equal(MAX_CAMPAIGN_LEVELS, TOTAL_LEVELS);
-  assert.equal(getWorldIndexForLevel(1), 0);
-  assert.equal(getWorldIndexForLevel(5), 4);
-  assert.equal(getWorldIndexForLevel(6), 0);
-  assert.equal(getLevelInWorld(5), 1);
-  assert.equal(getLevelInWorld(6), 2);
-  assert.match(CAMPAIGN_STORAGE_KEY, /v2$/, 'new campaign: old 200-level progress is not reused');
+  assert.match(CAMPAIGN_STORAGE_KEY, /v3$/, 'new 24-level campaign: old progress is not reused');
 
   saveCampaignProgress(p, mockStorage);
   assert.ok(mem.has(CAMPAIGN_STORAGE_KEY));
@@ -160,43 +156,22 @@ test('campaign persistence tracks best stars, unlocks next stage, and round-trip
   assert.equal(getTotalStars(loaded), 5);
 });
 
-test('Fort Kit: 5 hand-built asymmetric forts (25-45 pieces) then mirrored, no overlaps, every piece supported', () => {
-  assert.equal(FORT_COUNT, 5);
-  assert.equal(TOTAL_LEVELS, 10);
-  assert.equal(LEVELS.length, 10);
-  assert.equal(WORLD_ORDER.length, 5);
+test('Levels: 24 generated forts on the deck, no overlaps, every piece supported', () => {
+  assert.equal(TOTAL_LEVELS, 24);
+  assert.equal(LEVELS.length, 24);
   const names = new Set();
-  const propsSeen = new Set();
-  let woodAll = 0; let stoneAll = 0;
-  const stoneForts = new Set();
   for (let i = 0; i < TOTAL_LEVELS; i++) {
     const lvl = getLevel(i);
     const P = lvl.pieces;
     names.add(lvl.name);
     assert.ok(WORLD_ORDER.includes(lvl.worldId));
-    assert.ok(P.length >= 25 && P.length <= 45, `${lvl.name}: ${P.length} pieces`);
-    assert.ok(Array.isArray(lvl.shots) && lvl.shots.length >= 3 && lvl.shots.length <= 6);
+    assert.equal(lvl.seed, CURRICULUM[i].seed, `${lvl.name}: the stored seed lays out (no fallback)`);
+    assert.ok(P.length >= 5 && P.length <= 64, `${lvl.name}: ${P.length} pieces`);
+    assert.equal(lvl.shots.length, 3, `${lvl.name}: 3 shots`);
     for (const s of lvl.shots) assert.ok(AMMO_TYPES[s], `${lvl.name} uses valid ammo ${s}`);
-    assert.ok(lvl.parShots >= 1 && lvl.parShots <= lvl.shots.length);
     assert.ok(P.filter(p => p.material === 'gem').length >= 2, `${lvl.name} has gem stars`);
-    assert.equal(P.filter(p => p.material === 'imp' || p.material === 'crystal').length, 0, 'no imps or crystals');
     assert.ok(P.filter(p => p.shape === 'lantern').length <= 3, 'at most 3 lanterns (3 light slots)');
-    const wood = P.filter(p => p.material === 'wood').length;
-    const stone = P.filter(p => p.material === 'stone').length;
-    woodAll += wood; stoneAll += stone;
-    if (stone > wood) stoneForts.add(lvl.id.replace('-mirror', ''));
-    for (const q of P) {
-      if (q.shape === 'kit') propsSeen.add(q.kit);
-      if (q.shape === 'jelly') propsSeen.add('jelly');
-      if (q.visualOnly) propsSeen.add(q.shape);
-      if (!q.visualOnly) assert.ok(MATERIAL_SPECS[q.material], `${lvl.name}: ${q.material} has a spec`);
-    }
-    // asymmetric: the mirror image differs from the fort
-    const key = (q) => `${q.material}${q.kit ?? ''}@${q.x.toFixed(3)},${q.y.toFixed(3)},${q.z.toFixed(3)}`;
-    const set = new Set(P.map(key));
-    const mirroredSame = P.every(q => set.has(key({ ...q, x: -q.x })));
-    assert.ok(!mirroredSame, `${lvl.name} is asymmetric`);
-
+    for (const q of P) if (!q.visualOnly) assert.ok(MATERIAL_SPECS[q.material], `${lvl.name}: ${q.material} has a spec`);
     const E = P.map(pieceExtents);
     const eps = 1e-4;
     for (let a = 0; a < P.length; a++) {
@@ -210,8 +185,8 @@ test('Fort Kit: 5 hand-built asymmetric forts (25-45 pieces) then mirrored, no o
         assert.equal(overlap, false, `${lvl.name}: #${a} ${P[a].material} overlaps #${b} ${P[b].material}`);
       }
       if (P[a].shape === 'windmill') {
-        const mount = P.some((q) => !q.visualOnly && q.material === 'wood' && Math.abs(q.z + q.d / 2 - P[a].mountZ) < 2e-3
-          && q.x - q.w / 2 <= P[a].x && P[a].x <= q.x + q.w / 2 && q.y <= P[a].y && P[a].y <= q.y + q.h);
+        const mount = P.some((q) => !q.visualOnly && q.shape === 'block' && Math.abs(q.z + q.d / 2 - P[a].mountZ) < 2e-3
+          && q.x - q.w / 2 <= P[a].x && P[a].x <= q.x + q.w / 2 && q.y - q.h / 2 <= P[a].y && P[a].y <= q.y + q.h / 2);
         assert.ok(mount, `${lvl.name}: windmill #${a} mounted on a beam's front face`);
         continue;
       }
@@ -228,12 +203,7 @@ test('Fort Kit: 5 hand-built asymmetric forts (25-45 pieces) then mirrored, no o
       }
     }
   }
-  assert.equal(names.size, 10);
-  assert.ok(woodAll / (woodAll + stoneAll) >= 0.6, `timber is ${(100 * woodAll / (woodAll + stoneAll)).toFixed(0)}% of the blocks`);
-  assert.ok(stoneForts.size <= 2, `stone-heavy forts: ${[...stoneForts].join(', ')}`);
-  for (const k of ['roof', 'battlement', 'spire', 'firework', 'icePillar', 'iceCube', 'jelly', 'sail', 'windmill', 'bell', 'lantern']) {
-    assert.ok(propsSeen.has(k), `${k} appears in some fort`);
-  }
+  assert.equal(names.size, 24);
   assert.equal(countRemainingGems([
     { material: 'gem', broken: false },
     { material: 'gem', broken: true },
@@ -241,17 +211,83 @@ test('Fort Kit: 5 hand-built asymmetric forts (25-45 pieces) then mirrored, no o
   ]), 1);
 });
 
-test('Fort Kit assets and payoffs: 10 GLBs + textures, procedural gem star, primitive colliders, fireworks keep out of the face', () => {
+test('Levels teach slowly (Kas 2026-12-11): one new thing per level, no firework with jelly, wood and ice first, stone least', () => {
+  const kinds = (P) => new Set(P.flatMap(p => (p.shape === 'kit' && p.kit !== 'gem') ? [p.kit] : (p.shape === 'jelly' || p.visualOnly) ? [p.shape] : []));
+  const seen = new Set();
+  const mats = { wood: 0, ice: 0, stone: 0 };
+  let allWood = 0; let allIce = 0; let threeRows = 0; let tall = 0; let long = 0;
+  LEVELS.forEach((lvl, i) => {
+    const P = lvl.pieces;
+    const k = kinds(P);
+    if (i === 0) {
+      assert.equal(k.size, 0, 'level 1: just timber and stars');
+      assert.ok(lvl.tutorial, 'level 1 shows the hint');
+      assert.ok(P.length <= 12, 'level 1 is small');
+    }
+    assert.ok(!(k.has('firework') && k.has('jelly')), `${lvl.name}: a firework box and a jelly cube never share a level`);
+    const fresh = [...k].filter(x => !seen.has(x));
+    assert.ok(fresh.length <= 1, `${lvl.name} shows off one new thing at a time (new: ${fresh.join(', ')})`);
+    for (const x of k) seen.add(x);
+    const m = { wood: 0, ice: 0, stone: 0 };
+    for (const p of P) if (p.shape === 'block') m[p.material]++;
+    for (const x in m) mats[x] += m[x];
+    if (m.stone > 0) assert.ok(i >= 16, `${lvl.name}: no stone before the Stone Keep (level 17)`);
+    if (m.wood && !m.ice && !m.stone) allWood++;
+    if (m.ice && !m.wood && !m.stone) allIce++;
+    const zs = P.map(p => p.z);
+    const xs = P.map(p => p.x);
+    if (Math.max(...zs) - Math.min(...zs) > 0.5) threeRows++;
+    if (Math.max(...P.map(p => p.y + p.h / 2)) > 0.52) tall++;
+    if (Math.max(...xs) - Math.min(...xs) > 0.75) long++;
+    if (i > 0) assert.ok(Math.max(...zs) - Math.min(...zs) > 0.2, `${lvl.name}: built in rows, not in a line`);
+  });
+  for (const x of ['roof', 'spire', 'battlement', 'sail', 'firework', 'jelly', 'windmill', 'bell', 'lantern']) assert.ok(seen.has(x), `${x} appears in some level`);
+  const total = mats.wood + mats.ice + mats.stone;
+  assert.ok(mats.stone / total <= 0.05, `stone is ${(100 * mats.stone / total).toFixed(0)}% of the blocks`);
+  assert.ok(mats.ice / total >= 0.25, `ice is ${(100 * mats.ice / total).toFixed(0)}% of the blocks`);
+  assert.ok(allWood >= 3 && allIce >= 3, `all-wood levels ${allWood}, all-ice levels ${allIce}`);
+  assert.ok(threeRows >= 3 && tall >= 3 && long >= 3, `front-to-back ${threeRows}, tall ${tall}, long ${long}`);
+  assert.equal(generateFort(CURRICULUM[0], CURRICULUM[0].seed).length, LEVELS[0].pieces.length, 'the generator is deterministic');
+});
+
+test('Level 1 hint: the target ring sits where one shot knocks a star down; learned once, never shown again', async () => {
+  const lvl = LEVELS[0];
+  const aim = tutorialAim(lvl.pieces);
+  assert.ok(aim && aim.y > 0.03, 'the hint is on the fort');
+  const r = await play(lvl.pieces, [aim]);
+  assert.ok(r.got >= 1, `a shot at the hint ring collects a star (got ${r.got})`);
+  const mem = new Map();
+  const store = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)) };
+  assert.equal(hintsLearned(store), false);
+  markHintsLearned(store);
+  assert.equal(hintsLearned(store), true);
+  assert.equal(mem.get(HINT_STORAGE_KEY), '1');
+  const src = fs.readFileSync(path.resolve('src/games/slingshot/game.js'), 'utf8');
+  assert.match(src, /lvl\.tutorial && !hintsLearned\(\)/, 'hints only on the tutorial level until learned');
+  assert.match(src, /hints\.dispose\(\)/);
+});
+
+test('Levels under real Havok: every fort stands once woken and 3 acorns can win it', async () => {
+  for (const lvl of LEVELS) {
+    const st = await standCheck(lvl.pieces);
+    assert.ok(st.stands, `${lvl.name} stands (sag ${st.sag.toFixed(3)} m, drift ${st.move.toFixed(3)} m, turn ${(st.turn * 57.3).toFixed(1)} deg)`);
+    const w = await winCheck(lvl.pieces, 3);
+    assert.ok(w.won, `${lvl.name}: 3 shots collect every star (got ${w.got}/${w.total})`);
+  }
+});
+
+test('Fort Kit assets and payoffs: 8 GLBs + textures, procedural gem star, primitive colliders, fireworks keep out of the face', () => {
   const dir = path.resolve('src/games/slingshot/assets/fort-kit');
   for (const f of KIT_FILES) assert.ok(fs.existsSync(path.join(dir, `${f}.glb`)), `${f}.glb present`);
-  assert.equal(KIT_FILES.length, 10);
+  assert.equal(KIT_FILES.length, 8);
   assert.ok(!fs.existsSync(path.join(dir, 'soot_imp.glb')), 'soot imp model removed (not loaded)');
   assert.ok(!fs.existsSync(path.resolve('src/games/slingshot/imps.js')), 'imps.js removed');
   assert.equal(KIT.gem.file, null, 'the gem star is procedural');
   assert.ok(FORT_SCALE < 1, 'forts scaled down');
   const g = createGemGeometry(0.13);
   g.computeBoundingBox();
-  assert.equal(g.attributes.position.count / 3, 20, 'gem star: 20 triangles');
+  assert.equal(g.attributes.position.count / 3, 60, 'star-cut crystal: 60 facet triangles');
+  assert.ok(g.attributes.facet, 'per-facet sparkle value');
   assert.ok(Math.abs(g.boundingBox.min.y) < 1e-6 && Math.abs(g.boundingBox.max.y - 0.13) < 1e-3, 'gem bottom at 0, 0.13 tall');
   assert.ok(GEM.points === 5 && GEM.fallCollect > 0);
   for (const t of ['wood_albedo', 'stone_albedo', 'wood_normal', 'stone_normal']) {

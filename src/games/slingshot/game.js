@@ -1,10 +1,11 @@
 // Slingshot Smash — Mixed-Reality Havok 3D Physics Destruction Campaign for PlayWall (IWSDK 1.2.0).
-// - 10 handcrafted Fort Kit levels (5 open timber forts + mirrored): glowing gem stars to collect (a fall
-//   collects them), lanterns, bells, windmills, sky-sails, jelly cubes and firework boxes, on a procedural
+// - 24 generated levels in teaching order (levels.js + fort-gen.js, one new thing per level): forts in
+//   front / middle / back rows of wood, ice and a little stone; glowing gem stars to collect (a fall collects them), lanterns, bells, windmills, sky-sails, jelly cubes and firework boxes, on a procedural
 //   floating sky-plinth high above a Ghibli countryside (sky-world.js).
 // - Lazily registers IWSDK PhysicsSystem (Havok WASM) without touching any PlayWall hub or config files.
-// - Wall-frame auto-height brass & walnut rails span the PlayWall window; finite shot queue (iron,
-//   3-orb cluster, fuse bomb), 1-3 gold stars on clear, localStorage campaign, out-of-shots auto-retry.
+// - Wall-frame auto-height brass & walnut rails span the PlayWall window; 3 shots a level from the forest
+//   set (acorn, dandelion puff that bursts into 3 floaty seeds, bouncy pinecone), 1-3 gold stars on clear,
+//   localStorage campaign, out-of-shots auto-retry.
 
 import {
   Group, Mesh, BoxGeometry, MeshBasicMaterial, InstancedMesh, PlaneGeometry,
@@ -25,13 +26,14 @@ import { frameWorld, DECK } from './world-config.js';
 import { TOTAL_LEVELS, LEVELS, getLevel } from './levels.js';
 import {
   loadCampaignProgress, saveCampaignProgress, recordLevelClear,
-  getTotalStars, getWorldIndexForLevel, getLevelInWorld,
+  getTotalStars,
 } from './campaign.js';
 import { createMaterialLibrary } from './materials.js';
 import { createFortressDiorama, applyPortalStencil, createSoftShadowTexture, SLINGSHOT_PORTAL_REF } from './diorama.js';
 import { createSlingshotRig } from './slingshot-rig.js';
 import { createDestructionVfx, setParticleDeck } from './vfx.js';
 import { createChunks } from './chunks.js';
+import { createTutorialHints, tutorialAim, hintsLearned, markHintsLearned } from './hints.js';
 import { createSlingshotAudio } from './audio.js';
 import { createFortKit, kitOffset } from './fort-kit.js';
 import { createFortUniforms } from './fort-render.js';
@@ -173,13 +175,16 @@ export default {
     const stencil = (m) => applyPortalStencil(m, hasStencil);
     const fortOrder = 0;
     const fortKit = createFortKit({ parent: free, applyStencil: stencil, uniforms: fortUniforms, renderOrder: fortOrder });
-    const gems = createGems({ layer: fortKit.props.gem, parent: free, applyStencil: stencil, renderOrder: fortOrder });
+    const gems = createGems({ layer: fortKit.props.gem, parent: free, applyStencil: stencil, renderOrder: fortOrder, crystal: fortKit.propMats.gem.room });
     const bells = createLanterns({
       layer: fortKit.props.bell, parent: free, applyStencil: stencil, uniforms: fortUniforms, renderOrder: fortOrder,
       bell: true, onRing: (l, k) => audio.playBell(l.core, k),
     });
     const windmills = createWindmills({ layer: fortKit.props.windmill });
     const chunks = createChunks({ layers: { wood: fortKit.props.chunkWood, stone: fortKit.props.chunkStone } });
+    // level 1: where to pull and where to hit, until the child has cleared it once (hints.js)
+    const hints = createTutorialHints({ room: free, stencil });
+    const _hintTarget = new Vector3();
     const lanterns = createLanterns({ layer: fortKit.props.lantern, parent: free, applyStencil: stencil, uniforms: fortUniforms, renderOrder: fortOrder });
     const jellies = createJellies({ parent: free, applyStencil: stencil, renderOrder: fortOrder });
     const fortFx = createFortFx({ parent: vfxContainer, clip: clipUniforms, audio });
@@ -198,7 +203,7 @@ export default {
     for (const m of [...Object.values(lib.materials), ...fortKit.materials]) {
       if (m && (m.isMeshStandardMaterial || m.isMeshPhysicalMaterial) && !envMats.includes(m)) envMats.push(m);
     }
-    const iceMats = [fortKit.propMats.icePillar, fortKit.propMats.iceCube].flatMap(p => [p.room, p.portal]);
+    const iceMats = [fortKit.ice.room, fortKit.ice.portal]; // ice is procedural blocks now (no ice GLBs)
     diorama.worldDiorama.onEnvironment((tex) => {
       for (const m of envMats) {
         const had = Boolean(m.envMap);
@@ -347,8 +352,6 @@ export default {
       stageName: LEVELS[0].name,
       worldId: diorama.activeWorldId,
       worldName: 'Sky Meadow',
-      worldIndex: 0,
-      levelInWorld: 1,
       isBoss: false,
       phase: 'playing',
       ammo: 'iron',
@@ -537,9 +540,7 @@ export default {
         document.body.dataset.slingshotStars = String(state.totalStars);
       }
       if (!hudEl) return;
-      const wNum = state.worldIndex + 1;
-      const stagePad = String(state.stage).padStart(2, '0');
-      hudWorldEl.textContent = `Fort ${wNum}${state.levelInWorld > 1 ? ' II' : ''} · ${stagePad}/${TOTAL_LEVELS}`;
+      hudWorldEl.textContent = `Level ${state.stage} of ${TOTAL_LEVELS}`;
       hudTotalEl.textContent = `★ ${state.totalStars}/${TOTAL_LEVELS * 3}`;
       hudStageEl.textContent = `${state.stageName}`;
 
@@ -548,7 +549,7 @@ export default {
       for (let i = 0; i < 3; i++) starStr += i < shownStars ? '★' : '☆';
       hudStarsEl.textContent = starStr;
 
-      const ammoLabel = AMMO_TYPES[state.ammo]?.name?.split(' ')[0] ?? 'Iron';
+      const ammoLabel = AMMO_TYPES[state.ammo]?.name ?? 'Acorn';
       hudShotsEl.textContent = state.shotsRemaining > 0
         ? `${state.shotsRemaining} shots · ${ammoLabel}`
         : '0 shots left';
@@ -858,7 +859,7 @@ export default {
         if (b.broken || b.inRoom) continue;
         const p = b.mesh.position;
         const bottom = p.y - b.def.h * 0.5;
-        if (Math.abs(bottom - deckY) > 0.03 || Math.abs(p.x) > 0.78 || Math.abs(p.z - fz) > 0.38) continue;
+        if (Math.abs(bottom - deckY) > 0.03 || Math.abs(p.x) > DECK.w / 2 + 0.02 || Math.abs(p.z - fz) > DECK.d / 2 + 0.02) continue;
         _shadowPos.set(p.x, deckY + 0.002, p.z);
         _shadowScale.set(b.def.w * 1.35 + 0.04, 1, b.def.d * 1.35 + 0.04);
         _shadowMat4.compose(_shadowPos, _shadowQ, _shadowScale);
@@ -909,6 +910,7 @@ export default {
       blocks.length = 0;
       fortKit.woodLayer.clear();
       fortKit.stoneLayer.clear();
+      fortKit.iceLayer.clear();
       for (const k of Object.keys(fortKit.props)) fortKit.props[k].clear();
       gems.clear();
       lanterns.clear();
@@ -961,7 +963,7 @@ export default {
       // then wakeFort() makes every piece dynamic at once.
       fortAwake = false;
       let gemCount = 0;
-      const batchEntries = { wood: [], stone: [] };
+      const batchEntries = { wood: [], stone: [], ice: [] };
       const lanternDefs = [];
       const wheelDefs = [];
       for (let i = 0; i < lvl.pieces.length; i++) {
@@ -973,9 +975,9 @@ export default {
         const startZ = diorama.fortressZ + def.z;
         let visual;
         let vis = null;
-        if (def.shape === 'block' && (def.material === 'wood' || def.material === 'stone')) {
+        if (def.shape === 'block' && fortKit.layers[def.material]) {
           visual = new Group();
-          vis = { kind: 'batch', layer: def.material === 'wood' ? fortKit.woodLayer : fortKit.stoneLayer, handle: null };
+          vis = { kind: 'batch', layer: fortKit.layers[def.material], handle: null };
           batchEntries[def.material].push({
             geometry: fortKit.blockGeometry(def.material, def.w, def.h, def.d),
             proxy: visual,
@@ -1034,9 +1036,9 @@ export default {
         blocks.push(rec);
       }
       // wood and stone: one batched draw call each for the whole fort
-      for (const mat of ['wood', 'stone']) {
+      for (const mat of ['wood', 'stone', 'ice']) {
         const list = batchEntries[mat];
-        const layer = mat === 'wood' ? fortKit.woodLayer : fortKit.stoneLayer;
+        const layer = fortKit.layers[mat];
         const handles = layer.build(list);
         for (let k = 0; k < list.length; k++) list[k].rec.vis.handle = handles[k];
       }
@@ -1068,8 +1070,6 @@ export default {
       state.stageName = lvl.name;
       state.worldId = diorama.activeWorldId;
       state.worldName = diorama.worldDiorama.activeWorldDef?.name ?? state.worldName;
-      state.worldIndex = getWorldIndexForLevel(levelNum);
-      state.levelInWorld = getLevelInWorld(levelNum);
       state.isBoss = Boolean(lvl.isBoss);
       state.phase = 'playing';
       state.ammo = rig.currentAmmo;
@@ -1085,6 +1085,11 @@ export default {
       state.blocksTotal = blocks.length;
       state.blocksIntact = blocks.length;
       state.blocksBroken = 0;
+
+      // level 1 hints (pull here, hit there) until learned
+      const aim = lvl.tutorial && !hintsLearned() ? tutorialAim(lvl.pieces) : null;
+      if (aim) hints.show(_hintTarget.set(aim.x, diorama.deckY + aim.y, diorama.fortressZ + aim.z));
+      else hints.hide();
 
       // Save current stage position in localStorage
       campaignProgress = saveCampaignProgress({
@@ -1176,6 +1181,7 @@ export default {
       });
 
       state.starsEarned = stars;
+      if (hints.active) { markHintsLearned(); hints.hide(); }
       campaignProgress = saveCampaignProgress(recordLevelClear(campaignProgress, state.stage, stars));
       state.bestStars = campaignProgress.starsByLevel[String(state.stage)] ?? stars;
       state.totalStars = getTotalStars(campaignProgress);
@@ -1249,6 +1255,7 @@ export default {
       lanterns.kick(x, y, z, 0.8 * strength);
       bells.kick(x, y, z, 0.8 * strength);
       const rem = countRemainingGems(blocks);
+      if (rem < state.gemsRemaining) hints.starCollected();
       state.gemsRemaining = rem;
 
       if (rem === 0 && phase === 'playing') {
@@ -1259,16 +1266,18 @@ export default {
     function spawnProjectile(ammoType, startPos, velWall, customRadius = null, canSplit = true) {
       const spec = AMMO_TYPES[ammoType] ?? AMMO_TYPES.iron;
       const radius = customRadius ?? spec.radius;
-      const mesh = lib.buildAmmoOrbMesh(ammoType, radius);
+      // a dandelion puff's children are single seeds that float down on their parachutes
+      const floaty = ammoType === 'split' && !canSplit;
+      const mesh = lib.buildAmmoOrbMesh(floaty ? 'seed' : ammoType, radius);
       mesh.position.copy(startPos);
       let ent = null;
       if (physicsSys && world && freeEntity) {
         ent = world.createTransformEntity(mesh, { parent: freeEntity })
           .addComponent(PhysicsBody, {
             state: PhysicsState.Dynamic,
-            linearDamping: 0.02,
-            angularDamping: 0.06,
-            gravityFactor: 1.0,
+            linearDamping: floaty ? 0.3 : 0.02,
+            angularDamping: floaty ? 2.0 : 0.06,
+            gravityFactor: floaty ? 0.55 : 1.0,
           })
           .addComponent(PhysicsShape, {
             shape: PhysicsShapeType.Sphere,
@@ -1286,7 +1295,7 @@ export default {
         free.add(mesh);
       }
 
-      const trailColor = ammoType === 'split' ? 0x32c8ff : (ammoType === 'blast' ? 0xff7a22 : 0xf2b84b);
+      const trailColor = ammoType === 'split' ? 0xfffbe8 : (ammoType === 'blast' ? 0xc8925a : 0xf2b84b);
       const trailId = vfx.acquireTrail(trailColor, startPos.x, startPos.y, startPos.z, radius * 0.85);
 
       const proj = {
@@ -1336,7 +1345,7 @@ export default {
       if (proj.entity) applyVelocityImpulse(proj.entity, splitVels[0]);
       spawnProjectile('split', pos.clone().add(new Vector3(-0.05, 0, 0)), splitVels[1], proj.radius * 0.78, false);
       spawnProjectile('split', pos.clone().add(new Vector3( 0.05, 0, 0)), splitVels[2], proj.radius * 0.78, false);
-      vfx.burstMaterial('crystal', pos.x, pos.y, pos.z, 0.65, false);
+      vfx.burstMaterial('fluff', pos.x, pos.y, pos.z, 0.6, false);
       audio.playTriSplit(pos);
       buzzHands(0.35, 24);
       return true;
@@ -1409,6 +1418,7 @@ export default {
         rig.anchorPos.z + pseudo.visualPull.z,
       );
       spawnProjectile(rig.currentAmmo, startPos, launch.velocity);
+      hints.shotFired();
       state.shotsFired++;
       state.shotsFiredStage++;
       rig.setLoaded(false);
@@ -1665,12 +1675,11 @@ export default {
       for (let i = projectiles.length - 1; i >= 0; i--) {
         const p = projectiles[i];
         p.age += safeDt;
+        // the dandelion puff bursts into its 3 seeds by itself on the way (little hands needn't pinch)
+        if (p.canSplit && p.age > 0.3) triggerTriSplit(p);
 
         if (p.mesh.userData.clusterOrbit) {
           p.mesh.userData.clusterOrbit.rotation.z = elapsed * 4.5 + i;
-        }
-        if (p.mesh.userData.spark) {
-          p.mesh.userData.spark.scale.setScalar(0.85 + Math.sin(elapsed * 28 + i) * 0.38);
         }
 
         const cur = readBodyLinVel(p.entity);
@@ -1684,8 +1693,8 @@ export default {
           curSpeed = Math.hypot(cvx, cvy, cvz);
           const drop = p.prevSpeed - curSpeed;
 
-          // Fuse Bomb detonates surgically on first solid impact!
-          if (p.type === 'blast' && !p.detonated && p.age > 0.08 && drop > 2.4) {
+          // an ammo with a blast radius goes off on its first solid impact (none in the forest set)
+          if (p.spec.blastRadius > 0 && !p.detonated && p.age > 0.08 && drop > 2.4) {
             p.detonated = true;
             vfx.releaseTrail(p.trailId);
             triggerExplosion(p.mesh.position.x, p.mesh.position.y, p.mesh.position.z, p.spec.blastRadius, p.spec.blastImpulse);
@@ -1796,7 +1805,7 @@ export default {
             const dist = Math.hypot(pr.mesh.position.x - bx, pr.mesh.position.y - by, pr.mesh.position.z - bz);
             if (dist < pr.radius + Math.max(b.def.w, b.def.h, b.def.d) * 0.72) {
               dmgMul = Math.max(dmgMul, pr.spec.damageMul);
-              if (pr.type === 'blast' && !pr.detonated) {
+              if (pr.spec.blastRadius > 0 && !pr.detonated) {
                 pr.detonated = true;
                 vfx.releaseTrail(pr.trailId);
                 triggerExplosion(pr.mesh.position.x, pr.mesh.position.y, pr.mesh.position.z, pr.spec.blastRadius, pr.spec.blastImpulse);
@@ -1899,6 +1908,7 @@ export default {
 
       // ---- Fort kit: gems, lanterns, bells, windmills, jelly, room fireworks, then visuals follow the bodies ----
       gems.update(rawDt, elapsed);
+      hints.update(rawDt, { anchor: rig.anchorPos, pulling: rig.pulling, aimHit: rig.aimHit });
       fortUniforms.uTime.value = elapsed;
       deckBounds.y = diorama.deckY;
       deckBounds.z0 = diorama.fortressZ - DECK.d / 2 - 0.01;
@@ -1996,6 +2006,7 @@ export default {
       invisibleMat.dispose();
 
       gems.dispose();
+      hints.dispose();
       bells.dispose();
       lanterns.dispose();
       jellies.dispose();
@@ -2128,7 +2139,7 @@ export default {
           breakdown,
           framingTriCount: diorama.framingTriCount,
           fortDrawCalls: fortKit.drawCalls,
-          blockTriangles: fortKit.woodLayer.triangles + fortKit.stoneLayer.triangles,
+          blockTriangles: fortKit.woodLayer.triangles + fortKit.stoneLayer.triangles + fortKit.iceLayer.triangles,
           fortAwake,
           gems: blocks.filter(b => b.gem && !b.broken).length,
           bells: bells.lanterns.map(l => l.state),

@@ -6,6 +6,8 @@ import {
 import { DECK } from './world-config.js';
 
 const K = DECK.w / 1.5;
+/** depth scale: the deck got deeper (0.95 m, Kas 2026-12-11) so front / middle / back rows fit */
+const KZ = DECK.d / 0.7;
 
 /** Plinth shape (metres). The slab is 1 cm wider than the deck collider on each side. */
 export const PLINTH = Object.freeze({
@@ -15,10 +17,10 @@ export const PLINTH = Object.freeze({
   rings: Object.freeze([
     [-0.11, 0.74, 0.34], [-0.15, 0.66, 0.30], [-0.30, 0.60, 0.27],
     [-0.50, 0.44, 0.21], [-0.72, 0.26, 0.13], [-0.92, 0.10, 0.06], [-1.04, 0.0, 0.0],
-  ].map(([y, sx, sz], i) => Object.freeze([i < 2 ? y : y * K, sx * K, sz * K]))),
+  ].map(([y, sx, sz], i) => Object.freeze([i < 2 ? y : y * K, sx * K, sz * KZ]))),
   segments: 14,
   topTile: 0.55, rockTile: 0.45, woodTile: 0.40,
-  core: Object.freeze({ x: 0.0, y: -0.33 * K, z: 0.27 * K, r: 0.055 * K }),
+  core: Object.freeze({ x: 0.0, y: -0.33 * K, z: 0.27 * KZ, r: 0.055 * K }),
 });
 
 export const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -126,7 +128,7 @@ export function createTimberGeometry() {
   const up = new Vector3(0, 1, 0);
   for (const x of [-1, 1]) {
     for (const z of [-1, 1]) {
-      const a = new Vector3(x * 0.30 * K, -0.44 * K, z * 0.13 * K);
+      const a = new Vector3(x * 0.30 * K, -0.44 * K, z * 0.13 * KZ);
       const b = new Vector3(x * (halfW - 0.2), -0.165, z * (halfD - 0.06));
       const dir = b.clone().sub(a);
       const len = dir.length();

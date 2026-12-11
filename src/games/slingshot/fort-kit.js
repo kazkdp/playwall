@@ -15,7 +15,7 @@ import {
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { createChamferBoxGeometry, finishBlockColors, addIronStraps } from './materials.js';
 import { KIT, GEM } from './fort-config.js';
-import { createGemGeometry } from './gems.js';
+import { createGemGeometry, createCrystalMaterial } from './gems.js';
 import { fortShading, createBatchLayer, createPropLayer } from './fort-render.js';
 
 const KIT_URLS = import.meta.glob('./assets/fort-kit/*.glb', { eager: true, query: '?url', import: 'default' });
@@ -90,6 +90,15 @@ export function createFortKit({ parent, applyStencil, uniforms, renderOrder = 0 
 
   const woodLayer = createBatchLayer({ parent, portalMat: wood.portal, roomMat: wood.room, renderOrder });
   const stoneLayer = createBatchLayer({ parent, portalMat: stone.portal, roomMat: stone.room, renderOrder });
+  // glacial ice blocks (any size, like wood and stone): glossy blue crystal with snow on the top faces
+  // (vertex colours; the ice shading keeps the snow matte and the crystal wet)
+  const ice = pair(fortShading(new MeshStandardMaterial({
+    color: 0xffffff, roughness: 0.14, metalness: 0.0, vertexColors: true,
+    emissive: new Color(0x9fd6f2), emissiveIntensity: 0.1,
+  }), uniforms, { edgeAO: true, ice: true, rim: 0.3 }));
+  ice.portal.name = 'ice'; ice.room.name = 'ice-room';
+  const iceLayer = createBatchLayer({ parent, portalMat: ice.portal, roomMat: ice.room, renderOrder });
+  const layers = { wood: woodLayer, stone: stoneLayer, ice: iceLayer };
 
   // ---- kit prop materials + layers (geometry arrives with the GLB) ----
   const propOpts = {
@@ -101,10 +110,8 @@ export function createFortKit({ parent, applyStencil, uniforms, renderOrder = 0 
     bell: { rough: 0.32, rim: 0.2, metal: 0.55 },
     windmill: { rough: 0.8, rim: 0.12 },
     sail: { rough: 0.85, rim: 0.12, sail: true },
-    // the targets: a glowing gold star gem (procedural, flat-shaded facets)
+    // the targets: a glowing star-cut crystal (procedural, gems.js crystal shader)
     gem: { rough: 0.2, rim: 0.55, metal: 0.35, key: 0.5, color: GEM.color, emissive: GEM.glow, glowK: 0.9 },
-    icePillar: { rough: 0.14, rim: 0.3, ice: true },
-    iceCube: { rough: 0.14, rim: 0.3, ice: true },
   };
   const placeholder = new BufferGeometry();
   placeholder.setAttribute('position', new Float32BufferAttribute(new Float32Array(9), 3));
@@ -116,10 +123,14 @@ export function createFortKit({ parent, applyStencil, uniforms, renderOrder = 0 
   for (const kind of Object.keys(KIT)) {
     const o = propOpts[kind];
     if (!o) continue;
-    const m = pair(fortShading(new MeshStandardMaterial({
+    // the gem star: its own self-lit crystal shader (gems.js), one time uniform shared by both copies
+    let m;
+    if (kind === 'gem') {
+      m = pair(createCrystalMaterial());
+      m.portal.uniforms = m.room.uniforms;
+    } else m = pair(fortShading(new MeshStandardMaterial({
       color: o.color ?? 0xffffff, roughness: o.rough, metalness: o.metal ?? 0,
       emissive: new Color(o.emissive ?? 0xebe4d8), emissiveIntensity: o.glowK ?? 0.03,
-      flatShading: kind === 'gem', vertexColors: kind === 'gem',
     }), uniforms, { rim: o.rim, glow: Boolean(o.glow), ice: Boolean(o.ice), key: o.key ?? 1, sail: Boolean(o.sail) }));
     propMats[kind] = m;
     props[kind] = createPropLayer({
@@ -195,14 +206,33 @@ export function createFortKit({ parent, applyStencil, uniforms, renderOrder = 0 
     let g = blockGeoCache.get(key);
     if (g) return g;
     const isWood = material === 'wood';
-    const bevel = Math.min(w, h, d) * (isWood ? 0.1 : 0.15);
+    const isIce = material === 'ice';
+    const bevel = Math.min(w, h, d) * (isWood ? 0.1 : (isIce ? 0.18 : 0.15));
     g = createChamferBoxGeometry(w, h, d, bevel, 2, 1 / (isWood ? WOOD_TILE : STONE_TILE), isWood);
-    finishBlockColors(g, w * 17 + h * 29 + d * 7, isWood ? 'wood' : 'stone');
+    if (isIce) iceColors(g, w * 13 + h * 7 + d * 3);
+    else finishBlockColors(g, w * 17 + h * 29 + d * 7, isWood ? 'wood' : 'stone');
     if (isWood) g = addIronStraps(g, w, h, d);
     addEdgeAttribute(g);
     g.computeBoundingSphere();
     blockGeoCache.set(key, g);
     return g;
+  }
+
+  /** Ice: a snow cap on the top faces, clear blue crystal on the sides, deeper blue towards the bottom. */
+  function iceColors(g, seed) {
+    const col = g.attributes.color; const nor = g.attributes.normal; const pos = g.attributes.position;
+    if (!col) return;
+    g.computeBoundingBox();
+    const y0 = g.boundingBox.min.y; const span = Math.max(1e-4, g.boundingBox.max.y - y0);
+    const tint = 0.96 + hash(seed) * 0.08;
+    for (let i = 0; i < col.count; i++) {
+      const up = nor.getY(i);
+      const t = (pos.getY(i) - y0) / span;
+      if (up > 0.6) { col.setXYZ(i, 0.97, 0.98, 1.0); continue; }
+      const k = 0.78 + 0.22 * t;
+      col.setXYZ(i, 0.55 * k * tint, 0.82 * k, 1.0 * Math.min(1, k + 0.12));
+    }
+    col.needsUpdate = true;
   }
 
   /** ±6% tone with a warm or cool lean per block (instance colour, zero extra draw calls). */
@@ -219,7 +249,7 @@ export function createFortKit({ parent, applyStencil, uniforms, renderOrder = 0 
 
   function dispose() {
     disposed = true;
-    woodLayer.clear(); stoneLayer.clear();
+    woodLayer.clear(); stoneLayer.clear(); iceLayer.clear();
     for (const k of Object.keys(props)) props[k].dispose();
     for (const g of blockGeoCache.values()) g.dispose();
     blockGeoCache.clear();
@@ -229,16 +259,17 @@ export function createFortKit({ parent, applyStencil, uniforms, renderOrder = 0 
   }
 
   return {
-    wood, stone, woodLayer, stoneLayer, props, propMats,
+    wood, stone, ice, woodLayer, stoneLayer, iceLayer, layers, props, propMats,
     blockGeometry, blockTint, onModel,
     /** copy every piece's physics proxy into the batches and instance layers (once a frame) */
     sync() {
-      woodLayer.sync(); stoneLayer.sync();
+      woodLayer.sync(); stoneLayer.sync(); iceLayer.sync();
       for (const k of Object.keys(props)) props[k].sync();
     },
     /** draw calls this fort costs right now */
     get drawCalls() {
-      let n = woodLayer.meshes.filter(m => m.visible).length + stoneLayer.meshes.filter(m => m.visible).length;
+      let n = 0;
+      for (const L of [woodLayer, stoneLayer, iceLayer]) n += L.meshes.filter(m => m.visible).length;
       for (const k of Object.keys(props)) n += [props[k].portal, props[k].room].filter(m => m && m.visible && m.count > 0).length;
       return n;
     },

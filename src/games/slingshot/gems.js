@@ -1,7 +1,8 @@
 // Slingshot Smash gem stars: the targets (Kas 2026-12-10 21:51: "replace them with a very clear glowing
 // gem star. When things fall you collect the stars and that's the game. Falls should destroy the stars").
-// - createGemGeometry(): a 5-point star standing on two points, faceted front and back (raised centre),
-//   origin at the bottom centre like the kit models, flat-shaded with alternating facet tones so it glints.
+// - createGemGeometry(): a star-cut crystal standing on two of its points (table, crown, girdle,
+//   pavilion facets), origin at the bottom centre like the kit models; createCrystalMaterial(): its
+//   self-lit jewel shader (amber heart, shifting gold facets, glints, twinkles).
 // - createGems(): each gem's visual rides its physics proxy through the fort-kit prop layer (one
 //   InstancedMesh). It sways and bobs gently so it catches the light, and a soft additive halo (one
 //   InstancedMesh) makes it read from across the room. The game collects a gem when it falls, tips over
@@ -12,37 +13,136 @@ import {
 } from '@iwsdk/core';
 import { GEM, KIT } from './fort-config.js';
 
-/** Star gem geometry, height h (model metres), bottom points at y = 0, facing +Z. Non-indexed, 20 tris. */
+/**
+ * Star-cut crystal (Kas 2026-12-11: "like a gem that's high quality and glowing, that you almost want to
+ * grab"): a 5-point star cut like a jewel, height h (model metres), bottom points at y = 0, facing +Z.
+ * Front: a flat star TABLE, a CROWN band of facets down to the girdle; a thin GIRDLE edge; behind, a
+ * PAVILION of facets meeting in a point (the culet). Non-indexed with flat normals (every facet catches
+ * the light on its own) and a per-facet random `facet` value the crystal shader uses for its sparkle. 60 tris.
+ */
 export function createGemGeometry(h = KIT.gem.size[1]) {
   const n = GEM.points;
   const R = h / (1 + Math.sin((3 * Math.PI) / 10)); // top point at h, the two feet at 0
   const r = R * (GEM.inner / GEM.outer);
   const cy = h - R;
   const D = h * GEM.depth * 0.5;
-  const ring = [];
-  for (let k = 0; k < n * 2; k++) {
-    const a = Math.PI / 2 + (k * Math.PI) / n;
-    const rr = k % 2 ? r : R;
-    ring.push([Math.cos(a) * rr, cy + Math.sin(a) * rr, 0]);
-  }
-  const pos = []; const col = [];
-  const front = [0, cy, D]; const back = [0, cy, -D];
-  for (let k = 0; k < n * 2; k++) {
-    const a = ring[k]; const b = ring[(k + 1) % (n * 2)];
-    const tone = k % 2 ? 0.82 : 1.0; // alternating facets: light / shade, like a cut gem
-    pos.push(...front, ...a, ...b);
-    pos.push(...back, ...b, ...a);
-    for (let v = 0; v < 3; v++) col.push(tone, tone, tone);
-    for (let v = 0; v < 3; v++) col.push(tone * 0.9, tone * 0.9, tone * 0.9);
+  const gz = D * 0.22;       // girdle half-thickness
+  const table = 0.4;         // table star size (of the outline)
+  const star = (scale, z) => {
+    const out = [];
+    for (let k = 0; k < n * 2; k++) {
+      const a = Math.PI / 2 + (k * Math.PI) / n;
+      const rr = (k % 2 ? r : R) * scale;
+      out.push([Math.cos(a) * rr, cy + Math.sin(a) * rr, z]);
+    }
+    return out;
+  };
+  const T = star(table, D);
+  const GF = star(1, gz);
+  const GB = star(1, -gz);
+  const top = [0, cy, D];
+  const culet = [0, cy, -D * 1.25];
+  const pos = []; const facet = [];
+  let seed = 11;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const tri = (a, b, c, f = rnd()) => {
+    // keep every face pointing out of the gem
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+    const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const mx = (a[0] + b[0] + c[0]) / 3, my = (a[1] + b[1] + c[1]) / 3 - cy, mz = (a[2] + b[2] + c[2]) / 3;
+    if (nx * mx + ny * my + nz * mz < 0) pos.push(...a, ...c, ...b); else pos.push(...a, ...b, ...c);
+    facet.push(f, f, f);
+  };
+  const m = n * 2;
+  const tableF = rnd();
+  for (let k = 0; k < m; k++) {
+    const k1 = (k + 1) % m;
+    tri(top, T[k], T[k1], tableF);                        // table
+    const fc = rnd();
+    tri(T[k], GF[k], GF[k1], fc); tri(T[k], GF[k1], T[k1], fc); // crown
+    const fg = rnd();
+    tri(GF[k], GB[k], GB[k1], fg); tri(GF[k], GB[k1], GF[k1], fg); // girdle
+    tri(GB[k], culet, GB[k1]);                            // pavilion
   }
   const geo = new BufferGeometry();
   geo.setAttribute('position', new Float32BufferAttribute(pos, 3));
-  geo.setAttribute('color', new Float32BufferAttribute(col, 3));
+  geo.setAttribute('facet', new Float32BufferAttribute(facet, 1));
   geo.setAttribute('uv', new Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
   geo.computeVertexNormals();
   geo.computeBoundingBox();
   geo.computeBoundingSphere();
   return geo;
+}
+
+const CRYSTAL_VERT = /* glsl */`
+  attribute float facet;
+  varying vec3 vN;
+  varying vec3 vV;
+  varying float vFacet;
+  varying vec3 vTint;
+  void main() {
+    vec4 p = vec4(position, 1.0);
+    vec3 n = normal;
+    #ifdef USE_INSTANCING
+      p = instanceMatrix * p;
+      n = mat3(instanceMatrix) * n;
+    #endif
+    vTint = vec3(1.0);
+    #ifdef USE_INSTANCING_COLOR
+      vTint = instanceColor;
+    #endif
+    vec4 mv = modelViewMatrix * p;
+    vN = normalize(normalMatrix * n);
+    vV = normalize(-mv.xyz);
+    vFacet = facet;
+    gl_Position = projectionMatrix * mv;
+  }
+`;
+// A self-lit crystal: a deep amber heart, gold facets that shift light / dark as the gem turns (fake
+// refraction), a white key glint, a bright gold rim and facets that twinkle now and then.
+const CRYSTAL_FRAG = /* glsl */`
+  uniform float uTime;
+  varying vec3 vN;
+  varying vec3 vV;
+  varying float vFacet;
+  varying vec3 vTint;
+  void main() {
+    vec3 N = normalize(vN);
+    if (!gl_FrontFacing) N = -N;
+    vec3 V = normalize(vV);
+    float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
+    float fres = pow(1.0 - ndv, 2.2);
+    // facet mosaic: each facet bends the light differently, and it moves as the gem sways
+    float mosaic = 0.5 + 0.5 * sin(dot(N, vec3(5.3, 7.1, 3.7)) + vFacet * 6.2831 + uTime * 0.35);
+    vec3 deep = vec3(0.95, 0.42, 0.05);
+    vec3 gold = vec3(1.0, 0.80, 0.26);
+    vec3 pale = vec3(1.0, 0.97, 0.78);
+    vec3 col = mix(deep, gold, smoothstep(0.15, 0.95, mosaic));
+    // inner glow from the heart of the gem (brightest face-on)
+    col += vec3(1.0, 0.62, 0.18) * pow(ndv, 3.0) * 0.45;
+    // key glint (upper left, in view space) and a softer fill from the right
+    vec3 L1 = normalize(vec3(-0.45, 0.75, 0.55));
+    vec3 L2 = normalize(vec3(0.7, 0.2, 0.6));
+    vec3 Rf = reflect(-V, N);
+    col += pale * pow(max(dot(Rf, L1), 0.0), 48.0) * 1.6;
+    col += pale * pow(max(dot(Rf, L2), 0.0), 20.0) * 0.35;
+    // bright gold rim
+    col += gold * fres * 0.9;
+    // a facet twinkles now and then
+    float tw = pow(max(0.0, sin(uTime * 2.3 + vFacet * 53.0)), 40.0);
+    col += pale * tw * 1.4;
+    col *= vTint;
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
+
+/** the crystal material for the gem prop layer (instanced; instance colour = the shade / excite tint) */
+export function createCrystalMaterial() {
+  return new ShaderMaterial({
+    vertexShader: CRYSTAL_VERT, fragmentShader: CRYSTAL_FRAG,
+    uniforms: { uTime: { value: 0 } },
+  });
 }
 
 const HALO_VERT = /* glsl */`
@@ -76,7 +176,7 @@ const _y = new Vector3(0, 1, 0);
 const _z = new Vector3(0, 0, 1);
 const _q2 = new Quaternion();
 
-export function createGems({ layer, parent, applyStencil, renderOrder = 0, capacity = 12 }) {
+export function createGems({ layer, parent, applyStencil, renderOrder = 0, capacity = 12, crystal = null }) {
   const gems = [];
   const haloGeo = new SphereGeometry(1, 14, 10);
   const haloMat = applyStencil(new ShaderMaterial({
@@ -139,6 +239,7 @@ export function createGems({ layer, parent, applyStencil, renderOrder = 0, capac
     halos.visible = n > 0;
     if (n) halos.instanceMatrix.needsUpdate = true;
     haloMat.uniforms.uPulse.value = 0.85 + 0.15 * Math.sin(time * 3.2);
+    if (crystal) crystal.uniforms.uTime.value = time;
   }
 
   function clear() {

@@ -712,6 +712,18 @@ export function createDestructionVfx(parent) {
         });
       }
       spawnRing(x, y, z, 0x4df5ff, 0.68, 0.42);
+    } else if (matKey === 'fluff') {
+      // dandelion fluff: soft white wisps that drift and hang in the air
+      for (let i = 0; i < 22; i++) {
+        const a = Math.random() * 6.28, sp = 0.4 + Math.random() * 1.1;
+        sparkPool.spawn({
+          x, y, z,
+          vx: Math.cos(a) * sp, vy: 0.2 + Math.random() * 0.7, vz: Math.sin(a) * sp,
+          sx: 0.16 + Math.random() * 0.18, sy: 0.16 + Math.random() * 0.18, sz: 0.16 + Math.random() * 0.18,
+          spin: 3, life: 1.4 + Math.random() * 0.9, grav: 0.6, drag: 2.6,
+          color: i % 4 === 0 ? 0xfff2c8 : 0xffffff,
+        });
+      }
     } else if (matKey === 'sparkle') {
       for (let i = 0; i < 12; i++) {
         const a = Math.random() * 6.28, sp = 1.4 + Math.random() * 2.2;
