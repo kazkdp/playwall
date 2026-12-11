@@ -17,7 +17,7 @@ const ICE = { ice: 1 };
 const WI = { wood: 3, ice: 2 };
 const WIS = { wood: 5, ice: 3, stone: 1 };
 
-// shots: the forest set (acorn = iron, dandelion seeds = split, pinecone = blast in the ammo table)
+// shots: the forest set (seed ball = iron, dandelion seeds = split, pinecone = blast in the ammo table)
 const A3 = ['iron', 'iron', 'iron'];
 const AS = ['iron', 'split', 'iron'];
 const ASP = ['iron', 'split', 'blast'];

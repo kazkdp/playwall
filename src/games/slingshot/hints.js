@@ -1,7 +1,7 @@
 // Slingshot Smash first-level hints (Kas 2026-12-11: very young children who have never played a slingshot
 // game; "the first level should show like a circle ... where to hit ... and then those things should disappear").
 // Two cues, no text:
-//   1. PULL: a soft glowing ring pulses round the sling pouch, and a ghost acorn slides back towards the child
+//   1. PULL: a soft glowing ring pulses round the sling pouch, and a ghost seed ball slides back towards the child
 //      over three chevrons, again and again: "grab here and pull back". It fades once the first shot flies.
 //   2. HIT: a gold target of two rings pulses on the fort where a shot knocks the stars down. It turns green
 //      while the aim arc points at it, and fades once the first star is collected.
@@ -116,7 +116,7 @@ export function createTutorialHints({ room, stencil }) {
         pull.position.copy(anchor);
         const beat = 1 + 0.18 * Math.sin(t * 5);
         pouchRing.scale.setScalar(beat);
-        // the ghost acorn slides back towards the child and a little down, then starts again
+        // the ghost seed ball slides back towards the child and a little down, then starts again
         const k = (t % 1.7) / 1.7;
         const ease = k < 0.75 ? k / 0.75 : 1;
         ghost.position.set(0, -0.05 * ease, 0.22 * ease);

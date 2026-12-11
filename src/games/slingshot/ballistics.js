@@ -3,10 +3,10 @@
 
 export const AMMO_TYPES = {
   // the forest set (Kas 2026-12-11). Ids stay iron / split / blast so saved data and tests keep working.
-  // acorn: heavy, rolls on through what it hits
+  // seed ball (was the acorn; Kas: use the ball with dandelions inside): heavy, rolls on through what it hits
   iron: {
     id: 'iron',
-    name: 'Acorn',
+    name: 'Seed Ball',
     radius: 0.056,
     density: 8.2,
     restitution: 0.24,

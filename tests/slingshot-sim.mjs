@@ -1,7 +1,7 @@
 // Headless Havok check for Slingshot Smash forts (the same @babylonjs/havok WASM and the same body settings
 // IWSDK's physics runtime uses: box colliders, densities, MINIMUM friction / MAXIMUM restitution combine).
 // standCheck: the whole fort is woken (gravity on, live damping) and must stay put for 3 s.
-// winCheck: a greedy shooter fires up to 3 acorns (the iron shot) from the sling and must collect every gem star
+// winCheck: a greedy shooter fires up to 3 seed balls (the iron shot) from the sling and must collect every gem star
 // by the game's rules (falls, tips over, leaves the deck or gets hit). Breaking blocks is ignored, so a fort
 // that passes here is at least as easy in the game.
 import fs from 'node:fs';

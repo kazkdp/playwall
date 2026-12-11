@@ -1,6 +1,6 @@
 // Picks a seed for every Slingshot Smash level (run by hand: node tests/slingshot-seeds.mjs [--write]).
 // A seed is kept when the generated fort is valid, stands still for 3 s once woken, can be won with
-// 3 acorn shots by the greedy shooter in slingshot-sim.mjs, and (after the first levels) is not won by one shot.
+// 3 seed-ball shots by the greedy shooter in slingshot-sim.mjs, and (after the first levels) is not won by one shot.
 // --write stores the seeds in src/games/slingshot/levels.js.
 import fs from 'node:fs';
 import path from 'node:path';

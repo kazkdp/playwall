@@ -29,7 +29,8 @@ export function createSlingshotAudio({ listener = null, parent = null } = {}) {
   let bounceCd = 0;
   let scrapeCd = 0;
   let fizzCd = 0;
-  let gorgeCd = 0;
+  let meadowCd = 0;
+  let collapseCd = 0;
   let glassNoteIdx = 0;
   let lastNotchIdx = -1;
   let disposed = false;
@@ -309,7 +310,8 @@ export function createSlingshotAudio({ listener = null, parent = null } = {}) {
     if (impactCd > 0) impactCd = Math.max(0, impactCd - dt);
     if (creakCd > 0) creakCd = Math.max(0, creakCd - dt);
     if (bounceCd > 0) bounceCd = Math.max(0, bounceCd - dt);
-    if (gorgeCd > 0) gorgeCd = Math.max(0, gorgeCd - dt);
+    if (meadowCd > 0) meadowCd = Math.max(0, meadowCd - dt);
+    if (collapseCd > 0) collapseCd = Math.max(0, collapseCd - dt);
     if (bellCd > 0) bellCd = Math.max(0, bellCd - dt);
     if (scrapeCd > 0) scrapeCd = Math.max(0, scrapeCd - dt);
     if (fizzCd > 0) fizzCd = Math.max(0, fizzCd - dt);
@@ -441,7 +443,11 @@ export function createSlingshotAudio({ listener = null, parent = null } = {}) {
       emitTone({ type: 'sine', f: jitter(note * pitchMul, 0.02), a: 0.002, d: broken ? 0.36 : 0.16, peak: (broken ? 0.17 : 0.095) * s }, slot);
       if (broken) {
         emitTone({ type: 'triangle', f: jitter(note * (pitchMul + 1), 0.03), at: 0.018, a: 0.002, d: 0.26, peak: 0.11 * s }, slot);
-        emitNoise({ type: 'highpass', f: matKey === 'ice' ? 4200 : 3400, q: 1.2, a: 0.002, d: 0.24, peak: 0.17 * s }, slot);
+        emitNoise({ type: 'highpass', f: 4200, q: 1.2, a: 0.002, d: 0.24, peak: 0.17 * s }, slot);
+        // the bits keep tinkling down after the shatter
+        for (let k = 0; k < 4; k++) {
+          emitTone({ type: 'sine', f: jitter(PENTA[(glassNoteIdx + k * 2) % PENTA.length] * 3.2, 0.04), at: 0.06 + k * 0.07 + Math.random() * 0.03, a: 0.002, d: 0.16, peak: (0.055 - k * 0.008) * s }, slot);
+        }
       } else {
         emitNoise({ type: 'bandpass', f: 4200, q: 4.0, a: 0.002, d: 0.07, peak: 0.085 * s }, slot);
       }
@@ -449,7 +455,13 @@ export function createSlingshotAudio({ listener = null, parent = null } = {}) {
       emitTone({ type: 'triangle', f: jitter(215, 0.12), f2: 108, a: 0.003, d: 0.10, peak: 0.17 * s }, slot);
       emitNoise({ type: 'bandpass', f: jitter(1150, 0.15), q: 2.2, a: 0.002, d: broken ? 0.18 : 0.065, peak: (broken ? 0.20 : 0.095) * s }, slot);
       if (broken) {
+        // sharp crack, a dull body knock, then splinters crackling off
+        emitNoise({ type: 'highpass', f: 2800, q: 0.9, a: 0.001, d: 0.035, peak: 0.22 * s }, slot);
+        emitTone({ type: 'sine', f: jitter(125, 0.1), f2: 58, a: 0.003, d: 0.17, peak: 0.13 * s }, slot);
         emitNoise({ type: 'bandpass', f: 2450, q: 1.8, at: 0.02, a: 0.002, d: 0.14, peak: 0.13 * s }, slot);
+        for (let k = 0; k < 3; k++) {
+          emitNoise({ type: 'bandpass', f: jitter(2300, 0.3), q: 3.0, at: 0.05 + k * 0.045 + Math.random() * 0.03, a: 0.001, d: 0.035, peak: (0.08 - k * 0.015) * s }, slot);
+        }
       }
     } else if (matKey === 'stone') {
       const lowF = matKey === 'stone' ? 92 : 70;
@@ -457,6 +469,10 @@ export function createSlingshotAudio({ listener = null, parent = null } = {}) {
       emitNoise({ type: 'lowpass', f: broken ? 980 : 520, q: 1.0, a: 0.003, d: broken ? 0.28 : 0.12, peak: (broken ? 0.22 : 0.12) * s }, slot);
       if (broken) {
         emitNoise({ type: 'bandpass', f: 1650, f2: 650, q: 1.4, at: 0.045, a: 0.008, d: 0.22, peak: 0.10 * s }, slot);
+        // rubble tumbling after the break
+        for (let k = 0; k < 4; k++) {
+          emitNoise({ type: 'bandpass', f: jitter(900, 0.35), q: 2.2, at: 0.12 + k * 0.08 + Math.random() * 0.04, a: 0.002, d: 0.06, peak: (0.07 - k * 0.012) * s }, slot);
+        }
       }
     }
   }
@@ -494,27 +510,33 @@ export function createSlingshotAudio({ listener = null, parent = null } = {}) {
     emitNoise({ type: 'bandpass', f: matKey === 'ice' ? 3600 : 880, q: 1.8, a: 0.002, d: 0.075, peak: 0.11 * s }, slot);
   }
 
-  // Distant muffled gorge landing cue (water splash or rocky valley echo) when overshot balls
-  // or tumbled fortress blocks plunge past the cliff dais into the deep valley chasm!
-  function playGorgeLanding(style = 'splash', pos = null) {
-    if (gorgeCd > 0) return;
-    gorgeCd = 0.24;
-    const distantPos = pos
-      ? { x: pos.x * 0.7, y: Math.min(-1.2, pos.y), z: Math.min(-3.8, pos.z) }
-      : { x: 0, y: -1.6, z: -4.2 };
-    const slot = acquireBusAt(distantPos);
+  // A soft grassy thud when a piece or shot lands in the meadow under the platform (1.7 m down, so it is near)
+  function playMeadowLanding(pos = null, speed = 4, matKey = 'wood') {
+    if (meadowCd > 0) return;
+    meadowCd = 0.09;
+    const s = Math.max(0.3, Math.min(1, speed / 6));
+    const slot = acquireBusAt(pos);
+    emitTone({ type: 'sine', f: jitter(88, 0.12), f2: 44, a: 0.004, d: 0.2, peak: 0.13 * s }, slot);
+    emitNoise({ type: 'lowpass', f: 420, f2: 150, q: 0.8, a: 0.004, d: 0.2, peak: 0.11 * s }, slot);
+    if (matKey === 'ice') emitTone({ type: 'sine', f: jitter(1760, 0.05), at: 0.01, a: 0.002, d: 0.12, peak: 0.04 * s }, slot);
+    else if (matKey === 'stone') emitTone({ type: 'sine', f: jitter(62, 0.1), f2: 34, a: 0.006, d: 0.3, peak: 0.08 * s }, slot);
+    else emitTone({ type: 'triangle', f: jitter(190, 0.12), f2: 120, a: 0.002, d: 0.05, peak: 0.05 * s }, slot);
+  }
 
-    if (style === 'echo') {
-      // Muffled distant rocky impact + soft delayed valley echo tap
-      emitTone({ type: 'sine', f: jitter(105, 0.10), f2: 46, a: 0.008, d: 0.24, peak: 0.085 }, slot);
-      emitNoise({ type: 'lowpass', f: 620, f2: 190, q: 0.8, a: 0.008, d: 0.28, peak: 0.075 }, slot);
-      emitTone({ type: 'sine', f: jitter(96, 0.08), f2: 44, at: 0.24, a: 0.012, d: 0.26, peak: 0.044 }, slot);
-      emitNoise({ type: 'lowpass', f: 480, f2: 160, q: 0.7, at: 0.24, a: 0.012, d: 0.28, peak: 0.038 }, slot);
-    } else {
-      // Muffled low-pass distant water splash + hollow river plop
-      emitTone({ type: 'sine', f: jitter(310, 0.12), f2: 135, a: 0.005, d: 0.14, peak: 0.060 }, slot);
-      emitTone({ type: 'sine', f: jitter(175, 0.10), f2: 265, at: 0.055, a: 0.008, d: 0.16, peak: 0.042 }, slot);
-      emitNoise({ type: 'lowpass', f: 960, f2: 240, q: 0.9, a: 0.012, d: 0.44, peak: 0.085 }, slot);
+  // A fort coming down: several pieces moving at once. A deep rumble with a timber clatter on top
+  // (k 0..1 = how much of the fort is going). Once per collapse, the game re-arms it.
+  function playCollapse(pos = null, k = 0.5) {
+    if (collapseCd > 0) return;
+    collapseCd = 1.2;
+    const s = Math.max(0.3, Math.min(1, k));
+    const slot = acquireBusAt(pos);
+    emitTone({ type: 'sine', f: jitter(68, 0.08), f2: 34, a: 0.02, d: 0.6 + 0.4 * s, peak: 0.08 + 0.1 * s }, slot);
+    emitNoise({ type: 'lowpass', f: 460, f2: 120, q: 0.8, a: 0.03, d: 0.7 + 0.4 * s, peak: 0.06 + 0.09 * s }, slot);
+    const knocks = 3 + Math.round(4 * s);
+    for (let i = 0; i < knocks; i++) {
+      const at = 0.04 + i * (0.6 / knocks) + Math.random() * 0.05;
+      emitTone({ type: 'triangle', f: jitter(250, 0.25), f2: 130, at, a: 0.002, d: 0.06, peak: (0.075 - i * 0.006) * s + 0.02 }, slot);
+      emitNoise({ type: 'bandpass', f: jitter(1250, 0.3), q: 2.0, at, a: 0.002, d: 0.045, peak: 0.05 * s + 0.015 }, slot);
     }
   }
 
@@ -709,7 +731,8 @@ export function createSlingshotAudio({ listener = null, parent = null } = {}) {
     playOutOfShots,
     setWorldAmbience,
     playRoomBounce,
-    playGorgeLanding,
+    playMeadowLanding,
+    playCollapse,
     playWobbleCreak,
     playExplosion,
     playStageClear,

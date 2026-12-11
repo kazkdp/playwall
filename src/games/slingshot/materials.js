@@ -5,7 +5,7 @@
 import {
   CanvasTexture, SRGBColorSpace, NoColorSpace, RepeatWrapping,
   MeshStandardMaterial, MeshBasicMaterial,
-  Shape, ExtrudeGeometry, CylinderGeometry, SphereGeometry, BoxGeometry,
+  Shape, ExtrudeGeometry, SphereGeometry, BoxGeometry,
   Float32BufferAttribute, Color, Group, Mesh, BufferGeometry,
 } from '@iwsdk/core';
 
@@ -375,12 +375,10 @@ export function createMaterialLibrary() {
     color: 0x57331d, emissive: 0x160c06, emissiveIntensity: 0.03,
     roughness: 0.82, metalness: 0.04,
   }));
-  // ---- the forest set (Kas 2026-12-11): acorn, dandelion puff, pinecone ----
-  const ammoIron = regMat(new MeshStandardMaterial({ // acorn shell: glossy chestnut
-    color: 0xa0612a, emissive: 0x2a1406, emissiveIntensity: 0.12, roughness: 0.32, metalness: 0.0,
-  }));
-  const acornCap = regMat(new MeshStandardMaterial({
-    color: 0x7a5634, bumpMap: woodBump, bumpScale: 0.01, roughness: 0.92, metalness: 0.0,
+  // ---- the forest set (Kas 2026-12-11): seed ball (was an acorn), dandelion puff, pinecone ----
+  const ammoIron = regMat(new MeshStandardMaterial({ // the seed ball's clear glowing shell
+    color: 0xfff4d8, emissive: 0xffd890, emissiveIntensity: 0.25, roughness: 0.08, metalness: 0.0,
+    transparent: true, opacity: 0.32, depthWrite: false,
   }));
   const ammoSplit = regMat(new MeshStandardMaterial({ // dandelion seed heads: soft white, a little glow
     color: 0xfdfbf2, emissive: 0xfff6dc, emissiveIntensity: 0.35, roughness: 0.95, metalness: 0.0,
@@ -398,9 +396,6 @@ export function createMaterialLibrary() {
     goldStar: createGoldStarGeometry(0.072, 0.032, 0.022),
     orbSphere: new SphereGeometry(1, 20, 16),
     orbMiniSphere: new SphereGeometry(1, 14, 10),
-    acornNut: new SphereGeometry(1, 18, 14),
-    acornCap: new SphereGeometry(1.06, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.42),
-    acornStem: new CylinderGeometry(0.08, 0.12, 0.34, 6),
     fluff: createFluffGeometry(48),
     pappus: createFluffGeometry(14, true),
     pinecone: createPineconeGeometry(),
@@ -408,7 +403,7 @@ export function createMaterialLibrary() {
 
   /**
    * The forest set (Kas picked it 2026-12-11; original, nothing like birds or bombs):
-   * - 'iron':  an ACORN: a glossy chestnut nut in a rough cap with a little stem (heavy, rolls on)
+   * - 'iron':  a SEED BALL: a clear glowing ball with a dandelion seed head inside (heavy, rolls on)
    * - 'split': a DANDELION PUFF: a white seed head with three seed tufts round it (splits into 3 seeds)
    * - 'seed':  one dandelion seed under its little white parachute (the split's children)
    * - 'blast': a PINECONE: stacked scales (bounces from piece to piece)
@@ -416,16 +411,16 @@ export function createMaterialLibrary() {
   function buildAmmoOrbMesh(ammoType, radius) {
     const g = new Group();
     if (ammoType === 'iron') {
-      const nut = new Mesh(geos.acornNut, ammoIron);
-      nut.scale.set(radius * 0.92, radius * 1.08, radius * 0.92);
-      nut.position.y = -radius * 0.12;
-      const cap = new Mesh(geos.acornCap, acornCap);
-      cap.scale.setScalar(radius * 0.95);
-      cap.position.y = -radius * 0.02;
-      const stem = new Mesh(geos.acornStem, acornCap);
-      stem.scale.setScalar(radius);
-      stem.position.y = radius * 1.08;
-      g.add(nut, cap, stem);
+      // Kas 2026-12-11: the acorn looked dull, "use the ball with dandelions inside": a clear glowing ball
+      // with a dandelion seed head floating inside
+      const core = new Mesh(geos.orbMiniSphere, seedBrown);
+      core.scale.setScalar(radius * 0.18);
+      const head = new Mesh(geos.fluff, ammoSplit);
+      head.scale.setScalar(radius * 0.82);
+      const shell = new Mesh(geos.orbSphere, ammoIron);
+      shell.scale.setScalar(radius);
+      g.add(core, head, shell);
+      g.userData.spinFluff = head;
     } else if (ammoType === 'split') {
       const core = new Mesh(geos.orbMiniSphere, seedBrown);
       core.scale.setScalar(radius * 0.22);

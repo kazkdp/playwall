@@ -267,7 +267,7 @@ test('Level 1 hint: the target ring sits where one shot knocks a star down; lear
   assert.match(src, /hints\.dispose\(\)/);
 });
 
-test('Levels under real Havok: every fort stands once woken and 3 acorns can win it', async () => {
+test('Levels under real Havok: every fort stands once woken and 3 seed balls can win it', async () => {
   for (const lvl of LEVELS) {
     const st = await standCheck(lvl.pieces);
     assert.ok(st.stands, `${lvl.name} stands (sag ${st.sag.toFixed(3)} m, drift ${st.move.toFixed(3)} m, turn ${(st.turn * 57.3).toFixed(1)} deg)`);
@@ -351,7 +351,7 @@ test('Ghibli day worlds: one palette per campaign world, a countryside floor ins
     assert.ok(VALID_PARTICLE_STYLES.includes(w.particleMode));
     const t = worldTheme(w);
     assert.match(t.fogColor, /^#[0-9a-f]{6}$/);
-    assert.equal(t.gorgeAudio, 'echo');
+    assert.equal(t.gorgeAudio, undefined); // things land in the meadow now (playMeadowLanding)
   }
   // every painted backdrop, the arch, the 360 sky and the platform GLBs are gone
   for (const old of ['assets/worlds', 'assets/platforms', 'assets/sky360', 'assets/natural_stone_arch.glb', 'world-diorama.js']) {
