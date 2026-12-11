@@ -9,13 +9,16 @@
 import {
   Group, Mesh, InstancedMesh, CylinderGeometry, SphereGeometry, TorusGeometry,
   BoxGeometry, ConeGeometry, PlaneGeometry, OctahedronGeometry,
-  MeshStandardMaterial, MeshBasicMaterial, CanvasTexture, SRGBColorSpace,
+  MeshStandardMaterial, MeshBasicMaterial, CanvasTexture, TextureLoader,
+  SRGBColorSpace, RepeatWrapping,
   Vector3, Quaternion, Matrix4, Color, AdditiveBlending,
 } from '@iwsdk/core';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   AMMO_TYPES, GRAVITY, clampRailHeight, sampleTrajectoryArc, findArcTarget,
 } from './ballistics.js';
+import walnutWoodUrl from './assets/walnut_wood.webp?url';
+import woodSignUrl from './assets/wood_sign.webp?url';
 
 const UP = new Vector3(0, 1, 0);
 const _dir = new Vector3();
@@ -103,14 +106,24 @@ export function createSlingshotRig({ PW, PH, freeGroup }) {
 
   // Materials (self-contained, ported brass/walnut/leather look)
   const brassMat = regM(new MeshStandardMaterial({
-    color: 0xd4a448, roughness: 0.32, metalness: 0.82,
+    color: 0xd9aa4c, roughness: 0.28, metalness: 0.85,
   }));
   const walnutMat = regM(new MeshStandardMaterial({
-    color: 0x5c3a21, roughness: 0.62, metalness: 0.06,
+    color: 0xffffff, roughness: 0.58, metalness: 0.06,
   }));
   const leatherMat = regM(new MeshStandardMaterial({
     color: 0x734124, roughness: 0.72, metalness: 0.05,
   }));
+  try {
+    new TextureLoader().load(walnutWoodUrl, (tex) => {
+      tex.colorSpace = SRGBColorSpace;
+      tex.wrapS = RepeatWrapping;
+      tex.wrapT = RepeatWrapping;
+      regT(tex);
+      walnutMat.map = tex;
+      walnutMat.needsUpdate = true;
+    });
+  } catch { walnutMat.color.setHex(0x5c3a21); }
 
   // ---- 1. Twin Vertical Brass & Walnut Rails (Merged Static Rails = 2 draw calls!) ----
   const halfW = PW * 0.5;
@@ -319,29 +332,34 @@ export function createSlingshotRig({ PW, PH, freeGroup }) {
   let rescuedShown = -1;
   let bestStreak = Number(getStore()?.getItem(BEST_STREAK_KEY) ?? 0) || 0;
   let signPop = 0;
+  let signBgImg = null;
+  if (typeof Image !== 'undefined') {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      signBgImg = img;
+      drawSign(Math.max(0, rescuedShown), bestStreak);
+    };
+    img.src = woodSignUrl;
+  }
 
   function drawSign(rescued, best) {
     if (!signCanvas) return;
     const g = signCanvas.getContext('2d');
     const W = signCanvas.width;
     const H = signCanvas.height;
-    // Warm timber plank
-    const gr = g.createLinearGradient(0, 0, 0, H);
-    gr.addColorStop(0, '#c89b66');
-    gr.addColorStop(1, '#9c6f3e');
-    g.fillStyle = gr;
-    g.fillRect(0, 0, W, H);
-    g.strokeStyle = 'rgba(72,42,16,0.35)';
-    g.lineWidth = 2;
-    for (let i = 1; i < 4; i++) {
-      g.beginPath();
-      g.moveTo(0, i * H / 4);
-      g.bezierCurveTo(W * 0.35, i * H / 4 - 3, W * 0.7, i * H / 4 + 4, W, i * H / 4);
-      g.stroke();
+    if (signBgImg) {
+      g.drawImage(signBgImg, 0, 0, W, H);
+    } else {
+      const gr = g.createLinearGradient(0, 0, 0, H);
+      gr.addColorStop(0, '#c89b66');
+      gr.addColorStop(1, '#9c6f3e');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, W, H);
+      g.strokeStyle = '#6b4220';
+      g.lineWidth = 8;
+      g.strokeRect(4, 4, W - 8, H - 8);
     }
-    g.strokeStyle = '#6b4220';
-    g.lineWidth = 8;
-    g.strokeRect(4, 4, W - 8, H - 8);
 
     // Left: Rescued count (big friendly number)
     g.textAlign = 'center';
@@ -606,6 +624,14 @@ export function createSlingshotRig({ PW, PH, freeGroup }) {
     streakInst.visible = false;
   }
 
+  function triggerCatchRecoil() {
+    reloadPopT = 1.0;
+    snapWhipEnergy = Math.max(snapWhipEnergy, 0.45);
+    if (!pulling) {
+      springVel.set(0, -0.55, 2.6);
+    }
+  }
+
   function update(dt, time) {
     if (!pulling) {
       const kRail = 1 - Math.exp(-5.5 * dt);
@@ -639,20 +665,27 @@ export function createSlingshotRig({ PW, PH, freeGroup }) {
       pouch.rotation.set(0, 0, 0);
     }
 
+    // Overcharge Golden Telegraph (>= 92% draw): orb flares & pulses golden!
+    const overcharged = pulling && tension >= 0.92;
     if (reloadPopT > 0) {
       reloadPopT = Math.max(0, reloadPopT - dt * 3.8);
       const u = 1 - reloadPopT;
       const sc = u < 0.65 ? (0.2 + (u / 0.65) * 0.98) : (1.18 - ((u - 0.65) / 0.35) * 0.18);
       orbHolder.scale.setScalar(sc);
+    } else if (overcharged) {
+      orbHolder.scale.setScalar(1.16 + Math.sin(time * 18) * 0.09);
+      dotMat.color.setHex(0xffd43b);
+      dotMat.opacity = 0.96;
     } else {
       orbHolder.scale.setScalar(1);
     }
 
-    // Spin loaded orb detail
+    // Spin loaded orb detail (faster when overcharged!)
     const activeOrb = loadedOrbs[currentAmmo];
     if (activeOrb?.visible && activeOrb.userData.spin) {
-      activeOrb.userData.spin.rotation.z = time * 2.4;
-      activeOrb.userData.spin.rotation.y = time * 1.4;
+      const spinMul = overcharged ? 3.2 : 1.0;
+      activeOrb.userData.spin.rotation.z = time * 2.4 * spinMul;
+      activeOrb.userData.spin.rotation.y = time * 1.4 * spinMul;
     }
 
     const vibAmp = pulling
@@ -759,6 +792,7 @@ export function createSlingshotRig({ PW, PH, freeGroup }) {
     setPullPose,
     releaseSnap,
     cancelPull,
+    triggerCatchRecoil,
     update,
     dispose,
   };

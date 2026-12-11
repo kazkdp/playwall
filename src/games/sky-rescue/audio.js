@@ -460,6 +460,30 @@ export function createSkyRescueAudio({ listener = null, parent = null } = {}) {
     emitNoise({ type: 'bandpass', f: 1450, f2: 420, q: 1.8, a: 0.004, d: 0.22, peak: 0.18 }, slot);
   }
 
+  function playCopterSpin(pos = null) {
+    const slot = acquireBusAt(pos);
+    // Comical maple-seed brass rotor snap + descending whirl!
+    emitTone({ type: 'triangle', f: 540, f2: 180, a: 0.004, d: 0.34, peak: 0.16 }, slot);
+    emitNoise({ type: 'bandpass', f: 1800, f2: 620, q: 2.6, a: 0.005, d: 0.26, peak: 0.12 }, slot);
+  }
+
+  function playStormPop(pos = null) {
+    const slot = acquireBusAt(pos);
+    // Electric zap into a bright rainbow harp arpeggio!
+    emitNoise({ type: 'bandpass', f: 2400, f2: 800, q: 2.4, a: 0.003, d: 0.12, peak: 0.15 }, slot);
+    [2, 4, 6, 8].forEach((idx, k) => {
+      emitTone({ type: 'sine', f: PENTA[idx], at: 0.03 + k * 0.045, a: 0.003, d: 0.20, peak: 0.11 }, slot);
+    });
+  }
+
+  function playPinataBurst(pos = null) {
+    const slot = acquireBusAt(pos);
+    // Joyful sparkling wind-chime cascade!
+    [4, 5, 6, 7, 8, 9].forEach((idx, k) => {
+      emitTone({ type: 'triangle', f: PENTA[idx], at: k * 0.038, a: 0.002, d: 0.24, peak: 0.12 }, slot);
+    });
+  }
+
   function tick(dt) {
     if (popCd > 0) popCd = Math.max(0, popCd - dt);
     if (chirpCd > 0) chirpCd = Math.max(0, chirpCd - dt);
@@ -502,6 +526,9 @@ export function createSkyRescueAudio({ listener = null, parent = null } = {}) {
     playAirshipHorn,
     playOverchargeFire,
     playWeakSpotCrit,
+    playCopterSpin,
+    playStormPop,
+    playPinataBurst,
     playFlumpkinChirp,
     playDriftAway,
     playVillageCheer,

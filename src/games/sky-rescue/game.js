@@ -242,9 +242,28 @@ export default {
     let reloadTimer = 0;
     let balloonSpawnTimer = 0.8;
     let airshipSpawnTimer = 3.8;
+    let copterSpawnTimer = 9.0;
+    let stormSpawnTimer = 14.0;
+    let pinataSpawnTimer = 18.0;
     let elapsed = 0;
     let disposed = false;
     let stencilRefreshTimer = 0.8;
+
+    function lobSpecialAmmo(sx, sy, sz, rewardType) {
+      vfx.launchAmmoLob(sx, sy, sz, rig.anchorPos, rewardType, (arrivedType) => {
+        if (disposed) return;
+        if (!rig.pulling) {
+          rig.setAmmoType(arrivedType);
+          rig.setLoaded(true, true);
+          rig.triggerCatchRecoil();
+          state.ammo = arrivedType;
+        } else {
+          queuedSpecialAmmo = arrivedType;
+        }
+        audio.playAmmoCatch(rig.anchorPos);
+        buzzHands(0.32, 22);
+      });
+    }
 
     function triggerVillageCheer(x, y, z) {
       villageCheerTimer = 2.4;
@@ -278,17 +297,7 @@ export default {
         const sx = thrower ? thrower.f.x : 0;
         const sy = thrower ? thrower.f.y + 0.5 : framing.meadowY + 0.5;
         const sz = thrower ? thrower.f.z : -6.0;
-        vfx.launchAmmoLob(sx, sy, sz, rig.anchorPos, rewardType, (arrivedType) => {
-          if (disposed) return;
-          if (!rig.pulling) {
-            rig.setAmmoType(arrivedType);
-            rig.setLoaded(true, true);
-            state.ammo = arrivedType;
-          } else {
-            queuedSpecialAmmo = arrivedType;
-          }
-          audio.playAmmoCatch(rig.anchorPos);
-        });
+        lobSpecialAmmo(sx, sy, sz, rewardType);
       }
     }
 
@@ -676,7 +685,7 @@ export default {
           }
         }
 
-        // C. Jelly Airships & Boss Blimp (passes _hitPt.y for Amber Jelly Tank Critical Weak Spot!)
+        // C. Jelly Airships & Multi-Part Boss Blimp (passes _hitPt.y for Jelly Tank Crit & turbine drops!)
         if (!consumed) {
           for (let sIdx = 0; sIdx < targets.airshipPool.length; sIdx++) {
             const s = targets.airshipPool[sIdx];
@@ -685,12 +694,63 @@ export default {
             const d2 = closestPointOnSeg(p.px, p.py, p.pz, p.x, p.y, p.z, s.x, s.y, s.z, _hitPt);
             if (d2 <= r * r) {
               p.hitIds.add(s);
-              targets.hitAirship(s, shipDmg, onShipDefeated, _hitPt.y);
+              targets.hitAirship(s, shipDmg, onShipDefeated, _hitPt.y, (boss) => {
+                lobSpecialAmmo(boss.x, boss.y - 0.3, boss.z, 'star');
+              });
               if (blastR > 0) vfx.spawnShockwave(_hitPt.x, _hitPt.y, _hitPt.z, blastR);
               buzzHands(0.55, 28);
               consumed = true;
               break;
             }
+          }
+        }
+
+        // C2. Clockwork Jelly-Copter
+        if (!consumed && targets.copter.active && targets.copter.state === 'scouting') {
+          const c = targets.copter;
+          const r = c.radius + p.radius + p.hitBonus;
+          const d2 = closestPointOnSeg(p.px, p.py, p.pz, p.x, p.y, p.z, c.x, c.y, c.z, _hitPt);
+          if (d2 <= r * r) {
+            targets.hitCopter(() => {
+              state.rescued++;
+              state.streak++;
+              rig.setScore(state.rescued, state.streak);
+              state.bestStreak = rig.bestStreak;
+            });
+            buzzHands(0.45, 24);
+            consumed = true;
+          }
+        }
+
+        // C3. Grumpy Storm-Puff Cloud (pops into pastel rainbow burst & clears jelly traps!)
+        if (!consumed && targets.stormPuff.active) {
+          const sp = targets.stormPuff;
+          const r = sp.radius + p.radius + p.hitBonus;
+          const d2 = closestPointOnSeg(p.px, p.py, p.pz, p.x, p.y, p.z, sp.x, sp.y, sp.z, _hitPt);
+          if (d2 <= r * r) {
+            targets.hitStormPuff((freed) => {
+              onRescueSuccess({ x: freed.x, y: freed.y, z: freed.z, podIdx: freed.podIdx });
+            });
+            buzzHands(0.5, 26);
+            consumed = true;
+          }
+        }
+
+        // C4. Sky-Post Treasure Piñata (fireworks + instant Special Ammo lob!)
+        if (!consumed && targets.pinata.active) {
+          const pi = targets.pinata;
+          const r = pi.radius + p.radius + p.hitBonus;
+          const d2 = closestPointOnSeg(p.px, p.py, p.pz, p.x, p.y, p.z, pi.x, pi.y, pi.z, _hitPt);
+          if (d2 <= r * r) {
+            targets.hitPinata((pos) => {
+              vfx.launchLivingRoomFireworks(
+                pos.x, pos.y, pos.z, 3, _headLocal, PW, PH,
+                (fpos) => audio.playFireworkBurst(fpos),
+              );
+              lobSpecialAmmo(pos.x, pos.y, pos.z, Math.random() < 0.5 ? 'star' : 'split');
+            });
+            buzzHands(0.55, 30);
+            consumed = true;
           }
         }
 
@@ -735,7 +795,6 @@ export default {
       const desiredBouquets = state.act === 0 ? 2 : 3;
       if (balloonSpawnTimer <= 0 && activeBouquets < desiredBouquets) {
         if (!firstBouquetSpawned) {
-          // Choreographed shot #1: dead-center, gentle climb for instant POP-POP-POP dopamine!
           firstBouquetSpawned = true;
           targets.spawnBalloonBouquet(framing, { preferredX: 0.0, vx: 0.0, vy: 0.40 });
           balloonSpawnTimer = 3.6;
@@ -745,23 +804,42 @@ export default {
         }
       }
 
+      // Sky-Post Treasure Piñata drifts by periodically across all acts!
+      pinataSpawnTimer -= safeDt;
+      if (pinataSpawnTimer <= 0 && !targets.pinata.active) {
+        targets.spawnPinata(framing);
+        pinataSpawnTimer = 22.0 + Math.random() * 8.0;
+      }
+
       if (state.act >= 1) {
         airshipSpawnTimer -= safeDt;
         if (airshipSpawnTimer <= 0 && activeShips < (state.act >= 2 ? 2 : 1)) {
           const withCrate = state.act >= 2 && Math.random() < 0.78;
           targets.spawnAirship(framing, { isBoss: false, withCrate });
-          // Act 2 Golden Hour Convoy setup: pair a Firework Crate ship with a rising central bouquet for chain blasts!
           if (withCrate && activeBouquets < 2) {
             targets.spawnBalloonBouquet(framing, { preferredX: (Math.random() - 0.5) * 1.6 });
           }
           airshipSpawnTimer = state.act >= 2 ? 5.6 : 7.0;
+        }
+
+        copterSpawnTimer -= safeDt;
+        if (copterSpawnTimer <= 0 && !targets.copter.active) {
+          targets.spawnCopter(framing);
+          copterSpawnTimer = 11.5 + Math.random() * 5.0;
+        }
+      }
+
+      if (state.act >= 2) {
+        stormSpawnTimer -= safeDt;
+        if (stormSpawnTimer <= 0 && !targets.stormPuff.active) {
+          targets.spawnStormPuff(framing);
+          stormSpawnTimer = 15.0 + Math.random() * 6.0;
         }
       }
 
       if (state.act === 3 && !bossSpawnedInCycle && !bossActive) {
         bossSpawnedInCycle = true;
         targets.spawnAirship(framing, { isBoss: true, withCrate: true });
-        // Boss escort bouquets!
         targets.spawnBalloonBouquet(framing, { preferredX: -1.8 });
         targets.spawnBalloonBouquet(framing, { preferredX: 1.8 });
       }
