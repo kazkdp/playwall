@@ -484,6 +484,21 @@ export function createSkyRescueAudio({ listener = null, parent = null } = {}) {
     });
   }
 
+  function playPortalPop(pos = null) {
+    const slot = acquireBusAt(pos);
+    // Playful dimensional "bloop-shimmer!" when a toy copter pops through the PlayWall glass
+    emitTone({ type: 'sine', f: 340, f2: 880, a: 0.006, d: 0.14, peak: 0.15 }, slot);
+    emitTone({ type: 'triangle', f: 680, f2: 1320, at: 0.04, a: 0.005, d: 0.16, peak: 0.10 }, slot);
+  }
+
+  function playCopterVolley(pos = null) {
+    const slot = acquireBusAt(pos);
+    // Crisp, joyful paddle-swat + rising turbo rocket whistle back through the window!
+    emitTone({ type: 'triangle', f: 240, f2: 110, a: 0.002, d: 0.09, peak: 0.22 }, slot);
+    emitTone({ type: 'sine', f: 460, f2: 1480, at: 0.02, a: 0.008, d: 0.28, peak: 0.15 }, slot);
+    emitNoise({ type: 'bandpass', f: 1600, f2: 3200, q: 1.8, at: 0.01, a: 0.004, d: 0.18, peak: 0.12 }, slot);
+  }
+
   function tick(dt) {
     if (popCd > 0) popCd = Math.max(0, popCd - dt);
     if (chirpCd > 0) chirpCd = Math.max(0, chirpCd - dt);
@@ -529,6 +544,8 @@ export function createSkyRescueAudio({ listener = null, parent = null } = {}) {
     playCopterSpin,
     playStormPop,
     playPinataBurst,
+    playPortalPop,
+    playCopterVolley,
     playFlumpkinChirp,
     playDriftAway,
     playVillageCheer,

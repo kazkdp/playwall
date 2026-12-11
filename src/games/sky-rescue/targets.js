@@ -368,7 +368,7 @@ function buildAirshipVisual(regG, regM, stencilIn, canvasTex, isBoss = false) {
 }
 
 export function createTargetSystem({
-  worldParent, stencilIn, flumpkinSys, worldSys, vfx, audio,
+  worldParent, roomParent = null, stencilIn, flumpkinSys, worldSys, vfx, audio,
 }) {
   const root = new Group();
   worldParent.add(root);
@@ -540,14 +540,30 @@ export function createTargetSystem({
   copterRotor.position.y = 0.48;
   copterGroup.add(copterRotor);
 
+  // Unclipped living-room toy copy of the Jelly-Copter (hidden until it crosses z = 0!)
+  const roomCopterGroup = new Group();
+  roomCopterGroup.visible = false;
+  (roomParent ?? root).add(roomCopterGroup);
+  const roomCopterMat = regM(new MeshStandardMaterial({
+    color: 0xf0b84a, emissive: 0x5c3400, emissiveIntensity: 0.35, roughness: 0.24, metalness: 0.82,
+  }));
+  roomCopterGroup.add(new Mesh(copterBodyGeo, roomCopterMat));
+  const roomCopterRotor = new Mesh(rotorGeo, roomCopterMat);
+  roomCopterRotor.position.y = 0.48;
+  roomCopterGroup.add(roomCopterRotor);
+
+  let roomEscapeCd = 16.0; // rare & joyful surprise, never spammy!
   const copter = {
     active: false,
-    state: 'scouting', // 'scouting' | 'spinning'
+    state: 'scouting', // 'scouting' | 'crossing' | 'roomHover' | 'volleyBack' | 'retreating' | 'spinning'
     x: 0, y: 0, z: LANE_Z_MID,
-    vx: 0, vy: 0,
+    vx: 0, vy: 0, vz: 0,
     dir: 1,
     radius: 0.56,
     spinT: 0,
+    hoverT: 0,
+    hoverSide: 1,
+    targetX: 0, targetY: 0, targetZ: LANE_Z_MID,
     phase: 0,
   };
 
@@ -937,6 +953,45 @@ export function createTargetSystem({
     return true;
   }
 
+  /**
+   * Gentle open-palm swat or finger boop on a living-room toy Jelly-Copter!
+   * Rockets it straight back through the PlayWall window into an active sky target!
+   */
+  function swatRoomCopter() {
+    if (!copter.active || copter.state !== 'roomHover') return false;
+    copter.state = 'volleyBack';
+
+    // Auto-home onto the best active target in the z = -6.2m firing lane!
+    let tx = 0;
+    let ty = 0.25;
+    let tz = LANE_Z_MID;
+    const ship = airshipPool.find(s => s.active && s.state === 'cruising');
+    const bq = bouquets.find(b => b.active && b.state === 'rising');
+    if (ship) {
+      tx = ship.x; ty = ship.y; tz = ship.z;
+    } else if (bq) {
+      tx = bq.x; ty = bq.y + 1.2; tz = bq.z;
+    } else if (stormPuff.active) {
+      tx = stormPuff.x; ty = stormPuff.y; tz = stormPuff.z;
+    }
+    copter.targetX = tx;
+    copter.targetY = ty;
+    copter.targetZ = tz;
+
+    const dx = tx - copter.x;
+    const dy = ty - copter.y;
+    const dz = tz - copter.z;
+    const len = Math.hypot(dx, dy, dz) || 1;
+    const spd = 14.5;
+    copter.vx = (dx / len) * spd;
+    copter.vy = (dy / len) * spd;
+    copter.vz = (dz / len) * spd;
+
+    vfx.emitTrailSpark(copter.x, copter.y, copter.z, 0xffe066, true);
+    audio.playCopterVolley({ x: copter.x, y: copter.y, z: copter.z });
+    return true;
+  }
+
   function hitStormPuff(onClearTraps) {
     if (!stormPuff.active) return false;
     const sx = stormPuff.x;
@@ -1264,17 +1319,141 @@ export function createTargetSystem({
       }
     }
 
-    // 3. Update Clockwork Jelly-Copter
+    // 3. Update Clockwork Jelly-Copter (scouting -> crossing -> safe roomHover -> swat volleyBack!)
+    if (roomEscapeCd > 0) roomEscapeCd = Math.max(0, roomEscapeCd - dt);
     if (copter.active) {
       copterRotor.rotation.y += dt * 26;
+      roomCopterRotor.rotation.y += dt * 30;
       if (copter.state === 'scouting') {
         copter.x += copter.vx * dt;
         const bobY = copter.y + Math.sin(time * 4.5 + copter.phase) * 0.32;
         copterGroup.position.set(copter.x, bobY, copter.z);
+        copterGroup.scale.setScalar(1.0);
         copterGroup.rotation.z = -copter.dir * 0.16;
-        if (Math.abs(copter.x) > 7.0) {
+
+        // Occasionally pops through the PlayWall glass into your living room as a cute 25 cm toy!
+        if (roomParent && roomEscapeCd <= 0 && Math.abs(copter.x) < 1.25) {
+          roomEscapeCd = 26.0;
+          copter.state = 'crossing';
+          copter.hoverSide = Math.random() < 0.5 ? -1 : 1;
+          copter.hoverT = 0;
+          const destX = copter.hoverSide * 0.28;
+          const destY = (callbacks.railY ?? -0.1) + 0.14;
+          copter.targetX = destX;
+          copter.targetY = destY;
+          copter.targetZ = 0.34;
+        } else if (Math.abs(copter.x) > 7.0) {
           copter.active = false;
           copterGroup.visible = false;
+        }
+      } else if (copter.state === 'crossing') {
+        // Dive smoothly from sky lane toward PlayWall glass, shrinking to cute 25 cm toy scale!
+        const k = Math.min(1, dt * 2.6);
+        copter.x += (copter.targetX - copter.x) * k;
+        copter.y += (copter.targetY - copter.y) * k;
+        copter.z += 5.2 * dt;
+        const tScale = clamp(0.32 + (-copter.z / 6.2) * 0.68, 0.32, 1.0);
+        copterGroup.position.set(copter.x, copter.y, copter.z);
+        copterGroup.scale.setScalar(tScale);
+        copterGroup.rotation.y = Math.PI * 0.5;
+        copterGroup.rotation.z = Math.sin(time * 9) * 0.12;
+
+        if (copter.z >= -0.02) {
+          // Crossed the glass! Swap from stenciled world mesh -> unclipped room-space toy mesh!
+          copterGroup.visible = false;
+          roomCopterGroup.visible = true;
+          roomCopterGroup.scale.setScalar(0.30);
+          copter.z = 0.04;
+          copter.state = 'roomHover';
+          vfx.emitTrailSpark(copter.x, copter.y, 0.06, 0xffe066, true);
+          audio.playPortalPop({ x: copter.x, y: copter.y, z: 0.05 });
+        }
+      } else if (copter.state === 'roomHover') {
+        copter.hoverT += dt;
+        // Hover cheekily beside the slingshot pouch, strictly honoring >= 0.62 m head clearance!
+        let desiredX = copter.hoverSide * 0.28 + Math.sin(time * 2.6 + copter.phase) * 0.09;
+        let desiredY = (callbacks.railY ?? -0.1) + 0.14 + Math.cos(time * 3.4 + copter.phase) * 0.05;
+        let desiredZ = 0.34 + Math.sin(time * 2.0) * 0.05;
+
+        const hl = callbacks.headLocal;
+        if (hl) {
+          const dx = desiredX - hl.x;
+          const dy = desiredY - hl.y;
+          const dz = desiredZ - hl.z;
+          const d = Math.hypot(dx, dy, dz);
+          if (d < 0.62) {
+            desiredZ = Math.max(0.16, desiredZ - (0.62 - d));
+          }
+        }
+
+        copter.x += (desiredX - copter.x) * Math.min(1, dt * 6.0);
+        copter.y += (desiredY - copter.y) * Math.min(1, dt * 6.0);
+        copter.z += (desiredZ - copter.z) * Math.min(1, dt * 6.0);
+        roomCopterGroup.position.set(copter.x, copter.y, copter.z);
+        roomCopterGroup.rotation.set(0, Math.sin(time * 1.8) * 0.45 + Math.PI * 0.5, Math.sin(time * 5) * 0.10);
+
+        // Zero-punishment timeout: if ignored for 8.5 s, zips harmlessly back out!
+        if (copter.hoverT > 8.5) {
+          copter.state = 'retreating';
+        }
+      } else if (copter.state === 'retreating') {
+        copter.z -= 4.2 * dt;
+        copter.y += 0.6 * dt;
+        roomCopterGroup.position.set(copter.x, copter.y, copter.z);
+        if (copter.z <= 0.0) {
+          roomCopterGroup.visible = false;
+          copter.active = false;
+          audio.playPortalPop({ x: copter.x, y: copter.y, z: 0.02 });
+        }
+      } else if (copter.state === 'volleyBack') {
+        // Swatted! Rockets back through the window into the sky lane as a chain-reaction missile!
+        copter.x += copter.vx * dt;
+        copter.y += copter.vy * dt;
+        copter.z += copter.vz * dt;
+        vfx.emitTrailSpark(copter.x, copter.y, copter.z, 0xffe066, true);
+
+        if (copter.z > 0) {
+          roomCopterGroup.position.set(copter.x, copter.y, copter.z);
+          roomCopterGroup.rotation.z += dt * 16;
+        } else {
+          if (roomCopterGroup.visible) {
+            roomCopterGroup.visible = false;
+            copterGroup.visible = true;
+            audio.playPortalPop({ x: copter.x, y: copter.y, z: 0.0 });
+          }
+          const tScale = clamp(0.32 + (-copter.z / 6.2) * 0.72, 0.32, 1.05);
+          copterGroup.position.set(copter.x, copter.y, copter.z);
+          copterGroup.scale.setScalar(tScale);
+          copterGroup.rotation.z += dt * 16;
+        }
+
+        // Detonate upon reaching the firing lane!
+        if (copter.z <= copter.targetZ + 0.35) {
+          copterGroup.visible = false;
+          roomCopterGroup.visible = false;
+          copter.active = false;
+          const bx = copter.x;
+          const by = copter.y;
+          const bz = copter.z;
+          vfx.spawnShockwave(bx, by, bz, 2.5);
+          vfx.burstConfetti(bx, by, bz, 36, 0xffd43b);
+          audio.playWeakSpotCrit({ x: bx, y: by, z: bz });
+
+          // Chain-blast nearby balloon bouquets, airships, and storm-puff!
+          for (const b of bouquets) {
+            if (b.active && b.state === 'rising' && Math.hypot(b.x - bx, (b.y + 1.1) - by) < 3.0) {
+              hitBouquet(b, bx, by, bz, 16);
+            }
+          }
+          for (const s of airshipPool) {
+            if (s.active && s.state === 'cruising' && Math.hypot(s.x - bx, s.y - by) < 2.8) {
+              hitAirship(s, 3, callbacks.onShipDefeat, by);
+            }
+          }
+          if (stormPuff.active && Math.hypot(stormPuff.x - bx, stormPuff.y - by) < 2.8) {
+            hitStormPuff(callbacks.onRescue);
+          }
+          if (callbacks.onVolleyImpact) callbacks.onVolleyImpact({ x: bx, y: by, z: bz });
         }
       } else {
         copter.spinT += dt;
@@ -1434,6 +1613,7 @@ export function createTargetSystem({
   function dispose() {
     targetsDisposed = true;
     root.removeFromParent();
+    roomCopterGroup.removeFromParent();
     for (const g of ownedGeos) g.dispose();
     for (const m of ownedMats) m.dispose();
     for (const t of ownedTexs) t.dispose();
@@ -1456,6 +1636,7 @@ export function createTargetSystem({
     hitBouquet,
     hitAirship,
     hitCopter,
+    swatRoomCopter,
     hitStormPuff,
     hitPinata,
     hitJelly,

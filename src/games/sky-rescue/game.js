@@ -100,6 +100,7 @@ export default {
     const vfx = createVfxSystem({ worldParent: skyWorld.worldGroup, roomParent: free, stencilIn: clip });
     const targets = createTargetSystem({
       worldParent: skyWorld.worldGroup,
+      roomParent: free,
       stencilIn: clip,
       flumpkinSys: flumpkins,
       worldSys: skyWorld,
@@ -880,11 +881,50 @@ export default {
         }
       }
 
+      // Gentle Living-Room Swat / Boop on an escaped toy Jelly-Copter (no force required!)
+      if (targets.copter.active && targets.copter.state === 'roomHover') {
+        const c = targets.copter;
+        let swatted = false;
+        for (let i = 0; i < currentHands.length && !swatted; i++) {
+          const h = currentHands[i];
+          const shape = h.shape && typeof h.shape === 'object' ? h.shape : null;
+          const hx = shape?.palm?.x ?? h.x ?? 0;
+          const hy = shape?.palm?.y ?? h.y ?? 0;
+          const hz = shape?.palm?.z ?? h.z ?? 0;
+          if (Math.hypot(hx - c.x, hy - c.y, hz - c.z) < 0.22) {
+            swatted = targets.swatRoomCopter();
+            if (swatted) h.buzz?.(0.55, 34);
+          }
+        }
+        const touchesList = _touches || [];
+        for (let i = 0; i < touchesList.length && !swatted; i++) {
+          const tc = touchesList[i];
+          if (Math.hypot((tc.x ?? 0) - c.x, (tc.y ?? 0) - c.y, (tc.d ?? 0) - c.z) < 0.20) {
+            swatted = targets.swatRoomCopter();
+            if (swatted) buzzHands(0.55, 34);
+          }
+        }
+      }
+
       // ---- 11. Tick All Subsystems ----
       rig.update(safeDt, elapsed);
       skyWorld.update(safeDt, elapsed);
       targets.update(safeDt, elapsed, framing, skyWorld.nightFactor, {
+        railY: rig.railY,
+        headLocal: _headLocal,
         onRescue: onRescueSuccess,
+        onShipDefeat: onShipDefeated,
+        onVolleyImpact: (pos) => {
+          skyWorld.flashSky(0.95);
+          state.rescued++;
+          state.streak++;
+          rig.setScore(state.rescued, state.streak);
+          state.bestStreak = rig.bestStreak;
+          vfx.launchLivingRoomFireworks(
+            pos.x, pos.y, pos.z, 3, _headLocal, PW, PH,
+            (fpos) => audio.playFireworkBurst(fpos),
+          );
+        },
         onDriftEscape: () => {
           state.streak = 0;
         },
