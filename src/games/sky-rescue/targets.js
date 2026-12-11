@@ -598,15 +598,7 @@ export function createTargetSystem({
     const y = opts.y ?? (framing.bandMinY + Math.random() * 0.34);
 
     // Village domes stay strictly grounded on the meadow — choose a nearby pod only for color & parachute landing
-    let homePod = null;
-    if (worldSys.pods.length > 0) {
-      let bestD = Infinity;
-      for (let i = 0; i < worldSys.pods.length; i++) {
-        const p = worldSys.pods[i];
-        const d = Math.abs(p.x - x);
-        if (d < bestD) { bestD = d; homePod = p; }
-      }
-    }
+    const homePod = null; // its house is picked when it parachutes (worldSys.claimPod)
 
     const flumpkin = flumpkinSys.allocate({
       x,
@@ -805,6 +797,7 @@ export function createTargetSystem({
       // cartoon hang time: the Flumpkin hangs in mid-air for a beat, looks at you, drops...
       // then the parachute opens (now and then late, with a boing)
       bouquet.state = 'parachute';
+      bouquet.podIdx = worldSys.claimPod(bouquet.x, bouquet.flumpkin?.colorHex); // its house
       bouquet.vy = 0;
       bouquet.hangT = 0.5;
       bouquet.fallT = 0;
@@ -1228,10 +1221,7 @@ export function createTargetSystem({
 
         if (b.y <= targetY) {
           b.y = targetY;
-          if (homePod) {
-            homePod.bounceV += 5.5;
-            worldSys.lightUpPod(b.podIdx);
-          }
+          if (homePod) homePod.bounceV += 5.5; // the light comes on when it walks in (game.js)
           if (b.flumpkin) {
             b.flumpkin.chuteScale = 0;
             b.flumpkin.mood = 'happy';
@@ -1338,7 +1328,7 @@ export function createTargetSystem({
         s.vis.propGroup.rotation.x += dt * (damaged ? (Math.sin(time * 11) > 0 ? 3 : 14) : 17);
         // zero-text bomb telegraph: the jelly cargo swells and wobbles before it drops
         const tk = s.vis.tankMesh;
-        const sw = Math.abs(s.x) < 3.4 ? clamp(1 - s.dropTimer / 0.9, 0, 1) : 0;
+        const sw = 0; // jelly drops retired (Kas 2026-12-11); the cradle becomes a cage next
         const wob = Math.sin(time * 22) * 0.08 * sw;
         tk.scale.set(1 + sw * 0.32 + wob, 1 + sw * 0.40 - wob, 1 + sw * 0.32 + wob);
         tk.position.y = TANK_Y - sw * 0.05;
@@ -1355,11 +1345,6 @@ export function createTargetSystem({
           );
         }
 
-        s.dropTimer -= dt;
-        if (s.dropTimer <= 0 && Math.abs(s.x) < 3.4) {
-          s.dropTimer = s.isBoss ? 2.4 : (3.4 + Math.random() * 1.6);
-          spawnJellyDrop(s);
-        }
 
         if (s.isBoss) {
           if (s.x > 3.8 && s.vx > 0) { s.vx = -Math.abs(s.vx); s.vis.group.rotation.y = Math.PI; }

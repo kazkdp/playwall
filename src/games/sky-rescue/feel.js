@@ -9,7 +9,7 @@
 // Pools are instanced (one draw call each), the update loop allocates nothing.
 import {
   Group, Mesh, InstancedMesh, TorusGeometry, SphereGeometry, BufferGeometry, Float32BufferAttribute,
-  MeshStandardMaterial, MeshBasicMaterial, DoubleSide, Vector3, Quaternion, Euler, Matrix4, Color,
+  MeshStandardMaterial, MeshBasicMaterial, DoubleSide, AdditiveBlending, Vector3, Quaternion, Euler, Matrix4, Color,
 } from '@iwsdk/core';
 
 const SKY_SCRAPS = 140;
@@ -17,6 +17,9 @@ const ROOM_SCRAPS = 60;
 const MAX_ESCAPEES = 6;
 const BIRDS = 7;
 const HEAD_BUBBLE = 0.58;
+const MAX_SHELLS = 14;
+const SPARKS = 420;
+const SHELL_COLS = [0xff4d6d, 0xffd43b, 0x38bdf8, 0x69db7c, 0xc084fc, 0xff922b, 0xffffff];
 
 const _pos = new Vector3();
 const _quat = new Quaternion();
@@ -293,6 +296,91 @@ export function createFeel({ worldParent, roomParent, stencilIn, audio }) {
     }
   }
 
+  // ---- big sky firework shells (Kas: "can't see the fireworks, needs more!") ----
+  const sparkGeo = reg(new SphereGeometry(1, 6, 4));
+  const sparkMat = stencilIn(regM(new MeshBasicMaterial({
+    color: 0xffffff, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false,
+  })));
+  const sparkInst = new InstancedMesh(sparkGeo, sparkMat, SPARKS);
+  sparkInst.frustumCulled = false;
+  sparkInst.renderOrder = 8;
+  for (let i = 0; i < SPARKS; i++) { sparkInst.setMatrixAt(i, _hidden); sparkInst.setColorAt(i, _col.setHex(0xffffff)); }
+  worldParent.add(sparkInst);
+  const sparks = makeScraps(SPARKS);
+  let sparkCur = 0;
+  const shells = Array.from({ length: MAX_SHELLS }, () => ({
+    active: false, x: 0, y: 0, z: 0, vy: 0, delay: 0, fuse: 0, color: 0xffffff, onBurst: null,
+  }));
+
+  function spark(x, y, z, vx, vy, vz, color, life, size) {
+    const p = sparks[sparkCur];
+    p.active = true; p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz;
+    p.age = 0; p.life = life; p.size = size; p.phase = Math.random() * 6.28;
+    sparkInst.setColorAt(sparkCur, _col.setHex(color));
+    sparkInst.instanceColor.needsUpdate = true;
+    sparkCur = (sparkCur + 1) % SPARKS;
+  }
+
+  /** Launch `count` firework shells from (x, y, z), bursting high in the sky one after another. */
+  function skyFireworks(x, y, z, count = 6, onBurst = null, spread = 3.2) {
+    let n = 0;
+    for (const sh of shells) {
+      if (sh.active || n >= count) continue;
+      sh.active = true;
+      sh.x = x + (Math.random() - 0.5) * spread;
+      sh.y = y;
+      sh.z = z + (Math.random() - 0.5) * 1.2;
+      sh.vy = 5.2 + Math.random() * 1.6;
+      sh.delay = n * (0.18 + Math.random() * 0.12);
+      sh.fuse = 0.55 + Math.random() * 0.3;
+      sh.color = SHELL_COLS[(n + Math.floor(Math.random() * 7)) % SHELL_COLS.length];
+      sh.onBurst = onBurst;
+      n++;
+    }
+  }
+
+  function tickFireworks(dt, time) {
+    for (const sh of shells) {
+      if (!sh.active) continue;
+      if (sh.delay > 0) { sh.delay -= dt; continue; }
+      sh.y += sh.vy * dt;
+      sh.vy -= 3.0 * dt;
+      sh.fuse -= dt;
+      spark(sh.x, sh.y, sh.z, (Math.random() - 0.5) * 0.3, -0.4, 0, 0xffe7a0, 0.35, 0.05);
+      if (sh.fuse <= 0) {
+        sh.active = false;
+        // a round peony burst plus a few white crackles
+        const N = 44;
+        for (let i = 0; i < N; i++) {
+          const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, r = Math.sqrt(1 - u * u);
+          const sp = 3.4 + Math.random() * 0.8;
+          spark(sh.x, sh.y, sh.z, r * Math.cos(a) * sp, u * sp, r * Math.sin(a) * sp * 0.7, sh.color, 1.5 + Math.random() * 0.5, 0.09);
+        }
+        for (let i = 0; i < 8; i++) {
+          spark(sh.x, sh.y, sh.z, (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 3, 0xffffff, 0.8, 0.06);
+        }
+        sh.onBurst?.({ x: sh.x, y: sh.y, z: sh.z });
+      }
+    }
+    let any = false;
+    for (let i = 0; i < SPARKS; i++) {
+      const p = sparks[i];
+      if (!p.active) continue;
+      any = true;
+      p.age += dt;
+      if (p.age >= p.life) { p.active = false; sparkInst.setMatrixAt(i, _hidden); continue; }
+      const drag = Math.exp(-dt * 1.9);
+      p.vx *= drag; p.vy = p.vy * drag - 1.3 * dt; p.vz *= drag;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      const k = 1 - p.age / p.life;
+      const tw = 0.75 + 0.25 * Math.sin(time * 30 + p.phase);
+      _scale.setScalar(p.size * (0.4 + 0.6 * k) * tw);
+      _mat4.compose(_pos.set(p.x, p.y, p.z), _quat.identity(), _scale);
+      sparkInst.setMatrixAt(i, _mat4);
+    }
+    if (any) sparkInst.instanceMatrix.needsUpdate = true;
+  }
+
   function update(dt, time, ctx) {
     if (ctx.headLocal) head.copy(ctx.headLocal);
     if (Number.isFinite(ctx.floorY)) floorY = ctx.floorY;
@@ -302,20 +390,22 @@ export function createFeel({ worldParent, roomParent, stencilIn, audio }) {
     tickScraps(roomScraps, roomInst, dt, time, true);
     tickEscapees(dt, time);
     tickBirds(dt, time, ctx.meadowY ?? -1);
+    tickFireworks(dt, time);
   }
 
   function reapplyStencils() {
     stencilIn(skyScrapMat);
     stencilIn(birdMat);
+    stencilIn(sparkMat);
     for (const e of escapees) stencilIn(e.skyMat);
   }
 
   function dispose() {
-    skyInst.removeFromParent(); roomInst.removeFromParent(); birdInst.removeFromParent();
+    skyInst.removeFromParent(); roomInst.removeFromParent(); birdInst.removeFromParent(); sparkInst.removeFromParent();
     for (const e of escapees) { e.sky.removeFromParent(); e.room.removeFromParent(); }
     for (const g of geos) g.dispose();
     for (const m of mats) m.dispose();
   }
 
-  return { scraps, roomPuff, escape, update, reapplyStencils, dispose };
+  return { scraps, roomPuff, escape, skyFireworks, update, reapplyStencils, dispose };
 }

@@ -535,12 +535,83 @@ export function createSkyRescueAudio({ listener = null, parent = null } = {}) {
     emitTone({ type: 'sine', f: f * 1.1, f2: f * 1.45, a: 0.004, d: 0.05, peak: 0.025, at: 0.09 }, slot);
   }
 
+  // a soft rising click every few cm of pull, so the stretch can be heard (hands have no rumble)
+  function playTensionTick(tension = 0, pos = null) {
+    const slot = acquireBusAt(pos);
+    const f = 520 + tension * 900;
+    emitTone({ type: 'triangle', f, f2: f * 1.04, a: 0.002, d: 0.035, peak: 0.05 + tension * 0.05 }, slot);
+  }
+
+  // ---- Background music (Kas 2026-12-11): a light festival tune, generated, no files ----
+  // 8 bars at 104 BPM in C major pentatonic: music-box melody, soft triangle bass, a shaker
+  // on the off-beats. Scheduled a little ahead each frame; quiet under the effects.
+  const MEL = [ // semitones from C5 per 8th note, -99 = rest (8 bars x 8)
+    0, 4, 7, 9, 7, -99, 4, -99, 2, 4, 2, 0, -3, -99, 0, -99,
+    0, 4, 7, 12, 9, -99, 7, -99, 9, 7, 4, 2, 4, -99, -99, -99,
+    7, 9, 12, 9, 7, -99, 4, -99, 2, 4, 7, 4, 2, -99, 0, -99,
+    4, 2, 0, -3, 0, -99, 2, 4, 2, -99, 0, -99, 0, -99, -99, -99,
+  ];
+  const BASS = [0, 0, -5, -5, -3, -3, -5, -5]; // per bar, semitones from C3
+  const EIGHTH = 60 / 104 / 2;
+  let musicGain = null;
+  let musicNext = 0;
+  let musicStep = 0;
+  let musicOn = true;
+  const C5 = 523.25;
+  const C3 = 130.81;
+  const semi = (base, n) => base * Math.pow(2, n / 12);
+
+  function musicVoice(type, f, t, d, peak) {
+    const osc = spatialCtx.createOscillator();
+    const g = spatialCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(f, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    osc.connect(g).connect(musicGain);
+    osc.start(t);
+    osc.stop(t + d + 0.03);
+  }
+
+  function tickMusic() {
+    if (!musicOn || disposed) return;
+    if (!spatialCtx) ensureSpatial();
+    if (!spatialCtx || spatialCtx.state !== "running") return;
+    try {
+      if (!musicGain) {
+        musicGain = spatialCtx.createGain();
+        musicGain.gain.value = 0.05;
+        musicGain.connect(spatialCtx.destination);
+        musicNext = spatialCtx.currentTime + 0.1;
+      }
+      const now = spatialCtx.currentTime;
+      if (musicNext < now) musicNext = now + 0.05;
+      while (musicNext < now + 0.25) {
+        const t = musicNext;
+        const i = musicStep % MEL.length;
+        const n = MEL[i];
+        if (n > -99) {
+          musicVoice('sine', semi(C5, n), t, 0.42, 0.5);           // music-box bell
+          musicVoice('triangle', semi(C5, n + 12), t, 0.12, 0.12); // sparkle on top
+        }
+        if (i % 8 === 0) musicVoice('triangle', semi(C3, BASS[(i / 8) % BASS.length]), t, EIGHTH * 3.5, 0.55);
+        if (i % 8 === 4) musicVoice('triangle', semi(C3, BASS[Math.floor(i / 8) % BASS.length] + 7), t, EIGHTH * 1.8, 0.35);
+        musicStep++;
+        musicNext += EIGHTH;
+      }
+    } catch { musicOn = false; }
+  }
+
   function tick(dt) {
     if (popCd > 0) popCd = Math.max(0, popCd - dt);
     if (chirpCd > 0) chirpCd = Math.max(0, chirpCd - dt);
+    tickMusic();
   }
 
   function dispose() {
+    try { musicGain?.disconnect(); } catch { /* ignore */ }
+    musicGain = null;
     if (disposed) return;
     disposed = true;
     try {
@@ -593,6 +664,7 @@ export function createSkyRescueAudio({ listener = null, parent = null } = {}) {
     playWheee,
     playBoing,
     playBirdChirp,
+    playTensionTick,
     tick,
     dispose,
   };
