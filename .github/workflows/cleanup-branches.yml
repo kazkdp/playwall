@@ -1,0 +1,35 @@
+name: One-shot branch cleanup
+on: pull_request
+permissions:
+  contents: write
+jobs:
+  cleanup:
+    if: startsWith(github.head_ref, 'claude/branch-cleanup-')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Delete old Slingshot Smash save points and merged branches
+        run: |
+          for b in \
+            claude/backup-before-slingshot \
+            claude/backup-before-slingshot-360 \
+            claude/backup-before-slingshot-fortkit \
+            claude/backup-before-slingshot-framing \
+            claude/backup-before-slingshot-gems \
+            claude/backup-before-slingshot-layers \
+            claude/backup-before-slingshot-meadow \
+            claude/backup-before-slingshot-nb3 \
+            claude/backup-before-slingshot-platforms \
+            claude/backup-before-slingshot-plinth \
+            claude/backup-before-slingshot-sky \
+            claude/slingshot-fortkit-fix-1796930224 \
+            claude/slingshot-gems-1796939482 \
+            claude/slingshot-hotfix-vector4-1796931135 \
+            claude/slingshot-plinth-1796930560 \
+            claude/project-thread-8hck2g \
+            claude/branch-cleanup-slingshot-1796976421 \
+          ; do
+            gh api -X DELETE "repos/$REPO/git/refs/heads/$b" && echo "deleted $b" || echo "skip $b"
+          done
