@@ -588,6 +588,7 @@ export function createSlingshotRig({ PW, PH, freeGroup, lib }) {
       mesh.userData.clusterOrbit.rotation.z = time * 2.6 + phaseOff;
       mesh.userData.clusterOrbit.rotation.y = time * 1.4 + phaseOff;
     }
+    if (mesh.userData.spinFluff) mesh.userData.spinFluff.rotation.y = time * 0.9 + phaseOff;
   }
 
   function update(dt, time) {

@@ -3,7 +3,7 @@
 // diorama.js). Wall-local metres, eye = frame.eye. The fort's floating plinth hangs high above a
 // patchwork countryside:
 //   1 draw call  sky dome       gradient, sun with a soft glow, painterly cumulus band, (dusk) far stars
-//   1 draw call  countryside    a real ground disc ~9 m under the deck: patchwork fields, hedgerows,
+//   1 draw call  countryside    a real meadow disc 1.7 m under the deck: grass near, patchwork fields,
 //                               tree clumps, drifting cloud shadows, aerial haze (true stereo depth;
 //                               its horizon sits at eye level like a real floor), village lights at dusk
 //   1 draw call  hills + islets rolling hills round the horizon and 3 small floating islands, sunlit
@@ -82,7 +82,7 @@ const GROUND_VERT = `
   void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }
 `;
 const GROUND_FRAG = `
-  uniform vec3 uA, uB, uC, uHedge, uHaze, uEye, uFlash;
+  uniform vec3 uA, uB, uC, uHedge, uHaze, uEye, uFlash, uShadow;
   uniform float uT, uLights;
   varying vec3 vW;
   ${NOISE}
@@ -99,13 +99,22 @@ const GROUND_FRAG = `
     col = mix(col, (uA + uB + uC) / 3.0, 0.18); // calm: the fields stay quiet, the fort is the star
     // hedgerows along the field edges (wider with distance, so they never shimmer)
     float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
-    float hw = 0.035 + dist * 0.0012;
-    col = mix(col, uHedge, (1.0 - smoothstep(hw * 0.45, hw, edge)) * 0.75);
+    float hw = 0.03 + dist * 0.001;
+    col = mix(col, uHedge, (1.0 - smoothstep(hw * 0.45, hw, edge)) * 0.5);
     // tree clumps
     vec2 tq = p * 0.7; vec2 tc = floor(tq);
     vec2 to = fract(tq) - 0.5 - (vec2(hash12(tc + 3.0), hash12(tc + 9.0)) - 0.5) * 0.5;
     float tree = step(0.84, hash12(tc + 31.0)) * smoothstep(0.32, 0.18, length(to));
-    col = mix(col, uHedge * 0.85, tree * (1.0 - smoothstep(18.0, 40.0, dist)));
+    col = mix(col, uHedge * 0.85, tree * smoothstep(5.0, 10.0, dist) * (1.0 - smoothstep(18.0, 40.0, dist)));
+    // near the platform: one calm meadow (the patchwork fields start further out)
+    float nearK = 1.0 - smoothstep(2.5, 9.0, dist);
+    vec3 meadow = mix(uA, uB, 0.35) * (0.94 + 0.12 * vnoise(p * 0.6));
+    col = mix(meadow, col, smoothstep(5.0, 16.0, dist));
+    float blades = vnoise(p * vec2(38.0, 9.0) + vec2(uT * 0.15, 0.0)) * 0.6 + vnoise(p * 14.0) * 0.4;
+    col *= 1.0 + (blades - 0.5) * 0.28 * nearK;
+    // the floating platform's soft shadow on the grass (sun high, so nearly straight below)
+    float sh = length((p - uShadow.xy) / vec2(0.95, 0.62) * (1.0 / uShadow.z));
+    col *= 1.0 - 0.35 * (1.0 - smoothstep(0.35, 1.0, sh));
     // drifting cloud shadows
     float cs = smoothstep(0.55, 0.72, fbm3(p * 0.035 + vec2(uT * 0.006, uT * 0.0025)));
     col *= 1.0 - 0.26 * cs;
@@ -415,10 +424,11 @@ export function createSkyWorld({ PW, PH, parent, deckY, framing = null, clipMat,
   dome.frustumCulled = false;
   root.add(dome);
 
-  // ---- countryside floor far below ----
+  // ---- the meadow under the floating platform ----
   const G = {
     uA: { value: new Color() }, uB: { value: new Color() }, uC: { value: new Color() }, uHedge: { value: new Color() },
     uHaze: U.uHorizon, uEye: { value: E.clone() }, uFlash: U.uFlash, uT: U.uT, uLights: { value: 0 },
+    uShadow: { value: new Vector3(0, FORTRESS_Z, 1) }, // platform centre (x, z) and size
   };
   const groundGeo = regG(new CircleGeometry(72, 48).rotateX(-Math.PI / 2));
   const groundMat = clipMat(regM(new ShaderMaterial({ uniforms: G, vertexShader: GROUND_VERT, fragmentShader: GROUND_FRAG })));
@@ -474,8 +484,8 @@ export function createSkyWorld({ PW, PH, parent, deckY, framing = null, clipMat,
     for (let i = 0; i < PUFFS; i++) {
       const dist = 22 - (i / PUFFS) * 17.5 + pr() * 1.5; // far first: drawn back to front
       const az = (pr() * 2 - 1) * (win.h + 0.35);
-      const el = win.bot - 0.1 + Math.pow(pr(), 1.8) * (win.top - win.bot + 0.2); // most sit low, under the deck
-      const y = Math.max(groundY + 2.5, E.y + Math.sin(el) * dist);
+      const el = win.bot - 0.1 + pr() * (win.top - win.bot + 0.2);
+      const y = Math.max(E.y + 0.8, E.y + Math.sin(el) * dist); // sky puffs only: low ones read as dark smudges over the meadow
       puffState.push({
         base: new Vector3(E.x + Math.sin(az) * Math.cos(el) * dist, y, E.z - Math.cos(az) * Math.cos(el) * dist),
         w: dist * (0.14 + pr() * 0.12), ph: pr() * 6.28,
@@ -506,8 +516,8 @@ export function createSkyWorld({ PW, PH, parent, deckY, framing = null, clipMat,
       const far = i < 2 ? 0 : 1;
       const dist = 26 + far * 8 + tr() * 6;
       const az = side * win.h * (0.38 + tr() * 0.32 + far * 0.12);
-      const H = 10 + tr() * 7 - far * 2;
-      pos.set(E.x + Math.sin(az) * dist, groundY + 1.5 + tr() * 2, E.z - Math.cos(az) * dist);
+      const H = 8 + tr() * 4 - far * 1.5;
+      pos.set(E.x + Math.sin(az) * dist, groundY - 0.5 - tr() * 1.5, E.z - Math.cos(az) * dist);
       vz.copy(E).sub(pos).setY(0).normalize();
       vx.set(0, 1, 0).cross(vz).normalize();
       vy.set(0, 1, 0);
@@ -630,7 +640,17 @@ export function createSkyWorld({ PW, PH, parent, deckY, framing = null, clipMat,
     if (flash.k < 0.003) flash.k = 0;
     U.uFlash.value.setRGB(flash.r * flash.k * 0.06, flash.g * flash.k * 0.06, flash.b * flash.k * 0.06);
     if (gust > 0) gust = Math.max(0, gust - dt / 0.8);
-    // cumulus drift slowly sideways and always face the eye
+    // cumulus drift slowly sideways and always face the eye (a few cm a second: 10 updates a second is plenty)
+    puffT -= dt;
+    if (puffT <= 0 || gust > 0) {
+      puffT = 0.1;
+      updatePuffs(time);
+    }
+    shootingStar(dt);
+  }
+
+  let puffT = 0;
+  function updatePuffs(time) {
     for (let i = 0; i < PUFFS; i++) {
       const p = puffState[i];
       _v.copy(p.base);
@@ -642,7 +662,10 @@ export function createSkyWorld({ PW, PH, parent, deckY, framing = null, clipMat,
       puffs.setMatrixAt(i, _m4);
     }
     puffs.instanceMatrix.needsUpdate = true;
-    // a shooting star now and then at dusk
+  }
+
+  // a shooting star now and then at dusk
+  function shootingStar(dt) {
     const st = shootState;
     if (!shoot.visible) {
       if (starAmount <= 0) return;

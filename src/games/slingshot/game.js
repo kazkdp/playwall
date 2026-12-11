@@ -4,7 +4,7 @@
 //   floating sky-plinth high above a Ghibli countryside (sky-world.js).
 // - Lazily registers IWSDK PhysicsSystem (Havok WASM) without touching any PlayWall hub or config files.
 // - Wall-frame auto-height brass & walnut rails span the PlayWall window; 3 shots a level from the forest
-//   set (acorn, dandelion puff that bursts into 3 floaty seeds, bouncy pinecone), 1-3 gold stars on clear,
+//   set (seed ball, dandelion puff that bursts into 3 floaty seeds, bouncy pinecone), 1-3 gold stars on clear,
 //   localStorage campaign, out-of-shots auto-retry.
 
 import {
@@ -239,13 +239,15 @@ export default {
       return null;
     }
 
-    // The plinth's deck collider (DECK, 1.30 x 0.60 m): STATIC, never bobbed (the plinth's floating pebbles
-    // are visual only). Overshot shots and knocked-off blocks fall off every edge towards the fields far below.
+    // The plinth's deck collider (DECK): STATIC, never bobbed (the plinth's floating pebbles are visual
+    // only). Overshot shots and knocked-off blocks fall off every edge onto the meadow below.
     const DAIS_COLLIDER = Object.freeze({ w: DECK.w, h: 0.24, d: DECK.d, x: 0, y: diorama.deckY - 0.12, z: diorama.fortressZ });
     setParticleDeck(DECK.w / 2, diorama.fortressZ - DECK.d / 2, diorama.fortressZ + DECK.d / 2);
     makeStaticBox(DAIS_COLLIDER.w, DAIS_COLLIDER.h, DAIS_COLLIDER.d, DAIS_COLLIDER.x, DAIS_COLLIDER.y, DAIS_COLLIDER.z);
     const roomFloorEntity = makeStaticBox(5.5, 0.20, 4.2, 0, roomFloorY - 0.10, 2.0);
-    // No ground behind the glass: the fortress floats. Below VOID_Y a fallen block or shot is gone.
+    // The meadow under the floating platform (sky-world.js draws it): pieces and shots that fall off land
+    // there. It stays behind the glass (z < -0.2) so it never meets the room floor collider.
+    makeStaticBox(16, 0.3, 12, 0, diorama.groundY - 0.15, -6.2);
     const VOID_Y = diorama.voidY;
 
     function clearFurnitureColliders() {
@@ -332,6 +334,7 @@ export default {
     let stageIndex = Math.max(0, Math.min(TOTAL_LEVELS - 1, campaignProgress.currentLevel - 1));
     let phase = 'playing'; // 'playing' | 'celebrating' | 'out_of_shots'
     let settleTimer = 0;
+    let collapseArmed = true; // one rumble per collapse: re-arms once the fort is still again
     let celebrateTimer = 0;
     let outOfShotsWait = 0;
     let outOfShotsSettle = 0;
@@ -549,7 +552,7 @@ export default {
       for (let i = 0; i < 3; i++) starStr += i < shownStars ? '★' : '☆';
       hudStarsEl.textContent = starStr;
 
-      const ammoLabel = AMMO_TYPES[state.ammo]?.name ?? 'Acorn';
+      const ammoLabel = AMMO_TYPES[state.ammo]?.name ?? 'Seed Ball';
       hudShotsEl.textContent = state.shotsRemaining > 0
         ? `${state.shotsRemaining} shots · ${ammoLabel}`
         : '0 shots left';
@@ -1025,7 +1028,8 @@ export default {
           q0: visual.quaternion.clone(),
           leanT: 0,
           landCd: 0,
-          gorgePlayed: false,
+          meadowLanded: false,
+          groundT: 0,
           occluded: false,
           gem: null,
           jelly: null,
@@ -1309,7 +1313,7 @@ export default {
         age: 0,
         canSplit: canSplit && ammoType === 'split',
         detonated: false,
-        gorgePlayed: false,
+        meadowLanded: false,
         velWall: new Vector3(velWall.x, velWall.y, velWall.z),
         prevVx: velWall.x,
         prevVy: velWall.y,
@@ -1670,7 +1674,6 @@ export default {
       }
 
       // ---- 11. Advance Projectiles, Velocity Trails, Normal-Map Glow & Deep-Valley Drop ----
-      const activeGorgeAudio = diorama.activeTheme?.gorgeAudio ?? 'splash';
       let maxProjSpeed = 0;
       for (let i = projectiles.length - 1; i >= 0; i--) {
         const p = projectiles[i];
@@ -1734,8 +1737,7 @@ export default {
           windmills.hitBy(px, py, pz, p.radius, pv?.[0] ?? 0, pv?.[1] ?? 0, pv?.[2] ?? -3, wheelLoose);
         }
         const depthHaze = pz < -3.0 ? Math.min(1, (-3.0 - pz) / 11.5) : 0;
-        const dropHaze = pz < -0.5 && py < diorama.deckY - 0.4 ? Math.min(1, (diorama.deckY - 0.4 - py) / (diorama.deckY - 0.4 - VOID_Y)) : 0; // fades into the mist as it falls
-        const hazeMix = Math.max(depthHaze, dropHaze);
+        const hazeMix = depthHaze; // the meadow is close now: a falling shot stays full size and lands in the grass
         if (hazeMix > 0.01) {
           p.mesh.scale.setScalar(Math.max(0.18, 1.0 - hazeMix * 0.72));
         }
@@ -1744,10 +1746,10 @@ export default {
         const speedWidth = p.radius * (0.42 + Math.min(0.45, curSpeed * 0.045)) * (1.0 - hazeMix * 0.55);
         vfx.pushTrailPoint(p.trailId, px, py, pz, speedWidth, hazeMix);
 
-        // Distant muffled gorge landing audio cue once projectile drops deep below the dais
-        if (!p.gorgePlayed && pz < -0.5 && py < VOID_Y + 0.6) {
-          p.gorgePlayed = true;
-          audio.playGorgeLanding(activeGorgeAudio, p.mesh.position);
+        // a soft grassy thud when it lands in the meadow under the platform
+        if (!p.meadowLanded && pz < -0.5 && py < diorama.groundY + p.radius + 0.06) {
+          p.meadowLanded = true;
+          audio.playMeadowLanding(p.mesh.position, Math.max(3, curSpeed), 'wood');
         }
 
         if (p.age > PROJ_MAX_LIFE || pz < -15.5 || py < diorama.deckY - 3.6 || py < roomFloorY - 2.4) {
@@ -1762,6 +1764,7 @@ export default {
 
       // ---- 12. Monitor Fortress Rigid-Body Impacts, Wobble Creaks, Shattering & Room Breakouts ----
       let maxBlockSpeed = 0;
+      let movingN = 0, movX = 0, movY = 0, movZ = 0;
       for (let i = 0; i < blocks.length; i++) {
         const b = blocks[i];
         if (b.broken) continue;
@@ -1784,6 +1787,9 @@ export default {
         const wx = av[0], wy = av[1], wz = av[2];
         const spd = Math.hypot(vx, vy, vz);
         if (spd > maxBlockSpeed) maxBlockSpeed = spd;
+        if (spd > 0.9 && !b.inRoom && !b.meadowLanded) {
+          movingN++; movX += b.mesh.position.x; movY += b.mesh.position.y; movZ += b.mesh.position.z;
+        }
         b.spd = spd;
         b.wspd = Math.hypot(wx, wy, wz);
 
@@ -1888,14 +1894,17 @@ export default {
         const blockY = b.mesh.position.y;
         const blockZ = b.mesh.position.z;
         if (!b.inRoom && blockZ < -0.5 && blockY < diorama.deckY - 0.45) {
-          // Off the floating platform: it really falls towards the fields far below (the window's bottom
-          // edge hides it on the way down), with a distant echo; gone once well out of view.
-          const fall = Math.min(1, (diorama.deckY - 0.45 - blockY) / (diorama.deckY - 0.45 - VOID_Y));
-          if (!b.gorgePlayed && fall > 0.35) {
-            b.gorgePlayed = true;
-            audio.playGorgeLanding(activeGorgeAudio, b.mesh.position);
+          // Off the floating platform: it falls onto the meadow 1.7 m below, lands with a grassy thud and
+          // a puff, lies in the grass a few seconds, then is cleared (or it is gone if it missed the meadow).
+          if (!b.meadowLanded && blockY - b.def.h * 0.5 < diorama.groundY + 0.1) {
+            b.meadowLanded = true;
+            b.groundT = 0;
+            const mk = KIT_BURST[b.material] ?? b.material;
+            audio.playMeadowLanding(b.mesh.position, Math.max(b.spd ?? 0, 3), mk);
+            vfx.burstRoomBounce(b.mesh.position.x, diorama.groundY, b.mesh.position.z, mk);
           }
-          if (fall >= 1) {
+          if (b.meadowLanded) b.groundT += rawDt;
+          if ((b.meadowLanded && b.groundT > 5) || blockY < VOID_Y) {
             destroyBlockEntity(b);
             b.broken = true;
             state.blocksBroken++;
@@ -1906,6 +1915,15 @@ export default {
         }
       }
 
+      // A fort coming down (several pieces moving at once): one deep rumble with a timber clatter
+      if (movingN >= 4 && collapseArmed) {
+        collapseArmed = false;
+        _v0.set(movX / movingN, movY / movingN, movZ / movingN);
+        audio.playCollapse(_v0, Math.min(1, (movingN - 3) / 8));
+      } else if (movingN <= 1) {
+        collapseArmed = true;
+      }
+
       // ---- Fort kit: gems, lanterns, bells, windmills, jelly, room fireworks, then visuals follow the bodies ----
       gems.update(rawDt, elapsed);
       hints.update(rawDt, { anchor: rig.anchorPos, pulling: rig.pulling, aimHit: rig.aimHit });
@@ -1913,12 +1931,12 @@ export default {
       deckBounds.y = diorama.deckY;
       deckBounds.z0 = diorama.fortressZ - DECK.d / 2 - 0.01;
       deckBounds.z1 = diorama.fortressZ + DECK.d / 2 + 0.01;
-      lanterns.update(rawDt, elapsed, deckBounds, VOID_Y, free.matrixWorld, lanternShattered);
-      bells.update(rawDt, elapsed, deckBounds, VOID_Y, free.matrixWorld, null);
-      windmills.update(rawDt, deckBounds, VOID_Y, wheelLoose, wheelLand);
-      chunks.update(rawDt, deckBounds, roomFloorY, VOID_Y, chunkLand);
+      lanterns.update(rawDt, elapsed, deckBounds, diorama.groundY, free.matrixWorld, lanternShattered);
+      bells.update(rawDt, elapsed, deckBounds, diorama.groundY, free.matrixWorld, null);
+      windmills.update(rawDt, deckBounds, diorama.groundY, wheelLoose, wheelLand);
+      chunks.update(rawDt, deckBounds, roomFloorY, diorama.groundY, chunkLand);
       jellies.update(rawDt, elapsed, jellyPush, jellyPop);
-      fortFx.update(rawDt, diorama.deckY, roomFloorY, VOID_Y);
+      fortFx.update(rawDt, diorama.deckY, roomFloorY, diorama.groundY);
       _v0.copy(SUN_DIR_WALL).applyQuaternion(wallQ);
       fortUniforms.uSunDir.value.copy(_v0);
       clipUniforms.uWallInv.value.copy(toWall);
@@ -2162,7 +2180,7 @@ export default {
             x: +p.mesh.position.x.toFixed(3),
             y: +p.mesh.position.y.toFixed(3),
             z: +p.mesh.position.z.toFixed(3),
-            gorgePlayed: p.gorgePlayed,
+            meadowLanded: p.meadowLanded,
           })),
         };
       },

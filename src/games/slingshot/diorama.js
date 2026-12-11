@@ -150,6 +150,7 @@ export function createFortressDiorama({ PW, PH, wallGroup, freeGroup, framing = 
     fortressZ,
     framingTriCount,
     voidY: frame.voidY,
+    groundY: frame.groundY,
     framing: frame,
     plinth,
     get ready() { return plinth.ready; },

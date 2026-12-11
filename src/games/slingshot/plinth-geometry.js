@@ -60,8 +60,9 @@ export function createRockGeometry() {
     for (let k = 0; k < S; k++) {
       const a = grid[r][k]; const b = grid[r][k + 1]; const c = grid[r + 1][k + 1]; const d = grid[r + 1][k];
       const u0 = (k / S) * per; const u1 = ((k + 1) / S) * per;
-      push(a, u0, a[1]); push(d, u0, d[1]); push(c, u1, c[1]);
-      push(a, u0, a[1]); push(c, u1, c[1]); push(b, u1, b[1]);
+      // wound counter-clockwise seen from OUTSIDE (it was inside-out: you saw the far inner wall)
+      push(a, u0, a[1]); push(c, u1, c[1]); push(d, u0, d[1]);
+      push(a, u0, a[1]); push(b, u1, b[1]); push(c, u1, c[1]);
     }
   }
   const g = new BufferGeometry();

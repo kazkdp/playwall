@@ -13,10 +13,11 @@ export const DECK = Object.freeze({ w: 1.30, d: 0.95 }); // deep enough for fron
 export const SLING_TO_DECK = 0.14;
 /** A typical fortress height kept inside the window from the eye. */
 export const TOWER_VIEW = 0.62; // tallest fort (~0.6 m) stays inside the window
-/** How far below the deck something that fell off is gone for good (counted as broken). */
-export const VOID_DROP = 3.0;
-/** The countryside floor lies this far under the deck (real geometry: stereo depth, horizon at eye level). */
-export const GROUND_DROP = 9;
+/** How far below the deck something that fell off is gone for good (below the meadow, so it never shows). */
+export const VOID_DROP = 2.4;
+/** The meadow lies this far under the deck (Kas 2026-12-11: a ground close under the floating platform, with
+ * depth round it, like Beach Catch). Real geometry with a static collider: knocked-off pieces land on it. */
+export const GROUND_DROP = 1.7;
 /** Default eye (wall-local) used when the head isn't known yet. */
 export const EYE = Object.freeze({ x: 0, y: 0.2, z: 1.0 });
 
@@ -26,7 +27,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
  * Where everything sits for this player (wall-local metres, fixed when the game opens):
  *   deckY  = just under the sling's rest height (sling - 0.14), capped so a typical tower stays in the window,
  *   voidY  = below this, a fallen block / shot is gone (deckY - VOID_DROP),
- *   groundY = the countryside far below (deckY - GROUND_DROP),
+ *   groundY = the meadow under the floating platform (deckY - GROUND_DROP),
  *   eye    = the world's centre (the real head when known),
  *   win    = the window as the player sees it (half-width, top and bottom angles).
  */
@@ -116,13 +117,12 @@ function hexIntToCss(hex) {
   return '#' + (hex & 0xffffff).toString(16).padStart(6, '0');
 }
 
-/** Theme the rest of the game reads (trail haze colour, landing sound, particles). */
+/** Theme the rest of the game reads (trail haze colour, particles). */
 export function worldTheme(def) {
   const d = def ?? WORLD_DEFS[0];
   return Object.freeze({
     fogColor: hexIntToCss(d.sky.mistDark),
     ambientTint: hexIntToCss(d.hemiSky),
     particleStyle: d.particleMode,
-    gorgeAudio: 'echo', // things tumble away into the clouds far below: a distant echo
   });
 }
