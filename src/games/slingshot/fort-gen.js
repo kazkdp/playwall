@@ -279,7 +279,7 @@ export function generateFort(recipe, seed) {
     const used = sizes.reduce((a, s) => a + s.w, 0);
     const free = 2 * half - used - GEN.margin * (row.length - 1);
     if (free < 0) return fail('row too wide');
-    let x = -half + rnd() * free * 0.6;
+    let x = recipe.center ? -used / 2 - GEN.margin * (row.length - 1) / 2 : -half + rnd() * free * 0.6;
     const order = rnd() < 0.5 ? row.map((_, i) => i) : row.map((_, i) => row.length - 1 - i);
     for (const i of order) {
       const m = row[i]; const s = sizes[i];
@@ -289,9 +289,9 @@ export function generateFort(recipe, seed) {
       // stone is used least (Kas): only low heavy modules are built of it
       for (let t = 0; t < 6 && moduleMat === 'stone' && !['column', 'wall', 'gate'].includes(m.type); t++) moduleMat = drawMat();
       if (moduleMat === 'stone' && !['column', 'wall', 'gate'].includes(m.type)) moduleMat = wts.find(([k]) => k !== 'stone')?.[0] ?? 'stone';
-      const zz = z + (rnd() - 0.5) * 0.06;
+      const zz = recipe.center ? z : z + (rnd() - 0.5) * 0.06;
       MODULES[m.type].build(ctx, x + s.w / 2, zz, m.o);
-      x += s.w + GEN.margin + rnd() * Math.max(0, (half - x - s.w) * 0.25);
+      x += s.w + GEN.margin + (recipe.center ? 0 : rnd() * Math.max(0, (half - x - s.w) * 0.25));
     }
   }
 

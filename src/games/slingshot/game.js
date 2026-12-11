@@ -32,6 +32,7 @@ import { createFortressDiorama, applyPortalStencil, createSoftShadowTexture, SLI
 import { createSlingshotRig } from './slingshot-rig.js';
 import { createDestructionVfx, setParticleDeck } from './vfx.js';
 import { createChunks } from './chunks.js';
+import { createTutorialHints, tutorialAim, hintsLearned, markHintsLearned } from './hints.js';
 import { createSlingshotAudio } from './audio.js';
 import { createFortKit, kitOffset } from './fort-kit.js';
 import { createFortUniforms } from './fort-render.js';
@@ -180,6 +181,9 @@ export default {
     });
     const windmills = createWindmills({ layer: fortKit.props.windmill });
     const chunks = createChunks({ layers: { wood: fortKit.props.chunkWood, stone: fortKit.props.chunkStone } });
+    // level 1: where to pull and where to hit, until the child has cleared it once (hints.js)
+    const hints = createTutorialHints({ room: free, stencil });
+    const _hintTarget = new Vector3();
     const lanterns = createLanterns({ layer: fortKit.props.lantern, parent: free, applyStencil: stencil, uniforms: fortUniforms, renderOrder: fortOrder });
     const jellies = createJellies({ parent: free, applyStencil: stencil, renderOrder: fortOrder });
     const fortFx = createFortFx({ parent: vfxContainer, clip: clipUniforms, audio });
@@ -854,7 +858,7 @@ export default {
         if (b.broken || b.inRoom) continue;
         const p = b.mesh.position;
         const bottom = p.y - b.def.h * 0.5;
-        if (Math.abs(bottom - deckY) > 0.03 || Math.abs(p.x) > 0.78 || Math.abs(p.z - fz) > 0.38) continue;
+        if (Math.abs(bottom - deckY) > 0.03 || Math.abs(p.x) > DECK.w / 2 + 0.02 || Math.abs(p.z - fz) > DECK.d / 2 + 0.02) continue;
         _shadowPos.set(p.x, deckY + 0.002, p.z);
         _shadowScale.set(b.def.w * 1.35 + 0.04, 1, b.def.d * 1.35 + 0.04);
         _shadowMat4.compose(_shadowPos, _shadowQ, _shadowScale);
@@ -1081,6 +1085,11 @@ export default {
       state.blocksIntact = blocks.length;
       state.blocksBroken = 0;
 
+      // level 1 hints (pull here, hit there) until learned
+      const aim = lvl.tutorial && !hintsLearned() ? tutorialAim(lvl.pieces) : null;
+      if (aim) hints.show(_hintTarget.set(aim.x, diorama.deckY + aim.y, diorama.fortressZ + aim.z));
+      else hints.hide();
+
       // Save current stage position in localStorage
       campaignProgress = saveCampaignProgress({
         ...campaignProgress,
@@ -1171,6 +1180,7 @@ export default {
       });
 
       state.starsEarned = stars;
+      if (hints.active) { markHintsLearned(); hints.hide(); }
       campaignProgress = saveCampaignProgress(recordLevelClear(campaignProgress, state.stage, stars));
       state.bestStars = campaignProgress.starsByLevel[String(state.stage)] ?? stars;
       state.totalStars = getTotalStars(campaignProgress);
@@ -1244,6 +1254,7 @@ export default {
       lanterns.kick(x, y, z, 0.8 * strength);
       bells.kick(x, y, z, 0.8 * strength);
       const rem = countRemainingGems(blocks);
+      if (rem < state.gemsRemaining) hints.starCollected();
       state.gemsRemaining = rem;
 
       if (rem === 0 && phase === 'playing') {
@@ -1404,6 +1415,7 @@ export default {
         rig.anchorPos.z + pseudo.visualPull.z,
       );
       spawnProjectile(rig.currentAmmo, startPos, launch.velocity);
+      hints.shotFired();
       state.shotsFired++;
       state.shotsFiredStage++;
       rig.setLoaded(false);
@@ -1894,6 +1906,7 @@ export default {
 
       // ---- Fort kit: gems, lanterns, bells, windmills, jelly, room fireworks, then visuals follow the bodies ----
       gems.update(rawDt, elapsed);
+      hints.update(rawDt, { anchor: rig.anchorPos, pulling: rig.pulling, aimHit: rig.aimHit });
       fortUniforms.uTime.value = elapsed;
       deckBounds.y = diorama.deckY;
       deckBounds.z0 = diorama.fortressZ - DECK.d / 2 - 0.01;
@@ -1991,6 +2004,7 @@ export default {
       invisibleMat.dispose();
 
       gems.dispose();
+      hints.dispose();
       bells.dispose();
       lanterns.dispose();
       jellies.dispose();

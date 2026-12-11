@@ -24,7 +24,7 @@ const ASP = ['iron', 'split', 'blast'];
 
 /** one new thing per level (intro), in teaching order */
 export const CURRICULUM = Object.freeze([
-  { name: 'First Tower', intro: 'tutorial', materials: W, shape: 'small', rows: 1, gems: 2, props: [], shots: A3, world: 'valley', seed: 1 },
+  { name: 'First Tower', intro: 'tutorial', materials: W, shape: 'small', rows: 1, center: true, gems: 2, props: [], shots: A3, world: 'valley', seed: 1 },
   { name: 'Two Rows', intro: 'rows', materials: W, shape: 'normal', rows: 2, gems: 2, props: ['roof'], shots: A3, world: 'valley', seed: 2 },
   { name: 'First Ice', intro: 'ice', materials: WI, shape: 'normal', rows: 2, gems: 3, props: [], shots: A3, world: 'valley', seed: 2 },
   { name: 'Ice Palace', intro: 'all ice', materials: ICE, shape: 'normal', rows: 2, gems: 3, props: ['spire'], shots: A3, world: 'alpine', seed: 2 },

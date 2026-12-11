@@ -130,7 +130,7 @@ function fire(hk, world, aim) {
 }
 
 /** replay a list of aim points on a fresh world; returns gems collected */
-async function play(pieces, aims) {
+export async function play(pieces, aims) {
   const hk = await loadHavok();
   const world = makeWorld(hk);
   const bodies = buildFort(hk, world, pieces);

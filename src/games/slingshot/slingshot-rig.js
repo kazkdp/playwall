@@ -750,6 +750,8 @@ export function createSlingshotRig({ PW, PH, freeGroup, lib }) {
     get currentAmmo() { return currentAmmo; },
     get loaded() { return loaded; },
     get pulling() { return pulling; },
+    /** where the aim arc lands right now (wall-local), or null */
+    get aimHit() { return targetRingGroup.visible ? targetRingGroup.position : null; },
     get tension() { return tension; },
     get waitingQueueCount() { return waitingQueueCount; },
     setHeadHeight,

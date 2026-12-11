@@ -16,7 +16,8 @@ import {
 } from '../src/games/slingshot/ballistics.js';
 import { TOTAL_LEVELS, WORLD_ORDER, LEVELS, CURRICULUM, getLevel, pieceExtents } from '../src/games/slingshot/levels.js';
 import { generateFort } from '../src/games/slingshot/fort-gen.js';
-import { standCheck, winCheck } from './slingshot-sim.mjs';
+import { standCheck, winCheck, play } from './slingshot-sim.mjs';
+import { tutorialAim, hintsLearned, markHintsLearned, HINT_STORAGE_KEY } from '../src/games/slingshot/hints.js';
 import { KIT, KIT_FILES, kitCollider, fireworkBurstPoints, FIREWORK, JELLY, GEM, FORT_SCALE } from '../src/games/slingshot/fort-config.js';
 import { createGemGeometry } from '../src/games/slingshot/gems.js';
 import {
@@ -247,6 +248,23 @@ test('Levels teach slowly (Kas 2026-12-11): one new thing per level, no firework
   assert.ok(allWood >= 3 && allIce >= 3, `all-wood levels ${allWood}, all-ice levels ${allIce}`);
   assert.ok(threeRows >= 3 && tall >= 3 && long >= 3, `front-to-back ${threeRows}, tall ${tall}, long ${long}`);
   assert.equal(generateFort(CURRICULUM[0], CURRICULUM[0].seed).length, LEVELS[0].pieces.length, 'the generator is deterministic');
+});
+
+test('Level 1 hint: the target ring sits where one shot knocks a star down; learned once, never shown again', async () => {
+  const lvl = LEVELS[0];
+  const aim = tutorialAim(lvl.pieces);
+  assert.ok(aim && aim.y > 0.03, 'the hint is on the fort');
+  const r = await play(lvl.pieces, [aim]);
+  assert.ok(r.got >= 1, `a shot at the hint ring collects a star (got ${r.got})`);
+  const mem = new Map();
+  const store = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)) };
+  assert.equal(hintsLearned(store), false);
+  markHintsLearned(store);
+  assert.equal(hintsLearned(store), true);
+  assert.equal(mem.get(HINT_STORAGE_KEY), '1');
+  const src = fs.readFileSync(path.resolve('src/games/slingshot/game.js'), 'utf8');
+  assert.match(src, /lvl\.tutorial && !hintsLearned\(\)/, 'hints only on the tutorial level until learned');
+  assert.match(src, /hints\.dispose\(\)/);
 });
 
 test('Levels under real Havok: every fort stands once woken and 3 acorns can win it', async () => {
