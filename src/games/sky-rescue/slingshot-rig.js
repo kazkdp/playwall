@@ -330,7 +330,7 @@ export function createSlingshotRig({ PW, PH, freeGroup }) {
   }
 
   // Round sign: left = Flumpkins saved this round (n/10), right = stars earned in total
-  let roundSaved = 0, roundGoal = 10, starsShown = 0;
+  let runScore = 0, runSecs = 480, runMult = 1;
   function drawSign() {
     if (!signCanvas) return;
     const g = signCanvas.getContext('2d');
@@ -377,43 +377,42 @@ export function createSlingshotRig({ PW, PH, freeGroup }) {
       g.fill();
     }
 
+    // Left: the run score; right: a little clock + time left (and the combo multiplier when it's up)
     g.textAlign = 'left';
     g.textBaseline = 'middle';
-    g.font = '700 36px system-ui, -apple-system, sans-serif';
-    g.fillStyle = '#f8fafc';
-    g.fillText(`${roundSaved}/${roundGoal}`, 70, H * 0.53);
+    const scoreTxt = runScore.toLocaleString('en-US');
+    g.font = `800 ${scoreTxt.length > 5 ? 26 : 32}px system-ui, -apple-system, sans-serif`;
+    g.fillStyle = runMult > 1 ? '#ffe066' : '#f8fafc';
+    g.fillText(scoreTxt, 68, H * 0.53);
 
-    // Subtle hairline divider
     g.strokeStyle = 'rgba(217, 170, 76, 0.42)';
     g.lineWidth = 2.5;
     g.beginPath();
-    g.moveTo(W * 0.55, 22);
-    g.lineTo(W * 0.55, H - 22);
+    g.moveTo(W * 0.6, 22);
+    g.lineTo(W * 0.6, H - 22);
     g.stroke();
 
-    // Right: Crisp gold 5-point star icon + clean streak/best number
-    const sx = W * 0.665;
-    const sy = H * 0.51;
-    const sr = 20;
+    const cx = W * 0.675;
+    const cy = H * 0.51;
     g.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const a = -Math.PI / 2 + i * Math.PI / 5;
-      const rr = i % 2 ? sr * 0.46 : sr;
-      const px = sx + Math.cos(a) * rr;
-      const py = sy + Math.sin(a) * rr;
-      if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
-    }
-    g.closePath();
-    g.fillStyle = '#ffd43b';
+    g.arc(cx, cy, 15, 0, Math.PI * 2);
+    g.fillStyle = runSecs <= 30 ? '#ff6b6b' : '#ffd43b';
     g.fill();
-    g.strokeStyle = '#d98a18';
-    g.lineWidth = 2.5;
+    g.strokeStyle = '#0f172a';
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(cx, cy); g.lineTo(cx, cy - 10);
+    g.moveTo(cx, cy); g.lineTo(cx + 7, cy);
     g.stroke();
-
-    g.textAlign = 'left';
-    g.font = `700 ${starsShown >= 100 ? 32 : 38}px system-ui, -apple-system, sans-serif`;
-    g.fillStyle = '#ffe58f';
-    g.fillText(String(starsShown), W * 0.765, H * 0.53);
+    g.font = '700 28px system-ui, -apple-system, sans-serif';
+    g.fillStyle = runSecs <= 30 ? '#ffb3b3' : '#ffe58f';
+    g.fillText(`${Math.floor(runSecs / 60)}:${String(runSecs % 60).padStart(2, '0')}`, W * 0.745, H * 0.53);
+    if (runMult > 1) {
+      g.font = '900 22px system-ui, -apple-system, sans-serif';
+      g.fillStyle = '#ff6bd6';
+      g.textAlign = 'center';
+      g.fillText(`x${runMult}`, 42, H * 0.86);
+    }
 
     if (signTex) signTex.needsUpdate = true;
   }
@@ -448,9 +447,9 @@ export function createSlingshotRig({ PW, PH, freeGroup }) {
     if (changed) drawSign();
   }
 
-  function setRound(saved, goal, stars) {
-    if (saved > roundSaved || stars > starsShown) signPop = 1.0;
-    roundSaved = saved; roundGoal = goal; starsShown = stars;
+  function setRun(score, secsLeft, mult) {
+    if (score > runScore) signPop = 1.0;
+    runScore = score; runSecs = Math.max(0, Math.round(secsLeft)); runMult = mult;
     drawSign();
   }
 
@@ -793,7 +792,7 @@ export function createSlingshotRig({ PW, PH, freeGroup }) {
   }
 
   return {
-    setRound,
+    setRun,
     root,
     anchorPos,
     pouchPos,
