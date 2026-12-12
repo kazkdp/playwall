@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emerald Express · The Little Railway</title>
+<style>
+*{box-sizing:border-box}html,body{height:100%}body{margin:0;overflow:hidden;background:radial-gradient(ellipse at 52% 41%,#fcf8ed,#e6dfd1 76%,#d1cbbe);color:#163b32;font:14px system-ui,sans-serif}main{position:fixed;inset:0}
+canvas{display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+header{pointer-events:none;position:absolute;left:4%;right:4%;top:4%;display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+small{font-size:10px;font-weight:750;letter-spacing:.23em;text-transform:uppercase}
+h1{font:normal clamp(26px,3.6vw,56px)/1.13 Georgia,serif;margin:5px 0 9px;letter-spacing:-.045em}
+p{margin:0;font-size:12px;color:#58645e}button{border:1px solid #163b3228;background:#fff9ecbb;color:inherit;cursor:pointer;font:600 13px system-ui;padding:10px 16px;border-radius:30px;white-space:nowrap;pointer-events:auto;transition:background .2s}
+button:hover{background:#fffdf6}button:focus-visible,input:focus-visible{outline:3px solid #bd7924;outline-offset:3px}button[aria-pressed=true]{background:#174336;color:#fff7df}button:disabled{opacity:.6;cursor:wait}
+.tools,nav,.row{display:flex;align-items:center;gap:7px}
+footer{position:absolute;bottom:max(3.5%,14px);width:100%;display:grid;justify-items:center;gap:14px;pointer-events:none}
+.panel{display:flex;gap:20px;align-items:center;background:#12392f;color:#faf2db;padding:12px 22px 12px 12px;box-shadow:0 8px 25px #212b2426;border-radius:48px;pointer-events:auto}
+.panel button{color:#fff6de;border:1px solid #ffffff45;background:none;padding:9px 13px}
+.panel button:hover{background:#ffffff1c}
+.panel #play{background:#f2cf87;color:#1a392d;border:none;min-width:82px}
+label{font-size:11px;letter-spacing:.1em;text-transform:uppercase;display:flex;align-items:center;gap:10px}
+input{width:clamp(78px,12vw,164px);accent-color:#e8c783;cursor:pointer}
+output{font-variant-numeric:tabular-nums;min-width:35px}
+#status{position:absolute;top:44%;width:100%;text-align:center;font-size:18px;pointer-events:none}
+#stats{position:absolute;right:4%;top:calc(4% + 55px);text-align:right;font:12px/1.6 monospace;pointer-events:none;white-space:pre-line}
+@media(max-width:780px){.panel{display:grid;grid-template-columns:1fr 1fr;padding:12px 17px;gap:9px 13px;border-radius:22px}.row{grid-column:span 2;justify-content:center}
+button, .panel button{font-size:12px;padding:9px 10px}.tools{flex-wrap:wrap;justify-content:flex-end;max-width:155px}
+header p{max-width:230px}nav{gap:4px}nav button{padding:9px 8px}label{font-size:10px;gap:3px}input{width:72px}
+#stats{top:18%;font-size:10px}footer{gap:9px}}
+@media(max-width:520px){.tools{max-width:90px;gap:3px}.tools button{padding:6px 9px}nav button{font-size:11px;padding:8px 7px}h1{font-size:27px}small{font-size:9px}header p{font-size:11px}#stats{top:20%}}
+@media(max-height:540px){header{top:2%}header p,small{display:none}h1{font-size:22px}footer{bottom:5px;gap:4px}.panel{display:flex;padding:4px 10px;gap:9px}button,.panel button{font-size:11px;padding:6px 8px}input{width:70px}label{font-size:9px}}
+header>div:first-child,#stats{border-radius:12px;background:#fcf8ede8;box-shadow:0 0 24px 12px #fcf8edd9}
+#stats{padding:8px;box-shadow:0 4px 14px #28231b0c}
+#stage{background:radial-gradient(ellipse at 52% 41%,#fcf8ed,#e6dfd1 76%,#d1cbbe)}
+header>div:first-child{background:none;box-shadow:none}
+body.close header>div:first-child{padding:8px 14px;background:#fcf8edf0}
+body.close header h1{font-size:22px;margin:0}body.close header small,body.close header p{display:none}
+@media(max-width:520px){body.close header h1{font-size:19px}}
+</style></head>
+<body><main id="stage"></main>
+<header><div><small>The Little Railway &nbsp; / &nbsp; No. 01</small><h1>Emerald Express</h1>
+<p>Drag to orbit · Scroll or pinch to zoom · Right-drag to pan</p></div>
+<div class="tools"><button id="audio" aria-pressed="false">Sound</button><button id="whistle">Whistle</button><button id="statsBtn" aria-pressed="false">Details</button></div></header>
+<div id="status" role="status">Preparing the engine…</div><div id="stats" hidden></div>
+<footer>
+<nav aria-label="View">
+<button data-view="portrait" aria-pressed="true">Overview</button><button data-view="gear">Wheels</button><button data-view="cab">Cab</button><button data-view="below">Underneath</button><button data-view="curve">Bend test</button>
+</nav>
+<div class="panel">
+<div class="row"><button id="reverse">Reverse</button><button id="play">Pause</button><button id="steam" aria-pressed="true">Steam</button></div>
+<label>Speed <input id="speed" type="range" min="5" max="150" value="48"><output id="rate">48%</output></label>
+<label>Turn <input id="phase" type="range" min="0" max="360" step="1" value="0"><output id="degrees">0°</output></label>
+</div></footer>
+<script type="module" src="./viewer.js"></script></body></html>
