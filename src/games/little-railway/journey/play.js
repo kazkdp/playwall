@@ -1,10 +1,11 @@
-import {stations,dwell,hitch,platform} from './station.js';
+import {station} from './station.js';
+import {cargo} from './cargo.js';
 import * as T from 'three';
 import {trestle,mechanism,clamp} from './construction.js';
-import {travel,exhaust,whistle} from './traction.js';
+import {travel,exhaust,whistle,speedFor} from './traction.js';
 import {fitRunningGear} from '../model/motion.js';
-import {group,mesh,coach,valley,driver} from './art.js';
-import {journeys,route,lead,sweep,layout} from './route.js';
+import {group,mesh,wagon,valley,driver} from './art.js';
+import {journeys,route,lead,sweep,layout,parked,hitch} from './route.js';
 
 export function railway({PW,PH,group:stage,room,space,head,painting},engine,sfx){
  stage.updateWorldMatrix(true,false);
@@ -17,13 +18,12 @@ export function railway({PW,PH,group:stage,room,space,head,painting},engine,sfx)
  const moving=group(root),drive=fitRunningGear(engine);
  moving.add(engine);
  driver(engine);
- const coaches=[coach(moving,0x087053,true),coach(moving,0x9d312c)];
- const passengers=stations(moving,coaches[0].car);
- const vehicles=[engine,...coaches.map(c=>c.car)];
- const links=coaches.map(()=>mesh(moving,new T.BoxGeometry(.009,.009,1),new T.MeshStandardMaterial({color:0x392b24})));
+ const {car,wheels}=wagon(moving);
+ const freight=cargo(moving,car,sfx),dock=station(moving);
+ const link=mesh(moving,new T.BoxGeometry(.009,.009,1),new T.MeshStandardMaterial({color:0x392b24}));
  const worldToRail=new T.Matrix4(),eye=new T.Vector3();
  // A per-eye ray intersection clips only fragments behind the pane. The same
- // coach can occupy both spaces without a material swap at its centre.
+ // wagon can occupy both spaces without a material swap at its centre.
  function clip(mat){
    mat.onBeforeCompile=shader=>{
      shader.uniforms.railInv={value:worldToRail};
@@ -45,7 +45,7 @@ export function railway({PW,PH,group:stage,room,space,head,painting},engine,sfx)
        #include <clipping_planes_fragment>`);
    };
  }
- const capacity=210;
+ const capacity=480;
  function batch(geo,color,n=capacity,lit=true){
    const mat=lit?new T.MeshStandardMaterial({color}):new T.MeshBasicMaterial({color});
    const o=new T.InstancedMesh(geo,mat,n);o.frustumCulled=false;moving.add(o);return o;
@@ -66,7 +66,7 @@ export function railway({PW,PH,group:stage,room,space,head,painting},engine,sfx)
  const steam=batch(new T.PlaneGeometry(2,2),0xfff9ea,48,false);
  steam.material.transparent=true;steam.material.opacity=.63;steam.material.depthWrite=false;
  // Soft lights share one draw and use the same stereo billboarding as the steam.
- const halo=batch(new T.PlaneGeometry(2,2),0xffb748,56,false);
+ const halo=batch(new T.PlaneGeometry(2,2),0xffb748,80,false);
  Object.assign(halo.material,{transparent:true,depthWrite:false,blending:T.AdditiveBlending});
  halo.count=0;
  const lamp=engine.getObjectByName('Headlamp'),lampPos=new T.Vector3();
@@ -99,35 +99,34 @@ export function railway({PW,PH,group:stage,room,space,head,painting},engine,sfx)
    `);
  };
  halo.material.onBeforeCompile=steam.material.onBeforeCompile;
- function lights(dusk){
+ function glow(x,y,z,r){
+   dummy.position.set(x,y,z);dummy.scale.setScalar(r);dummy.rotation.set(0,0,0);dummy.updateMatrix();
+   halo.setMatrixAt(halo.count++,dummy.matrix);
+ }
+ function lights(dusk,dtFrame){
    halo.count=0;
-   function glow(p,r){
-     dummy.position.copy(p);dummy.scale.setScalar(r);dummy.rotation.set(0,0,0);dummy.updateMatrix();
-     halo.setMatrixAt(halo.count++,dummy.matrix);
-   }
+   freight.draw(state,timer,elapsed,glow,dtFrame);
+   const power=dock(state,timer,elapsed,glow);
+   animateValley(dtFrame,dusk,power);
    lampPos.copy(lamp.position);lampPos.z+=.008;
-   glow(lampPos.applyQuaternion(engine.quaternion).add(engine.position),.035);
+   lampPos.applyQuaternion(engine.quaternion).add(engine.position);
+   glow(lampPos.x,lampPos.y,lampPos.z,.035);
    if(dusk){
      for(const {p,i} of bridge.lamps){
-       if(bridge.starts[i]!==null&&elapsed>bridge.starts[i]+.32)glow(p,.063);
-     }
-     for(const side of [-1,1])glow(lampPos.set(side*.084,.178,.21),.051);
-     for(const s of [-1,1])for(const j of [-1,1]){
-       glow(lampPos.set(s*.36+j*.118,.069,.056),.046);
-       glow(lampPos.set(s*.133+j*.043,.111,.127),.029);
+       if(bridge.starts[i]!==null&&elapsed>bridge.starts[i]+.32)glow(p.x,p.y,p.z,.063);
      }
      for(let i=0;i<34;i++){
        const t=elapsed*.55+i*13.7;
-       glow(lampPos.set(.54*Math.sin(i*34)+.03*Math.cos(t),.13+.19*Math.cos(i*3)+.035*Math.sin(t),
-         .45+.36*Math.sin(i*8)+.075*Math.sin(t*.71)),.0035+.0025*Math.cos(t*2));
+       glow(.54*Math.sin(i*34)+.03*Math.cos(t),.13+.19*Math.cos(i*3)+.035*Math.sin(t),
+         .45+.36*Math.sin(i*8)+.075*Math.sin(t*.71),.0035+.0025*Math.cos(t*2));
      }
    }
    halo.material.opacity=.27+.32*dusk;
    halo.instanceMatrix.needsUpdate=true;
  }
- const tone=new T.Color(),dummy=new T.Object3D(),state={phase:'arrival',round:1,built:0,total:0,beams:0};
- const origin=-1.56,stop=.17,starts=[];
- let path,segments,points,builder,distance=origin,odometer=origin,elapsed=0,timer=0,dirty=true,assist=0,lastHands=new Map();
+ const tone=new T.Color(),dummy=new T.Object3D(),state={phase:'build',deliveries:0,round:1,built:0,total:0,beams:0};
+ const starts=[];
+ let path,segments,points,builder,distance=parked,odometer=parked,elapsed=0,timer=0,dirty=true,assist=0,lastHands=new Map();
  let release=0;
  let lastStart=-1,beamSweep;
  function beginBuild(){
@@ -136,6 +135,7 @@ export function railway({PW,PH,group:stage,room,space,head,painting},engine,sfx)
  function plan(){
    path=route((state.round-1)%journeys.length);
    state.route=path.spec;
+   freight.reset(state,path);
    points=[];segments=[];
    function fill(a,b,build){
      const n=Math.ceil((b-a)/.033);
@@ -210,43 +210,63 @@ export function railway({PW,PH,group:stage,room,space,head,painting},engine,sfx)
    sparks.instanceMatrix.needsUpdate=true;dirty=animating;
  }
  tracks();
+ const rear=new T.Vector3(),front=new T.Vector3(),forward=new T.Vector3(0,0,1);
  function train(){
-   vehicles.forEach((o,i)=>path.pose(o,distance-[0,hitch,.5475][i],i?.115:.086));
+   path.pose(engine,distance,.086);
+   path.pose(car,distance-hitch,.115);
    drive(odometer,release);
-   coaches.forEach(({wheels,car},i)=>{
-     for(const a of wheels)a.rotation.x=odometer/.021;
-     const prev=vehicles[i],a=new T.Vector3(0,.046,i?-.1075:-.155).applyQuaternion(prev.quaternion).add(prev.position);
-     const b=new T.Vector3(0,.046,.1075).applyQuaternion(car.quaternion).add(car.position);
-     links[i].position.copy(a).lerp(b,.5);links[i].scale.z=a.distanceTo(b)+.008;
-     links[i].quaternion.setFromUnitVectors(new T.Vector3(0,0,1),b.sub(a).normalize());
-   });
+   for(const axle of wheels)axle.rotation.x=odometer/.021;
+   rear.set(0,.046,-.155).applyQuaternion(engine.quaternion).add(engine.position);
+   front.set(0,.046,.1075).applyQuaternion(car.quaternion).add(car.position);
+   link.position.lerpVectors(rear,front,.5);
+   link.scale.z=rear.distanceTo(front)+.008;
+   link.quaternion.setFromUnitVectors(forward,front.sub(rear).normalize());
  }
  train();
  function phase(name){state.phase=name;timer=0;lastHands.clear();assist=0}
+ function readHands(hands){
+   const samples=[];
+   if(head)head.getWorldPosition(eye).applyMatrix4(worldToRail);
+   for(const hand of hands){
+     const source=hand.shape?.palm??(hand.hand?null:hand);
+     if(!source||hand.shape?.curl>.76)continue;
+     const p=new T.Vector3(source.x,source.y,source.z).sub(root.position).divideScalar(scale);
+     samples.push({id:hand.id,p});
+   }
+   return samples;
+ }
  function update(dt,hands){
    elapsed+=dt;timer+=dt;
-   root.updateWorldMatrix(true,false);worldToRail.copy(root.matrixWorld).invert();const dusk=state.route.bridge==='suspension'?1:0;
-   animateValley(dt,dusk);
-   const old=odometer;
-   const pickup=platform+hitch,drop=path.room-platform+hitch;
-   const run=state.phase;
-   if(['arrival','approach','lap','return'].includes(run)){
-     const initial=run==='arrival'?origin:run==='approach'?stop:run==='lap'?pickup:drop;
-     const limit=run==='arrival'?stop:run==='approach'?pickup:run==='lap'?drop:path.length+stop;
-     const next=initial+(run==='approach'?hitch*T.MathUtils.smoothstep(timer,0,1.65):travel(timer,limit-initial));
+   root.updateWorldMatrix(true,false);worldToRail.copy(root.matrixWorld).invert();
+   const dusk=state.route.bridge==='suspension'?1:0;
+   const old=odometer,run=state.phase;
+   if(run==='approach'||run==='lap'||run==='return'){
+     const initial=run==='approach'?parked:run==='lap'?path.pickup:path.drop;
+     const limit=run==='approach'?path.pickup:run==='lap'?path.drop:path.length+parked;
+     const next=initial+travel(timer,limit-initial,speedFor(run));
      odometer+=next-distance;
      distance=next;
      if(distance>=limit-1e-10){
-       if(run==='approach'||run==='lap'){
-         phase(run==='approach'?'boarding':'unloading');
-         sfx.tone({f:880,d:.48,peak:.056});
+       if(run==='return'){
+         // Both vehicles are inside the wall before the room route changes.
+         state.round++;distance=parked;plan();beginBuild();
        }else{
-         if(run==='return'){state.round++;distance=stop;plan()}
-         beginBuild();
+         phase(run==='approach'?'loading':'unloading');
+         sfx.tone({f:880,d:.48,peak:.056});
        }
      }
-   }else if(run==='boarding'||run==='unloading'){
-     if(timer>=dwell)phase(run==='boarding'?'lap':'return');
+   }else if(run==='loading'){
+     if(freight.load(state,timer,readHands(hands),head?eye:null,scale,dt)){
+       phase('lap');signal(true);
+     }
+   }else if(run==='unloading'){
+     if(freight.unload(state,timer)){
+       state.deliveries++;
+       phase('celebrate');sfx.success();
+     }
+   }else if(run==='celebrate'){
+     if(timer>=.86&&timer-dt<.86)sfx.tone({type:'sine',f:1568,d:.76,peak:.064});
+     if(timer>=1.16){phase('return');signal(true)}
    }else if(state.phase==='settle'){
      if(bridge.settled(elapsed)){phase('build');sfx.tone({f:659,d:.34,peak:.07})}
    }else if(state.phase==='fasten'){
@@ -256,27 +276,22 @@ export function railway({PW,PH,group:stage,room,space,head,painting},engine,sfx)
    }else if(state.phase==='build'||state.phase==='bridge'){
      const spanning=state.phase==='bridge';
      const targets=spanning?bridge.points:points,work=spanning?beamSweep:builder;
-     const samples=[],now=new Map();
-     if(head)head.getWorldPosition(eye).applyMatrix4(worldToRail);
+     const samples=readHands(hands),now=new Map();
      let travel=0;
-     for(const hand of hands){
-       const source=hand.shape?.palm??(hand.hand?null:hand);
-       if(!source||hand.shape?.curl>.76)continue;
-       const p=new T.Vector3(source.x,source.y,source.z).sub(root.position).divideScalar(scale);
+     for(const {id,p} of samples){
        if(spanning){
          const nearest=targets.reduce((a,b)=>Math.hypot(a.x-p.x,a.z-p.z)<Math.hypot(b.x-p.x,b.z-p.z)?a:b);
          if(p.y>=nearest.y-.23&&p.y<=nearest.y+(path.spec.bridge==='suspension'?.28:.06))p.y=nearest.y;
        }
-       samples.push({id:hand.id,p});
        // Short strokes above a reachable part of the guide can finish a distant end.
-       const prev=lastHands.get(hand.id);
+       const prev=lastHands.get(id);
        // Forward strokes near the chest also operate the distant guide.
        const remote=head&&Math.abs(p.x-eye.x)*scale<.38&&(eye.z-p.z)*scale>.16&&
          (eye.z-p.z)*scale<.55&&(eye.y-p.y)*scale>.14&&(eye.y-p.y)*scale<.58;
        if(prev&&(remote||targets.some(q=>q.distanceTo(p)<.18))){
          const d=prev.distanceTo(p);if(d*scale>.0025&&d<.18&&(!remote||Math.abs(p.x-prev.x)>.002))travel=Math.max(travel,d);
        }
-       now.set(hand.id,p);
+       now.set(id,p);
      }
      lastHands=now;
      const before=work.count;
@@ -302,8 +317,8 @@ export function railway({PW,PH,group:stage,room,space,head,painting},engine,sfx)
          if(state.built===state.total)phase('fasten');
        }
      }
-   }else if(timer>1.15){
-     phase('approach');signal(true);
+   }else if(run==='gold'&&timer>1.15){
+     phase('approach');
    }
    sounds.update(elapsed);
    if(state.phase==='bridge'||state.phase==='settle'||(state.phase==='build'&&timer===0))bridge.draw(elapsed);
@@ -324,23 +339,26 @@ export function railway({PW,PH,group:stage,room,space,head,painting},engine,sfx)
      beacon.position.copy(state.phase==='bridge'?bridge.points[beamSweep.made.indexOf(false)]:state.phase==='gold'?path.at(timer/1.15*path.room):points[builder.made.indexOf(false)]);
      beacon.position.y+=.022+.008*Math.sin(elapsed*5);
    }
-   const rolling=['arrival','approach','lap','return'].includes(state.phase);
+   const rolling=['approach','lap','return'].includes(state.phase);
    const opening=rolling||(state.phase==='gold'&&timer>.88);
    release=clamp(release+(opening?1:-1)*dt*5);
    previousStack.copy(stack.position).applyQuaternion(engine.quaternion).add(engine.position);
    train();
-   passengers(state,timer,elapsed,path.length+stop-distance);
-   lights(dusk);
+   lights(dusk,dt);
    tip.copy(stack.position).applyQuaternion(engine.quaternion).add(engine.position);
    const speed=(odometer-old)/Math.max(.00001,dt);
    exhaust(old,odometer,(beat,fraction)=>{
      const p=previousStack.clone().lerp(tip,fraction);
-     const volume=(.32+.68*clamp((p.z+.27)/.43))*(beat%2?.79:1);
-     const d=.24-.24*speed;
+     // Merge alternating beats at scenic speed. Keep wheel timing while
+     // letting the sound fall away towards the distant ridge.
+     if(speed>.92 && beat%2)return;
+     const volume=(.21+.79*clamp((p.z+2.65)/2.85))*(beat%2?.79:1);
+     const d=Math.max(.059,.24-.24*speed);
      sfx.noise({f:880-55*beat,f2:285,d,peak:.094*volume});
      sfx.tone({f:139,f2:64,d:d*.77,peak:.035*volume});
      puff(p);
    });
+   if(!rolling&&Math.floor(elapsed*1.45)!==Math.floor((elapsed-dt)*1.45))puff(tip,0,true);
    if(!rolling&&odometer>old){
      sfx.noise({f:2400,f2:680,a:.045,d:.57,peak:.065});
      for(const side of [-1,1]){
@@ -362,9 +380,10 @@ export function railway({PW,PH,group:stage,room,space,head,painting},engine,sfx)
  }
  // Desktop preview only. Keep the stationary train and the locked pane.
  function previewRoute(round){
-   if(!['arrival','build','bridge'].includes(state.phase)||!journeys[round-1])return;
+   if(!['build','bridge'].includes(state.phase)||!journeys[round-1])return;
    state.round=round;plan();tracks();
-   if(state.phase!=='arrival')beginBuild();
+   beginBuild();
  }
- return {state,update,root,previewRoute,get points(){return state.phase==='bridge'?bridge.points:points},dispose(){moving.traverse(o=>{if(o.isInstancedMesh)o.dispose()})}};
+ lights(0,0);
+ return {state,update,root,trayCentre:freight.trayCentre,previewRoute,get points(){return state.phase==='bridge'?bridge.points:points},dispose(){moving.traverse(o=>{if(o.isInstancedMesh)o.dispose()})}};
 }

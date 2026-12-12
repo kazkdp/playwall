@@ -1,5 +1,7 @@
 import {Vector3} from 'three';
-export const radius=.36, lead=.36, back=.85, arc=Math.PI*radius;
+import {radius, valleyRoute} from './valley-route.js';
+export const lead=.36;
+export const hitch=.2975, parked=-.183;
 export const journeys=[
  {name:'Meadow Loop',r:.36,left:.36,right:.36,height:0},
  {name:'Willow Bend',r:.31,left:.38,right:.62,height:0},
@@ -41,7 +43,7 @@ export function route(index=0){
    p.y=height*t*t*(3-2*t);
    dist[i]=dist[i-1]+p.distanceTo(samples[i-1]);samples.push(p);
  }
- const room=dist[n],length=room+2*back+arc;
+ const room=dist[n],length=room+valleyRoute.length;
  function at(distance){
    let s=((distance%length)+length)%length;
    if(s<room){
@@ -49,9 +51,7 @@ export function route(index=0){
      while(b-a>1){const m=(a+b)>>1;if(dist[m]<=s)a=m;else b=m}
      return samples[a].clone().lerp(samples[b],(s-dist[a])/(dist[b]-dist[a]));
    }
-   if((s-=room)<back)return new Vector3(radius,0,-s);
-   if((s-=back)<arc)return new Vector3(radius*Math.cos(s/radius),0,-back-radius*Math.sin(s/radius));
-   return new Vector3(-radius,0,s-arc-back);
+   return valleyRoute.at(s-room);
  }
  function pose(o,s,base){
    let a,b,lo=base/2,hi=lo*1.02;
@@ -62,13 +62,17 @@ export function route(index=0){
    o.position.copy(a).lerp(b,.5);
    o.rotation.set(-Math.atan2(b.y-a.y,Math.hypot(b.x-a.x,b.z-a.z)),Math.atan2(b.x-a.x,b.z-a.z),0,'YXZ');
  }
- return {at,pose,room,length,spec};
+ // Reference distances are the engine centre. Spot the wagon, not the cab.
+ // Park broadside to the player. On the suspension span load between towers.
+ const pickup=room/2-(spec.bridge==='suspension'?.055:.19)+hitch;
+ const drop=room+valleyRoute.berth+hitch;
+ return {at,pose,room,length,spec,pickup,drop};
 }
 // Transform sensed world boxes into game coordinates. Never treat a missing
 // scan as an empty room. Keep a short sweep option even on a generous scan.
 export function layout(w,h,space,boxes,glass){
   const k=Math.min(1,w/1.05,h/.48);
-  const y=Math.max(-h/2+.09*k,Math.min(-h*.18,h/2-.22*k));
+  const y=-h/2+.121*k;
   let scale=k;
   if(!space?.scanned||space.tooClose)scale*=.8;
   else scale=Math.min(scale,Math.max(.42,(space.z1-glass-.16)/1.25));

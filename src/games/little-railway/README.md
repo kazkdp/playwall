@@ -1,6 +1,72 @@
 # The Little Railway
 
-**Design pass · 12 December 2026 · based on PlayWall `a5e7faf`.** This folder contains art direction and a build plan. No game has been registered. Continue on `codex/little-railway` and keep every addition, including tests and handoff notes, under `src/games/little-railway/`. Leave existing files, other games and the live site alone.
+## Alpine Lake Valley · milestone 3
+
+The registered entry is `little-railway` (order 170). All source, tests and handoff notes for this game belong under `src/games/little-railway/`. The passenger version is recoverable from PlayWall commit `fd1104d`. The original design notes below are historical.
+
+### Play
+
+1. Sweep an open palm over the blue track. On later routes, build the bridge first. The engine waits inside the left tunnel until the last rail locks.
+2. The Emerald Express parks its open wagon under the wooden chute. Sweep through the sand in the floating mine. Pass the palm over both rows of sparkling tips to free all six crystals. Either hand can resume. Short side-to-side strokes near the chest also work when the mine is out of reach. The train waits indefinitely for all six landings.
+3. Follow the wagon into the right tunnel. Workers at Rosebank Wharf collect the crystals. The first delivery lights the station and tunnel lanterns and starts the mill. Power stays on for this session. Both vehicles clear the room before the next blueprint appears.
+
+4. Watch the empty train climb onto the five-arch viaduct, curve around the lake, cross the upper ridge and descend through the mountain toward the left portal.
+
+All five room layouts share the same valley. The engine travels 12.02 model metres inside the wall. The full crossing takes about 14.85 seconds including the wharf stop.
+
+### Run and package
+
+From the repository root after `npm ci`, run `npm test` and `npm run build` for PlayWall. For the desktop viewer, start `npm run dev:runtime` and open `/src/games/little-railway/journey/index.html`. Drag to build and swipe across the sand, or use **Assist** for one delivery. **Follow train** and the sound switch are desktop controls only.
+
+From this game folder, use these checks and the portable desktop export.
+
+```sh
+node --test journey/*.test.mjs model/*.test.mjs
+node journey/package.mjs /tmp/Little-Railway.html
+```
+
+The single HTML file embeds the locomotive, renderer and landscape. The Quest version runs in the full PlayWall production build served over HTTPS. Keep preview exports out of the repository. Do not release the build without owner approval.
+
+### Implementation
+
+- `journey/route.js` defines the room paths and computes the engine stop distances from the wagon hitch. `journey/valley-route.js` owns the two tunnel sockets and wharf berth. The viaduct uses the same valley path.
+- `journey/play.js` drives construction, braking and the trip. `journey/cargo.js` owns the loading gesture, six crystal instances, transfer timing and chimes. The game distinguishes released stones, landed cargo and unloaded stones.
+- `journey/station.js` builds the station and runs its workers, lights and celebration. `journey/art.js` builds the open wagon and animates the powered mill. The engine model and running gear are unchanged.
+
+### Alpine Lake Valley
+
+`journey/valley-route.js` measures distance along the graded track in 3D. Keep the train, rails, viaduct, tunnel and station on that shared path when adjusting scenery. `journey/alpine.js` builds the banks, hills, trees, houses and mountain bore. `journey/lake.js` renders water at the foot of the piers.
+
+### Milestone 3 checks · 12 December 2026
+
+- All 20 railway tests and 184 repository tests passed. Production build and ZIP integrity checks passed.
+- The five 60 Hz journeys took 14.83–14.85 seconds inside. The clearance test samples both vehicles against static scenery every 5 mm. From three viewpoints a ray to the firebox stayed clear for 7.04–7.41 of 11.33 moving seconds. This measures a single point, not how much of the train is visible.
+- Simulated XR controller sweeps completed the delivery before the last berth and timing adjustments. External controller models reported certificate errors. Check depth, hand reach, visibility on bends and sustained frame rate on Quest before release.
+
+### Crystal mine
+
+The octagonal mine in `journey/mine.js` is a closed mesh with a recessed gallery and a solid back. The sand bed retains cuts until the next load. Ridges slump over one second and airborne grains use a fixed pool. The local palm sweep uses the same yaw as the mine. The accessible chest-level gesture operates the next available deposit. Neither gesture requires a pinch.
+
+The loading spout uses the wagon pose on each grade, including extra clearance on the suspension bridge. The chute and crystals use the same lip and outlet points. The mine opens on approach and folds away on departure. The mine uses the existing railway group, clipping, audio and disposal paths.
+
+### Milestone 2 checks · 12 December 2026
+
+- 18 local tests and 184 repository tests passed. The PlayWall production build passed with bundle-size warnings. The web ZIP passed its archive integrity check.
+- A Chromium pointer test built the full loop, swept the sand, carried six crystals and advanced to round two. Reviewed the desktop front, side and follow views.
+- IWER completed the first delivery with accelerated simulated controller sweeps, reached Willow Bend and returned home without a frame error. The external controller model requests still reported certificate errors.
+- Physical Quest hand tracking, perceived depth, reach and frame rate await owner testing.
+
+### Milestone 1 checks · 12 December 2026
+
+- 15 railway tests passed, including five complete simulated freight trips. All 184 repository tests passed. The production build passed with bundle-size warnings.
+- A stepped Chromium run using pointer drags completed Meadow Loop, including manual loading. In IWER, simulated controller sweeps at accelerated game time completed the first delivery, reached Willow Bend and returned to the menu with no reported frame errors. The browser rejected the CDN certificates for the two external controller models. Controller motion still worked.
+- Physical hand feel, comfort, readability and Quest frame time remain unverified. Check the chute from both sides, its clearance over the later bridges, repeated entry and exit, and the reach of short players before release.
+
+
+## Archived design pass · before integration
+
+<details>
+<summary>Earlier passenger prototype and modelling plan</summary>
 
 A whistle carries across a lake. A tiny engine crosses a distant viaduct, ducks into a hill and comes out of a stone arch into the room. Once the whole engine clears the wall, its brakes settle. A line of blue sleepers runs to the other arch. Sweep a hand along it to lay the missing track. The reward is watching that very train make the whole circuit, through the room and back across the valley. No text, tools, timers or wrong moves.
 
@@ -76,3 +142,5 @@ Sweep the segment between successive valid palm samples against nearby guide sec
 3. Finish Emerald Valley only after the crossing works. Start with the brief's provisional triangle ranges of 30–45k near, 8–15k medium and 2–4k far for the engine, 3–6k per coach, 15–25k for track and 10–20k for scenery. Measure the whole scene, material passes, loading, memory and frame time on Quest. Reduce detail where the headset shows a cost.
 4. Add one idea per journey. Longer curve, timber bridge, grade, viaduct, hillside tunnel, station, elevated section, drawbridge, then a grade-separated figure eight where space permits. Reuse the same interaction for most pieces. Keep a return to the simple loop available. No unlock requirements.
 5. For implementation, run the game-local checks, repository tests and build, then IWER and physical Quest separately. Record outcomes here in the game folder. No runtime, emulator or headset result is claimed in this design pass.
+
+</details>

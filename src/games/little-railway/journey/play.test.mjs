@@ -1,22 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Group,Texture} from 'three';
+import {Group,Texture,Vector3,Matrix4} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {readFileSync} from 'node:fs';
 import {railway} from './play.js';
+import {capacity,loader} from './cargo.js';
+import {RADIUS} from '../model/motion.js';
+import {speedFor} from './traction.js';
+import {berthX} from './valley-route.js';
+import {berthZ} from './station.js';
 // Exercise the scene and the state machine without WebGL or XR.
-test('build and complete five whole circuits with one train',async()=>{
+test('five freight journeys, continuous running gear and six crystals delivered exactly once per trip',async()=>{
  const bytes=readFileSync(new URL('../model/emerald-express.glb',import.meta.url));
  const engine=(await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),'')).scene;
  let whistles=0;
  const stage=new Group(),sound={tone(o){if(o.f2===466)whistles++},noise(){},success(){}};
  const game=railway({painting:new Texture(),PW:1.1,PH:.66,group:stage,room:{glassZ:-.018},space:()=>({scanned:true,z1:2})},engine,sound);
  const tick=(hands=[])=>game.update(1/60,hands);
+ const car=stage.getObjectByName('Crystal Wagon'),gems=stage.getObjectByName('Sun crystals');
+ const matrix=new Matrix4(),pos=new Vector3();
+ const swipe=(offset,id='left')=>{
+   const palm=game.trayCentre.clone();palm.x+=offset;
+   return [{id,hand:true,shape:{palm:palm.multiplyScalar(game.root.scale.x).add(game.root.position)}}];
+ };
+ assert.equal(game.state.phase,'build');
  const sweepAll=()=>{
    for(const p of game.points)tick([{id:'left',hand:true,shape:{palm:p.clone().multiplyScalar(game.root.scale.x).add(game.root.position)}}]);
  };
  for(let round=1;round<=5;round++){
-   for(let j=0;j<2000&&!['build','bridge'].includes(game.state.phase);j++)tick();
+   assert.ok(engine.position.z<-.155 && car.position.z<-.11);
+   assert.equal(game.state.deliveries,round-1);
+   assert.equal(game.state.cargo,0);
    if(round>=3){
      assert.equal(game.state.phase,'bridge');
      assert.equal(game.state.built,0);
@@ -34,30 +48,95 @@ test('build and complete five whole circuits with one train',async()=>{
    assert.equal(game.state.phase,'gold');
    const prev=engine.position.clone(),axle=engine.getObjectByName('FrontAxle');
    const orientation=axle.quaternion.clone();
-   const stops=[],boarding=new Set(),unloading=new Set();
+   const stops=[],loading=new Set(),unloading=new Set();
+   let wait=0,inside=0;
    let phase='gold';
    for(let j=0;j<2000&&!['build','bridge'].includes(game.state.phase);j++){
-    tick();assert.ok(prev.distanceTo(engine.position)<.01);prev.copy(engine.position);
-    assert.ok(orientation.angleTo(axle.quaternion)<.22,'wheel phase is continuous at the station');
+    let hands=[];
+    if(game.state.phase==='loading'){
+      wait++;
+      if(wait<60)hands=swipe(-.09);
+      if(wait===60)assert.equal(game.state.released,0);
+      if(wait>=60 && wait<=65)hands=swipe(-.09+(wait-60)*.012);
+      if(wait===160)assert.equal(game.state.cargo,2);
+      if(wait>=160 && wait<=170)hands=swipe(-.04+(wait-160)*.013,'right');
+    }
+    const maxStep=speedFor(phase)/60;
+    tick(hands);
+    if(engine.position.z<0 && ['lap','unloading','celebrate','return'].includes(phase))inside+=1/60;
+    // Bound both displacement and rotation by the commanded cruise speed.
+    // The rigid axle chord can move slightly faster than its midpoint in bends.
+    assert.ok(prev.distanceTo(engine.position)<maxStep*1.02);
+    prev.copy(engine.position);
+    assert.ok(orientation.angleTo(axle.quaternion)<=maxStep/RADIUS+1e-6);
     orientation.copy(axle.quaternion);
     const state=game.state;
     if(state.phase!==phase){phase=state.phase;stops.push(phase)}
-    if(phase==='boarding'||phase==='unloading'){
-      const sign=phase==='boarding'?-1:1;
-      const car=engine.parent.children[1];
-      assert.ok(Math.abs(car.position.x-sign*.36)<1e-6);
-      assert.ok(Math.abs(car.position.z-.17)<1e-6);
-      (sign<0?boarding:unloading).add(state.aboard);
+    if(phase==='loading'){
+      assert.ok(Math.abs(car.position.z-game.trayCentre.z-.065)<1e-7);
+      assert.ok(Math.abs(car.position.x-game.trayCentre.x-.29)<1e-7);
+      assert.equal(gems.count,capacity);
+      loading.add(state.cargo);
     }
-    if(phase==='lap')assert.equal(state.aboard,4);
-    if(phase==='return')assert.equal(state.aboard,0);
+    if(phase==='lap'){
+      assert.equal(state.cargo,capacity);
+      assert.equal(gems.count,capacity);
+      for(let i=0;i<capacity;i++){
+        gems.getMatrixAt(i,matrix);
+        pos.setFromMatrixPosition(matrix).sub(car.position).applyQuaternion(car.quaternion.clone().invert());
+        assert.ok(Math.abs(pos.y-.079)<1e-6 && Math.abs(pos.x)<.03 && Math.abs(pos.z)<.06);
+      }
+    }
+    if(phase==='unloading'){
+      assert.ok(Math.abs(car.position.x-berthX)<1e-6 && Math.abs(car.position.z-berthZ)<.006);
+      assert.equal(state.cargo+state.unloaded,capacity);
+      assert.equal(gems.count,state.cargo);
+      unloading.add(state.unloaded);
+    }
+    if(phase==='celebrate'||phase==='return'){
+      assert.equal(state.cargo,0);
+      assert.equal(gems.count,0);
+      assert.equal(state.unloaded,capacity);
+      assert.equal(state.deliveries,round);
+    }
    }
-   assert.deepEqual(stops,['approach','boarding','lap','unloading','return',round>=2&&round<5?'bridge':'build']);
-   assert.deepEqual([...boarding],[0,1,2,3,4]);
-   assert.deepEqual([...unloading],[4,3,2,1,0]);
-   assert.equal(whistles,2*round);
+   assert.ok(inside>=12&&inside<=15,'inside time '+inside);
+   assert.deepEqual(stops,['approach','loading','lap','unloading','celebrate','return',round>=2&&round<5?'bridge':'build']);
+   assert.deepEqual([...loading],[0,1,2,3,4,5,6]);
+   assert.deepEqual([...unloading],[0,1,2,3,4,5]);
+   assert.equal(whistles,3*round);
    assert.equal(game.state.round,round+1);assert.equal(game.state.built,0);
    game.root.traverse(o=>{if(o.isInstancedMesh)assert.ok(o.count<=o.instanceMatrix.count)});
  }
  game.dispose();
+});
+
+test('no free loads on tracking loss, teleport, hand swap or paused frame',()=>{
+ const sweep=loader(new Vector3());
+ const step=(x,id='left',dt=.016)=>sweep.step([{id,p:new Vector3(x,0,0)}],null,1,dt);
+ assert.equal(step(-.12),0);
+ assert.equal(step(.12),0);
+ sweep.step([],null,1,.016);
+ assert.equal(step(0),0);
+ assert.equal(step(.1,'right'),0);
+ assert.equal(step(0,'right',.33),0);
+ assert.equal(step(.06,'right'),2);
+ sweep.reset();
+ assert.equal(step(.06,'right'),0);
+});
+
+test('repeated short strokes at comfortable reach can operate a distant mine',()=>{
+ const sweep=loader(new Vector3(-.6,.3,.5)),eye=new Vector3(0,.6,1.4);
+ let count=0;
+ for(let i=0;i<12;i++)
+   count=sweep.step([{id:'left',p:new Vector3(.04*(i%2),.32,1)}],eye,1,1/72);
+ assert.equal(count,capacity);
+});
+
+test('a slow sweep counts while small tracking jitter does not',()=>{
+ const sweep=loader(new Vector3());
+ const sample=x=>sweep.step([{id:'palm',p:new Vector3(x,0,0)}],null,1,1/90);
+ for(let i=0;i<360;i++)assert.equal(sample(.002*Math.sin(i)),0);
+ for(let i=0;i<145;i++)sample(i*.001);
+ assert.equal(sample(.145),capacity);
 });

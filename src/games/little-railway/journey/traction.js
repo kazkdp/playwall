@@ -1,17 +1,19 @@
 import {REV} from '../model/motion.js';
 
 // Integrate a smoothstep velocity ramp exactly, even on a dropped frame.
-const cruise=.42, start=1.35, stop=1.12;
-function ramp(t,duration){
+
+export const speedFor=phase=>phase==="return"?1.42:phase==="lap"?.56:.42;
+function ramp(t,duration,cruise){
  const u=t/duration;
  return cruise*duration*u*u*u*(1-u*.5);
 }
-export function travel(t,length){
+export function travel(t,length,cruise=.42){
+ const start=cruise>1?.93:1.35,stop=cruise>1?.77:1.12;
  const end=length/cruise+(start+stop)/2;
  if(t<=0)return 0;
  if(t>=end)return length;
- if(t<start)return ramp(t,start);
- if(end-t<stop)return length-ramp(end-t,stop);
+ if(t<start)return ramp(t,start,cruise);
+ if(end-t<stop)return length-ramp(end-t,stop,cruise);
  return cruise*(t-start/2);
 }
 

@@ -1,11 +1,13 @@
+import {headland} from './finish.js';
 import * as T from 'three';
-import {signs,contacts} from './finish.js';
+import {valleyRoute} from './valley-route.js';
 import {kit,group} from './art.js';
 
 const ease=(t,a=0,b=1)=>T.MathUtils.smoothstep(t,a,b);
-const mix=T.MathUtils.lerp;
+
 const oak=0x673828,cream=0xffe5a8,gold=0xfcb740,ink=0x251929;
-export const dwell=3.55,platform=.17,hitch=.2975;
+export const berthZ=valleyRoute.at(valleyRoute.berth).z;
+export const chestX=.114,chestZ=berthZ+.245;
 
 function depot(k,side){
  const x=side*.133,roof=side<0?0x1b786d:0xb03b29;
@@ -30,7 +32,7 @@ function depot(k,side){
  for(const s of [-1,1]){
    const u=x+s*.043;
    box(roof,u,.111,.116,.027,.042,.006);
-   box(0xffc659,u,.111,.12,.021,.036,.003);
+   box(0x284154,u,.111,.12,.021,.036,.003);
    box(oak,u,.111,.122,.003,.036,.002);
    box(oak,u,.111,.122,.023,.003,.002);
    box(roof,x+s*.035,.178,.072,.086,.01,.112,-s*.54);
@@ -127,62 +129,100 @@ function traveller(parent,i){
  return {body,legs,arm};
 }
 
-export function stations(parent,car){
- const buildings=kit(parent);
- depot(buildings,-1);depot(buildings,1);buildings.finish();
- signs(parent);
- const shade=contacts(parent);
- const guests=Array.from({length:4},(_,i)=>traveller(parent,i));
- const barrier=group(car),panel=kit(barrier);
- for(let i=0;i<4;i++){
-   const z=(i-1.5)*.043;
-   panel.box(0x087053,.05,.015,z,.005,.03,.036);
-   for(const y of [.004,.029])panel.box(gold,.053,y,z,.002,.002,.036);
+// A two-sided wharf straddles the viaduct. Keep the rear station above
+// the train silhouette and the workers on the viewer's side of the wagon.
+export function station(parent){
+ const hall=group(parent),building=kit(hall);
+ hall.position.set(.038,-.012,berthZ-.42);
+ depot(building,1);
+
+ building.finish();
+ const dock=kit(parent),{box,cyl}=dock;
+ headland(dock,berthZ);
+ // The inner edge follows the curve. Leave the centreline clear so a
+ // player looking straight through the window can see into the wagon.
+ for(const x of [-.08,.166])for(const z of [.171,.303]){
+   cyl(oak,x,-.078,berthZ+z,.014,.284);
+   cyl(gold,x,.064,berthZ+z,.015,.005);
  }
- panel.finish();barrier.position.y=.052;
- return function update(state,time,clock,remaining){
-   const boarding=state.phase==='boarding',exit=state.phase==='unloading';
-   const open=boarding||exit;
-   barrier.scale.y=open?1-.98*(ease(time,0,.32)-ease(time,3.16,3.52)):1;
-   const returning=state.phase==='return';
-   state.aboard=0;
-   guests.forEach(({body,arm,legs},i)=>{
-     // A slot on the right of the carriage faces the inside of both platforms.
-     const z=(i-1.5)*.043;
-     const step=boarding?ease(time,.4+i*.41,1.69+i*.41):
-       exit?1-ease(time,.39+i*.29,1.37+i*.29):state.phase==='lap'?1:0;
-     const seated=step===1;
-     if(seated)state.aboard++;
-     const seat=ease(step,.72,1);
-     const side=exit?1:-1;
-     const walk=exit?T.MathUtils.clamp((time-1.37-i*.29)/1.29,0,1):
-       returning?T.MathUtils.clamp((remaining-.12-(3-i)*.18)/.75,0,1):0;
-     body.visible=walk<1;
-     if(!body.visible)return;
-     const stride=Math.sin(19*clock+i);
-     const walking=step>0&&step<1||walk>0;
-     const hop=walking?.003*Math.abs(stride):.0008*Math.sin(clock*3+i);
-     body.position.set(.032,.052+hop,z);
-     body.rotation.set(0,Math.PI/2,0);
-     if(seated){
-       body.position.applyQuaternion(car.quaternion).add(car.position);
-       body.quaternion.premultiply(car.quaternion);
-     }else{
-       const lane=platform-side*z;
-       // Curve around the flower pots before turning into the doorway.
-       const aisle=ease(walk,0,.4),door=ease(walk,.62,1);
-       body.position.x=side*(mix(.232,.328,step)-.033*aisle-.066*ease(walk,.31,.73));
-       body.position.z=mix(mix(lane,.207,aisle),.107,door);
-       body.rotation.y=Math.PI/2*(2*seat-ease(step,0,.24)
-         -ease(walk,0,.24)+(exit?-1:1)*ease(walk,.62,.84));
+ for(let j=0;j<14;j++){
+   const end=Math.min(.192,.104+j*.019);
+   box(j%2?0xca814f:0xb77543,(end-.108)/2,.044,berthZ+.112+j*.015,end+.108,.016,.0144);
+ }
+ for(const s of [-1,1])box(oak,.043,-.085,berthZ+.296+s*.006,.015,.334,.012,s*.83);
+ box(oak,.042,.022,berthZ+.303,.30,.029,.016);
+ box(gold,.042,.027,berthZ+.312,.295,.004,.002);
+ box(0x0e5149,chestX,.079,chestZ,.109,.054,.071);
+ box(ink,chestX,.106,chestZ,.104,.002,.067);
+ for(const s of [-1,1]){
+   box(gold,chestX,.107,chestZ+s*.035,.118,.007,.006);
+   box(gold,chestX+s*.055,.107,chestZ,.006,.007,.067);
+   box(gold,chestX+s*.046,.079,chestZ+.036,.006,.052,.004);
+ }
+ box(gold,chestX,.08,chestZ+.037,.029,.029,.003,Math.PI/4);
+ box(0xffefbc,chestX,.08,chestZ+.039,.016,.016,.003,Math.PI/4);
+ dock.finish();
+
+ const workers=[traveller(parent,0),traveller(parent,1)];
+ const lights=kit(parent);
+ for(const s of [-1,1]){
+   lights.box(0xffde74,.171+s*.043,.099,berthZ-.298,.021,.035,.002);
+   for(const x of [-.118,.118])
+     lights.box(0xffde74,s*.36+x,.069,.056,.014,.021,.002);
+ }
+ const lit=lights.finish();
+ lit.material.emissive.setHex(0xffaa35);
+ lit.visible=false;
+ // Carry the last crystal's light across the lake to both tunnel arches.
+ const sparks=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial({color:0xffdf63}),48);
+ const matrix=new T.Matrix4();
+ sparks.count=0;sparks.frustumCulled=false;parent.add(sparks);
+ function lightRun(t,glow){
+   sparks.count=0;
+   for(const side of [-1,1]){
+     for(let i=0;i<24;i++){
+       const u=(t-i*.013)/.86;
+       if(u<0||u>=1)continue;
+       const spread=.002*i*Math.sin(Math.PI*u);
+       const x=T.MathUtils.lerp(chestX,side*.242,u)+spread*Math.cos(i*4);
+       const y=.12-.05*u+.34*Math.sin(Math.PI*u)+spread*Math.sin(i*4);
+       const z=T.MathUtils.lerp(chestZ,.073,u);
+       const r=.012*(1-i/24);
+       matrix.makeScale(r,r*1.6,r).setPosition(x,y,z);
+       sparks.setMatrixAt(sparks.count++,matrix);
+       if(i===0)glow(x,y,z,.082);
      }
-     if(walking)body.rotation.z=.09*stride;
-     body.scale.set(1-.12*seat,1+.08*seat,1);
-     legs[0].rotation.x=walking?.48*stride:0;
+   }
+   sparks.instanceMatrix.needsUpdate=true;
+ }
+
+ return function animate(state,time,clock,glow){
+   const receiving=state.phase==='unloading';
+   const celebrate=state.phase==='celebrate';
+   if(celebrate)lightRun(time,glow);
+   else sparks.count=0;
+   const power=state.deliveries===0?0:state.deliveries===1&&celebrate?ease(time,.76,1.05):1;
+   lit.visible=power>0;
+   lit.material.emissiveIntensity=power*1.8;
+   if(power){
+     for(const s of [-1,1]){
+       glow(.171+s*.043,.099,berthZ-.29,.087*power);
+       for(const x of [-.118,.118])glow(s*.36+x,.069,.06,.058*power);
+     }
+   }
+   workers.forEach(({body,arm,legs},i)=>{
+     const side=i?1:-1;
+     const stride=Math.sin(clock*17+i);
+     const meet=receiving?ease(time,0,.38):celebrate?1-ease(time,.18,.68):0;
+     const jump=celebrate?Math.max(0,Math.sin((time-i*.11)*12))*(1-ease(time,.66,1.3))*.027:0;
+     const walk=meet>0&&meet<1;
+     body.position.set(side*(.052+.016*meet)+.018,.052+jump+(walk?.004*Math.abs(stride):.001*Math.sin(clock*3+i)),berthZ+.175-.046*meet);
+     body.rotation.y=-side*(.51+meet*1.49);
+     body.rotation.z=receiving?.16*Math.sin(time*10+i*3):0;
+     legs[0].rotation.x=walk?.54*stride:0;
      legs[1].rotation.x=-legs[0].rotation.x;
-     const wave=!walking;
-     arm.rotation.z=wave?2.58+.49*Math.sin(10*clock+i*2):.24;
+     arm.rotation.z=receiving?2+.65*Math.sin(time*10+i*3):celebrate?2.8+.5*Math.sin(clock*14):.3;
    });
-   shade(guests);
+   return power;
  };
 }

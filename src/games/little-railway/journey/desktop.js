@@ -1,3 +1,4 @@
+import {capacity} from './cargo.js';
 import {journeys} from './route.js';
 import {kit} from './art.js';
 import * as T from 'three';
@@ -61,34 +62,48 @@ async function start(){
  const game=railway({painting,PW,PH,group:stage,room:{glassZ:0},space:()=>({scanned:true,z1:3})},asset.scene,
  {tone,noise,success:()=>[523,659,784,1046].forEach((f,i)=>tone({f,at:i*.1,d:.4}))});
  journeys.forEach((j,i)=>$('route').add(new Option((i+1)+' · '+j.name,i+1)));
- let cameraRound=0,follow=false,zoom=0;
+ let cameraRound=0,follow=false,zoom=0,reveal=0;
  const wide=new T.Vector3(),centre=new T.Vector3(),target=new T.Vector3(),close=new T.Vector3();
  $('follow').onclick=()=>{
    follow=!follow;
    $('follow').setAttribute('aria-pressed',String(follow));
    $('follow').textContent=follow?'Following':'Follow train';
  };
- // Only the desktop camera moves. Pull back before the engine re-enters the wall.
+ // The inspection camera stays outside the wall, even at the wharf.
+ const wagon=stage.getObjectByName('Crystal Wagon');
+ const pan=new T.Vector3();
+ const aim=new T.Vector3(),offset=new T.Vector3(),focus=new T.Vector3(),eye=new T.Vector3();
  function frame(dt){
-   asset.scene.getWorldPosition(target);
    const {phase}=game.state;
-   const pickup=phase==='approach'||phase==='boarding',drop=phase==='unloading';
-   const tracking=follow&&(pickup||drop||phase==='lap');
-   zoom=T.MathUtils.damp(zoom,tracking?1:0,4,dt);
+   const tracking=follow&&['approach','loading','lap','unloading','celebrate','return'].includes(phase);
+   zoom=T.MathUtils.damp(zoom,tracking?1:0,3,dt);
    const scale=Math.max(1,1.52/cam.aspect);
-   const leaving=phase==='return';
-   const side=leaving?1:pickup||target.x<0?-1:1;
-   const station=pickup||drop||leaving?1:phase==='lap'?1-T.MathUtils.smoothstep(target.z,side<0?.47:-.12,side<0?.69:.35):0;
-   close.set(.185,.153,.434).multiplyScalar(scale).add(target);
-   target.y+=.101;
-   const stop=new T.Vector3(side*.26,game.root.position.y+.073,.182);
-   target.lerp(stop,station);
-   close.lerp(new T.Vector3(-side*.248,.139,.407).multiplyScalar(scale).add(stop),station);
-   cam.position.lerpVectors(wide,close,zoom);
-   cam.lookAt(target.lerp(centre,1-zoom));
+   wagon.getWorldPosition(target);
+   target.y+=.089;
+   const load=phase==='loading'||phase==='approach'?1:0;
+   reveal=T.MathUtils.damp(reveal,load,3,dt);
+   const dock=T.MathUtils.smoothstep(-target.z,.25,1.02);
+   aim.copy(target).lerp(pan,.60*load);
+   aim.y+=.052*load;
+   aim.x*=1-dock;
+   if(phase==="return"){aim.x=target.x*.68;aim.y+=.06}
+   aim.z+=dock*.094;
+   close.copy(aim).add(offset.set(.15*(1-dock),.24,.535+.54*load).multiplyScalar(scale));
+   close.z=Math.max(.08,close.z);
+   if(phase==="return"){close.x=target.x*.17;close.z=.36*scale;close.y=.18}
+   if(zoom<.001){focus.copy(aim);eye.copy(close)}
+   const blend=1-Math.exp(-dt*5);
+   focus.lerp(aim,blend);eye.lerp(close,blend);
+   cam.position.copy(wide);
+   cam.position.z+=.28*reveal;
+   cam.position.lerp(eye,zoom);
+   centre.y+=(.089*reveal);
+   cam.lookAt(aim.lerpVectors(centre,focus,zoom));
+   centre.y-=.089*reveal;
    cam.updateMatrixWorld();
  }
  function resize(){
+   pan.copy(game.trayCentre).add(game.root.position);
    cameraRound=game.state.round;
    $('route').value=1+(cameraRound-1)%journeys.length;
    renderer.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;
@@ -101,8 +116,8 @@ async function start(){
    bounce.intensity=night?.32:.8;
    scene.environmentIntensity=night?.48:.8;
    document.body.style.background=night?'radial-gradient(ellipse at 50% 48%,#384068,#080d23 78%)':'';
-   wide.set(side?.69:0,.38+height*.57+extra*.49,1.82+extra*1.58+depth);
-   centre.set(0,bridge?-.094+height*.43:-.032,.28);cam.updateProjectionMatrix();frame(0);
+   wide.set(side?.69:0,.172+height*.57+extra*.49,1.82+extra*1.58+depth);
+   centre.set(0,bridge?-.134+height*.43:-.072,.28);cam.updateProjectionMatrix();frame(0);
  }
  resize();addEventListener('resize',resize);
  $('route').onchange=()=>{game.previewRoute(Number($('route').value));progress=0;pointer=null;resize()};
@@ -111,6 +126,11 @@ async function start(){
  const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),-game.root.position.y);
  function pick(e){
    ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam);
+   if(game.state.phase==='loading'){
+     const face=new T.Plane().setFromNormalAndCoplanarPoint(cam.getWorldDirection(new T.Vector3()),pan);
+     pointer=ray.ray.intersectPlane(face,new T.Vector3());
+     return;
+   }
    pointer=ray.ray.intersectPlane(plane,new T.Vector3());
    // Pick against the actual graded route, including the vertical bridge faces.
    if(!['bridge','build'].includes(game.state.phase))return;
@@ -133,19 +153,24 @@ async function start(){
    const dt=Math.max(0,Math.min(.075,(now-last)/1000));last=now;
    const st=game.state;let p=pointer;
    if(st.round!==cameraRound)resize();
-   $('route').disabled=!['arrival','build','bridge'].includes(st.phase);
+   $('route').disabled=!['build','bridge'].includes(st.phase);
    if((st.phase==='build'||st.phase==='bridge')&&assist){
      progress=Math.min(game.points.length-1,progress+dt*(st.phase==='bridge'?3:10));
      p=game.points[Math.floor(progress)].clone().multiplyScalar(game.root.scale.x).add(game.root.position);
+   }else if(st.phase==='loading'&&assist){
+     progress+=dt;
+     p=pan.clone();p.x-=.105*Math.cos(progress*3);
    }else progress=0;
    game.update(dt,p?[{id:'touch',shape:{palm:p,curl:0}}]:[]);
-   if(st.phase==='gold'){assist=false;$('help').textContent='Assist'}
+   if(st.phase==='lap'){assist=false;$('help').textContent='Assist'}
    $('guide').textContent=st.phase==='bridge'?'Sweep the '+st.route.bridge+' bridge · '+st.beams+'/'+st.route.bays:
      st.phase==='settle'?'Locking the beams…':st.phase==='fasten'?'Fastening the rails…':
      st.phase==='build'?'Drag along the blue rails · '+st.built+'/'+st.total:
-     st.phase==='approach'?'Next stop · Pine Hollow':st.phase==='boarding'?'Boarding · '+st.aboard+'/4':
-     st.phase==='unloading'?'Welcome to Rosebank':st.phase==='return'?'Through the valley':
-     st.phase==='lap'?'Victory lap '+st.round:st.phase==='arrival'?'The Emerald Express arrives':'All aboard!';
+     st.phase==='approach'?'The Emerald Express arrives':
+     st.phase==='loading'?(st.released<capacity?'Dig through the sand':'Loading')+' · '+st.cargo+'/'+capacity:
+     st.phase==='unloading'?'Rosebank Wharf · '+st.unloaded+'/'+capacity:
+     st.phase==='celebrate'?'Delivery '+st.deliveries+' complete!':
+     st.phase==='return'?'Through the valley':st.phase==='lap'?'Bound for Rosebank':'Track complete!';
    frame(dt);
    renderer.render(scene,cam);
  });

@@ -6,7 +6,7 @@ const url=new URL('./model/emerald-express.glb',import.meta.url).href;
 export default {
   create(ctx) {
     let game,disposed=false,error;
-    const state={phase:'loading'};
+    const state={phase:'preparing'};
     ctx.room.setPortal(false);
     Promise.all([
       AssetManager.loadGLTF(url,'little-railway-engine'),

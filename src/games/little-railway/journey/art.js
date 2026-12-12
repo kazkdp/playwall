@@ -7,7 +7,7 @@ export function mesh(parent,geo,m,x=0,y=0,z=0){
 // Batch the stationary geometry for each rigid unit using vertex colours.
 export function kit(parent){
  const shapes=[];
- function add(g,c,x,y,z,rz=0,rx=0,ry=0){
+ function add(g,c,x,y,z,rz=0,rx=0,ry=0,colors){
    // Bake a warm upper edge and cooler occluded undersides into the batch.
    const position=g.attributes.position;
    g.computeBoundingBox();
@@ -22,7 +22,7 @@ export function kit(parent){
    }
    g.rotateZ(rz);g.rotateX(rx);g.rotateY(ry);g.translate(x,y,z);g.deleteAttribute('uv');
 
-   g.setAttribute('color',new T.BufferAttribute(v,3));shapes.push(g.index?g.toNonIndexed():g);
+   g.setAttribute('color',new T.Float32BufferAttribute(colors||v,3));shapes.push(g.index?g.toNonIndexed():g);
  }
  const box=(c,x,y,z,w,h,d,rz,rx,ry)=>add(new T.BoxGeometry(w,h,d),c,x,y,z,rz,rx,ry);
  const cyl=(c,x,y,z,r,h,t=r,rz=0,n=12)=>add(new T.CylinderGeometry(t,r,h,n),c,x,y,z,rz);
@@ -32,42 +32,34 @@ export function kit(parent){
  }
  return {add,box,cyl,finish};
 }
-export function coach(parent,color,boarding=false){
+// Open freight wagon. Axle locations and buffer faces match the engine's
+// distance-indexed coupler and the existing 115 mm wheelbase.
+export function wagon(parent){
  const car=group(parent),k=kit(car),{box,cyl}=k;
- const brass=0xf5bc55,oak=0x663020,cream=0xffdf99;
+ car.name='Crystal Wagon';
+ const brass=0xf5bc55,oak=0x663020,green=0x116451;
  box(0x35262a,0,.043,0,.108,.015,.19);
- box(color,boarding?-.025:0,.066,0,boarding?.052:.102,.034,.18);
- box(0xdeb86d,boarding?-.025:0,.084,0,boarding?.053:.105,.004,.184);
+ for(let j=-4;j<=4;j++)box(j%2?0xb46029:0xcc813b,0,.052,j*.019,.108,.006,.0185);
  for(const s of [-1,1]){
-   for(const z of [-.086,-.043,0,.043,.086])box(oak,s*.049,.105,z,.006,.046,.006);
-   if(!boarding||s<0)box(brass,s*.052,.058,0,.002,.002,.178);
-   box(0xdaa54e,s*.051,.125,0,.006,.006,.18);
-   box(color,0,.104,s*.087,.10,.044,.005);
-   box(oak,0,.099,s*.09,.037,.064,.002);
-   box(0xb9874e,0,.099,s*.091,.032,.058,.002);
-   box(0x273d38,0,.11,s*.092,.024,.027,.002);
-   for(const x of [-.032,.032])box(0x30292a,x,.044,s*.099,.016,.012,.017);
-   if(boarding&&s>0){
-     for(const z of [-.086,-.043,0,.043,.086])box(oak,.049,.067,z,.006,.034,.006);
-     box(brass,.054,.051,0,.007,.003,.181);
-     continue;
+   for(let j=0;j<3;j++){
+     const timber=[0xae5026,0xd77d32,0xed9c41][j];
+     box(timber,s*.053,.060+j*.011,0,.006,.0104,.186);
+     box(timber,0,.060+j*.011,s*.09,.102,.0104,.006);
    }
-   for(let j=0;j<4;j++){
-     const z=(j-1.5)*.043;
-     box(oak,s*.051,.068,z,.001,.019,.037);
-     box(brass,s*.052,.068,z,.001,.017,.035);
-     box(color,s*.053,.068,z,.001,.014,.032);
+   box(green,s*.054,.045,0,.006,.012,.193);
+   box(brass,s*.054,.089,0,.008,.004,.19);
+   box(brass,0,.089,s*.091,.104,.004,.008);
+   for(const z of [-.083,-.031,.031,.083]){
+     box(green,s*.057,.067,z,.004,.043,.009);
+     for(const y of [.052,.082])cyl(brass,s*.06,y,z,.0024,.003,.002,Math.PI/2,8);
    }
-   for(let i=0;i<4;i++){
-     const z=(i-1.5)*.043;
-     cyl([0xe3753e,0x14817b,0xbf4550,0xd7a334][i],s*.028,.09,z,.012,.021,.009);
-     k.add(new T.SphereGeometry(.011,8,5),i===2?0xb86b43:0xffc580,s*.028,.107,z);
-     cyl(i%2?oak:0x382522,s*.028,.114,z,.011,.007,.008);
-     for(const dz of [-.004,.004])cyl(0x241d21,s*.038,.107,z+dz,.00145,.002,.00145,Math.PI/2,6);
-   }
+   for(const x of [-.032,.032])box(oak,x,.045,s*.099,.016,.012,.017);
+   // A brass diamond badge matches the chute and the receiving chest.
+   box(green,s*.058,.069,0,.004,.028,.028,0,Math.PI/4);
+   box(brass,s*.061,.069,0,.003,.019,.019,0,Math.PI/4);
+   box(0xfff1b2,s*.063,.069,0,.002,.009,.009,0,Math.PI/4);
  }
- for(let i=-3;i<=3;i++)box(0x273136,i*.016,.136-i*i*.0011,0,.017,.006,.194,-i*.13);
- box(brass,0,.14,0,.023,.005,.14);k.finish();
+ k.finish();
  const wheels=[];
  for(const z of [-.0575,.0575]){
    const axle=group(car);axle.position.set(0,.021,z);const w=kit(axle);
@@ -81,6 +73,7 @@ export function coach(parent,color,boarding=false){
  }
  return {car,wheels};
 }
+import {alpine} from './alpine.js';
 import {landscape} from './lake.js';
 import {viaduct,portal} from './stone.js';
 
@@ -112,27 +105,16 @@ export function valley(root,w,h,y,painting){
        x+r*.53*Math.cos(a),y+r*.88,z+r*.52*Math.sin(a));
    }
  }
+ alpine(k,pine,clump,random);
  viaduct(k);
  for(const s of [-1,1]){
-   // Small islands with dark rocky shorelines meet the water plane.
-   for(let i=0;i<21;i++){
-     const x=s*(.65+random()*.36),z=-.22-random()*1.12;
-     clump(0x4e5742,x,-.188,z,.177,.15,.17);
-     clump(0x508338,x,-.11,z,.17,.107,.158);
-     pine(x,-.055,z,.12+random()*.225);
-   }
-   for(let i=0;i<12;i++){
-     const z=-.22-i*.073;
-     clump(choose([0x726959,0x636450,0x445443]),s*(.526+random()*.054),-.177,z,.058,.107,.078);
-     shrub(s*.56,-.06,z,.042+random()*.035);
-   }
    const x=s*.36;
    // Cover the tunnel with rounded grassy banks. Keep .095 m clear on each side.
    for(const side of [-1,1]){
      const u=x+side*.116;
-     box(0x372222,u,.037,-.132,.046,.177,.244);
+     box(0x372222,u,.037,-.086,.046,.177,.163);
      for(let j=0;j<7;j++){
-       const z=-.06-j*.036;
+       const z=-.04-j*.022;
        const r=.032+random()*.02;
        clump(choose([0x495343,0x565940,0x5c663f]),u+side*.052,-.12,z,r,.156,r);
        shrub(u+side*.043,.067+random()*.055,z,.04);
@@ -144,22 +126,22 @@ export function valley(root,w,h,y,painting){
      }
      shrub(u+side*.032,.147,-.065,.04);
    }
-   clump(0x43692a,x,.224,-.137,.153,.036,.133);
+   clump(0x43692a,x,.224,-.092,.153,.036,.084);
    for(let j=0;j<15;j++){
      const t=j/14;
-     shrub(x+(t-.5)*.306,.158+.086*Math.sin(Math.PI*t),-.055-random()*.108,.025+random()*.022);
+     shrub(x+(t-.5)*.306,.158+.086*Math.sin(Math.PI*t),-.035-random()*.075,.025+random()*.022);
    }
    pine(x+s*.138,.14,-.183,.167);
    pine(x+s*.098,.19,-.214,.107);
    for(let j=0;j<10;j++){
      const z=-.34-random()*.65;
      const xx=s*(.125+random()*.078);
-     cyl(0x366844,xx,-.215,z,.022,.004,.022,0,9);
-     if(j%3===0)clump(0xffc1c7,xx,-.208,z,.009,.008,.009);
+     cyl(0x366844,xx,-.119,z,.022,.004,.022,0,9);
+     if(j%3===0)clump(0xffc1c7,xx,-.115,z,.009,.008,.009);
    }
  }
  // A working mill, sitting on its own headland outside the train envelope.
- const mx=-.627,mz=-1.275;
+ const mx=-1.043,mz=-1.46;
  clump(0x659440,mx,-.119,mz,.265,.227,.228);
  cyl(0xeccd8c,mx,.216,mz,.077,.274,.051,0,16);
  cyl(0x8e3421,mx,.384,mz,.079,.088,.007,0,16);
@@ -179,11 +161,28 @@ export function valley(root,w,h,y,painting){
  land.traverse(o=>{if(o.material)Object.assign(o.material,{stencilWrite:true,stencilRef:128,stencilFunc:T.EqualStencilFunc})});
  const stone=kit(root);
  for(const s of [-1,1])portal(stone,s*.36);
- stone.finish();
+ Object.assign(stone.finish().material,{stencilWrite:true,stencilRef:128,stencilFunc:T.EqualStencilFunc});
+ // Bob a clinker-built skiff against the wharf.
+ const boat=group(land),skiff=kit(boat);
+ boat.position.set(-.137,-.115,-.477);
+ skiff.box(0x5e3021,0,.001,0,.057,.011,.133);
+ for(const sign of [-1,1]){
+   skiff.box(0xa74926,sign*.029,.009,0,.006,.021,.14,-sign*.22);
+   skiff.box(0xffd586,sign*.032,.021,0,.006,.004,.14);
+   skiff.box(0x884328,0,.009,sign*.068,.057,.021,.006);
+   skiff.box(0xffc566,0,.014,sign*.03,.058,.006,.017);
+ }
+ skiff.box(0x66301f,0,.022,0,.009,.005,.158,0,0,.21);
+ const hull=skiff.finish();
+ Object.assign(hull.material,{stencilWrite:true,stencilRef:128,stencilFunc:T.EqualStencilFunc});
+ let elapsed=0;
  const scenery=[];
  land.traverse(o=>{if(o.material?.color)scenery.push(o.material)});
- return (dt,dusk)=>{
-   mill.rotation.z-=dt*.48;animateLake(dt,dusk);
+ return (dt,dusk,powered)=>{
+   elapsed+=dt;
+   boat.rotation.set(.032*Math.sin(elapsed*2),-.44+.04*Math.sin(elapsed),.047*Math.cos(elapsed*1.6));
+   boat.position.y=-.115+.002*Math.sin(elapsed*2.3);
+   mill.rotation.z-=dt*.48*powered;animateLake(dt,dusk);
    for(const m of scenery)m.color.setRGB(1-.84*dusk,1-.76*dusk,1-.56*dusk);
  };
 }
