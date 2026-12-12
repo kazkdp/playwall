@@ -2,7 +2,9 @@
 // hot air balloons. Each one drifts across the sky with a red pirate Flumpkin
 // (cheeky "nyah" taunt, no hat: Kas 2026-12-11) and a captured Flumpkin flailing beside him. One hit: the balloon
 // sags and sinks, the captive parachutes home (targets.spawnParachuter), and the pirate
-// floats off under a little umbrella, shaking his fists.
+// floats off under a little umbrella, shaking his fists. Most stolen balloons also trail a drop line
+// from the basket with up to 2 more captives hanging on (Kas 2026-12-12: lines belong to the hot air
+// balloons, balloon bunches carry just one Flumpkin); one hit frees them all.
 // Uses ally_hot_air_balloon.glb (shared geometry from models.js) and its own StarSoot kit from
 // the stencilled 'sky-rescue' pool. Pool of 2, no per-frame allocation.
 import {
@@ -18,11 +20,17 @@ const BASKET_FLOOR = -0.335;    // model space
 const CAPTIVE_X = -0.06;
 const PIRATE_X = 0.06;
 const PIRATE_COL = 0xff4040;
+const MAX_HANG = 2;
+const LINE_TOP = BASKET_FLOOR - 0.05; // under the basket, model space
+const HANG_GAP = 0.17;                // model space (~0.4 m in the sky)
 
 const _zero = new Vector3();
+// a hanger's body centre, below the line point it holds (model space)
+const hangY = (k) => LINE_TOP - HANG_GAP * (k + 1) + 0.02;
 const _look = new Vector3();
 const _optsPirate = { lookAt: null, nyah: false, bang: null, air: false, kick: false };
 const _optsCaptive = { lookAt: null, flail: true, kick: true };
+const _optsHang = { lookAt: null, flail: true, kick: true };
 
 export function createHijackSystem({ parent, stencilIn, models, vfx, audio }) {
   const geos = [];
@@ -38,7 +46,12 @@ export function createHijackSystem({ parent, stencilIn, models, vfx, audio }) {
   const canopyGeo = new ConeGeometry(0.13, 0.06, 8, 1, true);
   const stickGeo = new CylinderGeometry(0.004, 0.004, 0.16, 4);
   stickGeo.translate(0, -0.08, 0);
-  geos.push(canopyGeo, stickGeo);
+  // the drop line under the basket (scaled to the number of captives on it)
+  const lineGeo = new CylinderGeometry(0.0035, 0.0035, 1, 4);
+  lineGeo.translate(0, -0.5, 0);
+  const lineMat = stencilIn(new MeshStandardMaterial({ color: 0xf8f1e0, roughness: 0.7 }));
+  mats.push(lineMat);
+  geos.push(canopyGeo, stickGeo, lineGeo);
 
   const pool = [];
   for (let i = 0; i < MAX_HIJACKS; i++) {
@@ -55,6 +68,20 @@ export function createHijackSystem({ parent, stencilIn, models, vfx, audio }) {
     captive.root.position.set(CAPTIVE_X, BASKET_FLOOR, 0.02);
     stencilIn(captive.root);
     balloon.add(captive.root);
+
+    const line = new Mesh(lineGeo, lineMat);
+    line.position.set(0, LINE_TOP, 0.01);
+    line.visible = false;
+    balloon.add(line);
+    const hangers = [];
+    for (let k = 0; k < MAX_HANG; k++) {
+      const hf = kit.makeFluffkin(i * 2 + k + 6, 0.06);
+      hf.soot.setDetailLevel(5);
+      hf.root.visible = false;
+      stencilIn(hf.root);
+      balloon.add(hf.root);
+      hangers.push({ f: hf, colorHex: 0xffffff });
+    }
 
     const pirateGroup = new Group(); // the pirate (rides along, then floats off on his umbrella)
     pirateGroup.visible = false;
@@ -86,7 +113,7 @@ export function createHijackSystem({ parent, stencilIn, models, vfx, audio }) {
       radius: 0.75,
       colorHex: 0xffffff,
       px: 0, py: 0, pvx: 0, pvy: 0,
-      balloon, body, captive, pirateGroup, pirate, brolly,
+      balloon, body, captive, pirateGroup, pirate, brolly, line, hangers, nHang: 0,
     });
   }
 
@@ -121,6 +148,21 @@ export function createHijackSystem({ parent, stencilIn, models, vfx, audio }) {
     h.captive.glowK = 1.6;
     h.captive.mood = 'oh';
     h.captive.root.visible = true;
+    // up to 2 more captives hanging on a line under the basket
+    const u = Math.random();
+    h.nHang = u < 0.3 ? 0 : (u < 0.7 ? 1 : 2);
+    for (let k = 0; k < MAX_HANG; k++) {
+      const hg = h.hangers[k];
+      hg.f.root.visible = k < h.nHang;
+      if (k >= h.nHang) continue;
+      hg.colorHex = FLUFF_COLOURS[Math.floor(Math.random() * FLUFF_COLOURS.length)];
+      hg.f.soot.setColor(hg.colorHex);
+      hg.f.glow.setHex(hg.colorHex);
+      hg.f.glowK = 1.6;
+      hg.f.mood = 'oh';
+    }
+    h.line.visible = h.nHang > 0;
+    h.line.scale.set(1, HANG_GAP * h.nHang, 1);
     h.balloon.visible = true;
     h.balloon.scale.setScalar(HS);
     h.balloon.rotation.set(0, 0, 0);
@@ -132,13 +174,21 @@ export function createHijackSystem({ parent, stencilIn, models, vfx, audio }) {
     return h;
   }
 
-  /** One hit frees the captive. Returns where it starts its parachute, or null. */
+  /** One hit frees the captive (and any on the line). Returns where they start their parachutes, or null. */
   function hit(h) {
     if (!h.active || h.state !== 'drift') return null;
     h.state = 'sink';
     h.t = 0;
     h.vy = -0.2;
     h.captive.root.visible = false;
+    const extra = [];
+    for (let k = 0; k < h.nHang; k++) {
+      const hg = h.hangers[k];
+      hg.f.root.visible = false;
+      extra.push({ x: h.x + (k % 2 ? 0.3 : -0.3), y: h.y + hangY(k) * HS, colorHex: hg.colorHex });
+    }
+    h.nHang = 0;
+    h.line.visible = false;
     // the pirate jumps out and pops his umbrella
     h.px = h.x + PIRATE_X * HS;
     h.py = h.y + BASKET_FLOOR * HS;
@@ -151,7 +201,7 @@ export function createHijackSystem({ parent, stencilIn, models, vfx, audio }) {
     vfx.burstConfetti(h.x, h.y, h.z, 26, h.colorHex);
     vfx.spawnShockwave(h.x, h.y - 0.3, h.z, 1.6);
     audio.playAirshipDeflate({ x: h.x, y: h.y, z: h.z });
-    return { x: fx, y: fy, z: h.z + 0.1, colorHex: h.colorHex };
+    return { x: fx, y: fy, z: h.z + 0.1, colorHex: h.colorHex, extra };
   }
 
   function hide(h) {
@@ -175,6 +225,14 @@ export function createHijackSystem({ parent, stencilIn, models, vfx, audio }) {
         h.pirateGroup.position.set(h.x, h.y + bob, h.z);
         _optsCaptive.lookAt = look;
         kit.animateFluffkin(h.captive, dt, _zero, _optsCaptive);
+        for (let k = 0; k < h.nHang; k++) {
+          const hf = h.hangers[k].f;
+          const sw = Math.sin(time * 2.1 + h.phase + k) * 0.03 * (k + 1);
+          hf.root.position.set(sw, hangY(k), 0.02);
+          hf.root.rotation.z = sw * 2;
+          _optsHang.lookAt = look;
+          kit.animateFluffkin(hf, dt, _zero, _optsHang);
+        }
         _optsPirate.lookAt = look;
         _optsPirate.nyah = true;
         _optsPirate.bang = null;
@@ -211,13 +269,14 @@ export function createHijackSystem({ parent, stencilIn, models, vfx, audio }) {
 
   function reapplyStencils() {
     for (const m of mats) stencilIn(m);
-    for (const h of pool) { stencilIn(h.captive.root); stencilIn(h.pirate.root); }
+    for (const h of pool) { stencilIn(h.captive.root); stencilIn(h.pirate.root); for (const hg of h.hangers) stencilIn(hg.f.root); }
   }
 
   function dispose() {
     disposed = true;
     for (const h of pool) {
       h.captive.dispose();
+      for (const hg of h.hangers) hg.f.dispose();
       h.pirate.dispose();
       h.balloon.removeFromParent();
       h.pirateGroup.removeFromParent();

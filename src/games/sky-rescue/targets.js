@@ -30,7 +30,6 @@ import { createHijackSystem } from './hijack.js';
 
 const MAX_AIRSHIPS = 2;
 const CAPTIVES = 2;
-const LINE_GAP = 0.4;     // spacing of the extra Flumpkins hanging on a bunch's drop line
 const MAX_ESCORTS = 2;
 const MAX_RINGS = 14;
 /** Mixed Flumpkin sizes (Kas 2026-12-11: smaller is fine, never bigger). */
@@ -436,6 +435,7 @@ export function createTargetSystem({
     const fr = hijack.hit(h);
     if (!fr) return false;
     spawnParachuter(fr.colorHex, fr.x, fr.y, fr.z);
+    for (const e of fr.extra) spawnParachuter(e.colorHex, e.x, e.y, fr.z);
     if (callbacks0.onScore) callbacks0.onScore('hijack', h.x, h.y, h.z);
     if (callbacks0.onHijackFreed) callbacks0.onHijackFreed(fr);
     return true;
@@ -456,7 +456,6 @@ export function createTargetSystem({
       bl.popped = true;
       bl.popDelay = -1;
     }
-    dropExtras(b);
     b.active = false;
     copter.carry = f;
     f.action = 'flail';
@@ -491,17 +490,9 @@ export function createTargetSystem({
     hangT: 0,
     fallT: 0,
     lateChute: false,
-    extras: [],       // more Flumpkins hanging below on the drop line
     phase: Math.random() * Math.PI * 2,
   }));
 
-  // Drop lines: one thin cord per bunch from its Flumpkin down past the extras (1 draw call)
-  const lineGeo = regG(new CylinderGeometry(0.008, 0.008, 1, 4));
-  lineGeo.translate(0, -0.5, 0);
-  const lineMat = stencilIn(regM(new MeshStandardMaterial({ color: 0xf8f1e0, roughness: 0.7 })));
-  const lineInst = new InstancedMesh(lineGeo, lineMat, bouquets.length);
-  lineInst.frustumCulled = false;
-  root.add(lineInst);
 
   function countActiveBalloons() {
     let used = 0;
@@ -614,18 +605,6 @@ export function createTargetSystem({
     slot.totalBalloons = packed.count;
     slot.poppedCount = 0;
     slot.chainCounter = 0;
-    // bigger bunches carry a drop line with more Flumpkins hanging on (Kas 2026-12-11)
-    slot.extras.length = 0;
-    const nExtra = tier === 'large' ? 2 : (tier === 'medium' && Math.random() < 0.4 ? 1 : 0);
-    for (let i = 0; i < nExtra; i++) {
-      const ef = flumpkinSys.allocate({
-        x, y: y - LINE_GAP * (i + 1), z: z + 0.08, radius: 0.12 + Math.random() * 0.04,
-        colorHex: FLUFF_COLOURS[Math.floor(Math.random() * FLUFF_COLOURS.length)],
-        mood: 'panic', action: 'flail', role: 'airborne',
-      });
-      if (ef) slot.extras.push(ef);
-    }
-
     audio.playFlumpkinChirp('panic', { x, y: y + 0.4, z });
     return slot;
   }
@@ -763,15 +742,6 @@ export function createTargetSystem({
     return true;
   }
 
-  /** The Flumpkins on a bunch's drop line let go and parachute home too. */
-  function dropExtras(b) {
-    for (let i = 0; i < b.extras.length; i++) {
-      const ef = b.extras[i];
-      if (!spawnParachuter(ef.colorHex, ef.x + (i % 2 ? 0.25 : -0.25), ef.y, b.z, ef)) flumpkinSys.release(ef);
-    }
-    b.extras.length = 0;
-  }
-
   /**
    * A freed Flumpkin (from a cage, a plane or a hijacked balloon) parachutes to its house,
    * through the same bouquet 'parachute' path as a popped balloon bunch. Returns true if it went.
@@ -882,7 +852,6 @@ export function createTargetSystem({
       // cartoon hang time: the Flumpkin hangs in mid-air for a beat, looks at you, drops...
       // then the parachute opens (now and then late, with a boing)
       if (callbacks0.onScore) callbacks0.onScore('bunch', bouquet.x, tieY + bouquet.canopyCenterY * 0.5, bouquet.z);
-      dropExtras(bouquet);
       bouquet.state = 'parachute';
       bouquet.podIdx = worldSys.claimPod(bouquet.x, bouquet.flumpkin?.colorHex); // its house
       bouquet.vy = 0;
@@ -1190,8 +1159,6 @@ export function createTargetSystem({
         if (b.y > framing.escapeY) {
           audio.playDriftAway({ x: b.x, y: b.y, z: b.z });
           if (b.flumpkin) { flumpkinSys.release(b.flumpkin); b.flumpkin = null; }
-          for (const ef of b.extras) flumpkinSys.release(ef);
-          b.extras.length = 0;
           b.active = false;
           if (callbacks.onDriftEscape) callbacks.onDriftEscape();
           continue;
@@ -1251,14 +1218,6 @@ export function createTargetSystem({
         b.flumpkin.y = b.y;
         b.flumpkin.z = b.z + 0.10;
         b.flumpkin.tilt = b.tilt;
-      }
-      for (let ei = 0; ei < b.extras.length; ei++) {
-        const ef = b.extras[ei];
-        const sway = Math.sin(time * 2.1 + b.phase + ei) * 0.06 * (ei + 1);
-        ef.x = b.x + sway - b.tilt * 0.25 * (ei + 1);
-        ef.y = b.y - LINE_GAP * (ei + 1);
-        ef.z = b.z + 0.10;
-        ef.tilt = b.tilt + sway;
       }
 
       // Single shared cluster tie-point right above the hanging Flumpkin/pod
@@ -1321,19 +1280,6 @@ export function createTargetSystem({
     clusterAOAttr.needsUpdate = true;
     balloonSwayAttr.needsUpdate = true;
     stringInst.instanceMatrix.needsUpdate = true;
-    for (let li = 0; li < bouquets.length; li++) {
-      const b = bouquets[li];
-      if (b.active && b.extras.length > 0 && b.flumpkin) {
-        _pos.set(b.x, b.y + 0.05, b.z + 0.09);
-        _quat.setFromAxisAngle(_axisZ, b.tilt * 0.25);
-        _scale.set(1, LINE_GAP * b.extras.length + 0.05, 1);
-      } else {
-        _pos.set(0, -60, 0); _quat.identity(); _scale.set(0, 0, 0);
-      }
-      _mat4.compose(_pos, _quat, _scale);
-      lineInst.setMatrixAt(li, _mat4);
-    }
-    lineInst.instanceMatrix.needsUpdate = true;
 
     // 2. Update Airships & Boss Blimp
     for (let sIdx = 0; sIdx < airshipPool.length; sIdx++) {
@@ -1725,7 +1671,6 @@ export function createTargetSystem({
   function reapplyStencils() {
     stencilIn(balloonMat);
     stencilIn(stringMat);
-    stencilIn(lineMat);
     stencilIn(ringMat);
     stencilIn(copterBodyMat);
     stencilIn(planePropMat);

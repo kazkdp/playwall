@@ -19,6 +19,7 @@ import {
 } from '@iwsdk/core';
 import { FLUFF_COLOURS } from './flumpkins.js';
 import meadowGrassUrl from './assets/meadow_grass.webp?url';
+import { createPaintedSky } from './painted-sky.js';
 
 export const WORLD_BIT = 0x80;
 const MASK_ORDER = -60;
@@ -454,6 +455,14 @@ export function createSkyWorld({ PW, PH, freeGroup, meadowY = -1.6, useStencil =
   hills.renderOrder = -42;
   worldGroup.add(hills);
 
+  // ---- 3b. Painted lake-and-mountains panorama (Kas 2026-12-12): replaces the gradient sky and
+  // the hill ridges once its texture has loaded; graded by the same act palettes ----
+  const painted = createPaintedSky({
+    parent: worldGroup,
+    clip,
+    onReady: () => { skyDome.visible = false; hills.visible = false; },
+  });
+
   // ---- 4. Layered 3D Instanced Puffy Clouds (36 puffs = 12 clouds, 1 draw call) ----
   const CLOUD_COUNT = 12;
   const PUFFS_PER_CLOUD = 3;
@@ -868,6 +877,8 @@ export function createSkyWorld({ PW, PH, freeGroup, meadowY = -1.6, useStencil =
       skyFlashVal = Math.max(0, skyFlashVal - dt * 2.8);
     }
     skyMat.uniforms.uFlash.value = skyFlashVal;
+    const gold = (i0 === 2 ? 1 - f : 0) + (i1 === 2 ? f : 0);
+    painted.update(dt, nightFactor, gold, skyMat.uniforms.uMid.value, skyMat.uniforms.uSunCol.value, skyFlashVal);
 
     rayMat.uniforms.uSunCol.value.copy(skyMat.uniforms.uSunCol.value);
     rayMat.uniforms.uTime.value = time;
@@ -886,6 +897,7 @@ export function createSkyWorld({ PW, PH, freeGroup, meadowY = -1.6, useStencil =
     if (!useStencil) return;
     stencilIn(skyMat);
     stencilIn(hillMat);
+    painted.reapplyStencils();
     stencilIn(cloudMat);
     stencilIn(meadowMat);
     stencilIn(podMat);
@@ -896,6 +908,7 @@ export function createSkyWorld({ PW, PH, freeGroup, meadowY = -1.6, useStencil =
 
   function dispose() {
     worldDisposed = true;
+    painted.dispose();
     root.removeFromParent();
     for (const g of ownedGeos) g.dispose();
     for (const m of ownedMats) m.dispose();

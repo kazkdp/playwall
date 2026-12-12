@@ -101,7 +101,7 @@ export function createFlumpkinSystem({ parent, stencilIn }) {
       tilt: 0,
       phase: Math.random() * Math.PI * 2,
       chuteScale: 0,
-      chuteKind: 0, // 0 parachute, 1 toy umbrella, 2 dandelion puff
+      chuteKind: 0, // 0 parachute, 2 dandelion puff
       homePodIdx: -1,
       hopY: 0,
       hopV: 0,
@@ -138,7 +138,7 @@ export function createFlumpkinSystem({ parent, stencilIn }) {
     f.yaw = opts.yaw ?? 0;
     f.tilt = 0;
     f.chuteScale = 0;
-    { const u = Math.random(); f.chuteKind = u < 0.1 ? 1 : (u < 0.2 ? 2 : 0); }
+    { const u = Math.random(); f.chuteKind = u < 0.1 ? 2 : 0; }
     f.homePodIdx = opts.homePodIdx ?? -1;
     f.hopY = 0;
     f.hopV = 0;
