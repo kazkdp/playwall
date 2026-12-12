@@ -2,7 +2,11 @@
 
 ![Desktop WebGL capture of the VIP order](./preview.jpg)
 
-A self-contained PlayWall pod. The screenshot is documentation only. The game creates its own geometry, textures and sound at runtime.
+A self-contained PlayWall pod. The distant town is an AI-generated painting stored locally as `harbour.webp`. The game projects it onto a curved backdrop and relights it through sunset. The tram, pedestrians, awning, lanterns and worn wooden frame are 3D. All food, characters and audio are procedural. The JPEGs here are desktop WebGL captures used only for documentation.
+
+![A close view of the burger, cherry swirl and lime soda](./special.jpg)
+
+The first seven orders each have a different customer silhouette. The [mail moth](./courier.jpg) picks up a parcel on the third visit and returns at night. After the first VIP, [Mittens](./mittens.jpg) can just reach the sill and [Stilts](./stilts.jpg) towers above the awning.
 
 ## Playing
 
@@ -26,7 +30,7 @@ The normal input path uses PlaySystem palm, grip and fingertip data. On small wa
 
 ## Verification and limits
 
-- Production build, 178 repository tests and 4 order tests passed. Vite warned about large application chunks.
+- Production build, 178 repository tests and 5 order tests passed. Vite warned about large application chunks.
 - Chromium with IWER Quest 3 emulation opened the sixteenth portal from the hub, registered a burger paddle and full swirl with emulated hands, and returned home without recorded frame errors. The harness supplied the SDK generic hand GLBs from its matching input-profile package.
-- Scripted desktop poses exercised tracking loss, wrong and partial orders, both service actions, swatting, and VIP payout through customer six. The pictured single-camera VIP frame measured 74 draw calls and 95,524 triangles in isolation. Counts vary with the guests and effects.
-- On a physical Quest 3 check reach at different heights, pastry pickup and release, fingertip occlusion, close leaning, audio balance and frame timing during the VIP fountain. No physical headset performance claim.
+- Scripted desktop poses exercised tracking loss, wrong and partial orders, both service actions, swatting, and VIP payout. The latest run served eight orders and reached guest nine. The pictured single-camera VIP frame measured 79 draw calls and 90,340 triangles in isolation. Counts vary with the guests and effects.
+- On a physical Quest 3 check reach at different heights, cone pickup and release, fingertip occlusion, close leaning, audio balance and frame timing during the VIP fountain. No physical headset performance claim.

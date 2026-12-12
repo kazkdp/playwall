@@ -1,3 +1,4 @@
+import { food, seeds, kitchenFinish, garnish } from './kitchen.js';
 import {
   T,
   Bake,
@@ -54,6 +55,13 @@ function bench(parent, mat, w, d) {
 export function counter(p, mat, sillZ) {
   const sill = group(p, 0, 0, sillZ);
   bench(sill, mat, 0.79, 0.32);
+  const lip = new Bake()
+    .box(0x593228, 0, 0.036, 0.019, 0.556, 0.078, 0.046, 0.009)
+    .box(0x995530, 0, 0.079, 0.02, 0.57, 0.016, 0.052, 0.006)
+    .box(0xe0a955, 0, 0.069, 0.044, 0.544, 0.004, 0.004, 0.001, 1.7);
+  for (const x of [-0.249, -0.176, 0, 0.176, 0.249])
+    lip.ball(0xcd9a48, x, 0.044, 0.043, 0.004, 0.004, 0.002, 2, undefined, 6);
+  lip.finish(p, mat);
   const tray = group(sill);
   new Bake()
     .box(ink, 0, 0.014, 0, 0.44, 0.028, 0.245, 0.014)
@@ -65,6 +73,39 @@ export function counter(p, mat, sillZ) {
     .drum(ink, 0, 0.063, 0, 0.036, 0.039, 0.044)
     .ring(gold, 0, 0.084, 0, 0.033, 0.005, 2)
     .finish(tray, mat);
+  // Printed oilcloth under the dishes. Baked-in soft contact shadows keep
+  // each dish grounded without a shadow-map render.
+  const liner = canvas(512, 256, (g, w, h) => {
+    g.fillStyle = '#16465a';
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 32; i++)
+      for (let j = 0; j < 16; j++) {
+        if ((i + j) % 2 === 0) {
+          g.fillStyle = '#275668';
+          g.fillRect(i * 16, j * 16, 16, 16);
+        }
+      }
+    for (const x of [95, 256, 419]) {
+      const fall = g.createRadialGradient(x, 134, 24, x, 134, 107);
+      fall.addColorStop(0, '#041524cc');
+      fall.addColorStop(1, '#04152400');
+      g.fillStyle = fall;
+      g.fillRect(0, 0, w, h);
+    }
+    g.setLineDash([8, 6]);
+    g.lineWidth = 2;
+    g.strokeStyle = '#e9cd90';
+    g.strokeRect(6, 5, w - 12, h - 10);
+  });
+  const cloth = mesh(
+    tray,
+    new T.PlaneGeometry(0.399, 0.206),
+    new T.MeshBasicMaterial({ map: liner }),
+    0,
+    0.0466,
+    0,
+  );
+  cloth.rotation.x = -Math.PI / 2;
   const bell = group(sill, 0.303, 0, -0.01);
   new Bake().drum(ink, 0, 0.015, 0, 0.073, 0.026, 0.08).ring(red, 0, 0.026, 0, 0.068, 0.005, -1).finish(bell, mat);
   const dome = new Bake()
@@ -111,8 +152,8 @@ export function counter(p, mat, sillZ) {
     update(t, n) {
       coins.count = Math.min(28, n);
       for (let i = 0; i < coins.count; i++) {
-        coin.position.set(0.021 * cos(i * 3), 0.027 + i * 0.004, 0.016 * sin(i * 3));
-        coin.rotation.set(0.16, i, i === coins.count - 1 ? t * 4 : 0.24 * sin(i));
+        coin.position.set((i % 2 ? 1 : -1) * 0.024, 0.027 + Math.floor(i / 2) * 0.0076, 0.004 * sin(i));
+        coin.rotation.set(0.03, i, i === coins.count - 1 ? 0.13 * sin(t * 4) : 0.04 * sin(i));
         coin.updateMatrix();
         coins.setMatrixAt(i, coin.matrix);
       }
@@ -122,81 +163,8 @@ export function counter(p, mat, sillZ) {
 }
 export const heights = [0.036, 0.021, 0.011, 0.016, 0.014, 0.057];
 export const colors = [0xffb438, 0xd85335, 0xffdd32, 0x68df53, 0x54fbc8, 0xff9041];
-function food(i) {
-  const b = new Bake();
-  if (i === 0 || i === 5) {
-    b.spin(0xe5771a, 0, 0, 0, [
-      [0, 0],
-      [0.059, 0],
-      [0.072, 0.005],
-      [0.075, 0.013],
-      [0.072, 0.024],
-      [0.066, 0.03],
-      [0, 0.03],
-    ]);
-    if (!i) b.drum(0xffca6c, 0, 0.03, 0, 0.07, 0.009);
-    else b.ball(0xf49729, 0, 0.018, 0, 0.074, 0.041, 0.074, 0.62, undefined, 24);
-  } else if (i === 1) {
-    b.drum(0x60232a, 0, 0.009, 0, 0.071, 0.019, 0.07);
-    for (let k = -3; k <= 3; k++)
-      b.box(0x381625, k * 0.016, 0.019, 0, 0.005, 0.003, 0.13 - 0.014 * Math.abs(k), 0);
-    for (let j = 0; j < 20; j++)
-      b.ball(
-        j % 2 ? 0x813426 : 0x9a4324,
-        0.065 * sin((j * tau) / 20),
-        0.01,
-        0.065 * cos((j * tau) / 20),
-        0.01,
-        0.011,
-        0.012,
-        0.6,
-        undefined,
-        7,
-      );
-  } else if (i === 2 || i === 3) {
-    const g =
-      i === 2
-        ? new T.BoxGeometry(0.137, 0.007, 0.137, 10, 1, 10)
-        : new T.CylinderGeometry(0.082, 0.079, 0.008, 48, 1);
-    const a = g.attributes.position;
-    for (let j = 0; j < a.count; j++) {
-      const x = a.getX(j),
-        z = a.getZ(j),
-        r = Math.hypot(x, z),
-        v = Math.atan2(x, z);
-      a.setY(
-        j,
-        0.006 + a.getY(j) + (i === 2 ? -0.024 * clamp((r - 0.064) / 0.033) ** 2 : 0.009 * sin(v * 11) * r * 12),
-      );
-      if (i === 3) a.setX(j, x * (1 + 0.065 * cos(v * 7)));
-    }
-    g.computeVertexNormals();
-    b.put(g, i === 2 ? 0xffb300 : 0x77dd24, 0, 0, 0, 0.6, [0, 0.6, 0]);
-  } else {
-    for (let j = 0; j < 3; j++) {
-      const x = sin((j * tau) / 3) * 0.037,
-        z = cos((j * tau) / 3) * 0.037;
-      b.drum(0x129c6e, x, 0.006, z, 0.034, 0.012).drum(0x9fff55, x, 0.013, z, 0.029, 0.003, 0.029, -1);
-      for (let k = -1; k < 2; k++) b.ball(0xffff99, x + k * 0.012, 0.016, z, 0.003, 0.002, 0.008);
-    }
-  }
-  return b;
-}
-function seeds(parent) {
-  const m = new T.InstancedMesh(new T.SphereGeometry(1, 6, 4), new T.MeshBasicMaterial({ color: milk }), 28),
-    o = new T.Object3D();
-  parent.add(m);
-  for (let i = 0; i < 28; i++) {
-    const r = 0.061 * Math.sqrt(i / 28),
-      a = i * 2.4;
-    o.position.set(r * cos(a), 0.019 + 0.041 * Math.sqrt(1 - (r / 0.074) ** 2), r * sin(a));
-    o.rotation.set(0, a, i);
-    o.scale.set(0.002, 0.0018, 0.005);
-    o.updateMatrix();
-    m.setMatrixAt(i, o.matrix);
-  }
-}
 export function grill(p, mat) {
+  const edible = kitchenFinish();
   bench(p, mat, 0.585, 0.31);
   const b = new Bake()
     .box(red, 0, 0.024, 0, 0.318, 0.048, 0.236, 0.022)
@@ -235,14 +203,14 @@ export function grill(p, mat) {
       .box(colors[i], 0, 0, 0, 0.081, 0.046, 0.063, 0.017, -1)
       .box(milk, 0, 0.009, 0.032, 0.032, 0.005, 0.004, 0.002)
       .finish(key, mat);
-    const sample = food(i).finish(key, mat, 0, 0.066, 0);
+    const sample = food(i, true).finish(key, edible, 0, 0.066, 0);
     sample.scale.setScalar(0.51);
     sample.rotation.x = 0.67;
-    if (i === 5) seeds(sample);
+    if (i === 5) seeds(sample, true);
   }
   b.finish(p, mat);
   const burger = group(p, 0, 0.075, 0),
-    parts = heights.map((_, i) => food(i).finish(burger, mat));
+    parts = heights.map((_, i) => food(i).finish(burger, edible));
   seeds(parts[5]);
   parts.forEach((m) => (m.visible = false));
   return { keys, burger, parts };
@@ -253,15 +221,18 @@ function glass(liquid) {
     transparent: true,
     depthWrite: liquid,
     uniforms: { fluid: { value: +liquid } },
-    vertexShader: `varying vec3 n,v;void main(){
-      vec4 q=modelViewMatrix*vec4(position,1.);v=-q.xyz;n=normalMatrix*normal;
+    vertexShader: `varying vec3 n,v;varying vec2 glassUV;void main(){
+      glassUV=uv;vec4 q=modelViewMatrix*vec4(position,1.);v=-q.xyz;n=normalMatrix*normal;
       gl_Position=projectionMatrix*q;}`,
-    fragmentShader: `varying vec3 n,v;uniform float fluid;
+    fragmentShader: `varying vec3 n,v;varying vec2 glassUV;uniform float fluid;
       void main(){
         float k=abs(dot(normalize(n),normalize(v)));
         float f=pow(1.-k,3.);
         vec3 beer=exp(-vec3(4.4,.68,.14)*(.42+.68*k));
+        beer*=mix(vec3(1.05,.10,.55),vec3(.72,1.15,1.),smoothstep(.0,.91,glassUV.y));
         vec3 c=mix(vec3(.46,.83,1.),beer,fluid)+vec3(.36,.53,.6)*f;
+        c+=.085*pow(.5+.5*cos(glassUV.x*113.097),8.)*(1.-fluid);
+        c+=vec3(.1,.3,.24)*smoothstep(.82,.99,glassUV.y)*fluid;
         c+=.62*pow(max(0.,dot(normalize(n),normalize(vec3(-.55,.12,.83)))),100.);
         gl_FragColor=vec4(c,.145+fluid*.69+.68*f);
         ${output}
@@ -270,9 +241,21 @@ function glass(liquid) {
 }
 export function cup(parent, mat) {
   const root = group(parent);
+  const citrus = garnish(root, mat);
   const shell = mesh(root, new T.CylinderGeometry(0.052, 0.039, 0.148, 32, true), glass(false));
   shell.renderOrder = 6;
-  new Bake()
+  const bezel = new Bake();
+  for (let j = 0; j < 35; j++) {
+    const a = j * 2.4,
+      h = 0.052 * sin(j * 3.7),
+      r = 0.046 + h * 0.086;
+    const d = 0.00085 + 0.0011 * cos(j) ** 2;
+    bezel.ball(0xc1f6ff, r * sin(a), h, r * cos(a), d, d * 1.42, d, 1.1, undefined, 6);
+  }
+  bezel
+    .ball(0xcd3440, 0, -0.008, 0.049, 0.015, 0.019, 0.002)
+    .ball(milk, -0.005, -0.006, 0.051, 0.003, 0.005, 0.001)
+    .ball(milk, 0.005, -0.006, 0.051, 0.003, 0.005, 0.001)
     .ring(milk, 0, 0.074, 0, 0.052, 0.004)
     .ring(red, 0, 0.063, 0, 0.051, 0.003)
     .drum(teal, 0, -0.073, 0, 0.043, 0.013)
@@ -297,6 +280,12 @@ export function cup(parent, mat) {
   root.add(bubbles);
   const o = new T.Object3D();
   function update(t, f, dx = 0) {
+    citrus.visible = f > 0.81;
+    if (citrus.visible) {
+      citrus.position.y = 0.072 + 0.002 * sin(t * 5);
+      citrus.rotation.z = top.rotation.z * 0.59;
+      citrus.scale.setScalar(Math.min(1, (f - 0.81) * 6));
+    }
     water.visible = top.visible = bubbles.visible = f > 0.001;
     water.position.y = -0.066 + 0.07 * f;
     water.scale.set(0.8 + 0.2 * f, f, 0.8 + 0.2 * f);

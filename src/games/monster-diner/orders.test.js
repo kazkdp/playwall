@@ -6,7 +6,7 @@ test('introduce one station at a time before the VIP', () => {
   assert.deepEqual([1, 2, 3, 4, 5].map(order), [
     [0, 'B'],
     [1, 'I'],
-    [0, 'BS'],
+    [7, 'BS'],
     [2, 'I'],
     [4, 'BTS'],
   ]);
@@ -23,9 +23,16 @@ test('extras never cancel a correct dish, toppings are an upgrade', () => {
 test('each order fits on the single tray, no duplicate glass or cone', () => {
   for (let i = 1; i <= 300; i++) {
     const [kind, want] = order(i);
-    assert.ok([0, 1, 2, 4].includes(kind));
+    assert.ok([0, 1, 2, 4, 5, 6, 7].includes(kind));
     assert.ok(want.length && want.length <= 3);
     assert.equal(new Set(want.replace('T', 'I')).size, want.length);
     assert.equal(match(want, ['S', 'T', 'B']).want, '');
   }
+});
+
+test('the first seven guests have different silhouettes, including courier, mittens and giant', () => {
+  assert.deepEqual(
+    Array.from({ length: 7 }, (_, i) => order(i + 1)[0]),
+    [0, 1, 7, 2, 4, 5, 6],
+  );
 });

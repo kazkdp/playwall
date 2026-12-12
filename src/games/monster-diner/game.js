@@ -1,3 +1,4 @@
+import { PEEP, STILTS, POST } from './visitors.js';
 import { T, V, Bake, group, lacquer, clamp, sin, cleanup, clearance, gold, milk, mint } from './art.js';
 import { street } from './world.js';
 import { grill, counter, fountain, cup, heights, guides } from './stations.js';
@@ -151,6 +152,9 @@ export default {
       swipe = 0;
       spin = 0;
       actors.order(type, want);
+      state.guest = ['Ogre', 'Jelly', 'Tiptoe', 'Goblin', 'Yeti', 'Mittens', 'Stilts', 'Mail moth'][type];
+      if (type === POST) audio.hit('post', V(0, 0.32, -0.3));
+      if (type === STILTS) audio.hit('steps', V(0, 0.04, -0.35));
       machine.soda.visible = state.customer >= 3;
       alarm = state.customer >= 4 ? 5 + Math.random() * 3 : Infinity;
     }
@@ -206,15 +210,19 @@ export default {
         u = f * f * (3 - 2 * f);
       for (const item of orders) {
         item.model.position.lerpVectors(item.start, actors.mouth, u);
-        item.model.position.y += 0.16 * sin(u * Math.PI);
+        item.model.position.y += (type === STILTS ? 0.02 : type === PEEP ? 0.064 : 0.16) * sin(u * Math.PI);
+        if (type === POST) item.model.position.x += 0.043 * sin(u * Math.PI);
+        if (type === PEEP) item.model.position.z += 0.056 * sin(u * Math.PI);
         item.model.scale.setScalar(1 - u * 0.999);
         item.model.rotation.z = u * 1.35;
       }
-      if (before < 0.35 && eat >= 0.35) audio.hit('chomp', actors.mouth);
+      if (before < 0.35 && eat >= 0.35)
+        audio.hit(type === POST ? 'clack' : type === PEEP ? 'pop' : 'chomp', actors.mouth);
       if (eat > 0.56 && !paid) {
         paid = true;
-        const p = actors.mouth;
-        audio.hit(wrong ? 'yelp' : type === 0 ? 'burp' : 'laugh', p);
+        const p =
+          type === STILTS ? V(0, PH * 0.5 - Y - 0.09, -0.13) : type === PEEP ? V(0, 0.045, 0.06) : actors.mouth;
+        audio.hit(wrong ? 'yelp' : type === POST ? 'post' : type === 0 ? 'burp' : 'laugh', p);
         vfx.burst('mist', p, 15, wrong ? 0x80edff : mint, 0.29);
         vfx.burst('spark', p, 22);
         if (!want) {
@@ -606,6 +614,7 @@ export default {
         sync();
         cut.update();
         t += dt;
+        const priorAge = age;
         age += dt * (1 + Math.min(0.42, 0.04 * (state.customer - 1)));
         interest -= dt;
         if (first) {
@@ -613,7 +622,7 @@ export default {
           audio.hit('shutter', V(0, 0.46, 0));
           first = false;
         }
-        if (age >= 0.79 && age - dt < 0.79) {
+        if (age >= 0.79 && priorAge < 0.79 && type !== POST && type !== STILTS) {
           audio.hit('drop', push);
           vfx.burst('spark', push, 7, gold);
         }
@@ -626,7 +635,8 @@ export default {
         if (interest > 0 && sin(t * 3) > -0.55) focus.copy(look);
         else if (orders.length && sin(t * 3) > 0) focus.copy(orders[0].model.position);
         else focus.z = 0;
-        actors.update(dt, t, age, focus, eat, wrong, swipe, spin);
+        const tallOrder = orders.some((o) => o.model === ice.root);
+        actors.update(dt, t, age, focus, eat, wrong, swipe, spin, tallOrder);
         state.goblin = thief > 0;
         feast(dt);
         press = Math.max(0, press - dt);

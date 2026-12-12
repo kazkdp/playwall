@@ -3,8 +3,11 @@
 export function order(n) {
   if (n === 1) return [0, 'B'];
   if (n === 2) return [1, 'I'];
-  if (n === 3) return [0, 'BS'];
+  if (n === 3) return [7, 'BS'];
   if (n % 5 === 0) return [4, 'BTS'];
+  if (n % 10 === 6) return [5, 'B'];
+  if (n % 10 === 7) return [6, 'BS'];
+  if (n % 10 === 8) return [7, 'IS'];
   if (n % 5 === 4) return [2, n === 4 ? 'I' : 'IS'];
   return [
     [0, 'BI'],

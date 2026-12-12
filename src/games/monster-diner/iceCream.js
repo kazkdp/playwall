@@ -27,6 +27,10 @@ function waffle() {
           g.fill();
         }
       }
+    for (let j = 0; j < 5100; j++) {
+      g.fillStyle = j % 3 ? '#65270824' : '#ffefac57';
+      g.fillRect(Math.random() * w, Math.random() * h, 1.5, 1.5);
+    }
   });
 }
 export function cone(parent, mat) {
@@ -41,22 +45,49 @@ export function cone(parent, mat) {
     [0.046, 0.063],
     [0, -0.075],
   ];
+  const shell = new T.LatheGeometry(
+    profile.map((p) => new T.Vector2(...p)),
+    48,
+  );
+  // Lathe defaults space UV rows evenly, stretching one waffle diamond
+  // over most of the cone. Parameterise the outside in metres instead.
+  const uv = shell.attributes.uv;
+  for (let j = 0; j < uv.count; j++) {
+    const h = profile[j % profile.length][1];
+    uv.setY(j, 0.02 + (0.94 * (h + 0.09)) / 0.172);
+  }
   mesh(
     root,
-    new T.LatheGeometry(
-      profile.map((p) => new T.Vector2(...p)),
-      36,
-    ),
+    shell,
     new T.MeshStandardMaterial({
       map: tex,
       bumpMap: tex,
-      bumpScale: 0.0013,
+      bumpScale: 0.0021,
       roughness: 0.82,
       emissiveMap: tex,
       emissive: 0x775533,
     }),
   );
-  new Bake()
+  const cuff = new Bake();
+  // Two-colour candy-store piping and a tiny embossed monster seal.
+  for (let i = 0; i < 24; i++) {
+    const a = (tau * i) / 24;
+    cuff.ball(
+      i % 2 ? milk : red,
+      0.032 * sin(a),
+      -0.004,
+      0.032 * cos(a),
+      0.0047,
+      0.006,
+      0.0047,
+      0.35,
+      undefined,
+      6,
+    );
+  }
+  cuff
+    .ball(ink, -0.003, -0.021, 0.033, 0.0015, 0.003, 0.001)
+    .ball(ink, 0.003, -0.021, 0.033, 0.0015, 0.003, 0.001)
     .ring(0xffb447, 0, 0.082, 0, 0.053, 0.005)
     .ring(0xb85516, 0, 0.07, 0, 0.052, 0.002)
     .drum(red, 0, -0.032, 0, 0.036, 0.076, 0.013)
@@ -87,14 +118,17 @@ function custard() {
       uniform vec3 a,b;uniform float dip;
       void main(){
         vec3 n=normalize(N),v=normalize(E),l=normalize(vec3(-.6,1.,.48));
-        float stripe=smoothstep(-.12,.12,sin(12.56637*st.x+st.y*32.));
+        float ribbon=12.56637*st.x+st.y*32.+.19*sin(st.y*26.);
+        float stripe=smoothstep(-.17,.17,sin(ribbon));
         float drip=.11*pow(max(0.,sin(st.y*92.+st.x*6.283)),4.);
         float glaze=smoothstep(1.02,1.045,st.y+.63*dip+drip*dip);
         vec3 base=mix(mix(a,b,stripe),vec3(.093,.019,.012),glaze);
         float h=max(0.,dot(n,normalize(l+v)));
         vec3 c=base*(.43+.65*max(0.,(dot(n,l)+.45)/1.45))+.04*base;
         c+=vec3(1.,.55,.36)*.09*max(0.,dot(-n,l))*(1.-glaze);
-        c+=.16*pow(1.-abs(dot(n,v)),3.)+(.32+.68*glaze)*pow(h,55.)+.07*pow(h,8.);
+        c*=.88+.12*smoothstep(-.3,.94,cos(37.699*st.x+st.y*9.));
+        c+=vec3(.17,.115,.09)*pow(max(0.,dot(n,normalize(v+vec3(.82,.18,.16)))),92.);
+        c+=.16*pow(1.-clamp(abs(dot(n,v)),0.,1.),3.)+(.32+.68*glaze)*pow(h,55.)+.07*pow(h,8.);
         gl_FragColor=vec4(c,1.);
         ${output}
       }`,
@@ -125,6 +159,23 @@ export function iceCream(parent, mat) {
     u = shader.uniforms,
     ribbon = mesh(cream, geo, shader);
   ribbon.frustumCulled = false;
+  const base = mesh(
+    cream,
+    new T.LatheGeometry(
+      [
+        [0, -0.007],
+        [0.051, -0.007],
+        [0.052, 0.004],
+        [0.048, 0.012],
+        [0.034, 0.019],
+        [0, 0.024],
+      ].map((p) => new T.Vector2(...p)),
+      32,
+    ),
+    shader,
+  );
+  const baseUV = base.geometry.attributes.uv;
+  for (let i = 0; i < baseUV.count; i++) baseUV.setY(i, baseUV.getY(i) * 0.08);
   const garnish = group(cream),
     cherry = group(garnish);
   const detail = new Bake()
@@ -178,25 +229,27 @@ export function iceCream(parent, mat) {
     giant = false;
   function draw() {
     const steps = Math.max(4, Math.ceil(length * rows)),
-      height = giant ? 0.245 : 0.144;
+      height = giant ? 0.227 : 0.137;
     for (let i = 0; i <= steps; i++) {
       const t = i / steps,
         q = i / rows,
         cap = sealed ? clamp((t - 0.78) / 0.22) : 0;
       const ang = q * tau * (giant ? 5.6 : 3.65) + 0.5 + cap * 0.95;
       const r = 0.034 * (1 - q * 0.74) * (1 - cap) + 0.016 * cap * cap;
-      const radius = 0.027 * (1 - 0.29 * q) * (1 - cap * cap) * Math.min(1, i / 3) + 0.0001;
+      const radius = 0.028 * (1 - 0.24 * q) * (1 - cap * cap) * Math.min(1, i / 3) + 0.0001;
       const x = cos(ang),
         z = sin(ang),
         y = 0.009 + height * q + 0.026 * cap * cap;
       tip.set(x * r + track[i].x, y, z * r + track[i].z);
       for (let j = 0; j <= sides; j++) {
         const a = (j * tau) / sides,
-          rr = radius * (1 + 0.125 * cos(6 * a + q * 9));
+          rr = radius * (1 + 0.153 * cos(6 * a + q * 9));
         pos.setXYZ(i * stride + j, tip.x + x * rr * cos(a), y + rr * sin(a), tip.z + z * rr * cos(a));
       }
     }
-    // Only the active triangles render. Unused rows collapse onto the tip.
+    // Fold the unused rows onto the last ring so stale normals from
+    // the preceding order never contaminate the freshly extruded end.
+    if (steps < rows) pos.array.copyWithin((steps + 1) * stride * 3, steps * stride * 3, (steps + 1) * stride * 3);
     geo.setDrawRange(0, steps * sides * 6);
     pos.needsUpdate = true;
     geo.computeVertexNormals();
@@ -240,11 +293,12 @@ export function iceCream(parent, mat) {
       return topped;
     },
     get height() {
-      return 0.09 + length * (giant ? 0.245 : 0.144) + (sealed ? 0.026 : 0);
+      return 0.09 + length * (giant ? 0.227 : 0.137) + (sealed ? 0.026 : 0);
     },
     pour(dt, f, dx, dz) {
       if (sealed) return;
       cream.visible = true;
+      base.scale.setScalar(Math.min(1, 0.35 + length * 9));
       u.a.value.setHex(flavours[f][0]);
       u.b.value.setHex(flavours[f][1]);
       length = clamp(length + dt / (giant ? 2.45 : 1.75));

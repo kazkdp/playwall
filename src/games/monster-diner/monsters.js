@@ -1,3 +1,4 @@
+import { visitors, PEEP, STILTS } from './visitors.js';
 import { T, V, group, Bake, canvas, mesh, output, sin, cos, clamp, ink, milk, gold, red, mint } from './art.js';
 
 // Diner pictograms are painted at high resolution, never rasterised text.
@@ -129,7 +130,7 @@ export function cast(window, room, streetMat, mat, width, height, Y) {
       baby = i === 2,
       imp = i === 3,
       vip = i === 4;
-    const scale = (baby ? 0.59 : vip ? 1.25 : imp ? 0.65 : 1) * Math.min(1, width / 1.15, height / 1.03);
+    const scale = (baby ? 0.5 : vip ? 0.94 : imp ? 0.54 : 0.74) * Math.min(1, width / 1.15, height / 0.96);
     const body = group(window),
       face = group(body),
       hat = group(face),
@@ -252,7 +253,9 @@ export function cast(window, room, streetMat, mat, width, height, Y) {
     return { i, body, scale, face, hat, jaw, paws, look, tilt };
   }
   for (let i = 0; i < 5; i++) customers.push(build(i));
-  let active = customers[0];
+  let active = 0,
+    peek = 0;
+  const visit = visitors(window, room, streetMat, mat, width, height, Y);
   const point = V(),
     mouth = V(),
     paw = V();
@@ -260,23 +263,41 @@ export function cast(window, room, streetMat, mat, width, height, Y) {
     mouth,
     paw,
     order(i, want) {
-      active = customers[i];
+      active = i;
       request = want;
       if (want) note.show(want);
     },
-    update(dt, t, age, focus, eat, wrong, swipe, spin) {
+    update(dt, t, age, focus, eat, wrong, swipe, spin, tallOrder) {
+      // Lean around a tall cone so the cherry cannot hide a whole eye.
+      const amount = tallOrder ? 1 - clamp(eat * 3) : 0;
+      peek += (amount - peek) * (1 - Math.exp(-9 * dt));
       const rise = 1 - (1 - clamp(age / 1.18)) ** 3;
+      visit(active, t, age, eat, request, mouth);
+      const top = height * 0.5 - Y;
+      note.bubble.visible = !!request && rise > 0.85 && (eat === 0 || wrong);
+      // Keep the silhouettes clear of the equipment at either edge.
+      const tall = active === 4 || active === STILTS;
+      const ticketScale = Math.min(0.91, width / 1.34, height / 1.02);
+      note.bubble.position.set(
+        active === PEEP ? 0 : Math.min(0.227, width * 0.185),
+        Math.min(top - 0.155, active === PEEP ? 0.23 : tall ? 0.58 : 0.487),
+        -0.052,
+      );
+      note.bubble.scale.setScalar(ticketScale * (0.99 + 0.02 * sin(t * 4)));
       for (const o of customers) {
         const { body, face, i, paws, hat, scale } = o,
           imp = i === 3;
-        const live = imp ? swipe > 0 : o === active;
+        const live = imp ? swipe > 0 : i === active;
         body.visible = live;
         paws.forEach((m) => (m.visible = live));
         if (!live) continue;
         const dance = i === 1 && eat > 0.38,
           chew = eat > 0.32 && eat < 0.86;
-        const x = imp ? Math.min(0.41, width * 0.32) : 0.24 * (1 - rise);
-        const y = Math.min(height * 0.5 - Y - 0.158 * scale, (i === 2 ? 0.122 : i === 4 ? 0.407 : 0.31) * scale);
+        const x = imp ? Math.min(0.41, width * 0.32) : -0.045 - 0.133 * peek + 0.24 * (1 - rise);
+        const y = Math.min(
+          height * 0.5 - Y - 0.158 * scale,
+          (i === 2 ? 0.14 : i === 4 ? 0.379 : 0.31) * scale + 0.045 + 0.042 * peek,
+        );
         body.position.set(
           x,
           y + (imp ? (swipe - 1) * 0.52 : 0) + 0.014 * sin(t * 4) + 0.084 * (1 - rise) * Math.abs(sin(t * 12)),
@@ -284,7 +305,11 @@ export function cast(window, room, streetMat, mat, width, height, Y) {
         );
         body.rotation.y = spin * 6.28 * (imp ? 1 : 0);
         face.rotation.z =
-          wrong && !imp ? 0.28 + 0.065 * sin(t * 54) : dance ? 0.22 * sin(t * 17) : 0.038 * sin(t * 3);
+          wrong && !imp
+            ? 0.28 + 0.065 * sin(t * 54)
+            : dance
+              ? 0.22 * sin(t * 17)
+              : 0.038 * sin(t * 3) + 0.105 * peek;
         face.scale.y = 1 + (i === 1 ? 0.056 : 0.017) * sin(t * 6);
         face.scale.x = 1 / face.scale.y;
         hat.rotation.z = o.tilt + sin(t * 8) * (i === 1 ? 0.29 : 0.081);
@@ -302,7 +327,7 @@ export function cast(window, room, streetMat, mat, width, height, Y) {
           } else {
             const grab = sin(Math.PI * clamp(eat * 1.6));
             m.position.set(
-              side * (0.224 - 0.135 * grab),
+              x + 0.126 * peek + side * (0.17 - 0.098 * grab),
               0.072 + 0.25 * (1 - rise) + 0.022 * (1 + sin(t * 9 + j * 3)) + 0.146 * grab,
               0.078 + grab * 0.087,
             );
@@ -315,13 +340,6 @@ export function cast(window, room, streetMat, mat, width, height, Y) {
         });
         if (!imp) {
           mouth.copy(body.position).add(V(0, -0.098 * scale, 0.2 * scale));
-          note.bubble.visible = !!request && rise > 0.85 && (eat === 0 || (wrong && eat < 0.99));
-          note.bubble.position.set(
-            Math.min(0.39, width * 0.28),
-            Math.min(height * 0.5 - Y - 0.104, y + 0.159),
-            -0.066,
-          );
-          note.bubble.scale.setScalar(Math.min(1, width / 1.28) * (0.98 + 0.025 * sin(t * 4)));
         }
       }
     },

@@ -85,6 +85,15 @@ export function sound(parent, listener) {
     const bus = locate(p),
       note = (...a) => play(bus, ...a);
     switch (id) {
+      case 'post':
+        [784, 1047, 1568].forEach((f, i) => note(f, f * 0.998, 0.35, 0.113, 'sine', i * 0.083));
+        break;
+      case 'steps':
+        for (const d of [0, 0.38, 0.78]) {
+          note(117, 36, 0.47, 0.46, 'triangle', d);
+          note(320, 0, 0.22, 0.15, 'noise', d);
+        }
+        break;
       case 'bell':
         [985, 1972, 2611, 4150].forEach((f, i) => note(f, f, 1.52 - i * 0.24, 0.22 / (i + 1)));
         break;
