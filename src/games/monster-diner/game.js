@@ -32,7 +32,11 @@ export default {
       Y = clamp(baseEyeY - 0.368 - clamp(0.84 - eye.z, 0, 0.073), -PH * 0.5 + 0.044, PH * 0.5 - 0.41);
     // A 20 cm sill fits at normal viewing distance. Recess the front edge
     // only when the default compact placement would intersect the head sphere.
-    const sillZ = clamp(eye.z - 0.14 - Math.sqrt(Math.max(0, 0.59 ** 2 - (baseEyeY - Y - 0.05) ** 2)), 0.13, 0.2);
+    const sillZ = clamp(
+      eye.z - 0.14 - Math.sqrt(Math.max(0, 0.59 ** 2 - (baseEyeY - Y - 0.05) ** 2)),
+      0.13,
+      0.2,
+    );
     const room = group(free, 0, Y),
       windowRoot = group(sky, 0, Y),
       mat = lacquer(),
@@ -52,6 +56,11 @@ export default {
     const handheld = lacquer();
     const ice = iceCream(room, handheld),
       drink = cup(room, handheld);
+    for (const root of [free, sky])
+      root.traverse((o) => {
+        const basis = o.material?.uniforms?.dinerBasis;
+        if (basis) basis.value = stage.matrixWorld;
+      });
     clearance(headWorld, left, right, sill.tray.parent);
     const burger = grillRig.burger;
     room.add(burger);
@@ -221,7 +230,11 @@ export default {
       if (eat > 0.56 && !paid) {
         paid = true;
         const p =
-          type === STILTS ? V(0, PH * 0.5 - Y - 0.09, -0.13) : type === PEEP ? V(0, 0.045, 0.06) : actors.mouth;
+          type === STILTS
+            ? V(0, PH * 0.5 - Y - 0.09, -0.13)
+            : type === PEEP
+              ? V(0, 0.045, 0.06)
+              : actors.mouth;
         audio.hit(wrong ? 'yelp' : type === POST ? 'post' : type === 0 ? 'burp' : 'laugh', p);
         vfx.burst('mist', p, 15, wrong ? 0x80edff : mint, 0.29);
         vfx.burst('spark', p, 22);
@@ -432,7 +445,10 @@ export default {
                 V(0, 0, 0.062 * ice.fill).applyQuaternion(right.quaternion),
                 peel * (1 - Math.exp(-36 * dt)),
               );
-              m.position.y = Math.min(m.position.y, p.y * (1 - peel) + peel * Math.max(0.108, 0.318 - ice.height));
+              m.position.y = Math.min(
+                m.position.y,
+                p.y * (1 - peel) + peel * Math.max(0.108, 0.318 - ice.height),
+              );
             }
           }
           for (let i = 0; i < 2; i++) {

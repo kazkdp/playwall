@@ -1,4 +1,20 @@
-import { T, V, group, Bake, mesh, canvas, tau, sin, cos, clamp, output, red, milk, gold, ink } from './art.js';
+import {
+  T,
+  V,
+  group,
+  Bake,
+  mesh,
+  canvas,
+  tau,
+  sin,
+  cos,
+  clamp,
+  output,
+  red,
+  milk,
+  gold,
+  ink,
+} from './art.js';
 
 export const flavours = [
   [0xfff3c1, 0xff4087],
@@ -86,6 +102,8 @@ export function cone(parent, mat) {
     );
   }
   cuff
+    .drum(milk, -0.006, -0.013, 0.031, 0.00045, 0.007, 0.0025, 0.42, [0, 0, 0.38], 7)
+    .drum(milk, 0.006, -0.013, 0.031, 0.00045, 0.007, 0.0025, 0.42, [0, 0, -0.38], 7)
     .ball(ink, -0.003, -0.021, 0.033, 0.0015, 0.003, 0.001)
     .ball(ink, 0.003, -0.021, 0.033, 0.0015, 0.003, 0.001)
     .ring(0xffb447, 0, 0.082, 0, 0.053, 0.005)
@@ -93,42 +111,53 @@ export function cone(parent, mat) {
     .drum(red, 0, -0.032, 0, 0.036, 0.076, 0.013)
     .ring(milk, 0, 0.006, 0, 0.035, 0.003)
     .ring(milk, 0, -0.057, 0, 0.017, 0.002)
-    .ball(milk, 0, -0.022, 0.027, 0.014, 0.014, 0.004)
-    .ball(red, 0, -0.022, 0.031, 0.008, 0.008, 0.002)
+    .ball(milk, 0, -0.022, 0.027, 0.014, 0.014, 0.004, 0.4, undefined, 18)
+    .ball(red, 0, -0.022, 0.031, 0.008, 0.008, 0.002, 0.4, undefined, 16)
     .finish(root, mat);
   return root;
 }
 function custard() {
   return new T.ShaderMaterial({
     uniforms: {
+      dinerBasis: { value: new T.Matrix4() },
       a: { value: new T.Color() },
       b: { value: new T.Color() },
       dip: { value: 0 },
       bend: { value: new T.Vector2() },
     },
     vertexShader: `
-      uniform vec2 bend;varying vec3 N,E;varying vec2 st;
+      uniform mat4 dinerBasis;uniform vec2 bend;varying vec3 N,E;varying vec2 st; varying vec3 local;
       void main(){
-        vec3 p=position;p.xz+=bend*uv.y*uv.y;
+        vec3 p=position;local=position;p.xz+=bend*uv.y*uv.y;
         vec4 q=modelViewMatrix*vec4(p,1.);E=-q.xyz;N=normalMatrix*normal;st=uv;
+        mat3 room=mat3(viewMatrix*dinerBasis);
+        N=N*room; E=E*room;
         gl_Position=projectionMatrix*q;
       }`,
     fragmentShader: `
       varying vec3 N,E;varying vec2 st;
-      uniform vec3 a,b;uniform float dip;
+      uniform vec3 a,b;uniform float dip;varying vec3 local;
       void main(){
         vec3 n=normalize(N),v=normalize(E),l=normalize(vec3(-.6,1.,.48));
-        float ribbon=12.56637*st.x+st.y*32.+.19*sin(st.y*26.);
-        float stripe=smoothstep(-.17,.17,sin(ribbon));
-        float drip=.11*pow(max(0.,sin(st.y*92.+st.x*6.283)),4.);
-        float glaze=smoothstep(1.02,1.045,st.y+.63*dip+drip*dip);
-        vec3 base=mix(mix(a,b,stripe),vec3(.093,.019,.012),glaze);
+        // Darken the inside of the folds, preserve a milky light across the ridges.
+        float angle=6.283185*st.x;
+        float ribbon=angle+st.y*20.4-.4*sin(st.y*6.);
+        float stripe=smoothstep(-.092,.092,sin(ribbon));
+        vec2 radial=normalize(local.xz+vec2(.00001));
+        float drip=pow(.5+.5*sin(11.*radial.x+4.*radial.y),4.)*.115;
+        float front=st.y+.64*dip+drip*dip;
+        float glaze=smoothstep(1.01,1.03,front);
+        vec3 milk=mix(a,b,stripe);
+        vec3 base=mix(milk,vec3(.091,.019,.009),glaze);
         float h=max(0.,dot(n,normalize(l+v)));
-        vec3 c=base*(.43+.65*max(0.,(dot(n,l)+.45)/1.45))+.04*base;
-        c+=vec3(1.,.55,.36)*.09*max(0.,dot(-n,l))*(1.-glaze);
-        c*=.88+.12*smoothstep(-.3,.94,cos(37.699*st.x+st.y*9.));
-        c+=vec3(.17,.115,.09)*pow(max(0.,dot(n,normalize(v+vec3(.82,.18,.16)))),92.);
-        c+=.16*pow(1.-clamp(abs(dot(n,v)),0.,1.),3.)+(.32+.68*glaze)*pow(h,55.)+.07*pow(h,8.);
+        float groove=.5+.5*cos(angle*6.+st.y*6.);
+        float occlusion=.41+.59*smoothstep(-.29,.96,cos(angle));
+        vec3 c=base*(.48+.56*smoothstep(-.55,.93,dot(n,l)));
+        c*=occlusion*mix(.90,1.04,groove);
+        c+=vec3(1.,.29,.19)*.072*max(0.,dot(-n,l))*(1.-glaze);
+        c+=vec3(.24,.13,.075)*pow(max(0.,dot(n,normalize(v+vec3(.82,.18,.16)))),38.);
+        c+=.085*pow(1.-clamp(abs(dot(n,v)),0.,1.),3.)+(.18+.67*glaze)*pow(h,66.)+.068*pow(h,9.);
+        c+=vec3(.20,.084,.036)*glaze*(1.-smoothstep(1.03,1.053,front));
         gl_FragColor=vec4(c,1.);
         ${output}
       }`,
@@ -139,12 +168,14 @@ function custard() {
 export function iceCream(parent, mat) {
   const root = cone(parent, mat),
     cream = group(root, 0, 0.078, 0);
-  const rows = 144,
-    sides = 24,
+  const rows = 128,
+    sides = 30,
     stride = sides + 1,
     geo = new T.BufferGeometry(),
     idx = [];
-  const pos = new T.BufferAttribute(new Float32Array((rows + 1) * stride * 3), 3).setUsage(T.DynamicDrawUsage);
+  const pos = new T.BufferAttribute(new Float32Array((rows + 1) * stride * 3), 3).setUsage(
+    T.DynamicDrawUsage,
+  );
   const uv = new T.BufferAttribute(new Float32Array((rows + 1) * stride * 2), 2);
   for (let i = 0; i <= rows; i++)
     for (let j = 0; j <= sides; j++) {
@@ -179,7 +210,10 @@ export function iceCream(parent, mat) {
   const garnish = group(cream),
     cherry = group(garnish);
   const detail = new Bake()
-    .ball(0xe40c39, 0, 0, 0, 0.019, 0.018, 0.019, 1.2)
+    .ball(0xbe0833, 0, 0, 0, 0.019, 0.017, 0.019, 1.14, undefined, 24)
+    .ball(0xf9143c, -0.003, 0.004, 0.001, 0.017, 0.015, 0.018, 0.88, undefined, 20)
+    .ball(0xffece1, -0.009, 0.011, 0.015, 0.0036, 0.0022, 0.001, 0.84, [0, -0.39, 0.65])
+    .ball(0xffae7e, -0.003, 0.013, 0.015, 0.0013, 0.0014, 0.001)
     .line(
       0x455924,
       [
@@ -189,9 +223,41 @@ export function iceCream(parent, mat) {
       ],
       0.002,
     )
-    .ball(0x84d929, 0.012, 0.032, 0, 0.015, 0.006, 0.007, 0.3, [0, 0, -0.5]);
+    .ball(0x64b425, 0.018, 0.031, 0, 0.017, 0.006, 0.006, 0.44, [0, 0, -0.42], 18)
+    .line(
+      0xb7ed43,
+      [
+        [0.008, 0.035, 0.003],
+        [0.017, 0.031, 0.006],
+        [0.03, 0.026, 0.003],
+      ],
+      0.00076,
+      0.3,
+      4,
+    );
   detail.finish(cherry, mat);
-  const sprinkles = new T.InstancedMesh(new T.CapsuleGeometry(0.0016, 0.006, 2, 5), new T.MeshBasicMaterial(), 64);
+  // Each sugar strand follows the spring at its own extrusion height. No
+  // per-frame instance upload, and the cherry follows the very last row.
+  const sprinkles = new T.InstancedMesh(
+    new T.CapsuleGeometry(0.00152, 0.0052, 1, 5),
+    new T.ShaderMaterial({
+      uniforms: { bend: u.bend },
+      vertexShader: `attribute float flex;varying vec3 candy;uniform vec2 bend;
+        void main(){
+          vec4 p=instanceMatrix*vec4(position,1.);
+          p.xz+=flex*bend;
+          candy=instanceColor*(.85+.19*normal.y);
+          gl_Position=projectionMatrix*modelViewMatrix*p;
+        }`,
+      fragmentShader: `varying vec3 candy;void main(){
+        gl_FragColor=vec4(candy,1.);
+        ${output}
+      }`,
+    }),
+    64,
+  );
+  const flex = new T.InstancedBufferAttribute(new Float32Array(64), 1);
+  sprinkles.geometry.setAttribute('flex', flex);
   garnish.add(sprinkles);
   sprinkles.frustumCulled = false;
   const piece = new T.Object3D(),
@@ -200,8 +266,9 @@ export function iceCream(parent, mat) {
     sprinkles.setColorAt(i, new T.Color([red, 0x00d9ff, gold, milk, 0x68ff12, 0xff47ca][i % 6]));
   for (const side of [-1, 1]) {
     candy
-      .ball(0xffffff, 0.015 * side, 0, 0, 0.013, 0.015, 0.008, 1)
-      .ball(ink, 0.015 * side, 0.002, 0.006, 0.007, 0.009, 0.004, 1);
+      .ball(0xffffff, 0.015 * side, 0, 0, 0.013, 0.015, 0.008, 1, undefined, 18)
+      .ball(ink, 0.015 * side, 0.002, 0.006, 0.007, 0.009, 0.004, 1, undefined, 16)
+      .ball(milk, 0.015 * side - 0.002, 0.006, 0.0095, 0.0023, 0.0024, 0.001);
     const star = new T.Shape();
     for (let j = 0; j < 10; j++) {
       const r = j % 2 ? 0.005 : 0.011,
@@ -209,7 +276,12 @@ export function iceCream(parent, mat) {
       star[j ? 'lineTo' : 'moveTo'](sin(a) * r, cos(a) * r);
     }
     candy.put(
-      new T.ExtrudeGeometry(star, { depth: 0.003, bevelSize: 0.001, bevelThickness: 0.001, bevelSegments: 1 }),
+      new T.ExtrudeGeometry(star, {
+        depth: 0.003,
+        bevelSize: 0.001,
+        bevelThickness: 0.001,
+        bevelSegments: 1,
+      }),
       gold,
       0.034 * side,
       0.021,
@@ -227,50 +299,90 @@ export function iceCream(parent, mat) {
     pop = 0,
     last = 0,
     giant = false;
+  const eyeRest = V(),
+    out = V(),
+    forward = V(0, 0, 1);
+  let eyeFlex = 0,
+    written = 0;
   function draw() {
     const steps = Math.max(4, Math.ceil(length * rows)),
       height = giant ? 0.227 : 0.137;
-    for (let i = 0; i <= steps; i++) {
+    // Only the new segment changes until the final curl is pulled.
+    const first = sealed ? Math.floor(steps * 0.78) : written;
+    for (let i = Math.min(first, written); i <= steps; i++) {
       const t = i / steps,
         q = i / rows,
         cap = sealed ? clamp((t - 0.78) / 0.22) : 0;
-      const ang = q * tau * (giant ? 5.6 : 3.65) + 0.5 + cap * 0.95;
-      const r = 0.034 * (1 - q * 0.74) * (1 - cap) + 0.016 * cap * cap;
-      const radius = 0.028 * (1 - 0.24 * q) * (1 - cap * cap) * Math.min(1, i / 3) + 0.0001;
+      const ang = q * tau * (giant ? 5.65 : 3.7) + 0.65 + cap * 0.43;
+      const r = 0.032 * (1 - q * 0.67) * (1 - cap) + 0.012 * cap * cap;
+      const radius = 0.031 * (1 - 0.22 * q) * (1 - cap ** 2.6) * Math.min(1, 0.41 + i / 5) + 0.0001;
       const x = cos(ang),
         z = sin(ang),
-        y = 0.009 + height * q + 0.026 * cap * cap;
+        y = 0.008 + height * q + 0.025 * cap * cap;
       tip.set(x * r + track[i].x, y, z * r + track[i].z);
       for (let j = 0; j <= sides; j++) {
         const a = (j * tau) / sides,
-          rr = radius * (1 + 0.153 * cos(6 * a + q * 9));
-        pos.setXYZ(i * stride + j, tip.x + x * rr * cos(a), y + rr * sin(a), tip.z + z * rr * cos(a));
+          rr = radius * (1 + 0.119 * cos(6 * a + q * 6));
+        pos.setXYZ(i * stride + j, tip.x + x * rr * cos(a), y + rr * sin(a) * 0.91, tip.z + z * rr * cos(a));
       }
     }
+    written = Math.min(steps + 1, last);
     // Fold the unused rows onto the last ring so stale normals from
     // the preceding order never contaminate the freshly extruded end.
-    if (steps < rows) pos.array.copyWithin((steps + 1) * stride * 3, steps * stride * 3, (steps + 1) * stride * 3);
+    if (steps < rows)
+      pos.array.copyWithin((steps + 1) * stride * 3, steps * stride * 3, (steps + 1) * stride * 3);
     geo.setDrawRange(0, steps * sides * 6);
     pos.needsUpdate = true;
     geo.computeVertexNormals();
+    // Share normals across the UV seam down the outermost piping ridge.
+    const normals = geo.attributes.normal;
+    for (let j = 0; j <= steps; j++) {
+      const a = j * stride,
+        b = a + sides;
+      for (let k = 0; k < 3; k++) {
+        const arr = normals.array;
+        arr[3 * a + k] = arr[3 * b + k] = (arr[3 * a + k] + arr[3 * b + k]) * 0.5;
+      }
+    }
+    if (!sealed) return;
     cherry.position.copy(tip);
+    cherry.position.y -= 0.008;
     // The glaze front uses relative length even for a short, pulled-away serving.
-    if (sealed) {
+    if (steps < rows) {
       for (let i = 0; i <= steps; i++) for (let j = 0; j <= sides; j++) uv.setY(i * stride + j, i / steps);
       uv.needsUpdate = true;
     }
-    eyes.position.set(0, 0.011 + height * length * 0.46, 0.046);
+    // Seat the eyes on the turn facing the player, including hand offsets.
+    let faceRow = 0,
+      best = -Infinity;
+    for (let j = 0; j < steps; j++) {
+      const k = j * stride;
+      const score = pos.getZ(k) - 0.1 * Math.abs(j / steps - 0.45) - Math.abs(pos.getX(k)) * 0.45;
+      if (j > steps * 0.29 && j < steps * 0.66 && score > best) {
+        faceRow = k;
+        best = score;
+      }
+    }
+    eyes.position.fromBufferAttribute(pos, faceRow);
+    eyes.position.z -= 0.002;
+    eyeRest.copy(eyes.position);
+    eyeFlex = (faceRow / (steps * stride)) ** 2;
     for (let j = 0; j < 64; j++) {
-      const k = (1 + Math.floor(((j * 0.618) % 1) * steps * 0.8)) * stride + ((j * 13) % 8);
-      piece.position.fromBufferAttribute(pos, k);
-      piece.rotation.set(j, j * 0.23, j * 0.87);
+      const row = Math.round((0.05 + ((j * 0.618034) % 1) * 0.78) * steps);
+      const k = row * stride + ((((j * 17) % 7) - 3 + sides) % sides);
+      flex.setX(j, (row / steps) ** 2);
+      out.fromBufferAttribute(normals, k).normalize();
+      piece.position.fromBufferAttribute(pos, k).addScaledVector(out, 0.0011);
+      piece.quaternion.setFromUnitVectors(forward, out);
+      piece.rotateZ(j * 1.31);
       piece.updateMatrix();
       sprinkles.setMatrixAt(j, piece.matrix);
     }
+    flex.needsUpdate = true;
     sprinkles.instanceMatrix.needsUpdate = true;
   }
   function reset(big = false) {
-    length = last = coat = pop = u.dip.value = 0;
+    written = length = last = coat = pop = u.dip.value = 0;
     for (let i = 0; i <= rows; i++) for (let j = 0; j <= sides; j++) uv.setY(i * stride + j, i / rows);
     uv.needsUpdate = true;
     giant = big;
@@ -332,7 +444,10 @@ export function iceCream(parent, mat) {
       if (topped) {
         pop += dt;
         cherry.scale.setScalar(1 - Math.exp(-10 * pop) * cos(25 * pop));
-        garnish.position.set(b.x, 0, b.y);
+        cherry.position.x = tip.x + b.x;
+        cherry.position.z = tip.z + b.y;
+        eyes.position.x = eyeRest.x + b.x * eyeFlex;
+        eyes.position.z = eyeRest.z + b.y * eyeFlex;
       }
     },
   };

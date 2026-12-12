@@ -1,5 +1,22 @@
+import { costume } from './characters.js';
 import { visitors, PEEP, STILTS } from './visitors.js';
-import { T, V, group, Bake, canvas, mesh, output, sin, cos, clamp, ink, milk, gold, red, mint } from './art.js';
+import {
+  T,
+  V,
+  group,
+  Bake,
+  canvas,
+  mesh,
+  output,
+  sin,
+  cos,
+  clamp,
+  ink,
+  milk,
+  gold,
+  red,
+  mint,
+} from './art.js';
 
 // Diner pictograms are painted at high resolution, never rasterised text.
 function ticket(parent) {
@@ -7,7 +24,11 @@ function ticket(parent) {
   const map = canvas(768, 320, (g) => {
     paint = g;
   });
-  const bubble = mesh(parent, new T.PlaneGeometry(0.46, 0.192), new T.MeshBasicMaterial({ map, alphaTest: 0.45 }));
+  const bubble = mesh(
+    parent,
+    new T.PlaneGeometry(0.46, 0.192),
+    new T.MeshBasicMaterial({ map, alphaTest: 0.45 }),
+  );
   function show(order) {
     const g = paint;
     g.clearRect(0, 0, 768, 320);
@@ -65,7 +86,8 @@ function ticket(parent) {
         }
         if (kind === 'T') {
           oval('#e7083e', 6, -93, 20, 20);
-          for (let j = 0; j < 12; j++) rect(j % 2 ? '#592dc9' : '#02a7c1', sin(j * 2) * 34, -62 + 5 * j, 6, 13, 3);
+          for (let j = 0; j < 12; j++)
+            rect(j % 2 ? '#592dc9' : '#02a7c1', sin(j * 2) * 34, -62 + 5 * j, 6, 13, 3);
         }
       }
       g.restore();
@@ -74,60 +96,100 @@ function ticket(parent) {
   }
   return { bubble, show };
 }
-function eyes(parent, one) {
+// A convex visor with a sculpted edge. Draw both irises on the same surface,
+// so they stay attached to the face even from the side or in stereo.
+function eyes(parent, species) {
   const gaze = new T.Vector2(),
+    goal = new T.Vector2(),
     expression = new T.Vector4();
+  const one = species === 1,
+    W = one ? 0.146 : 0.191,
+    H = one ? 0.126 : 0.099;
+  const dome = new T.PlaneGeometry(2, 2, 30, 16);
+  const pos = dome.attributes.position;
+  for (let j = 0; j < pos.count; j++) {
+    const x = pos.getX(j),
+      y = pos.getY(j);
+    pos.setXYZ(
+      j,
+      x * W * Math.sqrt(1 - (one ? 0.01 : 0.17) * y * y),
+      y * H * Math.sqrt(1 - (one ? 0.01 : 0.26) * x * x) + 0.01 * x * x,
+      0.221 - 0.048 * x * x - 0.017 * y * y,
+    );
+  }
   const v = mesh(
     parent,
-    new T.PlaneGeometry(0.324, 0.143),
+    dome,
     new T.ShaderMaterial({
-      uniforms: { one: { value: +one }, gaze: { value: gaze }, mood: { value: expression } },
-      vertexShader: `varying vec2 p;void main(){p=(uv-.5)*vec2(4.54,2.);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader: `varying vec2 p;uniform vec2 gaze;uniform vec4 mood;uniform float one;
+      uniforms: {
+        one: { value: +one },
+        gaze: { value: gaze },
+        mood: { value: expression },
+        iris: { value: new T.Color([0xffa832, 0x68ffdb, 0xb989ff, 0xbfff39, 0x50cafa][species]) },
+        grump: { value: +(species === 0 || species === 3) },
+      },
+      vertexShader: `varying vec2 p;void main(){p=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+      fragmentShader: `varying vec2 p;uniform vec2 gaze;uniform vec4 mood;uniform float one,grump;uniform vec3 iris;
+      float disk(vec2 p,float r){return 1.-smoothstep(r-.018,r+.018,length(p));}
       void main(){
-        vec2 q=p-gaze;float side=sign(q.x);q.x-=side*(1.-one)*.93;
-        float wide=mood.y+one*.32+mood.w*side*.27;
-        float lid=mix(.62,.048,mood.x);
-        float d=length(q/vec2(.387+wide*.45,lid*(1.+wide*.36)))-1.;
-        if(mood.w<-.1)d=max(d,q.y-.32-q.x*side*.55);
-        if(mood.z>.1)d=max(abs(q.y-.33+abs(q.x)*1.16)-.105,abs(q.x)-.44);
-        if(d>.08)discard;
-        vec3 color=mix(vec3(.09,.85,1.),vec3(.94,1.,.82),smoothstep(-.44,.51,q.y));
-        if(wide>.4&&mood.z<.1&&mood.x<.4){
-          if(length(q)<.31)color=vec3(.013,.045,.084);
-          if(length(q-vec2(-.115,.136))<.105)color=vec3(1.);
+
+        float rim=mix(pow(abs(p.x),3.5)+pow(abs(p.y),3.5),dot(p,p),one);
+        if(rim>1.)discard;
+        vec3 socket=mix(vec3(.005,.003,.016),vec3(.023,.016,.057),.52+.48*p.y);
+        socket+=vec3(.029,.016,.039)*smoothstep(.55,.9,rim);
+        socket+=vec3(.06,.067,.109)*smoothstep(.75,.97,p.y+.22*p.x);
+        socket*=1.-.76*smoothstep(.85,.98,rim);
+        float side=sign(p.x),wide=mood.y+.23*side*max(mood.w,0.);
+        vec2 q=p-vec2((1.-one)*side*.433,0.)-gaze*.19;
+        vec2 scale=mix(vec2(.221,.518),vec2(.59,.673),one)*(1.+.13*wide);
+        vec2 st=q/scale;
+        float lift=.44*grump-.15*wide+max(0.,-mood.w)*1.85;
+        float brow=.99-lift+st.x*side*lift*.65;
+        float opening=1.-.96*mood.x;
+        float dist=max(length(vec2(st.x,st.y/opening))-1.,st.y-brow);
+        vec2 pupil=st-gaze*vec2(.63,.51);
+        float r=length(pupil);
+        vec3 sclera=mix(vec3(.50,.76,.94),vec3(1.,.98,.82),smoothstep(-1.,.64,st.y));
+        vec3 gem=mix(iris*.22,iris*1.36,(1.-smoothstep(-.74,.3,pupil.y)));
+        gem*=.68+.32*smoothstep(.56,.67,r);
+        gem=mix(gem,vec3(.021,.012,.051),smoothstep(.73,.8,r));
+        gem=mix(gem,vec3(.006,.003,.018),disk(pupil,.52+.06*wide));
+        vec3 eye=mix(sclera,gem,disk(pupil,.81));
+        eye+=disk(pupil-vec2(-.236,.302),.215)+.84*disk(pupil-vec2(.267,.091),.08);
+        eye+=.55*iris*disk(pupil-vec2(.26,-.49),.094);
+        eye*=1.-.38*smoothstep(brow-.19,brow,st.y);
+        if(mood.z>.0){
+          dist=max(abs(st.y-.36+abs(st.x)*.8)-.152,abs(st.x)-.89);
+          eye=mix(iris,vec3(1.),.75);
         }
-        gl_FragColor=vec4(color,1.);
+        float aa=clamp(fwidth(dist),.013,.14);
+        vec3 c=mix(socket,eye,1.-smoothstep(-aa,aa,dist));
+        gl_FragColor=vec4(c,1.);
         ${output}
       }`,
     }),
     0,
-    0.026,
-    0.211,
+    one ? 0.052 : 0.027,
+    0,
   );
   return (dt, t, focus, happy, wrong, waiting) => {
-    gaze.lerp(
-      new T.Vector2(clamp(focus.x * 0.48, -0.36, 0.36), clamp(focus.y * 0.46, -0.23, 0.21)),
-      1 - Math.exp(-7 * dt),
-    );
+    goal.set(clamp(focus.x * 0.86, -0.42, 0.42), clamp(focus.y * 0.85, -0.38, 0.31));
+    gaze.lerp(goal, 1 - Math.exp(-9 * dt));
     expression.set(
       Math.max(0, 1 - Math.abs((t % 3.32) - 3.13) * 12),
-      focus.z > 0.05 ? 0.54 : 0.08,
+      focus.z > 0.05 ? 0.88 : 0.06,
       +happy,
-      wrong ? 1 : waiting ? -0.24 : 0,
+      wrong ? 1 : waiting ? -0.25 : 0,
     );
-    v.rotation.z = wrong ? 0.16 : 0;
+    v.rotation.z = wrong ? 0.132 : 0;
   };
 }
-const paints = [0x66ca36, 0x19c3bf, 0xff7c38, 0xff6ca1, 0x9264fd, 0x76b9fa];
 export function cast(window, room, streetMat, mat, width, height, Y) {
   const note = ticket(window),
     customers = [];
   let request;
   function build(i) {
-    const ogre = i === 0,
-      jelly = i === 1,
-      baby = i === 2,
+    const baby = i === 2,
       imp = i === 3,
       vip = i === 4;
     const scale = (baby ? 0.5 : vip ? 0.94 : imp ? 0.54 : 0.74) * Math.min(1, width / 1.15, height / 0.96);
@@ -136,106 +198,8 @@ export function cast(window, room, streetMat, mat, width, height, Y) {
       hat = group(face),
       jaw = group(face, 0, -0.083, 0.095);
     body.scale.setScalar(scale);
-    const c = vip ? 0xe4e8ff : paints[(i + Math.floor(Math.random() * paints.length)) % paints.length];
-    const fur = new Bake()
-      .ball(c, 0, -0.354, 0, 0.228, 0.29, 0.163, 0.18)
-      .ball(milk, 0, -0.35, 0.12, 0.155, 0.199, 0.054);
-    for (const s of [-1, 1])
-      fur.ball(vip ? red : ink, s * 0.053, -0.227, 0.178, 0.061, 0.036, 0.025, 0.5, [0, 0, s * 0.24]);
-    fur.ball(gold, 0, -0.227, 0.204, 0.023).finish(body, streetMat);
-    const head = new Bake().ball(
-      c,
-      0,
-      0,
-      0,
-      ogre ? 0.304 : 0.252,
-      jelly ? 0.28 : 0.218,
-      0.193,
-      jelly ? 1.24 : 0.24,
-      undefined,
-      28,
-    );
-    if (imp)
-      for (const s of [-1, 1])
-        head
-          .ball(c, s * 0.302, 0.044, 0, 0.163, 0.087, 0.054, 0.26, [0, 0, 0.54 * s])
-          .ball(0xff8495, s * 0.31, 0.044, 0.038, 0.116, 0.052, 0.024, 0.3, [0, 0, 0.54 * s]);
-    if (vip || baby)
-      for (let j = 0; j < 24; j++)
-        head.ball(
-          c,
-          0.226 * cos(j * 0.262),
-          0.197 * sin(j * 0.262),
-          0.024,
-          0.049,
-          0.05 + 0.017 * cos(j),
-          0.073,
-          0.09,
-          undefined,
-          9,
-        );
-    if (ogre || vip)
-      for (const s of [-1, 1])
-        head.line(
-          milk,
-          [
-            [s * 0.214, 0.093, 0],
-            [s * 0.272, 0.169, 0.012],
-            [s * 0.256, 0.229, 0.024],
-          ],
-          0.026,
-        );
-    head
-      .box(0x110e22, 0, 0.024, 0.148, 0.38, 0.18, 0.115, 0.056, 0.08)
-      .box(0x130b20, 0, -0.104, 0.138, 0.249, 0.122, 0.08, 0.038)
-      .ball(0xff4066, 0, -0.134, 0.18, 0.089, 0.026, 0.018);
-    for (const s of [-1, 1])
-      head
-        .ball(0xff836b, s * 0.185, -0.054, 0.147, 0.033, 0.014, 0.009)
-        .drum(milk, s * 0.084, -0.072, 0.192, 0.017, 0.035, 0.001, 0.6, undefined, 8);
-    head.finish(face, streetMat);
-    const look = eyes(face, jelly);
-    const chin = new Bake().ball(c, 0, -0.031, 0.032, ogre ? 0.207 : 0.147, 0.067, 0.088, 0.38);
-    if (ogre) for (const s of [-1, 1]) chin.drum(milk, s * 0.124, 0.012, 0.085, 0.003, 0.079, 0.021);
-    chin.finish(jaw, streetMat);
-    const trim = new Bake();
-    if (ogre) {
-      trim.drum(gold, 0, 0.036, 0, 0.075, 0.07, 0.06, 2).ring(red, 0, 0.009, 0, 0.061, 0.009);
-      for (let k = 0; k < 6; k++)
-        trim.drum(gold, 0.059 * cos(k * 1.047), 0.083, 0.059 * sin(k * 1.047), 0, 0.073, 0.031, 2, undefined, 6);
-    } else if (jelly) {
-      for (const s of [-1, 1])
-        trim
-          .line(
-            ink,
-            [
-              [s * 0.05, 0.012, 0],
-              [s * 0.084, 0.106, 0],
-              [s * 0.117, 0.134, 0],
-            ],
-            0.009,
-          )
-          .ball(mint, s * 0.117, 0.134, 0, 0.034, 0.034, 0.034, -1);
-    } else if (vip) {
-      trim
-        .drum(red, 0, 0.054, 0, 0.055, 0.108, 0.074)
-        .line(
-          gold,
-          [
-            [0, 0.11, 0],
-            [0.074, 0.13, 0],
-            [0.095, 0.045, 0],
-          ],
-          0.006,
-        )
-        .ball(gold, 0.095, 0.03, 0, 0.012, 0.029, 0.012);
-    } else
-      trim
-        .ball(imp ? ink : red, 0, 0.023, 0, 0.116, 0.067, 0.119)
-        .ball(gold, 0, 0.091, 0, 0.019)
-        .ball(milk, 0, 0.008, 0.097, 0.099, 0.013, 0.087);
-    trim.finish(hat, streetMat);
-    hat.position.set(0.036, jelly ? 0.228 : 0.175, 0);
+    const c = costume(i, face, body, hat, jaw, streetMat);
+    const look = eyes(face, i);
     const tilt = (Math.random() - 0.5) * 0.68;
     const paws = [-1, 1].map((s) => {
       const paw = new Bake().ball(c, 0, 0, 0, 0.073, 0.058, 0.062, 0.35);
@@ -250,7 +214,7 @@ export function cast(window, room, streetMat, mat, width, height, Y) {
     });
     body.visible = false;
     paws.forEach((m) => (m.visible = false));
-    return { i, body, scale, face, hat, jaw, paws, look, tilt };
+    return { i, body, scale, face, hat, jaw, paws, look, tilt, reach: 0 };
   }
   for (let i = 0; i < 5; i++) customers.push(build(i));
   let active = 0,
@@ -298,10 +262,21 @@ export function cast(window, room, streetMat, mat, width, height, Y) {
           height * 0.5 - Y - 0.158 * scale,
           (i === 2 ? 0.14 : i === 4 ? 0.379 : 0.31) * scale + 0.045 + 0.042 * peek,
         );
+        // A double sniff as food comes close. The baby raises itself on
+        // tiptoe, the ogre leans in, and the VIP nods before the bite.
+        const eager = focus.z > 0.05 && focus.z < 0.72 && !chew && !imp;
+        o.reach += ((eager ? 1 : 0) - o.reach) * (1 - Math.exp(-6 * dt));
+        const sniff = o.reach * Math.max(0, sin(age * 3.8)) ** 3;
+        const bounce = i === 2 ? 0.032 * Math.max(0, sin(age * 5)) ** 2 : 0;
         body.position.set(
           x,
-          y + (imp ? (swipe - 1) * 0.52 : 0) + 0.014 * sin(t * 4) + 0.084 * (1 - rise) * Math.abs(sin(t * 12)),
-          (imp ? -0.23 : -0.294 * scale) - 3 * (1 - rise),
+          y +
+            bounce +
+            0.009 * sniff +
+            (imp ? (swipe - 1) * 0.52 : 0) +
+            0.014 * sin(t * 4) +
+            0.084 * (1 - rise) * Math.abs(sin(t * 12)),
+          (imp ? -0.23 : -(0.294 - 0.019 * sniff) * scale) - 3 * (1 - rise),
         );
         body.rotation.y = spin * 6.28 * (imp ? 1 : 0);
         face.rotation.z =
@@ -310,11 +285,18 @@ export function cast(window, room, streetMat, mat, width, height, Y) {
             : dance
               ? 0.22 * sin(t * 17)
               : 0.038 * sin(t * 3) + 0.105 * peek;
+        face.rotation.y +=
+          (clamp((focus.x - x) * 0.47, -0.32, 0.32) - face.rotation.y) * (1 - Math.exp(-5 * dt));
+        face.rotation.x +=
+          (clamp((y - focus.y) * 0.44, -0.12, 0.15) + sniff * (i === 4 ? 0.13 : 0.059) - face.rotation.x) *
+          (1 - Math.exp(-5 * dt));
         face.scale.y = 1 + (i === 1 ? 0.056 : 0.017) * sin(t * 6);
         face.scale.x = 1 / face.scale.y;
+        // The loose cap lifts a little on each hop.
+        if (i === 2) hat.position.y = 0.207 + 0.36 * bounce;
         hat.rotation.z = o.tilt + sin(t * 8) * (i === 1 ? 0.29 : 0.081);
         o.jaw.rotation.x = chew ? Math.abs(sin((eat - 0.32) * 11)) * 0.97 : 0;
-        o.jaw.position.y = -0.083 - (chew ? 0.072 * Math.abs(sin(eat * 12)) : 0.008);
+        o.jaw.position.y = -0.083 - 0.011 * sniff - (chew ? 0.072 * Math.abs(sin(eat * 12)) : 0.008);
         point.copy(focus).sub(body.position);
         point.z = focus.z;
         o.look(dt, t, point, chew && !wrong, wrong, age > 13);

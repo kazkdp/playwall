@@ -12,7 +12,7 @@ export function harbour(p, night, mat) {
   map.colorSpace = T.SRGBColorSpace;
   // Put the UV seam behind the diner. Project once on the CPU so neither
   // eye pays for inverse trig on every fragment of the sky.
-  const dome = new T.SphereGeometry(8, 48, 24, Math.PI / 2);
+  const dome = new T.SphereGeometry(8, 36, 16, Math.PI / 2);
   const st = dome.attributes.uv;
   for (let i = 0; i < st.count; i++)
     st.setXY(i, 0.5 + (0.5 - st.getX(i)) * Math.PI * 2 * 0.456, 0.51 + (st.getY(i) - 0.5) * Math.PI * 1.02);
@@ -134,7 +134,7 @@ export function windowCase(root, w, h, mat) {
     const x = (j + 0.5) * step - w / 2,
       c = j % 2 ? 0xe6c994 : 0xa43024;
     trim
-      .box(c, x, b - 0.064, -0.131, step, 0.064, 0.018, 0.002, 0.15)
+      .box(c, x, b - 0.064, -0.131, step, 0.064, 0.018, 0, 0.15)
       .ball(c, x, b - 0.094, -0.13, step * 0.497, 0.028, 0.01, 0.15, undefined, 10);
   }
   const lamps = [];
@@ -173,7 +173,17 @@ export function windowCase(root, w, h, mat) {
   for (let j = 0; j < 62; j++) {
     const x = 0.93 * a * sin(j * 4.11),
       y = (j % 2 ? 1 : -1) * (b - 0.017 - 0.014 * sin(j * 2));
-    trim.box(j % 3 ? 0xb46b39 : 0x41251c, x, y, -0.015, 0.004 + 0.012 * (1 + sin(j * 3)), 0.0015, 0.002, 0, 0.18);
+    trim.box(
+      j % 3 ? 0xb46b39 : 0x41251c,
+      x,
+      y,
+      -0.015,
+      0.004 + 0.012 * (1 + sin(j * 3)),
+      0.0015,
+      0.002,
+      0,
+      0.18,
+    );
   }
   trim.finish(root, mat);
   const glow = canvas(96, 96, (g) => {
