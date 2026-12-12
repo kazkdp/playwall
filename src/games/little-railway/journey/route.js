@@ -1,0 +1,103 @@
+import {Vector3} from 'three';
+export const radius=.36, lead=.36, back=.85, arc=Math.PI*radius;
+export const journeys=[
+ {name:'Meadow Loop',r:.36,left:.36,right:.36,height:0},
+ {name:'Willow Bend',r:.31,left:.38,right:.62,height:0},
+ {name:'Cedar Ridge',r:.36,left:.51,right:.51,height:.078,bridge:'timber',bays:7,span:.11},
+ {name:'Suncrest Viaduct',r:.417,left:.65,right:.65,flare:.057,height:.128,bridge:'stone',bays:9,span:.122},
+ {name:'Starlight Pass',r:.315,left:.71,right:.71,flare:.084,height:.161,bridge:'suspension',bays:9,span:.126}
+];
+export function route(index=0){
+ const spec=journeys[index],{left,right,r,height,flare=0}=spec;
+ // Two tangent arcs and a common tangent connect unequal approaches.
+ const width=2*(radius+flare-r),angle=Math.atan2(width,right-left);
+ const straight=Math.hypot(width,right-left);
+ const flat=left+Math.PI*r+straight+right;
+ function side(sign,z,end){
+   const t=Math.max(0,(z-lead)/(end-lead||1));
+   // Opposing circular arcs give a horizontal tangent at both ends of the flare.
+   const half=(end-lead)*.5,offset=flare*.5;
+   let shift=0;
+   if(flare&&t>0){
+     const R=(half*half+offset*offset)/(2*offset),dz=Math.min(t,1-t)*2*half;
+     shift=R-Math.sqrt(R*R-dz*dz);
+     if(t>.5)shift=flare-shift;
+   }
+   return new Vector3(sign*(radius+shift),0,z);
+ }
+ function sample(s){
+   if(s<=left)return side(-1,s,left);
+   if(s>=flat-right)return side(1,flat-s,right);
+   const t=s-left;
+   const a=t<r*angle?t/r:Math.max(angle,(t-straight)/r);
+   const line=Math.max(0,Math.min(straight,t-r*angle));
+   return new Vector3(-width/2-r*Math.cos(a)+line*Math.sin(angle),0,left+r*Math.sin(a)+line*Math.cos(angle));
+ }
+ // Invert the 3D arc length once per journey. Keep both station leads level.
+ const n=1800,dist=new Float64Array(n+1),samples=[sample(0)];
+ for(let i=1;i<=n;i++){
+   const s=flat*i/n,p=sample(s);
+   const t=Math.max(0,Math.min(1,(Math.min(s,flat-s)-lead)/(flat/2-lead-.09)));
+   p.y=height*t*t*(3-2*t);
+   dist[i]=dist[i-1]+p.distanceTo(samples[i-1]);samples.push(p);
+ }
+ const room=dist[n],length=room+2*back+arc;
+ function at(distance){
+   let s=((distance%length)+length)%length;
+   if(s<room){
+     let a=0,b=n;
+     while(b-a>1){const m=(a+b)>>1;if(dist[m]<=s)a=m;else b=m}
+     return samples[a].clone().lerp(samples[b],(s-dist[a])/(dist[b]-dist[a]));
+   }
+   if((s-=room)<back)return new Vector3(radius,0,-s);
+   if((s-=back)<arc)return new Vector3(radius*Math.cos(s/radius),0,-back-radius*Math.sin(s/radius));
+   return new Vector3(-radius,0,s-arc-back);
+ }
+ function pose(o,s,base){
+   let a,b,lo=base/2,hi=lo*1.02;
+   for(let i=0;i<11;i++){
+     const d=(lo+hi)/2;a=at(s-d);b=at(s+d);
+     if(a.distanceTo(b)>base)hi=d;else lo=d;
+   }
+   o.position.copy(a).lerp(b,.5);
+   o.rotation.set(-Math.atan2(b.y-a.y,Math.hypot(b.x-a.x,b.z-a.z)),Math.atan2(b.x-a.x,b.z-a.z),0,'YXZ');
+ }
+ return {at,pose,room,length,spec};
+}
+// Transform sensed world boxes into game coordinates. Never treat a missing
+// scan as an empty room. Keep a short sweep option even on a generous scan.
+export function layout(w,h,space,boxes,glass){
+  const k=Math.min(1,w/1.05,h/.48);
+  const y=Math.max(-h/2+.09*k,Math.min(-h*.18,h/2-.22*k));
+  let scale=k;
+  if(!space?.scanned||space.tooClose)scale*=.8;
+  else scale=Math.min(scale,Math.max(.42,(space.z1-glass-.16)/1.25));
+  for(const b of boxes){
+    if(b.max.y<y-.24||b.min.y>y+.47||b.max.x<-.61||b.min.x>.61||b.max.z<glass)continue;
+    scale=Math.min(scale,Math.max(.32,(b.min.z-glass-.15)/1.25));
+  }
+  return {scale,y};
+}
+export function sweep(points){
+  const made=points.map(()=>false),prev=new Map();
+  let count=0;
+  return {made,get count(){return count},step(samples,dt){
+    const ids=new Set(samples.map(s=>s.id));
+    for(const id of prev.keys())if(!ids.has(id))prev.delete(id);
+    for(const {id,p} of samples){
+      const a=prev.get(id);prev.set(id,p.clone());
+      if(!a||!dt)continue;
+      const v=p.clone().sub(a),d=v.length();
+      if(d<.0007){prev.set(id,a);continue}
+      if(d>.20)continue;
+      for(let i=0;i<points.length;i++){
+        if(made[i])continue;
+        const f=Math.min(1,Math.max(0,points[i].clone().sub(a).dot(v)/(d*d)));
+        if(points[i].distanceTo(a.clone().addScaledVector(v,f))<.094){made[i]=true;count++}
+      }
+    }
+    return count===made.length;
+  },assist(n){
+    for(let i=0;i<made.length&&n>0;i++)if(!made[i]){made[i]=true;count++;n--}
+  }};
+}
