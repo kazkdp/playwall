@@ -2,11 +2,10 @@
 // - ~80%: a quilted 8-gore parachute: puffed panels pinched at the seams, a scalloped hem and an apex
 //   vent, alternating toybox panels (instance colour + cream), matte cloth with a warm backlit
 //   underside, a springy pop-open, pendulum sway, hem flutter, and 6 real 3D shroud cords to its hands.
-// - ~10%: a chunky striped toy umbrella with a curved wooden handle; it dangles by one stretched arm.
 // - ~10%: a giant glowing dandelion puff that spins lazily while it holds the stem.
-// One draw call per part (canopy, umbrella, handle shaft, hook, cords, dandelion); no per-frame allocation.
+// One draw call per part (canopy, cords, dandelion); no per-frame allocation.
 import {
-  InstancedMesh, BufferGeometry, Float32BufferAttribute, CylinderGeometry, TorusGeometry,
+  InstancedMesh, BufferGeometry, Float32BufferAttribute, CylinderGeometry,
   IcosahedronGeometry, MeshStandardMaterial, DoubleSide, Vector3, Quaternion, Euler, Matrix4, Color,
 } from '@iwsdk/core';
 
@@ -15,7 +14,6 @@ const SEG = 6;
 const RINGS = 9;
 const CORDS = 6;
 const CREAM = [1.0, 0.94, 0.82];
-const UMBRELLA_COLS = [0xff3b3b, 0x2f7dff, 0xffb020, 0x1fbf6a];
 
 /** Unit canopy: hem around y = 0, apex vent at y ~ 0.53, radius ~ 0.55. aGore = alternating panel, aT = 0 apex..1 hem. */
 function makeCanopyGeo() {
@@ -139,12 +137,9 @@ export function createChuteGear({ root, stencilIn, max }) {
   clothMat.customProgramCacheKey = () => 'sky-rescue-chute-cloth';
   mats.push(clothMat);
 
-  const woodMat = new MeshStandardMaterial({ color: 0x9a5b2e, roughness: 0.6 }); mats.push(woodMat);
   const cordMat = new MeshStandardMaterial({ color: 0xfff3dc, roughness: 0.9, emissive: 0x332a1e }); mats.push(cordMat);
   const puffMat = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, emissive: 0xfff4dc, emissiveIntensity: 0.75 }); mats.push(puffMat);
 
-  const shaftGeo = new CylinderGeometry(0.022, 0.022, 1.05, 6); geos.push(shaftGeo);
-  const hookGeo = new TorusGeometry(0.085, 0.022, 6, 12, Math.PI); geos.push(hookGeo);
   const cordGeo = new CylinderGeometry(1, 1, 1, 3); geos.push(cordGeo);
   const dandGeo = makeDandelionGeo(); geos.push(dandGeo);
 
@@ -156,22 +151,13 @@ export function createChuteGear({ root, stencilIn, max }) {
     return im;
   }
   const canopies = inst(canopyGeo, clothMat, max, true);
-  const umbrellas = inst(canopyGeo, clothMat, max, true);
-  const shafts = inst(shaftGeo, woodMat, max, false);
-  const hooks = inst(hookGeo, woodMat, max, false);
   const cords = inst(cordGeo, cordMat, max * CORDS, false);
   const dands = inst(dandGeo, puffMat, max, false);
   for (const m of mats) stencilIn(m);
 
-  // umbrella parts in umbrella space (hem at 0, shaft down, J hook at the bottom)
-  const SHAFT_L = new Matrix4().makeTranslation(0, -0.225, 0);
-  const HOOK_L = new Matrix4().compose(new Vector3(0.085, -0.75, 0), new Quaternion().setFromEuler(new Euler(0, 0, Math.PI)), new Vector3(1, 1, 1));
-  const HOOK_GRIP = new Vector3(0.085, -0.835, 0); // bottom of the J, where the hand holds on
-  const UMB_SQUASH = new Vector3(1, 0.62, 1);
+  let nC = 0, nD = 0, nCord = 0;
 
-  let nC = 0, nU = 0, nD = 0, nCord = 0;
-
-  function begin(time) { uTime.value = time; nC = nU = nD = nCord = 0; }
+  function begin(time) { uTime.value = time; nC = nD = nCord = 0; }
 
   function hand(f, s, x, y, z, out) {
     // a point in the Flumpkin's body frame -> the gear root's frame
@@ -180,17 +166,9 @@ export function createChuteGear({ root, stencilIn, max }) {
     return root.worldToLocal(out);
   }
 
-  /** Pose for the Flumpkin's arms while it rides this kind of gear. */
-  const holdOpt = { at: new Vector3() };
+  /** Both arms up on the cords / stem while it rides its gear. */
   function armPose(f, opts) {
-    if (f.chuteKind === 1) {
-      // one arm stretched up to the hook (a body-frame point, so it stays within reach)
-      holdOpt.at.set(0.07, 0.15, 0.02);
-      f.kitF.soot.bodyPivot.localToWorld(holdOpt.at);
-      opts.hold = holdOpt;
-    } else {
-      opts.cheer = true; // both arms up on the cords / stem
-    }
+    opts.cheer = true;
   }
 
   function draw(f, time) {
@@ -200,23 +178,6 @@ export function createChuteGear({ root, stencilIn, max }) {
     const pop = chutePop(f.chuteScale);
     const sway = Math.sin(time * 2.1 + f.phase) * 0.13;
     const swayX = Math.sin(time * 1.6 + f.phase * 1.7) * 0.06;
-    if (f.chuteKind === 1 && nU < max) {
-      // umbrella: its hook sits in the stretched hand
-      hand(f, 1, 0.07, 0.15, 0.02, _handR);
-      const U = r * 2.1 * pop;
-      _euler.set(swayX, f.yaw, sway * 1.3 - 0.12);
-      _quat.setFromEuler(_euler);
-      _pos.copy(HOOK_GRIP).multiplyScalar(U).applyQuaternion(_quat);
-      _pos.subVectors(_handR, _pos);
-      _m.compose(_pos, _quat, _scale.setScalar(U));
-      _m2.compose(_p2.set(0, 0, 0), _q2.identity(), UMB_SQUASH);
-      umbrellas.setMatrixAt(nU, _m2.premultiply(_m));
-      umbrellas.setColorAt(nU, _col.setHex(UMBRELLA_COLS[f.slotIndex % UMBRELLA_COLS.length]));
-      shafts.setMatrixAt(nU, _m2.multiplyMatrices(_m, SHAFT_L));
-      hooks.setMatrixAt(nU, _m2.multiplyMatrices(_m, HOOK_L));
-      nU++;
-      return;
-    }
     hand(f, -1, 0.06, 0.2, 0.02, _handL);
     hand(f, 1, 0.06, 0.2, 0.02, _handR);
     _mid.addVectors(_handL, _handR).multiplyScalar(0.5);
@@ -257,7 +218,6 @@ export function createChuteGear({ root, stencilIn, max }) {
 
   function end() {
     for (let i = nC; i < max; i++) canopies.setMatrixAt(i, _hide);
-    for (let i = nU; i < max; i++) { umbrellas.setMatrixAt(i, _hide); shafts.setMatrixAt(i, _hide); hooks.setMatrixAt(i, _hide); }
     for (let i = nD; i < max; i++) dands.setMatrixAt(i, _hide);
     for (let i = nCord; i < max * CORDS; i++) cords.setMatrixAt(i, _hide);
     for (const im of meshes) { im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; }
