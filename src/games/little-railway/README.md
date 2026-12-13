@@ -1,18 +1,87 @@
 # The Little Railway
 
-## Alpine Lake Valley · milestone 3
+## Glasswater · first world
 
 The registered entry is `little-railway` (order 170). All source, tests and handoff notes for this game belong under `src/games/little-railway/`. The passenger version is recoverable from PlayWall commit `fd1104d`. The original design notes below are historical.
 
 ### Play
 
-1. Sweep an open palm over the blue track. On later routes, build the bridge first. The engine waits inside the left tunnel until the last rail locks.
-2. The Emerald Express parks its open wagon under the wooden chute. Sweep through the sand in the floating mine. Pass the palm over both rows of sparkling tips to free all six crystals. Either hand can resume. Short side-to-side strokes near the chest also work when the mine is out of reach. The train waits indefinitely for all six landings.
-3. Follow the wagon into the right tunnel. Workers at Rosebank Wharf collect the crystals. The first delivery lights the station and tunnel lanterns and starts the mill. Power stays on for this session. Both vehicles clear the room before the next blueprint appears.
+1. Sweep an open palm over the blue track. On later routes, build the bridge first. The engine waits on the left sea track until the last rail locks.
+2. The Emerald Express parks its open wagon under the wooden chute. Brush the sand to expose the sunstones. Pinch a sparkling tip, follow the trail to the open wagon and let go as the rim brightens. Either hand can pick up the next crystal. Short side-to-side strokes near the chest also work when the mine is out of reach. The train waits indefinitely for all six landings.
+3. Follow the loaded train along the right-hand line into the daylight. Delivery happens beyond the horizon. The sky darkens and hanging lanterns light up.
+4. The empty train returns on the left line at night. Daylight returns as the next room blueprint opens.
 
-4. Watch the empty train climb onto the five-arch viaduct, curve around the lake, cross the upper ridge and descend through the mountain toward the left portal.
+All eight room layouts share the Glasswater window. The Alpine Valley source and its separate tests remain available for future maps.
 
-All five room layouts share the same valley. The engine travels 12.02 model metres inside the wall. The full crossing takes about 14.85 seconds including the wharf stop.
+### Glasswater · 13 December 2026
+
+- The original cloud painting is baked into `journey/summer-sky.webp`. The window shader in `journey/tide.js` reflects it into rippled shallows and draws sleepers, rails, train shade and broken lantern reflections. Two merged meshes supply the posts and lantern glass.
+- The train and lamps use the same vanishing point as the water in each eye. The depth taper starts at the wall. A constant-radius turn on `journey/tide-route.js` keeps the locomotive and wagon coupled out of sight during the delivery.
+- In the standalone viewer select Follow train and Assist. Inspect both crossings and the transition back to daylight. The desktop renderer submitted 3 window scenery calls and 2,882 triangles. Check real Quest stereo, frame time, fine rail shimmer and alignment at extreme viewing angles before release.
+
+### The hidden geode · 13 December 2026
+
+While the wagon waits and no crystal is in transit, lean just through the centre of the ring from the front. Keep your feet still. Look around the gallery, then lean back to resume loading. Skip the optional peek if the ring is out of comfortable reach. In the desktop viewer use Assist for building, turn it off as the train approaches, then choose Peek inside, drag to look around and use Pull back or Escape.
+
+- `journey/peek.js` converts the SDK head pose into the angled collar's local space. Both eyes switch together. Entry and exit thresholds differ to avoid rapid toggling near the rim. Sideways or deep movement also exits. Entry is disabled below 56% railway scale or when PlayWall flags the wall as too close. The game does not move the headset or change the XR session.
+- The hall remains fixed to the same stage. `journey/cavern.js` shares the forward gallery design with the outside view. `journey/vault.js` closes the tunnel into a crystal chamber with a hanging sunstone, timber walk, pool, lamps and drifting sparks. The chamber uses one batched draw and a depth range that keeps the wall behind it.
+- In IWER a simulated headset approached the parked train's mine, crossed the front, stayed inside through small movements, pulled back with cargo unchanged and returned to the menu. Controller model downloads reported certificate errors. No frame errors were recorded. Desktop tests include a full turn, vertical views and resuming delivery after a visit.
+- Still to check in physical Quest passthrough are alignment, comfort on entry and exit, nearby real obstacles, stereo depth, brightness and frame time. Room scans may be missing or incomplete.
+
+### Loading by hand · 13 December 2026
+
+The new interaction is limited to the loading stop. In the desktop viewer, select Follow train, start Assist and switch it off during approach. Drag a gem to the wagon. Release outside the wagon to see it return. Leave Assist on for automatic loading.
+
+- `journey/interaction.js` uses IWSDK's OneHandGrabbable on a single invisible sphere over the nearest sunstone. GrabSystem identifies the holder. A depth-tested cutout follows the SDK hand skeleton during loading and is detached on exit. The cutout uses PlayWall's existing passthrough technique and needs no scene depth permission.
+- `journey/grasp.js` uses the shared fingertip midpoint and pinch strength for small crystals that are closer together than the SDK grab sphere. The first hand owns the crystal until release. The code tolerates 65 ms of open fingers and 230 ms of missing tracking. A miss returns the crystal. The wagon accepts a small area over the rim and guides the gem to a free seat. A landing plays the next note and emits sparks.
+- A direct palm pass reveals crystals. The accessible sweep near the chest still works away from the mine. The chute remains available for Assist and for palm input without fingertip data.
+- IWER used an accelerated controller to build the first route, squeeze a crystal, move it over the wagon, release it, verify cargo reached one and return to the menu. External controller meshes failed certificate checks. The app reported no frame errors. A separate stepped Chromium pointer run placed all six and reached departure.
+- Quest checks still needed include passthrough at fingertip edges, hand tracking around the barrel, pinch comfort, recovery when fingers leave view and frame rate.
+
+### Sunstone Mine · 13 December 2026
+
+The wood and brass collar encloses a 53.6 cm opening in model space. The gallery in `journey/cavern.js` reaches 5.6 m back. Both dimensions scale with the railway. Four timber frames surround a plank crossing. Lanterns flicker against the beams and the crystal veins pulse more slowly.
+
+Each eye projects its own view through the circular opening. The gallery shader keeps vertices on their eye rays and fits the rendered depth into the last 4 cm of the barrel. It relies on uniform scaling. The interactive sand, chute and falling gems stay in ordinary room space. Only the gallery bypasses the railway window clip. The room planner checks clearance around the physical collar.
+
+To inspect on desktop, enable Follow train and Assist, then turn Assist off during approach. Toggle Side view while parked. Drag each gem into the wagon to resume. On Quest check eye alignment, nearby hand tracking, oblique views, clearance above the suspension bridge and frame rate.
+
+### Wind and light · 13 December 2026
+
+Keep the ordinary room rails floating and the view between the sleepers open. The reference for warm accents against cool blue-green and lavender shadows was the [Movies in Color palette study collected by Ewen Henderson](https://github.com/ewenme/ghibli). All bridge shapes, mills and pendants are original procedural geometry.
+
+- Cedar Ridge uses an open jade bow. Suncrest Viaduct has cream arches. Both have windmills. On tight bends the mill shrinks and moves to the convex edge.
+- Starlight Pass carries a red suspension bridge. Flying Eight has a festival cord. Twin Spirals has shallow arches and omits pendants to clear the lower deck. Summit Express has green towers with fan stays following the bends.
+- `journey/wayside.js` batches paper lanterns, mills and sails. Each fixture appears with its own bay. `journey/headlight.js` aims from the existing headlamp towards the upcoming track, brightens at dusk and fades at the portals. Only the room rails, plates, brass heads and sleepers receive it. There is no real-room or valley illumination.
+- To review, select Family room and Cedar Ridge, then use Assist. On Starlight Pass watch the headlight on the first bend after loading. In Quest check contrast against passthrough, swing clearance, headset frame rate and audio balance.
+
+62 local tests and 184 repository tests passed. The clearance suite includes attached decorations and furniture on either side. Quest performance, comfort and perceived brightness still need headset testing.
+
+### Track and bridge craftsmanship · 13 December 2026
+
+In the desktop viewer choose Family room, then Cedar Ridge, Suncrest Viaduct or Starlight Pass. Turn sound on and sweep the amber bridge guides, then the blue track. Assist can demonstrate a full delivery.
+
+The floating rails and sleepers use instanced sections from `journey/joinery.js`. The grain texture is generated once per game and disposed with the material. Valley track keeps its original geometry. Diagonal members pivot into place, columns extend and fittings turn into their seats. The construction sound scheduler uses the existing PlayWall audio helpers. Contact times follow each bay's animation, with separate rate limits per material and stale events discarded after a stall.
+
+54 local tests and 184 repository tests passed. Reviewed the three bridge styles in Chromium and checked the assembly timing with a stepped desktop capture. Check audio balance, contrast against passthrough, hand feel and sustained frame rate on the longest route on Quest.
+
+### Floating crossings and spirals · 13 December 2026
+
+After Starlight Pass, Flying Eight swaps the outgoing and returning tracks at a two-level crossing. Twin Spirals climbs from below the sockets to the stone bridge and descends on the way back. Summit Express adds a spiral to the lower approach of the figure eight. In the desktop viewer choose Family room, select journeys 6–8 and press Assist. Try Left sofa on Summit Express to move the spiral to the other side. The mine opens on the final approach.
+
+`journey/adventure.js` builds tangent turns and eased grades in the existing room planner. The planner tries the opposite side or a single coil when a full pair does not fit. Summit Express can run as a suspended figure eight in compact spaces. Missing scans and very tight fits use simpler routes. The desktop Classic routes option deliberately bypasses room fitting. Routes stay fixed during play. All bridges, including the low crossing spans, hang from the rails.
+
+51 local tests passed, including bridge clearance, non-adjacent track clearance and eight consecutive deliveries in both fallback and large-room layouts. Stepped Chromium runs completed journeys 6–8 and a mirrored Summit Express. Check the upper and lower hand targets, physical mine reach and frame rate on Quest. Scans are estimates and cannot guarantee a clear reach.
+
+### Room layouts · 13 December 2026
+
+At the start of each delivery, `journey/room-route.js` fits two independent sets of tangent arcs and straight runs to the wall's existing room bounds and furniture boxes. The head depth helps place the loading point. The track stays fixed until the train is back inside. Use short strokes near the chest to finish distant sections. Bridge assemblies hang from the track. There are no floor or tabletop legs.
+
+The desktop room picker simulates four layouts at a fixed wall size. Choose Starlight Pass and compare Compact room (3.79 m), Family room (7.76 m), Left sofa (6.03 m) and Great hall (12.03 m). These lengths exclude the valley. Classic routes shows the original shapes. Switch layouts before building or use Assist to complete a single trip.
+
+Missing room data retains the old compact layout. If a full scan yields no fit, the planner uses the shortest loop with the current bridge. The fallback is not a clearance guarantee. Room bounds can be approximate, furniture may be absent from a scan, and moving obstacles are not tracked during a trip. Keep the play area clear. Check headset reach and performance on the longest routes before release.
+
+32 railway tests and 184 repository tests passed. Stepped Chromium playback completed the fifth Great hall delivery with all six crystals and opened the next blueprint.
 
 ### Run and package
 
@@ -45,7 +114,7 @@ The single HTML file embeds the locomotive, renderer and landscape. The Quest ve
 
 ### Crystal mine
 
-The octagonal mine in `journey/mine.js` is a closed mesh with a recessed gallery and a solid back. The sand bed retains cuts until the next load. Ridges slump over one second and airborne grains use a fixed pool. The local palm sweep uses the same yaw as the mine. The accessible chest-level gesture operates the next available deposit. Neither gesture requires a pinch.
+The circular collar is open at the front and closed at the back. The sand bed retains cuts until the next load. Ridges slump over one second and airborne grains use a fixed pool. The local palm sweep uses the same yaw as the mine. The accessible chest-level gesture operates the next available deposit. Neither gesture requires a pinch.
 
 The loading spout uses the wagon pose on each grade, including extra clearance on the suspension bridge. The chute and crystals use the same lip and outlet points. The mine opens on approach and folds away on departure. The mine uses the existing railway group, clipping, audio and disposal paths.
 

@@ -7,15 +7,15 @@ import {railway} from './play.js';
 import {capacity,loader} from './cargo.js';
 import {RADIUS} from '../model/motion.js';
 import {speedFor} from './traction.js';
-import {berthX} from './valley-route.js';
-import {berthZ} from './station.js';
+import {radius as berthX} from './valley-route.js';
+import {crossing} from './tide-route.js';
 // Exercise the scene and the state machine without WebGL or XR.
-test('five freight journeys, continuous running gear and six crystals delivered exactly once per trip',async()=>{
+for(const width of [null,2.75])test('eight complete freight journeys with '+(width?'wide room':'compact fallback'),async()=>{
  const bytes=readFileSync(new URL('../model/emerald-express.glb',import.meta.url));
  const engine=(await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),'')).scene;
  let whistles=0;
  const stage=new Group(),sound={tone(o){if(o.f2===466)whistles++},noise(){},success(){}};
- const game=railway({painting:new Texture(),PW:1.1,PH:.66,group:stage,room:{glassZ:-.018},space:()=>({scanned:true,z1:2})},engine,sound);
+ const game=railway({painting:new Texture(),PW:1.1,PH:.66,group:stage,room:{glassZ:-.018},space:()=>({scanned:true,z1:2,x0:width?-width:undefined,x1:width??undefined})},engine,sound);
  const tick=(hands=[])=>game.update(1/60,hands);
  const car=stage.getObjectByName('Crystal Wagon'),gems=stage.getObjectByName('Sun crystals');
  const matrix=new Matrix4(),pos=new Vector3();
@@ -25,19 +25,20 @@ test('five freight journeys, continuous running gear and six crystals delivered 
  };
  assert.equal(game.state.phase,'build');
  const sweepAll=()=>{
-   for(const p of game.points)tick([{id:'left',hand:true,shape:{palm:p.clone().multiplyScalar(game.root.scale.x).add(game.root.position)}}]);
+   const phase=game.state.phase;
+   for(const p of game.points)if(game.state.phase===phase)tick([{id:'left',hand:true,shape:{palm:p.clone().multiplyScalar(game.root.scale.x).add(game.root.position)}}]);
  };
- for(let round=1;round<=5;round++){
+ for(let round=1;round<=8;round++){
    assert.ok(engine.position.z<-.155 && car.position.z<-.11);
    assert.equal(game.state.deliveries,round-1);
    assert.equal(game.state.cargo,0);
    if(round>=3){
      assert.equal(game.state.phase,'bridge');
      assert.equal(game.state.built,0);
-     assert.equal(game.points.length,round===3?7:9);
+     assert.equal(game.points.length,game.state.beamCount);
      sweepAll();
-     assert.equal(game.state.beams,round===3?7:9);assert.equal(game.state.phase,'settle');
-     for(let i=0;i<90;i++)tick();
+     assert.equal(game.state.beams,game.state.beamCount);assert.equal(game.state.phase,'settle');
+     for(let i=0;i<130;i++)tick();
    }
    assert.equal(game.state.phase,'build');assert.equal(game.state.round,round);
    for(let i=0;i<15;i++)tick();
@@ -51,7 +52,7 @@ test('five freight journeys, continuous running gear and six crystals delivered 
    const stops=[],loading=new Set(),unloading=new Set();
    let wait=0,inside=0;
    let phase='gold';
-   for(let j=0;j<2000&&!['build','bridge'].includes(game.state.phase);j++){
+   for(let j=0;j<4800&&!['build','bridge'].includes(game.state.phase);j++){
     let hands=[];
     if(game.state.phase==='loading'){
       wait++;
@@ -88,7 +89,7 @@ test('five freight journeys, continuous running gear and six crystals delivered 
       }
     }
     if(phase==='unloading'){
-      assert.ok(Math.abs(car.position.x-berthX)<1e-6 && Math.abs(car.position.z-berthZ)<.006);
+      assert.ok(Math.abs(car.position.x-berthX)<1e-6 && Math.abs(car.position.z+crossing.berth)<.006);
       assert.equal(state.cargo+state.unloaded,capacity);
       assert.equal(gems.count,state.cargo);
       unloading.add(state.unloaded);
@@ -101,7 +102,7 @@ test('five freight journeys, continuous running gear and six crystals delivered 
     }
    }
    assert.ok(inside>=12&&inside<=15,'inside time '+inside);
-   assert.deepEqual(stops,['approach','loading','lap','unloading','celebrate','return',round>=2&&round<5?'bridge':'build']);
+   assert.deepEqual(stops,['approach','loading','lap','unloading','celebrate','return',round>=2&&round<8?'bridge':'build']);
    assert.deepEqual([...loading],[0,1,2,3,4,5,6]);
    assert.deepEqual([...unloading],[0,1,2,3,4,5]);
    assert.equal(whistles,3*round);

@@ -1,90 +1,38 @@
 import * as T from 'three';
 import {group,kit,mesh} from './art.js';
+import {collar,cavern,centre} from './cavern.js';
 
-const yaw=.44, cs=Math.cos(yaw), sn=Math.sin(yaw);
+export const sandSlope=.68;
+export const yaw=.44;
+const cs=Math.cos(yaw), sn=Math.sin(yaw);
 const gold=0xffc453,oak=0x834322,teal=0x135952;
-const centre=.067;
 const clamp=T.MathUtils.clamp;
 export const lip=new T.Vector3(.021,-.018,.045);
 export const outlet=new T.Vector3(.29,-.126,.065);
 export function surface(x,z){
- return -.68*z+.004*Math.sin(57*x+23*z)+.003*Math.cos(62*z-20*x);
+ return -sandSlope*z+.004*Math.sin(57*x+23*z)+.003*Math.cos(62*z-20*x);
 }
 export function toMine(v,x,y,z){
  return v.set(x*cs+z*sn,y,z*cs-x*sn);
 }
 
-// Closed, tapered rock shell. Each loop is an actual cross section, from
-// the back cap around the outside, across the rim and into the gallery.
-function gallery(parent){
- const k=kit(parent),tau=Math.PI*2;
- const loop=(r,z,twist=0,rough=0)=>Array.from({length:8},(_,i)=>{
-   const a=(i+.5)*tau/8+twist,d=r*(1+rough*Math.cos(i*33+z*18));
-   return [Math.sin(a)*d,centre+Math.cos(a)*d,z+rough*.09*Math.sin(7*i)];
- });
- let last=loop(0,-.291);
- function band(r,z,c,twist=0,rough=0){
-   const next=loop(r,z,twist,rough);
-   for(let i=0;i<8;i++){
-     const j=(i+1)%8,points=[last[i],last[j],next[i],last[j],next[j],next[i]];
-     const g=new T.BufferGeometry();
-     g.setAttribute('position',new T.Float32BufferAttribute(points.flat(),3));
-     g.computeVertexNormals();
-     k.add(g,Array.isArray(c)?c[i%c.length]:c,0,0,0);
+// A shallow wooden tray joins the real sand surface to the barrel.
+function tray(parent){
+ const k=kit(parent);
+ k.box(oak,0,-.071,-.035,.26,.036,.15);
+ k.box(0x245459,0,-.056,.038,.229,.019,.019);
+ k.box(gold,0,-.046,.04,.236,.004,.018);
+ for(const sign of [-1,1]){
+   for(let j=0;j<10;j++){
+     const x=.126+.011*j,y=-.068+.00078*j*j;
+     k.add(new T.DodecahedronGeometry(.046).scale(.87,1.05,1.9),[0xb66b40,0x87514b,0x663743][j%3],sign*x,y,-.061,j);
    }
-   last=next;
- }
- band(.124,-.236,0x483338,.28,.12);
- band(.181,-.108,[0x553a35,0x684738,0x413135],.14,.06);
- band(.199,-.057,oak);
- band(.209,-.041,0xb76a34);
- band(.209,-.031,gold);
- band(.209,.009,oak);
- band(.203,.022,0xd38340);
- band(.196,.024,0xffdb79);
- band(.192,.024,0x502619);
- band(.171,.024,[0xad5c2c,0xb96530,0x994421]);
- band(.166,.029,0x633115);
- band(.157,.029,gold);
- band(.153,.023,0xffe698);
- band(.153,.008,0xb66722);
- band(.157,-.003,0x5a3325);
- band(.158,-.067,[0xbf743d,0x8e4a2e,0xad6534],.13,.06);
- band(.134,-.134,[0x673326,0x9f5232,0x7c4230],-.17,.08);
- band(.104,-.198,[0x382337,0x572838,0x6b3930],.15,.13);
- band(.064,-.233,0x311d31,-.24,.12);
- band(0,-.26,0x170f28);
- for(let i=0;i<8;i++){
-   const a=i*tau/8,x=Math.sin(a),y=Math.cos(a);
-   for(const s of [-1,1]){
-     const u=x*.166+y*s*.049,v=centre+y*.166-x*s*.049;
-     k.add(new T.CylinderGeometry(.006,.006,.005,8),gold,u,v,.026,0,Math.PI/2);
-     k.box(0x693619,u,v,.029,.007,.001,.001,-a+.45);
-   }
-   k.box(0x633520,x*.167,centre+y*.167,.025,.039,.022,.005,-a);
-   k.box(gold,x*.167,centre+y*.167,.029,.032,.018,.004,-a);
-   k.box(teal,x*.167,centre+y*.167,.032,.015,.015,.004,Math.PI/4-a);
-   for(const r of [.161,.174])k.box(0x713616,x*r,centre+y*r,.0243,.123,.001,.001,-a);
- }
- // Geodes at different depths catch warm light against the cool rear wall.
- for(const [x,y,z] of [[-.117,.065,-.062],[.109,.074,-.077],[-.052,.124,-.176],[.046,.155,-.118]]){
    for(let j=-1;j<=1;j++){
-     const h=j===0?.057:.038;
-     const a=Math.sign(x)*.55+j*.38;
-     k.add(new T.OctahedronGeometry(1).scale(.011,h,.012),
-       j===0?0x66e8d7:0x22adaa,x+j*.013,y,z,a);
+     k.add(new T.OctahedronGeometry(1).scale(.015,.039+.014*Math.cos(j*2),.014),
+       j?0x27bcc1:0x86fff0,sign*(.183+j*.017),.014,-.045,j*.29+sign*.24);
    }
  }
- // Raised brass-edged sill retains the loose sand at the mouth.
- k.box(oak,0,-.064,.029,.153,.036,.05);
- k.box(gold,0,-.046,.03,.155,.004,.05);
- for(const side of [-1,1]){
-   k.box(0x9e5629,side*.089,-.032,.028,.08,.032,.046,side*.79);
-   k.box(gold,side*.078,-.02,.028,.079,.003,.047,side*.79);
- }
- const shell=k.finish();
- shell.material.side=T.DoubleSide;
- shell.material.emissive.setHex(0x160808);
+ k.finish();
 }
 
 function chute(parent){
@@ -156,7 +104,8 @@ export function sandBed(){
 export function mine(parent,sfx){
  const root=group(parent),cave=group(root);
  root.name='Crystal mine';cave.rotation.y=yaw;
- gallery(cave);chute(root);
+ collar(cave);tray(cave);chute(root);
+ const animate=cavern(cave);
  const sand=sandBed();
  const bed=mesh(cave,sand.geo,new T.MeshStandardMaterial({vertexColors:true,flatShading:true,side:T.DoubleSide,roughness:1}));
  bed.frustumCulled=false;
@@ -180,9 +129,9 @@ export function mine(parent,sfx){
    }
  }
  function update(dt){
-   elapsed+=dt;
+   elapsed+=dt;animate(dt);
    for(let i=0;i<32;i++){
-     const a=.2+(i%16)*.18,z=-.06-(i%5)*.03,r=.122+z*.19;
+     const a=.1+(i%16)*.197+.05*Math.sin(i*9+elapsed*.64),z=-.048-(i%5)*.009,r=.201+.021*Math.sin(i*85+elapsed*.52);
      const size=.0019+.00155*Math.sin(i*31+elapsed*3);
      matrix.makeScale(size,size*1.9,size).setPosition(r*Math.cos(a),centre+r*Math.sin(a),z);
      flecks.setMatrixAt(i,matrix);

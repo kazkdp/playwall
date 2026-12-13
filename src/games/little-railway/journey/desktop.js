@@ -1,3 +1,5 @@
+import {centre as mineCentre} from './cavern.js';
+import {toMine,sandSlope} from './mine.js';
 import {capacity} from './cargo.js';
 import {journeys} from './route.js';
 import {kit} from './art.js';
@@ -58,8 +60,15 @@ async function start(){
  $('audio').onclick=()=>{ctx??=new AudioContext();ctx.resume();on=!on;$('audio').textContent=on?'Sound on':'Sound off'};
  const loader=new GLTFLoader();
  const asset=window.railModel?await loader.parseAsync(Uint8Array.from(atob(window.railModel),c=>c.charCodeAt(0)).buffer,''):await loader.loadAsync('../model/emerald-express.glb');
- const painting=await valleyTexture(window.paintedLake||"emerald-valley.webp");
- const game=railway({painting,PW,PH,group:stage,room:{glassZ:0},space:()=>({scanned:true,z1:3})},asset.scene,
+ const painting=await valleyTexture(window.paintedLake||"summer-sky.webp");
+ const rooms={small:[.9,1.4],family:[1.65,2.4],sofa:[1.65,2.4],large:[2.75,3.4]};
+ const space=()=>{
+   const size=rooms[$('room').value];
+   return size?{scanned:true,x0:-size[0],x1:size[0],z1:size[1]}:{scanned:false};
+ };
+ const furniture=()=>$('room').value==='sofa'?[{min:[-1.8,-1,.12],max:[-.83,.25,1.9]}]:[];
+ const previewHead=new T.Object3D();
+ const game=railway({previewHead,painting,PW,PH,group:stage,room:{glassZ:0,furniture},space},asset.scene,
  {tone,noise,success:()=>[523,659,784,1046].forEach((f,i)=>tone({f,at:i*.1,d:.4}))});
  journeys.forEach((j,i)=>$('route').add(new Option((i+1)+' · '+j.name,i+1)));
  let cameraRound=0,follow=false,zoom=0,reveal=0;
@@ -69,7 +78,7 @@ async function start(){
    $('follow').setAttribute('aria-pressed',String(follow));
    $('follow').textContent=follow?'Following':'Follow train';
  };
- // The inspection camera stays outside the wall, even at the wharf.
+ // Hold the complete window in view while the train crosses the water.
  const wagon=stage.getObjectByName('Crystal Wagon');
  const pan=new T.Vector3();
  const aim=new T.Vector3(),offset=new T.Vector3(),focus=new T.Vector3(),eye=new T.Vector3();
@@ -83,14 +92,18 @@ async function start(){
    const load=phase==='loading'||phase==='approach'?1:0;
    reveal=T.MathUtils.damp(reveal,load,3,dt);
    const dock=T.MathUtils.smoothstep(-target.z,.25,1.02);
-   aim.copy(target).lerp(pan,.60*load);
-   aim.y+=.052*load;
+   aim.copy(target).lerp(pan,.91*load);
+   aim.y+=.046*load;
    aim.x*=1-dock;
-   if(phase==="return"){aim.x=target.x*.68;aim.y+=.06}
    aim.z+=dock*.094;
-   close.copy(aim).add(offset.set(.15*(1-dock),.24,.535+.54*load).multiplyScalar(scale));
+   close.copy(aim).add(offset.set(.15*(1-dock)+(side?.79:.29)*load,.24+.057*load,.535+(side?.45:.73)*load).multiplyScalar(scale));
    close.z=Math.max(.08,close.z);
-   if(phase==="return"){close.x=target.x*.17;close.z=.36*scale;close.y=.18}
+   const crossing=phase==='return'||phase==='celebrate'||phase==='unloading'?1:
+     phase==='lap'?T.MathUtils.smoothstep(-target.z,-.62,.04):0;
+   if(crossing){
+     aim.lerp(new T.Vector3(0,0,0),crossing);
+     close.lerp(new T.Vector3(side?.42:0,.14,1.24*scale),crossing);
+   }
    if(zoom<.001){focus.copy(aim);eye.copy(close)}
    const blend=1-Math.exp(-dt*5);
    focus.lerp(aim,blend);eye.lerp(close,blend);
@@ -103,13 +116,13 @@ async function start(){
    cam.updateMatrixWorld();
  }
  function resize(){
-   pan.copy(game.trayCentre).add(game.root.position);
+   pan.copy(game.trayCentre).multiplyScalar(game.root.scale.x).add(game.root.position);
    cameraRound=game.state.round;
    $('route').value=1+(cameraRound-1)%journeys.length;
    renderer.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;
    const extra=Math.max(0,1.18/cam.aspect-1);
    const {bridge,height}=game.state.route;
-   const depth=bridge==='suspension'||bridge==='stone'?.44:bridge?.19:cameraRound%5===2?.16:0;
+   const depth=bridge==='suspension'||bridge==='stone'?.44:bridge?.19:cameraRound%journeys.length===2?.16:0;
    const night=bridge==='suspension';
    key.color.setHex(night?0xffcb9b:0xffefd2);
    key.intensity=night?.96:1.4;
@@ -117,17 +130,62 @@ async function start(){
    scene.environmentIntensity=night?.48:.8;
    document.body.style.background=night?'radial-gradient(ellipse at 50% 48%,#384068,#080d23 78%)':'';
    wide.set(side?.69:0,.172+height*.57+extra*.49,1.82+extra*1.58+depth);
-   centre.set(0,bridge?-.134+height*.43:-.072,.28);cam.updateProjectionMatrix();frame(0);
+   const route=game.state.route;
+   if(route.depth){
+     const setback=Math.max(1.22,(route.width+.3)/(.34*cam.aspect));
+     if(route.shape){
+       wide.set(side?setback*.52:0,.62+setback*(side?.41:.78),route.depth+setback*.69);
+     }else wide.set(side?setback*.45:0,.73+setback*.51,route.depth+setback);
+   }
+   centre.set(0,bridge?-.134+height*.43:-.072,route.depth?route.depth*.51:.28);cam.updateProjectionMatrix();frame(0);
  }
  resize();addEventListener('resize',resize);
- $('route').onchange=()=>{game.previewRoute(Number($('route').value));progress=0;pointer=null;resize()};
+ $('room').onchange=$('route').onchange=()=>{game.previewRoute(Number($('route').value));progress=0;pointer=null;resize()};
  $('view').onclick=()=>{side=!side;$('view').textContent=side?'Front view':'Side view';resize()};
  $('help').onclick=()=>{assist=!assist;$('help').textContent=assist?'Manual':'Assist'};
+ let visit=false,heading=0,pitch=0,previous;
+ function togglePeek(){
+   if(!visit&&$('peek').hidden)return;
+   visit=!visit;pointer=null;drag=false;opening=0;heading=pitch=0;
+   if(assist)$('help').click();
+ }
+ $('peek').onclick=togglePeek;
+ addEventListener('keydown',e=>{if(e.key==='Escape'&&visit)togglePeek()});
+ let drag=false,opening=0;
+ const sunstones=stage.getObjectByName('Sun crystals'),gemMatrix=new T.Matrix4();
  const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),-game.root.position.y);
  function pick(e){
+   if(visit){
+     if(e.type==='pointermove'&&previous){
+       heading+=(e.clientX-previous.x)*.007;
+       pitch=T.MathUtils.clamp(pitch+(e.clientY-previous.y)*.007,-1.54,1.54);
+     }
+     previous={x:e.clientX,y:e.clientY};
+     return;
+   }
    ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam);
    if(game.state.phase==='loading'){
-     const face=new T.Plane().setFromNormalAndCoplanarPoint(cam.getWorldDirection(new T.Vector3()),pan);
+     const destination=game.state.wagon;
+     if(e.type==='pointerdown'){
+       opening=0;drag=false;
+       let best=.036;
+       for(let i=game.state.released;i<sunstones.count;i++){
+         sunstones.getMatrixAt(i,gemMatrix);
+         const centre=new T.Vector3().setFromMatrixPosition(gemMatrix).applyMatrix4(sunstones.matrixWorld);
+         const distance=ray.ray.distanceToPoint(centre);
+         if(distance<best){best=distance;pointer=centre;drag=true}
+       }
+       if(drag)return;
+     }
+     if(drag){
+       const a=pan.clone().project(cam),b=destination.clone().project(cam);
+       const dx=b.x-a.x,dy=b.y-a.y;
+       const t=T.MathUtils.clamp(((2*e.clientX/innerWidth-1-a.x)*dx+(1-2*e.clientY/innerHeight-a.y)*dy)/(dx*dx+dy*dy),0,1);
+       const plane=new T.Plane().setFromNormalAndCoplanarPoint(cam.getWorldDirection(new T.Vector3()),pan.clone().lerp(destination,t));
+       pointer=ray.ray.intersectPlane(plane,new T.Vector3());
+       return;
+     }
+     const face=new T.Plane().setFromNormalAndCoplanarPoint(toMine(new T.Vector3(),0,1,sandSlope).normalize(),pan);
      pointer=ray.ray.intersectPlane(face,new T.Vector3());
      return;
    }
@@ -147,13 +205,16 @@ async function start(){
  }
  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);pick(e)};
  canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId))pick(e)};
- canvas.onlostpointercapture=()=>pointer=null;
+ canvas.onlostpointercapture=()=>{
+   if(drag){drag=false;opening=.12}
+   else pointer=null;
+ };
  let last=performance.now(),progress=0;
  renderer.setAnimationLoop(now=>{
    const dt=Math.max(0,Math.min(.075,(now-last)/1000));last=now;
    const st=game.state;let p=pointer;
    if(st.round!==cameraRound)resize();
-   $('route').disabled=!['build','bridge'].includes(st.phase);
+   $('room').disabled=$('route').disabled=!['build','bridge'].includes(st.phase);
    if((st.phase==='build'||st.phase==='bridge')&&assist){
      progress=Math.min(game.points.length-1,progress+dt*(st.phase==='bridge'?3:10));
      p=game.points[Math.floor(progress)].clone().multiplyScalar(game.root.scale.x).add(game.root.position);
@@ -161,17 +222,33 @@ async function start(){
      progress+=dt;
      p=pan.clone();p.x-=.105*Math.cos(progress*3);
    }else progress=0;
-   game.update(dt,p?[{id:'touch',shape:{palm:p,curl:0}}]:[]);
+   const shape={palm:p,curl:0};
+   if(st.phase==='loading'&&!assist){shape.tip=p;shape.pinch=drag?1:0}
+   if(st.phase==='loading'){
+     previewHead.position.copy(pan).add(toMine(new T.Vector3(),0,mineCentre,visit?-.042:.21).multiplyScalar(game.root.scale.x));
+   }
+   game.update(dt,p?[{id:'touch',shape}]:[]);
+   if(opening>0&&(opening-=dt)<=0)pointer=null;
    if(st.phase==='lap'){assist=false;$('help').textContent='Assist'}
-   $('guide').textContent=st.phase==='bridge'?'Sweep the '+st.route.bridge+' bridge · '+st.beams+'/'+st.route.bays:
+   $('guide').textContent=st.phase==='bridge'?(st.bridges>1?'Build '+st.bridges+' bridges':'Sweep the '+st.route.bridge+' bridge')+' · '+st.beams+'/'+st.beamCount:
      st.phase==='settle'?'Locking the beams…':st.phase==='fasten'?'Fastening the rails…':
-     st.phase==='build'?'Drag along the blue rails · '+st.built+'/'+st.total:
+     st.phase==='build'?'Drag along the blue rails · '+st.built+'/'+st.total+' · '+st.roomLength.toFixed(1)+' m':
      st.phase==='approach'?'The Emerald Express arrives':
-     st.phase==='loading'?(st.released<capacity?'Dig through the sand':'Loading')+' · '+st.cargo+'/'+capacity:
-     st.phase==='unloading'?'Rosebank Wharf · '+st.unloaded+'/'+capacity:
+     st.phase==='loading'?(st.holding?(st.aimed?'Release into the wagon':'Drag to the wagon'):st.released<capacity?'Drag a crystal to the wagon':'Loading')+' · '+st.cargo+'/'+capacity:
+     st.phase==='unloading'?'Beyond the horizon · '+st.unloaded+'/'+capacity:
      st.phase==='celebrate'?'Delivery '+st.deliveries+' complete!':
-     st.phase==='return'?'Through the valley':st.phase==='lap'?'Bound for Rosebank':'Track complete!';
+     st.phase==='return'?'Returning by lantern light':st.phase==='lap'?'Across the water':'Track complete!';
+   $('peek').hidden=st.phase!=='loading'||st.holding||st.cargo!==st.released||st.cargo===capacity||game.root.scale.x<.56;
+   $('peek').textContent=visit?'Pull back':'Peek inside';
+   $('view').hidden=$('help').hidden=visit;
    frame(dt);
+   if(st.inside){
+     $('guide').textContent='Drag to look around';
+     cam.position.copy(previewHead.position);
+     cam.rotation.set(pitch,game.hall.rotation.y+heading,0,'YXZ');
+   }
+   const fov=st.inside?86:42;
+   if(cam.fov!==fov){cam.fov=fov;cam.updateProjectionMatrix()}
    renderer.render(scene,cam);
  });
 }

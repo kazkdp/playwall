@@ -1,7 +1,7 @@
+import {grasp} from './grasp.js';
 import * as T from 'three';
 import {mine,lip,outlet,toMine,digPoint,surface} from './mine.js';
 import {hitch} from './route.js';
-import {berthZ,chestZ,chestX} from './station.js';
 
 export const capacity=6;
 const notes=[523,587,659,784,880,1047];
@@ -14,15 +14,15 @@ const stagger=.235, transit=.88, unloadStep=.216, transfer=.82;
 export function loader(trayCentre,onStroke){
  const last=new Map();
  let work=0;
- function reset(){last.clear();work=0}
+ function reset(done=0){last.clear();work=done*.022}
  function step(samples,eye,scale,dt){
    let stroke=0;
    for(const id of last.keys())if(!samples.some(q=>q.id===id))last.delete(id);
-   for(const {id,p} of samples){
+   for(const {id,p,manual} of samples){
      const prev=last.get(id);
      const near=Math.abs(p.x-trayCentre.x)<.155 && Math.abs(p.y-trayCentre.y)<.11 &&
        Math.abs(p.z-trayCentre.z)<.145;
-     const assist=eye && Math.abs(p.x-eye.x)*scale<.38 && (eye.z-p.z)*scale>.16 &&
+     const assist=eye && (!manual||p.distanceTo(trayCentre)>.24) && Math.abs(p.x-eye.x)*scale<.38 && (eye.z-p.z)*scale>.16 &&
        (eye.z-p.z)*scale<.55 && (eye.y-p.y)*scale>.14 && (eye.y-p.y)*scale<.58;
      if(!near&&!assist){last.delete(id);continue}
      if(prev && dt>0 && dt<.16 && prev.distanceTo(p)*scale<.17){
@@ -31,7 +31,7 @@ export function loader(trayCentre,onStroke){
        // the back-and-forth jitter of a resting tracked palm.
        if(d*scale<.006)continue;
        const amount=near?d:d*scale*.5;
-       stroke=Math.max(stroke,amount);
+       if(!manual||!near)stroke=Math.max(stroke,amount);
        onStroke?.(prev,p,amount,near);
      }
      last.set(id,p);
@@ -39,7 +39,7 @@ export function loader(trayCentre,onStroke){
    work+=stroke;
    return Math.min(capacity,Math.floor(work/.022));
  }
- return {step,reset};
+ return {step,reset,forgetHands(){last.clear()}};
 }
 
 function crystals(parent){
@@ -65,6 +65,7 @@ export function cargo(parent,car,sfx){
    return {x,z,base:toMine(new T.Vector3(),x,surface(x,z)-.014,z)};
  });
  const order=stones.slice(),entrance=new T.Vector3();
+ const grip=grasp(parent,car,trayCentre,sfx);
  const touched=new Set();
  let contact;
  const sweep=loader(trayCentre,(prev,hand,amount,near)=>{
@@ -104,13 +105,28 @@ export function cargo(parent,car,sfx){
    trayCentre.y+=path.spec.bridge==='suspension'?.465:.365;
    entrance.copy(trayCentre).add(lip);
    pieceStart.copy(trayCentre).add(outlet);
+   grip.reset();state.holding=state.aimed=false;state.pickup=null;
+   for(const stone of stones){stone.lift=0;stone.drop=null}
    pocket.reset();touched.clear();contact=null;
    for(let i=0;i<capacity;i++)order[i]=stones[i];
    sweep.reset();next=0;releases.fill(Infinity);
    state.released=state.cargo=state.unloaded=0;
  }
  function load(state,time,samples,eye,scale,dt){
-   const requested=sweep.step(samples,eye,scale,dt);
+   const placed=grip.update(state,samples,order,dt,pocket);
+   if(placed){
+     const i=state.released++,j=order.indexOf(placed);
+     [order[i],order[j]]=[order[j],order[i]];
+     releases[i]=time+.28-transit;
+     next=time+.28;
+     sweep.reset(state.released);
+   }
+   // Keep the accessible chest gesture separate from a hand carrying a
+   // crystal. Clear stale palm samples before the next reach.
+   if(grip.held)sweep.reset(state.released);
+   const open=samples.filter(h=>!h.grab&&!(h.pinch>.32));
+   const requested=grip.held||placed?0:sweep.step(open,eye,scale,dt);
+   for(const stone of touched)stone.lift=Math.min(.047,stone.lift+dt*.24);
    while(state.released<requested){
      const index=state.released;
      const dist=o=>touched.has(o)?Math.hypot(o.x-contact.x,o.z-contact.z):Infinity;
@@ -123,7 +139,7 @@ export function cargo(parent,car,sfx){
      releases[state.released++]=next;
      next+=stagger;
    }
-   while(state.cargo<capacity && time>=releases[state.cargo]+transit)ring(state.cargo++);
+   while(state.cargo<capacity && time>=releases[state.cargo]+transit){grip.land();ring(state.cargo++)}
    return state.cargo===capacity && time>=releases[capacity-1]+transit+.52;
  }
  function unload(state,time){
@@ -133,11 +149,13 @@ export function cargo(parent,car,sfx){
    }
    return state.unloaded===capacity;
  }
- function draw(state,time,clock,glow,dt){
-   const loading=state.phase==='loading',drop=state.phase==='unloading';
+ function draw(state,time,clock,glow,dt,remaining){
+   const loading=state.phase==='loading';
    const waiting=state.phase==='approach'||state.phase==='build'||state.phase==='bridge'||
      state.phase==='settle'||state.phase==='fasten'||state.phase==='gold';
-   const show=state.phase==='approach'?ease((time-.38)/.58):loading?1:state.phase==='lap'?1-ease(time/.5):0;
+   // Leave the crossing in view until the wagon rounds the final bend.
+   const approach=state.route?.shape?ease((.82-remaining)/.34):ease((time-.38)/.58);
+   const show=state.phase==='approach'?approach:loading?1:state.phase==='lap'?1-ease(time/.5):0;
    if(show)pocket.update(dt);
    pan.visible=show>0;pan.scale.setScalar(show);
    gems.count=0;
@@ -152,9 +170,19 @@ export function cargo(parent,car,sfx){
        align=ease((age-.53)/(transit-.53));
        const stone=order[i];
        p.copy(stone.base).add(trayCentre);
-       if(age<0){
+       if(stone===grip.held){
+         p.copy(grip.point);spin=clock*1.45;
+         glow(p.x,p.y,p.z,.055);
+       }else if(age<0){
+         p.y+=stone.lift;
          if(loading)glow(p.x,p.y+.028,p.z,.018+.009*Math.sin(clock*4+stone.x*29));
+       }else if(stone.drop&&age<transit){
+         const t=clamp(1-(transit-age)/.28);
+         p.lerpVectors(stone.drop,seat,ease(t));
+         p.y+=.045*Math.sin(Math.PI*t);
+         spin=2*Math.PI*t;
        }else if(age<.25){
+         p.y+=stone.lift;
          const u=age/.25;
          p.lerp(entrance,ease(u));
          p.y+=.078*Math.sin(Math.PI*u);
@@ -171,17 +199,8 @@ export function cargo(parent,car,sfx){
          spin=(1-u)*Math.PI*2;
        }else{
          const u=clamp((age-transit)/.21);
+         p.copy(seat);
          p.y+=.018*Math.sin(Math.PI*u);
-       }
-     }else if(drop){
-       // Lift from the actual wagon pose. Pass through a worker's raised
-       // hands before each gem settles through the brass rim of the chest.
-       const u=clamp((time-.4-i*unloadStep)/transfer);
-       if(u>0){
-         const toWorker=ease(u*2),toChest=ease(u*2-1);
-         p.lerpVectors(seat,hands[i%2],toWorker).lerp(destination,toChest);
-         p.y+=.054*Math.abs(Math.sin(u*2*Math.PI));
-         spin=u*6.28;
        }
      }
      if(waiting){
@@ -195,7 +214,8 @@ export function cargo(parent,car,sfx){
      if(!waiting&&(!loading||time>=releases[i]))glow(p.x,p.y,p.z,.048*piece.scale.x);
    }
    // A travelling glint traces the gesture until the last stone is released.
-   if(loading&&state.released<capacity){
+   grip.guide(state,clock,glow,dt);
+   if(loading&&!grip.held&&state.released<capacity){
      const u=(time*.76)%1;
      for(let i=0;i<5;i++){
        const a=u-i*.044;
@@ -203,12 +223,8 @@ export function cargo(parent,car,sfx){
          (.033-i*.005)*Math.sin(Math.PI*a));
      }
    }
-   if(drop||state.phase==='celebrate')
-     glow(chestX,.112,chestZ,.04+state.unloaded*.012+.012*Math.sin(12*clock));
    gems.instanceMatrix.needsUpdate=true;
  }
- const hands=[-1,1].map(s=>new T.Vector3(.018+s*.067,.123,berthZ+.132));
- const destination=new T.Vector3(chestX,.089,chestZ);
  const pieceStart=new T.Vector3(),orient=new T.Quaternion();
- return {reset,load,unload,draw,trayCentre};
+ return {reset,load,unload,draw,trayCentre,forgetHands:sweep.forgetHands};
 }

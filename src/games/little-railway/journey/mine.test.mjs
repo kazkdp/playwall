@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Group,Vector3} from 'three';
+import {collar,cavern,gate,depth} from './cavern.js';
+import {Group,Vector3,Matrix4} from 'three';
 import {sandBed,toMine, digPoint, outlet} from './mine.js';
 import {cargo,capacity} from './cargo.js';
 import {route,journeys,hitch} from './route.js';
@@ -36,8 +37,11 @@ test('angled mine converts a palm back to sand coordinates on every route',()=>{
 });
 
 test('digging only the left edge leaves the opposite crystals buried',()=>{
- const state={},mine=cargo(new Group(),new Group(),{tone(){},noise(){}});
- mine.reset(state,route());
+ const parent=new Group(),car=new Group();
+ const state={phase:'loading'},mine=cargo(parent,car,{tone(){},noise(){}});
+ const path=route();
+ mine.reset(state,path);
+ path.pose(car,path.pickup-hitch,.115);
  const swipe=(x,t)=>mine.load(state,t,[{id:'right',p:toMine(new Vector3(),x,0,-.02).add(mine.trayCentre)}],null,1,1/60);
  for(let i=0;i<32;i++)swipe(i%2?-.092:-.108,i/60);
  assert.equal(state.released,2);
@@ -46,4 +50,34 @@ test('digging only the left edge leaves the opposite crystals buried',()=>{
  assert.ok(state.cargo<capacity);
  assert.ok(mine.load(state,6,[],null,1,1/60));
  assert.equal(state.cargo,capacity);
+ // Hold the final loading pose before departure. A counted stone must
+ // already be sitting in the wagon, even while the mine is still visible.
+ mine.draw(state,6,6,()=>{},1/60,0);
+ const gems=parent.getObjectByName('Sun crystals'),matrix=new Matrix4();
+ assert.equal(gems.count,capacity);
+ for(let i=0;i<capacity;i++){
+   gems.getMatrixAt(i,matrix);
+   const point=new Vector3().setFromMatrixPosition(matrix).sub(car.position);
+   assert.ok(Math.abs(point.y-.079)<1e-5 && Math.hypot(point.x,point.z)<.06);
+ }
+});
+
+test('the mine keeps a shallow shell and a single animated gallery behind the sand',()=>{
+ const parent=new Group();
+ collar(parent);
+ for(const part of parent.children){
+   part.geometry.computeBoundingBox();
+   const bounds=part.geometry.boundingBox;
+   assert.ok(bounds.min.z+part.position.z>=-.153 && bounds.max.z+part.position.z<=.054);
+ }
+ const animate=cavern(parent),gallery=parent.getObjectByName('Sunstone depths');
+ const {position,glow}=gallery.geometry.attributes;
+ assert.equal(position.count,glow.count);
+ assert.ok(position.count/3<12000);
+ assert.ok(glow.array.some(x=>x>1.9) && glow.array.some(x=>x>0 && x<1.9));
+ gallery.geometry.computeBoundingBox();
+ assert.ok(Math.abs(gallery.geometry.boundingBox.min.z+depth)<1e-5);
+ assert.ok(gallery.geometry.boundingBox.max.z<=-gate+1e-6);
+ animate(.125);
+ assert.equal(gallery.material.uniforms.time.value,.125);
 });

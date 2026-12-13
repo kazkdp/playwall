@@ -23,7 +23,7 @@ function scenery(){
 }
 
 test('engine and loaded wagon clear solid valley scenery every 5 mm',()=>{
- const scene=scenery(),path=route(),vehicle=new T.Object3D(),matrix=new T.Matrix4();
+ const scene=scenery(),path=route(0,null,valleyRoute),vehicle=new T.Object3D(),matrix=new T.Matrix4();
  for(const [base,width,height,length] of [[.086,.069,.173,.155],[.115,.064,.11,.108]]){
    const box=new T.Box3(new T.Vector3(-width,.012,-length),new T.Vector3(width,height,length));
    for(let s=0;s<valleyRoute.length;s+=.005){
@@ -37,7 +37,7 @@ test('engine and loaded wagon clear solid valley scenery every 5 mm',()=>{
 });
 
 test('through the glass, the firebox is visible for most of the moving journey',t=>{
- const scene=scenery(),path=route(),p=new T.Vector3(),ray=new T.Ray();
+ const scene=scenery(),path=route(0,null,valleyRoute),p=new T.Vector3(),ray=new T.Ray();
  const views=[-.4,0,.4].map(x=>({eye:new T.Vector3(x,.36,1.82),clear:0}));
  const dt=1/90;
  let moving=0;

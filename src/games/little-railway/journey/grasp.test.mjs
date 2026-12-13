@@ -1,0 +1,85 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Group,Vector3,Matrix4} from 'three';
+import {cargo,capacity} from './cargo.js';
+import {route,hitch} from './route.js';
+
+function fixture(index=0){
+ const parent=new Group(),car=new Group(),state={phase:'loading'},path=route(index);
+ const freight=cargo(parent,car,{tone(){},noise(){}}),gems=parent.getObjectByName('Sun crystals');
+ freight.reset(state,path);path.pose(car,path.pickup-hitch,.115);
+ let t=0,done;
+ const tick=(hands=[],frames=1)=>{
+   while(frames--){
+     t+=1/60;
+     done=freight.load(state,t,hands,null,1,1/60);
+     freight.draw(state,t,t,()=>{},1/60,0);
+   }
+   return done;
+ };
+ const pos=i=>{const m=new Matrix4();gems.getMatrixAt(i,m);return new Vector3().setFromMatrixPosition(m)};
+ const hand=(tip,pinch=1,id='left')=>({id,tip,p:tip,manual:true,pinch});
+ tick();
+ return {tick,hand,pos,state,car,target:car.position.clone().add(new Vector3(0,.16,0)),tray:freight.trayCentre};
+}
+
+test('manual digging exposes crystals without spending a delivery',()=>{
+ const {tick,hand,pos,state,tray}=fixture();
+ const before=pos(0);
+ for(let i=0;i<=20;i++)tick([hand(tray.clone().add(new Vector3(-.1+.01*i,0,0)),0)]);
+ tick([],80);
+ assert.equal(state.released,0);
+ assert.ok(pos(0).y>before.y+.03);
+});
+
+test('only one hand owns a gem, a brief dropout is tolerated, a missed drop returns it',()=>{
+ const {tick,hand,pos,state,target}=fixture();
+ const source=pos(2);
+ tick([hand(source),hand(pos(1),1,'right')]);
+ assert.equal(state.holding,true);
+ tick([hand(target,1,'right')],9);
+ assert.ok(pos(2).distanceTo(source)<.001);
+ tick([hand(source)],4);tick([hand(source,0)],2);tick([hand(source)],4);
+ assert.equal(state.holding,true);
+ tick([hand(source,0)],40);
+ assert.ok(!state.holding&&!state.released);
+ assert.ok(pos(2).distanceTo(source)<.05);
+ tick([hand(pos(2))]);tick([hand(target)],10);
+ assert.equal(state.aimed,true);
+ tick([],60);
+ assert.ok(!state.holding&&!state.cargo&&!state.released);
+});
+
+for(const index of [0,4,7])test('six deliberate placements settle into six separate seats on route '+index,()=>{
+ const {tick,hand,pos,state,target,car}=fixture(index);
+ for(let i=0;i<capacity;i++){
+   const id=i%2?'right':'left';
+   tick([hand(pos(5),1,id)]);
+   assert.equal(state.holding,true);
+   tick([hand(target,1,id)],18);
+   assert.equal(state.aimed,true);
+   assert.equal(state.released,i);
+   tick([hand(target,0,id)],6);
+   assert.equal(state.released,i+1);
+   assert.equal(state.cargo,i);
+   tick([],28);
+   assert.equal(state.cargo,i+1);
+   assert.ok(pos(i).distanceTo(car.position)<.105);
+   for(let j=0;j<i;j++)assert.ok(pos(j).distanceTo(pos(i))>.04);
+ }
+ assert.equal(tick([],36),true);
+});
+
+test('a pinch started outside the mine cannot snatch a crystal on entry',()=>{
+ const {tick,hand,pos,state,target}=fixture();
+ tick([hand(target)]);
+ tick([hand(pos(0))],10);
+ assert.equal(state.holding,false);
+ tick([hand(pos(0),0)]);
+ tick([hand(pos(0),.75)]);
+ assert.equal(state.holding,true);
+ tick([hand(target,.42)],12);
+ assert.equal(state.aimed,true);
+ tick([hand(target,.1)],26);
+ assert.equal(state.cargo,1);
+});

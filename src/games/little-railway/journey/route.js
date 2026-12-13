@@ -1,5 +1,7 @@
+import {roomPlan} from './room-route.js';
 import {Vector3} from 'three';
-import {radius, valleyRoute} from './valley-route.js';
+import {crossing} from './tide-route.js';
+import {radius} from './valley-route.js';
 export const lead=.36;
 export const hitch=.2975, parked=-.183;
 export const journeys=[
@@ -7,14 +9,22 @@ export const journeys=[
  {name:'Willow Bend',r:.31,left:.38,right:.62,height:0},
  {name:'Cedar Ridge',r:.36,left:.51,right:.51,height:.078,bridge:'timber',bays:7,span:.11},
  {name:'Suncrest Viaduct',r:.417,left:.65,right:.65,flare:.057,height:.128,bridge:'stone',bays:9,span:.122},
- {name:'Starlight Pass',r:.315,left:.71,right:.71,flare:.084,height:.161,bridge:'suspension',bays:9,span:.126}
+ {name:'Starlight Pass',r:.315,left:.71,right:.71,flare:.084,height:.161,bridge:'suspension',bays:9,span:.126},
+ {name:'Flying Eight',shape:'eight',bridge:'timber',bays:7,span:.11},
+ {name:'Twin Spirals',shape:'spiral',bridge:'stone',bays:9,span:.088},
+ {name:'Summit Express',shape:'summit',bridge:'suspension',bays:9,span:.126}
 ];
-export function route(index=0){
- const spec=journeys[index],{left,right,r,height,flare=0}=spec;
+export function route(index=0,context,interior=crossing){
+ const spec=journeys[index];
+ const plan=context&&roomPlan(index,spec,lead,context);
+ // A rejected scan must never fall back to a larger loop. Retain the
+ // bridge style on the shortest footprint when the extended layout fails.
+ const blocked=!plan&&context?.space?.scanned&&Number.isFinite(context.space.x0);
+ const {left,right,r,height,flare=0}=blocked?journeys[0]:spec.shape?journeys[4]:spec;
  // Two tangent arcs and a common tangent connect unequal approaches.
  const width=2*(radius+flare-r),angle=Math.atan2(width,right-left);
  const straight=Math.hypot(width,right-left);
- const flat=left+Math.PI*r+straight+right;
+ const flat=plan?.flat??left+Math.PI*r+straight+right;
  function side(sign,z,end){
    const t=Math.max(0,(z-lead)/(end-lead||1));
    // Opposing circular arcs give a horizontal tangent at both ends of the flare.
@@ -36,14 +46,14 @@ export function route(index=0){
    return new Vector3(-width/2-r*Math.cos(a)+line*Math.sin(angle),0,left+r*Math.sin(a)+line*Math.cos(angle));
  }
  // Invert the 3D arc length once per journey. Keep both station leads level.
- const n=1800,dist=new Float64Array(n+1),samples=[sample(0)];
+ const n=Math.max(1800,Math.ceil(flat*480)),dist=new Float64Array(n+1),samples=[plan?plan.at(0):sample(0)];
  for(let i=1;i<=n;i++){
-   const s=flat*i/n,p=sample(s);
+   const s=flat*i/n,p=plan?plan.at(s):sample(s);
    const t=Math.max(0,Math.min(1,(Math.min(s,flat-s)-lead)/(flat/2-lead-.09)));
-   p.y=height*t*t*(3-2*t);
+   if(!plan)p.y=height*t*t*(3-2*t);
    dist[i]=dist[i-1]+p.distanceTo(samples[i-1]);samples.push(p);
  }
- const room=dist[n],length=room+valleyRoute.length;
+ const room=dist[n],length=room+interior.length;
  function at(distance){
    let s=((distance%length)+length)%length;
    if(s<room){
@@ -51,7 +61,7 @@ export function route(index=0){
      while(b-a>1){const m=(a+b)>>1;if(dist[m]<=s)a=m;else b=m}
      return samples[a].clone().lerp(samples[b],(s-dist[a])/(dist[b]-dist[a]));
    }
-   return valleyRoute.at(s-room);
+   return interior.at(s-room);
  }
  function pose(o,s,base){
    let a,b,lo=base/2,hi=lo*1.02;
@@ -64,9 +74,15 @@ export function route(index=0){
  }
  // Reference distances are the engine centre. Spot the wagon, not the cab.
  // Park broadside to the player. On the suspension span load between towers.
- const pickup=room/2-(spec.bridge==='suspension'?.055:.19)+hitch;
- const drop=room+valleyRoute.berth+hitch;
- return {at,pose,room,length,spec,pickup,drop};
+ function chain(s){
+   const f=s*n/flat,j=Math.floor(f);
+   return dist[j]+(f-j)*(dist[j+1]-dist[j]);
+ }
+ const centre=plan?chain(plan.centre):room/2;
+ const spans=(plan?.spans??[]).map(chain);
+ const pickup=plan||blocked?centre+hitch:room/2-(spec.bridge==='suspension'?.055:.19)+hitch;
+ const drop=room+interior.berth+hitch;
+ return {at,pose,room,length,centre,spans,spec:plan?{...spec,depth:plan.depth,width:plan.width,height:plan.height}:(blocked||spec.shape)?{...spec,height}:spec,pickup,drop};
 }
 // Transform sensed world boxes into game coordinates. Never treat a missing
 // scan as an empty room. Keep a short sweep option even on a generous scan.
