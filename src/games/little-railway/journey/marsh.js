@@ -1,0 +1,261 @@
+import {breeze} from './breeze.js';
+import * as T from 'three';
+import {kit,mesh,group} from './art.js';
+import {marshRoute} from './valley-route.js';
+
+const water=-.046;
+const pane={stencilWrite:true,stencilRef:128,stencilFunc:T.EqualStencilFunc};
+const output=`
+ #include <tonemapping_fragment>
+ #include <colorspace_fragment>
+`;
+const poles=[[-.51,.27,-.94],[.515,.25,-1.25],[-1.46,.27,-3.06],
+  [.71,.244,-3.82],[1.8,.228,-3.82],[-1.87,.25,-1.994],[-.7,.265,-1.46]];
+export const marshHooks=poles.map(([x,y,z],i)=>({i,p:new T.Vector3(x+.057,y,z),kind:'pendant',size:1.07}));
+marshHooks.push({i:7,p:new T.Vector3(.315,.346,-2.33),kind:'Bell',size:.72});
+
+// Plane coordinates, the reflected sky and the moon all use the same rail-space
+// eye ray. The water stays fixed in both eyes even when leaning across the sill.
+function horizon(parent,clock,night,beam){
+ const mat=new T.ShaderMaterial({...pane,side:T.BackSide,depthWrite:false,
+ uniforms:{clock,night,beam},
+ vertexShader:`
+ varying vec3 point,eye;
+ void main(){
+   point=position;
+   eye=(inverse(modelViewMatrix)*vec4(0.,0.,0.,1.)).xyz;
+   gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+   gl_Position.z=gl_Position.w;
+ }`,
+ fragmentShader:`
+ uniform float clock,night;
+ uniform vec3 beam;
+ varying vec3 point,eye;
+ void main(){
+   vec3 ray=normalize(point-eye);
+   float a=atan(ray.x,-ray.z);
+   float h=abs(ray.y);
+   bool wet=ray.y<0. && eye.y>-.046;
+   vec3 p=eye+ray*((-.046-eye.y)/min(ray.y,-.0001));
+   float waves=0.;
+   if(wet){
+     float f=p.z*71.+1.74*sin(p.x*9.+clock*.6+p.z*8.)+sin(p.x*23.-clock*.48);
+     float variation=.5+.5*sin(p.x*15.+p.z*12.+sin(p.x*21.+p.z*5.));
+     waves=(.22+.78*variation)*(sin(f+clock*1.26)+.5*sin(1.91*f-clock+4.*p.x))*(1.-smoothstep(5.,18.,-p.z));
+     h+=waves*.009;
+     a+=waves*.016;
+   }
+   vec3 edge=mix(vec3(.74,.36,.37),vec3(.17,.14,.32),night);
+   vec3 blue=mix(vec3(.055,.14,.33),vec3(.009,.022,.085),night);
+   vec3 c=mix(edge,blue,smoothstep(-.02,.185,h));
+   float d=length(vec2(a-.246,h-.102));
+   c+=vec3(.92,.68,.36)*(.36*exp(-d*15.)+1.-smoothstep(.021,.023,d));
+   for(int i=0;i<3;i++){
+     float j=float(i);
+     float u=a*(12.+4.*j)+j*7.;
+     float crest=.5+.5*sin(u*1.12+sin(u*.72));
+     float ridge=.042-.016*j+.046*crest*crest+.015*sin(u*2.31)+.004*sin(5.3*u)+.002*sin(17.*u);
+     ridge*=.56+.44*smoothstep(.01,.15,abs(a-.246));
+     ridge+=.002*sin(311.*a+j)*sin(563.*a);
+     c=mix(c,mix(vec3(.093,.131,.241),vec3(.029,.085,.121),j*.5),
+       (1.-smoothstep(ridge-.003,ridge+.003,h))*(.64+.13*j));
+   }
+   c+=vec3(.13,.13,.18)*exp(-h*38.);
+   if(!wet){
+     vec2 field=vec2(a,h)*112.;
+     vec2 cell=floor(field);
+     float r=fract(17.37*fract(dot(cell,vec2(.17431,.38761)))*fract(dot(cell,vec2(.915,.0442))));
+     c+=vec3(.28,.36,.49)*smoothstep(.064,.14,h)*step(.942,r)*(1.-smoothstep(.02,.19,length(fract(field)-.5)));
+   }
+   if(wet){
+     c=mix(c*vec3(.59,.8,.93),vec3(.009,.062,.092),smoothstep(.02,.5,h));
+     c+=vec3(.047,.103,.108)*max(0.,waves)*.16;
+     float silver=1.-smoothstep(.001,.014+.016*abs(waves),abs(a-.246));
+     c+=vec3(.19,.26,.33)*silver*max(0.,waves)*smoothstep(.03,.18,h);
+     vec2 q=p.xz-beam.xz;
+     c+=vec3(.9,.48,.14)*max(0.,1.-dot(q,q)*7.)*(.44+.19*waves)*smoothstep(.05,.48,-beam.z);
+   }
+   gl_FragColor=vec4(c,1.);
+   ${output}
+ }`});
+ const sky=mesh(parent,new T.BoxGeometry(38,38,38),mat);
+ sky.renderOrder=8;
+}
+
+// Share the same branch movement between the tree and its reflection.
+const willow=`
+  float flutter=sin(1.16*clock+6.*position.x+.4*position.y)+.33*sin(2.3*clock+position.z*28.);
+  v.x+=.018*flutter*smoothstep(.18,.47,position.y)*(1.-smoothstep(.56,.94,position.y));
+`;
+
+// Ripple a reflected silhouette below the water, avoiding per-eye render targets.
+function mirror(parent,object,clock){
+ const map=object.material.map;
+ const mat=new T.ShaderMaterial({...pane,side:T.DoubleSide,vertexColors:!map,
+   uniforms:{clock,painting:{value:map}},transparent:true,depthWrite:false,
+   vertexShader:`
+   varying vec3 tint;
+   varying vec2 tex;
+   varying float height;
+   uniform float clock;
+   void main(){
+     ${map?'tex=uv;':'tint=color.rgb;'}
+     height=position.y+.046;
+     vec3 v=position;
+     ${object.name==='LR_Willow'?willow:''}
+     v.x+=.005*sin(91.*v.y+clock*1.3+v.x*7.)*smoothstep(.015,.42,height);
+     gl_Position=projectionMatrix*modelViewMatrix*vec4(v,1.);
+   }`,
+   fragmentShader:`
+   varying vec3 tint;
+   varying vec2 tex;
+   varying float height;
+   uniform float clock;uniform sampler2D painting;
+   void main(){
+     if(height<0.)discard;
+     float ripple=sin(height*187.+clock*1.54+sin(63.*height-clock));
+     vec3 mist=vec3(.017,.071,.125);
+     gl_FragColor=vec4(mix(mist,${map?'texture2D(painting,tex).rgb':'tint'}*vec3(.65,.76,.85),.52+.21*ripple),.67*(1.-smoothstep(.07,.93,height)));
+     ${output}
+   }`});
+ const reflection=mesh(parent,object.geometry,mat,0,water*2,0);
+ reflection.scale.y=-1;
+ reflection.renderOrder=1;
+ return reflection;
+}
+
+export function lanternMarsh(root,model,billows,engine,car,beam){
+ const land=group(root),clock={value:0},night={value:0};
+ land.name='Lantern Marsh';land.visible=false;
+ horizon(land,clock,night,{value:beam});
+ const drift=breeze(land,true);
+ land.traverse(o=>{if(o.material)Object.assign(o.material,pane)});
+ if(model){
+   land.add(model);
+   model.traverse(o=>{
+     if(!o.isMesh)return;
+     const map=o.material.map;
+     o.material.dispose();
+     o.material=new T.MeshBasicMaterial({...pane,map,side:T.DoubleSide,vertexColors:!!o.geometry.attributes.color});
+     if(o.name==='LR_Willow'){
+       o.material.customProgramCacheKey=()=>'marsh-willow';
+       o.material.onBeforeCompile=shader=>{
+         shader.uniforms.clock=clock;
+         shader.vertexShader='uniform float clock;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+           vec3 v=position;
+           ${willow}
+           vec3 transformed=v;
+         `);
+       };
+     }
+     if(o.name!=='LR_Reeds')mirror(land,o,clock);
+   });
+ }
+ const jetty=kit(land);
+ for(const [x,y,z] of poles){
+   jetty.cyl(0x804d38,x,y/2-.031,z,.009,y+.062,.007,0,6);
+   jetty.box(0x693a35,x+.024,y,z,.092,.012,.013);
+   jetty.box(0xb06f43,x+.021,y-.024,z,.063,.006,.009,.77);
+   jetty.cyl(0xffbd64,x,y+.012,z,.012,.014,.004);
+ }
+ // Dark piles and paired stringers under the elevated parts of the causeway.
+ for(let s=.16;s<marshRoute.length;s+=.235){
+   const p=marshRoute.at(s),v=marshRoute.at(s+.235).sub(p);
+   const yaw=Math.atan2(v.x,v.z);
+   for(const r of [-.044,.044]){
+     const x=p.x+r*Math.cos(yaw),z=p.z-r*Math.sin(yaw);
+     jetty.cyl(0x553e3d,x,p.y/2-.038,z,.009,p.y+.039,.008,0,5);
+     jetty.box(0x553440,x+v.x*.5,p.y-.026+v.y*.5,z+v.z*.5,.012,.014,.246,0,-Math.asin(v.y/v.length()),yaw);
+   }
+ }
+ const wood=jetty.finish(true);
+ Object.assign(wood.material,pane);mirror(land,wood,clock);
+ // Low-cost proxies move with the locomotive and van.
+ const doubles=[engine,car].map((o,i)=>{
+   const k=kit(land);
+   k.box(i?0xa56a38:0x214741,0,.071,0,.116,.088,i?.19:.281);
+   if(!i){
+     k.box(0xffc25d,0,.093,.151,.044,.042,.008);
+     k.box(0x352639,0,.146,-.078,.131,.027,.105);
+   }
+   const proxy=k.finish(true);proxy.visible=false;
+   const copy=mirror(land,proxy,clock);
+   return ()=>{
+     copy.visible=o.position.z<-.12;
+     copy.position.set(o.position.x,water*2-o.position.y,o.position.z);
+     copy.quaternion.set(-o.quaternion.x,o.quaternion.y,-o.quaternion.z,o.quaternion.w);
+   };
+ });
+ const fog=new T.InstancedMesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({
+   ...pane,map:billows??null,transparent:true,depthWrite:false,opacity:.32,color:0x91bbd7
+ }),7);
+ fog.renderOrder=3;fog.frustumCulled=false;land.add(fog);
+ const pose=new T.Object3D();
+ // Small paired rings following a drop or a fish, away from the clear lane.
+ const rings=new T.InstancedMesh(new T.RingGeometry(.957,1,40).rotateX(-Math.PI/2),
+   new T.MeshBasicMaterial({...pane,transparent:true,depthWrite:false,opacity:.38,blending:T.AdditiveBlending}),6);
+ rings.name='Lily ripples';rings.frustumCulled=false;rings.renderOrder=2;land.add(rings);
+ const silver=new T.Color(0x98dada),fade=new T.Color();
+ const fish=[[-.155,-1.06],[.61,-1.47],[-.67,-1.68]];
+ const mist=[[0,-10,17,1.24],[-2,-7.3,5,.85],[2.5,-6.1,5,.78],
+   [-1.36,-3.45,3,.43],[1.56,-2.7,2,.4],[-1,-1.18,1.14,.18],[.98,-1,1.02,.17]];
+ // Broken gold paths travel out from the lamp feet across the water.
+ const pools=new T.InstancedMesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),
+   new T.ShaderMaterial({...pane,uniforms:{clock},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+   vertexShader:`varying vec2 st;
+   void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
+   fragmentShader:`varying vec2 st;uniform float clock;
+   void main(){
+     float u=st.y*72.+clock*2.;
+     float w=.5+.28*sin(u)+.21*cos(1.7*u-clock*4.);
+     float x=st.x-.5+.075*sin(1.24*u);
+     gl_FragColor=vec4(1.,.47,.13,w*(1.-smoothstep(.01,.09+.39*w,abs(x)))*sin(st.y*3.14159)*.74);
+     ${output}
+   }`}),poles.length+2);
+ pools.renderOrder=2;pools.frustumCulled=false;land.add(pools);
+ const sources=[...poles,[.16,.32,-2.42],beam];
+ let charge=0;
+ return {land,animate(dt,dusk,glow,unloaded){
+   charge=T.MathUtils.damp(charge,unloaded/6,3,dt);
+   const t=clock.value+=dt;night.value=T.MathUtils.smoothstep(dusk,.66,1);
+   drift(t,engine.position,dusk);
+   for(const fn of doubles)fn();
+   for(let j=0;j<fish.length;j++){
+     const [x,z]=fish[j],age=(t+3.27*j)%10;
+     for(let i=0;i<2;i++){
+       const u=T.MathUtils.clamp((age-.27*i)/2.72,0,1);
+       const r=.011+.18*(1-(1-u)**1.5);
+       pose.position.set(x,water+.002,z);
+       pose.scale.set(r,1,r*.89);pose.updateMatrix();
+       rings.setMatrixAt(j*2+i,pose.matrix);
+       rings.setColorAt(j*2+i,fade.copy(silver).multiplyScalar(Math.sin(u*Math.PI)*(1-u)));
+     }
+   }
+   rings.instanceMatrix.needsUpdate=rings.instanceColor.needsUpdate=true;
+   mist.forEach(([x,z,w,h],i)=>{
+     pose.position.set(x+.18*Math.sin(.119*t+i),.05+.012*Math.sin(.34*t+i),z);
+     pose.scale.set(w,h,1);pose.updateMatrix();fog.setMatrixAt(i,pose.matrix);
+   });
+   fog.instanceMatrix.needsUpdate=true;
+   sources.forEach((source,i)=>{
+     const moving=source===beam;
+     const [x,,z]=moving?beam:source;
+     pose.position.set(x+(moving?0:.055),water+.002,z+.17);
+     const bloom=T.MathUtils.smoothstep(charge,i*.112,i*.112+.26);
+     pose.scale.set(moving?.14:.092+.05*bloom,1,moving?.67:.47+.18*bloom);
+     if(moving&&z>-.45)pose.scale.setScalar(0);
+     pose.updateMatrix();pools.setMatrixAt(i,pose.matrix);
+   });
+   pools.instanceMatrix.needsUpdate=true;
+   glow(.16,.304,-2.394,.11+.12*charge);
+   poles.forEach(([x,y,z],i)=>{
+     const flare=T.MathUtils.smoothstep(charge,i*.112,i*.112+.26);
+     glow(x+.057,y-.063,z,.063+.064*flare);
+   });
+   for(let i=0;i<38;i++){
+     const x=i%3===0?.74:-.62;
+     glow(x+.18*Math.sin(i*73+t*.19),.086+.079*Math.cos(i*4+t*.48),
+       -1.45+.38*Math.cos(i*14+t*.21),.004+.009*(.5+.5*Math.sin(4*i+t*2)));
+   }
+ }};
+}

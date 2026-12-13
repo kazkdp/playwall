@@ -5,7 +5,7 @@ export const radius=.36;
 // points into the wall. Landmarks are chainages along the same centreline.
 export const berthX=.011;
 export const stationRise=.18,extension=1.20;
-function makeRoute(sky){
+function makeRoute(sky,marsh=false){
   const extra=sky?extension:0;
   const spans=[];
   let x=radius,z=0,a=0,length=0;
@@ -27,13 +27,13 @@ function makeRoute(sky){
   add(.27+berthX);
   // The long loop opens beyond the platform. Two broad reverse bends
   // put the return exactly on the original gate without a hidden jump.
-  const shoulder=sky?.74:.49;
+  const shoulder=marsh?.94:sky?.74:.49;
   turn(shoulder);turn(shoulder);
   const bridge=add(.27);
   const east=add(sky?1.54:.73);
   const bend=sky?-.94:-.60;
   turn(bend);
-  if(sky)add(3.22);
+  if(sky)add(marsh?2.38:3.22);
   turn(bend);
   const ridge=length;
   add(sky?3.55:1.85);turn(sky?-.85:-.5);
@@ -50,7 +50,11 @@ function makeRoute(sky){
    const ease=MathUtils.smoothstep;
    // Rise through the gate, hold level through the whole unloading platform,
    // then clear the tree and cross high above the cloud deck.
-   if(sky)p.y=stationRise*ease(d,.14,1.62)
+   if(marsh)p.y=stationRise*ease(d,.14,1.62)
+     -.18*ease(d,berth+.42,bridge)
+     +.092*ease(d,east,ridge)
+     -.092*ease(d,ridge+.55,tunnel);
+   else if(sky)p.y=stationRise*ease(d,.14,1.62)
      +.36*ease(d,berth+.42,bridge+.32)
      +.90*ease(d,east-.45,ridge+.36)
      -.21*ease(d,ridge+.5,ridge+3.2)
@@ -83,3 +87,5 @@ function makeRoute(sky){
 }
 export const valleyRoute=makeRoute(false),skyRoute=makeRoute(true);
 export const span=.258, arches=5,start=valleyRoute.bridge-span*arches/2;
+
+export const marshRoute=makeRoute(true,true);

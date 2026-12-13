@@ -16,9 +16,9 @@ for(const width of [null,2.75])test('eight complete freight journeys with '+(wid
  const engine=(await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),'')).scene;
  let whistles=0;
  const stage=new Group(),sound={tone(o){if(o.f2===466)whistles++},noise(){},success(){}};
- const [windroot,gateModel,scenery]=await Promise.all(['Windroot','Gates','Wayside'].map(loadScene));
+ const [windroot,gateModel,scenery,marshModel]=await Promise.all(['Windroot','Gates','Wayside','LanternMarsh'].map(loadScene));
  const seen=new Set();
- const game=railway({windroot,gateModel,scenery,painting:new Texture(),billows:new Texture(),PW:1.1,PH:.66,group:stage,room:{glassZ:-.018},space:()=>({scanned:true,z1:2,x0:width?-width:undefined,x1:width??undefined})},engine,sound);
+ const game=railway({marshModel,windroot,gateModel,scenery,painting:new Texture(),billows:new Texture(),PW:1.1,PH:.66,group:stage,room:{glassZ:-.018},space:()=>({scanned:true,z1:2,x0:width?-width:undefined,x1:width??undefined})},engine,sound);
  const tick=(hands=[])=>game.update(1/60,hands);
  const car=stage.getObjectByName('Crystal Wagon'),gems=stage.getObjectByName('Sun crystals');
  const matrix=new Matrix4(),pos=new Vector3();
@@ -32,6 +32,9 @@ for(const width of [null,2.75])test('eight complete freight journeys with '+(wid
    for(const p of game.points)if(game.state.phase===phase)tick([{id:'left',hand:true,shape:{palm:p.clone().multiplyScalar(game.root.scale.x).add(game.root.position)}}]);
  };
  for(let round=1;round<=8;round++){
+   assert.equal(game.state.world,Math.floor((round-1)/2)%2?'Lantern Marsh':'Windroot');
+   assert.equal(stage.getObjectByName('Lantern Marsh').visible,game.state.world==='Lantern Marsh');
+   assert.equal(stage.getObjectByName('Windroot').visible,game.state.world==='Windroot');
    assert.ok(engine.position.z<-.155 && car.position.z<-.11);
    assert.equal(game.state.deliveries,round-1);
    assert.equal(game.state.cargo,0);
@@ -111,7 +114,7 @@ for(const width of [null,2.75])test('eight complete freight journeys with '+(wid
     }
    }
    assert.ok(inside>40,'inside time '+inside);
-   assert.deepEqual(stops,['approach','loading','lap','unloading','celebrate','return',round>=2&&round<8?'bridge':'build']);
+   assert.deepEqual(stops,['approach','loading','lap','unloading','celebrate','return',...(round%2===0?['shutter']:[]),round>=2&&round<8?'bridge':'build']);
    assert.deepEqual([...loading],[0,1,2,3,4,5,6]);
    assert.deepEqual([...unloading],[0,1,2,3,4,5]);
    assert.equal(whistles,3*round);

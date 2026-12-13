@@ -1,3 +1,4 @@
+import {breeze,leafSprays} from './breeze.js';
 import * as T from 'three';
 import {group,kit,mesh} from './art.js';
 import {skyRoute as line,stationRise} from './valley-route.js';
@@ -5,10 +6,10 @@ import {skyRoute as line,stationRise} from './valley-route.js';
 // Everything here has a fixed rail-space transform. Only the stencil bounds
 // the view. No per-eye bending, rescaling or steering of the rail geometry.
 function atmosphere(parent,painting,billows,daySky){
- const evening={value:0};
+ const evening={value:0},meteor={value:-1};
  const sky=new T.ShaderMaterial({
    side:T.BackSide,depthWrite:false,
-   uniforms:{skyMap:{value:painting},dayMap:{value:daySky??painting},evening},
+   uniforms:{skyMap:{value:painting},dayMap:{value:daySky??painting},evening,meteor},
    vertexShader:`
      varying vec3 worldRay;
      void main(){
@@ -19,7 +20,7 @@ function atmosphere(parent,painting,billows,daySky){
    fragmentShader:`
      varying vec3 worldRay;
      uniform sampler2D skyMap,dayMap;
-     uniform float evening;
+     uniform float evening,meteor;
      void main(){
        vec3 d=normalize(worldRay);
        float yaw=atan(d.x,-d.z);
@@ -52,7 +53,28 @@ function atmosphere(parent,painting,billows,daySky){
        float r=length(fract(field)-.14-.72*seed);
        float stars=(1.-smoothstep(.012,max(.067,fwidth(field.x)*1.45),r))*step(.89,seed.x);
        twilight+=stars*smoothstep(-.01,.12,pitch)*vec3(.32,.43,.62);
+       // Thin moonlit cloud edges keep the far side of the sky from
+       // going flat when the sun drops. A crescent, opposite the sun.
+       twilight+=vec3(.037,.049,.072)*cloud*cloud*smoothstep(-.12,.05,pitch);
+       vec2 moon=vec2(yaw-.267,pitch-.084);
+       float edgeWidth=max(.001,fwidth(pitch));
+       float rim=1.-smoothstep(.018-edgeWidth,.018+edgeWidth,length(moon));
+       rim*=smoothstep(.018-edgeWidth,.018+edgeWidth,length(moon-vec2(.009,.005)));
+       twilight+=vec3(1.,.89,.65)*(.95*rim+.105*exp(-length(moon)*32.));
+       if(meteor>0.&&meteor<1.){
+         vec2 v=vec2(yaw+.36-.31*meteor,pitch-.135+.094*meteor);
+         float tail=clamp(dot(v,vec2(-.956,.29)),0.,.102);
+         float dist=length(v+tail*vec2(.956,-.29));
+         float streak=1.-smoothstep(0.,.0019+edgeWidth,dist);
+         twilight+=vec3(.83,.92,1.)*(streak+.23*exp(-dist*186.))
+           *pow(1.-tail/.102,2.)*sin(3.14159*meteor);
+       }
        c=mix(mix(day,c,gold),twilight,night);
+       // A pair of broad broken light shafts over the far cloud bank.
+       float shaft=yaw+.264-.48*pitch;
+       float ray=1.-smoothstep(.012,.091,abs(shaft));
+       ray+=.52*(1.-smoothstep(.002,.027,abs(shaft-.101)));
+       c+=vec3(.135,.071,.023)*ray*gold*(1.-night)*smoothstep(-.30,-.08,pitch)*(1.-smoothstep(.04,.15,pitch));
        gl_FragColor=vec4(c,1.);
        #include <tonemapping_fragment>
        #include <colorspace_fragment>
@@ -71,16 +93,18 @@ function atmosphere(parent,painting,billows,daySky){
    [-.18,-.16,-9.6,6.4,1.32,.08],[3.4,-.37,-6.5,4.2,1.15,-.23],
    [1.8,-.78,-6.4,5.1,1.21,-.2],[-2.1,-.83,-5.5,4.8,1.14,.12],
    [-1.42,-.7,-3.1,2.3,.78,.34],[1.74,-.69,-2.6,2.84,.79,-.27],
-   [.07,-.96,-2.65,3.4,.88,.12]
+   [.07,-.96,-2.65,3.4,.88,.12],
+   [-.86,-.82,-1.64,1.72,.49,.16],[.8,-.81,-1.77,2.09,.53,-.06]
  ];
  const banks=new T.InstancedMesh(geo,new T.MeshBasicMaterial({
-   map:billows,transparent:true,depthWrite:false,opacity:.87
+   map:billows??null,transparent:true,depthWrite:false,opacity:.87
  }),layers.length);
  banks.name='Drifting cloud shelves';
  banks.frustumCulled=false;
  parent.add(banks);
  const pose=new T.Object3D();
- function animate(t,light){
+ function animate(t,light,returnAge=0){
+   meteor.value=(returnAge-22.2)/1.48;
    evening.value=light;
    const night=T.MathUtils.smoothstep(light,.52,.99);
    const warm=T.MathUtils.smoothstep(light,.02,.48);
@@ -243,14 +267,19 @@ export function skyWorld(root,w,h,y,painting,billows,windroot,gateModel,skyHooks
  }),0,-y,0);
  mask.renderOrder=-90;
  const land=group(root),animate=atmosphere(land,painting,billows,daySky);
+ land.name='Windroot';
  const body=island(land,windroot),k=kit(land);
+ const wind=breeze(land);
+ const crown=body.getObjectByName('LR_Canopy');
+ if(crown)leafSprays(crown);
  if(gateModel)land.add(gateModel);
  else gates(k);
- const lamps=[];
+ const lamps=[],ripples=[];
  for(let i=0;i<22;i++){
    const s=.3+i*(line.length-.6)/21;
    if(Math.abs(s-line.berth)<.56)continue;
    const p=line.at(s);
+   if(s>line.berth)ripples.push({p:p.clone(),age:(s-line.berth)*.228});
    if(skyHooks){
      p.y-=.02;
      skyHooks.push({p,kind:'pendant',size:.83,i});
@@ -276,15 +305,32 @@ export function skyWorld(root,w,h,y,painting,billows,windroot,gateModel,skyHooks
  }
  k.finish(true).name=gateModel?'Signal shelves':'Lantern gates';
  land.traverse(o=>{if(o.material)Object.assign(o.material,{stencilWrite:true,stencilRef:128,stencilFunc:T.EqualStencilFunc})});
- let time=0;
- return (dt,dusk,power,glow)=>{
+ if(gateModel)root.add(gateModel);
+ let time=0,charge=0;
+ return (dt,dusk,power,glow,engine,returnAge=0,unloaded=0)=>{
    time+=dt;
-   animate(time,dusk);
+   charge=T.MathUtils.damp(charge,unloaded/6,4,dt);
+   animate(time,dusk,returnAge);
+   wind(time,engine,dusk,returnAge);
+   if(light)light.charge.value=charge;
    for(const [x,y,z] of lamps)glow(x,y,z,.037+.012*power);
    for(const x of [-.36,.36])glow(x,-.13,-.03,.055);
    const z=body.parent.position.z;
-   for(const [x,y,d] of charms)glow(x,y+stationRise,z+d,.045+.018*power);
-   glow(-.028,stationRise-.476,z-.051,.055+.11*power);
+   for(let j=0;j<charms.length;j++){
+     const [x,y,d]=charms[j];
+     const bloom=T.MathUtils.smoothstep(charge,(3-j)*.18,(3-j)*.18+.24);
+     glow(x,y+stationRise,z+d,.028+.016*power+bloom*(.045+.005*Math.sin(time*3+j)));
+   }
+   const beacon=T.MathUtils.smoothstep(charge,.72,.99);
+   glow(-.028,stationRise-.476,z-.051,.055+.04*power+beacon*(.083+.012*Math.sin(time*2)));
+   // The last gem sends a single ripple along the hanging lamps.
+   if(returnAge>0&&returnAge<7){
+     for(const {age,p} of ripples){
+       const strength=Math.max(0,1-Math.abs(returnAge-age)/.54);
+       if(!strength)continue;
+       glow(p.x,p.y-.069,p.z,.158*strength);
+     }
+   }
    for(let i=0;i<21;i++){
      const t=i*9.37+time*.48;
      glow(.45*Math.sin(i*21)+.035*Math.sin(t),stationRise+.125+.17*Math.cos(i*4)+.05*Math.cos(t),

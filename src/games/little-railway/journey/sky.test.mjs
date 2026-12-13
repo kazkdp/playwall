@@ -52,7 +52,9 @@ test('one island, one cloud batch and a fixed horizon with no scene lights',()=>
    if(o.isMesh)count++;
    assert.ok(!o.isLight);
  });
- assert.equal(count,5);
+ assert.equal(count,7);
+ assert.equal(root.getObjectByName('Swallows').count,3);
+ assert.equal(root.getObjectByName('Winged seeds').count,13);
  const matrices=banks.instanceMatrix.array.slice();
  animate(2,1,1,()=>{});
  assert.notDeepEqual(matrices,banks.instanceMatrix.array);
@@ -114,4 +116,32 @@ test('baked Windroot replaces both studies and retains the unloading dock',()=>{
  animate(1,0,0,()=>{});
  assert.equal(tree.material.color.getHex(),0xffffff);
  assert.equal(tree.material.stencilFunc,T.EqualStencilFunc);
+});
+
+test('Windroot departure lifts the flock once, then the night sky clears before the next build',async()=>{
+ const root=new T.Group(),light=sunlight(new T.Group(),new T.Group());
+ const animate=skyWorld(root,1.4,.78,-.17,new T.Texture(),new T.Texture(),
+   await loadScene('Windroot'),null,[],null,light);
+ const flock=root.getObjectByName('Swallows');
+ const horizon=root.getObjectByName('Apricot horizon').material.uniforms;
+ const leaves=root.getObjectByName('Windward leaves');
+ const tick=(age,unloaded)=>animate(.1,age>12?1:.5,1,()=>{},new T.Vector3(),age,unloaded);
+ tick(0,0);
+ assert.equal(flock.visible,false);
+ assert.equal(light.charge.value,0);
+ assert.ok(leaves.geometry.attributes.position.count/3<2000);
+ assert.equal(leaves.material.stencilFunc,T.EqualStencilFunc);
+ tick(2,6);
+ const beats=flock.geometry.attributes.beat.array.slice();
+ assert.ok(flock.visible&&light.charge.value>0);
+ const before=flock.instanceMatrix.array.slice();
+ tick(2.1,6);
+ assert.notDeepEqual(beats,flock.geometry.attributes.beat.array);
+ assert.notDeepEqual(before,flock.instanceMatrix.array);
+ assert.ok(flock.instanceMatrix.array.every(Number.isFinite));
+ tick(22.9,6);
+ assert.equal(flock.visible,false);
+ assert.ok(horizon.meteor.value>0&&horizon.meteor.value<1);
+ for(let i=0;i<25;i++)tick(0,0);
+ assert.ok(horizon.meteor.value<0&&light.charge.value<.001);
 });

@@ -20,7 +20,7 @@ float shadeAt(vec3 p,float t){
 }`;
 
 export function sunlight(engine,wagon){
-  const time={value:0},night={value:0},gold={value:0};
+  const charge={value:0},time={value:0},night={value:0},gold={value:0};
   const loco={value:engine.position},car={value:wagon.position};
   function update(dt,target){
     time.value+=dt;
@@ -40,7 +40,7 @@ export function sunlight(engine,wagon){
     shader.fragmentShader='uniform float lrNight,lrGold; varying float lrShade;\n'+shader.fragmentShader;
   }
   // Called after the portal clip has established railPos in both shaders.
-  function moving(shader){
+  function moving(shader,pendant){
     apply(shader,'railPos');
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
       float inSky=smoothstep(0.,.35,-railPos.z);
@@ -52,6 +52,11 @@ export function sunlight(engine,wagon){
       vec3 haze=mix(vec3(.47,.66,.88),vec3(.92,.48,.45),lrGold);
       haze=mix(haze,vec3(.055,.105,.24),lrNight);
       painted=mix(painted,haze,.31*smoothstep(2.4,10.,-railPos.z));
+      ${pendant?`
+        // Lantern paper holds its colour when the rest of the bridge cools.
+        float core=smoothstep(.34,.78,outgoingLight.r)*smoothstep(.12,.44,outgoingLight.g);
+        painted=mix(painted,vec3(1.,.57,.17)+outgoingLight*.36,core*(.44+.52*lrNight));
+      `:''}
       outgoingLight=mix(outgoingLight,painted,inSky);
       #include <opaque_fragment>`);
   }
@@ -72,21 +77,48 @@ export function sunlight(engine,wagon){
   // Preserve the baked pockets of shade. Keep the honey paper luminous.
   function baked(obj,offset){
     const mat=obj.material;
-    mat.customProgramCacheKey=()=>'windroot-baked-v2';
+    const tree=obj.name==='LR_Canopy'||obj.name==='Windward leaves',flag=obj.name==='LR_Depot';
+    const seed=obj.name==='LR_Glass';
+    mat.customProgramCacheKey=()=>'windroot-baked-v3-'+obj.name;
     mat.onBeforeCompile=shader=>{
       shader.uniforms.lrOffset={value:offset};
       shader.vertexShader='uniform vec3 lrOffset;\n'+shader.vertexShader;
       apply(shader,'transformed+lrOffset');
-      shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      shader.uniforms.lrCharge=charge;
+      shader.vertexShader='varying vec3 lrPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        lrPoint=position;
+        ${tree?`
+          float gust=sin(lrClock*1.57+position.x*6.)+.45*sin(lrClock*3.13+position.z*23.);
+          transformed.x+=.008*gust*smoothstep(.245,.48,position.y);
+          transformed.y+=.004*gust*smoothstep(.26,.44,position.y);
+        `:flag?`
+          float flap=smoothstep(.307,.411,position.x)*smoothstep(.215,.245,position.y);
+          transformed.z+=.009*flap*sin(lrClock*4.2-position.x*49.);
+        `:''}
+      `);
+      shader.fragmentShader='varying vec3 lrPoint;uniform float lrCharge;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
         float paper=smoothstep(.52,.91,outgoingLight.r)*smoothstep(.18,.52,outgoingLight.g);
         vec3 wash=mix(vec3(.99,1.11,1.22),vec3(1.14,.98,.88),lrGold);
         wash*=mix(vec3(1.),vec3(.23,.36,.68),lrNight);
         wash*=mix(vec3(1.),vec3(.65,.76,.92),lrShade*(1.-lrNight));
         outgoingLight*=mix(wash,vec3(1.15,.96,.74),paper);
+        ${seed?`
+          float reach=lrPoint.y<0.?smoothstep(.72,1.,lrCharge):
+            smoothstep(0.,.24,lrCharge+lrPoint.x*1.55+.07);
+          outgoingLight*=mix(vec3(.63,.49,.46),vec3(1.65,1.15,.82),reach);
+        `:''}
+        ${tree||flag||obj.name==='LR_Roots'?`
+          vec3 local=lrPoint-vec3(.17,.12,-.245);
+          float window=1.-smoothstep(.002,.042,dot(local,local));
+          vec3 under=lrPoint-vec3(-.028,-.476,-.051);
+          float reflected=1.-smoothstep(.002,.054,dot(under,under));
+          outgoingLight+=vec3(.52,.18,.039)*(window*(.18*lrGold+.32*lrNight)+reflected*lrCharge);
+        `:''}
         #include <opaque_fragment>`);
     };
   }
-  return {update,moving,track,baked,night,gold};
+  return {update,moving,track,baked,night,gold,charge};
 }
 
 // One lobed volume per exhaust beat. The cream rim and lavender underside

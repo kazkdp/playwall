@@ -9,9 +9,17 @@ The registered entry is `little-railway` (order 170). All source, tests and hand
 1. Sweep an open palm over the blue track. On later routes, build the bridge first. The engine waits on the left gate until the last rail locks.
 2. The Emerald Express parks its open wagon beside the floating mine. Brush the sand to expose the sunstones. Pinch a sparkling tip, follow the trail to the open wagon and let go as the rim brightens. Either hand can pick up the next crystal. The amber, aquamarine and amethyst cuts stay buried until you brush their patch of sand. The train waits indefinitely for all six landings.
 3. Follow the loaded train along the right-hand line into the daylight. The wagon unloads at Windroot in the golden hour. Lanterns light up as the train climbs over the clouds.
-4. The empty train returns on the left line at night. Daylight returns as the next room blueprint opens.
+4. Watch for swallows when the train leaves Windroot and a shooting star as the engine crosses the night sky. On the second return the shutter opens on Lantern Marsh.
 
-All eight room layouts share the Windroot window and its 27.4 m scenic railway at full scale. The Alpine Valley source and its separate tests remain available for future maps.
+Windroot uses an instanced flock with articulated wings, a separate drifting seed batch, and a single static spray mesh attached to the tree. The rail-space shader bends the upper foliage and signal flag. The four lanterns and the root beacon respond to the number of gems unloaded. Lantern Marsh uses the same breeze animation for petals and a shared willow movement for the tree and its reflection.
+
+## Lantern Marsh · second world
+
+The cedar shutter changes destinations every two deliveries. Rounds 1–2 and 5–6 use Windroot (27.4 m). Rounds 3–4 and 7–8 use the low 26.5 m marsh causeway. Both routes share the two gates and the unloading berth. The game owns the water, projected lamp trails, moving reflections, fireflies, mist, reeds’ waterline and shutter timing. The editable art pipeline is in `blender/marsh/`. Run `node survey.mjs` there if the route changes, then follow the kit instructions.
+
+### Earlier prototypes
+
+ The Alpine Valley source and its separate tests remain available for future maps.
 
 ### Glasswater · 13 December 2026
 
