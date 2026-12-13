@@ -22,9 +22,9 @@ export default {
   },
   preview: {
     back(g, w, h) {
-      sky(g, w, h, '#1d1450', '#05040f');
-      stars(g, w, h, 40);
-      g.strokeStyle = 'rgba(176,77,255,.5)'; g.lineWidth = 6;
+      sky(g, w, h, '#10183a', '#050714');
+      stars(g, w, h, 46);
+      g.strokeStyle = 'rgba(0,240,255,.45)'; g.lineWidth = 6;
       for (let i = 0; i < 24; i++) {
         const a = i / 24 * Math.PI * 2, r0 = Math.min(w, h) * 0.22, r1 = r0 + Math.min(w, h) * (0.04 + 0.06 * ((i * 7) % 5) / 5);
         g.beginPath(); g.moveTo(w / 2 + Math.cos(a) * r0, h / 2 + Math.sin(a) * r0); g.lineTo(w / 2 + Math.cos(a) * r1, h / 2 + Math.sin(a) * r1); g.stroke();
