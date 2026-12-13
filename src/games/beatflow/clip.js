@@ -11,7 +11,7 @@
 //    changes. Plain three.js material patching; the SDK has no portal.
 import { CustomBlending, AddEquation, SrcAlphaFactor, OneFactor, ZeroFactor, Mesh, PlaneGeometry, MeshBasicMaterial, Vector2, Vector3, Matrix4, AlwaysStencilFunc, EqualStencilFunc, ReplaceStencilOp, KeepStencilOp } from '@iwsdk/core';
 
-export const WORLD_REF = 128;   // no low five bits, so the wall's dimension never draws over it
+const WORLD_REF = 128;   // no low five bits, so the wall's dimension never draws over it
 
 export function createWindow(PW, PH) {
   const U = { uEyeW: { value: new Vector3(0, 0, 1) }, uHalf: { value: new Vector2(PW / 2 - 0.004, PH / 2 - 0.004) }, uToWall: { value: new Matrix4() } };

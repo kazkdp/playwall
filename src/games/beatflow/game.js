@@ -1,50 +1,42 @@
-// Beat Flow (Kas, 2026-12-08): a ribbon-riding dance game. A nonstop 112 BPM
-// synth-pop groove plays and the wall becomes a midnight stage; four musical
-// toys stream out of its launch ring towards you in hand-made 4-bar dance
+// Beat Flow (Kas, 2026-12-08): a tactile ribbon-riding dance game on an open
+// Cosmic Aurora Concert Stage. A nonstop synth-pop groove plays as four musical
+// toys stream out of the distant Sound Halo towards you in hand-made 4-bar dance
 // phrases:
-//   melody rails (cyan = left hand, magenta = right, gold = either): ride
-//     them and your hand's own lead synth opens up;
-//   taiko drum orbs at the waist: slap down through them;
-//   the gold clap drop at a phrase's climax: clap both hands into it;
-//   duck beams and side curtains: duck under, lean away (touching one only
-//   makes it wobble like jelly and boing).
-// No menus, no tutorial, no fail state: a miss only halves the streak, and
-// the music never stops. A song is about two minutes (Warmup, Groove, Build,
-// Drop, Chill Wave, Peak); then the score and BEST (localStorage) show on the
-// wall and a gold ball floats up: clap it to dance again.
-// Ergonomics: everything is placed round a calibrated upright eye height
-// (logic.js stepCalib), never the live head, inside a ±0.52 m lane, rails at
-// chest and shoulder height, drums at the waist, and every phrase rests the
-// arms; the middle of the song is a Chill Wave of low, slow rails.
-// Layout: backdrop, equalizer, launch ring and board on the wall (`group`,
-// z = 0.001+); rails, orbs, beams, ribbons and effects in the room (`free`,
-// an SDK transform entity copying the wall's pose, as in Fruit Slice and
-// Throw!). Coordinates are wall-local metres; the floor is floorY.
-// SDK use: hands are the SDK XROrigin's index-tip and grip spaces (converted
-// to wall coordinates by PlaySystem), the eye is the SDK's player head, sound
-// plays from where things happen through PositionalAudio on the SDK's
-// AudioListener. Custom on purpose: riding a moving curve, swept slap tests
-// and a beat clock aren't SDK interactions (grab/poke are for static
-// targets), and Havok is off in this app.
-// Round 2 (Kas, 2026-12-08 evening): the wall opens into a glowing tunnel
-// 10 m deep (tunnel.js, seen only through the wall, clip.js), everything
-// launches from a ring at its far end so you see it coming, and the tunnel
-// floor runs on into the room as a runway to a Hit Line 1.3 m from the wall.
-// Twice a song a Floor Drop takes over: the top goes quiet and red (left) and
-// green (right) tiles slide out of the tunnel along the floor to the Hit Line;
-// be in the tile's lane when it arrives (thump), stomp or hop for a Super
-// Stomp (a shockwave races back down the tunnel); the gold Launch Pad at the
-// end shoots a fountain of sparks up and the chorus fires back in. Rails are
-// cyan (left) or magenta (right) only. Three tracks (audio.js), one a round.
-// Performance: about 20 draw calls and under ~16k triangles at the busiest;
-// no transmission, no DepthOccludable, no physics, no post-processing; all
-// pools and scratch objects are made here, nothing is allocated per frame.
-import { Group, Mesh, SphereGeometry, MeshStandardMaterial, Vector3, Quaternion, Matrix4 } from '@iwsdk/core';
-import { RAINBOW } from '../kit.js';
+//   melody rails (cyan = left hand, magenta = right): studded with glowing
+//     faceted Beat-Pearls every half-beat; riding pulls the rail elastically into
+//     your palm, ignites a harmonic light-string wave, and pops each Beat-Pearl
+//     into bouncing 3D crystal shards, rail-aligned burst rings, mirror-stage
+//     ripples, and surging ribbon pulses;
+//   taiko drum orbs at the waist: slap down through them for directional crystal
+//     shatters and mirror-floor flashes;
+//   the gold clap drop at a phrase's climax: clap both hands into its spinning
+//     ringed orb for a golden confetti + shard explosion;
+//   Neon Glass Pose Gates: floor-anchored hollow silhouette cutouts (Victory Y,
+//     Airplane T-Pose, Superhero Squat, Disco Leans) auto-scaled to standing eye
+//     height; Head Halo and L/R rings ignite gold early, then shatter on a deep
+//     bass-drum smack (or flash coral-red with a hollow bump on a miss).
+//   Floor Drops: dark-backed Cyan Left / Magenta Right step arrows and knee-high
+//     Jump Hurdles sliding to the player-anchored Hit Line, capped by a gold
+//     Launch Hurdle.
+// Every toy auto-scales to the player's standing height and arm span, opens with
+// a 3-2-1-DANCE musical count-in, tracks a generous refillable Energy Bar with a
+// fail wind-down, awards 1-3 animated 3D beveled Golden Star Gems on completion,
+// and floats four Fresnel crystal Song-Picker orbs with 3D sculpted emblems
+// (Neon Bounce, Starlight Strings, Rainbow Bells, Groove Floor), an animated
+// Fresnel ghost hand tap cue, and a frameless HUD between rounds.
+// Performance: zero per-frame heap allocations, no transmission, no shadow maps,
+// no post-processing, no Havok physics; all additive glows use GLOW blending
+// from clip.js so Quest passthrough stays crisp.
 import {
-  BEAT, CAPTURE, DRUM_DROP, CLAP_DROP, DUCK_DROP, DRUM_R, CLAP_R, SPAWN_Z, POINTS, V_NEAR, HIT_LINE, LANE, STOMP_V,
-  laneX, railY, railAt, hitZ, glideFor, depthAt, aheadFor, emerge, railTau, createCalib, stepCalib, inLane, setBpm,
-  flowLevel, multFor, missStreak, clapHit, duckCleared, curtainCleared, readHigh, saveHigh,
+  Group, Mesh, SphereGeometry, TorusGeometry, MeshStandardMaterial, MeshBasicMaterial,
+  Vector3, Quaternion, Matrix4,
+} from '@iwsdk/core';
+import { RAINBOW } from '../kit.js';
+import { GLOW } from './clip.js';
+import {
+  BEAT, DRUM_DROP, CLAP_DROP, DRUM_R, CLAP_R, SPAWN_Z, POINTS, V_NEAR, HIT_LINE, LANE, STOMP_V,
+  laneX, railY, railAt, hitZ, glideFor, depthAt, aheadFor, emerge, createCalib, stepCalib, inLane, setBpm,
+  floorHitZ, jumpCleared, flowLevel, multFor, missStreak, clapHit, readTrackRecords, saveTrackRecord,
 } from './logic.js';
 import { buildSong } from './patterns.js';
 import { createBeatAudio, TRACKS } from './audio.js';
@@ -55,11 +47,16 @@ import { createEqualizer, createHud } from './stage.js';
 import { createWindow } from './clip.js';
 import { createTunnel, RED, GREEN } from './tunnel.js';
 import { createHandGlow } from './hand-glow.js';
+import { createPoseGates, REF_EYE_H, bodyScale } from './poses.js';
+import { createPopups } from './popups.js';
+import { createSongSelect, createFinishStars } from './song-select.js';
 
 const CYAN = 0x00f0ff, MAGENTA = 0xff2bd6, GOLD = 0xffc830;
 const HAND_HEX = { left: CYAN, right: MAGENTA };
-const RAIL_HEX = { L: CYAN, R: MAGENTA, G: GOLD };
+const RAIL_HEX = { L: CYAN, R: MAGENTA };
 const SIDES = ['left', 'right'];
+const COUNT_KEYS = ['3', '2', '1', 'dance'];
+const DUCK_POSES = ['victory', 'squat', 'tpose'];
 const FLOW_HEX = [0x8a7bff, 0x00c8ff, 0xff2bd6, 0xffc830, 0xffffff];
 // blend two colours (t 0 = a, 1 = b)
 function mixHex(a, b, t) {
@@ -99,10 +96,9 @@ export default {
     }
     const calib = createCalib();
 
-    // ---- wall ----
+    // ---- wall & open cosmic aurora stage ----
     const hud = createHud(PW, PH); group.add(hud.mesh);
     const handGlow = createHandGlow(world);
-    // the window onto the tunnel, the tunnel and runway, the launch ring at its far end
     const win = createWindow(PW, PH); free.add(win.mask);
     const tunnel = createTunnel(free, win, PW);
     const eqGroup = new Group(); eqGroup.position.z = tunnel.launchZ; free.add(eqGroup);
@@ -111,34 +107,55 @@ export default {
     // ---- room ----
     const clip = m => win.windowClip(m);
     const rails = createRails(free, clip);
+    const poseGates = createPoseGates(free, clip);
+    const popups = createPopups(free, clip);
+    const songOrbs = createSongSelect(free, win, TRACKS);
+    const finishStars = createFinishStars(free, clip);
     const ribbons = { left: createRibbon(free, CYAN), right: createRibbon(free, MAGENTA) };
     const fx = createFx({ free, floor: () => floorY, clip });
     const audio = createBeatAudio({ parent: free, listener });
-    const clapGeo = new SphereGeometry(1, 36, 24);
-    const clapMat = clip(new MeshStandardMaterial({ color: 0xffc830, emissive: 0xff9a00, emissiveIntensity: 0.7, roughness: 0.15, metalness: 0.55 }));
+
+    // Gold Clap Drop centerpiece: glossy orb + two counter-tilting celestial halo rings
+    const clapGeo = new SphereGeometry(1, 32, 22);
+    const clapMat = clip(new MeshStandardMaterial({ color: 0xffd044, emissive: 0xff9a00, emissiveIntensity: 0.78, roughness: 0.12, metalness: 0.55 }));
     const clapMesh = new Mesh(clapGeo, clapMat); clapMesh.visible = false; free.add(clapMesh);
+    const clapRingGeo = new TorusGeometry(1.38, 0.036, 8, 36);
+    const clapRingMat = clip(new MeshBasicMaterial({ color: 0xffe488, transparent: true, ...GLOW, depthWrite: false, toneMapped: false }));
+    const clapRingA = new Mesh(clapRingGeo, clapRingMat);
+    const clapRingB = new Mesh(clapRingGeo, clapRingMat);
+    clapRingA.rotation.x = Math.PI * 0.34;
+    clapRingB.rotation.x = -Math.PI * 0.34; clapRingB.rotation.y = Math.PI * 0.5;
+    clapMesh.add(clapRingA, clapRingB);
 
     // ---- state ----
+    let records = readTrackRecords(storage(), TRACKS.length);
+    songOrbs.setRecords(records);
     const state = {
-      phase: 'play', score: 0, streak: 0, best: readHigh(storage()), flow: 0, newBest: false, progress: 0,
-      section: 'idle', hits: 0, misses: 0, rideBeats: 0, ducks: 0, jelly: 0, claps: 0, overT: 0,
-      tiles: 0, stomps: 0, launches: 0, track: TRACKS[0].name,
+      phase: 'select', score: 0, streak: 0, best: records[0]?.best ?? 0, flow: 0, newBest: false, progress: 0,
+      section: 'idle', hits: 0, misses: 0, rideBeats: 0, ducks: 0, claps: 0, overT: 0,
+      tiles: 0, stomps: 0, jumps: 0, launches: 0, track: TRACKS[0].name, instrument: TRACKS[0].instrument,
+      energy: 85, energyFlash: 0, lowPulse: 0, stars: 0,
     };
+    const COUNT_DELAY = 0.35; // brief breath before '3' so the stage & Song Orb burst settle
+    let countT = -COUNT_DELAY, countStep = -1;
     let trackIdx = 0, floorK = 0, riserAt = -1;
-    // head bounce for Super Stomps: vertical speed (m/s), and its recent peak
-    let headVy = 0, stompPeak = 0;
-    // sideways lean/step for floor tiles: how far the head went left / right of centre lately
+    let headVy = 0, stompPeak = 0, jumpVelPeak = 0, jumpLiftPeak = 0, hitDepth = HIT_LINE;
     let leanPeakL = 0, leanPeakR = 0;
     const LEAN_IN = 0.03;
     const lastHead = new Vector3(); let headSeen = false;
     let musicT = 0, beatNow = 0, prevBeat = 0, time = 0, disposed = false;
-    let song = buildSong(0), songStart = 0, first = 0, secIdx = -1;
+    let song = buildSong(0, 0), songStart = 0, first = 0, secIdx = -1;
     const slotUsed = new Uint8Array(SLOTS);
-    const again = { on: false, t: 0, touchL: -9, touchR: -9, pos: new Vector3() };
+    const _orbRes = { picked: -1, hovered: -1, pos: null };
+    const reachScale = () => Math.max(0.70, Math.min(1.16, bodyScale(eye.y, floorY)));
 
     // ---- hands ----
     const v3 = () => new Vector3();
-    const mkHand = side => ({ side, seen: false, p: v3(), prev: v3(), tip: v3(), tprev: v3(), vel: v3(), speed: 0, hasTip: false, flash: 0, riding: null, rideK: 0, ridePt: v3(), lockT: 0, offT: 0, aimK: 0, aimPt: v3(), aimHex: 0, buzz: null, sparkT: 0, jellyT: 0, override: null });
+    const mkHand = side => ({
+      side, seen: false, p: v3(), prev: v3(), tip: v3(), tprev: v3(), vel: v3(), speed: 0, hasTip: false,
+      flash: 0, popK: 0, riding: null, rideK: 0, ridePt: v3(), rideTan: new Vector3(0, 0, 1),
+      lockT: 0, offT: 0, aimK: 0, aimPt: v3(), aimHex: 0, buzz: null, sparkT: 0, override: null,
+    });
     const H = { left: mkHand('left'), right: mkHand('right') };
     function readHands(dt, touches, hands) {
       for (const side of SIDES) {
@@ -152,7 +169,6 @@ export default {
           if (gp) { h.p.set(gp.x, gp.y, gp.z); h.buzz = gp.buzz ?? null; } else h.p.set(tp.x, tp.y, tp.d);
           h.hasTip = !!tp; if (tp) h.tip.set(tp.x, tp.y, tp.d); else h.tip.copy(h.p);
         }
-        // a hand just found, or a tracking jump, starts fresh
         if (!was || h.p.distanceTo(h.prev) > 0.45) { h.prev.copy(h.p); h.tprev.copy(h.tip); }
         h.vel.subVectors(h.p, h.prev).multiplyScalar(dt > 0 ? 1 / dt : 0);
         const sp = h.vel.length();
@@ -160,56 +176,71 @@ export default {
         h.seen = true;
       }
     }
-    // distance from a hand's sweep this frame (palm, and fingertip) to (x,y,z)
     function sweepDist(h, x, y, z) {
       let d = segDist(h.prev, h.p, x, y, z);
       if (h.hasTip) d = Math.min(d, segDist(h.tprev, h.tip, x, y, z));
       return d;
     }
 
-    // ---- scoring ----
+    // ---- scoring & generous refillable Energy Bar ----
+    function addEnergy(delta) {
+      if (state.phase !== 'play') return;
+      if (delta < 0 && beatNow < 10) return; // warmup grace during count-in + opening beats
+      state.energy = Math.max(0, Math.min(100, state.energy + delta));
+      if (delta < 0) state.energyFlash = 1;
+      if (state.energy <= 0) failSong();
+    }
     function addStreak(n) {
       const before = state.flow;
       state.streak += n; state.flow = flowLevel(state.streak);
       if (state.flow > before) flowUp();
     }
-    function miss() {
+    function miss(drain = 10) {
       state.misses++;
       const before = state.flow;
       state.streak = missStreak(state.streak); state.flow = flowLevel(state.streak);
       if (state.flow !== before) setFlow();
+      addEnergy(-drain);
     }
     function score(points) { if (state.phase === 'play') state.score += points * multFor(state.streak); }
     function setFlow() { ribbons.left.setFlow(state.flow); ribbons.right.setFlow(state.flow); audio.setFlow(state.flow); }
     function flowUp() {
       setFlow(); audio.flowUp(state.flow);
-      for (const side of SIDES) { const h = H[side]; if (h.seen) fx.sparks(h.p.x, h.p.y, h.p.z, RAINBOW[state.flow * 2 % RAINBOW.length], 24, 0.7, 0.022, 1.2, 0.2); }
-      fx.shock(eye.x, eye.z, RAINBOW[(state.flow * 2) % RAINBOW.length], 1.6, 1.1);
+      const col = RAINBOW[state.flow * 2 % RAINBOW.length];
+      for (const side of SIDES) {
+        const h = H[side];
+        if (h.seen) {
+          fx.sparks(h.p.x, h.p.y, h.p.z, col, 24, 0.7, 0.022, 1.2, 0.2);
+          fx.burstRing(h.p.x, h.p.y, h.p.z, 0, 0, 0, 0.04, 0.28, col, 0.4);
+        }
+      }
+      fx.shock(eye.x, eye.z, col, 1.6, 1.1);
+      tunnel.ripple(col, 1.0);
       eq.flashGold();
+      popups.spawn('flowUp', eye.x, eye.y + 0.14, eye.z - 0.78, 0.44, 0.8, 0.18);
     }
 
     // ---- scratch (nothing below allocates per frame) ----
-    const pts = new Float32Array(SAMPLES * 3), railBeats = new Float32Array(SAMPLES), _rp = { x: 0, y: 0 }, _p = v3();
-    // a rail's point at absolute beat b: writes x,y,z into out
+    const pts = new Float32Array(SAMPLES * 3), railBeats = new Float32Array(SAMPLES), _rp = { x: 0, y: 0 };
+    const _p = v3(), _q = v3(), _tan = v3(), _dir = v3(), _to = v3();
+    const _pH = v3(), _pL = v3(), _pR = v3(), _pLocks = { head: 0, left: 0, right: 0, ready: 0 };
     function railPoint(ev, b, out) {
       railAt(ev.pts, b - ev.origin, _rp);
-      const x = laneX(eye.x, _rp.x), y = railY(eye.y, _rp.y);
-      return out.set(x, y, depthAt(hitZ(eye, x, y), b - beatNow, gk));
+      const rs = reachScale();
+      const x = eye.x + (laneX(eye.x, _rp.x) - eye.x) * rs;
+      const y = eye.y + (railY(eye.y, _rp.y) - eye.y) * rs;
+      const hz = eye.z + (hitZ(eye, x, y) - eye.z) * (0.82 + 0.18 * rs);
+      return out.set(x, y, depthAt(hz, b - beatNow, gk));
     }
-    let gk = 0.3;   // the glide (logic.js glideFor): fast out of the tunnel, slow at the player
+    let gk = 0.3;
 
-    // ---- the four toys ----
-    // How far a rail runs on past the player's meeting shell, in beats, so it
-    // reaches right in to the hands (Kas 2026-12-09: "the hand and the waves
-    // don't reach"). RAIL_IN metres nearer than the shell, at the near speed.
-    const RAIL_IN = 0.42, RAIL_TAIL = () => RAIL_IN / (V_NEAR * BEAT);
-    const LOCK_R = 0.15, LOCK_KEEP = 0.07, LOCK_GRACE = 0.12, AIM_R = 0.42;
-    const _q = v3();
-    const railActive = { left: false, right: false };
-    let nearB = 0;   // the rail beat of the last nearestOnRail() point
-    // the nearest point of the drawn rail (pts, n samples) to p; returns distance
-    function nearestOnRail(p, n, out) {
-      let best = 1e9;
+    // ---- the four toys (generous kid-friendly catch zones & wobble grace) ----
+    const RAIL_IN = 0.44, RAIL_TAIL = () => RAIL_IN / (V_NEAR * BEAT);
+    const LOCK_R = 0.21, LOCK_KEEP = 0.10, LOCK_GRACE = 0.24, AIM_R = 0.52;
+    let nearB = 0;
+    // Nearest point AND local unit tangent of the drawn rail (pts, n samples) to p
+    function nearestOnRail(p, n, out, tanOut) {
+      let best = 1e9, bestJ = 0;
       for (let j = 0; j < n - 1; j++) {
         const a = j * 3, b = a + 3;
         const ax = pts[a], ay = pts[a + 1], az = pts[a + 2];
@@ -219,95 +250,225 @@ export default {
         t = t < 0 ? 0 : t > 1 ? 1 : t;
         const x = ax + ux * t, y = ay + uy * t, z = az + uz * t;
         const d = (p.x - x) ** 2 + (p.y - y) ** 2 + (p.z - z) ** 2;
-        if (d < best) { best = d; out.set(x, y, z); nearB = railBeats[j] + (railBeats[j + 1] - railBeats[j]) * t; }
+        if (d < best) { best = d; bestJ = j; out.set(x, y, z); nearB = railBeats[j] + (railBeats[j + 1] - railBeats[j]) * t; }
+      }
+      if (tanOut) {
+        const a = bestJ * 3, b = Math.min(n - 1, bestJ + 1) * 3;
+        tanOut.set(pts[b] - pts[a], pts[b + 1] - pts[a + 1], pts[b + 2] - pts[a + 2]);
+        if (tanOut.lengthSq() < 1e-10) tanOut.set(0, 0, -1); else tanOut.normalize();
       }
       return Math.sqrt(best);
     }
+
+    // Interpolate a point & tangent directly from the already-sampled (and possibly pulled) pts array
+    function samplePts(u, outPos, outTan) {
+      const f = Math.max(0, Math.min(1, u)) * (SAMPLES - 1);
+      const i0 = Math.min(SAMPLES - 2, Math.floor(f));
+      const i1 = i0 + 1;
+      const t = f - i0;
+      const a = i0 * 3, b = i1 * 3;
+      outPos.set(
+        pts[a] + (pts[b] - pts[a]) * t,
+        pts[a + 1] + (pts[b + 1] - pts[a + 1]) * t,
+        pts[a + 2] + (pts[b + 2] - pts[a + 2]) * t,
+      );
+      if (outTan) {
+        outTan.set(pts[b] - pts[a], pts[b + 1] - pts[a + 1], pts[b + 2] - pts[a + 2]);
+        if (outTan.lengthSq() < 1e-10) outTan.set(0, 0, -1); else outTan.normalize();
+      }
+    }
+
     function updateRail(ev, dB) {
       const hex = RAIL_HEX[ev.hand];
       const tail = RAIL_TAIL();
-      // scored once its last beat has passed: a burst if well ridden, else a miss
+      // Scored once its last beat has passed: a crisp Tail-Whip Finisher if well ridden!
       if (!ev.scored && beatNow > ev.t1 + 0.15) {
         ev.scored = true;
         const len = ev.t1 - ev.t0;
-        if (ev.rideAcc >= len * 0.5) { railPoint(ev, ev.t1, _p); fx.sparks(_p.x, _p.y, _p.z, hex, 30, 0.8, 0.024, 1.3, 0.25); fx.shock(_p.x, _p.z, hex, 0.9, 0.8); state.hits++; }
-        else if (state.phase === 'play') miss();
+        if (ev.rideAcc >= len * 0.42) {
+          railPoint(ev, ev.t1, _p);
+          const riderSide = ev.hand === 'L' ? 'left' : 'right';
+          const rh = H[riderSide];
+          const finP = rh.seen ? rh.ridePt : _p;
+          fx.shards(finP.x, finP.y, finP.z, hex, 18, 1.45, 0.023, 1.25, rh.rideTan, 0.35);
+          fx.sparks(finP.x, finP.y, finP.z, hex, 28, 0.9, 0.024, 1.3, 0.25);
+          fx.sparks(finP.x, finP.y, finP.z, 0xffffff, 12, 0.7, 0.02, 0.7, 0.15);
+          fx.burstRing(finP.x, finP.y, finP.z, rh.rideTan.x, rh.rideTan.y, rh.rideTan.z, 0.04, 0.34, 0xffffff, 0.42);
+          fx.burstRing(finP.x, finP.y, finP.z, rh.rideTan.x, rh.rideTan.y, rh.rideTan.z, 0.02, 0.24, hex, 0.32);
+          fx.shock(finP.x, finP.z, hex, 1.15, 0.85);
+          tunnel.flash(finP.x, finP.y, finP.z, hex, 2.0);
+          tunnel.ripple(hex, 1.1);
+          eq.pulse(hex, 1.1);
+          comet(finP, hex, true);
+          rh.popK = 1; rh.flash = 1;
+          rh.buzz?.(0.65, 45);
+          state.hits++; addEnergy(6);
+          popups.spawn('perfect', finP.x, finP.y + 0.14, finP.z, 0.36, 0.68, 0.18);
+        } else if (state.phase === 'play') miss(10);
       }
-      // ... and drawn on until its end has slid past the player
       if (beatNow > ev.t1 + tail) {
         if (ev.slot >= 0) { slotUsed[ev.slot] = 0; ev.slot = -1; }
         ev.done = true; return;
       }
-      // the visible stretch: from where it passes the hands to where it leaves the wall
       const ahead = aheadFor(hitZ(eye, eye.x, eye.y - 0.2), SPAWN_Z + 0.02, gk);
-      // while (and after) a hand rides it, the rail ends at the hand: it runs into your hand, never behind it
       const b0 = Math.max(ev.t0, beatNow - tail, ev.cutB ?? -1e9), b1 = Math.min(ev.t1, beatNow + ahead);
       if (b1 <= b0 + 0.02) return;
       if (ev.slot < 0) { const s = slotUsed.indexOf(0); if (s < 0) return; slotUsed[s] = 1; ev.slot = s; }
+
+      // 1. Sample raw curve points (front j=0 nearest player -> j=SAMPLES-1 far stage)
       for (let j = 0; j < SAMPLES; j++) {
-        const b = b0 + (b1 - b0) * j / (SAMPLES - 1);   // j = 0 is the near end
+        const b = b0 + (b1 - b0) * j / (SAMPLES - 1);
         railPoint(ev, b, _p);
         pts[j * 3] = _p.x; pts[j * 3 + 1] = _p.y; pts[j * 3 + 2] = _p.z; railBeats[j] = b;
       }
-      // the lead orb sits on the rail at the present beat: put your hand on it
-      railPoint(ev, Math.min(ev.t1, Math.max(ev.t0, beatNow)), _q);
-      const front = emerge(_q.z);
-      rails.write(ev.slot, pts, SAMPLES, ev.grey > 0.01 ? mixHex(hex, 0x505868, ev.grey * 0.8) : hex, ev.glow, Math.min(1, 0.25 + front) * (1 - ev.grey * 0.35), live, railBeats, SPAWN_Z);
-      const pulse = 1 + 0.12 * Math.max(0, 1 - ((beatNow % 1) + 1) % 1 * 4);
-      fx.orb(_q.x, _q.y, _q.z, 0.034 * front * pulse * (1 + ev.glow * 0.3), hex, 1);
-      fx.glow(_q.x, _q.y, _q.z, 0.2 * front * (1 + ev.glow), hex, 0.55 + ev.glow * 0.4);
-      fx.floorPool(_q.x, _q.z, 0.22 + ev.glow * 0.25, hex, 0.18 + ev.glow * 0.4);
-      ev.glow = Math.max(0, ev.glow - dB * 3);
-      if (beatNow < ev.t0 - 0.6 || beatNow > ev.t1 + 0.1) return;
-      // riding: its hand anywhere on the drawn rail (nearest point in 3D)
+
+      // 2. Hand lock, riding, Beat-Pearl popping, and aim-lock detection against true curve
       let rider = null;
-      for (const side of SIDES) {
-        const h = H[side];
-        if (!h.seen || (ev.hand === 'L' && side !== 'left') || (ev.hand === 'R' && side !== 'right')) continue;
-        if (h.riding && h.riding !== ev) continue;
-        const d = nearestOnRail(h.p, SAMPLES, _p);
-        const mine = h.riding === ev;
-        if (d < LOCK_R + (mine ? LOCK_KEEP : 0)) {
-          if (!mine) {
-            h.riding = ev; h.lockT = 0.35; h.flash = 0.7; audio.ride(side, true, h.p, 1); audio.lock?.(side, h.p);
-            h.buzz?.(0.7, 50);
-            fx.sparks(_p.x, _p.y, _p.z, 0xffffff, 14, 0.9, 0.02, 0.5, 0.1);
+      if (beatNow >= ev.t0 - 0.6 && beatNow <= ev.t1 + 0.1) {
+        for (const side of SIDES) {
+          const h = H[side];
+          if (!h.seen || (ev.hand === 'L' && side !== 'left') || (ev.hand === 'R' && side !== 'right')) continue;
+          if (h.riding && h.riding !== ev) continue;
+          const d = nearestOnRail(h.p, SAMPLES, _p, _tan);
+          const mine = h.riding === ev;
+          if (d < LOCK_R + (mine ? LOCK_KEEP : 0)) {
+            if (!mine) {
+              h.riding = ev; h.lockT = 0.35; h.flash = 0.85; h.popK = 0.9; ev.popPulse = 0.9;
+              h.rideTan.copy(_tan);
+              audio.ride(side, true, h.p, 1); audio.lock?.(side, h.p);
+              h.buzz?.(0.7, 50);
+              fx.shards(_p.x, _p.y, _p.z, hex, 10, 1.15, 0.019, 0.95, _tan, 0.45);
+              fx.sparks(_p.x, _p.y, _p.z, 0xffffff, 14, 0.9, 0.02, 0.55, 0.12);
+              fx.burstRing(_p.x, _p.y, _p.z, _tan.x, _tan.y, _tan.z, 0.03, 0.22, 0xffffff, 0.32);
+              tunnel.flash(_p.x, _p.y, _p.z, hex, 1.5);
+              tunnel.ripple(hex, 0.65);
+              eq.pulse(hex, 0.65);
+            }
+            h.offT = 0; h.aimK = 0;
+            ev.cutB = Math.max(ev.cutB ?? -1e9, nearB - 0.04);
+            h.ridePt.lerp(_p, mine ? 0.65 : 1);
+            h.rideTan.lerp(_tan, 0.45).normalize();
+            h.rideK = Math.min(1, h.rideK + dB * 6);
+            if (!rider) rider = h;
+          } else if (mine) {
+            h.offT += dB * BEAT;
+            if (h.offT > LOCK_GRACE) { h.riding = null; audio.ride(side, false); }
+            else if (!rider) rider = h;
+          } else if (!h.riding && d < AIM_R && beatNow >= ev.t0 - 0.6) {
+            const k = 1 - d / AIM_R;
+            if (k > h.aimK) { h.aimK = k; h.aimPt.copy(_p); h.aimHex = hex; }
           }
-          h.offT = 0; h.aimK = 0;
-          ev.cutB = Math.max(ev.cutB ?? -1e9, nearB - 0.04);
-          h.ridePt.lerp(_p, mine ? 0.6 : 1); h.rideK = Math.min(1, h.rideK + dB * 6);
-          if (!rider) rider = h;
-        } else if (mine) {
-          // a short grace so a wobble doesn't drop you off
-          h.offT += dB * BEAT;
-          if (h.offT > LOCK_GRACE) { h.riding = null; audio.ride(side, false); }
-          else if (!rider) rider = h;
-        } else if (!h.riding && d < AIM_R && beatNow >= ev.t0 - 0.6) {
-          // close but not on: a target ring on the rail shows where to put the hand
-          const k = 1 - d / AIM_R;
-          if (k > h.aimK) { h.aimK = k; h.aimPt.copy(_p); h.aimHex = hex; }
+        }
+        if (beatNow >= ev.t0 + 0.25 && beatNow <= ev.t1) ev.grey = rider ? Math.max(0, ev.grey - dB * 4) : Math.min(1, ev.grey + dB * 1.5);
+
+        if (rider && beatNow >= ev.t0 - 0.1 && beatNow <= ev.t1) {
+          ev.glow = 1;
+          const halfBefore = Math.floor(ev.rideAcc * 2), beatBefore = Math.floor(ev.rideAcc);
+          ev.rideAcc += dB; state.rideBeats += dB;
+          if (Math.floor(ev.rideAcc * 2) > halfBefore) { score(POINTS.ride); addEnergy(2.2); }
+          if (Math.floor(ev.rideAcc) > beatBefore) addStreak(1);
+          audio.ride(rider.side, true, rider.ridePt, 1);
+
+          // Expire pearls that already passed behind you so catching a rail mid-way never stacks bursts
+          if (ev.nextPearl < beatNow - 0.55) ev.nextPearl = Math.ceil((beatNow - 0.55) * 2) / 2;
+          // Pop Beat-Pearls cleanly every half-beat as they arrive at your hand!
+          const handB = Math.max(nearB, ev.cutB);
+          while (ev.nextPearl <= ev.t1 + 0.01 && handB >= ev.nextPearl - 0.08) {
+            const whole = Math.abs(ev.nextPearl - Math.round(ev.nextPearl)) < 0.05;
+            ev.nextPearl += 0.5;
+            ev.pearlHits++;
+            ev.popPulse = 1;
+            rider.popK = Math.max(rider.popK, whole ? 1.0 : 0.72);
+            rider.flash = Math.max(rider.flash, whole ? 0.95 : 0.65);
+            const hasVel = rider.vel.lengthSq() > 0.04;
+            if (hasVel) _dir.copy(rider.vel).normalize(); else _dir.copy(rider.rideTan);
+            fx.shards(
+              rider.ridePt.x, rider.ridePt.y, rider.ridePt.z, hex,
+              whole ? 11 : 6, whole ? 1.35 : 0.95, whole ? 0.021 : 0.015, 1.05, _dir, 0.55,
+            );
+            fx.sparks(
+              rider.ridePt.x, rider.ridePt.y, rider.ridePt.z,
+              whole ? 0xffffff : hex, whole ? 12 : 6, 0.85, 0.019, 0.55, 0.12, _dir, 0.45,
+            );
+            fx.burstRing(
+              rider.ridePt.x, rider.ridePt.y, rider.ridePt.z,
+              rider.rideTan.x, rider.rideTan.y, rider.rideTan.z,
+              0.032, whole ? 0.24 : 0.16, whole ? 0xffffff : hex, whole ? 0.34 : 0.26,
+            );
+            tunnel.flash(rider.ridePt.x, rider.ridePt.y, rider.ridePt.z, hex, whole ? 1.75 : 1.1);
+            tunnel.ripple(hex, whole ? 0.8 : 0.42);
+            eq.pulse(hex, whole ? 0.8 : 0.42);
+            audio.pearl?.(rider.ridePt, ev.pearlHits);
+            rider.buzz?.(whole ? 0.42 : 0.25, whole ? 24 : 14);
+          }
+
+          rider.sparkT -= dB * BEAT;
+          if (rider.sparkT <= 0) {
+            rider.sparkT = 0.028;
+            fx.sparks(rider.ridePt.x, rider.ridePt.y, rider.ridePt.z, Math.random() < 0.35 ? 0xffffff : hex, 2, 0.38, 0.018, 0.85, 0.05);
+          }
+          fx.floorPool(eye.x * 0.5 + rider.ridePt.x * 0.5, eye.z - 0.15, 0.95, hex, 0.38);
         }
       }
-      // its melody plays while it's on; a rail nobody rides goes grey
-      if (beatNow >= ev.t0 && beatNow <= ev.t1) railActive[ev.hand === 'L' ? 'left' : 'right'] = true;
-      if (beatNow >= ev.t0 + 0.25 && beatNow <= ev.t1) ev.grey = rider ? Math.max(0, ev.grey - dB * 4) : Math.min(1, ev.grey + dB * 1.5);
-      if (rider && beatNow >= ev.t0 - 0.1 && beatNow <= ev.t1) {
-        ev.glow = 1;
-        const halfBefore = Math.floor(ev.rideAcc * 2), beatBefore = Math.floor(ev.rideAcc);
-        ev.rideAcc += dB; state.rideBeats += dB;
-        if (Math.floor(ev.rideAcc * 2) > halfBefore) score(POINTS.ride);
-        if (Math.floor(ev.rideAcc) > beatBefore) { addStreak(1); rider.buzz?.(0.35, 22); }   // a tick in the hand every beat
-        audio.ride(rider.side, true, rider.ridePt, 1);
-        rider.sparkT -= dB * BEAT;
-        if (rider.sparkT <= 0) { rider.sparkT = 0.03; fx.sparks(rider.ridePt.x, rider.ridePt.y, rider.ridePt.z, Math.random() < 0.3 ? 0xffffff : hex, 2, 0.35, 0.018, 0.9, 0.05); }
-        fx.floorPool(eye.x * 0.5 + rider.ridePt.x * 0.5, eye.z - 0.15, 0.9, hex, 0.35);
+
+      // 3. Elastic Palm Pull: smoothly curve the front 35% of the rail straight into the riding hand!
+      if (rider && rider.rideK > 0.02) {
+        const pullK = rider.rideK * 0.92;
+        const pullN = Math.floor(SAMPLES * 0.38);
+        const dx = rider.p.x - pts[0], dy = rider.p.y - pts[1], dz = rider.p.z - pts[2];
+        for (let j = 0; j < pullN; j++) {
+          const u = j / pullN;
+          const w = (1 - u) * (1 - u) * pullK;
+          pts[j * 3] += dx * w;
+          pts[j * 3 + 1] += dy * w;
+          pts[j * 3 + 2] += dz * w;
+        }
+        // Keep the active contact anchor right on the pulled tip
+        rider.ridePt.set(pts[0], pts[1], pts[2]);
       }
+
+      // 4. Write the glowing plasma rail (ghost vs. ignited + harmonic vibration + pop surge)
+      const front = emerge(pts[2]);
+      const colHex = ev.grey > 0.01 ? mixHex(hex, 0x505868, ev.grey * 0.8) : hex;
+      const railFade = Math.min(1, 0.25 + front) * (1 - ev.grey * 0.35);
+      rails.write(ev.slot, pts, SAMPLES, colHex, ev.glow, railFade, live, railBeats, SPAWN_Z, ev.popPulse);
+
+      // 5. Render shimmering faceted Beat-Pearls embedded along every unpopped half-beat!
+      const span = b1 - b0;
+      const ph = ((beatNow % 1) + 1) % 1;
+      const beatPulse = 1 + 0.16 * Math.max(0, 1 - ph * 4);
+      const firstPearl = Math.max(ev.nextPearl, Math.ceil((b0 - 0.01) * 2) / 2);
+      for (let pb = firstPearl; pb <= Math.min(b1, ev.t1) + 0.001; pb += 0.5) {
+        const u = (pb - b0) / span;
+        if (u < 0 || u > 1) continue;
+        samplePts(u, _q, _tan);
+        const pe = emerge(_q.z);
+        if (pe <= 0.04) continue;
+        const whole = Math.abs(pb - Math.round(pb)) < 0.05;
+        const isNext = Math.abs(pb - ev.nextPearl) < 0.05;
+        const baseR = whole ? 0.029 : 0.019;
+        const r = baseR * pe * (whole ? beatPulse : 1) * (isNext && !rider ? 1.2 : 1) * (1 + ev.glow * 0.22);
+        const spin = time * (whole ? 3.2 : 2.1) + pb * 1.4;
+        const pCol = isNext && ev.glow > 0.2 ? 0xffffff : colHex;
+        fx.pearl(_q.x, _q.y, _q.z, r, pCol, spin, Math.sin(spin * 0.7) * 0.4, railFade);
+        if (whole || isNext) {
+          fx.glow(_q.x, _q.y, _q.z, r * (isNext ? 5.6 : 4.2), hex, (0.35 + (isNext ? 0.3 : 0) + ev.glow * 0.25) * railFade);
+        }
+        if (isNext && !rider) {
+          // Crisp invitation collar right on the next unpopped Beat-Pearl so you know exactly where to reach!
+          fx.ringAt(_q.x, _q.y, _q.z, _tan.x, _tan.y, _tan.z, r * (3.1 + 0.35 * Math.sin(time * 9)), hex, 0.75 * pe * railFade);
+          fx.floorPool(_q.x, _q.z, 0.28 * pe, hex, 0.22 * railFade);
+        }
+      }
+
+      ev.glow = Math.max(0, ev.glow - dB * 3);
+      ev.popPulse = Math.max(0, ev.popPulse - dB * 2.4);
     }
+
     // score sparks: a hit sends a little comet up to the score on the wall
-    const _dir = v3(), _to = v3();
     const comets = Array.from({ length: 10 }, () => ({ on: false, t: 0, f: v3(), hex: 0, big: false }));
     let hudPop = 0;
-    const glowLook = { left: { hex: CYAN, k: 0 }, right: { hex: MAGENTA, k: 0 } };
+    const glowLook = { left: { hex: CYAN, k: 0, ride: 0, pop: 0 }, right: { hex: MAGENTA, k: 0, ride: 0, pop: 0 } };
     function comet(p, hex, big) {
       const c = comets.find(q => !q.on) ?? comets[0];
       c.on = true; c.t = 0; c.f.copy(p); c.hex = hex; c.big = big;
@@ -319,7 +480,6 @@ export default {
         c.t += dt / 0.6;
         if (c.t >= 1) { c.on = false; hudPop = Math.min(1, hudPop + 0.5); fx.sparks(_to.x, _to.y, _to.z + 0.02, c.hex, 6, 0.25, 0.012, 0.4, 0); continue; }
         const u = c.t * c.t * (3 - 2 * c.t), a = 1 - u;
-        // a curve that lifts up and away before dropping into the score
         const x = c.f.x * a + _to.x * u, z = c.f.z * a + (_to.z + 0.02) * u;
         const y = c.f.y * a + _to.y * u + Math.sin(Math.PI * u) * 0.22;
         const s = c.big ? 0.02 : 0.014;
@@ -329,78 +489,109 @@ export default {
       hudPop = Math.max(0, hudPop - dt * 4);
       hud.mesh.scale.setScalar(1 + hudPop * 0.06);
     }
+
     function drumPos(ev, out) {
-      const x = laneX(eye.x, ev.nx), y = eye.y - DRUM_DROP, hz = hitZ(eye, x, y);
+      const rs = reachScale();
+      const x = eye.x + (laneX(eye.x, ev.nx) - eye.x) * rs;
+      const y = eye.y - DRUM_DROP * rs;
+      const hz = eye.z + (hitZ(eye, x, y) - eye.z) * (0.82 + 0.18 * rs);
       const late = beatNow - ev.t;
-      // past its beat it drifts on a little, but never into the personal bubble
-      const z = late <= 0 ? depthAt(hz, -late, gk) : Math.min(hz + late * BEAT * V_NEAR * 0.6, eye.z - 0.36);
+      const z = late <= 0 ? depthAt(hz, -late, gk) : Math.min(hz + late * BEAT * V_NEAR * 0.6, eye.z - 0.32);
       return out.set(x, y, z);
     }
     function updateDrum(ev) {
       const hex = HAND_HEX[ev.hand === 'L' ? 'left' : 'right'];
       drumPos(ev, _p);
       if (ev.hit >= 0) {
-        // shattered: a quick flash where it was
         const u = (musicT - ev.hit) / 0.25;
         if (u >= 1) { ev.done = true; return; }
-        fx.glow(ev.hx, ev.hy, ev.hz, 0.35 + u * 0.4, 0xffffff, 0.9 * (1 - u));
+        fx.glow(ev.hx, ev.hy, ev.hz, 0.38 + u * 0.45, 0xffffff, 0.95 * (1 - u));
         return;
       }
       const late = beatNow - ev.t;
       if (ev.missT >= 0) {
-        // missed: it cracks, goes grey and drops to the floor (no penalty, but you see it)
         const u = (musicT - ev.missT) / 0.6;
         if (u >= 1) { ev.done = true; return; }
         fx.orb(ev.hx, ev.hy - u * u * 0.5, ev.hz, DRUM_R * (1 - u * 0.4), 0x5a6070, 1 - u);
         return;
       }
-      if (late > 0.4) {
+      if (late > 0.55) {
         ev.missT = musicT; ev.hx = _p.x; ev.hy = _p.y; ev.hz = _p.z;
-        audio.dud(_p);
-        fx.sparks(_p.x, _p.y, _p.z, 0x6a7080, 14, 0.35, 0.02, 0.9, -0.3);
-        if (state.phase === 'play') miss();
+        // Clean gentle dissolve instead of a harsh miss buzzer
+        fx.sparks(_p.x, _p.y, _p.z, 0x9b88cc, 8, 0.28, 0.018, 0.7, 0.05);
+        if (state.phase === 'play' && beatNow >= 10) popups.spawn('oops', _p.x, _p.y + 0.14, _p.z, 0.30, 0.62, 0.14);
+        if (state.phase === 'play') miss(10);
         return;
       }
       const e = emerge(_p.z), fade = 1;
       if (e <= 0.01) return;
-      const ph = ((beatNow % 1) + 1) % 1, pulse = 1 + 0.1 * Math.max(0, 1 - ph * 4);
+      const ph = ((beatNow % 1) + 1) % 1, pulse = 1 + 0.11 * Math.max(0, 1 - ph * 4);
       const sink = late > 0 ? late * 0.08 : 0;
-      fx.orb(_p.x, _p.y - sink, _p.z, DRUM_R * e * pulse, hex, fade);
-      fx.glow(_p.x, _p.y - sink, _p.z, DRUM_R * 5 * e, hex, 0.5 * fade);
-      // the pulsing outer ring closes in on the beat; a chevron bobs down above it
-      const close = Math.max(0, Math.min(1, (ev.t - beatNow) / 2));
-      fx.ring(_p.x, _p.y - sink, _p.z, DRUM_R * (2.6 + close * 2.5) * e, hex, 0.7 * fade * (1 - close * 0.5));
-      fx.chevron(_p.x, _p.y + DRUM_R * 1.9 - ph * 0.03, _p.z, 0.07 * e, 0xffffff, 0.55 * fade);
-      fx.floorPool(_p.x, _p.z, 0.16 * e, hex, 0.25 * fade);
-      if (beatNow < ev.t - 1.5) return;
-      // a slap: a hand sweeping down (or fast) through it
+      const dy = _p.y - sink;
+      const orbR = DRUM_R * e * pulse;
+      const ahead = ev.t - beatNow;
+      const inHitWin = Math.abs(ahead) <= 0.36;
+      const hitFlash = inHitWin ? (1 - Math.abs(ahead) / 0.36) : 0;
+
+      // Glossy drum orb + spinning faceted inner crystal core!
+      fx.orb(_p.x, dy, _p.z, orbR * (1 + hitFlash * 0.08), hex, fade);
+      fx.pearl(_p.x, dy, _p.z, orbR * 0.85, 0xffffff, time * 2.8 + ev.t, 0.45, (0.75 + hitFlash * 0.25) * fade);
+      fx.glow(_p.x, dy, _p.z, orbR * (5 + hitFlash * 1.4), inHitWin ? 0xffe999 : hex, (0.52 + hitFlash * 0.35) * fade);
+
+      // True osu!-style shrinking timing ring: fades in at 4.2 beats out, shrinks smoothly all the way
+      // down to kiss the exact rim of the orb (2.46 * orbR) on the beat, and flashes bright white-gold!
+      if (ahead <= 4.2) {
+        const u = Math.max(0, Math.min(1, ahead / 4.0));
+        const alphaIn = Math.max(0, Math.min(1, (4.2 - ahead) / 0.75));
+        const ringSize = ahead < 0
+          ? orbR * 2.42
+          : orbR * (2.46 + 2.95 * Math.pow(u, 0.85));
+        const ringCol = inHitWin
+          ? mixHex(GOLD, 0xffffff, 0.45 + 0.55 * hitFlash)
+          : (ahead < 0.9 ? mixHex(0xffffff, GOLD, 1 - (ahead - 0.36) / 0.54) : mixHex(hex, 0xffffff, 0.65));
+        const ringLum = (inHitWin ? (1.0 + 0.35 * hitFlash) : (0.24 + 0.68 * (1 - u))) * alphaIn * fade;
+        fx.ring(_p.x, dy, _p.z + orbR * 0.22, ringSize, ringCol, ringLum);
+      }
+      fx.chevron(_p.x, _p.y + DRUM_R * 1.9 - ph * 0.03, _p.z, 0.07 * e, inHitWin ? 0xfff3b0 : 0xffffff, (0.55 + hitFlash * 0.45) * fade);
+      fx.floorPool(_p.x, _p.z, 0.2 * e, inHitWin ? GOLD : hex, (0.28 + hitFlash * 0.22) * fade);
+      if (beatNow < ev.t - 0.85) return;
       for (const side of SIDES) {
         const h = H[side];
-        if (!h.seen || h.speed < 0.25) continue;   // any touch with a little speed: taps and swipes count
-        if (sweepDist(h, _p.x, _p.y, _p.z) > DRUM_R + 0.07) continue;
-        const perfect = Math.abs(beatNow - ev.t) < 0.3;
+        if (!h.seen) continue;
+        const d = sweepDist(h, _p.x, _p.y, _p.z);
+        const swipe = h.speed >= 0.14 && d <= DRUM_R + 0.12;
+        const tap = h.speed >= 0.05 && d <= DRUM_R + 0.05 && Math.abs(beatNow - ev.t) < 0.28;
+        if (!swipe && !tap) continue;
+        const perfect = Math.abs(beatNow - ev.t) < 0.36;
         ev.hit = musicT; ev.hx = _p.x; ev.hy = _p.y; ev.hz = _p.z;
-        // how hard: hand speed -> 0.5 (a tap) .. 1.5 (a big slap); the shatter flies the way the hand went
-        const k = Math.max(0.5, Math.min(1.5, h.speed / 1.6));
-        _dir.copy(h.vel).normalize();
-        // early (up to a third of a beat): the drum still sounds exactly on its beat
+        const k = Math.max(0.55, Math.min(1.5, h.speed / 1.4));
+        if (h.vel.lengthSq() > 1e-4) _dir.copy(h.vel).normalize(); else _dir.set(0, -1, 0);
         const early = ev.t - beatNow;
-        audio.taiko(_p, perfect, k, early > 0 && early < 0.35 ? audio.timeOf(ev.t * BEAT) : null);
-        fx.sparks(_p.x, _p.y, _p.z, hex, Math.round(18 + 22 * k), 0.8 + 0.5 * k, 0.026, 1.3, 0.15, _dir, 0.75);
-        fx.sparks(_p.x, _p.y, _p.z, 0xffffff, Math.round(6 + 8 * k), 0.5 + 0.3 * k, 0.02, 0.6, 0.1, _dir, 0.5);
-        fx.shock(_p.x, _p.z, hex, 0.9 + 0.5 * k, 0.9);
-        if (perfect) fx.shock(_p.x, _p.z, 0xffffff, 0.7, 0.6, 0.08);
+        audio.taiko(_p, perfect, k, early > 0 && early < 0.15 ? audio.timeOf(ev.t * BEAT) : null);
+        // Directional 3D faceted crystal shards + streaks + 3D burst ring + stage mirror flash!
+        fx.shards(_p.x, _p.y, _p.z, hex, Math.round(14 + 14 * k), 1.35 + 0.65 * k, 0.024, 1.25, _dir, 0.72);
+        fx.sparks(_p.x, _p.y, _p.z, hex, Math.round(18 + 20 * k), 0.85 + 0.5 * k, 0.026, 1.3, 0.15, _dir, 0.75);
+        fx.sparks(_p.x, _p.y, _p.z, 0xffffff, Math.round(6 + 8 * k), 0.55 + 0.3 * k, 0.02, 0.6, 0.1, _dir, 0.5);
+        fx.burstRing(_p.x, _p.y, _p.z, _dir.x, _dir.y, _dir.z, 0.05, 0.32 + 0.14 * k, perfect ? 0xffffff : hex, 0.38);
+        fx.shock(_p.x, _p.z, hex, 0.95 + 0.5 * k, 0.9);
+        if (perfect) fx.shock(_p.x, _p.z, 0xffffff, 0.75, 0.6, 0.08);
+        tunnel.flash(_p.x, _p.y, _p.z, hex, 1.9 + 0.5 * k);
+        tunnel.ripple(hex, 0.95 + 0.3 * k);
+        eq.pulse(hex, 0.95);
         h.buzz?.(Math.min(1, 0.45 + 0.4 * k), 40 + 30 * k);
-        h.flash = 1; comet(_p, hex, perfect);
-        state.hits++; score(POINTS.drum + (perfect ? POINTS.perfect : 0)); addStreak(1);
+        h.flash = 1; h.popK = 1; comet(_p, hex, perfect);
+        state.hits++; score(POINTS.drum + (perfect ? POINTS.perfect : 0)); addStreak(1); addEnergy(perfect ? 7 : 5);
+        popups.spawn(perfect ? 'perfect' : 'nice', _p.x, _p.y + 0.14, _p.z, perfect ? 0.38 : 0.32, 0.65, 0.18);
         return;
       }
     }
+
     function clapPos(out) {
-      const x = eye.x, y = eye.y - CLAP_DROP;
-      return out.set(x, y, hitZ(eye, x, y));
+      const rs = reachScale();
+      const x = eye.x, y = eye.y - CLAP_DROP * rs;
+      const hz = eye.z + (hitZ(eye, x, y) - eye.z) * (0.82 + 0.18 * rs);
+      return out.set(x, y, hz);
     }
-    // the clap drop (in a song) and the play-again ball share one sphere and one test
     function clapTest(obj, pos) {
       for (const side of SIDES) {
         const h = H[side];
@@ -410,18 +601,23 @@ export default {
     }
     function detonate(pos) {
       audio.clapDrop(pos);
+      fx.shards(pos.x, pos.y, pos.z, GOLD, 34, 1.85, 0.026, 1.45, null, 0);
+      fx.burstRing(pos.x, pos.y, pos.z, 0, 0, 0, 0.08, 0.55, 0xffffff, 0.45);
+      fx.burstRing(pos.x, pos.y, pos.z, 0, 1, 0, 0.06, 0.72, GOLD, 0.55);
       fx.confetti(pos.x, pos.y, pos.z, 150, 1.8);
       fx.confetti(eye.x, eye.y + 0.7, eye.z - 0.4, 130, 0.3, 2.6);
       fx.sparks(pos.x, pos.y, pos.z, 0xffd34d, 50, 1.4, 0.03, 1.6, 0.2);
       fx.sparks(pos.x, pos.y, pos.z, 0xffffff, 20, 0.8, 0.03, 0.7, 0.1);
       for (let i = 0; i < 4; i++) fx.shock(eye.x, eye.z - 0.2, RAINBOW[i * 2 % RAINBOW.length], 1.4 + i * 0.4, 1.2, i * 0.1);
+      tunnel.flash(pos.x, pos.y, pos.z, GOLD, 2.8);
+      tunnel.ripple(GOLD, 1.4);
       eq.flashGold();
-      for (const side of SIDES) H[side].buzz?.(1, 120);
+      eq.pulse(GOLD, 1.3);
+      for (const side of SIDES) { H[side].buzz?.(1, 120); H[side].popK = 1; }
     }
-    function updateClap(ev) {
+    function updateClap(ev, dt) {
       clapPos(_p);
       const ahead = ev.t - beatNow;
-      // it glides straight down the middle and waits a moment at the climax
       if (ahead > 0) _p.z = depthAt(_p.z, ahead, gk);
       if (ev.hit >= 0) {
         const u = (musicT - ev.hit) / 0.3;
@@ -432,166 +628,418 @@ export default {
       const e = emerge(_p.z);
       if (e <= 0.01) return;
       const ph = ((beatNow % 1) + 1) % 1;
+      const cR = CLAP_R * e * (1 + 0.07 * Math.max(0, 1 - ph * 4));
       clapMesh.visible = true; clapMesh.position.copy(_p);
-      clapMesh.scale.setScalar(CLAP_R * e * (1 + 0.06 * Math.max(0, 1 - ph * 4)));
-      clapMesh.rotation.y += 0.02;
-      clapMat.emissiveIntensity = 0.6 + 0.5 * Math.max(0, 1 - ph * 4);
+      clapMesh.scale.setScalar(cR);
+      clapMesh.rotation.y += dt * 1.4;
+      clapRingA.rotation.z += dt * 2.5;
+      clapRingB.rotation.z -= dt * 2.0;
+      clapMat.emissiveIntensity = 0.65 + 0.55 * Math.max(0, 1 - ph * 4);
       fx.glow(_p.x, _p.y, _p.z, CLAP_R * 6 * e, GOLD, 0.6);
-      fx.ring(_p.x, _p.y, _p.z, CLAP_R * (2.4 + 0.3 * Math.sin(time * 6)) * e, GOLD, 0.6);
-      fx.floorPool(_p.x, _p.z, 0.5 * e, GOLD, 0.35);
-      if (beatNow < ev.t - 2) return;
+      // Shrinking gold timing ring kissing the clap orb right on the beat
+      if (ahead <= 4.2) {
+        const u = Math.max(0, Math.min(1, ahead / 4.0));
+        const alphaIn = Math.max(0, Math.min(1, (4.2 - ahead) / 0.75));
+        const ringSize = ahead < 0 ? cR * 2.46 : cR * (2.48 + 2.6 * Math.pow(u, 0.85));
+        const inWin = Math.abs(ahead) <= 0.4;
+        fx.ring(_p.x, _p.y, _p.z + cR * 0.22, ringSize, inWin ? 0xffffff : GOLD, (inWin ? 1.15 : 0.35 + 0.65 * (1 - u)) * alphaIn);
+      }
+      fx.floorPool(_p.x, _p.z, 0.55 * e, GOLD, 0.38);
+      if (beatNow < ev.t - 0.9) return;
       if (clapTest(ev, _p)) {
         ev.hit = musicT; ev.hx = _p.x; ev.hy = _p.y; ev.hz = _p.z; clapMesh.visible = false;
-        detonate(_p); state.claps++; state.hits++; score(POINTS.clap); addStreak(2); comet(_p, GOLD, true); H.left.flash = H.right.flash = 1;
+        detonate(_p); state.claps++; state.hits++; score(POINTS.clap); addStreak(2); addEnergy(14); comet(_p, GOLD, true); H.left.flash = H.right.flash = 1;
+        popups.spawn('perfect', _p.x, _p.y + 0.18, _p.z, 0.46, 0.82, 0.22);
       }
-    }
-    // duck beams and side curtains: glowing jelly bars that glide out and pass the player
-    function updateBeam(ev, dB) {
-      const duck = ev.kind === 'duck';
-      const z = depthAt(eye.z, ev.t - beatNow, gk);   // past its beat it carries on behind the player
-      const e = emerge(z);
-      const late = beatNow - ev.t;
-      if (late > 0.9) { ev.done = true; return; }
-      let x, y, sx, sy;
-      if (duck) { x = eye.x; sx = 1.6; sy = 0.1; y = eye.y - DUCK_DROP + sy / 2; }
-      else { const s = ev.side; sx = 0.84; x = eye.x + s * (0.06 + sx / 2); y = (floorY + 0.05 + eye.y + 0.25) / 2; sy = eye.y + 0.2 - floorY; }
-      // track the player while it passes
-      if (late > -0.75 && !ev.resolved) {
-        if (duck) ev.low = Math.min(ev.low, live.y);
-        else ev.lean = Math.min(ev.lean, (live.x - eye.x) * ev.side);
-      }
-      if (late >= 0.05 && !ev.resolved) {
-        ev.resolved = true;
-        const ok = duck ? duckCleared(ev.low, eye.y - DUCK_DROP) : curtainCleared(eye.x + ev.lean * ev.side, eye.x, ev.side);
-        if (ok) {
-          state.hits++; addStreak(1); score(duck ? POINTS.duck : POINTS.curtain);
-          if (duck) {
-            audio.duckDrop(); state.ducks++;
-            for (let i = 0; i < 6; i++) fx.shock(eye.x, eye.z, RAINBOW[i], 1.2 + i * 0.35, 1.3, i * 0.07);
-          } else {
-            audio.curtain(live); fx.shock(live.x, live.z, ev.side > 0 ? MAGENTA : CYAN, 1.4, 1);
-          }
-          fx.sparks(x, y, Math.min(z, eye.z - 0.2), 0xffffff, 26, 0.9, 0.024, 1.2, 0.1);
-        } else { ev.wob = 1; audio.boing(live, 1); state.jelly++; }
-      }
-      // hands brushing it make it wobble too (never a penalty)
-      for (const side of SIDES) {
-        const h = H[side];
-        if (!h.seen || h.jellyT > time) continue;
-        if (Math.abs(h.p.x - x) < sx / 2 && Math.abs(h.p.y - y) < sy / 2 + 0.03 && Math.abs(h.p.z - z) < 0.08) { ev.wob = Math.max(ev.wob, 0.6); h.jellyT = time + 0.5; audio.boing(h.p, 0.5); }
-      }
-      ev.wob = Math.max(0, ev.wob - dB * BEAT * 1.4);
-      if (e <= 0.01) return;
-      // fade as it reaches the face (never a blinding wall), and after it passes
-      const near = Math.max(0, Math.min(1, (eye.z - z) / 0.45));
-      const k = e * (late > 0 ? Math.max(0, 1 - late / 0.9) : 1) * (0.25 + 0.75 * near);
-      const hex = duck ? 0x8a7bff : ev.side > 0 ? MAGENTA : CYAN;
-      fx.beam(x, y, z, sx * e, sy * (duck ? 1 : e), 0.06, hex, 0.75 * k, ev.wob, time * 24);
-      if (duck && late < 0) for (const dx of [-0.35, 0, 0.35]) fx.chevron(x + dx, y - 0.1 - ((beatNow % 1 + 1) % 1) * 0.03, z, 0.08 * e, 0xffffff, 0.6 * k);
-      fx.floorPool(x, z, duck ? 0.9 : 0.6, hex, 0.18 * k);
     }
 
-    // ---- Floor Drop tiles: slide out of the tunnel along the floor to the Hit Line ----
-    function tilePos(ev, out) {
-      const x = eye.x + (ev.lane ?? 0) * LANE, late = beatNow - ev.t;
-      return out.set(x, floorY, late <= 0 ? depthAt(HIT_LINE, -late, gk) : HIT_LINE + late * BEAT * V_NEAR);
-    }
-    function updateTile(ev) {
-      const pad = ev.kind === 'pad', hex = pad ? GOLD : ev.lane < 0 ? RED : GREEN;
-      tilePos(ev, _p);
-      const late = beatNow - ev.t, w = pad ? 1.05 : 0.46, d = pad ? 0.5 : 0.4;
-      if (ev.hit >= 0) {
-        // landed: a flash that grows and fades
-        const u = (musicT - ev.hit) / 0.45;
+    // Hollow Body-Sized Neon Glass Pose Gates:
+    // Auto-scaled from live standing eye height above floorY so children & adults fit inside,
+    // with early gold ring ignition, deep bass-drum shatter on hit, and red bump cue on miss!
+    function updatePoseGate(ev, dB, dt, kick) {
+      const z = depthAt(eye.z - 0.14, ev.t - beatNow, gk);
+      const e = emerge(z);
+      const late = beatNow - ev.t;
+
+      if (ev.shattered) {
+        const u = (musicT - ev.hit) / 0.28;
         if (u >= 1) { ev.done = true; return; }
-        fx.tile(ev.hx, ev.hz, w * (1 + u * 0.6), d * (1 + u * 0.6), 0xffffff, 1.4 * (1 - u));
-        fx.shaft(ev.hx, ev.hz, w * (1 + u), (pad ? 2.4 : 1.4) * (1 + u), hex, 0.8 * (1 - u));
+        fx.glow(ev.hx, ev.hy, ev.hz, 0.45 + u * 0.65, ev.perfect ? GOLD : CYAN, 0.9 * (1 - u));
         return;
       }
+      if (late > 0.72) { ev.done = true; return; }
+
+      const info = poseGates.targets(ev.poseKey, eye.x, eye.y, floorY, z, _pH, _pL, _pR);
+
+      // Early live X/Y alignment check so target rings ignite gold BEFORE the cutout reaches you
+      if (late > -3.2 && late < 0.25 && !ev.resolved) {
+        const hOk = Math.hypot(live.x - _pH.x, live.y - _pH.y) <= info.headR;
+        const lOk = H.left.seen && Math.hypot(H.left.p.x - _pL.x, H.left.p.y - _pL.y) <= info.handR;
+        const rOk = H.right.seen && Math.hypot(H.right.p.x - _pR.x, H.right.p.y - _pR.y) <= info.handR;
+
+        if (hOk && ev.hLock < 0.25) fx.sparks(_pH.x, _pH.y + info.haloOffY, _pH.z, GOLD, 6, 0.35, 0.016, 0.5, 0.06);
+        if (lOk && ev.lLock < 0.25) { fx.sparks(_pL.x, _pL.y, _pL.z, GOLD, 8, 0.38, 0.016, 0.5, 0.06); H.left.buzz?.(0.22, 18); }
+        if (rOk && ev.rLock < 0.25) { fx.sparks(_pR.x, _pR.y, _pR.z, GOLD, 8, 0.38, 0.016, 0.5, 0.06); H.right.buzz?.(0.22, 18); }
+
+        const kLerp = Math.min(1, dt * 12);
+        ev.hLock += ((hOk ? 1 : 0) - ev.hLock) * kLerp;
+        ev.lLock += ((lOk ? 1 : 0) - ev.lLock) * kLerp;
+        ev.rLock += ((rOk ? 1 : 0) - ev.rLock) * kLerp;
+
+        // Generous arrival latch window (including +0.24 beat late grace) so kids who finish the pose on arrival nail it
+        if (late > -0.95 && late <= 0.24) {
+          const matched = (hOk ? 1 : 0) + (lOk ? 1 : 0) + (rOk ? 1 : 0);
+          if (matched > ev.bestMatch) ev.bestMatch = matched;
+        }
+      }
+
+      // Arrival resolution: shatter immediately when locked on/near the beat, with +0.25 beat late grace before red miss!
+      const poseReadyNow = (late >= -0.22 && ev.bestMatch === 3) || (late >= 0.0 && ev.bestMatch >= 2);
+      if (!ev.resolved && (poseReadyNow || late >= 0.25)) {
+        ev.resolved = true;
+        if (ev.bestMatch >= 2) {
+          const perfect = ev.bestMatch === 3;
+          ev.shattered = true; ev.perfect = perfect; ev.hit = musicT;
+          ev.hx = eye.x; ev.hy = eye.y - 0.14 * info.scale; ev.hz = Math.min(z, eye.z - 0.28);
+
+          // Crystal shatter explosion that bounces on the real room floor
+          fx.shards(_pL.x, _pL.y, ev.hz, CYAN, perfect ? 16 : 10, 1.55, 0.026, 1.35, null, 0);
+          fx.shards(_pR.x, _pR.y, ev.hz, MAGENTA, perfect ? 16 : 10, 1.55, 0.026, 1.35, null, 0);
+          fx.shards(_pH.x, _pH.y, ev.hz, GOLD, perfect ? 12 : 6, 1.65, 0.025, 1.4, null, 0);
+          fx.burstRing(_pH.x, _pH.y + info.haloOffY, ev.hz, 0, 0, 1, 0.06, perfect ? 0.44 : 0.30, GOLD, 0.44);
+          fx.burstRing(_pL.x, _pL.y, ev.hz, 0, 0, 1, 0.05, perfect ? 0.36 : 0.26, perfect ? 0xffffff : CYAN, 0.38);
+          fx.burstRing(_pR.x, _pR.y, ev.hz, 0, 0, 1, 0.05, perfect ? 0.36 : 0.26, perfect ? 0xffffff : MAGENTA, 0.38);
+          fx.sparks(ev.hx, ev.hy, ev.hz, perfect ? GOLD : 0xffffff, perfect ? 34 : 20, 1.25, 0.025, 1.35, 0.15);
+          const rings = perfect ? 4 : 2;
+          for (let i = 0; i < rings; i++) fx.shock(eye.x, eye.z - 0.18, RAINBOW[i * 2 % RAINBOW.length], 1.2 + i * 0.36, 1.15, i * 0.07);
+
+          tunnel.flash(ev.hx, ev.hy, ev.hz, perfect ? GOLD : CYAN, perfect ? 2.4 : 1.5);
+          tunnel.ripple(perfect ? GOLD : CYAN, perfect ? 1.25 : 0.85);
+          eq.pulse(perfect ? GOLD : CYAN, perfect ? 1.15 : 0.75);
+          if (perfect) eq.flashGold();
+          audio.poseHit(_pH, perfect);
+
+          state.hits++; addStreak(perfect ? 2 : 1);
+          score(perfect ? POINTS.duck + 15 : POINTS.curtain);
+          addEnergy(perfect ? 12 : 7);
+          if (ev.kind === 'duck') state.ducks++;
+          comet(_pH, perfect ? GOLD : CYAN, perfect);
+          H.left.flash = H.right.flash = perfect ? 0.9 : 0.5;
+          H.left.popK = H.right.popK = perfect ? 0.85 : 0.45;
+          for (const side of SIDES) H[side].buzz?.(perfect ? 0.75 : 0.4, perfect ? 65 : 35);
+          popups.spawn(perfect ? 'greatPose' : 'nice', eye.x, eye.y - 0.02, Math.min(z, eye.z - 0.55), perfect ? 0.52 : 0.38, 0.82, 0.20);
+          return;
+        }
+        // Clear, unmistakable miss feedback: dull glass bump, coral-red flash, wobble, gentle energy drain
+        ev.wob = 1.0;
+        ev.missFlash = 1.0;
+        const mz = Math.min(z, eye.z - 0.25);
+        audio.poseMiss(_pH);
+        fx.sparks(eye.x, eye.y - 0.12 * info.scale, mz, 0xff355e, 18, 0.55, 0.022, 0.9, 0.08);
+        tunnel.flash(eye.x, eye.y - 0.12 * info.scale, mz, 0xff355e, 1.2);
+        tunnel.ripple(0xff355e, 0.65);
+        eq.pulse(0xff355e, 0.65);
+        for (const side of SIDES) H[side].buzz?.(0.32, 40);
+        popups.spawn('oops', eye.x, eye.y - 0.02, Math.min(z, eye.z - 0.55), 0.36, 0.72, 0.14);
+        if (state.phase === 'play') miss(12);
+      }
+
+      ev.wob = Math.max(0, ev.wob - dt * 1.8);
+      ev.missFlash = Math.max(0, ev.missFlash - dt * 1.6);
+      if (e <= 0.01) return;
+
+      const near = Math.max(0, Math.min(1, (eye.z - z + 0.06) / 0.38));
+      const fade = e * (late > 0 ? Math.max(0, 1 - late / 0.72) : 1) * (0.28 + 0.72 * near);
+      _pLocks.head = ev.missFlash > 0.1 ? 0 : ev.hLock;
+      _pLocks.left = ev.missFlash > 0.1 ? 0 : ev.lLock;
+      _pLocks.right = ev.missFlash > 0.1 ? 0 : ev.rLock;
+      _pLocks.ready = ev.missFlash > 0.1
+        ? 0
+        : ((ev.hLock > 0.6 && ev.lLock > 0.6 && ev.rLock > 0.6) ? 1 : (ev.hLock + ev.lLock + ev.rLock) * 0.22);
+
+      const emergeScale = 0.78 + 0.22 * e;
+      poseGates.draw(ev.poseKey, eye.x, eye.y, floorY, z, emergeScale, fade, kick, time, _pLocks, ev.wob, ev.missFlash);
+
+      // Live stereoscopic 3D target rings mounted 1-to-1 on the floor-anchored body-scaled glass frame
+      const rz = z + 0.015;
+      const totS = info.scale * emergeScale;
+      const p = info.pose;
+      const hRx = eye.x + p.head.dx * totS, hRy = floorY + (REF_EYE_H + p.head.dy + 0.15) * totS;
+      const lRx = eye.x + p.left.dx * totS, lRy = floorY + (REF_EYE_H + p.left.dy) * totS;
+      const rRx = eye.x + p.right.dx * totS, rRy = floorY + (REF_EYE_H + p.right.dy) * totS;
+      const red = ev.missFlash > 0.1;
+
+      fx.ring(hRx, hRy, rz, (0.11 + 0.03 * ev.hLock) * totS, red ? 0xff355e : (ev.hLock > 0.5 ? GOLD : 0xb8f4ff), (0.45 + 0.55 * ev.hLock) * fade);
+      if (!red && ev.hLock > 0.15) fx.glow(hRx, hRy, rz, 0.34 * totS, GOLD, 0.65 * ev.hLock * fade);
+
+      fx.ring(lRx, lRy, rz, (0.13 + 0.04 * ev.lLock) * totS, red ? 0xff355e : (ev.lLock > 0.5 ? GOLD : CYAN), (0.5 + 0.5 * ev.lLock) * fade);
+      if (!red && ev.lLock > 0.15) fx.glow(lRx, lRy, rz, 0.38 * totS, GOLD, 0.7 * ev.lLock * fade);
+
+      fx.ring(rRx, rRy, rz, (0.13 + 0.04 * ev.rLock) * totS, red ? 0xff355e : (ev.rLock > 0.5 ? GOLD : MAGENTA), (0.5 + 0.5 * ev.rLock) * fade);
+      if (!red && ev.rLock > 0.15) fx.glow(rRx, rRy, rz, 0.38 * totS, GOLD, 0.7 * ev.rLock * fade);
+
+      fx.floorPool(eye.x, z, 1.15 * e * info.scale, red ? 0xff355e : (_pLocks.ready > 0.7 ? GOLD : 0x8a7bff), 0.24 * fade);
+    }
+
+    // ---- Floor Dance toys: bright Left/Right arrow tiles + Knee-High Neon Jump Hurdles ----
+    function tilePos(ev, out) {
+      const x = eye.x + (ev.lane ?? 0) * LANE, late = beatNow - ev.t;
+      return out.set(x, floorY, late <= 0 ? depthAt(hitDepth, -late, gk) : hitDepth + late * BEAT * V_NEAR);
+    }
+    function updateTile(ev, dt) {
+      const isJump = ev.kind === 'jump';
+      const pad = ev.kind === 'pad';
+      const isHurdle = isJump || pad;
+      const hex = pad ? GOLD : isJump ? 0xffb820 : (ev.lane < 0 ? RED : GREEN);
+      tilePos(ev, _p);
+      const late = beatNow - ev.t;
+      const rs = reachScale();
+      const w = isHurdle ? 1.24 * (0.85 + 0.15 * rs) : 0.50;
+      const d = isHurdle ? 0.48 : 0.46;
+
+      if (ev.hit >= 0) {
+        const u = (musicT - ev.hit) / 0.45;
+        if (u >= 1) { ev.done = true; return; }
+        fx.tile(ev.hx, ev.hz, w * (1 + u * 0.65), d * (1 + u * 0.65), 0xffffff, 1.55 * (1 - u));
+        fx.shaft(ev.hx, ev.hz, w * (1 + u), (isHurdle ? 2.6 : 1.5) * (1 + u), hex, 0.9 * (1 - u));
+        return;
+      }
+
+      // ---- Knee-High Jump Hurdle & Finale Gold Launch Hurdle ----
+      if (isHurdle) {
+        const ahead = ev.t - beatNow;
+        if (!ev.cued && ahead <= 2.1 && ahead > 0.2 && state.phase === 'play') {
+          ev.cued = true;
+          popups.spawn('jump', eye.x, floorY + 0.58 * rs, Math.max(0.25, hitDepth - 0.55), 0.42, 0.68, 0.16);
+        }
+        const jumped = jumpCleared(jumpLiftPeak, jumpVelPeak, rs);
+        const canJumpClear = late >= -0.35 && late <= 0.30 && jumped;
+        const padAuto = pad && late >= 0.22;
+        if (!ev.resolved && (canJumpClear || padAuto || (isJump && late > 0.30))) {
+          ev.resolved = true;
+          if (canJumpClear || padAuto) {
+            ev.hit = musicT; ev.hx = _p.x; ev.hz = _p.z;
+            state.hits++; addStreak(1);
+            _p.y = floorY + 0.18 * rs;
+            if (pad) {
+              state.launches++;
+              if (canJumpClear) state.jumps++;
+              score(POINTS.pad + (canJumpClear ? POINTS.stomp : 0)); addEnergy(14);
+              audio.launch(_p); eq.flashGold(); eq.pulse(GOLD, 1.35);
+              fx.shards(_p.x, floorY + 0.24 * rs, _p.z, GOLD, 32, 1.75, 0.025, 1.45, null, 0);
+              fx.sparks(_p.x, floorY + 0.15, _p.z, GOLD, 75, 0.55, 0.032, 1.8, 3.2);
+              fx.sparks(_p.x, floorY + 0.15, _p.z, 0xffffff, 32, 0.45, 0.025, 1.4, 2.6);
+              fx.confetti(_p.x, eye.y + 0.2, _p.z - 0.2, 95, 0.95);
+              for (let i = 0; i < 4; i++) fx.shock(_p.x, _p.z, RAINBOW[i * 2 % RAINBOW.length], 1.3 + i * 0.42, 1.15, i * 0.08);
+              tunnel.wave(GOLD); tunnel.ripple(GOLD, 1.4); tunnel.flash(_p.x, floorY + 0.25, _p.z, GOLD, 2.6);
+              popups.spawn(canJumpClear ? 'superStomp' : 'perfect', _p.x, floorY + 0.56 * rs, _p.z, 0.50, 0.85, 0.24);
+            } else {
+              state.jumps++; score(POINTS.jump); addEnergy(9);
+              audio.jumpClear(_p); eq.pulse(GOLD, 1.05);
+              fx.shards(_p.x, floorY + 0.24 * rs, _p.z, GOLD, 22, 1.55, 0.023, 1.25, null, 0);
+              fx.sparks(_p.x, floorY + 0.22 * rs, _p.z, 0xffffff, 26, 0.75, 0.024, 1.1, 1.6);
+              fx.shock(_p.x, _p.z, GOLD, 2.0, 1.05);
+              fx.shock(_p.x, _p.z, 0xffffff, 1.35, 0.75, 0.06);
+              tunnel.wave(GOLD); tunnel.ripple(GOLD, 1.15); tunnel.flash(_p.x, floorY + 0.25, _p.z, GOLD, 2.2);
+              comet(_p, GOLD, true);
+              popups.spawn('perfect', _p.x, floorY + 0.56 * rs, _p.z, 0.44, 0.74, 0.22);
+            }
+            for (const side of SIDES) H[side].buzz?.(0.7, 55);
+            return;
+          }
+          // Missed Jump Hurdle: soft coral-red flash + gentle wobble + muffled low bump
+          ev.wob = 1.0; ev.missFlash = 1.0;
+          audio.jumpMiss(_p);
+          fx.sparks(_p.x, floorY + 0.24 * rs, _p.z, 0xff355e, 16, 0.5, 0.022, 0.85, 0.2);
+          tunnel.flash(_p.x, floorY + 0.2, _p.z, 0xff355e, 1.2);
+          if (state.phase === 'play' && beatNow >= 10) popups.spawn('oops', _p.x, floorY + 0.48 * rs, _p.z, 0.34, 0.65, 0.14);
+          if (state.phase === 'play') miss(9);
+        }
+
+        ev.wob = Math.max(0, ev.wob - dt * 2.2);
+        ev.missFlash = Math.max(0, ev.missFlash - dt * 1.8);
+        if (late > 1.2) { ev.done = true; return; }
+        const e = emerge(_p.z), fade = late > 0 ? Math.max(0, 1 - late / 1.2) * 0.6 : 1;
+        if (e <= 0.01) return;
+        const ph = ((beatNow % 1) + 1) % 1, pulse = 1 + 0.14 * Math.max(0, 1 - ph * 4);
+        const near = Math.max(0, Math.min(1, 1 - Math.max(0, ev.t - beatNow) / 2.2));
+        const inWin = Math.abs(late) <= 0.38;
+        const red = ev.missFlash > 0.1;
+        const barCol = red ? 0xff355e : (inWin ? 0xffffff : hex);
+        const barH = (pad ? 0.22 : 0.18) * rs;
+        const hCenter = (pad ? 0.26 : 0.23) * rs;
+        const tilt = ev.wob > 0 ? Math.sin(time * 38) * 0.09 * ev.wob : 0;
+
+        // Full-width Knee-High Neon Laser Barrier + glowing floor strip + rising ▲▲▲ jump chevrons!
+        fx.hurdle(_p.x, _p.z, w * e, barH * e * pulse, hCenter, barCol, (1.05 + 0.4 * near) * fade, tilt);
+        fx.tile(_p.x, _p.z, w * e, 0.16 * e, barCol, (0.95 + 0.6 * near) * fade);
+        fx.floorPool(_p.x, _p.z, w * 1.35 * e, barCol, (0.6 + 0.3 * near) * fade);
+        const sideX = w * 0.48 * e;
+        fx.shaft(_p.x - sideX, _p.z, 0.18 * e, (pad ? 0.9 : 0.65) * rs * e, barCol, (0.7 + 0.4 * near) * fade);
+        fx.shaft(_p.x + sideX, _p.z, 0.18 * e, (pad ? 0.9 : 0.65) * rs * e, barCol, (0.7 + 0.4 * near) * fade);
+        const liftBob = ((time * 2.4) % 1) * 0.18 * rs;
+        for (const cx of [-0.34, 0, 0.34]) {
+          fx.chevronUp(_p.x + cx * w * e, floorY + hCenter + barH * 0.7 + liftBob, _p.z, 0.13 * e * (1 + 0.25 * near), red ? 0xff355e : 0xfff3b0, (0.65 + 0.35 * near) * fade);
+        }
+        return;
+      }
+
+      // ---- Left / Right Directional Step Arrow Tile ----
       if (late >= 0 && !ev.resolved) {
         ev.resolved = true;
-        // Quest can't see feet, so a step is read from the body: the head moving
-        // over to that side within the last beat or so (a lean or a step), or a
-        // hop or stomp anywhere (Kas 2026-12-09: one foot on a colour didn't count)
-        const leaned = pad ? true : (ev.lane < 0 ? leanPeakL : leanPeakR) > LEAN_IN;
-        if (leaned || inLane(live.x, eye.x, pad ? 0 : ev.lane) || stompPeak > STOMP_V * 0.7) {
+        const leaned = (ev.lane < 0 ? leanPeakL : leanPeakR) > LEAN_IN;
+        if (leaned || inLane(live.x, eye.x, ev.lane) || stompPeak > STOMP_V * 0.7) {
           const sup = stompPeak > STOMP_V;
           ev.hit = musicT; ev.hx = _p.x; ev.hz = _p.z;
           state.hits++; addStreak(1);
           _p.y = floorY + 0.05;
-          if (pad) {
-            state.launches++; score(POINTS.pad);
-            audio.launch(_p); eq.flashGold();
-            // the fountain: sparks straight up past eye level, confetti on top
-            fx.sparks(_p.x, floorY + 0.05, _p.z, GOLD, 70, 0.5, 0.03, 1.8, 3.2);
-            fx.sparks(_p.x, floorY + 0.05, _p.z, 0xffffff, 30, 0.4, 0.024, 1.4, 2.6);
-            fx.confetti(_p.x, eye.y + 0.2, _p.z - 0.2, 90, 0.9);
-            for (let i = 0; i < 4; i++) fx.shock(_p.x, _p.z, RAINBOW[i * 2 % RAINBOW.length], 1.2 + i * 0.4, 1.1, i * 0.08);
-            tunnel.wave(GOLD);
-          } else {
-            state.tiles++; score(POINTS.tile + (sup ? POINTS.stomp : 0));
-            audio.thump(_p, 1); comet(_p, ev.lane < 0 ? RED : GREEN, false);
-            fx.shock(_p.x, _p.z, hex, 1.0, 0.8);
-            fx.sparks(_p.x, floorY + 0.05, _p.z, hex, 18, 0.6, 0.022, 1.0, 0.9);
-          }
+          state.tiles++; score(POINTS.tile + (sup ? POINTS.stomp : 0)); addEnergy(6);
+          audio.thump(_p, 1); comet(_p, ev.lane < 0 ? RED : GREEN, false);
+          fx.shock(_p.x, _p.z, hex, 1.15, 0.85);
+          fx.sparks(_p.x, floorY + 0.06, _p.z, hex, 22, 0.65, 0.024, 1.0, 0.95);
+          tunnel.ripple(hex, 0.85); tunnel.flash(_p.x, floorY + 0.16, _p.z, hex, 1.6);
           if (sup) {
-            // Super Stomp: a huge ring and a wave racing back into the tunnel
-            state.stomps++; audio.stomp(_p); tunnel.wave(hex);
+            state.stomps++; audio.stomp(_p); tunnel.wave(hex); tunnel.ripple(hex, 1.3); eq.pulse(hex, 1.15);
             fx.shock(_p.x, _p.z, 0xffffff, 2.4, 1.2); fx.shock(_p.x, _p.z, hex, 3.2, 1.5, 0.08);
-            fx.sparks(_p.x, floorY + 0.05, _p.z, hex, 30, 1.4, 0.026, 1.2, 0.6);
+            fx.sparks(_p.x, floorY + 0.05, _p.z, hex, 32, 1.4, 0.026, 1.2, 0.65);
+            popups.spawn('superStomp', _p.x, floorY + 0.48 * rs, _p.z, 0.44, 0.74, 0.20);
+          } else {
+            popups.spawn('nice', _p.x, floorY + 0.42 * rs, _p.z, 0.30, 0.56, 0.16);
           }
           for (const side of SIDES) H[side].buzz?.(0.6, 50);
           return;
         }
-        if (state.phase === 'play' && !pad) miss();
+        if (state.phase === 'play') {
+          if (beatNow >= 10) popups.spawn('oops', _p.x, floorY + 0.42 * rs, _p.z, 0.30, 0.62, 0.14);
+          miss(9);
+        }
       }
-      if (late > 1.5) { ev.done = true; return; }
-      const e = emerge(_p.z), fade = late > 0 ? Math.max(0, 1 - late / 1.5) * 0.5 : 1;
+      if (late > 1.35) { ev.done = true; return; }
+      const e = emerge(_p.z), fade = late > 0 ? Math.max(0, 1 - late / 1.35) * 0.55 : 1;
       if (e <= 0.01) return;
-      const ph = ((beatNow % 1) + 1) % 1, pulse = 1 + 0.25 * Math.max(0, 1 - ph * 4);
-      const near = Math.max(0, Math.min(1, 1 - (ev.t - beatNow) / 2));
-      fx.tile(_p.x, _p.z, w * e, d * e, hex, (1.1 + 0.7 * near) * pulse * fade);
-      fx.tile(_p.x, _p.z, w * 0.55 * e, d * 0.55 * e, 0xffffff, (0.35 + 0.4 * near) * pulse * fade);   // a hot centre
-      fx.shaft(_p.x, _p.z, w * 0.9 * e, (pad ? 1.9 : 1.3) * e, hex, (0.5 + 0.5 * near) * fade);
-      fx.floorPool(_p.x, _p.z, w * 1.6, hex, 0.5 * fade);
+      const ph = ((beatNow % 1) + 1) % 1, pulse = 1 + 0.16 * Math.max(0, 1 - ph * 4);
+      const near = Math.max(0, Math.min(1, 1 - Math.max(0, ev.t - beatNow) / 2.2));
+      // Passthrough-bright dark-backed directional arrow tile + neon outer glow & light pillar!
+      fx.arrowTile(_p.x, _p.z, w * e * pulse, d * e * pulse, ev.lane, near > 0.78 ? mixHex(hex, 0xffffff, 0.35) : hex, (1.05 + 0.35 * near) * fade);
+      fx.tile(_p.x, _p.z, w * 1.12 * e * pulse, d * 1.12 * e * pulse, hex, (0.95 + 0.65 * near) * fade);
+      fx.shaft(_p.x, _p.z, w * 0.92 * e, 1.35 * e, hex, (0.55 + 0.55 * near) * fade);
+      fx.floorPool(_p.x, _p.z, w * 1.8, hex, (0.65 + 0.25 * near) * fade);
     }
 
     // ---- round flow ----
-    function startSong(atBeat) {
-      // each round plays the next track; the beat clock restarts with its tempo
-      const tr = TRACKS[trackIdx % TRACKS.length];
-      setBpm(tr.bpm); audio.setTrack(trackIdx); audio.restart(); state.track = tr.name;
-      musicT = 0; beatNow = 0; prevBeat = 0; atBeat = 0; riserAt = -1;
-      song = buildSong(atBeat);
-      for (const ev of song.events) { ev.slot = -1; ev.cutB = -1e9; ev.grey = 0; ev.missT = -1; ev.rideAcc = 0; ev.glow = 0; ev.hit = -1; ev.touchL = -9; ev.touchR = -9; ev.low = 9; ev.lean = 9; ev.resolved = false; ev.wob = 0; }
-      songStart = atBeat; first = 0; secIdx = -1; state.section = 'idle'; audio.setSection('idle');
-      state.phase = 'play'; state.score = 0; state.streak = 0; state.flow = 0; state.newBest = false; state.overT = 0;
-      state.hits = 0; state.misses = 0; state.rideBeats = 0; state.ducks = 0; state.jelly = 0; state.claps = 0;
+    function applyPalette(idx) {
+      const tr = TRACKS[((idx % TRACKS.length) + TRACKS.length) % TRACKS.length];
+      if (!tr?.palette) return;
+      tunnel.setPalette(tr.palette);
+      eq.setBaseColor(tr.palette.haloHex);
+    }
+    function openSelect() {
+      const idx = ((trackIdx % TRACKS.length) + TRACKS.length) % TRACKS.length;
+      const tr = TRACKS[idx];
+      setBpm(tr.bpm); audio.setTrack(idx);
+      audio.setSection('idle'); audio.setHarmony(false); audio.setDrumCue(false); audio.setRailSoon(false, false);
+      for (const side of SIDES) if (H[side].riding) { H[side].riding = null; audio.ride(side, false); }
+      musicT = 0; beatNow = 0; prevBeat = 0; riserAt = -1;
+      state.phase = 'select'; state.section = 'idle'; state.track = tr.name; state.instrument = tr.instrument;
+      state.best = records[idx]?.best ?? 0;
+      state.score = 0; state.streak = 0; state.flow = 0; state.newBest = false; state.overT = 0; state.progress = 0;
+      state.hits = 0; state.misses = 0; state.rideBeats = 0; state.ducks = 0; state.claps = 0; state.tiles = 0; state.stomps = 0; state.jumps = 0; state.launches = 0;
+      state.energy = 85; state.energyFlash = 0; state.lowPulse = 0; state.stars = 0;
+      applyPalette(idx);
+      popups.clear();
+      finishStars.hide();
+      songOrbs.setRecords(records);
+      songOrbs.show();
+      setFlow();
+    }
+    function startSong() {
+      const idx = ((trackIdx % TRACKS.length) + TRACKS.length) % TRACKS.length;
+      const tr = TRACKS[idx];
+      setBpm(tr.bpm); audio.setTrack(idx); audio.restart(); state.track = tr.name; state.instrument = tr.instrument;
+      state.best = records[idx]?.best ?? 0;
+      applyPalette(idx);
+      audio.setHarmony(false); audio.setDrumCue(false); audio.setRailSoon(false, false);
+      for (const side of SIDES) if (H[side].riding) { H[side].riding = null; audio.ride(side, false); }
+      musicT = 0; beatNow = 0; prevBeat = 0; riserAt = -1;
+      countT = -COUNT_DELAY; countStep = -1;
+      song = buildSong(0, idx);
+      let duckIdx = idx % DUCK_POSES.length, curtIdx = 0;
+      const thirdCenterPose = DUCK_POSES[(idx + 2) % DUCK_POSES.length];
+      for (const ev of song.events) {
+        ev.slot = -1; ev.cutB = -1e9; ev.grey = 0; ev.missT = -1; ev.rideAcc = 0; ev.glow = 0;
+        ev.popPulse = 0; ev.pearlHits = 0; ev.nextPearl = ev.t0 ?? 0;
+        ev.hit = -1; ev.touchL = -9; ev.touchR = -9; ev.resolved = false; ev.wob = 0; ev.cued = false;
+        ev.hLock = 0; ev.lLock = 0; ev.rLock = 0; ev.bestMatch = 0; ev.shattered = false; ev.perfect = false; ev.missFlash = 0;
+        if (ev.kind === 'duck') ev.poseKey = DUCK_POSES[duckIdx++ % DUCK_POSES.length];
+        else if (ev.kind === 'curtain') {
+          // Pair 1 = Disco Leans; Pair 2 mixes in the 3rd center pose so ALL 5 poses appear on EVERY track!
+          ev.poseKey = curtIdx === 2 ? thirdCenterPose : (ev.side > 0 ? 'leanL' : 'leanR');
+          curtIdx++;
+        }
+      }
+      songStart = 0; first = 0; secIdx = -1; state.section = 'idle'; audio.setSection('idle');
+      state.phase = 'countdown'; state.score = 0; state.streak = 0; state.flow = 0; state.newBest = false; state.overT = 0;
+      state.progress = 0;
+      state.hits = 0; state.misses = 0; state.rideBeats = 0; state.ducks = 0; state.claps = 0; state.tiles = 0; state.stomps = 0; state.jumps = 0; state.launches = 0;
+      state.energy = 85; state.energyFlash = 0; state.lowPulse = 0; state.stars = 0;
+      popups.clear(); finishStars.hide(); songOrbs.hide();
       setFlow();
     }
     function endSong() {
       state.phase = 'over'; state.overT = 0;
-      state.newBest = saveHigh(storage(), state.score);
-      state.best = Math.max(state.best, readHigh(storage()), state.newBest ? state.score : 0);
-      audio.setSection('idle'); audio.finale(state.newBest);
+      const idx = ((trackIdx % TRACKS.length) + TRACKS.length) % TRACKS.length;
+      const total = state.hits + state.misses;
+      const acc = total > 0 ? state.hits / total : 1;
+      state.stars = acc >= 0.85 ? 3 : acc >= 0.60 ? 2 : 1;
+      const saved = saveTrackRecord(storage(), idx, state.score, state.stars, TRACKS.length);
+      records = saved.records; state.best = saved.best; state.newBest = saved.newBest;
+      songOrbs.setRecords(records);
+      audio.setSection('idle'); audio.setHarmony(false); audio.setDrumCue(false); audio.setRailSoon(false, false);
+      audio.finale(state.newBest);
       for (const side of SIDES) if (H[side].riding) { H[side].riding = null; audio.ride(side, false); }
       fireworks = state.newBest ? 7 : 4; fireT = 0.2;
-      again.on = false;
+      finishStars.show(state.stars);
+      songOrbs.hide();
+    }
+    function failSong() {
+      if (state.phase !== 'play') return;
+      state.phase = 'failed'; state.overT = 0; state.energy = 0; state.energyFlash = 1; state.stars = 0;
+      const idx = ((trackIdx % TRACKS.length) + TRACKS.length) % TRACKS.length;
+      const saved = saveTrackRecord(storage(), idx, state.score, 0, TRACKS.length);
+      records = saved.records; state.best = saved.best; state.newBest = saved.newBest;
+      songOrbs.setRecords(records);
+      audio.failWindDown();
+      audio.setHarmony(false); audio.setDrumCue(false); audio.setRailSoon(false, false);
+      for (const side of SIDES) if (H[side].riding) { H[side].riding = null; audio.ride(side, false); }
+      // Clear remaining incoming objects cleanly so the room feels calm for the floating Song Orbs
+      for (const ev of song.events) {
+        if (!ev.done) {
+          ev.done = true;
+          if (ev.slot >= 0) { slotUsed[ev.slot] = 0; ev.slot = -1; }
+        }
+      }
+      fireworks = 0;
+      finishStars.hide();
+      songOrbs.hide();
+      tunnel.ripple(0xff355e, 1.0);
+      eq.pulse(0xff355e, 0.9);
     }
     let fireworks = 0, fireT = 0;
-    function updateAgain(dt) {
-      // the play-again ball: hovers in front of the player, clap it to dance again
-      clapPos(again.pos);
-      again.t += dt;
-      again.pos.y += Math.sin(time * 2.2) * 0.025;
-      const e = Math.min(1, again.t * 1.5);
-      clapMesh.visible = true; clapMesh.position.copy(again.pos); clapMesh.scale.setScalar(CLAP_R * e); clapMesh.rotation.y += 0.015;
-      clapMat.emissiveIntensity = 0.6 + 0.3 * Math.sin(time * 4);
-      fx.glow(again.pos.x, again.pos.y, again.pos.z, CLAP_R * 6, GOLD, 0.6);
-      fx.ring(again.pos.x, again.pos.y, again.pos.z, CLAP_R * (2.6 + 0.4 * Math.sin(time * 4)), GOLD, 0.7);
-      if (e >= 1 && clapTest(again, again.pos)) {
-        clapMesh.visible = false; again.on = false; detonate(again.pos);
-        trackIdx++; startSong(0);
+    function updateSongPicker(dt, beatPulse = 0) {
+      songOrbs.update(dt, time, eye, reachScale(), H, fx, trackIdx % TRACKS.length, _orbRes, beatPulse);
+      if (_orbRes.hovered >= 0 && songOrbs.orbPos(_orbRes.hovered, _p)) {
+        audio.previewTrack(_orbRes.hovered, _p);
+        applyPalette(_orbRes.hovered);
+      }
+      if (_orbRes.picked >= 0) {
+        const nextIdx = _orbRes.picked;
+        trackIdx = nextIdx;
+        audio.setTrack(trackIdx);
+        applyPalette(trackIdx);
+        detonate(_orbRes.pos);
+        finishStars.hide();
+        songOrbs.hide();
+        startSong();
       }
     }
 
@@ -601,116 +1049,199 @@ export default {
       dt = Math.min(dt, 0.05);
       time += dt;
       syncFrame(); readHead(); readHands(dt, touches, hands);
-      // calibrated upright eye: hold it still while a beam or curtain is coming
       let freezeX = false, hold = false;
-      for (let i = first; i < song.events.length; i++) {
-        const ev = song.events[i]; if (ev.t > beatNow + 6) break;
-        if (ev.done || (ev.kind !== 'duck' && ev.kind !== 'curtain' && ev.kind !== 'tile' && ev.kind !== 'pad')) continue;
-        if (ev.t > beatNow - 1.5) { freezeX = true; if (ev.kind === 'duck' && ev.t < beatNow + 3) hold = true; }
+      if (state.phase === 'play') {
+        for (let i = first; i < song.events.length; i++) {
+          const ev = song.events[i]; if (ev.t > beatNow + 6) break;
+          if (ev.done || (ev.kind !== 'duck' && ev.kind !== 'curtain' && ev.kind !== 'tile' && ev.kind !== 'jump' && ev.kind !== 'pad')) continue;
+          if (ev.t > beatNow - 1.5) {
+            freezeX = true;
+            if ((ev.kind === 'duck' || ev.kind === 'jump' || ev.kind === 'pad') && ev.t < beatNow + 3) hold = true;
+          }
+        }
       }
       stepCalib(calib, dt, live, { freezeX, hold, min: floorY + 0.75, max: floorY + 2.0 });
       eye.set(calib.x, calib.base, Math.max(0.6, calib.z));
+      hitDepth = floorHitZ(eye.z);
       fx.setEye(live);
-      // the beat clock, held on the audio clock
-      musicT = audio.clock(musicT + dt);
-      prevBeat = beatNow; beatNow = musicT / BEAT;
-      const dB = Math.max(0, Math.min(0.2, beatNow - prevBeat));
-      audio.pump(musicT);
+
+      // Song Select stays musically calm (zero harmonic clash on orb previews);
+      // Pre-game 3-2-1-DANCE! countdown runs BEFORE the song & notes start.
+      let dB = 0, kick = 0;
+      if (state.phase === 'select') {
+        kick = 0.22 + 0.22 * Math.sin(time * 2.4);
+      } else if (state.phase === 'countdown') {
+        countT += dt;
+        const cBeat = countT >= 0 ? countT / BEAT : -1;
+        kick = cBeat >= 0 ? Math.max(0, 1 - (((cBeat % 1) + 1) % 1) * 2.5) : 0;
+        if (cBeat >= 0) {
+          const step = Math.floor(cBeat);
+          if (step <= 2 && step > countStep) {
+            countStep = step;
+            const rs = reachScale();
+            popups.spawn(COUNT_KEYS[step], eye.x, eye.y - 0.04 * rs, eye.z - 0.82, 0.44, 0.65, 0.12);
+            audio.countIn(step);
+            eq.pulse(CYAN, 0.6);
+          } else if (step >= 3) {
+            countStep = 3;
+            const rs = reachScale();
+            popups.spawn(COUNT_KEYS[3], eye.x, eye.y - 0.04 * rs, eye.z - 0.82, 0.62, 0.85, 0.12);
+            audio.countIn(3);
+            eq.pulse(GOLD, 1.0);
+            tunnel.ripple(GOLD, 0.9);
+            fx.shock(eye.x, eye.z - 0.2, GOLD, 1.3, 0.9);
+            state.phase = 'play';
+            musicT = 0; beatNow = 0; prevBeat = 0;
+            audio.restart();
+            musicT = audio.clock(0);
+            audio.pump(musicT);
+            kick = 1;
+          }
+        }
+      } else {
+        musicT = audio.clock(musicT + dt);
+        prevBeat = beatNow; beatNow = musicT / BEAT;
+        dB = Math.max(0, Math.min(0.2, beatNow - prevBeat));
+        if (!songOrbs.active) audio.pump(musicT);
+        kick = songOrbs.active ? (0.22 + 0.22 * Math.sin(time * 2.4)) : Math.max(0, 1 - (((beatNow % 1) + 1) % 1) * 2.5);
+      }
       gk = glideFor(eye.z - 0.5);
-      // head bounce (Super Stomp): vertical speed and a peak that fades over ~0.35 s
+
       if (headSeen && dt > 0) headVy += ((live.y - lastHead.y) / dt - headVy) * Math.min(1, dt * 20);
       lastHead.copy(live); headSeen = true;
       stompPeak = Math.max(Math.abs(headVy), stompPeak * Math.exp(-dt / 0.35));
+      jumpVelPeak = Math.max(Math.max(0, headVy), jumpVelPeak * Math.exp(-dt / 0.42));
+      jumpLiftPeak = Math.max(Math.max(0, live.y - eye.y), jumpLiftPeak * Math.exp(-dt / 0.42));
       const hdx = live.x - eye.x, leanFade = Math.exp(-dt / 0.9);
       leanPeakL = Math.max(-hdx, leanPeakL * leanFade); leanPeakR = Math.max(hdx, leanPeakR * leanFade);
 
-      // song sections
+      // song sections & end/fail flows
       if (state.phase === 'play') {
         while (secIdx + 1 < song.sections.length && beatNow >= song.sections[secIdx + 1].beat) {
           secIdx++; state.section = song.sections[secIdx].name; audio.setSection(state.section);
           if (state.section === 'drop' || state.section === 'peak' || state.section === 'floor') {
-            audio.drop(); eq.flashGold(); fx.shock(eye.x, Math.min(HIT_LINE, eye.z - 0.3), state.section === 'floor' ? 0xffffff : GOLD, 2.2, 1.4);
+            const sCol = state.section === 'floor' ? 0xffffff : GOLD;
+            audio.drop(); eq.flashGold(); eq.pulse(sCol, 1.2);
+            fx.shock(eye.x, Math.min(hitDepth, eye.z - 0.1), sCol, 2.2, 1.4);
+            tunnel.ripple(sCol, 1.2);
           }
         }
-        // a riser in the bar before the Drop, the Peak and each Floor Drop
         const nx = song.sections[secIdx + 1];
         if (nx && (nx.name === 'drop' || nx.name === 'peak' || nx.name === 'floor') && beatNow >= nx.beat - 4 && riserAt !== nx.beat) { riserAt = nx.beat; audio.riser(4, nx.name); if (nx.name === 'floor') audio.dive(); }
         state.progress = Math.max(0, Math.min(1, (beatNow - songStart) / (song.end - songStart)));
         if (beatNow >= song.end + 1) endSong();
-      } else {
+      } else if (state.phase === 'over' || state.phase === 'failed') {
         state.overT += dt;
         fireT -= dt;
         if (fireworks > 0 && fireT <= 0) {
           fireworks--; fireT = 0.45;
           const fx0 = eye.x + (Math.random() - 0.5) * 1.6, fy0 = eye.y + 0.3 + Math.random() * 0.5, fz0 = eye.z - 0.8 - Math.random() * 0.6;
-          fx.sparks(fx0, fy0, fz0, RAINBOW[Math.floor(Math.random() * RAINBOW.length)], 40, 1.3, 0.028, 1.6, 0.1);
+          const fCol = RAINBOW[Math.floor(Math.random() * RAINBOW.length)];
+          fx.shards(fx0, fy0, fz0, fCol, 16, 1.4, 0.022, 1.3, null, 0);
+          fx.sparks(fx0, fy0, fz0, fCol, 40, 1.3, 0.028, 1.6, 0.1);
           fx.confetti(fx0, fy0, fz0, 40, 1.2);
+          tunnel.flash(fx0, fy0, fz0, fCol, 2.0);
         }
-        if (state.overT > BEAT * 8 && !again.on) { again.on = true; again.t = 0; again.touchL = again.touchR = -9; }
+        const waitAgain = state.phase === 'failed' ? 1.4 : BEAT * 8;
+        if (state.overT > waitAgain && !songOrbs.active) songOrbs.show();
       }
 
       // ---- the toys ----
-      railActive.left = railActive.right = false;
-      fx.begin(); rails.begin(Math.max(0, 1 - (((beatNow % 1) + 1) % 1) * 3));
+      fx.begin(); poseGates.begin(); rails.begin(Math.max(0, 1 - (((beatNow % 1) + 1) % 1) * 3), time);
       for (const side of SIDES) H[side].aimK = 0;
       clapMesh.visible = false;
       for (const side of SIDES) { const h = H[side]; if (h.riding?.done) { h.riding = null; audio.ride(side, false); } }
-      const evs = song.events;
-      while (first < evs.length && evs[first].done) first++;
-      for (let i = first; i < evs.length; i++) {
-        const ev = evs[i];
-        if (ev.t > beatNow + 10) break;
-        if (ev.done) continue;
-        if (ev.kind === 'rail') updateRail(ev, dB);
-        else if (ev.kind === 'drum') updateDrum(ev);
-        else if (ev.kind === 'clap') updateClap(ev);
-        else if (ev.kind === 'tile' || ev.kind === 'pad') updateTile(ev);
-        else updateBeam(ev, dB);
+      let drumCueActive = false, railSoonL = false, railSoonR = false;
+      if (state.phase === 'play') {
+        const evs = song.events;
+        while (first < evs.length && evs[first].done) first++;
+        for (let i = first; i < evs.length; i++) {
+          const ev = evs[i];
+          if (ev.t > beatNow + 10) break;
+          if (ev.done) continue;
+          if (ev.kind === 'rail') {
+            if (beatNow >= ev.t0 - 1.2 && beatNow <= ev.t1 + 0.1) {
+              if (ev.hand === 'L') railSoonL = true; else railSoonR = true;
+            }
+            updateRail(ev, dB);
+          } else if (ev.kind === 'drum') {
+            if (ev.hit < 0 && ev.missT < 0 && ev.t >= beatNow - 0.6 && ev.t <= beatNow + 2.0) drumCueActive = true;
+            updateDrum(ev);
+          } else if (ev.kind === 'clap') updateClap(ev, dt);
+          else if (ev.kind === 'tile' || ev.kind === 'jump' || ev.kind === 'pad') updateTile(ev, dt);
+          else updatePoseGate(ev, dB, dt, kick);
+        }
       }
-      if (again.on) updateAgain(dt);
-      for (const side of SIDES) audio.railOn(side, state.phase === 'play' && railActive[side]);
-      // a hand that left its rail lets the lead fall quiet
+      if (finishStars.active) {
+        finishStars.update(dt, time, eye, reachScale(), fx, (idx, pos) => audio.pearl(pos, idx * 2));
+      }
+      if (songOrbs.active) updateSongPicker(dt, kick);
+      audio.setDrumCue(state.phase === 'play' && drumCueActive);
+      audio.setRailSoon(state.phase === 'play' && railSoonL, state.phase === 'play' && railSoonR);
       for (const side of SIDES) {
         const h = H[side];
         if (h.riding && (!h.seen || beatNow > h.riding.t1 + 0.1)) { h.riding = null; audio.ride(side, false); }
         if (!h.riding) h.rideK = Math.max(0, h.rideK - dt * 4);
       }
 
-      // ---- hands: neon cuffs, silk ribbons, sparks, floor light ----
+      // ---- hands: silk ribbons, magnetic tethers, 3D rail collars, mirror stage lights ----
+      const bothRiding = !!(H.left.riding && H.right.riding && H.left.seen && H.right.seen);
+      audio.setHarmony(state.phase === 'play' && bothRiding);
       for (const side of SIDES) {
-        const h = H[side]; if (!h.seen) continue;
+        const h = H[side];
         const hex = HAND_HEX[side];
         const riding = !!h.riding, rh = riding ? RAIL_HEX[h.riding.hand] : hex;
-        ribbons[side].push(h.p.x, h.p.y, h.p.z, h.speed, live, dt, riding || h.rideK > 0 ? h.ridePt : null, rh, h.rideK);
         h.flash = Math.max(0, h.flash - dt * 4);
-        // no ball in the hand (Kas 2026-12-09): the hand glow and the ribbon are the light; controllers keep a small one
-        if (!handGlow.active) fx.orb(h.p.x, h.p.y, h.p.z, 0.016 * (1 + state.flow * 0.08), hex, 1);
-        if (!handGlow.active) fx.glow(h.p.x, h.p.y, h.p.z, 0.12 + state.flow * 0.03 + (riding ? 0.08 : 0), hex, 0.55);
-        fx.floorPool(h.p.x, h.p.z, 0.3 + state.flow * 0.06, riding ? rh : hex, 0.12 + (riding ? 0.25 : 0) + state.flow * 0.03);
-        // lock-on: a target ring on a near rail, a flash on lock, a collar while riding
-        if (h.aimK > 0) {
-          fx.ring(h.aimPt.x, h.aimPt.y, h.aimPt.z, 0.05 + 0.06 * (1 - h.aimK), h.aimHex, 0.25 + 0.6 * h.aimK);
-          fx.glow(h.aimPt.x, h.aimPt.y, h.aimPt.z, 0.06, h.aimHex, 0.3 * h.aimK);
+        h.popK = Math.max(0, h.popK - dt * 4.8);
+        if (!h.seen) {
+          tunnel.setHandLight(side, 0, floorY, 0, hex, 0);
+          continue;
         }
+        ribbons[side].push(h.p.x, h.p.y, h.p.z, h.speed, live, dt, riding || h.rideK > 0 ? h.ridePt : null, rh, h.rideK, h.popK);
+
+        // Live hand light reflection cast onto the glossy mirror concert stage!
+        const handLum = 0.35 + (riding ? 1.15 : 0) + h.popK * 1.1 + h.flash * 0.55;
+        tunnel.setHandLight(side, h.p.x, h.p.y, h.p.z, bothRiding ? GOLD : rh, handLum);
+
+        if (!handGlow.active) fx.orb(h.p.x, h.p.y, h.p.z, 0.016 * (1 + state.flow * 0.08 + h.popK * 0.35), hex, 1);
+        if (!handGlow.active) fx.glow(h.p.x, h.p.y, h.p.z, 0.12 + state.flow * 0.03 + (riding ? 0.09 : 0) + h.popK * 0.08, hex, 0.55 + h.popK * 0.35);
+        fx.floorPool(h.p.x, h.p.z, 0.32 + state.flow * 0.06 + (riding ? 0.18 : 0), riding ? rh : hex, 0.14 + (riding ? 0.28 : 0) + h.popK * 0.22 + state.flow * 0.03);
+
+        // Magnetic pre-lock energy tether + target ring when your hand reaches near a rail
+        if (h.aimK > 0.04) {
+          fx.tether(h.p.x, h.p.y, h.p.z, h.aimPt.x, h.aimPt.y, h.aimPt.z, 0.016 + 0.022 * h.aimK, h.aimHex, 0.45 + 0.65 * h.aimK);
+          fx.ring(h.aimPt.x, h.aimPt.y, h.aimPt.z, 0.05 + 0.06 * (1 - h.aimK), h.aimHex, 0.3 + 0.65 * h.aimK);
+          fx.glow(h.aimPt.x, h.aimPt.y, h.aimPt.z, 0.08, h.aimHex, 0.35 * h.aimK);
+        }
+        // Rail-aligned 3D collar + blazing white-hot plasma contact core right at your palm
         if (riding) {
-          const kick = Math.max(0, 1 - (((beatNow % 1) + 1) % 1) * 3);
-          fx.ring(h.ridePt.x, h.ridePt.y, h.ridePt.z, 0.075 * (1 + 0.2 * kick), rh, 0.9);
-          fx.orb(h.ridePt.x, h.ridePt.y, h.ridePt.z, 0.026, 0xffffff, 1);
-          fx.glow(h.ridePt.x, h.ridePt.y, h.ridePt.z, 0.22 + 0.08 * kick, rh, 0.8);
+          const rKick = Math.max(0, 1 - (((beatNow % 1) + 1) % 1) * 3);
+          fx.ringAt(h.ridePt.x, h.ridePt.y, h.ridePt.z, h.rideTan.x, h.rideTan.y, h.rideTan.z, 0.088 * (1 + 0.22 * rKick + 0.35 * h.popK), bothRiding ? GOLD : rh, 0.95);
+          fx.orb(h.ridePt.x, h.ridePt.y, h.ridePt.z, 0.025 + h.popK * 0.014, 0xffffff, 1);
+          fx.glow(h.ridePt.x, h.ridePt.y, h.ridePt.z, 0.24 + 0.08 * rKick + h.popK * 0.14, bothRiding ? GOLD : rh, 0.85);
         }
         if (h.lockT > 0) {
           h.lockT = Math.max(0, h.lockT - dt);
           const k = h.lockT / 0.35;
-          fx.ring(h.ridePt.x, h.ridePt.y, h.ridePt.z, 0.07 + (1 - k) * 0.22, 0xffffff, k);
+          fx.ringAt(h.ridePt.x, h.ridePt.y, h.ridePt.z, h.rideTan.x, h.rideTan.y, h.rideTan.z, 0.07 + (1 - k) * 0.24, 0xffffff, k);
         }
-        // flow 2+: the ribbons shed sparks that drift to the floor
         if (state.flow >= 2) {
           h.sparkT -= dt * Math.min(3, 0.5 + h.speed) * (state.flow - 1);
           if (h.sparkT <= 0) { h.sparkT = 0.05; fx.sparks(h.p.x, h.p.y, h.p.z, state.flow >= 3 ? RAINBOW[Math.floor(time * 7) % RAINBOW.length] : hex, 1, 0.15, 0.016, 2.2, -0.05); }
         }
       }
 
-      // Floor Drop coming: arrows slide down the wall (look down!) for the last bars before it
+      // Two-Hand Harmony Beam: golden-iridescent energy bridge connecting both hands during dual-rail rides!
+      if (bothRiding) {
+        const L = H.left.ridePt, R = H.right.ridePt;
+        fx.tether(L.x, L.y, L.z, R.x, R.y, R.z, 0.036 + 0.016 * kick, GOLD, 0.95);
+        fx.tether(L.x, L.y, L.z, R.x, R.y, R.z, 0.013 + 0.006 * kick, 0xffffff, 0.9);
+        if (Math.random() < dt * 22) {
+          fx.sparks((L.x + R.x) * 0.5, (L.y + R.y) * 0.5, (L.z + R.z) * 0.5, GOLD, 2, 0.45, 0.018, 0.65, 0.12);
+        }
+      }
+
+      // Floor Drop coming: arrows slide down the wall (look down!)
       {
         const nf = song.sections[secIdx + 1];
         if (state.phase === 'play' && nf?.name === 'floor' && beatNow > nf.beat - 6 && beatNow < nf.beat + 1) {
@@ -721,34 +1252,53 @@ export default {
           }
         }
       }
-      // Floor Drops: a light under you in the colour of the side you're on, so you see where you stand
       if (floorK > 0.05) {
         const side = live.x - eye.x < -LEAN_IN * 0.7 ? -1 : live.x - eye.x > LEAN_IN * 0.7 ? 1 : 0;
         const mhex = side < 0 ? RED : side > 0 ? GREEN : 0xffffff;
-        fx.floorPool(live.x, live.z, 0.42, mhex, 0.9 * floorK);
-        fx.tile(live.x, live.z, 0.2, 0.2, mhex, 0.5 * floorK);
+        const beatB = 1 + 0.08 * kick;
+        // Bright DDR-style Left & Right Receptor Pads anchored right at your standing Hit Line!
+        const recLCol = side < 0 ? 0xffffff : RED;
+        const recRCol = side > 0 ? 0xffffff : GREEN;
+        fx.tile(eye.x - LANE, hitDepth, 0.52 * beatB, 0.48 * beatB, recLCol, (side < 0 ? 1.65 : 0.95) * floorK, 0.009);
+        fx.tile(eye.x + LANE, hitDepth, 0.52 * beatB, 0.48 * beatB, recRCol, (side > 0 ? 1.65 : 0.95) * floorK, 0.009);
+        fx.floorPool(eye.x - LANE, hitDepth, side < 0 ? 0.85 : 0.52, RED, (side < 0 ? 1.1 : 0.42) * floorK);
+        fx.floorPool(eye.x + LANE, hitDepth, side > 0 ? 0.85 : 0.52, GREEN, (side > 0 ? 1.1 : 0.42) * floorK);
+        // Upgraded bright live Standing Position Beacon so you always see exactly where your feet/body are!
+        const hopPop = 1 + Math.min(0.45, Math.max(0, live.y - eye.y) * 4.5);
+        fx.floorPool(live.x, hitDepth, 0.56 * hopPop, mhex, 1.15 * floorK);
+        fx.tile(live.x, hitDepth, 0.28 * hopPop, 0.28 * hopPop, mhex, 1.35 * floorK, 0.016);
+        fx.tile(live.x, hitDepth, 0.14 * hopPop, 0.14 * hopPop, 0xffffff, 1.2 * floorK, 0.018);
       }
-      // your hands glow as the riders: hand colour, the rail's while riding, a flash on every hit
+
+      // Hand glow shader: swells with energy while riding & flashes white-hot on every Beat-Pearl pop!
       for (const side of SIDES) {
         const h = H[side], L = glowLook[side];
-        L.hex = h.riding ? RAIL_HEX[h.riding.hand] : HAND_HEX[side];
-        L.k = h.seen ? 0.8 + state.flow * 0.08 + (h.riding ? 0.45 : 0) + h.flash * 0.9 : 0;
+        L.hex = bothRiding ? GOLD : (h.riding ? RAIL_HEX[h.riding.hand] : HAND_HEX[side]);
+        L.k = h.seen ? 0.8 + state.flow * 0.08 + (h.riding ? 0.5 : 0) + h.flash * 0.9 : 0;
+        L.ride = h.rideK;
+        L.pop = Math.max(h.popK, h.flash * 0.65);
       }
       handGlow.update(glowLook);
       updateComets(dt);
+      popups.update(dt, live);
 
-      // ---- wall and effects ----
+      // Energy flash decay & gentle low-energy rally pulse
+      state.energyFlash = Math.max(0, state.energyFlash - dt * 3.0);
+      state.lowPulse = (state.phase === 'play' && state.energy < 25) ? (0.5 + 0.5 * Math.sin(time * 9)) : 0;
+      if (state.phase === 'play' && state.energy < 25 && kick > 0.7) eq.pulse(0xff3b6b, 0.32);
+
+      // ---- cosmic concert stage, aurora sky, and Sound Halo ----
       rails.end(); fx.update(dt); fx.end();
-      const kick = Math.max(0, 1 - (((beatNow % 1) + 1) % 1) * 2.5);   // the beat clock follows the audio clock
       const ringX = eye.x, ringY = eye.y - 0.22;
-      eq.update(dt, ringX, ringY, kick, (H.left.riding || H.right.riding) ? 1 : 0.15, state.flow, time);
-      // the tunnel: lights in the flow colour, lanes lit up during Floor Drops
+      const rideAmt = bothRiding ? 1.0 : (H.left.riding || H.right.riding ? 0.65 : 0);
+      eq.update(dt, ringX, ringY, kick, rideAmt > 0 ? 0.85 + 0.15 * rideAmt : 0.15, state.flow, time);
+
       let toFloor = 0;
       const nx = song.sections[secIdx + 1];
       if (state.phase === 'play' && (state.section === 'floor' || (nx?.name === 'floor' && beatNow > nx.beat - 6))) toFloor = 1;
       floorK += (toFloor - floorK) * Math.min(1, dt * 2);
       const flowHex = state.flow >= 4 ? RAINBOW[Math.floor(beatNow) % RAINBOW.length] : FLOW_HEX[state.flow];
-      tunnel.update(dt, floorY, beatNow, kick, eye.x, floorK, flowHex, ringX, ringY);
+      tunnel.update(dt, floorY, beatNow, kick, eye.x, floorK, flowHex, hitDepth);
       free.updateWorldMatrix(true, false); win.update(live, free.matrixWorld);
       hud.draw(state);
     }
@@ -757,44 +1307,61 @@ export default {
       if (disposed) return;
       disposed = true;
       audio.dispose(); handGlow.dispose();
-      rails.dispose(); ribbons.left.dispose(); ribbons.right.dispose(); fx.dispose(); eq.dispose(); hud.dispose();
+      rails.dispose(); poseGates.dispose(); popups.dispose(); songOrbs.dispose(); finishStars.dispose(); ribbons.left.dispose(); ribbons.right.dispose(); fx.dispose(); eq.dispose(); hud.dispose();
       tunnel.dispose(); win.dispose(); eqGroup.removeFromParent();
       clapMesh.removeFromParent(); clapGeo.dispose(); clapMat.dispose();
+      clapRingGeo.dispose(); clapRingMat.dispose();
       free.removeFromParent();
       if (freeEntity) { try { freeEntity.dispose({ disposeResources: false }); } catch { /* gone */ } }
     }
 
-    startSong(0);
+    openSelect();
     const api = {
       update, dispose, state, eye, live, free, group,
       get disposed() { return disposed; },
       get beat() { return beatNow; },
       get song() { return song; },
-      // dev/test hooks (emulator checks): pin a hand or the head ({x,y,z} wall coords, or null)
+      get records() { return records; },
       hand(side, p) { H[side].override = p ? new Vector3(p.x, p.y, p.z) : null; },
       head(p) { headOverride = p ? { ...p } : null; },
-      // jump the song to beat b (earlier events are dropped quietly)
-      skipTo(b) { musicT = b * BEAT; beatNow = b; audio.seek(musicT); for (const ev of song.events) if ((ev.t1 ?? ev.t) < b - 1) { ev.done = true; if (ev.slot >= 0) { slotUsed[ev.slot] = 0; ev.slot = -1; } } },
-      // where a live event is now (for scripted hands)
+      skipTo(b) {
+        if (state.phase === 'select') startSong();
+        if (state.phase === 'countdown') { state.phase = 'play'; countStep = 3; }
+        musicT = b * BEAT; beatNow = b; audio.seek(musicT);
+        for (const ev of song.events) {
+          if ((ev.t1 ?? ev.t) < b - 1) { ev.done = true; if (ev.slot >= 0) { slotUsed[ev.slot] = 0; ev.slot = -1; } }
+          else if (ev.kind === 'rail' && ev.t0 < b) ev.nextPearl = Math.max(ev.nextPearl, Math.ceil(b * 2) / 2);
+        }
+      },
       railPoint(id, b = beatNow) { const ev = song.events.find(e => e.id === id); return ev ? railPoint(ev, b, new Vector3()) : null; },
       drumPoint(id) { const ev = song.events.find(e => e.id === id); return ev ? drumPos(ev, new Vector3()) : null; },
       clapPoint() { return clapPos(new Vector3()); },
+      songOrbPoint(idx) { return songOrbs.orbPos(idx, new Vector3()); },
       tilePoint(id) { const ev = song.events.find(e => e.id === id); return ev ? tilePos(ev, new Vector3()) : null; },
+      poseTargets(id) {
+        const ev = song.events.find(e => e.id === id);
+        if (!ev || !ev.poseKey) return null;
+        const h = new Vector3(), l = new Vector3(), r = new Vector3();
+        const info = poseGates.targets(ev.poseKey, eye.x, eye.y, floorY, eye.z - 0.14, h, l, r);
+        return { poseKey: ev.poseKey, scale: info.scale, head: h, left: l, right: r };
+      },
+      setEnergy(v) { state.energy = Math.max(0, Math.min(100, v)); if (state.energy <= 0) failSong(); },
       get handsGlow() { return handGlow.active; },
       get lean() { return [leanPeakL, leanPeakR, live.x - eye.x, eye.x]; },
       get musicOn() { return audio.ready(); },
       get floorK() { return floorK; },
       get track() { return audio.track?.name ?? null; },
       endSong() { songStart = Math.min(songStart, beatNow - 1); song.end = beatNow - 1; },
-      againOn: () => again.on,
-      counts: () => ({ rails: slotUsed.reduce((a, b) => a + b, 0), ...fx.counts() }),
+      againOn: () => songOrbs.active,
+      finishStarsOn: () => finishStars.active,
+      ghostHintOn: () => songOrbs.ghostVisible,
+      counts: () => ({ rails: slotUsed.reduce((a, b) => a + b, 0), poses: poseGates.counts(), popups: popups.counts(), ...fx.counts() }),
     };
     if (import.meta.env?.DEV) window.__beatflow = api;
     return api;
   },
 };
 
-// distance from point (x,y,z) to the segment a-b (Vector3s)
 function segDist(a, b, x, y, z) {
   const abx = b.x - a.x, aby = b.y - a.y, abz = b.z - a.z;
   const l2 = abx * abx + aby * aby + abz * abz;

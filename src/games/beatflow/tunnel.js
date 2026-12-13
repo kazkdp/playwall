@@ -1,145 +1,335 @@
-// Beat Flow's stage: the wall opens into a glowing tunnel 10 m deep, and its
-// floor carries on into the room as a runway ending at a bright Hit Line.
-// - The tunnel box (one opaque shader, stencilled to the wall window, see
-//   clip.js): dark violet, a neon grid on the floor with two lanes (red left,
-//   green right) lining up with the runway, light lines on walls and ceiling
-//   that scroll towards you one per beat, fog into the depths, a glow round
-//   the launch ring at the far end, and a Super Stomp wave that races back
-//   along the floor.
-// - Neon frames: 10 rectangles along the tunnel (one InstancedMesh) that drift
-//   towards you on the beat and flash with the kick.
-// - The runway (in the room, not clipped): faint lane lines from the glass to
-//   the Hit Line, which pulses on the beat and lights up in Floor Drops.
-// All in wall coordinates (x right, y up, z out of the wall); the room group's
-// floor is at floorY, set every frame with setFloor().
+// Beat Flow's clean starry midnight horizon & glossy reflective floor:
+// Minimal, uncluttered backdrop so rails, Beat-Pearls, drums, ribbons, and
+// light reflections read with crystal clarity:
+//   1. Deep starry night sky dome (1 draw call, stencilled behind the wall).
+//   2. Smooth dark obsidian mirror floor with real-time analytical light
+//      reflections from your hands & Beat-Pearl / drum bursts, expanding
+//      impact ripples, and clean lanes that light up for Floor Drops.
+//   3. Real-room runway & Hit Line (unclipped, subtle until Floor Drops).
+// All in wall coordinates (x right, y up, z out of the wall); floor at floorY.
 import { GLOW } from './clip.js';
 import {
-  Mesh, BoxGeometry, PlaneGeometry, BufferGeometry, BufferAttribute, ShaderMaterial, MeshBasicMaterial, InstancedMesh,
-  BackSide, DoubleSide, DynamicDrawUsage, Color, Vector2, Vector3,
+  Mesh, PlaneGeometry, SphereGeometry, ShaderMaterial, BackSide,
+  Color, Vector3, Vector4,
 } from '@iwsdk/core';
-import { TUNNEL_D, HIT_LINE, LANE, SPAWN_Z } from './logic.js';
+import { HIT_LINE, LANE, SPAWN_Z } from './logic.js';
 
-const FRAMES = 10, FRAME_SP = 0.9;
-// Floor lanes in the game's two hand colours (Kas 2026-12-09: the theme's colours, brighter):
-// left lane cyan, right lane magenta (names kept from round 2)
+const STAGE_D = 15.0;
+// Floor lanes in the game's two hand colours (kept exported as RED/GREEN for compatibility)
 export const RED = 0x00f0ff, GREEN = 0xff2bd6;
 
 export function createTunnel(free, win, PW) {
-  const TW = Math.max(PW + 1.6, 3.0), TH = 3.0;
+  const TW = Math.max(PW + 2.8, 4.4);
+
+  // Real-time analytical light slots:
+  //   0 = Left hand live glow, 1 = Right hand live glow
+  //   2 & 3 = Beat-Pearl pop / drum / clap / tail-finisher dynamic flashes
+  const dynPos = [
+    new Vector4(0, 0.5, 0.5, 0),
+    new Vector4(0, 0.5, 0.5, 0),
+    new Vector4(0, 0.5, -2, 0),
+    new Vector4(0, 0.5, -2, 0),
+  ];
+  const dynCol = [
+    new Color(0x00f0ff),
+    new Color(0xff2bd6),
+    new Color(0xffd34d),
+    new Color(0xffffff),
+  ];
+  let flashCursor = 0;
+
+  const setPalColor = (col, hex, scale = 0.42) => col.setRGB(
+    (((hex >> 16) & 255) / 255) * scale,
+    (((hex >> 8) & 255) / 255) * scale,
+    ((hex & 255) / 255) * scale,
+  );
+  const tgtSkyTop = setPalColor(new Color(), 0x050819);
+  const tgtSkyHor = setPalColor(new Color(), 0x161b48);
+  const tgtFloorNear = setPalColor(new Color(), 0x070a1c);
+  const tgtFloorFar = setPalColor(new Color(), 0x121942);
+
   const U = {
-    uOff: { value: new Vector3() }, uT: { value: 0 }, uScroll: { value: 0 }, uKick: { value: 0 }, uLaneX: { value: 0 },
-    uFloorK: { value: 0 }, uWaveZ: { value: -99 }, uWaveC: { value: new Color(1, 1, 1) }, uFlowC: { value: new Color(0x8a7bff) },
-    uLaunch: { value: new Vector2(0, 0) }, uHit: { value: HIT_LINE }, uLane: { value: LANE },
-    uRed: { value: new Color(RED) }, uGreen: { value: new Color(GREEN) },
+    uOff: { value: new Vector3() },
+    uT: { value: 0 },
+    uScroll: { value: 0 },
+    uKick: { value: 0 },
+    uLaneX: { value: 0 },
+    uFloorK: { value: 0 },
+    uWaveZ: { value: -99 },
+    uWaveC: { value: new Color(1, 1, 1) },
+    uPulseR: { value: -1 },
+    uPulseC: { value: new Color(0x00f0ff) },
+    uPulseK: { value: 0 },
+    uFlowC: { value: new Color(0x8a7bff) },
+    uSkyTop: { value: tgtSkyTop.clone() },
+    uSkyHor: { value: tgtSkyHor.clone() },
+    uFloorNear: { value: tgtFloorNear.clone() },
+    uFloorFar: { value: tgtFloorFar.clone() },
+    uHit: { value: HIT_LINE },
+    uLane: { value: LANE },
+    uRed: { value: new Color(RED) },
+    uGreen: { value: new Color(GREEN) },
+    uDynPos: { value: dynPos },
+    uDynCol: { value: dynCol },
   };
-  const COMMON = `
-    uniform float uT, uScroll, uKick, uLaneX, uFloorK, uWaveZ, uHit, uLane; uniform vec3 uWaveC, uFlowC, uRed, uGreen; uniform vec2 uLaunch;
+
+  const FLOOR_COMMON = `
+    uniform float uT, uScroll, uKick, uLaneX, uFloorK, uWaveZ, uPulseR, uPulseK, uHit, uLane;
+    uniform vec3 uWaveC, uPulseC, uFlowC, uRed, uGreen;
+    uniform vec4 uDynPos[4];
+    uniform vec3 uDynCol[4];
     float line(float v, float w) { return smoothstep(w, 0.0, abs(v)); }
-    // the floor's lane art, shared by the tunnel floor and the runway
+
     vec3 lanes(vec3 p, float k) {
-      float x = p.x - uLaneX, c = 0.0; vec3 col = vec3(0.0);
-      float edge = line(abs(x) - (uLane + 0.25), 0.02) + line(x, 0.012) * 0.7;
-      col += uFlowC * edge * (0.5 + 0.6 * uKick) * k;
-      float inL = step(abs(x + uLane), 0.25), inR = step(abs(x - uLane), 0.25);
-      col += (uRed * inL + uGreen * inR) * (0.04 + 0.16 * uFloorK) * k;
-      float cross = line(fract((p.z - uScroll * ${FRAME_SP.toFixed(2)}) / ${FRAME_SP.toFixed(2)}) - 0.5, 0.015);
-      col += uFlowC * cross * (0.25 + 0.5 * uKick) * step(abs(x), uLane + 0.25) * k;
-      float wv = line(p.z - uWaveZ, 0.35);
-      col += uWaveC * wv * 1.6 * step(abs(x), uLane + 0.6);
+      float x = p.x - uLaneX;
+      vec3 col = vec3(0.0);
+      // High-contrast lane rails & center divider (subtle during hand play, vivid during Floor Drops)
+      float outer = line(abs(x) - (uLane + 0.28), 0.026);
+      float mid = line(x, 0.015) * 0.72;
+      col += mix(uFlowC, vec3(1.0), 0.35 * uFloorK) * (outer + mid) * (0.18 + 0.30 * uKick + 1.15 * uFloorK) * k;
+      float inL = step(abs(x + uLane), 0.27), inR = step(abs(x - uLane), 0.27);
+      col += (uRed * inL + uGreen * inR) * (0.02 + 0.44 * uFloorK) * k;
+      // Bright Floor Drop stepping cadence bars
+      float cross = line(fract((p.z - uScroll * 0.9) / 0.9) - 0.5, 0.022);
+      col += mix(uFlowC, vec3(1.0), 0.25 * uFloorK) * cross * (0.12 + 0.42 * uKick) * step(abs(x), uLane + 0.28) * (0.22 + 0.95 * uFloorK) * k;
+      // Super Stomp / Jump wave racing back along floor
+      float wv = line(p.z - uWaveZ, 0.45);
+      col += uWaveC * wv * 1.95 * step(abs(x), uLane + 0.9);
       return col;
+    }
+
+    vec3 floorDynLights(vec3 p) {
+      vec3 lit = vec3(0.0);
+      vec3 viewD = normalize(vec3(uLaneX, 1.45, 1.35) - p);
+      for (int i = 0; i < 4; i++) {
+        float inten = uDynPos[i].w;
+        if (inten > 0.005) {
+          vec3 toL = uDynPos[i].xyz - p;
+          float d2 = dot(toL, toL) + 0.16;
+          vec3 lDir = toL * inversesqrt(d2);
+          float att = inten / (1.0 + d2 * 0.42);
+          // Glossy dark-mirror streak + soft diffuse pool
+          vec3 halfV = normalize(lDir + viewD);
+          float spec = pow(max(0.0, halfV.y), 24.0) * 1.6;
+          float diff = max(0.0, lDir.y) * 0.5;
+          lit += uDynCol[i] * att * (diff + spec);
+        }
+      }
+      return lit;
     }`;
 
-  // ---- the tunnel box (seen from inside) ----
-  const boxGeo = new BoxGeometry(TW, TH, TUNNEL_D).translate(0, TH / 2, -TUNNEL_D / 2);
-  const boxMat = win.inWorld(new ShaderMaterial({
-    uniforms: U, side: BackSide,
-    vertexShader: `uniform vec3 uOff; varying vec3 vP; varying vec3 vN;
-      void main() { vP = position + uOff; vN = normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `${COMMON}
-      varying vec3 vP; varying vec3 vN;
+  // ---- 1. Clean Starry Midnight Sky Dome (1 draw call, stencilled behind glass) ----
+  const skyGeo = new SphereGeometry(18.0, 28, 18);
+  const skyMat = win.inWorld(new ShaderMaterial({
+    uniforms: U,
+    side: BackSide,
+    depthWrite: true,
+    toneMapped: false,
+    vertexShader: `
+      varying vec3 vDir;
       void main() {
-        float depth = -vP.z;
-        vec3 col = vec3(0.03, 0.02, 0.08);
-        if (vN.y > 0.5) {                       // floor
-          col += lanes(vP, 1.0);
-          col += uFlowC * line(fract(vP.x * 1.25) - 0.5, 0.01) * 0.12;
-        } else if (vN.z > 0.5) {                // the far end: a glow round the launch ring
-          float d = length(vP.xy - uLaunch);
-          col += uFlowC * (0.5 * exp(-d * 1.6) + 0.35 * uKick * exp(-d * 3.0));
-        } else {                                // walls and ceiling: light lines that come towards you each beat
-          float ring = line(fract((vP.z - uScroll * ${FRAME_SP.toFixed(2)}) / ${FRAME_SP.toFixed(2)}) - 0.5, 0.012);
-          float strip = line(fract((vN.x != 0.0 ? vP.y : vP.x) * 0.8) - 0.5, 0.01);
-          col += uFlowC * (ring * (0.3 + 0.7 * uKick) + strip * 0.12);
+        vDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform float uT;
+      uniform vec3 uSkyTop, uSkyHor;
+      varying vec3 vDir;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+
+      void main() {
+        vec3 d = normalize(vDir);
+        float elev = clamp(d.y, -0.35, 1.0);
+
+        // Clean deep starry sky gradient themed to the active song's concert palette
+        vec3 col = mix(uSkyHor, uSkyTop, smoothstep(-0.04, 0.55, elev));
+
+        // Crisp twinkling starfield above the horizon
+        if (elev > 0.02) {
+          float az = atan(d.x, -d.z);
+          vec2 sg = vec2(az * 16.0, elev * 28.0);
+          vec2 id = floor(sg);
+          vec2 f = fract(sg) - 0.5;
+          float rnd = hash21(id);
+          if (rnd > 0.87) {
+            float dist = length(f - (vec2(fract(rnd * 13.7), fract(rnd * 29.3)) - 0.5) * 0.55);
+            float tw = 0.55 + 0.45 * sin(uT * (2.2 + rnd * 4.5) + rnd * 60.0);
+            float star = smoothstep(0.15, 0.01, dist) * tw * smoothstep(0.02, 0.16, elev);
+            col += vec3(0.88, 0.94, 1.0) * star * 0.78;
+          }
         }
-        float fog = smoothstep(1.0, ${TUNNEL_D.toFixed(1)}, depth);
-        col = mix(col, vec3(0.07, 0.03, 0.16) + uFlowC * 0.05, fog * 0.85);
+
         gl_FragColor = vec4(col, 1.0);
       }`,
   }));
-  const box = new Mesh(boxGeo, boxMat); box.renderOrder = -80; box.frustumCulled = false; free.add(box);
+  const sky = new Mesh(skyGeo, skyMat);
+  sky.renderOrder = -85;
+  sky.frustumCulled = false;
+  free.add(sky);
 
-  // ---- neon frames drifting towards you ----
-  const fw = TW / 2 - 0.12, fh = TH - 0.12, t = 0.018;
-  const quad = (x0, y0, x1, y1) => [x0, y0, 0, x1, y0, 0, x1, y1, 0, x0, y0, 0, x1, y1, 0, x0, y1, 0];
-  const fpos = new Float32Array([...quad(-fw, 0.02, fw, 0.02 + t), ...quad(-fw, fh - t, fw, fh), ...quad(-fw, 0.02, -fw + t, fh), ...quad(fw - t, 0.02, fw, fh)]);
-  const frameGeo = new BufferGeometry(); frameGeo.setAttribute('position', new BufferAttribute(fpos, 3));
-  const frameMat = win.inWorld(new MeshBasicMaterial({ transparent: true, ...GLOW, depthWrite: false, toneMapped: false, side: DoubleSide }));
-  const frames = new InstancedMesh(frameGeo, frameMat, FRAMES);
-  frames.instanceMatrix.setUsage(DynamicDrawUsage); frames.setColorAt(0, new Color()); frames.instanceColor.setUsage(DynamicDrawUsage);
-  frames.frustumCulled = false; frames.renderOrder = -79; free.add(frames);
+  // ---- 2. Smooth Dark Reflective Mirror Floor (1 draw call, stencilled behind glass) ----
+  const stageW = Math.max(TW * 3.0, 14.0);
+  const stageGeo = new PlaneGeometry(stageW, STAGE_D).rotateX(-Math.PI / 2).translate(0, 0, -STAGE_D / 2);
+  const stageMat = win.inWorld(new ShaderMaterial({
+    uniforms: U,
+    depthWrite: true,
+    toneMapped: false,
+    vertexShader: `
+      uniform vec3 uOff;
+      varying vec3 vP;
+      void main() {
+        vP = position + uOff;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `${FLOOR_COMMON}
+      uniform vec3 uSkyHor, uFloorNear, uFloorFar;
+      varying vec3 vP;
+      void main() {
+        float depth = max(0.0, -vP.z);
+        float radial = length(vec2(vP.x - uLaneX, vP.z - 0.8));
 
-  // ---- the runway and Hit Line in the room ----
-  const runLen = HIT_LINE + 0.4;
-  const runGeo = new PlaneGeometry(2.0, runLen).rotateX(-Math.PI / 2).translate(0, 0, runLen / 2);
+        // Clean dark reflective obsidian surface tinted by the song's concert palette
+        vec3 col = mix(uFloorNear, uFloorFar, smoothstep(0.0, 12.0, depth));
+
+        // Subtle central runway lanes (mainly visible during Floor Drops)
+        col += lanes(vP, 0.9);
+
+        // Soft expanding soundwave ripple triggered by Beat-Pearl pops & drum hits
+        if (uPulseK > 0.01) {
+          float rp = line(radial - uPulseR, 0.30);
+          col += uPulseC * rp * uPulseK * 1.15;
+        }
+
+        // Real-time analytical reflections from your hands & Beat-Pearl / drum bursts
+        col += floorDynLights(vP);
+
+        // Smooth blend into the distant concert horizon
+        float fog = smoothstep(6.0, ${STAGE_D.toFixed(1)}, depth);
+        col = mix(col, uSkyHor, fog * 0.95);
+
+        gl_FragColor = vec4(col, 1.0);
+      }`,
+  }));
+  const stage = new Mesh(stageGeo, stageMat);
+  stage.renderOrder = -80;
+  stage.frustumCulled = false;
+  free.add(stage);
+
+  // ---- 3. Real-room runway & Player-Anchored Hit Line (passthrough-bright during Floor Drops) ----
+  const runLen = 2.45;
+  const runGeo = new PlaneGeometry(2.4, runLen).rotateX(-Math.PI / 2).translate(0, 0, runLen / 2);
   const runMat = new ShaderMaterial({
-    uniforms: U, transparent: true, ...GLOW, depthWrite: false,
-    vertexShader: `uniform vec3 uOff; varying vec3 vP; void main() { vP = position + uOff; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `${COMMON}
+    uniforms: U,
+    transparent: true, ...GLOW, depthWrite: false,
+    vertexShader: `
+      uniform vec3 uOff;
+      varying vec3 vP;
+      void main() {
+        vP = position + uOff;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `${FLOOR_COMMON}
       varying vec3 vP;
       void main() {
         float x = vP.x - uLaneX;
-        vec3 col = lanes(vP, 0.55 + 0.45 * uFloorK);
-        float hit = line(vP.z - uHit, 0.035) * step(abs(x), uLane + 0.3);
-        col += vec3(1.0, 0.95, 0.85) * hit * (0.35 + 0.5 * uKick + 0.9 * uFloorK);
-        col *= 1.0 - smoothstep(uHit + 0.05, ${runLen.toFixed(2)}, vP.z);
-        gl_FragColor = vec4(col, max(col.r, max(col.g, col.b)));
+        vec3 col = lanes(vP, 0.35 + 1.15 * uFloorK);
+        // Blazing white-gold Hit Line directly across the player's standing feet!
+        float hit = line(vP.z - uHit, 0.055) * step(abs(x), uLane + 0.36);
+        col += vec3(1.0, 0.96, 0.82) * hit * (0.3 + 0.55 * uKick + 1.55 * uFloorK);
+        // Bright lane-colored glow band around the Hit Line so Left/Right targets pop on real carpet/wood
+        float zone = line(vP.z - uHit, 0.24) * uFloorK;
+        float zL = step(abs(x + uLane), 0.27), zR = step(abs(x - uLane), 0.27);
+        col += (uRed * zL + uGreen * zR) * zone * (0.55 + 0.35 * uKick);
+        col += floorDynLights(vP) * 0.32;
+        col *= 1.0 - smoothstep(uHit + 0.26, uHit + 0.56, vP.z);
+        gl_FragColor = vec4(col, clamp(max(col.r, max(col.g, col.b)), 0.0, 1.0));
       }`,
   });
-  const runway = new Mesh(runGeo, runMat); runway.renderOrder = 2; runway.frustumCulled = false; free.add(runway);
+  const runway = new Mesh(runGeo, runMat);
+  runway.renderOrder = 2;
+  runway.frustumCulled = false;
+  free.add(runway);
 
-  const fArr = frames.instanceMatrix.array, fCol = frames.instanceColor.array, c = new Color();
   let wave = -1;
+  let pulseAge = -1;
+
   return {
-    U, width: TW,
-    // Super Stomp: a band of light races from the Hit Line back down the tunnel floor
-    wave(hex) { wave = 0; U.uWaveC.value.setHex(hex); },
-    // beat (song beats), kick 0..1, laneX (calibrated centre), floorK 0..1 (Floor Drop),
-    // flowHex (colour of the current flow level), launch (x, y of the launch ring)
-    update(dt, floorY, beat, kick, laneX, floorK, flowHex, launchX, launchY) {
-      U.uOff.value.set(0, floorY, 0); box.position.y = floorY; runway.position.y = floorY + 0.003;
-      U.uT.value += dt; U.uScroll.value = beat; U.uKick.value = kick; U.uLaneX.value = laneX;
-      U.uFloorK.value = floorK; U.uFlowC.value.setHex(flowHex); U.uLaunch.value.set(launchX, launchY);
-      if (wave >= 0) { wave += dt; U.uWaveZ.value = HIT_LINE - wave * 14; if (U.uWaveZ.value < -TUNNEL_D) { wave = -1; U.uWaveZ.value = -99; } }
-      const ph = ((beat % 1) + 1) % 1;
-      for (let i = 0; i < FRAMES; i++) {
-        const z = -0.4 - (((i * FRAME_SP - (beat * FRAME_SP) % FRAME_SP) % (FRAMES * FRAME_SP)) + FRAMES * FRAME_SP) % (FRAMES * FRAME_SP);
-        const o = i * 16;
-        fArr[o] = 1; fArr[o + 1] = 0; fArr[o + 2] = 0; fArr[o + 3] = 0;
-        fArr[o + 4] = 0; fArr[o + 5] = 1; fArr[o + 6] = 0; fArr[o + 7] = 0;
-        fArr[o + 8] = 0; fArr[o + 9] = 0; fArr[o + 10] = 1; fArr[o + 11] = 0;
-        fArr[o + 12] = 0; fArr[o + 13] = floorY; fArr[o + 14] = z; fArr[o + 15] = 1;
-        // the kick flashes travel down the frames, nearest first
-        const pulse = Math.max(0, 1 - Math.abs(ph * 6 - i * 0.6) * 0.8);
-        const near = Math.min(1, (-z) / 1.2), far = 1 - Math.min(1, (-z) / TUNNEL_D) * 0.7;
-        c.setHex(flowHex).multiplyScalar((0.18 + 0.7 * pulse + 0.3 * floorK) * near * far);
-        fCol[i * 3] = c.r; fCol[i * 3 + 1] = c.g; fCol[i * 3 + 2] = c.b;
+    setPalette(pal) {
+      if (!pal) return;
+      if (typeof pal.skyTop === 'number') setPalColor(tgtSkyTop, pal.skyTop);
+      if (typeof pal.skyHorizon === 'number') setPalColor(tgtSkyHor, pal.skyHorizon);
+      if (typeof pal.floorNear === 'number') setPalColor(tgtFloorNear, pal.floorNear);
+      if (typeof pal.floorFar === 'number') setPalColor(tgtFloorFar, pal.floorFar);
+    },
+    wave(hex) {
+      wave = 0;
+      U.uWaveC.value.setHex(hex);
+    },
+    ripple(hex, strength = 1.0) {
+      pulseAge = 0;
+      U.uPulseC.value.setHex(hex);
+      U.uPulseK.value = Math.min(1.4, strength);
+    },
+    flash(x, y, z, hex, intensity = 1.8) {
+      const slot = 2 + (flashCursor & 1);
+      flashCursor++;
+      dynPos[slot].set(x, y, z, intensity);
+      dynCol[slot].setHex(hex);
+    },
+    setHandLight(side, x, y, z, hex, intensity) {
+      const slot = side === 'left' ? 0 : 1;
+      dynPos[slot].set(x, y, z, intensity);
+      dynCol[slot].setHex(hex);
+    },
+    update(dt, floorY, beat, kick, laneX, floorK, flowHex, hitDepth = HIT_LINE) {
+      U.uOff.value.set(0, floorY, 0);
+      sky.position.set(laneX, floorY + 1.2, -1.5);
+      stage.position.set(0, floorY, 0);
+      runway.position.set(0, floorY + 0.003, 0);
+
+      const pLerp = 1 - Math.exp(-dt * 4.5);
+      U.uSkyTop.value.lerp(tgtSkyTop, pLerp);
+      U.uSkyHor.value.lerp(tgtSkyHor, pLerp);
+      U.uFloorNear.value.lerp(tgtFloorNear, pLerp);
+      U.uFloorFar.value.lerp(tgtFloorFar, pLerp);
+
+      U.uT.value += dt;
+      U.uScroll.value = beat;
+      U.uKick.value = kick;
+      U.uLaneX.value = laneX;
+      U.uFloorK.value = floorK;
+      U.uHit.value = hitDepth;
+      U.uFlowC.value.setHex(flowHex);
+
+      if (wave >= 0) {
+        wave += dt;
+        U.uWaveZ.value = HIT_LINE - wave * 14;
+        if (U.uWaveZ.value < -STAGE_D) { wave = -1; U.uWaveZ.value = -99; }
       }
-      frames.instanceMatrix.needsUpdate = true; frames.instanceColor.needsUpdate = true;
+      if (pulseAge >= 0) {
+        pulseAge += dt;
+        U.uPulseR.value = 0.6 + pulseAge * 13.5;
+        U.uPulseK.value *= Math.exp(-dt * 2.8);
+        if (U.uPulseR.value > STAGE_D + 2 || U.uPulseK.value < 0.015) {
+          pulseAge = -1;
+          U.uPulseK.value = 0;
+        }
+      }
+      const fDecay = Math.exp(-dt * 7.5);
+      dynPos[2].w *= fDecay;
+      dynPos[3].w *= fDecay;
     },
     launchZ: SPAWN_Z - 0.35,
     dispose() {
-      for (const m of [box, frames, runway]) m.removeFromParent();
-      frames.dispose(); boxGeo.dispose(); boxMat.dispose(); frameGeo.dispose(); frameMat.dispose(); runGeo.dispose(); runMat.dispose();
+      for (const m of [sky, stage, runway]) m.removeFromParent();
+      skyGeo.dispose(); skyMat.dispose();
+      stageGeo.dispose(); stageMat.dispose();
+      runGeo.dispose(); runMat.dispose();
     },
   };
 }

@@ -57,9 +57,10 @@ export const PHRASES = [
     drum(12, 'L', -0.3), drum(13, 'R', 0.3),
   ] },
   { name: 'Curtain Sway', events: [
-    curtain(4, 1), rail('L', [[1, -0.2, 0.3], [3, -0.7, 0.6], [5, -0.9, 0.3]]),
-    curtain(11, -1), rail('R', [[8, 0.2, 0.3], [10, 0.7, 0.6], [12, 0.9, 0.3]]),
-    drum(14, 'L', -0.2), drum(15, 'R', 0.2),
+    curtain(4, 1),
+    rail('L', [[6, -0.25, 0.25], [7.5, -0.75, 0.65], [9, -0.35, 0.25]]),
+    curtain(12, -1),
+    drum(14, 'L', -0.35), drum(15, 'R', 0.35),
   ] },
   // cross the arms (left under, right over), hold, and open them again
   { name: 'Crossover', events: [
@@ -86,19 +87,23 @@ export const PHRASE_BEATS = 16;
 export const INTRO_BEATS = 8;
 export const AFTER_FLOOR = 4;   // beats left empty after a Floor Drop   // the groove plays two bars before the first phrase
 
-// Floor Drops: the top goes quiet and red (left) / green (right) tiles slide
-// out of the tunnel along the floor to the Hit Line, one every two beats;
-// the last is the gold Launch Pad that fires the chorus back up.
+// Floor Drops: the top goes quiet and bright Cyan Left (<-) / Magenta Right (->)
+// arrow step tiles and full-width Knee-High Jump Hurdles slide along the floor
+// to your standing Hit Line, one every two beats; the gold Launch Hurdle ends
+// each Floor Drop and fires the chorus back up!
 const tile = (at, lane) => ({ kind: 'tile', at, lane });
+const jump = at => ({ kind: 'jump', at, lane: 0 });
 export const FLOOR_PHRASES = [
-  { name: 'Stepping Stones', events: [tile(0, -1), tile(2, 1), tile(4, -1), tile(6, 1), tile(8, -1), tile(10, 1), tile(12, -1), { kind: 'pad', at: 14, lane: 0 }] },
-  { name: 'Hop Scotch', events: [tile(0, -1), tile(2, -1), tile(4, 1), tile(6, 1), tile(8, -1), tile(10, 1), tile(12, 1), { kind: 'pad', at: 14, lane: 0 }] },
+  { name: 'Stepping Stones', events: [tile(0, -1), tile(2, 1), tile(4, -1), tile(6, 1), jump(8), tile(10, -1), tile(12, 1), { kind: 'pad', at: 14, lane: 0 }] },
+  { name: 'Hop Scotch', events: [tile(0, -1), tile(2, -1), tile(4, 1), jump(6), tile(8, 1), tile(10, -1), tile(12, 1), { kind: 'pad', at: 14, lane: 0 }] },
+  { name: 'Disco Side-Slide', events: [tile(0, -1), tile(2, 1), jump(4), tile(6, 1), tile(8, -1), jump(10), tile(12, -1), { kind: 'pad', at: 14, lane: 0 }] },
+  { name: 'Jump Party', events: [tile(0, 1), tile(2, -1), jump(4), tile(6, -1), tile(8, 1), jump(10), tile(12, 1), { kind: 'pad', at: 14, lane: 0 }] },
 ];
 
-// The song: Warmup -> Groove -> Floor Drop -> Build -> Drop -> Chill Wave ->
-// Floor Drop -> Peak, 15 phrases (about 2 to 2.4 minutes depending on the
-// track's tempo); the floor is about an eighth of it. Chill Wave keeps only
-// one low, slow rail: a breather for the arms.
+// The songs: Warmup -> Groove -> Floor Drop -> Build -> Drop -> Chill Wave ->
+// Floor Drop -> Peak, ~2 minutes each, tailored per track's hero instrument &
+// tempo! Every track keeps all 5 Pose Gates, generous arm rests, zero
+// overlapping events, and 4 beats of breathing room after each Floor Drop.
 export const SONG = [
   { name: 'warmup', phrases: [0, 1] },
   { name: 'groove', phrases: [2, 4, 5] },
@@ -110,6 +115,45 @@ export const SONG = [
   { name: 'peak', phrases: [4, 7] },
 ];
 
+const TRACK_SONGS = [
+  // Track 0: Neon Bounce (108 BPM, Starlight Synth) — balanced signature showcase
+  SONG,
+  // Track 1: Starlight Strings (102 BPM, Bowed Violin) — sweeping lyrical rail & crossover arcs
+  [
+    { name: 'warmup', phrases: [1, 0] },
+    { name: 'groove', phrases: [5, 4, 2] },
+    { name: 'floor', floor: [1] },
+    { name: 'build', phrases: [5, 3] },
+    { name: 'drop', phrases: [7, 1, 3] },
+    { name: 'chill', phrases: [0], chill: true },
+    { name: 'floor', floor: [0] },
+    { name: 'peak', phrases: [4, 7] },
+  ],
+  // Track 2: Rainbow Bells (116 BPM, Sparkle Bells) — upbeat bouncy drums, spirals & party grooves
+  [
+    { name: 'warmup', phrases: [0, 2] },
+    { name: 'groove', phrases: [6, 4, 2] },
+    { name: 'floor', floor: [0] },
+    { name: 'build', phrases: [1, 3] },
+    { name: 'drop', phrases: [7, 6, 3] },
+    { name: 'chill', phrases: [1], chill: true },
+    { name: 'floor', floor: [1] },
+    { name: 'peak', phrases: [4, 7] },
+  ],
+  // Track 3: Groove Floor (118 BPM, Funky Brass & Slap Bass) — heavy Floor Dance showcase (~45% floor + hands & all 5 poses!)
+  [
+    { name: 'warmup', phrases: [0] },
+    { name: 'floor', floor: [0, 2] },
+    { name: 'groove', phrases: [4, 3] },
+    { name: 'floor', floor: [1, 3] },
+    { name: 'build', phrases: [6] },
+    { name: 'drop', phrases: [7, 3] },
+    { name: 'chill', phrases: [1], chill: true },
+    { name: 'floor', floor: [2, 3, 0] },
+    { name: 'peak', phrases: [4, 7] },
+  ],
+];
+
 function chillOf(events) {
   const first = events.find(e => e.kind === 'rail');
   return first ? [{ kind: 'rail', hand: first.hand, pts: first.pts.map(([b, x, y]) => [b * 1.25, x * 0.8, y * 0.45]) }] : [];
@@ -118,17 +162,18 @@ function chillOf(events) {
 // The whole song as a flat, time-sorted list, starting at absolute beat `start`.
 // Rails get t0/t1 (absolute beats) and origin (the beat their pts count from);
 // everything else gets t (absolute beat). Also the section starts and the end.
-export function buildSong(start = 0) {
+export function buildSong(start = 0, trackIdx = 0) {
+  const plan = TRACK_SONGS[((trackIdx % TRACK_SONGS.length) + TRACK_SONGS.length) % TRACK_SONGS.length] ?? SONG;
   const events = [], sections = [];
   let beat = start + INTRO_BEATS, id = 0;
   let afterFloor = false;
-  for (const sec of SONG) {
+  for (const sec of plan) {
     sections.push({ name: sec.name, beat });
     for (const p of sec.phrases ?? sec.floor) {
       const src = sec.floor ? FLOOR_PHRASES[p].events : sec.chill ? chillOf(PHRASES[p].events) : PHRASES[p].events;
       // the first bar after a Floor Drop stays empty up top: a breath to look up again
       // (Kas 2026-12-09) without moving the phrases off the music's 4-bar grid
-      const gap = afterFloor ? AFTER_FLOOR : 0;
+      const gap = !sec.floor && afterFloor ? AFTER_FLOOR : 0;
       afterFloor = !!sec.floor;
       for (const e of src) {
         if (gap && (e.kind === 'rail' ? e.pts[0][0] : e.at) < gap) continue;

@@ -15,27 +15,25 @@ export const RAIL_TOP = 0.08;     // melody rails: from eye - 0.08 ...
 export const RAIL_LOW = 0.36;     // ... down to eye - 0.36 (chest and shoulders)
 export const DRUM_DROP = 0.40;    // taiko orbs at eye - 0.40 (waist-high slap)
 export const CLAP_DROP = 0.20;    // gold clap drop at eye - 0.20
-export const DUCK_DROP = 0.14;    // a duck beam's bottom edge at eye - 0.14
 export const PERSONAL = 0.58;     // targets meet the player on this shell round the eye
 export const MIN_REACH = 0.32;    // ... but always at least this far in front
 export const CAPTURE = 0.18;      // a hand within 18 cm of a rail rides it
 export const LEAD_BEATS = 6;      // things launch deep in the tunnel 6 beats before they reach you
 export const SPAWN_Z = -7;        // the launch ring, 7 m behind the glass
-export const TUNNEL_D = 10;       // the tunnel goes 10 m back
 export const V_NEAR = 0.6;        // m/s as things reach the player (they glide in fast and slow down)
 export const HIT_LINE = 1.3;      // the Hit Line on the floor, 1.3 m out from the wall
 export const LANE = 0.28;         // floor lanes: centres 28 cm left and right of the player's centre
-export const CLAP_WINDOW = 0.25;  // both hands into the clap drop within 250 ms
+const CLAP_WINDOW = 0.25;  // both hands into the clap drop within 250 ms
 export const DRUM_R = 0.085, CLAP_R = 0.15;
 export const HIGH_KEY = 'playwall_beatflow_highscore';
 
-export const clamp01 = x => x < 0 ? 0 : x > 1 ? 1 : x;
+const clamp01 = x => x < 0 ? 0 : x > 1 ? 1 : x;
 // normalised authoring units -> metres. nx -1..1 across the lane, ny 0 (low) .. 1 (high)
 export const laneX = (cx, nx) => cx + nx * HALF_W;
 export const railY = (base, ny) => base - RAIL_LOW + (RAIL_LOW - RAIL_TOP) * clamp01(ny);
 
 // ---- flow: a streak of hits climbs five flow levels ----
-export const FLOW_STEPS = [0, 6, 16, 32, 56];
+const FLOW_STEPS = [0, 6, 16, 32, 56];
 export function flowLevel(streak) {
   let l = 0;
   for (let i = 1; i < FLOW_STEPS.length; i++) if (streak >= FLOW_STEPS[i]) l = i;
@@ -44,7 +42,7 @@ export function flowLevel(streak) {
 export const multFor = streak => 1 + flowLevel(streak);
 // A miss never ends anything: the streak only halves (no buzzer, the music plays on).
 export const missStreak = s => Math.floor(s / 2);
-export const POINTS = { ride: 5, drum: 10, perfect: 5, clap: 50, duck: 25, curtain: 15, tile: 10, stomp: 15, pad: 40 };
+export const POINTS = { ride: 5, drum: 10, perfect: 5, clap: 50, duck: 25, curtain: 15, tile: 10, stomp: 15, jump: 25, pad: 40 };
 
 // ---- rails: Catmull-Rom through authored keypoints [[beat, nx, ny], ...] ----
 // b: beats since the rail's start. Writes {x: nx, y: ny} into out (clamped at the ends).
@@ -93,16 +91,18 @@ export function aheadFor(hz, z, k) {
 }
 // 0 at the launch ring, 1 once it has come well out of it
 export const emerge = z => clamp01((z - SPAWN_Z) / 1.2);
-// Beats along a rail for a hand at depth handZ (the rail's point at the hand's
-// depth), so a hand can ride a rail anywhere along its depth near the front.
-export function railTau(hz, handZ, k) {
-  return Math.max(-0.6, Math.min(0.9, aheadFor(hz, handZ, k)));
-}
 // Floor tiles: is the player in the tile's lane (lane -1 left, +1 right; 0 = the
-// launch pad, anywhere on the runway)? headX live, centreX calibrated.
+// launch pad / jump hurdle, anywhere on the runway)? headX live, centreX calibrated.
 export const inLane = (headX, centreX, lane) => lane === 0 ? Math.abs(headX - centreX) < 0.7 : (headX - centreX) * lane > 0.04;
+// Player-anchored Floor Hit Line depth (tracks where you actually stand, clamped safely)
+export const floorHitZ = eyeZ => Math.max(0.85, Math.min(1.85, Number.isFinite(eyeZ) ? eyeZ : HIT_LINE));
 // A stomp or hop: the head moved up or down fast (m/s) around the tile's beat.
 export const STOMP_V = 0.45;
+// Knee-high Jump Hurdle thresholds (accessible headset-pop detection with zero foot trackers)
+const JUMP_V = 0.34;
+const JUMP_LIFT = 0.055;
+export const jumpCleared = (headLift, jumpVelPeak, scale = 1) =>
+  headLift >= JUMP_LIFT * Math.max(0.7, scale) || jumpVelPeak >= JUMP_V;
 
 // ---- calibrated upright eye ----
 // Never follows the live head down (a duck would drag the beams down with it).
@@ -153,7 +153,8 @@ export const duckCleared = (lowestHeadY, bottomY) => lowestHeadY < bottomY;
 // side +1: the curtain covers the right half; clear by leaning or stepping left
 export const curtainCleared = (headX, centreX, side) => (headX - centreX) * side < -0.03;
 
-// ---- best score ----
+// ---- best score & per-song records (best + 1-3 golden stars) ----
+const RECORDS_KEY = 'playwall_beatflow_records';
 export function readHigh(storage) {
   try { const v = parseInt(storage?.getItem(HIGH_KEY) ?? '0', 10); return Number.isFinite(v) && v > 0 ? v : 0; } catch { return 0; }
 }
@@ -161,6 +162,37 @@ export function saveHigh(storage, score) {
   if (score <= readHigh(storage)) return false;
   try { storage?.setItem(HIGH_KEY, String(score)); } catch { /* private mode */ }
   return true;
+}
+export function readTrackRecords(storage, count = 4) {
+  const out = Array.from({ length: count }, () => ({ best: 0, stars: 0 }));
+  try {
+    const raw = storage?.getItem(RECORDS_KEY);
+    if (!raw) return out;
+    const parsed = JSON.parse(raw);
+    for (let i = 0; i < count; i++) {
+      const r = parsed?.[i];
+      if (!r) continue;
+      out[i].best = Number.isFinite(r.best) && r.best > 0 ? Math.floor(r.best) : 0;
+      out[i].stars = Number.isFinite(r.stars) ? Math.max(0, Math.min(3, Math.floor(r.stars))) : 0;
+    }
+  } catch { /* ignore corrupt storage */ }
+  return out;
+}
+export function saveTrackRecord(storage, trackIdx, score, stars = 0, count = 4) {
+  const records = readTrackRecords(storage, count);
+  const idx = ((trackIdx % count) + count) % count;
+  const cur = records[idx];
+  const s = Math.max(0, Math.floor(score || 0));
+  const st = Math.max(0, Math.min(3, Math.floor(stars || 0)));
+  const newBest = s > cur.best;
+  const newStars = st > cur.stars;
+  if (newBest) cur.best = s;
+  if (newStars) cur.stars = st;
+  if (newBest || newStars) {
+    try { storage?.setItem(RECORDS_KEY, JSON.stringify(records)); } catch { /* private mode */ }
+  }
+  saveHigh(storage, s);
+  return { records, best: cur.best, stars: cur.stars, newBest, newStars };
 }
 
 // HSL (h 0..1) -> rgb into out [r,g,b] without allocating (rainbow ribbons)
