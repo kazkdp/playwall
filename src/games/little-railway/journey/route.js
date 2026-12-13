@@ -82,7 +82,7 @@ export function route(index=0,context,interior=crossing){
  const spans=(plan?.spans??[]).map(chain);
  const pickup=plan||blocked?centre+hitch:room/2-(spec.bridge==='suspension'?.055:.19)+hitch;
  const drop=room+interior.berth+hitch;
- return {at,pose,room,length,centre,spans,spec:plan?{...spec,depth:plan.depth,width:plan.width,height:plan.height}:(blocked||spec.shape)?{...spec,height}:spec,pickup,drop};
+ return {at,pose,room,length,centre,spans,mineOffset:plan?.mineOffset??(blocked?.29:undefined),spec:plan?{...spec,depth:plan.depth,width:plan.width,height:plan.height}:(blocked||spec.shape)?{...spec,height}:spec,pickup,drop};
 }
 // Transform sensed world boxes into game coordinates. Never treat a missing
 // scan as an empty room. Keep a short sweep option even on a generous scan.

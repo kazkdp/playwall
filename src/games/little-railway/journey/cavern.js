@@ -105,8 +105,8 @@ function interior(time,inside){
           float blue=exp(-4.*length(vec3(side-.26,position.y-.086,position.z+.53)));
           c*=vec3(.81,.7,.85)+vec3(3.6,1.85,.5)*lamp*flicker+vec3(.2,2.,2.8)*blue*pulse;
         }
-        c*=glow>1.9?.46:(glow==0.?.23:.065);
-        pigment=mix(c,vec3(.032,.081,.16),smoothstep(.85,6.,d)*.52);
+        c*=glow>1.9?.21:(glow==0.?.115:.026);
+        pigment=mix(c,vec3(.009,.023,.062),smoothstep(.85,6.,d)*.52);
       }`,
     fragmentShader:`
       uniform float gate,centre,radius;
@@ -124,7 +124,7 @@ function interior(time,inside){
         vec3 beam=local-eye;
         vec3 heart=vec3(0.,.42,1.87)-eye;
         vec3 closest=beam*clamp(dot(heart,beam)/dot(beam,beam),0.,1.)-heart;
-        result+=vec3(.48,.19,.028)*exp(-6.*dot(closest,closest));
+        result+=vec3(.21,.081,.014)*exp(-6.*dot(closest,closest));
         #endif
         gl_FragColor=vec4(result,1.);
         #include <tonemapping_fragment>

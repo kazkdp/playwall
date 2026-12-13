@@ -7,8 +7,8 @@ export const yaw=.44;
 const cs=Math.cos(yaw), sn=Math.sin(yaw);
 const gold=0xffc453,oak=0x834322;
 const clamp=T.MathUtils.clamp;
-export const recess=.15;
-export const outlet=new T.Vector3(.29,-.126,.065);
+export const recess=.19;
+export const outlet=new T.Vector3(.49,-.126,-.09);
 export function surface(x,z){
  return -sandSlope*z+.004*Math.sin(57*x+23*z)+.003*Math.cos(62*z-20*x);
 }
@@ -66,7 +66,7 @@ export function sandBed(){
      const depth=cut[i]*edge;
      const y=base[i]-depth+ridge[i]*edge*(.4+.6*settling*settling);
      pos.setY(i,y);
-     const light=.48*grain*(1-depth*15)*(.66+.34*Math.cos(pos.getX(i)*18))*
+     const light=.31*grain*(1-depth*15)*(.66+.34*Math.cos(pos.getX(i)*18))*
        (1-.7*Math.pow(Math.max(0,-pos.getZ(i)/.118),3));
      color.setXYZ(i,light,light*(.44-4*depth),light*.105);
    }
@@ -94,7 +94,7 @@ export function mine(parent,sfx){
  const sand=sandBed();
  const bed=mesh(shelf,sand.geo,new T.MeshStandardMaterial({vertexColors:true,flatShading:true,side:T.DoubleSide,roughness:1}));
  bed.frustumCulled=false;
- const grit=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial({color:0xffda7e}),96);
+ const grit=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial({color:0xd79b53}),96);
  grit.count=0;grit.frustumCulled=false;shelf.add(grit);
  const bits=Array.from({length:96},()=>({t:1})),matrix=new T.Matrix4();
  let cursor=0,cooldown=0;

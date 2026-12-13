@@ -42,7 +42,7 @@ export function grasp(parent,car,tray,sfx){
        if(d<distance){distance=d;candidate=stone}
      }
      if(distance<best&&distance<.15){best=distance;nearest=candidate}
-     if(!start||distance>(h.grab?.105:.068))continue;
+     if(!start||distance>(h.grab?.047:.041))continue;
      held=candidate;owner=h.id;opened=lost=0;
      point.copy(h.tip);held.lift=.032;
      pocket.dig(held.x,held.z,.032,0);

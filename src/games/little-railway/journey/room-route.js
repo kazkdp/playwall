@@ -1,3 +1,4 @@
+import {outlet} from './mine.js';
 import {adventure} from './adventure.js';
 // Plan in rail coordinates. Keep the two sockets fixed and meet on a level
 // eastbound loading straight. Either wing can contract without moving the other.
@@ -73,14 +74,25 @@ export function roomPlan(index,spec,lead,{space,boxes,scale,y,glass,eye}){
   }
   // Only the physical collar and recessed sand occupy room space. The virtual
   // gallery has no footprint beyond the barrel.
-  const mineFits=(height,d)=>limits[0]+.17/scale>=.65 &&
-    clear(new Vector3(-.29,height,d-.065),.36,0,spec.bridge==='suspension'?.95:.85);
+  // The angled shell extends further left and behind the opening.
+  // Move it in towards the wagon only if the wall or furniture requires it.
+  let mineOffset;
+  function mineFits(height,d){
+    const z=d-outlet.z;
+    for(const x of [outlet.x,.43,.36,.29]){
+      if(x+.42>limits[0]+.17/scale||z+.17>(space.z1-glass)/scale+.001)continue;
+      if(!clear(new Vector3(-x-.06,height,z-.09),.36,0,spec.bridge==='suspension'?.95:.85))continue;
+      mineOffset=x;
+      return true;
+    }
+    return false;
+  }
   if(spec.shape){
     const plan=adventure(spec,limits,Math.min(depthLimit,Math.max(depth,1.14)),clear,mineFits);
-    if(plan)return plan;
+    if(plan)return {...plan,mineOffset};
     if(spec.shape==='summit'){
       const simpler=adventure({shape:'eight'},limits,depth,clear,mineFits);
-      if(simpler)return simpler;
+      if(simpler)return {...simpler,mineOffset};
     }
     index=4;
   }
@@ -108,7 +120,7 @@ export function roomPlan(index,spec,lead,{space,boxes,scale,y,glass,eye}){
     const left=fit(0),right=fit(1);
     if(!left||!right)continue;
     const flat=left.length+right.length;
-    return {flat,centre:left.length,depth:d,height,width:Math.max(left.width,right.width),
+    return {flat,mineOffset,centre:left.length,depth:d,height,width:Math.max(left.width,right.width),
       at:s=>s<=left.length?left.at(s):right.at(flat-s)};
   }
 }

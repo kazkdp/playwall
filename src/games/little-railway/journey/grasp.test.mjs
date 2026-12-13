@@ -74,7 +74,7 @@ test('only one hand owns a gem, a brief dropout is tolerated, a missed drop retu
  assert.ok(!state.holding&&!state.cargo&&!state.released);
 });
 
-for(const index of [0,4,7])test('six deliberate placements settle into six separate seats on route '+index,()=>{
+for(const index of [0,1,2,3,4,5,6,7])test('six deliberate placements settle into six separate seats on route '+index,()=>{
  const {tick,hand,pos,state,target,car}=fixture(index);
  for(let i=0;i<capacity;i++){
    const id=i%2?'right':'left';
@@ -106,4 +106,22 @@ test('a pinch started outside the mine cannot snatch a crystal on entry',()=>{
  assert.equal(state.aimed,true);
  tick([hand(target,.1)],26);
  assert.equal(state.cargo,1);
+});
+
+test('the three gem cuts keep their colours when a deep stone is loaded first',()=>{
+ const {tick,hand,pos,state,gems,target,tray}=fixture();
+ const tint=i=>Array.from(gems.instanceColor.array.slice(3*i,3*i+3));
+ assert.equal(new Set(Array.from({length:capacity},(_,i)=>String(tint(i)))).size,3);
+ const original=tint(1);
+ const tip=pos(1);
+ tick([hand(toMine(new Vector3(),-.011,.05,.01).add(tray))]);
+ assert.equal(state.holding,false);
+ tick([]);
+ tick([hand(tip)]);
+ assert.equal(state.holding,true);
+ tick([hand(target)],18);
+ tick([hand(target,0)],6);
+ tick([],28);
+ assert.equal(state.cargo,1);
+ assert.deepEqual(tint(0),original);
 });

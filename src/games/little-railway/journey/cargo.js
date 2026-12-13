@@ -48,11 +48,11 @@ export function loader(trayCentre,onStroke){
 }
 
 function crystals(parent){
- // Flat facets in three rings with alternating honey and lemon cuts.
+ // Neutral facet values let each stone retain its own hue in one draw.
  const profile=[[0,-.024],[.018,-.006],[.017,.007],[.009,.016],[0,.025]];
  const geo=new T.LatheGeometry(profile.map(([x,y])=>new T.Vector2(x,y)),7).toNonIndexed();
  geo.computeVertexNormals();
- const rgb=[],palette=[0xffaa0a,0xffef7c,0xffce19,0xfff6bf,0xff8a04];
+ const rgb=[],palette=[0xc5bace,0xfffdf3,0xece3fe,0xffffff,0x917f92];
  for(let i=0;i<geo.attributes.position.count;i+=3){
    const c=new T.Color(palette[(i/3*3+Math.floor(i/24))%palette.length]);
    for(let j=0;j<3;j++)rgb.push(c.r,c.g,c.b);
@@ -63,10 +63,17 @@ function crystals(parent){
  return gems;
 }
 
+// Amber lozenges, long aquamarine points and broad amethyst cushions.
+const cuts=[
+ {tint:new T.Color(0xffc131),scale:new T.Vector3(1,1,1)},
+ {tint:new T.Color(0x4ef2dc),scale:new T.Vector3(.82,1.36,.82)},
+ {tint:new T.Color(0xd396ff),scale:new T.Vector3(1.16,.77,1.07)}
+];
+
 export function cargo(parent,car,sfx){
  const pocket=mine(parent,sfx),pan=pocket.root,portalCentre=pan.position,trayCentre=new T.Vector3(),gems=crystals(parent);
  const stones=[[-.084,-.061],[-.011,-.083],[.072,-.054],[-.061,.001],[.015,-.016],[.083,.008]]
-   .map(([x,z])=>({x,z,base:toMine(new T.Vector3(),x,surface(x,z)-.031,z)}));
+   .map(([x,z],i)=>({x,z,cut:cuts[[1,0,2,2,1,0][i]],base:toMine(new T.Vector3(),x,surface(x,z)-.031,z)}));
  const order=stones.slice();
  const grip=grasp(parent,car,trayCentre,sfx);
  const touched=new Set();
@@ -107,6 +114,7 @@ export function cargo(parent,car,sfx){
  function reset(state,path,eyeHeight){
    path.pose(spot,path.pickup-hitch,.115);
    portalCentre.copy(spot.position).sub(outlet);
+   portalCentre.x=spot.position.x-(path.mineOffset??outlet.x);
    // The raised railway no longer needs a long reach above the wagon.
    // Keep the lower lip clear of the wagon or the suspension towers.
    const tall=path.spec.bridge==='suspension';
@@ -216,12 +224,16 @@ export function cargo(parent,car,sfx){
      if(waiting||(loading&&time<releases[i]&&!order[i].exposed))piece.scale.setScalar(0);
      piece.rotation.set(tilt,spin+order[i].x*9,.16*side);
      if(align>0)piece.quaternion.premultiply(orient.identity().slerp(car.quaternion,align));
+     const cut=order[i].cut;
+     piece.scale.multiply(cut.scale);
+     gems.setColorAt(gems.count,cut.tint);
      piece.updateMatrix();
      gems.setMatrixAt(gems.count++,piece.matrix);
      if(!waiting&&(!loading||time>=releases[i]))glow(p.x,p.y,p.z,.048*piece.scale.x);
    }
    grip.guide(state,clock,glow,dt);
    gems.instanceMatrix.needsUpdate=true;
+   if(gems.instanceColor)gems.instanceColor.needsUpdate=true;
  }
  const hands=[-1,1].map(s=>new T.Vector3(.018+s*.067,.123+stationRise,berthZ+.132-extension));
  const destination=new T.Vector3(chestX,.089+stationRise,chestZ-extension);

@@ -150,3 +150,11 @@ test('the raised mine collar clears a high shelf above the loading straight',()=
  const adapted=route(4,fit(1.65,2.4,[shelf])).spec;
  assert.ok(adapted.depth-.065+.36<shelf.min.z);
 });
+
+test('mine sits well beside each loading stop and draws inward for a narrow room',()=>{
+ for(let i=0;i<8;i++){
+   assert.equal(route(i,fit(1.65)).mineOffset,.49);
+   const compact=route(i,fit(.9,1.4));
+   assert.ok(compact.mineOffset+.42<=.9);
+ }
+});

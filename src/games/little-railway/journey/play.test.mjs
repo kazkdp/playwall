@@ -83,8 +83,8 @@ for(const width of [null,2.75])test('eight complete freight journeys with '+(wid
     const state=game.state;
     if(state.phase!==phase){phase=state.phase;stops.push(phase)}
     if(phase==='loading'){
-      assert.ok(Math.abs(car.position.z-game.portalCentre.z-.065)<1e-7);
-      assert.ok(Math.abs(car.position.x-game.portalCentre.x-.29)<1e-7);
+      assert.ok(Math.abs(car.position.z-game.portalCentre.z+.09)<1e-7);
+      assert.ok(car.position.x-game.portalCentre.x>=.289 && car.position.x-game.portalCentre.x<=.491);
       assert.equal(gems.count,capacity);
       loading.add(state.cargo);
     }

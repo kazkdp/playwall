@@ -7,7 +7,7 @@ The registered entry is `little-railway` (order 170). All source, tests and hand
 ### Play
 
 1. Sweep an open palm over the blue track. On later routes, build the bridge first. The engine waits on the left gate until the last rail locks.
-2. The Emerald Express parks its open wagon beside the floating mine. Brush the sand to expose the sunstones. Pinch a sparkling tip, follow the trail to the open wagon and let go as the rim brightens. Either hand can pick up the next crystal. Short side-to-side strokes near the chest also work when the mine is out of reach. The train waits indefinitely for all six landings.
+2. The Emerald Express parks its open wagon beside the floating mine. Brush the sand to expose the sunstones. Pinch a sparkling tip, follow the trail to the open wagon and let go as the rim brightens. Either hand can pick up the next crystal. The amber, aquamarine and amethyst cuts stay buried until you brush their patch of sand. The train waits indefinitely for all six landings.
 3. Follow the loaded train along the right-hand line into the daylight. The wagon unloads at Windroot in the golden hour. Lanterns light up as the train climbs over the clouds.
 4. The empty train returns on the left line at night. Daylight returns as the next room blueprint opens.
 
