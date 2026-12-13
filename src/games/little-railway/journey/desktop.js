@@ -60,9 +60,12 @@ async function start(){
  $('audio').onclick=()=>{ctx??=new AudioContext();ctx.resume();on=!on;$('audio').textContent=on?'Sound on':'Sound off'};
  const loader=new GLTFLoader();
  const asset=window.railModel?await loader.parseAsync(Uint8Array.from(atob(window.railModel),c=>c.charCodeAt(0)).buffer,''):await loader.loadAsync('../model/emerald-express.glb');
- const painting=await valleyTexture(window.paintedLake||"emerald-valley.webp");
- const meadow=await valleyTexture(window.paintedMeadow||"meadow.webp");
- const washes=await valleyTexture(window.paintedWashes||"washes.webp");
+ const windroot=(window.windrootModel?await loader.parseAsync(Uint8Array.from(atob(window.windrootModel),c=>c.charCodeAt(0)).buffer,''):await loader.loadAsync('../model/Windroot.glb')).scene;
+ const loadProp=async(data,url)=>(data?await loader.parseAsync(Uint8Array.from(atob(data),c=>c.charCodeAt(0)).buffer,''):await loader.loadAsync(url)).scene;
+ const [gateModel,scenery]=await Promise.all([loadProp(window.gateModel,'../model/Gates.glb'),loadProp(window.waysideModel,'../model/Wayside.glb')]);
+ const daySky=await valleyTexture(window.daySky||'summer-sky.webp');
+ const painting=await valleyTexture(window.paintedLake||"sundown.webp");
+ const billows=await valleyTexture(window.cloudBank||"billows.webp");
  const rooms={small:[.9,1.4],family:[1.65,2.4],sofa:[1.65,2.4],large:[2.75,3.4]};
  const space=()=>{
    const size=rooms[$('room').value];
@@ -70,17 +73,25 @@ async function start(){
  };
  const furniture=()=>$('room').value==='sofa'?[{min:[-1.8,-1,.12],max:[-.83,.25,1.9]}]:[];
  const previewHead=new T.Object3D();
- const game=railway({previewHead,painting,meadow,washes,PW,PH,group:stage,room:{glassZ:0,furniture},space},asset.scene,
+ const game=railway({previewHead,windroot,gateModel,scenery,daySky,painting,billows,PW,PH,group:stage,room:{glassZ:0,furniture},space},asset.scene,
  {tone,noise,success:()=>[523,659,784,1046].forEach((f,i)=>tone({f,at:i*.1,d:.4}))});
  journeys.forEach((j,i)=>$('route').add(new Option((i+1)+' · '+j.name,i+1)));
- let cameraRound=0,follow=false,zoom=0,reveal=0;
+ let cameraRound=0,stationView=false,follow=false,zoom=0,reveal=0;
  const wide=new T.Vector3(),centre=new T.Vector3(),target=new T.Vector3(),close=new T.Vector3();
+ $('sky').onclick=()=>{
+   stationView=!stationView;
+   $('sky').textContent=stationView?'Room view':'Windroot';
+   $('sky').setAttribute('aria-pressed',String(stationView));
+   pointer=null;
+   if(stationView&&follow)$('follow').click();
+ };
  $('follow').onclick=()=>{
+   if(!follow&&stationView)$('sky').click();
    follow=!follow;
    $('follow').setAttribute('aria-pressed',String(follow));
    $('follow').textContent=follow?'Following':'Follow train';
  };
- // Hold the complete window in view while the train crosses the water.
+ // Hold the complete window in view during the climb through the clouds.
  const wagon=stage.getObjectByName('Crystal Wagon');
  const pan=new T.Vector3();
  const aim=new T.Vector3(),offset=new T.Vector3(),focus=new T.Vector3(),eye=new T.Vector3();
@@ -115,6 +126,10 @@ async function start(){
    centre.y+=(.089*reveal);
    cam.lookAt(aim.lerpVectors(centre,focus,zoom));
    centre.y-=.089*reveal;
+   if(stationView){
+     cam.position.set(side?.38:0,.22,1.43*scale);
+     cam.lookAt(0,0,0);
+   }
    cam.updateMatrixWorld();
  }
  function resize(){
@@ -157,6 +172,7 @@ async function start(){
  const sunstones=stage.getObjectByName('Sun crystals'),gemMatrix=new T.Matrix4();
  const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),-game.root.position.y);
  function pick(e){
+   if(stationView)return;
    if(visit){
      if(e.type==='pointermove'&&previous){
        heading+=(e.clientX-previous.x)*.007;
@@ -240,10 +256,11 @@ async function start(){
      st.phase==='loading'?(st.holding?(st.aimed?'Release into the wagon':'Drag to the wagon'):st.released<capacity?'Sweep sand · drag uncovered gems':'Loading')+' · '+st.cargo+'/'+capacity:
      st.phase==='unloading'?'Unloading at the station · '+st.unloaded+'/'+capacity:
      st.phase==='celebrate'?'Delivery '+st.deliveries+' complete!':
-     st.phase==='return'?'Returning by lantern light':st.phase==='lap'?'Across the water':'Track complete!';
-   $('peek').hidden=st.phase!=='loading'||st.holding||st.cargo!==st.released||st.cargo===capacity||game.root.scale.x<.56;
+     st.phase==='return'?'Returning by lantern light':st.phase==='lap'?'Climbing to Windroot':'Track complete!';
+   if(stationView)$('guide').textContent=assist?'Building and loading…':'Windroot Station';
+   $('peek').hidden=stationView||st.phase!=='loading'||st.holding||st.cargo!==st.released||st.cargo===capacity||game.root.scale.x<.56;
    $('peek').textContent=visit?'Pull back':'Peek inside';
-   $('view').hidden=$('help').hidden=visit;
+   $('sky').hidden=$('view').hidden=$('help').hidden=visit;
    frame(dt);
    if(st.inside){
      $('guide').textContent='Drag to look around';

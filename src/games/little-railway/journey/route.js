@@ -1,6 +1,6 @@
 import {roomPlan} from './room-route.js';
 import {Vector3} from 'three';
-import {valleyRoute as crossing} from './valley-route.js';
+import {skyRoute as crossing} from './valley-route.js';
 import {radius} from './valley-route.js';
 export const lead=.36;
 export const hitch=.2975, parked=-.183;
@@ -86,9 +86,13 @@ export function route(index=0,context,interior=crossing){
 }
 // Transform sensed world boxes into game coordinates. Never treat a missing
 // scan as an empty room. Keep a short sweep option even on a generous scan.
-export function layout(w,h,space,boxes,glass){
+export function layout(w,h,space,boxes,glass,eyeY){
   const k=Math.min(1,w/1.05,h/.48);
-  const y=-h/2+.121*k;
+  // The wall origin is its centre. Sample the starting pose once, never
+  // move the railway in response to a lean, crouch or tracking interruption.
+  const low=-h/2+.115*k,high=h/2-.287*k;
+  const goal=Number.isFinite(eyeY)?eyeY-.39:-Math.min(.18,h*.22);
+  const y=Math.min(high,Math.max(low,goal));
   let scale=k;
   if(!space?.scanned||space.tooClose)scale*=.8;
   else scale=Math.min(scale,Math.max(.42,(space.z1-glass-.16)/1.25));

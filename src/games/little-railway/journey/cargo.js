@@ -1,3 +1,4 @@
+import {stationRise,extension} from './valley-route.js';
 import {berthZ,chestX,chestZ} from './station.js';
 import {grasp} from './grasp.js';
 import * as T from 'three';
@@ -103,10 +104,14 @@ export function cargo(parent,car,sfx){
    sfx.tone({f:f*2.01,type:'sine',d:.19,peak:.036});
    sfx.noise({f:2500,f2:850,d:.055,peak:.032});
  };
- function reset(state,path){
+ function reset(state,path,eyeHeight){
    path.pose(spot,path.pickup-hitch,.115);
    portalCentre.copy(spot.position).sub(outlet);
-   portalCentre.y+=path.spec.bridge==='suspension'?.465:.365;
+   // The raised railway no longer needs a long reach above the wagon.
+   // Keep the lower lip clear of the wagon or the suspension towers.
+   const tall=path.spec.bridge==='suspension';
+   const preferred=Number.isFinite(eyeHeight)?eyeHeight-spot.position.y-.144:Infinity;
+   portalCentre.y=spot.position.y+T.MathUtils.clamp(preferred,tall?.49:.36,tall?.591:.491);
    toMine(trayCentre,0,0,-recess).add(portalCentre);
    grip.reset();state.holding=state.aimed=false;state.pickup=null;
    for(const stone of stones){stone.exposed=false;stone.lift=0;stone.drop=null}
@@ -218,8 +223,8 @@ export function cargo(parent,car,sfx){
    grip.guide(state,clock,glow,dt);
    gems.instanceMatrix.needsUpdate=true;
  }
- const hands=[-1,1].map(s=>new T.Vector3(.018+s*.067,.123,berthZ+.132));
- const destination=new T.Vector3(chestX,.089,chestZ);
+ const hands=[-1,1].map(s=>new T.Vector3(.018+s*.067,.123+stationRise,berthZ+.132-extension));
+ const destination=new T.Vector3(chestX,.089+stationRise,chestZ-extension);
  const orient=new T.Quaternion();
  return {reset,load,unload,draw,trayCentre,portalCentre,forgetHands:sweep.forgetHands};
 }

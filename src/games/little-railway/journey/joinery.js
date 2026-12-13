@@ -57,7 +57,7 @@ function oak(){
 
 export function joinery(batch){
   // The room rails retain the original running surface and gauge.
-  const sleepers=batch(chamfer(.010,.007,.0017,.145).rotateY(Math.PI/2),0xb87240,600);
+  const sleepers=batch(chamfer(.0085,.007,.0015,.128).rotateY(Math.PI/2),0x683822,600);
   sleepers.material.map=oak();
   sleepers.material.roughness=.58;
   const rails=batch(section([
@@ -66,7 +66,7 @@ export function joinery(batch){
     [.0033,.0038,0xffecd0],[.0026,.0045,0xffffff],[-.0026,.0045,0xffecd0],
     [-.0033,.0038,0xc8bbae],[-.0033,.002,0x94755b],[-.0014,.001,0x625955],
     [-.0014,-.002,0xb08763],[-.004,-.003,0x807166]
-  ],1,false),0xffffff,1200);
+  ],1,false).scale(.88,1,1),0xc3b6aa,1200);
   Object.assign(rails.material,{metalness:.55,roughness:.26});
   const plates=batch(chamfer(.011,.0014,.0006,.015),0x533d32,1200);
   const screws=batch(new T.CylinderGeometry(.00225,.003,.0028,6,1,false),0xfac571,1200);

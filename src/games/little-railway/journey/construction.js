@@ -6,7 +6,7 @@ const rise=t=>1-(1-clamp(t))**3;
 
 // Each crossing follows the actual centreline. All spans share the same
 // beam, cap and blueprint batches, including elevated crossing decks.
-export function trestle(batch) {
+export function trestle(batch,baked=false) {
   const wood=batch(chamfer(.5,.5,.105,1).rotateX(-Math.PI/2),0xffffff,512);
   // Shade the joints where each member seats in the next. All spans still
   // share one geometry. The brass and wood colours come from each instance.
@@ -78,6 +78,18 @@ export function trestle(batch) {
         beam(at(i-.34,offset,-.021),at(i+.34,offset,-.021),.02,0xbd7534,.11);
         fixtures.push({i,p:at(i,offset,-.013),kind:'mill',size});
       }
+      if(baked&&!twilight&&!shape&&i===bays-pier){
+        // A short shelf on the opposite approach to the mill.
+        const side=near*.131;
+        beam(at(i,near*.045,-.032),at(i,side,-.032),.016,0x23585a,.05);
+        beam(at(i-.23,side,-.021),at(i+.23,side,-.021),.02,0x804125,.11);
+        const mount=at(i,side,-.012);
+        // The artist's poles sit left of their mesh origins.
+        const outward=at(i,side*2,-.012).sub(mount).normalize();
+        const yaw=Math.atan2(-outward.z,outward.x);
+        mount.addScaledVector(outward,.8*(stone?.030:.017));
+        fixtures.push({i,p:mount,kind:stone?'Banner':'PostLamp',size:.8,yaw});
+      }
       if(!twilight){
         const jade=shape==='eight'?0xd94e39:stone?0x216d83:0x137772;
         for(const sign of [-1,1]){
@@ -105,7 +117,11 @@ export function trestle(batch) {
           const u=i+.5;
           if(sign===near&&(stone?i%3===1:i%2===1)&&shape!=='spiral'){
             const p=at(u,x,level(u));
-            fixtures.push({i,p,kind:'pendant',size:shape?.79:1});
+            fixtures.push({i,p,kind:baked&&i===3?'Bell':'pendant',size:shape?.79:1});
+            if(baked&&i===1){
+              const axis=at(u,x*2,0).sub(at(u,x,0));
+              fixtures.push({i,p:at(u,x+near*.007,-.029),kind:'Badge',size:.65,yaw:Math.atan2(axis.x,axis.z)});
+            }
           }
         }
         continue;
@@ -167,6 +183,18 @@ export function trestle(batch) {
               post(u,x,-.064,.244,.025,paint);
               for(const y of [-.046,.018,.195,.235])post(u,x,y,y+.01,.037,trim,.13);
               for(const y of [-.046,.018,.195,.235])stud(i,u,sign*.145,y,.0064);
+              if(baked){
+                const p=at(u,x,.256);
+                lamps.push({p,i});
+                fixtures.push({i,p,kind:'Crown',size:1});
+                if(u===7&&sign===near){
+                  post(u,x,.277,.319,.004,trim,.21);
+                  const pin=at(u,x,.319);
+                  pin.x+=.035;
+                  fixtures.push({i,p:pin,kind:'Sock',size:1});
+                }
+                continue;
+              }
               // A cage holds each lantern between a brass sill and peaked roof.
               for(const du of [-.083,.083])for(const dx of [-.009,.009])
                 post(u+du,x+dx,.244,.269,.002,deep,.21);

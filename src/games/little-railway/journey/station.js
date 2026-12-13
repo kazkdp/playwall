@@ -1,6 +1,6 @@
 import {headland} from './finish.js';
 import * as T from 'three';
-import {valleyRoute} from './valley-route.js';
+import {valleyRoute,extension,stationRise} from './valley-route.js';
 import {kit,group} from './art.js';
 
 const ease=(t,a=0,b=1)=>T.MathUtils.smoothstep(t,a,b);
@@ -142,14 +142,20 @@ function traveller(parent,i){
 
 // A two-sided wharf straddles the viaduct. Keep the rear station above
 // the train silhouette and the workers on the viewer's side of the wagon.
-export function station(parent){
- const hall=group(parent),building=kit(hall);
- hall.position.set(.038,-.012,berthZ-.42);
- depot(building,1);
+export function station(parent,sky=false,baked=false){
+ if(sky){
+   parent=group(parent);
+   parent.position.set(0,stationRise,-extension);
+ }
+ if(!baked){
+   const hall=group(parent),building=kit(hall);
+   hall.position.set(.038,-.012,berthZ-.42);
+   depot(building,1);
 
- building.finish(true);
+   building.finish(true).name='LR_TicketOfficeStudy';
+ }
  const dock=kit(parent),{box,cyl}=dock;
- headland(dock,berthZ);
+ if(!sky)headland(dock,berthZ);
  // The inner edge follows the curve. Leave the centreline clear so a
  // player looking straight through the window can see into the wagon.
  for(const x of [-.08,.166])for(const z of [.171,.303]){
@@ -183,14 +189,14 @@ export function station(parent){
      for(const dy of [-.003,-.029])cyl(oak,x,y+dy,z,.008,.004);
    }
  }
- dock.finish(true);
+ dock.finish(true).name='LR_KeepDock';
 
  const workers=[traveller(parent,0),traveller(parent,1)];
  const lights=kit(parent);
  for(const s of [-1,1]){
    lights.box(0xffde74,.171+s*.043,.099,berthZ-.298,.021,.035,.002);
    for(const x of [-.118,.118])
-     lights.box(0xffde74,s*.36+x,.069,.056,.014,.021,.002);
+     lights.box(0xffde74,s*.36+x,.069-parent.position.y,.056-parent.position.z,.014,.021,.002);
  }
  const lit=lights.finish();
  lit.material.emissive.setHex(0xffaa35);
@@ -207,8 +213,8 @@ export function station(parent){
        if(u<0||u>=1)continue;
        const spread=.002*i*Math.sin(Math.PI*u);
        const x=T.MathUtils.lerp(chestX,side*.242,u)+spread*Math.cos(i*4);
-       const y=.12-.05*u+.34*Math.sin(Math.PI*u)+spread*Math.sin(i*4);
-       const z=T.MathUtils.lerp(chestZ,.073,u);
+       const y=.12-(.05+parent.position.y)*u+.34*Math.sin(Math.PI*u)+spread*Math.sin(i*4);
+       const z=T.MathUtils.lerp(chestZ,.073-parent.position.z,u);
        const r=.012*(1-i/24);
        matrix.makeScale(r,r*1.6,r).setPosition(x,y,z);
        sparks.setMatrixAt(sparks.count++,matrix);
@@ -218,7 +224,8 @@ export function station(parent){
    sparks.instanceMatrix.needsUpdate=true;
  }
 
- return function animate(state,time,clock,glow){
+ return function animate(state,time,clock,emit){
+   const glow=(x,y,z,r)=>emit(x,y+parent.position.y,z+parent.position.z,r);
    const receiving=state.phase==='unloading';
    const celebrate=state.phase==='celebrate';
    if(celebrate)lightRun(time,glow);
@@ -229,7 +236,7 @@ export function station(parent){
    if(power){
      for(const s of [-1,1]){
        glow(.171+s*.043,.099,berthZ-.29,.087*power);
-       for(const x of [-.118,.118])glow(s*.36+x,.069,.06,.058*power);
+       for(const x of [-.118,.118])glow(s*.36+x,.069-parent.position.y,.06-parent.position.z,.058*power);
      }
    }
    workers.forEach(({body,arm,legs},i)=>{

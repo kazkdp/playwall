@@ -1,3 +1,4 @@
+import {loadScene} from './scenery-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Group,Texture,Vector3,Matrix4} from 'three';
@@ -7,7 +8,7 @@ import {railway} from './play.js';
 import {capacity,loader} from './cargo.js';
 import {RADIUS} from '../model/motion.js';
 import {speedFor} from './traction.js';
-import {berthX} from './valley-route.js';
+import {berthX,extension,stationRise} from './valley-route.js';
 import {berthZ} from './station.js';
 // Exercise the scene and the state machine without WebGL or XR.
 for(const width of [null,2.75])test('eight complete freight journeys with '+(width?'wide room':'compact fallback'),async()=>{
@@ -15,7 +16,9 @@ for(const width of [null,2.75])test('eight complete freight journeys with '+(wid
  const engine=(await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),'')).scene;
  let whistles=0;
  const stage=new Group(),sound={tone(o){if(o.f2===466)whistles++},noise(){},success(){}};
- const game=railway({painting:new Texture(),PW:1.1,PH:.66,group:stage,room:{glassZ:-.018},space:()=>({scanned:true,z1:2,x0:width?-width:undefined,x1:width??undefined})},engine,sound);
+ const [windroot,gateModel,scenery]=await Promise.all(['Windroot','Gates','Wayside'].map(loadScene));
+ const seen=new Set();
+ const game=railway({windroot,gateModel,scenery,painting:new Texture(),billows:new Texture(),PW:1.1,PH:.66,group:stage,room:{glassZ:-.018},space:()=>({scanned:true,z1:2,x0:width?-width:undefined,x1:width??undefined})},engine,sound);
  const tick=(hands=[])=>game.update(1/60,hands);
  const car=stage.getObjectByName('Crystal Wagon'),gems=stage.getObjectByName('Sun crystals');
  const matrix=new Matrix4(),pos=new Vector3();
@@ -47,6 +50,12 @@ for(const width of [null,2.75])test('eight complete freight journeys with '+(wid
    assert.equal(game.state.phase,'fasten');
    for(let i=0;i<120&&game.state.phase==='fasten';i++)tick();
    assert.equal(game.state.phase,'gold');
+   for(const part of scenery.children){
+     const instances=stage.getObjectByName('Wayside '+part.name.slice(3));
+     assert.ok(instances.count<=instances.instanceMatrix.count);
+     if(instances.count)seen.add(part.name);
+   }
+   if(round===8)assert.equal(seen.size,9);
    const prev=engine.position.clone(),axle=engine.getObjectByName('FrontAxle');
    const orientation=axle.quaternion.clone();
    const stops=[],loading=new Set(),unloading=new Set();
@@ -89,7 +98,7 @@ for(const width of [null,2.75])test('eight complete freight journeys with '+(wid
       }
     }
     if(phase==='unloading'){
-      assert.ok(Math.abs(car.position.x-berthX)<1e-6 && Math.abs(car.position.z-berthZ)<.006);
+      assert.ok(Math.abs(car.position.x-berthX)<1e-6 && Math.abs(car.position.z-berthZ+extension)<.006 && Math.abs(car.position.y-stationRise)<.001);
       assert.equal(state.cargo+state.unloaded,capacity);
       assert.equal(gems.count,state.cargo);
       unloading.add(state.unloaded);
@@ -101,7 +110,7 @@ for(const width of [null,2.75])test('eight complete freight journeys with '+(wid
       assert.equal(state.deliveries,round);
     }
    }
-   assert.ok(inside>22,'inside time '+inside);
+   assert.ok(inside>40,'inside time '+inside);
    assert.deepEqual(stops,['approach','loading','lap','unloading','celebrate','return',round>=2&&round<8?'bridge':'build']);
    assert.deepEqual([...loading],[0,1,2,3,4,5,6]);
    assert.deepEqual([...unloading],[0,1,2,3,4,5]);
@@ -140,4 +149,23 @@ test('a slow sweep counts while small tracking jitter does not',()=>{
  for(let i=0;i<360;i++)assert.equal(sample(.002*Math.sin(i)),0);
  for(let i=0;i<145;i++)sample(i*.001);
  assert.equal(sample(.145),capacity);
+});
+
+test('a yawed wall uses the starting headset height and stays locked after a lean',async()=>{
+ const bytes=readFileSync(new URL('../model/emerald-express.glb',import.meta.url));
+ const engine=(await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),'')).scene;
+ const stage=new Group(),head=new Group();
+ stage.position.set(.8,1.36,-.7);
+ stage.rotation.y=.56;
+ head.position.copy(stage.localToWorld(new Vector3(.04,.24,.79)));
+ const game=railway({head,group:stage,PW:1.1,PH:.66,painting:new Texture(),billows:new Texture(),
+   room:{glassZ:-.018},space:()=>({scanned:true,z1:2.4})},engine,{tone(){},noise(){},success(){}});
+ const anchor=game.root.getObjectByName('LR_IslandAnchor');
+ const start=anchor.getWorldPosition(new Vector3());
+ assert.ok(Math.abs(head.position.y-game.root.getWorldPosition(new Vector3()).y-.39)<1e-6);
+ assert.ok(Math.abs(head.position.y-start.y-.21)<1e-6);
+ head.position.add(new Vector3(.36,-.32,.15));
+ game.update(1/60,[]);
+ assert.ok(start.equals(anchor.getWorldPosition(new Vector3())));
+ game.dispose();
 });

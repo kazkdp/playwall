@@ -19,7 +19,7 @@ test('machined profiles fit the wheel contact plane and longest layout',()=>{
   }
   const {sleepers,rails}=parts;
   assert.ok(Math.abs(rails.geometry.boundingBox.max.y-.0045)<1e-7);
-  assert.ok(Math.abs(sleepers.geometry.boundingBox.max.x-.0725)<1e-7);
+  assert.ok(Math.abs(sleepers.geometry.boundingBox.max.x-.064)<1e-7);
   const context={space:{scanned:true,x0:-4,x1:4,z1:4},eye:{z:3.5},scale:1,y:0,glass:0,boxes:[]};
   const n=Math.ceil(route(6,context).room/.033)+2;
   assert.ok(sleepers.instanceMatrix.count>=n);

@@ -4,6 +4,16 @@ import { sfx } from '../kit.js';
 import { valleyTexture } from './journey/lake.js';
 import { railway } from './journey/play.js';
 const url=new URL('./model/emerald-express.glb',import.meta.url).href;
+function instance(asset){
+  const scene=asset.scene.clone();
+  scene.traverse(o=>{
+    if(!o.isMesh)return;
+    o.geometry=o.geometry.clone();
+    o.material=o.material.clone();
+  });
+  return scene;
+}
+
 export default {
   create(ctx) {
     const input=interaction(ctx.world);
@@ -12,14 +22,16 @@ export default {
     ctx.room.setPortal(false);
     Promise.all([
       AssetManager.loadGLTF(url,'little-railway-engine'),
-      valleyTexture(new URL('./journey/emerald-valley.webp',import.meta.url).href),
-      valleyTexture(new URL('./journey/meadow.webp',import.meta.url).href),
-      valleyTexture(new URL('./journey/washes.webp',import.meta.url).href)
-    ]).then(([asset,painting,meadow,washes])=>{
-      if(disposed){painting.dispose();meadow.dispose();washes.dispose();return}
-      const engine=asset.scene.clone();
-      engine.traverse(o=>{if(o.isMesh){o.geometry=o.geometry.clone();o.material=o.material.clone()}});
-      game=railway({...ctx,painting,meadow,washes},engine,sfx);
+      AssetManager.loadGLTF(new URL('./model/Windroot.glb',import.meta.url).href,'little-railway-windroot'),
+      AssetManager.loadGLTF(new URL('./model/Gates.glb',import.meta.url).href,'little-railway-gates'),
+      AssetManager.loadGLTF(new URL('./model/Wayside.glb',import.meta.url).href,'little-railway-wayside'),
+      valleyTexture(new URL('./journey/summer-sky.webp',import.meta.url).href),
+      valleyTexture(new URL('./journey/sundown.webp',import.meta.url).href),
+      valleyTexture(new URL('./journey/billows.webp',import.meta.url).href)
+    ]).then(([asset,station,gates,props,daySky,painting,billows])=>{
+      if(disposed){daySky.dispose();painting.dispose();billows.dispose();return}
+      game=railway({...ctx,windroot:instance(station),gateModel:instance(gates),
+        scenery:props.scene,daySky,painting,billows},instance(asset),sfx);
     }).catch(e=>{error=e});
     return {get ready(){return !!game||!!error},get state(){return game?.state??state},
       update(dt,t,touches,hands){if(error)throw error;if(game)game.update(dt,hands,input.update(game))},

@@ -1,30 +1,35 @@
+import {sunlight,solarTime,steamCloud} from './daylight.js';
 import {createPeek} from './peek.js';
 import {headlight} from './headlight.js';
 import {wayside} from './wayside.js';
 import {joinery} from './joinery.js';
+import {skyWorld} from './sky.js';
 import {station} from './station.js';
 import {cargo,capacity as gemCount} from './cargo.js';
 import * as T from 'three';
 import {trestle,mechanism,clamp} from './construction.js';
 import {journeyMotion,exhaust,whistle} from './traction.js';
 import {fitRunningGear} from '../model/motion.js';
-import {group,mesh,wagon,valley,driver} from './art.js';
+import {group,mesh,wagon,driver} from './art.js';
 import {journeys,route,lead,sweep,layout,parked,hitch} from './route.js';
 
-export function railway({PW,PH,group:stage,room,space,head,previewHead,painting,meadow,washes},engine,sfx){
+export function railway({PW,PH,group:stage,room,space,head,previewHead,windroot,gateModel,scenery,painting,billows,daySky},engine,sfx){
  stage.updateWorldMatrix(true,false);
  const inv=stage.matrixWorld.clone().invert();
  const furniture=()=>(room.furniture?.()??[]).map(b=>new T.Box3(new T.Vector3(...b.min),new T.Vector3(...b.max)).applyMatrix4(inv));
- const {scale,y}=layout(PW,PH,space?.(),furniture(),room.glassZ);
+ const eyeY=head?.getWorldPosition(new T.Vector3()).applyMatrix4(inv).y;
+ const {scale,y}=layout(PW,PH,space?.(),furniture(),room.glassZ,eyeY);
  const root=group(stage);root.position.set(0,y,room.glassZ);root.scale.setScalar(scale);
  const w=PW/scale,h=PH/scale;
- const animateValley=valley(root,w,h,y/scale,painting,meadow,washes);
+ const skyHooks=scenery?[]:null;
  const moving=group(root),drive=fitRunningGear(engine);
  moving.add(engine);
  driver(engine);
  const {car,wheels}=wagon(moving);
  for(const vehicle of [engine,car])vehicle.traverse(o=>{if(o.isMesh)o.frustumCulled=false});
- const freight=cargo(moving,car,sfx),dock=station(moving);
+ const light=sunlight(engine,car);
+ const sky=skyWorld(root,w,h,y/scale,painting,billows,windroot,gateModel,skyHooks,daySky,light);
+ const freight=cargo(moving,car,sfx),dock=station(moving,true,!!windroot);
  const link=mesh(moving,new T.BoxGeometry(.009,.009,1),new T.MeshStandardMaterial({color:0x392b24}));
  const worldToRail=new T.Matrix4(),eye=new T.Vector3();
  // A per-eye ray intersection clips only fragments behind the pane. The same
@@ -48,6 +53,7 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,painting,
          if(any(greaterThan(abs(q-vec2(0.,pane.z)),pane.xy)))discard;
        }
        #include <clipping_planes_fragment>`);
+     if(mat!==halo.material)light.moving(shader);
    };
  }
  const capacity=1000;
@@ -57,43 +63,44 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,painting,
  }
  const outside=joinery(batch);
  const inside={
-   sleepers:batch(new T.BoxGeometry(.145,.014,.02),0x62321d),
-   plates:batch(new T.BoxGeometry(.018,.002,.014),0x453c38,capacity*2),
+   sleepers:batch(new T.BoxGeometry(.128,.014,.017),0x401f18),
+   plates:batch(new T.BoxGeometry(.016,.002,.014),0x372e2a,capacity*2),
    screws:batch(new T.CircleGeometry(.00235,6).rotateX(-Math.PI/2).translate(0,.0015,0),0xd89743,capacity*2),
-   rails:batch(new T.BoxGeometry(.006,.009,1),0xbbb4ac,capacity*2)
+   rails:batch(new T.BoxGeometry(.0053,.009,1),0x897975,capacity*2)
  };
  const guides=batch(new T.BoxGeometry(.005,.005,1),0x36cfff,capacity*2,false);
  const ghost=batch(new T.BoxGeometry(.127,.003,.008),0x158bed,capacity,false);
  const pulse=batch(new T.BoxGeometry(.14,.006,.018),0xffc445,12,false);
 
  const beacon=mesh(moving,new T.SphereGeometry(.019,14,10),new T.MeshBasicMaterial({color:0xffdf69}));
- // Per-eye billboard. The radial falloff is procedural, so the plume
- // needs neither a texture fetch nor one draw call per puff.
- const steam=batch(new T.PlaneGeometry(2,2),0xfff9ea,48,false);
- steam.material.transparent=true;steam.material.opacity=.63;steam.material.depthWrite=false;
- // Soft lights share one draw and use the same stereo billboarding as the steam.
- const halo=batch(new T.PlaneGeometry(2,2),0xffbe59,112,false);
+ // Rotating volumetric puffs share one instanced draw.
+ const steam=batch(steamCloud(),0xffffff,48,false);
+ steam.material.vertexColors=true;steam.material.transparent=true;steam.material.opacity=.83;steam.material.depthWrite=false;
+ // Soft lights use per-eye billboards.
+ const halo=batch(new T.PlaneGeometry(2,2),0xffbe59,192,false);
  Object.assign(halo.material,{transparent:true,depthWrite:false,blending:T.AdditiveBlending});
  halo.count=0;
  const lamp=engine.getObjectByName('Headlamp'),lampPos=new T.Vector3();
- const animateWayside=wayside(batch),hooks=[];
- const bridge=trestle(batch),sounds=mechanism(sfx);
+ const animateWayside=wayside(batch,scenery,skyHooks),hooks=[];
+ const bridge=trestle(batch,!!scenery),sounds=mechanism(sfx);
  const sparks=batch(new T.OctahedronGeometry(.0027),0xffd764,360,false);
  sparks.count=0;
  const clouds=[],stack=engine.getObjectByName('Exhaust'),pipe=engine.getObjectByName('Whistle');
  const previousStack=new T.Vector3(),tip=new T.Vector3();
  function puff(p,side=0,small=false){
-   clouds.push({p:p.clone(),age:0,side,small});
+   clouds.push({p:p.clone(),age:0,side,small,seed:elapsed*7.31});
  }
  function signal(short){
    whistle(sfx,short);
    puff(pipe.position.clone().applyQuaternion(engine.quaternion).add(engine.position),0,true);
  }
  moving.traverse(o=>{if(o.material&&!o.material.userData.mineInterior)clip(o.material)});
- const illuminate=headlight(Object.values(outside),lampPos);
- const clipSteam=steam.material.onBeforeCompile;
- steam.material.onBeforeCompile=shader=>{
-   clipSteam(shader);
+ const trackMeshes=[...Object.values(outside),...Object.values(inside)];
+ for(const o of trackMeshes)light.track(o.material);
+ const illuminate=headlight(trackMeshes,lampPos,true);
+ const clipGlow=halo.material.onBeforeCompile;
+ halo.material.onBeforeCompile=shader=>{
+   clipGlow(shader);
    shader.vertexShader='varying vec2 puffUV;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
      puffUV=position.xy;
      mat3 eyeAxes=mat3(modelViewMatrix);
@@ -106,19 +113,20 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,painting,
      #include <opaque_fragment>
    `);
  };
- halo.material.onBeforeCompile=steam.material.onBeforeCompile;
+
  function glow(x,y,z,r){
+   if(halo.count>=halo.instanceMatrix.count)return;
    dummy.position.set(x,y,z);dummy.scale.setScalar(r);dummy.rotation.set(0,0,0);dummy.updateMatrix();
    halo.setMatrixAt(halo.count++,dummy.matrix);
  }
  function lights(dusk,dtFrame){
    halo.count=0;
    freight.draw(state,timer,elapsed,glow,dtFrame,path.pickup-distance);
-   animateValley(dtFrame,dusk,dock(state,timer,elapsed,glow));
+   sky(dtFrame,dusk,dock(state,timer,elapsed,glow),glow);
    lampPos.copy(lamp.position);lampPos.z+=.008;
    lampPos.applyQuaternion(engine.quaternion).add(engine.position);
    glow(lampPos.x,lampPos.y,lampPos.z,.035);
-   illuminate(path,distance,dusk);
+   illuminate(path,distance,Math.max(light.night.value,state.route.bridge==='suspension'?.7:0));
    animateWayside(path.spec.bridge?bridge.fixtures:hooks,path.spec.bridge?bridge.starts:starts,
      elapsed,dtFrame,engine.position,glow);
    // Amber studs pick out the upper deck at each overpass.
@@ -138,7 +146,6 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,painting,
      }
    }
    halo.material.opacity=.34+.25*dusk;
-   halo.instanceMatrix.needsUpdate=true;
  }
  const tone=new T.Color(),dummy=new T.Object3D(),state={phase:'build',deliveries:0,round:1,built:0,total:0,beams:0};
  const starts=[];
@@ -156,7 +163,7 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,painting,
    path=route((state.round-1)%journeys.length,{space:space?.(),boxes:furniture(),scale,y,glass:room.glassZ,eye:view});
    state.roomLength=path.room*scale;
    state.route=path.spec;
-   freight.reset(state,path);
+   freight.reset(state,path,(eyeY-y)/scale);
    points=[];segments=[];
    function fill(a,b,build){
      const n=Math.ceil((b-a)/.033);
@@ -231,7 +238,7 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,painting,
 
      for(const sign of [-1,1]){
        const dx=.04*sign*Math.cos(angle),dz=-.04*sign*Math.sin(angle);
-       if(fall===1){
+       if(fall===1&&p.z> -3.6){
          place(plates,p.x+dx,p.y-.007+bounce,p.z+dz,angle,1,1,0,pitch);
          if(pin>0){
            const seat=1.19;
@@ -300,7 +307,7 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,painting,
    }
    elapsed+=dt;timer+=dt;
    root.updateWorldMatrix(true,false);worldToRail.copy(root.matrixWorld).invert();
-   const dusk=state.route.bridge==='suspension'?1:0;
+
    const old=odometer,run=state.phase;
    if(run==='approach'||run==='lap'||run==='return'){
      const initial=run==='approach'?parked:run==='lap'?path.pickup:path.drop;
@@ -317,7 +324,7 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,painting,
          phase(run==='approach'?'loading':'unloading');
          if(run==='approach'){
            state.sand=freight.trayCentre.clone().multiplyScalar(scale).add(root.position);
-           state.wagon=freight.portalCentre.clone().multiplyScalar(scale).add(root.position).add(new T.Vector3(.29,path.spec.bridge==='suspension'?-.30:-.20,.065).multiplyScalar(scale));
+           state.wagon=path.at(path.pickup-hitch).add(new T.Vector3(0,.16,0)).multiplyScalar(scale).add(root.position);
          }
          sfx.tone({f:880,d:.48,peak:.056});
        }
@@ -409,14 +416,15 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,painting,
    release=clamp(release+(opening?1:-1)*dt*5);
    previousStack.copy(stack.position).applyQuaternion(engine.quaternion).add(engine.position);
    train();
-   lights(dusk,dt);
+   const twilight=light.update(dt,solarTime(state.phase,distance,path.room,path.drop,path.length));
+   lights(twilight,dt);
    tip.copy(stack.position).applyQuaternion(engine.quaternion).add(engine.position);
    const speed=(odometer-old)/Math.max(.00001,dt);
    exhaust(old,odometer,(beat,fraction)=>{
      const p=previousStack.clone().lerp(tip,fraction);
      // Merge alternating beats at scenic speed. Keep wheel timing while
      // letting the sound fall away towards the distant ridge.
-     if(speed>.92 && beat%2)return;
+     if(speed>.55 && beat%2)return;
      const volume=(.21+.79*clamp((p.z+2.65)/2.85))*(beat%2?.79:1);
      const d=Math.max(.059,.24-.24*speed);
      sfx.noise({f:880-55*beat,f2:285,d,peak:.094*volume});
@@ -432,16 +440,23 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,painting,
    }
    steam.count=0;
    for(const c of clouds){
-     c.age+=dt;if(c.age>.8)continue;
-     const u=c.age/.8;
+     c.age+=dt;if(c.age>1.04)continue;
+     const u=c.age/1.04;
      dummy.position.copy(c.p);
-     dummy.position.x+=c.side?.128*c.side*(1-(1-u)**3):.012*Math.sin(u*5);
-     dummy.position.y+=u*(c.side?.058:c.small?.115:.165);
-     dummy.scale.setScalar((c.small?.024:.052)*(.22+.78*Math.sin(Math.PI*u))*(1-u**6));dummy.rotation.set(0,0,0);dummy.updateMatrix();
+     dummy.position.x+=c.side?.128*c.side*(1-(1-u)**3):u*(.062+.03*Math.sin(c.seed));
+     dummy.position.y+=(1-(1-u)**1.45)*(c.side?.058:c.small?.13:.21);
+     dummy.position.z+=.027*u*Math.cos(c.seed);
+     // A few late motes catch the sun after the steam breaks up.
+     if(!c.small&&!c.side&&Math.sin(c.seed)>.42&&u>.35){
+       const {x,y,z}=dummy.position;
+       glow(x+.054*u,y-.04,z+.033*u,.009*Math.sin(Math.PI*(u-.35)/.65));
+     }
+     dummy.scale.setScalar((c.small?.024:.052)*(.19+.81*Math.sin(Math.PI*u))*(1-u**5));dummy.rotation.set(.16*u,c.seed+.6*u,0);dummy.updateMatrix();
      steam.setMatrixAt(steam.count++,dummy.matrix);
    }
-   while(clouds[0]?.age>.8)clouds.shift();
+   while(clouds[0]?.age>1.04)clouds.shift();
    steam.instanceMatrix.needsUpdate=true;
+   halo.instanceMatrix.needsUpdate=true;
  }
  // Desktop preview only. Keep the stationary train and the locked pane.
  function previewRoute(round){
@@ -450,5 +465,5 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,painting,
    beginBuild();
  }
  lights(0,0);
- return {state,update,root,hall:peek.hall,portalCentre:freight.portalCentre,trayCentre:freight.trayCentre,previewRoute,get points(){return state.phase==='bridge'?bridge.points:points},dispose(){moving.traverse(o=>{if(o.isInstancedMesh)o.dispose()})}};
+ return {state,update,root,hall:peek.hall,portalCentre:freight.portalCentre,trayCentre:freight.trayCentre,previewRoute,get points(){return state.phase==='bridge'?bridge.points:points},dispose(){daySky?.dispose();moving.traverse(o=>{if(o.isInstancedMesh)o.dispose()})}};
 }

@@ -1,0 +1,107 @@
+import {MathUtils,Vector3,SphereGeometry,Float32BufferAttribute} from 'three';
+
+const ease=MathUtils.smoothstep;
+
+// Progress follows the train. A long pause while digging cannot skip sunset.
+export function solarTime(phase,s,room,drop,end){
+  if(phase==='lap')return .5*ease(s,room-.35,drop);
+  if(phase==='unloading'||phase==='celebrate')return .5;
+  if(phase==='return')return .5+.5*ease(s,drop,drop+.56*(end-drop));
+  return 0;
+}
+
+// Broad and narrow cloud shadows share a world-space projection. Evaluate
+// on the vertices so fragments on the Quest only interpolate the wash.
+const shadows=`
+float shadeAt(vec3 p,float t){
+  vec2 q=p.xz+vec2(.65,.9)*p.y;
+  float a=sin(q.x*3.2+q.y*1.8-t*.18)+.58*sin(q.y*5.4-q.x*2.7+t*.24);
+  return smoothstep(-.55,.42,a);
+}`;
+
+export function sunlight(engine,wagon){
+  const time={value:0},night={value:0},gold={value:0};
+  const loco={value:engine.position},car={value:wagon.position};
+  function update(dt,target){
+    time.value+=dt;
+    // Cap the change at dawn, even when the route resets to a new room.
+    const v=update.phase=MathUtils.clamp(target,update.phase-dt*.106,update.phase+dt*.24);
+    night.value=ease(v,.52,.99);
+    gold.value=ease(v,.02,.48)*(1-ease(v,.52,.93));
+    return v;
+  }
+  update.phase=0;
+  function apply(shader,source){
+    Object.assign(shader.uniforms,{lrNight:night,lrGold:gold,lrClock:time});
+    shader.vertexShader='uniform float lrClock; varying float lrShade;\n'+shadows+
+      shader.vertexShader.replace('#include <project_vertex>',`
+        lrShade=shadeAt(${source},lrClock);
+        #include <project_vertex>`);
+    shader.fragmentShader='uniform float lrNight,lrGold; varying float lrShade;\n'+shader.fragmentShader;
+  }
+  // Called after the portal clip has established railPos in both shaders.
+  function moving(shader){
+    apply(shader,'railPos');
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float inSky=smoothstep(0.,.35,-railPos.z);
+      vec3 wash=mix(vec3(.98,1.,1.05),vec3(1.18,.77,.54),lrGold);
+      wash*=mix(vec3(1.),vec3(.18,.29,.58),lrNight);
+      float shade=lrShade*(1.-lrNight);
+      vec3 painted=outgoingLight*wash*mix(vec3(1.),vec3(.54,.65,.86),shade);
+      painted+=vec3(.009,.012,.022)+lrGold*vec3(.021,.007,.002);
+      vec3 haze=mix(vec3(.47,.66,.88),vec3(.92,.48,.45),lrGold);
+      haze=mix(haze,vec3(.055,.105,.24),lrNight);
+      painted=mix(painted,haze,.31*smoothstep(2.4,10.,-railPos.z));
+      outgoingLight=mix(outgoingLight,painted,inSky);
+      #include <opaque_fragment>`);
+  }
+  // Two soft contact shadows follow the wheelsets across every grade.
+  function track(mat){
+    const previous=mat.onBeforeCompile;
+    mat.onBeforeCompile=shader=>{
+      previous(shader);
+      Object.assign(shader.uniforms,{lrEngine:loco,lrCar:car});
+      shader.fragmentShader='uniform vec3 lrEngine,lrCar;\n'+
+        shader.fragmentShader.replace('#include <opaque_fragment>',`
+          vec3 deltaE=railPos-lrEngine,deltaW=railPos-lrCar;
+          float contact=min(dot(deltaE,deltaE),dot(deltaW,deltaW)*1.6);
+          outgoingLight*=.34+.66*smoothstep(.003,.033,contact);
+          #include <opaque_fragment>`);
+    };
+  }
+  // Preserve the baked pockets of shade. Keep the honey paper luminous.
+  function baked(obj,offset){
+    const mat=obj.material;
+    mat.customProgramCacheKey=()=>'windroot-baked-v2';
+    mat.onBeforeCompile=shader=>{
+      shader.uniforms.lrOffset={value:offset};
+      shader.vertexShader='uniform vec3 lrOffset;\n'+shader.vertexShader;
+      apply(shader,'transformed+lrOffset');
+      shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+        float paper=smoothstep(.52,.91,outgoingLight.r)*smoothstep(.18,.52,outgoingLight.g);
+        vec3 wash=mix(vec3(.99,1.11,1.22),vec3(1.14,.98,.88),lrGold);
+        wash*=mix(vec3(1.),vec3(.23,.36,.68),lrNight);
+        wash*=mix(vec3(1.),vec3(.65,.76,.92),lrShade*(1.-lrNight));
+        outgoingLight*=mix(wash,vec3(1.15,.96,.74),paper);
+        #include <opaque_fragment>`);
+    };
+  }
+  return {update,moving,track,baked,night,gold};
+}
+
+// One lobed volume per exhaust beat. The cream rim and lavender underside
+// are vertex colours so overlapping puffs have stereo depth at close range.
+export function steamCloud(){
+  const g=new SphereGeometry(1,16,12);
+  const p=g.attributes.position,c=[],sun=new Vector3(-.7,.8,-.4).normalize();
+  for(let i=0;i<p.count;i++){
+    const v=new Vector3().fromBufferAttribute(p,i);
+    const rim=Math.max(0,sun.dot(v))**2;
+    const up=.5+.5*v.y;
+    const r=.88+.14*Math.sin(6*v.x+2*v.y)*Math.cos(5*v.z-3*v.y)+.07*Math.sin(8*v.y);
+    p.setXYZ(i,r*v.x,r*v.y*.94,r*v.z);
+    c.push(.48+.5*up+.24*rim,.45+.48*up+.12*rim,.59+.29*up);
+  }
+  g.setAttribute('color',new Float32BufferAttribute(c,3));
+  return g;
+}

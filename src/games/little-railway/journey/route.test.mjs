@@ -1,3 +1,5 @@
+import {loadScene} from './scenery-fixture.mjs';
+const props=await loadScene('Wayside');
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Group,Vector3} from 'three';
@@ -46,11 +48,11 @@ for(const index of [2,3,4,5,6,7])test(route(index).spec.name+' clears the train 
  const batch=(geo,color,n)=>{
    const b=new InstancedMesh(geo,new MeshBasicMaterial(),n);batches.push(b);return b;
  };
- const bridge=trestle(batch);
+ const bridge=trestle(batch,true);
  bridge.reset(path);
  bridge.claim(bridge.points.map(()=>true),0);
  bridge.draw(2);
- wayside(batch)(bridge.fixtures,bridge.starts,2,.33,new Vector3(),()=>{});
+ wayside(batch,props)(bridge.fixtures,bridge.starts,2,.33,new Vector3(),()=>{});
  const parts=[],matrix=new Matrix4();
  for(const solid of batches){
    assert.ok(solid.count<=solid.instanceMatrix.count);

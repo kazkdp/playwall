@@ -1,9 +1,9 @@
 import {Vector3} from 'three';
 
 // Reuse the wall-local fragment coordinate supplied by the portal clip.
-// Only the room rail materials receive light. No extra scene light, shadow
+// Light both sets of rails when connected. No extra scene light, shadow
 // pass, or transparent cone over the player's real room.
-export function headlight(receivers,source){
+export function headlight(receivers,source,continuous=false){
   const direction=new Vector3(),gain={value:0};
   for(const o of receivers){
     const mat=o.material,clip=mat.onBeforeCompile;
@@ -21,13 +21,13 @@ export function headlight(receivers,source){
           float width=.04+.41*max(0.,along);
           float pool=1.-smoothstep(.02,1.,dot(lateral,lateral)/(width*width));
           pool*=smoothstep(.025,.13,along)*(1.-smoothstep(.21,.58,along));
-          outgoingLight+=vec3(1.,.61,.20)*(.21+diffuseColor.rgb)*pool*lampPower;
+          outgoingLight+=vec3(1.,.61,.20)*(.29+diffuseColor.rgb)*pool*lampPower;
           #include <opaque_fragment>`);
     };
   }
   return (path,s,dusk)=>{
     // Aim slightly into the next curve and dip onto the sleepers.
     direction.copy(path.at(s+.337)).sub(source).normalize();
-    gain.value=(1.38+1.7*dusk)*Math.min(1,Math.max(0,(s+.14)*10),Math.max(0,(path.room-s-.12)*6));
+    gain.value=(1.38+1.7*dusk)*(continuous?1:Math.min(1,Math.max(0,(s+.14)*10),Math.max(0,(path.room-s-.12)*6)));
   };
 }
