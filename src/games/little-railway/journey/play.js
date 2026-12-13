@@ -2,71 +2,52 @@ import {createPeek} from './peek.js';
 import {headlight} from './headlight.js';
 import {wayside} from './wayside.js';
 import {joinery} from './joinery.js';
-import {tide} from './tide.js';
-import {horizon} from './tide-route.js';
+import {station} from './station.js';
 import {cargo,capacity as gemCount} from './cargo.js';
 import * as T from 'three';
 import {trestle,mechanism,clamp} from './construction.js';
-import {travel,exhaust,whistle,speedFor} from './traction.js';
+import {journeyMotion,exhaust,whistle} from './traction.js';
 import {fitRunningGear} from '../model/motion.js';
-import {group,mesh,wagon,driver} from './art.js';
+import {group,mesh,wagon,valley,driver} from './art.js';
 import {journeys,route,lead,sweep,layout,parked,hitch} from './route.js';
 
-export function railway({PW,PH,group:stage,room,space,head,previewHead,painting},engine,sfx){
+export function railway({PW,PH,group:stage,room,space,head,previewHead,painting,meadow,washes},engine,sfx){
  stage.updateWorldMatrix(true,false);
  const inv=stage.matrixWorld.clone().invert();
  const furniture=()=>(room.furniture?.()??[]).map(b=>new T.Box3(new T.Vector3(...b.min),new T.Vector3(...b.max)).applyMatrix4(inv));
  const {scale,y}=layout(PW,PH,space?.(),furniture(),room.glassZ);
  const root=group(stage);root.position.set(0,y,room.glassZ);root.scale.setScalar(scale);
  const w=PW/scale,h=PH/scale;
- const sea=tide(root,w,h,y/scale,painting);
+ const animateValley=valley(root,w,h,y/scale,painting,meadow,washes);
  const moving=group(root),drive=fitRunningGear(engine);
- // A tapered view can bring a carriage into the frame even when its
- // unprojected bounds would have fallen outside the camera frustum.
  moving.add(engine);
  driver(engine);
  const {car,wheels}=wagon(moving);
  for(const vehicle of [engine,car])vehicle.traverse(o=>{if(o.isMesh)o.frustumCulled=false});
- const freight=cargo(moving,car,sfx);
+ const freight=cargo(moving,car,sfx),dock=station(moving);
  const link=mesh(moving,new T.BoxGeometry(.009,.009,1),new T.MeshStandardMaterial({color:0x392b24}));
  const worldToRail=new T.Matrix4(),eye=new T.Vector3();
- // Match the window shader's vanishing point per eye. Taper only behind
- // the pane, with no jump as a wheel crosses into the room. The hidden
- // turn beyond the horizon still drives the train and the delivery clock.
+ // A per-eye ray intersection clips only fragments behind the pane. The same
+ // wagon can occupy both spaces without a material swap at its centre.
  function clip(mat){
    mat.onBeforeCompile=shader=>{
-     shader.uniforms.railWorld={value:root.matrixWorld};
-     shader.uniforms.seaDark=sea.night;
-     shader.uniforms.horizon={value:horizon};
      shader.uniforms.railInv={value:worldToRail};
      shader.uniforms.pane={value:new T.Vector3(w/2,h/2,-y/scale)};
-     shader.vertexShader='varying vec3 railPos;uniform mat4 railInv,railWorld;uniform float horizon;uniform vec3 pane;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+     shader.vertexShader='varying vec3 railPos;uniform mat4 railInv;\n'+shader.vertexShader.replace('#include <project_vertex>',`
        vec4 rp=vec4(transformed,1.);
        #ifdef USE_INSTANCING
        rp=instanceMatrix*rp;
        #endif
        railPos=(railInv*modelMatrix*rp).xyz;
-       #include <project_vertex>
+       #include <project_vertex>`);
+     shader.fragmentShader='varying vec3 railPos; uniform mat4 railInv; uniform vec3 pane;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`
        if(railPos.z<0.){
          vec3 eye=(railInv*vec4(cameraPosition,1.)).xyz;
-         float t=min(1.,-railPos.z/horizon);
-         vec3 projected=railPos;
-         projected.xy*=1.-t;
-         float van=eye.y*horizon/(eye.z+horizon);
-         projected.y+=t*(clamp(van,pane.y*.52,pane.y*1.09)-van)*(eye.z+horizon)/max(.01,eye.z);
-         railPos=projected;
-         gl_Position=projectionMatrix*viewMatrix*railWorld*vec4(projected,1.);
-       }`);
-     shader.fragmentShader='varying vec3 railPos; uniform float horizon,seaDark; uniform mat4 railInv; uniform vec3 pane;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`
-       if(railPos.z<0.){
-         vec3 eye=(railInv*vec4(cameraPosition,1.)).xyz;
-         if(eye.z<=0.||railPos.z<=-horizon)discard;
+         if(eye.z<=0.)discard;
          vec2 q=mix(eye.xy,railPos.xy,eye.z/(eye.z-railPos.z));
          if(any(greaterThan(abs(q-vec2(0.,pane.z)),pane.xy)))discard;
        }
-       #include <clipping_planes_fragment>`).replace('#include <opaque_fragment>',`
-       outgoingLight*=mix(vec3(1.),vec3(.18,.27,.48),seaDark*smoothstep(0.,.36,-railPos.z));
-       #include <opaque_fragment>`);
+       #include <clipping_planes_fragment>`);
    };
  }
  const capacity=1000;
@@ -75,7 +56,12 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,painting}
    const o=new T.InstancedMesh(geo,mat,n);o.frustumCulled=false;moving.add(o);return o;
  }
  const outside=joinery(batch);
- clip(sea.timber.material);clip(sea.glass.material);
+ const inside={
+   sleepers:batch(new T.BoxGeometry(.145,.014,.02),0x62321d),
+   plates:batch(new T.BoxGeometry(.018,.002,.014),0x453c38,capacity*2),
+   screws:batch(new T.CircleGeometry(.00235,6).rotateX(-Math.PI/2).translate(0,.0015,0),0xd89743,capacity*2),
+   rails:batch(new T.BoxGeometry(.006,.009,1),0xbbb4ac,capacity*2)
+ };
  const guides=batch(new T.BoxGeometry(.005,.005,1),0x36cfff,capacity*2,false);
  const ghost=batch(new T.BoxGeometry(.127,.003,.008),0x158bed,capacity,false);
  const pulse=batch(new T.BoxGeometry(.14,.006,.018),0xffc445,12,false);
@@ -128,7 +114,7 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,painting}
  function lights(dusk,dtFrame){
    halo.count=0;
    freight.draw(state,timer,elapsed,glow,dtFrame,path.pickup-distance);
-   sea.update(dtFrame,dusk,glow,engine.position);
+   animateValley(dtFrame,dusk,dock(state,timer,elapsed,glow));
    lampPos.copy(lamp.position);lampPos.z+=.008;
    lampPos.applyQuaternion(engine.quaternion).add(engine.position);
    glow(lampPos.x,lampPos.y,lampPos.z,.035);
@@ -156,7 +142,7 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,painting}
  }
  const tone=new T.Color(),dummy=new T.Object3D(),state={phase:'build',deliveries:0,round:1,built:0,total:0,beams:0};
  const starts=[];
- const peek=createPeek(stage,root,freight.trayCentre,state,sfx);
+ const peek=createPeek(stage,root,freight.portalCentre,state,sfx);
  let path,segments,points,builder,distance=parked,odometer=parked,elapsed=0,timer=0,dirty=true,assist=0,lastHands=new Map();
  let release=0;
  let lastStart=-1,beamSweep;
@@ -192,7 +178,7 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,painting}
        segments.push({p,angle,pitch,pair,idx,s});
      }
    }
-   fill(0,lead,false);fill(lead,path.room-lead,true);fill(path.room-lead,path.room,false);
+   fill(0,lead,false);fill(lead,path.room-lead,true);fill(path.room-lead,path.length,false);
    hooks.length=0;
    if(!path.spec.bridge){
      for(const fraction of [.29,.71]){
@@ -217,12 +203,12 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,painting}
    o.setMatrixAt(o.count++,dummy.matrix);
  }
  function tracks(){
-   const pools=[guides,ghost,...Object.values(outside)];
+   const pools=[guides,ghost,...Object.values(inside),...Object.values(outside)];
    for(const o of pools)o.count=0;
    sparks.count=0;
    let animating=false;
    for(const {p,angle,pitch,pair,idx,s} of segments){
-     const {sleepers,plates,screws,rails}=outside;
+     const {sleepers,plates,screws,rails}=s<path.room?outside:inside;
      const age=idx<0?1:starts[idx]===undefined?-1:elapsed-starts[idx];
      const done=age>=0;
      if(idx>=0&&starts[idx]!==undefined&&age<.56)animating=true;
@@ -266,6 +252,7 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,painting}
      }
    }
    for(const o of pools)o.instanceMatrix.needsUpdate=true;
+   if(inside.sleepers.instanceColor)inside.sleepers.instanceColor.needsUpdate=true;
    if(outside.sleepers.instanceColor)outside.sleepers.instanceColor.needsUpdate=true;
    sparks.instanceMatrix.needsUpdate=true;dirty=animating;
  }
@@ -274,9 +261,6 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,painting}
  function train(){
    path.pose(engine,distance,.086);
    path.pose(car,distance-hitch,.115);
-   engine.visible=engine.position.z> -horizon-.18;
-   car.visible=car.position.z> -horizon-.13;
-   link.visible=engine.visible||car.visible;
    drive(odometer,release);
    for(const axle of wheels)axle.rotation.x=odometer/.021;
    rear.set(0,.046,-.155).applyQuaternion(engine.quaternion).add(engine.position);
@@ -286,7 +270,8 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,painting}
    link.quaternion.setFromUnitVectors(forward,front.sub(rear).normalize());
  }
  train();
- function phase(name){state.phase=name;timer=0;lastHands.clear();assist=0}
+ let motion;
+ function phase(name){motion=null;state.phase=name;timer=0;lastHands.clear();assist=0}
  function readHands(hands,holder){
    const samples=[];
    if(head)head.getWorldPosition(eye).applyMatrix4(worldToRail);
@@ -299,7 +284,7 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,painting}
      if(tip){
        samples.push({id:hand.id,p,manual:true,tip:new T.Vector3().copy(tip).sub(root.position).divideScalar(scale),
          pinch:hand.shape?.pinch??(hand.active?1:0),grab:holder===hand.id,buzz:hand.buzz});
-     }else samples.push({id:hand.id,p});
+     }else samples.push({id:hand.id,p,manual:!hand.assist});
    }
    return samples;
  }
@@ -315,13 +300,13 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,painting}
    }
    elapsed+=dt;timer+=dt;
    root.updateWorldMatrix(true,false);worldToRail.copy(root.matrixWorld).invert();
-   const dusk=state.phase==='unloading'?T.MathUtils.smoothstep(timer,0,2.3):
-     state.phase==='celebrate'||state.phase==='return'?1:Math.max(0,sea.night.value-dt*.4);
+   const dusk=state.route.bridge==='suspension'?1:0;
    const old=odometer,run=state.phase;
    if(run==='approach'||run==='lap'||run==='return'){
      const initial=run==='approach'?parked:run==='lap'?path.pickup:path.drop;
      const limit=run==='approach'?path.pickup:run==='lap'?path.drop:path.length+parked;
-     const next=initial+travel(timer,limit-initial,speedFor(run));
+     motion??=journeyMotion(run,initial,limit,path.room);
+     const next=initial+motion(timer);
      odometer+=next-distance;
      distance=next;
      if(distance>=limit-1e-10){
@@ -332,7 +317,7 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,painting}
          phase(run==='approach'?'loading':'unloading');
          if(run==='approach'){
            state.sand=freight.trayCentre.clone().multiplyScalar(scale).add(root.position);
-           state.wagon=state.sand.clone().add(new T.Vector3(.29,path.spec.bridge==='suspension'?-.30:-.20,.065).multiplyScalar(scale));
+           state.wagon=freight.portalCentre.clone().multiplyScalar(scale).add(root.position).add(new T.Vector3(.29,path.spec.bridge==='suspension'?-.30:-.20,.065).multiplyScalar(scale));
          }
          sfx.tone({f:880,d:.48,peak:.056});
        }
@@ -465,5 +450,5 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,painting}
    beginBuild();
  }
  lights(0,0);
- return {state,update,root,hall:peek.hall,trayCentre:freight.trayCentre,previewRoute,get points(){return state.phase==='bridge'?bridge.points:points},dispose(){moving.traverse(o=>{if(o.isInstancedMesh)o.dispose()})}};
+ return {state,update,root,hall:peek.hall,portalCentre:freight.portalCentre,trayCentre:freight.trayCentre,previewRoute,get points(){return state.phase==='bridge'?bridge.points:points},dispose(){moving.traverse(o=>{if(o.isInstancedMesh)o.dispose()})}};
 }

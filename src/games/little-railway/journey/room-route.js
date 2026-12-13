@@ -71,7 +71,7 @@ export function roomPlan(index,spec,lead,{space,boxes,scale,y,glass,eye}){
     return !obstacles.some(({min,max})=>p.x+r>=min.x&&p.x-r<=max.x&&
       p.y+above>=min.y&&p.y-below<=max.y&&p.z+r>=min.z&&p.z-r<=max.z);
   }
-  // Only the physical collar and chute occupy room space. The virtual
+  // Only the physical collar and recessed sand occupy room space. The virtual
   // gallery has no footprint beyond the barrel.
   const mineFits=(height,d)=>limits[0]+.17/scale>=.65 &&
     clear(new Vector3(-.29,height,d-.065),.36,0,spec.bridge==='suspension'?.95:.85);

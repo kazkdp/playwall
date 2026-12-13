@@ -47,6 +47,17 @@ function depot(k,side){
  dial(.021,oak,.131);dial(.018,gold,.135);dial(.015,cream,.138);
  box(ink,x,.176,.141,.002,.014,.002);
  box(ink,x+.004,.17,.141,.009,.002,.002);
+ // Chimney, terracotta tile courses and hanging brass platform bell.
+ box(0x91755e,x+.036,.193,.052,.016,.058,.017);
+ box(oak,x+.036,.223,.052,.021,.006,.022);
+ for(const sign of [-1,1])for(let j=0;j<6;j++)
+   box(j%2?0xb85632:0xc06b3b,x+sign*(.007+j*.012),.205-.0072*j,.072,.017,.005,.115,-sign*.54);
+ box(oak,.247,.12,.23,.009,.14,.009);
+ box(oak,.226,.186,.23,.055,.008,.01);
+ cyl(oak,.209,.171,.23,.002,.024);
+ cyl(gold,.209,.149,.23,.015,.024,.006);
+ cyl(0xaf6224,.209,.137,.23,.017,.004);
+ cyl(gold,.209,.132,.23,.004,.009);
  // Lantern, luggage and garden tubs.
  for(let j=0;j<12;j++){
    const t=j*Math.PI/6;
@@ -136,7 +147,7 @@ export function station(parent){
  hall.position.set(.038,-.012,berthZ-.42);
  depot(building,1);
 
- building.finish();
+ building.finish(true);
  const dock=kit(parent),{box,cyl}=dock;
  headland(dock,berthZ);
  // The inner edge follows the curve. Leave the centreline clear so a
@@ -161,7 +172,18 @@ export function station(parent){
  }
  box(gold,chestX,.08,chestZ+.037,.029,.029,.003,Math.PI/4);
  box(0xffefbc,chestX,.08,chestZ+.039,.016,.016,.003,Math.PI/4);
- dock.finish();
+ // A sagging string of paper lights along the far platform.
+ for(const x of [-.24,.036])box(oak,x,.076,berthZ-.135,.009,.314,.009);
+ const sag=t=>.228-.038*Math.sin(Math.PI*t);
+ for(let j=0;j<12;j++){
+   const x=-.24+.023*j,y=sag(j/12),next=sag((j+1)/12),z=berthZ-.135;
+   box(ink,x+.0115,(y+next)/2,z,.026,.002,.002,Math.atan2(next-y,.023));
+   if(j%2){
+     cyl(j%4===1?0xffb24c:0xffde8a,x,y-.016,z,.011,.025,.011,0,8);
+     for(const dy of [-.003,-.029])cyl(oak,x,y+dy,z,.008,.004);
+   }
+ }
+ dock.finish(true);
 
  const workers=[traveller(parent,0),traveller(parent,1)];
  const lights=kit(parent);

@@ -15,7 +15,7 @@ test('Glasswater has two straight leads and hides the whole train before turning
  for(let s=straight;s<crossing.length-straight;s+=.003)
    assert.ok(crossing.at(s).z< -horizon);
  for(const i of journeys.keys()){
-   const path=route(i);
+   const path=route(i,null,crossing);
    assert.ok(path.at(path.drop-hitch).z+.13< -horizon);
    assert.ok(path.at(path.drop).z+.18< -horizon);
  }

@@ -1,12 +1,11 @@
 import * as T from 'three';
 
 import {waterLevel} from './alpine.js';
-export function landscape(land, painting, w, h) {
-  const dusk={value:0},time={value:0}, railInv={value:new T.Matrix4()};
+export function landscape(land, painting, meadow) {
+  const dusk={value:0},time={value:0};
   const sky=new T.ShaderMaterial({
     side:T.BackSide, uniforms:{
-      pan:{value:painting},dusk,time,railInv,
-      extent:{value:Math.max(1,w/1.55,h/.93)}
+      pan:{value:painting},dusk,time
     },
     vertexShader:`
       varying vec3 location;
@@ -15,9 +14,9 @@ export function landscape(land, painting, w, h) {
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
     fragmentShader:`
-      uniform mat4 railInv;
+
       uniform sampler2D pan;
-      uniform float time,extent,dusk;
+      uniform float time,dusk;
       varying vec3 location;
       float hash(vec2 p){
         vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
@@ -25,17 +24,11 @@ export function landscape(land, painting, w, h) {
         return fract((q.x+q.y)*q.z);
       }
       void main(){
-        vec3 eye=(railInv*vec4(cameraPosition,1.)).xyz;
-        vec3 ray=normalize(location-eye);
-        vec3 farPoint=eye+ray*((eye.z+2.8)/max(.08,-ray.z));
-        vec2 uv=vec2(.50,.282)+vec2(farPoint.x/3.92,(farPoint.y+.15)/2.68)/extent;
-        // The painted slopes wrap forward around the lake at both ends.
-        // Use a shallower projection for the sides, retaining the same
-        // horizon height, so a side view cannot duplicate the waterfall.
-        float shoreX=eye.x+ray.x*((eye.z+1.48)/max(.08,-ray.z));
-        float dx=shoreX/(3.58*extent);
-        float excess=max(0.,abs(dx)-.396);
-        uv.x=.5+sign(dx)*(min(.396,abs(dx))+.102*excess/(excess+.102));
+        // Fixed cylindrical panorama beyond the physical ridge.
+        vec2 horizontal=location.xz-vec2(0.,1.6);
+        float angle=atan(horizontal.x,-horizontal.y);
+        vec2 uv=vec2(.5+.31*angle,.34+1.96*location.y/length(horizontal));
+        uv.x=clamp(uv.x,.001,.999);
         vec3 c=texture2D(pan,vec2(uv.x,clamp(uv.y,.252,.997))).rgb;
         c=mix(c,vec3(.047,.38,.85),smoothstep(.89,.999,uv.y));
         if(dusk>0.){
@@ -58,11 +51,11 @@ export function landscape(land, painting, w, h) {
   });
   // Keep the texture visible to the host's material prewarm and disposal.
   sky.map=painting;
-  const dome=new T.Mesh(new T.BoxGeometry(64,64,64),sky);
+  const dome=new T.Mesh(new T.BoxGeometry(14,14,14),sky);
   dome.renderOrder=-65;
   land.add(dome);
   const water=new T.ShaderMaterial({
-    uniforms:{time,dusk},side:T.DoubleSide,
+    uniforms:{time,dusk,river:{value:meadow}},side:T.DoubleSide,
     vertexShader:`
       varying vec2 lake;
       void main(){
@@ -71,21 +64,20 @@ export function landscape(land, painting, w, h) {
       }`,
     fragmentShader:`
       varying vec2 lake;
+      uniform sampler2D river;
       uniform float time,dusk;
       void main(){
         float x=lake.x,z=lake.y;
-        float v=sin(2.7*sin(6.*x+9.*z)+z*134.+x*17.+time*1.33+sin(x*18.-time))+
-          sin(z*218.-x*13.+time*1.8)+.43*sin(z*430.+x*47.-time);
-        float ripple=x+.017*v;
-        float bank=abs(ripple)-.36;
-        float edge=smoothstep(-.37,-.04,bank+max(0.,-z-.62));
-        vec3 water=mix(vec3(.009,.21,.25),vec3(.075,.5,.46),.45+.106*v);
-        water*=1.-.56*edge*smoothstep(-1.,-.45,z);
-        float pier=abs(mod(ripple+.258,.258)-.129);
-        float shadow=(1.-smoothstep(.02,.107,pier))*(1.-smoothstep(.1,.67,abs(z+1.93)));
-        water=mix(water,vec3(.05,.132,.13),shadow*.83);
-        water*=.58+.42*smoothstep(.08,.54,abs(z+1.93));
-        water+=smoothstep(1.73,2.3,v)*vec3(.64,.57,.47);
+        vec2 uv=vec2(.5+.25*x,1.+.25*z);
+        float flow=sin(z*91.+x*15.-time*1.22+sin(24.*x+time*.54));
+        float crossWave=sin(z*177.-x*26.-time*1.81+flow);
+        vec2 drift=vec2(flow,crossWave)*.00092;
+        vec3 water=texture2D(river,clamp(uv+drift,.002,.998)).rgb;
+        float outer=smoothstep(.46,.5,max(abs(uv.x-.5),.5-uv.y));
+        water=mix(water,vec3(.035,.23,.27),outer);
+        float crest=flow+crossWave+.42*sin(293.*z+33.*x-time*2.2);
+        float glint=smoothstep(1.83,2.37,crest);
+        water+=vec3(.08,.21,.24)*(.18+.13*flow)+vec3(.51,.55,.48)*glint;
         water*=mix(vec3(1.),vec3(.07,.14,.32),dusk);
         gl_FragColor=vec4(water,1.);
         #include <tonemapping_fragment>
@@ -96,7 +88,6 @@ export function landscape(land, painting, w, h) {
   const lake=new T.Mesh(plane,water);lake.name='Alpine lake';land.add(lake);
   return (dt,light)=>{
     dusk.value=light;
-    railInv.value.copy(land.parent.matrixWorld).invert();
     time.value+=dt;
   };
 }

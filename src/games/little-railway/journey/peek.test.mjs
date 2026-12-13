@@ -72,7 +72,7 @@ test('a visit pauses loading, then restores the mine and resumes the delivery',a
  const stage=new Group(),head=new Group(),sfx={tone(){},noise(){},success(){}};
  const game=railway({PW:1.4,PH:.78,group:stage,room:{glassZ:0},painting:new Texture(),previewHead:head},engine,sfx);
  const {root,state,hall}=game;
- function tick(p){game.update(1/60,p?[{id:'test',shape:{palm:root.localToWorld(p.clone())}}]:[])}
+ function tick(p){game.update(1/60,p?[{id:'test',assist:true,shape:{palm:root.localToWorld(p.clone())}}]:[])}
  for(const p of game.points)tick(p);
  for(let i=0;i<1600&&state.phase!=='loading';i++)tick();
  assert.equal(state.phase,'loading');

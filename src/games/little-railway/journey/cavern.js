@@ -2,7 +2,7 @@ import {vault} from './vault.js';
 import * as T from 'three';
 import {kit} from './art.js';
 
-export const centre=.144, aperture=.268, gate=.104, depth=5.6;
+export const centre=.144, aperture=.268, gate=.28, depth=5.6;
 const tau=Math.PI*2;
 const polar=(r,a,z)=>[r*Math.sin(a),centre+r*Math.cos(a),z];
 
@@ -15,7 +15,7 @@ export function collar(parent){
     [.28,.025,0xffe69a],[.284,.025,0x563331],[.287,.022,0x197677],
     [.296,.022,0xe49236],[.298,.024,0x733718],[.312,.019,0xa86236],
     [.319,.01,0xffc665],[.319,.001,0x86431f],[.316,-.011,0x98542c],
-    [.316,-.116,0xe0a34c],[.317,-.127,0x734029],[.302,-.152,0x63371e],[.268,-.152,0x291b24]
+    [.316,-.116,0xe0a34c],[.317,-.127,0x734029],[.302,-.33,0x63371e],[.268,-.33,0x291b24]
   ];
   const positions=[],colors=[];
   for(let i=1;i<profile.length;i++){
@@ -49,7 +49,7 @@ export function collar(parent){
   k.add(new T.OctahedronGeometry(.024).scale(.93,1.19,.64),0x1daca5,0,centre+.292,.037);
   const ring=k.finish();ring.material.side=T.DoubleSide;
   const back=new T.Mesh(new T.CircleGeometry(.304,64),new T.MeshStandardMaterial({color:0x59342c,side:T.BackSide}));
-  back.position.set(0,centre,-.152);parent.add(back);
+  back.position.set(0,centre,-.33);parent.add(back);
 }
 
 // All vertices stay on their original eye ray. A homogeneous depth transform
@@ -105,6 +105,7 @@ function interior(time,inside){
           float blue=exp(-4.*length(vec3(side-.26,position.y-.086,position.z+.53)));
           c*=vec3(.81,.7,.85)+vec3(3.6,1.85,.5)*lamp*flicker+vec3(.2,2.,2.8)*blue*pulse;
         }
+        c*=glow>1.9?.46:(glow==0.?.23:.065);
         pigment=mix(c,vec3(.032,.081,.16),smoothstep(.85,6.,d)*.52);
       }`,
     fragmentShader:`
@@ -155,7 +156,7 @@ export function cavern(parent,inside=false){
   }
   const axis=d=>centre-.18*d;
   let prev,mouth;
-  for(const [d,r] of [[gate,.269],[.22,.333],[.39,.361],[.62,.427],[.89,.5],[1.21,.61],[1.54,.82],[1.92,1.24],[2.52,1.69],[3.5,2.28],[4.7,2.7],[depth,3.1],[depth,0]]){
+  for(const [d,r] of [[gate,.269],[.34,.333],[.39,.361],[.62,.427],[.89,.5],[1.21,.61],[1.54,.82],[1.92,1.24],[2.52,1.69],[3.5,2.28],[4.7,2.7],[depth,3.1],[depth,0]]){
     if(inside&&d<.62)continue;
     const loop=[];
     for(let i=0;i<24;i++){
@@ -203,21 +204,21 @@ export function cavern(parent,inside=false){
       bar([x,t-.116*s,z],[x*.52,t,z],.033*s,0xd18a47);
       for(const h of [b,t-.065*s,t])bar([x,h,z-.026*s],[x,h,z+.026*s],.054*s,dark,.022*s);
       solid(new T.IcosahedronGeometry(.008*s,0).translate(x,t,z+.03*s),gold);
-      if(d===.36||sign===Math.sign(Math.sin(5*d)))lantern(sign*.156*s,t-.016*s,z+.042*s,s);
-      if(d<1)vein(sign*(r-.024*s),b+.055*s,z+.08*s,s*(sign<0?.185:.134),sign>0);
+      if(sign===Math.sign(Math.sin(5*d)))lantern(sign*.156*s,t-.016*s,z+.042*s,s);
+      if(inside&&d<1)vein(sign*(r-.024*s),b+.055*s,z+.08*s,s*(sign<0?.185:.134),sign>0);
     }
   }
   // A plank bridge ends over the drop. The rails narrow in perspective.
-  for(let j=inside?4:0;j<31;j++){
+  for(let j=inside?4:3;j<31;j++){
     const d=.136+.066*j,y=.04-.14*d;
     bar([-.20,y,-d],[.20,y,-d],.06,j%3?wood:0x8f492e,.022);
   }
   for(const sign of [-1,1]){
     for(const x of [.074,.19]){
-      const y=x<.1?.058:.17,start=inside?.375:.12;
+      const y=x<.1?.058:.17,start=inside?.375:.32;
       bar([sign*x,y-.14*start,-start],[sign*x,y-.14*2.15,-2.15],.012,x<.1?0x91acaf:wood);
     }
-    for(let i=inside?2:1;i<=8;i++){
+    for(let i=2;i<=8;i++){
       const z=-.26*i,y=.04+z*.14;
       bar([sign*.19,y,z],[sign*.19,y+.13,z],.019,wood);
     }

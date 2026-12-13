@@ -4,7 +4,9 @@ import {Group,Vector3,Matrix4} from 'three';
 import {cargo,capacity} from './cargo.js';
 import {route,hitch} from './route.js';
 
-function fixture(index=0){
+import {toMine} from './mine.js';
+
+function fixture(index=0,uncover=true){
  const parent=new Group(),car=new Group(),state={phase:'loading'},path=route(index);
  const freight=cargo(parent,car,{tone(){},noise(){}}),gems=parent.getObjectByName('Sun crystals');
  freight.reset(state,path);path.pose(car,path.pickup-hitch,.115);
@@ -20,13 +22,35 @@ function fixture(index=0){
  const pos=i=>{const m=new Matrix4();gems.getMatrixAt(i,m);return new Vector3().setFromMatrixPosition(m)};
  const hand=(tip,pinch=1,id='left')=>({id,tip,p:tip,manual:true,pinch});
  tick();
- return {tick,hand,pos,state,car,target:car.position.clone().add(new Vector3(0,.16,0)),tray:freight.trayCentre};
+ if(uncover){
+   for(const z of [-.07,0]){
+     for(let i=-11;i<=11;i++)tick([hand(toMine(new Vector3(),i*.01,-z*.68,z).add(freight.trayCentre),0)]);
+     tick([],12);
+   }
+ }
+ return {tick,hand,pos,state,gems,car,target:car.position.clone().add(new Vector3(0,.16,0)),tray:freight.trayCentre};
 }
 
+test('sweeping at the rim leaves buried gems invisible and unreachable',()=>{
+ const {tick,hand,pos,state,tray,gems}=fixture(0,false);
+ for(let i=-10;i<=10;i++)tick([hand(toMine(new Vector3(),i*.01,0,.13).add(tray),0)]);
+ const m=new Matrix4();
+ for(let i=0;i<capacity;i++){
+   gems.getMatrixAt(i,m);
+   assert.equal(m.getMaxScaleOnAxis(),0);
+ }
+ tick([hand(pos(4))]);
+ assert.equal(state.pickup,null);
+ assert.equal(state.holding,false);
+});
+
 test('manual digging exposes crystals without spending a delivery',()=>{
- const {tick,hand,pos,state,tray}=fixture();
+ const {tick,hand,pos,state,tray}=fixture(0,false);
  const before=pos(0);
- for(let i=0;i<=20;i++)tick([hand(tray.clone().add(new Vector3(-.1+.01*i,0,0)),0)]);
+ tick([hand(before)],5);
+ assert.equal(state.holding,false);
+ tick([]);
+ for(let i=0;i<=20;i++)tick([hand(toMine(new Vector3(),-.11+.01*i,.04,-.06).add(tray),0)]);
  tick([],80);
  assert.equal(state.released,0);
  assert.ok(pos(0).y>before.y+.03);

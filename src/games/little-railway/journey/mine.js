@@ -1,13 +1,13 @@
 import * as T from 'three';
 import {group,kit,mesh} from './art.js';
-import {collar,cavern,centre} from './cavern.js';
+import {collar,cavern} from './cavern.js';
 
 export const sandSlope=.68;
 export const yaw=.44;
 const cs=Math.cos(yaw), sn=Math.sin(yaw);
-const gold=0xffc453,oak=0x834322,teal=0x135952;
+const gold=0xffc453,oak=0x834322;
 const clamp=T.MathUtils.clamp;
-export const lip=new T.Vector3(.021,-.018,.045);
+export const recess=.15;
 export const outlet=new T.Vector3(.29,-.126,.065);
 export function surface(x,z){
  return -sandSlope*z+.004*Math.sin(57*x+23*z)+.003*Math.cos(62*z-20*x);
@@ -27,31 +27,8 @@ function tray(parent){
      const x=.126+.011*j,y=-.068+.00078*j*j;
      k.add(new T.DodecahedronGeometry(.046).scale(.87,1.05,1.9),[0xb66b40,0x87514b,0x663743][j%3],sign*x,y,-.061,j);
    }
-   for(let j=-1;j<=1;j++){
-     k.add(new T.OctahedronGeometry(1).scale(.015,.039+.014*Math.cos(j*2),.014),
-       j?0x27bcc1:0x86fff0,sign*(.183+j*.017),.014,-.045,j*.29+sign*.24);
-   }
  }
  k.finish();
-}
-
-function chute(parent){
- const k=kit(parent),d=outlet.clone().sub(lip),length=d.length();
- const axis=new T.Quaternion().setFromUnitVectors(new T.Vector3(1,0,0),d.normalize());
- const mid=lip.clone().lerp(outlet,.5);
- k.box(0xbc7336,0,-.027,0,length,.009,.071);
- for(const s of [-1,1]){
-   k.box(oak,0,-.014,s*.035,length,.033,.009);
-   k.box(gold,0,.003,s*.035,length,.003,.01);
-   k.box(0xe29041,0,-.014,s*.04,length,.004,.001);
-   for(const x of [-.09,.09]){
-     k.box(teal,x,-.014,s*.039,.016,.039,.007);
-     k.add(new T.CylinderGeometry(.004,.004,.004,8),gold,x,-.014,s*.044,0,Math.PI/2);
-   }
- }
- for(let i=-5;i<=5;i++)k.box(0x8f4828,i*.024,-.022,0,.001,.001,.06);
- const bed=k.finish();
- bed.position.copy(mid);bed.quaternion.copy(axis);
 }
 
 // A permanent height field for one load. Displaced grains form ridges
@@ -98,24 +75,29 @@ export function sandBed(){
  }
  function reset(){cut.fill(0);ridge.fill(0);settling=1;update(0)}
  reset();
- return {geo,stroke,update,reset};
+ function cleared(x,z){
+   const row=Math.round((z+.118)*(nz-1)/.154);
+   const first=row*(nx+1),width=pos.getX(first+nx);
+   const col=Math.round((x/width+1)*nx/2);
+   const i=first+col;
+   return (cut[i]-ridge[i])*clamp((.036-z)/.038,0,1)>=.017;
+ }
+ return {geo,stroke,update,reset,cleared};
 }
 
 export function mine(parent,sfx){
  const root=group(parent),cave=group(root);
  root.name='Crystal mine';cave.rotation.y=yaw;
- collar(cave);tray(cave);chute(root);
+ collar(cave);
+ const shelf=group(cave);shelf.position.z=-recess;tray(shelf);
  const animate=cavern(cave);
  const sand=sandBed();
- const bed=mesh(cave,sand.geo,new T.MeshStandardMaterial({vertexColors:true,flatShading:true,side:T.DoubleSide,roughness:1}));
+ const bed=mesh(shelf,sand.geo,new T.MeshStandardMaterial({vertexColors:true,flatShading:true,side:T.DoubleSide,roughness:1}));
  bed.frustumCulled=false;
  const grit=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial({color:0xffda7e}),96);
- grit.count=0;grit.frustumCulled=false;cave.add(grit);
- // Stationary flecks cling to the rock at different depths.
- const flecks=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial({color:0xffdf83}),32);
- flecks.frustumCulled=false;cave.add(flecks);
+ grit.count=0;grit.frustumCulled=false;shelf.add(grit);
  const bits=Array.from({length:96},()=>({t:1})),matrix=new T.Matrix4();
- let cursor=0,cooldown=0,elapsed=0;
+ let cursor=0,cooldown=0;
  function dig(x,z,distance,dir){
    sand.stroke(x,z,Math.min(.032,distance*.97));
    if(cooldown<=0){
@@ -129,14 +111,7 @@ export function mine(parent,sfx){
    }
  }
  function update(dt){
-   elapsed+=dt;animate(dt);
-   for(let i=0;i<32;i++){
-     const a=.1+(i%16)*.197+.05*Math.sin(i*9+elapsed*.64),z=-.048-(i%5)*.009,r=.201+.021*Math.sin(i*85+elapsed*.52);
-     const size=.0019+.00155*Math.sin(i*31+elapsed*3);
-     matrix.makeScale(size,size*1.9,size).setPosition(r*Math.cos(a),centre+r*Math.sin(a),z);
-     flecks.setMatrixAt(i,matrix);
-   }
-   flecks.instanceMatrix.needsUpdate=true;
+   animate(dt);
    cooldown-=dt;sand.update(dt);grit.count=0;
    for(const b of bits){
      if(b.t>.29)continue;
@@ -149,9 +124,11 @@ export function mine(parent,sfx){
    grit.instanceMatrix.needsUpdate=true;
  }
  function reset(){sand.reset();for(const b of bits)b.t=1;cooldown=0}
- return {root,dig,update,reset};
+ return {root,dig,update,reset,cleared:sand.cleared};
 }
-export function digPoint(p,origin){
+export function digPoint(p,origin,contact=false){
  const dx=p.x-origin.x,dz=p.z-origin.z;
- return {x:clamp(dx*cs-dz*sn,-.112,.112),z:clamp(dx*sn+dz*cs,-.09,.022)};
+ const x=dx*cs-dz*sn,z=dx*sn+dz*cs;
+ if(contact&&(Math.abs(x)>.14||z<-.123||z>.04||Math.abs(p.y-origin.y-surface(x,z))>.055))return null;
+ return {x:clamp(x,-.112,.112),z:clamp(z,-.09,.022)};
 }

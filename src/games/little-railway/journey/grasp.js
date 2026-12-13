@@ -36,6 +36,7 @@ export function grasp(parent,car,tray,sfx){
      let candidate=null,distance=Infinity;
      for(let i=first;i<order.length;i++){
        const stone=order[i];
+       if(!stone.exposed)continue;
        home.copy(stone.base).add(tray);home.y+=stone.lift;
        const d=home.distanceTo(h.tip);
        if(d<distance){distance=d;candidate=stone}
@@ -43,7 +44,7 @@ export function grasp(parent,car,tray,sfx){
      if(distance<best&&distance<.15){best=distance;nearest=candidate}
      if(!start||distance>(h.grab?.105:.068))continue;
      held=candidate;owner=h.id;opened=lost=0;
-     point.copy(h.tip);held.lift=.047;
+     point.copy(h.tip);held.lift=.032;
      pocket.dig(held.x,held.z,.032,0);
      sfx.tone({f:660,f2:990,d:.14,peak:.055});
      h.buzz?.(.25,24);

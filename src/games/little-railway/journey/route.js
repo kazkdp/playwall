@@ -1,6 +1,6 @@
 import {roomPlan} from './room-route.js';
 import {Vector3} from 'three';
-import {crossing} from './tide-route.js';
+import {valleyRoute as crossing} from './valley-route.js';
 import {radius} from './valley-route.js';
 export const lead=.36;
 export const hitch=.2975, parked=-.183;

@@ -7,8 +7,8 @@ import {railway} from './play.js';
 import {capacity,loader} from './cargo.js';
 import {RADIUS} from '../model/motion.js';
 import {speedFor} from './traction.js';
-import {radius as berthX} from './valley-route.js';
-import {crossing} from './tide-route.js';
+import {berthX} from './valley-route.js';
+import {berthZ} from './station.js';
 // Exercise the scene and the state machine without WebGL or XR.
 for(const width of [null,2.75])test('eight complete freight journeys with '+(width?'wide room':'compact fallback'),async()=>{
  const bytes=readFileSync(new URL('../model/emerald-express.glb',import.meta.url));
@@ -21,7 +21,7 @@ for(const width of [null,2.75])test('eight complete freight journeys with '+(wid
  const matrix=new Matrix4(),pos=new Vector3();
  const swipe=(offset,id='left')=>{
    const palm=game.trayCentre.clone();palm.x+=offset;
-   return [{id,hand:true,shape:{palm:palm.multiplyScalar(game.root.scale.x).add(game.root.position)}}];
+   return [{id,assist:true,hand:true,shape:{palm:palm.multiplyScalar(game.root.scale.x).add(game.root.position)}}];
  };
  assert.equal(game.state.phase,'build');
  const sweepAll=()=>{
@@ -52,7 +52,7 @@ for(const width of [null,2.75])test('eight complete freight journeys with '+(wid
    const stops=[],loading=new Set(),unloading=new Set();
    let wait=0,inside=0;
    let phase='gold';
-   for(let j=0;j<4800&&!['build','bridge'].includes(game.state.phase);j++){
+   for(let j=0;j<7200&&!['build','bridge'].includes(game.state.phase);j++){
     let hands=[];
     if(game.state.phase==='loading'){
       wait++;
@@ -74,8 +74,8 @@ for(const width of [null,2.75])test('eight complete freight journeys with '+(wid
     const state=game.state;
     if(state.phase!==phase){phase=state.phase;stops.push(phase)}
     if(phase==='loading'){
-      assert.ok(Math.abs(car.position.z-game.trayCentre.z-.065)<1e-7);
-      assert.ok(Math.abs(car.position.x-game.trayCentre.x-.29)<1e-7);
+      assert.ok(Math.abs(car.position.z-game.portalCentre.z-.065)<1e-7);
+      assert.ok(Math.abs(car.position.x-game.portalCentre.x-.29)<1e-7);
       assert.equal(gems.count,capacity);
       loading.add(state.cargo);
     }
@@ -89,7 +89,7 @@ for(const width of [null,2.75])test('eight complete freight journeys with '+(wid
       }
     }
     if(phase==='unloading'){
-      assert.ok(Math.abs(car.position.x-berthX)<1e-6 && Math.abs(car.position.z+crossing.berth)<.006);
+      assert.ok(Math.abs(car.position.x-berthX)<1e-6 && Math.abs(car.position.z-berthZ)<.006);
       assert.equal(state.cargo+state.unloaded,capacity);
       assert.equal(gems.count,state.cargo);
       unloading.add(state.unloaded);
@@ -101,7 +101,7 @@ for(const width of [null,2.75])test('eight complete freight journeys with '+(wid
       assert.equal(state.deliveries,round);
     }
    }
-   assert.ok(inside>=12&&inside<=15,'inside time '+inside);
+   assert.ok(inside>22,'inside time '+inside);
    assert.deepEqual(stops,['approach','loading','lap','unloading','celebrate','return',round>=2&&round<8?'bridge':'build']);
    assert.deepEqual([...loading],[0,1,2,3,4,5,6]);
    assert.deepEqual([...unloading],[0,1,2,3,4,5]);

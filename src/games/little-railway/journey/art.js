@@ -26,8 +26,21 @@ export function kit(parent){
  }
  const box=(c,x,y,z,w,h,d,rz,rx,ry)=>add(new T.BoxGeometry(w,h,d),c,x,y,z,rz,rx,ry);
  const cyl=(c,x,y,z,r,h,t=r,rz=0,n=12)=>add(new T.CylinderGeometry(t,r,h,n),c,x,y,z,rz);
- function finish(){
+ function finish(baked=false,wash=null){
    const geo=mergeGeometries(shapes);shapes.forEach(s=>s.dispose());
+   if(baked){
+     // Bake sun, cool ambient and fine pigment variation into static vertices.
+     const {position:p,normal:n,color:c}=geo.attributes;
+     for(let i=0;i<c.count;i++){
+       const sun=Math.max(0,-.54*n.getX(i)+.76*n.getY(i)+.36*n.getZ(i));
+       const grain=.09*Math.sin(318*p.getX(i)+193*p.getY(i)+412*p.getZ(i));
+       const light=.66+sun*.89+grain;
+       c.setXYZ(i,c.getX(i)*light,c.getY(i)*(.11+.86*light),c.getZ(i)*(.27+.64*light));
+     }
+     if(wash)paintSurfaces(geo);
+     geo.deleteAttribute('normal');
+     return mesh(parent,geo,new T.MeshBasicMaterial({vertexColors:true,map:wash}));
+   }
    return mesh(parent,geo,new T.MeshStandardMaterial({vertexColors:true,roughness:.59}));
  }
  return {add,box,cyl,finish};
@@ -54,7 +67,7 @@ export function wagon(parent){
      for(const y of [.052,.082])cyl(brass,s*.06,y,z,.0024,.003,.002,Math.PI/2,8);
    }
    for(const x of [-.032,.032])box(oak,x,.045,s*.099,.016,.012,.017);
-   // A brass diamond badge matches the chute and the receiving chest.
+   // A brass diamond badge matches the receiving chest.
    box(green,s*.058,.069,0,.004,.028,.028,0,Math.PI/4);
    box(brass,s*.061,.069,0,.003,.019,.019,0,Math.PI/4);
    box(0xfff1b2,s*.063,.069,0,.002,.009,.009,0,Math.PI/4);
@@ -77,14 +90,14 @@ import {alpine} from './alpine.js';
 import {landscape} from './lake.js';
 import {viaduct,portal} from './stone.js';
 
-export function valley(root,w,h,y,painting){
+export function valley(root,w,h,y,painting,meadow,washes){
  const land=group(root),k=kit(land),{box,cyl}=k;
  const mask=mesh(root,new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({
    colorWrite:false,depthWrite:false,depthTest:false,stencilWrite:true,
    stencilRef:128,stencilFunc:T.AlwaysStencilFunc,stencilZPass:T.ReplaceStencilOp
  }),0,-y,0);
  mask.renderOrder=-90;
- const animateLake=landscape(land,painting,w,h);
+ const animateLake=landscape(land,painting,meadow);
  let seed=71;
  const random=()=>((seed=seed*16807%2147483647)/2147483647);
  const choose=list=>list[Math.floor(random()*list.length)];
@@ -105,10 +118,12 @@ export function valley(root,w,h,y,painting){
        x+r*.53*Math.cos(a),y+r*.88,z+r*.52*Math.sin(a));
    }
  }
- alpine(k,pine,clump,random);
+ alpine(land,k,meadow,random);
  viaduct(k);
  for(const s of [-1,1]){
    const x=s*.36;
+   // Close the exposed end of the embankment below the rails.
+   for(let course=0;course<4;course++)box(course%2?0x89634e:0xa87c59,x,-.041-.027*course,-.016,.207,.026,.044);
    // Cover the tunnel with rounded grassy banks. Keep .095 m clear on each side.
    for(const side of [-1,1]){
      const u=x+side*.116;
@@ -117,22 +132,32 @@ export function valley(root,w,h,y,painting){
        const z=-.04-j*.022;
        const r=.032+random()*.02;
        clump(choose([0x495343,0x565940,0x5c663f]),u+side*.052,-.12,z,r,.156,r);
-       shrub(u+side*.043,.067+random()*.055,z,.04);
+       shrub(u+side*.028,.055+random()*.035,z,.025);
        shrub(u+side*.046,-.035-random()*.064,z,.027);
      }
      for(let j=0;j<4;j++){
        const z=-.062-j*.085;
        clump(0x4f5644,u+side*.036,-.193,z,.066,.062,.068);
      }
-     shrub(u+side*.032,.147,-.065,.04);
+     shrub(u+side*.017,.123,-.065,.024);
    }
-   clump(0x43692a,x,.224,-.092,.153,.036,.084);
+   clump(0x43692a,x,.216,-.11,.116,.023,.072);
    for(let j=0;j<15;j++){
      const t=j/14;
-     shrub(x+(t-.5)*.306,.158+.086*Math.sin(Math.PI*t),-.035-random()*.075,.025+random()*.022);
+     shrub(x+(t-.5)*.265,.159+.104*Math.sin(Math.PI*t),-.071-random()*.048,.017+random()*.012);
    }
-   pine(x+s*.138,.14,-.183,.167);
-   pine(x+s*.098,.19,-.214,.107);
+   // Trails of ivy spilling over the outer springing of each arch.
+   for(let j=0;j<6;j++){
+     const angle=.36+.14*j;
+     for(let q=0;q<3+j%3;q++){
+       const u=x+s*(.155*Math.cos(angle)+.004*Math.sin(3*q+j));
+       const v=.115+.151*Math.sin(angle)-.009*q;
+       k.add(new T.IcosahedronGeometry(.008).scale(1,1.38,.54),
+         [0x577838,0x88a43e,0x385b35][(q+j)%3],u,v,.031,.43*Math.sin(q*7));
+     }
+   }
+   pine(x+s*.138,.08,-.155,.156);
+   pine(x+s*.098,.13,-.139,.104);
    for(let j=0;j<10;j++){
      const z=-.34-random()*.65;
      const xx=s*(.125+random()*.078);
@@ -142,13 +167,15 @@ export function valley(root,w,h,y,painting){
  }
  // A working mill, sitting on its own headland outside the train envelope.
  const mx=-1.043,mz=-1.46;
- clump(0x659440,mx,-.119,mz,.265,.227,.228);
+
  cyl(0xeccd8c,mx,.216,mz,.077,.274,.051,0,16);
  cyl(0x8e3421,mx,.384,mz,.079,.088,.007,0,16);
  cyl(0x5b3d25,mx,.345,mz,.077,.013,.077,0,16);
  for(const dx of [-.031,.031])box(0x443324,mx+dx,.2,mz+.055,.019,.034,.012);
  box(0x62361d,mx,.136,mz+.069,.032,.067,.009);
  const mill=group(land);mill.position.set(mx,.292,mz+.092);
+ mill.rotation.z=.65;
+ for(let j=0;j<5;j++)cyl(j%2?0x945034:0xa75c36,mx,.349+j*.016,mz,.084-j*.014,.017,.069-j*.014,0,16);
  const fan=kit(mill);
  for(let i=0;i<4;i++){
    const a=i*Math.PI/2;
@@ -157,14 +184,14 @@ export function valley(root,w,h,y,painting){
    for(const r of [.052,.105,.154])fan.box(0x925836,-r*Math.sin(a),r*Math.cos(a),.003,.039,.004,.003,a);
  }
  fan.add(new T.SphereGeometry(.017,10,6),0xcc842d,0,0,.008);fan.finish();
- k.finish();
+ k.finish(true,washes);
  land.traverse(o=>{if(o.material)Object.assign(o.material,{stencilWrite:true,stencilRef:128,stencilFunc:T.EqualStencilFunc})});
  const stone=kit(root);
  for(const s of [-1,1])portal(stone,s*.36);
- Object.assign(stone.finish().material,{stencilWrite:true,stencilRef:128,stencilFunc:T.EqualStencilFunc});
+ Object.assign(stone.finish(true,washes).material,{stencilWrite:true,stencilRef:128,stencilFunc:T.EqualStencilFunc});
  // Bob a clinker-built skiff against the wharf.
  const boat=group(land),skiff=kit(boat);
- boat.position.set(-.137,-.115,-.477);
+ boat.position.set(-.054,-.115,-.477);
  skiff.box(0x5e3021,0,.001,0,.057,.011,.133);
  for(const sign of [-1,1]){
    skiff.box(0xa74926,sign*.029,.009,0,.006,.021,.14,-sign*.22);
@@ -204,4 +231,27 @@ export function driver(engine){
  ball(blue,.011,.108,-.097,.006,.008,.013);
  ball(skin,.012,.11,-.086,.005,.005,.006);
  k.finish();
+}
+
+// Project the two baked washes onto the rigid scenery. Keep large faces
+// within their atlas quadrant and leave lamp glass and trim unpainted.
+function paintSurfaces(geo){
+ const {position:p,color:c}=geo.attributes;
+ const uv=new T.BufferAttribute(new Float32Array(p.count*2),2);
+ for(let i=0;i<p.count;i+=3){
+   const r=c.getX(i),g=c.getY(i),b=c.getZ(i);
+   const leaf=g>r*1.06&&g>b*1.24;
+   const stone=r>g&&g>b&&r<g*2.55&&b>g*.33;
+   const scale=leaf?1.22:1.85;
+   for(let j=i;j<i+3;j++){
+     if(!leaf&&!stone){uv.setXY(j,.5,.25);continue}
+     // Fold at the tile edges so adjacent faces share the same pigment.
+     const u=scale*(p.getX(j)+.56*p.getZ(j));
+     const v=scale*(p.getY(j)-.39*p.getZ(j));
+     uv.setXY(j,(leaf?0:.5)+.02+.92*Math.abs(u-Math.round(u)),
+       .52+.92*Math.abs(v-Math.round(v)));
+     c.setXYZ(j,c.getX(j)*1.74,c.getY(j)*1.66,c.getZ(j)*1.68);
+   }
+ }
+ geo.setAttribute('uv',uv);
 }

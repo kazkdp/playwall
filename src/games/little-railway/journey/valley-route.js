@@ -58,3 +58,4 @@ export const valleyRoute={
    return atFlat((l+(s-dist[l])/(dist[h]-dist[l]))*length/n);
  }
 };
+export const span=.258, arches=5,start=valleyRoute.bridge-span*arches/2;

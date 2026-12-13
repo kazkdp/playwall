@@ -5,8 +5,8 @@ import {MeshBVH} from 'three-mesh-bvh';
 import {valley} from './art.js';
 import {station} from './station.js';
 import {route,parked} from './route.js';
-import {valleyRoute} from './valley-route.js';
-import {travel,speedFor} from './traction.js';
+import {valleyRoute,start,arches,span} from './valley-route.js';
+import {journeyMotion} from './traction.js';
 
 function scenery(){
  const root=new T.Group();
@@ -15,7 +15,7 @@ function scenery(){
  root.updateMatrixWorld(true);
  const parts=[];
  root.traverse(o=>{
-   if(o.isMesh&&!o.isInstancedMesh&&o.material.vertexColors){
+   if(o.isMesh&&!o.isInstancedMesh&&(o.material.vertexColors||o.name==='Painted meadow')){
      parts.push({bvh:new MeshBVH(o.geometry),inv:o.matrixWorld.clone().invert()});
    }
  });
@@ -42,8 +42,9 @@ test('through the glass, the firebox is visible for most of the moving journey',
  const dt=1/90;
  let moving=0;
  for(const [phase,from,to] of [['lap',path.pickup,path.drop],['return',path.drop,path.length+parked]]){
-   for(let frame=0;frame<2000;frame++){
-     const s=from+travel(frame*dt,to-from,speedFor(phase));
+   const motion=journeyMotion(phase,from,to,path.room);
+   for(let frame=0;frame<4000;frame++){
+     const s=from+motion(frame*dt);
      if(s>=to-1e-8)break;
      if(s<path.room)continue;
      moving+=dt;
@@ -62,4 +63,36 @@ test('through the glass, the firebox is visible for most of the moving journey',
    t.diagnostic('Eye x='+eye.x+' m: '+clear.toFixed(2)+' of '+moving.toFixed(2)+' moving seconds');
    assert.ok(clear>moving*.60);
  }
+});
+
+test('baked meadow meets the sleepers along both approaches and the hillside bend',()=>{
+ const root=new T.Group(),map=new T.Texture();
+ valley(root,1.4,.78,-.269,new T.Texture(),map);
+ const field=root.getObjectByName('Painted meadow');
+ assert.equal(field.material.map,map);
+ const bvh=new MeshBVH(field.geometry);
+ const ray=new T.Ray(new T.Vector3(),new T.Vector3(0,-1,0));
+ for(let s=.01;s<valleyRoute.length;s+=.01){
+   if(s>=start&&s<=start+arches*span)continue;
+   ray.origin.copy(valleyRoute.at(s));
+   const hit=bvh.raycastFirst(ray,T.FrontSide);
+   assert.ok(hit&&Math.abs(hit.distance-.027)<.004,'Rail bed mismatch at '+s);
+ }
+});
+
+test('stone and foliage share a baked sheet and the river reuses the bank painting',()=>{
+ const root=new T.Group(),map=new T.Texture(),wash=new T.Texture();
+ const animate=valley(root,1.4,.78,-.269,new T.Texture(),map,wash);
+ const water=root.getObjectByName('Alpine lake').material;
+ assert.equal(water.uniforms.river.value,map);
+ const surfaces=[];
+ root.traverse(o=>{if(o.material?.map===wash)surfaces.push(o)});
+ assert.equal(surfaces.length,2);
+ for(const o of surfaces){
+   const {position,uv}=o.geometry.attributes;
+   assert.equal(uv.count,position.count);
+   assert.ok(uv.array.every(t=>t>=0&&t<=1));
+ }
+ animate(.5,0,0);
+ assert.equal(water.uniforms.time.value,.5);
 });

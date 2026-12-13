@@ -27,7 +27,7 @@ test('angled mine converts a palm back to sand coordinates on every route',()=>{
  journeys.forEach((_,i)=>{
    const path=route(i);
    mine.reset({},path);path.pose(car,path.pickup-hitch,.115);
-   const end=origin.clone().add(outlet);
+   const end=mine.portalCentre.clone().add(outlet);
    assert.ok(Math.hypot(end.x-car.position.x,end.z-car.position.z)<1e-6);
    assert.ok(end.y-car.position.y>.22);
    const p=toMine(new Vector3(),-.075,.04,-.062).add(origin);
@@ -62,13 +62,13 @@ test('digging only the left edge leaves the opposite crystals buried',()=>{
  }
 });
 
-test('the mine keeps a shallow shell and a single animated gallery behind the sand',()=>{
+test('the mine keeps a recessed shell and a single animated gallery behind the sand',()=>{
  const parent=new Group();
  collar(parent);
  for(const part of parent.children){
    part.geometry.computeBoundingBox();
    const bounds=part.geometry.boundingBox;
-   assert.ok(bounds.min.z+part.position.z>=-.153 && bounds.max.z+part.position.z<=.054);
+   assert.ok(bounds.min.z+part.position.z>=-.331 && bounds.max.z+part.position.z<=.054);
  }
  const animate=cavern(parent),gallery=parent.getObjectByName('Sunstone depths');
  const {position,glow}=gallery.geometry.attributes;

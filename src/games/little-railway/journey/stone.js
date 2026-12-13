@@ -1,4 +1,4 @@
-import {start as first,span,arches} from './alpine.js';
+import {start as first,span,arches} from './valley-route.js';
 import * as T from 'three';
 import {valleyRoute as r} from './valley-route.js';
 
@@ -70,11 +70,20 @@ export function portal(k,x){
    const a=i*Math.PI/17,b=(i+1)*Math.PI/17;
    vault(.095,.138,.013,-.174,a,b,0x362626);
    vault(.095,i===8?.155:.139,i===8?.034:.025,.011,a+.005,b-.005,
-     i===8?0xf1bc60:[0xad7346,0x8e5737,0xc88c53,0xab6943][i%4]);
+     i===8?0xf1bc60:[0xb59e7d,0x907862,0xc1a985,0xa68e74][i%4]);
    vault(.094,.1,.028,.022,a,b,0xf1c584);
  }
  for(const s of [-1,1]){
    const u=x+s*.118;
+   // Recessed timber ribs and warm caged lanterns on the stone jambs.
+   for(const z of [-.047,-.128]){
+     k.box(0x50382c,u,.048,z,.047,.162,.017);
+     k.box(0x966547,x+s*.077,.19,z,.074,.012,.017,-s*.79);
+   }
+   k.cyl(0xffc467,u,.069,.059,.012,.027,.011,0,8);
+   k.cyl(0x275350,u,.087,.059,.018,.012,.006,0,8);
+   k.cyl(0x453527,u,.054,.059,.014,.005,.014,0,8);
+   for(const dx of [-.008,.008])k.box(0x513422,u+dx,.069,.068,.002,.029,.002);
    // Plinths extend below the water, with dark courses along the waterline.
    k.box(0x4a3327,u,-.114,-.105,.062,.18,.243);
    for(let j=0;j<7;j++){

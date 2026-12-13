@@ -12,12 +12,14 @@ export default {
     ctx.room.setPortal(false);
     Promise.all([
       AssetManager.loadGLTF(url,'little-railway-engine'),
-      valleyTexture(new URL('./journey/summer-sky.webp',import.meta.url).href)
-    ]).then(([asset,painting])=>{
-      if(disposed){painting.dispose();return}
+      valleyTexture(new URL('./journey/emerald-valley.webp',import.meta.url).href),
+      valleyTexture(new URL('./journey/meadow.webp',import.meta.url).href),
+      valleyTexture(new URL('./journey/washes.webp',import.meta.url).href)
+    ]).then(([asset,painting,meadow,washes])=>{
+      if(disposed){painting.dispose();meadow.dispose();washes.dispose();return}
       const engine=asset.scene.clone();
       engine.traverse(o=>{if(o.isMesh){o.geometry=o.geometry.clone();o.material=o.material.clone()}});
-      game=railway({...ctx,painting},engine,sfx);
+      game=railway({...ctx,painting,meadow,washes},engine,sfx);
     }).catch(e=>{error=e});
     return {get ready(){return !!game||!!error},get state(){return game?.state??state},
       update(dt,t,touches,hands){if(error)throw error;if(game)game.update(dt,hands,input.update(game))},

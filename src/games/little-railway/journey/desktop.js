@@ -1,5 +1,5 @@
 import {centre as mineCentre} from './cavern.js';
-import {toMine,sandSlope} from './mine.js';
+import {recess,toMine,sandSlope} from './mine.js';
 import {capacity} from './cargo.js';
 import {journeys} from './route.js';
 import {kit} from './art.js';
@@ -60,7 +60,9 @@ async function start(){
  $('audio').onclick=()=>{ctx??=new AudioContext();ctx.resume();on=!on;$('audio').textContent=on?'Sound on':'Sound off'};
  const loader=new GLTFLoader();
  const asset=window.railModel?await loader.parseAsync(Uint8Array.from(atob(window.railModel),c=>c.charCodeAt(0)).buffer,''):await loader.loadAsync('../model/emerald-express.glb');
- const painting=await valleyTexture(window.paintedLake||"summer-sky.webp");
+ const painting=await valleyTexture(window.paintedLake||"emerald-valley.webp");
+ const meadow=await valleyTexture(window.paintedMeadow||"meadow.webp");
+ const washes=await valleyTexture(window.paintedWashes||"washes.webp");
  const rooms={small:[.9,1.4],family:[1.65,2.4],sofa:[1.65,2.4],large:[2.75,3.4]};
  const space=()=>{
    const size=rooms[$('room').value];
@@ -68,7 +70,7 @@ async function start(){
  };
  const furniture=()=>$('room').value==='sofa'?[{min:[-1.8,-1,.12],max:[-.83,.25,1.9]}]:[];
  const previewHead=new T.Object3D();
- const game=railway({previewHead,painting,PW,PH,group:stage,room:{glassZ:0,furniture},space},asset.scene,
+ const game=railway({previewHead,painting,meadow,washes,PW,PH,group:stage,room:{glassZ:0,furniture},space},asset.scene,
  {tone,noise,success:()=>[523,659,784,1046].forEach((f,i)=>tone({f,at:i*.1,d:.4}))});
  journeys.forEach((j,i)=>$('route').add(new Option((i+1)+' · '+j.name,i+1)));
  let cameraRound=0,follow=false,zoom=0,reveal=0;
@@ -171,6 +173,7 @@ async function start(){
        let best=.036;
        for(let i=game.state.released;i<sunstones.count;i++){
          sunstones.getMatrixAt(i,gemMatrix);
+         if(!gemMatrix.getMaxScaleOnAxis())continue;
          const centre=new T.Vector3().setFromMatrixPosition(gemMatrix).applyMatrix4(sunstones.matrixWorld);
          const distance=ray.ray.distanceToPoint(centre);
          if(distance<best){best=distance;pointer=centre;drag=true}
@@ -225,17 +228,17 @@ async function start(){
    const shape={palm:p,curl:0};
    if(st.phase==='loading'&&!assist){shape.tip=p;shape.pinch=drag?1:0}
    if(st.phase==='loading'){
-     previewHead.position.copy(pan).add(toMine(new T.Vector3(),0,mineCentre,visit?-.042:.21).multiplyScalar(game.root.scale.x));
+     previewHead.position.copy(pan).add(toMine(new T.Vector3(),0,mineCentre,recess+(visit?-.042:.21)).multiplyScalar(game.root.scale.x));
    }
-   game.update(dt,p?[{id:'touch',shape}]:[]);
+   game.update(dt,p?[{id:'touch',assist,shape}]:[]);
    if(opening>0&&(opening-=dt)<=0)pointer=null;
    if(st.phase==='lap'){assist=false;$('help').textContent='Assist'}
    $('guide').textContent=st.phase==='bridge'?(st.bridges>1?'Build '+st.bridges+' bridges':'Sweep the '+st.route.bridge+' bridge')+' · '+st.beams+'/'+st.beamCount:
      st.phase==='settle'?'Locking the beams…':st.phase==='fasten'?'Fastening the rails…':
      st.phase==='build'?'Drag along the blue rails · '+st.built+'/'+st.total+' · '+st.roomLength.toFixed(1)+' m':
      st.phase==='approach'?'The Emerald Express arrives':
-     st.phase==='loading'?(st.holding?(st.aimed?'Release into the wagon':'Drag to the wagon'):st.released<capacity?'Drag a crystal to the wagon':'Loading')+' · '+st.cargo+'/'+capacity:
-     st.phase==='unloading'?'Beyond the horizon · '+st.unloaded+'/'+capacity:
+     st.phase==='loading'?(st.holding?(st.aimed?'Release into the wagon':'Drag to the wagon'):st.released<capacity?'Sweep sand · drag uncovered gems':'Loading')+' · '+st.cargo+'/'+capacity:
+     st.phase==='unloading'?'Unloading at the station · '+st.unloaded+'/'+capacity:
      st.phase==='celebrate'?'Delivery '+st.deliveries+' complete!':
      st.phase==='return'?'Returning by lantern light':st.phase==='lap'?'Across the water':'Track complete!';
    $('peek').hidden=st.phase!=='loading'||st.holding||st.cargo!==st.released||st.cargo===capacity||game.root.scale.x<.56;
