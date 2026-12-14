@@ -23,7 +23,7 @@ Railway independently validates vertical bounds for furniture filtering and trac
 - Full-room profiles reach ±31–38 cm on the larger rides. Compact rooms limit grade and vertical range.
 - construction.js builds overhead cedar galleries, chime portals and suspension bridges using the bay sweep.
 - levitation.js seats instanced nodes on built sleepers away from furniture, bridges and stacked turns.
-- TrackKit.glb is the 8-sample playtest bake. Without it the Vite glob uses procedural replacements.
+- TrackKit.glb is the uploaded artist bake (715,692 bytes). Without it the Vite glob uses procedural replacements.
 - Run python src/games/little-railway/blender/track_kit/run.py from repo root for the 128-sample master.
 - Blender 4.3 plus Python 3. Review work/Front.png and Back.png before shipping an updated model.
 - Eight parts, 5,088 triangles and one 2048² Q90 WebP atlas. Mail fittings reserved for later.
@@ -38,7 +38,7 @@ Railway independently validates vertical bounds for furniture filtering and trac
 
 ## Checks and next steps
 - 182 railway and 185 repository tests passed, 72 Blender gear poses clear. Production build includes TrackKit.
-- Headless Blender test bake passed fit, 55.335% unique UV coverage, zero repeated pixels and WebP reimport.
+- Uploaded TrackKit passed fit, 55.368% unique UV coverage, zero repeated pixels and WebP decode.
 - No physical Quest verification of this milestone. Debug remains opt-in only.
 1. Compare gate height, early crossings and chime clearance in passthrough.
-2. Review full-sample artist bake and rerun railway clearance tests after any mesh changes.
+2. Rerun railway clearance tests after any mesh changes.
