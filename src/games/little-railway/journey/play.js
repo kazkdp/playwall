@@ -1,3 +1,4 @@
+import {encounters} from './encounters.js';
 import {levitation} from './levitation.js';
 import {debugCard} from './debug.js';
 import {lanternMarsh,marshHooks} from './marsh.js';
@@ -13,14 +14,14 @@ import {station} from './station.js';
 import {cargo,capacity as gemCount} from './cargo.js';
 import * as T from 'three';
 import {trestle,mechanism,clamp} from './construction.js';
-import {throughMotion,journeyMotion,exhaust,whistle} from './traction.js';
+import {travel,speedFor,throughMotion,journeyMotion,exhaust,whistle} from './traction.js';
 import {fitRunningGear} from '../model/motion.js';
 import {group,mesh,wagon,driver} from './art.js';
 import {journeys,route,lead,sweep,buildHelp,layout,parked,hitch} from './route.js';
 import {builds,buildRoute,buildScale} from './builds.js';
 
 export const mineEnabled=false;
-export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,previewHead,marshModel,windroot,gateModel,scenery,trackKit,painting,billows,daySky},engine,sfx){
+export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,previewHead,marshModel,windroot,gateModel,scenery,trackKit,waystops,waystopDeck,painting,billows,daySky},engine,sfx){
  stage.updateWorldMatrix(true,false);
  const inv=stage.matrixWorld.clone().invert();
  const furniture=()=>(room.furniture?.()??[]).map(b=>{
@@ -49,6 +50,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
  const windHooks=skyHooks?.slice();
  const schedule=mineStop?journeys:builds;
  const freight=mineStop?cargo(moving,car,sfx):null;
+ const stops=!mineStop&&waystops?encounters(moving,waystops,car,sfx,scale,puff,waystopDeck):null;
  const dock=station(moving,!!windroot);
  const link=mesh(moving,new T.BoxGeometry(.009,.009,1),new T.MeshStandardMaterial({color:0x392b24}));
  const worldToRail=new T.Matrix4(),eye=new T.Vector3();
@@ -172,7 +174,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
  const starts=[];
  const peek=freight?createPeek(stage,root,freight.portalCentre,state,sfx):null;
  let path,segments,points,builder,distance=parked,odometer=parked,elapsed=0,timer=0,dirty=true;
- let release=0,passTime=0,through,motion;
+ let stop,release=0,passTime=0,through,motion;
  let bridgeAnimating=false,lastStart=-1,beamSweep,help,bayRails,railMetres;
  const remoteHands=new Map();
  function beginBuild(){
@@ -197,7 +199,10 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
      if(preview)recent.length=0;
      recent.push(path.spec.name);
      if(recent.length>4)recent.shift();
-     through=throughMotion(path.length,path.drop-parked);
+     stop=stops?.plan(state.round,path,context,state.planner.fallback);
+     const origin=stop??parked;
+     const curve=throughMotion(path.length+parked-origin,path.drop-origin);
+     through=t=>origin+curve(t);
      passTime=0;
    }
    state.roomLength=path.room*scale;
@@ -353,7 +358,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    const old=odometer,run=state.phase;
    if(run==='approach'||run==='lap'||run==='return'){
      const initial=run==='approach'?parked:run==='lap'?path.pickup:path.drop;
-     const limit=run==='approach'?path.pickup:run==='lap'?path.drop:path.length+parked;
+     const limit=run==='approach'?(stop??path.pickup):run==='lap'?path.drop:path.length+parked;
      if(run==='return'&&timer-dt<1.55&&timer>=1.55){
        // Two distant answering notes, only once the departure whistle has faded.
        const wet=marsh.land.visible;
@@ -363,7 +368,8 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
        }
      }
      if(freight)motion??=journeyMotion(run,initial,limit,path.room);
-     const next=freight?initial+motion(timer):parked+through(timer+passTime);
+     const next=freight?initial+motion(timer):
+       run==='approach'?parked+travel(timer,stop-parked,speedFor('lap')):through(timer+passTime);
      odometer+=next-distance;
      distance=next;
      if(distance>=limit-1e-10){
@@ -372,6 +378,8 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
          distance=parked;
          if(state.round%2===0)phase('shutter');
          else{state.round++;plan();beginBuild()}
+       }else if(!freight&&run==='approach'){
+         phase('waystop');
        }else if(!freight){
          passTime=timer;
          state.deliveries++;
@@ -463,7 +471,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
        }
      }
    }else if(run==='gold'&&timer>1.15){
-     phase(freight?'approach':'lap');
+     phase(freight||stop?'approach':'lap');
    }
    sounds.update(elapsed);
    if(bridge.points.length&&(state.phase==='bridge'||state.phase==='settle'||
@@ -498,6 +506,13 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    const target=marsh.land.visible?.68+sun*.32:sun;
    const twilight=light.update(dt,target);
    lights(twilight,dt);
+   if(stops?.active){
+     const palms=state.phase==='waystop'||stops.listening?readHands(hands):[];
+     if(stops.update(dt,state,path,distance,palms,head?eye:null,glow)){
+       phase('lap');
+       signal(true);
+     }
+   }
    tip.copy(stack.position).applyQuaternion(engine.quaternion).add(engine.position);
    const speed=(odometer-old)/Math.max(.00001,dt);
    exhaust(old,odometer,(beat,fraction)=>{
@@ -545,5 +560,5 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    beginBuild();
  }
  lights(0,0);
- return {state,update,root,hall:peek?.hall,portalCentre:freight?.portalCentre,trayCentre:freight?.trayCentre,previewRoute,get points(){return state.phase==='bridge'?bridge.points:points},dispose(){card?.dispose();daySky?.dispose();root.traverse(o=>{if(o.isInstancedMesh)o.dispose()})}};
+ return {state,update,root,get encounter(){return stops?.mode},hall:peek?.hall,portalCentre:freight?.portalCentre,trayCentre:freight?.trayCentre,previewRoute,get points(){return state.phase==='bridge'?bridge.points:points},dispose(){card?.dispose();daySky?.dispose();root.traverse(o=>{if(o.isInstancedMesh)o.dispose()})}};
 }

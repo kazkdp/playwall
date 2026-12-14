@@ -2,7 +2,7 @@
 
 ## Quest 3 track playtest · 14 December 2026
 
-Touch a blue guide with a fingertip or palm and sweep along it. The sleepers, rails and bridge bays follow the same motion. After you start, a 3.5-second pause fills up to 20 cm at a time, prioritising gaps. The gold pulse and whistle launch the Emerald Express for a continuous circuit. The train returns to the left gate before the next blueprint appears. The shutter changes worlds after every two circuits.
+Touch a blue guide with a fingertip or palm and sweep along it. The sleepers, rails and bridge bays follow the same motion. After you start, a 3.5-second pause fills up to 20 cm at a time, prioritising gaps. The gold pulse and whistle launch the Emerald Express for a circuit. The train returns to the left gate before the next blueprint appears. The shutter changes worlds after every two circuits.
 
 The 14 builds start with Meadow Loop, Flying Eight, Cedar Cape and Corkscrew. The remaining builds introduce a slalom, a suspension bridge, twin spirals, a dip, a reversed crossing, opposing hills, a left coil, a pinched waist, a crossed spiral and a final pair of crests. The player never has to walk around the track.
 
@@ -11,6 +11,28 @@ The 14 builds start with Meadow Loop, Flying Eight, Cedar Cape and Corkscrew. Th
 - Missing scans use compact dimensions. Only complete, usable scans resize the planning envelope. Furniture can still constrain the route. When all candidates fail, an assisted Meadow Loop remains visible. Use short strokes near the chest and avoid reaching toward obstacles. A room scan cannot guarantee clear reach.
 - `game.state.planner` holds the scan mode, requested and actual build, variant, fallback flag and rejection reasons for the current round. No room data is logged or transmitted.
 - `mineEnabled` in `journey/play.js` is off. Turning it on restores the eight freight journeys including the original loading, geode and delivery interactions. The current playtest skips their assets at scene creation, stop logic and mine clearance.
+
+## The Waystop Deck
+
+The first trip is quiet. On the first suitable trip from round two onwards, a striped balloon brings Pippin to a floating halt. The other six invitations follow in shuffled order with two or three trips between appearances. Each subsequent shuffle includes all seven and avoids repeating the last encounter. The 14 track plans keep their existing order.
+
+Follow the gold glints with either open palm. Lift and sweep towards the wagon for a passenger, parcel or star. A short brush works for the sheep, handle and bell. When a cue is distant, use a short chest-level motion instead of reaching across the room. A missed handoff returns the item for another try. Watching is always enough to continue.
+
+| Invitation | A little help | If left alone |
+| --- | --- | --- |
+| Balloon Passenger | Scoop Pippin aboard for a reunion with Pip at the wharf. | Pippin checks a watch, shrugs and parachutes away. |
+| Cloud Sheep | Wake the sheep after two toots. It rides the wagon and bounces into the sky. | A puff of steam sends it tumbling off the rails with a sneeze. |
+| Postal Moth | Sweep the parcel aboard. The cottage lights up when it arrives. | The ribbon flips the postmaster upside down. |
+| Mini Station | Collect the traveller under the striped awning. A friend waves a handkerchief at the wharf. | An airborne suitcase carries its owner away. |
+| Fallen Star | Send the star home to a kite-shaped constellation. | It sneezes and spirals away. |
+| Express Bell | Brush the bell to send a flock into the sky. The express keeps moving. | A swallow loses its perch and rings the bell. |
+| Water Tower | Tip the blue handle to fill the wagon's can. Three steam rings rise inside the world. | A swallow intervenes and gets splashed. |
+
+### Implementation and assets
+
+- `journey/waystop.js` handles the deck, placement and palm gestures. The existing filtered construction samples support motion without a pinch or grip. A blocked site, planner fallback or near-wall warning defers the draw. Room scans cannot guarantee safe reach.
+- `journey/encounters.js` schedules one scene and drives its invitation, timeout, ride and payoff. The balloon keeps its own parachute and retry timing in `journey/balloon.js`. The other scenes live in `sheep.js`, `deliveries.js`, `sky-visitors.js` and `water-tower.js`. The train resumes from its actual stop and the wharf sequence follows wagon distance in either world.
+- Rebuild `model/Waystops.glb` from this folder with `blender -b -t 4 --python-exit-code 1 -P blender/waystops/build.py` (Blender 4.3). The script includes `deck.py`. Geometry and pivots use millimetres, +Y up and +Z towards the player. All 31 parts share one 2048² WebP atlas. Ordinary trips continue if the asset fails to load.
 
 ## Windroot and Lantern Marsh
 

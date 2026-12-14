@@ -1,12 +1,12 @@
-# Little Railway · Quest 3 track playtest · 14 December 2026
+# Little Railway · Waystop Deck · 14 December 2026
 
 Game-only work under `src/games/little-railway/`. Follow root AGENTS.md.
 Quest confirmed the ceiling fix on bb3717d. Play-space bounds span the entire scan and cannot identify an interior corner.
 Railway independently validates vertical bounds for furniture filtering and track clearance.
 
 ## Active contracts
-- `game.js` loads the train, Windroot, Lantern Marsh, Gates, Wayside, optional TrackKit and three skies.
-- `journey/play.js` defaults to mineEnabled=false. Build → gold → continuous lap → return.
+- `game.js` loads the train, Windroot, Lantern Marsh, Gates, Wayside, optional Waystops and TrackKit and three skies.
+- `journey/play.js` defaults to mineEnabled=false. Build → gold → optional Waystop → lap → return.
 - The berth still signals sunset and the return leg. The shutter swaps worlds every two rounds.
 - Turn mineEnabled on to restore the eight freight journeys, SDK interaction and geode.
 - `builds.js` supplies 14 modular recipes. `room-route.js` fits independent wings and hills.
@@ -29,7 +29,7 @@ Railway independently validates vertical bounds for furniture filtering and trac
 - Align yoke with sleeper pitch, seated 1 mm into the wood. Only the stones bob. Use procedural fallback without GLB.
 - Run python src/games/little-railway/blender/track_kit/run.py from repo root for a new 128-sample bake.
 - Nine parts, 4,512 triangles and one 2048² WebP atlas. Mail and overhead fittings are reserved for later.
-- Debug shows measured left/right/forward reach. Keep 14 sequential builds. Shuffle and waystops remain deferred.
+- Debug shows measured left/right/forward reach. Keep 14 sequential builds. Track shuffle remains deferred.
 - Low obstructions may trigger an eased rise. Crossings lift together to preserve separation.
 - Ignore flush wall boxes within 3 cm of the glass. Only full, usable scans constrain extents.
 - All recipes rejected means state.planner.fallback=true and a classic assisted Meadow Loop.
@@ -39,10 +39,19 @@ Railway independently validates vertical bounds for furniture filtering and trac
 - Alpine assets removed. Keep Glasswater dormant, including tide.js, tide-route.js and tests.
 - Keep summer-sky.webp for daylight. Shared texture loading moved to texture.js.
 
+## Waystop Deck
+- Based on origin/main 927d577. Mine and dormant worlds unchanged. Keep the 14 tracks sequential.
+- Rebuild Waystops.glb with blender/waystops/build.py plus deck.py. 31 parts, 32,228 triangles, one 2048² WebP.
+- journey/waystop.js schedules the balloon first from round 2, then shuffled 2/3-trip gaps. One surprise at most.
+- Defer an unsafe draw. Short chest motions assist distant prompts. Ignored invitations always resolve.
+- journey/encounters.js drives the deck. balloon.js handles Pippin, the parachute and the reunion.
+- sheep.js, deliveries.js, sky-visitors.js and water-tower.js animate the six other encounters.
+- Brush for sheep, bell and water. Lift and sweep for passenger, station, parcel and star. Express never stops.
+- Reuse the open wagon, per-eye clip, existing motion curves and wharf. World reveals follow the train.
+
 ## Checks and next steps
-- 186 railway and 185 repository tests passed, 72 Blender gear poses clear. Production build includes TrackKit.
-- IWER passed on Meadow Loop. Off-guide motion built 0, palm sweep 12, first idle repair 7 more, home returned.
-- Split TrackKit passed Blender fit, 41.21% unique UV coverage, zero repeated pixels and WebP decode.
-- No physical Quest verification of this milestone. Debug remains opt-in only.
-1. Check the palm and fingertip sweep, pause timing and both gate mounts in passthrough.
-2. Rerun railway clearance tests after any mesh changes.
+- 208/208 railway tests passed, including clearance and freight. Production build passed with chunk-size warning.
+- IWER Quest 3 joint samples completed all seven handoffs or brushes. All seven ignored cues resolved.
+- Simulated 37 sequential trips across both worlds including two complete shuffles. No physical Quest check.
+1. Check seated reach, cue visibility and the wharf payoffs in passthrough.
+2. Check sustained frame time and sound balance before tuning encounter frequency.

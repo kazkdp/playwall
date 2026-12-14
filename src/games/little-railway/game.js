@@ -1,3 +1,4 @@
+import waystopsURL from './model/Waystops.glb?url';
 import {interaction} from './journey/interaction.js';
 import { AssetManager } from '@iwsdk/core';
 import { sfx } from '../kit.js';
@@ -31,11 +32,12 @@ export default {
       skyTexture(new URL('./journey/summer-sky.webp',import.meta.url).href),
       skyTexture(new URL('./journey/sundown.webp',import.meta.url).href),
       skyTexture(new URL('./journey/billows.webp',import.meta.url).href),
+      mineEnabled?null:AssetManager.loadGLTF(waystopsURL,'little-railway-waystops').catch(()=>null),
       kit?AssetManager.loadGLTF(kit,'little-railway-trackkit').catch(()=>null):null
-    ]).then(([asset,station,gates,props,marsh,daySky,painting,billows,trackKit])=>{
+    ]).then(([asset,station,gates,props,marsh,daySky,painting,billows,waystops,trackKit])=>{
       if(disposed){daySky.dispose();painting.dispose();billows.dispose();return}
       game=railway({...ctx,windroot:instance(station),gateModel:instance(gates),
-        trackKit:trackKit?.scene,scenery:props.scene,marshModel:instance(marsh),daySky,painting,billows},instance(asset),sfx);
+        waystops:waystops&&instance(waystops),trackKit:trackKit?.scene,scenery:props.scene,marshModel:instance(marsh),daySky,painting,billows},instance(asset),sfx);
     }).catch(e=>{error=e});
     return {get ready(){return !!game||!!error},get state(){return game?.state??state},
       update(dt,t,touches,hands){if(error)throw error;if(game)game.update(dt,hands,input?.update(game))},
