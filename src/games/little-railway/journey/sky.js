@@ -40,41 +40,50 @@ function atmosphere(parent,painting,billows,daySky){
        float gold=smoothstep(.02,.48,evening);
        float night=smoothstep(.52,.99,evening);
        float cloud=dot(c,vec3(.27,.62,.11));
-       vec3 day=texture2D(dayMap,vec2(uv.x,clamp(.19+pitch*1.86,.02,.98))).rgb;
-       vec3 deck=mix(vec3(.15,.34,.61),vec3(1.,.94,.82),cloud);
-       day=mix(deck,day,smoothstep(-.095,.045,pitch));
-       day=mix(day,vec3(.09,.40,.79),smoothstep(.34,.54,abs(pitch))*step(0.,pitch));
-       vec3 twilight=mix(vec3(.083,.18,.33),vec3(.006,.015,.076),smoothstep(-.1,.25,pitch));
-       twilight+=vec3(.14,.17,.24)*cloud*cloud*(1.-smoothstep(-.07,.03,pitch));
-       twilight+=vec3(.24,.115,.09)*exp(-abs(pitch+.012)*22.)*(1.-night);
-       // Sparse fixed stars, softened to a pixel footprint in each eye.
-       vec2 field=vec2(yaw,pitch)*52.;
-       vec2 cell=floor(field);
-       vec3 h=fract(vec3(cell.xyx)*vec3(.1031,.1030,.0973));
-       h+=dot(h,h.yzx+33.33);
-       vec2 seed=fract((h.xx+h.yz)*h.zy);
-       float r=length(fract(field)-.14-.72*seed);
-       float stars=(1.-smoothstep(.012,max(.067,fwidth(field.x)*1.45),r))*step(.89,seed.x);
-       twilight+=stars*smoothstep(-.01,.12,pitch)*vec3(.32,.43,.62);
-       // Thin moonlit cloud edges keep the far side of the sky from
-       // going flat when the sun drops. A crescent, opposite the sun.
-       twilight+=vec3(.037,.049,.072)*cloud*cloud*smoothstep(-.12,.05,pitch);
-       vec2 moon=vec2(yaw-.267,pitch-.084);
-       float edgeWidth=max(.001,fwidth(pitch));
-       float rim=1.-smoothstep(.018-edgeWidth,.018+edgeWidth,length(moon));
-       rim*=smoothstep(.018-edgeWidth,.018+edgeWidth,length(moon-vec2(.009,.005)));
-       twilight+=vec3(1.,.89,.65)*(.95*rim+.105*exp(-length(moon)*32.));
-       if(meteor>0.&&meteor<1.){
-         vec2 v=vec2(yaw+.36-.31*meteor,pitch-.135+.094*meteor);
-         float tail=clamp(dot(v,vec2(-.956,.29)),0.,.102);
-         float dist=length(v+tail*vec2(.956,-.29));
-         float streak=1.-smoothstep(0.,.0019+edgeWidth,dist);
-         twilight+=vec3(.83,.92,1.)*(streak+.23*exp(-dist*186.))
-           *pow(1.-tail/.102,2.)*sin(3.14159*meteor);
+       // Day and night are uniform across both eyes. Skip the unused
+       // texture and star field outside their brief transitions.
+       if(gold<1.){
+         vec3 day=texture2D(dayMap,vec2(uv.x,clamp(.19+pitch*1.86,.02,.98))).rgb;
+         vec3 deck=mix(vec3(.15,.34,.61),vec3(1.,.94,.82),cloud);
+         day=mix(deck,day,smoothstep(-.095,.045,pitch));
+         day=mix(day,vec3(.09,.40,.79),smoothstep(.34,.54,abs(pitch))*step(0.,pitch));
+         c=mix(day,c,gold);
        }
-       c=mix(mix(day,c,gold),twilight,night);
+       if(night>0.){
+         vec3 twilight=mix(vec3(.083,.18,.33),vec3(.006,.015,.076),smoothstep(-.1,.25,pitch));
+         twilight+=vec3(.14,.17,.24)*cloud*cloud*(1.-smoothstep(-.07,.03,pitch));
+         twilight+=vec3(.24,.115,.09)*exp(-abs(pitch+.012)*22.)*(1.-night);
+         // Sparse fixed stars, softened to a pixel footprint in each eye.
+         vec2 field=vec2(yaw,pitch)*52.;
+         vec2 cell=floor(field);
+         vec3 h=fract(vec3(cell.xyx)*vec3(.1031,.1030,.0973));
+         h+=dot(h,h.yzx+33.33);
+         vec2 seed=fract((h.xx+h.yz)*h.zy);
+         float r=length(fract(field)-.14-.72*seed);
+         float stars=(1.-smoothstep(.012,max(.067,fwidth(field.x)*1.45),r))*step(.89,seed.x);
+         twilight+=stars*smoothstep(-.01,.12,pitch)*vec3(.32,.43,.62);
+         // Thin moonlit cloud edges keep the far side of the sky from
+         // going flat when the sun drops. A crescent, opposite the sun.
+         twilight+=vec3(.037,.049,.072)*cloud*cloud*smoothstep(-.12,.05,pitch);
+         vec2 moon=vec2(yaw-.267,pitch-.084);
+         float edgeWidth=max(.001,fwidth(pitch));
+         float rim=1.-smoothstep(.018-edgeWidth,.018+edgeWidth,length(moon));
+         rim*=smoothstep(.018-edgeWidth,.018+edgeWidth,length(moon-vec2(.009,.005)));
+         twilight+=vec3(1.,.89,.65)*(.95*rim+.105*exp(-length(moon)*32.));
+         if(meteor>0.&&meteor<1.){
+           vec2 v=vec2(yaw+.36-.31*meteor,pitch-.135+.094*meteor);
+           float tail=clamp(dot(v,vec2(-.956,.29)),0.,.102);
+           float dist=length(v+tail*vec2(.956,-.29));
+           float streak=1.-smoothstep(0.,.0019+edgeWidth,dist);
+           twilight+=vec3(.83,.92,1.)*(streak+.23*exp(-dist*186.))
+             *pow(1.-tail/.102,2.)*sin(3.14159*meteor);
+         }
+         c=mix(c,twilight,night);
+       }
        // A pair of broad broken light shafts over the far cloud bank.
-       float shaft=yaw+.264-.48*pitch;
+       float shaft=yaw+.264-.48*pitch+drift*.72;
+       float gild=smoothstep(.15,.55,cloud)*(1.-smoothstep(.55,.85,cloud));
+       c+=vec3(.19,.066,.021)*gild*gold*(1.-night)*(1.-smoothstep(.01,.32,abs(shaft)));
        float ray=1.-smoothstep(.012,.091,abs(shaft));
        ray+=.52*(1.-smoothstep(.002,.027,abs(shaft-.101)));
        c+=vec3(.135,.071,.023)*ray*gold*(1.-night)*smoothstep(-.30,-.08,pitch)*(1.-smoothstep(.04,.15,pitch));

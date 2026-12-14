@@ -8,7 +8,7 @@ const blue=0x237b83,glass=0x224159;
 
 // The mill and its sails have separate pivots from the remote bakehouse.
 export function bakery(land){
- const k=kit(land),{box,cyl,add}=k;
+ const k=kit(land,true),{box,cyl,add}=k;
  const x=.657,z=-3.165;
  // Limewash over a slightly splayed stone tower, with a copper cap.
  cyl(cream,x,.472,z,.214,.57,.132,0,24);
@@ -65,7 +65,7 @@ export function bakery(land){
 }
 
 function buildBakery(land){
- const k=kit(land),{box,cyl,add}=k;
+ const k=kit(land,true),{box,cyl,add}=k;
  // The bakery is cantilevered off the far side of the viaduct.
  box(0x733535,.02,.117,-2.595,.711,.071,.704);
  box(cream,.02,.157,-2.595,.726,.019,.71);

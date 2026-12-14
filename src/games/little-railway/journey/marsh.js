@@ -62,6 +62,10 @@ function horizon(parent,clock,night,beam){
        (1.-smoothstep(ridge-.003,ridge+.003,h))*(.64+.13*j));
    }
    c+=vec3(.13,.13,.18)*exp(-h*38.);
+   // A low ribbon of cool river mist. Keep the horizon and its reflection
+   // continuous across the two eyes, with no transparent fog billboards.
+   float veil=.5+.5*sin(11.*a+clock*.104+sin(a*6.-clock*.2));
+   c+=vec3(.039,.055,.081)*veil*(1.-smoothstep(.0,.051,abs(h-.014)));
    if(!wet){
      vec2 field=vec2(a,h)*112.;
      vec2 cell=floor(field);
@@ -73,6 +77,8 @@ function horizon(parent,clock,night,beam){
      c+=vec3(.047,.103,.108)*max(0.,waves)*.16;
      float silver=1.-smoothstep(.001,.014+.016*abs(waves),abs(a-.246));
      c+=vec3(.19,.26,.33)*silver*max(0.,waves)*smoothstep(.03,.18,h);
+     // Moonlight breaks into pearl points along the strongest crests.
+     c+=vec3(.42,.55,.69)*silver*smoothstep(.83,1.38,waves)*smoothstep(.04,.17,h);
      vec2 q=p.xz-beam.xz;
      c+=vec3(.9,.48,.14)*max(0.,1.-dot(q,q)*7.)*(.44+.19*waves)*smoothstep(.05,.48,-beam.z);
    }
@@ -132,8 +138,12 @@ function causeway(jetty){
    const yaw=Math.atan2(v.x,v.z);
    for(const r of [-.044,.044]){
      const x=p.x+r*Math.cos(yaw),z=p.z-r*Math.sin(yaw);
-     jetty.cyl(0x553e3d,x,p.y/2-.038,z,.009,p.y+.039,.008,0,5);
-     jetty.box(0x553440,x+v.x*.5,p.y-.026+v.y*.5,z+v.z*.5,.012,.014,.246,0,-Math.asin(v.y/v.length()),yaw);
+     // The caps sit below water and inside the bearer. The stringers
+     // overlap along Z so their end faces are hidden too.
+     jetty.add(new T.CylinderGeometry(.008,.009,p.y+.039,5,1,true),0x553e3d,x,p.y/2-.038,z);
+     const bar=new T.BoxGeometry(.012,.014,.246);
+     bar.setIndex(Array.from(bar.index.array.slice(0,24)));
+     jetty.add(bar,0x553440,x+v.x*.5,p.y-.026+v.y*.5,z+v.z*.5,0,-Math.asin(v.y/v.length()),yaw);
    }
  }
 }
@@ -165,7 +175,7 @@ export function lanternMarsh(root,model,billows,engine,car,beam){
      if(o.name!=='LR_Reeds')mirror(land,o,clock);
    });
  }
- const jetty=kit(land);
+ const jetty=kit(land,true);
  for(const [x,y,z] of poles){
    jetty.cyl(0x804d38,x,y/2-.031,z,.009,y+.062,.007,0,6);
    jetty.box(0x693a35,x+.024,y,z,.092,.012,.013);
@@ -177,7 +187,7 @@ export function lanternMarsh(root,model,billows,engine,car,beam){
  Object.assign(wood.material,pane);mirror(land,wood,clock);
  // Low-cost proxies move with the locomotive and van.
  const doubles=[engine,car].map((o,i)=>{
-   const k=kit(land);
+   const k=kit(land,true);
    k.box(i?0xa56a38:0x214741,0,.071,0,.116,.088,i?.19:.281);
    if(!i){
      k.box(0xffc25d,0,.093,.151,.044,.042,.008);
@@ -191,10 +201,6 @@ export function lanternMarsh(root,model,billows,engine,car,beam){
      copy.quaternion.set(-o.quaternion.x,o.quaternion.y,-o.quaternion.z,o.quaternion.w);
    };
  });
- const fog=new T.InstancedMesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({
-   ...pane,map:billows??null,transparent:true,depthWrite:false,opacity:.32,color:0x91bbd7
- }),7);
- fog.renderOrder=3;fog.frustumCulled=false;land.add(fog);
  const pose=new T.Object3D();
  // Small paired rings following a drop or a fish, away from the clear lane.
  const rings=new T.InstancedMesh(new T.RingGeometry(.957,1,40).rotateX(-Math.PI/2),
@@ -202,8 +208,6 @@ export function lanternMarsh(root,model,billows,engine,car,beam){
  rings.name='Lily ripples';rings.frustumCulled=false;rings.renderOrder=2;land.add(rings);
  const silver=new T.Color(0x98dada),fade=new T.Color();
  const swim=koi(land,clock,water,beam,pane),lilies=waterLilies(land,water,pane);
- const mist=[[0,-10,17,1.24],[-2,-7.3,5,.85],[2.5,-6.1,5,.78],
-   [-1.36,-3.45,3,.43],[1.56,-2.7,2,.4],[-1,-1.18,1.14,.18],[.98,-1,1.02,.17]];
  // Broken gold paths travel out from the lamp feet across the water.
  const pools=new T.InstancedMesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),
    new T.ShaderMaterial({...pane,uniforms:{clock},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
@@ -227,40 +231,33 @@ export function lanternMarsh(root,model,billows,engine,car,beam){
    for(const fn of doubles)fn();
    lilies(glow);
    const drops=swim(t);
+   rings.count=0;
    for(let j=0;j<drops.length;j++){
      const {x,z,age}=drops[j];
      for(let i=0;i<2;i++){
        const u=T.MathUtils.clamp((age-.27*i)/2.72,0,1);
+       if(u<=0||u>=1)continue;
        const r=.011+.18*(1-(1-u)**1.5);
        pose.position.set(x,water+.002,z);
        pose.scale.set(r,1,r*.89);pose.updateMatrix();
-       rings.setMatrixAt(j*2+i,pose.matrix);
-       rings.setColorAt(j*2+i,fade.copy(silver).multiplyScalar(Math.sin(u*Math.PI)*(1-u)));
+       rings.setMatrixAt(rings.count,pose.matrix);
+       rings.setColorAt(rings.count++,fade.copy(silver).multiplyScalar(Math.sin(u*Math.PI)*(1-u)));
      }
    }
-   rings.instanceMatrix.needsUpdate=rings.instanceColor.needsUpdate=true;
-   mist.forEach(([x,z,w,h],i)=>{
-     pose.position.set(x+.18*Math.sin(.119*t+i),.05+.012*Math.sin(.34*t+i),z);
-     pose.scale.set(w,h,1);pose.updateMatrix();fog.setMatrixAt(i,pose.matrix);
-   });
-   fog.instanceMatrix.needsUpdate=true;
+   if(rings.count)rings.instanceMatrix.needsUpdate=rings.instanceColor.needsUpdate=true;
    sources.forEach((source,i)=>{
      const moving=source===beam;
-     const [x,,z]=moving?beam:source;
+     const x=moving?beam.x:source[0],z=moving?beam.z:source[2];
      pose.position.set(x+(moving?0:.055),water+.002,z+.17);
      const wake=moving?0:Math.max(0,1-1.4*Math.hypot(x-engine.position.x,z-engine.position.z));
      const bloom=T.MathUtils.smoothstep(charge,i*.112,i*.112+.26)+.83*wake;
      pose.scale.set(moving?.14:.092+.05*bloom,1,moving?.67:.47+.18*bloom);
      if(moving&&z>-.45)pose.scale.setScalar(0);
      pose.updateMatrix();pools.setMatrixAt(i,pose.matrix);
+     if(i<poles.length)glow(x+.057,source[1]-.063,z,.063+.064*(bloom+.12*Math.sin(i+t*2)));
    });
    pools.instanceMatrix.needsUpdate=true;
    glow(.16,.304,-2.394,.11+.12*charge);
-   poles.forEach(([x,y,z],i)=>{
-     const wake=Math.max(0,1-1.4*Math.hypot(x-engine.position.x,z-engine.position.z));
-     const flare=T.MathUtils.smoothstep(charge,i*.112,i*.112+.26)+.83*wake+.12*Math.sin(i+t*2);
-     glow(x+.057,y-.063,z,.063+.064*flare);
-   });
    for(let i=0;i<38;i++){
      const x=i%3===0?.74:-.62;
      glow(x+.18*Math.sin(i*73+t*.19),.086+.079*Math.cos(i*4+t*.48),

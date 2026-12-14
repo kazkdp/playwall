@@ -84,8 +84,10 @@ export function koi(land,clock,water,lamp,pane){
        float back=smoothstep(-.06,.07,local.y);
        float rise=1.-smoothstep(.12,.57,level-point.y);
        c=mix(vec3(.02,.09,.17),c,.45+.32*back+.22*light);
-       c+=vec3(.13,.082,.019)*sin(point.z*65.+clock)*rise;
-       gl_FragColor=vec4(max(c,vec3(.0)),(.062+.372*rise+.11*light)*(.47+.53*back));
+       // A passing stripe of refracted light along the upper flank.
+       float glint=smoothstep(.48,.99,sin(point.z*29.+point.x*13.+clock*1.35));
+       c+=vec3(.28,.19,.065)*glint*back*rise;
+       gl_FragColor=vec4(max(c,vec3(.0)),(.078+.391*rise+.11*light)*(.47+.53*back));
        #include <tonemapping_fragment>
        #include <colorspace_fragment>
      }`

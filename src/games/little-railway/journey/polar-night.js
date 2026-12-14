@@ -6,8 +6,7 @@ const {sin,cos,PI}=Math;
 
 // The folded light, stars and last band of mist share one opaque sky pass.
 // Sample the pigments along the folds so they hold together in stereo.
-export function polarNight(land,clock){
- const grain=pigment();
+export function polarNight(land,clock,grain=pigment()){
  const sky=mesh(land,new T.BoxGeometry(44,44,44),new T.ShaderMaterial({
    side:T.BackSide,depthWrite:false,uniforms:{clock,grain:{value:grain}},
    vertexShader:`
@@ -37,9 +36,9 @@ export function polarNight(land,clock){
       c+=ice*(light+.31*hem)*(.07+.62*brush.r*brush.g+.23*brush.b);
       c+=vec3(.13,.065,.28)*(1.-smoothstep(.0,.1,abs(y-.18+.065*sin(9.*u))));
       vec2 stars=vec2(x,y)*83.;
-      float seed=texture2D(grain,(floor(stars)+.5)/128.).b;
+      float seed=texelFetch(grain,ivec2(mod(floor(stars),128.)),0).b;
       float r=length(fract(stars)-.5);
-      c+=smoothstep(.91,1.,seed)*(1.-smoothstep(.015,.17,r))*(.78+.22*sin(clock+seed*500.));
+      c+=smoothstep(.91,1.,seed)*(1.-smoothstep(.015,max(.17,fwidth(stars.x)*.72),r))*(.78+.22*sin(clock+seed*500.));
       gl_FragColor=vec4(c,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -52,7 +51,7 @@ export function polarNight(land,clock){
 // A vanishing blue back, a ribbed pearl belly, tapered pectoral fins and
 // paired flukes. Bend the whole silhouette in one draw, including its stars.
 export function whale(land,clock){
- const k=kit(land);
+ const k=kit(land,true);
  const rings=[[-1.43,.035,.083],[-1.31,.26,.065],[-1.04,.376,.042],[-.6,.43,0],
    [-.14,.393,-.022],[.33,.297,-.03],[.82,.177,-.007],[1.32,.069,.078],[1.54,.05,.14]];
  const xyz=[],rgb=[];
@@ -92,7 +91,13 @@ export function whale(land,clock){
    shader.uniforms.clock=clock;
    shader.vertexShader='uniform float clock;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
     vec3 transformed=position;
-    transformed.y+=.34*smoothstep(-.34,1.7,position.x)*sin(clock*1.48-position.x*1.6);
+    // A line of starlight travels from head to tail.
+    float wave=sin(clock*1.48-position.x*1.6);
+    transformed.y+=.34*smoothstep(-.34,1.7,position.x)*wave;
+   `);
+   shader.vertexShader=shader.vertexShader.replace('#include <color_vertex>',`
+     #include <color_vertex>
+     vColor.rgb+=vec3(.06,.26,.24)*smoothstep(.09,.39,position.y)*(.62+.38*sin(clock*1.48-position.x*1.6));
    `);
  };
  return (t,glow)=>{

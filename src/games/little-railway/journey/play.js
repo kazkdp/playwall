@@ -1,3 +1,4 @@
+import {rails as scenicRails} from './scenic-track.js';
 import {halt,localService} from './halt.js';
 import {farewells,nextMoment} from './farewells.js';
 import {starfall} from './summit.js';
@@ -96,6 +97,10 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    screws:batch(new T.CircleGeometry(.00235,6).rotateX(-Math.PI/2).translate(0,.0015,0),0xd89743,capacity*2),
    rails:batch(new T.BoxGeometry(.0053,.009,1),0x897975,capacity*2)
  };
+ // Interior rails overlap end to end. The end caps are buried inside
+ // the next piece. Keep the room-side joinery and fasteners intact.
+ const steel=inside.rails.geometry;
+ steel.setIndex(Array.from(steel.index.array.slice(0,24)));
  const guides=batch(new T.BoxGeometry(freight?.005:.009,.005,1),0x36cfff,capacity*2,false);
  const ghost=batch(new T.BoxGeometry(.127,.003,.008),0x158bed,capacity,false);
  const pulse=batch(new T.BoxGeometry(.14,.006,.018),0xffc445,12,false);
@@ -111,7 +116,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
  const lamp=engine.getObjectByName('Headlamp'),lampPos=new T.Vector3();
  const marsh=lanternMarsh(root,marshModel,billows,engine,car,lampPos);
  const hills=mineStop?null:honeywind(root,hillSky??daySky??painting,puff);
- const summit=mineStop?null:starfall(root,puff);
+ const summit=mineStop?null:starfall(root,puff,lampPos,hills.grain);
  const farewell=mineStop?null:farewells(root);
  const destinations=[
    {land:wind,hooks:windHooks},
@@ -194,6 +199,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
  const tone=new T.Color(),dummy=new T.Object3D(),state={world:'Windroot',phase:'build',deliveries:0,round:1,built:0,total:0,beams:0};
  const starts=[];
  const peek=freight?createPeek(stage,root,freight.portalCentre,state,sfx):null;
+ let roomSegments,refreshInside,innerStart;
  let path,segments,points,builder,distance=parked,odometer=parked,elapsed=0,timer=0,dirty=true;
  let stop,release=0,passTime=0,service,berth,moment,motion;
  let bridgeAnimating=false,lastStart=-1,beamSweep,help,bayRails,railMetres;
@@ -230,7 +236,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    state.roomLength=path.room*scale;
    state.route=path.spec;
    freight?.reset(state,path,(eyeY-y)/scale);
-   points=[];segments=[];
+   points=[];segments=[];innerStart=undefined;
    function fill(a,b,build){
      const n=Math.ceil((b-a)/.033);
      for(let i=0;i<n;i++){
@@ -243,7 +249,8 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
          const normal=path.at(t+.001).sub(path.at(t-.001));
          return path.at(t).add(new T.Vector3(normal.z,0,-normal.x).setLength(.04*side));
        }
-       const pair=[-1,1].map(sign=>{
+       if(s>=path.room)innerStart??=a+(b-a)*i/n;
+       const pair=s>=path.room?null:[-1,1].map(sign=>{
          const u=offset(a+(b-a)*i/n,sign),v=offset(a+(b-a)*(i+1)/n,sign);
          const len=u.distanceTo(v);
          return {mid:u.clone().lerp(v,.5),len:len+.0015,yaw:Math.atan2(v.x-u.x,v.z-u.z),tilt:-Math.asin((v.y-u.y)/len)};
@@ -252,6 +259,8 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
      }
    }
    fill(0,lead,false);fill(lead,path.room-lead,true);fill(path.room-lead,path.length,false);
+   roomSegments=segments.filter(seg=>seg.s<path.room);
+   refreshInside=true;
    nodes.reset(path,segments,context);
    starts.length=0;lastStart=-1;state.beams=0;bridgeAnimating=false;
    sounds.reset();
@@ -274,11 +283,12 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    o.setMatrixAt(o.count++,dummy.matrix);
  }
  function tracks(){
-   const pools=[guides,ghost,...Object.values(inside),...Object.values(outside)];
+   const pools=[guides,ghost,...Object.values(outside)];
+   if(refreshInside)pools.push(...Object.values(inside));
    for(const o of pools)o.count=0;
    sparks.count=0;
    let animating=false;
-   for(const {p,angle,pitch,pair,idx,s} of segments){
+   for(const {p,angle,pitch,pair,idx,s} of refreshInside?segments:roomSegments){
      const {sleepers,plates,screws,rails}=s<path.room?outside:inside;
      const age=idx<0?1:starts[idx]===undefined?-1:elapsed-starts[idx];
      const done=age>=0;
@@ -302,7 +312,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
 
      for(const sign of [-1,1]){
        const dx=.04*sign*Math.cos(angle),dz=-.04*sign*Math.sin(angle);
-       if(fall===1&&p.z> -3.6){
+       if(fall===1&&p.z> -1.55){
          place(plates,p.x+dx,p.y-.007+bounce,p.z+dz,angle,1,1,0,pitch);
          if(pin>0){
            const seat=1.19;
@@ -310,6 +320,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
              p.z+dz*seat,angle+sign*(1-pin)*Math.PI,1,1,0,pitch);
          }
        }
+       if(!pair)continue;
        const {mid,len,yaw,tilt}=pair[sign<0?0:1];
        if(lay<1)place(guides,mid.x,mid.y-.004,mid.z,yaw,len,1,0,tilt);
        if(lay>0){
@@ -322,10 +333,24 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
        }
      }
    }
-   for(const o of pools)o.instanceMatrix.needsUpdate=true;
-   if(inside.sleepers.instanceColor)inside.sleepers.instanceColor.needsUpdate=true;
-   if(outside.sleepers.instanceColor)outside.sleepers.instanceColor.needsUpdate=true;
-   sparks.instanceMatrix.needsUpdate=true;dirty=animating;
+   if(refreshInside){
+     scenicRails(path,innerStart,segments.length-roomSegments.length,
+       (mid,len,yaw,tilt)=>place(inside.rails,mid.x,mid.y-.004,mid.z,yaw,len,1,0,tilt));
+     refreshInside=false;
+   }
+   // Upload only the live prefix, even when the next animation frame
+   // rewrites a pool before the renderer has consumed the last one.
+   pools.push(sparks);
+   for(const o of pools)if(o.count){
+     upload(o.instanceMatrix,o.count);
+     if(o.instanceColor)upload(o.instanceColor,o.count);
+   }
+   dirty=animating;
+ }
+ function upload(attribute,count){
+   attribute.clearUpdateRanges();
+   attribute.addUpdateRange(0,attribute.itemSize*count);
+   attribute.needsUpdate=true;
  }
  tracks();
  const rear=new T.Vector3(),front=new T.Vector3(),forward=new T.Vector3(0,0,1);

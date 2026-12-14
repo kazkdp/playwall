@@ -35,7 +35,7 @@ Railway independently validates vertical bounds for furniture filtering and trac
 - All recipes rejected means state.planner.fallback=true and a classic assisted Meadow Loop.
 - Clearance is unverified in fallback. A 12 cm sideways chest stroke helps there or when all guides are distant.
 - One palm or fingertip sweep starts automatic construction. A seated 16 cm chest sweep also works. Freight keeps its original assistance.
-- Initialise the flock hidden. Always update world animation, indoor rails and room guides.
+- Initialise the flock hidden. Update world animation and room guides. Rebuild fixed scenic-track.js rails once per plan.
 - Alpine assets removed. Keep Glasswater dormant, including tide.js, tide-route.js and tests.
 - Keep summer-sky.webp for daylight. Shared texture loading moved to texture.js.
 
@@ -52,8 +52,8 @@ Railway independently validates vertical bounds for furniture filtering and trac
 ## Worlds and checks
 - Lotus Hollow retired at 4ef0b4c. journey/koi.js supplies two deeper koi and two lilies to marsh.js under the reflections.
 - halt.js adds far passenger stops to the first three worlds. Honeywind bakery and delivery berth sit together on the viaduct.
-- Rebuild the locomotive via node model/build.mjs. Both buffer beams now meet the running board. Pivots unchanged.
+- Rebuild the locomotive via node model/build.mjs. Keep both buffer beams flush. One procedural Crystal Wagon is already coupled.
 - summit.js and polar-night.js build the snowbound observatory, lights and sky whale. farewells.js adds passive return moments.
 - Earlier IWER tests covered seven invitations and misses. No physical Quest check of this version.
 1. Check single-sweep building, the rear stops, clouds and koi on Quest.
-2. Check the whale sightline, crossing and sustained frame time in Starfall Summit on rounds 7–8.
+2. Use the README rendering checklist on Quest. Check sustained frame time through rounds 7–8.

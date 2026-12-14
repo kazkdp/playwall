@@ -82,6 +82,7 @@ export function highSummer(land,painting,time,grain){
 // the sails. Compute the field wash per vertex, including the cloud shadow.
 const wind=`
  uniform float time,front,amber;
+ uniform vec2 sailAxis;
  varying vec3 tint;
  vec3 breeze(vec3 p){
    float a=p.x+.43*p.z+.18*sin(4.*p.z);
@@ -97,6 +98,15 @@ const wind=`
    c*=mix(vec3(1.),vec3(1.07,.74,.64),amber);
    c+=vec3(.31,.192,.057)*light*amber;
    c+=vec3(.26,.183,.056)*(.24*max(0.,b.y)+b.x);
+   // Follow the actual sail angle. Project the four blades onto the
+   // sloping pasture along the same sun direction as the tower shade.
+   vec2 delta=p.xz-vec2(.657,-2.902);
+   if(dot(delta,delta)<1.6){
+     vec2 wheel=vec2(delta.x+1.69*delta.y,p.y-.712-1.83*delta.y);
+     vec2 local=abs(vec2(dot(wheel,sailAxis),dot(wheel,vec2(-sailAxis.y,sailAxis.x))));
+     float sweep=(1.-smoothstep(.02,.12,min(local.x,local.y)))*(1.-smoothstep(.31,.44,length(local)));
+     c*=mix(vec3(1.),vec3(.65,.72,.91),sweep);
+   }
    return mix(c,vec3(.68,.61,.37),smoothstep(5.,15.,length(p.xz)));
  }
 `;
@@ -107,6 +117,10 @@ const finish=`
    ${output}
  }
 `;
+
+function distanceToMillPath(x,z){
+ return abs(x-.19+.46*(z+2.45)-.061*sin((z+2.45)*5.));
+}
 
 // Rasterise the rail bed once into the height field. Leave a valley open
 // under the long span. Keep both rail shoulders broad enough for the curves.
@@ -145,6 +159,7 @@ export function fields(land,uniforms,random){
  ballast.setAttribute('color',new T.Float32BufferAttribute(colours,3));ballast.setIndex(faces);
  mesh(land,ballast,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})).name='Ballast';
  const color=new T.Color(),tints=[];
+ const wheat=new T.Color(0xffcd51),olive=new T.Color(0x84964a),ochre=new T.Color(0x655257),sand=new T.Color(0xffda8f);
  for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
    const r=index(i,j);
    let x=(i-offset)*step,z=-j*step;
@@ -167,12 +182,12 @@ export function fields(land,uniforms,random){
    if(j===0)y=-1.8;
    pos.setXYZ(r,x,y,z);
    const patch=.46+.19*hill+.14*sin(z*5.+x*4.)+.18*random();
-   color.setHex(0xa86929).lerp(new T.Color(0xffcd51),patch);
+   color.setHex(0xa86929).lerp(wheat,patch);
    const farrow=sin(.82*x-z*3.+sin(1.36*x));
-   color.lerp(new T.Color(0x84964a),.72*ease(farrow,.31,.93));
-   color.lerp(new T.Color(0x655257),.63*valley);
-   const path=abs(x-.19-.11*sin((z+2.45)*5.));
-   color.lerp(new T.Color(0xffda8f),.85*(1-ease(path,.046,.122))*(1-ease(abs(z+2.99),.56,.75)));
+   color.lerp(olive,.72*ease(farrow,.31,.93));
+   color.lerp(ochre,.63*valley);
+   const path=distanceToMillPath(x,z);
+   color.lerp(sand,.85*(1-ease(path,.046,.122))*(1-ease(abs(z+2.99),.56,.75)));
    const shade=exp(-((x-.83)**2*6+(z+3.21)**2*14))+exp(-((x+.65)**2*4+(z+2.97)**2*9));
    color.multiplyScalar((1-.49*shade)*(.61+.39*ease(gap,.046,.28)));
    if(j===0)color.setHex(0x36232c);
@@ -185,14 +200,21 @@ export function fields(land,uniforms,random){
    grid.index.setX(n,grid.index.getX(n+1));grid.index.setX(n+1,v);
  }
  grid.computeVertexNormals();
+ // The slope never changes. Bake diffuse falloff once and drop the
+ // unused normal and UV buffers from the animated ground.
+ const normals=grid.attributes.normal,paint=grid.attributes.color;
+ for(let i=0;i<pos.count;i++){
+   const light=.78+.47*(-.61*normals.getX(i)+.66*normals.getY(i)+.36*normals.getZ(i));
+   paint.setXYZ(i,paint.getX(i)*light,paint.getY(i)*light,paint.getZ(i)*light);
+ }
+ grid.deleteAttribute('normal');grid.deleteAttribute('uv');
  const soil=mesh(land,grid,new T.ShaderMaterial({
    uniforms,vertexColors:true,side:T.DoubleSide,
    vertexShader:wind+`
      varying vec2 fieldUV;
      void main(){
        fieldUV=position.xz*vec2(.68,1.35);
-       float light=.78+.47*dot(normal,vec3(-.61,.66,.36));
-       tint=wash(color*light,position,breeze(position));
+       tint=wash(color,position,breeze(position));
        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
      }`,fragmentShader:`
        varying vec3 tint;
@@ -241,7 +263,8 @@ function tufts(land,uniforms,ground,random){
  let count=0;
  for(let i=0;i<1650&&count<grass.count;i++){
    const z=-.17-random()**1.5*4.9,x=(random()-.5)*(2.36-z*.93);
-   if(ground(x,z,true)<.157||Math.hypot(x,z+2.64)<.54)continue;
+   if(ground(x,z,true)<.157||Math.hypot(x-.657,z+3.165)<.254||
+      (abs(z+2.99)<.73&&distanceToMillPath(x,z)<.089))continue;
    pose.position.set(x,ground(x,z)-.009,z);pose.rotation.y=random()*6.28;
    pose.scale.set(.039,.039+.067*random(),.039);pose.updateMatrix();
    grass.setMatrixAt(count,pose.matrix);

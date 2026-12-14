@@ -12,6 +12,8 @@ The 14 builds start with Meadow Loop, Flying Eight, Cedar Cape and Corkscrew. Th
 - `game.state.planner` holds the scan mode, requested and actual build, variant, fallback flag and rejection reasons for the current round. No room data is logged or transmitted.
 - `mineEnabled` in `journey/play.js` is off. Turning it on restores the eight freight journeys including the original loading, geode and delivery interactions. The current playtest skips their assets at scene creation, stop logic and mine clearance.
 
+The train has one baked locomotive and one open Crystal Wagon built in Three.js by `wagon()` in `journey/art.js`. The same wagon carries the passengers and cargo.
+
 ## The Waystop Deck
 
 The first trip is quiet. On the first suitable trip from round two onwards, a striped balloon brings Pippin to a floating halt. Cloud Sheep appears on the next suitable trip. The remaining five are shuffled. There is a quiet trip after every four encounters, so a clear run features all seven by round nine. Each subsequent shuffle includes all seven and avoids repeating the last encounter. The 14 track plans keep their existing order.
@@ -47,6 +49,19 @@ The cedar shutter changes destinations every two circuits. The eight-round cycle
 **Rounds 7–8 · Starfall Summit (30.2 m).** A climbing figure eight passes a snowbound observatory and returns over the outbound line. `journey/summit.js` builds the valley, lodge, sequential lamps and drifting snow. `journey/polar-night.js` draws the aurora and stars in one sky pass and bends the passing whale in its vertex shader. No additional GLB or sky download is required.
 
 Each location remembers its previous return moment. Windroot alternates among swallows, seeds and a meteor. Marsh lanterns follow the train and the water hosts either drifting candles or spiralling fireflies. Paper birds and a kite take turns above Honeywind. Starfall gets occasional shooting stars. These moments require no gesture.
+
+### Rendering checklist · Quest 3
+
+| Destination | What to check while riding | Parked triangles before → after |
+| --- | --- | ---: |
+| Windroot | Look across the cloud bank at sunset. Light should brush the canopy as the cloud shadow passes. Check the crescent and stars at night. | 135,252 → 115,412 |
+| Lantern Marsh | Lean sideways. Mist should meet its reflection without a seam. Look for moonlight on wave crests and glints along both koi. | 155,342 → 129,852 |
+| Honeywind Hills | Watch the rotating sail shadow cross the pasture. The footpath through the grass should lead to the mill. | 163,423 → 139,822 |
+| Starfall Summit | Follow the train light over the snow, then check the whale against the aurora and watch for stutter as the flakes drift. | 174,254 → 145,686 |
+
+The figures compare the scene graph with `5ceab0a`. Load the game models, use a 1.1 × 0.66 m window with no scan and head at (0, 0.2, 1.15), preview rounds 1, 3, 5 and 7 in order and advance each by 40 updates at 1/60 s. Sum triangles across visible meshes including active instances before camera culling. Measure frame time separately on Quest during construction and a moving lap.
+
+The fixed rails behind the window rebuild once per plan. Each straight chord covers at most four sections and deviates by at most 0.35 mm at the original joints. Sleeper spacing, the wheel path and the room-side construction sequence stay independent of this simplification.
 
 ### Retired and dormant worlds
 

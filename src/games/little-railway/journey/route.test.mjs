@@ -1,4 +1,5 @@
-import {hillsRoute} from './hills-route.js';
+import {rails as scenicRails} from './scenic-track.js';
+import {hillsRoute,summitRoute} from './hills-route.js';
 import {loadScene} from './scenery-fixture.mjs';
 const props=await loadScene('Wayside');
 import {test} from 'node:test';
@@ -519,5 +520,24 @@ test('both gate stones seat under the bearer and clear small windows and floor',
        assert.equal(p.z,-.026);
      }
    }
+ }
+});
+
+test('fixed rails join both sockets at full gauge without gaps on all four lines',()=>{
+ for(const interior of [skyRoute,marshRoute,hillsRoute,summitRoute]){
+   const {path}=buildRoute(0,compact,interior);
+   const steps=Math.ceil((path.length-path.room)/.033);
+   const ends=[new Vector3(.40,0,0),new Vector3(.32,0,0)];
+   let count=0;
+   scenicRails(path,path.room,steps,(mid,len,yaw,tilt)=>{
+     const side=count++%2;
+     const half=new Vector3(Math.sin(yaw)*Math.cos(tilt),-Math.sin(tilt),Math.cos(yaw)*Math.cos(tilt))
+       .multiplyScalar((len-.0015)/2);
+     assert.ok(mid.clone().sub(half).distanceTo(ends[side])<1e-7);
+     ends[side].copy(mid).add(half);
+   });
+   assert.ok(count>0&&count<2*steps&&count<=2000);
+   assert.ok(ends[0].distanceTo(new Vector3(-.40,0,0))<1e-7);
+   assert.ok(ends[1].distanceTo(new Vector3(-.32,0,0))<1e-7);
  }
 });

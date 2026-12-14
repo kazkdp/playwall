@@ -5,7 +5,7 @@ export function mesh(parent,geo,m,x=0,y=0,z=0){
   const o=new T.Mesh(geo,m);parent.add(o);o.position.set(x,y,z);return o;
 }
 // Batch the stationary geometry for each rigid unit using vertex colours.
-export function kit(parent){
+export function kit(parent,compact=false){
  const shapes=[];
  function add(g,c,x,y,z,rz=0,rx=0,ry=0,colors){
    // Bake a warm upper edge and cooler occluded undersides into the batch.
@@ -31,12 +31,16 @@ export function kit(parent){
    if(baked){
      // Bake sun, cool ambient and fine pigment variation into static vertices.
      const {position:p,normal:n,color:c}=geo.attributes;
+     // Static scenery can pack colour (including highlights above 1)
+     // into half floats without quantising positions or mesh pivots.
+     const paint=compact?new T.Float16BufferAttribute(c.count*3,3):c;
      for(let i=0;i<c.count;i++){
        const sun=Math.max(0,-.54*n.getX(i)+.76*n.getY(i)+.36*n.getZ(i));
        const grain=.09*Math.sin(318*p.getX(i)+193*p.getY(i)+412*p.getZ(i));
        const light=.66+sun*.89+grain;
-       c.setXYZ(i,c.getX(i)*light,c.getY(i)*(.11+.86*light),c.getZ(i)*(.27+.64*light));
+       paint.setXYZ(i,c.getX(i)*light,c.getY(i)*(.11+.86*light),c.getZ(i)*(.27+.64*light));
      }
+     geo.setAttribute('color',paint);
      geo.deleteAttribute('normal');
      return mesh(parent,geo,new T.MeshBasicMaterial({vertexColors:true}));
    }

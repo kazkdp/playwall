@@ -33,8 +33,8 @@ function viaduct(k){
 }
 
 function countryside(land,ground,rand,uniforms){
- const k=kit(land);
- const stone=kit(land);
+ const k=kit(land,true);
+ const stone=kit(land,true);
  viaduct(stone);
  const arches=stone.finish(true);
 
@@ -86,7 +86,7 @@ function countryside(land,ground,rand,uniforms){
    }
  }
  k.finish(true).name='Mill valley';
- const trees=kit(land);
+ const trees=kit(land,true);
  const palettes=[[0x853129,0xc34421,0xfa6821,0xffae37],[0xac5526,0xe57b1f,0xffab22,0xffe260],
    [0x354a3a,0x566627,0x8e9a2b,0xc4c93d]];
  for(const [x,z,r,p] of [[-.825,-2.984,.325,0],[-1.13,-2.86,.223,1],[-.454,-3.143,.22,2],
@@ -97,11 +97,12 @@ function countryside(land,ground,rand,uniforms){
    for(let j=0;j<5;j++){
      const a=j*2.4;
      const cx=x+r*(.148+.45*cos(a)),cy=y+r*(1.29+.087*j),cz=z+r*.45*sin(a);
-     trees.add(new T.CylinderGeometry(.036*r,.077*r,.9*r,5),0x683432,x+r*(.15+.215*cos(a)),cy-.432*r,z+.215*r*sin(a),-.72,0,-a);
+     trees.add(new T.CylinderGeometry(.036*r,.077*r,.9*r,5,1,true),0x683432,x+r*(.15+.215*cos(a)),cy-.432*r,z+.215*r*sin(a),-.72,0,-a);
      for(let f=0;f<6;f++){
        const s=r*(f===0?.54:.136+rand()*.159);
        const u=rand()*6.28,h=f===0?0:rand()*.59-.194;
-       trees.add(new T.IcosahedronGeometry(1).scale(1.15*s,s,s),
+       const bud=f&&s<.051?new T.OctahedronGeometry(1):new T.IcosahedronGeometry(1);
+       trees.add(bud.scale(1.15*s,s,s),
          palettes[p][f===0?j%3:Math.min(3,Math.floor((h+.2)*5))],
          cx+(f?.445*r*cos(u):0),cy+r*h,cz+(f?.38*r*sin(u):0),.4*rand());
      }
@@ -110,7 +111,7 @@ function countryside(land,ground,rand,uniforms){
  // Dark cypress clusters beyond the pasture.
  for(let i=0;i<42;i++){
    const x=3.7*sin(i*45),z=-7.8-rand()*.8,h=.23+rand()*.49;
-   trees.add(new T.IcosahedronGeometry(1).scale(.19*h,.65*h,.19*h),i%2?0x516454:0x48504e,x,ground(x,z)+h*.37,z);
+   trees.add(new T.ConeGeometry(.19*h,1.3*h,5),i%2?0x516454:0x48504e,x,ground(x,z)+h*.37,z);
  }
  const canopy=trees.finish(true);
  canopy.name='Copper orchard';
@@ -125,8 +126,8 @@ function countryside(land,ground,rand,uniforms){
    shader.fragmentShader='uniform sampler2D grain; varying vec3 worldLeaf;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
      vec2 uvLeaf=worldLeaf.xy+worldLeaf.z*vec2(.55,-.84);
      vec3 mottling=texture2D(grain,uvLeaf*vec2(1.1,1.7)).rgb;
-     outgoingLight*=.63+.65*mottling.r+.24*mottling.b;
-     outgoingLight+=vec3(.38,.125,.012)*smoothstep(.58,.78,mottling.g);
+     outgoingLight*=.73+.51*mottling.r+.12*mottling.b;
+     outgoingLight+=vec3(.22,.102,.012)*smoothstep(.58,.78,mottling.g);
      outgoingLight=mix(outgoingLight,vec3(.39,.47,.37),.65*smoothstep(4.,8.,-worldLeaf.z));
      #include <opaque_fragment>
    `);
@@ -142,6 +143,7 @@ function leafFall(land){
  const tint=new T.Color(),pose=new T.Object3D();
  for(let i=0;i<leaves.count;i++)leaves.setColorAt(i,tint.setHex([0xffd155,0xee4622,0xec7f19][i%3]));
  return (time,front)=>{
+   leaves.count=front< -2.17||front>4.6?10:36;
    for(let i=0;i<leaves.count;i++){
      const burst=i>=10;
      const u=burst?(front+2.49-.032*i)*.168:(time*.106+i*.379)%1;
@@ -166,7 +168,7 @@ export function honeywind(root,painting,puff){
  const rand=()=>((seed=seed*16807%2147483647)/2147483647);
  const time={value:0},front={value:-8};
  const grain={value:pigment()};
- const uniforms={time,front,grain,amber:{value:0}};
+ const uniforms={time,front,grain,amber:{value:0},sailAxis:{value:new T.Vector2(1,0)}};
  highSummer(land,painting,time,grain);
  const ground=fields(land,uniforms,rand);
  countryside(land,ground,rand,uniforms);
@@ -174,13 +176,14 @@ export function honeywind(root,painting,puff){
  const chimney=millStop.clone().add(new T.Vector3(-.146,.48,-.54));
  land.traverse(o=>{if(o.material)Object.assign(o.material,pane)});
  let speed=.26;
- return {land,dispose(){grain.value.dispose()},animate(dt,s,glow,kind){
+ return {land,grain:grain.value,dispose(){grain.value.dispose()},animate(dt,s,glow,kind){
    uniforms.amber.value=(kind==='kite'?.78:.34)*T.MathUtils.smoothstep(s,0,12);
    const t=time.value+=dt;
    front.value=(s-3.14)*1.72;
    const gust=1-T.MathUtils.smoothstep(Math.abs(front.value+.704),0,1.25);
    speed=T.MathUtils.damp(speed,.26+.067*sin(.61*t)+.88*gust,2,dt);
    sails.rotation.z-=speed*dt;
+   uniforms.sailAxis.value.set(cos(sails.rotation.z),sin(sails.rotation.z));
    leaves(t,front.value);
    if(puff&&s<22&&Math.floor(2.7*t)>Math.floor(2.7*(t-dt)))puff(chimney,0,true);
    for(const side of [-1,1])glow(millStop.x+.014+side*.156,millStop.y+.11,millStop.z-.298,.082+.06*gust);

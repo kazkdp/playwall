@@ -103,6 +103,12 @@ export function sunlight(engine,wagon){
         wash*=mix(vec3(1.),vec3(.23,.36,.68),lrNight);
         wash*=mix(vec3(1.),vec3(.65,.76,.92),lrShade*(1.-lrNight));
         outgoingLight*=mix(wash,vec3(1.15,.96,.74),paper);
+        ${tree?`
+          // Sun catches the left-hand tips as the crown moves through
+          // the cloud shadow. Use canopy height in place of a rim pass.
+          float rim=smoothstep(.32,.53,lrPoint.y-.31*lrPoint.x);
+          outgoingLight+=vec3(.175,.075,.009)*rim*lrGold*(1.-lrNight)*(1.-.8*lrShade);
+        `:''}
         ${seed?`
           float reach=lrPoint.y<0.?smoothstep(.72,1.,lrCharge):
             smoothstep(0.,.24,lrCharge+lrPoint.x*1.55+.07);

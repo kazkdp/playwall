@@ -8,7 +8,7 @@ const frost=0xa4c9ed,slate=0x354374,wood=0x532635,brass=0xffac4b,teal=0x196279;
 
 // The snowfield rolls into a ring of peaks. Bake the moonlight, crag
 // shadows, distant haze and warm spill from the lodge once at construction.
-function valley(land,grain){
+function valley(land,grain,clock,beam){
  const g=new T.PlaneGeometry(32,19,116,76).rotateX(-PI/2).translate(0,0,-9.5);
  const p=g.attributes.position;
  const colors=new Float32Array(3*p.count);
@@ -36,17 +36,27 @@ function valley(land,grain){
    c.toArray(colors,3*i);
  }
  g.setAttribute('color',new T.BufferAttribute(colors,3));
- g.deleteAttribute('normal');
+ g.deleteAttribute('normal');g.deleteAttribute('uv');
  const mat=new T.MeshBasicMaterial({vertexColors:true});
  mat.onBeforeCompile=shader=>{
    shader.uniforms.frostGrain={value:grain};
-   shader.vertexShader='varying vec2 iceUV;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+   shader.uniforms.snowTime=clock;
+   shader.uniforms.snowLamp={value:beam};
+   shader.vertexShader='uniform vec3 snowLamp; uniform float snowTime; varying vec3 frostLight; varying vec2 iceUV;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
      vec3 transformed=position;
      iceUV=position.xz*.28+position.y*.19;
+     // Green and violet washes advance in step with the curtain overhead.
+     float arc=1.64*position.x+.52*position.z+.17*snowTime;
+     float band=smoothstep(.12,1.,sin(arc+1.16*sin(arc*1.54-.32*snowTime)));
+     frostLight=mix(vec3(.022,.004,.052),vec3(.002,.095,.063),band);
+     frostLight*=smoothstep(1.4,4.5,-position.z);
+     vec3 lamp=position-snowLamp;
+     frostLight+=vec3(.53,.19,.027)*(1.-smoothstep(.05,.85,dot(lamp,lamp)));
+
    `);
-   shader.fragmentShader='uniform sampler2D frostGrain; varying vec2 iceUV;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+   shader.fragmentShader='uniform sampler2D frostGrain; varying vec3 frostLight; varying vec2 iceUV;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
      vec3 mark=texture2D(frostGrain,iceUV).rgb;
-     outgoingLight*=.71+.45*mark.r+.14*mark.b;
+     outgoingLight=(outgoingLight+frostLight)*(.71+.45*mark.r+.14*mark.b);
      #include <opaque_fragment>
    `);
  };
@@ -121,9 +131,12 @@ function forest(k,{hill,shadow},rand){
      const r=(.24-.047*i)*h,b=y+(.156+.179*i)*h;
      const u=x+.038*i*r*sin(x*20);
      // Offset scalloped skirts break the silhouette of each snow shelf.
-     const skirt=new T.CylinderGeometry(.006*h,r,.32*h,12,2);
+     // The darker inner bough provides the underside. The snow
+     // over it needs no separate base or buried top cap.
+     const skirt=new T.CylinderGeometry(0,r,.32*h,12,2);
      const v=skirt.attributes.position;
      for(let j=0;j<v.count;j++){
+       if(v.getY(j)>.15*h)continue;
        const a=Math.atan2(v.getX(j),v.getZ(j));
        const lobe=cos(6*a+i*.31),width=1+.19*lobe+.11*sin(a*3+x*15+i);
        const w=v.getY(j)<0?width:.72;
@@ -131,6 +144,7 @@ function forest(k,{hill,shadow},rand){
      }
      skirt.computeVertexNormals();
      k.add(skirt.clone(),i%2?0x123047:0x135067,u,b+.15*h,z,0,0,i*1.36);
+     skirt.setIndex(Array.from(skirt.index.array.slice(0,skirt.groups[0].count)));
      k.add(skirt.scale(1.01,1.01,1.01),i%2?0x80b5dc:0x9bcef1,u,b+.197*h,z,0,0,i*1.36);
      if(h<.69)continue;
      for(let j=0;j<6;j++){
@@ -174,11 +188,11 @@ function causeway(k){
  return lamps;
 }
 
-export function starfall(root,puff){
+export function starfall(root,puff,beam=new T.Vector3(),sharedGrain){
  const land=group(root),clock={value:0};
  land.name='Starfall Summit';land.visible=false;
- const grain=polarNight(land,clock),hill=valley(land,grain);
- const k=kit(land);
+ const grain=polarNight(land,clock,sharedGrain),hill=valley(land,grain,clock,beam);
+ const k=kit(land,true);
  let seed=751;
  const rand=()=>((seed=seed*16807%2147483647)/2147483647);
  forest(k,hill,rand);
@@ -186,21 +200,46 @@ export function starfall(root,puff){
  const lamps=causeway(k);
  k.finish(true).name='Summit lodge and firs';
  const swim=whale(land,clock);
- const snow=new T.InstancedMesh(new T.OctahedronGeometry(.008),new T.MeshBasicMaterial({color:0xd4faff}),92);
- const pose=new T.Object3D(),chimney=new T.Vector3(-.364,.804,-2.83);
+ const chimney=new T.Vector3(-.364,.804,-2.83);
+ // Keep the drift seeds on the GPU. The only changing inputs are the
+ // sky clock and one wind vector, independent of the number of flakes.
+ const wind={value:new T.Vector2()};
+ const flakes=new T.InstancedBufferGeometry().copy(new T.TetrahedronGeometry(.01));
+ flakes.deleteAttribute('uv');flakes.deleteAttribute('normal');
+ const seeds=[],drift=[];
+ flakes.instanceCount=92;
+ for(let i=0;i<flakes.instanceCount;i++){
+   seeds.push(2.55*sin(i*137),i*.618%1,-.31-4.42*((i*.732)%1),.061+.018*sin(i*7));
+   drift.push(cos(i),-sin(i),.86+.38*sin(i));
+ }
+ flakes.setAttribute('seed',new T.InstancedBufferAttribute(new Float32Array(seeds),4));
+ flakes.setAttribute('drift',new T.InstancedBufferAttribute(new Float32Array(drift),3));
+ const snow=mesh(land,flakes,new T.ShaderMaterial({
+   uniforms:{clock,wind},
+   vertexShader:`
+     uniform float clock;
+     uniform vec2 wind;
+     attribute vec4 seed;
+     attribute vec3 drift;
+     void main(){
+       float u=fract(seed.y+clock*seed.w);
+       vec3 p=vec3(seed.x+dot(wind,drift.xy),2.21-2.54*u,seed.z);
+       p+=position*drift.z*min(1.,min(8.*u,9.*(1.-u)));
+       gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+     }`,
+   fragmentShader:`
+     void main(){
+       gl_FragColor=vec4(.66,.95,1.,1.);
+       #include <tonemapping_fragment>
+       #include <colorspace_fragment>
+     }`
+ }));
  snow.frustumCulled=false;
- land.add(snow);
  land.traverse(o=>{if(o.material)Object.assign(o.material,{stencilWrite:true,stencilRef:128,stencilFunc:T.EqualStencilFunc})});
- return {land,dispose(){grain.dispose()},animate(dt,s,glow){
+ return {land,dispose(){if(!sharedGrain)grain.dispose()},animate(dt,s,glow){
    const t=clock.value+=dt;
    swim(t,glow);
-   for(let i=0;i<snow.count;i++){
-     const u=(t*(.061+.018*sin(i*7))+i*.618)%1;
-     pose.position.set(2.55*sin(i*137)+.24*cos(t+i),2.21-2.54*u,-.31-4.42*((i*.732)%1));
-     pose.scale.setScalar(Math.min(1,u*8,(1-u)*9)*(.86+.38*sin(i)));
-     pose.updateMatrix();snow.setMatrixAt(i,pose.matrix);
-   }
-   snow.instanceMatrix.needsUpdate=true;
+   wind.value.set(.24*cos(t),.24*sin(t));
    if(Math.floor(2*t)>Math.floor(2*(t-dt)))puff(chimney,0,true);
    for(const x of [-.38,.38])glow(x,.429,-2.318,.108);
    for(let i=0;i<4;i++)glow(-.38+i*.164,.3,-2.51,.177);
