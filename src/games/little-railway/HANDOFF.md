@@ -1,7 +1,7 @@
 # Little Railway · Quest 3 track playtest · 14 December 2026
 
 Game-only work under `src/games/little-railway/`. Follow root AGENTS.md.
-Quest ceiling fix after 18a3512. Core play-space.js now validates padded downward planes before selecting the lowest valid ceiling.
+Quest confirmed the ceiling fix on bb3717d. Play-space bounds span the entire scan and cannot identify an interior corner.
 Railway independently validates vertical bounds for furniture filtering and track clearance.
 
 ## Active contracts
@@ -17,7 +17,9 @@ Railway independently validates vertical bounds for furniture filtering and trac
 - Add ?debug=1 for the local planner card with scan values, raw/kept counts and rejections.
 - The core supplies bounded XR meshes as world boxes. Retain labels on conversion to stage space.
 - envelope.js excludes shells and slabs before sizing and fitting. It samples the train plus local deck bounds.
-- Meadow Loop stays compact. Later builds use open +Z up to 2.65 rail metres and fit each side independently.
+- Meadow Loop stays compact. Later builds use open +Z up to 2.85 rail metres and fit each side independently.
+- Scanned centreline limits per side are 0.90 m ordinary, 0.96 m coil, 1.16 m Summit coil only at scale 1.
+- Debug shows measured left/right/forward reach. Keep 14 sequential builds. Shuffle and waystops remain deferred.
 - Low obstructions may trigger an eased rise. Crossings lift together to preserve separation.
 - Ignore flush wall boxes within 3 cm of the glass. Only full, usable scans constrain extents.
 - All recipes rejected means state.planner.fallback=true and a classic assisted Meadow Loop.
@@ -27,9 +29,9 @@ Railway independently validates vertical bounds for furniture filtering and trac
 - Keep summer-sky.webp for daylight. Shared texture loading moved to texture.js.
 
 ## Checks and next steps
-- 164/164 game tests passed, including a simulated 14-round no-scan cycle, freight and clearance.
-- Inverted ceiling regression planned all 14 requested routes without fallback. npm test passed 185/185.
+- 181/181 game tests passed, including a simulated 14-round no-scan cycle, freight and clearance.
+- Open-plan screenshot regression fits all 14 in sequence without fallback. Cedar Cape reaches 0.90 m left at scale 1.
 - npm run build passed with the Vite chunk-size warning. No browser or physical Quest verification.
-1. Confirm ceilY above floorY + 1.4 and rounds 1–4 on Quest with ?debug=1. Capture the card if Meadow repeats.
+1. Check Cedar Cape framing and Summit Express with ?debug=1. Zero boxes means unseen obstacles remain possible.
 2. Compare seated reach, crossing selection and sustained frame rate with a scanned room.
 3. Use those results to tune builds before expanding the catalog. World work stays paused.

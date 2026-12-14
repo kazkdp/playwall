@@ -166,7 +166,9 @@ test('mine sits well beside each loading stop and draws inward for a narrow room
 
 
 const compact={boxes:[],scale:.8,glass:0,y:0};
-for(const context of [compact,fit(.9,1.4),fit(1.65),fit(2.75,3,[sofa])]){
+const openPlan={scale:1,y:.31,glass:0,boxes:[],
+ space:{scanned:true,tooClose:false,x0:-5,x1:2.43,z1:4.38,floorY:-.94,ceilY:1.66}};
+for(const context of [compact,fit(.9,1.4),fit(1.65),fit(2.75,3,[sofa]),openPlan]){
  for(const [index,recipe] of builds.entries()){
   test(recipe.name+' train, deck and track clearance '+(context.space?.x1??'no scan'),()=>{
    const {path,diagnostics}=buildRoute(index,context);
@@ -260,7 +262,7 @@ const livingRoom={
  ...fit(2,3.5),eye:{z:1},
  space:{scanned:true,x0:-2,x1:2,z1:3.5,floorY:-1,ceilY:1.5}
 };
-const couch={label:'COUCH',min:{x:-2,y:-1,z:0},max:{x:-.52,y:-.065,z:2.1}};
+const couch={label:'COUCH',min:{x:-2,y:-1,z:0},max:{x:-.52,y:-.065,z:2.5}};
 const cabinet={label:'OTHER',min:{x:.66,y:-1,z:0},max:{x:2,y:1,z:3}};
 function inspect(path,check){
  for(let s=0;s<path.room;s+=.005)check(path.at(s));
@@ -340,4 +342,44 @@ test('Quest inverted ceiling still fits all fourteen requested builds in order',
    recent.push(d.actual);
    if(recent.length>4)recent.shift();
  }
+});
+
+test('open-plan bounds keep all 14 sequential builds forward of the wall',()=>{
+ const recent=[];
+ for(const [i,recipe] of builds.entries()){
+   const {path,diagnostics}=buildRoute(i,openPlan,undefined,recent);
+   assert.equal(diagnostics.actual,recipe.name);
+   assert.equal(diagnostics.fallback,false);
+   recent.push(diagnostics.actual);
+   if(recent.length>4)recent.shift();
+   let left=0,right=0,front=0;
+   inspect(path,p=>{
+     left=Math.max(left,-p.x);right=Math.max(right,p.x);front=Math.max(front,p.z);
+   });
+   const max=recipe.shape==='summit'?1.16:recipe.shape==='spiral'?.96:.90;
+   assert.ok(Math.max(left,right)<=max+.001,recipe.name);
+   assert.ok(i?front>2.8&&front<=2.851:front<.8,recipe.name);
+   if(i===2)assert.ok(left>.85&&right<.45);
+   if(i===12)assert.ok(left>=1.15&&right<=.901);
+ }
+});
+
+test('Summit can mirror its wider coil without widening both wings',()=>{
+ const space={...openPlan.space,x0:-1.1};
+ const {path,diagnostics}=buildRoute(12,{...openPlan,space});
+ assert.equal(diagnostics.actual,'Summit Express');
+ let right=0;
+ inspect(path,p=>{assert.ok(p.x>=-.901);right=Math.max(right,p.x)});
+ assert.ok(right>=1.15&&right<=1.161);
+ checkBridge(path);
+});
+
+test('a shorter sofa can be passed at its end instead of crossed',()=>{
+ const short={...couch,max:{...couch.max,z:2.1}};
+ const {path,diagnostics}=buildRoute(10,{...livingRoom,boxes:[short,cabinet]});
+ assert.equal(diagnostics.actual,'Spiral Stair');
+ inspect(path,p=>{
+   assert.ok(p.x+.10<cabinet.min.x);
+   if(p.x<short.max.x+.1&&p.z<short.max.z+.1)assert.ok(p.y-.04>short.max.y);
+ });
 });

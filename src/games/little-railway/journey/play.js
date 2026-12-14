@@ -194,7 +194,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    else{
      const result=buildRoute(index,context,world,preview?[]:recent);
      state.planner=result.diagnostics;
-     card?.draw(state.round,state.planner,context.space,scale,y);
+     card?.draw(state.round,state.planner,context.space,scale,y,result.path);
      path=result.path;
      if(preview)recent.length=0;
      recent.push(path.spec.name);

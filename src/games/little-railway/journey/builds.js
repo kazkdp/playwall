@@ -41,13 +41,16 @@ export function buildScale(scale,space,glass){
   return Math.min(scale,Math.max(.48,Math.min((side-.17)/.76,reach)));
 }
 
+// The scan is a bounding rectangle, possibly spanning several rooms.
+// Limit centreline reach from the wall centre in rail metres (scale <= 1).
+const forward=2.85, normalWing=.90, coilWing=.96, summitWing=1.16;
 function bounds({space,scale,glass,y,boxes}){
   const {x0,x1,z1,scanned,tooClose}=space;
   const full=hasRoomBounds(space);
   // Placeholder extents from an incomplete scan are not measured boundaries.
   // Furniture and vertical clearance are still checked in every mode.
-  const sides=full?[-x0,x1].map(v=>Math.min(2.55,(v-.17)/scale)):[1.16,1.16];
-  const maxDepth=full?Math.min((z1-glass)/scale-.26,2.65):1.16;
+  const sides=full?[-x0,x1].map(v=>Math.min(summitWing,(v-.17)/scale)):[summitWing,summitWing];
+  const maxDepth=full?Math.min((z1-glass)/scale-.26,forward):1.16;
   // A cabinet along an entire flank cannot be bypassed by shortening
   // the trip. Trim just that side before trying dozens of coil widths.
   for(const {min,max} of boxes){
@@ -56,10 +59,7 @@ function bounds({space,scale,glass,y,boxes}){
     if(min.x>0)sides[1]=Math.min(sides[1],min.x/scale-.11);
     if(max.x<0)sides[0]=Math.min(sides[0],-max.x/scale-.11);
   }
-  // Keep the engine within a toy-sized circuit and the track instance
-  // budget, but let open floor extend past the player's initial position.
-  const target=full?Math.min(2.65,Math.max(1.16,maxDepth)):1.16;
-  return {sides,maxDepth,target,mode:full?'scanned':tooClose?'near wall':scanned?'partial':'compact'};
+  return {sides,maxDepth,mode:full?'scanned':tooClose?'near wall':scanned?'partial':'compact'};
 }
 
 // Try different families before repeating the previous build. Only accepted
@@ -68,7 +68,7 @@ export function buildRoute(index,context,interior,recent=[]){
   const ctx={...context,space:context.space??{}};
   ctx.boxes=furnitureBoxes(context.boxes,ctx.space,ctx.glass,ctx.y);
   const counts={raw:context.boxes.length,kept:ctx.boxes.length};
-  const {sides,maxDepth,target,mode}=bounds(ctx),clear=clearance(ctx);
+  const {sides,maxDepth,mode}=bounds(ctx),clear=clearance(ctx);
   const requested=builds[index],rejected=[];
   // All recipes share the gate centres. Avoid a full search when a solid
   // intersects the same fixed segment in every candidate.
@@ -86,18 +86,31 @@ export function buildRoute(index,context,interior,recent=[]){
   for(const recipe of options){
     const {name,shape}=recipe;
     // The introductory loop stays within reach. Expand subsequent builds.
-    const depth=Math.min(maxDepth,recipe===builds[0]?recipe.depth:target);
-    // Reserve extra width for the coil beyond the crossing on Summit only.
-    const limits=sides.map(v=>Math.min(v,mode==='scanned'||shape==='summit'?2.55:.84));
+    const depth=recipe===builds[0]?Math.min(maxDepth,recipe.depth):maxDepth;
+    const limits=sides.map((v,i)=>{
+      const coil=recipe.twin||recipe.coil===(i?1:-1);
+      const cap=mode==='scanned'?(coil?coilWing:normalWing):.84;
+      return Math.min(v,cap);
+    });
     if(recipe.narrowEntry)limits[0]=Math.min(.58,limits[0]);
     clear.reason=null;
     let plan;
     if(!blocked&&Math.min(...limits)>=radius){
-      plan=shape?adventure(recipe,limits,depth,clear):fitWings(recipe,limits,depth,clear);
+      if(shape==='summit'){
+        // Only the crossed coil needs 1.15 m. Try each side, keeping the
+        // opposite lobe within the ordinary wing limit.
+        for(const i of [0,1]){
+          if(sides[i]<1.15)continue;
+          const trial=limits.slice();
+          trial[i]=sides[i];
+          plan=adventure(recipe,trial,depth,clear);
+          if(plan)break;
+        }
+      }else plan=shape?adventure(recipe,limits,depth,clear):fitWings(recipe,limits,depth,clear);
     }
     if(!plan){
       const widthBlocked=Math.min(...limits)<radius||
-        (shape==='summit'&&Math.max(...limits)<1.15)||
+        (shape==='summit'&&Math.max(...sides)<1.15)||
         (recipe.twin&&Math.min(...limits)<.72)||
         (recipe.coil&&limits[recipe.coil<0?0:1]<.72);
       const reason=blocked?'gate clearance':widthBlocked?'width':depth<(shape?1.14:.62)?'depth':clear.reason??'turn geometry';

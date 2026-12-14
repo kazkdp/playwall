@@ -15,7 +15,12 @@ export function debugCard(stage,w,h,glass){
   card.position.set(-w/2+width/2+.012,h/2-height/2-.012,glass+.018);
   stage.add(card);
   return {
-    draw(round,d,space,scale,y){
+    draw(round,d,space,scale,y,path){
+      let left=0,right=0,front=0;
+      for(let s=0;s<path.room;s+=.02){
+        const {x,z}=path.at(s);
+        left=Math.max(left,-x);right=Math.max(right,x);front=Math.max(front,z);
+      }
       const {scanned,tooClose,x0,x1,z1,floorY,ceilY}=space??{};
       const lines=[
         '#'+round+'  '+d.mode+'  '+d.requested+' → '+d.actual,
@@ -23,13 +28,14 @@ export function debugCard(stage,w,h,glass){
         'scale '+num(scale)+'   y '+num(y)+'   floor '+num(floorY)+'   ceil '+num(ceilY),
         'scanned '+!!scanned+'   tooClose '+!!tooClose,
         'x0 '+num(x0)+'   x1 '+num(x1)+'   z1 '+num(z1),
+        'track m   L '+num(left*scale)+'   R '+num(right*scale)+'   forward '+num(front*scale),
         ...d.rejected.slice(0,3).map(r=>r.name+' • '+r.reason)
       ];
       g.fillStyle='#09222d';g.fillRect(0,0,960,420);
       g.font='bold 36px sans-serif';
       lines.forEach((line,i)=>{
-        g.fillStyle=i===0?'#89fff1':i<5?'white':'#ffcf87';
-        g.fillText(line,20,47+49*i,920);
+        g.fillStyle=i===0?'#89fff1':i<6?'white':'#ffcf87';
+        g.fillText(line,20,42+44*i,920);
       });
       map.needsUpdate=true;
     },
