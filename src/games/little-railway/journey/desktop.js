@@ -1,13 +1,15 @@
 import {centre as mineCentre} from './cavern.js';
 import {recess,toMine,sandSlope} from './mine.js';
 import {capacity} from './cargo.js';
-import {journeys} from './route.js';
+import {journeys as freightRoutes} from './route.js';
+import {builds} from './builds.js';
 import {kit} from './art.js';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {valleyTexture} from './lake.js';
-import {railway} from './play.js';
+import {skyTexture} from './texture.js';
+import {railway,mineEnabled} from './play.js';
+const journeys=mineEnabled?freightRoutes:builds;
 const $=id=>document.getElementById(id);
 async function start(){
  const scene=new T.Scene(),cam=new T.PerspectiveCamera(42,1,.005,60);
@@ -63,9 +65,9 @@ async function start(){
  const windroot=(window.windrootModel?await loader.parseAsync(Uint8Array.from(atob(window.windrootModel),c=>c.charCodeAt(0)).buffer,''):await loader.loadAsync('../model/Windroot.glb')).scene;
  const loadProp=async(data,url)=>(data?await loader.parseAsync(Uint8Array.from(atob(data),c=>c.charCodeAt(0)).buffer,''):await loader.loadAsync(url)).scene;
  const [gateModel,scenery]=await Promise.all([loadProp(window.gateModel,'../model/Gates.glb'),loadProp(window.waysideModel,'../model/Wayside.glb')]);
- const daySky=await valleyTexture(window.daySky||'summer-sky.webp');
- const painting=await valleyTexture(window.paintedLake||"sundown.webp");
- const billows=await valleyTexture(window.cloudBank||"billows.webp");
+ const daySky=await skyTexture(window.daySky||'summer-sky.webp');
+ const painting=await skyTexture(window.paintedLake||"sundown.webp");
+ const billows=await skyTexture(window.cloudBank||"billows.webp");
  const rooms={small:[.9,1.4],family:[1.65,2.4],sofa:[1.65,2.4],large:[2.75,3.4]};
  const space=()=>{
    const size=rooms[$('room').value];
@@ -133,11 +135,12 @@ async function start(){
    cam.updateMatrixWorld();
  }
  function resize(){
-   pan.copy(game.trayCentre).multiplyScalar(game.root.scale.x).add(game.root.position);
+   if(game.trayCentre)pan.copy(game.trayCentre).multiplyScalar(game.root.scale.x).add(game.root.position);
    cameraRound=game.state.round;
    $('route').value=1+(cameraRound-1)%journeys.length;
    renderer.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;
    const extra=Math.max(0,1.18/cam.aspect-1);
+   if(!game.state.route)return;
    const {bridge,height}=game.state.route;
    const depth=bridge==='suspension'||bridge==='stone'?.44:bridge?.19:cameraRound%journeys.length===2?.16:0;
    const night=bridge==='suspension';

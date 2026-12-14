@@ -70,7 +70,7 @@ test('a visit pauses loading, then restores the mine and resumes the delivery',a
  const bytes=await readFile(new URL('../model/emerald-express.glb',import.meta.url));
  const engine=(await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),'')).scene;
  const stage=new Group(),head=new Group(),sfx={tone(){},noise(){},success(){}};
- const game=railway({PW:1.4,PH:.78,group:stage,room:{glassZ:0},painting:new Texture(),previewHead:head},engine,sfx);
+ const game=railway({mineStop:true,PW:1.4,PH:.78,group:stage,room:{glassZ:0},painting:new Texture(),previewHead:head},engine,sfx);
  const {root,state,hall}=game;
  function tick(p){game.update(1/60,p?[{id:'test',assist:true,shape:{palm:root.localToWorld(p.clone())}}]:[])}
  for(const p of game.points)tick(p);

@@ -60,8 +60,8 @@ function lobe(sign,width,d,angle,crossed,spiral,height,high){
 export function adventure(spec,limits,depth,clear,mineFits){
   const crossed=spec.shape!=='spiral',climb=spec.shape!=='eight';
   const height=climb ? .398 : .095;
-  for(let d=depth;d>=1.1399;d-=.06){
-    if(!mineFits(height,d))continue;
+  for(let d=depth;d>=1.1399;d=d>1.14?Math.max(1.14,d-.06):0){
+    if(mineFits&&!mineFits(height,d))continue;
     // Open the crossing angle as far as depth permits.
     let angle=half;
     if(crossed){
@@ -89,19 +89,22 @@ export function adventure(spec,limits,depth,clear,mineFits){
     // approach dives beneath the crossing along with it.
     let first,last;
     if(crossed){
-      first=fit(1,false,true);last=fit(-1,climb,false);
+      first=fit(1,false,!spec.reverse);last=fit(-1,climb,!!spec.reverse);
       if(climb&&(!first||!last)){
         first=fit(1,true,false);last=fit(-1,false,true);
       }
     }else{
-      first=fit(-1,true,false);last=fit(1,true,false);
-      if(!first&&!last)continue;
+      if(spec.coil!==1)first=fit(-1,true,false);
+      if(spec.coil!==-1)last=fit(1,true,false);
+      if((!first&&!last)||(spec.twin&&(!first||!last)))continue;
       first??=fit(-1,false,false);
       last??=fit(1,false,false);
     }
     if(!first||!last)continue;
     const flat=first.length+last.length;
-    return {flat,centre:first.length,depth:d,height,width:Math.max(first.width,last.width),
+    const variant=crossed?(climb?"crossed spiral":spec.reverse?"under first":"over first"):
+      first.spans.length?(last.spans.length?"twin coils":"left coil"):"right coil";
+    return {variant,flat,centre:first.length,depth:d,height,width:Math.max(first.width,last.width),
       spans:[...first.spans,...last.spans.map(s=>flat-s)],
       at:s=>s<=first.length?first.at(s):last.at(flat-s)};
   }

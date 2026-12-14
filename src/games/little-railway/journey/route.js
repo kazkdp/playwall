@@ -45,12 +45,26 @@ export function route(index=0,context,interior=crossing){
    const line=Math.max(0,Math.min(straight,t-r*angle));
    return new Vector3(-width/2-r*Math.cos(a)+line*Math.sin(angle),0,left+r*Math.sin(a)+line*Math.cos(angle));
  }
- // Invert the 3D arc length once per journey. Keep both station leads level.
- const n=Math.max(1800,Math.ceil(flat*480)),dist=new Float64Array(n+1),samples=[plan?plan.at(0):sample(0)];
- for(let i=1;i<=n;i++){
-   const s=flat*i/n,p=plan?plan.at(s):sample(s);
+ function classic(s){
+   const p=sample(s);
    const t=Math.max(0,Math.min(1,(Math.min(s,flat-s)-lead)/(flat/2-lead-.09)));
-   if(!plan)p.y=height*t*t*(3-2*t);
+   p.y=height*t*t*(3-2*t);
+   return p;
+ }
+ const fitted=plan?{...spec,depth:plan.depth,width:plan.width,height:plan.height}:
+   (blocked||spec.shape)?{...spec,height}:spec;
+ const path=measure(fitted,plan??{flat,at:classic},interior);
+ path.mineOffset=plan?.mineOffset??(blocked?.29:undefined);
+ if(!plan&&!blocked)path.pickup-=spec.bridge==='suspension'?.055:.19;
+ return path;
+}
+
+// All builders use the same 3D odometer, axle solver and world sockets.
+export function measure(spec,plan,interior=crossing){
+ const {flat}=plan;
+ const n=Math.max(1800,Math.ceil(flat*480)),dist=new Float64Array(n+1),samples=[plan.at(0)];
+ for(let i=1;i<=n;i++){
+   const p=plan.at(flat*i/n);
    dist[i]=dist[i-1]+p.distanceTo(samples[i-1]);samples.push(p);
  }
  const room=dist[n],length=room+interior.length;
@@ -78,11 +92,10 @@ export function route(index=0,context,interior=crossing){
    const f=s*n/flat,j=Math.floor(f);
    return dist[j]+(f-j)*(dist[j+1]-dist[j]);
  }
- const centre=plan?chain(plan.centre):room/2;
+ const centre=plan.centre===undefined?room/2:chain(plan.centre);
  const spans=(plan?.spans??[]).map(chain);
- const pickup=plan||blocked?centre+hitch:room/2-(spec.bridge==='suspension'?.055:.19)+hitch;
- const drop=room+interior.berth+hitch;
- return {at,pose,room,length,centre,spans,mineOffset:plan?.mineOffset??(blocked?.29:undefined),spec:plan?{...spec,depth:plan.depth,width:plan.width,height:plan.height}:(blocked||spec.shape)?{...spec,height}:spec,pickup,drop};
+ const pickup=centre+hitch,drop=room+interior.berth+hitch;
+ return {at,pose,room,length,centre,spans,spec,pickup,drop};
 }
 // Transform sensed world boxes into game coordinates. Never treat a missing
 // scan as an empty room. Keep a short sweep option even on a generous scan.
@@ -94,7 +107,7 @@ export function layout(w,h,space,boxes,glass,eyeY){
   const goal=Number.isFinite(eyeY)?eyeY-.39:-Math.min(.18,h*.22);
   const y=Math.min(high,Math.max(low,goal));
   let scale=k;
-  if(!space?.scanned||space.tooClose)scale*=.8;
+  if(!space?.scanned||space.tooClose||!Number.isFinite(space.z1))scale*=.8;
   else scale=Math.min(scale,Math.max(.42,(space.z1-glass-.16)/1.25));
   for(const b of boxes){
     if(b.max.y<y-.24||b.min.y>y+.47||b.max.x<-.61||b.min.x>.61||b.max.z<glass)continue;

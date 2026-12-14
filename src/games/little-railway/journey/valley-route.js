@@ -5,8 +5,7 @@ export const radius=.36;
 // points into the wall. Landmarks are chainages along the same centreline.
 export const berthX=.011;
 export const stationRise=.18,extension=1.20;
-function makeRoute(sky,marsh=false){
-  const extra=sky?extension:0;
+function makeRoute(marsh=false){
   const spans=[];
   let x=radius,z=0,a=0,length=0;
   function sample(span,s){
@@ -22,27 +21,23 @@ function makeRoute(sky,marsh=false){
   }
   const turn=r=>add(Math.abs(r)*Math.PI/2,1/r);
   // Centre the empty wagon at the wharf with the cab just clear of the arch.
-  add(.66+extra);turn(-.29);
+  add(.66+extension);turn(-.29);
   const berth=add(.07-berthX);
   add(.27+berthX);
   // The long loop opens beyond the platform. Two broad reverse bends
   // put the return exactly on the original gate without a hidden jump.
-  const shoulder=marsh?.94:sky?.74:.49;
+  const shoulder=marsh?.94:.74;
   turn(shoulder);turn(shoulder);
   const bridge=add(.27);
-  const east=add(sky?1.54:.73);
-  const bend=sky?-.94:-.60;
+  const east=add(1.54);
+  const bend=-.94;
   turn(bend);
-  if(sky)add(marsh?2.38:3.22);
+  add(marsh?2.38:3.22);
   turn(bend);
   const ridge=length;
-  add(sky?3.55:1.85);turn(sky?-.85:-.5);
+  add(3.55);turn(-.85);
   const tunnel=length;
-  if(sky){
-    add(-z-3.52);turn(-1.25);turn(1.25);add(1.02);
-  }else{
-    add(1.21);turn(-.48);add(.30);turn(.48);add(.46);
-  }
+  add(-z-3.52);turn(-1.25);turn(1.25);add(1.02);
   function atFlat(d){
    let i=spans.length-1;
    while(i&&d<spans[i].start)i--;
@@ -54,14 +49,12 @@ function makeRoute(sky,marsh=false){
      -.18*ease(d,berth+.42,bridge)
      +.092*ease(d,east,ridge)
      -.092*ease(d,ridge+.55,tunnel);
-   else if(sky)p.y=stationRise*ease(d,.14,1.62)
+   else p.y=stationRise*ease(d,.14,1.62)
      +.36*ease(d,berth+.42,bridge+.32)
      +.90*ease(d,east-.45,ridge+.36)
      -.21*ease(d,ridge+.5,ridge+3.2)
      -.96*ease(d,tunnel-.15,length-3.6)
      -.27*ease(d,length-3.55,length-.24);
-   else p.y=.136*ease(d,berth+.13,bridge-.42)+.152*ease(d,east,ridge)
-     -.288*ease(d,ridge+1.27,length-.57);
    return p;
   }
   // Reparameterise by measured 3D distance so gradients cannot slide the wheels.
@@ -85,7 +78,4 @@ function makeRoute(sky,marsh=false){
    }
   };
 }
-export const valleyRoute=makeRoute(false),skyRoute=makeRoute(true);
-export const span=.258, arches=5,start=valleyRoute.bridge-span*arches/2;
-
-export const marshRoute=makeRoute(true,true);
+export const skyRoute=makeRoute(),marshRoute=makeRoute(true);

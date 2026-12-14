@@ -1,0 +1,93 @@
+// Track playtest. Freight mode still has its own level berth and mine clearance.
+import {adventure} from './adventure.js';
+import {clearance,fitWings} from './room-route.js';
+import {measure} from './route.js';
+import {radius} from './valley-route.js';
+
+const timber={bridge:'timber',bays:7,span:.11};
+const stone={bridge:'stone',bays:9,span:.088};
+const cables={bridge:'suspension',bays:9,span:.126};
+
+// Compose the two approaches independently. Widths are fractions of available
+// space beyond the sockets. Crests, bends and extra decks are in travel order.
+const bend=(width,crest=0,weave=0,deck=false)=>({width,crest,weave,deck});
+const pair=(name,left,right,height,deck,depth=1.16)=>({name,wings:[left,right],height,depth,...deck});
+const flight=(name,shape,deck,options)=>({name,shape,...deck,...options});
+export const builds=[
+  pair('Meadow Loop',bend(0),bend(0),0,null,.74),
+  flight('Flying Eight','eight',timber),
+  pair('Cedar Cape',bend(1),bend(.04),.14,timber),
+  flight('Corkscrew','spiral',stone,{coil:1,narrowEntry:true}),
+  pair('River Slalom',bend(0,0,1),bend(0,0,-1),0),
+  pair('High Suspension',bend(1),bend(1),.245,cables),
+  flight('Twin Spirals','spiral',stone,{twin:true}),
+  pair('Sunken Steps',bend(.06),bend(.87),-.145,stone),
+  flight('Lantern Crossing','eight',cables,{reverse:true}),
+  pair('Roller Coaster',bend(.86,.17,0,true),bend(.86,-.17,0,true),0,timber),
+  flight('Spiral Stair','spiral',stone,{coil:-1}),
+  pair('Needle Eye',bend(0,.09,-1),bend(0,.09,-1),-.07,timber),
+  flight('Summit Express','summit',cables),
+  pair('Three Arches',bend(1,.16,0,true),bend(1,.16,0,true),-.04,stone)
+];
+
+// Set scale only at entry. Reserve enough room for the compact crossing
+// without shrinking the entire railway whenever the player leans forward.
+export function buildScale(scale,space,glass){
+  if(!space)return scale;
+  const {x0,x1,z1}=space;
+  const side=Math.min(Number.isFinite(x0)?-x0:Infinity,Number.isFinite(x1)?x1:Infinity);
+  const reach=Number.isFinite(z1)?(z1-glass)/1.42:Infinity;
+  return Math.min(scale,Math.max(.48,Math.min((side-.17)/.76,reach)));
+}
+
+function bounds({space,scale,glass,eye}){
+  const {x0,x1,z1,scanned,tooClose}=space;
+  const full=scanned&&!tooClose&&[x0,x1,z1].every(Number.isFinite);
+  // A partial scan may contract the compact envelope, never enlarge it.
+  const sides=[Number.isFinite(x0)?-x0:Infinity,x1].map(v=>Math.min(full?2.55:1.16,Number.isFinite(v)?(v-.17)/scale:Infinity));
+  const far=Number.isFinite(z1)?(z1-glass)/scale-.26:Infinity;
+  const maxDepth=Math.min(far,full?2.65:1.16);
+  const target=full?(eye?.z>0?Math.max(1.16,eye.z-.34/scale):1.65):1.16;
+  return {sides,maxDepth,target,mode:full?'scanned':tooClose?'near wall':scanned?'partial':'compact'};
+}
+
+// Try different families before repeating the previous build. Only accepted
+// geometry gets a name. No headset positions or room data leave this game.
+export function buildRoute(index,context,interior,recent=[]){
+  const ctx={...context,space:context.space??{}};
+  const {sides,maxDepth,target,mode}=bounds(ctx),clear=clearance(ctx);
+  const requested=builds[index],rejected=[];
+  // Rotate alternatives with the round instead of falling back to Meadow
+  // every time. Sort the most recently played shapes to the end.
+  const options=builds.slice(index).concat(builds.slice(0,index));
+  options.sort((a,b)=>recent.lastIndexOf(a.name)-recent.lastIndexOf(b.name));
+  for(const recipe of options){
+    const {name,shape}=recipe;
+    const depth=Math.min(maxDepth,shape?target:target*recipe.depth/1.16);
+    // Reserve extra width for the coil beyond the crossing on Summit only.
+    const limits=sides.map(v=>Math.min(v,mode==='scanned'||shape==='summit'?2.55:.84));
+    if(recipe.narrowEntry)limits[0]=Math.min(.58,limits[0]);
+    let plan;
+    if(Math.min(...limits)>=radius){
+      plan=shape?adventure(recipe,limits,depth,clear):fitWings(recipe,limits,depth,clear);
+    }
+    if(!plan){
+      const widthBlocked=Math.min(...limits)<radius||
+        (shape==='summit'&&Math.max(...limits)<1.15)||
+        (recipe.twin&&Math.min(...limits)<.72)||
+        (recipe.coil&&limits[recipe.coil<0?0:1]<.72);
+      const reason=widthBlocked?'width':depth<(shape?1.14:.62)?'depth':'turn or clearance';
+      rejected.push({name,reason});
+      continue;
+    }
+    const {height,width,depth:actualDepth,variant}=plan;
+    const {bridge,bays,span}=recipe;
+    const spec={name,shape,bridge,bays,span,height,width,depth:actualDepth};
+    if(name!==requested.name&&!rejected.some(entry=>entry.name===requested.name)){
+      rejected.unshift({name:requested.name,reason:'recently built'});
+    }
+    const diagnostics={requested:requested.name,actual:name,mode,variant,rejected};
+    return {path:measure(spec,plan,interior),diagnostics};
+  }
+  return {path:null,diagnostics:{requested:requested.name,actual:null,mode,rejected}};
+}

@@ -71,7 +71,7 @@ test('the entire sky line clears both vehicles and stops with the wagon level',a
    return mesh;
  },await loadScene('Wayside'),hooks);
  draw([],[],1,.016,new T.Vector3(),()=>{});
- station(root,true,true);
+ station(root,true);
  root.updateMatrixWorld(true);
  root.traverse(o=>{
    if(o.isInstancedMesh&&o.name.startsWith('Wayside ')&&o.count){
@@ -107,7 +107,7 @@ test('baked Windroot replaces both studies and retains the unloading dock',()=>{
  const tree=new T.Mesh(new T.BoxGeometry(),new T.MeshBasicMaterial());
  model.add(tree);
  const animate=skyWorld(root,1.4,.78,-.17,new T.Texture(),new T.Texture(),model);
- station(root,true,true);
+ station(root,true);
  assert.equal(model.parent.name,'LR_IslandAnchor');
  assert.equal(root.getObjectByName('LR_TicketOfficeStudy'),undefined);
  assert.equal(root.getObjectByName('Windroot • island study'),undefined);

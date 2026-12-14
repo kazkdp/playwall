@@ -49,3 +49,17 @@ export function journeyMotion(phase,from,to,room){
    ?t=>at(Math.max(t*.5,t-high))
    :t=>at(Math.min(t,(t+high)*.5));
 }
+
+// Pass the berth without braking. Use the existing launch curve in the room,
+// then ease into the scenic return speed and stop at the opposite gate.
+export function throughMotion(length,berth){
+ const speed=speedFor('lap'),scenic=speedFor('return')*.5;
+ const pass=berth/speed+1.35/2;
+ return t=>{
+   if(t<=pass)return travel(t,length,speed);
+   const u=t-pass;
+   const extra=(scenic-speed)*(u<1?u*u*u*(1-u*.5):u-.5);
+   // travel() takes half the launch time to reach its cruise intercept.
+   return travel(1.35/2+(berth+speed*u+extra)/scenic,length,scenic);
+ };
+}

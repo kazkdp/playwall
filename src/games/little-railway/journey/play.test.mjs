@@ -18,7 +18,7 @@ for(const width of [null,2.75])test('eight complete freight journeys with '+(wid
  const stage=new Group(),sound={tone(o){if(o.f2===466)whistles++},noise(){},success(){}};
  const [windroot,gateModel,scenery,marshModel]=await Promise.all(['Windroot','Gates','Wayside','LanternMarsh'].map(loadScene));
  const seen=new Set();
- const game=railway({marshModel,windroot,gateModel,scenery,painting:new Texture(),billows:new Texture(),PW:1.1,PH:.66,group:stage,room:{glassZ:-.018},space:()=>({scanned:true,z1:2,x0:width?-width:undefined,x1:width??undefined})},engine,sound);
+ const game=railway({mineStop:true,marshModel,windroot,gateModel,scenery,painting:new Texture(),billows:new Texture(),PW:1.1,PH:.66,group:stage,room:{glassZ:-.018},space:()=>({scanned:true,z1:2,x0:width?-width:undefined,x1:width??undefined})},engine,sound);
  const tick=(hands=[])=>game.update(1/60,hands);
  const car=stage.getObjectByName('Crystal Wagon'),gems=stage.getObjectByName('Sun crystals');
  const matrix=new Matrix4(),pos=new Vector3();
@@ -170,5 +170,72 @@ test('a yawed wall uses the starting headset height and stays locked after a lea
  head.position.add(new Vector3(.36,-.32,.15));
  game.update(1/60,[]);
  assert.ok(start.equals(anchor.getWorldPosition(new Vector3())));
+ game.dispose();
+});
+
+import {builds} from './builds.js';
+
+test('sweep all fourteen blueprints with no scan, run through both worlds and wrap',async()=>{
+ const [engine,windroot,gateModel,scenery,marshModel]=await Promise.all(
+   ['emerald-express','Windroot','Gates','Wayside','LanternMarsh'].map(loadScene));
+ const stage=new Group();
+ let whistles=0;
+ const game=railway({windroot,gateModel,scenery,marshModel,group:stage,PW:1.1,PH:.66,
+   room:{glassZ:0},painting:new Texture(),billows:new Texture()},
+   engine,{tone(o){if(o.f2===466)whistles++},noise(){},success(){}});
+ const {state,root}=game;
+ assert.equal(game.hall,undefined);
+ assert.equal(stage.getObjectByName('Sun crystals'),undefined);
+ const tick=(p)=>game.update(1/30,p?[{id:'left',shape:{palm:p.clone().multiplyScalar(root.scale.x).add(root.position)}}]:[]);
+ function swipe(){
+   const phase=state.phase;
+   for(const p of game.points){
+     if(state.phase!==phase)break;
+     tick(p);
+   }
+ }
+ for(const [i,recipe] of builds.entries()){
+   assert.equal(state.round,i+1);
+   assert.equal(state.route.name,recipe.name);
+   assert.equal(state.world,Math.floor(i/2)%2?'Lantern Marsh':'Windroot');
+   assert.equal(state.planner.mode,'compact');
+   if(recipe.bridge){
+     assert.equal(state.phase,'bridge');
+     swipe();
+     assert.equal(state.phase,'settle');
+     for(let n=0;n<90&&state.phase==='settle';n++)tick();
+   }
+   assert.equal(state.phase,'build');
+   swipe();
+   assert.equal(state.phase,'fasten');
+   const phases=new Set();
+   for(let n=0;n<3000&&!['bridge','build'].includes(state.phase);n++){
+     phases.add(state.phase);
+     tick();
+   }
+   assert.deepEqual([...phases],['fasten','gold','lap','return',...(i%2?['shutter']:[])]);
+   assert.equal(state.round,i+2);
+   assert.equal(whistles,i+1);
+   root.traverse(o=>{if(o.isInstancedMesh)assert.ok(o.count<=o.instanceMatrix.count)});
+ }
+ assert.equal(state.route.name,builds[0].name);
+ game.dispose();
+});
+
+test('known obstruction withholds targets, then a clear scan restores a locked build',async()=>{
+ const engine=await loadScene('emerald-express'),stage=new Group();
+ let boxes=[{min:[-.8,-1,0],max:[.8,1,.4]}];
+ const game=railway({group:stage,PW:1.1,PH:.66,painting:new Texture(),billows:new Texture(),
+   room:{glassZ:0,furniture:()=>boxes}},engine,{tone(){},noise(){},success(){}});
+ assert.equal(game.state.phase,'waiting');
+ assert.equal(game.points.length,0);
+ assert.equal(game.state.planner.actual,null);
+ boxes=[];
+ for(let i=0;i<40;i++)game.update(1/60,[]);
+ assert.equal(game.state.phase,'build');
+ assert.ok(game.points.length>0);
+ const points=game.points;
+ for(let i=0;i<40;i++)game.update(1/60,[]);
+ assert.equal(game.points,points);
  game.dispose();
 });

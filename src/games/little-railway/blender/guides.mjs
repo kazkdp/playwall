@@ -10,7 +10,7 @@ import {island} from '../journey/sky.js';
 const folder=process.argv[2];
 if(!folder)throw Error('Specify the output directory');
 const world=new Group(),body=island(world);
-station(world,true);
+station(world);
 world.updateMatrixWorld(true);
 const anchor=body.parent.position;
 const xyz=p=>[p.x-anchor.x,anchor.z-p.z,p.y-stationRise].map(v=>+v.toFixed(6));

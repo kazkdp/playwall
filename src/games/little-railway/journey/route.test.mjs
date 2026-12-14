@@ -3,6 +3,7 @@ const props=await loadScene('Wayside');
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Group,Vector3} from 'three';
+import {buildRoute,builds} from './builds.js';
 import {layout,route,sweep} from './route.js';
 test('track is continuous, distance indexed and both bogies follow the track',()=>{
  for(const extra of [0,1,2,3,4]){
@@ -44,7 +45,11 @@ const rightSofa={min:{x:.83,y:-1,z:.1},max:{x:2,y:.5,z:1.9}};
 const sofa={min:{x:-2,y:-1,z:.1},max:{x:-.83,y:.5,z:1.9}};
 for(const context of [undefined,fit(1.65),fit(.9,1.4),fit(2.75,3,[sofa]),fit(1.66,2.4,[rightSofa]),fit(1,1,[{min:{x:-1,y:-1,z:.6},max:{x:1,y:1,z:2}}])])
 for(const index of [2,3,4,5,6,7])test(route(index).spec.name+' clears the train along the grade '+(context?.space.x1??'fallback'),()=>{
- const path=route(index,context),batches=[];
+ checkBridge(route(index,context));
+});
+
+function checkBridge(path){
+ const batches=[];
  const batch=(geo,color,n)=>{
    const b=new InstancedMesh(geo,new MeshBasicMaterial(),n);batches.push(b);return b;
  };
@@ -63,7 +68,7 @@ for(const index of [2,3,4,5,6,7])test(route(index).spec.name+' clears the train 
    }
  }
  const o=new Group();
- for(let d=.36;d<path.room-.36;d+=.003){
+ for(let d=0;d<path.room;d+=.003){
    for(const [base,x,y,z] of [[.086,.066,.169,.155],[.115,.055,.143,.108]]){
      path.pose(o,d,base);o.updateMatrix();
      const box=new OBB(new Vector3(0,(y+.021)/2,0).applyQuaternion(o.quaternion),new Vector3(x,(y-.021)/2,z)).applyMatrix4(o.matrix);
@@ -71,7 +76,7 @@ for(const index of [2,3,4,5,6,7])test(route(index).spec.name+' clears the train 
        assert.ok(!box.intersectsOBB(part),'obstruction at '+d+' near '+part.center.toArray());
    }
  }
-});
+}
 
 test('adapt wings independently, preserve loading level and limit grade',t=>{
  const compact=fit(.9,1.4),family=fit(1.65),wide=fit(2.75,3),left=fit(1.65,2.4,[sofa]);
@@ -157,4 +162,77 @@ test('mine sits well beside each loading stop and draws inward for a narrow room
    const compact=route(i,fit(.9,1.4));
    assert.ok(compact.mineOffset+.42<=.9);
  }
+});
+
+
+const compact={boxes:[],scale:.8,glass:0,y:0};
+for(const context of [compact,fit(.9,1.4),fit(1.65),fit(2.75,3,[sofa])]){
+ for(const [index,recipe] of builds.entries()){
+  test(recipe.name+' train, deck and track clearance '+(context.space?.x1??'no scan'),()=>{
+   const {path,diagnostics}=buildRoute(index,context);
+   assert.ok(path);
+   if(!context.space)assert.equal(diagnostics.actual,recipe.name);
+   checkBridge(path);
+   const rails=[],vehicle=new Group();
+   for(let d=0;d<path.room;d+=.024){
+     path.pose(vehicle,d,.024);vehicle.updateMatrix();
+     rails.push({d,box:new OBB(new Vector3(0,-.016,0),new Vector3(.074,.018,.013)).applyMatrix4(vehicle.matrix)});
+   }
+   for(let d=0;d<path.room;d+=.012){
+     path.pose(vehicle,d,.086);vehicle.updateMatrix();
+     const body=new OBB(new Vector3(0,.085,0),new Vector3(.066,.085,.155)).applyMatrix4(vehicle.matrix);
+     const p=path.at(d),q=path.at(d+.01);
+     assert.ok(Math.abs(p.y-q.y)<.0036,'grade '+d);
+     assert.ok(Math.abs(p.distanceTo(q)-.01)<.000003,'continuity '+d);
+     for(const rail of rails){
+       if(Math.abs(rail.d-d)<.5||rail.box.center.distanceToSquared(body.center)>.22)continue;
+       assert.ok(!body.intersectsOBB(rail.box),'track at '+rail.d+' hits train at '+d);
+     }
+   }
+  });
+ }
+}
+
+test('partial scans keep the compact catalog and distinct sweep paths',()=>{
+ const signatures=new Set();
+ for(const [index,recipe] of builds.entries()){
+   const {path,diagnostics}=buildRoute(index,{...compact,space:{scanned:true,z1:2}});
+   assert.equal(diagnostics.mode,'partial');
+   assert.equal(diagnostics.actual,recipe.name);
+   // Compare the actual hand path in 5 cm bins, independent of bridge art.
+   const trace=[];
+   for(let j=0;j<=20;j++){
+     const p=path.at(.36+(path.room-.72)*j/20);
+     trace.push(...p.toArray().map(n=>Math.round(n/.05)));
+   }
+   signatures.add(trace.join(','));
+   if(index===1||index===8)assert.equal(path.spans.length,1);
+   if(recipe.twin)assert.equal(path.spans.length,2);
+ }
+ assert.equal(signatures.size,builds.length);
+});
+
+test('tight depth rotates fitting alternatives and records each rejected shape',()=>{
+ const ctx=fit(1.65,1.2);
+ const recent=[];
+ for(const [i,b] of builds.entries()){
+   const {path,diagnostics}=buildRoute(i,ctx,undefined,recent);
+   assert.equal(diagnostics.requested,b.name);
+   assert.equal(diagnostics.actual,path.spec.name);
+   assert.ok(!recent.includes(diagnostics.actual));
+   if(b.shape)assert.ok(diagnostics.rejected.some(r=>r.name===b.name&&r.reason==='depth'));
+   recent.push(diagnostics.actual);
+   if(recent.length>4)recent.shift();
+ }
+});
+
+test('honour known obstacles without a full scan and ignore the paused mine envelope',()=>{
+ const shelf={min:{x:-1,y:.72,z:0},max:{x:1,y:2,z:2}};
+ const ctx={...compact,boxes:[shelf]};
+ assert.equal(buildRoute(1,ctx).diagnostics.actual,'Flying Eight');
+ const block={min:{x:-1,y:-1,z:0},max:{x:1,y:1,z:.4}};
+ const waiting=buildRoute(0,{...compact,boxes:[block]});
+ assert.equal(waiting.path,null);
+ assert.equal(waiting.diagnostics.actual,null);
+ assert.equal(waiting.diagnostics.rejected.length,builds.length);
 });

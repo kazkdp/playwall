@@ -1,31 +1,33 @@
 # The Little Railway
 
-## Windroot · first world
+## Quest 3 track playtest · 14 December 2026
 
-The registered entry is `little-railway` (order 170). All source, tests and handoff notes for this game belong under `src/games/little-railway/`. The passenger version is recoverable from PlayWall commit `fd1104d`. The original design notes below are historical.
+Sweep the amber bridge bays first when present, then follow the blue rails with either palm. Short strokes near the chest can finish distant sections. The gold pulse and whistle launch the Emerald Express for a continuous circuit. The train returns to the left gate before the next blueprint appears. The shutter changes worlds after every two circuits.
 
-### Play
+The 14 builds start with Meadow Loop, Flying Eight, Cedar Cape and Corkscrew. The remaining builds introduce a slalom, a suspension bridge, twin spirals, a dip, a reversed crossing, opposing hills, a left coil, a pinched waist, a crossed spiral and three arched spans. The player never has to walk around the track.
 
-1. Sweep an open palm over the blue track. On later routes, build the bridge first. The engine waits on the left gate until the last rail locks.
-2. The Emerald Express parks its open wagon beside the floating mine. Brush the sand to expose the sunstones. Pinch a sparkling tip, follow the trail to the open wagon and let go as the rim brightens. Either hand can pick up the next crystal. The amber, aquamarine and amethyst cuts stay buried until you brush their patch of sand. The train waits indefinitely for all six landings.
-3. Follow the loaded train along the right-hand line into the daylight. The wagon unloads at Windroot in the golden hour. Lanterns light up as the train climbs over the clouds.
-4. Watch for swallows when the train leaves Windroot and a shooting star as the engine crosses the night sky. On the second return the shutter opens on Lantern Marsh.
+- `journey/builds.js` combines approach widths, bends, hills, bridge bays and crossing or coil variants. `room-route.js` and `adventure.js` fit them to available space. `route.js` measures the 3D path for the existing train, construction and sweep code.
+- Missing scans use compact dimensions. Partial bounds and furniture can shrink a route. Known obstructions can trigger a different fitting build. If the gates are blocked the game withholds targets and retries every half second. A room scan cannot guarantee clear reach.
+- `game.state.planner` holds the scan mode, requested and actual build, variant and rejection reasons for the current round. No room data is logged or transmitted.
+- `mineEnabled` in `journey/play.js` is off. Turning it on restores the eight freight journeys including the original loading, geode and delivery interactions. The current playtest skips their assets at scene creation, stop logic and mine clearance.
 
-Windroot uses an instanced flock with articulated wings, a separate drifting seed batch, and a single static spray mesh attached to the tree. The rail-space shader bends the upper foliage and signal flag. The four lanterns and the root beacon respond to the number of gems unloaded. Lantern Marsh uses the same breeze animation for petals and a shared willow movement for the tree and its reflection.
+## Windroot and Lantern Marsh
 
-## Lantern Marsh · second world
+Windroot uses an instanced flock with articulated wings, a separate drifting seed batch, and a single static spray mesh attached to the tree. The rail-space shader bends the upper foliage and signal flag. The four lanterns and the root beacon light up as the train reaches the berth. Lantern Marsh uses the same breeze animation for petals and a shared willow movement for the tree and its reflection.
 
-The cedar shutter changes destinations every two deliveries. Rounds 1–2 and 5–6 use Windroot (27.4 m). Rounds 3–4 and 7–8 use the low 26.5 m marsh causeway. Both routes share the two gates and the unloading berth. The game owns the water, projected lamp trails, moving reflections, fireflies, mist, reeds’ waterline and shutter timing. The editable art pipeline is in `blender/marsh/`. Run `node survey.mjs` there if the route changes, then follow the kit instructions.
+The cedar shutter changes destinations every two circuits. Rounds 1–2 and 5–6 use Windroot (27.4 m). Rounds 3–4 and 7–8 use the low 26.5 m marsh causeway. Both routes share the two gates and the unloading berth. The game owns the water, projected lamp trails, moving reflections, fireflies, mist, reeds’ waterline and shutter timing. The editable art pipeline is in `blender/marsh/`. Run `node survey.mjs` there if the route changes, then follow the kit instructions.
 
-### Earlier prototypes
+### Retired and dormant worlds
 
- The Alpine Valley source and its separate tests remain available for future maps.
+The retired Alpine terrain, lake, viaduct and baking inputs are recoverable from PlayWall revision `221b0a6`. The active routes still share `journey/valley-route.js`, the station, model helpers and sky textures. Glasswater remains available in source and tests, outside the current rotation.
 
 ### Glasswater · 13 December 2026
 
 - The original cloud painting is baked into `journey/summer-sky.webp`. The window shader in `journey/tide.js` reflects it into rippled shallows and draws sleepers, rails, train shade and broken lantern reflections. Two merged meshes supply the posts and lantern glass.
 - The train and lamps use the same vanishing point as the water in each eye. The depth taper starts at the wall. A constant-radius turn on `journey/tide-route.js` keeps the locomotive and wagon coupled out of sight during the delivery.
-- In the standalone viewer select Follow train and Assist. Inspect both crossings and the transition back to daylight. The desktop renderer submitted 3 window scenery calls and 2,882 triangles. Check real Quest stereo, frame time, fine rail shimmer and alignment at extreme viewing angles before release.
+- Glasswater has no active runtime selection in this playtest.
+
+## Freight mode reference · paused
 
 ### The hidden geode · 13 December 2026
 
@@ -73,72 +75,9 @@ The floating rails and sleepers use instanced sections from `journey/joinery.js`
 
 54 local tests and 184 repository tests passed. Reviewed the three bridge styles in Chromium and checked the assembly timing with a stepped desktop capture. Check audio balance, contrast against passthrough, hand feel and sustained frame rate on the longest route on Quest.
 
-### Floating crossings and spirals · 13 December 2026
+## Verification
 
-After Starlight Pass, Flying Eight swaps the outgoing and returning tracks at a two-level crossing. Twin Spirals climbs from below the sockets to the stone bridge and descends on the way back. Summit Express adds a spiral to the lower approach of the figure eight. In the desktop viewer choose Family room, select journeys 6–8 and press Assist. Try Left sofa on Summit Express to move the spiral to the other side. The mine opens on the final approach.
-
-`journey/adventure.js` builds tangent turns and eased grades in the existing room planner. The planner tries the opposite side or a single coil when a full pair does not fit. Summit Express can run as a suspended figure eight in compact spaces. Missing scans and very tight fits use simpler routes. The desktop Classic routes option deliberately bypasses room fitting. Routes stay fixed during play. All bridges, including the low crossing spans, hang from the rails.
-
-51 local tests passed, including bridge clearance, non-adjacent track clearance and eight consecutive deliveries in both fallback and large-room layouts. Stepped Chromium runs completed journeys 6–8 and a mirrored Summit Express. Check the upper and lower hand targets, physical mine reach and frame rate on Quest. Scans are estimates and cannot guarantee a clear reach.
-
-### Room layouts · 13 December 2026
-
-At the start of each delivery, `journey/room-route.js` fits two independent sets of tangent arcs and straight runs to the wall's existing room bounds and furniture boxes. The head depth helps place the loading point. The track stays fixed until the train is back inside. Use short strokes near the chest to finish distant sections. Bridge assemblies hang from the track. There are no floor or tabletop legs.
-
-The desktop room picker simulates four layouts at a fixed wall size. Choose Starlight Pass and compare Compact room (3.79 m), Family room (7.76 m), Left sofa (6.03 m) and Great hall (12.03 m). These lengths exclude the valley. Classic routes shows the original shapes. Switch layouts before building or use Assist to complete a single trip.
-
-Missing room data retains the old compact layout. If a full scan yields no fit, the planner uses the shortest loop with the current bridge. The fallback is not a clearance guarantee. Room bounds can be approximate, furniture may be absent from a scan, and moving obstacles are not tracked during a trip. Keep the play area clear. Check headset reach and performance on the longest routes before release.
-
-32 railway tests and 184 repository tests passed. Stepped Chromium playback completed the fifth Great hall delivery with all six crystals and opened the next blueprint.
-
-### Run and package
-
-From the repository root after `npm ci`, run `npm test` and `npm run build` for PlayWall. For the desktop viewer, start `npm run dev:runtime` and open `/src/games/little-railway/journey/index.html`. Drag to build and swipe across the sand, or use **Assist** for one delivery. **Follow train** and the sound switch are desktop controls only.
-
-From this game folder, use these checks and the portable desktop export.
-
-```sh
-node --test journey/*.test.mjs model/*.test.mjs
-node journey/package.mjs /tmp/Little-Railway.html
-```
-
-The single HTML file embeds the locomotive, renderer and landscape. The Quest version runs in the full PlayWall production build served over HTTPS. Keep preview exports out of the repository. Do not release the build without owner approval.
-
-### Implementation
-
-- `journey/route.js` defines the room paths and computes the engine stop distances from the wagon hitch. `journey/valley-route.js` owns the two tunnel sockets and wharf berth. The viaduct uses the same valley path.
-- `journey/play.js` drives construction, braking and the trip. `journey/cargo.js` owns the loading gesture, six crystal instances, transfer timing and chimes. The game distinguishes released stones, landed cargo and unloaded stones.
-- `journey/station.js` builds the station and runs its workers, lights and celebration. `journey/art.js` builds the open wagon and animates the powered mill. The engine model and running gear are unchanged.
-
-### Alpine Lake Valley
-
-`journey/valley-route.js` measures distance along the graded track in 3D. Keep the train, rails, viaduct, tunnel and station on that shared path when adjusting scenery. `journey/alpine.js` builds the banks, hills, trees, houses and mountain bore. `journey/lake.js` renders water at the foot of the piers.
-
-### Milestone 3 checks · 12 December 2026
-
-- All 20 railway tests and 184 repository tests passed. Production build and ZIP integrity checks passed.
-- The five 60 Hz journeys took 14.83–14.85 seconds inside. The clearance test samples both vehicles against static scenery every 5 mm. From three viewpoints a ray to the firebox stayed clear for 7.04–7.41 of 11.33 moving seconds. This measures a single point, not how much of the train is visible.
-- Simulated XR controller sweeps completed the delivery before the last berth and timing adjustments. External controller models reported certificate errors. Check depth, hand reach, visibility on bends and sustained frame rate on Quest before release.
-
-### Crystal mine
-
-The circular collar is open at the front and closed at the back. The sand bed retains cuts until the next load. Ridges slump over one second and airborne grains use a fixed pool. The local palm sweep uses the same yaw as the mine. The accessible chest-level gesture operates the next available deposit. Neither gesture requires a pinch.
-
-The loading spout uses the wagon pose on each grade, including extra clearance on the suspension bridge. The chute and crystals use the same lip and outlet points. The mine opens on approach and folds away on departure. The mine uses the existing railway group, clipping, audio and disposal paths.
-
-### Milestone 2 checks · 12 December 2026
-
-- 18 local tests and 184 repository tests passed. The PlayWall production build passed with bundle-size warnings. The web ZIP passed its archive integrity check.
-- A Chromium pointer test built the full loop, swept the sand, carried six crystals and advanced to round two. Reviewed the desktop front, side and follow views.
-- IWER completed the first delivery with accelerated simulated controller sweeps, reached Willow Bend and returned home without a frame error. The external controller model requests still reported certificate errors.
-- Physical Quest hand tracking, perceived depth, reach and frame rate await owner testing.
-
-### Milestone 1 checks · 12 December 2026
-
-- 15 railway tests passed, including five complete simulated freight trips. All 184 repository tests passed. The production build passed with bundle-size warnings.
-- A stepped Chromium run using pointer drags completed Meadow Loop, including manual loading. In IWER, simulated controller sweeps at accelerated game time completed the first delivery, reached Willow Bend and returned to the menu with no reported frame errors. The browser rejected the CDN certificates for the two external controller models. Controller motion still worked.
-- Physical hand feel, comfort, readability and Quest frame time remain unverified. Check the chute from both sides, its clearance over the later bridges, repeated entry and exit, and the reach of short players before release.
-
+From the game folder run `node --test journey/*.test.mjs model/*.test.mjs`. For gameplay milestones also run `npm run build`. See [HANDOFF.md](HANDOFF.md) for device checks. The simulation tests do not establish headset comfort or performance.
 
 ## Archived design pass · before integration
 

@@ -1,12 +1,11 @@
-import {headland} from './finish.js';
 import * as T from 'three';
-import {valleyRoute,extension,stationRise} from './valley-route.js';
+import {skyRoute,extension,stationRise} from './valley-route.js';
 import {kit,group} from './art.js';
 
 const ease=(t,a=0,b=1)=>T.MathUtils.smoothstep(t,a,b);
 
 const oak=0x673828,cream=0xffe5a8,gold=0xfcb740,ink=0x251929;
-export const berthZ=valleyRoute.at(valleyRoute.berth).z;
+export const berthZ=skyRoute.at(skyRoute.berth).z+extension;
 export const chestX=.114,chestZ=berthZ+.245;
 
 function depot(k,side){
@@ -142,11 +141,9 @@ function traveller(parent,i){
 
 // A two-sided wharf straddles the viaduct. Keep the rear station above
 // the train silhouette and the workers on the viewer's side of the wagon.
-export function station(parent,sky=false,baked=false){
- if(sky){
-   parent=group(parent);
-   parent.position.set(0,stationRise,-extension);
- }
+export function station(parent,baked=false){
+ parent=group(parent);
+ parent.position.set(0,stationRise,-extension);
  if(!baked){
    const hall=group(parent),building=kit(hall);
    hall.position.set(.038,-.012,berthZ-.42);
@@ -155,7 +152,6 @@ export function station(parent,sky=false,baked=false){
    building.finish(true).name='LR_TicketOfficeStudy';
  }
  const dock=kit(parent),{box,cyl}=dock;
- if(!sky)headland(dock,berthZ);
  // The inner edge follows the curve. Leave the centreline clear so a
  // player looking straight through the window can see into the wagon.
  for(const x of [-.08,.166])for(const z of [.171,.303]){

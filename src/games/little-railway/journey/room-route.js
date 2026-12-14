@@ -7,7 +7,7 @@ import {radius} from './valley-route.js';
 
 const turn=.31, quarter=Math.PI/2;
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
-function wing(sign,width,depth,height,rolling,lead){
+function wing(sign,width,depth,height,rolling,lead,weave=0,crest=0){
   const spans=[];
   let x=radius,z=0,a=0,length=0;
   function point({x,z,a,k},s){
@@ -26,7 +26,17 @@ function wing(sign,width,depth,height,rolling,lead){
   const angle=Math.acos(clamp(1-(width-radius)/(2*turn),0,1));
   const spare=depth-turn-lead-2*turn*Math.sin(angle);
   if(spare<-.00001)return;
-  add(lead+spare*.27);
+  // Three tangent arcs return to the same heading and lateral offset.
+  // Reserve the tail of each wing for the level bridge approach.
+  // At 0.88 m the two inward arcs still leave 35 cm between centrelines.
+  const slalom=weave?Math.min(spare,.88):0;
+  let extent=width;
+  add(lead+(spare-slalom)*.27);
+  if(slalom>0){
+    const tilt=Math.asin(slalom/(4*turn));
+    if(weave>0)extent=Math.max(width,radius+2*turn*(1-Math.cos(tilt)));
+    for(const n of [1,-2,1])add(Math.abs(n)*turn*tilt,Math.sign(n)*weave/turn);
+  }
   add(turn*angle,1/turn);
   add(width-radius-2*turn);
   add(turn*angle,-1/turn);
@@ -41,6 +51,11 @@ function wing(sign,width,depth,height,rolling,lead){
     const p=point(spans[i],s-spans[i].start);
     const t=clamp((s-lead)/approach,0,1);
     p.y=height*t*t*(3-2*t);
+    // Bound the derivative of the combined eased climb and side hump.
+    if(crest){
+      const amplitude=Math.max(0,(.34*approach-1.5*Math.abs(height))/Math.PI);
+      p.y+=Math.sign(crest)*Math.min(Math.abs(crest),amplitude)*Math.sin(Math.PI*t)**2;
+    }
     // On long wings crest on the climb, dip, then rise into the berth.
     if(rolling&&approach>2.2){
       const wave=Math.min(.145,approach*.036);
@@ -48,7 +63,7 @@ function wing(sign,width,depth,height,rolling,lead){
     }
     return p;
   }
-  return {at,length};
+  return {at,length,width:extent};
 }
 
 export function roomPlan(index,spec,lead,{space,boxes,scale,y,glass,eye}){
@@ -62,16 +77,7 @@ export function roomPlan(index,spec,lead,{space,boxes,scale,y,glass,eye}){
   const depthLimit=Math.min(2.65,(space.z1-glass)/scale-.26);
   const target=eye?.z>0?eye.z-.34/scale:1.65;
   const depth=Math.min(depthLimit,Math.max(.89,target>1?Math.max(1.11,target):target));
-  const floor=((space.floorY??-Infinity)-y)/scale,ceiling=((space.ceilY??Infinity)-y)/scale;
-  const obstacles=boxes.map(({min,max})=>({
-    min:new Vector3(min.x,min.y-y,min.z-glass).divideScalar(scale),
-    max:new Vector3(max.x,max.y-y,max.z-glass).divideScalar(scale)
-  }));
-  function clear(p,r,below,above){
-    if(p.y-below<floor||p.y+above>ceiling)return false;
-    return !obstacles.some(({min,max})=>p.x+r>=min.x&&p.x-r<=max.x&&
-      p.y+above>=min.y&&p.y-below<=max.y&&p.z+r>=min.z&&p.z-r<=max.z);
-  }
+  const clear=clearance({space,boxes,scale,y,glass});
   // Only the physical collar and recessed sand occupy room space. The virtual
   // gallery has no footprint beyond the barrel.
   // The angled shell extends further left and behind the opening.
@@ -96,31 +102,66 @@ export function roomPlan(index,spec,lead,{space,boxes,scale,y,glass,eye}){
     }
     index=4;
   }
-  for(let d=depth;d>=.76;d-=.085){
-    const angle=Math.asin(clamp((d-turn-lead)/(2*turn),0,1));
-    const maxWidth=angle===quarter?2.55:radius+2*turn*(1-Math.cos(angle));
-    const height=Math.min([.028,.095,.165,.215,.255][index],.19*(d-turn+turn*quarter+radius-turn-lead-.43));
-    function fit(side){
-      const sign=side?1:-1;
-      const fraction=[[.03,.03],[.18,.73],[.85,.36],[.77,.85],[1,1]][index][side];
-      const start=radius+fraction*(Math.min(maxWidth,limits[side])-radius);
-      for(let width=start;width>=radius; width=width===radius?0:Math.max(radius,width-.115)){
-        const w=wing(sign,width,d,height,index>=3,lead);
-        if(!w)continue;
+  const widths=[[.03,.03],[.18,.73],[.85,.36],[.77,.85],[1,1]][index];
+  const wings=widths.map(width=>({width}));
+  const height=[.028,.095,.165,.215,.255][index];
+  const plan=fitWings({...spec,wings,height,rolling:index>=3},limits,depth,clear,lead,mineFits);
+  if(plan)return {...plan,mineOffset};
+}
+
+// The mine can impose an additional constraint on the level centre span.
+// Ordinary builds need only the train, deck and fixture envelopes.
+export function fitWings(spec,limits,depth,clear,lead=.18,mineFits){
+  const minimum=mineFits ? .76 : .62;
+  for(let d=depth;d>=minimum;d=d>minimum?Math.max(minimum,d-.085):0){
+    const angle=Math.asin(Math.min(1,(d-turn-lead)/(2*turn)));
+    const widthLimit=angle>=quarter?Infinity:radius+2*turn*(1-Math.cos(angle));
+    const rise=.19*(d-turn+turn*quarter+radius-turn-lead-.43);
+    const height=Math.sign(spec.height)*Math.min(Math.abs(spec.height),rise);
+    if(mineFits&&!mineFits(height,d))continue;
+    function fit(i){
+      const {width,crest,weave,deck}=spec.wings[i];
+      const start=radius+width*(Math.min(widthLimit,limits[i])-radius);
+      for(let w=start;w>=radius;w=w===radius?0:Math.max(radius,w-.115)){
+        const side=wing(i?1:-1,w,d,height,spec.rolling,lead,weave,crest);
+        if(!side)continue;
+        // Decorative fixtures may overhang the sides of the main bridge.
+        const extra=deck?side.length*.44:0;
+        if(extra&&side.length-extra<spec.bays*spec.span/2+.28)continue;
         let ok=true;
-        for(let s=0;s<w.length;s+=.035){
-          const span=spec.bridge&&w.length-s<.69;
-          if(!clear(w.at(s),.17,span?.26:.08,span?.45:.27)){ok=false;break}
+        for(let s=0;s<side.length+.03;s+=.03){
+          const main=spec.bridge&&side.length-s<.73;
+          const below=main ? .26 : extra&&Math.abs(extra-s)<.28 ? .12 : .08;
+          const p=side.at(Math.min(s,side.length));
+          if(Math.abs(p.x)>limits[i]+1e-6||!clear(p,main?.24:.17,below,main?.45:.27)){
+            ok=false;break;
+          }
         }
-        if(ok)return {...w,width};
+        if(ok)return {...side,extra};
       }
     }
-    // Reject a blocked loading area before trying all the wing widths.
-    if(!mineFits(height,d))continue;
     const left=fit(0),right=fit(1);
     if(!left||!right)continue;
     const flat=left.length+right.length;
-    return {flat,mineOffset,centre:left.length,depth:d,height,width:Math.max(left.width,right.width),
+    const variant=spec.wings.some(b=>b.weave)?'slalom':left.extra?'triple deck':'bends';
+    const spans=[];
+    if(left.extra)spans.push(left.extra);
+    if(right.extra)spans.push(flat-right.extra);
+    return {variant,flat,spans,centre:left.length,height,depth:d,width:Math.max(left.width,right.width),
       at:s=>s<=left.length?left.at(s):right.at(flat-s)};
   }
+}
+
+export function clearance({space,boxes,scale,y,glass}){
+  const floor=((space.floorY??-Infinity)-y)/scale,ceiling=((space.ceilY??Infinity)-y)/scale;
+  const obstacles=boxes.map(({min,max})=>({
+    min:new Vector3(min.x,min.y-y,min.z-glass).divideScalar(scale),
+    max:new Vector3(max.x,max.y-y,max.z-glass).divideScalar(scale)
+  }));
+  function clear(p,r,below,above){
+    if(p.y-below<floor||p.y+above>ceiling)return false;
+    return !obstacles.some(({min,max})=>p.x+r>=min.x&&p.x-r<=max.x&&
+      p.y+above>=min.y&&p.y-below<=max.y&&p.z+r>=min.z&&p.z-r<=max.z);
+  }
+  return clear;
 }

@@ -11,17 +11,22 @@ import {station} from './station.js';
 import {cargo,capacity as gemCount} from './cargo.js';
 import * as T from 'three';
 import {trestle,mechanism,clamp} from './construction.js';
-import {journeyMotion,exhaust,whistle} from './traction.js';
+import {throughMotion,journeyMotion,exhaust,whistle} from './traction.js';
 import {fitRunningGear} from '../model/motion.js';
 import {group,mesh,wagon,driver} from './art.js';
 import {journeys,route,lead,sweep,layout,parked,hitch} from './route.js';
+import {builds,buildRoute,buildScale} from './builds.js';
 
-export function railway({PW,PH,group:stage,room,space,head,previewHead,marshModel,windroot,gateModel,scenery,painting,billows,daySky},engine,sfx){
+export const mineEnabled=false;
+export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,previewHead,marshModel,windroot,gateModel,scenery,painting,billows,daySky},engine,sfx){
  stage.updateWorldMatrix(true,false);
  const inv=stage.matrixWorld.clone().invert();
  const furniture=()=>(room.furniture?.()??[]).map(b=>new T.Box3(new T.Vector3(...b.min),new T.Vector3(...b.max)).applyMatrix4(inv));
  const eyeY=head?.getWorldPosition(new T.Vector3()).applyMatrix4(inv).y;
- const {scale,y}=layout(PW,PH,space?.(),furniture(),room.glassZ,eyeY);
+ const initialSpace=space?.();
+ const {scale:base,y}=layout(PW,PH,initialSpace,furniture(),room.glassZ,eyeY);
+ const scale=mineStop?base:buildScale(base,initialSpace,room.glassZ);
+ const recent=[];
  const root=group(stage);root.position.set(0,y,room.glassZ);root.scale.setScalar(scale);
  const w=PW/scale,h=PH/scale;
  const skyHooks=scenery?[]:null;
@@ -35,7 +40,9 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,marshMode
  const wind=root.getObjectByName('Windroot');
  const curtain=shutter(root,w,h,y/scale,sfx);
  const windHooks=skyHooks?.slice();
- const freight=cargo(moving,car,sfx),dock=station(moving,true,!!windroot);
+ const schedule=mineStop?journeys:builds;
+ const freight=mineStop?cargo(moving,car,sfx):null;
+ const dock=station(moving,!!windroot);
  const link=mesh(moving,new T.BoxGeometry(.009,.009,1),new T.MeshStandardMaterial({color:0x392b24}));
  const worldToRail=new T.Matrix4(),eye=new T.Vector3();
  // A per-eye ray intersection clips only fragments behind the pane. The same
@@ -129,12 +136,13 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,marshMode
  }
  function lights(dusk,dtFrame){
    halo.count=0;
-   freight.draw(state,timer,elapsed,glow,dtFrame,path.pickup-distance);
+   freight?.draw(state,timer,elapsed,glow,dtFrame,path.pickup-distance);
+   const charge=freight?state.unloaded:gemCount*T.MathUtils.smoothstep(distance,path.room,path.drop);
    const power=dock(state,timer,elapsed,glow);
    lampPos.copy(lamp.position);lampPos.z+=.008;
    lampPos.applyQuaternion(engine.quaternion).add(engine.position);
-   if(marsh.land.visible)marsh.animate(dtFrame,dusk,glow,state.unloaded);
-   else sky(dtFrame,dusk,power,glow,engine.position,state.phase==='return'?timer:0,state.unloaded);
+   if(marsh.land.visible)marsh.animate(dtFrame,dusk,glow,charge);
+   else sky(dtFrame,dusk,power,glow,engine.position,state.phase==='return'?timer:0,charge);
    glow(lampPos.x,lampPos.y,lampPos.z,.035);
    illuminate(path,distance,Math.max(light.night.value,state.route.bridge==='suspension'?.7:0));
    animateWayside(path.spec.bridge?bridge.fixtures:hooks,path.spec.bridge?bridge.starts:starts,
@@ -159,14 +167,14 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,marshMode
  }
  const tone=new T.Color(),dummy=new T.Object3D(),state={world:'Windroot',phase:'build',deliveries:0,round:1,built:0,total:0,beams:0};
  const starts=[];
- const peek=createPeek(stage,root,freight.portalCentre,state,sfx);
+ const peek=freight?createPeek(stage,root,freight.portalCentre,state,sfx):null;
  let path,segments,points,builder,distance=parked,odometer=parked,elapsed=0,timer=0,dirty=true,assist=0,lastHands=new Map();
- let release=0;
+ let release=0,passTime=0,through,motion;
  let lastStart=-1,beamSweep;
  function beginBuild(){
-   phase(bridge.points.length?'bridge':'build');
+   phase(!path?'waiting':bridge.points.length?'bridge':'build');
  }
- function plan(){
+ function plan(preview=false){
    stage.updateWorldMatrix(true,false);
    inv.copy(stage.matrixWorld).invert();
    const view=head?.getWorldPosition(new T.Vector3()).applyMatrix4(inv).sub(root.position).divideScalar(scale);
@@ -174,10 +182,31 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,marshMode
    state.world=wet?'Lantern Marsh':'Windroot';
    wind.visible=!wet;marsh.land.visible=wet;
    if(skyHooks)skyHooks.splice(0,skyHooks.length,...(wet?marshHooks:windHooks));
-   path=route((state.round-1)%journeys.length,{space:space?.(),boxes:furniture(),scale,y,glass:room.glassZ,eye:view},wet?marshRoute:undefined);
+   const context={space:space?.(),boxes:furniture(),scale,y,glass:room.glassZ,eye:view};
+   const index=(state.round-1)%schedule.length,world=wet?marshRoute:undefined;
+   if(freight)path=route(index,context,world);
+   else{
+     const result=buildRoute(index,context,world,preview?[]:recent);
+     state.planner=result.diagnostics;
+     path=result.path;
+     // Never offer hand targets through a known obstruction. A later scan
+     // can reopen the route, but a live blueprint stays locked until return.
+     if(!path){
+       moving.visible=false;points=[];segments=[];dirty=true;
+       Object.assign(state,{route:null,roomLength:0,total:0,built:0,bridges:0,beamCount:0,beams:0});
+       bridge.reset({spec:{}});
+       return;
+     }
+     if(preview)recent.length=0;
+     recent.push(path.spec.name);
+     if(recent.length>4)recent.shift();
+     through=throughMotion(path.length,path.drop-parked);
+     passTime=0;
+   }
+   moving.visible=true;
    state.roomLength=path.room*scale;
    state.route=path.spec;
-   freight.reset(state,path,(eyeY-y)/scale);
+   freight?.reset(state,path,(eyeY-y)/scale);
    points=[];segments=[];
    function fill(a,b,build){
      const n=Math.ceil((b-a)/.033);
@@ -218,7 +247,7 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,marshMode
    bridge.draw(elapsed);
    builder=sweep(points);state.total=points.length;state.built=0;dirty=true;
  }
- plan();
+ plan();beginBuild();
  function place(o,x,y,z,a=0,sz=1,sx=1,roll=0,pitch=0){
    dummy.position.set(x,y,z);dummy.rotation.set(pitch,a,roll,'YXZ');dummy.scale.set(sx,1,sz);dummy.updateMatrix();
    o.setMatrixAt(o.count++,dummy.matrix);
@@ -290,8 +319,7 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,marshMode
    link.scale.z=rear.distanceTo(front)+.008;
    link.quaternion.setFromUnitVectors(forward,front.sub(rear).normalize());
  }
- train();
- let motion;
+ if(path)train();
  function phase(name){motion=null;state.phase=name;timer=0;lastHands.clear();assist=0}
  function readHands(hands,holder){
    const samples=[];
@@ -322,6 +350,10 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,marshMode
    elapsed+=dt;timer+=dt;
    root.updateWorldMatrix(true,false);worldToRail.copy(root.matrixWorld).invert();
 
+   if(state.phase==='waiting'){
+     if(timer>=.5){plan();beginBuild();if(path){tracks();train()}}
+     return;
+   }
    const old=odometer,run=state.phase;
    if(run==='approach'||run==='lap'||run==='return'){
      const initial=run==='approach'?parked:run==='lap'?path.pickup:path.drop;
@@ -334,8 +366,8 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,marshMode
          sfx.tone({f:f*2.72,at,a:.004,d:.43,peak:.011});
        }
      }
-     motion??=journeyMotion(run,initial,limit,path.room);
-     const next=initial+motion(timer);
+     if(freight)motion??=journeyMotion(run,initial,limit,path.room);
+     const next=freight?initial+motion(timer):parked+through(timer+passTime);
      odometer+=next-distance;
      distance=next;
      if(distance>=limit-1e-10){
@@ -344,6 +376,10 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,marshMode
          distance=parked;
          if(state.round%2===0)phase('shutter');
          else{state.round++;plan();beginBuild()}
+       }else if(!freight){
+         passTime=timer;
+         state.deliveries++;
+         phase('return');
        }else{
          phase(run==='approach'?'loading':'unloading');
          if(run==='approach'){
@@ -419,7 +455,12 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,marshMode
        }
      }
    }else if(run==='gold'&&timer>1.15){
-     phase('approach');
+     phase(freight?'approach':'lap');
+   }
+   if(!path){
+     if(dirty)tracks();
+     beacon.visible=false;
+     return;
    }
    sounds.update(elapsed);
    if(state.phase==='bridge'||state.phase==='settle'||(state.phase==='build'&&timer===0))bridge.draw(elapsed);
@@ -492,10 +533,10 @@ export function railway({PW,PH,group:stage,room,space,head,previewHead,marshMode
  }
  // Desktop preview only. Keep the stationary train and the locked pane.
  function previewRoute(round){
-   if(!['build','bridge'].includes(state.phase)||!journeys[round-1])return;
-   state.round=round;plan();tracks();
+   if(!['build','bridge'].includes(state.phase)||!schedule[round-1])return;
+   state.round=round;plan(true);tracks();
    beginBuild();
  }
- lights(0,0);
- return {state,update,root,hall:peek.hall,portalCentre:freight.portalCentre,trayCentre:freight.trayCentre,previewRoute,get points(){return state.phase==='bridge'?bridge.points:points},dispose(){daySky?.dispose();root.traverse(o=>{if(o.isInstancedMesh)o.dispose()})}};
+ if(path)lights(0,0);
+ return {state,update,root,hall:peek?.hall,portalCentre:freight?.portalCentre,trayCentre:freight?.trayCentre,previewRoute,get points(){return state.phase==='bridge'?bridge.points:points},dispose(){daySky?.dispose();root.traverse(o=>{if(o.isInstancedMesh)o.dispose()})}};
 }

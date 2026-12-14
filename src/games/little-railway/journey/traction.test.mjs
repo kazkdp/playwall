@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {travel,exhaust,journeyMotion,speedFor} from './traction.js';
+import {travel,exhaust,journeyMotion,speedFor,throughMotion} from './traction.js';
 import {REV} from '../model/motion.js';
 import {route} from './route.js';
 
@@ -43,5 +43,20 @@ test('only the miniature railway runs at half speed',()=>{
      const ratio=(move(t+.001)-s)/(.001*speed);
      assert.ok(Math.abs(ratio-(p<0||p>5?.5:1))<1e-7);
    }
+ }
+});
+
+test('through train keeps rolling past the berth and stops exactly at the gate',()=>{
+ for(const fps of [30,72,90]){
+   const move=throughMotion(34,8);
+   let before=0,previousSpeed=0;
+   for(let frame=1;frame<=65*fps;frame++){
+     const now=move(frame/fps),speed=(now-before)*fps;
+     assert.ok(speed>=0&&speed<=.710001);
+     if(now>1&&now<33)assert.ok(speed>.55);
+     assert.ok(Math.abs(speed-previousSpeed)<1.25/fps);
+     previousSpeed=speed;before=now;
+   }
+   assert.equal(before,34);
  }
 });
