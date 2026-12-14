@@ -1,4 +1,4 @@
-import {lotusRoute} from './lotus-route.js';
+import {hillsRoute} from './hills-route.js';
 import {loadScene} from './scenery-fixture.mjs';
 const props=await loadScene('Wayside');
 import {test} from 'node:test';
@@ -437,7 +437,7 @@ test('only the two showcase builds require a bridge sweep',()=>{
 });
 
 test('stone spacing covers the entire loop including gate seams and raised marsh bays',()=>{
- for(const interior of [skyRoute,marshRoute,lotusRoute]){
+ for(const interior of [skyRoute,marshRoute,hillsRoute]){
    for(const ctx of [compact,{...openPlan,scale:.8},{...openPlan,scale:.48}]){
      for(const [i,recipe] of builds.entries()){
        const {path}=buildRoute(i,ctx,interior);
@@ -503,7 +503,7 @@ test('a stalled sweep repairs a short enclosed gap before an untouched approach'
 
 test('both gate stones seat under the bearer and clear small windows and floor',async()=>{
  const gates=await loadScene('Gates');
- for(const interior of [skyRoute,marshRoute,lotusRoute]){
+ for(const interior of [skyRoute,marshRoute,hillsRoute]){
    const {path}=buildRoute(0,compact,interior);
    for(const y of [0,-.238]){
      const ctx={...compact,y,wallHeight:.66,space:{floorY:-.33}};

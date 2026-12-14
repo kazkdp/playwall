@@ -1,3 +1,4 @@
+import {koi,waterLilies} from './koi.js';
 import {breeze} from './breeze.js';
 import * as T from 'three';
 import {kit,mesh,group} from './art.js';
@@ -124,7 +125,7 @@ function mirror(parent,object,clock){
  return reflection;
 }
 
-export function causeway(jetty){
+function causeway(jetty){
  // Dark piles and paired stringers under the elevated parts of the causeway.
  for(let s=.16;s<marshRoute.length;s+=.235){
    const p=marshRoute.at(s),v=marshRoute.at(s+.235).sub(p);
@@ -200,7 +201,7 @@ export function lanternMarsh(root,model,billows,engine,car,beam){
    new T.MeshBasicMaterial({...pane,transparent:true,depthWrite:false,opacity:.38,blending:T.AdditiveBlending}),6);
  rings.name='Lily ripples';rings.frustumCulled=false;rings.renderOrder=2;land.add(rings);
  const silver=new T.Color(0x98dada),fade=new T.Color();
- const fish=[[-.155,-1.06],[.61,-1.47],[-.67,-1.68]];
+ const swim=koi(land,clock,water,beam,pane),lilies=waterLilies(land,water,pane);
  const mist=[[0,-10,17,1.24],[-2,-7.3,5,.85],[2.5,-6.1,5,.78],
    [-1.36,-3.45,3,.43],[1.56,-2.7,2,.4],[-1,-1.18,1.14,.18],[.98,-1,1.02,.17]];
  // Broken gold paths travel out from the lamp feet across the water.
@@ -224,8 +225,10 @@ export function lanternMarsh(root,model,billows,engine,car,beam){
    const t=clock.value+=dt;night.value=T.MathUtils.smoothstep(dusk,.66,1);
    drift(t,engine.position,dusk);
    for(const fn of doubles)fn();
-   for(let j=0;j<fish.length;j++){
-     const [x,z]=fish[j],age=(t+3.27*j)%10;
+   lilies(glow);
+   const drops=swim(t);
+   for(let j=0;j<drops.length;j++){
+     const {x,z,age}=drops[j];
      for(let i=0;i<2;i++){
        const u=T.MathUtils.clamp((age-.27*i)/2.72,0,1);
        const r=.011+.18*(1-(1-u)**1.5);

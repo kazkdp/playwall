@@ -65,7 +65,8 @@ async function start(){
  const windroot=(window.windrootModel?await loader.parseAsync(Uint8Array.from(atob(window.windrootModel),c=>c.charCodeAt(0)).buffer,''):await loader.loadAsync('../model/Windroot.glb')).scene;
  const loadProp=async(data,url)=>(data?await loader.parseAsync(Uint8Array.from(atob(data),c=>c.charCodeAt(0)).buffer,''):await loader.loadAsync(url)).scene;
  const [gateModel,scenery]=await Promise.all([loadProp(window.gateModel,'../model/Gates.glb'),loadProp(window.waysideModel,'../model/Wayside.glb')]);
- const garden=await skyTexture(window.garden||'lotus-garden.webp');
+ const marshModel=await loadProp(window.marshModel,'../model/LanternMarsh.glb');
+ const hillSky=await skyTexture(window.hillSky||'honeywind.webp');
  const daySky=await skyTexture(window.daySky||'summer-sky.webp');
  const painting=await skyTexture(window.paintedLake||"sundown.webp");
  const billows=await skyTexture(window.cloudBank||"billows.webp");
@@ -76,7 +77,7 @@ async function start(){
  };
  const furniture=()=>$('room').value==='sofa'?[{min:[-1.8,-1,.12],max:[-.83,.25,1.9]}]:[];
  const previewHead=new T.Object3D();
- const game=railway({garden,previewHead,windroot,gateModel,scenery,daySky,painting,billows,PW,PH,group:stage,room:{glassZ:0,furniture},space},asset.scene,
+ const game=railway({marshModel,hillSky,previewHead,windroot,gateModel,scenery,daySky,painting,billows,PW,PH,group:stage,room:{glassZ:0,furniture},space},asset.scene,
  {tone,noise,success:()=>[523,659,784,1046].forEach((f,i)=>tone({f,at:i*.1,d:.4}))});
  journeys.forEach((j,i)=>$('route').add(new Option((i+1)+' · '+j.name,i+1)));
  let cameraRound=0,stationView=false,follow=false,zoom=0,reveal=0;

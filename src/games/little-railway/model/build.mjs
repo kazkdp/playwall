@@ -84,8 +84,9 @@ for(const s of sides){
     for(let j=0;j<3;j++)box([s*30,56+j*2.4,z],[7,2,34-6*j],iron,2);
   }
   for(const z of [-116,-91,-75,-15,0,15,75,92,112])cyl('x',[s*30.5,60,z],1.5,1.4,gold,1,6);
-  box([0,53,s*134],[108,24,7],red,0,1.6);
-  box([0,64.6,s*134],[106,1,7.3],copper,1);
+  // Keep the lower edge at 41 mm and seat both beams 0.5 mm into the running board.
+  box([0,55.8,s*134],[108,29.6,7],red,0,1.6);
+  box([0,70.2,s*134],[106,1,7.3],copper,1);
   for(const x of [-33,33]){
     cyl('z',[x,53,s*139],8,4,black,2,16);
     cyl('z',[x,53,s*145],5,9,gold,1,16);

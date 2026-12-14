@@ -1,13 +1,13 @@
-# Little Railway · Waystop Deck · 14 December 2026
+# Little Railway · Honeywind Hills · 14 December 2026
 
 Game-only work under `src/games/little-railway/`. Follow root AGENTS.md.
 Quest confirmed the ceiling fix on bb3717d. Play-space bounds span the entire scan and cannot identify an interior corner.
 Railway independently validates vertical bounds for furniture filtering and track clearance.
 
 ## Active contracts
-- `game.js` loads the train, Windroot, Lantern Marsh, Gates, Wayside, optional Waystops and TrackKit and three skies.
+- `game.js` loads the train, Windroot, Lantern Marsh, Gates, Wayside, optional Waystops and TrackKit, skies and clouds.
 - `journey/play.js` defaults to mineEnabled=false. Build → gold → optional Waystop → lap → return.
-- The berth still signals sunset and the return leg. The shutter swaps worlds every two rounds.
+- Every two trips the shutter cycles Windroot → Lantern Marsh → Honeywind Hills. Freight keeps the original two worlds.
 - Turn mineEnabled on to restore the eight freight journeys, SDK interaction and geode.
 - `builds.js` supplies 14 modular recipes. `room-route.js` fits independent wings and hills.
 - `adventure.js` handles over/under crossings and coils. `route.js` measures the shared 3D path.
@@ -40,7 +40,7 @@ Railway independently validates vertical bounds for furniture filtering and trac
 - Keep summer-sky.webp for daylight. Shared texture loading moved to texture.js.
 
 ## Waystop Deck
-- Based on origin/main 927d577. Mine and dormant worlds unchanged. Keep the 14 tracks sequential.
+- Keep the 14 tracks sequential. Mine and dormant worlds unchanged.
 - Rebuild Waystops.glb with blender/waystops/build.py plus deck.py. 31 parts, 32,228 triangles, one 2048² WebP.
 - journey/waystop.js schedules the balloon first from round 2, then shuffled 2/3-trip gaps. One surprise at most.
 - Defer an unsafe draw. Short chest motions assist distant prompts. Ignored invitations always resolve.
@@ -49,11 +49,10 @@ Railway independently validates vertical bounds for furniture filtering and trac
 - Brush for sheep, bell and water. Lift and sweep for passenger, station, parcel and star. Express never stops.
 - Reuse the open wagon, per-eye clip, existing motion curves and wharf. World reveals follow the train.
 
-## Checks and next steps
-- Leaf crest, copper hood and enamel roof via node model/build.mjs. Wagon grain, leaves and tail lamp in journey/art.js.
-- Moving meshes and pivots identical to 320e954. Blender 72 poses, railway 208/208, repo 185/185 and build passed.
-- 208/208 railway tests passed, including clearance and freight. Production build passed with chunk-size warning.
-- IWER Quest 3 joint samples completed all seven handoffs or brushes. All seven ignored cues resolved.
-- Simulated 37 sequential trips across both worlds including two complete shuffles. No physical Quest check.
-1. Check seated reach, cue visibility and the wharf payoffs in passthrough.
-2. Check sustained frame time and sound balance before tuning encounter frequency.
+## Worlds and checks
+- Lotus Hollow retired at 4ef0b4c. journey/koi.js supplies three koi and two lilies to marsh.js under the reflections.
+- hills-route.js climbs to a 6-arch viaduct. hillside.js fits the pasture. honeywind.js and mill.js share the gust.
+- Rebuild the locomotive via node model/build.mjs. Both buffer beams now meet the running board. Pivots unchanged.
+- Earlier IWER tests covered seven invitations and misses. No physical Quest check of this version.
+1. Check koi contrast and submersion in Lantern Marsh, especially from below and near the glass.
+2. Check the meadow edges, mill sails, distant train visibility and sustained frame time on rounds 5–6.

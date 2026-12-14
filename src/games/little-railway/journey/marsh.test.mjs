@@ -1,3 +1,5 @@
+import {hillsRoute} from './hills-route.js';
+import {honeywind} from './honeywind.js';
 import {lanternMarsh} from './marsh.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -65,24 +67,28 @@ test('marsh ripples and falling petals stay in the window and reuse their instan
  }
 });
 
-import {lotusRoute} from './lotus-route.js';
-import {lotusHollow} from './lotus.js';
 
-test('Lotus Hollow leaves the full train clear on the moon bridge and underpass',()=>{
- const top=lotusRoute.at(lotusRoute.bridge),low=lotusRoute.at(lotusRoute.under);
- assert.ok(Math.hypot(top.x-low.x,top.z-low.z)<.001);
- assert.ok(top.y-low.y>.4);
- assert.ok(lotusRoute.at(lotusRoute.berth).distanceTo(marshRoute.at(marshRoute.berth))<1e-6);
- assert.ok(lotusRoute.at(lotusRoute.length).distanceTo(new T.Vector3(-.36,0,0))<1e-6);
- const {land}=lotusHollow(new T.Group(),new T.Texture());
- const parts=land.children.filter(o=>o.name&&!o.isInstancedMesh).map(o=>({
+test('Honeywind fields, orchard, viaduct and mill leave both vehicles clear',()=>{
+ assert.ok(hillsRoute.at(hillsRoute.berth).distanceTo(marshRoute.at(marshRoute.berth))<1e-6);
+ assert.ok(hillsRoute.at(hillsRoute.length).distanceTo(new T.Vector3(-.36,0,0))<1e-6);
+ const {land}=honeywind(new T.Group(),new T.Texture());
+ const parts=land.children.filter(o=>o.name&&!o.isInstancedMesh&&o.name!=='Linen sails').map(o=>({
    name:o.name,bvh:new MeshBVH(o.geometry)
  }));
- const path=route(0,undefined,lotusRoute),vehicle=new T.Object3D();
+ // Enclose every angle of the sails about the actual export pivot.
+ const sails=land.getObjectByName('Linen sails'),v=sails.geometry.attributes.position;
+ let radius=0;
+ for(let i=0;i<v.count;i++)radius=Math.max(radius,Math.hypot(v.getX(i),v.getY(i)));
+ sails.geometry.computeBoundingBox();
+ const {min,max}=sails.geometry.boundingBox;
+ const sweep=new T.Box3(new T.Vector3(-radius,-radius,min.z),new T.Vector3(radius,radius,max.z));
+ sweep.translate(sails.parent.position);
+ const path=route(0,undefined,hillsRoute),vehicle=new T.Object3D(),worldBox=new T.Box3();
  for(const [base,width,height,length] of [[.086,.069,.173,.155],[.115,.064,.11,.108]]){
    const box=new T.Box3(new T.Vector3(-width,.012,-length),new T.Vector3(width,height,length));
-   for(let s=0;s<lotusRoute.length;s+=.005){
+   for(let s=0;s<hillsRoute.length;s+=.005){
      path.pose(vehicle,path.room+s,base);vehicle.updateMatrix();
+     assert.ok(!worldBox.copy(box).applyMatrix4(vehicle.matrix).intersectsBox(sweep),'sails at '+s);
      for(const {name,bvh} of parts)assert.ok(!bvh.intersectsBox(box,vehicle.matrix),name+' at '+s);
    }
  }

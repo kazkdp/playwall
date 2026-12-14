@@ -33,11 +33,11 @@ export default {
       skyTexture(new URL('./journey/sundown.webp',import.meta.url).href),
       skyTexture(new URL('./journey/billows.webp',import.meta.url).href),
       mineEnabled?null:AssetManager.loadGLTF(waystopsURL,'little-railway-waystops').catch(()=>null),
-      mineEnabled?null:skyTexture(new URL('./journey/lotus-garden.webp',import.meta.url).href).catch(()=>null),
+      mineEnabled?null:skyTexture(new URL('./journey/honeywind.webp',import.meta.url).href).catch(()=>null),
       kit?AssetManager.loadGLTF(kit,'little-railway-trackkit').catch(()=>null):null
-    ]).then(([asset,station,gates,props,marsh,daySky,painting,billows,waystops,garden,trackKit])=>{
-      if(disposed){garden?.dispose();daySky.dispose();painting.dispose();billows.dispose();return}
-      game=railway({...ctx,garden,windroot:instance(station),gateModel:instance(gates),
+    ]).then(([asset,station,gates,props,marsh,daySky,painting,billows,waystops,hillSky,trackKit])=>{
+      if(disposed){hillSky?.dispose();daySky.dispose();painting.dispose();billows.dispose();return}
+      game=railway({...ctx,hillSky,windroot:instance(station),gateModel:instance(gates),
         waystops:waystops&&instance(waystops),trackKit:trackKit?.scene,scenery:props.scene,marshModel:instance(marsh),daySky,painting,billows},instance(asset),sfx);
     }).catch(e=>{error=e});
     return {get ready(){return !!game||!!error},get state(){return game?.state??state},

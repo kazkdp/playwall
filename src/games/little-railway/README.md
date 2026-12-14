@@ -34,17 +34,19 @@ Follow the gold glints with either open palm. Lift and sweep towards the wagon f
 - `journey/encounters.js` schedules one scene and drives its invitation, timeout, ride and payoff. The balloon keeps its own parachute and retry timing in `journey/balloon.js`. The other scenes live in `sheep.js`, `deliveries.js`, `sky-visitors.js` and `water-tower.js`. The train resumes from its actual stop and the wharf sequence follows wagon distance in either world.
 - Rebuild `model/Waystops.glb` from this folder with `blender -b -t 4 --python-exit-code 1 -P blender/waystops/build.py` (Blender 4.3). The script includes `deck.py`. Geometry and pivots use millimetres, +Y up and +Z towards the player. All 31 parts share one 2048² WebP atlas. Ordinary trips continue if the asset fails to load.
 
-## Lotus Hollow, Windroot and Lantern Marsh
+## Windroot, Lantern Marsh and Honeywind Hills
 
-The opening Meadow Loop looks into Lotus Hollow. The white koi shadows the train as it rounds the tea landing. On the second circuit the large lotus opens as the train approaches. The garden stays sunlit. Three giant koi share one bending mesh and the same per-eye pond shader as the painted shore. The lily pads, blossoms, parasol, stone lantern, dragonflies and ripples are procedural in `journey/lotus.js`. The only additional artwork is `journey/lotus-garden.webp`. Beyond the common wharf, `journey/lotus-route.js` takes the train over a vermilion moon bridge, around the outer lotus and back under the bridge at water level. The paused freight mode retains its two original worlds.
+The cedar shutter changes destinations every two circuits. The six-round cycle repeats independently of the 14 blueprints. The three routes share both gates and the unloading berth. Paused freight mode retains its original two-world rotation.
 
-Windroot uses an instanced flock with articulated wings, a separate drifting seed batch, and a single static spray mesh attached to the tree. The rail-space shader bends the upper foliage and signal flag. The four lanterns and the root beacon light up as the train reaches the berth. Lantern Marsh uses the same breeze animation for petals and a shared willow movement for the tree and its reflection.
+**Rounds 1–2 · Windroot (27.4 m).** The flock has articulated wings, the seeds drift in a separate batch and a single spray mesh sits on the tree. The shader bends the upper foliage and signal flag. Four lanterns and the root beacon light up as the train reaches the berth.
 
-The cedar shutter changes destinations every two circuits. Rounds 1–2 use Lotus Hollow (27.0 m), 3–4 Windroot (27.4 m) and 5–6 Lantern Marsh (26.5 m). This six-round cycle repeats independently of the 14 blueprints. All three routes share the two gates and the unloading berth. The game owns the water, projected lamp trails, moving reflections, fireflies, mist, reeds’ waterline and shutter timing. The editable art pipeline is in `blender/marsh/`. Run `node survey.mjs` there if the route changes, then follow the kit instructions.
+**Rounds 3–4 · Lantern Marsh (26.5 m).** The willow and its reflection share the same breeze. Three koi in one instanced mesh swim under the lamp trails. The paired rings start where each fish surfaced. Two small water lilies sit among the reeds. See `journey/koi.js` for these details and `journey/marsh.js` for the water, reflections, petals, fireflies and mist. The editable scene lives in `blender/marsh/`. Run `node survey.mjs` there if the route changes.
+
+**Rounds 5–6 · Honeywind Hills (28.6 m).** A gust runs through the orchard, wheat and mill when the engine passes the bakery. `journey/hills-route.js` measures the climb to the six-arch viaduct. `journey/hillside.js` fits the pasture and ballast to the line and renders the ridges in front of `honeywind.webp`. `journey/honeywind.js` supplies the orchard, viaduct and animated leaves. The bakehouse and rotating sails are procedural in `journey/mill.js`.
 
 ### Retired and dormant worlds
 
-The retired Alpine terrain, lake, viaduct and baking inputs are recoverable from PlayWall revision `221b0a6`. The active routes still share `journey/valley-route.js`, the station, model helpers and sky textures. Glasswater remains available in source and tests, outside the current rotation.
+Lotus Hollow is recoverable from revision `4ef0b4c`. The retired Alpine terrain, lake, viaduct and baking inputs are recoverable from PlayWall revision `221b0a6`. The active routes still share `journey/valley-route.js`, the station, model helpers and sky textures. Glasswater remains available in source and tests, outside the current rotation.
 
 ### Glasswater · 13 December 2026
 

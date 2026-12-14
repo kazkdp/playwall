@@ -1,0 +1,186 @@
+import * as T from 'three';
+import {group,kit} from './art.js';
+import {fields,highSummer,pigment} from './hillside.js';
+import {bakery} from './mill.js';
+
+const {sin,cos,PI}=Math;
+const pane={stencilWrite:true,stencilRef:128,stencilFunc:T.EqualStencilFunc};
+
+// Six recessed brick arches and a sunlit limestone lip along the ridge.
+function viaduct(k){
+ const z=-6.98;
+ for(let i=0;i<=6;i++){
+   const x=-1.68+i*.56;
+   k.box(0xc08863,x,-.108,z,.102,1.364,.19);
+   k.box(0x9d5543,x,.356,z,.133,.036,.211);
+   // Open spandrels leave space for the moving stones below the deck.
+   k.box(0xb98054,x,.781,z,.074,.186,.144);
+   k.box(0xf2bf86,x,.847,z,.112,.031,.18);
+   if(i===6)break;
+   const face=new T.Shape();
+   face.moveTo(-.28,.68);face.lineTo(-.28,.355);
+   face.absarc(0,.355,.229,PI,0,true);face.lineTo(.28,.355);face.lineTo(.28,.68);
+   face.closePath();
+   k.add(new T.ExtrudeGeometry(face,{depth:.159,bevelEnabled:false,curveSegments:7}),0xf8c489,x+.28,0,z-.08);
+   for(let n=0;n<11;n++){
+     const a=(n+.5)*PI/11;
+     k.box(n%2?0xffdea0:0xf0b47e,x+.28+.252*cos(a),.355+.252*sin(a),z+.084,.054,.07,.014,a);
+   }
+ }
+ k.box(0x974733,0,.642,z,3.49,.043,.192);
+ k.box(0xffdea2,0,.675,z,3.52,.04,.219);
+}
+
+function countryside(land,ground,rand,uniforms){
+ const k=kit(land);
+ const stone=kit(land);
+ viaduct(stone);
+ const arches=stone.finish(true);
+
+ arches.name='Ochre viaduct';
+ // Fence lines follow the slope. A gap leads to the orchard.
+ function fence(x,z,dx,dz,count){
+   let last;
+   for(let i=0;i<count;i++){
+     const a=x+i*dx,b=z+i*dz;
+     const p=new T.Vector3(a,ground(a,b),b);
+     k.box(0x874423,a,p.y+.033,b,.019,.139,.021,.065*sin(i));
+     k.box(0xfdd689,a,p.y+.104,b,.021,.009,.023);
+     if(last){
+       const v=p.clone().sub(last),mid=p.clone().lerp(last,.5);
+       for(const h of [.039,.081]){
+         k.box(0xc98347,mid.x,mid.y+h,mid.z,.008,.017,v.length(),0,-Math.asin(v.y/v.length()),Math.atan2(v.x,v.z));
+       }
+     }
+     last=p;
+   }
+ }
+ fence(.572,-.34,.058,-.154,11);
+ fence(-.568,-.25,-.13,-.075,10);
+ fence(-1.46,-2.67,.153,-.072,6);
+ fence(1.04,-2.24,.158,-.049,7);
+ // Hay bales, cut ends and binding straps. Clusters leave clear views
+ // of the railway as it sweeps in front of the lower field.
+ for(const [x,z,r] of [[.97,-.78,.089],[1.159,-.85,.083],[-1.52,-.75,.097],
+   [1.31,-1.58,.111],[1.96,-2.11,.098],[-1.48,-2.99,.096],[-1.29,-3.04,.074]]){
+   const y=ground(x,z)+r*.71;
+   k.add(new T.CylinderGeometry(r,r,1.69*r,12).rotateX(PI/2),0xfab346,x,y,z,0,0,.42);
+   for(const side of [-1,1]){
+     k.add(new T.TorusGeometry(r,.006,4,12),0xaa5a26,x+side*.18*r,y,z+side*.4*r,0,0,.42);
+   }
+   for(const f of [.39,.77]){
+     k.add(new T.TorusGeometry(r*f,.003,4,12),0xe89c35,x+.351*r,y,z+.779*r,0,0,.42);
+   }
+ }
+ // Irregular clumps of poppies in the foreground, fewer, broader marks
+ // in the distance. All the flowers share the architecture's draw call.
+ for(let n=0;n<31;n++){
+   const cx=(rand()-.5)*3.95,cz=-.27-rand()*2.36;
+   for(let j=0;j<7;j++){
+     const x=cx+.24*(rand()-.5),z=cz+.2*(rand()-.5),y=ground(x,z);
+     if(ground(x,z,true)<.153||Math.hypot(x,z+2.48)<.55)continue;
+     const h=.03+.063*rand(),r=.009+rand()*.011;
+     k.add(new T.OctahedronGeometry(1).scale(.004,h*.61,.004),0x617333,x,y+h*.43,z,-.14);
+     k.add(new T.OctahedronGeometry(1).scale(r,.65*r,r),n%3?0xff3f1c:0xfff7ca,x+.006,y+h,z);
+   }
+ }
+ k.finish(true).name='Mill valley';
+ const trees=kit(land);
+ const palettes=[[0x853129,0xc34421,0xfa6821,0xffae37],[0xac5526,0xe57b1f,0xffab22,0xffe260],
+   [0x354a3a,0x566627,0x8e9a2b,0xc4c93d]];
+ for(const [x,z,r,p] of [[-.825,-2.984,.325,0],[-1.13,-2.86,.223,1],[-.454,-3.143,.22,2],
+   [1.382,-2.86,.253,1],[1.67,-2.702,.207,0],[1.792,-2.97,.177,2],
+   [-2.593,-3.72,.364,1],[-2.62,-4.19,.225,0],[2.43,-4.55,.334,0],[2.264,-4.86,.213,1]]){
+   const y=ground(x,z);
+   trees.cyl(0x673338,x,y+r*.63,z,r*.124,r*1.54,r*.061,-.13,7);
+   for(let j=0;j<5;j++){
+     const a=j*2.4;
+     const cx=x+r*(.148+.45*cos(a)),cy=y+r*(1.29+.087*j),cz=z+r*.45*sin(a);
+     trees.add(new T.CylinderGeometry(.036*r,.077*r,.9*r,5),0x683432,x+r*(.15+.215*cos(a)),cy-.432*r,z+.215*r*sin(a),-.72,0,-a);
+     for(let f=0;f<6;f++){
+       const s=r*(f===0?.54:.136+rand()*.159);
+       const u=rand()*6.28,h=f===0?0:rand()*.59-.194;
+       trees.add(new T.IcosahedronGeometry(1).scale(1.15*s,s,s),
+         palettes[p][f===0?j%3:Math.min(3,Math.floor((h+.2)*5))],
+         cx+(f?.445*r*cos(u):0),cy+r*h,cz+(f?.38*r*sin(u):0),.4*rand());
+     }
+   }
+ }
+ // Dark cypress clusters beyond the pasture.
+ for(let i=0;i<42;i++){
+   const x=3.7*sin(i*45),z=-7.8-rand()*.8,h=.23+rand()*.49;
+   trees.add(new T.IcosahedronGeometry(1).scale(.19*h,.65*h,.19*h),i%2?0x516454:0x48504e,x,ground(x,z)+h*.37,z);
+ }
+ const canopy=trees.finish(true);
+ canopy.name='Copper orchard';
+ canopy.material.onBeforeCompile=shader=>{
+   Object.assign(shader.uniforms,uniforms);
+   shader.vertexShader='uniform float time,front; varying vec3 worldLeaf;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+     vec3 transformed=position;
+     worldLeaf=position;
+     float b=1.-smoothstep(0.,1.25,abs(position.x+.43*position.z-front));
+     transformed.x+=smoothstep(.37,.79,position.y)*(.012*sin(time*1.68+position.z*6.)+.04*b);
+   `);
+   shader.fragmentShader='uniform sampler2D grain; varying vec3 worldLeaf;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+     vec2 uvLeaf=worldLeaf.xy+worldLeaf.z*vec2(.55,-.84);
+     vec3 mottling=texture2D(grain,uvLeaf*vec2(1.1,1.7)).rgb;
+     outgoingLight*=.63+.65*mottling.r+.24*mottling.b;
+     outgoingLight+=vec3(.38,.125,.012)*smoothstep(.58,.78,mottling.g);
+     outgoingLight=mix(outgoingLight,vec3(.39,.47,.37),.65*smoothstep(4.,8.,-worldLeaf.z));
+     #include <opaque_fragment>
+   `);
+ };
+ canopy.material.customProgramCacheKey=()=>'honeywind-orchard';
+}
+
+// Lift leaves out of the west orchard as the gust passes through its crown.
+function leafFall(land){
+ const leaves=new T.InstancedMesh(new T.OctahedronGeometry(1).scale(.013,.003,.024),
+   new T.MeshBasicMaterial(),36);
+ leaves.frustumCulled=false;land.add(leaves);
+ const tint=new T.Color(),pose=new T.Object3D();
+ for(let i=0;i<leaves.count;i++)leaves.setColorAt(i,tint.setHex([0xffd155,0xee4622,0xec7f19][i%3]));
+ return (time,front)=>{
+   for(let i=0;i<leaves.count;i++){
+     const burst=i>=10;
+     const u=burst?(front+2.49-.032*i)*.168:(time*.106+i*.379)%1;
+     if(u<=0||u>=1){pose.scale.setScalar(0)}
+     else{
+       const a=i*6.93+time*3;
+       pose.position.set(-1.05+3.14*u+.217*sin(a),.637-.41*u+.18*sin(i*3.4)+.13*cos(a),
+         -2.94+1.96*u+.4*sin(i*13.17)+.227*cos(a));
+       pose.scale.setScalar(Math.min(1,u*7,(1-u)*7));
+       pose.rotation.set(a,a*1.33,u*6+i);
+     }
+     pose.updateMatrix();leaves.setMatrixAt(i,pose.matrix);
+   }
+   leaves.instanceMatrix.needsUpdate=true;
+ };
+}
+
+export function honeywind(root,painting,puff){
+ const land=group(root);
+ land.name='Honeywind Hills';land.visible=false;
+ let seed=147;
+ const rand=()=>((seed=seed*16807%2147483647)/2147483647);
+ const time={value:0},front={value:-8};
+ const grain={value:pigment()};
+ const uniforms={time,front,grain};
+ highSummer(land,painting,time,grain);
+ const ground=fields(land,uniforms,rand);
+ countryside(land,ground,rand,uniforms);
+ const sails=bakery(land),leaves=leafFall(land);
+ const chimney=new T.Vector3(-.135,.66,-2.69);
+ land.traverse(o=>{if(o.material)Object.assign(o.material,pane)});
+ let speed=.26;
+ return {land,dispose(){grain.value.dispose()},animate(dt,s,glow){
+   const t=time.value+=dt;
+   front.value=(s-3.14)*1.72;
+   const gust=1-T.MathUtils.smoothstep(Math.abs(front.value+.704),0,1.25);
+   speed=T.MathUtils.damp(speed,.26+.067*sin(.61*t)+.88*gust,2,dt);
+   sails.rotation.z-=speed*dt;
+   leaves(t,front.value);
+   if(puff&&s<22&&Math.floor(2.7*t)>Math.floor(2.7*(t-dt)))puff(chimney,0,true);
+   for(const side of [-1,1])glow(.025+side*.156,.29,-2.448,.049+.044*gust);
+ }};
+}
