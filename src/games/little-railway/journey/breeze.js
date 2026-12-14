@@ -48,7 +48,7 @@ function swallows(parent){
    `);
  };
  const flock=new T.InstancedMesh(geo,material,3);
- flock.name='Swallows';flock.frustumCulled=false;parent.add(flock);
+ flock.name='Swallows';flock.visible=false;flock.frustumCulled=false;parent.add(flock);
  const pose=new T.Object3D(),ahead=new T.Vector3();
  return function fly(age){
    flock.visible=age>0&&age<10;

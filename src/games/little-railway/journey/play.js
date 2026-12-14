@@ -172,7 +172,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
  let release=0,passTime=0,through,motion;
  let lastStart=-1,beamSweep;
  function beginBuild(){
-   phase(!path?'waiting':bridge.points.length?'bridge':'build');
+   phase(bridge.points.length?'bridge':'build');
  }
  function plan(preview=false){
    stage.updateWorldMatrix(true,false);
@@ -189,21 +189,12 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
      const result=buildRoute(index,context,world,preview?[]:recent);
      state.planner=result.diagnostics;
      path=result.path;
-     // Never offer hand targets through a known obstruction. A later scan
-     // can reopen the route, but a live blueprint stays locked until return.
-     if(!path){
-       moving.visible=false;points=[];segments=[];dirty=true;
-       Object.assign(state,{route:null,roomLength:0,total:0,built:0,bridges:0,beamCount:0,beams:0});
-       bridge.reset({spec:{}});
-       return;
-     }
      if(preview)recent.length=0;
      recent.push(path.spec.name);
      if(recent.length>4)recent.shift();
      through=throughMotion(path.length,path.drop-parked);
      passTime=0;
    }
-   moving.visible=true;
    state.roomLength=path.room*scale;
    state.route=path.spec;
    freight?.reset(state,path,(eyeY-y)/scale);
@@ -319,7 +310,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    link.scale.z=rear.distanceTo(front)+.008;
    link.quaternion.setFromUnitVectors(forward,front.sub(rear).normalize());
  }
- if(path)train();
+ train();
  function phase(name){motion=null;state.phase=name;timer=0;lastHands.clear();assist=0}
  function readHands(hands,holder){
    const samples=[];
@@ -350,10 +341,6 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    elapsed+=dt;timer+=dt;
    root.updateWorldMatrix(true,false);worldToRail.copy(root.matrixWorld).invert();
 
-   if(state.phase==='waiting'){
-     if(timer>=.5){plan();beginBuild();if(path){tracks();train()}}
-     return;
-   }
    const old=odometer,run=state.phase;
    if(run==='approach'||run==='lap'||run==='return'){
      const initial=run==='approach'?parked:run==='lap'?path.pickup:path.drop;
@@ -435,7 +422,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
      lastHands=now;
      const before=work.count;
      work.step(samples,dt);
-     if(timer>1.3&&travel){
+     if((state.planner?.fallback||timer>1.3)&&travel){
        const unit=spanning?.114:.044;
        assist+=travel*Math.max(1.5,path.room/2.3);const n=Math.floor(assist/unit);work.assist(n);assist-=n*unit;
      }
@@ -457,11 +444,6 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    }else if(run==='gold'&&timer>1.15){
      phase(freight?'approach':'lap');
    }
-   if(!path){
-     if(dirty)tracks();
-     beacon.visible=false;
-     return;
-   }
    sounds.update(elapsed);
    if(state.phase==='bridge'||state.phase==='settle'||(state.phase==='build'&&timer===0))bridge.draw(elapsed);
    if(dirty)tracks();
@@ -477,7 +459,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    const timberMode=state.phase==='bridge'||state.phase==='settle';
    guides.material.color.setHex(timberMode?0x37798f:0x36cfff);
    ghost.material.color.setHex(timberMode?0x296479:0x158bed);
-   beacon.visible=state.phase==='bridge'||state.phase==='build'||state.phase==='gold';
+   beacon.visible=state.phase==='gold'||(!state.planner?.fallback&&['bridge','build'].includes(state.phase));
    if(beacon.visible){
      beacon.position.copy(state.phase==='bridge'?bridge.points[beamSweep.made.indexOf(false)]:state.phase==='gold'?path.at(timer/1.15*path.room):points[builder.made.indexOf(false)]);
      beacon.position.y+=.022+.008*Math.sin(elapsed*5);
@@ -537,6 +519,6 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    state.round=round;plan(true);tracks();
    beginBuild();
  }
- if(path)lights(0,0);
+ lights(0,0);
  return {state,update,root,hall:peek?.hall,portalCentre:freight?.portalCentre,trayCentre:freight?.trayCentre,previewRoute,get points(){return state.phase==='bridge'?bridge.points:points},dispose(){daySky?.dispose();root.traverse(o=>{if(o.isInstancedMesh)o.dispose()})}};
 }

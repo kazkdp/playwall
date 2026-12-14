@@ -222,20 +222,33 @@ test('sweep all fourteen blueprints with no scan, run through both worlds and wr
  game.dispose();
 });
 
-test('known obstruction withholds targets, then a clear scan restores a locked build',async()=>{
- const engine=await loadScene('emerald-express'),stage=new Group();
- let boxes=[{min:[-.8,-1,0],max:[.8,1,.4]}];
- const game=railway({group:stage,PW:1.1,PH:.66,painting:new Texture(),billows:new Texture(),
-   room:{glassZ:0,furniture:()=>boxes}},engine,{tone(){},noise(){},success(){}});
- assert.equal(game.state.phase,'waiting');
- assert.equal(game.points.length,0);
- assert.equal(game.state.planner.actual,null);
- boxes=[];
- for(let i=0;i<40;i++)game.update(1/60,[]);
+for(const obstructed of [false,true])test('live world and playable tracks with '+(obstructed?'blocked gates':'flush wall mesh'),async()=>{
+ const engine=await loadScene('emerald-express'),stage=new Group(),head=new Group();
+ head.position.set(0,.24,1.5);
+ const boxes=[{min:[-3,-1,-.08],max:[3,1,obstructed?.4:.03]}];
+ const game=railway({group:stage,head,PW:1.1,PH:.66,painting:new Texture(),billows:new Texture(),
+   space:()=>({scanned:true,x0:-2,x1:2,z1:2}),room:{glassZ:0,furniture:()=>boxes}},
+   engine,{tone(){},noise(){},success(){}});
  assert.equal(game.state.phase,'build');
+ assert.equal(game.state.planner.fallback,obstructed);
+ assert.equal(game.state.planner.rejected.length,obstructed?14:0);
+ assert.equal(engine.parent.visible,true);
  assert.ok(game.points.length>0);
- const points=game.points;
- for(let i=0;i<40;i++)game.update(1/60,[]);
- assert.equal(game.points,points);
+ const batches=engine.parent.children.filter(o=>o.isInstancedMesh&&o.visible&&o.count>0);
+ assert.ok(batches.some(o=>o.geometry.parameters?.width===.0053),'interior rails');
+ assert.ok(batches.some(o=>o.geometry.parameters?.width===.005&&o.count===game.points.length*2),'blue guides');
+ const seeds=stage.getObjectByName('Winged seeds').instanceMatrix;
+ const before=seeds.array.slice();
+ for(let i=0;i<60;i++)game.update(1/60,[]);
+ assert.notDeepEqual(seeds.array,before);
+ assert.equal(stage.getObjectByName('Swallows').visible,false);
+ // Never touch the track or reach into the obstruction.
+ for(let i=0;i<300&&game.state.phase==='build';i++){
+   const palm=new Vector3(.02*Math.sin(i*.45),-.08,1.2);
+   game.update(1/60,[{id:'left',shape:{palm}}]);
+ }
+ assert.equal(game.state.phase,'fasten');
+ for(let i=0;i<240&&game.state.phase!=='lap';i++)game.update(1/60,[]);
+ assert.equal(game.state.phase,'lap');
  game.dispose();
 });

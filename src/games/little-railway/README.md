@@ -7,8 +7,8 @@ Sweep the amber bridge bays first when present, then follow the blue rails with 
 The 14 builds start with Meadow Loop, Flying Eight, Cedar Cape and Corkscrew. The remaining builds introduce a slalom, a suspension bridge, twin spirals, a dip, a reversed crossing, opposing hills, a left coil, a pinched waist, a crossed spiral and three arched spans. The player never has to walk around the track.
 
 - `journey/builds.js` combines approach widths, bends, hills, bridge bays and crossing or coil variants. `room-route.js` and `adventure.js` fit them to available space. `route.js` measures the 3D path for the existing train, construction and sweep code.
-- Missing scans use compact dimensions. Partial bounds and furniture can shrink a route. Known obstructions can trigger a different fitting build. If the gates are blocked the game withholds targets and retries every half second. A room scan cannot guarantee clear reach.
-- `game.state.planner` holds the scan mode, requested and actual build, variant and rejection reasons for the current round. No room data is logged or transmitted.
+- Missing scans use compact dimensions. Only complete, usable scans resize the planning envelope. Furniture can still constrain the route. When all candidates fail, an assisted Meadow Loop remains visible. Use short strokes near the chest and avoid reaching toward obstacles. A room scan cannot guarantee clear reach.
+- `game.state.planner` holds the scan mode, requested and actual build, variant, fallback flag and rejection reasons for the current round. No room data is logged or transmitted.
 - `mineEnabled` in `journey/play.js` is off. Turning it on restores the eight freight journeys including the original loading, geode and delivery interactions. The current playtest skips their assets at scene creation, stop logic and mine clearance.
 
 ## Windroot and Lantern Marsh

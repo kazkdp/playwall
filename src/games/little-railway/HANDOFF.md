@@ -1,8 +1,7 @@
 # Little Railway · Quest 3 track playtest · 14 December 2026
 
 Game-only work under `src/games/little-railway/`. Follow root AGENTS.md.
-The workspace started at fd1104d with local Alpine work matching e805090.
-Only this game was refreshed from 221b0a6 before editing. No deployment.
+Fix for the missing tracks and stacked swallows reported on 447256f.
 
 ## Active contracts
 - `game.js` loads the train, Windroot, Lantern Marsh, Gates, Wayside and three skies.
@@ -15,13 +14,16 @@ Only this game was refreshed from 221b0a6 before editing. No deployment.
 - Keep scale locked on entry and the blueprint fixed per round. Retain short-stroke assistance.
 - Missing scans use compact dimensions. Known limits and furniture constrain the plan.
 - Inspect state.planner for requested, actual, mode, variant and rejected alternatives.
-- No fit means waiting without hand targets, retrying every half second.
+- Ignore flush wall boxes within 3 cm of the glass. Only full, usable scans constrain extents.
+- All recipes rejected means state.planner.fallback=true and a classic assisted Meadow Loop.
+- Clearance is unverified in fallback. Short chest strokes work immediately, without reaching.
+- Initialise the flock hidden. Always update world animation, indoor rails and room guides.
 - Alpine assets removed. Keep Glasswater dormant, including tide.js, tide-route.js and tests.
 - Keep summer-sky.webp for daylight. Shared texture loading moved to texture.js.
 
 ## Checks and next steps
-- 155/155 game tests passed, including a simulated 14-round no-scan cycle, freight and clearance.
+- 158/158 game tests passed, including a simulated 14-round no-scan cycle, freight and clearance.
 - npm run build passed with the Vite chunk-size warning. No browser or physical Quest verification.
-1. Check Flying Eight on round 2, Corkscrew on 4 and Twin Spirals on 7 with no scan.
+1. Confirm both tracks appear immediately, with no bird between gates. Check Flying Eight on round 2, Corkscrew on 4 and Twin Spirals on 7 with no scan.
 2. Compare seated reach, crossing selection and sustained frame rate with a scanned room.
 3. Use those results to tune builds before expanding the catalog. World work stays paused.

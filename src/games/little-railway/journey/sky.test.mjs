@@ -54,6 +54,7 @@ test('one island, one cloud batch and a fixed horizon with no scene lights',()=>
  });
  assert.equal(count,7);
  assert.equal(root.getObjectByName('Swallows').count,3);
+ assert.equal(root.getObjectByName('Swallows').visible,false);
  assert.equal(root.getObjectByName('Winged seeds').count,13);
  const matrices=banks.instanceMatrix.array.slice();
  animate(2,1,1,()=>{});

@@ -1,7 +1,7 @@
 // Track playtest. Freight mode still has its own level berth and mine clearance.
 import {adventure} from './adventure.js';
-import {clearance,fitWings} from './room-route.js';
-import {measure} from './route.js';
+import {clearance,fitWings,hasRoomBounds} from './room-route.js';
+import {measure,route} from './route.js';
 import {radius} from './valley-route.js';
 
 const timber={bridge:'timber',bays:7,span:.11};
@@ -33,7 +33,7 @@ export const builds=[
 // Set scale only at entry. Reserve enough room for the compact crossing
 // without shrinking the entire railway whenever the player leans forward.
 export function buildScale(scale,space,glass){
-  if(!space)return scale;
+  if(!hasRoomBounds(space))return scale;
   const {x0,x1,z1}=space;
   const side=Math.min(Number.isFinite(x0)?-x0:Infinity,Number.isFinite(x1)?x1:Infinity);
   const reach=Number.isFinite(z1)?(z1-glass)/1.42:Infinity;
@@ -42,11 +42,11 @@ export function buildScale(scale,space,glass){
 
 function bounds({space,scale,glass,eye}){
   const {x0,x1,z1,scanned,tooClose}=space;
-  const full=scanned&&!tooClose&&[x0,x1,z1].every(Number.isFinite);
-  // A partial scan may contract the compact envelope, never enlarge it.
-  const sides=[Number.isFinite(x0)?-x0:Infinity,x1].map(v=>Math.min(full?2.55:1.16,Number.isFinite(v)?(v-.17)/scale:Infinity));
-  const far=Number.isFinite(z1)?(z1-glass)/scale-.26:Infinity;
-  const maxDepth=Math.min(far,full?2.65:1.16);
+  const full=hasRoomBounds(space);
+  // Placeholder extents from an incomplete scan are not measured boundaries.
+  // Furniture and vertical clearance are still checked in every mode.
+  const sides=full?[-x0,x1].map(v=>Math.min(2.55,(v-.17)/scale)):[1.16,1.16];
+  const maxDepth=full?Math.min((z1-glass)/scale-.26,2.65):1.16;
   const target=full?(eye?.z>0?Math.max(1.16,eye.z-.34/scale):1.65):1.16;
   return {sides,maxDepth,target,mode:full?'scanned':tooClose?'near wall':scanned?'partial':'compact'};
 }
@@ -86,8 +86,12 @@ export function buildRoute(index,context,interior,recent=[]){
     if(name!==requested.name&&!rejected.some(entry=>entry.name===requested.name)){
       rejected.unshift({name:requested.name,reason:'recently built'});
     }
-    const diagnostics={requested:requested.name,actual:name,mode,variant,rejected};
+    const diagnostics={requested:requested.name,actual:name,mode,variant,fallback:false,rejected};
     return {path:measure(spec,plan,interior),diagnostics};
   }
-  return {path:null,diagnostics:{requested:requested.name,actual:null,mode,rejected}};
+  // The classic loop keeps both gates and the chosen world. Its clearance
+  // is unconfirmed, so allow the whole build from a stationary chest sweep.
+  const path=route(0,undefined,interior);
+  return {path,diagnostics:{requested:requested.name,actual:path.spec.name,mode,
+    variant:'compact assist',fallback:true,rejected}};
 }

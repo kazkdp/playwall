@@ -1,4 +1,4 @@
-import {roomPlan} from './room-route.js';
+import {roomPlan,wallSkin,hasRoomBounds} from './room-route.js';
 import {Vector3} from 'three';
 import {skyRoute as crossing} from './valley-route.js';
 import {radius} from './valley-route.js';
@@ -105,15 +105,17 @@ export function layout(w,h,space,boxes,glass,eyeY){
   // move the railway in response to a lean, crouch or tracking interruption.
   const low=-h/2+.115*k,high=h/2-.287*k;
   const goal=Number.isFinite(eyeY)?eyeY-.39:-Math.min(.18,h*.22);
-  const y=Math.min(high,Math.max(low,goal));
+  const floor=Number.isFinite(space?.floorY)?space.floorY:-Infinity;
+  const height=s=>Math.min(high,Math.max(low,goal,floor+.12*s));
   let scale=k;
   if(!space?.scanned||space.tooClose||!Number.isFinite(space.z1))scale*=.8;
-  else scale=Math.min(scale,Math.max(.42,(space.z1-glass-.16)/1.25));
+  else if(hasRoomBounds(space))scale=Math.min(scale,Math.max(.42,(space.z1-glass-.16)/1.25));
+  const y=height(scale);
   for(const b of boxes){
-    if(b.max.y<y-.24||b.min.y>y+.47||b.max.x<-.61||b.min.x>.61||b.max.z<glass)continue;
+    if(b.max.y<y-.24||b.min.y>y+.47||b.max.x<-.61||b.min.x>.61||b.max.z<=glass+wallSkin)continue;
     scale=Math.min(scale,Math.max(.32,(b.min.z-glass-.15)/1.25));
   }
-  return {scale,y};
+  return {scale,y:height(scale)};
 }
 export function sweep(points){
   const made=points.map(()=>false),prev=new Map();

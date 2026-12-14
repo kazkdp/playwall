@@ -231,8 +231,27 @@ test('honour known obstacles without a full scan and ignore the paused mine enve
  const ctx={...compact,boxes:[shelf]};
  assert.equal(buildRoute(1,ctx).diagnostics.actual,'Flying Eight');
  const block={min:{x:-1,y:-1,z:0},max:{x:1,y:1,z:.4}};
- const waiting=buildRoute(0,{...compact,boxes:[block]});
- assert.equal(waiting.path,null);
- assert.equal(waiting.diagnostics.actual,null);
- assert.equal(waiting.diagnostics.rejected.length,builds.length);
+ const result=buildRoute(6,{...compact,boxes:[block]});
+ assert.equal(result.path.spec.name,'Meadow Loop');
+ assert.equal(result.diagnostics.fallback,true);
+ assert.equal(result.diagnostics.rejected.length,builds.length);
+});
+test('wall skin and placeholder extents allow every compact recipe',()=>{
+ const boxes=[{min:{x:-3,y:-2,z:-.08},max:{x:3,y:2,z:.03}}];
+ for(const space of [{scanned:false,x0:0,x1:0,z1:0},{scanned:true,x0:0,z1:.1},
+   {scanned:true,tooClose:true,x0:-.1,x1:.1,z1:0}]){
+   for(const [i,recipe] of builds.entries()){
+     const {diagnostics}=buildRoute(i,{...compact,space,boxes});
+     assert.equal(diagnostics.actual,recipe.name);
+     assert.equal(diagnostics.fallback,false);
+   }
+ }
+});
+
+test('a low wall leaves room for the level track above the floor',()=>{
+ const context=fit(1.65);
+ const floorY=context.space.floorY=-.66/2+.05;
+ const {scale,y}=layout(1.1,.66,context.space,[],0,0);
+ assert.ok(y>=floorY+.12*scale);
+ assert.equal(buildRoute(0,{...context,y,scale}).diagnostics.fallback,false);
 });

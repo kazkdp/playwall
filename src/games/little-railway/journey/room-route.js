@@ -152,16 +152,28 @@ export function fitWings(spec,limits,depth,clear,lead=.18,mineFits){
   }
 }
 
+// Wall scan thickness is measured in stage metres, before railway scaling.
+export const wallSkin=.03;
+export function hasRoomBounds(space){
+  return !!space?.scanned&&!space.tooClose&&[space.x0,space.x1,space.z1].every(Number.isFinite);
+}
+
 export function clearance({space,boxes,scale,y,glass}){
   const floor=((space.floorY??-Infinity)-y)/scale,ceiling=((space.ceilY??Infinity)-y)/scale;
-  const obstacles=boxes.map(({min,max})=>({
+  const obstacles=boxes.filter(b=>b.max.z>glass+wallSkin).map(({min,max})=>({
     min:new Vector3(min.x,min.y-y,min.z-glass).divideScalar(scale),
     max:new Vector3(max.x,max.y-y,max.z-glass).divideScalar(scale)
   }));
   function clear(p,r,below,above){
     if(p.y-below<floor||p.y+above>ceiling)return false;
-    return !obstacles.some(({min,max})=>p.x+r>=min.x&&p.x-r<=max.x&&
-      p.y+above>=min.y&&p.y-below<=max.y&&p.z+r>=min.z&&p.z-r<=max.z);
+    const near=Math.max(wallSkin/scale,p.z-r);
+    return !obstacles.some(({min,max})=>{
+      // Exempt only shallow wall fixtures at the fixed gate, never furniture
+      // extending out into the room. Buildable segments still check the box.
+      if(p.z<.10&&min.z<=wallSkin/scale&&max.z<=.10)return false;
+      return p.x+r>=min.x&&p.x-r<=max.x&&p.y+above>=min.y&&p.y-below<=max.y&&
+        p.z+r>=min.z&&near<=max.z;
+    });
   }
   return clear;
 }
