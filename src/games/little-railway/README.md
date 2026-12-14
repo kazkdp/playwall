@@ -6,7 +6,7 @@ Touch a blue guide with a fingertip or palm and sweep along it. The sleepers, ra
 
 The 14 builds start with Meadow Loop, Flying Eight, Cedar Cape and Corkscrew. The remaining builds introduce a slalom, a suspension bridge, twin spirals, a dip, a reversed crossing, opposing hills, a left coil, a pinched waist, a crossed spiral and a final pair of crests. The player never has to walk around the track.
 
-- High Suspension (6) and Summit Express (13) have suspension bridges. Each gate sits on a stone in both worlds. Other stones stay at least 1 m along the track from either gate and 2 m apart from one another. Their wooden mounts stay attached while the crystals bob.
+- High Suspension (6) and Summit Express (13) have suspension bridges. Each gate sits on a stone in every world. Other stones stay at least 1 m along the track from either gate and 2 m apart from one another. Their wooden mounts stay attached while the crystals bob.
 - `journey/builds.js` combines approach widths, bends, hills, bridge bays and crossing or coil variants. `room-route.js` and `adventure.js` fit them to available space. `route.js` measures the 3D path for the existing train, construction and sweep code.
 - Missing scans use compact dimensions. Only complete, usable scans resize the planning envelope. Furniture can still constrain the route. When all candidates fail, an assisted Meadow Loop remains visible. Use short strokes near the chest and avoid reaching toward obstacles. A room scan cannot guarantee clear reach.
 - `game.state.planner` holds the scan mode, requested and actual build, variant, fallback flag and rejection reasons for the current round. No room data is logged or transmitted.
@@ -14,7 +14,7 @@ The 14 builds start with Meadow Loop, Flying Eight, Cedar Cape and Corkscrew. Th
 
 ## The Waystop Deck
 
-The first trip is quiet. On the first suitable trip from round two onwards, a striped balloon brings Pippin to a floating halt. The other six invitations follow in shuffled order with two or three trips between appearances. Each subsequent shuffle includes all seven and avoids repeating the last encounter. The 14 track plans keep their existing order.
+The first trip is quiet. On the first suitable trip from round two onwards, a striped balloon brings Pippin to a floating halt. Cloud Sheep appears on the next suitable trip. The remaining five are shuffled. There is a quiet trip after every four encounters, so a clear run features all seven by round nine. Each subsequent shuffle includes all seven and avoids repeating the last encounter. The 14 track plans keep their existing order.
 
 Follow the gold glints with either open palm. Lift and sweep towards the wagon for a passenger, parcel or star. A short brush works for the sheep, handle and bell. When a cue is distant, use a short chest-level motion instead of reaching across the room. A missed handoff returns the item for another try. Watching is always enough to continue.
 
@@ -31,18 +31,22 @@ Follow the gold glints with either open palm. Lift and sweep towards the wagon f
 ### Implementation and assets
 
 - `journey/waystop.js` handles the deck, placement and palm gestures. The existing filtered construction samples support motion without a pinch or grip. A blocked site, planner fallback or near-wall warning defers the draw. Room scans cannot guarantee safe reach.
-- `journey/encounters.js` schedules one scene and drives its invitation, timeout, ride and payoff. The balloon keeps its own parachute and retry timing in `journey/balloon.js`. The other scenes live in `sheep.js`, `deliveries.js`, `sky-visitors.js` and `water-tower.js`. The train resumes from its actual stop and the wharf sequence follows wagon distance in either world.
+- `journey/encounters.js` schedules one scene and drives its invitation, timeout, ride and payoff. The balloon keeps its own parachute and retry timing in `journey/balloon.js`. The other scenes live in `sheep.js`, `deliveries.js`, `sky-visitors.js` and `water-tower.js`. The train resumes from its actual stop and the wharf sequence follows wagon distance in every world.
 - Rebuild `model/Waystops.glb` from this folder with `blender -b -t 4 --python-exit-code 1 -P blender/waystops/build.py` (Blender 4.3). The script includes `deck.py`. Geometry and pivots use millimetres, +Y up and +Z towards the player. All 31 parts share one 2048² WebP atlas. Ordinary trips continue if the asset fails to load.
 
-## Windroot, Lantern Marsh and Honeywind Hills
+## Windroot, Lantern Marsh, Honeywind Hills and Starfall Summit
 
-The cedar shutter changes destinations every two circuits. The six-round cycle repeats independently of the 14 blueprints. The three routes share both gates and the unloading berth. Paused freight mode retains its original two-world rotation.
+The cedar shutter changes destinations every two circuits. The eight-round cycle repeats independently of the 14 blueprints. The four routes share both gates and the unloading berth. Paused freight mode retains its original two-world rotation.
 
 **Rounds 1–2 · Windroot (27.4 m).** The flock has articulated wings, the seeds drift in a separate batch and a single spray mesh sits on the tree. The shader bends the upper foliage and signal flag. Four lanterns and the root beacon light up as the train reaches the berth.
 
 **Rounds 3–4 · Lantern Marsh (26.5 m).** The willow and its reflection share the same breeze. Three koi in one instanced mesh swim under the lamp trails. The paired rings start where each fish surfaced. Two small water lilies sit among the reeds. See `journey/koi.js` for these details and `journey/marsh.js` for the water, reflections, petals, fireflies and mist. The editable scene lives in `blender/marsh/`. Run `node survey.mjs` there if the route changes.
 
 **Rounds 5–6 · Honeywind Hills (28.6 m).** A gust runs through the orchard, wheat and mill when the engine passes the bakery. `journey/hills-route.js` measures the climb to the six-arch viaduct. `journey/hillside.js` fits the pasture and ballast to the line and renders the ridges in front of `honeywind.webp`. `journey/honeywind.js` supplies the orchard, viaduct and animated leaves. The bakehouse and rotating sails are procedural in `journey/mill.js`.
+
+**Rounds 7–8 · Starfall Summit (30.2 m).** A climbing figure eight passes a snowbound observatory and returns over the outbound line. `journey/summit.js` builds the valley, lodge, sequential lamps and drifting snow. `journey/polar-night.js` draws the aurora and stars in one sky pass and bends the passing whale in its vertex shader. No additional GLB or sky download is required.
+
+On the return journey, `journey/farewells.js` sends paper birds over Windroot and Honeywind, spiralling fireflies over the marsh and a shooting star over the summit. These never stop the train or require a gesture.
 
 ### Retired and dormant worlds
 

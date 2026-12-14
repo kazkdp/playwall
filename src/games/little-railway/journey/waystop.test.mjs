@@ -7,14 +7,14 @@ import {loadScene} from './scenery-fixture.mjs';
 import {railway} from './play.js';
 import {hitch} from './route.js';
 
-test('a missed draw waits, with one invitation and two shuffled intervals per pair',()=>{
-  const draw=invitations(()=>.1);
+test('defer blocked visits and rest after each four successful draws',()=>{
+  const draw=invitations();
   const rounds=[];
   for(let i=1;i<=10;i++){
     if(draw(i,i===2?null:{}))rounds.push(i);
     if(i!==2)assert.equal(draw(i,{}),null);
   }
-  assert.deepEqual(rounds,[3,6,8]);
+  assert.deepEqual(rounds,[3,4,5,6,8,9,10]);
 });
 
 test('the balloon clears track, furniture and head space without changing the route',()=>{
@@ -121,7 +121,16 @@ for(const [round,action] of [[2,'board'],[3,'board'],[2,'ignore'],[3,'hold'],[2,
     assert.equal(root.getObjectByName('Balloon Halt').visible,false);
     until(()=>state.round!==round,65);
     assert.equal(state.deliveries,1);
-    assert.equal(game.encounter,'quiet');
+    // The compact Corkscrew has no safe landing. Cedar Cape does.
+    assert.equal(game.encounter,round===2?'approach':'quiet');
+    if(round===2&&action==='board'){
+      until(()=>state.phase==='build',3);
+      for(const p of game.points)if(state.phase==='build')tick(p);
+      until(()=>game.encounter==='invite',35);
+      assert.equal(state.world,'Lantern Marsh');
+      assert.equal(root.getObjectByName('Waystop sheep').visible,true);
+      assert.equal(root.getObjectByName('Balloon Halt').visible,false);
+    }
     game.dispose();
   });
 }

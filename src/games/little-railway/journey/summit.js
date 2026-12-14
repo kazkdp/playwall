@@ -1,0 +1,213 @@
+import * as T from 'three';
+import {group,kit,mesh} from './art.js';
+import {polarNight,whale} from './polar-night.js';
+import {summitRoute} from './hills-route.js';
+
+const {sin,cos,PI,exp}=Math;
+const frost=0xa4c9ed,slate=0x354374,wood=0x532635,brass=0xffac4b,teal=0x196279;
+
+// The snowfield rolls into a ring of peaks. Bake the moonlight, crag
+// shadows, distant haze and warm spill from the lodge once at construction.
+function valley(land,grain){
+ const g=new T.PlaneGeometry(32,19,116,76).rotateX(-PI/2).translate(0,0,-9.5);
+ const p=g.attributes.position;
+ const colors=new Float32Array(3*p.count);
+ const hill=(x,z)=>-.264+.066*sin(3*x+z)+.048*cos(5*z-2*x)
+   +.332*exp(-1.13*(x*x+(z+2.84)**2))+.57*exp(-1.7*((x-2)**2+(z+5)**2))
+   +.43*exp(-1.4*((x+1.7)**2+(z+3.25)**2));
+ for(let i=0;i<p.count;i++){
+   const x=p.getX(i),z=p.getZ(i),r=Math.hypot(x,z);
+   const a=Math.atan2(x,-z);
+   const ridge=1-Math.abs(sin(a*8+.36*sin(13*a)));
+   const h=1.03+ridge*1.06+.46*sin(a*23)+.26*sin(a*53)+.19*cos(i*17);
+   const y=hill(x,z)+Math.max(0,h-.8*Math.abs(r-12-.79*sin(a*15)));
+   p.setY(i,y);
+ }
+ g.computeVertexNormals();
+ const snow=new T.Color(0xb7f1ff),c=new T.Color(),mist=new T.Color(0x6291bd);
+ for(let i=0;i<p.count;i++){
+   const x=p.getX(i),z=p.getZ(i),r=Math.hypot(x,z),n=g.attributes.normal;
+   const dot=.76*n.getY(i)-.57*n.getX(i)+.32*n.getZ(i);
+   c.setHex(r<7?0x5571b5:0x425e99).lerp(snow,T.MathUtils.smoothstep(dot,.76,1)*.84);
+   c.multiplyScalar(.29+.53*Math.max(0,dot));
+   c.lerp(mist,.74*T.MathUtils.smoothstep(r,7,15)*(1-T.MathUtils.smoothstep(p.getY(i),0,2.2)));
+   const heat=exp(-3*(x*x+(z+2.53)**2));
+   c.r+=.74*heat;c.g+=.19*heat;
+   c.toArray(colors,3*i);
+ }
+ g.setAttribute('color',new T.BufferAttribute(colors,3));
+ g.deleteAttribute('normal');
+ const mat=new T.MeshBasicMaterial({vertexColors:true});
+ mat.onBeforeCompile=shader=>{
+   shader.uniforms.frostGrain={value:grain};
+   shader.vertexShader='varying vec2 iceUV;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+     vec3 transformed=position;
+     iceUV=position.xz*.28+position.y*.19;
+   `);
+   shader.fragmentShader='uniform sampler2D frostGrain; varying vec2 iceUV;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+     vec3 mark=texture2D(frostGrain,iceUV).rgb;
+     outgoingLight*=.71+.45*mark.r+.14*mark.b;
+     #include <opaque_fragment>
+   `);
+ };
+ mesh(land,g,mat).name='Glacier';
+ return {hill,shadow(x,z,h){
+   for(let i=0;i<p.count;i++){
+     const dx=(p.getX(i)-x)/h,dz=(p.getZ(i)-z)/h;
+     if(Math.abs(dx)>1||Math.abs(dz)>1)continue;
+     const shade=1-.66*exp(-9*((dx-.15)**2+(dz-.045)**2));
+     for(let j=0;j<3;j++)colors[3*i+j]*=shade;
+   }
+ }};
+}
+
+function observatory(k){
+ const {box,cyl,add}=k;
+ const x=.16,z=-2.83;
+ // Cedar waiting room with overhanging eaves and a copper revolving dome.
+ box(slate,0,-.096,z,1.08,.51,.89);
+ box(frost,0,.144,z,1.11,.041,.92);
+ for(let i=0;i<18;i++)box(i%3?0x923f2b:0xbe5936,-.09,.173+i*.016,z,.75,.017,.46);
+ for(const u of [-.38,-.216,-.052,.112]){
+   box(wood,u,.306,-2.595,.131,.201,.036);
+   box(0xffcc56,u,.31,-2.573,.105,.167,.014);
+   box(0xfff2ae,u,.308,-2.564,.09,.134,.009);
+   box(wood,u,.31,-2.555,.009,.17,.009);
+   box(wood,u,.334,-2.555,.11,.009,.009);
+   box(frost,u,.217,-2.545,.137,.018,.051);
+ }
+ for(const s of [-1,1]){
+   box(teal,-.102,.507,z+s*.16,.94,.065,.414,0,s*.52);
+   box(frost,-.102,.548,z+s*.165,.955,.049,.428,0,s*.52);
+   for(let i=0;i<16;i++){
+     const h=.014+.035*(.5+.5*cos(37*i));
+     cyl(0xb9e9f8,-.54+.058*i,.419-h/2,z+s*.338,.001,h,.009,0,5);
+   }
+ }
+ box(wood,-.364,.619,z,.086,.31,.092);
+ box(frost,-.364,.778,z,.105,.026,.114);
+ cyl(teal,x,.43,z,.247,.53,.247,0,24);
+ for(const [y,r,h,c] of [[.49,.277,.036,brass],[.514,.28,.017,frost],[.699,.263,.033,wood],[.72,.277,.017,brass]]){
+   cyl(c,x,y,z,r,h,r,0,24);
+ }
+ for(let i=0;i<16;i++){
+   const a=i*PI/8;
+   box(0xffdc73,x+.246*sin(a),.601,z+.246*cos(a),.073,.126,.012,0,0,a);
+   box(wood,x+.249*sin(a),.601,z+.249*cos(a),.008,.134,.013,0,0,a);
+ }
+ add(new T.SphereGeometry(.25,24,10,0,2*PI,0,PI/2),0x21869a,x,.728,z);
+ for(let i=0;i<8;i++){
+   add(new T.TorusGeometry(.251,.006,4,16,PI),brass,x,.728,z,0,0,i*PI/8);
+ }
+ // Brass telescope points along the path of the visitor.
+ for(const [d,r,h,c] of [[.276,.069,.3,wood],[.36,.058,.239,brass],[.48,.078,.055,brass],[.51,.061,.013,0x173765],[.518,.042,.006,0x73ffef]]){
+   cyl(c,x+d*sin(.94),.737+d*cos(.94),z,r,h,r,-.94,16);
+ }
+ for(let i=0;i<12;i++)box(0x95503b,0,.155,-2.296-i*.019,.84,.031,.018);
+ for(const u of [-.38,.38]){
+   cyl(wood,u,.28,-2.357,.013,.258);
+   cyl(0xffec8a,u,.428,-2.357,.036,.073);
+   cyl(teal,u,.485,-2.357,.056,.045,.009);
+   cyl(frost,u,.5,-2.357,.049,.025,.006);
+ }
+}
+
+function forest(k,{hill,shadow},rand){
+ function pine(x,z,h){
+   shadow(x,z,h);
+   const y=hill(x,z)-.084;
+   k.cyl(0x2d2139,x,y+.25*h,z,.035*h,.52*h,.024*h,0,6);
+   for(let i=0;i<4;i++){
+     const r=(.24-.047*i)*h,b=y+(.156+.179*i)*h;
+     const u=x+.038*i*r*sin(x*20);
+     // Offset scalloped skirts break the silhouette of each snow shelf.
+     const skirt=new T.CylinderGeometry(.006*h,r,.32*h,12,2);
+     const v=skirt.attributes.position;
+     for(let j=0;j<v.count;j++){
+       const a=Math.atan2(v.getX(j),v.getZ(j));
+       const lobe=cos(6*a+i*.31),width=1+.19*lobe+.11*sin(a*3+x*15+i);
+       const w=v.getY(j)<0?width:.72;
+       v.setXYZ(j,v.getX(j)*w,v.getY(j)-.17*r*lobe,v.getZ(j)*w);
+     }
+     skirt.computeVertexNormals();
+     k.add(skirt.clone(),i%2?0x123047:0x135067,u,b+.15*h,z,0,0,i*1.36);
+     k.add(skirt.scale(1.01,1.01,1.01),i%2?0x80b5dc:0x9bcef1,u,b+.197*h,z,0,0,i*1.36);
+     if(h<.69)continue;
+     for(let j=0;j<6;j++){
+       const a=j*PI/3+i*1.36;
+       k.add(new T.IcosahedronGeometry(1).scale(.51*r,.29*r,.5*r),0xaddafa,
+         u+.75*r*sin(a),b+.074*h+.044*h*rand(),z+.75*r*cos(a));
+     }
+   }
+ }
+ for(const [x,z,h] of [[-.66,-.6,.54],[.72,-.52,.67],[.95,-1.17,.92],[-1.1,-.82,.81],
+   [-.88,-2.87,.96],[-1.14,-2.99,.74],[.84,-2.89,.85],[1.13,-2.59,.65],
+   [-1.67,-3.32,.83],[2.1,-4.74,1.09],[1.61,-5.01,.83],[-2.29,-5.47,1.12]]){
+   pine(x,z,h);
+   pine(x+.22,z+.093,h*.61);
+ }
+ for(let i=0;i<86;i++){
+   const a=rand()*PI*1.21-1.9,r=7.64+1.79*rand(),h=.42+rand()*.83;
+   const x=r*sin(a),z=-r*cos(a);
+   if(z>-.25)continue;
+   k.cyl(0x274377,x,h*.32-.23,z,.175*h,h,0,0,5);
+   k.cyl(0x80b7e0,x,h*.55-.23,z,.125*h,h*.67,0,0,5);
+ }
+}
+
+// The lamps kindle in order as the locomotive circles the peak.
+function causeway(k){
+ const lamps=[];
+ for(let s=.24;s<summitRoute.length-.22;s+=.52){
+   const p=summitRoute.at(s);
+   // Leave an open span where the outbound train passes underneath.
+   if((s>2&&s<2.75)||Math.abs(s-18.2)<.44||summitRoute.seats.some(a=>Math.abs(s-a)<.18))continue;
+   const y=p.y-.032;
+   k.cyl(slate,p.x,(y-.53)/2,p.z,.044,y+.53,.022,0,7);
+   k.cyl(brass,p.x,y-.04,p.z,.024,.067,.062,0,8);
+   k.cyl(teal,p.x,y,p.z,.069,.019,.069,0,8);
+   if(s>4&&s<26){
+     k.add(new T.OctahedronGeometry(.028).scale(1,1.76,1),0xffc86e,p.x,y-.106,p.z+.023);
+     lamps.push({p,s});
+   }
+ }
+ return lamps;
+}
+
+export function starfall(root,puff){
+ const land=group(root),clock={value:0};
+ land.name='Starfall Summit';land.visible=false;
+ const grain=polarNight(land,clock),hill=valley(land,grain);
+ const k=kit(land);
+ let seed=751;
+ const rand=()=>((seed=seed*16807%2147483647)/2147483647);
+ forest(k,hill,rand);
+ observatory(k);
+ const lamps=causeway(k);
+ k.finish(true).name='Summit lodge and firs';
+ const swim=whale(land,clock);
+ const snow=new T.InstancedMesh(new T.OctahedronGeometry(.008),new T.MeshBasicMaterial({color:0xd4faff}),92);
+ const pose=new T.Object3D(),chimney=new T.Vector3(-.364,.804,-2.83);
+ snow.frustumCulled=false;
+ land.add(snow);
+ land.traverse(o=>{if(o.material)Object.assign(o.material,{stencilWrite:true,stencilRef:128,stencilFunc:T.EqualStencilFunc})});
+ return {land,dispose(){grain.dispose()},animate(dt,s,glow){
+   const t=clock.value+=dt;
+   swim(t,glow);
+   for(let i=0;i<snow.count;i++){
+     const u=(t*(.061+.018*sin(i*7))+i*.618)%1;
+     pose.position.set(2.55*sin(i*137)+.24*cos(t+i),2.21-2.54*u,-.31-4.42*((i*.732)%1));
+     pose.scale.setScalar(Math.min(1,u*8,(1-u)*9)*(.86+.38*sin(i)));
+     pose.updateMatrix();snow.setMatrixAt(i,pose.matrix);
+   }
+   snow.instanceMatrix.needsUpdate=true;
+   if(Math.floor(2*t)>Math.floor(2*(t-dt)))puff(chimney,0,true);
+   for(const x of [-.38,.38])glow(x,.429,-2.318,.108);
+   for(let i=0;i<4;i++)glow(-.38+i*.164,.3,-2.51,.177);
+   glow(.16,.59,-2.549,.24);
+   for(const lamp of lamps){
+     const d=s-lamp.s;
+     if(d>-.44&&d<3.2)glow(lamp.p.x,lamp.p.y-.134,lamp.p.z+.034,.152*(1-Math.abs(d-.1)/(d<.1?.54:3.1)));
+   }
+ }};
+}

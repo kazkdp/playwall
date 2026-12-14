@@ -1,4 +1,3 @@
-import {hillsRoute} from './hills-route.js';
 import * as T from 'three';
 import {model} from './wayside.js';
 import {clearance} from './room-route.js';
@@ -72,12 +71,12 @@ export function sockets(path,segments,context){
     }
     if(best)selected.push({...best,size:.85,variant:j});
   }
-  const hills=path.interior===hillsRoute;
+  const seats=path.interior?.seats;
   const marsh=path.interior===marshRoute;
   const inside=segments.filter(a=>a.s>=path.room);
-  for(const [variant,seat] of (hills?hillsRoute.seats:marsh?marshSeats:windrootSeats).entries()){
+  for(const [variant,seat] of (seats??(marsh?marshSeats:windrootSeats)).entries()){
     const a=inside.find(b=>Math.abs(b.s-path.room-seat)<.017);
-    if(a&&spaced(a))selected.push({...a,size:(hills||marsh) ? .52 : .85,variant});
+    if(a&&spaced(a))selected.push({...a,size:(seats||marsh) ? .52 : .85,variant});
   }
   return selected;
 }

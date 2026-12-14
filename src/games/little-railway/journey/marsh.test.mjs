@@ -1,4 +1,5 @@
-import {hillsRoute} from './hills-route.js';
+import {hillsRoute,summitRoute} from './hills-route.js';
+import {starfall} from './summit.js';
 import {honeywind} from './honeywind.js';
 import {lanternMarsh} from './marsh.js';
 import test from 'node:test';
@@ -92,4 +93,31 @@ test('Honeywind fields, orchard, viaduct and mill leave both vehicles clear',()=
      for(const {name,bvh} of parts)assert.ok(!bvh.intersectsBox(box,vehicle.matrix),name+' at '+s);
    }
  }
+});
+
+
+test('summit crossing, snow, lodge and supports clear both vehicles',()=>{
+ const line=summitRoute;
+ assert.ok(line.at(line.berth).distanceTo(marshRoute.at(line.berth))<1e-6);
+ assert.ok(line.at(line.length).distanceTo(new T.Vector3(-.36,0,0))<1e-6);
+ assert.ok(Math.ceil(line.length/.033)<1000);
+ const summit=starfall(new T.Group(),()=>{});
+ const path=route(0,undefined,line),vehicle=new T.Object3D();
+ const parts=['Glacier','Summit lodge and firs'].map(name=>({
+   name,bvh:new MeshBVH(summit.land.getObjectByName(name).geometry)
+ }));
+ const rail=[];
+ for(let s=0;s<line.length;s+=.025)rail.push(line.at(s));
+ for(let i=0;i<rail.length;i++)for(let j=i+18;j<rail.length;j++){
+   const a=rail[i],b=rail[j];
+   if(Math.hypot(a.x-b.x,a.z-b.z)<.18)assert.ok(Math.abs(a.y-b.y)>.29);
+ }
+ for(const [base,width,height,length] of [[.086,.069,.173,.155],[.115,.064,.11,.108]]){
+   const box=new T.Box3(new T.Vector3(-width,.012,-length),new T.Vector3(width,height,length));
+   for(let s=0;s<line.length;s+=.005){
+     path.pose(vehicle,path.room+s,base);vehicle.updateMatrix();
+     for(const {name,bvh} of parts)assert.ok(!bvh.intersectsBox(box,vehicle.matrix),name+' at '+s);
+   }
+ }
+ summit.dispose();
 });

@@ -17,10 +17,10 @@ test('the shuffled session has quiet trips, deferred draws and no repeated neigh
       assert.equal(draw(i,{}),undefined);
     }
   }
-  assert.equal(cards[0],'balloon');
+  assert.deepEqual(cards.slice(0,2),['balloon','sheep']);
   assert.equal(rounds[0],3);
   for(let i=1;i<rounds.length;i++){
-    assert.ok([2,3].includes(rounds[i]-rounds[i-1]));
+    assert.equal(rounds[i]-rounds[i-1],i%4===0?2:1);
     assert.notEqual(cards[i],cards[i-1]);
   }
   for(let i=0;i<28;i+=7)assert.deepEqual(new Set(cards.slice(i,i+7)),new Set(surprises));

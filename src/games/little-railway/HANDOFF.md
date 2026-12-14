@@ -1,4 +1,4 @@
-# Little Railway · Honeywind Hills · 14 December 2026
+# Little Railway · Starfall Summit · 14 December 2026
 
 Game-only work under `src/games/little-railway/`. Follow root AGENTS.md.
 Quest confirmed the ceiling fix on bb3717d. Play-space bounds span the entire scan and cannot identify an interior corner.
@@ -7,7 +7,7 @@ Railway independently validates vertical bounds for furniture filtering and trac
 ## Active contracts
 - `game.js` loads the train, Windroot, Lantern Marsh, Gates, Wayside, optional Waystops and TrackKit, skies and clouds.
 - `journey/play.js` defaults to mineEnabled=false. Build → gold → optional Waystop → lap → return.
-- Every two trips the shutter cycles Windroot → Lantern Marsh → Honeywind Hills. Freight keeps the original two worlds.
+- Every two trips the shutter cycles Windroot → Lantern Marsh → Honeywind Hills → Starfall Summit. Freight keeps the original two worlds.
 - Turn mineEnabled on to restore the eight freight journeys, SDK interaction and geode.
 - `builds.js` supplies 14 modular recipes. `room-route.js` fits independent wings and hills.
 - `adventure.js` handles over/under crossings and coils. `route.js` measures the shared 3D path.
@@ -42,7 +42,7 @@ Railway independently validates vertical bounds for furniture filtering and trac
 ## Waystop Deck
 - Keep the 14 tracks sequential. Mine and dormant worlds unchanged.
 - Rebuild Waystops.glb with blender/waystops/build.py plus deck.py. 31 parts, 32,228 triangles, one 2048² WebP.
-- journey/waystop.js schedules the balloon first from round 2, then shuffled 2/3-trip gaps. One surprise at most.
+- journey/waystop.js schedules balloon then sheep from round 2, then five shuffled visits. Rest after every four visits. One surprise at most.
 - Defer an unsafe draw. Short chest motions assist distant prompts. Ignored invitations always resolve.
 - journey/encounters.js drives the deck. balloon.js handles Pippin, the parachute and the reunion.
 - sheep.js, deliveries.js, sky-visitors.js and water-tower.js animate the six other encounters.
@@ -53,6 +53,7 @@ Railway independently validates vertical bounds for furniture filtering and trac
 - Lotus Hollow retired at 4ef0b4c. journey/koi.js supplies three koi and two lilies to marsh.js under the reflections.
 - hills-route.js climbs to a 6-arch viaduct. hillside.js fits the pasture. honeywind.js and mill.js share the gust.
 - Rebuild the locomotive via node model/build.mjs. Both buffer beams now meet the running board. Pivots unchanged.
+- summit.js and polar-night.js build the snowbound observatory, lights and sky whale. farewells.js adds passive return moments.
 - Earlier IWER tests covered seven invitations and misses. No physical Quest check of this version.
-1. Check koi contrast and submersion in Lantern Marsh, especially from below and near the glass.
-2. Check the meadow edges, mill sails, distant train visibility and sustained frame time on rounds 5–6.
+1. Check consecutive balloon and sheep invitations on clear trips 2 and 3.
+2. Check the whale sightline, crossing and sustained frame time in Starfall Summit on rounds 7–8.

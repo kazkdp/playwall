@@ -2,13 +2,13 @@ import {Vector3} from 'three';
 import {clearance,hasRoomBounds} from './room-route.js';
 import {hitch} from './route.js';
 
-// Shuffle quiet intervals in pairs. Defer an unsafe draw to the next trip.
-export function invitations(random=Math.random){
-  let due=2,intervals=[];
+// A breathing space after four visits. Unsafe trips never spend a card.
+export function invitations(){
+  let due=2,visits=0;
   return (round,site)=>{
     if(round<due||!site)return null;
-    if(!intervals.length)intervals=random()<.5?[2,3]:[3,2];
-    due=round+intervals.pop();
+    visits++;
+    due=round+(visits%4===0?2:1);
     return site;
   };
 }
@@ -105,20 +105,20 @@ export function boarding(deck,seat,scale){
 
 export const surprises=['balloon','sheep','moth','station','star','express','water'];
 
-// The signature trip leads the first hand. Shuffle every remaining card
+// Two familiar faces lead the first hand. Shuffle every remaining card
 // exactly once, including across the boundary between two hands.
 export function deck(random=Math.random){
-  const draw=invitations(random);
+  const draw=invitations();
   let cards=[],last;
   return (round,site)=>{
     if(!draw(round,site))return;
     if(!cards.length){
-      cards=surprises.slice(last?0:1);
+      cards=surprises.slice(last?0:2);
       for(let i=cards.length-1;i>0;i--){
         const j=Math.floor(random()*(i+1));
         [cards[i],cards[j]]=[cards[j],cards[i]];
       }
-      if(!last)cards.push('balloon');
+      if(!last)cards.push('sheep','balloon');
       else if(cards.at(-1)===last){
         const i=Math.floor(random()*(cards.length-1));
         [cards[i],cards[cards.length-1]]=[last,cards[i]];

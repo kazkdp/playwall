@@ -175,7 +175,7 @@ test('a yawed wall uses the starting headset height and stays locked after a lea
 
 import {builds} from './builds.js';
 
-test('sweep all fourteen blueprints with no scan, run through all three worlds and wrap',async()=>{
+test('sweep all fourteen blueprints with no scan, run through all four worlds and wrap',async()=>{
  const [engine,windroot,gateModel,scenery,marshModel]=await Promise.all(
    ['emerald-express','Windroot','Gates','Wayside','LanternMarsh'].map(loadScene));
  const stage=new Group();
@@ -197,7 +197,7 @@ test('sweep all fourteen blueprints with no scan, run through all three worlds a
  for(const [i,recipe] of builds.entries()){
    assert.equal(state.round,i+1);
    assert.equal(state.route.name,recipe.name);
-   const worlds=['Windroot','Lantern Marsh','Honeywind Hills'];
+   const worlds=['Windroot','Lantern Marsh','Honeywind Hills','Starfall Summit'];
    assert.equal(state.world,worlds[Math.floor(i/2)%worlds.length]);
    for(const name of worlds)assert.equal(root.getObjectByName(name).visible,state.world===name);
    assert.equal(state.planner.mode,'compact');

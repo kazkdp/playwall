@@ -1,4 +1,6 @@
-import {hillsRoute} from './hills-route.js';
+import {farewells} from './farewells.js';
+import {starfall} from './summit.js';
+import {hillsRoute,summitRoute} from './hills-route.js';
 import {honeywind} from './honeywind.js';
 import {encounters} from './encounters.js';
 import {levitation} from './levitation.js';
@@ -108,11 +110,14 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
  const lamp=engine.getObjectByName('Headlamp'),lampPos=new T.Vector3();
  const marsh=lanternMarsh(root,marshModel,billows,engine,car,lampPos);
  const hills=mineStop?null:honeywind(root,hillSky??daySky??painting,puff);
+ const summit=mineStop?null:starfall(root,puff);
+ const farewell=mineStop?null:farewells(root);
  const destinations=[
    {land:wind,hooks:windHooks},
    {land:marsh.land,hooks:marshHooks,route:marshRoute}
  ];
  if(hills)destinations.push({land:hills.land,hooks:[],route:hillsRoute});
+ if(summit)destinations.push({land:summit.land,hooks:[],route:summitRoute});
  const animateWayside=wayside(batch,scenery,skyHooks);
  const nodes=levitation(batch,trackKit);
  const bridge=trestle(batch,!!scenery),sounds=mechanism(sfx);
@@ -159,9 +164,11 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    const power=dock(state,timer,elapsed,glow);
    lampPos.copy(lamp.position);lampPos.z+=.008;
    lampPos.applyQuaternion(engine.quaternion).add(engine.position);
-   if(hills?.land.visible)hills.animate(dtFrame,distance-path.room,glow);
+   if(summit?.land.visible)summit.animate(dtFrame,distance-path.room,glow);
+   else if(hills?.land.visible)hills.animate(dtFrame,distance-path.room,glow);
    else if(marsh.land.visible)marsh.animate(dtFrame,dusk,glow,charge);
    else sky(dtFrame,dusk,power,glow,engine.position,state.phase==='return'?timer:0,charge);
+   farewell?.(state.phase==='return'?timer:0,state.round,state.world,glow);
    glow(lampPos.x,lampPos.y,lampPos.z,.035);
    illuminate(path,distance,Math.max(light.night.value,state.route.bridge==='suspension'?.7:0));
    nodes.draw(starts,elapsed,distance,glow);
@@ -405,7 +412,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    }else if(run==='shutter'){
      if(curtain(timer,()=>{
        state.round++;plan();
-       light.update.phase=marsh.land.visible?.68:hills?.land.visible?.06:0;
+       light.update.phase=summit?.land.visible?1:marsh.land.visible?.68:hills?.land.visible?.06:0;
      }))beginBuild();
    }else if(run==='loading'){
      if(freight.load(state,timer,readHands(hands,holder),head?eye:null,scale,dt)){
@@ -512,7 +519,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    previousStack.copy(stack.position).applyQuaternion(engine.quaternion).add(engine.position);
    train();
    const sun=state.phase==='shutter'&&timer<.91?1:solarTime(state.phase,distance,path.room,path.drop,path.length);
-   const target=hills?.land.visible?.06+sun*.24:marsh.land.visible?.68+sun*.32:sun;
+   const target=summit?.land.visible?1:hills?.land.visible?.06+sun*.24:marsh.land.visible?.68+sun*.32:sun;
    const twilight=light.update(dt,target);
    lights(twilight,dt);
    if(stops?.active){
@@ -569,5 +576,5 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    beginBuild();
  }
  lights(0,0);
- return {state,update,root,get encounter(){return stops?.mode},hall:peek?.hall,portalCentre:freight?.portalCentre,trayCentre:freight?.trayCentre,previewRoute,get points(){return state.phase==='bridge'?bridge.points:points},dispose(){card?.dispose();hills?.dispose();hillSky?.dispose();daySky?.dispose();root.traverse(o=>{if(o.isInstancedMesh)o.dispose()})}};
+ return {state,update,root,get encounter(){return stops?.mode},hall:peek?.hall,portalCentre:freight?.portalCentre,trayCentre:freight?.trayCentre,previewRoute,get points(){return state.phase==='bridge'?bridge.points:points},dispose(){card?.dispose();hills?.dispose();summit?.dispose();hillSky?.dispose();daySky?.dispose();root.traverse(o=>{if(o.isInstancedMesh)o.dispose()})}};
 }
