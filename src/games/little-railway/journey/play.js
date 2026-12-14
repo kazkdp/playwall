@@ -16,7 +16,7 @@ import {trestle,mechanism,clamp} from './construction.js';
 import {throughMotion,journeyMotion,exhaust,whistle} from './traction.js';
 import {fitRunningGear} from '../model/motion.js';
 import {group,mesh,wagon,driver} from './art.js';
-import {journeys,route,lead,sweep,layout,parked,hitch} from './route.js';
+import {journeys,route,lead,sweep,buildHelp,layout,parked,hitch} from './route.js';
 import {builds,buildRoute,buildScale} from './builds.js';
 
 export const mineEnabled=false;
@@ -171,11 +171,12 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
  const tone=new T.Color(),dummy=new T.Object3D(),state={world:'Windroot',phase:'build',deliveries:0,round:1,built:0,total:0,beams:0};
  const starts=[];
  const peek=freight?createPeek(stage,root,freight.portalCentre,state,sfx):null;
- let path,segments,points,builder,distance=parked,odometer=parked,elapsed=0,timer=0,dirty=true,assist=0,lastHands=new Map();
+ let path,segments,points,builder,distance=parked,odometer=parked,elapsed=0,timer=0,dirty=true;
  let release=0,passTime=0,through,motion;
- let lastStart=-1,beamSweep;
+ let bridgeAnimating=false,lastStart=-1,beamSweep,help,bayRails,railMetres;
+ const remoteHands=new Map();
  function beginBuild(){
-   phase(bridge.points.length?'bridge':'build');
+   phase(freight&&bridge.points.length?'bridge':'build');
  }
  function plan(preview=false){
    stage.updateWorldMatrix(true,false);
@@ -185,7 +186,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    state.world=wet?'Lantern Marsh':'Windroot';
    wind.visible=!wet;marsh.land.visible=wet;
    if(skyHooks)skyHooks.splice(0,skyHooks.length,...(wet?marshHooks:windHooks));
-   const context={space:space?.(),boxes:furniture(),scale,y,glass:room.glassZ,eye:view};
+   const context={wallHeight:PH,space:space?.(),boxes:furniture(),scale,y,glass:room.glassZ,eye:view};
    const index=(state.round-1)%schedule.length,world=wet?marshRoute:undefined;
    if(freight)path=route(index,context,world);
    else{
@@ -225,14 +226,20 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    }
    fill(0,lead,false);fill(lead,path.room-lead,true);fill(path.room-lead,path.length,false);
    nodes.reset(path,segments,context);
-   starts.length=0;lastStart=-1;state.beams=0;
+   starts.length=0;lastStart=-1;state.beams=0;bridgeAnimating=false;
    sounds.reset();
    bridge.reset(path);
    state.beamCount=bridge.points.length;
    state.bridges=path.spec.bridge?1+path.spans.length:0;
-   beamSweep=sweep(bridge.points);
-   bridge.draw(elapsed);
-   builder=sweep(points);state.total=points.length;state.built=0;dirty=true;
+   const spacing=(path.room-2*lead)/points.length;
+   railMetres=spacing*scale;
+   // Attach by arc distance so a lower crossing never claims an upper bay.
+   bayRails=bridge.distances.map(s=>Math.max(0,Math.min(points.length-1,Math.floor((s-lead)/spacing))));
+   beamSweep=freight?sweep(bridge.points,scale):null;
+   bridge.draw(elapsed,!!freight);
+   builder=sweep(points,scale);
+   help=buildHelp(builder,railMetres);
+   state.total=points.length;state.built=0;dirty=true;
  }
  plan();beginBuild();
  function place(o,x,y,z,a=0,sz=1,sx=1,roll=0,pitch=0){
@@ -307,7 +314,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    link.quaternion.setFromUnitVectors(forward,front.sub(rear).normalize());
  }
  train();
- function phase(name){motion=null;state.phase=name;timer=0;lastHands.clear();assist=0}
+ function phase(name){motion=null;state.phase=name;timer=0;remoteHands.clear()}
  function readHands(hands,holder){
    const samples=[];
    if(head)head.getWorldPosition(eye).applyMatrix4(worldToRail);
@@ -320,7 +327,13 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
      if(tip){
        samples.push({id:hand.id,p,manual:true,tip:new T.Vector3().copy(tip).sub(root.position).divideScalar(scale),
          pinch:hand.shape?.pinch??(hand.active?1:0),grab:holder===hand.id,buzz:hand.buzz});
-     }else samples.push({id:hand.id,p,manual:!hand.assist});
+     }else{
+       samples.push({id:hand.id,p,manual:!hand.assist});
+       if(!loading&&hand.shape?.tip){
+         const finger=new T.Vector3().copy(hand.shape.tip).sub(root.position).divideScalar(scale);
+         samples.push({id:hand.id+'-tip',p:finger,tip:true});
+       }
+     }
    }
    return samples;
  }
@@ -374,7 +387,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
      }
    }else if(run==='shutter'){
      if(curtain(timer,()=>{
-       state.round++;plan();bridge.draw(elapsed);
+       state.round++;plan();
        light.update.phase=marsh.land.visible?.68:0;
      }))beginBuild();
    }else if(run==='loading'){
@@ -392,35 +405,40 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    }else if(state.phase==='settle'){
      if(bridge.settled(elapsed)){phase('build');sfx.tone({f:659,d:.34,peak:.07})}
    }else if(state.phase==='fasten'){
-     if(elapsed>=lastStart+.4){phase('gold');sfx.success()}
+     if(elapsed>=lastStart+.4&&bridge.settled(elapsed)){phase('gold');sfx.success()}
    }else if(state.phase==='gold'&&timer-dt<.62&&timer>=.62){
      signal(false);
    }else if(state.phase==='build'||state.phase==='bridge'){
      const spanning=state.phase==='bridge';
      const targets=spanning?bridge.points:points,work=spanning?beamSweep:builder;
-     const samples=readHands(hands),now=new Map();
-     let travel=0;
-     for(const {id,p} of samples){
-       if(spanning){
-         const nearest=targets.reduce((a,b)=>a.distanceToSquared(p)<b.distanceToSquared(p)?a:b);
-         if(p.y>=nearest.y-.23&&p.y<=nearest.y+(path.spec.bridge==='suspension'?.28:.06))p.y=nearest.y;
-       }
-       // Short strokes above a reachable part of the guide can finish a distant end.
-       const prev=lastHands.get(id);
-       // Forward strokes near the chest also operate the distant guide.
-       const remote=head&&Math.abs(p.x-eye.x)*scale<.38&&(eye.z-p.z)*scale>.16&&
-         (eye.z-p.z)*scale<.55&&(eye.y-p.y)*scale>.14&&(eye.y-p.y)*scale<.58;
-       if(prev&&(remote||targets.some(q=>q.distanceTo(p)<.18))){
-         const d=prev.distanceTo(p);if(d*scale>.0025&&d<.18&&(!remote||Math.abs(p.x-prev.x)>.002))travel=Math.max(travel,d);
-       }
-       now.set(id,p);
-     }
-     lastHands=now;
+     const samples=readHands(hands);
      const before=work.count;
      work.step(samples,dt);
-     if((state.planner?.fallback||timer>1.3)&&travel){
-       const unit=spanning?.114:.044;
-       assist+=travel*Math.max(1.5,path.room/2.3);const n=Math.floor(assist/unit);work.assist(n);assist-=n*unit;
+     if(!spanning){
+       // A known obstruction or a wholly distant guide can leave no safe
+       // first contact. Only then accept deliberate side strokes at chest level.
+       if(head&&work.count===before&&(state.planner?.fallback||
+          (timer>3.5&&points.every((q,i)=>work.made[i]||q.distanceTo(eye)*scale>.78)))){
+         for(const id of remoteHands.keys())if(!samples.some(h=>h.id===id))remoteHands.delete(id);
+         for(const {id,p,tip} of samples){
+           if(tip)continue;
+           const depth=(eye.z-p.z)*scale,drop=(eye.y-p.y)*scale;
+           if(Math.abs(p.x-eye.x)*scale>.38||depth<.16||depth>.55||drop<.14||drop>.65){
+             remoteHands.delete(id);continue;
+           }
+           const a=remoteHands.get(id);
+           if(!a||a.last.distanceTo(p)*scale>.14){
+             remoteHands.set(id,{start:p.x,last:p});continue;
+           }
+           a.last=p;
+           const stroke=Math.abs(p.x-a.start)*scale;
+           if(stroke>=.12){
+             work.mend(Math.max(1,Math.floor(stroke/railMetres)));
+             a.start=p.x;
+           }
+         }
+       }else remoteHands.clear();
+       help(dt);
      }
      if(work.count!==before){
        if(spanning){
@@ -434,6 +452,13 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
            sounds.cue(lastStart+.17,'wood',i);
            sounds.cue(lastStart+.37,'steel',i);
          }
+         if(!freight&&bayRails.length){
+           const times=bayRails.map(i=>starts[i]);
+           bridge.claim(times.map(t=>t!==undefined),elapsed,sounds,times);
+           const claimed=times.filter(t=>t!==undefined).length;
+           if(claimed>state.beams)bridgeAnimating=true;
+           state.beams=claimed;
+         }
          if(state.built===state.total)phase('fasten');
        }
      }
@@ -441,7 +466,11 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
      phase(freight?'approach':'lap');
    }
    sounds.update(elapsed);
-   if(state.phase==='bridge'||state.phase==='settle'||(state.phase==='build'&&timer===0))bridge.draw(elapsed);
+   if(bridge.points.length&&(state.phase==='bridge'||state.phase==='settle'||
+      (freight&&state.phase==='build'&&timer===0)||bridgeAnimating)){
+     bridge.draw(elapsed,!!freight);
+     bridgeAnimating=!freight&&!bridge.settled(elapsed);
+   }
    if(dirty)tracks();
    guides.visible=ghost.visible=state.phase!=='shutter';
    pulse.count=0;

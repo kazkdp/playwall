@@ -247,7 +247,6 @@ function gates(k){
      pendant(k,u,.069,.044,.015);
      beam(k,[u,.11,.016],[u,.11,.045],.004,brass);
      k.cyl(brass,u,.099,.044,.002,.023);
-     beam(k,[u,-.028,-.03],[x,-.119,-.03],.008,teal);
    }
    for(const [r,z,tube,c] of [[.118,-.032,.017,teal],[.118,-.011,.006,brass],[.128,-.052,.004,brass]]){
      k.add(new T.TorusGeometry(r,tube,6,28,Math.PI),c,x,.154,z);
@@ -256,7 +255,7 @@ function gates(k){
    k.box(brass,x,-.031,.009,.282,.004,.003);
    k.add(new T.OctahedronGeometry(1).scale(.023,.036,.017),brass,x,.272,-.01);
    k.add(new T.OctahedronGeometry(1).scale(.011,.02,.012),0x32b6ab,x,.272,.002);
-   pendant(k,x,-.13,-.031,.018);
+   k.box(wood,x,-.057,-.026,.272,.012,.026);
  }
 }
 
@@ -298,7 +297,6 @@ export function skyWorld(root,w,h,y,painting,billows,windroot,gateModel,skyHooks
    animate(time,dusk,returnAge);
    wind(time,engine,dusk,returnAge);
    if(light)light.charge.value=charge;
-   for(const x of [-.36,.36])glow(x,-.13,-.03,.055);
    const z=body.parent.position.z;
    for(let j=0;j<charms.length;j++){
      const [x,y,d]=charms[j];

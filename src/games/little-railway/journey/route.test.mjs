@@ -4,7 +4,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Group,Vector3} from 'three';
 import {buildRoute,builds} from './builds.js';
-import {layout,route,sweep} from './route.js';
+import {layout,route,sweep,buildHelp} from './route.js';
 test('track is continuous, distance indexed and both bogies follow the track',()=>{
  for(const extra of [0,1,2,3,4]){
   const r=route(extra),o=new Group();
@@ -38,7 +38,7 @@ test('compact layout on a missing scan or nearby furniture',()=>{
 import {OBB} from 'three/addons/math/OBB.js';
 import {InstancedMesh,MeshBasicMaterial,Matrix4} from 'three';
 import {existsSync} from 'node:fs';
-import {levitation,sockets} from './levitation.js';
+import {levitation,sockets,gateSupports} from './levitation.js';
 import {skyRoute,marshRoute} from './valley-route.js';
 const kit=existsSync(new URL('../model/TrackKit.glb',import.meta.url))?await loadScene('TrackKit'):null;
 import {trestle} from './construction.js';
@@ -443,7 +443,10 @@ test('stone spacing covers the entire loop including gate seams and raised marsh
        const segments=[...sleepers(path,.36,path.room-.36),...sleepers(path,path.room-.36,path.length,true)];
        const seats=sockets(path,segments,ctx);
        assert.ok(seats.some(a=>a.idx<0),recipe.name);
-       assert.ok(seats.some(a=>a.idx>=0),recipe.name);
+       for(const a of seats)for(const g of gateSupports(path,ctx)){
+         const d=Math.abs(a.s-g.s);
+         assert.ok(Math.min(d,path.length-d)*ctx.scale>=1,recipe.name);
+       }
        for(const [j,a] of seats.entries()){
          const next=seats[j+1]?.s??(path.length+seats[0].s);
          assert.ok((next-a.s)*ctx.scale>=2,recipe.name);
@@ -470,7 +473,7 @@ test('cedar stays seated on pitched sleepers while the stone moves independently
  nodes.draw(starts,1,-1,()=>{});
  const yoke=batches.find(o=>o.name==='TrackKit Yoke');
  const matrix=new Matrix4();
- assert.equal(yoke.count,seats.length);
+ assert.equal(yoke.count,seats.length+2);
  for(const [j,a] of seats.entries()){
    yoke.getMatrixAt(j,matrix);
    const bottom=a.p.clone().add(new Vector3(0,-.015,0));
@@ -482,4 +485,38 @@ test('cedar stays seated on pitched sleepers while the stone moves independently
  nodes.draw(starts,2,-1,()=>{});
  assert.deepEqual(yoke.instanceMatrix.array,before);
  assert.notDeepEqual(batches[0].instanceMatrix.array,stone);
+});
+
+test('a stalled sweep repairs a short enclosed gap before an untouched approach',()=>{
+ const work=sweep(Array.from({length:35},(_,i)=>new Vector3(.03*i,0,0)));
+ const help=buildHelp(work,.03);
+ const tick=x=>{work.step(x==null?[]:[{id:'right',p:new Vector3(x,0,0)}],.05);help(.05)};
+ for(let i=0;i<100;i++)tick(null);
+ assert.equal(work.count,0);
+ tick(.3);tick(.33);tick(null);tick(.54);tick(.57);
+ assert.ok(!work.made[14]);
+ for(let i=0;i<71;i++)tick(null);
+ assert.ok(work.made.slice(11,19).every(Boolean));
+ assert.ok(!work.made[0]&&!work.made[34]);
+});
+
+test('both gate stones seat under the bearer and clear small windows and floor',async()=>{
+ const gates=await loadScene('Gates');
+ for(const interior of [skyRoute,marshRoute]){
+   const {path}=buildRoute(0,compact,interior);
+   for(const y of [0,-.238]){
+     const ctx={...compact,y,wallHeight:.66,space:{floorY:-.33}};
+     const pair=gateSupports(path,ctx);
+     assert.equal(pair.length,2);
+     for(const [i,{p,size}] of pair.entries()){
+       const mesh=gates.getObjectByName(i?'LR_Post':'LR_Home');
+       mesh.geometry.computeBoundingBox();
+       const {min,max}=mesh.geometry.boundingBox;
+       assert.ok(Math.abs((min.x+max.x)/2-p.x)<.001);
+       assert.ok(Math.abs(p.y-min.y-.001)<1e-6);
+       assert.ok(y+(p.y-size*.18)*ctx.scale>=ctx.space.floorY);
+       assert.equal(p.z,-.026);
+     }
+   }
+ }
 });

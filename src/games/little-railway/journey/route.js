@@ -124,26 +124,63 @@ export function layout(w,h,space,boxes,glass,eyeY){
   }
   return {scale,y:height(scale)};
 }
-export function sweep(points){
+// Accept short segments swept through the guide. Neither a stationary pose
+// nor a jump on tracking recovery draws a line across the room.
+export function sweep(points,scale=1){
   const made=points.map(()=>false),prev=new Map();
+  const delta=new Vector3(),offset=new Vector3();
   let count=0;
-  return {made,get count(){return count},step(samples,dt){
+  function step(samples,dt){
     const ids=new Set(samples.map(s=>s.id));
     for(const id of prev.keys())if(!ids.has(id))prev.delete(id);
-    for(const {id,p} of samples){
-      const a=prev.get(id);prev.set(id,p.clone());
-      if(!a||!dt)continue;
-      const v=p.clone().sub(a),d=v.length();
-      if(d<.0007){prev.set(id,a);continue}
-      if(d>.20)continue;
-      for(let i=0;i<points.length;i++){
-        if(made[i])continue;
-        const f=Math.min(1,Math.max(0,points[i].clone().sub(a).dot(v)/(d*d)));
-        if(points[i].distanceTo(a.clone().addScaledVector(v,f))<.094){made[i]=true;count++}
+    for(const {id,p,tip} of samples){
+      const a=prev.get(id);
+      if(!a||!dt){prev.set(id,p.clone());continue}
+      const d2=delta.subVectors(p,a).lengthSq();
+      if(d2*scale*scale<.003**2)continue;
+      if(d2<=.20**2){
+        const range=Math.min(.07,(tip?.028:.045)/scale);
+        for(let i=0;i<points.length;i++){
+          if(made[i])continue;
+          offset.subVectors(points[i],a);
+          const f=Math.min(1,Math.max(0,offset.dot(delta)/d2));
+          if(offset.addScaledVector(delta,-f).lengthSq()<range*range){made[i]=true;count++}
+        }
       }
+      a.copy(p);
     }
     return count===made.length;
-  },assist(n){
-    for(let i=0;i<made.length&&n>0;i++)if(!made[i]){made[i]=true;count++;n--}
-  }};
+  }
+  // Finish the smallest enclosed gap first. Otherwise extend a built edge
+  // into the shorter unfinished end. Never jump to a disconnected section.
+  function mend(limit){
+    let start=0,length=Infinity,dir=1;
+    for(let i=0;i<made.length;){
+      if(made[i]){i++;continue}
+      const a=i;
+      while(i<made.length&&!made[i])i++;
+      const cost=i-a+(!a||i===made.length?made.length:0);
+      if(cost>=length)continue;
+      length=cost;
+      dir=a||i===made.length?1:-1;
+      start=dir===1?a:i-1;
+    }
+    for(let i=start;limit>0&&made[i]===false;i+=dir,limit--){made[i]=true;count++}
+  }
+  return {made,get count(){return count},step,mend};
+}
+
+// Distances below are physical metres. Assistance cannot start an untouched
+// blueprint. Each short repair needs a fresh pause after the last progress.
+export function buildHelp(work,metres){
+  let idle=0,previous=0;
+  return dt=>{
+    if(work.count===0||previous!==work.count)idle=0;
+    else idle+=Math.min(dt,.1);
+    if(idle>=3.5){
+      work.mend(Math.max(1,Math.floor(.20/metres)));
+      idle=0;
+    }
+    previous=work.count;
+  };
 }

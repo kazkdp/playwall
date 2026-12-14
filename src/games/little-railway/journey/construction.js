@@ -26,13 +26,13 @@ export function trestle(batch,baked=false) {
   guide.material.opacity=.55;
   guide.material.depthWrite=false;
   const dummy=new T.Object3D(),axis=new T.Vector3(0,1,0),delta=new T.Vector3();
-  const fixtures=[],medallions=[],parts=[],points=[],starts=[],lamps=[];
+  const fixtures=[],medallions=[],parts=[],points=[],distances=[],starts=[],lamps=[];
 
   let last=0;
   function reset(path) {
     let {bays,span}=path.spec;
     caps.count=wood.count=guide.count=0;
-    lamps.length=points.length=starts.length=parts.length=0;
+    lamps.length=distances.length=points.length=starts.length=parts.length=0;
     fixtures.length=medallions.length=0;
     last=0;
     if(!bays)return;
@@ -51,6 +51,7 @@ export function trestle(batch,baked=false) {
     const near=at(bays/2,1,0).z>at(bays/2,-1,0).z?1:-1;
     for(let i=0;i<bays;i++){
       points.push(at(i+.5,0,0));starts.push(null);
+      distances.push(origin+(i+.5-bays/2)*span);
       const beam=(a,b,size,color,delay)=>parts.push({i,a,b,size,color:new T.Color(color),delay});
       // Curved shoes at the ends make the join to the bare rails readable.
       for(const u of [0,bays])if(i===(u?bays-1:0)){
@@ -152,6 +153,7 @@ export function trestle(batch,baked=false) {
       for(let j=0;j<bays;j++){
         const i=points.length;
         points.push(at(j+.5,0,0));starts.push(null);
+        distances.push(origin+(j+.5-bays/2)*span);
         const beam=(a,b,size,color,delay)=>parts.push({i,a,b,size,color:new T.Color(color),delay});
         beam(at(j,-.078,-.036),at(j,.078,-.036),.014,0x173f53,.03);
         for(const x of [-.063,.063]){
@@ -162,19 +164,20 @@ export function trestle(batch,baked=false) {
       }
     }
   }
-  function claim(made,now,sounds){
+  function claim(made,now,sounds,railTimes){
     for(let i=0;i<made.length;i++)if(made[i]&&starts[i]===null){
-      starts[i]=last=Math.max(now,last+.065);
+      starts[i]=last=Math.max(railTimes?.[i]??now,last+.065);
       sounds?.cue(last+.09,'beam',i);
       sounds?.cue(last+.41,'latch',i);
       if(lamps.some(l=>l.i===i))sounds?.cue(last+.28,'cable',i);
     }
   }
   const faceNormal=new T.Vector3(0,0,1),hinge=new T.Vector3();
-  function draw(now){
+  function draw(now,blueprint=true){
     caps.count=wood.count=guide.count=0;
     for(const {i,a,b,size,color,delay} of parts){
       const built=starts[i]!==null, t=built?rise((now-starts[i]-delay)/.19):0;
+      if(!t&&!blueprint)continue;
       const o=t>0?wood:guide;
       delta.subVectors(b,a);
       // Diagonal braces swing about their lower socket. Vertical columns
@@ -210,7 +213,7 @@ export function trestle(batch,baked=false) {
   }
   // Initialise the colour attribute before PlayWall prewarms the material.
   wood.setColorAt(0,new T.Color());caps.count=wood.count=guide.count=0;
-  return {points,fixtures,lamps,starts,reset,claim,draw,settled:now=>now>=last+.43};
+  return {points,distances,fixtures,lamps,starts,reset,claim,draw,settled:now=>now>=last+.43};
 }
 
 // Separate contact limits keep a fast stroke from masking the second

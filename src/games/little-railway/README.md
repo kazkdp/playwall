@@ -2,11 +2,11 @@
 
 ## Quest 3 track playtest · 14 December 2026
 
-Sweep the amber bridge bays first when present, then follow the blue rails with either palm. Short strokes near the chest can finish distant sections. The gold pulse and whistle launch the Emerald Express for a continuous circuit. The train returns to the left gate before the next blueprint appears. The shutter changes worlds after every two circuits.
+Touch a blue guide with a fingertip or palm and sweep along it. The sleepers, rails and bridge bays follow the same motion. After you start, a 3.5-second pause fills up to 20 cm at a time, prioritising gaps. The gold pulse and whistle launch the Emerald Express for a continuous circuit. The train returns to the left gate before the next blueprint appears. The shutter changes worlds after every two circuits.
 
 The 14 builds start with Meadow Loop, Flying Eight, Cedar Cape and Corkscrew. The remaining builds introduce a slalom, a suspension bridge, twin spirals, a dip, a reversed crossing, opposing hills, a left coil, a pinched waist, a crossed spiral and a final pair of crests. The player never has to walk around the track.
 
-- Only High Suspension (6) and Summit Express (13) have a bridge sweep. Stones are at least 2 m apart along the railway, including through both gates. Their wooden mounts stay attached to the sleepers while the crystals bob.
+- High Suspension (6) and Summit Express (13) have suspension bridges. Each gate sits on a stone in both worlds. Other stones stay at least 1 m along the track from either gate and 2 m apart from one another. Their wooden mounts stay attached while the crystals bob.
 - `journey/builds.js` combines approach widths, bends, hills, bridge bays and crossing or coil variants. `room-route.js` and `adventure.js` fit them to available space. `route.js` measures the 3D path for the existing train, construction and sweep code.
 - Missing scans use compact dimensions. Only complete, usable scans resize the planning envelope. Furniture can still constrain the route. When all candidates fail, an assisted Meadow Loop remains visible. Use short strokes near the chest and avoid reaching toward obstacles. A room scan cannot guarantee clear reach.
 - `game.state.planner` holds the scan mode, requested and actual build, variant, fallback flag and rejection reasons for the current round. No room data is logged or transmitted.

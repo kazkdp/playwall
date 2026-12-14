@@ -199,14 +199,17 @@ test('sweep all fourteen blueprints with no scan, run through both worlds and wr
    assert.equal(state.route.name,recipe.name);
    assert.equal(state.world,Math.floor(i/2)%2?'Lantern Marsh':'Windroot');
    assert.equal(state.planner.mode,'compact');
-   if(recipe.bridge){
-     assert.equal(state.phase,'bridge');
-     swipe();
-     assert.equal(state.phase,'settle');
-     for(let n=0;n<90&&state.phase==='settle';n++)tick();
-   }
    assert.equal(state.phase,'build');
-   swipe();
+   if(recipe.bridge){
+     const points=game.points;
+     assert.equal(state.beams,0);
+     for(const p of points.slice(0,2))tick(p);
+     assert.equal(state.beams,0);
+     for(const p of points.slice(2,Math.floor(points.length/2)))tick(p);
+     assert.ok(state.beams>0&&state.beams<state.beamCount);
+     for(const p of points.slice(Math.floor(points.length/2)))tick(p);
+     assert.equal(state.beams,state.beamCount);
+   }else swipe();
    assert.equal(state.phase,'fasten');
    const phases=new Set();
    for(let n=0;n<3000&&!['bridge','build'].includes(state.phase);n++){
@@ -242,10 +245,23 @@ for(const obstructed of [false,true])test('live world and playable tracks with '
  for(let i=0;i<60;i++)game.update(1/60,[]);
  assert.notDeepEqual(seeds.array,before);
  assert.equal(stage.getObjectByName('Swallows').visible,false);
- // Never touch the track or reach into the obstruction.
- for(let i=0;i<300&&game.state.phase==='build';i++){
-   const palm=new Vector3(.02*Math.sin(i*.45),-.08,1.2);
-   game.update(1/60,[{id:'left',shape:{palm}}]);
+ // Casual chest motion cannot paint a route even when the gate is blocked.
+ const chest=x=>game.update(1/60,[{id:'left',shape:{palm:new Vector3(x,-.08,1.2)}}]);
+ for(let i=0;i<300;i++)chest(.02*Math.sin(i*.45));
+ assert.equal(game.state.built,0);
+ if(obstructed){
+   for(let i=0;i<300&&game.state.phase==='build';i++)chest(.15*Math.sin(i*.25));
+ }else{
+   const finger=p=>game.update(1/60,[{id:'left',hand:true,shape:{palm:new Vector3(0,-.08,1.2),
+     tip:p.clone().multiplyScalar(game.root.scale.x).add(game.root.position)}}]);
+   for(const p of game.points.slice(0,4))finger(p);
+   const built=game.state.built;
+   assert.ok(built>0&&built<7);
+   for(let i=0;i<180;i++)game.update(1/60,[]);
+   assert.equal(game.state.built,built);
+   for(let i=0;i<45;i++)game.update(1/60,[]);
+   assert.ok(game.state.built>built&&game.state.built<=built+8);
+   for(const p of game.points.slice(3))finger(p);
  }
  assert.equal(game.state.phase,'fasten');
  for(let i=0;i<240&&game.state.phase!=='lap';i++)game.update(1/60,[]);

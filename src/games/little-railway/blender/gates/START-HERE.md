@@ -22,15 +22,15 @@ All dimensions below are millimetres for workshop readability. Divide by 1000 fo
 |---|---|
 | LR_Home | Left, centre X −360. Empty train comes toward the player. Outer side u negative. |
 | LR_Post | Right, centre X +360. Loaded train goes away. Outer side u positive. |
-| Hard limit for each object | u −160…160, Y −77…96, Z −163…283. Stay 1 mm inside. |
+| Hard limit for each object | u −160…160, Y −77…96, Z −63…283. Reserve the bottom edge for the cross bearer. |
 | Clear opening, full depth | Absolutely empty for u −81…81 and Z −46…194. Allow another 3–5 mm on every edge. No rope ends or braces crossing this box. |
 | Built rails | Centres u ±40, sleepers extend to ±64. The starter contains a short straight reference section. All rails and ties stay out of export. |
 | Post centres | u ±118, Y +24. Width about 30–34, depth 40–47. |
 | Four lantern bodies | One per post. Centres u ±118, Y −44, Z 69. Position tolerance 0.5 mm. |
 | Four powered faces | Game adds a 14 wide × 21 high × 2 deep luminous rectangle at each post X, Y −56, Z 69. Keep a clean open front 16 × 24, centred here. Recess the painted paper plane to Y −53. No geometry forward of Y −54.5 inside the 15 × 22 protected face. |
-| Two lower pendants | Centres u 0, Y +31, Z −130. Match to 0.5 mm. Keep tips above −162. The game supplies soft halos. |
+| Gate supports | The game attaches LR_Yoke at Y 26, Z −62. Keep the underside clear below Z −63. |
 
-The red wire guides in GUIDES_NEVER_EXPORT are protected volumes. Socket empties mark the six bodies. The vehicle allowance includes pitch near the start of the climb. Some compact windows clip the very bottom of the pendant. Put all essential storytelling above the rails. Keep the gate fronts near the glass. No separate transforms for headset scale. Blender exports Y up, so game XYZ = Blender X,Z,−Y.
+The red wire guides in GUIDES_NEVER_EXPORT are protected volumes. Socket empties mark the four lamps. The vehicle allowance includes pitch near the start of the climb. Put all essential storytelling above the rails. Keep the gate fronts near the glass. No separate transforms for headset scale. Blender exports Y up, so game XYZ = Blender X,Z,−Y.
 
 ## Sculpt in this order
 
@@ -38,7 +38,7 @@ The red wire guides in GUIDES_NEVER_EXPORT are protected volumes. Socket empties
 
 Make a pair of weathered cedar frames with open headroom. Block the two posts from Z −61 to 218. Taper the tops by 2 mm. Turn one front corner into a 2 mm hand-planed chamfer. Break the base into a patinated copper shoe, a shallow timber lip and two square-headed pins. Each post should look held by its own joint. Keep the wood grain aligned with its load.
 
-At Z −57 run one 12 mm deep cross bearer under the track, width 272, centred Y 26. Sit its top at −51. Two slim diagonals lead from the shoes down to a small iron suspension fork at (u 0, Y 31, Z −97). Give them a gentle inward curve. Preserve both triangular openings. Seat the fork around the top of the lower lamp. Leave the central rail corridor clear even along bevels. Use two small outboard cheeks on each shoe to make it look fastened to the railway. No duplicate rail geometry.
+At Z −57 run one 12 mm deep cross bearer under the track, width 272, centred Y 26. Sit its top at −51. Leave the underside flat to seat the levitation stone. Leave the central rail corridor clear even along bevels. Use two small outboard cheeks on each shoe to make it look fastened to the railway. No duplicate rail geometry.
 
 Above, sweep a shallow laminated lintel through these (u,Z) underside samples in mm. Use a smooth interpolating curve with no undershoot.
 
@@ -52,8 +52,6 @@ Section roughly 13 tall × 31 deep centred on Y 22. Shape small curved knees out
 The four post lights should look like tiny travelling lanterns. Use rounded rectangular shades, about 29 wide × 18 deep × 35 tall. Keep the central face flat so the game's powered rectangle is flush visually. Chamfer the side planes so a sideways glance shows a warm saffron edge. Cap and shoe are dark green lacquer with rubbed brass lips. A bent blackened wire handle rises from two brass ears to a curled 3 mm bracket anchored to the front post, around Z 111. Give it a convincing pivot. Verify the bracket reaches the handle from a side view. Put a knotted cord below one outer lamp only.
 
 Paint 5–7 uneven paper ribs and fibres into the texture. Keep the central rectangle pale honey and relatively dim at rest. Paint the darkest rib shadows on the curved edges. Leave a 2 mm frame outside the protected opening. No geometry across the live face. Test with a temporary amber rectangle at the exact game position and remove it before baking and shipping.
-
-The two under-track lights are enclosed, pear-shaped storm lanterns, 32 wide × 47 high, caged by three slender bronze ribs. Let one cloudy highlight bend around the luminous paper. Use a dark base button, a short hanging link into the iron fork and a tiny oxidised screw head. Colour echoes the island's suspended seed. No glare sprites.
 
 ### 3. The two signatures
 
@@ -77,7 +75,7 @@ Use sRGB paint values, converted once to scene linear for shader inputs. These a
 | Paper | #AA4A2C | #E59647 | #FFE3A5 |
 | Ivory paint | #997062 | #EACD99 | #FFEDC5 |
 
-Use the starter suns. Key from back left (−3,4,2.4) m, 2.6 strength, angular diameter 9°, linear RGB (1,.584,.30). Cool front fill (2,−3,4), strength 1.15, linear (.58,.68,1). World Background node linear (.22,.245,.42), strength .50 to start. Leave an apricot upper-left rim, violet under-eave shadows and enough blue bounce to read the clapper. Place a small amber source between each paper lamp and its post, around Y −28 mm. Start at 0.04–0.12 W, radius 12 mm. Check for light leaks. The lit patch should fade within 50–65 mm. A little amber grazing the timber explains more than a bright white shade. Give the lower lamps a soft bounce on the fork. Do not bake the train beam, bloom, cast shadows on the sky, or the temporary powered rectangles.
+Use the starter suns. Key from back left (−3,4,2.4) m, 2.6 strength, angular diameter 9°, linear RGB (1,.584,.30). Cool front fill (2,−3,4), strength 1.15, linear (.58,.68,1). World Background node linear (.22,.245,.42), strength .50 to start. Leave an apricot upper-left rim, violet under-eave shadows and enough blue bounce to read the clapper. Place a small amber source between each paper lamp and its post, around Y −28 mm. Start at 0.04–0.12 W, radius 12 mm. Check for light leaks. The lit patch should fade within 50–65 mm. A little amber grazing the timber explains more than a bright white shade. Do not bake the train beam, bloom, cast shadows on the sky, or the temporary powered rectangles.
 
 ### Runtime contract
 
