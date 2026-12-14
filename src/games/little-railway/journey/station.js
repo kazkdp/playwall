@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {skyRoute,extension,stationRise} from './valley-route.js';
+import {berthX,skyRoute,extension,stationRise} from './valley-route.js';
 import {kit,group} from './art.js';
 
 const ease=(t,a=0,b=1)=>T.MathUtils.smoothstep(t,a,b);
@@ -195,6 +195,7 @@ export function station(parent,baked=false){
      lights.box(0xffde74,s*.36+x,.069-parent.position.y,.056-parent.position.z,.014,.021,.002);
  }
  const lit=lights.finish();
+ const sockets=lit.geometry.attributes.position,rest=sockets.array.slice();
  lit.material.emissive.setHex(0xffaa35);
  lit.visible=false;
  // Carry the last crystal's light across the lake to both tunnel arches.
@@ -220,8 +221,21 @@ export function station(parent,baked=false){
    sparks.instanceMatrix.needsUpdate=true;
  }
 
- return function animate(state,time,clock,emit){
-   const glow=(x,y,z,r)=>emit(x,y+parent.position.y,z+parent.position.z,r);
+ // The platform travels to the booked berth. The gate lights stay at
+ // the wall sockets and keep the same material and draw call.
+ let lastBerth;
+ return function animate(state,time,clock,emit,berth){
+   if(berth&&berth!==lastBerth){
+     lastBerth=berth;
+     parent.position.set(berth.x-berthX,berth.y,berth.z-berthZ);
+     for(let i=0;i<sockets.count;i++){
+       const x=rest[3*i],y=rest[3*i+1],z=rest[3*i+2];
+       if(z>0)sockets.setXYZ(i,x-parent.position.x,y+stationRise-parent.position.y,z-extension-parent.position.z);
+     }
+     sockets.needsUpdate=true;
+     lit.geometry.computeBoundingSphere();
+   }
+   const glow=(x,y,z,r)=>emit(x+parent.position.x,y+parent.position.y,z+parent.position.z,r);
    const receiving=state.phase==='unloading';
    const celebrate=state.phase==='celebrate';
    if(celebrate)lightRun(time,glow);
@@ -232,7 +246,7 @@ export function station(parent,baked=false){
    if(power){
      for(const s of [-1,1]){
        glow(.171+s*.043,.099,berthZ-.29,.087*power);
-       for(const x of [-.118,.118])glow(s*.36+x,.069-parent.position.y,.06-parent.position.z,.058*power);
+       for(const x of [-.118,.118])emit(s*.36+x,.069,.06,.058*power);
      }
    }
    workers.forEach(({body,arm,legs},i)=>{

@@ -1,4 +1,5 @@
-import {farewells} from './farewells.js';
+import {halt,localService} from './halt.js';
+import {farewells,nextMoment} from './farewells.js';
 import {starfall} from './summit.js';
 import {hillsRoute,summitRoute} from './hills-route.js';
 import {honeywind} from './honeywind.js';
@@ -6,7 +7,7 @@ import {encounters} from './encounters.js';
 import {levitation} from './levitation.js';
 import {debugCard} from './debug.js';
 import {lanternMarsh,marshHooks} from './marsh.js';
-import {marshRoute} from './valley-route.js';
+import {marshRoute,skyRoute} from './valley-route.js';
 import {shutter} from './shutter.js';
 import {sunlight,solarTime,steamCloud} from './daylight.js';
 import {createPeek} from './peek.js';
@@ -21,7 +22,7 @@ import {trestle,mechanism,clamp} from './construction.js';
 import {travel,speedFor,throughMotion,journeyMotion,exhaust,whistle} from './traction.js';
 import {fitRunningGear} from '../model/motion.js';
 import {group,mesh,wagon,driver} from './art.js';
-import {journeys,route,lead,sweep,buildHelp,layout,parked,hitch} from './route.js';
+import {journeys,route,lead,sweep,buildHelp,autoLay,layout,parked,hitch} from './route.js';
 import {builds,buildRoute,buildScale} from './builds.js';
 
 export const mineEnabled=false;
@@ -95,7 +96,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    screws:batch(new T.CircleGeometry(.00235,6).rotateX(-Math.PI/2).translate(0,.0015,0),0xd89743,capacity*2),
    rails:batch(new T.BoxGeometry(.0053,.009,1),0x897975,capacity*2)
  };
- const guides=batch(new T.BoxGeometry(.005,.005,1),0x36cfff,capacity*2,false);
+ const guides=batch(new T.BoxGeometry(freight?.005:.009,.005,1),0x36cfff,capacity*2,false);
  const ghost=batch(new T.BoxGeometry(.127,.003,.008),0x158bed,capacity,false);
  const pulse=batch(new T.BoxGeometry(.14,.006,.018),0xffc445,12,false);
 
@@ -118,6 +119,9 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
  ];
  if(hills)destinations.push({land:hills.land,hooks:[],route:hillsRoute});
  if(summit)destinations.push({land:summit.land,hooks:[],route:summitRoute});
+ if(!mineStop)for(const dest of destinations.slice(0,3)){
+   dest.station=halt(dest.land,dest.route??skyRoute);
+ }
  const animateWayside=wayside(batch,scenery,skyHooks);
  const nodes=levitation(batch,trackKit);
  const bridge=trestle(batch,!!scenery),sounds=mechanism(sfx);
@@ -161,14 +165,15 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    halo.count=0;
    freight?.draw(state,timer,elapsed,glow,dtFrame,path.pickup-distance);
    const charge=freight?state.unloaded:gemCount*T.MathUtils.smoothstep(distance,path.room,path.drop);
-   const power=dock(state,timer,elapsed,glow);
+   const power=dock(state,timer,elapsed,glow,berth);
+   service?.draw(timer+passTime,distance,glow);
    lampPos.copy(lamp.position);lampPos.z+=.008;
    lampPos.applyQuaternion(engine.quaternion).add(engine.position);
    if(summit?.land.visible)summit.animate(dtFrame,distance-path.room,glow);
-   else if(hills?.land.visible)hills.animate(dtFrame,distance-path.room,glow);
+   else if(hills?.land.visible)hills.animate(dtFrame,distance-path.room,glow,moment.kind);
    else if(marsh.land.visible)marsh.animate(dtFrame,dusk,glow,charge);
-   else sky(dtFrame,dusk,power,glow,engine.position,state.phase==='return'?timer:0,charge);
-   farewell?.(state.phase==='return'?timer:0,state.round,state.world,glow);
+   else sky(dtFrame,dusk,power,glow,engine.position,state.phase==='return'?timer:0,charge,moment);
+   farewell?.(state.phase==='return'?timer:-1,moment,glow);
    glow(lampPos.x,lampPos.y,lampPos.z,.035);
    illuminate(path,distance,Math.max(light.night.value,state.route.bridge==='suspension'?.7:0));
    nodes.draw(starts,elapsed,distance,glow);
@@ -190,7 +195,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
  const starts=[];
  const peek=freight?createPeek(stage,root,freight.portalCentre,state,sfx):null;
  let path,segments,points,builder,distance=parked,odometer=parked,elapsed=0,timer=0,dirty=true;
- let stop,release=0,passTime=0,through,motion;
+ let stop,release=0,passTime=0,service,berth,moment,motion;
  let bridgeAnimating=false,lastStart=-1,beamSweep,help,bayRails,railMetres;
  const remoteHands=new Map();
  function beginBuild(){
@@ -217,8 +222,9 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
      if(recent.length>4)recent.shift();
      stop=stops?.plan(state.round,path,context,state.planner.fallback);
      const origin=stop??parked;
-     const curve=throughMotion(path.length+parked-origin,path.drop-origin);
-     through=t=>origin+curve(t);
+     moment=nextMoment(active);
+     berth=path.interior.at(path.interior.berth);
+     service=localService(path,origin,active.station);
      passTime=0;
    }
    state.roomLength=path.room*scale;
@@ -258,8 +264,8 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    bayRails=bridge.distances.map(s=>Math.max(0,Math.min(points.length-1,Math.floor((s-lead)/spacing))));
    beamSweep=freight?sweep(bridge.points,scale):null;
    bridge.draw(elapsed,!!freight);
-   builder=sweep(points,scale);
-   help=buildHelp(builder,railMetres);
+   builder=sweep(points,scale,!freight);
+   help=(freight?buildHelp:autoLay)(builder,railMetres);
    state.total=points.length;state.built=0;dirty=true;
  }
  plan();beginBuild();
@@ -342,7 +348,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    for(const hand of hands){
      const source=hand.shape?.palm??(hand.hand?null:hand);
      const loading=state.phase==='loading';
-     if(!source||(!loading&&hand.shape?.curl>.76))continue;
+     if(!source||(!loading&&(freight||state.phase!=='build')&&hand.shape?.curl>.76))continue;
      const p=new T.Vector3(source.x,source.y,source.z).sub(root.position).divideScalar(scale);
      const tip=loading&&(hand.shape?.tip??(hand.hand===false?source:null));
      if(tip){
@@ -385,7 +391,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
      }
      if(freight)motion??=journeyMotion(run,initial,limit,path.room);
      const next=freight?initial+motion(timer):
-       run==='approach'?parked+travel(timer,stop-parked,speedFor('lap')):through(timer+passTime);
+       run==='approach'?parked+travel(timer,stop-parked,speedFor('lap')):service.at(timer+passTime);
      odometer+=next-distance;
      distance=next;
      if(distance>=limit-1e-10){
@@ -439,9 +445,8 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
      const before=work.count;
      work.step(samples,dt);
      if(!spanning){
-       // A known obstruction or a wholly distant guide can leave no safe
-       // first contact. Only then accept deliberate side strokes at chest level.
-       if(head&&work.count===before&&(state.planner?.fallback||
+       // A deliberate chest-level sweep can start the crew from a seat.
+       if(head&&work.count===before&&((!freight&&!work.count&&timer>.65)||state.planner?.fallback||
           (timer>3.5&&points.every((q,i)=>work.made[i]||q.distanceTo(eye)*scale>.78)))){
          for(const id of remoteHands.keys())if(!samples.some(h=>h.id===id))remoteHands.delete(id);
          for(const {id,p,tip} of samples){
@@ -456,7 +461,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
            }
            a.last=p;
            const stroke=Math.abs(p.x-a.start)*scale;
-           if(stroke>=.12){
+           if(stroke>=((freight||state.planner?.fallback) ? .12 : .16)){
              work.mend(Math.max(1,Math.floor(stroke/railMetres)));
              a.start=p.x;
            }
@@ -511,6 +516,12 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    beacon.visible=state.phase==='gold'||(!state.planner?.fallback&&['bridge','build'].includes(state.phase));
    if(beacon.visible){
      beacon.position.copy(state.phase==='bridge'?bridge.points[beamSweep.made.indexOf(false)]:state.phase==='gold'?path.at(timer/1.15*path.room):points[builder.made.indexOf(false)]);
+     if(!freight&&state.phase==='build'){
+       // Lead the first stroke with a short travelling light on the blue line.
+       const start=builder.made.indexOf(false);
+       const end=Math.min(points.length-1,start+Math.floor(11*(timer%1.4)/1.4));
+       if(!state.built)beacon.position.copy(points[end]);
+     }
      beacon.position.y+=.022+.008*Math.sin(elapsed*5);
    }
    const rolling=['approach','lap','return'].includes(state.phase);

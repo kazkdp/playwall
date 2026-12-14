@@ -1,3 +1,4 @@
+import {millStop} from './hills-route.js';
 import * as T from 'three';
 import {group,kit} from './art.js';
 import {fields,highSummer,pigment} from './hillside.js';
@@ -165,15 +166,16 @@ export function honeywind(root,painting,puff){
  const rand=()=>((seed=seed*16807%2147483647)/2147483647);
  const time={value:0},front={value:-8};
  const grain={value:pigment()};
- const uniforms={time,front,grain};
+ const uniforms={time,front,grain,amber:{value:0}};
  highSummer(land,painting,time,grain);
  const ground=fields(land,uniforms,rand);
  countryside(land,ground,rand,uniforms);
  const sails=bakery(land),leaves=leafFall(land);
- const chimney=new T.Vector3(-.135,.66,-2.69);
+ const chimney=millStop.clone().add(new T.Vector3(-.146,.48,-.54));
  land.traverse(o=>{if(o.material)Object.assign(o.material,pane)});
  let speed=.26;
- return {land,dispose(){grain.value.dispose()},animate(dt,s,glow){
+ return {land,dispose(){grain.value.dispose()},animate(dt,s,glow,kind){
+   uniforms.amber.value=(kind==='kite'?.78:.34)*T.MathUtils.smoothstep(s,0,12);
    const t=time.value+=dt;
    front.value=(s-3.14)*1.72;
    const gust=1-T.MathUtils.smoothstep(Math.abs(front.value+.704),0,1.25);
@@ -181,6 +183,6 @@ export function honeywind(root,painting,puff){
    sails.rotation.z-=speed*dt;
    leaves(t,front.value);
    if(puff&&s<22&&Math.floor(2.7*t)>Math.floor(2.7*(t-dt)))puff(chimney,0,true);
-   for(const side of [-1,1])glow(.025+side*.156,.29,-2.448,.049+.044*gust);
+   for(const side of [-1,1])glow(millStop.x+.014+side*.156,millStop.y+.11,millStop.z-.298,.082+.06*gust);
  }};
 }

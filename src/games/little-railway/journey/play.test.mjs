@@ -205,11 +205,15 @@ test('sweep all fourteen blueprints with no scan, run through all four worlds an
    if(recipe.bridge){
      const points=game.points;
      assert.equal(state.beams,0);
-     for(const p of points.slice(0,2))tick(p);
+     tick(points[0]);
      assert.equal(state.beams,0);
-     for(const p of points.slice(2,Math.floor(points.length/2)))tick(p);
-     assert.ok(state.beams>0&&state.beams<state.beamCount);
-     for(const p of points.slice(Math.floor(points.length/2)))tick(p);
+     let partial=false;
+     for(const p of points.slice(1)){
+       if(state.phase!=='build')break;
+       tick(p);
+       if(state.beams>0&&state.beams<state.beamCount)partial=true;
+     }
+     assert.ok(partial,'bays attach progressively during the sweep');
      assert.equal(state.beams,state.beamCount);
    }else swipe();
    assert.equal(state.phase,'fasten');
@@ -241,7 +245,7 @@ for(const obstructed of [false,true])test('live world and playable tracks with '
  assert.ok(game.points.length>0);
  const batches=engine.parent.children.filter(o=>o.isInstancedMesh&&o.visible&&o.count>0);
  assert.ok(batches.some(o=>o.geometry.parameters?.width===.0053),'interior rails');
- assert.ok(batches.some(o=>o.geometry.parameters?.width===.005&&o.count===game.points.length*2),'blue guides');
+ assert.ok(batches.some(o=>o.geometry.parameters?.width===.009&&o.count===game.points.length*2),'blue guides');
  game.previewRoute(3);
  const koi=stage.getObjectByName('Koi').instanceMatrix;
  const resting=koi.array.slice();
@@ -264,15 +268,30 @@ for(const obstructed of [false,true])test('live world and playable tracks with '
      tip:p.clone().multiplyScalar(game.root.scale.x).add(game.root.position)}}]);
    for(const p of game.points.slice(0,4))finger(p);
    const built=game.state.built;
-   assert.ok(built>0&&built<7);
-   for(let i=0;i<180;i++)game.update(1/60,[]);
-   assert.equal(game.state.built,built);
-   for(let i=0;i<45;i++)game.update(1/60,[]);
-   assert.ok(game.state.built>built&&game.state.built<=built+8);
-   for(const p of game.points.slice(3))finger(p);
+   assert.ok(built>0&&built<game.state.total);
+   for(let i=0;i<420&&game.state.phase==='build';i++)game.update(1/60,[]);
+   assert.equal(game.state.built,game.state.total);
  }
  assert.equal(game.state.phase,'fasten');
  for(let i=0;i<240&&game.state.phase!=='lap';i++)game.update(1/60,[]);
  assert.equal(game.state.phase,'lap');
+ game.dispose();
+});
+
+test('one short sweep starts the full track from a seat, including the high bridge',async()=>{
+ const head=new Group();
+ head.position.set(0,.24,1.6);
+ const game=railway({group:new Group(),head,PW:1.1,PH:.66,painting:new Texture(),billows:new Texture(),
+   room:{glassZ:0}},await loadScene('emerald-express'),{tone(){},noise(){},success(){}});
+ game.previewRoute(6);
+ const sample=x=>game.update(1/60,[{id:'left',hand:true,shape:{palm:new Vector3(x,-.08,1.24)}}]);
+ for(let i=0;i<90;i++)sample(-.105);
+ assert.equal(game.state.built,0);
+ for(let i=0;i<21;i++)sample(-.105+i*.01);
+ assert.ok(game.state.built>0);
+ for(let i=0;i<400&&game.state.phase==='build';i++)game.update(1/60,[]);
+ assert.equal(game.state.phase,'fasten');
+ assert.equal(game.state.built,game.state.total);
+ assert.equal(game.state.beams,game.state.beamCount);
  game.dispose();
 });

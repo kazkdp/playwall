@@ -1,3 +1,4 @@
+import {millStop} from './hills-route.js';
 import * as T from 'three';
 import {kit,group} from './art.js';
 
@@ -5,7 +6,7 @@ const {sin,cos,PI}=Math;
 const timber=0x70352b,walnut=0x482836,cream=0xffe7b6,brick=0xd54527,amber=0xffb341;
 const blue=0x237b83,glass=0x224159;
 
-// Everything except the four sails shares the same static vertex-colour batch.
+// The mill and its sails have separate pivots from the remote bakehouse.
 export function bakery(land){
  const k=kit(land),{box,cyl,add}=k;
  const x=.657,z=-3.165;
@@ -58,7 +59,21 @@ export function bakery(land){
  }
  s.finish(true).name='Linen sails';
 
- // The bakehouse faces the shared wharf across a little cobbled yard.
+ buildBakery(land);
+ k.finish(true).name='Windmill';
+ return sails;
+}
+
+function buildBakery(land){
+ const k=kit(land),{box,cyl,add}=k;
+ // The bakery is cantilevered off the far side of the viaduct.
+ box(0x733535,.02,.117,-2.595,.711,.071,.704);
+ box(cream,.02,.157,-2.595,.726,.019,.71);
+ for(const x of [-.21,.24]){
+   box(timber,x,-.22,-2.632,.077,.75,.072);
+   box(timber,x,-.082,-2.36,.058,.69,.057,0,.88);
+ }
+
  const bx=.025,bz=-2.645;
  box(cream,bx,.282,bz,.502,.262,.315);
  for(let j=0;j<12;j++){
@@ -113,6 +128,7 @@ export function bakery(land){
    cyl(timber,u,.242,d,.016,.006);
    cyl(cream,u,.252,d,.008,.015,.019);
  }
- k.finish(true).name='Honeywind Bakery';
- return sails;
+ const shop=k.finish(true);
+ shop.geometry.translate(millStop.x-.011,millStop.y-.18,millStop.z+2.15);
+ shop.name='Honeywind Bakery';
 }

@@ -126,7 +126,7 @@ export function layout(w,h,space,boxes,glass,eyeY){
 }
 // Accept short segments swept through the guide. Neither a stationary pose
 // nor a jump on tracking recovery draws a line across the room.
-export function sweep(points,scale=1){
+export function sweep(points,scale=1,assisted=false){
   const made=points.map(()=>false),prev=new Map();
   const delta=new Vector3(),offset=new Vector3();
   let count=0;
@@ -137,9 +137,9 @@ export function sweep(points,scale=1){
       const a=prev.get(id);
       if(!a||!dt){prev.set(id,p.clone());continue}
       const d2=delta.subVectors(p,a).lengthSq();
-      if(d2*scale*scale<.003**2)continue;
+      if(d2*scale*scale<(assisted?.012:.003)**2)continue;
       if(d2<=.20**2){
-        const range=Math.min(.07,(tip?.028:.045)/scale);
+        const range=assisted?(tip?.079:.107)/scale:Math.min(.07,(tip?.028:.045)/scale);
         for(let i=0;i<points.length;i++){
           if(made[i])continue;
           offset.subVectors(points[i],a);
@@ -182,5 +182,23 @@ export function buildHelp(work,metres){
       idle=0;
     }
     previous=work.count;
+  };
+}
+
+// One deliberate sweep starts a continuous laying crew. Direct contact
+// can still run ahead. Budget by time so narrow layouts aren't slower.
+export function autoLay(work,metres){
+  const rate=Math.max(.94/metres,work.made.length/5.5);
+  let age=0,budget=0;
+  return dt=>{
+    if(!work.count||work.count===work.made.length)return;
+    const step=Math.min(dt,.1);
+    age+=step;
+    if(age<.24)return;
+    budget+=rate*step;
+    if(budget>=1){
+      work.mend(Math.floor(budget));
+      budget%=1;
+    }
   };
 }

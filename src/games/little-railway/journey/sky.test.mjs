@@ -41,24 +41,21 @@ test('rail height follows initial local eye height within the aperture',()=>{
  }
 });
 
-test('one island, one cloud batch and a fixed horizon with no scene lights',()=>{
+test('one island and a single sky pass with no scene lights',()=>{
  const root=new T.Group();
  const animate=skyWorld(root,1.4,.78,-.17,new T.Texture(),new T.Texture());
  const island=root.getObjectByName('LR_IslandAnchor');
  const start=island.position.clone();
- const banks=root.getObjectByName('Drifting cloud shelves');
  let count=0;
  root.traverse(o=>{
    if(o.isMesh)count++;
    assert.ok(!o.isLight);
  });
- assert.equal(count,7);
+ assert.equal(count,6);
  assert.equal(root.getObjectByName('Swallows').count,3);
  assert.equal(root.getObjectByName('Swallows').visible,false);
  assert.equal(root.getObjectByName('Winged seeds').count,13);
- const matrices=banks.instanceMatrix.array.slice();
  animate(2,1,1,()=>{});
- assert.notDeepEqual(matrices,banks.instanceMatrix.array);
  assert.ok(island.position.equals(start));
  assert.ok(Math.abs(root.getObjectByName('Apricot horizon').material.uniforms.evening.value-1)<1e-6);
 });

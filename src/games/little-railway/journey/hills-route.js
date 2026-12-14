@@ -1,7 +1,7 @@
 import {CubicBezierCurve3,MathUtils,Vector3} from 'three';
 import {skyRoute,radius} from './valley-route.js';
 
-// Only the approach to the receiving wharf is common to all destinations.
+// Share the gate approach, but measure each destination along its own line.
 function measuredLoop(plot){
  const start=skyRoute.berth+.281;
  const points=[skyRoute.at(start)],lengths=[start];
@@ -15,9 +15,9 @@ function measuredLoop(plot){
    }
    return lengths.at(-1);
  }
- const seats=plot(curve);
+ const {seats,berth=skyRoute.berth}=plot(curve);
  const end=lengths.at(-1),length=end+.59;
- return {length,seats,berth:skyRoute.berth,
+ return {length,seats,berth,
    at(s){
      if(s<=start)return skyRoute.at(s);
      if(s>=end)return new Vector3(-radius,0,s-length);
@@ -40,8 +40,10 @@ export const hillsRoute=measuredLoop(curve=>{
  curve([-3.18,.272,-3.47],[-3.52,.14,-2.27],[-2.51,.089,-1.69]);
  curve([-1.50,.038,-1.11],[-radius,0,-1.53],[-radius,0,-.59]);
  // Three levitation sockets in the middle of open arch bays.
- return [east+.28,east+1.4,east+3.08];
+ return {seats:[east+.28,east+1.4,east+3.08],berth:east+2.24};
 });
+
+export const millStop=hillsRoute.at(hillsRoute.berth);
 
 // Climb through the waist, circle the eastern crag and sail back above
 // the outbound line. The descent curls behind the western firs.
@@ -55,5 +57,5 @@ export const summitRoute=measuredLoop(curve=>{
  const west=curve([-4.2,.39,-5.46],[-3.49,.21,-3.35],[-3.22,.16,-2.52]);
  curve([-2.95,.11,-1.69],[-2.44,.048,-1.46],[-1.44,.048,-1.35]);
  curve([-.44,.048,-1.24],[-radius,0,-1.01],[-radius,0,-.59]);
- return [crest,cross-1.36,west-1.74];
+ return {seats:[crest,cross-1.36,west-1.74]};
 });

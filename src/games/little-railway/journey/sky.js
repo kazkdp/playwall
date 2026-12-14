@@ -6,32 +6,35 @@ import {skyRoute as line,stationRise} from './valley-route.js';
 // Everything here has a fixed rail-space transform. Only the stencil bounds
 // the view. No per-eye bending, rescaling or steering of the rail geometry.
 function atmosphere(parent,painting,billows,daySky){
- const evening={value:0},meteor={value:-1};
+ const evening={value:0},meteor={value:-1},drift={value:0};
  const sky=new T.ShaderMaterial({
    side:T.BackSide,depthWrite:false,
-   uniforms:{skyMap:{value:painting},dayMap:{value:daySky??painting},evening,meteor},
+   uniforms:{skyMap:{value:painting},dayMap:{value:daySky??painting},evening,meteor,drift,banks:{value:billows}},
    vertexShader:`
-     varying vec3 worldRay;
+     varying vec3 worldRay,eye;
      void main(){
-       worldRay=position;
+       eye=(inverse(modelViewMatrix)*vec4(0.,0.,0.,1.)).xyz;
+       worldRay=position-eye;
        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
        gl_Position.z=gl_Position.w;
      }`,
    fragmentShader:`
-     varying vec3 worldRay;
-     uniform sampler2D skyMap,dayMap;
-     uniform float evening,meteor;
+     varying vec3 worldRay,eye;
+     uniform sampler2D skyMap,dayMap,banks;
+     uniform float evening,meteor,drift;
      void main(){
        vec3 d=normalize(worldRay);
        float yaw=atan(d.x,-d.z);
        float pitch=asin(clamp(d.y,-1.,1.));
        // Smooth shoulders continue into the zenith and the haze below.
-       vec2 p=vec2(yaw*.78,pitch*1.3-.025);
+       float lower=min(pitch,0.);
+       float latitude=max(pitch,0.)+lower/(1.-1.64*lower);
+       vec2 p=vec2(yaw*.78,latitude*1.3-.025);
        vec2 edge=max(abs(p)-vec2(.39,.38),0.);
        vec2 uv=.5+sign(p)*(min(abs(p),vec2(.39,.38))+
          vec2(.109,.119)*edge/(edge+vec2(.109,.119)));
        vec3 c=texture2D(skyMap,uv).rgb;
-       float fade=smoothstep(.275,.38,abs(pitch));
+       float fade=smoothstep(.275,.38,abs(latitude));
        c=mix(c,pitch>0.?vec3(.039,.18,.35):vec3(.31,.254,.50),fade);
        c=mix(c,mix(vec3(.41,.33,.56),vec3(.96,.54,.43),exp(-abs(pitch)*5.)),smoothstep(.56,.95,abs(yaw)));
        float gold=smoothstep(.02,.48,evening);
@@ -75,6 +78,20 @@ function atmosphere(parent,painting,billows,daySky){
        float ray=1.-smoothstep(.012,.091,abs(shaft));
        ray+=.52*(1.-smoothstep(.002,.027,abs(shaft-.101)));
        c+=vec3(.135,.071,.023)*ray*gold*(1.-night)*smoothstep(-.30,-.08,pitch)*(1.-smoothstep(.04,.15,pitch));
+       // View a single distant vapour bank on a cylindrical shell. Each
+       // eye sees its own intersection without a cutout edge or tiling.
+       if(pitch<-.065){
+         vec2 axis=normalize(d.xz);
+         float b=dot(axis,eye.xz);
+         float range=sqrt(max(0.,b*b+169.-dot(eye.xz,eye.xz)))-b;
+         vec3 hit=eye+d*range/max(.001,length(d.xz));
+         vec2 q=vec2(.5+.57*atan(hit.x,-hit.z)+drift,.89+hit.y*.107);
+         vec4 bank=texture2D(banks,clamp(q,.001,.999));
+         float feather=smoothstep(0.,.17,min(min(q.x,1.-q.x),min(q.y,1.-q.y)));
+         vec3 tint=mix(vec3(.89,.98,1.13),vec3(1.,.77,.74),gold);
+         c=mix(c,bank.rgb*tint*mix(vec3(1.),vec3(.15,.24,.43),night),
+               .52*feather*bank.a*smoothstep(.065,.16,-pitch));
+       }
        gl_FragColor=vec4(c,1.);
        #include <tonemapping_fragment>
        #include <colorspace_fragment>
@@ -84,41 +101,10 @@ function atmosphere(parent,painting,billows,daySky){
  const dome=mesh(parent,new T.BoxGeometry(38,38,38),sky);
  dome.name='Apricot horizon';
  dome.renderOrder=8;
- // Banks are shallow curved ribbons in three distinct depth ranges.
- // One transparent draw, ordered back to front with clear space at the station.
- const geo=new T.PlaneGeometry(1,1,18,1),pos=geo.attributes.position;
- for(let i=0;i<pos.count;i++)pos.setZ(i,-.26*pos.getX(i)**2);
- const layers=[
-   [-5.9,.48,-12,6.4,1.65,.14],[5.8,.54,-11,6.1,1.57,-.18],
-   [-.18,-.16,-9.6,6.4,1.32,.08],[3.4,-.37,-6.5,4.2,1.15,-.23],
-   [1.8,-.78,-6.4,5.1,1.21,-.2],[-2.1,-.83,-5.5,4.8,1.14,.12],
-   [-1.42,-.7,-3.1,2.3,.78,.34],[1.74,-.69,-2.6,2.84,.79,-.27],
-   [.07,-.96,-2.65,3.4,.88,.12],
-   [-.86,-.82,-1.64,1.72,.49,.16],[.8,-.81,-1.77,2.09,.53,-.06]
- ];
- const banks=new T.InstancedMesh(geo,new T.MeshBasicMaterial({
-   map:billows??null,transparent:true,depthWrite:false,opacity:.87
- }),layers.length);
- banks.name='Drifting cloud shelves';
- banks.frustumCulled=false;
- parent.add(banks);
- const pose=new T.Object3D();
  function animate(t,light,returnAge=0){
    meteor.value=(returnAge-22.2)/1.48;
    evening.value=light;
-   const night=T.MathUtils.smoothstep(light,.52,.99);
-   const warm=T.MathUtils.smoothstep(light,.02,.48);
-   banks.material.color.setRGB((.81+.19*warm)*(1-.87*night),
-     (1.14-.17*warm)*(1-.73*night),(1.54-.66*warm)*(1-.46*night));
-   banks.material.opacity=.68+.19*warm-.22*night;
-   for(const [i,[x,y,z,w,h,yaw]] of layers.entries()){
-     pose.position.set(x+.07*Math.sin(t*.064+i*3),y+.012*Math.sin(t*.103+i),z);
-     pose.scale.set(w,h,w);
-     pose.rotation.y=yaw;
-     pose.updateMatrix();
-     banks.setMatrixAt(i,pose.matrix);
-   }
-   banks.instanceMatrix.needsUpdate=true;
+   drift.value=.046*Math.sin(t*.049);
  }
  animate(0,0);
  return animate;
@@ -291,11 +277,11 @@ export function skyWorld(root,w,h,y,painting,billows,windroot,gateModel,skyHooks
  land.traverse(o=>{if(o.material)Object.assign(o.material,{stencilWrite:true,stencilRef:128,stencilFunc:T.EqualStencilFunc})});
  if(gateModel)root.add(gateModel);
  let time=0,charge=0;
- return (dt,dusk,power,glow,engine,returnAge=0,unloaded=0)=>{
+ return (dt,dusk,power,glow,engine,returnAge=0,unloaded=0,event)=>{
    time+=dt;
    charge=T.MathUtils.damp(charge,unloaded/6,4,dt);
-   animate(time,dusk,returnAge);
-   wind(time,engine,dusk,returnAge);
+   animate(time,dusk,!event||event.kind==='meteor'?returnAge:0);
+   wind(time,engine,dusk,!event?returnAge:event.kind==='swallows'?returnAge-event.start:0);
    if(light)light.charge.value=charge;
    const z=body.parent.position.z;
    for(let j=0;j<charms.length;j++){

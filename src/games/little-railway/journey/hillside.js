@@ -81,7 +81,7 @@ export function highSummer(land,painting,time,grain){
 // The same front travels over the field, through the stalks and into
 // the sails. Compute the field wash per vertex, including the cloud shadow.
 const wind=`
- uniform float time,front;
+ uniform float time,front,amber;
  varying vec3 tint;
  vec3 breeze(vec3 p){
    float a=p.x+.43*p.z+.18*sin(4.*p.z);
@@ -92,6 +92,10 @@ const wind=`
  }
  vec3 wash(vec3 c,vec3 p,vec3 b){
    c*=mix(vec3(.56,.62,.84),vec3(1.09,1.,.91),b.z);
+   // A break in the clouds travels from the mill to the high platform.
+   float light=1.-smoothstep(.04,1.4,abs(p.x+.32*p.z+3.5-5.*amber));
+   c*=mix(vec3(1.),vec3(1.07,.74,.64),amber);
+   c+=vec3(.31,.192,.057)*light*amber;
    c+=vec3(.26,.183,.056)*(.24*max(0.,b.y)+b.x);
    return mix(c,vec3(.68,.61,.37),smoothstep(5.,15.,length(p.xz)));
  }

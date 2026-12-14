@@ -54,7 +54,7 @@ export function balloon(parent,source,car,sfx,scale){
       dock.copy(path.at(path.drop-hitch));
       dock.y+=.052;
       dock.z+=.243;
-      dock.x=-.048;
+      dock.x-=.059;
       halt.position.copy(site.deck);
       elapsed=0;
       arrival=0;

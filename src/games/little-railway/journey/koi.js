@@ -72,30 +72,36 @@ export function koi(land,clock,water,lamp,pane){
        vec3 cream=vec3(.89,.76,.57),ink=vec3(.95,.087,.025);
        vec3 c=mix(cream,ink,clamp(red,0.,1.));
        if(kind>.5)c=mix(vec3(.87,.167,.022),vec3(1.,.69,.17),smoothstep(-.05,.085,local.y));
-       if(kind>1.5)c=mix(ink,cream,smoothstep(-.025,.025,local.z+.12*sin(18.*local.x)));
+       // Tiny ink eyes, amber rim and a single catchlight. Mirror the two cheeks.
+       vec2 eye=local.yz-vec2(.025,.379);
+       float iris=length(eye);
+       if(abs(local.x)>.047){
+         c=mix(c,vec3(1.,.62,.14),1.-smoothstep(.015,.021,iris));
+         c=mix(c,vec3(.005,.012,.023),1.-smoothstep(.009,.015,iris));
+         c+=vec3(.78)*(1.-smoothstep(.001,.005,length(eye-vec2(.005,.004))));
+       }
        float light=1.-smoothstep(.02,.58,length(point.xz-lamp.xz));
        float back=smoothstep(-.06,.07,local.y);
-       float rise=1.-smoothstep(.05,.31,level-point.y);
+       float rise=1.-smoothstep(.12,.57,level-point.y);
        c=mix(vec3(.02,.09,.17),c,.45+.32*back+.22*light);
        c+=vec3(.13,.082,.019)*sin(point.z*65.+clock)*rise;
-       gl_FragColor=vec4(max(c,vec3(.0)),(.105+.536*rise+.19*light)*(.47+.53*back));
+       gl_FragColor=vec4(max(c,vec3(.0)),(.062+.372*rise+.11*light)*(.47+.53*back));
        #include <tonemapping_fragment>
        #include <colorspace_fragment>
      }`
- }),3);
+ }),2);
  fish.name='Koi';fish.frustumCulled=false;land.add(fish);
  const pose=new T.Object3D();
  const shoal=[
-   [0,-1.72,.957,.203,1.019,.212],
-   [.824,-2.36,.617,.784,.895,-.212],
-   [-.95,-1.69,.726,.379,.74,.25]
+   [-.38,-3.59,1.76,.72,1.39,.142],
+   [.64,-5.26,1.95,.72,1.55,-.126]
  ];
  const drops=shoal.map(()=>({x:0,z:0,age:10}));
  return t=>{
    for(let i=0;i<shoal.length;i++){
      const [x,z,w,h,size,rate]=shoal[i],a=t*rate+i*2.1+1.32;
      const phase=t+i*3.27,age=phase%10;
-     const depth=.229-.101*cos(phase*tau/10);
+     const depth=.397-.12*cos(phase*tau/10);
      pose.position.set(x+w*cos(a),water-depth,z+h*sin(a));
      pose.rotation.y=Math.atan2(-w*sin(a)*rate,h*cos(a)*rate);
      pose.scale.setScalar(size);pose.updateMatrix();fish.setMatrixAt(i,pose.matrix);

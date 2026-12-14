@@ -34,7 +34,7 @@ Railway independently validates vertical bounds for furniture filtering and trac
 - Ignore flush wall boxes within 3 cm of the glass. Only full, usable scans constrain extents.
 - All recipes rejected means state.planner.fallback=true and a classic assisted Meadow Loop.
 - Clearance is unverified in fallback. A 12 cm sideways chest stroke helps there or when all guides are distant.
-- Follow blue guides with palm or fingertip. After starting, a 3.5 s stall fills up to 20 cm, enclosed gap first.
+- One palm or fingertip sweep starts automatic construction. A seated 16 cm chest sweep also works. Freight keeps its original assistance.
 - Initialise the flock hidden. Always update world animation, indoor rails and room guides.
 - Alpine assets removed. Keep Glasswater dormant, including tide.js, tide-route.js and tests.
 - Keep summer-sky.webp for daylight. Shared texture loading moved to texture.js.
@@ -50,10 +50,10 @@ Railway independently validates vertical bounds for furniture filtering and trac
 - Reuse the open wagon, per-eye clip, existing motion curves and wharf. World reveals follow the train.
 
 ## Worlds and checks
-- Lotus Hollow retired at 4ef0b4c. journey/koi.js supplies three koi and two lilies to marsh.js under the reflections.
-- hills-route.js climbs to a 6-arch viaduct. hillside.js fits the pasture. honeywind.js and mill.js share the gust.
+- Lotus Hollow retired at 4ef0b4c. journey/koi.js supplies two deeper koi and two lilies to marsh.js under the reflections.
+- halt.js adds far passenger stops to the first three worlds. Honeywind bakery and delivery berth sit together on the viaduct.
 - Rebuild the locomotive via node model/build.mjs. Both buffer beams now meet the running board. Pivots unchanged.
 - summit.js and polar-night.js build the snowbound observatory, lights and sky whale. farewells.js adds passive return moments.
 - Earlier IWER tests covered seven invitations and misses. No physical Quest check of this version.
-1. Check consecutive balloon and sheep invitations on clear trips 2 and 3.
+1. Check single-sweep building, the rear stops, clouds and koi on Quest.
 2. Check the whale sightline, crossing and sustained frame time in Starfall Summit on rounds 7–8.

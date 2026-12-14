@@ -1,3 +1,4 @@
+import {halt,localService} from './halt.js';
 import {hillsRoute,summitRoute} from './hills-route.js';
 import {starfall} from './summit.js';
 import {honeywind} from './honeywind.js';
@@ -7,8 +8,8 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import {MeshBVH} from 'three-mesh-bvh';
 import {loadScene} from './scenery-fixture.mjs';
-import {marshRoute} from './valley-route.js';
-import {route} from './route.js';
+import {marshRoute,skyRoute} from './valley-route.js';
+import {route,hitch,parked} from './route.js';
 import {shutter} from './shutter.js';
 
 test('the shutter changes maps once, behind fully closed slats, on repeated trips',()=>{
@@ -70,7 +71,7 @@ test('marsh ripples and falling petals stay in the window and reuse their instan
 
 
 test('Honeywind fields, orchard, viaduct and mill leave both vehicles clear',()=>{
- assert.ok(hillsRoute.at(hillsRoute.berth).distanceTo(marshRoute.at(marshRoute.berth))<1e-6);
+ assert.ok(hillsRoute.at(hillsRoute.berth).distanceTo(new T.Vector3(-.56,.898,-6.98))<1e-6);
  assert.ok(hillsRoute.at(hillsRoute.length).distanceTo(new T.Vector3(-.36,0,0))<1e-6);
  const {land}=honeywind(new T.Group(),new T.Texture());
  const parts=land.children.filter(o=>o.name&&!o.isInstancedMesh&&o.name!=='Linen sails').map(o=>({
@@ -120,4 +121,36 @@ test('summit crossing, snow, lodge and supports clear both vehicles',()=>{
    }
  }
  summit.dispose();
+});
+
+test('both wheelbases clear the remote platforms and stop level with the door',()=>{
+ for(const line of [skyRoute,marshRoute,hillsRoute]){
+   const land=new T.Group(),path=route(0,undefined,line);
+   const stop=halt(land,line),platform=land.getObjectByName('Far platform');
+   land.updateMatrixWorld(true);
+   const bvh=new MeshBVH(platform.geometry),inv=platform.matrixWorld.clone().invert();
+   const vehicle=new T.Object3D(),matrix=new T.Matrix4();
+   for(const [base,width,height,length] of [[.086,.069,.173,.155],[.115,.064,.11,.108]]){
+     const box=new T.Box3(new T.Vector3(-width,.012,-length),new T.Vector3(width,height,length));
+     for(let s=0;s<line.length;s+=.01){
+       path.pose(vehicle,path.room+s,base);vehicle.updateMatrix();
+       assert.ok(!bvh.intersectsBox(box,matrix.multiplyMatrices(inv,vehicle.matrix)),'platform at '+s);
+     }
+   }
+   const service=localService(path,parked,stop);
+   let waiting=0,previous=parked,seen=false;
+   for(let i=0;i<80*30;i++){
+     const s=service.at(i/30);
+     assert.ok(s>=previous-1e-8&&s-previous<.024);
+     service.draw(i/30,s,()=>{});
+     if(Math.abs(s-path.room-stop.seat-hitch)<1e-6){
+       waiting++;
+       seen||=land.getObjectByName('Alighting passenger').visible;
+     }
+     previous=s;
+   }
+   assert.ok(waiting>=77&&waiting<=82);
+   assert.ok(seen);
+   assert.ok(Math.abs(previous-path.length-parked)<1e-6);
+ }
 });

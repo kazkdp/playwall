@@ -52,7 +52,7 @@ export function encounters(parent,source,car,sfx,scale,puff,draw=deck()){
     wharf.copy(path.at(path.drop-hitch));
     wharf.z+=.25;
     wharf.y+=.052;
-    wharf.x=-.04;
+    wharf.x-=.051;
     story.target=target;
     story.stop=site.stop+(story.offset??0);
     t=0;

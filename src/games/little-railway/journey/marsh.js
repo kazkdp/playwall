@@ -198,7 +198,7 @@ export function lanternMarsh(root,model,billows,engine,car,beam){
  const pose=new T.Object3D();
  // Small paired rings following a drop or a fish, away from the clear lane.
  const rings=new T.InstancedMesh(new T.RingGeometry(.957,1,40).rotateX(-Math.PI/2),
-   new T.MeshBasicMaterial({...pane,transparent:true,depthWrite:false,opacity:.38,blending:T.AdditiveBlending}),6);
+   new T.MeshBasicMaterial({...pane,transparent:true,depthWrite:false,opacity:.38,blending:T.AdditiveBlending}),4);
  rings.name='Lily ripples';rings.frustumCulled=false;rings.renderOrder=2;land.add(rings);
  const silver=new T.Color(0x98dada),fade=new T.Color();
  const swim=koi(land,clock,water,beam,pane),lilies=waterLilies(land,water,pane);
@@ -248,7 +248,8 @@ export function lanternMarsh(root,model,billows,engine,car,beam){
      const moving=source===beam;
      const [x,,z]=moving?beam:source;
      pose.position.set(x+(moving?0:.055),water+.002,z+.17);
-     const bloom=T.MathUtils.smoothstep(charge,i*.112,i*.112+.26);
+     const wake=moving?0:Math.max(0,1-1.4*Math.hypot(x-engine.position.x,z-engine.position.z));
+     const bloom=T.MathUtils.smoothstep(charge,i*.112,i*.112+.26)+.83*wake;
      pose.scale.set(moving?.14:.092+.05*bloom,1,moving?.67:.47+.18*bloom);
      if(moving&&z>-.45)pose.scale.setScalar(0);
      pose.updateMatrix();pools.setMatrixAt(i,pose.matrix);
@@ -256,7 +257,8 @@ export function lanternMarsh(root,model,billows,engine,car,beam){
    pools.instanceMatrix.needsUpdate=true;
    glow(.16,.304,-2.394,.11+.12*charge);
    poles.forEach(([x,y,z],i)=>{
-     const flare=T.MathUtils.smoothstep(charge,i*.112,i*.112+.26);
+     const wake=Math.max(0,1-1.4*Math.hypot(x-engine.position.x,z-engine.position.z));
+     const flare=T.MathUtils.smoothstep(charge,i*.112,i*.112+.26)+.83*wake+.12*Math.sin(i+t*2);
      glow(x+.057,y-.063,z,.063+.064*flare);
    });
    for(let i=0;i<38;i++){

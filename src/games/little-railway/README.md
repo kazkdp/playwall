@@ -2,7 +2,7 @@
 
 ## Quest 3 track playtest · 14 December 2026
 
-Touch a blue guide with a fingertip or palm and sweep along it. The sleepers, rails and bridge bays follow the same motion. After you start, a 3.5-second pause fills up to 20 cm at a time, prioritising gaps. The gold pulse and whistle launch the Emerald Express for a circuit. The train returns to the left gate before the next blueprint appears. The shutter changes worlds after every two circuits.
+Sweep a hand or fingertip near any blue rail to start. A sideways sweep of about 16 cm at chest height also works from a seat after the opening cue. No pinch or grab is needed. Once started, the railway lays the remaining sections automatically in about six seconds or less. Keep sweeping to build ahead. The gold pulse and whistle launch the Emerald Express for a circuit. The train returns to the left gate before the next blueprint appears. The shutter changes worlds after every two circuits.
 
 The 14 builds start with Meadow Loop, Flying Eight, Cedar Cape and Corkscrew. The remaining builds introduce a slalom, a suspension bridge, twin spirals, a dip, a reversed crossing, opposing hills, a left coil, a pinched waist, a crossed spiral and a final pair of crests. The player never has to walk around the track.
 
@@ -36,17 +36,17 @@ Follow the gold glints with either open palm. Lift and sweep towards the wagon f
 
 ## Windroot, Lantern Marsh, Honeywind Hills and Starfall Summit
 
-The cedar shutter changes destinations every two circuits. The eight-round cycle repeats independently of the 14 blueprints. The four routes share both gates and the unloading berth. Paused freight mode retains its original two-world rotation.
+The cedar shutter changes destinations every two circuits. The eight-round cycle repeats independently of the 14 blueprints. The four routes share both gates. Windroot and Lantern Marsh have small passenger shelters on the distant ridge. Honeywind receives deliveries at the viaduct bakery. The wagon pauses for 2.65 seconds at each passenger stop in these three worlds. Paused freight mode retains its original two-world rotation.
 
-**Rounds 1–2 · Windroot (27.4 m).** The flock has articulated wings, the seeds drift in a separate batch and a single spray mesh sits on the tree. The shader bends the upper foliage and signal flag. Four lanterns and the root beacon light up as the train reaches the berth.
+**Rounds 1–2 · Windroot (27.4 m).** A distant cloud bank shares the painted sky pass and shifts with the viewing position. The flock has articulated wings, the seeds drift in a separate batch and a single spray mesh sits on the tree. The shader bends the upper foliage and signal flag. Four lanterns and the root beacon light up as the train reaches the berth.
 
-**Rounds 3–4 · Lantern Marsh (26.5 m).** The willow and its reflection share the same breeze. Three koi in one instanced mesh swim under the lamp trails. The paired rings start where each fish surfaced. Two small water lilies sit among the reeds. See `journey/koi.js` for these details and `journey/marsh.js` for the water, reflections, petals, fireflies and mist. The editable scene lives in `blender/marsh/`. Run `node survey.mjs` there if the route changes.
+**Rounds 3–4 · Lantern Marsh (26.5 m).** The willow and its reflection share the same breeze. Two large koi with painted eyes follow separate deep paths beyond the foreground reeds. The paired rings mark the shallowest part of each dive. Two small water lilies sit among the reeds. See `journey/koi.js` for these details and `journey/marsh.js` for the water, reflections, petals, fireflies and mist. The editable scene lives in `blender/marsh/`. Run `node survey.mjs` there if the route changes.
 
 **Rounds 5–6 · Honeywind Hills (28.6 m).** A gust runs through the orchard, wheat and mill when the engine passes the bakery. `journey/hills-route.js` measures the climb to the six-arch viaduct. `journey/hillside.js` fits the pasture and ballast to the line and renders the ridges in front of `honeywind.webp`. `journey/honeywind.js` supplies the orchard, viaduct and animated leaves. The bakehouse and rotating sails are procedural in `journey/mill.js`.
 
 **Rounds 7–8 · Starfall Summit (30.2 m).** A climbing figure eight passes a snowbound observatory and returns over the outbound line. `journey/summit.js` builds the valley, lodge, sequential lamps and drifting snow. `journey/polar-night.js` draws the aurora and stars in one sky pass and bends the passing whale in its vertex shader. No additional GLB or sky download is required.
 
-On the return journey, `journey/farewells.js` sends paper birds over Windroot and Honeywind, spiralling fireflies over the marsh and a shooting star over the summit. These never stop the train or require a gesture.
+Each location remembers its previous return moment. Windroot alternates among swallows, seeds and a meteor. Marsh lanterns follow the train and the water hosts either drifting candles or spiralling fireflies. Paper birds and a kite take turns above Honeywind. Starfall gets occasional shooting stars. These moments require no gesture.
 
 ### Retired and dormant worlds
 
