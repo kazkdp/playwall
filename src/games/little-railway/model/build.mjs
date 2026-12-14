@@ -121,10 +121,23 @@ cyl('z',[0,105,131],3.5,8,gold);
 ring('z',[0,105,134],8.3,1.2,gold,1,24);
 for(let i=0;i<3;i++)tube([[0,105,134],[8*cos(TAU*i/3),105+8*sin(TAU*i/3),134]],.85,light);
 cyl('z',[0,105,135],1.8,1.5,steel,1,6);
+// Eight chased leaves under the door wheel, echoing the cab badge.
+// Keep the hinges exposed and the original handwheel proud of the enamel.
+for(let i=0;i<8;i++){
+  const a=i*PI/4+PI/8;
+  const leaf=new T.Shape();
+  leaf.moveTo(8,0);
+  leaf.quadraticCurveTo(13,7,21,0);
+  leaf.quadraticCurveTo(14,-5,8,0);
+  const relief=new T.ExtrudeGeometry(leaf,{depth:.85,curveSegments:4,bevelEnabled:false});
+  add(relief,[0,105,128.5],i%2?jade:green,0,[0,0,a]);
+  tube([[8*cos(a),105+8*sin(a),129.4],[19*cos(a),105+19*sin(a),129.4]],.57,gold,1,1,5);
+  cyl('z',[22*cos(a),105+22*sin(a),127.7],1.28,2,light,1,8);
+}
 // Hollow stack and flared spun copper cap
 lathe('y',[0,135,105],[[14,0],[14,2],[11,4],[9.3,8],[9,24],[11,28],[12,30],[8,30],[7.4,22],[7.4,0]],black,2);
-lathe('y',[0,135,105],[[9.2,22],[10.1,23],[10.5,26],[12.9,29],[13,31],[12.4,32],[8,32],[7.9,29]],copper);
-ring('y',[0,166,105],12.7,.65,light,1,28,5);
+lathe('y',[0,135,105],[[9.2,22],[10.1,23],[10.5,26],[14,29],[14.4,31],[13.6,32],[8,32],[7.9,29]],copper);
+ring('y',[0,166,105],14.2,.65,light,1,28,5);
 cyl('y',[0,139,105],7.5,1,coal,3);
 lathe('y',[0,135,19],[[14,0],[14,2],[11,4],[10.6,13],[10,16],[8.5,18],[5,19],[0,19.4]],gold);
 cyl('y',[0,155,19],3,2,light,1,16);
@@ -134,9 +147,15 @@ for(const x of [-7,7]){
 }
 tube([[-8,150,-31],[8,150,-31]],1.3,copper);
 box([0,135,126],[9,9,9],black,2,1);
-cyl('z',[0,144,126],8.1,11,gold,1,24);
-ring('z',[0,144,132],7.2,1,gold,1,24);
-cyl('z',[0,144,132],6.4,1.4,cream,5,24);
+cyl('z',[0,144,126],9.4,11,gold,1,24);
+ring('z',[0,144,132],8.4,1.15,gold,1,24);
+cyl('z',[0,144,132],7.5,1.4,0xffdc94,5,24);
+// Rolled copper rain hood with a fine brass leading edge.
+add(new T.CylinderGeometry(10,10,8,16,1,true,-1.22,2.44),[0,144,129],copper,1,[-PI/2,0,0]);
+tube(Array.from({length:13},(_,i)=>{
+  const a=(i-6)*1.22/6;
+  return [10*sin(a),144+10*cos(a),133];
+}),.72,light,1,16,5);
 for(const s of sides){
   // Copper feed pipe, handrail and external cylinder
   tube([[s*34,92,-65],[s*35,94,-45],[s*35,94,73],[s*35,93,101],[s*35,89,108],[s*35,74,108]],1.8,copper,1,26,8);
@@ -189,7 +208,7 @@ for(const s of sides){
 // Cambered roof, brass lip, dark finished soffit
 const roof=new T.Shape();roof.moveTo(-51,155);roof.quadraticCurveTo(0,178,51,155);
 roof.lineTo(51,159);roof.quadraticCurveTo(0,182,-51,159);roof.closePath();
-plate(roof,[0,0,-96],88,black,2);
+plate(roof,[0,0,-96],88,0x123935,0);
 for(const z of [-139,-53]){
   const arch=new T.Shape();arch.moveTo(-44,155);arch.lineTo(-44,158);
   arch.quadraticCurveTo(0,178,44,158);arch.lineTo(44,155);arch.closePath();

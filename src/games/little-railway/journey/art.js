@@ -54,8 +54,13 @@ export function wagon(parent){
  for(let j=-4;j<=4;j++)box(j%2?0xb46029:0xcc813b,0,.052,j*.019,.108,.006,.0185);
  for(const s of [-1,1]){
    for(let j=0;j<3;j++){
-     const timber=[0xae5026,0xd77d32,0xed9c41][j];
+     const timber=[0x873a22,0xb95c2e,0xcd793d][j];
      box(timber,s*.053,.060+j*.011,0,.006,.0104,.186);
+     // Broken grain lines on the outside only. Leave the loading floor clear.
+     for(let n=-2;n<=2;n++){
+       const y=.060+j*.011+.0024*Math.sin(7*n+5*j);
+       box(n%2?0x783820:0xe89850,s*.0561,y,n*.036,.00035,.00068,.019+.009*Math.cos(n+4*j),0,.025*Math.sin(j+n));
+     }
      box(timber,0,.060+j*.011,s*.09,.102,.0104,.006);
    }
    box(green,s*.054,.045,0,.006,.012,.193);
@@ -66,11 +71,24 @@ export function wagon(parent){
      for(const y of [.052,.082])cyl(brass,s*.06,y,z,.0024,.003,.002,Math.PI/2,8);
    }
    for(const x of [-.032,.032])box(oak,x,.045,s*.099,.016,.012,.017);
-   // A brass diamond badge matches the receiving chest.
+   // Paired enamel leaves flank the receiving chest diamond.
+   for(const sign of [-1,1]){
+     for(const side of [-1,1]){
+       const leaf=new T.OctahedronGeometry(1).scale(.0016,.004,.012);
+       k.add(leaf,side===1?0x237963:green,s*.0578,.068+side*.004,sign*.020,0,-sign*side*.4);
+     }
+     box(brass,s*.059,.068,sign*.020,.001,.0014,.017);
+   }
    box(green,s*.058,.069,0,.004,.028,.028,0,Math.PI/4);
    box(brass,s*.061,.069,0,.003,.019,.019,0,Math.PI/4);
    box(0xfff1b2,s*.063,.069,0,.002,.009,.009,0,Math.PI/4);
  }
+ // A little hooded tail lamp on the rear board, within the buffer faces.
+ cyl(green,0,.058,-.099,.008,.004,.008,0,10);
+ cyl(0xffc453,0,.069,-.099,.006,.018,.006,0,10);
+ for(const x of [-.005,.005])box(oak,x,.069,-.103,.0016,.018,.002);
+ cyl(green,0,.081,-.099,.003,.007,.008,0,10);
+ cyl(brass,0,.086,-.099,.0025,.003,.0025,0,8);
  k.finish();
  const wheels=[];
  for(const z of [-.0575,.0575]){

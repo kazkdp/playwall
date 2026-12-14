@@ -50,6 +50,8 @@ Railway independently validates vertical bounds for furniture filtering and trac
 - Reuse the open wagon, per-eye clip, existing motion curves and wharf. World reveals follow the train.
 
 ## Checks and next steps
+- Leaf crest, copper hood and enamel roof via node model/build.mjs. Wagon grain, leaves and tail lamp in journey/art.js.
+- Moving meshes and pivots identical to 320e954. Blender 72 poses, railway 208/208, repo 185/185 and build passed.
 - 208/208 railway tests passed, including clearance and freight. Production build passed with chunk-size warning.
 - IWER Quest 3 joint samples completed all seven handoffs or brushes. All seven ignored cues resolved.
 - Simulated 37 sequential trips across both worlds including two complete shuffles. No physical Quest check.
