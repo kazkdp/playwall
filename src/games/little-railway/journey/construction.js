@@ -6,7 +6,7 @@ const rise=t=>1-(1-clamp(t))**3;
 
 // Each crossing follows the actual centreline. All spans share the same
 // beam, cap and blueprint batches, including elevated crossing decks.
-export function trestle(batch,baked=false) {
+export function trestle(batch,baked=false,kit=false) {
   const wood=batch(chamfer(.5,.5,.105,1).rotateX(-Math.PI/2),0xffffff,512);
   // Shade the joints where each member seats in the next. All spans still
   // share one geometry. The brass and wood colours come from each instance.
@@ -26,23 +26,20 @@ export function trestle(batch,baked=false) {
   guide.material.opacity=.55;
   guide.material.depthWrite=false;
   const dummy=new T.Object3D(),axis=new T.Vector3(0,1,0),delta=new T.Vector3();
-  const fixtures=[],medallions=[],parts=[],points=[],starts=[],lamps=[];
+  const mounts=[],fixtures=[],medallions=[],parts=[],points=[],starts=[],lamps=[];
 
   let last=0;
   function reset(path) {
     let {bays,span}=path.spec;
     caps.count=wood.count=guide.count=0;
     lamps.length=points.length=starts.length=parts.length=0;
-    fixtures.length=medallions.length=0;
+    mounts.length=fixtures.length=medallions.length=0;
     last=0;
     if(!bays)return;
     let origin=path.centre;
     const at=(i,side,y)=>{
       const s=origin+(i-bays/2)*span;
       const p=path.at(s),d=path.at(s+.001).sub(path.at(s-.001));d.y=0;d.normalize();
-      // The spiral returns directly beneath the central masonry. Use a
-      // shallow segmental arch here, preserving the bearing under the deck.
-      if(path.spec.shape==='spiral'&&origin===path.centre&&y<-.04)y=-.04+(y+.04)*.23;
       return p.add(new T.Vector3(d.z*side,y,-d.x*side));
     };
     const stud=(i,u,x,y,size)=>{
@@ -51,10 +48,54 @@ export function trestle(batch,baked=false) {
       medallions.push({i,p,axis,size});
     };
     const {shape,bridge}=path.spec;
-    const stone=bridge==='stone',twilight=bridge==='suspension';
     const near=at(bays/2,1,0).z>at(bays/2,-1,0).z?1:-1;
-    const east=at(bays,0,0).x>at(0,0,0).x;
-    const pier=east?bays-2:2;
+    const gallery=bridge==='gallery'||bridge==='timber',twilight=bridge==='suspension';
+    // A portal uses the local tangent, but its posts stay plumb on hills.
+    // Sweep the roof in short facets to kick up both copper eaves.
+    function portal(i,u,beam,arch){
+      const cedar=0x984627,brass=0xffbe61,patina=0x277971;
+      const across=(a,b,y,w,c)=>beam(at(u,a,y),at(u,b,y),w,c,.10);
+      const p=at(u,0,0),axis=at(u,1,0).sub(p),yaw=Math.atan2(-axis.z,axis.x);
+      const mount=(kind,x,y)=>mounts.push({kind,i,p:at(u,x,y),yaw});
+      across(-.135,.135,-.032,.015,cedar);
+      for(const sign of [-1,1]){
+        const x=.129*sign;
+        const post=(a,b,w,c)=>beam(at(u,x,a),at(u,x,b),w,c,.05);
+        post(-.032,.244,.018,cedar);
+        post(-.038,.009,.029,patina);
+        post(.009,.018,.027,brass);
+        post(.207,.234,.026,brass);
+        stud(i,u,x*1.1,.219,.006);
+        const rib=arch?[[.13,.205],[.105,.238],[.055,.256],[0,.262]]:
+          [[.13,.19],[.117,.236],[.076,.275],[0,.292]];
+        const sweep=(profile,w,color,delay)=>{
+          for(let j=1;j<profile.length;j++){
+            const point=([a,h])=>at(u,a*sign,h);
+            beam(point(profile[j-1]),point(profile[j]),w,color,delay);
+          }
+        };
+        sweep(rib,.015,arch?cedar:brass,.12);
+        if(arch){
+          sweep([[0,.29],[.06,.277],[.116,.258],[.154,.261],[.171,.273]],.019,patina,.17);
+        }
+      }
+      if(arch){
+        across(-.163,.163,.245,.012,cedar);
+        fixtures.push({i,p:at(u,.145*(i%2?1:-1),.241),kind:'pendant',size:.73,yaw});
+        if(kit)mount('RoofCap',0,.291);
+        else across(-.031,.031,.303,.012,brass);
+      }else{
+        across(-.162,.142,.25,.013,patina);
+        if(kit){
+          mount('ChimeCharm',-.156,.248);
+          mount('Semaphore',.098,.266);
+        }else{
+          fixtures.push({i,p:at(u,-.132,.248),kind:baked?'Bell':'pendant',size:.72,yaw});
+          across(.061,.146,.269,.017,0xca4834);
+          across(.114,.132,.27,.019,0xffe9bb);
+        }
+      }
+    }
     for(let i=0;i<bays;i++){
       points.push(at(i+.5,0,0));starts.push(null);
       const beam=(a,b,size,color,delay)=>parts.push({i,a,b,size,color:new T.Color(color),delay});
@@ -67,62 +108,11 @@ export function trestle(batch,baked=false) {
           stud(i,u+.18*dir,sign*.082,-.031,.005);
         }
       }
-      if(!shape&&!twilight&&i===pier){
-        // Keep the sails off the inside of a tight bend. A shorter deck
-        // carries a small mill on the convex side instead.
-        const beyond=at(i+(east?1:-1)*.235/span,0,0);
-        const compact=Math.abs(beyond.z-at(i,0,0).z)>.013;
-        const side=compact?near:-near,size=compact ? .64 : .88;
-        const offset=side*(compact ? .138 : .157);
-        beam(at(i,side*.045,-.032),at(i,offset,-.032),.016,0x206569,.05);
-        beam(at(i-.34,offset,-.021),at(i+.34,offset,-.021),.02,0xbd7534,.11);
-        fixtures.push({i,p:at(i,offset,-.013),kind:'mill',size});
-      }
-      if(baked&&!twilight&&!shape&&i===bays-pier){
-        // A short shelf on the opposite approach to the mill.
-        const side=near*.131;
-        beam(at(i,near*.045,-.032),at(i,side,-.032),.016,0x23585a,.05);
-        beam(at(i-.23,side,-.021),at(i+.23,side,-.021),.02,0x804125,.11);
-        const mount=at(i,side,-.012);
-        // The artist's poles sit left of their mesh origins.
-        const outward=at(i,side*2,-.012).sub(mount).normalize();
-        const yaw=Math.atan2(-outward.z,outward.x);
-        mount.addScaledVector(outward,.8*(stone?.030:.017));
-        fixtures.push({i,p:mount,kind:stone?'Banner':'PostLamp',size:.8,yaw});
-      }
       if(!twilight){
-        const jade=shape==='eight'?0xd94e39:stone?0x216d83:0x137772;
-        for(const sign of [-1,1]){
-          const x=sign*.059;
-          beam(at(i,x,-.029),at(i+1,x,-.029),.012,jade,.04);
-          // Cedar uses one long, open bow. Suncrest has three cream
-          // arches, and Flying Eight carries a scalloped festival cord.
-          const level=u=>stone?-.14+.09*Math.abs(Math.sin(Math.PI*u/3)):
-            shape?-.033-.041*Math.abs(Math.sin(Math.PI*u*2/bays)):
-            -.031-.058*Math.sin(Math.PI*u/bays);
-          const n=stone||shape?4:2;
-          for(let j=0;j<n;j++){
-            const a=i+j/n,b=a+1/n;
-            beam(at(a,x,level(a)),at(b,x,level(b)),stone?.015:shape?.004:.009,
-              stone?(j%2?0xffe2ae:0xfff1cf):shape?0xffba52:jade,.12);
-          }
-          if((stone&&i%3===0)||(!stone&&!shape&&i%2===0&&i>0)){
-            beam(at(i,x,level(i)),at(i,x,-.028),stone?.014:.005,stone?0xcc6640:0xffc360,.09);
-            stud(i,i,x*1.13,level(i),.006);
-          }
-          if(stone&&i===bays-1)beam(at(bays,x,level(bays)),at(bays,x,-.028),.014,0xcc6640,.1);
-          if(stone&&i%3===1){
-            beam(at(i+.5,x,-.055),at(i+.5,x,-.03),.019,0xffad43,.18);
-          }
-          const u=i+.5;
-          if(sign===near&&(stone?i%3===1:i%2===1)&&shape!=='spiral'){
-            const p=at(u,x,level(u));
-            fixtures.push({i,p,kind:baked&&i===3?'Bell':'pendant',size:shape?.79:1});
-            if(baked&&i===1){
-              const axis=at(u,x*2,0).sub(at(u,x,0));
-              fixtures.push({i,p:at(u,x+near*.007,-.029),kind:'Badge',size:.65,yaw:Math.atan2(axis.x,axis.z)});
-            }
-          }
+        for(const x of [-.055,.055])beam(at(i,x,-.029),at(i+1,x,-.029),.012,0x823d29,.04);
+        if(i===1||i===bays-2||i===(bays>>1))portal(i,i+.5,beam,gallery);
+        if(gallery)for(const x of [-.15,.15]){
+          beam(at(i,x,.25),at(i+1,x,.25),.012,0x27635d,.16);
         }
         continue;
       }
@@ -168,9 +158,6 @@ export function trestle(batch,baked=false) {
             }
           }
           edge(outer,-.04,.016,paint);edge(outer,-.027,.006,trim);
-          if(sign===near&&[1,3,5,7].includes(i)){
-            fixtures.push({i,p:at(i+.5,outer,-.044),kind:'pendant',size:1.08});
-          }
         }
         for(const u of i===0?[0,1]:[i+1]){
           if(u===2||u===7){
@@ -221,10 +208,8 @@ export function trestle(batch,baked=false) {
           stud(i,j+.5,x*1.11,-.033,.005);
           const p=(u,y)=>at(j+u,x,y);
           beam(p(0,-.032),p(1,-.032),.016,0x17516a,.05);
-          // A single golden curve marks the flying crossing.
-          const bow=u=>-.032-.032*Math.sin(Math.PI*(j+u)/bays);
-          beam(p(0,bow(0)),p(1,bow(1)),.006,0xffb349,.14);
         }
+        if(j===2)portal(i,j+.5,beam,gallery);
       }
     }
   }
@@ -276,7 +261,7 @@ export function trestle(batch,baked=false) {
   }
   // Initialise the colour attribute before PlayWall prewarms the material.
   wood.setColorAt(0,new T.Color());caps.count=wood.count=guide.count=0;
-  return {points,fixtures,lamps,starts,reset,claim,draw,settled:now=>now>=last+.43};
+  return {points,mounts,fixtures,lamps,starts,reset,claim,draw,settled:now=>now>=last+.43};
 }
 
 // Separate contact limits keep a fast stroke from masking the second

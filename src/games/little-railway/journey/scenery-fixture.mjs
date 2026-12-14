@@ -6,6 +6,6 @@ import {Texture} from 'three';
 export async function loadScene(name){
  const buf=readFileSync(new URL('../model/'+name+'.glb',import.meta.url));
  const loader=new GLTFLoader();
- loader.register(()=>({name:'testAtlas',loadTexture:()=>Promise.resolve(new Texture())}));
+ loader.register(()=>({name:'EXT_texture_webp',loadTexture:()=>Promise.resolve(new Texture())}));
  return (await loader.parseAsync(buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength),'')).scene;
 }

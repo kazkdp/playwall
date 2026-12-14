@@ -70,7 +70,7 @@ test('coalesces simultaneous impacts, keeps metal after wood and drops stale cue
 });
 
 
-test('pendants and sails wait for their bay and move independently of the fixed mill',()=>{
+test('gallery lanterns wait for their bay and clear on reset',()=>{
   const parts=[];
   const animate=wayside((...args)=>{const o=batch(...args);parts.push(o);return o});
   const bridge=trestle(batch);
@@ -85,13 +85,13 @@ test('pendants and sails wait for their bay and move independently of the fixed 
   draw(1.8);
   assert.equal(lights.length,3);
   assert.equal(pendants.count,3);
-  assert.equal(mill.count,1);
-  assert.equal(sails.count,1);
+  assert.equal(mill.count,0);
+  assert.equal(sails.count,0);
   const snapshot=parts.map(o=>o.instanceMatrix.array.slice());
   draw(2.2);
   assert.notDeepEqual(pendants.instanceMatrix.array,snapshot[0]);
   assert.deepEqual(mill.instanceMatrix.array,snapshot[1]);
-  assert.notDeepEqual(sails.instanceMatrix.array,snapshot[2]);
+  assert.deepEqual(sails.instanceMatrix.array,snapshot[2]);
   bridge.reset(route(1));
   draw(3);
   assert.ok(parts.every(o=>o.count===0));

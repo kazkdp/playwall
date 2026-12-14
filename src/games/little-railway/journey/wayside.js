@@ -3,7 +3,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Local origin is a hook or axle. Bake the little colour shapes together;
 // a whole row of glowing pendants only needs one instanced draw.
-function model(build){
+export function model(build){
   const bits=[];
   function add(geometry,color,x,y,z,angle=0){
     const g=geometry.index?geometry.toNonIndexed():geometry;
@@ -95,7 +95,7 @@ export function wayside(batch,scenery,skyHooks){
   }
   const lights=pool('Pendant',36,pendant,false),bases=pool('Mill',2,mill,true),wings=pool('Sails',2,sails,true);
   const extras={};
-  if(scenery)for(const name of ['Crown','PostLamp','Banner','Bell','Sock','Badge'])extras[name]=pool(name,4);
+  if(scenery)for(const name of ['Crown','PostLamp','Banner','Bell','Sock','Badge'])extras[name]=pool(name,name==='Bell'?6:4);
   const pools=[lights,bases,wings,...Object.values(extras)];
   const dummy=new T.Object3D(),bulb=new T.Vector3(),pivot=new T.Vector3();
   let phase=0;

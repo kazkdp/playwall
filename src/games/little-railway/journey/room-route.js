@@ -32,7 +32,7 @@ function wing(sign,width,depth,height,rolling,lead,weave=0,crest=0,maxWeave=.88)
   // At 0.88 m the two inward arcs still leave 35 cm between centrelines.
   const slalom=weave?Math.min(spare,maxWeave):0;
   let extent=width;
-  add(lead+(spare-slalom)*.27);
+  add(lead+(spare-slalom)*(weave?.34:.18));
   if(slalom>0){
     const tilt=Math.asin(slalom/(4*turn));
     if(weave>0)extent=Math.max(width,radius+2*turn*(1-Math.cos(tilt)));
@@ -53,7 +53,15 @@ function wing(sign,width,depth,height,rolling,lead,weave=0,crest=0,maxWeave=.88)
     const t=clamp((s-lead)/approach,0,1);
     p.y=height*t*t*(3-2*t);
     // Bound the derivative of the combined eased climb and side hump.
-    if(crest){
+    if(crest&&approach>1.55&&!rolling){
+      // Two eased grades meet horizontally at a crest or trough.
+      const half=approach/2,run=half-.17;
+      const peak=clamp(crest,Math.max(0,height)-.36*run,Math.min(0,height)+.36*run);
+      const u=2*t,dist=(u<=1?u:2-u)*half;
+      const ease=dist<.17?dist**2/.34:dist>run?run-(half-dist)**2/.34:dist-.085;
+      const from=u<=1?0:height;
+      p.y=from+(peak-from)*ease/run;
+    }else if(crest){
       const amplitude=Math.max(0,(.34*approach-1.5*Math.abs(height))/Math.PI);
       p.y+=Math.sign(crest)*Math.min(Math.abs(crest),amplitude)*Math.sin(Math.PI*t)**2;
     }
@@ -127,8 +135,8 @@ export function fitWings(spec,limits,depth,clear,lead=.18,mineFits){
       // surrendering width. The grade limiter in wing bounds its slope.
       const waves=weave>0?[.88,.64,.42,.25]:[.88];
       for(let w=start;w>=radius;w=w===radius?0:Math.max(radius,w-.065)){
-       for(const wave of waves)for(const bump of (mineFits||crest?[0]:[0,.115])){
-        const side=wing(i?1:-1,w,d,height,spec.rolling,lead,weave,crest||bump,wave);
+       for(const wave of waves)for(const hump of (mineFits?[0]:crest?[crest,0,.15]:[0,.15])){
+        const side=wing(i?1:-1,w,d,height,spec.rolling,lead,weave,hump,wave);
         if(!side)continue;
         // Decorative fixtures may overhang the sides of the main bridge.
         const extra=deck?side.length*.44:0;
@@ -142,7 +150,7 @@ export function fitWings(spec,limits,depth,clear,lead=.18,mineFits){
             :trackClear(clear,side,s,spec,extra);
           if(!fits){ok=false;break}
         }
-        if(ok)return {...side,extra,lifted:!!bump};
+        if(ok)return {...side,extra,lifted:hump>crest};
        }
       }
     }

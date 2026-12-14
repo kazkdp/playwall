@@ -30,13 +30,16 @@ test('tracking loss, a jump and a stationary hand do not bridge the gap',()=>{
 });
 test('compact layout on a missing scan or nearby furniture',()=>{
  const scan={scanned:true,z1:2};
- assert.equal(layout(1.2,.7,scan,[],0).scale,1);
+ assert.equal(layout(1.2,.7,scan,[],0).scale,.8);
  assert.ok(layout(1.2,.7,null,[],0).scale<1);
  assert.ok(layout(1.2,.7,scan,[{min:{x:-.3,y:-.3,z:.55},max:{x:0,y:0,z:1}}],0).scale<.5);
 });
 
 import {OBB} from 'three/addons/math/OBB.js';
 import {InstancedMesh,MeshBasicMaterial,Matrix4} from 'three';
+import {existsSync} from 'node:fs';
+import {levitation} from './levitation.js';
+const kit=existsSync(new URL('../model/TrackKit.glb',import.meta.url))?await loadScene('TrackKit'):null;
 import {trestle} from './construction.js';
 import {wayside} from './wayside.js';
 
@@ -48,16 +51,31 @@ for(const index of [2,3,4,5,6,7])test(route(index).spec.name+' clears the train 
  checkBridge(route(index,context));
 });
 
-function checkBridge(path){
+function checkBridge(path,context){
  const batches=[];
  const batch=(geo,color,n)=>{
    const b=new InstancedMesh(geo,new MeshBasicMaterial(),n);batches.push(b);return b;
  };
- const bridge=trestle(batch,true);
+ const bridge=trestle(batch,true,!!(context&&kit));
  bridge.reset(path);
  bridge.claim(bridge.points.map(()=>true),0);
  bridge.draw(2);
  wayside(batch,props)(bridge.fixtures,bridge.starts,2,.33,new Vector3(),()=>{});
+ if(context){
+   const nodes=levitation(batch,kit);
+   const count=Math.ceil((path.room-.72)/.033);
+   const rail=Array.from({length:count},(_,idx)=>{
+     const s=.36+(idx+.5)*(path.room-.72)/count;
+     const d=path.at(s+.001).sub(path.at(s-.001)).normalize();
+     return {s,p:path.at(s),idx,angle:Math.atan2(d.x,d.z),pitch:-Math.asin(d.y)};
+   });
+   nodes.reset(path,rail,context);
+   // Include a second phase of the mobile fittings in the swept volume.
+   const starts=rail.map(()=>0);
+   nodes.draw(bridge,starts,2,-1,()=>{});
+   for(const o of batches.filter(b=>b.name.startsWith('TrackKit ')))batches.push(o.clone());
+   nodes.draw(bridge,starts,3.45,-1,()=>{});
+ }
  const parts=[],matrix=new Matrix4();
  for(const solid of batches){
    assert.ok(solid.count<=solid.instanceMatrix.count);
@@ -174,7 +192,7 @@ for(const context of [compact,fit(.9,1.4),fit(1.65),fit(2.75,3,[sofa]),openPlan]
    const {path,diagnostics}=buildRoute(index,context);
    assert.ok(path);
    if(!context.space)assert.equal(diagnostics.actual,recipe.name);
-   checkBridge(path);
+   checkBridge(path,context);
    const rails=[],vehicle=new Group();
    for(let d=0;d<path.room;d+=.024){
      path.pose(vehicle,d,.024);vehicle.updateMatrix();
@@ -275,7 +293,7 @@ test('shell and slab meshes affect neither scale nor selected route',()=>{
   {min:{x:-3,y:-1,z:-.1},max:{x:3,y:2,z:.03}},
   {label:'GLOBAL_MESH',min:{x:-1,y:-1,z:-.2},max:{x:1,y:1,z:2}}
  ];
- assert.equal(layout(1.3,1,livingRoom.space,boxes,0,.39).scale,1);
+ assert.equal(layout(1.3,1,livingRoom.space,boxes,0,.39).scale,.8);
  for(const i of [0,1,2,3]){
    const {diagnostics:d}=buildRoute(i,{...livingRoom,boxes});
    assert.equal(d.raw,5);assert.equal(d.kept,0);
@@ -322,7 +340,7 @@ test('a narrow corridor preserves forward length on both sides',()=>{
 
 test('level approach rises locally above a low table without moving the gates',()=>{
  const table={min:{x:-.65,y:-1,z:.73},max:{x:-.25,y:.015,z:1.02}};
- assert.equal(layout(1.3,1,livingRoom.space,[table],0,.39).scale,1);
+ assert.equal(layout(1.3,1,livingRoom.space,[table],0,.39).scale,.8);
  const {path,diagnostics}=buildRoute(4,{...livingRoom,boxes:[table]});
  assert.equal(diagnostics.actual,'River Slalom');
  assert.equal(diagnostics.lifted,true);
@@ -358,7 +376,7 @@ test('open-plan bounds keep all 14 sequential builds forward of the wall',()=>{
    });
    const max=recipe.shape==='summit'?1.16:recipe.shape==='spiral'?.96:.90;
    assert.ok(Math.max(left,right)<=max+.001,recipe.name);
-   assert.ok(i?front>2.8&&front<=2.851:front<.8,recipe.name);
+   assert.ok(i?front>2.4&&front<=2.851:front<.8,recipe.name);
    if(i===2)assert.ok(left>.85&&right<.45);
    if(i===12)assert.ok(left>=1.15&&right<=.901);
  }
@@ -382,4 +400,21 @@ test('a shorter sofa can be passed at its end instead of crossed',()=>{
    assert.ok(p.x+.10<cabinet.min.x);
    if(p.x<short.max.x+.1&&p.z<short.max.z+.1)assert.ok(p.y-.04>short.max.y);
  });
+});
+
+test('full room puts hero decks near the wall and clears both sides of gate height',()=>{
+ const ctx={...openPlan,scale:.8,y:.20};
+ for(const [i,recipe] of builds.entries()){
+   const {path,diagnostics}=buildRoute(i,ctx);
+   assert.equal(diagnostics.actual,recipe.name);
+   if(recipe.bridge){
+     const depths=[path.centre,...path.spans].map(d=>path.at(d).z*ctx.scale);
+     assert.ok(depths.some(z=>z>=.6&&z<=2),recipe.name);
+   }
+   if([1,3,4,6,8,9,10,12].includes(i)){
+     let low=0,high=0;
+     inspect(path,p=>{low=Math.min(low,p.y*ctx.scale);high=Math.max(high,p.y*ctx.scale)});
+     assert.ok(low<=-.30&&high>=.30,recipe.name);
+   }
+ }
 });

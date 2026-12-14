@@ -5,8 +5,8 @@ import {measure,route} from './route.js';
 import {furnitureBoxes} from './envelope.js';
 import {radius} from './valley-route.js';
 
-const timber={bridge:'timber',bays:7,span:.11};
-const stone={bridge:'stone',bays:9,span:.088};
+const gallery={bridge:'gallery',bays:7,span:.11};
+const chimes={bridge:'chimes',bays:9,span:.088};
 const cables={bridge:'suspension',bays:9,span:.126};
 
 // Compose the two approaches independently. Widths are fractions of available
@@ -16,19 +16,19 @@ const pair=(name,left,right,height,deck,depth=1.16)=>({name,wings:[left,right],h
 const flight=(name,shape,deck,options)=>({name,shape,...deck,...options});
 export const builds=[
   pair('Meadow Loop',bend(0),bend(0),0,null,.74),
-  flight('Flying Eight','eight',timber),
-  pair('Cedar Cape',bend(1),bend(.04),.14,timber),
-  flight('Corkscrew','spiral',stone,{coil:1,narrowEntry:true}),
-  pair('River Slalom',bend(0,0,1),bend(0,0,-1),0),
-  pair('High Suspension',bend(1),bend(1),.245,cables),
-  flight('Twin Spirals','spiral',stone,{twin:true}),
-  pair('Sunken Steps',bend(.06),bend(.87),-.145,stone),
+  flight('Flying Eight','eight',gallery),
+  pair('Cedar Cape',bend(1,.44),bend(.04,-.44),0,gallery),
+  flight('Corkscrew','spiral',chimes,{coil:1,narrowEntry:true}),
+  pair('River Slalom',bend(0,-.42,1),bend(0,.42,-1),0),
+  pair('High Suspension',bend(1),bend(1),.44,cables),
+  flight('Twin Spirals','spiral',chimes,{twin:true}),
+  pair('Sunken Steps',bend(.06),bend(.87),-.43,chimes),
   flight('Lantern Crossing','eight',cables,{reverse:true}),
-  pair('Roller Coaster',bend(.86,.17,0,true),bend(.86,-.17,0,true),0,timber),
-  flight('Spiral Stair','spiral',stone,{coil:-1}),
-  pair('Needle Eye',bend(0,.09,-1),bend(0,.09,-1),-.07,timber),
+  pair('Roller Coaster',bend(.86,.47,0,true),bend(.86,-.47,0,true),0,gallery),
+  flight('Spiral Stair','spiral',chimes,{coil:-1}),
+  pair('Needle Eye',bend(0,.39,-1),bend(0,.39,-1),-.07,gallery),
   flight('Summit Express','summit',cables),
-  pair('Three Arches',bend(1,.16,0,true),bend(1,.16,0,true),-.04,stone)
+  pair('Three Arches',bend(1,.41,0,true),bend(1,.41,0,true),-.04,chimes)
 ];
 
 // Set scale only at entry. Reserve enough room for the compact crossing
@@ -42,7 +42,7 @@ export function buildScale(scale,space,glass){
 }
 
 // The scan is a bounding rectangle, possibly spanning several rooms.
-// Limit centreline reach from the wall centre in rail metres (scale <= 1).
+// Limit centreline reach from the wall centre in rail metres (scale <= .8).
 const forward=2.85, normalWing=.90, coilWing=.96, summitWing=1.16;
 function bounds({space,scale,glass,y,boxes}){
   const {x0,x1,z1,scanned,tooClose}=space;
@@ -86,7 +86,10 @@ export function buildRoute(index,context,interior,recent=[]){
   for(const recipe of options){
     const {name,shape}=recipe;
     // The introductory loop stays within reach. Expand subsequent builds.
-    const depth=recipe===builds[0]?Math.min(maxDepth,recipe.depth):maxDepth;
+    // At 80% the turn sits at 1.97 m. Keep a long run when the
+    // approaches already carry their own arches or slalom.
+    const extended=recipe.wings?.some(w=>w.deck||(!recipe.bridge&&w.weave));
+    const depth=Math.min(maxDepth,recipe===builds[0]?recipe.depth:extended?forward:2.46);
     const limits=sides.map((v,i)=>{
       const coil=recipe.twin||recipe.coil===(i?1:-1);
       const cap=mode==='scanned'?(coil?coilWing:normalWing):.84;
@@ -106,7 +109,17 @@ export function buildRoute(index,context,interior,recent=[]){
           plan=adventure(recipe,trial,depth,clear);
           if(plan)break;
         }
-      }else plan=shape?adventure(recipe,limits,depth,clear):fitWings(recipe,limits,depth,clear);
+      }else if(shape){
+        plan=adventure(recipe,limits,depth,clear);
+        if(!plan&&depth<maxDepth)plan=adventure(recipe,limits,maxDepth,clear);
+      }else{
+        plan=fitWings(recipe,limits,depth,clear);
+        if(recipe.height<0&&(!plan||plan.depth<depth)){
+          // A sofa may only leave space to descend on one wing.
+          const adapted=fitWings({...recipe,height:0,wings:recipe.wings.map(w=>({...w,crest:w.crest||recipe.height}))},limits,depth,clear);
+          if(adapted&&(!plan||adapted.depth>plan.depth))plan=adapted;
+        }
+      }
     }
     if(!plan){
       const widthBlocked=Math.min(...limits)<radius||

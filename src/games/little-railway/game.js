@@ -4,6 +4,8 @@ import { sfx } from '../kit.js';
 import { skyTexture } from './journey/texture.js';
 import { railway, mineEnabled } from './journey/play.js';
 const url=new URL('./model/emerald-express.glb',import.meta.url).href;
+// Static Vite glob deliberately matches nothing until the artist bake lands.
+const kit=import.meta.glob('./model/*Kit.glb',{eager:true,query:'?url',import:'default'})['./model/TrackKit.glb'];
 function instance(asset){
   const scene=asset.scene.clone();
   scene.traverse(o=>{
@@ -28,11 +30,12 @@ export default {
       AssetManager.loadGLTF(new URL('./model/LanternMarsh.glb',import.meta.url).href,'little-railway-marsh'),
       skyTexture(new URL('./journey/summer-sky.webp',import.meta.url).href),
       skyTexture(new URL('./journey/sundown.webp',import.meta.url).href),
-      skyTexture(new URL('./journey/billows.webp',import.meta.url).href)
-    ]).then(([asset,station,gates,props,marsh,daySky,painting,billows])=>{
+      skyTexture(new URL('./journey/billows.webp',import.meta.url).href),
+      kit?AssetManager.loadGLTF(kit,'little-railway-trackkit').catch(()=>null):null
+    ]).then(([asset,station,gates,props,marsh,daySky,painting,billows,trackKit])=>{
       if(disposed){daySky.dispose();painting.dispose();billows.dispose();return}
       game=railway({...ctx,windroot:instance(station),gateModel:instance(gates),
-        scenery:props.scene,marshModel:instance(marsh),daySky,painting,billows},instance(asset),sfx);
+        trackKit:trackKit?.scene,scenery:props.scene,marshModel:instance(marsh),daySky,painting,billows},instance(asset),sfx);
     }).catch(e=>{error=e});
     return {get ready(){return !!game||!!error},get state(){return game?.state??state},
       update(dt,t,touches,hands){if(error)throw error;if(game)game.update(dt,hands,input?.update(game))},

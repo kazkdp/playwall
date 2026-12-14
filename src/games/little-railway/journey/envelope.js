@@ -30,15 +30,7 @@ export function furnitureBoxes(boxes,space={},glass=0,y=0){
 export function trackClear(clear,side,s,spec,extra){
   const p=side.at(s);
   const bridge=spec.bridge&&side.length-s<=spec.bays*spec.span/2+.04;
-  const deck=extra&&Math.abs(s-extra)<=.28;
-  let r=.11,below=deck?.075:.045,above=.195;
-  if(bridge){
-    const tower=spec.bridge==='suspension';
-    r=tower?.17:.11;
-    below=spec.shape==='spiral'?.08:spec.bridge==='stone'?.16:.12;
-    above=tower?.35:.195;
-    // Mill and flag shelves mounted near the two outer piers.
-    if(!tower&&!spec.shape&&Math.abs(side.length-s-(spec.bays/2-2)*spec.span)<.14)r=.22;
-  }
-  return clear(p,r,below,above);
+  const tower=bridge&&spec.bridge==='suspension';
+  const portal=(bridge&&!tower)||(extra&&Math.abs(s-extra)<.10);
+  return clear(p,portal ? .184 : tower ? .17 : .11, tower ? .078 : .05, (portal||tower) ? .35 : .195);
 }

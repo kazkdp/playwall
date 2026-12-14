@@ -1,3 +1,4 @@
+import {levitation} from './levitation.js';
 import {debugCard} from './debug.js';
 import {lanternMarsh,marshHooks} from './marsh.js';
 import {marshRoute} from './valley-route.js';
@@ -19,7 +20,7 @@ import {journeys,route,lead,sweep,layout,parked,hitch} from './route.js';
 import {builds,buildRoute,buildScale} from './builds.js';
 
 export const mineEnabled=false;
-export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,previewHead,marshModel,windroot,gateModel,scenery,painting,billows,daySky},engine,sfx){
+export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,previewHead,marshModel,windroot,gateModel,scenery,trackKit,painting,billows,daySky},engine,sfx){
  stage.updateWorldMatrix(true,false);
  const inv=stage.matrixWorld.clone().invert();
  const furniture=()=>(room.furniture?.()??[]).map(b=>{
@@ -102,8 +103,9 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
  halo.count=0;
  const lamp=engine.getObjectByName('Headlamp'),lampPos=new T.Vector3();
  const marsh=lanternMarsh(root,marshModel,billows,engine,car,lampPos);
- const animateWayside=wayside(batch,scenery,skyHooks),hooks=[];
- const bridge=trestle(batch,!!scenery),sounds=mechanism(sfx);
+ const animateWayside=wayside(batch,scenery,skyHooks);
+ const nodes=levitation(batch,trackKit);
+ const bridge=trestle(batch,!!scenery,!!trackKit),sounds=mechanism(sfx);
  const sparks=batch(new T.OctahedronGeometry(.0027),0xffd764,360,false);
  sparks.count=0;
  const clouds=[],stack=engine.getObjectByName('Exhaust'),pipe=engine.getObjectByName('Whistle');
@@ -151,14 +153,9 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    else sky(dtFrame,dusk,power,glow,engine.position,state.phase==='return'?timer:0,charge);
    glow(lampPos.x,lampPos.y,lampPos.z,.035);
    illuminate(path,distance,Math.max(light.night.value,state.route.bridge==='suspension'?.7:0));
-   animateWayside(path.spec.bridge?bridge.fixtures:hooks,path.spec.bridge?bridge.starts:starts,
+   nodes.draw(bridge,starts,elapsed,distance,glow);
+   animateWayside(bridge.fixtures,bridge.starts,
      elapsed,dtFrame,engine.position,glow);
-   // Amber studs pick out the upper deck at each overpass.
-   for(let i=path.spec.bays;i<bridge.points.length;i+=2){
-     if(bridge.starts[i]===null||elapsed<bridge.starts[i]+.34)continue;
-     const p=bridge.points[i];
-     glow(p.x,p.y-.055,p.z,.045);
-   }
    if(state.route.bridge==='suspension'){
      for(const {p,i} of bridge.lamps){
        if(bridge.starts[i]!==null&&elapsed>bridge.starts[i]+.32)glow(p.x,p.y,p.z,.063);
@@ -227,15 +224,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
      }
    }
    fill(0,lead,false);fill(lead,path.room-lead,true);fill(path.room-lead,path.length,false);
-   hooks.length=0;
-   if(!path.spec.bridge){
-     for(const fraction of [.29,.71]){
-       const i=Math.floor(points.length*fraction);
-       const p=points[i].clone();
-       p.y-=.02;
-       hooks.push({i,p,kind:'pendant',size:.8});
-     }
-   }
+   nodes.reset(path,segments,context);
    starts.length=0;lastStart=-1;state.beams=0;
    sounds.reset();
    bridge.reset(path);

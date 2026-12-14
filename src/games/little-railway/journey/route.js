@@ -101,15 +101,15 @@ export function measure(spec,plan,interior=crossing){
 // Transform sensed world boxes into game coordinates. Never treat a missing
 // scan as an empty room. Keep a short sweep option even on a generous scan.
 export function layout(w,h,space,boxes,glass,eyeY){
-  const k=Math.min(1,w/1.05,h/.48);
+  const k=Math.min(.8,w/1.05,h/.48);
   // The wall origin is its centre. Sample the starting pose once, never
   // move the railway in response to a lean, crouch or tracking interruption.
   const low=-h/2+.115*k,high=h/2-.287*k;
-  const goal=Number.isFinite(eyeY)?eyeY-.39:-Math.min(.18,h*.22);
+  const goal=Number.isFinite(eyeY)?eyeY-.50:-Math.min(.29,h*.32);
   const floor=Number.isFinite(space?.floorY)?space.floorY:-Infinity;
   const height=s=>Math.min(high,Math.max(low,goal,floor+.12*s));
   let scale=k;
-  if(!space?.scanned||space.tooClose||!Number.isFinite(space.z1))scale*=.8;
+  if(!space?.scanned||space.tooClose||!Number.isFinite(space.z1))scale=Math.min(scale,.8*Math.min(w/1.05,h/.48));
   else if(hasRoomBounds(space))scale=Math.min(scale,Math.max(.42,(space.z1-glass-.16)/1.25));
   const y=height(scale);
   for(const b of furnitureBoxes(boxes,space,glass,y)){

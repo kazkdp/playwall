@@ -16,7 +16,7 @@ function ramp(s,len){
 
 // Walk from each socket towards the berth. On crossed routes the left
 // socket serves the right lobe, with the train reversing heading at the mine.
-function lobe(sign,width,d,angle,crossed,spiral,height,high,lift){
+function lobe(sign,width,d,angle,crossed,spiral,height,high,lift,swoop){
   // In a narrow bay, join the spiral part-way around the first half turn.
   if(!crossed)angle=Math.acos(Math.max(0,1-(width-radius)/(2*r)));
   const bend=crossed?half:angle;
@@ -28,7 +28,8 @@ function lobe(sign,width,d,angle,crossed,spiral,height,high,lift){
   if(throat<.1199||line<-.00001)return;
   const arc=entry+line, end=arc+(bend+half+(spiral?2*Math.PI:0))*r;
   const length=end+width-r;
-  const level=(crossed?(high ? .174 : -.174):(spiral ? -.154 : 0))+lift;
+  const level=swoop?(crossed?(high?.41:-.41):spiral?-.39:0):
+    (crossed?(high ? .174 : -.174):(spiral ? -.154 : 0))+lift;
   if(Math.abs(level)>.37*((crossed?crossing:arc)-.18))return;
   const top=spiral?arc:crossed?crossing+.08:.08;
   const bottom=spiral?end:length-.36;
@@ -64,8 +65,10 @@ export function adventure(spec,limits,depth,clear,mineFits){
 
   for(let d=depth;d>=1.1399;d=d>1.14?Math.max(1.14,d-.06):0){
     // Raise both crossing decks together so separation never changes.
-    for(const lift of (mineFits||d<1.65?[0]:[0,.135])){
-      const height=(climb ? .398 : .095)+lift;
+    const profiles=mineFits||d<1.65?[{}]:[{},{lift:.16}];
+    if(!mineFits&&d>=2.22)profiles.unshift({swoop:true});
+    for(const {lift=0,swoop=false} of profiles){
+      const height=swoop?(climb?.43:0):(climb ? .398 : .095)+lift;
       if(mineFits&&!mineFits(height,d))continue;
       // Steeper crossing angles need less lateral space on long runs.
       let angle=half;
@@ -80,7 +83,7 @@ export function adventure(spec,limits,depth,clear,mineFits){
         const limit=limits[sign<0?0:1];
         const minWidth=coil?(crossed?1.15:.72):.46;
         for(let w=limit;w>=minWidth;w=w===minWidth?0:Math.max(minWidth,w-.045)){
-          const side=lobe(sign,w,d,angle,crossed,coil,height,high,lift);
+          const side=lobe(sign,w,d,angle,crossed,coil,height,high,lift,swoop);
           if(!side)break;
           let ok=true;
           for(let t=0;t<side.length+.02;t+=.02){

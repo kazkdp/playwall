@@ -32,12 +32,12 @@ test('rail height follows initial local eye height within the aperture',()=>{
  const scan={scanned:true,z1:2};
  for(const y of [-.22,0,.27,.62]){
    const fit=layout(2.3,2,scan,[],0,y);
-   assert.ok(Math.abs(fit.y-y+.39)<1e-7);
-   assert.ok(Math.abs(fit.y+stationRise-y+.21)<1e-7);
+   assert.ok(Math.abs(fit.y-y+.50)<1e-7);
+   assert.ok(Math.abs(fit.y+fit.scale*stationRise-y+.356)<1e-7);
  }
  for(const y of [-1,1,undefined,NaN]){
    const fit=layout(1.05,.66,scan,[],0,y);
-   assert.ok(fit.y>=-.33+.115&&fit.y<=.33-.287);
+   assert.ok(fit.y>=-.33+.115*fit.scale&&fit.y<=.33-.287*fit.scale);
  }
 });
 
