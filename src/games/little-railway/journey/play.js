@@ -1,3 +1,4 @@
+import {debugCard} from './debug.js';
 import {lanternMarsh,marshHooks} from './marsh.js';
 import {marshRoute} from './valley-route.js';
 import {shutter} from './shutter.js';
@@ -21,12 +22,17 @@ export const mineEnabled=false;
 export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,previewHead,marshModel,windroot,gateModel,scenery,painting,billows,daySky},engine,sfx){
  stage.updateWorldMatrix(true,false);
  const inv=stage.matrixWorld.clone().invert();
- const furniture=()=>(room.furniture?.()??[]).map(b=>new T.Box3(new T.Vector3(...b.min),new T.Vector3(...b.max)).applyMatrix4(inv));
+ const furniture=()=>(room.furniture?.()??[]).map(b=>{
+   const box=new T.Box3(new T.Vector3(...b.min),new T.Vector3(...b.max)).applyMatrix4(inv);
+   box.label=b.label;
+   return box;
+ });
  const eyeY=head?.getWorldPosition(new T.Vector3()).applyMatrix4(inv).y;
  const initialSpace=space?.();
  const {scale:base,y}=layout(PW,PH,initialSpace,furniture(),room.glassZ,eyeY);
  const scale=mineStop?base:buildScale(base,initialSpace,room.glassZ);
  const recent=[];
+ const card=debugCard(stage,PW,PH,room.glassZ);
  const root=group(stage);root.position.set(0,y,room.glassZ);root.scale.setScalar(scale);
  const w=PW/scale,h=PH/scale;
  const skyHooks=scenery?[]:null;
@@ -188,6 +194,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    else{
      const result=buildRoute(index,context,world,preview?[]:recent);
      state.planner=result.diagnostics;
+     card?.draw(state.round,state.planner,context.space,scale,y);
      path=result.path;
      if(preview)recent.length=0;
      recent.push(path.spec.name);
@@ -520,5 +527,5 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    beginBuild();
  }
  lights(0,0);
- return {state,update,root,hall:peek?.hall,portalCentre:freight?.portalCentre,trayCentre:freight?.trayCentre,previewRoute,get points(){return state.phase==='bridge'?bridge.points:points},dispose(){daySky?.dispose();root.traverse(o=>{if(o.isInstancedMesh)o.dispose()})}};
+ return {state,update,root,hall:peek?.hall,portalCentre:freight?.portalCentre,trayCentre:freight?.trayCentre,previewRoute,get points(){return state.phase==='bridge'?bridge.points:points},dispose(){card?.dispose();daySky?.dispose();root.traverse(o=>{if(o.isInstancedMesh)o.dispose()})}};
 }

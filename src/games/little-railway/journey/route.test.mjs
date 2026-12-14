@@ -255,3 +255,77 @@ test('a low wall leaves room for the level track above the floor',()=>{
  assert.ok(y>=floorY+.12*scale);
  assert.equal(buildRoute(0,{...context,y,scale}).diagnostics.fallback,false);
 });
+
+const livingRoom={
+ ...fit(2,3.5),eye:{z:1},
+ space:{scanned:true,x0:-2,x1:2,z1:3.5,floorY:-1,ceilY:1.5}
+};
+const couch={label:'COUCH',min:{x:-2,y:-1,z:0},max:{x:-.52,y:-.065,z:2.1}};
+const cabinet={label:'OTHER',min:{x:.66,y:-1,z:0},max:{x:2,y:1,z:3}};
+function inspect(path,check){
+ for(let s=0;s<path.room;s+=.005)check(path.at(s));
+}
+test('shell and slab meshes affect neither scale nor selected route',()=>{
+ const boxes=[
+  {min:{x:-2.2,y:-1,z:-.4},max:{x:2.2,y:1.7,z:3.8}},
+  {min:{x:-3,y:-1.1,z:-1},max:{x:3,y:-.99,z:4}},
+  {min:{x:-3,y:1.5,z:-1},max:{x:3,y:1.7,z:4}},
+  {min:{x:-3,y:-1,z:-.1},max:{x:3,y:2,z:.03}},
+  {label:'GLOBAL_MESH',min:{x:-1,y:-1,z:-.2},max:{x:1,y:1,z:2}}
+ ];
+ assert.equal(layout(1.3,1,livingRoom.space,boxes,0,.39).scale,1);
+ for(const i of [0,1,2,3]){
+   const {diagnostics:d}=buildRoute(i,{...livingRoom,boxes});
+   assert.equal(d.raw,5);assert.equal(d.kept,0);
+   assert.equal(d.actual,builds[i].name);assert.equal(d.fallback,false);
+ }
+});
+test('long asymmetric routes clear the low sofa and stay beside a tall cabinet',()=>{
+ for(const i of [1,2,4,5,7,10,11]){
+   const {path,diagnostics:d}=buildRoute(i,{...livingRoom,boxes:[couch,cabinet]});
+   assert.equal(d.actual,builds[i].name);
+   assert.ok(path.spec.depth>2.4);
+   let over=false;
+   inspect(path,p=>{
+     assert.ok(p.x+.10<cabinet.min.x);
+     if(p.x<couch.max.x&&p.z<couch.max.z){
+       over=true;
+       assert.ok(p.y-.04>couch.max.y);
+     }
+   });
+   if(i===2||i===10)assert.ok(over);
+   checkBridge(path);
+ }
+});
+test('a chest-high obstruction in the route forces a safe detour',()=>{
+ const solid={min:{x:-1.5,y:-1,z:1},max:{x:-.57,y:.7,z:2.2}};
+ const {path,diagnostics:d}=buildRoute(2,{...livingRoom,boxes:[solid]});
+ assert.equal(d.actual,'Cedar Cape');
+ assert.ok(path.spec.depth>2.4);
+ inspect(path,p=>{
+   if(p.z>.9&&p.z<2.3)assert.ok(p.x>-.47);
+ });
+});
+
+test('a narrow corridor preserves forward length on both sides',()=>{
+ const left={label:'COUCH',min:{x:-2,y:-1,z:0},max:{x:-.59,y:1,z:3}};
+ const right={...cabinet,min:{...cabinet.min,x:.59}};
+ for(const i of [1,2,4,7,11]){
+   const {path,diagnostics}=buildRoute(i,{...livingRoom,boxes:[left,right]});
+   assert.equal(diagnostics.actual,builds[i].name);
+   assert.ok(path.spec.depth>2.4);
+   inspect(path,p=>assert.ok(Math.abs(p.x)<.49));
+ }
+});
+
+test('level approach rises locally above a low table without moving the gates',()=>{
+ const table={min:{x:-.65,y:-1,z:.73},max:{x:-.25,y:.015,z:1.02}};
+ assert.equal(layout(1.3,1,livingRoom.space,[table],0,.39).scale,1);
+ const {path,diagnostics}=buildRoute(4,{...livingRoom,boxes:[table]});
+ assert.equal(diagnostics.actual,'River Slalom');
+ assert.equal(diagnostics.lifted,true);
+ assert.ok(path.at(0).distanceTo(new Vector3(-.36,0,0))<1e-6);
+ inspect(path,p=>{
+   if(p.x<0&&p.z>=.73&&p.z<=1.02)assert.ok(p.y>.06);
+ });
+});

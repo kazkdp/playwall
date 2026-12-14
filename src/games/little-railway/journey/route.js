@@ -1,4 +1,5 @@
-import {roomPlan,wallSkin,hasRoomBounds} from './room-route.js';
+import {furnitureBoxes} from './envelope.js';
+import {roomPlan,hasRoomBounds} from './room-route.js';
 import {Vector3} from 'three';
 import {skyRoute as crossing} from './valley-route.js';
 import {radius} from './valley-route.js';
@@ -111,8 +112,14 @@ export function layout(w,h,space,boxes,glass,eyeY){
   if(!space?.scanned||space.tooClose||!Number.isFinite(space.z1))scale*=.8;
   else if(hasRoomBounds(space))scale=Math.min(scale,Math.max(.42,(space.z1-glass-.16)/1.25));
   const y=height(scale);
-  for(const b of boxes){
-    if(b.max.y<y-.24||b.min.y>y+.47||b.max.x<-.61||b.min.x>.61||b.max.z<=glass+wallSkin)continue;
+  for(const b of furnitureBoxes(boxes,space,glass)){
+    // Only shrink for a solid blocking the central approach. Flanking
+    // furniture is handled independently by the two wings.
+    if(b.max.y<y-.045*scale||b.min.y>y+.195*scale||
+       b.max.x<-.47*scale||b.min.x>.47*scale)continue;
+    // Leave space for a local ramp when a low table starts beyond the lead.
+    if(b.min.z-glass>.6*scale&&b.max.y<y+.065*scale)continue;
+    if(b.min.x>0||b.max.x<0)continue;
     scale=Math.min(scale,Math.max(.32,(b.min.z-glass-.15)/1.25));
   }
   return {scale,y:height(scale)};

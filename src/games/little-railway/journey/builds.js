@@ -2,6 +2,7 @@
 import {adventure} from './adventure.js';
 import {clearance,fitWings,hasRoomBounds} from './room-route.js';
 import {measure,route} from './route.js';
+import {furnitureBoxes} from './envelope.js';
 import {radius} from './valley-route.js';
 
 const timber={bridge:'timber',bays:7,span:.11};
@@ -40,14 +41,24 @@ export function buildScale(scale,space,glass){
   return Math.min(scale,Math.max(.48,Math.min((side-.17)/.76,reach)));
 }
 
-function bounds({space,scale,glass,eye}){
+function bounds({space,scale,glass,y,boxes}){
   const {x0,x1,z1,scanned,tooClose}=space;
   const full=hasRoomBounds(space);
   // Placeholder extents from an incomplete scan are not measured boundaries.
   // Furniture and vertical clearance are still checked in every mode.
   const sides=full?[-x0,x1].map(v=>Math.min(2.55,(v-.17)/scale)):[1.16,1.16];
   const maxDepth=full?Math.min((z1-glass)/scale-.26,2.65):1.16;
-  const target=full?(eye?.z>0?Math.max(1.16,eye.z-.34/scale):1.65):1.16;
+  // A cabinet along an entire flank cannot be bypassed by shortening
+  // the trip. Trim just that side before trying dozens of coil widths.
+  for(const {min,max} of boxes){
+    if(min.z>glass+.1*scale||max.z<glass+maxDepth*scale||
+       min.y>y-.18*scale||max.y<y+.54*scale)continue;
+    if(min.x>0)sides[1]=Math.min(sides[1],min.x/scale-.11);
+    if(max.x<0)sides[0]=Math.min(sides[0],-max.x/scale-.11);
+  }
+  // Keep the engine within a toy-sized circuit and the track instance
+  // budget, but let open floor extend past the player's initial position.
+  const target=full?Math.min(2.65,Math.max(1.16,maxDepth)):1.16;
   return {sides,maxDepth,target,mode:full?'scanned':tooClose?'near wall':scanned?'partial':'compact'};
 }
 
@@ -55,20 +66,33 @@ function bounds({space,scale,glass,eye}){
 // geometry gets a name. No headset positions or room data leave this game.
 export function buildRoute(index,context,interior,recent=[]){
   const ctx={...context,space:context.space??{}};
+  ctx.boxes=furnitureBoxes(context.boxes,ctx.space,ctx.glass);
+  const counts={raw:context.boxes.length,kept:ctx.boxes.length};
   const {sides,maxDepth,target,mode}=bounds(ctx),clear=clearance(ctx);
   const requested=builds[index],rejected=[];
+  // All recipes share the gate centres. Avoid a full search when a solid
+  // intersects the same fixed segment in every candidate.
+  const blocked=[-radius,radius].some(x=>!clear({x,y:0,z:0},.11,.045,.195));
   // Rotate alternatives with the round instead of falling back to Meadow
   // every time. Sort the most recently played shapes to the end.
   const options=builds.slice(index).concat(builds.slice(0,index));
   options.sort((a,b)=>recent.lastIndexOf(a.name)-recent.lastIndexOf(b.name));
+  // If a single coil is pinched, try its opposite before unrelated shapes.
+  if(requested.coil){
+    const opposite=options.findIndex(b=>b.coil===-requested.coil);
+    if(!recent.includes(options[opposite].name))options.splice(1,0,...options.splice(opposite,1));
+  }
+  if(index!==0)options.push(...options.splice(options.indexOf(builds[0]),1));
   for(const recipe of options){
     const {name,shape}=recipe;
-    const depth=Math.min(maxDepth,shape?target:target*recipe.depth/1.16);
+    // The introductory loop stays within reach. Expand subsequent builds.
+    const depth=Math.min(maxDepth,recipe===builds[0]?recipe.depth:target);
     // Reserve extra width for the coil beyond the crossing on Summit only.
     const limits=sides.map(v=>Math.min(v,mode==='scanned'||shape==='summit'?2.55:.84));
     if(recipe.narrowEntry)limits[0]=Math.min(.58,limits[0]);
+    clear.reason=null;
     let plan;
-    if(Math.min(...limits)>=radius){
+    if(!blocked&&Math.min(...limits)>=radius){
       plan=shape?adventure(recipe,limits,depth,clear):fitWings(recipe,limits,depth,clear);
     }
     if(!plan){
@@ -76,7 +100,7 @@ export function buildRoute(index,context,interior,recent=[]){
         (shape==='summit'&&Math.max(...limits)<1.15)||
         (recipe.twin&&Math.min(...limits)<.72)||
         (recipe.coil&&limits[recipe.coil<0?0:1]<.72);
-      const reason=widthBlocked?'width':depth<(shape?1.14:.62)?'depth':'turn or clearance';
+      const reason=blocked?'gate clearance':widthBlocked?'width':depth<(shape?1.14:.62)?'depth':clear.reason??'turn geometry';
       rejected.push({name,reason});
       continue;
     }
@@ -86,12 +110,12 @@ export function buildRoute(index,context,interior,recent=[]){
     if(name!==requested.name&&!rejected.some(entry=>entry.name===requested.name)){
       rejected.unshift({name:requested.name,reason:'recently built'});
     }
-    const diagnostics={requested:requested.name,actual:name,mode,variant,fallback:false,rejected};
+    const diagnostics={...counts,lifted:!!plan.lifted,requested:requested.name,actual:name,mode,variant,fallback:false,rejected};
     return {path:measure(spec,plan,interior),diagnostics};
   }
   // The classic loop keeps both gates and the chosen world. Its clearance
   // is unconfirmed, so allow the whole build from a stationary chest sweep.
   const path=route(0,undefined,interior);
-  return {path,diagnostics:{requested:requested.name,actual:path.spec.name,mode,
+  return {path,diagnostics:{...counts,requested:requested.name,actual:path.spec.name,mode,
     variant:'compact assist',fallback:true,rejected}};
 }

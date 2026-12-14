@@ -1,7 +1,7 @@
 # Little Railway · Quest 3 track playtest · 14 December 2026
 
 Game-only work under `src/games/little-railway/`. Follow root AGENTS.md.
-Fix for the missing tracks and stacked swallows reported on 447256f.
+Quest clearance pass after repeated Meadow Loop reports on 9aa0e2e.
 
 ## Active contracts
 - `game.js` loads the train, Windroot, Lantern Marsh, Gates, Wayside and three skies.
@@ -13,7 +13,11 @@ Fix for the missing tracks and stacked swallows reported on 447256f.
 - Preserve the two x=±0.36 sockets at z=0 in rail space, hitch 0.2975 and parked distance −0.30.
 - Keep scale locked on entry and the blueprint fixed per round. Retain short-stroke assistance.
 - Missing scans use compact dimensions. Known limits and furniture constrain the plan.
-- Inspect state.planner for requested, actual, mode, variant and rejected alternatives.
+- Add ?debug=1 for the local planner card with scan values, raw/kept counts and rejections.
+- The core supplies bounded XR meshes as world boxes. Retain labels on conversion to stage space.
+- envelope.js excludes shells and slabs before sizing and fitting. It samples the train plus local deck bounds.
+- Meadow Loop stays compact. Later builds use open +Z up to 2.65 rail metres and fit each side independently.
+- Low obstructions may trigger an eased rise. Crossings lift together to preserve separation.
 - Ignore flush wall boxes within 3 cm of the glass. Only full, usable scans constrain extents.
 - All recipes rejected means state.planner.fallback=true and a classic assisted Meadow Loop.
 - Clearance is unverified in fallback. Short chest strokes work immediately, without reaching.
@@ -22,8 +26,8 @@ Fix for the missing tracks and stacked swallows reported on 447256f.
 - Keep summer-sky.webp for daylight. Shared texture loading moved to texture.js.
 
 ## Checks and next steps
-- 158/158 game tests passed, including a simulated 14-round no-scan cycle, freight and clearance.
+- 163/163 game tests passed, including a simulated 14-round no-scan cycle, freight and clearance.
 - npm run build passed with the Vite chunk-size warning. No browser or physical Quest verification.
-1. Confirm both tracks appear immediately, with no bird between gates. Check Flying Eight on round 2, Corkscrew on 4 and Twin Spirals on 7 with no scan.
+1. Check rounds 1–4 on Quest with ?debug=1. Capture the card if Meadow repeats.
 2. Compare seated reach, crossing selection and sustained frame rate with a scanned room.
 3. Use those results to tune builds before expanding the catalog. World work stays paused.

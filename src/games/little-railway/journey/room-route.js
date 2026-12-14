@@ -1,3 +1,4 @@
+import {furnitureBoxes,wallSkin,trackClear} from './envelope.js';
 import {outlet} from './mine.js';
 import {adventure} from './adventure.js';
 // Plan in rail coordinates. Keep the two sockets fixed and meet on a level
@@ -7,7 +8,7 @@ import {radius} from './valley-route.js';
 
 const turn=.31, quarter=Math.PI/2;
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
-function wing(sign,width,depth,height,rolling,lead,weave=0,crest=0){
+function wing(sign,width,depth,height,rolling,lead,weave=0,crest=0,maxWeave=.88){
   const spans=[];
   let x=radius,z=0,a=0,length=0;
   function point({x,z,a,k},s){
@@ -29,7 +30,7 @@ function wing(sign,width,depth,height,rolling,lead,weave=0,crest=0){
   // Three tangent arcs return to the same heading and lateral offset.
   // Reserve the tail of each wing for the level bridge approach.
   // At 0.88 m the two inward arcs still leave 35 cm between centrelines.
-  const slalom=weave?Math.min(spare,.88):0;
+  const slalom=weave?Math.min(spare,maxWeave):0;
   let extent=width;
   add(lead+(spare-slalom)*.27);
   if(slalom>0){
@@ -122,22 +123,27 @@ export function fitWings(spec,limits,depth,clear,lead=.18,mineFits){
     function fit(i){
       const {width,crest,weave,deck}=spec.wings[i];
       const start=radius+width*(Math.min(widthLimit,limits[i])-radius);
-      for(let w=start;w>=radius;w=w===radius?0:Math.max(radius,w-.115)){
-        const side=wing(i?1:-1,w,d,height,spec.rolling,lead,weave,crest);
+      // Keep the unblocked wing intact. Try a modest eased hump before
+      // surrendering width. The grade limiter in wing bounds its slope.
+      const waves=weave>0?[.88,.64,.42,.25]:[.88];
+      for(let w=start;w>=radius;w=w===radius?0:Math.max(radius,w-.065)){
+       for(const wave of waves)for(const bump of (mineFits||crest?[0]:[0,.115])){
+        const side=wing(i?1:-1,w,d,height,spec.rolling,lead,weave,crest||bump,wave);
         if(!side)continue;
         // Decorative fixtures may overhang the sides of the main bridge.
         const extra=deck?side.length*.44:0;
         if(extra&&side.length-extra<spec.bays*spec.span/2+.28)continue;
         let ok=true;
-        for(let s=0;s<side.length+.03;s+=.03){
-          const main=spec.bridge&&side.length-s<.73;
-          const below=main ? .26 : extra&&Math.abs(extra-s)<.28 ? .12 : .08;
-          const p=side.at(Math.min(s,side.length));
-          if(Math.abs(p.x)>limits[i]+1e-6||!clear(p,main?.24:.17,below,main?.45:.27)){
-            ok=false;break;
-          }
+        if(side.width>limits[i]+1e-6)continue;
+        for(let t=0;t<side.length+.02;t+=.02){
+          const s=Math.min(t,side.length);
+          const berth=spec.bridge&&side.length-s<.69;
+          const fits=mineFits?clear(side.at(s),.17,berth?.26:.08,berth?.45:.27)
+            :trackClear(clear,side,s,spec,extra);
+          if(!fits){ok=false;break}
         }
-        if(ok)return {...side,extra};
+        if(ok)return {...side,extra,lifted:!!bump};
+       }
       }
     }
     const left=fit(0),right=fit(1);
@@ -147,33 +153,34 @@ export function fitWings(spec,limits,depth,clear,lead=.18,mineFits){
     const spans=[];
     if(left.extra)spans.push(left.extra);
     if(right.extra)spans.push(flat-right.extra);
-    return {variant,flat,spans,centre:left.length,height,depth:d,width:Math.max(left.width,right.width),
+    return {variant,lifted:left.lifted||right.lifted,flat,spans,centre:left.length,height,depth:d,width:Math.max(left.width,right.width),
       at:s=>s<=left.length?left.at(s):right.at(flat-s)};
   }
 }
 
-// Wall scan thickness is measured in stage metres, before railway scaling.
-export const wallSkin=.03;
+
 export function hasRoomBounds(space){
   return !!space?.scanned&&!space.tooClose&&[space.x0,space.x1,space.z1].every(Number.isFinite);
 }
 
 export function clearance({space,boxes,scale,y,glass}){
   const floor=((space.floorY??-Infinity)-y)/scale,ceiling=((space.ceilY??Infinity)-y)/scale;
-  const obstacles=boxes.filter(b=>b.max.z>glass+wallSkin).map(({min,max})=>({
+  const obstacles=furnitureBoxes(boxes,space,glass).map(({min,max})=>({
     min:new Vector3(min.x,min.y-y,min.z-glass).divideScalar(scale),
     max:new Vector3(max.x,max.y-y,max.z-glass).divideScalar(scale)
   }));
   function clear(p,r,below,above){
-    if(p.y-below<floor||p.y+above>ceiling)return false;
+    if(p.y-below<floor||p.y+above>ceiling){
+      clear.reason=p.y-below<floor?'floor':'ceiling';
+      return false;
+    }
     const near=Math.max(wallSkin/scale,p.z-r);
-    return !obstacles.some(({min,max})=>{
-      // Exempt only shallow wall fixtures at the fixed gate, never furniture
-      // extending out into the room. Buildable segments still check the box.
-      if(p.z<.10&&min.z<=wallSkin/scale&&max.z<=.10)return false;
+    const hit=obstacles.some(({min,max})=>{
       return p.x+r>=min.x&&p.x-r<=max.x&&p.y+above>=min.y&&p.y-below<=max.y&&
         p.z+r>=min.z&&near<=max.z;
     });
+    if(hit)clear.reason='furniture';
+    return !hit;
   }
   return clear;
 }
