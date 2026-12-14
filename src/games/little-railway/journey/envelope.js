@@ -1,8 +1,19 @@
 // Stage metres here, rail metres in trackClear. Keep unlabeled solids unless
 // they actually wrap the play volume. A rotated world AABB can be very wide.
 export const wallSkin=.03;
-export function furnitureBoxes(boxes,space={},glass=0){
-  const {floorY,ceilY,x0,x1,z1}=space??{};
+// Use the same bounds for obstacle classification and track clearance.
+// Never discard a real cabinet as a ceiling slab on an inverted scan.
+export function verticalBounds(space,y){
+  const {floorY,ceilY}=space??{};
+  const hasFloor=Number.isFinite(floorY);
+  return {
+    floorY:hasFloor&&floorY<y-.05?floorY:-Infinity,
+    ceilY:Number.isFinite(ceilY)&&ceilY>y+.45&&(!hasFloor||ceilY>floorY+1.4)?ceilY:Infinity
+  };
+}
+export function furnitureBoxes(boxes,space={},glass=0,y=0){
+  const {x0,x1,z1}=space??{};
+  const {floorY,ceilY}=verticalBounds(space,y);
   return boxes.filter(({label='',min,max})=>{
     if(max.z<=glass+wallSkin)return false;
     const kind=String(label).toLowerCase().replace(/[ -]/g,'_');

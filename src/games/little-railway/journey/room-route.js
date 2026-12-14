@@ -1,4 +1,4 @@
-import {furnitureBoxes,wallSkin,trackClear} from './envelope.js';
+import {furnitureBoxes,wallSkin,trackClear,verticalBounds} from './envelope.js';
 import {outlet} from './mine.js';
 import {adventure} from './adventure.js';
 // Plan in rail coordinates. Keep the two sockets fixed and meet on a level
@@ -164,8 +164,9 @@ export function hasRoomBounds(space){
 }
 
 export function clearance({space,boxes,scale,y,glass}){
-  const floor=((space.floorY??-Infinity)-y)/scale,ceiling=((space.ceilY??Infinity)-y)/scale;
-  const obstacles=furnitureBoxes(boxes,space,glass).map(({min,max})=>({
+  const {floorY,ceilY}=verticalBounds(space,y);
+  const floor=(floorY-y)/scale,ceiling=(ceilY-y)/scale;
+  const obstacles=furnitureBoxes(boxes,space,glass,y).map(({min,max})=>({
     min:new Vector3(min.x,min.y-y,min.z-glass).divideScalar(scale),
     max:new Vector3(max.x,max.y-y,max.z-glass).divideScalar(scale)
   }));

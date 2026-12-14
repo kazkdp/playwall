@@ -66,7 +66,7 @@ function bounds({space,scale,glass,y,boxes}){
 // geometry gets a name. No headset positions or room data leave this game.
 export function buildRoute(index,context,interior,recent=[]){
   const ctx={...context,space:context.space??{}};
-  ctx.boxes=furnitureBoxes(context.boxes,ctx.space,ctx.glass);
+  ctx.boxes=furnitureBoxes(context.boxes,ctx.space,ctx.glass,ctx.y);
   const counts={raw:context.boxes.length,kept:ctx.boxes.length};
   const {sides,maxDepth,target,mode}=bounds(ctx),clear=clearance(ctx);
   const requested=builds[index],rejected=[];

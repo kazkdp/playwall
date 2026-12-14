@@ -329,3 +329,15 @@ test('level approach rises locally above a low table without moving the gates',(
    if(p.x<0&&p.z>=.73&&p.z<=1.02)assert.ok(p.y>.06);
  });
 });
+
+test('Quest inverted ceiling still fits all fourteen requested builds in order',()=>{
+ const space={scanned:true,tooClose:false,x0:-5,x1:2.42,z1:4.37,floorY:-.97,ceilY:-1.09};
+ const recent=[];
+ for(const [index,recipe] of builds.entries()){
+   const {diagnostics:d}=buildRoute(index,{space,scale:1,y:.12,glass:0,boxes:[]},undefined,recent);
+   assert.equal(d.fallback,false,recipe.name);
+   assert.equal(d.actual,recipe.name);
+   recent.push(d.actual);
+   if(recent.length>4)recent.shift();
+ }
+});

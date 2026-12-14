@@ -112,7 +112,7 @@ export function layout(w,h,space,boxes,glass,eyeY){
   if(!space?.scanned||space.tooClose||!Number.isFinite(space.z1))scale*=.8;
   else if(hasRoomBounds(space))scale=Math.min(scale,Math.max(.42,(space.z1-glass-.16)/1.25));
   const y=height(scale);
-  for(const b of furnitureBoxes(boxes,space,glass)){
+  for(const b of furnitureBoxes(boxes,space,glass,y)){
     // Only shrink for a solid blocking the central approach. Flanking
     // furniture is handled independently by the two wings.
     if(b.max.y<y-.045*scale||b.min.y>y+.195*scale||

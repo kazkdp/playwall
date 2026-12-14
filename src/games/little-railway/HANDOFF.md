@@ -1,7 +1,8 @@
 # Little Railway · Quest 3 track playtest · 14 December 2026
 
 Game-only work under `src/games/little-railway/`. Follow root AGENTS.md.
-Quest clearance pass after repeated Meadow Loop reports on 9aa0e2e.
+Quest ceiling fix after 18a3512. Core play-space.js now validates padded downward planes before selecting the lowest valid ceiling.
+Railway independently validates vertical bounds for furniture filtering and track clearance.
 
 ## Active contracts
 - `game.js` loads the train, Windroot, Lantern Marsh, Gates, Wayside and three skies.
@@ -26,8 +27,9 @@ Quest clearance pass after repeated Meadow Loop reports on 9aa0e2e.
 - Keep summer-sky.webp for daylight. Shared texture loading moved to texture.js.
 
 ## Checks and next steps
-- 163/163 game tests passed, including a simulated 14-round no-scan cycle, freight and clearance.
+- 164/164 game tests passed, including a simulated 14-round no-scan cycle, freight and clearance.
+- Inverted ceiling regression planned all 14 requested routes without fallback. npm test passed 185/185.
 - npm run build passed with the Vite chunk-size warning. No browser or physical Quest verification.
-1. Check rounds 1–4 on Quest with ?debug=1. Capture the card if Meadow repeats.
+1. Confirm ceilY above floorY + 1.4 and rounds 1–4 on Quest with ?debug=1. Capture the card if Meadow repeats.
 2. Compare seated reach, crossing selection and sustained frame rate with a scanned room.
 3. Use those results to tune builds before expanding the catalog. World work stays paused.

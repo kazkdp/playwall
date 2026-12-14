@@ -50,3 +50,19 @@ test('inPane: the glass pane and a pad round it', () => {
   assert.equal(inPane({ x: 0, y: 0, z: 0.05 }, s), true);
   assert.equal(inPane({ x: 1.2, y: 0, z: 0 }, s), false);
 });
+
+test('Quest downward floor cannot replace an overhead ceiling after the safety margin', () => {
+  const lowWall = { ...wall, floorY: -0.97 };
+  const down = (y, label = '') => ({
+    vertical: false, label, n: { y: -1 }, pts: [{ x: 0, y, z: 1 }]
+  });
+  const bad = [down(-0.97), down(0.5), down(0.8, 'table')];
+  for (const planes of [[bad[0]], bad, [down(NaN)], [down(Infinity)]]) {
+    const { ceilY } = playSpace(planes, lowWall);
+    assert.ok(Number.isFinite(ceilY) && ceilY > lowWall.floorY + 1.4 && ceilY > 0.35, String(ceilY));
+    assert.equal(ceilY, lowWall.floorY + 2.6);
+  }
+  const valid = [down(1.9), down(1.6, 'ceiling')];
+  assert.equal(playSpace([...bad, ...valid], lowWall).ceilY, 1.6 - 0.12);
+  assert.ok(playSpace([], { ...wall, floorY: -2.4 }).ceilY > 0.35);
+});

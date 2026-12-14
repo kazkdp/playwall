@@ -41,6 +41,8 @@ export function wallGapBehind(planes, width) {
 // The play space. wall: {width, height, floorY}. Always returns a usable box.
 export function playSpace(planes, { width, height, floorY }, force = null) {
   const list = planes ?? [];
+  const floor = Number.isFinite(floorY) ? floorY : -1.4;
+  const minCeiling = Math.max(0.35, floor + 1.4);
   const scanned = list.length > 0;
   const gap = wallGapBehind(list, width);
   let mode = !scanned || gap <= BACKED_GAP ? 'front' : 'around';
@@ -51,7 +53,14 @@ export function playSpace(planes, { width, height, floorY }, force = null) {
     for (const q of p.pts ?? []) {
       x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); z0 = Math.min(z0, q.z); z1 = Math.max(z1, q.z);
     }
-    if (!p.vertical && p.n?.y < -0.85 && p.pts?.length) ceilY = Math.min(ceilY, p.pts[0].y); // a ceiling faces down
+    // A downward normal alone can describe a floor or furniture underside.
+    // Validate each wall-local candidate after padding, before taking the minimum.
+    const label = String(p.label ?? '').toLowerCase();
+    if (!p.vertical && p.n?.y < -0.85 && p.pts?.length &&
+        (!label || label === 'ceiling' || label === 'unknown')) {
+      const candidate = p.pts[0].y - 0.12;
+      if (Number.isFinite(candidate) && candidate > minCeiling) ceilY = Math.min(ceilY, candidate);
+    }
   }
   const hw = width / 2;
   const box = {
@@ -66,7 +75,8 @@ export function playSpace(planes, { width, height, floorY }, force = null) {
   return {
     mode, scanned, gap, tooClose: gap < TOO_CLOSE,
     ...box,
-    floorY, ceilY: Number.isFinite(ceilY) ? ceilY - 0.12 : floorY + 2.6,
+    floorY: floor,
+    ceilY: Number.isFinite(ceilY) && ceilY > minCeiling ? ceilY : Math.max(0.36, floor + 2.6),
     width, height,
   };
 }
