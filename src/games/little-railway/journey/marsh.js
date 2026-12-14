@@ -124,6 +124,19 @@ function mirror(parent,object,clock){
  return reflection;
 }
 
+export function causeway(jetty){
+ // Dark piles and paired stringers under the elevated parts of the causeway.
+ for(let s=.16;s<marshRoute.length;s+=.235){
+   const p=marshRoute.at(s),v=marshRoute.at(s+.235).sub(p);
+   const yaw=Math.atan2(v.x,v.z);
+   for(const r of [-.044,.044]){
+     const x=p.x+r*Math.cos(yaw),z=p.z-r*Math.sin(yaw);
+     jetty.cyl(0x553e3d,x,p.y/2-.038,z,.009,p.y+.039,.008,0,5);
+     jetty.box(0x553440,x+v.x*.5,p.y-.026+v.y*.5,z+v.z*.5,.012,.014,.246,0,-Math.asin(v.y/v.length()),yaw);
+   }
+ }
+}
+
 export function lanternMarsh(root,model,billows,engine,car,beam){
  const land=group(root),clock={value:0},night={value:0};
  land.name='Lantern Marsh';land.visible=false;
@@ -158,16 +171,7 @@ export function lanternMarsh(root,model,billows,engine,car,beam){
    jetty.box(0xb06f43,x+.021,y-.024,z,.063,.006,.009,.77);
    jetty.cyl(0xffbd64,x,y+.012,z,.012,.014,.004);
  }
- // Dark piles and paired stringers under the elevated parts of the causeway.
- for(let s=.16;s<marshRoute.length;s+=.235){
-   const p=marshRoute.at(s),v=marshRoute.at(s+.235).sub(p);
-   const yaw=Math.atan2(v.x,v.z);
-   for(const r of [-.044,.044]){
-     const x=p.x+r*Math.cos(yaw),z=p.z-r*Math.sin(yaw);
-     jetty.cyl(0x553e3d,x,p.y/2-.038,z,.009,p.y+.039,.008,0,5);
-     jetty.box(0x553440,x+v.x*.5,p.y-.026+v.y*.5,z+v.z*.5,.012,.014,.246,0,-Math.asin(v.y/v.length()),yaw);
-   }
- }
+ causeway(jetty);
  const wood=jetty.finish(true);
  Object.assign(wood.material,pane);mirror(land,wood,clock);
  // Low-cost proxies move with the locomotive and van.

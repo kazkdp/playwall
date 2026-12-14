@@ -1,3 +1,4 @@
+import {lotusHollow} from './lotus.js';
 import {encounters} from './encounters.js';
 import {levitation} from './levitation.js';
 import {debugCard} from './debug.js';
@@ -21,7 +22,7 @@ import {journeys,route,lead,sweep,buildHelp,layout,parked,hitch} from './route.j
 import {builds,buildRoute,buildScale} from './builds.js';
 
 export const mineEnabled=false;
-export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,previewHead,marshModel,windroot,gateModel,scenery,trackKit,waystops,waystopDeck,painting,billows,daySky},engine,sfx){
+export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,previewHead,garden,marshModel,windroot,gateModel,scenery,trackKit,waystops,waystopDeck,painting,billows,daySky},engine,sfx){
  stage.updateWorldMatrix(true,false);
  const inv=stage.matrixWorld.clone().invert();
  const furniture=()=>(room.furniture?.()??[]).map(b=>{
@@ -105,6 +106,12 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
  halo.count=0;
  const lamp=engine.getObjectByName('Headlamp'),lampPos=new T.Vector3();
  const marsh=lanternMarsh(root,marshModel,billows,engine,car,lampPos);
+ const lotus=mineStop?null:lotusHollow(root,garden??daySky??painting);
+ const destinations=[
+   {land:wind,hooks:windHooks},
+   {land:marsh.land,hooks:marshHooks,route:marshRoute}
+ ];
+ if(lotus)destinations.unshift({land:lotus.land,hooks:[],route:marshRoute});
  const animateWayside=wayside(batch,scenery,skyHooks);
  const nodes=levitation(batch,trackKit);
  const bridge=trestle(batch,!!scenery),sounds=mechanism(sfx);
@@ -151,7 +158,8 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    const power=dock(state,timer,elapsed,glow);
    lampPos.copy(lamp.position);lampPos.z+=.008;
    lampPos.applyQuaternion(engine.quaternion).add(engine.position);
-   if(marsh.land.visible)marsh.animate(dtFrame,dusk,glow,charge);
+   if(lotus?.land.visible)lotus.animate(dtFrame,distance-path.room,state.round%2===0,glow);
+   else if(marsh.land.visible)marsh.animate(dtFrame,dusk,glow,charge);
    else sky(dtFrame,dusk,power,glow,engine.position,state.phase==='return'?timer:0,charge);
    glow(lampPos.x,lampPos.y,lampPos.z,.035);
    illuminate(path,distance,Math.max(light.night.value,state.route.bridge==='suspension'?.7:0));
@@ -184,12 +192,12 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    stage.updateWorldMatrix(true,false);
    inv.copy(stage.matrixWorld).invert();
    const view=head?.getWorldPosition(new T.Vector3()).applyMatrix4(inv).sub(root.position).divideScalar(scale);
-   const wet=Math.floor((state.round-1)/2)%2===1;
-   state.world=wet?'Lantern Marsh':'Windroot';
-   wind.visible=!wet;marsh.land.visible=wet;
-   if(skyHooks)skyHooks.splice(0,skyHooks.length,...(wet?marshHooks:windHooks));
+   const active=destinations[Math.floor((state.round-1)/2)%destinations.length];
+   state.world=active.land.name;
+   for(const scene of destinations)scene.land.visible=scene===active;
+   if(skyHooks)skyHooks.splice(0,skyHooks.length,...active.hooks);
    const context={wallHeight:PH,space:space?.(),boxes:furniture(),scale,y,glass:room.glassZ,eye:view};
-   const index=(state.round-1)%schedule.length,world=wet?marshRoute:undefined;
+   const index=(state.round-1)%schedule.length,world=active.route;
    if(freight)path=route(index,context,world);
    else{
      const result=buildRoute(index,context,world,preview?[]:recent);
@@ -503,7 +511,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    previousStack.copy(stack.position).applyQuaternion(engine.quaternion).add(engine.position);
    train();
    const sun=state.phase==='shutter'&&timer<.91?1:solarTime(state.phase,distance,path.room,path.drop,path.length);
-   const target=marsh.land.visible?.68+sun*.32:sun;
+   const target=lotus?.land.visible?sun*.13:marsh.land.visible?.68+sun*.32:sun;
    const twilight=light.update(dt,target);
    lights(twilight,dt);
    if(stops?.active){
@@ -560,5 +568,5 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    beginBuild();
  }
  lights(0,0);
- return {state,update,root,get encounter(){return stops?.mode},hall:peek?.hall,portalCentre:freight?.portalCentre,trayCentre:freight?.trayCentre,previewRoute,get points(){return state.phase==='bridge'?bridge.points:points},dispose(){card?.dispose();daySky?.dispose();root.traverse(o=>{if(o.isInstancedMesh)o.dispose()})}};
+ return {state,update,root,get encounter(){return stops?.mode},hall:peek?.hall,portalCentre:freight?.portalCentre,trayCentre:freight?.trayCentre,previewRoute,get points(){return state.phase==='bridge'?bridge.points:points},dispose(){card?.dispose();garden?.dispose();daySky?.dispose();root.traverse(o=>{if(o.isInstancedMesh)o.dispose()})}};
 }

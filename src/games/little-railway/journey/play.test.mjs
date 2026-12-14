@@ -175,7 +175,7 @@ test('a yawed wall uses the starting headset height and stays locked after a lea
 
 import {builds} from './builds.js';
 
-test('sweep all fourteen blueprints with no scan, run through both worlds and wrap',async()=>{
+test('sweep all fourteen blueprints with no scan, run through all three worlds and wrap',async()=>{
  const [engine,windroot,gateModel,scenery,marshModel]=await Promise.all(
    ['emerald-express','Windroot','Gates','Wayside','LanternMarsh'].map(loadScene));
  const stage=new Group();
@@ -197,7 +197,9 @@ test('sweep all fourteen blueprints with no scan, run through both worlds and wr
  for(const [i,recipe] of builds.entries()){
    assert.equal(state.round,i+1);
    assert.equal(state.route.name,recipe.name);
-   assert.equal(state.world,Math.floor(i/2)%2?'Lantern Marsh':'Windroot');
+   const worlds=['Lotus Hollow','Windroot','Lantern Marsh'];
+   assert.equal(state.world,worlds[Math.floor(i/2)%worlds.length]);
+   for(const name of worlds)assert.equal(root.getObjectByName(name).visible,state.world===name);
    assert.equal(state.planner.mode,'compact');
    assert.equal(state.phase,'build');
    if(recipe.bridge){
@@ -240,11 +242,17 @@ for(const obstructed of [false,true])test('live world and playable tracks with '
  const batches=engine.parent.children.filter(o=>o.isInstancedMesh&&o.visible&&o.count>0);
  assert.ok(batches.some(o=>o.geometry.parameters?.width===.0053),'interior rails');
  assert.ok(batches.some(o=>o.geometry.parameters?.width===.005&&o.count===game.points.length*2),'blue guides');
+ const koi=stage.getObjectByName('Koi').instanceMatrix;
+ const resting=koi.array.slice();
+ for(let i=0;i<60;i++)game.update(1/60,[]);
+ assert.notDeepEqual(koi.array,resting);
+ game.previewRoute(3);
  const seeds=stage.getObjectByName('Winged seeds').instanceMatrix;
  const before=seeds.array.slice();
  for(let i=0;i<60;i++)game.update(1/60,[]);
  assert.notDeepEqual(seeds.array,before);
  assert.equal(stage.getObjectByName('Swallows').visible,false);
+ game.previewRoute(1);
  // Casual chest motion cannot paint a route even when the gate is blocked.
  const chest=x=>game.update(1/60,[{id:'left',shape:{palm:new Vector3(x,-.08,1.2)}}]);
  for(let i=0;i<300;i++)chest(.02*Math.sin(i*.45));

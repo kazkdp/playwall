@@ -64,3 +64,20 @@ test('marsh ripples and falling petals stay in the window and reuse their instan
    assert.ok(o.instanceMatrix.array.every(Number.isFinite));
  }
 });
+
+import {lotusHollow} from './lotus.js';
+
+test('Lotus Hollow leaves the full train clear on the shared causeway',()=>{
+ const {land}=lotusHollow(new T.Group(),new T.Texture());
+ const parts=land.children.filter(o=>o.name&&!o.isInstancedMesh).map(o=>({
+   name:o.name,bvh:new MeshBVH(o.geometry)
+ }));
+ const path=route(0,undefined,marshRoute),vehicle=new T.Object3D();
+ for(const [base,width,height,length] of [[.086,.069,.173,.155],[.115,.064,.11,.108]]){
+   const box=new T.Box3(new T.Vector3(-width,.012,-length),new T.Vector3(width,height,length));
+   for(let s=0;s<marshRoute.length;s+=.005){
+     path.pose(vehicle,path.room+s,base);vehicle.updateMatrix();
+     for(const {name,bvh} of parts)assert.ok(!bvh.intersectsBox(box,vehicle.matrix),name+' at '+s);
+   }
+ }
+});

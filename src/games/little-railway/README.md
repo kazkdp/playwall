@@ -34,11 +34,13 @@ Follow the gold glints with either open palm. Lift and sweep towards the wagon f
 - `journey/encounters.js` schedules one scene and drives its invitation, timeout, ride and payoff. The balloon keeps its own parachute and retry timing in `journey/balloon.js`. The other scenes live in `sheep.js`, `deliveries.js`, `sky-visitors.js` and `water-tower.js`. The train resumes from its actual stop and the wharf sequence follows wagon distance in either world.
 - Rebuild `model/Waystops.glb` from this folder with `blender -b -t 4 --python-exit-code 1 -P blender/waystops/build.py` (Blender 4.3). The script includes `deck.py`. Geometry and pivots use millimetres, +Y up and +Z towards the player. All 31 parts share one 2048² WebP atlas. Ordinary trips continue if the asset fails to load.
 
-## Windroot and Lantern Marsh
+## Lotus Hollow, Windroot and Lantern Marsh
+
+The opening Meadow Loop looks into Lotus Hollow. The white koi shadows the train as it rounds the tea landing. On the second circuit the large lotus opens as the train approaches. The garden stays sunlit. Four koi share one bending mesh and the same per-eye pond shader as the painted shore. The lily pads, blossoms, parasol, stone lantern, dragonflies and ripples are procedural in `journey/lotus.js`. The only additional artwork is `journey/lotus-garden.webp`. Lotus Hollow shares the low causeway and wharf with Lantern Marsh. The paused freight mode retains its two original worlds.
 
 Windroot uses an instanced flock with articulated wings, a separate drifting seed batch, and a single static spray mesh attached to the tree. The rail-space shader bends the upper foliage and signal flag. The four lanterns and the root beacon light up as the train reaches the berth. Lantern Marsh uses the same breeze animation for petals and a shared willow movement for the tree and its reflection.
 
-The cedar shutter changes destinations every two circuits. Rounds 1–2 and 5–6 use Windroot (27.4 m). Rounds 3–4 and 7–8 use the low 26.5 m marsh causeway. Both routes share the two gates and the unloading berth. The game owns the water, projected lamp trails, moving reflections, fireflies, mist, reeds’ waterline and shutter timing. The editable art pipeline is in `blender/marsh/`. Run `node survey.mjs` there if the route changes, then follow the kit instructions.
+The cedar shutter changes destinations every two circuits. Rounds 1–2 use Lotus Hollow (26.5 m), 3–4 Windroot (27.4 m) and 5–6 Lantern Marsh (26.5 m). This six-round cycle repeats independently of the 14 blueprints. Both routes share the two gates and the unloading berth. The game owns the water, projected lamp trails, moving reflections, fireflies, mist, reeds’ waterline and shutter timing. The editable art pipeline is in `blender/marsh/`. Run `node survey.mjs` there if the route changes, then follow the kit instructions.
 
 ### Retired and dormant worlds
 
