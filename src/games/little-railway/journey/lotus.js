@@ -1,7 +1,6 @@
 import * as T from 'three';
 import {kit,mesh,group} from './art.js';
-import {causeway} from './marsh.js';
-import {marshRoute} from './valley-route.js';
+import {lotusRoute} from './lotus-route.js';
 
 const {sin,cos,PI}=Math, tau=2*PI;
 const water=-.046;
@@ -17,29 +16,38 @@ const pond=`
 uniform sampler2D garden;
 uniform float clock;
 varying vec3 point,eye;
+// Keep the angular scale constant across the pane. Roll the painting into
+// open blue before its top row and join the water in a band of shore haze.
 vec3 shore(vec3 d){
  float az=atan(d.x,-d.z);
- float u=.5+.49*az/sqrt(.54+az*az);
- float v=.128+3.8*d.y;
- vec3 c=texture2D(garden,vec2(u,min(v,.997))).rgb;
- return mix(c,vec3(.041,.385,.79),smoothstep(.205,.29,d.y));
+ float u=1.-abs(1.-mod(.5+.367*az,2.));
+ float v=.128+2.13*d.y;
+ vec3 c=texture2D(garden,vec2(u,min(v,.996))).rgb;
+ c=mix(c,vec3(.053,.394,.76),smoothstep(.72,.99,v));
+ return mix(c,vec3(.27,.585,.48),.41*(1.-smoothstep(0.,.062,d.y)));
 }
 vec3 pool(vec3 d,vec3 pigment,float fish){
- vec3 p=eye+d*((${water}-eye.y)/min(d.y,-.0001));
- float t=clock*.74;
- float nearWater=1.-smoothstep(5.,18.,length(p.xz));
- vec2 q=p.xz;
- float wave=sin(q.y*77.+sin(q.x*22.+t)*1.42+t)+.45*sin(144.*q.y+q.x*37.-t);
- wave*=nearWater;
- vec3 reflected=shore(vec3(d.x+.008*wave,abs(d.y+.009*wave),d.z));
- float sun=.5+.28*sin(q.x*4.+q.y*3.+.27*t)+.22*cos(q.y*6.-.39*t);
- vec3 bed=mix(vec3(.004,.094,.097),vec3(.024,.48,.319),sun);
- float lace=sin(q.x*24.+sin(q.y*27.-t)+t)+sin(q.y*21.+sin(q.x*17.+t));
- bed+=vec3(.097,.19,.074)*pow(max(0.,1.-abs(lace)),5.)*sun*nearWater;
+ float depth=max(-d.y,.015);
+ float span=(eye.y - (${water}))/depth;
+ vec2 q=eye.xz+d.xz*span;
+ float t=clock*.45;
+ // Footprint along the surface grows rapidly towards the horizon. Remove
+ // fine light before it aliases, then lose even the broad patches of shade.
+ float footprint=span/max(depth,.01);
+ float fine=1.-smoothstep(12.,48.,footprint);
+ float nearWater=1.-smoothstep(36.,160.,footprint);
+ float wave=sin(q.y*33.+sin(q.x*11.+t)*1.34+t)+.36*sin(58.*q.y+q.x*17.-t);
+ wave*=fine;
+ float swell=sin(q.y*9.+q.x*3.+t)*nearWater;
+ vec3 reflected=shore(vec3(d.x+.009*wave,abs(d.y+.006*wave+.009*swell),d.z));
+ float sun=.5+nearWater*(.25*sin(q.x*2.+q.y*1.7+.27*t)+.24*cos(q.y*3.-.39*t));
+ vec3 bed=mix(vec3(.004,.062,.074),vec3(.039,.39,.228),sun);
+ float lace=sin(q.x*14.+sin(q.y*12.-t)+t)+sin(q.y*11.+sin(q.x*9.+t));
+ bed+=vec3(.058,.116,.052)*pow(max(0.,1.-abs(lace)),4.)*sun*fine;
  vec3 c=mix(bed,pigment,fish);
- c=mix(c,reflected*vec3(.67,.91,.78),.13+.77*(1.-smoothstep(.0,.18,-d.y)));
- c+=vec3(.88,.93,.68)*smoothstep(1.19,1.45,wave)*sun*sun;
- return c;
+ float slope=smoothstep(.0,.245,-d.y);
+ c=mix(c,reflected*mix(vec3(1.),vec3(.52,.84,.77),slope),1.-.84*slope);
+ return c+vec3(.31,.39,.23)*smoothstep(.88,1.37,wave)*sun*sun;
 }
 `;
 
@@ -66,13 +74,13 @@ function horizon(land,uniforms){
 }
 
 // A shared indexed grid for curved petals, veined leaves and the fish skin.
-function surface(){
+function surface(coloured=true){
  const xyz=[],rgb=[],index=[];
  function patch(cols,rows,sample){
    const base=xyz.length/3;
    for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
      const [x,y,z,c]=sample(i/cols,j/rows,i,j);
-     xyz.push(x,y,z);rgb.push(c.r,c.g,c.b);
+     xyz.push(x,y,z);if(coloured)rgb.push(c.r,c.g,c.b);
      if(i&&j){
        const n=base+j*(cols+1)+i;
        index.push(n-cols-2,n-1,n,n-cols-2,n,n-cols-1);
@@ -82,7 +90,7 @@ function surface(){
  function finish(){
    const g=new T.BufferGeometry();
    g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
-   g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+   if(coloured)g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
    g.setIndex(index);
    return g;
  }
@@ -91,76 +99,73 @@ function surface(){
 const tint=(a,b,f)=>new T.Color(a).lerp(new T.Color(b),f);
 
 function koi(land,uniforms){
- const skin=surface();
+ const skin=surface(false);
  // Nose along +Z. The fork and paired silk fins share the spine's travelling bend.
  const radii=[0,.068,.094,.105,.105,.098,.085,.072,.052,.033,.023,.016];
  skin.patch(12,radii.length-1,(u,v,i,j)=>{
    const r=radii[j],a=tau*u;
-   return [r*cos(a),r*sin(a)*.81,.5-v*.79,new T.Color().setScalar(.7+.3*sin(a))];
+   return [r*cos(a),r*sin(a)*.81,.5-v*.79];
  });
  for(const side of [-1,1]){
-   skin.patch(3,4,(u,v)=>[side*(.017+.124*v)*(1-u),.014*v,-.288-v*(.23-.096*u),tint(0xffbd73,0xfff6d7,v)]);
+   skin.patch(3,4,(u,v)=>[side*(.017+.124*v)*(1-u),.014*v,-.288-v*(.23-.096*u)]);
    for(const z of [.23,-.09]){
-     skin.patch(4,3,(u,v)=>[side*((z>0?.069:.04)+(.096+.043*sin(u*PI))*v),-.013-.025*v,z-u*.106-v*.107,tint(0xff9e44,0xfff7cf,v)]);
+     skin.patch(4,3,(u,v)=>[side*((z>0?.069:.04)+(.096+.043*sin(u*PI))*v),-.013-.025*v,z-u*.106-v*.107]);
    }
  }
  // Bury the dorsal fin root in each section of the back, including the narrow tail.
- skin.patch(6,1,(u,v)=>[0,.025+.043*u+.063*v*sin(PI*u),-.097+.31*u,new T.Color(0xffd489)]);
+ skin.patch(6,1,(u,v)=>[0,.025+.043*u+.063*v*sin(PI*u),-.097+.31*u]);
  const fish=new T.InstancedMesh(skin.finish(),new T.ShaderMaterial({
-   uniforms,vertexColors:true,side:T.DoubleSide,
+   uniforms,side:T.DoubleSide,
    vertexShader:`
     uniform float clock;
-    varying vec3 eye,point,local,shade;
+    varying vec3 eye,point,local;
     varying float kind;
     void main(){
-      local=position;shade=color;kind=float(gl_InstanceID);
+      local=position;kind=float(gl_InstanceID);
       vec3 p=position;
       float flex=.5-p.z;
-      p.x+=.12*flex*flex*sin(4.8*clock+5.*kind-6.*flex);
+      p.x+=.12*flex*flex*sin(2.1*clock+5.*kind-6.*flex);
       p.y+=.008*sin(2.4*clock+kind+5.*p.z);
       point=(instanceMatrix*vec4(p,1.)).xyz;
       eye=(inverse(modelViewMatrix)*vec4(0.,0.,0.,1.)).xyz;
       gl_Position=projectionMatrix*modelViewMatrix*vec4(point,1.);
     }`,
    fragmentShader:pond+`
-     varying vec3 local,shade;
+     varying vec3 local;
      varying float kind;
      void main(){
-       vec2 p=local.xz;
-       vec3 cream=vec3(1.,.935,.75),red=vec3(1.,.082,.012);
-       float dapples=sin(p.y*24.+kind+p.x*18.)+.45*sin(p.x*43.-p.y*34.);
-       vec3 paint=mix(cream,red,smoothstep(-.29,-.18,dapples));
-       if(kind<.5)paint=mix(cream,red,1.-smoothstep(.057,.065,length(p-vec2(0.,.322))));
-       if(kind>1.5 && kind<2.5)paint=mix(paint,vec3(.022,.038,.055),smoothstep(.7,.81,dapples));
-       if(kind>2.5)paint=mix(red,vec3(1.,.65,.046),.72+.24*dapples);
-       vec3 iris=vec3(abs(p.x)-.066,local.y-.028,p.y-.406);
-       paint=mix(vec3(.021,.018,.03),paint,smoothstep(.009,.014,length(iris)));
-       paint+=vec3(.96)*(1.-smoothstep(.002,.005,length(iris-vec3(-.002,.005,.002))));
-       paint=mix(paint*shade,shade,step(.01,shade.r-shade.b));
+       // Soft blocks of colour glimpsed through jade water. The flank
+       // and thin fins dissolve into the pond before the back does.
+       vec3 pearl=vec3(.67,.76,.53),saffron=vec3(.96,.316,.065);
+       float crown=1.-smoothstep(.035,.124,length(local.xz-vec2(0.,.31)));
+       vec3 paint=kind<.5?mix(pearl,saffron,crown):saffron;
+       float back=smoothstep(-.061,.079,local.y);
+       float veil=1.-smoothstep(.08,.79,${water}-point.y);
        vec3 ray=normalize(point-eye);
-       float clear=1.-smoothstep(.06,.35,${water}-point.y);
-       gl_FragColor=vec4(pool(ray,paint,.21+.68*clear),1.);
+       float opacity=(.054+.24*back)*veil;
+       gl_FragColor=vec4(pool(ray,paint,opacity),1.);
        ${output}
      }`
- }),4);
+ }),3);
  fish.name='Koi';fish.frustumCulled=false;land.add(fish);
  const pose=new T.Object3D(),p=new T.Vector3(),next=new T.Vector3();
+ // The white fish sweeps in under the wharf as the train leaves. Move on
+ // broad arcs, since a fish this long cannot turn with a locomotive.
  const shoal=[
-   [0,-1.07,.52,.264,.785,.39],
-   [.88,-2.74,.67,.52,.64,-.35],
-   [-.764,-1.49,.58,.32,.51,.37],
-   [.02,-3.12,.93,.39,.46,.31]
+   [0,-2.26,1.85,.64,2.64,.15,.51],
+   [1.66,-4.33,1.49,.99,2.14,-.118,.64],
+   [-1.96,-3.6,1.13,1.42,1.83,.128,.57]
  ];
- // Blend into a parallel path on the pond side of the first bend, then dive.
  function swim(out,i,t,s){
-   const [x,z,w,h,,rate]=shoal[i],a=t*rate+i*2.6+1.21;
-   out.set(x+w*cos(a),water-.119-.025*i+.017*sin(2*a),z+h*sin(a));
-   if(i===0&&s>.5&&s<6.8){
-     const follow=T.MathUtils.smoothstep(s,.5,2.26)*(1-T.MathUtils.smoothstep(s,4.7,6.8));
-     const rail=marshRoute.at(s),ahead=marshRoute.at(s+.02).sub(rail);
-     rail.x+=.39*ahead.z/.02;rail.z-=.39*ahead.x/.02;
-     rail.y=water-.092-.131*T.MathUtils.smoothstep(s,4.2,5.8);
-     out.lerp(rail,follow);
+   const [x,z,w,h,,rate,depth]=shoal[i],a=t*rate+i*2.6+1.21;
+   out.set(x+w*cos(a),water-depth+.065*sin(2*a),z+h*sin(a));
+   if(i===0&&s>0&&s<10){
+     const follow=T.MathUtils.smoothstep(s,0,2.6)*(1-T.MathUtils.smoothstep(s,6,10));
+     const turn=(s-2.65)*.337;
+     const dive=T.MathUtils.smoothstep(s,4.7,7);
+     out.x+=(-1.95*sin(turn)-out.x)*follow;
+     out.z+=(-3.86+2.02*cos(turn)-out.z)*follow;
+     out.y+=(water-.424-.41*dive-out.y)*follow;
    }
  }
  return (t,s,speed)=>{
@@ -222,6 +227,11 @@ function garden(land,uniforms){
  for(let j=0;j<23;j++){
    pads.push([2.01*sin(j*2.4),-5.85-1.71*cos(j*1.73),.136+.19*sin(j*7)**2]);
  }
+ // Keep the floating foliage clear of the viaduct feet and low banks.
+ for(let s=0;s<lotusRoute.length;s+=.052){
+   const p=lotusRoute.at(s);
+   for(const pad of pads)pad[2]=Math.min(pad[2],Math.hypot(p.x-pad[0],p.z-pad[1])-.099);
+ }
  const shade=new T.InstancedMesh(new T.CircleGeometry(1,24).rotateX(-PI/2),
    new T.ShaderMaterial({
      transparent:true,depthWrite:false,
@@ -239,6 +249,7 @@ function garden(land,uniforms){
  land.add(shade);
  const pose=new T.Object3D();
  pads.forEach(([x,z,r],n)=>{
+   if(r<.054){shade.setMatrixAt(n,new T.Matrix4().makeScale(0,0,0));return}
    const large=n<18,angle=n*2.409;
    const dark=[0x097766,0x308539,0x146645][n%3],rim=[0xc9e954,0x91d847,0x8fd46b][n%3];
    leaves.patch(large?40:20,large?5:2,(u,t,i)=>{
@@ -261,8 +272,8 @@ function garden(land,uniforms){
  const blooms=[
    [-.55,-2.55,.655,.292,.16,1],[.861,-1.76,.51,.199,-.11,.83],
    [-.853,-.813,.365,.127,.088,.13],[1.166,-2.61,.735,.158,-.148,.16],
-   [-1.78,-3.4,.583,.27,-.161,.86],[.962,-3.336,.343,.148,.08,.71],
-   [-1.53,-5.33,.714,.253,.1,.78],[1.551,-5.88,.518,.28,.08,.91],
+   [-2.075,-3.4,.583,.27,-.161,.86],[.962,-3.336,.343,.148,.08,.71],
+   [-1.53,-5.33,.714,.253,.1,.78],[2.2,-4.89,.638,.28,.08,.91],
    [-.351,-6.5,.449,.179,-.091,.16]
  ];
  blooms.forEach(([x,z,h,r,bend,open],n)=>{
@@ -321,13 +332,13 @@ function garden(land,uniforms){
 
 function ripples(land){
  const rings=new T.InstancedMesh(new T.RingGeometry(.977,1,44).rotateX(-PI/2),
-   new T.MeshBasicMaterial({transparent:true,depthWrite:false,opacity:.48,blending:T.AdditiveBlending}),8);
+   new T.MeshBasicMaterial({transparent:true,depthWrite:false,opacity:.23,blending:T.AdditiveBlending}),6);
  rings.frustumCulled=false;land.add(rings);
  const pose=new T.Object3D(),colour=new T.Color();
- const centres=Array.from({length:4},()=>new T.Vector3());
- const ages=[0,.7,1.5,2.2];
+ const centres=Array.from({length:3},()=>new T.Vector3());
+ const ages=[0,1.2,2.4];
  return (dt,fish)=>{
-   for(let i=0;i<4;i++){
+   for(let i=0;i<3;i++){
      ages[i]+=dt;
      if(!centres[i].y||ages[i]>3.8){
        if(centres[i].y)ages[i]=0;
@@ -347,14 +358,103 @@ function ripples(land){
  };
 }
 
+// The two lacquer ribs follow the rail's curve in plan. No piles or stays
+// enter the lower train's envelope beneath the crown.
+function moonBridge(land,clock){
+ const k=kit(land),red=0xb62922,coral=0xfb5330,oak=0x623636;
+ function beam(a,b,width,height,colour){
+   const v=b.clone().sub(a),p=a.clone().lerp(b,.5);
+   k.box(colour,p.x,p.y,p.z,width,height,v.length()+.002,0,-Math.asin(v.y/v.length()),Math.atan2(v.x,v.z));
+ }
+ // The reflection needs only silhouettes, not all the faces of every timber.
+ const silhouettes=surface();
+ function strip(a,b,w,h,colour){
+   const ink=new T.Color(colour);
+   silhouettes.patch(1,1,(u,v)=>[
+     T.MathUtils.lerp(a.x,b.x,u)+w*(v-.5),
+     T.MathUtils.lerp(a.y,b.y,u)+h*(v-.5),
+     T.MathUtils.lerp(a.z,b.z,u),ink
+   ]);
+ }
+ const span=1.67;
+ for(const side of [-1,1]){
+   let last;
+   const steps=lotusRoute.bays;
+   for(let j=0;j<=steps;j++){
+     const s=lotusRoute.length*j/steps;
+     const p=lotusRoute.at(s),v=lotusRoute.at(Math.min(lotusRoute.length,s+.014))
+       .sub(lotusRoute.at(Math.max(0,s-.014))).normalize();
+     const d=(s-lotusRoute.bridge)/span;
+     const arch=Math.abs(d)<=1;
+     function at(offset,y){
+       return new T.Vector3(p.x+side*v.z*offset,y,p.z-side*v.x*offset);
+     }
+     const deck=at(.048,p.y-.032),rib=at(.066,.454-.496*d*d);
+     const cap=at(.103,p.y+.079);
+     if(last){
+       beam(last.deck,deck,.021,.019,arch?red:oak);
+       if(side===1)strip(last.deck,deck,0,.038,oak);
+       if(arch&&last.arch){
+         if(side===1)strip(last.rib,rib,0,.066,red);
+         beam(last.rib,rib,.033,.066,red);
+         beam(last.cap,cap,.016,.016,coral);
+       }
+     }
+     if(arch){
+       if(Math.abs(d)>1-lotusRoute.length/steps/span){
+         const base=at(.066,water-.008);
+         k.cyl(0x566260,base.x,water+.016,base.z,.054,.068,.044,0,8);
+         beam(base,rib,.034,.033,red);
+       }
+       beam(at(.066,p.y-.034),rib,.019,.021,red);
+       beam(at(.048,p.y-.034),at(.11,p.y-.034),.025,.018,red);
+       k.cyl(red,cap.x,cap.y-.058,cap.z,.009,.122,.008,0,6);
+       if(j%3===0)k.cyl(0xffc65a,cap.x,cap.y+.015,cap.z,.014,.022,.008,0,6);
+     }else if(j%3===1&&s>.13&&s<lotusRoute.length-.13){
+       const h=deck.y-water+.016;
+       k.cyl(oak,deck.x,deck.y-h/2,deck.z,.014,h,.012,0,6);
+       strip(deck,at(.048,water),.025,0,oak);
+     }
+     last={deck,rib,cap,arch};
+   }
+ }
+ const body=k.finish(true);
+ body.name='Moon bridge';
+ // A rippled, fading stain below the deck gives the span weight on the pond.
+ const reflection=mesh(land,silhouettes.finish(),new T.ShaderMaterial({
+   side:T.DoubleSide,forceSinglePass:true,
+   uniforms:{clock},transparent:true,depthWrite:false,vertexColors:true,
+   vertexShader:`
+     varying vec3 tint;
+     varying float height;
+     uniform float clock;
+     void main(){
+       vec3 p=position;
+       height=p.y - (${water});
+       p.x+=.016*sin(69.*height+clock*1.4+p.z*7.)*smoothstep(.0,.27,height);
+       tint=color;
+       gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+     }`,
+   fragmentShader:`
+     varying vec3 tint;
+     varying float height;
+     uniform float clock;
+     void main(){
+       if(height<0.)discard;
+       float ripple=.37+.11*sin(height*126.+clock);
+       gl_FragColor=vec4(tint*.34+vec3(.0,.044,.052),ripple*(1.-smoothstep(.03,.73,height)));
+       ${output}
+     }`
+ }),0,water*2,0);
+ reflection.scale.y=-1;
+}
+
 export function lotusHollow(root,painting){
  const land=group(root);
  land.name='Lotus Hollow';
  const clock={value:0},opening={value:1},uniforms={garden:{value:painting},clock,opening};
  horizon(land,uniforms);
- const jetty=kit(land);
- causeway(jetty);
- jetty.finish(true).name='Cedar trestles';
+ moonBridge(land,clock);
  garden(land,uniforms);
  const swim=koi(land,uniforms),rings=ripples(land),dart=dragonflies(land,clock);
  land.traverse(o=>{if(o.material)Object.assign(o.material,pane)});

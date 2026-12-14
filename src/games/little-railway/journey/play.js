@@ -1,3 +1,4 @@
+import {lotusRoute} from './lotus-route.js';
 import {lotusHollow} from './lotus.js';
 import {encounters} from './encounters.js';
 import {levitation} from './levitation.js';
@@ -111,7 +112,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    {land:wind,hooks:windHooks},
    {land:marsh.land,hooks:marshHooks,route:marshRoute}
  ];
- if(lotus)destinations.unshift({land:lotus.land,hooks:[],route:marshRoute});
+ if(lotus)destinations.unshift({land:lotus.land,hooks:[],route:lotusRoute});
  const animateWayside=wayside(batch,scenery,skyHooks);
  const nodes=levitation(batch,trackKit);
  const bridge=trestle(batch,!!scenery),sounds=mechanism(sfx);
