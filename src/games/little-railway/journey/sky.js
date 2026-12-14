@@ -274,21 +274,6 @@ export function skyWorld(root,w,h,y,painting,billows,windroot,gateModel,skyHooks
  if(crown)leafSprays(crown);
  if(gateModel)land.add(gateModel);
  else gates(k);
- const lamps=[],ripples=[];
- for(let i=0;i<22;i++){
-   const s=.3+i*(line.length-.6)/21;
-   if(Math.abs(s-line.berth)<.56)continue;
-   const p=line.at(s);
-   if(s>line.berth)ripples.push({p:p.clone(),age:(s-line.berth)*.228});
-   if(skyHooks){
-     p.y-=.02;
-     skyHooks.push({p,kind:'pendant',size:.83,i});
-     continue;
-   }
-   k.cyl(ink,p.x,p.y-.048,p.z,.003,.062);
-   pendant(k,p.x,p.y-.089,p.z,.013);
-   lamps.push([p.x,p.y-.089,p.z]);
- }
  // Two signals mark the crest. The poles sit behind the running line.
  if(skyHooks){
    for(const [i,kind,offset] of [[0,'Banner',.030],[1,'PostLamp',.017]]){
@@ -303,7 +288,7 @@ export function skyWorld(root,w,h,y,painting,billows,windroot,gateModel,skyHooks
    body.traverse(o=>{if(o.isMesh)light.baked(o,body.parent.position)});
    gateModel?.traverse(o=>{if(o.isMesh)light.baked(o,zero)});
  }
- k.finish(true).name=gateModel?'Signal shelves':'Lantern gates';
+ if(!gateModel||skyHooks)k.finish(true).name=gateModel?'Signal shelves':'Lantern gates';
  land.traverse(o=>{if(o.material)Object.assign(o.material,{stencilWrite:true,stencilRef:128,stencilFunc:T.EqualStencilFunc})});
  if(gateModel)root.add(gateModel);
  let time=0,charge=0;
@@ -313,7 +298,6 @@ export function skyWorld(root,w,h,y,painting,billows,windroot,gateModel,skyHooks
    animate(time,dusk,returnAge);
    wind(time,engine,dusk,returnAge);
    if(light)light.charge.value=charge;
-   for(const [x,y,z] of lamps)glow(x,y,z,.037+.012*power);
    for(const x of [-.36,.36])glow(x,-.13,-.03,.055);
    const z=body.parent.position.z;
    for(let j=0;j<charms.length;j++){
@@ -323,14 +307,6 @@ export function skyWorld(root,w,h,y,painting,billows,windroot,gateModel,skyHooks
    }
    const beacon=T.MathUtils.smoothstep(charge,.72,.99);
    glow(-.028,stationRise-.476,z-.051,.055+.04*power+beacon*(.083+.012*Math.sin(time*2)));
-   // The last gem sends a single ripple along the hanging lamps.
-   if(returnAge>0&&returnAge<7){
-     for(const {age,p} of ripples){
-       const strength=Math.max(0,1-Math.abs(returnAge-age)/.54);
-       if(!strength)continue;
-       glow(p.x,p.y-.069,p.z,.158*strength);
-     }
-   }
    for(let i=0;i<21;i++){
      const t=i*9.37+time*.48;
      glow(.45*Math.sin(i*21)+.035*Math.sin(t),stationRise+.125+.17*Math.cos(i*4)+.05*Math.cos(t),

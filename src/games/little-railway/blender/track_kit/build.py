@@ -131,7 +131,6 @@ def roots():
         pot('leaf' if i%3==0 else 'moss',x,-35+7*cos(i),[(z-16,12,10),(z,21,17),(z+10,8,8)],6,.12)
 
 def stone(rune):
-    clamp()
     pot('slate',0,0,[(-132,38,26),(-106,72,40),(-64,94,55),(-28,75,38)],9,.09,.23)
     if rune:
         # Layered inset socket with an open jade diamond.
@@ -150,7 +149,6 @@ def stone(rune):
     roots()
 
 def sunstone():
-    clamp()
     for j,x in enumerate([-62,54,-29,22,0]):
         y=4 if j<2 else -19 if j<4 else -42
         z=-112-10*j
@@ -200,9 +198,12 @@ def bell():
 
 source=bpy.data.collections['PAINT_SOURCE']
 objects=[]
-for name,make in zip(parts,[lambda:stone(False),lambda:stone(True),sunstone,cap,semaphore,hook,bag,bell]):
+for name,make in zip(parts,[lambda:stone(False),lambda:stone(True),sunstone,cap,semaphore,hook,bag,bell,clamp]):
     verts,faces,colors=[],[],[]
     make()
+    if name=='LR_Yoke':
+        # Thin the cedar. Raise the outer straps 2 mm clear of its top.
+        verts=[(.90*x,y,.85*z+(.002 if z==0 and abs(x)<.11 else 0)) for x,y,z in verts]
     mesh=bpy.data.meshes.new(name)
     mesh.from_pydata(verts,[],faces)
     palette=list(dict.fromkeys(colors))

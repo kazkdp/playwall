@@ -96,7 +96,7 @@ export function measure(spec,plan,interior=crossing){
  const centre=plan.centre===undefined?room/2:chain(plan.centre);
  const spans=(plan?.spans??[]).map(chain);
  const pickup=centre+hitch,drop=room+interior.berth+hitch;
- return {at,pose,room,length,centre,spans,spec,pickup,drop};
+ return {at,pose,room,length,centre,spans,spec,pickup,drop,interior};
 }
 // Transform sensed world boxes into game coordinates. Never treat a missing
 // scan as an empty room. Keep a short sweep option even on a generous scan.

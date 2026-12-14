@@ -27,10 +27,8 @@ export function furnitureBoxes(boxes,space={},glass=0,y=0){
 
 // Sample every 2 cm. Include wheel overhang on a 30 cm bend. Bridge piers,
 // crowns and cables only occupy their own bays, never the full approach.
-export function trackClear(clear,side,s,spec,extra){
+export function trackClear(clear,side,s,spec){
   const p=side.at(s);
-  const bridge=spec.bridge&&side.length-s<=spec.bays*spec.span/2+.04;
-  const tower=bridge&&spec.bridge==='suspension';
-  const portal=(bridge&&!tower)||(extra&&Math.abs(s-extra)<.10);
-  return clear(p,portal ? .184 : tower ? .17 : .11, tower ? .078 : .05, (portal||tower) ? .35 : .195);
+  const tower=spec.bridge==='suspension'&&side.length-s<=spec.bays*spec.span/2+.04;
+  return tower?clear(p,.17,.078,.35):clear(p,.11,.05,.195);
 }

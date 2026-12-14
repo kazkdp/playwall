@@ -129,7 +129,7 @@ export function fitWings(spec,limits,depth,clear,lead=.18,mineFits){
     const height=Math.sign(spec.height)*Math.min(Math.abs(spec.height),rise);
     if(mineFits&&!mineFits(height,d))continue;
     function fit(i){
-      const {width,crest,weave,deck}=spec.wings[i];
+      const {width,crest,weave}=spec.wings[i];
       const start=radius+width*(Math.min(widthLimit,limits[i])-radius);
       // Keep the unblocked wing intact. Try a modest eased hump before
       // surrendering width. The grade limiter in wing bounds its slope.
@@ -138,30 +138,24 @@ export function fitWings(spec,limits,depth,clear,lead=.18,mineFits){
        for(const wave of waves)for(const hump of (mineFits?[0]:crest?[crest,0,.15]:[0,.15])){
         const side=wing(i?1:-1,w,d,height,spec.rolling,lead,weave,hump,wave);
         if(!side)continue;
-        // Decorative fixtures may overhang the sides of the main bridge.
-        const extra=deck?side.length*.44:0;
-        if(extra&&side.length-extra<spec.bays*spec.span/2+.28)continue;
         let ok=true;
         if(side.width>limits[i]+1e-6)continue;
         for(let t=0;t<side.length+.02;t+=.02){
           const s=Math.min(t,side.length);
           const berth=spec.bridge&&side.length-s<.69;
           const fits=mineFits?clear(side.at(s),.17,berth?.26:.08,berth?.45:.27)
-            :trackClear(clear,side,s,spec,extra);
+            :trackClear(clear,side,s,spec);
           if(!fits){ok=false;break}
         }
-        if(ok)return {...side,extra,lifted:hump>crest};
+        if(ok)return {...side,lifted:hump>crest};
        }
       }
     }
     const left=fit(0),right=fit(1);
     if(!left||!right)continue;
     const flat=left.length+right.length;
-    const variant=spec.wings.some(b=>b.weave)?'slalom':left.extra?'triple deck':'bends';
-    const spans=[];
-    if(left.extra)spans.push(left.extra);
-    if(right.extra)spans.push(flat-right.extra);
-    return {variant,lifted:left.lifted||right.lifted,flat,spans,centre:left.length,height,depth:d,width:Math.max(left.width,right.width),
+    const variant=spec.wings.some(b=>b.weave)?'slalom':'bends';
+    return {variant,lifted:left.lifted||right.lifted,flat,centre:left.length,height,depth:d,width:Math.max(left.width,right.width),
       at:s=>s<=left.length?left.at(s):right.at(flat-s)};
   }
 }

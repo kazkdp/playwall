@@ -21,12 +21,13 @@ Railway independently validates vertical bounds for furniture filtering and trac
 - Centreline limits in rail metres are 0.90 ordinary, 0.96 coil, 1.16 Summit coil.
 - Main bends at 2.46 rail metres, longer slalom/multi-span trips and obstacle detours up to 2.85.
 - Full-room profiles reach ±31–38 cm on the larger rides. Compact rooms limit grade and vertical range.
-- construction.js builds overhead cedar galleries, chime portals and suspension bridges using the bay sweep.
-- levitation.js seats instanced nodes on built sleepers away from furniture, bridges and stacked turns.
-- TrackKit.glb is the uploaded artist bake (715,692 bytes). Without it the Vite glob uses procedural replacements.
-- Run python src/games/little-railway/blender/track_kit/run.py from repo root for the 128-sample master.
-- Blender 4.3 plus Python 3. Review work/Front.png and Back.png before shipping an updated model.
-- Eight parts, 5,088 triangles and one 2048² Q90 WebP atlas. Mail fittings reserved for later.
+- Only High Suspension (#6) and Summit Express (#13) use the bridge sweep. All other live rounds start on rails.
+- levitation.js enforces 2 m minimum along the closed route after scaling. Skip furniture and stacked turns.
+- Windroot replaces the hanging railway lamps with stones. Smaller Lantern Marsh stones sit over elevated bays.
+- TrackKit.glb retains the uploaded WebP atlas. LR_Yoke is a separate fixed mesh with straps 2 mm proud.
+- Align yoke with sleeper pitch, seated 1 mm into the wood. Only the stones bob. Use procedural fallback without GLB.
+- Run python src/games/little-railway/blender/track_kit/run.py from repo root for a new 128-sample bake.
+- Nine parts, 4,512 triangles and one 2048² WebP atlas. Mail and overhead fittings are reserved for later.
 - Debug shows measured left/right/forward reach. Keep 14 sequential builds. Shuffle and waystops remain deferred.
 - Low obstructions may trigger an eased rise. Crossings lift together to preserve separation.
 - Ignore flush wall boxes within 3 cm of the glass. Only full, usable scans constrain extents.
@@ -37,8 +38,8 @@ Railway independently validates vertical bounds for furniture filtering and trac
 - Keep summer-sky.webp for daylight. Shared texture loading moved to texture.js.
 
 ## Checks and next steps
-- 182 railway and 185 repository tests passed, 72 Blender gear poses clear. Production build includes TrackKit.
-- Uploaded TrackKit passed fit, 55.368% unique UV coverage, zero repeated pixels and WebP decode.
+- 184 railway and 185 repository tests passed, 72 Blender gear poses clear. Production build includes TrackKit.
+- Split TrackKit passed Blender fit, 41.21% unique UV coverage, zero repeated pixels and WebP decode.
 - No physical Quest verification of this milestone. Debug remains opt-in only.
-1. Compare gate height, early crossings and chime clearance in passthrough.
+1. Check the brass strip and sleeper contact up close on a sloping curve in passthrough.
 2. Rerun railway clearance tests after any mesh changes.

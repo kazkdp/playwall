@@ -38,7 +38,8 @@ test('compact layout on a missing scan or nearby furniture',()=>{
 import {OBB} from 'three/addons/math/OBB.js';
 import {InstancedMesh,MeshBasicMaterial,Matrix4} from 'three';
 import {existsSync} from 'node:fs';
-import {levitation} from './levitation.js';
+import {levitation,sockets} from './levitation.js';
+import {skyRoute,marshRoute} from './valley-route.js';
 const kit=existsSync(new URL('../model/TrackKit.glb',import.meta.url))?await loadScene('TrackKit'):null;
 import {trestle} from './construction.js';
 import {wayside} from './wayside.js';
@@ -51,30 +52,34 @@ for(const index of [2,3,4,5,6,7])test(route(index).spec.name+' clears the train 
  checkBridge(route(index,context));
 });
 
+function sleepers(path,a,b,inside=false){
+ const count=Math.ceil((b-a)/.033);
+ return Array.from({length:count},(_,i)=>{
+   const step=(b-a)/count,s=a+(i+.5)*step;
+   const d=path.at(s+step/2).sub(path.at(s-step/2)).normalize();
+   return {s,p:path.at(s),idx:inside?-1:i,angle:Math.atan2(d.x,d.z),pitch:-Math.asin(d.y)};
+ });
+}
+
 function checkBridge(path,context){
  const batches=[];
  const batch=(geo,color,n)=>{
    const b=new InstancedMesh(geo,new MeshBasicMaterial(),n);batches.push(b);return b;
  };
- const bridge=trestle(batch,true,!!(context&&kit));
+ const bridge=trestle(batch,true);
  bridge.reset(path);
  bridge.claim(bridge.points.map(()=>true),0);
  bridge.draw(2);
  wayside(batch,props)(bridge.fixtures,bridge.starts,2,.33,new Vector3(),()=>{});
  if(context){
    const nodes=levitation(batch,kit);
-   const count=Math.ceil((path.room-.72)/.033);
-   const rail=Array.from({length:count},(_,idx)=>{
-     const s=.36+(idx+.5)*(path.room-.72)/count;
-     const d=path.at(s+.001).sub(path.at(s-.001)).normalize();
-     return {s,p:path.at(s),idx,angle:Math.atan2(d.x,d.z),pitch:-Math.asin(d.y)};
-   });
+   const rail=sleepers(path,.36,path.room-.36);
    nodes.reset(path,rail,context);
    // Include a second phase of the mobile fittings in the swept volume.
    const starts=rail.map(()=>0);
-   nodes.draw(bridge,starts,2,-1,()=>{});
+   nodes.draw(starts,2,-1,()=>{});
    for(const o of batches.filter(b=>b.name.startsWith('TrackKit ')))batches.push(o.clone());
-   nodes.draw(bridge,starts,3.45,-1,()=>{});
+   nodes.draw(starts,3.45,-1,()=>{});
  }
  const parts=[],matrix=new Matrix4();
  for(const solid of batches){
@@ -407,7 +412,7 @@ test('full room puts hero decks near the wall and clears both sides of gate heig
  for(const [i,recipe] of builds.entries()){
    const {path,diagnostics}=buildRoute(i,ctx);
    assert.equal(diagnostics.actual,recipe.name);
-   if(recipe.bridge){
+   if(recipe.bridge||recipe.shape){
      const depths=[path.centre,...path.spans].map(d=>path.at(d).z*ctx.scale);
      assert.ok(depths.some(z=>z>=.6&&z<=2),recipe.name);
    }
@@ -417,4 +422,64 @@ test('full room puts hero decks near the wall and clears both sides of gate heig
      assert.ok(low<=-.30&&high>=.30,recipe.name);
    }
  }
+});
+
+test('only the two showcase builds require a bridge sweep',()=>{
+ const bridge=trestle((geo,color,n)=>new InstancedMesh(geo,new MeshBasicMaterial(),n),true);
+ for(const [i,recipe] of builds.entries()){
+   const {path}=buildRoute(i,compact);
+   const showcase=[5,12].includes(i);
+   bridge.reset(path);
+   assert.equal(bridge.points.length>0,showcase,recipe.name);
+   assert.equal(path.spec.bridge,showcase?'suspension':undefined);
+ }
+});
+
+test('stone spacing covers the entire loop including gate seams and raised marsh bays',()=>{
+ for(const interior of [skyRoute,marshRoute]){
+   for(const ctx of [compact,{...openPlan,scale:.8},{...openPlan,scale:.48}]){
+     for(const [i,recipe] of builds.entries()){
+       const {path}=buildRoute(i,ctx,interior);
+       const segments=[...sleepers(path,.36,path.room-.36),...sleepers(path,path.room-.36,path.length,true)];
+       const seats=sockets(path,segments,ctx);
+       assert.ok(seats.some(a=>a.idx<0),recipe.name);
+       assert.ok(seats.some(a=>a.idx>=0),recipe.name);
+       for(const [j,a] of seats.entries()){
+         const next=seats[j+1]?.s??(path.length+seats[0].s);
+         assert.ok((next-a.s)*ctx.scale>=2,recipe.name);
+         if(a.idx<0&&interior===marshRoute){
+           assert.ok(a.p.y-.022-.18*a.size>-.046,'submerged stone');
+         }
+       }
+     }
+   }
+ }
+});
+
+test('cedar stays seated on pitched sleepers while the stone moves independently',()=>{
+ const ctx={...openPlan,scale:.8}, {path}=buildRoute(9,ctx);
+ const segments=sleepers(path,.36,path.room-.36);
+ const seats=sockets(path,segments,ctx);
+ const batches=[];
+ const nodes=levitation((geo,color,n)=>{
+   const b=new InstancedMesh(geo,new MeshBasicMaterial(),n);
+   batches.push(b);return b;
+ },kit);
+ nodes.reset(path,segments,ctx);
+ const starts=segments.map(()=>0);
+ nodes.draw(starts,1,-1,()=>{});
+ const yoke=batches.find(o=>o.name==='TrackKit Yoke');
+ const matrix=new Matrix4();
+ assert.equal(yoke.count,seats.length);
+ for(const [j,a] of seats.entries()){
+   yoke.getMatrixAt(j,matrix);
+   const bottom=a.p.clone().add(new Vector3(0,-.015,0));
+   const normal=new Vector3().setFromMatrixColumn(matrix,1).normalize();
+   bottom.addScaledVector(normal,-.007);
+   assert.ok(Math.abs(new Vector3().setFromMatrixPosition(matrix).sub(bottom).dot(normal)-.001)<1e-6);
+ }
+ const before=yoke.instanceMatrix.array.slice(),stone=batches[0].instanceMatrix.array.slice();
+ nodes.draw(starts,2,-1,()=>{});
+ assert.deepEqual(yoke.instanceMatrix.array,before);
+ assert.notDeepEqual(batches[0].instanceMatrix.array,stone);
 });

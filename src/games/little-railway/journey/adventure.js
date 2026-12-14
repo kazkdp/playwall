@@ -90,7 +90,7 @@ export function adventure(spec,limits,depth,clear,mineFits){
             const s=Math.min(t,side.length);
             const station=side.length-s<.62;
             const fits=mineFits?clear(side.at(s),.17,station?.26:.11,station?.44:.26)
-              :trackClear(clear,side,s,spec,side.spans.find(d=>Math.abs(d-s)<=.28));
+              :trackClear(clear,side,s,spec);
             if(!fits){ok=false;break}
           }
           if(ok)return side;

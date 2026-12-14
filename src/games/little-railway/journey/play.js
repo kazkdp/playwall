@@ -105,7 +105,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
  const marsh=lanternMarsh(root,marshModel,billows,engine,car,lampPos);
  const animateWayside=wayside(batch,scenery,skyHooks);
  const nodes=levitation(batch,trackKit);
- const bridge=trestle(batch,!!scenery,!!trackKit),sounds=mechanism(sfx);
+ const bridge=trestle(batch,!!scenery),sounds=mechanism(sfx);
  const sparks=batch(new T.OctahedronGeometry(.0027),0xffd764,360,false);
  sparks.count=0;
  const clouds=[],stack=engine.getObjectByName('Exhaust'),pipe=engine.getObjectByName('Whistle');
@@ -153,7 +153,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    else sky(dtFrame,dusk,power,glow,engine.position,state.phase==='return'?timer:0,charge);
    glow(lampPos.x,lampPos.y,lampPos.z,.035);
    illuminate(path,distance,Math.max(light.night.value,state.route.bridge==='suspension'?.7:0));
-   nodes.draw(bridge,starts,elapsed,distance,glow);
+   nodes.draw(starts,elapsed,distance,glow);
    animateWayside(bridge.fixtures,bridge.starts,
      elapsed,dtFrame,engine.position,glow);
    if(state.route.bridge==='suspension'){
@@ -229,7 +229,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    sounds.reset();
    bridge.reset(path);
    state.beamCount=bridge.points.length;
-   state.bridges=path.spans.length+(path.spec.bridge?1:0);
+   state.bridges=path.spec.bridge?1+path.spans.length:0;
    beamSweep=sweep(bridge.points);
    bridge.draw(elapsed);
    builder=sweep(points);state.total=points.length;state.built=0;dirty=true;

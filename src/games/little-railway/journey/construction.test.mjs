@@ -1,4 +1,3 @@
-import {wayside} from './wayside.js';
 import {headlight} from './headlight.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -69,33 +68,6 @@ test('coalesces simultaneous impacts, keeps metal after wood and drops stale cue
   assert.equal(events.length,5);
 });
 
-
-test('gallery lanterns wait for their bay and clear on reset',()=>{
-  const parts=[];
-  const animate=wayside((...args)=>{const o=batch(...args);parts.push(o);return o});
-  const bridge=trestle(batch);
-  bridge.reset(route(2));
-  const [pendants,mill,sails]=parts,lights=[];
-  const draw=t=>animate(bridge.fixtures,bridge.starts,t,1/30,new Vector3(),(...args)=>lights.push(args));
-  draw(0);
-  assert.ok(parts.every(o=>o.count===0));
-  bridge.claim(bridge.points.map(()=>true),.5);
-  draw(.59);
-  assert.equal(lights.length,0);
-  draw(1.8);
-  assert.equal(lights.length,3);
-  assert.equal(pendants.count,3);
-  assert.equal(mill.count,0);
-  assert.equal(sails.count,0);
-  const snapshot=parts.map(o=>o.instanceMatrix.array.slice());
-  draw(2.2);
-  assert.notDeepEqual(pendants.instanceMatrix.array,snapshot[0]);
-  assert.deepEqual(mill.instanceMatrix.array,snapshot[1]);
-  assert.deepEqual(sails.instanceMatrix.array,snapshot[2]);
-  bridge.reset(route(1));
-  draw(3);
-  assert.ok(parts.every(o=>o.count===0));
-});
 
 test('headlamp aims along a bend, gets brighter at dusk and fades before the wall',()=>{
   const path=route(3);
