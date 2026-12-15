@@ -1,0 +1,99 @@
+// The two bakes have different UV islands. Load only the closest wall width.
+import { AssetManager, Float32BufferAttribute, Mesh, Vector3 } from '@iwsdk/core';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { boughY, trunkRadius } from './tree-shape.js';
+import compactUrl from './art/elderbloom-compact.glb?url';
+import wideUrl from './art/elderbloom-wide.glb?url';
+
+const compact = { url: compactUrl, width: 1.10, height: 0.66 };
+const wide = { url: wideUrl, width: 1.85, height: 1.30 };
+
+// Both GLBs are in wall metres, with identity transforms and one shared atlas.
+// Fit the trunk and openings separately, using the same warp on both sides of
+// every join. Depth stays in metres so the rack keeps its clearance.
+function fitTree(scene, source, w, h) {
+  const parts = scene.children;
+  const bark = parts[0]?.material;
+  if (parts.length !== 6 || !bark?.map || !bark.normalMap || !bark.roughnessMap ||
+      !parts.every(p => p.isMesh && p.material === bark)) {
+    throw new Error('Incomplete Elderbloom wood or texture atlas');
+  }
+  const geometry = mergeGeometries(parts.map(p => p.geometry));
+  const { position, normal } = geometry.attributes;
+  const r0 = trunkRadius(source.width), r = trunkRadius(w);
+  const trunkScale = r / r0;
+  const windowScale = (w / 2 - r) / (source.width / 2 - r0);
+  const shade = new Float32BufferAttribute(new Float32Array(position.count * 3), 3);
+  const n = new Vector3();
+  let i = 0;
+  for (const part of parts) {
+    const bough = part.name.startsWith('Jewel');
+    const hollow = part.name.startsWith('Hollow');
+    const sy = bough ? 1 : h / source.height;
+    const end = i + part.geometry.attributes.position.count;
+    for (; i < end; i++) {
+      const x = position.getX(i), y = position.getY(i);
+      const centre = Math.abs(x) <= r0;
+      const sx = centre ? trunkScale : windowScale;
+      const px = centre ? x * sx : Math.sign(x) * (r + (Math.abs(x) - r0) * sx);
+      // Preserve the chain attachment line and branch thickness at any height.
+      const py = bough ? y - boughY(x, source.width, source.height) + boughY(px, w, h) : y * sy;
+      position.setXY(i, px, py);
+      // The lanterns sit close to the bark. Reserve the brightest values for
+      // glass and grade the recess by depth without affecting the valley.
+      const depth = Math.max(0, -position.getZ(i));
+      const light = hollow ? .49 - 1.9 * depth : .56;
+      shade.setXYZ(i, light, light, light);
+      n.fromBufferAttribute(normal, i);
+      n.set(n.x / sx, n.y / sy, n.z).normalize();
+      normal.setXYZ(i, n.x, n.y, n.z);
+    }
+  }
+  geometry.setAttribute('color', shade);
+  const mesh = new Mesh(geometry, bark.clone());
+  mesh.material.vertexColors = true;
+  mesh.name = 'Elderbloom';
+  return mesh;
+}
+
+export function mountTree(wall, w, h, fallback) {
+  const source = w < (compact.width + wide.width) / 2 ? compact : wide;
+  // The SDK owns the source textures for this visit. Keep them out of its
+  // permanent cache, and detach the merged mesh before PlayWall frees the wall.
+  const assets = AssetManager.createGLTFLoadTransaction();
+  let tree, disposed = false;
+  function showFallback() {
+    if (disposed || tree) return;
+    tree = fallback();
+    wall.add(tree);
+  }
+  // Keep the existing playable frame available if a download stalls during prewarm.
+  const timer = setTimeout(showFallback, 2700);
+  const loading = assets.stage(source.url, 'elderbloom').then(({ gltf }) => {
+    if (disposed) return;
+    const model = fitTree(gltf.scene, source, w, h);
+    if (tree) detach();
+    tree = model;
+    wall.add(tree);
+  }).catch(error => {
+    if (disposed) return;
+    console.warn('Potion Pour is using the procedural tree', error);
+    showFallback();
+  }).finally(() => clearTimeout(timer));
+
+  function detach() {
+    tree.removeFromParent();
+    tree.geometry.dispose();
+    tree.material.dispose();
+  }
+  return {
+    get ready() { return !!tree; },
+    dispose() {
+      disposed = true;
+      clearTimeout(timer);
+      if (tree) detach();
+      // A pending stage must settle before rollback can free its resources.
+      loading.then(() => assets.rollback());
+    },
+  };
+}

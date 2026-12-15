@@ -1,15 +1,18 @@
 # Potion Pour handover
 
 Kas approved the enchanted tree with two windows after the glass and flow pass at 80b6eb0.
-The playable world and Blender handoff are ready for further modelling. Kas will test later.
+Antigravity's baked Elderbloom wood is integrated. Kas will test on Quest later.
 
 ## Enchanted world
-- tree-shape.js generates the hollow, jewel bough, two openings and root forks in wall metres. Leave the centre darkest for glass readability. No progress plate or corner buttons.
+- elderbloom.js stages one art/elderbloom-*.glb on the main thread via IWSDK. Compact is 1.10 × 0.66 m, Wide is 1.85 × 1.30 m. Choose Wide at 1.475 m width. Keep the six wood meshes at identity with one shared colour, normal and roughness atlas set.
+- The runtime merges 17,350 triangles into one draw, fits the trunk and windows separately and leaves depth in metres. Keep the centre darkest behind the glass. tree-shape.js defines trunk and pendant placement and the fallback on slow or failed loads.
+- The deepest bark is at z=-0.1293. The supports reach z=-0.135 and the valley is at -0.14. Front bark stays at or behind z=0.073. Keep the 0.0955 m back-tier glass plane clear.
 - garden.js uses art/valley.webp, bark.webp and botanical.webp. The landscape uses a per-eye ray through the wall, painted depth and animated water. It has no separate camera or mask. PlayWall owns the unfold stencil.
 - shelf.js holds six hanging crystal level markers, the lanterns used for mystery reveals, the rack, and curios on large walls. The two former corner poke entities and touch checks were removed. Undo and reload are dev helpers only.
 - Vines grow past the corners, flowers open, butterflies and fireflies enter the room. Completed colours affect lights and water. Keep foliage behind the nearest back-tier glass at z=0.0955 m.
-- The Antigravity kit contains a packed Blender 4.3 file, Compact and Wide snapshots, reference props and wood-only GLBs. Keep references out of any returned model. The live tree adapts to arbitrary walls. The game has no dependency on the kit.
-- 30 active tests and production build passed. IWER checked launch, eight-bottle loading and return home. Chromium simulated pours, inactive corners and transitions. Sampled frame and foliage clearances across eight wall sizes. Quest 3 review pending.
+- The returned Elderbloom_Sculpted.blend uses Blender 5.3. Runtime GLBs come directly from Potion-Pour-Elderbloom-Baked.zip. The game owns all props. No progress plate or corner buttons.
+- Baked integration passed 30 tests, the production build and Chromium checks of 1,500 support placements, six gem attachments across ten sizes, failed loads, exit during loading, pouring and level 14 to 15. No input changes.
+- The earlier procedural pass used IWER for launch, eight-bottle loading and return home. Quest 3 review pending.
 
 ## What to preserve
 - Work in src/games/potions and its own tests. Follow the repo AGENTS.md.
@@ -35,6 +38,6 @@ The playable world and Blender handoff are ready for further modelling. Kas will
 - Geometry check measured 3 mm minimum wall thickness, 4 mm rack clearance, 101 mm between adjacent bottles and at least 1.6 mm cork clearance inside the neck.
 
 ## Next checkpoint
-1. Refine the trunk and branch joins in Blender. Keep the hanging crystals, clearances and dark hollow, and preserve wall scaling.
+1. Check the baked models on Quest at compact and wide sizes, including first load, re-entry, central wood contrast and pendant visibility.
 2. On the next Quest pass check near and oblique window views, passthrough edges, lantern reveals, level 14 glass contrast and frame pacing.
 3. Check high pours, wrist turns, final beads and the cork melody on hardware before making further changes to flow.

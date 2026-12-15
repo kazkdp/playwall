@@ -4,7 +4,7 @@ import {
   RingGeometry, ConeGeometry, TorusGeometry, OctahedronGeometry, PlaneGeometry,
   BufferGeometry, Float32BufferAttribute,
   MeshStandardMaterial, MeshBasicMaterial, PointLight, Sprite, SpriteMaterial,
-  Color, DoubleSide, AdditiveBlending,
+  Color, Vector3, DoubleSide, AdditiveBlending,
 } from '@iwsdk/core';
 import { textures, disposeTree } from '../kit.js';
 import { createGarden } from './garden.js';
@@ -381,15 +381,20 @@ export function createApothecaryShelf({ wallGroup, pw, ph }) {
       p.position.set(cx, y, tr.z - plankDepth * 0.5);
       planksGroup.add(p);
       // Bridge the recessed trunk and the curved back edge of each plank.
-      const anchorZ = -0.11;
+      const anchorZ = -0.135;
       const anchorY = Math.max(y - 0.004, -ph * 0.435);
       const rise = y - 0.004 - anchorY;
       const reach = tr.z - plankDepth * 0.5 + 0.028 - anchorZ;
-      const rodLen = Math.hypot(reach, rise);
+      const limit = trunkRadius(pwCur) * 0.78;
       for (const sx of [-1, 1]) {
+        const tipX = cx + sx * width * 0.36;
+        const anchorX = Math.max(-limit, Math.min(limit, tipX));
+        const rodLen = Math.hypot(tipX - anchorX, reach, rise);
         const rod = new Mesh(new CylinderGeometry(0.006, 0.006, rodLen, 8), rodMat);
-        rod.rotation.x = Math.atan2(reach, rise);
-        rod.position.set(cx + sx * width * 0.36, anchorY + rise * 0.5, anchorZ + reach * 0.5);
+        rod.quaternion.setFromUnitVectors(
+          new Vector3(0, 1, 0), new Vector3(tipX - anchorX, rise, reach).normalize()
+        );
+        rod.position.set((anchorX + tipX) * 0.5, anchorY + rise * 0.5, anchorZ + reach * 0.5);
         planksGroup.add(rod);
       }
     }

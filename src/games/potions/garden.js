@@ -6,6 +6,7 @@ import {
   ShaderMaterial, SRGBColorSpace, TextureLoader, TubeGeometry, Vector3,
 } from '@iwsdk/core';
 import { canvasTex, textures } from '../kit.js';
+import { mountTree } from './elderbloom.js';
 import { makeTree, trunkRadius } from './tree-shape.js';
 import valleyUrl from './art/valley.webp?url';
 import barkUrl from './art/bark.webp?url';
@@ -281,7 +282,8 @@ export function createGarden(wall,room,w,h) {
   const bark=load(barkUrl), landscape=load(valleyUrl);
   bark.wrapS=bark.wrapT=RepeatWrapping;
   const windowView=valley(w,h,landscape);
-  wall.add(frame(w,h,bark),windowView);
+  wall.add(windowView);
+  const tree = mountTree(wall, w, h, () => frame(w,h,bark));
   const foliage=plants(room,w,h,load(leavesUrl));
   const insects=[butterfly(room,-1),butterfly(room,1)];
   const lights=fireflies(room,w,h);
@@ -289,7 +291,7 @@ export function createGarden(wall,room,w,h) {
   const tint=new Color(0), tmp=new Color();
   let age=0, progress=0, pulse=0, colors=[];
   return {
-    get ready(){ return pending===0; },
+    get ready(){ return pending===0 && tree.ready; },
     bark,
     enchant(next,k) {
       pulse=next.length>colors.length ? 1 : 0;
@@ -310,8 +312,8 @@ export function createGarden(wall,room,w,h) {
     },
     dispose() {
       foliage.dispose();
-      // The wall owner releases the frame and its bark map. Shader uniforms
-      // are outside the owner's map traversal.
+      tree.dispose();
+      bark.dispose();
       landscape.dispose();
     },
   };
