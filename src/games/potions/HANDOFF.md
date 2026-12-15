@@ -1,13 +1,16 @@
 # Potion Pour handover
 
 Kas approved the enchanted tree with two windows after the glass and flow pass at 80b6eb0.
-The seven environment passes are integrated. The next review is on Quest 3.
+Live at 8ff8c0b, the painted cottage and falls read flat to Kas in the headset. Keep the baked frame. The new valley is a local spatial prototype pending the Antigravity art pass.
 
 ## Enchanted world
 - elderbloom.js stages one art/elderbloom-*.glb on the main thread via IWSDK. Compact is 1.10 × 0.66 m, Wide is 1.85 × 1.30 m. Choose Wide at 1.475 m width. Keep the six wood meshes at identity with one shared colour, normal and roughness atlas set.
 - The runtime merges 17,350 triangles into one draw, fits the trunk and windows separately and leaves depth in metres. Keep the centre darkest behind the glass. tree-shape.js defines trunk and pendant placement and the fallback on slow or failed loads.
-- The deepest bark is at z=-0.1293. The supports reach z=-0.135. The nearest painted terrain is at -0.25. Front bark stays at or behind z=0.073. Keep the 0.0955 m back-tier glass plane clear.
-- valley.js fits art/valley.webp to a cut skyline, cottage at -1.04 m, falls at -1.68 m, sloping foreground and ridge at -4.8 m. Both eyes see fixed geometry clipped at the wall. PlayWall owns the unfold stencil.
+- The deepest bark is at z=-0.1293. The supports reach z=-0.135. The prototype terrain starts at -0.19 and the foliage cards stay at or behind -0.158. Front bark stays at or behind z=0.073. Keep the 0.0955 m back-tier glass plane clear.
+- valley-layout.js fits the walk, house, spring and flight anchors in wall metres. The door sits at -2.68 m. The falls travel from -3.04 through -2.76 to -2.42 m. At the reference eyes the roof spans 57% of each measured opening. Keep the world fixed when leaning.
+- cottage.js, woodland.js and spring.js build geometry through valley-mesh.js. valley.js batches land, foliage, water and sky into four draws and clips each eye at the wall. Only the distant ridge at -5.45 m and water reflections sample valley.webp. PlayWall owns the unfold stencil.
+- VALLEY-BRIEF.md describes the Antigravity delivery. The Blender 4.3 kit contains both scenes, cameras, named anchors, guides and an exporter. Only the nine static meshes per size go back. Preserve procedural water, plants, flight corridors, smoke, spray and depth clipping during integration.
+- The prototype passed 32 game tests, production build, simulated stereo gameplay and ten wall-size checks. Blender export and reimport matched both layouts at 29,114 static triangles each. No Quest measurements of this prototype yet.
 - garden.js owns the atlas, three inner herb depths, matched shader uniforms and cleanup. shelf.js passes the existing head, hands, held bottles and play phase. The existing space() supplies room limits on entry. No new tracking permissions.
 - shelf.js holds six hanging crystal level markers, the lanterns used for mystery reveals, the rack, and curios on large walls. The two former corner poke entities and touch checks were removed. Undo and reload are dev helpers only.
 - vines.js shares six paths and wind between the growth shader, butterfly perches and lights. Growth continues across levels. Keep Home clear beside the right edge and hold central foliage behind the glass.
@@ -47,6 +50,6 @@ The seven environment passes are integrated. The next review is on Quest 3.
 - Geometry check measured 3 mm minimum wall thickness, 4 mm rack clearance, 101 mm between adjacent bottles and at least 1.6 mm cork clearance inside the neck.
 
 ## Next checkpoint
-1. Check stereo depth near the chimney and falls on Quest at compact and wide sizes. Lean sideways, then inspect the sill, flower perches, butterfly turns and light trails.
+1. Inspect the returned valley meshes against the Blender anchors. Verify the path, eaves, waterline and both cascade joins at both sizes and from oblique views before publishing.
 2. Brush the vines, hold a bottle still, then pour. Check the Home ring, lantern reveals, spatial mix, room reach, re-entry and level 14 frame pacing.
 3. Check high pours, wrist turns, final beads and the cork melody on hardware before making further changes to flow.

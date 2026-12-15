@@ -1,4 +1,4 @@
-// Painted valley behind the wall, carved tree at the opening, living plants in the room.
+// Woodland valley behind the wall, carved tree at the opening, living plants in the room.
 import {
   BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedMesh, Mesh,
   MeshBasicMaterial, ShaderMaterial, Object3D, PlaneGeometry, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector2, Vector3, Vector4,
@@ -68,7 +68,7 @@ function plants(group, w,h, atlas, magic) {
     leaf(2,side*.41*w,-h*.34,.065,.108,-side*.52);
     leaf(3,side*.441*w,-h*.367,.085,.073,side*.25);
     // Inner ledge herbs at three depths. Each eye sees a different overlap
-    // between these, the timber sill and the painted path behind them.
+    // between these, the timber sill and the stone path behind them.
     for(let i=0; i<6; i++) {
       const x = r + span*(.18+.13*i);
       leaf(i%3===0 ? 3 : 2,side*x,-h*(.448+.028*sin(i*3.6)), -.155-.052*(i%3),
@@ -172,14 +172,15 @@ export function createGarden(wall,room,w,h,space,onBloom,ambience) {
     home: {value:homeLane(w,space)}, head: {value:new Vector3(0,0,10)},
     left: {value:new Vector3(0,0,10)}, right: {value:new Vector3(0,0,10)},
   };
-  const valley = createValley(w,h,landscape,magic);
+  const atlas=load(leavesUrl);
+  const valley = createValley(w,h,landscape,magic,atlas,bark);
   wall.add(valley.mesh);
   const tree = mountTree(wall, w, h, () => frame(w,h,bark), lighting);
-  const foliage = plants(room,w,h,load(leavesUrl),magic);
+  const foliage = plants(room,w,h,atlas,magic);
   const paths = gardenPaths(w,h,space);
   growGarden(room,paths,magic);
   const petals = createDrift(room,w,h,space,magic);
-  const insects = createButterflies(room,paths,w,h,magic);
+  const insects = createButterflies(room,paths,w,h,magic,valley.anchors);
   const lights = createWisps(room,w,h,paths,insects.flights,magic,space,valley,onBloom);
   const tint = new Color(0), tmp = new Color();
   let colors = [];

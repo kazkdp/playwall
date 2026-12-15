@@ -86,8 +86,8 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, onB
   const points=paths.flatMap(({crown,tassel,sill})=>
     [[crown,.66],[tassel,.89],[sill,.79]].map(([curve,start])=>({tip:curve.getPointAt(1),start})));
   const echoes=Array.from({length:6},()=>({age:10,from:new Vector3(),to:new Vector3(),colour:new Color()}));
-  const chimney = new Vector3(...valley.chimney);
-  const spray = new Vector3(...valley.spray);
+  const chimney = new Vector3(...valley.anchors.Chimney);
+  const spray = new Vector3(...valley.anchors.Pool);
   let cursor=0, lastChime=-1;
   function release(origin, hex, note) {
     const e=echoes[cursor++ % echoes.length];

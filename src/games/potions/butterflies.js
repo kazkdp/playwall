@@ -110,7 +110,7 @@ function butterflyMesh(count,magic) {
   return {mesh,flap,dispose(){mesh.dispose(); paint.dispose();}};
 }
 
-export function createButterflies(room, paths, w,h, magic) {
+export function createButterflies(room, paths, w,h, magic, anchors) {
   const flights=[];
   const mid=(w*.5+trunkRadius(w))*.5;
   for(const {side,tassel,sill} of paths) {
@@ -119,14 +119,21 @@ export function createButterflies(room, paths, w,h, magic) {
       const x=max(.42,w*.43), z=perch.z;
       const y=lower ? -1 : 1;
       const at=(a,b,c)=>new Vector3(side*a,y*b,c);
-      const portal=at(mid,.086*h,-.205);
+      // Fly down the stone walk or skim the spring before crossing the
+      // opening. All waypoints remain stationary as the player leans.
+      const origin=new Vector3(...(side<0 ? anchors.WalkFlight : anchors.PondFlight));
+      origin.y+=y*.073*h;
+      const portal=at(mid,.086*h,-.14);
+      const turn=origin.clone().lerp(portal,.52);
+      turn.y+=.11*h;
+      turn.x+=.057*y;
       const edge=at(max(mid,w*.405),.105*h,.043);
       const far=at(x+.13,.10*h+.04,z+.23);
       const over=perch.clone().add(at(.035,.075,.04));
       const start=perch.clone().add(at(-.074,.126,.092));
-      const inbound=new CatmullRomCurve3([portal,edge,at(x,.12*h,.22),far,over,perch]);
+      const inbound=new CatmullRomCurve3([origin,turn,portal,edge,at(x,.12*h,.22),far,over,perch]);
       const outbound=new CatmullRomCurve3([perch,start,at(x+.25,.19*h,z+.14),
-        at(x+.085,.06*h,.32),edge,portal]);
+        at(x+.085,.06*h,.32),edge,portal,turn,origin]);
       flights.push({side,lower,inbound,outbound,position:new Vector3(),goal:new Vector3(),size:0,alarm:0,curious:0});
     }
   }
