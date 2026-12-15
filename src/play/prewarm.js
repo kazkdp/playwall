@@ -49,10 +49,16 @@ export function createPrewarm(renderer, scene, camera, roots, { loaded = () => t
   // finish + textures to send) once both passes are done
   let firstTotal = parts.length, built = 0, secondTotal = 0, gpuTotal = 0;
   const now = () => performance.now();
+  // The slowest single piece of the last step, {label, ms} (the loading report).
+  let slow = null;
+  const note = (label, t0) => { const ms = now() - t0; if (!slow || ms > slow.ms) slow = { label, ms }; };
+  const nameOf = o => o.name || o.parent?.name || o.type;
   function build(o) {
     built++;
+    const t0 = now();
     renderer.compile(one(o), camera, scene);
     for (const m of [].concat(o.material)) materials.add(m);
+    note(`shader for ${nameOf(o)}`, t0);
   }
   // The game's textures (and those of the materials it warms for later).
   function collect(list) {
@@ -76,10 +82,11 @@ export function createPrewarm(renderer, scene, camera, roots, { loaded = () => t
       if (!compiled) return .5 + .2 * Math.min(1, built / Math.max(1, secondTotal));
       return .7 + .3 * (1 - (materials.size + textures.size) / Math.max(1, gpuTotal));
     },
+    get slowest() { return slow; },
     // One frame of work; returns true once the game is ready to be shown.
     step(dt) {
       if (this.done) return true;
-      t += dt;
+      t += dt; slow = null;
       const end = now() + BUDGET;
       try {
         // 1. Build the shader programs, one part of the game at a time.
@@ -110,14 +117,15 @@ export function createPrewarm(renderer, scene, camera, roots, { loaded = () => t
           // extension, ask for each one (that waits for it) a few per frame.
           for (const m of materials) {
             if (now() >= end) break;
-            const program = renderer.properties.get(m)?.currentProgram;
+            const program = renderer.properties.get(m)?.currentProgram, t0 = now();
             if (program && !(parallel ? program.isReady() : (program.getUniforms(), true))) continue;
+            if (!parallel && program) note(`shader finishing (${m.name || m.type})`, t0);
             materials.delete(m);
           }
           // 3. Send the textures to the GPU, a few per frame.
           for (const tx of textures) {
             if (now() >= end) break;
-            if (sendable(tx)) renderer.initTexture(tx);
+            if (sendable(tx)) { const t0 = now(); renderer.initTexture(tx); note(`picture ${tx.image?.width ?? '?'}x${tx.image?.height ?? '?'}${tx.name ? ' ' + tx.name : ''}`, t0); }
             textures.delete(tx);
           }
         }

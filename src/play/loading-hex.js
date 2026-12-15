@@ -1,9 +1,10 @@
 // The loading hex (Kas, 2026-12-15: "the wall collapses into a single
 // hexagon, it glows, then it expands into the game world; this is our loading
 // screen"). A heavy game opens with the wall's eye shut (blink.js); this is
-// what you see meanwhile: one glowing hex where the chosen portal was, deep
-// swirling energy inside, a charge running round its rim, a heartbeat, and a
-// burst when the game is ready.
+// what you see meanwhile: one crisp neon hex where the chosen portal is, a
+// smoked glass pane inside, a fine line filling round its rim as the game
+// loads, a slow heartbeat glow, and it opens when the game is ready (Kas
+// 2026-12-15: the first version's swirling galaxy "looks cheap": no image).
 // The trick: it is an SDK quad layer (IWSDK XRQuadLayer, world.xr.features.
 // layers in iwsdk.config.json), which the Quest's compositor draws itself,
 // pinned in the room, like passthrough. When the page freezes while a game
@@ -11,12 +12,12 @@
 // moment; everything we draw in the scene would slide with the head instead.
 // The picture is one full-quad shader (no textures, nothing to load), drawn
 // into the layer each frame. Output is premultiplied: the glow adds light to
-// the room, the inside darkens it a little for depth.
+// the room, the pane darkens it a little.
 // Outside a layers session the SDK shows the same picture on a plane.
 import { XRQuadLayer, Group, Mesh, PlaneGeometry, ShaderMaterial, Scene, OrthographicCamera, Color, Vector3, Quaternion, NoBlending } from '@iwsdk/core';
 
 export const HEX_PX = 512;     // layer picture size
-export const HEX_SPAN = 3.4;   // the layer is this many hex radii wide (room for glow and burst)
+export const HEX_SPAN = 2.9;   // the layer is this many hex radii wide (room for the glow and the opening)
 
 const vertexShader = /* glsl */`
 varying vec2 vUv;
@@ -34,73 +35,39 @@ float sdHex(vec2 p, float r) {
   p -= vec2(clamp(p.x, -k.z * r, k.z * r), r);
   return length(p) * sign(p.y);
 }
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) {
-  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + 1.0), f.x), f.y);
-}
-float fbm(vec2 p) {
-  float a = 0.5, s = 0.0;
-  for (int i = 0; i < 4; i++) { s += a * noise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; }
-  return s;
-}
 void main() {
   vec2 p = vUv * 2.0 - 1.0;
-  float R = uR, ap = R * 0.866025, t = uTime, beat = uBeat, open = 1.0 - uBurst;
-  float d = sdHex(p, ap * 0.94) - ap * 0.06;
-  vec3 c = uColor, hot = mix(c, vec3(1.0), 0.6);
-  vec3 col = vec3(0.0); float a = 0.0;
-  float r = length(p), ang = atan(p.y, p.x);
-
-  // Inside: a deep well of swirling energy, twisting in towards the centre
-  // (cartesian twist, so there is no seam anywhere).
-  float inside = 1.0 - smoothstep(-0.006, 0.006, d);
-  float depth = clamp(-d / ap, 0.0, 1.0);
-  float tw = t * 0.35 + 2.2 / (r + 0.18);
-  vec2 pr = mat2(cos(tw), -sin(tw), sin(tw), cos(tw)) * p;
-  float swirl = fbm(pr * 3.2 + vec2(0.0, t * 0.15) + 1.2 * fbm(pr * 2.1 - t * 0.1));
-  float energy = pow(swirl, 2.2) * (0.55 + 0.75 * uCharge) * (0.75 + 0.45 * beat) * smoothstep(0.0, 0.35, depth + 0.1);
-  vec3 inner = mix(c * 0.2, hot, energy) * energy * 1.9;
-  float core = exp(-r * r / (0.01 + 0.028 * uCharge + 0.01 * beat)) * (0.45 + 0.7 * beat + 0.6 * uCharge);
-  inner += hot * core;
-  // a thin inner glass edge for a bevelled, finished look
-  inner += hot * 0.35 * exp(-pow((d + 0.03) / 0.004, 2.0));
-  // motes circling the well, faster as it charges
-  for (int i = 0; i < 9; i++) {
-    float fi = float(i);
-    float rr = ap * (0.28 + 0.55 * hash(vec2(fi, 1.0)));
-    float sp = (0.35 + 0.6 * hash(vec2(fi, 2.0))) * (1.0 + 1.5 * uCharge);
-    float aa = t * sp + fi * 0.698;
-    vec2 m = vec2(cos(aa), sin(aa)) * rr;
-    float md = length(p - m);
-    inner += hot * exp(-md * md / 0.00018) * (0.6 + 0.4 * sin(t * 3.0 + fi));
-  }
-  col += inner * inside * open;
-  a += inside * (0.5 + 0.3 * depth) * open;
-
-  // The rim: a white-hot neon tube in a coloured halo. The charge runs round it
-  // clockwise from the top, a bright spark riding its front.
+  float ap = uR * 0.866025, beat = uBeat, b = uBurst, open = 1.0 - b;
+  vec3 c = uColor, hot = mix(c, vec3(1.0), 0.55);
+  // As it opens the hex grows a little and thins out.
+  float grow = 1.0 + 0.22 * b * (2.0 - b);
+  float d = sdHex(p, ap * grow * 0.95) - ap * grow * 0.05;
   float e = abs(d);
-  float tube = exp(-e * e / 0.00006);
-  float halo = exp(-e / 0.03) * 0.5 + exp(-e / 0.11) * 0.22;
-  float u = fract(0.25 - ang / 6.2831853);
-  // the filled part of the rim, soft at its front and at the top where it starts
-  float filled = smoothstep(uCharge + 0.01, uCharge - 0.01, u) * smoothstep(0.0, 0.01, uCharge);
-  float near = exp(-e / 0.02);
-  float spark = exp(-pow((u - uCharge) * 45.0, 2.0)) * step(0.01, uCharge) * (1.0 - step(0.995, uCharge));
-  vec3 rim = mix(c * 0.5, hot, 0.35 + 0.65 * filled * near);
-  col += (rim * halo * (0.6 + 0.35 * beat) + c * filled * near * 0.5 + vec3(1.0) * tube * (0.45 + 0.55 * filled)) * open;
-  col += vec3(1.0) * spark * exp(-e / 0.025) * 1.6 * open;
-  a += (tube * 0.55 + halo * 0.2) * open;
+  vec3 col = vec3(0.0); float a = 0.0;
 
-  // The burst: the rim races outwards as a ring and the well flashes white.
-  if (uBurst > 0.0) {
-    float bd = abs(sdHex(p, ap * (1.0 + 0.75 * uBurst)));
-    float ring = exp(-bd * bd / (0.0004 + 0.004 * uBurst)) * (1.0 - uBurst);
-    col += hot * ring * 2.2;
-    a += ring * 0.4;
-    col += hot * 4.0 * uBurst * (1.0 - uBurst) * exp(-r * r / 0.12);
-  }
+  // The glass inside: a faint smoked pane, lit softly from its rim inwards.
+  float inside = 1.0 - smoothstep(-0.004, 0.004, d);
+  float rimLight = exp(-max(-d, 0.0) / 0.05);
+  col += c * (0.10 + 0.22 * rimLight) * inside * open * (0.85 + 0.15 * beat);
+  a += inside * (0.28 + 0.1 * rimLight) * open;
+
+  // The rim: a white-hot neon line in a tight halo of the game's colour.
+  float core = exp(-e * e / 0.000025);
+  float halo = exp(-e / 0.012) * 0.75 + exp(-e / 0.045) * 0.22;
+  col += (vec3(1.0) * core + c * halo * (0.8 + 0.3 * beat)) * mix(1.0, 0.0, b * b);
+  a += (core * 0.7 + halo * 0.25) * (1.0 - b * b);
+
+  // Progress: a fine inner line that fills clockwise from the top, with a
+  // bright point at its front.
+  float di = abs(d + 0.032);
+  float ang = atan(p.y, p.x), u = fract(0.25 - ang / 6.2831853);
+  float filled = smoothstep(uCharge + 0.006, uCharge - 0.006, u) * smoothstep(0.0, 0.006, uCharge);
+  float line = exp(-di * di / 0.00002);
+  col += line * mix(c * 0.12, hot, filled) * open;
+  a += line * (0.15 + 0.5 * filled) * open;
+  float head = exp(-pow((u - uCharge) * 60.0, 2.0)) * step(0.005, uCharge) * (1.0 - step(0.995, uCharge));
+  col += vec3(1.0) * head * exp(-di / 0.008) * 1.2 * open;
+
   // fade with the blink; soft edge so the square never shows
   float edge = 1.0 - smoothstep(0.9, 1.0, max(abs(p.x), abs(p.y)));
   col *= uFade * edge; a = clamp(a * uFade * edge, 0.0, 1.0);
