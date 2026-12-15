@@ -30,12 +30,14 @@ import {
   createGlassBackMaterial, createGlassFrontMaterial,
 } from './liquid-shader.js';
 import {
-  LIQUID_MIN_Y, createSlosh, stepSlosh, createSurface, solveSurface,
+  LIQUID_MIN_Y, createFilm, stepFilm, createSlosh, stepSlosh, createSurface, solveSurface,
   createOutlet, stepOutlet, neckRadius, LIP_Y,
 } from './liquid-physics.js';
 import { createFallingStream, createStreamMaterial } from './falling-stream.js';
 import { GRAVITY, startFlight, emitLiquid, advanceFlight, sampleFlight } from './stream-physics.js';
 import { createImpact, createImpactAssets } from './impact.js';
+import { createReactions } from './reaction.js';
+import { RECIPES } from './recipes.js';
 import { createPotionAudio } from './audio.js';
 import { createApothecaryShelf } from './shelf.js';
 import { pourRate, pourZone, pourHeight01, HIGH_FROM, LEDGE_TOP } from './layout.js';
@@ -187,6 +189,7 @@ export default {
     const MYSTERY_HEX = 0x2a2340;   // a dark, smoky layer whose colour isn't known yet
     const shadowGeo = new PlaneGeometry(1, 1);
     const geos = createBottleGeometries();
+    const reactions = createReactions();
 
     const grabGeo = new CapsuleGeometry(0.064, 0.145, 8, 12);
     const grabMat = new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
@@ -236,7 +239,7 @@ export default {
     let bottles = [];
     let activePour = null;
     let undoStack = [];
-    let phase = 'play';         // play -> finishing (throw the potions) -> celebrating -> next level
+    let phase = 'play';         // play -> solved -> finale -> next level
     let phaseT = 0;
     let lastAssistTarget = null;
     let timeTotal = 0;
@@ -314,7 +317,8 @@ export default {
       visual.add(liqFrontMesh);
 
       // 5. Outer glass front wall (IWSDK HDR IBL PBR MeshPhysicalMaterial + 360° graduation rings)
-      const glassFrontMat = createGlassFrontMaterial();
+      const film = createFilm();
+      const glassFrontMat = createGlassFrontMaterial(film, liq.uniforms);
       const glassFrontMesh = new Mesh(geos.glassGeo, glassFrontMat);
       glassFrontMesh.renderOrder = 5;
       visual.add(glassFrontMesh);
@@ -395,7 +399,7 @@ export default {
         homeQuat,
         state: 'rack',          // rack | held | returning | finale | gone
         held: false,
-        done: false,            // corked: four of one colour, ready to throw
+        done: false,            // corked: four of one colour, sealed
         grabbable: true,
         releaseGrace: 0,
         popT: -index * 0.08,    // pop-in when the level appears
@@ -409,11 +413,14 @@ export default {
         radial: new Vector3(1, 0, 0),
         hover: 0,
         targetGlow: 0,
+        film,
+        viscosity: 0,
         slosh: createSlosh(),
         surface: createSurface(),
         bounceY: 0,
         bounceVel: 0,
         impact: createImpact(visual, impactAssets, liq.uniforms),
+        reaction: reactions.attach(visual, liq.uniforms),
         corkPop: 0,
         bubbleTimer: rand(0.25, 0.85),
         floatPos: new Vector3(),
@@ -459,7 +466,9 @@ export default {
 
       const gU = b.glassFrontMat.userData.glassUniforms;
       if (u.length > 0) {
-        const topHex = POTION_COLORS[u[u.length - 1] % POTION_COLORS.length].hex;
+        const top = POTION_COLORS[u[u.length - 1] % POTION_COLORS.length];
+        b.viscosity = RECIPES[top.id].viscosity;
+        const topHex = top.hex;
         b.meniscusMat.uniforms.uTopColor.value.setHex(topHex);
         b.glassBackMat.uniforms.uTint.value.setHex(topHex);
         gU.uTint.value.setHex(topHex);
@@ -497,6 +506,7 @@ export default {
         b.liq.backMat.dispose();
         b.liq.frontMat.dispose();
         b.impact.dispose();
+        b.reaction.dispose();
         b.meniscusMat.dispose();
         b.rim.material.dispose();
         b.glassBackMat.dispose();
@@ -541,16 +551,16 @@ export default {
       return POTION_COLORS[(b.units[0] ?? 0) % POTION_COLORS.length].hex;
     }
 
-    // Four of one colour: cork it. It stays where it is (shelf or hand) and can now be thrown.
+    // Four of one colour: cork it. It stays where it is (shelf or hand).
     function completeBottle(b) {
       if (b.done) return;
       b.done = true;
       b.cork.visible = true;
       b.cork.scale.setScalar(0.01);
       b.corkPop = 0;
-      const colorIdx = b.units[0] ?? 0;
-      burstSparkles(b.root.position.clone().add(new Vector3(0, 0.11, 0)), potionHex(b), 26, 0.48);
-      audio.corkAndChord(colorIdx, b.root.position);
+      const id = POTION_COLORS[b.units[0]].id;
+      b.reaction.start(id);
+      audio.corkAndChord(RECIPES[id].motif, b.root.position);
       if (b.hidden.some(Boolean)) { b.hidden.fill(false); syncBottleColors(b); }
       refreshRoomTint();
     }
@@ -590,6 +600,7 @@ export default {
     function uncork(b) {
       if (!b.done) return;
       b.done = false;
+      b.reaction.reset();
       b.cork.visible = false;
       b.cork.scale.setScalar(0.01);
       b.corkPop = 0;
@@ -733,7 +744,7 @@ export default {
     function advanceLiquid(b, dt) {
       const fill = visibleFill(b);
       const m = b.slosh;
-      stepSlosh(m, b.root.position, b.root.quaternion, fill, dt);
+      stepSlosh(m, b.root.position, b.root.quaternion, fill, dt, b.viscosity);
       if (b.held && m.speed > 0.72 && b.units.length > 0) {
         audio.slosh(clamp01((m.speed - 0.72) / 1.5), timeTotal, b.root.position);
       }
@@ -795,11 +806,14 @@ export default {
       // Glass PBR + aura glow uniforms
       b.glassBackMat.uniforms.uFill.value = fill;
       const gU = b.glassFrontMat.userData.glassUniforms;
+      stepFilm(b.film, u.uLocalUp.value, fill > 0 ? u.uCut.value : -1, outlet.end, b.viscosity, dt);
+      gU.uFilmActive.value = b.film.active;
       gU.uHover.value = b.hover;
       gU.uTargetGlow.value = b.targetGlow;
       gU.uFill.value = fill;
 
-      const targetAura = fill > 0.02 ? (0.14 + 0.12 * fill + 0.10 * b.hover + 0.14 * b.targetGlow) : 0;
+      const flash = b.reaction.update(dt);
+      const targetAura = fill > 0.02 ? (0.14 + 0.12 * fill + 0.10 * b.hover + 0.14 * b.targetGlow + 0.46 * flash) : 0;
       b.glowMat.opacity += (targetAura - b.glowMat.opacity) * Math.min(1, dt * 10);
 
       b.bounceVel += (-180 * b.bounceY - 14 * b.bounceVel) * dt;
@@ -1382,6 +1396,7 @@ export default {
         pool.dispose();
         spills.dispose();
         impactAssets.dispose();
+        reactions.dispose();
         for (const jet of streams) {
           jet.mesh.removeFromParent();
           jet.geo.dispose();

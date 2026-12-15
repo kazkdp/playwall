@@ -10,7 +10,7 @@ import {
   MeshPhysicalMaterial, Vector2, Vector3, Vector4, Matrix4, ShaderMaterial, Color,
   DoubleSide, FrontSide, BackSide,
 } from '@iwsdk/core';
-import { CAVITY, LIQUID_MIN_Y, LIQUID_MAX_Y, LIP_Y, LIP_INNER_R } from './liquid-physics.js';
+import { CAVITY, FILM_SAMPLES, LIQUID_RADIUS, LIQUID_MIN_Y, LIQUID_MAX_Y, LIP_Y, LIP_INNER_R } from './liquid-physics.js';
 
 // Heroic ~25 cm tall uniform cylindrical apothecary tube (exact 4.0 cm per unit!)
 export const BOTTLE_BOTTOM_Y    = -0.114; // thick solid glass pedestal bottom
@@ -142,7 +142,13 @@ float surfaceWave(vec2 p) {
   float r = length(p);
   float side = dot(sin(p * 112.0), uCrest.xz);
   float lift = uCrest.y * (cos(r * 135.0) + 0.56);
-  float wave = side + lift;
+  // The contact line climbs the straight wall. A shallow compensating
+  // depression keeps the average height near the solved plane. Use the
+  // same field for the disc, its normals and the cut through both walls.
+  vec3 q = uMeniscusMatrix[3].xyz + uMeniscusMatrix[0].xyz * p.x + uMeniscusMatrix[2].xyz * p.y;
+  float barrel = smoothstep(-0.086, -0.076, q.y) * (1.0 - smoothstep(0.064, 0.073, q.y));
+  float climb = 1.0 - smoothstep(0.0, 0.005, ${LIQUID_RADIUS} - length(q.xz));
+  float wave = side + lift + barrel * (0.0019 * climb - 0.00030);
   if (uImpact.w == 0.0) return wave;
 
   // The displaced core heaps up in a low collar. Each passing crest carries
@@ -296,6 +302,7 @@ uniform float uTime;
 uniform float uLayerBounds[3];
 uniform vec3 uColors[4];
 uniform float uColorDiffs[3];
+uniform float uBrew;
 
 varying vec3 vLocalPos;
 varying vec3 vWorldNormal;
@@ -368,6 +375,18 @@ void main() {
   float topRim = max(leading, 1.0 - smoothstep(0.0, 0.0045, distTop));
   transCol = mix(transCol, uTopColor * 1.38 + vec3(0.28), topRim * 0.65);
 
+  // A pair of fine luminous coils climb from the foot to the cork.
+  // Their head reaches the surface just as the constellation opens.
+  if (uBrew >= 0.0 && uBrew < 0.55) {
+    float rise = uBrew * 4.0 - 0.08;
+    float height = (vLocalPos.y + 0.09) / 0.16;
+    float swirl = sin(2.0 * angle - height * 14.0 + uBrew * 16.0);
+    float head = bell((height - rise) / 0.18);
+    float trail = bell((height - rise + 0.32) / 0.44);
+    float ribbon = smoothstep(0.67, 1.0, swirl) * trail;
+    transCol += (baseCol + vec3(0.35)) * (0.72 * head + 0.92 * ribbon);
+  }
+
   // True translucency: clearer through center (0.58), denser jewel rim (0.84), bright at meniscus
   float alpha = clamp(mix(0.58, 0.84, edge) + topRim * 0.15 + wetSpec * 0.25 + bubSpec * 0.2, 0.0, 0.94);
   gl_FragColor = vec4(transCol, alpha);
@@ -394,6 +413,7 @@ export function createLiquidMaterials() {
     uAeration: { value: 0 },
     uLayerBounds: { value: new Float32Array(3) },
     uColors: { value: [new Color(0x00e5ff), new Color(0x00e5ff), new Color(0x00e5ff), new Color(0x00e5ff)] },
+    uBrew: { value: -1 },
     uColorDiffs: { value: [0, 0, 0] },
   };
 
@@ -593,10 +613,16 @@ export function createGlassBackMaterial() {
 // ---- Pass 5: Real IWSDK IBL PBR Blown Laboratory Glass (MeshPhysicalMaterial, NO transmission!) ----
 // Automatically reflects IWSDK's room HDR environment map + warm lanterns + potion PointLight,
 // with 360° etched graduation rings at exact 25/50/75/100% heights for unmistakable level reading!
-export function createGlassFrontMaterial() {
+export function createGlassFrontMaterial(film, liquid) {
   const uniforms = {
     uTint: { value: new Color(0x99dcff) },
     uHover: { value: 0 },
+    uFilmActive: { value: false },
+    uFilmPlanes: { value: film.planes },
+    uFilmLimits: { value: film.limits },
+    uFilmUp: liquid.uLocalUp,
+    uFilmCut: liquid.uCut,
+    uFilmFront: liquid.uFront,
     uTargetGlow: { value: 0 },
     uFill: { value: 0 },
   };
@@ -618,10 +644,7 @@ export function createGlassFrontMaterial() {
   });
 
   mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uTint = uniforms.uTint;
-    shader.uniforms.uHover = uniforms.uHover;
-    shader.uniforms.uTargetGlow = uniforms.uTargetGlow;
-    shader.uniforms.uFill = uniforms.uFill;
+    Object.assign(shader.uniforms, uniforms);
 
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vGlassLocal;')
@@ -630,6 +653,13 @@ export function createGlassFrontMaterial() {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform vec3 uTint;
+uniform bool uFilmActive;
+uniform vec4 uFilmPlanes[${FILM_SAMPLES}];
+uniform vec2 uFilmLimits[${FILM_SAMPLES}];
+uniform vec3 uFilmUp;
+uniform float uFilmCut;
+uniform vec2 uFilmFront;
+${GLSL_CAVITY_FN}
 uniform float uHover;
 uniform float uTargetGlow;
 uniform float uFill;
@@ -653,6 +683,42 @@ varying vec3 vGlassLocal;`)
   float baseZone = smoothstep(-0.088, -0.106, vGlassLocal.y);
   float lipZone  = smoothstep(0.122, 0.135, vGlassLocal.y);
 
+  // Project the outer glass onto the cavity. Only the newly exposed
+  // portion catches a film. Streaks thin into small, pinned convex beads.
+  if (uFilmActive && vGlassLocal.y > -0.087 && vGlassLocal.y < 0.135) {
+    vec3 q = vGlassLocal;
+    q.xz *= cavityRadius(q.y) / max(0.001, length(q.xz));
+    float air = uFill > 0.0 ? max(dot(q, uFilmUp) - uFilmCut, q.y - uFilmFront.x) : 1.0;
+    if (air > 0.0) {
+      float wet = 0.0;
+      for (int i = 0; i < ${FILM_SAMPLES}; i++) {
+        vec4 plane = uFilmPlanes[i];
+        float depth = min(plane.w - dot(plane.xyz, q), uFilmLimits[i].x - q.y);
+        wet = max(wet, uFilmLimits[i].y * smoothstep(0.0, 0.003, depth));
+      }
+      wet *= smoothstep(0.0, 0.0025, air);
+      if (wet > 0.0) {
+        float lane = atan(q.z, q.x) * 3.8197186; // 24 lanes around the glass
+        float seed = fract(sin(floor(lane) * 42.1) * 738.57);
+        float row = q.y * 49.0 + seed * 7.0;
+        float jitter = fract(seed * 53.73 + floor(row) * 0.618);
+        float x = fract(lane) - 0.5 - (jitter - 0.5) * 0.29;
+        float y = fract(row) - 0.5 - (fract(jitter * 13.7) - 0.5) * 0.30;
+        float strand = 1.0 - smoothstep(0.0, 0.32, abs(x));
+        float runoff = wet * wet * (0.16 + strand * seed * 0.55);
+        vec2 d = vec2(x, (y + 0.19 * uFilmUp.y * (1.0 - wet)) * 2.2);
+        float radius = (0.08 + 0.19 * jitter) * sqrt(wet);
+        float r = length(d);
+        float bead = (1.0 - smoothstep(radius - 0.055, radius, r)) * wet;
+        float rim = smoothstep(0.42 * radius, radius, r);
+        float glint = 1.0 - smoothstep(0.0, 0.115, length(d - vec2(-0.06, 0.07)));
+        gl_FragColor.rgb *= 1.0 - 0.45 * bead;
+        gl_FragColor.rgb += mix(uTint, vec3(1.0), 0.54) * runoff + bead * (0.52 * rim + glint);
+        gl_FragColor.a += 0.32 * runoff + 0.50 * bead;
+      }
+    }
+  }
+
   // Interactive hover & valid pour target highlight
   float glow = max(uHover * 0.65, uTargetGlow);
 
@@ -663,7 +729,7 @@ varying vec3 vGlassLocal;`)
 }
 #include <dithering_fragment>`);
   };
-  mat.customProgramCacheKey = () => 'potions-pbr-glass-v3';
+  mat.customProgramCacheKey = () => 'potions-pbr-glass-film';
   mat.userData.glassUniforms = uniforms;
   return mat;
 }

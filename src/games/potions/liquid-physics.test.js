@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   CAVITY, LIQUID_MAX_Y, LIP_Y, NECK_Y, createOutlet, stepOutlet,
-  createSurface, solveSurface, createSlosh, stepSlosh,
+  createSurface, solveSurface, createSlosh, stepSlosh, createFilm, stepFilm,
 } from './liquid-physics.js';
 
 // Independent reference: measure the wet area of horizontal slices 0.025 mm
@@ -148,4 +148,33 @@ test('a reversal during the curl cancels cleanly and requires a fresh climb', ()
   assert.equal(outlet.end, NECK_Y);
   stepOutlet(outlet, surface, -1, 1, 0.25);
   assert.ok(outlet.end < LIP_Y && !outlet.flowing);
+});
+
+test('a heavier potion settles sooner without changing the equilibrium', () => {
+  const light = createSlosh(), heavy = createSlosh();
+  let lightMotion = 0, heavyMotion = 0;
+  for (let i = 0; i < 270; i++) {
+    const pos = { ...origin, x: Math.min(10, i) * 0.006 };
+    stepSlosh(light, pos, upright, 0.5, 1/90, 0);
+    stepSlosh(heavy, pos, upright, 0.5, 1/90, 1);
+    if (i > 20) {
+      lightMotion += Math.abs(light.x);
+      heavyMotion += Math.abs(heavy.x);
+    }
+  }
+  assert.ok(heavyMotion > 0 && heavyMotion < lightMotion);
+  assert.equal(light.x, 0);
+  assert.equal(heavy.x, 0);
+});
+
+test('draining retains only previously wetted planes and an empty bottle dries', () => {
+  const film = createFilm(), up = { x: 0, y: 1, z: 0 };
+  stepFilm(film, up, -0.01, NECK_Y, 1, 1/90);
+  assert.equal(film.active, false);
+  stepFilm(film, up, -1, LIP_Y, 1, 1/90);
+  assert.equal(film.active, true);
+  assert.ok(Math.abs(film.planes[3] + 0.01) < 1e-6);
+  assert.ok(Math.abs(film.limits[0] - NECK_Y) < 1e-6);
+  for (let i = 0; i < 120; i++) stepFilm(film, up, -1, LIP_Y, 1, 1/90);
+  assert.equal(film.active, false);
 });

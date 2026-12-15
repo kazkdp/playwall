@@ -6,7 +6,7 @@ export const LIQUID_HALF_H = (LIQUID_MAX_Y - LIQUID_MIN_Y) / 2;
 export const NECK_Y = 0.099;
 export const LIP_Y = 0.136;
 export const LIP_INNER_R = 0.022;
-const LIQUID_RADIUS = 0.0295;
+export const LIQUID_RADIUS = 0.0295;
 export const CAVITY = [ // [height, radius]
   [LIQUID_MIN_Y, 0.025], [-0.088, 0.0285], [-0.086, LIQUID_RADIUS],
   [LIQUID_MAX_Y, LIQUID_RADIUS], [0.080, 0.027], [0.091, 0.0195],
@@ -165,7 +165,7 @@ function clamp(value, limit) {
   return Math.min(limit, Math.max(-limit, value));
 }
 
-export function stepSlosh(m, pos, q, fill, dt) {
+export function stepSlosh(m, pos, q, fill, dt, viscosity = 0) {
   if (!(dt > 0)) return;
   const x = pos.x - m.px, y = pos.y - m.py, z = pos.z - m.pz;
   // Vector part of q * inverse(previous). Use the short arc even when the
@@ -200,7 +200,7 @@ export function stepSlosh(m, pos, q, fill, dt) {
   const vertical = Math.abs(1 - 2 * (q.x * q.x + q.z * q.z));
   const shallow = Math.max(0, 1 - fill * 4);
   const omega = (10 + 8 * vertical + 2 * fill) * (1 - 0.35 * shallow);
-  const drag = 7.8 + 3.4 * fill + 9 * shallow;
+  const drag = 7.8 + 3.4 * fill + 9 * shallow + 4 * viscosity;
   const response = (1 - 0.30 * fill) * (1 - 0.60 * shallow);
   const gravity = 9.81 + clamp(ay * 0.45, 4);
   const targetX = response * (ax / gravity + turnX * 0.050);
@@ -217,7 +217,7 @@ export function stepSlosh(m, pos, q, fill, dt) {
     m.dz += ((gain * targetZ - m.z) * omega * omega - drag * m.dz) * h;
     m.x += m.dx * h;
     m.z += m.dz * h;
-    m.dHeave += (lift - 900 * m.heave - 13 * m.dHeave) * h;
+    m.dHeave += (lift - 900 * m.heave - (13 + 6 * viscosity) * m.dHeave) * h;
     m.heave += m.dHeave * h;
   }
   // Sleep at sub-pixel motion so resting bottles reuse their volume solution.
@@ -279,4 +279,46 @@ export function stepOutlet(out, surface, upY, fill, dt) {
   // Show a complete bead for at least one frame before releasing the stream.
   out.flowing = wet && out.wrap === 1;
   out.wrap = wet ? Math.min(1, out.wrap + step * speed) : Math.max(0, out.wrap - step * 14);
+}
+
+// Remember recent contact in bottle space. The film is optical only. It never
+// takes volume from the puzzle or opens the outlet. Keep the neck limit with
+// each plane so a quick tip cannot paint the inside of a still-dry spout.
+export const FILM_SAMPLES = 6;
+
+export function createFilm() {
+  return {
+    planes: new Float32Array(4 * FILM_SAMPLES),
+    limits: new Float32Array(2 * FILM_SAMPLES), // neck end, remaining life
+    cursor: 0, delay: 0, active: false,
+    x: 0, y: 1, z: 0, cut: -1, end: NECK_Y,
+  };
+}
+
+export function stepFilm(f, up, cut, end, viscosity, dt) {
+  const life = 0.64 + 0.48 * viscosity;
+  if (f.active) {
+    f.active = false;
+    for (let i = 1; i < f.limits.length; i += 2) {
+      f.limits[i] = Math.max(0, f.limits[i] - dt / life);
+      if (f.limits[i] > 0) f.active = true;
+    }
+  }
+  f.delay -= dt;
+  const moved = Math.abs(up.x - f.x) + Math.abs(up.y - f.y) + Math.abs(up.z - f.z);
+  if (f.cut !== -1 && (moved > 0.006 || Math.abs(cut - f.cut) > 0.0004 || end !== f.end)) {
+    if (f.delay > 0 && cut !== -1) return;
+    const i = f.cursor;
+    f.planes[4*i] = f.x;
+    f.planes[4*i+1] = f.y;
+    f.planes[4*i+2] = f.z;
+    f.planes[4*i+3] = f.cut;
+    f.limits[2*i] = f.end;
+    f.limits[2*i+1] = 1;
+    f.cursor = (i + 1) % FILM_SAMPLES;
+    f.delay = life / FILM_SAMPLES;
+    f.active = true;
+  }
+  f.x = up.x; f.y = up.y; f.z = up.z;
+  f.cut = cut; f.end = end;
 }

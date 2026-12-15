@@ -215,15 +215,16 @@ export function createPotionAudio({ parent = null, listener = null } = {}) {
       tone({ type: 'sine', f: 660, f2: 784, a: 0.004, d: 0.08, peak: 0.028 }, dest(pos));
     },
 
-    corkAndChord(colorIndex = 0, pos = null) {
+    corkAndChord(motif, pos = null) {
       const d = dest(pos);
       tone({ type: 'sine', f: 190, f2: 560, a: 0.003, d: 0.08, peak: 0.14 }, d);
       noise({ type: 'bandpass', f: 1400, f2: 2600, q: 2.0, a: 0.002, d: 0.055, peak: 0.08 }, d);
-      const root = (colorIndex * 2) % 5;
-      [0, 2, 4, 5].forEach((step, k) => {
-        const f = PENTA[(root + step) % PENTA.length];
-        tone({ type: 'triangle', f, at: 0.06 + k * 0.055, a: 0.004, d: 0.38, peak: 0.085 }, d);
-        tone({ type: 'sine', f: f * 2, at: 0.06 + k * 0.055, a: 0.004, d: 0.22, peak: 0.028 }, d);
+      // Start with the rising light and resolve as the stars open.
+      motif.forEach((step, k) => {
+        const f = PENTA[step];
+        const at = 0.065 + k * 0.105;
+        tone({ type: 'triangle', f, at, a: 0.006, d: 0.38, peak: 0.078 }, d);
+        tone({ type: 'sine', f: f * 2, at, a: 0.004, d: 0.22, peak: 0.024 }, d);
       });
     },
 
