@@ -1,6 +1,6 @@
 import {distant} from './daylight.js';
 import * as T from 'three';
-import {group,kit} from './art.js';
+import {group,kit,pane as windowMask} from './art.js';
 
 const {sin,cos,PI}=Math;
 const ease=T.MathUtils.smoothstep;
@@ -19,7 +19,7 @@ function paint(parent){
  k.done=name=>{
    const o=k.finish(true);
    o.name=name;
-   Object.assign(o.material,{stencilWrite:true,stencilRef:128,stencilFunc:T.EqualStencilFunc});
+   Object.assign(o.material,windowMask);
    return distant(o);
  };
  return k;

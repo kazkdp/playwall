@@ -2,12 +2,11 @@ import {distant} from './daylight.js';
 import {grazing} from './neighbours.js';
 import {hillsRoute,millStop} from './hills-route.js';
 import * as T from 'three';
-import {group,kit} from './art.js';
+import {group,kit,pane} from './art.js';
 import {fields,highSummer,pigment} from './hillside.js';
 import {bakery} from './mill.js';
 
 const {sin,cos,PI}=Math;
-const pane={stencilWrite:true,stencilRef:128,stencilFunc:T.EqualStencilFunc};
 
 // Six recessed brick arches and a sunlit limestone lip along the ridge.
 function viaduct(k){

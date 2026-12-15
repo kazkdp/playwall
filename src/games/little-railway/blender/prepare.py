@@ -41,10 +41,10 @@ def mesh(name,points,faces,color):
     obj.hide_render=True
     obj.hide_select=True
     return obj
-for key,name,color in [('dock','KEEP_DockChestString',(.8,.48,.1)),('depot','REPLACE_Depot',(.15,.49,.56)),('study','REPLACE_IslandTree',(.17,.38,.27))]:
+for key,name,color in [('depot','REPLACE_Depot',(.15,.49,.56)),('study','REPLACE_IslandTree',(.17,.38,.27))]:
     points=data[key]
     obj=mesh(name,points,[(i,i+1,i+2) for i in range(0,len(points),3)],color)
-    obj.hide_set(key!='dock')
+    obj.hide_set(True)
 curve=bpy.data.curves.new('Rail centreline','CURVE')
 curve.dimensions='3D'
 curve.bevel_depth=.002
@@ -62,7 +62,6 @@ def boxes(name,items):
     obj.display_type='WIRE'
     return obj
 boxes('KEEP_Vehicles',data['envelopes']).hide_set(True)
-boxes('KEEP_Crew',[[(x,y,z) for z in (.04,.215) for x in (-.116,.195) for y in (-.317,-.10)]])
 origin=link('LR_IslandAnchor',None,guides)
 origin.empty_display_size=.045
 def point(o,target):

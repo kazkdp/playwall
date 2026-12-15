@@ -1,8 +1,7 @@
 import * as T from 'three';
 
 export function wayside(batch,scenery,skyHooks){
-  // Use the local geometry only. The GLB node translations lay out the
-  // artist's contact sheet and would move the rotor off its bearing.
+  // The GLB node translations only lay out the artist's contact sheet.
   if(!scenery)return ()=>{};
   function pool(name,count){
     const asset=scenery.getObjectByName('LR_'+name);
@@ -13,18 +12,16 @@ export function wayside(batch,scenery,skyHooks){
     o.count=0;
     return o;
   }
-  const lights=pool('Pendant',36),bases=pool('Mill',2),wings=pool('Sails',2);
+  const lights=pool('Pendant',skyHooks?8:1);
   const extras={};
-  for(const name of ['Crown','PostLamp','Banner','Bell','Sock','Badge'])extras[name]=pool(name,name==='Bell'?6:4);
-  const pools=[lights,bases,wings,...Object.values(extras)];
+  for(const name of ['Crown','PostLamp','Banner','Bell','Sock'])extras[name]=pool(name,name==='Bell'?6:4);
+  const pools=[lights,...Object.values(extras)];
   const dummy=new T.Object3D(),bulb=new T.Vector3(),pivot=new T.Vector3();
-  let phase=0;
   function put(o){
     dummy.updateMatrix();o.setMatrixAt(o.count++,dummy.matrix);
   }
-  return function animate(fixtures,starts,now,dt,train,glow){
+  return function animate(fixtures,starts,now,train,glow){
     for(const o of pools)o.count=0;
-    phase+=dt*(1.32+.31*Math.sin(now*.97));
     const n=skyHooks?.length??0;
     for(let j=-n;j<fixtures.length;j++){
       const {i,p,kind,size,yaw=0}=j<0?skyHooks[j+n]:fixtures[j];
@@ -35,13 +32,7 @@ export function wayside(batch,scenery,skyHooks){
       const scale=size*(1-(1-t)**3);
       const breeze=Math.exp(-train.distanceToSquared(p)*9);
       dummy.position.copy(p);dummy.scale.setScalar(scale);
-      if(kind==='mill'){
-        dummy.rotation.set(0,0,0);
-        put(bases);
-        dummy.position.add(pivot.set(0,.108,.049).multiplyScalar(scale));
-        dummy.rotation.z=-phase-.24*breeze;
-        put(wings);
-      }else if(extras[kind]){
+      if(extras[kind]){
         dummy.rotation.set(0,yaw,0);
         if(kind==='Bell')dummy.rotation.z=(.04+.28*breeze)*Math.sin(now*6);
         if(kind==='Banner')dummy.rotation.x=.04*Math.sin(now*2+i);
@@ -61,7 +52,7 @@ export function wayside(batch,scenery,skyHooks){
         dummy.rotation.set(.052*Math.cos(now*1.7+i),0,sway);
         put(lights);
         bulb.set(0,-.059,0).applyMatrix4(dummy.matrix);
-        glow(bulb.x,bulb.y,bulb.z,(j<0?.048:.073)*scale*(1+.36*breeze+.038*Math.sin(now*4+i)));
+        glow(bulb.x,bulb.y,bulb.z,.048*scale*(1+.36*breeze+.038*Math.sin(now*4+i)));
       }
     }
     for(const o of pools)if(o.count)o.instanceMatrix.needsUpdate=true;

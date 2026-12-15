@@ -1,6 +1,6 @@
 # Antigravity brief for the Bramble and Sunset trains
 
-Build and bake **two original miniature train designs in one Blender session**. Use the three rows of [reference.png](reference.png) as the visual brief. Make three upper shells. The bottom row will be instanced twice by the game. Read the repository's `AGENTS.md` and the Railway handoff before working. Work from the branch containing this file. Leave the existing game, wagons, mines, train models and renderer untouched.
+Build and bake **two original miniature train designs in one Blender session**. Use the three rows of [reference.png](reference.png) as the visual brief. Make three upper shells. The bottom row will be instanced twice by the game. Read the repository's `AGENTS.md` and the Railway handoff before working. Work from the branch containing this file. Leave the existing game, wagons, train models and renderer untouched.
 
 ## Deliverables
 
@@ -38,4 +38,4 @@ Run `node blender/trains/check.mjs` from the game directory after exporting. Fix
 
 ## Later integration by Codex
 
-The game will choose one train per world as the shutter closes every two rounds, using a shuffled bag with no immediate repeat. Swap only while covered. Keep one complete train visible, clone the same Sunset trailer twice, and fall back to Emerald Express if loading fails. Use the existing path solver and wagon-style low running gear on the new bodies. Keep the Emerald's large steam wheels and connecting rods exclusive to it. The single tram needs its own handoff and station offsets. The middle Sunset trailer takes Waystop visitors and the rear one serves the platform. Recheck loaded clearances and timings on all 14 routes before enabling the rotation.
+The game will choose one train per world as the shutter closes every two rounds, using a shuffled bag with no immediate repeat. Swap only while covered. Keep one complete train visible, clone the same Sunset trailer twice, and fall back to Emerald Express if loading fails. Use the existing path solver and wagon-style low running gear on the new bodies. Keep the Emerald's large steam wheels and connecting rods exclusive to it. The single tram needs its own handoff and station offsets. The rear Sunset trailer serves the platform. Recheck loaded clearances and timings on all 14 routes before enabling the rotation.

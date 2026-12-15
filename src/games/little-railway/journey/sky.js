@@ -1,6 +1,6 @@
 import {breeze,leafSprays} from './breeze.js';
 import * as T from 'three';
-import {group,kit,mesh} from './art.js';
+import {group,kit,mesh,pane} from './art.js';
 import {skyRoute as line,stationRise} from './valley-route.js';
 
 // Everything here has a fixed rail-space transform. Only the stencil bounds
@@ -170,7 +170,7 @@ export function islandAnchor(parent){
 export function skyWorld(root,w,h,y,painting,billows,windroot,gateModel,skyHooks,daySky,light){
  const mask=mesh(root,new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({
    colorWrite:false,depthWrite:false,depthTest:false,stencilWrite:true,
-   stencilRef:128,stencilFunc:T.AlwaysStencilFunc,stencilZPass:T.ReplaceStencilOp
+   stencilRef:128,stencilWriteMask:128,stencilFunc:T.AlwaysStencilFunc,stencilZPass:T.ReplaceStencilOp
  }),0,-y,0);
  mask.renderOrder=-90;
  const land=group(root),animate=atmosphere(land,painting,billows,daySky);
@@ -201,12 +201,12 @@ export function skyWorld(root,w,h,y,painting,billows,windroot,gateModel,skyHooks
    body.traverse(o=>{if(o.isMesh)light.baked(o,body.parent.position)});
    gateModel?.traverse(o=>{if(o.isMesh)light.baked(o,zero)});
  }
- land.traverse(o=>{if(o.material)Object.assign(o.material,{stencilWrite:true,stencilRef:128,stencilFunc:T.EqualStencilFunc})});
+ land.traverse(o=>{if(o.material)Object.assign(o.material,pane)});
  if(gateModel)root.add(gateModel);
  let time=0,charge=0;
- return (dt,dusk,power,glow,engine,returnAge=0,unloaded=0,event)=>{
+ return (dt,dusk,power,glow,engine,returnAge=0,progress=0,event)=>{
    time+=dt;
-   charge=T.MathUtils.damp(charge,unloaded/6,4,dt);
+   charge=T.MathUtils.damp(charge,progress,4,dt);
    animate(time,dusk,!event||event.kind==='meteor'?returnAge:0,event?.gust);
    wind(time,engine,dusk,!event?returnAge:event.kind==='swallows'?returnAge-event.start:0);
    if(light)light.charge.value=charge;

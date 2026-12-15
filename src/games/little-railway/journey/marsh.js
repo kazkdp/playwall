@@ -4,11 +4,10 @@ import {shower} from './weather.js';
 import {koi,waterLilies} from './koi.js';
 import {breeze} from './breeze.js';
 import * as T from 'three';
-import {kit,mesh,group} from './art.js';
+import {kit,mesh,group,pane} from './art.js';
 import {marshRoute} from './valley-route.js';
 
 const water=-.046;
-const pane={stencilWrite:true,stencilRef:128,stencilFunc:T.EqualStencilFunc};
 const output=`
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
@@ -219,12 +218,12 @@ function causeway(jetty){
  }
 }
 
-export function lanternMarsh(root,model,beam,visitors=true){
+export function lanternMarsh(root,model,beam){
  const land=group(root),clock={value:0},night={value:0};
  land.name='Lantern Marsh';land.visible=false;
  const rain={value:0};
  horizon(land,clock,night,{value:beam},rain);
- const showering=visitors&&shower(land,water,clock,rain,pane);
+ const showering=shower(land,water,clock,rain,pane);
  const drift=breeze(land,true);
  land.traverse(o=>{if(o.material)Object.assign(o.material,pane)});
  if(model){
@@ -245,7 +244,7 @@ export function lanternMarsh(root,model,beam,visitors=true){
    jetty.box(0xb06f43,x+.021,y-.024,z,.063,.006,.009,.77);
    jetty.cyl(0xffbd64,x,y+.012,z,.012,.014,.004);
  }
- if(visitors)skiff(jetty,water);
+ skiff(jetty,water);
  causeway(jetty);
  const wood=jetty.finish(true);
  bankMaterial(wood,clock,night);
@@ -284,12 +283,12 @@ export function lanternMarsh(root,model,beam,visitors=true){
      copy.quaternion.set(-o.quaternion.x,o.quaternion.y,-o.quaternion.z,o.quaternion.w);
    };
  });
- const boats=visitors&&flotilla(land,water);
- const fish=visitors&&angler(land,water,o=>mirror(land,o,clock));
+ const boats=flotilla(land,water);
+ const fish=angler(land,water,o=>mirror(land,o,clock));
  const pose=new T.Object3D();
  // Small paired rings following a drop or a fish, away from the clear lane.
  const rings=new T.InstancedMesh(new T.RingGeometry(.957,1,40).rotateX(-Math.PI/2),
-   new T.MeshBasicMaterial({...pane,transparent:true,depthWrite:false,opacity:.38,blending:T.AdditiveBlending}),visitors?6:4);
+   new T.MeshBasicMaterial({...pane,transparent:true,depthWrite:false,opacity:.38,blending:T.AdditiveBlending}),6);
  rings.name='Lily ripples';rings.frustumCulled=false;rings.renderOrder=2;land.add(rings);
  const silver=new T.Color(0x98dada),fade=new T.Color();
  const swim=koi(land,clock,water,beam,pane),lilies=waterLilies(land,water,pane);
@@ -309,18 +308,18 @@ export function lanternMarsh(root,model,beam,visitors=true){
  pools.renderOrder=2;pools.frustumCulled=false;land.add(pools);
  const sources=[...poles,[.16,.32,-2.42],beam];
  let charge=0;
- return {land,train,animate(dt,dusk,glow,unloaded,visit=true,wet=0,pair=0){
+ return {land,train,animate(dt,dusk,glow,progress,visit=true,wet=0,pair=0){
    rain.value=wet;
-   if(showering)showering.visible=wet>.001;
-   charge=T.MathUtils.damp(charge,unloaded/6,3,dt);
+   showering.visible=wet>.001;
+   charge=T.MathUtils.damp(charge,progress,3,dt);
    const t=clock.value+=dt;night.value=T.MathUtils.smoothstep(dusk,.66,1);
    const head=vehicles[0];
    drift(t,head.position,dusk);
    for(const fn of doubles)fn();
    lilies(glow);
    const drops=swim(t);
-   if(boats)boats(t,pair,glow,wet);
-   const float=fish&&fish(t,dt,glow,visit,wet,drops);
+   boats(t,pair,glow,wet);
+   const float=fish(t,dt,glow,visit,wet,drops);
    rings.count=0;
    for(let j=0;j<drops.length+(float?1:0);j++){
      const {x,z,age}=drops[j]??float;

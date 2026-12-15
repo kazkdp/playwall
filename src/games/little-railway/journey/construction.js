@@ -5,7 +5,7 @@ export const clamp=t=>Math.max(0,Math.min(1,t));
 const rise=t=>1-(1-clamp(t))**3;
 
 // Each crossing follows the actual centreline. All spans share the same
-// beam, cap and blueprint batches, including elevated crossing decks.
+// beam and cap batches, including elevated crossing decks.
 export function trestle(batch,baked=false) {
   const wood=batch(chamfer(.5,.5,.105,1).rotateX(-Math.PI/2),0xffffff,512);
   // Shade the joints where each member seats in the next. All spans still
@@ -21,17 +21,13 @@ export function trestle(batch,baked=false) {
   wood.material.roughness=.57;
   const caps=batch(new T.CylinderGeometry(.74,1,.48,8).rotateX(Math.PI/2),0xffbf56,64);
   Object.assign(caps.material,{metalness:.48,roughness:.3});
-  const guide=batch(new T.BoxGeometry(1,1,1),0xffb337,512,false);
-  guide.material.transparent=true;
-  guide.material.opacity=.55;
-  guide.material.depthWrite=false;
   const dummy=new T.Object3D(),axis=new T.Vector3(0,1,0),delta=new T.Vector3();
   const fixtures=[],medallions=[],parts=[],points=[],distances=[],starts=[],lamps=[];
 
   let last=0;
   function reset(path) {
     let {bays,span}=path.spec;
-    caps.count=wood.count=guide.count=0;
+    caps.count=wood.count=0;
     lamps.length=distances.length=points.length=starts.length=parts.length=0;
     fixtures.length=medallions.length=0;
     last=0;
@@ -47,7 +43,7 @@ export function trestle(batch,baked=false) {
       const axis=at(u,x*2,y).sub(p).normalize();
       medallions.push({i,p,axis,size});
     };
-    const {shape,bridge}=path.spec;
+    const {shape}=path.spec;
     const near=at(bays/2,1,0).z>at(bays/2,-1,0).z?1:-1;
     for(let i=0;i<bays;i++){
       points.push(at(i+.5,0,0));starts.push(null);
@@ -61,11 +57,6 @@ export function trestle(batch,baked=false) {
           beam(at(u,sign*.074,-.031),at(u+dir*.46,sign*.074,-.031),.014,0xffbb59,.08);
           stud(i,u+.18*dir,sign*.082,-.031,.005);
         }
-      }
-      // Paused freight journeys keep their original bay sweep on a flat deck.
-      if(bridge!=='suspension'){
-        for(const x of [-.055,.055])beam(at(i,x,-.029),at(i+1,x,-.029),.012,0x823d29,.04);
-        continue;
       }
       // Cable bridge with pierced lantern crowns.
       {
@@ -173,30 +164,29 @@ export function trestle(batch,baked=false) {
     }
   }
   const faceNormal=new T.Vector3(0,0,1),hinge=new T.Vector3();
-  function draw(now,blueprint=true){
-    caps.count=wood.count=guide.count=0;
+  function draw(now){
+    caps.count=wood.count=0;
     for(const {i,a,b,size,color,delay} of parts){
       const built=starts[i]!==null, t=built?rise((now-starts[i]-delay)/.19):0;
-      if(!t&&!blueprint)continue;
-      const o=t>0?wood:guide;
+      if(!t)continue;
       delta.subVectors(b,a);
       // Diagonal braces swing about their lower socket. Vertical columns
       // telescope, then their retaining collars seat with a small recoil.
       const brace=Math.abs(delta.y)>.024&&Math.hypot(delta.x,delta.z)>.034;
-      const fraction=!t?1:brace?.72+.28*t:t;
-      if(t&&t<1){
+      const fraction=brace?.72+.28*t:t;
+      if(t<1){
         if(brace){
           hinge.set(-delta.z,0,delta.x).normalize();
           delta.applyAxisAngle(hinge,(1-t)*(delta.y>0?-1:1)*.91);
         }
         delta.multiplyScalar(1+.044*Math.sin(t*Math.PI*3)*t);
       }
-      dummy.scale.set(size*(t?1:.58),fraction*delta.length(),size*(t?1:.58));
+      dummy.scale.set(size,fraction*delta.length(),size);
       dummy.position.copy(a).addScaledVector(delta,fraction*.5);
       dummy.quaternion.setFromUnitVectors(axis,delta.normalize());
       dummy.updateMatrix();
-      if(t)wood.setColorAt(o.count,color);
-      o.setMatrixAt(o.count++,dummy.matrix);
+      wood.setColorAt(wood.count,color);
+      wood.setMatrixAt(wood.count++,dummy.matrix);
     }
     for(const {i,p,axis,size} of medallions){
       if(starts[i]===null)continue;
@@ -208,31 +198,36 @@ export function trestle(batch,baked=false) {
       dummy.rotateZ((1-t)*Math.PI);
       dummy.updateMatrix();caps.setMatrixAt(caps.count++,dummy.matrix);
     }
-    caps.instanceMatrix.needsUpdate=wood.instanceMatrix.needsUpdate=guide.instanceMatrix.needsUpdate=true;
+    caps.instanceMatrix.needsUpdate=wood.instanceMatrix.needsUpdate=true;
     if(wood.instanceColor)wood.instanceColor.needsUpdate=true;
   }
   // Initialise the colour attribute before PlayWall prewarms the material.
-  wood.setColorAt(0,new T.Color());caps.count=wood.count=guide.count=0;
+  wood.setColorAt(0,new T.Color());caps.count=wood.count=0;
   return {points,distances,fixtures,lamps,starts,reset,claim,draw,settled:now=>now>=last+.43};
 }
 
 // Separate contact limits keep a fast stroke from masking the second
 // (metal) impact. Drop stale events on frame stalls rather than replaying them.
-export function mechanism(sfx){
+export function mechanism(sfx,impact){
   const events=[],next=new Map();
-  function cue(when,kind,key){events.push({when,kind,key})}
+  function cue(when,kind,key,p){events.push({when,kind,key,p})}
   function update(now){
     for(let j=events.length-1;j>=0;j--){
-      const {when,kind,key}=events[j];
+      const {when,kind,key,p}=events[j];
       if(now<when)continue;
       events.splice(j,1);
       if(now-when>.105||now<(next.get(kind)??0))continue;
-      next.set(kind,now+(kind==='steel'?.074:.058));
+      next.set(kind,now+(kind==='steel'?.152:kind==='wood'?.107:.085));
+      if(impact&&p){impact(p,kind,key);continue}
       const ratio=1+.018*Math.sin(key*13.7);
       const ring=(f,f2,d,peak,at=0,type='sine')=>
         sfx.tone({type,f:f*ratio,f2:f2*ratio,d,peak,at,a:.002});
       const strike=(f,f2,d,peak,at=0)=>sfx.noise({f,f2,d,peak,at,a:.001});
-      if(kind==='cable'){
+      if(kind==='lock'){
+        strike(1120,240,.064,.05);
+        ring(262,139,.17,.07,0,'triangle');
+        ring(1046,1044,.32,.025,.04);
+      }else if(kind==='cable'){
         ring(229,508,.18,.041,0,'triangle');
         ring(462,984,.205,.017);
       }else if(kind==='latch'){
@@ -240,7 +235,7 @@ export function mechanism(sfx){
         ring(412,184,.095,.066,0,'triangle');
         ring(1246,1218,.19,.024,.021);
       }else if(kind==='steel'){
-        strike(5100,2040,.026,.036);
+        strike(3880,1460,.026,.024);
         ring(1840,1755,.082,.021);
         ring(2790,2740,.05,.009,.012);
       }else{

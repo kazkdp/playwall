@@ -3,13 +3,12 @@ import {exchange,colours} from './service.js';
 import {cottageX,cottageZ} from './neighbours.js';
 import {distant} from './daylight.js';
 import * as T from 'three';
-import {kit,group} from './art.js';
+import {kit,group,pane} from './art.js';
 import {hillsRoute,summitRoute} from './hills-route.js';
 import {skyRoute,marshRoute} from './valley-route.js';
 import {hitch,parked} from './route.js';
 import {travel,throughMotion,speedFor} from './traction.js';
 
-const pane={stencilWrite:true,stencilRef:128,stencilFunc:T.EqualStencilFunc};
 const ease=T.MathUtils.smoothstep;
 const hold=2.65;
 

@@ -5,11 +5,10 @@ import cabURL from './model/SunsetCab.glb?url';
 import trailerURL from './model/SunsetTrailer.glb?url';
 import coachURL from './model/LanternCoach.glb?url';
 import {performanceMonitor} from './journey/performance.js';
-import {interaction} from './journey/interaction.js';
 import { AssetManager, DEFAULT_ASSET_LOAD_TIMEOUT_MS } from '@iwsdk/core';
 import { sfx,audioOut } from '../kit.js';
 import { skyTexture } from './journey/texture.js';
-import { railway, mineEnabled } from './journey/play.js';
+import { railway } from './journey/play.js';
 
 // The procedural supports also work in a checkout without the optional kit.
 const kit=import.meta.glob('./model/*Kit.glb',{eager:true,query:'?url',import:'default'})['./model/TrackKit.glb'];
@@ -28,7 +27,7 @@ function instance(asset){
 async function loadTrain(name,timeout=8000){
   const tx=AssetManager.createGLTFLoadTransaction();
   const urls=name===bramble?{bramble:brambleURL}:name===sunset?
-    {cab:cabURL,trailer:trailerURL}:mineEnabled?{engine:engineURL}:{engine:engineURL,coachModel:coachURL};
+    {cab:cabURL,trailer:trailerURL}:{engine:engineURL,coachModel:coachURL};
   const models={};
   let timer;
   const loading=Promise.allSettled(Object.entries(urls).map(async ([key,url])=>{
@@ -55,7 +54,6 @@ async function loadTrain(name,timeout=8000){
 
 export default {
   create(ctx) {
-    const input=mineEnabled?interaction(ctx.world):null;
     let game,monitor,disposed=false,error;
     const state={phase:'preparing'};
     ctx.room.setPortal(false);
@@ -89,11 +87,11 @@ export default {
       loadSky(new URL('./journey/summer-sky.webp',import.meta.url).href),
       loadSky(new URL('./journey/sundown.webp',import.meta.url).href),
       loadSky(new URL('./journey/billows.webp',import.meta.url).href),
-      mineEnabled?null:loadSky(new URL('./journey/honeywind.webp',import.meta.url).href).catch(()=>null),
+      loadSky(new URL('./journey/honeywind.webp',import.meta.url).href).catch(()=>null),
       kit?AssetManager.loadGLTF(kit,'little-railway-trackkit').catch(()=>null):null,
     ]).then(([,station,gates,props,marsh,daySky,painting,billows,hillSky,trackKit])=>{
       if(disposed)return;
-      game=railway({...ctx,audio:mineEnabled?null:audioOut(),loadTrain,coachModel:initial.coachModel,hillSky,windroot:instance(station),gateModel:instance(gates),
+      game=railway({...ctx,audio:audioOut(),loadTrain,coachModel:initial.coachModel,hillSky,windroot:instance(station),gateModel:instance(gates),
         trackKit:trackKit?.scene,scenery:props.scene,marshModel:instance(marsh),daySky,painting,billows},initial.engine,sfx);
       initial=null;
       pending.clear();
@@ -104,10 +102,10 @@ export default {
         if(error)throw error;
         if(!game)return;
         monitor?.begin();
-        game.update(dt,hands,input?.update(game));
+        game.update(dt,hands);
         monitor?.end(game.state);
       },
-      dispose(){disposed=true;releasePending();releaseInitial();input?.dispose();monitor?.dispose();game?.dispose()}
+      dispose(){disposed=true;releasePending();releaseInitial();monitor?.dispose();game?.dispose()}
     };
   }
 };

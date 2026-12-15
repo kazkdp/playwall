@@ -2,7 +2,6 @@
 import bpy, json, struct
 from pathlib import Path
 from mathutils import Vector, Matrix
-from mathutils.bvhtree import BVHTree
 base=Path(__file__).resolve().parent
 out=base/'Wayside.glb'
 import sys
@@ -27,8 +26,6 @@ for o in objects:
     for v in m.vertices:
         x,y,z=v.co*1000
         require(abs(x)<=b[0]+.001 and abs(y)<=b[1]+.001 and b[2]-.001<=z<=b[3]+.001,o.name+' outside bounds')
-        if o.name=='LR_Sails': require(x*x+z*z<=83.001**2,o.name+' swept radius')
-        if o.name=='LR_Mill': require(x*x+y*y<=47.001**2,o.name+' base radius')
         points.append(tuple(o.matrix_world@v.co))
 lo,hi=[list(map(f,zip(*points))) for f in (min,max)]
 bpy.ops.object.select_all(action='DESELECT')

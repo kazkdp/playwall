@@ -2,15 +2,13 @@
 import {Group,Vector3,Object3D} from 'three';
 import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {route} from '../journey/route.js';
+import {meadowLoop} from '../journey/route.js';
 import {skyRoute,stationRise} from '../journey/valley-route.js';
-import {station} from '../journey/station.js';
 import {island,ticketOffice} from './windroot-study.mjs';
 
 const folder=process.argv[2];
 if(!folder)throw Error('Specify the output directory');
 const world=new Group(),body=island(world);
-station(world);
 ticketOffice(world);
 world.updateMatrixWorld(true);
 const anchor=body.parent.position;
@@ -20,7 +18,7 @@ function triangles(o){
  for(let i=0;i<a.count;i++)points.push(xyz(new Vector3().fromBufferAttribute(a,i).applyMatrix4(o.matrixWorld)));
  return points;
 }
-const path=route(),vehicle=new Object3D();
+const path=meadowLoop(),vehicle=new Object3D();
 const track=[],envelopes=[];
 for(let i=0;i<=Math.ceil(skyRoute.length/.01);i++){
  const s=Math.min(i*.01,skyRoute.length);
@@ -38,6 +36,5 @@ for(let i=0;i<=Math.ceil(skyRoute.length/.01);i++){
 }
 const guides={version:1,unit:'metre',axis:'Blender Z up, viewer on negative Y',
  anchorThree:anchor.toArray(),track,envelopes,
- study:triangles(body),depot:triangles(world.getObjectByName('LR_TicketOfficeStudy')),
- dock:triangles(world.getObjectByName('LR_KeepDock'))};
+ study:triangles(body),depot:triangles(world.getObjectByName('LR_TicketOfficeStudy'))};
 writeFileSync(join(folder,'guides.json'),JSON.stringify(guides));

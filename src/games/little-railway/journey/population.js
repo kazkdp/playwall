@@ -1,12 +1,11 @@
 import * as T from 'three';
-import {kit} from './art.js';
+import {kit,pane} from './art.js';
 import {distant} from './daylight.js';
 import {cyclist} from './honeywind.js';
 import {colours} from './service.js';
 
 const {sin,cos,PI}=Math;
 const {smoothstep:ease,lerp}=T.MathUtils;
-const pane={stencilWrite:true,stencilRef:128,stencilFunc:T.EqualStencilFunc};
 const ink=0x292439;
 
 // A single opaque batch for the entire destination. Feet use the same

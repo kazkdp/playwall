@@ -1,14 +1,12 @@
 import {furnitureBoxes,wallSkin,trackClear,verticalBounds} from './envelope.js';
-import {outlet} from './mine.js';
-import {adventure} from './adventure.js';
 // Plan in rail coordinates. Keep the two sockets fixed and meet on a level
-// eastbound loading straight. Either wing can contract without moving the other.
+// central span. Either wing can contract without moving the other.
 import {Vector3} from 'three';
 import {radius} from './valley-route.js';
 
 const turn=.31, quarter=Math.PI/2;
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
-function wing(sign,width,depth,height,rolling,lead,weave=0,crest=0,maxWeave=.88){
+function wing(sign,width,depth,height,lead,weave=0,crest=0,maxWeave=.88){
   const spans=[];
   let x=radius,z=0,a=0,length=0;
   function point({x,z,a,k},s){
@@ -53,7 +51,7 @@ function wing(sign,width,depth,height,rolling,lead,weave=0,crest=0,maxWeave=.88)
     const t=clamp((s-lead)/approach,0,1);
     p.y=height*t*t*(3-2*t);
     // Bound the derivative of the combined eased climb and side hump.
-    if(crest&&approach>1.55&&!rolling){
+    if(crest&&approach>1.55){
       // Two eased grades meet horizontally at a crest or trough.
       const half=approach/2,run=half-.17;
       const peak=clamp(crest,Math.max(0,height)-.36*run,Math.min(0,height)+.36*run);
@@ -65,69 +63,18 @@ function wing(sign,width,depth,height,rolling,lead,weave=0,crest=0,maxWeave=.88)
       const amplitude=Math.max(0,(.34*approach-1.5*Math.abs(height))/Math.PI);
       p.y+=Math.sign(crest)*Math.min(Math.abs(crest),amplitude)*Math.sin(Math.PI*t)**2;
     }
-    // On long wings crest on the climb, dip, then rise into the berth.
-    if(rolling&&approach>2.2){
-      const wave=Math.min(.145,approach*.036);
-      p.y+=wave*Math.sin(2*Math.PI*t)*Math.sin(Math.PI*t);
-    }
     return p;
   }
   return {at,length,width:extent};
 }
 
-export function roomPlan(index,spec,lead,{space,boxes,scale,y,glass,eye}){
-  if(!space?.scanned||space.tooClose||
-    ![space.x0,space.x1,space.z1].every(Number.isFinite))return;
-  // The fixed sleepers can already turn outside the tunnel. Preserve a
-  // straight throat long enough for the engine to clear the stonework.
-  lead=Math.min(lead,.18);
-  const limits=[-space.x0,space.x1].map(v=>Math.min(2.55,(v-.17)/scale));
-  if(Math.min(...limits)<radius)return;
-  const depthLimit=Math.min(2.65,(space.z1-glass)/scale-.26);
-  const target=eye?.z>0?eye.z-.34/scale:1.65;
-  const depth=Math.min(depthLimit,Math.max(.89,target>1?Math.max(1.11,target):target));
-  const clear=clearance({space,boxes,scale,y,glass});
-  // Only the physical collar and recessed sand occupy room space. The virtual
-  // gallery has no footprint beyond the barrel.
-  // The angled shell extends further left and behind the opening.
-  // Move it in towards the wagon only if the wall or furniture requires it.
-  let mineOffset;
-  function mineFits(height,d){
-    const z=d-outlet.z;
-    for(const x of [outlet.x,.43,.36,.29]){
-      if(x+.42>limits[0]+.17/scale||z+.17>(space.z1-glass)/scale+.001)continue;
-      if(!clear(new Vector3(-x-.06,height,z-.09),.36,0,spec.bridge==='suspension'?.95:.85))continue;
-      mineOffset=x;
-      return true;
-    }
-    return false;
-  }
-  if(spec.shape){
-    const plan=adventure(spec,limits,Math.min(depthLimit,Math.max(depth,1.14)),clear,mineFits);
-    if(plan)return {...plan,mineOffset};
-    if(spec.shape==='summit'){
-      const simpler=adventure({shape:'eight'},limits,depth,clear,mineFits);
-      if(simpler)return {...simpler,mineOffset};
-    }
-    index=4;
-  }
-  const widths=[[.03,.03],[.18,.73],[.85,.36],[.77,.85],[1,1]][index];
-  const wings=widths.map(width=>({width}));
-  const height=[.028,.095,.165,.215,.255][index];
-  const plan=fitWings({...spec,wings,height,rolling:index>=3},limits,depth,clear,lead,mineFits);
-  if(plan)return {...plan,mineOffset};
-}
-
-// The mine can impose an additional constraint on the level centre span.
-// Ordinary builds need only the train, deck and fixture envelopes.
-export function fitWings(spec,limits,depth,clear,lead=.18,mineFits){
-  const minimum=mineFits ? .76 : .62;
+export function fitWings(spec,limits,depth,clear,lead=.18){
+  const minimum=.62;
   for(let d=depth;d>=minimum;d=d>minimum?Math.max(minimum,d-.085):0){
     const angle=Math.asin(Math.min(1,(d-turn-lead)/(2*turn)));
     const widthLimit=angle>=quarter?Infinity:radius+2*turn*(1-Math.cos(angle));
     const rise=.19*(d-turn+turn*quarter+radius-turn-lead-.43);
     const height=Math.sign(spec.height)*Math.min(Math.abs(spec.height),rise);
-    if(mineFits&&!mineFits(height,d))continue;
     function fit(i){
       const {width,crest,weave}=spec.wings[i];
       const start=radius+width*(Math.min(widthLimit,limits[i])-radius);
@@ -135,16 +82,14 @@ export function fitWings(spec,limits,depth,clear,lead=.18,mineFits){
       // surrendering width. The grade limiter in wing bounds its slope.
       const waves=weave>0?[.88,.64,.42,.25]:[.88];
       for(let w=start;w>=radius;w=w===radius?0:Math.max(radius,w-.065)){
-       for(const wave of waves)for(const hump of (mineFits?[0]:crest?[crest,0,.15]:[0,.15])){
-        const side=wing(i?1:-1,w,d,height,spec.rolling,lead,weave,hump,wave);
+       for(const wave of waves)for(const hump of (crest?[crest,0,.15]:[0,.15])){
+        const side=wing(i?1:-1,w,d,height,lead,weave,hump,wave);
         if(!side)continue;
         let ok=true;
         if(side.width>limits[i]+1e-6)continue;
         for(let t=0;t<side.length+.02;t+=.02){
           const s=Math.min(t,side.length);
-          const berth=spec.bridge&&side.length-s<.69;
-          const fits=mineFits?clear(side.at(s),.17,berth?.26:.08,berth?.45:.27)
-            :trackClear(clear,side,s,spec);
+          const fits=trackClear(clear,side,s,spec);
           if(!fits){ok=false;break}
         }
         if(ok)return {...side,lifted:hump>crest};

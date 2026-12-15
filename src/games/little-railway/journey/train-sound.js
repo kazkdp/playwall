@@ -6,15 +6,15 @@ export function trainSound(sfx){
    sfx.tone({f,d:1.1,a:.003,at,peak});
    sfx.tone({f:f*2.69,d:.31,a:.003,at,peak:peak*.32});
  };
- function signal(name,short){
+ function signal(name){
    if(name===bramble){
      bell(1047,0,.049);
-     if(!short){bell(1319,.16,.039);bell(1568,.38,.029)}
+     bell(1319,.16,.039);bell(1568,.38,.029);
    }else{
      // A breathy, paired country horn, with a short scoop on attack.
      for(const f of [349,440]){
-       sfx.tone({type:'triangle',f:f*.972,f2:f,d:short?.28:.65,a:.048,peak:.041});
-       sfx.tone({f:f*2,d:short?.17:.42,a:.058,peak:.009});
+       sfx.tone({type:'triangle',f:f*.972,f2:f,d:.65,a:.048,peak:.041});
+       sfx.tone({f:f*2,d:.42,a:.058,peak:.009});
      }
      sfx.noise({f:810,f2:540,d:.26,a:.039,peak:.013});
    }

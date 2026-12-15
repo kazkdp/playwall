@@ -33,13 +33,33 @@ export function railAudio(output,root,head){
  const {ctx,master,noise}=output;
  const active=new Set(),ears=new Matrix4(),point=new Vector3();
  const samples=[[287,58],[159,31],[438,26]].map(([f,d])=>impact(ctx,noise.getChannelData(0),f,d));
- const buses=Array.from({length:4},()=>{
+ function bus(){
    const gain=ctx.createGain(),pan=ctx.createStereoPanner(),filter=ctx.createBiquadFilter();
    filter.Q.value=.35;
    gain.connect(filter).connect(pan).connect(master);
    return {gain,pan,filter,prev:NaN,range:0,shift:1};
- });
+ }
+ const buses=Array.from({length:4},bus);
  const engine=buses[0];
+ // Separate timber and rail contacts so their short tails can overlap
+ // across the room. Reuse the wheel samples and head-space transform.
+ const tools={wood:bus(),steel:bus(),lock:bus()};
+ function fitting(p,kind,key){
+   if(ctx.state!=='running')return;
+   const b=tools[kind],now=ctx.currentTime;
+   point.copy(p).applyMatrix4(ears);
+   const range=point.length();
+   b.pan.pan.setTargetAtTime(.91*point.x/Math.max(.36,range),now,.009);
+   b.gain.gain.setTargetAtTime(1/(1+.55*range*range),now,.01);
+   b.filter.frequency.value=kind==='wood'?2500:8000;
+   const rate=1+.041*Math.sin(key*8.1);
+   if(kind==='wood')strike(b,samples[0],rate,.085,0);
+   else if(kind==='steel')strike(b,samples[2],2.64*rate,.049,0);
+   else{
+     strike(b,samples[1],.84,.128,0);
+     strike(b,samples[2],2.39,.066,.047);
+   }
+ }
  const room=ctx.createDelay(.4),echo=ctx.createGain(),echoFilter=ctx.createBiquadFilter();
  room.delayTime.value=.285;echo.gain.value=.105;echoFilter.frequency.value=1170;
  room.connect(echoFilter).connect(echo).connect(engine.gain);
@@ -162,9 +182,9 @@ export function railAudio(output,root,head){
      strike(engine,samples[1],.68,.058,.083);
    prevSpeed=speed;
  }
- return {update,air,tone:o=>envelope(o,false),noise:o=>envelope(o,true),dispose(){
+ return {update,air,fitting,tone:o=>envelope(o,false),noise:o=>envelope(o,true),dispose(){
    for(const source of active)source.stop();
    active.clear();rolling.stop();hum.stop();breeze.stop();atmosphere.disconnect();
-   for(const b of buses)b.pan.disconnect();
+   for(const b of [...buses,...Object.values(tools)])b.pan.disconnect();
  }};
 }

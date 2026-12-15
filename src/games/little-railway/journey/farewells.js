@@ -1,6 +1,6 @@
 import * as T from 'three';
 
-import {kit} from './art.js';
+import {kit,pane} from './art.js';
 
 const moments={
  'Windroot':['swallows','meteor','seeds'],
@@ -38,7 +38,6 @@ export function nextMoment(dest,round,random=Math.random){
 }
 
 const {sin,cos,PI}=Math;
-const pane={stencilWrite:true,stencilRef:128,stencilFunc:T.EqualStencilFunc};
 
 // One passing flock of folded paper. Animate the creases of all five
 // birds together. Nothing here participates in gestures or trip timing.

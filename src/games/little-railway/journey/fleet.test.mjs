@@ -88,16 +88,16 @@ test('loaded roof trays fit under the gate beams on both wheelbases',async()=>{
  }
 });
 
-test('shutter swaps one train at a time and the two new roof trays carry guests through the window',async()=>{
- const [engine,windroot,gateModel,scenery,marshModel,coachModel,brambleModel,cab,trailer,waystops]=await Promise.all(
-   ['emerald-express','Windroot','Gates','Wayside','LanternMarsh','LanternCoach','Bramble','SunsetCab','SunsetTrailer','Waystops'].map(loadScene));
+test('shutter covers the whole asynchronous swap and mounts one train at a time',async()=>{
+ const [engine,windroot,gateModel,scenery,marshModel,coachModel,brambleModel,cab,trailer]=await Promise.all(
+   ['emerald-express','Windroot','Gates','Wayside','LanternMarsh','LanternCoach','Bramble','SunsetCab','SunsetTrailer'].map(loadScene));
  const head=new Group();head.position.set(0,.2,1.15);
  const requests=[];
  function loadTrain(name){
    requests.push(name);
    return Promise.resolve(name===bramble?{bramble:brambleModel}:{cab,trailer});
  }
- const game=railway({head,windroot,gateModel,scenery,marshModel,coachModel,loadTrain,waystops,
+ const game=railway({head,windroot,gateModel,scenery,marshModel,coachModel,loadTrain,
    group:new Group(),PW:1.1,PH:.66,room:{glassZ:0},painting:new Texture(),billows:new Texture()},
    engine,{tone(){},noise(){},success(){}});
  const {state,root}=game;
@@ -109,7 +109,7 @@ test('shutter swaps one train at a time and the two new roof trays carry guests 
  }
  function until(predicate){
    for(let i=0;i<3000&&!predicate();i++)tick();
-   assert.ok(predicate(),state.phase+' '+game.encounter);
+   assert.ok(predicate(),state.phase);
  }
  for(const [index,name] of [emerald,sunset,bramble].entries()){
    assert.equal(state.train,name);
@@ -118,21 +118,6 @@ test('shutter swaps one train at a time and the two new roof trays carry guests 
    assert.deepEqual(mounted.map(o=>o.name),[['Crystal Wagon','LanternCoach'],['SunsetCab','SunsetTrailer','SunsetTrailer','SunsetTrailer'],['Bramble']][index]);
    if(index===1)assert.equal(mounted[1].geometry,mounted[3].geometry);
    for(const p of game.points)if(state.phase==='build')tick(p);
-   if(index){
-     until(()=>game.encounter==='invite');
-     const guest=root.getObjectByName(index===1?'Pippin':'Fleece');
-     const start=guest.position.clone();
-     tick(start);
-     start.y+=.052;
-     tick(start);
-     if(index===1)for(let j=1;j<=8;j++)tick(start.clone().lerp(game.receiver.position,j/9).setY(start.y+.03));
-     until(()=>game.encounter==='ride');
-     until(()=>game.receiver.position.z<0);
-     const seat=new Vector3(0,.154,0).applyQuaternion(game.receiver.quaternion).add(game.receiver.position);
-     assert.ok(guest.position.distanceTo(seat)<.008);
-     assert.ok(new Box3().setFromObject(guest,true).max.y<root.position.y+.208*root.scale.x);
-     until(()=>game.encounter==='done');
-   }
    if(index<2){
      until(()=>requests.length===index+1);
      assert.equal(requests[index],index?bramble:sunset);

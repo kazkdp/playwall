@@ -7,18 +7,25 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Group,Vector3} from 'three';
 import {buildRoute,builds} from './builds.js';
-import {layout,route,sweep,buildHelp} from './route.js';
+import {layout,sweep,autoLay} from './route.js';
+const compact={boxes:[],scale:.8,glass:0,y:0};
 test('track is continuous, distance indexed and both bogies follow the track',()=>{
- for(const extra of [0,1,2,3,4]){
-  const r=route(extra),o=new Group();
+ for(const extra of builds.keys()){
+  const {path:r}=buildRoute(extra,compact),o=new Group();
   assert.ok(r.at(0).distanceTo(r.at(r.length))<1e-8);
   for(let d=-.8;d<r.length;d+=.005){
    assert.ok(Math.abs(r.at(d).distanceTo(r.at(d+.001))-.001)<1e-7);
-   for(const base of [.086,.115]){
+   for(const base of [.086,.115,poweredBase]){
     r.pose(o,d,base);
     for(const side of [-1,1]){
      const axle=new Vector3(0,0,side*base/2).applyQuaternion(o.quaternion).add(o.position);
-     assert.ok(axle.distanceTo(r.at(d+side*base/2))<.0004);
+     // A rigid wheelbase is a chord. Project along the tangent to
+     // compare axle centre to the rail on the tighter coils.
+     const s=d+side*base/2;
+     const tangent=r.at(s+.0001).sub(r.at(s-.0001)).normalize();
+     const correction=axle.clone().sub(r.at(s)).dot(tangent);
+     assert.ok(Math.abs(correction)<.002);
+     assert.ok(axle.distanceTo(r.at(s+correction))<.00001);
     }
    }
   }
@@ -31,6 +38,45 @@ test('tracking loss, a jump and a stationary hand do not bridge the gap',()=>{
  for(let i=1;i<=6;i++)touch(i*.1);
  assert.equal(s.count,21);
 });
+test('one fingertip lays the joints in the direction of the stroke from either side',()=>{
+ const pts=Array.from({length:30},(_,i)=>new Vector3(.03*i,0,0));
+ for(const dir of [-1,1]){
+   const work=sweep(pts);
+   const finger=i=>work.step([{id:'tip',tip:true,p:pts[i]}],1/72);
+   finger(12);finger(12);
+   assert.equal(work.focus,12);
+   assert.equal(work.count,0);
+   finger(12+dir*4);
+   assert.ok(work.count>=5);
+   for(const [j,i] of work.order.entries()){
+     assert.equal(work.direction[i],dir);
+     if(j)assert.equal(i-work.order[j-1],dir);
+   }
+   work.step([],1/72);
+   assert.equal(work.focus,-1);
+ }
+});
+
+test('assistance waits for a stroke and finishes steadily after the hand leaves',()=>{
+ for(const n of [37,323])for(const fps of [30,72,90]){
+   const work=sweep(Array.from({length:n},(_,i)=>new Vector3(.03*i,0,0)));
+   const help=autoLay(work,.03);
+   for(let i=0;i<fps;i++)help(1/fps);
+   assert.equal(work.count,0);
+   work.mend(1);
+   help(.8); // A frame stall must not skip the lead-in.
+   assert.equal(work.count,1);
+   let duration=0;
+   while(work.count<n&&duration<10){
+     help(1/fps);duration+=1/fps;
+   }
+   assert.equal(work.count,n);
+   const target=n===37?5.35:8.42;
+   assert.ok(Math.abs(duration-target)<.14,'duration '+duration+' at '+fps+' Hz');
+   assert.deepEqual(work.order,Array.from({length:n},(_,i)=>i));
+ }
+});
+
 test('compact layout on a missing scan or nearby furniture',()=>{
  const scan={scanned:true,z1:2};
  assert.equal(layout(1.2,.7,scan,[],0).scale,.8);
@@ -48,13 +94,7 @@ import {trestle} from './construction.js';
 import {wayside} from './wayside.js';
 
 const fit=(width,z=2.4,boxes=[])=>({scale:1,glass:0,y:0,boxes,space:{scanned:true,x0:-width,x1:width,z1:z}});
-const rightSofa={min:{x:.83,y:-1,z:.1},max:{x:2,y:.5,z:1.9}};
 const sofa={min:{x:-2,y:-1,z:.1},max:{x:-.83,y:.5,z:1.9}};
-for(const context of [undefined,fit(1.65),fit(.9,1.4),fit(2.75,3,[sofa]),fit(1.66,2.4,[rightSofa]),fit(1,1,[{min:{x:-1,y:-1,z:.6},max:{x:1,y:1,z:2}}])])
-for(const index of [2,3,4,5,6,7])test(route(index).spec.name+' clears the train along the grade '+(context?.space.x1??'fallback'),()=>{
- checkBridge(route(index,context));
-});
-
 function sleepers(path,a,b,inside=false){
  const count=Math.ceil((b-a)/.033);
  return Array.from({length:count},(_,i)=>{
@@ -73,7 +113,7 @@ function checkBridge(path,context){
  bridge.reset(path);
  bridge.claim(bridge.points.map(()=>true),0);
  bridge.draw(2);
- wayside(batch,props)(bridge.fixtures,bridge.starts,2,.33,new Vector3(),()=>{});
+ wayside(batch,props)(bridge.fixtures,bridge.starts,2,new Vector3(),()=>{});
  if(context){
    const nodes=levitation(batch,kit);
    const rail=sleepers(path,.36,path.room-.36);
@@ -104,94 +144,6 @@ function checkBridge(path,context){
  }
 }
 
-test('adapt wings independently, preserve loading level and limit grade',t=>{
- const compact=fit(.9,1.4),family=fit(1.65),wide=fit(2.75,3),left=fit(1.65,2.4,[sofa]);
- const lengths=[];
- for(const room of [compact,family,wide,left]){
-   for(let i=0;i<5;i++){
-     const path=route(i,room),dock=path.at(path.centre);
-     assert.ok(path.spec.depth);
-     assert.ok(Math.abs(dock.x)<1e-5);
-     assert.ok(Math.abs(path.at(path.centre+.35).y-path.at(path.centre-.35).y)<1e-6);
-     let low=0,high=0;
-     for(let d=0;d<path.room;d+=.005){
-       const p=path.at(d),q=path.at(d+.005);
-       assert.ok(Math.abs(p.distanceTo(q)-.005)<.000002);
-       assert.ok(Math.abs(p.y-q.y)<.005*.34);
-       assert.ok(Math.abs(p.x)<=room.space.x1-.169&&p.z<=room.space.z1-.179);
-       low=Math.min(low,p.x);high=Math.max(high,p.x);
-     }
-     if(i===4){
-       lengths.push(path.room);
-       t.diagnostic(path.room.toFixed(2)+' m with sides '+low.toFixed(2)+', '+high.toFixed(2));
-       if(room===left)assert.ok(low>-.67&&high>1.45);
-     }
-   }
- }
- assert.ok(lengths[0]<lengths[1]&&lengths[1]<lengths[2]&&lengths[2]>10);
- assert.ok(lengths[3]<lengths[1]&&lengths[3]>lengths[0]);
-});
-test('station depth follows the initial viewpoint and respects obstacles',()=>{
- const room=fit(2.5,3);
- for(const z of [1.6,2.5]){
-   const path=route(4,{...room,eye:{z}});
-   assert.ok(Math.abs(path.at(path.centre).z-z+.34)<1e-5);
- }
- room.boxes.push({min:{x:-3,y:-1,z:1.57},max:{x:3,y:.9,z:2}});
- const shorter=route(4,room);
- assert.ok(shorter.spec.depth<1.4);
- assert.equal(route(4,{...room,space:{scanned:false}}).spec.depth,undefined);
-});
-
-test('stacked rail clearance, bridge count, grade and level loading on adventure routes',()=>{
- for(const [context,counts] of [[fit(.9,1.4),[1,2,1]],[fit(1.65),[1,2,2]],
-   [fit(1.65,2.4,[sofa]),[1,1,2]],[fit(2.75,3),[1,2,2]]]){
-   for(let i=5;i<8;i++){
-     const path=route(i,context),track=[],vehicle=new Group();
-     assert.equal(path.spans.length,counts[i-5]);
-     for(let d=0;d<path.room;d+=.025){
-       path.pose(vehicle,d,.025);vehicle.updateMatrix();
-       const below=new Vector3(0,-.021,0).applyQuaternion(vehicle.quaternion);
-       track.push({d,box:new OBB(below,new Vector3(.074,.024,.014)).applyMatrix4(vehicle.matrix)});
-       assert.ok(Math.abs(path.at(d).y-path.at(d+.01).y)<.0036);
-     }
-     const dock=path.at(path.centre);
-     assert.ok(Math.abs(dock.x)<1e-5);
-     for(const delta of [-.32,.32])assert.ok(Math.abs(path.at(path.centre+delta).y-dock.y)<1e-5);
-     let layered=false;
-     for(let s=0;s<path.room;s+=.012){
-       path.pose(vehicle,s,.086);vehicle.updateMatrix();
-       // Enclose both the cab and the smaller loaded cart.
-       const body=new OBB(new Vector3(0,.085,0).applyQuaternion(vehicle.quaternion),
-         new Vector3(.066,.085,.155)).applyMatrix4(vehicle.matrix);
-       for(const {d,box} of track){
-         if(Math.abs(s-d)<.5||box.center.distanceToSquared(body.center)>.22)continue;
-         if(Math.hypot(body.center.x-box.center.x,body.center.z-box.center.z)<.02)layered=true;
-         assert.ok(!body.intersectsOBB(box),'vehicle on '+s+' near track '+d+' for '+path.spec.name);
-       }
-     }
-     assert.ok(layered);
-   }
- }
-});
-
-test('the raised mine collar clears a high shelf above the loading straight',()=>{
- const open=route(4,fit(1.65)).spec;
- const shelf={min:{x:-.4,y:open.height+.86,z:open.depth-.08},max:{x:-.2,y:2,z:2}};
- const adapted=route(4,fit(1.65,2.4,[shelf])).spec;
- assert.ok(adapted.depth-.065+.36<shelf.min.z);
-});
-
-test('mine sits well beside each loading stop and draws inward for a narrow room',()=>{
- for(let i=0;i<8;i++){
-   assert.equal(route(i,fit(1.65)).mineOffset,.49);
-   const compact=route(i,fit(.9,1.4));
-   assert.ok(compact.mineOffset+.42<=.9);
- }
-});
-
-
-const compact={boxes:[],scale:.8,glass:0,y:0};
 const openPlan={scale:1,y:.31,glass:0,boxes:[],
  space:{scanned:true,tooClose:false,x0:-5,x1:2.43,z1:4.38,floorY:-.94,ceilY:1.66}};
 for(const context of [compact,fit(.9,1.4),fit(1.65),fit(2.75,3,[sofa]),openPlan]){
@@ -254,7 +206,7 @@ test('tight depth rotates fitting alternatives and records each rejected shape',
  }
 });
 
-test('honour known obstacles without a full scan and ignore the paused mine envelope',()=>{
+test('honour known obstacles without a full scan and allow overhead shelves',()=>{
  const shelf={min:{x:-1,y:.72,z:0},max:{x:1,y:2,z:2}};
  const ctx={...compact,boxes:[shelf]};
  assert.equal(buildRoute(1,ctx).diagnostics.actual,'Flying Eight');
@@ -427,7 +379,7 @@ test('full room puts hero decks near the wall and clears both sides of gate heig
  }
 });
 
-test('only the two showcase builds require a bridge sweep',()=>{
+test('only the two showcase builds have suspension bays',()=>{
  const bridge=trestle((geo,color,n)=>new InstancedMesh(geo,new MeshBasicMaterial(),n),true);
  for(const [i,recipe] of builds.entries()){
    const {path}=buildRoute(i,compact);
@@ -490,17 +442,16 @@ test('cedar stays seated on pitched sleepers while the stone moves independently
  assert.notDeepEqual(batches[0].instanceMatrix.array,stone);
 });
 
-test('a stalled sweep repairs a short enclosed gap before an untouched approach',()=>{
- const work=sweep(Array.from({length:35},(_,i)=>new Vector3(.03*i,0,0)));
- const help=buildHelp(work,.03);
+test('automatic construction waits for contact and fills enclosed gaps first',()=>{
+ const work=sweep(Array.from({length:56},(_,i)=>new Vector3(.03*i,0,0)));
+ const help=autoLay(work,.03);
  const tick=x=>{work.step(x==null?[]:[{id:'right',p:new Vector3(x,0,0)}],.05);help(.05)};
  for(let i=0;i<100;i++)tick(null);
  assert.equal(work.count,0);
- tick(.3);tick(.33);tick(null);tick(.54);tick(.57);
- assert.ok(!work.made[14]);
- for(let i=0;i<71;i++)tick(null);
- assert.ok(work.made.slice(11,19).every(Boolean));
- assert.ok(!work.made[0]&&!work.made[34]);
+ tick(.42);tick(.45);tick(null);tick(.81);tick(.84);
+ assert.ok(!work.made[21]);
+ for(let i=0;i<40&&!work.made[21];i++)tick(null);
+ assert.ok(work.made[21]&&!work.made[0]&&!work.made.at(-1));
 });
 
 test('both gate stones seat under the bearer and clear small windows and floor',async()=>{

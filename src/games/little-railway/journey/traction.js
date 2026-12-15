@@ -24,30 +24,12 @@ export function exhaust(from,to,emit){
    emit(i&3,(i*step-from)/(to-from));
  }
 }
-export function whistle(sfx,short){
- const d=short?.32:.79;
+export function whistle(sfx){
+ const d=.79;
  for(const [f,peak] of [[466,.052],[587,.032],[698,.023],[932,.009]]){
    sfx.tone({type:'sine',f:f*.957,f2:f,d,a:.06,peak});
  }
  sfx.noise({f:1770,f2:930,d:d*.81,a:.04,peak:.032});
-}
-
-// Stretch only the part of the original velocity curve behind the wall.
-// Solve for the crossing once per leg, including crossings during acceleration.
-export function journeyMotion(phase,from,to,room){
- const length=to-from,speed=speedFor(phase);
- const at=t=>travel(t,length,speed);
- if(phase==='return')return t=>at(t*.5);
- const boundary=(phase==='approach'?0:room)-from;
- let low=0,high=length/speed+3;
- for(let i=0;i<36;i++){
-   const mid=(low+high)/2;
-   if(at(mid)<boundary)low=mid;
-   else high=mid;
- }
- return phase==='approach'
-   ?t=>at(Math.max(t*.5,t-high))
-   :t=>at(Math.min(t,(t+high)*.5));
 }
 
 // Pass the berth without braking. Use the existing launch curve in the room,

@@ -2,8 +2,8 @@
 import * as T from 'three';
 import {kit,group} from '../journey/art.js';
 import {charms,islandAnchor} from '../journey/sky.js';
-import {berthZ} from '../journey/station.js';
-import {stationRise,extension} from '../journey/valley-route.js';
+import {skyRoute,stationRise,extension} from '../journey/valley-route.js';
+const berthZ=skyRoute.at(skyRoute.berth).z+extension;
 
 const brass=0xffbc58,teal=0x21535a,wood=0x643534;
 function beam(k,a,b,r,color,end=r){

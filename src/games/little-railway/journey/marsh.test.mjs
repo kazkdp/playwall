@@ -12,16 +12,16 @@ import * as T from 'three';
 import {MeshBVH} from 'three-mesh-bvh';
 import {loadScene} from './scenery-fixture.mjs';
 import {marshRoute,skyRoute} from './valley-route.js';
-import {route,hitch,coachHitch,parked} from './route.js';
+import {meadowLoop,hitch,coachHitch,parked} from './route.js';
 import {shutter} from './shutter.js';
 
 test('the shutter changes maps once, behind fully closed slats, on repeated trips',()=>{
  const root=new T.Group();
- const draw=shutter(root,1.4,.7,0,{tone(){},noise(){}});
+ const {move}=shutter(root,1.4,.7,0,{tone(){},noise(){}});
  let swaps=0;
  for(let loop=1;loop<=3;loop++){
    for(let i=0;i<145;i++){
-     const done=draw(i/60,()=>{
+     const done=move(i/60,()=>{
        swaps++;
        assert.equal(root.children[0].material.uniforms.amount.value,1);
      });
@@ -41,7 +41,7 @@ test('marsh scenery leaves all wheelbases clear through the gates and around the
      if(o.isMesh)parts.push({name:o.name,bvh:new MeshBVH(o.geometry),inv:o.matrixWorld.clone().invert()});
    });
  }
- const path=route(0,undefined,marshRoute),vehicle=new T.Object3D(),matrix=new T.Matrix4();
+ const path=meadowLoop(marshRoute),vehicle=new T.Object3D(),matrix=new T.Matrix4();
  assert.ok(marshRoute.length>26);
  assert.ok(marshRoute.at(marshRoute.length).distanceTo(new T.Vector3(-.36,0,0))<1e-5);
  for(const [base,width,height,length] of [[.086,.069,.173,.155],[poweredBase,.061,.171,.151],[.115,.064,.171,.108]]){
@@ -67,7 +67,7 @@ test('marsh ripples and falling petals stay in the window and reuse their instan
  }
  assert.ok(rings.count);
  const first=rings.instanceMatrix.array.slice(),colors=rings.instanceColor,petals=leaves.instanceMatrix;
- for(let i=0;i<60;i++)scene.animate(1/60,1,()=>{},6);
+ for(let i=0;i<60;i++)scene.animate(1/60,1,()=>{},1);
  assert.equal(colors,rings.instanceColor);
  assert.equal(petals,leaves.instanceMatrix);
  assert.notDeepEqual(first,rings.instanceMatrix.array);
@@ -94,7 +94,7 @@ test('Honeywind fields, orchard, viaduct and mill leave both vehicles clear',()=
  const {min,max}=sails.geometry.boundingBox;
  const sweep=new T.Box3(new T.Vector3(-radius,-radius,min.z),new T.Vector3(radius,radius,max.z));
  sweep.translate(sails.parent.position);
- const path=route(0,undefined,hillsRoute),vehicle=new T.Object3D(),worldBox=new T.Box3();
+ const path=meadowLoop(hillsRoute),vehicle=new T.Object3D(),worldBox=new T.Box3();
  for(const [base,width,height,length] of [[.086,.069,.173,.155],[poweredBase,.061,.171,.151],[.115,.064,.171,.108]]){
    const box=new T.Box3(new T.Vector3(-width,.012,-length),new T.Vector3(width,height,length));
    for(let s=0;s<hillsRoute.length;s+=.005){
@@ -117,7 +117,7 @@ test('parallel lake tracks, winter camp and fox crossings clear all wheelbases',
  assert.ok(line.at(line.length).distanceTo(new T.Vector3(-.36,0,0))<1e-6);
  assert.ok(Math.ceil(line.length/.033)<1000);
  const summit=starfall(new T.Group());
- const path=route(0,undefined,line),vehicle=new T.Object3D();
+ const path=meadowLoop(line),vehicle=new T.Object3D();
  const piles=new MeshBVH(summit.land.getObjectByName('Lake trestles').geometry);
  const worldBox=new T.Box3();
  const rail=[];
@@ -163,7 +163,7 @@ test('parallel lake tracks, winter camp and fox crossings clear all wheelbases',
 
 test('all wheelbases clear the remote platforms and stop level with the door',()=>{
  for(const line of [skyRoute,marshRoute,hillsRoute,summitRoute]){
-   const land=new T.Group(),path=route(0,undefined,line);
+   const land=new T.Group(),path=meadowLoop(line);
    const stop=halt(land,line),platform=land.getObjectByName('Far platform');
    land.updateMatrixWorld(true);
    const bvh=new MeshBVH(platform.geometry),inv=platform.matrixWorld.clone().invert();

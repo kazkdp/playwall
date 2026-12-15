@@ -7,8 +7,8 @@ for(let i=0;i<=Math.ceil(line.length*100);i++){
 }
 writeFileSync(new URL('rail.json',import.meta.url),JSON.stringify(p));
 import {Object3D,Vector3} from 'three';
-import {route} from '../../journey/route.js';
-const path=route(0,undefined,line),car=new Object3D(),keep=[];
+import {meadowLoop} from '../../journey/route.js';
+const path=meadowLoop(line),car=new Object3D(),keep=[];
 for(let d=0;d<=line.length;d+=.03){
  path.pose(car,path.room+d,.086);
  car.updateMatrix();

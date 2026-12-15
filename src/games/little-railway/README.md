@@ -2,7 +2,7 @@
 
 ## Quest 3 playtest · The Living Railway
 
-Sweep a hand or fingertip near any blue rail to start. A sideways sweep of about 16 cm at chest height also works from a seat after the opening cue. No pinch or grab is needed. Once started, the railway lays the remaining sections automatically in about six seconds or less. Keep sweeping to build ahead. The gold pulse and departure signal launch the train for a circuit. The train returns to the left gate before the next blueprint appears. The shutter changes worlds after every two circuits.
+The blue rails brighten near a palm or fingertip. One short sweep starts construction in either direction. A seated sideways sweep of about 16 cm at chest height works too. The player can guide the work or let the railway finish. The gold pulse and departure signal launch the train automatically. It returns to the left gate before the next blueprint appears.
 
 The 14 builds start with Meadow Loop, Flying Eight, Cedar Cape and Corkscrew. The remaining builds introduce a slalom, a suspension bridge, twin spirals, a dip, a reversed crossing, opposing hills, a left coil, a pinched waist, a crossed spiral and a final pair of crests. The player never has to walk around the track.
 
@@ -10,7 +10,6 @@ The 14 builds start with Meadow Loop, Flying Eight, Cedar Cape and Corkscrew. Th
 - `journey/builds.js` combines approach widths, bends, hills, bridge bays and crossing or coil variants. `room-route.js` and `adventure.js` fit them to available space. `route.js` measures the 3D path for the existing train, construction and sweep code.
 - Missing scans use compact dimensions. Only complete, usable scans resize the planning envelope. Furniture can still constrain the route. When all candidates fail, an assisted Meadow Loop remains visible. Use short strokes near the chest and avoid reaching toward obstacles. A room scan cannot guarantee clear reach.
 - `game.state.planner` holds the scan mode, requested and actual build, variant, fallback flag and rejection reasons for the current round. No room data is logged or transmitted.
-- `mineEnabled` in `journey/play.js` is off. Turning it on restores the eight freight journeys including the original loading, geode and delivery interactions. The current playtest skips their assets at scene creation, stop logic and mine clearance.
 
 ### Train order
 
@@ -22,9 +21,9 @@ The 14 builds start with Meadow Loop, Flying Eight, Cedar Cape and Corkscrew. Th
 
 The first shutter changes trains within Windroot. The second takes you to Lantern Marsh. Bramble stays for round 4. From round 5 the railway draws one train per two-trip world, shuffling all three before repeating. The next world gets a different train. Only Emerald loads at entry. The game requests a replacement when the shutter closes and keeps the shutter down until the load settles. It mounts one train at a time, disposes of the outgoing train and keeps the same models across consecutive trips. Missing alternates fall back to Emerald. If that also fails the previous train stays in service.
 
-`journey/fleet.js` assembles the [baked shells](blender/trains/REPORT.md), shares a single rotating axle mesh per Mk II train and reuses one Sunset trailer mesh for all three coaches. Bramble and the Sunset cab use a 156 mm wheelbase, the trailers use 115 mm, and Emerald retains 86 mm. Keep the solver, authoring guides, wheel clatter and clearance checks aligned. The rear door is 807.5 mm behind the cab centre on straight track. Bramble stops with its door 69 mm ahead of centre. Both 154 mm roof trays remain available to the paused Waystop deck. `journey/train-sound.js` uses the existing audio mixer.
+`journey/fleet.js` assembles the [baked shells](blender/trains/REPORT.md), shares a single rotating axle mesh per Mk II train and reuses one Sunset trailer mesh for all three coaches. Bramble and the Sunset cab use a 156 mm wheelbase, the trailers use 115 mm, and Emerald retains 86 mm. Keep the solver, authoring guides, wheel clatter and clearance checks aligned. The rear door is 807.5 mm behind the cab centre on straight track. Bramble stops with its door 69 mm ahead of centre. `journey/train-sound.js` uses the existing audio mixer.
 
-The Emerald Express pulls the open Crystal Wagon followed by the Lantern Coach. The rear passenger door lines up with the distant stops. If the coach fails to load, the open wagon continues the journey without passengers. Freight retains its two vehicles.
+The Emerald Express pulls the open Crystal Wagon followed by the Lantern Coach. The rear passenger door lines up with the distant stops. If the coach fails to load, the open wagon continues the journey without passengers.
 
 Rebuild the vertex-coloured shell from this directory with `blender -b -t 4 --python-exit-code 1 -P blender/trains/coach.py`. It seats on a 50 mm deck and shares the wagon wheel geometry. The centre spacing is 297.5 mm then 255 mm on straight track. `journey/coach.js` allows extra clearance on curves and grades. The [original alternate train brief](blender/trains/ANTIGRAVITY.md) describes Mk I. Follow the [Mk II report](blender/trains/REPORT.md) for current asset limits and sockets.
 
@@ -55,11 +54,10 @@ A passenger may answer a small side-to-side wave while the carriage passes throu
 - `journey/service.js` chooses who travels. The first Sunset Local visit to Windroot has a homecoming. Watch a seat empty in the rear carriage and look for two figures on the plank walk to the left of the far halt. Their cottage light comes on once they reach home. At busier stops up to three travellers exchange places through the same door. Watch for families, a late arrival and people who stay behind. The reunion, mail transfers and winter camp keep the single-traveller staging.
 - `journey/population.js` shares one instanced draw between additional passengers and distant walkers. Look left above the clouds for the Windroot footbridge and homes lighting up one by one. In Honeywind a cart and a bicycle take turns on the lane while workers gather the harvest. Two explorers follow the snow bank on a non-whale trip.
 - `journey/halt.js` and the carriage share one stop clock. Keep the 2.65 second dwell and the same occupants across a change of blueprint. `journey/greetings.js` uses existing PlayWall palm and grip samples for a reversal gesture, with one response at most per trip.
-- The seven original Waystops are paused. `game.js` skips the Waystops GLB entirely. Tests can still pass `waystops` and `waystopDeck` into `railway()` to exercise the old encounters. Their build scripts remain in `blender/waystops/`.
 
 ## Windroot, Lantern Marsh, Honeywind Hills and Starfall Summit
 
-The cedar shutter changes destinations every two circuits. The eight-round cycle repeats independently of the 14 blueprints. The four routes share both gates. During passenger trips the view stays clear of the freight trestle and chest. The light on the timbers follows the passing engine. The rails closest to the glass pick up the colour of the sky and the gate lamps. Windroot and Lantern Marsh have small passenger shelters on the distant ridge. Honeywind receives deliveries at the viaduct bakery. Starfall serves a winter camp on the far shore. The train pauses for 2.65 seconds at the passenger stop in each world. Paused freight mode retains its original two-world rotation.
+The cedar shutter changes destinations every two circuits. The eight-round cycle repeats independently of the 14 blueprints. The four routes share both gates. The light on the timbers follows the passing engine. The rails closest to the glass pick up the colour of the sky and the gate lamps. Windroot and Lantern Marsh have small passenger shelters on the distant ridge. Honeywind receives deliveries at the viaduct bakery. Starfall serves a winter camp on the far shore. The train pauses for 2.65 seconds at the passenger stop in each world.
 
 **Rounds 1–2 · Windroot (27.4 m).** A distant cloud bank shares the painted sky pass and shifts with the viewing position. The flock has articulated wings, the seeds drift in a separate batch and a single spray mesh sits on the tree. The shader bends the upper foliage and signal flag. Four lanterns and the root beacon light up as the train reaches the berth. Look past the right bend for cedars and a shrine gate in the evening haze. They share the signal mesh.
 
@@ -105,49 +103,13 @@ After a fresh PNG bake of Windroot, Gates or Wayside, run `node blender/pack-atl
 
 Git retains the retired maps and design work. Use `221b0a6` for Alpine, `4ef0b4c` for Lotus Hollow and `24df9d9` for Glasswater, the locomotive concept sheet and the early passenger proposal. See [the inspection notes](inspection/NOTES.md) to rebuild and check the engine.
 
-## Freight mode reference · paused
+## Construction and shutter
 
-### The hidden geode · 13 December 2026
-
-While the wagon waits and no crystal is in transit, lean just through the centre of the ring from the front. Keep your feet still. Look around the gallery, then lean back to resume loading. Skip the optional peek if the ring is out of comfortable reach. In the desktop viewer use Assist for building, turn it off as the train approaches, then choose Peek inside, drag to look around and use Pull back or Escape.
-
-- `journey/peek.js` converts the SDK head pose into the angled collar's local space. Both eyes switch together. Entry and exit thresholds differ to avoid rapid toggling near the rim. Sideways or deep movement also exits. Entry is disabled below 56% railway scale or when PlayWall flags the wall as too close. The game does not move the headset or change the XR session.
-- The hall remains fixed to the same stage. `journey/cavern.js` shares the forward gallery design with the outside view. `journey/vault.js` closes the tunnel into a crystal chamber with a hanging sunstone, timber walk, pool, lamps and drifting sparks. The chamber uses one batched draw and a depth range that keeps the wall behind it.
-- In IWER a simulated headset approached the parked train's mine, crossed the front, stayed inside through small movements, pulled back with cargo unchanged and returned to the menu. Controller model downloads reported certificate errors. No frame errors were recorded. Desktop tests include a full turn, vertical views and resuming delivery after a visit.
-- Still to check in physical Quest passthrough are alignment, comfort on entry and exit, nearby real obstacles, stereo depth, brightness and frame time. Room scans may be missing or incomplete.
-
-### Loading by hand · 13 December 2026
-
-The new interaction is limited to the loading stop. In the desktop viewer, select Follow train, start Assist and switch it off during approach. Drag a gem to the wagon. Release outside the wagon to see it return. Leave Assist on for automatic loading.
-
-- `journey/interaction.js` uses IWSDK's OneHandGrabbable on a single invisible sphere over the nearest sunstone. GrabSystem identifies the holder. A depth-tested cutout follows the SDK hand skeleton during loading and is detached on exit. The cutout uses PlayWall's existing passthrough technique and needs no scene depth permission.
-- `journey/grasp.js` uses the shared fingertip midpoint and pinch strength for small crystals that are closer together than the SDK grab sphere. The first hand owns the crystal until release. The code tolerates 65 ms of open fingers and 230 ms of missing tracking. A miss returns the crystal. The wagon accepts a small area over the rim and guides the gem to a free seat. A landing plays the next note and emits sparks.
-- A direct palm pass reveals crystals. The accessible sweep near the chest still works away from the mine. The chute remains available for Assist and for palm input without fingertip data.
-- IWER used an accelerated controller to build the first route, squeeze a crystal, move it over the wagon, release it, verify cargo reached one and return to the menu. External controller meshes failed certificate checks. The app reported no frame errors. A separate stepped Chromium pointer run placed all six and reached departure.
-- Quest checks still needed include passthrough at fingertip edges, hand tracking around the barrel, pinch comfort, recovery when fingers leave view and frame rate.
-
-### Sunstone Mine · 13 December 2026
-
-The wood and brass collar encloses a 53.6 cm opening in model space. The gallery in `journey/cavern.js` reaches 5.6 m back. Both dimensions scale with the railway. Four timber frames surround a plank crossing. Lanterns flicker against the beams and the crystal veins pulse more slowly.
-
-Each eye projects its own view through the circular opening. The gallery shader keeps vertices on their eye rays and fits the rendered depth into the last 4 cm of the barrel. It relies on uniform scaling. The interactive sand, chute and falling gems stay in ordinary room space. Only the gallery bypasses the railway window clip. The room planner checks clearance around the physical collar.
-
-To inspect on desktop, enable Follow train and Assist, then turn Assist off during approach. Toggle Side view while parked. Drag each gem into the wagon to resume. On Quest check eye alignment, nearby hand tracking, oblique views, clearance above the suspension bridge and frame rate.
-
-### Wind and light · 13 December 2026
-
-Keep the ordinary room rails floating and the view between the sleepers open. The reference for warm accents against cool blue-green and lavender shadows was the [Movies in Color palette study collected by Ewen Henderson](https://github.com/ewenme/ghibli). All bridge shapes, mills and pendants are original procedural geometry.
-
-- Cedar Ridge uses an open jade bow. Suncrest Viaduct has cream arches. Both have windmills. On tight bends the mill shrinks and moves to the convex edge.
-- Starlight Pass carries a red suspension bridge. Flying Eight has a festival cord. Twin Spirals has shallow arches and omits pendants to clear the lower deck. Summit Express has green towers with fan stays following the bends.
-- `journey/wayside.js` batches paper lanterns, mills and sails. Each fixture appears with its own bay. `journey/headlight.js` aims from the existing headlamp towards the upcoming track, brightens at dusk and fades at the portals. Only the room rails, plates, brass heads and sleepers receive it. There is no real-room or valley illumination.
-- To review, select Family room and Cedar Ridge, then use Assist. On Starlight Pass watch the headlight on the first bend after loading. In Quest check contrast against passthrough, swing clearance, headset frame rate and audio balance.
-
-### Track and bridge craftsmanship · 13 December 2026
-
-In the desktop viewer choose Family room, then Cedar Ridge, Suncrest Viaduct or Starlight Pass. Turn sound on and sweep the amber bridge guides, then the blue track. Assist can demonstrate a full delivery.
-
-The floating rails and sleepers use instanced sections from `journey/joinery.js`. The grain texture is generated once per game and disposed with the material. The train follows the same path through each world. Diagonal members pivot into place, columns extend and fittings turn into their seats. The construction sound scheduler uses the existing PlayWall audio helpers. Contact times follow each bay's animation, with separate rate limits per material and stale events discarded after a stall.
+- The 14 plans cycle automatically. Keep the headset free of instructions, selection menus and extra departure gestures. The route selector belongs to the developer viewer only.
+- `journey/route.js` records the direction and order of contact. The hand can get ahead of the automatic work. After a pause the crew closes small gaps and works outwards along the line. A complete assisted pass takes roughly 5–8 seconds, plus time for the last joint and the gold pulse.
+- Each sleeper rolls into place in 310 ms. The rail shoes follow, the two rails slide home 65 ms apart and the brass fasteners turn into the joint. Bridge bays follow the same sweep. `journey/rail-audio.js` reuses the wheel samples for wood, metal and the final catch. The mixer limits simultaneous sounds.
+- `journey/shutter.js` shares the window plane with the stencil mask in `journey/sky.js`. The closed boards clear bit 0x80 under their surface before the scenery draws. The clock holds at 0.86 s during a train load, swaps the scene at 0.91 s and begins opening at 1.26 s.
+- Check both sides from a low and a high viewpoint during the first two shutter changes. The slats should cover the scenery all the way to the frame and the gate lamps should disappear as the shutter passes over them.
 
 ## Verification
 

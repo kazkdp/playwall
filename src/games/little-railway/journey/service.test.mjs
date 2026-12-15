@@ -88,7 +88,6 @@ test('the Windroot reunion completes with an empty seat and no player input afte
  let onBoard,met=false,home=false;
  for(let i=0;i<2900&&state.round===2;i++){
    game.update(1/30,[]);
-   assert.equal(game.encounter,undefined);
    if(state.phase==='lap')onBoard=riders.count;
    if(guest.visible&&greeter.visible){
      met=true;
