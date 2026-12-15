@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {mesh,kit} from './art.js';
+import {mesh} from './art.js';
 import {pigment} from './hillside.js';
 
 const {sin,cos,PI}=Math;
@@ -48,68 +48,85 @@ export function polarNight(land,clock,grain=pigment()){
  return grain;
 }
 
-// A vanishing blue back, a ribbed pearl belly, tapered pectoral fins and
-// paired flukes. Bend the whole silhouette in one draw, including its stars.
-export function whale(land,clock){
- const k=kit(land,true);
- const rings=[[-1.43,.035,.083],[-1.31,.26,.065],[-1.04,.376,.042],[-.6,.43,0],
-   [-.14,.393,-.022],[.33,.297,-.03],[.82,.177,-.007],[1.32,.069,.078],[1.54,.05,.14]];
- const xyz=[],rgb=[];
- function vertex(i,j,shade){
-   const [x,r,y]=rings[i],a=j*PI/10;
-   xyz.push(x,y+r*cos(a),r*.81*sin(a));
-   const color=new T.Color(shade);
-   const edge=Math.max(0,1-i/8);
-   color.multiplyScalar(.62+.38*edge);
-   rgb.push(...color.toArray());
+// Let a patch of sky briefly resolve into a back and two flukes. The
+// continuous volume gives different contours to each eye. No eyes, scales,
+// particle trail or solid surface. Only the lit folds are ever drawn.
+export function whale(land,clock,grain){
+ const points=[],indices=[];
+ function sweep(rings,side=0){
+   const start=points.length/3,n=side?8:18;
+   rings.forEach(([x,y,z,w,h],i)=>{
+     for(let j=0;j<n;j++){
+       const a=j*2*PI/n;
+       if(side)points.push(x-side*w*sin(a),y+h*cos(a),side*z);
+       else points.push(x,y+h*cos(a),z+w*sin(a));
+       if(!i)continue;
+       const b=start+i*n+j,c=start+i*n+(j+1)%n;
+       indices.push(b-n,c-n,b,b,c-n,c);
+     }
+   });
  }
- for(let i=0;i<rings.length-1;i++)for(let j=0;j<20;j++){
-   const m=Math.min(j,19-j);
-   const shade=m<2?0x80daec:m<4?0x36749f:m<6?0x223567:m===6?0xffd78a:m%2?0x9adeef:0xe0faff;
-   for(const [u,v] of [[0,0],[0,1],[1,1],[0,0],[1,1],[1,0]])vertex(i+u,j+v,shade);
+ sweep([[-1.75,.06,0,.01,.02],[-1.67,.04,0,.22,.22],[-1.42,.04,0,.36,.34],
+   [-1.02,.02,0,.43,.43],[-.54,.02,0,.45,.47],[.05,.01,0,.36,.41],
+   [.45,.03,0,.27,.305],[.86,.05,0,.165,.18],[1.25,.09,0,.082,.095],[1.51,.12,0,.04,.052]]);
+ for(const side of [-1,1]){
+   sweep([[1.51,.12,0,.11,.052],[1.59,.11,.22,.24,.062],[1.61,.13,.47,.17,.044],
+     [1.74,.22,.73,.01,.01]],side);
+   sweep([[-.79,-.16,.29,.18,.075],[-.51,-.25,.55,.19,.055],[-.25,-.36,.72,.11,.04],[.04,-.49,.85,.008,.01]],side);
  }
- const body=new T.BufferGeometry();
- body.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
- body.computeVertexNormals();
- k.add(body,0xffffff,0,0,0,0,0,0,rgb);
- k.add(new T.SphereGeometry(.085,10,6),0xb1ecff,-1.423,.083,0);
- for(const sign of [-1,1]){
-   k.add(new T.SphereGeometry(1,10,6).scale(.28,.05,.5),0x6dd5ee,1.51,.14,.36*sign,0,-.24*sign,.41*sign);
-   k.add(new T.SphereGeometry(1,10,6).scale(.55,.083,.164),0x52a1c8,.036,-.314,.43*sign,-.49,0,-.53*sign);
- }
- k.add(new T.SphereGeometry(.044,10,6),0xfff3ae,-.94,.014,.323);
- k.add(new T.SphereGeometry(.027,8,5),0x101638,-.949,.017,.352);
- for(let i=0;i<39;i++){
-   const j=2+i%5,a=.45+1.22*(.5+.5*sin(i*53));
-   const [x,r,y]=rings[j];
-   k.add(new T.OctahedronGeometry(i%5?.013:.026),0xfff6b4,x+.19*sin(i*4),y+r*cos(a),.83*r*sin(a));
- }
- const swimmer=k.finish(true);
- swimmer.name='Star swimmer';
- swimmer.material.side=T.DoubleSide;
- swimmer.material.onBeforeCompile=shader=>{
-   shader.uniforms.clock=clock;
-   shader.vertexShader='uniform float clock;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
-    vec3 transformed=position;
-    // A line of starlight travels from head to tail.
-    float wave=sin(clock*1.48-position.x*1.6);
-    transformed.y+=.34*smoothstep(-.34,1.7,position.x)*wave;
-   `);
-   shader.vertexShader=shader.vertexShader.replace('#include <color_vertex>',`
-     #include <color_vertex>
-     vColor.rgb+=vec3(.06,.26,.24)*smoothstep(.09,.39,position.y)*(.62+.38*sin(clock*1.48-position.x*1.6));
-   `);
- };
- return (t,glow)=>{
-   const u=(t+8)%32/32;
-   const x=10-21*u,y=1.76+.15*sin(t*.47),z=-9.68+.51*sin(t*.24);
-   const fade=Math.min(1,u*10,(1-u)*10);
-   swimmer.scale.setScalar(.86*fade);
-   swimmer.position.set(x,y,z);
-   swimmer.rotation.z=-.15*cos(t*.47);
-   for(let i=0;i<21;i++){
-     glow(x+1.26+.09*i,y+.3*sin(i*7.1-t*1.7),z+.13*cos(i),fade*(.026+.047*(1-i/21)));
-   }
-   return swimmer.position;
+ const g=new T.BufferGeometry();
+ g.setAttribute('position',new T.Float32BufferAttribute(points,3));g.setIndex(indices);
+ g.computeVertexNormals();
+ const presence={value:0};
+ const visitor=mesh(land,g,new T.ShaderMaterial({
+   transparent:true,depthWrite:false,uniforms:{clock,presence,grain:{value:grain}},
+   vertexShader:`
+     uniform float clock;
+     varying vec3 p;
+     varying float edge;
+     void main(){
+       p=position;
+       float tail=smoothstep(-.51,1.71,p.x);
+       float stroke=clock*1.24-1.72*p.x;
+       vec3 q=p;
+       q.y+=tail*.35*sin(stroke)+.11*abs(p.z)*sin(clock*.62);
+       vec4 eye=modelViewMatrix*vec4(q,1.);
+       vec3 n=normal;
+       n.x+=tail*.60*cos(stroke)*n.y;
+       edge=1.-abs(dot(normalize(normalMatrix*n),normalize(eye.xyz)));
+       gl_Position=projectionMatrix*eye;
+     }`,
+   fragmentShader:`
+     varying vec3 p;
+     varying float edge;
+     uniform float clock,presence;
+     uniform sampler2D grain;
+     void main(){
+       vec2 uv=vec2(p.x+.26*p.z,p.y);
+       vec3 brush=texture2D(grain,uv*vec2(.54,.72)-vec2(clock*.047,0.)).rgb;
+       float fold=.6*p.x+.16*sin(4.*p.x-clock*.68);
+       float strand=sin(26.*(p.y+.1*fold+.09*brush.r)-clock*.81);
+       float lace=smoothstep(.33,.88,brush.r*.74+strand*.21+edge*.69);
+       float phase=brush.g*.55+.18*sin(2.*p.x-clock*.67);
+       float opacity=presence*smoothstep(.23,.74,phase+.54*presence)*(.20+.62*lace);
+       vec3 ink=mix(vec3(.035,.092,.26),vec3(.12,.84,.71),lace);
+       ink+=vec3(.64,.69,.65)*smoothstep(.79,.98,edge)*brush.r;
+       ink+=vec3(.45,.31,.12)*smoothstep(.82,.98,brush.b);
+       gl_FragColor=vec4(ink,opacity);
+       #include <tonemapping_fragment>
+       #include <colorspace_fragment>
+     }`
+ }));
+ visitor.name='Aurora tide';
+
+ visitor.visible=false;
+ return (u,t,height=1.55)=>{
+   presence.value=T.MathUtils.smoothstep(u,0,.34)*(1-T.MathUtils.smoothstep(u,.67,1));
+   visitor.visible=presence.value>0;
+   const span=T.MathUtils.smoothstep(height,1.36,2.4);
+   visitor.scale.setScalar(1.03+.35*span);
+   visitor.position.set(5.4-10.8*u,height-.16+.16*sin(PI*u),-9.74+.19*cos(PI*u));
+   visitor.rotation.set(.53+.25*sin(.48*t),-.14,-.12*cos(PI*2*u));
+   return visitor.position;
  };
 }

@@ -5,7 +5,6 @@ import cabURL from './model/SunsetCab.glb?url';
 import trailerURL from './model/SunsetTrailer.glb?url';
 import coachURL from './model/LanternCoach.glb?url';
 import {performanceMonitor} from './journey/performance.js';
-import waystopsURL from './model/Waystops.glb?url';
 import {interaction} from './journey/interaction.js';
 import { AssetManager, DEFAULT_ASSET_LOAD_TIMEOUT_MS } from '@iwsdk/core';
 import { sfx } from '../kit.js';
@@ -90,13 +89,12 @@ export default {
       loadSky(new URL('./journey/summer-sky.webp',import.meta.url).href),
       loadSky(new URL('./journey/sundown.webp',import.meta.url).href),
       loadSky(new URL('./journey/billows.webp',import.meta.url).href),
-      mineEnabled?null:AssetManager.loadGLTF(waystopsURL,'little-railway-waystops').catch(()=>null),
       mineEnabled?null:loadSky(new URL('./journey/honeywind.webp',import.meta.url).href).catch(()=>null),
       kit?AssetManager.loadGLTF(kit,'little-railway-trackkit').catch(()=>null):null,
-    ]).then(([,station,gates,props,marsh,daySky,painting,billows,waystops,hillSky,trackKit])=>{
+    ]).then(([,station,gates,props,marsh,daySky,painting,billows,hillSky,trackKit])=>{
       if(disposed)return;
       game=railway({...ctx,loadTrain,coachModel:initial.coachModel,hillSky,windroot:instance(station),gateModel:instance(gates),
-        waystops:waystops&&instance(waystops),trackKit:trackKit?.scene,scenery:props.scene,marshModel:instance(marsh),daySky,painting,billows},initial.engine,sfx);
+        trackKit:trackKit?.scene,scenery:props.scene,marshModel:instance(marsh),daySky,painting,billows},initial.engine,sfx);
       initial=null;
       pending.clear();
       monitor=performanceMonitor(ctx);

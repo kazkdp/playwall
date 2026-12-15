@@ -108,7 +108,7 @@ function mirror(parent,object,clock){
    varying float height;
    uniform float clock;
    void main(){
-     ${map?'tex=uv;':'tint=color.rgb;'}
+     ${map?'tex=uv;':object.userData.distant?'tint=color.rgb*vec3(.12,.19,.31);':'tint=color.rgb;'}
      height=position.y+.046;
      vec3 v=position;
      ${object.name==='LR_Willow'?willow:''}
@@ -245,7 +245,7 @@ export function lanternMarsh(root,model,beam,visitors=true){
  pools.renderOrder=2;pools.frustumCulled=false;land.add(pools);
  const sources=[...poles,[.16,.32,-2.42],beam];
  let charge=0;
- return {land,train,animate(dt,dusk,glow,unloaded){
+ return {land,train,animate(dt,dusk,glow,unloaded,visit=true){
    charge=T.MathUtils.damp(charge,unloaded/6,3,dt);
    const t=clock.value+=dt;night.value=T.MathUtils.smoothstep(dusk,.66,1);
    const head=vehicles[0];
@@ -253,7 +253,7 @@ export function lanternMarsh(root,model,beam,visitors=true){
    for(const fn of doubles)fn();
    lilies(glow);
    const drops=swim(t);
-   const float=fish&&fish(t,dt,glow);
+   const float=fish&&fish(t,dt,glow,visit);
    rings.count=0;
    for(let j=0;j<drops.length+(float?1:0);j++){
      const {x,z,age}=drops[j]??float;

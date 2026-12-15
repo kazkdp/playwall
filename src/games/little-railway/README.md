@@ -1,6 +1,6 @@
 # The Little Railway
 
-## Quest 3 playtest · Mk II trains
+## Quest 3 playtest · The Living Railway
 
 Sweep a hand or fingertip near any blue rail to start. A sideways sweep of about 16 cm at chest height also works from a seat after the opening cue. No pinch or grab is needed. Once started, the railway lays the remaining sections automatically in about six seconds or less. Keep sweeping to build ahead. The gold pulse and departure signal launch the train for a circuit. The train returns to the left gate before the next blueprint appears. The shutter changes worlds after every two circuits.
 
@@ -22,35 +22,20 @@ The 14 builds start with Meadow Loop, Flying Eight, Cedar Cape and Corkscrew. Th
 
 The first shutter changes trains within Windroot. The second takes you to Lantern Marsh. Bramble stays for round 4. From round 5 the railway draws one train per two-trip world, shuffling all three before repeating. The next world gets a different train. Only Emerald loads at entry. The game requests a replacement when the shutter closes and keeps the shutter down until the load settles. It mounts one train at a time, disposes of the outgoing train and keeps the same models across consecutive trips. Missing alternates fall back to Emerald. If that also fails the previous train stays in service.
 
-`journey/fleet.js` assembles the [baked shells](blender/trains/REPORT.md), shares a single rotating axle mesh per Mk II train and reuses one Sunset trailer mesh for all three coaches. Bramble and the Sunset cab use a 156 mm wheelbase, the trailers use 115 mm, and Emerald retains 86 mm. Keep the solver, authoring guides, wheel clatter and clearance checks aligned. The first trailer carries guests. The rear door is 807.5 mm behind the cab centre on straight track. Bramble receives guests on its own roof and stops with its door 69 mm ahead of centre. Both roof trays sit 154 mm above the rails. `journey/train-sound.js` uses the existing audio mixer.
+`journey/fleet.js` assembles the [baked shells](blender/trains/REPORT.md), shares a single rotating axle mesh per Mk II train and reuses one Sunset trailer mesh for all three coaches. Bramble and the Sunset cab use a 156 mm wheelbase, the trailers use 115 mm, and Emerald retains 86 mm. Keep the solver, authoring guides, wheel clatter and clearance checks aligned. The rear door is 807.5 mm behind the cab centre on straight track. Bramble stops with its door 69 mm ahead of centre. Both 154 mm roof trays remain available to the paused Waystop deck. `journey/train-sound.js` uses the existing audio mixer.
 
-The Emerald Express pulls the open Crystal Wagon followed by the Lantern Coach. The wagon keeps its original Waystop handoffs and the rear passenger door lines up with the distant stops. Without the coach asset the wagon resumes both jobs. Freight retains its two vehicles.
+The Emerald Express pulls the open Crystal Wagon followed by the Lantern Coach. The rear passenger door lines up with the distant stops. If the coach fails to load, the open wagon continues the journey without passengers. Freight retains its two vehicles.
 
 Rebuild the vertex-coloured shell from this directory with `blender -b -t 4 --python-exit-code 1 -P blender/trains/coach.py`. It seats on a 50 mm deck and shares the wagon wheel geometry. The centre spacing is 297.5 mm then 255 mm on straight track. `journey/coach.js` allows extra clearance on curves and grades. The [original alternate train brief](blender/trains/ANTIGRAVITY.md) describes Mk I. Follow the [Mk II report](blender/trains/REPORT.md) for current asset limits and sockets.
 
-## The Waystop Deck
+## Travelling home
 
-The first trip is quiet. On the first suitable trip from round two onwards, a striped balloon brings Pippin to a floating halt. Cloud Sheep appears on the next suitable trip. The remaining five are shuffled. There is a quiet trip after every four encounters, so a clear run features all seven by round nine. Each subsequent shuffle includes all seven and avoids repeating the last encounter. The 14 track plans keep their existing order.
+A passenger may answer a small side-to-side wave while the carriage passes through the room. Use an open hand or a controller. Steam curls around a nearby open hand. Watching is enough to complete every journey.
 
-Look into the miniature world as the train approaches. A visitor crosses the glass and the engine slows for a rolling handoff. The bell passes at full speed. There is no compulsory pause for a surprise. The far passenger platforms still have their scheduled stops.
-
-Follow the gold glints with either open palm. Lift and sweep towards the moving wagon or roof tray for a passenger, parcel or sky-whale calf. A short brush works for the sheep, handle and bell. When a cue is distant, use a short chest-level motion instead of reaching across the room. If you drop something early, it returns for another try before the wagon passes. Watching is always enough to continue.
-
-| Invitation | A little help | If left alone |
-| --- | --- | --- |
-| Balloon Passenger | Scoop Pippin aboard for a reunion with Pip at the wharf. | Pippin checks a watch, shrugs and catches a gust with a parachute. |
-| Cloud Sheep | Wake the sheep after two toots. It rides the wagon and bounces into the sky. | It sneezes and tumbles back through the window. |
-| Postal Moth | Sweep the parcel aboard. The cottage lights up when it arrives. | The ribbon flips the postmaster upside down. |
-| Mini Station | Collect the traveller under the striped awning. A friend waves a handkerchief at the wharf. | An airborne suitcase carries its owner away. |
-| Lost Sky Whale | Guide the calf onto the wagon. Its parent answers with a lower call and the pair swim away together. | The calf calls and swims back through the glass. |
-| Express Bell | Brush the bell to send a flock into the sky. The express keeps moving. | The swallow rings it and carries it home with a loop. |
-| Water Tower | Tip the blue handle to fill the wagon's can. Three steam rings rise inside the world. | A swallow intervenes and gets splashed. |
-
-### Implementation and assets
-
-- `journey/waystop.js` handles the deck, placement and palm gestures. The existing filtered construction samples support motion without a pinch or grip. A blocked site, planner fallback or near-wall warning defers the draw. Room scans cannot guarantee safe reach.
-- `journey/encounters.js` schedules one scene and drives its invitation, timeout, ride and payoff. The balloon keeps its own parachute and retry timing in `journey/balloon.js`. The other scenes live in `sheep.js`, `deliveries.js`, `sky-visitors.js`, `sky-family.js` and `water-tower.js`. `passage.js` takes visitors through the pane. The train clock slows independently of hands, scenery and story animation. Wagon position governs the handoff window and the approach to the wharf.
-- Rebuild `model/Waystops.glb` from this folder with `blender -b -t 4 --python-exit-code 1 -P blender/waystops/build.py` (Blender 4.3). The script includes `deck.py`. Geometry and pivots use millimetres, +Y up and +Z towards the player. All 31 parts share one 2048² WebP atlas. Ordinary trips continue if the asset fails to load.
+- `journey/passengers.js` draws all the window silhouettes in one instanced batch. Keep the measured recesses, curtains, straps and sashes in front. The existing Lantern Coach has fixed ink silhouettes, so the game omits just those triangles from its owned copy before mounting. Check the mask if rebaking.
+- `journey/service.js` chooses who travels. The first Sunset Local visit to Windroot has a homecoming. Watch a seat empty in the rear carriage and look for two figures on the plank walk to the left of the far halt. Their cottage light comes on once they reach home. Later stops may have a different traveller boarding or leaving, or an empty platform.
+- `journey/halt.js` and the carriage share one stop clock. Keep the 2.65 second dwell and the same occupants across a change of blueprint. `journey/greetings.js` uses existing PlayWall palm and grip samples for a reversal gesture, with one response at most per trip.
+- The seven original Waystops are paused. `game.js` skips the Waystops GLB entirely. Tests can still pass `waystops` and `waystopDeck` into `railway()` to exercise the old encounters. Their build scripts remain in `blender/waystops/`.
 
 ## Windroot, Lantern Marsh, Honeywind Hills and Starfall Summit
 
@@ -64,15 +49,17 @@ The cedar shutter changes destinations every two circuits. The eight-round cycle
 
 **Rounds 7–8 · Starfall Summit (30.2 m).** A climbing figure eight passes a snowbound observatory and returns over the outbound line. `journey/summit.js` builds the valley, lodge, sequential lamps and drifting snow. `journey/polar-night.js` draws the aurora and stars in one sky pass and bends the passing whale in its vertex shader. No additional GLB or sky download is required.
 
-Each location remembers its previous return moment. Windroot alternates among swallows, seeds and a meteor. Marsh lanterns follow the train and the water hosts either drifting candles or spiralling fireflies. Paper birds and a kite take turns above Honeywind. Starfall gets occasional shooting stars. These moments require no gesture.
+Each location remembers its previous return moment. Windroot can have swallows, seeds and a meteor. Marsh lanterns follow the train and the water can host drifting candles or spiralling fireflies. Paper birds and a kite take turns above Honeywind. Starfall gets occasional shooting stars. These moments require no gesture.
 
-The four quiet scenes in `journey/neighbours.js` run on their own clocks while their world is active. A swallow comes home to a washing line, a fisherman lifts a firefly float, a lamb pursues a blue butterfly and a fox watches the whale with the observatory. They use vertex colours and the existing steam, glow and reflection effects. There is nothing to collect.
+The background residents in `journey/neighbours.js` are chosen for a pair of circuits while the shutter is closed. Look beyond the bridge for a fishing boat, beyond the orchard for sheep and near the Summit firs for the fox. `journey/daylight.js` colours distant silhouettes by time and depth while preserving selected lamps and windows.
+
+One of the first two Summit circuits has a whale. Later pairs have a 40% chance. The observatory windows dim as the telescope turns and folds of light pass above the ridge. The flight height is chosen from the opening and the starting eye position each round. The shader shares the aurora's pigment texture.
 
 ### Testing performance on Quest 3
 
 Open [PlayWall with the monitor](https://kazkdp.github.io/playwall/?perf=1), then enter The Little Railway. The top right card updates about once a second. Normal play leaves it off. It stores no logs and sends no measurements. Leaving the game releases the card and any outstanding GPU query.
 
-- Let the first lap warm up. Ride through at least round eight and repeat after 15 minutes. Compare a build, a moving train with a visitor and a change of world. Take a screenshot if missed frames keep climbing or movement stutters.
+- Let the first lap warm up. Ride through at least round eight and repeat after 15 minutes. Compare a build, a wave to the moving train and a change of world. Take a screenshot if missed frames keep climbing or movement stutters.
 - FPS measures update cadence. Hz comes from the XR session. Misses estimate the difference between expected and observed frames over each sample window and accumulate during the visit. They cannot identify compositor drops. Hidden or interrupted sessions and gaps over a second break the window.
 - P95 is the 95th percentile in the current window. Frame is the display interval, Game JS covers Railway updates, and GPU samples the SDK scene render asynchronously when WebGL exposes timer queries. Unavailable readings show n/a. Calls and triangles cover the last renderer pass, including stereo where applicable. Textures count renderer allocations.
 - Aim to hold the reported refresh rate with few misses. Compare JS and GPU times separately with the 75% target (10.4 ms at 72 Hz, 8.3 ms at 90 Hz). The target leaves room for spikes. The panel adds a draw and occasional texture uploads. It cannot measure all browser or compositor work, or establish spare capacity when GPU timing is unavailable.

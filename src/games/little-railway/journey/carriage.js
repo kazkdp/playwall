@@ -7,6 +7,11 @@ const lanterns=`
     position.y>.120 && position.y<.1354 && abs(position.y-.1348)>.0001){
    vec2 pivot=vec2(.1348,.132);
    transformed.yz=pivot+mat2(lrSwing.x,lrSwing.y,-lrSwing.y,lrSwing.x)*(position.yz-pivot);
+ }
+ lrCabin=0.;
+ if(abs(abs(position.x)-.0469)<.0001 &&
+    (abs(position.y-.0938)<.0001 || abs(position.y-.1266)<.0001)){
+   lrCabin=position.y>.11?.81:.31;
  }`;
 
 // The short straps pivot at the rail. The grips hang below the straps.
@@ -29,18 +34,24 @@ function fitting(mat,swing,tram){
  mat.onBeforeCompile=shader=>{
    previous(shader);
    shader.uniforms.lrSwing=swing;
-   shader.vertexShader='uniform vec2 lrSwing;\n'+shader.vertexShader.replace(
+   shader.vertexShader='varying float lrCabin; uniform vec2 lrSwing;\n'+shader.vertexShader.replace(
      '#include <begin_vertex>','#include <begin_vertex>\n'+(tram?lanterns:local));
-   if(tram)return;
+   if(tram&&mat.isMeshBasicMaterial)return;
    // Each compartment lights as it comes through the pane. Keep it lit
    // through dusk on the far side. All three trailers share this program.
-   shader.vertexShader='uniform float lrGold,lrNight; varying float lrCabin;\n'+shader.vertexShader.replace(
+   shader.vertexShader='uniform float lrGold,lrNight; varying float skyGlint;\n'+shader.vertexShader.replace(
      '#include <project_vertex>',`
-       lrCabin*=max(smoothstep(-.25,.06,railPos.z),max(lrGold,lrNight));
-       #include <project_vertex>`);
-   shader.fragmentShader='varying float lrCabin;\n'+shader.fragmentShader.replace(
+       #include <project_vertex>
+       skyGlint=0.;
+       if(lrCabin>0.){
+         vec3 outside=normalize(modelViewMatrix[0].xyz);
+         float grazing=1.-abs(dot(outside,normalize(mvPosition.xyz)));
+         skyGlint=lrCabin*grazing*grazing*(1.-.7*lrNight);
+         lrCabin*=max(smoothstep(-.25,.06,railPos.z),max(lrGold,lrNight));
+       }`);
+   shader.fragmentShader='varying float lrCabin,skyGlint;\n'+shader.fragmentShader.replace(
      '#include <opaque_fragment>',`
-       outgoingLight+=lrCabin*vec3(.62,.255,.052);
+       outgoingLight+=lrCabin*vec3(.77,.35,.086)+skyGlint*vec3(.26,.51,.75);
        #include <opaque_fragment>`);
  };
 }

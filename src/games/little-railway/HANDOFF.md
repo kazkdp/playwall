@@ -1,14 +1,14 @@
-# Little Railway · Mk II trains · Quest playtest
+# Little Railway · The Living Railway · Quest playtest
 
 Game-only work under `src/games/little-railway/`. Follow root AGENTS.md. Leave mines and core wall untouched.
-Mk II builds on main `201d522` with the railway handover from `2cbd290`. Previous railway gameplay was `36183e0`.
-Local railway tests and production build pass. Shared chunk warning remains. Physical Quest 3 verification pending.
+Living Railway follows Mk II gameplay `ddc276e` and handover `594abc7`. Base new work on current main.
+226 railway and 189 repository tests, build and 14 browser rounds passed. IWER saw the wave despite CDN model errors. Physical Quest 3 checks pending.
 Quest confirmed the ceiling fix on bb3717d. Play-space bounds span the entire scan and cannot identify an interior corner.
 Railway independently validates vertical bounds for furniture filtering and track clearance.
 
 ## Active contracts
 - `game.js` loads Emerald on entry and stages replacements under the closed shutter. Missing alternates fall back to Emerald or the last working train.
-- `journey/play.js` defaults to mineEnabled=false. Build → gold → lap with optional rolling Waystop → return.
+- `journey/play.js` defaults to mineEnabled=false. Build → gold → lap with optional wave → return.
 - Every two trips the shutter cycles Windroot → Lantern Marsh → Honeywind Hills → Starfall Summit. Freight keeps the original two worlds.
 - Keep mineEnabled off. The eight freight journeys, SDK interaction and geode remain available in code.
 - `builds.js` supplies 14 modular recipes. `room-route.js` fits independent wings and hills.
@@ -37,23 +37,22 @@ Railway independently validates vertical bounds for furniture filtering and trac
 - One palm or fingertip sweep starts automatic construction. A seated 16 cm chest sweep also works. Freight keeps its original assistance.
 - Initialise the flock hidden. Update world animation and room guides. Rebuild fixed scenic-track.js rails once per plan.
 
-## Waystop Deck
-- Keep the 14 tracks sequential. Seven optional stories cross the pane. Only scheduled platform stops pause the train.
-- Rebuild Waystops.glb with blender/waystops/build.py plus deck.py. 31 parts, 32,228 triangles, one 2048² WebP.
-- journey/waystop.js schedules balloon then sheep from round 2, then five shuffled visits. Rest after every four visits. One surprise at most.
-- Defer an unsafe draw. Short chest motions assist distant prompts. Ignored invitations always resolve.
-- journey/encounters.js drives the deck. balloon.js handles Pippin, the parachute and the reunion.
-- passage.js brings visitors through the pane. sky-family.js replaces the star with two procedural sky whales.
-- Brush for sheep, bell and water. Lift and sweep for passenger, station, parcel and calf.
-- Waystops use the open wagon or the 154 mm roof tray. Bramble shifts the encounter clock forward by one hitch.
+## Travelling home
+- Seven Waystops paused. game.js omits their GLB. Explicit tests still supply the deck. Keep tracks sequential.
+- passengers.js uses one instanced draw across the mounted train. Preserve the measured recesses and Lantern Coach ink mask.
+- service.js assigns varied occupants, remembers empty seats and uses the halt.js clock. Do not reset the cast on a blueprint change.
+- Round 2 rear passenger meets a friend at the distant Windroot halt. The cottage window lights after the walk.
+- greetings.js reads existing wall-space samples. A short wave can get one answer. An open hand stirs room steam.
+- daylight.js shades distant details with haze and a night wash. Mark actual lamps separately. Choose residents per world visit.
+- One of rounds 7–8 has an aurora whale. Later visits may be quiet. Fit to the initial view and keep the trajectory fixed.
 
 ## Worlds and checks
 - journey/koi.js supplies two deeper koi and two lilies to marsh.js under the reflections.
 - halt.js adds far passenger stops to the first three worlds. Honeywind bakery and delivery berth sit together on the viaduct.
 - fleet.js and train-sound.js drive the intro. Round 1 Meadow Loop has Emerald Express, Crystal Wagon and Lantern Coach. The first shutter swaps trains within Windroot.
-- Round 2 Flying Eight has Sunset Local (cab + 3 shared trailers). First trailer carries guests, last opens at the platform. Rounds 3–4 use solo Bramble in Lantern Marsh.
+- Round 2 Flying Eight has Sunset Local (cab + 3 shared trailers). Rear door opens at the platform. Rounds 3–4 use solo Bramble in Lantern Marsh.
 - From round 5 shuffle once per world without immediate repeats. Mk II lead wheelbase 156 mm, trailer 115 mm. See blender/trains/REPORT.md for sockets.
 - summit.js and polar-night.js build the snowbound observatory, lights and sky whale. farewells.js adds passive return moments.
 - neighbours.js animates the clothesline, fisherman, meadow flock and fox. carriage.js drives the lanterns, fireflies, hanging grips and compartment lighting.
-1. Quest check shutter waits, wheel contact on bends, loaded gates, wipers, chimes, couplings, handoffs and rear stop in rounds 1–3.
+1. Quest check shutter waits, wheel contact on bends, lit windows, wipers, chimes, couplings, waving and the reunion in rounds 1–3.
 2. Use https://kazkdp.github.io/playwall/?perf=1 (journey/performance.js) for local cadence, Game JS and optional GPU times. Test all worlds after 15 minutes.

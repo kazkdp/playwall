@@ -1,3 +1,4 @@
+import {distant} from './daylight.js';
 import {grazing} from './neighbours.js';
 import {millStop} from './hills-route.js';
 import * as T from 'three';
@@ -86,7 +87,7 @@ function countryside(land,ground,rand,uniforms){
      k.add(new T.OctahedronGeometry(1).scale(r,.65*r,r),n%3?0xff3f1c:0xfff7ca,x+.006,y+h,z);
    }
  }
- k.finish(true).name='Mill valley';
+ distant(k.finish(true)).name='Mill valley';
  const trees=kit(land,true);
  const palettes=[[0x853129,0xc34421,0xfa6821,0xffae37],[0xac5526,0xe57b1f,0xffab22,0xffe260],
    [0x354a3a,0x566627,0x8e9a2b,0xc4c93d]];
@@ -178,7 +179,7 @@ export function honeywind(root,painting,puff){
  const chimney=millStop.clone().add(new T.Vector3(-.146,.48,-.54));
  land.traverse(o=>{if(o.material)Object.assign(o.material,pane)});
  let speed=.26;
- return {land,grain:grain.value,dispose(){grain.value.dispose()},animate(dt,s,glow,kind){
+ return {land,grain:grain.value,dispose(){grain.value.dispose()},animate(dt,s,glow,kind,visit=true){
    uniforms.amber.value=(kind==='kite'?.78:.34)*T.MathUtils.smoothstep(s,0,12);
    const t=time.value+=dt;
    front.value=(s-3.14)*1.72;
@@ -187,7 +188,7 @@ export function honeywind(root,painting,puff){
    sails.rotation.z-=speed*dt;
    uniforms.sailAxis.value.set(cos(sails.rotation.z),sin(sails.rotation.z));
    leaves(t,front.value);
-   meadow(t,gust);
+   meadow(t,gust,visit);
    if(puff&&s<22&&Math.floor(2.7*t)>Math.floor(2.7*(t-dt)))puff(chimney,0,true);
    for(const side of [-1,1])glow(millStop.x+.014+side*.156,millStop.y+.11,millStop.z-.298,.082+.06*gust);
  }};

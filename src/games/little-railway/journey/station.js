@@ -59,7 +59,7 @@ function traveller(parent,i){
 
 // A two-sided wharf straddles the viaduct. Keep the rear station above
 // the train silhouette and the workers on the viewer's side of the wagon.
-export function station(parent){
+export function station(parent,staffed=true){
  parent=group(parent);
  parent.position.set(0,stationRise,-extension);
  const dock=kit(parent),{box,cyl}=dock;
@@ -98,7 +98,7 @@ export function station(parent){
  }
  dock.finish(true).name='LR_KeepDock';
 
- const workers=[traveller(parent,0),traveller(parent,1)];
+ const workers=staffed?[traveller(parent,0),traveller(parent,1)]:[];
  const lights=kit(parent);
  for(const s of [-1,1]){
    lights.box(0xffde74,.171+s*.043,.099,berthZ-.298,.021,.035,.002);

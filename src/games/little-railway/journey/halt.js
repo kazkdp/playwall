@@ -1,3 +1,6 @@
+import {exchange,colours} from './service.js';
+import {cottageX,cottageZ} from './neighbours.js';
+import {distant} from './daylight.js';
 import * as T from 'three';
 import {kit,group} from './art.js';
 import {hillsRoute} from './hills-route.js';
@@ -51,32 +54,89 @@ export function halt(land,line){
    box(oak,0,.394,-.38,.525,.022,.032);
    box(oak,-.137,.399,-.45,.057,.127,.056);
  }
- const stop=k.finish(true);
+ const stop=distant(k.finish(true),(x,y,z)=>Math.abs(x)>.077&&Math.abs(x)<.174&&z>door+.01&&y>.121&&y<.24);
  stop.name='Far platform';
  Object.assign(stop.material,pane);
- // A single batched traveller with a yellow raincoat and a bright scarf.
- const rider=kit(base);
- rider.cyl(0xe95624,0,.045,0,.024,.051,.016);
- rider.cyl(0x27304b,0,.014,0,.015,.029);
- rider.cyl(0xffe095,0,.081,0,.019,.028);
- rider.cyl(0xf0b522,0,.098,0,.031,.008);
- rider.cyl(0xffda47,0,.106,0,.022,.016,.016);
- rider.box(0x20adac,.018,.061,.008,.063,.008,.012,-.22);
- const guest=rider.finish(true);
- guest.name='Alighting passenger';guest.visible=false;
- Object.assign(guest.material,pane);
+ const guest=traveller(base,'Alighting passenger');
+ const friend=line===skyRoute?traveller(base,'Waiting at the halt'):null;
  const glowPos=new T.Vector3(.125,.178,door+.031).applyQuaternion(base.quaternion).add(p);
- return {seat,animate(age,s,glow,coach){
+ let call;
+ function book(next){
+   call=next;
+   guest.dress(call.profile);
+   friend?.dress(call.companion);
+ }
+ return {base,seat,book,animate(age,s,glow){
    const arrival=ease(s,seat-1.75,seat-.16)*(1-ease(age,2,4));
-   glow(glowPos.x,glowPos.y,glowPos.z,.065+.14*arrival);
-   guest.visible=age>(coach?0:-.94)&&age<2.36;
-   if(!guest.visible)return;
-   const jump=ease(age,.08,.81),walk=ease(age,.81,2.32);
-   const edge=coach?-.066:0;
-   guest.position.set(age<0?seat-s:0,.056-.011*jump+(coach?.023:.12)*Math.sin(Math.PI*jump)+.009*Math.abs(Math.sin(21*walk)),
-     edge*(1-jump)-.132*jump+(door+.01+.132)*walk);
-   guest.rotation.z=.13*Math.sin(walk*21);
-   guest.scale.setScalar((coach?ease(age,0,.28):ease(age,-.94,-.27))*(1-ease(age,1.95,2.36)));
+   glow(glowPos.x,glowPos.y,glowPos.z,.054+.092*arrival);
+   if(call?.kind==='quiet')return;
+   exchange(call,age);
+   if(call?.kind==='home'){
+     // Wait together until the rear coach has cleared the little path.
+     const step=ease(age,.38,.94),cross=ease(age,.94,2.45);
+     const path=(actor,t,x,z)=>{
+       const a=ease(t,3.2,4.27),b=ease(t,4.27,7.11),c=ease(t,7.11,7.99);
+       actor.walk(x+(-.32-x)*a-.46*b+(cottageX-.094+.78)*c,
+         z+(-.194-z)*a-.31*b+(cottageZ+.06+.504)*c,
+         1-ease(t,7.84,8.09),t,0);
+     };
+     if(age<3.2)guest.walk(-.14*cross,-.066-.092*step,ease(age,.37,.56),age,1-step);
+     else path(guest,age,-.14,-.158);
+     const t=age+.39;
+     if(t<3.2)friend.walk(-.237,-.18,1,0,0);
+     else path(friend,t,-.237,-.18);
+     return;
+   }
+   // Reverse the same short platform walk when a passenger boards.
+   const board=call?.kind==='board';
+   const u=board?1.73-age:age;
+   const step=ease(u,.37,.95),walk=ease(u,.95,board?5.2:2.85);
+   guest.walk(.074*Math.sin(Math.PI*walk),-.066-.082*step+(door+.145)*walk,
+     ease(u,.37,.53)*(1-ease(walk,.89,1)),u,1-step);
+ }};
+}
+
+// Coat, headwear and stature match the small ink figure in the window.
+// Change the vertex palette only on booking. No new meshes per stop.
+function traveller(base,name){
+ const k=kit(base);
+ k.cyl(0x262039,0,.022,0,.012,.042,.012,0,6);
+ k.cyl(0xff0000,0,.049,0,.024,.044,.015,0,7);
+ k.add(new T.IcosahedronGeometry(.017,1),0xf6b775,0,.086,0);
+ k.cyl(0x352234,0,.096,0,.019,.014,.013,0,7);
+ k.cyl(0x00ff00,0,.099,0,.028,.006,.028,0,8);
+ k.cyl(0x00ff00,0,.106,0,.019,.013,.015,0,7);
+ k.box(0xff0000,.011,.069,.009,.053,.009,.012,-.17);
+ const actor=distant(k.finish(true));
+ actor.name=name;actor.visible=false;
+ Object.assign(actor.material,pane);
+ const {position:p,color:c}=actor.geometry.attributes;
+ const vertex=p.array.slice(),baked=c.array.slice();
+ let size=1;
+ return {dress(profile){
+   actor.visible=false;
+   if(!profile)return;
+   size=profile.size;
+   const dye=new T.Color(colours[profile.coat]);
+   for(let i=0;i<c.count;i++){
+     const j=3*i;
+     const hat=baked[j+1]>0&&baked[j]===0;
+     if(!hat&&baked[j+1]!==0)continue;
+     const shade=hat?baked[j+1]:baked[j];
+     c.setXYZ(i,dye.r*shade,dye.g*shade,dye.b*shade);
+     if(hat){
+       const width=[1,.56,.81,.01][profile.role];
+       p.setXYZ(i,vertex[j]*width,.096+(vertex[j+1]-.096)*width,vertex[j+2]*width);
+     }
+   }
+   c.needsUpdate=p.needsUpdate=true;
+ },walk(x,z,amount,t,step){
+   actor.visible=amount>.001;
+   if(!actor.visible)return;
+   const stride=Math.sin(t*13);
+   actor.position.set(x,.054+step*.009+.004*Math.abs(stride),z);
+   actor.rotation.z=.084*stride;
+   actor.scale.setScalar(amount*size);
  }};
 }
 

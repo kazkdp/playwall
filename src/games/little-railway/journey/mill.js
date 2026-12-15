@@ -1,3 +1,4 @@
+import {distant} from './daylight.js';
 import {millStop} from './hills-route.js';
 import * as T from 'three';
 import {kit,group} from './art.js';
@@ -131,4 +132,5 @@ function buildBakery(land){
  const shop=k.finish(true);
  shop.geometry.translate(millStop.x-.011,millStop.y-.18,millStop.z+2.15);
  shop.name='Honeywind Bakery';
+ distant(shop,(x,y,z)=>Math.abs(z-millStop.z+.309)<.004&&Math.abs(y-millStop.y-.115)<.053);
 }

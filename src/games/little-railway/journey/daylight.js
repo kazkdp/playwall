@@ -151,3 +151,53 @@ export function steamCloud(){
   g.setAttribute('color',new Float32BufferAttribute(c,3));
   return g;
 }
+
+// Mark only painted scenery. Silhouettes share a vertex wash and dry haze
+// with the railway, while actual glass keeps its own source of light.
+// Classify panes once in local space, never infer emission from red paint.
+export function distant(mesh,lit,power={value:1}){
+ mesh.userData.distant=true;
+ if(lit){
+   const p=mesh.geometry.attributes.position;
+   const mask=new Float32Array(p.count);
+   for(let i=0;i<p.count;i++)mask[i]=+lit(p.getX(i),p.getY(i),p.getZ(i));
+   mesh.geometry.setAttribute('windowLight',new Float32BufferAttribute(mask,1));
+   mesh.userData.power=power;
+ }
+ return mesh;
+}
+
+export function atmosphere(land,light,worldToRail){
+ land.traverse(o=>{
+   if(!o.userData.distant)return;
+   const {power}=o.userData,mat=o.material,previous=mat.onBeforeCompile;
+   const key=mat.customProgramCacheKey();
+   mat.customProgramCacheKey=()=>key+'-distance-'+!!power;
+   mat.onBeforeCompile=shader=>{
+     previous(shader);
+     Object.assign(shader.uniforms,{nightWash:light.night,sunsetWash:light.gold,landSpace:{value:worldToRail}});
+     if(power)shader.uniforms.lamplight=power;
+     shader.vertexShader=`
+       uniform mat4 landSpace;
+       uniform float nightWash,sunsetWash;
+       ${power?'attribute float windowLight; uniform float lamplight;':''}
+     `+shader.vertexShader.replace('#include <project_vertex>',`
+       vec3 place=(landSpace*modelMatrix*vec4(transformed,1.)).xyz;
+       float farBank=smoothstep(2.,10.,-place.z);
+       vec3 air=mix(vec3(.37,.54,.72),vec3(.79,.38,.33),sunsetWash);
+       air=mix(air,vec3(.046,.102,.205),nightWash);
+       vec3 daylight=mix(vec3(.93,.97,1.),vec3(1.07,.66,.52),sunsetWash);
+       vec3 pigment=vColor.rgb*daylight;
+       vec3 moon=vec3(.012,.026,.078)+vColor.rgb*vec3(.057,.065,.09)
+         +vec3(.036,.055,.11)*dot(vColor.rgb,vec3(.26,.6,.14));
+       pigment=mix(pigment,moon,nightWash);
+       vColor.rgb=mix(pigment,air,farBank*(.32+.14*nightWash));
+       ${power?`
+         vec3 flame=vec3(1.,.55,.17)*(.62+.56*nightWash)+vColor.rgb*.22;
+         vColor.rgb=mix(vColor.rgb,flame,windowLight*lamplight);
+       `:''}
+       #include <project_vertex>
+     `);
+   };
+ });
+}

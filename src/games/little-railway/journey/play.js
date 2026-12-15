@@ -1,3 +1,6 @@
+import {greeting,stirSteam} from './greetings.js';
+import {bookings} from './service.js';
+import {passengers} from './passengers.js';
 import {assembleTrain,retireTrain,timetable,emerald,bramble,sunset} from './fleet.js';
 import {trainSound} from './train-sound.js';
 import {washday} from './neighbours.js';
@@ -13,7 +16,7 @@ import {debugCard} from './debug.js';
 import {lanternMarsh,marshHooks} from './marsh.js';
 import {marshRoute,skyRoute} from './valley-route.js';
 import {shutter} from './shutter.js';
-import {sunlight,solarTime,steamCloud} from './daylight.js';
+import {atmosphere,sunlight,solarTime,steamCloud} from './daylight.js';
 import {createPeek} from './peek.js';
 import {headlight} from './headlight.js';
 import {wayside} from './wayside.js';
@@ -58,7 +61,8 @@ export function railway({mineStop=mineEnabled,loadTrain,coachModel,PW,PH,group:s
  const freight=mineStop?cargo(moving,stock.receiver,sfx):null;
  const rider=new T.Object3D();
  const stops=!mineStop&&waystops?encounters(moving,waystops,rider,sfx,scale,puff,waystopDeck,-y/scale,h):null;
- const dock=station(moving);
+ const dock=station(moving,mineStop);
+ const book=bookings();
  const scheduleTrain=timetable(),voice=trainSound(sfx);
  const chimney=new T.Vector3(0,.169,.114);
  let alternate=false,locomotive=engine,receiver=stock.receiver;
@@ -120,10 +124,9 @@ export function railway({mineStop=mineEnabled,loadTrain,coachModel,PW,PH,group:s
  Object.assign(halo.material,{transparent:true,depthWrite:false,blending:T.AdditiveBlending});
  halo.count=0;
  const lampPos=new T.Vector3();
- const laundry=mineStop?null:washday(wind);
  const marsh=lanternMarsh(root,marshModel,lampPos,!mineStop);
  const hills=mineStop?null:honeywind(root,hillSky??daySky??painting,puff);
- const summit=mineStop?null:starfall(root,puff,lampPos,hills.grain);
+ const summit=mineStop?null:starfall(root,puff,lampPos,hills.grain,sfx);
  const farewell=mineStop?null:farewells(root);
  const destinations=[
    {land:wind,hooks:windHooks},
@@ -134,6 +137,8 @@ export function railway({mineStop=mineEnabled,loadTrain,coachModel,PW,PH,group:s
  if(!mineStop)for(const dest of destinations.slice(0,3)){
    dest.station=halt(dest.land,dest.route??skyRoute);
  }
+ const laundry=mineStop?null:washday(destinations[0].station.base);
+ if(!mineStop)for(const {land} of destinations)atmosphere(land,light,worldToRail);
  const animateWayside=wayside(batch,scenery,skyHooks);
  const nodes=levitation(batch,trackKit);
  const bridge=trestle(batch,!!scenery),sounds=mechanism(sfx);
@@ -158,6 +163,7 @@ export function railway({mineStop=mineEnabled,loadTrain,coachModel,PW,PH,group:s
    if(o.material&&!o.material.userData.mineInterior)clip(o.material,o.name==='Wayside Pendant'||o.name.endsWith('Lights')||o.name==='Local tail lights');
  }
  moving.traverse(clipMoving);
+ let riders=passengers(stock,clip),greet;
  const trackMeshes=[...Object.values(outside),...Object.values(inside)];
  for(const o of trackMeshes)light.track(o.material);
  const illuminate=headlight(trackMeshes,lampPos,true);
@@ -188,14 +194,15 @@ export function railway({mineStop=mineEnabled,loadTrain,coachModel,PW,PH,group:s
    const charge=freight?state.unloaded:gemCount*T.MathUtils.smoothstep(distance,path.room,path.drop);
    const power=dock(state,timer,elapsed,glow,berth);
    service?.draw(serviceTime,distance,glow);
+   riders?.draw(elapsed);
    lampPos.copy(stock.lamp);lampPos.z+=alternate?.002:.008;
    lampPos.applyQuaternion(locomotive.quaternion).add(locomotive.position);
    if(alternate)stock.accents(elapsed,dusk,glow,dtFrame,speed);
-   if(summit?.land.visible)summit.animate(dtFrame,distance-path.room,glow);
-   else if(hills?.land.visible)hills.animate(dtFrame,distance-path.room,glow,moment.kind);
-   else if(marsh.land.visible)marsh.animate(dtFrame,dusk,glow,charge);
+   if(summit?.land.visible)summit.animate(dtFrame,distance-path.room,glow,moment);
+   else if(hills?.land.visible)hills.animate(dtFrame,distance-path.room,glow,moment.kind,moment.visit);
+   else if(marsh.land.visible)marsh.animate(dtFrame,dusk,glow,charge,moment?.visit);
    else sky(dtFrame,dusk,power,glow,locomotive.position,state.phase==='return'?timer:0,charge,moment);
-   if(wind.visible)laundry?.(elapsed,dtFrame,glow,puff,dusk);
+   if(wind.visible)laundry?.(elapsed,dtFrame,glow,puff,dusk,moment);
    farewell?.(state.phase==='return'?timer:-1,moment,glow);
    glow(lampPos.x,lampPos.y,lampPos.z,alternate?.022:.035);
    illuminate(path,distance,Math.max(light.night.value,state.route.bridge==='suspension'?.7:0));
@@ -258,6 +265,7 @@ export function railway({mineStop=mineEnabled,loadTrain,coachModel,PW,PH,group:s
      stock=incoming;
      incoming=null;
      moving.add(stock.root);
+     riders=passengers(stock,clip);
      clouds.length=0;
    }
    state.train=stock.name;
@@ -281,7 +289,19 @@ export function railway({mineStop=mineEnabled,loadTrain,coachModel,PW,PH,group:s
      recent.push(path.spec.name);
      if(recent.length>4)recent.shift();
      stops?.plan(state.round,path,context,state.planner.fallback);
-     moment=nextMoment(active);
+     moment=nextMoment(active,state.round);
+     if(moment.tide&&view&&view.z>.1){
+       // Fix the flight path at planning time. Project the lintel from
+       // the starting eyes to the far bank, leaving room for the flukes.
+       const top=h/2-y/scale;
+       const ceiling=top+(top-view.y)*9.74/view.z;
+       moment.altitude=T.MathUtils.clamp(ceiling-.46,1.34,2.52);
+     }
+     moment.call=book(riders,state.world,state.round);
+     greet=riders?greeting(riders,root):null;
+     state.waved=false;
+     active.station?.book(moment.call);
+     if(moment.call.kind==='home')moment.kind='quiet';
      berth=path.interior.at(path.interior.berth);
      service=localService(path,parked,active.station,stock.door,
        alternate?age=>{
@@ -626,6 +646,7 @@ export function railway({mineStop=mineEnabled,loadTrain,coachModel,PW,PH,group:s
    const target=summit?.land.visible?1:hills?.land.visible?.06+sun*.24:marsh.land.visible?.68+sun*.32:sun;
    const twilight=light.update(dt,target);
    const speed=(odometer-old)/Math.max(.00001,dt);
+   if(greet&&state.phase==='lap')state.waved=greet(hands,dt);
    lights(twilight,dt,speed);
    if(stops?.active){
      const palms=stops.listening?readHands(hands):[];
@@ -670,6 +691,8 @@ export function railway({mineStop=mineEnabled,loadTrain,coachModel,PW,PH,group:s
        const {x,y,z}=dummy.position;
        glow(x+.054*u,y-.04,z+.033*u,.009*Math.sin(Math.PI*(u-.35)/.65));
      }
+     if(!freight&&rolling&&dummy.position.z>.12&&hands.length)
+       stirSteam(c,dummy.position,hands,root,dt);
      dummy.scale.setScalar((c.small?.024:.052)*(.19+.81*Math.sin(Math.PI*u))*(1-u**5));dummy.rotation.set(.16*u,c.seed+.6*u,0);dummy.updateMatrix();
      steam.setMatrixAt(steam.count++,dummy.matrix);
    }

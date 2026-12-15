@@ -215,7 +215,7 @@ function motorCar(parent,{bramble:tram,cab,trailer}){
      if(!tram)point(units[3].frame,.036*side,.067,-.104,.011+.006*night);
    }
  }
- return {name:tram?bramble:sunset,vehicles:units.map(v=>v.frame),open,
+ return {name:tram?bramble:sunset,vehicles:units.map(v=>v.frame),cabins:units.map(v=>v.body),open,
    receiver:units[tram?0:1].frame,door:tram?-.069:lastDoor,
    lamp:tram?new Vector3(0,.0785,.141):new Vector3(0,.158,.1315),
    run,accents,signal(){signalAge=0},
@@ -238,7 +238,7 @@ function steam(parent,{engine,coachModel}){
  const link=mesh(parent,new BoxGeometry(.009,.009,1),new MeshStandardMaterial({color:0x392b24}));
  const bar=coach?link.clone():null;
  if(bar)parent.add(bar);
- return {name:emerald,vehicles:[engine,car,coach].filter(Boolean),receiver:car,
+ return {name:emerald,cabins:coach?[coachModel]:[],vehicles:[engine,car,coach].filter(Boolean),receiver:car,
    lamp:engine.getObjectByName('Headlamp').position,door:coach?coachHitch:hitch,
    vent:engine.getObjectByName('Exhaust').position,pipe:engine.getObjectByName('Whistle').position,
    run(path,distance,odometer,couple,release){
@@ -270,6 +270,7 @@ export function retireTrain(root){
  const resources=new Set();
  root.traverse(o=>{
    if(!o.isMesh)return;
+   if(o.isInstancedMesh)resources.add(o);
    resources.add(o.geometry);
    resources.add(o.material);
    if(o.material.map)resources.add(o.material.map);

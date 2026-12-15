@@ -6,12 +6,29 @@ const moments={
  'Windroot':['swallows','meteor','seeds'],
  'Lantern Marsh':['lanterns','spiral'],
  'Honeywind Hills':['kite','paper'],
- 'Starfall Summit':['star','quiet']
+ 'Starfall Summit':['star']
 };
-export function nextMoment(dest){
+// Choose residents only behind the shutter. A change of blueprint must
+// never make an animal blink out of existence between the two circuits.
+export function nextMoment(dest,round,random=Math.random){
+ const pair=Math.floor((round-1)/2);
+ if(dest.pair!==pair){
+   dest.pair=pair;
+   dest.visit=random()<.69;
+   // One chance to see it across the first two Summit circuits. Most
+   // revisits have only the sky. Never repeat it on successive circuits.
+   if(dest.land.name==='Starfall Summit'){
+     dest.tide=(pair===3||random()<.4)?2*pair+1+Math.floor(random()*2):0;
+     if(dest.tide)dest.visit=true;
+   }
+ }
  const options=moments[dest.land.name].filter(k=>k!==dest.previous);
- const kind=dest.previous=options[Math.floor(Math.random()*options.length)];
- return {kind,side:Math.random()<.5?1:-1,start:1+Math.random()*3};
+ const tide=dest.tide>0&&dest.tide===round;
+ let kind='quiet';
+ if(!tide&&options.length&&random()<.58){
+   kind=dest.previous=options[Math.floor(random()*options.length)];
+ }else dest.previous=null;
+ return {kind,tide,visit:dest.visit,side:random()<.5?1:-1,start:2+random()*5};
 }
 
 const {sin,cos,PI}=Math;
@@ -69,16 +86,15 @@ export function farewells(root){
  const kite=kiteKit.finish(true);
  Object.assign(kite.material,pane,{side:T.DoubleSide});
  kite.visible=false;
- const lanterns=kit(root);
- for(let i=0;i<4;i++){
-   const x=.187*i,z=.09*sin(i*5);
-   lanterns.cyl(0x66352a,x,.006,z,.043,.017,.056,0,8);
-   lanterns.cyl(i%2?0xff9140:0xffdd73,x,.046,z,.035,.069,.035,0,8);
-   lanterns.cyl(0xfff4ac,x,.082,z,.037,.006,.037,0,8);
- }
- const lights=lanterns.finish(true);
+ // Separate currents, one small shared mesh and one instanced draw.
+ const lanterns=kit(new T.Group());
+ lanterns.cyl(0x56352a,0,.006,0,.043,.017,.056,0,8);
+ lanterns.cyl(0xffb048,0,.046,0,.035,.069,.035,0,8);
+ lanterns.cyl(0xfff4ac,0,.082,0,.037,.006,.037,0,8);
+ const lamp=lanterns.finish(true);
+ const lights=new T.InstancedMesh(lamp.geometry,lamp.material,4);
  Object.assign(lights.material,pane);
- lights.visible=false;
+ lights.visible=false;lights.frustumCulled=false;root.add(lights);
  const pose=new T.Object3D();
  return (age,event,glow)=>{
    flock.visible=kite.visible=lights.visible=false;
@@ -88,28 +104,28 @@ export function farewells(root){
    if(kind==='kite'){
      const u=t/15;
      kite.visible=u<1;
-     kite.position.set(side*(1.23-2.65*u),.59+.66*sin(PI*u)+.082*sin(t*2),-3.5+.43*cos(t));
+     kite.position.set(side*(1.23-2.65*u),.59+.66*sin(PI*u)+.082*sin(t*2),-7.3+.43*cos(t));
      kite.rotation.set(.12*cos(2*t),.3*sin(t),.32*sin(t*1.7)+.15*side);
      kite.scale.setScalar(Math.max(0,Math.min(1,u*6,(1-u)*6)));
    }else if(kind==='lanterns'){
-     const u=t/15;
-     if(u>=1)return;
-     const x=side*(1.51-3.21*u)-.27,z=-1.46+.085*sin(t*.8);
-     const size=Math.min(1,u*9,(1-u)*9);
-     lights.position.set(x,-.046,z);
-     lights.scale.setScalar(size);
      lights.visible=true;
      for(let i=0;i<4;i++){
-       const px=x+.187*i*size,pz=z+.09*sin(i*5)*size;
-       glow(px,.009,pz+.033,.086*size);
-       for(let j=0;j<6;j++)glow(px+.012*sin(t*3+j),-.048,pz+.047*j,.024*size*(.79+.21*cos(t*5+j)));
+       const u=Math.max(0,Math.min(1,(t-i*.87)/12));
+       const size=sin(PI*u)**.65;
+       const x=side*(1.18-1.72*u+.77*cos(i*4)),z=-5.24-i*.71+.13*sin(t*.35+i);
+       pose.position.set(x,-.046,z);
+       pose.rotation.set(.062*sin(t*2+i),i,.05*cos(t+i));
+       pose.scale.setScalar(size);pose.updateMatrix();lights.setMatrixAt(i,pose.matrix);
+       glow(x,.009,z+.033,.093*size);
+       for(let j=0;j<6;j++)glow(x+.014*sin(t*3+j),-.043,z+.08*j,(.045-.005*j)*size);
      }
+     lights.instanceMatrix.needsUpdate=true;
    }else if(kind==='seeds'){
      for(let i=0;i<32;i++){
        const u=(t-i*.11)/5;
        if(u<=0||u>=1)continue;
        const a=i*9+u*6;
-       glow(side*(.32-1.46*u)+.14*sin(a),.34+.71*u+.09*cos(a),-2.4+u,.027*sin(PI*u));
+       glow(side*(.32-1.46*u)+.14*sin(a),.34+.71*u+.09*cos(a),-5.4+u,.027*sin(PI*u));
      }
    }else if(kind==='spiral'){
      // Fireflies rise in pairs and trace a double spiral above the water.
@@ -117,7 +133,7 @@ export function farewells(root){
        const u=(t-4-.15*i)/7;
        if(u<=0||u>=1)continue;
        const a=u*9+i*PI,r=.28+.31*u;
-       glow(side*(.62-u)+r*cos(a),.038+.86*u,-1.52+.53*r*sin(a),.034*sin(PI*u));
+       glow(side*(.62-u)+r*cos(a),.038+.86*u,-5.6+.53*r*sin(a),.034*sin(PI*u));
      }
    }else if(kind==='star'){
      for(let i=0;i<18;i++){
@@ -131,7 +147,7 @@ export function farewells(root){
      for(let i=0;i<5;i++){
        const u=(t-4-.39*i)/6;
        if(u<=0||u>=1)continue;
-       const x=side*(3.95*u-2),y=.56+.12*sin(8*u+.52*i)+.048*i,z=-2.75+1.86*sin(PI*u)-i*.11;
+       const x=side*(3.95*u-2),y=.56+.12*sin(8*u+.52*i)+.048*i,z=-6.42+.85*sin(PI*u)-i*.11;
        pose.position.set(x,y,z);
        pose.rotation.set(.2*sin(t+i),side===1?0:PI,.18*cos(8*u+i),'YXZ');
        pose.scale.setScalar(Math.min(1,u*6,(1-u)*6));

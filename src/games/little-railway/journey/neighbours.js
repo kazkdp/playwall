@@ -1,3 +1,4 @@
+import {distant} from './daylight.js';
 import * as T from 'three';
 import {group,kit} from './art.js';
 
@@ -12,7 +13,7 @@ function paint(parent){
    const o=k.finish(true);
    o.name=name;
    Object.assign(o.material,{stencilWrite:true,stencilRef:128,stencilFunc:T.EqualStencilFunc});
-   return o;
+   return distant(o);
  };
  return k;
 }
@@ -33,6 +34,8 @@ function wingspan(mesh){
 
 // One small neighbouring island. The clothes are pinned at the top,
 // so the wind moves the hems but never pulls them off the line.
+// In platform coordinates, so the path stays attached even on a grade.
+export const cottageX=-.83,cottageZ=-.64;
 export function washday(land){
  const isle=group(land),home=paint(isle);
  home.cyl(0x524058,0,-.115,0,.066,.21,.294,0,9);
@@ -55,7 +58,18 @@ export function washday(land){
  home.box(0xda7351,-.159,.351,-.079,.058,.021,.057);
  for(const x of [-.117,.214])home.cyl(cedar,x,.095,.15,.007,.195,.006,0,6);
  home.box(ink,.048,.166,.15,.338,.004,.004);
- const cottage=home.done('Windroot neighbour');
+ const hearth={value:0};
+ distant(home.done('Windroot neighbour'),(x,y,z)=>z>.061&&z<.073&&x<-.03&&y>.05&&y<.141,hearth);
+ isle.position.set(cottageX,.043,cottageZ);
+ const walk=paint(land);
+ // Short plank walk between the platform and the cottage garden.
+ for(let i=0;i<19;i++){
+   const u=i/18;
+   walk.box(i%3?cedar:0x9b6248,-.32-.46*u,.035,-.194-.31*u,.033,.017,.138,0,0,-.59);
+ }
+ walk.box(cedar,-.55,.115,-.42,.58,.009,.008,0,0,-.59);
+ for(let i=0;i<4;i++)walk.box(cedar,-.32-.153*i,.068,-.266-.103*i,.011,.11,.011);
+ walk.done('Garden path');
  const linen=paint(isle);
  for(const [i,c] of [0xfe6040,cream,0x39acc2,0xffcc4b].entries()){
    const x=-.064+.074*i;
@@ -88,11 +102,13 @@ export function washday(land){
  const wings=paint(swallow);
  for(const s of [-1,1])wings.oval(ink,0,0,s*.048,.031,.007,.062);
  const sail=wings.done('Open wings'),flap=wingspan(sail);
- const chimney=new T.Vector3();
- return (t,dt,glow,puff,dusk)=>{
-   isle.position.set(1.08+.18*sin(.17*t),.41+.056*sin(.39*t),-2.56+.18*cos(.19*t));
+ const world=v=>v.applyQuaternion(land.quaternion).add(land.position);
+ const at=(x,y,z)=>world(new T.Vector3(x,y,z).add(isle.position));
+ const chimney=at(-.159,.37,-.079),pane=at(-.091,.096,.081),keel=at(0,-.28,0);
+ return (t,dt,glow,puff,dusk,moment)=>{
+   const {call,visit}=moment;
    clock.value=t;
-   const u=(t+2)%19;
+   const u=visit?(t+2)%53:0;
    // Hop from the right post, loop above the roof and land again.
    const v=ease(u,5,12),a=v*PI*2;
    swallow.position.set(.214-.49*sin(a*.5),.21+.28*sin(a*.5)+.044*sin(3*a),.15+.21*sin(a));
@@ -100,11 +116,10 @@ export function washday(land){
    swallow.rotation.y=yaw+(-PI-yaw)*ease(u,12,12.7)-.71*(1-ease(u,4.5,5));
    sail.visible=u>5.2&&u<11.8;
    flap.value=.77*sin(t*19);
-   cottage.material.color.setRGB(1-.53*dusk,1-.51*dusk,1-.19*dusk);
-   const {x,y,z}=isle.position;
-   glow(x,y-.28,z,.098);
-   glow(x-.091,y+.096,z+.081,.078+.06*dusk);
-   if(Math.floor(t*2)!==Math.floor((t-dt)*2))puff(chimney.set(x-.159,y+.37,z-.079),0,true);
+   hearth.value=call.kind==='home'?call.light??0:ease(dusk,.69,.84);
+   glow(keel.x,keel.y,keel.z,.066);
+   glow(pane.x,pane.y,pane.z,.174*hearth.value);
+   if(visit&&Math.floor(t*1.3)!==Math.floor((t-dt)*1.3))puff(chimney,0,true);
  };
 }
 
@@ -133,7 +148,8 @@ export function angler(land,water,reflect){
    k.oval(0x428294,-.084,.154,s*.032,.05,.018,.021,.15);
    k.oval(0xeb9456,-.127,.148,s*.014,.015,.014,.014);
  }
- const punt=k.done('Firefly fisherman'),reflection=reflect(punt);
+ const punt=distant(k.done('Firefly fisherman'),(x,y)=>x>.11&&x<.17&&y>.155&&y<.225);
+ const reflection=reflect(punt);
  const pole=paint(punt);
  pole.box(0xcc9149,-.153,0,0,.32,.005,.005);
  const rod=pole.done('Bamboo rod');
@@ -143,11 +159,13 @@ export function angler(land,water,reflect){
  const line=string.done('Silk thread');
  const drop={age:10,x:0,z:0};
  const tip=new T.Vector3();
- return (t,dt,glow)=>{
-   const u=(t+.54*sin(.61*t))%13;
+ return (t,dt,glow,visit)=>{
+   punt.visible=reflection.visible=line.visible=visit;
+   if(!visit)return;
+   const u=(t+.54*sin(.61*t))%38;
    const tug=Math.exp(-55*(u-3)**2)+Math.exp(-48*(u-3.65)**2);
    const lift=ease(u,4,4.85)*(1-ease(u,5.3,6.9));
-   const x=1.095+.108*sin(t*.32),z=-2.07+.119*cos(t*.39);
+   const x=-1.48+.22*sin(t*.087),z=-6.86+.21*cos(t*.12);
    punt.position.set(x,water+.006*sin(1.7*t),z);
    punt.rotation.z=.028*sin(1.28*t);
    reflection.position.set(x,2*water-punt.position.y,z);
@@ -223,8 +241,8 @@ export function grazing(land,ground){
    pose.rotation.y=yaw;
    return {pose,head};
  }
- const ewe=sheep(-.123,-1.54,1.13,-.68,false);
- const lamb=sheep(0,-1.1,.77,0,true);
+ const ewe=sheep(-1.64,-5.32,.88,-.68,false);
+ const lamb=sheep(-1.3,-5.22,.61,0,true);
  const stride=paws(lamb.pose,ink);
  const b=paint(flock);
  for(const s of [-1,1]){
@@ -232,15 +250,21 @@ export function grazing(land,ground){
    b.oval(0x4cf1ff,.003,.004,s*.018,.019,.005,.018);
  }
  const fly=b.done('Blue butterfly'),flap=wingspan(fly);
- return (t,gust)=>{
-   const a=t*.57+.36*sin(t*.79),x=.136*sin(a),z=-1.08-.183*cos(a);
-   const hop=Math.max(0,sin(7*t))*ease(cos(a-.76),.28,.92);
+ return (t,gust,visit)=>{
+   flock.visible=visit;
+   if(!visit)return;
+   // Settle beside the ewe between short runs.
+   const u=t%32,run=ease(u,9,11)*(1-ease(u,18,20));
+   const a=PI*2*ease(u,9,20),x=-1.28+.19*sin(a),z=-5.32-.155*cos(a);
+   fly.visible=run>0;
+   const hop=run*Math.max(0,sin(7*t))*ease(cos(a-.76),.28,.92);
    lamb.pose.position.set(x,ground(x,z)+.051*hop,z);
-   lamb.pose.rotation.y=Math.atan2(-.183*sin(a),.136*cos(a));
+   lamb.pose.rotation.y=Math.atan2(-.155*sin(a),.19*cos(a));
    lamb.head.rotation.z=.18+.23*sin(2*t)+.28*hop;
-   stride(.41*sin(7*t),cos(7*t));
+   stride(run*.41*sin(7*t),run*cos(7*t));
    const f=a+.79;
-   fly.position.set(.153*sin(f),.244+.044*sin(3*t),-1.08-.202*cos(f));
+   fly.position.set(-1.28+.20*sin(f),ground(x,z)+.19+.044*sin(3*t),-5.32-.182*cos(f));
+   fly.scale.setScalar(run);
    fly.rotation.y=lamb.pose.rotation.y;
    flap.value=.5+.84*sin(15*t);
    ewe.head.rotation.z=-1.15+1.38*Math.max(gust,ease(sin(t*1.1),.38,.96));
@@ -251,8 +275,8 @@ export function grazing(land,ground){
 // A fox crosses the snow below the viaduct, pauses, then watches the whale.
 export function fox(land,ground){
  const pose=group(land);
- pose.scale.setScalar(1.13);
- const ginger=0xec5219;
+ pose.scale.setScalar(.74);
+ const ginger=0xb45232;
  const body=paint(pose);
  body.oval(ginger,0,.076,0,.081,.043,.037,.08,1);
  body.oval(cream,.043,.072,0,.032,.039,.038);
@@ -274,14 +298,16 @@ export function fox(land,ground){
  const head=face.done('Star gazer');
  head.position.set(.048,.096,0);
  const stride=paws(pose,ginger);
- return (t,whale)=>{
-   const u=(t+2+.46*sin(.33*t))%18;
+ return (t,whale,visit)=>{
+   pose.visible=visit;
+   if(!visit)return;
+   const u=t%46;
    const pass=ease(u,1,5)-ease(u,10,14);
    const turn=ease(u,7,9)-ease(u,15,17);
-   const x=-.09+.18*pass,z=-.65-.56*pass;
+   const x=2.11-.71*pass,z=-4.91+.36*pass;
    const run=sin(PI*pass),beat=t*9;
    pose.position.set(x,ground(x,z)+run*.036*Math.abs(sin(beat)),z);
-   pose.rotation.y=1.16-PI*turn-.48*pass;
+   pose.rotation.y=-2.66+PI*turn;
    stride(run*.69*cos(beat),-run*sin(beat));
    tail.rotation.z=.14+.26*run*sin(beat)+.09*sin(t*3);
    tail.rotation.y=.24*sin(t*2);

@@ -192,7 +192,7 @@ function causeway(k){
  return lamps;
 }
 
-export function starfall(root,puff,beam=new T.Vector3(),sharedGrain){
+export function starfall(root,puff,beam=new T.Vector3(),sharedGrain,sfx){
  const land=group(root),clock={value:0};
  land.name='Starfall Summit';land.visible=false;
  const grain=polarNight(land,clock,sharedGrain),hill=valley(land,grain,clock,beam);
@@ -202,8 +202,20 @@ export function starfall(root,puff,beam=new T.Vector3(),sharedGrain){
  forest(k,hill,rand);
  observatory(k);
  const lamps=causeway(k);
- k.finish(true).name='Summit lodge and firs';
- const swim=whale(land,clock);
+ const lodge=k.finish(true),eclipse={value:0};
+ lodge.name='Summit lodge and firs';
+ // Draw the blinds from east to west as the telescope turns.
+ lodge.material.customProgramCacheKey=()=>'summit-blinds';
+ lodge.material.onBeforeCompile=shader=>{
+   shader.uniforms.blinds=eclipse;
+   shader.vertexShader='uniform float blinds;\n'+shader.vertexShader.replace('#include <color_vertex>',`
+     #include <color_vertex>
+     if(position.z>-2.583 && position.z< -2.559 && position.y>.19 && position.y<.41){
+       float pane=floor((position.x+.462)/.164);
+       vColor.rgb=mix(vColor.rgb,vec3(.038,.06,.12),smoothstep(.05,.36,blinds+.17*(pane-3.)));
+     }`);
+ };
+ const swim=whale(land,clock,grain);
  const watch=fox(land,hill.surface);
  const scope=kit(land,true);
  // Brass telescope points along the path of the visitor.
@@ -251,20 +263,30 @@ export function starfall(root,puff,beam=new T.Vector3(),sharedGrain){
  }));
  snow.frustumCulled=false;
  land.traverse(o=>{if(o.material)Object.assign(o.material,{stencilWrite:true,stencilRef:128,stencilFunc:T.EqualStencilFunc})});
- return {land,dispose(){if(!sharedGrain)grain.dispose()},animate(dt,s,glow){
+ return {land,dispose(){if(!sharedGrain)grain.dispose()},animate(dt,s,glow,moment){
    const t=clock.value+=dt;
-   const visitor=swim(t,glow);
-   watch(t,visitor);
+   const start=moment?.tide?moment.start+4:Infinity;
+   const u=T.MathUtils.clamp((s-start)/11,0,1);
+   const visitor=swim(u,t,moment?.altitude);
+   const align=T.MathUtils.smoothstep(s-start,-2,0)*(1-T.MathUtils.smoothstep(u,.84,1));
+   eclipse.value=align;
+   if(u>.23&&!moment.called){
+     moment.called=true;
+     sfx?.tone({f:142,f2:95,a:.83,d:4.1,peak:.048});
+     sfx?.tone({f:212,f2:143,a:1.1,d:4.9,peak:.019,at:.24});
+   }
+   watch(moment?.tide?u*14:Math.max(0,s-4),visitor,moment?.visit);
    aim.subVectors(visitor,lens.position).normalize();
    // The mount has a lower elevation stop. Slew back while the whale
    // passes out of sight, never snapping when it reappears in the east.
-   aim.y=Math.max(.43,aim.y);
+   aim.x=aim.x*align+.49*(1-align);
+   aim.y=Math.max(.43,aim.y)+.29*(1-align);
    rotation.setFromUnitVectors(up,aim.normalize());
    lens.quaternion.rotateTowards(rotation,.56*dt);
    wind.value.set(.24*cos(t),.24*sin(t));
    if(Math.floor(2*t)>Math.floor(2*(t-dt)))puff(chimney,0,true);
    for(const x of [-.38,.38])glow(x,.429,-2.318,.108);
-   for(let i=0;i<4;i++)glow(-.38+i*.164,.3,-2.51,.177);
+   for(let i=0;i<4;i++)glow(-.38+i*.164,.3,-2.51,.177*(1-T.MathUtils.smoothstep(align+.17*(i-3),.05,.36)));
    glow(.16,.59,-2.549,.24);
    for(const lamp of lamps){
      const d=s-lamp.s;
