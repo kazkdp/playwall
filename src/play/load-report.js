@@ -46,12 +46,23 @@ export function describe(f) {
   const mine = f.work.reduce((s, p) => s + p.ms, 0);
   // before drawing (when the draw was seen), and after it
   const before = f.drawAt ? Math.max(0, f.drawAt - f.t - mine) : 0;
-  const after = f.gap - f.usual - mine - f.draw - before;
+  let after = f.gap - f.usual - mine - f.draw - before;
   if (before > 10) parts.push({ label: 'other code each frame', ms: before });
-  if (after > 10) parts.push({ label: 'downloads unpacking or GPU catching up', ms: after });
+  // f.scripts (when the browser reports them): code that ran between frames,
+  // so what is left after it is the GPU (or the browser) catching up
+  if (f.scripts) {
+    const code = f.scripts.reduce((s, x) => s + x.ms, 0);
+    if (code > 10) {
+      const top = [...f.scripts].sort((a, b) => b.ms - a.ms)[0];
+      parts.push({ label: `code between frames (${top.label})`, ms: code });
+    }
+    after -= code;
+    if (after > 10) parts.push({ label: 'GPU or browser catching up', ms: after });
+  } else if (after > 10) parts.push({ label: 'downloads unpacking or GPU catching up', ms: after });
   parts.sort((a, b) => b.ms - a.ms);
   const main = parts.filter((p, i) => i === 0 || p.ms > f.gap * .25).slice(0, 2);
-  return `${Math.round(f.gap)} ms: ` + (main.map(p => `${p.label} ${Math.round(p.ms)}`).join(' + ') || 'unknown');
+  const where = f.shut >= .99 ? ' [under the hex]' : f.shut > 0 ? ' [hex half up]' : ' [seen]';
+  return `${Math.round(f.gap)} ms${where}: ` + (main.map(p => `${p.label} ${Math.round(p.ms)}`).join(' + ') || 'unknown');
 }
 
 // renderer: the SDK's WebGLRenderer (its render is wrapped while recording).
@@ -68,14 +79,37 @@ export function createLoadReport(renderer, now = () => performance.now()) {
       const p0 = progs(), x0 = texs(), t0 = now();
       if (!cur.drawAt) cur.drawAt = t0;
       try { return render(...args); }
-      finally { cur.draw += now() - t0; cur.programs += progs() - p0; cur.textures += Math.max(0, texs() - x0); }
+      finally { cur.drawEnd = now(); cur.draw += cur.drawEnd - t0; cur.programs += progs() - p0; cur.textures += Math.max(0, texs() - x0); }
     };
   }
-  const frameAt = t => ({ t, work: [], draw: 0, drawAt: 0, programs: 0, textures: 0 });
+  // The browser's long-animation-frame entries name the code that ran
+  // between our frames (a game's files being unpacked, say): file + function.
+  let scripts = null;
+  try {
+    if (globalThis.PerformanceObserver?.supportedEntryTypes?.includes('long-animation-frame')) {
+      scripts = [];
+      new PerformanceObserver(list => {
+        if (!rec) return;
+        for (const e of list.getEntries()) for (const x of e.scripts ?? []) {
+          if (x.duration < 5) continue;
+          const file = (x.sourceURL || '').split('/').pop().split('?')[0] || x.invokerType || 'page';
+          const fn = x.sourceFunctionName || x.invoker || '';
+          scripts.push({ start: x.startTime, ms: x.duration, label: `${fn ? fn.slice(0, 28) + ' in ' : ''}${file.slice(0, 32)}` });
+        }
+      }).observe({ type: 'long-animation-frame' });
+    }
+  } catch { scripts = null; }
+  // the scripts that ran in frame f after our drawing (or our update, if it drew nothing)
+  const between = f => {
+    if (!scripts) return null;
+    const from = f.drawEnd || f.t, to = f.t + f.gap;
+    return scripts.filter(x => x.start >= from && x.start < to);
+  };
+  const frameAt = t => ({ t, work: [], draw: 0, drawAt: 0, drawEnd: 0, shut: 0, programs: 0, textures: 0 });
   return {
     get recording() { return !!rec; },
     // A game was picked. usual: the hub's usual ms between frames.
-    start(id, usual = 0) { rec = { id, usual, t0: now(), long: [], frames: 0, open: null }; cur = frameAt(now()); },
+    start(id, usual = 0) { rec = { id, usual, t0: now(), long: [], frames: 0, open: null }; cur = frameAt(now()); if (scripts) scripts.length = 0; },
     // Start of a frame (the wall's update): closes the previous one.
     frame() {
       if (!rec) return null;
@@ -89,6 +123,8 @@ export function createLoadReport(renderer, now = () => performance.now()) {
       if (rec.open !== null && (t - rec.open) / 1000 > AFTER_OPEN) return this.finish();
       return null;
     },
+    // How far the wall's eye is shut this frame (0 seen .. 1 under the hex).
+    shut(k) { if (cur && rec) cur.shut = Math.max(cur.shut, k); },
     // ms of our own work in this frame, with what it was.
     work(label, ms) { if (cur && rec && ms > .5) cur.work.push({ label, ms }); },
     // Time fn and note it as work.
@@ -108,6 +144,8 @@ export function createLoadReport(renderer, now = () => performance.now()) {
       const r = rec; rec = null; cur = null;
       if (!r) return null;
       const top = [...r.long].sort((a, b) => b.gap - a.gap).slice(0, 3);
+      for (const f of top) { const x = between(f); if (x) f.scripts = x; }
+      if (scripts) scripts.length = 0;
       const from = r.tool ?? r.t0, toolS = r.tool ? (r.tool - r.t0) / 1000 : 0;
       const openS = r.open === null ? null : (r.open - from) / 1000;
       return {
