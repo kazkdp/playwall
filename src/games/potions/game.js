@@ -256,19 +256,7 @@ export default {
     const demoGrab = new Set(); // dev helper: bottles treated as held without a hand
     const heldBottles = () => bottles.filter(b => b.held);
 
-    // ---- Wall-integrated Apothecary Alcove (`group`) + 3D Shelf & Buttons (`stageRoot`) ----
-    const shelf = createApothecaryShelf({
-      world,
-      wallGroup: group,
-      stageEntity,
-      pw: PW,
-      ph: PH,
-      onUndo: () => { audio.buttonClick(); doUndo(); },
-      onReset: () => {
-        audio.buttonClick();
-        loadLevel(currentLevel);
-      },
-    });
+    const shelf = createApothecaryShelf({ wallGroup: group, pw: PW, ph: PH });
     stageRoot.add(shelf.group);
 
     // Level-complete finale glow + colour rings on the dark wall
@@ -960,7 +948,7 @@ export default {
       syncBottleColors(src);
       syncBottleColors(dst);
 
-      if (committed > 0) {
+      if (import.meta.env.DEV && committed > 0) {
         undoStack.push({ from: src.index, to: dst.index, count: committed });
       }
       activePour = null;
@@ -1001,6 +989,7 @@ export default {
           };
         },
         loadLevel,
+        undo: doUndo,
         // Hold bottle `idx` (as if grabbed) at wall-local position/tilt (degrees about z).
         demoHold(idx, x, y, z, tiltDeg = 0) {
           const b = bottles[idx];
@@ -1116,11 +1105,12 @@ export default {
     }
 
     return {
+      get ready() { return shelf.ready; },
       state: { level: 1 },
       update(dt, t, touches, hands = []) {
         timeTotal = t;
         syncFrame();
-        shelf.update(dt, t, touches);
+        shelf.update(dt, t);
         pool.update(dt);
         spills.update(dt);
         finale.update(dt);

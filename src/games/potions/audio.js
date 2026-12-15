@@ -266,12 +266,6 @@ export function createPotionAudio({ parent = null, listener = null } = {}) {
       tone({ type: 'sine', f: 540 * pitch, f2: 1120 * pitch, a: 0.002, d: 0.06, peak: 0.045 }, dest(pos));
     },
 
-    buttonClick(pos = null) {
-      const d = dest(pos);
-      tone({ type: 'triangle', f: 420, f2: 220, a: 0.002, d: 0.055, peak: 0.07 }, d);
-      noise({ type: 'bandpass', f: 1800, q: 2.5, a: 0.001, d: 0.03, peak: 0.035 }, d);
-    },
-
     dispose() {
       disposed = true;
       if (pour) {
