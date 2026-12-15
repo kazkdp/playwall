@@ -232,12 +232,13 @@ export function starfall(root,beam=new T.Vector3(),sharedGrain,sfx){
  }
  flakes.setAttribute('seed',new T.InstancedBufferAttribute(new Float32Array(seeds),4));
  flakes.setAttribute('drift',new T.InstancedBufferAttribute(new Float32Array(drift),3));
+ const aim=new T.Vector3();
  const snow=mesh(land,flakes,new T.ShaderMaterial({
-   uniforms:{clock,wind,beam:{value:beam}},
+   uniforms:{clock,wind,beam:{value:beam},aim:{value:aim}},
    vertexShader:`
      uniform float clock;
      uniform vec2 wind;
-     uniform vec3 beam;
+     uniform vec3 beam,aim;
      varying vec3 lit;
      attribute vec4 seed;
      attribute vec3 drift;
@@ -247,7 +248,10 @@ export function starfall(root,beam=new T.Vector3(),sharedGrain,sfx){
        float flutter=sin(clock*1.9+seed.x*4.);
        p.z+=.086*flutter;
        vec3 delta=p-beam;
-       float warm=1.-smoothstep(.01,.31,dot(delta,delta));
+       float reach=dot(delta,aim);
+       vec3 offAxis=delta-reach*aim;
+       float warm=(1.-smoothstep(.004,.064,dot(offAxis,offAxis)))
+         *smoothstep(-.09,.08,reach)*(1.-smoothstep(.38,.98,reach));
        lit=mix(vec3(.52,.75,1.)*(.68+.28*flutter),vec3(1.,.62,.21),warm);
        p+=position*drift.z*min(1.,min(8.*u,9.*(1.-u)));
        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
@@ -262,14 +266,17 @@ export function starfall(root,beam=new T.Vector3(),sharedGrain,sfx){
  }));
  snow.frustumCulled=false;
  land.traverse(o=>{if(o.material)Object.assign(o.material,{stencilWrite:true,stencilRef:128,stencilFunc:T.EqualStencilFunc})});
- return {land,dispose(){if(!sharedGrain)grain.dispose()},animate(dt,s,glow,moment,vehicles=[],name){
+ let sighting=0;
+ return {land,get sighting(){return sighting},dispose(){if(!sharedGrain)grain.dispose()},animate(dt,s,glow,moment,vehicles=[],name){
    const t=clock.value+=dt;
    // Real time from the gate keeps both animals moving during the stop.
    if(s<2)leftGate=undefined;
    else leftGate??=t;
    const age=t-(leftGate??t);
    const u=moment?.tide?T.MathUtils.clamp((age-moment.start-2)/24,0,1):0;
+   sighting=ease(u,.29,.33)*(1-ease(u,.392,.435));
    flight.value=swim(u,t,moment?.ceiling);
+   if(vehicles.length)aim.set(0,0,1).applyQuaternion(vehicles[0].quaternion);
    turn.value=ease(s,0,summitRoute.platform)*(1-ease(s,summitRoute.platform,summitRoute.length));
    eclipse.value=ease(u,0,.29)*(1-ease(u,.7,1));
    if(u>.23&&!moment.called){

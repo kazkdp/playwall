@@ -74,6 +74,7 @@ function puppets(shader,time){
      float c=cos(nod),s=sin(nod);
      transformed.xy=mat2(c,s,-s,c)*(transformed.xy-vec2(0.,10.))+vec2(0.,10.);
    }
+   if(piece==4.)transformed.y+=1.7*smoothstep(.84,1.,sin(rideTime*.68+seed));
    if(piece==6.){
      float a=greet*(2.64+.39*sin(rideTime*14.));
      float c=cos(a),s=sin(a);
@@ -108,6 +109,8 @@ export function passengers(stock,clip,random=Math.random){
  const portrait=new T.InstancedBufferAttribute(new Float32Array(count*4),4);
  // The fourth component holds the paper facing or the standing fraction.
  const scarf=new T.InstancedBufferAttribute(new Float32Array(count*4),4);
+ const lamps=new T.InstancedBufferAttribute(new Float32Array(count),1);
+ g.setAttribute('readingLamp',lamps);
  g.setAttribute('portrait',portrait);g.setAttribute('scarf',scarf);
  const pose=new T.Object3D(),matrix=new T.Matrix4(),car=new T.Matrix4();
  const cars=stock.cabins.map((body,i)=>{
@@ -122,32 +125,42 @@ export function passengers(stock,clip,random=Math.random){
    seats[Math.floor(random()*4)].occupied=false;
    if(!steam&&!seats.some(s=>s.occupied))seats[0].occupied=true;
    const people=!steam&&i===0?[operator(tram),...seats]:seats;
-   return {body,frame:body.parent,layout,seats,people};
+   return {body,frame:body.parent,layout,seats,people,index:i};
  });
  const last=cars.at(-1);
  const seats=tram?last.seats.slice(0,2):last.seats.slice(1,3);
  const friendly=last.seats[tram?2:3];
  friendly.role=random()<.5?1:0;friendly.occupied=true;
  if(!tram)last.seats[0].occupied=false;
- let n=0;
- function put({role,seed,colour,greet,leave},stance){
+ if(!steam)friendly.size=.85;
+ let n=0,lamp=0;
+ function put(person,stance,sighting=0){
+   const {role,seed,colour,greet,leave}=person;
+   // Reuse the two spare portrait components. One child notices the
+   // whale. A wave or a boarding animation always takes precedence.
+   const point=person===friendly&&!greet?sighting:0;
+   const phase=(time.value+seed)%19;
+   const glance=T.MathUtils.smoothstep(phase,4,4.48)*(1-T.MathUtils.smoothstep(phase,5.34,5.86));
    pose.updateMatrix();
    mesh.setMatrixAt(n,matrix.multiplyMatrices(car,pose.matrix));
-   portrait.setXYZW(n,role,seed,greet,leave);
+   const attention=(1-stance)*(1-point)*(1-greet)*glance;
+   lamps.setX(n,lamp);
+   portrait.setXYZW(n,role,seed,greet-point,steam?leave:attention);
    scarf.setXYZW(n,colour.r,colour.g,colour.b,stance);
    n++;
  }
- return {seats,cars,draw(t){
+ return {seats,cars,draw(t,sighting=0,bulbs){
    time.value=t;
    n=0;
-   for(const {body,frame,layout,people} of cars){
+   for(const {body,frame,layout,people,index} of cars){
+     lamp=bulbs?.[index].value??0;
      frame.updateMatrix();body.updateMatrix();
      car.multiplyMatrices(frame.matrix,body.matrix);
      for(const person of people){
        if(!person.occupied||person.leave>=1)continue;
        const {z,size}=person;
        if(!steam){
-         put(person,sit(pose,person,layout));
+         put(person,sit(pose,person,layout),sighting);
          continue;
        }
        for(const side of [-1,1]){
@@ -159,6 +172,6 @@ export function passengers(stock,clip,random=Math.random){
      }
    }
    mesh.count=n;
-   mesh.instanceMatrix.needsUpdate=portrait.needsUpdate=scarf.needsUpdate=true;
+   mesh.instanceMatrix.needsUpdate=lamps.needsUpdate=portrait.needsUpdate=scarf.needsUpdate=true;
  }};
 }

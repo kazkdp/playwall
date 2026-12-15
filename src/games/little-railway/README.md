@@ -28,6 +28,14 @@ The Emerald Express pulls the open Crystal Wagon followed by the Lantern Coach. 
 
 Rebuild the vertex-coloured shell from this directory with `blender -b -t 4 --python-exit-code 1 -P blender/trains/coach.py`. It seats on a 50 mm deck and shares the wagon wheel geometry. The centre spacing is 297.5 mm then 255 mm on straight track. `journey/coach.js` allows extra clearance on curves and grades. The [original alternate train brief](blender/trains/ANTIGRAVITY.md) describes Mk I. Follow the [Mk II report](blender/trains/REPORT.md) for current asset limits and sockets.
 
+### On the move
+
+- `journey/rail-audio.js` uses the wall mixer and head pose for stereo, distance filtering and small pitch shifts. Both axles of each car cross the same joints. Three impact sounds are generated once per session. IWSDK AudioSource accepts file paths, so the clocked steam, motor and rail sounds use the existing Web Audio context. The original short cues still work without spatial audio.
+- `journey/carriage.js` springs the body above the solved chassis. Launch time is 1.64 s on Emerald, 1.19 s on Sunset and 1.5 s on Bramble. The brakes, wheels, moving grips and lanterns use the actual journey speed. The door and platform light share the 2.65 s stop.
+- `journey/train-light.js` projects the gate and platform lights onto the moving train. Each car shares its lamp setting with its occupants. Moonlight catches roof edges and brass, with a turquoise wash over the lake. No additional lights, geometry or render passes are needed.
+- Drivers glance down the line and towards the halt. Readers lower their books and a small Mk II passenger can point during the whale flight. A wave takes priority.
+- Each eligible trip has a 43% chance of a train moment. Emerald sheds four embers from the steam, Sunset lights up from front to rear before a bell answers, and Bramble's fireflies leave the flower boxes and follow the tram. Skip the following trip and any whale flight.
+
 ## Travelling home
 
 A passenger may answer a small side-to-side wave while the carriage passes through the room. Use an open hand or a controller. Steam curls around a nearby open hand. Watching is enough to complete every journey.

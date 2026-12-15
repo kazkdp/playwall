@@ -153,5 +153,5 @@ export function driver(engine){
  ball(blue,.028,.142,-.103,.016,.0016,.016);
  ball(blue,.011,.108,-.097,.006,.008,.013);
  ball(skin,.012,.11,-.086,.005,.005,.006);
- k.finish();
+ k.finish().name='Emerald driver';
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Group,Vector3,Texture,Box3,CylinderGeometry,Matrix4} from 'three';
+import {Group,Vector3,Euler,Texture,Box3,CylinderGeometry,Matrix4} from 'three';
 import {OBB} from 'three/addons/math/OBB.js';
 import {MeshBVH} from 'three-mesh-bvh';
 import {buildRoute,builds} from './builds.js';
@@ -61,9 +61,12 @@ test('rotating tyres clear the sculpted skirts at full suspension travel',async(
      const span=i?.0575:poweredBase/2;
      assert.deepEqual(axles.map(a=>a.position.z),[-span,span]);
      for(const axle of axles)for(const side of [-1,1])for(const roll of [-.014,0,.014]){
-       const local=new Matrix4().makeRotationZ(-roll).multiply(
-         new Matrix4().makeTranslation(.04*side,axle.position.y+.00055,axle.position.z));
-       assert.ok(!bvh.intersectsGeometry(tyre,local),shell.name+' wheel at '+axle.position.z);
+       for(const load of [-1,0,1])for(const ride of [-.00023,.00023]){
+         const body=new Matrix4().makeRotationFromEuler(new Euler(-.003*load,0,roll));
+         body.setPosition(0,ride,-.00065*load);
+         const local=body.invert().multiply(new Matrix4().makeTranslation(.04*side,axle.position.y,axle.position.z));
+         assert.ok(!bvh.intersectsGeometry(tyre,local),shell.name+' wheel at '+axle.position.z);
+       }
      }
    }
    retireTrain(stock.root);

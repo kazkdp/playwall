@@ -72,6 +72,27 @@ export function figure(tram){
  return g;
 }
 
+// Positive XZ rotation turns the face towards the platform on the left.
+// Look a short way down the track. Avoid turning around to follow the eye.
+export function driverLook(previous,lead,path,s,dt,platform,eye,waved){
+ const p=lead.position,yaw=lead.rotation.y;
+ function angle(q){
+   const d=yaw-Math.atan2(q.x-p.x,q.z-p.z);
+   return Math.atan2(Math.sin(d),Math.cos(d));
+ }
+ let look=angle(path.at(s+.23));
+ if(Math.abs(platform-s)<.36)look=.48;
+ else if(eye&&s>.14&&s<.64){
+   const towards=angle(eye);
+   if(Math.abs(towards)<1.43){
+     const ease=T.MathUtils.smoothstep;
+     const weight=ease(s,.14,.29)*(1-ease(s,.41,.64));
+     look=T.MathUtils.lerp(look,towards,weight*(waved?.85:.54));
+   }
+ }
+ return T.MathUtils.damp(previous,T.MathUtils.clamp(look,-.57,.57),7,dt);
+}
+
 export function seated(shader,time){
  shader.uniforms.rideTime=time;
  shader.vertexShader=`
@@ -87,6 +108,9 @@ export function seated(shader,time){
    vec3 transformed=position;
    float role=portrait.x,seed=portrait.y,greet=portrait.z;
    bool driver=role==4.;
+   float point=max(0.,-greet);
+   greet=max(0.,greet);
+   float attention=portrait.w;
    if(piece==2.||((piece==7.||piece==8.||piece==9.)&&color.b>color.r*.9))
      vColor.rgb*=scarf.rgb;
    if(piece==0.&&driver)vColor.rgb*=vec3(.78,.17,.19);
@@ -94,21 +118,26 @@ export function seated(shader,time){
    if((piece>=3.&&piece<=5.)||piece==10.){
      float nod=.049*sin(rideTime*1.65+seed);
      if(role==3.)nod+=.38*smoothstep(.25,.95,sin(rideTime*.51+seed));
-     if(role==2.)nod+=.26;
-     float look=(driver?.22:.42)*sin(rideTime*.91+seed);
+     if(role==2.)nod+=.26-.17*attention;
+     nod-=.33*point+.12*greet;
+     float look=driver?lrGlance:.09*sin(rideTime*.74+seed)+attention*.48;
+     if(role==3.)look*=.18;
      transformed.yz=vec2(25.,0.)+turn(nod)*(position.yz-vec2(25.,0.));
      transformed.xz=turn(look)*transformed.xz;
      if(driver)transformed.y-=1.2;
      else if(piece==4.)transformed.x+=.32*(position.y-35.);
    }
+   if(piece==7.&&point>0.)
+     transformed.yz=vec2(20.,0.)+turn(-1.59*point)*(position.yz-vec2(20.,0.));
    if(piece==7.&&greet>0.){
      vec2 pivot=vec2(20.,0.);
      transformed.yz=pivot+turn(-2.38*greet)*(position.yz-pivot);
      transformed.xy=vec2(6.,20.)+turn(.34*greet*sin(rideTime*14.))*(transformed.xy-vec2(6.,20.));
    }
    if(piece==1.)transformed.z-=scarf.w*(position.y>0.?4.:8.);
+   if(piece==6.)transformed.y-=attention*3.9;
    if(role==2.&&(piece==7.||piece==8.)){
-     transformed.yz=vec2(20.,0.)+turn(-.5)*(position.yz-vec2(20.,0.));
+     transformed.yz=vec2(20.,0.)+turn(-.5+.34*attention)*(position.yz-vec2(20.,0.));
    }
    if((piece==4.&&role!=0.&&!driver)||(piece==5.&&role!=1.)||
       (piece==6.&&role!=2.)||((piece==7.||piece==8.)&&driver)||(piece>=9.&&!driver))
