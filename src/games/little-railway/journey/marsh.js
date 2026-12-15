@@ -149,7 +149,7 @@ function causeway(jetty){
  }
 }
 
-export function lanternMarsh(root,model,engine,car,beam,visitors=true,coach=null){
+export function lanternMarsh(root,model,engine,car,beam,visitors=true,coach=null,others=[]){
  const land=group(root),clock={value:0},night={value:0};
  land.name='Lantern Marsh';land.visible=false;
  horizon(land,clock,night,{value:beam});
@@ -187,9 +187,16 @@ export function lanternMarsh(root,model,engine,car,beam,visitors=true,coach=null
  const wood=jetty.finish(true);
  Object.assign(wood.material,pane);mirror(land,wood,clock);
  // Low-cost proxies move with the locomotive and van.
- const doubles=[engine,car,coach].filter(Boolean).map((o,i)=>{
+ const doubles=[engine,car,coach,...others].map((o,i)=>{
+   if(!o)return null;
    const k=kit(land,true);
-   if(i===2){
+   if(i>2){
+     const tram=o.name==='Garden tram',cab=o.name==='Local cab',length=tram||cab?.27:.19;
+     k.box(tram?0x246352:0xc03e26,0,.066,0,.107,.057,length);
+     k.box(0xffc271,0,.111,0,.106,.048,length);
+     k.box(tram?0x78412a:0x9d9290,0,.147,0,.111,.024,length);
+     if(cab||tram)k.box(0xffde87,0,tram?.08:.158,length*.5,.026,.02,.009);
+   }else if(i===2){
      k.box(0x08604b,0,.064,0,.108,.042,.19);
      k.box(0xffc45e,0,.11,0,.108,.046,.19);
      k.box(0x134353,0,.143,0,.12,.021,.2);
@@ -201,11 +208,12 @@ export function lanternMarsh(root,model,engine,car,beam,visitors=true,coach=null
    const proxy=k.finish(true);proxy.visible=false;
    const copy=mirror(land,proxy,clock);
    return ()=>{
-     copy.visible=o.position.z<-.12;
+     copy.visible=o.visible&&o.position.z<-.12;
+     if(!copy.visible)return;
      copy.position.set(o.position.x,water*2-o.position.y,o.position.z);
      copy.quaternion.set(-o.quaternion.x,o.quaternion.y,-o.quaternion.z,o.quaternion.w);
    };
- });
+ }).filter(Boolean);
  const fish=visitors&&angler(land,water,o=>mirror(land,o,clock));
  const pose=new T.Object3D();
  // Small paired rings following a drop or a fish, away from the clear lane.
@@ -233,7 +241,8 @@ export function lanternMarsh(root,model,engine,car,beam,visitors=true,coach=null
  return {land,animate(dt,dusk,glow,unloaded){
    charge=T.MathUtils.damp(charge,unloaded/6,3,dt);
    const t=clock.value+=dt;night.value=T.MathUtils.smoothstep(dusk,.66,1);
-   drift(t,engine.position,dusk);
+   const head=engine.visible?engine:others.find(o=>o.visible);
+   drift(t,head.position,dusk);
    for(const fn of doubles)fn();
    lilies(glow);
    const drops=swim(t);
@@ -256,7 +265,7 @@ export function lanternMarsh(root,model,engine,car,beam,visitors=true,coach=null
      const moving=source===beam;
      const x=moving?beam.x:source[0],z=moving?beam.z:source[2];
      pose.position.set(x+(moving?0:.055),water+.002,z+.17);
-     const wake=moving?0:Math.max(0,1-1.4*Math.hypot(x-engine.position.x,z-engine.position.z));
+     const wake=moving?0:Math.max(0,1-1.4*Math.hypot(x-head.position.x,z-head.position.z));
      const bloom=T.MathUtils.smoothstep(charge,i*.112,i*.112+.26)+.83*wake;
      pose.scale.set(moving?.14:.092+.05*bloom,1,moving?.67:.47+.18*bloom);
      if(moving&&z>-.45)pose.scale.setScalar(0);

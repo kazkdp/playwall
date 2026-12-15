@@ -1,8 +1,8 @@
 # The Little Railway
 
-## Quest 3 track playtest · 14 December 2026
+## Quest 3 three-train playtest · 15 December 2026
 
-Sweep a hand or fingertip near any blue rail to start. A sideways sweep of about 16 cm at chest height also works from a seat after the opening cue. No pinch or grab is needed. Once started, the railway lays the remaining sections automatically in about six seconds or less. Keep sweeping to build ahead. The gold pulse and whistle launch the Emerald Express for a circuit. The train returns to the left gate before the next blueprint appears. The shutter changes worlds after every two circuits.
+Sweep a hand or fingertip near any blue rail to start. A sideways sweep of about 16 cm at chest height also works from a seat after the opening cue. No pinch or grab is needed. Once started, the railway lays the remaining sections automatically in about six seconds or less. Keep sweeping to build ahead. The gold pulse and departure signal launch the train for a circuit. The train returns to the left gate before the next blueprint appears. The shutter changes worlds after every two circuits.
 
 The 14 builds start with Meadow Loop, Flying Eight, Cedar Cape and Corkscrew. The remaining builds introduce a slalom, a suspension bridge, twin spirals, a dip, a reversed crossing, opposing hills, a left coil, a pinched waist, a crossed spiral and a final pair of crests. The player never has to walk around the track.
 
@@ -11,6 +11,18 @@ The 14 builds start with Meadow Loop, Flying Eight, Cedar Cape and Corkscrew. Th
 - Missing scans use compact dimensions. Only complete, usable scans resize the planning envelope. Furniture can still constrain the route. When all candidates fail, an assisted Meadow Loop remains visible. Use short strokes near the chest and avoid reaching toward obstacles. A room scan cannot guarantee clear reach.
 - `game.state.planner` holds the scan mode, requested and actual build, variant, fallback flag and rejection reasons for the current round. No room data is logged or transmitted.
 - `mineEnabled` in `journey/play.js` is off. Turning it on restores the eight freight journeys including the original loading, geode and delivery interactions. The current playtest skips their assets at scene creation, stop logic and mine clearance.
+
+### Train order
+
+| Round | Route | Train | What to check |
+| --- | --- | --- | --- |
+| 1 | Meadow Loop | Emerald Express | Steam rods, Crystal Wagon and rear Lantern Coach |
+| 2 | Flying Eight | Sunset Local | One cab and three coaches, paired horn, cab wipers and a sliding door on the rear coach at the far stop |
+| 3 | Cedar Cape | Bramble | One garden tram with brass chimes, swinging roof bell, wheel clatter and little puffs of steam |
+
+The first shutter changes trains within Windroot. The second takes you to Lantern Marsh. Bramble stays for round 4. From round 5 the railway draws one train per two-trip world, shuffling all three before repeating. The next world gets a different train. Missing alternate models fall back to the Emerald Express.
+
+`journey/fleet.js` assembles the [baked shells](blender/trains/REPORT.md), shares the existing wheel geometry and reuses one Sunset trailer mesh for all three coaches. The first trailer carries guests. The rear door is 807.5 mm behind the cab centre on straight track. Bramble receives guests on its own roof and stops with its door 69 mm ahead of centre. Both roof trays sit 154 mm above the rails. `journey/train-sound.js` uses the existing audio mixer.
 
 The Emerald Express pulls the open Crystal Wagon followed by the Lantern Coach. The wagon keeps its original Waystop handoffs and the rear passenger door lines up with the distant stops. Without the coach asset the wagon resumes both jobs. Freight retains its two vehicles.
 
@@ -22,7 +34,7 @@ The first trip is quiet. On the first suitable trip from round two onwards, a st
 
 Look into the miniature world as the train approaches. A visitor crosses the glass and the engine slows for a rolling handoff. The bell passes at full speed. There is no compulsory pause for a surprise. The far passenger platforms still have their scheduled stops.
 
-Follow the gold glints with either open palm. Lift and sweep towards the moving wagon for a passenger, parcel or sky-whale calf. A short brush works for the sheep, handle and bell. When a cue is distant, use a short chest-level motion instead of reaching across the room. If you drop something early, it returns for another try before the wagon passes. Watching is always enough to continue.
+Follow the gold glints with either open palm. Lift and sweep towards the moving wagon or roof tray for a passenger, parcel or sky-whale calf. A short brush works for the sheep, handle and bell. When a cue is distant, use a short chest-level motion instead of reaching across the room. If you drop something early, it returns for another try before the wagon passes. Watching is always enough to continue.
 
 | Invitation | A little help | If left alone |
 | --- | --- | --- |

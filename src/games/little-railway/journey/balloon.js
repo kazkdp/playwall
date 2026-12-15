@@ -83,7 +83,8 @@ export function balloon(parent,source,car,sfx,scale,cross){
     age+=dt;
     const t=elapsed,{deck,lift}=site;
     const wave=Math.sin(t*14);
-    seat.set(0,.056,0).applyQuaternion(car.quaternion).add(car.position);
+    const riding=car.userData.roof?.4:.91;
+    seat.set(0,car.userData.roof?.154:.056,0).applyQuaternion(car.quaternion).add(car.position);
     const passed=distance-site.stop;
     // The balloon brings the little floating jetty with it, then flies
     // home empty. Pippin can still wave while the engine is approaching.
@@ -203,7 +204,7 @@ export function balloon(parent,source,car,sfx,scale,cross){
     }else if(mode==='board'){
       const u=ease(age,0,.45);
       fly(seat,u,.115);
-      body.scale.setScalar(1-.09*u);
+      body.scale.setScalar(MathUtils.lerp(1,riding,u));
       if(u===1){
         chime(1318,1318,.38);
         enter('ride');
@@ -215,7 +216,7 @@ export function balloon(parent,source,car,sfx,scale,cross){
         body.position.copy(seat);
         body.quaternion.copy(car.quaternion);
         body.rotateY(Math.PI/2);
-        body.scale.setScalar(.91);
+        body.scale.setScalar(riding);
         right.rotation.z=1.52+.52*wave;
         if(remaining<1.18){
           if(!arrival)chime(784,988,.36);
@@ -248,7 +249,7 @@ export function balloon(parent,source,car,sfx,scale,cross){
         body.position.x-=.038*run;
         body.position.y+=.013*Math.abs(Math.sin(run*2*Math.PI));
         body.rotation.y=-1.2*run;
-        body.scale.setScalar(.91);
+        body.scale.setScalar(MathUtils.lerp(riding,.91,u));
         right.rotation.z=1.53;
         const hug=ease(age,.83,1.04);
         friend.body.position.y=dock.y;

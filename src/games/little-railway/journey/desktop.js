@@ -66,6 +66,8 @@ async function start(){
  const loadProp=async(data,url)=>(data?await loader.parseAsync(Uint8Array.from(atob(data),c=>c.charCodeAt(0)).buffer,''):await loader.loadAsync(url)).scene;
  const [gateModel,scenery]=await Promise.all([loadProp(window.gateModel,'../model/Gates.glb'),loadProp(window.waysideModel,'../model/Wayside.glb')]);
  const coachModel=mineEnabled?null:await loadProp(window.coachModel,'../model/LanternCoach.glb');
+ const [bramble,cab,trailer]=mineEnabled?[]:await Promise.all(['Bramble','SunsetCab','SunsetTrailer'].map(
+   name=>loadProp(null,'../model/'+name+'.glb').catch(()=>null)));
  const marshModel=await loadProp(window.marshModel,'../model/LanternMarsh.glb');
  const hillSky=await skyTexture(window.hillSky||'honeywind.webp');
  const daySky=await skyTexture(window.daySky||'summer-sky.webp');
@@ -78,7 +80,7 @@ async function start(){
  };
  const furniture=()=>$('room').value==='sofa'?[{min:[-1.8,-1,.12],max:[-.83,.25,1.9]}]:[];
  const previewHead=new T.Object3D();
- const game=railway({coachModel,marshModel,hillSky,previewHead,windroot,gateModel,scenery,daySky,painting,billows,PW,PH,group:stage,room:{glassZ:0,furniture},space},asset.scene,
+ const game=railway({models:{bramble,cab,trailer},coachModel,marshModel,hillSky,previewHead,windroot,gateModel,scenery,daySky,painting,billows,PW,PH,group:stage,room:{glassZ:0,furniture},space},asset.scene,
  {tone,noise,success:()=>[523,659,784,1046].forEach((f,i)=>tone({f,at:i*.1,d:.4}))});
  journeys.forEach((j,i)=>$('route').add(new Option((i+1)+' · '+j.name,i+1)));
  let cameraRound=0,stationView=false,follow=false,zoom=0,reveal=0;
@@ -97,7 +99,7 @@ async function start(){
    $('follow').textContent=follow?'Following':'Follow train';
  };
  // Hold the complete window in view during the climb through the clouds.
- const wagon=stage.getObjectByName('Crystal Wagon');
+
  const pan=new T.Vector3();
  const aim=new T.Vector3(),offset=new T.Vector3(),focus=new T.Vector3(),eye=new T.Vector3();
  function frame(dt){
@@ -105,7 +107,7 @@ async function start(){
    const tracking=follow&&['approach','loading','lap','unloading','celebrate','return'].includes(phase);
    zoom=T.MathUtils.damp(zoom,tracking?1:0,3,dt);
    const scale=Math.max(1,1.52/cam.aspect);
-   wagon.getWorldPosition(target);
+   game.receiver.getWorldPosition(target);
    target.y+=.089;
    const load=phase==='loading'||phase==='approach'?1:0;
    reveal=T.MathUtils.damp(reveal,load,3,dt);

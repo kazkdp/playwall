@@ -1,3 +1,6 @@
+import brambleURL from './model/Bramble.glb?url';
+import cabURL from './model/SunsetCab.glb?url';
+import trailerURL from './model/SunsetTrailer.glb?url';
 import coachURL from './model/LanternCoach.glb?url';
 import {performanceMonitor} from './journey/performance.js';
 import waystopsURL from './model/Waystops.glb?url';
@@ -38,6 +41,7 @@ export default {
       for(const texture of pending)texture.dispose();
       pending.clear();
     }
+    const optional=(url,key)=>mineEnabled?null:AssetManager.loadGLTF(url,'little-railway-'+key).catch(()=>null);
     Promise.all([
       AssetManager.loadGLTF(url,'little-railway-engine'),
       AssetManager.loadGLTF(new URL('./model/Windroot.glb',import.meta.url).href,'little-railway-windroot'),
@@ -50,10 +54,13 @@ export default {
       mineEnabled?null:AssetManager.loadGLTF(waystopsURL,'little-railway-waystops').catch(()=>null),
       mineEnabled?null:loadSky(new URL('./journey/honeywind.webp',import.meta.url).href).catch(()=>null),
       kit?AssetManager.loadGLTF(kit,'little-railway-trackkit').catch(()=>null):null,
-      mineEnabled?null:AssetManager.loadGLTF(coachURL,'little-railway-coach').catch(()=>null)
-    ]).then(([asset,station,gates,props,marsh,daySky,painting,billows,waystops,hillSky,trackKit,coach])=>{
+      optional(coachURL,'coach'),optional(brambleURL,'bramble'),
+      optional(cabURL,'sunset-cab'),optional(trailerURL,'sunset-trailer')
+    ]).then(([asset,station,gates,props,marsh,daySky,painting,billows,waystops,hillSky,trackKit,coach,bramble,cab,trailer])=>{
       if(disposed)return;
-      game=railway({...ctx,coachModel:coach&&instance(coach),hillSky,windroot:instance(station),gateModel:instance(gates),
+      const models={bramble:bramble&&instance(bramble)};
+      if(cab&&trailer){models.cab=instance(cab);models.trailer=instance(trailer)}
+      game=railway({...ctx,models,coachModel:coach&&instance(coach),hillSky,windroot:instance(station),gateModel:instance(gates),
         waystops:waystops&&instance(waystops),trackKit:trackKit?.scene,scenery:props.scene,marshModel:instance(marsh),daySky,painting,billows},instance(asset),sfx);
       pending.clear();
       monitor=performanceMonitor(ctx);

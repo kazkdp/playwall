@@ -82,7 +82,7 @@ export function halt(land,line){
 
 // Reuse the integrated drive curve on both sides of a real station stop.
 // No timer reset during the change from lap to return.
-export function localService(path,origin,station,offset=hitch){
+export function localService(path,origin,station,offset=hitch,platform=null){
  const end=path.length+parked;
  const range=station?path.room+station.seat+offset:end;
  const curve=throughMotion(range-origin,path.room+skyRoute.berth+hitch-origin);
@@ -91,11 +91,15 @@ export function localService(path,origin,station,offset=hitch){
    at(t){
      const s=origin+curve(t);
      if(!station||s<range-1e-9)return s;
-     arrival??=t;
+     if(arrival===undefined){
+       arrival=t;
+       platform?.(0);
+     }
      return range+travel(t-arrival-hold,end-range,speedFor('return')*.5);
    },
    draw(t,distance,glow){
      if(!station)return;
+     if(arrival!==undefined&&t>arrival)platform?.(t-arrival);
      const s=distance-path.room-offset;
      station.animate(arrival===undefined?(s-station.seat)/.33:t-arrival,s,glow,offset!==hitch);
    }

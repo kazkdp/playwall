@@ -31,7 +31,7 @@ export function encounters(parent,source,car,sfx,scale,puff,draw=deck(),centre=.
     function note(f,f2=f,d=.26,at=0){
       sfx.tone({type:'sine',f,f2,d,at,a:.015,peak:.041});
     }
-    scenes[name]={root,...create({root,part,source,note,sfx,puff,fly})};
+    scenes[name]={root,...create({root,part,source,note,sfx,puff,fly,car})};
   }
   let active,story,mode,t,age,gesture,accepted,marker;
   let release=0;
@@ -88,7 +88,7 @@ export function encounters(parent,source,car,sfx,scale,puff,draw=deck(),centre=.
     }
     t+=dt;
     age+=dt;
-    seat.set(0,.056,0).applyQuaternion(car.quaternion).add(car.position);
+    seat.set(0,car.userData.roof?.154:.056,0).applyQuaternion(car.quaternion).add(car.position);
     function invite(){
       gesture=item?boarding(target,seat,scale):brush(target,scale);
       enter('invite');

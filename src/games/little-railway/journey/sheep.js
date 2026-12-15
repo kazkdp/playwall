@@ -3,7 +3,7 @@ import {MathUtils,Vector3} from 'three';
 const ease=MathUtils.smoothstep;
 const arc=u=>Math.sin(Math.PI*u);
 
-export function sheep({part,note,sfx,puff,fly}){
+export function sheep({part,note,sfx,puff,fly,car}){
   const fleece=part('Fleece'),head=part('Lamb'),eyes=part('BrightEyes');
   fleece.attach(head);
   head.attach(eyes);
@@ -57,7 +57,7 @@ export function sheep({part,note,sfx,puff,fly}){
       head.rotation.z=.31*arc(u);
       if(hit){
         fleece.position.lerpVectors(deck,seat,u);
-        fleece.scale.setScalar(1-.43*u);
+        fleece.scale.setScalar(1-(car.userData.roof?.65:.43)*u);
       }else fly(fleece,deck,1-u,-1);
       fleece.position.y+=.19*arc(hit?u:Math.min(1,u*3));
       fleece.rotation.z=hit?.26*arc(u):2*Math.PI*ease(u,0,.41);
@@ -75,7 +75,7 @@ export function sheep({part,note,sfx,puff,fly}){
       fleece.position.z-=4.8*u;
       fleece.position.y+=.82*u+.19*Math.abs(Math.sin(Math.PI*4*u));
       fleece.rotation.z=.24*Math.sin(t*6);
-      fleece.scale.setScalar((.57+.43*ease(u,0,.22))*(1-ease(u,.69,1)));
+      fleece.scale.setScalar(MathUtils.lerp(car.userData.roof?.35:.57,1,ease(u,0,.22))*(1-ease(u,.69,1)));
       for(let i=0;i<5;i++){
         const p=fleece.position;
         glow(p.x+.045*Math.sin(i*4),p.y+.035*i,p.z,.032*arc(u));

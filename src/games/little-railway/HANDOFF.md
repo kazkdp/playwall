@@ -1,4 +1,4 @@
-# Little Railway · Lantern Coach · 15 December 2026
+# Little Railway · Three trains · 15 December 2026
 
 Game-only work under `src/games/little-railway/`. Follow root AGENTS.md.
 Quest confirmed the ceiling fix on bb3717d. Play-space bounds span the entire scan and cannot identify an interior corner.
@@ -47,13 +47,13 @@ Railway independently validates vertical bounds for furniture filtering and trac
 - journey/encounters.js drives the deck. balloon.js handles Pippin, the parachute and the reunion.
 - passage.js brings visitors through the pane. sky-family.js replaces the star with two procedural sky whales.
 - Brush for sheep, bell and water. Lift and sweep for passenger, station, parcel and calf. All surprises roll past. Only scheduled passenger stops pause.
-- Reuse the open wagon, per-eye clip, existing motion curves and wharf. World reveals follow the train.
+- Waystops use the open wagon or the 154 mm roof tray. Bramble shifts the encounter clock forward by one hitch.
 
 ## Worlds and checks
 - journey/koi.js supplies two deeper koi and two lilies to marsh.js under the reflections.
 - halt.js adds far passenger stops to the first three worlds. Honeywind bakery and delivery berth sit together on the viaduct.
-- Emerald Express → Crystal Wagon → LanternCoach.glb. Keep Waystops at hitch=.2975, rear door at coachHitch=.5525. See blender/trains/ANTIGRAVITY.md.
+- fleet.js starts Emerald Express, four-car Sunset Local, then solo Bramble. From round 5 shuffle by world. See blender/trains/REPORT.md for sockets.
 - summit.js and polar-night.js build the snowbound observatory, lights and sky whale. farewells.js adds passive return moments.
 - neighbours.js animates the clothesline, fisherman, meadow flock and fox without new assets. No physical Quest check yet.
-1. Check the coach on River Slalom and at rear stops on Quest. Alternate trains await external baking and integration.
+1. Quest check rounds 1–3 for train sounds, couplings, passenger handoffs and the rear stop. Check gate clearance on the loaded trays.
 2. Use ?perf=1 (journey/performance.js) for local cadence, Game JS and optional GPU times. Test all worlds after 15 minutes.

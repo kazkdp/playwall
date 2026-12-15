@@ -8,7 +8,7 @@ function hop(item,from,to,u,h){
   item.position.y+=h*arc(u);
 }
 
-export function moth({part,note,puff,fly}){
+export function moth({part,note,puff,fly,car}){
   const item=part('Parcel'),courier=part('Postmaster');
   const wings=[part('LeftWing',courier),part('RightWing',courier)];
   const house=part('PostHouse'),windows=part('LitWindows',house);
@@ -51,6 +51,7 @@ export function moth({part,note,puff,fly}){
       if(hit){
         const toss=ease(t,0,.72);
         hop(item,from,seat,toss,.11);
+        item.scale.setScalar(car.userData.roof?1-.38*toss:1);
         item.quaternion.slerp(car.quaternion,toss);
         courier.rotation.z=.4*arc(u);
       }else{
@@ -83,7 +84,7 @@ export function moth({part,note,puff,fly}){
       const u=ease(t,.48,1.8);
       hop(item,seat,door,u,.15);
       item.rotation.set(0,2*Math.PI*u,0);
-      item.scale.setScalar(1-ease(u,.81,1));
+      item.scale.setScalar((car.userData.roof?.62+.38*u:1)*(1-ease(u,.81,1)));
       if(u===1){
         if(!delivered){
           delivered=true;
@@ -99,7 +100,7 @@ export function moth({part,note,puff,fly}){
   };
 }
 
-export function stationVisit({root,source,part,note,fly}){
+export function stationVisit({root,source,part,note,fly,car}){
   const building=new Group();
   root.add(building);
   part('Halt',building);
@@ -146,7 +147,7 @@ export function stationVisit({root,source,part,note,fly}){
       if(hit){
         const hopIn=ease(t,0,.8);
         hop(item,from,seat,hopIn,.13);
-        item.scale.setScalar(1-.1*hopIn);
+        item.scale.setScalar(1-(car.userData.roof?.6:.1)*hopIn);
         right.rotation.z=1-hopIn;
         if(hopIn===1){item.quaternion.copy(car.quaternion);item.rotateY(Math.PI/2)}
       }else{
@@ -182,7 +183,7 @@ export function stationVisit({root,source,part,note,fly}){
       exit.x+=.058;
       hop(item,seat,exit,u,.127);
       item.rotation.set(0,-u,0);
-      item.scale.setScalar(.9*fade);
+      item.scale.setScalar((car.userData.roof?.4+.5*u:.9)*fade);
       right.rotation.z=2+.53*Math.sin(13*t);
       for(const guest of [item,friend.body]){
         guest.position.z-=.42*home;

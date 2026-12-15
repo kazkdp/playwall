@@ -4,7 +4,7 @@ import {swallow} from './sky-visitors.js';
 const ease=MathUtils.smoothstep;
 const up=new Vector3(0,1,0);
 
-export function water({root,part,note,sfx,fly}){
+export function water({root,part,note,sfx,fly,car}){
   const tower=new Group();
   root.add(tower);
   part('Halt',tower);
@@ -59,7 +59,7 @@ export function water({root,part,note,sfx,fly}){
       flutter(t);
       can.position.copy(seat);
       can.quaternion.copy(car.quaternion);
-      can.scale.setScalar(ease(t,0,1.4));
+      can.scale.setScalar((car.userData.roof?.6:1)*ease(t,0,1.4));
       lever.rotation.x=.21+.19*Math.sin(6*t);
     },
     resolve(hit){
@@ -106,7 +106,7 @@ export function water({root,part,note,sfx,fly}){
       stream.visible=age>.35&&age<1.34;
       if(stream.visible){
         tip.set(0,-.035,.231).applyQuaternion(arm.quaternion).add(arm.position).add(tower.position);
-        if(hit)level.set(0,surface.position.y,0).applyQuaternion(can.quaternion).add(seat);
+        if(hit)level.set(0,surface.position.y*can.scale.x,0).applyQuaternion(can.quaternion).add(seat);
         else level.copy(bird.position);
         aim.subVectors(tip,level);
         stream.position.copy(level);
@@ -119,7 +119,7 @@ export function water({root,part,note,sfx,fly}){
             level.z+.047*Math.cos(9*j)*v,.013*(1-v));
         }
       }
-      if(!hit)can.scale.setScalar(1-ease(age,1.4,2.5));
+      if(!hit)can.scale.setScalar((car.userData.roof?.6:1)*(1-ease(age,1.4,2.5)));
       if(leave===1)tower.visible=bird.visible=stream.visible=false;
       return leave===1;
     },
@@ -130,7 +130,7 @@ export function water({root,part,note,sfx,fly}){
     },
     payoff(t,seat,wharf,glow){
       can.position.copy(seat);
-      can.scale.setScalar(1-ease(t,.11,.57));
+      can.scale.setScalar((car.userData.roof?.6:1)*(1-ease(t,.11,.57)));
       for(const [i,ring] of rings.entries()){
         const age=t-i*.39;
         if(age<0)continue;

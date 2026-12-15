@@ -22,6 +22,11 @@ float shadeAt(vec3 p,float t){
 export function sunlight(engine,wagon,coach){
   const charge={value:0},time={value:0},night={value:0},gold={value:0};
   const loco={value:engine.position},car={value:wagon.position};
+  const third={value:coach?.position??engine.position},last={value:engine.position};
+  function train([head,second=head,tail=head,end=head]){
+    loco.value=head.position;car.value=second.position;
+    third.value=tail.position;last.value=end.position;
+  }
   function update(dt,target){
     time.value+=dt;
     // Cap the change at dawn, even when the route resets to a new room.
@@ -66,12 +71,13 @@ export function sunlight(engine,wagon,coach){
     mat.onBeforeCompile=shader=>{
       previous(shader);
       Object.assign(shader.uniforms,{lrEngine:loco,lrCar:car});
-      if(coach)shader.uniforms.lrCoach={value:coach.position};
-      shader.fragmentShader='uniform vec3 lrEngine,lrCar'+(coach?',lrCoach':'')+';\n'+
+      Object.assign(shader.uniforms,{lrCoach:third,lrRear:last});
+      shader.fragmentShader='uniform vec3 lrEngine,lrCar,lrCoach,lrRear;\n'+
         shader.fragmentShader.replace('#include <opaque_fragment>',`
           vec3 deltaE=railPos-lrEngine,deltaW=railPos-lrCar;
           float contact=min(dot(deltaE,deltaE),dot(deltaW,deltaW)*1.6);
-          ${coach?'vec3 tail=railPos-lrCoach; contact=min(contact,dot(tail,tail)*1.6);':''}
+          vec3 tail=railPos-lrCoach,rear=railPos-lrRear;
+          contact=min(contact,min(dot(tail,tail),dot(rear,rear))*1.6);
           outgoingLight*=.34+.66*smoothstep(.003,.033,contact);
           #include <opaque_fragment>`);
     };
@@ -126,7 +132,7 @@ export function sunlight(engine,wagon,coach){
         #include <opaque_fragment>`);
     };
   }
-  return {update,moving,track,baked,night,gold,charge};
+  return {train,update,moving,track,baked,night,gold,charge};
 }
 
 // One lobed volume per exhaust beat. The cream rim and lavender underside

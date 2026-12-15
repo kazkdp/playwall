@@ -32,7 +32,7 @@ function calf(root){
   return body;
 }
 
-export function skyFamily({root,note,fly}){
+export function skyFamily({root,note,fly,car}){
   const item=calf(root),mother=item.clone();
   mother.name='Moon whale';
   root.add(mother);
@@ -77,7 +77,7 @@ export function skyFamily({root,note,fly}){
       if(hit){
         item.position.lerpVectors(from,seat,u);
         item.position.y+=.13*sin(PI*u);
-        item.scale.setScalar(1-.21*u);
+        item.scale.setScalar(1-(car.userData.roof?.66:.21)*u);
       }else{
         fly(item,from,1-u);
         item.position.x+=.091*sin(PI*2*u);
@@ -88,7 +88,7 @@ export function skyFamily({root,note,fly}){
     },
     ride(seat,car,t,glow){
       item.position.copy(seat);
-      item.position.y+=.013*Math.abs(sin(4*t));
+      item.position.y+=(car.userData.roof?.004:.013)*Math.abs(sin(4*t));
       item.rotation.z=.14*sin(4*t);
       launch.copy(item.position);
       swim(item,t,glow);
@@ -115,7 +115,7 @@ export function skyFamily({root,note,fly}){
       item.position.z+=.29*leave;
       item.rotation.y=-.48+.48*meet+2.31*ease(t,3.16,4.9);
       item.rotation.z=.23*sin(4*t);
-      item.scale.setScalar((.79+.21*meet)*fade);
+      item.scale.setScalar(MathUtils.lerp(car.userData.roof?.34:.79,1,meet)*fade);
       swim(item,t,glow);swim(mother,t*.62,glow);
       const echo=ease(t,2.34,3.79);
       if(echo>0&&echo<1)for(let i=0;i<14;i++){
