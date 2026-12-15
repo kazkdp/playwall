@@ -41,6 +41,7 @@ function horizon(parent,clock,night,beam){
    bool wet=ray.y<0. && eye.y>-.046;
    vec3 p=eye+ray*((-.046-eye.y)/min(ray.y,-.0001));
    float waves=0.;
+   float pixel=max(.00065,fwidth(ray.y));
    if(wet){
      float f=p.z*71.+1.74*sin(p.x*9.+clock*.6+p.z*8.)+sin(p.x*23.-clock*.48);
      float variation=.5+.5*sin(p.x*15.+p.z*12.+sin(p.x*21.+p.z*5.));
@@ -48,8 +49,8 @@ function horizon(parent,clock,night,beam){
      h+=waves*.009;
      a+=waves*.016;
    }
-   vec3 edge=mix(vec3(.74,.36,.37),vec3(.17,.14,.32),night);
-   vec3 blue=mix(vec3(.055,.14,.33),vec3(.009,.022,.085),night);
+   vec3 edge=mix(vec3(.74,.36,.37),vec3(.131,.097,.268),night);
+   vec3 blue=mix(vec3(.055,.14,.33),vec3(.006,.014,.072),night);
    vec3 c=mix(edge,blue,smoothstep(-.02,.185,h));
    float d=length(vec2(a-.246,h-.102));
    c+=vec3(.92,.68,.36)*(.36*exp(-d*15.)+1.-smoothstep(.021,.023,d));
@@ -63,11 +64,30 @@ function horizon(parent,clock,night,beam){
      c=mix(c,mix(vec3(.093,.131,.241),vec3(.029,.085,.121),j*.5),
        (1.-smoothstep(ridge-.003,ridge+.003,h))*(.64+.13*j));
    }
-   c+=vec3(.13,.13,.18)*exp(-h*38.);
+   c+=vec3(.096,.105,.156)*exp(-h*38.);
+   // Two tiny groups of lit windows on the distant shore. Use the same
+   // angular coordinates below the horizon, broken up by the existing waves.
+   float village=min(abs(a+.276),1.6*abs(a-.328));
+   if(village<.076&&h<.047){
+     float row=(a+.5)*148.;
+     float cell=floor(row);
+     float seed=fract(.2317*cell*fract(.7263*cell));
+     float gap=fract(.529*cell+7.56*seed);
+     float reveal=(1.-step(.48,seed))*smoothstep(.11,.54,night+.32-gap*.86);
+     vec2 delta=vec2((fract(row)-.31-.38*gap)/148.,h-.007-seed*.015-.003*gap);
+     if(wet){
+       delta.y*=.48+.25*gap;
+       reveal*=.69+.31*sin(clock*1.17+cell*8.);
+     }
+     float lit=1.-smoothstep(.00045,.00136+pixel,length(delta));
+     lit*=(1.-smoothstep(.022,.057,village))*(.45+.55*gap);
+     c+=vec3(.94,.443,.122)*lit*reveal*(wet?.26:.69);
+   }
    // A low ribbon of cool river mist. Keep the horizon and its reflection
    // continuous across the two eyes, with no transparent fog billboards.
    float veil=.5+.5*sin(11.*a+clock*.104+sin(a*6.-clock*.2));
-   c+=vec3(.039,.055,.081)*veil*(1.-smoothstep(.0,.051,abs(h-.014)));
+   c+=vec3(.043,.066,.099)*veil*(1.-smoothstep(.0,.051,abs(h-.014)));
+   c+=vec3(.08,.093,.127)*(1.-smoothstep(.0,.012,abs(h-.02*veil-.004)))*(.84-.46*veil);
    if(!wet){
      vec2 field=vec2(a,h)*112.;
      vec2 cell=floor(field);
@@ -76,9 +96,9 @@ function horizon(parent,clock,night,beam){
    }
    if(wet){
      c=mix(c*vec3(.59,.8,.93),vec3(.009,.062,.092),smoothstep(.02,.5,h));
-     c+=vec3(.047,.103,.108)*max(0.,waves)*.16;
+     c+=vec3(.047,.103,.108)*max(0.,waves)*.105;
      float silver=1.-smoothstep(.001,.014+.016*abs(waves),abs(a-.246));
-     c+=vec3(.19,.26,.33)*silver*max(0.,waves)*smoothstep(.03,.18,h);
+     c+=vec3(.16,.21,.29)*silver*max(0.,waves)*smoothstep(.03,.18,h);
      // Moonlight breaks into pearl points along the strongest crests.
      c+=vec3(.42,.55,.69)*silver*smoothstep(.83,1.38,waves)*smoothstep(.04,.17,h);
      vec2 q=p.xz-beam.xz;
@@ -97,18 +117,59 @@ const willow=`
   v.x+=.018*flutter*smoothstep(.18,.47,position.y)*(1.-smoothstep(.56,.94,position.y));
 `;
 
+// The exported shore uses vertex colour. The reflected geometry must
+// get the same lower canopy shade, moonlit tips and warm paper as the bank.
+function bankLight(name){
+ if(name==='LR_Willow')return `
+   float crown=smoothstep(.18,.88,position.y);
+   float edge=smoothstep(-.72,-.16,position.x);
+   float rim=max(0.,dot(normal,vec3(.61,.58,-.53)));
+   vec3 cool=mix(vec3(.28,.38,.56),vec3(.065,.165,.32),night);
+   tint*=cool*(.73+.42*crown);
+   tint+=vec3(.079,.165,.22)*rim*(.23+.77*crown)*(.36+.64*edge);
+   tint+=vec3(.09,.035,.008)*edge*(1.-smoothstep(.08,.5,position.y));
+ `;
+ if(name==='LR_Ferry')return `
+   // The three paper panels in blender/marsh/build.py sit behind the
+   // lattice. The small amber light at the left comes on after dusk.
+   float panes=1.-step(.0003,abs(abs(position.z+2.406)-.004)+abs(abs(position.y-.304)-.048));
+   if(position.x<.06)panes*=.23+.77*smoothstep(.45,.82,night);
+   vec3 indigo=mix(vec3(.64,.57,.74),vec3(.22,.31,.54),night);
+   vec3 d=position-vec3(.14,.30,-2.36);
+   float warm=1.-smoothstep(.0,.135,dot(d,d));
+   tint=mix(tint*indigo+vec3(.22,.072,.009)*warm,tint*vec3(1.,.89,.68),panes);
+ `;
+ return 'tint*=mix(vec3(.51,.61,.72),vec3(.19,.32,.49),night);';
+}
+
+function bankMaterial(o,clock,night){
+ const mat=o.material;
+ mat.customProgramCacheKey=()=>'marsh-shore-'+o.name;
+ mat.onBeforeCompile=shader=>{
+   Object.assign(shader.uniforms,{clock,night});
+   shader.vertexShader='uniform float clock,night;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+     vec3 v=position;
+     ${o.name==='LR_Willow'?willow:''}
+     vec3 transformed=v;
+     vec3 tint=vColor.rgb;
+     ${bankLight(o.name)}
+     vColor.rgb=tint;`);
+ };
+}
+
 // Ripple a reflected silhouette below the water, avoiding per-eye render targets.
-function mirror(parent,object,clock){
+function mirror(parent,object,clock,night){
  const map=object.material.map;
  const mat=new T.ShaderMaterial({...pane,side:T.DoubleSide,vertexColors:!map,
-   uniforms:{clock,painting:{value:map}},transparent:true,depthWrite:false,
+   uniforms:{clock,night:night??{value:0},painting:{value:map}},transparent:true,depthWrite:false,
    vertexShader:`
    varying vec3 tint;
    varying vec2 tex;
    varying float height;
-   uniform float clock;
+   uniform float clock,night;
    void main(){
      ${map?'tex=uv;':object.userData.distant?'tint=color.rgb*vec3(.12,.19,.31);':'tint=color.rgb;'}
+     ${night&&!map?bankLight(object.name):''}
      height=position.y+.046;
      vec3 v=position;
      ${object.name==='LR_Willow'?willow:''}
@@ -122,7 +183,7 @@ function mirror(parent,object,clock){
    uniform float clock;uniform sampler2D painting;
    void main(){
      if(height<0.)discard;
-     float ripple=sin(height*187.+clock*1.54+sin(63.*height-clock));
+     float ripple=sin(height*174.+clock*1.54+sin(63.*height-clock));
      vec3 mist=vec3(.017,.071,.125);
      gl_FragColor=vec4(mix(mist,${map?'texture2D(painting,tex).rgb':'tint'}*vec3(.65,.76,.85),.52+.21*ripple),.67*(1.-smoothstep(.07,.93,height)));
      ${output}
@@ -163,18 +224,8 @@ export function lanternMarsh(root,model,beam,visitors=true){
      const map=o.material.map;
      o.material.dispose();
      o.material=new T.MeshBasicMaterial({...pane,map,side:T.DoubleSide,vertexColors:!!o.geometry.attributes.color});
-     if(o.name==='LR_Willow'){
-       o.material.customProgramCacheKey=()=>'marsh-willow';
-       o.material.onBeforeCompile=shader=>{
-         shader.uniforms.clock=clock;
-         shader.vertexShader='uniform float clock;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
-           vec3 v=position;
-           ${willow}
-           vec3 transformed=v;
-         `);
-       };
-     }
-     if(o.name!=='LR_Reeds')mirror(land,o,clock);
+     if(o.material.vertexColors)bankMaterial(o,clock,night);
+     if(o.name!=='LR_Reeds')mirror(land,o,clock,night);
    });
  }
  const jetty=kit(land,true);
@@ -186,7 +237,8 @@ export function lanternMarsh(root,model,beam,visitors=true){
  }
  causeway(jetty);
  const wood=jetty.finish(true);
- Object.assign(wood.material,pane);mirror(land,wood,clock);
+ bankMaterial(wood,clock,night);
+ Object.assign(wood.material,pane);mirror(land,wood,clock,night);
  // Keep only the tiny reflection proxies between trips. Slots 0–2 are
  // Emerald, 3 is Bramble and 4–7 are the four cars of the Local.
  let vehicles,first;
@@ -273,14 +325,14 @@ export function lanternMarsh(root,model,beam,visitors=true){
      const x=moving?beam.x:source[0],z=moving?beam.z:source[2];
      pose.position.set(x+(moving?0:.055),water+.002,z+.17);
      const wake=moving?0:Math.max(0,1-1.4*Math.hypot(x-head.position.x,z-head.position.z));
-     const bloom=T.MathUtils.smoothstep(charge,i*.112,i*.112+.26)+.83*wake;
+     const bloom=T.MathUtils.smoothstep(charge,i*.112,i*.112+.26)+.48*wake;
      pose.scale.set(moving?.14:.092+.05*bloom,1,moving?.67:.47+.18*bloom);
      if(moving&&z>-.45)pose.scale.setScalar(0);
      pose.updateMatrix();pools.setMatrixAt(i,pose.matrix);
-     if(i<poles.length)glow(x+.057,source[1]-.063,z,.063+.064*(bloom+.12*Math.sin(i+t*2)));
+     if(i<poles.length)glow(x+.057,source[1]-.063,z,.043+.043*(bloom+.1*Math.sin(i+t*2)));
    });
    pools.instanceMatrix.needsUpdate=true;
-   glow(.16,.304,-2.394,.11+.12*charge);
+   glow(.16,.304,-2.394,.088+.066*charge);
    for(let i=0;i<38;i++){
      const x=i%3===0?.74:-.62;
      glow(x+.18*Math.sin(i*73+t*.19),.086+.079*Math.cos(i*4+t*.48),

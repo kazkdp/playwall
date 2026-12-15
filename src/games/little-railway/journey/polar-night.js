@@ -6,9 +6,9 @@ const {sin,cos,PI}=Math;
 
 // The folded light, stars and last band of mist share one opaque sky pass.
 // Sample the pigments along the folds so they hold together in stereo.
-export function polarNight(land,clock,grain=pigment()){
+export function polarNight(land,clock,grain=pigment(),eclipse={value:0}){
  const sky=mesh(land,new T.BoxGeometry(44,44,44),new T.ShaderMaterial({
-   side:T.BackSide,depthWrite:false,uniforms:{clock,grain:{value:grain}},
+   side:T.BackSide,depthWrite:false,uniforms:{clock,grain:{value:grain},eclipse},
    vertexShader:`
     varying vec3 ray;
     void main(){
@@ -19,7 +19,7 @@ export function polarNight(land,clock,grain=pigment()){
    fragmentShader:`
     varying vec3 ray;
     uniform sampler2D grain;
-    uniform float clock;
+    uniform float clock,eclipse;
     void main(){
       vec3 d=normalize(ray);
       float x=atan(d.x,-d.z), y=d.y;
@@ -35,6 +35,8 @@ export function polarNight(land,clock,grain=pigment()){
       vec3 c=mix(vec3(.006,.008,.056),vec3(.055,.16,.29),1.-smoothstep(-.08,.16,y));
       c+=ice*(light+.31*hem)*(.07+.62*brush.r*brush.g+.23*brush.b);
       c+=vec3(.13,.065,.28)*(1.-smoothstep(.0,.1,abs(y-.18+.065*sin(9.*u))));
+      // Leave the darkest part of the curtain behind the visitor.
+      c*=1.-.44*eclipse*smoothstep(.018,.135,y);
       vec2 stars=vec2(x,y)*83.;
       float seed=texelFetch(grain,ivec2(mod(floor(stars),128.)),0).b;
       float r=length(fract(stars)-.5);
@@ -108,9 +110,9 @@ export function whale(land,clock,grain){
        float strand=sin(26.*(p.y+.1*fold+.09*brush.r)-clock*.81);
        float lace=smoothstep(.33,.88,brush.r*.74+strand*.21+edge*.69);
        float phase=brush.g*.55+.18*sin(2.*p.x-clock*.67);
-       float opacity=presence*smoothstep(.23,.74,phase+.54*presence)*(.20+.62*lace);
-       vec3 ink=mix(vec3(.035,.092,.26),vec3(.12,.84,.71),lace);
-       ink+=vec3(.64,.69,.65)*smoothstep(.79,.98,edge)*brush.r;
+       float opacity=presence*smoothstep(.23,.74,phase+.54*presence)*(.13+.66*lace);
+       vec3 ink=mix(vec3(.035,.092,.26),vec3(.131,.74,.71),lace);
+       ink+=vec3(.72,.82,.83)*smoothstep(.68,.98,edge)*brush.r;
        ink+=vec3(.45,.31,.12)*smoothstep(.82,.98,brush.b);
        gl_FragColor=vec4(ink,opacity);
        #include <tonemapping_fragment>

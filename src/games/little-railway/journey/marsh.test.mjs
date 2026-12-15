@@ -100,7 +100,7 @@ test('Honeywind fields, orchard, viaduct and mill leave both vehicles clear',()=
 });
 
 
-test('summit crossing, snow, lodge and supports clear both vehicles',()=>{
+test('summit crossing, snow, lodge, telescope and supports clear all wheelbases',()=>{
  const line=summitRoute;
  assert.ok(line.at(line.berth).distanceTo(marshRoute.at(line.berth))<1e-6);
  assert.ok(line.at(line.length).distanceTo(new T.Vector3(-.36,0,0))<1e-6);
@@ -110,6 +110,11 @@ test('summit crossing, snow, lodge and supports clear both vehicles',()=>{
  const parts=['Glacier','Summit lodge and firs'].map(name=>({
    name,bvh:new MeshBVH(summit.land.getObjectByName(name).geometry)
  }));
+ // Bound every orientation about the pivot, including the parked angle.
+ const scope=summit.land.getObjectByName('Tracking telescope'),worldBox=new T.Box3();
+ scope.geometry.computeBoundingSphere();
+ const {center,radius}=scope.geometry.boundingSphere;
+ const reach=center.length()+radius;
  const rail=[];
  for(let s=0;s<line.length;s+=.025)rail.push(line.at(s));
  for(let i=0;i<rail.length;i++)for(let j=i+18;j<rail.length;j++){
@@ -120,6 +125,8 @@ test('summit crossing, snow, lodge and supports clear both vehicles',()=>{
    const box=new T.Box3(new T.Vector3(-width,.012,-length),new T.Vector3(width,height,length));
    for(let s=0;s<line.length;s+=.005){
      path.pose(vehicle,path.room+s,base);vehicle.updateMatrix();
+     worldBox.copy(box).applyMatrix4(vehicle.matrix);
+     assert.ok(worldBox.distanceToPoint(scope.position)>reach,'telescope at '+s);
      for(const {name,bvh} of parts)assert.ok(!bvh.intersectsBox(box,vehicle.matrix),name+' at '+s);
    }
  }

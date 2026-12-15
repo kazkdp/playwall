@@ -8,8 +8,8 @@ const {sin,cos,PI,exp}=Math;
 const frost=0xa4c9ed,slate=0x354374,wood=0x532635,brass=0xffac4b,teal=0x196279;
 
 // The snowfield rolls into a ring of peaks. Bake the moonlight, crag
-// shadows, distant haze and warm spill from the lodge once at construction.
-function valley(land,grain,clock,beam){
+// shadows and distant haze once. Window light follows the blinds.
+function valley(land,grain,clock,beam,eclipse){
  const g=new T.PlaneGeometry(32,19,116,76).rotateX(-PI/2).translate(0,0,-9.5);
  const p=g.attributes.position;
  const colors=new Float32Array(3*p.count);
@@ -25,15 +25,13 @@ function valley(land,grain,clock,beam){
    p.setY(i,y);
  }
  g.computeVertexNormals();
- const snow=new T.Color(0xb7f1ff),c=new T.Color(),mist=new T.Color(0x6291bd);
+ const snow=new T.Color(0xabc7eb),c=new T.Color(),mist=new T.Color(0x4f719f);
  for(let i=0;i<p.count;i++){
    const x=p.getX(i),z=p.getZ(i),r=Math.hypot(x,z),n=g.attributes.normal;
    const dot=.76*n.getY(i)-.57*n.getX(i)+.32*n.getZ(i);
-   c.setHex(r<7?0x5571b5:0x425e99).lerp(snow,T.MathUtils.smoothstep(dot,.76,1)*.84);
+   c.setHex(r<7?0x465c9b:0x354776).lerp(snow,T.MathUtils.smoothstep(dot,.76,1)*.84);
    c.multiplyScalar(.29+.53*Math.max(0,dot));
    c.lerp(mist,.74*T.MathUtils.smoothstep(r,7,15)*(1-T.MathUtils.smoothstep(p.getY(i),0,2.2)));
-   const heat=exp(-3*(x*x+(z+2.53)**2));
-   c.r+=.74*heat;c.g+=.19*heat;
    c.toArray(colors,3*i);
  }
  g.setAttribute('color',new T.BufferAttribute(colors,3));
@@ -43,14 +41,22 @@ function valley(land,grain,clock,beam){
    shader.uniforms.frostGrain={value:grain};
    shader.uniforms.snowTime=clock;
    shader.uniforms.snowLamp={value:beam};
-   shader.vertexShader='uniform vec3 snowLamp; uniform float snowTime; varying vec3 frostLight; varying vec2 iceUV;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+   shader.uniforms.blinds=eclipse;
+   shader.vertexShader='uniform vec3 snowLamp; uniform float snowTime,blinds; varying vec3 frostLight; varying vec2 iceUV;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
      vec3 transformed=position;
      iceUV=position.xz*.28+position.y*.19;
      // Green and violet washes advance in step with the curtain overhead.
      float arc=1.64*position.x+.52*position.z+.17*snowTime;
      float band=smoothstep(.12,1.,sin(arc+1.16*sin(arc*1.54-.32*snowTime)));
-     frostLight=mix(vec3(.022,.004,.052),vec3(.002,.095,.063),band);
+     frostLight=mix(vec3(.022,.004,.043),vec3(.002,.064,.054),band);
      frostLight*=smoothstep(1.4,4.5,-position.z);
+     // Two pools beneath the platform lamps remain when the
+     // observing room goes dark. Its longer fan of light recedes.
+     vec2 pool=vec2(abs(position.x)-.38,position.z+2.24);
+     float porch=1.-smoothstep(.0,.24,dot(pool,pool));
+     vec2 room=(position.xz-vec2(-.11,-2.38))*vec2(1.43,1.);
+     float home=1.-smoothstep(.0,1.06,dot(room,room));
+     frostLight+=vec3(.53,.184,.029)*(.56*porch+home*(1.-.94*blinds));
      vec3 lamp=position-snowLamp;
      frostLight+=vec3(.53,.19,.027)*(1.-smoothstep(.05,.85,dot(lamp,lamp)));
 
@@ -70,11 +76,14 @@ function valley(land,grain,clock,beam){
    return (a+b-1)*p.getY(n+118)+(1-b)*p.getY(n+1)+(1-a)*p.getY(n+117);
  }
  return {hill,surface,shadow(x,z,h){
-   for(let i=0;i<p.count;i++){
+   const u=(x+16)*116/32,v=-z*76/19;
+   for(let a=Math.max(0,Math.ceil(v-4*h));a<=Math.min(76,v+4*h);a++){
+    for(let b=Math.max(0,Math.ceil(u-116*h/32));b<=Math.min(116,u+116*h/32);b++){
+     const i=a*117+b;
      const dx=(p.getX(i)-x)/h,dz=(p.getZ(i)-z)/h;
-     if(Math.abs(dx)>1||Math.abs(dz)>1)continue;
      const shade=1-.66*exp(-9*((dx-.15)**2+(dz-.045)**2));
      for(let j=0;j<3;j++)colors[3*i+j]*=shade;
+    }
    }
  }};
 }
@@ -110,12 +119,12 @@ function observatory(k){
  }
  for(let i=0;i<16;i++){
    const a=i*PI/8;
-   box(0xffdc73,x+.246*sin(a),.601,z+.246*cos(a),.073,.126,.012,0,0,a);
+   box(0xffb458,x+.246*sin(a),.601,z+.246*cos(a),.073,.126,.012,0,0,a);
    box(wood,x+.249*sin(a),.601,z+.249*cos(a),.008,.134,.013,0,0,a);
  }
  add(new T.SphereGeometry(.25,24,10,0,2*PI,0,PI/2),0x21869a,x,.728,z);
  for(let i=0;i<8;i++){
-   add(new T.TorusGeometry(.251,.006,4,16,PI),brass,x,.728,z,0,0,i*PI/8);
+   add(new T.TorusGeometry(.251,.006,4,16,PI),0xc78b61,x,.728,z,0,0,i*PI/8);
  }
  for(let i=0;i<12;i++)box(0x95503b,0,.155,-2.296-i*.019,.84,.031,.018);
  for(const u of [-.38,.38]){
@@ -174,13 +183,14 @@ function forest(k,{hill,shadow},rand){
 }
 
 // The lamps kindle in order as the locomotive circles the peak.
-function causeway(k){
+function causeway(k,hill){
  const lamps=[];
  for(let s=.24;s<summitRoute.length-.22;s+=.52){
    const p=summitRoute.at(s);
    // Leave an open span where the outbound train passes underneath.
    if((s>2&&s<2.75)||Math.abs(s-18.2)<.44||summitRoute.seats.some(a=>Math.abs(s-a)<.18))continue;
    const y=p.y-.032;
+   hill.shadow(p.x,p.z,.42);
    k.cyl(slate,p.x,(y-.53)/2,p.z,.044,y+.53,.022,0,7);
    k.cyl(brass,p.x,y-.04,p.z,.024,.067,.062,0,8);
    k.cyl(teal,p.x,y,p.z,.069,.019,.069,0,8);
@@ -195,14 +205,15 @@ function causeway(k){
 export function starfall(root,puff,beam=new T.Vector3(),sharedGrain,sfx){
  const land=group(root),clock={value:0};
  land.name='Starfall Summit';land.visible=false;
- const grain=polarNight(land,clock,sharedGrain),hill=valley(land,grain,clock,beam);
+ const eclipse={value:0};
+ const grain=polarNight(land,clock,sharedGrain,eclipse),hill=valley(land,grain,clock,beam,eclipse);
  const k=kit(land,true);
  let seed=751;
  const rand=()=>((seed=seed*16807%2147483647)/2147483647);
  forest(k,hill,rand);
  observatory(k);
- const lamps=causeway(k);
- const lodge=k.finish(true),eclipse={value:0};
+ const lamps=causeway(k,hill);
+ const lodge=k.finish(true);
  lodge.name='Summit lodge and firs';
  // Draw the blinds from east to west as the telescope turns.
  lodge.material.customProgramCacheKey=()=>'summit-blinds';
@@ -210,9 +221,20 @@ export function starfall(root,puff,beam=new T.Vector3(),sharedGrain,sfx){
    shader.uniforms.blinds=eclipse;
    shader.vertexShader='uniform float blinds;\n'+shader.vertexShader.replace('#include <color_vertex>',`
      #include <color_vertex>
+     // Moonlit snow and blue air between the ridges. Preserve the two
+     // platform lanterns and shade the dome separately from the pines.
+     vec2 dome=position.xz-vec2(.16,-2.83);
+     float distance2=dot(dome,dome);
+     float ridge=smoothstep(2.9,8.4,-position.z);
+     float snow=smoothstep(.08,.39,vColor.b);
+     vColor.rgb*=mix(vec3(.77,.76,.94),vec3(.48,.59,.78),snow);
+     vColor.rgb=mix(vColor.rgb,vec3(.054,.104,.226),.64*ridge);
+     if(distance2<.072 && position.y>.524 && position.y<.68){
+       vColor.rgb=mix(vColor.rgb*vec3(.81,.68,.57),vec3(.024,.045,.096),blinds);
+     }
      if(position.z>-2.583 && position.z< -2.559 && position.y>.19 && position.y<.41){
        float pane=floor((position.x+.462)/.164);
-       vColor.rgb=mix(vColor.rgb,vec3(.038,.06,.12),smoothstep(.05,.36,blinds+.17*(pane-3.)));
+       vColor.rgb=mix(vColor.rgb*vec3(1.4,1.13,.86),vec3(.024,.043,.097),smoothstep(.05,.36,blinds+.17*(pane-3.)));
      }`);
  };
  const swim=whale(land,clock,grain);
@@ -224,9 +246,10 @@ export function starfall(root,puff,beam=new T.Vector3(),sharedGrain,sfx){
  }
  const lens=scope.finish(true);
  lens.name='Tracking telescope';
- lens.position.set(.16,.737,-2.83);
+ lens.position.set(.16,.836,-2.83);
  const up=new T.Vector3(0,1,0),aim=new T.Vector3(),rotation=new T.Quaternion();
- lens.rotation.z=-.94;
+ const park=new T.Vector3(.81,.71,-.5).normalize();
+ lens.quaternion.setFromUnitVectors(up,park);
  const chimney=new T.Vector3(-.364,.804,-2.83);
  // Keep the drift seeds on the GPU. The only changing inputs are the
  // sky clock and one wind vector, independent of the number of flakes.
@@ -279,15 +302,15 @@ export function starfall(root,puff,beam=new T.Vector3(),sharedGrain,sfx){
    aim.subVectors(visitor,lens.position).normalize();
    // The mount has a lower elevation stop. Slew back while the whale
    // passes out of sight, never snapping when it reappears in the east.
-   aim.x=aim.x*align+.49*(1-align);
-   aim.y=Math.max(.43,aim.y)+.29*(1-align);
+   aim.y=Math.max(.59,aim.y);
+   aim.lerp(park,1-align);
    rotation.setFromUnitVectors(up,aim.normalize());
    lens.quaternion.rotateTowards(rotation,.56*dt);
    wind.value.set(.24*cos(t),.24*sin(t));
    if(Math.floor(2*t)>Math.floor(2*(t-dt)))puff(chimney,0,true);
    for(const x of [-.38,.38])glow(x,.429,-2.318,.108);
    for(let i=0;i<4;i++)glow(-.38+i*.164,.3,-2.51,.177*(1-T.MathUtils.smoothstep(align+.17*(i-3),.05,.36)));
-   glow(.16,.59,-2.549,.24);
+   glow(.16,.59,-2.549,.196*(1-align));
    for(const lamp of lamps){
      const d=s-lamp.s;
      if(d>-.44&&d<3.2)glow(lamp.p.x,lamp.p.y-.134,lamp.p.z+.034,.152*(1-Math.abs(d-.1)/(d<.1?.54:3.1)));

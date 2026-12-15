@@ -1,6 +1,6 @@
 import {distant} from './daylight.js';
 import {grazing} from './neighbours.js';
-import {millStop} from './hills-route.js';
+import {hillsRoute,millStop} from './hills-route.js';
 import * as T from 'three';
 import {group,kit} from './art.js';
 import {fields,highSummer,pigment} from './hillside.js';
@@ -38,9 +38,8 @@ function countryside(land,ground,rand,uniforms){
  const k=kit(land,true);
  const stone=kit(land,true);
  viaduct(stone);
- const arches=stone.finish(true);
-
- arches.name='Ochre viaduct';
+ distant(stone.finish(true)).name='Ochre viaduct';
+ ground.shade(.84,-3.26,.61,.29);
  // Fence lines follow the slope. A gap leads to the orchard.
  function fence(x,z,dx,dz,count){
    let last;
@@ -64,15 +63,16 @@ function countryside(land,ground,rand,uniforms){
  fence(1.04,-2.24,.158,-.049,7);
  // Hay bales, cut ends and binding straps. Clusters leave clear views
  // of the railway as it sweeps in front of the lower field.
- for(const [x,z,r] of [[.97,-.78,.089],[1.159,-.85,.083],[-1.52,-.75,.097],
-   [1.31,-1.58,.111],[1.96,-2.11,.098],[-1.48,-2.99,.096],[-1.29,-3.04,.074]]){
-   const y=ground(x,z)+r*.71;
+ for(const [x,z,r] of [[1.27,-1.64,.069],[1.405,-1.68,.056],[1.96,-2.11,.063],
+   [-1.48,-2.99,.072],[-1.33,-3.04,.059]]){
+   const y=ground(x,z)+r*.83;
+   ground.shade(x+.37*r,z-.18*r,2*r,1.56*r);
    k.add(new T.CylinderGeometry(r,r,1.69*r,12).rotateX(PI/2),0xfab346,x,y,z,0,0,.42);
    for(const side of [-1,1]){
-     k.add(new T.TorusGeometry(r,.006,4,12),0xaa5a26,x+side*.18*r,y,z+side*.4*r,0,0,.42);
+     k.add(new T.TorusGeometry(r,.0035,3,12),0xaa5a26,x+side*.18*r,y,z+side*.4*r,0,0,.42);
    }
    for(const f of [.39,.77]){
-     k.add(new T.TorusGeometry(r*f,.003,4,12),0xe89c35,x+.351*r,y,z+.779*r,0,0,.42);
+     k.add(new T.TorusGeometry(r*f,.002,3,12),0xe89c35,x+.351*r,y,z+.779*r,0,0,.42);
    }
  }
  // Irregular clumps of poppies in the foreground, fewer, broader marks
@@ -84,7 +84,7 @@ function countryside(land,ground,rand,uniforms){
      if(ground(x,z,true)<.153||Math.hypot(x,z+2.48)<.55)continue;
      const h=.03+.063*rand(),r=.009+rand()*.011;
      k.add(new T.OctahedronGeometry(1).scale(.004,h*.61,.004),0x617333,x,y+h*.43,z,-.14);
-     k.add(new T.OctahedronGeometry(1).scale(r,.65*r,r),n%3?0xff3f1c:0xfff7ca,x+.006,y+h,z);
+     k.add(new T.OctahedronGeometry(1).scale(r,.65*r,r),n%3?0xea562c:0xffefbc,x+.006,y+h,z);
    }
  }
  distant(k.finish(true)).name='Mill valley';
@@ -95,6 +95,7 @@ function countryside(land,ground,rand,uniforms){
    [1.382,-2.86,.253,1],[1.67,-2.702,.207,0],[1.792,-2.97,.177,2],
    [-2.593,-3.72,.364,1],[-2.62,-4.19,.225,0],[2.43,-4.55,.334,0],[2.264,-4.86,.213,1]]){
    const y=ground(x,z);
+   ground.shade(x+.43*r,z-.24*r,1.66*r,1.08*r);
    trees.cyl(0x673338,x,y+r*.63,z,r*.124,r*1.54,r*.061,-.13,7);
    for(let j=0;j<5;j++){
      const a=j*2.4;
@@ -119,9 +120,13 @@ function countryside(land,ground,rand,uniforms){
  canopy.name='Copper orchard';
  canopy.material.onBeforeCompile=shader=>{
    Object.assign(shader.uniforms,uniforms);
-   shader.vertexShader='uniform float time,front; varying vec3 worldLeaf;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+   shader.vertexShader='uniform float time,front,amber; varying vec3 worldLeaf;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
      vec3 transformed=position;
      worldLeaf=position;
+     // A thin veil of amber light moves over the orchard tops.
+     float sun=smoothstep(.14,.81,position.y-.18*position.x);
+     vColor.rgb*=mix(vec3(.57,.61,.84),vec3(1.08,.96,.96),sun);
+     vColor.rgb+=vec3(.18,.085,.018)*sun*sun*amber;
      float b=1.-smoothstep(0.,1.25,abs(position.x+.43*position.z-front));
      transformed.x+=smoothstep(.37,.79,position.y)*(.012*sin(time*1.68+position.z*6.)+.04*b);
    `);
@@ -130,7 +135,7 @@ function countryside(land,ground,rand,uniforms){
      vec3 mottling=texture2D(grain,uvLeaf*vec2(1.1,1.7)).rgb;
      outgoingLight*=.73+.51*mottling.r+.12*mottling.b;
      outgoingLight+=vec3(.22,.102,.012)*smoothstep(.58,.78,mottling.g);
-     outgoingLight=mix(outgoingLight,vec3(.39,.47,.37),.65*smoothstep(4.,8.,-worldLeaf.z));
+     outgoingLight=mix(outgoingLight,vec3(.36,.423,.407),.57*smoothstep(3.4,8.,-worldLeaf.z));
      #include <opaque_fragment>
    `);
  };
@@ -171,7 +176,7 @@ export function honeywind(root,painting,puff){
  const time={value:0},front={value:-8};
  const grain={value:pigment()};
  const uniforms={time,front,grain,amber:{value:0},sailAxis:{value:new T.Vector2(1,0)}};
- highSummer(land,painting,time,grain);
+ highSummer(land,painting,time,grain,uniforms.amber);
  const ground=fields(land,uniforms,rand);
  countryside(land,ground,rand,uniforms);
  const meadow=grazing(land,ground);
@@ -180,7 +185,9 @@ export function honeywind(root,painting,puff){
  land.traverse(o=>{if(o.material)Object.assign(o.material,pane)});
  let speed=.26;
  return {land,grain:grain.value,dispose(){grain.value.dispose()},animate(dt,s,glow,kind,visit=true){
-   uniforms.amber.value=(kind==='kite'?.78:.34)*T.MathUtils.smoothstep(s,0,12);
+   const light=T.MathUtils.smoothstep(s,0,hillsRoute.berth);
+   const fade=T.MathUtils.smoothstep(s,hillsRoute.berth+1,hillsRoute.length);
+   uniforms.amber.value=(kind==='kite'?.92:.75)*light*(1-fade);
    const t=time.value+=dt;
    front.value=(s-3.14)*1.72;
    const gust=1-T.MathUtils.smoothstep(Math.abs(front.value+.704),0,1.25);

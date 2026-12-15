@@ -58,10 +58,10 @@ export function bakery(land){
    slat(timber,.079,.233,.006,.268,.01,.009);
    slat(brick,0,.371,.02,.021,.022);
  }
- s.finish(true).name='Linen sails';
+ distant(s.finish(true)).name='Linen sails';
 
  buildBakery(land);
- k.finish(true).name='Windmill';
+ distant(k.finish(true)).name='Windmill';
  return sails;
 }
 

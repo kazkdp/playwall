@@ -78,6 +78,14 @@ export function sunlight(engine,wagon,coach){
           float contact=min(dot(deltaE,deltaE),dot(deltaW,deltaW)*1.6);
           vec3 tail=railPos-lrCoach,rear=railPos-lrRear;
           contact=min(contact,min(dot(tail,tail),dot(rear,rear))*1.6);
+          // The first lengths outside the glass borrow the colour of
+          // the world. Let the railhead pick up the two paper lamps.
+          float spill=1.-smoothstep(.0,.85,abs(railPos.z));
+          vec3 railTint=mix(vec3(1.),vec3(1.13,.91,.76),lrGold);
+          railTint=mix(railTint,vec3(.49,.62,.95),lrNight);
+          outgoingLight*=mix(vec3(1.),railTint,spill);
+          float wick=1.-smoothstep(.0,.16,abs(railPos.z-.038));
+          outgoingLight+=vec3(.078,.034,.006)*wick*(.26+lrNight);
           outgoingLight*=.34+.66*smoothstep(.003,.033,contact);
           #include <opaque_fragment>`);
     };
@@ -86,13 +94,14 @@ export function sunlight(engine,wagon,coach){
   function baked(obj,offset){
     const mat=obj.material;
     const tree=obj.name==='LR_Canopy'||obj.name==='Windward leaves',flag=obj.name==='LR_Depot';
-    const seed=obj.name==='LR_Glass';
+    const seed=obj.name==='LR_Glass',gate=obj.name==='LR_Home'||obj.name==='LR_Post';
     mat.customProgramCacheKey=()=>'windroot-baked-v3-'+obj.name;
     mat.onBeforeCompile=shader=>{
       shader.uniforms.lrOffset={value:offset};
       shader.vertexShader='uniform vec3 lrOffset;\n'+shader.vertexShader;
       apply(shader,'transformed+lrOffset');
       shader.uniforms.lrCharge=charge;
+      if(gate)shader.uniforms.lrHead=loco;
       shader.vertexShader='varying vec3 lrPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
         lrPoint=position;
@@ -105,7 +114,7 @@ export function sunlight(engine,wagon,coach){
           transformed.z+=.009*flap*sin(lrClock*4.2-position.x*49.);
         `:''}
       `);
-      shader.fragmentShader='varying vec3 lrPoint;uniform float lrCharge;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      shader.fragmentShader='varying vec3 lrPoint;uniform vec3 lrHead;uniform float lrCharge;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
         float paper=smoothstep(.52,.91,outgoingLight.r)*smoothstep(.18,.52,outgoingLight.g);
         vec3 wash=mix(vec3(.99,1.11,1.22),vec3(1.14,.98,.88),lrGold);
         wash*=mix(vec3(1.),vec3(.23,.36,.68),lrNight);
@@ -115,7 +124,21 @@ export function sunlight(engine,wagon,coach){
           // Sun catches the left-hand tips as the crown moves through
           // the cloud shadow. Use canopy height in place of a rim pass.
           float rim=smoothstep(.32,.53,lrPoint.y-.31*lrPoint.x);
-          outgoingLight+=vec3(.175,.075,.009)*rim*lrGold*(1.-lrNight)*(1.-.8*lrShade);
+          outgoingLight+=rim*(vec3(.24,.103,.02)*lrGold*(1.-.8*lrShade)
+            +vec3(.027,.058,.089)*lrNight*smoothstep(-.48,.04,lrPoint.x));
+        `:''}
+        ${gate?`
+          // Local millimetre-scale light on the timbers and a soft pool
+          // that follows the engine through each gate. No extra light pass.
+          float post=abs(abs(lrPoint.x)-.36);
+          vec3 wick=vec3(post-.118,lrPoint.y-.069,lrPoint.z-.044);
+          float glow=1.-smoothstep(.0002,.008,dot(wick,wick));
+          float eaves=smoothstep(.192,.264,lrPoint.y);
+          vec3 offset=lrPoint-lrHead;
+          float passing=1.-smoothstep(.01,.17,dot(offset,offset));
+          outgoingLight+=vec3(.33,.126,.022)*glow*(.27+.73*lrNight);
+          outgoingLight+=vec3(.16,.072,.023)*passing*(1.-eaves);
+          outgoingLight+=eaves*mix(vec3(.043,.027,.012)*lrGold,vec3(.012,.032,.066),lrNight);
         `:''}
         ${seed?`
           float reach=lrPoint.y<0.?smoothstep(.72,1.,lrCharge):

@@ -50,7 +50,11 @@ function atmosphere(parent,painting,billows,daySky){
          c=mix(day,c,gold);
        }
        if(night>0.){
-         vec3 twilight=mix(vec3(.083,.18,.33),vec3(.006,.015,.076),smoothstep(-.1,.25,pitch));
+         vec3 twilight=mix(vec3(.059,.123,.254),vec3(.006,.012,.064),smoothstep(-.12,.21,pitch));
+         // The last light sits below the tracks, with silver above the
+         // banks on the opposite side of the valley.
+         float afterglow=1.-smoothstep(.0,.145,abs(pitch+.025));
+         twilight+=vec3(.105,.035,.024)*afterglow*(1.-smoothstep(.04,.58,abs(yaw+.26)));
          twilight+=vec3(.14,.17,.24)*cloud*cloud*(1.-smoothstep(-.07,.03,pitch));
          twilight+=vec3(.24,.115,.09)*exp(-abs(pitch+.012)*22.)*(1.-night);
          // Sparse fixed stars, softened to a pixel footprint in each eye.
@@ -64,7 +68,8 @@ function atmosphere(parent,painting,billows,daySky){
          twilight+=stars*smoothstep(-.01,.12,pitch)*vec3(.32,.43,.62);
          // Thin moonlit cloud edges keep the far side of the sky from
          // going flat when the sun drops. A crescent, opposite the sun.
-         twilight+=vec3(.037,.049,.072)*cloud*cloud*smoothstep(-.12,.05,pitch);
+         float silver=1.-smoothstep(.0,.38,abs(yaw-.267-.34*pitch));
+         twilight+=vec3(.053,.07,.122)*cloud*cloud*(.4+silver)*smoothstep(-.23,.05,pitch);
          vec2 moon=vec2(yaw-.267,pitch-.084);
          float edgeWidth=max(.001,fwidth(pitch));
          float rim=1.-smoothstep(.018-edgeWidth,.018+edgeWidth,length(moon));
@@ -98,7 +103,7 @@ function atmosphere(parent,painting,billows,daySky){
          vec4 bank=texture2D(banks,clamp(q,.001,.999));
          float feather=smoothstep(0.,.17,min(min(q.x,1.-q.x),min(q.y,1.-q.y)));
          vec3 tint=mix(vec3(.89,.98,1.13),vec3(1.,.77,.74),gold);
-         c=mix(c,bank.rgb*tint*mix(vec3(1.),vec3(.15,.24,.43),night),
+         c=mix(c,bank.rgb*tint*mix(vec3(1.),vec3(.094,.169,.34),night),
                .52*feather*bank.a*smoothstep(.065,.16,-pitch));
        }
        gl_FragColor=vec4(c,1.);
@@ -116,6 +121,40 @@ function atmosphere(parent,painting,billows,daySky){
  }
  animate(0,0);
  return animate;
+}
+
+// A distant break in the clouds. Keep the tiny gate and cedars in
+// the signal batch so they parallax naturally when the viewer leans.
+function cloudShrine(k){
+ const rock=0x3a3451,cedar=0x213846,vermillion=0x933b32;
+ const x=4.37,y=-.29,z=-12.68;
+ for(const [dx,dz,r,h] of [[0,0,.53,.46],[-.39,.04,.21,.27],[.31,-.11,.35,.62],[.56,.02,.14,.22]]){
+   k.cyl(rock,x+dx,y-h/2,z+dz,r*.18,h,r,0,7);
+   k.cyl(cedar,x+dx,y,z+dz,r,.069,r*.84,0,7);
+ }
+ for(const [dx,h] of [[.33,.45],[.47,.29],[-.38,.19],[-.46,.13]]){
+   k.cyl(cedar,x+dx,y+.5*h,z-.047,h*.17,h,.006,0,6);
+ }
+ for(const side of [-1,1])k.box(vermillion,x-.057+side*.125,y+.173,z,.026,.339,.026,-.046*side);
+ k.box(vermillion,x-.057,y+.268,z,.386,.022,.026);
+ for(let i=-2;i<=2;i++){
+   k.box(rock,x-.057+i*.09,y+.343+.005*i*i,z,.094,.034,.062,i*.111);
+ }
+}
+
+function signalPaint(batch,light){
+ const mat=batch.material;
+ mat.customProgramCacheKey=()=>'windroot-shrine';
+ mat.onBeforeCompile=shader=>{
+   Object.assign(shader.uniforms,{dusk:light.gold,night:light.night});
+   shader.vertexShader='uniform float dusk,night;\n'+shader.vertexShader.replace('#include <color_vertex>',`
+     #include <color_vertex>
+     vec3 air=mix(vec3(.46,.65,.83),vec3(.85,.405,.334),dusk);
+     air=mix(air,vec3(.056,.102,.211),night);
+     float mist=.34+.43*(1.-smoothstep(-1.,-.23,position.y));
+     vColor.rgb=mix(vColor.rgb*mix(vec3(1.),vec3(.19,.31,.64),night),air,mist);
+   `);
+ };
 }
 
 const wood=0x643534;
@@ -151,7 +190,10 @@ export function skyWorld(root,w,h,y,painting,billows,windroot,gateModel,skyHooks
      p.x+=offset*.86;p.z-=.122;p.y-=.021;
      skyHooks.push({i,p,kind,size:.86});
    }
-   k.finish(true).name='Signal shelves';
+   cloudShrine(k);
+   const shelves=k.finish(true);
+   shelves.name='Signal shelves';
+   if(light)signalPaint(shelves,light);
  }
  const zero=new T.Vector3();
  if(light){

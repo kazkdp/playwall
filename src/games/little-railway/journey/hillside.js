@@ -39,10 +39,10 @@ export function pigment(){
 
 // Only clouds are painted. The ridge lines overlap and recede behind
 // actual rolling ground, even when the viewer leans towards the glass.
-export function highSummer(land,painting,time,grain){
+export function highSummer(land,painting,time,grain,amber){
  const sky=mesh(land,new T.BoxGeometry(44,44,44),new T.ShaderMaterial({
    side:T.BackSide,depthWrite:false,
-   uniforms:{painting:{value:painting},time,grain},
+   uniforms:{painting:{value:painting},time,grain,amber},
    vertexShader:`
      varying vec3 ray;
      void main(){
@@ -53,7 +53,7 @@ export function highSummer(land,painting,time,grain){
    fragmentShader:`
      varying vec3 ray;
      uniform sampler2D painting,grain;
-     uniform float time;
+     uniform float time,amber;
      void main(){
        vec3 d=normalize(ray);
        float yaw=atan(d.x,-d.z);
@@ -61,11 +61,16 @@ export function highSummer(land,painting,time,grain){
        float v=.13+1.82*d.y;
        vec3 c=texture2D(painting,vec2(1.-abs(1.-mod(u,2.)),clamp(v,.01,.99))).rgb;
        c=mix(c,vec3(.035,.25,.66),smoothstep(.76,.99,v));
+       float west=1.-smoothstep(.015,.47,length(vec2(yaw+.26,1.61*(d.y-.13))));
+       float low=1.-smoothstep(.024,.245,d.y);
+       c*=mix(vec3(1.),vec3(1.06,.84,.76),low*amber);
+       c+=vec3(.39,.166,.044)*west*west*(.18+.82*amber);
        float a=8.*yaw;
        vec3 mark=texture2D(grain,vec2(yaw*1.7,d.y*4.2)).rgb-.5;
        float ridge=.046+.023*sin(a+sin(a*1.8))+.01*cos(3.7*a)+.005*sin(9.*a)+.018*mark.r+.006*mark.g;
        float sun=.5+.34*sin(a*2.8+d.y*41.)+.34*mark.r;
        vec3 slate=mix(vec3(.24,.393,.515),vec3(.56,.62,.76),sun);
+       slate+=vec3(.15,.067,.022)*west*amber;
        c=mix(c,slate,.76*(1.-smoothstep(ridge-.002,ridge+.002,d.y)));
        float crest=.017+.023*sin(1.4*a+1.)+.011*cos(3.2*a)+.015*mark.g;
        vec3 distant=mix(vec3(.178,.305,.343),vec3(.45,.559,.423),.52+.78*mark.r+.27*cos(3.*a));
@@ -92,11 +97,11 @@ const wind=`
    return vec3(surge,ripple,sun);
  }
  vec3 wash(vec3 c,vec3 p,vec3 b){
-   c*=mix(vec3(.56,.62,.84),vec3(1.09,1.,.91),b.z);
+   c*=mix(vec3(.43,.51,.76),vec3(1.03,.97,.92),b.z);
    // A break in the clouds travels from the mill to the high platform.
    float light=1.-smoothstep(.04,1.4,abs(p.x+.32*p.z+3.5-5.*amber));
-   c*=mix(vec3(1.),vec3(1.07,.74,.64),amber);
-   c+=vec3(.31,.192,.057)*light*amber;
+   c*=mix(vec3(1.),vec3(1.08,.79,.68),amber);
+   c+=vec3(.27,.173,.048)*light*amber*(.36+.64*c.r);
    c+=vec3(.26,.183,.056)*(.24*max(0.,b.y)+b.x);
    // Follow the actual sail angle. Project the four blades onto the
    // sloping pasture along the same sun direction as the tower shade.
@@ -188,8 +193,7 @@ export function fields(land,uniforms,random){
    color.lerp(ochre,.63*valley);
    const path=distanceToMillPath(x,z);
    color.lerp(sand,.85*(1-ease(path,.046,.122))*(1-ease(abs(z+2.99),.56,.75)));
-   const shade=exp(-((x-.83)**2*6+(z+3.21)**2*14))+exp(-((x+.65)**2*4+(z+2.97)**2*9));
-   color.multiplyScalar((1-.49*shade)*(.61+.39*ease(gap,.046,.28)));
+   color.multiplyScalar(.61+.39*ease(gap,.046,.28));
    if(j===0)color.setHex(0x36232c);
    tints.push(color.r,color.g,color.b);
  }
@@ -235,6 +239,17 @@ export function fields(land,uniforms,random){
    if(a+b<=1)return (1-a-b)*at(i,j)+a*at(i+1,j)+b*at(i,j+1);
    return (a+b-1)*at(i+1,j+1)+(1-b)*at(i+1,j)+(1-a)*at(i,j+1);
  }
+ // Paint just the patch under each tree, bale and the mill at creation.
+ // Coordinates stay on the evenly spaced part of the meadow grid.
+ ground.shade=(x,z,rx,rz)=>{
+   const left=Math.floor(offset+(x-rx)/step),back=Math.floor((-z-rz)/step);
+   for(let j=back;j<=(-z+rz)/step;j++)for(let i=left;i<=offset+(x+rx)/step;i++){
+     const v=index(i,j);
+     const d=((pos.getX(v)-x)/rx)**2+((pos.getZ(v)-z)/rz)**2;
+     const shade=.66*exp(-3*d)*(1-ease(d,.5,1));
+     paint.setXYZ(v,paint.getX(v)*(1-shade),paint.getY(v)*(1-.82*shade),paint.getZ(v)*(1-.24*shade));
+   }
+ };
  tufts(land,uniforms,ground,random);
  return ground;
 }

@@ -61,7 +61,9 @@ export function railway({mineStop=mineEnabled,loadTrain,coachModel,PW,PH,group:s
  const freight=mineStop?cargo(moving,stock.receiver,sfx):null;
  const rider=new T.Object3D();
  const stops=!mineStop&&waystops?encounters(moving,waystops,rider,sfx,scale,puff,waystopDeck,-y/scale,h):null;
- const dock=station(moving,mineStop);
+ // Only freight and the archived deck use the receiving chest and its
+ // trestle. Each passenger destination already has its own landing.
+ const dock=mineStop||stops?station(moving,mineStop):null;
  const book=bookings();
  const scheduleTrain=timetable(),voice=trainSound(sfx);
  const chimney=new T.Vector3(0,.169,.114);
@@ -178,7 +180,11 @@ export function railway({mineStop=mineEnabled,loadTrain,coachModel,PW,PH,group:s
      transformed/=max(.001,length(eyeAxes[0]));
    `);
    shader.fragmentShader='varying vec2 puffUV;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
-     diffuseColor.a*=1.-smoothstep(.12,1.,length(puffUV));
+     // Keep the paper visible in the heart of a lantern. The outside of
+     // the halo fades to zero with zero slope, even on overlapping lamps.
+     float r2=dot(puffUV,puffUV);
+     float edge=max(0.,1.-r2);
+     diffuseColor.a*=edge*edge/(1.+4.7*r2);
      #include <opaque_fragment>
    `);
  };
@@ -192,7 +198,14 @@ export function railway({mineStop=mineEnabled,loadTrain,coachModel,PW,PH,group:s
    halo.count=0;
    freight?.draw(state,timer,elapsed,glow,dtFrame,path.pickup-distance);
    const charge=freight?state.unloaded:gemCount*T.MathUtils.smoothstep(distance,path.room,path.drop);
-   const power=dock(state,timer,elapsed,glow,berth);
+   const power=dock?dock(state,timer,elapsed,glow,berth):Math.min(1,state.deliveries);
+   if(!dock&&gateModel){
+     for(const side of [-1,1]){
+       const arrival=1-T.MathUtils.smoothstep(Math.abs(locomotive.position.x-.36*side)+Math.abs(locomotive.position.z),.04,.65);
+       const warm=.029+.018*dusk+.012*arrival;
+       for(const offset of [-.118,.118])glow(side*.36+offset,.069,.056,warm);
+     }
+   }
    service?.draw(serviceTime,distance,glow);
    riders?.draw(elapsed);
    lampPos.copy(stock.lamp);lampPos.z+=alternate?.002:.008;
@@ -219,7 +232,7 @@ export function railway({mineStop=mineEnabled,loadTrain,coachModel,PW,PH,group:s
          .45+.36*Math.sin(i*8)+.075*Math.sin(t*.71),.0035+.0025*Math.cos(t*2));
      }
    }
-   halo.material.opacity=.34+.25*dusk;
+   halo.material.opacity=.29+.21*dusk;
  }
  const tone=new T.Color(),dummy=new T.Object3D(),state={world:'Windroot',phase:'build',deliveries:0,round:1,built:0,total:0,beams:0};
  const starts=[];
@@ -295,7 +308,7 @@ export function railway({mineStop=mineEnabled,loadTrain,coachModel,PW,PH,group:s
        // the starting eyes to the far bank, leaving room for the flukes.
        const top=h/2-y/scale;
        const ceiling=top+(top-view.y)*9.74/view.z;
-       moment.altitude=T.MathUtils.clamp(ceiling-.46,1.34,2.52);
+       moment.altitude=T.MathUtils.clamp(ceiling-.74,1.42,2.18);
      }
      moment.call=book(riders,state.world,state.round);
      greet=riders?greeting(riders,root):null;
