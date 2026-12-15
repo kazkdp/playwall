@@ -38,7 +38,9 @@ test('sweep all fourteen blueprints with no scan, run through all four worlds an
    room:{glassZ:0},...skies},
    engine,{tone(o){if(o.f2===466)whistles++},noise(){},success(){}});
  const {state,root}=game;
- const tail=root.getObjectByName('Lantern Coach'),wagon=root.getObjectByName('Crystal Wagon');
+ const wagon=root.getObjectByName('Crystal Wagon');
+ const [lead,tail]=root.getObjectsByProperty('name','Lantern Coach');
+ assert.equal(lead.getObjectByName('LanternCoach').geometry,tail.getObjectByName('LanternCoach').geometry);
  assert.ok(tail.getObjectByName('LanternCoach'));
  const axles=tail.children.filter(o=>o.isGroup&&o.position.y===.021);
  assert.equal(axles.length,2);
@@ -132,7 +134,8 @@ for(const obstructed of [false,true])test('live world and playable tracks with '
    const built=game.state.built;
    assert.ok(built>0&&built<game.state.total);
    for(let i=0;i<600&&game.state.phase==='build';i++)game.update(1/60,[]);
-   assert.equal(game.state.built,game.state.total);
+   assert.equal(game.state.built,built);
+   for(const p of game.points)if(game.state.phase==='build')finger(p);
  }
  assert.equal(game.state.phase,'fasten');
  for(let i=0;i<240&&game.state.phase!=='lap';i++)game.update(1/60,[]);
@@ -140,7 +143,7 @@ for(const obstructed of [false,true])test('live world and playable tracks with '
  game.dispose();
 });
 
-test('one short sweep starts the full track from a seat, including the high bridge',async()=>{
+test('seated strokes build the high bridge in stages and pause when the hand stops',async()=>{
  const head=new Group();
  head.position.set(0,.24,1.6);
  const game=railway({group:new Group(),head,PW:1.1,PH:.66,painting:new Texture(),billows:new Texture(),
@@ -150,8 +153,12 @@ test('one short sweep starts the full track from a seat, including the high brid
  for(let i=0;i<90;i++)sample(-.105);
  assert.equal(game.state.built,0);
  for(let i=0;i<21;i++)sample(-.105+i*.01);
- assert.ok(game.state.built>0);
- for(let i=0;i<600&&game.state.phase==='build';i++)game.update(1/60,[]);
+ const partial=game.state.built;
+ assert.ok(partial>0&&partial<game.state.total/4);
+ for(let i=0;i<660;i++)game.update(1/60,[]);
+ assert.equal(game.state.phase,'build');
+ assert.equal(game.state.built,partial);
+ for(let i=0;i<400&&game.state.phase==='build';i++)sample(.15*Math.sin(i*.14));
  assert.equal(game.state.phase,'fasten');
  assert.equal(game.state.built,game.state.total);
  assert.equal(game.state.beams,game.state.beamCount);

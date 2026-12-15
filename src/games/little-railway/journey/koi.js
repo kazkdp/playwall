@@ -84,33 +84,33 @@ export function koi(land,clock,water,lamp,pane){
        }
        float light=1.-smoothstep(.02,.58,length(point.xz-lamp.xz));
        float back=smoothstep(-.06,.07,local.y);
-       float rise=1.-smoothstep(.11,.44,level-point.y);
+       float rise=1.-smoothstep(.052,.32,level-point.y);
        c=mix(vec3(.02,.09,.17),c,.45+.32*back+.22*light);
        // A passing stripe of refracted light along the upper flank.
        float glint=smoothstep(.48,.99,sin(point.z*29.+point.x*13.+clock*1.35));
        c+=vec3(.28,.19,.065)*glint*back*rise;
-       gl_FragColor=vec4(max(c,vec3(.0)),(.74+.12*light)*rise*(.72+.28*back));
+       gl_FragColor=vec4(max(c,vec3(.0)),(.52+.13*light)*rise*(.65+.35*back));
        #include <tonemapping_fragment>
        #include <colorspace_fragment>
      }`
  }),2);
  fish.name='Koi';fish.frustumCulled=false;land.add(fish);
  const pose=new T.Object3D();
- // One deep run by the punt and one between the gate lights. At maximum
- // depth even the dorsal fin lies below the shader's visibility limit.
+ // Both crossings stay in open water beyond the boats, just inside the
+ // far loop. The backs approach the surface, the lower bodies stay in blue.
  const shoal=[
-   [0,-2.18,1.64,.58,1.63,.107],
-   [1.02,-6.17,1.49,.62,1.38,-.093]
+   [-.84,-7.48,2.64,.50,3.26,.109],
+   [1.15,-7.06,2.18,.47,2.76,-.106]
  ];
  const drops=shoal.map(()=>({x:0,z:0,age:10}));
  let next=19+Math.random()*7,visitor=0;
  return t=>{
    const age=t-next;
-   fish.visible=Math.abs(age)<5;
+   fish.visible=Math.abs(age)<4;
    for(let i=0;i<shoal.length;i++){
      const [x,z,w,h,size,rate]=shoal[i],a=age*rate+PI/2;
-     const rise=i===visitor?1-T.MathUtils.smoothstep(Math.abs(age),.42,5):0;
-     const depth=.74-(.74-.089*size)*rise;
+     const rise=i===visitor?1-T.MathUtils.smoothstep(Math.abs(age),.26,4):0;
+     const depth=.91-(.91-.103*size)*rise;
      pose.position.set(x+w*cos(a),water-depth,z+h*sin(a));
      pose.rotation.y=Math.atan2(-w*sin(a)*rate,h*cos(a)*rate);
      pose.scale.setScalar(i===visitor?size:0);pose.updateMatrix();fish.setMatrixAt(i,pose.matrix);

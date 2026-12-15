@@ -1,4 +1,4 @@
-import {poweredBase} from './fleet.js';
+import {poweredBase,lastDoor} from './fleet.js';
 import {followCoach} from './coach.js';
 import {halt,localService} from './halt.js';
 import {hillsRoute,summitRoute} from './hills-route.js';
@@ -179,7 +179,7 @@ test('all wheelbases clear the remote platforms and stop level with the door',()
    path.pose(vehicle,path.room+stop.seat+coachHitch-hitch,.115);
    assert.equal(followCoach(vehicle,tail)(path,path.room+stop.seat+coachHitch),0);
    assert.ok(tail.position.distanceTo(line.at(stop.seat))<.001);
-   for(const offset of [hitch,coachHitch,...(line===summitRoute?[-.069,coachHitch+.255]:[])]){
+   for(const offset of [hitch,coachHitch,...(line===summitRoute?[-.069,lastDoor]:[])]){
      const service=localService(path,parked,stop,offset);
      let waiting=0,previous=parked,seen=false;
      for(let i=0;i<80*30;i++){

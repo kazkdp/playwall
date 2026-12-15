@@ -249,22 +249,22 @@ export function lanternMarsh(root,model,beam){
  const wood=jetty.finish(true);
  bankMaterial(wood,clock,night);
  Object.assign(wood.material,pane);mirror(land,wood,clock,night);
- // Keep only the tiny reflection proxies between trips. Slots 0–2 are
- // Emerald, 3 is Bramble and 4–7 are the four cars of the Local.
+ // Keep only the tiny reflection proxies between trips. Slots 0–3 are
+ // Emerald, 4 is Bramble and 5–8 are the four cars of the Local.
  let vehicles,first;
  function train(cars,name){
    vehicles=cars;
-   first=name===bramble?3:name===sunset?4:0;
+   first=name===bramble?4:name===sunset?5:0;
  }
- const doubles=Array.from({length:8},(_,i)=>{
+ const doubles=Array.from({length:9},(_,i)=>{
    const k=kit(land,true);
-   if(i>2){
-     const tram=i===3,cab=i===4,length=tram||cab?.27:.19;
+   if(i>3){
+     const tram=i===4,cab=i===5,length=tram||cab?.27:.19;
      k.box(tram?0x176374:0xc03e26,0,.066,0,.107,.057,length);
      k.box(0xffc271,0,.111,0,.106,.048,length);
      k.box(tram?0x78412a:0x9d9290,0,.147,0,.111,.024,length);
      if(cab||tram)k.box(0xffde87,0,tram?.08:.158,length*.5,.026,.02,.009);
-   }else if(i===2){
+   }else if(i===1||i===2){
      k.box(0x08604b,0,.064,0,.108,.042,.19);
      k.box(0xffc45e,0,.11,0,.108,.046,.19);
      k.box(0x134353,0,.143,0,.12,.021,.2);
@@ -276,7 +276,9 @@ export function lanternMarsh(root,model,beam){
    const proxy=k.finish(true);proxy.visible=false;
    const copy=mirror(land,proxy,clock);
    return ()=>{
-     const o=vehicles[i-first];
+     // If the optional coach asset is missing the wagon still follows the engine.
+     const j=!first&&vehicles.length===2&&i>0?(i===3?1:-1):i-first;
+     const o=vehicles[j];
      copy.visible=!!o&&o.position.z<-.12;
      if(!copy.visible)return;
      copy.position.set(o.position.x,water*2-o.position.y,o.position.z);

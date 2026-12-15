@@ -1,5 +1,13 @@
 import * as T from 'three';
 
+// Attach the hanging eye to the parent building. These anchors are
+// stationary, so resolve their transforms only once when the world loads.
+export function hang(hooks,base,x,y,z,size){
+  const p=new T.Vector3(x,y,z);
+  if(base)p.applyQuaternion(base.quaternion).add(base.position);
+  hooks.push({i:hooks.length,p,kind:'pendant',size});
+}
+
 export function wayside(batch,scenery,skyHooks){
   // The GLB node translations only lay out the artist's contact sheet.
   if(!scenery)return ()=>{};
@@ -12,7 +20,9 @@ export function wayside(batch,scenery,skyHooks){
     o.count=0;
     return o;
   }
-  const lights=pool('Pendant',skyHooks?8:1);
+  const lights=pool('Pendant',12);
+  const paper=new T.Color();
+  lights.setColorAt(0,paper);
   const extras={};
   for(const name of ['Crown','PostLamp','Banner','Bell','Sock'])extras[name]=pool(name,name==='Bell'?6:4);
   const pools=[lights,...Object.values(extras)];
@@ -20,7 +30,7 @@ export function wayside(batch,scenery,skyHooks){
   function put(o){
     dummy.updateMatrix();o.setMatrixAt(o.count++,dummy.matrix);
   }
-  return function animate(fixtures,starts,now,train,glow){
+  return function animate(fixtures,starts,now,train,glow,gust=0,dusk=0){
     for(const o of pools)o.count=0;
     const n=skyHooks?.length??0;
     for(let j=-n;j<fixtures.length;j++){
@@ -47,14 +57,22 @@ export function wayside(batch,scenery,skyHooks){
           bulb.set(.011,.099,0).applyMatrix4(dummy.matrix);
           glow(bulb.x,bulb.y,bulb.z,.047*scale);
         }
-      }else{
-        const sway=.06*Math.sin(2.3*now+i)+.13*breeze*Math.sin(6*now+i);
-        dummy.rotation.set(.052*Math.cos(now*1.7+i),0,sway);
+      }else if(kind==='pendant'){
+        // A breeze reaches the downwind eaves a little later. Individual
+        // cord lengths vary the period, with one small kick from the train.
+        const t=now-.29*p.x+.12*p.z;
+        const phase=t*(2.27-.31*scale)+i*2.13;
+        const air=.05+.142*gust;
+        const sway=air*Math.sin(phase)+.038*gust+.094*breeze*Math.sin(5*t+i);
+        dummy.rotation.set((.028+.041*gust)*Math.cos(phase*.71),0,sway);
+        const light=.85+.36*dusk+.045*Math.sin(phase+.37);
+        lights.setColorAt(lights.count,paper.setRGB(light,light*.94,light*.91));
         put(lights);
         bulb.set(0,-.059,0).applyMatrix4(dummy.matrix);
-        glow(bulb.x,bulb.y,bulb.z,.048*scale*(1+.36*breeze+.038*Math.sin(now*4+i)));
+        glow(bulb.x,bulb.y,bulb.z,.057*scale*light*(1+.21*breeze));
       }
     }
+    if(lights.count)lights.instanceColor.needsUpdate=true;
     for(const o of pools)if(o.count)o.instanceMatrix.needsUpdate=true;
   };
 }

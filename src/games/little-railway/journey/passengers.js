@@ -102,7 +102,7 @@ export function passengers(stock,clip,random=Math.random){
  const before=mat.onBeforeCompile;
  mat.customProgramCacheKey=()=>steam?'coach-shadow-play':'seated-travellers';
  mat.onBeforeCompile=shader=>{before(shader);(steam?puppets:seated)(shader,time)};
- const count=steam?8:stock.cabins.length*4+1;
+ const count=steam?8*stock.cabins.length:stock.cabins.length*4+1;
  const mesh=new T.InstancedMesh(g,mat,count);
  mesh.name='Travellers';mesh.frustumCulled=false;
  stock.root.add(mesh);
@@ -123,7 +123,7 @@ export function passengers(stock,clip,random=Math.random){
    });
    // Keep sightlines through a few windows even on the busiest trips.
    seats[Math.floor(random()*4)].occupied=false;
-   if(!steam&&!seats.some(s=>s.occupied))seats[0].occupied=true;
+   if(!seats.some(s=>s.occupied))seats[0].occupied=true;
    const people=!steam&&i===0?[operator(tram),...seats]:seats;
    return {body,frame:body.parent,layout,seats,people,index:i};
  });

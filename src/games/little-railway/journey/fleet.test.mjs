@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {Group,Vector3,Euler,Texture,Box3,CylinderGeometry,Matrix4} from 'three';
 import {OBB} from 'three/addons/math/OBB.js';
 import {MeshBVH} from 'three-mesh-bvh';
+import {halt} from './halt.js';
 import {buildRoute,builds} from './builds.js';
 import {skyRoute,marshRoute} from './valley-route.js';
 import {hillsRoute,summitRoute} from './hills-route.js';
@@ -45,6 +46,57 @@ test('Sunset couplings clear adjacent corners and all four cars roll forward',()
      }
    }
  }
+});
+
+test('two loaded coaches and the empty rear wagon clear one another on every layout',async()=>{
+ const stock=assembleTrain({engine:await loadScene('emerald-express'),coachModel:await loadScene('LanternCoach')});
+ const {vehicles,positions}=stock;
+ assert.deepEqual(vehicles.slice(1).map(o=>o.name),['Lantern Coach','Lantern Coach','Crystal Wagon']);
+ assert.equal(stock.cabins.length,2);
+ const previous=new Float64Array(4);
+ const shells=vehicles.map((o,j)=>new OBB(new Vector3(),new Vector3(j?.064:.069,.067,j?.105:.155)));
+ const lines=[skyRoute,marshRoute,hillsRoute,summitRoute];
+ for(const space of [{},{scanned:true,x0:-2.75,x1:2.75,z1:3.4}]){
+   for(const i of builds.keys()){
+     const {path}=buildRoute(i,{scale:.8,glass:0,y:0,boxes:[],space},lines[i%4]);
+     previous.fill(-Infinity);
+     for(let d=0;d<(i<4?path.length:path.room+1);d+=.012){
+       stock.run(path,d,d,()=>{},0);
+       for(const [j,v] of vehicles.entries()){
+         assert.ok(positions[j]>previous[j],path.spec.name+' reversed '+j);
+         v.updateMatrix();
+         shells[j].center.set(0,.104,0).applyMatrix4(v.matrix);
+         shells[j].rotation.setFromMatrix4(v.matrix);
+         if(j)assert.ok(!shells[j].intersectsOBB(shells[j-1]),path.spec.name+' coupling '+j+' at '+d);
+         previous[j]=positions[j];
+       }
+     }
+   }
+ }
+ retireTrain(stock.root);
+});
+
+test('Sunset folds stay upright over crests and bends and the rear door meets every halt',async()=>{
+ const stock=assembleTrain({cab:await loadScene('SunsetCab'),trailer:await loadScene('SunsetTrailer')});
+ const folds=stock.root.getObjectByName('Sunset gangways').geometry.attributes.position;
+ const a=new Vector3(),b=new Vector3();
+ for(const [j,line] of [skyRoute,marshRoute,hillsRoute,summitRoute].entries()){
+   const {path}=buildRoute([1,3,6,12][j],{scale:.8,glass:0,y:0,boxes:[]},line);
+   const stop=halt(new Group(),line);
+   const at=path.room+stop.seat+stock.door;
+   stock.run(path,at,at,()=>{},0);
+   assert.ok(stock.vehicles[3].position.distanceTo(line.at(stop.seat))<.001);
+   for(let d=0;d<path.length;d+=.028){
+     stock.run(path,d,d,()=>{},0,1/72,.55);
+     // The vertical edges on every pleat and the bars below must point up.
+     for(let i=0;i<folds.count;i+=4){
+       a.fromBufferAttribute(folds,i);
+       b.fromBufferAttribute(folds,i+3).sub(a).normalize();
+       assert.ok(b.y>.92,'fold flipped at '+d);
+     }
+   }
+ }
+ retireTrain(stock.root);
 });
 
 test('rotating tyres clear the sculpted skirts at full suspension travel',async()=>{
@@ -115,20 +167,27 @@ test('shutter covers the whole asynchronous swap and mounts one train at a time'
    assert.equal(state.train,name);
    const mounted=[];
    root.traverse(o=>{if(['SunsetCab','SunsetTrailer','Bramble','LanternCoach','Crystal Wagon'].includes(o.name))mounted.push(o)});
-   assert.deepEqual(mounted.map(o=>o.name),[['Crystal Wagon','LanternCoach'],['SunsetCab','SunsetTrailer','SunsetTrailer','SunsetTrailer'],['Bramble']][index]);
+   assert.deepEqual(mounted.map(o=>o.name),[['LanternCoach','LanternCoach','Crystal Wagon'],['SunsetCab','SunsetTrailer','SunsetTrailer','SunsetTrailer'],['Bramble']][index]);
    if(index===1)assert.equal(mounted[1].geometry,mounted[3].geometry);
    for(const p of game.points)if(state.phase==='build')tick(p);
    if(index<2){
      until(()=>requests.length===index+1);
      assert.equal(requests[index],index?bramble:sunset);
      const shutter=root.getObjectByName('Brass and cedar shutter');
+     const track=root.getObjectByName('Room track');
+     assert.equal(track.visible,false);
      for(let j=0;j<70;j++)tick();
      assert.equal(shutter.material.uniforms.amount.value,1);
      assert.equal(state.train,name);
      assert.equal(state.phase,'shutter');
      await new Promise(resolve=>setImmediate(resolve));
    }
-   until(()=>state.round===index+2&&state.phase==='build');
+   for(let j=0;j<3000&&state.phase!=='build';j++){
+     tick();
+     assert.equal(root.getObjectByName('Room track').visible,state.phase!=='shutter');
+   }
+   assert.equal(state.round,index+2);
+   assert.equal(state.phase,'build');
  }
  assert.deepEqual(requests,[sunset,bramble]);
  game.dispose();

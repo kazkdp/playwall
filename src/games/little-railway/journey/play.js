@@ -9,7 +9,7 @@ import {passengers} from './passengers.js';
 import {assembleTrain,retireTrain,timetable,emerald,bramble,sunset} from './fleet.js';
 import {railAudio} from './rail-audio.js';
 import {trainSound} from './train-sound.js';
-import {washday} from './neighbours.js';
+import {washday,cottageX,cottageZ} from './neighbours.js';
 import {rails as scenicRails} from './scenic-track.js';
 import {halt,localService} from './halt.js';
 import {farewells,nextMoment} from './farewells.js';
@@ -24,14 +24,14 @@ import {shutter,closedAt,swapAt} from './shutter.js';
 import {atmosphere,sunlight,solarTime,steamCloud} from './daylight.js';
 import {trainLight} from './train-light.js';
 import {headlight} from './headlight.js';
-import {wayside} from './wayside.js';
+import {wayside,hang} from './wayside.js';
 import {joinery} from './joinery.js';
 import {skyWorld} from './sky.js';
 import * as T from 'three';
 import {trestle,mechanism,clamp} from './construction.js';
 import {exhaust,whistle} from './traction.js';
-import {group,mesh} from './art.js';
-import {lead,sweep,autoLay,layout,parked} from './route.js';
+import {group,mesh,pane} from './art.js';
+import {lead,sweep,layout,parked} from './route.js';
 import {builds,buildRoute,buildScale} from './builds.js';
 
 export function railway({audio,loadTrain,coachModel,PW,PH,group:stage,room,space,head,hillSky,marshModel,windroot,gateModel,scenery,trackKit,painting,billows,daySky},engine,sfx){
@@ -58,7 +58,7 @@ export function railway({audio,loadTrain,coachModel,PW,PH,group:stage,room,space
  const sky=skyWorld(root,w,h,y/scale,painting,billows,windroot,gateModel,skyHooks,daySky,light);
  const wind=root.getObjectByName('Windroot');
  const curtain=shutter(root,w,h,y/scale,sfx);
- const windHooks=skyHooks?.slice();
+ const windHooks=skyHooks?.slice()??[];
  const book=bookings(),stories=memories();
  const touch=charms(root);
  const mix=railAudio(audio,root,head),engineSound=mix??sfx;
@@ -96,20 +96,33 @@ export function railway({audio,loadTrain,coachModel,PW,PH,group:stage,room,space
    const mat=lit?new T.MeshStandardMaterial({color}):new T.MeshBasicMaterial({color});
    const o=new T.InstancedMesh(geo,mat,n);o.frustumCulled=false;moving.add(o);return o;
  }
- const outside=joinery(batch);
+ // The short fixed approaches, their supports and the completed route
+ // are in front of the glass. Withdraw them together before the shutter
+ // drops, including the frame where we wait for an asynchronous swap.
+ const table=group(moving);
+ table.name='Room track';
+ function roomBatch(...args){
+   const o=batch(...args);
+   table.add(o);
+   return o;
+ }
+ const outside=joinery(roomBatch);
  const inside={
    sleepers:batch(new T.BoxGeometry(.128,.014,.017),0x401f18),
    plates:batch(new T.BoxGeometry(.016,.002,.014),0x372e2a,capacity*2),
    screws:batch(new T.CircleGeometry(.00235,6).rotateX(-Math.PI/2).translate(0,.0015,0),0xd89743,capacity*2),
    rails:batch(new T.BoxGeometry(.0053,.009,1),0x897975,capacity*2)
  };
+ // The last fraction of a millimetre of the scenic steel overlaps the
+ // room steel at each gate. Mask those ends with the shutter as well.
+ for(const o of Object.values(inside))Object.assign(o.material,pane);
  // Interior rails overlap end to end. The end caps are buried inside
  // the next piece. Keep the room-side joinery and fasteners intact.
  const steel=inside.rails.geometry;
  steel.setIndex(Array.from(steel.index.array.slice(0,24)));
- const guides=batch(new T.BoxGeometry(.009,.005,1),0x36cfff,capacity*2,false);
- const ghost=batch(new T.BoxGeometry(.127,.003,.008),0x158bed,capacity,false);
- const pulse=batch(new T.BoxGeometry(.14,.006,.018),0xffc445,12,false);
+ const guides=roomBatch(new T.BoxGeometry(.009,.005,1),0x36cfff,capacity*2,false);
+ const ghost=roomBatch(new T.BoxGeometry(.127,.003,.008),0x158bed,capacity,false);
+ const pulse=roomBatch(new T.BoxGeometry(.14,.006,.018),0xffc445,12,false);
 
  const beacon=mesh(moving,new T.SphereGeometry(.019,14,10),new T.MeshBasicMaterial({color:0xffdf69}));
  // Rotating volumetric puffs share one instanced draw.
@@ -126,7 +139,7 @@ export function railway({audio,loadTrain,coachModel,PW,PH,group:stage,room,space
  const farewell=farewells(root);
  const destinations=[
    {land:wind,hooks:windHooks},
-   {land:marsh.land,hooks:marshHooks,route:marshRoute}
+   {land:marsh.land,hooks:marshHooks.slice(),route:marshRoute}
  ];
  destinations.push({land:hills.land,hooks:[],route:hillsRoute});
  destinations.push({land:summit.land,hooks:[],route:summitRoute});
@@ -134,11 +147,24 @@ export function railway({audio,loadTrain,coachModel,PW,PH,group:stage,room,space
    dest.station=halt(dest.land,dest.route??skyRoute);
    dest.locals=population(dest.land,dest.station.base,dest.land===hills.land?hills.ground:null);
  }
- const laundry=washday(destinations[0].station.base);
+ // Mount on the actual lintels, awning valance and tent ridge poles.
+ const [village,ferry,bakery,camp]=destinations;
+ const home=village.station.base;
+ if(windroot)hang(village.hooks,wind.getObjectByName('LR_IslandAnchor'),.15,.127,-.282,.60);
+ hang(village.hooks,home,cottageX-.213,.043+.199,cottageZ+.071,.75);
+ hang(village.hooks,home,.214,.269,-.172,1.09);
+ if(marshModel)hang(ferry.hooks,null,-.067,.409,-2.33,1.01);
+ hang(ferry.hooks,ferry.station.base,-.214,.269,-.172,1.02);
+ hang(bakery.hooks,null,-.188,.338,-2.366,.91);
+ hang(bakery.hooks,null,.1,.338,-2.366,.76);
+ hang(camp.hooks,camp.station.base,0,.397,-.283,1.2);
+ hang(camp.hooks,null,-1.65,.357,-15.25,1.32);
+ hang(camp.hooks,null,.87,.331,-15,1.09);
+ const laundry=washday(home);
  for(const {land} of destinations)atmosphere(land,light,worldToRail);
  const animateWayside=wayside(batch,scenery,skyHooks);
- const nodes=levitation(batch,trackKit);
- const bridge=trestle(batch,!!scenery),sounds=mechanism(sfx,mix?.fitting);
+ const nodes=levitation(roomBatch,trackKit);
+ const bridge=trestle(roomBatch,!!scenery),sounds=mechanism(sfx,mix?.fitting);
  const clouds=[];
  const previousStack=new T.Vector3(),tip=new T.Vector3();
  function puff(p,side=0,small=false,strength=1){
@@ -249,10 +275,10 @@ export function railway({audio,loadTrain,coachModel,PW,PH,group:stage,room,space
    farewell(state.phase==='return'?timer:-1,moment,glow);
    glow(lampPos.x,lampPos.y,lampPos.z,alternate?.022:.035);
    illuminate(path,distance,Math.max(light.night.value,state.route.bridge==='suspension'?.7:0));
-   nodes.draw(starts,elapsed,distance,glow);
-   animateWayside(bridge.fixtures,bridge.starts,
-     elapsed,locomotive.position,glow);
-   if(state.route.bridge==='suspension'){
+   if(table.visible)nodes.draw(starts,elapsed,distance,glow);
+   animateWayside(table.visible?bridge.fixtures:[],bridge.starts,
+     elapsed,locomotive.position,glow,Math.max(moment.gust,moment.rain),dusk);
+   if(table.visible&&state.route.bridge==='suspension'){
      for(const {p,i} of bridge.lamps){
        if(bridge.starts[i]!==null&&elapsed>bridge.starts[i]+.32)glow(p.x,p.y,p.z,.063);
      }
@@ -271,7 +297,7 @@ export function railway({audio,loadTrain,coachModel,PW,PH,group:stage,room,space
  let roomSegments,refreshInside,innerStart;
  let path,segments,points,builder,distance=parked,odometer=parked,elapsed=0,timer=0,dirty=true;
  let lastMagic=0,release=0,serviceTime=0,service,moment;
- let bridgeAnimating=false,lastStart=-1,help,bayRails,railMetres;
+ let bridgeAnimating=false,lastStart=-1,bayRails;
  const remoteHands=new Map();
  function beginBuild(){
    guideLight.value.w=0;
@@ -405,11 +431,9 @@ export function railway({audio,loadTrain,coachModel,PW,PH,group:stage,room,space
    state.beamCount=bridge.points.length;
    state.bridges=path.spec.bridge?1+path.spans.length:0;
    const spacing=(path.room-2*lead)/points.length;
-   railMetres=spacing*scale;
    // Attach by arc distance so a lower crossing never claims an upper bay.
    bayRails=bridge.distances.map(s=>Math.max(0,Math.min(points.length-1,Math.floor((s-lead)/spacing))));
    builder=sweep(points,scale);
-   help=autoLay(builder,railMetres);
    state.total=points.length;state.built=0;dirty=true;
  }
  plan();beginBuild();
@@ -495,19 +519,26 @@ export function railway({audio,loadTrain,coachModel,PW,PH,group:stage,room,space
    attribute.needsUpdate=true;
  }
  tracks();
- const rear=new T.Vector3(),front=new T.Vector3(),forward=new T.Vector3(0,0,1);
+ const rear=new T.Vector3(),front=new T.Vector3();
  function train(dt=0,speed=0){
    stock.run(path,distance,odometer,couple,release,dt,speed);
  }
- function couple(link,lead,end,trailer,nose=.1075,height=.046,overlap=.008){
+ function couple(link,lead,end,trailer){
+   const nose=.1075,height=.046;
    rear.set(0,height,-end).applyQuaternion(lead.quaternion).add(lead.position);
    front.set(0,height,nose).applyQuaternion(trailer.quaternion).add(trailer.position);
    link.position.lerpVectors(rear,front,.5);
-   link.scale.z=rear.distanceTo(front)+overlap;
-   link.quaternion.setFromUnitVectors(forward,front.sub(rear).normalize());
+   front.sub(rear);
+   link.scale.z=front.length()+.008;
+   link.rotation.set(-Math.atan2(front.y,Math.hypot(front.x,front.z)),Math.atan2(front.x,front.z),0,'YXZ');
  }
  train();
- function phase(name){state.phase=name;timer=0;remoteHands.clear()}
+ function phase(name){
+   state.phase=name;
+   table.visible=name!=='shutter';
+   timer=0;
+   remoteHands.clear();
+ }
  function readHands(hands){
    const samples=[];
    if(head)head.getWorldPosition(eye).applyMatrix4(worldToRail);
@@ -555,15 +586,15 @@ export function railway({audio,loadTrain,coachModel,PW,PH,group:stage,room,space
      }
    }else if(run==='shutter'){
      // Stop the shutter clock once the panel fully covers the window.
-     if(timer>=closedAt&&previousTime<closedAt&&changeTrain(state.round+1)){
-       timer=closedAt;
-       curtain.move(timer,()=>{});
-       return;
-     }
+     if(timer>=closedAt&&previousTime<closedAt&&changeTrain(state.round+1))timer=closedAt;
      if(curtain.move(timer,()=>{
        state.round++;plan();
        light.update.phase=summit.land.visible?1:marsh.land.visible?.68:hills.land.visible?.06:0;
      }))beginBuild();
+     // Even the overlapping rail tips and light sprites stay hidden while
+     // loading a replacement behind the fully seated panel.
+     moving.visible=!curtain.closed;
+     if(waiting)return;
    }else if(state.phase==='fasten'){
      if(elapsed>=lastStart+finish&&bridge.settled(elapsed)){
        const last=builder.order.at(-1);
@@ -577,9 +608,10 @@ export function railway({audio,loadTrain,coachModel,PW,PH,group:stage,room,space
      const samples=readHands(hands);
      const before=work.count;
      work.step(samples,dt);
-     // A deliberate chest-level sweep can start the crew from a seat.
-     if(head&&work.count===before&&((!work.count&&timer>.65)||state.planner?.fallback||
-        (timer>3.5&&points.every((q,i)=>work.made[i]||q.distanceTo(eye)*scale>.78)))){
+     // Repeated short seated strokes can reach distant or obstructed
+     // stretches. A casual wave near an accessible plan cannot start it.
+     if(head&&work.count===before&&(state.planner.fallback||timer>.65&&
+        (work.count>0||points.every(q=>q.distanceTo(eye)*scale>.68)))){
        for(const id of remoteHands.keys())if(!samples.some(h=>h.id===id))remoteHands.delete(id);
        for(const {id,p,tip} of samples){
          if(tip)continue;
@@ -589,23 +621,26 @@ export function railway({audio,loadTrain,coachModel,PW,PH,group:stage,room,space
          }
          const a=remoteHands.get(id);
          if(!a||a.last.distanceTo(p)*scale>.14){
-           remoteHands.set(id,{start:p.x,last:p});continue;
+           remoteHands.set(id,{lo:p.x,hi:p.x,last:p});continue;
          }
          a.last=p;
-         const stroke=Math.abs(p.x-a.start)*scale;
+         a.lo=Math.min(a.lo,p.x);a.hi=Math.max(a.hi,p.x);
+         const stroke=(a.hi-a.lo)*scale;
          if(stroke>=(state.planner.fallback ? .12 : .16)){
-           work.mend(Math.max(1,Math.floor(stroke/railMetres)));
-           a.start=p.x;
+           work.advance();
+           a.lo=a.hi=p.x;
          }
        }
      }else remoteHands.clear();
-     help(dt);
      // The track itself responds to the nearest palm or fingertip.
-     // While idle, a soft highlight runs along the opening stretch.
+     // While idle, show the next unfinished stretch on the line itself.
      const light=guideLight.value,near=work.focus>=0;
      const hint=(timer%3.6)/2.45;
-     if(near||(!work.count&&!state.planner.fallback&&hint<1)){
-       const u=near?work.focus:hint*Math.min(18,points.length-1);
+     if(near||(work.count<points.length&&!state.planner.fallback&&hint<1)){
+       const first=near?work.focus:work.made.indexOf(false);
+       let end=first;
+       while(!near&&end<first+18&&work.made[end+1]===false)end++;
+       const u=first+(end-first)*hint;
        const a=points[Math.floor(u)],b=points[Math.ceil(u)],k=u%1;
        light.set(a.x+(b.x-a.x)*k,a.y+(b.y-a.y)*k,a.z+(b.z-a.z)*k,
          near?.96:.76*Math.sin(Math.PI*hint)**2);
@@ -637,7 +672,6 @@ export function railway({audio,loadTrain,coachModel,PW,PH,group:stage,room,space
    }
    if(state.phase!=='build')guideLight.value.w=0;
    if(dirty)tracks();
-   guides.visible=ghost.visible=state.phase!=='shutter';
    pulse.count=0;
    if(state.phase==='gold'){
      const s=timer/1.15*path.room;

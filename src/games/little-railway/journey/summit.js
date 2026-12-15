@@ -218,7 +218,7 @@ function reflections(parent,grain){
      if(car.position.z>.16)continue;
      const length=j?.196:.273;
      const steam=name===emerald;
-     const low=steam&&j===1;
+     const low=steam&&j===vehicles.length-1;
      put(car,0,.054,0,.111,.079,length,0x172a49);
      if(low)continue;
      const cab=steam&&!j;

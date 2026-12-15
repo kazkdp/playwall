@@ -89,5 +89,5 @@ export function shutter(root,w,h,y,sfx){
    last=screen.visible?time:0;
    return !screen.visible;
  }
- return {move,get bottom(){return (.5-amount.value)*h*extent-y}};
+ return {move,get closed(){return amount.value===1},get bottom(){return (.5-amount.value)*h*extent-y}};
 }

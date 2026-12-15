@@ -87,6 +87,7 @@ export function layout(w,h,space,boxes,glass,eyeY){
 export function sweep(points,scale=1){
   const made=points.map(()=>false),prev=new Map(),order=[],direction=[];
   const delta=new Vector3(),offset=new Vector3();
+  const anchors=new Map();
   let focus=-1;
   function mark(i,dir){
     made[i]=true;
@@ -94,10 +95,11 @@ export function sweep(points,scale=1){
     order.push(i);
   }
   function step(samples,dt){
-    let closest=(.21/scale)**2;
+    let closest=(.21/scale)**2,retraced=false;
+    const before=order.length;
     focus=-1;
     const ids=new Set(samples.map(s=>s.id));
-    for(const id of prev.keys())if(!ids.has(id))prev.delete(id);
+    for(const id of prev.keys())if(!ids.has(id)){prev.delete(id);anchors.delete(id)}
     for(const {id,p,tip} of samples){
       // Light the nearest unbuilt section even before the first stroke.
       for(let i=0;i<points.length;i++){
@@ -106,19 +108,25 @@ export function sweep(points,scale=1){
         if(d<closest){closest=d;focus=i}
       }
       const a=prev.get(id);
-      if(!a||!dt){prev.set(id,p.clone());continue}
+      if(!a||!dt){prev.set(id,p.clone());anchors.delete(id);continue}
       const d2=delta.subVectors(p,a).lengthSq();
       if(d2*scale*scale<.012**2)continue;
       if(d2<=.20**2){
         const range=(tip?.079:.107)/scale;
         // Keep the physical stroke order, including a right-to-left pass.
         const hits=[];
+        let along=false;
         for(let i=0;i<points.length;i++){
-          if(made[i])continue;
           offset.subVectors(points[i],a);
           const f=Math.min(1,Math.max(0,offset.dot(delta)/d2));
-          if(offset.addScaledVector(delta,-f).lengthSq()<range*range)hits.push(i);
+          if(offset.addScaledVector(delta,-f).lengthSq()>=range*range)continue;
+          if(made[i])along=true;
+          else hits.push(i);
         }
+        if(along){
+          if(!anchors.has(id))anchors.set(id,a.clone());
+          if(anchors.get(id).distanceTo(p)*scale>=.12)retraced=true;
+        }else anchors.delete(id);
         if(hits.length){
           const i=hits[0];
           const tangent=offset.subVectors(points[Math.min(points.length-1,i+1)],points[Math.max(i-1,0)]);
@@ -126,9 +134,15 @@ export function sweep(points,scale=1){
           if(dir<0)hits.reverse();
           for(const j of hits)mark(j,dir);
         }
-      }
+      }else anchors.delete(id);
       a.copy(p);
     }
+    // Sweeping back along a finished stretch can feed the distant bends.
+    // Count either fingertip or palm travel once. No progress while idle.
+    if(retraced&&order.length===before)advance();
+    if(order.length!==before)anchors.clear();
+    // Join a missed sleeper or two on the final pass.
+    if(order.length>before&&made.length-order.length<=2)advance();
     return order.length===made.length;
   }
   // Finish the smallest enclosed gap first. Otherwise extend a built edge
@@ -147,25 +161,15 @@ export function sweep(points,scale=1){
     }
     for(let i=start;limit>0&&made[i]===false;i+=dir,limit--)mark(i,dir);
   }
-  return {made,order,direction,get count(){return order.length},get focus(){return focus},step,mend};
-}
-
-// When a hand keeps moving, let it lead. Ease back into automatic
-// assembly after a pause, with a little extra time for the longer lines.
-export function autoLay(work,metres){
-  const count=work.made.length;
-  const rate=count/Math.min(8.2,4.6+.58*metres*count);
-  let idle=0,budget=0,previous=0;
-  return dt=>{
-    if(!work.count||work.count===work.made.length)return;
-    const step=Math.min(dt,.1);
-    if(work.count!==previous){idle=0;budget=0}
-    idle+=step;
-    budget+=rate*step*Math.min(1,Math.max(0,(idle-.17)/.36));
-    if(budget>=1){
-      work.mend(Math.floor(budget));
-      budget%=1;
+  function advance(){
+    // A short pass covers at most one eighth of the line, even on a
+    // full-room plan. Spend the stroke on the nearest remaining gaps.
+    let left=Math.ceil(made.length/8);
+    while(left>0&&order.length<made.length){
+      const before=order.length;
+      mend(left);
+      left-=order.length-before;
     }
-    previous=work.count;
-  };
+  }
+  return {made,order,direction,get count(){return order.length},get focus(){return focus},step,advance};
 }

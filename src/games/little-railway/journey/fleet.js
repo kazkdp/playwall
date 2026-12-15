@@ -1,4 +1,4 @@
-import {BoxGeometry,CircleGeometry,Group,MeshStandardMaterial,RingGeometry,Vector3} from 'three';
+import {BufferGeometry,Float32BufferAttribute,DynamicDrawUsage,Matrix4,MeshBasicMaterial,BoxGeometry,CircleGeometry,Group,MeshStandardMaterial,RingGeometry,Vector3} from 'three';
 import {fitRunningGear} from '../model/motion.js';
 import {driver,group,kit,mesh,passengerCoach,wagon} from './art.js';
 import {carriage,suspension} from './carriage.js';
@@ -6,7 +6,9 @@ import {followCoach} from './coach.js';
 import {hitch,coachHitch} from './route.js';
 
 export const emerald='Emerald Express',sunset='Sunset Local',bramble='Bramble';
-const lastDoor=coachHitch+.255;
+// 25 mm of daylight between the 271 mm cab and 199 mm trailer shells.
+const cabSpacing=.260,localSpacing=.224;
+export const lastDoor=cabSpacing+2*localSpacing;
 
 // Show each train on a separate blueprint first. After this introduction
 // keep a train for a whole world, with no repeat at a shuffle boundary.
@@ -140,28 +142,63 @@ function animateWipers(shell,angle){
 // Reuse the two-axle solver. Carry the small extra spacing through the
 // entire rake, so the next drawbar cannot eat up a previous extension.
 export function sunsetFollowers(vehicles){
- const follow=vehicles.slice(1).map((o,i)=>followCoach(vehicles[i],o,i?.255:hitch,i?.102:.14,.17));
+ const follow=vehicles.slice(1).map((o,i)=>followCoach(vehicles[i],o,i?localSpacing:cabSpacing,{length:i?.102:.14,height:.17}));
  return (path,distance,positions)=>{
    positions[0]=distance;
    for(let i=0;i<follow.length;i++){
      const d=positions[i];
-     positions[i+1]=d-(i?.255:hitch)-follow[i](path,d);
+     positions[i+1]=d-(i?localSpacing:cabSpacing)-follow[i](path,d);
    }
  };
 }
 
-// One flexible vestibule per coupling. The folds and drawbar share the
-// same geometry and draw call, stretching between the two end doors.
-function gangways(parent){
- const k=kit(parent);
- k.box(0x242632,0,0,0,.033,.071,1);
- k.box(0x302930,0,-.048,0,.009,.009,1);
- for(let i=-3;i<=3;i++)k.box(0x554f52,0,0,i*.122,.038,.076,.045);
- const first=k.finish();
- first.name='Sunset gangway';
- const links=[first,first.clone(),first.clone()];
- parent.add(links[1],links[2]);
- return links;
+// Pleats join corresponding corners on the two sprung end walls. Unlike
+// a rotated box there is no ambiguous roll when the train reverses heading.
+// All three bellows and their drawbars share one small dynamic vertex buffer.
+function gangways(parent,units){
+ const rgb=[],faces=[],vertices=[],frames=units.map(()=>new Matrix4());
+ function tube(link,y,w,h,folds){
+   for(let j=0;j<=folds;j++){
+     const ridge=j%2?.002:0,shade=folds===1?.019:ridge?.093:.022;
+     for(let c=0;c<4;c++){
+       const x=(c===0||c===3?-1:1)*(w+ridge);
+       const top=y+(c<2?-1:1)*(h+ridge);
+       const a=vertices.length;
+       vertices.push({link,x,y:top,t:j/folds});
+       rgb.push(shade*.90,shade*.92,shade);
+       if(j===folds)continue;
+       const b=c===3?a-3:a+1;
+       faces.push(a,a+4,b+4,a,b+4,b);
+     }
+   }
+ }
+ for(let i=0;i<units.length-1;i++){
+   tube(i,.094,.016,.034,10);
+   tube(i,.046,.0045,.0045,1);
+ }
+ const g=new BufferGeometry(),pos=new Float32BufferAttribute(vertices.length*3,3);
+ pos.setUsage(DynamicDrawUsage);
+ g.setAttribute('position',pos);
+ g.setAttribute('color',new Float32BufferAttribute(rgb,3));
+ g.setIndex(faces);
+ const o=mesh(parent,g,new MeshBasicMaterial({vertexColors:true}));
+ o.name='Sunset gangways';
+ const a=new Vector3(),b=new Vector3();
+ return ()=>{
+   for(let i=0;i<units.length;i++){
+     const {frame,body}=units[i];
+     frame.updateMatrix();body.updateMatrix();
+     frames[i].multiplyMatrices(frame.matrix,body.matrix);
+   }
+   for(let i=0;i<vertices.length;i++){
+     const {link,x,y,t}=vertices[i];
+     a.set(x,y,link?-.093:-.129).applyMatrix4(frames[link]);
+     b.set(x,y,.093).applyMatrix4(frames[link+1]);
+     a.lerp(b,t);
+     pos.setXYZ(i,a.x,a.y,a.z);
+   }
+   pos.needsUpdate=true;
+ };
 }
 
 function motorCar(parent,{bramble:tram,cab,trailer}){
@@ -178,7 +215,7 @@ function motorCar(parent,{bramble:tram,cab,trailer}){
    const k=kit(units[3].frame,true);
    for(const x of [-.036,.036])k.box(0xff2b18,x,.067,-.103,.009,.009,.002);
    k.finish(true).name='Local tail lights';
-   links=gangways(parent);
+   links=gangways(parent,units);
    follow=sunsetFollowers(units.map(v=>v.frame));
  }
  const positions=new Float64Array(4),p=new Vector3(),cabin=carriage(!!tram);
@@ -194,8 +231,8 @@ function motorCar(parent,{bramble:tram,cab,trailer}){
      for(const axle of axles)axle.rotation.x=travel/radius;
      const lean=springs[i](frame,travel,dt,speed);
      if(!i)bank=lean;
-     if(i)couple(links[i-1],units[i-1].frame,i===1?.132:.096,frame,.096,.094,.025);
    }
+   links?.();
  }
  function accents(time,night,glow,dt,speed,garden){
    if(!tram){
@@ -230,32 +267,52 @@ function motorCar(parent,{bramble:tram,cab,trailer}){
 }
 
 function steam(parent,{engine,coachModel}){
- const drive=fitRunningGear(engine),positions=new Float64Array(3);
+ const drive=fitRunningGear(engine);
  parent.add(engine);
  driver(engine);
  const {car,wheels}=wagon(parent);
- const {coach,axles}=coachModel?passengerCoach(parent,coachModel,wheels):{};
- const follow=coach&&followCoach(car,coach),spring=coach&&suspension(coachModel,true,2);
- const link=mesh(parent,new BoxGeometry(.009,.009,1),new MeshStandardMaterial({color:0x392b24}));
- const bar=coach?link.clone():null;
- if(bar)parent.add(bar);
- return {name:emerald,positions,cabins:coach?[coachModel]:[],vehicles:[engine,car,coach].filter(Boolean),receiver:car,
-   lamp:engine.getObjectByName('Headlamp').position,door:coach?coachHitch:hitch,
+ const vehicles=[engine],cabins=[],axles=[],springs=[];
+ if(coachModel){
+   // The duplicate shares the coach shell, chassis, glazing and wheels.
+   // The two bodies have their own suspension and assigned passengers.
+   const first=passengerCoach(parent,coachModel,wheels);
+   const second=first.coach.clone();
+   parent.add(second);
+   vehicles.push(first.coach,second);
+   const twin=o=>second.children[first.coach.children.indexOf(o)];
+   cabins.push(coachModel,twin(coachModel));
+   axles.push(first.axles,first.axles.map(twin));
+   for(const [i,cabin] of cabins.entries())springs.push(suspension(cabin,true,i+1));
+   parent.add(car);
+ }
+ vehicles.push(car);
+ axles.push(wheels);
+ const positions=new Float64Array(vehicles.length);
+ const bar=mesh(parent,new BoxGeometry(.009,.009,1),new MeshStandardMaterial({color:0x392b24}));
+ const links=vehicles.slice(1).map((v,i)=>{
+   const spacing=i?.255:hitch;
+   const follow=followCoach(vehicles[i],v,spacing,{
+     length:i?.105:.155,width:i?.064:.069,height:.171,frontWidth:.064,frontLength:.105
+   });
+   const link=i?bar.clone():bar;
+   if(i)parent.add(link);
+   return {follow,link,spacing};
+ });
+ return {name:emerald,positions,cabins,vehicles,receiver:car,
+   lamp:engine.getObjectByName('Headlamp').position,door:coachModel?coachHitch:hitch,
    vent:engine.getObjectByName('Exhaust').position,pipe:engine.getObjectByName('Whistle').position,
    run(path,distance,odometer,couple,release,dt=0,speed=0){
-     positions[0]=distance;positions[1]=distance-hitch;
+     positions[0]=distance;
      path.pose(engine,distance,.086);
-     path.pose(car,distance-hitch,.115);
-     if(coach){
-       const extension=follow(path,distance);
-       positions[2]=distance-coachHitch-extension;
-       spring(coach,odometer-extension,dt,speed);
-       for(const axle of axles)axle.rotation.x=(odometer-extension)/radius;
-     }
      drive(odometer,release);
-     for(const axle of wheels)axle.rotation.x=odometer/radius;
-     couple(link,engine,.155,car);
-     if(coach)couple(bar,car,.1075,coach);
+     for(let i=0;i<links.length;i++){
+       const {follow,link,spacing}=links[i],d=positions[i];
+       positions[i+1]=d-spacing-follow(path,d);
+       const travel=odometer+positions[i+1]-distance;
+       springs[i]?.(vehicles[i+1],travel,dt,speed);
+       for(const axle of axles[i])axle.rotation.x=travel/radius;
+       couple(link,vehicles[i],i?.1075:.155,vehicles[i+1]);
+     }
    }};
 }
 

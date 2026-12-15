@@ -7,7 +7,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Group,Vector3} from 'three';
 import {buildRoute,builds} from './builds.js';
-import {layout,sweep,autoLay} from './route.js';
+import {layout,sweep} from './route.js';
 const compact={boxes:[],scale:.8,glass:0,y:0};
 test('track is continuous, distance indexed and both bogies follow the track',()=>{
  for(const extra of builds.keys()){
@@ -57,23 +57,18 @@ test('one fingertip lays the joints in the direction of the stroke from either s
  }
 });
 
-test('assistance waits for a stroke and finishes steadily after the hand leaves',()=>{
+test('a pause or hand jitter holds the line until the next deliberate stroke',()=>{
  for(const n of [37,323])for(const fps of [30,72,90]){
    const work=sweep(Array.from({length:n},(_,i)=>new Vector3(.03*i,0,0)));
-   const help=autoLay(work,.03);
-   for(let i=0;i<fps;i++)help(1/fps);
-   assert.equal(work.count,0);
-   work.mend(1);
-   help(.8); // A frame stall must not skip the lead-in.
-   assert.equal(work.count,1);
-   let duration=0;
-   while(work.count<n&&duration<10){
-     help(1/fps);duration+=1/fps;
-   }
-   assert.equal(work.count,n);
-   const target=n===37?5.35:8.42;
-   assert.ok(Math.abs(duration-target)<.14,'duration '+duration+' at '+fps+' Hz');
-   assert.deepEqual(work.order,Array.from({length:n},(_,i)=>i));
+   const touch=x=>work.step([{id:'left',p:new Vector3(x,0,0)}],1/fps);
+   for(let i=0;i<fps;i++)touch(i*.16/fps);
+   const before=work.count;
+   assert.ok(before>0&&before<n);
+   for(let i=0;i<3*fps;i++)touch(.1+.015*Math.sin(i));
+   for(let i=0;i<12*fps;i++)work.step([],1/fps);
+   assert.equal(work.count,before);
+   for(let i=0;i<=fps;i++)touch(.15-i*.15/fps);
+   assert.equal(work.count,before+Math.ceil(n/8));
  }
 });
 
@@ -442,15 +437,14 @@ test('cedar stays seated on pitched sleepers while the stone moves independently
  assert.notDeepEqual(batches[0].instanceMatrix.array,stone);
 });
 
-test('automatic construction waits for contact and fills enclosed gaps first',()=>{
+test('assisted strokes fill enclosed gaps first',()=>{
  const work=sweep(Array.from({length:56},(_,i)=>new Vector3(.03*i,0,0)));
- const help=autoLay(work,.03);
- const tick=x=>{work.step(x==null?[]:[{id:'right',p:new Vector3(x,0,0)}],.05);help(.05)};
+ const tick=x=>{work.step(x==null?[]:[{id:'right',p:new Vector3(x,0,0)}],.05)};
  for(let i=0;i<100;i++)tick(null);
  assert.equal(work.count,0);
  tick(.42);tick(.45);tick(null);tick(.81);tick(.84);
  assert.ok(!work.made[21]);
- for(let i=0;i<40&&!work.made[21];i++)tick(null);
+ work.advance();
  assert.ok(work.made[21]&&!work.made[0]&&!work.made.at(-1));
 });
 
