@@ -1,58 +1,53 @@
-# Little Railway · The Living Railway · Quest playtest
+# The Little Railway · PlayWall on Quest 3
 
-Game-only work under `src/games/little-railway/`. Follow root AGENTS.md. Leave mines and core wall untouched.
-Winter camp follows `8f1c21d`. Hollow Mk II models and Blender guide come from Antigravity delivery `30a1b29`. Base new work on current main.
-Run both GLB validators under blender/trains after rebaking. Kas confirmed the train build e13e9af on Quest. The four-world update awaits headset checks.
-Quest confirmed the ceiling fix on bb3717d. Play-space bounds span the entire scan and cannot identify an interior corner.
-Railway independently validates vertical bounds for furniture filtering and track clearance.
+Last gameplay build `1bd6eec` deployed successfully to [GitHub Pages](https://kazkdp.github.io/playwall/?perf=1&v=1bd6eec). Kas reported smooth Quest play on `e13e9af`. Headset feedback on the four-world update is pending.
+Fetch current `origin/main` for gameplay work. Read root `AGENTS.md`, the game `README.md` and `blender/trains/REPORT.md`. Work only under `src/games/little-railway/`. Leave mines, other games and the core wall untouched.
 
-## Active contracts
-- `game.js` loads Emerald on entry and stages replacements under the closed shutter. Missing alternates fall back to Emerald or the last working train.
-- `journey/play.js` defaults to mineEnabled=false. Build → gold → lap with optional wave → return.
-- Three train designs and 14 track recipes are final. Defer Rain Valley. Every two trips the shutter cycles Windroot → Lantern Marsh → Honeywind Hills → Starfall Summit. Freight keeps the original two worlds.
-- Keep mineEnabled off. The eight freight journeys, SDK interaction and geode remain available in code.
-- `builds.js` supplies 14 modular recipes. `room-route.js` fits independent wings and hills.
-- `adventure.js` handles over/under crossings and coils. `route.js` measures the shared 3D path.
-- Preserve the two x=±0.36 sockets at z=0 in rail space, hitch 0.2975 and parked distance −0.30.
-- Cap uniform scale at 0.80, target 50 cm below starting eyes (11 cm lower), lock on entry and the blueprint fixed per round. Retain short-stroke assistance.
-- Missing scans use compact dimensions. Known limits and furniture constrain the plan.
-- Add ?debug=1 for the local planner card with scan values, raw/kept counts and rejections.
-- The core supplies bounded XR meshes as world boxes. Retain labels on conversion to stage space.
-- envelope.js excludes shells and slabs before sizing and fitting. It samples the train plus local deck bounds.
-- Meadow Loop stays compact. Later builds use open +Z up to 2.85 rail metres and fit each side independently.
-- Centreline limits in rail metres are 0.90 ordinary, 0.96 coil, 1.16 Summit coil.
-- Main bends at 2.46 rail metres, longer slalom/multi-span trips and obstacle detours up to 2.85.
-- Full-room profiles reach ±31–38 cm on the larger rides. Compact rooms limit grade and vertical range.
-- High Suspension (#6) and Summit Express (#13) attach each bay to its matching sleeper on the same pass.
-- Both gates seat on a TrackKit stone at rail y=-.062, z=-.026, scaled down near an edge. Keep lower lamps off.
-- levitation.js leaves 1 m along either approach and 2 m between other stones. Skip furniture and stacked turns.
-- Windroot replaces the hanging railway lamps with stones. Smaller Lantern Marsh stones sit over elevated bays.
-- TrackKit.glb retains the uploaded WebP atlas. LR_Yoke is a separate fixed mesh with straps 2 mm proud.
-- Align yoke with sleeper pitch, seated 1 mm into the wood. Only the stones bob. Use procedural fallback without GLB.
-- Run python src/games/little-railway/blender/track_kit/run.py from repo root for a new 128-sample bake.
-- Low obstructions may trigger an eased rise. Crossings lift together to preserve separation.
-- Ignore flush wall boxes within 3 cm of the glass. Only full, usable scans constrain extents.
-- All recipes rejected means state.planner.fallback=true and a classic assisted Meadow Loop.
-- Clearance is unverified in fallback. A 12 cm sideways chest stroke helps there or when all guides are distant.
-- One palm or fingertip sweep starts automatic construction. A seated 16 cm chest sweep also works. Freight keeps its original assistance.
-- Initialise the flock hidden. Update world animation and room guides. Rebuild fixed scenic-track.js rails once per plan.
+## Direction agreed with Kas
+- The three train designs and the basic track designs are finished. Preserve all 14 recipes. Refine the four existing worlds. Rain Valley is deferred.
+- Aim for Studio Ghibli-inspired magical realism, nostalgic Japanese country railways and the illusion of a much larger world beyond the glass. Keep the trains centre stage.
+- Negative space is king. Let distance, silhouette, light, sound and a few well-timed movements suggest the rest. Keep the centre open, especially on the lake.
+- Every action needs a reason, a place to begin and somewhere to go. The three departing swallows are the benchmark. Avoid sudden appearances, oversize characters and constant loops.
+- Leave some journeys quiet. Vary the cast and let people remember earlier trips. Watching alone should always be enough. Preserve automatic construction and departure.
+- Kas is comfortable spending some Quest headroom on visible improvements. Measure the result and optimise where needed. Reuse assets and favour Three.js illusions. Antigravity handles expensive Blender modelling and baking.
 
-## Travelling home
-- Seven Waystops paused. game.js omits their GLB. Only freight and explicit Waystop runs mount the receiving dock and chest.
-- passengers.js uses one instanced draw across the mounted train. Keep the Lantern Coach ink mask. occupants.js seats Mk II drivers and passengers using interiors.json dimensions.
-- service.js assigns varied occupants, remembers empty seats and uses the halt.js clock. Do not reset the cast on a blueprint change.
-- Round 2 rear passenger meets a friend at the distant Windroot halt. The cottage window lights after the walk.
-- greetings.js and charms.js use wall input. Optional bell, lamp, palm lights, cupped steam and waves. Keep automatic departure.
-- daylight.js shades distant details with haze and a night wash. Mark actual lamps separately. Introduce residents on the first visit. Later visits can be quiet.
-- One of rounds 7–8 has an aurora whale. Later visits may be quiet. Fit the flight to the initial view. Keep the white foxes on the other circuit. Use elapsed time so the animals move during station calls.
+## Journey through the four worlds
+- `game.js` loads only Emerald initially. Stage swaps under the closed shutter, mount one train at a time and retain the working fallback.
+- Keep `mineEnabled=false` in `journey/play.js`. The seven original Waystops remain paused and their GLB stays unloaded. Only freight and explicit Waystop runs use the receiving dock and chest.
+- Windroot 1–2 starts with Emerald Express, Crystal Wagon and Lantern Coach on Meadow Loop. The first shutter brings Sunset Local Mk II and three trailers to Flying Eight. The rear passenger meets a friend and walks home before the cottage lights up.
+- Lantern Marsh 3–4 features Bramble Mk II. Round 3 brings rain, matching ripples, a fishing line lifting and frogs going quiet. Round 4 sends the red parcel if it has yet to travel.
+- Honeywind Hills 5–6 receives the parcel at the bakery. Look for the lamb on one trip and a cyclist behind the mill on the other. From round 5 shuffle trains once per world without immediate repeats.
+- Starfall Summit 7–8 has one aurora whale flight and a separate white fox crossing. Later visits can be quiet. Fit flight height to the initial view. Keep the animals moving during stops.
+- The four worlds repeat in pairs. The cottage garden, delivered parcel and fox trail reward return visits. A new game starts on Meadow Loop even with saved progress.
 
-## Worlds and checks
-- marsh.js shares the willow and ferry lighting with their reflections. Keep the paper panel mask aligned to blender/marsh/build.py. koi.js supplies koi and lilies.
-- halt.js and platform.js share the stop clock. memories.js keeps only reunion, parcel and pawprint progress locally. weather.js times air, gusts, showers and ambient calls.
-- fleet.js and rail-audio.js share axle distances. train-light.js projects gate and halt light onto rolling stock. Round 1 Meadow Loop has Emerald Express, Crystal Wagon and Lantern Coach. The first shutter swaps trains within Windroot.
-- Round 2 Flying Eight has Sunset Local (cab + 3 shared trailers). Rear door opens at the platform. Rounds 3–4 use solo Bramble in Lantern Marsh.
-- From round 5 shuffle once per world without immediate repeats. Mk II lead wheelbase 156 mm, trailer 115 mm. See blender/trains/REPORT.md for sockets.
-- summit.js and polar-night.js share the ice level at y=-.13. Keep the centre open. The 30.9 m line runs straight to z=-11.14. The passenger platform sits at z=-14 in the far loop.
-- neighbours.js uses 112.5 mm for a full-height traveller. Keep the three swallows in breeze.js. Four white foxes pass under both tracks between z=-5.4 and -7.82.
-1. Quest check bell and lantern brushes, palm lights, station salute, rain on round 3, post on 4–5, cyclist on 6 and return visits. Keep whale trips clear.
-2. Use https://kazkdp.github.io/playwall/?perf=1 (journey/performance.js) for local cadence, Game JS and optional GPU times. Test all worlds after 15 minutes.
+## Active systems in journey/
+- `memories.js` stores only homecoming, parcel stage and crossing direction in `playwall.little-railway.stories.v1`. Blocked storage falls back to session memory. Use a fresh browser profile to check first-time stories.
+- `service.js`, `halt.js` and `platform.js` coordinate bookings, the 2.65 s stop, door, keeper’s lamp and parcel. Preserve occupied and vacated seats across blueprints.
+- `passengers.js` and `occupants.js` share one instanced draw. Keep the Lantern Coach ink mask, open Mk II windows, real seated figures and measured `interiors.json` sockets.
+- `fleet.js`, `carriage.js`, `rail-audio.js` and `train-light.js` handle suspension, head-relative sound, axle timing and lighting. Occasional embers, lamp sequences and fireflies skip whale trips.
+- `greetings.js` and `charms.js` use existing wall hand samples for waves, cupped steam, palm lights and a brushed bell or paper lamp. Omit fittings on fallback or unsafe spans.
+- `weather.js` coordinates the ambient mixer and weather. Keep the sky, rain, reflections and night lighting coherent in both eyes. `daylight.js` distinguishes actual lamps from scenery.
+- `sky.js`, `breeze.js` and `neighbours.js` cover clouds, swallows and distant residents. A full-height traveller is 112.5 mm.
+- `marsh.js` and `koi.js` share the waterline. Keep the ferry pane mask aligned to `blender/marsh/build.py`.
+- `honeywind.js` and `hillside.js` share ground heights.
+- `summit.js` and `polar-night.js` share ice y=−0.13. The 30.9 m lake route runs straight to z=−11.14 and stops at z=−14. Foxes cross beneath both tracks.
+
+## Engineering contracts
+- `builds.js`, `room-route.js`, `adventure.js` and `route.js` fit and measure independent wings, hills and crossings. Rebuild fixed `scenic-track.js` rails once per plan.
+- Preserve rail-space sockets x=±0.36 at z=0, hitch 0.2975 and parked distance −0.30. Wheelbases are 86 mm Emerald, 156 mm Mk II leads and 115 mm trailers. Run both train GLB validators after any rebake.
+- Cap scale at 0.80, target 50 cm below starting eyes, lock on entry and keep each round’s blueprint fixed. A palm or fingertip sweep starts construction. Keep the seated 16 cm chest sweep.
+- `envelope.js` filters shells and slabs and checks train and deck bounds. Keep XR box labels, validate vertical bounds independently and ignore flush wall boxes within 3 cm. Whole-room bounds cannot identify an interior corner.
+- Use compact dimensions without a usable scan. Respect known furniture. If all recipes fail, retain assisted Meadow Loop with `state.planner.fallback=true`. Clearance is unverified there. Keep 12 cm sideways assistance and `?debug=1` diagnostics.
+- Centreline limits are 0.90 ordinary, 0.96 coil and 1.16 Summit coil in rail metres. Main bends reach 2.46, longer rides up to 2.85 along +Z. Lift crossing levels together. Match bridge bays to sleepers on rounds 6 and 13.
+- `levitation.js` keeps stones 1 m from gates and 2 m apart, clear of furniture and stacked turns. Gate mounts sit at y=−.062, z=−.026 and scale down near edges. Keep lower gate lamps off.
+- Preserve the TrackKit WebP atlas and procedural fallback. Pitch the fixed LR_Yoke with the sleeper, inset 1 mm with straps 2 mm proud. Only the stones bob.
+- Full rooms can reach ±31–38 cm vertically. Compact rooms limit grade and height. Retain the ceiling fix from `bb3717d`.
+
+## Verification
+The release passed 230 railway tests, 189 repository tests, production build and a 16-round browser simulation. IWER passed construction, bell, wave and menu return despite optional visual model download failures. Browser Game JS P95 was about 0.2 ms. Physical Quest GPU timing remains unknown.
+From the game folder run `node --test journey/*.test.mjs model/*.test.mjs`. Follow the root testing tiers for future releases.
+
+## Recommended next steps
+1. Start with Kas’s feedback on `1bd6eec`. Check whether the bell, palm lights and station salute are discoverable, the shower and audio feel natural, and the parcel can be followed from the usual seated view. Compare fresh and returning visits.
+2. I recommend a timing and visibility pass based on what Kas actually missed. If the train hides the keeper or handoff, adjust the walk, silhouette and lamp cue first. Preserve quiet stretches and leave the whale its own moment.
+3. Recheck `?perf=1` after 15 minutes across all four worlds, including shutter changes. Compare missed frames, Game JS and GPU P95 where available. Prioritise measured hitches. Keep the existing headroom target in the README.
