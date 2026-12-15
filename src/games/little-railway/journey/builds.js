@@ -1,7 +1,6 @@
-// Track playtest. Freight mode still has its own level berth and mine clearance.
 import {adventure} from './adventure.js';
 import {clearance,fitWings,hasRoomBounds} from './room-route.js';
-import {measure,route} from './route.js';
+import {measure,meadowLoop} from './route.js';
 import {furnitureBoxes} from './envelope.js';
 import {radius} from './valley-route.js';
 
@@ -137,7 +136,7 @@ export function buildRoute(index,context,interior,recent=[]){
   }
   // The classic loop keeps both gates and the chosen world. Its clearance
   // is unconfirmed, so allow the whole build from a stationary chest sweep.
-  const path=route(0,undefined,interior);
+  const path=meadowLoop(interior);
   return {path,diagnostics:{...counts,requested:requested.name,actual:path.spec.name,mode,
     variant:'compact assist',fallback:true,rejected}};
 }

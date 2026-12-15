@@ -49,8 +49,35 @@ export function bookings(random=Math.random){
 // stepping onto the platform and seated again before departure.
 export function exchange(call,age){
  if(!call?.seat)return;
+ if(call.party)for(const other of call.party)exchange(other,age);
+ age-=call.delay??0;
  const {seat,kind}=call;
  seat.leave=kind==='board'?1-ease(age,1.32,2.02):ease(age,-.68,.38);
  seat.occupied=seat.leave<1;
  if(kind==='home')call.light=ease(age,8.3,8.78);
+}
+
+// Reserve the other aisle seat for the next stop on two-trip services.
+// Windroot's first train changes behind the shutter, so both can be used.
+export function company(riders,{call,tide},round,random=Math.random){
+ if(!riders||tide||round%8===7||round%8===0||call.kind==='home'||call.kind==='quiet'||
+    call.mail==='send'||call.mail==='receive')return;
+ const rush=round===1||random()<.62;
+ if(!rush)return;
+ call.waiting=1+Math.floor(random()*3);
+ call.party=[];
+ const candidates=[riders.spare];
+ if(round===1||round%2===0)candidates.push(...riders.seats);
+ for(const seat of candidates){
+   if(!seat||seat.booked)continue;
+   seat.booked=true;
+   const profile=seat.profile??seat;
+   call.party.push({seat,profile,kind:seat.occupied?'alight':'board'});
+ }
+ // Outbound walkers clear the doorway before the queue moves in.
+ const line=[call,...call.party].sort((a,b)=>Number(a.kind==='board')-Number(b.kind==='board'));
+ line.forEach((guest,i)=>{
+   const crossing=.43+i*(1.42/Math.max(1,line.length-1));
+   guest.delay=crossing-(guest.kind==='board'?1.36:.37);
+ });
 }

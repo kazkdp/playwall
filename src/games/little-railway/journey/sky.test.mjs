@@ -5,21 +5,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import {MeshBVH} from 'three-mesh-bvh';
-import {layout,route,hitch} from './route.js';
+import {layout,meadowLoop,hitch} from './route.js';
 import {skyRoute,stationRise,berthX} from './valley-route.js';
-import {station} from './station.js';
 import {skyWorld} from './sky.js';
 import {solarTime,sunlight} from './daylight.js';
 
-test('daylight waits for cargo, holds sunset at the island and returns gradually at dawn',()=>{
- const {room,drop,length}=route();
+test('daylight holds sunset at the island and returns gradually at dawn',()=>{
+ const {room,drop,length}=meadowLoop();
  const sun=sunlight(new T.Group(),new T.Group());
  const target=(phase,d)=>solarTime(phase,d,room,drop,length);
- assert.equal(target('loading',room),0);
+ assert.equal(target('build',room),0);
  assert.equal(target('lap',drop),.5);
- assert.equal(target('unloading',drop),.5);
  assert.equal(target('return',drop),.5);
- assert.equal(sun.update(5,target('celebrate',drop)),.5);
+ assert.equal(sun.update(5,target('lap',drop)),.5);
  assert.equal(sun.gold.value,1);
  assert.equal(sun.night.value,0);
  assert.equal(sun.update(5,target('return',length)),1);
@@ -64,7 +62,7 @@ test('one island and a single sky pass with no scene lights',async()=>{
  assert.ok(Math.abs(root.getObjectByName('Apricot horizon').material.uniforms.evening.value-1)<1e-6);
 });
 
-test('the entire sky line clears both vehicles and stops with the wagon level',async()=>{
+test('the entire sky line clears both vehicles with the wagon level on the near crossing',async()=>{
  const root=new T.Group(),parts=[],hooks=[];
  skyWorld(root,1.4,.78,-.17,new T.Texture(),new T.Texture(),await loadScene('Windroot'),await loadScene('Gates'),hooks);
  const draw=wayside((geometry,color,n)=>{
@@ -72,8 +70,7 @@ test('the entire sky line clears both vehicles and stops with the wagon level',a
    root.add(mesh);
    return mesh;
  },await loadScene('Wayside'),hooks);
- draw([],[],1,.016,new T.Vector3(),()=>{});
- station(root);
+ draw([],[],1,new T.Vector3(),()=>{});
  root.updateMatrixWorld(true);
  root.traverse(o=>{
    if(o.isInstancedMesh&&o.name.startsWith('Wayside ')&&o.count){
@@ -88,7 +85,7 @@ test('the entire sky line clears both vehicles and stops with the wagon level',a
      parts.push({name:o.name,bvh:new MeshBVH(o.geometry),inv:o.matrixWorld.clone().invert()});
    }
  });
- const path=route(),vehicle=new T.Object3D(),matrix=new T.Matrix4();
+ const path=meadowLoop(),vehicle=new T.Object3D(),matrix=new T.Matrix4();
  path.pose(vehicle,path.drop-hitch,.115);
  assert.ok(vehicle.position.distanceTo(new T.Vector3(berthX,stationRise,-2.15))<.0001);
  assert.ok(Math.abs(vehicle.rotation.x)<1e-6);
@@ -104,16 +101,14 @@ test('the entire sky line clears both vehicles and stops with the wagon level',a
  }
 });
 
-test('baked Windroot replaces both studies and retains the unloading dock',()=>{
+test('baked Windroot replaces both studies',()=>{
  const root=new T.Group(),model=new T.Group();
  const tree=new T.Mesh(new T.BoxGeometry(),new T.MeshBasicMaterial());
  model.add(tree);
  const animate=skyWorld(root,1.4,.78,-.17,new T.Texture(),new T.Texture(),model);
- station(root);
  assert.equal(model.parent.name,'LR_IslandAnchor');
  assert.equal(root.getObjectByName('LR_TicketOfficeStudy'),undefined);
  assert.equal(root.getObjectByName('Windroot • island study'),undefined);
- assert.ok(root.getObjectByName('LR_KeepDock'));
  assert.ok(model.getWorldPosition(new T.Vector3()).distanceTo(new T.Vector3(0,.18,-2.15))<1e-6);
  animate(1,0,0,()=>{});
  assert.equal(tree.material.color.getHex(),0xffffff);
@@ -127,21 +122,21 @@ test('Windroot departure lifts the flock once, then the night sky clears before 
  const flock=root.getObjectByName('Swallows');
  const horizon=root.getObjectByName('Apricot horizon').material.uniforms;
  const leaves=root.getObjectByName('Windward leaves');
- const tick=(age,unloaded)=>animate(.1,age>12?1:.5,1,()=>{},new T.Vector3(),age,unloaded);
+ const tick=(age,progress)=>animate(.1,age>12?1:.5,1,()=>{},new T.Vector3(),age,progress);
  tick(0,0);
  assert.equal(flock.visible,false);
  assert.equal(light.charge.value,0);
  assert.ok(leaves.geometry.attributes.position.count/3<2000);
  assert.equal(leaves.material.stencilFunc,T.EqualStencilFunc);
- tick(2,6);
+ tick(2,1);
  const beats=flock.geometry.attributes.beat.array.slice();
  assert.ok(flock.visible&&light.charge.value>0);
  const before=flock.instanceMatrix.array.slice();
- tick(2.1,6);
+ tick(2.1,1);
  assert.notDeepEqual(beats,flock.geometry.attributes.beat.array);
  assert.notDeepEqual(before,flock.instanceMatrix.array);
  assert.ok(flock.instanceMatrix.array.every(Number.isFinite));
- tick(22.9,6);
+ tick(22.9,1);
  assert.equal(flock.visible,false);
  assert.ok(horizon.meteor.value>0&&horizon.meteor.value<1);
  for(let i=0;i<25;i++)tick(0,0);

@@ -13,7 +13,7 @@ def require(ok,message):
         raise ValueError(message)
 require(objects,'LR_EXPORT is empty. Put the finished meshes in this collection.')
 require(all(o.type=='MESH' for o in objects),'Apply and remove all empties, cameras, lights, curves and instances from LR_EXPORT.')
-boxes=data['envelopes']+[[[x,y,z] for z in (.04,.215) for x in (-.116,.195) for y in (-.317,-.10)]]
+boxes=data['envelopes']
 quads=[(0,1,3,2),(4,6,7,5),(0,4,5,1),(2,3,7,6),(0,2,6,4),(1,5,7,3)]
 vertices=[tuple(p) for box in boxes for p in box]
 faces=[tuple(i+j for j in q) for i in range(0,len(vertices),8) for q in quads]
@@ -45,7 +45,7 @@ for o in objects:
     triangles+=len(m.loop_triangles)
     bvh=BVHTree.FromPolygons([v.co for v in m.vertices],[tuple(t.vertices) for t in m.loop_triangles],all_triangles=True)
     hits=bvh.overlap(keep)
-    require(not hits,f'{o.name} intersects train or crew volume, (mesh triangle, guide face) {hits[:3]}')
+    require(not hits,f'{o.name} intersects train volume, (mesh triangle, guide face) {hits[:3]}')
     for v in m.vertices:
         require(not inside(v.co),f'{o.name} inside a protected volume at {v.co}')
 lo,hi=[list(map(f,zip(*points))) for f in (min,max)]

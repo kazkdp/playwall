@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {group,kit,mesh} from './art.js';
+import {group,kit,mesh,pane} from './art.js';
 import {ice,iceProjection,polarNight,whale} from './polar-night.js';
 import {summitRoute} from './hills-route.js';
 import {foxes} from './neighbours.js';
@@ -287,7 +287,7 @@ export function starfall(root,beam=new T.Vector3(),sharedGrain,sfx){
      }`
  }));
  snow.frustumCulled=false;
- land.traverse(o=>{if(o.material)Object.assign(o.material,{stencilWrite:true,stencilRef:128,stencilFunc:T.EqualStencilFunc})});
+ land.traverse(o=>{if(o.material)Object.assign(o.material,pane)});
  let sighting=0;
  return {land,get sighting(){return sighting},dispose(){if(!sharedGrain)grain.dispose()},animate(dt,s,glow,moment,vehicles=[],name){
    const t=clock.value+=dt;

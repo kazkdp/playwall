@@ -116,8 +116,8 @@ export function levitation(batch,kit){
     for(const o of pools)o.count=0;
     for(const {idx,p,angle,pitch,s,size,variant,gate} of nodes){
       const age=idx<0?1:time-(starts[idx]??Infinity);
-      if(age<=.25)continue;
-      const t=Math.min(1,(age-.25)/.19),phase=time*2+variant*2.4;
+      if(age<=.31)continue;
+      const t=Math.min(1,(age-.31)/.19),phase=time*2+variant*2.4;
       // The sleeper centre is 15 mm below the rail and its half-depth
       // is 7 mm. Seat 1 mm into it in the sleeper's own pitched frame.
       dummy.position.copy(p);

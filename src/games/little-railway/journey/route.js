@@ -1,5 +1,5 @@
 import {furnitureBoxes} from './envelope.js';
-import {roomPlan,hasRoomBounds} from './room-route.js';
+import {hasRoomBounds} from './room-route.js';
 import {Vector3} from 'three';
 import {skyRoute as crossing} from './valley-route.js';
 import {radius} from './valley-route.js';
@@ -7,59 +7,17 @@ export const lead=.36;
 export const hitch=.2975, parked=-.30;
 // 215 mm buffer-to-buffer wagons with a 40 mm straight drawbar gap.
 export const coachHitch=hitch+.255;
-export const journeys=[
- {name:'Meadow Loop',r:.36,left:.36,right:.36,height:0},
- {name:'Willow Bend',r:.31,left:.38,right:.62,height:0},
- {name:'Cedar Ridge',r:.36,left:.51,right:.51,height:.078,bridge:'timber',bays:7,span:.11},
- {name:'Suncrest Viaduct',r:.417,left:.65,right:.65,flare:.057,height:.128,bridge:'stone',bays:9,span:.122},
- {name:'Starlight Pass',r:.315,left:.71,right:.71,flare:.084,height:.161,bridge:'suspension',bays:9,span:.126},
- {name:'Flying Eight',shape:'eight',bridge:'timber',bays:7,span:.11},
- {name:'Twin Spirals',shape:'spiral',bridge:'stone',bays:9,span:.088},
- {name:'Summit Express',shape:'summit',bridge:'suspension',bays:9,span:.126}
-];
-export function route(index=0,context,interior=crossing){
- const spec=journeys[index];
- const plan=context&&roomPlan(index,spec,lead,context);
- // A rejected scan must never fall back to a larger loop. Retain the
- // bridge style on the shortest footprint when the extended layout fails.
- const blocked=!plan&&context?.space?.scanned&&Number.isFinite(context.space.x0);
- const {left,right,r,height,flare=0}=blocked?journeys[0]:spec.shape?journeys[4]:spec;
- // Two tangent arcs and a common tangent connect unequal approaches.
- const width=2*(radius+flare-r),angle=Math.atan2(width,right-left);
- const straight=Math.hypot(width,right-left);
- const flat=plan?.flat??left+Math.PI*r+straight+right;
- function side(sign,z,end){
-   const t=Math.max(0,(z-lead)/(end-lead||1));
-   // Opposing circular arcs give a horizontal tangent at both ends of the flare.
-   const half=(end-lead)*.5,offset=flare*.5;
-   let shift=0;
-   if(flare&&t>0){
-     const R=(half*half+offset*offset)/(2*offset),dz=Math.min(t,1-t)*2*half;
-     shift=R-Math.sqrt(R*R-dz*dz);
-     if(t>.5)shift=flare-shift;
+// The unverified fallback uses two straight leads and one tangent semicircle.
+export function meadowLoop(interior=crossing){
+ const flat=lead*2+Math.PI*radius;
+ return measure({name:'Meadow Loop',height:0},{
+   flat,at(s){
+     if(s<=lead)return new Vector3(-radius,0,s);
+     if(s>=flat-lead)return new Vector3(radius,0,flat-s);
+     const a=(s-lead)/radius;
+     return new Vector3(-radius*Math.cos(a),0,lead+radius*Math.sin(a));
    }
-   return new Vector3(sign*(radius+shift),0,z);
- }
- function sample(s){
-   if(s<=left)return side(-1,s,left);
-   if(s>=flat-right)return side(1,flat-s,right);
-   const t=s-left;
-   const a=t<r*angle?t/r:Math.max(angle,(t-straight)/r);
-   const line=Math.max(0,Math.min(straight,t-r*angle));
-   return new Vector3(-width/2-r*Math.cos(a)+line*Math.sin(angle),0,left+r*Math.sin(a)+line*Math.cos(angle));
- }
- function classic(s){
-   const p=sample(s);
-   const t=Math.max(0,Math.min(1,(Math.min(s,flat-s)-lead)/(flat/2-lead-.09)));
-   p.y=height*t*t*(3-2*t);
-   return p;
- }
- const fitted=plan?{...spec,depth:plan.depth,width:plan.width,height:plan.height}:
-   (blocked||spec.shape)?{...spec,height}:spec;
- const path=measure(fitted,plan??{flat,at:classic},interior);
- path.mineOffset=plan?.mineOffset??(blocked?.29:undefined);
- if(!plan&&!blocked)path.pickup-=spec.bridge==='suspension'?.055:.19;
- return path;
+ },interior);
 }
 
 // All builders use the same 3D odometer, axle solver and world sockets.
@@ -89,16 +47,14 @@ export function measure(spec,plan,interior=crossing){
    o.position.copy(a).lerp(b,.5);
    o.rotation.set(-Math.atan2(b.y-a.y,Math.hypot(b.x-a.x,b.z-a.z)),Math.atan2(b.x-a.x,b.z-a.z),0,'YXZ');
  }
- // Reference distances are the engine centre. Spot the wagon, not the cab.
- // Park broadside to the player. On the suspension span load between towers.
  function chain(s){
    const f=s*n/flat,j=Math.floor(f);
    return dist[j]+(f-j)*(dist[j+1]-dist[j]);
  }
  const centre=plan.centre===undefined?room/2:chain(plan.centre);
  const spans=(plan?.spans??[]).map(chain);
- const pickup=centre+hitch,drop=room+interior.berth+hitch;
- return {at,pose,room,length,centre,spans,spec,pickup,drop,interior};
+ const drop=room+interior.berth+hitch;
+ return {at,pose,room,length,centre,spans,spec,drop,interior};
 }
 // Transform sensed world boxes into game coordinates. Never treat a missing
 // scan as an empty room. Keep a short sweep option even on a generous scan.
@@ -128,30 +84,52 @@ export function layout(w,h,space,boxes,glass,eyeY){
 }
 // Accept short segments swept through the guide. Neither a stationary pose
 // nor a jump on tracking recovery draws a line across the room.
-export function sweep(points,scale=1,assisted=false){
-  const made=points.map(()=>false),prev=new Map();
+export function sweep(points,scale=1){
+  const made=points.map(()=>false),prev=new Map(),order=[],direction=[];
   const delta=new Vector3(),offset=new Vector3();
-  let count=0;
+  let focus=-1;
+  function mark(i,dir){
+    made[i]=true;
+    direction[i]=dir;
+    order.push(i);
+  }
   function step(samples,dt){
+    let closest=(.21/scale)**2;
+    focus=-1;
     const ids=new Set(samples.map(s=>s.id));
     for(const id of prev.keys())if(!ids.has(id))prev.delete(id);
     for(const {id,p,tip} of samples){
+      // Light the nearest unbuilt section even before the first stroke.
+      for(let i=0;i<points.length;i++){
+        if(made[i])continue;
+        const d=points[i].distanceToSquared(p);
+        if(d<closest){closest=d;focus=i}
+      }
       const a=prev.get(id);
       if(!a||!dt){prev.set(id,p.clone());continue}
       const d2=delta.subVectors(p,a).lengthSq();
-      if(d2*scale*scale<(assisted?.012:.003)**2)continue;
+      if(d2*scale*scale<.012**2)continue;
       if(d2<=.20**2){
-        const range=assisted?(tip?.079:.107)/scale:Math.min(.07,(tip?.028:.045)/scale);
+        const range=(tip?.079:.107)/scale;
+        // Keep the physical stroke order, including a right-to-left pass.
+        const hits=[];
         for(let i=0;i<points.length;i++){
           if(made[i])continue;
           offset.subVectors(points[i],a);
           const f=Math.min(1,Math.max(0,offset.dot(delta)/d2));
-          if(offset.addScaledVector(delta,-f).lengthSq()<range*range){made[i]=true;count++}
+          if(offset.addScaledVector(delta,-f).lengthSq()<range*range)hits.push(i);
+        }
+        if(hits.length){
+          const i=hits[0];
+          const tangent=offset.subVectors(points[Math.min(points.length-1,i+1)],points[Math.max(i-1,0)]);
+          const dir=tangent.dot(delta)<0?-1:1;
+          if(dir<0)hits.reverse();
+          for(const j of hits)mark(j,dir);
         }
       }
       a.copy(p);
     }
-    return count===made.length;
+    return order.length===made.length;
   }
   // Finish the smallest enclosed gap first. Otherwise extend a built edge
   // into the shorter unfinished end. Never jump to a disconnected section.
@@ -167,40 +145,27 @@ export function sweep(points,scale=1,assisted=false){
       dir=a||i===made.length?1:-1;
       start=dir===1?a:i-1;
     }
-    for(let i=start;limit>0&&made[i]===false;i+=dir,limit--){made[i]=true;count++}
+    for(let i=start;limit>0&&made[i]===false;i+=dir,limit--)mark(i,dir);
   }
-  return {made,get count(){return count},step,mend};
+  return {made,order,direction,get count(){return order.length},get focus(){return focus},step,mend};
 }
 
-// Distances below are physical metres. Assistance cannot start an untouched
-// blueprint. Each short repair needs a fresh pause after the last progress.
-export function buildHelp(work,metres){
-  let idle=0,previous=0;
-  return dt=>{
-    if(work.count===0||previous!==work.count)idle=0;
-    else idle+=Math.min(dt,.1);
-    if(idle>=3.5){
-      work.mend(Math.max(1,Math.floor(.20/metres)));
-      idle=0;
-    }
-    previous=work.count;
-  };
-}
-
-// One deliberate sweep starts a continuous laying crew. Direct contact
-// can still run ahead. Budget by time so narrow layouts aren't slower.
+// When a hand keeps moving, let it lead. Ease back into automatic
+// assembly after a pause, with a little extra time for the longer lines.
 export function autoLay(work,metres){
-  const rate=Math.max(.94/metres,work.made.length/5.5);
-  let age=0,budget=0;
+  const count=work.made.length;
+  const rate=count/Math.min(8.2,4.6+.58*metres*count);
+  let idle=0,budget=0,previous=0;
   return dt=>{
     if(!work.count||work.count===work.made.length)return;
     const step=Math.min(dt,.1);
-    age+=step;
-    if(age<.24)return;
-    budget+=rate*step;
+    if(work.count!==previous){idle=0;budget=0}
+    idle+=step;
+    budget+=rate*step*Math.min(1,Math.max(0,(idle-.17)/.36));
     if(budget>=1){
       work.mend(Math.floor(budget));
       budget%=1;
     }
+    previous=work.count;
   };
 }

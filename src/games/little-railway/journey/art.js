@@ -1,5 +1,9 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+
+// Compare only the railway window bit. The rest of the stencil belongs to PlayWall.
+export const pane={stencilWrite:true,stencilRef:128,stencilFuncMask:128,stencilFunc:T.EqualStencilFunc};
+
 export function group(parent){const g=new T.Group();parent.add(g);return g}
 export function mesh(parent,geo,m,x=0,y=0,z=0){
   const o=new T.Mesh(geo,m);parent.add(o);o.position.set(x,y,z);return o;
@@ -48,7 +52,7 @@ export function kit(parent,compact=false){
  }
  return {add,box,cyl,finish};
 }
-// Open freight wagon. Axle locations and buffer faces match the engine's
+// Crystal Wagon. Axle locations and buffer faces match the engine's
 // distance-indexed coupler and the existing 115 mm wheelbase.
 export function wagon(parent){
  const car=group(parent),k=kit(car),{box,cyl}=k;
@@ -60,7 +64,7 @@ export function wagon(parent){
    for(let j=0;j<3;j++){
      const timber=[0x873a22,0xb95c2e,0xcd793d][j];
      box(timber,s*.053,.060+j*.011,0,.006,.0104,.186);
-     // Broken grain lines on the outside only. Leave the loading floor clear.
+     // Broken grain lines on the outside only. Leave the wagon floor clear.
      for(let n=-2;n<=2;n++){
        const y=.060+j*.011+.0024*Math.sin(7*n+5*j);
        box(n%2?0x783820:0xe89850,s*.0561,y,n*.036,.00035,.00068,.019+.009*Math.cos(n+4*j),0,.025*Math.sin(j+n));
@@ -75,7 +79,7 @@ export function wagon(parent){
      for(const y of [.052,.082])cyl(brass,s*.06,y,z,.0024,.003,.002,Math.PI/2,8);
    }
    for(const x of [-.032,.032])box(oak,x,.045,s*.099,.016,.012,.017);
-   // Paired enamel leaves flank the receiving chest diamond.
+   // Paired enamel leaves flank the wagon’s brass diamond.
    for(const sign of [-1,1]){
      for(const side of [-1,1]){
        const leaf=new T.OctahedronGeometry(1).scale(.0016,.004,.012);

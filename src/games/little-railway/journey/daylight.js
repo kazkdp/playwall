@@ -2,10 +2,9 @@ import {MathUtils,Vector3,SphereGeometry,Float32BufferAttribute} from 'three';
 
 const ease=MathUtils.smoothstep;
 
-// Progress follows the train. A long pause while digging cannot skip sunset.
+// Sunset follows the train through the first bend beyond the glass.
 export function solarTime(phase,s,room,drop,end){
   if(phase==='lap')return .5*ease(s,room-.35,drop);
-  if(phase==='unloading'||phase==='celebrate')return .5;
   if(phase==='return')return .5+.5*ease(s,drop,drop+.56*(end-drop));
   return 0;
 }
@@ -209,7 +208,11 @@ export function atmosphere(land,light,worldToRail){
        uniform float nightWash,sunsetWash;
        ${power?'attribute float windowLight; uniform float lamplight;':''}
      `+shader.vertexShader.replace('#include <project_vertex>',`
-       vec3 place=(landSpace*modelMatrix*vec4(transformed,1.)).xyz;
+       vec4 localPlace=vec4(transformed,1.);
+       #ifdef USE_INSTANCING
+         localPlace=instanceMatrix*localPlace;
+       #endif
+       vec3 place=(landSpace*modelMatrix*localPlace).xyz;
        float farBank=smoothstep(2.,10.,-place.z);
        vec3 air=mix(vec3(.37,.54,.72),vec3(.79,.38,.33),sunsetWash);
        air=mix(air,vec3(.046,.102,.205),nightWash);

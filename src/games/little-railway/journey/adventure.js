@@ -15,7 +15,7 @@ function ramp(s,len){
 }
 
 // Walk from each socket towards the berth. On crossed routes the left
-// socket serves the right lobe, with the train reversing heading at the mine.
+// socket serves the right lobe, with the train reversing heading across the central span.
 function lobe(sign,width,d,angle,crossed,spiral,height,high,lift,swoop){
   // In a narrow bay, join the spiral part-way around the first half turn.
   if(!crossed)angle=Math.acos(Math.max(0,1-(width-radius)/(2*r)));
@@ -60,20 +60,19 @@ function lobe(sign,width,d,angle,crossed,spiral,height,high,lift,swoop){
   return {at,length,width,spans};
 }
 
-export function adventure(spec,limits,depth,clear,mineFits){
+export function adventure(spec,limits,depth,clear){
   const crossed=spec.shape!=='spiral',climb=spec.shape!=='eight';
 
   for(let d=depth;d>=1.1399;d=d>1.14?Math.max(1.14,d-.06):0){
     // Raise both crossing decks together so separation never changes.
-    const profiles=mineFits||d<1.65?[{}]:[{},{lift:.16}];
-    if(!mineFits&&d>=2.22)profiles.unshift({swoop:true});
+    const profiles=d<1.65?[{}]:[{},{lift:.16}];
+    if(d>=2.22)profiles.unshift({swoop:true});
     for(const {lift=0,swoop=false} of profiles){
       const height=swoop?(climb?.43:0):(climb ? .398 : .095)+lift;
-      if(mineFits&&!mineFits(height,d))continue;
       // Steeper crossing angles need less lateral space on long runs.
       let angle=half;
       if(crossed){
-        for(angle=!mineFits&&d>=1.65?1.05:.78;angle<1.36;angle+=.025){
+        for(angle=d>=1.65?1.05:.78;angle<1.36;angle+=.025){
           const run=(radius-r*(1-Math.cos(angle)))/Math.sin(angle);
           if(d-3*r-run*Math.cos(angle)>=.12)break;
         }
@@ -88,9 +87,7 @@ export function adventure(spec,limits,depth,clear,mineFits){
           let ok=true;
           for(let t=0;t<side.length+.02;t+=.02){
             const s=Math.min(t,side.length);
-            const station=side.length-s<.62;
-            const fits=mineFits?clear(side.at(s),.17,station?.26:.11,station?.44:.26)
-              :trackClear(clear,side,s,spec);
+            const fits=trackClear(clear,side,s,spec);
             if(!fits){ok=false;break}
           }
           if(ok)return side;

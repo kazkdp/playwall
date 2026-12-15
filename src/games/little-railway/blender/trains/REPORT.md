@@ -1,7 +1,7 @@
 # Little Railway Mk II — Hollow Interiors & Open Windows Report
 
 **Branch:** `railway/mk-ii-interiors` (branched from `origin/main` at `80b6eb0`)
-**Scope:** `Bramble.glb`, `SunsetCab.glb`, `SunsetTrailer.glb`, `blender/trains/alternates.py`, `blender/trains/interiors.json`, and this report. `Emerald` and all runtime JS / scenery / mines / core wall files remain untouched.
+**Scope:** `Bramble.glb`, `SunsetCab.glb`, `SunsetTrailer.glb`, `blender/trains/alternates.py`, `blender/trains/interiors.json`, and this report. `Emerald` and all runtime JS / scenery / core wall files remain untouched.
 **Authoring Environment:** Blender 5.3.1, Cycles GPU (`OPTIX: NVIDIA GeForce RTX 3070`), 128-sample final bakes, WebP quality 92 (`1024×1024` shared atlas per vehicle).
 
 ---

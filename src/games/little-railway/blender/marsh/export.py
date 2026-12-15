@@ -13,7 +13,7 @@ for o in art:
     m=o.data;m.calc_loop_triangles()
     total+=len(m.loop_triangles)
     assert len(m.loop_triangles)>0 and all(f.material_index==0 for f in m.polygons)
-    assert not BVHTree.FromPolygons([v.co for v in m.vertices],[tuple(t.vertices) for t in m.loop_triangles],all_triangles=True).overlap(keep),o.name+" hits the train, crew or lantern rope"
+    assert not BVHTree.FromPolygons([v.co for v in m.vertices],[tuple(t.vertices) for t in m.loop_triangles],all_triangles=True).overlap(keep),o.name+" hits the train"
     assert all(-2.2<v.co.x<2.2 and .75<v.co.y<3.85 and -.15<v.co.z<1.16 for v in m.vertices),o.name+" outside the stage"
     if m.uv_layers:
         assert len(m.uv_layers)==1 and all(-.0001<=n<=1.0001 for l in m.uv_layers[0].data for n in l.uv)

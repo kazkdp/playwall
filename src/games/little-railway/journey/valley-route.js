@@ -20,7 +20,7 @@ function makeRoute(marsh=false){
    return length;
   }
   const turn=r=>add(Math.abs(r)*Math.PI/2,1/r);
-  // Centre the empty wagon at the wharf with the cab just clear of the arch.
+  // Keep the near crossing level where the evening lights come on.
   add(.66+extension);turn(-.29);
   const berth=add(.07-berthX);
   add(.27+berthX);
@@ -43,7 +43,7 @@ function makeRoute(marsh=false){
    while(i&&d<spans[i].start)i--;
    const p=sample(spans[i],d-spans[i].start);
    const ease=MathUtils.smoothstep;
-   // Rise through the gate, hold level through the whole unloading platform,
+   // Rise through the gate, hold level through the near crossing,
    // then clear the tree and cross high above the cloud deck.
    if(marsh)p.y=stationRise*ease(d,.14,1.62)
      -.18*ease(d,berth+.42,bridge)

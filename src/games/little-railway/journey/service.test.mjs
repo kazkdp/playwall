@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Color,Group,Texture,Vector3} from 'three';
-import {bookings,exchange} from './service.js';
+import {bookings,exchange,company} from './service.js';
 import {memories} from './memories.js';
-import {charms,hangers} from './charms.js';
+import {charms} from './charms.js';
 import {wave,greeting} from './greetings.js';
 import {loadScene} from './scenery-fixture.mjs';
 import {railway} from './play.js';
@@ -88,7 +88,6 @@ test('the Windroot reunion completes with an empty seat and no player input afte
  let onBoard,met=false,home=false;
  for(let i=0;i<2900&&state.round===2;i++){
    game.update(1/30,[]);
-   assert.equal(game.encounter,undefined);
    if(state.phase==='lap')onBoard=riders.count;
    if(guest.visible&&greeter.visible){
      met=true;
@@ -142,33 +141,41 @@ test('completed visits survive blocked storage in memory without recording senso
  assert.equal(next.tracks,-1);
 });
 
-test('a brushed bell rings once and tracking loss cannot retrigger it',()=>{
- const root=new Group(),tones=[];
- root.scale.setScalar(.8);
- const touch=charms(root,{tone:o=>tones.push(o)});
- const items=[{p:new Vector3(0,.063,.625),kind:'Bell',age:10}];
- const state={phase:'gold'};
- const tick=hands=>touch.update(state,{},items,hands,.05);
- tick([{...hand(0),assist:true}]);
- tick([hand(0,'right',1)]);
- assert.equal(tones.length,0);
- tick([hand(0)]);
- assert.ok(state.rang);
- for(let i=0;i<30;i++)tick([]);
- tick([hand(0)]);
- assert.equal(tones.length,2);
- tick([hand(.15)]);
- tick([hand(0)]);
- assert.equal(tones.length,4);
+test('a busy stop uses distinct seats and keeps the newly boarded passengers',()=>{
+ const riders=car(),call=bookings(()=>.38)(riders,'Windroot',1);
+ riders.spare={occupied:false,coat:3,size:1};
+ company(riders,{call},1,()=>.8);
+ assert.equal(call.party.length,2);
+ exchange(call,-3);
+ assert.deepEqual(riders.seats.map(s=>s.occupied),[true,false]);
+ exchange(call,2.5);
+ assert.deepEqual(riders.seats.map(s=>s.occupied),[false,true]);
+ assert.ok(riders.spare.occupied);
+ assert.equal(bookings()(riders,'Windroot',2).kind,'quiet');
 });
 
-test('hanging fittings omit low furniture and lower track crossings',()=>{
- const path={spec:{}},a={idx:3,p:new Vector3(-.23,0,.82),s:1,pitch:0};
- const context={boxes:[],space:{},scale:1,y:0,glass:0};
- assert.equal(hangers(path,[a],context,[]).length,1);
- assert.equal(hangers(path,[a],context,[a]).length,0);
- const below={...a,s:3,p:a.p.clone().setY(-.26),idx:-1};
- assert.equal(hangers(path,[a,below],context,[]).length,0);
- context.boxes.push({min:new Vector3(-.42,-.41,.66),max:new Vector3(0,-.08,1)});
- assert.equal(hangers(path,[a],context,[]).length,0);
+test('a palm can still catch light once per trip without hanging fittings',()=>{
+ const root=new Group(),touch=charms(root),p=hand(0);
+ p.shape.normal={y:1};
+ touch.reset();
+ let lit=0;
+ const tick=()=>touch.update({phase:'lap'},{},[p],.05,{position:new Vector3(0,.14,.5)},()=>lit++);
+ for(let i=0;i<50;i++)tick();
+ assert.ok(lit>0);
+ const count=lit;
+ tick();
+ assert.equal(lit,count);
+});
+
+test('crowds leave room for the homecoming, post, winter camp and whale',()=>{
+ for(const story of [{kind:'home'},{mail:'send'},{mail:'receive'},{kind:'quiet'}]){
+   const call={kind:'alight',...story};
+   company(car(),{call},1);
+   assert.equal(call.party,undefined);
+ }
+ for(const round of [7,8,15,16]){
+   const call={kind:'board'};
+   company(car(),{call,tide:round%2===0},round,()=>0);
+   assert.equal(call.party,undefined);
+ }
 });

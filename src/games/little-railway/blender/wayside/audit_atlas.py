@@ -74,6 +74,6 @@ if __name__ == '__main__':
     path.with_name('atlas-report.json').write_text(report+'\n')
     if '--baseline' not in sys.argv:
         require(result['uniquePercent']>=36,'Repack UVs before final bake')
-        for name,minimum in [('LR_Mill',6),('LR_Sails',4),('LR_Banner',4),('LR_PostLamp',4)]:
+        for name,minimum in [('LR_Banner',4),('LR_PostLamp',4)]:
             require(result['meshPercent'].get(name,0)>=minimum, name+' has too little painted area')
         require(result['repeatedPixelHits']<=100,'Check overlapping UVs')

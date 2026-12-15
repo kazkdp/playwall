@@ -2,12 +2,11 @@ import {distant} from './daylight.js';
 import {grazing} from './neighbours.js';
 import {hillsRoute,millStop} from './hills-route.js';
 import * as T from 'three';
-import {group,kit} from './art.js';
+import {group,kit,pane} from './art.js';
 import {fields,highSummer,pigment} from './hillside.js';
 import {bakery} from './mill.js';
 
 const {sin,cos,PI}=Math;
-const pane={stencilWrite:true,stencilRef:128,stencilFunc:T.EqualStencilFunc};
 
 // Six recessed brick arches and a sunlit limestone lip along the ridge.
 function viaduct(k){
@@ -179,12 +178,12 @@ export function honeywind(root,painting,puff){
  highSummer(land,painting,time,grain,uniforms.amber);
  const ground=fields(land,uniforms,rand);
  countryside(land,ground,rand,uniforms);
- const meadow=grazing(land,ground),cycle=cycleToMill(land,ground);
+ const meadow=grazing(land,ground),cycle=cyclist(land,ground);
  const sails=bakery(land),leaves=leafFall(land);
  const chimney=millStop.clone().add(new T.Vector3(-.146,.48,-.54));
  land.traverse(o=>{if(o.material)Object.assign(o.material,pane)});
  let speed=.26;
- return {land,grain:grain.value,dispose(){grain.value.dispose()},animate(dt,s,glow,{kind,visit,outing,start,passage=0}){
+ return {land,ground,grain:grain.value,dispose(){grain.value.dispose()},animate(dt,s,glow,{kind,visit,outing,start,passage=0}){
    const light=T.MathUtils.smoothstep(s,0,hillsRoute.berth);
    const fade=T.MathUtils.smoothstep(s,hillsRoute.berth+1,hillsRoute.length);
    uniforms.amber.value=(kind==='kite'?.92:.75)*light*(1-fade);
@@ -204,7 +203,7 @@ export function honeywind(root,painting,puff){
 
 // A brief glimpse between the orchard and mill on a quiet crossing.
 // Sample the same ground triangles as the fence at both tyre contacts.
-function cycleToMill(land,ground){
+export function cyclist(land,ground,from=-.86,length=1.55,z=-3.53){
  const k=kit(land,true),ink=0x373048,coat=0x256277;
  for(const x of [-.034,.034]){
    k.add(new T.TorusGeometry(.021,.0026,3,12),ink,x,.022,0);
@@ -220,7 +219,8 @@ function cycleToMill(land,ground){
  k.cyl(0xe7a94f,.004,.111,0,.008,.012,.025,0,7);
  for(const side of [-1,1])k.box(ink,0,.042,side*.012,.011,.042,.008,.32);
  const bike=distant(k.finish(true)),pedal={value:0};
- bike.name='Mill lane cyclist';bike.visible=false;
+ Object.assign(bike.material,pane);
+ bike.name=land.name==='Windroot'?'West bank cyclist':'Mill lane cyclist';bike.visible=false;
  bike.material.customProgramCacheKey=()=>'mill-lane';
  bike.material.onBeforeCompile=shader=>{
    shader.uniforms.pedal=pedal;
@@ -234,11 +234,11 @@ function cycleToMill(land,ground){
  return age=>{
    bike.visible=age>0&&age<10;
    if(!bike.visible)return;
-   const u=age*.1,x=-.86+1.55*u,z=-3.53;
+   const u=age*.1,x=from+length*u;
    const a=ground(x-.034,z),b=ground(x+.034,z);
    bike.position.set(x,(a+b)*.5,z);
    bike.rotation.z=Math.atan2(b-a,.068);
-   pedal.value=(x+.86)/.045;
+   pedal.value=(x-from)/.045;
    bike.scale.setScalar(Math.min(1,age,10-age));
  };
 }

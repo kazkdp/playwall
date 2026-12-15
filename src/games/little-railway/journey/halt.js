@@ -3,13 +3,12 @@ import {exchange,colours} from './service.js';
 import {cottageX,cottageZ} from './neighbours.js';
 import {distant} from './daylight.js';
 import * as T from 'three';
-import {kit,group} from './art.js';
+import {kit,group,pane} from './art.js';
 import {hillsRoute,summitRoute} from './hills-route.js';
 import {skyRoute,marshRoute} from './valley-route.js';
 import {hitch,parked} from './route.js';
 import {travel,throughMotion,speedFor} from './traction.js';
 
-const pane={stencilWrite:true,stencilRef:128,stencilFunc:T.EqualStencilFunc};
 const ease=T.MathUtils.smoothstep;
 const hold=2.65;
 
@@ -85,6 +84,7 @@ export function halt(land,line){
    friend?.dress(call.companion);
  }
  return {base,seat,book,animate(age,s,glow){
+   if(call)call.stationAge=age;
    staff(age,call,glow);
    if(call&&age>=0)call.age=age;
    spill.value=ease(age,0,.36)*(1-ease(age,2.04,2.46));
@@ -109,6 +109,7 @@ export function halt(land,line){
      return;
    }
    // Reverse the same short platform walk when a passenger boards.
+   age-=call?.delay??0;
    const board=call?.kind==='board';
    const u=board?1.73-age:age;
    const step=ease(u,.37,.95),walk=ease(u,.95,board?5.2:2.85);
