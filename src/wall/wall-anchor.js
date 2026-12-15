@@ -50,3 +50,46 @@ export function shouldFollow(held, seen, now, state, hold = HOLD) {
   state.since = null;
   return true;
 }
+
+// A saved wall in another room (Kas, 2026-12-15: set in the living room, then
+// a new boundary in the shed, and the wall never showed until he cleared the
+// browser history). The Quest can hand back an old room's anchor at a spot
+// that makes no sense here (metres away, through a real wall, under the
+// floor). A restored wall is used only if it comes back within reach of the
+// adult and at a sensible height (local-floor: y is height above the floor);
+// otherwise setup starts fresh in front of them. The old save is replaced as
+// soon as the new wall is set.
+export const REACH = Object.freeze({ nearM: 4, minY: 0.3, maxY: 2.6, lostM: 8, lostMs: 5000 });
+export function reachable(wall, viewer, reach = REACH) {
+  const d = Math.hypot(wall.x - viewer.x, wall.z - viewer.z);
+  return Number.isFinite(d) && d <= reach.nearM && wall.y >= reach.minY && wall.y <= reach.maxY;
+}
+// A set wall that ends up far out of reach for a while (a re-localisation into
+// the wrong room) comes back in front of the adult to be placed again.
+// state: {since} kept between frames. Returns true when it is lost.
+export function wallLost(wall, viewer, now, state, reach = REACH) {
+  const d = Math.hypot(wall.x - viewer.x, wall.z - viewer.z);
+  const far = !(d <= reach.lostM) || wall.y < -1 || wall.y > 4;
+  if (!far) { state.since = null; return false; }
+  state.since ??= now;
+  return now - state.since >= reach.lostMs;
+}
+// "Place the wall again" on the start page: forget the saved spot now, and
+// remember its handle so the next session can delete the Quest's copy.
+export const FORGET_KEY = 'playwall.wall-anchor.forget';
+export function forgetWall(storage) {
+  const saved = readSaved(storage);
+  try {
+    if (saved.kind === 'saved') storage.setItem(FORGET_KEY, saved.handle);
+    storage.removeItem(KEY);
+    return true;
+  } catch { return false; }
+}
+// The handle to delete from the Quest (once, at the next session), or null.
+export function takeForgotten(storage) {
+  try {
+    const id = storage.getItem(FORGET_KEY);
+    storage.removeItem(FORGET_KEY);
+    return typeof id === 'string' && id.trim() ? id : null;
+  } catch { return null; }
+}

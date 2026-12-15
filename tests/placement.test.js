@@ -1,15 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clamp, facingYaw, LIMITS, resizeFromCorner, moveFrame, toRoom, toLocal } from '../src/wall/placement-math.js';
+import { clamp, LIMITS, resizeFromCorner, moveFrame, toRoom, toLocal } from '../src/wall/placement-math.js';
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,`expected ${b}, got ${a}`);
 test('clamp keeps size inside wall limits',()=>{
   assert.equal(clamp(99,LIMITS.minWidth,LIMITS.maxWidth),LIMITS.maxWidth);
   assert.equal(clamp(0,LIMITS.minHeight,LIMITS.maxHeight),LIMITS.minHeight);
-});
-test('face me turns the wall toward the viewer',()=>{
-  near(facingYaw({x:0,z:-1},{x:0,z:0}),0);
-  near(facingYaw({x:0,z:0},{x:1,z:0}),Math.PI/2);
-  assert.equal(facingYaw({x:0,z:0},{x:0,z:0}),null);
 });
 test('room and local offsets round-trip',()=>{
   const r=toLocal(toRoom({x:.3,y:.2,z:.1},.7),.7);near(r.x,.3);near(r.y,.2);near(r.z,.1);

@@ -21,8 +21,8 @@ import {
 import { readPlanes, wallGapBehind, TOO_CLOSE } from './play-space.js';
 import { WallControl } from './wall-control.js';
 import { Wall } from './wall-state.js';
-import { clamp, resizeFromCorner, moveFrame, toLocal, facingYaw } from './placement-math.js';
-import { readSaved, saveWall, usablePose, shouldFollow } from './wall-anchor.js';
+import { clamp, resizeFromCorner, moveFrame, toLocal } from './placement-math.js';
+import { readSaved, saveWall, usablePose, shouldFollow, reachable, wallLost, takeForgotten } from './wall-anchor.js';
 
 const white = 0xffffff;
 const yAxis = new Vector3(0,1,0);
@@ -100,6 +100,7 @@ export class WallSystem extends createSystem({
     // next good frame (after a reset or a tracking gap); gapAt = when the gap began.
     const follow={since:null}, seen={x:0,y:0,z:0,yaw:0}, heldPose={x:0,y:0,z:0,yaw:0};
     let snapNext=false, gapAt=null;
+    const lost={since:null}; // see wallLost
     let storage;
     try { storage=window.localStorage; } catch {}
     const controls=[], handles=[], buttons=[];
@@ -321,6 +322,9 @@ export class WallSystem extends createSystem({
       if(current!==session) {
         end(); session=current; ref=reference;
         ref.addEventListener('reset',onReset); current.addEventListener('end',()=>{if(session===current)end();},{once:true});
+        // "Place the wall again" on the start page: delete the Quest's copy of the old spot.
+        const forgotten=takeForgotten(storage);
+        if(forgotten)discardSaved(current,forgotten);
         const saved=readSaved(storage);
         if(saved.kind==='saved'&&typeof current.restorePersistentAnchor==='function')void restore(saved);
         else if(saved.kind==='saved'||saved.kind==='invalid')recovery=true;
@@ -343,8 +347,13 @@ export class WallSystem extends createSystem({
       active=true;
       if(restoreUntil) {
         if(anchor&&anchorSeen(frame)) {
-          takeSeen();snapNext=false;restoreUntil=0;placed=true;locked=true;lockStatus='WALL SAVED';
-          clearInput();layout();return;
+          // A saved wall from another room can come back somewhere unreachable:
+          // then start setup fresh in front of the adult instead.
+          if(!reachable(seen,viewer)){cancelAnchor();recovery=true;placed=false;}
+          else {
+            takeSeen();snapNext=false;restoreUntil=0;placed=true;locked=true;lockStatus='WALL SAVED';
+            clearInput();layout();return;
+          }
         }
         if(performance.now()<restoreUntil){active=false;layout();return;}
         cancelAnchor();recovery=true;
@@ -352,6 +361,9 @@ export class WallSystem extends createSystem({
       // An anchor that is not tracked for a moment (hands or a controller in
       // front of the cameras) leaves the wall where it is: no hiding, no flicker.
       if(locked&&anchor)anchoredPose(frame);
+      // A set wall that ends up far away for a while comes back to be placed again.
+      if(locked&&wallLost(center,viewer,performance.now(),lost)){cancelAnchor();locked=false;recovery=true;placed=false;lost.since=null;}
+      else if(!locked)lost.since=null;
       if(locked&&pendingAnchor) {
         const {value,until}=pendingAnchor;
         // The new anchor was made where the wall stands: adopt it, don't move.
@@ -380,8 +392,9 @@ export class WallSystem extends createSystem({
         click(380);
       }
       if(!held&&drag) {
-        // After moving the frame, turn the wall once to face you, upright.
-        if(drag.handle.type==='edge'){const y=facingYaw(center,viewer);if(y!==null)yaw=y;}
+        // The wall never turns by itself (Kas, 2026-12-15: it turned sideways
+        // to face him when he stood to one side). Moving the frame only slides
+        // it; it keeps facing straight ahead from where setup started, upright.
         drag=null;
       }
       if(drag)applyDrag();
