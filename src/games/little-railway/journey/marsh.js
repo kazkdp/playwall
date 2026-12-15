@@ -1,3 +1,4 @@
+import {bramble,sunset} from './fleet.js';
 import {angler} from './neighbours.js';
 import {koi,waterLilies} from './koi.js';
 import {breeze} from './breeze.js';
@@ -149,7 +150,7 @@ function causeway(jetty){
  }
 }
 
-export function lanternMarsh(root,model,engine,car,beam,visitors=true,coach=null,others=[]){
+export function lanternMarsh(root,model,beam,visitors=true){
  const land=group(root),clock={value:0},night={value:0};
  land.name='Lantern Marsh';land.visible=false;
  horizon(land,clock,night,{value:beam});
@@ -186,13 +187,18 @@ export function lanternMarsh(root,model,engine,car,beam,visitors=true,coach=null
  causeway(jetty);
  const wood=jetty.finish(true);
  Object.assign(wood.material,pane);mirror(land,wood,clock);
- // Low-cost proxies move with the locomotive and van.
- const doubles=[engine,car,coach,...others].map((o,i)=>{
-   if(!o)return null;
+ // Keep only the tiny reflection proxies between trips. Slots 0–2 are
+ // Emerald, 3 is Bramble and 4–7 are the four cars of the Local.
+ let vehicles,first;
+ function train(cars,name){
+   vehicles=cars;
+   first=name===bramble?3:name===sunset?4:0;
+ }
+ const doubles=Array.from({length:8},(_,i)=>{
    const k=kit(land,true);
    if(i>2){
-     const tram=o.name==='Garden tram',cab=o.name==='Local cab',length=tram||cab?.27:.19;
-     k.box(tram?0x246352:0xc03e26,0,.066,0,.107,.057,length);
+     const tram=i===3,cab=i===4,length=tram||cab?.27:.19;
+     k.box(tram?0x176374:0xc03e26,0,.066,0,.107,.057,length);
      k.box(0xffc271,0,.111,0,.106,.048,length);
      k.box(tram?0x78412a:0x9d9290,0,.147,0,.111,.024,length);
      if(cab||tram)k.box(0xffde87,0,tram?.08:.158,length*.5,.026,.02,.009);
@@ -208,12 +214,13 @@ export function lanternMarsh(root,model,engine,car,beam,visitors=true,coach=null
    const proxy=k.finish(true);proxy.visible=false;
    const copy=mirror(land,proxy,clock);
    return ()=>{
-     copy.visible=o.visible&&o.position.z<-.12;
+     const o=vehicles[i-first];
+     copy.visible=!!o&&o.position.z<-.12;
      if(!copy.visible)return;
      copy.position.set(o.position.x,water*2-o.position.y,o.position.z);
      copy.quaternion.set(-o.quaternion.x,o.quaternion.y,-o.quaternion.z,o.quaternion.w);
    };
- }).filter(Boolean);
+ });
  const fish=visitors&&angler(land,water,o=>mirror(land,o,clock));
  const pose=new T.Object3D();
  // Small paired rings following a drop or a fish, away from the clear lane.
@@ -238,10 +245,10 @@ export function lanternMarsh(root,model,engine,car,beam,visitors=true,coach=null
  pools.renderOrder=2;pools.frustumCulled=false;land.add(pools);
  const sources=[...poles,[.16,.32,-2.42],beam];
  let charge=0;
- return {land,animate(dt,dusk,glow,unloaded){
+ return {land,train,animate(dt,dusk,glow,unloaded){
    charge=T.MathUtils.damp(charge,unloaded/6,3,dt);
    const t=clock.value+=dt;night.value=T.MathUtils.smoothstep(dusk,.66,1);
-   const head=engine.visible?engine:others.find(o=>o.visible);
+   const head=vehicles[0];
    drift(t,head.position,dusk);
    for(const fn of doubles)fn();
    lilies(glow);

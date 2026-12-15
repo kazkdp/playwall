@@ -1,6 +1,6 @@
 # The Little Railway
 
-## Quest 3 three-train playtest · 15 December 2026
+## Quest 3 playtest · Mk II trains
 
 Sweep a hand or fingertip near any blue rail to start. A sideways sweep of about 16 cm at chest height also works from a seat after the opening cue. No pinch or grab is needed. Once started, the railway lays the remaining sections automatically in about six seconds or less. Keep sweeping to build ahead. The gold pulse and departure signal launch the train for a circuit. The train returns to the left gate before the next blueprint appears. The shutter changes worlds after every two circuits.
 
@@ -17,16 +17,16 @@ The 14 builds start with Meadow Loop, Flying Eight, Cedar Cape and Corkscrew. Th
 | Round | Route | Train | What to check |
 | --- | --- | --- | --- |
 | 1 | Meadow Loop | Emerald Express | Steam rods, Crystal Wagon and rear Lantern Coach |
-| 2 | Flying Eight | Sunset Local | One cab and three coaches, paired horn, cab wipers and a sliding door on the rear coach at the far stop |
-| 3 | Cedar Cape | Bramble | One garden tram with brass chimes, swinging roof bell, wheel clatter and little puffs of steam |
+| 2 | Flying Eight | Sunset Local | One cab and three coaches, paired horn, cab wipers, swaying handgrips, warm windows that light in sequence and a sliding rear door at the far stop |
+| 3 | Cedar Cape | Bramble | A garden tram with blue luggage, swinging lanterns, fireflies over the marigolds, brass chimes, wheel clatter and steam from the front chimney |
 
-The first shutter changes trains within Windroot. The second takes you to Lantern Marsh. Bramble stays for round 4. From round 5 the railway draws one train per two-trip world, shuffling all three before repeating. The next world gets a different train. Missing alternate models fall back to the Emerald Express.
+The first shutter changes trains within Windroot. The second takes you to Lantern Marsh. Bramble stays for round 4. From round 5 the railway draws one train per two-trip world, shuffling all three before repeating. The next world gets a different train. Only Emerald loads at entry. The game requests a replacement when the shutter closes and keeps the shutter down until the load settles. It mounts one train at a time, disposes of the outgoing train and keeps the same models across consecutive trips. Missing alternates fall back to Emerald. If that also fails the previous train stays in service.
 
-`journey/fleet.js` assembles the [baked shells](blender/trains/REPORT.md), shares the existing wheel geometry and reuses one Sunset trailer mesh for all three coaches. The first trailer carries guests. The rear door is 807.5 mm behind the cab centre on straight track. Bramble receives guests on its own roof and stops with its door 69 mm ahead of centre. Both roof trays sit 154 mm above the rails. `journey/train-sound.js` uses the existing audio mixer.
+`journey/fleet.js` assembles the [baked shells](blender/trains/REPORT.md), shares a single rotating axle mesh per Mk II train and reuses one Sunset trailer mesh for all three coaches. Bramble and the Sunset cab use a 156 mm wheelbase, the trailers use 115 mm, and Emerald retains 86 mm. Keep the solver, authoring guides, wheel clatter and clearance checks aligned. The first trailer carries guests. The rear door is 807.5 mm behind the cab centre on straight track. Bramble receives guests on its own roof and stops with its door 69 mm ahead of centre. Both roof trays sit 154 mm above the rails. `journey/train-sound.js` uses the existing audio mixer.
 
 The Emerald Express pulls the open Crystal Wagon followed by the Lantern Coach. The wagon keeps its original Waystop handoffs and the rear passenger door lines up with the distant stops. Without the coach asset the wagon resumes both jobs. Freight retains its two vehicles.
 
-Rebuild the vertex-coloured shell from this directory with `blender -b -t 4 --python-exit-code 1 -P blender/trains/coach.py`. It seats on a 50 mm deck and shares the wagon wheel geometry. The centre spacing is 297.5 mm then 255 mm on straight track. `journey/coach.js` allows extra clearance on curves and grades. The [alternate train brief](blender/trains/ANTIGRAVITY.md) and its concept sheet are authoring references only.
+Rebuild the vertex-coloured shell from this directory with `blender -b -t 4 --python-exit-code 1 -P blender/trains/coach.py`. It seats on a 50 mm deck and shares the wagon wheel geometry. The centre spacing is 297.5 mm then 255 mm on straight track. `journey/coach.js` allows extra clearance on curves and grades. The [original alternate train brief](blender/trains/ANTIGRAVITY.md) describes Mk I. Follow the [Mk II report](blender/trains/REPORT.md) for current asset limits and sockets.
 
 ## The Waystop Deck
 
@@ -92,7 +92,7 @@ The fixed rails behind the window rebuild once per plan. Each straight chord cov
 
 ### Assets and history
 
-The game loads eight models and four WebP skies. The cloud bank and summer sky still belong to Windroot. The island and booking office studies in `blender/windroot-study.mjs` supply the alignment guides for Blender. Only the baked models appear in the game. Keep the procedural support fallback for a missing TrackKit.
+Scenery and four WebP skies load independently of the selected train. The cloud bank and summer sky still belong to Windroot. The island and booking office studies in `blender/windroot-study.mjs` supply the alignment guides for Blender. Only the baked models appear in the game. Keep the procedural support fallback for a missing TrackKit.
 
 After a fresh PNG bake of Windroot, Gates or Wayside, run `node blender/pack-atlas.mjs source.glb packed.glb` with ImageMagick 7 and WebP support. Keep the source PNG bake for editing. Copy the checked output to the matching file under `model/`. The packer retains the original resolution and uses WebP quality 94.
 

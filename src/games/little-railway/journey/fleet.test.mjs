@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Group,Vector3,Texture,Box3} from 'three';
+import {Group,Vector3,Texture,Box3,CylinderGeometry,Matrix4} from 'three';
 import {OBB} from 'three/addons/math/OBB.js';
 import {MeshBVH} from 'three-mesh-bvh';
 import {buildRoute,builds} from './builds.js';
 import {skyRoute,marshRoute} from './valley-route.js';
 import {hillsRoute,summitRoute} from './hills-route.js';
-import {sunsetFollowers,timetable,emerald,sunset,bramble} from './fleet.js';
+import {assembleTrain,retireTrain,poweredBase,sunsetFollowers,timetable,emerald,sunset,bramble} from './fleet.js';
 import {railway} from './play.js';
 import {loadScene} from './scenery-fixture.mjs';
 
@@ -32,7 +32,7 @@ test('Sunset couplings clear adjacent corners and all four cars roll forward',()
      const {path}=buildRoute(i,{scale:.8,glass:0,y:0,boxes:[],space},lines[i%4]);
      previous.fill(-Infinity);
      for(let d=0;d<(i<4?path.length:path.room+1);d+=.009){
-       path.pose(vehicles[0],d,.086);
+       path.pose(vehicles[0],d,poweredBase);
        follow(path,d,pos);
        for(const [j,v] of vehicles.entries()){
          assert.ok(pos[j]>previous[j],path.spec.name+' reversed '+j+' at '+d);
@@ -47,13 +47,37 @@ test('Sunset couplings clear adjacent corners and all four cars roll forward',()
  }
 });
 
+test('rotating tyres clear the sculpted skirts at full suspension travel',async()=>{
+ const [tram,cab,trailer]=await Promise.all(['Bramble','SunsetCab','SunsetTrailer'].map(loadScene));
+ // Enclose the full rotating tyre with 1.5 mm radial clearance. Check
+ // entire triangles, including apron faces that span the axle stations.
+ const tyre=new CylinderGeometry(.0225,.0225,.010,48).rotateZ(Math.PI/2);
+ for(const models of [{bramble:tram},{cab,trailer}]){
+   const stock=assembleTrain(models);
+   for(const [i,frame] of stock.vehicles.slice(0,2).entries()){
+     const shell=frame.getObjectByName(i?'SunsetTrailer':models.cab?'SunsetCab':'Bramble');
+     const bvh=new MeshBVH(shell.geometry);
+     const axles=frame.children.filter(o=>o.name==='Wheelset');
+     const span=i?.0575:poweredBase/2;
+     assert.deepEqual(axles.map(a=>a.position.z),[-span,span]);
+     for(const axle of axles)for(const side of [-1,1])for(const roll of [-.014,0,.014]){
+       const local=new Matrix4().makeRotationZ(-roll).multiply(
+         new Matrix4().makeTranslation(.04*side,axle.position.y+.00055,axle.position.z));
+       assert.ok(!bvh.intersectsGeometry(tyre,local),shell.name+' wheel at '+axle.position.z);
+     }
+   }
+   retireTrain(stock.root);
+ }
+ tyre.dispose();
+});
+
 test('loaded roof trays fit under the gate beams on both wheelbases',async()=>{
  const gates=await loadScene('Gates'),v=new Group();
  const {path}=buildRoute(0,{scale:.8,glass:0,y:0,boxes:[],space:{}},skyRoute);
  const load=new Box3(new Vector3(-.026,.154,-.026),new Vector3(.026,.204,.026));
  for(const gate of gates.children){
    const bvh=new MeshBVH(gate.geometry);
-   for(const base of [.086,.115])for(let d=-.16;d<.16;d+=.005){
+   for(const base of [poweredBase,.115])for(let d=-.16;d<.16;d+=.005){
      path.pose(v,d+(gate.name==='LR_Home'?0:path.room),base);
      v.updateMatrix();
      assert.ok(!bvh.intersectsBox(load,v.matrix));
@@ -65,7 +89,12 @@ test('shutter swaps one train at a time and the two new roof trays carry guests 
  const [engine,windroot,gateModel,scenery,marshModel,coachModel,brambleModel,cab,trailer,waystops]=await Promise.all(
    ['emerald-express','Windroot','Gates','Wayside','LanternMarsh','LanternCoach','Bramble','SunsetCab','SunsetTrailer','Waystops'].map(loadScene));
  const head=new Group();head.position.set(0,.2,1.15);
- const game=railway({head,windroot,gateModel,scenery,marshModel,coachModel,models:{bramble:brambleModel,cab,trailer},waystops,
+ const requests=[];
+ function loadTrain(name){
+   requests.push(name);
+   return Promise.resolve(name===bramble?{bramble:brambleModel}:{cab,trailer});
+ }
+ const game=railway({head,windroot,gateModel,scenery,marshModel,coachModel,loadTrain,waystops,
    group:new Group(),PW:1.1,PH:.66,room:{glassZ:0},painting:new Texture(),billows:new Texture()},
    engine,{tone(){},noise(){},success(){}});
  const {state,root}=game;
@@ -81,10 +110,10 @@ test('shutter swaps one train at a time and the two new roof trays carry guests 
  }
  for(const [index,name] of [emerald,sunset,bramble].entries()){
    assert.equal(state.train,name);
-   const visible=[];
-   root.traverseVisible(o=>{if(['SunsetCab','SunsetTrailer','Bramble','LanternCoach','Crystal Wagon'].includes(o.name))visible.push(o)});
-   assert.deepEqual(visible.map(o=>o.name),[['Crystal Wagon','LanternCoach'],['SunsetCab','SunsetTrailer','SunsetTrailer','SunsetTrailer'],['Bramble']][index]);
-   if(index===1)assert.equal(visible[1].geometry,visible[3].geometry);
+   const mounted=[];
+   root.traverse(o=>{if(['SunsetCab','SunsetTrailer','Bramble','LanternCoach','Crystal Wagon'].includes(o.name))mounted.push(o)});
+   assert.deepEqual(mounted.map(o=>o.name),[['Crystal Wagon','LanternCoach'],['SunsetCab','SunsetTrailer','SunsetTrailer','SunsetTrailer'],['Bramble']][index]);
+   if(index===1)assert.equal(mounted[1].geometry,mounted[3].geometry);
    for(const p of game.points)if(state.phase==='build')tick(p);
    if(index){
      until(()=>game.encounter==='invite');
@@ -101,7 +130,39 @@ test('shutter swaps one train at a time and the two new roof trays carry guests 
      assert.ok(new Box3().setFromObject(guest,true).max.y<root.position.y+.208*root.scale.x);
      until(()=>game.encounter==='done');
    }
+   if(index<2){
+     until(()=>requests.length===index+1);
+     assert.equal(requests[index],index?bramble:sunset);
+     const shutter=root.getObjectByName('Brass and cedar shutter');
+     for(let j=0;j<70;j++)tick();
+     assert.equal(shutter.material.uniforms.amount.value,1);
+     assert.equal(state.train,name);
+     assert.equal(state.phase,'shutter');
+     await new Promise(resolve=>setImmediate(resolve));
+   }
    until(()=>state.round===index+2&&state.phase==='build');
  }
+ assert.deepEqual(requests,[sunset,bramble]);
  game.dispose();
+});
+
+
+test('failed swap retains Emerald and a late arrival is released after exit',async()=>{
+ const [engine,tram]=await Promise.all(['emerald-express','Bramble'].map(loadScene));
+ let resolve,disposals=0;
+ const pending=new Promise(done=>{resolve=done});
+ const game=railway({group:new Group(),PW:1.1,PH:.66,room:{glassZ:0},
+   painting:new Texture(),billows:new Texture(),
+   loadTrain:name=>name===sunset?Promise.reject(new Error('Missing cab')):pending},
+   engine,{tone(){},noise(){},success(){}});
+ await game.previewRoute(2);
+ assert.equal(game.state.train,emerald);
+ assert.ok(engine.parent);
+ tram.getObjectByName('Bramble').geometry.addEventListener('dispose',()=>disposals++);
+ const changing=game.previewRoute(3);
+ game.dispose();
+ resolve({bramble:tram});
+ await changing;
+ assert.equal(disposals,1);
+ assert.equal(game.root.getObjectByName('Rolling stock'),undefined);
 });

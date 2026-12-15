@@ -1,3 +1,4 @@
+import {poweredBase} from './fleet.js';
 import {followCoach} from './coach.js';
 import {halt,localService} from './halt.js';
 import {hillsRoute,summitRoute} from './hills-route.js';
@@ -30,7 +31,7 @@ test('the shutter changes maps once, behind fully closed slats, on repeated trip
  }
 });
 
-test('marsh scenery leaves both wheelbases clear through the gates and around the willow',async()=>{
+test('marsh scenery leaves all wheelbases clear through the gates and around the willow',async()=>{
  const arts=await Promise.all(['LanternMarsh','Gates'].map(loadScene));
  const parts=[];
  for(const scene of arts){
@@ -42,7 +43,7 @@ test('marsh scenery leaves both wheelbases clear through the gates and around th
  const path=route(0,undefined,marshRoute),vehicle=new T.Object3D(),matrix=new T.Matrix4();
  assert.ok(marshRoute.length>26);
  assert.ok(marshRoute.at(marshRoute.length).distanceTo(new T.Vector3(-.36,0,0))<1e-5);
- for(const [base,width,height,length] of [[.086,.069,.173,.155],[.115,.064,.171,.108]]){
+ for(const [base,width,height,length] of [[.086,.069,.173,.155],[poweredBase,.061,.171,.151],[.115,.064,.171,.108]]){
    const box=new T.Box3(new T.Vector3(-width,.012,-length),new T.Vector3(width,height,length));
    for(let s=0;s<marshRoute.length;s+=.005){
      path.pose(vehicle,path.room+s,base);vehicle.updateMatrix();
@@ -53,7 +54,8 @@ test('marsh scenery leaves both wheelbases clear through the gates and around th
 
 test('marsh ripples and falling petals stay in the window and reuse their instance buffers',async()=>{
  const engine=new T.Group(),car=new T.Group(),root=new T.Group();
- const scene=lanternMarsh(root,await loadScene('LanternMarsh'),engine,car,new T.Vector3());
+ const scene=lanternMarsh(root,await loadScene('LanternMarsh'),new T.Vector3());
+ scene.train([engine,car]);
  const rings=scene.land.getObjectByName('Lily ripples');
  const leaves=scene.land.getObjectByName('Willow petals');
  assert.equal(scene.land.visible,false);
@@ -87,7 +89,7 @@ test('Honeywind fields, orchard, viaduct and mill leave both vehicles clear',()=
  const sweep=new T.Box3(new T.Vector3(-radius,-radius,min.z),new T.Vector3(radius,radius,max.z));
  sweep.translate(sails.parent.position);
  const path=route(0,undefined,hillsRoute),vehicle=new T.Object3D(),worldBox=new T.Box3();
- for(const [base,width,height,length] of [[.086,.069,.173,.155],[.115,.064,.171,.108]]){
+ for(const [base,width,height,length] of [[.086,.069,.173,.155],[poweredBase,.061,.171,.151],[.115,.064,.171,.108]]){
    const box=new T.Box3(new T.Vector3(-width,.012,-length),new T.Vector3(width,height,length));
    for(let s=0;s<hillsRoute.length;s+=.005){
      path.pose(vehicle,path.room+s,base);vehicle.updateMatrix();
@@ -114,7 +116,7 @@ test('summit crossing, snow, lodge and supports clear both vehicles',()=>{
    const a=rail[i],b=rail[j];
    if(Math.hypot(a.x-b.x,a.z-b.z)<.18)assert.ok(Math.abs(a.y-b.y)>.29);
  }
- for(const [base,width,height,length] of [[.086,.069,.173,.155],[.115,.064,.171,.108]]){
+ for(const [base,width,height,length] of [[.086,.069,.173,.155],[poweredBase,.061,.171,.151],[.115,.064,.171,.108]]){
    const box=new T.Box3(new T.Vector3(-width,.012,-length),new T.Vector3(width,height,length));
    for(let s=0;s<line.length;s+=.005){
      path.pose(vehicle,path.room+s,base);vehicle.updateMatrix();
@@ -124,14 +126,14 @@ test('summit crossing, snow, lodge and supports clear both vehicles',()=>{
  summit.dispose();
 });
 
-test('both wheelbases clear the remote platforms and stop level with the door',()=>{
+test('all wheelbases clear the remote platforms and stop level with the door',()=>{
  for(const line of [skyRoute,marshRoute,hillsRoute]){
    const land=new T.Group(),path=route(0,undefined,line);
    const stop=halt(land,line),platform=land.getObjectByName('Far platform');
    land.updateMatrixWorld(true);
    const bvh=new MeshBVH(platform.geometry),inv=platform.matrixWorld.clone().invert();
    const vehicle=new T.Object3D(),matrix=new T.Matrix4();
-   for(const [base,width,height,length] of [[.086,.069,.173,.155],[.115,.064,.171,.108]]){
+   for(const [base,width,height,length] of [[.086,.069,.173,.155],[poweredBase,.061,.171,.151],[.115,.064,.171,.108]]){
      const box=new T.Box3(new T.Vector3(-width,.012,-length),new T.Vector3(width,height,length));
      for(let s=0;s<line.length;s+=.01){
        path.pose(vehicle,path.room+s,base);vehicle.updateMatrix();

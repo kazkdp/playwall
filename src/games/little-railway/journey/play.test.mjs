@@ -255,7 +255,8 @@ for(const obstructed of [false,true])test('live world and playable tracks with '
  assert.equal(game.state.planner.rejected.length,obstructed?14:0);
  assert.equal(engine.parent.visible,true);
  assert.ok(game.points.length>0);
- const batches=engine.parent.children.filter(o=>o.isInstancedMesh&&o.visible&&o.count>0);
+ const batches=[];
+ game.root.traverseVisible(o=>{if(o.isInstancedMesh&&o.count>0)batches.push(o)});
  assert.ok(batches.some(o=>o.geometry.parameters?.width===.0053),'interior rails');
  assert.ok(batches.some(o=>o.geometry.parameters?.width===.009&&o.count===game.points.length*2),'blue guides');
  game.previewRoute(3);

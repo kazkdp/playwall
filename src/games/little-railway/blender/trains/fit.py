@@ -7,8 +7,8 @@ from math import pi
 
 # Half length, axle offset, buffer offset. These are authoring limits, not scaling factors.
 SHELLS = {
-    'Bramble': (142,43,155),
-    'SunsetCab': (136,43,155),
+    'Bramble': (142,78,155),
+    'SunsetCab': (136,78,155),
     'SunsetTrailer': (100,57.5,107.5),
 }
 

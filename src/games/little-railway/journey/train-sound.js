@@ -1,4 +1,4 @@
-import {bramble,sunset} from './fleet.js';
+import {bramble,sunset,poweredBase} from './fleet.js';
 
 // Short synthesised voices use PlayWall's existing mixer, no looped files.
 export function trainSound(sfx){
@@ -32,7 +32,7 @@ export function trainSound(sfx){
    // and let the small timber clicks recede as the train enters the wall.
    const spacing=tram?.233:.335;
    const volume=.11+.89*Math.max(0,Math.min(1,(z+2.5)/2.7));
-   for(const axle of [0,tram?.086:.115]){
+   for(const axle of [0,poweredBase]){
      const i=Math.floor((to-axle)/spacing);
      if(i===Math.floor((from-axle)/spacing))continue;
      const gain=volume*(axle?.68:1);

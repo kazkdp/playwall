@@ -1,3 +1,4 @@
+import {poweredBase} from './fleet.js';
 import {rails as scenicRails} from './scenic-track.js';
 import {hillsRoute,summitRoute} from './hills-route.js';
 import {loadScene} from './scenery-fixture.mjs';
@@ -94,7 +95,7 @@ function checkBridge(path,context){
  }
  const o=new Group();
  for(let d=0;d<path.room;d+=.003){
-   for(const [base,x,y,z] of [[.086,.066,.169,.155],[.115,.064,.171,.108]]){
+   for(const [base,x,y,z] of [[.086,.066,.169,.155],[poweredBase,.061,.171,.151],[.115,.064,.171,.108]]){
      path.pose(o,d,base);o.updateMatrix();
      const box=new OBB(new Vector3(0,(y+.021)/2,0).applyQuaternion(o.quaternion),new Vector3(x,(y-.021)/2,z)).applyMatrix4(o.matrix);
      for(const part of parts)if(part.center.distanceToSquared(o.position)<.1)
@@ -205,8 +206,8 @@ for(const context of [compact,fit(.9,1.4),fit(1.65),fit(2.75,3,[sofa]),openPlan]
      path.pose(vehicle,d,.024);vehicle.updateMatrix();
      rails.push({d,box:new OBB(new Vector3(0,-.016,0),new Vector3(.074,.018,.013)).applyMatrix4(vehicle.matrix)});
    }
-   for(let d=0;d<path.room;d+=.012){
-     path.pose(vehicle,d,.086);vehicle.updateMatrix();
+   for(const base of [.086,poweredBase])for(let d=0;d<path.room;d+=.012){
+     path.pose(vehicle,d,base);vehicle.updateMatrix();
      const body=new OBB(new Vector3(0,.085,0),new Vector3(.066,.085,.155)).applyMatrix4(vehicle.matrix);
      const p=path.at(d),q=path.at(d+.01);
      assert.ok(Math.abs(p.y-q.y)<.0036,'grade '+d);

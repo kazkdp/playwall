@@ -1,6 +1,5 @@
-import {alternates,timetable,emerald,bramble,sunset} from './fleet.js';
+import {assembleTrain,retireTrain,timetable,emerald,bramble,sunset} from './fleet.js';
 import {trainSound} from './train-sound.js';
-import {followCoach} from './coach.js';
 import {washday} from './neighbours.js';
 import {rails as scenicRails} from './scenic-track.js';
 import {halt,localService} from './halt.js';
@@ -25,13 +24,12 @@ import {cargo,capacity as gemCount} from './cargo.js';
 import * as T from 'three';
 import {trestle,mechanism,clamp} from './construction.js';
 import {journeyMotion,exhaust,whistle} from './traction.js';
-import {fitRunningGear} from '../model/motion.js';
-import {group,mesh,wagon,passengerCoach,driver} from './art.js';
-import {journeys,route,lead,sweep,buildHelp,autoLay,layout,parked,hitch,coachHitch} from './route.js';
+import {group,mesh} from './art.js';
+import {journeys,route,lead,sweep,buildHelp,autoLay,layout,parked,hitch} from './route.js';
 import {builds,buildRoute,buildScale} from './builds.js';
 
 export const mineEnabled=false;
-export function railway({mineStop=mineEnabled,models,coachModel,PW,PH,group:stage,room,space,head,previewHead,hillSky,marshModel,windroot,gateModel,scenery,trackKit,waystops,waystopDeck,painting,billows,daySky},engine,sfx){
+export function railway({mineStop=mineEnabled,loadTrain,coachModel,PW,PH,group:stage,room,space,head,previewHead,hillSky,marshModel,windroot,gateModel,scenery,trackKit,waystops,waystopDeck,painting,billows,daySky},engine,sfx){
  stage.updateWorldMatrix(true,false);
  const inv=stage.matrixWorld.clone().invert();
  const furniture=()=>(room.furniture?.()??[]).map(b=>{
@@ -48,31 +46,22 @@ export function railway({mineStop=mineEnabled,models,coachModel,PW,PH,group:stag
  const root=group(stage);root.position.set(0,y,room.glassZ);root.scale.setScalar(scale);
  const w=PW/scale,h=PH/scale;
  const skyHooks=scenery?[]:null;
- const moving=group(root),drive=fitRunningGear(engine);
- moving.add(engine);
- driver(engine);
- const {car,wheels}=wagon(moving);
- const {coach,axles}=!mineStop&&coachModel?passengerCoach(moving,coachModel,wheels):{};
- const follow=coach&&followCoach(car,coach);
- for(const vehicle of [engine,car,coach])vehicle?.traverse(o=>{if(o.isMesh)o.frustumCulled=false});
- const light=sunlight(engine,car,coach);
+ const moving=group(root);
+ let stock=assembleTrain({engine,coachModel:mineStop?null:coachModel});
+ moving.add(stock.root);
+ const light=sunlight(...stock.vehicles);
  const sky=skyWorld(root,w,h,y/scale,painting,billows,windroot,gateModel,skyHooks,daySky,light);
  const wind=root.getObjectByName('Windroot');
  const curtain=shutter(root,w,h,y/scale,sfx);
  const windHooks=skyHooks?.slice();
  const schedule=mineStop?journeys:builds;
- const freight=mineStop?cargo(moving,car,sfx):null;
+ const freight=mineStop?cargo(moving,stock.receiver,sfx):null;
  const rider=new T.Object3D();
  const stops=!mineStop&&waystops?encounters(moving,waystops,rider,sfx,scale,puff,waystopDeck,-y/scale,h):null;
  const dock=station(moving);
- const link=mesh(moving,new T.BoxGeometry(.009,.009,1),new T.MeshStandardMaterial({color:0x392b24}));
- const bar=coach?link.clone():null;
- if(bar)moving.add(bar);
- const fleet=alternates(moving,mineStop?null:models,wheels);
  const scheduleTrain=timetable(),voice=trainSound(sfx);
- const chimney=new T.Vector3(0,.169,.09);
- let alternate,locomotive=engine,receiver=car;
- const steamSet=[engine,car,coach,link,bar].filter(Boolean);
+ const chimney=new T.Vector3(0,.169,.114);
+ let alternate=false,locomotive=engine,receiver=stock.receiver;
  // Waystops measure from the open wagon. The tram carries its guest on
  // the powered car instead, so its virtual wagon is one hitch ahead.
  const guestDistance=()=>distance+(state.train===bramble?hitch:0);
@@ -130,9 +119,9 @@ export function railway({mineStop=mineEnabled,models,coachModel,PW,PH,group:stag
  const halo=batch(new T.PlaneGeometry(2,2),0xffbe59,192,false);
  Object.assign(halo.material,{transparent:true,depthWrite:false,blending:T.AdditiveBlending});
  halo.count=0;
- const lamp=engine.getObjectByName('Headlamp'),lampPos=new T.Vector3();
+ const lampPos=new T.Vector3();
  const laundry=mineStop?null:washday(wind);
- const marsh=lanternMarsh(root,marshModel,engine,car,lampPos,!mineStop,coach,fleet.vehicles);
+ const marsh=lanternMarsh(root,marshModel,lampPos,!mineStop);
  const hills=mineStop?null:honeywind(root,hillSky??daySky??painting,puff);
  const summit=mineStop?null:starfall(root,puff,lampPos,hills.grain);
  const farewell=mineStop?null:farewells(root);
@@ -150,7 +139,7 @@ export function railway({mineStop=mineEnabled,models,coachModel,PW,PH,group:stag
  const bridge=trestle(batch,!!scenery),sounds=mechanism(sfx);
  const sparks=batch(new T.OctahedronGeometry(.0027),0xffd764,360,false);
  sparks.count=0;
- const clouds=[],stack=engine.getObjectByName('Exhaust'),pipe=engine.getObjectByName('Whistle');
+ const clouds=[];
  const previousStack=new T.Vector3(),tip=new T.Vector3();
  function puff(p,side=0,small=false){
    clouds.push({p:p.clone(),age:0,side,small,seed:elapsed*7.31});
@@ -158,15 +147,17 @@ export function railway({mineStop=mineEnabled,models,coachModel,PW,PH,group:stag
  function signal(short){
    if(alternate){
      voice.signal(state.train,short);
-     fleet.signal();
+     stock.signal();
      if(state.train===bramble)puff(chimney.clone().applyQuaternion(locomotive.quaternion).add(locomotive.position),0,true);
      return;
    }
    whistle(sfx,short);
-   puff(pipe.position.clone().applyQuaternion(engine.quaternion).add(engine.position),0,true);
+   puff(stock.pipe.clone().applyQuaternion(locomotive.quaternion).add(locomotive.position),0,true);
  }
- moving.traverse(o=>{if(o.material&&!o.material.userData.mineInterior)clip(o.material,o.name==='Wayside Pendant'||o.name.endsWith('Lights')||o.name==='Local tail lights')});
- fleet.installAnimations();
+ function clipMoving(o){
+   if(o.material&&!o.material.userData.mineInterior)clip(o.material,o.name==='Wayside Pendant'||o.name.endsWith('Lights')||o.name==='Local tail lights');
+ }
+ moving.traverse(clipMoving);
  const trackMeshes=[...Object.values(outside),...Object.values(inside)];
  for(const o of trackMeshes)light.track(o.material);
  const illuminate=headlight(trackMeshes,lampPos,true);
@@ -191,15 +182,15 @@ export function railway({mineStop=mineEnabled,models,coachModel,PW,PH,group:stag
    dummy.position.set(x,y,z);dummy.scale.setScalar(r);dummy.rotation.set(0,0,0);dummy.updateMatrix();
    halo.setMatrixAt(halo.count++,dummy.matrix);
  }
- function lights(dusk,dtFrame){
+ function lights(dusk,dtFrame,speed=0){
    halo.count=0;
    freight?.draw(state,timer,elapsed,glow,dtFrame,path.pickup-distance);
    const charge=freight?state.unloaded:gemCount*T.MathUtils.smoothstep(distance,path.room,path.drop);
    const power=dock(state,timer,elapsed,glow,berth);
    service?.draw(serviceTime,distance,glow);
-   lampPos.copy(alternate?.lamp??lamp.position);lampPos.z+=alternate?.002:.008;
+   lampPos.copy(stock.lamp);lampPos.z+=alternate?.002:.008;
    lampPos.applyQuaternion(locomotive.quaternion).add(locomotive.position);
-   if(alternate)fleet.accents(elapsed,dusk,glow,dtFrame);
+   if(alternate)stock.accents(elapsed,dusk,glow,dtFrame,speed);
    if(summit?.land.visible)summit.animate(dtFrame,distance-path.room,glow);
    else if(hills?.land.visible)hills.animate(dtFrame,distance-path.room,glow,moment.kind);
    else if(marsh.land.visible)marsh.animate(dtFrame,dusk,glow,charge);
@@ -234,20 +225,48 @@ export function railway({mineStop=mineEnabled,models,coachModel,PW,PH,group:stag
  function beginBuild(){
    phase(freight&&bridge.points.length?'bridge':'build');
  }
+ // Keep the last working train until its replacement is ready. Only
+ // publish the new references at the closed shutter, never mid-frame.
+ let waiting=false,disposed=false,incoming;
+ function changeTrain(round){
+   if(!loadTrain||freight)return;
+   const name=scheduleTrain(round);
+   if(name===stock.name)return;
+   waiting=true;
+   return loadTrain(name).catch(()=>{
+     if(!disposed&&name!==emerald&&stock.name!==emerald)return loadTrain(emerald);
+   }).then(models=>{
+     if(!models)return;
+     if(disposed){
+       for(const scene of Object.values(models))if(scene)retireTrain(scene);
+       return;
+     }
+     const next=assembleTrain(models);
+     next.root.traverse(clipMoving);
+     next.installAnimations?.();
+     incoming=next;
+   }).catch(err=>console.warn('Keeping current train',err)).finally(()=>{waiting=false});
+ }
  function plan(preview=false){
    stage.updateWorldMatrix(true,false);
    inv.copy(stage.matrixWorld).invert();
    const view=head?.getWorldPosition(new T.Vector3()).applyMatrix4(inv).sub(root.position).divideScalar(scale);
    const active=destinations[Math.floor((state.round-1)/2)%destinations.length];
    state.world=active.land.name;
-   const choice=freight?emerald:scheduleTrain(state.round);
-   alternate=fleet.select(choice);
-   state.train=alternate?choice:emerald;
-   for(const o of steamSet)o.visible=!alternate;
-   locomotive=alternate?.units[0].frame??engine;
-   receiver=alternate?alternate.units[choice===bramble?0:1].frame:car;
-   rider.userData.roof=!!alternate;
-   light.train(alternate?.units.map(u=>u.frame)??[engine,car,coach]);
+   if(incoming){
+     retireTrain(stock.root);
+     stock=incoming;
+     incoming=null;
+     moving.add(stock.root);
+     clouds.length=0;
+   }
+   state.train=stock.name;
+   alternate=stock.name!==emerald;
+   locomotive=stock.vehicles[0];
+   receiver=stock.receiver;
+   rider.userData.roof=alternate;
+   light.train(stock.vehicles);
+   marsh.train(stock.vehicles,stock.name);
    for(const scene of destinations)scene.land.visible=scene===active;
    if(skyHooks)skyHooks.splice(0,skyHooks.length,...active.hooks);
    const context={wallHeight:PH,space:space?.(),boxes:furniture(),scale,y,glass:room.glassZ,eye:view};
@@ -264,10 +283,10 @@ export function railway({mineStop=mineEnabled,models,coachModel,PW,PH,group:stag
      stops?.plan(state.round,path,context,state.planner.fallback);
      moment=nextMoment(active);
      berth=path.interior.at(path.interior.berth);
-     service=localService(path,parked,active.station,alternate?.door??(coach?coachHitch:hitch),
+     service=localService(path,parked,active.station,stock.door,
        alternate?age=>{
          if(age===0)voice.platform(state.train);
-         if(state.train===sunset)fleet.open.value=T.MathUtils.smoothstep(age,0,.36)*(1-T.MathUtils.smoothstep(age,2.04,2.46));
+         if(state.train===sunset)stock.open.value=T.MathUtils.smoothstep(age,0,.36)*(1-T.MathUtils.smoothstep(age,2.04,2.46));
        }:null);
      serviceTime=0;
    }
@@ -393,22 +412,9 @@ export function railway({mineStop=mineEnabled,models,coachModel,PW,PH,group:stag
  tracks();
  const rear=new T.Vector3(),front=new T.Vector3(),forward=new T.Vector3(0,0,1);
  function train(){
-   if(alternate)fleet.run(path,distance,odometer,couple,release);
-   else steamTrain();
+   stock.run(path,distance,odometer,couple,release);
    rider.position.copy(receiver.position);
    rider.quaternion.copy(receiver.quaternion);
- }
- function steamTrain(){
-   path.pose(engine,distance,.086);
-   path.pose(car,distance-hitch,.115);
-   if(coach){
-     const extension=follow(path,distance);
-     for(const axle of axles)axle.rotation.x=(odometer-extension)/.021;
-   }
-   drive(odometer,release);
-   for(const axle of wheels)axle.rotation.x=odometer/.021;
-   couple(link,engine,.155,car);
-   if(coach)couple(bar,car,.1075,coach);
  }
  function couple(link,lead,end,trailer,nose=.1075,height=.046,overlap=.008){
    rear.set(0,height,-end).applyQuaternion(lead.quaternion).add(lead.position);
@@ -451,6 +457,8 @@ export function railway({mineStop=mineEnabled,models,coachModel,PW,PH,group:stag
      }
      if(returning)freight.forgetHands();
    }
+   if(waiting)return;
+   const previousTime=timer;
    elapsed+=dt;timer+=dt;
    root.updateWorldMatrix(true,false);worldToRail.copy(root.matrixWorld).invert();
 
@@ -477,7 +485,7 @@ export function railway({mineStop=mineEnabled,models,coachModel,PW,PH,group:stag
        if(run==='return'){
          // The whole train is inside the wall before the room route changes.
          distance=parked;
-         if(state.round%2===0||(state.round===1&&fleet.sets[sunset]))phase('shutter');
+         if(state.round%2===0||(state.round===1&&loadTrain&&!freight))phase('shutter');
          else{state.round++;plan();beginBuild()}
        }else if(!freight){
          state.deliveries++;
@@ -494,6 +502,12 @@ export function railway({mineStop=mineEnabled,models,coachModel,PW,PH,group:stag
        }
      }
    }else if(run==='shutter'){
+     // Stop the shutter clock once the panel fully covers the window.
+     if(timer>=.86&&previousTime<.86&&changeTrain(state.round+1)){
+       timer=.86;
+       curtain(timer,()=>{});
+       return;
+     }
      if(curtain(timer,()=>{
        state.round++;plan();
        light.update.phase=summit?.land.visible?1:marsh.land.visible?.68:hills?.land.visible?.06:0;
@@ -508,7 +522,7 @@ export function railway({mineStop=mineEnabled,models,coachModel,PW,PH,group:stag
        phase('celebrate');sfx.success();
      }
    }else if(run==='celebrate'){
-     if(timer>=.86&&timer-dt<.86)sfx.tone({type:'sine',f:1568,d:.76,peak:.064});
+     if(timer>=.86&&previousTime<.86)sfx.tone({type:'sine',f:1568,d:.76,peak:.064});
      if(timer>=1.16){phase('return');signal(true)}
    }else if(state.phase==='settle'){
      if(bridge.settled(elapsed)){phase('build');sfx.tone({f:659,d:.34,peak:.07})}
@@ -605,19 +619,19 @@ export function railway({mineStop=mineEnabled,models,coachModel,PW,PH,group:stag
    const rolling=['approach','lap','return'].includes(state.phase);
    const opening=rolling||(state.phase==='gold'&&timer>.88);
    release=clamp(release+(opening?1:-1)*dt*5);
-   const vent=alternate?chimney:stack.position;
+   const vent=alternate?chimney:stock.vent;
    previousStack.copy(vent).applyQuaternion(locomotive.quaternion).add(locomotive.position);
    train();
    const sun=state.phase==='shutter'&&timer<.91?1:solarTime(state.phase,distance,path.room,path.drop,path.length);
    const target=summit?.land.visible?1:hills?.land.visible?.06+sun*.24:marsh.land.visible?.68+sun*.32:sun;
    const twilight=light.update(dt,target);
-   lights(twilight,dt);
+   const speed=(odometer-old)/Math.max(.00001,dt);
+   lights(twilight,dt,speed);
    if(stops?.active){
      const palms=stops.listening?readHands(hands):[];
      if(stops.update(dt,state,path,guestDistance(),palms,head?eye:null,glow))signal(true);
    }
    tip.copy(vent).applyQuaternion(locomotive.quaternion).add(locomotive.position);
-   const speed=(odometer-old)/Math.max(.00001,dt);
    if(alternate){
      voice.roll(state.train,old,odometer,locomotive.position.z);
      if(state.train===bramble){
@@ -640,7 +654,7 @@ export function railway({mineStop=mineEnabled,models,coachModel,PW,PH,group:stag
    if(!alternate&&!rolling&&odometer>old){
      sfx.noise({f:2400,f2:680,a:.045,d:.57,peak:.065});
      for(const side of [-1,1]){
-       puff(new T.Vector3(side*.05,.034,.122).applyQuaternion(engine.quaternion).add(engine.position),side);
+       puff(new T.Vector3(side*.05,.034,.122).applyQuaternion(locomotive.quaternion).add(locomotive.position),side);
      }
    }
    steam.count=0;
@@ -664,13 +678,20 @@ export function railway({mineStop=mineEnabled,models,coachModel,PW,PH,group:stag
    halo.instanceMatrix.needsUpdate=true;
  }
  // Desktop preview only. Keep the stationary train and the locked pane.
- function previewRoute(round){
+ async function previewRoute(round){
    if(!['build','bridge'].includes(state.phase)||!schedule[round-1])return;
-   state.round=round;plan(true);tracks();
+   if(waiting)return;
+   const pending=changeTrain(round);
+   if(pending)await pending;
+   if(disposed)return;
+   state.round=round;plan(true);train();tracks();
    beginBuild();
  }
  lights(0,0);
  return {state,update,root,get receiver(){return receiver},get encounter(){return stops?.mode},hall:peek?.hall,portalCentre:freight?.portalCentre,trayCentre:freight?.trayCentre,previewRoute,get points(){return state.phase==='bridge'?bridge.points:points},dispose(){
+   disposed=true;
+   retireTrain(stock.root);
+   if(incoming)retireTrain(incoming.root);
    card?.dispose();hills?.dispose();summit?.dispose();
    // The wall disposes material maps. Our skies live in shader uniforms.
    for(const sky of new Set([painting,billows,daySky,hillSky]))sky?.dispose();

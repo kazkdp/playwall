@@ -1,5 +1,7 @@
-import {TorusGeometry,Vector3} from 'three';
-import {group,kit} from './art.js';
+import {BoxGeometry,CircleGeometry,Group,MeshStandardMaterial,RingGeometry,Vector3} from 'three';
+import {fitRunningGear} from '../model/motion.js';
+import {driver,group,kit,mesh,passengerCoach,wagon} from './art.js';
+import {carriage} from './carriage.js';
 import {followCoach} from './coach.js';
 import {hitch,coachHitch} from './route.js';
 
@@ -24,11 +26,32 @@ export function timetable(random=Math.random){
  };
 }
 
-function chassis(parent,body,wheels,kind,tail=false){
+// Both long Mk II bodies have a 156 mm wheelbase. Keep these centres in
+// sync with the pose solver, sound and measured shell clearance tests.
+export const poweredBase=.156;
+const radius=.021;
+
+// One rotating mesh per axle, shared by every car in the train. Keep
+// the stationary journals outside the tyre faces, clear of the spokes.
+function wheelset(tram){
+ const axle=new Group(),k=kit(axle),metal=tram?0xb47b45:0x92908d;
+ axle.name='Wheelset';
+ axle.position.y=radius;
+ k.cyl(0x302932,0,0,0,.004,.08,.004,Math.PI/2,8);
+ for(const side of [-1,1]){
+   k.cyl(0x373136,side*.04,0,0,radius,.009,radius,Math.PI/2,18);
+   // Only the outer faces show. A ring and disc avoid hidden cylinder caps.
+   k.add(new RingGeometry(.015,.0175,18),metal,side*.045,0,0,0,0,side*Math.PI/2);
+   k.add(new CircleGeometry(.015,18),0x46393a,side*.045,0,0,0,0,side*Math.PI/2);
+   for(let i=0;i<3;i++)k.box(metal,side*.0456,0,0,.0007,.031,.002,0,i*Math.PI/3);
+ }
+ k.finish();
+ return axle;
+}
+
+function chassis(parent,body,wheel,kind,tail=false){
  const lead=kind!=='trailer',tram=kind==='tram';
  const frame=group(parent),k=kit(frame);
- // Retain cream highlights in the wall environment. The unlit window
- // layer keeps the original warm atlas values.
  const shell=body.getObjectByName(tram?'Bramble':lead?'SunsetCab':'SunsetTrailer');
  if(!shell.material.userData.enamel){
    shell.material.color.multiplyScalar(tram?.71:.68);
@@ -37,49 +60,39 @@ function chassis(parent,body,wheels,kind,tail=false){
  }
  frame.name=tram?'Garden tram':lead?'Local cab':tail?'Local rear':'Local coach';
  frame.add(body);
- const half=lead?.138:.098,span=lead?.043:.0575,end=lead?.155:.1075;
- const enamel=tram?0x276057:0x643630,metal=tram?0xbd8241:0x9e9280;
- k.box(0x252430,0,.045,0,.104,.010,half*2);
+ const span=lead?poweredBase/2:.0575;
+ const iron=tram?0x443437:0x313947,metal=tram?0xd69440:0x85868a;
+ // The baked skirt wraps the nose. Only the narrow jaw projects through
+ // its pocket. The flexible gangways already carry the inner drawbars.
  for(const side of [-1,1]){
-   k.box(enamel,0,.043,side*half,lead?.095:.101,.014,.01);
-   if(lead){
-     // Enamel valance, brass bolts, black air lines and a steel jaw.
-     k.box(metal,0,.048,side*(half+.005),.095,.002,.0015);
-     k.box(0x251f27,0,.039,side*.15,.021,.012,.01);
-     k.box(0x927867,0,.043,side*.151,.017,.003,.009);
-     k.box(0x181722,0,.038,side*.155,.011,.005,.001);
-     for(const s of [-1,1]){
-       k.box(enamel,s*.047,.043,side*(half-.002),.012,.014,.011,0,0,-side*s*.42);
-       k.box(0x463d39,s*.032,.04,side*.144,.012,.01,.006);
-       k.box(metal,s*.032,.04,side*.147,.006,.005,.001);
-       k.add(new TorusGeometry(.009,.00155,4,9,Math.PI),0x28232b,
-         s*.024,.037,side*.145,Math.PI);
-       k.box(metal,s*.042,.042,side*.144,.002,.003,.002);
+   if(tram||(lead&&side>0)||(tail&&side<0)){
+     const end=tram?.138:lead?.133:.099;
+     k.box(iron,0,.045,side*(end+.003),.009,.006,.012);
+     k.box(0x332e35,0,.045,side*(end+.009),.013,.008,.005);
+     k.box(metal,0,.048,side*(end+.009),.006,.002,.004);
+   }
+   k.box(iron,side*.031,.037,0,.006,.013,span*2+.03);
+   k.box(0x2a262d,side*.037,.034,0,.01,.018,span*2-.058);
+   k.box(iron,side*.042,.038,0,.002,.004,span*2-.055);
+   for(const z of [-span,span]){
+     // Arched leaf spring and a capped journal held by two hangers.
+     k.box(iron,side*.048,.024,z,.004,.015,.014);
+     k.box(metal,side*.0505,.022,z,.002,.008,.009);
+     k.box(0x675250,side*.048,.030,z,.003,.003,.014);
+     for(const dir of [-1,1]){
+       k.box(iron,side*.048,.033,z+dir*.013,.003,.0035,.016,0,-dir*.40);
+       k.box(iron,side*.048,.043,z+dir*.020,.004,.016,.004);
      }
    }
-   k.box(0x332934,0,.046,side*(half+end)/2,.018,.011,end-half);
-   k.box(metal,side*.052,.046,0,.002,.003,half*1.94);
-   k.box(0x453b39,side*.035,.031,0,.014,.021,span*1.03);
-   for(const z of [-span,span]){
-     k.box(0x383238,side*.048,.032,z,.006,.021,.015);
-     k.cyl(metal,side*.052,.023,z,.004,.004,.004,Math.PI/2,8);
-   }
-   if(lead){
-     k.box(0x383238,side*.034,.03,-.098,.024,.021,.039);
-     k.box(metal,side*.039,.034,.087,.026,.005,.042);
-   }
-   if(tail){
-     k.box(0x342431,side*.036,.067,-.099,.012,.012,.007);
-   }
+   if(tail)k.box(0x342431,side*.036,.067,-.099,.012,.012,.007);
  }
  k.finish();
- const axles=wheels.map(w=>{
-   const copy=w.clone();
-   copy.position.z=Math.sign(w.position.z)*span;
+ const axles=[-span,span].map(z=>{
+   const copy=wheel.clone();
+   copy.position.z=z;
    frame.add(copy);
    return copy;
  });
- frame.traverse(o=>{if(o.isMesh)o.frustumCulled=false});
  return {frame,body,axles};
 }
 
@@ -103,9 +116,8 @@ function slidingDoors(shell,open){
  });
 }
 
-// The exported bell and wipers are baked into the shell. Rotate those
-// islands around their actual pivots, keeping both in the base draw.
-function animateFitting(shell,angle,tram){
+// Keep both wipers in the cab draw, rotating about their baked pivots.
+function animateWipers(shell,angle){
  const mat=shell.material,clip=mat.onBeforeCompile;
  mat.customProgramCacheKey=()=>'fitting-'+shell.name;
  mat.onBeforeCompile=shader=>{
@@ -114,19 +126,13 @@ function animateFitting(shell,angle,tram){
    shader.vertexShader='uniform float fittingAngle;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
      #include <begin_vertex>
      vec3 mm=position*1000.;
-     ${tram?`
-       if(abs(mm.x)<7. && abs(mm.z-58.)<7. && mm.y>153. && mm.y<165.9){
-         float c=cos(fittingAngle),s=sin(fittingAngle);
-         vec2 pin=vec2(.1657,.058);
-         transformed.yz=pin+mat2(c,s,-s,c)*(position.yz-pin);
-       }`:`
-       float x=abs(mm.x);
+     float x=abs(mm.x);
        if(mm.z>132.25 && ((x>29.6 && x<31.4 && mm.y>96. && mm.y<97.) ||
           (x>38.6 && x<40.4 && mm.y>108. && mm.y<118.5))){
          float c=cos(fittingAngle),s=sin(fittingAngle)*sign(mm.x);
          vec2 pin=vec2(.0305*sign(mm.x),.0965);
          transformed.xy=pin+mat2(c,s,-s,c)*(position.xy-pin);
-       }`}
+       }
    `);
  };
 }
@@ -158,66 +164,41 @@ function gangways(parent){
  return links;
 }
 
-export function alternates(parent,models,wheels){
- const sets={},open={value:0},bell={value:0},wipers={value:0};
- let signalAge=10;
- if(models?.bramble){
-   const tram=chassis(parent,models.bramble,wheels,'tram');
-   sets[bramble]={units:[tram],links:[],lamp:new Vector3(0,.0795,.1404),door:-.069};
- }
- if(models?.cab&&models?.trailer){
-   const units=[chassis(parent,models.cab,wheels,'cab')];
+function motorCar(parent,{bramble:tram,cab,trailer}){
+ const open={value:0},wipers={value:0},wheel=wheelset(!!tram);
+ const units=[chassis(parent,tram||cab,wheel,tram?'tram':'cab')];
+ let signalAge=10,links,follow;
+ if(!tram){
    for(let i=0;i<3;i++){
-     const shell=i?models.trailer.clone():models.trailer;
+     const shell=i?trailer.clone():trailer;
      if(i===2)shell.traverse(o=>{if(o.isMesh)o.material=o.material.clone()});
-     units.push(chassis(parent,shell,wheels,'trailer',i===2));
+     units.push(chassis(parent,shell,wheel,'trailer',i===2));
    }
-   const rear=units.at(-1);
-   const k=kit(rear.frame,true);
+   const k=kit(units[3].frame,true);
    k.box(0x231825,-.05358,.0935,0,.0001,.079,.032);
    for(const x of [-.036,.036])k.box(0xff2b18,x,.067,-.103,.009,.009,.002);
    k.finish(true).name='Local tail lights';
-   const links=gangways(parent);
-   sets[sunset]={units,links,follow:sunsetFollowers(units.map(v=>v.frame)),lamp:new Vector3(0,.158,.1315),door:lastDoor};
+   links=gangways(parent);
+   follow=sunsetFollowers(units.map(v=>v.frame));
  }
- const vehicles=Object.values(sets).flatMap(s=>s.units.map(u=>u.frame));
- const positions=new Float64Array(4),p=new Vector3();
- let active;
- function select(name){
-   active=sets[name];
-   open.value=0;signalAge=10;
-   for(const s of Object.values(sets)){
-     for(const u of s.units)u.frame.visible=s===active;
-     for(const bar of s.links)bar.visible=s===active;
-   }
-   return active;
- }
+ const positions=new Float64Array(4),p=new Vector3(),cabin=carriage(!!tram);
  function run(path,distance,odometer,couple,motion){
-   const {units,links,follow}=active;
-   path.pose(units[0].frame,distance,.086);
+   path.pose(units[0].frame,distance,poweredBase);
    positions[0]=distance;
    follow?.(path,distance,positions);
    for(let i=0;i<units.length;i++){
      const {frame,body,axles}=units[i];
      const travel=odometer+(positions[i]-distance);
-     for(const axle of axles)axle.rotation.x=travel/.021;
+     for(const axle of axles)axle.rotation.x=travel/radius;
      // Slight spring travel above the chassis. Wheels stay on the rail.
      body.rotation.z=motion*(follow?.006:.014)*Math.sin(19*travel);
      body.position.y=.00055*motion*Math.sin(47*travel);
      if(i)couple(links[i-1],units[i-1].frame,i===1?.132:.096,frame,.096,.094,.025);
    }
  }
- function accents(time,night,glow,dt){
-   const tram=!active.follow;
-   signalAge+=dt;
-   if(tram){
-     bell.value=.62*Math.sin(18*signalAge)*Math.exp(-signalAge*2.1)+.065*Math.sin(5*time);
-     // A little spray of pollen escapes with each ring.
-     for(let i=0;i<9;i++){
-       const u=(signalAge-i*.058)/1.27;
-       if(u>0&&u<1)point(active.units[0].frame,.065*u*Math.sin(7*i+u*3),.164+.099*u,.058-.23*u,.011*Math.sin(u*Math.PI));
-     }
-   }else{
+ function accents(time,night,glow,dt,speed){
+   if(!tram){
+     signalAge+=dt;
      const sweep=signalAge%11;
      wipers.value=sweep<1.4?.41*(1-Math.cos(2*Math.PI*sweep/1.4)):0;
    }
@@ -225,23 +206,73 @@ export function alternates(parent,models,wheels){
      p.set(x,y,z).applyQuaternion(frame.quaternion).add(frame.position);
      glow(p.x,p.y,p.z,r);
    }
-   const lead=active.units[0].frame;
+   const lead=units[0].frame;
+   cabin.update(dt,speed,lead.rotation.x);
+   if(tram)cabin.garden(time,night,lead,point);
+   else if(open.value>0)point(units[3].frame,-.061,.088,0,.036*open.value);
    for(const side of [-1,1]){
-     point(lead,side*(tram?.0305:.0355),tram?.0685:.0655,.136,.013);
-     if(tram){
-       for(const z of [-.121,.121])point(lead,.055*side,.125,z,.017+.008*night+.002*Math.sin(time*4+side));
-     }else{
-       point(active.units[3].frame,.036*side,.067,-.104,.011+.006*night);
-     }
+     point(lead,side*(tram?.0312:.0355),tram?.068:.0655,tram?.134:.1336,.013);
+     if(!tram)point(units[3].frame,.036*side,.067,-.104,.011+.006*night);
    }
  }
- return {sets,vehicles,select,run,accents,open,
-   signal(){signalAge=0},
+ return {name:tram?bramble:sunset,vehicles:units.map(v=>v.frame),open,
+   receiver:units[tram?0:1].frame,door:tram?-.069:lastDoor,
+   lamp:tram?new Vector3(0,.0785,.141):new Vector3(0,.158,.1315),
+   run,accents,signal(){signalAge=0},
    installAnimations(){
-     if(sets[sunset]){
-       slidingDoors(sets[sunset].units[3].body,open);
-       animateFitting(models.cab.getObjectByName('SunsetCab'),wipers,false);
+     if(!tram){
+       slidingDoors(units[3].body,open);
+       animateWipers(cab.getObjectByName('SunsetCab'),wipers);
      }
-     if(sets[bramble])animateFitting(models.bramble.getObjectByName('Bramble'),bell,true);
+     cabin.install(units);
    }};
+}
+
+function steam(parent,{engine,coachModel}){
+ const drive=fitRunningGear(engine);
+ parent.add(engine);
+ driver(engine);
+ const {car,wheels}=wagon(parent);
+ const {coach,axles}=coachModel?passengerCoach(parent,coachModel,wheels):{};
+ const follow=coach&&followCoach(car,coach);
+ const link=mesh(parent,new BoxGeometry(.009,.009,1),new MeshStandardMaterial({color:0x392b24}));
+ const bar=coach?link.clone():null;
+ if(bar)parent.add(bar);
+ return {name:emerald,vehicles:[engine,car,coach].filter(Boolean),receiver:car,
+   lamp:engine.getObjectByName('Headlamp').position,door:coach?coachHitch:hitch,
+   vent:engine.getObjectByName('Exhaust').position,pipe:engine.getObjectByName('Whistle').position,
+   run(path,distance,odometer,couple,release){
+     path.pose(engine,distance,.086);
+     path.pose(car,distance-hitch,.115);
+     if(coach){
+       const extension=follow(path,distance);
+       for(const axle of axles)axle.rotation.x=(odometer-extension)/radius;
+     }
+     drive(odometer,release);
+     for(const axle of wheels)axle.rotation.x=odometer/radius;
+     couple(link,engine,.155,car);
+     if(coach)couple(bar,car,.1075,coach);
+   }};
+}
+
+export function assembleTrain(models){
+ const root=new Group();
+ const stock=models.engine?steam(root,models):motorCar(root,models);
+ root.name='Rolling stock';
+ root.traverse(o=>{if(o.isMesh)o.frustumCulled=false});
+ return {...stock,root};
+}
+
+// The three trailers and every axle share resources. Release each once
+// when the whole train leaves the scene, including late loads after exit.
+export function retireTrain(root){
+ root.removeFromParent();
+ const resources=new Set();
+ root.traverse(o=>{
+   if(!o.isMesh)return;
+   resources.add(o.geometry);
+   resources.add(o.material);
+   if(o.material.map)resources.add(o.material.map);
+ });
+ for(const r of resources)r.dispose();
 }

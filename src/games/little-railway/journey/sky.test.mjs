@@ -1,3 +1,4 @@
+import {poweredBase} from './fleet.js';
 import {wayside} from './wayside.js';
 import {loadScene} from './scenery-fixture.mjs';
 import test from 'node:test';
@@ -91,7 +92,7 @@ test('the entire sky line clears both vehicles and stops with the wagon level',a
  path.pose(vehicle,path.drop-hitch,.115);
  assert.ok(vehicle.position.distanceTo(new T.Vector3(berthX,stationRise,-2.15))<.0001);
  assert.ok(Math.abs(vehicle.rotation.x)<1e-6);
- for(const [base,width,height,length] of [[.086,.069,.173,.155],[.115,.064,.171,.108]]){
+ for(const [base,width,height,length] of [[.086,.069,.173,.155],[poweredBase,.061,.171,.151],[.115,.064,.171,.108]]){
    const box=new T.Box3(new T.Vector3(-width,.012,-length),new T.Vector3(width,height,length));
    for(let s=0;s<skyRoute.length;s+=.005){
      path.pose(vehicle,path.room+s,base);

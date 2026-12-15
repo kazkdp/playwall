@@ -8,6 +8,7 @@ import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {skyTexture} from './texture.js';
+import {bramble,sunset} from './fleet.js';
 import {railway,mineEnabled} from './play.js';
 const journeys=mineEnabled?freightRoutes:builds;
 const $=id=>document.getElementById(id);
@@ -61,13 +62,19 @@ async function start(){
  }
  $('audio').onclick=()=>{ctx??=new AudioContext();ctx.resume();on=!on;$('audio').textContent=on?'Sound on':'Sound off'};
  const loader=new GLTFLoader();
- const asset=window.railModel?await loader.parseAsync(Uint8Array.from(atob(window.railModel),c=>c.charCodeAt(0)).buffer,''):await loader.loadAsync('../model/emerald-express.glb');
  const windroot=(window.windrootModel?await loader.parseAsync(Uint8Array.from(atob(window.windrootModel),c=>c.charCodeAt(0)).buffer,''):await loader.loadAsync('../model/Windroot.glb')).scene;
  const loadProp=async(data,url)=>(data?await loader.parseAsync(Uint8Array.from(atob(data),c=>c.charCodeAt(0)).buffer,''):await loader.loadAsync(url)).scene;
  const [gateModel,scenery]=await Promise.all([loadProp(window.gateModel,'../model/Gates.glb'),loadProp(window.waysideModel,'../model/Wayside.glb')]);
- const coachModel=mineEnabled?null:await loadProp(window.coachModel,'../model/LanternCoach.glb');
- const [bramble,cab,trailer]=mineEnabled?[]:await Promise.all(['Bramble','SunsetCab','SunsetTrailer'].map(
-   name=>loadProp(null,'../model/'+name+'.glb').catch(()=>null)));
+ async function loadTrain(name){
+   if(name===bramble)return {bramble:await loadProp(null,'../model/Bramble.glb')};
+   if(name===sunset){
+     const [cab,trailer]=await Promise.all(['SunsetCab','SunsetTrailer'].map(key=>loadProp(null,'../model/'+key+'.glb')));
+     return {cab,trailer};
+   }
+   return {engine:await loadProp(window.railModel,'../model/emerald-express.glb'),
+     coachModel:mineEnabled?null:await loadProp(window.coachModel,'../model/LanternCoach.glb').catch(()=>null)};
+ }
+ const {engine,coachModel}=await loadTrain();
  const marshModel=await loadProp(window.marshModel,'../model/LanternMarsh.glb');
  const hillSky=await skyTexture(window.hillSky||'honeywind.webp');
  const daySky=await skyTexture(window.daySky||'summer-sky.webp');
@@ -80,7 +87,7 @@ async function start(){
  };
  const furniture=()=>$('room').value==='sofa'?[{min:[-1.8,-1,.12],max:[-.83,.25,1.9]}]:[];
  const previewHead=new T.Object3D();
- const game=railway({models:{bramble,cab,trailer},coachModel,marshModel,hillSky,previewHead,windroot,gateModel,scenery,daySky,painting,billows,PW,PH,group:stage,room:{glassZ:0,furniture},space},asset.scene,
+ const game=railway({loadTrain,coachModel,marshModel,hillSky,previewHead,windroot,gateModel,scenery,daySky,painting,billows,PW,PH,group:stage,room:{glassZ:0,furniture},space},engine,
  {tone,noise,success:()=>[523,659,784,1046].forEach((f,i)=>tone({f,at:i*.1,d:.4}))});
  journeys.forEach((j,i)=>$('route').add(new Option((i+1)+' · '+j.name,i+1)));
  let cameraRound=0,stationView=false,follow=false,zoom=0,reveal=0;
@@ -166,7 +173,7 @@ async function start(){
    centre.set(0,bridge?-.134+height*.43:-.072,route.depth?route.depth*.51:.28);cam.updateProjectionMatrix();frame(0);
  }
  resize();addEventListener('resize',resize);
- $('room').onchange=$('route').onchange=()=>{game.previewRoute(Number($('route').value));progress=0;pointer=null;resize()};
+ $('room').onchange=$('route').onchange=async()=>{await game.previewRoute(Number($('route').value));progress=0;pointer=null;resize()};
  $('view').onclick=()=>{side=!side;$('view').textContent=side?'Front view':'Side view';resize()};
  $('help').onclick=()=>{assist=!assist;$('help').textContent=assist?'Manual':'Assist'};
  let visit=false,heading=0,pitch=0,previous;
