@@ -1,3 +1,4 @@
+import {platformStaff} from './platform.js';
 import {exchange,colours} from './service.js';
 import {cottageX,cottageZ} from './neighbours.js';
 import {distant} from './daylight.js';
@@ -76,6 +77,7 @@ export function halt(land,line){
  const guest=traveller(base,'Alighting passenger');
  const friend=line===skyRoute?traveller(base,'Waiting at the halt'):null;
  const glowPos=new T.Vector3(lake?0:.125,.178,door+.031).applyQuaternion(base.quaternion).add(p);
+ const staff=platformStaff(base,pane,wet?0x387c83:mill?0xae5237:lake?0xcb5838:0x344b65,wet||mill);
  let call;
  function book(next){
    call=next;
@@ -83,6 +85,8 @@ export function halt(land,line){
    friend?.dress(call.companion);
  }
  return {base,seat,book,animate(age,s,glow){
+   staff(age,call,glow);
+   if(call&&age>=0)call.age=age;
    spill.value=ease(age,0,.36)*(1-ease(age,2.04,2.46));
    const arrival=ease(s,seat-1.75,seat-.16)*(1-ease(age,2,4));
    glow(glowPos.x,glowPos.y,glowPos.z,.054+.092*arrival);

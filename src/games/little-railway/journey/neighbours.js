@@ -77,6 +77,16 @@ export function washday(land){
  walk.box(cedar,-.55,.115,-.42,.58,.009,.008,0,0,-.59);
  for(let i=0;i<4;i++)walk.box(cedar,-.32-.153*i,.068,-.266-.103*i,.011,.11,.011);
  walk.done('Garden path');
+ // On the next visit a window box has flowered beneath the sill.
+ const flowers=paint(isle);
+ flowers.box(0x9b4934,-.091,.043,.082,.145,.025,.033);
+ for(let i=0;i<8;i++){
+   const x=-.15+.017*i;
+   flowers.oval(0x679456,x,.061,.085,.016,.011,.013);
+   flowers.oval(i%2?0xffb342:0xf88082,x,.073+.009*sin(7*i),.09,.012,.013,.011);
+ }
+ const garden=flowers.done('Cottage marigolds');
+ garden.visible=false;
  const linen=paint(isle);
  for(const [i,c] of [0xfe6040,cream,0x39acc2,0xffcc4b].entries()){
    const x=-.064+.074*i;
@@ -102,7 +112,8 @@ export function washday(land){
  return (t,dt,glow,puff,dusk,moment)=>{
    const {call,visit}=moment;
    clock.value=t;
-   hearth.value=call.kind==='home'?call.light??0:ease(dusk,.69,.84);
+   garden.visible=!!moment.gardenHome;
+   hearth.value=call.kind==='home'?call.light??0:ease(dusk,garden.visible?.38:.69,garden.visible?.57:.84);
    glow(keel.x,keel.y,keel.z,.066);
    glow(pane.x,pane.y,pane.z,.174*hearth.value);
    if(visit&&Math.floor(t*1.3)!==Math.floor((t-dt)*1.3))puff(chimney,0,true);
@@ -167,13 +178,13 @@ export function angler(land,water,reflect){
  const tip=new T.Vector3(),lamp=new T.Vector3();
  const aboard=v=>v.multiplyScalar(boatScale).applyQuaternion(punt.quaternion).add(punt.position);
  line.scale.x=line.scale.z=boatScale;
- return (t,dt,glow,visit)=>{
+ return (t,dt,glow,visit,rain=0)=>{
    punt.visible=reflection.visible=line.visible=visit;
    if(!visit)return;
    const u=(t+.54*sin(.61*t))%43;
    const tug=Math.exp(-55*(u-3)**2)+Math.exp(-48*(u-3.65)**2);
-   const lift=ease(u,4,4.85)*(1-ease(u,5.3,6.9));
-   const x=1.66+.37*cos(t*.066),z=-5.61+.16*cos(t*.112);
+   const lift=Math.max(rain,ease(u,4,4.85)*(1-ease(u,5.3,6.9)));
+   const x=1.66+.37*cos(t*.066)+.49*rain,z=-5.61+.16*cos(t*.112)-.86*rain;
    punt.position.set(x,water+.002*sin(1.7*t),z);
    punt.rotation.z=.028*sin(1.28*t);
    reflection.position.set(x,2*water-punt.position.y,z);
@@ -330,8 +341,30 @@ export function foxes(land,reflection,ice){
  echo.renderOrder=2;
  const pose=new T.Object3D();
  // Each path bends slightly. The kits bound to catch the leaders.
+ // The far bank remembers one trail. Rebuild it only when the family
+ // changes direction. A single instanced draw lies just above the ice.
+ const prints=new T.InstancedMesh(new T.CircleGeometry(1,6).rotateX(-PI/2),
+   new T.MeshBasicMaterial({color:0xb1dded,transparent:true,opacity:.38,depthWrite:false}),68);
+ prints.name='Pawprints';prints.frustumCulled=false;prints.visible=false;
+ land.add(prints);
+ let previous=0;
+ function trail(dir){
+   prints.visible=!!dir;
+   if(!dir||dir===previous)return;
+   previous=dir;
+   for(let i=0;i<prints.count;i++){
+     const run=2.95+.08*i;
+     pose.position.set(dir*(run-5.65),ice+.003,-6.26+.156*sin(2.42*run)+(i%2?.017:-.017));
+     pose.rotation.y=Math.atan2(-.378*cos(2.42*run),dir);
+     pose.scale.set(.022,1,.012);
+     pose.updateMatrix();prints.setMatrixAt(i,pose.matrix);
+   }
+   prints.instanceMatrix.needsUpdate=true;
+ }
  const paths=[[-6.26,0,.369,1],[-6.96,1.07,.395,.88],[-5.56,3.93,.409,.79],[-7.66,6.17,.382,.92]];
  return (age,moment)=>{
+   trail(moment?.tracks);
+   if(moment?.visit&&moment.outing&&age>=37)moment.crossed=true;
    family.visible=echo.visible=!!moment?.visit&&moment.outing&&age>0&&age<37;
    if(!family.visible)return;
    const dir=moment.side??1;

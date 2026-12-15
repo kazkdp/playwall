@@ -138,6 +138,28 @@ function causeway(land,grain){
    lamps.push({p,s});
  }
  const piles=k.finish(true);
+ let lastLevel=0;
+ // The reflected village reuses these vertices, so dim both sides together.
+ const windows=[];
+ const {color,position}=piles.geometry.attributes;
+ for(let i=0;i<position.count;i++){
+   if(position.getZ(i)<-17&&color.getX(i)>.35)
+     windows.push([i,position.getX(i),color.getX(i),color.getY(i),color.getZ(i)]);
+ }
+ function closeUp(value){
+   // Quantise only the distant windows and upload their short span.
+   const level=Math.round(value*30);
+   if(level===lastLevel||!windows.length)return;
+   lastLevel=level;
+   for(const [i,x,r,g,b] of windows){
+     const dim=1-.91*ease(value,.16+.35*sin(x*7)**2,.94);
+     color.setXYZ(i,r*dim,g*dim,b*dim);
+   }
+   const first=windows[0][0];
+   color.clearUpdateRanges();
+   color.addUpdateRange(first*3,(windows.at(-1)[0]-first+1)*3);
+   color.needsUpdate=true;
+ }
  piles.name='Lake trestles';
  // A continuous dark ribbon is enough to read the railway in the
  // glass. There are no duplicate sleepers, fasteners or rolling gear.
@@ -161,7 +183,7 @@ function causeway(land,grain){
  ribbon.name='Rail reflection';
  const legs=mesh(reflection,piles.geometry,silver(grain,.64,true));
  legs.renderOrder=ribbon.renderOrder=1;
- return {lamps,reflection,fires};
+ return {lamps,reflection,fires,closeUp};
 }
 
 // Soft corners on a shared silhouette for the active cars.
@@ -215,7 +237,7 @@ export function starfall(root,beam=new T.Vector3(),sharedGrain,sfx){
  const land=group(root),clock={value:0};
  land.name='Starfall Summit';land.visible=false;
  const {grain,eclipse,turn,flight}=polarNight(land,clock,sharedGrain,beam);
- const {lamps,reflection,fires}=causeway(land,grain);
+ const {lamps,reflection,fires,closeUp}=causeway(land,grain);
  const reflect=reflections(reflection,grain);
  const swim=whale(land,clock,grain);
  const crossing=foxes(land,reflection,ice);
@@ -291,10 +313,14 @@ export function starfall(root,beam=new T.Vector3(),sharedGrain,sfx){
      glow(beam.x,beam.y,beam.z,.15*reach);
      glow(beam.x,2*ice-beam.y,beam.z,.095*reach);
    }
-   wind.value.set(.24*cos(t),.24*sin(t));
+   const drift=moment?.gust??0;
+   wind.value.set(.24*cos(t)+.67*drift,.24*sin(t)+.23*drift);
+   const sleep=ease(s,summitRoute.platform+1.8,summitRoute.platform+7);
    const welcome=1-ease(Math.abs(s-summitRoute.platform),.92,5.7);
+   closeUp(sleep);
    for(const [x,y,z,r] of fires){
-     const size=r*(.68+.53*welcome+.047*sin(1.8*t+x*12));
+     const awake=z<-17?1-ease(sleep,.16+.35*sin(x*7)**2,.94):1;
+     const size=r*(.68+.53*welcome+.047*sin(1.8*t+x*12))*awake;
      glow(x,y,z,size);
      if(z>-17)glow(x,2*ice-y,z,.48*size);
    }

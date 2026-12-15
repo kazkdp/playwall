@@ -36,6 +36,16 @@ Rebuild the vertex-coloured shell from this directory with `blender -b -t 4 --py
 - Drivers glance down the line and towards the halt. Readers lower their books and a small Mk II passenger can point during the whale flight. A wave takes priority.
 - Each eligible trip has a 43% chance of a train moment. Emerald sheds four embers from the steam, Sunset lights up from front to rear before a bell answers, and Bramble's fireflies leave the flower boxes and follow the tram. Skip the following trip and any whale flight.
 
+## Discoveries on the line
+
+The three train designs and the 14 track recipes are settled. Work on the four existing destinations. Keep the Rain Valley idea for later.
+
+- A hanging brass bell and paper lamp can appear below clear sleepers in the room. Brush either gently. The bell can cue the departure whistle during the gold pulse. Automatic departure still works. `journey/charms.js` uses the wall's IWSDK fingertip, palm or grip samples for proximity to these instanced fittings. No selection or grab is required. Skip fittings when the route falls back or space is obstructed.
+- Try an open, upturned palm below a passing car. A few points of light settle and lift away. Two open hands can briefly collect the steam. A goodbye wave while the train is away can earn a lantern salute at the halt.
+- `journey/weather.js` times sounds and changes of weather from departure. Each world has its own cues through the shared wall mixer. Windroot has chimes, light breaking through clouds and occasional faraway windows moving across a pass. The Marsh gets a shower on trip three and sometimes on later visits. Each streak shares its water contact with its ripple. The fisherman draws in his line as the frogs fall silent. Across the Hills a cyclist takes the mill lane on the alternate trip to the lamb. On the lake the snow blows across the headlamp and distant windows dim as the train leaves.
+- `journey/platform.js` keeps the staff, lamp and post on the station clock. A red parcel leaves the Marsh on the second crossing and goes to the bakery. The garden flowers after the Windroot reunion. Tracks remain on the ice after the foxes pass.
+- `journey/memories.js` stores only the completed homecoming, parcel stage and fox crossing direction in the local browser key `playwall.little-railway.stories.v1`. No positions or room data are saved. Private or restricted browsers can keep the stories in memory during the current visit. Every new game still starts on Meadow Loop.
+
 ## Travelling home
 
 A passenger may answer a small side-to-side wave while the carriage passes through the room. Use an open hand or a controller. Steam curls around a nearby open hand. Watching is enough to complete every journey.

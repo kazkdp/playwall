@@ -6,10 +6,10 @@ import {skyRoute as line,stationRise} from './valley-route.js';
 // Everything here has a fixed rail-space transform. Only the stencil bounds
 // the view. No per-eye bending, rescaling or steering of the rail geometry.
 function atmosphere(parent,painting,billows,daySky){
- const evening={value:0},meteor={value:-1},drift={value:0};
+ const breezeStrength={value:0},evening={value:0},meteor={value:-1},drift={value:0};
  const sky=new T.ShaderMaterial({
    side:T.BackSide,depthWrite:false,
-   uniforms:{skyMap:{value:painting},dayMap:{value:daySky??painting},evening,meteor,drift,banks:{value:billows}},
+   uniforms:{skyMap:{value:painting},dayMap:{value:daySky??painting},evening,meteor,drift,breezeStrength,banks:{value:billows}},
    vertexShader:`
      varying vec3 worldRay,eye;
      void main(){
@@ -21,7 +21,7 @@ function atmosphere(parent,painting,billows,daySky){
    fragmentShader:`
      varying vec3 worldRay,eye;
      uniform sampler2D skyMap,dayMap,banks;
-     uniform float evening,meteor,drift;
+     uniform float evening,meteor,drift,breezeStrength;
      void main(){
        vec3 d=normalize(worldRay);
        float yaw=atan(d.x,-d.z);
@@ -91,7 +91,7 @@ function atmosphere(parent,painting,billows,daySky){
        c+=vec3(.19,.066,.021)*gild*gold*(1.-night)*(1.-smoothstep(.01,.32,abs(shaft)));
        float ray=1.-smoothstep(.012,.091,abs(shaft));
        ray+=.52*(1.-smoothstep(.002,.027,abs(shaft-.101)));
-       c+=vec3(.135,.071,.023)*ray*gold*(1.-night)*smoothstep(-.30,-.08,pitch)*(1.-smoothstep(.04,.15,pitch));
+       c+=vec3(.135,.071,.023)*ray*(gold+.73*breezeStrength)*(1.-night)*smoothstep(-.30,-.08,pitch)*(1.-smoothstep(.04,.15,pitch));
        // View a single distant vapour bank on a cylindrical shell. Each
        // eye sees its own intersection without a cutout edge or tiling.
        if(pitch<-.065){
@@ -114,10 +114,11 @@ function atmosphere(parent,painting,billows,daySky){
  const dome=mesh(parent,new T.BoxGeometry(38,38,38),sky);
  dome.name='Apricot horizon';
  dome.renderOrder=8;
- function animate(t,light,returnAge=0){
+ function animate(t,light,returnAge=0,gust=0){
+   breezeStrength.value=gust;
    meteor.value=(returnAge-22.2)/1.48;
    evening.value=light;
-   drift.value=.046*Math.sin(t*.049);
+   drift.value=.046*Math.sin(t*.049)+.024*gust;
  }
  animate(0,0);
  return animate;
@@ -206,9 +207,20 @@ export function skyWorld(root,w,h,y,painting,billows,windroot,gateModel,skyHooks
  return (dt,dusk,power,glow,engine,returnAge=0,unloaded=0,event)=>{
    time+=dt;
    charge=T.MathUtils.damp(charge,unloaded/6,4,dt);
-   animate(time,dusk,!event||event.kind==='meteor'?returnAge:0);
+   animate(time,dusk,!event||event.kind==='meteor'?returnAge:0,event?.gust);
    wind(time,engine,dusk,!event?returnAge:event.kind==='swallows'?returnAge-event.start:0);
    if(light)light.charge.value=charge;
+   // A few windows crossing a high pass, far beyond the signal shrine.
+   // They disappear into the same cloud bank without a second train model.
+   if(event?.kind==='quiet'&&event.call?.kind!=='home'&&returnAge>9&&returnAge<24){
+     const t=(returnAge-9)/15;
+     for(let i=0;i<6;i++){
+       const x=(t*5.6-3.05-i*.092)*event.side;
+       const gap=1-T.MathUtils.smoothstep(Math.abs(x+.56),.18,.64);
+       const fade=Math.sin(Math.PI*t)*(1-.94*gap);
+       glow(x,.77+.14*Math.sin(.92*x),-12.8,fade*(i?.036:.059));
+     }
+   }
    const z=body.parent.position.z;
    for(let j=0;j<charms.length;j++){
      const [x,y,d]=charms[j];

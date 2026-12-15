@@ -1,3 +1,6 @@
+import {memories} from './memories.js';
+import {charms,hangers} from './charms.js';
+import {forecast} from './weather.js';
 import {greeting,stirSteam} from './greetings.js';
 import {bookings} from './service.js';
 import {driverLook} from './occupants.js';
@@ -67,7 +70,8 @@ export function railway({mineStop=mineEnabled,audio,loadTrain,coachModel,PW,PH,g
  // Only freight and the archived deck use the receiving chest and its
  // trestle. Each passenger destination already has its own landing.
  const dock=mineStop||stops?station(moving,mineStop):null;
- const book=bookings();
+ const book=bookings(),stories=mineStop?null:memories();
+ const touch=mineStop?null:charms(root,sfx);
  const mix=railAudio(audio,root,head),engineSound=mix??sfx;
  const scheduleTrain=timetable(),voice=trainSound(engineSound);
  const chimney=new T.Vector3(0,.169,.114);
@@ -213,8 +217,12 @@ export function railway({mineStop=mineEnabled,audio,loadTrain,coachModel,PW,PH,g
        for(const offset of [-.118,.118])glow(side*.36+offset,.069,.056,warm);
      }
    }
+   if(moment&&state.waved)moment.call.waved=true;
    service?.draw(serviceTime,distance,glow);
    if(!freight){
+     moment.weather(dtFrame,distance-path.room,state.phase==='lap'||state.phase==='return',mix?.air);
+     light.mist.value=wind.visible?.08+.22*moment.gust:marsh.land.visible?.11+.29*moment.rain:
+       summit.land.visible?.14+.13*moment.gust:.06;
      lighting.update(light,summit?.land.visible,elapsed,distance,path.room,moment.sequence);
      if(moment.sequence&&distance>=path.room+.18&&!moment.chimed){
        moment.chimed=true;
@@ -230,15 +238,16 @@ export function railway({mineStop=mineEnabled,audio,loadTrain,coachModel,PW,PH,g
    if(alternate)stock.accents(elapsed,dusk,glow,dtFrame,speed,moment?.garden==null?null:distance-moment.garden);
    if(summit?.land.visible)summit.animate(dtFrame,distance-path.room,glow,moment,stock.vehicles,stock.name);
    else if(hills?.land.visible)hills.animate(dtFrame,distance-path.room,glow,moment);
-   else if(marsh.land.visible)marsh.animate(dtFrame,dusk,glow,charge,moment?.visit);
+   else if(marsh.land.visible)marsh.animate(dtFrame,dusk,glow,charge,moment?.visit,moment?.rain);
    else sky(dtFrame,dusk,power,glow,locomotive.position,state.phase==='return'?timer:0,charge,moment);
+   if(moment&&!moment.preview)stories.complete(moment);
    if(wind.visible)laundry?.(elapsed,dtFrame,glow,puff,dusk,moment);
    farewell?.(state.phase==='return'?timer:-1,moment,glow);
    glow(lampPos.x,lampPos.y,lampPos.z,alternate?.022:.035);
    illuminate(path,distance,Math.max(light.night.value,state.route.bridge==='suspension'?.7:0));
    nodes.draw(starts,elapsed,distance,glow);
    animateWayside(bridge.fixtures,bridge.starts,
-     elapsed,dtFrame,locomotive.position,glow);
+     elapsed,dtFrame,locomotive.position,glow,moment?.hangers,starts);
    if(state.route.bridge==='suspension'){
      for(const {p,i} of bridge.lamps){
        if(bridge.starts[i]!==null&&elapsed>bridge.starts[i]+.32)glow(p.x,p.y,p.z,.063);
@@ -321,6 +330,7 @@ export function railway({mineStop=mineEnabled,audio,loadTrain,coachModel,PW,PH,g
      if(recent.length>4)recent.shift();
      stops?.plan(state.round,path,context,state.planner.fallback);
      moment=nextMoment(active,state.round);
+     moment.weather=forecast(state.world,state.round,moment);
      // Pick once. Keep the next trip quiet and give the whale the sky.
      if(!preview&&!moment.tide&&(!lastMagic||state.round>lastMagic+1)&&Math.random()<.43){
        lastMagic=state.round;
@@ -335,6 +345,8 @@ export function railway({mineStop=mineEnabled,audio,loadTrain,coachModel,PW,PH,g
        moment.ceiling=top+(top-view.y)*9.74/view.z;
      }
      moment.call=book(riders,state.world,state.round);
+     moment.preview=preview;
+     stories.plan(state.world,state.round,moment);
      greet=riders?greeting(riders,root):null;
      state.waved=false;
      active.station?.book(moment.call);
@@ -377,7 +389,11 @@ export function railway({mineStop=mineEnabled,audio,loadTrain,coachModel,PW,PH,g
    fill(0,lead,false);fill(lead,path.room-lead,true);fill(path.room-lead,path.length,false);
    roomSegments=segments.filter(seg=>seg.s<path.room);
    refreshInside=true;
-   nodes.reset(path,segments,context);
+   const stones=nodes.reset(path,segments,context);
+   if(!freight){
+     touch.reset();state.rang=false;
+     moment.hangers=scenery&&!state.planner.fallback?hangers(path,roomSegments,context,stones):[];
+   }
    starts.length=0;lastStart=-1;state.beams=0;bridgeAnimating=false;
    sounds.reset();
    bridge.reset(path);
@@ -483,7 +499,7 @@ export function railway({mineStop=mineEnabled,audio,loadTrain,coachModel,PW,PH,g
    link.quaternion.setFromUnitVectors(forward,front.sub(rear).normalize());
  }
  train();
- function phase(name){motion=null;state.phase=name;timer=0;remoteHands.clear()}
+ function phase(name){if(name==='gold')state.signalled=false;motion=null;state.phase=name;timer=0;remoteHands.clear()}
  function readHands(hands,holder){
    const samples=[];
    if(head)head.getWorldPosition(eye).applyMatrix4(worldToRail);
@@ -587,7 +603,8 @@ export function railway({mineStop=mineEnabled,audio,loadTrain,coachModel,PW,PH,g
      if(bridge.settled(elapsed)){phase('build');sfx.tone({f:659,d:.34,peak:.07})}
    }else if(state.phase==='fasten'){
      if(elapsed>=lastStart+.4&&bridge.settled(elapsed)){phase('gold');sfx.success()}
-   }else if(state.phase==='gold'&&timer-dt<.62&&timer>=.62){
+   }else if(state.phase==='gold'&&(state.rang||timer>=.62)&&!state.signalled){
+     state.signalled=true;
      signal(false);
    }else if(state.phase==='build'||state.phase==='bridge'){
      const spanning=state.phase==='bridge';
@@ -690,6 +707,7 @@ export function railway({mineStop=mineEnabled,audio,loadTrain,coachModel,PW,PH,g
    mix?.update(dt,stock,path,speed);
    if(greet&&state.phase==='lap')state.waved=greet(hands,dt);
    lights(twilight,dt,speed);
+   touch?.update(state,moment.call,moment.hangers,hands,dt,locomotive,glow);
    if(stops?.active){
      const palms=stops.listening?readHands(hands):[];
      if(stops.update(dt,state,path,guestDistance(),palms,head?eye:null,glow))signal(true);

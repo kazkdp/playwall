@@ -40,9 +40,9 @@ export function railAudio(output,root,head){
    return {gain,pan,filter,prev:NaN,range:0,shift:1};
  });
  const engine=buses[0];
- const room=ctx.createDelay(.4),echo=ctx.createGain(),air=ctx.createBiquadFilter();
- room.delayTime.value=.285;echo.gain.value=.105;air.frequency.value=1170;
- room.connect(air).connect(echo).connect(engine.gain);
+ const room=ctx.createDelay(.4),echo=ctx.createGain(),echoFilter=ctx.createBiquadFilter();
+ room.delayTime.value=.285;echo.gain.value=.105;echoFilter.frequency.value=1170;
+ room.connect(echoFilter).connect(echo).connect(engine.gain);
  const hum=ctx.createOscillator(),drive=ctx.createGain();
  const rolling=ctx.createBufferSource(),rumble=ctx.createBiquadFilter(),bed=ctx.createGain();
  drive.gain.value=bed.gain.value=0;
@@ -55,21 +55,23 @@ export function railAudio(output,root,head){
    source.onended=()=>active.delete(source);
    source.start(t);source.stop(end);
  }
- function envelope(o,hiss){
+ function envelope(o,hiss,ambient=false){
    if(ctx.state!=='running'||active.size>=32)return;
    const t=ctx.currentTime+(o.at??0),a=o.a??.005,end=t+a+(o.d??.2);
    const gain=ctx.createGain();
    gain.gain.setValueAtTime(.0001,t);
    gain.gain.exponentialRampToValueAtTime(Math.max(.0001,o.peak??.1),t+a);
    gain.gain.exponentialRampToValueAtTime(.0001,end);
-   gain.connect(engine.gain);
-   if(o.d>.25)gain.connect(room);
+   gain.connect(ambient?atmosphere:engine.gain);
+   if(!ambient&&o.d>.25)gain.connect(room);
    const src=hiss?ctx.createBufferSource():ctx.createOscillator();
    const voice=hiss?ctx.createBiquadFilter():src;
    if(hiss){src.buffer=noise;src.connect(voice)}
    voice.type=o.type??(hiss?'bandpass':'sine');
-   voice.frequency.setValueAtTime(o.f*engine.shift,t);
-   if(o.f2)voice.frequency.exponentialRampToValueAtTime(o.f2*engine.shift,end);
+   const shift=ambient?1:engine.shift;
+   if(hiss)voice.Q.value=o.q??1;
+   voice.frequency.setValueAtTime(o.f*shift,t);
+   if(o.f2)voice.frequency.exponentialRampToValueAtTime(o.f2*shift,end);
    voice.connect(gain);
    start(src,t,end+.01);
  }
@@ -80,6 +82,27 @@ export function railAudio(output,root,head){
    level.gain.value=gain;src.connect(level).connect(bus.gain);
    start(src,t,t+sample.duration/src.playbackRate.value+.005);
  }
+ // One filtered noise bed behind the glass. Keep it separate from the
+ // approaching engine and use the same bounded voice pool for birds and ice.
+ const atmosphere=ctx.createGain(),breeze=ctx.createBufferSource();
+ const colour=ctx.createBiquadFilter(),volume=ctx.createGain();
+ volume.gain.value=0;
+ breeze.buffer=noise;breeze.loop=true;
+ colour.type='bandpass';colour.Q.value=.58;
+ breeze.connect(colour).connect(volume).connect(atmosphere).connect(master);
+ breeze.start();
+ let tick=0;
+ const air={note:o=>envelope(o,false,true),rustle:o=>envelope(o,true,true),
+   wind(dt,world,rain,gust,t){
+     tick+=dt;
+     if(tick<.1||ctx.state!=='running')return;
+     tick=0;
+     const now=ctx.currentTime,ice=world==='Starfall Summit';
+     const hz=ice?232:world==='Lantern Marsh'?761:world==='Honeywind Hills'?552:361;
+     colour.frequency.setTargetAtTime(hz+rain*2140+gust*257,now,.32);
+     volume.gain.setTargetAtTime((ice?.009:.014)+rain*.033+gust*.017,now,.36);
+     breeze.playbackRate.setTargetAtTime(.77+.081*Math.sin(t*.46),now,.48);
+   }};
  let prevSpeed=0,interval=0,previousPath;
  function update(dt,stock,path,speed){
    if(ctx.state!=='running'){
@@ -139,9 +162,9 @@ export function railAudio(output,root,head){
      strike(engine,samples[1],.68,.058,.083);
    prevSpeed=speed;
  }
- return {update,tone:o=>envelope(o,false),noise:o=>envelope(o,true),dispose(){
+ return {update,air,tone:o=>envelope(o,false),noise:o=>envelope(o,true),dispose(){
    for(const source of active)source.stop();
-   active.clear();rolling.stop();hum.stop();
+   active.clear();rolling.stop();hum.stop();breeze.stop();atmosphere.disconnect();
    for(const b of buses)b.pan.disconnect();
  }};
 }

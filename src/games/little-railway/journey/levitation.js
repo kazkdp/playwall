@@ -142,5 +142,5 @@ export function levitation(batch,kit){
     }
     for(const o of pools)if(o.count)o.instanceMatrix.needsUpdate=true;
   }
-  return {draw,reset(path,segments,context){nodes=[...sockets(path,segments,context),...gateSupports(path,context)]}};
+  return {draw,reset(path,segments,context){nodes=[...sockets(path,segments,context),...gateSupports(path,context)];return nodes}};
 }

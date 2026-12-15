@@ -76,8 +76,10 @@ export function polarNight(land,clock,grain=pigment(),beam=new T.Vector3()){
       float haze=1.-smoothstep(.0,.068+.018*west,y);
       vec3 dusk=mix(vec3(.256,.246,.463),vec3(.83,.35,.281),west*(.84-.51*turn));
       c=mix(c,dusk,.87*haze*haze);
-      float farBank=.015+.007*sin(15.*x)+.003*sin(43.*x)+.0014*sin(149.*x);
-      float ridge=.006+.004*sin(21.*x)+.002*sin(47.*x)+.001*sin(136.*x);
+      float shift=eye.x+eye.z*d.x;
+      float farX=x+.009*shift,nearX=x+.026*shift;
+      float farBank=.015+.007*sin(15.*farX)+.003*sin(43.*farX)+.0014*sin(149.*farX);
+      float ridge=.006+.004*sin(21.*nearX)+.002*sin(47.*nearX)+.001*sin(136.*nearX);
       c=mix(c,vec3(.116,.136,.292),.35*(1.-smoothstep(farBank-pixel,farBank+pixel,y)));
       c=mix(c,vec3(.054,.085,.191),.66*(1.-smoothstep(ridge-pixel,ridge+pixel,y)));
       c+=vec3(.134,.132,.205)*(1.-smoothstep(.0,.006,y));

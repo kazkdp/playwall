@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Color,Group,Texture,Vector3} from 'three';
 import {bookings,exchange} from './service.js';
+import {memories} from './memories.js';
+import {charms,hangers} from './charms.js';
 import {wave,greeting} from './greetings.js';
 import {loadScene} from './scenery-fixture.mjs';
 import {railway} from './play.js';
@@ -103,4 +105,70 @@ test('the Windroot reunion completes with an empty seat and no player input afte
  assert.equal(state.phase,'shutter');
  assert.equal(state.waved,false);
  game.dispose();
+});
+
+
+test('the same parcel survives a restart and only completes each handoff once',()=>{
+ let saved='broken';
+ const store={getItem:()=>saved,setItem:(_,s)=>{saved=s}};
+ const plan=(world,n)=>{
+   const trip={call:{kind:'quiet'}};
+   memories(store).plan(world,n,trip);
+   return trip;
+ };
+ const marsh=plan('Lantern Marsh',4);
+ assert.equal(marsh.call.mail,'send');
+ marsh.call.age=1.1;
+ memories(store).complete(marsh);
+ assert.equal(plan('Honeywind Hills',5).call.mail,undefined);
+ marsh.call.age=2;
+ memories(store).complete(marsh);
+ const hills=plan('Honeywind Hills',5);
+ assert.equal(hills.call.mail,'receive');
+ hills.call.age=6;
+ memories(store).complete(hills);
+ assert.equal(plan('Honeywind Hills',6).call.mail,'shelf');
+ assert.equal(plan('Lantern Marsh',12).call.mail,undefined);
+});
+
+test('completed visits survive blocked storage in memory without recording sensor data',()=>{
+ const stories=memories({getItem(){throw Error()},setItem(){throw Error()}});
+ const trip={call:{kind:'home',light:1},crossed:true,side:-1};
+ stories.complete(trip);
+ const next={call:{}};
+ stories.plan('Windroot',9,next);
+ stories.plan('Starfall Summit',15,next);
+ assert.equal(next.gardenHome,true);
+ assert.equal(next.tracks,-1);
+});
+
+test('a brushed bell rings once and tracking loss cannot retrigger it',()=>{
+ const root=new Group(),tones=[];
+ root.scale.setScalar(.8);
+ const touch=charms(root,{tone:o=>tones.push(o)});
+ const items=[{p:new Vector3(0,.063,.625),kind:'Bell',age:10}];
+ const state={phase:'gold'};
+ const tick=hands=>touch.update(state,{},items,hands,.05);
+ tick([{...hand(0),assist:true}]);
+ tick([hand(0,'right',1)]);
+ assert.equal(tones.length,0);
+ tick([hand(0)]);
+ assert.ok(state.rang);
+ for(let i=0;i<30;i++)tick([]);
+ tick([hand(0)]);
+ assert.equal(tones.length,2);
+ tick([hand(.15)]);
+ tick([hand(0)]);
+ assert.equal(tones.length,4);
+});
+
+test('hanging fittings omit low furniture and lower track crossings',()=>{
+ const path={spec:{}},a={idx:3,p:new Vector3(-.23,0,.82),s:1,pitch:0};
+ const context={boxes:[],space:{},scale:1,y:0,glass:0};
+ assert.equal(hangers(path,[a],context,[]).length,1);
+ assert.equal(hangers(path,[a],context,[a]).length,0);
+ const below={...a,s:3,p:a.p.clone().setY(-.26),idx:-1};
+ assert.equal(hangers(path,[a,below],context,[]).length,0);
+ context.boxes.push({min:new Vector3(-.42,-.41,.66),max:new Vector3(0,-.08,1)});
+ assert.equal(hangers(path,[a],context,[]).length,0);
 });
