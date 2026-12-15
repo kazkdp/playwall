@@ -163,6 +163,13 @@ export default {
     stageRoot.quaternion.copy(stageQuat);
     const stageEntity = world.createTransformEntity(stageRoot);
 
+    const windows = { uCottage:{value:new Vector3()}, uFalls:{value:new Vector3()} };
+    function orientHighlights() {
+      windows.uCottage.value.set(-.51,.84,-.37).normalize().applyQuaternion(stageQuat);
+      windows.uFalls.value.set(.62,.69,-.42).normalize().applyQuaternion(stageQuat);
+    }
+    orientHighlights();
+
     function syncFrame() {
       group.updateWorldMatrix(true, false);
       const a = group.matrixWorld.elements;
@@ -177,6 +184,7 @@ export default {
       toWorld.decompose(stagePos, stageQuat, stageScale);
       stageRoot.position.copy(stagePos);
       stageRoot.quaternion.copy(stageQuat);
+      orientHighlights();
     }
 
     const _headTmp = new Vector3();
@@ -257,7 +265,7 @@ export default {
     const heldBottles = () => bottles.filter(b => b.held);
 
     const shelf = createApothecaryShelf({
-      wallGroup: group, pw: PW, ph: PH, space: space?.(), onBloom: audio.bellflower,
+      wallGroup: group, pw: PW, ph: PH, space: space?.(), onBloom: audio.bellflower, ambience: audio.ambience,
     });
     stageRoot.add(shelf.group);
 
@@ -302,7 +310,7 @@ export default {
       visual.add(liqBackMesh);
 
       // 3. True 3D Meniscus water surface (matched wave sign, wet specular + capillary rim)
-      const meniscusMat = createMeniscusMaterial(liq.uniforms);
+      const meniscusMat = createMeniscusMaterial(liq.uniforms, windows);
       reflectRoom(meniscusMat);
       const meniscusMesh = new Mesh(geos.meniscusGeo, meniscusMat);
       meniscusMesh.renderOrder = 3;
@@ -1114,7 +1122,7 @@ export default {
         timeTotal = t;
         syncFrame();
         const headPos = head ? head.getWorldPosition(_headTmp).applyMatrix4(toWall) : null;
-        shelf.update(dt, t, headPos, bottles);
+        shelf.update(dt, t, headPos, bottles, hands, !!activePour, phase !== 'play');
         pool.update(dt);
         spills.update(dt);
         finale.update(dt);
@@ -1317,6 +1325,8 @@ export default {
               b.root.quaternion.copy(b.homeQuat);
               b.state = 'rack';
               b.bounceVel = -0.09;
+              shelf.settle(b.homePos.x);
+              audio.wood(b.homePos);
             }
           }
           if (b.done) {
@@ -1369,16 +1379,20 @@ export default {
           const gap = Math.max(0, p.y + BOTTLE_BOTTOM_Y * b.scale - top);
           const k = clamp01(1 - gap / 0.45);
           b.shadowNode.visible = k > 0.01;
-          b.shadowNode.position.set(p.x, top + 0.0055, p.z);
+          // Lift separates the diffuse contact from the coloured caustic.
+          const fill = visibleFill(b);
+          const side = Math.tanh(p.x*9);
+          b.shadowNode.position.set(p.x-side*gap*.072, top + .0055, p.z+gap*.068);
+          b.pool.position.set(-side*(.012+.011*fill),.0015,.012+.006*Math.sin(t*2+b.index));
+          b.pool.rotation.z = -.38*side;
           const size = 0.105 * (1 + gap * 1.6);
           const sz = b.shadowEntity.getVectorView(ContactShadow, 'size');
           sz[0] = size; sz[1] = size;
           b.shadowEntity.setValue(ContactShadow, 'opacity', 0.7 * k * k);
-          const fill = visibleFill(b);
           const hasColor = b.units.length > 0 && !b.hidden[b.units.length - 1];
           if (hasColor) b.poolMat.color.setHex(POTION_COLORS[b.units[b.units.length - 1] % POTION_COLORS.length].hex);
           b.poolMat.opacity = hasColor ? (0.18 + 0.3 * fill) * k : 0;
-          b.pool.scale.setScalar(size * 1.25 * b.visual.scale.x);
+          b.pool.scale.set(size*1.29, size*(.72+.21*fill), 1).multiplyScalar(b.visual.scale.x);
         }
 
         // ---- Level flow: solve -> grand finale -> next level ----

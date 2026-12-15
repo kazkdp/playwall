@@ -14,6 +14,8 @@ export function createPotionAudio({ parent = null, listener = null } = {}) {
   let out = null;        // { ctx, dest(pos) }
   let spatial = null;    // { ctx, noise, emitters: [{anchor, pa, bus}], next }
   let pour = null;
+  let beds = null;
+  let listenAt = 0, callAt = 7, wingsAt = 2, creakAt = 0;
   let lastSwoosh = 0;
   let disposed = false;
 
@@ -31,7 +33,7 @@ export function createPotionAudio({ parent = null, listener = null } = {}) {
         const d = noise.getChannelData(0);
         for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
         const emitters = [];
-        for (let i = 0; i < EMITTERS + 1; i++) {
+        for (let i = 0; i < EMITTERS + 3; i++) {
           const anchor = new Group();
           parent.add(anchor);
           const bus = ctx.createGain();
@@ -43,7 +45,7 @@ export function createPotionAudio({ parent = null, listener = null } = {}) {
           anchor.add(pa);
           emitters.push({ anchor, pa, bus });
         }
-        // Emitter 0 is reserved for the continuous pour; the rest rotate.
+        // 0 for the continuous pour, 1..6 for short sounds, then falls and leaves.
         spatial = { ctx, noise, emitters, next: 1 };
         out = { ctx, noise };
         return out;
@@ -143,8 +145,77 @@ export function createPotionAudio({ parent = null, listener = null } = {}) {
     return pour;
   }
 
+  function background(o, index, x, y, z, frequency, rate) {
+    const emitter = spatial?.emitters[EMITTERS+index];
+    emitter?.anchor.position.set(x,y,z);
+    const src = o.ctx.createBufferSource();
+    const filter = o.ctx.createBiquadFilter();
+    const gain = o.ctx.createGain();
+    src.buffer = o.noise;
+    src.loop = true;
+    src.playbackRate.value = rate;
+    filter.type = 'bandpass';
+    filter.frequency.value = frequency;
+    filter.Q.value = .58;
+    gain.gain.value = 0;
+    src.connect(filter).connect(gain).connect(emitter?.bus ?? o.master);
+    src.start();
+    return {
+      level(value, hz, now) {
+        filter.frequency.setTargetAtTime(hz,now,.24);
+        gain.gain.cancelScheduledValues(now);
+        gain.gain.setTargetAtTime(value,now,.14);
+        // Silence the garden if the XR animation loop pauses.
+        gain.gain.setTargetAtTime(0,now+.32,.12);
+      },
+      stop() { src.stop(); gain.disconnect(); },
+    };
+  }
+
   return {
     get spatial() { return !!spatial; },
+
+    ambience(magic, flights) {
+      const t = magic.time.value;
+      if (t < listenAt || disposed) return;
+      listenAt = t+.095;
+      const o = setup();
+      if (!o || o.ctx.state !== 'running') return;
+      const {x:w,y:h} = magic.wallSize.value;
+      if (!beds) beds = [
+        background(o,1,.39*w,-.18*h,-.34,570,.86),
+        background(o,2,-.45*w,.39*h,.22,1760,1.13),
+      ];
+      const now = o.ctx.currentTime;
+      const air = Math.abs(magic.wind.value);
+      const k = (1-.8*magic.focus.value)*(1-.64*magic.celebrate.value);
+      beds[0].level(k*(.029+.004*Math.sin(.78*t)),510+95*Math.sin(.52*t),now);
+      beds[1].level(k*(.001+.022*air),1320+980*air,now);
+      if (k<.72) return;
+      if (t>callAt) {
+        callAt = t+14+Math.random()*17;
+        const d = dest({x:-.38*w,y:.26*h,z:-.42});
+        const pitch = 1420+Math.random()*420;
+        tone({f:pitch,f2:pitch*1.36,a:.046,d:.081,peak:.011},d);
+        tone({f:pitch*1.24,f2:pitch*.87,a:.022,d:.14,at:.16,peak:.009},d);
+      }
+      if (t>wingsAt) for(const f of flights) {
+        if (f.size<.42 || f.position.z<.28) continue;
+        if (f.alarm<.22 && magic.head.value.distanceTo(f.position)>.68) continue;
+        wingsAt = t+2.8;
+        const d = dest(f.position);
+        for(let j=0;j<3;j++) noise({f:1750,f2:800,a:.024,d:.058,peak:.017,at:.095*j},d);
+        break;
+      }
+    },
+
+    wood(pos) {
+      const d = dest(pos);
+      if (!d || d.context.currentTime<creakAt) return;
+      creakAt = d.context.currentTime+.46;
+      noise({f:560,f2:123,q:2.4,a:.006,d:.15,peak:.047},d);
+      tone({f:165,f2:116,a:.014,d:.17,peak:.019},d);
+    },
 
     // Continuous pour: `fill01` of the receiving bottle, `flow01` from the tilt,
     // `height01` how far it falls, `pos` where it lands (stage coordinates).
@@ -276,6 +347,10 @@ export function createPotionAudio({ parent = null, listener = null } = {}) {
 
     dispose() {
       disposed = true;
+      if (beds) {
+        for (const bed of beds) bed.stop();
+        beds = null;
+      }
       if (pour) {
         try {
           pour.masterGain.gain.value = 0;

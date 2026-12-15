@@ -1,8 +1,13 @@
 // Painted valley behind the wall, carved tree at the opening, living plants in the room.
 import {
   BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedMesh, Mesh,
-  MeshBasicMaterial, ShaderMaterial, Object3D, PlaneGeometry, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector3,
+  MeshBasicMaterial, ShaderMaterial, Object3D, PlaneGeometry, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector2, Vector3, Vector4,
 } from '@iwsdk/core';
+import { BRUSH, trackHands } from './proximity.js';
+import { breeze } from './breeze.js';
+import { createLighting, WINDOW_LIGHT } from './lighting.js';
+import { enchantment } from './enchantment.js';
+import { createDrift } from './drift.js';
 import { createValley } from './valley.js';
 import { gardenPaths, growGarden, homeLane } from './vines.js';
 import { createButterflies } from './butterflies.js';
@@ -36,7 +41,7 @@ function frame(w,h,bark) {
   return mesh;
 }
 
-function plants(group, w,h, atlas) {
+function plants(group, w,h, atlas, magic) {
   const s = min(w/1.12,h/0.68,1.48);
   const cards = [];
   const r = trunkRadius(w), span = w/2-r;
@@ -73,15 +78,24 @@ function plants(group, w,h, atlas) {
 
   // Four batches of gently folded leaves share one cutout atlas.
   const mat = new ShaderMaterial({
-    uniforms:{ atlas:{value:atlas}, bounds:{value:[w,h]} },
+    uniforms:{ ...magic, atlas:{value:atlas}, bounds:{value:[w,h]} },
     side:DoubleSide,
     vertexShader:`
+      ${WINDOW_LIGHT}
+      ${BRUSH}
+      uniform vec2 lean;
       varying vec3 pos, eye;
       varying vec2 st;
+      varying vec3 lighting;
       void main() {
         eye = (inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz;
         pos = (instanceMatrix*vec4(position,1.)).xyz;
+        float flex = pos.z < -.09 ? wind : (pos.x < 0. ? lean.x : lean.y);
+        pos.x += flex * .012 * (position.y+.5);
+        pos.y += .002*sin(2.*time+pos.x*8.) * flex;
+        if (pos.z>0. && abs(pos.x)>.36) pos=brushed(pos,.024*(position.y+.5));
         st = uv;
+        lighting=windowLight(pos)*(.63+.37*uv.y);
         gl_Position = projectionMatrix*modelViewMatrix*vec4(pos,1.);
       }`,
     fragmentShader:`
@@ -89,6 +103,7 @@ function plants(group, w,h, atlas) {
       uniform vec2 bounds;
       varying vec3 pos, eye;
       varying vec2 st;
+      varying vec3 lighting;
       void main() {
         if (pos.z < -.09) {
           vec2 hit = mix(eye.xy,pos.xy,eye.z/max(.001,eye.z-pos.z));
@@ -96,7 +111,7 @@ function plants(group, w,h, atlas) {
         }
         vec4 c=texture2D(atlas,st);
         if(c.a<.44) discard;
-        gl_FragColor=vec4(c.rgb*(pos.z < -.09 ? .69 : 1.),1.);
+        gl_FragColor=vec4(c.rgb*lighting*(pos.z < -.09 ? .69 : 1.),1.);
         #include <colorspace_fragment>
       }`,
   });
@@ -131,7 +146,7 @@ function plants(group, w,h, atlas) {
   return { dispose(){ atlas.dispose(); for(const mesh of lists) mesh.dispose(); } };
 }
 
-export function createGarden(wall,room,w,h,space,onBloom) {
+export function createGarden(wall,room,w,h,space,onBloom,ambience) {
   const loader = new TextureLoader();
   let pending=0;
   function load(url) {
@@ -146,51 +161,72 @@ export function createGarden(wall,room,w,h,space,onBloom) {
   }
   const bark=load(barkUrl), landscape=load(valleyUrl);
   bark.wrapS=bark.wrapT=RepeatWrapping;
+  const effects = enchantment();
+  const lighting = createLighting(w,h,effects.params.sunlight);
+  const updateWind = breeze();
   const magic = {
-    time: {value:0}, pulse: {value:0}, growth: {value:.06}, enchant: {value:new Color(0)},
+    grips:{value:[new Vector4(0,0,0,0),new Vector4(0,0,0,0)]},
+    still:{value:new Vector2()},
+    lean:{value:new Vector2()}, focus:{value:0}, celebrate:{value:0},
+    ...lighting.params, ...effects.params, pulse: {value:0}, growth: {value:.06}, enchant: {value:new Color(0)},
     home: {value:homeLane(w,space)}, head: {value:new Vector3(0,0,10)},
     left: {value:new Vector3(0,0,10)}, right: {value:new Vector3(0,0,10)},
   };
   const valley = createValley(w,h,landscape,magic);
   wall.add(valley.mesh);
-  const tree = mountTree(wall, w, h, () => frame(w,h,bark));
-  const foliage = plants(room,w,h,load(leavesUrl));
+  const tree = mountTree(wall, w, h, () => frame(w,h,bark), lighting);
+  const foliage = plants(room,w,h,load(leavesUrl),magic);
   const paths = gardenPaths(w,h,space);
   growGarden(room,paths,magic);
+  const petals = createDrift(room,w,h,space,magic);
   const insects = createButterflies(room,paths,w,h,magic);
   const lights = createWisps(room,w,h,paths,insects.flights,magic,space,valley,onBloom);
   const tint = new Color(0), tmp = new Color();
   let colors = [];
   return {
     get ready(){ return pending===0 && tree.ready; },
-    bark,
+    bark, lighting, magic,
     release: lights.release,
     enchant(next,k) {
       if (next.length < colors.length) lights.reset();
       magic.pulse.value = next.length > colors.length || k===1 ? 1 : 0;
+      effects.set(next);
       colors = next;
       tint.setRGB(0,0,0);
       for (const hex of colors) tint.add(tmp.setHex(hex));
       tint.multiplyScalar((.45+.55*k)/max(1,colors.length));
     },
-    update(dt,head,bottles) {
+    update(dt,head,bottles,hands,pouring,celebrating) {
       const age = magic.time.value += dt;
+      trackHands(magic.grips.value,hands,dt);
       if (head?.isVector3) magic.head.value.copy(head);
-      magic.left.value.set(0,0,10);
-      magic.right.value.set(0,0,10);
-      let first = true;
+      let held = 0;
       for (const b of bottles ?? []) if (b.held) {
-        (first ? magic.left : magic.right).value.copy(b.root.position);
-        first = false;
+        const last = held ? magic.right.value : magic.left.value;
+        const still = magic.still.value;
+        const calm = !pouring && last.distanceTo(b.root.position)<.12*dt;
+        const amount = still.getComponent(held);
+        still.setComponent(held, amount+(Number(calm)-amount)*(1-Math.exp(-dt*(calm ? 2 : 9))));
+        last.copy(b.root.position);
+        if (++held===2) break;
       }
+      if (held<2) { magic.right.value.z=10; magic.still.value.y=0; }
+      if (!held) { magic.left.value.z=10; magic.still.value.x=0; }
+      magic.focus.value += ((pouring ? 1 : held ? .35 : 0)-magic.focus.value)*(1-Math.exp(-dt*6));
+      magic.celebrate.value += (Number(!!celebrating)-magic.celebrate.value)*(1-Math.exp(-dt*3));
+      updateWind(dt,magic);
       const pulse = magic.pulse.value = max(0,magic.pulse.value-dt*.49);
       // Growth persists across levels. The first cork speeds up the unfurling.
       magic.growth.value = min(1,magic.growth.value + dt*(.043+.17*pulse));
       magic.enchant.value.lerp(tmp.copy(tint).multiplyScalar(1+1.45*pulse),min(1,dt*4));
-      insects.update(age,colors);
+      effects.update(dt);
+      petals.update(age);
+      insects.update(age,colors,dt);
+      ambience?.(magic,insects.flights);
       lights.update(dt,age,colors);
     },
     dispose() {
+      petals.dispose();
       insects.dispose();
       lights.dispose();
       foliage.dispose();

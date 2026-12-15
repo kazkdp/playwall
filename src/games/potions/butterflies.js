@@ -5,6 +5,7 @@ import {
 } from '@iwsdk/core';
 import { canvasTex } from '../kit.js';
 import { trunkRadius } from './tree-shape.js';
+import { brush } from './proximity.js';
 import { clearView, sway } from './vines.js';
 
 const { sin, cos, min, max, PI } = Math;
@@ -126,7 +127,7 @@ export function createButterflies(room, paths, w,h, magic) {
       const inbound=new CatmullRomCurve3([portal,edge,at(x,.12*h,.22),far,over,perch]);
       const outbound=new CatmullRomCurve3([perch,start,at(x+.25,.19*h,z+.14),
         at(x+.085,.06*h,.32),edge,portal]);
-      flights.push({side,lower,inbound,outbound,position:new Vector3(),size:0});
+      flights.push({side,lower,inbound,outbound,position:new Vector3(),goal:new Vector3(),size:0,alarm:0,curious:0});
     }
   }
   const batch=butterflyMesh(flights.length,magic);
@@ -134,7 +135,7 @@ export function createButterflies(room, paths, w,h, magic) {
   room.add(mesh);
   const pose=new Object3D(), next=new Vector3(), tint=new Color(), dye=new Color();
   const palette=[0x49edff,0xff85ca,0xffb031,0xad88ff].map(c=>new Color(c));
-  function update(t, colours) {
+  function update(t, colours, dt=0) {
     flights.forEach((f,i)=>{
       const {side,lower,position:p}=f;
       const period=16.7+i*1.37;
@@ -143,15 +144,32 @@ export function createButterflies(room, paths, w,h, magic) {
       const u=arrival ? phase/.38 : clamp((phase-.50)/.36);
       const path=arrival ? f.inbound : f.outbound;
       path.getPointAt(u,p);
+      // A slow bottle can draw a visitor alongside its shoulder. A moving
+      // hand startles the visitor back onto its route, away from the neck.
+      const slot = magic.still.value.y>magic.still.value.x ? 1 : 0;
+      const target = slot ? magic.right.value : magic.left.value;
+      const interest = !lower && side*target.x>0 && p.z>.16 && target.z>.08 && target.z<1.1 ?
+        magic.still.value.getComponent(slot)*(1-f.alarm) : 0;
+      f.curious+=(interest-f.curious)*(1-Math.exp(-dt*2.7));
+      f.alarm*=Math.exp(-dt*2.4);
+      if (interest>.01) {
+        next.set(target.x+side*.20,target.y+.09,target.z);
+        f.goal.lerp(next,f.curious<.02 ? 1 : 1-Math.exp(-dt*5));
+      }
       path.getPointAt(min(1,u+.012),next).sub(p);
-      const settle=ease(clamp(min((phase-.31)/.07,(.57-phase)/.07))) *
+      p.lerp(f.goal,f.curious);
+      const approach=brush(p,magic,.10);
+      f.alarm=max(f.alarm,clamp(approach*5));
+      p.y+=.145*f.alarm;
+      p.x+=side*.064*f.alarm;
+      const settle=(1-f.alarm)*(1-f.curious)*ease(clamp(min((phase-.31)/.07,(.57-phase)/.07))) *
         ease(clamp((magic.growth.value-(lower ? .79 : .89))/.09));
       const moving=1-settle;
       const bob=sin(3.2*t+i*2)*.031+sin(5.1*t+i)*.011;
       p.y+=bob*moving;
-      p.x+=.027*sin(2.4*t+i)*moving;
+      p.x+=(.027*sin(2.4*t+i)+magic.wind.value*.046)*moving;
       if(settle>0) {
-        sway(p,t,settle);
+        sway(p,t,settle,magic);
         p.y+=.013*settle;
       }
       // Guard the rack even on narrow walls. The portal stays inside the
@@ -161,7 +179,7 @@ export function createButterflies(room, paths, w,h, magic) {
       let k=ease(clamp(min(phase,.86-phase)*20));
       if(lower) k*=ease(clamp((magic.growth.value-.6)*3));
       k*=ease(clearView(p,magic));
-      f.size=k*(lower ? .72 : 1);
+      f.size=k*(1-.37*magic.focus.value)*(lower ? .72 : 1);
       pose.position.copy(p);
       pose.rotation.set(-.48+moving*.27*sin(4*t+i),.57*sin(2*t+i)*moving,
         -.34*side-.68*moving*Math.tanh(next.x*65));

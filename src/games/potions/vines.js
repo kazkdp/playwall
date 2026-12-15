@@ -5,6 +5,9 @@ import {
   Mesh, ShaderMaterial, Vector3,
 } from '@iwsdk/core';
 
+import { BRUSH, brush } from './proximity.js';
+import { WINDOW_LIGHT } from './lighting.js';
+
 const { sin, cos, PI, min, max } = Math;
 const view = new Vector3(), offset = new Vector3();
 const fade = d => min(1,max(0,d));
@@ -25,12 +28,24 @@ function clearance(target, eye, distance) {
 
 // Fade room effects on the sight line to either held bottle, even if the
 // butterfly or light passes well in front of the pouring hand.
-export function clearView(p, {head,left,right,home}) {
+export function clearView(p, {head,left,right,home,wallSize}) {
+  // Fade before an airborne object behind the frame could appear outside
+  // the portal on a sideways lean. Use one head-centred scale for both eyes.
+  let aperture = 1;
+  if (p.z<0 && wallSize) {
+    const eye=head.value;
+    if (eye.z<=0) return 0;
+    const k=eye.z/(eye.z-p.z);
+    const x=eye.x+(p.x-eye.x)*k, y=eye.y+(p.y-eye.y)*k;
+    const gap=min(wallSize.value.x*.5-Math.abs(x),wallSize.value.y*.5-Math.abs(y));
+    aperture=fade((gap-.012)/.042);
+    if (!aperture) return 0;
+  }
   const distance = p.distanceTo(head.value);
   if (distance < .23) return 0;
   view.subVectors(p,head.value).divideScalar(distance);
   const lane = home && p.z>0 ? fade((Math.hypot(p.x-home.value.x,p.y-home.value.y)-.10)/.09) : 1;
-  return lane * fade((distance-.23)/.29) * clearance(left.value,head.value,distance)
+  return aperture * lane * fade((distance-.23)/.29) * clearance(left.value,head.value,distance)
     * clearance(right.value,head.value,distance);
 }
 
@@ -75,15 +90,20 @@ export function gardenPaths(w, h, space) {
 }
 
 // Evaluate the same wind at a leaf, its branch and a resting insect.
-export function sway(point, time, amount) {
-  point.x += .009*amount*sin(time*1.27+point.y*7);
-  point.y += .006*amount*sin(time*1.65+point.z*6);
+export function sway(point, time, amount, magic) {
+  const wind = point.x < 0 ? magic.lean.value.x : magic.lean.value.y;
+  point.x += amount*(.029*wind+.004*sin(time*1.27+point.y*7));
+  point.y += amount*(.009*wind+.003*sin(time*1.65+point.z*6));
+  brush(point,magic,.045*amount);
   return point;
 }
 
 export function growGarden(room, paths, magic) {
   const xyz = [], centres = [], rgb = [], motion = [], veins = [], indices = [];
   const shade = new Color();
+  // Motion delays in the second and third ranges use the same joints as
+  // the original growth, gated by a completed emerald or magenta bottle.
+  let channel=0;
   // Position is the fully open vertex. Each leaf and petal expands from its
   // own joint, while stem rings expand from a continuous moving tip.
   function vertex(p, base, hex, light, start, span, wind, glow=0, s=0, t=-1) {
@@ -92,7 +112,7 @@ export function growGarden(room, paths, magic) {
     centres.push(base.x,base.y,base.z);
     shade.setHex(hex).multiplyScalar(light);
     rgb.push(shade.r,shade.g,shade.b);
-    motion.push(start,span,wind,glow);
+    motion.push(start+channel,span,wind,glow);
   }
   function surface(cols, rows, write) {
     const offset = xyz.length/3;
@@ -119,7 +139,7 @@ export function growGarden(room, paths, magic) {
   }
   function bell(base, size, delay, wind, hue) {
     // Swept fluted corolla with five turned-out points and gold stamens.
-    surface(25,5,(u,t)=>{
+    surface(15,5,(u,t)=>{
       const a=tau*u, fold=cos(a*5);
       const rad = size*(.09+.33*sin(PI*t*.86)+.20*t**6)*(1+.13*fold);
       const p = base.clone();
@@ -129,7 +149,7 @@ export function growGarden(room, paths, magic) {
       vertex(p,base,t>.96 ? 0xffdaac : hue,.5+.54*t+.19*fold,delay,.09,wind,.28+t*.44);
     });
     for (let i=-1; i<=1; i++) {
-      surface(5,3,(u,t)=>{
+      surface(3,3,(u,t)=>{
         const p = base.clone(), radius = size*(t===2/3 ? .074 : .024);
         p.x += size*t*i*.17+radius*cos(u*tau);
         p.y -= size*(t===2/3 ? 1.14 : 1.28*t)*(1-.07*Math.abs(i));
@@ -139,13 +159,19 @@ export function growGarden(room, paths, magic) {
     }
   }
   for (const {side,crown,tassel,sill} of paths) {
+    const fork=crown.getPointAt(.55);
+    const shoot=new CatmullRomCurve3([[0,0,0],[.03,.04,.075],[-.026,.086,.17],
+      [-.057,.047,.237],[-.023,.015,.28],[.011,.042,.27]].map(([x,y,z])=>
+        new Vector3(fork.x+x*side,fork.y+y,fork.z+z)));
     for (const [path,begin,end,radius,count] of [
       [crown,0,.66,.009,17],[tassel,.25,.89,.005,10],[sill,.12,.79,.007,13],
+      [shoot,.40,.86,.004,8],
     ]) {
+      channel=path===shoot ? 2 : 0;
       const growth = t => begin+(end-begin)*t;
-      const wind = t => path===tassel ? .33+.67*t : t;
+      const wind = t => path===shoot ? .55+.45*t : path===tassel ? .33+.67*t : t;
       const frames = path.computeFrenetFrames(64,false);
-      surface(7,64,(u,t)=>{
+      surface(5,64,(u,t)=>{
         const i=Math.round(t*64), base=path.getPointAt(t);
         const a=tau*u, r=radius*(1-.89*t)*(1+.09*sin(3*a+19*t));
         const p=base.clone().addScaledVector(frames.normals[i],r*cos(a))
@@ -158,6 +184,11 @@ export function growGarden(room, paths, magic) {
         const sign=j%2 ? -side : side;
         const dir=new Vector3(-tangent.y*sign,tangent.x*sign,.4*sin(j*5)).normalize();
         leaf(p,dir,(.061+.022*sin(j*4.2))*(1-.4*t),growth(t)+.013,wind(t),j);
+        if (path!==shoot && j%5===1) {
+          channel=4;
+          bell(p,.043,growth(t)+.024,wind(t),0xf83286);
+          channel=0;
+        }
         if (j%5===3 && path!==tassel) {
           bell(p,.032,growth(t)+.035,wind(t),j%2 ? 0xff4579 : 0x9261ff);
         }
@@ -178,23 +209,37 @@ export function growGarden(room, paths, magic) {
       attribute vec3 joint, tint;
       attribute vec2 vein;
       attribute vec4 motion;
-      uniform float growth, time, pulse;
+      ${WINDOW_LIGHT}
+      ${BRUSH}
+      uniform float growth, pulse, bloom, sprout;
+      uniform vec2 lean;
       uniform vec3 enchant, head;
       varying vec3 colour;
       varying float opened;
       varying vec2 leafUV;
       void main() {
         leafUV=vein;
-        opened = smoothstep(motion.x,motion.x+motion.y,growth);
+        float start=mod(motion.x,2.);
+        opened = smoothstep(start,start+motion.y,growth);
+        if(motion.x>=4.) opened*=smoothstep(start,start+motion.y,bloom);
+        else if(motion.x>=2.) opened*=smoothstep(start-.38,start-.15,sprout);
         vec3 p = mix(joint, position, opened);
-        float flex = motion.z*opened;
-        p.xy += flex*vec2(.009*sin(time*1.27+joint.y*7.),.006*sin(time*1.65+joint.z*6.));
-        float wave = exp(-110.*pow(abs(motion.x-1.2*(1.-pulse)),2.))*pulse;
-        colour = tint + (motion.w*.36+wave*.44)*enchant + motion.w*vec3(.19,.065,.012);
+        float flex = motion.z;
+        // Hidden branches still have zero radius. Keep every ring on its
+        // moving centre line, including the first opening of each offshoot.
+        float breeze=joint.x<0. ? lean.x : lean.y;
+        p.xy += flex*vec2(.029*breeze+.004*sin(time*1.27+joint.y*7.),
+                          .009*breeze+.003*sin(time*1.65+joint.z*6.));
+        p = brushed(p,.045*flex);
+        p.z += opened*flex*(position.y-joint.y)*breeze*.28;
+
+        float wave = exp(-110.*pow(abs(start-1.2*(1.-pulse)),2.))*pulse;
+        colour = tint*windowLight(joint) + (motion.w*.23+wave*.34)*enchant + motion.w*vec3(.15,.047,.012);
         opened *= smoothstep(.17,.31,distance(head,p));
         gl_Position = projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:`
+      uniform float frost;
       varying vec3 colour;
       varying float opened;
       varying vec2 leafUV;
@@ -207,6 +252,8 @@ export function growGarden(room, paths, magic) {
           float line=1.-smoothstep(.01,.09,min(rib,vein+.024));
           c*=.71+.26*leafUV.y;
           c+=vec3(.26,.23,.033)*line*(1.-rib);
+          float rim=smoothstep(.65,1.,rib+.08*sin(57.*leafUV.y));
+          c=mix(c,vec3(.50,.91,1.),frost*(.11+.49*rim+.23*line));
         }
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>

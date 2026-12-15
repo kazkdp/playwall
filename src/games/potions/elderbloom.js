@@ -56,7 +56,7 @@ function fitTree(scene, source, w, h) {
   return mesh;
 }
 
-export function mountTree(wall, w, h, fallback) {
+export function mountTree(wall, w, h, fallback, lighting) {
   const source = w < (compact.width + wide.width) / 2 ? compact : wide;
   // The SDK owns the source textures for this visit. Keep them out of its
   // permanent cache, and detach the merged mesh before PlayWall frees the wall.
@@ -72,6 +72,7 @@ export function mountTree(wall, w, h, fallback) {
   const loading = assets.stage(source.url, 'elderbloom').then(({ gltf }) => {
     if (disposed) return;
     const model = fitTree(gltf.scene, source, w, h);
+    lighting?.wood(model.material);
     if (tree) detach();
     tree = model;
     wall.add(tree);

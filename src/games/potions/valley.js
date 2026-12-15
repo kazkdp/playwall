@@ -74,7 +74,20 @@ export function createValley(w, h, art, magic) {
       uniform sampler2D art;
       uniform vec2 frame;
       uniform vec3 enchant;
-      uniform float time;
+      uniform float time, wind, sunlight;
+      float litPane(vec2 p, vec2 centre, vec2 radius) {
+        vec2 d=(p-centre)/radius;
+        return max(0.,1.-dot(d,d)*.45);
+      }
+      // Small pairs of swifts against the far ridge. Wing stroke is fastest
+      // at the tip, with pauses to glide between beats.
+      float swift(vec2 p, float phase) {
+        vec2 d=p*vec2(78.,31.);
+        float x=abs(d.x);
+        float stroke=sin(phase*9.)*smoothstep(-.5,.3,sin(phase*2.7));
+        float y=x*(.74+stroke*.71-x*.7);
+        return (1.-smoothstep(.045,.18,abs(d.y-y)))*(1.-smoothstep(.56,1.,x));
+      }
       varying vec3 eye, pos, coords;
       void main() {
         vec2 hit = mix(eye.xy,pos.xy,eye.z/max(.001,eye.z-pos.z));
@@ -93,6 +106,12 @@ export function createValley(w, h, art, magic) {
           c = mix(c,vec3(.34,.50,.47),haze*.86);
           c = mix(c,vec3(.51,.78,1.),smoothstep(.94,1.6,p.y));
           c += vec3(.18,.13,.075)*pow(.5+.5*sin(21.*p.y+9.*p.x+time*.19),5.);
+          float flight = fract(time*.039+.13);
+          vec2 bird = vec2(1.45-flight*1.9,.81+.043*sin(10.*flight));
+          if(abs(p.x-bird.x)<.08 && abs(p.y-bird.y)<.08) {
+            float wings = swift(p-bird,time)+swift(p-bird-vec2(.037,.024),time+.45);
+            c = mix(c,vec3(.15,.12,.14),.84*wings);
+          }
         } else {
           vec2 q = clamp(p,.001,.999);
           float water = smoothstep(.56,.65,q.x)*(1.-smoothstep(.25,.292,q.y));
@@ -100,15 +119,33 @@ export function createValley(w, h, art, magic) {
                        *smoothstep(.27,.34,q.y)*(1.-smoothstep(.69,.81,q.y));
           float flow = sin(q.y*119.+time*6.+5.*sin(q.x*110.));
           q.y += .002*water*sin(q.y*180.+q.x*42.+time*2.3)+.002*fall*flow;
+          // Rings spread out from the base of the falls. Compress their
+          // vertical radius in the painted perspective.
+          float radius=length((q-vec2(.757,.284))*vec2(1.,1.28));
+          float rings=sin(radius*182.-time*5.3)*water*(1.-smoothstep(.05,.17,radius));
+          q.y+=.003*rings;
           c = texture2D(art,q).rgb;
+          c+=vec3(.11,.22,.24)*max(0.,rings)*smoothstep(.26,.6,c.b);
           float glint = water*pow(max(0.,flow),16.)*.45 + fall*(.5+.5*flow)*.23;
           c += glint*smoothstep(.22,.75,c.b)*vec3(.8,.97,1.);
-          vec2 hearth = (q-vec2(.221,.45))*vec2(9.,14.);
-          c += vec3(1.,.49,.08)*exp(-dot(hearth,hearth))*(.10+.04*sin(2.*time));
+          if(q.x<.45) {
+            float flicker=.84+.08*sin(3.1*time)+.08*sin(7.2*time);
+            float panes=litPane(q,vec2(.138,.466),vec2(.034,.078))+
+                        litPane(q,vec2(.252,.65),vec2(.015,.036))+
+                        litPane(q,vec2(.355,.454),vec2(.014,.043));
+            float dapple=sin(q.x*77.+q.y*12.+wind)+cos(q.y*37.-time*.37);
+            c*=.94+.12*smoothstep(.15,1.8,dapple);
+            c+=vec3(1.,.49,.08)*(.08*litPane(q,vec2(.24,.42),vec2(.06,.10))+
+              panes*(.28+.11*sin(time*1.6))*flicker);
+          }
           c += enchant*(.035+glint*.75);
           // Recede into forest shadow at extreme angles.
           c = mix(c,vec3(.012,.028,.017),.97*smoothstep(.0,.085,length(p-q)));
         }
+        float shaft=p.x+.30*p.y+wind*.008;
+        float rays=pow(.5+.5*sin(74.*shaft+.25*sin(time*.38)),9.);
+        c+=vec3(1.,.70,.31)*(.07+.18*sunlight)*(.34+.66*rays)*
+          smoothstep(.12,.75,p.y)*(1.-smoothstep(.04,.23,abs(shaft-.48)));
         gl_FragColor = vec4(c,1.);
         #include <colorspace_fragment>
       }`,

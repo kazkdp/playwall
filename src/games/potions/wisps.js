@@ -5,15 +5,16 @@ import {
   InstancedMesh, Matrix4, PlaneGeometry, ShaderMaterial, Vector3,
 } from '@iwsdk/core';
 import { trunkRadius } from './tree-shape.js';
+import { brush } from './proximity.js';
 import { clearView, sway } from './vines.js';
 
 const { sin, cos, PI, min, max } = Math;
 const clamp = n => max(0,min(1,n));
 
 export function createWisps(room, w,h, paths, flights, magic, space, valley, onBloom) {
-  // 72 roaming, 12 flowers, 16 wing trails, 14 atmospheric and six
-  // simultaneous corks with 14 tracers and one landing flash apiece.
-  const capacity = 72+12+16+14+6*15;
+  // Roaming lights, flowers, wing trails, mist/halos, six simultaneous
+  // corks, spray, embers, gold pollen and two five-star constellations.
+  const capacity = 72+12+16+16+6*15+10+12+12+2*17;
   const geo = new PlaneGeometry(1,1);
   const style = new InstancedBufferAttribute(new Float32Array(capacity*3),3);
   geo.setAttribute('style',style.setUsage(DynamicDrawUsage));
@@ -69,7 +70,15 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, onB
   const m=new Matrix4(), p=new Vector3(), c=new Color();
   const white=new Color(0xfff8ce), honey=new Color(0xffbf42), mist=new Color(0x9cefff);
   const mid=(w/2+trunkRadius(w))/2;
-  const depth=space?.scanned ? min(1.25,space.z1*.63) : .84;
+  const depth=space?.scanned ? min(2.12,space.z1-.12) : 1.19;
+  const coal=new Color(0xff6232), star=new Color(0xc5a1ff);
+  const sky=paths.map(({side,crown})=>{
+    const tip=crown.getPointAt(.81);
+    const height=min((space?.ceilY ?? 1.2)-.065,tip.y+.113);
+    const outer=min(Math.abs(tip.x),w*.49+.29);
+    return [[0,0],[.21,.049],[.47,-.012],[.8,.093],[1,.047]].map(([u,y])=>
+      new Vector3(side*(mid+u*(outer-mid)),height+y-.09,.09+u*.28));
+  });
   const extent=paths.map(({side})=> {
     const limit = side<0 ? -space?.x0 : space?.x1;
     return space?.scanned ? min(w*.5+.7,limit-.035) : w*.5+.34;
@@ -114,7 +123,7 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, onB
       const u=(t*.17+i/7)%1;
       p.copy(chimney);
       p.y+=.41*u;
-      p.x+=u*(.14+.044*sin(t+5*u));
+      p.x+=u*(.14+.095*magic.wind.value+.044*sin(t+5*u));
       p.z+=.082*u;
       light(p,white,.09+u*.25,.13*sin(u*PI),-1);
       const v=(t*.29+i/7)%1;
@@ -124,29 +133,83 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, onB
       p.z+=v*.25;
       light(p,mist,.31,.19*sin(v*PI),-1);
     }
+    for(let i=0;i<10;i++) {
+      const u=(t*(1.13+.23*sin(i))+i*.618)%1;
+      p.copy(spray);
+      p.x+=.19*cos(5*i)+.1*u*sin(i*7);
+      p.y+=u*(1-u)*(.19+.17*sin(i*4));
+      p.z+=u*.13;
+      light(p,mist,.035,.86*sin(u*PI));
+    }
     // Fireflies start in the valley, cross the sill and disperse on either
     // side. A few stay close to the frame, others travel out into the room.
     for(let i=0;i<72;i++) {
       const f=i*2.399963, side=i%2?1:-1;
       const u=(t*(.036+.012*sin(f))+i*.61803)%1;
       const travel=sin(u*PI*.68);
-      const z=-.42+(.42+depth*(.58+.42*sin(f*7)))*travel;
+      const z=-.42+(.42+depth*(.59+.41*sin(f*7)))*travel;
       const x=mid+(extent[i%2]-mid)*travel*(.53+.39*cos(f*4.3))+.047*sin(f+t*.96);
       const y=h*(.18*cos(f*3.2)-.24+.59*u)+.082*sin(f+t*.93);
       p.set(side*max(x,.36*clamp((z+.06)/.16)),y,z);
-      const k=sin(u*PI)*(.65+.45*sin(t*2.2+f)+.46*pulse);
-      if(colours.length && i%3) c.setHex(colours[i%colours.length]);
+      p.x+=magic.wind.value*.047*travel;
+      // Two fireflies follow the growing wood so their moving light lands
+      // on real leaf joints. All others are free to travel into the room.
+      if (i<2) {
+        const u=.48+.46*sin(t*.46+i*3.4);
+        paths[i].crown.getPointAt(min(u,magic.growth.value/.66),p);
+        sway(p,t,u,magic);
+        p.y+=.038*sin(t*2.5+i);
+        p.x+=.039*cos(t*1.9+i);
+        p.z+=.037;
+      }
+      brush(p,magic,.16);
+      p.x=side*max(side*p.x,.37*clamp((p.z+.06)/.14));
+      p.x=side*min(extent[i%2],side*p.x);
+      p.z=min(depth,p.z);
+      p.y=min(p.y,(space?.ceilY ?? 1.2)-.05);
+      const k=(1-.47*magic.focus.value+.26*magic.celebrate.value)*(i<2 ? 1 : sin(u*PI))*(.65+.45*sin(t*2.2+f)+.46*pulse);
+      if(i>=2 && colours.length && i%3) c.setHex(colours[i%colours.length]);
       else c.copy(i%5?honey:white);
+      if(i<2) {
+        const lamp=(i ? magic.fireflyR : magic.fireflyL).value;
+        lamp.copy(p);
+        light(p,honey,.116,k*.4,-1);
+      }
       light(p,c,.033+.035*(.5+.5*cos(f)),k,i%6===0?1:0,t*.31+f);
+    }
+    // The completed colours remain in their habitats until the level changes.
+    const quiet=1-.55*magic.focus.value;
+    if (magic.embers.value>.01) for (let i=0;i<12;i++) {
+      const u=(t*(.28+.07*sin(i))+i*.618)%1;
+      const side=i%2?1:-1;
+      p.set(side*(w*.39+u*.15)+u*(.073*sin(i+t*2.1)+.05*magic.wind.value),
+        min(h*.36+.27*u,(space?.ceilY ?? 1.2)-.04),.09+.39*u*u);
+      light(p,coal,.042,quiet*magic.embers.value*sin(PI*u));
+    }
+    if (magic.sunlight.value>.01) for(let i=0;i<12;i++) {
+      const u=(t*.11+i/12)%1;
+      p.set(-mid-.10*cos(i*3.9)-.17*u,.33*h-.49*u+.04*sin(i+t),-.24+u*.91);
+      brush(p,magic,.12);
+      light(p,honey,.048,quiet*magic.sunlight.value*sin(PI*u),1,t*.71+i);
+    }
+    if(magic.stars.value>.01) for(const arc of sky) {
+      for(let i=0;i<arc.length;i++) {
+        const strength=quiet*clamp(magic.stars.value*2-i*.21);
+        light(arc[i],star,.072,strength*(.83+.17*sin(i+t*3)),1,t*.38);
+        if(i) for(let j=1;j<4;j++) {
+          p.lerpVectors(arc[i-1],arc[i],j*.25);
+          light(p,star,.021,strength*.58);
+        }
+      }
     }
     for(const {tip,start} of points) {
       p.copy(tip);
-      sway(p,t,1);
+      sway(p,t,1,magic);
       p.y-=.045;
       p.z+=.02;
       const bloom=clamp((magic.growth.value-start-.045)*15);
       c.copy(honey).lerp(magic.enchant.value,.38);
-      light(p,c,.12,bloom*(.43+.12*sin(t*3+tip.x*8)+.34*pulse),-1);
+      light(p,c,.108,bloom*(.29+.09*sin(t*3+tip.x*8)+.19*pulse),-1);
       light(p,c,.048,bloom,1,t);
     }
     for(const f of flights) {

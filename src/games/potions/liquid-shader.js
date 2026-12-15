@@ -550,6 +550,7 @@ void main() {
 `;
 
 const MENISCUS_FRAG = /* glsl */ `
+uniform vec3 uCottage, uFalls;
 ${ROOM_REFLECTION}
 uniform vec2 uFront;
 uniform vec3 uTopColor;
@@ -580,12 +581,12 @@ void main() {
   float ndv = clamp(dot(N, V), 0.0, 1.0);
   float fresnel = pow(1.0 - ndv, 2.2);
 
-  // Crisp wet water specular reflections (overhead key + warm apothecary lantern)
-  vec3 L1 = normalize(vec3(-0.30, 0.85, 0.55));
+  // Wet highlights rotate with the wall and match both openings.
+  vec3 L1 = uCottage;
   vec3 H1 = normalize(L1 + V);
   float spec1 = pow(max(dot(N, H1), 0.0), 90.0);
 
-  vec3 L2 = normalize(vec3(0.55, 0.65, 0.45));
+  vec3 L2 = uFalls;
   vec3 H2 = normalize(L2 + V);
   float spec2 = pow(max(dot(N, H2), 0.0), 42.0) * 0.45;
 
@@ -606,7 +607,7 @@ void main() {
   float edgeLight = mix(0.78, 0.40, slope);
   poolCol = mix(poolCol, uTopColor * 1.42 + vec3(0.42), capRim * edgeLight);
   poolCol += vec3(1.0, 0.99, 0.96) * (spec1 * 0.95 + crest * (0.10 + 0.18 * ndv));
-  poolCol += vec3(1.0, 0.88, 0.66) * spec2;
+  poolCol += vec3(.58, .91, 1.) * spec2;
   poolCol += reflected * (0.12 + 0.36 * fresnel) + vec3(0.85, 0.95, 1.0) * fresnel * 0.16;
 
   // Translucent glossy water top surface (clearer looking down, brighter at rim & grazing angle)
@@ -615,7 +616,7 @@ void main() {
 }
 `;
 
-export function createMeniscusMaterial(shared) {
+export function createMeniscusMaterial(shared, windows) {
   return new ShaderMaterial({
     vertexShader: MENISCUS_VERT,
     fragmentShader: MENISCUS_FRAG,
@@ -625,6 +626,7 @@ export function createMeniscusMaterial(shared) {
     depthWrite: true,
     transparent: true,
     uniforms: {
+      ...windows,
       uMeniscusMatrix: shared.uMeniscusMatrix,
       uTopColor: shared.uTopColor,
       uFront: shared.uFront,
