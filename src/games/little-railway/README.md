@@ -12,7 +12,9 @@ The 14 builds start with Meadow Loop, Flying Eight, Cedar Cape and Corkscrew. Th
 - `game.state.planner` holds the scan mode, requested and actual build, variant, fallback flag and rejection reasons for the current round. No room data is logged or transmitted.
 - `mineEnabled` in `journey/play.js` is off. Turning it on restores the eight freight journeys including the original loading, geode and delivery interactions. The current playtest skips their assets at scene creation, stop logic and mine clearance.
 
-The train has one baked locomotive and one open Crystal Wagon built in Three.js by `wagon()` in `journey/art.js`. The same wagon carries the passengers and cargo.
+The Emerald Express pulls the open Crystal Wagon followed by the Lantern Coach. The wagon keeps its original Waystop handoffs and the rear passenger door lines up with the distant stops. Without the coach asset the wagon resumes both jobs. Freight retains its two vehicles.
+
+Rebuild the vertex-coloured shell from this directory with `blender -b -t 4 --python-exit-code 1 -P blender/trains/coach.py`. It seats on a 50 mm deck and shares the wagon wheel geometry. The centre spacing is 297.5 mm then 255 mm on straight track. `journey/coach.js` allows extra clearance on curves and grades. The [alternate train brief](blender/trains/ANTIGRAVITY.md) and its concept sheet are authoring references only.
 
 ## The Waystop Deck
 
@@ -38,7 +40,7 @@ Follow the gold glints with either open palm. Lift and sweep towards the wagon f
 
 ## Windroot, Lantern Marsh, Honeywind Hills and Starfall Summit
 
-The cedar shutter changes destinations every two circuits. The eight-round cycle repeats independently of the 14 blueprints. The four routes share both gates. Windroot and Lantern Marsh have small passenger shelters on the distant ridge. Honeywind receives deliveries at the viaduct bakery. The wagon pauses for 2.65 seconds at each passenger stop in these three worlds. Paused freight mode retains its original two-world rotation.
+The cedar shutter changes destinations every two circuits. The eight-round cycle repeats independently of the 14 blueprints. The four routes share both gates. Windroot and Lantern Marsh have small passenger shelters on the distant ridge. Honeywind receives deliveries at the viaduct bakery. The train pauses for 2.65 seconds at each passenger stop in these three worlds. Paused freight mode retains its original two-world rotation.
 
 **Rounds 1–2 · Windroot (27.4 m).** A distant cloud bank shares the painted sky pass and shifts with the viewing position. The flock has articulated wings, the seeds drift in a separate batch and a single spray mesh sits on the tree. The shader bends the upper foliage and signal flag. Four lanterns and the root beacon light up as the train reaches the berth.
 
@@ -65,10 +67,10 @@ Open [PlayWall with the monitor](https://kazkdp.github.io/playwall/?perf=1), the
 
 | Destination | What to check while riding | Parked triangles before → after |
 | --- | --- | ---: |
-| Windroot | Look across the cloud bank at sunset. Light should brush the canopy as the cloud shadow passes. Check the crescent and stars at night. | 135,252 → 116,592 |
-| Lantern Marsh | Lean sideways. Mist should meet its reflection without a seam. Look for moonlight on wave crests and glints along both koi. | 155,342 → 131,476 |
-| Honeywind Hills | Watch the rotating sail shadow cross the pasture. The footpath through the grass should lead to the mill. | 163,423 → 141,126 |
-| Starfall Summit | Follow the train light over the snow, then check the whale against the aurora and watch for stutter as the flakes drift. | 174,254 → 146,270 |
+| Windroot | Look across the cloud bank at sunset. Light should brush the canopy as the cloud shadow passes. Check the crescent and stars at night. | 135,252 → 121,522 |
+| Lantern Marsh | Lean sideways. Mist should meet its reflection without a seam. Look for moonlight on wave crests and glints along both koi. | 155,342 → 136,442 |
+| Honeywind Hills | Watch the rotating sail shadow cross the pasture. The footpath through the grass should lead to the mill. | 163,423 → 146,056 |
+| Starfall Summit | Follow the train light over the snow, then check the whale against the aurora and watch for stutter as the flakes drift. | 174,254 → 151,200 |
 
 The figures compare the scene graph with `5ceab0a`. Load the game models, use a 1.1 × 0.66 m window with no scan and head at (0, 0.2, 1.15), preview rounds 1, 3, 5 and 7 in order and advance each by 40 updates at 1/60 s. Sum triangles across visible meshes including active instances before camera culling. Measure frame time separately on Quest during construction and a moving lap.
 
@@ -76,7 +78,7 @@ The fixed rails behind the window rebuild once per plan. Each straight chord cov
 
 ### Assets and history
 
-The game loads seven models and four WebP skies. The cloud bank and summer sky still belong to Windroot. The island and booking office studies in `blender/windroot-study.mjs` supply the alignment guides for Blender. Only the baked models appear in the game. Keep the procedural support fallback for a missing TrackKit.
+The game loads eight models and four WebP skies. The cloud bank and summer sky still belong to Windroot. The island and booking office studies in `blender/windroot-study.mjs` supply the alignment guides for Blender. Only the baked models appear in the game. Keep the procedural support fallback for a missing TrackKit.
 
 After a fresh PNG bake of Windroot, Gates or Wayside, run `node blender/pack-atlas.mjs source.glb packed.glb` with ImageMagick 7 and WebP support. Keep the source PNG bake for editing. Copy the checked output to the matching file under `model/`. The packer retains the original resolution and uses WebP quality 94.
 

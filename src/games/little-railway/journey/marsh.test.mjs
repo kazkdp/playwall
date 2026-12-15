@@ -1,3 +1,4 @@
+import {followCoach} from './coach.js';
 import {halt,localService} from './halt.js';
 import {hillsRoute,summitRoute} from './hills-route.js';
 import {starfall} from './summit.js';
@@ -9,7 +10,7 @@ import * as T from 'three';
 import {MeshBVH} from 'three-mesh-bvh';
 import {loadScene} from './scenery-fixture.mjs';
 import {marshRoute,skyRoute} from './valley-route.js';
-import {route,hitch,parked} from './route.js';
+import {route,hitch,coachHitch,parked} from './route.js';
 import {shutter} from './shutter.js';
 
 test('the shutter changes maps once, behind fully closed slats, on repeated trips',()=>{
@@ -41,7 +42,7 @@ test('marsh scenery leaves both wheelbases clear through the gates and around th
  const path=route(0,undefined,marshRoute),vehicle=new T.Object3D(),matrix=new T.Matrix4();
  assert.ok(marshRoute.length>26);
  assert.ok(marshRoute.at(marshRoute.length).distanceTo(new T.Vector3(-.36,0,0))<1e-5);
- for(const [base,width,height,length] of [[.086,.069,.173,.155],[.115,.064,.11,.108]]){
+ for(const [base,width,height,length] of [[.086,.069,.173,.155],[.115,.064,.171,.108]]){
    const box=new T.Box3(new T.Vector3(-width,.012,-length),new T.Vector3(width,height,length));
    for(let s=0;s<marshRoute.length;s+=.005){
      path.pose(vehicle,path.room+s,base);vehicle.updateMatrix();
@@ -86,7 +87,7 @@ test('Honeywind fields, orchard, viaduct and mill leave both vehicles clear',()=
  const sweep=new T.Box3(new T.Vector3(-radius,-radius,min.z),new T.Vector3(radius,radius,max.z));
  sweep.translate(sails.parent.position);
  const path=route(0,undefined,hillsRoute),vehicle=new T.Object3D(),worldBox=new T.Box3();
- for(const [base,width,height,length] of [[.086,.069,.173,.155],[.115,.064,.11,.108]]){
+ for(const [base,width,height,length] of [[.086,.069,.173,.155],[.115,.064,.171,.108]]){
    const box=new T.Box3(new T.Vector3(-width,.012,-length),new T.Vector3(width,height,length));
    for(let s=0;s<hillsRoute.length;s+=.005){
      path.pose(vehicle,path.room+s,base);vehicle.updateMatrix();
@@ -113,7 +114,7 @@ test('summit crossing, snow, lodge and supports clear both vehicles',()=>{
    const a=rail[i],b=rail[j];
    if(Math.hypot(a.x-b.x,a.z-b.z)<.18)assert.ok(Math.abs(a.y-b.y)>.29);
  }
- for(const [base,width,height,length] of [[.086,.069,.173,.155],[.115,.064,.11,.108]]){
+ for(const [base,width,height,length] of [[.086,.069,.173,.155],[.115,.064,.171,.108]]){
    const box=new T.Box3(new T.Vector3(-width,.012,-length),new T.Vector3(width,height,length));
    for(let s=0;s<line.length;s+=.005){
      path.pose(vehicle,path.room+s,base);vehicle.updateMatrix();
@@ -130,27 +131,33 @@ test('both wheelbases clear the remote platforms and stop level with the door',(
    land.updateMatrixWorld(true);
    const bvh=new MeshBVH(platform.geometry),inv=platform.matrixWorld.clone().invert();
    const vehicle=new T.Object3D(),matrix=new T.Matrix4();
-   for(const [base,width,height,length] of [[.086,.069,.173,.155],[.115,.064,.11,.108]]){
+   for(const [base,width,height,length] of [[.086,.069,.173,.155],[.115,.064,.171,.108]]){
      const box=new T.Box3(new T.Vector3(-width,.012,-length),new T.Vector3(width,height,length));
      for(let s=0;s<line.length;s+=.01){
        path.pose(vehicle,path.room+s,base);vehicle.updateMatrix();
        assert.ok(!bvh.intersectsBox(box,matrix.multiplyMatrices(inv,vehicle.matrix)),'platform at '+s);
      }
    }
-   const service=localService(path,parked,stop);
-   let waiting=0,previous=parked,seen=false;
-   for(let i=0;i<80*30;i++){
-     const s=service.at(i/30);
-     assert.ok(s>=previous-1e-8&&s-previous<.024);
-     service.draw(i/30,s,()=>{});
-     if(Math.abs(s-path.room-stop.seat-hitch)<1e-6){
-       waiting++;
-       seen||=land.getObjectByName('Alighting passenger').visible;
+   const tail=new T.Group();
+   path.pose(vehicle,path.room+stop.seat+coachHitch-hitch,.115);
+   assert.equal(followCoach(vehicle,tail)(path,path.room+stop.seat+coachHitch),0);
+   assert.ok(tail.position.distanceTo(line.at(stop.seat))<.001);
+   for(const offset of [hitch,coachHitch]){
+     const service=localService(path,parked,stop,offset);
+     let waiting=0,previous=parked,seen=false;
+     for(let i=0;i<80*30;i++){
+       const s=service.at(i/30);
+       assert.ok(s>=previous-1e-8&&s-previous<.024);
+       service.draw(i/30,s,()=>{});
+       if(Math.abs(s-path.room-stop.seat-offset)<1e-6){
+         waiting++;
+         seen||=land.getObjectByName('Alighting passenger').visible;
+       }
+       previous=s;
      }
-     previous=s;
+     assert.ok(waiting>=77&&waiting<=82);
+     assert.ok(seen);
+     assert.ok(Math.abs(previous-path.length-parked)<1e-6);
    }
-   assert.ok(waiting>=77&&waiting<=82);
-   assert.ok(seen);
-   assert.ok(Math.abs(previous-path.length-parked)<1e-6);
  }
 });

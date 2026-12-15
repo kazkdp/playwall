@@ -19,7 +19,7 @@ float shadeAt(vec3 p,float t){
   return smoothstep(-.55,.42,a);
 }`;
 
-export function sunlight(engine,wagon){
+export function sunlight(engine,wagon,coach){
   const charge={value:0},time={value:0},night={value:0},gold={value:0};
   const loco={value:engine.position},car={value:wagon.position};
   function update(dt,target){
@@ -60,16 +60,18 @@ export function sunlight(engine,wagon){
       outgoingLight=mix(outgoingLight,painted,inSky);
       #include <opaque_fragment>`);
   }
-  // Two soft contact shadows follow the wheelsets across every grade.
+  // Soft contact shadows follow the wheelsets across every grade.
   function track(mat){
     const previous=mat.onBeforeCompile;
     mat.onBeforeCompile=shader=>{
       previous(shader);
       Object.assign(shader.uniforms,{lrEngine:loco,lrCar:car});
-      shader.fragmentShader='uniform vec3 lrEngine,lrCar;\n'+
+      if(coach)shader.uniforms.lrCoach={value:coach.position};
+      shader.fragmentShader='uniform vec3 lrEngine,lrCar'+(coach?',lrCoach':'')+';\n'+
         shader.fragmentShader.replace('#include <opaque_fragment>',`
           vec3 deltaE=railPos-lrEngine,deltaW=railPos-lrCar;
           float contact=min(dot(deltaE,deltaE),dot(deltaW,deltaW)*1.6);
+          ${coach?'vec3 tail=railPos-lrCoach; contact=min(contact,dot(tail,tail)*1.6);':''}
           outgoingLight*=.34+.66*smoothstep(.003,.033,contact);
           #include <opaque_fragment>`);
     };

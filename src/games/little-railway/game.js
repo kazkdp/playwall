@@ -1,3 +1,4 @@
+import coachURL from './model/LanternCoach.glb?url';
 import {performanceMonitor} from './journey/performance.js';
 import waystopsURL from './model/Waystops.glb?url';
 import {interaction} from './journey/interaction.js';
@@ -48,10 +49,11 @@ export default {
       loadSky(new URL('./journey/billows.webp',import.meta.url).href),
       mineEnabled?null:AssetManager.loadGLTF(waystopsURL,'little-railway-waystops').catch(()=>null),
       mineEnabled?null:loadSky(new URL('./journey/honeywind.webp',import.meta.url).href).catch(()=>null),
-      kit?AssetManager.loadGLTF(kit,'little-railway-trackkit').catch(()=>null):null
-    ]).then(([asset,station,gates,props,marsh,daySky,painting,billows,waystops,hillSky,trackKit])=>{
+      kit?AssetManager.loadGLTF(kit,'little-railway-trackkit').catch(()=>null):null,
+      mineEnabled?null:AssetManager.loadGLTF(coachURL,'little-railway-coach').catch(()=>null)
+    ]).then(([asset,station,gates,props,marsh,daySky,painting,billows,waystops,hillSky,trackKit,coach])=>{
       if(disposed)return;
-      game=railway({...ctx,hillSky,windroot:instance(station),gateModel:instance(gates),
+      game=railway({...ctx,coachModel:coach&&instance(coach),hillSky,windroot:instance(station),gateModel:instance(gates),
         waystops:waystops&&instance(waystops),trackKit:trackKit?.scene,scenery:props.scene,marshModel:instance(marsh),daySky,painting,billows},instance(asset),sfx);
       pending.clear();
       monitor=performanceMonitor(ctx);

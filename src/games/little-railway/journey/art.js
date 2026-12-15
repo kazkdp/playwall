@@ -108,6 +108,35 @@ export function wagon(parent){
  return {car,wheels};
 }
 
+// The baked upper body starts at 50 mm. Share the wagon wheel geometry,
+// material and spinning radius, but keep the new axle transforms independent.
+export function passengerCoach(parent,body,wheels){
+ const coach=group(parent),k=kit(coach);
+ coach.name='Lantern Coach';
+ coach.add(body);
+ const windows=body.getObjectByName('CoachLights');
+ windows.material.dispose();
+ windows.material=new T.MeshBasicMaterial({vertexColors:true});
+ k.box(0x30262b,0,.045,0,.108,.010,.19);
+ for(const s of [-1,1]){
+   k.box(0x8a2529,0,.045,s*.098,.108,.014,.009);
+   k.box(0x332932,0,.046,s*.105,.017,.010,.005);
+   k.box(0xc78e40,s*.053,.048,0,.003,.003,.188);
+   k.box(0x483330,s*.035,.031,0,.012,.021,.063);
+   for(const z of [-.0575,.0575]){
+     k.box(0x463536,s*.048,.031,z,.005,.021,.015);
+     k.cyl(0xe5a64b,s*.052,.023,z,.004,.005,.004,Math.PI/2,8);
+   }
+ }
+ k.finish();
+ const axles=[];
+ for(const axle of wheels){
+   const copy=axle.clone();
+   coach.add(copy);axles.push(copy);
+ }
+ return {coach,axles};
+}
+
 // Engine-local figure, facing the forward cab windows with one arm on the regulator.
 export function driver(engine){
  const k=kit(engine);

@@ -94,7 +94,7 @@ function checkBridge(path,context){
  }
  const o=new Group();
  for(let d=0;d<path.room;d+=.003){
-   for(const [base,x,y,z] of [[.086,.066,.169,.155],[.115,.055,.143,.108]]){
+   for(const [base,x,y,z] of [[.086,.066,.169,.155],[.115,.064,.171,.108]]){
      path.pose(o,d,base);o.updateMatrix();
      const box=new OBB(new Vector3(0,(y+.021)/2,0).applyQuaternion(o.quaternion),new Vector3(x,(y-.021)/2,z)).applyMatrix4(o.matrix);
      for(const part of parts)if(part.center.distanceToSquared(o.position)<.1)

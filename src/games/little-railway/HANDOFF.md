@@ -1,4 +1,4 @@
-# Little Railway · Living worlds · 15 December 2026
+# Little Railway · Lantern Coach · 15 December 2026
 
 Game-only work under `src/games/little-railway/`. Follow root AGENTS.md.
 Quest confirmed the ceiling fix on bb3717d. Play-space bounds span the entire scan and cannot identify an interior corner.
@@ -52,8 +52,8 @@ Railway independently validates vertical bounds for furniture filtering and trac
 ## Worlds and checks
 - journey/koi.js supplies two deeper koi and two lilies to marsh.js under the reflections.
 - halt.js adds far passenger stops to the first three worlds. Honeywind bakery and delivery berth sit together on the viaduct.
-- Rebuild the locomotive via node model/build.mjs. Keep both buffer beams flush. One procedural Crystal Wagon is already coupled.
+- Emerald Express → Crystal Wagon → LanternCoach.glb. Keep Waystops at hitch=.2975, rear door at coachHitch=.5525. See blender/trains/ANTIGRAVITY.md.
 - summit.js and polar-night.js build the snowbound observatory, lights and sky whale. farewells.js adds passive return moments.
 - neighbours.js animates the clothesline, fisherman, meadow flock and fox without new assets. No physical Quest check yet.
-1. Check single-sweep building, the rear stops, clouds and koi on Quest.
+1. Check the coach on River Slalom and at rear stops on Quest. Alternate trains await external baking and integration.
 2. Use ?perf=1 (journey/performance.js) for local cadence, Game JS and optional GPU times. Test all worlds after 15 minutes.

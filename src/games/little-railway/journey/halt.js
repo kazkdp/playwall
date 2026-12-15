@@ -9,7 +9,7 @@ const pane={stencilWrite:true,stencilRef:128,stencilFunc:T.EqualStencilFunc};
 const ease=T.MathUtils.smoothstep;
 const hold=2.65;
 
-// All distances refer to the wagon centre. Set the little huts behind the
+// The platform is centred on the passenger door. Set the little huts behind the
 // rail so the door and the car stay visible from the room.
 export function halt(land,line){
  const wet=line===marshRoute,mill=line===hillsRoute;
@@ -66,24 +66,25 @@ export function halt(land,line){
  guest.name='Alighting passenger';guest.visible=false;
  Object.assign(guest.material,pane);
  const glowPos=new T.Vector3(.125,.178,door+.031).applyQuaternion(base.quaternion).add(p);
- return {seat,animate(age,s,glow){
+ return {seat,animate(age,s,glow,coach){
    const arrival=ease(s,seat-1.75,seat-.16)*(1-ease(age,2,4));
    glow(glowPos.x,glowPos.y,glowPos.z,.065+.14*arrival);
-   guest.visible=age>-.94&&age<2.36;
+   guest.visible=age>(coach?0:-.94)&&age<2.36;
    if(!guest.visible)return;
    const jump=ease(age,.08,.81),walk=ease(age,.81,2.32);
-   guest.position.set(age<0?seat-s:0,.056-.011*jump+.12*Math.sin(Math.PI*jump)+.009*Math.abs(Math.sin(21*walk)),
-     -.132*jump+(door+.01+.132)*walk);
+   const edge=coach?-.066:0;
+   guest.position.set(age<0?seat-s:0,.056-.011*jump+(coach?.023:.12)*Math.sin(Math.PI*jump)+.009*Math.abs(Math.sin(21*walk)),
+     edge*(1-jump)-.132*jump+(door+.01+.132)*walk);
    guest.rotation.z=.13*Math.sin(walk*21);
-   guest.scale.setScalar(ease(age,-.94,-.27)*(1-ease(age,1.95,2.36)));
+   guest.scale.setScalar((coach?ease(age,0,.28):ease(age,-.94,-.27))*(1-ease(age,1.95,2.36)));
  }};
 }
 
 // Reuse the integrated drive curve on both sides of a real station stop.
 // No timer reset during the change from lap to return.
-export function localService(path,origin,station){
+export function localService(path,origin,station,offset=hitch){
  const end=path.length+parked;
- const range=station?path.room+station.seat+hitch:end;
+ const range=station?path.room+station.seat+offset:end;
  const curve=throughMotion(range-origin,path.room+skyRoute.berth+hitch-origin);
  let arrival;
  return {
@@ -95,8 +96,8 @@ export function localService(path,origin,station){
    },
    draw(t,distance,glow){
      if(!station)return;
-     const s=distance-path.room-hitch;
-     station.animate(arrival===undefined?(s-station.seat)/.33:t-arrival,s,glow);
+     const s=distance-path.room-offset;
+     station.animate(arrival===undefined?(s-station.seat)/.33:t-arrival,s,glow,offset!==hitch);
    }
  };
 }

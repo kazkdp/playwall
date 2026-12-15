@@ -5,6 +5,8 @@ import {skyRoute as crossing} from './valley-route.js';
 import {radius} from './valley-route.js';
 export const lead=.36;
 export const hitch=.2975, parked=-.30;
+// 215 mm buffer-to-buffer wagons with a 40 mm straight drawbar gap.
+export const coachHitch=hitch+.255;
 export const journeys=[
  {name:'Meadow Loop',r:.36,left:.36,right:.36,height:0},
  {name:'Willow Bend',r:.31,left:.38,right:.62,height:0},

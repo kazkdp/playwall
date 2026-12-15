@@ -176,17 +176,21 @@ test('a yawed wall uses the starting headset height and stays locked after a lea
 import {builds} from './builds.js';
 
 test('sweep all fourteen blueprints with no scan, run through all four worlds and wrap',async()=>{
- const [engine,windroot,gateModel,scenery,marshModel]=await Promise.all(
-   ['emerald-express','Windroot','Gates','Wayside','LanternMarsh'].map(loadScene));
+ const [engine,windroot,gateModel,scenery,marshModel,coachModel]=await Promise.all(
+   ['emerald-express','Windroot','Gates','Wayside','LanternMarsh','LanternCoach'].map(loadScene));
  const stage=new Group();
  let whistles=0;
  const skies={painting:new Texture(),billows:new Texture(),daySky:new Texture(),hillSky:new Texture()};
  const released=[];
  for(const [key,texture] of Object.entries(skies))texture.addEventListener('dispose',()=>released.push(key));
- const game=railway({windroot,gateModel,scenery,marshModel,group:stage,PW:1.1,PH:.66,
+ const game=railway({windroot,gateModel,scenery,marshModel,coachModel,group:stage,PW:1.1,PH:.66,
    room:{glassZ:0},...skies},
    engine,{tone(o){if(o.f2===466)whistles++},noise(){},success(){}});
  const {state,root}=game;
+ const tail=root.getObjectByName('Lantern Coach'),wagon=root.getObjectByName('Crystal Wagon');
+ assert.ok(tail.getObjectByName('LanternCoach'));
+ const axles=tail.children.filter(o=>o.isGroup&&o.position.y===.021);
+ assert.equal(axles.length,2);
  assert.equal(game.hall,undefined);
  assert.equal(stage.getObjectByName('Sun crystals'),undefined);
  const tick=(p)=>game.update(1/30,p?[{id:'left',shape:{palm:p.clone().multiplyScalar(root.scale.x).add(root.position)}}]:[]);
@@ -224,6 +228,9 @@ test('sweep all fourteen blueprints with no scan, run through all four worlds an
    for(let n=0;n<3000&&!['bridge','build'].includes(state.phase);n++){
      phases.add(state.phase);
      tick();
+     const spacing=tail.position.distanceTo(wagon.position);
+     assert.ok(spacing>.22&&spacing<.34,'coach coupling '+spacing);
+     assert.equal(axles[0].rotation.x,axles[1].rotation.x);
    }
    assert.deepEqual([...phases],['fasten','gold','lap','return',...(i%2?['shutter']:[])]);
    assert.equal(state.round,i+2);

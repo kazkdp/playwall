@@ -149,7 +149,7 @@ function causeway(jetty){
  }
 }
 
-export function lanternMarsh(root,model,engine,car,beam,visitors=true){
+export function lanternMarsh(root,model,engine,car,beam,visitors=true,coach=null){
  const land=group(root),clock={value:0},night={value:0};
  land.name='Lantern Marsh';land.visible=false;
  horizon(land,clock,night,{value:beam});
@@ -187,9 +187,13 @@ export function lanternMarsh(root,model,engine,car,beam,visitors=true){
  const wood=jetty.finish(true);
  Object.assign(wood.material,pane);mirror(land,wood,clock);
  // Low-cost proxies move with the locomotive and van.
- const doubles=[engine,car].map((o,i)=>{
+ const doubles=[engine,car,coach].filter(Boolean).map((o,i)=>{
    const k=kit(land,true);
-   k.box(i?0xa56a38:0x214741,0,.071,0,.116,.088,i?.19:.281);
+   if(i===2){
+     k.box(0x08604b,0,.064,0,.108,.042,.19);
+     k.box(0xffc45e,0,.11,0,.108,.046,.19);
+     k.box(0x134353,0,.143,0,.12,.021,.2);
+   }else k.box(i?0xa56a38:0x214741,0,.071,0,.116,.088,i?.19:.281);
    if(!i){
      k.box(0xffc25d,0,.093,.151,.044,.042,.008);
      k.box(0x352639,0,.146,-.078,.131,.027,.105);

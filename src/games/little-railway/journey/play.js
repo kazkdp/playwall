@@ -1,3 +1,4 @@
+import {followCoach} from './coach.js';
 import {washday} from './neighbours.js';
 import {rails as scenicRails} from './scenic-track.js';
 import {halt,localService} from './halt.js';
@@ -23,12 +24,12 @@ import * as T from 'three';
 import {trestle,mechanism,clamp} from './construction.js';
 import {travel,speedFor,throughMotion,journeyMotion,exhaust,whistle} from './traction.js';
 import {fitRunningGear} from '../model/motion.js';
-import {group,mesh,wagon,driver} from './art.js';
-import {journeys,route,lead,sweep,buildHelp,autoLay,layout,parked,hitch} from './route.js';
+import {group,mesh,wagon,passengerCoach,driver} from './art.js';
+import {journeys,route,lead,sweep,buildHelp,autoLay,layout,parked,hitch,coachHitch} from './route.js';
 import {builds,buildRoute,buildScale} from './builds.js';
 
 export const mineEnabled=false;
-export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,previewHead,hillSky,marshModel,windroot,gateModel,scenery,trackKit,waystops,waystopDeck,painting,billows,daySky},engine,sfx){
+export function railway({mineStop=mineEnabled,coachModel,PW,PH,group:stage,room,space,head,previewHead,hillSky,marshModel,windroot,gateModel,scenery,trackKit,waystops,waystopDeck,painting,billows,daySky},engine,sfx){
  stage.updateWorldMatrix(true,false);
  const inv=stage.matrixWorld.clone().invert();
  const furniture=()=>(room.furniture?.()??[]).map(b=>{
@@ -49,8 +50,10 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
  moving.add(engine);
  driver(engine);
  const {car,wheels}=wagon(moving);
- for(const vehicle of [engine,car])vehicle.traverse(o=>{if(o.isMesh)o.frustumCulled=false});
- const light=sunlight(engine,car);
+ const {coach,axles}=!mineStop&&coachModel?passengerCoach(moving,coachModel,wheels):{};
+ const follow=coach&&followCoach(car,coach);
+ for(const vehicle of [engine,car,coach])vehicle?.traverse(o=>{if(o.isMesh)o.frustumCulled=false});
+ const light=sunlight(engine,car,coach);
  const sky=skyWorld(root,w,h,y/scale,painting,billows,windroot,gateModel,skyHooks,daySky,light);
  const wind=root.getObjectByName('Windroot');
  const curtain=shutter(root,w,h,y/scale,sfx);
@@ -60,6 +63,8 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
  const stops=!mineStop&&waystops?encounters(moving,waystops,car,sfx,scale,puff,waystopDeck):null;
  const dock=station(moving);
  const link=mesh(moving,new T.BoxGeometry(.009,.009,1),new T.MeshStandardMaterial({color:0x392b24}));
+ const bar=coach?link.clone():null;
+ if(bar)moving.add(bar);
  const worldToRail=new T.Matrix4(),eye=new T.Vector3();
  // A per-eye ray intersection clips only fragments behind the pane. The same
  // wagon can occupy both spaces without a material swap at its centre.
@@ -116,7 +121,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
  halo.count=0;
  const lamp=engine.getObjectByName('Headlamp'),lampPos=new T.Vector3();
  const laundry=mineStop?null:washday(wind);
- const marsh=lanternMarsh(root,marshModel,engine,car,lampPos,!mineStop);
+ const marsh=lanternMarsh(root,marshModel,engine,car,lampPos,!mineStop,coach);
  const hills=mineStop?null:honeywind(root,hillSky??daySky??painting,puff);
  const summit=mineStop?null:starfall(root,puff,lampPos,hills.grain);
  const farewell=mineStop?null:farewells(root);
@@ -143,7 +148,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    whistle(sfx,short);
    puff(pipe.position.clone().applyQuaternion(engine.quaternion).add(engine.position),0,true);
  }
- moving.traverse(o=>{if(o.material&&!o.material.userData.mineInterior)clip(o.material,o.name==='Wayside Pendant')});
+ moving.traverse(o=>{if(o.material&&!o.material.userData.mineInterior)clip(o.material,o.name==='Wayside Pendant'||o.name==='CoachLights')});
  const trackMeshes=[...Object.values(outside),...Object.values(inside)];
  for(const o of trackMeshes)light.track(o.material);
  const illuminate=headlight(trackMeshes,lampPos,true);
@@ -233,7 +238,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
      const origin=stop??parked;
      moment=nextMoment(active);
      berth=path.interior.at(path.interior.berth);
-     service=localService(path,origin,active.station);
+     service=localService(path,origin,active.station,coach?coachHitch:hitch);
      passTime=0;
    }
    state.roomLength=path.room*scale;
@@ -360,10 +365,18 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
  function train(){
    path.pose(engine,distance,.086);
    path.pose(car,distance-hitch,.115);
+   if(coach){
+     const extension=follow(path,distance);
+     for(const axle of axles)axle.rotation.x=(odometer-extension)/.021;
+   }
    drive(odometer,release);
    for(const axle of wheels)axle.rotation.x=odometer/.021;
-   rear.set(0,.046,-.155).applyQuaternion(engine.quaternion).add(engine.position);
-   front.set(0,.046,.1075).applyQuaternion(car.quaternion).add(car.position);
+   couple(link,engine,.155,car);
+   if(coach)couple(bar,car,.1075,coach);
+ }
+ function couple(link,lead,end,trailer){
+   rear.set(0,.046,-end).applyQuaternion(lead.quaternion).add(lead.position);
+   front.set(0,.046,.1075).applyQuaternion(trailer.quaternion).add(trailer.position);
    link.position.lerpVectors(rear,front,.5);
    link.scale.z=rear.distanceTo(front)+.008;
    link.quaternion.setFromUnitVectors(forward,front.sub(rear).normalize());
@@ -424,7 +437,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
      distance=next;
      if(distance>=limit-1e-10){
        if(run==='return'){
-         // Both vehicles are inside the wall before the room route changes.
+         // The whole train is inside the wall before the room route changes.
          distance=parked;
          if(state.round%2===0)phase('shutter');
          else{state.round++;plan();beginBuild()}
