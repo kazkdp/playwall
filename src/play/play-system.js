@@ -838,7 +838,7 @@ export class PlaySystem extends createSystem({
       p.neon.group.scale.setScalar(Math.max(.001, .8 + .2 * Math.min(1.05, k)));
       p.neon.core.material.opacity = Math.min(1, lit);
       p.neon.glow.material.opacity = Math.min(1.5, .32 * lit + .3 * p.hover + .5 * p.flare + .25 * p.glint + .3 * tint);
-      p.neon.cut.material.opacity = .25 * Math.min(1, k);
+      if (p.neon.cut) p.neon.cut.material.opacity = .25 * Math.min(1, k);
       if (p.neon.shade) p.neon.shade.material.opacity = Math.min(1, k);
       // the stepped rings going back into it, fainter with depth
       p.steps.visible = p.world.visible;
