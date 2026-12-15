@@ -26,3 +26,28 @@ test('a set wall follows a real, lasting re-localisation',()=>{
   assert.equal(shouldFollow(h2,{x:0,y:1,z:0,yaw:-Math.PI+.01},0,st2),false);
   assert.equal(st2.since,null);
 });
+import {reachable,wallLost,forgetWall,takeForgotten,REACH,FORGET_KEY} from '../src/wall/wall-anchor.js';
+test('a restored wall is used only within reach, at a sensible height (Kas 2026-12-15: another room)',()=>{
+  const me={x:0,y:1.6,z:0};
+  assert.equal(reachable({x:0,y:1.2,z:-1.5},me),true);
+  assert.equal(reachable({x:6,y:1.2,z:-3},me),false);   // metres away: an old room's spot
+  assert.equal(reachable({x:0,y:-.8,z:-1},me),false);   // under the floor
+  assert.equal(reachable({x:0,y:NaN,z:-1},me),false);
+});
+test('a set wall far away for a while is lost; coming back in reach resets the clock',()=>{
+  const me={x:0,y:1.6,z:0},st={since:null},far={x:12,y:1.2,z:0};
+  assert.equal(wallLost(far,me,0,st),false);
+  assert.equal(wallLost(far,me,REACH.lostMs-1,st),false);
+  assert.equal(wallLost({x:1,y:1.2,z:0},me,REACH.lostMs+10,st),false);
+  assert.equal(st.since,null);
+  assert.equal(wallLost(far,me,10000,st),false);
+  assert.equal(wallLost(far,me,10000+REACH.lostMs,st),true);
+});
+test('"Place the wall again" forgets the spot and hands its handle to the next session once',()=>{
+  const s=storage();saveWall(s,'living-room',1.1,.66);
+  assert.equal(forgetWall(s),true);
+  assert.equal(readSaved(s).kind,'empty');
+  assert.equal(takeForgotten(s),'living-room');
+  assert.equal(takeForgotten(s),null);
+  assert.equal(s.getItem(FORGET_KEY),null);
+});

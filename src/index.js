@@ -4,6 +4,7 @@ import { WallSystem } from './wall/wall-system.js';
 import { PlaySystem } from './play/play-system.js';
 import { guardFrames } from './frame-guard.js';
 import { checkForUpdate, reloadIfStale } from './version.js';
+import { readSaved, forgetWall } from './wall/wall-anchor.js';
 
 const el = id => document.getElementById(id);
 const enter = el('enter'), status = el('status');
@@ -22,6 +23,16 @@ async function start() {
 
   const supported = Boolean(await navigator.xr?.isSessionSupported('immersive-ar'));
   enter.disabled = !supported;
+  // A saved wall reopens where it was set. In another room (or to move it),
+  // the adult forgets that spot here, and setup starts fresh in front of them
+  // (Kas, 2026-12-15: in a new room the wall never showed until he cleared
+  // the browser history).
+  const replace = el('replace');
+  const store = (() => { try { return window.localStorage; } catch { return null; } })();
+  replace.hidden = !(store && readSaved(store).kind === 'saved');
+  replace.addEventListener('click', () => {
+    if (store && forgetWall(store)) { replace.hidden = true; status.textContent = 'Done. You will place the wall again when you enter.'; }
+  });
   status.textContent = supported ? 'Ready. Keep clear of the real wall and furniture.' : 'Open this page in Quest Browser for mixed reality.';
   enter.addEventListener('click', async () => {
     // A page loaded before the last site update reloads first (src/version.js).
