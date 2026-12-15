@@ -1,8 +1,8 @@
 # Little Railway · Mk II trains · Quest playtest
 
 Game-only work under `src/games/little-railway/`. Follow root AGENTS.md. Leave mines and core wall untouched.
-Mk II builds on main `201d522` with the railway handover from `2cbd290`. Previous railway gameplay was `36183e0`.
-Local railway tests and production build pass. Shared chunk warning remains. Physical Quest 3 verification pending.
+GitHub Pages deployed Mk II from main `ddc276e` (run 49538065641). The older three-train-test branch predates Mk II. Start gameplay work from current main.
+Passed 189 repo tests, 222 railway tests, both GLB validators, production build and 11 desktop rounds. Shared chunk warning remains. Quest 3 check pending.
 Quest confirmed the ceiling fix on bb3717d. Play-space bounds span the entire scan and cannot identify an interior corner.
 Railway independently validates vertical bounds for furniture filtering and track clearance.
 
@@ -52,8 +52,8 @@ Railway independently validates vertical bounds for furniture filtering and trac
 - halt.js adds far passenger stops to the first three worlds. Honeywind bakery and delivery berth sit together on the viaduct.
 - fleet.js and train-sound.js drive the intro. Round 1 Meadow Loop has Emerald Express, Crystal Wagon and Lantern Coach. The first shutter swaps trains within Windroot.
 - Round 2 Flying Eight has Sunset Local (cab + 3 shared trailers). First trailer carries guests, last opens at the platform. Rounds 3–4 use solo Bramble in Lantern Marsh.
-- From round 5 shuffle once per world without immediate repeats. Mk II lead wheelbase 156 mm, trailer 115 mm. See blender/trains/REPORT.md for sockets.
+- From round 5 shuffle once per world without immediate repeats. Mk II lead wheelbase 156 mm, trailer 115 mm. See blender/trains/REPORT.md for sockets. Reuse baked assets and glow batches to protect Quest headroom.
 - summit.js and polar-night.js build the snowbound observatory, lights and sky whale. farewells.js adds passive return moments.
 - neighbours.js animates the clothesline, fisherman, meadow flock and fox. carriage.js drives the lanterns, fireflies, hanging grips and compartment lighting.
-1. Quest check shutter waits, wheel contact on bends, loaded gates, wipers, chimes, couplings, handoffs and rear stop in rounds 1–3.
-2. Use https://kazkdp.github.io/playwall/?perf=1 (journey/performance.js) for local cadence, Game JS and optional GPU times. Test all worlds after 15 minutes.
+1. Await headset feedback. Quest check shutter waits, wheel contact on bends, loaded gates, wipers, chimes, couplings, handoffs and rear stop in rounds 1–3.
+2. Use https://kazkdp.github.io/playwall/?perf=1&v=ddc276e (journey/performance.js) for local cadence, Game JS and optional GPU times. Test all worlds after 15 minutes.
