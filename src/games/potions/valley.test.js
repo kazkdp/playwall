@@ -67,3 +67,31 @@ test('fitted valley keeps the door seated and the falls at the pond across the s
     }
   }
 });
+
+test('every exposed pool edge stays within the bank above the wave crest',()=>{
+  for(const [w,h] of [...sizes,[1.474,.9],[1.475,.9]]) {
+    const fit=valleyFit(w,h), b=valleyMesh();
+    buildSpring(b,fit.source);
+    const pool=b.parts.find(p=>p.name==='Spring pool');
+    // Boundary edges are used exactly once. Check the actual mesh rather
+    // than assuming a particular number of rows or a rectangular waterline.
+    const boundary=new Map();
+    for(let i=0;i<pool.index.length;i+=3) for(let j=0;j<3;j++) {
+      const a=pool.index[i+j], c=pool.index[i+(j+1)%3];
+      const key=a<c ? [a,c].join() : [c,a].join();
+      if(!boundary.delete(key)) boundary.set(key,[a,c]);
+    }
+    const keyAt=(p,i)=>[fit.xAt(p[3*i],-p[3*i+2]),p[3*i+2]].join();
+    const crest=new Set();
+    for(const {material,position:p} of b.parts) if(material==='shore') {
+      for(let i=0;i<p.length/3;i++) {
+        if(fit.yAt(p[3*i+1])>fit.anchors.Pool[1]+.002) crest.add(keyAt(p,i));
+      }
+    }
+    assert.ok(boundary.size>0);
+    for(const [a,c] of boundary.values()) {
+      assert.ok(crest.has(keyAt(pool.position,a)) && crest.has(keyAt(pool.position,c)),
+        `open pool edge at ${w} × ${h}, vertices ${a} and ${c}`);
+    }
+  }
+});

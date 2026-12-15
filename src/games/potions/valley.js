@@ -46,6 +46,10 @@ function scenery(uniforms,kind) {
       varying vec3 eye, pos, shade;
       varying vec2 st;
       attribute vec3 tint;
+      #ifdef BAKED
+        attribute vec2 habitat;
+        varying float region,contact;
+      #endif
       uniform float time, wind;
       uniform vec2 wallSize;
       void main() {
@@ -54,6 +58,8 @@ function scenery(uniforms,kind) {
         st=uv;
         #ifdef BAKED
           shade=normal;
+          region=habitat.x;
+          contact=habitat.y;
         #else
           shade=tint;
         #endif
@@ -67,7 +73,9 @@ function scenery(uniforms,kind) {
           pos.x+=st.y*wind;
         #endif
         #ifdef LEAVES
-          pos.x+=wind*.021*(.6+.4*sin(time+4.*pos.z));
+          // Packed atlas rows retain a local 0..1 height on both tiles.
+          float tip=smoothstep(.12,.97,fract(st.y*2.));
+          pos.x+=tip*wind*(.00275+.00115*sin(time+4.*pos.z+9.*pos.x));
         #endif
         #ifdef WATER
           if(st.y<0.) pos.y+=.002*sin(35.*pos.z+2.3*time);
@@ -108,7 +116,7 @@ function scenery(uniforms,kind) {
             #endif
             #ifdef BAKED
               c=lightValley(pos,normalize(eye-pos),shade,st);
-            #elif defined(LAND)
+            #elif defined(LAND) || defined(SHORE)
               // A little of the frame's grain unifies the blocked-in surfaces.
               vec2 grain=vec2(pos.x-.44*pos.z,pos.y-.93*pos.z);
               float tooth=texture2D(bark,grain*1.6).r;
@@ -169,7 +177,7 @@ export function createValley(w,h,art,magic,atlas,bark) {
   const layout=fit.source;
   const b=valleyMesh();
   buildCottage(b,layout);
-  buildWoodland(b,layout);
+  const roots=buildWoodland(b,layout);
   buildSpring(b,layout);
   for(const part of b.parts) {
     const p=part.position, house=/^(Apothecary|Shingles)/.test(part.name);
@@ -187,7 +195,8 @@ export function createValley(w,h,art,magic,atlas,bark) {
   mesh.name='Valley through the roots';
   const land=batch(b.parts,'land',uniforms);
   mesh.add(land);
-  for (const kind of ['leaves','water','sky']) mesh.add(batch(b.parts,kind,uniforms));
-  const artLoad=loadValleyArt(land,fit);
-  return {mesh,fit,anchors:fit.anchors,get ready(){return artLoad.ready;},dispose:artLoad.dispose};
+  const water=batch(b.parts,'water',uniforms);
+  mesh.add(batch(b.parts,'leaves',uniforms),batch(b.parts,'shore',uniforms),water,batch(b.parts,'sky',uniforms));
+  const artLoad=loadValleyArt(land,fit,water,roots);
+  return {mesh,anchors:fit.anchors,get ready(){return artLoad.ready;},dispose:artLoad.dispose};
 }

@@ -4,6 +4,9 @@ import {
   AdditiveBlending, Color, DynamicDrawUsage, InstancedBufferAttribute,
   InstancedMesh, Matrix4, PlaneGeometry, ShaderMaterial, Vector3,
 } from '@iwsdk/core';
+import { HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
+import { createDew, SPARKS } from './dew.js';
+import { gustAt } from './breeze.js';
 import { trunkRadius } from './tree-shape.js';
 import { brush } from './proximity.js';
 import { clearView, sway } from './vines.js';
@@ -11,10 +14,51 @@ import { clearView, sway } from './vines.js';
 const { sin, cos, PI, min, max } = Math;
 const clamp = n => max(0,min(1,n));
 
-export function createWisps(room, w,h, paths, flights, magic, space, valley, onBloom) {
+// The same lights drift, gather and disperse. Stagger their arrivals
+// along the outline, leaving a few seconds of stillness between visits.
+const wings=[[0,.34],[-.51,.84],[-1,.91],[-.88,.28],[-.49,-.05],[-.69,-.58],
+  [-.39,-.83],[0,-.55],[.39,-.83],[.69,-.58],[.49,-.05],[.88,.28],[1,.91],[.51,.84]];
+const crescent=[[-.54,.91],[-.12,.99],[.31,.9],[.67,.55],[.82,.12],[.76,-.33],
+  [.47,-.71],[.03,-.91],[-.47,-.8],[.02,-.48],[.19,.03],[-.01,.51],[-.62,.11],[-.85,.39]];
+const swarmSize=wings.length;
+function gathering(t,magic,extent,depth,space,p,light,gold,blue) {
+  const strength=clamp((magic.season.value-.14)*2.5)*(1-.89*magic.focus.value)*(1-.6*magic.celebrate.value);
+  if(strength<.01 || depth<.55) return;
+  const top=(space?.ceilY??1.2)-.08;
+  const ease=x=>{ const k=clamp(x); return k*k*(3-2*k); };
+  for(let j=0;j<2;j++) {
+    const side=j?1:-1, edge=extent[j];
+    const radius=min(.185,(edge-.425)*.43,top*.29);
+    if(radius<.068) continue;
+    const x=side*(edge-radius-.024), y=min(top-radius-.04,.16+.051*cos(t*.5));
+    const z=min(depth-.21,.65+.09*sin(t*.31));
+    const clock=t+j*13, age=clock%26;
+    const shape=Math.floor(clock/26)%2 ? wings : crescent;
+    for(let i=0;i<swarmSize;i++) {
+      const seed=i*2.39996+side;
+      const gather=ease((age-3.4-i*.069)/2.1)*ease((9.3+.5*sin(seed)-age)/1.8);
+      const [a,b]=shape[i];
+      const drift=sin(t*.87+seed);
+      p.set(x+side*radius*(a*gather+(1-gather)*(.89*drift-.18)),
+        y+radius*(b*gather+1.32*(1-gather)*cos(t*.64+seed*3)),
+        z+.17*(1-gather)*sin(seed-t*.93)+a*side*.036);
+      p.y+=.006*sin(t*3+seed);
+      brush(p,magic,.12);
+      p.x=side*min(edge,max(.415,side*p.x));
+      p.y=min(top,p.y);
+      p.z=min(depth,p.z);
+      const shimmer=.78+.22*cos(t*3.6-i*.63);
+      light(p,i%4?gold:blue,.038+.058*gather,strength*shimmer*(.42+1.02*gather),gather>.6?1:0,t*.3+seed);
+    }
+  }
+}
+
+export function createWisps(room, w,h, paths, flights, magic, space, valley, onBloom, leaves) {
+  const dew=createDew(room,leaves,magic);
   // Roaming lights, flowers, wing trails, mist/halos, six simultaneous
   // corks, spray, embers, gold pollen and two five-star constellations.
-  const capacity = 72+12+16+16+6*15+10+12+12+2*17;
+  const pollen=144;
+  const capacity = leaves.length*SPARKS+2*swarmSize+72+pollen+6*paths.length+4*flights.length+16+6*15+10+12+12+2*17;
   const geo = new PlaneGeometry(1,1);
   const style = new InstancedBufferAttribute(new Float32Array(capacity*3),3);
   geo.setAttribute('style',style.setUsage(DynamicDrawUsage));
@@ -22,6 +66,7 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, onB
     transparent:true, depthWrite:false, blending:AdditiveBlending,
     uniforms:{...magic, bounds:{value:[w,h]}},
     vertexShader:`
+      ${HOME_VERTEX}
       attribute vec3 style;
       varying vec2 st;
       varying vec3 radiance;
@@ -41,15 +86,16 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, onB
         radiance = instanceColor*style.x;
         kind = style.y;
         p.xy += position.xy*size;
-        gl_Position=projectionMatrix*p;
+        gl_Position=gardenProjection(p);
       }`,
     fragmentShader:`
+      ${HOME_FRAGMENT}
       varying vec2 st;
       varying vec3 radiance;
       varying float kind;
       void main() {
         float r2=dot(st,st);
-        if (r2>1.) discard;
+        if (r2>1. || inHomeView()) discard;
         float halo = max(0.,exp(-4.7*r2)-.01);
         float core = 1.-smoothstep(.002,.023,r2);
         if (kind>.5) {
@@ -117,9 +163,11 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, onB
     style.setXYZ(count++,intensity*safe,type,angle);
   }
 
-  function update(t,colours) {
+  function update(t,colours,dt=0) {
     count=0;
     const pulse=magic.pulse.value;
+    dew.update(t,dt,light);
+    gathering(t,magic,extent,depth,space,p,light,honey,mist);
     // Wisps in the chimney draught and spray lifting from the pool.
     for(let i=0; i<7; i++) {
       const u=(t*.17+i/7)%1;
@@ -178,6 +226,30 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, onB
         light(p,honey,.116,k*.4,-1);
       }
       light(p,c,.033+.035*(.5+.5*cos(f)),k,i%6===0?1:0,t*.31+f);
+    }
+    // Luminous seed dust lifts off the floor vines. Different depths,
+    // lifetimes and delayed gusts keep the air from moving as a sheet.
+    const motes=magic.season.value*pollen;
+    const low=magic.floorY.value+.04, high=(space?.ceilY ?? 1.2)-.065;
+    for(let i=0;i<motes;i++) {
+      const side=i%2, seed=2.39996*i, age=(t*(.057+.025*cos(seed))+i*.381966)%1;
+      const swirl=seed+t*.68+age*3.2, limit=extent[side];
+      const x=.41+(limit-.41)*(.45+.36*cos(swirl)+.16*sin(3*seed));
+      p.set((side?1:-1)*x,low+(high-low)*age*(.76+.23*sin(seed))+.076*cos(swirl),
+        .16+(depth-.23)*(.49+.45*cos(seed*6+age*2.2)));
+      const gust=gustAt(magic.front.value,p.x,p.z);
+      p.x+=gust*.11;
+      p.y+=Math.abs(gust)*.09;
+      brush(p,magic,.11);
+      p.y=max(low,min(high,p.y));
+      p.z=min(depth,p.z);
+      p.x=(side?1:-1)*min(limit,max(.38,Math.abs(p.x)));
+      const wink=.54+.28*sin(seed+2*t)+.18*cos(seed*9+t*3.2);
+      const k=clamp(motes-i)*sin(age*PI)*wink*(1-.63*magic.focus.value+.36*pulse);
+      const memory=magic.keepsakes.value[i%6];
+      c.copy(i%4===0?mist:honey);
+      if(memory.r+memory.g+memory.b>.05) c.lerp(memory,.56);
+      light(p,c,.019+.022*(.5+.5*cos(seed)),k,i%9===0?1:0,swirl);
     }
     // The completed colours remain in their habitats until the level changes.
     const quiet=1-.55*magic.focus.value;
@@ -257,8 +329,8 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, onB
         draught[j]+=(source-draught[j])*(1-Math.exp(-dt*2.2));
       }
       for(const e of echoes) e.age+=dt;
-      update(t,colours);
+      update(t,colours,dt);
     },
-    dispose(){mesh.dispose();},
+    dispose(){dew.dispose();mesh.dispose();},
   };
 }

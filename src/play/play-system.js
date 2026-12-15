@@ -1016,7 +1016,8 @@ export class PlaySystem extends createSystem({
     }
     this.buildHub(width, height, panel.position.y);
     this.centreY = panel.position.y;
-    this.frame.group.visible = true;
+    // A game with its own full surround can replace the trim while open.
+    this.frame.group.visible = !(this.phase === 'playing' && this.current?.def.hideWallOutline);
     this.wallW = width; this.wallH = height;
     if (!active) return; // tracking lost: freeze, show nothing
     // the usual time between frames on the hub (for the blink's calm frames)

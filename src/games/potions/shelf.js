@@ -6,6 +6,8 @@ import {
   MeshStandardMaterial, MeshBasicMaterial, PointLight, Sprite, SpriteMaterial,
   Color, Vector3, DoubleSide, AdditiveBlending,
 } from '@iwsdk/core';
+import { TubeGeometry, CatmullRomCurve3 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { textures, disposeTree } from '../kit.js';
 import { spring } from './breeze.js';
 import { createGarden } from './garden.js';
@@ -110,19 +112,38 @@ function makeSmoothCurvedPlank(width, depth, thickness, garden) {
   return g;
 }
 
-// Hanging brass apothecary lantern with flickering flame + real PointLight!
-function makeHangingLantern(x, y, z) {
-  const root = new Group();
-  root.position.set(x, y, z);
-
-  const darkIron = new MeshStandardMaterial({ color: 0x382215, roughness: 0.49, metalness: 0.65 });
-  const arm = new Mesh(new BoxGeometry(0.009, 0.009, 0.068), darkIron);
-  arm.position.set(0, 0.042, -0.024);
-  root.add(arm);
+// Keep the bracket seated on wood even on a wall narrower than the rack.
+// All metalwork, including the three links, shares the old arm's draw call.
+function makeHangingLantern(side,w,h,home) {
+  const scale=Math.min(1.48,Math.max(.94,w*1.29),Math.max(.95,2.16*h));
+  const mount=side*.40*w;
+  const x=side*Math.max(.321,Math.abs(mount));
+  const z=.119;
+  const neck=.042*scale, chain=.024;
+  let y=Math.min(h*.39,h*.5-neck-.009);
+  if(side>0 && Math.abs(x-home.x)<.135 && Math.abs(y-home.y)<.14) {
+    y=home.y+.14;
+  }
+  const root=new Group();
+  root.position.set(x,y,z);
+  const foot=Math.min(h*.478,y+neck);
+  const tube=(points,r)=>new TubeGeometry(new CatmullRomCurve3(
+    points.map(([a,b,c])=>new Vector3(a,b,c))),14,r,7,false);
+  const dx=mount-x, dy=foot-y;
+  const gold=new MeshStandardMaterial({color:0xbd7c38,roughness:.48,metalness:.57});
+  const pieces=[
+    new CylinderGeometry(.011,.016,.059,10).rotateX(Math.PI/2).translate(dx,dy,.042-z),
+    tube([[dx,dy,.038-z],[dx,dy+.003,.075-z],[dx*.44,neck+chain+.008,-.022],
+      [0,neck+chain+.008,-.003],[0,neck+chain,.002],[0,neck+chain,-.004]],.0038),
+  ];
+  for(let i=0;i<3;i++) pieces.push(new TorusGeometry(.0048,.00135,5,10)
+    .scale(.77,1.24,1).rotateY(i%2 ? Math.PI*.5 : 0).translate(0,neck+.004+i*.008,0));
+  root.add(new Mesh(mergeGeometries(pieces),gold));
+  for(const g of pieces) g.dispose();
 
   const hook = new Group(), body = new Group();
-  hook.position.set(0,.042,.008);
-  body.position.y=-.042;
+  hook.position.set(0,neck,0);
+  body.position.y=-neck;
   root.add(hook);
   hook.add(body);
   // Turned finial, flared eaves and ribbed glass in a single eight-sided shell.
@@ -160,7 +181,9 @@ function makeHangingLantern(x, y, z) {
         #include <colorspace_fragment>
       }`,
   });
-  body.add(new Mesh(shell,flame));
+  const lamp=new Mesh(shell,flame);
+  lamp.scale.setScalar(scale);
+  body.add(lamp);
 
   const halo = new Sprite(new SpriteMaterial({
     map: textures().glow,
@@ -171,23 +194,23 @@ function makeHangingLantern(x, y, z) {
     depthWrite: false,
     toneMapped: false,
   }));
-  halo.scale.setScalar(0.22);
+  halo.scale.setScalar(.196*scale);
   body.add(halo);
 
-  const light = new PointLight(0xffbe6b, 1.35, 1.9, 1.8);
-  light.position.set(0, -0.01, 0.045);
+  const light = new PointLight(0xffd292, .47, 1.42, 1.66);
+  light.position.set(0, -.01, .035);
   body.add(light);
 
   // Room tint: the lantern takes on a finished potion's colour
   const pendulum = spring(5.7, 3.6);
-  const warmLight = new Color(0xffbe6b), warmHalo = new Color(0xffb85c), warmFlame = new Color(0xffe4a0);
+  const warmLight = new Color(0xffd292), warmHalo = new Color(0xffb85c), warmFlame = new Color(0xffe4a0);
   const tLight = warmLight.clone(), tHalo = warmHalo.clone(), tFlame = warmFlame.clone();
   const tmp = new Color();
 
   return {
     root,
     worldPos(out) { return body.getWorldPosition(out); },
-    localPos(out) { return out.set(x, y, z + 0.008); },
+    localPos(out) { return out.set(x+neck*Math.sin(hook.rotation.z),y+neck*(1-Math.cos(hook.rotation.z)),z); },
     setTint(hex, k) {
       tmp.setHex(hex);
       tLight.copy(warmLight).lerp(tmp, k);
@@ -203,8 +226,8 @@ function makeHangingLantern(x, y, z) {
       halo.material.color.lerp(tHalo, a);
       flame.uniforms.tint.value.lerp(tFlame, a);
       flame.uniforms.flicker.value = flick;
-      light.intensity = .82 * flick;
-      halo.material.opacity = 0.32 * flick;
+      light.intensity = .47 * flick;
+      halo.material.opacity = .245 * flick;
     },
   };
 }
@@ -288,12 +311,9 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, onBloom, ambie
 
   const pendants = makePendants(wallGroup, pw, ph, garden.lighting.params);
 
-  // Two hanging warm brass lanterns with real PointLights
-  const lanternX = pw * 0.39;
-  const lanternY = ph * 0.36;
-  const lanternZ = pw < 0.85 ? 0.054 : 0.068;
-  const lanternL = makeHangingLantern(-lanternX, lanternY, lanternZ);
-  const lanternR = makeHangingLantern( lanternX, lanternY, lanternZ);
+  const home=garden.magic.home.value;
+  const lanternL = makeHangingLantern(-1,pw,ph,home);
+  const lanternR = makeHangingLantern(1,pw,ph,home);
   group.add(lanternL.root, lanternR.root);
 
   // Smooth curved main display planks & glowing rune coasters
@@ -422,6 +442,7 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, onBloom, ambie
       lanternR.kick(.075);
     },
     paths: garden.paths,
+    gardenUniforms: garden.magic,
     releaseMagic: garden.release,
     update(dt, t, head, bottles, hands, pouring, celebrating) {
       garden.update(dt, head, bottles, hands, pouring, celebrating);

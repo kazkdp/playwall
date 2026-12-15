@@ -5,7 +5,7 @@ const { sin,cos,PI,abs,max,min }=Math;
 export function buildWoodland(b,l) {
   const {ground,path,spring,bank,width,centre,water,scale,h,w,depth,falls,fallHeight}=l;
   const {rand,start,grid,vertex,quad,pole,mound}=b;
-  const tuft=[];
+  const tuft=[], roots=[];
   function leaves(p,size,tile,angle) {
     tuft.push({p,size,tile,angle});
   }
@@ -55,7 +55,7 @@ export function buildWoodland(b,l) {
     const r=(.047+.083*rand())*scale;
     const y=max(water-.024,ground(x,d));
     mound([x,y,-d],r*1.4,r,r*1.1,i%3?0x597878:0x757669);
-    if(i%3===0) leaves([x,y+r*.97,-d],r*2.6,2,side*.5);
+    if(i%3===0) leaves([x,y+r*1.55,-d],r*2.6,2,side*.5);
   }
   for(let i=0;i<14;i++) {
     const d=.53+1.49*rand(),x=spring(d)+(i%2?1:-1)*bank(d)*(.32+.21*rand());
@@ -72,6 +72,7 @@ export function buildWoodland(b,l) {
   start('Old trees');
   function oak(side,d,offset,size,lean) {
     const x=side*centre(d)+offset*width(d),y=ground(x,d);
+    roots.push({x,d,radius:.18*size});
     const at=(u,v,z=0)=>[x+size*u+lean*v,y+size*v,-d+size*z];
     const knots=[at(0,-.025),at(.022,.26),at(-.024,.50),at(0,.79),at(.035,1.06)];
     for(let j=0;j<4;j++) {
@@ -163,15 +164,27 @@ export function buildWoodland(b,l) {
     const x=i%2 ? path(d)+(i%4===1?1:-1)*width(d)*(.182+rand()*.38) :
       spring(d)+(i%4===0?1:-1)*(bank(d)+rand()*.22*width(d));
     const size=min(.4*scale,.285*width(d))*(.33+.67*rand());
-    leaves([x,ground(x,d)+size*.31,-d],size,i%5===2?3:i%7===0?1:2,rand()-.5);
+    leaves([x,ground(x,d)+size*.39,-d],size,i%5===2?3:i%7===0?1:i%6===0?0:2,rand()-.5);
+  }
+  // Sink small pebbles into the margins of the flagstones. Share the
+  // bank material so these survive the switch to the baked valley.
+  start('Path margins','shore');
+  for(let i=0;i<26;i++) {
+    const d=.32+2.08*rand(), side=i%2 ? 1 : -1;
+    const x=path(d)+side*width(d)*(.112+rand()*.033);
+    for(let k=0;k<3;k++) {
+      const r=(.008+.014*rand())*scale, px=x+r*(k-1)*1.8;
+      mound([px,ground(px,d)-.003,-d],r*1.3,.72*r,r,k===1?0x987953:0xb89d75,5);
+    }
   }
   start('Canopy and verge','leaves');
   for(const {p,size,tile,angle} of tuft) for(const yaw of [-.59,.76]) {
-    grid(1,1,(u,v)=>{
-      const a=size*((u-.5)*cos(angle)-(v-.5)*sin(angle));
-      const b=size*((v-.5)*cos(angle)+(u-.5)*sin(angle));
+    grid(1,2,(u,v)=>{
+      const a=size*((u-.5)*cos(angle)-(v-.16)*sin(angle));
+      const b=size*((v-.16)*cos(angle)+(u-.5)*sin(angle)-.34);
       vertex([p[0]+a*cos(yaw),p[1]+b,min(-.158,p[2]+a*sin(yaw))],
-        0xfff9df,.56+.57*v,(tile%2+.018+.964*u)*.5,(1-Math.floor(tile/2)+.018+.964*v)*.5);
+        0xfff9df,.38+.73*v,(tile%2+.018+.964*u)*.5,(1-Math.floor(tile/2)+.018+.964*v)*.5);
     });
   }
+  return roots;
 }

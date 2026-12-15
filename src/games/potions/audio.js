@@ -5,7 +5,7 @@
 // glass. The SDK's AudioSource only plays files, so the synth routes into
 // PositionalAudio directly (same approach as Flumpkin Catch / Sand Carve).
 // Without a listener everything falls back to the shared stereo synth (kit.js).
-import { Group, PositionalAudio } from '@iwsdk/core';
+import { Group, PositionalAudio, Vector3 } from '@iwsdk/core';
 import { audioOut, PENTA } from '../kit.js';
 
 const EMITTERS = 6;
@@ -15,7 +15,9 @@ export function createPotionAudio({ parent = null, listener = null } = {}) {
   let spatial = null;
   let pour = null;
   let beds = null;
-  let listenAt = 0, callAt = 0, wingsAt = 2, creakAt = 0, assistAt = 0;
+  let listenAt = 0, wingsAt = 2, creakAt = 0, assistAt = 0;
+  const grove=new Vector3();
+  let songAt=7, song=0, hoverAt=0, rustleAt=0;
   let chordUntil = 0;
   let lastSwoosh = 0;
   let disposed = false;
@@ -160,6 +162,34 @@ export function createPotionAudio({ parent = null, listener = null } = {}) {
     return pour;
   }
 
+  // A pair of distant woodland phrases. Each syllable arches and falls
+  // independently, with a little breath at its attack and a faint overtone.
+  function woodlandCall(node,answer,pitch) {
+    if(!node) return;
+    const phrase=answer ? [[0,1510,1970,1370,.19],[.23,1330,1610,1110,.26]] :
+      [[0,1270,1750,1620,.21],[.28,1800,2070,1580,.098],[.405,1700,1860,1360,.15]];
+    const ctx=node.context;
+    for(const [at,start,crest,end,length] of phrase) {
+      const time=ctx.currentTime+at;
+      for(const ratio of [1,2.01]) {
+        const osc=ctx.createOscillator(), gain=ctx.createGain();
+        const hz=osc.frequency, scale=pitch*ratio;
+        hz.setValueAtTime(scale*start,time);
+        hz.exponentialRampToValueAtTime(scale*crest,time+length*.38);
+        hz.exponentialRampToValueAtTime(scale*end,time+length);
+        const peak=ratio===1 ? (answer ? .009 : .013) : .0011;
+        gain.gain.setValueAtTime(0,time);
+        gain.gain.linearRampToValueAtTime(peak,time+length*.23);
+        gain.gain.linearRampToValueAtTime(.71*peak,time+length*.63);
+        gain.gain.exponentialRampToValueAtTime(.00001,time+length);
+        osc.connect(gain).connect(node);
+        osc.start(time);
+        osc.stop(time+length+.01);
+      }
+      noise({at,f:start*pitch,f2:crest*pitch,q:3.8,peak:.006,a:.02,d:length*.64},node);
+    }
+  }
+
   function background(o, index, x, y, z, frequency, rate) {
     const emitter = spatial?.[EMITTERS+index];
     emitter?.anchor.position.set(x,y,z);
@@ -190,7 +220,7 @@ export function createPotionAudio({ parent = null, listener = null } = {}) {
   return {
     get spatial() { return !!spatial; },
 
-    ambience(magic, flights, perch) {
+    ambience(magic, flights, hover) {
       const t = magic.time.value;
       if (t < listenAt || disposed) return;
       listenAt = t+.095;
@@ -205,14 +235,37 @@ export function createPotionAudio({ parent = null, listener = null } = {}) {
       const air = Math.abs(magic.wind.value);
       const k = (1-.8*magic.focus.value)*(1-.64*magic.celebrate.value)*(now<chordUntil ? .67 : 1);
       beds[0].level(k*(.029+.004*Math.sin(.78*t)),510+95*Math.sin(.52*t),now);
-      beds[1].level(k*(.001+.022*air),1320+980*air,now);
+      const front=magic.front.value, gust=Math.abs(front.y);
+      const outer=w*.5+.53;
+      const x=Math.max(-outer,Math.min(outer,front.x-.17*Math.sign(front.y)));
+      const leaves=spatial?.[EMITTERS+2];
+      const sweep=gust*Math.max(0,1-Math.abs(x-front.x)*.76);
+      if(leaves) {
+        grove.set(-.45*w,.39*h,.22);
+        if(sweep>.01) grove.set(x,.41*h+.07*Math.cos(t*3),.48);
+        leaves.anchor.position.lerp(grove,.34);
+      }
+      beds[1].level(k*(.001+.022*air+.022*sweep),1320+980*air+670*sweep,now);
       if (k<.72) return;
-      if (perch && t>callAt) {
-        callAt=t+16;
-        const d=dest(perch,.55), pitch=1620+Math.random()*370;
-        tone({f:pitch,f2:pitch*1.40,a:.036,d:.106,peak:.012},d);
-        tone({f:pitch*1.31,f2:pitch*.89,a:.028,d:.17,at:.125,peak:.009},d);
-        tone({f:pitch*.97,f2:pitch*1.17,a:.027,d:.086,at:.32,peak:.006},d);
+      if(sweep>.26 && t>rustleAt && Math.abs(x)>.36) {
+        rustleAt=t+.38+.12*Math.sin(t*11);
+        const d=dest(grove.set(x,.32*h,.63),.29);
+        noise({f:2030,f2:890,peak:.028*sweep,q:1.1,a:.039,d:.23},d);
+        noise({f:3410,f2:1390,peak:.019*sweep,q:1.5,a:.028,d:.13,at:.083},d);
+      }
+      if(t>songAt && sweep<.24 && magic.growth.value>.35) {
+        const answer=song%2===1, side=song%4===0 || song%4===3 ? -1 : 1;
+        woodlandCall(dest(grove.set(side*(.49*w+.41),.37*h+.24,-.72),.61),
+          answer,.95+.093*Math.sin(song*2.4));
+        songAt=t+(answer ? 16.2+3.7*Math.cos(song*2) : 1.83);
+        song++;
+      }
+      if(hover && t>hoverAt && magic.head.value.distanceTo(hover)<1.44) {
+        hoverAt=t+4.7;
+        const d=dest(hover,.38);
+        // One short envelope per downstroke at the visible wing frequency.
+        for(let i=0;i<5;i++) noise({at:i*2*Math.PI/91,f:920-i*42,f2:295,
+          peak:.025*Math.sin((i+1)*Math.PI/6),a:.014,d:.052,q:1.6},d);
       }
       if (t>wingsAt) for(const f of flights) {
         if (f.size<.42 || f.position.z<.28) continue;

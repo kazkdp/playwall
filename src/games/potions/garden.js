@@ -3,16 +3,18 @@ import {
   BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedMesh, Mesh,
   MeshBasicMaterial, ShaderMaterial, Object3D, PlaneGeometry, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector2, Vector3, Vector4,
 } from '@iwsdk/core';
+import { gardenStage, HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
 import { BRUSH, trackHands } from './proximity.js';
-import { createVisitors } from './visitors.js';
 import { dressWindow } from './living-edge.js';
-import { breeze } from './breeze.js';
+import { breeze, GUST } from './breeze.js';
 import { createLighting, WINDOW_LIGHT } from './lighting.js';
 import { enchantment } from './enchantment.js';
 import { createDrift } from './drift.js';
 import { createValley } from './valley.js';
 import { gardenPaths, growGarden, homeLane } from './vines.js';
+import { nectarFlights } from './nectar.js';
 import { createButterflies } from './butterflies.js';
+import { moonlight } from './moonlight.js';
 import { createWisps } from './wisps.js';
 import { mountTree } from './elderbloom.js';
 import { makeTree, trunkRadius } from './tree-shape.js';
@@ -50,80 +52,82 @@ function plants(group, w,h, atlas, magic) {
   const leaf = (tile,x,y,z,size,angle) =>
     cards.push({ tile,x,y,z,size:size*s,angle });
   for (const side of [-1,1]) {
-    // A crown, ground cover and alternating wood violets and fuchsias.
-    for (let i=0; i<=9; i++) {
-      const t=i/9, x=side*(.12*w+t*w*.37);
-      const y=h*(.465+.028*sin(i*2.2+side));
-      leaf(i===3||i===8?2:0,x,y,.057,i===0?.08:.13+.034*cos(i*4+side),side*(t-.5)*2);
-      if (i===2 || i===5 || i===9) leaf(i===5?1:3,x,y-.026*s,.078,.107,side*.21);
+    // Anchor each sprig by its cut stem. Alternate upright sprays with
+    // trailing ivy and leave a pocket of open bark above each lantern.
+    for (let i=0; i<10; i++) {
+      const t=i/9, x=side*(max(.124,.12*w)+t*(.485*w-max(.124,.12*w)));
+      const y=h*.475+.008*sin(i*2.2+side);
+      const lamp=Math.abs(x-side*.4*w)<.066;
+      const trail=!lamp && i>0 && i%3!==0;
+      leaf(i===3||i===9?2:0,x,y,.048,i===0?.072:.107+.026*cos(i*4+side),
+        (trail ? PI : 0)+side*.62*sin(i+side));
+      if (i===2 || i===9) leaf(3,x,y-.025*s,.065,.107,side*.48);
     }
+    // Fuchsias flower up and out from the lower ridge of the crown.
+    // Keep the bells upright and in front of the trailing ivy.
+    leaf(1,side*.305*w,.394*h,.071,.124,-side*.26);
+    leaf(0,side*.406*w,.47*h,.063,.068,side*1.9);
     for (let i=0; i<=6; i++) {
       const t=i/6, x=side*(r+span*t);
-      leaf(i%2?2:0,x,h*(-.436+.031*sin(5*i+side)),.052,.126,.51*sin(i+side));
-      if (i%3===0) leaf(3,x,-.419*h,.078,.090,.3*i);
+      const y=-.479*h+.008*sin(5*i+side);
+      leaf(i%2?2:0,x,y,.041,.083+.021*cos(i*1.9+side),.65*sin(i+side));
+      if (i%3===0) leaf(3,x,y,.053,.074,side*.57);
     }
     for (const i of [-1,1]) {
-      leaf(0,side*.49*w,i*.25*h,.054,.124,side*.36);
-      leaf(i>0?1:2,side*.493*w,i*.20*h,.069,.093,side*.24);
-      leaf(i>0?0:2,side*(r+.02),i*.31*h,.055,.112,side*.48);
+      const y=i*.25*h;
+      if(Math.hypot(side*.49*w-magic.home.value.x,y-magic.home.value.y)>.16) {
+        leaf(0,side*.49*w,y,.049,.115,PI+side*.42);
+        leaf(i>0?1:2,side*.493*w,y,.043,.088,side*1.12);
+      }
+      leaf(i>0?0:2,side*(r+.013),i*.33*h,.039,.099,i>0 ? PI-side*.4 : side*.45);
     }
-    leaf(2,side*.41*w,-h*.34,.065,.108,-side*.52);
-    leaf(3,side*.441*w,-h*.367,.085,.073,side*.25);
-    // Inner ledge herbs at three depths. Each eye sees a different overlap
-    // between these, the timber sill and the stone path behind them.
-    for(let i=0; i<6; i++) {
-      const x = r + span*(.18+.13*i);
-      leaf(i%3===0 ? 3 : 2,side*x,-h*(.448+.028*sin(i*3.6)), -.155-.052*(i%3),
-        .088+.023*sin(3*i+side),.64*cos(i+side));
-    }
+    leaf(2,side*.45*w,-h*.372,.044,.093,-side*.54);
+    leaf(3,side*.446*w,-h*.391,.053,.073,side*.43);
   }
 
   // Four batches of gently folded leaves share one cutout atlas.
   const mat = new ShaderMaterial({
-    uniforms:{ ...magic, atlas:{value:atlas}, bounds:{value:[w,h]} },
+    uniforms:{ ...magic, atlas:{value:atlas} },
     side:DoubleSide,
     vertexShader:`
       ${WINDOW_LIGHT}
       ${BRUSH}
+      ${HOME_VERTEX}
+      ${GUST}
       uniform vec2 lean;
-      varying vec3 pos, eye;
       varying vec2 st;
       varying vec3 lighting;
       void main() {
-        eye = (inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz;
-        pos = (instanceMatrix*vec4(position,1.)).xyz;
-        float flex = pos.z < -.09 ? wind : (pos.x < 0. ? lean.x : lean.y);
-        pos.x += flex * .012 * (position.y+.5);
-        pos.y += .002*sin(2.*time+pos.x*8.) * flex;
-        if (pos.z>0. && abs(pos.x)>.36) pos=brushed(pos,.024*(position.y+.5));
+        vec3 pos = (instanceMatrix*vec4(position,1.)).xyz;
+        float tip=smoothstep(.12,1.,position.y);
+        float flex=tip*((pos.x<0. ? lean.x : lean.y)+.46*gustAt(pos));
+        pos.x+=flex*(.0031+.0011*sin(1.7*time+pos.y*23.+pos.x*17.));
+        pos.y+=.0007*sin(2.*time+pos.x*8.)*flex;
+        if (abs(pos.x)>.36) pos=brushed(pos,.024*tip);
         st = uv;
-        lighting=windowLight(pos)*(.63+.37*uv.y);
-        gl_Position = projectionMatrix*modelViewMatrix*vec4(pos,1.);
+        lighting=windowLight(pos)*(.38+.56*smoothstep(.025,.64,position.y));
+        gl_Position = gardenProjection(modelViewMatrix*vec4(pos,1.));
       }`,
     fragmentShader:`
+      ${HOME_FRAGMENT}
       uniform sampler2D atlas;
-      uniform vec2 bounds;
-      varying vec3 pos, eye;
       varying vec2 st;
       varying vec3 lighting;
       void main() {
-        if (pos.z < -.09) {
-          vec2 hit = mix(eye.xy,pos.xy,eye.z/max(.001,eye.z-pos.z));
-          if (eye.z <= 0. || any(greaterThan(abs(hit),bounds*.5))) discard;
-        }
         vec4 c=texture2D(atlas,st);
-        if(c.a<.44) discard;
-        gl_FragColor=vec4(c.rgb*lighting*(pos.z < -.09 ? .69 : 1.),1.);
+        if(c.a<.44 || inHomeView()) discard;
+        gl_FragColor=vec4(c.rgb*lighting,1.);
         #include <colorspace_fragment>
       }`,
   });
   const lists = [];
   for (let tile=0; tile<4; tile++) {
-    const geo = new PlaneGeometry(1,1,3,3);
+    const geo = new PlaneGeometry(1,1,4,4);
     const {uv,position} = geo.attributes;
     for(let j=0; j<uv.count; j++) {
       const x=uv.getX(j), y=uv.getY(j);
-      position.setZ(j,.085*sin(x*PI)*sin(y*PI));
+      position.setY(j,y-.025);
+      position.setZ(j,.14*sin(x*PI)*sin(y*PI)+.08*y*y);
       uv.setXY(j,(tile%2 + .014+x*.972)/2, (1-Math.floor(tile/2)+.014+y*.972)/2);
     }
     const items = cards.filter(c=>c.tile===tile);
@@ -134,18 +138,18 @@ function plants(group, w,h, atlas, magic) {
     const temp = new Object3D();
     items.forEach((c,i)=>{
       temp.position.set(c.x,c.y,c.z);
-      temp.rotation.set(.34*sin(i*7),.39*cos(i*5),c.angle);
+      temp.rotation.set(tile===1 ? .12 : .18*sin(i*7),tile===1 ? .04 : .26*cos(i*5),c.angle);
       temp.scale.setScalar(c.size);
       temp.updateMatrix();
-      if (Math.abs(c.x) < .28+c.size*.72) {
-        const m = temp.matrix.elements;
-        const reach = .5*(Math.abs(m[2])+Math.abs(m[6]))+.085*Math.abs(m[10]);
-        m[14] = min(m[14],.089-reach);
-      }
+      // Compress the fold in depth near the rack without shifting the base.
+      const m=temp.matrix.elements;
+      const reach=.5*Math.abs(m[2])+Math.abs(m[6])+.22*Math.abs(m[10]);
+      const flatten=min(1,(.088-c.z)/reach);
+      for(const k of [2,6,10]) m[k]*=flatten;
       mesh.setMatrixAt(i,temp.matrix);
     });
   }
-  return { dispose(){ atlas.dispose(); for(const mesh of lists) mesh.dispose(); } };
+  return { cards, dispose(){ atlas.dispose(); for(const mesh of lists) mesh.dispose(); } };
 }
 
 export function createGarden(wall,room,w,h,space,onBloom,ambience) {
@@ -171,23 +175,24 @@ export function createGarden(wall,room,w,h,space,onBloom,ambience) {
     floorY:{value:space?.floorY ?? -1.4}, roots:{value:0},
     keepsakes:{value:Array.from({length:6},()=>new Color(0))},
     still:{value:new Vector2()}, season:{value:0},
-    lean:{value:new Vector2()}, focus:{value:0}, celebrate:{value:0},
+    front:{value:new Vector3()}, lean:{value:new Vector2()}, focus:{value:0}, celebrate:{value:0},
     ...lighting.params, ...effects.params, pulse: {value:0}, growth: {value:.06}, enchant: {value:new Color(0)},
-    home: {value:homeLane(w,space)}, head: {value:new Vector3(0,0,10)},
+    home: {value:homeLane(w,space)}, homeReach:{value:0}, head: {value:new Vector3(0,0,10)},
     left: {value:new Vector3(0,0,10)}, right: {value:new Vector3(0,0,10)},
   };
   const atlas=load(leavesUrl);
   const valley = createValley(w,h,landscape,magic,atlas,bark);
   wall.add(valley.mesh);
-  const tree = mountTree(wall, w, h, () => frame(w,h,bark), lighting);
   const foliage = plants(room,w,h,atlas,magic);
-  dressWindow(room,w,h,magic,bark,atlas);
+  const tree = mountTree(wall, w, h, () => frame(w,h,bark), lighting, foliage.cards, magic.home.value);
+  dressWindow(room,w,h,magic,bark,atlas,foliage.cards);
   const paths = gardenPaths(w,h,space);
-  growGarden(room,paths,magic,atlas);
-  const visitors = createVisitors(room,paths,magic,valley.fit,space);
+  const leaves=growGarden(room,paths,magic,atlas);
+  const lace=moonlight(room,space,magic);
   const petals = createDrift(room,w,h,space,magic);
   const insects = createButterflies(room,paths,w,h,magic,valley.anchors);
-  const lights = createWisps(room,w,h,paths,insects.flights,magic,space,valley,onBloom);
+  const wildlife = nectarFlights(room,paths,space,magic);
+  const lights = createWisps(room,w,h,paths,insects.flights,magic,space,valley,onBloom,leaves);
   const tint = new Color(0), tmp = new Color();
   let colors = [];
   let seasonTarget = 0, rootTarget = 0;
@@ -201,7 +206,7 @@ export function createGarden(wall,room,w,h,space,onBloom,ambience) {
     setLevel(level) {
       // Earn a little more room growth with each solve, up to the full rack.
       // A retry or undo never takes a branch away during this visit.
-      seasonTarget = max(seasonTarget,min(1,(level-1)/13));
+      seasonTarget = max(seasonTarget,gardenStage(level));
       if(level>1) rootTarget=max(rootTarget,.27+.73*seasonTarget);
     },
     enchant(next,k) {
@@ -209,7 +214,7 @@ export function createGarden(wall,room,w,h,space,onBloom,ambience) {
       magic.pulse.value = next.length > colors.length || k===1 ? 1 : 0;
       effects.set(next);
       for (const hex of next) if (!planted.includes(hex) && planted.length<6) planted.push(hex);
-      if (planted.length) rootTarget=max(rootTarget,.18+planted.length*.086);
+      if (planted.length) rootTarget=max(rootTarget,.28+planted.length*.086);
       colors = next;
       tint.setRGB(0,0,0);
       for (const hex of colors) tint.add(tmp.setHex(hex));
@@ -238,26 +243,29 @@ export function createGarden(wall,room,w,h,space,onBloom,ambience) {
       // Growth persists across levels. The first cork speeds up the unfurling.
       magic.growth.value = min(1,magic.growth.value + dt*(.043+.17*pulse));
       // Let the supporting vines reach their forks before sprouting.
-      if (magic.growth.value >= .58) {
-        magic.season.value = min(seasonTarget,magic.season.value+dt*(.024+.055*pulse));
+      if (magic.growth.value >= .64) {
+        magic.season.value = min(seasonTarget,magic.season.value+dt*(.037+.055*pulse));
       }
-      magic.roots.value=min(rootTarget,magic.roots.value+dt*(.058+.073*pulse));
+      if (magic.growth.value>=.42) {
+        magic.roots.value=min(rootTarget,magic.roots.value+dt*(.058+.073*pulse));
+      }
       for(let i=0;i<planted.length;i++) {
         magic.keepsakes.value[i].lerp(flower.setHex(planted[i]),min(1,dt*3));
       }
       magic.enchant.value.lerp(tmp.copy(tint).multiplyScalar(1+1.45*pulse),min(1,dt*4));
       effects.update(dt);
-      const perch=visitors.update(age);
       petals.update(age);
       insects.update(age,colors,dt);
-      ambience?.(magic,insects.flights,perch);
+      wildlife.update(age);
+      ambience?.(magic,insects.flights,wildlife.hover);
       lights.update(dt,age,colors);
     },
     dispose() {
-      visitors.dispose();
       petals.dispose();
       insects.dispose();
+      wildlife.dispose();
       lights.dispose();
+      lace?.dispose();
       foliage.dispose();
       valley.dispose();
       tree.dispose();

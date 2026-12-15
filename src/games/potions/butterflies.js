@@ -3,6 +3,7 @@ import {
   Float32BufferAttribute, InstancedBufferAttribute, InstancedMesh, Object3D,
   ShaderMaterial, Vector3,
 } from '@iwsdk/core';
+import { HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
 import { canvasTex } from '../kit.js';
 import { trunkRadius } from './tree-shape.js';
 import { brush } from './proximity.js';
@@ -36,8 +37,13 @@ function wingPattern() {
       g.quadraticCurveTo(u*.83,v+(v<133?8:3),6,133);
       g.fill();
     }
+    // A dark ocellus with two concentric bands and a pinprick of pearl.
+    for(const [r,ink] of [[21,'#29223f'],[17,'#f4e1c5'],[13,'#805bb9'],[8,'#161637']]) {
+      g.fillStyle=ink;
+      g.beginPath(); g.arc(97,175,r,0,2*PI); g.fill();
+    }
     g.fillStyle='#fffdf2';
-    for (const [x,y,r] of [[219,32,6],[210,54,5],[193,76,4],[170,98,5],[148,116,3],
+    for (const [x,y,r] of [[93,172,3],[219,32,6],[210,54,5],[193,76,4],[170,98,5],[148,116,3],
       [150,150,3],[158,163,4],[147,187,5],[129,202,5],[108,211,4],[65,195,3]]) {
       g.beginPath(); g.arc(x,y,r,0,PI*2); g.fill();
     }
@@ -74,6 +80,7 @@ export function butterflyMesh(count,magic) {
   const mat=new ShaderMaterial({
     uniforms:{...magic, pattern:{value:paint}}, side:DoubleSide,
     vertexShader:`
+      ${HOME_VERTEX}
       attribute float flap;
       varying vec2 st;
       varying vec3 pigment;
@@ -81,18 +88,26 @@ export function butterflyMesh(count,magic) {
         st=uv;
         vec3 p=position;
         if(uv.x>=0.) {
+          // Rounded blues, long-tailed swallowtails and narrow skippers.
+          int species=gl_InstanceID%3;
+          if(species==1) p.x*=.87+.17*(1.-uv.y);
+          if(species==2) p.y*=.79+.25*uv.x;
+          if(species==0) p.y-=.010*smoothstep(.69,.91,1.-uv.y);
           float a=flap*(1.08-.19*uv.x)+.18*uv.x*uv.x;
           p.z+=abs(p.x)*sin(a);
           p.x*=cos(a);
         }
-        pigment=instanceColor*(1.+.36*cos(5.*uv.x+flap));
-        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(p,1.);
+        pigment=instanceColor*(1.18+.36*cos(5.*uv.x+flap));
+        pigment=mix(pigment,pigment.gbr,.32*smoothstep(.42,.99,uv.x));
+        gl_Position=gardenProjection(modelViewMatrix*instanceMatrix*vec4(p,1.));
       }`,
     fragmentShader:`
+      ${HOME_FRAGMENT}
       uniform sampler2D pattern;
       varying vec2 st;
       varying vec3 pigment;
       void main() {
+        if(inHomeView()) discard;
         vec3 c=vec3(.052,.036,.024);
         if(st.x>=0.) {
           vec4 tex=texture2D(pattern,st);
@@ -137,6 +152,22 @@ export function createButterflies(room, paths, w,h, magic, anchors) {
       flights.push({side,lower,inbound,outbound,position:new Vector3(),goal:new Vector3(),size:0,alarm:0,curious:0});
     }
   }
+  // A second population lives entirely on the room side of the wall.
+  // Each arc returns to a particular blossom as that vine opens.
+  for(const {shoots,side} of paths) for(const [i,shoot] of shoots.entries()) {
+    if(i===2 || i===5) continue;
+    const tip=shoot.path.getPointAt(1);
+    const mid=shoot.path.getPointAt(.44);
+    const up=shoot.upper ? -.12 : .17;
+    const point=(p,x,y,z)=>new Vector3(side*max(.43,Math.abs(p.x)+x),p.y+y,p.z+z);
+    const far=point(tip,-.09,up,.085);
+    const over=point(tip,-.018,.062,.034);
+    const turn=point(mid,.033,up,.08);
+    const inbound=new CatmullRomCurve3([turn,far,over,tip]);
+    const outbound=new CatmullRomCurve3([tip,over,point(tip,-.13,.021,-.16),turn]);
+    flights.push({side,lower:!shoot.upper,inbound,outbound,position:new Vector3(),goal:new Vector3(),
+      size:0,alarm:0,curious:0,open:shoot.end});
+  }
   const batch=butterflyMesh(flights.length,magic);
   const {mesh,flap}=batch;
   room.add(mesh);
@@ -145,8 +176,8 @@ export function createButterflies(room, paths, w,h, magic, anchors) {
   function update(t, colours, dt=0) {
     flights.forEach((f,i)=>{
       const {side,lower,position:p}=f;
-      const period=16.7+i*1.37;
-      const phase=(t/period+[.035,.72,.46,.92][i])%1;
+      const period=f.open ? 7.7+(i%5)*1.23 : 16.7+i*1.37;
+      const phase=(t/period+(f.open ? i*.618034 : [.035,.72,.46,.92][i]))%1;
       const arrival=phase<.38;
       const u=arrival ? phase/.38 : clamp((phase-.50)/.36);
       const path=arrival ? f.inbound : f.outbound;
@@ -155,7 +186,7 @@ export function createButterflies(room, paths, w,h, magic, anchors) {
       // hand startles the visitor back onto its route, away from the neck.
       const slot = magic.still.value.y>magic.still.value.x ? 1 : 0;
       const target = slot ? magic.right.value : magic.left.value;
-      const interest = !lower && side*target.x>0 && p.z>.16 && target.z>.08 && target.z<1.1 ?
+      const interest = !f.open && !lower && side*target.x>0 && p.z>.16 && target.z>.08 && target.z<1.1 ?
         magic.still.value.getComponent(slot)*(1-f.alarm) : 0;
       f.curious+=(interest-f.curious)*(1-Math.exp(-dt*2.7));
       f.alarm*=Math.exp(-dt*2.4);
@@ -170,7 +201,8 @@ export function createButterflies(room, paths, w,h, magic, anchors) {
       p.y+=.145*f.alarm;
       p.x+=side*.064*f.alarm;
       const settle=(1-f.alarm)*(1-f.curious)*ease(clamp(min((phase-.31)/.07,(.57-phase)/.07))) *
-        ease(clamp((magic.growth.value-(lower ? .79 : .89))/.09));
+        ease(clamp(f.open ? (magic.season.value-f.open-.025)/.088 :
+          (magic.growth.value-(lower ? .79 : .89))/.09));
       const moving=1-settle;
       const bob=sin(3.2*t+i*2)*.031+sin(5.1*t+i)*.011;
       p.y+=bob*moving;
@@ -185,8 +217,9 @@ export function createButterflies(room, paths, w,h, magic, anchors) {
       p.x=side*max(Math.abs(p.x),.419*turn);
       let k=ease(clamp(min(phase,.86-phase)*20));
       if(lower) k*=ease(clamp((magic.growth.value-.6)*3));
+      if(f.open) k*=ease(clamp((magic.season.value-f.open)/.095));
       k*=ease(clearView(p,magic));
-      f.size=k*(1-.37*magic.focus.value)*(lower ? .72 : 1);
+      f.size=k*(1-.37*magic.focus.value)*(f.open ? .39+.053*(i%4) : lower ? .46 : .61);
       pose.position.copy(p);
       pose.rotation.set(-.48+moving*.27*sin(4*t+i),.57*sin(2*t+i)*moving,
         -.34*side-.68*moving*Math.tanh(next.x*65));
@@ -196,7 +229,7 @@ export function createButterflies(room, paths, w,h, magic, anchors) {
       const beat=sin(t*(31+i*1.8)+2*sin(t*4.2+i));
       const glide=.65+.35*cos(t*3+i);
       flap.setX(i,moving*(.28+.98*beat*glide)+settle*(1.06+.23*sin(t*3)));
-      tint.copy(palette[i]);
+      tint.copy(palette[i%palette.length]);
       if(colours.length) tint.lerp(dye.setHex(colours[i%colours.length]),.48);
       mesh.setColorAt(i,tint);
     });

@@ -4,6 +4,7 @@ import {
   BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Float32BufferAttribute,
   IcosahedronGeometry, InstancedMesh, MeshBasicMaterial, Object3D, Quaternion, Vector3,
 } from '@iwsdk/core';
+import { homeClearance } from './room-garden.js';
 import { butterflyMesh } from './butterflies.js';
 
 const {sin,cos,PI,min,max,abs}=Math;
@@ -45,7 +46,7 @@ export function createFinale(parent,w,h,space,audio,shelf) {
   }
   const petals=batch('Elderflowers',petal(),6*16);
   const pollen=batch('Heart of the flower',new IcosahedronGeometry(1,0),6*22);
-  const swarm=butterflyMesh(18,{});
+  const swarm=butterflyMesh(18,shelf.gardenUniforms);
   swarm.mesh.name='Bloom flight';
   parent.add(swarm.mesh);
   const batches=[petals,pollen,swarm.mesh];
@@ -95,7 +96,8 @@ export function createFinale(parent,w,h,space,audio,shelf) {
     mesh.setColorAt(i,tint);
   }
   function clearance(head) {
-    return head ? ease(.17,.34,head.distanceTo(point)) : 1;
+    const {home,homeReach}=shelf.gardenUniforms;
+    return head ? ease(.17,.34,head.distanceTo(point))*homeClearance(point,head,home.value,homeReach.value) : 1;
   }
   function update(t,head) {
     for(const mesh of batches) mesh.count=0;
@@ -166,7 +168,7 @@ export function createFinale(parent,w,h,space,audio,shelf) {
         point.x+=side*arc*(.16+.049*sin(9*u+i)+.069*j);
         point.y=min(ceiling,point.y+arc*(.22+.075*sin(10*u+j)));
         point.z+=arc*(.21+.064*j+.047*cos(9*u+i));
-        const scale=clearance(head)*ease(0,.21,u)*(1-ease(.76,1,u))*(j ? .64 : .88);
+        const scale=clearance(head)*ease(0,.21,u)*(1-ease(.76,1,u))*(j ? .44 : .61);
         const n=swarm.mesh.count;
         stamp(swarm.mesh,point.x,point.y,point.z,scale,dye,-.31,.41*sin(i+u*4),-.49*side+.33*sin(i+u*9));
         if(swarm.mesh.count>n) swarm.flap.setX(n,.26+.91*sin(t*(27+i)+j*1.8));

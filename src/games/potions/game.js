@@ -43,6 +43,7 @@ import { createPotionAudio } from './audio.js';
 import { createApothecaryShelf } from './shelf.js';
 import { pourRate, pourZone, pourHeight01, HIGH_FROM, LEDGE_TOP } from './layout.js';
 import { createFinale } from './finale.js';
+import { updateHomeView } from './room-garden.js';
 import { createHandPunch } from './hand-punch.js';
 
 const RELEASE_GRACE_TRACKING = 0.20;  // 200 ms grace against Quest hand-tracking flicker
@@ -1008,6 +1009,7 @@ export default {
         timeTotal = t;
         syncFrame();
         const headPos = head ? head.getWorldPosition(_headTmp).applyMatrix4(toWall) : null;
+        updateHomeView(shelf.gardenUniforms,world,toWall,_v1,dt);
         shelf.update(dt, t, headPos, bottles, hands, !!activePour, phase !== 'play');
         pool.update(dt);
         handPunch.update();
