@@ -50,11 +50,12 @@ import { toolModel, wearGlove, isGloveTool } from './tools.js';
 import { createUnfold } from './portal-unfold.js';
 import { createOrbStream } from './orb-stream.js';
 import { createPrewarm } from './prewarm.js';
+import { createBlink, calmCounter, heavyGames, BLINK_SHUT, BLINK_OPEN, BLINK_MAX, CALM_FRAMES } from './blink.js';
 import { handShape } from './hand-shape.js';
 import { Wall } from '../wall/wall-state.js';
 import { playSpace, readPlanes } from '../wall/play-space.js';
 import { glassLayout, ringSocket } from '../wall/hex-layout.js';
-import { createFx, disposeTree, sfx, clamp01, easeOutBack, PENTA, rand, animateVacuumOut, tickSpills, clearSpills } from '../games/kit.js';
+import { createFx, disposeTree, sfx, clamp01, easeOutBack, PENTA, rand, animateVacuumOut, tickSpills, clearSpills, glowPlane } from '../games/kit.js';
 import { GAMES } from '../games/index.js';
 
 const FACE_Z = .018;          // where games are drawn, just in front of the glass
@@ -117,6 +118,12 @@ export class PlaySystem extends createSystem({
     this.wave = null;         // the launch under way {room}
     this.unfoldFx = createUnfold(this.root); // the neon loop and window a wall game unfolds through
     this.lift = null;         // the glowing box edges of the lifted portal
+    this.blinkSt = null;      // a heavy game opening with the wall's eye shut (blink.js)
+    this.blinker = null;      // made once the SDK scene is there
+    this.heavy = heavyGames(); // games that needed it before shut the eye at the press
+    this.usualGap = 0;        // ms between frames on the hub, to tell a calm frame
+    this.pilot = glowPlane(.05, 0xffffff, 0); this.pilot.material.userData.noBlink = true;
+    this.pilot.visible = false; this.pilot.renderOrder = 50; this.root.add(this.pilot);
     this.others = []; this.dmax = 1; // what gets pulled into the opened portal
     this.empties = [];        // empty glass-wire slots
     this.frame = null;        // outline of the wall the adult set
@@ -149,6 +156,7 @@ export class PlaySystem extends createSystem({
       tool: this.toolSt ? { phase: this.toolSt.phase, t: this.toolSt.T, position: this.toolSt.m?.group.getWorldPosition(new Vector3()).toArray() ?? null } : null,
       worn: this.worn ? { kind: this.worn.kind, side: this.worn.side, glove: !!this.worn.glove, glove2: !!this.worn.glove2, k: this.worn.k } : null,
       boops: this.boops, state: this.current?.inst?.state ?? null, touches: this.touches, hands: this.hands,
+      blink: this.blinker?.k ?? 0,
     });
     // Dev only: world position of the first thing to hit in the running game.
     if (import.meta.env.DEV) window.__playTarget = () => {
@@ -320,6 +328,7 @@ export class PlaySystem extends createSystem({
   // Remove the launch's own pieces: the unfold loop and the box edges.
   clearLaunch() {
     this.unfoldFx.hide();
+    this.blinkSt = null; this.blinker?.set(0); this.pilot.visible = false;
     if (this.warp) { this.warp.mesh.visible = false; this.warp.mesh.parent?.remove(this.warp.mesh); }
     if (this.lift) { this.root.remove(this.lift.group); disposeTree(this.lift.group); this.lift = null; }
   }
@@ -388,7 +397,7 @@ export class PlaySystem extends createSystem({
       spare: () => this.current?.inst?.warmMaterials,    // a game's optional `warmMaterials`
       standIn: m => new Mesh(this.standInBox ??= new BoxGeometry(.01, .01, .01), m), // one tiny box, kept
     }) : { done: true, step: () => true };
-    this.warm.game = this.current;
+    this.warm.game = this.current; this.warm.extras = extras;
     this.warm.show = () => { group.visible = true; extras.forEach((o, i) => { o.visible = shown[i]; }); };
   }
   // One frame of prewarm; the game is shown once it is warm and show is true.
@@ -518,9 +527,12 @@ export class PlaySystem extends createSystem({
     // and the tool well. A wall game shows at the pop, a room game just after;
     // if it is still warming then, the lifted box keeps charging (glowing
     // pulses) until it is ready, at most WARM_MAX s.
-    if (!this.current && t > BUILD_AT && L.game.module) this.createHidden(L.game, width, height);
+    // (with the eye shut early, once it is dark)
+    if (!this.current && t > BUILD_AT && L.game.module && (!this.blinkSt || this.blinker.k >= 1)) this.createHidden(L.game, width, height);
     const showAt = W.room ? POP + .05 : POP - .05;
-    this.warmGame(dt, t >= showAt);
+    // with the eye shut, a room game is shown (in the dark) before the pop,
+    // so its first frames happen unseen too
+    this.warmGame(dt, t >= showAt || (this.blinkSt && this.blinker.k >= .99));
     // Hyperjump charge: the charge (C.shown, 0..1) follows the game's real
     // warm-up, smoothed so it only ever climbs, and keeps creeping while a
     // game loads pieces we can't measure. The box pops only when it is full:
@@ -532,7 +544,12 @@ export class PlaySystem extends createSystem({
     const raw = warmDone ? 1 : this.current ? this.warm?.progress ?? 0 : 0;
     const creep = .85 * (1 - Math.exp(-C.age / 1.6));
     C.shown = Math.min(warmDone ? 1 : Math.max(raw * .95, creep, C.shown), C.shown + dt * (warmDone ? 3.5 : 1.1));
-    const holding = t >= POP - .05 && !this.popDone && this.toolGo && C.shown < 1;
+    let holding = t >= POP - .05 && !this.popDone && this.toolGo && C.shown < 1;
+    // A heavy game (not warm by the pop) opens with the wall's eye shut; one
+    // that was heavy before shuts it at the press (tool games once the tool is on).
+    const early = this.heavy.has(L.game.id) && !this.popDone && this.toolGo && t >= BUILD_AT * .5;
+    if ((holding || early) && !this.blinkSt && !this.popDone) this.blinkSt = this.startBlink(L);
+    if (this.blinkSt) { const keep = this.blink(dt, L, holding); holding = keep && !this.popDone && t >= POP - .05; }
     if (holding) { t = this.phaseT = POP - .05; this.charging = (this.charging ?? 0) + dt; }
     else this.charging = 0;
     this.chargeFx(dt, L, holding);
@@ -594,6 +611,52 @@ export class PlaySystem extends createSystem({
       if (this.popDone) this.setUnfold(1 - Math.pow(1 - u, 3), 1.2 + .6 * bump(u, 1, .25));
       if (this.popDone && u >= 1 && t > POP + UNFOLD_T + .05 && this.current && this.warm?.shown) this.toPlaying();
     }
+  }
+  // The blink (blink.js): the wall's eye shuts while a heavy game loads, builds
+  // and draws its first frames, and opens with the pop once frames are calm.
+  startBlink(L) {
+    const W = this.world;
+    this.blinker ??= W.scene ? createBlink(W.scene, () => [this.root, ...(this.warm?.extras ?? [])]) : null;
+    if (!this.blinker) return null;
+    this.heavy.add(L.game.id);
+    // a soft hum that dips down as the eye shuts
+    sfx.tone({ type: 'sine', f: 392, f2: 147, a: .05, d: BLINK_SHUT + .2, peak: .035 });
+    const now = performance.now();
+    return { t0: now, last: now, t: 0, open: false, sched: 0, calm: calmCounter(this.usualGap) };
+  }
+  // One frame of the blink; returns whether the launch keeps holding.
+  blink(dt, L, holding) {
+    const B = this.blinkSt, k0 = this.blinker.k, now = performance.now();
+    const calm = B.calm.frame();
+    dt = Math.min(.1, (now - B.last) / 1000); B.last = now; // real time: a frozen frame still counts
+    B.t = (now - B.t0) / 1000;
+    if (!B.open) {
+      this.blinker.set(k0 + dt / BLINK_SHUT);
+      const cur = this.current, w = this.warm;
+      const ready = cur && cur.inst?.ready !== false && w?.game === cur && w.done && w.shown && this.phaseT >= POP - .05;
+      if ((this.blinker.k >= 1 && ready && calm >= CALM_FRAMES) || B.t > BLINK_MAX) {
+        B.open = true; this.charge.shown = 1;
+      }
+      // Heartbeats in the dark, scheduled a second ahead on the audio clock,
+      // so they keep time even while a frame is frozen.
+      while (!B.open && B.sched < B.t + 1) {
+        const at = Math.max(0, B.sched - B.t);
+        sfx.tone({ type: 'sine', at, f: 98, f2: 60, d: .22, peak: .05 });
+        sfx.tone({ type: 'sine', at: at + .24, f: 88, f2: 55, d: .2, peak: .03 });
+        B.sched += .9;
+      }
+    } else this.blinker.set(k0 - dt / BLINK_OPEN);
+    // The pilot light: a small glow in the game's colour where the portal was.
+    const k = this.blinker.k, P = this.pilot;
+    P.visible = k > .01;
+    if (P.visible) {
+      P.position.set(L.cell.x, L.cell.y, Math.max(0, L.lz) + .012);
+      P.material.color.set(L.game.color);
+      P.material.opacity = k * (.55 + .25 * Math.sin(B.t * 6.5));
+      P.scale.setScalar(.6 + .4 * k);
+    }
+    if (B.open && k <= 0) { this.blinkSt = null; P.visible = false; }
+    return holding || !B.open;
   }
   // Hyperjump charge, per frame: the hyperspace streaks in the portal speed
   // up with the charge and fade out at the pop; while it holds, sparks
@@ -998,6 +1061,10 @@ export class PlaySystem extends createSystem({
     this.frame.group.visible = true;
     this.wallW = width; this.wallH = height;
     if (!active) return; // tracking lost: freeze, show nothing
+    // the usual time between frames on the hub (for the blink's calm frames)
+    const nowMs = performance.now();
+    if (this.phase === 'menu' && this.lastMs) { const g = Math.min(200, nowMs - this.lastMs); this.usualGap = this.usualGap ? this.usualGap * .95 + g * .05 : g; }
+    this.lastMs = nowMs;
     // A game built for another wall size restarts at the new size.
     if (this.phase === 'playing' && this.current && (Math.abs(this.current.w - width) > 1e-3 || Math.abs(this.current.h - height) > 1e-3)) { const def = this.current.def; this.endGame(); this.createGame(def, width, height); }
     this.root.updateMatrixWorld(true);
