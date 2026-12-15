@@ -97,7 +97,7 @@ function chassis(parent,body,wheel,kind,tail=false){
 }
 
 // The rail clip runs before this hook. Move only vertices belonging to the
-// two door leaves and their inset glass. All three coaches share geometry.
+// two door leaves and their inner linings. All three coaches share geometry.
 function slidingDoors(shell,open){
  shell.traverse(o=>{
    if(!o.isMesh)return;
@@ -175,7 +175,6 @@ function motorCar(parent,{bramble:tram,cab,trailer}){
      units.push(chassis(parent,shell,wheel,'trailer',i===2));
    }
    const k=kit(units[3].frame,true);
-   k.box(0x231825,-.05358,.0935,0,.0001,.079,.032);
    for(const x of [-.036,.036])k.box(0xff2b18,x,.067,-.103,.009,.009,.002);
    k.finish(true).name='Local tail lights';
    links=gangways(parent);

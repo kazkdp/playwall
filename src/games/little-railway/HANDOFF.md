@@ -1,8 +1,8 @@
 # Little Railway · The Living Railway · Quest playtest
 
 Game-only work under `src/games/little-railway/`. Follow root AGENTS.md. Leave mines and core wall untouched.
-Scenery work follows `338c001`. Mk II train interiors are pending separate Antigravity work. Base new work on current main.
-226 railway tests, production build and 14 browser rounds passed for the winter camp. No XR input changes this pass. Physical Quest 3 checks pending.
+Winter camp follows `8f1c21d`. Hollow Mk II models and Blender guide come from Antigravity delivery `30a1b29`. Base new work on current main.
+Run both GLB validators under blender/trains after rebaking. No XR input changes this pass. Physical Quest 3 checks pending.
 Quest confirmed the ceiling fix on bb3717d. Play-space bounds span the entire scan and cannot identify an interior corner.
 Railway independently validates vertical bounds for furniture filtering and track clearance.
 
@@ -39,7 +39,7 @@ Railway independently validates vertical bounds for furniture filtering and trac
 
 ## Travelling home
 - Seven Waystops paused. game.js omits their GLB. Only freight and explicit Waystop runs mount the receiving dock and chest.
-- passengers.js uses one instanced draw across the mounted train. Preserve the measured recesses and Lantern Coach ink mask.
+- passengers.js uses one instanced draw across the mounted train. Keep the Lantern Coach ink mask. occupants.js seats Mk II drivers and passengers using interiors.json dimensions.
 - service.js assigns varied occupants, remembers empty seats and uses the halt.js clock. Do not reset the cast on a blueprint change.
 - Round 2 rear passenger meets a friend at the distant Windroot halt. The cottage window lights after the walk.
 - greetings.js reads existing wall-space samples. A short wave can get one answer. An open hand stirs room steam.
@@ -54,5 +54,5 @@ Railway independently validates vertical bounds for furniture filtering and trac
 - From round 5 shuffle once per world without immediate repeats. Mk II lead wheelbase 156 mm, trailer 115 mm. See blender/trains/REPORT.md for sockets.
 - summit.js and polar-night.js share the ice level at y=-.13. Keep the centre open. The 30.9 m line runs straight to z=-11.14. The passenger platform sits at z=-14 in the far loop.
 - neighbours.js uses 112.5 mm for a full-height traveller. Keep the three swallows in breeze.js. Four white foxes pass under both tracks between z=-5.4 and -7.82.
-1. Quest check koi eyes, boat scale, grazing lamb and fox crossing on the ice from seated and standing views. Check the whale ribbons, winter camp stop and the three swallows.
+1. Quest check both drivers, window depth, Sunset grips and rear door. Check koi eyes, boat scale, lamb, swallows, white foxes, whale ribbons and winter camp stop.
 2. Use https://kazkdp.github.io/playwall/?perf=1 (journey/performance.js) for local cadence, Game JS and optional GPU times. Test all worlds after 15 minutes.

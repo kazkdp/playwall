@@ -90,7 +90,7 @@ test('the Windroot reunion completes with an empty seat and no player input afte
    if(state.phase==='lap')onBoard=riders.count;
    if(guest.visible&&greeter.visible){
      met=true;
-     assert.equal(riders.count,onBoard-2); // a single seat, seen through both sides
+     assert.equal(riders.count,onBoard-1); // one physical passenger left the coach
      assert.equal(hearth.value,0);
    }
    if(hearth.value===1){

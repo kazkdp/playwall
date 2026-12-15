@@ -8,24 +8,14 @@ const lanterns=`
    vec2 pivot=vec2(.1348,.132);
    transformed.yz=pivot+mat2(lrSwing.x,lrSwing.y,-lrSwing.y,lrSwing.x)*(position.yz-pivot);
  }
- lrCabin=0.;
- if(abs(abs(position.x)-.0469)<.0001 &&
-    (abs(position.y-.0938)<.0001 || abs(position.y-.1266)<.0001)){
-   lrCabin=position.y>.11?.81:.31;
- }`;
+`;
 
-// The short straps pivot at the rail. The grips hang below the straps.
-// Only the inset back walls of the passenger windows catch the warm light.
-const local=`
- float xCabin=abs(position.x);
- if(xCabin>.0501 && xCabin<.0511 && position.y>.1175 && position.y<.1257){
-   float drop=min(.0036,.1256-position.y);
+// Stop below the rail's lowest vertex (127.487 mm). The top of each
+// strap stays pinned at 127.6 mm while the ring swings about the rail.
+const grips=`
+ if(abs(abs(position.x)-.0335)<.00091 && position.y>.118 && position.y<.1274){
+   float drop=.1282-position.y;
    transformed.yz+=vec2(1.-lrSwing.x,-lrSwing.y)*drop;
- }
- lrCabin=0.;
- if(xCabin>.0461 && xCabin<.0475 &&
-    (abs(position.y-.0961)<.0001 || abs(position.y-.1274)<.0001)){
-   lrCabin=position.y>.11?1.:.18;
  }`;
 
 function fitting(mat,swing,tram){
@@ -34,25 +24,17 @@ function fitting(mat,swing,tram){
  mat.onBeforeCompile=shader=>{
    previous(shader);
    shader.uniforms.lrSwing=swing;
-   shader.vertexShader='varying float lrCabin; uniform vec2 lrSwing;\n'+shader.vertexShader.replace(
-     '#include <begin_vertex>','#include <begin_vertex>\n'+(tram?lanterns:local));
-   if(tram&&mat.isMeshBasicMaterial)return;
-   // Each compartment lights as it comes through the pane. Keep it lit
-   // through dusk on the far side. All three trailers share this program.
-   shader.vertexShader='uniform float lrGold,lrNight; varying float skyGlint;\n'+shader.vertexShader.replace(
-     '#include <project_vertex>',`
-       #include <project_vertex>
-       skyGlint=0.;
-       if(lrCabin>0.){
-         vec3 outside=normalize(modelViewMatrix[0].xyz);
-         float grazing=1.-abs(dot(outside,normalize(mvPosition.xyz)));
-         skyGlint=lrCabin*grazing*grazing*(1.-.7*lrNight);
-         lrCabin*=max(smoothstep(-.25,.06,railPos.z),max(lrGold,lrNight));
-       }`);
-   shader.fragmentShader='varying float lrCabin,skyGlint;\n'+shader.fragmentShader.replace(
-     '#include <opaque_fragment>',`
-       outgoingLight+=lrCabin*vec3(.77,.35,.086)+skyGlint*vec3(.26,.51,.75);
-       #include <opaque_fragment>`);
+   shader.vertexShader='uniform vec2 lrSwing;\n'+shader.vertexShader.replace(
+     '#include <begin_vertex>','#include <begin_vertex>\n'+(tram?lanterns:grips));
+   // The interior and exterior are separate UV islands on both draws.
+   // Restore the cabin's baked light after the outdoor night wash.
+   shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+     if(vMapUv.y<.278){
+       float on=max(smoothstep(-.25,.06,railPos.z),max(lrGold,lrNight));
+       vec3 warm=vec3(1.,.67,.34);
+       outgoingLight+=warm*(.014+.072*on)+diffuseColor.rgb*warm*(.14+.48*on);
+     }
+     #include <opaque_fragment>`);
  };
 }
 
@@ -77,7 +59,7 @@ export function carriage(tram){
    install(units){
      const materials=new Set();
      for(const {body} of units)body.traverse(o=>{
-       if(o.isMesh&&(tram||!o.name.endsWith('Lights')))materials.add(o.material);
+       if(o.isMesh&&o.material.map)materials.add(o.material);
      });
      for(const mat of materials)fitting(mat,swing,tram);
    },
