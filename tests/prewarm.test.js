@@ -73,7 +73,7 @@ test('waits for the GPU to finish, but never longer than WARM_MAX', () => {
 
 test('every game is built hidden right after the press, and shown once warm', () => {
   const src = readFileSync(new URL('../src/play/play-system.js', import.meta.url), 'utf8');
-  assert.match(src, /if \(!this\.current && t > BUILD_AT && L\.game\.module && \(!this\.blinkSt \|\| this\.blinker\.k >= 1\)\) this\.createHidden\(/, 'built at the press, tool or not (once dark if the eye shut early)');
+  assert.match(src, /if \(!this\.current && t > BUILD_AT && L\.game\.module && !later\) this\.createHidden\(/, 'built at the press, tool or not (a known heavy game once the loading hex is up)');
   assert.match(src, /let holding = t >= POP - \.05 && !this\.popDone && this\.toolGo && C\.shown < 1;/, 'the box charges until warm');
   assert.match(src, /if \(holding\) \{ t = this\.phaseT = POP - \.05;/, 'it holds just before the pop');
   assert.doesNotMatch(src, /&& L\.game\.module\) this\.createGame\(/, 'launches build games hidden (createHidden)');
