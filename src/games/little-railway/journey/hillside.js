@@ -44,14 +44,15 @@ export function highSummer(land,painting,time,grain,amber){
    side:T.BackSide,depthWrite:false,
    uniforms:{painting:{value:painting},time,grain,amber},
    vertexShader:`
-     varying vec3 ray;
+     varying vec3 ray,eye;
      void main(){
-       ray=position-(inverse(modelViewMatrix)*vec4(0.,0.,0.,1.)).xyz;
+       eye=(inverse(modelViewMatrix)*vec4(0.,0.,0.,1.)).xyz;
+       ray=position-eye;
        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
        gl_Position.z=gl_Position.w;
      }`,
    fragmentShader:`
-     varying vec3 ray;
+     varying vec3 ray,eye;
      uniform sampler2D painting,grain;
      uniform float time,amber;
      void main(){
@@ -65,13 +66,18 @@ export function highSummer(land,painting,time,grain,amber){
        float low=1.-smoothstep(.024,.245,d.y);
        c*=mix(vec3(1.),vec3(1.06,.84,.76),low*amber);
        c+=vec3(.39,.166,.044)*west*west*(.18+.82*amber);
-       float a=8.*yaw;
+       float shift=eye.x+eye.z*d.x;
+       float a=8.*(yaw+.013*shift);
        vec3 mark=texture2D(grain,vec2(yaw*1.7,d.y*4.2)).rgb-.5;
        float ridge=.046+.023*sin(a+sin(a*1.8))+.01*cos(3.7*a)+.005*sin(9.*a)+.018*mark.r+.006*mark.g;
        float sun=.5+.34*sin(a*2.8+d.y*41.)+.34*mark.r;
        vec3 slate=mix(vec3(.24,.393,.515),vec3(.56,.62,.76),sun);
        slate+=vec3(.15,.067,.022)*west*amber;
        c=mix(c,slate,.76*(1.-smoothstep(ridge-.002,ridge+.002,d.y)));
+       // A pass of pale air between the cedar ridge and the blue peaks.
+       a+=.23*shift;
+       float mist=.019+.009*sin(a*1.7+time*.095);
+       c=mix(c,vec3(.77,.69,.56),.37*(1.-smoothstep(.0,.032,abs(d.y-mist))));
        float crest=.017+.023*sin(1.4*a+1.)+.011*cos(3.2*a)+.015*mark.g;
        vec3 distant=mix(vec3(.178,.305,.343),vec3(.45,.559,.423),.52+.78*mark.r+.27*cos(3.*a));
        c=mix(c,distant,1.-smoothstep(crest-.002,crest+.002,d.y));
@@ -191,6 +197,8 @@ export function fields(land,uniforms,random){
    const farrow=sin(.82*x-z*3.+sin(1.36*x));
    color.lerp(olive,.72*ease(farrow,.31,.93));
    color.lerp(ochre,.63*valley);
+   const lane=1-ease(.0,.104,abs(z+3.53));
+   color.lerp(sand,.62*lane*(1-ease(.72,1.,abs(x))));
    const path=distanceToMillPath(x,z);
    color.lerp(sand,.85*(1-ease(path,.046,.122))*(1-ease(abs(z+2.99),.56,.75)));
    color.multiplyScalar(.61+.39*ease(gap,.046,.28));
@@ -282,6 +290,7 @@ function tufts(land,uniforms,ground,random){
       (abs(z+2.99)<.73&&distanceToMillPath(x,z)<.089))continue;
    pose.position.set(x,ground(x,z)-.009,z);pose.rotation.y=random()*6.28;
    pose.scale.set(.039,.039+.067*random(),.039);pose.updateMatrix();
+   if(abs(z+3.53)<.066&&abs(x)<.91){pose.scale.y*=.1;pose.updateMatrix()}
    grass.setMatrixAt(count,pose.matrix);
    grass.setColorAt(count++,tone.setHex([0xffce56,0xfdb039,0xffe292,0xb8b348][i%4]));
  }

@@ -26,12 +26,18 @@ export function trainSound(sfx){
      sfx.noise({f:510,f2:1020,d:.36,a:.042,peak:.019,at:2.05});
    }else bell(784,0,.026);
  }
- function roll(name,from,to,z){
+ function roll(name,from,to,z,spatial=false){
    const tram=name===bramble;
    // Two wheelsets crossing the same joint. Vary the spacing with speed
    // and let the small timber clicks recede as the train enters the wall.
    const spacing=tram?.233:.335;
    const volume=.11+.89*Math.max(0,Math.min(1,(z+2.5)/2.7));
+   if(spatial){
+     // The loose brass bell still catches on the occasional joint.
+     const crossing=Math.floor(to/(spacing*7));
+     if(tram&&crossing!==Math.floor(from/(spacing*7)))bell([784,988,1175,1319][crossing&3],.06,.017);
+     return;
+   }
    for(const axle of [0,poweredBase]){
      const i=Math.floor((to-axle)/spacing);
      if(i===Math.floor((from-axle)/spacing))continue;
@@ -45,5 +51,9 @@ export function trainSound(sfx){
      }
    }
  }
- return {signal,platform,roll};
+ function answer(){
+   bell(659,.18,.027);
+   bell(988,.62,.021);
+ }
+ return {signal,platform,roll,answer};
 }

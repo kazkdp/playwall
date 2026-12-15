@@ -4,6 +4,13 @@ import {group,kit} from './art.js';
 
 const {sin,cos,PI}=Math;
 const ease=T.MathUtils.smoothstep;
+// Full-height traveller in halt.js, from the platform to the top of the hat.
+// The original models use different local units. Fit their measured heights
+// to the same reference before placing them in the landscape.
+const passenger=.1125;
+const boatScale=passenger*.68/.205;
+const eweScale=passenger*.64/.149;
+const foxScale=passenger*.51/.187;
 const ink=0x29203a,cedar=0x804030,cream=0xffefcc,brass=0xffb238;
 function paint(parent){
  const k=kit(parent,true);
@@ -70,6 +77,16 @@ export function washday(land){
  walk.box(cedar,-.55,.115,-.42,.58,.009,.008,0,0,-.59);
  for(let i=0;i<4;i++)walk.box(cedar,-.32-.153*i,.068,-.266-.103*i,.011,.11,.011);
  walk.done('Garden path');
+ // On the next visit a window box has flowered beneath the sill.
+ const flowers=paint(isle);
+ flowers.box(0x9b4934,-.091,.043,.082,.145,.025,.033);
+ for(let i=0;i<8;i++){
+   const x=-.15+.017*i;
+   flowers.oval(0x679456,x,.061,.085,.016,.011,.013);
+   flowers.oval(i%2?0xffb342:0xf88082,x,.073+.009*sin(7*i),.09,.012,.013,.011);
+ }
+ const garden=flowers.done('Cottage marigolds');
+ garden.visible=false;
  const linen=paint(isle);
  for(const [i,c] of [0xfe6040,cream,0x39acc2,0xffcc4b].entries()){
    const x=-.064+.074*i;
@@ -89,51 +106,49 @@ export function washday(land){
      transformed.y+=hem*.12*(1.+ripple);
    `);
  };
- const bird=paint(isle);
- bird.oval(ink,0,0,0,.04,.021,.023);
- bird.oval(cream,.009,-.009,.005,.028,.015,.021);
- bird.oval(ink,.029,.014,0,.021,.02,.019);
- bird.oval(brass,.051,.011,0,.016,.007,.008);
- for(const s of [-1,1]){
-   bird.oval(ink,-.045,.006,s*.009,.029,.007,.006,-.24);
-   bird.oval(0x38507a,-.009,.003,s*.021,.044,.011,.01,-.15);
- }
- const swallow=bird.done('Clothes peg swallow');
- const wings=paint(swallow);
- for(const s of [-1,1])wings.oval(ink,0,0,s*.048,.031,.007,.062);
- const sail=wings.done('Open wings'),flap=wingspan(sail);
  const world=v=>v.applyQuaternion(land.quaternion).add(land.position);
  const at=(x,y,z)=>world(new T.Vector3(x,y,z).add(isle.position));
  const chimney=at(-.159,.37,-.079),pane=at(-.091,.096,.081),keel=at(0,-.28,0);
  return (t,dt,glow,puff,dusk,moment)=>{
    const {call,visit}=moment;
    clock.value=t;
-   const u=visit?(t+2)%53:0;
-   // Hop from the right post, loop above the roof and land again.
-   const v=ease(u,5,12),a=v*PI*2;
-   swallow.position.set(.214-.49*sin(a*.5),.21+.28*sin(a*.5)+.044*sin(3*a),.15+.21*sin(a));
-   const yaw=Math.atan2(-.21*cos(a),-.245*cos(a*.5));
-   swallow.rotation.y=yaw+(-PI-yaw)*ease(u,12,12.7)-.71*(1-ease(u,4.5,5));
-   sail.visible=u>5.2&&u<11.8;
-   flap.value=.77*sin(t*19);
-   hearth.value=call.kind==='home'?call.light??0:ease(dusk,.69,.84);
+   garden.visible=!!moment.gardenHome;
+   hearth.value=call.kind==='home'?call.light??0:ease(dusk,garden.visible?.38:.69,garden.visible?.57:.84);
    glow(keel.x,keel.y,keel.z,.066);
    glow(pane.x,pane.y,pane.z,.174*hearth.value);
    if(visit&&Math.floor(t*1.3)!==Math.floor((t-dt)*1.3))puff(chimney,0,true);
  };
 }
 
-// A punt with a paper lamp, a reed hat and a firefly for a float.
-// The float tugs the rod twice, then lifts out of the pond in a gold arc.
+// Both hulls share the same dimensions. The skiff is tied to the east
+// end of the landing, so it can share the jetty and reflection batches.
+function hull(k,x=0,y=0,z=0,scale=1){
+ const add=(g,c,u,v,w,angle)=>k.add(g.scale(scale,scale,scale),
+   c,x+u*scale,y+v*scale,z+w*scale,angle);
+ const box=(c,u,v,w,a,b,d,angle)=>add(new T.BoxGeometry(a,b,d),c,u,v,w,angle);
+ add(new T.CylinderGeometry(.094,.062,.067,12).scale(3,1,.83),cedar,0,.021,0);
+ add(new T.CylinderGeometry(.092,.095,.013,12).scale(3,1,.83),brass,0,.054,0);
+ add(new T.CylinderGeometry(.085,.085,.007,12).scale(3,1,.83),ink,0,.062,0);
+ for(const s of [-1,1]){
+   box(0xb44d32,s*.214,.067,0,.129,.027,.072,s*.22);
+   box(0xb66937,.035,.071,s*.052,.148,.022,.032);
+ }
+}
+
+export function skiff(jetty,water){
+ const x=.414,z=-2.46;
+ hull(jetty,x,water,z,boatScale);
+ jetty.box(0xad7143,x,water+.028,z,.153,.005,.006,0,0,.21);
+ jetty.box(cedar,x-.072,water+.028,z+.016,.036,.006,.016,0,0,.21);
+ // Rope leading up to the existing landing pile.
+ jetty.box(ink,.305,water+.05,z+.05,.003,.003,.117,0,-.46,-.29);
+}
+
+// The fisherman drifts through the moon path. Measure the boat, rod,
+// float and lantern in the same coordinates, including when it rocks.
 export function angler(land,water,reflect){
  const k=paint(land);
- k.add(new T.CylinderGeometry(.094,.062,.067,12).scale(3,1,.83),cedar,0,.021,0);
- k.add(new T.CylinderGeometry(.092,.095,.013,12).scale(3,1,.83),brass,0,.054,0);
- k.add(new T.CylinderGeometry(.085,.085,.007,12).scale(3,1,.83),ink,0,.062,0);
- for(const s of [-1,1]){
-   k.box(0xb44d32,s*.214,.067,0,.129,.027,.072,s*.22);
-   k.box(0xb66937,.035,.071,s*.052,.148,.022,.032);
- }
+ hull(k);
  k.cyl(ink,.186,.15,0,.005,.17,.005,0,6);
  k.box(ink,.165,.231,0,.066,.009,.01);
  k.cyl(0xff8426,.14,.192,0,.025,.062,.025,0,8);
@@ -150,6 +165,8 @@ export function angler(land,water,reflect){
  }
  const punt=distant(k.done('Firefly fisherman'),(x,y)=>x>.11&&x<.17&&y>.155&&y<.225);
  const reflection=reflect(punt);
+ punt.scale.setScalar(boatScale);
+ reflection.scale.set(boatScale,-boatScale,boatScale);
  const pole=paint(punt);
  pole.box(0xcc9149,-.153,0,0,.32,.005,.005);
  const rod=pole.done('Bamboo rod');
@@ -158,36 +175,38 @@ export function angler(land,water,reflect){
  string.box(0xfad577,0,.5,0,.0016,1,.0016);
  const line=string.done('Silk thread');
  const drop={age:10,x:0,z:0};
- const tip=new T.Vector3();
- return (t,dt,glow,visit)=>{
+ const tip=new T.Vector3(),lamp=new T.Vector3();
+ const aboard=v=>v.multiplyScalar(boatScale).applyQuaternion(punt.quaternion).add(punt.position);
+ line.scale.x=line.scale.z=boatScale;
+ return (t,dt,glow,visit,rain=0)=>{
    punt.visible=reflection.visible=line.visible=visit;
    if(!visit)return;
-   const u=(t+.54*sin(.61*t))%38;
+   const u=(t+.54*sin(.61*t))%43;
    const tug=Math.exp(-55*(u-3)**2)+Math.exp(-48*(u-3.65)**2);
-   const lift=ease(u,4,4.85)*(1-ease(u,5.3,6.9));
-   const x=-1.48+.22*sin(t*.087),z=-6.86+.21*cos(t*.12);
-   punt.position.set(x,water+.006*sin(1.7*t),z);
+   const lift=Math.max(rain,ease(u,4,4.85)*(1-ease(u,5.3,6.9)));
+   const x=1.66+.37*cos(t*.066)+.49*rain,z=-5.61+.16*cos(t*.112)-.86*rain;
+   punt.position.set(x,water+.002*sin(1.7*t),z);
    punt.rotation.z=.028*sin(1.28*t);
    reflection.position.set(x,2*water-punt.position.y,z);
    reflection.rotation.z=-punt.rotation.z;
    rod.rotation.z=-.23+.17*tug-.59*lift;
-   tip.set(-.313,0,0).applyQuaternion(rod.quaternion).add(rod.position)
-     .applyQuaternion(punt.quaternion).add(punt.position);
-   const y=water+.009+.128*lift-.009*tug;
-   line.position.set(tip.x,y,z);
+   aboard(tip.set(-.313,0,0).applyQuaternion(rod.quaternion).add(rod.position));
+   aboard(lamp.set(.14,.192,0));
+   const y=water+boatScale*(.009+.128*lift-.009*tug);
+   line.position.set(tip.x,y,tip.z);
    line.scale.y=tip.y-y;
-   glow(tip.x,y,z,.036+.041*lift);
-   glow(x+.14,water+.19,z+.029,.121+.01*sin(3*t));
-   for(let i=0;i<6;i++)glow(x+.14+.01*sin(i+t*3),water+.002,z+.095+.031*i,.039-.004*i);
+   glow(tip.x,y,tip.z,.012+.018*lift);
+   glow(lamp.x,lamp.y,lamp.z+.011,.062+.005*sin(3*t));
+   for(let i=0;i<5;i++)glow(lamp.x+.005*sin(i+t*3),water+.002,z+.039+.013*i,.018-.002*i);
    drop.age+=dt;
    if(drop.age>1.4&&(tug>.65||u>6.83&&u<7.08)){
-     drop.x=tip.x;drop.z=z;drop.age=0;
+     drop.x=tip.x;drop.z=tip.z;drop.age=0;
    }
    return drop;
  };
 }
 
-// Shared articulated gait, with the feet swinging in opposite pairs.
+// The lamb swings its feet in opposite pairs.
 // Each pair fits in one mesh, including the dark tips of the paws.
 function paws(parent,color){
  const legs=[];
@@ -241,8 +260,10 @@ export function grazing(land,ground){
    pose.rotation.y=yaw;
    return {pose,head};
  }
- const ewe=sheep(-1.64,-5.32,.88,-.68,false);
- const lamb=sheep(-1.3,-5.22,.61,0,true);
+ // The open strip between the orchard and the mill remains visible
+ // above the cutting. A lamb follows one butterfly back to the ewe.
+ const ewe=sheep(-.148,-5.049,eweScale,-.61,false);
+ const lamb=sheep(-.03,-5.01,eweScale*.72,-PI/2,true);
  const stride=paws(lamb.pose,ink);
  const b=paint(flock);
  for(const s of [-1,1]){
@@ -250,68 +271,117 @@ export function grazing(land,ground){
    b.oval(0x4cf1ff,.003,.004,s*.018,.019,.005,.018);
  }
  const fly=b.done('Blue butterfly'),flap=wingspan(fly);
- return (t,gust,visit)=>{
+ return (t,gust,visit,distance)=>{
    flock.visible=visit;
    if(!visit)return;
-   // Settle beside the ewe between short runs.
-   const u=t%32,run=ease(u,9,11)*(1-ease(u,18,20));
-   const a=PI*2*ease(u,9,20),x=-1.28+.19*sin(a),z=-5.32-.155*cos(a);
-   fly.visible=run>0;
-   const hop=run*Math.max(0,sin(7*t))*ease(cos(a-.76),.28,.92);
-   lamb.pose.position.set(x,ground(x,z)+.051*hop,z);
-   lamb.pose.rotation.y=Math.atan2(-.155*sin(a),.19*cos(a));
-   lamb.head.rotation.z=.18+.23*sin(2*t)+.28*hop;
-   stride(run*.41*sin(7*t),run*cos(7*t));
-   const f=a+.79;
-   fly.position.set(-1.28+.20*sin(f),ground(x,z)+.19+.044*sin(3*t),-5.32-.182*cos(f));
-   fly.scale.setScalar(run);
-   fly.rotation.y=lamb.pose.rotation.y;
-   flap.value=.5+.84*sin(15*t);
+   const progress=ease(distance,1,6.6),a=PI*2*progress;
+   const run=sin(PI*progress),beat=progress*PI*18;
+   const x=.18-.21*cos(a),z=-5.01+.104*sin(a);
+   const hop=.028*sin(PI*ease(progress,.19,.35));
+   lamb.pose.position.set(x,ground(x,z)+hop,z);
+   lamb.pose.rotation.y=Math.atan2(-.104*cos(a),.21*sin(a));
+   lamb.head.rotation.z=-.82+run+.12*sin(1.6*t);
+   stride(run*.54*sin(beat),run*cos(beat));
+   fly.visible=distance>.34&&distance<7.3;
+   if(fly.visible){
+     const f=a+.58;
+     fly.position.set(.18-.21*cos(f),ground(x,z)+.086+.027*sin(beat*.48),-5.01+.104*sin(f));
+     fly.scale.setScalar(.38*ease(distance,.34,1)*(1-ease(distance,6.6,7.3)));
+     fly.rotation.y=lamb.pose.rotation.y;
+     flap.value=.83*sin(17*t);
+   }
    ewe.head.rotation.z=-1.15+1.38*Math.max(gust,ease(sin(t*1.1),.38,.96));
    ewe.head.rotation.y=.34*sin(t*.9);
  };
 }
 
-// A fox crosses the snow below the viaduct, pauses, then watches the whale.
-export function fox(land,ground){
- const pose=group(land);
- pose.scale.setScalar(.74);
- const ginger=0xb45232;
- const body=paint(pose);
- body.oval(ginger,0,.076,0,.081,.043,.037,.08,1);
- body.oval(cream,.043,.072,0,.032,.039,.038);
- body.done('Fox coat');
- const brush=paint(pose);
- brush.oval(0xd7481e,-.057,0,0,.079,.032,.036,0,1);
- brush.oval(cream,-.125,0,0,.039,.024,.023);
- const tail=brush.done('White tipped brush');
- tail.position.set(-.053,.073,0);
- const face=paint(pose);
- face.oval(ginger,.019,.013,0,.048,.047,.044,0,1);
- face.oval(cream,.047,0,0,.039,.024,.037);
- face.oval(ink,.081,.004,0,.01,.008,.01);
- for(const s of [-1,1]){
-   face.cyl(ink,.013,.063,s*.023,.021,.056,.001,.14,4);
-   face.cyl(ginger,.016,.056,s*.023,.022,.053,.001,.14,4);
-   face.oval(ink,.047,.023,s*.029,.006,.007,.006);
+// One winter coat, four runners. Each crosses in a different clear bay.
+// Keep the whole family and its mirror to two draws.
+export function foxes(land,reflection,ice){
+ const k=paint(new T.Group()),white=0xe7f5ff,shadow=0xacc8eb;
+ k.oval(white,0,.076,0,.081,.043,.037,.08,1);
+ k.oval(white,.043,.072,0,.032,.039,.038);
+ k.oval(white,-.109,.079,0,.079,.032,.036,-.12,1);
+ k.oval(shadow,-.176,.091,0,.034,.022,.024,-.22);
+ k.oval(white,.067,.109,0,.048,.047,.044,0,1);
+ k.oval(white,.095,.096,0,.039,.024,.037);
+ k.oval(ink,.129,.10,0,.01,.008,.01);
+ for(const side of [-1,1]){
+   k.cyl(shadow,.061,.159,side*.023,.021,.056,.001,.14,4);
+   k.oval(ink,.095,.119,side*.029,.006,.007,.006);
+   for(const end of [-1,1]){
+     const x=end*.041,z=side*.019;
+     k.cyl(white,x,.027,z,.007,.042,.012,0,5);
+     k.oval(shadow,x+.003,.008,z,.012,.009,.009);
+   }
  }
- const head=face.done('Star gazer');
- head.position.set(.048,.096,0);
- const stride=paws(pose,ginger);
- return (t,whale,visit)=>{
-   pose.visible=visit;
-   if(!visit)return;
-   const u=t%46;
-   const pass=ease(u,1,5)-ease(u,10,14);
-   const turn=ease(u,7,9)-ease(u,15,17);
-   const x=2.11-.71*pass,z=-4.91+.36*pass;
-   const run=sin(PI*pass),beat=t*9;
-   pose.position.set(x,ground(x,z)+run*.036*Math.abs(sin(beat)),z);
-   pose.rotation.y=-2.66+PI*turn;
-   stride(run*.69*cos(beat),-run*sin(beat));
-   tail.rotation.z=.14+.26*run*sin(beat)+.09*sin(t*3);
-   tail.rotation.y=.24*sin(t*2);
-   head.rotation.z=.08*sin(t*2.3)+.62*pass*(1-ease(Math.abs(whale.x),1.6,4.8));
-   head.rotation.y=.36*pass*cos(.6*t);
+ const {geometry,material}=k.finish(true);
+ const gait={value:new Float32Array(4)};
+ function pack(parent,coat){
+   coat.onBeforeCompile=shader=>{
+     shader.uniforms.gait=gait;
+     shader.vertexShader='uniform float gait[4];\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+       vec3 transformed=position;
+       float stepPhase=gait[gl_InstanceID];
+       float paw=(1.-smoothstep(.014,.056,position.y))*sign(position.z);
+       transformed.x+=paw*.033*cos(stepPhase);
+       transformed.y+=.023*max(0.,-paw*sin(stepPhase));
+       transformed.y+=.036*sin(.5*stepPhase)*smoothstep(.068,.19,-position.x);
+     `);
+   };
+   const animals=new T.InstancedMesh(geometry,coat,4);
+   animals.name='Arctic foxes';animals.frustumCulled=false;animals.visible=false;
+   parent.add(animals);
+   return animals;
+ }
+ const family=pack(land,material);
+ const echo=pack(reflection,new T.MeshBasicMaterial({
+   color:0x88acdc,opacity:.31,transparent:true,depthWrite:false
+ }));
+ echo.renderOrder=2;
+ const pose=new T.Object3D();
+ // Each path bends slightly. The kits bound to catch the leaders.
+ // The far bank remembers one trail. Rebuild it only when the family
+ // changes direction. A single instanced draw lies just above the ice.
+ const prints=new T.InstancedMesh(new T.CircleGeometry(1,6).rotateX(-PI/2),
+   new T.MeshBasicMaterial({color:0xb1dded,transparent:true,opacity:.38,depthWrite:false}),68);
+ prints.name='Pawprints';prints.frustumCulled=false;prints.visible=false;
+ land.add(prints);
+ let previous=0;
+ function trail(dir){
+   prints.visible=!!dir;
+   if(!dir||dir===previous)return;
+   previous=dir;
+   for(let i=0;i<prints.count;i++){
+     const run=2.95+.08*i;
+     pose.position.set(dir*(run-5.65),ice+.003,-6.26+.156*sin(2.42*run)+(i%2?.017:-.017));
+     pose.rotation.y=Math.atan2(-.378*cos(2.42*run),dir);
+     pose.scale.set(.022,1,.012);
+     pose.updateMatrix();prints.setMatrixAt(i,pose.matrix);
+   }
+   prints.instanceMatrix.needsUpdate=true;
+ }
+ const paths=[[-6.26,0,.369,1],[-6.96,1.07,.395,.88],[-5.56,3.93,.409,.79],[-7.66,6.17,.382,.92]];
+ return (age,moment)=>{
+   trail(moment?.tracks);
+   if(moment?.visit&&moment.outing&&age>=37)moment.crossed=true;
+   family.visible=echo.visible=!!moment?.visit&&moment.outing&&age>0&&age<37;
+   if(!family.visible)return;
+   const dir=moment.side??1;
+   for(let i=0;i<paths.length;i++){
+     const [lane,delay,speed,size]=paths[i],t=age-delay;
+     const run=speed*t+.103*sin(t*.87+i);
+     const x=dir*(run-5.65),arc=2.42*run+i;
+     const fade=1-ease(Math.abs(x),4.29,5.55);
+     const scale=foxScale*size;
+     const beat=gait.value[i]=run/(scale*.049);
+     const bound=size<.9?.018:.009;
+     pose.position.set(x,ice+bound*Math.max(0,sin(beat*.5)),lane+.156*sin(arc));
+     pose.rotation.y=Math.atan2(-.378*cos(arc),dir);
+     pose.scale.setScalar(scale*fade);
+     pose.updateMatrix();
+     family.setMatrixAt(i,pose.matrix);echo.setMatrixAt(i,pose.matrix);
+   }
+   family.instanceMatrix.needsUpdate=echo.instanceMatrix.needsUpdate=true;
  };
 }

@@ -1,7 +1,7 @@
 import {BoxGeometry,CircleGeometry,Group,MeshStandardMaterial,RingGeometry,Vector3} from 'three';
 import {fitRunningGear} from '../model/motion.js';
 import {driver,group,kit,mesh,passengerCoach,wagon} from './art.js';
-import {carriage} from './carriage.js';
+import {carriage,suspension} from './carriage.js';
 import {followCoach} from './coach.js';
 import {hitch,coachHitch} from './route.js';
 
@@ -97,7 +97,7 @@ function chassis(parent,body,wheel,kind,tail=false){
 }
 
 // The rail clip runs before this hook. Move only vertices belonging to the
-// two door leaves and their inset glass. All three coaches share geometry.
+// two door leaves and their inner linings. All three coaches share geometry.
 function slidingDoors(shell,open){
  shell.traverse(o=>{
    if(!o.isMesh)return;
@@ -171,32 +171,33 @@ function motorCar(parent,{bramble:tram,cab,trailer}){
  if(!tram){
    for(let i=0;i<3;i++){
      const shell=i?trailer.clone():trailer;
-     if(i===2)shell.traverse(o=>{if(o.isMesh)o.material=o.material.clone()});
+     // Individual lamp relays share geometry, maps and shader programs.
+     if(i)shell.traverse(o=>{if(o.isMesh)o.material=o.material.clone()});
      units.push(chassis(parent,shell,wheel,'trailer',i===2));
    }
    const k=kit(units[3].frame,true);
-   k.box(0x231825,-.05358,.0935,0,.0001,.079,.032);
    for(const x of [-.036,.036])k.box(0xff2b18,x,.067,-.103,.009,.009,.002);
    k.finish(true).name='Local tail lights';
    links=gangways(parent);
    follow=sunsetFollowers(units.map(v=>v.frame));
  }
  const positions=new Float64Array(4),p=new Vector3(),cabin=carriage(!!tram);
- function run(path,distance,odometer,couple,motion){
+ const springs=units.map(({body},i)=>suspension(body,!!tram,i));
+ let bank=0;
+ function run(path,distance,odometer,couple,release,dt=0,speed=0){
    path.pose(units[0].frame,distance,poweredBase);
    positions[0]=distance;
    follow?.(path,distance,positions);
    for(let i=0;i<units.length;i++){
-     const {frame,body,axles}=units[i];
+     const {frame,axles}=units[i];
      const travel=odometer+(positions[i]-distance);
      for(const axle of axles)axle.rotation.x=travel/radius;
-     // Slight spring travel above the chassis. Wheels stay on the rail.
-     body.rotation.z=motion*(follow?.006:.014)*Math.sin(19*travel);
-     body.position.y=.00055*motion*Math.sin(47*travel);
+     const lean=springs[i](frame,travel,dt,speed);
+     if(!i)bank=lean;
      if(i)couple(links[i-1],units[i-1].frame,i===1?.132:.096,frame,.096,.094,.025);
    }
  }
- function accents(time,night,glow,dt,speed){
+ function accents(time,night,glow,dt,speed,garden){
    if(!tram){
      signalAge+=dt;
      const sweep=signalAge%11;
@@ -207,15 +208,15 @@ function motorCar(parent,{bramble:tram,cab,trailer}){
      glow(p.x,p.y,p.z,r);
    }
    const lead=units[0].frame;
-   cabin.update(dt,speed,lead.rotation.x);
-   if(tram)cabin.garden(time,night,lead,point);
+   cabin.update(dt,speed,lead.rotation.x,bank);
+   if(tram)cabin.garden(time,night,lead,point,garden);
    else if(open.value>0)point(units[3].frame,-.061,.088,0,.036*open.value);
    for(const side of [-1,1]){
      point(lead,side*(tram?.0312:.0355),tram?.068:.0655,tram?.134:.1336,.013);
      if(!tram)point(units[3].frame,.036*side,.067,-.104,.011+.006*night);
    }
  }
- return {name:tram?bramble:sunset,vehicles:units.map(v=>v.frame),cabins:units.map(v=>v.body),open,
+ return {name:tram?bramble:sunset,positions,vehicles:units.map(v=>v.frame),cabins:units.map(v=>v.body),open,
    receiver:units[tram?0:1].frame,door:tram?-.069:lastDoor,
    lamp:tram?new Vector3(0,.0785,.141):new Vector3(0,.158,.1315),
    run,accents,signal(){signalAge=0},
@@ -229,23 +230,26 @@ function motorCar(parent,{bramble:tram,cab,trailer}){
 }
 
 function steam(parent,{engine,coachModel}){
- const drive=fitRunningGear(engine);
+ const drive=fitRunningGear(engine),positions=new Float64Array(3);
  parent.add(engine);
  driver(engine);
  const {car,wheels}=wagon(parent);
  const {coach,axles}=coachModel?passengerCoach(parent,coachModel,wheels):{};
- const follow=coach&&followCoach(car,coach);
+ const follow=coach&&followCoach(car,coach),spring=coach&&suspension(coachModel,true,2);
  const link=mesh(parent,new BoxGeometry(.009,.009,1),new MeshStandardMaterial({color:0x392b24}));
  const bar=coach?link.clone():null;
  if(bar)parent.add(bar);
- return {name:emerald,cabins:coach?[coachModel]:[],vehicles:[engine,car,coach].filter(Boolean),receiver:car,
+ return {name:emerald,positions,cabins:coach?[coachModel]:[],vehicles:[engine,car,coach].filter(Boolean),receiver:car,
    lamp:engine.getObjectByName('Headlamp').position,door:coach?coachHitch:hitch,
    vent:engine.getObjectByName('Exhaust').position,pipe:engine.getObjectByName('Whistle').position,
-   run(path,distance,odometer,couple,release){
+   run(path,distance,odometer,couple,release,dt=0,speed=0){
+     positions[0]=distance;positions[1]=distance-hitch;
      path.pose(engine,distance,.086);
      path.pose(car,distance-hitch,.115);
      if(coach){
        const extension=follow(path,distance);
+       positions[2]=distance-coachHitch-extension;
+       spring(coach,odometer-extension,dt,speed);
        for(const axle of axles)axle.rotation.x=(odometer-extension)/radius;
      }
      drive(odometer,release);

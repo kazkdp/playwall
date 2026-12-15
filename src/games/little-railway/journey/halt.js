@@ -1,9 +1,10 @@
+import {platformStaff} from './platform.js';
 import {exchange,colours} from './service.js';
 import {cottageX,cottageZ} from './neighbours.js';
 import {distant} from './daylight.js';
 import * as T from 'three';
 import {kit,group} from './art.js';
-import {hillsRoute} from './hills-route.js';
+import {hillsRoute,summitRoute} from './hills-route.js';
 import {skyRoute,marshRoute} from './valley-route.js';
 import {hitch,parked} from './route.js';
 import {travel,throughMotion,speedFor} from './traction.js';
@@ -15,8 +16,8 @@ const hold=2.65;
 // The platform is centred on the passenger door. Set the little huts behind the
 // rail so the door and the car stay visible from the room.
 export function halt(land,line){
- const wet=line===marshRoute,mill=line===hillsRoute;
- const seat=mill?line.berth:line.ridge+(wet?.19:2.77);
+ const wet=line===marshRoute,mill=line===hillsRoute,lake=line===summitRoute;
+ const seat=lake?line.platform:mill?line.berth:line.ridge+(wet?.19:2.77);
  const p=line.at(seat),base=group(land);
  base.name='Passenger halt';
  base.position.copy(p);
@@ -30,9 +31,10 @@ export function halt(land,line){
  box(cream,0,.044,-.105,.68,.008,.013);
  for(const x of [-.29,.29]){
    box(oak,x,-.048,-.143,.026,.031,.334);
-   box(oak,x,-.118,-.17,.029,.025,.285,0,-.57);
+   if(lake)cyl(oak,x,-.091,-.25,.019,.18,.019,0,6);
+   else box(oak,x,-.118,-.17,.029,.025,.285,0,-.57);
  }
- if(!mill){
+ if(!mill&&!lake){
    box(cream,0,.166,-.396,.39,.25,.228);
    box(oak,0,.137,door,.104,.19,.019);
    box(0x172037,0,.127,door+.011,.085,.167,.01);
@@ -57,9 +59,25 @@ export function halt(land,line){
  const stop=distant(k.finish(true),(x,y,z)=>Math.abs(x)>.077&&Math.abs(x)<.174&&z>door+.01&&y>.121&&y<.24);
  stop.name='Far platform';
  Object.assign(stop.material,pane);
+ // Warm rectangle across the platform while the door is open. Use the
+ // same geometry as the boarding step, including under the winter haze.
+ const spill={value:0};
+ stop.material.customProgramCacheKey=()=>'platform-door';
+ stop.material.onBeforeCompile=shader=>{
+   shader.uniforms.lrDoor=spill;
+   shader.vertexShader='varying vec2 lrBoards;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+     #include <begin_vertex>
+     lrBoards=position.xz;`);
+   shader.fragmentShader='uniform float lrDoor; varying vec2 lrBoards;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+     float edge=abs(lrBoards.x)+.28*lrBoards.y;
+     float pool=(1.-smoothstep(.006,.06,edge))*smoothstep(-.27,-.11,lrBoards.y);
+     outgoingLight+=vec3(.48,.23,.052)*pool*lrDoor;
+     #include <opaque_fragment>`);
+ };
  const guest=traveller(base,'Alighting passenger');
  const friend=line===skyRoute?traveller(base,'Waiting at the halt'):null;
- const glowPos=new T.Vector3(.125,.178,door+.031).applyQuaternion(base.quaternion).add(p);
+ const glowPos=new T.Vector3(lake?0:.125,.178,door+.031).applyQuaternion(base.quaternion).add(p);
+ const staff=platformStaff(base,pane,wet?0x387c83:mill?0xae5237:lake?0xcb5838:0x344b65,wet||mill);
  let call;
  function book(next){
    call=next;
@@ -67,6 +85,9 @@ export function halt(land,line){
    friend?.dress(call.companion);
  }
  return {base,seat,book,animate(age,s,glow){
+   staff(age,call,glow);
+   if(call&&age>=0)call.age=age;
+   spill.value=ease(age,0,.36)*(1-ease(age,2.04,2.46));
    const arrival=ease(s,seat-1.75,seat-.16)*(1-ease(age,2,4));
    glow(glowPos.x,glowPos.y,glowPos.z,.054+.092*arrival);
    if(call?.kind==='quiet')return;
@@ -142,10 +163,10 @@ function traveller(base,name){
 
 // Reuse the integrated drive curve on both sides of a real station stop.
 // No timer reset during the change from lap to return.
-export function localService(path,origin,station,offset=hitch,platform=null){
+export function localService(path,origin,station,offset=hitch,platform=null,launch=1.35){
  const end=path.length+parked;
  const range=station?path.room+station.seat+offset:end;
- const curve=throughMotion(range-origin,path.room+skyRoute.berth+hitch-origin);
+ const curve=throughMotion(range-origin,path.room+skyRoute.berth+hitch-origin,launch);
  let arrival;
  return {
    at(t){
@@ -155,7 +176,7 @@ export function localService(path,origin,station,offset=hitch,platform=null){
        arrival=t;
        platform?.(0);
      }
-     return range+travel(t-arrival-hold,end-range,speedFor('return')*.5);
+     return range+travel(t-arrival-hold,end-range,speedFor('return')*.5,launch);
    },
    draw(t,distance,glow){
      if(!station)return;

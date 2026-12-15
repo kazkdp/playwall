@@ -23,7 +23,7 @@ export function bookings(random=Math.random){
    return profile;
  }
  return (riders,world,round)=>{
-   if(!riders||world==='Starfall Summit')return {kind:'quiet'};
+   if(!riders)return {kind:'quiet'};
    const home=world==='Windroot'&&(round===2||round>2&&random()<.38);
    const fresh=!riders.assigned;
    if(fresh){

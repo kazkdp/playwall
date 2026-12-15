@@ -7,7 +7,7 @@ import coachURL from './model/LanternCoach.glb?url';
 import {performanceMonitor} from './journey/performance.js';
 import {interaction} from './journey/interaction.js';
 import { AssetManager, DEFAULT_ASSET_LOAD_TIMEOUT_MS } from '@iwsdk/core';
-import { sfx } from '../kit.js';
+import { sfx,audioOut } from '../kit.js';
 import { skyTexture } from './journey/texture.js';
 import { railway, mineEnabled } from './journey/play.js';
 
@@ -93,7 +93,7 @@ export default {
       kit?AssetManager.loadGLTF(kit,'little-railway-trackkit').catch(()=>null):null,
     ]).then(([,station,gates,props,marsh,daySky,painting,billows,hillSky,trackKit])=>{
       if(disposed)return;
-      game=railway({...ctx,loadTrain,coachModel:initial.coachModel,hillSky,windroot:instance(station),gateModel:instance(gates),
+      game=railway({...ctx,audio:mineEnabled?null:audioOut(),loadTrain,coachModel:initial.coachModel,hillSky,windroot:instance(station),gateModel:instance(gates),
         trackKit:trackKit?.scene,scenery:props.scene,marshModel:instance(marsh),daySky,painting,billows},initial.engine,sfx);
       initial=null;
       pending.clear();

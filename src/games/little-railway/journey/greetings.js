@@ -66,6 +66,7 @@ export function greeting(riders,root){
 // the existing puffs so the curl lingers after the hand has moved away.
 export function stirSteam(cloud,centre,hands,root,dt){
  const scale=root.scale.x;
+ let firstX,firstZ,dx=0,dz=0,lift=0;
  for(const hand of hands){
    const palm=hand.shape?.palm;
    if(!palm||hand.assist||hand.shape.curl>.53)continue;
@@ -74,9 +75,21 @@ export function stirSteam(cloud,centre,hands,root,dt){
    const z=centre.z*scale+root.position.z-palm.z;
    const r=x*x+y*y+z*z;
    if(r>=.011)continue;
+   // Between two cupped hands the plume collects briefly, then curls
+   // upwards through the gap. Each puff keeps its normal lifetime.
+   if(firstX!==undefined&&firstX*x+firstZ*z<0){
+     cloud.p.y-=Math.min(dt,.05)*.12;
+     cloud.p.x-=Math.min(dt,.05)*(firstX+x)/scale;
+     cloud.p.z-=Math.min(dt,.05)*(firstZ+z)/scale;
+     return;
+   }
+   firstX=x;firstZ=z;
    const wind=Math.min(dt,.05)*4*(1-r/.011)/scale;
-   cloud.p.x+=(x+.45*z)*wind;
-   cloud.p.z+=(z-.45*x)*wind;
-   cloud.p.y+=.039*wind;
+   dx+=(x+.45*z)*wind;
+   dz+=(z-.45*x)*wind;
+   lift+=.039*wind;
  }
+ cloud.p.x+=dx;
+ cloud.p.z+=dz;
+ cloud.p.y+=lift;
 }

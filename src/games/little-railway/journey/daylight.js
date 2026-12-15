@@ -20,7 +20,7 @@ float shadeAt(vec3 p,float t){
 }`;
 
 export function sunlight(engine,wagon,coach){
-  const charge={value:0},time={value:0},night={value:0},gold={value:0};
+  const mist={value:0},charge={value:0},time={value:0},night={value:0},gold={value:0};
   const loco={value:engine.position},car={value:wagon.position};
   const third={value:coach?.position??engine.position},last={value:engine.position};
   function train([head,second=head,tail=head,end=head]){
@@ -47,6 +47,8 @@ export function sunlight(engine,wagon,coach){
   // Called after the portal clip has established railPos in both shaders.
   function moving(shader,pendant){
     apply(shader,'railPos');
+    shader.uniforms.lrMist=mist;
+    shader.fragmentShader='uniform float lrMist;\n'+shader.fragmentShader;
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
       float inSky=smoothstep(0.,.35,-railPos.z);
       vec3 wash=mix(vec3(.98,1.,1.05),vec3(1.18,.77,.54),lrGold);
@@ -56,7 +58,9 @@ export function sunlight(engine,wagon,coach){
       painted+=vec3(.009,.012,.022)+lrGold*vec3(.021,.007,.002);
       vec3 haze=mix(vec3(.47,.66,.88),vec3(.92,.48,.45),lrGold);
       haze=mix(haze,vec3(.055,.105,.24),lrNight);
-      painted=mix(painted,haze,.31*smoothstep(2.4,10.,-railPos.z));
+      float distanceWash=smoothstep(2.4,10.,-railPos.z);
+      float lowAir=1.-smoothstep(.08,.72,railPos.y);
+      painted=mix(painted,haze,(.31+lrMist*lowAir)*distanceWash);
       ${pendant?`
         // Lantern paper holds its colour when the rest of the bridge cools.
         float core=smoothstep(.34,.78,outgoingLight.r)*smoothstep(.12,.44,outgoingLight.g);
@@ -155,7 +159,7 @@ export function sunlight(engine,wagon,coach){
         #include <opaque_fragment>`);
     };
   }
-  return {train,update,moving,track,baked,night,gold,charge};
+  return {train,update,moving,track,baked,night,gold,charge,mist};
 }
 
 // One lobed volume per exhaust beat. The cream rim and lavender underside

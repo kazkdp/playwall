@@ -1,5 +1,6 @@
 import {bramble,sunset} from './fleet.js';
-import {angler} from './neighbours.js';
+import {angler,skiff} from './neighbours.js';
+import {shower} from './weather.js';
 import {koi,waterLilies} from './koi.js';
 import {breeze} from './breeze.js';
 import * as T from 'three';
@@ -19,9 +20,9 @@ marshHooks.push({i:7,p:new T.Vector3(.315,.346,-2.33),kind:'Bell',size:.72});
 
 // Plane coordinates, the reflected sky and the moon all use the same rail-space
 // eye ray. The water stays fixed in both eyes even when leaning across the sill.
-function horizon(parent,clock,night,beam){
+function horizon(parent,clock,night,beam,rain){
  const mat=new T.ShaderMaterial({...pane,side:T.BackSide,depthWrite:false,
- uniforms:{clock,night,beam},
+ uniforms:{clock,night,beam,rain},
  vertexShader:`
  varying vec3 point,eye;
  void main(){
@@ -31,7 +32,7 @@ function horizon(parent,clock,night,beam){
    gl_Position.z=gl_Position.w;
  }`,
  fragmentShader:`
- uniform float clock,night;
+ uniform float clock,night,rain;
  uniform vec3 beam;
  varying vec3 point,eye;
  void main(){
@@ -46,6 +47,7 @@ function horizon(parent,clock,night,beam){
      float f=p.z*71.+1.74*sin(p.x*9.+clock*.6+p.z*8.)+sin(p.x*23.-clock*.48);
      float variation=.5+.5*sin(p.x*15.+p.z*12.+sin(p.x*21.+p.z*5.));
      waves=(.22+.78*variation)*(sin(f+clock*1.26)+.5*sin(1.91*f-clock+4.*p.x))*(1.-smoothstep(5.,18.,-p.z));
+     waves*=1.+.53*rain;
      h+=waves*.009;
      a+=waves*.016;
    }
@@ -54,9 +56,12 @@ function horizon(parent,clock,night,beam){
    vec3 c=mix(edge,blue,smoothstep(-.02,.185,h));
    float d=length(vec2(a-.246,h-.102));
    c+=vec3(.92,.68,.36)*(.36*exp(-d*15.)+1.-smoothstep(.021,.023,d));
+   // Separate the banks in stereo. The directions to the moon and stars
+   // stay fixed while the nearer layers move past each other.
+   float shift=eye.x+eye.z*ray.x;
    for(int i=0;i<3;i++){
      float j=float(i);
-     float u=a*(12.+4.*j)+j*7.;
+     float u=(a+shift*(.008+.011*j))*(12.+4.*j)+j*7.;
      float crest=.5+.5*sin(u*1.12+sin(u*.72));
      float ridge=.042-.016*j+.046*crest*crest+.015*sin(u*2.31)+.004*sin(5.3*u)+.002*sin(17.*u);
      ridge*=.56+.44*smoothstep(.01,.15,abs(a-.246));
@@ -67,9 +72,10 @@ function horizon(parent,clock,night,beam){
    c+=vec3(.096,.105,.156)*exp(-h*38.);
    // Two tiny groups of lit windows on the distant shore. Use the same
    // angular coordinates below the horizon, broken up by the existing waves.
-   float village=min(abs(a+.276),1.6*abs(a-.328));
+   float shore=a+shift*.03;
+   float village=min(abs(shore+.276),1.6*abs(shore-.328));
    if(village<.076&&h<.047){
-     float row=(a+.5)*148.;
+     float row=(shore+.5)*148.;
      float cell=floor(row);
      float seed=fract(.2317*cell*fract(.7263*cell));
      float gap=fract(.529*cell+7.56*seed);
@@ -104,6 +110,8 @@ function horizon(parent,clock,night,beam){
      vec2 q=p.xz-beam.xz;
      c+=vec3(.9,.48,.14)*max(0.,1.-dot(q,q)*7.)*(.44+.19*waves)*smoothstep(.05,.48,-beam.z);
    }
+   float curtain=rain*(.35+.41*veil+.23*(1.-smoothstep(.01,.13,h)));
+   c=mix(c,vec3(.083,.147,.219),curtain*.57);
    gl_FragColor=vec4(c,1.);
    ${output}
  }`});
@@ -214,7 +222,9 @@ function causeway(jetty){
 export function lanternMarsh(root,model,beam,visitors=true){
  const land=group(root),clock={value:0},night={value:0};
  land.name='Lantern Marsh';land.visible=false;
- horizon(land,clock,night,{value:beam});
+ const rain={value:0};
+ horizon(land,clock,night,{value:beam},rain);
+ const showering=visitors&&shower(land,water,clock,rain,pane);
  const drift=breeze(land,true);
  land.traverse(o=>{if(o.material)Object.assign(o.material,pane)});
  if(model){
@@ -235,6 +245,7 @@ export function lanternMarsh(root,model,beam,visitors=true){
    jetty.box(0xb06f43,x+.021,y-.024,z,.063,.006,.009,.77);
    jetty.cyl(0xffbd64,x,y+.012,z,.012,.014,.004);
  }
+ if(visitors)skiff(jetty,water);
  causeway(jetty);
  const wood=jetty.finish(true);
  bankMaterial(wood,clock,night);
@@ -297,7 +308,9 @@ export function lanternMarsh(root,model,beam,visitors=true){
  pools.renderOrder=2;pools.frustumCulled=false;land.add(pools);
  const sources=[...poles,[.16,.32,-2.42],beam];
  let charge=0;
- return {land,train,animate(dt,dusk,glow,unloaded,visit=true){
+ return {land,train,animate(dt,dusk,glow,unloaded,visit=true,wet=0){
+   rain.value=wet;
+   if(showering)showering.visible=wet>.001;
    charge=T.MathUtils.damp(charge,unloaded/6,3,dt);
    const t=clock.value+=dt;night.value=T.MathUtils.smoothstep(dusk,.66,1);
    const head=vehicles[0];
@@ -305,14 +318,14 @@ export function lanternMarsh(root,model,beam,visitors=true){
    for(const fn of doubles)fn();
    lilies(glow);
    const drops=swim(t);
-   const float=fish&&fish(t,dt,glow,visit);
+   const float=fish&&fish(t,dt,glow,visit,wet);
    rings.count=0;
    for(let j=0;j<drops.length+(float?1:0);j++){
      const {x,z,age}=drops[j]??float;
      for(let i=0;i<2;i++){
        const u=T.MathUtils.clamp((age-.27*i)/2.72,0,1);
        if(u<=0||u>=1)continue;
-       const r=.011+.18*(1-(1-u)**1.5);
+       const r=.006+(j===drops.length?.048:.091)*(1-(1-u)**1.5);
        pose.position.set(x,water+.002,z);
        pose.scale.set(r,1,r*.89);pose.updateMatrix();
        rings.setMatrixAt(rings.count,pose.matrix);
@@ -332,11 +345,11 @@ export function lanternMarsh(root,model,beam,visitors=true){
      if(i<poles.length)glow(x+.057,source[1]-.063,z,.043+.043*(bloom+.1*Math.sin(i+t*2)));
    });
    pools.instanceMatrix.needsUpdate=true;
-   glow(.16,.304,-2.394,.088+.066*charge);
+   glow(.16,.304,-2.394,.088+.066*charge+.061*wet);
    for(let i=0;i<38;i++){
      const x=i%3===0?.74:-.62;
      glow(x+.18*Math.sin(i*73+t*.19),.086+.079*Math.cos(i*4+t*.48),
-       -1.45+.38*Math.cos(i*14+t*.21),.004+.009*(.5+.5*Math.sin(4*i+t*2)));
+       -1.45+.38*Math.cos(i*14+t*.21),.004+.009*(.5+.5*Math.sin(4*i+t*2))*(1-wet));
    }
  }};
 }

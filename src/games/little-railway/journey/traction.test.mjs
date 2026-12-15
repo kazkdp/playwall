@@ -47,8 +47,8 @@ test('only the miniature railway runs at half speed',()=>{
 });
 
 test('through train keeps rolling past the berth and stops exactly at the gate',()=>{
- for(const fps of [30,72,90]){
-   const move=throughMotion(34,8);
+ for(const fps of [30,72,90])for(const launch of [1.19,1.35,1.5,1.64]){
+   const move=throughMotion(34,8,launch);
    let before=0,previousSpeed=0;
    for(let frame=1;frame<=65*fps;frame++){
      const now=move(frame/fps),speed=(now-before)*fps;

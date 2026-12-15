@@ -1,8 +1,40 @@
 // Headless GLB acceptance checks for the three Mk II train shells. No texture decode.
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
-import {Box3,Vector3,Texture} from 'three';
+import {Box3,Vector3,Texture,Raycaster} from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+
+import {cabSeats,coachSeats,tramSeats,operator} from '../../journey/occupants.js';
+
+const {trains}=JSON.parse(readFileSync(new URL('interiors.json',import.meta.url)));
+const seating={SunsetCab:cabSeats,SunsetTrailer:coachSeats,Bramble:tramSeats};
+
+// Compare the runtime's compact seating plan to the authoring guide and
+// test the exported openings all the way through the thickness of the wall.
+function checkCabin(name,scene){
+  const guide=trains[name],layout=seating[name];
+  const mm=point=>new Vector3(...point).multiplyScalar(.001);
+  for(const [x,z] of layout.places){
+    assert.ok(guide.passenger_seats.some(({seat_center_mm:[a,b,c]})=>
+      x===a&&layout.y===b&&z===c),name+' seat outside the seating plan');
+  }
+  if(layout.door!==undefined)assert.equal(layout.door,guide.door.opening_center_z_mm);
+  for(const w of guide.windows){
+    const centre=mm(w.center_mm);
+    const axis=w.side==='left'||w.side==='right'?'x':'z';
+    const inward=new Vector3();
+    inward[axis]=-Math.sign(centre[axis]);
+    const ray=new Raycaster(centre.addScaledVector(inward,-.019),inward,0,.029);
+    assert.equal(ray.intersectObject(scene).length,0,name+' blocked '+w.id);
+  }
+  if(guide.driver){
+    const {x,y,z}=operator(name==='Bramble');
+    assert.deepEqual([x,y,z],guide.driver.seat_center_mm);
+    const head=mm(guide.driver.head_center_mm);
+    const ray=new Raycaster(new Vector3(head.x,head.y,.18),new Vector3(0,0,-1),0,.18-head.z);
+    assert.equal(ray.intersectObject(scene).length,0,name+' blocked driver');
+  }
+}
 
 // [maxAbsZ_mm, maxTris, axleZ_mm, hasRoofHandoff]
 const limits={
@@ -22,6 +54,7 @@ for(const name of names.length?names:Object.keys(limits)){
   const loader=new GLTFLoader();
   loader.register(()=>({name:'EXT_texture_webp',loadTexture:()=>Promise.resolve(new Texture())}));
   const {scene}=await loader.parseAsync(buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.length),'');
+  checkCabin(name,scene);
   const hull=new Box3().setFromObject(scene,true);
   const lo=hull.min.multiplyScalar(1000),hi=hull.max.multiplyScalar(1000);
   const size=hull.getSize(new Vector3());

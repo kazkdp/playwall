@@ -179,12 +179,12 @@ export function honeywind(root,painting,puff){
  highSummer(land,painting,time,grain,uniforms.amber);
  const ground=fields(land,uniforms,rand);
  countryside(land,ground,rand,uniforms);
- const meadow=grazing(land,ground);
+ const meadow=grazing(land,ground),cycle=cycleToMill(land,ground);
  const sails=bakery(land),leaves=leafFall(land);
  const chimney=millStop.clone().add(new T.Vector3(-.146,.48,-.54));
  land.traverse(o=>{if(o.material)Object.assign(o.material,pane)});
  let speed=.26;
- return {land,grain:grain.value,dispose(){grain.value.dispose()},animate(dt,s,glow,kind,visit=true){
+ return {land,grain:grain.value,dispose(){grain.value.dispose()},animate(dt,s,glow,{kind,visit,outing,start,passage=0}){
    const light=T.MathUtils.smoothstep(s,0,hillsRoute.berth);
    const fade=T.MathUtils.smoothstep(s,hillsRoute.berth+1,hillsRoute.length);
    uniforms.amber.value=(kind==='kite'?.92:.75)*light*(1-fade);
@@ -195,8 +195,50 @@ export function honeywind(root,painting,puff){
    sails.rotation.z-=speed*dt;
    uniforms.sailAxis.value.set(cos(sails.rotation.z),sin(sails.rotation.z));
    leaves(t,front.value);
-   meadow(t,gust,visit);
+   meadow(t,gust,visit,outing?s-start:0);
+   cycle(visit&&!outing?passage-start-6:0);
    if(puff&&s<22&&Math.floor(2.7*t)>Math.floor(2.7*(t-dt)))puff(chimney,0,true);
    for(const side of [-1,1])glow(millStop.x+.014+side*.156,millStop.y+.11,millStop.z-.298,.082+.06*gust);
  }};
+}
+
+// A brief glimpse between the orchard and mill on a quiet crossing.
+// Sample the same ground triangles as the fence at both tyre contacts.
+function cycleToMill(land,ground){
+ const k=kit(land,true),ink=0x373048,coat=0x256277;
+ for(const x of [-.034,.034]){
+   k.add(new T.TorusGeometry(.021,.0026,3,12),ink,x,.022,0);
+   k.box(ink,x*.5,.035,0,.045,.004,.004,-Math.sign(x)*.66);
+ }
+ k.box(ink,.03,.045,0,.004,.048,.005,.18);
+ k.box(ink,-.006,.039,0,.005,.043,.006,.25);
+ k.box(0x915039,.04,.061,0,.023,.017,.022);
+ k.box(0xaf412b,-.035,.056,0,.029,.018,.023);
+ k.box(coat,-.004,.072,0,.023,.04,.028,-.27);
+ k.box(coat,.016,.076,0,.034,.009,.027,-.48);
+ k.add(new T.IcosahedronGeometry(.014,1),0x4b3740,.004,.102,0);
+ k.cyl(0xe7a94f,.004,.111,0,.008,.012,.025,0,7);
+ for(const side of [-1,1])k.box(ink,0,.042,side*.012,.011,.042,.008,.32);
+ const bike=distant(k.finish(true)),pedal={value:0};
+ bike.name='Mill lane cyclist';bike.visible=false;
+ bike.material.customProgramCacheKey=()=>'mill-lane';
+ bike.material.onBeforeCompile=shader=>{
+   shader.uniforms.pedal=pedal;
+   shader.vertexShader='uniform float pedal;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+     #include <begin_vertex>
+     if(abs(position.x)<.015&&abs(position.z)>.006&&position.y<.062){
+       float stride=sign(position.z)*(1.-smoothstep(.022,.061,position.y));
+       transformed.xy+=stride*vec2(.009*cos(pedal),.008*sin(pedal));
+     }`);
+ };
+ return age=>{
+   bike.visible=age>0&&age<10;
+   if(!bike.visible)return;
+   const u=age*.1,x=-.86+1.55*u,z=-3.53;
+   const a=ground(x-.034,z),b=ground(x+.034,z);
+   bike.position.set(x,(a+b)*.5,z);
+   bike.rotation.z=Math.atan2(b-a,.068);
+   pedal.value=(x+.86)/.045;
+   bike.scale.setScalar(Math.min(1,age,10-age));
+ };
 }
