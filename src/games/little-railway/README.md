@@ -67,6 +67,8 @@ The fixed rails behind the window rebuild once per plan. Each straight chord cov
 
 The game loads seven models and four WebP skies. The cloud bank and summer sky still belong to Windroot. The island and booking office studies in `blender/windroot-study.mjs` supply the alignment guides for Blender. Only the baked models appear in the game. Keep the procedural support fallback for a missing TrackKit.
 
+After a fresh PNG bake of Windroot, Gates or Wayside, run `node blender/pack-atlas.mjs source.glb packed.glb` with ImageMagick 7 and WebP support. Keep the source PNG bake for editing. Copy the checked output to the matching file under `model/`. The packer retains the original resolution and uses WebP quality 94.
+
 Git retains the retired maps and design work. Use `221b0a6` for Alpine, `4ef0b4c` for Lotus Hollow and `24df9d9` for Glasswater, the locomotive concept sheet and the early passenger proposal. See [the inspection notes](inspection/NOTES.md) to rebuild and check the engine.
 
 ## Freight mode reference · paused
