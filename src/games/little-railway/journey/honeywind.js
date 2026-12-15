@@ -1,5 +1,5 @@
 import {distant} from './daylight.js';
-import {grazing} from './neighbours.js';
+import {fieldHares,grazing} from './neighbours.js';
 import {hillsRoute,millStop} from './hills-route.js';
 import * as T from 'three';
 import {group,kit,pane} from './art.js';
@@ -178,12 +178,13 @@ export function honeywind(root,painting,puff){
  highSummer(land,painting,time,grain,uniforms.amber);
  const ground=fields(land,uniforms,rand);
  countryside(land,ground,rand,uniforms);
+ const dash=fieldHares(land,ground);
  const meadow=grazing(land,ground),cycle=cyclist(land,ground);
  const sails=bakery(land),leaves=leafFall(land);
  const chimney=millStop.clone().add(new T.Vector3(-.146,.48,-.54));
  land.traverse(o=>{if(o.material)Object.assign(o.material,pane)});
  let speed=.26;
- return {land,ground,grain:grain.value,dispose(){grain.value.dispose()},animate(dt,s,glow,{kind,visit,outing,start,passage=0}){
+ return {land,ground,grain:grain.value,dispose(){grain.value.dispose()},animate(dt,s,glow,{kind,visit,outing,start,passage=0,discovery,side}){
    const light=T.MathUtils.smoothstep(s,0,hillsRoute.berth);
    const fade=T.MathUtils.smoothstep(s,hillsRoute.berth+1,hillsRoute.length);
    uniforms.amber.value=(kind==='kite'?.92:.75)*light*(1-fade);
@@ -195,6 +196,7 @@ export function honeywind(root,painting,puff){
    uniforms.sailAxis.value.set(cos(sails.rotation.z),sin(sails.rotation.z));
    leaves(t,front.value);
    meadow(t,gust,visit,outing?s-start:0);
+   dash(discovery?passage-start-5:0,side);
    cycle(visit&&!outing?passage-start-6:0);
    if(puff&&s<22&&Math.floor(2.7*t)>Math.floor(2.7*(t-dt)))puff(chimney,0,true);
    for(const side of [-1,1])glow(millStop.x+.014+side*.156,millStop.y+.11,millStop.z-.298,.082+.06*gust);

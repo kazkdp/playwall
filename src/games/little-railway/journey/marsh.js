@@ -2,6 +2,7 @@ import {bramble,sunset} from './fleet.js';
 import {angler,skiff,flotilla} from './neighbours.js';
 import {shower} from './weather.js';
 import {koi,waterLilies} from './koi.js';
+import {willowCrown,ferryLoft} from './shore.js';
 import {breeze} from './breeze.js';
 import * as T from 'three';
 import {kit,mesh,group,pane} from './art.js';
@@ -141,6 +142,8 @@ function bankLight(name){
    // lattice. The small amber light at the left comes on after dusk.
    float panes=1.-step(.0003,abs(abs(position.z+2.406)-.004)+abs(abs(position.y-.304)-.048));
    if(position.x<.06)panes*=.23+.77*smoothstep(.45,.82,night);
+   if(abs(position.z+2.391)<.0003&&distance(position.xy,vec2(.115,.485))<.029)
+     panes=.49+.51*night;
    vec3 indigo=mix(vec3(.64,.57,.74),vec3(.22,.31,.54),night);
    vec3 d=position-vec3(.14,.30,-2.36);
    float warm=1.-smoothstep(.0,.135,dot(d,d));
@@ -233,7 +236,11 @@ export function lanternMarsh(root,model,beam){
      const map=o.material.map;
      o.material.dispose();
      o.material=new T.MeshBasicMaterial({...pane,map,side:T.DoubleSide,vertexColors:!!o.geometry.attributes.color});
-     if(o.material.vertexColors)bankMaterial(o,clock,night);
+     if(o.material.vertexColors){
+       if(o.name==='LR_Willow')willowCrown(o);
+       if(o.name==='LR_Ferry')ferryLoft(o);
+       bankMaterial(o,clock,night);
+     }
      if(o.name!=='LR_Reeds')mirror(land,o,clock,night);
    });
  }
@@ -290,7 +297,7 @@ export function lanternMarsh(root,model,beam){
  const pose=new T.Object3D();
  // Small paired rings following a drop or a fish, away from the clear lane.
  const rings=new T.InstancedMesh(new T.RingGeometry(.957,1,40).rotateX(-Math.PI/2),
-   new T.MeshBasicMaterial({...pane,transparent:true,depthWrite:false,opacity:.38,blending:T.AdditiveBlending}),6);
+   new T.MeshBasicMaterial({...pane,transparent:true,depthWrite:false,opacity:.38,blending:T.AdditiveBlending}),8);
  rings.name='Lily ripples';rings.frustumCulled=false;rings.renderOrder=2;land.add(rings);
  const silver=new T.Color(0x98dada),fade=new T.Color();
  const swim=koi(land,clock,water,beam,pane),lilies=waterLilies(land,water,pane);
@@ -324,11 +331,11 @@ export function lanternMarsh(root,model,beam){
    const float=fish(t,dt,glow,visit,wet,drops);
    rings.count=0;
    for(let j=0;j<drops.length+(float?1:0);j++){
-     const {x,z,age}=drops[j]??float;
+     const {x,z,age,life,radius}=drops[j]??float;
      for(let i=0;i<2;i++){
-       const u=T.MathUtils.clamp((age-.36*i)/(j===drops.length?2.72:4.5),0,1);
+       const u=T.MathUtils.clamp((age-.36*i)/life,0,1);
        if(u<=0||u>=1)continue;
-       const r=.006+(j===drops.length?.048:.39)*(1-(1-u)**1.5);
+       const r=.006+radius*(1-(1-u)**1.5);
        pose.position.set(x,water+.002,z);
        pose.scale.set(r,1,r*.89);pose.updateMatrix();
        rings.setMatrixAt(rings.count,pose.matrix);

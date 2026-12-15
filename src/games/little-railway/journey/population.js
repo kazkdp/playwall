@@ -69,6 +69,7 @@ export function population(land,base,ground){
  const wind=land.name==='Windroot',snow=land.name==='Starfall Summit';
  const village=wind?villagers(land):null;
  const cart=ground?handcart(land):null;
+ const sled=snow?sleigh(land):null;
  return (age,moment,glow,dusk)=>{
    const {call,passage=0,start,visit,tide}=moment;
    mesh.count=0;
@@ -95,16 +96,23 @@ export function population(land,base,ground){
    const t=passage-start;
    village?.(t,walker,dusk,moment);
    cart?.(t,ground,walker,moment);
+   if(sled)sled.visible=false;
    if(snow&&visit&&!tide){
      // Follow the bank between two snow shelters. Keep the lake empty.
-     for(let i=0;i<2;i++){
+     for(let i=0;i<(moment.discovery?1:2);i++){
        const u=ease(t-i,1,16),x=-3.27+1.01*u,z=-15.98+1.28*u;
        const size=.94*ease(u,0,.09)*(1-ease(u,.91,1));
        if(!size)continue;
-       // Match the half-ellipsoid of the drift between the shelters.
-       const y=-.13+.13*Math.sqrt(Math.max(0,1-((x+1.85)/2.28)**2-((z+15.79)/1.34)**2));
+       const y=bank(u);
        walker(x,y,z,i?4:0,size,t*10+i);
        if(!i)glow(x+.035,y+.068,z,.088*size);
+       if(moment.discovery){
+         const behind=u-.084*size,foot=bank(behind);
+         sled.visible=true;
+         sled.position.set(-3.27+1.01*behind,foot,-15.98+1.28*behind);
+         sled.rotation.set(0,-Math.atan2(1.28,1.01),Math.atan2(y-foot,.137*size),'YXZ');
+         sled.scale.setScalar(size);
+       }
      }
    }
    // A shape crosses the gap in the waiting tent after the pair arrives.
@@ -115,6 +123,31 @@ export function population(land,base,ground){
    mesh.visible=mesh.count>0;
    if(mesh.visible)mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=gait.needsUpdate=true;
  };
+}
+
+// The same ellipsoid as the west drift in winterCamp.
+function bank(u){
+ return -.13+.13*Math.sqrt(Math.max(0,1-((1.01*u-1.42)/2.28)**2-((1.28*u-.19)/1.34)**2));
+}
+
+// Sometimes the second traveller is bundled up on a little wooden sled.
+function sleigh(land){
+ const k=kit(land,true);
+ for(const s of [-1,1]){
+   k.box(0xe9b457,0,.005,s*.018,.123,.008,.005);
+   k.box(0x954738,0,.012,s*.018,.077,.012,.006);
+ }
+ k.box(0xc55f39,0,.018,0,.104,.009,.051);
+ k.box(0xd5a656,.093,.032,0,.078,.003,.003,.27);
+ k.box(ink,.019,.029,0,.039,.015,.023);
+ k.cyl(0xe54022,-.009,.043,0,.021,.042,.015,0,7);
+ k.add(new T.IcosahedronGeometry(.017),0xffb57e,-.006,.074,0);
+ k.cyl(0xffce44,-.007,.086,0,.021,.019,.013,0,7);
+ k.add(new T.IcosahedronGeometry(.009),0xfff9e6,-.007,.1,0);
+ const sled=distant(k.finish(true));
+ sled.name='West bank sled';sled.visible=false;
+ Object.assign(sled.material,pane);
+ return sled;
 }
 
 // Small terraces on one flank, with a gap between the two outcrops.

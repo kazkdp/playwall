@@ -48,11 +48,16 @@ test('Sunset couplings clear adjacent corners and all four cars roll forward',()
  }
 });
 
-test('two loaded coaches and the empty rear wagon clear one another on every layout',async()=>{
+test('two coaches and the loaded rear wagon clear one another on every layout',async()=>{
  const stock=assembleTrain({engine:await loadScene('emerald-express'),coachModel:await loadScene('LanternCoach')});
  const {vehicles,positions}=stock;
  assert.deepEqual(vehicles.slice(1).map(o=>o.name),['Lantern Coach','Lantern Coach','Crystal Wagon']);
  assert.equal(stock.cabins.length,2);
+ const hold=new Box3(new Vector3(-.05,.054,-.086),new Vector3(.05,.15,.086));
+ for(const item of stock.loads){
+   item.geometry.computeBoundingBox();
+   assert.ok(hold.containsBox(item.geometry.boundingBox),item.name+' protrudes from the wagon');
+ }
  const previous=new Float64Array(4);
  const shells=vehicles.map((o,j)=>new OBB(new Vector3(),new Vector3(j?.064:.069,.067,j?.105:.155)));
  const lines=[skyRoute,marshRoute,hillsRoute,summitRoute];

@@ -102,7 +102,9 @@ export function koi(land,clock,water,lamp,pane){
    [-.84,-7.48,2.64,.50,3.26,.109],
    [1.15,-7.06,2.18,.47,2.76,-.106]
  ];
- const drops=shoal.map(()=>({x:0,z:0,age:10}));
+ const skip=minnow(land,water,pane);
+ const drops=shoal.map(()=>({x:0,z:0,age:10,radius:.39,life:4.5}));
+ drops.push(skip.drop);
  let next=19+Math.random()*7,visitor=0;
  return t=>{
    const age=t-next;
@@ -128,8 +130,47 @@ export function koi(land,clock,water,lamp,pane){
      next=t+33+Math.random()*29;
    }
    if(fish.visible)fish.instanceMatrix.needsUpdate=true;
+   skip.jump(t,fish.visible);
    return drops;
  };
+}
+
+// A silver flank for less than a third of a second. Leave the expanding
+// rings much longer, sometimes close enough for the angler to notice.
+function minnow(land,water,pane){
+ const g=new T.BufferGeometry();
+ g.setAttribute('position',new T.Float32BufferAttribute([
+   .021,0,0, -.012,0,0, 0,.006,0,
+   .021,0,0, 0,-.005,.002, -.012,0,0,
+   -.009,0,0, -.021,.006,0, -.021,-.005,0
+ ],3));
+ g.setAttribute('color',new T.Float32BufferAttribute([
+   .44,.65,.7, .18,.37,.46, .06,.15,.21,
+   .42,.61,.71, .73,.84,.83, .28,.49,.54,
+   .2,.36,.44, .14,.28,.36, .36,.51,.55
+ ],3));
+ const fish=new T.Mesh(g,new T.MeshBasicMaterial({...pane,vertexColors:true,side:T.DoubleSide}));
+ fish.name='Silver minnow';fish.visible=false;land.add(fish);
+ const drop={x:0,z:0,age:10,radius:.134,life:2.16};
+ let next=5+Math.random()*7,start=-10,dx=0,height=0;
+ return {drop,jump(t,giant){
+   // Give a cresting koi the water to itself.
+   if(t>=next&&!giant){
+     start=t;next=t+9+Math.random()*15;
+     const site=Math.floor(Math.random()*3);
+     drop.x=[-1.42,1.04,1.08][site]+(Math.random()-.5)*.36;
+     drop.z=[-4.66,-5.27,-3.08][site]+(Math.random()-.5)*.38;
+     dx=(Math.random()<.5?-1:1)*(.093+Math.random()*.046);
+     height=.033+.022*Math.random();
+   }
+   const u=(t-start)/.29;
+   drop.age=u<1?10:t-start-.29;
+   fish.visible=u<1;
+   if(!fish.visible)return;
+   fish.position.set(drop.x+dx*(u-1),water+4*height*u*(1-u),drop.z);
+   fish.rotation.z=Math.atan2(4*height*(1-2*u),dx);
+   fish.scale.setScalar(Math.min(1,9*u,9*(1-u)));
+ }};
 }
 
 // Two low blossoms nestled at the edge of the existing baked reed beds.

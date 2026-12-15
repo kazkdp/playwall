@@ -2,6 +2,7 @@ import {BufferGeometry,Float32BufferAttribute,DynamicDrawUsage,Matrix4,MeshBasic
 import {fitRunningGear} from '../model/motion.js';
 import {driver,group,kit,mesh,passengerCoach,wagon} from './art.js';
 import {carriage,suspension} from './carriage.js';
+import {freight} from './freight.js';
 import {followCoach} from './coach.js';
 import {hitch,coachHitch} from './route.js';
 
@@ -298,7 +299,7 @@ function steam(parent,{engine,coachModel}){
    if(i)parent.add(link);
    return {follow,link,spacing};
  });
- return {name:emerald,positions,cabins,vehicles,receiver:car,
+ return {name:emerald,positions,cabins,vehicles,receiver:car,loads:freight(car),
    lamp:engine.getObjectByName('Headlamp').position,door:coachModel?coachHitch:hitch,
    vent:engine.getObjectByName('Exhaust').position,pipe:engine.getObjectByName('Whistle').position,
    run(path,distance,odometer,couple,release,dt=0,speed=0){

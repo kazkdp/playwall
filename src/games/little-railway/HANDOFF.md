@@ -35,7 +35,7 @@ Railway independently validates vertical bounds for furniture filtering and trac
 - All recipes rejected means state.planner.fallback=true and a classic assisted Meadow Loop.
 - Clearance is unverified in fallback. A 12 cm sideways chest stroke helps there.
 - Palm and fingertip strokes lay track in either direction. Pause on stillness. Repeated sweeps along finished track or seated 16 cm strokes can reach distant gaps.
-- Initialise the flock hidden. Update world animation and room guides. Rebuild fixed scenic-track.js rails once per plan.
+- Initialise the flock hidden. The distant flock uses the same draw and takes off as the engine approaches the ridge. Rebuild fixed scenic-track.js rails once per plan.
 
 ## Travelling home
 - passengers.js uses one instanced draw across the mounted train. Keep the Lantern Coach ink mask. occupants.js seats Mk II drivers and passengers using interiors.json dimensions.
@@ -46,13 +46,13 @@ Railway independently validates vertical bounds for furniture filtering and trac
 - One of rounds 7–8 has an aurora whale. Later visits may be quiet. Fit the flight to the initial view. Keep the white foxes on the other circuit. Use elapsed time so the animals move during station calls.
 
 ## Worlds and checks
-- marsh.js shares the willow and ferry lighting with their reflections. Keep the paper panel mask aligned to blender/marsh/build.py. koi.js supplies koi and lilies.
+- marsh.js shares the willow and ferry lighting with their reflections. Keep the paper panel mask aligned to blender/marsh/build.py. shore.js shapes the crown and loft. koi.js supplies koi, leaping minnows and lilies.
 - halt.js and platform.js share the stop clock. memories.js keeps only reunion, parcel and pawprint progress locally. weather.js times air, gusts, showers and ambient calls.
-- fleet.js and rail-audio.js share axle distances. train-light.js projects gate and halt light onto rolling stock. Round 1 Meadow Loop has Emerald Express, two Lantern Coaches sharing the shell and an empty Crystal Wagon at the rear. The first shutter swaps trains within Windroot.
+- fleet.js and rail-audio.js share axle distances. train-light.js projects gate and halt light onto rolling stock. Round 1 Meadow Loop has Emerald Express, two Lantern Coaches sharing the shell and the rear Crystal Wagon. freight.js changes cargo each Emerald trip. The first shutter swaps trains within Windroot.
 - Round 2 Flying Eight has Sunset Local (cab + 3 shared trailers). Pleated gangways span 25 mm straight gaps. The platform door is 708 mm behind the cab centre. Rounds 3–4 use solo Bramble in Lantern Marsh.
 - From round 5 shuffle once per world without immediate repeats. Mk II lead wheelbase 156 mm, trailer 115 mm. See blender/trains/REPORT.md for sockets.
 - summit.js and polar-night.js share the ice level at y=-.13. Keep the centre open. The 30.9 m line runs straight to z=-11.14. The passenger platform sits at z=-14 in the far loop.
-- neighbours.js uses 112.5 mm for a full-height traveller. Keep the three swallows in breeze.js. Four white foxes pass under both tracks between z=-5.4 and -7.82.
+- neighbours.js uses 112.5 mm for a full-height traveller. Keep the three swallows in breeze.js. Hares dash through the orchard and a child sometimes rides on a sled in population.js. Four white foxes pass under both tracks between z=-5.4 and -7.82.
 - population.js batches extra travellers and distant walkers. Keep groups clear of the reunion and postal stops. Both giant koi surface rarely in the far half of Lantern Marsh.
 1. On Quest pause mid-build, finish with one hand and check the first two shutter changes from an angle. Watch the carriage gaps through Flying Eight.
 2. Use https://kazkdp.github.io/playwall/?perf=1 (journey/performance.js) for local cadence, Game JS and optional GPU times. Test all worlds after 15 minutes.

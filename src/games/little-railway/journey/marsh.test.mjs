@@ -34,6 +34,8 @@ test('the shutter changes maps once, behind fully closed slats, on repeated trip
 
 test('marsh scenery leaves all wheelbases clear through the gates and around the willow',async()=>{
  const arts=await Promise.all(['LanternMarsh','Gates'].map(loadScene));
+ // Include the shaped canopy and ferry loft used in the live world.
+ lanternMarsh(new T.Group(),arts[0],new T.Vector3());
  const parts=[];
  for(const scene of arts){
    scene.updateMatrixWorld(true);

@@ -174,7 +174,7 @@ export function angler(land,water,reflect){
  const string=paint(land);
  string.box(0xfad577,0,.5,0,.0016,1,.0016);
  const line=string.done('Silk thread');
- const drop={age:10,x:0,z:0};
+ const drop={age:10,x:0,z:0,radius:.048,life:2.72};
  const tip=new T.Vector3(),lamp=new T.Vector3();
  const aboard=v=>v.multiplyScalar(boatScale).applyQuaternion(punt.quaternion).add(punt.position);
  line.scale.x=line.scale.z=boatScale;
@@ -232,6 +232,41 @@ function paws(parent,color){
      legs[i].position.x=.044*sin(a);
      legs[i].position.y=.046+.012*Math.max(0,(i?1:-1)*lift);
    }
+ };
+}
+
+// A brief dash through the strip of grass between the orchard and lane.
+// One kit occasionally follows, half a bound behind the adult.
+export function fieldHares(land,ground){
+ const k=paint(land);
+ k.oval(0x855137,0,.022,0,.032,.021,.018);
+ k.oval(cream,-.029,.029,0,.009,.009,.009);
+ k.oval(0xa96638,.027,.034,0,.015,.015,.014);
+ for(const side of [-1,1]){
+   k.oval(0x643432,.018,.053,side*.006,.005,.021,.005,.44+side*.22);
+   k.oval(ink,.032,.038,side*.011,.0025,.0025,.0025);
+   k.oval(0xb17847,side*.018,.008,side*.006,.015,.007,.007);
+ }
+ const shape=k.finish(true),pose=new T.Object3D();
+ land.remove(shape);
+ const hares=distant(new T.InstancedMesh(shape.geometry,shape.material,2));
+ hares.name='Orchard hares';hares.visible=false;hares.frustumCulled=false;
+ land.add(hares);
+ return (age,side)=>{
+   hares.visible=age>0&&age<3.9;
+   if(!hares.visible)return;
+   hares.count=side>0?2:1;
+   for(let i=0;i<hares.count;i++){
+     const u=T.MathUtils.clamp((age-.39*i)/3.5,0,1);
+     const step=(u*(i?10:8))%1;
+     const leap=sin(PI*step)**2;
+     const x=.79+side*(u-.5)*1.1,z=-3.32+.051*sin(PI*u)+.043*i;
+     pose.position.set(x,ground(x,z)+(.062-.012*i)*leap,z);
+     pose.rotation.set(0,side>0?0:PI,.27*sin(2*PI*step),'YXZ');
+     pose.scale.setScalar((i?.73:1)*ease(u,0,.07)*(1-ease(u,.93,1)));
+     pose.updateMatrix();hares.setMatrixAt(i,pose.matrix);
+   }
+   hares.instanceMatrix.needsUpdate=true;
  };
 }
 

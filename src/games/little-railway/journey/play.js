@@ -296,7 +296,7 @@ export function railway({audio,loadTrain,coachModel,PW,PH,group:stage,room,space
  const starts=[];
  let roomSegments,refreshInside,innerStart;
  let path,segments,points,builder,distance=parked,odometer=parked,elapsed=0,timer=0,dirty=true;
- let lastMagic=0,release=0,serviceTime=0,service,moment;
+ let lastLoad=-1,lastMagic=0,release=0,serviceTime=0,service,moment;
  let bridgeAnimating=false,lastStart=-1,bayRails;
  const remoteHands=new Map();
  function beginBuild(){
@@ -339,6 +339,14 @@ export function railway({audio,loadTrain,coachModel,PW,PH,group:stage,room,space
      moving.add(stock.root);
      riders=passengers(stock,clipPeople);
      clouds.length=0;
+   }
+   // Change the manifest only while the wagon is back inside the wall.
+   // Remember the previous load across swaps to another train.
+   if(stock.loads){
+     const n=stock.loads.length;
+     const pick=Math.floor(Math.random()*(lastLoad<0?n:n-1));
+     lastLoad=lastLoad<0?pick:(lastLoad+1+pick)%n;
+     stock.loads.forEach((item,i)=>{item.visible=i===lastLoad});
    }
    state.train=stock.name;
    alternate=stock.name!==emerald;

@@ -18,6 +18,10 @@ export function nextMoment(dest,round,random=Math.random){
    // both circuits to stay quiet, with no change midway through a visit.
    dest.visit=pair<4||random()<.69;
    const first=2*pair+1;
+   // One chance per visit, picked before the scenery is revealed.
+   // Give the ridge flock an introduction on one of the first two runs.
+   const discover=pair===0||(dest.land.name!=='Lantern Marsh'&&random()<.74);
+   dest.discovery=discover?first+Math.floor(random()*2):0;
    if(dest.land.name==='Honeywind Hills'){
      dest.outing=first+(pair<4?0:Math.floor(random()*2));
    }
@@ -25,7 +29,10 @@ export function nextMoment(dest,round,random=Math.random){
    if(dest.land.name==='Starfall Summit'){
      dest.outing=first+Math.floor(random()*2);
      dest.tide=(pair===3||random()<.4)?(dest.outing===first?first+1:first):0;
-     if(dest.tide)dest.visit=true;
+     if(dest.tide){
+       dest.visit=true;
+       if(dest.discovery)dest.discovery=dest.outing;
+     }
    }
  }
  const options=moments[dest.land.name].filter(k=>k!==dest.previous);
@@ -34,7 +41,7 @@ export function nextMoment(dest,round,random=Math.random){
  if(!tide&&options.length&&random()<.58){
    kind=dest.previous=options[Math.floor(random()*options.length)];
  }else dest.previous=null;
- return {kind,tide,visit:dest.visit,outing:dest.outing===round,side:random()<.5?1:-1,start:2+random()*5};
+ return {kind,tide,discovery:dest.discovery===round,visit:dest.visit,outing:dest.outing===round,side:random()<.5?1:-1,start:2+random()*5};
 }
 
 const {sin,cos,PI}=Math;

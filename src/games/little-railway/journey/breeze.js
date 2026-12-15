@@ -36,7 +36,7 @@ function swallows(parent){
  const geo=new T.BufferGeometry();
  geo.setAttribute('position',new T.Float32BufferAttribute(points,3));
  geo.setAttribute('color',new T.Float32BufferAttribute(pigments,3));
- const beat=new T.InstancedBufferAttribute(new Float32Array(3),1);
+ const beat=new T.InstancedBufferAttribute(new Float32Array(7),1);
  geo.setAttribute('beat',beat);
  const material=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true});
  material.onBeforeCompile=shader=>{
@@ -47,13 +47,31 @@ function swallows(parent){
      transformed.x*=1.-.39*beat*beat*smoothstep(.012,.075,abs(position.x));
    `);
  };
- const flock=new T.InstancedMesh(geo,material,3);
- flock.name='Swallows';flock.visible=false;flock.frustumCulled=false;parent.add(flock);
+ const flock=new T.InstancedMesh(geo,material,beat.count);
+ flock.name='Swallows';flock.count=3;flock.visible=false;flock.frustumCulled=false;parent.add(flock);
  const pose=new T.Object3D(),ahead=new T.Vector3();
- return function fly(age){
-   flock.visible=age>0&&age<10;
+ // The birds scatter away from the approaching engine, then catch
+ // one rising current. Reuse the close flight's wings and draw call.
+ function scatter(i,perch,age){
+   const t=Math.max(0,age-.064*i),u=Math.min(1,t/4.3);
+   const drift=Math.sin(i*17),rise=1-Math.exp(-3*t);
+   pose.position.set(perch.x-.067*i-t*(.59+.15*drift),
+     perch.y+.036+rise*(.46+.16*Math.sin(4*i))+.29*u+.054*Math.sin(3*t+i),
+     perch.z-.12-t*(.55+.26*Math.cos(i*7))-.21*t*t);
+   pose.rotation.set(-.72*(1-rise),-2.22-.72*u,.42*Math.sin(t*2+.7*i),'YXZ');
+   pose.scale.setScalar((.5+.06*drift)*ease(t,0,.14)*(1-ease(u,.62,1)));
+   beat.setX(i,.17+Math.sin(27*t+2*i)*(.88-.53*ease(u,.18,.53)));
+ }
+ return function fly(age,perch,elapsed){
+   flock.visible=perch?elapsed<4.7:age>0&&age<10;
    if(!flock.visible)return;
-   for(let i=0;i<3;i++){
+   flock.count=perch?beat.count:3;
+   for(let i=0;i<flock.count;i++){
+     if(perch){
+       scatter(i,perch,elapsed);
+       pose.updateMatrix();flock.setMatrixAt(i,pose.matrix);
+       continue;
+     }
      const t=age-.26*i,u=T.MathUtils.clamp(t/9.4,0,1);
      flight.getPoint(u,pose.position);
      flight.getPoint(Math.min(1,u+.002),ahead);
@@ -108,9 +126,9 @@ function seeds(parent,wet){
 export function breeze(parent,wet=false){
  const drift=seeds(parent,wet);
  const fly=wet?null:swallows(parent);
- return (t,engine,dusk,returnAge)=>{
+ return (t,engine,dusk,returnAge,perch,elapsed)=>{
    drift(t,engine,ease(dusk,.54,.98));
-   fly?.(returnAge);
+   fly?.(returnAge,perch,elapsed);
  };
 }
 

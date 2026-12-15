@@ -178,6 +178,9 @@ export function skyWorld(root,w,h,y,painting,billows,windroot,gateModel,skyHooks
  const body=windroot??new T.Group();
  islandAnchor(land).add(body);
  const wind=breeze(land);
+ // Start the flight as the engine comes into sight of one of the two
+ // signal shelves. The stop can take as long as it needs to.
+ const perches=[line.at(line.ridge+.22),line.at(line.ridge+.98)];
  const crown=body.getObjectByName('LR_Canopy');
  if(crown)leafSprays(crown);
  if(gateModel)land.add(gateModel);
@@ -186,7 +189,7 @@ export function skyWorld(root,w,h,y,painting,billows,windroot,gateModel,skyHooks
  if(skyHooks){
    const k=kit(land);
    for(const [i,kind,offset] of [[0,'Banner',.030],[1,'PostLamp',.017]]){
-     const p=line.at(line.ridge+.22+i*.76);
+     const p=perches[i].clone();
      k.box(wood,p.x,p.y-.028,p.z-.076,.031,.014,.13);
      p.x+=offset*.86;p.z-=.122;p.y-=.021;
      skyHooks.push({i,p,kind,size:.86});
@@ -208,7 +211,11 @@ export function skyWorld(root,w,h,y,painting,billows,windroot,gateModel,skyHooks
    time+=dt;
    charge=T.MathUtils.damp(charge,progress,4,dt);
    animate(time,dusk,!event||event.kind==='meteor'?returnAge:0,event?.gust);
-   wind(time,engine,dusk,!event?returnAge:event.kind==='swallows'?returnAge-event.start:0);
+   const perch=event?.discovery?perches[event.side>0?0:1]:null;
+   if(perch&&returnAge>0&&engine?.distanceToSquared(perch)<.56**2)event.liftoff??=time;
+   const age=!event?returnAge:event.kind==='swallows'?returnAge-event.start:0;
+   const lifted=event?.liftoff!==undefined;
+   wind(time,engine,dusk,age,lifted?perch:null,lifted?time-event.liftoff:0);
    if(light)light.charge.value=charge;
    // A few windows crossing a high pass, far beyond the signal shrine.
    // They disappear into the same cloud bank without a second train model.
