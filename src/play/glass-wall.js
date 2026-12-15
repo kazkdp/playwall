@@ -101,6 +101,25 @@ function strip(pts, offsets, alphas, color, closed = true) {
   geo.setAttribute('position', new BufferAttribute(pos, 3)); geo.setAttribute('color', new BufferAttribute(col, 4)); geo.setIndex(idx);
   return geo;
 }
+// Several strips (same layout: position + rgba colour + index) in one
+// geometry, so they draw as one (Kas 2026-12-15: lighten the hub; it was
+// ~330 draws a frame per eye). Strips are drawn in the order given.
+export function mergeStrips(geos) {
+  let nv = 0, ni = 0;
+  for (const g of geos) { nv += g.attributes.position.count; ni += g.index.count; }
+  const pos = new Float32Array(nv * 3), col = new Float32Array(nv * 4), idx = new Uint32Array(ni);
+  let v = 0, i = 0;
+  for (const g of geos) {
+    pos.set(g.attributes.position.array, v * 3); col.set(g.attributes.color.array, v * 4);
+    const src = g.index.array;
+    for (let j = 0; j < src.length; j++) idx[i + j] = src[j] + v;
+    v += g.attributes.position.count; i += src.length;
+    g.dispose();
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new BufferAttribute(pos, 3)); geo.setAttribute('color', new BufferAttribute(col, 4)); geo.setIndex(new BufferAttribute(idx, 1));
+  return geo;
+}
 const lineMat = additive => new MeshBasicMaterial({
   vertexColors: true, transparent: true, depthWrite: false, toneMapped: false, side: DoubleSide,
   blending: additive ? AdditiveBlending : NormalBlending,
@@ -108,23 +127,26 @@ const lineMat = additive => new MeshBasicMaterial({
 
 // A neon tube round a hex of radius r: bright core, soft glow, and a faint
 // cut line just inside, like the edge of the hole in the glass. shade: on
-// light glass, a soft dark band under the tube so it stays crisp.
-export function neonHex(r, { core = .003, glow = .014, color = NEON, glowColor = NEON_GLOW, cut = true, shade = 0 } = {}) {
+// light glass, a soft dark band under the tube so it stays crisp. With a
+// shade, the cut line is drawn in the shade's mesh (one draw for both; it
+// fades with the shade's opacity): then `cut` is null. cutColor: its colour.
+export function neonHex(r, { core = .003, glow = .014, color = NEON, glowColor = NEON_GLOW, cut = true, shade = 0, cutColor = color } = {}) {
   const pts = hexPoints(r), group = new Group();
   const glowMesh = new Mesh(strip(pts, [-glow, 0, glow], [0, 1, 0], glowColor), lineMat(true));
   const coreMesh = new Mesh(strip(pts, [-core / 2, core / 2], [1, 1], color), lineMat(false));
   glowMesh.renderOrder = 5; coreMesh.renderOrder = 6;
   group.add(glowMesh, coreMesh);
+  const o = -(core / 2 + .004), cutStrip = a => strip(pts, [o - .0006, o + .0006], [a, a], cutColor);
   let shadeMesh = null;
   if (shade) {
     const e = core / 2 + .0016, w = glow * .9;
-    shadeMesh = new Mesh(strip(pts, [-w, -e, e, w], [0, shade, shade, 0], SHADE), lineMat(false));
+    const band = strip(pts, [-w, -e, e, w], [0, shade, shade, 0], SHADE);
+    shadeMesh = new Mesh(cut ? mergeStrips([band, cutStrip(.25)]) : band, lineMat(false));
     shadeMesh.renderOrder = 4; group.add(shadeMesh);
   }
   let cutMesh = null;
-  if (cut) {
-    const o = -(core / 2 + .004);
-    cutMesh = new Mesh(strip(pts, [o - .0006, o + .0006], [1, 1], color), lineMat(false));
+  if (cut && !shade) {
+    cutMesh = new Mesh(cutStrip(1), lineMat(false));
     cutMesh.material.opacity = .25; cutMesh.renderOrder = 6; group.add(cutMesh);
   }
   return { group, core: coreMesh, glow: glowMesh, cut: cutMesh, shade: shadeMesh };
@@ -312,25 +334,31 @@ export function portal(slot, game, ref, { shade = 0 } = {}) {
   stencil(world, ref);
   // The tube's colours live on its materials (white vertex colours), so the
   // play system can turn it towards the game's colour when you reach for it.
-  const neon = neonHex(r, { shade, color: 0xffffff, glowColor: 0xffffff });
-  neon.core.material.color.set(NEON); neon.glow.material.color.set(NEON_GLOW); neon.cut.material.color.set(NEON);
+  const neon = neonHex(r, { shade, color: 0xffffff, glowColor: 0xffffff, cutColor: NEON });
+  neon.core.material.color.set(NEON); neon.glow.material.color.set(NEON_GLOW); neon.cut?.material.color.set(NEON);
   neon.group.position.z = .001;
   // Stepped rings (0.19, Kas's hub redesign): the opening goes back into the
   // dimension in three steps of STEP, each a smaller neon ring in the game's
   // accent colour, fainter the deeper it is. A real recess behind the hole
   // (not leaned like the world), so it shifts as you move your head.
-  const accent = new Color(game.accent ?? game.color), steps = new Group(), rings = [];
+  // All three rings are one mesh for their cores and one for their glows,
+  // each ring's colour and fade baked into its vertices.
+  const accent = new Color(game.accent ?? game.color), steps = new Group(), cores = [], glows = [];
   for (let k = 1; k <= 3; k++) {
-    const n = neonHex(r * (1 - .085 * k), { core: .0024, glow: .011, cut: false, color: 0xffffff, glowColor: 0xffffff });
-    n.core.material.color.copy(accent).lerp(WHITE, .45 / k); n.glow.material.color.copy(accent);
-    n.group.position.z = -STEP * k; steps.add(n.group);
-    rings.push({ ...n, a: 1 - .27 * k });
+    const pts = hexPoints(r * (1 - .085 * k)), a = 1 - .27 * k, z = -STEP * k;
+    glows.push(strip(pts, [-.011, 0, .011], [0, a, 0], accent).translate(0, 0, z));
+    cores.push(strip(pts, [-.0012, .0012], [a, a], accent.clone().lerp(WHITE, .45 / k)).translate(0, 0, z));
   }
+  const ringGlow = new Mesh(mergeStrips(glows), lineMat(true)), ringCore = new Mesh(mergeStrips(cores), lineMat(false));
+  ringGlow.renderOrder = 5; ringCore.renderOrder = 6;
+  steps.add(ringGlow, ringCore);
+  const rings = [{ core: ringCore, glow: ringGlow, a: 1 }];
   stencil(steps, ref);
   root.add(mask, world, steps, neon.group);
   // Press target at the glass: the SDK entity's object. Invisible; the
   // portal hangs off it.
-  const volume = new Mesh(new CylinderGeometry(r * .92, r * .92, .05, 6).rotateX(Math.PI / 2), new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+  // (never drawn: touch tests its shape, not its material)
+  const volume = new Mesh(new CylinderGeometry(r * .92, r * .92, .05, 6).rotateX(Math.PI / 2), new MeshBasicMaterial({ visible: false }));
   volume.position.set(slot.x, slot.y, .008);
   root.position.z = -.008;
   volume.add(root);
