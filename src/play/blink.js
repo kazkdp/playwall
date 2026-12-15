@@ -3,8 +3,8 @@
 // moves it with your head as best it can, so everything we draw seems to
 // slide with you and snap back. The real room (passthrough) is drawn by the
 // headset itself and stays smooth whatever the page does.
-// So a heavy game opens with its eye shut: everything we draw fades out, only
-// a small pilot light stays in the portal, and the heavy work (loading,
+// So a heavy game opens with its eye shut: everything we draw fades out, the
+// loading hex (loading-hex.js, a layer the Quest draws itself) stays, and the heavy work (loading,
 // building, the game's first frames) happens while there is nothing of ours
 // to slide. The eye opens only once the frames are calm again.
 // Custom on purpose: the SDK has no loading cover. Done by changing the
@@ -12,7 +12,7 @@
 // onAfterRender), so no game or wall code has to know about it, and nothing
 // that changes a shader (transparent, blending) is touched.
 
-export const BLINK_SHUT = .22;   // s to fade out
+export const BLINK_SHUT = .35;   // s to fade out (the wall folds into the loading hex)
 export const BLINK_OPEN = .3;    // s to fade back in
 export const BLINK_MAX = 8;      // s; never keep the eye shut longer than this
 export const CALM_MS = 30;       // a frame this short counts as calm (Quest: 11-14 ms),
@@ -20,7 +20,7 @@ export const CALM_MS = 30;       // a frame this short counts as calm (Quest: 11
 export const CALM_FRAMES = 4;    // calm frames in a row before the eye opens
 
 // scene: the SDK world's scene. roots(): what to fade (the wall and the game).
-// Materials with userData.noBlink stay (the pilot light). Returns
+// Materials with userData.noBlink stay. Returns
 // {k, set(k)}: k is 0 open .. 1 shut.
 export function createBlink(scene, roots) {
   let k = 0;

@@ -51,11 +51,12 @@ import { createUnfold } from './portal-unfold.js';
 import { createOrbStream } from './orb-stream.js';
 import { createPrewarm } from './prewarm.js';
 import { createBlink, calmCounter, heavyGames, BLINK_SHUT, BLINK_OPEN, BLINK_MAX, CALM_FRAMES } from './blink.js';
+import { createLoadingHex, wallPose } from './loading-hex.js';
 import { handShape } from './hand-shape.js';
 import { Wall } from '../wall/wall-state.js';
 import { playSpace, readPlanes } from '../wall/play-space.js';
 import { glassLayout, ringSocket } from '../wall/hex-layout.js';
-import { createFx, disposeTree, sfx, clamp01, easeOutBack, PENTA, rand, animateVacuumOut, tickSpills, clearSpills, glowPlane } from '../games/kit.js';
+import { createFx, disposeTree, sfx, clamp01, easeOutBack, PENTA, rand, animateVacuumOut, tickSpills, clearSpills } from '../games/kit.js';
 import { GAMES } from '../games/index.js';
 
 const FACE_Z = .018;          // where games are drawn, just in front of the glass
@@ -72,6 +73,7 @@ const LIFT = .09;                 // how far the chosen portal comes out of the 
 const LIFT_AT = .5, LIFT_T = .45; // when it starts to come out, and for how long
 const BUILD_AT = .06;              // the game is built hidden just after the press
 const POP = 1.0;                  // it pops and the game starts to unfold
+const HEX_FILL = .25, HEX_BURST = .45; // the loading hex: its rim fills, then it bursts (s)
 // Portal Unfold (0.19, portal-unfold.js): at the pop a neon loop morphs from
 // the portal's hex out to the wall's border in UNFOLD_T s and the wall game
 // is revealed inside it, its pieces spilling out of the portal (kit.js
@@ -120,10 +122,9 @@ export class PlaySystem extends createSystem({
     this.lift = null;         // the glowing box edges of the lifted portal
     this.blinkSt = null;      // a heavy game opening with the wall's eye shut (blink.js)
     this.blinker = null;      // made once the SDK scene is there
-    this.heavy = heavyGames(); // games that needed it before shut the eye at the press
+    this.heavy = heavyGames(); // games that needed it before: built only once the loading hex is up
+    this.hex = createLoadingHex(world); // the loading hex, an SDK quad layer (loading-hex.js)
     this.usualGap = 0;        // ms between frames on the hub, to tell a calm frame
-    this.pilot = glowPlane(.05, 0xffffff, 0); this.pilot.material.userData.noBlink = true;
-    this.pilot.visible = false; this.pilot.renderOrder = 50; this.root.add(this.pilot);
     this.others = []; this.dmax = 1; // what gets pulled into the opened portal
     this.empties = [];        // empty glass-wire slots
     this.frame = null;        // outline of the wall the adult set
@@ -328,7 +329,7 @@ export class PlaySystem extends createSystem({
   // Remove the launch's own pieces: the unfold loop and the box edges.
   clearLaunch() {
     this.unfoldFx.hide();
-    this.blinkSt = null; this.blinker?.set(0); this.pilot.visible = false;
+    this.blinkSt = null; this.blinker?.set(0); this.hex.hide();
     if (this.warp) { this.warp.mesh.visible = false; this.warp.mesh.parent?.remove(this.warp.mesh); }
     if (this.lift) { this.root.remove(this.lift.group); disposeTree(this.lift.group); this.lift = null; }
   }
@@ -527,8 +528,10 @@ export class PlaySystem extends createSystem({
     // and the tool well. A wall game shows at the pop, a room game just after;
     // if it is still warming then, the lifted box keeps charging (glowing
     // pulses) until it is ready, at most WARM_MAX s.
-    // (with the eye shut early, once it is dark)
-    if (!this.current && t > BUILD_AT && L.game.module && (!this.blinkSt || this.blinker.k >= 1)) this.createHidden(L.game, width, height);
+    // A game that was heavy before is built only once the loading hex is up
+    // and the wall is dark, so the press, the gather and the lift stay smooth.
+    const later = this.heavy.has(L.game.id) && !(this.blinkSt && this.blinker.k >= 1);
+    if (!this.current && t > BUILD_AT && L.game.module && !later) this.createHidden(L.game, width, height);
     const showAt = W.room ? POP + .05 : POP - .05;
     // with the eye shut, a room game is shown (in the dark) before the pop,
     // so its first frames happen unseen too
@@ -545,10 +548,9 @@ export class PlaySystem extends createSystem({
     const creep = .85 * (1 - Math.exp(-C.age / 1.6));
     C.shown = Math.min(warmDone ? 1 : Math.max(raw * .95, creep, C.shown), C.shown + dt * (warmDone ? 3.5 : 1.1));
     let holding = t >= POP - .05 && !this.popDone && this.toolGo && C.shown < 1;
-    // A heavy game (not warm by the pop) opens with the wall's eye shut; one
-    // that was heavy before shuts it at the press (tool games once the tool is on).
-    const early = this.heavy.has(L.game.id) && !this.popDone && this.toolGo && t >= BUILD_AT * .5;
-    if ((holding || early) && !this.blinkSt && !this.popDone) this.blinkSt = this.startBlink(L);
+    // A heavy game (not warm by the pop) opens with the wall's eye shut: the
+    // wall collapses into the loading hex while it loads (blink.js, loading-hex.js).
+    if (holding && !this.blinkSt) this.blinkSt = this.startBlink(L);
     if (this.blinkSt) { const keep = this.blink(dt, L, holding); holding = keep && !this.popDone && t >= POP - .05; }
     if (holding) { t = this.phaseT = POP - .05; this.charging = (this.charging ?? 0) + dt; }
     else this.charging = 0;
@@ -614,15 +616,19 @@ export class PlaySystem extends createSystem({
   }
   // The blink (blink.js): the wall's eye shuts while a heavy game loads, builds
   // and draws its first frames, and opens with the pop once frames are calm.
+  // Meanwhile the lifted portal box becomes the loading hex (loading-hex.js):
+  // a quad layer the Quest draws itself, so it stays put through a frozen
+  // frame. When the game is ready the hex completes its charge and bursts.
   startBlink(L) {
     const W = this.world;
     this.blinker ??= W.scene ? createBlink(W.scene, () => [this.root, ...(this.warm?.extras ?? [])]) : null;
     if (!this.blinker) return null;
     this.heavy.add(L.game.id);
-    // a soft hum that dips down as the eye shuts
+    // a soft breath in as the wall folds into the hex
     sfx.tone({ type: 'sine', f: 392, f2: 147, a: .05, d: BLINK_SHUT + .2, peak: .035 });
+    sfx.noise({ type: 'bandpass', f: 2400, f2: 600, a: .05, d: BLINK_SHUT + .15, peak: .02, q: 2 });
     const now = performance.now();
-    return { t0: now, last: now, t: 0, open: false, sched: 0, calm: calmCounter(this.usualGap) };
+    return { t0: now, last: now, t: 0, open: false, sched: 0, burst: 0, fillT: 0, charge: this.charge?.shown ?? 0, calm: calmCounter(this.usualGap) };
   }
   // One frame of the blink; returns whether the launch keeps holding.
   blink(dt, L, holding) {
@@ -636,8 +642,10 @@ export class PlaySystem extends createSystem({
       const ready = cur && cur.inst?.ready !== false && w?.game === cur && w.done && w.shown && this.phaseT >= POP - .05;
       if ((this.blinker.k >= 1 && ready && calm >= CALM_FRAMES) || B.t > BLINK_MAX) {
         B.open = true; this.charge.shown = 1;
+        // the charge completes and the hex bursts: a rising shimmer into the pop
+        sfx.tone({ type: 'sine', f: 330, f2: 880, a: .02, d: HEX_FILL + .05, peak: .03 });
       }
-      // Heartbeats in the dark, scheduled a second ahead on the audio clock,
+      // Heartbeats while it loads, scheduled a second ahead on the audio clock,
       // so they keep time even while a frame is frozen.
       while (!B.open && B.sched < B.t + 1) {
         const at = Math.max(0, B.sched - B.t);
@@ -645,18 +653,21 @@ export class PlaySystem extends createSystem({
         sfx.tone({ type: 'sine', at: at + .24, f: 88, f2: 55, d: .2, peak: .03 });
         B.sched += .9;
       }
-    } else this.blinker.set(k0 - dt / BLINK_OPEN);
-    // The pilot light: a small glow in the game's colour where the portal was.
-    const k = this.blinker.k, P = this.pilot;
-    P.visible = k > .01;
-    if (P.visible) {
-      P.position.set(L.cell.x, L.cell.y, Math.max(0, L.lz) + .012);
-      P.material.color.set(L.game.color);
-      P.material.opacity = k * (.55 + .25 * Math.sin(B.t * 6.5));
-      P.scale.setScalar(.6 + .4 * k);
     }
-    if (B.open && k <= 0) { this.blinkSt = null; P.visible = false; }
-    return holding || !B.open;
+    // The charge on the hex rim follows the launch charge and fills up fast at the end.
+    B.charge += ((B.open ? 1 : this.charge.shown * .97) - B.charge) * Math.min(1, dt * (B.open ? 1 / HEX_FILL * 3 : 4));
+    // Opening: the rim fills, then the hex bursts as the wall comes back and the game pops.
+    const filling = B.open && B.charge < .995 && B.burst === 0 && B.fillT < HEX_FILL;
+    if (B.open) B.fillT += dt;
+    if (B.open && !filling) { B.burst = Math.min(1, B.burst + dt / HEX_BURST); this.blinker.set(k0 - dt / BLINK_OPEN); }
+    const k = this.blinker.k;
+    // heartbeat glow on the same clock as the sound
+    const ph = B.t % .9, beat = B.open ? 0 : Math.exp(-ph * 9) + (ph > .24 ? .6 * Math.exp(-(ph - .24) * 9) : 0);
+    const pose = wallPose(this.root, L.cell.x, L.cell.y, Math.max(0, L.lz) + .004);
+    this.hex.set({ ...pose, r: L.cell.r * L.rs, color: L.game.color, fade: B.open ? 1 - smooth((B.burst - .7) / .3) : smooth(k), charge: B.charge, beat: Math.min(1, beat), burst: B.burst, dt });
+    if (B.open && B.burst >= 1 && k <= 0) { this.blinkSt = null; this.hex.hide(); }
+    // the pop waits for the burst
+    return holding || !B.open || filling;
   }
   // Hyperjump charge, per frame: the hyperspace streaks in the portal speed
   // up with the charge and fade out at the pop; while it holds, sparks
