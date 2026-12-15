@@ -669,3 +669,9 @@ Save point `claude/backup-before-slingshot-polish` (main 1e929d6).
 
 ## 2026-12-11 — graveyard for retired games
 - Kas retired Slingshot Smash and Bead Wall. Instead of deleting them, they live in a top-level `graveyard/` folder (outside `src/` and `tests/`, so nothing builds or tests them). Agents ignore it unless Kas names something in it. Slingshot's `lazyHavok` Vite plugin was removed with it (no other game uses Havok).
+
+## 2026-12-15 — the blink, and the loading plan for bigger games
+- Kas: games will grow 3-4x (Little Railway lags on open). Decided with Kas: (1) the blink now (src/play/blink.js): hide heavy frames by fading out what we draw, since passthrough stays smooth; (2) next, load on intent (the game a hand reaches for) with the last 1-2 kept warm under a memory cap, NOT every game preloaded (the train alone is ~100 MB of GPU textures); (3) for big games, streaming (first area fast, rest while playing) and compressed (KTX2) textures as a kit standard so every agent builds that way. A Meta Store release is a packaged web app (PWA); it needs a service worker to keep game files on the headset, but the per-open build/GPU work stays, so this plan holds there too. Store packaging waits for Kas.
+- Draw-call audit (IWER, both eyes): hub ~1000 draws (368 meshes, 244 see-through); games 28-270, max ~290k triangles. Quest renders multiview, so per-eye cost is lower than these counts suggest. Flumpkins are limited by fur shells (fill), not draws. Wall merge agreed with Kas as the next core job.
+- Results: 189/189 tests, build, IWER checks in NEXT.md. Not tested on Quest.
+
