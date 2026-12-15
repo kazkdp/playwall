@@ -22,14 +22,13 @@ export function wayside(batch,scenery,skyHooks){
   function put(o){
     dummy.updateMatrix();o.setMatrixAt(o.count++,dummy.matrix);
   }
-  return function animate(fixtures,starts,now,dt,train,glow,room=[],railStarts=[]){
+  return function animate(fixtures,starts,now,dt,train,glow){
     for(const o of pools)o.count=0;
     phase+=dt*(1.32+.31*Math.sin(now*.97));
     const n=skyHooks?.length??0;
-    for(let j=-n;j<fixtures.length+room.length;j++){
-      const hanging=j>=fixtures.length;
-      const {i,p,kind,size,yaw=0,swing=0}=j<0?skyHooks[j+n]:hanging?room[j-fixtures.length]:fixtures[j];
-      const start=hanging?railStarts[i]:starts[i];
+    for(let j=-n;j<fixtures.length;j++){
+      const {i,p,kind,size,yaw=0}=j<0?skyHooks[j+n]:fixtures[j];
+      const start=starts[i];
       if(j>=0&&start==null)continue;
       const t=j<0?1:Math.min(1,(now-start-.22)/.23);
       if(t<=0)continue;
@@ -44,7 +43,7 @@ export function wayside(batch,scenery,skyHooks){
         put(wings);
       }else if(extras[kind]){
         dummy.rotation.set(0,yaw,0);
-        if(kind==='Bell')dummy.rotation.z=swing+(.04+.28*breeze)*Math.sin(now*6);
+        if(kind==='Bell')dummy.rotation.z=(.04+.28*breeze)*Math.sin(now*6);
         if(kind==='Banner')dummy.rotation.x=.04*Math.sin(now*2+i);
         if(kind==='Sock'){
           dummy.rotation.y=.23*Math.sin(now*1.8);
@@ -58,7 +57,7 @@ export function wayside(batch,scenery,skyHooks){
           glow(bulb.x,bulb.y,bulb.z,.047*scale);
         }
       }else{
-        const sway=swing+.06*Math.sin(2.3*now+i)+.13*breeze*Math.sin(6*now+i);
+        const sway=.06*Math.sin(2.3*now+i)+.13*breeze*Math.sin(6*now+i);
         dummy.rotation.set(.052*Math.cos(now*1.7+i),0,sway);
         put(lights);
         bulb.set(0,-.059,0).applyMatrix4(dummy.matrix);

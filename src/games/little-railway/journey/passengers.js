@@ -149,7 +149,7 @@ export function passengers(stock,clip,random=Math.random){
    scarf.setXYZW(n,colour.r,colour.g,colour.b,stance);
    n++;
  }
- return {seats,cars,draw(t,sighting=0,bulbs){
+ return {seats,cars,spare:last.seats[tram?3:0],draw(t,sighting=0,bulbs){
    time.value=t;
    n=0;
    for(const {body,frame,layout,people,index} of cars){

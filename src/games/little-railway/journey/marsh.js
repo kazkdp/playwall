@@ -1,5 +1,5 @@
 import {bramble,sunset} from './fleet.js';
-import {angler,skiff} from './neighbours.js';
+import {angler,skiff,flotilla} from './neighbours.js';
 import {shower} from './weather.js';
 import {koi,waterLilies} from './koi.js';
 import {breeze} from './breeze.js';
@@ -284,6 +284,7 @@ export function lanternMarsh(root,model,beam,visitors=true){
      copy.quaternion.set(-o.quaternion.x,o.quaternion.y,-o.quaternion.z,o.quaternion.w);
    };
  });
+ const boats=visitors&&flotilla(land,water);
  const fish=visitors&&angler(land,water,o=>mirror(land,o,clock));
  const pose=new T.Object3D();
  // Small paired rings following a drop or a fish, away from the clear lane.
@@ -308,7 +309,7 @@ export function lanternMarsh(root,model,beam,visitors=true){
  pools.renderOrder=2;pools.frustumCulled=false;land.add(pools);
  const sources=[...poles,[.16,.32,-2.42],beam];
  let charge=0;
- return {land,train,animate(dt,dusk,glow,unloaded,visit=true,wet=0){
+ return {land,train,animate(dt,dusk,glow,unloaded,visit=true,wet=0,pair=0){
    rain.value=wet;
    if(showering)showering.visible=wet>.001;
    charge=T.MathUtils.damp(charge,unloaded/6,3,dt);
@@ -318,14 +319,15 @@ export function lanternMarsh(root,model,beam,visitors=true){
    for(const fn of doubles)fn();
    lilies(glow);
    const drops=swim(t);
-   const float=fish&&fish(t,dt,glow,visit,wet);
+   if(boats)boats(t,pair,glow,wet);
+   const float=fish&&fish(t,dt,glow,visit,wet,drops);
    rings.count=0;
    for(let j=0;j<drops.length+(float?1:0);j++){
      const {x,z,age}=drops[j]??float;
      for(let i=0;i<2;i++){
-       const u=T.MathUtils.clamp((age-.27*i)/2.72,0,1);
+       const u=T.MathUtils.clamp((age-.36*i)/(j===drops.length?2.72:4.5),0,1);
        if(u<=0||u>=1)continue;
-       const r=.006+(j===drops.length?.048:.091)*(1-(1-u)**1.5);
+       const r=.006+(j===drops.length?.048:.39)*(1-(1-u)**1.5);
        pose.position.set(x,water+.002,z);
        pose.scale.set(r,1,r*.89);pose.updateMatrix();
        rings.setMatrixAt(rings.count,pose.matrix);

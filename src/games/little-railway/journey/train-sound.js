@@ -55,5 +55,11 @@ export function trainSound(sfx){
    bell(659,.18,.027);
    bell(988,.62,.021);
  }
- return {signal,platform,roll,answer};
+ function footsteps(count){
+   // Brief, muffled wooden footfalls between the door sounds.
+   for(let i=0;i<2+count;i++){
+     sfx.noise({f:480+i%2*130,f2:185,d:.087,a:.009,at:.51+i*.31,peak:.009});
+   }
+ }
+ return {signal,platform,roll,answer,footsteps};
 }

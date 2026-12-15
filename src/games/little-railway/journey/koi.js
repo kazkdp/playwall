@@ -57,7 +57,7 @@ export function koi(land,clock,water,lamp,pane){
        local=position;
        vec3 p=position;
        float flex=.5-p.z;
-       p.x+=.126*flex*flex*sin(3.2*clock+kind*3.-flex*6.);
+       p.x+=.126*flex*flex*sin(1.73*clock+kind*3.-flex*6.);
        p.x+=.004*sin(73.*p.z+clock*1.3);
        point=(instanceMatrix*vec4(p,1.)).xyz;
        gl_Position=projectionMatrix*modelViewMatrix*vec4(point,1.);
@@ -89,35 +89,45 @@ export function koi(land,clock,water,lamp,pane){
        // A passing stripe of refracted light along the upper flank.
        float glint=smoothstep(.48,.99,sin(point.z*29.+point.x*13.+clock*1.35));
        c+=vec3(.28,.19,.065)*glint*back*rise;
-       gl_FragColor=vec4(max(c,vec3(.0)),(.025+.74*rise+.12*light*rise)*(.72+.28*back));
+       gl_FragColor=vec4(max(c,vec3(.0)),(.74+.12*light)*rise*(.72+.28*back));
        #include <tonemapping_fragment>
        #include <colorspace_fragment>
      }`
  }),2);
  fish.name='Koi';fish.frustumCulled=false;land.add(fish);
  const pose=new T.Object3D();
+ // One deep run by the punt and one between the gate lights. At maximum
+ // depth even the dorsal fin lies below the shader's visibility limit.
  const shoal=[
-   [-.38,-3.59,1.76,.72,.35,.103],
-   [.64,-5.26,1.95,.72,.29,-.084]
+   [0,-2.18,1.64,.58,1.63,.107],
+   [1.02,-6.17,1.49,.62,1.38,-.093]
  ];
  const drops=shoal.map(()=>({x:0,z:0,age:10}));
+ let next=19+Math.random()*7,visitor=0;
  return t=>{
+   const age=t-next;
+   fish.visible=Math.abs(age)<5;
    for(let i=0;i<shoal.length;i++){
-     const [x,z,w,h,size,rate]=shoal[i],a=t*rate+i*2.1+1.32;
-     const period=i?14:11,age=(t+i*3.27)%period;
-     const depth=.265-.19*cos(age*tau/period);
+     const [x,z,w,h,size,rate]=shoal[i],a=age*rate+PI/2;
+     const rise=i===visitor?1-T.MathUtils.smoothstep(Math.abs(age),.42,5):0;
+     const depth=.74-(.74-.089*size)*rise;
      pose.position.set(x+w*cos(a),water-depth,z+h*sin(a));
      pose.rotation.y=Math.atan2(-w*sin(a)*rate,h*cos(a)*rate);
-     pose.scale.setScalar(size);pose.updateMatrix();fish.setMatrixAt(i,pose.matrix);
-     // Leave the ring where the fish surfaced, even as the tail swims on.
+     pose.scale.setScalar(i===visitor?size:0);pose.updateMatrix();fish.setMatrixAt(i,pose.matrix);
      const drop=drops[i];
-     if(age<drop.age){
-       drop.x=pose.position.x+.24*size*sin(pose.rotation.y);
-       drop.z=pose.position.z+.24*size*cos(pose.rotation.y);
-     }
-     drop.age=age;
+     if(i===visitor&&age>=0&&age<5){
+       if(drop.age>age){
+         drop.x=pose.position.x+.13*size*sin(pose.rotation.y);
+         drop.z=pose.position.z+.13*size*cos(pose.rotation.y);
+       }
+       drop.age=age;
+     }else drop.age=10;
    }
-   fish.instanceMatrix.needsUpdate=true;
+   if(age>=5){
+     visitor=1-visitor;
+     next=t+33+Math.random()*29;
+   }
+   if(fish.visible)fish.instanceMatrix.needsUpdate=true;
    return drops;
  };
 }

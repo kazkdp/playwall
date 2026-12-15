@@ -60,7 +60,12 @@ test('marsh ripples and falling petals stay in the window and reuse their instan
  const rings=scene.land.getObjectByName('Lily ripples');
  const leaves=scene.land.getObjectByName('Willow petals');
  assert.equal(scene.land.visible,false);
- scene.animate(.5,.68,()=>{},0);
+ // Wait for the angler's float. The koi can remain submerged for a whole lap.
+ for(let i=0;i<240;i++){
+   scene.animate(1/60,.68,()=>{},0);
+   if(rings.count)break;
+ }
+ assert.ok(rings.count);
  const first=rings.instanceMatrix.array.slice(),colors=rings.instanceColor,petals=leaves.instanceMatrix;
  for(let i=0;i<60;i++)scene.animate(1/60,1,()=>{},6);
  assert.equal(colors,rings.instanceColor);

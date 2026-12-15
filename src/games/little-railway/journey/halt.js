@@ -85,6 +85,7 @@ export function halt(land,line){
    friend?.dress(call.companion);
  }
  return {base,seat,book,animate(age,s,glow){
+   if(call)call.stationAge=age;
    staff(age,call,glow);
    if(call&&age>=0)call.age=age;
    spill.value=ease(age,0,.36)*(1-ease(age,2.04,2.46));
@@ -109,6 +110,7 @@ export function halt(land,line){
      return;
    }
    // Reverse the same short platform walk when a passenger boards.
+   age-=call?.delay??0;
    const board=call?.kind==='board';
    const u=board?1.73-age:age;
    const step=ease(u,.37,.95),walk=ease(u,.95,board?5.2:2.85);

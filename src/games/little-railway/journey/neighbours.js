@@ -178,13 +178,18 @@ export function angler(land,water,reflect){
  const tip=new T.Vector3(),lamp=new T.Vector3();
  const aboard=v=>v.multiplyScalar(boatScale).applyQuaternion(punt.quaternion).add(punt.position);
  line.scale.x=line.scale.z=boatScale;
- return (t,dt,glow,visit,rain=0)=>{
+ return (t,dt,glow,visit,rain=0,drops)=>{
    punt.visible=reflection.visible=line.visible=visit;
    if(!visit)return;
    const u=(t+.54*sin(.61*t))%43;
    const tug=Math.exp(-55*(u-3)**2)+Math.exp(-48*(u-3.65)**2);
-   const lift=Math.max(rain,ease(u,4,4.85)*(1-ease(u,5.3,6.9)));
-   const x=1.66+.37*cos(t*.066)+.49*rain,z=-5.61+.16*cos(t*.112)-.86*rain;
+   let lift=Math.max(rain,ease(u,4,4.85)*(1-ease(u,5.3,6.9)));
+   const x=1.66+.37*cos(t*.066)+.19*rain,z=-5.61+.16*cos(t*.112)-.86*rain;
+   for(const ring of drops){
+     if(ring.age<4&&Math.hypot(ring.x-x,ring.z-z)<1.3){
+       lift=Math.max(lift,ease(ring.age,.24,1)*(1-ease(ring.age,2.3,4)));
+     }
+   }
    punt.position.set(x,water+.002*sin(1.7*t),z);
    punt.rotation.z=.028*sin(1.28*t);
    reflection.position.set(x,2*water-punt.position.y,z);
@@ -383,5 +388,58 @@ export function foxes(land,reflection,ice){
      family.setMatrixAt(i,pose.matrix);echo.setMatrixAt(i,pose.matrix);
    }
    family.instanceMatrix.needsUpdate=echo.instanceMatrix.needsUpdate=true;
+ };
+}
+
+// Keep clear of the causeway, the moving punt and its float. Change
+// anchorages behind the shutter only, never during a pair of crossings.
+export function flotilla(land,water){
+ const berths=[[-2.24,-5.14],[-1.78,-7.48],[-3.49,-6.54],
+   [3.31,-5.81],[2.64,-9.65],[-.69,-9.31],[.72,-7.44]];
+ const k=paint(land);
+ k.add(new T.CylinderGeometry(.104,.062,.06,8).scale(2.83,1,.79),cedar,0,.027,0);
+ k.box(ink,0,.057,0,.49,.012,.12);
+ k.cyl(0x3a7580,-.06,.12,0,.057,.115,.04,0,6);
+ k.oval(0xe29859,-.065,.198,0,.033,.039,.035);
+ k.cyl(0xc78a47,-.065,.244,0,.091,.052,.008,0,7);
+ k.box(ink,-.255,.22,0,.377,.008,.008,-.39);
+ k.box(ink,.17,.13,0,.009,.18,.009);
+ k.box(0xffbf49,.148,.179,0,.042,.059,.042);
+ const shape=k.done('Fishing lights');
+ land.remove(shape);
+ const boats=distant(new T.InstancedMesh(shape.geometry,shape.material,3),
+   (x,y)=>x>.12&&x<.17&&y>.14&&y<.21);
+ boats.name=shape.name;
+ boats.frustumCulled=false;
+ land.add(boats);
+ const pose=new T.Object3D(),sites=[];
+ let last;
+ return (t,pair,glow,rain)=>{
+   if(pair!==last){
+     last=pair;
+     const options=berths.slice();
+     sites.length=0;
+     const n=pair===1?3:1+Math.floor(Math.random()*3);
+     for(let i=0;i<n;i++){
+       const [x,z]=options.splice(Math.floor(Math.random()*options.length),1)[0];
+       sites.push({x,z,phase:Math.random()*2*PI,yaw:x<0?PI:0});
+     }
+   }
+   boats.count=sites.length;
+   for(let i=0;i<sites.length;i++){
+     const {x,z,phase,yaw}=sites[i],a=phase+t*.104;
+     // One boat slowly works shoreward. The others swing on short lines.
+     const drift=i===0?.23*sin(.069*t+phase):0;
+     pose.position.set(x+.16*cos(a)+drift,water+.002*sin(t*1.5+phase),z+.09*sin(a));
+     pose.rotation.set(0,yaw+.36*sin(a),.028*sin(t*1.3+phase));
+     pose.scale.setScalar(boatScale);
+     pose.updateMatrix();
+     boats.setMatrixAt(i,pose.matrix);
+     const bulbX=pose.position.x+.148*boatScale*cos(pose.rotation.y);
+     const bulbZ=pose.position.z-.148*boatScale*sin(pose.rotation.y);
+     glow(bulbX,water+.067,bulbZ,.054+.015*rain);
+     for(let j=0;j<3;j++)glow(bulbX+.006*sin(j+t*2),water,bulbZ+.05+.026*j,.021-.004*j);
+   }
+   boats.instanceMatrix.needsUpdate=true;
  };
 }
