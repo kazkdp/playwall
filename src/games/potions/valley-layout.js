@@ -65,3 +65,31 @@ export function valleyLayout(w,h) {
   return {w,h,gap,axis,eye,scale,depth,water,floor,spread,width,centre,home,fallHeight,
     path,spring,bank,ground,lip,landing,falls,anchors};
 }
+
+// The bakes share the wall origin and fixed depths. Fit each arch around
+// its own centreline and apply the identical mapping to the moving layers.
+export function valleyFit(w,h) {
+  const wide=w>=1.475;
+  const source=wide ? valleyLayout(1.85,1.30) : valleyLayout(1.10,.66);
+  const target=valleyLayout(w,h);
+  const sy=h/source.h;
+  const sx=target.gap/source.gap;
+  const inner=(source.w*.5-source.gap);
+  const trunk=(w*.5-target.gap)/inner;
+  // Limit the distortion of the building on unusually tall or short walls.
+  // Keep the threshold seated on the ground and adjust the smoke with it.
+  const houseY=min(1.3*sx,1.65*sy,max(.76*sx,sy));
+  function xAt(x,d) {
+    const u=x/source.spread(d);
+    if(abs(u)<inner) return u*trunk*target.spread(d);
+    return (Math.sign(x)*target.axis+(u-Math.sign(x)*source.axis)*sx)*target.spread(d);
+  }
+  function yAt(y,house) {
+    return house ? source.floor*sy+(y-source.floor)*houseY : y*sy;
+  }
+  const anchors={};
+  for(const [name,[x,y,z]] of Object.entries(source.anchors)) {
+    anchors[name]=[xAt(x,-z),yAt(y,name==='Chimney'),z];
+  }
+  return {source,wide,anchors,xAt,yAt,sy,houseY};
+}

@@ -1,16 +1,16 @@
 # Potion Pour handover
 
 Kas approved the enchanted tree with two windows after the glass and flow pass at 80b6eb0.
-Live at 8ff8c0b, the painted cottage and falls read flat to Kas in the headset. Keep the baked frame. The new valley is a local spatial prototype pending the Antigravity art pass.
+The painted cottage and falls at 8ff8c0b read flat on Quest. The baked frame stays. Both windows now share a spatial valley using Antigravity’s Elderbloom-Valley-Return.zip.
 
 ## Enchanted world
 - elderbloom.js stages one art/elderbloom-*.glb on the main thread via IWSDK. Compact is 1.10 × 0.66 m, Wide is 1.85 × 1.30 m. Choose Wide at 1.475 m width. Keep the six wood meshes at identity with one shared colour, normal and roughness atlas set.
 - The runtime merges 17,350 triangles into one draw, fits the trunk and windows separately and leaves depth in metres. Keep the centre darkest behind the glass. tree-shape.js defines trunk and pendant placement and the fallback on slow or failed loads.
-- The deepest bark is at z=-0.1293. The supports reach z=-0.135. The prototype terrain starts at -0.19 and the foliage cards stay at or behind -0.158. Front bark stays at or behind z=0.073. Keep the 0.0955 m back-tier glass plane clear.
-- valley-layout.js fits the walk, house, spring and flight anchors in wall metres. The door sits at -2.68 m. The falls travel from -3.04 through -2.76 to -2.42 m. At the reference eyes the roof spans 57% of each measured opening. Keep the world fixed when leaning.
+- The deepest bark is at z=-0.1293. The supports reach z=-0.135. The terrain starts at -0.19 and the foliage cards stay at or behind -0.158. Front bark stays at or behind z=0.073. Keep the 0.0955 m back-tier glass plane clear.
+- valley-layout.js fits the walk, house, spring and flight anchors in wall metres. The door sits at -2.68 m. The falls travel from -3.04 through -2.76 to -2.42 m. At the reference eyes the roof spans 58% of each measured opening. Keep the world fixed when leaning.
 - cottage.js, woodland.js and spring.js build geometry through valley-mesh.js. valley.js batches land, foliage, water and sky into four draws and clips each eye at the wall. Only the distant ridge at -5.45 m and water reflections sample valley.webp. PlayWall owns the unfold stencil.
-- VALLEY-BRIEF.md describes the Antigravity delivery. The Blender 4.3 kit contains both scenes, cameras, named anchors, guides and an exporter. Only the nine static meshes per size go back. Preserve procedural water, plants, flight corridors, smoke, spray and depth clipping during integration.
-- The prototype passed 32 game tests, production build, simulated stereo gameplay and ten wall-size checks. Blender export and reimport matched both layouts at 29,114 static triangles each. No Quest measurements of this prototype yet.
+- valley-art.js stages only the matching art/valley-*.glb via IWSDK. Nine static meshes merge into one land draw (33,670 compact or 33,742 wide triangles). Keep the UVs, shared colour, normal, ORM and emission maps. VALLEY-BRIEF.md records the source layout.
+- valleyFit maps static and moving geometry together. Keep the land mesh in place when upgrading from procedural scenery after the 2.7 s timeout. SDK rollback releases source maps on exit. The wall owns the merged geometry.
 - garden.js owns the atlas, three inner herb depths, matched shader uniforms and cleanup. shelf.js passes the existing head, hands, held bottles and play phase. The existing space() supplies room limits on entry. No new tracking permissions.
 - shelf.js holds six hanging crystal level markers, the lanterns used for mystery reveals, the rack, and curios on large walls. The two former corner poke entities and touch checks were removed. Undo and reload are dev helpers only.
 - vines.js shares six paths and wind between the growth shader, butterfly perches and lights. Growth continues across levels. Keep Home clear beside the right edge and hold central foliage behind the glass.
@@ -24,7 +24,7 @@ Live at 8ff8c0b, the painted cottage and falls read flat to Kas in the headset. 
 - drift.js sends folded petals out of both windows continuously. Reach is capped at 1.22 m without a scan and 2.15 m with space. The play box supplies limits. Individual furniture is outside that model. clearView in vines.js protects the eyes, held bottle sight lines, Home and the window edges.
 - enchantment.js derives frost, sunlight, bloom, sprout, embers and stars from corked colours. Undo and level changes remove them. Base vines and drift continue. The valley animates panes, swifts, shafts, spray and ripples.
 - audio.js reserves two spatial buses for waterfall and rustling. Wing beats, birds and shelf creaks share the short sound pool. Movement and ambience recede during pours. Check physical mix and headroom on Quest.
-- 30 Potion Pour tests and production build passed. Chromium simulated poses checked both arches, two-bottle pouring, hand loss, audio routing, undo, six effects, level 15, cleanup, 1,500 supports across ten sizes and slow or failed GLB loads. IWER entered XR, opened the game, loaded eight bottles and returned Home. No Quest hardware measurements yet.
+- Valley release passed 189 repo tests, 33 Potion Pour tests and the production build. Chromium with simulated poses checked pouring, hand loss, undo, six effects, level 15, both eye offsets, cleanup, 1,500 supports across ten sizes and slow or failed GLB loads.
 
 ## What to preserve
 - Work in src/games/potions and its own tests. Follow the repo AGENTS.md.
@@ -50,6 +50,6 @@ Live at 8ff8c0b, the painted cottage and falls read flat to Kas in the headset. 
 - Geometry check measured 3 mm minimum wall thickness, 4 mm rack clearance, 101 mm between adjacent bottles and at least 1.6 mm cork clearance inside the neck.
 
 ## Next checkpoint
-1. Inspect the returned valley meshes against the Blender anchors. Verify the path, eaves, waterline and both cascade joins at both sizes and from oblique views before publishing.
+1. On Quest, lean sideways at both windows. Check fence-to-door parallax, eaves, cascade joins and the waterline. Compare the two wall sizes and confirm depth comfort. Hardware unverified.
 2. Brush the vines, hold a bottle still, then pour. Check the Home ring, lantern reveals, spatial mix, room reach, re-entry and level 14 frame pacing.
 3. Check high pours, wrist turns, final beads and the cork melody on hardware before making further changes to flow.

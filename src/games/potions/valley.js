@@ -3,7 +3,8 @@
 import {
   BufferGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, ShaderMaterial, Vector3,
 } from '@iwsdk/core';
-import { valleyLayout } from './valley-layout.js';
+import { loadValleyArt, BAKED_LIGHT } from './valley-art.js';
+import { valleyFit } from './valley-layout.js';
 import { valleyMesh } from './valley-mesh.js';
 import { buildCottage } from './cottage.js';
 import { buildWoodland } from './woodland.js';
@@ -51,14 +52,18 @@ function scenery(uniforms,kind) {
         eye=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz;
         pos=position;
         st=uv;
-        shade=tint;
+        #ifdef BAKED
+          shade=normal;
+        #else
+          shade=tint;
+        #endif
         #ifdef SKY
           // Cover exactly the portal even at oblique angles. Texture
           // coordinates come from the fixed intersection at z = -5.45.
           vec2 pane=position.xy*wallSize;
           pos.xy=eye.xy+(pane-eye.xy)*(1.-pos.z/max(.01,eye.z));
         #endif
-        #ifdef LAND
+        #if defined(LAND) && !defined(BAKED)
           pos.x+=st.y*wind;
         #endif
         #ifdef LEAVES
@@ -76,6 +81,9 @@ function scenery(uniforms,kind) {
       uniform vec3 enchant;
       uniform float time, wind, sunlight, bloom, sprout, pulse;
       uniform sampler2D art, atlas, bark;
+      #ifdef BAKED
+        ${BAKED_LIGHT}
+      #endif
       #ifdef WATER
         ${WATER}
       #endif
@@ -98,7 +106,9 @@ function scenery(uniforms,kind) {
               c*=foliage.rgb*(1.+.19*sprout);
               c+=bloom*vec3(.19,.02,.06)*foliage.r;
             #endif
-            #ifdef LAND
+            #ifdef BAKED
+              c=lightValley(pos,normalize(eye-pos),shade,st);
+            #elif defined(LAND)
               // A little of the frame's grain unifies the blocked-in surfaces.
               vec2 grain=vec2(pos.x-.44*pos.z,pos.y-.93*pos.z);
               float tooth=texture2D(bark,grain*1.6).r;
@@ -108,7 +118,7 @@ function scenery(uniforms,kind) {
             float sun=smoothstep(.24,1.6,flutter);
             c*=mix(vec3(1.12,.96,.79),vec3(.76,.96,1.05),smoothstep(-.5,.75,pos.x));
             c*=.86+.4*sun+.21*sunlight;
-            #ifdef LAND
+            #if defined(LAND) && !defined(BAKED)
               c+=st.x*vec3(1.18,.62,.09)*(.85+.1*sin(4.*time+pos.x*5.));
             #endif
           #endif
@@ -155,18 +165,29 @@ function batch(parts,kind,uniforms) {
 }
 
 export function createValley(w,h,art,magic,atlas,bark) {
-  const layout=valleyLayout(w,h);
+  const fit=valleyFit(w,h);
+  const layout=fit.source;
   const b=valleyMesh();
   buildCottage(b,layout);
   buildWoodland(b,layout);
   buildSpring(b,layout);
+  for(const part of b.parts) {
+    const p=part.position, house=/^(Apothecary|Shingles)/.test(part.name);
+    for(let i=0;i<p.length;i+=3) {
+      p[i]=fit.xAt(p[i],-p[i+2]);
+      p[i+1]=fit.yAt(p[i+1],house);
+    }
+  }
   b.start('Mountain horizon','sky');
   b.grid(1,1,(u,v)=>b.vertex([u-.5,v-.5,-5.45],0xffffff));
-  const {Chimney,Pool}=layout.anchors;
+  const {Pool}=fit.anchors;
   const uniforms={...magic,art:{value:art},atlas:{value:atlas},bark:{value:bark},
     impact:{value:new Vector3(...Pool)}};
   const mesh=new Group();
   mesh.name='Valley through the roots';
-  for (const kind of ['land','leaves','water','sky']) mesh.add(batch(b.parts,kind,uniforms));
-  return {mesh,anchors:layout.anchors};
+  const land=batch(b.parts,'land',uniforms);
+  mesh.add(land);
+  for (const kind of ['leaves','water','sky']) mesh.add(batch(b.parts,kind,uniforms));
+  const artLoad=loadValleyArt(land,fit);
+  return {mesh,anchors:fit.anchors,get ready(){return artLoad.ready;},dispose:artLoad.dispose};
 }

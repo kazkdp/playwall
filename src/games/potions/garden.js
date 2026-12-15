@@ -185,7 +185,7 @@ export function createGarden(wall,room,w,h,space,onBloom,ambience) {
   const tint = new Color(0), tmp = new Color();
   let colors = [];
   return {
-    get ready(){ return pending===0 && tree.ready; },
+    get ready(){ return pending===0 && tree.ready && valley.ready; },
     bark, lighting, magic,
     release: lights.release,
     enchant(next,k) {
@@ -231,6 +231,7 @@ export function createGarden(wall,room,w,h,space,onBloom,ambience) {
       insects.dispose();
       lights.dispose();
       foliage.dispose();
+      valley.dispose();
       tree.dispose();
       bark.dispose();
       landscape.dispose();

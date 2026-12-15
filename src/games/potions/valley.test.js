@@ -1,7 +1,7 @@
 // Geometry guards for the stereo window. No WebGL or browser required.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { valleyLayout } from './valley-layout.js';
+import { valleyFit, valleyLayout } from './valley-layout.js';
 import { valleyMesh } from './valley-mesh.js';
 import { buildCottage } from './cottage.js';
 import { buildWoodland } from './woodland.js';
@@ -43,5 +43,27 @@ test('the roof fits both eye views and a lean changes its alignment with the fen
     }
     const shift=([x,,z])=>project(x,z,.3)-project(x,z,0);
     assert.ok(shift(l.anchors.Door)-shift(l.anchors.Fence)>.09);
+  }
+});
+
+test('fitted valley keeps the door seated and the falls at the pond across the size change',()=>{
+  for(const [w,h] of [...sizes,[1.474,.9],[1.475,.9]]) {
+    const {wide,source,anchors,xAt,yAt}=valleyFit(w,h);
+    assert.equal(wide,w>=1.475);
+    const layout=valleyLayout(w,h);
+    for (const [name,[x,y,z]] of Object.entries(anchors)) {
+      assert.ok([x,y,z].every(Number.isFinite),name);
+      assert.equal(z,source.anchors[name][2]);
+      if(w===source.w && h===source.h) {
+        assert.ok(Math.abs(x-source.anchors[name][0])<1e-9);
+        assert.ok(Math.abs(y-source.anchors[name][1])<1e-9);
+      }
+    }
+    assert.ok(Math.abs(anchors.Door[0]+layout.centre(layout.depth))<1e-9);
+    assert.equal(yAt(source.floor,true),yAt(source.floor,false));
+    assert.ok(Math.abs(anchors.Pool[1]-layout.water)<1e-9);
+    for(const d of [0,source.landing,source.depth,source.lip]) {
+      assert.ok(Math.abs(xAt(source.centre(d),d)-layout.centre(d))<1e-9);
+    }
   }
 });
