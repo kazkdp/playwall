@@ -114,6 +114,12 @@ export function createLoadingHex(world) {
       holder.visible = fade > .005;
     },
     hide() { holder.visible = false; u.uBurst.value = 0; },
+    // Build its shader ahead (with the hub), so its first show costs nothing.
+    warm(renderer) {
+      if (!entity || !renderer) return;
+      renderer.compile(scene, camera);
+      renderer.properties.get(material)?.currentProgram?.getUniforms();
+    },
     dispose() { entity?.destroy?.(); material.dispose(); quad.geometry.dispose(); },
   };
 }

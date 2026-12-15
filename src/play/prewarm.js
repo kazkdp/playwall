@@ -13,7 +13,7 @@
 // one go (one long frame) and never finishes on a GPU without
 // KHR_parallel_shader_compile; the SDK has no prewarm step.
 
-export const WARM_MAX = 3;     // s; never hold the launch longer than this
+export const WARM_MAX = 5;     // s; never hold the launch longer than this (one new shader a frame on Quest)
 const BUDGET = 6;              // ms of prewarm work per frame
 
 // renderer, scene, camera: the SDK world's. roots: what the game built
@@ -53,12 +53,22 @@ export function createPrewarm(renderer, scene, camera, roots, { loaded = () => t
   let slow = null;
   const note = (label, t0) => { const ms = now() - t0; if (!slow || ms > slow.ms) slow = { label, ms }; };
   const nameOf = o => o.name || o.parent?.name || o.type;
+  // Returns true if it made a new shader program. Without the parallel-compile
+  // extension (the Quest browser, measured 2026-12-15 with ?perf=1) a new
+  // program is finished at once: handing the GPU many at a time made it stall
+  // for 300-650 ms in one go; one at a time it is one short frame each.
+  const programs = () => renderer.info?.programs?.length ?? 0;
   function build(o) {
     built++;
-    const t0 = now();
+    const t0 = now(), n = programs();
     renderer.compile(one(o), camera, scene);
-    for (const m of [].concat(o.material)) materials.add(m);
-    note(`shader for ${nameOf(o)}`, t0);
+    const fresh = programs() > n;
+    for (const m of [].concat(o.material)) {
+      if (fresh && !parallel) renderer.properties.get(m)?.currentProgram?.getUniforms();
+      else materials.add(m);
+    }
+    note(`${fresh ? 'new ' : ''}shader for ${nameOf(o)}`, t0);
+    return fresh;
   }
   // The game's textures (and those of the materials it warms for later).
   function collect(list) {
@@ -95,7 +105,7 @@ export function createPrewarm(renderer, scene, camera, roots, { loaded = () => t
         if (parts.length) {
           const was = roots.map(r => r.visible);
           for (const r of roots) r.visible = true;
-          try { while (parts.length && now() < end) build(parts.shift()); }
+          try { while (parts.length && now() < end) if (build(parts.shift()) && !parallel) break; }
           finally { roots.forEach((r, i) => { r.visible = was[i]; }); }
         }
         // Once the game has all its pieces (or has had long enough), go over

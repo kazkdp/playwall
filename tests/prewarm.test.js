@@ -95,3 +95,25 @@ test('progress only climbs from 0 to 1 while a game warms (drives the launch cha
   }
   assert.ok(w.done); assert.equal(w.progress, 1);
 });
+
+// Quest (?perf=1, 2026-12-15): without the parallel-compile extension, many
+// new programs handed over in one frame stalled the GPU for 300-650 ms.
+test('without parallel compile, at most one new shader program a frame, finished at once', () => {
+  const mats = Array.from({ length: 4 }, () => material());
+  const game = node({}, mats.map(mesh));
+  const r = fakeRenderer({ parallel: false });
+  const programs = [];
+  r.info = { programs };
+  const compile = r.compile.bind(r);
+  let finished = 0;
+  r.compile = (stand, camera, scene) => {
+    compile(stand, camera, scene);
+    stand.traverse(o => { const p = r.properties.get(o.material).currentProgram; p.getUniforms = () => { finished++; return {}; }; programs.push(p); });
+  };
+  const w = createPrewarm(r, node({}, [game]), {}, [game]);
+  w.step(1 / 60);
+  assert.equal(programs.length, 1, 'one new program in the first frame');
+  assert.equal(finished, 1, 'and it is finished in that frame');
+  w.step(1 / 60);
+  assert.equal(programs.length, 2);
+});

@@ -196,6 +196,29 @@ export class PlaySystem extends createSystem({
     for (const r of this.ripples) { this.root.remove(r.group); disposeTree(r.group); }
     this.ripples.length = 0;
     this.accentK = 0;
+    this.warmLaunch();
+  }
+  // Once, with the first hub: build the shaders of what a launch shows before
+  // any game is built (the loading hex, the tools in the reactor), so their
+  // first show is not a frozen frame (Quest ?perf=1, 2026-12-15: the paw's
+  // first show cost 136 ms). The warm tool models are kept (never shown), so
+  // their programs stay built for the real ones.
+  warmLaunch() {
+    const W = this.world, renderer = W.renderer;
+    if (this.launchWarm || !renderer || !W.scene || !W.camera) return;
+    this.launchWarm = [];
+    try {
+      this.hex.warm(renderer);
+      const kinds = new Set();
+      for (const g of GAMES) {
+        if (!g.tool || kinds.has(g.tool)) continue;
+        kinds.add(g.tool);
+        const m = toolModel(g.tool, g.color); stencil(m.group, REACTOR_REF);
+        renderer.compile(m.group, W.camera, W.scene);
+        m.group.traverse(o => { for (const mat of [].concat(o.material ?? [])) renderer.properties.get(mat)?.currentProgram?.getUniforms(); });
+        this.launchWarm.push(m);
+      }
+    } catch (error) { console.warn('[PlayWall] launch warm-up skipped:', error?.message); }
   }
 
 
@@ -1012,6 +1035,7 @@ export class PlaySystem extends createSystem({
     this.updateWorn(dt);
     this.phaseT += dt;
     this.animate(dt, width, height);
+    this.report?.shut(this.blinkSt && this.blinker ? this.blinker.k : 0);
     this.boop();
     this.drawRipples(dt);
 

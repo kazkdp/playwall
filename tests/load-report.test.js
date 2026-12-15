@@ -49,7 +49,10 @@ test('long frames are found and explained, longest first', () => {
 
 test('a long frame names its biggest causes', () => {
   const f = { gap: 520, usual: 14, work: [{ label: 'getting it ready', ms: 40 }], draw: 380, programs: 6, textures: 2 };
-  assert.equal(describe(f), '520 ms: drawing (6 new shaders, 2 pictures sent) 380', 'small parts are left out');
+  assert.equal(describe(f), '520 ms [seen]: drawing (6 new shaders, 2 pictures sent) 380', 'small parts are left out');
+  assert.match(describe({ ...f, shut: 1 }), /\[under the hex\]/);
+  const h = { gap: 600, usual: 14, work: [], draw: 6, programs: 0, textures: 0, drawEnd: 30, t: 0, scripts: [{ start: 40, ms: 400, label: 'parse in GLTFLoader.js' }] };
+  assert.match(describe(h), /code between frames \(parse in GLTFLoader\.js\) 400 \+ GPU or browser catching up 180/);
   const g = { gap: 700, usual: 14, work: [], draw: 5, programs: 0, textures: 0 };
   assert.match(describe(g), /downloads unpacking or GPU catching up 681/);
 });
