@@ -168,6 +168,35 @@ export function createPotionAudio({ parent = null, listener = null } = {}) {
       p.masterGain.gain.setTargetAtTime(active ? 0.08 + flow * 0.12 + hgt * 0.04 : 0.0001, now, active ? 0.035 : 0.05);
     },
 
+    // Short air intake at the source and a softer, higher last drop at
+    // the receiver. Both are triggered by the liquid timeline.
+    glug(pos, fill) {
+      const d = dest(pos);
+      const f = 155 + 105 * fill;
+      tone({ f, f2: f * 1.8, a: 0.010, d: 0.075, peak: 0.045 }, d);
+      noise({ f: 440, f2: 780, q: 2.4, a: 0.008, d: 0.055, peak: 0.032 }, d);
+    },
+
+    // A brief glass resonance on a bare foot. Once wet, the softer
+    // rising cavity tone carries the attack into the sustained pour.
+    landing(pos, power, dry) {
+      const d = dest(pos);
+      const gain = 0.45 + 0.55 * power;
+      if (dry) {
+        tone({ f: 1670, f2: 1640, a: 0.0015, d: 0.125, peak: 0.043 * gain }, d);
+        tone({ f: 2720, a: 0.001, d: 0.065, peak: 0.018 * gain }, d);
+      }
+      const f = (dry ? 510 : 345) - 110 * power;
+      tone({ f, f2: f * 2.2, at: 0.008, a: 0.004, d: 0.086, peak: 0.065 * gain }, d);
+      noise({ f: dry ? 2800 : 1650, f2: 650, q: 1.3, a: 0.003, d: 0.09, peak: 0.08 * gain }, d);
+    },
+
+    lastDrop(pos) {
+      const d = dest(pos);
+      tone({ f: 610, f2: 1080, a: 0.003, d: 0.058, peak: 0.035 }, d);
+      noise({ f: 1550, f2: 920, q: 1.5, a: 0.004, d: 0.041, peak: 0.035 }, d);
+    },
+
     clink(pitch = 1.0, volume = 0.07, pos = null) {
       const d = dest(pos);
       const f1 = 1880 * pitch, f2 = 3140 * pitch;

@@ -25,20 +25,26 @@ import {
   canPour, topRunLength, generateLevel, mysteryMask,
 } from './levels.js';
 import {
-  BOTTLE_LOCAL_LIP_Y, BOTTLE_BOTTOM_Y, BOTTLE_LIP_RADIUS, LIQUID_CENTER_Y, LIQUID_HALF_H, LIQUID_RADIUS,
+  BOTTLE_LOCAL_LIP_Y, BOTTLE_BOTTOM_Y, EXIT_RADIUS, EXIT_Y, createRimMaterial,
   createBottleGeometries, createLiquidMaterials, createMeniscusMaterial,
-  createGlassBackMaterial, createGlassFrontMaterial, createReusablePourStream,
+  createGlassBackMaterial, createGlassFrontMaterial,
 } from './liquid-shader.js';
+import {
+  LIQUID_MIN_Y, createSlosh, stepSlosh, createSurface, solveSurface,
+  createOutlet, stepOutlet, neckRadius, LIP_Y,
+} from './liquid-physics.js';
+import { createFallingStream, createStreamMaterial } from './falling-stream.js';
+import { GRAVITY, startFlight, emitLiquid, advanceFlight, sampleFlight } from './stream-physics.js';
+import { createImpact, createImpactAssets } from './impact.js';
 import { createPotionAudio } from './audio.js';
 import { createApothecaryShelf } from './shelf.js';
-import { POUR_START_DEG, pourRate, pourZone, pourHeight01, HIGH_FROM, LEDGE_TOP } from './layout.js';
+import { pourRate, pourZone, pourHeight01, HIGH_FROM, LEDGE_TOP } from './layout.js';
 import { createFinale } from './finale.js';
 import { createHandPunch } from './hand-punch.js';
 
 const RELEASE_GRACE_TRACKING = 0.20;  // 200 ms grace against Quest hand-tracking flicker
 const RELEASE_GRACE_OPEN     = 0.065; // snappy 65 ms release on clean open-hand drop
 const POUR_STOP_DEG          = 18;    // tilt <= 18 deg stops pouring
-const SPILL_DEG              = 65;    // open-air playful spill > 65 deg (visual only, nothing is lost)
 const UPRIGHT_DEG            = 50;    // a bottle held in the other hand must be this upright to be poured into
 // Level-complete finale timeline (seconds)
 const FIN_GATHER = 1.3;   // finished potions rise off the rack into a ring
@@ -49,10 +55,11 @@ const FIN_NEXT   = 5.0;   // colour burst fades, next level pops in
 const UP = new Vector3(0, 1, 0);
 
 // Zero-allocation instanced particle pool (droplets, bubbles, sparkles).
-function createParticlePool(parent, maxCount = 110) {
-  const geo = new SphereGeometry(0.0065, 8, 6);
-  const mat = new MeshBasicMaterial({ color: 0xffffff });
+function createParticlePool(parent, maxCount = 110, liquid = false) {
+  const geo = new SphereGeometry(0.0065, liquid ? 12 : 8, liquid ? 9 : 6);
+  const mat = liquid ? createStreamMaterial() : new MeshBasicMaterial({ color: 0xffffff });
   const mesh = new InstancedMesh(geo, mat, maxCount);
+  mesh.visible = false;
   mesh.instanceMatrix.setUsage(DynamicDrawUsage);
   mesh.frustumCulled = false;
 
@@ -89,6 +96,7 @@ function createParticlePool(parent, maxCount = 110) {
       gravs[i] = grav;
       mesh.setColorAt(i, col.setHex(colorHex));
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.visible = true;
       activeCount = maxCount;
     },
     update(dt) {
@@ -111,12 +119,19 @@ function createParticlePool(parent, maxCount = 110) {
         data[o + 2] += data[o + 5] * dt;
         const k = life / data[o + 7];
         const s = Math.max(0.001, data[o + 8] * (0.25 + 0.75 * k));
-        m.makeScale(s, s, s);
+        const stretch = liquid ? 1.15 + 0.52 * k * k : 1;
+        m.makeScale(s, s * stretch, s);
         m.setPosition(data[o], data[o + 1], data[o + 2]);
         mesh.setMatrixAt(i, m);
       }
       mesh.instanceMatrix.needsUpdate = true;
-      if (!alive) activeCount = 0;
+      if (!alive) this.clear();
+    },
+    clear() {
+      activeCount = 0;
+      mesh.visible = false;
+      data.fill(0);
+      mesh.instanceMatrix.array.fill(0);
     },
     dispose() {
       parent.remove(mesh);
@@ -181,6 +196,8 @@ export default {
 
     // Pooled instanced droplets & sparkles
     const pool = createParticlePool(stageRoot, 360);
+    const impactAssets = createImpactAssets();
+    const spills = createParticlePool(stageRoot, 24, true);
 
     function burstSparkles(pos, colorHex, count = 20, speed = 0.44) {
       for (let i = 0; i < count; i++) {
@@ -199,14 +216,17 @@ export default {
     const potionLight = new PointLight(0x00e5ff, 0, 0.95, 2.0);
     stageRoot.add(potionLight);
 
-    // Zero-allocation parabolic pour stream
-    const stream = createReusablePourStream();
-    const streamMesh = new Mesh(stream.geo, stream.mat);
-    streamMesh.visible = false;
-    streamMesh.frustumCulled = false;
-    streamMesh.renderOrder = 6;
-    stageRoot.add(streamMesh);
-    let streamAlpha = 0;
+    // A new pour may start while the previous one is still landing.
+    const streams = Array.from({ length: 2 }, () => {
+      const jet = createFallingStream();
+      jet.mesh = new Mesh(jet.geo, jet.mat);
+      jet.mesh.visible = false;
+      jet.mesh.frustumCulled = false;
+      jet.mesh.renderOrder = 6;
+      stageRoot.add(jet.mesh);
+      return jet;
+    });
+    let feeding = null;
 
     // ---- Game State ----
     // Up to two bottles can be held at once (one per hand): the SDK's GrabSystem
@@ -248,8 +268,8 @@ export default {
     const _v1 = new Vector3();
     const _v2 = new Vector3();
     const _v3 = new Vector3();
-    const _pMid = new Vector3();
-    const _lipDir = new Vector3();
+    const _mouthUp = new Vector3();
+    const _mouth = new Vector3();
     const _tiltUp = new Vector3();
     const _q1 = new Quaternion();
     const _q2 = new Quaternion();
@@ -282,7 +302,7 @@ export default {
       visual.add(liqBackMesh);
 
       // 3. True 3D Meniscus water surface (matched wave sign, wet specular + capillary rim)
-      const meniscusMat = createMeniscusMaterial();
+      const meniscusMat = createMeniscusMaterial(liq.uniforms);
       const meniscusMesh = new Mesh(geos.meniscusGeo, meniscusMat);
       meniscusMesh.renderOrder = 3;
       meniscusMesh.visible = false;
@@ -298,6 +318,12 @@ export default {
       const glassFrontMesh = new Mesh(geos.glassGeo, glassFrontMat);
       glassFrontMesh.renderOrder = 5;
       visual.add(glassFrontMesh);
+
+      const rim = new Mesh(geos.rimGeo, createRimMaterial(liq.uniforms));
+      rim.renderOrder = 6;
+      rim.visible = false;
+      rim.frustumCulled = false;
+      visual.add(rim);
 
       // Sculpted brass neck collar
       const collar = new Mesh(geos.collarGeo, collarMat);
@@ -378,22 +404,22 @@ export default {
         finAngle: 0,
         finNote: false,
         spillAccum: 0,
+        rim,
+        outlet: createOutlet(),
+        radial: new Vector3(1, 0, 0),
         hover: 0,
         targetGlow: 0,
-        wobbleX: 0,
-        wobbleZ: 0,
-        wobbleVx: 0,
-        wobbleVz: 0,
-        prevPos: homePos.clone(),
-        vel: new Vector3(),
+        slosh: createSlosh(),
+        surface: createSurface(),
         bounceY: 0,
         bounceVel: 0,
-        ripple: 0,
+        impact: createImpact(visual, impactAssets, liq.uniforms),
         corkPop: 0,
         bubbleTimer: rand(0.25, 0.85),
         floatPos: new Vector3(),
         floatIdx: 0,
         visualFillOverride: null,
+        arrivalCap: 1,
         hidden: units.map((_, i) => !!hidden[i]),
         revealT: 0,
       };
@@ -460,8 +486,7 @@ export default {
     }
 
     function clearBottles() {
-      audio.updatePour(false, 0);
-      streamMesh.visible = false;
+      resetStreams();
       activePour = null;
       lastAssistTarget = null;
       demoGrab.clear();
@@ -471,7 +496,9 @@ export default {
         stageRoot.remove(b.root);
         b.liq.backMat.dispose();
         b.liq.frontMat.dispose();
+        b.impact.dispose();
         b.meniscusMat.dispose();
+        b.rim.material.dispose();
         b.glassBackMat.dispose();
         b.glassFrontMat.dispose();
         b.glowMat.dispose();
@@ -485,6 +512,8 @@ export default {
 
     function loadLevel(lv) {
       clearBottles();
+      spills.clear();
+      pool.clear();
       currentLevel = lv;
       phase = 'play';
       phaseT = 0;
@@ -569,6 +598,7 @@ export default {
 
     function doUndo() {
       if (phase !== 'play' || activePour || undoStack.length === 0) return;
+      resetStreams();
       const move = undoStack.pop();
       const src = bottles[move.from];
       const dst = bottles[move.to];
@@ -685,92 +715,82 @@ export default {
       }
     }
 
-    function getLipPos(b, out = new Vector3()) {
-      const s = b.scale;
-      _q1.copy(b.root.quaternion).invert();
-      _lipDir.set(0, -1, 0).applyQuaternion(_q1);
-      _lipDir.y = 0;
-      const lenSq = _lipDir.lengthSq();
-      let rx = 0, rz = 0;
-      if (lenSq > 1e-4) {
-        const inv = (BOTTLE_LIP_RADIUS * s) / Math.sqrt(lenSq);
-        rx = _lipDir.x * inv;
-        rz = _lipDir.z * inv;
+    function bottlePoint(b, point) {
+      return point.multiplyScalar(b.visual.scale.x).add(b.visual.position)
+        .multiplyScalar(b.scale).applyQuaternion(b.root.quaternion).add(b.root.position);
+    }
+
+    function getMouth(b, out) {
+      return bottlePoint(b, out.set(0, LIP_Y, 0));
+    }
+
+    function getLipPos(b, out) {
+      return bottlePoint(b, out.copy(b.radial).multiplyScalar(EXIT_RADIUS).setY(EXIT_Y));
+    }
+
+    // Advance once after the grab pose is known, before deciding whether any
+    // units can move. Rendering below uses the same normal with the new fill.
+    function advanceLiquid(b, dt) {
+      const fill = visibleFill(b);
+      const m = b.slosh;
+      stepSlosh(m, b.root.position, b.root.quaternion, fill, dt);
+      if (b.held && m.speed > 0.72 && b.units.length > 0) {
+        audio.slosh(clamp01((m.speed - 0.72) / 1.5), timeTotal, b.root.position);
       }
-      out.set(rx, BOTTLE_LOCAL_LIP_Y * s, rz).applyQuaternion(b.root.quaternion).add(b.root.position);
-      return out;
+      _tiltUp.set(m.x, 1, m.z).normalize();
+      _q1.copy(b.root.quaternion).invert();
+      const up = b.liq.uniforms.uLocalUp.value.copy(_tiltUp).applyQuaternion(_q1).normalize();
+      b.meniscusMesh.quaternion.setFromUnitVectors(UP, _tiltUp).premultiply(_q1);
+      if (!b.held || b.done || fill <= 0 || phase !== 'play') {
+        b.outlet.wrap = 0;
+        b.outlet.flowing = false;
+        b.outlet.end = LIP_Y;
+        b.spillAccum = 0;
+        return;
+      }
+      stepOutlet(b.outlet, b.surface, up.y, fill, dt);
+      // Keep the previous azimuth at full inversion where every side is low.
+      if (Math.hypot(up.x, up.z) > 0.04) b.radial.set(-up.x, 0, -up.z).normalize();
+      b.rim.rotation.y = Math.atan2(-b.radial.z, b.radial.x);
     }
 
     function updateBottleSlosh(b, dt) {
-      const safeDt = Math.max(0.004, dt);
-      _v1.copy(b.root.position).sub(b.prevPos).divideScalar(safeDt);
-      _v2.copy(_v1).sub(b.vel).divideScalar(safeDt);
-      b.vel.copy(_v1);
-      b.prevPos.copy(b.root.position);
-
-      const speed = b.vel.length();
-      if (b.held && speed > 0.72 && b.units.length > 0) {
-        audio.slosh(clamp01((speed - 0.72) / 1.5), timeTotal, b.root.position);
-      }
-
-      // Damped spring oscillator
-      const stiffness = 32.0;
-      const damping = 4.4;
-      const gain = 0.05;
-      const ax = Math.max(-12, Math.min(12, _v2.x));
-      const az = Math.max(-12, Math.min(12, _v2.z));
-
-      b.wobbleVx += (-stiffness * b.wobbleX - damping * b.wobbleVx - ax * gain) * dt;
-      b.wobbleVz += (-stiffness * b.wobbleZ - damping * b.wobbleVz - az * gain) * dt;
-      b.wobbleX = Math.max(-0.7, Math.min(0.7, b.wobbleX + b.wobbleVx * dt));
-      b.wobbleZ = Math.max(-0.7, Math.min(0.7, b.wobbleZ + b.wobbleVz * dt));
-      // A hard shake makes the surface ripple
-      if (b.held && speed > 1.1 && b.units.length > 0 && b.ripple === 0) b.ripple = 0.01;
-
-      // Gravity + slosh-tilted axis in bottle local space
-      _tiltUp.set(b.wobbleX, 1.0, b.wobbleZ).normalize();
-      _q1.copy(b.root.quaternion).invert();
-      _tiltUp.applyQuaternion(_q1).normalize();
-
-      const fill = b.visualFillOverride !== null ? b.visualFillOverride : b.units.length / CAPACITY;
-      const spanHalf = Math.abs(_tiltUp.y) * LIQUID_HALF_H + Math.hypot(_tiltUp.x, _tiltUp.z) * LIQUID_RADIUS * 0.92;
-      const hMin = -spanHalf;
-      const hMax =  spanHalf;
-      // Keep hCut safely inside cavity range so the top meniscus NEVER clips out!
-      const hCut = Math.max(hMin + 0.002, Math.min(hMax - 0.0005, hMin + fill * (hMax - hMin)));
-      const sloshMag = Math.hypot(b.wobbleX, b.wobbleZ) + Math.hypot(b.wobbleVx, b.wobbleVz) * 0.12;
-      const waveAmp = 0.0007 + Math.min(0.0048, sloshMag * 0.0062);
-
-      if (b.ripple > 0) {
-        b.ripple = Math.min(1, b.ripple + dt * 2.1);
-        if (b.ripple >= 1) b.ripple = 0;
-      }
-
-      // Shared liquid uniforms update BOTH BackSide & FrontSide liquid passes!
+      const fill = visibleFill(b);
+      const m = b.slosh;
       const u = b.liq.uniforms;
-      u.uLocalUp.value.copy(_tiltUp);
-      u.uHMin.value = hMin;
-      u.uHMax.value = hMax;
+      const outlet = b.outlet;
+      b.rim.visible = b.held && !b.done && fill > 0 && outlet.wrap > 0;
+      b.rim.material.uniforms.uWrap.value = outlet.wrap;
+      const pulse = feeding && activePour?.src === b ? feeding.flight.pulse : 0;
+      b.rim.material.uniforms.uWidth.value = (0.70 + 0.50 * clamp01(outlet.head / 0.022)) * (1 + 0.16 * pulse);
+      u.uFront.value.set(outlet.end, neckRadius(outlet.end));
+      u.uFeed.value = b.held && !b.done ? 1 : 0;
       u.uFill.value = fill;
       u.uTime.value = timeTotal;
-      u.uWaveAmp.value = waveAmp;
-      u.uRipple.value = b.ripple;
-
-      // Update true 3D Meniscus Disc (welded with identical wave sign!)
-      b.meniscusMesh.visible = fill > 0.005;
+      b.meniscusMesh.visible = fill > 0;
       if (b.meniscusMesh.visible) {
-        b.meniscusMesh.position.set(
-          _tiltUp.x * hCut,
-          LIQUID_CENTER_Y + _tiltUp.y * hCut,
-          _tiltUp.z * hCut
-        );
-        b.meniscusMesh.quaternion.setFromUnitVectors(UP, _tiltUp);
-        b.meniscusMesh.updateMatrix();
-        b.meniscusMat.uniforms.uMeniscusMatrix.value.copy(b.meniscusMesh.matrix);
-        b.meniscusMat.uniforms.uTime.value = timeTotal;
-        b.meniscusMat.uniforms.uWaveAmp.value = waveAmp;
-        b.meniscusMat.uniforms.uRipple.value = b.ripple;
+        const up = u.uLocalUp.value;
+        const surface = b.surface;
+        solveSurface(surface, up.y, fill, outlet.end);
+        u.uHMin.value = surface.min;
+        u.uHMax.value = surface.max;
+        u.uCut.value = surface.height;
+        u.uLayerBounds.value.set(surface.bounds);
+
+        const mesh = b.meniscusMesh;
+        const offset = surface.offset / Math.max(1e-5, Math.hypot(up.x, up.z));
+        mesh.position.set(up.x * offset, surface.centerY, up.z * offset);
+        mesh.updateMatrix();
+        u.uMeniscusMatrix.value.copy(mesh.matrix);
+        b.meniscusMat.uniforms.uRadius.value = surface.radius;
+
+        // Ease short waves down for the very first/last drops. The sustained
+        // plane motion and the brief pour impact have independent lifetimes.
+        const depth = clamp01((surface.height - surface.min) / 0.012);
+        const amplitude = depth * 0.0022 / Math.hypot(6, m.dx, m.dz);
+        u.uCrest.value.set(-m.dx * amplitude, m.heave * depth, -m.dz * amplitude);
       }
+      b.impact.update(dt, b.meniscusMesh);
 
       // Glass PBR + aura glow uniforms
       b.glassBackMat.uniforms.uFill.value = fill;
@@ -788,54 +808,108 @@ export default {
       b.visual.position.set(0, b.bounceY + hoverLift, 0);
     }
 
-    function updatePourStream(src, dst, colorHex, active, dt, width = 1, height01 = 0) {
-      streamAlpha += ((active ? 1 : 0) - streamAlpha) * Math.min(1, dt * 15);
-      if (streamAlpha < 0.02 || !src || !dst) {
-        streamMesh.visible = false;
-        return;
-      }
-      streamMesh.visible = true;
-      const pStart = getLipPos(src, _v2);
-      const dstFill = dst.visualFillOverride !== null ? dst.visualFillOverride : dst.units.length / CAPACITY;
-      const surfY = (LIQUID_CENTER_Y - LIQUID_HALF_H + dstFill * (LIQUID_HALF_H * 2)) * dst.scale;
-      const pEnd = _v3.set(0, surfY, 0).applyQuaternion(dst.root.quaternion).add(dst.root.position);
-      _pMid.set(
-        (pStart.x + pEnd.x) * 0.5,
-        Math.max(pStart.y, pEnd.y) * 0.68 + pEnd.y * 0.32 + 0.018,
-        (pStart.z + pEnd.z) * 0.5
-      );
+    function visibleFill(b) {
+      return Math.min(b.arrivalCap, b.visualFillOverride ?? b.units.length / CAPACITY);
+    }
 
-      const rStart = 0.0062 * width * (0.45 + 0.55 * streamAlpha);
-      const rEnd   = 0.0044 * width * (0.45 + 0.55 * streamAlpha) / (1 + height01 * 0.8); // a long fall thins out
-      stream.updateCurve(pStart, _pMid, pEnd, rStart, rEnd);
-      stream.mat.uniforms.uColor.value.setHex(colorHex);
-      stream.mat.uniforms.uTime.value = timeTotal;
-      stream.mat.uniforms.uAlpha.value = streamAlpha;
+    function poolPosition(dst, out, includeWave = false) {
+      out.copy(dst.meniscusMesh.position);
+      if (!dst.meniscusMesh.visible) out.set(0, LIQUID_MIN_Y, 0);
+      else if (includeWave) {
+        // Match surfaceWave at r=0. Keep the travel-time calculation on
+        // the mean plane so rebound cannot feed back into the arrival rate.
+        const u = dst.liq.uniforms;
+        out.addScaledVector(u.uLocalUp.value, 1.56 * u.uCrest.value.y - u.uImpact.value.x);
+      }
+      return bottlePoint(dst, out);
+    }
 
-      if (active) {
-        if (dst.ripple === 0) dst.ripple = 0.01;
-        dst.bounceVel = Math.min(dst.bounceVel, -0.022 - height01 * 0.03);
-        // The higher the pour, the bigger the splash
-        if (Math.random() < dt * (20 + height01 * 70)) {
-          const up = 1 + height01 * 2.2;
-          pool.spawn(
-            pEnd,
-            new Vector3(rand(-0.18, 0.18) * up * 0.7, rand(0.18, 0.34) * up, rand(-0.18, 0.18) * up * 0.7),
-            colorHex,
-            rand(0.55, 0.95) * (1 + height01 * 0.8),
-            0.34 + height01 * 0.2,
-            -1.4
-          );
-        }
-        // ...and bubbles rising through the liquid
-        if (height01 > 0.05 && Math.random() < dt * (8 + height01 * 40)) {
-          const fill = dst.visualFillOverride ?? dst.units.length / CAPACITY;
-          const bottomY = (LIQUID_CENTER_Y - LIQUID_HALF_H) * dst.scale;
-          const yIn = bottomY + Math.random() * fill * LIQUID_HALF_H * 2 * dst.scale * 0.8;
-          _v1.set(rand(-0.016, 0.016), yIn, rand(-0.016, 0.016)).applyQuaternion(dst.root.quaternion).add(dst.root.position);
-          pool.spawn(_v1, new Vector3(rand(-0.01, 0.01), rand(0.10, 0.18), rand(-0.01, 0.01)), 0xffffff, rand(0.5, 0.9) * (0.7 + height01), 0.22, 0.2);
+    function stopStream() {
+      if (feeding) feeding.flight.feeding = false;
+      feeding = null;
+    }
+
+    function resetStreams() {
+      stopStream();
+      audio.updatePour(false, 0);
+      for (const jet of streams) {
+        jet.mesh.visible = jet.flight.live = false;
+        jet.dst = null;
+      }
+      for (const b of bottles) {
+        b.arrivalCap = 1;
+        b.impact.reset();
+      }
+    }
+
+    function emitStream(p, lip, gap, dt) {
+      if (!feeding) {
+        feeding = streams.find(j => !j.flight.live) ??
+          (streams[0].flight.age > streams[1].flight.age ? streams[0] : streams[1]);
+        feeding.dst = p.dst;
+        feeding.mat.uniforms.uColor.value.setHex(POTION_COLORS[p.colorIdx].hex);
+        feeding.base = p.dst.units.length + p.unitProgress;
+        const inside = getMouth(p.dst, _mouth).distanceTo(poolPosition(p.dst, _v3));
+        startFlight(feeding.flight, lip, p.rate, gap, inside);
+      }
+      const f = feeding.flight;
+      feeding.height = p.height01;
+      const remaining = p.maxUnits - p.doneUnits - p.unitProgress;
+      const amount = emitLiquid(f, dt, lip, p.rate, remaining);
+      if (f.glug) audio.glug(p.src.root.position, visibleFill(p.src));
+      return amount;
+    }
+
+    // Puzzle transfers are still discrete. Cap the displayed amount at what
+    // has physically arrived, including when the last unit has already moved.
+    function advanceStreams(dt) {
+      for (const b of bottles) b.arrivalCap = 1;
+      for (const jet of streams) {
+        const f = jet.flight;
+        if (!f.live) continue;
+        const dst = jet.dst;
+        const mouth = getMouth(dst, _mouth);
+        const origin = sampleFlight(f, f.mouthTime);
+        f.outside = Math.max(0.003, origin.y - mouth.y);
+        advanceFlight(f, dt, mouth.distanceTo(poolPosition(dst, _v3)));
+        if (f.live) dst.arrivalCap = Math.min(dst.arrivalCap, (jet.base + f.landed) / CAPACITY);
+      }
+      for (const jet of streams) {
+        const { flight: f, dst } = jet;
+        if (!dst || !f.impact || visibleFill(dst) <= 0) continue;
+        const dry = dst.liq.uniforms.uFill.value === 0;
+        const power = dst.impact.receive(f, dry);
+        if (f.firstContact) {
+          dst.bounceVel -= 0.033 * power;
+          audio.landing(poolPosition(dst, _v3), power, dry);
         }
       }
+    }
+
+    function drawStreams() {
+      let audible = false;
+      for (const jet of streams) {
+        const f = jet.flight;
+        jet.mesh.visible = f.live;
+        if (!f.live && !f.lastDrop) continue;
+        const dst = jet.dst;
+        const end = poolPosition(dst, _v3, true);
+        if (f.live) {
+          getMouth(dst, _mouth);
+          _mouthUp.copy(UP).applyQuaternion(dst.root.quaternion);
+          jet.update(_mouth, _mouthUp, end);
+        }
+        if (f.lastDrop) {
+          audio.lastDrop(end);
+          f.lastDrop = false;
+          jet.dst = null;
+        } else if (f.arrivalFlow >= 0.28) {
+          const flow = clamp01((f.arrivalFlow - 0.3) / 3);
+          audio.updatePour(true, visibleFill(dst), flow, jet.height, end);
+          audible = true;
+        }
+      }
+      if (!audible) audio.updatePour(false, 0);
     }
 
     function finishActivePour(snapUnit) {
@@ -848,6 +922,8 @@ export default {
         committed++;
       }
 
+      // Newly exposed colours must travel up the neck in their own right.
+      if (src.units.at(-1) !== activePour.colorIdx) src.outlet = createOutlet();
       src.visualFillOverride = null;
       dst.visualFillOverride = null;
       syncBottleColors(src);
@@ -857,14 +933,7 @@ export default {
         undoStack.push({ from: src.index, to: dst.index, count: committed });
       }
       activePour = null;
-      audio.updatePour(false, 0);
-
-      // Guarantee ANY bottle that reached 4 matching units gets its cork & floats off!
-      for (const b of bottles) {
-        if (!b.done && b.state !== 'gone' && isBottleComplete(b.units)) {
-          completeBottle(b);
-        }
-      }
+      stopStream();
     }
 
     // Load Level 1 immediately
@@ -878,6 +947,10 @@ export default {
             phase,
             held: heldBottles().map(b => b.index),
             pouring: activePour ? { src: activePour.src.index, dst: activePour.dst.index, rate: +activePour.rate.toFixed(2), height: +activePour.height01.toFixed(2) } : null,
+            streams: streams.filter(j => j.flight.live).map(({ flight: f, dst }) => ({
+              dst: dst.index, feeding: f.feeding, airborne: f.volume - f.landed,
+              head: f.head, tail: f.tail, travel: f.duration, landed: f.landed,
+            })),
             handPunch: handPunch.active,
             spatialAudio: audio.spatial,
             shadows: bottles.filter(b => b.shadowNode.visible).length,
@@ -889,6 +962,9 @@ export default {
               units: b.units.slice(),
               hidden: b.hidden.filter(Boolean).length,
               corkVisible: b.cork.visible,
+              neckY: b.outlet.end,
+              wrap: b.outlet.wrap,
+              flowing: b.outlet.flowing,
               pos: b.root.position.toArray().map(v => +v.toFixed(3)),
             })),
           };
@@ -904,12 +980,12 @@ export default {
           return true;
         },
         // Pour bottle src into dst (dst may itself be held in the other hand).
-        demoPour(srcIdx = 0, dstIdx = 2, tiltDeg = 60) {
+        demoPour(srcIdx = 0, dstIdx = 2, tiltDeg = 100) {
           const src = bottles[srcIdx], dst = bottles[dstIdx];
           if (!src || !dst) return false;
           const sideSign = src.root.position.x >= dst.root.position.x ? 1 : -1;
-          const dstLipY = dst.root.position.y + BOTTLE_LOCAL_LIP_Y * dst.scale;
-          return this.demoHold(srcIdx, dst.root.position.x + sideSign * 0.12, dstLipY + 0.04, dst.root.position.z + 0.02, sideSign * tiltDeg);
+          const mouth = getMouth(dst, _mouth);
+          return this.demoHold(srcIdx, mouth.x + sideSign * 0.12, mouth.y + 0.07, mouth.z + 0.02, sideSign * tiltDeg);
         },
         demoRelease(idx) {
           const b = bottles[idx];
@@ -940,7 +1016,7 @@ export default {
       _targetQuat.copy(rawQuat);
       if (assistTarget) {
         const rawLip = _v2.set(0, BOTTLE_LOCAL_LIP_Y * b.scale, 0).applyQuaternion(rawQuat).add(rawPos);
-        const dstLip = _v3.set(0, BOTTLE_LOCAL_LIP_Y * assistTarget.scale, 0).add(assistTarget.root.position);
+        const dstLip = getMouth(assistTarget, _v3);
         const sideSign = rawPos.x >= dstLip.x ? 1 : -1;
         if (rawLip.y - dstLip.y > HIGH_FROM) {
           // Pouring from high up: line the lip up over the mouth, leave the height to the child
@@ -950,7 +1026,10 @@ export default {
             rawPos.z + (dstLip.z - rawLip.z) * 0.6
           );
         } else {
-          const ix = dstLip.x + sideSign * 0.045, iy = dstLip.y + 0.056, iz = dstLip.z + 0.036;
+          // The outgoing bead sits about 33 mm below the mouth centre when
+          // horizontal. Give it space to clear the destination rim.
+          const ix = dstLip.x + sideSign * 0.034, iz = dstLip.z + 0.019;
+          const iy = dstLip.y + 0.056 + 0.028 * clamp01((rawTiltDeg - 55) / 35);
           _targetPos.set(
             rawPos.x + (ix - rawLip.x) * 0.58,
             rawPos.y + (iy - rawLip.y) * 0.58,
@@ -977,7 +1056,7 @@ export default {
     // Source lip minus target lip (metres), for a source pose (quat, pos).
     function lipDelta(src, srcQuat, srcPos, dst, out) {
       const lip = _v2.set(0, BOTTLE_LOCAL_LIP_Y * src.scale, 0).applyQuaternion(srcQuat).add(srcPos);
-      const dstLip = _v3.set(0, BOTTLE_LOCAL_LIP_Y * dst.scale, 0).add(dst.root.position);
+      const dstLip = getMouth(dst, _v3);
       return out.subVectors(lip, dstLip);
     }
 
@@ -1012,6 +1091,7 @@ export default {
         syncFrame();
         shelf.update(dt, t, touches);
         pool.update(dt);
+        spills.update(dt);
         finale.update(dt);
         handPunch.update();
 
@@ -1020,6 +1100,7 @@ export default {
           if (b.state === 'gone' || b.state === 'finale') continue;
           const grabbed = demoGrab.has(b) || (b.grabbable && b.proxyEntity.hasComponent(Grabbed));
           if (!b.held && grabbed) {
+            b.outlet = createOutlet();
             b.held = true;
             b.state = 'held';
             b.releaseGrace = 0;
@@ -1065,7 +1146,7 @@ export default {
         } else if (phase === 'play') {
           let bestScore = -1;
           for (const src of held) {
-            if (src.done || src.units.length === 0) continue;
+            if (src.done || src.units.length === 0 || src.arrivalCap < 1) continue;
             const rawTilt = tiltOf(src.proxy.quaternion);
             for (const dst of bottles) {
               if (!validTarget(src, dst)) continue;
@@ -1094,7 +1175,9 @@ export default {
         for (const b of held) if (b !== pourer) followProxy(b, dt, null, 0);
         if (pourer) followProxy(pourer, dt, assistTarget, pourerRawTilt);
 
-        // ---- Pouring: tilt sets the speed ----
+        for (const b of held) advanceLiquid(b, dt);
+
+        // ---- Pouring: the neck and lip must be wet before transfer ----
         let wantLightIntensity = 0;
         let streamOn = false;
         if (pourer && assistTarget) {
@@ -1102,28 +1185,37 @@ export default {
           const effTilt = tiltOf(src.root.quaternion);
           const topHex = POTION_COLORS[src.units[src.units.length - 1] % POTION_COLORS.length].hex;
           potionLight.color.setHex(topHex);
-          const dl = _v3.set(0, BOTTLE_LOCAL_LIP_Y * assistTarget.scale, 0).add(assistTarget.root.position);
+          const dl = getMouth(assistTarget, _v3);
           potionLight.position.set(dl.x, dl.y + 0.05, dl.z + 0.09);
           wantLightIntensity = 1.15;
 
-          if (!activePour && effTilt >= POUR_START_DEG) {
+          const lip = getLipPos(src, _v2);
+          const gap = lip.y - dl.y;
+          if (!activePour && gap > 0.006 && src.outlet.flowing && src.releaseGrace === 0) {
             const maxUnits = Math.min(topRunLength(src.units), CAPACITY - assistTarget.units.length);
             if (maxUnits > 0) {
-              activePour = { src, dst: assistTarget, colorIdx: src.units[src.units.length - 1], maxUnits, doneUnits: 0, unitProgress: 0, rate: 0, height01: 0 };
+              activePour = { src, dst: assistTarget, colorIdx: src.units[src.units.length - 1], maxUnits, doneUnits: 0, unitProgress: 0, peakTilt: effTilt, rate: 0, height01: 0 };
             }
           }
           if (activePour) {
             const p = activePour;
-            const lip = getLipPos(p.src, _v2);
-            const dl2 = _v3.set(0, BOTTLE_LOCAL_LIP_Y * p.dst.scale, 0).add(p.dst.root.position);
-            const outOfZone = pourZone(lip.x - dl2.x, lip.y - dl2.y, lip.z - dl2.z, true) < 0;
-            p.height01 = pourHeight01(lip.y - dl2.y);
+            const outOfZone = pourZone(lip.x - dl.x, gap, lip.z - dl.z, true) < 0;
+            p.height01 = pourHeight01(gap);
             const dstTipped = p.dst.held && tiltOf(p.dst.root.quaternion) > UPRIGHT_DEG + 10;
-            if (effTilt <= POUR_STOP_DEG || outOfZone || dstTipped || p.doneUnits >= p.maxUnits) {
+            p.peakTilt = Math.max(p.peakTilt, effTilt);
+            const tippedBack = !src.outlet.flowing && effTilt < p.peakTilt - 8;
+            if (effTilt <= POUR_STOP_DEG || tippedBack || outOfZone || dstTipped || p.doneUnits >= p.maxUnits) {
               finishActivePour(true);
+            } else if (gap < 0.003 || !src.outlet.flowing || src.releaseGrace > 0 || p.dst.releaseGrace > 0) {
+              // Keep fractional progress through a pause. Snapping here would
+              // refill the source, wet the lip and start an endless restart loop.
+              p.rate = 0;
             } else {
-              p.rate = pourRate(effTilt);
-              p.unitProgress += p.rate * dt;
+              const pressure = clamp01(src.outlet.head / 0.020);
+              p.rate = 0.55 + (pourRate(effTilt) - 0.55) * Math.sqrt(pressure);
+              p.unitProgress += emitStream(p, lip, gap, Math.min(dt, 1 / 30));
+              // Finish the last trace instead of stalling on a nearly empty source.
+              if (p.src.units.length === 1 && (1 - p.unitProgress) / CAPACITY <= 0.002) p.unitProgress = 1;
               while (p.unitProgress >= 1.0 && p.doneUnits < p.maxUnits) {
                 moveUnit(p.src, p.dst);
                 p.doneUnits++;
@@ -1141,7 +1233,6 @@ export default {
                 streamOn = true;
                 const k = clamp01((p.rate - 0.55) / 2.7);
                 wantLightIntensity = 1.4 + k * 0.8;
-                audio.updatePour(true, p.dst.visualFillOverride, k, p.height01, p.dst.root.position);
                 // Controllers rumble with the flow (tracked hands have no motor)
                 buzzT -= dt;
                 if (buzzT <= 0) {
@@ -1153,24 +1244,24 @@ export default {
             }
           }
         }
-        if (!streamOn) audio.updatePour(false, 0);
-        if (streamOn && activePour) {
-          const k = clamp01((activePour.rate - 0.55) / 2.7);
-          updatePourStream(activePour.src, activePour.dst, POTION_COLORS[activePour.colorIdx % POTION_COLORS.length].hex, true, dt, 0.7 + k * 0.9, activePour.height01);
-        } else {
-          updatePourStream(null, null, 0xffffff, false, dt);
-        }
+        if (!streamOn) stopStream();
+        advanceStreams(dt);
 
         // ---- Open-air spill when tipping with no bottle under the lip (just for show; nothing is lost) ----
         for (const b of held) {
-          if (b === pourer && activePour) continue;
-          if (b.done || b.units.length === 0) continue;
-          if (tiltOf(b.root.quaternion) < SPILL_DEG) continue;
-          b.spillAccum += dt;
-          if (b.spillAccum >= 0.07) {
+          if (b === pourer || !b.outlet.flowing || b.releaseGrace > 0 || b.arrivalCap < 1) {
             b.spillAccum = 0;
-            pool.spawn(getLipPos(b, _v2), new Vector3(rand(-0.09, 0.09), rand(-0.04, 0.03), rand(-0.09, 0.09)),
-              POTION_COLORS[b.units[b.units.length - 1] % POTION_COLORS.length].hex, rand(1.0, 1.45), 0.68, -1.25);
+            continue;
+          }
+          b.spillAccum += dt;
+          const pressure = clamp01(b.outlet.head / 0.025);
+          const interval = 0.115 - 0.070 * pressure;
+          if (b.spillAccum >= interval) {
+            b.spillAccum -= interval;
+            const v = _v1.set(b.slosh.vx * 0.24, 0, b.slosh.vz * 0.24).clampLength(0, 0.32);
+            v.y = -0.21 - 0.27 * pressure;
+            spills.spawn(getLipPos(b, _v2), v, POTION_COLORS[b.units.at(-1)].hex,
+              rand(0.55, 0.8) + 0.15 * pressure, 0.36, -GRAVITY);
             if (Math.random() < 0.35) audio.bubblePop(rand(0.85, 1.25), b.root.position);
           }
         }
@@ -1217,7 +1308,14 @@ export default {
             b.proxy.position.copy(b.root.position);
             b.proxy.quaternion.copy(b.root.quaternion);
           }
+          if (!b.held) advanceLiquid(b, dt);
           updateBottleSlosh(b, dt);
+        }
+
+        drawStreams();
+        // Cork after the final bead has landed, before the level finale.
+        for (const b of bottles) {
+          if (!b.done && b.state !== 'gone' && b.arrivalCap === 1 && isBottleComplete(b.units)) completeBottle(b);
         }
 
         // ---- Mystery layers: hold a bottle up to a lantern (or right up to your eyes) ----
@@ -1250,7 +1348,7 @@ export default {
           const sz = b.shadowEntity.getVectorView(ContactShadow, 'size');
           sz[0] = size; sz[1] = size;
           b.shadowEntity.setValue(ContactShadow, 'opacity', 0.7 * k * k);
-          const fill = b.visualFillOverride ?? b.units.length / CAPACITY;
+          const fill = visibleFill(b);
           const hasColor = b.units.length > 0 && !b.hidden[b.units.length - 1];
           if (hasColor) b.poolMat.color.setHex(POTION_COLORS[b.units[b.units.length - 1] % POTION_COLORS.length].hex);
           b.poolMat.opacity = hasColor ? (0.18 + 0.3 * fill) * k : 0;
@@ -1259,7 +1357,7 @@ export default {
 
         // ---- Level flow: solve -> grand finale -> next level ----
         phaseT += dt;
-        if (phase === 'play' && !activePour && isLevelSolved(bottles.map(b => b.units))) {
+        if (phase === 'play' && !activePour && !streams.some(j => j.flight.live) && isLevelSolved(bottles.map(b => b.units))) {
           for (const b of bottles) if (!b.done && isBottleComplete(b.units)) completeBottle(b);
           phase = 'solved';
           phaseT = 0;
@@ -1282,11 +1380,17 @@ export default {
         shadowGeo.dispose();
         audio.dispose();
         pool.dispose();
-        stream.geo.dispose();
-        stream.mat.dispose();
+        spills.dispose();
+        impactAssets.dispose();
+        for (const jet of streams) {
+          jet.mesh.removeFromParent();
+          jet.geo.dispose();
+          jet.mat.dispose();
+        }
         geos.glassGeo.dispose();
         geos.liquidGeo.dispose();
         geos.meniscusGeo.dispose();
+        geos.rimGeo.dispose();
         geos.collarGeo.dispose();
         geos.corkGeo.dispose();
         grabGeo.dispose();
