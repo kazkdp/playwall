@@ -2,7 +2,7 @@
 
 Game-only work under `src/games/little-railway/`. Follow root AGENTS.md. Leave mines and core wall untouched.
 Scenery work follows `338c001`. Mk II train interiors are pending separate Antigravity work. Base new work on current main.
-226 railway and 189 repository tests, build and 14 browser rounds passed. No XR input changes this pass. Physical Quest 3 checks pending.
+226 railway tests, production build and 14 browser rounds passed for the winter camp. No XR input changes this pass. Physical Quest 3 checks pending.
 Quest confirmed the ceiling fix on bb3717d. Play-space bounds span the entire scan and cannot identify an interior corner.
 Railway independently validates vertical bounds for furniture filtering and track clearance.
 
@@ -44,15 +44,15 @@ Railway independently validates vertical bounds for furniture filtering and trac
 - Round 2 rear passenger meets a friend at the distant Windroot halt. The cottage window lights after the walk.
 - greetings.js reads existing wall-space samples. A short wave can get one answer. An open hand stirs room steam.
 - daylight.js shades distant details with haze and a night wash. Mark actual lamps separately. Introduce residents on the first visit. Later visits can be quiet.
-- One of rounds 7–8 has an aurora whale. Later visits may be quiet. Fit the flight to the initial view. Keep the fox on the other circuit.
+- One of rounds 7–8 has an aurora whale. Later visits may be quiet. Fit the flight to the initial view. Keep the white foxes on the other circuit. Use elapsed time so the animals move during station calls.
 
 ## Worlds and checks
 - marsh.js shares the willow and ferry lighting with their reflections. Keep the paper panel mask aligned to blender/marsh/build.py. koi.js supplies koi and lilies.
-- halt.js adds far passenger stops to the first three worlds. Honeywind bakery and delivery berth sit together on the viaduct.
+- halt.js adds far passenger stops to all four worlds. Honeywind bakery and delivery berth sit together on the viaduct.
 - fleet.js and train-sound.js drive the intro. Round 1 Meadow Loop has Emerald Express, Crystal Wagon and Lantern Coach. The first shutter swaps trains within Windroot.
 - Round 2 Flying Eight has Sunset Local (cab + 3 shared trailers). Rear door opens at the platform. Rounds 3–4 use solo Bramble in Lantern Marsh.
 - From round 5 shuffle once per world without immediate repeats. Mk II lead wheelbase 156 mm, trailer 115 mm. See blender/trains/REPORT.md for sockets.
-- summit.js and polar-night.js share the ice level at y=-.13. Keep the centre open. The 32.31 m line turns at z=-12.26 and climbs over its outbound leg.
-- neighbours.js uses 112.5 mm for a full-height traveller. Keep the three swallows in breeze.js. The fox crosses below both spans at z≈-6.42.
-1. Quest check koi eyes, boat scale, grazing lamb and fox crossing on the ice from seated and standing views. Check the whale framing and the three swallows.
+- summit.js and polar-night.js share the ice level at y=-.13. Keep the centre open. The 30.9 m line runs straight to z=-11.14. The passenger platform sits at z=-14 in the far loop.
+- neighbours.js uses 112.5 mm for a full-height traveller. Keep the three swallows in breeze.js. Four white foxes pass under both tracks between z=-5.4 and -7.82.
+1. Quest check koi eyes, boat scale, grazing lamb and fox crossing on the ice from seated and standing views. Check the whale ribbons, winter camp stop and the three swallows.
 2. Use https://kazkdp.github.io/playwall/?perf=1 (journey/performance.js) for local cadence, Game JS and optional GPU times. Test all worlds after 15 minutes.

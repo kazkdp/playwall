@@ -10,7 +10,7 @@ const ease=T.MathUtils.smoothstep;
 const passenger=.1125;
 const boatScale=passenger*.68/.205;
 const eweScale=passenger*.64/.149;
-const foxScale=passenger*.61/.187;
+const foxScale=passenger*.51/.187;
 const ink=0x29203a,cedar=0x804030,cream=0xffefcc,brass=0xffb238;
 function paint(parent){
  const k=kit(parent,true);
@@ -195,7 +195,7 @@ export function angler(land,water,reflect){
  };
 }
 
-// Shared articulated gait, with the feet swinging in opposite pairs.
+// The lamb swings its feet in opposite pairs.
 // Each pair fits in one mesh, including the dark tips of the paws.
 function paws(parent,color){
  const legs=[];
@@ -284,52 +284,71 @@ export function grazing(land,ground){
  };
 }
 
-// A fox crosses the lake under both spans and listens for the returning train.
-export function fox(land,ice){
- const pose=group(land);
- pose.scale.setScalar(foxScale);
- const ginger=0xb45232;
- const body=paint(pose);
- body.oval(ginger,0,.076,0,.081,.043,.037,.08,1);
- body.oval(cream,.043,.072,0,.032,.039,.038);
- body.done('Fox coat');
- const brush=paint(pose);
- brush.oval(0xd7481e,-.057,0,0,.079,.032,.036,0,1);
- brush.oval(cream,-.125,0,0,.039,.024,.023);
- const tail=brush.done('White tipped brush');
- tail.position.set(-.053,.073,0);
- const face=paint(pose);
- face.oval(ginger,.019,.013,0,.048,.047,.044,0,1);
- face.oval(cream,.047,0,0,.039,.024,.037);
- face.oval(ink,.081,.004,0,.01,.008,.01);
- for(const s of [-1,1]){
-   face.cyl(ink,.013,.063,s*.023,.021,.056,.001,.14,4);
-   face.cyl(ginger,.016,.056,s*.023,.022,.053,.001,.14,4);
-   face.oval(ink,.047,.023,s*.029,.006,.007,.006);
+// One winter coat, four runners. Each crosses in a different clear bay.
+// Keep the whole family and its mirror to two draws.
+export function foxes(land,reflection,ice){
+ const k=paint(new T.Group()),white=0xe7f5ff,shadow=0xacc8eb;
+ k.oval(white,0,.076,0,.081,.043,.037,.08,1);
+ k.oval(white,.043,.072,0,.032,.039,.038);
+ k.oval(white,-.109,.079,0,.079,.032,.036,-.12,1);
+ k.oval(shadow,-.176,.091,0,.034,.022,.024,-.22);
+ k.oval(white,.067,.109,0,.048,.047,.044,0,1);
+ k.oval(white,.095,.096,0,.039,.024,.037);
+ k.oval(ink,.129,.10,0,.01,.008,.01);
+ for(const side of [-1,1]){
+   k.cyl(shadow,.061,.159,side*.023,.021,.056,.001,.14,4);
+   k.oval(ink,.095,.119,side*.029,.006,.007,.006);
+   for(const end of [-1,1]){
+     const x=end*.041,z=side*.019;
+     k.cyl(white,x,.027,z,.007,.042,.012,0,5);
+     k.oval(shadow,x+.003,.008,z,.012,.009,.009);
+   }
  }
- const head=face.done('Star gazer');
- head.position.set(.048,.096,0);
- const stride=paws(pose,ginger);
- // Keep the russet back distinct against the moonlit ice.
- pose.traverse(o=>{if(o.isMesh)o.material.color.setRGB(3.7,1.72,1.03)});
- return (s,moment)=>{
-   const side=moment?.side??1;
-   const ramp=t=>t<0?0:t<2?t*t*.25:t-1;
-   const stop=ramp(s-13)-ramp(s-17);
-   const x=side*(s-14-stop)*.39;
-   const fade=1-ease(Math.abs(x),4.15,5.45);
-   pose.visible=!!moment?.visit&&moment.outing&&fade>0;
-   if(!pose.visible)return pose;
-   const run=1-T.MathUtils.clamp((s-13)/2,0,1)+T.MathUtils.clamp((s-17)/2,0,1);
-   const beat=x*side*55;
-   pose.scale.setScalar(foxScale*fade);
-   pose.position.set(x,ice+run*.005*Math.abs(sin(beat)), -6.42+.048*sin(3*x));
-   pose.rotation.y=(side>0?0:PI)-.14*cos(3*x);
-   stride(run*.72*cos(beat),-run*sin(beat));
-   tail.rotation.z=.09+.17*sin(beat*.5)*run;
-   tail.rotation.y=.19*sin(s*2);
-   head.rotation.z=.074*sin(beat)+.39*(1-run);
-   head.rotation.y=.43*side*(1-run);
-   return pose;
+ const {geometry,material}=k.finish(true);
+ const gait={value:new Float32Array(4)};
+ function pack(parent,coat){
+   coat.onBeforeCompile=shader=>{
+     shader.uniforms.gait=gait;
+     shader.vertexShader='uniform float gait[4];\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+       vec3 transformed=position;
+       float stepPhase=gait[gl_InstanceID];
+       float paw=(1.-smoothstep(.014,.056,position.y))*sign(position.z);
+       transformed.x+=paw*.033*cos(stepPhase);
+       transformed.y+=.023*max(0.,-paw*sin(stepPhase));
+       transformed.y+=.036*sin(.5*stepPhase)*smoothstep(.068,.19,-position.x);
+     `);
+   };
+   const animals=new T.InstancedMesh(geometry,coat,4);
+   animals.name='Arctic foxes';animals.frustumCulled=false;animals.visible=false;
+   parent.add(animals);
+   return animals;
+ }
+ const family=pack(land,material);
+ const echo=pack(reflection,new T.MeshBasicMaterial({
+   color:0x88acdc,opacity:.31,transparent:true,depthWrite:false
+ }));
+ echo.renderOrder=2;
+ const pose=new T.Object3D();
+ // Each path bends slightly. The kits bound to catch the leaders.
+ const paths=[[-6.26,0,.369,1],[-6.96,1.07,.395,.88],[-5.56,3.93,.409,.79],[-7.66,6.17,.382,.92]];
+ return (age,moment)=>{
+   family.visible=echo.visible=!!moment?.visit&&moment.outing&&age>0&&age<37;
+   if(!family.visible)return;
+   const dir=moment.side??1;
+   for(let i=0;i<paths.length;i++){
+     const [lane,delay,speed,size]=paths[i],t=age-delay;
+     const run=speed*t+.103*sin(t*.87+i);
+     const x=dir*(run-5.65),arc=2.42*run+i;
+     const fade=1-ease(Math.abs(x),4.29,5.55);
+     const scale=foxScale*size;
+     const beat=gait.value[i]=run/(scale*.049);
+     const bound=size<.9?.018:.009;
+     pose.position.set(x,ice+bound*Math.max(0,sin(beat*.5)),lane+.156*sin(arc));
+     pose.rotation.y=Math.atan2(-.378*cos(arc),dir);
+     pose.scale.setScalar(scale*fade);
+     pose.updateMatrix();
+     family.setMatrixAt(i,pose.matrix);echo.setMatrixAt(i,pose.matrix);
+   }
+   family.instanceMatrix.needsUpdate=echo.instanceMatrix.needsUpdate=true;
  };
 }

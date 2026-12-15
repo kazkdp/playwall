@@ -3,7 +3,7 @@ import {cottageX,cottageZ} from './neighbours.js';
 import {distant} from './daylight.js';
 import * as T from 'three';
 import {kit,group} from './art.js';
-import {hillsRoute} from './hills-route.js';
+import {hillsRoute,summitRoute} from './hills-route.js';
 import {skyRoute,marshRoute} from './valley-route.js';
 import {hitch,parked} from './route.js';
 import {travel,throughMotion,speedFor} from './traction.js';
@@ -15,8 +15,8 @@ const hold=2.65;
 // The platform is centred on the passenger door. Set the little huts behind the
 // rail so the door and the car stay visible from the room.
 export function halt(land,line){
- const wet=line===marshRoute,mill=line===hillsRoute;
- const seat=mill?line.berth:line.ridge+(wet?.19:2.77);
+ const wet=line===marshRoute,mill=line===hillsRoute,lake=line===summitRoute;
+ const seat=lake?line.platform:mill?line.berth:line.ridge+(wet?.19:2.77);
  const p=line.at(seat),base=group(land);
  base.name='Passenger halt';
  base.position.copy(p);
@@ -30,9 +30,10 @@ export function halt(land,line){
  box(cream,0,.044,-.105,.68,.008,.013);
  for(const x of [-.29,.29]){
    box(oak,x,-.048,-.143,.026,.031,.334);
-   box(oak,x,-.118,-.17,.029,.025,.285,0,-.57);
+   if(lake)cyl(oak,x,-.091,-.25,.019,.18,.019,0,6);
+   else box(oak,x,-.118,-.17,.029,.025,.285,0,-.57);
  }
- if(!mill){
+ if(!mill&&!lake){
    box(cream,0,.166,-.396,.39,.25,.228);
    box(oak,0,.137,door,.104,.19,.019);
    box(0x172037,0,.127,door+.011,.085,.167,.01);
@@ -59,7 +60,7 @@ export function halt(land,line){
  Object.assign(stop.material,pane);
  const guest=traveller(base,'Alighting passenger');
  const friend=line===skyRoute?traveller(base,'Waiting at the halt'):null;
- const glowPos=new T.Vector3(.125,.178,door+.031).applyQuaternion(base.quaternion).add(p);
+ const glowPos=new T.Vector3(lake?0:.125,.178,door+.031).applyQuaternion(base.quaternion).add(p);
  let call;
  function book(next){
    call=next;

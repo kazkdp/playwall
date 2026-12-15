@@ -21,6 +21,7 @@ test('boarding, alighting and empty platforms preserve occupancy between calls',
  assert.notDeepEqual(first.profile,second.profile);
  assert.equal(first.seat.occupied,true);
  assert.equal(book(riders,'Starfall Summit',7).kind,'quiet');
+ assert.equal(book(car(),'Starfall Summit',7).kind,'board');
  assert.equal(book(undefined,'Windroot',2).kind,'quiet');
  const next=car(),alight=bookings(()=>.37)(next,'Honeywind Hills',5);
  assert.equal(alight.kind,'alight');

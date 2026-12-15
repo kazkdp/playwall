@@ -101,9 +101,14 @@ test('Honeywind fields, orchard, viaduct and mill leave both vehicles clear',()=
 });
 
 
-test('frozen lake crossing, ice and trestles clear all wheelbases',()=>{
+test('parallel lake tracks, winter camp and fox crossings clear all wheelbases',()=>{
  const line=summitRoute;
- assert.ok(line.at(line.berth).distanceTo(marshRoute.at(line.berth))<1e-6);
+ assert.ok(line.at(line.platform).distanceTo(new T.Vector3(0,.051,-14))<1e-6);
+ for(let s=0;s<11.14;s+=.1){
+   const a=line.at(s),b=line.at(line.length-s);
+   assert.ok(Math.abs(a.x-.36)<1e-6&&Math.abs(a.x+b.x)<1e-6);
+   assert.ok(Math.abs(a.z-b.z)<1e-6&&Math.abs(a.y-b.y)<1e-6);
+ }
  assert.ok(line.at(line.length).distanceTo(new T.Vector3(-.36,0,0))<1e-6);
  assert.ok(Math.ceil(line.length/.033)<1000);
  const summit=starfall(new T.Group());
@@ -125,30 +130,34 @@ test('frozen lake crossing, ice and trestles clear all wheelbases',()=>{
      assert.ok(!piles.intersectsBox(box,vehicle.matrix),'trestle at '+s);
    }
  }
- // The fox can cross the same opening in either direction. Check
- // the visible animal against the piles and the underside of both spans.
- const animal=summit.land.getObjectByName('Fox coat').parent;
+ // Include the largest paw swing and tail lift in every animated bound.
+ const animals=summit.land.getObjectByName('Arctic foxes');
+ animals.geometry.computeBoundingBox();
+ const envelope=animals.geometry.boundingBox.clone().expandByVector(new T.Vector3(.033,.036,0));
+ const frame=new T.Matrix4();
  for(const side of [-1,1]){
-   let under=false;
-   for(let s=0;s<line.length;s+=.04){
-     summit.animate(.05,s,()=>{},{visit:true,outing:true,side});
-     if(!animal.visible)continue;
-     animal.updateMatrixWorld(true);
-     worldBox.setFromObject(animal,true);
-     assert.ok(!piles.intersectsBox(worldBox,new T.Matrix4()),'fox near trestle at '+s);
-     for(const p of rail){
-       if(Math.abs(p.z-animal.position.z)>.15||Math.abs(p.x-animal.position.x)>.18)continue;
-       under=true;
-       assert.ok(worldBox.max.y<p.y-.032,'fox under track at '+s);
+   const seen=new Set(),moment={visit:true,outing:true,side};
+   for(let i=0;i<890;i++){
+     summit.animate(.05,i*.035,()=>{},moment);
+     if(!animals.visible)continue;
+     for(let j=0;j<animals.count;j++){
+       animals.getMatrixAt(j,frame);
+       worldBox.copy(envelope).applyMatrix4(frame);
+       assert.ok(!piles.intersectsBox(worldBox,new T.Matrix4()),'fox near trestle '+j);
+       for(const x of [-.36,.36]){
+         if(worldBox.max.x<x-.08||worldBox.min.x>x+.08)continue;
+         seen.add(j+':'+x);
+         assert.ok(worldBox.max.y<line.at(6).y-.032,'fox under track '+j);
+       }
      }
    }
-   assert.ok(under);
+   assert.equal(seen.size,animals.count*2);
  }
  summit.dispose();
 });
 
 test('all wheelbases clear the remote platforms and stop level with the door',()=>{
- for(const line of [skyRoute,marshRoute,hillsRoute]){
+ for(const line of [skyRoute,marshRoute,hillsRoute,summitRoute]){
    const land=new T.Group(),path=route(0,undefined,line);
    const stop=halt(land,line),platform=land.getObjectByName('Far platform');
    land.updateMatrixWorld(true);
@@ -165,7 +174,7 @@ test('all wheelbases clear the remote platforms and stop level with the door',()
    path.pose(vehicle,path.room+stop.seat+coachHitch-hitch,.115);
    assert.equal(followCoach(vehicle,tail)(path,path.room+stop.seat+coachHitch),0);
    assert.ok(tail.position.distanceTo(line.at(stop.seat))<.001);
-   for(const offset of [hitch,coachHitch]){
+   for(const offset of [hitch,coachHitch,...(line===summitRoute?[-.069,coachHitch+.255]:[])]){
      const service=localService(path,parked,stop,offset);
      let waiting=0,previous=parked,seen=false;
      for(let i=0;i<80*30;i++){

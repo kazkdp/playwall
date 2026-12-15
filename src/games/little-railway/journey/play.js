@@ -136,7 +136,7 @@ export function railway({mineStop=mineEnabled,loadTrain,coachModel,PW,PH,group:s
  ];
  if(hills)destinations.push({land:hills.land,hooks:[],route:hillsRoute});
  if(summit)destinations.push({land:summit.land,hooks:[],route:summitRoute});
- if(!mineStop)for(const dest of destinations.slice(0,3)){
+ if(!mineStop)for(const dest of destinations){
    dest.station=halt(dest.land,dest.route??skyRoute);
  }
  const laundry=mineStop?null:washday(destinations[0].station.base);
@@ -307,8 +307,7 @@ export function railway({mineStop=mineEnabled,loadTrain,coachModel,PW,PH,group:s
        // Fix the flight path at planning time. Project the lintel from
        // the starting eyes to the far bank, leaving room for the flukes.
        const top=h/2-y/scale;
-       const ceiling=top+(top-view.y)*9.74/view.z;
-       moment.altitude=T.MathUtils.clamp(ceiling-.74,1.42,2.18);
+       moment.ceiling=top+(top-view.y)*9.74/view.z;
      }
      moment.call=book(riders,state.world,state.round);
      greet=riders?greeting(riders,root):null;

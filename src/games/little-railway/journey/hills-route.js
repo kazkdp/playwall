@@ -2,8 +2,7 @@ import {CubicBezierCurve3,MathUtils,Vector3} from 'three';
 import {skyRoute,radius} from './valley-route.js';
 
 // Share the gate approach, but measure each destination along its own line.
-function measuredLoop(plot){
- const start=skyRoute.berth+.281;
+function measuredLoop(plot,start=skyRoute.berth+.281){
  const points=[skyRoute.at(start)],lengths=[start];
  function curve(...controls){
    const spline=new CubicBezierCurve3(points.at(-1),...controls.map(([x,y,z])=>new Vector3(x,y,z)));
@@ -15,9 +14,9 @@ function measuredLoop(plot){
    }
    return lengths.at(-1);
  }
- const {seats,berth=skyRoute.berth,crossing}=plot(curve);
+ const landmarks=plot(curve);
  const end=lengths.at(-1),length=end+.59;
- return {length,seats,berth,crossing,
+ return {length,berth:skyRoute.berth,...landmarks,
    at(s){
      if(s<=start)return skyRoute.at(s);
      if(s>=end)return new Vector3(-radius,0,s-length);
@@ -45,17 +44,20 @@ export const hillsRoute=measuredLoop(curve=>{
 
 export const millStop=hillsRoute.at(hillsRoute.berth);
 
-// Two long tangents across the ice. Turn at the horizon, climb
-// across the outgoing line and curl down to the left-hand gate.
+// Both lines hold their gate x coordinate until the distant turning loop.
+// Two quarter turns leave a full train length across the far platform.
 export const summitRoute=measuredLoop(curve=>{
- const out=curve([-.88,.18,-2.15],[-1.036,.141,-2.63],[-1.12,.13,-3.3]);
- curve([-1.4,.11,-5.54],[-1.68,.09,-7.78],[-1.96,.07,-10.02]);
- curve([-2.12,.059,-11.30],[-1.48,.055,-12.26],[0,.055,-12.26]);
- curve([1.48,.055,-12.26],[2.12,.05,-11.30],[1.96,.14,-10.02]);
- curve([1.8,.23,-8.74],[1.64,.32,-7.46],[1.48,.41,-6.18]);
- const crest=curve([1.28,.5,-4.58],[.24,.6,-4.54],[-1.275,.6,-4.54]);
- curve([-2.33,.6,-4.54],[-2.72,.46,-3.85],[-2.72,.36,-3.04]);
- curve([-2.72,.26,-2.09],[-2.21,.148,-1.48],[-1.37,.089,-1.38]);
- curve([-.63,.037,-1.292],[-radius,0,-1.01],[-radius,0,-.59]);
- return {crossing:crest,seats:[out+.2,crest-1.41,crest+1.71]};
-});
+ const y=.051,x=1.4,bend=.56,back=-13.44,z=back-bend;
+ const edge=x-bend,k=.552285*bend;
+ curve([radius,0,-.2],[radius,0,-.4],[radius,0,-.59]);
+ curve([radius,0,-1.17],[radius,y,-1.52],[radius,y,-2.2]);
+ curve([radius,y,-5],[radius,y,-8],[radius,y,-11.14]);
+ curve([radius,y,-12.23],[x,y,-12.38],[x,y,back]);
+ curve([x,y,back-k],[edge+k,y,z],[edge,y,z]);
+ const end=curve([.28,y,z],[-.28,y,z],[-edge,y,z]);
+ curve([-edge-k,y,z],[-x,y,back-k],[-x,y,back]);
+ curve([-x,y,-12.38],[-radius,y,-12.23],[-radius,y,-11.14]);
+ curve([-radius,y,-8],[-radius,y,-5],[-radius,y,-2.2]);
+ curve([-radius,y,-1.52],[-radius,0,-1.17],[-radius,0,-.59]);
+ return {seats:[],platform:end-edge};
+},0);
