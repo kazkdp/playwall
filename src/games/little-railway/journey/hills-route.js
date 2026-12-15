@@ -15,9 +15,9 @@ function measuredLoop(plot){
    }
    return lengths.at(-1);
  }
- const {seats,berth=skyRoute.berth}=plot(curve);
+ const {seats,berth=skyRoute.berth,crossing}=plot(curve);
  const end=lengths.at(-1),length=end+.59;
- return {length,seats,berth,
+ return {length,seats,berth,crossing,
    at(s){
      if(s<=start)return skyRoute.at(s);
      if(s>=end)return new Vector3(-radius,0,s-length);
@@ -45,17 +45,17 @@ export const hillsRoute=measuredLoop(curve=>{
 
 export const millStop=hillsRoute.at(hillsRoute.berth);
 
-// Climb through the waist, circle the eastern crag and sail back above
-// the outbound line. The descent curls behind the western firs.
+// Two long tangents across the ice. Turn at the horizon, climb
+// across the outgoing line and curl down to the left-hand gate.
 export const summitRoute=measuredLoop(curve=>{
- curve([-1.19,.18,-2.15],[-2.49,.13,-2.28],[-2.54,.21,-3.16]);
- curve([-2.59,.29,-4.04],[-1.01,.27,-4.52],[0,.32,-5.14]);
- const crest=curve([1.01,.37,-5.76],[1.66,.72,-6.94],[2.69,.88,-6.23]);
- curve([3.72,1.04,-5.52],[3.08,1.19,-3.33],[1.99,1.19,-3.49]);
- const cross=curve([.9,1.19,-3.65],[.74,1.08,-4.53],[0,1.03,-5.14]);
- curve([-.74,.98,-5.75],[-1.58,.89,-7.18],[-2.89,.64,-6.32]);
- const west=curve([-4.2,.39,-5.46],[-3.49,.21,-3.35],[-3.22,.16,-2.52]);
- curve([-2.95,.11,-1.69],[-2.44,.048,-1.46],[-1.44,.048,-1.35]);
- curve([-.44,.048,-1.24],[-radius,0,-1.01],[-radius,0,-.59]);
- return {seats:[crest,cross-1.36,west-1.74]};
+ const out=curve([-.88,.18,-2.15],[-1.036,.141,-2.63],[-1.12,.13,-3.3]);
+ curve([-1.4,.11,-5.54],[-1.68,.09,-7.78],[-1.96,.07,-10.02]);
+ curve([-2.12,.059,-11.30],[-1.48,.055,-12.26],[0,.055,-12.26]);
+ curve([1.48,.055,-12.26],[2.12,.05,-11.30],[1.96,.14,-10.02]);
+ curve([1.8,.23,-8.74],[1.64,.32,-7.46],[1.48,.41,-6.18]);
+ const crest=curve([1.28,.5,-4.58],[.24,.6,-4.54],[-1.275,.6,-4.54]);
+ curve([-2.33,.6,-4.54],[-2.72,.46,-3.85],[-2.72,.36,-3.04]);
+ curve([-2.72,.26,-2.09],[-2.21,.148,-1.48],[-1.37,.089,-1.38]);
+ curve([-.63,.037,-1.292],[-radius,0,-1.01],[-radius,0,-.59]);
+ return {crossing:crest,seats:[out+.2,crest-1.41,crest+1.71]};
 });

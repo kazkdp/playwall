@@ -21,11 +21,10 @@ export function nextMoment(dest,round,random=Math.random){
    if(dest.land.name==='Honeywind Hills'){
      dest.outing=first+(pair<4?0:Math.floor(random()*2));
    }
-   // The fox follows the whale on its one pass. When the sky stays
-   // quiet the passing train can still draw it out of the trees.
+   // Give the whale and the small crossing on the ice separate circuits.
    if(dest.land.name==='Starfall Summit'){
      dest.outing=first+Math.floor(random()*2);
-     dest.tide=(pair===3||random()<.4)?dest.outing:0;
+     dest.tide=(pair===3||random()<.4)?(dest.outing===first?first+1:first):0;
      if(dest.tide)dest.visit=true;
    }
  }

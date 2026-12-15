@@ -128,7 +128,7 @@ export function railway({mineStop=mineEnabled,loadTrain,coachModel,PW,PH,group:s
  const lampPos=new T.Vector3();
  const marsh=lanternMarsh(root,marshModel,lampPos,!mineStop);
  const hills=mineStop?null:honeywind(root,hillSky??daySky??painting,puff);
- const summit=mineStop?null:starfall(root,puff,lampPos,hills.grain,sfx);
+ const summit=mineStop?null:starfall(root,lampPos,hills.grain,sfx);
  const farewell=mineStop?null:farewells(root);
  const destinations=[
    {land:wind,hooks:windHooks},
@@ -211,7 +211,7 @@ export function railway({mineStop=mineEnabled,loadTrain,coachModel,PW,PH,group:s
    lampPos.copy(stock.lamp);lampPos.z+=alternate?.002:.008;
    lampPos.applyQuaternion(locomotive.quaternion).add(locomotive.position);
    if(alternate)stock.accents(elapsed,dusk,glow,dtFrame,speed);
-   if(summit?.land.visible)summit.animate(dtFrame,distance-path.room,glow,moment);
+   if(summit?.land.visible)summit.animate(dtFrame,distance-path.room,glow,moment,stock.vehicles,stock.name);
    else if(hills?.land.visible)hills.animate(dtFrame,distance-path.room,glow,moment);
    else if(marsh.land.visible)marsh.animate(dtFrame,dusk,glow,charge,moment?.visit);
    else sky(dtFrame,dusk,power,glow,locomotive.position,state.phase==='return'?timer:0,charge,moment);

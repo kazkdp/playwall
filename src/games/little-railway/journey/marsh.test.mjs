@@ -2,6 +2,7 @@ import {poweredBase} from './fleet.js';
 import {followCoach} from './coach.js';
 import {halt,localService} from './halt.js';
 import {hillsRoute,summitRoute} from './hills-route.js';
+import {ice} from './polar-night.js';
 import {starfall} from './summit.js';
 import {honeywind} from './honeywind.js';
 import {lanternMarsh} from './marsh.js';
@@ -100,21 +101,15 @@ test('Honeywind fields, orchard, viaduct and mill leave both vehicles clear',()=
 });
 
 
-test('summit crossing, snow, lodge, telescope and supports clear all wheelbases',()=>{
+test('frozen lake crossing, ice and trestles clear all wheelbases',()=>{
  const line=summitRoute;
  assert.ok(line.at(line.berth).distanceTo(marshRoute.at(line.berth))<1e-6);
  assert.ok(line.at(line.length).distanceTo(new T.Vector3(-.36,0,0))<1e-6);
  assert.ok(Math.ceil(line.length/.033)<1000);
- const summit=starfall(new T.Group(),()=>{});
+ const summit=starfall(new T.Group());
  const path=route(0,undefined,line),vehicle=new T.Object3D();
- const parts=['Glacier','Summit lodge and firs'].map(name=>({
-   name,bvh:new MeshBVH(summit.land.getObjectByName(name).geometry)
- }));
- // Bound every orientation about the pivot, including the parked angle.
- const scope=summit.land.getObjectByName('Tracking telescope'),worldBox=new T.Box3();
- scope.geometry.computeBoundingSphere();
- const {center,radius}=scope.geometry.boundingSphere;
- const reach=center.length()+radius;
+ const piles=new MeshBVH(summit.land.getObjectByName('Lake trestles').geometry);
+ const worldBox=new T.Box3();
  const rail=[];
  for(let s=0;s<line.length;s+=.025)rail.push(line.at(s));
  for(let i=0;i<rail.length;i++)for(let j=i+18;j<rail.length;j++){
@@ -126,9 +121,28 @@ test('summit crossing, snow, lodge, telescope and supports clear all wheelbases'
    for(let s=0;s<line.length;s+=.005){
      path.pose(vehicle,path.room+s,base);vehicle.updateMatrix();
      worldBox.copy(box).applyMatrix4(vehicle.matrix);
-     assert.ok(worldBox.distanceToPoint(scope.position)>reach,'telescope at '+s);
-     for(const {name,bvh} of parts)assert.ok(!bvh.intersectsBox(box,vehicle.matrix),name+' at '+s);
+     assert.ok(worldBox.min.y>ice,'ice at '+s);
+     assert.ok(!piles.intersectsBox(box,vehicle.matrix),'trestle at '+s);
    }
+ }
+ // The fox can cross the same opening in either direction. Check
+ // the visible animal against the piles and the underside of both spans.
+ const animal=summit.land.getObjectByName('Fox coat').parent;
+ for(const side of [-1,1]){
+   let under=false;
+   for(let s=0;s<line.length;s+=.04){
+     summit.animate(.05,s,()=>{},{visit:true,outing:true,side});
+     if(!animal.visible)continue;
+     animal.updateMatrixWorld(true);
+     worldBox.setFromObject(animal,true);
+     assert.ok(!piles.intersectsBox(worldBox,new T.Matrix4()),'fox near trestle at '+s);
+     for(const p of rail){
+       if(Math.abs(p.z-animal.position.z)>.15||Math.abs(p.x-animal.position.x)>.18)continue;
+       under=true;
+       assert.ok(worldBox.max.y<p.y-.032,'fox under track at '+s);
+     }
+   }
+   assert.ok(under);
  }
  summit.dispose();
 });

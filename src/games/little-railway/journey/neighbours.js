@@ -284,8 +284,8 @@ export function grazing(land,ground){
  };
 }
 
-// A fox crosses the snow below the viaduct, pauses, then watches the whale.
-export function fox(land,ground){
+// A fox crosses the lake under both spans and listens for the returning train.
+export function fox(land,ice){
  const pose=group(land);
  pose.scale.setScalar(foxScale);
  const ginger=0xb45232;
@@ -310,22 +310,26 @@ export function fox(land,ground){
  const head=face.done('Star gazer');
  head.position.set(.048,.096,0);
  const stride=paws(pose,ginger);
- // The clearing catches warm light from the porch. Tint the moonlit
- // fur here so the russet back stays distinct against the blue snow.
+ // Keep the russet back distinct against the moonlit ice.
  pose.traverse(o=>{if(o.isMesh)o.material.color.setRGB(3.7,1.72,1.03)});
- return (t,whale,visit)=>{
-   pose.visible=!!visit&&t>0&&t<14;
-   if(!pose.visible)return;
-   const outward=ease(t,0,4),home=ease(t,10,14);
-   const pass=outward-home,turn=ease(t,8.8,10);
-   const x=-1.036+.24*pass,z=-2.92+.348*pass;
-   const run=sin(PI*pass),beat=(outward+home)*PI*14;
-   pose.position.set(x,ground(x,z)+run*.006*Math.abs(sin(beat)),z);
-   pose.rotation.y=Math.atan2(-.348,.24)+PI*turn;
-   stride(run*.69*cos(beat),-run*sin(beat));
-   tail.rotation.z=.14+.26*run*sin(beat)+.09*sin(t*3);
-   tail.rotation.y=.24*sin(t*2);
-   head.rotation.z=.08*sin(t*2.3)+.62*pass*(1-ease(Math.abs(whale.x),1.6,4.8));
-   head.rotation.y=.36*pass*cos(.6*t);
+ return (s,moment)=>{
+   const side=moment?.side??1;
+   const ramp=t=>t<0?0:t<2?t*t*.25:t-1;
+   const stop=ramp(s-13)-ramp(s-17);
+   const x=side*(s-14-stop)*.39;
+   const fade=1-ease(Math.abs(x),4.15,5.45);
+   pose.visible=!!moment?.visit&&moment.outing&&fade>0;
+   if(!pose.visible)return pose;
+   const run=1-T.MathUtils.clamp((s-13)/2,0,1)+T.MathUtils.clamp((s-17)/2,0,1);
+   const beat=x*side*55;
+   pose.scale.setScalar(foxScale*fade);
+   pose.position.set(x,ice+run*.005*Math.abs(sin(beat)), -6.42+.048*sin(3*x));
+   pose.rotation.y=(side>0?0:PI)-.14*cos(3*x);
+   stride(run*.72*cos(beat),-run*sin(beat));
+   tail.rotation.z=.09+.17*sin(beat*.5)*run;
+   tail.rotation.y=.19*sin(s*2);
+   head.rotation.z=.074*sin(beat)+.39*(1-run);
+   head.rotation.y=.43*side*(1-run);
+   return pose;
  };
 }

@@ -44,7 +44,7 @@ Railway independently validates vertical bounds for furniture filtering and trac
 - Round 2 rear passenger meets a friend at the distant Windroot halt. The cottage window lights after the walk.
 - greetings.js reads existing wall-space samples. A short wave can get one answer. An open hand stirs room steam.
 - daylight.js shades distant details with haze and a night wash. Mark actual lamps separately. Introduce residents on the first visit. Later visits can be quiet.
-- One of rounds 7–8 has an aurora whale. Later visits may be quiet. Keep the flight fixed to the opening at departure and dim the dome, aurora and snow together.
+- One of rounds 7–8 has an aurora whale. Later visits may be quiet. Fit the flight to the initial view. Keep the fox on the other circuit.
 
 ## Worlds and checks
 - marsh.js shares the willow and ferry lighting with their reflections. Keep the paper panel mask aligned to blender/marsh/build.py. koi.js supplies koi and lilies.
@@ -52,7 +52,7 @@ Railway independently validates vertical bounds for furniture filtering and trac
 - fleet.js and train-sound.js drive the intro. Round 1 Meadow Loop has Emerald Express, Crystal Wagon and Lantern Coach. The first shutter swaps trains within Windroot.
 - Round 2 Flying Eight has Sunset Local (cab + 3 shared trailers). Rear door opens at the platform. Rounds 3–4 use solo Bramble in Lantern Marsh.
 - From round 5 shuffle once per world without immediate repeats. Mk II lead wheelbase 156 mm, trailer 115 mm. See blender/trains/REPORT.md for sockets.
-- summit.js and polar-night.js build the snowbound observatory, lights and sky whale. farewells.js adds passive return moments.
-- neighbours.js uses 112.5 mm for a full-height traveller. Keep the three swallows in breeze.js. In summit.js snow row zero is at z=-19.
-1. Quest check koi eyes, boat scale, grazing lamb and fox left of the observatory from seated and standing views. Check the whale framing and the three swallows.
+- summit.js and polar-night.js share the ice level at y=-.13. Keep the centre open. The 32.31 m line turns at z=-12.26 and climbs over its outbound leg.
+- neighbours.js uses 112.5 mm for a full-height traveller. Keep the three swallows in breeze.js. The fox crosses below both spans at z≈-6.42.
+1. Quest check koi eyes, boat scale, grazing lamb and fox crossing on the ice from seated and standing views. Check the whale framing and the three swallows.
 2. Use https://kazkdp.github.io/playwall/?perf=1 (journey/performance.js) for local cadence, Game JS and optional GPU times. Test all worlds after 15 minutes.
