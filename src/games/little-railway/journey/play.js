@@ -1,3 +1,4 @@
+import {washday} from './neighbours.js';
 import {rails as scenicRails} from './scenic-track.js';
 import {halt,localService} from './halt.js';
 import {farewells,nextMoment} from './farewells.js';
@@ -114,7 +115,8 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
  Object.assign(halo.material,{transparent:true,depthWrite:false,blending:T.AdditiveBlending});
  halo.count=0;
  const lamp=engine.getObjectByName('Headlamp'),lampPos=new T.Vector3();
- const marsh=lanternMarsh(root,marshModel,engine,car,lampPos);
+ const laundry=mineStop?null:washday(wind);
+ const marsh=lanternMarsh(root,marshModel,engine,car,lampPos,!mineStop);
  const hills=mineStop?null:honeywind(root,hillSky??daySky??painting,puff);
  const summit=mineStop?null:starfall(root,puff,lampPos,hills.grain);
  const farewell=mineStop?null:farewells(root);
@@ -178,6 +180,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    else if(hills?.land.visible)hills.animate(dtFrame,distance-path.room,glow,moment.kind);
    else if(marsh.land.visible)marsh.animate(dtFrame,dusk,glow,charge);
    else sky(dtFrame,dusk,power,glow,engine.position,state.phase==='return'?timer:0,charge,moment);
+   if(wind.visible)laundry?.(elapsed,dtFrame,glow,puff,dusk);
    farewell?.(state.phase==='return'?timer:-1,moment,glow);
    glow(lampPos.x,lampPos.y,lampPos.z,.035);
    illuminate(path,distance,Math.max(light.night.value,state.route.bridge==='suspension'?.7:0));

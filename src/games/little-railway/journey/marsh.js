@@ -1,3 +1,4 @@
+import {angler} from './neighbours.js';
 import {koi,waterLilies} from './koi.js';
 import {breeze} from './breeze.js';
 import * as T from 'three';
@@ -148,7 +149,7 @@ function causeway(jetty){
  }
 }
 
-export function lanternMarsh(root,model,engine,car,beam){
+export function lanternMarsh(root,model,engine,car,beam,visitors=true){
  const land=group(root),clock={value:0},night={value:0};
  land.name='Lantern Marsh';land.visible=false;
  horizon(land,clock,night,{value:beam});
@@ -201,10 +202,11 @@ export function lanternMarsh(root,model,engine,car,beam){
      copy.quaternion.set(-o.quaternion.x,o.quaternion.y,-o.quaternion.z,o.quaternion.w);
    };
  });
+ const fish=visitors&&angler(land,water,o=>mirror(land,o,clock));
  const pose=new T.Object3D();
  // Small paired rings following a drop or a fish, away from the clear lane.
  const rings=new T.InstancedMesh(new T.RingGeometry(.957,1,40).rotateX(-Math.PI/2),
-   new T.MeshBasicMaterial({...pane,transparent:true,depthWrite:false,opacity:.38,blending:T.AdditiveBlending}),4);
+   new T.MeshBasicMaterial({...pane,transparent:true,depthWrite:false,opacity:.38,blending:T.AdditiveBlending}),visitors?6:4);
  rings.name='Lily ripples';rings.frustumCulled=false;rings.renderOrder=2;land.add(rings);
  const silver=new T.Color(0x98dada),fade=new T.Color();
  const swim=koi(land,clock,water,beam,pane),lilies=waterLilies(land,water,pane);
@@ -231,9 +233,10 @@ export function lanternMarsh(root,model,engine,car,beam){
    for(const fn of doubles)fn();
    lilies(glow);
    const drops=swim(t);
+   const float=fish&&fish(t,dt,glow);
    rings.count=0;
-   for(let j=0;j<drops.length;j++){
-     const {x,z,age}=drops[j];
+   for(let j=0;j<drops.length+(float?1:0);j++){
+     const {x,z,age}=drops[j]??float;
      for(let i=0;i<2;i++){
        const u=T.MathUtils.clamp((age-.27*i)/2.72,0,1);
        if(u<=0||u>=1)continue;

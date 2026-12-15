@@ -110,5 +110,6 @@ export function whale(land,clock){
    for(let i=0;i<21;i++){
      glow(x+1.26+.09*i,y+.3*sin(i*7.1-t*1.7),z+.13*cos(i),fade*(.026+.047*(1-i/21)));
    }
+   return swimmer.position;
  };
 }

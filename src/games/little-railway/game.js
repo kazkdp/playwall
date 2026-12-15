@@ -1,3 +1,4 @@
+import {performanceMonitor} from './journey/performance.js';
 import waystopsURL from './model/Waystops.glb?url';
 import {interaction} from './journey/interaction.js';
 import { AssetManager } from '@iwsdk/core';
@@ -20,7 +21,7 @@ function instance(asset){
 export default {
   create(ctx) {
     const input=mineEnabled?interaction(ctx.world):null;
-    let game,disposed=false,error;
+    let game,monitor,disposed=false,error;
     const state={phase:'preparing'};
     ctx.room.setPortal(false);
     // Until railway() takes ownership, an early exit or a failed model
@@ -53,10 +54,17 @@ export default {
       game=railway({...ctx,hillSky,windroot:instance(station),gateModel:instance(gates),
         waystops:waystops&&instance(waystops),trackKit:trackKit?.scene,scenery:props.scene,marshModel:instance(marsh),daySky,painting,billows},instance(asset),sfx);
       pending.clear();
+      monitor=performanceMonitor(ctx);
     }).catch(e=>{error=e;releasePending()});
     return {get ready(){return !!game||!!error},get state(){return game?.state??state},
-      update(dt,t,touches,hands){if(error)throw error;if(game)game.update(dt,hands,input?.update(game))},
-      dispose(){disposed=true;releasePending();input?.dispose();game?.dispose()}
+      update(dt,t,touches,hands){
+        if(error)throw error;
+        if(!game)return;
+        monitor?.begin();
+        game.update(dt,hands,input?.update(game));
+        monitor?.end(game.state);
+      },
+      dispose(){disposed=true;releasePending();input?.dispose();monitor?.dispose();game?.dispose()}
     };
   }
 };

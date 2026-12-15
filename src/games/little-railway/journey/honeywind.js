@@ -1,3 +1,4 @@
+import {grazing} from './neighbours.js';
 import {millStop} from './hills-route.js';
 import * as T from 'three';
 import {group,kit} from './art.js';
@@ -172,6 +173,7 @@ export function honeywind(root,painting,puff){
  highSummer(land,painting,time,grain);
  const ground=fields(land,uniforms,rand);
  countryside(land,ground,rand,uniforms);
+ const meadow=grazing(land,ground);
  const sails=bakery(land),leaves=leafFall(land);
  const chimney=millStop.clone().add(new T.Vector3(-.146,.48,-.54));
  land.traverse(o=>{if(o.material)Object.assign(o.material,pane)});
@@ -185,6 +187,7 @@ export function honeywind(root,painting,puff){
    sails.rotation.z-=speed*dt;
    uniforms.sailAxis.value.set(cos(sails.rotation.z),sin(sails.rotation.z));
    leaves(t,front.value);
+   meadow(t,gust);
    if(puff&&s<22&&Math.floor(2.7*t)>Math.floor(2.7*(t-dt)))puff(chimney,0,true);
    for(const side of [-1,1])glow(millStop.x+.014+side*.156,millStop.y+.11,millStop.z-.298,.082+.06*gust);
  }};

@@ -1,4 +1,4 @@
-# Little Railway · Starfall Summit · 14 December 2026
+# Little Railway · Living worlds · 15 December 2026
 
 Game-only work under `src/games/little-railway/`. Follow root AGENTS.md.
 Quest confirmed the ceiling fix on bb3717d. Play-space bounds span the entire scan and cannot identify an interior corner.
@@ -54,6 +54,6 @@ Railway independently validates vertical bounds for furniture filtering and trac
 - halt.js adds far passenger stops to the first three worlds. Honeywind bakery and delivery berth sit together on the viaduct.
 - Rebuild the locomotive via node model/build.mjs. Keep both buffer beams flush. One procedural Crystal Wagon is already coupled.
 - summit.js and polar-night.js build the snowbound observatory, lights and sky whale. farewells.js adds passive return moments.
-- Earlier IWER tests covered seven invitations and misses. No physical Quest check of this version.
+- neighbours.js animates the clothesline, fisherman, meadow flock and fox without new assets. No physical Quest check yet.
 1. Check single-sweep building, the rear stops, clouds and koi on Quest.
-2. Use the README rendering checklist on Quest. Check sustained frame time through rounds 7–8.
+2. Use ?perf=1 (journey/performance.js) for local cadence, Game JS and optional GPU times. Test all worlds after 15 minutes.

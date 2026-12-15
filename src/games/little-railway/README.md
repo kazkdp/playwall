@@ -50,14 +50,25 @@ The cedar shutter changes destinations every two circuits. The eight-round cycle
 
 Each location remembers its previous return moment. Windroot alternates among swallows, seeds and a meteor. Marsh lanterns follow the train and the water hosts either drifting candles or spiralling fireflies. Paper birds and a kite take turns above Honeywind. Starfall gets occasional shooting stars. These moments require no gesture.
 
+The four quiet scenes in `journey/neighbours.js` run on their own clocks while their world is active. A swallow comes home to a washing line, a fisherman lifts a firefly float, a lamb pursues a blue butterfly and a fox watches the whale with the observatory. They use vertex colours and the existing steam, glow and reflection effects. There is nothing to collect.
+
+### Testing performance on Quest 3
+
+Open [PlayWall with the monitor](https://kazkdp.github.io/playwall/?perf=1), then enter The Little Railway. The top right card updates about once a second. Normal play leaves it off. It stores no logs and sends no measurements. Leaving the game releases the card and any outstanding GPU query.
+
+- Let the first lap warm up. Ride through at least round eight and repeat after 15 minutes. Compare a build, a moving train with a visitor and a change of world. Take a screenshot if missed frames keep climbing or movement stutters.
+- FPS measures update cadence. Hz comes from the XR session. Misses estimate the difference between expected and observed frames over each sample window and accumulate during the visit. They cannot identify compositor drops. Hidden or interrupted sessions and gaps over a second break the window.
+- P95 is the 95th percentile in the current window. Frame is the display interval, Game JS covers Railway updates, and GPU samples the SDK scene render asynchronously when WebGL exposes timer queries. Unavailable readings show n/a. Calls and triangles cover the last renderer pass, including stereo where applicable. Textures count renderer allocations.
+- Aim to hold the reported refresh rate with few misses. Compare JS and GPU times separately with the 75% target (10.4 ms at 72 Hz, 8.3 ms at 90 Hz). The target leaves room for spikes. The panel adds a draw and occasional texture uploads. It cannot measure all browser or compositor work, or establish spare capacity when GPU timing is unavailable.
+
 ### Rendering checklist · Quest 3
 
 | Destination | What to check while riding | Parked triangles before → after |
 | --- | --- | ---: |
-| Windroot | Look across the cloud bank at sunset. Light should brush the canopy as the cloud shadow passes. Check the crescent and stars at night. | 135,252 → 115,412 |
-| Lantern Marsh | Lean sideways. Mist should meet its reflection without a seam. Look for moonlight on wave crests and glints along both koi. | 155,342 → 129,852 |
-| Honeywind Hills | Watch the rotating sail shadow cross the pasture. The footpath through the grass should lead to the mill. | 163,423 → 139,822 |
-| Starfall Summit | Follow the train light over the snow, then check the whale against the aurora and watch for stutter as the flakes drift. | 174,254 → 145,686 |
+| Windroot | Look across the cloud bank at sunset. Light should brush the canopy as the cloud shadow passes. Check the crescent and stars at night. | 135,252 → 116,592 |
+| Lantern Marsh | Lean sideways. Mist should meet its reflection without a seam. Look for moonlight on wave crests and glints along both koi. | 155,342 → 131,476 |
+| Honeywind Hills | Watch the rotating sail shadow cross the pasture. The footpath through the grass should lead to the mill. | 163,423 → 141,126 |
+| Starfall Summit | Follow the train light over the snow, then check the whale against the aurora and watch for stutter as the flakes drift. | 174,254 → 146,270 |
 
 The figures compare the scene graph with `5ceab0a`. Load the game models, use a 1.1 × 0.66 m window with no scan and head at (0, 0.2, 1.15), preview rounds 1, 3, 5 and 7 in order and advance each by 40 updates at 1/60 s. Sum triangles across visible meshes including active instances before camera culling. Measure frame time separately on Quest during construction and a moving lap.
 

@@ -1,3 +1,4 @@
+import {fox} from './neighbours.js';
 import * as T from 'three';
 import {group,kit,mesh} from './art.js';
 import {polarNight,whale} from './polar-night.js';
@@ -61,7 +62,14 @@ function valley(land,grain,clock,beam){
    `);
  };
  mesh(land,g,mat).name='Glacier';
- return {hill,shadow(x,z,h){
+ // Attach moving paws to the actual snow triangles between samples.
+ function surface(x,z){
+   const u=(x+16)*116/32,v=-z*76/19;
+   const i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j,n=j*117+i;
+   if(a+b<=1)return (1-a-b)*p.getY(n)+a*p.getY(n+1)+b*p.getY(n+117);
+   return (a+b-1)*p.getY(n+118)+(1-b)*p.getY(n+1)+(1-a)*p.getY(n+117);
+ }
+ return {hill,surface,shadow(x,z,h){
    for(let i=0;i<p.count;i++){
      const dx=(p.getX(i)-x)/h,dz=(p.getZ(i)-z)/h;
      if(Math.abs(dx)>1||Math.abs(dz)>1)continue;
@@ -108,10 +116,6 @@ function observatory(k){
  add(new T.SphereGeometry(.25,24,10,0,2*PI,0,PI/2),0x21869a,x,.728,z);
  for(let i=0;i<8;i++){
    add(new T.TorusGeometry(.251,.006,4,16,PI),brass,x,.728,z,0,0,i*PI/8);
- }
- // Brass telescope points along the path of the visitor.
- for(const [d,r,h,c] of [[.276,.069,.3,wood],[.36,.058,.239,brass],[.48,.078,.055,brass],[.51,.061,.013,0x173765],[.518,.042,.006,0x73ffef]]){
-   cyl(c,x+d*sin(.94),.737+d*cos(.94),z,r,h,r,-.94,16);
  }
  for(let i=0;i<12;i++)box(0x95503b,0,.155,-2.296-i*.019,.84,.031,.018);
  for(const u of [-.38,.38]){
@@ -200,6 +204,17 @@ export function starfall(root,puff,beam=new T.Vector3(),sharedGrain){
  const lamps=causeway(k);
  k.finish(true).name='Summit lodge and firs';
  const swim=whale(land,clock);
+ const watch=fox(land,hill.surface);
+ const scope=kit(land,true);
+ // Brass telescope points along the path of the visitor.
+ for(const [d,r,h,c] of [[.276,.069,.3,wood],[.36,.058,.239,brass],[.48,.078,.055,brass],[.51,.061,.013,0x173765],[.518,.042,.006,0x73ffef]]){
+   scope.cyl(c,0,d,0,r,h,r,0,16);
+ }
+ const lens=scope.finish(true);
+ lens.name='Tracking telescope';
+ lens.position.set(.16,.737,-2.83);
+ const up=new T.Vector3(0,1,0),aim=new T.Vector3(),rotation=new T.Quaternion();
+ lens.rotation.z=-.94;
  const chimney=new T.Vector3(-.364,.804,-2.83);
  // Keep the drift seeds on the GPU. The only changing inputs are the
  // sky clock and one wind vector, independent of the number of flakes.
@@ -238,7 +253,14 @@ export function starfall(root,puff,beam=new T.Vector3(),sharedGrain){
  land.traverse(o=>{if(o.material)Object.assign(o.material,{stencilWrite:true,stencilRef:128,stencilFunc:T.EqualStencilFunc})});
  return {land,dispose(){if(!sharedGrain)grain.dispose()},animate(dt,s,glow){
    const t=clock.value+=dt;
-   swim(t,glow);
+   const visitor=swim(t,glow);
+   watch(t,visitor);
+   aim.subVectors(visitor,lens.position).normalize();
+   // The mount has a lower elevation stop. Slew back while the whale
+   // passes out of sight, never snapping when it reappears in the east.
+   aim.y=Math.max(.43,aim.y);
+   rotation.setFromUnitVectors(up,aim.normalize());
+   lens.quaternion.rotateTowards(rotation,.56*dt);
    wind.value.set(.24*cos(t),.24*sin(t));
    if(Math.floor(2*t)>Math.floor(2*(t-dt)))puff(chimney,0,true);
    for(const x of [-.38,.38])glow(x,.429,-2.318,.108);
