@@ -88,6 +88,8 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, onB
   const echoes=Array.from({length:6},()=>({age:10,from:new Vector3(),to:new Vector3(),colour:new Color()}));
   const chimney = new Vector3(...valley.anchors.Chimney);
   const spray = new Vector3(...valley.anchors.Pool);
+  // Each successive puff inherits the gust that left the chimney below it.
+  const draught=new Float32Array(7);
   let cursor=0, lastChime=-1;
   function release(origin, hex, note) {
     const e=echoes[cursor++ % echoes.length];
@@ -123,7 +125,7 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, onB
       const u=(t*.17+i/7)%1;
       p.copy(chimney);
       p.y+=.41*u;
-      p.x+=u*(.14+.095*magic.wind.value+.044*sin(t+5*u));
+      p.x+=u*(.14+.16*draught[Math.floor(u*7)]+.044*sin(t+5*u));
       p.z+=.082*u;
       light(p,white,.09+u*.25,.13*sin(u*PI),-1);
       const v=(t*.29+i/7)%1;
@@ -250,6 +252,10 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, onB
     release,
     reset() { for(const e of echoes) e.age=10; },
     update(dt,t,colours) {
+      for(let j=draught.length-1;j>=0;j--) {
+        const source=j ? draught[j-1] : magic.wind.value;
+        draught[j]+=(source-draught[j])*(1-Math.exp(-dt*2.2));
+      }
       for(const e of echoes) e.age+=dt;
       update(t,colours);
     },

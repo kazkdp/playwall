@@ -1,84 +1,198 @@
-// Potion Pour — level-complete finale visuals on the dark wall: a glow that
-// builds behind the spinning ring of finished potions, then colour rings that
-// sweep out across the wall when the potions burst. The game moves the bottles.
+// The sealed glass shrinks to a seed in its own slot. The seeds rise into
+// a spray of flowers, then the petals and butterflies carry the colour home.
 import {
-  Mesh, RingGeometry, PlaneGeometry, MeshBasicMaterial, PointLight, AdditiveBlending,
+  BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Float32BufferAttribute,
+  IcosahedronGeometry, InstancedMesh, MeshBasicMaterial, Object3D, Quaternion, Vector3,
 } from '@iwsdk/core';
-import { textures } from '../kit.js';
+import { butterflyMesh } from './butterflies.js';
 
-export function createFinale(parent, pw, ph) {
-  const glowMat = new MeshBasicMaterial({ map: textures().glow, color: 0xffffff, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
-  const glow = new Mesh(new PlaneGeometry(1, 1), glowMat);
-  glow.renderOrder = 8;
-  glow.visible = false;
-  parent.add(glow);
+const {sin,cos,PI,min,max,abs}=Math;
+const tau=2*PI;
+function ease(a,b,x) {
+  const u=min(1,max(0,(x-a)/(b-a)));
+  return u*u*(3-2*u);
+}
 
-  const light = new PointLight(0xffffff, 0, 2.2, 1.6);
-  parent.add(light);
+// A cupped petal with a central rib, shaded throat and scalloped gold tip.
+function petal() {
+  const geo=new BufferGeometry(), xyz=[],rgb=[],index=[];
+  for(let j=0;j<=7;j++) for(let i=0;i<=4;i++) {
+    const t=j/7,s=i/2-1;
+    const span=sin(PI*t)**.57*(.28+.19*t);
+    xyz.push(span*s,t+.043*s*s*t*t,.34*t*t-.17*sin(PI*t)+span*s*s*.31);
+    const c=.46+.61*t+.23*(i===2 ? 1 : 0)+.12*s;
+    rgb.push(c*1.13,c,c*(.62+.4*t));
+    const p=j*5+i;
+    if(i && j) index.push(p-6,p-5,p,p-6,p,p-1);
+  }
+  geo.setAttribute('position',new Float32BufferAttribute(xyz,3));
+  geo.setAttribute('color',new Float32BufferAttribute(rgb,3));
+  geo.setIndex(index);
+  return geo;
+}
 
-  const ringGeo = new RingGeometry(0.46, 0.5, 64);
-  const rings = [];
-  const reach = Math.hypot(pw, ph) * 0.75;
-  let flash = 0;
+export function createFinale(parent,w,h,space,audio,shelf) {
+  const pose=new Object3D(), point=new Vector3(), tilt=new Quaternion();
+  const colour=new Color(), gold=new Color(0xffce50), cream=new Color(0xfff4bc);
+  function batch(name,geo,n) {
+    const mat=new MeshBasicMaterial({side:DoubleSide,vertexColors:!!geo.attributes.color,toneMapped:false});
+    const mesh=new InstancedMesh(geo,mat,n);
+    mesh.name=name;
+    mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    mesh.frustumCulled=false;
+    parent.add(mesh);
+    return mesh;
+  }
+  const petals=batch('Elderflowers',petal(),6*16);
+  const pollen=batch('Heart of the flower',new IcosahedronGeometry(1,0),6*22);
+  const swarm=butterflyMesh(18,{});
+  swarm.mesh.name='Bloom flight';
+  parent.add(swarm.mesh);
+  const batches=[petals,pollen,swarm.mesh];
+  const ceiling=(space?.ceilY ?? 1.2)-.11;
+  const hearts=[],empties=[],notes=[];
+  let milestone=false,answered=false,landed=false;
+  function reset() {
+    for(const mesh of batches) { mesh.visible=false; mesh.count=0; }
+    hearts.length=empties.length=notes.length=0;
+    answered=landed=false;
+  }
+  reset();
 
-  function clearRings() {
-    for (const r of rings) { parent.remove(r.mesh); r.mat.dispose(); }
-    rings.length = 0;
+  function begin(level,bottles,hex,eye) {
+    reset();
+    milestone=level%5===0;
+    const full=bottles.filter(b=>b.done).sort((a,b)=>a.root.position.x-b.root.position.x);
+    for(const b of bottles) if(!b.done) empties.push(b);
+    const pitch=min(.153,(w+.06)/full.length);
+    const base=min(ceiling-.19,max(-.19*h,min(.19*h,eye-.025)));
+    full.forEach((b,i)=>{
+      const lane=i-(full.length-1)/2;
+      const side=lane===0 ? level%2 : Number(lane>0);
+      const path=shelf.paths[side];
+      const destination=i%3===1 ? path.sill : path.crown;
+      const target=new Vector3(lane*pitch,base+.14-.035*lane*lane,.32+.026*abs(lane));
+      const hue=hex(b);
+      notes.push(hue);
+      hearts.push({
+        b, side:side ? 1 : -1, dye:new Color(hue), target,
+        start:b.root.position.clone(), rotation:b.root.quaternion.clone(),
+        end:destination.getPointAt(.66+.08*(i%3)),
+        ground:path.root?.getPointAt(.35) ?? path.sill.getPointAt(.65),
+        radius:min(.092,pitch*.60), sounded:false,
+      });
+    });
   }
 
-  return {
-    // Glow on the wall behind the ring: k in 0..1, colour follows the potions
-    charge(x, y, k, hex) {
-      glow.visible = k > 0.001;
-      glow.position.set(x, y, 0.006);
-      glow.scale.setScalar(0.4 + k * 0.9);
-      glowMat.color.setHex(hex);
-      glowMat.opacity = k * 0.75;
-    },
-    burst(x, y, z, colors) {
-      clearRings();
-      colors.forEach((hex, i) => {
-        const mat = new MeshBasicMaterial({ color: hex, transparent: true, opacity: 0.9, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
-        const mesh = new Mesh(ringGeo, mat);
-        mesh.position.set(x, y, 0.007 + i * 0.0004);
-        mesh.renderOrder = 9;
-        mesh.scale.setScalar(0.01);
-        parent.add(mesh);
-        rings.push({ mesh, mat, t: -i * 0.12 });
-      });
-      light.position.set(x, y, z + 0.1);
-      light.color.setHex(colors[0] ?? 0xffffff);
-      flash = 1;
-    },
-    update(dt) {
-      for (const r of rings) {
-        r.t += dt;
-        if (r.t < 0) continue;
-        const k = Math.min(1, r.t / 1.5);
-        const e = 1 - Math.pow(1 - k, 3);
-        r.mesh.scale.setScalar(0.05 + e * reach);
-        r.mat.opacity = 0.9 * (1 - k);
+  function stamp(mesh,x,y,z,size,tint,rx=0,ry=0,rz=0) {
+    if(size<.0002) return;
+    const i=mesh.count++;
+    pose.position.set(x,y,z);
+    pose.rotation.set(rx,ry,rz,'ZXY');
+    pose.scale.setScalar(size);
+    pose.updateMatrix();
+    mesh.setMatrixAt(i,pose.matrix);
+    mesh.setColorAt(i,tint);
+  }
+  function clearance(head) {
+    return head ? ease(.17,.34,head.distanceTo(point)) : 1;
+  }
+  function update(t,head) {
+    for(const mesh of batches) mesh.count=0;
+    const release=milestone ? 2.15 : 1.86;
+    for(const b of empties) {
+      const k=1-ease(0,.42,t);
+      b.visual.scale.setScalar(max(.001,k));
+      b.root.visible=k>0;
+    }
+    for(let i=0;i<hearts.length;i++) {
+      const {b,start,rotation,target,dye,radius,end,ground,side}=hearts[i];
+      const age=t-.085*i;
+      const lift=ease(0,.72,age), change=ease(.26,.81,age);
+      const travel=ease(.49,1.12,age);
+      const open=ease(.69,1.34,age);
+      const leave=ease(release,release+1.34,age);
+      // First lift vertically so the glass clears its neighbours. The
+      // stagger is short enough that even six flowers open before release.
+      point.copy(start);
+      point.y+=lift*.086;
+      point.lerp(target,travel);
+      point.y+=sin(travel*PI)*.064+.012*open*sin(3*t+i);
+      if(b.root.visible) {
+        b.root.position.copy(point);
+        tilt.setFromAxisAngle(tiltAxis,side*.18*sin(lift*PI));
+        b.root.quaternion.slerpQuaternions(rotation,tilt,lift);
+        b.targetGlow=lift;
+        b.visual.scale.setScalar(max(.001,1-change));
+        if(change>=1) { b.root.visible=false; b.state='gone'; }
       }
-      for (let i = rings.length - 1; i >= 0; i--) {
-        if (rings[i].t >= 1.5) { parent.remove(rings[i].mesh); rings[i].mat.dispose(); rings.splice(i, 1); }
+      if(change<=0) continue;
+      if(age>=.71 && !hearts[i].sounded) {
+        hearts[i].sounded=true;
+        audio.finaleNote(i,point);
       }
-      flash = Math.max(0, flash - dt * 1.6);
-      light.intensity = flash * 6;
-      if (flash > 0) { glowMat.opacity = Math.max(glowMat.opacity * (1 - dt * 2), 0); }
-    },
-    reset() {
-      clearRings();
-      glow.visible = false;
-      glowMat.opacity = 0;
-      flash = 0;
-      light.intensity = 0;
-    },
-    dispose() {
-      clearRings();
-      parent.remove(glow, light);
-      glow.geometry.dispose();
-      glowMat.dispose();
-      ringGeo.dispose();
-    },
-  };
+      if(!answered && t>=release) {
+        answered=true;
+        audio.blossom(target,milestone);
+        shelf.setRoomTint(notes,1);
+      }
+      const {x,y,z}=point;
+      const k=clearance(head);
+      const size=radius*change*k;
+      stamp(pollen,x,y,z+.016,size*(.28-.08*open)*(1-leave),colour.copy(dye).lerp(gold,open));
+      for(let j=0;j<16;j++) {
+        const inner=j>=9;
+        const angle=tau*(inner ? (j-8.5)/7 : j/9)+side*.13*sin(t+i);
+        const fan=ease(release+.021*(j%6),release+1.36,age);
+        const curl=sin(PI*fan);
+        point.set(x,y,z).lerp(end,fan);
+        point.x+=curl*(.12*cos(angle)+side*.029*sin(8*fan));
+        point.y=min(ceiling,point.y+curl*(.19+.11*sin(angle+3*fan)));
+        point.z+=curl*(.125+.079*cos(angle+6*fan));
+        colour.copy(dye).lerp(inner ? gold : cream,inner ? .32 : .11+.08*cos(j));
+        const len=size*(inner ? .73 : 1)*(.36+.64*open)*(1-.88*fan)*(1-ease(.83,1,fan));
+        stamp(petals,point.x,point.y,point.z,len*clearance(head),colour,
+          (1-open)*1.24+(inner ? .35 : .02)+fan*(2+j%4),.1*cos(angle)+fan*5,angle+side*fan*4);
+        const sparkle=sin(PI*fan);
+        stamp(pollen,point.x+.024*cos(angle),point.y+.024*sin(angle),point.z+.026,
+          k*change*(.003+.004*sparkle)*(1-fan),j%3 ? cream : dye);
+      }
+      // The milestone's second flight falls like seeds to the floor vines.
+      for(let j=0;j<(milestone ? 3 : 1);j++) {
+        const u=ease(release+.12*j,release+(j ? 2.03 : 1.49)+.12*j,age);
+        if(u<=0 || u>=1) continue;
+        const arc=sin(PI*u);
+        point.copy(target).lerp(j ? ground : end,u);
+        point.x+=side*arc*(.16+.049*sin(9*u+i)+.069*j);
+        point.y=min(ceiling,point.y+arc*(.22+.075*sin(10*u+j)));
+        point.z+=arc*(.21+.064*j+.047*cos(9*u+i));
+        const scale=clearance(head)*ease(0,.21,u)*(1-ease(.76,1,u))*(j ? .64 : .88);
+        const n=swarm.mesh.count;
+        stamp(swarm.mesh,point.x,point.y,point.z,scale,dye,-.31,.41*sin(i+u*4),-.49*side+.33*sin(i+u*9));
+        if(swarm.mesh.count>n) swarm.flap.setX(n,.26+.91*sin(t*(27+i)+j*1.8));
+      }
+    }
+    // The second flight passes the lower sill on its way to the floor.
+    if(milestone && !landed && t>=release+1.68 && hearts.length) {
+      landed=true;
+      audio.seedfall(hearts[0].ground,hearts.at(-1).ground);
+    }
+    for(const mesh of batches) {
+      mesh.visible=mesh.count>0;
+      if(mesh.visible) mesh.instanceColor.needsUpdate=mesh.instanceMatrix.needsUpdate=true;
+    }
+    swarm.flap.needsUpdate=true;
+    return t>release+.085*(hearts.length-1)+(milestone ? 2.34 : 1.56);
+  }
+  const tiltAxis=new Vector3(0,0,1);
+  return {begin,update,reset,dispose(){
+    reset();
+    for(const mesh of batches) {
+      mesh.removeFromParent();
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+      if(mesh!==swarm.mesh) mesh.dispose();
+    }
+    swarm.dispose();
+  }};
 }

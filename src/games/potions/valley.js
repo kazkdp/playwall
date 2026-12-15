@@ -189,5 +189,5 @@ export function createValley(w,h,art,magic,atlas,bark) {
   mesh.add(land);
   for (const kind of ['leaves','water','sky']) mesh.add(batch(b.parts,kind,uniforms));
   const artLoad=loadValleyArt(land,fit);
-  return {mesh,anchors:fit.anchors,get ready(){return artLoad.ready;},dispose:artLoad.dispose};
+  return {mesh,fit,anchors:fit.anchors,get ready(){return artLoad.ready;},dispose:artLoad.dispose};
 }

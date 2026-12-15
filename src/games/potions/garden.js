@@ -4,6 +4,8 @@ import {
   MeshBasicMaterial, ShaderMaterial, Object3D, PlaneGeometry, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector2, Vector3, Vector4,
 } from '@iwsdk/core';
 import { BRUSH, trackHands } from './proximity.js';
+import { createVisitors } from './visitors.js';
+import { dressWindow } from './living-edge.js';
 import { breeze } from './breeze.js';
 import { createLighting, WINDOW_LIGHT } from './lighting.js';
 import { enchantment } from './enchantment.js';
@@ -166,7 +168,9 @@ export function createGarden(wall,room,w,h,space,onBloom,ambience) {
   const updateWind = breeze();
   const magic = {
     grips:{value:[new Vector4(0,0,0,0),new Vector4(0,0,0,0)]},
-    still:{value:new Vector2()},
+    floorY:{value:space?.floorY ?? -1.4}, roots:{value:0},
+    keepsakes:{value:Array.from({length:6},()=>new Color(0))},
+    still:{value:new Vector2()}, season:{value:0},
     lean:{value:new Vector2()}, focus:{value:0}, celebrate:{value:0},
     ...lighting.params, ...effects.params, pulse: {value:0}, growth: {value:.06}, enchant: {value:new Color(0)},
     home: {value:homeLane(w,space)}, head: {value:new Vector3(0,0,10)},
@@ -177,21 +181,35 @@ export function createGarden(wall,room,w,h,space,onBloom,ambience) {
   wall.add(valley.mesh);
   const tree = mountTree(wall, w, h, () => frame(w,h,bark), lighting);
   const foliage = plants(room,w,h,atlas,magic);
+  dressWindow(room,w,h,magic,bark,atlas);
   const paths = gardenPaths(w,h,space);
-  growGarden(room,paths,magic);
+  growGarden(room,paths,magic,atlas);
+  const visitors = createVisitors(room,paths,magic,valley.fit,space);
   const petals = createDrift(room,w,h,space,magic);
   const insects = createButterflies(room,paths,w,h,magic,valley.anchors);
   const lights = createWisps(room,w,h,paths,insects.flights,magic,space,valley,onBloom);
   const tint = new Color(0), tmp = new Color();
   let colors = [];
+  let seasonTarget = 0, rootTarget = 0;
+  const planted=[];
+  const flower=new Color();
   return {
     get ready(){ return pending===0 && tree.ready && valley.ready; },
     bark, lighting, magic,
     release: lights.release,
+    paths,
+    setLevel(level) {
+      // Earn a little more room growth with each solve, up to the full rack.
+      // A retry or undo never takes a branch away during this visit.
+      seasonTarget = max(seasonTarget,min(1,(level-1)/13));
+      if(level>1) rootTarget=max(rootTarget,.27+.73*seasonTarget);
+    },
     enchant(next,k) {
       if (next.length < colors.length) lights.reset();
       magic.pulse.value = next.length > colors.length || k===1 ? 1 : 0;
       effects.set(next);
+      for (const hex of next) if (!planted.includes(hex) && planted.length<6) planted.push(hex);
+      if (planted.length) rootTarget=max(rootTarget,.18+planted.length*.086);
       colors = next;
       tint.setRGB(0,0,0);
       for (const hex of colors) tint.add(tmp.setHex(hex));
@@ -219,14 +237,24 @@ export function createGarden(wall,room,w,h,space,onBloom,ambience) {
       const pulse = magic.pulse.value = max(0,magic.pulse.value-dt*.49);
       // Growth persists across levels. The first cork speeds up the unfurling.
       magic.growth.value = min(1,magic.growth.value + dt*(.043+.17*pulse));
+      // Let the supporting vines reach their forks before sprouting.
+      if (magic.growth.value >= .58) {
+        magic.season.value = min(seasonTarget,magic.season.value+dt*(.024+.055*pulse));
+      }
+      magic.roots.value=min(rootTarget,magic.roots.value+dt*(.058+.073*pulse));
+      for(let i=0;i<planted.length;i++) {
+        magic.keepsakes.value[i].lerp(flower.setHex(planted[i]),min(1,dt*3));
+      }
       magic.enchant.value.lerp(tmp.copy(tint).multiplyScalar(1+1.45*pulse),min(1,dt*4));
       effects.update(dt);
+      const perch=visitors.update(age);
       petals.update(age);
       insects.update(age,colors,dt);
-      ambience?.(magic,insects.flights);
+      ambience?.(magic,insects.flights,perch);
       lights.update(dt,age,colors);
     },
     dispose() {
+      visitors.dispose();
       petals.dispose();
       insects.dispose();
       lights.dispose();

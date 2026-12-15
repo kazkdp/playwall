@@ -11,6 +11,7 @@ export default {
   id: 'potions',
   title: 'Potion Pour',
   color: 0x00e5c8,
+  accent: 0x493324, // Walnut around the portal and the open tree. Keep the potion colour for effects.
   order: 95,
   icon(g, w, h) {
     // Stylized tall apothecary tube with stacked glowing potion bands & brass collar

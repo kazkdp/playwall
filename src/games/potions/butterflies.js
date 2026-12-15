@@ -44,7 +44,7 @@ function wingPattern() {
   });
 }
 
-function butterflyMesh(count,magic) {
+export function butterflyMesh(count,magic) {
   const geo=new BufferGeometry();
   const xyz=[], uv=[], idx=[];
   function strip(cols, rows, fn, wing=false) {

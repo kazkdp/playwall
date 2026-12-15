@@ -700,7 +700,6 @@ export function createGlassFrontMaterial(film, liquid) {
     uHover: { value: 0 },
     uFilmActive: { value: false },
     uFilmPlanes: { value: film.planes },
-    uFilmColors: { value: film.colors },
     uFilmLimits: { value: film.limits },
     uFilmUp: liquid.uLocalUp,
     uFilmCut: liquid.uCut,
@@ -736,7 +735,6 @@ export function createGlassFrontMaterial(film, liquid) {
       .replace('#include <common>', `#include <common>
 uniform vec3 uTint;
 uniform bool uFilmActive;
-uniform vec3 uFilmColors[${FILM_SAMPLES}];
 uniform vec4 uFilmPlanes[${FILM_SAMPLES}];
 uniform vec2 uFilmLimits[${FILM_SAMPLES}];
 uniform vec3 uFilmUp;
@@ -802,19 +800,18 @@ varying vec3 vGlassLocal, vGlassEye;`)
   }
 
   // Project the outer glass onto the cavity. Only the newly exposed
-  // portion catches a film. Streaks thin into small, pinned convex beads.
+  // portion catches small clear highlights that fade in place.
   if (uFilmActive && vGlassLocal.y > -0.087 && vGlassLocal.y < 0.135) {
     vec3 q = vGlassLocal;
     q.xz *= cavityRadius(q.y) / max(0.001, length(q.xz));
     float air = uFill > 0.0 ? max(dot(q, uFilmUp) - uFilmCut, q.y - uFilmFront.x) : 1.0;
     if (air > 0.0) {
       float wet = 0.0;
-      vec3 filmTint = vec3(0.0);
       for (int i = 0; i < ${FILM_SAMPLES}; i++) {
         vec4 plane = uFilmPlanes[i];
         float depth = min(plane.w - dot(plane.xyz, q), uFilmLimits[i].x - q.y);
         float life = uFilmLimits[i].y * smoothstep(0.0, 0.003, depth);
-        if (life > wet) { wet = life; filmTint = uFilmColors[i]; }
+        wet = max(wet, life);
       }
       wet *= smoothstep(0.0, 0.0025, air);
       if (wet > 0.0) {
@@ -824,17 +821,15 @@ varying vec3 vGlassLocal, vGlassEye;`)
         float jitter = fract(seed * 53.73 + floor(row) * 0.618);
         float x = fract(lane) - 0.5 - (jitter - 0.5) * 0.29;
         float y = fract(row) - 0.5 - (fract(jitter * 13.7) - 0.5) * 0.30;
-        float strand = 1.0 - smoothstep(0.0, 0.32, abs(x));
-        float runoff = wet * wet * (0.16 + strand * seed * 0.55);
-        vec2 d = vec2(x, (y + 0.19 * uFilmUp.y * (1.0 - wet)) * 2.2);
+        vec2 d = vec2(x, y * 2.2);
         float radius = (0.08 + 0.19 * jitter) * sqrt(wet);
         float r = length(d);
         float bead = (1.0 - smoothstep(radius - 0.055, radius, r)) * wet;
         float rim = smoothstep(0.42 * radius, radius, r);
         float glint = 1.0 - smoothstep(0.0, 0.115, length(d - vec2(-0.06, 0.07)));
         gl_FragColor.rgb *= 1.0 - 0.45 * bead;
-        gl_FragColor.rgb += mix(filmTint, vec3(1.0), 0.35) * runoff + bead * (0.52 * rim + glint);
-        gl_FragColor.a += 0.32 * runoff + 0.50 * bead;
+        gl_FragColor.rgb += vec3(bead * (0.52 * rim + glint));
+        gl_FragColor.a += 0.42 * bead;
       }
     }
   }

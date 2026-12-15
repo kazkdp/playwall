@@ -1,8 +1,8 @@
 // Potion Pour v4 — Bare-hand Quest 3 MR apothecary pouring game (IWSDK 1.2.0).
 // v4 (2026-12-07): hold a bottle in each hand and pour in mid-air; tilt sets the
 // pour speed; bottles stand on a stepped rack coming out of the wall; finished
-// (corked) potions stay put; when every bottle is done they fly into a spinning
-// ring, burst into colour across the dark wall, and the next level pops in.
+// bottles bloom into flowers and send their colours out into the garden.
+// - The rack is cleared only after the last bead has landed and the cork seals.
 // - Wall-integrated backdrop mounted directly on PlayWall's PW x PH wall surface
 //   (unfolds & expands to any wall size) + unclipped 3D room shelf & bottles.
 // - Eye-height adaptive shelf placement via PlayWall's `head` pose + 360° etched
@@ -33,8 +33,8 @@ import {
   LIQUID_MIN_Y, createFilm, stepFilm, createSlosh, stepSlosh, createSurface, solveSurface,
   createOutlet, stepOutlet, neckRadius, NECK_Y, LIP_Y,
 } from './liquid-physics.js';
-import { createFallingStream, createStreamMaterial } from './falling-stream.js';
-import { GRAVITY, startFlight, emitLiquid, advanceFlight, sampleFlight } from './stream-physics.js';
+import { createFallingStream } from './falling-stream.js';
+import { startFlight, emitLiquid, advanceFlight, sampleFlight } from './stream-physics.js';
 import { createRoomReflections } from './optics.js';
 import { createImpact, createImpactAssets } from './impact.js';
 import { createReactions } from './reaction.js';
@@ -49,20 +49,12 @@ const RELEASE_GRACE_TRACKING = 0.20;  // 200 ms grace against Quest hand-trackin
 const RELEASE_GRACE_OPEN     = 0.065; // snappy 65 ms release on clean open-hand drop
 const POUR_STOP_DEG          = 18;    // tilt <= 18 deg stops pouring
 const UPRIGHT_DEG            = 50;    // a bottle held in the other hand must be this upright to be poured into
-// Level-complete finale timeline (seconds)
-const FIN_GATHER = 1.3;   // finished potions rise off the rack into a ring
-const FIN_SPIN   = 3.0;   // ring spins faster, wall glow builds
-const FIN_MEET   = 3.4;   // they rush together and clink
-const FIN_NEXT   = 5.0;   // colour burst fades, next level pops in
-
 const UP = new Vector3(0, 1, 0);
 
 // Zero-allocation instanced particle pool (droplets, bubbles, sparkles).
-function createParticlePool(parent, maxCount = 110, reflectRoom = null) {
-  const liquid = !!reflectRoom;
-  const geo = new SphereGeometry(0.0065, liquid ? 12 : 8, liquid ? 9 : 6);
-  const mat = liquid ? createStreamMaterial() : new MeshBasicMaterial({ color: 0xffffff });
-  reflectRoom?.(mat);
+function createParticlePool(parent, maxCount) {
+  const geo = new SphereGeometry(0.0065, 8, 6);
+  const mat = new MeshBasicMaterial({ color: 0xffffff });
   const mesh = new InstancedMesh(geo, mat, maxCount);
   mesh.visible = false;
   mesh.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -124,8 +116,7 @@ function createParticlePool(parent, maxCount = 110, reflectRoom = null) {
         data[o + 2] += data[o + 5] * dt;
         const k = life / data[o + 7];
         const s = Math.max(0.001, data[o + 8] * (0.25 + 0.75 * k));
-        const stretch = liquid ? 1.15 + 0.52 * k * k : 1;
-        m.makeScale(s, s * stretch, s);
+        m.makeScale(s, s, s);
         m.setPosition(data[o], data[o + 1], data[o + 2]);
         mesh.setMatrixAt(i, m);
       }
@@ -209,9 +200,8 @@ export default {
     const collarMat = new MeshStandardMaterial({ color: 0xd8a654, roughness: 0.30, metalness: 0.82 });
 
     // Pooled instanced droplets & sparkles
-    const pool = createParticlePool(stageRoot, 360);
+    const pool = createParticlePool(stageRoot, 96);
     const impactAssets = createImpactAssets();
-    const spills = createParticlePool(stageRoot, 24, reflectRoom);
     reflectRoom(impactAssets.water);
     reflectRoom(impactAssets.air);
 
@@ -258,21 +248,17 @@ export default {
     let phaseT = 0;
     let lastAssistTarget = null;
     let timeTotal = 0;
-    let finCenter = new Vector3();
-    let finBottles = [];
     let buzzT = 0;
     const demoGrab = new Set(); // dev helper: bottles treated as held without a hand
     const heldBottles = () => bottles.filter(b => b.held);
 
+    const bounds = space?.();
     const shelf = createApothecaryShelf({
-      wallGroup: group, pw: PW, ph: PH, space: space?.(), onBloom: audio.bellflower, ambience: audio.ambience,
+      wallGroup: group, pw: PW, ph: PH, space: bounds, onBloom: audio.bellflower, ambience: audio.ambience,
     });
     stageRoot.add(shelf.group);
 
-    // Level-complete finale glow + colour rings on the dark wall
-    const finale = createFinale(stageRoot, PW, PH);
-
-    // Scratch math objects
+    const finale = createFinale(stageRoot, PW, PH, bounds, audio, shelf);
     const _v1 = new Vector3();
     const _v2 = new Vector3();
     const _v3 = new Vector3();
@@ -280,7 +266,6 @@ export default {
     const _mouth = new Vector3();
     const _tiltUp = new Vector3();
     const _q1 = new Quaternion();
-    const _q2 = new Quaternion();
     const _qAim = new Quaternion();
     const _targetPos = new Vector3();
     const _targetQuat = new Quaternion();
@@ -410,11 +395,6 @@ export default {
         grabbable: true,
         releaseGrace: 0,
         popT: -index * 0.08,    // pop-in when the level appears
-        finFrom: new Vector3(),
-        finFromQuat: new Quaternion(),
-        finAngle: 0,
-        finNote: false,
-        spillAccum: 0,
         rim,
         outlet: createOutlet(),
         radial: new Vector3(1, 0, 0),
@@ -430,8 +410,6 @@ export default {
         reaction: reactions.attach(visual, liq.uniforms),
         corkPop: 0,
         bubbleTimer: rand(0.25, 0.85),
-        floatPos: new Vector3(),
-        floatIdx: 0,
         visualFillOverride: null,
         arrivalCap: 1,
         hidden: units.map((_, i) => !!hidden[i]),
@@ -530,7 +508,6 @@ export default {
 
     function loadLevel(lv) {
       clearBottles();
-      spills.clear();
       pool.clear();
       currentLevel = lv;
       phase = 'play';
@@ -541,7 +518,6 @@ export default {
       const layout = shelf.setLayout(data.bottles.length, PW, PH, getEyeY());
       shelf.setLevel(lv);
       finale.reset();
-      finBottles = [];
       const mask = mysteryMask(lv, data.bottles);
       bottles = data.bottles.map((units, i) => createBottle(i, layout.slots[i], units, mask[i]));
       refreshRoomTint();
@@ -633,106 +609,18 @@ export default {
       dst.bounceVel = 0.08;
     }
 
-    // ---- Grand finale: every bottle is done ----
     function startFinale() {
       phase = 'finale';
       phaseT = 0;
       audio.updatePour(false, 0);
+      demoGrab.clear();
       for (const b of bottles) {
         b.held = false;
-        demoGrab.delete(b);
         setGrabbable(b, false);
-      }
-      demoGrab.clear();
-      const eye = getEyeY();
-      finCenter.set(0, Math.max(-PH * 0.3, Math.min(PH * 0.35, eye - 0.08)), 0.42);
-      finBottles = bottles.filter(b => b.units.length > 0);
-      finBottles.forEach((b, i) => {
         b.state = 'finale';
-        b.finFrom.copy(b.root.position);
-        b.finFromQuat.copy(b.root.quaternion);
-        b.finAngle = (i / finBottles.length) * Math.PI * 2 + Math.PI / 2;
-        b.finNote = false;
-      });
-      for (const b of bottles) if (b.units.length === 0) b.state = 'gone';
-    }
-
-    function finaleRadius() {
-      return 0.11 + 0.03 * finBottles.length;
-    }
-
-    // Where bottle i sits on the ring at time T (a circle facing the player)
-    function ringPos(b, T, out) {
-      const R0 = finaleRadius();
-      let R = R0, spinA = 0;
-      if (T > FIN_GATHER) {
-        const s = Math.min(T, FIN_SPIN) - FIN_GATHER;
-        spinA = 1.2 * s + 0.9 * s * s;                     // speeds up
-        R = R0 * (1 - 0.35 * Math.min(1, s / (FIN_SPIN - FIN_GATHER)));
+        b.haloMat.opacity = 0;
       }
-      if (T > FIN_SPIN) {
-        const m = Math.min(1, (T - FIN_SPIN) / (FIN_MEET - FIN_SPIN));
-        const s = T - FIN_SPIN;
-        spinA += 6.0 * s;
-        R = R * (1 - m * m) + 0.035 * m * m;               // rush together
-      }
-      const a = b.finAngle + spinA;
-      return out.set(finCenter.x + Math.cos(a) * R, finCenter.y + Math.sin(a) * R, finCenter.z);
-    }
-
-    function updateFinale(dt) {
-      const T = phaseT;
-      const hexes = finBottles.map(potionHex);
-      for (const [i, b] of finBottles.entries()) {
-        if (b.state !== 'finale') continue;
-        const target = ringPos(b, T, _v2);
-        if (T < FIN_GATHER) {
-          // staggered lift off the rack: up first, then into place
-          const k = clamp01((T - i * 0.1) / (FIN_GATHER - 0.3));
-          const e = k * k * (3 - 2 * k);
-          b.root.position.lerpVectors(b.finFrom, target, e);
-          b.root.position.y += Math.sin(e * Math.PI) * 0.12;
-          b.root.quaternion.slerpQuaternions(b.finFromQuat, _q2.identity(), e);
-          if (!b.finNote && k >= 1) { b.finNote = true; audio.finaleNote(i, b.root.position); }
-        } else {
-          b.root.position.copy(target);
-          // gentle wobble then lean into the spin
-          const lean = T > FIN_GATHER ? Math.min(0.45, (T - FIN_GATHER) * 0.25) : 0;
-          _q2.setFromAxisAngle(_v3.set(0, 0, 1), Math.sin(T * 6 + i) * 0.08 + lean * Math.sign(Math.cos(b.finAngle)));
-          b.root.quaternion.slerp(_q2, Math.min(1, dt * 8));
-        }
-        b.targetGlow = T > FIN_GATHER ? 1 : clamp01(T / FIN_GATHER);
-        // sparkle trail while spinning
-        if (T > FIN_GATHER && T < FIN_MEET && Math.random() < dt * (10 + T * 6)) {
-          pool.spawn(b.root.position, _v1.set(rand(-0.05, 0.05), rand(-0.08, 0.02), rand(-0.05, 0.05)), potionHex(b), rand(0.7, 1.3), rand(0.4, 0.8), -0.4);
-        }
-      }
-      // wall glow builds behind the ring in the potions' colours
-      const glowK = T < FIN_GATHER ? 0 : T < FIN_MEET ? clamp01((T - FIN_GATHER) / (FIN_MEET - FIN_GATHER)) : 0;
-      if (T < FIN_MEET) finale.charge(finCenter.x, finCenter.y, glowK, hexes[Math.floor(T * 4) % Math.max(1, hexes.length)] ?? 0xffffff);
-      if (T >= FIN_GATHER && T - dt < FIN_GATHER) audio.finaleRise(finCenter);
-      if (T >= FIN_MEET - 0.15 && T - dt < FIN_MEET - 0.15) audio.toastClink(finCenter);
-      if (T >= FIN_MEET && T - dt < FIN_MEET) {
-        // BURST: bottles vanish into a firework of their colours + rings across the wall
-        for (const b of finBottles) { b.state = 'gone'; b.root.visible = false; }
-        for (let i = 0; i < 150; i++) {
-          const th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
-          const sp = rand(0.5, 1.6);
-          _v1.set(Math.sin(ph) * Math.cos(th) * sp, Math.cos(ph) * sp * 0.8 + 0.35, Math.sin(ph) * Math.sin(th) * sp * 0.6);
-          pool.spawn(finCenter, _v1, i % 5 === 0 ? 0xfff6d6 : hexes[i % hexes.length], rand(1.2, 2.4), rand(0.9, 1.6), -0.9);
-        }
-        finale.burst(finCenter.x, finCenter.y, finCenter.z, hexes);
-        shelf.setRoomTint(hexes, 1);
-        audio.fanfare(finCenter);
-      }
-      // empty bottles shrink away at the start
-      for (const b of bottles) {
-        if (b.units.length === 0 && b.root.visible) {
-          const k = clamp01(1 - T / 0.5);
-          b.visual.scale.setScalar(Math.max(0.001, k));
-          if (k <= 0) b.root.visible = false;
-        }
-      }
+      finale.begin(currentLevel, bottles, potionHex, getEyeY());
     }
 
     function bottlePoint(b, point) {
@@ -765,7 +653,6 @@ export default {
         b.outlet.wrap = 0;
         b.outlet.flowing = false;
         b.outlet.end = LIP_Y;
-        b.spillAccum = 0;
         return;
       }
       stepOutlet(b.outlet, b.surface, up.y, fill, dt);
@@ -779,7 +666,7 @@ export default {
       const m = b.slosh;
       const u = b.liq.uniforms;
       const outlet = b.outlet;
-      b.rim.visible = b.held && !b.done && fill > 0 && outlet.wrap > 0;
+      b.rim.visible = activePour?.src === b && outlet.wrap > 0;
       b.rim.material.uniforms.uWrap.value = outlet.wrap;
       const pulse = feeding && activePour?.src === b ? feeding.flight.pulse : 0;
       b.rim.material.uniforms.uWidth.value = (0.70 + 0.50 * clamp01(outlet.head / 0.022)) * (1 + 0.16 * pulse);
@@ -819,7 +706,7 @@ export default {
       // Glass PBR + aura glow uniforms
       b.glassBackMat.uniforms.uFill.value = fill;
       const gU = b.glassFrontMat.userData.glassUniforms;
-      stepFilm(b.film, u.uLocalUp.value, fill > 0 ? u.uCut.value : -1, outlet.end, b.viscosity, dt, u.uTopColor.value);
+      stepFilm(b.film, u.uLocalUp.value, fill > 0 ? u.uCut.value : -1, outlet.end, b.viscosity, dt);
       gU.uFilmActive.value = b.film.active;
       gU.uHover.value = b.hover;
       gU.uTargetGlow.value = b.targetGlow;
@@ -885,7 +772,7 @@ export default {
       const amount = emitLiquid(f, dt, lip, p.rate, remaining);
       if (f.glug) {
         p.src.impact.intake(p.src.radial, f.viscosity);
-        audio.glug(p.src.root.position, visibleFill(p.src));
+        audio.glug(p.src.root.position, visibleFill(p.src), f.viscosity);
       }
       return amount;
     }
@@ -935,7 +822,7 @@ export default {
           jet.dst = null;
         } else if (f.arrivalFlow >= 0.28) {
           const flow = clamp01((f.arrivalFlow - 0.3) / 3);
-          audio.updatePour(true, visibleFill(dst), flow, jet.height, end);
+          audio.updatePour(true, visibleFill(dst), flow, jet.height, end, f.viscosity, f);
           audible = true;
         }
       }
@@ -1103,7 +990,6 @@ export default {
       b.releaseGrace = 0;
       if (activePour && (activePour.src === b || activePour.dst === b)) finishActivePour(true);
       b.state = 'returning';
-      audio.clink(0.94, 0.05, b.root.position);
     }
 
     function nearestHand(hands, pos) {
@@ -1124,8 +1010,6 @@ export default {
         const headPos = head ? head.getWorldPosition(_headTmp).applyMatrix4(toWall) : null;
         shelf.update(dt, t, headPos, bottles, hands, !!activePour, phase !== 'play');
         pool.update(dt);
-        spills.update(dt);
-        finale.update(dt);
         handPunch.update();
 
         // ---- Grab & release, per bottle (two can be held: one per hand) ----
@@ -1137,7 +1021,7 @@ export default {
             b.held = true;
             b.state = 'held';
             b.releaseGrace = 0;
-            audio.clink(1.12, 0.065, b.root.position);
+            audio.clink(1.12, 0.065, b.root.position, visibleFill(b));
           } else if (b.held) {
             if (grabbed) {
               b.releaseGrace = 0;
@@ -1282,24 +1166,8 @@ export default {
         if (!streamOn) stopStream();
         advanceStreams(dt);
 
-        // ---- Open-air spill when tipping with no bottle under the lip (just for show; nothing is lost) ----
-        for (const b of held) {
-          if (b === pourer || !b.outlet.flowing || b.releaseGrace > 0 || b.arrivalCap < 1) {
-            b.spillAccum = 0;
-            continue;
-          }
-          b.spillAccum += dt;
-          const pressure = clamp01(b.outlet.head / 0.025);
-          const interval = 0.115 - 0.070 * pressure;
-          if (b.spillAccum >= interval) {
-            b.spillAccum -= interval;
-            const v = _v1.set(b.slosh.vx * 0.24, 0, b.slosh.vz * 0.24).clampLength(0, 0.32);
-            v.y = -0.21 - 0.27 * pressure;
-            spills.spawn(getLipPos(b, _v2), v, POTION_COLORS[b.units.at(-1)].hex,
-              rand(0.55, 0.8) + 0.15 * pressure, 0.36, -GRAVITY);
-            if (Math.random() < 0.35) audio.bubblePop(rand(0.85, 1.25), b.root.position);
-          }
-        }
+        // Only an accepted transfer emits liquid. Holding a completed pour
+        // at the same angle must never shed drops of the newly exposed layer.
         if (!pourer && held.length) {
           const b = held[held.length - 1];
           if (b.units.length) {
@@ -1313,7 +1181,7 @@ export default {
         // ---- Bottles: return home, fly, bubble ----
         for (const b of bottles) {
           if (b.state === 'gone') continue;
-          if (b.popT < 1) {
+          if (b.popT < 1 && b.state !== 'finale') {
             b.popT = Math.min(1, b.popT + dt * 2.6);
             b.visual.scale.setScalar(Math.max(0.001, easeOutBack(Math.max(0, b.popT))));
           }
@@ -1326,10 +1194,11 @@ export default {
               b.state = 'rack';
               b.bounceVel = -0.09;
               shelf.settle(b.homePos.x);
+              audio.clink(.94, .05, b.homePos, visibleFill(b));
               audio.wood(b.homePos);
             }
           }
-          if (b.done) {
+          if (b.done && b.state !== 'finale') {
             animateCorkPop(b, dt);
             b.bubbleTimer -= dt;
             if (b.bubbleTimer <= 0) {
@@ -1371,7 +1240,7 @@ export default {
         // ---- Shadows & coloured light pools on the ledge under each bottle ----
         for (const b of bottles) {
           const p = b.root.position;
-          const top = b.state === 'gone' || !b.root.visible ? null : shelf.surfaceBelow(p.x, p.y, p.z);
+          const top = b.state === 'gone' || b.state === 'finale' || !b.root.visible ? null : shelf.surfaceBelow(p.x, p.y, p.z);
           if (top === null) {
             b.shadowNode.visible = false;
             continue;
@@ -1405,8 +1274,7 @@ export default {
         // short beat so the last cork pops before the show
         if (phase === 'solved' && phaseT > 0.6) startFinale();
         if (phase === 'finale') {
-          updateFinale(dt);
-          if (phaseT > FIN_NEXT) {
+          if (finale.update(phaseT, headPos)) {
             this.state.level = currentLevel + 1;
             loadLevel(currentLevel + 1);
           }
@@ -1420,7 +1288,6 @@ export default {
         shadowGeo.dispose();
         audio.dispose();
         pool.dispose();
-        spills.dispose();
         impactAssets.dispose();
         reactions.dispose();
         for (const jet of streams) {

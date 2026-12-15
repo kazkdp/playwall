@@ -300,14 +300,13 @@ export const FILM_SAMPLES = 6;
 export function createFilm() {
   return {
     planes: new Float32Array(4 * FILM_SAMPLES),
-    colors: new Float32Array(3 * FILM_SAMPLES), r: 1, g: 1, b: 1,
     limits: new Float32Array(2 * FILM_SAMPLES), // neck end, remaining life
     cursor: 0, delay: 0, active: false,
     x: 0, y: 1, z: 0, cut: -1, end: NECK_Y,
   };
 }
 
-export function stepFilm(f, up, cut, end, viscosity, dt, tint) {
+export function stepFilm(f, up, cut, end, viscosity, dt) {
   const life = 0.64 + 0.48 * viscosity;
   if (f.active) {
     f.active = false;
@@ -325,9 +324,6 @@ export function stepFilm(f, up, cut, end, viscosity, dt, tint) {
     f.planes[4*i+1] = f.y;
     f.planes[4*i+2] = f.z;
     f.planes[4*i+3] = f.cut;
-    f.colors[3*i] = f.r;
-    f.colors[3*i+1] = f.g;
-    f.colors[3*i+2] = f.b;
     f.limits[2*i] = f.end;
     f.limits[2*i+1] = 1;
     f.cursor = (i + 1) % FILM_SAMPLES;
@@ -336,5 +332,4 @@ export function stepFilm(f, up, cut, end, viscosity, dt, tint) {
   }
   f.x = up.x; f.y = up.y; f.z = up.z;
   f.cut = cut; f.end = end;
-  if (tint) { f.r = tint.r; f.g = tint.g; f.b = tint.b; }
 }

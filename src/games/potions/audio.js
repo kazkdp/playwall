@@ -11,11 +11,12 @@ import { audioOut, PENTA } from '../kit.js';
 const EMITTERS = 6;
 
 export function createPotionAudio({ parent = null, listener = null } = {}) {
-  let out = null;        // { ctx, dest(pos) }
-  let spatial = null;    // { ctx, noise, emitters: [{anchor, pa, bus}], next }
+  let out = null;
+  let spatial = null;
   let pour = null;
   let beds = null;
-  let listenAt = 0, callAt = 7, wingsAt = 2, creakAt = 0;
+  let listenAt = 0, callAt = 0, wingsAt = 2, creakAt = 0, assistAt = 0;
+  let chordUntil = 0;
   let lastSwoosh = 0;
   let disposed = false;
 
@@ -23,58 +24,78 @@ export function createPotionAudio({ parent = null, listener = null } = {}) {
     try { return typeof listener === 'function' ? listener() : listener; } catch { return null; }
   }
 
+  function detach(e) {
+    e.pa.disconnect();
+    e.pa.gain.disconnect();
+    e.anchor.removeFromParent();
+  }
+
   function setup() {
-    if (out || disposed) return out;
+    if (disposed) return null;
+    if (out) return out;
     const L = parent ? getListener() : null;
-    if (L && L.context) {
+    if (L?.context) {
+      const emitters = [];
       try {
         const ctx = L.context;
-        const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-        const d = noise.getChannelData(0);
-        for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-        const emitters = [];
-        for (let i = 0; i < EMITTERS + 3; i++) {
-          const anchor = new Group();
-          parent.add(anchor);
-          const bus = ctx.createGain();
-          bus.gain.value = 1.6;
+        const noise = ctx.createBuffer(1, ctx.sampleRate*3, ctx.sampleRate);
+        const data = noise.getChannelData(0);
+        for (let i=0; i<data.length; i++) data[i]=Math.random()*2-1;
+        for (let i=0; i<EMITTERS+3; i++) {
+          const anchor = new Group(), bus = ctx.createGain();
+          bus.gain.value = 1.45;
           const pa = new PositionalAudio(L);
-          pa.setRefDistance(0.6);
+          pa.setRefDistance(.6);
           pa.setRolloffFactor(1.2);
           pa.setNodeSource(bus);
           anchor.add(pa);
-          emitters.push({ anchor, pa, bus });
+          parent.add(anchor);
+          emitters.push({anchor,pa,bus,until:0});
         }
-        // 0 for the continuous pour, 1..6 for short sounds, then falls and leaves.
-        spatial = { ctx, noise, emitters, next: 1 };
-        out = { ctx, noise };
+        // Keep the stream and both continuous beds out of the note pool.
+        spatial=emitters;
+        out={ctx,noise};
         return out;
-      } catch { spatial = null; }
+      } catch {
+        for (const e of emitters) detach(e);
+      }
     }
     const k = audioOut();
     if (!k) return null;
-    out = { ctx: k.ctx, noise: k.noise, master: k.master };
+    // Own the return to the shared stereo bus so Home can cut scheduled tails.
+    const master=k.ctx.createGain();
+    master.connect(k.master);
+    out={ctx:k.ctx,noise:k.noise,master};
     return out;
   }
 
-  // Destination node for a one-shot sound at `pos` (stage coordinates), or the stereo master.
-  function dest(pos) {
-    const o = setup();
+  function dest(pos, hold=.19) {
+    const o=setup();
     if (!o) return null;
-    if (o.ctx.state === 'suspended') o.ctx.resume().catch(() => {});
-    if (spatial) {
-      const e = spatial.emitters[spatial.next];
-      spatial.next = 1 + (spatial.next % EMITTERS);
-      if (pos) e.anchor.position.copy(pos);
-      return e.bus;
+    if (o.ctx.state==='suspended') o.ctx.resume().catch(()=>{});
+    if (!spatial) return o.master;
+    const now=o.ctx.currentTime;
+    // Never move a sustaining note. At full polyphony share the closest
+    // speaker instead of pulling a glass chime across the listener's head.
+    let best, distance=Infinity;
+    for (let i=1; i<=EMITTERS; i++) {
+      const e=spatial[i];
+      if (e.until<=now) {
+        best=e;
+        if (pos) e.anchor.position.copy(pos);
+        break;
+      }
+      const d=pos ? e.anchor.position.distanceToSquared(pos) : 0;
+      if (d<distance) { distance=d; best=e; }
     }
-    return o.master;
+    best.until=Math.max(best.until,now+hold);
+    return best.bus;
   }
 
   function env(g, t, o) {
     const a = o.a ?? 0.005, d = o.d ?? 0.2, peak = o.peak ?? 0.2;
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(peak, t + a);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(Math.max(.0001,peak), t + a);
     g.gain.exponentialRampToValueAtTime(0.0001, t + a + d);
     return t + a + d + 0.02;
   }
@@ -99,54 +120,48 @@ export function createPotionAudio({ parent = null, listener = null } = {}) {
     f.frequency.setValueAtTime(o.f ?? 1500, t);
     if (o.f2) f.frequency.exponentialRampToValueAtTime(o.f2, t + (o.a ?? 0.005) + (o.d ?? 0.2));
     src.connect(f).connect(g).connect(node);
-    src.start(t);
+    src.start(t,Math.random()*out.noise.duration*.38);
     src.stop(env(g, t, o));
+  }
+
+  // A struck glass petal has a warm fundamental, a short inharmonic
+  // partial and a quiet octave. The partial dies before the next attack.
+  function chime(node, f, at, peak, decay) {
+    tone({f,at,a:.007,d:decay,peak},node);
+    tone({f:f*2.004,at,a:.004,d:decay*.54,peak:peak*.29},node);
+    tone({f:f*3.14,at,a:.002,d:.105,peak:peak*.115},node);
   }
 
   function ensurePour() {
     if (pour) return pour;
-    const o = setup();
+    const o=setup();
     if (!o) return null;
-    const ctx = o.ctx;
-    const src = ctx.createBufferSource();
-    src.buffer = o.noise;
-    src.loop = true;
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.value = 420;
-    filter.Q.value = 3.2;
-    const osc = ctx.createOscillator();
-    osc.type = 'sine';
-    osc.frequency.value = 340;
-    const lfo = ctx.createOscillator();
-    lfo.type = 'sine';
-    lfo.frequency.value = 14;
-    const lfoGain = ctx.createGain();
-    lfoGain.gain.value = 45;
-    lfo.connect(lfoGain).connect(osc.frequency);
-    const oscGain = ctx.createGain();
-    oscGain.gain.value = 0.04;
-    // Splash: extra hiss for pours from high up
-    const splashFilter = ctx.createBiquadFilter();
-    splashFilter.type = 'highpass';
-    splashFilter.frequency.value = 2400;
-    const splashGain = ctx.createGain();
-    splashGain.gain.value = 0;
-    const masterGain = ctx.createGain();
-    masterGain.gain.value = 0.0001;
-    src.connect(filter).connect(masterGain);
-    src.connect(splashFilter).connect(splashGain).connect(masterGain);
-    osc.connect(oscGain).connect(masterGain);
-    masterGain.connect(spatial ? spatial.emitters[0].bus : o.master);
+    const {ctx}=o;
+    const src=ctx.createBufferSource();
+    src.buffer=o.noise;
+    src.loop=true;
+    const master=ctx.createGain();
+    master.gain.value=0;
+    master.connect(spatial ? spatial[0].bus : o.master);
+    // The air column resonates below the patter at the surface. Narrow
+    // both bands so a long fall doesn't open a full-band hiss.
+    function band(hz,q,amount) {
+      const f=ctx.createBiquadFilter(), g=ctx.createGain();
+      f.type='bandpass';
+      f.frequency.value=hz;
+      f.Q.value=q;
+      g.gain.value=amount;
+      src.connect(f).connect(g).connect(master);
+      return {hz:f.frequency,gain:g.gain};
+    }
+    const body=band(470,4.2,1), surface=band(1460,1.8,.2);
     src.start();
-    osc.start();
-    lfo.start();
-    pour = { ctx, src, filter, osc, lfo, lfoGain, oscGain, splashGain, masterGain };
+    pour={ctx,src,body,surface,master,active:false,next:0};
     return pour;
   }
 
   function background(o, index, x, y, z, frequency, rate) {
-    const emitter = spatial?.emitters[EMITTERS+index];
+    const emitter = spatial?.[EMITTERS+index];
     emitter?.anchor.position.set(x,y,z);
     const src = o.ctx.createBufferSource();
     const filter = o.ctx.createBiquadFilter();
@@ -175,7 +190,7 @@ export function createPotionAudio({ parent = null, listener = null } = {}) {
   return {
     get spatial() { return !!spatial; },
 
-    ambience(magic, flights) {
+    ambience(magic, flights, perch) {
       const t = magic.time.value;
       if (t < listenAt || disposed) return;
       listenAt = t+.095;
@@ -188,64 +203,76 @@ export function createPotionAudio({ parent = null, listener = null } = {}) {
       ];
       const now = o.ctx.currentTime;
       const air = Math.abs(magic.wind.value);
-      const k = (1-.8*magic.focus.value)*(1-.64*magic.celebrate.value);
+      const k = (1-.8*magic.focus.value)*(1-.64*magic.celebrate.value)*(now<chordUntil ? .67 : 1);
       beds[0].level(k*(.029+.004*Math.sin(.78*t)),510+95*Math.sin(.52*t),now);
       beds[1].level(k*(.001+.022*air),1320+980*air,now);
       if (k<.72) return;
-      if (t>callAt) {
-        callAt = t+14+Math.random()*17;
-        const d = dest({x:-.38*w,y:.26*h,z:-.42});
-        const pitch = 1420+Math.random()*420;
-        tone({f:pitch,f2:pitch*1.36,a:.046,d:.081,peak:.011},d);
-        tone({f:pitch*1.24,f2:pitch*.87,a:.022,d:.14,at:.16,peak:.009},d);
+      if (perch && t>callAt) {
+        callAt=t+16;
+        const d=dest(perch,.55), pitch=1620+Math.random()*370;
+        tone({f:pitch,f2:pitch*1.40,a:.036,d:.106,peak:.012},d);
+        tone({f:pitch*1.31,f2:pitch*.89,a:.028,d:.17,at:.125,peak:.009},d);
+        tone({f:pitch*.97,f2:pitch*1.17,a:.027,d:.086,at:.32,peak:.006},d);
       }
       if (t>wingsAt) for(const f of flights) {
         if (f.size<.42 || f.position.z<.28) continue;
         if (f.alarm<.22 && magic.head.value.distanceTo(f.position)>.68) continue;
         wingsAt = t+2.8;
-        const d = dest(f.position);
+        const d = dest(f.position,.31);
         for(let j=0;j<3;j++) noise({f:1750,f2:800,a:.024,d:.058,peak:.017,at:.095*j},d);
         break;
       }
     },
 
     wood(pos) {
-      const d = dest(pos);
-      if (!d || d.context.currentTime<creakAt) return;
+      if (out && out.ctx.currentTime<creakAt) return;
+      const d = dest(pos,.22);
+      if (!d) return;
       creakAt = d.context.currentTime+.46;
       noise({f:560,f2:123,q:2.4,a:.006,d:.15,peak:.047},d);
       tone({f:165,f2:116,a:.014,d:.17,peak:.019},d);
     },
 
-    // Continuous pour: `fill01` of the receiving bottle, `flow01` from the tilt,
-    // `height01` how far it falls, `pos` where it lands (stage coordinates).
-    updatePour(active, fill01 = 0, flow01 = 0.4, height01 = 0, pos = null) {
-      if (!active && !pour) return;
-      const p = active ? ensurePour() : pour;
-      if (!p) return;
-      if (pos && spatial) spatial.emitters[0].anchor.position.copy(pos);
-      const now = p.ctx.currentTime;
-      const fill = Math.max(0, Math.min(1, fill01));
-      const flow = Math.max(0, Math.min(1, flow01));
-      const hgt = Math.max(0, Math.min(1, height01));
-      const baseFreq = 260 + fill * 520;
-      p.filter.frequency.setTargetAtTime(baseFreq * 1.35, now, 0.04);
-      p.osc.frequency.setTargetAtTime(baseFreq, now, 0.04);
-      // Trickle = quick light bubbling; big tip = slow deep glugs, louder
-      p.lfo.frequency.setTargetAtTime(14 + fill * 8 - flow * 8, now, 0.06);
-      p.lfoGain.gain.setTargetAtTime(30 + flow * 60, now, 0.06);
-      p.filter.Q.setTargetAtTime(3.2 - flow * 1.6, now, 0.06);
-      p.splashGain.gain.setTargetAtTime(active ? hgt * 0.5 : 0, now, 0.05);
-      p.masterGain.gain.setTargetAtTime(active ? 0.08 + flow * 0.12 + hgt * 0.04 : 0.0001, now, active ? 0.035 : 0.05);
+    // Follow the *arriving* stream, including the delay of a high pour.
+    updatePour(active, fill=0, flow=.4, height=0, pos=null, viscosity=0, flight=null) {
+      const p=active ? ensurePour() : pour;
+      if (!p || (!active && !p.active)) return;
+      const now=p.ctx.currentTime, gain=p.master.gain;
+      gain.cancelScheduledValues(now);
+      if (!active) {
+        p.active=false;
+        gain.setTargetAtTime(0,now,.021);
+        return;
+      }
+      if (pos && spatial) spatial[0].anchor.position.copy(pos);
+      const column=(325+395*fill*fill)*(1-.21*viscosity);
+      const fall=height*(1-.44*viscosity);
+      p.body.hz.setTargetAtTime(column*1.31,now,.045);
+      p.surface.hz.setTargetAtTime(1190+530*fill+850*fall,now,.04);
+      p.surface.gain.setTargetAtTime((.17+.17*fall)*(1-.42*viscosity),now,.032);
+      gain.setTargetAtTime(.074+.105*flow+.023*fall,now,.019);
+      // XR may suspend with no final inactive frame.
+      gain.setTargetAtTime(0,now+.16,.035);
+      // Phase comes from the same history as the landing ripples. Tiny
+      // irregular air pockets between surges keep a trickle audible.
+      if (now>=p.next || (flight?.surge && now>=p.next-.026)) {
+        const surge=flight?.surge;
+        const f=column*(surge ? .76 : 1.04+.82*Math.random());
+        const peak=(.018+.024*flow+.012*fall)*(surge ? 1.16 : .78);
+        const bus=spatial ? spatial[0].bus : out.master;
+        tone({f,f2:f*(1.36+.33*Math.random()),a:.003,d:.075+.04*viscosity,peak},bus);
+        tone({f:f*1.8,f2:f*2.32,at:.009,a:.002,d:.044,peak:peak*.39},bus);
+        p.next=now+(.047+.045*Math.random())*(1+.42*viscosity-.22*flow);
+      }
+      p.active=true;
     },
 
-    // Short air intake at the source and a softer, higher last drop at
-    // the receiver. Both are triggered by the liquid timeline.
-    glug(pos, fill) {
-      const d = dest(pos);
-      const f = 155 + 105 * fill;
-      tone({ f, f2: f * 1.8, a: 0.010, d: 0.075, peak: 0.045 }, d);
-      noise({ f: 440, f2: 780, q: 2.4, a: 0.008, d: 0.055, peak: 0.032 }, d);
+    glug(pos, fill, viscosity=0) {
+      const d=dest(pos);
+      const f=(235-92*fill)*(1-.21*viscosity)*(.94+.12*Math.random());
+      tone({f,f2:f*1.72,a:.008,d:.135,peak:.065},d);
+      tone({f:f*1.85,f2:f*2.3,at:.014,a:.006,d:.073,peak:.022},d);
+      noise({f:440,f2:780,q:2.4,a:.008,d:.069,peak:.063},d);
     },
 
     // A brief glass resonance on a bare foot. Once wet, the softer
@@ -268,11 +295,13 @@ export function createPotionAudio({ parent = null, listener = null } = {}) {
       noise({ f: 1550, f2: 920, q: 1.5, a: 0.004, d: 0.041, peak: 0.035 }, d);
     },
 
-    clink(pitch = 1.0, volume = 0.07, pos = null) {
-      const d = dest(pos);
-      const f1 = 1880 * pitch, f2 = 3140 * pitch;
-      tone({ type: 'sine', f: f1, f2: f1 * 0.99, a: 0.002, d: 0.14, peak: volume }, d);
-      tone({ type: 'sine', f: f2, f2: f2 * 0.99, a: 0.002, d: 0.09, peak: volume * 0.55 }, d);
+    clink(pitch = 1.0, volume = 0.07, pos = null, fill = 0) {
+      const d = dest(pos,.33);
+      const f=1460*pitch*(1-.22*fill);
+      const ring=.31-.13*fill;
+      tone({f,a:.002,d:ring,peak:volume*.66},d);
+      tone({f:f*1.67,a:.001,d:ring*.61,peak:volume*.27},d);
+      noise({f:1170,f2:660,a:.002,d:.048,peak:.032},d);
     },
 
     slosh(intensity, nowSec, pos = null) {
@@ -283,95 +312,81 @@ export function createPotionAudio({ parent = null, listener = null } = {}) {
     },
 
     assistSnap(pos = null) {
-      tone({ type: 'sine', f: 660, f2: 784, a: 0.004, d: 0.08, peak: 0.028 }, dest(pos));
+      if (out && out.ctx.currentTime<assistAt) return;
+      const d=dest(pos);
+      if (!d) return;
+      assistAt=d.context.currentTime+.32;
+      tone({f:660,f2:784,a:.006,d:.079,peak:.019},d);
     },
 
     corkAndChord(motif, pos = null) {
-      const d = dest(pos);
-      tone({ type: 'sine', f: 190, f2: 560, a: 0.003, d: 0.08, peak: 0.14 }, d);
-      noise({ type: 'bandpass', f: 1400, f2: 2600, q: 2.0, a: 0.002, d: 0.055, peak: 0.08 }, d);
-      // Start with the rising light and resolve as the stars open.
-      motif.forEach((step, k) => {
-        const f = PENTA[step];
-        const at = 0.065 + k * 0.105;
-        tone({ type: 'triangle', f, at, a: 0.006, d: 0.38, peak: 0.078 }, d);
-        tone({ type: 'sine', f: f * 2, at, a: 0.004, d: 0.22, peak: 0.024 }, d);
-      });
+      const d=dest(pos,1.15);
+      if(!d) return;
+      const now=d.context.currentTime;
+      // Simultaneous seals share one melody. Keep the other corks audible
+      // without stacking six identical attacks or six competing tunes.
+      const solo=now>=chordUntil;
+      const gain=solo ? 1 : .26;
+      tone({f:205,f2:465,a:.004,d:.103,peak:.094*gain},d);
+      noise({f:1330,f2:530,q:1.7,a:.004,d:.097,peak:.105*gain},d);
+      if(!solo) return;
+      chordUntil=now+.44;
+      motif.forEach((step,k)=>chime(d,PENTA[step]*.5,.075+k*.106,.071-.006*k,.69));
     },
 
-    // The flower answers the final note of the potion from across the room.
     bellflower(pos, step) {
-      const d = dest(pos);
-      const f = PENTA[step] * 2;
-      tone({ type: 'sine', f, a: .012, d: .68, peak: .035 }, d);
-      tone({ type: 'sine', f: f*2.01, a: .005, d: .29, peak: .009 }, d);
+      chime(dest(pos,.72),PENTA[step],0,.026,.69);
     },
 
     // A hidden layer shows its colour
     reveal(pos = null) {
-      const d = dest(pos);
+      const d = dest(pos,.42);
       [0, 4, 7].forEach((step, k) => tone({ type: 'sine', f: PENTA[step % PENTA.length], at: k * 0.05, a: 0.004, d: 0.3, peak: 0.05 }, d));
       noise({ type: 'highpass', f: 4000, a: 0.01, d: 0.25, peak: 0.02 }, d);
     },
 
-    toastClink(pos = null) {
-      this.clink(1.05, 0.09, pos);
-      setTimeout(() => { if (!disposed) this.clink(1.22, 0.08, pos); }, 95);
+    finaleNote(i, pos) {
+      const step=[0,2,3,4,5,7][i];
+      chime(dest(pos,.57),PENTA[step]*.5,0,.051,.56);
     },
 
-    finaleNote(i = 0, pos = null) {
-      const d = dest(pos);
-      const f = PENTA[(i * 2) % PENTA.length];
-      tone({ type: 'triangle', f, a: 0.004, d: 0.5, peak: 0.08 }, d);
-      tone({ type: 'sine', f: f * 2, a: 0.004, d: 0.3, peak: 0.025 }, d);
+    blossom(pos, milestone) {
+      const d=dest(pos,milestone ? 2 : 1.55);
+      // A low open fifth under the bloom. Leave a beat for the wings.
+      for (const step of [0,3]) {
+        const f=PENTA[step]*.25;
+        tone({f,a:.098,d:1.4,peak:.031},d);
+        tone({f:f*2.008,a:.21,d:1.3,peak:.016},d);
+      }
+      const melody=milestone ? [2,4,5,7,9,8,7,5] : [2,3,5,7];
+      melody.forEach((step,i)=>chime(d,PENTA[step]*.5,.055+i*.115+(i>=4 ? .20 : 0),.055,.84));
+      noise({f:810,f2:2110,q:1.4,a:.21,d:.84,peak:.026},d);
+      if(milestone) {
+        // Let the highest petals hang in the air and resolve down to the roots.
+        tone({f:524,at:.91,a:.17,d:.9,peak:.024},d);
+        tone({f:783,at:1.01,a:.21,d:.74,peak:.019},d);
+      }
     },
 
-    finaleRise(pos = null) {
-      noise({ type: 'bandpass', f: 600, f2: 3200, q: 2.5, a: 1.2, d: 0.6, peak: 0.05 }, dest(pos));
-    },
-
-    fanfare(pos = null) {
-      const d = dest(pos);
-      tone({ type: 'sine', f: 110, f2: 55, a: 0.005, d: 0.6, peak: 0.14 }, d);
-      noise({ type: 'lowpass', f: 1800, f2: 200, a: 0.004, d: 0.5, peak: 0.08 }, d);
-      [0, 2, 4, 5, 7, 9].forEach((step, k) => {
-        const f = PENTA[step % PENTA.length];
-        tone({ type: 'triangle', f, at: 0.05 + k * 0.07, a: 0.004, d: 0.45, peak: 0.08 }, d);
-        tone({ type: 'sine', f: f * 2, at: 0.05 + k * 0.07, a: 0.004, d: 0.3, peak: 0.03 }, d);
-      });
-    },
-
-    bubblePop(pitch = 1.0, pos = null) {
-      tone({ type: 'sine', f: 540 * pitch, f2: 1120 * pitch, a: 0.002, d: 0.06, peak: 0.045 }, dest(pos));
+    seedfall(left,right) {
+      for(const [pos,step,at] of [[left,7,0],[right,5,.14]]) {
+        const d=dest(pos,1.16);
+        noise({f:2150,f2:620,a:.13,d:.41,peak:.041},d);
+        chime(d,PENTA[step]*.5,at,.063,.98);
+      }
     },
 
     dispose() {
-      disposed = true;
-      if (beds) {
-        for (const bed of beds) bed.stop();
-        beds = null;
-      }
+      if (disposed) return;
+      disposed=true;
+      if (beds) for(const bed of beds) bed.stop();
       if (pour) {
-        try {
-          pour.masterGain.gain.value = 0;
-          pour.src.stop();
-          pour.osc.stop();
-          pour.lfo.stop();
-          pour.masterGain.disconnect();
-        } catch { /* already stopped */ }
-        pour = null;
+        pour.src.stop();
+        pour.master.disconnect();
       }
-      if (spatial) {
-        const em = spatial.emitters;
-        spatial = null;
-        // let tails finish before tearing the graph down
-        setTimeout(() => {
-          for (const e of em) {
-            try { e.bus.disconnect(); e.pa.disconnect(); } catch { /* gone */ }
-            e.anchor.removeFromParent();
-          }
-        }, 1200);
-      }
+      if (spatial) for (const e of spatial) detach(e);
+      out?.master?.disconnect();
+      spatial=out=beds=pour=null;
     },
   };
 }

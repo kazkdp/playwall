@@ -1,7 +1,7 @@
 // Potion Pour — wall-mounted tree, room-scale stepped rack and lanterns.
 import {
-  Group, Mesh, InstancedMesh, Object3D, BoxGeometry, CylinderGeometry, SphereGeometry,
-  RingGeometry, ConeGeometry, TorusGeometry, OctahedronGeometry, PlaneGeometry,
+  Group, Mesh, InstancedMesh, Object3D, BoxGeometry, CylinderGeometry,
+  RingGeometry, TorusGeometry, OctahedronGeometry, PlaneGeometry,
   BufferGeometry, Float32BufferAttribute, LatheGeometry, ShaderMaterial, Vector2,
   MeshStandardMaterial, MeshBasicMaterial, PointLight, Sprite, SpriteMaterial,
   Color, Vector3, DoubleSide, AdditiveBlending,
@@ -13,7 +13,6 @@ import { boughY, trunkRadius } from './tree-shape.js';
 import { BOTTLE_BOTTOM_Y } from './liquid-shader.js';
 import { computeRackLayout, ledgeBelow } from './layout.js';
 
-const WOOD_PLANK  = 0x311810;
 const BRASS       = 0xd8a654;
 const BRASS_DARK  = 0x8a642c;
 const WARM_GLOW   = 0xffc870;
@@ -210,75 +209,6 @@ function makeHangingLantern(x, y, z) {
   };
 }
 
-// Decorative upper corner curio shelves framing the central pouring stage.
-function makeUpperCurios(pw, ph) {
-  const g = new Group();
-  const ledgeY = ph * 0.28;
-  const ledgeX = trunkRadius(pw) - 0.126;
-  const ledgeZ = 0.037;
-
-  const woodMat = new MeshStandardMaterial({ color: WOOD_PLANK, roughness: 0.58, metalness: 0.18 });
-  const brassMat = new MeshStandardMaterial({ color: BRASS, roughness: 0.32, metalness: 0.78 });
-
-  // Left curio ledge: spellbooks + glowing crystal orb
-  const leftLedge = new Group();
-  leftLedge.position.set(-ledgeX, ledgeY, ledgeZ);
-  g.add(leftLedge);
-  leftLedge.add(new Mesh(new BoxGeometry(0.145, 0.014, 0.068), woodMat));
-
-  const bookColors = [0x8b2635, 0x1d5c4e, 0x3b2d7a];
-  bookColors.forEach((col, i) => {
-    const book = new Mesh(
-      new BoxGeometry(0.064 - i * 0.005, 0.016, 0.046),
-      new MeshStandardMaterial({ color: col, roughness: 0.65, metalness: 0.12 })
-    );
-    book.position.set(-0.028, 0.015 + i * 0.016, 0);
-    book.rotation.y = (i - 1) * 0.12;
-    leftLedge.add(book);
-  });
-
-  const stand = new Mesh(new CylinderGeometry(0.010, 0.016, 0.016, 12), brassMat);
-  stand.position.set(0.036, 0.014, 0.004);
-  leftLedge.add(stand);
-  const orb = new Mesh(
-    new SphereGeometry(0.018, 16, 12),
-    new MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x00c8ff, emissiveIntensity: 0.85, roughness: 0.2 })
-  );
-  orb.position.set(0.036, 0.034, 0.004);
-  leftLedge.add(orb);
-
-  // Right curio ledge: brass hourglass + 2 mini glowing vials
-  const rightLedge = new Group();
-  rightLedge.position.set(ledgeX, ledgeY, ledgeZ);
-  g.add(rightLedge);
-  rightLedge.add(new Mesh(new BoxGeometry(0.145, 0.014, 0.068), woodMat));
-
-  const hg = new Group();
-  hg.position.set(0.028, 0.007, 0);
-  rightLedge.add(hg);
-  const hgBot = new Mesh(new CylinderGeometry(0.018, 0.020, 0.006, 14), brassMat);
-  hgBot.position.y = 0.003;
-  const hgTop = new Mesh(new CylinderGeometry(0.020, 0.018, 0.006, 14), brassMat);
-  hgTop.position.y = 0.064;
-  const hgBulb1 = new Mesh(new ConeGeometry(0.014, 0.028, 12), new MeshStandardMaterial({ color: 0xffd27d, emissive: 0xffa834, emissiveIntensity: 0.4, roughness: 0.25 }));
-  hgBulb1.position.y = 0.020;
-  const hgBulb2 = new Mesh(new ConeGeometry(0.014, 0.028, 12), new MeshStandardMaterial({ color: 0x99d8ff, transparent: true, opacity: 0.5, roughness: 0.15 }));
-  hgBulb2.rotation.x = Math.PI;
-  hgBulb2.position.y = 0.048;
-  hg.add(hgBot, hgTop, hgBulb1, hgBulb2);
-
-  for (const [vx, vh, col] of [[-0.040, 0.042, 0xff2e93], [-0.012, 0.054, 0x00e676]]) {
-    const vial = new Mesh(
-      new CylinderGeometry(0.010, 0.012, vh, 12),
-      new MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.65, roughness: 0.22 })
-    );
-    vial.position.set(vx, 0.007 + vh * 0.5, 0.004);
-    rightLedge.add(vial);
-  }
-
-  return g;
-}
-
 // Six pendants take the place of the level plate. All links share a draw call.
 function makePendants(wall, w, h, light) {
   const brass = new MeshStandardMaterial({
@@ -365,11 +295,6 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, onBloom, ambie
   const lanternL = makeHangingLantern(-lanternX, lanternY, lanternZ);
   const lanternR = makeHangingLantern( lanternX, lanternY, lanternZ);
   group.add(lanternL.root, lanternR.root);
-
-  // Decorative upper corner curio ledges on wide walls
-  if (pw >= 1.4 && ph >= 0.94) {
-    group.add(makeUpperCurios(pw, ph));
-  }
 
   // Smooth curved main display planks & glowing rune coasters
   const planksGroup = new Group();
@@ -468,7 +393,10 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, onBloom, ambie
     setLayout,
     // Top of the ledge under a point (stage coords), or null: for shadows & light pools
     surfaceBelow(x, y, z) { return ledgeBelow(currentTiers, x, y, z); },
-    setLevel: pendants.setLevel,
+    setLevel(level) {
+      pendants.setLevel(level);
+      garden.setLevel(level);
+    },
     lanterns: [lanternL, lanternR],
     // Finished potions tint the room: `colors` of the corked bottles, `k` 0..1 how much of the level is done
     setRoomTint(colors, k) {
@@ -493,6 +421,7 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, onBloom, ambie
       lanternL.kick(-.075);
       lanternR.kick(.075);
     },
+    paths: garden.paths,
     releaseMagic: garden.release,
     update(dt, t, head, bottles, hands, pouring, celebrating) {
       garden.update(dt, head, bottles, hands, pouring, celebrating);
