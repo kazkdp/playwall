@@ -14,11 +14,18 @@ export function nextMoment(dest,round,random=Math.random){
  const pair=Math.floor((round-1)/2);
  if(dest.pair!==pair){
    dest.pair=pair;
-   dest.visit=random()<.69;
-   // One chance to see it across the first two Summit circuits. Most
-   // revisits have only the sky. Never repeat it on successive circuits.
+   // Each resident gets a first introduction. On later visits allow
+   // both circuits to stay quiet, with no change midway through a visit.
+   dest.visit=pair<4||random()<.69;
+   const first=2*pair+1;
+   if(dest.land.name==='Honeywind Hills'){
+     dest.outing=first+(pair<4?0:Math.floor(random()*2));
+   }
+   // The fox follows the whale on its one pass. When the sky stays
+   // quiet the passing train can still draw it out of the trees.
    if(dest.land.name==='Starfall Summit'){
-     dest.tide=(pair===3||random()<.4)?2*pair+1+Math.floor(random()*2):0;
+     dest.outing=first+Math.floor(random()*2);
+     dest.tide=(pair===3||random()<.4)?dest.outing:0;
      if(dest.tide)dest.visit=true;
    }
  }
@@ -28,7 +35,7 @@ export function nextMoment(dest,round,random=Math.random){
  if(!tide&&options.length&&random()<.58){
    kind=dest.previous=options[Math.floor(random()*options.length)];
  }else dest.previous=null;
- return {kind,tide,visit:dest.visit,side:random()<.5?1:-1,start:2+random()*5};
+ return {kind,tide,visit:dest.visit,outing:dest.outing===round,side:random()<.5?1:-1,start:2+random()*5};
 }
 
 const {sin,cos,PI}=Math;

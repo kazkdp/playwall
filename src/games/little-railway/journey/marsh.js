@@ -1,5 +1,5 @@
 import {bramble,sunset} from './fleet.js';
-import {angler} from './neighbours.js';
+import {angler,skiff} from './neighbours.js';
 import {koi,waterLilies} from './koi.js';
 import {breeze} from './breeze.js';
 import * as T from 'three';
@@ -235,6 +235,7 @@ export function lanternMarsh(root,model,beam,visitors=true){
    jetty.box(0xb06f43,x+.021,y-.024,z,.063,.006,.009,.77);
    jetty.cyl(0xffbd64,x,y+.012,z,.012,.014,.004);
  }
+ if(visitors)skiff(jetty,water);
  causeway(jetty);
  const wood=jetty.finish(true);
  bankMaterial(wood,clock,night);
@@ -312,7 +313,7 @@ export function lanternMarsh(root,model,beam,visitors=true){
      for(let i=0;i<2;i++){
        const u=T.MathUtils.clamp((age-.27*i)/2.72,0,1);
        if(u<=0||u>=1)continue;
-       const r=.011+.18*(1-(1-u)**1.5);
+       const r=.006+(j===drops.length?.048:.091)*(1-(1-u)**1.5);
        pose.position.set(x,water+.002,z);
        pose.scale.set(r,1,r*.89);pose.updateMatrix();
        rings.setMatrixAt(rings.count,pose.matrix);

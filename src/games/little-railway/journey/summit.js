@@ -68,15 +68,16 @@ function valley(land,grain,clock,beam,eclipse){
    `);
  };
  mesh(land,g,mat).name='Glacier';
- // Attach moving paws to the actual snow triangles between samples.
+ // After the X rotation, row zero is at z=-19. Sample the same
+ // triangles under the paws and under the shadows at the base of the trees.
  function surface(x,z){
-   const u=(x+16)*116/32,v=-z*76/19;
+   const u=(x+16)*116/32,v=(z+19)*76/19;
    const i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j,n=j*117+i;
    if(a+b<=1)return (1-a-b)*p.getY(n)+a*p.getY(n+1)+b*p.getY(n+117);
    return (a+b-1)*p.getY(n+118)+(1-b)*p.getY(n+1)+(1-a)*p.getY(n+117);
  }
  return {hill,surface,shadow(x,z,h){
-   const u=(x+16)*116/32,v=-z*76/19;
+   const u=(x+16)*116/32,v=(z+19)*76/19;
    for(let a=Math.max(0,Math.ceil(v-4*h));a<=Math.min(76,v+4*h);a++){
     for(let b=Math.max(0,Math.ceil(u-116*h/32));b<=Math.min(116,u+116*h/32);b++){
      const i=a*117+b;
@@ -298,7 +299,10 @@ export function starfall(root,puff,beam=new T.Vector3(),sharedGrain,sfx){
      sfx?.tone({f:142,f2:95,a:.83,d:4.1,peak:.048});
      sfx?.tone({f:212,f2:143,a:1.1,d:4.9,peak:.019,at:.24});
    }
-   watch(moment?.tide?u*14:Math.max(0,s-4),visitor,moment?.visit);
+   // Emerge once, as the locomotive reaches the firs. On a whale
+   // journey the fox stops beneath the visitor before turning back.
+   const crossing=moment?.tide?u*14:s-(moment?.start??0);
+   watch(crossing,visitor,moment?.visit&&moment.outing);
    aim.subVectors(visitor,lens.position).normalize();
    // The mount has a lower elevation stop. Slew back while the whale
    // passes out of sight, never snapping when it reappears in the east.

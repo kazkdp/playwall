@@ -4,6 +4,13 @@ import {group,kit} from './art.js';
 
 const {sin,cos,PI}=Math;
 const ease=T.MathUtils.smoothstep;
+// Full-height traveller in halt.js, from the platform to the top of the hat.
+// The original models use different local units. Fit their measured heights
+// to the same reference before placing them in the landscape.
+const passenger=.1125;
+const boatScale=passenger*.68/.205;
+const eweScale=passenger*.64/.149;
+const foxScale=passenger*.61/.187;
 const ink=0x29203a,cedar=0x804030,cream=0xffefcc,brass=0xffb238;
 function paint(parent){
  const k=kit(parent,true);
@@ -89,33 +96,12 @@ export function washday(land){
      transformed.y+=hem*.12*(1.+ripple);
    `);
  };
- const bird=paint(isle);
- bird.oval(ink,0,0,0,.04,.021,.023);
- bird.oval(cream,.009,-.009,.005,.028,.015,.021);
- bird.oval(ink,.029,.014,0,.021,.02,.019);
- bird.oval(brass,.051,.011,0,.016,.007,.008);
- for(const s of [-1,1]){
-   bird.oval(ink,-.045,.006,s*.009,.029,.007,.006,-.24);
-   bird.oval(0x38507a,-.009,.003,s*.021,.044,.011,.01,-.15);
- }
- const swallow=bird.done('Clothes peg swallow');
- const wings=paint(swallow);
- for(const s of [-1,1])wings.oval(ink,0,0,s*.048,.031,.007,.062);
- const sail=wings.done('Open wings'),flap=wingspan(sail);
  const world=v=>v.applyQuaternion(land.quaternion).add(land.position);
  const at=(x,y,z)=>world(new T.Vector3(x,y,z).add(isle.position));
  const chimney=at(-.159,.37,-.079),pane=at(-.091,.096,.081),keel=at(0,-.28,0);
  return (t,dt,glow,puff,dusk,moment)=>{
    const {call,visit}=moment;
    clock.value=t;
-   const u=visit?(t+2)%53:0;
-   // Hop from the right post, loop above the roof and land again.
-   const v=ease(u,5,12),a=v*PI*2;
-   swallow.position.set(.214-.49*sin(a*.5),.21+.28*sin(a*.5)+.044*sin(3*a),.15+.21*sin(a));
-   const yaw=Math.atan2(-.21*cos(a),-.245*cos(a*.5));
-   swallow.rotation.y=yaw+(-PI-yaw)*ease(u,12,12.7)-.71*(1-ease(u,4.5,5));
-   sail.visible=u>5.2&&u<11.8;
-   flap.value=.77*sin(t*19);
    hearth.value=call.kind==='home'?call.light??0:ease(dusk,.69,.84);
    glow(keel.x,keel.y,keel.z,.066);
    glow(pane.x,pane.y,pane.z,.174*hearth.value);
@@ -123,17 +109,35 @@ export function washday(land){
  };
 }
 
-// A punt with a paper lamp, a reed hat and a firefly for a float.
-// The float tugs the rod twice, then lifts out of the pond in a gold arc.
+// Both hulls share the same dimensions. The skiff is tied to the east
+// end of the landing, so it can share the jetty and reflection batches.
+function hull(k,x=0,y=0,z=0,scale=1){
+ const add=(g,c,u,v,w,angle)=>k.add(g.scale(scale,scale,scale),
+   c,x+u*scale,y+v*scale,z+w*scale,angle);
+ const box=(c,u,v,w,a,b,d,angle)=>add(new T.BoxGeometry(a,b,d),c,u,v,w,angle);
+ add(new T.CylinderGeometry(.094,.062,.067,12).scale(3,1,.83),cedar,0,.021,0);
+ add(new T.CylinderGeometry(.092,.095,.013,12).scale(3,1,.83),brass,0,.054,0);
+ add(new T.CylinderGeometry(.085,.085,.007,12).scale(3,1,.83),ink,0,.062,0);
+ for(const s of [-1,1]){
+   box(0xb44d32,s*.214,.067,0,.129,.027,.072,s*.22);
+   box(0xb66937,.035,.071,s*.052,.148,.022,.032);
+ }
+}
+
+export function skiff(jetty,water){
+ const x=.414,z=-2.46;
+ hull(jetty,x,water,z,boatScale);
+ jetty.box(0xad7143,x,water+.028,z,.153,.005,.006,0,0,.21);
+ jetty.box(cedar,x-.072,water+.028,z+.016,.036,.006,.016,0,0,.21);
+ // Rope leading up to the existing landing pile.
+ jetty.box(ink,.305,water+.05,z+.05,.003,.003,.117,0,-.46,-.29);
+}
+
+// The fisherman drifts through the moon path. Measure the boat, rod,
+// float and lantern in the same coordinates, including when it rocks.
 export function angler(land,water,reflect){
  const k=paint(land);
- k.add(new T.CylinderGeometry(.094,.062,.067,12).scale(3,1,.83),cedar,0,.021,0);
- k.add(new T.CylinderGeometry(.092,.095,.013,12).scale(3,1,.83),brass,0,.054,0);
- k.add(new T.CylinderGeometry(.085,.085,.007,12).scale(3,1,.83),ink,0,.062,0);
- for(const s of [-1,1]){
-   k.box(0xb44d32,s*.214,.067,0,.129,.027,.072,s*.22);
-   k.box(0xb66937,.035,.071,s*.052,.148,.022,.032);
- }
+ hull(k);
  k.cyl(ink,.186,.15,0,.005,.17,.005,0,6);
  k.box(ink,.165,.231,0,.066,.009,.01);
  k.cyl(0xff8426,.14,.192,0,.025,.062,.025,0,8);
@@ -150,6 +154,8 @@ export function angler(land,water,reflect){
  }
  const punt=distant(k.done('Firefly fisherman'),(x,y)=>x>.11&&x<.17&&y>.155&&y<.225);
  const reflection=reflect(punt);
+ punt.scale.setScalar(boatScale);
+ reflection.scale.set(boatScale,-boatScale,boatScale);
  const pole=paint(punt);
  pole.box(0xcc9149,-.153,0,0,.32,.005,.005);
  const rod=pole.done('Bamboo rod');
@@ -158,30 +164,32 @@ export function angler(land,water,reflect){
  string.box(0xfad577,0,.5,0,.0016,1,.0016);
  const line=string.done('Silk thread');
  const drop={age:10,x:0,z:0};
- const tip=new T.Vector3();
+ const tip=new T.Vector3(),lamp=new T.Vector3();
+ const aboard=v=>v.multiplyScalar(boatScale).applyQuaternion(punt.quaternion).add(punt.position);
+ line.scale.x=line.scale.z=boatScale;
  return (t,dt,glow,visit)=>{
    punt.visible=reflection.visible=line.visible=visit;
    if(!visit)return;
-   const u=(t+.54*sin(.61*t))%38;
+   const u=(t+.54*sin(.61*t))%43;
    const tug=Math.exp(-55*(u-3)**2)+Math.exp(-48*(u-3.65)**2);
    const lift=ease(u,4,4.85)*(1-ease(u,5.3,6.9));
-   const x=-1.48+.22*sin(t*.087),z=-6.86+.21*cos(t*.12);
-   punt.position.set(x,water+.006*sin(1.7*t),z);
+   const x=1.66+.37*cos(t*.066),z=-5.61+.16*cos(t*.112);
+   punt.position.set(x,water+.002*sin(1.7*t),z);
    punt.rotation.z=.028*sin(1.28*t);
    reflection.position.set(x,2*water-punt.position.y,z);
    reflection.rotation.z=-punt.rotation.z;
    rod.rotation.z=-.23+.17*tug-.59*lift;
-   tip.set(-.313,0,0).applyQuaternion(rod.quaternion).add(rod.position)
-     .applyQuaternion(punt.quaternion).add(punt.position);
-   const y=water+.009+.128*lift-.009*tug;
-   line.position.set(tip.x,y,z);
+   aboard(tip.set(-.313,0,0).applyQuaternion(rod.quaternion).add(rod.position));
+   aboard(lamp.set(.14,.192,0));
+   const y=water+boatScale*(.009+.128*lift-.009*tug);
+   line.position.set(tip.x,y,tip.z);
    line.scale.y=tip.y-y;
-   glow(tip.x,y,z,.036+.041*lift);
-   glow(x+.14,water+.19,z+.029,.121+.01*sin(3*t));
-   for(let i=0;i<6;i++)glow(x+.14+.01*sin(i+t*3),water+.002,z+.095+.031*i,.039-.004*i);
+   glow(tip.x,y,tip.z,.012+.018*lift);
+   glow(lamp.x,lamp.y,lamp.z+.011,.062+.005*sin(3*t));
+   for(let i=0;i<5;i++)glow(lamp.x+.005*sin(i+t*3),water+.002,z+.039+.013*i,.018-.002*i);
    drop.age+=dt;
    if(drop.age>1.4&&(tug>.65||u>6.83&&u<7.08)){
-     drop.x=tip.x;drop.z=z;drop.age=0;
+     drop.x=tip.x;drop.z=tip.z;drop.age=0;
    }
    return drop;
  };
@@ -241,8 +249,10 @@ export function grazing(land,ground){
    pose.rotation.y=yaw;
    return {pose,head};
  }
- const ewe=sheep(-1.64,-5.32,.88,-.68,false);
- const lamb=sheep(-1.3,-5.22,.61,0,true);
+ // The open strip between the orchard and the mill remains visible
+ // above the cutting. A lamb follows one butterfly back to the ewe.
+ const ewe=sheep(-.148,-5.049,eweScale,-.61,false);
+ const lamb=sheep(-.03,-5.01,eweScale*.72,-PI/2,true);
  const stride=paws(lamb.pose,ink);
  const b=paint(flock);
  for(const s of [-1,1]){
@@ -250,23 +260,25 @@ export function grazing(land,ground){
    b.oval(0x4cf1ff,.003,.004,s*.018,.019,.005,.018);
  }
  const fly=b.done('Blue butterfly'),flap=wingspan(fly);
- return (t,gust,visit)=>{
+ return (t,gust,visit,distance)=>{
    flock.visible=visit;
    if(!visit)return;
-   // Settle beside the ewe between short runs.
-   const u=t%32,run=ease(u,9,11)*(1-ease(u,18,20));
-   const a=PI*2*ease(u,9,20),x=-1.28+.19*sin(a),z=-5.32-.155*cos(a);
-   fly.visible=run>0;
-   const hop=run*Math.max(0,sin(7*t))*ease(cos(a-.76),.28,.92);
-   lamb.pose.position.set(x,ground(x,z)+.051*hop,z);
-   lamb.pose.rotation.y=Math.atan2(-.155*sin(a),.19*cos(a));
-   lamb.head.rotation.z=.18+.23*sin(2*t)+.28*hop;
-   stride(run*.41*sin(7*t),run*cos(7*t));
-   const f=a+.79;
-   fly.position.set(-1.28+.20*sin(f),ground(x,z)+.19+.044*sin(3*t),-5.32-.182*cos(f));
-   fly.scale.setScalar(run);
-   fly.rotation.y=lamb.pose.rotation.y;
-   flap.value=.5+.84*sin(15*t);
+   const progress=ease(distance,1,6.6),a=PI*2*progress;
+   const run=sin(PI*progress),beat=progress*PI*18;
+   const x=.18-.21*cos(a),z=-5.01+.104*sin(a);
+   const hop=.028*sin(PI*ease(progress,.19,.35));
+   lamb.pose.position.set(x,ground(x,z)+hop,z);
+   lamb.pose.rotation.y=Math.atan2(-.104*cos(a),.21*sin(a));
+   lamb.head.rotation.z=-.82+run+.12*sin(1.6*t);
+   stride(run*.54*sin(beat),run*cos(beat));
+   fly.visible=distance>.34&&distance<7.3;
+   if(fly.visible){
+     const f=a+.58;
+     fly.position.set(.18-.21*cos(f),ground(x,z)+.086+.027*sin(beat*.48),-5.01+.104*sin(f));
+     fly.scale.setScalar(.38*ease(distance,.34,1)*(1-ease(distance,6.6,7.3)));
+     fly.rotation.y=lamb.pose.rotation.y;
+     flap.value=.83*sin(17*t);
+   }
    ewe.head.rotation.z=-1.15+1.38*Math.max(gust,ease(sin(t*1.1),.38,.96));
    ewe.head.rotation.y=.34*sin(t*.9);
  };
@@ -275,7 +287,7 @@ export function grazing(land,ground){
 // A fox crosses the snow below the viaduct, pauses, then watches the whale.
 export function fox(land,ground){
  const pose=group(land);
- pose.scale.setScalar(.74);
+ pose.scale.setScalar(foxScale);
  const ginger=0xb45232;
  const body=paint(pose);
  body.oval(ginger,0,.076,0,.081,.043,.037,.08,1);
@@ -298,16 +310,18 @@ export function fox(land,ground){
  const head=face.done('Star gazer');
  head.position.set(.048,.096,0);
  const stride=paws(pose,ginger);
+ // The clearing catches warm light from the porch. Tint the moonlit
+ // fur here so the russet back stays distinct against the blue snow.
+ pose.traverse(o=>{if(o.isMesh)o.material.color.setRGB(3.7,1.72,1.03)});
  return (t,whale,visit)=>{
-   pose.visible=visit;
-   if(!visit)return;
-   const u=t%46;
-   const pass=ease(u,1,5)-ease(u,10,14);
-   const turn=ease(u,7,9)-ease(u,15,17);
-   const x=2.11-.71*pass,z=-4.91+.36*pass;
-   const run=sin(PI*pass),beat=t*9;
-   pose.position.set(x,ground(x,z)+run*.036*Math.abs(sin(beat)),z);
-   pose.rotation.y=-2.66+PI*turn;
+   pose.visible=!!visit&&t>0&&t<14;
+   if(!pose.visible)return;
+   const outward=ease(t,0,4),home=ease(t,10,14);
+   const pass=outward-home,turn=ease(t,8.8,10);
+   const x=-1.036+.24*pass,z=-2.92+.348*pass;
+   const run=sin(PI*pass),beat=(outward+home)*PI*14;
+   pose.position.set(x,ground(x,z)+run*.006*Math.abs(sin(beat)),z);
+   pose.rotation.y=Math.atan2(-.348,.24)+PI*turn;
    stride(run*.69*cos(beat),-run*sin(beat));
    tail.rotation.z=.14+.26*run*sin(beat)+.09*sin(t*3);
    tail.rotation.y=.24*sin(t*2);

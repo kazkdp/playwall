@@ -184,7 +184,7 @@ export function honeywind(root,painting,puff){
  const chimney=millStop.clone().add(new T.Vector3(-.146,.48,-.54));
  land.traverse(o=>{if(o.material)Object.assign(o.material,pane)});
  let speed=.26;
- return {land,grain:grain.value,dispose(){grain.value.dispose()},animate(dt,s,glow,kind,visit=true){
+ return {land,grain:grain.value,dispose(){grain.value.dispose()},animate(dt,s,glow,{kind,visit,outing,start}){
    const light=T.MathUtils.smoothstep(s,0,hillsRoute.berth);
    const fade=T.MathUtils.smoothstep(s,hillsRoute.berth+1,hillsRoute.length);
    uniforms.amber.value=(kind==='kite'?.92:.75)*light*(1-fade);
@@ -195,7 +195,7 @@ export function honeywind(root,painting,puff){
    sails.rotation.z-=speed*dt;
    uniforms.sailAxis.value.set(cos(sails.rotation.z),sin(sails.rotation.z));
    leaves(t,front.value);
-   meadow(t,gust,visit);
+   meadow(t,gust,visit,outing?s-start:0);
    if(puff&&s<22&&Math.floor(2.7*t)>Math.floor(2.7*(t-dt)))puff(chimney,0,true);
    for(const side of [-1,1])glow(millStop.x+.014+side*.156,millStop.y+.11,millStop.z-.298,.082+.06*gust);
  }};

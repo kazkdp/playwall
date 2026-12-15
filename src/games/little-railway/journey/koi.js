@@ -3,7 +3,7 @@ const {cos,sin,PI}=Math,tau=2*PI;
 
 function surface(){
  const xyz=[],index=[];
- function patch(cols,rows,sample){
+ function patch(cols,rows,sample,twoSided=false){
    const base=xyz.length/3;
    for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
      const [x,y,z]=sample(i/cols,j/rows,i,j);
@@ -11,6 +11,7 @@ function surface(){
      if(i&&j){
        const n=base+j*(cols+1)+i;
        index.push(n-cols-2,n-1,n,n-cols-2,n,n-cols-1);
+       if(twoSided)index.push(n,n-1,n-cols-2,n-cols-1,n,n-cols-2);
      }
    }
  }
@@ -32,18 +33,20 @@ export function koi(land,clock,water,lamp,pane){
    const r=radii[j],a=tau*u;
    return [r*cos(a),r*sin(a)*.81,.5-v*.79];
  });
+ // The skin is wound outwards. Only the paper-thin fins need reverse
+ // triangles. Back-face culling hides the opposite cheek in each eye.
  for(const side of [-1,1]){
-   skin.patch(3,4,(u,v)=>[side*(.017+.124*v)*(1-u),.014*v,-.288-v*(.23-.096*u)]);
+   skin.patch(3,4,(u,v)=>[side*(.017+.124*v)*(1-u),.014*v,-.288-v*(.23-.096*u)],true);
    for(const z of [.23,-.09]){
-     skin.patch(4,3,(u,v)=>[side*((z>0?.069:.04)+(.096+.043*sin(u*PI))*v),-.013-.025*v,z-u*.106-v*.107]);
+     skin.patch(4,3,(u,v)=>[side*((z>0?.069:.04)+(.096+.043*sin(u*PI))*v),-.013-.025*v,z-u*.106-v*.107],true);
    }
  }
  // Bury the dorsal fin root in each section of the back, including the narrow tail.
- skin.patch(6,1,(u,v)=>[0,.025+.043*u+.063*v*sin(PI*u),-.097+.31*u]);
+ skin.patch(6,1,(u,v)=>[0,.025+.043*u+.063*v*sin(PI*u),-.097+.31*u],true);
  // A thin veil of blue over the fish. The existing water, lamp trails and
  // reflected silhouettes are allowed to show through their markings.
  const fish=new T.InstancedMesh(skin.finish(),new T.ShaderMaterial({
-   ...pane,side:T.DoubleSide,transparent:true,depthWrite:false,forceSinglePass:true,
+   ...pane,side:T.FrontSide,transparent:true,depthWrite:false,
    uniforms:{clock,lamp:{value:lamp},level:{value:water}},
    vertexShader:`
      uniform float clock;
@@ -65,7 +68,6 @@ export function koi(land,clock,water,lamp,pane){
      uniform vec3 lamp;
      uniform float level,clock;
      void main(){
-       if(!gl_FrontFacing && local.y<0. && abs(local.x)<.1 && local.z>-.29)discard;
        float red=1.-smoothstep(.048,.082,length(local.xz-vec2(.004,.326)));
        red+=1.-smoothstep(.073,.11,length(local.xz-vec2(-.071,.075)));
        red+=1.-smoothstep(.044,.074,length(local.xz-vec2(.042,-.094)));
@@ -73,7 +75,7 @@ export function koi(land,clock,water,lamp,pane){
        vec3 c=mix(cream,ink,clamp(red,0.,1.));
        if(kind>.5)c=mix(vec3(.87,.167,.022),vec3(1.,.69,.17),smoothstep(-.05,.085,local.y));
        // Tiny ink eyes, amber rim and a single catchlight. Mirror the two cheeks.
-       vec2 eye=local.yz-vec2(.025,.379);
+       vec2 eye=local.yz-vec2(.012,.379);
        float iris=length(eye);
        if(abs(local.x)>.047){
          c=mix(c,vec3(1.,.62,.14),1.-smoothstep(.015,.021,iris));
@@ -82,12 +84,12 @@ export function koi(land,clock,water,lamp,pane){
        }
        float light=1.-smoothstep(.02,.58,length(point.xz-lamp.xz));
        float back=smoothstep(-.06,.07,local.y);
-       float rise=1.-smoothstep(.12,.57,level-point.y);
+       float rise=1.-smoothstep(.11,.44,level-point.y);
        c=mix(vec3(.02,.09,.17),c,.45+.32*back+.22*light);
        // A passing stripe of refracted light along the upper flank.
        float glint=smoothstep(.48,.99,sin(point.z*29.+point.x*13.+clock*1.35));
        c+=vec3(.28,.19,.065)*glint*back*rise;
-       gl_FragColor=vec4(max(c,vec3(.0)),(.078+.391*rise+.11*light)*(.47+.53*back));
+       gl_FragColor=vec4(max(c,vec3(.0)),(.025+.74*rise+.12*light*rise)*(.72+.28*back));
        #include <tonemapping_fragment>
        #include <colorspace_fragment>
      }`
@@ -95,15 +97,15 @@ export function koi(land,clock,water,lamp,pane){
  fish.name='Koi';fish.frustumCulled=false;land.add(fish);
  const pose=new T.Object3D();
  const shoal=[
-   [-.38,-3.59,1.76,.72,1.39,.142],
-   [.64,-5.26,1.95,.72,1.55,-.126]
+   [-.38,-3.59,1.76,.72,.35,.103],
+   [.64,-5.26,1.95,.72,.29,-.084]
  ];
  const drops=shoal.map(()=>({x:0,z:0,age:10}));
  return t=>{
    for(let i=0;i<shoal.length;i++){
      const [x,z,w,h,size,rate]=shoal[i],a=t*rate+i*2.1+1.32;
-     const phase=t+i*3.27,age=phase%10;
-     const depth=.397-.12*cos(phase*tau/10);
+     const period=i?14:11,age=(t+i*3.27)%period;
+     const depth=.265-.19*cos(age*tau/period);
      pose.position.set(x+w*cos(a),water-depth,z+h*sin(a));
      pose.rotation.y=Math.atan2(-w*sin(a)*rate,h*cos(a)*rate);
      pose.scale.setScalar(size);pose.updateMatrix();fish.setMatrixAt(i,pose.matrix);

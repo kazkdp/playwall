@@ -212,7 +212,7 @@ export function railway({mineStop=mineEnabled,loadTrain,coachModel,PW,PH,group:s
    lampPos.applyQuaternion(locomotive.quaternion).add(locomotive.position);
    if(alternate)stock.accents(elapsed,dusk,glow,dtFrame,speed);
    if(summit?.land.visible)summit.animate(dtFrame,distance-path.room,glow,moment);
-   else if(hills?.land.visible)hills.animate(dtFrame,distance-path.room,glow,moment.kind,moment.visit);
+   else if(hills?.land.visible)hills.animate(dtFrame,distance-path.room,glow,moment);
    else if(marsh.land.visible)marsh.animate(dtFrame,dusk,glow,charge,moment?.visit);
    else sky(dtFrame,dusk,power,glow,locomotive.position,state.phase==='return'?timer:0,charge,moment);
    if(wind.visible)laundry?.(elapsed,dtFrame,glow,puff,dusk,moment);
