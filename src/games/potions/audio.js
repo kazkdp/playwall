@@ -228,6 +228,14 @@ export function createPotionAudio({ parent = null, listener = null } = {}) {
       });
     },
 
+    // The flower answers the final note of the potion from across the room.
+    bellflower(pos, step) {
+      const d = dest(pos);
+      const f = PENTA[step] * 2;
+      tone({ type: 'sine', f, a: .012, d: .68, peak: .035 }, d);
+      tone({ type: 'sine', f: f*2.01, a: .005, d: .29, peak: .009 }, d);
+    },
+
     // A hidden layer shows its colour
     reveal(pos = null) {
       const d = dest(pos);

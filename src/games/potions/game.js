@@ -148,7 +148,7 @@ function createParticlePool(parent, maxCount = 110, reflectRoom = null) {
 }
 
 export default {
-  create({ PW, PH, group, world, head = null, listener = null }) {
+  create({ PW, PH, group, world, space, head = null, listener = null }) {
     // ---- Synced unclipped room stage (`stageRoot`) matching PlayWall's wall frame ----
     group.updateWorldMatrix(true, false);
     const toWorld = new Matrix4().copy(group.matrixWorld);
@@ -256,7 +256,9 @@ export default {
     const demoGrab = new Set(); // dev helper: bottles treated as held without a hand
     const heldBottles = () => bottles.filter(b => b.held);
 
-    const shelf = createApothecaryShelf({ wallGroup: group, pw: PW, ph: PH });
+    const shelf = createApothecaryShelf({
+      wallGroup: group, pw: PW, ph: PH, space: space?.(), onBloom: audio.bellflower,
+    });
     stageRoot.add(shelf.group);
 
     // Level-complete finale glow + colour rings on the dark wall
@@ -558,6 +560,7 @@ export default {
       b.corkPop = 0;
       const id = POTION_COLORS[b.units[0]].id;
       b.reaction.start(id);
+      shelf.releaseMagic(b.root.position, potionHex(b), RECIPES[id].motif.at(-1));
       audio.corkAndChord(RECIPES[id].motif, b.root.position);
       if (b.hidden.some(Boolean)) { b.hidden.fill(false); syncBottleColors(b); }
       refreshRoomTint();
@@ -1110,7 +1113,8 @@ export default {
       update(dt, t, touches, hands = []) {
         timeTotal = t;
         syncFrame();
-        shelf.update(dt, t);
+        const headPos = head ? head.getWorldPosition(_headTmp).applyMatrix4(toWall) : null;
+        shelf.update(dt, t, headPos, bottles);
         pool.update(dt);
         spills.update(dt);
         finale.update(dt);
@@ -1343,7 +1347,6 @@ export default {
 
         // ---- Mystery layers: hold a bottle up to a lantern (or right up to your eyes) ----
         if (phase === 'play') {
-          const headPos = head ? head.getWorldPosition(_headTmp).applyMatrix4(toWall) : null;
           for (const b of held) {
             if (!b.hidden.some(Boolean)) continue;
             const p = b.root.position;

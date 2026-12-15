@@ -319,9 +319,9 @@ function makePendants(wall, w, h) {
   };
 }
 
-export function createApothecaryShelf({ wallGroup, pw, ph }) {
+export function createApothecaryShelf({ wallGroup, pw, ph, space, onBloom }) {
   const group = new Group();
-  const garden = createGarden(wallGroup, group, pw, ph);
+  const garden = createGarden(wallGroup, group, pw, ph, space, onBloom);
 
   const pendants = makePendants(wallGroup, pw, ph);
 
@@ -454,8 +454,9 @@ export function createApothecaryShelf({ wallGroup, pw, ph }) {
         c.glowMat.opacity = occupied ? 0.48 : 0.28;
       }
     },
-    update(dt, t) {
-      garden.update(dt, t);
+    releaseMagic: garden.release,
+    update(dt, t, head, bottles) {
+      garden.update(dt, head, bottles);
       pendants.update(t);
       lanternL.update(t, 0, dt);
       lanternR.update(t, 2.1, dt);
