@@ -6,7 +6,7 @@ Railway independently validates vertical bounds for furniture filtering and trac
 
 ## Active contracts
 - `game.js` loads the train, Windroot, Lantern Marsh, Gates, Wayside, optional Waystops and TrackKit, skies and clouds.
-- `journey/play.js` defaults to mineEnabled=false. Build → gold → optional Waystop → lap → return.
+- `journey/play.js` defaults to mineEnabled=false. Build → gold → lap with optional rolling Waystop → return.
 - Every two trips the shutter cycles Windroot → Lantern Marsh → Honeywind Hills → Starfall Summit. Freight keeps the original two worlds.
 - Turn mineEnabled on to restore the eight freight journeys, SDK interaction and geode.
 - `builds.js` supplies 14 modular recipes. `room-route.js` fits independent wings and hills.
@@ -45,8 +45,8 @@ Railway independently validates vertical bounds for furniture filtering and trac
 - journey/waystop.js schedules balloon then sheep from round 2, then five shuffled visits. Rest after every four visits. One surprise at most.
 - Defer an unsafe draw. Short chest motions assist distant prompts. Ignored invitations always resolve.
 - journey/encounters.js drives the deck. balloon.js handles Pippin, the parachute and the reunion.
-- sheep.js, deliveries.js, sky-visitors.js and water-tower.js animate the six other encounters.
-- Brush for sheep, bell and water. Lift and sweep for passenger, station, parcel and star. Express never stops.
+- passage.js brings visitors through the pane. sky-family.js replaces the star with two procedural sky whales.
+- Brush for sheep, bell and water. Lift and sweep for passenger, station, parcel and calf. All surprises roll past. Only scheduled passenger stops pause.
 - Reuse the open wagon, per-eye clip, existing motion curves and wharf. World reveals follow the train.
 
 ## Worlds and checks

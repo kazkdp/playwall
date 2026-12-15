@@ -26,7 +26,7 @@ export function mouse(parent,source,friend=false){
 
 // Everything lives under the moving train's per-eye pane clip. No second
 // world, clock or physics body for the passenger while crossing the glass.
-export function balloon(parent,source,car,sfx,scale){
+export function balloon(parent,source,car,sfx,scale,cross){
   const group=new Group();
   group.name='Balloon Halt';
   group.visible=false;
@@ -40,7 +40,7 @@ export function balloon(parent,source,car,sfx,scale){
   const friend=mouse(group,source,true);
   const seat=new Vector3(),from=new Vector3(),dock=new Vector3(),jump=new Vector3();
   const chime=(f,f2=f,d=.22)=>sfx.tone({type:'sine',f,f2,d,a:.014,peak:.042});
-  let site,mode,age,elapsed,deadline,gesture,arrival;
+  let site,mode,age,elapsed,gesture,arrival;
   function enter(name){
     mode=name;
     age=0;
@@ -59,12 +59,12 @@ export function balloon(parent,source,car,sfx,scale){
       elapsed=0;
       arrival=0;
       friend.body.rotation.z=friend.left.rotation.y=friend.right.rotation.y=0;
-      deadline=10;
+      halt.visible=ship.visible=true;
     }
-    return site?.stop;
+
   }
   function resetGesture(){
-    gesture=boarding(site.deck,seat.clone(),scale);
+    gesture=boarding(site.deck,seat,scale);
   }
   function fly(to,u,height){
     body.position.lerpVectors(from,to,u);
@@ -73,7 +73,8 @@ export function balloon(parent,source,car,sfx,scale){
   function update(dt,state,path,distance,samples,eye,glow){
     if(!site||mode==='done')return;
     if(mode==='approach'){
-      if(state.phase!=='waystop')return;
+      if(state.phase!=='lap'&&state.phase!=='gold')return;
+      if(distance<site.stop-2.35)return;
       group.visible=true;
       enter('arrive');
       sfx.noise({f:320,f2:870,d:.76,peak:.04});
@@ -83,17 +84,28 @@ export function balloon(parent,source,car,sfx,scale){
     const t=elapsed,{deck,lift}=site;
     const wave=Math.sin(t*14);
     seat.set(0,.056,0).applyQuaternion(car.quaternion).add(car.position);
-    const depart=mode==='ride'||mode==='reunion'||mode==='farewell';
-    const landed=ease(t,0,1.32),rise=ease(t,1.67,2.85);
-    ship.visible=t<2.85;
-    ship.position.copy(deck);
-    ship.position.y+=.006+lift*(1-landed+rise);
-    ship.position.x+=.046*(1-landed)-.054*rise;
-    ship.rotation.z=.05*Math.sin(3*t)*(1-landed+rise);
+    const passed=distance-site.stop;
+    // The balloon brings the little floating jetty with it, then flies
+    // home empty. Pippin can still wave while the engine is approaching.
+    const landing=Math.min(1,t/3.2),away=MathUtils.clamp((t-3.91)/3.79,0,1);
+    const size=cross(ship,deck,landing-away,-1);
+    // Keep the crown within the pane as the basket crosses the sill.
+    ship.scale.multiplyScalar(.83);
+    ship.position.y-=.105*(1-landing+away);
+    ship.position.y+=.006+.029*Math.sin(3*t)*(1-landing+away);
+    ship.rotation.z=.09*Math.sin(3*t)*(1-landing+away);
     ship.rotation.y=.31*Math.sin(1.6*t);
-    ship.scale.setScalar(ease(t,0,.49)*(1-ease(t,2.22,2.85)));
-    halt.scale.setScalar(ease(t,0,.48)*(depart?1-ease(age,0,.56):1));
-    halt.visible=halt.scale.x>0&&mode!=='reunion';
+    ship.visible=size>0;
+    if(mode==='arrive'&&t<3.2){
+      halt.position.copy(ship.position);halt.position.y-=.008;
+      halt.scale.setScalar(size);
+    }else if(mode==='ride'||mode==='farewell'){
+      cross(halt,deck,1-ease(age,0,2.7));
+    }else if(mode==='reunion')halt.visible=false;
+    else{
+      halt.position.copy(deck);
+      halt.scale.setScalar(1);
+    }
     chute.visible=watch.visible=friend.body.visible=false;
     body.scale.setScalar(1);
     body.rotation.set(0,eye?Math.atan2(eye.x-deck.x,eye.z-deck.z):0,0);
@@ -105,12 +117,16 @@ export function balloon(parent,source,car,sfx,scale){
     cap.position.y=.035;
 
     if(mode==='arrive'){
-      const u=ease(t,1.25,1.96);
+      const u=ease(t,3.1,3.89);
       body.position.lerpVectors(ship.position,deck,u);
       body.position.y+=.007*(1-u)+.122*arc(u);
       body.position.z+=.099*arc(u);
-      body.scale.copy(ship.scale);
+      body.scale.setScalar(u===1?1:size);
       if(u===1){
+        right.rotation.z=1.9+.52*wave;
+        body.position.y+=.018*Math.max(0,Math.sin(t*6));
+      }
+      if(u===1&&passed>=-.25){
         chime(660,880);
         enter('invite');
         resetGesture();
@@ -124,8 +140,6 @@ export function balloon(parent,source,car,sfx,scale){
         cap.position.y+=.007*bounce;
         right.rotation.z=1.93+.54*wave;
         if(result.pickup){
-          // A late scoop gets grace once. Repeated drops cannot reset the clock.
-          deadline=Math.min(12,Math.max(deadline,elapsed+2));
           enter('carry');
           chime(740,987);
         }
@@ -140,7 +154,7 @@ export function balloon(parent,source,car,sfx,scale){
           chime(760,390,.36);
         }
       }
-      if(elapsed>=deadline&&mode!=='board'){
+      if(passed>=(mode==='carry'?.3:.21)&&mode!=='board'){
         if(mode==='carry'||mode==='recover')enter('recover');
         else enter('watch');
       }
@@ -151,7 +165,7 @@ export function balloon(parent,source,car,sfx,scale){
       chute.position.copy(body.position);
       chute.scale.setScalar(ease(age,0,.16)*(1-ease(age,.62,.84)));
       if(u===1){
-        enter(elapsed>=deadline?'watch':'invite');
+        enter(passed>=.21?'watch':'invite');
         resetGesture();
       }
     }else if(mode==='watch'){
@@ -176,12 +190,11 @@ export function balloon(parent,source,car,sfx,scale){
       }
     }else if(mode==='farewell'){
       // A gust catches the chute. The valise stays in the mouse's paw.
-      const u=ease(age,0,1.75);
-      body.position.copy(deck);
+      const u=ease(age,0,3.75);
+      cross(body,deck,1-u,-1);
       body.position.x+=.098*Math.sin(u*Math.PI*2);
-      body.position.y+=.105*arc(ease(age,0,.55))+(.22+lift*.58)*u;
+      body.position.y+=(.13+lift*.16)*arc(Math.min(1,u*2));
       body.rotation.z=.28*Math.sin(8*age);
-      body.scale.setScalar(1-ease(u,.55,1));
       right.rotation.z=2+.65*wave;
       chute.visible=true;
       chute.position.copy(body.position);
@@ -219,6 +232,9 @@ export function balloon(parent,source,car,sfx,scale){
         other.visible=true;
         other.position.copy(dock);
         other.position.x-=.023;
+        const run=ease(arrival,0,.93);
+        other.position.z-=.27*(1-run);
+        other.position.x-=.19*(1-run);
         other.position.y+=.023*Math.max(0,Math.sin(9*arrival));
         other.rotation.y=1.04;
         other.scale.setScalar(.87*ease(arrival,0,.34));
@@ -249,10 +265,16 @@ export function balloon(parent,source,car,sfx,scale){
           const v=ease(age,.9+i*.066,1.68+i*.066);
           if(v>0&&v<1)glow(dock.x+.11*Math.sin(5*i)*v,dock.y+.08+.18*v,dock.z,.028*arc(v));
         }
-        const fade=1-ease(age,2.5,3.16);
-        body.scale.multiplyScalar(fade);
-        friend.body.scale.multiplyScalar(fade);
-        if(!fade)finish();
+        // After the hug they walk away side by side towards the lights.
+        const home=ease(age,2.05,4.35);
+        for(const passenger of [body,friend.body]){
+          passenger.position.z-=.44*home;
+          passenger.position.x-=.29*home;
+          passenger.position.y+=.016*Math.abs(Math.sin(6*Math.PI*home));
+          passenger.rotation.y=MathUtils.lerp(passenger.rotation.y,-2.6,ease(home,0,.24));
+          passenger.scale.multiplyScalar(1-ease(home,.68,1));
+        }
+        if(home===1)finish();
       }
     }
     if(mode==='invite'||mode==='carry'){

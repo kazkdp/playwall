@@ -20,22 +20,24 @@ Rebuild the vertex-coloured shell from this directory with `blender -b -t 4 --py
 
 The first trip is quiet. On the first suitable trip from round two onwards, a striped balloon brings Pippin to a floating halt. Cloud Sheep appears on the next suitable trip. The remaining five are shuffled. There is a quiet trip after every four encounters, so a clear run features all seven by round nine. Each subsequent shuffle includes all seven and avoids repeating the last encounter. The 14 track plans keep their existing order.
 
-Follow the gold glints with either open palm. Lift and sweep towards the wagon for a passenger, parcel or star. A short brush works for the sheep, handle and bell. When a cue is distant, use a short chest-level motion instead of reaching across the room. A missed handoff returns the item for another try. Watching is always enough to continue.
+Look into the miniature world as the train approaches. A visitor crosses the glass and the engine slows for a rolling handoff. The bell passes at full speed. There is no compulsory pause for a surprise. The far passenger platforms still have their scheduled stops.
+
+Follow the gold glints with either open palm. Lift and sweep towards the moving wagon for a passenger, parcel or sky-whale calf. A short brush works for the sheep, handle and bell. When a cue is distant, use a short chest-level motion instead of reaching across the room. If you drop something early, it returns for another try before the wagon passes. Watching is always enough to continue.
 
 | Invitation | A little help | If left alone |
 | --- | --- | --- |
-| Balloon Passenger | Scoop Pippin aboard for a reunion with Pip at the wharf. | Pippin checks a watch, shrugs and parachutes away. |
-| Cloud Sheep | Wake the sheep after two toots. It rides the wagon and bounces into the sky. | A puff of steam sends it tumbling off the rails with a sneeze. |
+| Balloon Passenger | Scoop Pippin aboard for a reunion with Pip at the wharf. | Pippin checks a watch, shrugs and catches a gust with a parachute. |
+| Cloud Sheep | Wake the sheep after two toots. It rides the wagon and bounces into the sky. | It sneezes and tumbles back through the window. |
 | Postal Moth | Sweep the parcel aboard. The cottage lights up when it arrives. | The ribbon flips the postmaster upside down. |
 | Mini Station | Collect the traveller under the striped awning. A friend waves a handkerchief at the wharf. | An airborne suitcase carries its owner away. |
-| Fallen Star | Send the star home to a kite-shaped constellation. | It sneezes and spirals away. |
-| Express Bell | Brush the bell to send a flock into the sky. The express keeps moving. | A swallow loses its perch and rings the bell. |
+| Lost Sky Whale | Guide the calf onto the wagon. Its parent answers with a lower call and the pair swim away together. | The calf calls and swims back through the glass. |
+| Express Bell | Brush the bell to send a flock into the sky. The express keeps moving. | The swallow rings it and carries it home with a loop. |
 | Water Tower | Tip the blue handle to fill the wagon's can. Three steam rings rise inside the world. | A swallow intervenes and gets splashed. |
 
 ### Implementation and assets
 
 - `journey/waystop.js` handles the deck, placement and palm gestures. The existing filtered construction samples support motion without a pinch or grip. A blocked site, planner fallback or near-wall warning defers the draw. Room scans cannot guarantee safe reach.
-- `journey/encounters.js` schedules one scene and drives its invitation, timeout, ride and payoff. The balloon keeps its own parachute and retry timing in `journey/balloon.js`. The other scenes live in `sheep.js`, `deliveries.js`, `sky-visitors.js` and `water-tower.js`. The train resumes from its actual stop and the wharf sequence follows wagon distance in every world.
+- `journey/encounters.js` schedules one scene and drives its invitation, timeout, ride and payoff. The balloon keeps its own parachute and retry timing in `journey/balloon.js`. The other scenes live in `sheep.js`, `deliveries.js`, `sky-visitors.js`, `sky-family.js` and `water-tower.js`. `passage.js` takes visitors through the pane. The train clock slows independently of hands, scenery and story animation. Wagon position governs the handoff window and the approach to the wharf.
 - Rebuild `model/Waystops.glb` from this folder with `blender -b -t 4 --python-exit-code 1 -P blender/waystops/build.py` (Blender 4.3). The script includes `deck.py`. Geometry and pivots use millimetres, +Y up and +Z towards the player. All 31 parts share one 2048² WebP atlas. Ordinary trips continue if the asset fails to load.
 
 ## Windroot, Lantern Marsh, Honeywind Hills and Starfall Summit

@@ -22,7 +22,7 @@ import {station} from './station.js';
 import {cargo,capacity as gemCount} from './cargo.js';
 import * as T from 'three';
 import {trestle,mechanism,clamp} from './construction.js';
-import {travel,speedFor,throughMotion,journeyMotion,exhaust,whistle} from './traction.js';
+import {journeyMotion,exhaust,whistle} from './traction.js';
 import {fitRunningGear} from '../model/motion.js';
 import {group,mesh,wagon,passengerCoach,driver} from './art.js';
 import {journeys,route,lead,sweep,buildHelp,autoLay,layout,parked,hitch,coachHitch} from './route.js';
@@ -60,7 +60,7 @@ export function railway({mineStop=mineEnabled,coachModel,PW,PH,group:stage,room,
  const windHooks=skyHooks?.slice();
  const schedule=mineStop?journeys:builds;
  const freight=mineStop?cargo(moving,car,sfx):null;
- const stops=!mineStop&&waystops?encounters(moving,waystops,car,sfx,scale,puff,waystopDeck):null;
+ const stops=!mineStop&&waystops?encounters(moving,waystops,car,sfx,scale,puff,waystopDeck,-y/scale,h):null;
  const dock=station(moving);
  const link=mesh(moving,new T.BoxGeometry(.009,.009,1),new T.MeshStandardMaterial({color:0x392b24}));
  const bar=coach?link.clone():null;
@@ -178,7 +178,7 @@ export function railway({mineStop=mineEnabled,coachModel,PW,PH,group:stage,room,
    freight?.draw(state,timer,elapsed,glow,dtFrame,path.pickup-distance);
    const charge=freight?state.unloaded:gemCount*T.MathUtils.smoothstep(distance,path.room,path.drop);
    const power=dock(state,timer,elapsed,glow,berth);
-   service?.draw(timer+passTime,distance,glow);
+   service?.draw(serviceTime,distance,glow);
    lampPos.copy(lamp.position);lampPos.z+=.008;
    lampPos.applyQuaternion(engine.quaternion).add(engine.position);
    if(summit?.land.visible)summit.animate(dtFrame,distance-path.room,glow);
@@ -209,7 +209,7 @@ export function railway({mineStop=mineEnabled,coachModel,PW,PH,group:stage,room,
  const peek=freight?createPeek(stage,root,freight.portalCentre,state,sfx):null;
  let roomSegments,refreshInside,innerStart;
  let path,segments,points,builder,distance=parked,odometer=parked,elapsed=0,timer=0,dirty=true;
- let stop,release=0,passTime=0,service,berth,moment,motion;
+ let release=0,serviceTime=0,service,berth,moment,motion;
  let bridgeAnimating=false,lastStart=-1,beamSweep,help,bayRails,railMetres;
  const remoteHands=new Map();
  function beginBuild(){
@@ -234,12 +234,11 @@ export function railway({mineStop=mineEnabled,coachModel,PW,PH,group:stage,room,
      if(preview)recent.length=0;
      recent.push(path.spec.name);
      if(recent.length>4)recent.shift();
-     stop=stops?.plan(state.round,path,context,state.planner.fallback);
-     const origin=stop??parked;
+     stops?.plan(state.round,path,context,state.planner.fallback);
      moment=nextMoment(active);
      berth=path.interior.at(path.interior.berth);
-     service=localService(path,origin,active.station,coach?coachHitch:hitch);
-     passTime=0;
+     service=localService(path,parked,active.station,coach?coachHitch:hitch);
+     serviceTime=0;
    }
    state.roomLength=path.room*scale;
    state.route=path.spec;
@@ -421,7 +420,7 @@ export function railway({mineStop=mineEnabled,coachModel,PW,PH,group:stage,room,
    const old=odometer,run=state.phase;
    if(run==='approach'||run==='lap'||run==='return'){
      const initial=run==='approach'?parked:run==='lap'?path.pickup:path.drop;
-     const limit=run==='approach'?(stop??path.pickup):run==='lap'?path.drop:path.length+parked;
+     const limit=run==='approach'?path.pickup:run==='lap'?path.drop:path.length+parked;
      if(run==='return'&&timer-dt<1.55&&timer>=1.55){
        // Two distant answering notes, only once the departure whistle has faded.
        const wet=marsh.land.visible;
@@ -431,8 +430,10 @@ export function railway({mineStop=mineEnabled,coachModel,PW,PH,group:stage,room,
        }
      }
      if(freight)motion??=journeyMotion(run,initial,limit,path.room);
-     const next=freight?initial+motion(timer):
-       run==='approach'?parked+travel(timer,stop-parked,speedFor('lap')):service.at(timer+passTime);
+     // Only the train clock slows. Gestures, passengers and the landscape
+     // keep real time, and all wheel motion follows the actual rail distance.
+     if(!freight)serviceTime+=dt*(stops?.pace(distance,dt)??1);
+     const next=freight?initial+motion(timer):service.at(serviceTime);
      odometer+=next-distance;
      distance=next;
      if(distance>=limit-1e-10){
@@ -441,11 +442,10 @@ export function railway({mineStop=mineEnabled,coachModel,PW,PH,group:stage,room,
          distance=parked;
          if(state.round%2===0)phase('shutter');
          else{state.round++;plan();beginBuild()}
-       }else if(!freight&&run==='approach'){
-         phase('waystop');
        }else if(!freight){
-         passTime=timer;
          state.deliveries++;
+         // Let the wharf reunion finish before another scene draws the eye.
+         if(stops?.active)moment.start+=6;
          phase('return');
        }else{
          phase(run==='approach'?'loading':'unloading');
@@ -533,7 +533,7 @@ export function railway({mineStop=mineEnabled,coachModel,PW,PH,group:stage,room,
        }
      }
    }else if(run==='gold'&&timer>1.15){
-     phase(freight||stop?'approach':'lap');
+     phase(freight?'approach':'lap');
    }
    sounds.update(elapsed);
    if(bridge.points.length&&(state.phase==='bridge'||state.phase==='settle'||
@@ -575,11 +575,8 @@ export function railway({mineStop=mineEnabled,coachModel,PW,PH,group:stage,room,
    const twilight=light.update(dt,target);
    lights(twilight,dt);
    if(stops?.active){
-     const palms=state.phase==='waystop'||stops.listening?readHands(hands):[];
-     if(stops.update(dt,state,path,distance,palms,head?eye:null,glow)){
-       phase('lap');
-       signal(true);
-     }
+     const palms=stops.listening?readHands(hands):[];
+     if(stops.update(dt,state,path,distance,palms,head?eye:null,glow))signal(true);
    }
    tip.copy(stack.position).applyQuaternion(engine.quaternion).add(engine.position);
    const speed=(odometer-old)/Math.max(.00001,dt);

@@ -75,16 +75,21 @@ for(const [round,action] of [[2,'board'],[3,'board'],[2,'ignore'],[3,'hold'],[2,
       return n*dt;
     }
     for(const p of game.points)if(state.phase==='build')tick(p);
-    until(()=>game.encounter==='invite',35);
+    until(()=>game.encounter==='arrive',35);
+    const basket=root.getObjectByName('Balloon');
+    assert.ok(basket.position.z<0,'the balloon starts behind the glass');
+    until(()=>game.encounter==='invite',10);
     const deck=root.getObjectByName('Halt').position;
     const wagon=root.getObjectByName('Crystal Wagon');
+    assert.equal(state.phase,'lap');
+    assert.ok(deck.z>0,'Pippin reaches the room before inviting a hand');
     const seat=wagon.position.clone();
     const lift=deck.clone();
     lift.y+=.06;
     function scoop(){
       tick(deck);tick(lift);
       assert.equal(game.encounter,'carry');
-      assert.ok(wagon.position.equals(seat));
+      assert.ok(wagon.position.distanceTo(seat)>.002);
     }
     if(action!=='ignore')scoop();
     if(action==='board'){
@@ -93,14 +98,14 @@ for(const [round,action] of [[2,'board'],[3,'board'],[2,'ignore'],[3,'hold'],[2,
       scoop();
       for(let i=1;i<=8;i++)tick(lift.clone().lerp(seat,i/10).add(new Vector3(0,i*.011,0)));
       until(()=>game.encounter==='ride',1);
-      assert.equal(state.phase,'lap');
+      assert.ok(['lap','return'].includes(state.phase));
       const passenger=root.getObjectByName('Pippin');
-      const wait=until(()=>root.getObjectByName('Pip').visible,6);
-      assert.ok(wait>3&&wait<5.5);
+      const wait=until(()=>root.getObjectByName('Pip').visible,12);
+      assert.ok(wait>3&&wait<12);
       assert.ok(passenger.position.distanceTo(wagon.position)<.06);
       assert.ok(passenger.position.z<0);
       until(()=>game.encounter==='reunion',3);
-      until(()=>game.encounter==='done',4);
+      until(()=>game.encounter==='done',5);
     }else{
       if(action==='retry'){
         let elapsed=0;
@@ -114,8 +119,8 @@ for(const [round,action] of [[2,'board'],[3,'board'],[2,'ignore'],[3,'hold'],[2,
         assert.equal(game.encounter,'watch');
       }else until(()=>game.encounter==='watch',10,action==='hold'?lift:null);
       until(()=>game.encounter==='farewell',1.4);
-      assert.equal(state.phase,'lap');
-      until(()=>game.encounter==='done',2);
+      assert.ok(['lap','return'].includes(state.phase));
+      until(()=>game.encounter==='done',4);
       assert.ok(wagon.position.distanceTo(seat)>.3);
     }
     assert.equal(root.getObjectByName('Balloon Halt').visible,false);

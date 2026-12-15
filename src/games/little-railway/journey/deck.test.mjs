@@ -36,7 +36,7 @@ test('brush rejects stationary hands, alternating hands and tracking jumps',()=>
 });
 
 const cases={
-  sheep:['Fleece',.055],moth:['Parcel',.01],station:['Pippin',.01],star:['Starlight',.01],express:['Bell',-.082],water:['Lever',.059]
+  sheep:['Fleece',.055],moth:['Parcel',.01],station:['Pippin',.01],whale:['Mooncalf',.01],express:['Bell',-.082],water:['Lever',.059]
 };
 for(const [kind,[part,height]] of Object.entries(cases))for(const help of [true,false]){
   test(kind+(help?' travels through the gate':' resolves itself')+' and the next trip starts',async()=>{
@@ -65,6 +65,8 @@ for(const [kind,[part,height]] of Object.entries(cases))for(const help of [true,
     const site=root.getObjectByName('Waystop '+kind);
     const wagon=root.getObjectByName('Crystal Wagon');
     const start=elapsed;
+    const opening=wagon.position.clone();
+    assert.equal(state.phase,'lap');
     if(help){
       const point=site.getObjectByName(part);
       const p=root.worldToLocal(point.getWorldPosition(new Vector3()));
@@ -80,18 +82,26 @@ for(const [kind,[part,height]] of Object.entries(cases))for(const help of [true,
         }
       }
       assert.ok(seen.has('board'),game.encounter);
+    }else{
+      // A missed invitation must keep rolling even if neither hand returns.
+      for(let i=0;i<24;i++){
+        const last=wagon.position.clone();
+        tick();
+        assert.ok(wagon.position.distanceTo(last)>.001,'wagon paused');
+      }
     }
-    for(let i=0;i<550&&game.encounter!=='done';i++){
+    assert.ok(wagon.position.distanceTo(opening)>.002);
+    for(let i=0;i<730&&game.encounter!=='done';i++){
       tick();
       if(game.encounter==='payoff')assert.ok(wagon.position.z<0);
     }
     assert.equal(game.encounter,'done');
-    assert.ok(elapsed-start<17);
+    assert.ok(elapsed-start<22);
     assert.equal(seen.has('miss'),!help);
     assert.equal(seen.has('ride'),help);
     assert.equal(seen.has('payoff'),help);
     assert.equal(site.visible,false);
-    assert.equal(phases.has('waystop'),kind!=='express');
+    assert.ok(!phases.has('waystop')&&!phases.has('approach'));
     for(let i=0;i<2000&&state.round===round;i++)tick();
     assert.equal(state.round,round+1);
     assert.equal(state.deliveries,1);

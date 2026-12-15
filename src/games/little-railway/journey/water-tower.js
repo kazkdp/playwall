@@ -4,7 +4,7 @@ import {swallow} from './sky-visitors.js';
 const ease=MathUtils.smoothstep;
 const up=new Vector3(0,1,0);
 
-export function water({root,part,note,sfx}){
+export function water({root,part,note,sfx,fly}){
   const tower=new Group();
   root.add(tower);
   part('Halt',tower);
@@ -17,10 +17,12 @@ export function water({root,part,note,sfx}){
     root.add(mesh);
     return mesh;
   });
+  const deck=new Vector3();
   let glug;
   return {
     setup(site,track,eye){
-      tower.position.copy(site.deck);
+      deck.copy(site.deck);
+      tower.position.copy(deck);
       aim.subVectors(track,site.deck);
       aim.y=0;
       aim.normalize();
@@ -41,39 +43,53 @@ export function water({root,part,note,sfx}){
       can.position.copy(track);
       can.position.y+=.056;
       can.rotation.set(0,0,0);
-      stream.visible=surface.visible=bird.visible=false;
+      stream.visible=surface.visible=false;
+      bird.visible=true;
+      bird.rotation.z=0;
       for(const ring of rings)ring.visible=false;
       glug=false;
       return target;
     },
     arrive(){note(330,493,.37)},
-    wait(t){
-      tower.scale.setScalar(ease(t,0,.68));
-      can.scale.setScalar(ease(t,.23,.73));
+    wait(t,mode,glow,seat,car){
+      const size=fly(tower,deck,t/3,-1);
+      bird.position.copy(tower.position);
+      bird.position.y+=.281*size;
+      bird.scale.copy(tower.scale);
+      flutter(t);
+      can.position.copy(seat);
+      can.quaternion.copy(car.quaternion);
+      can.scale.setScalar(ease(t,0,1.4));
       lever.rotation.x=.21+.19*Math.sin(6*t);
     },
     resolve(hit){
       note(523,392,.2,hit?0:.61);
     },
-    send(t,hit,seat,from,glow){
-      const age=t-(hit?0:.62);
+    send(t,hit,seat,from,glow,passed,car){
+      // A quick tip latches the handle until the wagon draws alongside.
+      const age=hit?Math.min(t,Math.max(0,(passed+.115)*10)):t-.62;
       const tipDown=ease(age,0,.35);
       const pour=ease(age,.38,1.31);
-      const fade=1-ease(age,1.38,1.86);
-      lever.rotation.x=1.39*tipDown;
+      const leave=ease(age,1.4,4.37);
+      lever.rotation.x=hit?.38+tipDown:1.39*tipDown;
       arm.rotation.x=-.84*(1-tipDown);
-      tower.scale.setScalar(fade);
+      fly(tower,deck,1-leave);
+      // The stowaway rides home on the roof if we help. Otherwise it
+      // swoops to the handle and gets caught under the falling water.
+      bird.position.copy(tower.position);
+      bird.position.y+=.281*tower.scale.x;
+      bird.scale.copy(tower.scale);
       if(!hit){
-        const u=ease(t,0,.62),v=ease(age,.4,1.36);
-        bird.visible=true;
-        bird.position.copy(target);
-        bird.position.x+=.093*(1-u);
-        bird.position.y+=.155*(1-u)+.026-.04*tipDown+.17*v;
-        bird.position.z+=.046*tipDown+.064*v;
+        const u=ease(t,0,.62),v=ease(age,1.3,2.26);
+        tip.set(0,-.085,.231).applyQuaternion(arm.quaternion).add(arm.position).add(tower.position);
+        level.copy(target);
+        level.y+=.026-.04*tipDown;
+        level.lerp(tip,ease(age,0,.38));
+        bird.position.lerp(level,u*(1-ease(age,1.36,2.3)));
+        bird.position.y+=.065*Math.sin(Math.PI*u)+.13*Math.sin(Math.PI*v);
         bird.rotation.z=2*Math.PI*v;
-        bird.scale.setScalar(u*(1-v));
-        flutter(t);
       }
+      flutter(t);
       if(age>.35&&!glug){
         glug=true;
         sfx.noise({f:1240,f2:530,d:.94,peak:.041});
@@ -83,14 +99,15 @@ export function water({root,part,note,sfx}){
       // The stream stretches between the actual spout tip and the water
       // level in the wagon. This also works on banked or sloping approaches.
       can.position.copy(seat);
-      surface.visible=pour>0;
+      can.quaternion.copy(car.quaternion);
+      surface.visible=hit&&pour>0;
       surface.scale.set(30,1,30);
       surface.position.y=.005+.042*pour;
       stream.visible=age>.35&&age<1.34;
       if(stream.visible){
         tip.set(0,-.035,.231).applyQuaternion(arm.quaternion).add(arm.position).add(tower.position);
-        level.copy(seat);
-        level.y+=surface.position.y;
+        if(hit)level.set(0,surface.position.y,0).applyQuaternion(can.quaternion).add(seat);
+        else level.copy(bird.position);
         aim.subVectors(tip,level);
         stream.position.copy(level);
         const r=7+1.5*Math.sin(39*t);
@@ -98,14 +115,13 @@ export function water({root,part,note,sfx}){
         stream.quaternion.setFromUnitVectors(up,aim.normalize());
         for(let j=0;j<9;j++){
           const v=(j/9+t*2)%1;
-          const origin=hit?level:bird.position;
-          glow(origin.x+.047*Math.sin(9*j)*v,origin.y+.057*Math.sin(v*Math.PI),
-            origin.z+.047*Math.cos(9*j)*v,.013*(1-v));
+          glow(level.x+.047*Math.sin(9*j)*v,level.y+.057*Math.sin(v*Math.PI),
+            level.z+.047*Math.cos(9*j)*v,.013*(1-v));
         }
       }
-      if(!hit)can.scale.setScalar(fade);
-      if(!fade)tower.visible=bird.visible=stream.visible=false;
-      return !fade;
+      if(!hit)can.scale.setScalar(1-ease(age,1.4,2.5));
+      if(leave===1)tower.visible=bird.visible=stream.visible=false;
+      return leave===1;
     },
     ride(seat,car,t,glow){
       can.position.copy(seat);
@@ -120,15 +136,16 @@ export function water({root,part,note,sfx}){
         if(age<0)continue;
         if(!ring.visible)note(392+130*i,615+130*i,.21);
         ring.visible=true;
-        const u=ease(age,0,2.49);
+        const u=ease(age,0,4);
         ring.position.lerpVectors(seat,wharf,ease(age,0,.72));
-        ring.position.y+=.07+.53*u+.075*i;
+        ring.position.y+=.07+.93*u+.075*i;
+        ring.position.z-=2.9*u;
         ring.position.x+=(i-1)*.37*u;
         ring.rotation.set(.35*Math.sin(age*3),.32*Math.cos(age*2),age*.2);
         ring.scale.setScalar(ease(age,0,.42)*(.52+1.45*u)*(1-ease(u,.68,1)));
         glow(ring.position.x,ring.position.y,ring.position.z,.12*ring.scale.x);
       }
-      return t>=3.32;
+      return t>=4.8;
     }
   };
 }

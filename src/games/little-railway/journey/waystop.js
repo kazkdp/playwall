@@ -103,7 +103,7 @@ export function boarding(deck,seat,scale){
   };
 }
 
-export const surprises=['balloon','sheep','moth','station','star','express','water'];
+export const surprises=['balloon','sheep','moth','station','whale','express','water'];
 
 // Two familiar faces lead the first hand. Shuffle every remaining card
 // exactly once, including across the boundary between two hands.
