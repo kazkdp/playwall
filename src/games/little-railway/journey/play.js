@@ -57,7 +57,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
  const schedule=mineStop?journeys:builds;
  const freight=mineStop?cargo(moving,car,sfx):null;
  const stops=!mineStop&&waystops?encounters(moving,waystops,car,sfx,scale,puff,waystopDeck):null;
- const dock=station(moving,!!windroot);
+ const dock=station(moving);
  const link=mesh(moving,new T.BoxGeometry(.009,.009,1),new T.MeshStandardMaterial({color:0x392b24}));
  const worldToRail=new T.Matrix4(),eye=new T.Vector3();
  // A per-eye ray intersection clips only fragments behind the pane. The same
@@ -114,7 +114,7 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
  Object.assign(halo.material,{transparent:true,depthWrite:false,blending:T.AdditiveBlending});
  halo.count=0;
  const lamp=engine.getObjectByName('Headlamp'),lampPos=new T.Vector3();
- const marsh=lanternMarsh(root,marshModel,billows,engine,car,lampPos);
+ const marsh=lanternMarsh(root,marshModel,engine,car,lampPos);
  const hills=mineStop?null:honeywind(root,hillSky??daySky??painting,puff);
  const summit=mineStop?null:starfall(root,puff,lampPos,hills.grain);
  const farewell=mineStop?null:farewells(root);
@@ -612,5 +612,10 @@ export function railway({mineStop=mineEnabled,PW,PH,group:stage,room,space,head,
    beginBuild();
  }
  lights(0,0);
- return {state,update,root,get encounter(){return stops?.mode},hall:peek?.hall,portalCentre:freight?.portalCentre,trayCentre:freight?.trayCentre,previewRoute,get points(){return state.phase==='bridge'?bridge.points:points},dispose(){card?.dispose();hills?.dispose();summit?.dispose();hillSky?.dispose();daySky?.dispose();root.traverse(o=>{if(o.isInstancedMesh)o.dispose()})}};
+ return {state,update,root,get encounter(){return stops?.mode},hall:peek?.hall,portalCentre:freight?.portalCentre,trayCentre:freight?.trayCentre,previewRoute,get points(){return state.phase==='bridge'?bridge.points:points},dispose(){
+   card?.dispose();hills?.dispose();summit?.dispose();
+   // The wall disposes material maps. Our skies live in shader uniforms.
+   for(const sky of new Set([painting,billows,daySky,hillSky]))sky?.dispose();
+   root.traverse(o=>{if(o.isInstancedMesh)o.dispose()});
+ }};
 }

@@ -5,7 +5,7 @@ import { sfx } from '../kit.js';
 import { skyTexture } from './journey/texture.js';
 import { railway, mineEnabled } from './journey/play.js';
 const url=new URL('./model/emerald-express.glb',import.meta.url).href;
-// Static Vite glob deliberately matches nothing until the artist bake lands.
+// The procedural supports also work in a checkout without the optional kit.
 const kit=import.meta.glob('./model/*Kit.glb',{eager:true,query:'?url',import:'default'})['./model/TrackKit.glb'];
 function instance(asset){
   const scene=asset.scene.clone();
@@ -23,26 +23,40 @@ export default {
     let game,disposed=false,error;
     const state={phase:'preparing'};
     ctx.room.setPortal(false);
+    // Until railway() takes ownership, an early exit or a failed model
+    // load must also release skies that finish downloading afterwards.
+    const pending=new Set();
+    async function loadSky(url){
+      const texture=await skyTexture(url);
+      if(disposed||error)texture.dispose();
+      else pending.add(texture);
+      return texture;
+    }
+    function releasePending(){
+      for(const texture of pending)texture.dispose();
+      pending.clear();
+    }
     Promise.all([
       AssetManager.loadGLTF(url,'little-railway-engine'),
       AssetManager.loadGLTF(new URL('./model/Windroot.glb',import.meta.url).href,'little-railway-windroot'),
       AssetManager.loadGLTF(new URL('./model/Gates.glb',import.meta.url).href,'little-railway-gates'),
       AssetManager.loadGLTF(new URL('./model/Wayside.glb',import.meta.url).href,'little-railway-wayside'),
       AssetManager.loadGLTF(new URL('./model/LanternMarsh.glb',import.meta.url).href,'little-railway-marsh'),
-      skyTexture(new URL('./journey/summer-sky.webp',import.meta.url).href),
-      skyTexture(new URL('./journey/sundown.webp',import.meta.url).href),
-      skyTexture(new URL('./journey/billows.webp',import.meta.url).href),
+      loadSky(new URL('./journey/summer-sky.webp',import.meta.url).href),
+      loadSky(new URL('./journey/sundown.webp',import.meta.url).href),
+      loadSky(new URL('./journey/billows.webp',import.meta.url).href),
       mineEnabled?null:AssetManager.loadGLTF(waystopsURL,'little-railway-waystops').catch(()=>null),
-      mineEnabled?null:skyTexture(new URL('./journey/honeywind.webp',import.meta.url).href).catch(()=>null),
+      mineEnabled?null:loadSky(new URL('./journey/honeywind.webp',import.meta.url).href).catch(()=>null),
       kit?AssetManager.loadGLTF(kit,'little-railway-trackkit').catch(()=>null):null
     ]).then(([asset,station,gates,props,marsh,daySky,painting,billows,waystops,hillSky,trackKit])=>{
-      if(disposed){hillSky?.dispose();daySky.dispose();painting.dispose();billows.dispose();return}
+      if(disposed)return;
       game=railway({...ctx,hillSky,windroot:instance(station),gateModel:instance(gates),
         waystops:waystops&&instance(waystops),trackKit:trackKit?.scene,scenery:props.scene,marshModel:instance(marsh),daySky,painting,billows},instance(asset),sfx);
-    }).catch(e=>{error=e});
+      pending.clear();
+    }).catch(e=>{error=e;releasePending()});
     return {get ready(){return !!game||!!error},get state(){return game?.state??state},
       update(dt,t,touches,hands){if(error)throw error;if(game)game.update(dt,hands,input?.update(game))},
-      dispose(){disposed=true;input?.dispose();game?.dispose()}
+      dispose(){disposed=true;releasePending();input?.dispose();game?.dispose()}
     };
   }
 };

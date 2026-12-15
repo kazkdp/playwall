@@ -8,88 +8,6 @@ const oak=0x673828,cream=0xffe5a8,gold=0xfcb740,ink=0x251929;
 export const berthZ=skyRoute.at(skyRoute.berth).z+extension;
 export const chestX=.114,chestZ=berthZ+.245;
 
-function depot(k,side){
- const x=side*.133,roof=side<0?0x1b786d:0xb03b29;
- const {box,cyl}=k;
- // Timber platform, cream edge stripe and a gabled booking hall.
- box(oak,side*.174,.027,.166,.213,.041,.292);
- for(let i=0;i<21;i++){
-   const z=.027+i*.0139;
-   box([0xb7784c,0xbf8454,0xaf7144,0xc38652,0xb47747][i%5],side*.174,.049,z,.216,.006,.01365);
-   for(const x of [.077,.264])cyl(0x724634,side*x,.05205,z,.00115,.00015,.00115,0,6);
-   for(let j=0;j<3;j++){
-     const dx=.174+.056*Math.sin(13*i+4*j);
-     box(j===0?0xd49764:0x9f623e,side*dx,.05204,z+.0036*(j-1),.036+.054*Math.abs(Math.cos(i+j)),.00006,.0004);
-   }
- }
- box(cream,side*.275,.052,.166,.007,.001,.29);
- for(const y of [.017,.039])box(0xf8b44c,side*.174,y,.313,.207,.003,.003);
- box(cream,x,.105,.068,.124,.106,.084);
- for(const dx of [-.058,0,.058])box(oak,x+dx,.105,.111,.007,.11,.006);
- box(oak,x,.101,.113,.044,.097,.007);
- box(0x292126,x,.093,.118,.036,.082,.005);
- for(const s of [-1,1]){
-   const u=x+s*.043;
-   box(roof,u,.111,.116,.027,.042,.006);
-   box(0x284154,u,.111,.12,.021,.036,.003);
-   box(oak,u,.111,.122,.003,.036,.002);
-   box(oak,u,.111,.122,.023,.003,.002);
-   box(roof,x+s*.035,.178,.072,.086,.01,.112,-s*.54);
-   box(gold,x+s*.035,.177,.128,.087,.005,.005,-s*.54);
-   for(let j=0;j<5;j++)box(roof,x+s*.035,.182,.027+j*.022,.087,.006,.004,-s*.54);
- }
- for(let j=0;j<9;j++)box(cream,x,.158+j*.004,.071,.122-j*.013,.004,.085);
- box(oak,x,.198,.073,.012,.012,.117);
- box(roof,x,.145,.127,.129,.006,.031);
- for(let i=0;i<13;i++)box(i%2?cream:roof,x+(i-6)*.01,.138,.142,.01,.012,.005);
- const dial=(r,c,z)=>k.add(new T.CylinderGeometry(r,r,.004,24),c,x,.17,z,0,Math.PI/2);
- dial(.021,oak,.131);dial(.018,gold,.135);dial(.015,cream,.138);
- box(ink,x,.176,.141,.002,.014,.002);
- box(ink,x+.004,.17,.141,.009,.002,.002);
- // Chimney, terracotta tile courses and hanging brass platform bell.
- box(0x91755e,x+.036,.193,.052,.016,.058,.017);
- box(oak,x+.036,.223,.052,.021,.006,.022);
- for(const sign of [-1,1])for(let j=0;j<6;j++)
-   box(j%2?0xb85632:0xc06b3b,x+sign*(.007+j*.012),.205-.0072*j,.072,.017,.005,.115,-sign*.54);
- box(oak,.247,.12,.23,.009,.14,.009);
- box(oak,.226,.186,.23,.055,.008,.01);
- cyl(oak,.209,.171,.23,.002,.024);
- cyl(gold,.209,.149,.23,.015,.024,.006);
- cyl(0xaf6224,.209,.137,.23,.017,.004);
- cyl(gold,.209,.132,.23,.004,.009);
- // Lantern, luggage and garden tubs.
- for(let j=0;j<12;j++){
-   const t=j*Math.PI/6;
-   box(oak,x+.012*Math.sin(t),.17+.012*Math.cos(t),.1408,.0012,.0026,.001,-t);
- }
- k.add(new T.SphereGeometry(.002,8,5),gold,x,.17,.142);
- const pole=side*.084;
- cyl(oak,pole,.109,.210,.003,.115);
- cyl(gold,pole,.167,.210,.009,.004);
- cyl(0xffeb9a,pole,.179,.210,.007,.022,.008,0,6);
- cyl(roof,pole,.196,.210,.012,.013,.002,0,6);
- cyl(gold,pole,.056,.21,.007,.009,.006);
- cyl(roof,pole,.064,.21,.006,.012,.004);
- for(const sign of [-1,1])box(oak,pole+sign*.007,.179,.21,.0014,.022,.002);
- for(let j=0;j<2;j++){
-   const u=side*(.112+j*.035);
-   box(j?0x387a72:0xb74123,u,.065,.269,.032,.026,.02);
-   for(const s of [-1,1])box(gold,u+s*.009,.065,.269,.003,.027,.021);
-   box(oak,u,.079,.269,.013,.005,.006);
- }
- for(let j=0;j<2;j++){
-   const u=side*(.093+j*.06);
-   cyl(0xb44529,u,.062,.163,.011,.02,.016);
-   cyl(0xe99454,u,.071,.163,.017,.004);
-   for(let i=0;i<7;i++){
-     const a=i*2.4,dx=u+.011*Math.cos(a),z=.163+.01*Math.sin(a),y=.082+.004*Math.sin(i*3);
-     k.add(new T.IcosahedronGeometry(.007),i%2?0x387540:0x6d9d44,dx,y-.005,z);
-     for(let n=0;n<5;n++)k.add(new T.OctahedronGeometry(.0031),[0xf55054,0xffe899,0xfe9649][i%3],dx+.0034*Math.cos(n*1.257),y+.003,z+.0034*Math.sin(n*1.257));
-     k.add(new T.OctahedronGeometry(.0025),0xffc32c,dx,y+.005,z);
-   }
- }
-}
-
 function traveller(parent,i){
  const body=group(parent),arm=group(body),legs=[];
  const k=kit(body),a=kit(arm);
@@ -141,16 +59,9 @@ function traveller(parent,i){
 
 // A two-sided wharf straddles the viaduct. Keep the rear station above
 // the train silhouette and the workers on the viewer's side of the wagon.
-export function station(parent,baked=false){
+export function station(parent){
  parent=group(parent);
  parent.position.set(0,stationRise,-extension);
- if(!baked){
-   const hall=group(parent),building=kit(hall);
-   hall.position.set(.038,-.012,berthZ-.42);
-   depot(building,1);
-
-   building.finish(true).name='LR_TicketOfficeStudy';
- }
  const dock=kit(parent),{box,cyl}=dock;
  // The inner edge follows the curve. Leave the centreline clear so a
  // player looking straight through the window can see into the wagon.

@@ -180,8 +180,11 @@ test('sweep all fourteen blueprints with no scan, run through all four worlds an
    ['emerald-express','Windroot','Gates','Wayside','LanternMarsh'].map(loadScene));
  const stage=new Group();
  let whistles=0;
+ const skies={painting:new Texture(),billows:new Texture(),daySky:new Texture(),hillSky:new Texture()};
+ const released=[];
+ for(const [key,texture] of Object.entries(skies))texture.addEventListener('dispose',()=>released.push(key));
  const game=railway({windroot,gateModel,scenery,marshModel,group:stage,PW:1.1,PH:.66,
-   room:{glassZ:0},painting:new Texture(),billows:new Texture()},
+   room:{glassZ:0},...skies},
    engine,{tone(o){if(o.f2===466)whistles++},noise(){},success(){}});
  const {state,root}=game;
  assert.equal(game.hall,undefined);
@@ -228,7 +231,9 @@ test('sweep all fourteen blueprints with no scan, run through all four worlds an
    root.traverse(o=>{if(o.isInstancedMesh)assert.ok(o.count<=o.instanceMatrix.count)});
  }
  assert.equal(state.route.name,builds[0].name);
+ assert.equal(released.length,0);
  game.dispose();
+ assert.deepEqual(released.sort(),Object.keys(skies).sort());
 });
 
 for(const obstructed of [false,true])test('live world and playable tracks with '+(obstructed?'blocked gates':'flush wall mesh'),async()=>{

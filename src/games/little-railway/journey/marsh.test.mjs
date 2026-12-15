@@ -52,7 +52,7 @@ test('marsh scenery leaves both wheelbases clear through the gates and around th
 
 test('marsh ripples and falling petals stay in the window and reuse their instance buffers',async()=>{
  const engine=new T.Group(),car=new T.Group(),root=new T.Group();
- const scene=lanternMarsh(root,await loadScene('LanternMarsh'),new T.Texture(),engine,car,new T.Vector3());
+ const scene=lanternMarsh(root,await loadScene('LanternMarsh'),engine,car,new T.Vector3());
  const rings=scene.land.getObjectByName('Lily ripples');
  const leaves=scene.land.getObjectByName('Willow petals');
  assert.equal(scene.land.visible,false);

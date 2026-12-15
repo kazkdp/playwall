@@ -1,21 +1,37 @@
 import * as T from 'three';
-import {model} from './wayside.js';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {clearance} from './room-route.js';
 import {verticalBounds} from './envelope.js';
 import {marshRoute,radius} from './valley-route.js';
 
 const stones=['NodeMoss','NodeRune','NodeSunstone'];
+
+// Keep the procedural stones and yoke available without TrackKit.
 function placeholder(index){
-  return model((add,drum,box)=>{
-    if(index===3){
-      box(0x733b26,0,-.010,0,.243,.020,.061);
-      for(const x of [-.086,.086])box(0xe1a348,x,-.026,0,.018,.056,.065);
-      return;
+  const bits=[];
+  function add(geometry,color,x,y,z){
+    const g=geometry.index?geometry.toNonIndexed():geometry;
+    g.translate(x,y,z);
+    const c=new T.Color(color),rgb=[];
+    for(let i=0;i<g.attributes.position.count;i++){
+      const n=g.attributes.normal;
+      const light=.78+.16*n.getY(i)+.06*n.getX(i);
+      rgb.push(c.r*light,c.g*light,c.b*light);
     }
+    g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+    bits.push(g);
+  }
+  const drum=(c,y,top,bottom,h,n=12)=>add(new T.CylinderGeometry(top,bottom,h,n),c,0,y,0);
+  const box=(c,x,y,z,w,h,d)=>add(new T.BoxGeometry(w,h,d),c,x,y,z);
+  if(index===3){
+    box(0x733b26,0,-.010,0,.243,.020,.061);
+    for(const x of [-.086,.086])box(0xe1a348,x,-.026,0,.018,.056,.065);
+  }else{
     drum([0x487460,0x536679,0x995125][index],-.054,.114,.062,.069,7);
     drum(0xe5ae58,-.07,.09,.086,.011,7);
     add(new T.OctahedronGeometry(.046),[0x8cffe0,0x6bdeb5,0xffcc63][index],0,-.087,0);
-  });
+  }
+  return mergeGeometries(bits);
 }
 
 // Distances from the right socket in rail metres. Stay off the station,

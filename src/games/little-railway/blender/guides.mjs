@@ -5,12 +5,13 @@ import {join} from 'node:path';
 import {route} from '../journey/route.js';
 import {skyRoute,stationRise} from '../journey/valley-route.js';
 import {station} from '../journey/station.js';
-import {island} from '../journey/sky.js';
+import {island,ticketOffice} from './windroot-study.mjs';
 
 const folder=process.argv[2];
 if(!folder)throw Error('Specify the output directory');
 const world=new Group(),body=island(world);
 station(world);
+ticketOffice(world);
 world.updateMatrixWorld(true);
 const anchor=body.parent.position;
 const xyz=p=>[p.x-anchor.x,anchor.z-p.z,p.y-stationRise].map(v=>+v.toFixed(6));

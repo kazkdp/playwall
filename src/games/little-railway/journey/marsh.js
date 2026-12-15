@@ -148,7 +148,7 @@ function causeway(jetty){
  }
 }
 
-export function lanternMarsh(root,model,billows,engine,car,beam){
+export function lanternMarsh(root,model,engine,car,beam){
  const land=group(root),clock={value:0},night={value:0};
  land.name='Lantern Marsh';land.visible=false;
  horizon(land,clock,night,{value:beam});

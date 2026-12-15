@@ -69,8 +69,7 @@ function makeRoute(marsh=false){
    return MathUtils.lerp(dist[i],dist[i+1],f-i);
   }
   return {
-   length:dist[n],berth:chain(berth),bridge:chain(bridge),ridge:chain(ridge),
-   boreStart:chain(tunnel+.07),boreEnd:chain(tunnel+1.09),
+   length:dist[n],berth:chain(berth),ridge:chain(ridge),
    at(s){
      let l=0,h=n;
      while(h-l>1){const m=(h+l)>>1;if(dist[m]<=s)l=m;else h=m}

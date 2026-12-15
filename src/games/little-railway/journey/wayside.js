@@ -1,101 +1,21 @@
 import * as T from 'three';
-import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-
-// Local origin is a hook or axle. Bake the little colour shapes together;
-// a whole row of glowing pendants only needs one instanced draw.
-export function model(build){
-  const bits=[];
-  function add(geometry,color,x,y,z,angle=0){
-    const g=geometry.index?geometry.toNonIndexed():geometry;
-    g.rotateZ(angle).translate(x,y,z);
-    const c=new T.Color(color),rgb=[];
-    for(let i=0;i<g.attributes.position.count;i++){
-      const n=g.attributes.normal;
-      const light=.78+.16*n.getY(i)+.06*n.getX(i);
-      rgb.push(c.r*light,c.g*light,c.b*light);
-    }
-    g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
-    bits.push(g);
-  }
-  const drum=(c,y,top,bottom,h,n=12)=>add(new T.CylinderGeometry(top,bottom,h,n),c,0,y,0);
-  const box=(c,x,y,z,w,h,d,a)=>add(new T.BoxGeometry(w,h,d),c,x,y,z,a);
-  build(add,drum,box);
-  return mergeGeometries(bits);
-}
-const ink=0x19485a,gold=0xffba48,cream=0xffefb0,coral=0xe6513e,jade=0x198580;
-function pendant(add,drum,box){
-  drum(ink,-.014,.0014,.0014,.028,6);
-  drum(gold,-.027,.004,.004,.008);
-  drum(jade,-.033,.005,.022,.009);
-  drum(ink,-.038,.022,.021,.003);
-  // Paper ribs, warm core and a little silk tail.
-  const radii=[.013,.019,.021,.021,.019,.013];
-  for(let i=0;i<5;i++)drum([0xff9840,0xffd85a,0xfff7af,0xffda64,0xff9943][i],-.043-i*.008,radii[i],radii[i+1],.008);
-  for(let i=1;i<5;i++)drum(0xffae4a,-.039-i*.008,radii[i]+.0005,radii[i]+.0005,.00085);
-  drum(ink,-.081,.014,.012,.005);
-  drum(gold,-.085,.007,.004,.005);
-  drum(coral,-.097,.002,.005,.019,7);
-  box(cream,0,-.096,.004,.001,.016,.001);
-}
-
-function mill(add,drum,box){
-  drum(ink,.005,.047,.042,.01);
-  drum(0xffdb90,.013,.041,.044,.007);
-  drum(0xffefc4,.067,.027,.04,.105);
-  drum(0xcd6340,.111,.033,.033,.011);
-  drum(ink,.12,.042,.043,.007);
-  drum(0x198990,.142,.019,.043,.039);
-  drum(0x46b9a1,.168,.002,.019,.016);
-  drum(gold,.18,.003,.003,.014);
-  add(new T.IcosahedronGeometry(.005),gold,0,.188,0);
-  for(const side of [-1,1]){
-    box(ink,side*.019,.062,.029,.011,.018,.006);
-    box(0xffb846,side*.019,.062,.033,.007,.013,.002);
-  }
-  box(0x854134,0,.033,.038,.018,.033,.005);
-  box(ink,0,.108,.034,.012,.012,.027);
-  // Tussocks and poppies at the feet of the mill.
-  for(let j=0;j<16;j++){
-    const a=j*2.4,x=.041*Math.sin(a),z=.041*Math.cos(a);
-    add(new T.IcosahedronGeometry(.008+.003*Math.sin(5*j)),[0x4c9755,0x8fbd42,0x458671][j%3],x,.015,z);
-    if(j%2)add(new T.IcosahedronGeometry(.004),j%3?coral:cream,x,.024,z);
-  }
-}
-function sails(add){
-  for(let i=0;i<4;i++){
-    const a=Math.PI*i/2;
-    function blade(c,x,y,z,w,h,d){
-      add(new T.BoxGeometry(w,h,d),c,x*Math.cos(a)-y*Math.sin(a),x*Math.sin(a)+y*Math.cos(a),z,a);
-    }
-    blade(ink,0,.041,0,.004,.082,.004);
-    blade(cream,.009,.052,0,.016,.055,.002);
-    blade(coral,.009,.075,.001,.017,.009,.003);
-    for(let j=0;j<3;j++)blade(0xc59252,.009,.029+.015*j,.001,.017,.0015,.002);
-  }
-  add(new T.CylinderGeometry(.009,.009,.012,10).rotateX(Math.PI/2),coral,0,0,.003);
-  add(new T.IcosahedronGeometry(.006,1),gold,0,0,.01);
-}
 
 export function wayside(batch,scenery,skyHooks){
   // Use the local geometry only. The GLB node translations lay out the
   // artist's contact sheet and would move the rotor off its bearing.
-  function pool(name,count,make,lit){
-    if(scenery){
-      const asset=scenery.getObjectByName('LR_'+name);
-      const o=batch(asset.geometry.clone(),0xffffff,count,false);
-      o.name='Wayside '+name;
-      o.material.map=asset.material.map;
-      o.material.side=asset.material.side;
-      o.count=0;
-      return o;
-    }
-    const o=batch(model(make),0xffffff,count,lit);
-    o.count=0;o.material.vertexColors=true;
+  if(!scenery)return ()=>{};
+  function pool(name,count){
+    const asset=scenery.getObjectByName('LR_'+name);
+    const o=batch(asset.geometry.clone(),0xffffff,count,false);
+    o.name='Wayside '+name;
+    o.material.map=asset.material.map;
+    o.material.side=asset.material.side;
+    o.count=0;
     return o;
   }
-  const lights=pool('Pendant',36,pendant,false),bases=pool('Mill',2,mill,true),wings=pool('Sails',2,sails,true);
+  const lights=pool('Pendant',36),bases=pool('Mill',2),wings=pool('Sails',2);
   const extras={};
-  if(scenery)for(const name of ['Crown','PostLamp','Banner','Bell','Sock','Badge'])extras[name]=pool(name,name==='Bell'?6:4);
+  for(const name of ['Crown','PostLamp','Banner','Bell','Sock','Badge'])extras[name]=pool(name,name==='Bell'?6:4);
   const pools=[lights,bases,wings,...Object.values(extras)];
   const dummy=new T.Object3D(),bulb=new T.Vector3(),pivot=new T.Vector3();
   let phase=0;

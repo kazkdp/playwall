@@ -36,11 +36,11 @@ Railway independently validates vertical bounds for furniture filtering and trac
 - Clearance is unverified in fallback. A 12 cm sideways chest stroke helps there or when all guides are distant.
 - One palm or fingertip sweep starts automatic construction. A seated 16 cm chest sweep also works. Freight keeps its original assistance.
 - Initialise the flock hidden. Update world animation and room guides. Rebuild fixed scenic-track.js rails once per plan.
-- Alpine assets removed. Keep Glasswater dormant, including tide.js, tide-route.js and tests.
-- Keep summer-sky.webp for daylight. Shared texture loading moved to texture.js.
+- Alpine, Glasswater and Lotus Hollow are retired. See README for recovery revisions.
+- Keep all four sky textures. blender/windroot-study.mjs supplies Blender guides only.
 
 ## Waystop Deck
-- Keep the 14 tracks sequential. Mine and dormant worlds unchanged.
+- Keep the 14 tracks sequential. Mine remains paused.
 - Rebuild Waystops.glb with blender/waystops/build.py plus deck.py. 31 parts, 32,228 triangles, one 2048² WebP.
 - journey/waystop.js schedules balloon then sheep from round 2, then five shuffled visits. Rest after every four visits. One surprise at most.
 - Defer an unsafe draw. Short chest motions assist distant prompts. Ignored invitations always resolve.
@@ -50,7 +50,7 @@ Railway independently validates vertical bounds for furniture filtering and trac
 - Reuse the open wagon, per-eye clip, existing motion curves and wharf. World reveals follow the train.
 
 ## Worlds and checks
-- Lotus Hollow retired at 4ef0b4c. journey/koi.js supplies two deeper koi and two lilies to marsh.js under the reflections.
+- journey/koi.js supplies two deeper koi and two lilies to marsh.js under the reflections.
 - halt.js adds far passenger stops to the first three worlds. Honeywind bakery and delivery berth sit together on the viaduct.
 - Rebuild the locomotive via node model/build.mjs. Keep both buffer beams flush. One procedural Crystal Wagon is already coupled.
 - summit.js and polar-night.js build the snowbound observatory, lights and sky whale. farewells.js adds passive return moments.

@@ -106,7 +106,6 @@ function atmosphere(parent,painting,billows,daySky){
        #include <colorspace_fragment>
      }`
  });
- sky.map=painting;
  const dome=mesh(parent,new T.BoxGeometry(38,38,38),sky);
  dome.name='Apricot horizon';
  dome.renderOrder=8;
@@ -119,139 +118,13 @@ function atmosphere(parent,painting,billows,daySky){
  return animate;
 }
 
-const brass=0xffbc58,teal=0x21535a,wood=0x643534,ink=0x352639;
-function beam(k,a,b,r,color,end=r){
- const u=new T.Vector3(...a),v=new T.Vector3(...b),vec=v.clone().sub(u);
- const q=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),vec.clone().normalize());
- const g=new T.CylinderGeometry(end,r,vec.length(),6).applyQuaternion(q);
- k.add(g,color,...u.lerp(v,.5).toArray());
-}
-function pendant(k,x,y,z,r){
- k.cyl(0xffda76,x,y,z,r,2.04*r,r*.87,0,8);
- k.cyl(teal,x,y+1.33*r,z,1.39*r,.73*r,.42*r,0,8);
- k.cyl(brass,x,y-r,z,1.12*r,.32*r,1.12*r,0,8);
- k.cyl(wood,x,y-1.62*r,z,.16*r,r,.19*r,0,5);
-}
-
-// A removable stand-in at the exact GLB anchor. Track, cart and crew
-// remain game-owned when a baked station island is delivered.
-const charms=[[-.353,.164,-.205],[-.26,.203,-.176],[-.133,.152,-.202],[-.052,.206,-.256]];
-export function island(parent,windroot){
+const wood=0x643534;
+export const charms=[[-.353,.164,-.205],[-.26,.203,-.176],[-.133,.152,-.202],[-.052,.206,-.256]];
+export function islandAnchor(parent){
  const anchor=group(parent);
  anchor.name='LR_IslandAnchor';
  anchor.position.set(0,stationRise,line.at(line.berth).z);
- if(windroot){anchor.add(windroot);return windroot}
- const k=kit(anchor);
- let seed=821;
- const rand=()=>((seed=seed*16807%2147483647)/2147483647);
- const leafy=[0x1c3c4b,0x286256,0x729237,0xe8a53e,0xffce59];
- const rings=[
-   [.02,-.48,0x312338],[.28,-.37,0x544053],[.69,-.24,0x6e4a4c],
-   [.94,-.14,0xb57247],[1,-.069,0x4f6239],[.98,-.045,0x93a348],[.001,-.045,0x97a548]
- ];
- const vs=[],cs=[];
- let last;
- for(const [r,h,tint] of rings){
-   const points=[];
-   for(let i=0;i<40;i++){
-     const a=i*Math.PI/20,rad=r*(.98+.027*Math.cos(5*a)+.024*Math.sin(a*11));
-     points.push([-.028+.48*Math.cos(a)*rad,h+(h<-.08?.045*rand():0),-.051+.395*Math.sin(a)*rad]);
-   }
-   if(last)for(let i=0;i<40;i++){
-     const j=(i+1)%40;
-     const shade=.71+.28*rand()-.17*Math.cos(i*Math.PI/20);
-     const c=new T.Color(tint).multiplyScalar(shade);
-     for(const p of [last[i],points[i],points[j],last[i],points[j],last[j]]){
-       vs.push(...p);cs.push(c.r,c.g,c.b);
-     }
-   }
-   last=points;
- }
- const g=new T.BufferGeometry();
- g.setAttribute('position',new T.Float32BufferAttribute(vs,3));g.computeVertexNormals();
- k.add(g,0xffffff,0,0,0,0,0,0,cs);
- // A warm rim and trailing roots wrapping the shadowed underside.
- for(let i=0;i<36;i++){
-   const a=i*Math.PI/18,x=Math.cos(a),z=Math.sin(a);
-   beam(k,[-.028+x*.439,-.126,z*.361-.051],[x*.121,-.358,z*.09-.051],.017,wood,.004);
-   const l=.05+rand()**2*.218;
-   for(let j=0;j<6;j++){
-     const leaf=new T.OctahedronGeometry(1).scale(.013,.023,.008);
-     k.add(leaf,leafy[3-Math.floor(j*.49)],-.028+x*.47+.01*Math.cos(j*3),-.06-j*l/6,z*.387-.05,.52*Math.sin(j*3),0,-a);
-   }
- }
- k.cyl(brass,-.028,-.395,-.051,.102,.015,.111,0,20);
- k.add(new T.OctahedronGeometry(1).scale(.046,.097,.046),0xffb443,-.028,-.476,-.051);
- // A wind-shaped crown on the far side, sheltering the little ticket office.
- const base=[-.178,-.043,-.256],fork=[-.21,.207,-.275];
- beam(k,base,fork,.064,wood,.042);
- for(let i=0;i<8;i++){
-   const a=i*2.4;
-   beam(k,base,[-.18+.147*Math.cos(a),-.037,-.26+.093*Math.sin(a)],.038,wood,.006);
-   const b=[-.19+.171*Math.cos(a),.256+.059*rand(),-.29+.094*Math.sin(a)];
-   const elbow=[(fork[0]+b[0])*.5,.226+rand()*.06,b[2]];
-   beam(k,fork,elbow,.026,wood,.017);beam(k,elbow,b,.018,wood,.009);
-   for(let j=0;j<7;j++){
-     const s=.045+rand()*.035;
-     const x=b[0]+.075*Math.cos(j*2.4),y=b[1]+j*.012,z=b[2]+.066*Math.sin(j*2.4);
-     k.add(new T.SphereGeometry(1,8,5).scale(s*1.34,s*.79,s),
-       leafy[Math.min(4,Math.floor(j*.57+rand()))],x,y,z,rand()*.35);
-     // Dappled tips break up the silhouette, all in the same static mesh.
-     for(let m=0;m<6;m++){
-       const theta=m*2.4+j;
-       k.add(new T.IcosahedronGeometry(.013+rand()*.013),
-         leafy[Math.min(4,Math.floor(j*.52+rand()*1.6))],
-         x+s*1.12*Math.sin(theta),y+s*(rand()-.26),z+s*Math.cos(theta));
-     }
-   }
- }
- for(const [x,y,z] of charms){
-   beam(k,[x,y,z],[x,.304,z],.0016,wood);
-   pendant(k,x,y,z,.014);
- }
- for(let i=0;i<56;i++){
-   const x=rand()*.62-.36,z=-.14-rand()*.28;
-   if(x>.061&&z>-.36)continue;
-   k.add(new T.IcosahedronGeometry(.025+rand()*.016),leafy[1+i%3],x,-.023,z);
-   if(i%2)k.add(new T.OctahedronGeometry(.008),i%3?0xffdb68:0xff927a,x,.014,z);
- }
- // Wrap rootlets into the underside and connect the island beacon to its socket.
- for(let j=0;j<6;j++){
-   const t=j*1.047;
-   beam(k,[-.028+.105*Math.sin(t),-.392,-.051+.105*Math.cos(t)],[-.028,-.478,-.051],.006,brass,.002);
- }
- const body=k.finish(true);
- body.name='Windroot • island study';
- return body;
-}
-
-function gates(k){
- for(const x of [-.36,.36]){
-   for(const s of [-1,1]){
-     const u=x+s*.118;
-     k.box(ink,u,.067,-.032,.033,.235,.072);
-     for(const [y,r,c] of [[-.044,.027,brass],[.003,.024,teal],[.119,.024,brass],[.164,.026,teal]]){
-       k.cyl(c,u,y,-.032,r,.017,r,0,8);
-     }
-     k.box(teal,u,.075,.006,.023,.129,.013);
-     for(const dx of [-.013,.013])k.box(brass,u+dx,.066,.011,.002,.162,.003);
-     for(const v of [.015,.131])k.box(brass,u,v,.014,.01,.01,.003,Math.PI/4);
-     for(const a of [.22,.51,.79,1.08]){
-       k.add(new T.OctahedronGeometry(.007),brass,x+s*.119*Math.cos(a),.154+.119*Math.sin(a),-.003);
-     }
-     pendant(k,u,.069,.044,.015);
-     beam(k,[u,.11,.016],[u,.11,.045],.004,brass);
-     k.cyl(brass,u,.099,.044,.002,.023);
-   }
-   for(const [r,z,tube,c] of [[.118,-.032,.017,teal],[.118,-.011,.006,brass],[.128,-.052,.004,brass]]){
-     k.add(new T.TorusGeometry(r,tube,6,28,Math.PI),c,x,.154,z);
-   }
-   k.box(teal,x,-.034,-.034,.282,.019,.083);
-   k.box(brass,x,-.031,.009,.282,.004,.003);
-   k.add(new T.OctahedronGeometry(1).scale(.023,.036,.017),brass,x,.272,-.01);
-   k.add(new T.OctahedronGeometry(1).scale(.011,.02,.012),0x32b6ab,x,.272,.002);
-   k.box(wood,x,-.057,-.026,.272,.012,.026);
- }
+ return anchor;
 }
 
 export function skyWorld(root,w,h,y,painting,billows,windroot,gateModel,skyHooks,daySky,light){
@@ -262,27 +135,29 @@ export function skyWorld(root,w,h,y,painting,billows,windroot,gateModel,skyHooks
  mask.renderOrder=-90;
  const land=group(root),animate=atmosphere(land,painting,billows,daySky);
  land.name='Windroot';
- const body=island(land,windroot),k=kit(land);
+ const body=windroot??new T.Group();
+ islandAnchor(land).add(body);
  const wind=breeze(land);
  const crown=body.getObjectByName('LR_Canopy');
  if(crown)leafSprays(crown);
  if(gateModel)land.add(gateModel);
- else gates(k);
+
  // Two signals mark the crest. The poles sit behind the running line.
  if(skyHooks){
+   const k=kit(land);
    for(const [i,kind,offset] of [[0,'Banner',.030],[1,'PostLamp',.017]]){
      const p=line.at(line.ridge+.22+i*.76);
      k.box(wood,p.x,p.y-.028,p.z-.076,.031,.014,.13);
      p.x+=offset*.86;p.z-=.122;p.y-=.021;
      skyHooks.push({i,p,kind,size:.86});
    }
+   k.finish(true).name='Signal shelves';
  }
  const zero=new T.Vector3();
  if(light){
    body.traverse(o=>{if(o.isMesh)light.baked(o,body.parent.position)});
    gateModel?.traverse(o=>{if(o.isMesh)light.baked(o,zero)});
  }
- if(!gateModel||skyHooks)k.finish(true).name=gateModel?'Signal shelves':'Lantern gates';
  land.traverse(o=>{if(o.material)Object.assign(o.material,{stencilWrite:true,stencilRef:128,stencilFunc:T.EqualStencilFunc})});
  if(gateModel)root.add(gateModel);
  let time=0,charge=0;

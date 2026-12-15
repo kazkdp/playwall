@@ -41,17 +41,20 @@ test('rail height follows initial local eye height within the aperture',()=>{
  }
 });
 
-test('one island and a single sky pass with no scene lights',()=>{
+test('one island and a single sky pass with no scene lights',async()=>{
  const root=new T.Group();
- const animate=skyWorld(root,1.4,.78,-.17,new T.Texture(),new T.Texture());
+ const animate=skyWorld(root,1.4,.78,-.17,new T.Texture(),new T.Texture(),
+   await loadScene('Windroot'),await loadScene('Gates'));
  const island=root.getObjectByName('LR_IslandAnchor');
  const start=island.position.clone();
- let count=0;
+ let skies=0;
  root.traverse(o=>{
-   if(o.isMesh)count++;
+   if(o.material?.uniforms?.skyMap)skies++;
    assert.ok(!o.isLight);
  });
- assert.equal(count,6);
+ assert.equal(skies,1);
+ assert.equal(island.children.length,1);
+ assert.ok(island.getObjectByName('LR_Canopy'));
  assert.equal(root.getObjectByName('Swallows').count,3);
  assert.equal(root.getObjectByName('Swallows').visible,false);
  assert.equal(root.getObjectByName('Winged seeds').count,13);
@@ -69,7 +72,7 @@ test('the entire sky line clears both vehicles and stops with the wagon level',a
    return mesh;
  },await loadScene('Wayside'),hooks);
  draw([],[],1,.016,new T.Vector3(),()=>{});
- station(root,true);
+ station(root);
  root.updateMatrixWorld(true);
  root.traverse(o=>{
    if(o.isInstancedMesh&&o.name.startsWith('Wayside ')&&o.count){
@@ -105,7 +108,7 @@ test('baked Windroot replaces both studies and retains the unloading dock',()=>{
  const tree=new T.Mesh(new T.BoxGeometry(),new T.MeshBasicMaterial());
  model.add(tree);
  const animate=skyWorld(root,1.4,.78,-.17,new T.Texture(),new T.Texture(),model);
- station(root,true);
+ station(root);
  assert.equal(model.parent.name,'LR_IslandAnchor');
  assert.equal(root.getObjectByName('LR_TicketOfficeStudy'),undefined);
  assert.equal(root.getObjectByName('Windroot • island study'),undefined);
