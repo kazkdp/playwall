@@ -3,7 +3,7 @@
 // moves it with your head as best it can, so everything we draw seems to
 // slide with you and snap back. The real room (passthrough) is drawn by the
 // headset itself and stays smooth whatever the page does.
-// So a heavy game opens with its eye shut: everything we draw fades out, the
+// So every game opens with its eye shut: everything we draw fades out, the
 // loading hex (loading-hex.js, a layer the Quest draws itself) stays, and the heavy work (loading,
 // building, the game's first frames) happens while there is nothing of ours
 // to slide. The eye opens only once the frames are calm again.
@@ -70,23 +70,6 @@ export function calmCounter(usual = 0, now = () => performance.now()) {
       if (last !== null) calm = t - last < limit ? calm + 1 : 0;
       last = t;
       return calm;
-    },
-  };
-}
-
-// Games that needed the blink before shut the eye straight away at the press
-// next time, so the work at the press is hidden too. Kept on this headset only.
-const KEY = 'playwall.heavyGames';
-export function heavyGames(store = globalThis.localStorage) {
-  let ids = [];
-  try { ids = JSON.parse(store?.getItem(KEY) ?? '[]'); } catch { ids = []; }
-  const set = new Set(Array.isArray(ids) ? ids : []);
-  return {
-    has: id => set.has(id),
-    add(id) {
-      if (set.has(id)) return;
-      set.add(id);
-      try { store?.setItem(KEY, JSON.stringify([...set])); } catch { /* private mode: this session only */ }
     },
   };
 }

@@ -3,7 +3,7 @@
 // opens again once frames are calm. These check its bookkeeping.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createBlink, calmCounter, heavyGames, CALM_FRAMES } from '../src/play/blink.js';
+import { createBlink, calmCounter, CALM_FRAMES } from '../src/play/blink.js';
 
 function scene() { return { onBeforeRender() {}, onAfterRender() {} }; }
 const node = (material, children = []) => {
@@ -45,13 +45,4 @@ test('calm frames: a long frame starts the count again; slow devices get a loose
   t += 400; c.frame(); assert.equal(c.calm, 0);
   let u = 0; const slow = calmCounter(100, () => u);
   slow.frame(); u += 150; slow.frame(); assert.equal(slow.calm, 1);
-});
-
-test('a game that needed the blink is remembered on this headset', () => {
-  const data = {}, store = { getItem: k => data[k] ?? null, setItem: (k, v) => { data[k] = v; } };
-  heavyGames(store).add('little-railway');
-  assert.equal(heavyGames(store).has('little-railway'), true);
-  assert.equal(heavyGames(store).has('meteors'), false);
-  assert.equal(heavyGames({ getItem: () => '{bad', setItem() {} }).has('x'), false);
-  assert.equal(heavyGames(undefined).has('x'), false);
 });
