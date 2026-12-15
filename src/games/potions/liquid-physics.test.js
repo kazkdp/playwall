@@ -178,3 +178,23 @@ test('draining retains only previously wetted planes and an empty bottle dries',
   for (let i = 0; i < 120; i++) stepFilm(film, up, -1, LIP_Y, 1, 1/90);
   assert.equal(film.active, false);
 });
+
+test('the submerged interface follows the initial surge, settles, and resets on a tracking jump', () => {
+  for (const hz of [60, 90, 120]) {
+    const m = createSlosh();
+    let lag = 0, response = 0;
+    for (let i = 0; i <= 3*hz; i++) {
+      const x = 0.09 * (1 - Math.cos(Math.PI * Math.min(1, i / hz / 0.35)));
+      stepSlosh(m, { ...origin, x }, upright, 0.75, 1/hz);
+      lag = Math.max(lag, m.x - m.layerX);
+      response = Math.max(response, m.layerX);
+    }
+    assert.ok(lag > 0.05 && response > 0.05);
+    assert.equal(m.layerX, 0);
+    stepSlosh(m, { ...origin, x: 0.19 }, upright, 0.75, 1/hz);
+    assert.notEqual(m.layerVX, 0);
+    stepSlosh(m, origin, upright, 0.75, 1/hz);
+    assert.equal(m.layerVX, 0);
+    assert.equal(m.layerX, 0);
+  }
+});

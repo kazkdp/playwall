@@ -34,8 +34,8 @@ function radiusAt(y) {
   return 0;
 }
 
-// Only the receiving bottle submits these draws. Air sits behind the
-// meniscus, free drops in front of it, both behind the near glass.
+// Only active bottles submit these draws. Air sits behind the meniscus,
+// free drops in front of it, both behind the near glass.
 function makeBatch(parent, geo, mat, order, count) {
   const mesh = new InstancedMesh(geo, mat, count);
   mesh.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -60,10 +60,11 @@ export function createImpact(parent, assets, uniforms) {
   const local = new Vector3(), inverse = new Quaternion();
   const packets = Array.from({ length: 3 }, () => ({ age: 1, height: 0, speed: 0 }));
   let next = 0, remaining = 0, drive = 0, dent = 0, velocity = 0;
+  let intakeTime = 0, viscosity = 0;
   let crownTime = 1, crownPower = 0, dry = false, spray = 0, entrained = 0;
 
   function reset() {
-    remaining = drive = velocity = dent = spray = entrained = 0;
+    remaining = intakeTime = drive = velocity = dent = spray = entrained = 0;
     dry = false;
     crownTime = 1;
     drops.visible = air.visible = false;
@@ -79,7 +80,8 @@ export function createImpact(parent, assets, uniforms) {
     // Momentum flux rises with both cross-section and speed. A trickle
     // from high up still has a much finer footprint than a full glug.
     const speed = f.speed + GRAVITY * f.duration;
-    const force = clamp01(Math.sqrt(f.arrivalFlow * speed / 10));
+    viscosity = f.viscosity;
+    const force = clamp01(Math.sqrt(f.arrivalFlow * speed / 10)) * (1 - 0.23 * viscosity);
     const power = f.bead ? (f.lastDrop ? 0.31 : 0.48) : force;
     remaining = 0.85;
     drive = Math.max(drive, force);
@@ -101,6 +103,31 @@ export function createImpact(parent, assets, uniforms) {
     return power;
   }
 
+  // An air pocket is pulled in through the wet throat at each audible
+  // glug. It first travels into the bottle, then rises under buoyancy.
+  // Reuse the receiver's air buffer, including the breakout ripple.
+  function intake(radial, thickness) {
+    viscosity = thickness;
+    let count = 0;
+    for (const p of particles) {
+      if (!p.bubble || p.size) continue;
+      const y = 0.111 + 0.007 * count;
+      const size = count === 0 ? 0.0041 : 0.0019;
+      const side = Math.max(0.001, -up.dot(radial));
+      const offset = Math.max(-0.005, (y * up.y - uniforms.uCut.value + 1.3 * size) / side);
+      if (offset > 0.016 - size) break;
+      p.pos.copy(radial).multiplyScalar(offset).setY(y);
+      p.vel.copy(radial).multiplyScalar(-0.025).setY(-0.51 + 0.07 * count);
+      p.size = size;
+      p.angle = Math.random() * TAU;
+      p.age = 0;
+      p.breakout = false;
+      p.intake = true;
+      intakeTime = 0.82;
+      if (++count === 3) break;
+    }
+  }
+
   function launch(bubble, surface, angle, power, height) {
     let p;
     for (const item of particles) {
@@ -109,6 +136,7 @@ export function createImpact(parent, assets, uniforms) {
     if (!p) return;
     p.age = 0;
     p.angle = angle;
+    p.intake = false;
     p.breakout = false;
     const k = Math.random();
     p.size = (0.00085 + 0.00175 * k) * (0.65 + 0.5 * power);
@@ -136,8 +164,9 @@ export function createImpact(parent, assets, uniforms) {
         // A short dive in the jet gives way to buoyancy and sideways wander.
         const a = p.angle + p.age * 16;
         dir.set(Math.cos(a), 0, Math.sin(a)).applyQuaternion(surface.quaternion);
-        dir.multiplyScalar(0.032).addScaledVector(up, 0.049 + 38 * p.size);
-        vel.lerp(dir, 1 - Math.exp(-12 * step));
+        const lift = (0.049 + 38 * p.size) * (1 - 0.32 * viscosity);
+        dir.multiplyScalar(0.032).addScaledVector(up, lift);
+        vel.lerp(dir, 1 - Math.exp(-(p.intake ? 7 : 12) * step));
         pos.addScaledVector(vel, step);
       } else {
         pos.addScaledVector(vel, step).addScaledVector(up, -0.5 * GRAVITY * step * step);
@@ -174,9 +203,17 @@ export function createImpact(parent, assets, uniforms) {
   }
 
   function update(dt, surface) {
-    if (remaining <= 0) return;
+    if (remaining <= 0 && intakeTime <= 0) return;
     remaining -= dt;
-    if (remaining <= 0 || !surface.visible) { reset(); return; }
+    intakeTime -= dt;
+    if (!surface.visible || (remaining <= 0 && intakeTime <= 0)) { reset(); return; }
+    if (remaining <= 0) {
+      // Intake is independent of the receiver's pressure well and crown.
+      shape.set(0, 0, 0, 0);
+      rings.fill(0);
+      updateParticles(dt, surface);
+      return;
+    }
     // Fade the idle wall bubbles while discrete pockets churn in the liquid.
     uniforms.uAeration.value = clamp01(remaining / 0.35);
     const depth = Math.max(0, surface.position.y - LIQUID_MIN_Y);
@@ -203,7 +240,7 @@ export function createImpact(parent, assets, uniforms) {
       // One soft return off the wall, losing energy on the way back.
       const radius = WALL_RADIUS - Math.abs(WALL_RADIUS - travel);
       rings[2 * i] = radius;
-      rings[2 * i + 1] = wave.height * Math.exp(-6 * wave.age) * clamp01(radius / 0.009);
+      rings[2 * i + 1] = wave.height * Math.exp(-(6 + 5 * viscosity) * wave.age) * clamp01(radius / 0.009);
     }
 
     if (crownTime < 0.11) {
@@ -231,7 +268,7 @@ export function createImpact(parent, assets, uniforms) {
   }
 
   return {
-    receive, update, reset,
+    receive, intake, update, reset,
     dispose() { drops.dispose(); air.dispose(); },
   };
 }

@@ -27,14 +27,15 @@ import {
 import {
   BOTTLE_LOCAL_LIP_Y, BOTTLE_BOTTOM_Y, EXIT_RADIUS, EXIT_Y, createRimMaterial,
   createBottleGeometries, createLiquidMaterials, createMeniscusMaterial,
-  createGlassBackMaterial, createGlassFrontMaterial,
+  createGlassBackMaterial, createGlassFrontMaterial, createStopperMaterial,
 } from './liquid-shader.js';
 import {
   LIQUID_MIN_Y, createFilm, stepFilm, createSlosh, stepSlosh, createSurface, solveSurface,
-  createOutlet, stepOutlet, neckRadius, LIP_Y,
+  createOutlet, stepOutlet, neckRadius, NECK_Y, LIP_Y,
 } from './liquid-physics.js';
 import { createFallingStream, createStreamMaterial } from './falling-stream.js';
 import { GRAVITY, startFlight, emitLiquid, advanceFlight, sampleFlight } from './stream-physics.js';
+import { createRoomReflections } from './optics.js';
 import { createImpact, createImpactAssets } from './impact.js';
 import { createReactions } from './reaction.js';
 import { RECIPES } from './recipes.js';
@@ -57,9 +58,11 @@ const FIN_NEXT   = 5.0;   // colour burst fades, next level pops in
 const UP = new Vector3(0, 1, 0);
 
 // Zero-allocation instanced particle pool (droplets, bubbles, sparkles).
-function createParticlePool(parent, maxCount = 110, liquid = false) {
+function createParticlePool(parent, maxCount = 110, reflectRoom = null) {
+  const liquid = !!reflectRoom;
   const geo = new SphereGeometry(0.0065, liquid ? 12 : 8, liquid ? 9 : 6);
   const mat = liquid ? createStreamMaterial() : new MeshBasicMaterial({ color: 0xffffff });
+  reflectRoom?.(mat);
   const mesh = new InstancedMesh(geo, mat, maxCount);
   mesh.visible = false;
   mesh.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -188,6 +191,7 @@ export default {
     const handPunch = createHandPunch(world);
     const MYSTERY_HEX = 0x2a2340;   // a dark, smoky layer whose colour isn't known yet
     const shadowGeo = new PlaneGeometry(1, 1);
+    const reflectRoom = createRoomReflections(world.scene);
     const geos = createBottleGeometries();
     const reactions = createReactions();
 
@@ -195,12 +199,13 @@ export default {
     const grabMat = new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
     const haloGeo = new RingGeometry(0.025, 0.036, 28);
     const collarMat = new MeshStandardMaterial({ color: 0xd8a654, roughness: 0.30, metalness: 0.82 });
-    const corkMat = new MeshStandardMaterial({ color: 0xc28346, roughness: 0.68, metalness: 0.06 });
 
     // Pooled instanced droplets & sparkles
     const pool = createParticlePool(stageRoot, 360);
     const impactAssets = createImpactAssets();
-    const spills = createParticlePool(stageRoot, 24, true);
+    const spills = createParticlePool(stageRoot, 24, reflectRoom);
+    reflectRoom(impactAssets.water);
+    reflectRoom(impactAssets.air);
 
     function burstSparkles(pos, colorHex, count = 20, speed = 0.44) {
       for (let i = 0; i < count; i++) {
@@ -222,10 +227,12 @@ export default {
     // A new pour may start while the previous one is still landing.
     const streams = Array.from({ length: 2 }, () => {
       const jet = createFallingStream();
+      reflectRoom(jet.mat);
       jet.mesh = new Mesh(jet.geo, jet.mat);
       jet.mesh.visible = false;
       jet.mesh.frustumCulled = false;
-      jet.mesh.renderOrder = 6;
+      // Let the near glass and its etched marks overlay the jet in the neck.
+      jet.mesh.renderOrder = 4.5;
       stageRoot.add(jet.mesh);
       return jet;
     });
@@ -306,6 +313,7 @@ export default {
 
       // 3. True 3D Meniscus water surface (matched wave sign, wet specular + capillary rim)
       const meniscusMat = createMeniscusMaterial(liq.uniforms);
+      reflectRoom(meniscusMat);
       const meniscusMesh = new Mesh(geos.meniscusGeo, meniscusMat);
       meniscusMesh.renderOrder = 3;
       meniscusMesh.visible = false;
@@ -324,6 +332,7 @@ export default {
       visual.add(glassFrontMesh);
 
       const rim = new Mesh(geos.rimGeo, createRimMaterial(liq.uniforms));
+      reflectRoom(rim.material);
       rim.renderOrder = 6;
       rim.visible = false;
       rim.frustumCulled = false;
@@ -363,7 +372,7 @@ export default {
       visual.add(halo);
 
       // Chunky beveled cork stopper (hidden until bottle completes 4 matching units)
-      const cork = new Mesh(geos.corkGeo, corkMat);
+      const cork = new Mesh(geos.corkGeo, createStopperMaterial(liq.uniforms));
       cork.position.set(0, BOTTLE_LOCAL_LIP_Y - 0.004, 0);
       cork.scale.setScalar(0.01);
       cork.visible = false;
@@ -385,7 +394,7 @@ export default {
         visual,
         proxy,
         proxyEntity,
-        liq,
+        liq, liqBackMesh, liqFrontMesh,
         meniscusMat,
         meniscusMesh,
         glassBackMat,
@@ -509,6 +518,7 @@ export default {
         b.reaction.dispose();
         b.meniscusMat.dispose();
         b.rim.material.dispose();
+        b.cork.material.dispose();
         b.glassBackMat.dispose();
         b.glassFrontMat.dispose();
         b.glowMat.dispose();
@@ -775,10 +785,10 @@ export default {
       const pulse = feeding && activePour?.src === b ? feeding.flight.pulse : 0;
       b.rim.material.uniforms.uWidth.value = (0.70 + 0.50 * clamp01(outlet.head / 0.022)) * (1 + 0.16 * pulse);
       u.uFront.value.set(outlet.end, neckRadius(outlet.end));
-      u.uFeed.value = b.held && !b.done ? 1 : 0;
+      u.uFeed.value = b.held && !b.done ? clamp01((outlet.end - NECK_Y) / (LIP_Y - NECK_Y)) : 0;
       u.uFill.value = fill;
       u.uTime.value = timeTotal;
-      b.meniscusMesh.visible = fill > 0;
+      b.liqBackMesh.visible = b.liqFrontMesh.visible = b.meniscusMesh.visible = fill > 0;
       if (b.meniscusMesh.visible) {
         const up = u.uLocalUp.value;
         const surface = b.surface;
@@ -787,6 +797,10 @@ export default {
         u.uHMax.value = surface.max;
         u.uCut.value = surface.height;
         u.uLayerBounds.value.set(surface.bounds);
+        // Convert the lag of the internal wave to the bottle frame. It only
+        // displaces visible seams, never the pressure at the lip.
+        u.uShear.value.set(m.layerX - m.x, 0, m.layerZ - m.z)
+          .multiplyScalar(0.56).clampLength(0, 0.14).applyQuaternion(_q1.copy(b.root.quaternion).invert());
 
         const mesh = b.meniscusMesh;
         const offset = surface.offset / Math.max(1e-5, Math.hypot(up.x, up.z));
@@ -806,7 +820,7 @@ export default {
       // Glass PBR + aura glow uniforms
       b.glassBackMat.uniforms.uFill.value = fill;
       const gU = b.glassFrontMat.userData.glassUniforms;
-      stepFilm(b.film, u.uLocalUp.value, fill > 0 ? u.uCut.value : -1, outlet.end, b.viscosity, dt);
+      stepFilm(b.film, u.uLocalUp.value, fill > 0 ? u.uCut.value : -1, outlet.end, b.viscosity, dt, u.uTopColor.value);
       gU.uFilmActive.value = b.film.active;
       gU.uHover.value = b.hover;
       gU.uTargetGlow.value = b.targetGlow;
@@ -864,13 +878,16 @@ export default {
         feeding.mat.uniforms.uColor.value.setHex(POTION_COLORS[p.colorIdx].hex);
         feeding.base = p.dst.units.length + p.unitProgress;
         const inside = getMouth(p.dst, _mouth).distanceTo(poolPosition(p.dst, _v3));
-        startFlight(feeding.flight, lip, p.rate, gap, inside);
+        startFlight(feeding.flight, lip, p.rate, gap, inside, p.src.viscosity);
       }
       const f = feeding.flight;
       feeding.height = p.height01;
       const remaining = p.maxUnits - p.doneUnits - p.unitProgress;
       const amount = emitLiquid(f, dt, lip, p.rate, remaining);
-      if (f.glug) audio.glug(p.src.root.position, visibleFill(p.src));
+      if (f.glug) {
+        p.src.impact.intake(p.src.radial, f.viscosity);
+        audio.glug(p.src.root.position, visibleFill(p.src));
+      }
       return amount;
     }
 
@@ -1192,6 +1209,8 @@ export default {
         for (const b of held) advanceLiquid(b, dt);
 
         // ---- Pouring: the neck and lip must be wet before transfer ----
+        // About 10 cm from the neck. Keep inverse-square lighting below
+        // clipping so brass stays legible next to a bright pour.
         let wantLightIntensity = 0;
         let streamOn = false;
         if (pourer && assistTarget) {
@@ -1201,7 +1220,7 @@ export default {
           potionLight.color.setHex(topHex);
           const dl = getMouth(assistTarget, _v3);
           potionLight.position.set(dl.x, dl.y + 0.05, dl.z + 0.09);
-          wantLightIntensity = 1.15;
+          wantLightIntensity = 0.055;
 
           const lip = getLipPos(src, _v2);
           const gap = lip.y - dl.y;
@@ -1246,7 +1265,7 @@ export default {
                 syncBottleColors(p.dst, [...p.dst.units, p.colorIdx]);
                 streamOn = true;
                 const k = clamp01((p.rate - 0.55) / 2.7);
-                wantLightIntensity = 1.4 + k * 0.8;
+                wantLightIntensity = 0.065 + k * 0.045;
                 // Controllers rumble with the flow (tracked hands have no motor)
                 buzzT -= dt;
                 if (buzzT <= 0) {
@@ -1284,7 +1303,7 @@ export default {
           if (b.units.length) {
             potionLight.color.setHex(POTION_COLORS[b.units[b.units.length - 1] % POTION_COLORS.length].hex);
             potionLight.position.set(b.root.position.x, b.root.position.y, b.root.position.z + 0.10);
-            wantLightIntensity = 0.55;
+            wantLightIntensity = 0.032;
           }
         }
         potionLight.intensity += (wantLightIntensity - potionLight.intensity) * Math.min(1, dt * 10);
@@ -1412,7 +1431,6 @@ export default {
         grabMat.dispose();
         haloGeo.dispose();
         collarMat.dispose();
-        corkMat.dispose();
         stageEntity.dispose({ disposeResources: false });
         if (import.meta.env.DEV) delete window.__potions;
       },

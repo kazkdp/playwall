@@ -14,7 +14,7 @@ function fallTime(speed, distance) {
 }
 
 function sample() {
-  return { t: 0, x: 0, y: 0, z: 0, flow: 0, phase: 0, volume: 0 };
+  return { t: 0, x: 0, y: 0, z: 0, vx: 0, vz: 0, flow: 0, phase: 0, volume: 0 };
 }
 
 export function createFlight() {
@@ -25,18 +25,35 @@ export function createFlight() {
 }
 
 function record(f, lip, flow) {
+  const last = f.history[f.index];
   f.index = (f.index + 1) % HISTORY;
   f.count = Math.min(HISTORY, f.count + 1);
   const s = f.history[f.index];
   s.x = lip.x; s.y = lip.y; s.z = lip.z;
+  // Carry a little of the moving lip's momentum into the unsupported jet.
+  // Reject discontinuities when tracking resumes or the low side flips.
+  const dt = last ? f.time - last.t : 0;
+  s.vx = s.vz = 0;
+  if (dt > 0) {
+    const vx = (s.x - last.x) / dt, vz = (s.z - last.z) / dt;
+    const speed = Math.hypot(vx, vz);
+    if (speed < 2) {
+      const gain = Math.min(1, 0.38 / Math.max(0.001, speed));
+      const k = 1 - Math.exp(-dt / 0.043);
+      s.vx = last.vx + k * (vx * gain - last.vx);
+      s.vz = last.vz + k * (vz * gain - last.vz);
+    }
+  }
   s.flow = flow;
   s.phase = f.phase;
   s.t = f.time;
   s.volume = f.volume;
 }
 
-export function startFlight(f, lip, rate, outside, inside) {
+export function startFlight(f, lip, rate, outside, inside, viscosity = 0) {
   f.live = f.feeding = true;
+  f.emitted = false;
+  f.viscosity = clamp01(viscosity);
   f.index = -1;
   f.cursor = f.count = f.time = f.phase = f.volume = f.landed = 0;
   f.age = f.tail = f.head = f.separation = 0;
@@ -45,7 +62,7 @@ export function startFlight(f, lip, rate, outside, inside) {
   f.arrivalPhase = f.arrivalFlow = 0;
   f.satellite = -1;
   f.pulse = 0;
-  f.speed = 0.28 + 0.15 * rate;
+  f.speed = (0.28 + 0.15 * rate) * (1 - 0.19 * f.viscosity);
   f.outside = outside;
   f.duration = fallTime(f.speed, outside + inside);
   f.mouthTime = fallTime(f.speed, outside);
@@ -60,9 +77,12 @@ export function emitLiquid(f, dt, lip, rate, remaining) {
   const last = f.phase;
   const hz = (8.6 - 4.9 * strength) * (1 + 0.13 * Math.sin(f.time * 11 + strength));
   f.time += dt;
-  f.phase += hz * dt;
+  f.emitted = true;
+  f.phase += hz * (1 - 0.21 * f.viscosity) * dt;
   const beat = Math.sin(2 * Math.PI * f.phase);
   f.pulse = beat * (0.66 - 0.30 * strength) + (1 - 2 * beat * beat) * 0.16;
+  // Thick liquids damp pressure fluctuations without changing the target rate.
+  f.pulse *= 1 - 0.43 * f.viscosity;
   f.glug = strength > 0.32 && Math.floor(last) < Math.floor(f.phase);
   if (f.glug && f.mouthTime > 0.095 && f.time - f.satellite > f.mouthTime) {
     f.satellite = f.time;
@@ -90,6 +110,8 @@ export function sampleFlight(f, age) {
   s.x = a.x + (b.x - a.x) * k;
   s.y = a.y + (b.y - a.y) * k;
   s.z = a.z + (b.z - a.z) * k;
+  s.vx = a.vx + (b.vx - a.vx) * k;
+  s.vz = a.vz + (b.vz - a.vz) * k;
   s.flow = a.flow + (b.flow - a.flow) * k;
   s.phase = a.phase + (b.phase - a.phase) * k;
   s.volume = a.volume + (b.volume - a.volume) * k;
@@ -102,10 +124,14 @@ export function advanceFlight(f, dt, inside) {
   f.firstContact = f.surge = f.bead = false;
   f.arrivalFlow = 0;
   if (!f.live) return;
-  if (!f.feeding) {
+  // finishActivePour can close the tap between emission and advance. That
+  // frame has already elapsed. Do not skip the first length of the tail.
+  if (!f.feeding && !f.emitted) {
     f.age += dt;
     f.time += dt;
   }
+
+  f.emitted = false;
 
   // Recalculate the delay as the receiving pool rises. Bound the change so
   // moving a bottle cannot reverse the flow or make an airborne drop hover.
@@ -117,7 +143,7 @@ export function advanceFlight(f, dt, inside) {
 
   // Surface tension pulls the thread ahead of the last two beads. They are
   // made from the already emitted tail, never spawned at a departing wrist.
-  const pinch = clamp01(f.age / 0.065);
+  const pinch = clamp01(f.age / (0.065 + 0.045 * f.viscosity));
   f.separation = Math.min(0.083, (f.time - f.age) * 0.55, f.duration * 0.51)
     * pinch * pinch * (3 - 2 * pinch);
   f.tail = f.age + f.separation;
@@ -153,4 +179,33 @@ export function advanceFlight(f, dt, inside) {
     f.surge = Math.floor(s.phase) > Math.floor(f.arrivalPhase);
     f.arrivalPhase = s.phase;
   }
+}
+
+// Stage-local jet, shared by the strand and its detached beads. The free
+// flight is nearly ballistic, then the last bend enters along the receiver
+// axis. The guide remains centred even if either hand moves after release.
+export function traceStream(f, age, mouth, up, end, out) {
+  const s = sampleFlight(f, age);
+  const d = distanceFallen(f.speed, age);
+  const entry = distanceFallen(f.speed, f.mouthTime);
+  if (age < f.mouthTime) {
+    const t = age / f.mouthTime, left = 1 - t;
+    const turn = t * t * t * left;
+    const follow = left - turn;
+    const drift = age * left * left;
+    const slope = (f.speed + GRAVITY * f.mouthTime) * f.mouthTime / Math.max(0.5, up.y);
+    const curve = Math.min(0.14, slope) * turn;
+    const sway = turn * Math.min(0.014, entry * 0.12) * (1 - 0.68 * f.viscosity);
+    out.x = mouth.x + (s.x - mouth.x) * follow + s.vx * drift + up.x * curve + sway * Math.sin(4.6 * s.phase);
+    out.z = mouth.z + (s.z - mouth.z) * follow + s.vz * drift + up.z * curve + sway * Math.sin(7.3 * s.phase);
+    out.y = s.y + (mouth.y - s.y) * d / entry;
+  } else {
+    const inside = distanceFallen(f.speed, f.duration) - entry;
+    const t = clamp01((d - entry) / Math.max(0.0001, inside));
+    const guide = t * (1 - t) * inside;
+    out.x = mouth.x + (end.x - mouth.x) * t*t - up.x * guide;
+    out.y = mouth.y + (end.y - mouth.y) * t*t - up.y * guide;
+    out.z = mouth.z + (end.z - mouth.z) * t*t - up.z * guide;
+  }
+  return s.flow;
 }

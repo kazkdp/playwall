@@ -157,6 +157,7 @@ export function createSlosh() {
   return {
     ready: false, px: 0, py: 0, pz: 0, qx: 0, qy: 0, qz: 0, qw: 1,
     vx: 0, vy: 0, vz: 0, x: 0, z: 0, dx: 0, dz: 0,
+    layerX: 0, layerZ: 0, layerVX: 0, layerVZ: 0,
     heave: 0, dHeave: 0, speed: 0,
   };
 }
@@ -182,6 +183,7 @@ export function stepSlosh(m, pos, q, fill, dt, viscosity = 0) {
   if (!m.ready || dt > 0.10 || x * x + y * y + z * z > 0.12 ** 2 || Math.abs(dot) < 0.8 || fill <= 0) {
     m.ready = true;
     m.vx = m.vy = m.vz = m.x = m.z = m.dx = m.dz = 0;
+    m.layerX = m.layerZ = m.layerVX = m.layerVZ = 0;
     m.heave = m.dHeave = m.speed = 0;
     return;
   }
@@ -219,10 +221,19 @@ export function stepSlosh(m, pos, q, fill, dt, viscosity = 0) {
     m.z += m.dz * h;
     m.dHeave += (lift - 900 * m.heave - (13 + 6 * viscosity) * m.dHeave) * h;
     m.heave += m.dHeave * h;
+    // The submerged interfaces follow the bulk wave with a slower response.
+    // Keep them in stage space like the free surface, even on a wrist roll.
+    m.layerVX += (115 * (m.x - m.layerX) - (10 + viscosity * 4) * m.layerVX) * h;
+    m.layerVZ += (115 * (m.z - m.layerZ) - (10 + viscosity * 4) * m.layerVZ) * h;
+    m.layerX += m.layerVX * h;
+    m.layerZ += m.layerVZ * h;
   }
   // Sleep at sub-pixel motion so resting bottles reuse their volume solution.
   if (Math.abs(m.x) + Math.abs(m.z) + (Math.abs(m.dx) + Math.abs(m.dz)) / omega < 0.0003) {
     m.x = m.z = m.dx = m.dz = 0;
+  }
+  if (Math.abs(m.layerX) + Math.abs(m.layerZ) + 0.1 * (Math.abs(m.layerVX) + Math.abs(m.layerVZ)) < 0.0003) {
+    m.layerX = m.layerZ = m.layerVX = m.layerVZ = 0;
   }
   if (Math.abs(m.heave) + Math.abs(m.dHeave) / 30 < 0.000005) m.heave = m.dHeave = 0;
 }
@@ -289,13 +300,14 @@ export const FILM_SAMPLES = 6;
 export function createFilm() {
   return {
     planes: new Float32Array(4 * FILM_SAMPLES),
+    colors: new Float32Array(3 * FILM_SAMPLES), r: 1, g: 1, b: 1,
     limits: new Float32Array(2 * FILM_SAMPLES), // neck end, remaining life
     cursor: 0, delay: 0, active: false,
     x: 0, y: 1, z: 0, cut: -1, end: NECK_Y,
   };
 }
 
-export function stepFilm(f, up, cut, end, viscosity, dt) {
+export function stepFilm(f, up, cut, end, viscosity, dt, tint) {
   const life = 0.64 + 0.48 * viscosity;
   if (f.active) {
     f.active = false;
@@ -313,6 +325,9 @@ export function stepFilm(f, up, cut, end, viscosity, dt) {
     f.planes[4*i+1] = f.y;
     f.planes[4*i+2] = f.z;
     f.planes[4*i+3] = f.cut;
+    f.colors[3*i] = f.r;
+    f.colors[3*i+1] = f.g;
+    f.colors[3*i+2] = f.b;
     f.limits[2*i] = f.end;
     f.limits[2*i+1] = 1;
     f.cursor = (i + 1) % FILM_SAMPLES;
@@ -321,4 +336,5 @@ export function stepFilm(f, up, cut, end, viscosity, dt) {
   }
   f.x = up.x; f.y = up.y; f.z = up.z;
   f.cut = cut; f.end = end;
+  if (tint) { f.r = tint.r; f.g = tint.g; f.b = tint.b; }
 }

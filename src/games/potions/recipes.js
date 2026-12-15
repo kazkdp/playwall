@@ -1,5 +1,5 @@
-// Keyed by the visible colour. Viscosity affects settling and drainage only,
-// so every recipe still uses the same aiming, transfer and stopping rules.
+// The visible colour controls slosh, drainage, flight and splash response.
+// Aiming, target pour rate and whole-unit transfer rules are shared.
 export const RECIPES = {
   cyan:    { viscosity: 0,    motif: [2, 4, 7, 9] }, // frost
   amber:   { viscosity: 1,    motif: [0, 2, 4, 5] }, // sun

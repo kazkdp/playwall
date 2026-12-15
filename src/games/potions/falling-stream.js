@@ -3,7 +3,8 @@
 import {
   BufferGeometry, Float32BufferAttribute, DynamicDrawUsage, Vector3, Color, ShaderMaterial,
 } from '@iwsdk/core';
-import { GRAVITY, distanceFallen, sampleFlight, createFlight } from './stream-physics.js';
+import { ROOM_REFLECTION } from './optics.js';
+import { GRAVITY, distanceFallen, traceStream, createFlight } from './stream-physics.js';
 
 const SECTIONS = 64;
 const SIDES = 12;
@@ -42,6 +43,7 @@ void main() {
 }
 `;
 const fragmentShader = /* glsl */ `
+${ROOM_REFLECTION}
 varying vec3 vColor;
 varying vec3 vNormalW;
 varying vec3 vEye;
@@ -51,6 +53,7 @@ void main() {
   float nv = clamp(dot(n, v), 0.0, 1.0);
   float edge = (1.0 - nv) * (1.0 - nv);
   vec3 reflection = reflect(-v, n);
+  vec3 room = roomReflection(n, v);
   float key = pow(max(0.0, dot(reflection, normalize(vec3(-0.74, 0.32, 0.6)))), 20.0);
   float strip = pow(max(0.0, dot(normalize(reflection.xz), vec2(0.8, 0.6))), 42.0);
   #ifdef AIR_BUBBLE
@@ -59,12 +62,13 @@ void main() {
     float rim = smoothstep(0.24, 0.90, 1.0 - nv);
     float lower = pow(max(0.0, dot(reflection, normalize(vec3(0.2, -0.9, 0.35)))), 5.0);
     float shine = key + 0.42 * lower + 0.78 * rim;
-    vec3 film = vColor * (0.24 + 0.48 * rim) + vec3(0.93, 0.99, 1.0) * shine;
+    vec3 film = vColor * (0.10 + 0.36 * rim) + vec3(0.93, 0.99, 1.0) * shine + room * 0.29;
     gl_FragColor = vec4(film, min(0.97, 0.25 + shine));
   #else
-    float shine = key * 0.72 + strip * 0.45 + edge * 0.28;
-    vec3 body = vColor * (0.90 + 0.36 * nv + 0.76 * edge);
-    gl_FragColor = vec4(body + vec3(1.0, 0.98, 0.91) * shine, min(1.0, 0.82 + edge * 0.16 + shine * 0.25));
+    float shine = key * 0.66 + strip * 0.48 + edge * 0.24;
+    vec3 body = vColor * (0.54 + 0.65 * nv * nv + 0.34 * edge);
+    vec3 gleam = room * (0.16 + 0.29 * edge) + vec3(1.0, 0.98, 0.91) * shine;
+    gl_FragColor = vec4(body + gleam, min(1.0, 0.76 + edge * 0.20 + gleam.g * 0.30));
   #endif
 }
 `;
@@ -99,34 +103,6 @@ export function createFallingStream() {
   const radii = new Float32Array(RINGS);
   const tangent = new Vector3(), axis = new Vector3(), side = new Vector3();
   const drop = new Vector3(), direction = new Vector3();
-
-  // Sample the actual historic lip position for each section. Gravity drives
-  // descent, while gentle sideways guidance keeps the jet inside a tilted neck.
-  function path(out, age, mouth, up, end) {
-    const f = flight;
-    const s = sampleFlight(f, age);
-    const d = distanceFallen(f.speed, age);
-    const entry = distanceFallen(f.speed, f.mouthTime);
-    if (age < f.mouthTime) {
-      const t = age / f.mouthTime, left = 1 - t;
-      const curve = t * left * Math.min(0.07, entry);
-      out.set(
-        mouth.x + (s.x - mouth.x) * left * left + up.x * curve,
-        s.y + (mouth.y - s.y) * d / entry,
-        mouth.z + (s.z - mouth.z) * left * left + up.z * curve
-      );
-      // Small travelling bends are strongest in the unsupported middle.
-      const sway = t * left * Math.min(0.016, entry * 0.095);
-      out.x += sway * Math.sin(4.6 * s.phase + age * 10);
-      out.z += sway * Math.sin(7.3 * s.phase - age * 8);
-    } else {
-      const inside = distanceFallen(f.speed, f.duration) - entry;
-      const u = clamp01((d - entry) / Math.max(0.0001, inside));
-      const guide = inside * 0.5;
-      out.lerpVectors(mouth, end, u * u).addScaledVector(up, -2 * (1 - u) * u * guide);
-    }
-    return s.flow;
-  }
 
   // Parallel transport avoids a sudden twist when the pour crosses a world axis.
   function sweep(first, last) {
@@ -172,14 +148,17 @@ export function createFallingStream() {
         const t = (i - split) / Math.max(1, SECTIONS - split);
         const age = i < split ? tail + (pivot - tail) * i / split
           : split === SECTIONS ? head : pivot + (head - pivot) * t * (1.75 - 0.75 * t);
-        const flow = path(centres[i], age, mouth, up, end);
+        const flow = traceStream(f, age, mouth, up, end, centres[i]);
         const d = distanceFallen(speed, age);
         // Continuity: cross-sectional area shrinks as the falling jet speeds up.
         const stretch = Math.sqrt(speed / (speed + GRAVITY * age));
         const pinch = clamp01((flow - 0.28) / 0.24);
         const thread = 1 - (1 - pinch) * clamp01(d / 0.035);
-        const corrugation = 1 + 0.065 * Math.sin(15.2 * f.scratch.phase + age * 7);
-        let radius = Math.min(0.0061, 0.00365 * Math.sqrt(flow)) * stretch * thread * corrugation;
+        // Slower, syrupy jets are wider at the lip for the same volumetric
+        // rate. Capillary ripples are advected with the recorded gulp.
+        const corrugation = 1 + (0.085 - 0.063 * f.viscosity) * Math.sin(15.2 * f.scratch.phase + age * 7);
+        const width = Math.min(0.0061, 0.00365 * Math.sqrt(flow)) / Math.sqrt(1 - 0.19 * f.viscosity);
+        let radius = width * stretch * thread * corrugation;
         if (f.time < duration) {
           const tip = clamp01((endD - d) / 0.010);
           radius *= Math.sqrt(tip * (2 - tip)) * (1 + 0.55 * Math.sin(Math.PI * tip));
@@ -189,7 +168,7 @@ export function createFallingStream() {
           radius *= 1 + 1.18 * wet * wet * wet;
         }
         if (!f.feeding) {
-          const back = clamp01((d - startD) / 0.014);
+          const back = clamp01((d - startD) / (0.014 + 0.012 * f.viscosity));
           radius *= Math.sqrt(back * (2 - back)) * (1 + 0.28 * Math.sin(Math.PI * back));
         }
         radii[i] = radius;
@@ -202,18 +181,18 @@ export function createFallingStream() {
     let drops = 0;
     for (let i = 0; i < 3; i++) {
       const satellite = i === 2;
-      if (!satellite && f.feeding) continue;
+      if (!satellite && !f.separation) continue;
       const age = satellite ? f.time - f.satellite : f.age + f.separation * (i ? 0 : 0.48);
       if (age >= duration || (satellite && (age >= mouthTime || age < tail))) continue;
-      path(drop, age, mouth, up, end);
-      path(direction, age + 0.0005, mouth, up, end);
+      traceStream(f, age, mouth, up, end, drop);
+      traceStream(f, age + 0.0005, mouth, up, end, direction);
       direction.sub(drop).normalize();
       let size = (i ? 0.0028 : 0.0041) * clamp01(f.separation / 0.014);
       if (satellite) {
         const spread = Math.sin(Math.PI * age / mouthTime);
         drop.x += f.side * spread * 0.011;
         drop.z += spread * 0.005;
-        size = 0.0022 * Math.sqrt(spread);
+        size = 0.0022 * (1 - 0.58 * f.viscosity) * Math.sqrt(spread);
       }
       const first = SECTIONS + 1 + drops * DROP_RINGS;
       for (let j = 0; j < DROP_RINGS; j++) {

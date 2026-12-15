@@ -4,12 +4,13 @@
 //   2: Liquid back wall (BackSide, transparent Beer-Lambert absorption + far-depth bubbles)
 //   3: True 3D Meniscus water surface (DoubleSide, matched wave sign, capillary rim + wet spec)
 //   4: Liquid front wall (FrontSide, transparent Beer-Lambert jewel body + near-depth bubbles + caustics)
-//   5: Outer glass front wall (MeshPhysicalMaterial PBR clearcoat + IWSDK room IBL + 360° graduation rings)
+//   5: Outer glass front wall (MeshPhysicalMaterial PBR + IWSDK room IBL + 360° graduation rings)
 import {
-  LatheGeometry, PlaneGeometry, BufferGeometry, Float32BufferAttribute, TorusGeometry,
-  MeshPhysicalMaterial, Vector2, Vector3, Vector4, Matrix4, ShaderMaterial, Color,
+  LatheGeometry, PlaneGeometry, BufferGeometry, Float32BufferAttribute,
+  MeshPhysicalMaterial, MeshStandardMaterial, Vector2, Vector3, Vector4, Matrix4, ShaderMaterial, Color,
   DoubleSide, FrontSide, BackSide,
 } from '@iwsdk/core';
+import { ROOM_REFLECTION } from './optics.js';
 import { CAVITY, FILM_SAMPLES, LIQUID_RADIUS, LIQUID_MIN_Y, LIQUID_MAX_Y, LIP_Y, LIP_INNER_R } from './liquid-physics.js';
 
 // Heroic ~25 cm tall uniform cylindrical apothecary tube (exact 4.0 cm per unit!)
@@ -18,39 +19,41 @@ export const BOTTLE_LOCAL_LIP_Y = LIP_Y;
 export const BOTTLE_OUTER_R     =  0.034; // 6.8 cm outer tube diameter
 
 export function createBottleGeometries() {
-  // 1. Tall chunky blown-glass apothecary tube (~25 cm tall, heavy crystal foot, flared lip)
+  // Slightly recessed punt, two bevels at the heel, cylindrical measuring
+  // body and a rolled lip returning down the inside of the neck. The top
+  // opening, grip radius, ledge contact and stream takeoff stay fixed.
   const glassPts = [
-    new Vector2(0.000, BOTTLE_BOTTOM_Y),
-    new Vector2(0.025, BOTTLE_BOTTOM_Y),
-    new Vector2(0.032, -0.110),
-    new Vector2(0.0345, -0.098),
-    new Vector2(BOTTLE_OUTER_R, -0.088),
-    new Vector2(BOTTLE_OUTER_R,  0.070),
-    new Vector2(0.032,  0.082),
-    new Vector2(0.024,  0.093),
-    new Vector2(0.0205, 0.100),
-    new Vector2(0.0205, 0.122),
-    new Vector2(0.0265, 0.131),
-    new Vector2(0.0275, BOTTLE_LOCAL_LIP_Y),
-    new Vector2(LIP_INNER_R, BOTTLE_LOCAL_LIP_Y),
-    new Vector2(0.0175, 0.125),
-  ];
-  const glassGeo = new LatheGeometry(glassPts, 32);
-  glassGeo.computeVertexNormals();
+    [0, -0.107], [0.012, -0.108], [0.020, -0.112],
+    [0.023, BOTTLE_BOTTOM_Y], [0.029, BOTTLE_BOTTOM_Y],
+    [0.032, -0.113], [0.034, -0.110], [0.0345, -0.106],
+    [0.0345, -0.102], [0.0336, -0.100], [0.0336, -0.098],
+    [BOTTLE_OUTER_R, -0.095], [BOTTLE_OUTER_R, -0.088],
+    [BOTTLE_OUTER_R, 0.062], [BOTTLE_OUTER_R, 0.070],
+    [0.0334, 0.076], [0.0315, 0.082], [0.028, 0.087],
+    [0.023, 0.092], [0.021, 0.096], [0.0205, 0.100],
+    [0.0205, 0.119], [0.021, 0.123], [0.023, 0.126],
+    [0.0265, 0.128], [0.0275, 0.130], [0.0275, 0.133],
+    [0.0268, 0.135], [0.025, LIP_Y], [LIP_INNER_R, LIP_Y],
+    [0.0208, 0.133], [0.0175, 0.125], [0.0165, 0.099],
+  ].map(([r, y]) => new Vector2(r, y));
+  // Keep LatheGeometry's analytic normals across the UV seam.
+  const glassGeo = new LatheGeometry(glassPts, 48);
 
   // 2. Close the inner cavity at both ends of the physics profile.
   const liqPts = CAVITY.map(([y, r]) => new Vector2(r, y));
   liqPts.unshift(new Vector2(0, LIQUID_MIN_Y));
   liqPts.push(new Vector2(0, CAVITY.at(-1)[0]));
-  const liquidGeo = new LatheGeometry(liqPts, 40);
-  liquidGeo.computeVertexNormals();
+  const liquidGeo = new LatheGeometry(liqPts, 48);
 
   // 3. Polar grid disc for true 3D water meniscus surface
   const meniscusGeo = buildMeniscusDiscGeometry(0.13, 22, 48);
 
-  // 4. Sculpted metallic brass collar ring around bottle neck
-  const collarGeo = new TorusGeometry(0.0218, 0.0036, 12, 28);
-  collarGeo.rotateX(Math.PI / 2);
+  // Turned brass ferrule. Rounded rails flank the recessed channel.
+  const collarGeo = new LatheGeometry([
+    [0.0205, -0.004], [0.0235, -0.005], [0.0246, -0.0043],
+    [0.0248, -0.0032], [0.0237, -0.0023], [0.0237, 0.0023],
+    [0.0248, 0.0032], [0.0246, 0.0043], [0.0235, 0.005], [0.0205, 0.004],
+  ].map(([r, y]) => new Vector2(r, y)), 40);
 
   // 5. Chunky beveled cork stopper + wax top seal
   const corkPts = [
@@ -60,14 +63,49 @@ export function createBottleGeometries() {
     new Vector2(0.022,   0.010),
     new Vector2(0.0225,  0.020),
     new Vector2(0.0195,  0.024),
-    new Vector2(0.000,   0.024),
+    new Vector2(0.0165,  0.024),
+    new Vector2(0.0155,  0.023),
+    new Vector2(0.0145,  0.024),
+    new Vector2(0.013,   0.025),
+    new Vector2(0.000,   0.025),
   ];
-  const corkGeo = new LatheGeometry(corkPts, 22);
-  corkGeo.computeVertexNormals();
+  const corkGeo = new LatheGeometry(corkPts, 36);
 
   // Parameter grid for the short sheet curling over the rim.
   const rimGeo = new PlaneGeometry(1, 1, 18, 14);
   return { glassGeo, liquidGeo, meniscusGeo, collarGeo, corkGeo, rimGeo };
+}
+
+// The cork and stamped wax share one draw. The seal is readable from
+// above when a finished bottle is below the player's eye line.
+export function createStopperMaterial(liquid) {
+  const mat = new MeshStandardMaterial({ color: 0xc28346, roughness: 0.76 });
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.uSeal = liquid.uTopColor;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vStopper;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvStopper = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vStopper;\nuniform vec3 uSeal;')
+      .replace('#include <color_fragment>', `
+        #include <color_fragment>
+        float r = length(vStopper.xz);
+        float wax = step(0.0228, vStopper.y) * (1.0 - smoothstep(0.0145, 0.0155, r));
+        vec3 cell = floor(vStopper * vec3(590.0, 1050.0, 590.0));
+        vec3 h = fract(cell * vec3(0.1031, 0.1030, 0.0973));
+        h += dot(h, h.yzx + 33.33);
+        float grain = fract((h.x + h.y) * h.z);
+        diffuseColor.rgb *= 0.67 + grain * 0.45 - 0.32 * step(0.90, grain);
+        vec2 p = abs(vStopper.xz);
+        float star = max(p.x, p.y) + 2.4 * min(p.x, p.y);
+        float stamp = 1.0 - smoothstep(0.0080, 0.0095, star);
+        stamp += 1.0 - smoothstep(0.00025, 0.00085, abs(r - 0.011));
+        vec3 seal = mix(uSeal * 0.65 + vec3(0.015), vec3(1.0, 0.67, 0.22), stamp);
+        diffuseColor.rgb = mix(diffuseColor.rgb, seal, wax);
+      `)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.32, wax);');
+  };
+  return mat;
 }
 
 function buildMeniscusDiscGeometry(maxRadius, rings, segs) {
@@ -149,7 +187,7 @@ float surfaceWave(vec2 p) {
   float barrel = smoothstep(-0.086, -0.076, q.y) * (1.0 - smoothstep(0.064, 0.073, q.y));
   float climb = 1.0 - smoothstep(0.0, 0.005, ${LIQUID_RADIUS} - length(q.xz));
   float wave = side + lift + barrel * (0.0019 * climb - 0.00030);
-  if (uImpact.w == 0.0) return wave;
+  if (uImpact.w == 0.0 && uWake.w == 0.0) return wave;
 
   // The displaced core heaps up in a low collar. Each passing crest carries
   // a trough of its own, so successive drops can interfere.
@@ -175,13 +213,39 @@ float surfaceWave(vec2 p) {
           * bell((r - uImpact.z) / 0.0048);
   }
   // Roll the advancing film down to the glass as it spreads across the foot.
-  if (uImpact.w < 0.045) {
+  if (uImpact.w > 0.0 && uImpact.w < 0.045) {
     float margin = uImpact.w - r;
     float foot = uMeniscusMatrix[3].y + dot(p, vec2(uMeniscusMatrix[0].y, uMeniscusMatrix[2].y));
     wave += 0.0012 * bell((margin - 0.003) / 0.0028);
     wave = mix(${LIQUID_MIN_Y} - foot, wave, smoothstep(0.0, 0.003, margin));
   }
   return wave;
+}
+`;
+
+// All optical passes must see the same moving interface through the glass.
+// Taper displacement to zero at the free surface as a layer empties.
+const GLSL_LAYERS = /* glsl */ `
+uniform vec3 uShear;
+uniform float uFeed;
+
+float layerHeight(vec3 pos, float height, float cut) {
+  float tilt = clamp(dot(pos, uShear), -0.005, 0.005);
+  float displaced = height + tilt * smoothstep(0.0, 0.014, cut - height);
+  // The puzzle draws the top layer first. Bend the visible interface down
+  // into the shoulder as the actual wet front climbs the throat. This keeps
+  // a continuous path to the lip even when the neck is below the base.
+  float pull = uFeed * smoothstep(0.031, 0.092, pos.y);
+  return mix(displaced, max(displaced, cut), pull);
+}
+
+vec3 sampleLayerColor(float height, float bounds[3], vec3 cols[4]) {
+  float soft = 0.0011;
+  vec3 c = cols[0];
+  c = mix(c, cols[1], smoothstep(bounds[0] - soft, bounds[0] + soft, height));
+  c = mix(c, cols[2], smoothstep(bounds[1] - soft, bounds[1] + soft, height));
+  c = mix(c, cols[3], smoothstep(bounds[2] - soft, bounds[2] + soft, height));
+  return c;
 }
 `;
 
@@ -203,17 +267,11 @@ float surfaceHeight(vec3 pos, float h, float cut) {
   return cut + surfaceWave(p) * (1.0 - smoothstep(0.078, 0.099, pos.y));
 }
 
-vec3 sampleLayerColor(float height, float bounds[3], vec3 cols[4]) {
-  float soft = 0.0011;
-  vec3 c = cols[0];
-  c = mix(c, cols[1], smoothstep(bounds[0] - soft, bounds[0] + soft, height));
-  c = mix(c, cols[2], smoothstep(bounds[1] - soft, bounds[1] + soft, height));
-  c = mix(c, cols[3], smoothstep(bounds[2] - soft, bounds[2] + soft, height));
-  return c;
-}
+${GLSL_LAYERS}
 `;
 
 const LIQUID_VERT = /* glsl */ `
+varying vec3 vLocalEye;
 uniform vec2 uFront; // current end height and inner radius
 varying vec3 vLocalPos;
 varying vec3 vWorldNormal;
@@ -230,7 +288,8 @@ void main() {
   }
   vec4 worldPos = modelMatrix * vec4(vLocalPos, 1.0);
   vWorldNormal = normalize(mat3(modelMatrix) * normal);
-  vViewDir = normalize(cameraPosition - worldPos.xyz);
+  vViewDir = cameraPosition - worldPos.xyz;
+  vLocalEye = vViewDir * mat3(modelMatrix);
   gl_Position = projectionMatrix * viewMatrix * worldPos;
 }
 `;
@@ -238,7 +297,6 @@ void main() {
 // ---- Pass 2: Liquid Back Inner Wall (translucent optical depth + far-side stereo bubbles) ----
 const LIQUID_BACK_FRAG = /* glsl */ `
 uniform vec3 uTopColor;
-uniform float uFeed;
 uniform vec3 uLocalUp;
 uniform float uCut;
 uniform float uHMin;
@@ -264,7 +322,8 @@ void main() {
   if (h > hCut) discard;
 
   float tNorm = clamp((h - uHMin) / span, 0.0, 1.0);
-  vec3 baseCol = sampleLayerColor(h, uLayerBounds, uColors);
+  float layerH = layerHeight(vLocalPos, h, uCut);
+  vec3 baseCol = sampleLayerColor(layerH, uLayerBounds, uColors);
   // The puzzle always draws from the top colour, even if the bottle is
   // inverted far enough to put a different layer against the shoulder.
   float feed = uFeed * smoothstep(0.080, 0.101, vLocalPos.y);
@@ -278,7 +337,7 @@ void main() {
   vec2 cell = floor(uvFar);
   vec2 f = fract(uvFar) - 0.5;
   float hv = hash21(cell);
-  float farBubble = step(0.80, hv) * smoothstep(0.24, 0.06, length(f)) * (0.5 + 0.5 * sin(uTime * 3.5 + hv * 15.0));
+  float farBubble = step(0.80, hv) * (1.0 - smoothstep(0.06, 0.24, length(f))) * (0.5 + 0.5 * sin(uTime * 3.5 + hv * 15.0));
 
   // Rich Beer-Lambert deep back interior tint
   vec3 deepTint = baseCol * (0.58 + 0.24 * caustic) + baseCol * baseCol * 0.22;
@@ -290,9 +349,9 @@ void main() {
 
 // ---- Pass 4: Liquid Front Wall (Beer-Lambert translucent water/elixir — ZERO mercury look!) ----
 const LIQUID_FRONT_FRAG = /* glsl */ `
+varying vec3 vLocalEye;
 uniform vec2 uFront;
 uniform vec3 uTopColor;
-uniform float uFeed;
 uniform vec3 uLocalUp;
 uniform float uCut;
 uniform float uHMin;
@@ -320,14 +379,15 @@ void main() {
   if (h > hCut) discard;
 
   float tNorm = clamp((h - uHMin) / span, 0.0, 1.0);
-  vec3 baseCol = sampleLayerColor(h, uLayerBounds, uColors);
+  float layerH = layerHeight(vLocalPos, h, uCut);
+  vec3 baseCol = sampleLayerColor(layerH, uLayerBounds, uColors);
   // The puzzle always draws from the top colour, even if the bottle is
   // inverted far enough to put a different layer against the shoulder.
   float feed = uFeed * smoothstep(0.080, 0.101, vLocalPos.y);
   baseCol = mix(baseCol, uTopColor, feed);
 
   // Subtle realistic optical meniscus seams between distinct stacked color layers
-  vec3 dist = (vec3(h) - vec3(uLayerBounds[0], uLayerBounds[1], uLayerBounds[2])) / 0.0013;
+  vec3 dist = (vec3(layerH) - vec3(uLayerBounds[0], uLayerBounds[1], uLayerBounds[2])) / 0.0013;
   vec3 seams = exp(-dist * dist);
   float layerSeam = clamp(dot(seams, vec3(uColorDiffs[0], uColorDiffs[1], uColorDiffs[2])), 0.0, 1.0);
 
@@ -338,9 +398,20 @@ void main() {
   float ndv = clamp(dot(N, V), 0.0, 1.0);
   float edge = pow(1.0 - ndv, 1.8);
 
-  // Beer-Lambert optical thickness: clear luminous stained-glass center, rich saturated edge
-  // (NO metallic white/silver chrome Fresnel!)
-  vec3 transCol = mix(baseCol * 1.15 + vec3(0.05), baseCol * 0.72 + baseCol * baseCol * 0.35, edge);
+  // Estimate the optical path of a ray refracted into the cylindrical
+  // body. Bound the chord at the free surface, floor and shoulder. The
+  // amber/red/blue absorption follows the visible layer, even on a tilt.
+  vec3 wallN = vec3(vLocalPos.x, 0.0, vLocalPos.z);
+  wallN /= max(0.00001, length(wallN));
+  vec3 ray = refract(-normalize(vLocalEye), wallN, 0.7502);
+  float chord = -2.0 * dot(vLocalPos.xz, ray.xz) / max(dot(ray.xz, ray.xz), 0.001);
+  float limit = (hCut - h) / max(dot(ray, uLocalUp), 0.0001);
+  float axial = ray.y > 0.0 ? uFront.x - vLocalPos.y : vLocalPos.y - (${LIQUID_MIN_Y});
+  float path = min(min(max(chord, 0.0), limit), axial / max(abs(ray.y), 0.0001));
+  float depth = clamp(path / ${2 * LIQUID_RADIUS}, 0.0, 1.6);
+  vec3 transmittance = exp(-depth * (vec3(1.0) - baseCol) * 2.25);
+  vec3 transCol = baseCol * (0.67 + 0.51 * transmittance) + vec3(0.025);
+  transCol += (1.0 - smoothstep(0.03, 0.50, depth)) * (0.16 * baseCol + vec3(0.085));
 
   // Subtle shimmering internal caustic light ribbons
   float angle = atan(vLocalPos.z, vLocalPos.x);
@@ -348,13 +419,18 @@ void main() {
   transCol += baseCol * caustic * 0.24 * ndv;
 
   // Near-side rising glossy micro-bubbles (front parallax layer)
-  vec2 uvNear = vec2(angle * 6.0, tNorm * 22.0 - uTime * 0.92);
+  // Stagger bubble trails and break up the regular spacing at the seam.
+  float lane = angle * 5.729578;
+  float speed = hash21(vec2(floor(lane), 7.0));
+  vec2 uvNear = vec2(lane, (h - uHMin) * 135.0 - uTime * (0.94 + speed * 1.87) + speed * 8.0);
   vec2 cell = floor(uvNear);
   vec2 f = fract(uvNear) - 0.5;
   float hv = hash21(cell);
+  f.x += 0.19 * sin(hv * 37.0 + uTime * 1.9);
+  f *= 0.71 + 0.89 * fract(hv * 49.0);
   float dBub = length(f);
-  float bubRing = step(0.84, hv) * smoothstep(0.22, 0.14, dBub) * smoothstep(0.05, 0.13, dBub);
-  float bubSpec = step(0.84, hv) * smoothstep(0.09, 0.02, length(f - vec2(-0.06, 0.06)));
+  float bubRing = step(0.84, hv) * (1.0 - smoothstep(0.14, 0.22, dBub)) * smoothstep(0.05, 0.13, dBub);
+  float bubSpec = step(0.84, hv) * (1.0 - smoothstep(0.02, 0.09, length(f - vec2(-0.06, 0.06))));
   bubRing *= 1.0 - uAeration;
   bubSpec *= 1.0 - uAeration;
   transCol += mix(baseCol, vec3(1.0), 0.80) * (bubRing * 0.45 + bubSpec * 0.65);
@@ -387,8 +463,8 @@ void main() {
     transCol += (baseCol + vec3(0.35)) * (0.72 * head + 0.92 * ribbon);
   }
 
-  // True translucency: clearer through center (0.58), denser jewel rim (0.84), bright at meniscus
-  float alpha = clamp(mix(0.58, 0.84, edge) + topRim * 0.15 + wetSpec * 0.25 + bubSpec * 0.2, 0.0, 0.94);
+  // Keep submerged bubbles readable through the near face.
+  float alpha = clamp(0.42 + 0.25 * (1.0 - exp(-2.1 * depth)) + 0.18 * edge + topRim * 0.15 + wetSpec * 0.25 + bubSpec * 0.2, 0.0, 0.94);
   gl_FragColor = vec4(transCol, alpha);
 }
 `;
@@ -411,6 +487,7 @@ export function createLiquidMaterials() {
     uRings: { value: new Float32Array(6) },
     uWake: { value: new Vector4(0, 0, 0, 0) },
     uAeration: { value: 0 },
+    uShear: { value: new Vector3() },
     uLayerBounds: { value: new Float32Array(3) },
     uColors: { value: [new Color(0x00e5ff), new Color(0x00e5ff), new Color(0x00e5ff), new Color(0x00e5ff)] },
     uBrew: { value: -1 },
@@ -473,6 +550,7 @@ void main() {
 `;
 
 const MENISCUS_FRAG = /* glsl */ `
+${ROOM_REFLECTION}
 uniform vec2 uFront;
 uniform vec3 uTopColor;
 uniform float uTime;
@@ -518,7 +596,8 @@ void main() {
   // Shimmering water caustic across the meniscus pool
   float caustic = 0.5 + 0.5 * sin(vBottlePos.x * 115.0 + uTime * 3.4) * cos(vBottlePos.z * 115.0 - uTime * 2.9);
 
-  vec3 poolCol = uTopColor * (1.08 + 0.22 * caustic) + vec3(0.06);
+  vec3 reflected = roomReflection(N, V);
+  vec3 poolCol = uTopColor * (0.89 + 0.22 * caustic) + vec3(0.035);
   // Steep faces pick up the dark reflection of the cabinet. Keep a thin
   // ribbon of light across the crest instead of bleaching the whole sheet.
   float slope = 1.0 - abs(N.y);
@@ -528,7 +607,7 @@ void main() {
   poolCol = mix(poolCol, uTopColor * 1.42 + vec3(0.42), capRim * edgeLight);
   poolCol += vec3(1.0, 0.99, 0.96) * (spec1 * 0.95 + crest * (0.10 + 0.18 * ndv));
   poolCol += vec3(1.0, 0.88, 0.66) * spec2;
-  poolCol += vec3(0.85, 0.95, 1.0) * fresnel * 0.30;
+  poolCol += reflected * (0.12 + 0.36 * fresnel) + vec3(0.85, 0.95, 1.0) * fresnel * 0.16;
 
   // Translucent glossy water top surface (clearer looking down, brighter at rim & grazing angle)
   float alpha = clamp(0.74 + capRim * 0.24 + fresnel * 0.20 + spec1 * 0.25 + crest * 0.16, 0.0, 0.96);
@@ -587,7 +666,7 @@ void main() {
   vec3 V = normalize(vViewDir);
   float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
   float rim = pow(1.0 - ndv, 2.3);
-  float baseThick = smoothstep(-0.088, -0.108, vLocalPos.y);
+  float baseThick = 1.0 - smoothstep(-0.108, -0.088, vLocalPos.y);
 
   vec3 col = mix(vec3(0.18, 0.24, 0.38), uTint * 0.45 + vec3(0.52), rim * 0.65 + baseThick * 0.35);
   float emptyBoost = mix(1.0, 0.45, step(0.05, uFill));
@@ -619,25 +698,26 @@ export function createGlassFrontMaterial(film, liquid) {
     uHover: { value: 0 },
     uFilmActive: { value: false },
     uFilmPlanes: { value: film.planes },
+    uFilmColors: { value: film.colors },
     uFilmLimits: { value: film.limits },
     uFilmUp: liquid.uLocalUp,
     uFilmCut: liquid.uCut,
     uFilmFront: liquid.uFront,
+    uShear: liquid.uShear,
+    uFeed: liquid.uFeed,
+    uLayerBounds: liquid.uLayerBounds,
+    uColors: liquid.uColors,
     uTargetGlow: { value: 0 },
     uFill: { value: 0 },
   };
 
   const mat = new MeshPhysicalMaterial({
-    color: 0xdff4ff,
-    roughness: 0.035,
+    color: 0x8cabbd,
+    roughness: 0.065,
     metalness: 0.0,
     ior: 1.52,
-    reflectivity: 1.0,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.03,
-    envMapIntensity: 2.35,
     transparent: true,
-    opacity: 0.16,
+    opacity: 0.065,
     depthWrite: false,
     side: FrontSide,
     // NEVER set transmission > 0: avoids Quest 3 WebXR multiview freeze!
@@ -647,41 +727,77 @@ export function createGlassFrontMaterial(film, liquid) {
     Object.assign(shader.uniforms, uniforms);
 
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vGlassLocal;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlassLocal = position;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGlassLocal, vGlassEye;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlassLocal = position;\nvGlassEye = (cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz) * mat3(modelMatrix);');
 
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform vec3 uTint;
 uniform bool uFilmActive;
+uniform vec3 uFilmColors[${FILM_SAMPLES}];
 uniform vec4 uFilmPlanes[${FILM_SAMPLES}];
 uniform vec2 uFilmLimits[${FILM_SAMPLES}];
 uniform vec3 uFilmUp;
 uniform float uFilmCut;
 uniform vec2 uFilmFront;
 ${GLSL_CAVITY_FN}
+${GLSL_LAYERS}
 uniform float uHover;
 uniform float uTargetGlow;
 uniform float uFill;
-varying vec3 vGlassLocal;`)
+uniform vec3 uColors[4];
+uniform float uLayerBounds[3];
+varying vec3 vGlassLocal, vGlassEye;`)
       .replace('#include <dithering_fragment>', `
 {
   vec3 vN = normalize(normal);
   vec3 vV = normalize(vViewPosition);
   float f = pow(1.0 - clamp(abs(dot(vN, vV)), 0.0, 1.0), 2.4);
 
-  // 360° wrap-around frosted glass graduation rings at exact 25 / 50 / 75 / 100% heights!
-  // Slightly brighter on front arc, clearly visible from ANY stereo angle.
-  float t1 = smoothstep(0.0014, 0.0003, abs(vGlassLocal.y - (-0.050)));
-  float t2 = smoothstep(0.0016, 0.0003, abs(vGlassLocal.y - (-0.010)));
-  float t3 = smoothstep(0.0014, 0.0003, abs(vGlassLocal.y - ( 0.030)));
-  float t4 = smoothstep(0.0017, 0.0003, abs(vGlassLocal.y - ( 0.070)));
-  float angleBoost = 0.45 + 0.55 * smoothstep(0.0, 0.028, vGlassLocal.z);
-  float ticks = (t1 + t2 + t3 + t4) * angleBoost;
+  // The glass is clear through the centre, but the room, lanterns and
+  // pouring light must still be visible in reflection. Weight the SDK's
+  // actual specular contribution independently of the diffuse opacity.
+  float reflected = max(max(totalSpecular.r, totalSpecular.g), totalSpecular.b);
+  float glint = reflected / (reflected + 0.22);
+  gl_FragColor.a += glint * 0.72;
 
-  // Thick solid crystal pedestal base & flared pouring rim catchlight
-  float baseZone = smoothstep(-0.088, -0.106, vGlassLocal.y);
-  float lipZone  = smoothstep(0.122, 0.135, vGlassLocal.y);
+  float yGlass = vGlassLocal.y;
+  float baseZone = 1.0 - smoothstep(-0.105, -0.089, yGlass);
+  float lipZone = smoothstep(0.123, 0.132, yGlass);
+  float foot = 1.0 - smoothstep(0.0003, 0.0017, abs(yGlass + 0.100));
+  float rolled = 1.0 - smoothstep(0.0002, 0.0013, abs(yGlass - 0.130));
+
+  // Etch the four graduations into the straight part. Derivative filtering
+  // keeps their edges steady at shelf distance. A short lozenge crosses
+  // each band at quarter turns so the marks read even when held sideways.
+  float line = abs(mod(yGlass + 0.070, 0.040) - 0.020);
+  float aa = clamp(fwidth(yGlass) * 0.65, 0.00018, 0.002);
+  float mark = 1.0 - smoothstep(0.00048 - aa, 0.00048 + aa, line);
+  float diamond = line + min(abs(vGlassLocal.x), abs(vGlassLocal.z));
+  float ticks = max(mark, 1.0 - smoothstep(0.0033 - aa, 0.0033 + aa, diamond));
+  ticks *= step(-0.06, yGlass) * step(yGlass, 0.075) * (1.0 - 0.65 * f);
+
+  // Snell's law through the cylindrical wall. At grazing angles a ray
+  // through the outer silhouette can still reach liquid at the inner wall.
+  // Trace this short path locally, with no screen copy or passthrough read.
+  if (uFill > 0.0 && yGlass > -0.091 && yGlass < 0.076) {
+    vec3 eye = normalize(vGlassEye);
+    vec3 n = normalize(vec3(vGlassLocal.x, 0.0, vGlassLocal.z));
+    vec3 ray = refract(-eye, n, 1.0 / 1.52);
+    float b = dot(vGlassLocal.xz, ray.xz);
+    float a = dot(ray.xz, ray.xz);
+    float c = dot(vGlassLocal.xz, vGlassLocal.xz) - ${LIQUID_RADIUS ** 2};
+    float travel = (-b - sqrt(max(0.0, b*b - a*c))) / max(a, 0.001);
+    vec3 inside = vGlassLocal + ray * travel;
+    float h = dot(inside, uFilmUp);
+    vec3 tint = sampleLayerColor(layerHeight(inside, h, uFilmCut), uLayerBounds, uColors);
+    float wet = smoothstep(-0.001, 0.001, uFilmCut - h);
+    wet *= smoothstep(-0.091, -0.085, inside.y) * (1.0 - smoothstep(0.068, 0.076, inside.y));
+    float side = abs(eye.x * n.z - eye.z * n.x) / max(0.001, length(eye.xz));
+    float lens = smoothstep(0.72, 0.91, side) * wet * (1.0 - glint);
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, tint * 0.86 + vec3(0.04), lens);
+    gl_FragColor.a += 0.53 * lens;
+  }
 
   // Project the outer glass onto the cavity. Only the newly exposed
   // portion catches a film. Streaks thin into small, pinned convex beads.
@@ -691,10 +807,12 @@ varying vec3 vGlassLocal;`)
     float air = uFill > 0.0 ? max(dot(q, uFilmUp) - uFilmCut, q.y - uFilmFront.x) : 1.0;
     if (air > 0.0) {
       float wet = 0.0;
+      vec3 filmTint = vec3(0.0);
       for (int i = 0; i < ${FILM_SAMPLES}; i++) {
         vec4 plane = uFilmPlanes[i];
         float depth = min(plane.w - dot(plane.xyz, q), uFilmLimits[i].x - q.y);
-        wet = max(wet, uFilmLimits[i].y * smoothstep(0.0, 0.003, depth));
+        float life = uFilmLimits[i].y * smoothstep(0.0, 0.003, depth);
+        if (life > wet) { wet = life; filmTint = uFilmColors[i]; }
       }
       wet *= smoothstep(0.0, 0.0025, air);
       if (wet > 0.0) {
@@ -713,7 +831,7 @@ varying vec3 vGlassLocal;`)
         float rim = smoothstep(0.42 * radius, radius, r);
         float glint = 1.0 - smoothstep(0.0, 0.115, length(d - vec2(-0.06, 0.07)));
         gl_FragColor.rgb *= 1.0 - 0.45 * bead;
-        gl_FragColor.rgb += mix(uTint, vec3(1.0), 0.54) * runoff + bead * (0.52 * rim + glint);
+        gl_FragColor.rgb += mix(filmTint, vec3(1.0), 0.35) * runoff + bead * (0.52 * rim + glint);
         gl_FragColor.a += 0.32 * runoff + 0.50 * bead;
       }
     }
@@ -722,14 +840,16 @@ varying vec3 vGlassLocal;`)
   // Interactive hover & valid pour target highlight
   float glow = max(uHover * 0.65, uTargetGlow);
 
-  gl_FragColor.rgb += vec3(0.86, 0.94, 1.0) * (f * 0.42 + baseZone * 0.24 + lipZone * 0.22);
+  vec3 heel = mix(vec3(0.66, 0.81, 1.0), uColors[0], min(0.65, uFill * 3.0));
+  gl_FragColor.rgb += heel * baseZone * 0.29;
+  gl_FragColor.rgb += vec3(0.86, 0.94, 1.0) * (f * 0.23 + lipZone * 0.15 + foot * 0.31 + rolled * 0.24);
   gl_FragColor.rgb += vec3(1.0, 0.92, 0.72) * ticks * 0.42;
   gl_FragColor.rgb += mix(vec3(1.0, 0.92, 0.72), uTint, 0.55) * glow * (0.28 + 0.85 * f);
-  gl_FragColor.a = clamp(gl_FragColor.a + f * 0.54 + baseZone * 0.28 + lipZone * 0.22 + ticks * 0.36 + glow * 0.28, 0.0, 0.94);
+  gl_FragColor.a = clamp(gl_FragColor.a + f * 0.34 + baseZone * 0.24 + lipZone * 0.20 + (foot + rolled) * 0.24 + ticks * 0.38 + glow * 0.15, 0.0, 0.94);
 }
 #include <dithering_fragment>`);
   };
-  mat.customProgramCacheKey = () => 'potions-pbr-glass-film';
+  mat.customProgramCacheKey = () => 'potions-pbr-glass-lens';
   mat.userData.glassUniforms = uniforms;
   return mat;
 }
@@ -783,6 +903,7 @@ export function createRimMaterial(shared) {
       }
     `,
     fragmentShader: /* glsl */ `
+      ${ROOM_REFLECTION}
       uniform vec3 uTopColor;
       varying vec3 vNormalW;
       varying vec3 vEye;
@@ -793,7 +914,8 @@ export function createRimMaterial(shared) {
         float edge = pow(1.0 - min(1.0, abs(dot(n, eye))), 2.0);
         vec3 halfDir = normalize(eye + normalize(vec3(-0.32, 0.72, 0.65)));
         float glint = pow(max(0.0, dot(n, halfDir)), 64.0);
-        vec3 body = uTopColor * (1.08 + vTip * 0.26 + edge * 0.65);
+        vec3 body = uTopColor * (0.78 + vTip * 0.29 + edge * 0.24);
+        body += roomReflection(n, eye) * (0.16 + 0.29 * edge);
         gl_FragColor = vec4(body + vec3(1.0, 0.98, 0.94) * (glint + edge * 0.32), 0.84 + edge * 0.15);
       }
     `,
