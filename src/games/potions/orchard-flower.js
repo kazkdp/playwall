@@ -72,7 +72,7 @@ function cap() {
 
 export function orchardFlower(art,seat,bark,magic) {
   const heart=art.batch('Heart',hollow(),1,{bark});
-  const roots=art.batch('Root garden',rootGarden(),1,{garden:true,bark});
+  const roots=art.batch('Root garden',rootGarden(!!magic.oakGrain.value),1,{garden:true,bark});
   const pool=sculpt(), filament=sculpt(), leaf=sculpt(), petal=sculpt();
   // The front lip dips below the centre. Roll the edge down into
   // the cavity so the liquid cannot project out over the bark.

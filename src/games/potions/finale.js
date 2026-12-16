@@ -62,6 +62,9 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
     for(const j of tree.flights) flower.fly(j,t);
     magic.sapActive.value=0;
     magic.veinLight.value.setScalar(0);
+    magic.glowA.value.setScalar(0);
+    magic.glowB.value.setScalar(0);
+    let lights=0;
     for(let slot=0;slot<grain.length;slot++) {
       dye.setHex(grain[slot].hex);
       magic.sap.value[slot].set(dye.r,dye.g,dye.b,-1);
@@ -79,6 +82,14 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
       dye.setHex(hex);
       if(feed) {
         const d=sapDistance(elapsed);
+        if(fit.destination && lights<2 && elapsed<TRAVEL+.5) {
+          const source=lights ? magic.sourceB : magic.sourceA;
+          const glow=lights ? magic.glowB : magic.glowA;
+          branch.route.getPointAt(d,source.value);
+          glow.value.set(dye.r,dye.g,dye.b).multiplyScalar(
+            ease(0,.16,elapsed)*(1-ease(TRAVEL-.41,TRAVEL+.5,elapsed)));
+          lights++;
+        }
         if(d<branch.route.split) {
           branch.route.getPointAt(d,magic.veinCentre.value);
           const u=d/branch.route.split;

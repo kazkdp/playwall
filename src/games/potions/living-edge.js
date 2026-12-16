@@ -5,7 +5,9 @@ import {
 import { HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
 import { BLADE } from './vine-botany.js';
 import { growOak } from './grotto-oak.js';
-import { HEART_LIGHT } from './heartwood.js';
+import { reliefField } from './grotto-relief.js';
+import { undergrowth } from './grotto-ferns.js';
+import { OAK, ORCHARD_SPILL } from './oak-material.js';
 import { treeGarden } from './tree-garden.js';
 import { WINDOW_LIGHT } from './lighting.js';
 
@@ -58,7 +60,8 @@ function barkReturn(w,h,magic,xyz,uv,index) {
   return tint;
 }
 
-export function dressWindow(room,w,h,magic,bark,space,grotto=false) {
+export function dressWindow(room,w,h,magic,bark,space,stone) {
+  const grotto=!!stone;
   const xyz=[],uv=[],index=[];
   const tint=grotto ? [] : barkReturn(w,h,magic,xyz,uv,index);
   if(grotto) {
@@ -66,21 +69,27 @@ export function dressWindow(room,w,h,magic,bark,space,grotto=false) {
     magic.heartJoined.value=1;
   }
   const sockets=treeGarden(w,h,magic.home.value,space,xyz,uv,index,tint,grotto);
+  if(grotto) {
+    const sample=reliefField(w,h,space,stone,xyz,uv,index,tint);
+    undergrowth(w,h,space,sample,xyz,uv,index,tint);
+  }
   const geo=new BufferGeometry();
   geo.setAttribute('position',new Float32BufferAttribute(xyz,3));
   geo.setAttribute('uv',new Float32BufferAttribute(uv,2));
   geo.setAttribute('pigment',new Float32BufferAttribute(tint,3));
   geo.setIndex(index);
+  if(grotto) geo.computeVertexNormals();
   const mat=new ShaderMaterial({
     side:DoubleSide,
     defines:grotto?{GROTTO:1}:{},
-    uniforms:{...magic,bark:{value:bark},rootBark:{value:bark}},
+    uniforms:{...magic,bark:{value:bark}},
     vertexShader:`
       ${WINDOW_LIGHT}
       ${HOME_VERTEX}
       uniform vec3 head,left,right,veinCentre,veinLight;
       #ifdef GROTTO
-        varying vec3 pos;
+        ${ORCHARD_SPILL}
+        varying vec3 pos,face,eyeRay,reflected;
       #endif
       attribute vec3 pigment;
       varying vec2 st;
@@ -97,52 +106,46 @@ export function dressWindow(room,w,h,magic,bark,space,grotto=false) {
         st=uv;
         #ifdef GROTTO
           pos=position;
-        #endif
+          face=normal;
+          eyeRay=-(modelViewMatrix*vec4(pos,1.)).xyz*mat3(modelViewMatrix);
+          reflected=reflectedSap(pos);
+          tint=pigment*windowLight(pos);
+        #else
         vec3 d=position-veinCentre;
         tint=pigment*(windowLight(position)+veinLight*max(0.,1.-dot(d,d)*35.));
+        #endif
         gl_Position=gardenProjection(modelViewMatrix*vec4(position,1.));
       }`,
     fragmentShader:`
       ${HOME_FRAGMENT}
-      #ifdef GROTTO
-        ${HEART_LIGHT}
-        varying vec3 pos;
-        uniform vec3 heartCentre,nectarLight;
-        uniform vec4 rackBands[3];
-      #endif
       uniform sampler2D bark;
       uniform float frost;
       ${BLADE}
+      #ifdef GROTTO
+        ${OAK}
+      #endif
       varying vec2 st;
       varying vec3 tint;
       varying float show;
       void main(){
         vec3 c;
-        if(st.y<0.){
-          if(show<.5 || inHomeView()) discard;
+        if(st.y<0. && (show<.5 || inHomeView())) discard;
+        #ifdef GROTTO
+        vec3 n=normalize(face+vec3(.00001));
+        if(dot(n,eyeRay)<0.) n=-n;
+        c=st.y<0. ? understory(st,tint,n) : liveBark(st,tint,n);
+        #else
+        if(st.y<0.) {
           c=st.y< -2.5 ? tint : bladeColour(tint,vec2(st.x,-1.-st.y),frost);
         }else{
-          #ifdef GROTTO
-          vec2 grain=vec2(st.y+.037*sin(st.x*7.),st.x);
-          vec3 fibre=texture2D(bark,grain).rgb;
-          float shade=dot(fibre,vec3(.299,.587,.114));
-          c=mix(fibre,vec3(shade),.33)*tint*vec3(.29,.38,.44);
-          for(int i=0;i<3;i++) {
-            vec4 band=rackBands[i];
-            vec2 d=abs(pos.xy-band.xy);
-            c*=1.-band.w*(1.-smoothstep(.0,.056,d.y))*(1.-smoothstep(.71*band.z,band.z+.035,d.x));
-          }
-          vec3 delta=pos-heartCentre;
-          if(dot(delta,delta)<.044) c=heartLight(c,delta,nectarLight,fibre);
-          #else
           vec2 barkUV=vec2(st.y*.32+.038*sin(st.x*9.),st.x);
           // Follow the length of the root and tuck the return into
           // the same deep shade as the baked outer arch.
           c=texture2D(bark,barkUV).rgb*(.074+.163*sin(st.y*3.14));
           float moss=smoothstep(.36,1.57,sin(st.x*13.+st.y)+.72*cos(st.x*29.-st.y*12.));
           c=mix(c,vec3(.039,.067,.012),.53*moss)*tint;
-          #endif
         }
+        #endif
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }`,

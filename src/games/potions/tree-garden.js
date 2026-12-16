@@ -9,7 +9,7 @@ const green=[0x397442,0x337253,0x4e873f,0x7ca73c,0x63963e,0x33704b];
 export function treeGarden(w,h,home,space,xyz,uv,index,tint,grotto=false) {
   const scale=min(1.3,w/1.1,h/.66);
   const r=trunkRadius(w), half=w/2, top=h*.48;
-  const lift=max(0,min(.24*scale,(space?.ceilY??1.2)-top-.123));
+  const lift=max(0,min((grotto?.33:.24)*scale,(space?.ceilY??1.2)-top-.123));
   const colour=new Color(), sockets=[];
   const floor=grotto ? (space?.floorY??-1.4) : -Infinity;
   const headroom=max(.001,(space?.ceilY??1.2)-top-.026);
@@ -26,25 +26,35 @@ export function treeGarden(w,h,home,space,xyz,uv,index,tint,grotto=false) {
   function point(p,u,v,hex,k) {
     const x=p.x<0 ? -fit(-p.x,half,west) : fit(p.x,half,east);
     const low=grotto && p.y<-.45*h;
-    xyz.push(x,max(floor,fit(p.y,top,headroom)),min(low?.219:.087,p.z));
+    // Roll the upper forks back under the seated veins. Leave an extra
+    // recess for all six swinging gems, including on a short wall.
+    let z=p.z;
+    if(grotto && !low && (v>=0 || abs(x)<.17)) {
+      const dx=max(0,abs(x)-.105),dy=max(0,abs(p.y-top+.049)-.062);
+      const a=min(1,Math.hypot(dx,dy)/.088);
+      const limit=.047+.025*a*a*(3-2*a);
+      z=fit(z,.022,limit-.022);
+    }
+    xyz.push(x,max(floor,fit(p.y,top,headroom)),min(low?.219:.087,z));
     uv.push(u,v);
     colour.setHex(hex).multiplyScalar(k);
     tint.push(colour.r,colour.g,colour.b);
   }
-  function grid(cols,rows,write) {
+  function grid(cols,rows,write,pointed=false) {
     const offset=xyz.length/3;
     for(let j=0;j<=rows;j++) for(let i=0;i<=cols;i++) {
       write(i/cols,j/rows);
       if(!i || !j) continue;
       const n=offset+j*(cols+1);
-      index.push(n+i-cols-2,n+i-cols-1,n+i,n+i-cols-2,n+i,n+i-1);
+      if(!pointed || j>1) index.push(n+i-cols-2,n+i-cols-1,n+i);
+      if(!pointed || j<rows) index.push(n+i-cols-2,n+i,n+i-1);
     }
   }
-  // UV.y is nonnegative for wood, -1..-2 on foliage and -3 on petals.
+  // UV.y is nonnegative for wood, -1..-2 on foliage and -8..-9 on grotto petals.
   // The cross section flattens against the wall, but keeps its ridges.
   function limb(knots,width,seed,twig=false) {
     const path=new CatmullRomCurve3(knots);
-    const steps=twig?5:36, sides=twig?4:12;
+    const steps=twig?5:36, sides=twig?4:grotto && width>.082?20:12;
     const length=path.getLength(), normal=new Vector3();
     const centre=new Vector3(),p=new Vector3();
     grid(sides,steps,(u,t)=>{
@@ -56,11 +66,14 @@ export function treeGarden(w,h,home,space,xyz,uv,index,tint,grotto=false) {
       const a=u*tau, bend=1.5*sin(4*t+seed)+2*t;
       const ridge=.65*cos(5*a+bend)+.35*sin(8*a-1.7*bend);
       const foot=knots[0].z<0 ? min(1,t*5) : min(1,.11+t*10);
-      const taper=twig ? 1-.72*t : foot*(1-t)**.69*(1+.09*sin(19*t+seed)+.14*ridge);
+      const collar=grotto && !twig ? 1+.27*Math.exp(-((t-.23)**2)*103) : 1;
+      const taper=twig ? 1-.72*t : foot*(1-t)**.69*(1+.09*sin(19*t+seed)+.14*ridge)*collar;
       const radius=width*taper;
       p.copy(centre).addScaledVector(normal,cos(a)*radius);
-      p.z+=min(width,.035)*taper*sin(a);
+      p.z+=min(width,grotto?.057:.035)*taper*sin(a);
       if(twig) point(p,0,-3,0x65853a,.4+.35*sin(a)+.2*t);
+      else if(grotto) point(p,t*length+seed*.131,.5+.35*cos(a)+.023*bend,
+        0xffeddd,(.73+.22*sin(a)+.15*ridge)*(.71+.29*sin(PI*t)));
       else point(p,t*length*1.72+seed,.5+.37*cos(a)+.031*bend,
         0xffddba,(.48+.36*sin(a)+.17*ridge+.05*cos(a))*(.63+.37*sin(PI*t)));
     });
@@ -80,8 +93,13 @@ export function treeGarden(w,h,home,space,xyz,uv,index,tint,grotto=false) {
         .addScaledVector(cross,length*(radius*s+.085*k*sin(id)));
       p.y-=length*.19*t*t;
       p.z+=length*k*(.17-.12*abs(s))+.004*t;
+      if(grotto) {
+        const fold=sin(id*13.7);
+        p.z+=length*k*(s*fold*(t-.18)*.22+.042*(1-abs(s)));
+        p.y-=length*(.078+.068*fold)*t*t;
+      }
       point(p,s,-1-t,shade,(.28+.68*t+.25*k)*(.94+.18*s*sin(id)));
-    });
+    },grotto);
   }
   function primrose(base,size,id) {
     const violet=id%3===1;
@@ -94,8 +112,11 @@ export function treeGarden(w,h,home,space,xyz,uv,index,tint,grotto=false) {
         const x=t*cos(a)+width*sin(a),y=t*sin(a)-width*cos(a);
         p.set(x*cos(tilt),y,x*sin(tilt)+.34*t*t-.22*width*width+.36)
           .multiplyScalar(size).add(base);
-        point(p,0,-3,hex,(.38+.65*t+.33*(u===.5))*(.92+.16*cos(a)));
-      });
+        if(grotto) {
+          p.z+=size*(.37*width*width+.08*sin(a+id)*t*t);
+          point(p,u*2-1,-8-t,hex,(.31+.72*t+.23*(u===.5))*(.93+.16*cos(a)));
+        } else point(p,0,-3,hex,(.38+.65*t+.33*(u===.5))*(.92+.16*cos(a)));
+      },grotto);
     }
     grid(6,2,(u,t)=>{
       p.set(.29*cos(tau*u)*(1-t),.29*sin(tau*u)*(1-t),.61*t).multiplyScalar(size).add(base);
@@ -120,11 +141,11 @@ export function treeGarden(w,h,home,space,xyz,uv,index,tint,grotto=false) {
     const left=side<0, seed=left?2:7;
     const at=(x,y,z)=>new Vector3(side*x,y,z);
     const fork=limb(grotto ? [
-      at(.12*r,h*(left?.04:.10),-.108),at(.46*r,h*(left?.19:.27),.003),
-      at(.67*r,h*.35,.036),at(.93*r,top,.057),
-      at(.238*w,top+(left?.69:.47)*lift,.051),
-      at(.322*w,top+(left?.74:.64)*lift,.034),
-      at(.395*w,top+(left?.96:.75)*lift,.01),
+      at(.12*r,h*(left?.04:.10),-.108),at(.44*r,h*(left?.17:.26),-.016),
+      at((left?.78:.59)*r,h*(left?.32:.36),.022),at(.93*r,top,.044),
+      at(.238*w,top+(left?.42:.65)*lift,.043),
+      at(.322*w,top+(left?.51:.78)*lift,.034),
+      at(.395*w,top+(left?.76:.68)*lift,.01),
     ] : [at(.34*r,h*.065,-.151),at(.54*r,h*.20,-.081),at(.71*r,h*.327,.004),
       at(r*.91,top-.024*scale,.037),at(r*1.14,top+.46*lift,.027),
       at(.294*w,top+(left?.57:.71)*lift,.025),
@@ -146,8 +167,8 @@ export function treeGarden(w,h,home,space,xyz,uv,index,tint,grotto=false) {
     }
     if(grotto && lift>.061) {
       const leader=limb([at(.21*r,.29*h,-.11),at(.24*r,.43*h,-.031),
-        at(.39*r,top+.11*lift,.019),at((left?.37:.57)*r,top+.53*lift,.023),
-        at((left?.09:.84)*r,top+(left?.91:1.12)*lift,.016)],.068*scale,seed+17);
+        at(.39*r,top+.11*lift,.019),at((left?.31:.46)*r,top+(left?.57:.4)*lift,.023),
+        at((left?.57:.16)*r,top+(left?1.05:.76)*lift,.016)],(left?.078:.048)*scale,seed+17);
       for(let j=0;j<6;j++) leafAt(leader,.56+.085*j,j%2?.76:-.64,.122,j===2?1:0);
     }
     if(lift>.061) {
@@ -157,7 +178,9 @@ export function treeGarden(w,h,home,space,xyz,uv,index,tint,grotto=false) {
       leafAt(split,.57,-.83,.119);
       leafAt(split,.96,.52,.128,2);
       leafAt(split,.8,1.92,.122);
-      for(let j=0;j<8;j++) leafAt(fork,.57+.061*j,j%2?.82:-.48,.139+.024*sin(j+side),j===4?2:0);
+      if(grotto) {
+        for(const j of [0,1,4,5,6]) leafAt(fork,.57+.058*j,j%2?.82:-.48,.134+.024*sin(j+side),j===4?2:0);
+      } else for(let j=0;j<8;j++) leafAt(fork,.57+.061*j,j%2?.82:-.48,.139+.024*sin(j+side),j===4?2:0);
       leafAt(fork,.97,1.46,.131,2);
       leafAt(fork,.88,2.19,.139);
       leafAt(fork,.78,-2.18,.111);
@@ -170,12 +193,6 @@ export function treeGarden(w,h,home,space,xyz,uv,index,tint,grotto=false) {
       leafAt(arm,t,a,size,n);
     }
     for(let j=0;j<7;j++) leafAt(root,.43+.094*j,sin(j*5+side)*1.31,.089+.019*cos(j+side),j%3===1?2:0);
-    if(grotto) {
-      for(let j=0;j<5;j++) {
-        const y=floor+(.46+.055*j)*(h*-.44-floor);
-        spray(at(w*(.255+.023*j),y,.132),side*(.45+.29*j),.136*scale,j===1?1:0);
-      }
-    }
     for(const y of [-.34,-.21,.19,.31,.39]) {
       spray(at((grotto?.458:.495)*w,y*h,grotto?.052:.015),side*(y<0?.57:2.81),scale*(.087+.02*sin(y*36+side)),y===.31?2:0,.044);
     }

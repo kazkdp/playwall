@@ -5,7 +5,7 @@ import { sculpt } from './harvest-art.js';
 
 const {sin,cos,PI}=Math,tau=2*PI;
 
-export function rootGarden() {
+export function rootGarden(grotto=false) {
   const g=sculpt();
   // The roots start inside the root flare, roll around the outer wall of
   // the cavity and disappear into its underside. Never cross the pour.
@@ -17,7 +17,7 @@ export function rootGarden() {
       const r=width*(.035+.965*sin(PI*t)**.52)*(1-.58*t*t)*(.97+.10*sin(3*a+7*t)+.06*cos(5*a-8*t));
       curve.getPointAt(t,p);
       p.addScaledVector(frame.normals[i],r*cos(a)).addScaledVector(frame.binormals[i],r*sin(a));
-      add(p.x,p.y,p.z,0xffdeac,u,t,.42+.25*sin(a)+.12*cos(a*3+t*8));
+      add(p.x,p.y,p.z,grotto ? 0xb47d57 : 0xffdeac,u,t,.42+.25*sin(a)+.12*cos(a*3+t*8));
     });
   }
   root([[-.025,.018,-.101],[-.078,.051,-.072],[-.123,.028,-.048],

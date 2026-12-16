@@ -2,6 +2,7 @@ import {
   DataTexture, DoubleSide, LinearFilter, LinearMipmapLinearFilter, Mesh,
   RepeatWrapping, ShaderMaterial,
 } from 'three';
+import { ORCHARD_SPILL } from './oak-material.js';
 import { caveLayout, grottoStone } from './grotto-shape.js';
 
 // Small repeatable mineral grain. Object-space projection means there is
@@ -41,11 +42,13 @@ export function createGrotto(room,w,h,space,magic) {
   const mat=new ShaderMaterial({
     side:DoubleSide, uniforms:{...magic,grain:{value:tile}},
     vertexShader:`
+      ${ORCHARD_SPILL}
       attribute vec2 stone;
       varying vec2 mineral;
-      varying vec3 eye,p,n;
+      varying vec3 eye,p,n,spill;
       void main() {
         p=position;
+        spill=reflectedSap(p);
         n=normal;
         mineral=stone;
         eye=(inverse(modelViewMatrix)*vec4(0.,0.,0.,1.)).xyz;
@@ -57,7 +60,7 @@ export function createGrotto(room,w,h,space,magic) {
       uniform float floorY;
       uniform vec3 heartCentre,nectarLight;
       varying vec2 mineral;
-      varying vec3 eye,p,n;
+      varying vec3 eye,p,n,spill;
       void main() {
         // Only the part behind the wall needs the portal. Project this
         // eye's ray to the wall plane, including on a straddling triangle.
@@ -95,6 +98,10 @@ export function createGrotto(room,w,h,space,magic) {
         vec3 fire=vec3(1.3,.54,.15)*max(0.,1.-dot(lamp,lamp)*13.);
         fire+=nectarLight*max(0.,1.-dot(heart,heart)*14.)*2.;
         colour*=light*falloff+fire;
+        colour+=spill*(.056+.17*tooth);
+        // Exposed shale keeps a pale broken edge above a dark cleft.
+        float ledge=smoothstep(.81,.99,lamina)*smoothstep(.41,.7,tex.g);
+        colour+=vec3(.039,.043,.052)*ledge*key*(1.-coat);
         colour*=.42+.58*smoothstep(0.,.081,p.y-floorY);
         colour*=1.-smoothstep(.05,1.34,depth);
         gl_FragColor=vec4(colour,1.);
@@ -104,5 +111,5 @@ export function createGrotto(room,w,h,space,magic) {
   const stone=new Mesh(geo,mat);
   stone.name='Slate grotto';
   room.add(stone);
-  return {fit,anchors:fit.anchors,ready:true,dispose(){tile.dispose();}};
+  return {geo,fit,anchors:fit.anchors,ready:true,dispose(){tile.dispose();}};
 }

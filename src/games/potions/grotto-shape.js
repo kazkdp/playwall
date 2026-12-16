@@ -49,13 +49,14 @@ export function grottoStone(w,h,space,home,fit) {
     positions.push(x,max(floor,y),z);
     shades.push(shade,moss);
   }
-  function grid(cols,rows,write) {
+  function grid(cols,rows,write,poles=false) {
     const base=positions.length/3;
     for(let j=0;j<=rows;j++) for(let i=0;i<=cols;i++) {
       write(i/cols,j/rows);
       if(!i || !j) continue;
       const q=base+j*(cols+1)+i;
-      index.push(q-cols-2,q-cols-1,q,q-cols-2,q,q-1);
+      if(!poles || j>1) index.push(q-cols-2,q-cols-1,q);
+      if(!poles || j<rows) index.push(q-cols-2,q,q-1);
     }
   }
 
@@ -90,7 +91,10 @@ export function grottoStone(w,h,space,home,fit) {
     const [sx,sy,sz,power]=forms[form];
     const phase=random()*tau, ca=cos(angle),sa=sin(angle);
     const value=.72+random()*.49;
-    grid(12,8,(u,t)=>{
+    // Keep the full profile at the mouth. The inky inner courses and
+    // the small rubble need fewer facets than a near, mossy boulder.
+    const far=z<-.34, small=form===5;
+    grid(far?8:small?9:12,far?5:small?6:8,(u,t)=>{
       const a=tau*u,b=PI*(t-.5);
       const f=t===0||t===1 ? 0 : pow(cos(b),power);
       const cross=f*pow(cos(a),power), depth=f*pow(sin(a),power);
@@ -101,7 +105,7 @@ export function grottoStone(w,h,space,home,fit) {
       const dz=sz*depth*(1+fracture)-.12*cross*cos(phase);
       vertex(x+r*(dx*ca-dy*sa),y+r*(flatTop?min(.55,dy):dx*sa+dy*ca),
         z+r*dz,value*(.76+.21*v+fracture),moss);
-    });
+    },true);
   }
   // Sample by perimeter length, then vary block sizes and bedding. A
   // second staggered course disappears behind the front boulders.

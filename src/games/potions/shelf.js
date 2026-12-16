@@ -35,7 +35,9 @@ function makeSmoothCurvedPlank(width,depth,thickness,garden) {
       for(let j=0;j<n;j++) {
         const [y,d]=profile[j];
         if(j) run+=Math.hypot(y-profile[j-1][0],d-profile[j-1][1]);
-        positions.push(x,y,z+d);
+        // Slight live edge below the level support surface.
+        const lip=garden.grotto && i>0 && i<steps ? Math.max(0,-y/half)*Math.sin(3.1*u+1)*Math.cos(9*u) : 0;
+        positions.push(x,y-.0023*lip,z+d+.0017*lip);
         uv.push(run*2,x*1.55);
         if(i>0) {
           const a=(i-1)*n+j, b=(i-1)*n+(j+1)%n;
@@ -219,6 +221,27 @@ function makeHangingLantern(side,w,h,home) {
   };
 }
 
+// Six branch brackets share a tapered, swept profile. Local +Y runs
+// from inside the trunk to the brass ferrule under each plank. After the
+// turn into the room, positive Z here bends down, away from the glass.
+function oakBrackets(garden) {
+  const branch=new CylinderGeometry(1,1,1,10,14,true);
+  const {position,uv}=branch.attributes;
+  for(let i=0;i<position.count;i++) {
+    const t=position.getY(i)+.5,a=uv.getX(i)*Math.PI*2;
+    const flare=.011*Math.exp(-48*(t-.26)**2);
+    const curl=Math.sin(Math.PI*t);
+    const r=(.008+.018*(1-t)**1.4+flare)*(1+.13*Math.cos(4*a+4*t));
+    const x=r*Math.sin(a)+.009*curl*Math.sin(t*5);
+    const z=r*Math.cos(a)+.026*curl+.009*(1-t);
+    position.setXYZ(i,x,t-.5,z);
+    uv.setXY(i,.23*Math.sin(a)+.36,t*.87);
+  }
+  branch.computeVertexNormals();
+  const wood=new MeshStandardMaterial({color:0x826147,map:garden.bark,roughness:.86});
+  return new InstancedMesh(branch,wood,6);
+}
+
 // Six pendants take the place of the level plate. All links share a draw call.
 function makePendants(wall, w, h, light, grotto) {
   const brass = new MeshStandardMaterial({
@@ -321,7 +344,7 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, ambience }) {
   rings.geometry.setAttribute('color',colors);
 
   // Two brass rods per tier. Unit height along local Y.
-  const rods = new InstancedMesh(new CylinderGeometry(.006,.006,1,8),
+  const rods = garden.grotto ? oakBrackets(garden) : new InstancedMesh(new CylinderGeometry(.006,.006,1,8),
     new MeshStandardMaterial({color:BRASS_DARK,roughness:.4,metalness:.75}),6);
   group.add(pads,rings,rods);
   pads.count=rings.count=rods.count=0;
@@ -353,7 +376,7 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, ambience }) {
     rods.count=0;
     pads.count=rings.count=slots.length;
 
-    const plankThick = 0.022;
+    const plankThick = garden.grotto ? .029 : .022;
     const plankDepth = 0.13;
     for (const tr of layout.tiers) {
       const width = (tr.xMax - tr.xMin) + 0.17;
@@ -363,11 +386,11 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, ambience }) {
       p.position.set(cx, y, tr.z - plankDepth * 0.5);
       planksGroup.add(p);
       // Bridge the recessed trunk and the curved back edge of each plank.
-      const anchorZ = -0.135;
+      const anchorZ = garden.grotto ? -.086 : -.135;
       const anchorY = Math.max(y - 0.004, -ph * 0.435);
       const rise = y - 0.004 - anchorY;
       const reach = tr.z - plankDepth * 0.5 + bow(2*support) + .008 - anchorZ;
-      const limit = trunkRadius(pwCur) * 0.78;
+      const limit = trunkRadius(pwCur) * (garden.grotto ? .55 : .78);
       for (const sx of [-1, 1]) {
         const tipX = cx + sx * width * support;
         const anchorX = Math.max(-limit, Math.min(limit, tipX));

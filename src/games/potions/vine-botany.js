@@ -13,7 +13,7 @@ const heart=[.017,.021,.254,.36,.35,.292,.197,.084,0];
 const willow=[.024,.027,.155,.217,.192,.105,0];
 const filament=[.42,.997,1.073,1.126];
 
-export function botany(surface,vertex) {
+export function botany(surface,vertex,grotto=false) {
   function leaf(base,dir,size,delay,wind,seed,small=false) {
     const shape=small ? willow : seed%3===0 ? ivy : heart;
     const palette=small ? young : mature;
@@ -28,7 +28,8 @@ export function botany(surface,vertex) {
       const s=2*u-1, edge=abs(s), row=Math.round(t*(shape.length-1));
       const lobe=shape===ivy ? (row===3?.137:row===5?.064:0) : row===2?.076:0;
       const arch=sin(PI*t), width=shape[row]*(1+s*.089*sin(seed+t*4));
-      const twist=arch*(arc-.113*edge+curl*s*(t-.24));
+      const twist=arch*(arc-.113*edge+curl*s*(t-.24))
+        +(grotto ? .045*(1-edge)*arch+.059*edge*arch*sin(15*t+seed) : 0);
       const bend=.10*sin(seed*3.7)*arch*t;
       p.copy(base).addScaledVector(dir,size*(t-lobe*edge))
         .addScaledVector(cross,size*(s*width+bend))
@@ -67,9 +68,9 @@ export function botany(surface,vertex) {
     // Below -5 the shader can tuck the blossom into a bud. Both skirts
     // and the three pollen tips close with the same hinge at the branch.
     const p=new Vector3();
-    function point(a,r,y,colour,light,glow) {
+    function point(a,r,y,colour,light,glow,u=0,t=-1) {
       p.set(tilt*y*y+r*cos(a),-y,.16*y+r*sin(a)).multiplyScalar(size).add(base);
-      vertex(p,base,colour,light,delay,.086,wind,glow,0,sleeping?-5-y:-1);
+      vertex(p,base,colour,light,delay,.086,wind,glow,sleeping?0:u,sleeping?-5-y:grotto && t>=0?-2-t:-1);
     }
     // Green stalk, rolled shoulder and five slender sepals.
     surface(10,3,(u,t)=>{
@@ -82,12 +83,13 @@ export function botany(surface,vertex) {
       const a=tau*u+phase, fold=cos(tau*5*u);
       const r=.085+.255*sin(t*2.16)+.14*t**4+.061*t*fold;
       const y=.15+.65*t+t*t*(.11*fold-.055*t+.038*sin(a));
-      point(a+.12*t,r,y,t===1?lip:outer,.57+.43*t+.21*fold,.028+.073*t);
+      const roll=grotto ? t*t*(.048*fold+.033*sin(phase+2*a)) : 0;
+      point(a+.12*t,r+roll,y-.73*roll,t===1?lip:outer,.57+.43*t+.21*fold,.028+.073*t,u,t);
     });
     surface(10,3,(u,t)=>{
       const a=tau*u+phase+PI/5, fold=cos(tau*5*u);
       const r=.123+.16*sin(2.3*t)+.036*t*fold;
-      point(a,r,.25+.668*t+.061*t*fold,t===1?lip:inner,.44+.54*t+.12*fold,.045+.29*t);
+      point(a,r,.25+.668*t+.061*t*fold,t===1?lip:inner,.44+.54*t+.12*fold,.045+.29*t,u,t);
     });
     for(let i=0;i<3;i++) {
       const a=phase+tau*i/3;
@@ -126,6 +128,17 @@ export const BLADE = /* glsl */ `
     c*=.87+sheen+.17*arch-.105*trough;
     c+=vec3(.042,.046,.014)*smoothstep(.47,.96,s)*arch;
     c+=vec3(.19,.195,.043)*(rib+.55*veins+.38*edge);
+    #ifdef GROTTO
+      // Branch off the side veins. Taper the finer structure out
+      // before it degenerates into headset shimmer.
+      float fork=fract(sweep-.5)*2.-1.;
+      float lace=abs(fract(s*4.6+.28*fork*fork+2.2*t)-.5);
+      float fine=(1.-smoothstep(.015,.083,lace))*(1.-smoothstep(.09,.29,footprint));
+      float nap=sin(51.*t+21.*uv.x)*cos(31.*t-32.*uv.x);
+      c*=.91+.06*nap*(1.-smoothstep(.12,.45,footprint))+.11*arch;
+      c+=vec3(.047,.058,.01)*fine*arch*(1.-s);
+      c+=vec3(.085,.070,.009)*(edge*.61+.29*veins)*t;
+    #endif
     if(!gl_FrontFacing) c=c*vec3(.78,.94,.91)+vec3(.009,.017,.008);
     return mix(c,vec3(.50,.89,1.),frost*(.054+.28*edge+.105*(veins+rib)));
   }

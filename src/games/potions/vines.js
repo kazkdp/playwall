@@ -13,6 +13,7 @@ import { seatVines, WOOD_RINGS } from './vine-seat.js';
 import { VineRoute } from './vine-routes.js';
 import { GUST, gustAt } from './breeze.js';
 import { BRUSH, brush } from './proximity.js';
+import { ORCHARD_SPILL } from './oak-material.js';
 import { WINDOW_LIGHT } from './lighting.js';
 
 const { sin, cos, PI, min, max } = Math;
@@ -136,7 +137,7 @@ export function growGarden(room, paths, magic, bark, space) {
   // level-earned growth share the same joints and wind.
   let channel=0, slot=-1, distance=0, stripe=0, weight=0;
   const pathsUV=[],bindings=[];
-  const {leaf,bell,curl}=botany(surface,vertex);
+  const {leaf,bell,curl}=botany(surface,vertex,!!magic.oakGrain.value);
   // Base growth, season and eight independently fed shoots. Each surface
   // starts at its first row. All later rows open at the same time or later.
   const queues=Array.from({length:2+VINE_COUNT},()=>[]);
@@ -338,7 +339,11 @@ export function growGarden(room, paths, magic, bark, space) {
   reveal();
   const mat = new ShaderMaterial({
     uniforms:{...magic,bark:{value:bark}}, side:DoubleSide,
+    defines:magic.oakGrain.value ? {GROTTO:1} : {},
     vertexShader:`
+      #ifdef GROTTO
+        ${ORCHARD_SPILL}
+      #endif
       attribute vec3 joint, tint;
       attribute vec2 vein;
       attribute vec4 motion;
@@ -455,6 +460,12 @@ export function growGarden(room, paths, magic, bark, space) {
           colour+=(glow*.23+wave*.34)*enchant+veinLight*max(0.,1.-dot(d,d)*36.);
         }
         else colour*=1.-.46*min(1.,max(max(sapLight.r,sapLight.g),sapLight.b));
+        #ifdef GROTTO
+        if(vein.y> -6.5) {
+          vec3 light=reflectedSap(joint);
+          colour+=light*(.19+.38*max(0.,vein.y));
+        }
+        #endif
         colour+=vec3(.72,.24,.056)*ember;
         if(vein.y> -7.) colour*=1.-.14*harvestFocus;
         opened *= smoothstep(.17,.31,distance(head,p));
@@ -484,6 +495,17 @@ export function growGarden(room, paths, magic, bark, space) {
           // The travelling colour catches the central rib as it passes.
           sap*=.22+.93*(1.-smoothstep(.0,.23,abs(leafUV.x)));
         }
+        #ifdef GROTTO
+        else if(leafUV.y<=-2. && leafUV.y>=-3.) {
+          float t=-2.-leafUV.y;
+          float stripe=leafUV.x*5.+.056*sin(t*4.);
+          float flute=cos(6.2832*stripe)*(1.-smoothstep(.14,.54,fwidth(stripe)));
+          float rim=smoothstep(.83,1.,t);
+          c*=.84+.22*t+.11*flute;
+          c+=vec3(.16,.056,.033)*(.8*rim+.51*max(0.,flute)*t);
+          if(!gl_FrontFacing) c+=vec3(.083,.029,.012)*t;
+        }
+        #endif
         // Ease bright peaks towards the display limit instead of clipping
         // the strongest channel long before the others.
         float peak=max(sap.r,max(sap.g,sap.b));

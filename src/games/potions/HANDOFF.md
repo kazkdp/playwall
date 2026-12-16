@@ -1,10 +1,11 @@
 # Potion Pour handover
 
 ## Start here
-- Quest prototype at /playwall/?potions=grotto (append &v=BUILD_ID for a fresh load). Select Potion Pour. Plain URL keeps the woodland from 3ea974d. The black interior is intentional pending the headset review. Do not commission Blender models yet.
+- Quest prototype at /playwall/?potions=grotto (append &v=BUILD_ID for a fresh load). Select Potion Pour. Plain URL keeps the woodland from 3ea974d. The black interior is intentional pending the headset review. Kas preferred the standalone oak in 3151a8b on Quest. Compare this new Three.js pass in the headset before deciding what to sculpt in Blender. Choose on visual quality, both tools are available.
 - Follow AGENTS.md. Only edit src/games/potions and its tests. Preserve both modes, the playable shelves, Home, passthrough, lanterns, gem progress, overhead vines and puzzle rules. No floor runners, separate pot, crown wren or customers. Two colours at levels 1–2, six plus two spares from 14.
 - Antigravity owns Blender. SPRING-BRIEF.md matches the extracted kit on branch potions/antigravity-12 in src/games/potions/antigravity-12/. Fetch that folder separately. Keep the ZIP and packed Blender masters outside Git. HARVEST-BRIEF.md covers the current harvest parts.
 - In grotto mode garden.js skips the valley, shop and tree GLBs. grotto-shape.js and grotto.js build one stone mesh including the 3 m return, with shared local grain, per-eye clipping behind Z=0 and a Home recess. grotto-oak.js joins the hollow to the procedural trunk in living-edge.js. The courier fades with its cargo and returns to the right ledge.
+- Grotto only. bake-oak.mjs generates art/oak-grain.webp offline. oak-material.js follows the trunk and limb UVs. grotto-relief.js samples the assembled surface once for contact shade and seats grotto-ferns.js. Keep their negative V out of vine-seat.js. Two moving reflections accompany the eight independent sap pulses.
 ## Stage and window
 - Use wall-local metres, +Y up, +Z towards the room. PlayWall unfolds the wall group. game.js synchronises the separate stageRoot for shelf props, hands, bottles and effects. Preserve passthrough and SDK ownership.
 - index.js uses walnut accent 0x493324. hideWallOutline is active only during play. living-edge.js batches the rim with tree-garden.js wood, stems, folded leaves and flowers. The botanical atlas stays inside the valley. The hub and transitions keep their outline.
@@ -46,14 +47,13 @@
 - audio.js synthesises Web Audio through the SDK listener. It owns nine positional emitters per visit, one for flowing liquid, six shared by short cues and two for pond and leaves. The stereo fallback uses a private return to kit.js. Never close the shared context.
 - game.js sends flow, receiving fill, drop height, viscosity and arrival surges. Source glugs and receiver impacts use separate positions. Pitch follows glass fill. The return clink coincides with shelf contact. The pour and garden fade if XR frames stop. Exit disconnects all emitters.
 - Overlapping seals share one melody for 440 ms. The heart, bloom, pluck and shop each have positional cues. Every fifth clear plays a longer phrase.
-
 ## Checks and handoff
-- Grotto passed 59 game tests, 196 project tests and the build. Both desktop sizes ran 21 rounds and 10 deliveries, all eight tips. Home matched 96 isolated views. No Quest verification yet.
+- This pass passed 60 game tests, 196 project tests and the build. Both desktop sizes ran 21 rounds, all eight tips and ten deliveries. The final compact/wide views used 96/107 draws and 259138/265128 triangles. New look and performance await Quest testing.
 - Woodland baseline at 3ea974d passed 57 game tests and built locally. Two desktop simulations each ran 21 rounds, used all eight tips, delivered ten vials and opened six lilies. A new pour landed while two or six previous bottles flew on both widths. Undo and GLB failure fallback checked.
-- Ten simulated wall sizes checked leaf joints, lantern clearance and pond edges. The Home ring and cord matched isolated pixels in 96 simulated eye views. Camera checks in this pass covered compact and wide walls with and without a scan.
+- Checked the grotto opening, progress gems and glass clearance on ten wall sizes. Home ring and cord matched isolated pixels in 96 simulated eye views with and without scans. Both woodland sizes reached level two and disposed.
 - The vine canopy stays in one draw, about 75–77k triangles on the reference walls with room overhead. Dormant vines submit no geometry. Keep foreground branches and blossoms behind the glass. Watch total geometry at full growth. Water remains one draw with no waterfall.
 - Run node --test src/games/potions/*.test.js tests/potions-*.test.js and npm run build for this milestone. Run the full repository tests and build before publishing.
 ## Next
-1. On Quest lean to each side to judge whether the room stone turns naturally into the cave, the fork reads as a tree and the heart feels connected. Compare compact and wide walls.
+1. On Quest lean to both sides and inspect the new fork joins, light travelling through the grain, planted roots, hollow and stepped stone. Compare compact and wide walls.
 2. Check the Home pull, back glass, fruit retrieval and simultaneous bottle handoff on hardware. Profile the mature canopy. The desktop checks cannot verify Quest performance.
-3. After feedback, decide the blockout dimensions before briefing Antigravity on TreeHero and the mossy boulder kit. Cave contents are deferred.
+3. Use the headset comparison to decide where Antigravity can improve the silhouette and joins. Prioritise stone where repeated shapes still show. Cave contents are deferred.

@@ -19,6 +19,7 @@ import { createWisps } from './wisps.js';
 import { mountTree } from './elderbloom.js';
 import { makeTree } from './tree-shape.js';
 import valleyUrl from './art/valley.webp?url';
+import reliefUrl from './art/oak-grain.webp?url';
 import barkUrl from './art/bark.webp?url';
 import leavesUrl from './art/botanical.webp?url';
 
@@ -48,13 +49,13 @@ function frame(w,h,bark) {
 export function createGarden(wall,room,w,h,space,ambience) {
   const loader = new TextureLoader();
   let pending=0;
-  function load(url) {
+  function load(url,colour=true) {
     pending++;
     const tex=loader.load(url,()=>{pending--;},undefined,()=>{
       pending--;
       console.warn('Potion Pour could not load',url);
     });
-    tex.colorSpace=SRGBColorSpace;
+    if(colour) tex.colorSpace=SRGBColorSpace;
     tex.anisotropy=4;
     return tex;
   }
@@ -62,10 +63,15 @@ export function createGarden(wall,room,w,h,space,ambience) {
   const grotto=new URLSearchParams(globalThis.location?.search).get('potions')==='grotto';
   const bark=load(barkUrl);
   bark.wrapS=bark.wrapT=RepeatWrapping;
+  const relief=grotto ? load(reliefUrl,false) : null;
+  if(relief) relief.wrapS=relief.wrapT=RepeatWrapping;
   const effects = enchantment();
   const lighting = createLighting(w,h,effects.params.sunlight,bark);
   const updateWind = breeze();
   const magic = {
+    oakGrain:{value:relief},
+    glowA:{value:new Vector3()},glowB:{value:new Vector3()},
+    sourceA:{value:new Vector3()},sourceB:{value:new Vector3()},
     grips:{value:[new Vector4(0,0,0,0),new Vector4(0,0,0,0)]},
     floorY:{value:space?.floorY ?? -1.4},
     sapActive:{value:0}, harvestFocus:{value:0}, pouring:{value:false},
@@ -84,11 +90,11 @@ export function createGarden(wall,room,w,h,space,ambience) {
     left: {value:new Vector3(0,0,10)}, right: {value:new Vector3(0,0,10)},
   };
   let atlas,landscape,tree,scene;
-  const {sockets,wood}=dressWindow(room,w,h,magic,bark,space,grotto);
+  if(grotto) scene=createGrotto(room,w,h,space,magic);
+  const {sockets,wood}=dressWindow(room,w,h,magic,bark,space,scene?.geo);
   const paths = gardenPaths(w,h,space);
   const vines=growGarden(room,paths,magic,bark,space);
   if(grotto) {
-    scene=createGrotto(room,w,h,space,magic);
     vines.seat([wood]);
   } else {
     atlas=load(leavesUrl);
@@ -176,6 +182,7 @@ export function createGarden(wall,room,w,h,space,ambience) {
       scene.dispose();
       tree?.dispose();
       bark.dispose();
+      relief?.dispose();
       landscape?.dispose();
     },
   };
