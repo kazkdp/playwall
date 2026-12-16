@@ -1,7 +1,7 @@
 # Potion Pour handover
 
 ## Start here
-- Quest playtest release for [PlayWall](https://kazkdp.github.io/playwall/). Includes the integrated Antigravity harvest and polish through `abe710f`. Levels 1–2 start with two colours. Level 14 onwards has six colours and two spare bottles. The two main stems feed up to six fruiting shoots in rotation.
+- The Quest build on [PlayWall](https://kazkdp.github.io/playwall/) is d80aeb3. The eight-vine revision lives on potions/eight-vines. Levels 1–2 use two colours. Level 14 onwards has six colours and two spare bottles.
 - Stay inside src/games/potions and its tests. Follow AGENTS.md. Preserve the valley, shelves, hanging gems, reveal lanterns, existing puzzle rules, passthrough and Home pull. Kas wants growing vines above and beside the player. No floor runners, separate pot, crown wren or mushroom picker.
 - Antigravity owns Blender. HARVEST-BRIEF.md is the export contract for the new artwork. The Antigravity ZIP also contains the reference bakes, textures, placement.json and check.mjs. Keep the ZIP and Blender files outside Git.
 
@@ -16,7 +16,7 @@
 
 ## Living garden
 - garden.js shares lighting, time, growth, wind and proximity. shelf.js passes existing inputs and level changes. lighting.js adds moving dapple, contact bands and crystal bounce. Two lantern PointLights and bottle ContactShadow remain. No extra tracking permissions.
-- vines.js and room-garden.js support six shoots per side from the crown. The first three per side carry fruit. Growth persists for the visit and fills in over rounds 2–10. Depth limits are 1.29 m without a scan or 1.97 m with space. Tight scans can use crown tips. Low ceilings keep the overhead sweep to the sides. Bounds do not describe individual furniture.
+- Four potion vines and two flowering sprays per side. Solve order alternates sides, then reuses open slots. Only a potion grows a fruiting vine. Seasonal growth fills in ambient foliage over racks 2–10. Depth limits are 1.29 m without a scan or 1.97 m with space. A very shallow or narrow side uses a single short crown fallback. Keep low ceilings clear.
 - Home stays at x=w/2+0.045 and z=0.055. The fitted tree and lip recess at the socket. CPU clearance fades moving objects and the shader protects each eye. game.js reads existing SDK grip distance for visual clearance throughout the 24 cm pull because PlayWall reserves nearby hands. Never route them into gameplay.
 - The first cork of each colour tints garden motes for the visit. Undo removes the affected active spell. The next level clears active spells while the garden keeps its growth. enchantment.js owns frost, sunlight, bloom, sprout, embers and stars.
 - breeze.js, proximity.js and vines.js share motion and clearance for leaves, hands and perches. Keep the centre, held bottles, head and Home clear. drift.js carries 22–106 leaves and petals. wisps.js adds up to 144 motes tinted by saved colours. Both quiet down during a pour.
@@ -34,7 +34,7 @@
 - Only active transfers show a rim sheet. Glass highlights fade in place. stream-physics.js and falling-stream.js track emitted versus landed volume. impact.js drives the splash. Keep arrivalCap and the final bead before corking. A last emission and cutoff may share one frame.
 - recipes.js controls viscosity and motifs. completeBottle starts the reaction, cork, music and one order. finale.js connects gameplay to harvest-cycle.js. Keep physical bottles in the hand through tracking grace and return. Only a corked bottle at rest can launch. Undo retracts its order, restores glass and removes any delivered stock.
 - orchard-flower.js lifts the real bottle, spins the green blades and drains a visual fill override into the heart. heartSeat(w,h) and the shop basis in valley-layout.js must match placement.json. The last flight frees the rack after release. Jobs retain colour and continue through the next rack. Exit clears the visit.
-- Sap follows the wood, crown and matching fork. Keep the route fractions, load, wind and proximity aligned in vines.js, wisps.js, dew.js and finale.js. The ripe fruit has six petal profiles, a leaf cap, a curled green hook and live glass. Its dye comes from levels.js.
+- vine-routes.js joins each socket and crown fork to a hanging branch by arc length. Sap slows for 2.32 s from IMPACT before petals open. Keep vine, wisps, fruit load, dew and insect flex aligned. Slots 0–7 own their colour, with a fine tint in the grain after pickup. The last two berry lights follow the couriers. Undo restores the previous tint.
 - couriers.js sends up to two bluebirds from the waterfall to ripe tips and through the left arch. A lone fruit waits 2.8 s. The feet and vial share one pickup pose. woodland-shop.js fits the storefront to the existing cottage. A delivery tints the chimney plume and sends a squirrel, rabbit, hedgehog, fox or mouse along the path with the vial. One wayside bloom persists per shared colour.
 - harvest-art.js imports art/harvest.glb via a static Vite URL. Antigravity's 15 meshes share one 2048² atlas and total 13,201 triangles. Keep the file present at build time. The IWSDK main-thread transaction upgrades procedural parts in place and rolls back after staging settles.
 - The calyx grip is 10 mm above the exported origin. Keep the 128 mm extension and petal retraction in orchard-flower.js and finale.js aligned with couriers.js. Leave 140 mm for the hanging vial plus 26 mm branch sag. Shop stock sits at local Y .130 and Z .113. valley-art.js samples fitted flagstones once and shares the height profile with the customers.
@@ -48,12 +48,12 @@
 - Overlapping seals share one melody for 440 ms. The heart, bloom, pluck and shop each have positional cues. Every fifth clear plays a longer phrase.
 
 ## Checks and handoff
-- 40 Potion Pour tests and the production build passed with the delivered GLB. Before the final art arrived, IWER exercised a simulated hold through another bottle's launch, release, next rack, two deliveries and Home. A separate desktop run used simulated pours to solve the first puzzle, undo after delivery and solve again. Six simultaneous seals all reached the shop.
+- All 44 Potion Pour tests and production build passed. Simulated double-rack runs on compact and wide layouts exercised all eight vine slots, all eight blooms and twelve deliveries each with audio. Pour and undo passed. No physical Quest verification of this revision yet.
 - Desktop checks covered growth, stem attachment and water coverage at ten wall sizes. The Home ring and cord matched isolated pixels across 96 simulated eye views during harvest. With the delivered bake, both reference layouts exercised all 15 parts, all six vial pickups and the full delivery queue in desktop Chromium. No physical Quest verification yet.
-- Chromium single-view measurements with simulated inputs and baked art reduced compact entry from 94 draws / 181,348 triangles to 71 / 126,936, and busy trade from 175 / 273,956 to 125 / 250,304. No headset timing inferred. Both layouts passed the rotor attachment, glass distance, pour, undo and delivery checks.
+- The mature canopy is one draw, 57,152 triangles. Dormant potion vines submit no geometry. The six-colour puzzle and SDK grab behaviour are unchanged.
 - Run node --test src/games/potions/*.test.js tests/potions-*.test.js and npm run build for this milestone. Run the full repository tests and build before publishing.
 
 ## Next
-1. Playtest the published harvest on Quest. Inspect the heart lip, fruit grip, returning wings, perch, shop stock, paw contact and small customer silhouettes.
+1. Quest playtest the eight vines after release. Check colour, speed and visibility at solves one, seven and eight. Listen for all eight pickup notes.
 2. Check close leans and both eyes, especially at Home, the water bank, tree joins and hanging tips. Compare rounds 1, 5 and 10 in passthrough. Check simultaneous pours, delivery colours, audio and frame pacing with the final art.
 3. Profile the full canopy and glass on Quest before cutting detail. Look for a hitch on first harvest and check texture memory after returning Home.

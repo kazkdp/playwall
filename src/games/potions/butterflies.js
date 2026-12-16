@@ -155,7 +155,7 @@ export function createButterflies(room, paths, w,h, magic, anchors) {
   // A second population lives entirely on the room side of the wall.
   // Each arc returns to a particular blossom as that vine opens.
   for(const {shoots,side} of paths) for(const [i,shoot] of shoots.entries()) {
-    if(i===2 || i===5) continue;
+    if(shoot.compact || i===2 || i===5) continue;
     const tip=shoot.path.getPointAt(1);
     const mid=shoot.path.getPointAt(.44);
     const up=shoot.upper ? -.12 : .17;
@@ -166,7 +166,7 @@ export function createButterflies(room, paths, w,h, magic, anchors) {
     const inbound=new CatmullRomCurve3([turn,far,over,tip]);
     const outbound=new CatmullRomCurve3([tip,over,point(tip,-.13,.021,-.16),turn]);
     flights.push({side,lower:!shoot.upper,inbound,outbound,position:new Vector3(),goal:new Vector3(),
-      size:0,alarm:0,curious:0,open:shoot.end});
+      size:0,alarm:0,curious:0,open:shoot.end,host:shoot.slot});
   }
   const batch=butterflyMesh(flights.length,magic);
   const {mesh,flap}=batch;
@@ -200,8 +200,9 @@ export function createButterflies(room, paths, w,h, magic, anchors) {
       f.alarm=max(f.alarm,clamp(approach*5));
       p.y+=.145*f.alarm;
       p.x+=side*.064*f.alarm;
+      const grown=f.host>=0 ? magic.unfurled.value[f.host] : magic.season.value;
       const settle=(1-f.alarm)*(1-f.curious)*ease(clamp(min((phase-.31)/.07,(.57-phase)/.07))) *
-        ease(clamp(f.open ? (magic.season.value-f.open-.025)/.088 :
+        ease(clamp(f.open ? (grown-f.open-.025)/.088 :
           (magic.growth.value-(lower ? .79 : .89))/.09));
       const moving=1-settle;
       const bob=sin(3.2*t+i*2)*.031+sin(5.1*t+i)*.011;
@@ -209,7 +210,7 @@ export function createButterflies(room, paths, w,h, magic, anchors) {
       p.x+=(.027*sin(2.4*t+i)+magic.wind.value*.046)*moving;
       if(settle>0) {
         sway(p,t,settle,magic);
-        p.y+=.013*settle;
+        p.y+=(.013-.026*(magic.load.value[f.host]??0))*settle;
       }
       // Guard the rack even on narrow walls. The portal stays inside the
       // opening, then the butterfly turns outwards before it reaches the glass.
@@ -217,7 +218,7 @@ export function createButterflies(room, paths, w,h, magic, anchors) {
       p.x=side*max(Math.abs(p.x),.419*turn);
       let k=ease(clamp(min(phase,.86-phase)*20));
       if(lower) k*=ease(clamp((magic.growth.value-.6)*3));
-      if(f.open) k*=ease(clamp((magic.season.value-f.open)/.095));
+      if(f.open) k*=ease(clamp((grown-f.open)/.095));
       k*=ease(clearView(p,magic));
       f.size=k*(1-.37*magic.focus.value)*(f.open ? .39+.053*(i%4) : lower ? .46 : .61);
       pose.position.copy(p);

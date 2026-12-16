@@ -2,7 +2,8 @@
 // outside the path of room effects from either side of the play area.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Vector3 } from 'three';
+import { CatmullRomCurve3, Vector3 } from 'three';
+import { VineRoute, TRAVEL, sapDistance } from './vine-routes.js';
 import { homeClearance, sideShoots } from './room-garden.js';
 
 test('Home stays clear in stereo at rest and throughout a pull',()=>{
@@ -50,7 +51,7 @@ test('pendants stay attached overhead, with room for the weight and height of a 
     const crown={getPointAt:t=>new Vector3(side*(.55+.27*t),.34+.17*t,.4*t)};
     const shoots=sideShoots(1.1,space,side,home,crown);
     const tips=shoots.filter(s=>s.slot>=0);
-    assert.equal(tips.length,3);
+    assert.equal(tips.length,4);
     for(const {points,fork,slot} of shoots){
       assert.deepEqual(points[0],crown.getPointAt(fork).toArray());
       for(const [x,y,z] of points) {
@@ -61,5 +62,54 @@ test('pendants stay attached overhead, with room for the weight and height of a 
       if(slot>=0 && Math.abs(x)<.40) assert.ok(y-.026-.140-space.floorY>2.13);
     }
     assert.equal(tips.some(s=>Math.abs(s.points.at(-1)[0])<.40),ceiling>1);
+  }
+});
+
+test('eight independent sockets connect to their own fork and weighted tip',()=>{
+  const sockets=[],slots=[];
+  for(const side of [-1,1]) {
+    const crown={getPointAt:t=>new Vector3(side*(.55+.27*t),.34+.17*t,.4*t)};
+    const shoots=sideShoots(1.1,null,side,new Vector3(.595,0,.055),crown);
+    for(const s of shoots.filter(s=>s.slot>=0)) {
+      const path=new CatmullRomCurve3(s.points.map(p=>new Vector3(...p)));
+      const route=new VineRoute(1.1,.66,side,crown,{...s,path});
+      const start=route.getPointAt(0);
+      assert.ok(sockets.every(p=>p.distanceTo(start)>.014));
+      sockets.push(start);
+      slots.push(s.slot);
+      assert.ok(route.getPointAt(route.split).distanceTo(crown.getPointAt(s.fork))<1e-7);
+      assert.ok(route.getPointAt(route.split-1e-6).distanceTo(path.getPointAt(0))<.00002);
+      for(const t of [0,.12,.5,.92,1]) {
+        const d=route.distanceAt(t);
+        assert.ok(route.getPointAt(d).distanceTo(path.getPointAt(t))<1e-7);
+        assert.ok(Math.abs(route.flex(d)-(s.fork+(1-s.fork)*t))<1e-7);
+      }
+    }
+  }
+  assert.deepEqual(slots,[0,2,4,6,1,3,5,7]);
+});
+
+test('sap slows continuously while travelling to the flower and stops there',()=>{
+  assert.equal(sapDistance(-1),0);
+  let last=0, speed=Infinity;
+  for(let i=1;i<=60;i++) {
+    const d=sapDistance(TRAVEL*i/60);
+    assert.ok(d>last && d-last<speed);
+    speed=d-last;
+    last=d;
+  }
+  assert.ok(Math.abs(1-last)<1e-8);
+  assert.equal(sapDistance(TRAVEL+1),1);
+});
+
+test('four pendant tips remain separated on narrow, low side walls',()=>{
+  for(const side of [-1,1]) {
+    const space={scanned:true,x0:-.75,x1:.75,z1:1.2,floorY:-1.4,ceilY:.8};
+    const crown={getPointAt:t=>new Vector3(side*(.55+.1*t),.34+.17*t,.4*t)};
+    const tips=sideShoots(1.1,space,side,new Vector3(.595,0,.055),crown)
+      .filter(s=>s.slot>=0).map(s=>new Vector3(...s.points.at(-1)));
+    for(const [i,tip] of tips.entries()) {
+      assert.ok(tips.slice(i+1).every(p=>p.distanceTo(tip)>.21));
+    }
   }
 });

@@ -399,7 +399,7 @@ export function createPotionAudio({ parent = null, listener = null } = {}) {
     },
 
     finaleNote(i, pos) {
-      const step=[0,2,3,4,5,7][i];
+      const step=[0,2,3,4,5,7,8,9][i];
       chime(dest(pos,.57),PENTA[step]*.5,0,.051,.56);
     },
 

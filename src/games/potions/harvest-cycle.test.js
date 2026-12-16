@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {orchard,FLIGHT,PLUCK,ARRIVE} from './harvest-cycle.js';
 const bottle=()=>({state:'rack',done:true,corkPop:1,held:false});
-function exercise(slots=[0,1,2,3,4,5]) {
+function exercise(slots=[0,1,2,3,4,5,6,7]) {
   const tree=orchard(slots), log=[];
   const events=Object.fromEntries(['launch','drink','retire','ripen','pluck','deliver'].map(name=>
-    [name,j=>log.push([name,j.id,j.hex])]));
+    [name,j=>log.push([name,j.id,j.hex,j.slot])]));
   function step(seconds) {
     for(let i=0;i<seconds*60;i++){
       tree.update(1/60,events);
@@ -43,4 +43,18 @@ test('undo cancels any stage including a delivered order and permits resealing',
     assert.equal(tree.count,0);assert.equal(tree.jobs.length,0);
     tree.seal(b,2);step(25);assert.equal(tree.stock.get(2),1);assert.equal(tree.count,1);
   }
+});
+
+test('the first eight solves alternate sides before a free vine carries a new colour',()=>{
+  const {tree,log,step}=exercise();
+  const colours=[1,0,1,0,2,1,0,3,4,5,0,1];
+  for(const colour of colours) tree.seal(bottle(),colour);
+  step(80);
+  const launched=log.filter(([e])=>e==='launch').map(([, , ,slot])=>slot);
+  assert.deepEqual(launched.slice(0,8),[0,1,2,3,4,5,6,7]);
+  for(const [,id,colour,slot] of log) {
+    assert.equal(colour,colours[id]);
+    assert.equal(slot,launched[id]);
+  }
+  assert.equal(tree.count,colours.length);
 });

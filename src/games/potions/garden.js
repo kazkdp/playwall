@@ -3,7 +3,7 @@ import {
   BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedMesh, Mesh,
   MeshBasicMaterial, ShaderMaterial, Object3D, PlaneGeometry, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector2, Vector3, Vector4,
 } from '@iwsdk/core';
-import { gardenStage, HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
+import { VINE_COUNT, gardenStage, HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
 import { BRUSH, trackHands } from './proximity.js';
 import { dressWindow } from './living-edge.js';
 import { breeze, GUST } from './breeze.js';
@@ -174,12 +174,12 @@ export function createGarden(wall,room,w,h,space,ambience) {
     grips:{value:[new Vector4(0,0,0,0),new Vector4(0,0,0,0)]},
     floorY:{value:space?.floorY ?? -1.4},
     sapActive:{value:0},
-    sap:{value:Array.from({length:6},()=>new Vector4(0,0,0,-1))},
-    unfurled:{value:new Float32Array(6)}, load:{value:new Float32Array(6)},
+    sap:{value:Array.from({length:VINE_COUNT},()=>new Vector4(0,0,0,-1))},
+    unfurled:{value:new Float32Array(VINE_COUNT)}, load:{value:new Float32Array(VINE_COUNT)},
     smoke:{value:Array.from({length:7},()=>new Vector4(0,0,0,0))},
-    // Six fruiting tips and two airborne vials. A new bud can form on
+    // Eight fruiting tips and two airborne vials. A new bud can form on
     // a branch while its previous harvest is still on the way to the shop.
-    berries:{value:Array.from({length:8},()=>({centre:new Vector3(),tint:new Color(),size:0}))},
+    berries:{value:Array.from({length:VINE_COUNT+2},()=>({centre:new Vector3(),tint:new Color(),size:0}))},
     keepsakes:{value:Array.from({length:6},()=>new Color(0))},
     still:{value:new Vector2()}, season:{value:0},
     front:{value:new Vector3()}, lean:{value:new Vector2()}, focus:{value:0}, celebrate:{value:0},

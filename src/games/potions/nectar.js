@@ -125,7 +125,7 @@ export function nectarFlights(room,paths,space,magic) {
   const floor=(space?.floorY??-1.4)+.08, top=(space?.ceilY??1.2)-.08;
   const deep=space?.scanned ? min(2.22,space.z1-.12) : 1.38;
   const habitats=paths.map(({side,shoots})=>({
-    side,bloom:shoots.find(s=>s.upper && s.slot<0),reeds:shoots.filter(s=>!s.upper && s.slot<0),
+    side,bloom:shoots.find(s=>s.upper && s.slot<0),reeds:shoots.filter(s=>!s.compact && !s.upper).slice(-2),
   }));
   const hover=new Vector3();
   function stamp(mesh,side,amount) {
@@ -163,7 +163,9 @@ export function nectarFlights(room,paths,space,magic) {
     }
     for(let i=0;i<4;i++) {
       const path=habitats[i%2], host=path.reeds[i<2?0:1];
-      if(!host || season<host.begin) continue;
+      if(!host) continue;
+      const growth=host.slot>=0 ? magic.unfurled.value[host.slot] : season;
+      if(growth<host.begin) continue;
       const a=t*(.57+i*.08)+i*2.4;
       const dash=ease((sin(a)+.4)*1.65);
       const v=.25+.53*dash;
@@ -172,7 +174,7 @@ export function nectarFlights(room,paths,space,magic) {
       p.x+=.076*cos(a*2);
       p.z+=.094+.057*sin(a);
       pose.rotation.set(.1*sin(t*3),a+path.side*1.2,.31*cos(a*2),'YXZ');
-      stamp(flies,path.side,ease((season-host.begin-v*(host.end-host.begin))/.085)*(.83+.13*cos(i)));
+      stamp(flies,path.side,ease((growth-host.begin-v*(host.end-host.begin))/.085)*(.83+.13*cos(i)));
     }
     for(const mesh of [bird,flies]) {
       mesh.visible=mesh.count>0;

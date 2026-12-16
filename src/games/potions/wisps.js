@@ -55,13 +55,13 @@ function gathering(t,magic,extent,depth,space,p,light,gold,blue) {
 
 export function createWisps(room, w,h, paths, flights, magic, space, valley, leaves) {
   const dew=createDew(room,leaves,magic);
-  // Roaming lights, flowers, wing trails, mist/halos, six simultaneous
+  // Roaming lights, flowers, wing trails, mist/halos, independent
   // streams, spray, embers, gold pollen and two five-star constellations.
   const pollen=144;
   // At most two birds. Freeze sparks in room space as the vial passes.
   const trail=Array.from({length:20},()=>({at:new Vector3(),tint:new Color(),born:-1,size:0}));
   let cursor=0, nextSpark=0;
-  const capacity = trail.length+leaves.length*SPARKS+2*swarmSize+72+pollen+6*paths.length+4*flights.length+16+6*9+10+12+12+2*17+magic.berries.value.length*2;
+  const capacity = trail.length+leaves.length*SPARKS+2*swarmSize+72+pollen+6*paths.length+4*flights.length+16+magic.sap.value.length*9+10+12+12+2*17+magic.berries.value.length*2;
   const geo = new PlaneGeometry(1,1);
   const style = new InstancedBufferAttribute(new Float32Array(capacity*3),3);
   geo.setAttribute('style',style.setUsage(DynamicDrawUsage));
@@ -314,31 +314,25 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, lea
       const flash=sin(spark.phase)>.64;
       light(p,spark.tint,(flash?.065:.043)*spark.size,quiet*.88*(1-u),flash?1:0,spark.phase+u);
     }
-    // Follow the socket, crown fork and pendant on the very same splines
-    // that drive the wood. A small halo marks the advancing flow.
-    for(const {side,wood,crown,shoots} of paths) {
-      for(const branch of shoots) {
-        if(branch.slot<0) continue;
-        const packet=magic.sap.value[branch.slot];
-        if(packet.w<0 || packet.w>1.2) continue;
+    // Follow the actual growing tip. Sample equal distances back
+    // along its curved path so the wake stays on this stem at every bend.
+    if(magic.sapActive.value) for(const {shoots} of paths) {
+      for(const {slot,route} of shoots) {
+        if(!route) continue;
+        const packet=magic.sap.value[slot];
+        if(packet.w<0 || packet.w>1.10) continue;
         c.setRGB(packet.x,packet.y,packet.z);
-        const fork=.32+.20*branch.fork;
+        const head=min(1,packet.w);
+        const fading=1-clamp((packet.w-1)*10);
         for(let j=0;j<9;j++) {
-          const d=packet.w-j*.012;
-          if(d<0 || d>1) continue;
-          if(d<.32) wood.getPointAt(d/.32,p);
-          else if(d<fork) {
-            const v=(d-.32)/.20;
-            crown.getPointAt(v,p);
-            sway(p,t,v,magic);
-          } else {
-            const u=(d-fork)/(1-fork);
-            branch.path.getPointAt(u,p);
-            sway(p,t,branch.fork+(1-branch.fork)*u,magic);
-            p.y-=.026*magic.load.value[branch.slot]*u*u;
-          }
-          p.z+=.012;
-          light(p,c,j?.043:.115,(1-j/9)*.68,j ? 0 : -1);
+          const d=head-j*.0075;
+          if(d<0) break;
+          route.getPointAt(d,p);
+          sway(p,t,route.flex(d),magic);
+          p.y-=.026*magic.load.value[slot]*route.roomFraction(d)**2;
+          p.z+=.011;
+          const bright=(1-j/9)*fading*quiet;
+          light(p,c,j?.038:.124,bright*.82,j===0?-1:j===1?1:0,t*1.8);
         }
       }
     }

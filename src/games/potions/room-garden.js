@@ -55,7 +55,11 @@ export function heartSeat(w,h) {
   return [-min(.289,.246*w),-max(.274,.402*h),.17];
 }
 
-// The first three pendants on each side carry fruit. In a low room the
+export const VINES_PER_SIDE=4;
+export const VINE_COUNT=VINES_PER_SIDE*2;
+
+// Four pendants per side carry fruit. Two lighter flowering sprays
+// remain for hummingbirds and insects. In a low room the
 // inward sweep stays at the sides, well outside the player's head.
 export function sideShoots(w,space,side,home,crown) {
   const edge=max(.41,w*.5);
@@ -71,12 +75,31 @@ export function sideShoots(w,space,side,home,crown) {
     const fork=[.3125,.5,.6875,.421875,.59375,.78125][i];
     const base=crown.getPointAt(fork);
     const arch=(i===2 || i===5) && top>safe+.24 && far>.78;
-    const z=far*[.46,.69,.85,.84,.60,.99][i];
+    let z=far*[.46,.69,.85,.84,.60,.99][i];
     const reach=arch ? (i===2 ? .33 : .085) :
       min(outside,max(.48,edge+[.37,.66,.13,.78,.03,.36][i]));
     const lowEnd=arch ? safe+.18 : min(top-.06,low);
     const height=lowEnd+max(0,top-lowEnd)*[.065,.46,.29,.13,.77,.55][i];
-    const endY=min(top-.044,height+side*.024*sin(i*5+1));
+    let endY=min(top-.044,height+side*.024*sin(i*5+1));
+    // Adjacent drops can coincide when the scan clamps their width.
+    // Keep their original sweep and stagger the tips vertically/in depth.
+    if(!arch && i>0 && i<VINES_PER_SIDE) {
+      const gap=(y,d)=>min(...shoots.map(({points})=>{
+        const [px,py,pz]=points.at(-1);
+        return hypot(px-side*reach,py-y,pz-d);
+      }));
+      if(gap(endY,z)<.225) {
+        let best=-Infinity, bestY=endY, bestZ=z;
+        for(let a=0;a<=6;a++) for(let b=0;b<=8;b++) {
+          const y=lowEnd+(top-.05-lowEnd)*a/6;
+          const d=.14+(far-.14)*b/8;
+          const score=min(.225,gap(y,d))-.065*hypot(y-endY,d-z);
+          if(score>best) { best=score; bestY=y; bestZ=d; }
+        }
+        endY=bestY;
+        z=bestZ;
+      }
+    }
     const points=[[base.x,base.y,base.z]];
     const bend=.055*side*cos(1.76*i);
     for(let j=1;j<=24;j++) {
@@ -96,7 +119,7 @@ export function sideShoots(w,space,side,home,crown) {
     }
     const begin=i*.105+(side<0?.018:0);
     shoots.push({points,fork,upper:i%2===0,begin,end:begin+.342,
-      slot:i<3 ? i*2+Number(side>0) : -1});
+      slot:i<VINES_PER_SIDE ? i*2+Number(side>0) : -1});
   }
   return shoots;
 }

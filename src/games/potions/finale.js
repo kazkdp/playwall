@@ -1,10 +1,11 @@
 // The orchard outlives a single rack. Only the first stage needs the
 // playable bottle. Everything after the pour belongs to the room.
 import { Color, Vector3 } from '@iwsdk/core';
+import { TRAVEL, sapDistance } from './vine-routes.js';
 import { heartSeat } from './room-garden.js';
 import { clearView, sway } from './vines.js';
 import { harvestArt } from './harvest-art.js';
-import { orchard, FEED, FLIGHT, PLUCK, RIPE } from './harvest-cycle.js';
+import { orchard, FEED, FLIGHT, IMPACT, PLUCK, RIPE } from './harvest-cycle.js';
 import { orchardFlower, ease } from './orchard-flower.js';
 import { woodlandShop } from './woodland-shop.js';
 import { couriers } from './couriers.js';
@@ -20,11 +21,11 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
   for(const path of shelf.paths) {
     for(const s of path.shoots) if(s.slot>=0) branches.set(s.slot,s);
   }
-  // A very shallow scan can exclude both outward flights of growing wood.
-  // Keep the loop working at the existing crown instead of waiting forever.
-  if(!branches.size) shelf.paths.forEach(({crown},slot)=>branches.set(slot,{path:crown,fallback:true}));
   const tree=orchard([...branches.keys()].sort((a,b)=>a-b));
   const dye=new Color(), point=new Vector3(), grip=new Vector3();
+  // After picking, keep a fine trace in the grain until the next
+  // harvest. Store only the colour and id, never the old bottle.
+  const grain=magic.sap.value.map(()=>({hex:0,id:-1}));
   const events={
     launch({bottle:b}) {
       setGrabbable(b,false);
@@ -35,7 +36,11 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
     drink(){audio.drink(seat);},
     retire({bottle:b}){ b.root.visible=false; b.visualFillOverride=0; },
     ripen(j){audio.bellflower(branches.get(j.slot).path.getPointAt(1,point),j.note);},
-    pluck(j){audio.finaleNote(j.slot,branches.get(j.slot).path.getPointAt(1,point));},
+    pluck(j){
+      j.previous=grain[j.slot];
+      grain[j.slot]={hex:j.hex,id:j.id};
+      audio.finaleNote(j.slot,branches.get(j.slot).path.getPointAt(1,point));
+    },
     deliver(j){audio.arrive(shop.perch,j.note);},
   };
   art.install();
@@ -48,43 +53,49 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
     flower.drawHeart(feeding??flying,t);
     if(flying) flower.fly(flying);
     magic.sapActive.value=0;
-    for(const v of magic.sap.value) v.w=-1;
+    for(let slot=0;slot<grain.length;slot++) {
+      dye.setHex(grain[slot].hex);
+      magic.sap.value[slot].set(dye.r,dye.g,dye.b,-1);
+    }
     magic.load.value.fill(0);
     for(const fruit of magic.berries.value) fruit.size=0;
     for(const j of tree.jobs) {
       if(j.age<0 || j.delivered && j.trip>5.3) continue;
       const branch=branches.get(j.slot);
-      // The wave wakes the parent stem before its fork can carry a fruit.
-      const d=(j.age-FEED)/1.92;
-      if(d<.61) magic.growth.value=Math.max(magic.growth.value,.64*ease(0,.43,d));
-      if(d>=0 && d<1.41) {
+      // The first drop lands at 1.47 s. Every job has its own clock
+      // and colour, even when the next bottle launches during this bloom.
+      const elapsed=j.age-IMPACT;
+      const d=sapDistance(elapsed);
+      const arrived=elapsed-TRAVEL;
+      if(elapsed>=0 && j.trip<PLUCK) {
+        magic.growth.value=Math.max(magic.growth.value,.68*ease(0,.42,d));
         dye.setHex(j.hex);
-        magic.sapActive.value=1;
-        magic.sap.value[j.slot].set(dye.r,dye.g,dye.b,d);
-        if(!branch.fallback) {
-          const u=ease(.32+.20*branch.fork,.98,d);
-          magic.unfurled.value[j.slot]=Math.max(magic.unfurled.value[j.slot],
-            branch.begin+u*(branch.end+.14-branch.begin));
-        }
+        const wake=Math.min(.67,Math.max(0,arrived)*.25);
+        if(wake<.64) magic.sapActive.value=1;
+        magic.sap.value[j.slot].set(dye.r,dye.g,dye.b,d+wake);
+        // A ring is fully open under the moving light. Give the last
+        // leaves time to uncurl, and keep grown wood on later harvests.
+        const growth=d+.015*ease(0,.03,d)+.14*ease(0,.64,arrived);
+        magic.unfurled.value[j.slot]=Math.max(magic.unfurled.value[j.slot],growth);
       }
       const after=j.trip-PLUCK;
-      const growing=ease(RIPE-1.31,RIPE-.41,j.age);
+      const growing=ease(.10,.65,arrived);
       const weight=after<0 ? growing : Math.exp(-9*after)*Math.cos(after*18);
-      if(after<.45 && !branch.fallback) magic.load.value[j.slot]=weight;
+      if(after<.45) magic.load.value[j.slot]=weight;
       branch.path.getPointAt(1,point);
       sway(point,t,1,magic);
-      if(!branch.fallback) point.y-=.026*weight;
+      point.y-=.026*weight;
       // Withdraw the petals before the bird settles. Only the stalk
       // recoils on release, the bird keeps the original pickup position.
       const reach=ease(.36,1.26,j.trip);
       flower.present(point,grip,reach,ease(0,.24,after));
       const k=clearView(grip,magic);
-      const bud=ease(.88,1.07,d)*(1-ease(.04,.43,after))*(1-.68*reach);
-      const open=ease(.98,1.26,d);
+      const bud=ease(0,.34,arrived)*(1-ease(.04,.43,after))*(1-.68*reach);
+      const open=ease(.11,.79,arrived);
       flower.flower(point,j.hex,k*bud,open,t*.065+j.id*2.4);
       if(after<0) {
         const swing=.095*Math.sin(2.6*t+j.slot)*(1-ease(1.52,PLUCK,j.trip));
-        const fill=ease(RIPE-.88,RIPE,j.age);
+        const fill=ease(.19,RIPE-IMPACT-TRAVEL,arrived);
         flower.fruit(grip,j.hex,k*growing,fill,swing,0,magic.berries.value[j.slot]);
       }
       courier(j,grip,t,reach);
@@ -93,6 +104,8 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
     art.finish();
   }
   function cancel(b) {
+    const j=b.harvest;
+    if(j?.previous && grain[j.slot].id===j.id) grain[j.slot]=j.previous;
     tree.cancel(b);
     if(b.state!=='finale') return;
     b.root.position.copy(b.homePos);

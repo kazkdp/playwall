@@ -2,6 +2,9 @@
 // courier never advances a later stage. A job owns its colour across racks.
 export const FLIGHT=2.16, FEED=1.37, RIPE=4.66, PLUCK=2.08, ARRIVE=4.72, WALK=5.6;
 
+// The cue starts as liquid leaves the lip, then the jet reaches the hollow.
+export const IMPACT=FEED+.10;
+
 export function orchard(slots) {
   const jobs=[], stock=new Map();
   let serial=0, next=0, cooldown=0, bell=0;

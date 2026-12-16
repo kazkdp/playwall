@@ -5,8 +5,8 @@ import {
   Mesh, ShaderMaterial, Vector3,
 } from '@iwsdk/core';
 
-import { heartSeat, homeClearance, sideShoots, HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
-import { trunkRadius } from './tree-shape.js';
+import { VINE_COUNT, homeClearance, sideShoots, HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
+import { VineRoute } from './vine-routes.js';
 import { GUST, gustAt } from './breeze.js';
 import { BRUSH, brush } from './proximity.js';
 import { WINDOW_LIGHT } from './lighting.js';
@@ -86,22 +86,26 @@ export function gardenPaths(w, h, space) {
       [.99,top-.08,.71],[1.22,high,.80],[1.17,high-.025,.91],
       [1.20,max(side>0 ? home.y+.235 : .04,high-.21),1.04],
     ]);
-    const r=trunkRadius(w);
-    const wood=new CatmullRomCurve3([
-      // Bury the open end in the solid rear wall of the hollow. The
-      // inner face at x=±49 mm reaches z=-50 mm, before the stem radius.
-      new Vector3(...heartSeat(w,h)).add(new Vector3(side*.049,.028,-.093)),
-      new Vector3(-r*.51+side*.057,-.35*h,.016),
-      new Vector3(side*r*.56,-.19*h,.004),
-      new Vector3(side*r*.79,.063*h,.013),
-      new Vector3(side*r*.69,.295*h,.014),
-      new Vector3(side*r*1.02,.44*h,.052),
-      new Vector3(side*w*.342,.471*h,.044),crown.getPointAt(0),
-    ]);
     const shoots=sideShoots(w,space,side,home,crown).map(({points,...spec})=>({
       ...spec,path:new CatmullRomCurve3(points.map(p=>new Vector3(...p))),
     }));
-    paths.push({side,wood,crown,tassel,drape,shoots});
+    // If a scan leaves no outward clearance, keep a short pendant
+    // inside the existing crown on that side. Never push past the scan.
+    if(!shoots.length) {
+      const fork=.6875;
+      const short=[fork,.79,.91,1].map((v,i)=>{
+        const q=crown.getPointAt(v);
+        q.y-=.021*i;
+        return q;
+      });
+      shoots.push({slot:Number(side>0),fork,path:new CatmullRomCurve3(short),compact:true});
+    }
+    for(const shoot of shoots) if(shoot.slot>=0) {
+      shoot.route=new VineRoute(w,h,side,crown,shoot);
+      shoot.begin=shoot.route.split;
+      shoot.end=1;
+    }
+    paths.push({side,crown,tassel,drape,shoots});
   }
   return paths;
 }
@@ -123,11 +127,11 @@ export function growGarden(room, paths, magic, atlas, bark) {
   const shade = new Color(), dew=[];
   // Delay bands select the growth driver. Base, emerald, magenta and
   // level-earned growth share the same joints and wind.
-  let channel=0, route=-9, distance=0, stripe=0;
+  let channel=0, slot=-1, distance=0, stripe=0, weight=0;
   const pathsUV=[];
-  // Base growth, season and six independently fed shoots. Each surface
+  // Base growth, season and eight independently fed shoots. Each surface
   // starts at its first row. All later rows open at the same time or later.
-  const queues=Array.from({length:8},()=>[]);
+  const queues=Array.from({length:2+VINE_COUNT},()=>[]);
   // Position is the fully open vertex. Each leaf and petal expands from its
   // own joint, while stem rings expand from a continuous moving tip.
   function vertex(p, base, hex, light, start, span, wind, glow=0, s=0, t=-1) {
@@ -137,7 +141,7 @@ export function growGarden(room, paths, magic, atlas, bark) {
     shade.setHex(hex).multiplyScalar(light);
     rgb.push(shade.r,shade.g,shade.b);
     motion.push(start+channel,span,wind,glow);
-    pathsUV.push(route,distance,stripe);
+    pathsUV.push(slot,distance,stripe,weight);
   }
   function surface(cols, rows, write) {
     const offset = xyz.length/3, first=indices.length;
@@ -148,7 +152,7 @@ export function growGarden(room, paths, magic, atlas, bark) {
         indices.push(a,a+1,p,a,p,p-1);
       }
     }
-    const driver=channel<6 ? 0 : route<0 ? 1 : route+2;
+    const driver=channel<6 ? 0 : slot<0 ? 1 : slot+2;
     queues[driver].push({start:motion[4*offset]-channel,first,end:indices.length});
   }
   function leaf(base, dir, size, delay, wind, seed, catchDew=false) {
@@ -162,9 +166,7 @@ export function growGarden(room, paths, magic, atlas, bark) {
       p.x += size*.069*sin(PI*t)*sin(seed);
       p.y -= .16*size*t*t;
       if(catchDew && t===1 && s===0) {
-        const fork=.3825+.0375*Math.floor(route/2);
-          dew.push({tip:p,joint:base,wind,ready:delay+.064,season:channel===6,
-            slot:route,weight:route>=0 ? ((distance-fork)/(1-fork))**2 : 0});
+        dew.push({tip:p,joint:base,wind,ready:delay+.064,season:channel===6,slot,weight});
       }
       const l = (.46+.48*t)*(s===0 ? 1.32 : 1+.22*s);
       vertex(p,base,hue,l,delay,.064,wind,0,s,t);
@@ -207,46 +209,53 @@ export function growGarden(room, paths, magic, atlas, bark) {
       vertex(p,base,0xffffff,.61+.38*v,delay,.058,wind,0,s,-2-t);
     });
   }
-  for (const {side,wood,crown,tassel,drape,shoots} of paths) {
+  for (const {side,crown,tassel,drape,shoots} of paths) {
     const fork=crown.getPointAt(.55);
     const shoot=new CatmullRomCurve3([[0,0,0],[.03,.04,.075],[-.026,.086,.17],
       [-.057,.047,.237],[-.023,.015,.28],[.011,.042,.27]].map(([x,y,z])=>
         new Vector3(fork.x+x*side,fork.y+y,fork.z+z)));
     for (const [path,begin,end,radius,count,branch] of [
-      [wood,0,0,.023,0],[crown,0,.66,.021,17],[tassel,.25,.89,.006,10],[drape,.46,.79,.007,13],
+      [crown,0,.66,.021,17],[tassel,.25,.89,.006,10],[drape,.46,.79,.007,13],
       [shoot,.40,.86,.004,8],
-      ...shoots.map(b=>[b.path,b.begin,b.end,b.slot>=0 ? .013 : .008,15,b]),
+      ...shoots.map(b=>[b.path,b.begin,b.end,b.slot>=0 ? .011 : .008,b.compact ? 0 : 15,b]),
     ]) {
       const earned=!!branch;
-      const trunk=path===wood;
-      const main=trunk || path===crown;
+      const route=branch?.route;
+      const stem=route ?? path;
       channel=earned ? 6 : path===shoot ? 2 : 0;
+      slot=branch?.slot ?? -1;
       const growth=t=>begin+(end-begin)*t;
       const pivot=branch?.fork ?? (path===shoot ? .55 : path===tassel ? .33 : path===drape ? .625 : 0);
-      const wind=t=>trunk ? 0 : pivot+(1-pivot)*t;
-      route=main ? (side<0 ? -1 : -2) : branch?.slot>=0 ? branch.slot : -9;
-      const along=t=>trunk ? .32*t : path===crown ? .32+.20*t :
-        .32+.20*pivot+(.68-.20*pivot)*t;
-      const frames = path.computeFrenetFrames(64,false);
-      surface(trunk ? 13 : 6,64,(u,t)=>{
-        const i=Math.round(t*64), base=path.getPointAt(t);
-        distance=along(t);
-        const a=tau*u+(trunk ? 1.3*sin(7*t)+5*t : 0);
+      const wind=t=>pivot+(1-pivot)*t;
+      const rings=route ? 128 : 64;
+      const frames=stem.computeFrenetFrames(rings,false);
+      // Continuous rings from socket to tip. Cache the centre and
+      // tangent frame per row instead of resampling for each vertex.
+      const centre=new Vector3();
+      surface(route ? 7 : 6,rings,(u,t)=>{
+        const i=Math.round(t*rings);
+        if(!u) stem.getPointAt(t,centre);
+        const local=route ? route.roomFraction(t) : t;
+        distance=t;
+        weight=route ? local*local : 0;
+        const trunk=route && t<route.split;
+        const a=tau*u+(route ? 1.3*sin(7*t)+5*t : 0);
         stripe=1.05+.89*cos(a*2+8*t+1.6*sin(5*t));
-        const r=radius*(trunk ? 1-.31*t : branch?.slot>=0 ? 1-.76*t : 1-.96*t)
+        const r=radius*(route ? 1-.29*t-.46*local : 1-.96*t)
           *(1+.13*sin(3*a+19*t)+.07*cos(a+13*t));
-        const p=base.clone().addScaledVector(frames.normals[i],r*cos(a))
+        const p=centre.clone().addScaledVector(frames.normals[i],r*cos(a))
           .addScaledVector(frames.binormals[i],r*sin(a));
-        const mature=trunk ? 0 : t;
-        const colour=trunk ? 0xb87d56 : mature<.25 ? 0x76502a : mature<.53 ? 0x697133 : 0x829f3e;
-        vertex(p,base,colour,.69+.31*(p.y-base.y)/r+.18*(p.z-base.z)/r+.065*sin(4*a+13*t),
-          growth(t),trunk ? .012 : .046,wind(t),0,trunk ? u : 0,trunk ? -7-t : -1);
+        const colour=trunk ? 0xb87d56 : local<.25 ? 0x76502a : local<.53 ? 0x697133 : 0x829f3e;
+        vertex(p,centre,colour,.69+.31*(p.y-centre.y)/r+.18*(p.z-centre.z)/r+.065*sin(4*a+13*t),
+          route ? t : growth(t),route ? .015 : .046,route ? route.flex(t) : wind(t),0,
+          route ? u : 0,route ? -7-t : -1);
       });
       stripe=0;
       for (let j=1; j<=count; j++) {
         const t=j/(count+1), p=path.getPointAt(t), tangent=path.getTangentAt(t);
         const sign=j%2 ? -side : side;
-        distance=along(t);
+        distance=growth(t);
+        weight=route ? t*t : 0;
         const dir=new Vector3(-tangent.y*sign,tangent.x*sign,.4*sin(j*5)).normalize();
         const catchDew=(branch?.upper || path===tassel) && (j===5 || j===9);
         leaf(p,dir,(.061+.022*sin(j*4.2))*(1-.4*t),growth(t)+.013,wind(t),j,catchDew);
@@ -266,8 +275,8 @@ export function growGarden(room, paths, magic, atlas, bark) {
           bell(p,.032,growth(t)+.035,wind(t),j%2 ? 0xff4579 : 0x9261ff,true);
         }
       }
-      distance=along(1);
-      if(trunk) continue;
+      distance=1;
+      weight=route ? 1 : 0;
       if(branch?.slot>=0) {
         // A growing bud caps the hanging stem when the harvest has gone.
         const tip=path.getPointAt(1);
@@ -285,7 +294,7 @@ export function growGarden(room, paths, magic, atlas, bark) {
     }
   }
   const geometry = new BufferGeometry();
-  for (const [key,data,size] of [['position',xyz,3],['vein',veins,2],['joint',centres,3],['tint',rgb,3],['motion',motion,4],['routeUV',pathsUV,3]]) {
+  for (const [key,data,size] of [['position',xyz,3],['vein',veins,2],['joint',centres,3],['tint',rgb,3],['motion',motion,4],['routeUV',pathsUV,4]]) {
     geometry.setAttribute(key,new Float32BufferAttribute(data,size));
   }
   geometry.setIndex(indices);
@@ -300,7 +309,10 @@ export function growGarden(room, paths, magic, atlas, bark) {
     for(let i=0;i<queues.length;i++) {
       const q=queues[i];
       const progress=i===0 ? magic.growth.value : i===1 ? magic.season.value
-        : max(magic.season.value,magic.unfurled.value[i-2]);
+        : magic.unfurled.value[i-2];
+      // The first stem ring has delay zero. A dormant vine must not
+      // submit its entire tube just because that ring exists.
+      if(progress<=0) continue;
       while(q.length && q.at(-1).start<=progress+.00001) {
         const {first,end}=q.pop();
         buffer.array.set(original.subarray(first,end),used);
@@ -321,10 +333,10 @@ export function growGarden(room, paths, magic, atlas, bark) {
       attribute vec3 joint, tint;
       attribute vec2 vein;
       attribute vec4 motion;
-      attribute vec3 routeUV;
-      uniform vec4 sap[6];
+      attribute vec4 routeUV;
+      uniform vec4 sap[${VINE_COUNT}];
       uniform float sapActive;
-      uniform float unfurled[6], load[6];
+      uniform float unfurled[${VINE_COUNT}], load[${VINE_COUNT}];
       ${WINDOW_LIGHT}
       ${BRUSH}
       ${GUST}
@@ -347,21 +359,27 @@ export function growGarden(room, paths, magic, atlas, bark) {
         float start=mod(motion.x,2.);
         float progress=motion.x>=6. ? season : growth;
         int slot=int(routeUV.x);
-        if(slot>=0) progress=max(progress,unfurled[slot]);
+        if(slot>=0) progress=unfurled[slot];
         opened = smoothstep(start,start+motion.y,progress);
-        // Each packet runs along the fibres of one continuous route.
-        // Shared wood carries only the packet up to its branch point.
+        // A single indexed lookup keeps even neighbouring streams
+        // independent. The bright core leads a slower coloured afterglow.
         vec3 sapLight=vec3(0.);
-        if(sapActive>.5 && slot>=-2) {
-          for(int i=0;i<6;i++){
-            if(sap[i].w<0.) continue;
-            if(slot>=0 ? i!=slot : (i%2!=(-slot-1) || routeUV.y>.3825+.0375*float(i/2))) continue;
-            float delta=sap[i].w-routeUV.y;
-            float front=1.-smoothstep(.015,.095,abs(delta));
-            float wake=smoothstep(-.01,.04,delta)*(1.-smoothstep(.08,.38,delta));
-            float vein=smoothstep(.95,1.91,routeUV.z);
-            sapLight+=sap[i].rgb*(front*(.48+1.12*vein)+wake*(.16+.56*vein))
-                      +vec3(.54,.42,.20)*vein*front*front;
+        if(slot>=0) {
+          vec4 packet=sap[slot];
+          float fibre=smoothstep(1.16,1.87,routeUV.z);
+          float stain=(.032+.32*fibre)*(1.-smoothstep(.23,.68,routeUV.y));
+          sapLight=packet.rgb*stain;
+          if(sapActive>.5 && packet.w>=0.) {
+            float delta=packet.w-routeUV.y;
+            float lit=smoothstep(-.015,.016,delta);
+            float front=1.-smoothstep(.006,.054,abs(delta));
+            float trail=lit*(1.-smoothstep(.05,.36,delta));
+            float thread=lit*(1.-smoothstep(1.,1.64,packet.w));
+            float glint=.82+.18*sin(33.*routeUV.y-5.*time+float(slot));
+            sapLight*=lit;
+            sapLight+=packet.rgb*(front*(.69+.98*fibre)+trail*(.31+.71*fibre)
+              +thread*(.27+.63*fibre*glint));
+            sapLight+=vec3(.64,.54,.31)*fibre*front*front;
           }
         }
         if(motion.x>=6.) {
@@ -399,18 +417,14 @@ export function growGarden(room, paths, magic, atlas, bark) {
         p.xy += flex*vec2(.014*breeze+.0016*sin(time*1.27+joint.y*7.),
                           .005*breeze+.001*sin(time*1.65+joint.z*6.));
         p = brushed(p,.045*flex);
-        if(slot>=0) {
-          float fork=.3825+.0375*float(slot/2);
-          float along=clamp((routeUV.y-fork)/(1.-fork),0.,1.);
-          p.y-=.026*load[slot]*along*along;
-        }
-        p.z += opened*flex*(position.y-joint.y)*breeze*.105;
-
+        if(slot>=0) p.y-=.026*load[slot]*routeUV.w;
 
         float wave = exp(-110.*pow(abs(start-1.2*(1.-pulse)),2.))*pulse;
         float glow=motion.w;
         lightInGrain=sapLight;
-        colour = tint*windowLight(joint) + (glow*.23+wave*.34)*enchant + glow*vec3(.15,.047,.012);
+        colour = tint*windowLight(joint) + glow*vec3(.15,.047,.012);
+        if(slot<0) colour+=(glow*.23+wave*.34)*enchant;
+        else colour*=1.-.46*min(1.,max(max(sapLight.r,sapLight.g),sapLight.b));
         colour+=vec3(.72,.24,.056)*ember;
         opened *= smoothstep(.17,.31,distance(head,p));
         gl_Position = gardenProjection(modelViewMatrix*vec4(p,1.));
@@ -427,7 +441,8 @@ export function growGarden(room, paths, magic, atlas, bark) {
         vec3 c=colour;
         if(leafUV.y<=-7.) {
           float v=-7.-leafUV.y;
-          c*=.19+texture2D(bark,vec2(leafUV.x+.064*sin(24.*v),v*2.8)).rgb*1.75;
+          vec3 grain=texture2D(bark,vec2(leafUV.x+.064*sin(24.*v),v*2.8)).rgb;
+          c*=mix(.19+grain*1.75,vec3(1.),smoothstep(.29,.64,v));
         } else if(leafUV.y < -1.5) {
           vec4 plant=texture2D(botanical,vec2(leafUV.x,-2.-leafUV.y));
           if(plant.a<.46) discard;

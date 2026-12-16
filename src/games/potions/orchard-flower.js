@@ -1,7 +1,8 @@
 import { Color, Matrix4, Quaternion, Vector3 } from '@iwsdk/core';
 import { sculpt } from './harvest-art.js';
 import { ROTOR_SEAT } from './liquid-shader.js';
-import { FLIGHT } from './harvest-cycle.js';
+import { VINE_COUNT } from './room-garden.js';
+import { FLIGHT, IMPACT } from './harvest-cycle.js';
 
 export const STEM_REACH=.128;
 const {PI,sin,cos,min,max}=Math, tau=2*PI;
@@ -100,7 +101,7 @@ export function orchardFlower(art,seat,bark) {
     add(r*cos(a)+.012*sin(v*tau),r*sin(a)-.012*sin(PI*v),STEM_REACH*v,
       0x72a235,u,v,.7+.47*v+.17*sin(a));
   });
-  const extend=art.batch('Fruit stem',stem.geometry(),6);
+  const extend=art.batch('Fruit stem',stem.geometry(),VINE_COUNT);
   function present(at,grip,reach,release) {
     grip.copy(at);
     grip.z+=STEM_REACH*reach;
@@ -154,7 +155,7 @@ export function orchardFlower(art,seat,bark) {
     heart(seat,null);
     poolDye.copy(gold);
     if(job) poolDye.lerp(tint.setHex(job.hex),ease(1.29,1.48,age)*(1-ease(2.36,3.42,age)));
-    const impact=age-1.47;
+    const impact=age-IMPACT;
     nectar(seat,null,1,poolDye,impact);
     // Beads land inside the hollow. The same fire batch carries the splash.
     if(impact>0 && impact<.59) for(let i=0;i<11;i++) {
@@ -205,7 +206,7 @@ export function orchardFlower(art,seat,bark) {
     p.copy(b.cork.position); p.y+=ROTOR_SEAT*b.cork.scale.y;
     frame.compose(b.root.position,b.root.quaternion,scale.setScalar(size));
     for(let i=0;i<3;i++) rotor(p,[.08,age*23+tau*i/3,.13],(.3+.7*lift)*(1-.29*tip),0xffffff,0,frame);
-    const head=ease(1.34,1.47,age),tail=ease(1.86,1.99,age);
+    const head=ease(1.34,IMPACT,age),tail=ease(1.86,1.99,age);
     if(head>tail) {
       p.copy(b.root.position).add(anchor);
       const height=p.y-seat.y;

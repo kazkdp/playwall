@@ -60,7 +60,7 @@ export function createDew(room,leaves,magic) {
     mesh.count=0;
     for(let i=0;i<beads.length;i++) {
       const b=beads[i];
-      const growth=b.season ? max(magic.season.value,magic.unfurled.value[b.slot]??0) : magic.growth.value;
+      const growth=b.slot>=0 ? magic.unfurled.value[b.slot] : b.season ? magic.season.value : magic.growth.value;
       if(growth<=b.ready) continue;
       const age=t/b.period+b.offset;
       const phase=age%1;
