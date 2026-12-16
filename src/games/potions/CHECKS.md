@@ -1,4 +1,4 @@
-# Potion Pour · Living Grotto release checks
+# Potion Pour release checks
 
 ## Repeatable checks
 
@@ -10,15 +10,17 @@ npm test
 npm run build
 ```
 
-- All 72 Potion Pour tests and 196 project tests passed. The two counts overlap. The geometry tests now use the shipped PP13 meshes for the fitted oak, slate, late swaps and failure cases. The synthetic image in the Node loader only supplies texture metadata. Check actual image decoding in WebGL.
-- From a plain URL select Potion Pour on Hero (1.85 × 1.30 m) and Pocket (0.60 × 0.40 m). Check the carved oak and slate. Repeat with `?potions=woodland` on Compact (1.10 × 0.66 m) and Hero. Check the Elderbloom tree and valley. Verify the old `?potions=grotto` link on Hero.
-- Five desktop WebGL2 entries passed the scene checks, a two-unit transfer, release, exact undo, level 14 with eight bottles and disposal. Every exit settled at zero geometries, two shared textures and zero programs. These checks used real scene code and assets with simulated entities and input.
-- When changing the loader, delay the stones until a pour is in flight, try a corrupt response and exit mid-load. The fallback should stay playable, a late swap should preserve growth and each transaction should release once.
+- All 66 Potion Pour tests and 196 project tests passed. The counts overlap. The geometry tests load the shipped oak and slate and check the procedural branches against the swept volumes of the rack slots. Node supplies synthetic texture metadata, so check image decoding in WebGL too.
+- Select Potion Pour on Hero (1.85 × 1.30 m), Compact (1.10 × 0.66 m) and Pocket (0.60 × 0.40 m). Check the carved oak and slate. The game ignores previous scene parameters.
+- Five WebGL2 entries including older bookmarks passed a two-unit transfer, release, exact undo, level 14 with eight bottles and disposal. Every exit settled at zero geometries, two shared textures and zero programs. The tests used the game scene and real assets with simulated entities and input.
+- At Hero and Pocket sizes, the initial view, active pour and mature garden had identical rendered pixel checksums, vine positions, joints and indices before and after cleanup. Both 21-round simulations reached rack 22 with all eight tips used, ten deliveries and no remaining jobs.
+- With all three GLB requests forced to return 404, both sizes remained playable through a pour, undo, a full rack and exit. Delayed slate swapped in during an active pour without changing its state. Corrupt slate retained the procedural scene. Exiting during loading released the transaction once.
+- In 192 simulated eye views of Hero and Pocket with and without a scan, the Home ring, cord and socket remained visible.
 - When changing the canopy, repeat a full rack, simultaneous seals, new feeds during a delivery, cancellation, undo after pickup and tip reuse in shallow scans. Compare the ring, socket and cord in both eyes from centre and both leans at rest, pulled straight and on both diagonals.
 
 ## Antigravity PP13
 
-The models in `art/` came from the verified delivery. The kit, references and checker are on `potions/antigravity-13` under `src/games/potions/antigravity-13` at `97de20f667285d1b74895db61f8cfffea12aced0`. All eleven openings passed the artist's sill, bounds, pour, hollow, glass and straight Home checks.
+The oak and slate in `art/` came from the verified delivery. The kit, references and checker are on `potions/antigravity-13` under `src/games/potions/antigravity-13` at `97de20f667285d1b74895db61f8cfffea12aced0`. All eleven openings passed the artist's sill, bounds, pour, hollow, glass and straight Home checks.
 
 | Asset | Bytes | Triangles | SHA-256 |
 |---|---:|---:|---|
@@ -28,6 +30,10 @@ The models in `art/` came from the verified delivery. The kit, references and ch
 - IWSDK decoded both opaque unlit materials with 2048² sRGB WebP maps. UVs were in range with no zero-area UV triangles. All six stones passed the back-face winding and closed-edge checks. Welding only for connectivity identified 20,198 structural oak triangles. The return also contains a detached triangle under 0.4 mm across near (−.202, −.453, .137). It is outside the seal and excluded from the contacts. Preserved the artist's source bytes.
 
 The original sixth hanger crossed the right fork at five sizes. The hooks now form two trios supported by wood. The landing moved inboard and the loaded courier passes under the cut limb. The oak starts 0.5 mm above the master sill. Its fitted gap measured 0.08–0.79 mm at twelve sizes with a low ceiling.
+
+## Harvest model
+
+`art/harvest.glb` contains five rigid parts. The Calyx, Courier, Leaf, Petal and Wing vertex data, normals, UVs, indices and shared atlas were verified byte for byte against the earlier library. The GLB is 818,492 bytes. The procedural oak and the detailed oak each include their own hollow.
 
 ## Mature garden measurements
 

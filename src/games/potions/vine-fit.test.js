@@ -13,13 +13,13 @@ function fixture(w,h,space,fullyGrown=true) {
   const wood=new BufferGeometry(),xyz=[],uv=[],ix=[],tint=[];
   growOak(w,h,space,xyz,uv,ix,tint);
   const contact=ix.slice();
-  treeGarden(w,h,home,space,xyz,uv,ix,tint,true,contact);
+  treeGarden(w,h,home,space,xyz,uv,ix,tint,contact);
   wood.userData.barkIndex=new Uint32Array(contact);
   for(const [key,array,n] of [['position',xyz,3],['uv',uv,2],['pigment',tint,3]]) {
     wood.setAttribute(key,new Float32BufferAttribute(array,n));
   }
   wood.setIndex(ix);
-  const magic={wallSize:{value:{x:w,y:h}},home:{value:home},grotto:{value:true},
+  const magic={wallSize:{value:{x:w,y:h}},home:{value:home},
     fruiting:{value:new Float32Array(8).fill(fullyGrown?8:0)},
     growth:{value:1},season:{value:1},unfurled:{value:new Float32Array(8).fill(fullyGrown?1.155:0)}};
   const garden=growGarden(room,paths,magic,null,space);

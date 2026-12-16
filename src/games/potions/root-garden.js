@@ -1,37 +1,13 @@
-// Small-scale woodland at the lip. Everything is built once relative
+// Planting at the lip of the procedural oak. Everything is built once relative
 // to the 78 x 60 mm opening. One mesh, including the growing primroses.
-import { CatmullRomCurve3, Float32BufferAttribute, Vector3 } from 'three';
+import { Float32BufferAttribute, Vector3 } from 'three';
 import { sculpt } from './harvest-art.js';
 
 const {sin,cos,PI}=Math,tau=2*PI;
 
-export function rootGarden(grotto=false) {
+export function rootGarden() {
   const g=sculpt();
-  // The roots start inside the root flare, roll around the outer wall of
-  // the cavity and disappear into its underside. Never cross the pour.
-  function root(knots,width) {
-    // The grotto already has a structural hollow and sweeping roots.
-    if(grotto) return;
-    const curve=new CatmullRomCurve3(knots.map(a=>new Vector3(...a)));
-    const n=22,frame=curve.computeFrenetFrames(n,false),p=new Vector3();
-    g.surface(10,n,(u,t,add)=>{
-      const i=Math.round(n*t), a=tau*u;
-      const r=width*(.035+.965*sin(PI*t)**.52)*(1-.58*t*t)*(.97+.10*sin(3*a+7*t)+.06*cos(5*a-8*t));
-      curve.getPointAt(t,p);
-      p.addScaledVector(frame.normals[i],r*cos(a)).addScaledVector(frame.binormals[i],r*sin(a));
-      add(p.x,p.y,p.z,0xffdeac,u,t,.42+.25*sin(a)+.12*cos(a*3+t*8));
-    });
-  }
-  root([[-.025,.018,-.101],[-.078,.051,-.072],[-.123,.028,-.048],
-    [-.123,-.023,.014],[-.074,-.054,.05],[-.018,-.078,.034],[.039,-.055,0]],.029);
-  root([[.023,.026,-.103],[.073,.064,-.074],[.103,.004,-.018],
-    [.088,-.033,.038],[.046,-.061,.057],[-.021,-.082,.022],[-.105,-.06,-.086]],.023);
-  root([[-.064,-.018,-.091],[-.159,-.046,-.041],[-.121,-.061,.005],
-    [-.075,-.047,.044],[-.058,-.019,.048]],.016);
-  root([[.056,-.029,-.082],[.115,-.059,-.039],[.094,-.044,.011],
-    [.06,-.018,.048],[.038,-.022,.045]],.016);
-
-  // UV bands select bark, moss, leaves, spotted caps and two luminous
+  // UV bands select moss, leaves, spotted caps and two luminous
   // species without extra materials. Soft moss mounds seat each stalk.
   function moss(x,y,z,w,h,d,seed) {
     g.surface(10,5,(u,v,add)=>{
@@ -125,7 +101,7 @@ export function rootGarden(grotto=false) {
     const first=g.count();
     g.surface(4,1,(u,v,add)=>add(x+.0014*cos(tau*u),y-.012+.022*v,
       z-.013+.018*v+.0014*sin(tau*u),0x728632,4+u,v,.46+.38*v));
-    if(grotto) g.surface(6,2,(u,v,add)=>{
+    g.surface(6,2,(u,v,add)=>{
       const r=size*(.12+.35*v);
       add(x+r*cos(tau*u),y+.005+.005*v,z+.005+r*sin(tau*u),0x80a336,4+u,v,.48+.32*v);
     });

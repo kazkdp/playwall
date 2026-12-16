@@ -1,8 +1,5 @@
-// Living Grotto and the original Woodland share the rack, harvest and room garden.
-import {
-  AssetManager, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh,
-  MeshBasicMaterial, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector2, Vector3, Vector4,
-} from '@iwsdk/core';
+// Build the playable oak first. The detailed oak and slate can arrive mid-pour.
+import { AssetManager, Color, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector2, Vector3, Vector4 } from '@iwsdk/core';
 import { VINE_COUNT, gardenStage } from './room-garden.js';
 import { trackHands } from './proximity.js';
 import { dressWindow } from './living-edge.js';
@@ -12,46 +9,20 @@ import { enchantment } from './enchantment.js';
 import { createDrift } from './drift.js';
 import { stageGrotto } from './grotto-assets.js';
 import { createGrotto } from './grotto.js';
-import { createValley } from './valley.js';
 import { gardenPaths, growGarden, homeLane } from './vines.js';
 import { nectarFlights } from './nectar.js';
 import { createButterflies } from './butterflies.js';
 import { createWisps } from './wisps.js';
-import { mountTree } from './elderbloom.js';
-import { makeTree } from './tree-shape.js';
 import oakUrl from './art/TreeHero.glb?url';
 import stonesUrl from './art/BouldersKit.glb?url';
-import valleyUrl from './art/valley.webp?url';
 import reliefUrl from './art/oak-grain.webp?url';
 import barkUrl from './art/bark.webp?url';
-import leavesUrl from './art/botanical.webp?url';
 
 const { min, max } = Math;
 
-function frame(w,h,bark) {
-  const geometry = new BufferGeometry();
-  const xyz = [], uv = [], rgb = [], index = [];
-  for (const part of makeTree(w,h)) {
-    const base = xyz.length / 3;
-    xyz.push(...part.position);
-    uv.push(...part.uv);
-    rgb.push(...part.color);
-    for (const i of part.index) index.push(i+base);
-  }
-  geometry.setAttribute('position', new Float32BufferAttribute(xyz,3));
-  geometry.setAttribute('uv', new Float32BufferAttribute(uv,2));
-  geometry.setAttribute('color', new Float32BufferAttribute(rgb,3));
-  geometry.setIndex(index);
-  const mesh = new Mesh(geometry, new MeshBasicMaterial({
-    map: bark, color: 0xd9d6cf, side: DoubleSide, vertexColors: true, toneMapped: false,
-  }));
-  mesh.name = 'Elder tree';
-  return mesh;
-}
-
 const bakedModels={oak:oakUrl,stones:stonesUrl};
 
-export function createGarden(wall,room,w,h,space,ambience) {
+export function createGarden(room,w,h,space,ambience) {
   const loader = new TextureLoader();
   let pending=0;
   function load(url,colour=true) {
@@ -64,19 +35,17 @@ export function createGarden(wall,room,w,h,space,ambience) {
     tex.anisotropy=4;
     return tex;
   }
-  // Keep the original Woodland accessible by link, including on Quest.
-  const grotto=new URLSearchParams(globalThis.location?.search).get('potions')!=='woodland';
   const bark=load(barkUrl);
   // Borrowed by every bracket and plank. Garden owns the single dispose.
   bark.userData.shared=true;
   bark.wrapS=bark.wrapT=RepeatWrapping;
-  const relief=grotto ? load(reliefUrl,false) : null;
-  if(relief) relief.wrapS=relief.wrapT=RepeatWrapping;
+  const relief=load(reliefUrl,false);
+  relief.wrapS=relief.wrapT=RepeatWrapping;
   const effects = enchantment();
-  const lighting = createLighting(w,h,effects.params.sunlight,bark);
-  const updateWind = breeze(grotto);
+  const lighting = createLighting(w,h,effects.params.sunlight);
+  const updateWind = breeze();
   const magic = {
-    grotto:{value:grotto}, bakedOak:{value:false},
+    bakedOak:{value:false},
     lampL:{value:new Vector3()},lampR:{value:new Vector3()},
     flameL:{value:new Color()},flameR:{value:new Color()},
     oakGrain:{value:relief},
@@ -90,10 +59,8 @@ export function createGarden(wall,room,w,h,space,ambience) {
     recoil:{value:new Float32Array(VINE_COUNT).fill(-1)},
     fruiting:{value:new Float32Array(VINE_COUNT)},
     unfurled:{value:new Float32Array(VINE_COUNT)}, load:{value:new Float32Array(VINE_COUNT)},
-    pondCall:{value:new Vector4(0,0,0,-1)},
-    shopWarmth:{value:0},smoke:{value:Array.from({length:7},()=>new Vector4(0,0,0,0))},
     // Eight fruiting tips and one airborne vial. A new bud can form on
-    // a branch while its previous harvest is still on the way to the shop.
+    // a branch while its previous harvest is still in flight.
     berries:{value:Array.from({length:VINE_COUNT+1},()=>({centre:new Vector3(),tint:new Color(),size:0}))},
     keepsakes:{value:Array.from({length:6},()=>new Color(0))},
     still:{value:new Vector2()}, season:{value:0},
@@ -102,35 +69,25 @@ export function createGarden(wall,room,w,h,space,ambience) {
     home: {value:homeLane(w,space)}, homePull:{value:homeLane(w,space)}, homeReach:{value:0}, head: {value:new Vector3(0,0,10)},
     left: {value:new Vector3(0,0,10)}, right: {value:new Vector3(0,0,10)},
   };
-  let atlas,landscape,tree,scene,replacement;
-  if(grotto) scene=createGrotto(room,w,h,space,magic);
-  const {sockets,wood,edge}=dressWindow(room,w,h,magic,bark,space,scene?.geo);
-  const paths = gardenPaths(w,h,space,grotto);
+  const scene=createGrotto(room,w,h,space,magic);
+  const {wood,edge}=dressWindow(room,w,h,magic,space,scene.geo);
+  const paths=gardenPaths(w,h,space);
   const vines=growGarden(room,paths,magic,bark,space);
-  if(grotto) {
-    vines.seat([wood]);
-    replacement=stageGrotto(AssetManager.createGLTFLoadTransaction(),bakedModels,
-      {room,edge,scene,vines,magic,w,h,space});
-  } else {
-    atlas=load(leavesUrl);
-    landscape=load(valleyUrl);
-    scene=createValley(w,h,landscape,magic,atlas,bark);
-    wall.add(scene.mesh);
-    tree=mountTree(wall,w,h,()=>frame(w,h,bark),lighting,sockets,magic.home.value,
-      trunk=>vines.seat([trunk,wood]));
-  }
+  vines.seat([wood]);
+  const replacement=stageGrotto(AssetManager.createGLTFLoadTransaction(),bakedModels,
+    {room,edge,scene,vines,magic,w,h,space});
   const petals = createDrift(room,w,h,space,magic);
   const insects = createButterflies(room,paths,w,h,magic,scene.anchors);
   const wildlife = nectarFlights(room,paths,space,magic);
-  const lights = createWisps(room,w,h,paths,insects.flights,magic,space,scene,vines.dew);
+  const lights = createWisps(room,w,h,paths,insects.flights,magic,space,vines.dew);
   const tint = new Color(0), tmp = new Color();
   let colors = [];
   let seasonTarget = 0;
   const planted=[];
   const flower=new Color();
   return {
-    get ready(){ return pending===0 && (!tree || tree.ready) && scene.ready && (!replacement || replacement.ready); },
-    bark, lighting, magic, grotto, valleyFit:scene.fit, anchors:scene.anchors,
+    get ready(){ return pending===0 && replacement.ready; },
+    bark, lighting, magic, fit:scene.fit,
     paths,
     setLevel(level) {
       // Earn a little more room growth with each solve, up to the full rack.
@@ -193,13 +150,10 @@ export function createGarden(wall,room,w,h,space,ambience) {
       insects.dispose();
       wildlife.dispose();
       lights.dispose();
-      atlas?.dispose();
-      replacement?.dispose();
+      replacement.dispose();
       scene.dispose();
-      tree?.dispose();
       bark.dispose();
-      relief?.dispose();
-      landscape?.dispose();
+      relief.dispose();
     },
   };
 }

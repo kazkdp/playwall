@@ -7,7 +7,7 @@ import {
 import { HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
 import { createDew, SPARKS } from './dew.js';
 import { gustAt } from './breeze.js';
-import { trunkRadius } from './tree-shape.js';
+import { trunkRadius } from './wall-fit.js';
 import { brush } from './proximity.js';
 import { clearView, sway } from './vines.js';
 
@@ -53,7 +53,7 @@ function gathering(t,magic,extent,depth,space,p,light,gold,blue) {
   }
 }
 
-export function createWisps(room, w,h, paths, flights, magic, space, valley, leaves) {
+export function createWisps(room, w,h, paths, flights, magic, space, leaves) {
   const dew=createDew(room,leaves,magic);
   // Roaming lights, flowers, wing trails, mist/halos, independent
   // streams, embers, gold pollen and two five-star constellations.
@@ -134,9 +134,6 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, lea
   });
   const points=paths.flatMap(({crown,tassel,drape})=>
     [[crown,.66],[tassel,.89],[drape,.79]].map(([curve,start])=>({tip:curve.getPointAt(1),start})));
-  const chimney = valley.anchors.Chimney && new Vector3(...valley.anchors.Chimney);
-  // Each successive puff inherits the gust that left the chimney below it.
-  const draught=new Float32Array(chimney ? 7 : 0);
   let count=0;
   function light(at,colour,size,intensity,type=0,angle=0) {
     const safe = clearView(at,magic);
@@ -153,18 +150,7 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, lea
     const pulse=magic.pulse.value*background;
     dew.update(t,dt,light);
     gathering(t,magic,extent,depth,space,p,light,honey,mist);
-    // Wisps in the chimney draught.
-    for(let i=0; i<draught.length; i++) {
-      const u=(t*.17+i/7)%1;
-      p.copy(chimney);
-      p.y+=.41*u;
-      p.x+=u*(.14+.16*draught[Math.floor(u*7)]+.044*sin(t+5*u));
-      p.z+=.082*u;
-      const hue=magic.smoke.value[i], glow=hue.w;
-      c.setRGB(hue.x,hue.y,hue.z).lerp(white,1-glow);
-      light(p,c,.09+u*.25,(.13+.77*glow)*sin(u*PI),-1);
-    }
-    // Fireflies start in the valley, cross the drape and disperse on either
+    // Fireflies start inside the opening, cross the drape and disperse on either
     // side. A few stay close to the frame, others travel out into the room.
     for(let i=0;i<72;i++) {
       const f=i*2.399963, side=i%2?1:-1;
@@ -309,12 +295,11 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, lea
         if(packet.w<0 || packet.w>1.34) continue;
         c.setRGB(packet.x,packet.y,packet.z);
         const head=min(1,packet.w);
-        const grotto=magic.grotto.value;
-        const fading=1-clamp((packet.w-1)/(grotto?.19:.34));
+        const fading=1-clamp((packet.w-1)/.19);
         for(let j=0;j<14;j++) {
           const spark=j>=9;
           const life=(t*.83+j*.371+slot*.19)%1;
-          const d=head-(spark ? life*.047 : j*(grotto?.006:.012));
+          const d=head-(spark ? life*.047 : j*.006);
           if(d<0) break;
           route.getPointAt(d,p);
           sway(p,t,route.flex(d),magic);
@@ -327,7 +312,7 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, lea
             light(p,c,.026,fading*quiet*sin(PI*life),j===10?1:0,t);
           } else {
             const bright=(1-j/10)*fading*quiet;
-            light(p,c,j===0?(grotto?.097:.16):j===1?.054:.074,bright*(j===0?.84:1.08),j===1?1:-1,t*1.2);
+            light(p,c,j===0?.097:j===1?.054:.074,bright*(j===0?.84:1.08),j===1?1:-1,t*1.2);
           }
         }
       }
@@ -338,10 +323,6 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, lea
   update(0,[]);
   return {
     update(dt,t,colours) {
-      for(let j=draught.length-1;j>=0;j--) {
-        const source=j ? draught[j-1] : magic.wind.value;
-        draught[j]+=(source-draught[j])*(1-Math.exp(-dt*2.2));
-      }
       update(t,colours,dt);
     },
     dispose(){dew.dispose();mesh.dispose();},

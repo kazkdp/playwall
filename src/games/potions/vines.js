@@ -87,7 +87,7 @@ function clearPendants(path,tips,ceiling,pinned=false) {
   path.needsUpdate=true;
 }
 
-export function gardenPaths(w, h, space, grotto=true) {
+export function gardenPaths(w, h, space) {
   const depth = space?.scanned ? min(.64,space.z1*.46) : .49;
   const home = homeLane(w,space);
   const paths = [];
@@ -123,7 +123,7 @@ export function gardenPaths(w, h, space, grotto=true) {
       [.99,top-.08,.71],[1.22,high,.80],[1.17,high-.025,.91],
       [1.20,max(side>0 ? home.y+.235 : .04,high-.21),1.04],
     ]);
-    const shoots=sideShoots(w,space,side,home,crown,grotto).map(({points,...spec})=>({
+    const shoots=sideShoots(w,space,side,home,crown).map(({points,...spec})=>({
       ...spec,path:new CatmullRomCurve3(points.map(p=>new Vector3(...p))),
     }));
     // If a scan leaves no outward clearance, keep a short pendant
@@ -135,20 +135,18 @@ export function gardenPaths(w, h, space, grotto=true) {
         const q=crown.getPointAt(v);
         q.y-=min(.018*i,.038);
         q.z=min(q.z,max(.024,space.z1-.229));
-        if(grotto) {
-          // Keep the fork exact. Leave a suspended tip in front of
-          // the crown where depth permits, otherwise under its rim.
-          if(!i) return root;
-          const depth=min(.242,space.z1-.229);
-          const y=depth<.21 ? max(.12,min(root.y-.054,high-.182)) : q.y;
-          q.y=root.y+(y-root.y)*i/3;
-          q.z=root.z+(depth-root.z)*i/3;
-        }
+        // Keep the fork exact. Leave a suspended tip in front of
+        // the crown where depth permits, otherwise under its rim.
+        if(!i) return root;
+        const depth=min(.242,space.z1-.229);
+        const y=depth<.21 ? max(.12,min(root.y-.054,high-.182)) : q.y;
+        q.y=root.y+(y-root.y)*i/3;
+        q.z=root.z+(depth-root.z)*i/3;
         return q;
       });
       shoots.push({slot:Number(side>0),fork,path:new CatmullRomCurve3(short),compact:true});
     }
-    if(grotto && space?.scanned) {
+    if(space?.scanned) {
       // Fit compressed side sprays before measuring any sap path.
       // A small wall can put several pendants in one vertical plane.
       const tips=shoots.filter(s=>s.slot>=0).map(s=>s.path.getPointAt(1));
@@ -157,7 +155,7 @@ export function gardenPaths(w, h, space, grotto=true) {
       for(const s of shoots) clearPendants(s.path,tips,ceiling,s.slot>=0);
     }
     for(const shoot of shoots) if(shoot.slot>=0) {
-      shoot.route=new VineRoute(w,h,side,crown,shoot,grotto);
+      shoot.route=new VineRoute(w,h,side,crown,shoot);
       shoot.begin=shoot.route.split;
       shoot.end=1;
     }
@@ -170,13 +168,12 @@ export function gardenPaths(w, h, space, grotto=true) {
 export function sway(point, time, amount, magic, joint=point) {
   let wind = (joint.x < 0 ? magic.lean.value.x : magic.lean.value.y)
     +gustAt(magic.front.value,joint.x,joint.z);
-  const grotto=magic.grotto?.value;
-  if(grotto) wind=min(1.25,max(-1.25,wind));
+  wind=min(1.25,max(-1.25,wind));
   const rise=point.y-joint.y;
-  const flutter=grotto && joint!==point ? tipWave(time,joint,wind)*amount : 0;
+  const flutter=joint!==point ? tipWave(time,joint,wind)*amount : 0;
   point.x += amount*(.014*wind+.0016*sin(time*1.27+joint.y*7));
   point.y += amount*(.005*wind+.001*sin(time*1.65+joint.z*6));
-  brush(point,magic,(grotto ? .029 : .045)*amount);
+  brush(point,magic,.029*amount);
   point.y+=flutter;
   point.z+=amount*rise*wind*.105-.53*flutter;
   return point;
@@ -185,17 +182,16 @@ export function sway(point, time, amount, magic, joint=point) {
 export function growGarden(room, paths, magic, bark, space) {
   const xyz = [], centres = [], rgb = [], motion = [], veins = [], indices = [];
   const shade = new Color(), dew=[];
-  const grotto=magic.grotto?.value ?? true;
-  const barkTint=new Color(grotto?0x845935:0x955437),olive=new Color(0x66672d);
+  const barkTint=new Color(0x845935),olive=new Color(0x66672d);
   const green=new Color(0x66903c),blend=new Color();
   const smooth=t=>fade(t)**2*(3-2*fade(t));
   // Motion.x bands 0–5 use opening growth, 6–7 seasonal or route
   // distance. From 8 onwards the local clock is filled fruit units.
   let channel=0, slot=-1, distance=0, stripe=0, weight=0;
   const pathsUV=[],bindings=[],roots=[],folds=[];
-  const flora=botany(surface,vertex,grotto);
+  const flora=botany(surface,vertex);
   const fit=roomSpread(space,magic.home.value);
-  const tips=grotto ? paths.flatMap(({shoots})=>shoots.filter(s=>s.route).map(s=>s.path.getPointAt(1))) : [];
+  const tips=paths.flatMap(({shoots})=>shoots.filter(s=>s.route).map(s=>s.path.getPointAt(1)));
   // Reserve the vial from hanging position to full presentation. The
   // centre sits 95 mm below the grip and sags up to another 26 mm.
   function fruitDistance(p) {
@@ -207,7 +203,7 @@ export function growGarden(room, paths, magic, bark, space) {
     return Math.sqrt(free);
   }
   function spread(p,size,wind,dir) {
-    if(grotto) size=min(size,(fruitDistance(p)-(slot<0?.079:.068))*.81);
+    size=min(size,(fruitDistance(p)-(slot<0?.079:.068))*.81);
     return fit(p,size,wind,dir);
   }
   function leaf(p,dir,size,delay,wind,...rest) {
@@ -225,14 +221,12 @@ export function growGarden(room, paths, magic, bark, space) {
   // Base growth, season and eight independently fed shoots. Each surface
   // starts at its first row. All later rows open at the same time or later.
   const cropStart=2+VINE_COUNT;
-  const queues=Array.from({length:cropStart+(grotto?VINE_COUNT:0)},()=>[]);
+  const queues=Array.from({length:cropStart+VINE_COUNT},()=>[]);
   // Position is the fully open vertex. Each leaf and petal expands from its
   // own joint, while stem rings expand from a continuous moving tip.
   function vertex(p, base, hex, light, start, span, wind, glow=0, s=0, t=-1, fold) {
-    if(grotto) {
-      if(fold) folds.push(Math.round(fold.x*1000),Math.round(fold.y*1000),Math.round(fold.z*1000));
-      else folds.push(0,0,0);
-    }
+    if(fold) folds.push(Math.round(fold.x*1000),Math.round(fold.y*1000),Math.round(fold.z*1000));
+    else folds.push(0,0,0);
     veins.push(s,t);
     xyz.push(p.x,p.y,p.z);
     centres.push(base.x,base.y,base.z);
@@ -263,7 +257,7 @@ export function growGarden(room, paths, magic, bark, space) {
     const driver=channel<6 ? 0 : slot<0 ? 1 : channel===8 ? cropStart+slot : slot+2;
     // Only submit the first few centimetres of a new shoot. Chunks
     // share their boundary ring, including across the fitted split.
-    const chunk=grotto && !pointed && veins[2*offset+1]<=-7 ? 8 : rows;
+    const chunk=!pointed && veins[2*offset+1]<=-7 ? 8 : rows;
     for(let row=0;row<rows;row+=chunk) {
       const start=motion[4*(offset+row*stride)]-channel;
       queues[driver].push({start,first:first+row*cols*6,end:min(indices.length,first+(row+chunk)*cols*6)});
@@ -275,7 +269,7 @@ export function growGarden(room, paths, magic, bark, space) {
       [-.057,.047,.237],[-.023,.015,.28],[.011,.042,.27]].map(([x,y,z])=>
         new Vector3(side*min(limit,side*fork.x+x),min(ceiling,fork.y+y),
           fork.z+z*(space?.scanned ? min(1,max(.1,(space.z1-.112-fork.z)/.28)) : 1))));
-    if(grotto && space?.scanned) clearPendants(shoot,tips,ceiling);
+    if(space?.scanned) clearPendants(shoot,tips,ceiling);
     let sprig=0;
     for (const [path,begin,end,radius,count,branch] of [
       [crown,0,.66,.021,17],[tassel,.25,.89,.006,10],[drape,.46,.79,.007,13],
@@ -312,7 +306,7 @@ export function growGarden(room, paths, magic, bark, space) {
         distance=t;
         weight=route ? local*local : 0;
         const trunk=route && t<route.split;
-        const helix=grotto ? .36*sin(seed+11*t)+.47*sin(seed*.4+4*t) : 0;
+        const helix=.36*sin(seed+11*t)+.47*sin(seed*.4+4*t);
         const a=tau*u+helix+(route ? 1.3*sin(7*t+.47*slot)+5*t : .52*sin(4*t));
         stripe=1.05+.89*cos(a*2+8*t+1.6*sin(5*t));
         // A small knot and a changing cross-section keep the exposed wood
@@ -320,16 +314,16 @@ export function growGarden(room, paths, magic, bark, space) {
         const knot=route ? .22*max(0,cos(38*t+slot*3.7))**6 : 0;
         const girth=route ? .95+.10*sin(18*t+slot*4)+knot-.035*(slot%3) : 1;
         const node=local*(count+1);
-        const collar=trunk ? 0 : max(0,1-Math.abs(node-Math.round(node))*(grotto?3.6:6));
-        const bulb=grotto ? 1+.14*collar*(1+.64*cos(a+seed+node))
-          +.47*smooth((local-.945)/.04)-.58*smooth((local-.976)/.024) : 1;
+        const collar=trunk ? 0 : max(0,1-Math.abs(node-Math.round(node))*3.6);
+        const bulb=1+.14*collar*(1+.64*cos(a+seed+node))
+          +.47*smooth((local-.945)/.04)-.58*smooth((local-.976)/.024);
         const r=radius*bulb*girth*(1+.138*collar*collar)*(route ? 1-.29*t-.46*local : 1-.96*t)
           *(1+.13*sin(3*a+19*t)+.07*cos(a+13*t));
         const p=centre.clone().addScaledVector(frames.normals[i],r*cos(a))
           .addScaledVector(frames.binormals[i],r*sin(a));
-        const colour=grotto ? blend.copy(barkTint)
+        const colour=blend.copy(barkTint)
           .lerp(olive,smooth(route ? (t-route.split*.72)/(.28*route.split+.29*(1-route.split)) : .35+t*2.3))
-          .lerp(green,smooth((local-.21)*1.53)) : trunk ? 0x86563c : local<.23 ? 0x765134 : local<.48 ? 0x596136 : 0x59823c;
+          .lerp(green,smooth((local-.21)*1.53));
         vertex(p,centre,colour,.69+.31*(p.y-centre.y)/r+.18*(p.z-centre.z)/r+.065*sin(4*a+13*t),
           route ? t : growth(t),route ? .015 : .046,route ? route.flex(t) : wind(t),0,
           u,-7-t);
@@ -353,14 +347,14 @@ export function growGarden(room, paths, magic, bark, space) {
         const row=j/(count+1);
         const segments=route ? rings-WOOD_RINGS : rings;
         // Move a node and its collar together. Always land on a sampled ring.
-        const t=grotto ? Math.round(row*segments)/segments : path===crown ? crownNode(row) : row;
+        const t=Math.round(row*segments)/segments;
         const p=path.getPointAt(t), tangent=path.getTangentAt(t);
         const sign=j%2 ? -side : side;
         distance=growth(t);
         weight=route ? t*t : 0;
         // Turn successive pairs around the branch. Avoid a row of flat,
         // alternating silhouettes or identical arrangements on either side.
-        const id=seed+j, roll=grotto ? .94*sin(2.4*id)+.39*cos(9*t+seed) : .86*sin(2.4*id);
+        const id=seed+j, roll=.94*sin(2.4*id)+.39*cos(9*t+seed);
         const dir=new Vector3(-tangent.y*sign,tangent.x*sign,0);
         if(dir.lengthSq()<.01) dir.set(sign,0,0);
         dir.normalize().applyAxisAngle(tangent,roll).addScaledVector(tangent,.28);
@@ -371,13 +365,13 @@ export function growGarden(room, paths, magic, bark, space) {
           dir.y=-Math.abs(dir.y)*.71-.27;
           dir.normalize();
         }
-        const size=((grotto && earned ? .091 : .079)+.016*sin(id*3.7))*(1-.34*t);
+        const size=((earned ? .091 : .079)+.016*sin(id*3.7))*(1-.34*t);
         const delay=growth(t)+.013, small=!catchDew && (id%5===1 || t>.86);
         const tip=leaf(p,dir,size,delay,wind(t),id,small);
         if(catchDew && tip) dew.push({tip,joint:p,wind:wind(t),ready:delay+.079,season:earned,slot,weight,distance});
         // A staggered fringe grows through the edge of the static
         // fork clusters. These joints refit with the actual lamp bough.
-        if(grotto && path===crown && j>=2 && j<=5) {
+        if(path===crown && j>=2 && j<=5) {
           const other=new Vector3(.59*sign,.74*sin(id*2.3),.68).normalize();
           leaf(p,other,size*1.12,delay+.032,wind(t),id+13);
           other.set(-.33*sign,.73,.46).normalize();
@@ -385,7 +379,7 @@ export function growGarden(room, paths, magic, bark, space) {
         }
         if(earned && id%3===1 && j<count) {
           const other=dir.clone().applyAxisAngle(tangent,2.19).normalize();
-          leaf(p,other,size*(grotto ? .75 : .62),delay+.014,wind(t),id+5,true);
+          leaf(p,other,size*.75,delay+.014,wind(t),id+5,true);
         }
         if(earned && j===6+seed%5) {
           const out=new Vector3(-dir.x,.23+.4*sin(id),.54).normalize();
@@ -400,7 +394,7 @@ export function growGarden(room, paths, magic, bark, space) {
           bell(p,.038+.007*sin(id*8),growth(t)+.028,wind(t),id,true);
         }
       }
-      if(grotto && route) {
+      if(route) {
         // A short flowering spur on a real room ring. Keep the bend,
         // weight and colour of that ring, even on a compact return.
         channel=8;
@@ -427,7 +421,7 @@ export function growGarden(room, paths, magic, bark, space) {
         continue;
       }
       if(path===crown) {
-        if(grotto) roots.push({first,end:xyz.length/3,side,kind:'side',flex:1});
+        roots.push({first,end:xyz.length/3,side,kind:'side',flex:1});
         const tip=path.getPointAt(1);
         for(const s of [-1,1]) leaf(tip,new Vector3(.47*s,1,.31*s).normalize(),
           s<0?.032:.022,end+.016,wind(1),s+2,true);
@@ -439,11 +433,11 @@ export function growGarden(room, paths, magic, bark, space) {
   slot=-1;
   distance=stripe=weight=0;
   const {x:w,y:h}=magic.wallSize.value;
-  for(const stem of crownPaths(w,h,space,magic.home.value,grotto,fruitDistance)) {
+  for(const stem of crownPaths(w,h,space,fruitDistance)) {
     channel=stem.kind==='wall' ? 0 : 6;
     const first=xyz.length/3;
     plantCrown(stem,surface,vertex,{leaf,bell,curl});
-    if(grotto && !stem.parent) roots.push({
+    if(!stem.parent) roots.push({
       first,end:xyz.length/3,side:stem.side,kind:stem.kind,flex:stem.flex(1),
     });
   }
@@ -451,7 +445,7 @@ export function growGarden(room, paths, magic, bark, space) {
   for (const [key,data,size] of [['position',xyz,3],['vein',veins,2],['joint',centres,3],['tint',rgb,3],['motion',motion,4],['routeUV',pathsUV,4]]) {
     geometry.setAttribute(key,new Float32BufferAttribute(data,size));
   }
-  if(grotto) geometry.setAttribute('fold',new Int8BufferAttribute(folds,3));
+  geometry.setAttribute('fold',new Int8BufferAttribute(folds,3));
   geometry.setIndex(indices);
   vineBounds(geometry);
   // Only submit a new organ once it first opens. A crop can close on
@@ -485,15 +479,12 @@ export function growGarden(room, paths, magic, bark, space) {
   reveal();
   const mat = new ShaderMaterial({
     uniforms:{...magic,bark:{value:bark}}, side:DoubleSide,
-    defines:grotto ? {GROTTO:1} : {},
     vertexShader:`
-      #ifdef GROTTO
-        attribute vec3 fold;
-        uniform float fruiting[${VINE_COUNT}],recoil[${VINE_COUNT}];
-        ${ORCHARD_SPILL}
-        ${CANOPY_LIGHT}
-        uniform vec3 lampL,lampR;
-      #endif
+      attribute vec3 fold;
+      uniform float fruiting[${VINE_COUNT}],recoil[${VINE_COUNT}];
+      ${ORCHARD_SPILL}
+      ${CANOPY_LIGHT}
+      uniform vec3 lampL,lampR;
       attribute vec3 joint, tint;
       attribute vec2 vein;
       attribute vec4 motion;
@@ -507,7 +498,7 @@ export function growGarden(room, paths, magic, bark, space) {
       ${HOME_VERTEX}
       uniform float growth, pulse, bloom, sprout, season, harvestFocus;
       uniform vec2 lean;
-      uniform vec3 enchant, head, left, right, veinCentre, veinLight;
+      uniform vec3 enchant, head, left, right;
       uniform float homeReach;
       varying vec3 colour,lightInGrain;
       varying float opened;
@@ -524,13 +515,11 @@ export function growGarden(room, paths, magic, bark, space) {
         float progress=motion.x>=6. ? season : growth;
         int slot=int(routeUV.x);
         if(slot>=0) progress=unfurled[slot];
-        #ifdef GROTTO
-          bool spur=motion.x>=8.;
-          if(spur) {
-            start=motion.x-8.;
-            progress=fruiting[slot];
-          }
-        #endif
+        bool spur=motion.x>=8.;
+        if(spur) {
+          start=motion.x-8.;
+          progress=fruiting[slot];
+        }
         opened = smoothstep(start,start+motion.y,progress);
         // A single indexed lookup keeps even neighbouring streams
         // independent. The bright core leads a slower coloured afterglow.
@@ -541,48 +530,25 @@ export function growGarden(room, paths, magic, bark, space) {
           float fibre=smoothstep(1.16,1.87,routeUV.z);
           // Once the pulse passes leave a fine thread in the bark.
           float stain=(.004+.063*fibre*fibre)*(1.-smoothstep(.23,.63,routeUV.y));
-          #ifdef GROTTO
-            stain*=.34;
-          #endif
+          stain*=.34;
           sapLight=packet.rgb*stain;
           if(sapActive>.5 && packet.w>=0.) {
             float delta=packet.w-routeUV.y;
-            #ifdef GROTTO
-              // Catch the collar first, then the midrib, then the side veins.
-              float blade=max(0.,vein.y);
-              delta-=blade*(.029+.036*abs(vein.x)*(1.-blade));
-              rush=1.-smoothstep(.0,.068,abs(delta-.022));
-              float leading=1.-smoothstep(.006,.039,abs(delta));
-              float wake=smoothstep(-.013,.014,delta)*(1.-smoothstep(.02,.16,delta));
-              float glint=.81+.19*cos(86.*routeUV.y-7.*time+float(slot));
-              float energy=leading*(1.28+1.6*fibre)+wake*(.25+.74*fibre*glint);
-              float core=1.-smoothstep(.002,.021,abs(delta));
-              sapLight+=packet.rgb*(energy+.22*rush)+vec3(.41,.36,.25)*fibre*core*core;
-            #else
-            float lit=smoothstep(-.015,.016,delta);
-            float front=1.-smoothstep(.014,.082,abs(delta));
-            float trail=lit*(1.-smoothstep(.075,.47,delta));
-            float thread=lit*(1.-smoothstep(1.,1.84,packet.w));
-            float glint=.82+.18*sin(33.*routeUV.y-5.*time+float(slot));
-            // A saturated body reads across the room. Only the narrow
-            // leading fibre catches white, so pink and orange stay distinct.
-            float energy=front*(1.28+1.45*fibre)+trail*(.52+.98*fibre)
-              +thread*(.19+.58*fibre*glint);
-            if(vein.y>=0.) energy*=.36+.49*(1.-vein.y);
-            sapLight+=packet.rgb*energy+vec3(.64,.57,.46)*fibre*front*front;
-            #endif
+            // Catch the collar first, then the midrib, then the side veins.
+            float blade=max(0.,vein.y);
+            delta-=blade*(.029+.036*abs(vein.x)*(1.-blade));
+            rush=1.-smoothstep(.0,.068,abs(delta-.022));
+            float leading=1.-smoothstep(.006,.039,abs(delta));
+            float wake=smoothstep(-.013,.014,delta)*(1.-smoothstep(.02,.16,delta));
+            float glint=.81+.19*cos(86.*routeUV.y-7.*time+float(slot));
+            float energy=leading*(1.28+1.6*fibre)+wake*(.25+.74*fibre*glint);
+            float core=1.-smoothstep(.002,.021,abs(delta));
+            sapLight+=packet.rgb*(energy+.22*rush)+vec3(.41,.36,.25)*fibre*core*core;
           }
         }
-        #ifdef GROTTO
-          // Reserve the sight line for the held glass on base sprigs too.
-          opened*=bottleClearance(joint,left)*bottleClearance(joint,right);
-          if(motion.x>=6.) opened*=smoothstep(.24,.42,distance(joint,head));
-        #else
-        if(motion.x>=6.) {
-          opened*=smoothstep(.24,.42,distance(joint,head))
-              *bottleClearance(joint,left)*bottleClearance(joint,right);
-        }
-        #endif
+        // Reserve the sight line for the held glass on base sprigs too.
+        opened*=bottleClearance(joint,left)*bottleClearance(joint,right);
+        if(motion.x>=6.) opened*=smoothstep(.24,.42,distance(joint,head));
         else if(motion.x>=4.) opened*=smoothstep(start,start+motion.y,bloom);
         else if(motion.x>=2.) opened*=smoothstep(start-.38,start-.15,sprout);
         // Reserve the approach to Home even when the hand pushes a leaf.
@@ -590,37 +556,24 @@ export function growGarden(room, paths, magic, bark, space) {
         float gap=.146+.17*homeReach;
         opened*=smoothstep(gap,gap+.096,lane);
         vec3 p = mix(joint, position, opened);
-        #ifdef GROTTO
-          // The stem only swells radially. Leaves lift after the light
-          // travels out along the rib, keeping every petiole rooted.
-          if(vein.y<=-7.) p+=(p-joint)*.14*rush;
-        #endif
+        // The stem only swells radially. Leaves lift after the light
+        // travels out along the rib, keeping every petiole rooted.
+        if(vein.y<=-7.) p+=(p-joint)*.14*rush;
         float flex = motion.z;
         // Hidden branches still have zero radius. Keep every ring on its
         // moving centre line, including the first opening of each offshoot.
         float gust=gustAt(joint);
         float breeze=(joint.x<0. ? lean.x : lean.y)+gust;
-        #ifdef GROTTO
-          breeze=clamp(breeze,-1.25,1.25);
-        #endif
+        breeze=clamp(breeze,-1.25,1.25);
         if(vein.y>=0.) {
-          #ifdef GROTTO
-            float lag=vein.y*(.24+.13*abs(vein.x)*(1.-vein.y));
-            float unfold=smoothstep(.16+lag,.77+.55*lag,opened);
-            // The stalk extends first. Release the shoulders from the
-            // midrib with a brief, damped overshoot at the tip.
-            float settle=vein.y*smoothstep(.73,.91,opened)*(1.-smoothstep(.91,1.,opened));
-            p+=.001*fold*opened*(1.-unfold-.072*settle);
-          #else
-            float roll=opened*(1.-opened)*vein.y;
-            p.y+=.029*roll;
-            p.z-=.035*roll*(1.+abs(vein.x));
-          #endif
+          float lag=vein.y*(.24+.13*abs(vein.x)*(1.-vein.y));
+          float unfold=smoothstep(.16+lag,.77+.55*lag,opened);
+          // The stalk extends first. Release the shoulders from the
+          // midrib with a brief, damped overshoot at the tip.
+          float settle=vein.y*smoothstep(.73,.91,opened)*(1.-smoothstep(.91,1.,opened));
+          p+=.001*fold*opened*(1.-unfold-.072*settle);
         }
         float rise=p.y-joint.y;
-        #ifndef GROTTO
-          rise=(position.y-joint.y)*opened;
-        #endif
         // The lip folds in first. Stamens tuck up inside the cup and
         // the bases stay fixed, including while a flower is still opening.
         float ember=0.;
@@ -630,9 +583,7 @@ export function growGarden(room, paths, magic, bark, space) {
           float phase=dot(joint,vec3(5.1,3.8,2.6));
           float rest=smoothstep(.35,.96,sin(.41*time+phase));
           rest*=1.-.76*abs(gust);
-          #ifdef GROTTO
-            if(spur) rest=1.-smoothstep(6.04,6.91,progress);
-          #endif
+          if(spur) rest=1.-smoothstep(6.04,6.91,progress);
           vec3 local=p-joint;
           local.xz*=1.-rest*smoothstep(.26,1.,v)*.81;
           local.y*=1.-rest*(.09+.41*vein.x);
@@ -642,31 +593,25 @@ export function growGarden(room, paths, magic, bark, space) {
         }
         p.xy += flex*vec2(.014*breeze+.0016*sin(time*1.27+joint.y*7.),
                           .005*breeze+.001*sin(time*1.65+joint.z*6.));
-        #ifdef GROTTO
-          p=brushed(p,.029*flex);
-          if(vein.y>0.) {
-            // A secondary, out-of-phase twist dissipates before the
-            // common tip. tipWave() samples this same point for dew.
-            float phase=time*4.1+joint.x*9.+joint.z*5.;
-            float echo=sin(time*2.57+joint.y*11.-joint.z*6.);
-            float wave=(.00021+.0037*abs(breeze))*sin(phase-.94*vein.y+.51*echo);
-            float twist=vein.x*vein.y*(1.-vein.y)*echo*breeze;
-            p.yz+=flex*opened*(vec2(1.,-.53)*wave*vein.y*vein.y+vec2(.010,.007)*twist);
-            p.y+=.004*flex*rush*vein.y*vein.y*opened;
-          }
-        #else
-          p=brushed(p,.045*flex);
-        #endif
+        p=brushed(p,.029*flex);
+        if(vein.y>0.) {
+          // A secondary, out-of-phase twist dissipates before the
+          // common tip. tipWave() samples this same point for dew.
+          float phase=time*4.1+joint.x*9.+joint.z*5.;
+          float echo=sin(time*2.57+joint.y*11.-joint.z*6.);
+          float wave=(.00021+.0037*abs(breeze))*sin(phase-.94*vein.y+.51*echo);
+          float twist=vein.x*vein.y*(1.-vein.y)*echo*breeze;
+          p.yz+=flex*opened*(vec2(1.,-.53)*wave*vein.y*vein.y+vec2(.010,.007)*twist);
+          p.y+=.004*flex*rush*vein.y*vein.y*opened;
+        }
         p.z+=flex*rise*breeze*.105;
         if(slot>=0) {
           float mass=load[slot];
-          #ifdef GROTTO
-            // Match branchDrop() on the CPU. No extra simulation per leaf.
-            if(recoil[slot]>=0.) {
-              float age=max(0.,recoil[slot]-.19*(1.-routeUV.w));
-              mass=exp(-6.*age)*cos(12.*age);
-            }
-          #endif
+          // Match branchDrop() on the CPU. No extra simulation per leaf.
+          if(recoil[slot]>=0.) {
+            float age=max(0.,recoil[slot]-.19*(1.-routeUV.w));
+            mass=exp(-6.*age)*cos(12.*age);
+          }
           p.y-=.026*mass*routeUV.w;
         }
 
@@ -679,25 +624,20 @@ export function growGarden(room, paths, magic, bark, space) {
           float bias=sin(dot(joint,vec3(31.,17.,13.)));
           colour*=vec3(.94+.13*bias,1.,1.07-.16*bias);
           colour+=vec3(.049,.053,.008)*vein.x*vein.x*vein.y;
-          #ifdef GROTTO
-            vec3 ray=(joint.x<0. ? lampL : lampR)-joint;
-            float amber=max(0.,1.-dot(ray,ray)*13.);
-            float sun=sunPatch(joint,wind);
-            colour*=mix(vec3(.69,.83,.91),vec3(1.24,1.13,.89),sun);
-            colour+=vec3(.19,.084,.011)*amber*amber*(.43+.57*vein.y);
-          #endif
+          vec3 ray=(joint.x<0. ? lampL : lampR)-joint;
+          float amber=max(0.,1.-dot(ray,ray)*13.);
+          float sun=sunPatch(joint,wind);
+          colour*=mix(vec3(.69,.83,.91),vec3(1.24,1.13,.89),sun);
+          colour+=vec3(.19,.084,.011)*amber*amber*(.43+.57*vein.y);
         }
         if(slot<0) {
-          vec3 d=joint-veinCentre;
-          colour+=(glow*.23+wave*.34)*enchant+veinLight*max(0.,1.-dot(d,d)*36.);
+          colour+=(glow*.23+wave*.34)*enchant;
         }
         else colour*=1.-.46*min(1.,max(max(sapLight.r,sapLight.g),sapLight.b));
-        #ifdef GROTTO
         if(vein.y> -6.5) {
-          vec3 light=reflectedSap(joint);
-          colour+=light*(.19+.38*max(0.,vein.y));
+        vec3 light=reflectedSap(joint);
+        colour+=light*(.19+.38*max(0.,vein.y));
         }
-        #endif
         colour+=vec3(.72,.24,.056)*ember;
         if(vein.y> -7.) colour*=1.-.14*harvestFocus;
         opened *= smoothstep(.17,.31,distance(head,p));
@@ -721,37 +661,29 @@ export function growGarden(room, paths, magic, bark, space) {
           vec3 grain=texture2D(bark,vec2(fibre,v*2.8)).rgb;
           float line=sin(37.699*fibre+v*10.);
           vec3 stem=vec3(.86+.06*line)+.31*grain;
-          #ifdef GROTTO
-            // Keep the grain but let the stem's olive pigment lead once
-            // it leaves the oak. The warm bark tile otherwise tints it red.
-            grain=mix(grain,vec3(dot(grain,vec3(.34,.54,.12))),.52);
-          #endif
+          // Keep the grain but let the stem's olive pigment lead once
+          // it leaves the oak. The warm bark tile otherwise tints it red.
+          grain=mix(grain,vec3(dot(grain,vec3(.34,.54,.12))),.52);
           c*=mix(.22+grain*1.39,stem,smoothstep(.29,.72,v));
         } else if(leafUV.y>=0.) {
           c=bladeColour(c,leafUV,frost);
           // The travelling colour catches the central rib as it passes.
           float rib=1.-smoothstep(.0,.23,abs(leafUV.x));
-          #ifdef GROTTO
-            float veinPhase=leafUV.y*5.2-(.55+.61*leafUV.y)*abs(leafUV.x)
-              +.19*leafUV.x*leafUV.x+.09*leafUV.x;
-            float side=(1.-smoothstep(.0,.11,abs(fract(veinPhase)-.5)))
-              *(1.-smoothstep(.1,.43,fwidth(veinPhase)));
-            sap*=.104+.79*rib+.39*side;
-          #else
-            sap*=.22+.93*rib;
-          #endif
+          float veinPhase=leafUV.y*5.2-(.55+.61*leafUV.y)*abs(leafUV.x)
+            +.19*leafUV.x*leafUV.x+.09*leafUV.x;
+          float side=(1.-smoothstep(.0,.11,abs(fract(veinPhase)-.5)))
+            *(1.-smoothstep(.1,.43,fwidth(veinPhase)));
+          sap*=.104+.79*rib+.39*side;
         }
-        #ifdef GROTTO
         else if(leafUV.y<=-2. && leafUV.y>=-3.) {
-          float t=-2.-leafUV.y;
-          float stripe=leafUV.x*5.+.056*sin(t*4.);
-          float flute=cos(6.2832*stripe)*(1.-smoothstep(.14,.54,fwidth(stripe)));
-          float rim=smoothstep(.83,1.,t);
-          c*=.84+.22*t+.11*flute;
-          c+=vec3(.16,.056,.033)*(.8*rim+.51*max(0.,flute)*t);
-          if(!gl_FrontFacing) c+=vec3(.083,.029,.012)*t;
+        float t=-2.-leafUV.y;
+        float stripe=leafUV.x*5.+.056*sin(t*4.);
+        float flute=cos(6.2832*stripe)*(1.-smoothstep(.14,.54,fwidth(stripe)));
+        float rim=smoothstep(.83,1.,t);
+        c*=.84+.22*t+.11*flute;
+        c+=vec3(.16,.056,.033)*(.8*rim+.51*max(0.,flute)*t);
+        if(!gl_FrontFacing) c+=vec3(.083,.029,.012)*t;
         }
-        #endif
         // Ease bright peaks towards the display limit instead of clipping
         // the strongest channel long before the others.
         float peak=max(sap.r,max(sap.g,sap.b));

@@ -1,7 +1,7 @@
 import { BufferGeometry, Color, Float32BufferAttribute } from 'three';
 import { reliefField } from './grotto-relief.js';
 import { heartSeat } from './room-garden.js';
-import { trunkRadius } from './tree-shape.js';
+import { trunkRadius } from './wall-fit.js';
 
 const {min,max,PI,sin,cos,abs}=Math, tau=2*PI;
 const tips=[0x90b941,0xb7c949,0x65aa58,0x50a76c];

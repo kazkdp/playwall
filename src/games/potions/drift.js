@@ -8,7 +8,7 @@ import { HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
 import { WINDOW_LIGHT } from './lighting.js';
 import { gustAt } from './breeze.js';
 import { brush } from './proximity.js';
-import { trunkRadius } from './tree-shape.js';
+import { trunkRadius } from './wall-fit.js';
 import { BLADE } from './vine-botany.js';
 import { clearView } from './vines.js';
 
@@ -20,7 +20,6 @@ export function createDrift(room,w,h,space,magic) {
   const geo=new PlaneGeometry(1,1,4,6);
   const material=new ShaderMaterial({
     side:DoubleSide, uniforms:magic,
-    defines:magic.grotto.value ? {GROTTO:1} : {},
     vertexShader:`
       ${WINDOW_LIGHT}
       ${HOME_VERTEX}
@@ -91,9 +90,7 @@ export function createDrift(room,w,h,space,magic) {
 
   function update(t) {
     const {wind,focus,celebrate,frost,bloom,season}=magic;
-    const density=magic.grotto.value
-      ? (1-.77*focus.value+.18*celebrate.value)*(1-.79*magic.harvestFocus.value)
-      : (1-.58*focus.value+.18*celebrate.value)*(1-.52*magic.harvestFocus.value);
+    const density=(1-.77*focus.value+.18*celebrate.value)*(1-.79*magic.harvestFocus.value);
     const active=base+(bloomStart-base)*season.value;
     mesh.count=frost.value>.01 ? count : bloom.value>.01 ? iceStart : Math.ceil(active);
     for(let i=0;i<mesh.count;i++) {

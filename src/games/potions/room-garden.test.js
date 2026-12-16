@@ -2,9 +2,10 @@
 // outside the path of room effects from either side of the play area.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, PlaneGeometry, Vector3 } from 'three';
+import { Box3, BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, PlaneGeometry, Triangle, Vector3 } from 'three';
 import { seatVines, WOOD_RINGS } from './vine-seat.js';
 import { VineRoute, TRAVEL, sapDistance } from './vine-routes.js';
+import { computeRackLayout } from './layout.js';
 import { treeGarden } from './tree-garden.js';
 import { crownPaths } from './crown.js';
 import { homeClearance, sideShoots } from './room-garden.js';
@@ -173,7 +174,7 @@ test('overhead vines clear the head, ceiling and Home, and forks move with the p
     const home=new Vector3(w/2+.045,0,.055);
     for(const ceilY of [.78,1,1.02,1.2,1.62]) for(const z1 of [.55,.82,1.2,2.2]) {
       const space={scanned:true,x0:-w/2-.12,x1:w/2+.15,z1,floorY:-1.4,ceilY};
-      const paths=crownPaths(w,h,space,home);
+      const paths=crownPaths(w,h,space);
       const arms=paths.filter(s=>s.kind==='arm');
       if(ceilY<.9 || z1<.8) assert.equal(arms.length,0);
       if((ceilY>1.1 || ceilY>=1 && h<1.4) && z1>1) assert.equal(arms.length,2);
@@ -198,16 +199,36 @@ test('overhead vines clear the head, ceiling and Home, and forks move with the p
   }
 });
 
-test('the foreground branches and leaves fit tight scans and stay behind the back glass',()=>{
-  for(const [w,h] of [[.6,.4],[1.1,.66],[1.85,1.30],[2.8,1.8]]) {
+test('the fallback branches fit tight scans and clear the rack across all eye heights',()=>{
+  for(const [w,h] of [[.6,.4],[.6,1.8],[.82,.639],[.82,.64],[1.1,.66],[1.85,1.30],[2.8,.4],[2.8,1.8]]) {
     const home=new Vector3(w/2+.045,0,.055);
     const space={scanned:true,x0:-w/2-.044,x1:w/2+.032,ceilY:h/2+.1};
-    const xyz=[];
-    treeGarden(w,h,home,space,xyz,[],[],[]);
+    const xyz=[],ix=[];
+    treeGarden(w,h,home,space,xyz,[],ix,[]);
     for(let i=0;i<xyz.length;i+=3) {
       assert.ok(xyz[i]>space.x0 && xyz[i]<space.x1);
       assert.ok(xyz[i+1]<space.ceilY-.02);
-      assert.ok(xyz[i+2]<.0955);
+    }
+    // Roots can project forward below the glass. Sweep each slot between
+    // the two clamped eye heights, including the stagger on short walls.
+    const glass=[];
+    for(let n=3;n<=8;n++) {
+      const low=computeRackLayout(n,w,h,-2).slots;
+      const high=computeRackLayout(n,w,h,2).slots;
+      high.forEach(({x,y,z,scale},i)=>{
+        const r=.036*scale;
+        glass.push(new Box3(new Vector3(x-r,low[i].y-.114*scale,z-r),
+          new Vector3(x+r,y+.142*scale,z+r)));
+      });
+    }
+    const tri=new Triangle(),bounds=new Box3();
+    const points=[tri.a,tri.b,tri.c];
+    for(let i=0;i<ix.length;i+=3) {
+      for(let j=0;j<3;j++) points[j].fromArray(xyz,3*ix[i+j]);
+      bounds.setFromPoints(points);
+      for(const box of glass) if(box.intersectsBox(bounds)) {
+        assert.ok(!box.intersectsTriangle(tri),'glass intersects branch at '+[w,h]);
+      }
     }
   }
 });

@@ -162,9 +162,9 @@ export function createPotionAudio({ parent = null, listener = null } = {}) {
     return pour;
   }
 
-  // A pair of distant woodland phrases. Each syllable arches and falls
+  // A pair of distant bird calls. Each syllable arches and falls
   // independently, with a little breath at its attack and a faint overtone.
-  function woodlandCall(node,answer,pitch) {
+  function birdCall(node,answer,pitch) {
     if(!node) return;
     const phrase=answer ? [[0,1510,1970,1370,.19],[.23,1330,1610,1110,.26]] :
       [[0,1270,1750,1620,.21],[.28,1800,2070,1580,.098],[.405,1700,1860,1360,.15]];
@@ -256,7 +256,7 @@ export function createPotionAudio({ parent = null, listener = null } = {}) {
       }
       if(t>songAt && sweep<.24 && magic.growth.value>.35) {
         const answer=song%2===1, side=song%4===0 || song%4===3 ? -1 : 1;
-        woodlandCall(dest(grove.set(side*(.49*w+.41),.37*h+.24,-.72),.61),
+        birdCall(dest(grove.set(side*(.49*w+.41),.37*h+.24,-.72),.61),
           answer,.95+.093*Math.sin(song*2.4));
         songAt=t+(answer ? 16.2+3.7*Math.cos(song*2) : 1.83);
         song++;
@@ -388,7 +388,7 @@ export function createPotionAudio({ parent = null, listener = null } = {}) {
       motif.forEach((step,k)=>chime(d,PENTA[step]*.5,.075+k*.106,.071-.006*k,.69));
     },
 
-    springCall(pos,step) {
+    courierCall(pos,step) {
       const d=dest(pos,.72);
       // A soft answer from the opposite arch, then two wing strokes.
       chime(d,PENTA[step]*.5,0,.026,.55);

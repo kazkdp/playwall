@@ -15,18 +15,18 @@ export function sapDistance(seconds) {
 }
 
 export class VineRoute extends Curve {
-  constructor(w,h,side,crown,{slot,fork,path},grotto=false) {
+  constructor(w,h,side,crown,{slot,fork,path}) {
     super();
     const r=trunkRadius(w);
     const {lowest,highest,scale,pitch,rows,back}=rackFit(w,h);
     // Keep the rear glass and peg strip free over the full range of eye heights.
     const glass=(rows===2?1.75:1.41)*pitch+.058;
-    if(grotto) this.depthLimit=p=>Math.abs(p.x)<glass && p.y>=lowest-.114*scale-.054 &&
+    this.depthLimit=p=>Math.abs(p.x)<glass && p.y>=lowest-.114*scale-.054 &&
       p.y<=highest+.136*scale+.018 ? back-.056 : .204;
     const lane=Math.floor(slot/2);
     const fan=lane/(VINES_PER_SIDE-1)-.5;
     const phase=lane*1.68+side*.37;
-    this.lanePhase=grotto ? phase : null;
+    this.lanePhase=phase;
     const seat=new Vector3(...heartSeat(w,h));
     // Eight separate sockets buried in the back of the hollow. Fan
     // around the shelves and weave gently over the grain of the bough.
@@ -52,10 +52,8 @@ export class VineRoute extends Curve {
       const q=crown.getPointAt(fork*u);
       q.y+=(-.063*fan+.013*sin(phase+u*PI*2))*(1-u);
       q.z+=(.042+.013*cos(phase+u*PI*2))*(1-u);
-      if(grotto) {
-        q.z+=.034*sin(phase+u*PI)*sin(PI*u);
-        q.y+=.021*cos(phase+u*PI*2)*sin(PI*u);
-      }
+      q.z+=.034*sin(phase+u*PI)*sin(PI*u);
+      q.y+=.021*cos(phase+u*PI*2)*sin(PI*u);
       points.push(q);
     }
     points.push(path.getPointAt(0));
@@ -68,7 +66,6 @@ export class VineRoute extends Curve {
   // Keep all the growth attributes in the original parameter space. Map
   // elapsed travel to actual fitted ring lengths, including the join.
   measure() {
-    if(this.lanePhase==null) return;
     this.lengths=this.stem.getLengths(this.stem.points.length-1);
     this.woodLength=this.lengths.at(-1);
     this.metres=this.woodLength+this.room.getLength();

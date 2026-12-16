@@ -1,8 +1,7 @@
 // One stationary, ridged trunk. The shelf envelope, liquid rim, jewel
 // sockets and crown meet in wall coordinates irrespective of floor height.
 import { CatmullRomCurve3, Vector3 } from 'three';
-import { rackFit, wallFit } from './wall-fit.js';
-import { boughY } from './tree-shape.js';
+import { boughY, rackFit, wallFit } from './wall-fit.js';
 
 const {min,max,cos,sin,PI}=Math, tau=2*PI;
 function ease(t) {

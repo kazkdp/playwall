@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { springMemory } from './spring-memory.js';
 import {orchard,FLIGHT,RACK_CLEAR,STAGGER,FEED,EMPTY,IMPACT,SETTLE,BLOOM,PLUCK,ARRIVE,DEPART,BOTTLES_PER_FRUIT} from './harvest-cycle.js';
 
 function exercise(slots=[0,1,2,3,4,5,6,7]) {
@@ -83,7 +82,7 @@ test('full fruit waits for the previous bird to leave and the rack remains playa
   assert.equal(tree.count,3);assert.equal(tree.jobs.length,0);
 });
 
-test('undo retracts only the new dose, including during flight or after shop delivery',()=>{
+test('undo retracts only the new dose, including during flight or after delivery',()=>{
   for(const wait of [.1,1.7,4.5,5,8,11,14,18,25,29,36]) {
     const {tree,step,seal,feed}=exercise();
     feed(7,7);const b=seal(7);
@@ -160,38 +159,6 @@ test('a pour delays the ripe cue and each bird comes home before the next cue',(
   ]);
   assert.ok(cues[3][2]-cues[2][2]>=DEPART);
   assert.equal(tree.count,2);
-});
-
-test('pond history counts delivered colours once and reverses the last delivery on undo',()=>{
-  const memory=springMemory();
-  const {tree,feed,seal,step}=exercise();
-  const [first,second]=memory.buds;
-  feed(first.hex,7);
-  const b=seal(first.hex);
-  const delivery=IMPACT+SETTLE+BLOOM+ARRIVE;
-  step(delivery-1);
-  assert.equal(memory.update(tree.stock,6),0);
-  step(2);
-  assert.equal(memory.update(tree.stock,2.6),1);
-  assert.ok(first.open>0 && first.open<1);
-  tree.cancel(b);
-  assert.equal(memory.update(tree.stock,3),0);
-  assert.equal(first.open,0);
-  tree.seal(b,first.hex,1);
-  step(delivery+.5);tree.detach([b]);
-  memory.update(tree.stock,6);
-  assert.equal(first.open,1);
-  feed(first.hex,7);
-  const repeat=seal(first.hex);
-  step(delivery+DEPART+1);
-  assert.equal(tree.count,2);
-  assert.equal(memory.update(tree.stock,1),1);
-  tree.cancel(repeat);
-  assert.equal(memory.update(tree.stock,4),1);
-  assert.equal(first.open,1);
-  feed(second.hex,8);step(23);
-  assert.equal(memory.update(tree.stock,5),2);
-  assert.deepEqual(memory.buds.map(bud=>bud.open),[1,1,0,0,0,0]);
 });
 
 test('a solved pair clears before either jet, keeps both flights and allows another rack',()=>{

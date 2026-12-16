@@ -200,15 +200,14 @@ test('late oak fitting preserves every joint, tangent and active harvest across 
   const source=(await models('TreeHero')).get('Oak');
   for(const [w,h] of sizes.slice(0,3)) {
     const home=homeLane(w),room=new Group(),paths=gardenPaths(w,h);
-    const magic={wallSize:{value:{x:w,y:h}},home:{value:home},grotto:{value:true},
+    const magic={wallSize:{value:{x:w,y:h}},home:{value:home},
       fruiting:{value:new Float32Array(8)},growth:{value:.8},season:{value:.5},unfurled:{value:new Float32Array(8).fill(.67)}};
     const vines=growGarden(room,paths,magic,null);
     const geo=room.getObjectByName('Bellflower vines').geometry;
     const {position,joint}=geo.attributes;
     const oak=fitOak(source,w,h),anchors=oakAnchors(oak,w,h,null,home);
     const stone=grottoStone(w,h,null,home,caveLayout(w,h));
-    magic.heartJoined={value:0};
-    const {wood:fallback}=dressWindow(room,w,h,magic,null,null,stone);
+    const {wood:fallback}=dressWindow(room,w,h,magic,null,stone);
     const routes=paths.flatMap(path=>path.shoots.map(s=>s.route).filter(Boolean));
     const ends=()=>routes.map(route=>[route.split,route.getPointAt(0),route.getPointAt(1)]);
     vines.seat([fallback]);

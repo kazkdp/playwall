@@ -1,14 +1,14 @@
-# Potion Pour · Living Grotto
+# Potion Pour
 
-Living Grotto is the default Potion Pour scene on PlayWall. The old `?potions=grotto` links still work. Use [Woodland](https://kazkdp.github.io/playwall/?potions=woodland) to play the original valley. Both modes open from the Potion Pour portal.
+Open [PlayWall](https://kazkdp.github.io/playwall/) and select **Potion Pour**. The game ID is `potions`. All links open the same scene. For the previous implementation see Git history at `3b00894`.
 
 ## Scene and assets
 
-- `garden.js` chooses the scene at entry. The game stays in the current MR session. The locked opening owns the sill. The scanned floor only bounds room effects.
+- `garden.js` builds the garden at entry. The game stays in the current MR session. The locked opening owns the sill. The scanned floor only bounds room effects.
 - Keep the dark cave, open gaps around the forked oak, one integrated cyan hollow and clear glass silhouettes. Keep the player's approach and the full Home pull unobstructed.
-- `grotto-assets.js` stages `TreeHero.glb` and `BouldersKit.glb` together via IWSDK. A procedural grotto remains playable if the pair is slow or invalid. Never discard in-flight fruit, doses or vine routes during the swap. Release the transaction once on failure or exit.
+- `grotto-assets.js` stages `TreeHero.glb` and `BouldersKit.glb` together via IWSDK. A procedural oak and cave remain playable if the pair is slow or invalid. Never discard in-flight fruit, doses or vine routes during the swap. Release the transaction once on failure or exit.
 - `oak-fit.js` fits the trunk and lining from the master every time. Use only the connected wood for lamps, pegs, crystals and shoots. `slateKit` batches six modules over an opaque 3 m shell. `grotto-ferns.js` plants the ledges. Keep the artist's static moss, fungi and foliage.
-- Woodland uses the compact or wide Elderbloom and Valley pair, the pond and the shop. Both modes use `harvest.glb`. `bake-oak.mjs` is the offline source for `oak-grain.webp`.
+- `harvest.glb` supplies the courier, wing, calyx, petal and leaf. Keep the procedural substitutes for slow or missing downloads. `bake-oak.mjs` is the offline source for `oak-grain.webp`.
 
 ## Gameplay contracts
 
@@ -20,5 +20,5 @@ Living Grotto is the default Potion Pour scene on PlayWall. The old `?potions=gr
 
 ## Verification
 
-- A01–A16, PP13 integration B01–B03, desktop C and canopy D01–D09 are complete. See [release checks, artist references and desktop measurements](GROTTO-CHECKS.md).
+- See [release checks, asset details and desktop measurements](CHECKS.md).
 - Quest 3 verification remains open. Check the short-wall pickup, hand tracking and Home first. Then measure sustained performance and inspect the close bark, moving veins and overlapping colours in stereo.

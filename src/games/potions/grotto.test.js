@@ -5,7 +5,7 @@ import { caveLayout, grottoStone } from './grotto-shape.js';
 import { updateHomeView } from './room-garden.js';
 import { growOak } from './grotto-oak.js';
 import { treeGarden } from './tree-garden.js';
-import { boughY } from './tree-shape.js';
+import { boughY } from './wall-fit.js';
 import { computeRackLayout, ledgeBelow } from './layout.js';
 
 const openings=[[.6,.4],[.6,1.8],[.84,.53],[1.10,.66],[1.85,1.30],[2.8,.4],[2.8,1.8]];
@@ -95,7 +95,7 @@ test('the progress gems have space to swing in front of both oak forks',()=>{
   for(const [w,h] of [...openings,[1.45,1.23]]) {
     const xyz=[],uv=[],index=[],tint=[];
     growOak(w,h,null,xyz,uv,index,tint);
-    treeGarden(w,h,new Vector3(w/2+.045,0,.055),null,xyz,uv,index,tint,true);
+    treeGarden(w,h,new Vector3(w/2+.045,0,.055),null,xyz,uv,index,tint);
     const geo=new BufferGeometry();
     geo.setAttribute('position',new Float32BufferAttribute(xyz,3));
     geo.setIndex(index);

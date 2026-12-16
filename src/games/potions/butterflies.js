@@ -5,7 +5,7 @@ import {
 } from '@iwsdk/core';
 import { HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
 import { canvasTex } from '../kit.js';
-import { trunkRadius } from './tree-shape.js';
+import { trunkRadius } from './wall-fit.js';
 import { brush } from './proximity.js';
 import { clearView, sway } from './vines.js';
 
@@ -134,9 +134,9 @@ export function createButterflies(room, paths, w,h, magic, anchors) {
       const x=max(.42,w*.43), z=perch.z;
       const y=lower ? -1 : 1;
       const at=(a,b,c)=>new Vector3(side*a,y*b,c);
-      // Fly down the stone walk or skim the spring before crossing the
+      // Fly through the left or right gap before crossing the
       // opening. All waypoints remain stationary as the player leans.
-      const origin=new Vector3(...(side<0 ? anchors.WalkFlight : anchors.PondFlight));
+      const origin=new Vector3(...(side<0 ? anchors.leftFlight : anchors.rightFlight));
       origin.y+=y*.073*h;
       const portal=at(mid,.086*h,-.14);
       const turn=origin.clone().lerp(portal,.52);
@@ -174,9 +174,7 @@ export function createButterflies(room, paths, w,h, magic, anchors) {
   const pose=new Object3D(), next=new Vector3(), tint=new Color(), dye=new Color();
   const palette=[0x49edff,0xff85ca,0xffb031,0xad88ff].map(c=>new Color(c));
   function update(t, colours, dt=0) {
-    const quiet=magic.grotto.value
-      ? (1-.68*magic.focus.value)*(1-.79*magic.harvestFocus.value)
-      : (1-.51*magic.focus.value)*(1-.67*magic.harvestFocus.value);
+    const quiet=(1-.68*magic.focus.value)*(1-.79*magic.harvestFocus.value);
     flights.forEach((f,i)=>{
       const {side,lower,position:p}=f;
       const period=f.open ? 7.7+(i%5)*1.23 : 16.7+i*1.37;

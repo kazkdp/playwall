@@ -3,7 +3,7 @@ import { sculpt } from './harvest-art.js';
 import { PLUCK, ARRIVE, DEPART } from './harvest-cycle.js';
 import { ease, STEM_REACH } from './orchard-flower.js';
 import { clearView } from './vines.js';
-import { trunkRadius } from './tree-shape.js';
+import { trunkRadius } from './wall-fit.js';
 
 const {min,max,sin,cos,PI}=Math;
 
@@ -40,15 +40,16 @@ function fan() {
 
 // Every route has a fixed point at each arch, independently of the viewer.
 // The whole bird and its cargo use one position at handoff, even during sway.
-export function couriers(art,flower,w,h,space,magic,fit,{perch,cargoScale}) {
+export function couriers(art,flower,w,h,space,magic,fit) {
+  const {perch,cargoScale}=fit.destination;
   const bird=art.batch('Courier',courier()), wing=art.batch('Wing',fan(),2);
   const lane=(w*.5+trunkRadius(w))*.5;
   const high=min((space?.ceilY??1.2)-.104,max(h*.5+.11,.40));
   const p=new Vector3(), tangent=new Vector3(), socket=new Vector3();
   const frame=new Matrix4(), q=new Quaternion(), rot=new Euler(), scale=new Vector3();
-  const source=new Vector3(...fit.spring.nest);
-  const launch=new Vector3(...fit.anchors.PondFlight);
-  const perchedSize=min(1.25,max(.78,fit.spring.scale*2.10));
+  const source=new Vector3(...fit.roost.nest);
+  const launch=new Vector3(...fit.anchors.rightFlight);
+  const perchedSize=min(1.25,max(.78,fit.roost.scale*2.10));
   // Travel behind both openings, crossing the hidden spine of the tree.
   const homeward=new CatmullRomCurve3([perch,
     new Vector3(perch.x+.07,perch.y+.13,perch.z+.21),
@@ -57,7 +58,7 @@ export function couriers(art,flower,w,h,space,magic,fit,{perch,cargoScale}) {
     new Vector3(source.x-.072,source.y+.095,source.z-.16),source]);
   // In the black prototype the courier and cargo disappear together
   // beyond the lit stone. The same fade reveals the returning bird.
-  const visibility=()=>clearView(p,magic)*(fit.destination ? 1-ease(.58,1.43,-p.z) : 1);
+  const visibility=()=>clearView(p,magic)*(1-ease(.58,1.43,-p.z));
   const facing=-.93;
   function show(size,beat,stroke,fold,turn=0) {
     if(size<.014) return;
@@ -108,15 +109,11 @@ export function couriers(art,flower,w,h,space,magic,fit,{perch,cargoScale}) {
   const passX=-.305*w-low*min(.041,w*.065);
   const passY=max(-.18,.048-.125*h);
   const bank=min(1.57,max(0,2.92-3.05*h));
-  function arch(s){
-    if(fit.destination) return new Vector3(s*.298*w,.077*h,.021);
-    return new Vector3(s*lane,.091*h,.021);
-  }
   function arc(j,pickup) {
     const s=Math.sign(pickup.x);
     const safe=min(high,pickup.y+.13);
     const highTurn=new Vector3(s*lane,high,.224);
-    const enter=[source,launch,arch(1),new Vector3(lane,high,.182)];
+    const enter=[source,launch,new Vector3(.298*w,.077*h,.021),new Vector3(lane,high,.182)];
     if(s<0) enter.push(new Vector3(0,high,.204),highTurn);
     const approach=pickup.clone();
     approach.y=safe;
@@ -127,14 +124,12 @@ export function couriers(art,flower,w,h,space,magic,fit,{perch,cargoScale}) {
     away.z=min(pickup.z+.075,approach.z);
     const exit=[pickup.clone(),away,highTurn];
     if(s>0) exit.push(new Vector3(0,high,.203),new Vector3(-lane,high,.18));
-    if(fit.destination) {
-      const turnZ=space?.scanned ? min(.275,space.z1-.063) : .275;
-      exit.push(new Vector3(passX,passY+.086,turnZ),
-        new Vector3(passX,passY+.022,.221),new Vector3(passX,passY+.007-.002*low,.18),
-        new Vector3(passX,passY+.002-.006*low,.075),
-        new Vector3(passX,passY-.018,-.045),new Vector3(passX,passY-.017,-.18));
-    } else exit.push(arch(-1));
-    exit.push(new Vector3(...fit.anchors.WalkFlight),perch);
+    const turnZ=space?.scanned ? min(.275,space.z1-.063) : .275;
+    exit.push(new Vector3(passX,passY+.086,turnZ),
+      new Vector3(passX,passY+.022,.221),new Vector3(passX,passY+.007-.002*low,.18),
+      new Vector3(passX,passY+.002-.006*low,.075),
+      new Vector3(passX,passY-.018,-.045),new Vector3(passX,passY-.017,-.18));
+    exit.push(new Vector3(...fit.anchors.leftFlight),perch);
     j.inbound=new CatmullRomCurve3(enter);
     j.outbound=new CatmullRomCurve3(exit);
   }
@@ -165,18 +160,18 @@ export function couriers(art,flower,w,h,space,magic,fit,{perch,cargoScale}) {
     const catchPose=ease(PLUCK-.46,PLUCK-.1,a)*(1-ease(PLUCK+.05,PLUCK+.55,a));
     const glide=leaving ? Math.sin(PI*u)**4 : .5*Math.sin(PI*u)**4;
     // Only change scale behind the arch. Slow the wingbeat amplitude
-    // under the awning and back out into the clearing before climbing.
+    // under the slate and back out into the room before climbing.
     // Let the entire 50 mm radius vial cross the mouth before shrinking.
-    const threshold=fit.destination ? .063 : 0;
+    const threshold=.063;
     const far=leaving ? ease(threshold,-perch.z,-p.z) : ease(0,-source.z,-p.z);
     const miniature=1+((leaving?cargoScale:perchedSize)-1)*far;
-    const through=fit.destination ? (1-ease(.14,.29,p.z))*ease(-.49,-.18,p.z) : 0;
+    const through=(1-ease(.14,.29,p.z))*ease(-.49,-.18,p.z);
     p.y+=.016*miniature*sin(beat*.45)*(1-lock)*sin(PI*u)*(1-through);
     if(leaving) {
       const weight=1-ease(PLUCK,PLUCK+.95,a);
       p.y-=weight*.019*sin(PI*ease(PLUCK,PLUCK+.95,a));
     }
-    const crossing=fit.destination && leaving
+    const crossing=leaving
       ? ease(.05,.185,u)*(1-ease(.185,.385,p.z))*ease(-.55,-.18,p.z)
         *(1-ease(.08,.205,Math.abs(p.x-passX)))*(1-ease(.11,.30,p.y-passY))
       : 0;

@@ -1,6 +1,5 @@
 // Window light is authored in wall metres. Use one field for the carved wood,
 // foliage and airborne petals. Keep the SDK lights and environment on PBR materials.
-import { HEART_LIGHT } from './heartwood.js';
 import { heartSeat } from './room-garden.js';
 import { Color, Vector2, Vector3, Vector4 } from '@iwsdk/core';
 
@@ -32,13 +31,13 @@ export const CANOPY_LIGHT = /* glsl */ `
   }
 `;
 
-export function createLighting(w,h,sunlight,bark) {
+export function createLighting(w,h,sunlight) {
   const shelves = Array.from({length:3},()=>new Vector4(0,-10,0,0));
   const params = {
     wallSize:{value:new Vector2(w,h)}, time:{value:0}, wind:{value:0}, sunlight,
     fireflyL:{value:new Vector3(0,0,10)}, fireflyR:{value:new Vector3(0,0,10)},
-    heartCentre:{value:new Vector3(...heartSeat(w,h))},heartJoined:{value:0},
-    nectarLight:{value:new Vector3()},veinLight:{value:new Vector3()},veinCentre:{value:new Vector3()},
+    heartCentre:{value:new Vector3(...heartSeat(w,h))},
+    nectarLight:{value:new Vector3()},
     rackBands:{value:shelves}, jewelTint:{value:new Color(0)}, jewelCount:{value:0},
   };
   function layout(tiers) {
@@ -53,7 +52,7 @@ export function createLighting(w,h,sunlight,bark) {
   function wood(material, offset = new Vector3()) {
     material.customProgramCacheKey = ()=>'potions-window-light';
     material.onBeforeCompile = shader => {
-      Object.assign(shader.uniforms,params,{woodOffset:{value:offset},rootBark:{value:bark}});
+      Object.assign(shader.uniforms,params,{woodOffset:{value:offset}});
       shader.vertexShader = WINDOW_LIGHT + `
         uniform vec3 woodOffset;
         varying vec3 woodLight, woodPosition;
@@ -64,10 +63,6 @@ export function createLighting(w,h,sunlight,bark) {
       `);
       shader.fragmentShader = `
         uniform vec4 rackBands[3];
-        #ifdef LIVING_BARK
-          ${HEART_LIGHT}
-          uniform vec3 heartCentre,nectarLight,veinLight,veinCentre;
-        #endif
         uniform vec2 wallSize;
         uniform vec3 jewelTint;
         uniform float jewelCount;
@@ -96,17 +91,6 @@ export function createLighting(w,h,sunlight,bark) {
           }
         }
         outgoingLight=outgoingLight*woodLight*shade+bounce;
-        #ifdef LIVING_BARK
-          // Roll off lantern hot spots without crushing the grain or
-          // changing the light on the shelf and the puzzle glass.
-          vec3 sap=(p-veinCentre)/vec3(.097,.121,.083);
-          float moving=max(0.,1.-dot(sap,sap));
-          if(p.z>.067) outgoingLight=heartLight(outgoingLight,p-heartCentre,nectarLight,diffuseColor.rgb);
-          outgoingLight+=veinLight*moving*moving;
-          float peak=max(max(outgoingLight.r,outgoingLight.g),outgoingLight.b);
-          float shoulder=max(0.,peak-.13);
-          outgoingLight*=(.13+shoulder/(1.+1.95*shoulder))/max(.13,peak);
-        #endif
         #include <opaque_fragment>
       `);
     };

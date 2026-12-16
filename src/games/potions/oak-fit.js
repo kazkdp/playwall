@@ -163,6 +163,6 @@ export function oakAnchors(geo,w,h,space,home) {
     p.y-=.5*h*(d+Math.sqrt(d*d+.0025))*u*u*(3-2*u);
   }
   const fit=caveLayout(w,h,space);
-  return {contact,peg,shoot,guide,lamps,crystals,roost:new Vector3(...fit.spring.nest),
+  return {contact,peg,shoot,guide,lamps,crystals,roost:new Vector3(...fit.roost.nest),
     wood:geo,heart:new Vector3(...wallFit(w,h).heart)};
 }

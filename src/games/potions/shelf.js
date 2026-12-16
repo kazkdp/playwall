@@ -12,7 +12,7 @@ import { textures, disposeTree } from '../kit.js';
 import { spring } from './breeze.js';
 import { homeSight } from './home-sight.js';
 import { createGarden } from './garden.js';
-import { boughY, trunkRadius } from './tree-shape.js';
+import { boughY, trunkRadius } from './wall-fit.js';
 import { BOTTLE_BOTTOM_Y } from './liquid-shader.js';
 import { computeRackLayout, ledgeBelow } from './layout.js';
 
@@ -37,7 +37,7 @@ function makeSmoothCurvedPlank(width,depth,thickness,garden) {
         const [y,d]=profile[j];
         if(j) run+=Math.hypot(y-profile[j-1][0],d-profile[j-1][1]);
         // Slight live edge below the level support surface.
-        const lip=garden.grotto && i>0 && i<steps ? Math.max(0,-y/half)*Math.sin(3.1*u+1)*Math.cos(9*u) : 0;
+        const lip=i>0 && i<steps ? Math.max(0,-y/half)*Math.sin(3.1*u+1)*Math.cos(9*u) : 0;
         positions.push(x,y-.0023*lip,z+d+.0017*lip);
         uv.push(run*2,x*1.55);
         if(i>0) {
@@ -273,7 +273,7 @@ function oakBrackets(garden) {
 }
 
 // Six pendants take the place of the level plate. All links share a draw call.
-function makePendants(wall, w, h, light, grotto, protect) {
+function makePendants(wall, w, h, light, protect) {
   const brass = new MeshStandardMaterial({
     color: BRASS, roughness: 0.32, metalness: 0.74, emissive: WARM_GLOW, emissiveIntensity: 0.21,
   });
@@ -289,9 +289,9 @@ function makePendants(wall, w, h, light, grotto, protect) {
   }), 6);
   const pendants = new Group();
   pendants.name = 'Hanging level gems';
-  if(grotto) pendants.position.z=.034;
+  pendants.position.z=.034;
   pendants.add(links, caps, gems, gleam);
-  if(grotto) protect(pendants);
+  protect(pendants);
   wall.add(pendants);
   const pose = new Object3D();
   const pitch = Math.min(.035, w*.028);
@@ -359,10 +359,10 @@ function makePendants(wall, w, h, light, grotto, protect) {
 
 export function createApothecaryShelf({ wallGroup, pw, ph, space, ambience }) {
   const group = new Group();
-  const garden = createGarden(wallGroup, group, pw, ph, space, ambience);
+  const garden = createGarden(group, pw, ph, space, ambience);
 
   const protect=homeSight(group,garden.magic);
-  const pendants = makePendants(wallGroup, pw, ph, garden.lighting.params, garden.grotto, protect);
+  const pendants = makePendants(wallGroup, pw, ph, garden.lighting.params, protect);
 
   const home=garden.magic.home.value;
   const lanternL = makeHangingLantern(-1,pw,ph,home);
@@ -386,9 +386,8 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, ambience }) {
   const colors = new InstancedBufferAttribute(new Float32Array(capacity*4),4);
   rings.geometry.setAttribute('color',colors);
 
-  // Two brass rods per tier. Unit height along local Y.
-  const rods = garden.grotto ? oakBrackets(garden) : new InstancedMesh(new CylinderGeometry(.006,.006,1,8),
-    new MeshStandardMaterial({color:BRASS_DARK,roughness:.4,metalness:.75}),6);
+  // Two oak supports per tier. Unit height along local Y.
+  const rods = oakBrackets(garden);
   group.add(pads,rings,rods);
   for(const batch of [pads,rings,rods]) protect(batch);
   pads.count=rings.count=rods.count=0;
@@ -419,7 +418,7 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, ambience }) {
       // Bridge the recessed trunk and the curved back edge of each plank.
       const aimY=Math.max(y-.004,-ph*.5+.038);
       const endZ=tr.z-.065+bow(2*support)+.008;
-      const limit = trunkRadius(pwCur) * (garden.grotto ? .55 : .78);
+      const limit = trunkRadius(pwCur) * .55;
       for (const sx of [-1, 1]) {
         const tipX = cx + sx * width * support;
         const aim=Math.max(-limit,Math.min(limit,tipX));
@@ -427,7 +426,7 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, ambience }) {
         const anchorY=hit?.y??aimY;
         const rise=y-.004-anchorY;
         const anchorX=hit?.x??aim;
-        const anchorZ=hit ? Math.min(hit.z-.029,endZ-.044) : garden.grotto ? -.086 : -.135;
+        const anchorZ=hit ? Math.min(hit.z-.029,endZ-.044) : -.086;
         const reach=endZ-anchorZ;
         const rodLen = Math.hypot(tipX - anchorX, reach, rise);
         pose.scale.set(1,rodLen,1);
@@ -453,7 +452,7 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, ambience }) {
     clearGroup(planksGroup);
     pads.count=rings.count=slots.length;
 
-    const plankThick = garden.grotto ? .029 : .022;
+    const plankThick = .029;
     const plankDepth = 0.13;
     for (const tr of layout.tiers) {
       const width = tr.xMax - tr.xMin + 2*tr.pad;
@@ -514,15 +513,15 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, ambience }) {
       lanternR.kick(.075);
     },
     paths: garden.paths,
-    valleyFit: garden.valleyFit,
+    fit: garden.fit,
     gardenUniforms: garden.magic,
     finishFrame: garden.finishFrame,
     bark: garden.bark,
     update(dt, t, head, bottles, hands, pouring, celebrating) {
       // A late fit only moves scenery. Never rebuild active slots, handles
       // or planks in response to a model completing.
-      if(!fitted && garden.anchors.oak) {
-        fitted=garden.anchors.oak;
+      if(!fitted && garden.fit.anchors.oak) {
+        fitted=garden.fit.anchors.oak;
         lanternL.fit(fitted);
         lanternR.fit(fitted);
         pendants.fit(fitted);

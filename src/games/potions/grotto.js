@@ -116,5 +116,5 @@ export function createGrotto(room,w,h,space,magic) {
   const stone=new Mesh(geo,mat);
   stone.name='Slate grotto';
   room.add(stone);
-  return {geo,stone,fit,anchors:fit.anchors,ready:true,dispose(){tile.dispose();}};
+  return {geo,stone,fit,anchors:fit.anchors,dispose(){tile.dispose();}};
 }

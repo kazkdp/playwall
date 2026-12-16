@@ -5,7 +5,7 @@ import {
   Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedMesh,
   Matrix4, Quaternion, ShaderMaterial, Vector3,
 } from '@iwsdk/core';
-import { TubeGeometry, BoxGeometry, CatmullRomCurve3 } from 'three';
+import { TubeGeometry, CatmullRomCurve3 } from 'three';
 import harvestUrl from './art/harvest.glb?url';
 import { HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
 
@@ -41,9 +41,6 @@ export function sculpt() {
     for(const i of geo.index.array) faces.push(i+off);
     geo.dispose();
   }
-  function box(x,y,z,a,b,c,hex,angle=0) {
-    append(new BoxGeometry(a,b,c).rotateX(angle).translate(x,y,z),hex);
-  }
   function twig(points,r,hex) {
     const path=new CatmullRomCurve3(points.map(p=>new Vector3(...p)));
     append(new TubeGeometry(path,points.length*3,r,6,false),hex);
@@ -57,12 +54,12 @@ export function sculpt() {
     g.computeVertexNormals();
     return g;
   }
-  return {surface,oval,box,twig,geometry,count:()=>xyz.length/3};
+  return {surface,oval,twig,geometry,count:()=>xyz.length/3};
 }
 
 export function harvestArt(parent,magic) {
   const group=new Group(), batches=new Map();
-  group.name='Woodland harvest';
+  group.name='Potion harvest';
   parent.add(group);
   let assets,timer,loading,disposed=false,ready=true;
   const pose=new Matrix4(), scale=new Vector3(), tint=new Color();
@@ -71,10 +68,9 @@ export function harvestArt(parent,magic) {
     const {glass=false,water=false,nectar=false,pool=false,bark=null}=options;
     const data=new InstancedBufferAttribute(new Float32Array(capacity),1).setUsage(DynamicDrawUsage);
     geo.setAttribute('amount',data);
-    const defines=options.garden ? {ROOT_GARDEN:1} : options.stock ? {STOCK:1}
+    const defines=options.garden ? {ROOT_GARDEN:1}
       : glass ? {GLASS:1} : water ? {LIQUID:1} : pool ? {POOL:1} : nectar ? {NECTAR:1}
-      : bark ? {BARK:1} : options.petal ? {PETAL:1} : {};
-    if(magic.grotto.value) defines.GROTTO=1;
+      : options.petal ? {PETAL:1} : {};
     const material=new ShaderMaterial({
       uniforms:{...magic,atlas:{value:bark}},vertexColors:true,side:DoubleSide,
       transparent:glass,depthWrite:!glass,forceSinglePass:true,
@@ -92,9 +88,6 @@ export function harvestArt(parent,magic) {
         varying vec3 local,paint,n,eye;
         varying vec2 st;
         varying float value;
-        #ifdef HEART
-          varying vec3 heartPoint;
-        #endif
         void main() {
           value=amount;
           st=uv;
@@ -107,9 +100,6 @@ export function harvestArt(parent,magic) {
             // dimensions. Keep this independent of the baked atlas UVs.
             float lengthwise=clamp(-v.y/.112,0.,1.);
             petalUV=vec2(v.x/.026,lengthwise);
-          #endif
-          #ifdef HEART
-            heartPoint=position;
           #endif
           #ifdef BLUEBIRD
             // The current atlas has a single rigid courier. Turn the head
@@ -151,9 +141,6 @@ export function harvestArt(parent,magic) {
               n=normalMatrix*mat3(instanceMatrix)*normal;
             #endif
             paint=color*instanceColor;
-            #ifdef STOCK
-              if(uv.x>1.5) paint=color;
-            #endif
           #endif
           eye=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz;
           gl_Position=gardenProjection(modelViewMatrix*vec4(local,1.));
@@ -163,16 +150,13 @@ export function harvestArt(parent,magic) {
         varying vec3 local,paint,n,eye;
         varying vec2 st;
         varying float value;
-        #ifdef HEART
-          varying vec3 heartPoint;
-        #endif
         #ifdef PETAL
           varying vec2 petalUV;
         #endif
         uniform vec2 wallSize;
         uniform float time;
         uniform sampler2D atlas;
-        #if defined(GROTTO) && defined(POOL)
+        #ifdef POOL
           uniform vec2 outlet;
         #endif
         #ifdef ROOT_GARDEN
@@ -196,9 +180,7 @@ export function harvestArt(parent,magic) {
           float alpha=1.;
           #ifdef ATLAS
             vec3 albedo=texture2D(atlas,st).rgb;
-            #ifndef HEART
-              albedo*=paint;
-            #endif
+            albedo*=paint;
             float depth=smoothstep(.55,3.36,-local.z);
             c=albedo*(vec3(.67,.72,.78)+vec3(.84,.76,.62)*sun)+.04*edge*edge;
             c*=mix(vec3(1.),vec3(1.12,.96,.79),depth);
@@ -210,9 +192,7 @@ export function harvestArt(parent,magic) {
             float rim=smoothstep(.66,.96,abs(s)/max(.23,sqrt(max(0.,middle))));
             float rib=1.-smoothstep(.008,.066+fwidth(s),abs(s));
             float flutes=cos(15.*abs(s)+3.*t);
-            #ifdef GROTTO
-              flutes*=1.-smoothstep(.12,.39,fwidth(s));
-            #endif
+            flutes*=1.-smoothstep(.12,.39,fwidth(s));
             // Rich throat, satin ridges and a sunlit turned edge. The
             // opening wave runs from the hinge to the outer lip once.
             c*=.54+.37*t+.058*flutes*middle;
@@ -221,26 +201,9 @@ export function harvestArt(parent,magic) {
             c+=vec3(.38,.203,.075)*gleam*(.4+rim+.22*flutes);
             c+=vec3(.23,.106,.042)*smoothstep(.76,.99,t);
           #endif
-          #ifdef HEART
-            // Darken the recess towards the waterline. Warm or coloured
-            // light only reaches the wood facing the surface.
-            vec3 h=heartPoint;
-            float radius=length(h.xz/vec2(.078,.060));
-            float inside=1.-smoothstep(.87,1.22,radius);
-            float rim=1.-smoothstep(.0,.071,abs(h.y));
-            float line=h.x*152.+h.z*79.+1.8*sin(h.y*44.+h.x*63.);
-            float folds=sin(line+.68*sin(line*2.3))+sin(2.6*line+.7*sin(h.y*158.));
-            c*=vec3(.57,.64,.61)*(.74+.36*smoothstep(-.085,.033,h.y)+.11*folds);
-            c*=1.-inside*(.37+.38*rim);
-            float bounce=inside*rim*rim;
-            c+=paint*(.18+.57*value)*bounce;
-            c+=vec3(.063,.04,.012)*rim*max(0.,N.y)*max(0.,folds);
-          #endif
           #ifdef ROOT_GARDEN
             vec3 h=local-heartCentre;
-            if(st.x<1.5) {
-              c*=.22+1.45*texture2D(atlas,vec2(st.x+.046*sin(st.y*8.),st.y*.83)).rgb;
-            } else if(st.x<3.5) {
+            if(st.x<3.5) {
               c*=.53+.94*texture2D(atlas,h.xy*9.+h.z*2.).r;
             } else if(st.x>5.5 && st.y>.46) {
               if(st.x<7.5) {
@@ -256,15 +219,6 @@ export function harvestArt(parent,magic) {
             float scatter=max(0.,1.-length(h*vec3(5.6,9.,6.)));
             c+=nectarLight*(.74+.22*sun)*scatter*scatter;
           #endif
-          #ifdef BARK
-            c*=.36+texture2D(atlas,st).rgb*1.87;
-          #endif
-          #ifdef STOCK
-            if(st.x<1.5) {
-              float glint=pow(max(0.,dot(N,vec3(-.42,.48,.77))),9.);
-              c=paint*(1.16+.4*sun)+vec3(.53,.86,.91)*edge*edge+glint*.71;
-            }
-          #endif
           #ifdef GLASS
             float rim=pow(edge,2.);
             vec3 ray=reflect(-V,N);
@@ -277,16 +231,12 @@ export function harvestArt(parent,magic) {
             vec2 q=vec2(st.x*21.,st.y*8.-time*.32);
             float seed=fract(sin(dot(floor(q),vec2(12.3,6.8)))*197.43);
             float sparkle=(1.-smoothstep(.03,.088,length(fract(q)-.5)))*step(.71,seed);
-            #ifdef GROTTO
-              sparkle*=1.-smoothstep(.18,.57,length(fwidth(q)));
-            #endif
+            sparkle*=1.-smoothstep(.18,.57,length(fwidth(q)));
             float depth=.56+.34*sun+.34*edge+.12*min(1.,st.y);
             c=paint*depth+vec3(.95,.8,.43)*sparkle;
             float meniscus=smoothstep(.95,1.,st.y)*(1.-smoothstep(1.,1.024,st.y));
             c+=vec3(.39,.31,.18)*meniscus+.15*smoothstep(1.,1.02,st.y);
-            #ifdef GROTTO
-              c+=paint*(.12+.24*meniscus)*smoothstep(.67,1.,st.y);
-            #endif
+            c+=paint*(.12+.24*meniscus)*smoothstep(.67,1.,st.y);
           #endif
           #ifdef POOL
             float front=value*1.65-st.y;
@@ -320,17 +270,15 @@ export function harvestArt(parent,magic) {
             c+=idle*vec3(.023,.144,.138)*(.37+.63*glint)
               *(1.-smoothstep(.32,.84,radius))*(.47+.25*swirl);
             c+=paint*vec3(.32,.09,.024)*(1.-smoothstep(0.,.82,st.y));
-            #ifdef GROTTO
-              float breathe=.83+.17*sin(1.37*time);
-              c+=vec3(.017,.32,.34)*idle*breathe*(.19+.49*lip+.24*glint+.13*echo);
-              // The outgoing thread narrows and bends into the rear rim.
-              float along=dot(q,outlet);
-              float crossFlow=q.x*outlet.y-q.y*outlet.x+.053*sin(4.6*along-time*3.)*along;
-              float flowEdge=1.-smoothstep(.016,.11+fwidth(crossFlow),abs(crossFlow));
-              float draw=smoothstep(.02,.23,along)*(1.-smoothstep(.78,.94,along));
-              float spark=1.-smoothstep(.0,.23,abs(along-2.24*value));
-              c+=flowEdge*draw*(paint*(.45+.57*spark)+vec3(.26,.23,.16)*spark);
-            #endif
+            float breathe=.83+.17*sin(1.37*time);
+            c+=vec3(.017,.32,.34)*idle*breathe*(.19+.49*lip+.24*glint+.13*echo);
+            // The outgoing thread narrows and bends into the rear rim.
+            float along=dot(q,outlet);
+            float crossFlow=q.x*outlet.y-q.y*outlet.x+.053*sin(4.6*along-time*3.)*along;
+            float flowEdge=1.-smoothstep(.016,.11+fwidth(crossFlow),abs(crossFlow));
+            float draw=smoothstep(.02,.23,along)*(1.-smoothstep(.78,.94,along));
+            float spark=1.-smoothstep(.0,.23,abs(along-2.24*value));
+            c+=flowEdge*draw*(paint*(.45+.57*spark)+vec3(.26,.23,.16)*spark);
           #endif
           #ifdef NECTAR
             float wave=sin(35.*st.y-time*6.+1.7*sin(12.57*st.x+time));
@@ -375,14 +323,14 @@ export function harvestArt(parent,magic) {
       mesh.geometry.attributes.amount.needsUpdate=true;
     }
   }
-  // The baked library can be delivered in parts. Validate before replacing
+  // Validate the bird, wing, leaf, petal and calyx before replacing
   // any geometry. The SDK owns the source textures until rollback on exit.
   function install(){
     ready=false;
     assets=AssetManager.createGLTFLoadTransaction();
     // Slow downloads can upgrade in place. Never hold up game entry.
     timer=setTimeout(()=>{ready=true;},2700);
-    loading=assets.stage(harvestUrl,'woodland-harvest').then(({gltf})=>{
+    loading=assets.stage(harvestUrl,'potions-harvest').then(({gltf})=>{
       if(disposed) return;
       const parts=[],identity=new Matrix4();
       gltf.scene.updateMatrixWorld(true);
@@ -401,8 +349,6 @@ export function harvestArt(parent,magic) {
         mesh.geometry=geo;
         mesh.material.uniforms.atlas.value=o.material.map;
         mesh.material.defines=mesh.material.defines.PETAL ? {ATLAS:1,PETAL:1} : {ATLAS:1};
-        if(magic.grotto.value) mesh.material.defines.GROTTO=1;
-        if(o.name==='Heart') mesh.material.defines.HEART=1;
         if(o.name==='Courier') mesh.material.defines.BLUEBIRD=1;
         mesh.material.needsUpdate=true;
       }

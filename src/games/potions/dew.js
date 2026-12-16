@@ -59,8 +59,7 @@ export function createDew(room,leaves,magic) {
   const silver=new Color(0x9aefff);
   function update(t,dt,light) {
     mesh.count=0;
-    const quiet=magic.grotto.value ? (1-.73*magic.focus.value)*(1-.76*magic.harvestFocus.value)
-      : 1-.65*magic.focus.value;
+    const quiet=(1-.73*magic.focus.value)*(1-.76*magic.harvestFocus.value);
     for(let i=0;i<beads.length;i++) {
       const b=beads[i];
       const growth=b.slot>=0 ? magic.unfurled.value[b.slot] : b.season ? magic.season.value : magic.growth.value;
@@ -80,7 +79,7 @@ export function createDew(room,leaves,magic) {
         b.tint.copy(silver).lerp(colour.r+colour.g+colour.b>.01 ? colour : magic.enchant.value,.61);
         // Keep the attached droplet on the moving tip and carry a
         // trace of this particular stream after the bead breaks away.
-        if(magic.grotto.value && b.slot>=0) {
+        if(b.slot>=0) {
           const light=magic.sap.value[b.slot];
           if(light.w>=0) {
             const d=light.w-b.distance-.029;

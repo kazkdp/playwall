@@ -72,44 +72,44 @@ export const VINE_COUNT=VINES_PER_SIDE*2;
 // Four pendants per side carry fruit. Two lighter flowering sprays
 // remain for hummingbirds and insects. In a low room the
 // inward sweep stays at the sides, well outside the player's head.
-export function sideShoots(w,space,side,home,crown,grotto=false) {
+export function sideShoots(w,space,side,home,crown) {
   const edge=max(.41,w*.5);
   const bound=space?.scanned ? (side<0 ? -space.x0 : space.x1) : edge+.92;
-  const outside=min(bound-(grotto ? .129 : .09),edge+.88);
-  const far=space?.scanned ? min(1.97,space.z1-(grotto ? .239 : .18)) : 1.29;
+  const outside=min(bound-.129,edge+.88);
+  const far=space?.scanned ? min(1.97,space.z1-.239) : 1.29;
   const top=(space?.ceilY??1.2)-.126;
   const safe=(space?.floorY??-1.4)+2.13;
   const low=max(.10,side>0 ? home.y+.35 : .10);
-  const shallow=grotto && space?.scanned && far<.62;
+  const shallow=space?.scanned && far<.62;
   const near=shallow ? .212 : .14;
   const shoots=[];
-  if(far<.35 || outside<.45 || top<(grotto ? low+.058 : .21)) return shoots;
+  if(far<.35 || outside<.45 || top<(low+.058)) return shoots;
   for(let i=0;i<6;i++) {
     const fork=[.3125,.5,.6875,.421875,.59375,.78125][i];
     const base=crown.getPointAt(fork);
     const arch=(i===2 || i===5) && top>safe+.24 && far>.78;
     let z=far*[.46,.69,.85,.84,.60,.99][i];
     let reach=arch ? (i===2 ? .33 : .085) :
-      min(outside,max(grotto ? .50 : .48,edge+[.37,.66,.13,.78,.03,.36][i]));
+      min(outside,max(.50,edge+[.37,.66,.13,.78,.03,.36][i]));
     if(shallow && !i) z=near;
-    const lowEnd=arch ? safe+(grotto ? .213 : .18) : min(top-.06,low);
+    const lowEnd=arch ? safe+.213 : min(top-.06,low);
     const height=lowEnd+max(0,top-lowEnd)*[.065,.46,.29,.13,.77,.55][i];
     let endY=min(top-.044,height+side*.024*sin(i*5+1));
-    if(arch && grotto) endY=max(safe+.21,endY);
+    if(arch) endY=max(safe+.21,endY);
     // Adjacent drops can coincide when the scan clamps their width.
     // Keep their original sweep and stagger the tips vertically/in depth.
     if(!arch && i>0 && i<VINES_PER_SIDE) {
       const gap=(x,y,d)=>min(...shoots.map(({points})=>{
         const [px,py,pz]=points.at(-1);
         const dz=abs(pz-d);
-        return hypot(px-side*x,py-y,grotto && space?.scanned ? max(0,dz-STEM_REACH) : dz);
+        return hypot(px-side*x,py-y,space?.scanned ? max(0,dz-STEM_REACH) : dz);
       }));
       if(gap(reach,endY,z)<.225) {
         let best=-Infinity, bestX=reach, bestY=endY, bestZ=z;
         // A narrow side scan may stack two fruit on the same stem
         // line. Use a second column if there is lateral room for it.
         const columns=[reach];
-        if(grotto && space?.scanned) {
+        if(space?.scanned) {
           const inner=max(.425,edge-.015,reach-.161);
           if(reach-inner>.078) columns.push(inner);
         }
@@ -137,7 +137,7 @@ export function sideShoots(w,space,side,home,crown,grotto=false) {
     const points=[[base.x,base.y,base.z]];
     const phase=1.76*i+side*.49;
     const bend=.055*side*cos(1.76*i);
-    const shoulderAt=grotto ? 1.39+.19*sin(phase) : 1.44;
+    const shoulderAt=1.39+.19*sin(phase);
     for(let j=1;j<=24;j++) {
       const t=j/24, a=t*PI*2, u=min(1,t*shoulderAt), k=u*u*(3-2*u);
       const arc=sin(PI*t);
@@ -146,16 +146,16 @@ export function sideShoots(w,space,side,home,crown,grotto=false) {
         +arc*(shoulder*sin(a*1.24+i)+bend)+.022*sin(3*a)*t;
       const rise=1-(1-t)**3;
       const crest=top-(.039+.038*cos(i+side))*(1-cos(a));
-      const knee=grotto ? .53+.09*sin(phase+1) : .54;
+      const knee=.53+.09*sin(phase+1);
       const hang=max(0,(t-knee)/(1-knee));
       const y=base.y+(crest-base.y)*rise+(endY-top)*hang*hang;
       const inRoom=base.z+(z-base.z)*(1-(1-t)**2.1)+.034*sin(a*1.5)*arc
-        +(grotto ? .076*arc*cos(phase+.69*a) : 0);
+        +(.076*arc*cos(phase+.69*a));
       // Sweep inward only after clearing the head, including the fruit's drop.
       const allow=arch ? .425-.36*clamp((y-safe-.1)/.087) : .425;
       points.push([side*min(outside,max(allow,x)),min(top,max(min(base.y,endY),y)),min(far,inRoom)]);
     }
-    if(grotto && i>=VINES_PER_SIDE) {
+    if(i>=VINES_PER_SIDE) {
       // Bend purely ornamental arches above nearby hanging glass.
       // Leave each shared fork, fruit route and its arrival time fixed.
       for(let j=1;j<points.length;j++) {

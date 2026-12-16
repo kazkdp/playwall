@@ -7,8 +7,6 @@ export const RACK_CLEAR=.10, STAGGER=.18, HOVER=1.35;
 export const FEED=2.12, IMPACT=FEED+.16, EMPTY=FEED+1.8, FLIGHT=4.5;
 export const FILL_TIME=2.2, SETTLE=TRAVEL+FILL_TIME;
 export const BLOOM=3, PLUCK=6.5, CLEAR=PLUCK+.76, ARRIVE=PLUCK+8, DEPART=5;
-// The last puff lives for a full chimney cycle after emission ends.
-const SMOKE_END=1.63+1/.17;
 
 export function orchard(slots) {
   const jobs=[], flights=[], stock=new Map(), fruits=new Map();
@@ -173,7 +171,7 @@ export function orchard(slots) {
     }
     for(let i=jobs.length-1;i>=0;i--) {
       const j=jobs[i];
-      if((j.settled && j.fruit.ripe!==j) || j.trip>ARRIVE+Math.max(SMOKE_END,DEPART)) jobs.splice(i,1);
+      if((j.settled && j.fruit.ripe!==j) || j.trip>ARRIVE+DEPART) jobs.splice(i,1);
     }
   }
   return {jobs,flights,fruits,stock,seal,cancel,detach,update,

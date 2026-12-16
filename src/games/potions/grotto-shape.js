@@ -16,11 +16,11 @@ export function caveLayout(w,h,space) {
   // follow the same course outwards, keeping a clear approach above it.
   const nest = [min(.38*w,max(.29*w,w*.5-.235)),-.175*h,-.26];
   const anchors = {
-    PondFlight:[min(lane,.303*w),.015*h,-.128],
-    WalkFlight:[-.34*w,.008*h,-.59],
+    rightFlight:[min(lane,.303*w),.015*h,-.128],
+    leftFlight:[-.34*w,.008*h,-.59],
   };
   return {
-    floor,ceiling,anchors,spring:{nest,scale:min(.48,w*.34)},
+    floor,ceiling,anchors,roost:{nest,scale:min(.48,w*.34)},
     destination:{perch:new Vector3(-lane*1.38,.04*h,-1.95),cargoScale:.32},
   };
 }
@@ -176,7 +176,7 @@ export function grottoStone(w,h,space,home,fit,backingOnly=false) {
       if(j%2===0) block(x+.62*r,floor+.26*r,.086,r*.49,.19*side,5,.85);
     }
   }
-  const [x,y,z]=fit.spring.nest, ledge=min(.12,.09*w);
+  const [x,y,z]=fit.roost.nest, ledge=min(.12,.09*w);
   block(x,y-.55*ledge,z,ledge,0,4,.92,true);
   block(x+ledge*.7,y-ledge,z-.048,ledge*.93,.21,3,.37);
   return geometry();
@@ -286,7 +286,7 @@ export function slateKit(modules,w,h,fit,home) {
   }
   // Run the stepped landing into the first return. Its centre is 2.8 mm
   // below the exported top pivot. Put the feet there, clear of the wall.
-  const [x,y,z]=fit.spring.nest;
+  const [x,y,z]=fit.roost.nest;
   const size=min(1,max(.52,w*.76));
   place('Cleavage',x+.147*size,y-.18*size,z-.052*size,size,.19,.048);
   place('Perch',x,y,z,size,0);

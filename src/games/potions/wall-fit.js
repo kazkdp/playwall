@@ -6,6 +6,8 @@ const clamp=(x,a,b)=>min(b,max(a,x));
 export const trunkRadius=w=>w<=1.1 ? min(.23*w,.164*w+.0396)
   : .22+(w-1.1)*(.113/.75);
 
+export const boughY=(x,w,h)=>.477*h+.009*Math.cos(Math.PI*x/trunkRadius(w))+.003*Math.sin(x*43);
+
 export function heartSeat(w,h) {
   // Keep the entire rigid nectar lip on the wood even on the smallest wall.
   return [-min(w*.5-.146,.16*w+.083),-h*.5+max(.111,.192*h),.17];
