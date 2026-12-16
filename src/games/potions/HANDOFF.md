@@ -1,7 +1,7 @@
 # Potion Pour handover
 
 ## Start here
-- The published garden is at `796ac4a` on [PlayWall](https://kazkdp.github.io/playwall/). The tree heart and shop are on `potions/woodland-harvest`. Keep this work separate from the published build until release.
+- The published garden is at `796ac4a` on [PlayWall](https://kazkdp.github.io/playwall/). The integrated Antigravity harvest is on `potions/woodland-harvest`. Keep this work separate from the published build until release.
 - Stay inside src/games/potions and its tests. Follow AGENTS.md. Preserve the valley, shelves, hanging gems, reveal lanterns, existing puzzle rules, passthrough and Home pull. Kas wants growing vines above and beside the player. No floor runners, separate pot, crown wren or mushroom picker.
 - Antigravity owns Blender. HARVEST-BRIEF.md is the export contract for the new artwork. The Antigravity ZIP also contains the reference bakes, textures, placement.json and check.mjs. Keep the ZIP and Blender files outside Git.
 
@@ -36,7 +36,8 @@
 - orchard-flower.js lifts the real bottle, spins the green blades and drains a visual fill override into the heart. heartSeat(w,h) and the shop basis in valley-layout.js must match placement.json. The last flight frees the rack after release. Jobs retain colour and continue through the next rack. Exit clears the visit.
 - Sap follows the wood, crown and matching fork. Keep the route fractions, load, wind and proximity aligned in vines.js, wisps.js, dew.js and finale.js. The ripe fruit has six petal profiles, a leaf cap, a curled green hook and live glass. Its dye comes from levels.js.
 - couriers.js sends up to two bluebirds from the waterfall to ripe tips and through the left arch. A lone fruit waits 2.8 s. The feet and vial share one pickup pose. woodland-shop.js fits the storefront to the existing cottage. A delivery tints the chimney plume and sends a squirrel, rabbit, hedgehog, fox or mouse along the path with the vial. One wayside bloom persists per shared colour.
-- harvest-art.js provides procedural parts and loads optional art/harvest.glb via a Vite URL and an IWSDK main-thread transaction. The 15 rigid named meshes share a baked atlas. Partial exports replace matching parts. Rebuild after adding the file. A slow load upgrades in place. Roll back only after staging settles.
+- harvest-art.js imports art/harvest.glb via a static Vite URL. Antigravity's 15 meshes share one 2048² atlas and total 13,201 triangles. Keep the file present at build time. The IWSDK main-thread transaction upgrades procedural parts in place and rolls back after staging settles.
+- The calyx grip is 10 mm above the exported origin. Keep the 128 mm extension and petal retraction in orchard-flower.js and finale.js aligned with couriers.js. Leave 140 mm for the hanging vial plus 26 mm branch sag. Shop stock sits at local Y .130 and Z .113. valley-art.js samples fitted flagstones once and shares the height profile with the customers.
 
 ## Sound
 - audio.js synthesises Web Audio through the SDK listener. It owns nine positional emitters per visit, one for flowing liquid, six shared by short cues and two for falls and leaves. The stereo fallback uses a private return to kit.js. Never close the shared context.
@@ -44,10 +45,10 @@
 - Overlapping seals share one melody for 440 ms. The heart, bloom, pluck and shop each have positional cues. Every fifth clear plays a longer phrase.
 
 ## Checks and handoff
-- 40 Potion Pour tests and the production build passed. IWER exercised a simulated hold through another bottle's launch, release, next rack, two deliveries and Home. A separate desktop run used simulated pours to solve the first puzzle, undo after delivery and solve again. Six simultaneous seals all reached the shop.
-- Desktop checks covered growth, stem attachment and water coverage at ten wall sizes. The Home ring and cord matched isolated pixels across 96 simulated eye views during harvest. A test GLB replaced Heart while Calyx retained its fallback. The real harvest bake and Quest hardware have not been tested.
+- 40 Potion Pour tests and the production build passed with the delivered GLB. Before the final art arrived, IWER exercised a simulated hold through another bottle's launch, release, next rack, two deliveries and Home. A separate desktop run used simulated pours to solve the first puzzle, undo after delivery and solve again. Six simultaneous seals all reached the shop.
+- Desktop checks covered growth, stem attachment and water coverage at ten wall sizes. The Home ring and cord matched isolated pixels across 96 simulated eye views during harvest. With the delivered bake, both reference layouts exercised all 15 parts, all six vial pickups and the full delivery queue in desktop Chromium. No physical Quest verification yet.
 - Run node --test src/games/potions/*.test.js tests/potions-*.test.js and npm run build for this milestone. Run the full repository tests and build before publishing.
 
 ## Next
-1. Validate Antigravity's harvest.glb with the kit, add it to art/ and rebuild. Inspect the heart lip, petal hinges, talon grip, wing mirrors, landing perch and customer paws.
-2. On Quest, check close leans and both eyes, especially at Home, the water bank, tree joins and hanging tips. Compare rounds 1, 5 and 10 in passthrough. Check simultaneous pours, delivery colours, audio and frame pacing with the final art.
+1. Playtest the baked branch on Quest before release. Inspect the heart lip, fruit grip, returning wings, perch, shop stock, paw contact and small customer silhouettes.
+2. Check close leans and both eyes, especially at Home, the water bank, tree joins and hanging tips. Compare rounds 1, 5 and 10 in passthrough. Check simultaneous pours, delivery colours, audio and frame pacing with the final art.

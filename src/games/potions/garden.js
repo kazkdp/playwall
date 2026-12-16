@@ -204,7 +204,7 @@ export function createGarden(wall,room,w,h,space,ambience) {
   const flower=new Color();
   return {
     get ready(){ return pending===0 && tree.ready && valley.ready; },
-    bark, lighting, magic,
+    bark, lighting, magic, valleyFit:valley.fit,
     paths,
     setLevel(level) {
       // Earn a little more room growth with each solve, up to the full rack.

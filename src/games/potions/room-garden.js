@@ -74,7 +74,7 @@ export function sideShoots(w,space,side,home,crown) {
     const z=far*[.46,.69,.85,.84,.60,.99][i];
     const reach=arch ? (i===2 ? .33 : .085) :
       min(outside,max(.48,edge+[.37,.66,.13,.78,.03,.36][i]));
-    const lowEnd=arch ? safe+.165 : min(top-.06,low);
+    const lowEnd=arch ? safe+.18 : min(top-.06,low);
     const height=lowEnd+max(0,top-lowEnd)*[.065,.46,.29,.13,.77,.55][i];
     const endY=min(top-.044,height+side*.024*sin(i*5+1));
     const points=[[base.x,base.y,base.z]];

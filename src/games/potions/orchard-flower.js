@@ -2,6 +2,7 @@ import { Color, Matrix4, Quaternion, Vector3 } from '@iwsdk/core';
 import { sculpt } from './harvest-art.js';
 import { FLIGHT } from './harvest-cycle.js';
 
+export const STEM_REACH=.128;
 const {PI,sin,cos,min,max}=Math, tau=2*PI;
 // Count, petal width, length, flare and alternating inner tier.
 const flowers=new Map([
@@ -69,7 +70,9 @@ function cap() {
 export function orchardFlower(art,seat,bark) {
   const heart=art.batch('Heart',hollow(),1,{bark});
   const pool=sculpt(), filament=sculpt(), leaf=sculpt(), petal=sculpt();
-  pool.surface(40,8,(u,v,add)=>add(.078*v*cos(tau*u),-.004*v*v,.059*v*sin(tau*u),0xffffff,u,v));
+  // The front lip dips below the centre. Roll the edge down into
+  // the cavity so the liquid cannot project out over the bark.
+  pool.surface(48,12,(u,v,add)=>add(.078*v*cos(tau*u),-.014*v**6,.060*v*sin(tau*u),0xffffff,u,v));
   const nectar=art.batch('Living nectar',pool.geometry(),1,{nectar:true});
   filament.surface(10,16,(u,v,add)=>{
     const r=.005*(1.28-.53*v+.086*cos(v*21));
@@ -88,6 +91,21 @@ export function orchardFlower(art,seat,bark) {
   });
   const bloom=art.batch('Petal',petal.geometry(),8*12);
   const calyx=art.batch('Calyx',cap(),32);
+  // A small arched pedicel extends the fruit towards the approaching
+  // courier. The free end bends down to meet the curl at the grip.
+  const stem=sculpt();
+  stem.surface(6,14,(u,v,add)=>{
+    const a=tau*u,r=.0039-.0019*v;
+    add(r*cos(a)+.012*sin(v*tau),r*sin(a)-.012*sin(PI*v),STEM_REACH*v,
+      0x72a235,u,v,.7+.47*v+.17*sin(a));
+  });
+  const extend=art.batch('Fruit stem',stem.geometry(),6);
+  function present(at,grip,reach,release) {
+    grip.copy(at);
+    grip.z+=STEM_REACH*reach;
+    const length=reach*(1-release);
+    if(length>.001) extend(at,null,[min(1,length*6),min(1,length*6),length]);
+  }
   function orb(radius) {
     const g=sculpt();
     g.oval(0,-.085,0,radius,radius*.9,radius,0xffffff,0,24);
@@ -101,12 +119,17 @@ export function orchardFlower(art,seat,bark) {
   const p=new Vector3(), q=new Quaternion(), axis=new Vector3(0,0,1);
   const anchor=new Vector3(), frame=new Matrix4(), scale=new Vector3();
   const gold=new Color(0xffad30), warm=new Color(0xffe4a8), poolDye=new Color(), tint=new Color();
-  function fruit(at,hex,size,fill=1,swing=0) {
+  const pivot=new Vector3();
+  // The baked hook's arch crosses 10 mm above the asset origin. Rotate
+  // around that contact in flight, then around the belly in a pair of paws.
+  const centreDrop=()=>art.baked('Calyx') ? .095 : .085;
+  function fruit(at,hex,size,fill=1,swing=0,cradled=0) {
     if(size<.012) return;
     q.setFromAxisAngle(axis,swing);
-    calyx(at,q,size);
-    if(fill>.002) juice(at,q,size,hex,fill);
-    glass(at,q,size);
+    pivot.set(0,(.085-centreDrop()*(1-cradled))*size,0).applyQuaternion(q).add(at);
+    calyx(pivot,q,size);
+    if(fill>.002) juice(pivot,q,size,hex,fill);
+    glass(pivot,q,size);
   }
   function flower(at,dye,size,open,phase) {
     if(size<.005) return;
@@ -180,5 +203,5 @@ export function orchardFlower(art,seat,bark) {
       spark(p,null,.003*sin(PI*end),i%2?warm:job.hex);
     }
   }
-  return {fly,drawHeart,flower,fruit};
+  return {fly,drawHeart,flower,fruit,present,centreDrop};
 }

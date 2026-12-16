@@ -6,6 +6,7 @@ import {
   Matrix4, Quaternion, ShaderMaterial, Vector3,
 } from '@iwsdk/core';
 import { TubeGeometry, BoxGeometry, CatmullRomCurve3 } from 'three';
+import harvestUrl from './art/harvest.glb?url';
 import { HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
 
 const {sin,cos,PI}=Math;
@@ -59,7 +60,6 @@ export function sculpt() {
   return {surface,oval,box,twig,geometry};
 }
 
-const stock=import.meta.glob('./art/harvest.glb',{query:'?url',import:'default',eager:true});
 export function harvestArt(parent,magic) {
   const group=new Group(), batches=new Map();
   group.name='Woodland harvest';
@@ -90,8 +90,16 @@ export function harvestArt(parent,magic) {
             v.y=min(v.y,-.128+.073*amount);
           #endif
           local=(instanceMatrix*vec4(v,1.)).xyz;
-          n=normalMatrix*mat3(instanceMatrix)*normal;
-          paint=color*instanceColor;
+          #ifdef ATLAS
+            // Keep the sun fixed in wall space as the headset turns.
+            mat3 m=mat3(instanceMatrix);
+            vec3 stretch=vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]));
+            n=m*(normal/max(stretch,vec3(.0000001)));
+            paint=instanceColor;
+          #else
+            n=normalMatrix*mat3(instanceMatrix)*normal;
+            paint=color*instanceColor;
+          #endif
           eye=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz;
           gl_Position=gardenProjection(modelViewMatrix*vec4(local,1.));
         }`,
@@ -109,14 +117,22 @@ export function harvestArt(parent,magic) {
             vec2 hit=mix(eye.xy,local.xy,eye.z/max(.001,eye.z-local.z));
             if(eye.z<=0. || any(greaterThan(abs(hit),wallSize*.5))) discard;
           }
-          vec3 N=normalize(n), V=normalize(-toFragment);
+          #ifdef ATLAS
+            vec3 N=normalize(n), V=normalize(eye-local);
+          #else
+            vec3 N=normalize(n), V=normalize(-toFragment);
+          #endif
           if(dot(N,V)<0.) N=-N;
           float edge=1.-max(0.,dot(N,V));
           float sun=max(0.,dot(N,vec3(-.43,.78,.45)));
           vec3 c=paint*(.76+.43*sun)+.04*edge*edge;
           float alpha=1.;
           #ifdef ATLAS
-            c*=texture2D(atlas,st).rgb;
+            vec3 albedo=texture2D(atlas,st).rgb*paint;
+            float depth=smoothstep(.55,3.36,-local.z);
+            c=albedo*(vec3(.67,.72,.78)+vec3(.84,.76,.62)*sun)+.04*edge*edge;
+            c*=mix(vec3(1.),vec3(1.12,.96,.79),depth);
+            c=mix(c,vec3(.53,.65,.66),.12*depth);
           #endif
           #ifdef BARK
             c*=.36+texture2D(atlas,st).rgb*1.87;
@@ -181,13 +197,12 @@ export function harvestArt(parent,magic) {
   }
   // The baked library can be delivered in parts. Validate before replacing
   // any geometry. The SDK owns the source textures until rollback on exit.
-  function install(url=stock['./art/harvest.glb']){
-    if(!url) return;
+  function install(){
     ready=false;
     assets=AssetManager.createGLTFLoadTransaction();
     // Slow downloads can upgrade in place. Never hold up game entry.
     timer=setTimeout(()=>{ready=true;},2700);
-    loading=assets.stage(url,'woodland-harvest').then(({gltf})=>{
+    loading=assets.stage(harvestUrl,'woodland-harvest').then(({gltf})=>{
       if(disposed) return;
       const parts=[],identity=new Matrix4();
       gltf.scene.updateMatrixWorld(true);
@@ -200,8 +215,7 @@ export function harvestArt(parent,magic) {
       });
       for(const [mesh,o] of parts) {
         const geo=o.geometry.clone();
-        const white=new Float32Array(geo.attributes.position.count*3).fill(1);
-        geo.setAttribute('color',new Float32BufferAttribute(white,3));
+        mesh.material.vertexColors=false;
         geo.setAttribute('amount',mesh.geometry.attributes.amount);
         mesh.geometry.dispose();
         mesh.geometry=geo;
@@ -212,7 +226,8 @@ export function harvestArt(parent,magic) {
     }).catch(()=>console.warn('Potion Pour is using the built-in orchard.'))
       .finally(()=>{clearTimeout(timer);ready=true;});
   }
-  return {batch,install,finish,get ready(){return ready;},
+  return {batch,install,finish,baked:name=>!!batches.get(name)?.material.defines.ATLAS,
+    get ready(){return ready;},
     begin(){for(const mesh of batches.values()) mesh.count=0;},
     dispose(){
       disposed=true;

@@ -2,7 +2,6 @@
 // playable bottle. Everything after the pour belongs to the room.
 import { Color, Vector3 } from '@iwsdk/core';
 import { heartSeat } from './room-garden.js';
-import { valleyFit } from './valley-layout.js';
 import { clearView, sway } from './vines.js';
 import { harvestArt } from './harvest-art.js';
 import { orchard, FEED, FLIGHT, PLUCK, RIPE } from './harvest-cycle.js';
@@ -11,12 +10,12 @@ import { woodlandShop } from './woodland-shop.js';
 import { couriers } from './couriers.js';
 
 export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
-  const magic=shelf.gardenUniforms, fit=valleyFit(w,h);
+  const magic=shelf.gardenUniforms, fit=shelf.valleyFit;
   const art=harvestArt(parent,magic);
   const seat=new Vector3(...heartSeat(w,h));
   const flower=orchardFlower(art,seat,shelf.bark);
   const shop=woodlandShop(art,flower,fit,magic);
-  const courier=couriers(art,flower,w,h,space,magic,fit,shop.perch);
+  const courier=couriers(art,flower,w,h,space,magic,fit,shop);
   const branches=new Map();
   for(const path of shelf.paths) {
     for(const s of path.shoots) if(s.slot>=0) branches.set(s.slot,s);
@@ -25,7 +24,7 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
   // Keep the loop working at the existing crown instead of waiting forever.
   if(!branches.size) shelf.paths.forEach(({crown},slot)=>branches.set(slot,{path:crown,fallback:true}));
   const tree=orchard([...branches.keys()].sort((a,b)=>a-b));
-  const dye=new Color(), point=new Vector3();
+  const dye=new Color(), point=new Vector3(), grip=new Vector3();
   const events={
     launch({bottle:b}) {
       setGrabbable(b,false);
@@ -73,21 +72,25 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
       branch.path.getPointAt(1,point);
       sway(point,t,1,magic);
       if(!branch.fallback) point.y-=.026*weight;
-      const k=clearView(point,magic);
-      const bud=ease(.88,1.07,d)*(1-ease(.04,.43,after));
+      // Withdraw the petals before the bird settles. Only the stalk
+      // recoils on release, the bird keeps the original pickup position.
+      const reach=ease(.36,1.26,j.trip);
+      flower.present(point,grip,reach,ease(0,.24,after));
+      const k=clearView(grip,magic);
+      const bud=ease(.88,1.07,d)*(1-ease(.04,.43,after))*(1-.68*reach);
       const open=ease(.98,1.26,d);
       flower.flower(point,j.hex,k*bud,open,t*.065+j.id*2.4);
       if(after<0) {
         const swing=.095*Math.sin(2.6*t+j.slot)*(1-ease(1.52,PLUCK,j.trip));
         const fill=ease(RIPE-.88,RIPE,j.age);
-        flower.fruit(point,j.hex,k*growing,fill,swing);
+        flower.fruit(grip,j.hex,k*growing,fill,swing);
         const berry=magic.berries.value[j.slot];
-        berry.centre.copy(point);
-        berry.centre.y-=.085*growing;
+        berry.centre.copy(grip);
+        berry.centre.y-=flower.centreDrop()*k*growing;
         berry.tint.setHex(j.hex);
         berry.size=k*growing*fill;
       }
-      courier(j,point,t);
+      courier(j,grip,t,reach);
     }
     shop.update(tree,t);
     art.finish();

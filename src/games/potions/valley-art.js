@@ -103,6 +103,41 @@ function fitModel(parts,fit,roots) {
   return geometry;
 }
 
+// Sample a narrow strip of the fitted flagstones once. Span cracks
+// between stones so a foot cannot drop down to the soil in one frame.
+function walkSurface(model,fit) {
+  const {position:p,habitat}=model.attributes, index=model.index.array;
+  const {source,xAt,yAt}=fit;
+  const step=.0125, count=Math.ceil(source.depth/step)+1;
+  const centre=new Float32Array(count), height=new Float32Array(count);
+  for(let i=0;i<count;i++) {
+    const d=i*step,x=source.path(d);
+    centre[i]=xAt(x,d);
+    height[i]=yAt(source.ground(x,d),false);
+  }
+  for(let i=0;i<index.length;i+=3) {
+    const a=index[i],b=index[i+1],c=index[i+2];
+    if(habitat.getX(a)!==2) continue;
+    const x=p.getX(a), d=-p.getZ(a), y=p.getY(a);
+    const dx=p.getX(b)-x,ex=p.getX(c)-x,dd=-p.getZ(b)-d,ed=-p.getZ(c)-d;
+    const det=dx*ed-ex*dd;
+    if(Math.abs(det)<1e-10) continue;
+    const first=Math.max(0,Math.ceil((d+Math.min(0,dd,ed))/step));
+    const last=Math.min(count-1,Math.floor((d+Math.max(0,dd,ed))/step));
+    for(let j=first;j<=last;j++) {
+      const u=centre[j]-x,v=j*step-d;
+      const s=(u*ed-v*ex)/det,t=(v*dx-u*dd)/det;
+      if(s<0 || t<0 || s+t>1) continue;
+      height[j]=Math.max(height[j],y+s*(p.getY(b)-y)+t*(p.getY(c)-y));
+    }
+  }
+  const top=height.map((y,i)=>Math.max(y,height[i-1]??y,height[i+1]??y));
+  return d=>{
+    const u=Math.max(0,Math.min(count-1,d/step)), i=Math.min(count-2,Math.floor(u));
+    return top[i]+(top[i+1]-top[i])*(u-i);
+  };
+}
+
 // Sample the fitted ground once on upgrade. Rasterise only the pool rows
 // crossed by each triangle. The fallback already carries procedural depths.
 function fitShallows(model,water,fit) {
@@ -156,6 +191,7 @@ export function loadValleyArt(land,fit,water,roots) {
     }
     const model=fitModel(parts,fit,roots);
     fitShallows(model,water,fit);
+    fit.walkY=walkSurface(model,fit);
     const material=land.material;
     Object.assign(material.uniforms,{
       colourMap:{value:mat.map}, detailMap:{value:mat.normalMap},

@@ -163,7 +163,14 @@ export function buildWoodland(b,l) {
     const d=.27+rand()*2.54;
     const x=i%2 ? path(d)+(i%4===1?1:-1)*width(d)*(.182+rand()*.38) :
       spring(d)+(i%4===0?1:-1)*(bank(d)+rand()*.22*width(d));
-    const size=min(.4*scale,.285*width(d))*(.33+.67*rand());
+    let size=min(.4*scale,.285*width(d))*(.33+.67*rand());
+    // Keep the serving sill visible down the left side of the path.
+    // Lower the plants on this sightline, leaving full height at the edges.
+    if(x<0 && d>1.1) {
+      const offset=(x+centre(d))/width(d);
+      const verge=max(0,1-abs(offset+.16)/.19);
+      size*=1-.68*verge;
+    }
     leaves([x,ground(x,d)+size*.39,-d],size,i%5===2?3:i%7===0?1:i%6===0?0:2,rand()-.5);
   }
   // Sink small pebbles into the margins of the flagstones. Share the

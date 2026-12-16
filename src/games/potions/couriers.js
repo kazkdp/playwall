@@ -1,7 +1,7 @@
 import { CatmullRomCurve3, Euler, Matrix4, Quaternion, Vector3 } from '@iwsdk/core';
 import { sculpt } from './harvest-art.js';
 import { PLUCK, ARRIVE } from './harvest-cycle.js';
-import { ease } from './orchard-flower.js';
+import { ease, STEM_REACH } from './orchard-flower.js';
 import { clearView } from './vines.js';
 import { trunkRadius } from './tree-shape.js';
 
@@ -40,7 +40,7 @@ function fan() {
 
 // Every route has a fixed point at each arch, independently of the viewer.
 // The whole bird and its cargo use one position at handoff, even during sway.
-export function couriers(art,flower,w,h,space,magic,fit,perch) {
+export function couriers(art,flower,w,h,space,magic,fit,{perch,cargoScale}) {
   const bird=art.batch('Courier',courier(),2), wing=art.batch('Wing',fan(),4);
   const lane=(w*.5+trunkRadius(w))*.5;
   const high=min((space?.ceilY??1.2)-.104,max(h*.5+.11,.40));
@@ -56,21 +56,26 @@ export function couriers(art,flower,w,h,space,magic,fit,perch) {
     if(s<0) enter.push(new Vector3(0,high,.204),highTurn);
     const approach=pickup.clone();
     approach.y=safe;
-    approach.z=max(.13,pickup.z-.16);
+    approach.z=min(pickup.z+.15,space?.scanned ? space.z1-.075 : Infinity);
     enter.push(approach,pickup.clone());
     const away=pickup.clone();
     away.y=safe;
-    away.z+=.075;
+    away.z=min(pickup.z+.075,approach.z);
     const exit=[pickup.clone(),away,highTurn];
     if(s>0) exit.push(new Vector3(0,high,.203),new Vector3(-lane,high,.18));
     exit.push(arch(-1),new Vector3(...fit.anchors.WalkFlight),perch);
     j.inbound=new CatmullRomCurve3(enter);
     j.outbound=new CatmullRomCurve3(exit);
   }
-  function fly(j,pickup,t) {
+  function fly(j,pickup,t,reach) {
     const a=j.trip;
     if(a<0 || a>=ARRIVE+.48) return;
-    if(!j.inbound) arc(j,pickup);
+    if(!j.inbound) {
+      // Aim at the extended tip even while the stalk is still unfurling.
+      const target=pickup.clone();
+      target.z+=STEM_REACH*(1-reach);
+      arc(j,target);
+    }
     const leaving=a>=PLUCK;
     const curve=leaving?j.outbound:j.inbound;
     const u=leaving?ease(PLUCK,ARRIVE,a):ease(0,PLUCK-.18,a);
@@ -80,7 +85,13 @@ export function couriers(art,flower,w,h,space,magic,fit,perch) {
     if(leaving && !j.pickup) j.pickup=pickup.clone();
     p.lerp(j.pickup??pickup,lock);
     const beat=t*36+j.id*4;
-    p.y+=.025*sin(beat*.45)*(1-lock)*sin(PI*u)+.17*ease(ARRIVE,ARRIVE+.5,a);
+    // Only change scale behind the arch. Slow the wingbeat amplitude
+    // under the awning and back out into the clearing before climbing.
+    const far=ease(0,-perch.z,-p.z);
+    const miniature=1-(1-cargoScale)*far;
+    const lift=ease(ARRIVE,ARRIVE+.38,a);
+    p.y+=.025*miniature*sin(beat*.45)*(1-lock)*sin(PI*u)+.14*lift*lift;
+    p.z+=.31*lift;
     if(leaving && a<ARRIVE) {
       const weight=1-ease(PLUCK,PLUCK+.42,a);
       p.y-=weight*.023*sin(PI*ease(PLUCK,PLUCK+.42,a));
@@ -90,16 +101,15 @@ export function couriers(art,flower,w,h,space,magic,fit,perch) {
     const yaw=turn+Math.atan2(sin(-turn),cos(turn))*lock;
     q.setFromEuler(rot.set(-.13*tangent.y*(1-lock),yaw,.17*cos(t*5)*sin(PI*u),'YXZ'));
     if(k>.014) {
-      bird(p,q,k);
-      frame.compose(p,q,scale.setScalar(k));
-      const stroke=.26+(.63+.25*lock)*sin(beat);
+      bird(p,q,k*miniature);
+      frame.compose(p,q,scale.setScalar(k*miniature));
+      const stroke=(.26+(.63+.25*lock)*sin(beat))*(1-.84*ease(.92,1,far));
       for(const side of [-1,1]) {
         socket.set(side*.015,.032,0);
         wing(socket,[.16*cos(beat),0,side*stroke],[side,1,1],0xffffff,0,frame);
       }
       if(leaving && a<ARRIVE) {
-        const shrink=1-.66*ease(.49,1,u);
-        flower.fruit(p,j.hex,k*shrink,1,.27*sin((a-PLUCK)*8)*sin(PI*u));
+        flower.fruit(p,j.hex,k*miniature,1,.27*sin((a-PLUCK)*8)*sin(PI*u));
       }
     }
   }

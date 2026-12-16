@@ -44,7 +44,7 @@ test('side growth respects shallow scans, the rack and the Home approach',()=>{
 });
 
 test('pendants stay attached overhead, with room for the weight and height of a vial',()=>{
-  for(const side of [-1,1]) for(const ceiling of [.88,1.2,1.56]) {
+  for(const side of [-1,1]) for(const ceiling of [.88,1.097,1.2,1.56]) {
     const space={scanned:true,x0:-1.4,x1:1.4,z1:2.05,floorY:-1.4,ceilY:ceiling};
     const home=new Vector3(.595,0,.055);
     const crown={getPointAt:t=>new Vector3(side*(.55+.27*t),.34+.17*t,.4*t)};
@@ -58,7 +58,7 @@ test('pendants stay attached overhead, with room for the weight and height of a 
         if(Math.abs(x)<.40) assert.ok(y-space.floorY>2.22);
       }
       const [x,y]=points.at(-1);
-      if(slot>=0 && Math.abs(x)<.40) assert.ok(y-.026-.130-space.floorY>2.13);
+      if(slot>=0 && Math.abs(x)<.40) assert.ok(y-.026-.140-space.floorY>2.13);
     }
     assert.equal(tips.some(s=>Math.abs(s.points.at(-1)[0])<.40),ceiling>1);
   }

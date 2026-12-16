@@ -442,6 +442,7 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, ambience }) {
       lanternR.kick(.075);
     },
     paths: garden.paths,
+    valleyFit: garden.valleyFit,
     gardenUniforms: garden.magic,
     bark: garden.bark,
     update(dt, t, head, bottles, hands, pouring, celebrating) {
