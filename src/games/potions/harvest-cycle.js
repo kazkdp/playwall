@@ -5,7 +5,7 @@ import { TRAVEL } from './vine-routes.js';
 export const BOTTLES_PER_FRUIT=8;
 export const FLIGHT=2.16, FEED=1.37, IMPACT=FEED+.10;
 export const FILL_TIME=1.08, SETTLE=TRAVEL+FILL_TIME;
-export const BLOOM=1.42, PLUCK=4.25, CLEAR=PLUCK+.55, ARRIVE=9.45, DEPART=1.25, WALK=5.6;
+export const BLOOM=1.42, PLUCK=4.25, CLEAR=PLUCK+.55, ARRIVE=9.45, DEPART=3.65, WALK=5.6;
 
 export function orchard(slots) {
   const jobs=[], stock=new Map(), fruits=new Map();
@@ -78,8 +78,9 @@ export function orchard(slots) {
     j.flow=0;
     return true;
   }
-  function update(dt,events) {
+  function update(dt,events,pouring=false) {
     quiet=Math.max(0,quiet-dt);
+    let blooming=jobs.some(j=>j.ripeAge>=0 && j.trip<0);
     let busy=jobs.some(j=>j.age>=0 && j.age<FLIGHT);
     for(const j of jobs) {
       if(j.age<0) {
@@ -104,12 +105,20 @@ export function orchard(slots) {
         j.settled=true;
         if(f.units<BOTTLES_PER_FRUIT) continue;
         f.ripe=j;
+      }
+      // Give each finished colour a turn, including its pollen and sound.
+      // Waiting never holds up a bottle, another feed or the next puzzle.
+      if(j.ripeAge<0) {
+        if(blooming || quiet>0 || pouring || busy) continue;
+        blooming=true;
+        j.ripeAge=0;
         events.ripen(j);
       }
-      j.ripeAge=j.flow-SETTLE;
-      if(j.trip<0 && j.ripeAge>=BLOOM && quiet===0) {
+      j.ripeAge+=dt;
+      if(j.trip<0 && j.ripeAge>=BLOOM && !pouring) {
         j.trip=0;
-        quiet=ARRIVE+DEPART+2.4;
+        quiet=ARRIVE+DEPART+1;
+        events.depart?.(j);
       }
       if(j.trip<0) continue;
       const before=j.trip;
@@ -125,7 +134,7 @@ export function orchard(slots) {
     }
     for(let i=jobs.length-1;i>=0;i--) {
       const j=jobs[i];
-      if((j.settled && j.ripeAge<0) || j.walk>WALK) jobs.splice(i,1);
+      if((j.settled && j.fruit.ripe!==j) || j.walk>WALK) jobs.splice(i,1);
     }
   }
   return {jobs,fruits,stock,seal,cancel,detach,update,

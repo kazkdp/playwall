@@ -135,7 +135,7 @@ export function nectarFlights(room,paths,space,magic) {
     p.x=side*max(.415,min(edge,side*p.x));
     p.y=max(floor,min(top,p.y+.07*startled));
     p.z=min(deep,max(.09,p.z));
-    const scale=amount*clearView(p,magic)*(1-.5*magic.focus.value);
+    const scale=amount*clearView(p,magic)*(1-.5*magic.focus.value)*(1-ease(magic.harvestFocus.value*1.25));
     if(scale<.03) return;
     if(mesh===bird) hover.copy(p);
     pose.scale.setScalar(scale);

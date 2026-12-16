@@ -3,8 +3,8 @@ import { mix } from './valley-mesh.js';
 const { sin,cos,PI,abs,max,min }=Math;
 
 export function buildWoodland(b,l) {
-  const {ground,path,spring,bank,width,centre,water,scale,h,w,depth,falls,fallHeight}=l;
-  const {rand,start,grid,vertex,quad,pole,mound}=b;
+  const {ground,path,spring,bank,width,centre,water,scale,h,w,depth}=l;
+  const {rand,start,grid,vertex,pole,mound}=b;
   const tuft=[], roots=[];
   function leaves(p,size,tile,angle) {
     tuft.push({p,size,tile,angle});
@@ -48,27 +48,15 @@ export function buildWoodland(b,l) {
     last=post;
   }
 
-  start('Stepping rocks and water lilies');
+  start('Stepping rocks');
   for(let i=0;i<38;i++) {
     const side=i%2 ? 1:-1;
     const d=.32+2.14*rand(),x=spring(d)+side*bank(d)*(.71+.48*rand());
     const r=(.047+.083*rand())*scale;
     const y=max(water-.024,ground(x,d));
     mound([x,y,-d],r*1.4,r,r*1.1,i%3?0x597878:0x757669);
-    if(i%3===0) leaves([x,y+r*1.55,-d],r*2.6,2,side*.5);
+    if(i%3===0 && y>water) leaves([x,y+r*1.15,-d],r*2.6,2,side*.5);
   }
-  for(let i=0;i<14;i++) {
-    const d=.53+1.49*rand(),x=spring(d)+(i%2?1:-1)*bank(d)*(.32+.21*rand());
-    const r=scale*(.037+.04*rand());
-    const lily=a=>[x+r*cos(a),water+.009,-d+.78*r*sin(a)];
-    const origin=[x,water+.011,-d];
-    for(let j=0;j<5;j++) quad(origin,lily(j*1.18),lily(j*1.18+.59),lily((j+1)*1.18),0x6aac4a,.84+.34*rand());
-    if(i%3===0) for(let j=0;j<5;j++) {
-      const a=j*PI*.4;
-      mound([x+r*.23*cos(a),water+.017,-d+r*.23*sin(a)],r*.14,r*.25,r*.14,0xff9fb3,4);
-    }
-  }
-
   start('Old trees');
   function oak(side,d,offset,size,lean) {
     const x=side*centre(d)+offset*width(d),y=ground(x,d);
@@ -102,56 +90,6 @@ export function buildWoodland(b,l) {
   oak(1,1.12,.492,h*1.24+.46*scale,.09*scale);
   oak(1,2.0,-.48,h*1.39+.35*scale,-.19*scale);
   oak(-1,3.0,-.48,h*1.55,-.19*scale);
-
-  start('Distant firs');
-  for(let j=0;j<51;j++) {
-    const d=3.63+1.42*rand(),x=(2*rand()-1)*(w*.67*l.spread(d)+1.5);
-    const y=ground(x,d)-.08;
-    const a=(.37+rand()*.72)*h;
-    const colour=[0x215f58,0x467444,0x267050,0x328574][j%4];
-    pole([x,y,-d],[x,y+a*.76,-d],a*.032,a*.023,0x493a31,4);
-    for(let i=0;i<3;i++) {
-      const height=y+a*(.18+i*.205);
-      // An uneven lower skirt on every whorl breaks up the distant skyline.
-      grid(9,1,(u,t)=>{
-        const angle=u*2*PI+j;
-        const knot=cos(5*angle+j);
-        const r=a*(t ? .003 : (.211-.041*i)*(1+.21*knot));
-        vertex([x+cos(angle)*r+.03*a*t,height+a*(t?.405:.049*knot),-d+sin(angle)*r],
-          colour,.74+.32*t-.17*cos(angle)+i*.07);
-      });
-    }
-  }
-
-  start('Spring ledges');
-  const rock=(x,y,d,rx,ry,rz,col)=>{
-    const p=falls(x,y,d);
-    mound(p,scale*rx,fallHeight*ry,rz,col);
-    mound([p[0],p[1]+fallHeight*ry*.84,-d],scale*rx*.89,fallHeight*ry*.22,rz*.91,0x8aa830);
-  };
-  rock(-.04,.49,3.54,.765,.493,.504,0x566465);
-  rock(.04,.22,3.09,.59,.241,.33,0x506568);
-  // Smaller shoulders of slate and moss near the two ledges.
-  for(const sign of [-1,1]) {
-    rock(.04+sign*.31,.39,2.81,.169,.11,.137,0x586361);
-    rock(-.054+sign*.26,.913,3.148,.129,.105,.121,0x5d7156);
-  }
-  for(const side of [-1,1]) for(let j=0;j<7;j++) {
-    const d=2.53+rand()*.86, tall=.24+rand()*.68;
-    const x=side*(.48+.435*rand())+.028;
-    rock(x,tall*.48,d,.15+rand()*.107,tall*.56,.155+rand()*.135,j%3?0x485966:0x746667);
-    leaves(falls(x,tall,d-.092),.34*scale,j%2?0:2,side*.53);
-  }
-
-  // Tuck short drapes into the moss lips on the actual rock faces.
-  // The crossed leaves share the verge batch and stay behind the bird.
-  for(const [x,y,d,size,tile,lean] of [
-    [-.31,.96,2.91,.31,0,.21],[-.11,.95,2.98,.47,0,-.14],
-    [.02,.96,2.99,.26,3,.11],[.17,.94,2.99,.33,0,.32],
-    [-.36,.51,2.68,.29,2,-.13],[-.23,.49,2.68,.38,0,.16],
-    [-.09,.46,2.73,.28,0,-.28],[.13,.48,2.70,.43,0,.10],
-    [.24,.49,2.68,.25,3,-.13],[.34,.49,2.67,.35,0,.24],
-  ]) leaves(falls(x,y,d),scale*size,tile,PI+lean);
 
   start('Wild mushrooms');
   for(let j=0;j<11;j++) {

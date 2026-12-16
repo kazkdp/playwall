@@ -4,7 +4,9 @@ import {
   BufferGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, ShaderMaterial, Vector3,
 } from '@iwsdk/core';
 import { loadValleyArt, BAKED_LIGHT } from './valley-art.js';
-import { valleyFit } from './valley-layout.js';
+import { buildShelter } from './spring-habitat.js';
+import { lilyGarden } from './lily-garden.js';
+import { springPlan, valleyFit } from './valley-layout.js';
 import { valleyMesh } from './valley-mesh.js';
 import { buildCottage } from './cottage.js';
 import { buildWoodland } from './woodland.js';
@@ -87,7 +89,7 @@ function scenery(uniforms,kind) {
       varying vec2 st;
       uniform vec2 wallSize;
       uniform vec3 enchant;
-      uniform float time, wind, sunlight, bloom, sprout, pulse;
+      uniform float time, wind, sunlight, bloom, sprout, pulse, harvestFocus;
       uniform sampler2D art, atlas, bark;
       #ifdef BAKED
         ${BAKED_LIGHT}
@@ -132,8 +134,15 @@ function scenery(uniforms,kind) {
           #endif
           float distanceFog=.12*smoothstep(.55,3.36,-pos.z)+.54*smoothstep(3.3,5.24,-pos.z);
           c=mix(c,vec3(.53,.65,.66),distanceFog);
+          // Sun filtering through the glade. Restrict the soft streaks
+          // to the far bank, behind the bird, lilies and root.
+          if(pos.x>0. && pos.z< -2.) {
+            float shaft=pos.x+.56*pos.y-.32*pos.z+.016*wind;
+            float lace=smoothstep(.74,1.,sin(shaft*9.)*.76+.24*cos(shaft*26.));
+            c=mix(c,vec3(.91,.95,.64),.095*lace*smoothstep(2.,3.7,-pos.z));
+          }
           float wave=abs(pos.z+3.65*(1.-pulse));
-          c+=enchant*.14*pulse*(1.-smoothstep(.0,.48,wave));
+          c+=enchant*.11*pulse*(1.-.78*harvestFocus)*(1.-smoothstep(.0,.48,wave));
         #endif
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
@@ -179,6 +188,9 @@ export function createValley(w,h,art,magic,atlas,bark) {
   buildCottage(b,layout);
   const roots=buildWoodland(b,layout);
   buildSpring(b,layout);
+  buildShelter(b,layout);
+  const shelterIndices=b.parts.at(-1).index.length;
+  fit.spring=springPlan(fit);
   for(const part of b.parts) {
     const p=part.position, house=/^(Apothecary|Shingles)/.test(part.name);
     for(let i=0;i<p.length;i+=3) {
@@ -189,13 +201,20 @@ export function createValley(w,h,art,magic,atlas,bark) {
   b.start('Mountain horizon','sky');
   b.grid(1,1,(u,v)=>b.vertex([u-.5,v-.5,-5.45],0xffffff));
   const uniforms={...magic,art:{value:art},atlas:{value:atlas},bark:{value:bark},
-    pondLevel:{value:fit.anchors.Pool[1]},flightOrigin:{value:new Vector3(...fit.anchors.PondFlight)}};
+    pondLevel:{value:fit.anchors.Pool[1]},flightOrigin:{value:new Vector3(...fit.spring.nest)}};
+  const lilies=lilyGarden(fit.spring,uniforms);
+  fit.updateSpring=lilies.update;
   const mesh=new Group();
   mesh.name='Valley through the roots';
   const land=batch(b.parts,'land',uniforms);
   mesh.add(land);
   const water=batch(b.parts,'water',uniforms);
-  mesh.add(batch(b.parts,'leaves',uniforms),batch(b.parts,'shore',uniforms),water,batch(b.parts,'sky',uniforms));
-  const artLoad=loadValleyArt(land,fit,water,roots);
-  return {mesh,fit,anchors:fit.anchors,get ready(){return artLoad.ready;},dispose:artLoad.dispose};
+  const shore=batch(b.parts,'shore',uniforms);
+  mesh.add(batch(b.parts,'leaves',uniforms),shore,water,lilies.mesh,batch(b.parts,'sky',uniforms));
+  const artLoad=loadValleyArt(land,fit,water,roots,(pad,petal,atlas)=>{
+    lilies.install(pad,petal,atlas);
+    shore.geometry.setDrawRange(0,shore.geometry.index.count-shelterIndices);
+  });
+  return {mesh,fit,anchors:fit.anchors,get ready(){return artLoad.ready;},
+    dispose(){lilies.mesh.dispose();artLoad.dispose();}};
 }

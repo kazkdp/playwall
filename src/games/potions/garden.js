@@ -173,7 +173,7 @@ export function createGarden(wall,room,w,h,space,ambience) {
   const magic = {
     grips:{value:[new Vector4(0,0,0,0),new Vector4(0,0,0,0)]},
     floorY:{value:space?.floorY ?? -1.4},
-    sapActive:{value:0},
+    sapActive:{value:0}, harvestFocus:{value:0}, pouring:{value:false},
     sap:{value:Array.from({length:VINE_COUNT},()=>new Vector4(0,0,0,-1))},
     unfurled:{value:new Float32Array(VINE_COUNT)}, load:{value:new Float32Array(VINE_COUNT)},
     pondCall:{value:new Vector4(0,0,0,-1)},
@@ -240,6 +240,7 @@ export function createGarden(wall,room,w,h,space,ambience) {
       }
       if (held<2) { magic.right.value.z=10; magic.still.value.y=0; }
       if (!held) { magic.left.value.z=10; magic.still.value.x=0; }
+      magic.pouring.value=!!pouring;
       magic.focus.value += ((pouring ? 1 : held ? .35 : 0)-magic.focus.value)*(1-Math.exp(-dt*6));
       magic.celebrate.value += (Number(!!celebrating)-magic.celebrate.value)*(1-Math.exp(-dt*3));
       updateWind(dt,magic);

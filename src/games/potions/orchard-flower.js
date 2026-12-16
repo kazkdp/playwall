@@ -92,7 +92,7 @@ function cap() {
   return g.geometry();
 }
 
-export function orchardFlower(art,seat,bark) {
+export function orchardFlower(art,seat,bark,magic) {
   const heart=art.batch('Heart',hollow(),1,{bark});
   const leaves=art.batch('Heart fern',rimLeaves());
   const pool=sculpt(), filament=sculpt(), leaf=sculpt(), petal=sculpt();
@@ -204,8 +204,12 @@ export function orchardFlower(art,seat,bark) {
     const age=job?.age??-1, pour=ease(1.18,1.42,age)*(1-ease(1.84,2.13,age));
     poolDye.copy(gold);
     if(job) poolDye.lerp(tint.setHex(job.hex),ease(1.29,1.48,age)*(1-ease(2.36,3.42,age)));
-    heart(seat,null,1,art.baked('Heart') ? poolDye : 0xffffff,pour);
-    if(art.baked('Heart')) leaves(seat,null);
+    if(!magic.heartJoined.value) {
+      heart(seat,null,1,art.baked('Heart') ? poolDye : 0xffffff,pour);
+      if(art.baked('Heart')) leaves(seat,null);
+    }
+    const spill=.105+.56*ease(IMPACT-.05,IMPACT+.14,age)*(1-ease(2.03,2.74,age));
+    magic.nectarLight.value.set(poolDye.r,poolDye.g,poolDye.b).multiplyScalar(spill);
     const impact=age-IMPACT;
     nectar(seat,null,1,poolDye,impact);
     // Beads land inside the hollow. The same fire batch carries the splash.

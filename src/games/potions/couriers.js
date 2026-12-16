@@ -46,13 +46,63 @@ export function couriers(art,flower,w,h,space,magic,fit,{perch,cargoScale}) {
   const high=min((space?.ceilY??1.2)-.104,max(h*.5+.11,.40));
   const p=new Vector3(), tangent=new Vector3(), socket=new Vector3();
   const frame=new Matrix4(), q=new Quaternion(), rot=new Euler(), scale=new Vector3();
-  const source=new Vector3(...fit.anchors.PondFlight);
+  const source=new Vector3(...fit.spring.nest);
+  const launch=new Vector3(...fit.anchors.PondFlight);
+  const perchedSize=min(1.25,max(.78,fit.spring.scale*2.10));
+  // Travel behind both openings, crossing the hidden spine of the tree.
+  const homeward=new CatmullRomCurve3([perch,
+    new Vector3(perch.x+.07,perch.y+.13,perch.z+.21),
+    new Vector3(perch.x*.62,.19*h,-2.14),new Vector3(0,.15*h,-2.35),
+    new Vector3(source.x*.68,.18*h,-2.12),
+    new Vector3(source.x-.072,source.y+.095,source.z-.16),source]);
+  const facing=-.93;
+  function show(size,beat,stroke,fold,turn=0) {
+    if(size<.014) return;
+    bird(p,q,size,0xffffff,turn);
+    frame.compose(p,q,scale.setScalar(size));
+    for(const side of [-1,1]) {
+      socket.set(side*.015,.032,0);
+      const flap=stroke*(1-fold)-.31*fold;
+      wing(socket,[.16*cos(beat)*(1-fold),side*1.01*fold,side*flap],
+        [side*(1-.19*fold),1,1],0xffffff,0,frame);
+    }
+  }
+  function rest(t,listening) {
+    // Keep both feet on the lip. A look towards the vines interrupts
+    // the occasional tuck of the beak into the shoulder.
+    const preen=ease(.89,.997,cos(t*.58))*(1-magic.harvestFocus.value);
+    const glance=.26*sin(.91*t)*ease(-.24,.53,sin(1.35*t));
+    const tilt=.035*sin(2.47*t)+.32*preen;
+    p.copy(source);
+    q.setFromEuler(rot.set(tilt,facing,.048*sin(t*2.14),'YXZ'));
+    show(perchedSize*clearView(p,magic),0,0,1,listening ? -.62 : glance+.91*preen);
+  }
+  function returnHome(t,a,outbound) {
+    const u=ease(.48,DEPART,a);
+    homeward.getPointAt(u,p);
+    homeward.getTangentAt(u,tangent);
+    const rise=ease(.27,.72,a),settle=ease(DEPART-.64,DEPART,a);
+    const aim=Math.atan2(tangent.x,tangent.z);
+    // Keep the arrival orientation through handover, then turn on
+    // the sill before lifting. Wrap the angle along the shorter arc.
+    const pitch=tangent.y;
+    outbound.getTangentAt(1,tangent);
+    const incoming=Math.atan2(tangent.x,tangent.z);
+    const swivel=1-ease(.1,.72,a);
+    const yaw=aim+Math.atan2(sin(incoming-aim),cos(incoming-aim))*swivel
+      +Math.atan2(sin(facing-aim),cos(facing-aim))*settle;
+    const dip=.13*sin(PI*ease(0,.49,a));
+    q.setFromEuler(rot.set(dip-.13*(pitch*(1-swivel)+tangent.y*swivel)*(1-settle),yaw,.13*sin(PI*u),'YXZ'));
+    const size=cargoScale+(perchedSize-cargoScale)*ease(.56,1,u);
+    const beat=t*25, glide=sin(PI*u)**4;
+    show(size*clearView(p,magic),beat,.19+.68*sin(beat)*(1-.88*glide),1-rise+settle);
+  }
   function arch(s){return new Vector3(s*lane,.091*h,.021);}
   function arc(j,pickup) {
     const s=Math.sign(pickup.x);
     const safe=min(high,pickup.y+.13);
     const highTurn=new Vector3(s*lane,high,.224);
-    const enter=[source,arch(1),new Vector3(lane,high,.182)];
+    const enter=[source,launch,arch(1),new Vector3(lane,high,.182)];
     if(s<0) enter.push(new Vector3(0,high,.204),highTurn);
     const approach=pickup.clone();
     approach.y=safe;
@@ -76,9 +126,10 @@ export function couriers(art,flower,w,h,space,magic,fit,{perch,cargoScale}) {
       target.z+=STEM_REACH*(1-reach);
       arc(j,target);
     }
+    if(a>=ARRIVE) return returnHome(t,a-ARRIVE,j.outbound);
     const leaving=a>=PLUCK;
     const curve=leaving?j.outbound:j.inbound;
-    const u=leaving?ease(PLUCK,ARRIVE,a):ease(0,PLUCK-.53,a);
+    const u=leaving?ease(PLUCK,ARRIVE,a):ease(.31,PLUCK-.53,a);
     curve.getPointAt(u,p);
     curve.getTangentAt(u,tangent);
     const lock=leaving ? 1-ease(0,.16,u) : ease(.81,1,u);
@@ -90,29 +141,24 @@ export function couriers(art,flower,w,h,space,magic,fit,{perch,cargoScale}) {
     const glide=leaving ? Math.sin(PI*u)**4 : .5*Math.sin(PI*u)**4;
     // Only change scale behind the arch. Slow the wingbeat amplitude
     // under the awning and back out into the clearing before climbing.
-    const far=ease(0,-perch.z,-p.z);
-    const miniature=1-(1-cargoScale)*far;
-    const lift=ease(ARRIVE,ARRIVE+DEPART,a);
-    p.y+=.016*miniature*sin(beat*.45)*(1-lock)*sin(PI*u)+.14*lift*lift;
-    p.z+=.31*lift;
-    if(leaving && a<ARRIVE) {
+    const far=leaving ? ease(0,-perch.z,-p.z) : ease(0,-source.z,-p.z);
+    const miniature=1+((leaving?cargoScale:perchedSize)-1)*far;
+    p.y+=.016*miniature*sin(beat*.45)*(1-lock)*sin(PI*u);
+    if(leaving) {
       const weight=1-ease(PLUCK,PLUCK+.68,a);
       p.y-=weight*.019*sin(PI*ease(PLUCK,PLUCK+.68,a));
     }
-    const k=clearView(p,magic)*ease(0,.55,a)*(1-ease(ARRIVE+.38,ARRIVE+DEPART,a));
+    const k=clearView(p,magic);
     const turn=Math.atan2(tangent.x,tangent.z);
-    const yaw=turn+Math.atan2(sin(-turn),cos(turn))*lock;
+    const fold=1-ease(.16,.58,a);
+    const yaw=turn+Math.atan2(sin(-turn),cos(turn))*lock+
+      Math.atan2(sin(facing-turn),cos(facing-turn))*fold;
     q.setFromEuler(rot.set(-.13*tangent.y*(1-lock),yaw,.17*cos(t*5)*sin(PI*u),'YXZ'));
     if(k>.014) {
-      bird(p,q,k*miniature);
-      frame.compose(p,q,scale.setScalar(k*miniature));
       const stroke=(.23-.35*catchPose+(.61+.22*lock)*sin(beat)*(1-.79*glide)*(1-.75*catchPose))
         *(1-.84*ease(.92,1,far));
-      for(const side of [-1,1]) {
-        socket.set(side*.015,.032,0);
-        wing(socket,[.16*cos(beat),0,side*stroke],[side,1,1],0xffffff,0,frame);
-      }
-      if(leaving && a<ARRIVE) {
+      show(k*miniature,beat,stroke,fold,-.62*fold);
+      if(leaving) {
         const lights=magic.berries.value;
         const cargo=lights.at(-1);
         cargo.id=j.id;
@@ -120,5 +166,5 @@ export function couriers(art,flower,w,h,space,magic,fit,{perch,cargoScale}) {
       }
     }
   }
-  return fly;
+  return {fly,rest};
 }

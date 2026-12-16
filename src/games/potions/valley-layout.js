@@ -93,3 +93,22 @@ export function valleyFit(w,h) {
   }
   return {source,wide,anchors,xAt,yAt,sy,houseY};
 }
+
+// Same reference coordinates as the sculpting guides. Keep the perch and
+// waterline on their fitted surfaces at every aspect ratio.
+export function springPlan({source:s,xAt,yAt,sy}) {
+  const at=(d,f,rise=0)=>[xAt(s.spring(d)+f*s.bank(d),d),yAt(s.water+rise,false),-d];
+  const depth=1.62;
+  const rootDepth=1.12;
+  const rootX=s.centre(rootDepth)+.492*s.width(rootDepth);
+  const nest=at(depth,.37,.31*s.h);
+  const across=(xAt(rootX+.01,rootDepth)-xAt(rootX,rootDepth))*100;
+  const scale=s.scale*min(1.4,across,sy**.5);
+  const pads=[[.63,.14,.97],[1.24,-.37,1.09],[.91,.46,.92],
+    [1.64,-.24,1.16],[1.33,.36,.89],[1.95,.06,1.08]].map(([d,f,k])=>{
+    const centre=at(d,f);
+    const radius=min(.119*scale*k,.36*(at(d,1)[0]-centre[0]),.36*(centre[0]-at(d,-1)[0]),.088);
+    return {centre,radius};
+  });
+  return {nest,scale,pads,root:[xAt(rootX,rootDepth),nest[1]+.13*s.h*sy,-rootDepth]};
+}

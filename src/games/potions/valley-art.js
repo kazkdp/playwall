@@ -56,6 +56,19 @@ export const BAKED_LIGHT = /* glsl */ `
 // of that local stretch and shear. Depth itself stays in wall metres.
 function fitModel(parts,fit,roots) {
   const geometry=mergeGeometries(parts.map(p=>p.geometry));
+  // Both original files pack 38 stones (20 triangles each) before the
+  // fixed flowers. Trim only our merged copy. New bakes have SteppingStones.
+  let first=0;
+  for(const part of parts) {
+    const n=part.geometry.index.count;
+    if(/^Stepping[ _]rocks/.test(part.name) && n===2136*3) {
+      const indices=geometry.index.array;
+      indices.copyWithin(first+760*3,first+n);
+      geometry.setDrawRange(0,indices.length-n+760*3);
+      break;
+    }
+    first+=n;
+  }
   const {position,normal}=geometry.attributes;
   const habitat=new Float32BufferAttribute(position.count*2,2);
   geometry.setAttribute('habitat',habitat);
@@ -115,7 +128,7 @@ function walkSurface(model,fit) {
     centre[i]=xAt(x,d);
     height[i]=yAt(source.ground(x,d),false);
   }
-  for(let i=0;i<index.length;i+=3) {
+  for(let i=0;i<Math.min(index.length,model.drawRange.count);i+=3) {
     const a=index[i],b=index[i+1],c=index[i+2];
     if(habitat.getX(a)!==2) continue;
     const x=p.getX(a), d=-p.getZ(a), y=p.getY(a);
@@ -152,7 +165,7 @@ function fitShallows(model,water,fit) {
     uv.setX(i,1);
   }
   const step=rows[0].z-rows[1].z;
-  for(let i=0;i<indices.length;i+=3) {
+  for(let i=0;i<Math.min(indices.length,model.drawRange.count);i+=3) {
     const a=indices[i], b=indices[i+1], c=indices[i+2];
     if(habitat.getX(a)>1 || Math.max(p.getX(a),p.getX(b),p.getX(c))<0) continue;
     const x=p.getX(a),z=p.getZ(a),y=p.getY(a);
@@ -176,7 +189,7 @@ function fitShallows(model,water,fit) {
   uv.needsUpdate=true;
 }
 
-export function loadValleyArt(land,fit,water,roots) {
+export function loadValleyArt(land,fit,water,roots,installSpring) {
   const assets=AssetManager.createGLTFLoadTransaction();
   let disposed=false, ready=false;
   const timer=setTimeout(()=>{ ready=true; },2700);
@@ -184,12 +197,17 @@ export function loadValleyArt(land,fit,water,roots) {
     if (disposed) return;
     const parts=gltf.scene.children;
     const mat=parts[0]?.material;
-    if(parts.length!==9 || !mat?.map || !mat.normalMap || !mat.roughnessMap ||
+    const pad=parts.find(p=>p.name==='LilyPad'),petal=parts.find(p=>p.name==='LilyPetal');
+    const upgraded=parts.some(p=>p.name==='SpringSanctuary');
+    if(parts.length!==(upgraded?11:9) || (upgraded && (!pad || !petal)) || !mat?.map || !mat.normalMap || !mat.roughnessMap ||
        !mat.emissiveMap || !parts.every(p=>p.isMesh && p.material===mat &&
          p.geometry.attributes.normal && p.geometry.attributes.uv)) {
       throw new Error('Incomplete valley geometry or atlas');
     }
-    const model=fitModel(parts,fit,roots);
+    const scenery=upgraded ? parts.filter(p=>p!==pad && p!==petal) :
+      parts.filter(p=>!/^(Spring[ _]ledges|Distant[ _]firs)/.test(p.name));
+    const model=fitModel(scenery,fit,roots);
+    if(upgraded) installSpring(pad.geometry,petal.geometry,mat.map);
     fitShallows(model,water,fit);
     fit.walkY=walkSurface(model,fit);
     const material=land.material;

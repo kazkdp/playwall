@@ -5,7 +5,7 @@ import { TRAVEL, sapDistance } from './vine-routes.js';
 import { heartSeat } from './room-garden.js';
 import { clearView, sway } from './vines.js';
 import { harvestArt } from './harvest-art.js';
-import { orchard, FEED, FLIGHT, PLUCK, CLEAR, SETTLE, BOTTLES_PER_FRUIT, BLOOM } from './harvest-cycle.js';
+import { orchard, FEED, FLIGHT, PLUCK, CLEAR, ARRIVE, DEPART, SETTLE, BOTTLES_PER_FRUIT, BLOOM } from './harvest-cycle.js';
 import { orchardFlower, ease, STEM_REACH } from './orchard-flower.js';
 import { woodlandShop } from './woodland-shop.js';
 import { couriers } from './couriers.js';
@@ -14,7 +14,7 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
   const magic=shelf.gardenUniforms, fit=shelf.valleyFit;
   const art=harvestArt(parent,magic);
   const seat=new Vector3(...heartSeat(w,h));
-  const flower=orchardFlower(art,seat,shelf.bark);
+  const flower=orchardFlower(art,seat,shelf.bark,magic);
   const shop=woodlandShop(art,flower,fit,magic);
   const courier=couriers(art,flower,w,h,space,magic,fit,shop);
   const branches=new Map();
@@ -25,6 +25,7 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
   const dye=new Color(), point=new Vector3(), grip=new Vector3();
   // After picking, keep a fine trace in the grain until the next
   // harvest. Store only the colour and id, never the old bottle.
+  const nest=new Vector3(...fit.spring.nest);
   const grain=magic.sap.value.map(()=>({hex:0,id:-1}));
   const events={
     launch({bottle:b}) {
@@ -36,6 +37,7 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
     drink(){audio.drink(seat);},
     retire({bottle:b}){ b.root.visible=false; b.visualFillOverride=0; },
     ripen(j){audio.bellflower(branches.get(j.slot).path.getPointAt(1,point),j.note);},
+    depart(j){audio.springCall(nest,j.note);},
     pluck(j){
       j.previous=grain[j.slot];
       grain[j.slot]={hex:j.hex,id:j.id};
@@ -51,7 +53,7 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
   };
   art.install();
   function update(dt) {
-    tree.update(dt,events);
+    tree.update(dt,events,magic.pouring.value || magic.focus.value>.58);
     art.begin();
     const t=magic.time.value;
     const flying=tree.jobs.find(j=>j.age>=0 && j.age<FLIGHT);
@@ -59,6 +61,7 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
     flower.drawHeart(feeding??flying,t);
     if(flying) flower.fly(flying);
     magic.sapActive.value=0;
+    magic.veinLight.value.setScalar(0);
     for(let slot=0;slot<grain.length;slot++) {
       dye.setHex(grain[slot].hex);
       magic.sap.value[slot].set(dye.r,dye.g,dye.b,-1);
@@ -76,6 +79,11 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
       dye.setHex(hex);
       if(feed) {
         const d=sapDistance(elapsed);
+        if(d<branch.route.split) {
+          branch.route.getPointAt(d,magic.veinCentre.value);
+          const u=d/branch.route.split;
+          magic.veinLight.value.set(dye.r,dye.g,dye.b).multiplyScalar(.19*(1-ease(.58,.84,u)));
+        }
         magic.growth.value=Math.max(magic.growth.value,.68*ease(0,.42,d));
         magic.sapActive.value=1;
         const wake=Math.max(0,arrived)/1.65;
@@ -110,18 +118,26 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
       if(after<0) {
         const swing=.062*Math.sin(1.7*t+slot)*(1-ease(PLUCK-1.12,PLUCK-.46,trip));
         flower.fruit(grip,hex,k*size,fill,swing,0,magic.berries.value[slot]);
-        if(ripe && ripeness<BLOOM) flower.ripen(grip,hex,k,bloom);
+        if(ripeness>=0 && ripeness<BLOOM) flower.ripen(grip,hex,k,bloom);
       }
-      if(ripe && trip>=0) courier(ripe,grip,t,reach);
+      if(ripe && trip>=0) courier.fly(ripe,grip,t,reach);
     }
+    let away=false, attentive=false;
     for(const j of tree.jobs) {
+      if(j.trip>=0 && j.trip<ARRIVE+DEPART) away=true;
+      if(j.ripeAge>=0 && j.trip<0) attentive=true;
       // Once clear of the stalk the courier carries its own frozen pose.
-      if(j.trip>=CLEAR) courier(j,j.pickup,t,1);
+      if(j.trip>=CLEAR) courier.fly(j,j.pickup,t,1);
       if(j.trip>=0 && j.trip<2.1) {
         dye.setHex(j.hex);
         magic.pondCall.value.set(dye.r,dye.g,dye.b,j.trip/2.1);
       }
     }
+    if(!away) courier.rest(t,attentive);
+    const priority=attentive || away ? 1 : flying ? .81 : magic.sapActive.value ? .66 : 0;
+    const focus=magic.harvestFocus;
+    focus.value+=(priority-focus.value)*(1-Math.exp(-dt*(priority>focus.value?5:1.65)));
+    fit.updateSpring(tree.stock,dt);
     shop.update(tree,t);
     art.finish();
   }

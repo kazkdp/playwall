@@ -91,6 +91,13 @@ export function harvestArt(parent,magic) {
           #ifdef HEART
             heartPoint=position;
           #endif
+          #ifdef BLUEBIRD
+            // The current atlas has a single rigid courier. Turn the head
+            // around the neck, feathering the motion only into the breast.
+            float tilt=amount*smoothstep(.021,.036,v.y)*smoothstep(-.008,.009,v.z);
+            mat2 yaw=mat2(cos(tilt),-sin(tilt),sin(tilt),cos(tilt));
+            v.xz=yaw*(v.xz-vec2(0.,.018))+vec2(0.,.018);
+          #endif
           #ifdef POOL
             // Three shallow crests run from the impact point to the bark.
             float front=amount*1.65-uv.y;
@@ -109,7 +116,11 @@ export function harvestArt(parent,magic) {
             // Keep the sun fixed in wall space as the headset turns.
             mat3 m=mat3(instanceMatrix);
             vec3 stretch=vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]));
-            n=m*(normal/max(stretch,vec3(.0000001)));
+            vec3 outward=normal;
+            #ifdef BLUEBIRD
+              outward.xz=yaw*outward.xz;
+            #endif
+            n=m*(outward/max(stretch,vec3(.0000001)));
             paint=instanceColor;
           #else
             #ifdef LIQUID
@@ -200,10 +211,16 @@ export function harvestArt(parent,magic) {
             float crest=pow(max(0.,sin(front*17.)),4.)*wake;
             vec2 q=st.y*vec2(cos(6.283185*st.x),sin(6.283185*st.x));
             float drift=sin(6.*q.x+time*.61+2.*sin(4.*q.y-time*.34));
-            float glint=max(0.,sin(12.*q.y+drift+1.7*sin(q.x*6.-time*.53)));
-            float lip=smoothstep(.80,.98,st.y);
-            c=paint*(.78-.39*st.y+.12*drift+.52*wake);
-            c+=vec3(1.,.85,.53)*(.88*crest+.15*glint*glint*glint+.27*lip);
+            // Warmth below the surface and a broken window reflection
+            // above. Let the reflection move with the viewer's eye.
+            vec2 flow=q+.025*drift+.046*crest+.18*V.xz;
+            float beam=flow.x+.41*flow.y+.05*sin(12.*flow.y+time*.44);
+            float gleam=(1.-smoothstep(.026,.084,abs(beam+.27)))
+              *(1.-smoothstep(.06,.49,abs(flow.y+.22)));
+            float lip=smoothstep(.79,.99,st.y);
+            c=paint*(.76-.38*st.y+.13*drift+.52*wake);
+            c+=vec3(1.,.82,.43)*(.87*crest+.28*gleam+.14*lip*(1.+.63*drift));
+            c+=paint*vec3(.32,.09,.024)*(1.-smoothstep(0.,.82,st.y));
           #endif
           #ifdef NECTAR
             float wave=sin(35.*st.y-time*6.+1.7*sin(12.57*st.x+time));
@@ -273,7 +290,9 @@ export function harvestArt(parent,magic) {
         mesh.geometry.dispose();
         mesh.geometry=geo;
         mesh.material.uniforms.atlas.value=o.material.map;
-        mesh.material.defines=o.name==='Heart' ? {ATLAS:1,HEART:1} : {ATLAS:1};
+        mesh.material.defines={ATLAS:1};
+        if(o.name==='Heart') mesh.material.defines.HEART=1;
+        if(o.name==='Courier') mesh.material.defines.BLUEBIRD=1;
         mesh.material.needsUpdate=true;
       }
     }).catch(()=>console.warn('Potion Pour is using the built-in orchard.'))

@@ -1,5 +1,6 @@
 // Window light is authored in wall metres. Use one field for the carved wood,
 // foliage and airborne petals. Keep the SDK lights and environment on PBR materials.
+import { heartSeat } from './room-garden.js';
 import { Color, Vector2, Vector3, Vector4 } from '@iwsdk/core';
 
 export const WINDOW_LIGHT = /* glsl */ `
@@ -25,6 +26,8 @@ export function createLighting(w,h,sunlight) {
   const params = {
     wallSize:{value:new Vector2(w,h)}, time:{value:0}, wind:{value:0}, sunlight,
     fireflyL:{value:new Vector3(0,0,10)}, fireflyR:{value:new Vector3(0,0,10)},
+    heartCentre:{value:new Vector3(...heartSeat(w,h))},heartJoined:{value:0},
+    nectarLight:{value:new Vector3()},veinLight:{value:new Vector3()},veinCentre:{value:new Vector3()},
     rackBands:{value:shelves}, jewelTint:{value:new Color(0)}, jewelCount:{value:0},
   };
   function layout(tiers) {
@@ -50,6 +53,9 @@ export function createLighting(w,h,sunlight) {
       `);
       shader.fragmentShader = `
         uniform vec4 rackBands[3];
+        #ifdef LIVING_BARK
+          uniform vec3 heartCentre,nectarLight,veinLight,veinCentre;
+        #endif
         uniform vec2 wallSize;
         uniform vec3 jewelTint;
         uniform float jewelCount;
@@ -81,6 +87,11 @@ export function createLighting(w,h,sunlight) {
         #ifdef LIVING_BARK
           // Roll off lantern hot spots without crushing the grain or
           // changing the light on the shelf and the puzzle glass.
+          vec3 bowl=(p-heartCentre)/vec3(.118,.085,.136);
+          vec3 sap=(p-veinCentre)/vec3(.067,.093,.064);
+          float bouncePool=max(0.,1.-dot(bowl,bowl));
+          float moving=max(0.,1.-dot(sap,sap));
+          outgoingLight+=nectarLight*bouncePool*bouncePool+veinLight*moving*moving;
           float peak=max(max(outgoingLight.r,outgoingLight.g),outgoingLight.b);
           float shoulder=max(0.,peak-.13);
           outgoingLight*=(.13+shoulder/(1.+1.95*shoulder))/max(.13,peak);

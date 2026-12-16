@@ -233,7 +233,7 @@ export function createPotionAudio({ parent = null, listener = null } = {}) {
       ];
       const now = o.ctx.currentTime;
       const air = Math.abs(magic.wind.value);
-      const k = (1-.8*magic.focus.value)*(1-.64*magic.celebrate.value)*(now<chordUntil ? .67 : 1);
+      const k = (1-.47*magic.harvestFocus.value)*(1-.8*magic.focus.value)*(1-.64*magic.celebrate.value)*(now<chordUntil ? .67 : 1);
       beds[0].level(k*(.006+.0015*Math.sin(.48*t)),510+95*Math.sin(.52*t),now);
       const front=magic.front.value, gust=Math.abs(front.y);
       const outer=w*.5+.53;
@@ -247,6 +247,7 @@ export function createPotionAudio({ parent = null, listener = null } = {}) {
       }
       beds[1].level(k*(.001+.022*air+.022*sweep),1320+980*air+670*sweep,now);
       if (k<.72) return;
+      if(magic.harvestFocus.value>.42 || magic.focus.value>.55) return;
       if(sweep>.26 && t>rustleAt && Math.abs(x)>.36) {
         rustleAt=t+.38+.12*Math.sin(t*11);
         const d=dest(grove.set(x,.32*h,.63),.29);
@@ -385,6 +386,13 @@ export function createPotionAudio({ parent = null, listener = null } = {}) {
       if(!solo) return;
       chordUntil=now+.44;
       motif.forEach((step,k)=>chime(d,PENTA[step]*.5,.075+k*.106,.071-.006*k,.69));
+    },
+
+    springCall(pos,step) {
+      const d=dest(pos,.72);
+      // A soft answer from the opposite arch, then two wing strokes.
+      chime(d,PENTA[step]*.5,0,.026,.55);
+      for(const at of [.34,.53]) noise({f:1710,f2:730,q:1.35,peak:.016,a:.046,d:.13,at},d);
     },
 
     bellflower(pos, step) {

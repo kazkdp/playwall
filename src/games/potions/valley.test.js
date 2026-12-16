@@ -1,11 +1,12 @@
 // Geometry guards for the stereo window. No WebGL or browser required.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { valleyFit, valleyLayout } from './valley-layout.js';
+import { springPlan, valleyFit, valleyLayout } from './valley-layout.js';
 import { valleyMesh } from './valley-mesh.js';
 import { buildCottage } from './cottage.js';
 import { buildWoodland } from './woodland.js';
 import { buildSpring } from './spring.js';
+import { buildShelter } from './spring-habitat.js';
 
 const sizes=[[1.10,.66],[1.85,1.30],[.6,.4],[.6,1.8],[2.8,.4],[2.8,1.8]];
 
@@ -15,6 +16,7 @@ test('valley geometry clears the deepest frame and all shelf supports',()=>{
     buildCottage(b,layout);
     buildWoodland(b,layout);
     buildSpring(b,layout);
+    buildShelter(b,layout);
     for(const part of b.parts) {
       const {position,index,color,uv,name}=part;
       const n=position.length/3;
@@ -92,6 +94,27 @@ test('every exposed pool edge stays within the bank above the wave crest',()=>{
     for(const [a,c] of boundary.values()) {
       assert.ok(crest.has(keyAt(pool.position,a)) && crest.has(keyAt(pool.position,c)),
         `open pool edge at ${w} × ${h}, vertices ${a} and ${c}`);
+    }
+  }
+});
+
+test('the six lily seats clear the bank and the nest follows the loaded valley',()=>{
+  for(const [w,h] of [...sizes,[1.474,.9],[1.475,.9]]) {
+    const fit=valleyFit(w,h),source=fit.source;
+    const {pads,nest,root,scale}=springPlan(fit);
+    assert.equal(pads.length,6);
+    assert.ok(scale>0 && nest[1]>fit.anchors.Pool[1] && root[1]>nest[1]);
+    assert.ok(nest[2]<fit.anchors.PondFlight[2]);
+    assert.ok(Math.abs(nest[0]-fit.xAt(source.spring(1.62)+.37*source.bank(1.62),1.62))<1e-7);
+    for(const [i,{centre:[x,y,z],radius:r}] of pads.entries()) {
+      assert.ok(r>.005 && r<.1);
+      assert.ok(Math.abs(y-fit.anchors.Pool[1])<1e-7);
+      for(let k=0;k<24;k++) {
+        const a=k*Math.PI/12,d=-z+r*Math.sin(a),edge=x+r*Math.cos(a);
+        assert.ok(edge>fit.xAt(source.spring(d)-source.bank(d),d));
+        assert.ok(edge<fit.xAt(source.spring(d)+source.bank(d),d));
+      }
+      assert.ok(pads.slice(i+1).every(p=>Math.hypot(x-p.centre[0],z-p.centre[2])>r+p.radius));
     }
   }
 });

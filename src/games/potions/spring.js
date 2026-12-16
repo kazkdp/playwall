@@ -66,22 +66,23 @@ export function buildSpring(b,l) {
 export const WATER = /* glsl */ `
   uniform vec3 flightOrigin;
   uniform vec4 pondCall;
-  uniform float frost;
+  uniform float frost,springLight;
+  uniform vec4 lilyPads[6];
   vec3 water(vec3 p,vec3 view,vec2 st) {
-    float t=time*(.54-.17*frost);
+    float t=time*(.38-.12*frost);
     vec2 q=p.xz;
     float depth=min(st.x,smoothstep(.02,.31,-st.y-1.));
     float chop=sin(q.x*53.+t*.65)*cos(q.y*19.-t*.85)+.59*sin(dot(q,vec2(63.,71.))+t);
     float drift=sin(dot(q,vec2(14.,23.))+t*.67)+.63*cos(27.*q.x-9.*q.y-t*.83);
     float current=sin(42.*q.y+2.2*drift+t*2.3+chop);
-    vec2 ripple=vec2(.027*sin(q.x*39.+q.y*21.+t*2.6)+.017*current,
-                      .024*sin(q.y*58.+2.6*drift+chop-t*2.7));
+    vec2 ripple=vec2(.016*sin(q.x*24.+q.y*15.+t*2.2)+.007*current,
+                      .011*sin(q.y*28.+1.3*drift+.32*chop-t*2.));
     vec3 n=normalize(vec3(ripple.x,1.,ripple.y));
     vec3 reflected=reflect(-view,n);
     float fresnel=pow(1.-clamp(dot(view,n),0.,1.),3.);
     vec3 sky=texture2D(art,vec2(.544+.083*sin(reflected.x*6.),clamp(.47+.65*reflected.y,.42,.855))).rgb;
-    vec3 c=mix(vec3(.096,.405,.269),vec3(.006,.227,.254),depth);
-    c=mix(c,sky*vec3(.59,.84,1.),.065+.34*fresnel);
+    vec3 c=mix(vec3(.058,.355,.317),vec3(.008,.148,.122),depth);
+    c=mix(c,sky*vec3(.59,.84,1.),.055+.21*fresnel);
     float sun=pow(max(0.,dot(reflected,normalize(vec3(.42,.33,-.85)))),290.);
     c+=sun*vec3(.60,.54,.29)*(.23+.17*current+.055*drift)+.007*current;
     float rim=1.-smoothstep(.0,.29,depth);
@@ -98,7 +99,31 @@ export const WATER = /* glsl */ `
       float fade=smoothstep(0.,.13,u)*(1.-smoothstep(.42,1.,u));
       c+=mix(pondCall.rgb,vec3(1.),.19)*(.53*pair*fade*depth);
     }
-    c+=enchant*.09*(1.+current);
-    return mix(c,vec3(.32,.81,1.)+.1*current,.38*frost);
+    // Pad contact follows the same fitted centres as the instanced draw.
+    // Once several flowers are open, a few lights shimmer under the water.
+    float shade=0.,opening=0.;
+    for(int i=0;i<6;i++){
+      vec4 pad=lilyPads[i];
+      vec2 d=(q-pad.xy)/pad.z;
+      float rr=dot(d,d);
+      shade=max(shade,1.-smoothstep(.68,1.48,rr));
+      if(pad.w>0. && pad.w<1.) {
+        float ring=abs(sqrt(rr)-(.77+1.55*pad.w));
+        opening+=pad.w*(1.-pad.w)*(1.-smoothstep(.02,.14,ring));
+      }
+    }
+    c*=1.-.39*shade;
+    c+=vec3(.54,.71,.42)*opening;
+    if(springLight>0.) {
+      vec2 tiled=q*3.5+ripple*.68;
+      float seed=sin(dot(floor(tiled),vec2(41.65,71.74)));
+      vec2 point=fract(tiled)-.5-.28*vec2(sin(.94*t+seed*5.),cos(.75*t+seed*8.));
+      float dist=dot(point,point);
+      float breathe=smoothstep(.55,1.,sin(t+seed*13.));
+      c+=vec3(.99,.89,.42)*springLight*depth*breathe*(1.-shade)*
+        (.94*(1.-smoothstep(.0002,.0024,dist))+.23*(1.-smoothstep(.0,.035,dist)));
+    }
+    c+=enchant*.035*(1.+current);
+    return mix(c,vec3(.32,.81,1.)+.1*current,.23*frost);
   }
 `;

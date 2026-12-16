@@ -22,7 +22,7 @@ const crescent=[[-.54,.91],[-.12,.99],[.31,.9],[.67,.55],[.82,.12],[.76,-.33],
   [.47,-.71],[.03,-.91],[-.47,-.8],[.02,-.48],[.19,.03],[-.01,.51],[-.62,.11],[-.85,.39]];
 const swarmSize=wings.length;
 function gathering(t,magic,extent,depth,space,p,light,gold,blue) {
-  const strength=clamp((magic.season.value-.14)*2.5)*(1-.89*magic.focus.value)*(1-.6*magic.celebrate.value);
+  const strength=(1-magic.harvestFocus.value)*clamp((magic.season.value-.14)*2.5)*(1-.89*magic.focus.value)*(1-.6*magic.celebrate.value);
   if(strength<.01 || depth<.55) return;
   const top=(space?.ceilY??1.2)-.08;
   const ease=x=>{ const k=clamp(x); return k*k*(3-2*k); };
@@ -149,7 +149,8 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, lea
 
   function update(t,colours,dt=0) {
     count=0;
-    const pulse=magic.pulse.value;
+    const background=1-.66*magic.harvestFocus.value;
+    const pulse=magic.pulse.value*background;
     dew.update(t,dt,light);
     gathering(t,magic,extent,depth,space,p,light,honey,mist);
     // Wisps in the chimney draught.
@@ -189,7 +190,7 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, lea
       p.x=side*min(extent[i%2],side*p.x);
       p.z=min(depth,p.z);
       p.y=min(p.y,(space?.ceilY ?? 1.2)-.05);
-      const k=(1-.47*magic.focus.value+.26*magic.celebrate.value)*(i<2 ? 1 : sin(u*PI))*(.65+.45*sin(t*2.2+f)+.46*pulse);
+      const k=background*(1-.47*magic.focus.value+.26*magic.celebrate.value)*(i<2 ? 1 : sin(u*PI))*(.65+.45*sin(t*2.2+f)+.46*pulse);
       if(i>=2 && colours.length && i%3) c.setHex(colours[i%colours.length]);
       else c.copy(i%5?honey:white);
       if(i<2) {
@@ -217,7 +218,7 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, lea
       p.z=min(depth,p.z);
       p.x=(side?1:-1)*min(limit,max(.38,Math.abs(p.x)));
       const wink=.54+.28*sin(seed+2*t)+.18*cos(seed*9+t*3.2);
-      const k=clamp(motes-i)*sin(age*PI)*wink*(1-.63*magic.focus.value+.36*pulse);
+      const k=background*clamp(motes-i)*sin(age*PI)*wink*(1-.63*magic.focus.value+.36*pulse);
       const memory=magic.keepsakes.value[i%6];
       c.copy(i%4===0?mist:honey);
       if(memory.r+memory.g+memory.b>.05) c.lerp(memory,.56);
@@ -230,17 +231,17 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, lea
       const side=i%2?1:-1;
       p.set(side*(w*.39+u*.15)+u*(.073*sin(i+t*2.1)+.05*magic.wind.value),
         min(h*.36+.27*u,(space?.ceilY ?? 1.2)-.04),.09+.39*u*u);
-      light(p,coal,.042,quiet*magic.embers.value*sin(PI*u));
+      light(p,coal,.042,background*quiet*magic.embers.value*sin(PI*u));
     }
     if (magic.sunlight.value>.01) for(let i=0;i<12;i++) {
       const u=(t*.11+i/12)%1;
       p.set(-mid-.10*cos(i*3.9)-.17*u,.33*h-.49*u+.04*sin(i+t),-.24+u*.91);
       brush(p,magic,.12);
-      light(p,honey,.048,quiet*magic.sunlight.value*sin(PI*u),1,t*.71+i);
+      light(p,honey,.048,background*quiet*magic.sunlight.value*sin(PI*u),1,t*.71+i);
     }
     if(magic.stars.value>.01) for(const arc of sky) {
       for(let i=0;i<arc.length;i++) {
-        const strength=quiet*clamp(magic.stars.value*2-i*.21);
+        const strength=background*quiet*clamp(magic.stars.value*2-i*.21);
         light(arc[i],star,.072,strength*(.83+.17*sin(i+t*3)),1,t*.38);
         if(i) for(let j=1;j<4;j++) {
           p.lerpVectors(arc[i-1],arc[i],j*.25);

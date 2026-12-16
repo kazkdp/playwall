@@ -1,6 +1,7 @@
 // The two bakes have different UV islands. Load only the closest wall width.
 import { AssetManager, Float32BufferAttribute, Mesh, Vector3 } from '@iwsdk/core';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { heartSeat } from './room-garden.js';
 import { boughY, trunkRadius } from './tree-shape.js';
 import compactUrl from './art/elderbloom-compact.glb?url';
 import wideUrl from './art/elderbloom-wide.glb?url';
@@ -14,7 +15,8 @@ const wide = { url: wideUrl, width: 1.85, height: 1.30 };
 function fitTree(scene, source, w, h, cards) {
   const parts = scene.children;
   const bark = parts[0]?.material;
-  if (parts.length !== 6 || !bark?.map || !bark.normalMap || !bark.roughnessMap ||
+  const joined=parts.some(p=>p.name==='Heartwood');
+  if (parts.length !== (joined ? 7 : 6) || !bark?.map || !bark.normalMap || !bark.roughnessMap ||
       !parts.every(p => p.isMesh && p.material === bark)) {
     throw new Error('Incomplete Elderbloom wood or texture atlas');
   }
@@ -25,9 +27,10 @@ function fitTree(scene, source, w, h, cards) {
   const windowScale = (w / 2 - r) / (source.width / 2 - r0);
   const shade = new Float32BufferAttribute(new Float32Array(position.count * 3), 3);
   const n = new Vector3();
+  const oldSeat=heartSeat(source.width,source.height), seat=heartSeat(w,h);
   let i = 0;
   for (const part of parts) {
-    const bough = part.name.startsWith('Jewel');
+    const bough = part.name.startsWith('Jewel'), heart=part.name==='Heartwood';
     const hollow = part.name.startsWith('Hollow');
     const sy = bough ? 1 : h / source.height;
     const end = i + part.geometry.attributes.position.count;
@@ -38,20 +41,28 @@ function fitTree(scene, source, w, h, cards) {
       const px = centre ? x * sx : Math.sign(x) * (r + (Math.abs(x) - r0) * sx);
       // Preserve the chain attachment line and branch thickness at any height.
       const py = bough ? y - boughY(x, source.width, source.height) + boughY(px, w, h) : y * sy;
-      position.setXY(i, px, py);
+      // The root weld follows the trunk fit. The rim stays in real metres
+      // around the fixed nectar seat. Transform normals with the same blend.
+      const t=heart ? Math.min(1,Math.max(0,(position.getZ(i)-.020)/.070)) : 0;
+      const rigid=t*t*(3-2*t), slope=6*t*(1-t)/.070;
+      const dx=x+seat[0]-oldSeat[0]-px, dy=y+seat[1]-oldSeat[1]-py;
+      position.setXY(i, px+rigid*dx, py+rigid*dy);
       // The lanterns sit close to the bark. Reserve the brightest values for
       // glass and grade the recess by depth without affecting the valley.
       const depth = Math.max(0, -position.getZ(i));
       // Bake soft contact under the planted sockets at fit time.
       let contact = 0;
-      if (!hollow && !bough && depth < .03) for (const card of cards) {
+      if (!hollow && !bough && !heart && depth < .03) for (const card of cards) {
         const dx = px-card.x, dy = py-card.y+.008, radius = card.size*.46;
         contact = Math.max(contact, 1-(dx*dx+dy*dy)/(radius*radius));
       }
       const light = hollow ? .49 - 1.9 * depth : .46*(1-.48*contact*contact);
       shade.setXYZ(i, light*(hollow ? 1 : .92), light, light*1.04);
       n.fromBufferAttribute(normal, i);
-      n.set(n.x / sx, n.y / sy, n.z).normalize();
+      n.x/=sx+rigid*(1-sx);
+      n.y/=sy+rigid*(1-sy);
+      n.z-=slope*(n.x*dx+n.y*dy);
+      n.normalize();
       normal.setXYZ(i, n.x, n.y, n.z);
     }
   }
@@ -60,6 +71,7 @@ function fitTree(scene, source, w, h, cards) {
   mesh.material.vertexColors = true;
   mesh.material.defines.LIVING_BARK = 1;
   mesh.name = 'Elderbloom';
+  mesh.userData.heartJoined=joined;
   return mesh;
 }
 
@@ -99,6 +111,7 @@ export function mountTree(wall, w, h, fallback, lighting, cards, home) {
     lighting?.wood(model.material);
     if (tree) detach();
     tree = model;
+    if(lighting) lighting.params.heartJoined.value=Number(model.userData.heartJoined);
     wall.add(tree);
   }).catch(error => {
     if (disposed) return;

@@ -72,7 +72,7 @@ export function createDrift(room,w,h,space,magic) {
 
   function update(t) {
     const {wind,focus,celebrate,frost,bloom,season}=magic;
-    const density=1-.44*focus.value+.25*celebrate.value;
+    const density=(1-.58*focus.value+.18*celebrate.value)*(1-.52*magic.harvestFocus.value);
     const active=base+(bloomStart-base)*season.value;
     mesh.count=frost.value>.01 ? count : bloom.value>.01 ? iceStart : Math.ceil(active);
     for(let i=0;i<mesh.count;i++) {

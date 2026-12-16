@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { springMemory } from './spring-memory.js';
 import {orchard,FLIGHT,IMPACT,SETTLE,BLOOM,PLUCK,ARRIVE,DEPART,BOTTLES_PER_FRUIT} from './harvest-cycle.js';
 
 function exercise(slots=[0,1,2,3,4,5,6,7]) {
@@ -124,4 +125,63 @@ test('the ninth dose waits for pickup then feeds a new fruit while the bird flie
   assert.equal(tree.fruits.get(2).units,1);
   assert.equal(tree.count,1);
   assert.equal(log.filter(([event])=>event==='pluck').length,1);
+});
+
+test('a pour delays the ripe cue and each bird comes home before the next cue',()=>{
+  const {tree,feed,seal}=exercise();
+  feed(1,7);feed(2,7);
+  const rack=[seal(1),seal(2)], cues=[];
+  let t=0;
+  const events={launch(){},drink(){},retire(){},pluck(){},
+    ripen:j=>cues.push(['ripen',j.hex,t]),depart:j=>cues.push(['depart',j.hex,t]),
+    deliver:j=>cues.push(['deliver',j.hex,t])};
+  const advance=(seconds,pouring)=>{
+    for(let i=0;i<seconds*60;i++){t+=1/60;tree.update(1/60,events,pouring);}
+  };
+  advance(10,true);
+  assert.ok(tree.ready(rack));
+  assert.equal(tree.fruits.get(1).units,8);
+  assert.equal(tree.fruits.get(2).units,8);
+  assert.deepEqual(cues,[]);
+  tree.detach(rack);
+  advance(1,false);
+  advance(2,true);
+  assert.equal(cues.length,1);
+  advance(36,false);
+  assert.deepEqual(cues.map(c=>c.slice(0,2)),[
+    ['ripen',1],['depart',1],['deliver',1],['ripen',2],['depart',2],['deliver',2]
+  ]);
+  assert.ok(cues[3][2]-cues[2][2]>=DEPART);
+  assert.equal(tree.count,2);
+});
+
+test('pond history counts delivered colours once and reverses the last delivery on undo',()=>{
+  const memory=springMemory();
+  const {tree,feed,seal,step}=exercise();
+  const [first,second]=memory.buds;
+  feed(first.hex,7);
+  const b=seal(first.hex);
+  step(10);
+  assert.equal(memory.update(tree.stock,6),0);
+  step(7);
+  assert.equal(memory.update(tree.stock,2.6),1);
+  assert.ok(first.open>0 && first.open<1);
+  tree.cancel(b);
+  assert.equal(memory.update(tree.stock,3),0);
+  assert.equal(first.open,0);
+  tree.seal(b,first.hex,1);
+  step(25);tree.detach([b]);
+  memory.update(tree.stock,6);
+  assert.equal(first.open,1);
+  feed(first.hex,7);
+  const repeat=seal(first.hex);
+  step(22);
+  assert.equal(tree.count,2);
+  assert.equal(memory.update(tree.stock,1),1);
+  tree.cancel(repeat);
+  assert.equal(memory.update(tree.stock,4),1);
+  assert.equal(first.open,1);
+  feed(second.hex,8);step(23);
+  assert.equal(memory.update(tree.stock,5),2);
+  assert.deepEqual(memory.buds.map(bud=>bud.open),[1,1,0,0,0,0]);
 });
