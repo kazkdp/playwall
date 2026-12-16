@@ -1,9 +1,9 @@
 # Potion Pour handover
 
 ## Start here
-- The existing Quest opt-in is /playwall/?potions=grotto. The plain URL selects woodland. Kas rejected the fixed-size look of the procedural experiment at 83481bd. The responsive pass is local. The empty black cave is deliberate. Await art review before any ZIP, Blender production or publication.
-- Follow AGENTS.md. Only edit src/games/potions and its tests. Preserve both modes, the playable shelves, Home, passthrough, lanterns, gem progress, overhead vines and puzzle rules. No floor runners, separate pot, crown wren or customers. Two colours at levels 1–2, six plus two spares from 14.
-- Antigravity owns Blender. SPRING-BRIEF.md matches the extracted kit on branch potions/antigravity-12 in src/games/potions/antigravity-12/. Fetch that folder separately. Keep the ZIP and packed Blender masters outside Git. HARVEST-BRIEF.md covers the current harvest parts.
+- The current Quest opt-in is /playwall/?potions=grotto and the plain URL is woodland. The responsive fix at 5caac17 is on the development and kit branches only. Kas approved the standalone forked oak, integrated hollow and weathered split slate continuing into a black cave. Keep the cave empty for now.
+- Follow AGENTS.md. Preserve both modes, the playable shelves, Home, passthrough, lanterns, progress, overhead vines and puzzle rules. The crystal hangers can move to suit the sculpt. No floor runners, separate pot, crown wren or customers.
+- Antigravity owns Blender. Kit 13 lives on potions/antigravity-13 in src/games/potions/antigravity-13/. Read START-HERE.txt there. It includes the approved art, Blender guides, placement data, export and check tools. Keep ZIPs and packed masters out of Git. Kit 12 and HARVEST-BRIEF.md apply to existing assets only.
 - In grotto mode garden.js skips the valley, shop and tree GLBs. grotto-shape.js and grotto.js build one stone mesh including the 3 m return, with shared local grain, per-eye clipping behind Z=0 and a Home recess. grotto-oak.js joins the hollow to the procedural trunk in living-edge.js. The courier fades with its cargo and returns to the right ledge.
 - Grotto only. bake-oak.mjs generates art/oak-grain.webp offline. oak-material.js follows the trunk and limb UVs. grotto-relief.js samples the assembled surface once for contact shade and seats grotto-ferns.js. Keep their negative V out of vine-seat.js. Two moving reflections accompany the eight independent sap pulses.
 ## Stage and window
@@ -54,6 +54,6 @@
 - The vine canopy stays in one draw, about 75–77k triangles on the reference walls with room overhead. Dormant vines submit no geometry. Keep foreground branches and blossoms behind the glass. Watch total geometry at full growth. Water remains one draw with no waterfall.
 - Run node --test src/games/potions/*.test.js tests/potions-*.test.js and npm run build for this milestone. Run the full repository tests and build before publishing.
 ## Next
-1. Decide on the concept renders with Kas. Suggested direction is the asymmetrical oak with a root forming the hollow, weathered split slate continuing into the cave and quiet black depth. These are visual targets only.
-2. After approval, test untextured versions on tiny, narrow, shallow and wide walls with the real eight-bottle layout, Home and pendants. Give Antigravity the fitted envelopes, rigid hollow, vine routes and modular stone joins before the final bake.
+1. Await TreeHero.glb, BouldersKit.glb, the packed masters and review images from Antigravity. Run the kit checker on the returned assets. Kit tests used temporary fixtures only.
+2. Inspect the empty hollow and clay views. Port the review fit into the grotto loader only after evaluating all eleven cases. Keep the seal rigid. Rehang crystals in Three.js if the fork needs space. Preserve the per-eye rock return and do not merge the handoff folder into production.
 3. On Quest check reach, simultaneous handoff, both side views, pull clearance and mature canopy cost. Leave cave contents for later.
