@@ -1,8 +1,9 @@
 import { Color, Matrix4, Quaternion, Vector3 } from '@iwsdk/core';
+import { rootGarden } from './root-garden.js';
 import { sculpt } from './harvest-art.js';
 import { ROTOR_SEAT } from './liquid-shader.js';
 import { VINE_COUNT } from './room-garden.js';
-import { FLIGHT, IMPACT } from './harvest-cycle.js';
+import { FLIGHT, FEED, IMPACT, EMPTY } from './harvest-cycle.js';
 
 export const STEM_REACH=.128;
 const {PI,sin,cos,min,max}=Math, tau=2*PI;
@@ -42,29 +43,6 @@ function hollow() {
   return g.geometry();
 }
 
-// Small clusters sit in the two high notches of the baked lip. Leave the
-// middle open for the pour and keep the right edge clear of the rack.
-function rimLeaves() {
-  const g=sculpt();
-  for(const side of [-1,1]) {
-    const x=side*.088,y=side<0?.029:.037,z=side<0?-.024:-.037;
-    g.oval(x,y,z,.021,.011,.016,0x455123,0,8);
-    for(let i=0;i<7;i++) {
-      const a=i*2.4, length=(side<0?.054:.036)*(.8+.31*cos(i*3.2));
-      const dx=side*(.49+.76*sin(a)), dy=.56+.24*sin(2.7*i);
-      g.surface(4,6,(u,v,add)=>{
-        const fold=u*2-1,curve=sin(PI*v);
-        const w=.24*length*fold*curve**.75;
-        const tint=i%3 ? 0x54813a : 0x9aae39;
-        add(x+length*v*dx+w*dy,y+length*v*(dy-.36*v)+length*.31*curve-w*dx,
-          z+length*v*cos(a)+curve*(.006-.005*fold*fold),tint,u,v,
-          .28+.81*v+(fold===0?.38:fold*.18));
-      });
-    }
-  }
-  return g.geometry();
-}
-
 function cap() {
   const g=sculpt();
   g.twig([[0,-.052,0],[-.002,-.029,0],[.008,-.017,0],[.009,-.005,0],[0,0,0],
@@ -94,7 +72,7 @@ function cap() {
 
 export function orchardFlower(art,seat,bark,magic) {
   const heart=art.batch('Heart',hollow(),1,{bark});
-  const leaves=art.batch('Heart fern',rimLeaves());
+  const roots=art.batch('Root garden',rootGarden(),1,{garden:true,bark});
   const pool=sculpt(), filament=sculpt(), leaf=sculpt(), petal=sculpt();
   // The front lip dips below the centre. Roll the edge down into
   // the cavity so the liquid cannot project out over the bark.
@@ -148,15 +126,15 @@ export function orchardFlower(art,seat,bark,magic) {
   const spark=art.batch('Tree fire',speck.geometry(),64);
   const p=new Vector3(), q=new Quaternion(), axis=new Vector3(0,0,1);
   const anchor=new Vector3(), frame=new Matrix4(), scale=new Vector3();
-  const gold=new Color(0xffad30), warm=new Color(0xffe4a8), poolDye=new Color(), tint=new Color();
+  const resting=new Color(0x163944), warm=new Color(0xffe4a8), poolDye=new Color(), tint=new Color();
   const pivot=new Vector3();
   // The baked hook's arch crosses 10 mm above the asset origin. Rotate
-  // around that contact in flight, then around the belly in a pair of paws.
+  // around that contact during the handoff and flight.
   const centreDrop=()=>art.baked('Calyx') ? .095 : .085;
-  function fruit(at,hex,size,fill=1,swing=0,cradled=0,light=null) {
+  function fruit(at,hex,size,fill=1,swing=0,light=null) {
     if(size<.012) return;
     q.setFromAxisAngle(axis,swing);
-    pivot.set(0,(.085-centreDrop()*(1-cradled))*size,0).applyQuaternion(q).add(at);
+    pivot.set(0,(.085-centreDrop())*size,0).applyQuaternion(q).add(at);
     calyx(pivot,q,size);
     // Keep both the surface and its halo over the actual liquid.
     let glowY=-.085;
@@ -209,14 +187,14 @@ export function orchardFlower(art,seat,bark,magic) {
     }
   }
   function drawHeart(job,t) {
-    const age=job?.age??-1, pour=ease(1.18,1.42,age)*(1-ease(1.84,2.13,age));
-    poolDye.copy(gold);
-    if(job) poolDye.lerp(tint.setHex(job.hex),ease(1.29,1.48,age)*(1-ease(2.36,3.42,age)));
+    const age=job?.age??-1, pour=ease(FEED,IMPACT,age)*(1-ease(EMPTY,FLIGHT,age));
+    poolDye.copy(resting);
+    if(job) poolDye.lerp(tint.setHex(job.hex),ease(IMPACT-.04,IMPACT+.37,age)*(1-ease(EMPTY+.09,FLIGHT+.71,age)));
     if(!magic.heartJoined.value) {
       heart(seat,null,1,art.baked('Heart') ? poolDye : 0xffffff,pour);
-      if(art.baked('Heart')) leaves(seat,null);
     }
-    const spill=.105+.56*ease(IMPACT-.05,IMPACT+.14,age)*(1-ease(2.03,2.74,age));
+    roots(seat,null);
+    const spill=.15+.87*ease(IMPACT-.05,IMPACT+.14,age)*(1-ease(EMPTY+.04,FLIGHT+.58,age));
     magic.nectarLight.value.set(poolDye.r,poolDye.g,poolDye.b).multiplyScalar(spill);
     const impact=age-IMPACT;
     nectar(seat,null,1,poolDye,impact);
@@ -237,19 +215,19 @@ export function orchardFlower(art,seat,bark,magic) {
       p.x+=.061*sin(a)*(.62+.4*v);
       p.z+=.045*cos(a);
       p.y+=.006+v*(.052+.079*pour);
-      spark(p,null,(.0014+.0016*pour)*sin(v*PI),i%3?warm:poolDye);
+      spark(p,null,(.0014+.0016*pour)*sin(v*PI),i%3?warm:0x87ffef);
     }
   }
   // Keep the actual bottle's meniscus, etched glass and liquid simulation.
   // The scaled bottle clears its own ledge before moving along the tier gap.
   function fly(job) {
     const b=job.bottle, age=job.age;
-    const lift=ease(0,.36,age), leave=ease(.24,.5,age);
-    const turn=ease(.45,.87,age), approach=ease(.82,1.13,age);
-    const tip=ease(1.01,1.38,age), end=ease(1.88,FLIGHT,age);
+    const lift=ease(0,.64,age), leave=ease(.37,.88,age);
+    const turn=ease(.71,1.54,age), approach=ease(1.35,1.93,age);
+    const tip=ease(1.76,FEED+.06,age), end=ease(EMPTY+.14,FLIGHT,age);
     const size=(1-.51*lift)*(1-end);
     b.visual.scale.setScalar(max(.001,size));
-    b.visualFillOverride=1-ease(1.29,1.88,age);
+    b.visualFillOverride=1-ease(FEED,EMPTY,age);
     b.root.position.copy(b.homePos);
     b.root.position.y+=.079*lift;
     b.root.position.z+=.098*leave;
@@ -268,8 +246,8 @@ export function orchardFlower(art,seat,bark,magic) {
     b.cork.scale.setScalar(1-.25*tip);
     p.copy(b.cork.position); p.y+=ROTOR_SEAT*b.cork.scale.y;
     frame.compose(b.root.position,b.root.quaternion,scale.setScalar(size));
-    for(let i=0;i<3;i++) rotor(p,[.08,age*23+tau*i/3,.13],(.3+.7*lift)*(1-.29*tip),0xffffff,0,frame);
-    const head=ease(1.34,IMPACT,age),tail=ease(1.86,1.99,age);
+    for(let i=0;i<3;i++) rotor(p,[.08,age*15+tau*i/3,.13],(.3+.7*lift)*(1-.29*tip),0xffffff,0,frame);
+    const head=ease(FEED,IMPACT,age),tail=ease(EMPTY-.015,EMPTY+.145,age);
     if(head>tail) {
       p.copy(b.root.position).add(anchor);
       const height=p.y-seat.y;

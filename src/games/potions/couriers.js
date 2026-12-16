@@ -78,10 +78,10 @@ export function couriers(art,flower,w,h,space,magic,fit,{perch,cargoScale}) {
     show(perchedSize*clearView(p,magic),0,0,1,listening ? -.62 : glance+.91*preen);
   }
   function returnHome(t,a,outbound) {
-    const u=ease(.48,DEPART,a);
+    const u=ease(.72,DEPART,a);
     homeward.getPointAt(u,p);
     homeward.getTangentAt(u,tangent);
-    const rise=ease(.27,.72,a),settle=ease(DEPART-.64,DEPART,a);
+    const rise=ease(.48,.98,a),settle=ease(DEPART-.64,DEPART,a);
     const aim=Math.atan2(tangent.x,tangent.z);
     // Keep the arrival orientation through handover, then turn on
     // the sill before lifting. Wrap the angle along the shorter arc.
@@ -94,7 +94,7 @@ export function couriers(art,flower,w,h,space,magic,fit,{perch,cargoScale}) {
     const dip=.13*sin(PI*ease(0,.49,a));
     q.setFromEuler(rot.set(dip-.13*(pitch*(1-swivel)+tangent.y*swivel)*(1-settle),yaw,.13*sin(PI*u),'YXZ'));
     const size=cargoScale+(perchedSize-cargoScale)*ease(.56,1,u);
-    const beat=t*25, glide=sin(PI*u)**4;
+    const beat=t*21, glide=sin(PI*u)**4;
     show(size*clearView(p,magic),beat,.19+.68*sin(beat)*(1-.88*glide),1-rise+settle);
   }
   function arch(s){return new Vector3(s*lane,.091*h,.021);}
@@ -129,15 +129,19 @@ export function couriers(art,flower,w,h,space,magic,fit,{perch,cargoScale}) {
     if(a>=ARRIVE) return returnHome(t,a-ARRIVE,j.outbound);
     const leaving=a>=PLUCK;
     const curve=leaving?j.outbound:j.inbound;
-    const u=leaving?ease(PLUCK,ARRIVE,a):ease(.31,PLUCK-.53,a);
+    // Brake above the handle, look down, then settle both feet on
+    // the loop. Lift under load before committing to the long glide.
+    const u=leaving?ease(PLUCK+.27,ARRIVE,a):ease(.45,PLUCK-1.3,a);
     curve.getPointAt(u,p);
     curve.getTangentAt(u,tangent);
     const lock=leaving ? 1-ease(0,.16,u) : ease(.81,1,u);
     p.lerp(j.pickup??pickup,lock);
     // A brief hover, wings folding around the catch, then a weighted
     // lift and a long glide. Phase stays continuous through the beat.
-    const beat=t*27+j.id*4;
-    const catchPose=ease(PLUCK-.74,PLUCK-.28,a)*(1-ease(PLUCK,PLUCK+.41,a));
+    const beat=t*22+j.id*4;
+    const hover=leaving ? 0 : ease(PLUCK-2.25,PLUCK-1.27,a)*(1-ease(PLUCK-.93,PLUCK-.14,a));
+    p.y+=hover*(.055+.005*sin(t*4.6));
+    const catchPose=ease(PLUCK-.46,PLUCK-.1,a)*(1-ease(PLUCK+.05,PLUCK+.55,a));
     const glide=leaving ? Math.sin(PI*u)**4 : .5*Math.sin(PI*u)**4;
     // Only change scale behind the arch. Slow the wingbeat amplitude
     // under the awning and back out into the clearing before climbing.
@@ -145,24 +149,24 @@ export function couriers(art,flower,w,h,space,magic,fit,{perch,cargoScale}) {
     const miniature=1+((leaving?cargoScale:perchedSize)-1)*far;
     p.y+=.016*miniature*sin(beat*.45)*(1-lock)*sin(PI*u);
     if(leaving) {
-      const weight=1-ease(PLUCK,PLUCK+.68,a);
-      p.y-=weight*.019*sin(PI*ease(PLUCK,PLUCK+.68,a));
+      const weight=1-ease(PLUCK,PLUCK+.95,a);
+      p.y-=weight*.019*sin(PI*ease(PLUCK,PLUCK+.95,a));
     }
     const k=clearView(p,magic);
     const turn=Math.atan2(tangent.x,tangent.z);
     const fold=1-ease(.16,.58,a);
     const yaw=turn+Math.atan2(sin(-turn),cos(turn))*lock+
       Math.atan2(sin(facing-turn),cos(facing-turn))*fold;
-    q.setFromEuler(rot.set(-.13*tangent.y*(1-lock),yaw,.17*cos(t*5)*sin(PI*u),'YXZ'));
+    q.setFromEuler(rot.set(-.13*tangent.y*(1-lock)+.25*hover,yaw,.14*cos(t*3.4)*sin(PI*u),'YXZ'));
     if(k>.014) {
       const stroke=(.23-.35*catchPose+(.61+.22*lock)*sin(beat)*(1-.79*glide)*(1-.75*catchPose))
         *(1-.84*ease(.92,1,far));
-      show(k*miniature,beat,stroke,fold,-.62*fold);
+      show(k*miniature,beat,stroke,fold,-.62*fold+.29*hover);
       if(leaving) {
         const lights=magic.berries.value;
         const cargo=lights.at(-1);
         cargo.id=j.id;
-        flower.fruit(p,j.hex,k*miniature,1,.16*sin((a-PLUCK)*4.7)*sin(PI*u),0,cargo);
+        flower.fruit(p,j.hex,k*miniature,1,.16*sin((a-PLUCK)*3.2)*sin(PI*u),cargo);
       }
     }
   }

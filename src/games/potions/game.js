@@ -482,7 +482,25 @@ export default {
       }
     }
 
-    function clearBottles() {
+    // Retain only the last airborne visual. Its grab proxy, shadow and
+    // slot retire with the rack. No new XR entity or extra glass copy.
+    let airborne=null;
+    function releaseVisual(b) {
+      stageRoot.remove(b.root);
+      b.liq.backMat.dispose();
+      b.liq.frontMat.dispose();
+      b.impact.dispose();
+      b.reaction.dispose();
+      b.meniscusMat.dispose();
+      b.rim.material.dispose();
+      b.cork.material.dispose();
+      b.glassBackMat.dispose();
+      b.glassFrontMat.dispose();
+      b.glowMat.dispose();
+      b.haloMat.dispose();
+    }
+
+    function clearBottles(keep=null) {
       resetStreams();
       activePour = null;
       lastAssistTarget = null;
@@ -490,28 +508,18 @@ export default {
       for (const b of bottles) {
         if (b.proxyEntity.hasComponent(Grabbed)) grabSystem?.forceRelease(b.proxyEntity);
         b.proxyEntity.dispose({ disposeResources: false });
-        stageRoot.remove(b.root);
-        b.liq.backMat.dispose();
-        b.liq.frontMat.dispose();
-        b.impact.dispose();
-        b.reaction.dispose();
-        b.meniscusMat.dispose();
-        b.rim.material.dispose();
-        b.cork.material.dispose();
-        b.glassBackMat.dispose();
-        b.glassFrontMat.dispose();
-        b.glowMat.dispose();
-        b.haloMat.dispose();
         b.shadowEntity.dispose({ disposeResources: false });
         b.shadowNode.removeFromParent();
         b.poolMat.dispose();
+        if(b===keep) airborne=b;
+        else releaseVisual(b);
       }
       bottles = [];
     }
 
     function loadLevel(lv) {
-      finale.detach(bottles);
-      clearBottles();
+      const keep=finale.detach(bottles);
+      clearBottles(keep);
       pool.clear();
       currentLevel = lv;
       phase = 'play';
@@ -1199,6 +1207,15 @@ export default {
         potionLight.intensity += (wantLightIntensity - potionLight.intensity) * Math.min(1, dt * 10);
 
         finale.update(dt);
+        if(airborne) {
+          if(airborne.root.visible) {
+            advanceLiquid(airborne,dt);
+            updateBottleSlosh(airborne,dt);
+          } else {
+            releaseVisual(airborne);
+            airborne=null;
+          }
+        }
         shelf.finishFrame(dt);
         // ---- Bottles: return home, fly, bubble ----
         for (const b of bottles) {
@@ -1295,8 +1312,8 @@ export default {
           phase = 'solved';
           phaseT = 0;
         }
-        // First let go of the last bottle. Couriers may continue trading
-        // in the background as soon as the last pour has left the glass.
+        // First let go of the last bottle. The last bottle can finish
+        // draining behind the next puzzle once it has cleared the shelf.
         if (phase==='solved' && finale.readyForNext(bottles)) startFinale();
         if (phase==='finale') {
           for(const b of bottles) if(!b.done) b.visual.scale.setScalar(Math.max(.001,1-phaseT*2.4));
@@ -1308,6 +1325,7 @@ export default {
       },
       dispose() {
         clearBottles();
+        if(airborne) releaseVisual(airborne);
         shelf.dispose();
         finale.dispose();
         handPunch.dispose();

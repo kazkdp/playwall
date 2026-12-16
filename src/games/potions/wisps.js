@@ -61,7 +61,7 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, lea
   // One bird at a time. Freeze sparks in room space as the vial passes.
   const trail=Array.from({length:11},()=>({at:new Vector3(),tint:new Color(),born:-1,size:0}));
   let cursor=0, nextSpark=0;
-  const capacity = trail.length+leaves.length*SPARKS+2*swarmSize+72+pollen+6*paths.length+4*flights.length+16+magic.sap.value.length*9+10+12+12+2*17+magic.berries.value.length*2;
+  const capacity = trail.length+leaves.length*SPARKS+2*swarmSize+72+pollen+6*paths.length+4*flights.length+16+magic.sap.value.length*14+10+12+12+2*17+magic.berries.value.length*2;
   const geo = new PlaneGeometry(1,1);
   const style = new InstancedBufferAttribute(new Float32Array(capacity*3),3);
   geo.setAttribute('style',style.setUsage(DynamicDrawUsage));
@@ -306,19 +306,28 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, lea
       for(const {slot,route} of shoots) {
         if(!route) continue;
         const packet=magic.sap.value[slot];
-        if(packet.w<0 || packet.w>1.10) continue;
+        if(packet.w<0 || packet.w>1.34) continue;
         c.setRGB(packet.x,packet.y,packet.z);
         const head=min(1,packet.w);
-        const fading=1-clamp((packet.w-1)*10);
-        for(let j=0;j<9;j++) {
-          const d=head-j*.0075;
+        const fading=1-clamp((packet.w-1)/.34);
+        for(let j=0;j<14;j++) {
+          const spark=j>=9;
+          const life=(t*.83+j*.371+slot*.19)%1;
+          const d=head-(spark ? life*.047 : j*.012);
           if(d<0) break;
           route.getPointAt(d,p);
           sway(p,t,route.flex(d),magic);
           p.y-=.026*magic.load.value[slot]*route.roomFraction(d)**2;
           p.z+=.011;
-          const bright=(1-j/9)*fading*quiet;
-          light(p,c,j?.038:.124,bright*.68,j===0?-1:j===1?1:0,t*1.8);
+          if(spark) {
+            p.x+=.046*life*sin(j*9.7+slot);
+            p.y+=.063*life;
+            p.z+=.033*life;
+            light(p,c,.026,fading*quiet*sin(PI*life),j===10?1:0,t);
+          } else {
+            const bright=(1-j/10)*fading*quiet;
+            light(p,c,j===0?.16:j===1?.054:.074,bright*(j===0?.84:1.08),j===1?1:-1,t*1.2);
+          }
         }
       }
     }

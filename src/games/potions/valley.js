@@ -4,6 +4,7 @@ import {
   BufferGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, ShaderMaterial, Vector3,
 } from '@iwsdk/core';
 import { loadValleyArt, BAKED_LIGHT } from './valley-art.js';
+import { forestTexture, FOREST } from './forest.js';
 import { buildShelter } from './spring-habitat.js';
 import { lilyGarden } from './lily-garden.js';
 import { springPlan, valleyFit } from './valley-layout.js';
@@ -15,12 +16,12 @@ import { buildSpring, WATER } from './spring.js';
 const SKY = /* glsl */ `
   // Only the distant mountains in the centre of the painting are sampled.
   // The matte continues into sky above and atmospheric haze below the peaks.
-  uniform float skyAxis;
+  uniform vec2 skyAxis;
   vec3 distanceView(vec3 p) {
     vec2 q=p.xy/vec2(5.5,3.4);
     // Centre the painted ridgeline in each arch. The old sine turned
     // back on itself above the pond, stretching a single column across it.
-    float localX=q.x-skyAxis*(2.*smoothstep(-.20,.20,q.x)-1.);
+    float localX=q.x-mix(skyAxis.x,skyAxis.y,smoothstep(-.20,.20,q.x));
     float u=.54+.086*2.6*localX*inversesqrt(1.+6.76*localX*localX);
     float v=clamp(.57+q.y*.56,.405,.862);
     vec3 c=texture2D(art,vec2(u,v)).rgb;
@@ -30,6 +31,8 @@ const SKY = /* glsl */ `
     c=mix(c,vec3(.24,.64,.99),smoothstep(.35,.9,q.y));
     float light=exp(-3.*length(q-vec2(-.57,.48)));
     c+=vec3(.88,.54,.12)*light*(.52+sunlight*.4);
+    vec4 trees=treeLine(p.xy);
+    c=mix(c,trees.rgb+vec3(.094,.086,.047)*light,trees.a*.86);
     vec2 flock=q-vec2(1.9-3.8*fract(time*.036+.12),.34+.058*sin(time*.7));
     if(abs(flock.x)<.19 && abs(flock.y)<.13) {
       for(int i=0;i<3;i++) {
@@ -93,10 +96,13 @@ function scenery(uniforms,kind) {
       varying vec2 st;
       uniform vec2 wallSize;
       uniform vec3 enchant;
-      uniform float time, wind, sunlight, bloom, sprout, pulse, harvestFocus;
+      uniform float time, wind, sunlight, bloom, sprout, pulse, harvestFocus, shopWarmth;
       uniform sampler2D art, atlas, bark;
       #ifdef BAKED
         ${BAKED_LIGHT}
+      #endif
+      #if defined(WATER) || defined(SKY)
+        ${FOREST}
       #endif
       #ifdef WATER
         ${WATER}
@@ -133,7 +139,7 @@ function scenery(uniforms,kind) {
             c*=mix(vec3(1.12,.96,.79),vec3(.76,.96,1.05),smoothstep(-.5,.75,pos.x));
             c*=.86+.4*sun+.21*sunlight;
             #if defined(LAND) && !defined(BAKED)
-              c+=st.x*vec3(1.18,.62,.09)*(.85+.1*sin(4.*time+pos.x*5.));
+              c+=st.x*vec3(1.18,.62,.09)*(.59+.52*shopWarmth+.07*sin(4.*time+pos.x*5.));
             #endif
           #endif
           float distanceFog=.12*smoothstep(.55,3.36,-pos.z)+.54*smoothstep(3.3,5.24,-pos.z);
@@ -204,8 +210,9 @@ export function createValley(w,h,art,magic,atlas,bark) {
   }
   b.start('Mountain horizon','sky');
   b.grid(1,1,(u,v)=>b.vertex([u-.5,v-.5,-5.45],0xffffff));
-  const uniforms={...magic,art:{value:art},atlas:{value:atlas},bark:{value:bark},
-    skyAxis:{value:fit.xAt(layout.centre(5.45),5.45)/5.5},
+  const forest=forestTexture();
+  const uniforms={...magic,forest:{value:forest},art:{value:art},atlas:{value:atlas},bark:{value:bark},
+    skyAxis:{value:[-1,1].map(side=>fit.xAt(side*layout.centre(5.45),5.45)/5.5)},
     pondLevel:{value:fit.anchors.Pool[1]},flightOrigin:{value:new Vector3(...fit.spring.nest)}};
   const lilies=lilyGarden(fit.spring,uniforms);
   fit.updateSpring=lilies.update;
@@ -221,5 +228,5 @@ export function createValley(w,h,art,magic,atlas,bark) {
     shore.geometry.setDrawRange(0,shore.geometry.index.count-shelterIndices);
   });
   return {mesh,fit,anchors:fit.anchors,get ready(){return artLoad.ready;},
-    dispose(){lilies.mesh.dispose();artLoad.dispose();}};
+    dispose(){forest.dispose();lilies.mesh.dispose();artLoad.dispose();}};
 }

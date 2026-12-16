@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { springMemory } from './spring-memory.js';
-import {orchard,FLIGHT,IMPACT,SETTLE,BLOOM,PLUCK,ARRIVE,DEPART,BOTTLES_PER_FRUIT} from './harvest-cycle.js';
+import {orchard,FLIGHT,RACK_CLEAR,IMPACT,SETTLE,BLOOM,PLUCK,ARRIVE,DEPART,BOTTLES_PER_FRUIT} from './harvest-cycle.js';
 
 function exercise(slots=[0,1,2,3,4,5,6,7]) {
   const tree=orchard(slots), log=[];
@@ -36,8 +36,13 @@ test('the first dose waits for release, survives rack change and stays on the vi
   const b=seal(11); b.held=true;tree.seal(b,11,1);
   step(5); b.held=false;b.state='returning';step(.5);
   assert.equal(log.length,0);assert.equal(tree.ready([b]),false);
-  b.state='rack';step(2.3);assert.ok(tree.ready([b]));
-  tree.detach([b]);step(90);
+  b.state='rack';step(RACK_CLEAR-.1);assert.equal(tree.ready([b]),false);
+  step(.2);assert.ok(tree.ready([b]));
+  const flight=b.harvest;
+  assert.equal(tree.detach([b]),b);
+  assert.equal(flight.bottle,b);
+  step(FLIGHT);assert.equal(flight.bottle,null);
+  step(90);
   assert.deepEqual(log.map(l=>l[0]),['launch','drink','retire']);
   assert.equal(tree.fruits.get(11).units,1);
   assert.equal(tree.count,0);assert.equal(tree.jobs.length,0);
@@ -70,20 +75,20 @@ test('full fruit waits for the previous bird to leave and the rack remains playa
   const {tree,log,step,seal,feed}=exercise();
   for(const hex of [1,2,3]) feed(hex,7);
   const rack=[1,2,3].map(seal);
-  step(7);assert.ok(tree.ready(rack));tree.detach(rack);
-  step(60);
+  step(2*FLIGHT+RACK_CLEAR+.1);assert.ok(tree.ready(rack));tree.detach(rack);
+  step(3*(BLOOM+ARRIVE+DEPART+2)+SETTLE);
   assert.deepEqual(log.filter(([e])=>e==='deliver').map(([, ,hex])=>hex),[1,2,3]);
   assert.equal(tree.count,3);assert.equal(tree.jobs.length,0);
 });
 
 test('undo retracts only the new dose, including during flight or after shop delivery',()=>{
-  for(const wait of [.1,1.7,4.5,5,8,11,14,18,25]) {
+  for(const wait of [.1,1.7,4.5,5,8,11,14,18,25,29,36]) {
     const {tree,step,seal,feed}=exercise();
     feed(7,7);const b=seal(7);
     step(wait);tree.cancel(b);step(22);
     assert.equal(tree.count,0);assert.equal(tree.jobs.length,0);
     assert.equal(tree.fruits.get(7).units,7);
-    tree.seal(b,7,1);step(25);assert.equal(tree.count,1);
+    tree.seal(b,7,1);step(30);assert.equal(tree.count,1);
   }
   const {tree,step,seal}=exercise();
   const b=seal(6);step(9);tree.cancel(b);
@@ -93,8 +98,8 @@ test('undo retracts only the new dose, including during flight or after shop del
 test('two short crown tips preserve six separate counters through a busy harvest',()=>{
   const {tree,step,seal}=exercise([0,1]);
   const rack=Array.from({length:48},(_,i)=>seal(i%6));
-  step(110);assert.ok(tree.ready(rack));tree.detach(rack);
-  step(100);
+  step(48*FLIGHT);assert.ok(tree.ready(rack));tree.detach(rack);
+  step(6*(BLOOM+ARRIVE+DEPART+1));
   assert.equal(tree.count,6);assert.equal(tree.stock.size,6);
   assert.equal(tree.jobs.length,0);
   assert.equal(tree.fruits.size,0);
@@ -118,7 +123,7 @@ test('the ninth dose waits for pickup then feeds a new fruit while the bird flie
   assert.ok(tree.ready([ninth]));
   assert.equal(tree.fruits.get(2).units,8);
   assert.equal(ninth.harvest.flow,-1);
-  step(4);
+  step(BLOOM+PLUCK-2);
   assert.ok(ninth.harvest.flow>=0);
   assert.equal(tree.fruits.get(2).units,0);
   step(18);
@@ -138,7 +143,7 @@ test('a pour delays the ripe cue and each bird comes home before the next cue',(
   const advance=(seconds,pouring)=>{
     for(let i=0;i<seconds*60;i++){t+=1/60;tree.update(1/60,events,pouring);}
   };
-  advance(10,true);
+  advance(FLIGHT+IMPACT+SETTLE+.1,true);
   assert.ok(tree.ready(rack));
   assert.equal(tree.fruits.get(1).units,8);
   assert.equal(tree.fruits.get(2).units,8);
@@ -147,7 +152,7 @@ test('a pour delays the ripe cue and each bird comes home before the next cue',(
   advance(1,false);
   advance(2,true);
   assert.equal(cues.length,1);
-  advance(36,false);
+  advance(2*(BLOOM+ARRIVE+DEPART+1),false);
   assert.deepEqual(cues.map(c=>c.slice(0,2)),[
     ['ripen',1],['depart',1],['deliver',1],['ripen',2],['depart',2],['deliver',2]
   ]);
@@ -161,21 +166,22 @@ test('pond history counts delivered colours once and reverses the last delivery 
   const [first,second]=memory.buds;
   feed(first.hex,7);
   const b=seal(first.hex);
-  step(10);
+  const delivery=IMPACT+SETTLE+BLOOM+ARRIVE;
+  step(delivery-1);
   assert.equal(memory.update(tree.stock,6),0);
-  step(7);
+  step(2);
   assert.equal(memory.update(tree.stock,2.6),1);
   assert.ok(first.open>0 && first.open<1);
   tree.cancel(b);
   assert.equal(memory.update(tree.stock,3),0);
   assert.equal(first.open,0);
   tree.seal(b,first.hex,1);
-  step(25);tree.detach([b]);
+  step(delivery+.5);tree.detach([b]);
   memory.update(tree.stock,6);
   assert.equal(first.open,1);
   feed(first.hex,7);
   const repeat=seal(first.hex);
-  step(22);
+  step(delivery+DEPART+1);
   assert.equal(tree.count,2);
   assert.equal(memory.update(tree.stock,1),1);
   tree.cancel(repeat);

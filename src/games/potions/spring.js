@@ -81,8 +81,15 @@ export const WATER = /* glsl */ `
     vec3 reflected=reflect(-view,n);
     float fresnel=pow(1.-clamp(dot(view,n),0.,1.),3.);
     vec3 sky=texture2D(art,vec2(.544+.083*sin(reflected.x*6.),clamp(.47+.65*reflected.y,.42,.855))).rgb;
-    vec3 c=mix(vec3(.058,.355,.317),vec3(.008,.148,.122),depth);
-    c=mix(c,sky*vec3(.59,.84,1.),.055+.21*fresnel);
+    // Follow the reflected ray to the same fixed tree line as the sky.
+    // Small surface ripples break up the silhouette without moving the bank.
+    vec2 hit=p.xy+reflected.xy*(5.45+p.z)/max(.15,-reflected.z);
+    vec4 trees=treeLine(hit);
+    sky=mix(sky,trees.rgb,trees.a*.86);
+    vec3 c=mix(vec3(.061,.321,.286),vec3(.008,.135,.128),depth);
+    c=mix(c,sky*vec3(.59,.84,1.),.099+.34*fresnel);
+    float lace=1.-smoothstep(.02,.27,abs(drift+.57*chop));
+    c+=vec3(.044,.057,.031)*lace*(1.-depth)*smoothstep(.02,.19,depth);
     float sun=pow(max(0.,dot(reflected,normalize(vec3(.42,.33,-.85)))),290.);
     c+=sun*vec3(.60,.54,.29)*(.23+.17*current+.055*drift)+.007*current;
     float rim=1.-smoothstep(.0,.29,depth);

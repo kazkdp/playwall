@@ -89,7 +89,7 @@ export function createLighting(w,h,sunlight,bark) {
         #ifdef LIVING_BARK
           // Roll off lantern hot spots without crushing the grain or
           // changing the light on the shelf and the puzzle glass.
-          vec3 sap=(p-veinCentre)/vec3(.067,.093,.064);
+          vec3 sap=(p-veinCentre)/vec3(.097,.121,.083);
           float moving=max(0.,1.-dot(sap,sap));
           if(p.z>.067) outgoingLight=heartLight(outgoingLight,p-heartCentre,nectarLight,diffuseColor.rgb);
           outgoingLight+=veinLight*moving*moving;

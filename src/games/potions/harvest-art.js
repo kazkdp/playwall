@@ -57,7 +57,7 @@ export function sculpt() {
     g.computeVertexNormals();
     return g;
   }
-  return {surface,oval,box,twig,geometry};
+  return {surface,oval,box,twig,geometry,count:()=>xyz.length/3};
 }
 
 export function harvestArt(parent,magic) {
@@ -71,14 +71,20 @@ export function harvestArt(parent,magic) {
     const {glass=false,water=false,nectar=false,pool=false,bark=null}=options;
     const data=new InstancedBufferAttribute(new Float32Array(capacity),1).setUsage(DynamicDrawUsage);
     geo.setAttribute('amount',data);
-    const petal=options.petal ? {PETAL:1} : {};
+    const defines=options.garden ? {ROOT_GARDEN:1} : options.stock ? {STOCK:1}
+      : glass ? {GLASS:1} : water ? {LIQUID:1} : pool ? {POOL:1} : nectar ? {NECTAR:1}
+      : bark ? {BARK:1} : options.petal ? {PETAL:1} : {};
     const material=new ShaderMaterial({
       uniforms:{...magic,atlas:{value:bark}},vertexColors:true,side:DoubleSide,
       transparent:glass,depthWrite:!glass,forceSinglePass:true,
-      defines:glass?{GLASS:1}:water?{LIQUID:1}:pool?{POOL:1}:nectar?{NECTAR:1}:bark?{BARK:1}:petal,
+      defines,
       vertexShader:`
         ${HOME_VERTEX}
         attribute float amount;
+        #ifdef ROOT_GARDEN
+          attribute vec4 bud;
+          uniform float season;
+        #endif
         #ifdef PETAL
           varying vec2 petalUV;
         #endif
@@ -92,6 +98,9 @@ export function harvestArt(parent,magic) {
           value=amount;
           st=uv;
           vec3 v=position;
+          #ifdef ROOT_GARDEN
+            if(bud.w>0.) v=mix(bud.xyz,position,smoothstep(bud.w,bud.w+.17,season));
+          #endif
           #ifdef PETAL
             // The artist and fallback petals share the same hinge and
             // dimensions. Keep this independent of the baked atlas UVs.
@@ -133,12 +142,17 @@ export function harvestArt(parent,magic) {
             n=m*(outward/max(stretch,vec3(.0000001)));
             paint=instanceColor;
           #else
-            #ifdef LIQUID
+            #ifdef ROOT_GARDEN
+              n=normal;
+            #elif defined(LIQUID)
               n=normalMatrix*mat3(instanceMatrix)*vec3(radius*position.x,-cos(theta)/.9,radius*position.z);
             #else
               n=normalMatrix*mat3(instanceMatrix)*normal;
             #endif
             paint=color*instanceColor;
+            #ifdef STOCK
+              if(uv.x>1.5) paint=color;
+            #endif
           #endif
           eye=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz;
           gl_Position=gardenProjection(modelViewMatrix*vec4(local,1.));
@@ -157,13 +171,16 @@ export function harvestArt(parent,magic) {
         uniform vec2 wallSize;
         uniform float time;
         uniform sampler2D atlas;
+        #ifdef ROOT_GARDEN
+          uniform vec3 nectarLight,heartCentre;
+        #endif
         void main(){
           if(inHomeView()) discard;
           if(local.z<0.) {
             vec2 hit=mix(eye.xy,local.xy,eye.z/max(.001,eye.z-local.z));
             if(eye.z<=0. || any(greaterThan(abs(hit),wallSize*.5))) discard;
           }
-          #ifdef ATLAS
+          #if defined(ATLAS) || defined(ROOT_GARDEN)
             vec3 N=normalize(n), V=normalize(eye-local);
           #else
             vec3 N=normalize(n), V=normalize(-toFragment);
@@ -212,8 +229,34 @@ export function harvestArt(parent,magic) {
             c+=paint*(.18+.57*value)*bounce;
             c+=vec3(.063,.04,.012)*rim*max(0.,N.y)*max(0.,folds);
           #endif
+          #ifdef ROOT_GARDEN
+            vec3 h=local-heartCentre;
+            if(st.x<1.5) {
+              c*=.22+1.45*texture2D(atlas,vec2(st.x+.046*sin(st.y*8.),st.y*.83)).rgb;
+            } else if(st.x<3.5) {
+              c*=.53+.94*texture2D(atlas,h.xy*9.+h.z*2.).r;
+            } else if(st.x>5.5 && st.y>.46) {
+              if(st.x<7.5) {
+                vec2 spot=vec2(st.x*9.+.37*floor(st.y*5.),st.y*5.);
+                float freckles=1.-smoothstep(.12,.245,length(fract(spot)-.5));
+                c=mix(c,vec3(.97,.84,.57),freckles*(1.-smoothstep(.79,.94,st.y)));
+              } else {
+                float core=1.-smoothstep(.47,.86,st.y);
+                c+=paint*(.19+.21*core+.08*sin(1.43*time+st.x*3.));
+                c+=vec3(.38,.3,.14)*core*core;
+              }
+            }
+            float scatter=max(0.,1.-length(h*vec3(5.6,9.,6.)));
+            c+=nectarLight*(.74+.22*sun)*scatter*scatter;
+          #endif
           #ifdef BARK
             c*=.36+texture2D(atlas,st).rgb*1.87;
+          #endif
+          #ifdef STOCK
+            if(st.x<1.5) {
+              float glint=pow(max(0.,dot(N,vec3(-.42,.48,.77))),9.);
+              c=paint*(1.16+.4*sun)+vec3(.53,.86,.91)*edge*edge+glint*.71;
+            }
           #endif
           #ifdef GLASS
             float rim=pow(edge,2.);
@@ -256,7 +299,13 @@ export function harvestArt(parent,magic) {
             float glint=smoothstep(-.24,.83,drift-.39*q.y);
             float light=.88*crest+.41*gleam+.13*window+(.066*echo+.23*lip)*glint;
             c=paint*(.81-.47*st.y+.12*drift+.52*wake);
-            c+=mix(paint,vec3(1.,.94,.72),.77)*light;
+            float idle=1.-smoothstep(.10,.45,max(max(paint.r,paint.g),paint.b));
+            vec3 pearl=mix(vec3(.48,.95,.94),vec3(.75,.61,1.),.5+.5*drift);
+            c+=mix(paint,mix(vec3(1.,.94,.72),pearl,idle),.77)*light;
+            c+=idle*pearl*(.021+.059*glint)*(.35+lip+echo);
+            float swirl=sin(11.*radius-1.24*time+3.*q.x)+sin(9.*q.y+.67*time);
+            c+=idle*vec3(.023,.144,.138)*(.37+.63*glint)
+              *(1.-smoothstep(.32,.84,radius))*(.47+.25*swirl);
             c+=paint*vec3(.32,.09,.024)*(1.-smoothstep(0.,.82,st.y));
           #endif
           #ifdef NECTAR

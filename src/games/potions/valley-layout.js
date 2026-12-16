@@ -79,10 +79,15 @@ export function valleyFit(w,h) {
   // Limit the distortion of the building on unusually tall or short walls.
   // Keep the threshold seated on the ground and adjust the smoke with it.
   const houseY=min(1.3*sx,1.65*sy,max(.76*sx,sy));
+  const shopEye=1.57+.15*smooth(.60,1.10,w);
   function xAt(x,d) {
     const u=x/source.spread(d);
-    if(abs(u)<inner) return u*trunk*target.spread(d);
-    return (Math.sign(x)*target.axis+(u-Math.sign(x)*source.axis)*sx)*target.spread(d);
+    // Aim the shop down the centre of the left opening at 1.72 m.
+    // Shear the whole hill together, preserving countertop width, the
+    // near sill and all of the pond. Taper across the hidden trunk.
+    const shift=target.axis*d*(1/target.eye-1/shopEye)*saturate(-u/inner);
+    if(abs(u)<inner) return u*trunk*target.spread(d)+shift;
+    return (Math.sign(x)*target.axis+(u-Math.sign(x)*source.axis)*sx)*target.spread(d)+shift;
   }
   function yAt(y,house) {
     return house ? source.floor*sy+(y-source.floor)*houseY : y*sy;

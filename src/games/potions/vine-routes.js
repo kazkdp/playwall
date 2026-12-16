@@ -5,7 +5,7 @@ import { heartSeat, VINES_PER_SIDE } from './room-garden.js';
 import { trunkRadius } from './tree-shape.js';
 
 const {min,max,sin,cos,PI} = Math;
-export const TRAVEL = 2.32;
+export const TRAVEL = 5.5;
 
 // Leave the heart quickly. Approach the hanging bud at one tenth the
 // initial speed. The time after arrival drives petals and the fading wake.

@@ -57,11 +57,25 @@ test('fitted valley keeps the door seated and the pond at the waterline across t
       assert.ok([x,y,z].every(Number.isFinite),name);
       assert.equal(z,source.anchors[name][2]);
       if(w===source.w && h===source.h) {
-        assert.ok(Math.abs(x-source.anchors[name][0])<1e-9);
+        if(x>=0) assert.ok(Math.abs(x-source.anchors[name][0])<1e-9);
         assert.ok(Math.abs(y-source.anchors[name][1])<1e-9);
       }
     }
-    assert.ok(Math.abs(anchors.Door[0]+layout.centre(layout.depth))<1e-9);
+    assert.equal(anchors.Door[0],xAt(-source.centre(source.depth),source.depth));
+    // The same door must still be visible after stepping back from a pour.
+    for(const eyeZ of [1.1,1.48,2.1]) for(const eyeX of [-.032,.032]) {
+      const x=eyeX+(anchors.Door[0]-eyeX)*eyeZ/(eyeZ+layout.depth);
+      assert.ok(Math.abs(x+layout.axis)<layout.gap*.5,`Door outside ${w} m wall at ${eyeZ} m`);
+    }
+    // Both steps of the display need to stay inside the opening. The
+    // width of the foreground bark takes up part of each side.
+    if(w>=1.1) for(const eyeZ of [1.1,2.1]) for(const eyeX of [-.032,.032]) {
+      for(const dx of [-.34,-.20]) for(const dz of [.113,.216]) {
+        const [x,,z]=source.home(dx,.13,dz);
+        const screen=eyeX+(xAt(x,-z)-eyeX)*eyeZ/(eyeZ-z);
+        assert.ok(Math.abs(screen+layout.axis)<layout.gap*.435,`Display clipped at ${w}, ${eyeZ}`);
+      }
+    }
     assert.equal(yAt(source.floor,true),yAt(source.floor,false));
     assert.ok(Math.abs(anchors.Pool[1]-layout.water)<1e-9);
     for(const d of [0,source.landing,source.depth,source.lip]) {

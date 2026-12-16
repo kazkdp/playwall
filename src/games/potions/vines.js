@@ -5,6 +5,7 @@ import {
   Mesh, ShaderMaterial, Vector3,
 } from '@iwsdk/core';
 
+import { crownPaths, plantCrown } from './crown.js';
 import { Curve } from 'three';
 import { VINE_COUNT, homeClearance, sideShoots, HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
 import { botany, BLADE } from './vine-botany.js';
@@ -128,7 +129,7 @@ export function sway(point, time, amount, magic, joint=point) {
   return point;
 }
 
-export function growGarden(room, paths, magic, bark) {
+export function growGarden(room, paths, magic, bark, space) {
   const xyz = [], centres = [], rgb = [], motion = [], veins = [], indices = [];
   const shade = new Color(), dew=[];
   // Delay bands select the growth driver. Base, emerald, magenta and
@@ -294,6 +295,13 @@ export function growGarden(room, paths, magic, bark) {
       }
     }
   }
+  slot=-1;
+  distance=stripe=weight=0;
+  const {x:w,y:h}=magic.wallSize.value;
+  for(const stem of crownPaths(w,h,space,magic.home.value)) {
+    channel=stem.kind==='wall' ? 0 : 6;
+    plantCrown(stem,surface,vertex,{leaf,bell,curl});
+  }
   const geometry = new BufferGeometry();
   for (const [key,data,size] of [['position',xyz,3],['vein',veins,2],['joint',centres,3],['tint',rgb,3],['motion',motion,4],['routeUV',pathsUV,4]]) {
     geometry.setAttribute(key,new Float32BufferAttribute(data,size));
@@ -344,7 +352,7 @@ export function growGarden(room, paths, magic, bark) {
       ${HOME_VERTEX}
       uniform float growth, pulse, bloom, sprout, season, harvestFocus;
       uniform vec2 lean;
-      uniform vec3 enchant, head, left, right;
+      uniform vec3 enchant, head, left, right, veinCentre, veinLight;
       uniform float homeReach;
       varying vec3 colour,lightInGrain;
       varying float opened;
@@ -374,13 +382,16 @@ export function growGarden(room, paths, magic, bark) {
           if(sapActive>.5 && packet.w>=0.) {
             float delta=packet.w-routeUV.y;
             float lit=smoothstep(-.015,.016,delta);
-            float front=1.-smoothstep(.006,.054,abs(delta));
-            float trail=lit*(1.-smoothstep(.05,.36,delta));
-            float thread=lit*(1.-smoothstep(1.,1.64,packet.w));
+            float front=1.-smoothstep(.014,.082,abs(delta));
+            float trail=lit*(1.-smoothstep(.075,.47,delta));
+            float thread=lit*(1.-smoothstep(1.,1.84,packet.w));
             float glint=.82+.18*sin(33.*routeUV.y-5.*time+float(slot));
-            sapLight+=packet.rgb*(front*(.52+.89*fibre)+trail*(.17+.52*fibre)
-              +thread*(.089+.31*fibre*glint));
-            sapLight+=vec3(.64,.54,.31)*fibre*front*front;
+            // A saturated body reads across the room. Only the narrow
+            // leading fibre catches white, so pink and orange stay distinct.
+            float energy=front*(1.28+1.45*fibre)+trail*(.52+.98*fibre)
+              +thread*(.19+.58*fibre*glint);
+            if(vein.y>=0.) energy*=.36+.49*(1.-vein.y);
+            sapLight+=packet.rgb*energy+vec3(.64,.57,.46)*fibre*front*front;
           }
         }
         if(motion.x>=6.) {
@@ -439,7 +450,10 @@ export function growGarden(room, paths, magic, bark) {
           colour*=vec3(.94+.13*bias,1.,1.07-.16*bias);
           colour+=vec3(.049,.053,.008)*vein.x*vein.x*vein.y;
         }
-        if(slot<0) colour+=(glow*.23+wave*.34)*enchant;
+        if(slot<0) {
+          vec3 d=joint-veinCentre;
+          colour+=(glow*.23+wave*.34)*enchant+veinLight*max(0.,1.-dot(d,d)*36.);
+        }
         else colour*=1.-.46*min(1.,max(max(sapLight.r,sapLight.g),sapLight.b));
         colour+=vec3(.72,.24,.056)*ember;
         if(vein.y> -7.) colour*=1.-.14*harvestFocus;
@@ -470,6 +484,10 @@ export function growGarden(room, paths, magic, bark) {
           // The travelling colour catches the central rib as it passes.
           sap*=.22+.93*(1.-smoothstep(.0,.23,abs(leafUV.x)));
         }
+        // Ease bright peaks towards the display limit instead of clipping
+        // the strongest channel long before the others.
+        float peak=max(sap.r,max(sap.g,sap.b));
+        sap*=min(1.,1.16/max(.01,peak));
         gl_FragColor=vec4(c+sap,1.);
         #include <colorspace_fragment>
       }`,

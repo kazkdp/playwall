@@ -1,0 +1,111 @@
+// Scenery growing independently of the eight fruit-bearing routes. Heights
+// are relative to the locked wall, including the scanned ceiling and floor.
+import { CatmullRomCurve3, Vector3 } from 'three';
+import { trunkRadius, boughY } from './tree-shape.js';
+
+const {min,max,sin,cos,PI}=Math;
+const mix=(a,b,t)=>a+(b-a)*t;
+
+export function crownPaths(w,h,space,home) {
+  const ceiling=(space?.ceilY??1.2)-.13;
+  const clear=(space?.floorY??-1.4)+2.26;
+  const reach=space?.scanned ? min(1.74,space.z1-.16) : 1.31;
+  const paths=[];
+  const r=trunkRadius(w),scale=min(1.28,w/1.08,h/.67);
+  for(const side of [-1,1]) {
+    let seed=side<0?311:577;
+    function add(points,begin,end,radius,rings,count,kind,baseFlex=0,tipFlex=0) {
+      const curve=new CatmullRomCurve3(points.map(([x,y,z])=>new Vector3(side*x,y,z)));
+      const stem={curve,radius,rings,count,kind,side,seed:seed+=31,scale,
+        start:t=>mix(begin,end,t),flex:t=>mix(baseFlex,tipFlex,t)};
+      paths.push(stem);
+      return stem;
+    }
+    // A thin, rooted ivy traces the inner reveal. Shorter outer sprays
+    // stop before the pull lane. The shelf and the jewels stay clear.
+    const edge=w*.488, inner=r+.013*scale;
+    add([[inner+.035*scale,h*.425,.01],[inner,h*.33,.055],
+      [inner+.012*scale,h*.19,.060],[inner-.004*scale,h*.09,.056],
+      [inner+.007*scale,h*(side<0?.006:-.077),.059]],.04,.38,.005*scale,22,10,'wall',0,.09);
+    for(const dir of [-1,1]) {
+      const y=dir*h*.463;
+      const end=dir>0 ? max(.035*h,side>0?home.y+.204:0) :
+        min(-.039*h,side>0?home.y-.204:0);
+      if(dir*(y-end)<.09) continue;
+      add([[edge-.034*scale,y,.004],[edge,mix(y,end,.28),.045],
+        [edge-.009*scale,mix(y,end,.53),.053],[edge+.003,mix(y,end,.8),.044],
+        [edge-.014*scale,end,.052]],.02,.43,.006*scale,24,
+        max(4,min(13,Math.round(Math.abs(y-end)/.031))),'wall',0,.11);
+    }
+    const x=min(.33,max(.12,w*(side<0?.139:.157)));
+    const start=boughY(side*x,w,h);
+    const bound=space?.scanned ? (side<0?-space.x0:space.x1)-.136 : .67;
+    if(bound<x+.055 || ceiling<start+.105) continue;
+    if(ceiling<clear+.008 || reach<.65) {
+      // In a low room grow along the crown itself, never down towards
+      // the player's face. Leave a margin for the full leaf and sway.
+      if(reach>.22) {
+        const end=min(bound,w*.416), top=min(ceiling,start+.22);
+        add([[x,start,.03],[x+.024,top-.057,.069],
+          [mix(x,end,.56),top-.019,.114],[end,top-.069,.147],
+          [end-.042,top-.102,.143]],side<0?.02:.13,.84,.009,26,12,'crest',0,.36);
+      }
+      continue;
+    }
+    const z=reach*(side<0?.93:1);
+    const span=min(bound-.036,side<0?.55:.46);
+    const depth=ceiling-clear;
+    // Rise against the wall before turning towards the room. Keep the
+    // difference between the two silhouettes even in a narrow scan.
+    const arm=add([[x,start,.03],[x+.041,mix(start,ceiling,.46),.083],
+      [x-.022,ceiling-.041,.19],[span*.64,ceiling-.017,z*.47],
+      [span,ceiling-.30*depth,z*.71],[span*.66,ceiling-.08*depth,z*.91],
+      [span*.36,ceiling-.16*depth,z],[span*.28,ceiling-.31*depth,z-.037]],
+      side<0?.006:.061,side<0?.69:.77,.014,56,26,'arm',0,.51);
+    for(let i=0;i<3;i++) {
+      // A fork shares a real ring, its opening time and its wind weight.
+      const fork=(side<0?[28,40,50]:[25,36,52])[i]/arm.rings;
+      const p=arm.curve.getPointAt(fork);
+      const drop=min(p.y-clear,.19+.086*sin(4.4*i+side));
+      if(drop<.081 || p.z<.21) continue;
+      const a=p.x*side,d=(i===1?-1:1)*.027;
+      const shoot=add([[a,p.y,p.z],[a+d,p.y-.013,p.z+.049],
+        [a+.4*d,p.y-.58*drop,p.z+.077],[a-.6*d,p.y-drop,p.z+.052]],
+        arm.start(fork)+.035,.71+.076*i+(side>0?.017:0),.0046,16,
+        drop>.15?7:5,'drop',arm.flex(fork),.91);
+      shoot.parent=arm;
+      shoot.fork=fork;
+    }
+  }
+  return paths;
+}
+
+export function plantCrown(stem,surface,vertex,{leaf,bell,curl}) {
+  const {curve,rings,side,kind,count,seed,radius,start,flex}=stem;
+  const wall=kind==='wall', arm=kind==='arm';
+  const frames=curve.computeFrenetFrames(rings,false);
+  const p=new Vector3(),centre=new Vector3();
+  surface(arm?6:5,rings,(u,t)=>{
+    const i=Math.round(t*rings), a=2*PI*u+.7*sin(7*t);
+    if(!u) curve.getPointAt(t,centre);
+    const r=radius*(1-.923*t)*(1+.104*sin(3*a+17*t)+.061*cos(35*t));
+    p.copy(centre).addScaledVector(frames.normals[i],r*cos(a)).addScaledVector(frames.binormals[i],r*sin(a));
+    vertex(p,centre,arm && t<.31 ? 0x7c5634 : t<.61 ? 0x516735 : 0x669434,
+      .68+.28*(p.y-centre.y)/r+.2*(p.z-centre.z)/r,start(t),.033,flex(t),0,u,-7-t);
+  });
+  for(let j=1;j<=count;j++) {
+    const t=Math.round(j*rings/count)/rings,id=seed+j;
+    const joint=curve.getPointAt(t), sign=j%2?side:-side;
+    const dir=new Vector3(sign*(.72+.26*cos(id*1.7)),arm?-.61+.48*sin(id):-.27+.47*sin(id),
+      wall?.11+.09*cos(id):.66*sin(id*2.4)).normalize();
+    const size=(arm?.115:wall?.069*stem.scale:.072)*(1+.215*cos(id*1.84))*(1-.36*t);
+    const delay=start(t)+.018;
+    leaf(joint,dir,size,delay,flex(t),id,j===count || id%4===1);
+    if(j%3===1 || j===count) {
+      dir.set(-dir.x,dir.y-.32,wall?.1:.55).normalize();
+      leaf(joint,dir,size*.71,delay+.012,flex(t),id+7,true);
+    }
+    if(arm && (j===11 || j===21)) curl(joint,dir,.094,delay+.015,flex(t),id);
+    if(kind==='drop' && j===count) bell(joint,.037+.006*cos(id),delay,flex(t),id,true);
+  }
+}

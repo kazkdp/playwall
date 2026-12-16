@@ -3,9 +3,11 @@
 import { TRAVEL } from './vine-routes.js';
 
 export const BOTTLES_PER_FRUIT=8;
-export const FLIGHT=2.16, FEED=1.37, IMPACT=FEED+.10;
-export const FILL_TIME=1.08, SETTLE=TRAVEL+FILL_TIME;
-export const BLOOM=1.42, PLUCK=4.25, CLEAR=PLUCK+.55, ARRIVE=9.45, DEPART=3.65, WALK=5.6;
+export const RACK_CLEAR=1.55, FEED=2.12, IMPACT=FEED+.16, EMPTY=FEED+1.8, FLIGHT=4.5;
+export const FILL_TIME=2.2, SETTLE=TRAVEL+FILL_TIME;
+export const BLOOM=3, PLUCK=6.5, CLEAR=PLUCK+.76, ARRIVE=PLUCK+8, DEPART=5;
+// The last puff lives for a full chimney cycle after emission ends.
+const SMOKE_END=1.63+1/.17;
 
 export function orchard(slots) {
   const jobs=[], stock=new Map(), fruits=new Map();
@@ -13,7 +15,7 @@ export function orchard(slots) {
   function seal(bottle,hex,note) {
     if(bottle.harvest) return;
     const job={id:serial++,hex,note,bottle,slot:null,age:-1,flow:-1,
-      settled:false,ripeAge:-1,trip:-1,walk:-1,delivered:false};
+      settled:false,ripeAge:-1,trip:-1,delivered:false};
     bottle.harvest=job;
     jobs.push(job);
   }
@@ -40,10 +42,19 @@ export function orchard(slots) {
     bottle.harvest=null;
   }
   function detach(bottles) {
+    let airborne=null;
     for(const b of bottles) if(b.harvest) {
-      if(b.harvest.age<FLIGHT) cancel(b);
-      else { b.harvest.bottle=null; b.harvest=null; }
+      const j=b.harvest;
+      if(j.age<RACK_CLEAR) cancel(b);
+      else {
+        // The last bottle can finish pouring over the roots while a
+        // fresh rack opens. The visual is released on retirement.
+        if(j.age<FLIGHT) { j.detached=true; airborne=b; }
+        else j.bottle=null;
+        b.harvest=null;
+      }
     }
+    return airborne;
   }
   function at(slot) {
     for(const f of fruits.values()) if(f.slot===slot) return f;
@@ -92,7 +103,10 @@ export function orchard(slots) {
       const prev=j.age;
       j.age+=dt;
       if(prev<FEED && j.age>=FEED) events.drink(j);
-      if(prev<FLIGHT && j.age>=FLIGHT) events.retire(j);
+      if(prev<FLIGHT && j.age>=FLIGHT) {
+        events.retire(j);
+        if(j.detached) j.bottle=null;
+      }
       // Even if every tip is busy, release the rack on time. The
       // colour waits in the heart until its own branch is available.
       if(j.age<IMPACT || (j.flow<0 && !startFlow(j))) continue;
@@ -130,15 +144,14 @@ export function orchard(slots) {
         stock.set(j.hex,(stock.get(j.hex)??0)+1);
         events.deliver(j);
       }
-      if(j.delivered) j.walk=j.trip-ARRIVE;
     }
     for(let i=jobs.length-1;i>=0;i--) {
       const j=jobs[i];
-      if((j.settled && j.fruit.ripe!==j) || j.walk>WALK) jobs.splice(i,1);
+      if((j.settled && j.fruit.ripe!==j) || j.trip>ARRIVE+Math.max(SMOKE_END,DEPART)) jobs.splice(i,1);
     }
   }
   return {jobs,fruits,stock,seal,cancel,detach,update,
     get count(){let n=0;for(const k of stock.values()) n+=k;return n;},
-    ready(bottles){return bottles.every(b=>!b.held && (!b.done || b.harvest?.age>=FLIGHT));},
+    ready(bottles){return bottles.every(b=>!b.held && (!b.done || b.harvest?.age>=RACK_CLEAR));},
   };
 }

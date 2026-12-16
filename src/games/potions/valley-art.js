@@ -27,6 +27,9 @@ export const BAKED_LIGHT = /* glsl */ `
     vec3 light=vec3(.61,.69,.78)+vec3(1.04,.88,.64)*key;
     vec3 spec=mix(vec3(.22),albedo,orm.b)*gleam*(1.-orm.g);
     vec3 windows=glow*(1.25+.14*sin(time*4.+p.x*9.))*(1.+.22*enchant);
+    if(region>4.5 && region<5.5 && p.x<0.) {
+      windows*=vec3(.69,.61,.51)+shopWarmth*vec3(.92,.68,.31);
+    }
     vec3 c=(light*albedo+spec)*mix(.38,1.,orm.r)+windows;
     if((region>.5 && region<1.5) || (region>5.5 && p.y<pondLevel+.05)) {
       // A wet band on exposed slate. Preserve green lily pads and petals.
@@ -43,16 +46,6 @@ export const BAKED_LIGHT = /* glsl */ `
       c*=.84+min(.48,streak*1.62);
       c=mix(c,vec3(.12,.19,.042)*(.6+key),moss*(tree?.22:.38));
     }
-    if(region>3.5 && region<4.5) {
-      // Let warm tips break through the cool morning mist. Fix the
-      // pattern in world space so the distant layers stay still in stereo.
-      vec2 grain=vec2(p.x+.39*p.z,p.y-.18*p.x);
-      float tuft=texture2D(bark,grain*vec2(.79,1.68)).r;
-      float edge=smoothstep(.015,.48,n.y+.42*tuft);
-      c=c*(.73+.6*tuft)+vec3(.089,.108,.035)*edge*tuft;
-      float mist=(1.-smoothstep(.0,.74,p.y))*.16;
-      c=mix(c,vec3(.39,.54,.51),.065+.16*smoothstep(3.5,5.3,-p.z)+mist);
-    }
     return c*contact;
   }
 `;
@@ -67,25 +60,17 @@ function fitModel(parts,fit,roots) {
   let i=0;
   for(const part of parts) {
     const region=part.name==='SpringSanctuary' ? 6 : part.name==='SteppingStones' ? 1 : part.name.startsWith('Garden') ? 2 :
-      part.name.startsWith('Old') ? 3 : part.name.startsWith('Distant') ? 4 : part.name.startsWith('Meadow') ? 0 : 5;
+      part.name.startsWith('Old') ? 3 : part.name.startsWith('Meadow') ? 0 : 5;
     const house=/^(Apothecary|Shingles)/.test(part.name);
     const end=i+part.geometry.attributes.position.count;
     for(;i<end;i++) {
       const x=position.getX(i), y=position.getY(i), d=-position.getZ(i);
       // Bend trunks progressively above the root flare, keeping each
-      // base and its contact shading fixed. Slightly vary the fir skyline.
+      // base and its contact shading fixed.
       const lift=Math.max(0,y/fit.source.h+.27);
-      let bend=region===3 ? .023*lift*Math.sin(lift*6+d) : 0;
+      const bend=region===3 ? .023*lift*Math.sin(lift*6+d) : 0;
       const px=fit.xAt(x,d);
       let py=fit.yAt(y,house);
-      if(region===4) {
-        // Stagger the firs and droop individual skirts. Keep the ground
-        // and trunk feet in their fitted positions.
-        const sway=Math.sin(3.4*x+2.7*d);
-        const crown=Math.min(1,lift*2);
-        bend=.054*lift*sway+.024*crown*Math.sin(16*x+9*d);
-        py+=fit.sy*fit.source.h*lift*(.084*sway+.042*Math.cos(21*d-12*x)-.105);
-      }
       if(region===2) {
         // Settle the flagstones in patches, leaving the fence tops alone.
         const elevation=y-fit.source.ground(x,d);
@@ -113,41 +98,6 @@ function fitModel(parts,fit,roots) {
     }
   }
   return geometry;
-}
-
-// Sample a narrow strip of the fitted flagstones once. Span cracks
-// between stones so a foot cannot drop down to the soil in one frame.
-function walkSurface(model,fit) {
-  const {position:p,habitat}=model.attributes, index=model.index.array;
-  const {source,xAt,yAt}=fit;
-  const step=.0125, count=Math.ceil(source.depth/step)+1;
-  const centre=new Float32Array(count), height=new Float32Array(count);
-  for(let i=0;i<count;i++) {
-    const d=i*step,x=source.path(d);
-    centre[i]=xAt(x,d);
-    height[i]=yAt(source.ground(x,d),false);
-  }
-  for(let i=0;i<index.length;i+=3) {
-    const a=index[i],b=index[i+1],c=index[i+2];
-    if(habitat.getX(a)!==2) continue;
-    const x=p.getX(a), d=-p.getZ(a), y=p.getY(a);
-    const dx=p.getX(b)-x,ex=p.getX(c)-x,dd=-p.getZ(b)-d,ed=-p.getZ(c)-d;
-    const det=dx*ed-ex*dd;
-    if(Math.abs(det)<1e-10) continue;
-    const first=Math.max(0,Math.ceil((d+Math.min(0,dd,ed))/step));
-    const last=Math.min(count-1,Math.floor((d+Math.max(0,dd,ed))/step));
-    for(let j=first;j<=last;j++) {
-      const u=centre[j]-x,v=j*step-d;
-      const s=(u*ed-v*ex)/det,t=(v*dx-u*dd)/det;
-      if(s<0 || t<0 || s+t>1) continue;
-      height[j]=Math.max(height[j],y+s*(p.getY(b)-y)+t*(p.getY(c)-y));
-    }
-  }
-  const top=height.map((y,i)=>Math.max(y,height[i-1]??y,height[i+1]??y));
-  return d=>{
-    const u=Math.max(0,Math.min(count-1,d/step)), i=Math.min(count-2,Math.floor(u));
-    return top[i]+(top[i+1]-top[i])*(u-i);
-  };
 }
 
 // Sample the fitted ground once on upgrade. Rasterise only the pool rows
@@ -207,10 +157,10 @@ export function loadValleyArt(land,fit,water,roots,installSpring) {
          p.geometry.attributes.normal && p.geometry.attributes.uv)) {
       throw new Error('Incomplete valley geometry or atlas');
     }
-    const scenery=parts.filter(p=>p!==pad && p!==petal);
+    // The fixed far tree line and its water reflection share a painted layer.
+    const scenery=parts.filter(p=>p!==pad && p!==petal && !p.name.startsWith('Distant'));
     const model=fitModel(scenery,fit,roots);
     fitShallows(model,water,fit);
-    fit.walkY=walkSurface(model,fit);
     installSpring(pad.geometry,petal.geometry,mat.map);
     const material=land.material;
     Object.assign(material.uniforms,{

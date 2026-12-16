@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, PlaneGeometry, Vector3 } from 'three';
 import { seatVines, WOOD_RINGS } from './vine-seat.js';
 import { VineRoute, TRAVEL, sapDistance } from './vine-routes.js';
+import { crownPaths } from './crown.js';
 import { homeClearance, sideShoots } from './room-garden.js';
 
 test('Home stays clear in stereo at rest and throughout a pull',()=>{
@@ -164,4 +165,34 @@ test('the moving sap and stem stay within the vine radius across a steep bark fo
     }
   }
   assert.ok(onFace>=3);
+});
+
+test('overhead vines clear the head, ceiling and Home, and forks move with the parent ring',()=>{
+  for(const [w,h] of [[.6,.4],[1.10,.66],[1.85,1.30],[2.80,1.80]]) {
+    const home=new Vector3(w/2+.045,0,.055);
+    for(const ceilY of [.78,1,1.02,1.2,1.62]) for(const z1 of [.55,.82,1.2,2.2]) {
+      const space={scanned:true,x0:-w/2-.12,x1:w/2+.15,z1,floorY:-1.4,ceilY};
+      const paths=crownPaths(w,h,space,home);
+      const arms=paths.filter(s=>s.kind==='arm');
+      if(ceilY<.9 || z1<.8) assert.equal(arms.length,0);
+      if((ceilY>1.1 || ceilY>=1 && h<1.4) && z1>1) assert.equal(arms.length,2);
+      if(ceilY===.78 && h<1) assert.equal(paths.filter(s=>s.kind==='crest').length,2);
+      for(const s of paths) {
+        if(s.parent) {
+          assert.ok(s.curve.getPointAt(0).distanceTo(s.parent.curve.getPointAt(s.fork))<1e-7);
+          assert.equal(s.flex(0),s.parent.flex(s.fork));
+          assert.ok(s.start(0)>=s.parent.start(s.fork)+.033);
+        }
+        for(let i=0;i<=160;i++) {
+          const p=s.curve.getPointAt(i/160);
+          if(s.kind==='wall') {assert.ok(p.z<.067);continue;}
+          assert.ok(p.y<ceilY-.10 && p.z<z1-.065);
+          assert.ok(p.x>space.x0+.07 && p.x<space.x1-.07);
+          if(s.kind==='crest') assert.ok(p.z<.16);
+          if(p.z>.3) assert.ok(p.y>space.floorY+2.22);
+          assert.ok(p.distanceTo(home)>.20);
+        }
+      }
+    }
+  }
 });

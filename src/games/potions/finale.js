@@ -57,7 +57,7 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
     art.begin();
     const t=magic.time.value;
     const flying=tree.jobs.find(j=>j.age>=0 && j.age<FLIGHT);
-    const feeding=tree.jobs.find(j=>j.age>=FEED && j.age<FEED+2.08);
+    const feeding=tree.jobs.find(j=>j.age>=FEED && j.age<FLIGHT+.75);
     flower.drawHeart(feeding??flying,t);
     if(flying) flower.fly(flying);
     magic.sapActive.value=0;
@@ -82,7 +82,7 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
         if(d<branch.route.split) {
           branch.route.getPointAt(d,magic.veinCentre.value);
           const u=d/branch.route.split;
-          magic.veinLight.value.set(dye.r,dye.g,dye.b).multiplyScalar(.19*(1-ease(.58,.84,u)));
+          magic.veinLight.value.set(dye.r,dye.g,dye.b).multiplyScalar(.48*(1-ease(.74,1,u)));
         }
         magic.growth.value=Math.max(magic.growth.value,.68*ease(0,.42,d));
         magic.sapActive.value=1;
@@ -100,16 +100,16 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
       const first=f.units ? 1 : ease(.05,.82,arrived);
       const ripeness=ripe?.ripeAge ?? -1;
       const trip=ripe?.trip ?? -1, after=trip-PLUCK;
-      const release=ease(0,.4,after);
+      const release=ease(0,.63,after);
       const bloom=ease(0,BLOOM,ripeness);
       const breath=1+.035*Math.sin(Math.PI*bloom);
       const size=first*(.58+.42*fill)*breath;
-      const weight=after<0 ? size*(.24+.76*fill) : Math.exp(-9*after)*Math.cos(after*18);
+      const weight=after<0 ? size*(.24+.76*fill) : Math.exp(-6*after)*Math.cos(after*12);
       magic.load.value[slot]=weight;
       branch.path.getPointAt(1,point);
       sway(point,t,1,magic);
       point.y-=.026*weight;
-      const reach=ease(.8,PLUCK-1.04,trip);
+      const reach=ease(1.3,PLUCK-1.48,trip);
       flower.present(point,grip,reach,release);
       const k=clearView(grip,magic);
       const bud=first*(.61+.39*fill)*(1-release)*(1-.68*reach);
@@ -117,7 +117,7 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
       flower.flower(point,hex,k*bud,fill,f.seed*2.4+turn,bloom);
       if(after<0) {
         const swing=.062*Math.sin(1.7*t+slot)*(1-ease(PLUCK-1.12,PLUCK-.46,trip));
-        flower.fruit(grip,hex,k*size,fill,swing,0,magic.berries.value[slot]);
+        flower.fruit(grip,hex,k*size,fill,swing,magic.berries.value[slot]);
         if(ripeness>=0 && ripeness<BLOOM) flower.ripen(grip,hex,k,bloom);
       }
       if(ripe && trip>=0) courier.fly(ripe,grip,t,reach);
@@ -138,7 +138,7 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
     const focus=magic.harvestFocus;
     focus.value+=(priority-focus.value)*(1-Math.exp(-dt*(priority>focus.value?5:1.65)));
     fit.updateSpring(tree.stock,dt);
-    shop.update(tree,t);
+    shop.update(tree,t,dt);
     art.finish();
   }
   function cancel(b) {
@@ -160,7 +160,7 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
     get state(){return {
       delivered:tree.count, required:BOTTLES_PER_FRUIT,
       fruits:[...tree.fruits.values()].map(({hex,slot,units})=>({hex,slot,units})),
-      jobs:tree.jobs.map(({hex,slot,age,flow,trip,walk})=>({hex,slot,age,flow,trip,walk})),
+      jobs:tree.jobs.map(({hex,slot,age,flow,trip})=>({hex,slot,age,flow,trip})),
     };},
     celebrate(level){audio.blossom(seat,level%5===0);},
     dispose:art.dispose};

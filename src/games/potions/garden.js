@@ -14,7 +14,6 @@ import { createValley } from './valley.js';
 import { gardenPaths, growGarden, homeLane } from './vines.js';
 import { nectarFlights } from './nectar.js';
 import { createButterflies } from './butterflies.js';
-import { moonlight } from './moonlight.js';
 import { createWisps } from './wisps.js';
 import { mountTree } from './elderbloom.js';
 import { makeTree, trunkRadius } from './tree-shape.js';
@@ -55,11 +54,11 @@ function plants(group, w,h, atlas, magic) {
     // Anchor each sprig by its cut stem. Alternate upright sprays with
     // trailing ivy and leave a pocket of open bark above each lantern.
     for (let i=0; i<10; i++) {
-      const t=i/9, x=side*(max(.124,.12*w)+t*(.485*w-max(.124,.12*w)));
-      const y=h*.475+.008*sin(i*2.2+side);
+      const t=(i+.21*sin(i*2.81+side)*sin(PI*i/9))/9, x=side*(max(.124,.12*w)+t*(.485*w-max(.124,.12*w)));
+      const y=h*.474+s*(.011*sin(i*2.2+side)+.004*cos(i+side));
       const lamp=Math.abs(x-side*.4*w)<.066;
       const trail=!lamp && i>0 && i%3!==0;
-      leaf(i===3||i===9?2:0,x,y,.048,i===0?.072:.107+.026*cos(i*4+side),
+      leaf(i===(side<0?3:5)||i===9?2:0,x,y,.048,i===0?.072:.107+.026*cos(i*4+side),
         (trail ? PI : 0)+side*.62*sin(i+side));
       if (i===2 || i===9) leaf(3,x,y-.025*s,.065,.107,side*.48);
     }
@@ -97,6 +96,7 @@ function plants(group, w,h, atlas, magic) {
       ${GUST}
       attribute vec4 spray;
       uniform vec2 lean;
+      uniform vec3 veinCentre, veinLight;
       varying vec2 st;
       varying vec3 lighting;
       void main() {
@@ -112,6 +112,8 @@ function plants(group, w,h, atlas, magic) {
         vec2 tile=vec2(.5*sign(spray.z)*(uv.x-.5)+.25,.5*uv.y);
         st=spray.xy+.007+.972*tile;
         lighting=windowLight(pos)*abs(spray.z)*(.35+.50*smoothstep(.025,.69,position.y));
+        vec3 d=pos-veinCentre;
+        lighting+=veinLight*1.6*max(0.,1.-dot(d,d)*33.);
         gl_Position = gardenProjection(modelViewMatrix*vec4(pos,1.));
       }`,
     fragmentShader:`
@@ -187,7 +189,7 @@ export function createGarden(wall,room,w,h,space,ambience) {
     sap:{value:Array.from({length:VINE_COUNT},()=>new Vector4(0,0,0,-1))},
     unfurled:{value:new Float32Array(VINE_COUNT)}, load:{value:new Float32Array(VINE_COUNT)},
     pondCall:{value:new Vector4(0,0,0,-1)},
-    smoke:{value:Array.from({length:7},()=>new Vector4(0,0,0,0))},
+    shopWarmth:{value:0},smoke:{value:Array.from({length:7},()=>new Vector4(0,0,0,0))},
     // Eight fruiting tips and one airborne vial. A new bud can form on
     // a branch while its previous harvest is still on the way to the shop.
     berries:{value:Array.from({length:VINE_COUNT+1},()=>({centre:new Vector3(),tint:new Color(),size:0}))},
@@ -204,9 +206,8 @@ export function createGarden(wall,room,w,h,space,ambience) {
   const foliage = plants(room,w,h,atlas,magic);
   dressWindow(room,w,h,magic,bark,atlas,foliage.cards);
   const paths = gardenPaths(w,h,space);
-  const vines=growGarden(room,paths,magic,bark);
+  const vines=growGarden(room,paths,magic,bark,space);
   const tree = mountTree(wall, w, h, () => frame(w,h,bark), lighting, foliage.cards, magic.home.value, vines.seat);
-  const lace=moonlight(room,space,magic);
   const petals = createDrift(room,w,h,space,magic);
   const insects = createButterflies(room,paths,w,h,magic,valley.anchors);
   const wildlife = nectarFlights(room,paths,space,magic);
@@ -281,7 +282,6 @@ export function createGarden(wall,room,w,h,space,ambience) {
       insects.dispose();
       wildlife.dispose();
       lights.dispose();
-      lace?.dispose();
       foliage.dispose();
       valley.dispose();
       tree.dispose();

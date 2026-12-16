@@ -431,9 +431,9 @@ export function createPotionAudio({ parent = null, listener = null } = {}) {
 
     drink(pos) {
       const d=dest(pos,.87);
-      noise({f:1250,f2:490,q:1.7,a:.14,d:.49,peak:.048},d);
-      for(let i=0;i<5;i++) tone({f:320+i*61,f2:430+i*84,at:i*.102,a:.009,d:.108,peak:.027},d);
-      tone({f:126,f2:159,a:.16,d:.62,peak:.035},d);
+      noise({f:1250,f2:490,q:1.7,a:.21,d:1.57,peak:.043},d);
+      for(let i=0;i<5;i++) tone({f:320+i*61,f2:430+i*84,at:i*.314,a:.021,d:.22,peak:.027},d);
+      tone({f:126,f2:159,a:.23,d:1.69,peak:.035},d);
     },
     arrive(pos,step) {
       const d=dest(pos,.96);

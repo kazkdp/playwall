@@ -1,10 +1,10 @@
-import { Color, Euler, Matrix4, Quaternion, Vector3 } from '@iwsdk/core';
+import { Color, Matrix4, Vector3 } from '@iwsdk/core';
 import { sculpt } from './harvest-art.js';
 import { ease } from './orchard-flower.js';
-import { ARRIVE, WALK } from './harvest-cycle.js';
+import { ARRIVE } from './harvest-cycle.js';
 import { POTION_COLORS } from './levels.js';
 import { clearView } from './vines.js';
-const {sin,cos,PI,min,max}=Math;
+const {sin,cos,PI,min}=Math;
 
 function facade() {
   const g=sculpt();
@@ -34,35 +34,25 @@ function facade() {
   g.box(.39,.296,.13,.033,.01,.014,0x8bd945);
   return g.geometry();
 }
-const species=['Squirrel','Rabbit','Hedgehog','Fox','Mouse'];
-function customer(kind) {
+// A counter bottle is only a few pixels across. Keep its colour, rolled
+// glass edge, leaf skirt and loop in a single opaque, instanced pass.
+function keepsake() {
   const g=sculpt();
-  const fur=[0xc15a22,0xe1c5a3,0x905633,0xe86322,0x8c7e83][kind];
-  const milk=0xffe6bc;
-  if(kind===2) {
-    for(let i=0;i<18;i++){
-      const a=i*2.4;
-      g.oval(.043*cos(a),.047+.067*i/18,-.019+.025*sin(a),.015,.028,.019,0x613420,.013,6);
-    }
-    g.box(0,.033,-.126,.103,.04,.095,0x9b572e);
-    g.box(0,.031,-.072,.012,.013,.119,0x6e3923);
-    for(const s of [-1,1]) g.oval(.054*s,.025,-.13,.007,.025,.025,0x401e16);
-  }
-  g.oval(0,.059,0,.044,.054,.033,kind===3?0x165c5a:fur);
-  g.oval(0,.056,.019,.032,.041,.021,kind===3?0x338c75:milk);
-  g.oval(0,.116,.001,.045,.041,.039,fur);
-  g.oval(0,.105,.031,.032,.019,.017,milk);
-  g.oval(0,.11,.048,.007,.005,.006,0x412022);
-  for(const s of [-1,1]){
-    const r=kind===1?.046:kind===4?.029:.017;
-    if(kind!==2){
-      g.oval(s*.027,.143+(kind===1?.027:0),-.005,.015,r,.011,fur,-.005);
-      g.oval(s*.027,.143+(kind===1?.027:0),.001,.011,r*.79,.009,0xffa789);
-    }
-    g.oval(s*.019,.123,.035,.006,.008,.006,0x261521);
-    g.oval(s*.020,.126,.04,.002,.002,.002,0xffffff,0,6);
-    g.oval(s*.022,.074,.036,.011,.012,.024,fur,.001);
-  }
+  const profile=[[0,0],[.032,.006],[.046,.023],[.05,.045],[.045,.066],
+    [.031,.081],[.014,.087],[0,.087]];
+  g.surface(12,7,(u,v,add)=>{
+    const [r,y]=profile[Math.round(7*v)],a=2*PI*u;
+    add(r*cos(a),y,r*sin(a),0xffffff,u,v,.61+.81*v);
+  });
+  for(let i=0;i<6;i++) g.surface(2,3,(u,v,add)=>{
+    const a=PI*(i+u)/3,r=.012+.049*v;
+    add(r*cos(a),.109-.028*v-.009*sin(PI*v)+.012*(u-.5)**2,
+      r*sin(a),i%2?0x8bb842:0x558738,2+u,v,1.17-.42*v);
+  });
+  g.surface(4,8,(u,v,add)=>{
+    const a=PI*v,r=.016+.004*cos(2*PI*u);
+    add(r*cos(a),.103+2*r*sin(a),.004*sin(2*PI*u),0xffc55b,3+u,v);
+  });
   return g.geometry();
 }
 
@@ -77,38 +67,17 @@ export function woodlandShop(art,flower,fit,magic) {
   // Scale the handoff to the clearance between the sill and the bar.
   const cargoScale=Math.min(.34,.60*source.scale*fit.houseY);
   const facadeDraw=art.batch('Shop',facade());
-  const g=sculpt();
-  for(let i=0;i<9;i++) {
-    const x=(i+.5)*.022,top=.203+Math.sqrt(.01-(x-.1)**2);
-    g.box(x,top*.5,0,.021,top,.013,i%2?0x693026:0x91452e);
-  }
-  g.oval(.169,.128,.013,.011,.012,.011,0xfcd360);
-  const panel=art.batch('Door',g.geometry());
-  // Mask the original baked door behind the swinging panel.
-  const inside=sculpt();
-  // A recessed, warm interior fits just ahead of the old brass handle.
-  inside.surface(16,10,(u,v,add)=>{
-    const x=(u-.5)*.20,top=.198+Math.sqrt(Math.max(0,.01-x*x));
-    add(x,v*top,.060,0x984523,u,v,.32+1.7*(1-4*x*x/.04)*(1-v));
-  });
-  for(const y of [.116,.194]) {
-    inside.box(0,y,.062,.196,.009,.003,0x45211c);
-    for(let i=0;i<5;i++) {
-      const x=(i-2)*.036,h=.019+.005*sin(7*i+y*46);
-      inside.oval(x,y+h,.063,.012,h,.002,i%2 ? 0xd89c54 : 0x5b8567,0,6);
-      inside.box(x,y+2*h,.063,.009,.014,.003,0xf2b66a);
-    }
-  }
-  const opening=art.batch('Shop interior',inside.geometry());
-  const paws=sculpt(), plume=sculpt(), festive=sculpt();
-  paws.oval(0,0,.008,.012,.011,.021,0xab653c);
-  plume.oval(0,.065,-.038,.037,.079,.041,0xd66a24,-.034);
-  plume.oval(0,.126,-.053,.034,.036,.037,0xffbc60);
+  // A brass-edged lower step lets both rows keep full round silhouettes
+  // at the size of the bird's cargo. The original counter is the top step.
+  const step=sculpt();
+  step.box(-.27,.056,.208,.245,.016,.097,0x884526);
+  step.box(-.27,.057,.257,.249,.006,.006,0xe5a448);
+  for(const x of [-.372,-.168]) step.box(x,.025,.21,.016,.05,.059,0x592c1d);
+  const ledge=art.batch('Shop display',step.geometry());
+  const stock=art.batch('Shop stock',keepsake(),6,{stock:true});
+  const festive=sculpt();
   festive.oval(0,0,0,.012,.017,.011,0xfff8d7,0,8);
-  const feet=art.batch('Paw',paws.geometry(),10),tail=art.batch('Tail',plume.geometry(),4);
-  const clients=species.map((name,i)=>art.batch(name,customer(i),4));
   const candles=art.batch('Window lamps',festive.geometry(),18);
-  const walkFrame=new Matrix4(),rot=new Euler(),q=new Quaternion(),scale=new Vector3();
   const p=new Vector3(),zero=new Vector3(),c=new Color(),dye=new Color();
   const beds=POTION_COLORS.map(({hex},i)=>{
     const side=i%2 ? 1 : -1;
@@ -117,21 +86,16 @@ export function woodlandShop(art,flower,fit,magic) {
     const foot=new Vector3(xAt(x,d),yAt(source.ground(x,d),false),-d);
     return {hex,foot,side,open:0};
   });
-  // The path remembers one bloom per colour. A new customer waters the
-  // verge at the end of the walk. Undoing a delivery restores the old bed.
   const stem=sculpt();
   stem.twig([[0,-.014,0],[.004,.039,.007],[0,.077,0]],.006,0x478547);
   for(const side of [-1,1]) stem.oval(.015*side,.038,0,.022,.009,.012,0x80bb37,.005);
   const stalk=art.batch('Shop herbs',stem.geometry(),6);
-  const kindScale=[1,1,.89,1.09,.76];
-  function path(d){
-    const x=source.path(d);
-    return p.set(xAt(x,d),fit.walkY?.(d) ?? yAt(source.ground(x,d)+.011,false),-d);
-  }
-  function update(tree,t) {
+  function update(tree,t,dt) {
     facadeDraw(zero,null,1,0xffffff,0,frame);
-    let opened=0;
-    opening(zero,null,1,0xffffff,0,frame);
+    ledge(zero,null,1,0xffffff,0,frame);
+    const total=tree.count;
+    magic.shopWarmth.value+=(min(1,total*.16)-magic.shopWarmth.value)*(1-Math.exp(-dt*1.8));
+    const recent=tree.jobs.findLast(j=>j.delivered && j.trip<ARRIVE+2.45);
     for(const puff of magic.smoke.value) puff.w=0;
     for(const j of tree.jobs) {
       if(!j.delivered) continue;
@@ -145,52 +109,10 @@ export function woodlandShop(art,flower,fit,magic) {
         c.setHex(j.hex);
         smoke[i].set(c.r,c.g,c.b,ease(0,.12,emitted)*(1-ease(1.18,1.63,emitted)));
       }
-      const onPerch=cargoScale*clearView(perch,magic);
-      if(j.walk<.18) { flower.fruit(perch,j.hex,onPerch); continue; }
-      opened=max(opened,ease(.02,.31,j.walk)*(1-ease(1.12,1.54,j.walk)));
-      const u=ease(.22,WALK-.65,j.walk);
-      const bed=beds.find(b=>b.hex===j.hex);
-      const tip=ease(.68,.92,u);
-      const kind=j.id%5, gait=sin(j.walk*13);
-      const d=source.depth-.12-u*(source.depth-.12+bed.foot.z);
-      const k=min(1.44,source.scale*1.46)*kindScale[kind]*ease(.18,.48,j.walk)*(1-ease(WALK-.61,WALK,j.walk));
-      if(k<.001) {
-        if(j.walk<.48) flower.fruit(perch,j.hex,onPerch);
-        continue;
-      }
-      const next=path(d-.025).x;
-      path(d);
-      // Hind feet have a 10 mm sole below the ankle. Their tops must
-      // meet the baked leg stubs even when the forward paw is lifted.
-      const ankle=art.baked('Paw') ? .0095 : 0;
-      p.y+=(.010-ankle)*k;
-      const yaw=Math.atan2(next-p.x,.025)*(1-tip)+bed.side*1.27*tip;
-      q.setFromEuler(rot.set(.03*cos(t*4),yaw,.045*gait,'YXZ'));
-      clients[kind](p,q,k);
-      walkFrame.compose(p,q,scale.setScalar(k));
-      if(kind===0) tail(p.set(0,.025,-.017),[.17*sin(t*5),.52+.18*cos(t*3),0],1,0xffffff,0,walkFrame);
-      for(const side of [-1,1]) {
-        const stride=gait*side*(1-tip);
-        feet(p.set(side*.017,ankle+.005*max(0,stride),stride*.008-.005),null,1,0xffffff,0,walkFrame);
-      }
-      const receive=ease(.18,.64,j.walk);
-      p.set(0,.075,.053).applyMatrix4(walkFrame).lerp(perch,1-receive);
-      p.y+=.034*k*sin(PI*receive);
-      p.z+=.083*source.scale*sin(PI*receive);
-      const size=onPerch*(1-receive)+.41*k*receive;
-      flower.fruit(p,j.hex,size,1,.055*gait-bed.side*tip*1.95,receive);
-      if(u>.85 && u<1) {
-        const amount=ease(.85,.96,u)*(1-ease(.965,1,u));
-        p.lerp(bed.foot,.72*amount);
-        candles(p,null,k*.53*amount,j.hex);
-      }
     }
-    panel(p.set(-.10,.002,.086),[0,-1.4*opened,0],1,0xffffff,0,frame);
     // Seat each lamp in a scallop of the fabric, clear of the door.
     // The procedural stall has only the left awning. The bake has both.
     const twin=art.baked('Shop');
-    const total=tree.count;
-    const recent=tree.jobs.findLast(j=>j.delivered && j.trip<ARRIVE+1.1);
     for(let i=0;i<min(twin?10:5,total);i++) {
       const side=twin && i%2 ? 1 : -1;
       const col=twin ? Math.floor(i/2) : i;
@@ -203,11 +125,12 @@ export function woodlandShop(art,flower,fit,magic) {
         .85+.07*cos(t*2+i)+.32*flash,c.multiplyScalar(1.25+flash),0,frame);
     }
     for(const bed of beds){
+      // The path blooms once the vial touches the counter.
       let shared=tree.stock.get(bed.hex)??0;
-      for(const j of tree.jobs) if(j.delivered && j.hex===bed.hex && j.walk<WALK-1.3) shared--;
+      if(recent?.hex===bed.hex && recent.trip<ARRIVE+1.5) shared--;
       if(!shared){bed.open=0;continue;}
       if(!bed.open) bed.open=t;
-      const k=ease(0,.7,t-bed.open)*source.scale;
+      const k=ease(0,1.55,t-bed.open)*source.scale;
       if(k<.001) continue;
       stalk(bed.foot,null,k);
       p.copy(bed.foot);
@@ -215,15 +138,31 @@ export function woodlandShop(art,flower,fit,magic) {
       flower.flower(p,bed.hex,.68*k,1,bed.side*.67);
       candles(p,null,k*.89,bed.hex);
     }
-    // Sit six bottles on the actual countertop. Calyx skirts are
-    // wider than the glass and need their own spacing.
-    const display=.31*Math.min(source.scale,frame.elements[5],Math.abs(frame.elements[0]));
+    // The 125 mm calyx spans more than the glass. Allow space between
+    // neighbouring skirts on narrow walls and keep their feet on the wood.
+    const display=.51*min(source.scale,frame.elements[5],Math.abs(frame.elements[0]));
     const drop=flower.centreDrop()+.045;
     let n=0;
     for(const [hex,num] of tree.stock) if(num>0) {
-      p.set(-.370+.040*n++,.130,.113).applyMatrix4(frame);
-      p.y+=drop*display;
-      flower.fruit(p,hex,display);
+      const upper=n<3;
+      const x=-.27+[0,.070,-.070][n++%3];
+      p.set(x,upper?.130:.064,upper?.113:.216).applyMatrix4(frame);
+      const age=recent?.hex===hex ? recent.trip-ARRIVE : Infinity;
+      if(num>1 || age>=1.57) stock(p,null,display,hex);
+      if(age<2.45) {
+        p.y+=drop*display;
+        const settle=ease(.39,1.57,age);
+        // The first bottle becomes the permanent display. Repeat colours
+        // merge into it and leave a glint in the same spot.
+        const flash=ease(1.25,1.56,age)*(1-ease(1.56,2.45,age));
+        if(flash>0) candles(p,null,flash*display*3,hex);
+        if(age>=1.57) continue;
+        p.lerp(perch,1-settle);
+        p.y+=.014*source.scale*sin(PI*settle);
+        if(!upper) p.z+=.043*source.scale*sin(PI*settle);
+        const size=cargoScale+(display-cargoScale)*settle;
+        flower.fruit(p,hex,size*clearView(p,magic)*(num>1 ? 1-ease(.65,1,settle) : 1));
+      }
     }
   }
   return {perch,cargoScale,update};
