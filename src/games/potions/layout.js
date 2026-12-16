@@ -1,14 +1,8 @@
 // Potion Pour — pure layout & motion maths (no three.js, unit-tested in Node).
 // Wall coordinates: x right, y up, z out of the wall towards the player (metres).
 
-// Stepped rack: up to three floating tiers coming out of the wall like stairs.
-// Tier 0 is high and close to the wall, tier 2 is low and closest to the player,
-// so kids reach up, out and down. The dark wall stays behind every tier.
-export const TIER_DROP  = 0.19;  // each tier is this much lower...
-export const TIER_STEP  = 0.20;  // ...and this much further out from the wall
-export const SLOT_STEP  = 0.17;  // bottle spacing along a tier
-export const BACK_Z     = 0.13;  // tier 0 bottles' distance from the wall
-const TIER_SHIFT        = 0.07;  // tiers slide sideways so bottles don't hide each other
+import { rackFit } from './wall-fit.js';
+export { TIER_DROP, TIER_STEP, SLOT_STEP, BACK_Z } from './wall-fit.js';
 
 // How many bottles sit on each tier (back, middle, front).
 export function tierCounts(count) {
@@ -19,30 +13,37 @@ export function tierCounts(count) {
   return [n - front - mid, mid, front];
 }
 
-// Bottle slots and tier ledges, from the player's eye height.
-export function computeRackLayout(count, pw, ph, eyeY = 0.06) {
-  const counts = tierCounts(count);
-  // Back tier just below eye level; never let the front tier sink far below the wall.
-  const lo = -ph * 0.5 + 2 * TIER_DROP + 0.04;
-  const hi = ph * 0.5;
-  const eye = Number.isFinite(eyeY) ? eyeY : 0.06;
-  const backY = lo <= hi ? Math.max(lo, Math.min(hi, eye - 0.10)) : hi;
-  const rackX = 0;
-
-  const slots = [];
-  const tiers = [];
-  counts.forEach((n, t) => {
-    if (n <= 0) return;
-    const y = backY - t * TIER_DROP;
-    const z = BACK_Z + t * TIER_STEP;
-    const cx = rackX + (t - 1) * TIER_SHIFT;
-    const xs = [];
-    for (let i = 0; i < n; i++) xs.push(cx + (i - (n - 1) / 2) * SLOT_STEP);
-    for (const x of xs) slots.push({ x, y, z, yaw: -x * 0.6, tier: t, scale: 1.0 });
-    tiers.push({ tier: t, y, z, xMin: xs[0], xMax: xs[xs.length - 1] });
+// Adapt the tier count before spacing the slots. Short, landscape walls
+// use two staggered rows. The head biases height only inside the wall.
+export function computeRackLayout(count,pw,ph,eyeY=.06) {
+  const {rows,narrow,scale,lowest,highest,drop,step,pitch,pad,back}=rackFit(pw,ph);
+  const counts=rows===2 ? [Math.floor(count/2),Math.ceil(count/2)] : tierCounts(count);
+  // The lower plank is closest to the player and takes more of each
+  // eye's view. Keep at most two glasses on it next to a narrow Home lane.
+  if(narrow && count===8) counts.splice(0,3,3,3,2);
+  const eye=Number.isFinite(eyeY) ? eyeY : .06;
+  const target=.38*eye+.62*(rows-1)*drop*.5;
+  const backY=Math.max(lowest,Math.min(highest,target));
+  const slots=[],tiers=[];
+  counts.forEach((n,t)=>{
+    if(!n) return;
+    const y=backY-t*drop, z=back+t*step;
+    const half=(n-1)*pitch*.5;
+    // Leave a larger margin on the Home side. Wider racks can stagger
+    // further, without moving outer bottles beyond comfortable reach.
+    const edge=pw*.5-pad-half-.009;
+    const shift=narrow ? [.012,-.047,-.018][t]
+      : rows===2 ? (.5-t)*pitch*.5 : (t-1)*pitch*.41;
+    // Reserve the line of sight to the ring as well as its 3D socket.
+    const homeEdge=(pw*.5+.045-.062)*(.88-z)/(.88-.055)-.04;
+    const cx=Math.max(-edge,Math.min(edge-.027,homeEdge-half,shift));
+    for(let i=0;i<n;i++) {
+      const x=cx+i*pitch-half;
+      slots.push({x,y,z,yaw:-x*.6,tier:t,scale});
+    }
+    tiers.push({tier:t,y,z,xMin:cx-half,xMax:cx+half,pad,scale});
   });
-
-  return { slots, tiers };
+  return {slots,tiers};
 }
 
 // Pour speed from how far the bottle is tipped: a small tilt trickles, a big tip glugs.
@@ -83,9 +84,9 @@ export const LEDGE_TOP = -0.118; // ledge top relative to a tier's bottle-centre
 export function ledgeBelow(tiers, x, y, z) {
   let best = null;
   for (const t of tiers) {
-    const top = t.y + LEDGE_TOP;
+    const top = t.y + LEDGE_TOP + .114*(1-(t.scale ?? 1));
     if (top > y) continue;
-    if (x < t.xMin - LEDGE_PAD || x > t.xMax + LEDGE_PAD) continue;
+    if (x < t.xMin - (t.pad ?? LEDGE_PAD) || x > t.xMax + (t.pad ?? LEDGE_PAD)) continue;
     if (Math.abs(z - t.z) > LEDGE_DEPTH * 0.5 + 0.02) continue;
     if (best === null || top > best) best = top;
   }

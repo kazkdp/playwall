@@ -28,7 +28,10 @@ function fitTree(scene, source, w, h, sockets) {
   const windowScale = (w / 2 - r) / (source.width / 2 - r0);
   const shade = new Float32BufferAttribute(new Float32Array(position.count * 3), 3);
   const n = new Vector3();
-  const oldSeat=heartSeat(source.width,source.height), seat=heartSeat(w,h);
+  // These are physical sockets in the two existing Woodland GLBs.
+  // The target follows PlayWall. Do not re-evaluate the source at runtime.
+  const oldSeat=source===compact ? [-.2706,-.274,.17] : [-.289,-.5226,.17];
+  const seat=heartSeat(w,h);
   let i = 0;
   for (const part of parts) {
     const bough = part.name.startsWith('Jewel'), heart=part.name==='Heartwood';

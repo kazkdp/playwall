@@ -35,8 +35,8 @@ export function createLighting(w,h,sunlight,bark) {
     shelves.forEach((band,i)=>{
       const tier=tiers[i];
       if (!tier) return band.set(0,-10,0,0);
-      band.set((tier.xMax+tier.xMin)*.5, tier.y-.142,
-        (tier.xMax-tier.xMin)*.5+.085, .43-.085*tier.tier);
+      band.set((tier.xMax+tier.xMin)*.5, tier.y-.114*tier.scale-.028,
+        (tier.xMax-tier.xMin)*.5+tier.pad, .43-.085*tier.tier);
     });
   }
 

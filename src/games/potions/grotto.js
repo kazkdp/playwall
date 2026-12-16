@@ -57,7 +57,6 @@ export function createGrotto(room,w,h,space,magic) {
     fragmentShader:`
       uniform sampler2D grain;
       uniform vec2 wallSize;
-      uniform float floorY;
       uniform vec3 heartCentre,nectarLight;
       varying vec2 mineral;
       varying vec3 eye,p,n,spill;
@@ -102,7 +101,7 @@ export function createGrotto(room,w,h,space,magic) {
         // Exposed shale keeps a pale broken edge above a dark cleft.
         float ledge=smoothstep(.81,.99,lamina)*smoothstep(.41,.7,tex.g);
         colour+=vec3(.039,.043,.052)*ledge*key*(1.-coat);
-        colour*=.42+.58*smoothstep(0.,.081,p.y-floorY);
+        colour*=.42+.58*smoothstep(0.,.081,p.y+.5*wallSize.y);
         colour*=1.-smoothstep(.05,1.34,depth);
         gl_FragColor=vec4(colour,1.);
         #include <colorspace_fragment>

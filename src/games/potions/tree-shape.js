@@ -1,6 +1,7 @@
 // Wall-local metres. The Blender source and the live mesh use the same points.
 const { sin, cos, PI, min, max, abs } = Math;
-export const trunkRadius = w => min(0.36, w * 0.23, max(0.22, w * 0.18));
+import { trunkRadius } from './wall-fit.js';
+export { trunkRadius };
 
 export const boughY = (x,w,h) => .477*h + .009*cos(PI*x/trunkRadius(w)) + .003*sin(x*43);
 

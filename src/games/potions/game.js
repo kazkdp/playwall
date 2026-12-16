@@ -78,6 +78,7 @@ function createParticlePool(parent, maxCount) {
   let activeCount = 0;
 
   return {
+    mesh,
     spawn(pos, vel, colorHex, size = 1.0, life = 0.7, grav = -0.35) {
       const i = cursor;
       cursor = (cursor + 1) % maxCount;
@@ -258,6 +259,8 @@ export default {
       wallGroup: group, pw: PW, ph: PH, space: bounds, ambience: audio.ambience,
     });
     stageRoot.add(shelf.group);
+    shelf.protect(pool.mesh);
+    for(const jet of streams) shelf.protect(jet.mesh);
 
     const finale = createFinale(stageRoot, PW, PH, bounds, audio, shelf, setGrabbable);
     const _v1 = new Vector3();
@@ -423,7 +426,7 @@ export default {
       // doesn't follow grabbed objects by itself) + a pool of coloured light that
       // has come through the liquid.
       const shadowNode = new Group();
-      shadowNode.position.set(slot.x, slot.y + LEDGE_TOP + 0.0055, slot.z);
+      shadowNode.position.set(slot.x, slot.y + LEDGE_TOP + .114*(1-slot.scale) + 0.0055, slot.z);
       b.shadowEntity = world.createTransformEntity(shadowNode, { parent: stageEntity })
         .addComponent(ContactShadow, { size: [0.105, 0.105], opacity: 0.7, color: [0.03, 0.03, 0.07, 1], height: 0.0005 });
       b.shadowNode = shadowNode;
@@ -432,6 +435,8 @@ export default {
       b.pool.rotation.x = -Math.PI / 2;
       b.pool.position.set(0.012, 0.0015, 0.02); // light falls slightly forward, away from the wall
       shadowNode.add(b.pool);
+      shelf.protect(b.pool);
+      shelf.protect(visual);
 
       syncBottleColors(b);
       return b;
@@ -1294,7 +1299,7 @@ export default {
           b.shadowNode.position.set(p.x-side*gap*.072, top + .0055, p.z+gap*.068);
           b.pool.position.set(-side*(.012+.011*fill),.0015,.012+.006*Math.sin(t*2+b.index));
           b.pool.rotation.z = -.38*side;
-          const size = 0.105 * (1 + gap * 1.6);
+          const size = 0.105 * b.scale * (1 + gap * 1.6);
           const sz = b.shadowEntity.getVectorView(ContactShadow, 'size');
           sz[0] = size; sz[1] = size;
           b.shadowEntity.setValue(ContactShadow, 'opacity', 0.7 * k * k);

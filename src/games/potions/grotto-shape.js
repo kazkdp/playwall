@@ -1,7 +1,7 @@
 // Wall-local metres. The wall centre is the origin, not the floor.
 // No eye-dependent geometry: the two eyes must see the same rock at the lip.
 import { BufferGeometry, Float32BufferAttribute, Vector3 } from 'three';
-import { trunkRadius } from './tree-shape.js';
+import { wallFit } from './wall-fit.js';
 
 const {abs, sin, cos, PI, min, max, hypot} = Math;
 const tau = 2*PI;
@@ -9,9 +9,9 @@ const pow = (x,k)=>Math.sign(x)*abs(x)**k;
 const saturate = t=>min(1,max(0,t));
 
 export function caveLayout(w,h,space) {
-  const floor = space?.floorY ?? -1.4;
+  const {sill:floor,radius}=wallFit(w,h);
   const ceiling = space?.ceilY ?? 1.2;
-  const lane = (w*.5+trunkRadius(w))*.5;
+  const lane = (w*.5+radius)*.5;
   const nest = [lane*1.06,-.175*h,-.26];
   const anchors = {
     PondFlight:[lane,.015*h,-.128],
@@ -29,8 +29,12 @@ export function grottoStone(w,h,space,home,fit) {
   let seed=8246;
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   const scale=min(.133,w*.083,h*.144);
-  const left=space?.scanned ? min(-w/2,space.x0+.018) : -w/2-.16;
-  const right=space?.scanned ? max(w/2,space.x1-.018) : w/2+.16;
+  // Keep the whole lip on the chosen opening, including at 60 x 40 cm.
+  // Ease the outermost rock faces around the sill instead of slicing them.
+  function shoulder(t) {
+    if(t<=0) return t;
+    return .34*scale*Math.tanh(t/(.34*scale));
+  }
   function vertex(x,y,z,shade,moss) {
     // Cut a saddle in the upper lip, leaving the oak fork and hanging
     // crystals in front of stone. The same offset applies inside and out.
@@ -40,13 +44,18 @@ export function grottoStone(w,h,space,home,fit) {
       // Recess the Home socket. Keep solids under the rear shelf and
       // under the lantern brackets. Only the low buttresses reach farther.
       const gap=saturate((hypot(x-home.x,y-home.y)-.133)/.16);
-      const depth=.065+.13*saturate((-y-h/2-.08)*3)+.045*saturate((abs(x)-.315)*6)*saturate((.39-y/h)*8);
+      const depth=.065+.071*saturate((-.34-y/h)*7)+.032*saturate((abs(x)/w-.32)*7);
       const seat=gap*gap*(3-2*gap);
       z=depth*Math.tanh(z/depth)*seat-.025*(1-seat);
-      x=min(right,max(left,x));
-      y=min(ceiling-.015,y);
     }
-    positions.push(x,max(floor,y),z);
+    // Ease across the wall plane as well. This preserves the roll into
+    // the tunnel when seen from one side. Only deep cave rock is unclipped.
+    const blend=saturate(1+z/.12);
+    const edge=w/2-.34*scale;
+    x+=(Math.sign(x)*(edge+shoulder(abs(x)-edge))-x)*blend;
+    const rim=h/2-.34*scale;
+    y+=(Math.sign(y)*(rim+shoulder(abs(y)-rim))-y)*blend;
+    positions.push(x,min(ceiling-.015,y),z);
     shades.push(shade,moss);
   }
   function grid(cols,rows,write,poles=false) {
@@ -134,38 +143,16 @@ export function grottoStone(w,h,space,home,fit) {
       s+=forms[form][0]*r*(1.14+.34*random())/flare;
     }
   }
-  // The adult can place the wall well above the floor. Its feet have
-  // their own courses instead of stretching the cave or moving the rack.
+  // Two staggered beds support the outer toes at the window sill.
+  // The number of stones grows with width, never with room-floor height.
   for(const side of [-1,1]) {
-    const drop=-h*.5-floor;
-    if(drop<.035) continue;
-    const n=max(1,Math.ceil(drop/(scale*2.03)));
-    const foot=side*w*(side<0?.379:.407);
-    // A continuous foundation behind the stepped slabs. At compact wall
-    // sizes a metre of stone can be exposed between the lip and the floor.
-    // Interlock both ends of each slab with this face, even on a side view.
-    const bed=t=>.54+.11*sin(10*t+side)+.21*(1-t);
-    grid(24,16,(u,t)=>{
-      const a=tau*u;
-      const ridge=sin(5*a+3*t)+.48*cos(9*a-7*t);
-      const axis=side*w*(.306+.022*sin(7*t+side));
-      const radius=w*(.138+.046*(1-t))+.014*ridge;
-      const x=axis+radius*cos(a);
-      const y=floor+(drop+scale*.51)*t;
-      const z=.033+.062*sin(a)*bed(t)+.012*ridge;
-      vertex(x,y,z,.64+.088*ridge+.06*sin(24*t+side),.29);
-    });
-    for(let j=0;j<n;j++) {
-      const t=(j+.5)/n, r=max(drop/n*.82,scale*.91)*(.85+random()*.27);
-      const x=foot+side*scale*(.37*sin(j*4+side)+.26*(1-t));
-      block(x,floor+drop*t,.008,r,(side<0?.41:-.23)+.52*(random()-.5),j%2?0:3,.89);
-      block(x-side*r*.34,floor+drop*t,.061,r*.52,.51*side,j%2?4:1,.98);
-      if(!j || j%3===2) block(x-side*r*.83,floor+drop*j/n+r*.36,.062,r*.86,.13*side,2,1);
-    }
-    for(let j=0;j<5;j++) {
-      const size=scale*(.43+random()*.53);
-      block(foot+side*scale*(j-2.63),floor+size*.31,.09+random()*.084,
-        size,(random()-.5)*.86,j%3===1?2:5,.87);
+    const count=max(2,Math.ceil(.32*w/(scale*1.86)));
+    for(let j=0;j<count;j++) {
+      const t=(j+.5)/count;
+      const r=scale*(.78+.34*random());
+      const x=side*w*(.13+.32*t);
+      block(x,floor+scale*(.43+.31*random()),.046,r,side*.17*sin(j+side),j%2?2:4,.92);
+      if(j%2===0) block(x+.62*r,floor+.26*r,.086,r*.49,.19*side,5,.85);
     }
   }
   const [x,y,z]=fit.spring.nest, ledge=min(.12,.09*w);

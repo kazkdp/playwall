@@ -8,9 +8,9 @@ const tips=[0x90b941,0xb7c949,0x65aa58,0x50a76c];
 // Share the oak's buffers. Negative V keeps the vines seated on the
 // actual bark, even under an overhang of fruiting bodies or new fronds.
 export function undergrowth(w,h,space,sample,xyz,uv,index,tint) {
-  const floor=space?.floorY??-1.4;
+  const floor=-h/2;
   const [hx,hy]=heartSeat(w,h),r=trunkRadius(w);
-  const k=min(1.24,w/1.04);
+  const k=min(1.24,w/1.04,h/.91);
   const dye=new Color();
   const stem=0x668532;
   function grid(cols,rows,draw,pointed=false) {
@@ -25,7 +25,7 @@ export function undergrowth(w,h,space,sample,xyz,uv,index,tint) {
   }
   function point(x,y,z,u,v,hex,light) {
     const limit=y<-.45*h?.242:.086;
-    xyz.push(x,max(floor,y),min(limit,z));
+    xyz.push(min(w/2,max(-w/2,x)),max(floor,y),min(limit,z));
     uv.push(u,v);
     dye.setHex(hex).multiplyScalar(light);
     tint.push(dye.r,dye.g,dye.b);

@@ -10,6 +10,7 @@ import { TubeGeometry, CatmullRomCurve3 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { textures, disposeTree } from '../kit.js';
 import { spring } from './breeze.js';
+import { homeSight } from './home-sight.js';
 import { createGarden } from './garden.js';
 import { boughY, trunkRadius } from './tree-shape.js';
 import { BOTTLE_BOTTOM_Y } from './liquid-shader.js';
@@ -326,6 +327,8 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, ambience }) {
   const lanternL = makeHangingLantern(-1,pw,ph,home);
   const lanternR = makeHangingLantern(1,pw,ph,home);
   group.add(lanternL.root, lanternR.root);
+  const protect=homeSight(group,garden.magic);
+  protect(lanternR.root);
 
   // Smooth curved main display planks & glowing rune coasters
   const planksGroup = new Group();
@@ -347,6 +350,7 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, ambience }) {
   const rods = garden.grotto ? oakBrackets(garden) : new InstancedMesh(new CylinderGeometry(.006,.006,1,8),
     new MeshStandardMaterial({color:BRASS_DARK,roughness:.4,metalness:.75}),6);
   group.add(pads,rings,rods);
+  for(const batch of [pads,rings,rods]) protect(batch);
   pads.count=rings.count=rods.count=0;
   function setSlotState(index, { colorHex = BRASS, highlight = 0, occupied = true }) {
     if (index>=rings.count) return;
@@ -379,15 +383,16 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, ambience }) {
     const plankThick = garden.grotto ? .029 : .022;
     const plankDepth = 0.13;
     for (const tr of layout.tiers) {
-      const width = (tr.xMax - tr.xMin) + 0.17;
+      const width = tr.xMax - tr.xMin + 2*tr.pad;
       const cx = (tr.xMin + tr.xMax) * 0.5;
-      const y = tr.y + BOTTLE_BOTTOM_Y - plankThick * 0.5 - 0.004;
+      const y = tr.y + BOTTLE_BOTTOM_Y * tr.scale - plankThick * 0.5 - 0.004;
       const p = makeSmoothCurvedPlank(width, plankDepth, plankThick, garden);
       p.position.set(cx, y, tr.z - plankDepth * 0.5);
       planksGroup.add(p);
+      protect(p);
       // Bridge the recessed trunk and the curved back edge of each plank.
       const anchorZ = garden.grotto ? -.086 : -.135;
-      const anchorY = Math.max(y - 0.004, -ph * 0.435);
+      const anchorY = Math.max(y - 0.004, -ph*.5+.038);
       const rise = y - 0.004 - anchorY;
       const reach = tr.z - plankDepth * 0.5 + bow(2*support) + .008 - anchorZ;
       const limit = trunkRadius(pwCur) * (garden.grotto ? .55 : .78);
@@ -407,7 +412,7 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, ambience }) {
 
     slots.forEach((s,i)=>{
       const ySurf = s.y + BOTTLE_BOTTOM_Y * s.scale;
-      pose.scale.setScalar(s.scale);
+      pose.scale.set(s.scale,1,s.scale);
       pose.quaternion.identity();
       pose.position.set(s.x,ySurf-.004,s.z);
       pose.updateMatrix();
@@ -428,6 +433,7 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, ambience }) {
   return {
     group,
     get ready() { return garden.ready; },
+    protect,
     cabW: pw,
     cabH: ph,
     setLayout,

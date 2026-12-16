@@ -4,7 +4,7 @@
 const {floor,ceil,min,max,round,abs}=Math;
 
 export function reliefField(w,h,space,stone,xyz,uv,index,tint) {
-  const bottom=space?.floorY??-1.4;
+  const bottom=-h/2;
   const ppm=144, cols=ceil((w+.52)*ppm), rows=ceil((h*.5+.45-bottom)*ppm);
   const field=new Float32Array(cols*rows).fill(-1);
   const offset=cols*.5;

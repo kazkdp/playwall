@@ -228,8 +228,11 @@ export function orchardFlower(art,seat,bark,magic) {
     const wing=.166+.105*rank;
     const bob=.009*sin(time*2.65+job.id*1.67);
     const tip=ease(1.76,FEED+.06,age), end=ease(EMPTY+.14,FLIGHT,age);
-    const size=(1-.51*lift)*(1-end);
-    b.visual.scale.setScalar(max(.001,size));
+    // Converge from the fitted bottle to a shared flying size. The glass,
+    // rotor and stream use the same world scale even on a miniature rack.
+    const initial=b.scale??1;
+    const size=(initial+(.49-initial)*lift)*(1-end);
+    b.visual.scale.setScalar(max(.001,size/initial));
     b.visualFillOverride=1-ease(FEED,EMPTY,age);
     b.root.position.copy(b.homePos);
     b.root.position.y+=.079*lift;

@@ -24,13 +24,13 @@ export class VineRoute extends Curve {
     const seat=new Vector3(...heartSeat(w,h));
     // Eight separate sockets buried in the back of the hollow. Fan
     // around the shelves and weave gently over the grain of the bough.
-    const root=seat.add(new Vector3(side*(.014+.015*lane),.025+.004*cos(phase),-.096));
+    const root=seat.clone().add(new Vector3(side*(.014+.015*lane),.025+.004*cos(phase),-.096));
     const points=[root];
     const at=(x,y,z)=>points.push(new Vector3(side*x,y,z));
     const spread=min(.093,.4*r);
     points.push(new Vector3(-r*.57+side*(.062+.069*fan),
-      -.327*h+fan*.034,.036+.011*sin(phase)));
-    at(r*.56+spread*(fan+.23*sin(phase)),-.19*h+.019*sin(phase),.044+.012*cos(phase));
+      root.y*.83+fan*.024,.036+.011*sin(phase)));
+    at(r*.56+spread*(fan+.23*sin(phase)),root.y*.55+.016*sin(phase),.044+.012*cos(phase));
     // Stagger the bends and sink the inside of each bend back into the
     // trunk. Each stem keeps its own root, fork and end in the room.
     at(r*.79+spread*(fan+.32*cos(phase)),.016*h+.051*fan,.029+.016*sin(phase));

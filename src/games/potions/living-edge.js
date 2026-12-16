@@ -3,6 +3,7 @@ import {
   BufferGeometry, DoubleSide, Float32BufferAttribute, Mesh, ShaderMaterial,
 } from '@iwsdk/core';
 import { HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
+import { homeSight } from './home-sight.js';
 import { BLADE } from './vine-botany.js';
 import { growOak } from './grotto-oak.js';
 import { reliefField } from './grotto-relief.js';
@@ -153,5 +154,6 @@ export function dressWindow(room,w,h,magic,bark,space,stone) {
   const edge=new Mesh(geo,mat);
   edge.name=grotto?'Grotto oak':'Tree limbs and ivy';
   room.add(edge);
+  if(grotto && w<1.1) homeSight(room,magic)(edge);
   return {sockets,wood:geo};
 }

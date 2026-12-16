@@ -1,18 +1,18 @@
 // Front of the window. Carry the trunk past the top edge and the feet
 // sideways into the roots. All sprigs grow from points on the wood.
 import { CatmullRomCurve3, Color, Vector3 } from 'three';
-import { trunkRadius } from './tree-shape.js';
+import { wallFit } from './wall-fit.js';
 
 const {sin,cos,PI,min,max,abs}=Math, tau=2*PI;
 const green=[0x397442,0x337253,0x4e873f,0x7ca73c,0x63963e,0x33704b];
 
 export function treeGarden(w,h,home,space,xyz,uv,index,tint,grotto=false) {
   const scale=min(1.3,w/1.1,h/.66);
-  const r=trunkRadius(w), half=w/2, top=h*.48;
-  const lift=max(0,min((grotto?.33:.24)*scale,(space?.ceilY??1.2)-top-.123));
+  const {radius:r,crown:top,sill,crest}=wallFit(w,h), half=w/2;
+  const lift=max(0,min(grotto ? crest : .24*scale,(space?.ceilY??1.2)-top-.123));
   const colour=new Color(), sockets=[];
-  const floor=grotto ? (space?.floorY??-1.4) : -Infinity;
-  const headroom=max(.001,(space?.ceilY??1.2)-top-.026);
+  const floor=grotto ? sill : -Infinity;
+  const headroom=max(.001,min(grotto ? crest+.062 : Infinity,(space?.ceilY??1.2)-top-.026));
   const west=space?.scanned ? max(.001,-space.x0-half-.02) : Infinity;
   const east=space?.scanned ? max(.001,space.x1-half-.02) : Infinity;
   // Bend the whole sprig into a tight scan. This keeps every point at a
@@ -24,7 +24,8 @@ export function treeGarden(w,h,home,space,xyz,uv,index,tint,grotto=false) {
   }
   let serial=0;
   function point(p,u,v,hex,k) {
-    const x=p.x<0 ? -fit(-p.x,half,west) : fit(p.x,half,east);
+    const x=grotto ? Math.sign(p.x)*fit(abs(p.x),half-.04,.04)
+      : p.x<0 ? -fit(-p.x,half,west) : fit(p.x,half,east);
     const low=grotto && p.y<-.45*h;
     // Roll the upper forks back under the seated veins. Leave an extra
     // recess for all six swinging gems, including on a short wall.

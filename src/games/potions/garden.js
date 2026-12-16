@@ -86,7 +86,7 @@ export function createGarden(wall,room,w,h,space,ambience) {
     still:{value:new Vector2()}, season:{value:0},
     front:{value:new Vector3()}, lean:{value:new Vector2()}, focus:{value:0}, celebrate:{value:0},
     ...lighting.params, ...effects.params, pulse: {value:0}, growth: {value:.06}, enchant: {value:new Color(0)},
-    home: {value:homeLane(w,space)}, homeReach:{value:0}, head: {value:new Vector3(0,0,10)},
+    home: {value:homeLane(w,space)}, homePull:{value:homeLane(w,space)}, homeReach:{value:0}, head: {value:new Vector3(0,0,10)},
     left: {value:new Vector3(0,0,10)}, right: {value:new Vector3(0,0,10)},
   };
   let atlas,landscape,tree,scene;

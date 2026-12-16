@@ -18,13 +18,26 @@ export function homeClearance(p,eye,home,reach=0) {
 // PlayWall reserves nearby hands for Home. Use only the existing SDK grip
 // distance to widen the visual gap. No input is passed on to gameplay.
 export function updateHomeView(magic,world,toWall,tmp,dt) {
-  let reach=0;
+  let reach=0,best=.29;
+  const pull=magic.homePull?.value, socket=magic.home.value;
+  let following=false;
   for(const side of ['left','right']) {
     const grip=world.player?.gripSpaces?.[side];
     if(!grip || !world.input?.xr?.getPrimaryInputSource?.(side)) continue;
     const d=grip.getWorldPosition(tmp).applyMatrix4(toWall).distanceTo(magic.home.value);
-    if(Number.isFinite(d)) reach=max(reach,clamp((.55-d)/.14));
+    if(!Number.isFinite(d)) continue;
+    reach=max(reach,clamp((.55-d)/.14));
+    // Acquire the gap at the socket and follow it continuously. Reaching
+    // directly for a neighbouring bottle must not cut a hole in its glass.
+    if(pull && d<best && tmp.z>0 && tmp.distanceTo(pull)<.117
+        && tmp.distanceTo(magic.left.value)>.095
+        && tmp.distanceTo(magic.right.value)>.095) {
+      pull.copy(tmp).sub(socket).clampLength(0,.24).add(socket);
+      best=d;
+      following=true;
+    }
   }
+  if(!following) pull?.copy(socket);
   magic.homeReach.value=max(reach,magic.homeReach.value*Math.exp(-dt*3));
 }
 
@@ -50,10 +63,7 @@ export const HOME_FRAGMENT=`
   }
 `;
 
-// The socket is also exported in Antigravity's placement.json.
-export function heartSeat(w,h) {
-  return [-min(.289,.246*w),-max(.274,.402*h),.17];
-}
+export { heartSeat } from './wall-fit.js';
 
 export const VINES_PER_SIDE=4;
 export const VINE_COUNT=VINES_PER_SIDE*2;
