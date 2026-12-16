@@ -1,4 +1,4 @@
-// Fit the wall part once when the GLB arrives. Work in wall metres, so
+// Refit from the original sockets when the GLB arrives. Work in wall metres, so
 // neither the room scan nor the player's head can move a rooted stem.
 import { CatmullRomCurve3, Quaternion, Triangle, Vector3 } from 'three';
 

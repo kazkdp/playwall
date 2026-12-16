@@ -215,7 +215,7 @@ export function slateKit(modules,w,h,fit,home) {
     const foot=side*(half-.174*unit);
     place('Footstone',foot,-top,.007,unit,.21*side);
     place('Chock',side*(half-.26*unit),-top,.045,unit*.88,-.22*side);
-    const rows=max(1,Math.ceil((h-.19*unit)/.35));
+    const rows=max(1,Math.ceil((h-.19*unit)/(.29*unit)));
     for(let j=0;j<rows;j++) {
       const phase=side+4.31*j;
       const size=unit*(.85+.082*sin(phase));
@@ -224,15 +224,15 @@ export function slateKit(modules,w,h,fit,home) {
     }
     // Bare clefts turn into the first return. Stay outside the bird's
     // crossing and leave room above the right landing.
-    for(let j=0;j<max(1,Math.ceil(h/.29));j++) {
-      const y=-top+(j+.5)*h/Math.ceil(h/.29);
-      const size=min(.97,unit*1.12);
+    const size=min(.97,unit*1.12),courses=Math.ceil(h/(.263*size));
+    for(let j=0;j<courses;j++) {
+      const y=-top+(j+.5)*h/courses;
       const turn=side*(1.06+.18*cos(j+side));
       place('Cleavage',side*(half+.056*size),y,-.183,size,turn,.21*sin(4*j+side));
       place('Cleavage',side*(half*1.24+.11*size),y,-.47,size*1.18,turn*.81,-.16*cos(j));
     }
   }
-  const columns=max(2,Math.ceil(w/.365));
+  const columns=max(2,Math.ceil(w/(.347*unit)));
   for(let j=0;j<columns;j++) {
     const x=w*((j+.5)/columns-.5),a=sin(1.81*j+1);
     const size=min(unit*1.02,w/columns*(2.83+.23*a));

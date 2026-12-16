@@ -1,6 +1,6 @@
 // Scenery growing independently of the eight fruit-bearing routes. Heights
 // are relative to the locked wall, including the scanned ceiling and floor.
-import { CatmullRomCurve3, Vector3 } from 'three';
+import { CatmullRomCurve3, Color, Vector3 } from 'three';
 import { trunkRadius, boughY } from './tree-shape.js';
 
 const {min,max,sin,cos,PI}=Math;
@@ -84,6 +84,21 @@ export function crownPaths(w,h,space,home,grotto=false) {
       [span,ceiling-.30*depth,z*.71],[span*.66,ceiling-.08*depth,z*.91],
       [span*.36,ceiling-.16*depth,z],[span*.28,ceiling-.31*depth,z-.037]],
       side<0?.006:.061,side<0?.69:.77,.014,56,26,'arm',0,.51);
+    // Short lateral fans break the long overhead silhouette. Forks
+    // share an arm ring and trail its reveal, even in a low room.
+    if(grotto) for(const i of (side<0?[16,32,45]:[19,29,43])) {
+      const fork=i/arm.rings,p=arm.curve.getPointAt(fork);
+      const x=p.x*side,sign=i%2?1:-1;
+      const length=sign>0?min(bound-x,.166):min(x-.11,.149);
+      const drop=min(.105,p.y-clear);
+      if(length<.073 || drop<.045) continue;
+      const tip=x+sign*length;
+      const twig=add([[x,p.y,p.z],[mix(x,tip,.32),p.y-.16*drop,p.z+.037],
+        [mix(x,tip,.79),p.y-.37*drop,p.z+.05],[tip,p.y-drop,p.z+.046]],
+        arm.start(fork)+.057,.57+.36*fork,.0042,12,5,'fan',arm.flex(fork),.84);
+      twig.parent=arm;
+      twig.fork=fork;
+    }
     for(let i=0;i<3;i++) {
       // A fork shares a real ring, its opening time and its wind weight.
       const fork=(side<0?[28,40,50]:[25,36,52])[i]/arm.rings;
@@ -107,13 +122,18 @@ export function plantCrown(stem,surface,vertex,{leaf,bell,curl}) {
   const wall=kind==='wall', arm=kind==='arm';
   const frames=curve.computeFrenetFrames(rings,false);
   const p=new Vector3(),centre=new Vector3();
+  const wood=new Color(0x835839),olive=new Color(0x516735),green=new Color(0x729739);
+  const tint=new Color();
   surface(arm?6:5,rings,(u,t)=>{
     const i=Math.round(t*rings), a=2*PI*u+.7*sin(7*t);
     if(!u) curve.getPointAt(t,centre);
-    const emergence=kind==='drop' ? 1 : min(1,.03+17*t);
+    const emergence=stem.parent ? 1 : min(1,.03+17*t);
     const r=radius*emergence*(1-.923*t)*(1+.104*sin(3*a+17*t)+.061*cos(35*t));
     p.copy(centre).addScaledVector(frames.normals[i],r*cos(a)).addScaledVector(frames.binormals[i],r*sin(a));
-    vertex(p,centre,arm && t<.31 ? 0x7c5634 : t<.61 ? 0x516735 : 0x669434,
+    if(stem.grotto && !u) {
+      tint.copy(arm?wood:olive).lerp(olive,min(1,t*2.55)).lerp(green,max(0,(t-.31)/.69));
+    }
+    vertex(p,centre,stem.grotto ? tint : arm && t<.31 ? 0x7c5634 : t<.61 ? 0x516735 : 0x669434,
       .68+.28*(p.y-centre.y)/r+.2*(p.z-centre.z)/r,start(t),.033,flex(t),0,u,-7-t);
   });
   for(let j=1;j<=count;j++) {
@@ -125,7 +145,7 @@ export function plantCrown(stem,surface,vertex,{leaf,bell,curl}) {
     const joint=curve.getPointAt(t), sign=j%2?side:-side;
     const dir=new Vector3(sign*(.72+.26*cos(id*1.7)),arm?-.61+.48*sin(id):-.27+.47*sin(id),
       wall?.11+.09*cos(id):.66*sin(id*2.4)).normalize();
-    const size=(arm?.115:wall?.069*stem.scale:.072)*(1+.215*cos(id*1.84))*(1-.36*t);
+    const size=(arm?(stem.grotto?.132:.115):wall?.069*stem.scale:kind==='fan'?.083:.072)*(1+.215*cos(id*1.84))*(1-.36*t);
     const delay=start(t)+.018;
     leaf(joint,dir,size,delay,flex(t),id,j===count || id%4===1);
     const pair=stem.grotto ? (id%7===2 || id%7===3 || id%9===4) : j%3===1;

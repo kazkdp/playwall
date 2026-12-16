@@ -58,6 +58,8 @@ export function createDew(room,leaves,magic) {
   const silver=new Color(0x9aefff);
   function update(t,dt,light) {
     mesh.count=0;
+    const quiet=magic.grotto.value ? (1-.73*magic.focus.value)*(1-.76*magic.harvestFocus.value)
+      : 1-.65*magic.focus.value;
     for(let i=0;i<beads.length;i++) {
       const b=beads[i];
       const growth=b.slot>=0 ? magic.unfurled.value[b.slot] : b.season ? magic.season.value : magic.growth.value;
@@ -104,8 +106,7 @@ export function createDew(room,leaves,magic) {
           }
         }
       }
-      const scale=size*radius*clearView(p,magic)*attached*(1-.73*magic.focus.value)
-        *(1-.76*magic.harvestFocus.value);
+      const scale=size*radius*clearView(p,magic)*attached*quiet;
       if(scale<.0002) continue;
       pose.scale.set(scale,scale*stretch,scale);
       pose.updateMatrix();

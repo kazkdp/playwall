@@ -1,6 +1,6 @@
 # Potion Pour · Three.js field notes for the Living Grotto
 
-Companion to [HANDOFF.md](HANDOFF.md). Use its A, B and C identifiers for progress. These are observations and acceptance checks for the next implementation. No new production models were used to prepare these notes.
+Companion to [HANDOFF.md](HANDOFF.md). Use its A, B and C identifiers for progress. The opening sections describe the handover baseline. [Development evidence](#development-evidence--desktop-only) records A01–A16, the desktop checks and the remaining hardware review.
 
 ## Working copies and references
 
@@ -46,7 +46,7 @@ for (const [name,w,h] of [['Pocket',.6,.4],['Compact',1.1,.66],['Hero',1.85,1.3]
       wood.setAttribute(key,new Float32BufferAttribute(array,n));
     }
     wood.setIndex(ix);
-    const magic={wallSize:{value:{x:w,y:h}},home:{value:home},oakGrain:{value:{}},
+    const magic={wallSize:{value:{x:w,y:h}},home:{value:home},grotto:{value:true},oakGrain:{value:{}},
       growth:{value:1},season:{value:1},unfurled:{value:new Float32Array(8).fill(1.155)}};
     const garden=growGarden(room,paths,magic,null,space);
     garden.seat([wood]);
@@ -129,3 +129,22 @@ JS
 - **A13** 4,200 positions across the 11 kit cases and 3 intermediates matched fit.py within 4.45e−16 m. Checked all 224 rigid seal points per opening, a welded six-face box and the procedural oak. Fitted anchors can return null across gaps.
 - **A14** Six box stand-ins on 12 sizes passed bounds, straddling triangle, level Perch and 3 m backing checks. The same per-eye mouth test will clip both slate and the opaque backing.
 - **A15** 69 tests passed including missing, corrupt, partial, failed, delayed, exit and failed-reseat cases. Injected stand-ins into a live WebGL2 pour with sap in transit. State snapshots matched before and after success and failure. Both new materials compiled and each transaction rolled back once. The production URLs are intentionally absent.
+- **A16** One indexed draw, 55,713 vertices on Hero. Reveal appends only newly active surfaces and eight-ring tube sections. Refit expands bounds by 150 mm and keeps growth buffers. An additional 33 scan probes spanning the eleven openings, floor heights 1.05–1.8 m, asymmetric sides, shallow depth and low ceilings found no side, ceiling or depth overrun with the tested flex reserve.
+- **C01** Node 24.22.3, IWSDK 1.2.0, Three r185. All 70 Potion Pour tests passed, including undo during flight and after pickup, two-tip reuse, six concurrent seals, mid-feed replacement and contact. Production Vite build passed with the existing large-chunk warning. Game-only development branch. No input changes, IWER, PR, main push or deployment.
+- **C02** See the matched runs and residual risks below. This is desktop evidence only.
+
+### Matched desktop runs
+
+Headless Chromium with SwiftShader, IWSDK asset loader, real game update and WebGL2 rendering, simulated world entities and hands. Used the same camera at (0.03, 0.075, 1.57), 65° vertical FOV, 1152 × 800 and identical solve timing at handover and after A16. Each run used 21 consecutive demo solves, 30 simulated seconds per round plus 90 seconds for returns, finishing on rack 22 with eight used tips, ten deliveries and no jobs. Counted one eye. These are submission counts and do not predict Quest timing.
+
+| No scan | Fully revealed vine triangles at 25e0061 → A16 | Final calls | All final triangles at 25e0061 → A16 | Final geometries / textures / programs |
+|---|---:|---:|---:|---:|
+| Pocket | 71,118 → 71,622 | 102 → 102 | 240,776 → 241,076 | 45 / 7 / 38 |
+| Compact | 75,344 → 74,942 | — | — | — |
+| Hero | 76,934 → 75,566 | 101 → 101 | 257,384 → 254,740 | 51 / 7 / 38 |
+
+- Five entry and exit cycles across Pocket, Compact and Hero included two plain Woodland entries with both sizes of Elderbloom, a live two-bottle transfer via demoHold/demoPour, release, undo and a full level 14 rack. The first two units moved from bottle 0 to 2 and undo restored the exact stacks. After game and wall disposal and loader settlement, renderer counts returned to zero geometries, two shared textures and zero programs every time. No shader compile errors.
+- Compared an isolated core pullRing with the full game using flat identification colours in a 120 × 120 target. Pocket and Hero, full rack then mature geometry, scan and no scan, centre and ±300 mm leans, ±32 mm eyes, rest and 240 mm straight and two inward diagonal pulls. Zero missing ring, socket or cord pixels across 192 views. Another 12 views found no vine fragments in the projected 34 mm radius held-glass centre up to its rear plane.
+- Tested each channel independently on the isolated moving mesh at 39%, 72% and 93% progress with all tips in view. All 24 produced visible changes. Orange increased green more than blue, pink the reverse. Cyan increased blue more than green, emerald the reverse. All eight simultaneous synthetic packets stayed in one draw. Normal play still has six colours and two local spill sources.
+- The two internal views were low left across a cyan pour and upward under the mature multi-colour canopy. The first showed the joined rim, dark opening and a visible cyan wake. The second exposed bare overhead stretches and abrupt stem colours. Added short ring-bound lateral fans, blended stem tints and kept tip columns together during unfolding. Rechecked geometry and shaders after the changes. No further captures.
+- B01 is open. The procedural trunk and stone silhouettes are temporary. Re-evaluate the loaded oak contact islands, saddle, hollow underside, light balance, perch clearance and both actual WebP atlases on the approved return. Test reach, hand tracking, Home acquisition, stereo edge stability, overhead motion, pickup and sustained frame pacing on a real Quest 3.

@@ -21,7 +21,7 @@ export class VineRoute extends Curve {
     const {lowest,highest,scale,pitch,rows,back}=rackFit(w,h);
     // Keep the rear glass and peg strip free over the full range of eye heights.
     const glass=(rows===2?1.75:1.41)*pitch+.058;
-    this.depthLimit=p=>Math.abs(p.x)<glass && p.y>=lowest-.114*scale-.054 &&
+    if(grotto) this.depthLimit=p=>Math.abs(p.x)<glass && p.y>=lowest-.114*scale-.054 &&
       p.y<=highest+.136*scale+.018 ? back-.056 : .204;
     const lane=Math.floor(slot/2);
     const fan=lane/(VINES_PER_SIDE-1)-.5;

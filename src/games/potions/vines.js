@@ -133,7 +133,7 @@ export function sway(point, time, amount, magic, joint=point) {
   const flutter=grotto && joint!==point ? tipWave(time,joint,wind)*amount : 0;
   point.x += amount*(.014*wind+.0016*sin(time*1.27+joint.y*7));
   point.y += amount*(.005*wind+.001*sin(time*1.65+joint.z*6));
-  brush(point,magic,(grotto?.029:.045)*amount);
+  brush(point,magic,(grotto ? .029 : .045)*amount);
   point.y+=flutter;
   point.z+=amount*rise*wind*.105-.53*flutter;
   return point;
@@ -142,7 +142,7 @@ export function sway(point, time, amount, magic, joint=point) {
 export function growGarden(room, paths, magic, bark, space) {
   const xyz = [], centres = [], rgb = [], motion = [], veins = [], indices = [];
   const shade = new Color(), dew=[];
-  const grotto=magic.grotto?.value??!!magic.oakGrain.value;
+  const grotto=magic.grotto?.value ?? true;
   const barkTint=new Color(0x955437),olive=new Color(0x66672d);
   const green=new Color(0x66903c),blend=new Color();
   const smooth=t=>fade(t)**2*(3-2*fade(t));
@@ -190,7 +190,13 @@ export function growGarden(room, paths, magic, bark, space) {
       }
     }
     const driver=channel<6 ? 0 : slot<0 ? 1 : slot+2;
-    queues[driver].push({start:motion[4*offset]-channel,first,end:indices.length});
+    // Only submit the first few centimetres of a new shoot. Chunks
+    // share their boundary ring, including across the fitted split.
+    const chunk=grotto && !pointed && veins[2*offset+1]<=-7 ? 8 : rows;
+    for(let row=0;row<rows;row+=chunk) {
+      const start=motion[4*(offset+row*(cols+1))]-channel;
+      queues[driver].push({start,first:first+row*cols*6,end:min(indices.length,first+(row+chunk)*cols*6)});
+    }
   }
   for (const {side,crown,tassel,drape,shoots,limit,ceiling} of paths) {
     const fork=crown.getPointAt(sproutFork);
@@ -293,13 +299,13 @@ export function growGarden(room, paths, magic, bark, space) {
           dir.y=-Math.abs(dir.y)*.71-.27;
           dir.normalize();
         }
-        const size=(.079+.016*sin(id*3.7))*(1-.34*t);
+        const size=((grotto && earned ? .091 : .079)+.016*sin(id*3.7))*(1-.34*t);
         const delay=growth(t)+.013, small=!catchDew && (id%5===1 || t>.86);
         const tip=leaf(p,dir,size,delay,wind(t),id,small);
         if(catchDew && tip) dew.push({tip,joint:p,wind:wind(t),ready:delay+.079,season:earned,slot,weight});
         if(earned && id%3===1 && j<count) {
           const other=dir.clone().applyAxisAngle(tangent,2.19).normalize();
-          leaf(p,other,size*.62,delay+.014,wind(t),id+5,true);
+          leaf(p,other,size*(grotto ? .75 : .62),delay+.014,wind(t),id+5,true);
         }
         if(earned && j===6+seed%5) {
           const out=new Vector3(-dir.x,.23+.4*sin(id),.54).normalize();
@@ -416,7 +422,7 @@ export function growGarden(room, paths, magic, bark, space) {
           if(vein.y>0.) {
             // Preserve the heel as a common hinge while the outer
             // blade lags. A fully delayed tip would invert through it.
-            float lag=vein.y*(.41+.13*abs(vein.x));
+            float lag=vein.y*(.41+.13*abs(vein.x)*(1.-vein.y));
             opened*=1.-lag*(1.-opened);
           }
         #endif
@@ -438,11 +444,11 @@ export function growGarden(room, paths, magic, bark, space) {
               // Catch the collar first, then the midrib, then the side veins.
               float blade=max(0.,vein.y);
               delta-=blade*(.021+.011*abs(vein.x));
-              float head=1.-smoothstep(.006,.039,abs(delta));
+              float leading=1.-smoothstep(.006,.039,abs(delta));
               float wake=smoothstep(-.013,.014,delta)*(1.-smoothstep(.02,.16,delta));
               float glint=.81+.19*cos(86.*routeUV.y-7.*time+float(slot));
-              float energy=head*(1.28+1.6*fibre)+wake*(.25+.74*fibre*glint);
-              sapLight+=packet.rgb*energy+vec3(.31,.24,.13)*fibre*head*head;
+              float energy=leading*(1.28+1.6*fibre)+wake*(.25+.74*fibre*glint);
+              sapLight+=packet.rgb*energy+vec3(.31,.24,.13)*fibre*leading*leading;
             #else
             float lit=smoothstep(-.015,.016,delta);
             float front=1.-smoothstep(.014,.082,abs(delta));
@@ -458,10 +464,16 @@ export function growGarden(room, paths, magic, bark, space) {
             #endif
           }
         }
+        #ifdef GROTTO
+          // Reserve the sight line for the held glass on base sprigs too.
+          opened*=bottleClearance(joint,left)*bottleClearance(joint,right);
+          if(motion.x>=6.) opened*=smoothstep(.24,.42,distance(joint,head));
+        #else
         if(motion.x>=6.) {
           opened*=smoothstep(.24,.42,distance(joint,head))
               *bottleClearance(joint,left)*bottleClearance(joint,right);
         }
+        #endif
         else if(motion.x>=4.) opened*=smoothstep(start,start+motion.y,bloom);
         else if(motion.x>=2.) opened*=smoothstep(start-.38,start-.15,sprout);
         // Reserve the approach to Home even when the hand pushes a leaf.
@@ -486,7 +498,12 @@ export function growGarden(room, paths, magic, bark, space) {
             roll*=min(1.,length(position-joint)*13.);
           #endif
           p.y+=.029*roll;
-          p.z-=.035*roll*(1.+abs(vein.x));
+          #ifdef GROTTO
+            // All columns share a single point at the tip, also mid-fold.
+            p.z-=.035*roll*(1.+abs(vein.x)*(1.-vein.y));
+          #else
+            p.z-=.035*roll*(1.+abs(vein.x));
+          #endif
         }
         // The lip folds in first. Stamens tuck up inside the cup and
         // the bases stay fixed, including while a flower is still opening.

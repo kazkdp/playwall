@@ -105,7 +105,7 @@ export function botany(surface,vertex,grotto=false) {
     const up=new Vector3(-dir.y,dir.x,0).normalize();
     const normal=new Vector3().crossVectors(dir,up);
     const p=new Vector3();
-    surface(3,24,(u,t)=>{
+    surface(3,grotto?19:24,(u,t)=>{
       const a=2.63*PI*t, radius=.32-.25*t;
       const x=.50*(1-(1-t)**5)+radius*sin(a), y=.32-radius*cos(a);
       const r=.032*(1-.93*t), edge=cos(tau*u)*r;
@@ -135,7 +135,7 @@ export function botany(surface,vertex,grotto=false) {
       point(a,rad,t*(.29+.09*lobe*t),t===1?0x98bc53:0x497631,.52+.36*t+.13*lobe,0);
     });
     // Curled fuchsia skirt. Each lobe reflexes away from the inner cup.
-    surface(20,4,(u,t)=>{
+    surface(grotto && sleeping?15:20,4,(u,t)=>{
       const a=tau*u+phase, fold=cos(tau*5*u);
       const r=.085+.255*sin(t*2.16)+.14*t**4+.061*t*fold;
       const y=.15+.65*t+t*t*(.11*fold-.055*t+.038*sin(a));

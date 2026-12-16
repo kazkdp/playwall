@@ -7,7 +7,7 @@ import { gardenPaths, growGarden, homeLane } from './vines.js';
 
 const openings=[[.6,.4],[1.1,.66],[1.85,1.3]];
 
-function fixture(w,h,space) {
+function fixture(w,h,space,fullyGrown=true) {
   const home=homeLane(w,space),room=new Group(),paths=gardenPaths(w,h,space);
   const wood=new BufferGeometry(),xyz=[],uv=[],ix=[],tint=[];
   growOak(w,h,space,xyz,uv,ix,tint);
@@ -18,8 +18,8 @@ function fixture(w,h,space) {
     wood.setAttribute(key,new Float32BufferAttribute(array,n));
   }
   wood.setIndex(ix);
-  const magic={wallSize:{value:{x:w,y:h}},home:{value:home},oakGrain:{value:{}},
-    growth:{value:1},season:{value:1},unfurled:{value:new Float32Array(8).fill(1.155)}};
+  const magic={wallSize:{value:{x:w,y:h}},home:{value:home},grotto:{value:true},
+    growth:{value:1},season:{value:1},unfurled:{value:new Float32Array(8).fill(fullyGrown?1.155:0)}};
   const garden=growGarden(room,paths,magic,null,space);
   const {geometry}=room.getObjectByName('Bellflower vines');
   return {wood,paths,geometry,garden,magic};
@@ -83,4 +83,33 @@ test('scanned room contains open stems, blade tips, curls, bells and loaded harv
       }
     }
   }
+});
+
+test('a mid-feed refit preserves the active draw range and each dose reveals its own rings once',()=>{
+  const {garden,geometry,wood,magic,paths}=fixture(1.85,1.3,null,false);
+  const {routeUV}=geometry.attributes,buffer=geometry.index.array;
+  const active=()=>buffer.subarray(0,geometry.drawRange.count);
+  assert.ok(active().every(i=>routeUV.getX(i)===-1));
+  const slot=4,route=paths[0].shoots.find(s=>s.slot===slot).route;
+  magic.unfurled.value[slot]=.24;
+  garden.reveal();
+  const before=active().slice();
+  assert.ok(before.some(i=>routeUV.getX(i)===slot));
+  assert.ok(before.every(i=>routeUV.getX(i)<0 || routeUV.getX(i)===slot && routeUV.getY(i)<.4));
+  garden.seat([wood]);
+  garden.reveal();
+  assert.deepEqual(active(),before);
+  assert.equal(route.travel(0),0);
+  assert.equal(route.travel(1),1);
+  let previous=0;
+  for(let j=1;j<=256;j++) {
+    const d=route.travel(j/256);
+    assert.ok(d>previous);
+    previous=d;
+  }
+  magic.unfurled.value.fill(1.155);
+  garden.reveal();
+  garden.reveal();
+  assert.equal(geometry.drawRange.count,buffer.length);
+  assert.deepEqual(active().subarray(0,before.length),before);
 });

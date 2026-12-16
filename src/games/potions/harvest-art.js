@@ -74,6 +74,7 @@ export function harvestArt(parent,magic) {
     const defines=options.garden ? {ROOT_GARDEN:1} : options.stock ? {STOCK:1}
       : glass ? {GLASS:1} : water ? {LIQUID:1} : pool ? {POOL:1} : nectar ? {NECTAR:1}
       : bark ? {BARK:1} : options.petal ? {PETAL:1} : {};
+    if(magic.grotto.value) defines.GROTTO=1;
     const material=new ShaderMaterial({
       uniforms:{...magic,atlas:{value:bark}},vertexColors:true,side:DoubleSide,
       transparent:glass,depthWrite:!glass,forceSinglePass:true,
@@ -205,7 +206,10 @@ export function harvestArt(parent,magic) {
             float middle=sin(3.14159*t);
             float rim=smoothstep(.66,.96,abs(s)/max(.23,sqrt(max(0.,middle))));
             float rib=1.-smoothstep(.008,.066+fwidth(s),abs(s));
-            float flutes=cos(15.*abs(s)+3.*t)*(1.-smoothstep(.12,.39,fwidth(s)));
+            float flutes=cos(15.*abs(s)+3.*t);
+            #ifdef GROTTO
+              flutes*=1.-smoothstep(.12,.39,fwidth(s));
+            #endif
             // Rich throat, satin ridges and a sunlit turned edge. The
             // opening wave runs from the hinge to the outer lip once.
             c*=.54+.37*t+.058*flutes*middle;
@@ -269,13 +273,17 @@ export function harvestArt(parent,magic) {
           #ifdef LIQUID
             vec2 q=vec2(st.x*21.,st.y*8.-time*.32);
             float seed=fract(sin(dot(floor(q),vec2(12.3,6.8)))*197.43);
-            float sparkle=(1.-smoothstep(.03,.088,length(fract(q)-.5)))*step(.71,seed)
-              *(1.-smoothstep(.18,.57,length(fwidth(q))));
+            float sparkle=(1.-smoothstep(.03,.088,length(fract(q)-.5)))*step(.71,seed);
+            #ifdef GROTTO
+              sparkle*=1.-smoothstep(.18,.57,length(fwidth(q)));
+            #endif
             float depth=.56+.34*sun+.34*edge+.12*min(1.,st.y);
             c=paint*depth+vec3(.95,.8,.43)*sparkle;
             float meniscus=smoothstep(.95,1.,st.y)*(1.-smoothstep(1.,1.024,st.y));
             c+=vec3(.39,.31,.18)*meniscus+.15*smoothstep(1.,1.02,st.y);
-            c+=paint*(.12+.24*meniscus)*smoothstep(.67,1.,st.y);
+            #ifdef GROTTO
+              c+=paint*(.12+.24*meniscus)*smoothstep(.67,1.,st.y);
+            #endif
           #endif
           #ifdef POOL
             float front=value*1.65-st.y;
@@ -379,6 +387,7 @@ export function harvestArt(parent,magic) {
         mesh.geometry=geo;
         mesh.material.uniforms.atlas.value=o.material.map;
         mesh.material.defines=mesh.material.defines.PETAL ? {ATLAS:1,PETAL:1} : {ATLAS:1};
+        if(magic.grotto.value) mesh.material.defines.GROTTO=1;
         if(o.name==='Heart') mesh.material.defines.HEART=1;
         if(o.name==='Courier') mesh.material.defines.BLUEBIRD=1;
         mesh.material.needsUpdate=true;

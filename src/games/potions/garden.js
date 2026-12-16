@@ -66,6 +66,8 @@ export function createGarden(wall,room,w,h,space,ambience) {
   // Keep the shipped valley available for a side-by-side Quest test.
   const grotto=new URLSearchParams(globalThis.location?.search).get('potions')==='grotto';
   const bark=load(barkUrl);
+  // Borrowed by every bracket and plank. Garden owns the single dispose.
+  bark.userData.shared=true;
   bark.wrapS=bark.wrapT=RepeatWrapping;
   const relief=grotto ? load(reliefUrl,false) : null;
   if(relief) relief.wrapS=relief.wrapT=RepeatWrapping;
