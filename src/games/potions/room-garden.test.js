@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, PlaneGeometry, Vector3 } from 'three';
 import { seatVines, WOOD_RINGS } from './vine-seat.js';
 import { VineRoute, TRAVEL, sapDistance } from './vine-routes.js';
+import { treeGarden } from './tree-garden.js';
 import { crownPaths } from './crown.js';
 import { homeClearance, sideShoots } from './room-garden.js';
 
@@ -193,6 +194,20 @@ test('overhead vines clear the head, ceiling and Home, and forks move with the p
           assert.ok(p.distanceTo(home)>.20);
         }
       }
+    }
+  }
+});
+
+test('the foreground branches and leaves fit tight scans and stay behind the back glass',()=>{
+  for(const [w,h] of [[.6,.4],[1.1,.66],[1.85,1.30],[2.8,1.8]]) {
+    const home=new Vector3(w/2+.045,0,.055);
+    const space={scanned:true,x0:-w/2-.044,x1:w/2+.032,ceilY:h/2+.1};
+    const xyz=[];
+    treeGarden(w,h,home,space,xyz,[],[],[]);
+    for(let i=0;i<xyz.length;i+=3) {
+      assert.ok(xyz[i]>space.x0 && xyz[i]<space.x1);
+      assert.ok(xyz[i+1]<space.ceilY-.02);
+      assert.ok(xyz[i+2]<.0955);
     }
   }
 });

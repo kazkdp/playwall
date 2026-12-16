@@ -3,7 +3,7 @@ import { rootGarden } from './root-garden.js';
 import { sculpt } from './harvest-art.js';
 import { ROTOR_SEAT } from './liquid-shader.js';
 import { VINE_COUNT } from './room-garden.js';
-import { FLIGHT, FEED, IMPACT, EMPTY } from './harvest-cycle.js';
+import { FLIGHT, FEED, IMPACT, EMPTY, HOVER } from './harvest-cycle.js';
 
 export const STEM_REACH=.128;
 const {PI,sin,cos,min,max}=Math, tau=2*PI;
@@ -87,7 +87,7 @@ export function orchardFlower(art,seat,bark,magic) {
     const y=sin(PI*u);
     add(.072*u,y*(.011-.009*Math.abs(2*v-1)),y**.76*.034*(v-.5),v===.5?0xcce677:0x63ba45,u,v,.68+.54*u);
   });
-  const rotor=art.batch('Leaf',leaf.geometry(),3);
+  const rotor=art.batch('Leaf',leaf.geometry(),36);
   petal.surface(6,9,(u,v,add)=>{
     const fold=2*u-1,r=sin(v*PI)**.61;
     add(.026*r*fold,-.112*v,r*(.034-.011*fold*fold)+.019*v**7,0xffffff,u,v,
@@ -220,10 +220,13 @@ export function orchardFlower(art,seat,bark,magic) {
   }
   // Keep the actual bottle's meniscus, etched glass and liquid simulation.
   // The scaled bottle clears its own ledge before moving along the tier gap.
-  function fly(job) {
+  function fly(job,time) {
     const b=job.bottle, age=job.age;
     const lift=ease(0,.64,age), leave=ease(.37,.88,age);
-    const turn=ease(.71,1.54,age), approach=ease(1.35,1.93,age);
+    const turn=ease(.58,HOVER,age), approach=ease(HOVER,1.97,age);
+    const rank=job.rank;
+    const wing=.166+.105*rank;
+    const bob=.009*sin(time*2.65+job.id*1.67);
     const tip=ease(1.76,FEED+.06,age), end=ease(EMPTY+.14,FLIGHT,age);
     const size=(1-.51*lift)*(1-end);
     b.visual.scale.setScalar(max(.001,size));
@@ -231,8 +234,11 @@ export function orchardFlower(art,seat,bark,magic) {
     b.root.position.copy(b.homePos);
     b.root.position.y+=.079*lift;
     b.root.position.z+=.098*leave;
-    b.root.position.x+=(seat.x-.166-b.homePos.x)*turn;
-    b.root.position.y+=.023*sin(turn*PI);
+    // Fan out to the left of the rack. Give each rotor its own
+    // berth and keep spinning even while the shared lip is occupied.
+    b.root.position.x+=(seat.x-wing-b.homePos.x)*turn;
+    b.root.position.y+=(seat.y+.204+.046*rank+bob-b.root.position.y)*turn+.047*sin(turn*PI);
+    b.root.position.z+=(seat.z+.112+.026*rank-b.root.position.z)*turn;
     p.copy(seat);p.x-=.080;p.y+=.166;
     b.root.position.lerp(p,approach);
     q.setFromAxisAngle(axis,-2.16*tip);
@@ -246,7 +252,7 @@ export function orchardFlower(art,seat,bark,magic) {
     b.cork.scale.setScalar(1-.25*tip);
     p.copy(b.cork.position); p.y+=ROTOR_SEAT*b.cork.scale.y;
     frame.compose(b.root.position,b.root.quaternion,scale.setScalar(size));
-    for(let i=0;i<3;i++) rotor(p,[.08,age*15+tau*i/3,.13],(.3+.7*lift)*(1-.29*tip),0xffffff,0,frame);
+    for(let i=0;i<3;i++) rotor(p,[.08,time*15+tau*i/3,.13],(.3+.7*lift)*(1-.29*tip),0xffffff,0,frame);
     const head=ease(FEED,IMPACT,age),tail=ease(EMPTY-.015,EMPTY+.145,age);
     if(head>tail) {
       p.copy(b.root.position).add(anchor);

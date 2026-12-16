@@ -8,7 +8,11 @@ const PROBES=WOOD_RINGS*2;
 // Bucket queries by X and reject triangles outside the vertical band.
 // The first pass looks straight into the wall. The second includes the
 // sides of ridges where the closest surface can be almost vertical.
-function nearby(tree,points,margin,visit) {
+function nearby(surfaces,points,margin,visit) {
+  for(const tree of surfaces) scan(tree,points,margin,visit);
+}
+
+function scan(tree,points,margin,visit) {
   const columns=new Map(), stride=40;
   for(const p of points) {
     const i=Math.floor(p.x*stride);
@@ -18,6 +22,9 @@ function nearby(tree,points,margin,visit) {
   const xyz=tree.attributes.position, ix=tree.index.array;
   const face=new Triangle(), {a,b,c}=face;
   for(let i=0;i<ix.length;i+=3) {
+    // The outer wood shares a buffer with its garden. Never seat a
+    // travelling vein on a petal, twig or blade in front of the bark.
+    if(tree.attributes.pigment && tree.attributes.uv.getY(ix[i])<0) continue;
     a.fromBufferAttribute(xyz,ix[i]);
     b.fromBufferAttribute(xyz,ix[i+1]);
     c.fromBufferAttribute(xyz,ix[i+2]);
@@ -98,7 +105,7 @@ function fitStems(tree,bindings) {
 
 export function seatVines(tree,geometry,bindings) {
   const {position,joint,routeUV}=geometry.attributes;
-  const stems=fitStems(tree,bindings);
+  const stems=fitStems(Array.isArray(tree)?tree:[tree],bindings);
   const turn=new Quaternion(),offset=new Vector3(),centre=new Vector3(),old=new Vector3();
   bindings.forEach(({route,first,end,leaves,leafEnd},k)=>{
     const original=route.stem;

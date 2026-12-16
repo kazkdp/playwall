@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { springMemory } from './spring-memory.js';
-import {orchard,FLIGHT,RACK_CLEAR,IMPACT,SETTLE,BLOOM,PLUCK,ARRIVE,DEPART,BOTTLES_PER_FRUIT} from './harvest-cycle.js';
+import {orchard,FLIGHT,RACK_CLEAR,STAGGER,FEED,EMPTY,IMPACT,SETTLE,BLOOM,PLUCK,ARRIVE,DEPART,BOTTLES_PER_FRUIT} from './harvest-cycle.js';
 
 function exercise(slots=[0,1,2,3,4,5,6,7]) {
   const tree=orchard(slots), log=[];
@@ -18,7 +18,7 @@ function exercise(slots=[0,1,2,3,4,5,6,7]) {
       const tips=[...tree.fruits.values()].map(f=>f.slot).filter(s=>s!==null);
       assert.equal(new Set(tips).size,tips.length);
       assert.ok(tree.jobs.filter(j=>j.trip>=0 && j.trip<ARRIVE+DEPART).length<=1);
-      assert.ok(tree.jobs.filter(j=>j.age>=0 && j.age<FLIGHT).length<=1);
+      assert.ok(tree.jobs.filter(j=>j.age>=FEED && j.age<EMPTY+.15).length<=1);
     }
   }
   function feed(hex,n) {
@@ -39,7 +39,7 @@ test('the first dose waits for release, survives rack change and stays on the vi
   b.state='rack';step(RACK_CLEAR-.1);assert.equal(tree.ready([b]),false);
   step(.2);assert.ok(tree.ready([b]));
   const flight=b.harvest;
-  assert.equal(tree.detach([b]),b);
+  assert.deepEqual([...tree.detach([b])],[b]);
   assert.equal(flight.bottle,b);
   step(FLIGHT);assert.equal(flight.bottle,null);
   step(90);
@@ -75,8 +75,10 @@ test('full fruit waits for the previous bird to leave and the rack remains playa
   const {tree,log,step,seal,feed}=exercise();
   for(const hex of [1,2,3]) feed(hex,7);
   const rack=[1,2,3].map(seal);
-  step(2*FLIGHT+RACK_CLEAR+.1);assert.ok(tree.ready(rack));tree.detach(rack);
-  step(3*(BLOOM+ARRIVE+DEPART+2)+SETTLE);
+  step(2*STAGGER+RACK_CLEAR+.1);
+  assert.ok(tree.ready(rack));
+  assert.deepEqual([...tree.detach(rack)],rack);
+  step(3*(BLOOM+ARRIVE+DEPART+2)+IMPACT+SETTLE);
   assert.deepEqual(log.filter(([e])=>e==='deliver').map(([, ,hex])=>hex),[1,2,3]);
   assert.equal(tree.count,3);assert.equal(tree.jobs.length,0);
 });
@@ -190,4 +192,54 @@ test('pond history counts delivered colours once and reverses the last delivery 
   feed(second.hex,8);step(23);
   assert.equal(memory.update(tree.stock,5),2);
   assert.deepEqual(memory.buds.map(bud=>bud.open),[1,1,0,0,0,0]);
+});
+
+test('a solved pair clears before either jet, keeps both flights and allows another rack',()=>{
+  const {tree,seal,step,log}=exercise();
+  const pair=[seal(1),seal(2)];
+  step(.4);
+  assert.ok(tree.ready(pair));
+  assert.ok(pair[0].harvest.age-pair[1].harvest.age>=STAGGER-.017);
+  assert.deepEqual([...tree.detach(pair)],pair);
+  const next=seal(3);
+  step(.4);
+  assert.ok(tree.ready([next]));
+  assert.equal(tree.flights.length,3);
+  assert.deepEqual(log.map(([name])=>name),['launch','launch','launch']);
+  step(FEED);
+  tree.cancel(next);
+  step(20);
+  assert.equal(tree.flights.length,0);
+  for(const event of ['drink','retire']) {
+    assert.deepEqual(log.filter(([e])=>e===event).map(([, ,hex])=>hex),[1,2]);
+  }
+  assert.deepEqual([...tree.fruits.values()].map(f=>f.units),[1,1]);
+});
+
+test('releasing an earlier bottle late cannot interrupt the active pour',()=>{
+  const {tree,seal,step,log}=exercise();
+  const first=seal(1);first.held=true;
+  const second=seal(2);
+  step(FEED+.2);first.held=false;
+  step(.5);
+  assert.deepEqual(tree.flights.map(j=>j.hex),[2,1]);
+  tree.cancel(second);
+  step(15);
+  assert.deepEqual(log.filter(([e])=>e==='retire').map(([, ,hex])=>hex),[1]);
+  assert.equal(tree.fruits.size,1);
+  assert.equal(tree.fruits.get(1).units,1);
+});
+
+test('six simultaneous corks release the rack on the same clock as one',()=>{
+  const {tree,seal,step}=exercise();
+  const rack=[1,2,3,4,5,6].map(seal);
+  step(RACK_CLEAR+.02);
+  assert.ok(tree.ready(rack));
+  assert.deepEqual([...tree.detach(rack)],rack);
+  step(.78);
+  assert.ok(tree.flights.every(j=>j.age>.38 && j.age<FEED));
+  step(30);
+  assert.equal(tree.flights.length,0);
+  assert.equal(tree.fruits.size,6);
+  assert.ok([...tree.fruits.values()].every(f=>f.units===1));
 });

@@ -482,9 +482,9 @@ export default {
       }
     }
 
-    // Retain only the last airborne visual. Its grab proxy, shadow and
-    // slot retire with the rack. No new XR entity or extra glass copy.
-    let airborne=null;
+    // The grab proxies and shadows retire with the rack. Flying glass
+    // keeps its original visual until its own pour has ended.
+    const airborne=new Set();
     function releaseVisual(b) {
       stageRoot.remove(b.root);
       b.liq.backMat.dispose();
@@ -511,7 +511,7 @@ export default {
         b.shadowEntity.dispose({ disposeResources: false });
         b.shadowNode.removeFromParent();
         b.poolMat.dispose();
-        if(b===keep) airborne=b;
+        if(keep?.has(b)) airborne.add(b);
         else releaseVisual(b);
       }
       bottles = [];
@@ -1207,13 +1207,13 @@ export default {
         potionLight.intensity += (wantLightIntensity - potionLight.intensity) * Math.min(1, dt * 10);
 
         finale.update(dt);
-        if(airborne) {
-          if(airborne.root.visible) {
-            advanceLiquid(airborne,dt);
-            updateBottleSlosh(airborne,dt);
+        for(const b of airborne) {
+          if(b.root.visible) {
+            advanceLiquid(b,dt);
+            updateBottleSlosh(b,dt);
           } else {
-            releaseVisual(airborne);
-            airborne=null;
+            releaseVisual(b);
+            airborne.delete(b);
           }
         }
         shelf.finishFrame(dt);
@@ -1325,7 +1325,8 @@ export default {
       },
       dispose() {
         clearBottles();
-        if(airborne) releaseVisual(airborne);
+        for(const b of airborne) releaseVisual(b);
+        airborne.clear();
         shelf.dispose();
         finale.dispose();
         handPunch.dispose();

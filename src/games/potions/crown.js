@@ -46,7 +46,7 @@ export function crownPaths(w,h,space,home) {
       // the player's face. Leave a margin for the full leaf and sway.
       if(reach>.22) {
         const end=min(bound,w*.416), top=min(ceiling,start+.22);
-        add([[x,start,.03],[x+.024,top-.057,.069],
+        add([[x,start-.004,.023],[x+.024,top-.057,.069],
           [mix(x,end,.56),top-.019,.114],[end,top-.069,.147],
           [end-.042,top-.102,.143]],side<0?.02:.13,.84,.009,26,12,'crest',0,.36);
       }
@@ -55,9 +55,28 @@ export function crownPaths(w,h,space,home) {
     const z=reach*(side<0?.93:1);
     const span=min(bound-.036,side<0?.55:.46);
     const depth=ceiling-clear;
+    // Two shorter shoots per side. The inner pair curls over the open
+    // centre. Outer sprays bridge to the side vines, at different depths.
+    const top=h*.477;
+    const tip=min(w*.30,bound-.057);
+    if(tip>x+.07 && ceiling>top+.16) {
+      const bow=min(bound-.043,tip+.12);
+      const far=z*(side<0?.59:.69);
+      add([[tip,boughY(side*tip,w,h)-.003,.022],[tip-.042,mix(top,ceiling,.53),.079],
+        [bow,ceiling-.024-.036*depth,.197],[bow+.018,ceiling-.032,far*.79],
+        [bow-.066,ceiling-.30*depth,far],[bow-.109,ceiling-.52*depth,far-.027]],
+        side<0?.164:.239,side<0?.641:.73,.009,32,14,'spray',0,.55);
+    }
+    if(ceiling>top+.145) {
+      const u=min(.55*x,.151), far=z*(side<0?.42:.51);
+      add([[u,boughY(side*u,w,h)-.003,.022],[u+.022,mix(top,ceiling,.42),.072],
+        [.058,ceiling-.025-.036*depth,.172],[.088,ceiling-.024,far*.78],
+        [.065,ceiling-.37*depth,far],[.035,ceiling-.48*depth,far-.015]],
+        side<0?.36:.47,side<0?.79:.87,.008,28,12,'spray',0,.41);
+    }
     // Rise against the wall before turning towards the room. Keep the
     // difference between the two silhouettes even in a narrow scan.
-    const arm=add([[x,start,.03],[x+.041,mix(start,ceiling,.46),.083],
+    const arm=add([[x,start-.004,.023],[x+.041,mix(start,ceiling,.46),.083],
       [x-.022,ceiling-.041,.19],[span*.64,ceiling-.017,z*.47],
       [span,ceiling-.30*depth,z*.71],[span*.66,ceiling-.08*depth,z*.91],
       [span*.36,ceiling-.16*depth,z],[span*.28,ceiling-.31*depth,z-.037]],
@@ -88,7 +107,8 @@ export function plantCrown(stem,surface,vertex,{leaf,bell,curl}) {
   surface(arm?6:5,rings,(u,t)=>{
     const i=Math.round(t*rings), a=2*PI*u+.7*sin(7*t);
     if(!u) curve.getPointAt(t,centre);
-    const r=radius*(1-.923*t)*(1+.104*sin(3*a+17*t)+.061*cos(35*t));
+    const emergence=kind==='drop' ? 1 : min(1,.03+17*t);
+    const r=radius*emergence*(1-.923*t)*(1+.104*sin(3*a+17*t)+.061*cos(35*t));
     p.copy(centre).addScaledVector(frames.normals[i],r*cos(a)).addScaledVector(frames.binormals[i],r*sin(a));
     vertex(p,centre,arm && t<.31 ? 0x7c5634 : t<.61 ? 0x516735 : 0x669434,
       .68+.28*(p.y-centre.y)/r+.2*(p.z-centre.z)/r,start(t),.033,flex(t),0,u,-7-t);
@@ -106,6 +126,6 @@ export function plantCrown(stem,surface,vertex,{leaf,bell,curl}) {
       leaf(joint,dir,size*.71,delay+.012,flex(t),id+7,true);
     }
     if(arm && (j===11 || j===21)) curl(joint,dir,.094,delay+.015,flex(t),id);
-    if(kind==='drop' && j===count) bell(joint,.037+.006*cos(id),delay,flex(t),id,true);
+    if((kind==='drop' || kind==='spray') && j===count) bell(joint,.037+.006*cos(id),delay,flex(t),id,true);
   }
 }

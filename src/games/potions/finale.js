@@ -56,10 +56,10 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
     tree.update(dt,events,magic.pouring.value || magic.focus.value>.58);
     art.begin();
     const t=magic.time.value;
-    const flying=tree.jobs.find(j=>j.age>=0 && j.age<FLIGHT);
-    const feeding=tree.jobs.find(j=>j.age>=FEED && j.age<FLIGHT+.75);
+    const flying=tree.flights[0];
+    const feeding=flying?.age>=FEED ? flying : tree.jobs.find(j=>j.age>=FEED && j.age<FLIGHT+.75);
     flower.drawHeart(feeding??flying,t);
-    if(flying) flower.fly(flying);
+    for(const j of tree.flights) flower.fly(j,t);
     magic.sapActive.value=0;
     magic.veinLight.value.setScalar(0);
     for(let slot=0;slot<grain.length;slot++) {

@@ -13,7 +13,7 @@ const wide = { url: wideUrl, width: 1.85, height: 1.30 };
 // Both GLBs are in wall metres, with identity transforms and one shared atlas.
 // Fit the trunk and openings separately, using the same warp on both sides of
 // every join. Depth stays in metres so the rack keeps its clearance.
-function fitTree(scene, source, w, h, cards) {
+function fitTree(scene, source, w, h, sockets) {
   const parts = scene.children;
   const bark = parts[0]?.material;
   const joined=parts.some(p=>p.name==='Heartwood');
@@ -53,8 +53,8 @@ function fitTree(scene, source, w, h, cards) {
       const depth = Math.max(0, -position.getZ(i));
       // Bake soft contact under the planted sockets at fit time.
       let contact = 0;
-      if (!hollow && !bough && !heart && depth < .03) for (const card of cards) {
-        const dx = px-card.x, dy = py-card.y+.008, radius = card.size*.46;
+      if (!hollow && !bough && !heart && depth < .03) for (const socket of sockets) {
+        const dx = px-socket.x, dy = py-socket.y+.008, radius = socket.size*.46;
         contact = Math.max(contact, 1-(dx*dx+dy*dy)/(radius*radius));
       }
       const light = hollow ? .49 - 1.9 * depth : .46*(1-.48*contact*contact);
@@ -92,7 +92,7 @@ function seatSocket(mesh,home) {
   mesh.geometry.computeBoundingSphere();
 }
 
-export function mountTree(wall, w, h, fallback, lighting, cards, home, seatVines) {
+export function mountTree(wall, w, h, fallback, lighting, sockets, home, seatVines) {
   const source = w < (compact.width + wide.width) / 2 ? compact : wide;
   // The SDK owns the source textures for this visit. Keep them out of its
   // permanent cache, and detach the merged mesh before PlayWall frees the wall.
@@ -108,7 +108,7 @@ export function mountTree(wall, w, h, fallback, lighting, cards, home, seatVines
   const timer = setTimeout(showFallback, 2700);
   const loading = assets.stage(source.url, 'elderbloom').then(({ gltf }) => {
     if (disposed) return;
-    const model = fitTree(gltf.scene, source, w, h, cards);
+    const model = fitTree(gltf.scene, source, w, h, sockets);
     seatSocket(model,home);
     seatVines(model.geometry);
     lighting?.wood(model.material);
