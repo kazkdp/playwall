@@ -240,13 +240,23 @@ export function harvestArt(parent,magic) {
             float drift=sin(6.*q.x+time*.61+2.*sin(4.*q.y-time*.34));
             // Warmth below the surface and a broken window reflection
             // above. Let the reflection move with the viewer's eye.
-            vec2 flow=q+.025*drift+.046*crest+.18*V.xz;
+            vec3 eyeRay=normalize(eye-local);
+            vec2 flow=q+.025*drift+.046*crest+.18*eyeRay.xz;
             float beam=flow.x+.41*flow.y+.05*sin(12.*flow.y+time*.44);
             float gleam=(1.-smoothstep(.026,.084,abs(beam+.27)))
               *(1.-smoothstep(.06,.49,abs(flow.y+.22)));
-            float lip=smoothstep(.70,.91,st.y)*(1.-smoothstep(.91,1.,st.y));
-            c=paint*(.76-.38*st.y+.13*drift+.52*wake);
-            c+=vec3(1.,.82,.43)*(.87*crest+.33*gleam+.21*lip*(1.+.63*drift));
+            // A broken, bright meniscus and one slowly expanding ripple
+            // when the pool is at rest. Yield to the actual impact wave.
+            float radius=st.y+.024*drift+.014*sin(14.*q.y-time*.67);
+            float lip=1.-smoothstep(.008,.057,abs(radius-.825));
+            float phase=fract(.29*time);
+            float echo=(1.-smoothstep(.005,.044,abs(radius-.89*phase)))
+              *sin(phase*3.14159)*(1.-wake);
+            float window=1.-smoothstep(.01,.08,abs(beam-.56));
+            float glint=smoothstep(-.24,.83,drift-.39*q.y);
+            float light=.88*crest+.41*gleam+.13*window+(.066*echo+.23*lip)*glint;
+            c=paint*(.81-.47*st.y+.12*drift+.52*wake);
+            c+=mix(paint,vec3(1.,.94,.72),.77)*light;
             c+=paint*vec3(.32,.09,.024)*(1.-smoothstep(0.,.82,st.y));
           #endif
           #ifdef NECTAR

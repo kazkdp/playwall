@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, PlaneGeometry, Vector3 } from 'three';
-import { seatVines } from './vine-seat.js';
+import { seatVines, WOOD_RINGS } from './vine-seat.js';
 import { VineRoute, TRAVEL, sapDistance } from './vine-routes.js';
 import { homeClearance, sideShoots } from './room-garden.js';
 
@@ -134,4 +134,34 @@ test('a recessed trunk moves the sap path and joints together without moving the
   assert.ok(Math.abs(position.getZ(2)-.3)<1e-6);
   assert.ok(route.stem.getPointAt(0).distanceTo(root)<1e-6);
   assert.ok(route.stem.getPointAt(1).distanceTo(fork)<1e-6);
+});
+
+test('the moving sap and stem stay within the vine radius across a steep bark fold',()=>{
+  // A ledge with a 140 mm return. Looking straight into the wall misses
+  // the entire vertical face between the two depths.
+  const wood=new PlaneGeometry(2,2,1,3);
+  const rows=[[1,.04],[-.11,.04],[-.11,-.1],[-1,-.1]];
+  rows.forEach(([y,z],row)=>{
+    for(let i=0;i<2;i++) wood.attributes.position.setXYZ(2*row+i,2*i-1,y,z);
+  });
+  const route={stem:new CatmullRomCurve3([
+    new Vector3(0,-.6,-.1),new Vector3(0,0,.04),new Vector3(0,.6,.04),
+  ]),split:.5};
+  const vine=new BufferGeometry(),count=WOOD_RINGS;
+  const knots=Array.from({length:count},(_,i)=>route.stem.getPointAt(i/count).toArray()).flat();
+  vine.setAttribute('joint',new Float32BufferAttribute(knots,3));
+  vine.setAttribute('position',vine.attributes.joint.clone());
+  vine.setAttribute('routeUV',new Float32BufferAttribute(
+    Array.from({length:count},(_,i)=>[0,i/count*route.split,0,0]).flat(),4));
+  seatVines(wood,vine,[{route,first:0,end:count,leaves:count,leafEnd:count}]);
+  let onFace=0;
+  for(let i=0;i<count;i++) {
+    const p=new Vector3().fromBufferAttribute(vine.attributes.joint,i);
+    assert.ok(p.distanceTo(route.stem.getPointAt(i/count))<1e-6);
+    if(p.z>-.09 && p.z<.03) {
+      assert.ok(Math.abs(p.y+.11)<.005);
+      onFace++;
+    }
+  }
+  assert.ok(onFace>=3);
 });

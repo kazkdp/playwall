@@ -132,10 +132,12 @@ export function dressWindow(room,w,h,magic,bark,atlas,cards) {
           if(leaf.a<.49 || show<.5 || inHomeView()) discard;
           c=sprayColour(leaf.rgb)*(.45+.38*smoothstep(.0,.32,-1.51-st.y));
         }else{
-          vec2 barkUV=vec2(st.x,st.y*.22+.033*sin(st.x*9.));
-          c=texture2D(bark,barkUV).rgb*(.18+.39*sin(st.y*3.14));
+          vec2 barkUV=vec2(st.y*.32+.038*sin(st.x*9.),st.x);
+          // Follow the length of the root and tuck the return into
+          // the same deep shade as the baked outer arch.
+          c=texture2D(bark,barkUV).rgb*(.074+.163*sin(st.y*3.14));
           float moss=smoothstep(.36,1.57,sin(st.x*13.+st.y)+.72*cos(st.x*29.-st.y*12.));
-          c=mix(c,vec3(.065,.105,.019),.53*moss);
+          c=mix(c,vec3(.039,.067,.012),.53*moss);
         }
         gl_FragColor=vec4(c*tint,1.);
         #include <colorspace_fragment>

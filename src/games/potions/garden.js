@@ -178,7 +178,7 @@ export function createGarden(wall,room,w,h,space,ambience) {
   const bark=load(barkUrl), landscape=load(valleyUrl);
   bark.wrapS=bark.wrapT=RepeatWrapping;
   const effects = enchantment();
-  const lighting = createLighting(w,h,effects.params.sunlight);
+  const lighting = createLighting(w,h,effects.params.sunlight,bark);
   const updateWind = breeze();
   const magic = {
     grips:{value:[new Vector4(0,0,0,0),new Vector4(0,0,0,0)]},

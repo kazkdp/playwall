@@ -1,6 +1,6 @@
 // Potion Pour — wall-mounted tree, room-scale stepped rack and lanterns.
 import {
-  Group, Mesh, InstancedMesh, InstancedBufferAttribute, Object3D, BoxGeometry, CylinderGeometry,
+  Group, Mesh, InstancedMesh, InstancedBufferAttribute, Object3D, CylinderGeometry,
   RingGeometry, TorusGeometry, OctahedronGeometry, PlaneGeometry,
   BufferGeometry, Float32BufferAttribute, LatheGeometry, ShaderMaterial, Vector2,
   MeshStandardMaterial, MeshBasicMaterial, PointLight, Sprite, SpriteMaterial,
@@ -19,98 +19,83 @@ const BRASS       = 0xd8a654;
 const BRASS_DARK  = 0x8a642c;
 const WARM_GLOW   = 0xffc870;
 
-// Smooth continuous curved apothecary shelf plank (single sculpted mesh + brushed brass rail).
-function makeSmoothCurvedPlank(width, depth, thickness, garden) {
-  const g = new Group();
-  const segX = 28;
-  const curveDepth = 0.040;
-
-  const positions = [];
-  const indices = [];
-  const uv = [];
-  const ringVerts = 4;
-  for (let i = 0; i <= segX; i++) {
-    const u = (i / segX) * 2 - 1;
-    const x = u * (width * 0.5);
-    const zBack = (u * u) * curveDepth;
-    const zFront = zBack + depth;
-    const yTop = thickness * 0.5;
-    const yBot = -thickness * 0.5;
-
-    for (const v of [0, depth, depth+thickness, depth*2+thickness]) uv.push(v*2,x*1.55);
-    positions.push(
-      x, yTop, zBack,
-      x, yTop, zFront,
-      x, yBot, zFront,
-      x, yBot, zBack
-    );
+// Sweep the same curved edge under the bevel, brass inlay and supports.
+// Keep the plank top and coaster seats at their gameplay heights.
+const bow=u=>.040*u*u;
+const support=.36;
+function makeSmoothCurvedPlank(width,depth,thickness,garden) {
+  const g=new Group();
+  const half=thickness/2;
+  function sweep(profile) {
+    const positions=[],uv=[],indices=[];
+    const steps=28,n=profile.length;
+    for(let i=0;i<=steps;i++) {
+      const u=2*i/steps-1, x=u*width*.5, z=bow(u);
+      let run=0;
+      for(let j=0;j<n;j++) {
+        const [y,d]=profile[j];
+        if(j) run+=Math.hypot(y-profile[j-1][0],d-profile[j-1][1]);
+        positions.push(x,y,z+d);
+        uv.push(run*2,x*1.55);
+        if(i>0) {
+          const a=(i-1)*n+j, b=(i-1)*n+(j+1)%n;
+          indices.push(a,b,b+n,a,b+n,a+n);
+        }
+      }
+    }
+    // End grain has its own projection and normals, with no streaks
+    // across the cut or dark interpolation into the top of the shelf.
+    for(const side of [-1,1]) {
+      const base=positions.length/3;
+      for(const [y,d] of profile) {
+        positions.push(side*width*.5,y,bow(1)+d);
+        uv.push(d*2,.37+y*4);
+      }
+      for(let j=1;j<n-1;j++) {
+        if(side<0) indices.push(base,base+j+1,base+j);
+        else indices.push(base,base+j,base+j+1);
+      }
+    }
+    const geo=new BufferGeometry();
+    geo.setAttribute('position',new Float32BufferAttribute(positions,3));
+    geo.setAttribute('uv',new Float32BufferAttribute(uv,2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    return geo;
   }
-  for (let i = 0; i < segX; i++) {
-    const a = i * ringVerts;
-    const b = (i + 1) * ringVerts;
-    indices.push(a + 0, a + 1, b + 1, a + 0, b + 1, b + 0);
-    indices.push(a + 1, a + 2, b + 2, a + 1, b + 2, b + 1);
-    indices.push(a + 2, a + 3, b + 3, a + 2, b + 3, b + 2);
-    indices.push(a + 3, a + 0, b + 0, a + 3, b + 0, b + 3);
+  const plank=sweep([[half,.002],[half,depth-.004],[half-.001,depth-.001],
+    [half-.004,depth],[-half+.004,depth],[-half+.001,depth-.001],
+    [-half,depth-.004],[-half,.002],[-half+.002,0],[half-.002,0]]);
+  const wood=new MeshStandardMaterial({map:garden.bark,color:0x937d64,roughness:.68,metalness:.16});
+  garden.lighting.wood(wood,g.position);
+  g.add(new Mesh(plank,wood));
+
+  // The rear of the fine brass bead is let into the front face.
+  const rail=sweep([[.003,depth-.001],[.003,depth+.0005],[.0016,depth+.002],
+    [-.0016,depth+.002],[-.003,depth+.0005],[-.003,depth-.001]]);
+  const brass=new MeshStandardMaterial({color:BRASS,roughness:.37,metalness:.68,
+    emissive:new Color(WARM_GLOW),emissiveIntensity:.14});
+  garden.lighting.wood(brass,g.position);
+  g.add(new Mesh(rail,brass));
+
+  // A turned ferrule receives each rod. A brass scroll grows from
+  // the collar and curls up against the wood behind the front bead.
+  const brackets=[];
+  const collar=[[.008,-.012],[.010,-.011],[.010,-.008],[.008,-.006],
+    [.009,-.004],[.012,-.002],[.012,.004]].map(([r,z])=>new Vector2(r,z));
+  for(const side of [-1,1]) {
+    const x=side*width*support,z=bow(2*support);
+    brackets.push(new LatheGeometry(collar,12).rotateX(Math.PI/2).translate(x,-.004,z));
+    const points=[[-.005,0],[-.024,.004],[-.038,.017],[-.037,.036],
+      [-.020,.058],[-.012,.076],[-.016,.091],[-.024,.090],[-.024,.083]];
+    const scroll=new CatmullRomCurve3(points.map(([y,d])=>new Vector3(x,y,z+d)));
+    brackets.push(new TubeGeometry(scroll,22,.0048,7,false));
+    brackets.push(new CylinderGeometry(.007,.006,.011,10)
+      .rotateZ(Math.PI/2).translate(x,-.024,z+.083));
   }
-  indices.push(0, 3, 2, 0, 2, 1);
-  const last = segX * ringVerts;
-  indices.push(last + 0, last + 1, last + 2, last + 0, last + 2, last + 3);
-
-  const plankGeo = new BufferGeometry();
-  plankGeo.setAttribute('position', new Float32BufferAttribute(positions, 3));
-  plankGeo.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-  plankGeo.setIndex(indices);
-  plankGeo.computeVertexNormals();
-
-  const plankMat = new MeshStandardMaterial({
-    map: garden.bark, color: 0x937d64,
-    roughness: 0.68,
-    metalness: 0.16,
-  });
-  garden.lighting.wood(plankMat, g.position);
-  g.add(new Mesh(plankGeo, plankMat));
-
-  // Curved brushed-brass front molding strip
-  const railPos = [];
-  const railIdx = [];
-  for (let i = 0; i <= segX; i++) {
-    const u = (i / segX) * 2 - 1;
-    const x = u * (width * 0.5);
-    const zFront = (u * u) * curveDepth + depth + 0.0025;
-    railPos.push(x, 0.004, zFront, x, -0.004, zFront);
-  }
-  for (let i = 0; i < segX; i++) {
-    const a = i * 2, b = (i + 1) * 2;
-    railIdx.push(a, a + 1, b + 1, a, b + 1, b);
-  }
-  const railGeo = new BufferGeometry();
-  railGeo.setAttribute('position', new Float32BufferAttribute(railPos, 3));
-  railGeo.setIndex(railIdx);
-  railGeo.computeVertexNormals();
-  const railMat = new MeshStandardMaterial({
-    color: BRASS,
-    roughness: 0.30,
-    metalness: 0.78,
-    emissive: new Color(WARM_GLOW),
-    emissiveIntensity: 0.22,
-  });
-  garden.lighting.wood(railMat, g.position);
-  g.add(new Mesh(railGeo, railMat));
-
-  // Two carved under-shelf corbel brackets
-  const corbelMat = new MeshStandardMaterial({ color: BRASS_DARK, roughness: 0.45, metalness: 0.6 });
-  const brackets = [];
-  for (const sx of [-1, 1]) {
-    const bx = sx * (width * 0.34);
-    const u = bx / (width * 0.5);
-    const bz = (u * u) * curveDepth + depth * 0.45;
-    brackets.push(new BoxGeometry(0.020, 0.042, depth * 0.72)
-      .translate(bx, -thickness * 0.5 - 0.020, bz));
-  }
-  g.add(new Mesh(mergeGeometries(brackets), corbelMat));
-  for (const bracket of brackets) bracket.dispose();
-
+  const bronze=new MeshStandardMaterial({color:BRASS_DARK,roughness:.45,metalness:.6});
+  g.add(new Mesh(mergeGeometries(brackets),bronze));
+  for(const b of brackets) b.dispose();
   return g;
 }
 
@@ -380,10 +365,10 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, ambience }) {
       const anchorZ = -0.135;
       const anchorY = Math.max(y - 0.004, -ph * 0.435);
       const rise = y - 0.004 - anchorY;
-      const reach = tr.z - plankDepth * 0.5 + 0.028 - anchorZ;
+      const reach = tr.z - plankDepth * 0.5 + bow(2*support) + .008 - anchorZ;
       const limit = trunkRadius(pwCur) * 0.78;
       for (const sx of [-1, 1]) {
-        const tipX = cx + sx * width * 0.36;
+        const tipX = cx + sx * width * support;
         const anchorX = Math.max(-limit, Math.min(limit, tipX));
         const rodLen = Math.hypot(tipX - anchorX, reach, rise);
         pose.scale.set(1,rodLen,1);

@@ -1,6 +1,7 @@
 // The two bakes have different UV islands. Load only the closest wall width.
 import { AssetManager, Float32BufferAttribute, Mesh, Vector3 } from '@iwsdk/core';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { shapeHeartwood } from './heartwood.js';
 import { heartSeat } from './room-garden.js';
 import { boughY, trunkRadius } from './tree-shape.js';
 import compactUrl from './art/elderbloom-compact.glb?url';
@@ -33,7 +34,7 @@ function fitTree(scene, source, w, h, cards) {
     const bough = part.name.startsWith('Jewel'), heart=part.name==='Heartwood';
     const hollow = part.name.startsWith('Hollow');
     const sy = bough ? 1 : h / source.height;
-    const end = i + part.geometry.attributes.position.count;
+    const first=i, end=i+part.geometry.attributes.position.count;
     for (; i < end; i++) {
       const x = position.getX(i), y = position.getY(i);
       const centre = Math.abs(x) <= r0;
@@ -65,6 +66,7 @@ function fitTree(scene, source, w, h, cards) {
       n.normalize();
       normal.setXYZ(i, n.x, n.y, n.z);
     }
+    if(heart) shapeHeartwood(position,normal,first,end,seat);
   }
   geometry.setAttribute('color', shade);
   const mesh = new Mesh(geometry, bark.clone());

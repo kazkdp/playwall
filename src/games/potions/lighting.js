@@ -1,5 +1,6 @@
 // Window light is authored in wall metres. Use one field for the carved wood,
 // foliage and airborne petals. Keep the SDK lights and environment on PBR materials.
+import { HEART_LIGHT } from './heartwood.js';
 import { heartSeat } from './room-garden.js';
 import { Color, Vector2, Vector3, Vector4 } from '@iwsdk/core';
 
@@ -21,7 +22,7 @@ export const WINDOW_LIGHT = /* glsl */ `
   }
 `;
 
-export function createLighting(w,h,sunlight) {
+export function createLighting(w,h,sunlight,bark) {
   const shelves = Array.from({length:3},()=>new Vector4(0,-10,0,0));
   const params = {
     wallSize:{value:new Vector2(w,h)}, time:{value:0}, wind:{value:0}, sunlight,
@@ -42,7 +43,7 @@ export function createLighting(w,h,sunlight) {
   function wood(material, offset = new Vector3()) {
     material.customProgramCacheKey = ()=>'potions-window-light';
     material.onBeforeCompile = shader => {
-      Object.assign(shader.uniforms,params,{woodOffset:{value:offset}});
+      Object.assign(shader.uniforms,params,{woodOffset:{value:offset},rootBark:{value:bark}});
       shader.vertexShader = WINDOW_LIGHT + `
         uniform vec3 woodOffset;
         varying vec3 woodLight, woodPosition;
@@ -54,6 +55,7 @@ export function createLighting(w,h,sunlight) {
       shader.fragmentShader = `
         uniform vec4 rackBands[3];
         #ifdef LIVING_BARK
+          ${HEART_LIGHT}
           uniform vec3 heartCentre,nectarLight,veinLight,veinCentre;
         #endif
         uniform vec2 wallSize;
@@ -87,24 +89,10 @@ export function createLighting(w,h,sunlight) {
         #ifdef LIVING_BARK
           // Roll off lantern hot spots without crushing the grain or
           // changing the light on the shelf and the puzzle glass.
-          vec3 bowl=(p-heartCentre)/vec3(.118,.085,.136);
           vec3 sap=(p-veinCentre)/vec3(.067,.093,.064);
-          float bouncePool=max(0.,1.-dot(bowl,bowl));
           float moving=max(0.,1.-dot(sap,sap));
-          // Skim the tilted inner rim with the current potion colour.
-          // Keep the spill local to the carving, including on narrow walls.
-          float spill=bouncePool*bouncePool;
-          if(p.z>.085 && bouncePool>0.) {
-            vec3 rim=p-heartCentre;
-            float edge=length(rim.xz/vec2(.078,.060));
-            float band=1.-smoothstep(.004,.038,abs(rim.y+.46*rim.z-.018));
-            spill+=.88*band*(1.-smoothstep(.05,.38,abs(edge-1.)));
-            // Reuse the sampled bark albedo so the glow follows grain
-            // across the lip and falls away in darker grooves.
-            float grain=smoothstep(.006,.033,diffuseColor.r);
-            spill*=mix(.34,1.14,grain);
-          }
-          outgoingLight+=nectarLight*spill+veinLight*moving*moving;
+          if(p.z>.067) outgoingLight=heartLight(outgoingLight,p-heartCentre,nectarLight,diffuseColor.rgb);
+          outgoingLight+=veinLight*moving*moving;
           float peak=max(max(outgoingLight.r,outgoingLight.g),outgoingLight.b);
           float shoulder=max(0.,peak-.13);
           outgoingLight*=(.13+shoulder/(1.+1.95*shoulder))/max(.13,peak);

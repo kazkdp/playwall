@@ -368,7 +368,8 @@ export function growGarden(room, paths, magic, bark) {
         if(slot>=0) {
           vec4 packet=sap[slot];
           float fibre=smoothstep(1.16,1.87,routeUV.z);
-          float stain=(.009+.109*fibre)*(1.-smoothstep(.23,.68,routeUV.y));
+          // Once the pulse passes leave a fine thread in the bark.
+          float stain=(.004+.063*fibre*fibre)*(1.-smoothstep(.23,.63,routeUV.y));
           sapLight=packet.rgb*stain;
           if(sapActive>.5 && packet.w>=0.) {
             float delta=packet.w-routeUV.y;

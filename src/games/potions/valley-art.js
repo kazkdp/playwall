@@ -44,9 +44,14 @@ export const BAKED_LIGHT = /* glsl */ `
       c=mix(c,vec3(.12,.19,.042)*(.6+key),moss*(tree?.22:.38));
     }
     if(region>3.5 && region<4.5) {
-      float band=sin(13.*p.x+4.*p.z)+cos(7.*p.y-11.*p.x);
-      c*=.95+.075*band;
-      c=mix(c,vec3(.46,.63,.61),.16+.11*smoothstep(3.5,5.3,-p.z));
+      // Let warm tips break through the cool morning mist. Fix the
+      // pattern in world space so the distant layers stay still in stereo.
+      vec2 grain=vec2(p.x+.39*p.z,p.y-.18*p.x);
+      float tuft=texture2D(bark,grain*vec2(.79,1.68)).r;
+      float edge=smoothstep(.015,.48,n.y+.42*tuft);
+      c=c*(.73+.6*tuft)+vec3(.089,.108,.035)*edge*tuft;
+      float mist=(1.-smoothstep(.0,.74,p.y))*.16;
+      c=mix(c,vec3(.39,.54,.51),.065+.16*smoothstep(3.5,5.3,-p.z)+mist);
     }
     return c*contact;
   }
@@ -70,10 +75,17 @@ function fitModel(parts,fit,roots) {
       // Bend trunks progressively above the root flare, keeping each
       // base and its contact shading fixed. Slightly vary the fir skyline.
       const lift=Math.max(0,y/fit.source.h+.27);
-      const bend=region===3 ? .023*lift*Math.sin(lift*6+d) :
-        region===4 ? .033*lift*Math.sin(x*4+d*3) : 0;
+      let bend=region===3 ? .023*lift*Math.sin(lift*6+d) : 0;
       const px=fit.xAt(x,d);
       let py=fit.yAt(y,house);
+      if(region===4) {
+        // Stagger the firs and droop individual skirts. Keep the ground
+        // and trunk feet in their fitted positions.
+        const sway=Math.sin(3.4*x+2.7*d);
+        const crown=Math.min(1,lift*2);
+        bend=.054*lift*sway+.024*crown*Math.sin(16*x+9*d);
+        py+=fit.sy*fit.source.h*lift*(.084*sway+.042*Math.cos(21*d-12*x)-.105);
+      }
       if(region===2) {
         // Settle the flagstones in patches, leaving the fence tops alone.
         const elevation=y-fit.source.ground(x,d);
