@@ -1,6 +1,6 @@
 // Potion Pour — wall-mounted tree, room-scale stepped rack and lanterns.
 import {
-  Group, Mesh, InstancedMesh, Object3D, BoxGeometry, CylinderGeometry,
+  Group, Mesh, InstancedMesh, InstancedBufferAttribute, Object3D, BoxGeometry, CylinderGeometry,
   RingGeometry, TorusGeometry, OctahedronGeometry, PlaneGeometry,
   BufferGeometry, Float32BufferAttribute, LatheGeometry, ShaderMaterial, Vector2,
   MeshStandardMaterial, MeshBasicMaterial, PointLight, Sprite, SpriteMaterial,
@@ -100,14 +100,16 @@ function makeSmoothCurvedPlank(width, depth, thickness, garden) {
 
   // Two carved under-shelf corbel brackets
   const corbelMat = new MeshStandardMaterial({ color: BRASS_DARK, roughness: 0.45, metalness: 0.6 });
+  const brackets = [];
   for (const sx of [-1, 1]) {
     const bx = sx * (width * 0.34);
     const u = bx / (width * 0.5);
     const bz = (u * u) * curveDepth + depth * 0.45;
-    const corbel = new Mesh(new BoxGeometry(0.020, 0.042, depth * 0.72), corbelMat);
-    corbel.position.set(bx, -thickness * 0.5 - 0.020, bz);
-    g.add(corbel);
+    brackets.push(new BoxGeometry(0.020, 0.042, depth * 0.72)
+      .translate(bx, -thickness * 0.5 - 0.020, bz));
   }
+  g.add(new Mesh(mergeGeometries(brackets), corbelMat));
+  for (const bracket of brackets) bracket.dispose();
 
   return g;
 }
@@ -305,9 +307,9 @@ function makePendants(wall, w, h, light) {
   };
 }
 
-export function createApothecaryShelf({ wallGroup, pw, ph, space, onBloom, ambience }) {
+export function createApothecaryShelf({ wallGroup, pw, ph, space, ambience }) {
   const group = new Group();
-  const garden = createGarden(wallGroup, group, pw, ph, space, onBloom, ambience);
+  const garden = createGarden(wallGroup, group, pw, ph, space, ambience);
 
   const pendants = makePendants(wallGroup, pw, ph, garden.lighting.params);
 
@@ -319,23 +321,38 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, onBloom, ambie
   // Smooth curved main display planks & glowing rune coasters
   const planksGroup = new Group();
   group.add(planksGroup);
-  const coastersGroup = new Group();
-  group.add(coastersGroup);
-  let coasters = [];
   let currentTiers = [];
+  const pose = new Object3D(), tint = new Color();
+  // Six colours and two spare bottles. RGBA per slot lets all target
+  // highlights share one horizontal, single-pass ring mesh.
+  const capacity = 8;
+  const pads = new InstancedMesh(new CylinderGeometry(.040,.044,.008,24),
+    new MeshStandardMaterial({color:0x1e2248,roughness:.45,metalness:.52}), capacity);
+  const rings = new InstancedMesh(new RingGeometry(.036,.044,28),
+    new MeshBasicMaterial({vertexColors:true,transparent:true,side:DoubleSide,
+      forceSinglePass:true,depthWrite:false}), capacity);
+  const colors = new InstancedBufferAttribute(new Float32Array(capacity*4),4);
+  rings.geometry.setAttribute('color',colors);
 
-  const coasterBaseGeo = new CylinderGeometry(0.040, 0.044, 0.008, 24);
-  const coasterRingGeo = new RingGeometry(0.036, 0.044, 28);
-
-  // Stepped rack: one floating walnut-and-brass ledge per tier, held to the wall by brass rods.
-  const rodMat = new MeshStandardMaterial({ color: BRASS_DARK, roughness: 0.4, metalness: 0.75 });
+  // Two brass rods per tier. Unit height along local Y.
+  const rods = new InstancedMesh(new CylinderGeometry(.006,.006,1,8),
+    new MeshStandardMaterial({color:BRASS_DARK,roughness:.4,metalness:.75}),6);
+  group.add(pads,rings,rods);
+  pads.count=rings.count=rods.count=0;
+  function setSlotState(index, { colorHex = BRASS, highlight = 0, occupied = true }) {
+    if (index>=rings.count) return;
+    tint.setHex(colorHex);
+    const opacity = highlight>.01 ? .55+.45*highlight : occupied ? .48 : .28;
+    colors.setXYZW(index,tint.r,tint.g,tint.b,opacity);
+    colors.needsUpdate=true;
+  }
   function clearGroup(g) {
     while (g.children.length) {
       const c = g.children[0];
       g.remove(c);
       c.traverse(o => {
-        if (o.geometry && o.geometry !== coasterBaseGeo && o.geometry !== coasterRingGeo) o.geometry.dispose();
-        if (o.material && o.material !== rodMat) o.material.dispose();
+        o.geometry?.dispose();
+        o.material?.dispose();
       });
     }
   }
@@ -347,8 +364,8 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, onBloom, ambie
     const slots = layout.slots;
 
     clearGroup(planksGroup);
-    clearGroup(coastersGroup);
-    coasters = [];
+    rods.count=0;
+    pads.count=rings.count=slots.length;
 
     const plankThick = 0.022;
     const plankDepth = 0.13;
@@ -369,39 +386,33 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, onBloom, ambie
         const tipX = cx + sx * width * 0.36;
         const anchorX = Math.max(-limit, Math.min(limit, tipX));
         const rodLen = Math.hypot(tipX - anchorX, reach, rise);
-        const rod = new Mesh(new CylinderGeometry(0.006, 0.006, rodLen, 8), rodMat);
-        rod.quaternion.setFromUnitVectors(
+        pose.scale.set(1,rodLen,1);
+        pose.quaternion.setFromUnitVectors(
           new Vector3(0, 1, 0), new Vector3(tipX - anchorX, rise, reach).normalize()
         );
-        rod.position.set((anchorX + tipX) * 0.5, anchorY + rise * 0.5, anchorZ + reach * 0.5);
-        planksGroup.add(rod);
+        pose.position.set((anchorX + tipX) * 0.5, anchorY + rise * 0.5, anchorZ + reach * 0.5);
+        pose.updateMatrix();
+        rods.setMatrixAt(rods.count++,pose.matrix);
       }
     }
 
-    for (const s of slots) {
+    slots.forEach((s,i)=>{
       const ySurf = s.y + BOTTLE_BOTTOM_Y * s.scale;
-      const padMat = new MeshStandardMaterial({ color: 0x1e2248, roughness: 0.45, metalness: 0.52 });
-      const pad = new Mesh(coasterBaseGeo, padMat);
-      pad.scale.setScalar(s.scale);
-      pad.position.set(s.x, ySurf - 0.004, s.z);
-      coastersGroup.add(pad);
-
-
-      const glowMat = new MeshBasicMaterial({
-        color: BRASS,
-        transparent: true,
-        opacity: 0.55,
-        side: DoubleSide,
-      });
-      const glow = new Mesh(coasterRingGeo, glowMat);
-      glow.rotation.x = -Math.PI / 2;
-      glow.scale.setScalar(s.scale);
-      glow.position.set(s.x, ySurf + 0.0015, s.z);
-      coastersGroup.add(glow);
-
-      coasters.push({ padMat, glowMat });
+      pose.scale.setScalar(s.scale);
+      pose.quaternion.identity();
+      pose.position.set(s.x,ySurf-.004,s.z);
+      pose.updateMatrix();
+      pads.setMatrixAt(i,pose.matrix);
+      pose.rotation.x=-Math.PI/2;
+      pose.position.y=ySurf+.0015;
+      pose.updateMatrix();
+      rings.setMatrixAt(i,pose.matrix);
+      setSlotState(i,{});
+    });
+    for (const batch of [pads,rings,rods]) {
+      batch.instanceMatrix.needsUpdate=true;
+      batch.boundingSphere=null;
     }
-
     return layout;
   }
 
@@ -425,25 +436,17 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, onBloom, ambie
       lanternR.setTint(c1 ?? 0xffbe6b, c1 === undefined ? 0 : 0.35 + 0.65 * k);
       garden.enchant(colors, k);
     },
-    setSlotState(index, { colorHex = BRASS, highlight = 0, occupied = true }) {
-      const c = coasters[index];
-      if (!c) return;
-      if (highlight > 0.01) {
-        c.glowMat.color.setHex(colorHex);
-        c.glowMat.opacity = 0.55 + 0.45 * highlight;
-      } else {
-        c.glowMat.color.setHex(colorHex);
-        c.glowMat.opacity = occupied ? 0.48 : 0.28;
-      }
-    },
+    setSlotState,
     settle(x) {
       pendants.kick(x);
       lanternL.kick(-.075);
       lanternR.kick(.075);
     },
     paths: garden.paths,
+    valleyFit: garden.valleyFit,
     gardenUniforms: garden.magic,
-    releaseMagic: garden.release,
+    finishFrame: garden.finishFrame,
+    bark: garden.bark,
     update(dt, t, head, bottles, hands, pouring, celebrating) {
       garden.update(dt, head, bottles, hands, pouring, celebrating);
       const {wind,lean}=garden.magic;
@@ -455,10 +458,7 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, onBloom, ambie
       pendants.dispose();
       garden.dispose();
       clearGroup(planksGroup);
-      clearGroup(coastersGroup);
-      coasterBaseGeo.dispose();
-      coasterRingGeo.dispose();
-      rodMat.dispose();
+      for (const batch of [pads,rings,rods]) batch.dispose();
       disposeTree(group);
     },
   };

@@ -421,12 +421,16 @@ export function createPotionAudio({ parent = null, listener = null } = {}) {
       }
     },
 
-    seedfall(left,right) {
-      for(const [pos,step,at] of [[left,7,0],[right,5,.14]]) {
-        const d=dest(pos,1.16);
-        noise({f:2150,f2:620,a:.13,d:.41,peak:.041},d);
-        chime(d,PENTA[step]*.5,at,.063,.98);
-      }
+    drink(pos) {
+      const d=dest(pos,.87);
+      noise({f:1250,f2:490,q:1.7,a:.14,d:.49,peak:.048},d);
+      for(let i=0;i<5;i++) tone({f:320+i*61,f2:430+i*84,at:i*.102,a:.009,d:.108,peak:.027},d);
+      tone({f:126,f2:159,a:.16,d:.62,peak:.035},d);
+    },
+    arrive(pos,step) {
+      const d=dest(pos,.96);
+      chime(d,PENTA[step],0,.048,.73);
+      chime(d,PENTA[step]*1.5,.126,.03,.66);
     },
 
     dispose() {

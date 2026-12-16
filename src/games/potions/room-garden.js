@@ -50,43 +50,53 @@ export const HOME_FRAGMENT=`
   }
 `;
 
-// Each shoot joins an existing stem ring. It unfurls in a different band
-// of the real room, then turns back on itself like a young fern.
-export function sideShoots(w,space,side,home,crown,sill) {
+// The socket is also exported in Antigravity's placement.json.
+export function heartSeat(w,h) {
+  return [-min(.289,.246*w),-max(.274,.402*h),.17];
+}
+
+// The first three pendants on each side carry fruit. In a low room the
+// inward sweep stays at the sides, well outside the player's head.
+export function sideShoots(w,space,side,home,crown) {
   const edge=max(.41,w*.5);
-  const wall=space?.scanned ? (side<0 ? -space.x0 : space.x1) : edge+.84;
-  const outside=min(wall-.10,edge+.85);
-  if(outside<.46) return [];
-  const inside=min(outside-.025,max(.44,edge+.055));
-  const far=space?.scanned ? min(1.86,space.z1-.22) : 1.14;
-  const top=(space?.ceilY ?? 1.2)-.135, floor=(space?.floorY ?? -1.4)+.17;
+  const bound=space?.scanned ? (side<0 ? -space.x0 : space.x1) : edge+.92;
+  const outside=min(bound-.09,edge+.88);
+  const far=space?.scanned ? min(1.97,space.z1-.18) : 1.29;
+  const top=(space?.ceilY??1.2)-.126;
+  const safe=(space?.floorY??-1.4)+2.13;
+  const low=max(.10,side>0 ? home.y+.35 : .10);
   const shoots=[];
+  if(far<.35 || outside<.45 || top<.21) return shoots;
   for(let i=0;i<6;i++) {
-    const upper=i%2===0, row=Math.floor(i/2);
-    const low=upper ? max(.16,side>0 ? home.y+.245 : .16) : floor;
-    const high=upper ? top : min(-.16,side>0 ? home.y-.245 : -.16);
-    if(high-low<.045) continue;
-    const fork=[.3125,.5,.6875][row];
-    const base=(upper?crown:sill).getPointAt(fork);
-    const end=far*[.64,.72,.93,.84,1,.98][i];
-    if(end-base.z<.22) continue;
+    const fork=[.3125,.5,.6875,.421875,.59375,.78125][i];
+    const base=crown.getPointAt(fork);
+    const arch=(i===2 || i===5) && top>safe+.24 && far>.78;
+    const z=far*[.46,.69,.85,.84,.60,.99][i];
+    const reach=arch ? (i===2 ? .33 : .085) :
+      min(outside,max(.48,edge+[.37,.66,.13,.78,.03,.36][i]));
+    const lowEnd=arch ? safe+.18 : min(top-.06,low);
+    const height=lowEnd+max(0,top-lowEnd)*[.065,.46,.29,.13,.77,.55][i];
+    const endY=min(top-.044,height+side*.024*sin(i*5+1));
     const points=[[base.x,base.y,base.z]];
-    const band=[.27,.69,.77,.23,.48,.47][i];
-    const y=low+(high-low)*(band+side*.048*cos(i*2.3));
-    const phase=side*.52+i*1.79;
-    const span=outside-inside;
-    for(let n=1;n<=18;n++) {
-      const t=n/18, a=phase+2*PI*t*(1.08+.14*row);
-      const curl=max(0,(t-.66)/.34), turn=2*PI*curl;
-      const x=inside+span*(.46+.28*sin(a)+.13*sin(turn));
-      const rise=y+min(.108,(high-low)*.16)*cos(a)+.073*sin(turn);
-      const blend=1-(1-t)**4;
-      points.push([base.x+(side*x-base.x)*blend,
-        base.y+(min(high,max(low,rise))-base.y)*blend,
-        base.z+(end-base.z)*t-.085*curl*(1-cos(turn))]);
+    const bend=.055*side*cos(1.76*i);
+    for(let j=1;j<=24;j++) {
+      const t=j/24, a=t*PI*2, u=min(1,t*1.44), k=u*u*(3-2*u);
+      const arc=sin(PI*t);
+      const shoulder=arch ? min(.17,reach*.28) : .104;
+      const x=Math.abs(base.x)+(reach-Math.abs(base.x))*k
+        +arc*(shoulder*sin(a*1.24+i)+bend)+.022*sin(3*a)*t;
+      const rise=1-(1-t)**3;
+      const crest=top-(.039+.038*cos(i+side))*(1-cos(a));
+      const hang=max(0,(t-.54)/.46);
+      const y=base.y+(crest-base.y)*rise+(endY-top)*hang*hang;
+      const inRoom=base.z+(z-base.z)*(1-(1-t)**2.1)+.034*sin(a*1.5)*arc;
+      // Sweep inward only after clearing the head, including the fruit's drop.
+      const allow=arch ? .425-.36*clamp((y-safe-.1)/.087) : .425;
+      points.push([side*min(outside,max(allow,x)),min(top,max(min(base.y,endY),y)),min(far,inRoom)]);
     }
-    const begin=i*.098+(side<0 ? .024 : 0);
-    shoots.push({points,fork,upper,begin,end:begin+.354});
+    const begin=i*.105+(side<0?.018:0);
+    shoots.push({points,fork,upper:i%2===0,begin,end:begin+.342,
+      slot:i<3 ? i*2+Number(side>0) : -1});
   }
   return shoots;
 }
