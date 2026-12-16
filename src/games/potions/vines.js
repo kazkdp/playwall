@@ -5,7 +5,8 @@ import {
   Mesh, ShaderMaterial, Vector3,
 } from '@iwsdk/core';
 
-import { homeClearance, sideShoots, HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
+import { heartSeat, homeClearance, sideShoots, HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
+import { trunkRadius } from './tree-shape.js';
 import { GUST, gustAt } from './breeze.js';
 import { BRUSH, brush } from './proximity.js';
 import { WINDOW_LIGHT } from './lighting.js';
@@ -62,11 +63,9 @@ export function gardenPaths(w, h, space) {
     const outside = side < 0 ? -space?.x0 : space?.x1;
     const spread = space?.scanned ? max(.19,min(.44,outside-edge-.06)) : .29;
     const high = max(.21, h*.34, side>0 ? home.y+.29 : 0);
-    const low = min(-.21, -h*.37, side>0 ? home.y-.27 : 0);
-    const top = min(max(h*.46+.16,high+.12), (space?.ceilY ?? 1.2)-.045);
-    const bottom = max(min(-h*.45-.15,low-.13), (space?.floorY ?? -1.4)+.12);
+    const top = min(max(h*.46+.16,high+.12), (space?.ceilY ?? 1.2)-.065);
     const a = side < 0 ? -.046 : .02;
-    // An asymmetric coil, an offshoot carrying a pendant flower, and a sill runner.
+    // An asymmetric coil, an offshoot carrying a pendant flower, and a hanging side stem.
     const curve = points => new CatmullRomCurve3(points.map(([x,y,z]) =>
       new Vector3(side*(edge+x*spread), y, z*reach)));
     const crown = curve([
@@ -81,49 +80,26 @@ export function gardenPaths(w, h, space) {
       [.40,high+.005+a,.48],[.32,high-.046+a,.71],
       [.18,high-.018+a,.85],[.03,high-.068+a,.96],[.05,high-.105+a,1],
     ]);
-    const sill = curve([
-      [(.39*w-edge)/spread,-.438*h,.037],[0,low,.063],[.31,low-.019,.19],
-      [.58,bottom+.025,.26],[.84,bottom+.085,.36],[.79,bottom+.134,.51],
-      [.61,bottom+.102,.62],[.66,bottom+.058,.65],
+    const trailing = crown.getPointAt(.625);
+    const drape = curve([
+      [(Math.abs(trailing.x)-edge)/spread,trailing.y,trailing.z/reach],
+      [.99,top-.08,.71],[1.22,high,.80],[1.17,high-.025,.91],
+      [1.20,max(side>0 ? home.y+.235 : .04,high-.21),1.04],
     ]);
-    // Roots stay on the original vines. New growth travels down the sides
-    // of the play area, above and below the Home ring and outside the rack.
-    const limit = space?.scanned ? outside : edge+.69;
-    const shoots=sideShoots(w,space,side,home,crown,sill).map(({points,...spec})=>({
+    const r=trunkRadius(w);
+    const wood=new CatmullRomCurve3([
+      new Vector3(...heartSeat(w,h)).add(new Vector3(side*.049,.017,-.052)),
+      new Vector3(-r*.51+side*.057,-.35*h,.016),
+      new Vector3(side*r*.56,-.19*h,.004),
+      new Vector3(side*r*.79,.063*h,.013),
+      new Vector3(side*r*.69,.295*h,.014),
+      new Vector3(side*r*1.02,.44*h,.052),
+      new Vector3(side*w*.342,.471*h,.044),crown.getPointAt(0),
+    ]);
+    const shoots=sideShoots(w,space,side,home,crown).map(({points,...spec})=>({
       ...spec,path:new CatmullRomCurve3(points.map(p=>new Vector3(...p))),
     }));
-    // Start at floor level below the side roots. The centre stays bare
-    // even in the narrowest play box. The far end turns up into a fern.
-    const floor=space?.floorY ?? -1.4;
-    const deep=space?.scanned ? min(1.96,space.z1-.18) : 1.14;
-    const near=max(.51,w*.5-.16);
-    const farX=min(limit-.13,edge+.48);
-    const ground=[];
-    if(farX>=near && floor<-.32) for(let i=0;i<=18;i++) {
-      const t=i/18;
-      const curl=.5-.45*cos(t*tau*1.9+.48*side);
-      const x=near+(farX-near)*curl;
-      const y=floor+.009*(1-.86*t)+.002+.002*sin(PI*t*5)**2+.24*t**12;
-      ground.push(new Vector3(side*x,y,.17+(deep-.17)*t));
-    }
-    const root=ground.length ? new CatmullRomCurve3(ground) : null;
-    // Keep the ground curve independent for milestone landing coordinates.
-    // Its feeder shares an actual ring on the sill and the first floor ring.
-    let feeder=null;
-    if(root) {
-      const fork=sill.getPointAt(.375), foot=ground[0];
-      const drop=max(0,fork.y-foot.y);
-      const bend=min(.065,drop*.23);
-      const at=(t,dx,dz)=>{
-        const p=fork.clone().lerp(foot,t);
-        p.x+=side*dx*bend;
-        p.z+=dz*bend;
-        return p;
-      };
-      feeder=new CatmullRomCurve3([fork,at(.09,.34,.18),at(.31,.12,.36),
-        at(.57,-.21,.22),at(.83,.18,-.18),at(.97,.20,-.45),foot]);
-    }
-    paths.push({ side, crown, tassel, sill, root, feeder, shoots });
+    paths.push({side,wood,crown,tassel,drape,shoots});
   }
   return paths;
 }
@@ -140,21 +116,23 @@ export function sway(point, time, amount, magic, joint=point) {
   return point;
 }
 
-export function growGarden(room, paths, magic, atlas) {
+export function growGarden(room, paths, magic, atlas, bark) {
   const xyz = [], centres = [], rgb = [], motion = [], veins = [], indices = [];
   const shade = new Color(), dew=[];
   // Delay bands select the growth driver. Base, emerald, magenta and
   // level-earned growth share the same joints and wind.
-  let channel=0, flower=-1;
+  let channel=0, route=-9, distance=0, stripe=0;
+  const pathsUV=[];
   // Position is the fully open vertex. Each leaf and petal expands from its
   // own joint, while stem rings expand from a continuous moving tip.
   function vertex(p, base, hex, light, start, span, wind, glow=0, s=0, t=-1) {
     veins.push(s,t);
-    xyz.push(p.x,channel===8 ? max(magic.floorY.value+.002,p.y) : p.y,p.z);
+    xyz.push(p.x,p.y,p.z);
     centres.push(base.x,base.y,base.z);
     shade.setHex(hex).multiplyScalar(light);
     rgb.push(shade.r,shade.g,shade.b);
-    motion.push(start+channel,span,wind,flower>=0 ? 2+flower : glow);
+    motion.push(start+channel,span,wind,glow);
+    pathsUV.push(route,distance,stripe);
   }
   function surface(cols, rows, write) {
     const offset = xyz.length/3;
@@ -177,7 +155,9 @@ export function growGarden(room, paths, magic, atlas) {
       p.x += size*.069*sin(PI*t)*sin(seed);
       p.y -= .16*size*t*t;
       if(catchDew && t===1 && s===0) {
-        dew.push({tip:p,joint:base,wind,ready:delay+.064,season:channel===6});
+        const fork=.3825+.0375*Math.floor(route/2);
+          dew.push({tip:p,joint:base,wind,ready:delay+.064,season:channel===6,
+            slot:route,weight:route>=0 ? ((distance-fork)/(1-fork))**2 : 0});
       }
       const l = (.46+.48*t)*(s===0 ? 1.32 : 1+.22*s);
       vertex(p,base,hue,l,delay,.064,wind,0,s,t);
@@ -220,62 +200,46 @@ export function growGarden(room, paths, magic, atlas) {
       vertex(p,base,0xffffff,.61+.38*v,delay,.058,wind,0,s,-2-t);
     });
   }
-  for (const {side,crown,tassel,sill,shoots,root,feeder} of paths) {
+  for (const {side,wood,crown,tassel,drape,shoots} of paths) {
     const fork=crown.getPointAt(.55);
     const shoot=new CatmullRomCurve3([[0,0,0],[.03,.04,.075],[-.026,.086,.17],
       [-.057,.047,.237],[-.023,.015,.28],[.011,.042,.27]].map(([x,y,z])=>
         new Vector3(fork.x+x*side,fork.y+y,fork.z+z)));
     for (const [path,begin,end,radius,count,branch] of [
-      [crown,0,.66,.009,17],[tassel,.25,.89,.005,10],[sill,.12,.79,.007,13],
+      [wood,0,0,.023,0],[crown,0,.66,.021,17],[tassel,.25,.89,.006,10],[drape,.46,.79,.007,13],
       [shoot,.40,.86,.004,8],
-      [feeder,0,.105,.007,12],[root,.105,.87,.010,21],
-      ...shoots.map(b=>[b.path,b.begin,b.end,b.upper?.006:.007,15,b]),
+      ...shoots.map(b=>[b.path,b.begin,b.end,b.slot>=0 ? .013 : .008,15,b]),
     ]) {
-      if (!path) continue;
-      const floor=path===root, hangingRoot=path===feeder;
-      const earned=floor || hangingRoot || branch;
-      channel=floor || hangingRoot ? 8 : earned ? 6 : path===shoot ? 2 : 0;
-      const growth = t => begin+(end-begin)*t;
-      const wind = t => hangingRoot ? .375*(1-t)+.12*sin(PI*t) : floor ? .55*t**8 : branch ? branch.fork+(1-branch.fork)*t : path===shoot ? .55+.45*t : path===tassel ? .33+.67*t : t;
+      const earned=!!branch;
+      const trunk=path===wood;
+      const main=trunk || path===crown;
+      channel=earned ? 6 : path===shoot ? 2 : 0;
+      const growth=t=>begin+(end-begin)*t;
+      const pivot=branch?.fork ?? (path===shoot ? .55 : path===tassel ? .33 : path===drape ? .625 : 0);
+      const wind=t=>trunk ? 0 : pivot+(1-pivot)*t;
+      route=main ? (side<0 ? -1 : -2) : branch?.slot>=0 ? branch.slot : -9;
+      const along=t=>trunk ? .32*t : path===crown ? .32+.20*t :
+        .32+.20*pivot+(.68-.20*pivot)*t;
       const frames = path.computeFrenetFrames(64,false);
-      surface(5,64,(u,t)=>{
+      surface(trunk ? 13 : 6,64,(u,t)=>{
         const i=Math.round(t*64), base=path.getPointAt(t);
-        const a=tau*u, r=radius*(hangingRoot ? .74+.56*t : 1-.96*t)*(1+.09*sin(3*a+19*t));
+        distance=along(t);
+        const a=tau*u+(trunk ? 1.3*sin(7*t)+5*t : 0);
+        stripe=1.05+.89*cos(a*2+8*t+1.6*sin(5*t));
+        const r=radius*(trunk ? 1-.31*t : branch?.slot>=0 ? 1-.76*t : 1-.96*t)
+          *(1+.13*sin(3*a+19*t)+.07*cos(a+13*t));
         const p=base.clone().addScaledVector(frames.normals[i],r*cos(a))
           .addScaledVector(frames.binormals[i],r*sin(a));
-        const mature=hangingRoot ? 0 : t;
-        const colour=mature<.25 ? 0x76502a : mature<.53 ? 0x697133 : 0x829f3e;
+        const mature=trunk ? 0 : t;
+        const colour=trunk ? 0xb87d56 : mature<.25 ? 0x76502a : mature<.53 ? 0x697133 : 0x829f3e;
         vertex(p,base,colour,.69+.31*(p.y-base.y)/r+.18*(p.z-base.z)/r+.065*sin(4*a+13*t),
-          growth(t),hangingRoot ? .019 : .046,wind(t));
+          growth(t),trunk ? .012 : .046,wind(t),0,trunk ? u : 0,trunk ? -7-t : -1);
       });
+      stripe=0;
       for (let j=1; j<=count; j++) {
         const t=j/(count+1), p=path.getPointAt(t), tangent=path.getTangentAt(t);
         const sign=j%2 ? -side : side;
-        if (hangingRoot) {
-          const dir=new Vector3(sign,-.84,.45*cos(j)).normalize();
-          leaf(p,dir,min(.078,path.getLength()*.12)*(.83+.2*sin(j*7)),growth(t)+.014,wind(t),j);
-          continue;
-        }
-        if (floor) {
-          const dir=new Vector3(sign,.60+.34*cos(4*j),.32*sin(j)).normalize();
-          leaf(p,dir,.086+.021*cos(j),growth(t)+.01,wind(t),j);
-          if(j%2) tuft(p,j%6===5 ? 3 : 2,.13+.036*cos(2*j),.27*sin(j),.84*cos(j),growth(t)+.018,wind(t));
-          if(j===2 || j===6 || j===10) {
-            // The flower remembers its potion even after the next rack arrives.
-            flower=(j-2)/2+Number(side>0);
-            const bud=p.clone();
-            bud.y+=.093;
-            surface(4,3,(u,v)=>{
-              const at=p.clone().lerp(bud,v), point=at.clone();
-              point.x+=.003*cos(tau*u);
-              point.z+=.003*sin(tau*u);
-              vertex(point,p,0x749437,.8,growth(t)+.01,.035,wind(t));
-            });
-            bell(bud,.058,growth(t)+.045,wind(t),0xffffff);
-            flower=-1;
-          }
-          continue;
-        }
+        distance=along(t);
         const dir=new Vector3(-tangent.y*sign,tangent.x*sign,.4*sin(j*5)).normalize();
         const catchDew=(branch?.upper || path===tassel) && (j===5 || j===9);
         leaf(p,dir,(.061+.022*sin(j*4.2))*(1-.4*t),growth(t)+.013,wind(t),j,catchDew);
@@ -295,36 +259,47 @@ export function growGarden(room, paths, magic, atlas) {
           bell(p,.032,growth(t)+.035,wind(t),j%2 ? 0xff4579 : 0x9261ff,true);
         }
       }
-      if(path===crown || floor) {
+      distance=along(1);
+      if(trunk) continue;
+      if(branch?.slot>=0) {
+        // A growing bud caps the hanging stem when the harvest has gone.
+        const tip=path.getPointAt(1);
+        for(const s of [-1,1]) leaf(tip,new Vector3(.74*s,-.72,-.33).normalize(),
+          s<0?.029:.021,end+.012,wind(1),s+2);
+        continue;
+      }
+      if(path===crown) {
         const tip=path.getPointAt(1);
         for(const s of [-1,1]) leaf(tip,new Vector3(.47*s,1,.31*s).normalize(),
           s<0?.032:.022,end+.016,wind(1),s+2);
-      } else if(!hangingRoot) {
-        bell(path.getPointAt(1),path===sill ? .038 : .056,end+.025,1,side<0 ? 0xff3582 : 0x9265ff);
+      } else {
+        bell(path.getPointAt(1),path===drape ? .038 : .056,end+.025,1,side<0 ? 0xff3582 : 0x9265ff);
       }
     }
   }
   const geometry = new BufferGeometry();
-  for (const [key,data,size] of [['position',xyz,3],['vein',veins,2],['joint',centres,3],['tint',rgb,3],['motion',motion,4]]) {
+  for (const [key,data,size] of [['position',xyz,3],['vein',veins,2],['joint',centres,3],['tint',rgb,3],['motion',motion,4],['routeUV',pathsUV,3]]) {
     geometry.setAttribute(key,new Float32BufferAttribute(data,size));
   }
   geometry.setIndex(indices);
   const mat = new ShaderMaterial({
-    uniforms:{...magic,botanical:{value:atlas}}, side:DoubleSide,
+    uniforms:{...magic,botanical:{value:atlas},bark:{value:bark}}, side:DoubleSide,
     vertexShader:`
       attribute vec3 joint, tint;
       attribute vec2 vein;
       attribute vec4 motion;
+      attribute vec3 routeUV;
+      uniform vec4 sap[6];
+      uniform float unfurled[6], load[6];
       ${WINDOW_LIGHT}
       ${BRUSH}
       ${GUST}
       ${HOME_VERTEX}
-      uniform float growth, pulse, bloom, sprout, season, roots, floorY;
-      uniform vec3 keepsakes[6];
+      uniform float growth, pulse, bloom, sprout, season;
       uniform vec2 lean;
       uniform vec3 enchant, head, left, right;
       uniform float homeReach;
-      varying vec3 colour;
+      varying vec3 colour,lightInGrain;
       varying float opened;
       varying vec2 leafUV;
       float bottleClearance(vec3 p, vec3 bottle) {
@@ -336,13 +311,23 @@ export function growGarden(room, paths, magic, atlas) {
       void main() {
         leafUV=vein;
         float start=mod(motion.x,2.);
-        float progress=motion.x>=8. ? roots : motion.x>=6. ? season : growth;
+        float progress=motion.x>=6. ? season : growth;
+        int slot=int(routeUV.x);
+        if(slot>=0) progress=max(progress,unfurled[slot]);
         opened = smoothstep(start,start+motion.y,progress);
-        vec3 dye=vec3(1.);
-        if(motion.w>=2.) {
-          vec3 flower=keepsakes[int(motion.w-2.)];
-          opened*=min(1.,length(flower));
-          if(vein.y<0. && tint.b>.3) dye=flower;
+        // Each packet runs along the fibres of one continuous route.
+        // Shared wood carries only the packet up to its branch point.
+        vec3 sapLight=vec3(0.);
+        if(slot>=-2) {
+          for(int i=0;i<6;i++){
+            if(slot>=0 ? i!=slot : (i%2!=(-slot-1) || routeUV.y>.3825+.0375*float(i/2))) continue;
+            float delta=sap[i].w-routeUV.y;
+            float front=1.-smoothstep(.015,.095,abs(delta));
+            float wake=smoothstep(-.01,.04,delta)*(1.-smoothstep(.08,.38,delta));
+            float vein=smoothstep(.95,1.91,routeUV.z);
+            sapLight+=sap[i].rgb*(front*(.48+1.12*vein)+wake*(.16+.56*vein))
+                      +vec3(.54,.42,.20)*vein*front*front;
+          }
         }
         if(motion.x>=6.) {
           opened*=smoothstep(.24,.42,distance(joint,head))
@@ -363,7 +348,7 @@ export function growGarden(room, paths, magic, atlas) {
         // The lip folds in first. Stamens tuck up inside the cup and
         // the bases stay fixed, including while a flower is still opening.
         float ember=0.;
-        if(vein.y<=-5.) {
+        if(vein.y<=-5. && vein.y>-7.) {
           leafUV=vec2(0.,-1.);
           float v=-vein.y-5.;
           float phase=dot(joint,vec3(5.1,3.8,2.6));
@@ -379,12 +364,18 @@ export function growGarden(room, paths, magic, atlas) {
         p.xy += flex*vec2(.014*breeze+.0016*sin(time*1.27+joint.y*7.),
                           .005*breeze+.001*sin(time*1.65+joint.z*6.));
         p = brushed(p,.045*flex);
+        if(slot>=0) {
+          float fork=.3825+.0375*float(slot/2);
+          float along=clamp((routeUV.y-fork)/(1.-fork),0.,1.);
+          p.y-=.026*load[slot]*along*along;
+        }
         p.z += opened*flex*(position.y-joint.y)*breeze*.105;
 
-        if(motion.x>=8.) p.y=max(p.y,floorY+.002);
+
         float wave = exp(-110.*pow(abs(start-1.2*(1.-pulse)),2.))*pulse;
-        float glow=motion.w<2. ? motion.w : .33;
-        colour = dye*tint*windowLight(joint) + (glow*.23+wave*.34)*enchant + glow*vec3(.15,.047,.012);
+        float glow=motion.w;
+        lightInGrain=sapLight;
+        colour = tint*windowLight(joint) + (glow*.23+wave*.34)*enchant + glow*vec3(.15,.047,.012);
         colour+=vec3(.72,.24,.056)*ember;
         opened *= smoothstep(.17,.31,distance(head,p));
         gl_Position = gardenProjection(modelViewMatrix*vec4(p,1.));
@@ -392,14 +383,17 @@ export function growGarden(room, paths, magic, atlas) {
     fragmentShader:`
       ${HOME_FRAGMENT}
       uniform float frost;
-      uniform sampler2D botanical;
-      varying vec3 colour;
+      uniform sampler2D botanical,bark;
+      varying vec3 colour,lightInGrain;
       varying float opened;
       varying vec2 leafUV;
       void main() {
         if (opened < .03 || inHomeView()) discard;
         vec3 c=colour;
-        if(leafUV.y < -1.5) {
+        if(leafUV.y<=-7.) {
+          float v=-7.-leafUV.y;
+          c*=.19+texture2D(bark,vec2(leafUV.x+.064*sin(24.*v),v*2.8)).rgb*1.75;
+        } else if(leafUV.y < -1.5) {
           vec4 plant=texture2D(botanical,vec2(leafUV.x,-2.-leafUV.y));
           if(plant.a<.46) discard;
           c*=plant.rgb;
@@ -413,7 +407,7 @@ export function growGarden(room, paths, magic, atlas) {
           float rim=smoothstep(.65,1.,rib+.08*sin(57.*leafUV.y));
           c=mix(c,vec3(.50,.91,1.),frost*(.11+.49*rim+.23*line));
         }
-        gl_FragColor=vec4(c,1.);
+        gl_FragColor=vec4(c+lightInGrain,1.);
         #include <colorspace_fragment>
       }`,
   });

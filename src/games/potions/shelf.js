@@ -305,9 +305,9 @@ function makePendants(wall, w, h, light) {
   };
 }
 
-export function createApothecaryShelf({ wallGroup, pw, ph, space, onBloom, ambience }) {
+export function createApothecaryShelf({ wallGroup, pw, ph, space, ambience }) {
   const group = new Group();
-  const garden = createGarden(wallGroup, group, pw, ph, space, onBloom, ambience);
+  const garden = createGarden(wallGroup, group, pw, ph, space, ambience);
 
   const pendants = makePendants(wallGroup, pw, ph, garden.lighting.params);
 
@@ -443,7 +443,7 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, onBloom, ambie
     },
     paths: garden.paths,
     gardenUniforms: garden.magic,
-    releaseMagic: garden.release,
+    bark: garden.bark,
     update(dt, t, head, bottles, hands, pouring, celebrating) {
       garden.update(dt, head, bottles, hands, pouring, celebrating);
       const {wind,lean}=garden.magic;

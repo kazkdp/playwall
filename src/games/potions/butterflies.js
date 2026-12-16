@@ -128,9 +128,9 @@ export function butterflyMesh(count,magic) {
 export function createButterflies(room, paths, w,h, magic, anchors) {
   const flights=[];
   const mid=(w*.5+trunkRadius(w))*.5;
-  for(const {side,tassel,sill} of paths) {
+  for(const {side,tassel,drape} of paths) {
     for (const lower of [false,true]) {
-      const perch=(lower?sill:tassel).getPointAt(1);
+      const perch=(lower?drape:tassel).getPointAt(1);
       const x=max(.42,w*.43), z=perch.z;
       const y=lower ? -1 : 1;
       const at=(a,b,c)=>new Vector3(side*a,y*b,c);

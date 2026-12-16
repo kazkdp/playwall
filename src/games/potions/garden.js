@@ -152,7 +152,7 @@ function plants(group, w,h, atlas, magic) {
   return { cards, dispose(){ atlas.dispose(); for(const mesh of lists) mesh.dispose(); } };
 }
 
-export function createGarden(wall,room,w,h,space,onBloom,ambience) {
+export function createGarden(wall,room,w,h,space,ambience) {
   const loader = new TextureLoader();
   let pending=0;
   function load(url) {
@@ -172,7 +172,11 @@ export function createGarden(wall,room,w,h,space,onBloom,ambience) {
   const updateWind = breeze();
   const magic = {
     grips:{value:[new Vector4(0,0,0,0),new Vector4(0,0,0,0)]},
-    floorY:{value:space?.floorY ?? -1.4}, roots:{value:0},
+    floorY:{value:space?.floorY ?? -1.4},
+    sap:{value:Array.from({length:6},()=>new Vector4(0,0,0,-1))},
+    unfurled:{value:new Float32Array(6)}, load:{value:new Float32Array(6)},
+    smoke:{value:Array.from({length:7},()=>new Vector4(0,0,0,0))},
+    berries:{value:Array.from({length:6},()=>({centre:new Vector3(),tint:new Color(),size:0}))},
     keepsakes:{value:Array.from({length:6},()=>new Color(0))},
     still:{value:new Vector2()}, season:{value:0},
     front:{value:new Vector3()}, lean:{value:new Vector2()}, focus:{value:0}, celebrate:{value:0},
@@ -187,34 +191,30 @@ export function createGarden(wall,room,w,h,space,onBloom,ambience) {
   const tree = mountTree(wall, w, h, () => frame(w,h,bark), lighting, foliage.cards, magic.home.value);
   dressWindow(room,w,h,magic,bark,atlas,foliage.cards);
   const paths = gardenPaths(w,h,space);
-  const leaves=growGarden(room,paths,magic,atlas);
+  const leaves=growGarden(room,paths,magic,atlas,bark);
   const lace=moonlight(room,space,magic);
   const petals = createDrift(room,w,h,space,magic);
   const insects = createButterflies(room,paths,w,h,magic,valley.anchors);
   const wildlife = nectarFlights(room,paths,space,magic);
-  const lights = createWisps(room,w,h,paths,insects.flights,magic,space,valley,onBloom,leaves);
+  const lights = createWisps(room,w,h,paths,insects.flights,magic,space,valley,leaves);
   const tint = new Color(0), tmp = new Color();
   let colors = [];
-  let seasonTarget = 0, rootTarget = 0;
+  let seasonTarget = 0;
   const planted=[];
   const flower=new Color();
   return {
     get ready(){ return pending===0 && tree.ready && valley.ready; },
     bark, lighting, magic,
-    release: lights.release,
     paths,
     setLevel(level) {
       // Earn a little more room growth with each solve, up to the full rack.
       // A retry or undo never takes a branch away during this visit.
       seasonTarget = max(seasonTarget,gardenStage(level));
-      if(level>1) rootTarget=max(rootTarget,.27+.73*seasonTarget);
     },
     enchant(next,k) {
-      if (next.length < colors.length) lights.reset();
       magic.pulse.value = next.length > colors.length || k===1 ? 1 : 0;
       effects.set(next);
       for (const hex of next) if (!planted.includes(hex) && planted.length<6) planted.push(hex);
-      if (planted.length) rootTarget=max(rootTarget,.28+planted.length*.086);
       colors = next;
       tint.setRGB(0,0,0);
       for (const hex of colors) tint.add(tmp.setHex(hex));
@@ -245,9 +245,6 @@ export function createGarden(wall,room,w,h,space,onBloom,ambience) {
       // Let the supporting vines reach their forks before sprouting.
       if (magic.growth.value >= .64) {
         magic.season.value = min(seasonTarget,magic.season.value+dt*(.037+.055*pulse));
-      }
-      if (magic.growth.value>=.42) {
-        magic.roots.value=min(rootTarget,magic.roots.value+dt*(.058+.073*pulse));
       }
       for(let i=0;i<planted.length;i++) {
         magic.keepsakes.value[i].lerp(flower.setHex(planted[i]),min(1,dt*3));

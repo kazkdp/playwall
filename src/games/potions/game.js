@@ -255,11 +255,11 @@ export default {
 
     const bounds = space?.();
     const shelf = createApothecaryShelf({
-      wallGroup: group, pw: PW, ph: PH, space: bounds, onBloom: audio.bellflower, ambience: audio.ambience,
+      wallGroup: group, pw: PW, ph: PH, space: bounds, ambience: audio.ambience,
     });
     stageRoot.add(shelf.group);
 
-    const finale = createFinale(stageRoot, PW, PH, bounds, audio, shelf);
+    const finale = createFinale(stageRoot, PW, PH, bounds, audio, shelf, setGrabbable);
     const _v1 = new Vector3();
     const _v2 = new Vector3();
     const _v3 = new Vector3();
@@ -508,6 +508,7 @@ export default {
     }
 
     function loadLevel(lv) {
+      finale.detach(bottles);
       clearBottles();
       pool.clear();
       currentLevel = lv;
@@ -518,7 +519,6 @@ export default {
       const data = generateLevel(lv);
       const layout = shelf.setLayout(data.bottles.length, PW, PH, getEyeY());
       shelf.setLevel(lv);
-      finale.reset();
       const mask = mysteryMask(lv, data.bottles);
       bottles = data.bottles.map((units, i) => createBottle(i, layout.slots[i], units, mask[i]));
       refreshRoomTint();
@@ -536,7 +536,7 @@ export default {
       return POTION_COLORS[(b.units[0] ?? 0) % POTION_COLORS.length].hex;
     }
 
-    // Four of one colour: cork it. It stays where it is (shelf or hand).
+    // Cork only after arrival. The orchard waits until the player lets go.
     function completeBottle(b) {
       if (b.done) return;
       b.done = true;
@@ -545,7 +545,7 @@ export default {
       b.corkPop = 0;
       const id = POTION_COLORS[b.units[0]].id;
       b.reaction.start(id);
-      shelf.releaseMagic(b.root.position, potionHex(b), RECIPES[id].motif.at(-1));
+      finale.seal(b,potionHex(b),RECIPES[id].motif.at(-1));
       audio.corkAndChord(RECIPES[id].motif, b.root.position);
       if (b.hidden.some(Boolean)) { b.hidden.fill(false); syncBottleColors(b); }
       refreshRoomTint();
@@ -585,6 +585,7 @@ export default {
 
     function uncork(b) {
       if (!b.done) return;
+      finale.cancel(b);
       b.done = false;
       b.reaction.reset();
       b.cork.visible = false;
@@ -614,14 +615,11 @@ export default {
       phase = 'finale';
       phaseT = 0;
       audio.updatePour(false, 0);
-      demoGrab.clear();
-      for (const b of bottles) {
-        b.held = false;
-        setGrabbable(b, false);
-        b.state = 'finale';
-        b.haloMat.opacity = 0;
+      finale.celebrate(currentLevel);
+      for (const b of bottles) if(!b.done) {
+        setGrabbable(b,false);
+        b.state='finale';
       }
-      finale.begin(currentLevel, bottles, potionHex, getEyeY());
     }
 
     function bottlePoint(b, point) {
@@ -869,6 +867,7 @@ export default {
               dst: dst.index, feeding: f.feeding, airborne: f.volume - f.landed,
               head: f.head, tail: f.tail, travel: f.duration, landed: f.landed,
             })),
+            harvest: finale.state,
             handPunch: handPunch.active,
             spatialAudio: audio.spatial,
             shadows: bottles.filter(b => b.shadowNode.visible).length,
@@ -1003,7 +1002,7 @@ export default {
     }
 
     return {
-      get ready() { return shelf.ready; },
+      get ready() { return shelf.ready && finale.ready; },
       state: { level: 1 },
       update(dt, t, touches, hands = []) {
         timeTotal = t;
@@ -1180,9 +1179,10 @@ export default {
         }
         potionLight.intensity += (wantLightIntensity - potionLight.intensity) * Math.min(1, dt * 10);
 
+        finale.update(dt);
         // ---- Bottles: return home, fly, bubble ----
         for (const b of bottles) {
-          if (b.state === 'gone') continue;
+          if (b.state === 'gone' || !b.root.visible) continue;
           if (b.popT < 1 && b.state !== 'finale') {
             b.popT = Math.min(1, b.popT + dt * 2.6);
             b.visual.scale.setScalar(Math.max(0.001, easeOutBack(Math.max(0, b.popT))));
@@ -1273,12 +1273,14 @@ export default {
           phase = 'solved';
           phaseT = 0;
         }
-        // short beat so the last cork pops before the show
-        if (phase === 'solved' && phaseT > 0.6) startFinale();
-        if (phase === 'finale') {
-          if (finale.update(phaseT, headPos)) {
-            this.state.level = currentLevel + 1;
-            loadLevel(currentLevel + 1);
+        // First let go of the last bottle. Couriers may continue trading
+        // in the background as soon as the last pour has left the glass.
+        if (phase==='solved' && finale.readyForNext(bottles)) startFinale();
+        if (phase==='finale') {
+          for(const b of bottles) if(!b.done) b.visual.scale.setScalar(Math.max(.001,1-phaseT*2.4));
+          if(phaseT>.78) {
+            this.state.level=currentLevel+1;
+            loadLevel(currentLevel+1);
           }
         }
       },

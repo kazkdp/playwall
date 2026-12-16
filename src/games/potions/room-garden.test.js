@@ -31,7 +31,7 @@ test('side growth respects shallow scans, the rack and the Home approach',()=>{
     const stem=y=>({getPointAt:t=>new Vector3(side*(edge+.12*t),y,.37*t)});
     for(const depth of [.31,1.24,3]) {
       const space={scanned:true,x0:-edge-.3,x1:edge+.3,z1:depth,floorY:-1.49,ceilY:.86};
-      const shoots=sideShoots(w,space,side,home,stem(.33),stem(-.42));
+      const shoots=sideShoots(w,space,side,home,stem(.33));
       if(depth===.31) assert.equal(shoots.length,0);
       else assert.ok(shoots.length);
       for(const shoot of shoots) for(const [x,y,z] of shoot.points) {
@@ -40,5 +40,26 @@ test('side growth respects shallow scans, the rack and the Home approach',()=>{
         assert.ok(Math.hypot(x-home.x,y-home.y,Math.max(0,z-.36))>.20);
       }
     }
+  }
+});
+
+test('pendants stay attached overhead, with room for the weight and height of a vial',()=>{
+  for(const side of [-1,1]) for(const ceiling of [.88,1.2,1.56]) {
+    const space={scanned:true,x0:-1.4,x1:1.4,z1:2.05,floorY:-1.4,ceilY:ceiling};
+    const home=new Vector3(.595,0,.055);
+    const crown={getPointAt:t=>new Vector3(side*(.55+.27*t),.34+.17*t,.4*t)};
+    const shoots=sideShoots(1.1,space,side,home,crown);
+    const tips=shoots.filter(s=>s.slot>=0);
+    assert.equal(tips.length,3);
+    for(const {points,fork,slot} of shoots){
+      assert.deepEqual(points[0],crown.getPointAt(fork).toArray());
+      for(const [x,y,z] of points) {
+        assert.ok(y>0 && y<=ceiling-.12 && z>0);
+        if(Math.abs(x)<.40) assert.ok(y-space.floorY>2.22);
+      }
+      const [x,y]=points.at(-1);
+      if(slot>=0 && Math.abs(x)<.40) assert.ok(y-.026-.130-space.floorY>2.13);
+    }
+    assert.equal(tips.some(s=>Math.abs(s.points.at(-1)[0])<.40),ceiling>1);
   }
 });

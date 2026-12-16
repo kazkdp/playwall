@@ -1,0 +1,184 @@
+import { Color, Matrix4, Quaternion, Vector3 } from '@iwsdk/core';
+import { sculpt } from './harvest-art.js';
+import { FLIGHT } from './harvest-cycle.js';
+
+const {PI,sin,cos,min,max}=Math, tau=2*PI;
+// Count, petal width, length, flare and alternating inner tier.
+const flowers=new Map([
+  [0x00e5ff,[6,.73,1.03,1.39,.13]], // frost bells
+  [0xffb300,[8,1.12,.83,1.17,.34]], // amber lanterns
+  [0xff2e93,[8,.92,1.12,1.87,.64]], // double fuchsias
+  [0x00e676,[6,1.24,.93,1.72,.48]], // green orchids
+  [0xff6b3d,[5,1.46,.81,1.52,.08]], // poppies
+  [0x9d4edd,[7,.64,1.14,1.76,.18]], // violet stars
+]);
+export function ease(a,b,x) {
+  const k=min(1,max(0,(x-a)/(b-a)));
+  return k*k*(3-2*k);
+}
+
+function hollow() {
+  const g=sculpt();
+  // Uneven rolled lip. The back of the hollow continues into the trunk.
+  const rings=[[.16,-.122],[.79,-.088],[1,-.046],[1.04,.003],[.88,.015],[.73,-.002],[.68,-.03]];
+  g.surface(52,36,(u,v,add)=>{
+    const a=u*tau, k=v*6, j=min(5,Math.floor(k)), f=k-j;
+    const r=(rings[j][0]*(1-f)+rings[j+1][0]*f)*(1+.042*sin(a*7+v*3)+.021*cos(a*16));
+    const y=rings[j][1]*(1-f)+rings[j+1][1]*f;
+    const back=max(0,-sin(a))**3;
+    const curl=.019*cos(a*3+.4)*v+.009*cos(a*5-v*3);
+    add(.104*cos(a)*r,y+.074*back*v+curl-.014*max(0,sin(a))*v,
+      .077*sin(a)*r-.197*back*r*(1-ease(.54,.91,v)),0xffb16c,3*u+.034*sin(a+v*4),v,
+      .55+.44*v+.16*sin(12*a+4*v));
+  });
+  for(const side of [-1,1]) for(let i=0;i<4;i++){
+    const s=side*(.083+.008*sin(i*4));
+    g.twig([[.3*s,-.103,-.046],[s,-.044,.012-i*.011],[1.06*s,.016,-.046-i*.015],
+      [s*.7,.05+i*.012,-.129],[1.15*s,.102,-.231]],.014-.001*i,0xbd7541);
+  }
+  return g.geometry();
+}
+
+function cap() {
+  const g=sculpt();
+  g.twig([[0,-.052,0],[-.002,-.029,0],[.008,-.017,0],[.009,-.005,0],[0,0,0],
+    [-.009,-.004,0],[-.008,-.013,0],[-.004,-.014,0]],.0036,0x91ba45);
+  g.twig([[0,-.036,0],[.012,-.022,0],[.023,-.021,.002],[.031,-.016,0]],.0015,0x7b9e35);
+  g.oval(.022,-.021,0,.009,.005,.003,0xb3d343);
+  for(let i=0;i<11;i++){
+    const a=tau*(i<6?i/6:(i-5.5)/5),outer=i<6;
+    g.surface(6,6,(u,v,add)=>{
+      const t=u*2-1, r=v*(outer?.045:.028)+.003;
+      const x=sin(v*PI)**.67*t*(outer?.016:.012);
+      const y=(outer?-.041:-.028)-.023*v+.009*v**5+.003*cos(i*4)*v-.004*t*t*sin(PI*v);
+      add(r*sin(a)+x*cos(a),y,r*cos(a)-x*sin(a),outer?0x54862c:0x96b84b,u,v,
+        .63+.57*v+.34*(t===0)+.18*cos(4*i));
+    });
+  }
+  for(const side of [-1,1]){
+    const points=[];
+    for(let j=0;j<12;j++){
+      const t=j/11,a=2.7*PI*t;
+      points.push([side*(.039*t+.007*sin(a)),-.045+.008*cos(a),.019+.007*sin(a)]);
+    }
+    g.twig(points,.0012,0xb2d56c);
+  }
+  return g.geometry();
+}
+
+export function orchardFlower(art,seat,bark) {
+  const heart=art.batch('Heart',hollow(),1,{bark});
+  const pool=sculpt(), filament=sculpt(), leaf=sculpt(), petal=sculpt();
+  pool.surface(40,8,(u,v,add)=>add(.078*v*cos(tau*u),-.004*v*v,.059*v*sin(tau*u),0xffffff,u,v));
+  const nectar=art.batch('Living nectar',pool.geometry(),1,{nectar:true});
+  filament.surface(10,16,(u,v,add)=>{
+    const r=.005*(1.28-.53*v+.086*cos(v*21));
+    add(r*cos(tau*u),-v,r*sin(tau*u),0xffffff,u,v);
+  });
+  const jet=art.batch('Heart pour',filament.geometry(),1,{nectar:true});
+  leaf.surface(9,4,(u,v,add)=>{
+    const y=sin(PI*u);
+    add(.072*u,y*(.011-.009*Math.abs(2*v-1)),y**.76*.034*(v-.5),v===.5?0xcce677:0x63ba45,u,v,.68+.54*u);
+  });
+  const rotor=art.batch('Leaf',leaf.geometry(),3);
+  petal.surface(6,9,(u,v,add)=>{
+    const fold=2*u-1,r=sin(v*PI)**.61;
+    add(.026*r*fold,-.112*v,r*(.034-.011*fold*fold)+.019*v**7,0xffffff,u,v,
+      .54+.63*v+.18*(fold===0)+.19*fold*fold);
+  });
+  const bloom=art.batch('Petal',petal.geometry(),8*12);
+  const calyx=art.batch('Calyx',cap(),32);
+  function orb(radius) {
+    const g=sculpt();
+    g.oval(0,-.085,0,radius,radius*.9,radius,0xffffff,0,24);
+    return g.geometry();
+  }
+  const glass=art.batch('Orchard glass',orb(.05),32,{glass:true});
+  const juice=art.batch('Orchard nectar',orb(.046),32,{water:true});
+  const speck=sculpt();
+  speck.oval(0,0,0,1,1,1,0xffffff,0,6);
+  const spark=art.batch('Tree fire',speck.geometry(),64);
+  const p=new Vector3(), q=new Quaternion(), axis=new Vector3(0,0,1);
+  const anchor=new Vector3(), frame=new Matrix4(), scale=new Vector3();
+  const gold=new Color(0xffad30), warm=new Color(0xffe4a8), poolDye=new Color(), tint=new Color();
+  function fruit(at,hex,size,fill=1,swing=0) {
+    if(size<.012) return;
+    q.setFromAxisAngle(axis,swing);
+    calyx(at,q,size);
+    if(fill>.002) juice(at,q,size,hex,fill);
+    glass(at,q,size);
+  }
+  function flower(at,dye,size,open,phase) {
+    if(size<.005) return;
+    const [count,width,length,flare,tier]=flowers.get(dye);
+    for(let i=0;i<count;i++){
+      const a=tau*i/count+phase,inner=i%2;
+      const f=ease(inner*.14,inner ? 1 : .86,open);
+      const angle=-.11-(flare-inner*tier+.078*sin(4*a))*f;
+      tint.setHex(dye).lerp(warm,.09+.26*inner);
+      const k=size*(1-inner*tier*.29);
+      bloom(at,[angle,a,.10*sin(a*3)*f],[k*width,k*length,k],tint);
+    }
+  }
+  function drawHeart(job,t) {
+    const age=job?.age??-1, pour=ease(1.18,1.42,age)*(1-ease(1.84,2.13,age));
+    heart(seat,null);
+    poolDye.copy(gold);
+    if(job) poolDye.lerp(tint.setHex(job.hex),ease(1.29,1.48,age)*(1-ease(2.36,3.42,age)));
+    nectar(seat,null,1,poolDye,pour+.24*sin(t*3));
+    for(let i=0;i<13;i++) {
+      const v=(t*(.41+.18*cos(i))+i*.618034)%1,a=t+i*2.4;
+      p.copy(seat);
+      p.x+=.061*sin(a)*(.62+.4*v);
+      p.z+=.045*cos(a);
+      p.y+=.006+v*(.052+.079*pour);
+      spark(p,null,(.0014+.0016*pour)*sin(v*PI),i%3?warm:poolDye);
+    }
+  }
+  // Keep the actual bottle's meniscus, etched glass and liquid simulation.
+  // The scaled bottle clears its own ledge before moving along the tier gap.
+  function fly(job) {
+    const b=job.bottle, age=job.age;
+    const lift=ease(0,.36,age), leave=ease(.24,.5,age);
+    const turn=ease(.45,.87,age), approach=ease(.82,1.13,age);
+    const tip=ease(1.01,1.38,age), end=ease(1.88,FLIGHT,age);
+    const size=(1-.51*lift)*(1-end);
+    b.visual.scale.setScalar(max(.001,size));
+    b.visualFillOverride=1-ease(1.29,1.88,age);
+    b.root.position.copy(b.homePos);
+    b.root.position.y+=.079*lift;
+    b.root.position.z+=.098*leave;
+    b.root.position.x+=(seat.x-.166-b.homePos.x)*turn;
+    b.root.position.y+=.023*sin(turn*PI);
+    p.copy(seat);p.x-=.080;p.y+=.166;
+    b.root.position.lerp(p,approach);
+    q.setFromAxisAngle(axis,-2.16*tip);
+    b.root.quaternion.slerpQuaternions(b.homeQuat,q,lift);
+    // Align the open lip directly over the surface during the falling jet.
+    anchor.set(0,.136*size,0).applyQuaternion(b.root.quaternion);
+    b.root.position.x+=(seat.x-anchor.x-b.root.position.x)*tip;
+    b.root.position.y+=end*.044;
+    b.cork.position.x=-.065*tip;
+    b.cork.position.y=.132+.034*tip;
+    b.cork.scale.setScalar(1-.52*tip);
+    p.copy(b.cork.position); p.y+=.018*(1-.52*tip);
+    frame.compose(b.root.position,b.root.quaternion,scale.setScalar(size));
+    for(let i=0;i<3;i++) rotor(p,[.08,age*23+tau*i/3,.13],(.3+.7*lift)*(1-.62*tip),0xffffff,0,frame);
+    const head=ease(1.34,1.47,age),tail=ease(1.86,1.99,age);
+    if(head>tail) {
+      p.copy(b.root.position).add(anchor);
+      const height=p.y-seat.y;
+      p.y-=height*tail;
+      const r=.92+.12*sin(age*49);
+      jet(p,null,[r,(height+.003)*(head-tail),r],job.hex,1);
+    }
+    if(end>0) for(let i=0;i<18;i++) {
+      p.copy(b.root.position);
+      p.x+=cos(i*4.2)*.071*end;
+      p.y+=.064*sin(i)+.08*end;
+      p.z+=sin(i*2.3)*.047*end;
+      spark(p,null,.003*sin(PI*end),i%2?warm:job.hex);
+    }
+  }
+  return {fly,drawHeart,flower,fruit};
+}

@@ -125,7 +125,7 @@ export function nectarFlights(room,paths,space,magic) {
   const floor=(space?.floorY??-1.4)+.08, top=(space?.ceilY??1.2)-.08;
   const deep=space?.scanned ? min(2.22,space.z1-.12) : 1.38;
   const habitats=paths.map(({side,shoots})=>({
-    side,bells:shoots.filter(s=>s.upper),reeds:shoots.filter(s=>!s.upper),
+    side,bloom:shoots.find(s=>s.upper && s.slot<0),reeds:shoots.filter(s=>!s.upper && s.slot<0),
   }));
   const hover=new Vector3();
   function stamp(mesh,side,amount) {
@@ -148,8 +148,7 @@ export function nectarFlights(room,paths,space,magic) {
     // An occasional stop at a real bellflower, alternating sides. Hover
     // with the beak at the corolla, back away and sweep up out of sight.
     const visit=Math.floor(t/14), u=(t%14)/14;
-    const {side,bells}=habitats[visit%2];
-    const bloom=season>.91 && visit%4<2 && bells[2] ? bells[2] : bells[0];
+    const {side,bloom}=habitats[visit%2];
     if(bloom && u<.68 && season>bloom.end+.04) {
       bloom.path.getPointAt(1,target);
       sway(target,t,1,magic);
