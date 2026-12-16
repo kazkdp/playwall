@@ -6,7 +6,7 @@ import { trunkRadius, boughY } from './tree-shape.js';
 const {min,max,sin,cos,PI}=Math;
 const mix=(a,b,t)=>a+(b-a)*t;
 
-export function crownPaths(w,h,space,home,grotto=false) {
+export function crownPaths(w,h,space,home,grotto=false,fruitDistance) {
   const ceiling=(space?.ceilY??1.2)-.13;
   const clear=(space?.floorY??-1.4)+2.26;
   const reach=space?.scanned ? min(1.74,space.z1-.16) : 1.31;
@@ -23,7 +23,10 @@ export function crownPaths(w,h,space,home,grotto=false) {
     }
     // A thin, rooted ivy traces the inner reveal. Shorter outer sprays
     // stop before the pull lane. The shelf and the jewels stay clear.
-    const edge=w*.488, inner=r+.013*scale;
+    // On a shallow scan the short pendant sits directly in front of
+    // the inner ivy. Tuck the trailing section toward the trunk.
+    const tuck=grotto && space?.scanned && space.z1<.44 ? .044 : 0;
+    const edge=w*.488, inner=r+.013*scale-tuck;
     add([[inner+.035*scale,h*.425,.01],[inner,h*.33,.055],
       [inner+.012*scale,h*.19,.060],[inner-.004*scale,h*.09,.056],
       [inner+.007*scale,h*(side<0?.006:-.077),.059]],.04,.38,.005*scale,22,10,'wall',0,.09);
@@ -83,27 +86,60 @@ export function crownPaths(w,h,space,home,grotto=false) {
       [x-.022,ceiling-.041,.19],[span*.64,ceiling-.017,z*.47],
       [span,ceiling-.30*depth,z*.71],[span*.66,ceiling-.08*depth,z*.91],
       [span*.36,ceiling-.16*depth,z],[span*.28,ceiling-.31*depth,z-.037]],
-      side<0?.006:.061,side<0?.69:.77,.014,56,26,'arm',0,.51);
-    // Short lateral fans break the long overhead silhouette. Forks
-    // share an arm ring and trail its reveal, even in a low room.
-    if(grotto) for(const i of (side<0?[16,32,45]:[19,29,43])) {
-      const fork=i/arm.rings,p=arm.curve.getPointAt(fork);
-      const x=p.x*side,sign=i%2?1:-1;
-      const length=sign>0?min(bound-x,.166):min(x-.11,.149);
-      const drop=min(.105,p.y-clear);
-      if(length<.073 || drop<.045) continue;
-      const tip=x+sign*length;
-      const twig=add([[x,p.y,p.z],[mix(x,tip,.32),p.y-.16*drop,p.z+.037],
-        [mix(x,tip,.79),p.y-.37*drop,p.z+.05],[tip,p.y-drop,p.z+.046]],
-        arm.start(fork)+.057,.57+.36*fork,.0042,12,5,'fan',arm.flex(fork),.84);
-      twig.parent=arm;
+      side<0?.006:.061,side<0?.69:.77,grotto?.018:.014,56,26,'arm',0,.51);
+    // Grow forks in groups with a quiet stretch between crowns. Each
+    // daughter shares a parent ring, including its reveal and flex.
+    function forkFan(parent,ring,dx,dz,fall) {
+      const fork=ring/parent.rings,p=parent.curve.getPointAt(fork);
+      const x=p.x*side,tip=max(.038,min(bound-.029,x+dx));
+      const end=min(reach+.035,max(.22,p.z+dz));
+      const drop=min(fall,p.y-clear);
+      if(drop<.031 || Math.hypot(tip-x,end-p.z)<.068) return;
+      const fine=parent!==arm, begin=parent.start(fork)+.039;
+      const finish=min(.873,begin+(fine?.106:.19));
+      if(finish<=begin+.06) return;
+      const twig=add([[x,p.y,p.z],[mix(x,tip,.32),p.y-.14*drop,mix(p.z,end,.18)],
+        [mix(x,tip,.82),p.y-.42*drop,mix(p.z,end,.64)],
+        [tip,p.y-drop,end]],begin,finish,fine?.0031:.0054,fine?8:12,fine?4:6,
+        'fan',parent.flex(fork),fine?.9:.76);
+      twig.parent=parent;
       twig.fork=fork;
+      return twig;
+    }
+    if(grotto) {
+      for(const [i,dx,dz,fall] of [[17,.216,.078,.087],[22,-.205,.135,.113],
+          [32,-.239,-.097,.069],[43,.208,.124,.14],[47,-.185,.103,.079]]) {
+        const twig=forkFan(arm,i+(side>0?2:0),dx,dz,fall);
+        if(twig && (i===22 || i===43)) forkFan(twig,6,dx*.28,-.137,.086);
+      }
+      // Bridge the bare rise off the oak with a shorter tier, set back
+      // from the fruit. A low ceiling retains just the crest above.
+      for(const spray of paths.filter(s=>s.side===side && s.kind==='spray')) {
+        const outer=spray.rings===32;
+        forkFan(spray,outer?16:13,outer?-.172:.19,.096,.107);
+      }
     }
     for(let i=0;i<3;i++) {
       // A fork shares a real ring, its opening time and its wind weight.
-      const fork=(side<0?[28,40,50]:[25,36,52])[i]/arm.rings;
+      let fork=(side<0?[28,40,50]:[25,36,52])[i]/arm.rings;
       const p=arm.curve.getPointAt(fork);
-      const drop=min(p.y-clear,(grotto?.222:.19)+.086*sin(4.4*i+side));
+      const length=(grotto?.222:.19)+.086*sin(4.4*i+side);
+      let drop=min(p.y-clear,length);
+      if(grotto && fruitDistance) {
+        // Try the next rings before shortening a droop above a vial.
+        // Keep a little room for the bell at the end of the shoot.
+        const end=p.clone();
+        for(let ring=0;ring<=4;ring++) {
+          end.copy(p);
+          end.y-=drop;
+          end.z+=.052;
+          if(fruitDistance(end)>.164) break;
+          if(ring===4 || fork>=1) { drop=min(drop,fruitDistance(p)-.15); break; }
+          fork+=1/arm.rings;
+          arm.curve.getPointAt(fork,p);
+          drop=min(p.y-clear,length);
+        }
+      }
       if(drop<.081 || p.z<.21) continue;
       const a=p.x*side,d=(i===1?-1:1)*(grotto?.039:.027);
       const shoot=add([[a,p.y,p.z],[a+d,p.y-.013,p.z+.049],
@@ -128,7 +164,8 @@ export function plantCrown(stem,surface,vertex,{leaf,bell,curl}) {
     const i=Math.round(t*rings), a=2*PI*u+.7*sin(7*t);
     if(!u) curve.getPointAt(t,centre);
     const emergence=stem.parent ? 1 : min(1,.03+17*t);
-    const r=radius*emergence*(1-.923*t)*(1+.104*sin(3*a+17*t)+.061*cos(35*t));
+    const flared=stem.grotto && stem.parent ? 1+.43*Math.max(0,1-t*6)**2 : 1;
+    const r=radius*flared*emergence*(1-.923*t)*(1+.104*sin(3*a+17*t)+.061*cos(35*t));
     p.copy(centre).addScaledVector(frames.normals[i],r*cos(a)).addScaledVector(frames.binormals[i],r*sin(a));
     if(stem.grotto && !u) {
       tint.copy(arm?wood:olive).lerp(olive,min(1,t*2.55)).lerp(green,max(0,(t-.31)/.69));
@@ -145,13 +182,21 @@ export function plantCrown(stem,surface,vertex,{leaf,bell,curl}) {
     const joint=curve.getPointAt(t), sign=j%2?side:-side;
     const dir=new Vector3(sign*(.72+.26*cos(id*1.7)),arm?-.61+.48*sin(id):-.27+.47*sin(id),
       wall?.11+.09*cos(id):.66*sin(id*2.4)).normalize();
-    const size=(arm?(stem.grotto?.132:.115):wall?.069*stem.scale:kind==='fan'?.083:.072)*(1+.215*cos(id*1.84))*(1-.36*t);
+    const fan=stem.grotto && (kind==='fan' || kind==='spray');
+    // Let a fan show its broad underside to a player looking up. Layer
+    // shadows and highlights at different depths instead of a flat row.
+    if(fan) dir.set(.76*sign+.22*cos(id),-.52+.33*sin(id*1.68),
+      .72*sin(2.4*id)+.19*side).normalize();
+    const size=(arm?(stem.grotto?.145:.115):fan?(kind==='fan'?.124:.105):wall?.069*stem.scale:stem.grotto?.092:.072)*(1+.215*cos(id*1.84))*(1-.36*t);
     const delay=start(t)+.018;
     leaf(joint,dir,size,delay,flex(t),id,j===count || id%4===1);
-    const pair=stem.grotto ? (id%7===2 || id%7===3 || id%9===4) : j%3===1;
+    const pair=stem.grotto ? (fan && j%3===1 || id%7===2 || id%7===3 || id%9===4) : j%3===1;
     if(pair || j===count) {
       dir.set(-dir.x,dir.y-.32,wall?.1:.55).normalize();
       leaf(joint,dir,size*.71,delay+.012,flex(t),id+7,true);
+    }
+    if(stem.grotto && j===count && (kind==='drop' || kind==='fan' && seed%3===0)) {
+      curl(joint,new Vector3(.68*sign,-.41,.42).normalize(),.082,delay+.008,flex(t),id);
     }
     if(arm && (j===11 || j===21)) curl(joint,dir,.094,delay+.015,flex(t),id);
     if((kind==='drop' || kind==='spray') && j===count) bell(joint,.037+.006*cos(id),delay,flex(t),id,true);

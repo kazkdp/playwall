@@ -1,6 +1,6 @@
 // Wall-local metres. PlayWall's pull ring rests 55 mm in front of the
 // socket. The full 24 cm pull, the cord and the approaching hand need room.
-const {min,max,sin,cos,hypot,PI}=Math;
+const {min,max,sin,cos,hypot,abs,PI}=Math;
 const clamp=x=>min(1,max(0,x));
 export const gardenStage=level=>clamp((level-1)/9);
 
@@ -65,6 +65,7 @@ export const HOME_FRAGMENT=`
 
 export { heartSeat } from './wall-fit.js';
 
+export const STEM_REACH=.128;
 export const VINES_PER_SIDE=4;
 export const VINE_COUNT=VINES_PER_SIDE*2;
 
@@ -79,6 +80,8 @@ export function sideShoots(w,space,side,home,crown,grotto=false) {
   const top=(space?.ceilY??1.2)-.126;
   const safe=(space?.floorY??-1.4)+2.13;
   const low=max(.10,side>0 ? home.y+.35 : .10);
+  const shallow=grotto && space?.scanned && far<.62;
+  const near=shallow ? .212 : .14;
   const shoots=[];
   if(far<.35 || outside<.45 || top<(grotto ? low+.058 : .21)) return shoots;
   for(let i=0;i<6;i++) {
@@ -86,8 +89,9 @@ export function sideShoots(w,space,side,home,crown,grotto=false) {
     const base=crown.getPointAt(fork);
     const arch=(i===2 || i===5) && top>safe+.24 && far>.78;
     let z=far*[.46,.69,.85,.84,.60,.99][i];
-    const reach=arch ? (i===2 ? .33 : .085) :
+    let reach=arch ? (i===2 ? .33 : .085) :
       min(outside,max(grotto ? .50 : .48,edge+[.37,.66,.13,.78,.03,.36][i]));
+    if(shallow && !i) z=near;
     const lowEnd=arch ? safe+(grotto ? .213 : .18) : min(top-.06,low);
     const height=lowEnd+max(0,top-lowEnd)*[.065,.46,.29,.13,.77,.55][i];
     let endY=min(top-.044,height+side*.024*sin(i*5+1));
@@ -95,18 +99,37 @@ export function sideShoots(w,space,side,home,crown,grotto=false) {
     // Adjacent drops can coincide when the scan clamps their width.
     // Keep their original sweep and stagger the tips vertically/in depth.
     if(!arch && i>0 && i<VINES_PER_SIDE) {
-      const gap=(y,d)=>min(...shoots.map(({points})=>{
+      const gap=(x,y,d)=>min(...shoots.map(({points})=>{
         const [px,py,pz]=points.at(-1);
-        return hypot(px-side*reach,py-y,pz-d);
+        const dz=abs(pz-d);
+        return hypot(px-side*x,py-y,grotto && space?.scanned ? max(0,dz-STEM_REACH) : dz);
       }));
-      if(gap(endY,z)<.225) {
-        let best=-Infinity, bestY=endY, bestZ=z;
-        for(let a=0;a<=6;a++) for(let b=0;b<=8;b++) {
-          const y=lowEnd+(top-.05-lowEnd)*a/6;
-          const d=.14+(far-.14)*b/8;
-          const score=min(.225,gap(y,d))-.065*hypot(y-endY,d-z);
-          if(score>best) { best=score; bestY=y; bestZ=d; }
+      if(gap(reach,endY,z)<.225) {
+        let best=-Infinity, bestX=reach, bestY=endY, bestZ=z;
+        // A narrow side scan may stack two fruit on the same stem
+        // line. Use a second column if there is lateral room for it.
+        const columns=[reach];
+        if(grotto && space?.scanned) {
+          const inner=max(.425,edge-.015,reach-.161);
+          if(reach-inner>.078) columns.push(inner);
         }
+        for(const x of columns) for(let a=0;a<=6;a++) for(let b=0;b<=8;b++) {
+          const y=lowEnd+(top-.05-lowEnd)*a/6;
+          const d=near+(far-near)*b/8;
+          // Prefer distinct hanging lines. A low tip directly below a
+          // high one would put its descending stem through the glass.
+          let column=shallow ? .137 : 0;
+          if(shallow) for(const {points} of shoots) {
+            const [px,,pz]=points.at(-1);
+            column=min(column,hypot(px-side*x,max(0,abs(pz-d)-STEM_REACH)));
+          }
+          const score=min(.225,gap(x,y,d))+2*column-.065*hypot(x-reach,y-endY,d-z);
+          if(score>best) { best=score; bestX=x; bestY=y; bestZ=d; }
+        }
+        // In a shallow scan a safe vertical stagger alone cannot clear
+        // the presenting glass. Reuse a free tip via orchard.reserve().
+        if(shallow && best<.368) continue;
+        reach=bestX;
         endY=bestY;
         z=bestZ;
       }
@@ -131,6 +154,20 @@ export function sideShoots(w,space,side,home,crown,grotto=false) {
       // Sweep inward only after clearing the head, including the fruit's drop.
       const allow=arch ? .425-.36*clamp((y-safe-.1)/.087) : .425;
       points.push([side*min(outside,max(allow,x)),min(top,max(min(base.y,endY),y)),min(far,inRoom)]);
+    }
+    if(grotto && i>=VINES_PER_SIDE) {
+      // Bend purely ornamental arches above nearby hanging glass.
+      // Leave each shared fork, fruit route and its arrival time fixed.
+      for(let j=1;j<points.length;j++) {
+        const p=points[j];
+        for(const fruit of shoots) if(fruit.slot>=0) {
+          const [fx,fy,fz]=fruit.points.at(-1);
+          const gap=hypot(p[0]-fx,max(0,fz-p[2],p[2]-fz-STEM_REACH));
+          if(gap>.19 || p[1]<fy-.34) continue;
+          const k=clamp((.19-gap)/.116)*clamp((p[1]-fy+.34)/.12)*clamp(j/4);
+          p[1]+=k*k*(3-2*k)*max(0,min(top,fy+.03)-p[1]);
+        }
+      }
     }
     const begin=i*.105+(side<0?.018:0);
     shoots.push({points,fork,upper:i%2===0,begin,end:begin+.342,

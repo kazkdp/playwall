@@ -6,6 +6,7 @@ import { grottoStone, ROCKS, slateKit } from './grotto-shape.js';
 import { fittedGarden } from './grotto-ferns.js';
 import { PORTAL_CLIP } from './grotto.js';
 import { ORCHARD_SPILL } from './oak-material.js';
+import { CANOPY_LIGHT } from './lighting.js';
 import { homeSight } from './home-sight.js';
 
 function inspect({gltf},names) {
@@ -34,14 +35,16 @@ function inspect({gltf},names) {
   return {parts,atlas};
 }
 
-// Both atlases contain baked contact. Add only local, moving light in
-// linear space. No procedural bark, secondary AO, or illuminated cave.
+// Preserve the artist's colour and contact shadows. Use the existing
+// grain tile only for near-field fibre detail across coarse UV islands.
 function surface(geo,atlas,magic,oak) {
   atlas.anisotropy=4;
   const material=new ShaderMaterial({
     uniforms:{...magic,atlas:{value:atlas}},defines:oak?{OAK:1}:{},
     vertexShader:`
       ${ORCHARD_SPILL}
+      ${CANOPY_LIGHT}
+      uniform float wind;
       varying vec2 st;
       varying vec3 p,eye,spill,key;
       uniform vec3 lampL,lampR,flameL,flameR;
@@ -58,12 +61,19 @@ function surface(geo,atlas,magic,oak) {
         // Soft directional response draws out folded leaves and split slate.
         // Keep the neutral bake in open light and cool the undersides.
         float sky=clamp(.43+.57*dot(normal,vec3(-.37,.78,.5)),0.,1.);
-        key=mix(vec3(.58,.63,.74),vec3(1.16,1.10,1.),sky);
-        key+=lantern(lampL-p,flameL)+lantern(lampR-p,flameR);
+        float patchLight=sunPatch(p,wind);
+        float lip=sky*sky*(.37+.63*patchLight);
+        key=mix(vec3(.39,.50,.67),vec3(1.10,1.01,.86),sky);
+        key*=.85+.21*patchLight;
+        key+=vec3(.45,.27,.08)*lip;
+        key+=1.23*(lantern(lampL-p,flameL)+lantern(lampR-p,flameR));
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:`
       uniform sampler2D atlas;
+      #ifdef OAK
+        uniform sampler2D oakGrain;
+      #endif
       uniform vec4 rackBands[3];
       uniform vec2 wallSize;
       varying vec2 st;
@@ -74,23 +84,45 @@ function surface(geo,atlas,magic,oak) {
           ${PORTAL_CLIP}
         #endif
         vec3 c=texture2D(atlas,st).rgb;
+        #ifdef OAK
+          // A continuous projection in wall metres keeps fine fibres
+          // aligned across the UV seams. Fade before they can shimmer.
+          float wood=smoothstep(.013,.071,c.r-c.g);
+          // The opaque oak sprays share the living canopy's golden
+          // edge and cool bounce. Keep the bark and fungi separate.
+          float leaf=smoothstep(.001,.032,c.g-c.r)*smoothstep(.28,.46,p.y/wallSize.y);
+          c+=leaf*(vec3(.018,.046,.008)+vec3(.21,.18,.016)*smoothstep(.8,1.4,key.r));
+          float branch=smoothstep(.13,.39,p.y/wallSize.y);
+          vec2 fibre=vec2(p.x-.54*p.z,p.y+.39*p.z);
+          fibre.x-=branch*p.y*1.21*clamp(6.*p.x,-1.,1.);
+          fibre.x+=.006*sin(37.*fibre.y+24.*p.x);
+          vec2 tile=fibre*vec2(3.7,1.83);
+          float fine=texture2D(oakGrain,tile).g-.5;
+          float visible=1.-smoothstep(.006,.029,length(fwidth(tile)));
+          c*=1.+wood*visible*clamp(fine*.57,-.16,.16);
+        #endif
         c*=key;
         #ifdef OAK
           for(int i=0;i<3;i++) {
             vec4 band=rackBands[i];
             vec2 d=abs(p.xy-band.xy);
-            c*=1.-band.w*(1.-smoothstep(.0,.056,d.y))*(1.-smoothstep(.71*band.z,band.z+.035,d.x));
+            float contact=1.-smoothstep(.71*band.z,band.z+.035,d.x);
+            float under=1.-smoothstep(.0,.092,abs(p.y-band.y+.026));
+            c*=1.-band.w*contact*((1.-smoothstep(.0,.047,d.y))+.41*under);
           }
           vec3 h=p-heartCentre;
           if(dot(h,h)<.0196) {
             float radial=length(h.xz/vec2(.078,.060));
             float pool=1.-smoothstep(.0,.052,abs(h.y));
-            c+=nectarLight*pool*(1.-smoothstep(.91,1.42,radial))*.27;
+            float rim=1.-smoothstep(.85,1.49,radial);
+            c+=nectarLight*pool*rim*.49;
           }
           c+=spill*(.14+.51*c);
         #else
           float depth=max(0.,-p.z);
           c*=mix(vec3(.30,.37,.49),vec3(.81,.87,.91),smoothstep(-.17,.076,p.z));
+          // Cool the fractured returns behind the sunlit outer lips.
+          c*=mix(vec3(.54,.68,.87),vec3(1.08,1.04,.97),smoothstep(-.061,.07,p.z));
           c+=spill*(.07+.21*c);
           c*=1.-smoothstep(.04,1.12,depth);
         #endif

@@ -1,6 +1,6 @@
 # Potion Pour · Three.js field notes for the Living Grotto
 
-Companion to [HANDOFF.md](HANDOFF.md). Use its A, B and C identifiers for progress. The opening sections describe the handover baseline. [Development evidence](#development-evidence--desktop-only) records A01–A16 and the [baked delivery and C rerun](#antigravity-delivery--b01b03) with remaining hardware checks.
+Companion to [HANDOFF.md](HANDOFF.md). Use its A, B, C and D identifiers for progress. The opening sections describe the handover baseline. [Development evidence](#development-evidence--desktop-only) records A01–A16 and the [baked delivery and C rerun](#antigravity-delivery--b01b03) with remaining hardware checks. See [D01–D09](#living-canopy--d01d09) for the current canopy.
 
 ## Working copies and references
 
@@ -47,6 +47,7 @@ for (const [name,w,h] of [['Pocket',.6,.4],['Compact',1.1,.66],['Hero',1.85,1.3]
     }
     wood.setIndex(ix);
     const magic={wallSize:{value:{x:w,y:h}},home:{value:home},grotto:{value:true},oakGrain:{value:{}},
+      fruiting:{value:new Float32Array(8).fill(8)},
       growth:{value:1},season:{value:1},unfurled:{value:new Float32Array(8).fill(1.155)}};
     const garden=growGarden(room,paths,magic,null,space);
     garden.seat([wood]);
@@ -181,3 +182,32 @@ Headless Chromium with SwiftShader, IWSDK asset loader, real game update and Web
 - The planted garden costs one extra draw. Two new 2048² atlases add texture memory. Repeated five visits, including both Woodland sizes. Held-glass transfers, release, exact undo and level 14 passed. Each settled exit returned to zero geometries, two shared textures and zero programs. Two 170 ms pluck steps kept the pickup offsets below 0.001 mm. Delaying the real stone load through an active pour and sap flight, injecting a corrupt response and exiting during loading all preserved state or disposal as applicable. Each transaction rolled back once.
 - Before protecting the moved pendants, 27 Home pixels were lost across ten Pocket views. After correction, zero missing pixels in 192 ring, cord and socket comparisons. Zero vine pixels inside the held-glass centre in the 12-view test. All 24 isolated colour probes and all 64 front probes with fitted oak and slate changed visible pixels. At the wide comparison distance, slot 4 at 52% was least visible, with three changed pixels. At 1.42 m facing the same bend in the full game, both eyes across three leans showed 55–62 changed pixels per view in the 660² target. Eight synthetic packets still shared one draw. No shader compilation failures.
 - **Quest 3 remains unverified.** Inspect the broad bark UV transitions and overhead foliage during slow head turns, the close-up seal and loaded return on short walls, tracking, simultaneous pours and the full Home pull. Measure sustained frame pacing and memory including a late swap. Keep the interior dark and Woodland the default. No publication requested.
+
+## Living canopy · D01–D09
+
+Compared with `41179b8`. The PP13 GLBs, timing, colours, liquid transfer, hands, grab targets, rack layout, courier path, Woodland default and release settings are unchanged. All numbers below describe desktop tests with simulated input. Hardware review remains open.
+
+### Review and corrections
+
+- **D01–D02** The mature upward view now has overlapping groups with open sky between them. The fork fringe and curled tips are part of the same draw as the long arms. Leaves unfold from a packed local pose, including after a late refit. Their edges catch light from below. The PP13 clumps are still coarser and more angular than the moving ivy.
+- **D03–D05** The existing 5.5 s travelling front opens a permanent path. Later fills add a pair, a lateral shoot, a curl, a cluster, a closed bud, an opening flower and bracts. Tight scans can shorten or omit these parts. The same fruit units control the reversible stages. The sap front now lifts the margins, lights the veins in sequence and colours the dew. Dew uses the same tip displacement and pluck recoil as the plant.
+- **D06–D08** The settled opening showed a more readable cyan hollow, stronger light on the fork leaves and a conspicuously isolated centre stone. Recessed the key and brought its supporting course forward. Reused the existing grain texture for filtered near detail. The broad trunk still has visible painted transitions. Varying rotor pitch, banking, braking and the responding flower all use the original flight and fill times.
+- **D09** The second internal view caught a drooping flower across the cyan vial. Numerical inspection also found a right arch through glass and compressed scans with overlapping stems. Refit the droops, bends and local spread around the full 128 mm presentation. Shallow scans can reuse fewer safe tips. Rechecked the adjustments numerically after the two internal views. No further captures.
+- The first expanded mesh exceeded 65,535 vertices. Welding untextured seams brought Hero down to 61,580 vertices with 16-bit indices. Only submit a stage the first time it opens, then use the shader on undo and reuse. The largest of 66 tested layouts had 62,259 vertices. No extra vine draw or postprocessing pass.
+
+### Desktop checks
+
+- **74 tests passed** across the game and `tests/potions-*.test.js`. Added tests for independent dose reveal and index reuse, and for loaded vial clearance. `npm run build` passed with existing Zod annotation and chunk-size warnings. No SDK input changes or IWER run.
+- Used the same 21-round WebGL2 method as B03. Each run reached rack 22 with eight tips used, ten deliveries and zero pending jobs. Counts are for one eye and include the whole scene in the last two columns.
+
+| No scan | Vine triangles B03 → D09 | Scene calls B03 → D09 | Scene triangles B03 → D09 |
+|---|---:|---:|---:|
+| Pocket | 71,622 → 81,012 | 103 → 103 | 238,755 → 248,953 |
+| Hero | 75,566 → 87,096 | 102 → 102 | 251,149 → 262,941 |
+
+- Three additional sessions repeated the full six-colour rack ten times. Pocket with 0.69 m and 1.6 m scans used two and five tips, Hero at 0.69 m used seven. Each finished with six deliveries and no pending jobs. Two skipped-frame pickups were within 0.001 mm. The first seven settled fills matched the visible dose clock. Five entry/exit runs including both Woodland sizes passed transfer and exact undo, then settled at zero geometries, two shared textures and zero programs. Late loading, corrupt stone and disposal during load each rolled back once.
+- Tested all eleven kit openings without a scan and in five room configurations each. Checked submitted geometry with 55 mm times flex in reserve at scanned sides, ceiling and far edge. Checked mature vertices against a 50 mm radius swept along the loaded vial's presentation with 26 mm sag. No violations in the 66 probes. These are sampled rest poses. Moving leaves, hands and the courier still need inspection in stereo.
+- Zero missing ring, socket or cord pixels in 192 paired-eye Home comparisons. Zero vine pixels over the held glass centre in 12 views. All 24 isolated sap probes and all 64 probes with oak and slate at 3.64 m changed visible pixels. A 2.15 m camera cropped four outer tips near arrival. The least visible wide bend was slot 4 at 52% with four changed pixels. Facing that bend at 1.42 m gave 59–67 pixels in six views. Eight simultaneous synthetic packets used one draw. Normal puzzles have six colours.
+- At eleven sizes with both eyes and three leans, no backing gaps in 67,584 samples, 9,220 of 9,504 central samples nearly black, no clipped highlights in 1,276,285 sampled oak and slate pixels. No WebGL shader errors.
+- Repeated the loaded courier ellipsoid check at 27 sizes plus five dense short-wall runs. Minimum sampled clearance was 1.54 mm from wood and 1.60 mm from slate.
+- **Quest 3 pending**. Check frame pacing and memory in the mature garden, vein stability and light during slow head turns, pickup through the short opening, compact tip reuse, simultaneous colours, grip loss and full Home travel. The loaded courier still has a narrow passage. Keep this on the development branch until release is requested.

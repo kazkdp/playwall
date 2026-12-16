@@ -27,6 +27,7 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
   // harvest. Store only the colour and id, never the old bottle.
   const nest=new Vector3(...fit.spring.nest);
   const grain=magic.sap.value.map(()=>({hex:0,id:-1}));
+  const stages=new Float32Array(grain.length);
   const events={
     launch({bottle:b}) {
       setGrabbable(b,false);
@@ -58,6 +59,15 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
     const t=magic.time.value;
     const flying=tree.flights[0];
     const feeding=flying?.age>=FEED ? flying : tree.jobs.find(j=>j.age>=FEED && j.age<FLIGHT+.75);
+    // Draw the current into the actual buried socket. The colour can
+    // wait in the pool while a tiny scan has all its tips occupied.
+    if(magic.grotto.value) {
+      const sender=branches.get(feeding?.slot);
+      if(sender) {
+        sender.route.getPointAt(0,point);
+        magic.outlet.value.set((point.x-seat.x)/.078,(point.z-seat.z)/.060).normalize();
+      } else magic.outlet.value.set(0,0);
+    }
     flower.drawHeart(feeding??flying,t);
     for(const j of tree.flights) flower.fly(j,t);
     magic.sapActive.value=0;
@@ -70,6 +80,8 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
       magic.sap.value[slot].set(dye.r,dye.g,dye.b,-1);
     }
     magic.load.value.fill(0);
+    stages.fill(0);
+    magic.recoil.value.fill(-1);
     for(const fruit of magic.berries.value) fruit.size=0;
     magic.pondCall.value.w=-1;
     for(const f of tree.fruits.values()) {
@@ -115,11 +127,18 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
       const ripeness=ripe?.ripeAge ?? -1;
       const trip=ripe?.trip ?? -1, after=trip-PLUCK;
       const release=ease(0,.63,after);
+      // Fraction is the existing liquid arrival clock. The same visual
+      // follows a stored fruit to its new slot on a compact scan.
+      stages[slot]=(f.units+fraction)*(1-release);
       const bloom=ease(0,BLOOM,ripeness);
+      // A brief pressure change travels through the cradle as the
+      // liquid lands. Both ends return exactly to the settled pose.
+      const pulse=magic.grotto.value ? Math.sin(Math.PI*fraction) : 0;
       const breath=1+.035*Math.sin(Math.PI*bloom);
       const size=first*(.58+.42*fill)*breath;
       const weight=after<0 ? size*(.24+.76*fill) : Math.exp(-6*after)*Math.cos(after*12);
       magic.load.value[slot]=weight;
+      if(after>=0) magic.recoil.value[slot]=after;
       if(spill) spill.y-=.026*weight*branch.route.roomFraction(packet.w)**2;
       branch.path.getPointAt(1,point);
       sway(point,t,1,magic);
@@ -127,15 +146,26 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
       const reach=ease(1.3,PLUCK-1.48,trip);
       flower.present(point,grip,reach,release);
       const k=clearView(grip,magic);
-      const bud=first*(.61+.39*fill)*(1-release)*(1-.68*reach);
+      const bud=first*(.61+.39*fill)*(1-release)*(1-.68*reach)*(1+.059*pulse);
       const turn=.032*Math.sin(t*1.17+f.seed)+.046*magic.wind.value;
       flower.flower(point,hex,k*bud,fill,f.seed*2.4+turn,bloom);
       if(after<0) {
-        const swing=.062*Math.sin(1.7*t+slot)*(1-ease(PLUCK-1.12,PLUCK-.46,trip));
+        const drift=Math.sin(1.7*t+slot);
+        const response=magic.grotto.value ? (.044-.021*fill)*drift+
+          .013*magic.wind.value+.021*pulse*Math.sin(6.28*fraction) : .062*drift;
+        const swing=Math.max(-.062,Math.min(.062,response))*(1-ease(PLUCK-1.12,PLUCK-.46,trip));
         flower.fruit(grip,hex,k*size,fill,swing,magic.berries.value[slot]);
         if(ripeness>=0 && ripeness<BLOOM) flower.ripen(grip,hex,k,bloom);
       }
       if(ripe && trip>=0) courier.fly(ripe,grip,t,reach);
+    }
+    // The permanent stem stays. Its flowering spur folds away on pluck
+    // and reverses on undo. Limit large jumps when a slot is reassigned.
+    if(magic.grotto.value) {
+      const crop=magic.fruiting.value,step=dt*9;
+      for(let i=0;i<crop.length;i++) {
+        crop[i]+=Math.max(-step,Math.min(step,stages[i]-crop[i]));
+      }
     }
     let away=false, attentive=false;
     for(const j of tree.jobs) {

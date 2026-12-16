@@ -133,7 +133,7 @@ function fitStems(tree,bindings,anchors) {
 
 // Cache only the wood rings and their attached blades. A late model can
 // replace an earlier fit, even while the index buffer is partially open.
-function bind(binding,{position,joint,routeUV}) {
+function bind(binding,{position,joint,routeUV,fold}) {
   const {route,first,end,leaves,leafEnd}=binding;
   binding.source=route.stem;
   const rows=binding.rows=[];
@@ -143,11 +143,12 @@ function bind(binding,{position,joint,routeUV}) {
     for(let i=start;i<limit;i++) {
       const d=Math.round(routeUV.getY(i)/route.split*WOOD_RINGS)/WOOD_RINGS;
       if(row?.d!==d) {
-        row={d,tangent:binding.source.getTangentAt(d),start:i,offsets:[]};
+        row={d,tangent:binding.source.getTangentAt(d),start:i,offsets:[],folds:fold && i>=leaves ? [] : null};
         rows.push(row);
       }
       p.fromBufferAttribute(position,i).sub(base.fromBufferAttribute(joint,i));
       row.offsets.push(p.x,p.y,p.z);
+      if(row.folds) row.folds.push(fold.getX(i),fold.getY(i),fold.getZ(i));
     }
   }
 }
@@ -193,7 +194,7 @@ function seatShoots({position,joint,motion},roots,anchors) {
 }
 
 export function seatVines(tree,geometry,bindings,roots=[],anchors) {
-  const {position,joint}=geometry.attributes;
+  const {position,joint,fold}=geometry.attributes;
   for(const b of bindings) if(!b.source) bind(b,geometry.attributes);
   const stems=fitStems(Array.isArray(tree)?tree:[tree],bindings,anchors);
   const turn=new Quaternion(),offset=new Vector3(),centre=new Vector3();
@@ -201,7 +202,7 @@ export function seatVines(tree,geometry,bindings,roots=[],anchors) {
     route.stem=stems[k];
     route.needsUpdate=true;
     route.measure?.();
-    for(const {d,tangent,start,offsets} of rows) {
+    for(const {d,tangent,start,offsets,folds} of rows) {
       route.stem.getPointAt(d,centre);
       turn.setFromUnitVectors(tangent,route.stem.getTangentAt(d));
       for(let j=0;j<offsets.length;j+=3) {
@@ -209,10 +210,15 @@ export function seatVines(tree,geometry,bindings,roots=[],anchors) {
         offset.fromArray(offsets,j).applyQuaternion(turn).add(centre);
         joint.setXYZ(i,centre.x,centre.y,centre.z);
         position.setXYZ(i,offset.x,offset.y,offset.z);
+        if(folds) {
+          offset.fromArray(folds,j).applyQuaternion(turn).round();
+          fold.setXYZ(i,offset.x,offset.y,offset.z);
+        }
       }
     }
   });
   seatShoots(geometry.attributes,roots,anchors);
   position.needsUpdate=joint.needsUpdate=true;
+  if(fold) fold.needsUpdate=true;
   vineBounds(geometry);
 }

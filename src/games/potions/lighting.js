@@ -22,6 +22,16 @@ export const WINDOW_LIGHT = /* glsl */ `
   }
 `;
 
+// A shared, wall-anchored break in the light for the baked crowns,
+// outer slate and moving leaves. Sample on vertices, never per eye.
+export const CANOPY_LIGHT = /* glsl */ `
+  float sunPatch(vec3 p,float wind) {
+    vec2 q=p.xy+p.z*vec2(.47,-.71);
+    float gap=sin(13.*q.x-8.*q.y+.63*wind)+.66*cos(26.*q.y+9.*q.x);
+    return smoothstep(-.66,1.18,gap);
+  }
+`;
+
 export function createLighting(w,h,sunlight,bark) {
   const shelves = Array.from({length:3},()=>new Vector4(0,-10,0,0));
   const params = {

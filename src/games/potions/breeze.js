@@ -36,13 +36,24 @@ export const GUST = `
 // Secondary motion lives beyond the petiole. Dew samples the same tip
 // wave as the GPU. The phase follows the joint even under a hand brush.
 export function tipWave(t,joint,wind) {
-  return (.00042+.0036*Math.abs(wind))*Math.sin(t*4.1+joint.x*9+joint.z*5-.94);
+  const phase=t*4.1+joint.x*9+joint.z*5;
+  const echo=Math.sin(t*2.57+joint.y*11-joint.z*6);
+  return (.00021+.0037*Math.abs(wind))*Math.sin(phase-.94+.51*echo);
+}
+
+// A fruit pulls its whole stem down. On release the tip moves first.
+// The recoil reaches the stiffer rings later and dies before reassignment.
+export function branchDrop(magic,slot,weight) {
+  const age=magic.grotto.value ? magic.recoil.value[slot] : -1;
+  if(age<0) return .026*weight*magic.load.value[slot];
+  const t=Math.max(0,age-.19*(1-weight));
+  return .026*weight*Math.exp(-6*t)*Math.cos(12*t);
 }
 export function breeze(grotto=false) {
   const west = spring(4.5, 4), east = spring(5.2, 5);
   function air(t) {
     const gust = .5 + .5*Math.sin(.52*t+1.6*Math.sin(.17*t));
-    return (grotto ? .025+.78*gust**5 : .06+.94*gust**3)*(.68*Math.sin(1.35*t)+.32*Math.sin(2.81*t+.61));
+    return (grotto ? .013+.78*gust**6 : .06+.94*gust**3)*(.68*Math.sin(1.35*t)+.32*Math.sin(2.81*t+.61));
   }
   return (dt, magic)=>{
     const t = magic.time.value;

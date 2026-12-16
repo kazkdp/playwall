@@ -126,6 +126,11 @@ export function undergrowth(w,h,space,sample,xyz,uv,index,tint,anchors) {
       if(rank>score) { seat=[px,py,z]; score=rank; }
     }
     if(!seat) return;
+    // Stitch the fern bases to exposed slate ledges. Leave artist moss
+    // on the oak alone, and skip shelves with no continuous support.
+    if(anchors && score>.004 && abs(seat[0])<w*.5-size*.73) {
+      moss(seat[0],seat[1],size*.63,seed);
+    }
     bouquet(...seat,size,-side,seed);
   }
   function bouquet(px,py,z,size,direction,seed) {

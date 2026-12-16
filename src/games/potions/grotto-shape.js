@@ -228,17 +228,28 @@ export function slateKit(modules,w,h,fit,home) {
     place('Footstone',foot,-top,.007,unit,.21*side);
     place('Chock',side*(half-.26*unit),-top,.045,unit*.88,-.22*side);
     const cheek=min(unit,w*(side<0?.48:.62));
-    const rows=max(1,Math.ceil((h-.19*unit)/(.304*cheek)));
+    const broad=w>=1.04 && h>=.81;
+    const rows=max(1,Math.ceil((h-.19*unit)/((broad?.342:.304)*cheek)));
     for(let j=0;j<rows;j++) {
       const phase=side+4.31*j;
-      const size=cheek*(.89+.095*sin(phase));
-      const y=-top+.11*unit+j*(h-.2*unit)/rows;
+      // Keep the lower passage clear for the return flight. Build the
+      // upper cheeks out of larger, offset shoulders and tipped wedges.
+      const bed=-top+.11*unit+j*(h-.2*unit)/rows;
+      const shoulder=broad && (bed>.01 || side<0 && bed<-.34);
+      const size=cheek*(shoulder ? 1.05+.145*cos(phase) : .89+.095*sin(phase));
+      const y=bed+(shoulder?.044*size*sin(phase):0);
       // Vary the exposed shoulder, including showing the back of alternate
       // pieces. Keep the moss upright and turn the high stones behind Oak.
       const yaw=(j%3===1?PI:0)+.3*sin(phase);
       const recess=y>.19*h?.102:.029+.022*cos(phase);
       if(tight && y<.07 && y+.39*size>-.07) {
         place('Pillar',-half-.009,y,-.19*size,size,yaw);
+      } else if(shoulder) {
+        place('Pillar',side*(half-(.108+.039*sin(phase))*size),y,
+          -recess-.013*size,size,yaw+.41*cos(phase),side*(.13+.22*sin(phase)));
+        if(bed>.01 && j%2===1) {
+          place('Chock',side*(half-.115*size),y+.09*size,-.016,size*.84,-yaw,.28*side);
+        }
       } else place('Pillar',side*(half-.092*size),y,-recess,size,yaw,.062*sin(phase));
     }
     // Turn bare slate under each shoulder and into the first return.
@@ -261,12 +272,17 @@ export function slateKit(modules,w,h,fit,home) {
     // Break up the straight band of backing. Bring the inner brow over
     // the deep gap, recess the shoulders behind the two fork silhouettes.
     const saddle=.063+.108*sin(PI*abs(2*x/w));
-    place('Keystone',x,top-(.038+.033*a)*unit,-saddle*size,size,.19*a,.12*a);
+    // Seat the centre key in the back course, with adjoining blocks
+    // overlapping its shoulders. A face-on isolated slab reads as loose.
+    const centre=abs(x)<.12*w;
+    const tilt=columns>3 && !centre ? .21*a-.085*Math.sign(x) : .093*a;
+    place('Keystone',x,top-(.038+.033*a)*unit,-(saddle+(centre?.075:0))*size,size,
+      .19*a+(columns>3 && !centre && j%3===2?PI:0),tilt);
     // A centred slab at full size can obstruct a loaded flight in front
     // of the sill, particularly on wide, shallow walls.
     const toe=x<0 ? min(size,h*.78) : size;
     place('Cleavage',x,-top+.063*unit,-.058,toe,.17*a,.085*cos(j));
-    place('Keystone',x*1.12,top*1.04,-.31,size*1.13,-.16*a,-.1*a);
+    place('Keystone',x*1.04,top*1.02,-.225,size*1.15,-.16*a,-.1*a);
   }
   // Run the stepped landing into the first return. Its centre is 2.8 mm
   // below the exported top pivot. Put the feet there, clear of the wall.

@@ -1,10 +1,10 @@
 # Potion Pour · Living Grotto handover
 
-> **Next review · Quest 3** · A01–A16, B01–B03 and applicable desktop C checks complete. Test the baked grotto on hardware before considering release. No live deployment.
+> **Next review · Quest 3** · A01–A16, B01–B03, desktop C and D01–D09 complete. Test the baked grotto on hardware before considering release. No live deployment.
 
 ## Start here
 - Work on `kazkdp/playwall`, branch `potions/living-grotto`. Read root `AGENTS.md`, then [checks, art notes and measured results](GROTTO-CHECKS.md). Fetch before editing. Restrict changes to Potion Pour and its tests.
-- Baseline `25e0061`. Plain URL selects Woodland. Select Potion Pour at `/playwall/?potions=grotto` for the experimental grotto. Preserve puzzle rules, levels, the core wall and deployment. B03 passed 72 game tests, production build, 192 desktop Home views and two 21-round simulations.
+- Baseline `25e0061`. Plain URL selects Woodland. Select Potion Pour at `/playwall/?potions=grotto` for the experimental grotto. Preserve puzzle rules, levels, the core wall and deployment. D09 passed 74 game tests, production build, 192 desktop Home views and two 21-round simulations.
 - The uploaded PP13 delivery supplied the two unchanged runtime files in `art/`. Kit `97de20f` on `potions/antigravity-13` has the references, contract and checker. Keep the kit, notes and ZIPs out of the game.
 - The oak has a low cut limb on the left, high right fork and a hollow carved in a sweeping root. One continuous slate formation turns into a deliberately empty black cave. The hanging crystals can move. Keep open air around the trunk, clean glass silhouettes and a clear exit. No wood picture frame, floor runners, pot, waterfall, customers or foreground wren.
 - `garden.js` provides two static `?url` imports. `grotto-assets.js` stages the pair through IWSDK with a playable procedural fallback. `oak-fit.js` selects connected bark and anchors two trios of gems, lanterns, pegs and shoots. `slateKit` batches the six modules over an opaque 3 m shell.
@@ -42,3 +42,14 @@
 ## C · Evidence and handoff
 - [x] C01 Follow the repo test tier. Run `node --test src/games/potions/*.test.js tests/potions-*.test.js` and `npm run build` for the visual milestone. Repeat geometry, stereo, long-session, failure and default Woodland checks in the companion. Run `npm test` and build before a PR or main push.
 - [x] C02 Recorded results and limits in GROTTO-CHECKS. Next on Quest 3, check simultaneous pours and Home, Pocket vial clearance and pickup, then close bark and overhead leaf stability during sustained play. Leave release to Kas.
+
+## D · Living canopy and harvest
+- [x] D01 Added a second tier of forks, overlapping fans and asymmetric trailing ivy. Fit side growth around the presentation path before measuring each route.
+- [x] D02 Fold each new blade along the midrib. Refit the packed fold with the blade. Anchor highlights to the sun and filter thin margins.
+- [x] D03 Permanent routes use unfurled. A flowering spur follows fruiting in units from 0 to 8, reverses on undo and closes after pluck. Keep orchard as the only owner of doses.
+- [x] D04 Draw the outgoing thread toward the buried socket. Send the same colour through the stem, ribs, nearby leaves and attached dew.
+- [x] D05 Offset tip twist and gusts. Propagate recoil from the released end. Keep tipWave and branchDrop in sync with the shader.
+- [x] D06 Reseat slate shoulders, soften the centre key, plant fern bases and lift the idle pool reflection. Keep the interior dark.
+- [x] D07 Share broken sunlight, warmer lamp colour and cooler undersides across the oak and foliage. Preserve both source atlases.
+- [x] D08 Bank and brake the flying bottles, vary rotor pitch, ease the loaded swing and breathe the cradle with the existing fill clock.
+- [x] D09 Weld seamless rings, reveal each organ once and test constrained tip reuse. See [desktop evidence and headset checks](GROTTO-CHECKS.md#living-canopy--d01d09).

@@ -172,6 +172,9 @@ export function harvestArt(parent,magic) {
         uniform vec2 wallSize;
         uniform float time;
         uniform sampler2D atlas;
+        #if defined(GROTTO) && defined(POOL)
+          uniform vec2 outlet;
+        #endif
         #ifdef ROOT_GARDEN
           uniform vec3 nectarLight,heartCentre;
         #endif
@@ -317,6 +320,17 @@ export function harvestArt(parent,magic) {
             c+=idle*vec3(.023,.144,.138)*(.37+.63*glint)
               *(1.-smoothstep(.32,.84,radius))*(.47+.25*swirl);
             c+=paint*vec3(.32,.09,.024)*(1.-smoothstep(0.,.82,st.y));
+            #ifdef GROTTO
+              float breathe=.83+.17*sin(1.37*time);
+              c+=vec3(.017,.32,.34)*idle*breathe*(.19+.49*lip+.24*glint+.13*echo);
+              // The outgoing thread narrows and bends into the rear rim.
+              float along=dot(q,outlet);
+              float crossFlow=q.x*outlet.y-q.y*outlet.x+.053*sin(4.6*along-time*3.)*along;
+              float flowEdge=1.-smoothstep(.016,.11+fwidth(crossFlow),abs(crossFlow));
+              float draw=smoothstep(.02,.23,along)*(1.-smoothstep(.78,.94,along));
+              float spark=1.-smoothstep(.0,.23,abs(along-2.24*value));
+              c+=flowEdge*draw*(paint*(.45+.57*spark)+vec3(.26,.23,.16)*spark);
+            #endif
           #endif
           #ifdef NECTAR
             float wave=sin(35.*st.y-time*6.+1.7*sin(12.57*st.x+time));

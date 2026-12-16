@@ -4,6 +4,7 @@ import {
   Color, DynamicDrawUsage, InstancedMesh, Object3D, ShaderMaterial,
   SphereGeometry, Vector3,
 } from '@iwsdk/core';
+import { branchDrop } from './breeze.js';
 import { clearView, sway } from './vines.js';
 import { HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
 
@@ -74,9 +75,23 @@ export function createDew(room,leaves,magic) {
         if(!attached || phase<.27 || Math.floor(age)===b.released) continue;
         p.copy(b.tip);
         sway(p,t,b.wind,magic,b.joint);
-        if(b.slot>=0) p.y-=.026*b.weight*magic.load.value[b.slot];
+        if(b.slot>=0) p.y-=branchDrop(magic,b.slot,b.weight);
         const colour=magic.keepsakes.value[i%6];
         b.tint.copy(silver).lerp(colour.r+colour.g+colour.b>.01 ? colour : magic.enchant.value,.61);
+        // Keep the attached droplet on the moving tip and carry a
+        // trace of this particular stream after the bead breaks away.
+        if(magic.grotto.value && b.slot>=0) {
+          const light=magic.sap.value[b.slot];
+          if(light.w>=0) {
+            const d=light.w-b.distance-.029;
+            const u=clamp(1-Math.abs(d-.022)/.068);
+            p.y+=.004*b.wind*u*u*(3-2*u);
+            const catchLight=clamp(1-Math.abs(d-.027)/.092);
+            b.tint.r+=(light.x*1.43-b.tint.r)*catchLight;
+            b.tint.g+=(light.y*1.43-b.tint.g)*catchLight;
+            b.tint.b+=(light.z*1.43-b.tint.b)*catchLight;
+          }
+        }
         if(phase>.94 && k===1) {
           b.released=Math.floor(age);
           b.start.copy(p);

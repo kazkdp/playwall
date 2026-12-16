@@ -2,10 +2,10 @@ import { Color, Matrix4, Quaternion, Vector3 } from '@iwsdk/core';
 import { rootGarden } from './root-garden.js';
 import { sculpt } from './harvest-art.js';
 import { ROTOR_SEAT } from './liquid-shader.js';
-import { VINE_COUNT } from './room-garden.js';
+import { STEM_REACH, VINE_COUNT } from './room-garden.js';
 import { FLIGHT, FEED, IMPACT, EMPTY, HOVER } from './harvest-cycle.js';
 
-export const STEM_REACH=.128;
+export { STEM_REACH };
 const {PI,sin,cos,min,max}=Math, tau=2*PI;
 // Count, petal width, length, flare and alternating inner tier.
 const flowers=new Map([
@@ -131,7 +131,7 @@ export function orchardFlower(art,seat,bark,magic) {
   const spark=art.batch('Tree fire',speck.geometry(),64);
   const p=new Vector3(), q=new Quaternion(), axis=new Vector3(0,0,1);
   const anchor=new Vector3(), frame=new Matrix4(), scale=new Vector3();
-  const resting=new Color(0x163944), warm=new Color(0xffe4a8), poolDye=new Color(), tint=new Color();
+  const resting=new Color(magic.grotto.value?0x137578:0x163944), warm=new Color(0xffe4a8), poolDye=new Color(), tint=new Color();
   const pivot=new Vector3();
   // The baked hook's arch crosses 10 mm above the asset origin. Rotate
   // around that contact during the handoff and flight.
@@ -202,7 +202,8 @@ export function orchardFlower(art,seat,bark,magic) {
       heart(seat,null,1,art.baked('Heart') ? poolDye : 0xffffff,pour);
     }
     if(!magic.bakedOak.value) roots(seat,null);
-    const spill=.15+.87*ease(IMPACT-.05,IMPACT+.14,age)*(1-ease(EMPTY+.04,FLIGHT+.58,age));
+    const idle=magic.grotto.value ? .64+.08*sin(t*1.37) : .15;
+    const spill=idle+(1.02-idle)*ease(IMPACT-.05,IMPACT+.14,age)*(1-ease(EMPTY+.04,FLIGHT+.58,age));
     magic.nectarLight.value.set(poolDye.r,poolDye.g,poolDye.b).multiplyScalar(spill);
     const impact=age-IMPACT;
     nectar(seat,null,1,poolDye,impact);
@@ -233,6 +234,12 @@ export function orchardFlower(art,seat,bark,magic) {
     const lift=ease(0,.64,age), leave=ease(.37,.88,age);
     const turn=ease(.58,HOVER,age), approach=ease(HOVER,1.97,age);
     const rank=job.rank;
+    const living=magic.grotto.value;
+    // Ease out of the tier in a shallow arc. The flying size, scale,
+    // launch order, queue separation and final mouth pose stay fixed.
+    const phase=job.id*2.4;
+    const arc=living ? sin(turn*PI) : 0;
+    const fan=living ? turn*sin(rank*.86) : 0;
     const wing=.166+.105*rank;
     const bob=.009*sin(time*2.65+job.id*1.67);
     const tip=ease(1.76,FEED+.06,age), end=ease(EMPTY+.14,FLIGHT,age);
@@ -250,9 +257,18 @@ export function orchardFlower(art,seat,bark,magic) {
     b.root.position.x+=(seat.x-wing-b.homePos.x)*turn;
     b.root.position.y+=(seat.y+.204+.046*rank+bob-b.root.position.y)*turn+.047*sin(turn*PI);
     b.root.position.z+=(seat.z+.112+.026*rank-b.root.position.z)*turn;
+    if(living) {
+      b.root.position.y+=.031*fan+.024*arc*sin(phase);
+      b.root.position.z+=.038*fan+(.062+.031*cos(phase))*arc;
+    }
     p.copy(seat);p.x-=.080;p.y+=.166;
     b.root.position.lerp(p,approach);
-    q.setFromAxisAngle(axis,-2.16*tip);
+    // Lean into the turn, brake, then settle before the jet starts.
+    const floatTime=time*2.1+phase;
+    const brake=living ? .116*sin(turn*tau)*arc+.046*sin(approach*tau)
+      +.027*sin(floatTime)*turn*(1-approach) : 0;
+    q.setFromAxisAngle(axis,-2.16*tip+brake);
+    if(living) q.multiply(tilt.setFromAxisAngle(bankAxis,.081*arc*cos(phase)));
     b.root.quaternion.slerpQuaternions(b.homeQuat,q,lift);
     // Align the open lip directly over the surface during the falling jet.
     anchor.set(0,.136*size,0).applyQuaternion(b.root.quaternion);
@@ -263,7 +279,11 @@ export function orchardFlower(art,seat,bark,magic) {
     b.cork.scale.setScalar(1-.25*tip);
     p.copy(b.cork.position); p.y+=ROTOR_SEAT*b.cork.scale.y;
     frame.compose(b.root.position,b.root.quaternion,scale.setScalar(size));
-    for(let i=0;i<3;i++) rotor(p,[.08,time*15+tau*i/3,.13],(.3+.7*lift)*(1-.29*tip),0xffffff,0,frame);
+    // Integrate a bounded phase offset so an indefinitely hovering
+    // bottle never jumps when its queue position changes.
+    const spin=time*15+(living ? phase+2.3*lift+1.7*turn-1.3*tip+.26*sin(floatTime) : 0);
+    const pitch=living ? .13+.084*arc+.034*cos(floatTime)*(1-tip) : .13;
+    for(let i=0;i<3;i++) rotor(p,[.08,spin+tau*i/3,pitch],(.3+.7*lift)*(1-.29*tip),0xffffff,0,frame);
     const head=ease(FEED,IMPACT,age),tail=ease(EMPTY-.015,EMPTY+.145,age);
     if(head>tail) {
       p.copy(b.root.position).add(anchor);

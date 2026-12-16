@@ -214,7 +214,7 @@ test('late Oak fitting seats the crown reversibly without moving a live harvest'
   for(const [w,h] of sizes.slice(0,3)) {
     const home=homeLane(w),room=new Group(),paths=gardenPaths(w,h);
     const magic={wallSize:{value:{x:w,y:h}},home:{value:home},grotto:{value:true},
-      growth:{value:.8},season:{value:.5},unfurled:{value:new Float32Array(8).fill(.67)}};
+      fruiting:{value:new Float32Array(8)},growth:{value:.8},season:{value:.5},unfurled:{value:new Float32Array(8).fill(.67)}};
     const vines=growGarden(room,paths,magic,null);
     const geo=room.getObjectByName('Bellflower vines').geometry;
     const {position,joint}=geo.attributes;

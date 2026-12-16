@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BufferGeometry, Float32BufferAttribute, Group, Vector3 } from 'three';
+import { STEM_REACH } from './room-garden.js';
 import { growOak } from './grotto-oak.js';
 import { treeGarden } from './tree-garden.js';
 import { gardenPaths, growGarden, homeLane } from './vines.js';
@@ -19,6 +20,7 @@ function fixture(w,h,space,fullyGrown=true) {
   }
   wood.setIndex(ix);
   const magic={wallSize:{value:{x:w,y:h}},home:{value:home},grotto:{value:true},
+    fruiting:{value:new Float32Array(8).fill(fullyGrown?8:0)},
     growth:{value:1},season:{value:1},unfurled:{value:new Float32Array(8).fill(fullyGrown?1.155:0)}};
   const garden=growGarden(room,paths,magic,null,space);
   const {geometry}=room.getObjectByName('Bellflower vines');
@@ -108,8 +110,58 @@ test('a mid-feed refit preserves the active draw range and each dose reveals its
     previous=d;
   }
   magic.unfurled.value.fill(1.155);
+  magic.fruiting.value.fill(8);
   garden.reveal();
   garden.reveal();
   assert.equal(geometry.drawRange.count,buffer.length);
   assert.deepEqual(active().subarray(0,before.length),before);
+});
+
+test('later doses reveal only their own slot and reusing the slot never duplicates indices',()=>{
+  const {garden,geometry,magic}=fixture(1.85,1.3,null,false);
+  const {routeUV,motion}=geometry.attributes;
+  magic.unfurled.value.fill(1.155);
+  garden.reveal();
+  const first=geometry.drawRange.count;
+  const active=()=>geometry.index.array.subarray(first,geometry.drawRange.count);
+  magic.fruiting.value[3]=2;
+  garden.reveal();
+  const second=active().slice();
+  assert.ok(second.length>0);
+  assert.ok(second.every(i=>routeUV.getX(i)===3 && motion.getX(i)<10));
+  magic.fruiting.value[3]=8;
+  garden.reveal();
+  const picked=active().slice();
+  assert.ok(picked.length>second.length);
+  assert.ok(picked.every(i=>routeUV.getX(i)===3));
+  for(const units of [0,3,2,8]) {
+    magic.fruiting.value[3]=units;
+    garden.reveal();
+    assert.deepEqual(active(),picked);
+  }
+  magic.fruiting.value.fill(8);
+  garden.reveal();
+  assert.equal(geometry.drawRange.count,geometry.index.count);
+});
+
+test('mature foliage clears the full presentation of each loaded vial',()=>{
+  for(const [w,h] of openings) for(const depth of [null,.69,1.6]) {
+    const space=depth && {scanned:true,x0:-w/2-.25,x1:w/2+.30,z1:depth,
+      floorY:-1.8,ceilY:depth<1 ? h/2+.104 : 1.2};
+    const {geometry,paths}=fixture(w,h,space);
+    const {position,routeUV}=geometry.attributes;
+    const p=new Vector3();
+    const tips=paths.flatMap(s=>s.shoots.filter(s=>s.route));
+    if(!space) assert.equal(tips.length,8);
+    for(const {path,slot} of tips) {
+      const centre=path.getPointAt(1);
+      centre.y-=.095+.026;
+      for(let i=0;i<position.count;i++) {
+        p.fromBufferAttribute(position,i).sub(centre);
+        p.y-=.026*routeUV.getW(i);
+        p.z-=Math.min(STEM_REACH,Math.max(0,p.z));
+        assert.ok(p.lengthSq()>=.05**2,`vial ${slot} at ${w} × ${h}, scan depth ${depth}`);
+      }
+    }
+  }
 });

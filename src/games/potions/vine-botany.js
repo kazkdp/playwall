@@ -14,6 +14,7 @@ const willow=[.024,.027,.155,.217,.192,.105,0];
 const spear=[.017,.133,.197,.171,.095,0];
 const lobes=[.016,.184,.374,.248,.334,.192,.126,.075,0];
 const cordate=[.017,.22,.337,.36,.31,.211,.101,0];
+const woodlandIvy=[0x508831,0x237149,0x619831,0x296337,0x71962b,0x33783f,0x4e8432];
 const filament=[.42,.997,1.073,1.126];
 
 export function botany(surface,vertex,grotto=false) {
@@ -24,26 +25,27 @@ export function botany(surface,vertex,grotto=false) {
     const narrow=youngShoot || seed%11===5;
     const lobed=!narrow && (seed%3===0 || seed%5===2);
     const outline=narrow ? spear : lobed ? lobes : cordate;
-    const palette=youngShoot ? young : mature;
-    const hue=palette[seed%palette.length];
+    const hue=youngShoot ? young[seed%young.length] :
+      seed%31===8 ? 0xc39836 : woodlandIvy[seed%woodlandIvy.length];
     const cross=new Vector3(dir.y,-dir.x,0);
     if(cross.lengthSq()<.001) cross.set(0,dir.z,-dir.y);
     cross.normalize().applyAxisAngle(dir,1.08*sin(seed*2.17));
     const normal=new Vector3().crossVectors(cross,dir);
     const phase=sin(1.82*seed),bias=cos(seed*3.21);
-    const stalk=.15+.029*bias, width=1+.105*sin(seed*1.74);
+    const stalk=.15+.029*bias, width=1.04+.125*sin(seed*1.74);
+    const folded=new Vector3();
     const tip=new Vector3(),p=new Vector3();
     const heel=base.clone().addScaledVector(dir,size*stalk)
       .addScaledVector(normal,size*.044).addScaledVector(cross,size*.036*phase);
     const span=youngShoot?.057:.079;
-    surface(3,youngShoot?1:2,(u,t)=>{
+    surface(3,size>.09 && !youngShoot?2:1,(u,t)=>{
       const a=tau*u+phase;
       const radius=size*(.028-.011*t+.007*sin(PI*t));
       p.lerpVectors(base,heel,t).addScaledVector(cross,radius*cos(a))
         .addScaledVector(normal,radius*sin(a)-size*.022*sin(PI*t));
       vertex(p,base,youngShoot?0x9bb544:0x739141,.38+.28*t+.14*sin(a),
         delay,span,wind,0,u,-4);
-    });
+    },false,true);
     // Shoulder notches sweep back past the heel on older blades. A
     // raised central rib rolls through the cup into a hooked, off-axis tip.
     const rows=outline.length-1;
@@ -55,8 +57,8 @@ export function botany(surface,vertex,grotto=false) {
       const blade=outline[i]*width*(1+s*.088*sin(seed+5*t));
       const curl=.19+.06*phase;
       const twist=(.16*bias+.13*sin(4*t+seed))*s*(t-.21);
-      const cup=.057*(1-edge)-.143*edge+.102*s*s*s*s;
-      const flute=.033*sin(14*t+seed)*edge;
+      const cup=.074*(1-edge)-.161*edge+.128*s*s*s*s;
+      const flute=.039*sin(14*t+seed)*edge;
       const ridge=arch*(curl+cup+twist+flute)-point*(.07+.104*bias);
       p.copy(heel)
         .addScaledVector(dir,size*((1-stalk)*t-edge*back*(1+s*.15*bias)))
@@ -65,7 +67,13 @@ export function botany(surface,vertex,grotto=false) {
       p.y-=size*(.116+.082*phase)*t*t;
       if(t===1 && s===0) tip.copy(p);
       const light=(.38+.52*t+.23*arch)*(1+.21*s*phase+.16*s*cross.y+.11*(1-edge));
-      vertex(p,base,hue,light,delay,span,wind,0,s,t);
+      // Store the displacement to a folded spear in local millimetres.
+      // The heel never moves off the petiole. Both margins wrap around
+      // the midrib and meet at the same curled point in every pose.
+      folded.copy(heel).addScaledVector(dir,size*(.72*t-.17*point))
+        .addScaledVector(cross,size*(.19*s*blade+.048*phase*arch))
+        .addScaledVector(normal,size*(.19*edge*blade+.066*arch+.23*point)).sub(p);
+      vertex(p,base,hue,light,delay,span,wind,0,s,t,folded);
     },true);
     return tip;
   }
@@ -113,7 +121,7 @@ export function botany(surface,vertex,grotto=false) {
         .addScaledVector(up,size*(y+edge*cos(a)))
         .addScaledVector(normal,size*(.21*t*sin(seed)+r*sin(tau*u)));
       vertex(p,base,0x8fb747,.44+.53*t+.18*sin(tau*u),delay,.078,wind);
-    });
+    },false,grotto);
   }
 
   function bell(base,size,delay,wind,seed,sleeping=false) {
@@ -133,7 +141,7 @@ export function botany(surface,vertex,grotto=false) {
       const a=tau*u+phase, lobe=cos(tau*5*u);
       const rad=.005+.21*t*t+.061*sin(t*PI);
       point(a,rad,t*(.29+.09*lobe*t),t===1?0x98bc53:0x497631,.52+.36*t+.13*lobe,0);
-    });
+    },false,grotto);
     // Curled fuchsia skirt. Each lobe reflexes away from the inner cup.
     surface(grotto && sleeping?15:20,4,(u,t)=>{
       const a=tau*u+phase, fold=cos(tau*5*u);
@@ -141,12 +149,12 @@ export function botany(surface,vertex,grotto=false) {
       const y=.15+.65*t+t*t*(.11*fold-.055*t+.038*sin(a));
       const roll=grotto ? t*t*(.048*fold+.033*sin(phase+2*a)) : 0;
       point(a+.12*t,r+roll,y-.73*roll,t===1?lip:outer,.57+.43*t+.21*fold,.028+.073*t,u,t);
-    });
+    },false,grotto && sleeping);
     surface(10,3,(u,t)=>{
       const a=tau*u+phase+PI/5, fold=cos(tau*5*u);
       const r=.123+.16*sin(2.3*t)+.036*t*fold;
       point(a,r,.25+.668*t+.061*t*fold,t===1?lip:inner,.44+.54*t+.12*fold,.045+.29*t,u,t);
-    });
+    },false,grotto && sleeping);
     for(let i=0;i<3;i++) {
       const a=phase+tau*i/3;
       surface(3,3,(u,t)=>{
@@ -158,10 +166,42 @@ export function botany(surface,vertex,grotto=false) {
         p.x+=r*cos(tau*u);
         p.z+=r*sin(tau*u);
         vertex(p,base,t>.5?0xffb642:0xffed9c,1.04,delay,.086,wind,.64,1,sleeping?-5-y:-1);
-      });
+      },false,grotto);
     }
   }
-  return {leaf,curl,bell};
+  // The first dose grows the main route. Later doses open this spur.
+  // Delays are in units of fill. Reserve the parent length first, then
+  // size every daughter at its own attachment using the room limits.
+  function spur(base,axis,length,wind,seed,plant) {
+    const lateral=new Vector3(-axis.z,0,axis.x).normalize();
+    const normal=new Vector3().crossVectors(axis,lateral);
+    const direction=turn=>axis.clone().applyAxisAngle(normal,turn);
+    const size=Math.min(.093,.95*length);
+    plant.leaf(base,direction(1.05),size,1.12,wind,seed+7);
+    plant.leaf(base,direction(-1.16),.83*size,1.53,wind,seed+8);
+    const centre=new Vector3(),p=new Vector3();
+    const arc=sin(seed*2.1)*.21;
+    surface(4,8,(u,t)=>{
+      centre.copy(base).addScaledVector(axis,length*t)
+        .addScaledVector(lateral,length*arc*sin(t*PI))
+        .addScaledVector(normal,.12*length*t*t);
+      const a=tau*u,r=length*(.049-.031*t);
+      p.copy(centre).addScaledVector(lateral,r*cos(a)).addScaledVector(normal,r*sin(a));
+      vertex(p,centre,0x71973b,.67+.22*sin(a),2.04+t*.57,.14,wind,0,u,-7-t);
+    });
+    const tip=centre.clone();
+    plant.leaf(tip,direction(.31),size*.64,2.78,wind,seed+6,true);
+    plant.curl(tip,direction(-.87),size*1.1,3.26,wind,seed);
+    plant.leaf(tip,direction(1.19),size,4.15,wind,seed+2);
+    plant.leaf(tip,direction(-1.59),size*.85,4.42,wind,seed+3);
+    plant.leaf(tip,direction(.66),size*.76,4.68,wind,seed+5,true);
+    plant.bell(tip,.63*size,5.24,wind,seed,true);
+    // The sixth-dose bud opens on the seventh. A last pair of bracts
+    // frames it as the mature fruit gains weight.
+    plant.leaf(tip,direction(2.16),.68*size,7.14,wind,seed+9,true);
+    plant.leaf(tip,direction(-2.42),.54*size,7.44,wind,seed+10,true);
+  }
+  return {leaf,curl,bell,spur};
 }
 
 // Across the blade s=-1..1, from stalk to tip t=0..1. Let secondary
@@ -201,14 +241,23 @@ export const BLADE = /* glsl */ `
       // World up is independent of the head tilt and of triangle winding.
       vec3 face=cross(dFdx(toFragment),dFdy(toFragment));
       face*=inversesqrt(max(1.e-22,dot(face,face)));
-      float up=(face*mat3(viewMatrix)).y;
+      vec3 worldFace=face*mat3(viewMatrix);
+      float up=worldFace.y;
       float sky=smoothstep(-.48,.82,up);
       float grazing=1.-abs(dot(face,normalize(toFragment)));
-      float wax=max(0.,dot(face,normalize(vec3(-.28,.54,.79))));
+      vec3 sun=normalize(vec3(-.37,.78,.50));
+      vec3 viewer=normalize(-toFragment)*mat3(viewMatrix);
+      float wax=max(0.,dot(worldFace,normalize(sun+viewer)));
+      float through=max(0.,-dot(worldFace,sun));
       float detail=1.-smoothstep(.08,.46,width);
       c*=mix(vec3(.69,.84,.95),vec3(1.13,1.08,.92),sky)*(.73+.27*smoothstep(.0,.29,t));
       c+=vec3(.047,.07,.027)*edge*(.31+.69*grazing)*detail;
-      c+=vec3(.082,.091,.049)*wax*wax*wax*wax*sky*arch*detail;
+      float gloss=wax*wax;
+      gloss*=gloss;
+      c+=vec3(.115,.104,.048)*gloss*gloss*sky*arch*detail;
+      // Light filtering through the thin edge and capillaries is
+      // strongest when looking up into the sunlit side of a fan.
+      c+=vec3(.12,.136,.017)*through*(.64*edge+.29*veins+.26*rib+.15*arch)*detail;
       c+=vec3(.004,.015,.019)*(1.-sky)*arch;
     #else
     if(!gl_FrontFacing) c=c*vec3(.78,.94,.91)+vec3(.009,.017,.008);
