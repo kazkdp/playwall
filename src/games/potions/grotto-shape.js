@@ -23,7 +23,7 @@ export function caveLayout(w,h,space) {
   };
 }
 
-export function grottoStone(w,h,space,home,fit) {
+export function grottoStone(w,h,space,home,fit,backingOnly=false) {
   const {floor,ceiling}=fit;
   const positions=[],index=[],shades=[];
   let seed=8246;
@@ -89,6 +89,16 @@ export function grottoStone(w,h,space,home,fit) {
     const flare=1+d*(.57+.11*sin(5*a+3*d));
     vertex((p.x+cut*cos(a))*flare,(p.y+cut*sin(a))*flare,z,.49,.28);
   });
+
+  function geometry() {
+    const geo=new BufferGeometry();
+    geo.setAttribute('position',new Float32BufferAttribute(positions,3));
+    geo.setAttribute('stone',new Float32BufferAttribute(shades,2));
+    geo.setIndex(index);
+    geo.computeVertexNormals();
+    return geo;
+  }
+  if(backingOnly) return geometry();
 
   // A small set of cleaved slate profiles. The same blocks straddle
   // the mouth, turn the corners and recur deeper along the tunnel.
@@ -158,10 +168,85 @@ export function grottoStone(w,h,space,home,fit) {
   const [x,y,z]=fit.spring.nest, ledge=min(.12,.09*w);
   block(x,y-.55*ledge,z,ledge,0,4,.92,true);
   block(x+ledge*.7,y-ledge,z-.048,ledge*.93,.21,3,.37);
-  const geo=new BufferGeometry();
-  geo.setAttribute('position',new Float32BufferAttribute(positions,3));
-  geo.setAttribute('stone',new Float32BufferAttribute(shades,2));
-  geo.setIndex(index);
-  geo.computeVertexNormals();
-  return geo;
+  return geometry();
+}
+
+// The atlas is shared. Lay out in metres and transform the individual
+// solids before batching so the moss stays upright on every opening.
+export const ROCKS=['Footstone','Pillar','Cleavage','Keystone','Perch','Chock'];
+
+export function slateKit(modules,w,h,fit,home) {
+  const xyz=[],uv=[],normals=[],index=[];
+  const p=new Vector3(),n=new Vector3();
+  const half=w/2,top=h/2;
+  const unit=min(1.16,w/.99,h/.86);
+  function place(name,x,y,z,size,yaw,tilt=0) {
+    const geo=modules.get(name),attr=geo.attributes;
+    const start=xyz.length/3;
+    const cy=cos(yaw),sy=sin(yaw),ct=cos(tilt),st=sin(tilt);
+    function rotate(v) {
+      const a=v.x*ct-v.y*st,b=v.x*st+v.y*ct;
+      return v.set(a*cy+v.z*sy,b,v.z*cy-a*sy);
+    }
+    let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity,z1=-Infinity;
+    for(let i=0;i<attr.position.count;i++) {
+      rotate(p.fromBufferAttribute(attr.position,i)).multiplyScalar(size);
+      rotate(n.fromBufferAttribute(attr.normal,i));
+      x0=min(x0,p.x); x1=max(x1,p.x);
+      y0=min(y0,p.y); y1=max(y1,p.y); z1=max(z1,p.z);
+      xyz.push(p.x,p.y,p.z);
+      normals.push(n.x,n.y,n.z);
+      uv.push(attr.uv.getX(i),attr.uv.getY(i));
+    }
+    if(z+z1>0) {
+      // Shift a whole block. Never squash an individual shoulder or cut
+      // a triangle at the plane. Clear the socket and rear glasses.
+      x=max(-half-x0,min(half-x1,x));
+      y=max(-top-y0,min(top-y1,y));
+      const socket=x+x1>home.x-.14 && y+y1>home.y-.14 && y+y0<home.y+.14;
+      z=min(z,(socket?-.025:name==='Footstone'||name==='Chock'?.126:.074)-z1);
+    }
+    for(let i=start*3;i<xyz.length;i+=3) {
+      xyz[i]+=x; xyz[i+1]+=y; xyz[i+2]+=z;
+    }
+    for(const i of geo.index.array) index.push(start+i);
+  }
+  for(const side of [-1,1]) {
+    const foot=side*(half-.174*unit);
+    place('Footstone',foot,-top,.007,unit,.21*side);
+    place('Chock',side*(half-.26*unit),-top,.045,unit*.88,-.22*side);
+    const rows=max(1,Math.ceil((h-.19*unit)/.35));
+    for(let j=0;j<rows;j++) {
+      const phase=side+4.31*j;
+      const size=unit*(.85+.082*sin(phase));
+      const y=-top+.11*unit+j*(h-.2*unit)/rows;
+      place('Pillar',side*(half-.075*unit),y,-.036,size,.21*sin(phase));
+    }
+    // Bare clefts turn into the first return. Stay outside the bird's
+    // crossing and leave room above the right landing.
+    for(let j=0;j<max(1,Math.ceil(h/.29));j++) {
+      const y=-top+(j+.5)*h/Math.ceil(h/.29);
+      const size=min(.97,unit*1.12);
+      const turn=side*(1.06+.18*cos(j+side));
+      place('Cleavage',side*(half+.056*size),y,-.183,size,turn,.21*sin(4*j+side));
+      place('Cleavage',side*(half*1.24+.11*size),y,-.47,size*1.18,turn*.81,-.16*cos(j));
+    }
+  }
+  const columns=max(2,Math.ceil(w/.365));
+  for(let j=0;j<columns;j++) {
+    const x=w*((j+.5)/columns-.5),a=sin(1.81*j+1);
+    const size=min(unit*1.02,w/columns*(2.83+.23*a));
+    place('Keystone',x,top-.044*unit,-.053,size,.09*a,.08*a);
+    place('Cleavage',x,-top+.063*unit,-.058,size,.17*a,.085*cos(j));
+    place('Keystone',x*1.12,top*1.04,-.223,size*1.13,-.16*a,-.1*a);
+  }
+  place('Perch',...fit.spring.nest,min(1,max(.52,w*.76)),0);
+  const batch=new BufferGeometry();
+  for(const [key,data,n] of [['position',xyz,3],['normal',normals,3],['uv',uv,2]]) {
+    batch.setAttribute(key,new Float32BufferAttribute(data,n));
+  }
+  batch.setIndex(index);
+  batch.computeBoundingBox();
+  batch.computeBoundingSphere();
+  return batch;
 }

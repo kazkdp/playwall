@@ -1,6 +1,6 @@
 // Woodland valley behind the wall, carved tree at the opening, living plants in the room.
 import {
-  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh,
+  AssetManager, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh,
   MeshBasicMaterial, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector2, Vector3, Vector4,
 } from '@iwsdk/core';
 import { VINE_COUNT, gardenStage } from './room-garden.js';
@@ -10,6 +10,7 @@ import { breeze } from './breeze.js';
 import { createLighting } from './lighting.js';
 import { enchantment } from './enchantment.js';
 import { createDrift } from './drift.js';
+import { stageGrotto } from './grotto-assets.js';
 import { createGrotto } from './grotto.js';
 import { createValley } from './valley.js';
 import { gardenPaths, growGarden, homeLane } from './vines.js';
@@ -45,6 +46,9 @@ function frame(w,h,bark) {
   mesh.name = 'Elder tree';
   return mesh;
 }
+
+// Supply the two static ?url imports here only after B01 approves the return.
+const bakedModels=null;
 
 export function createGarden(wall,room,w,h,space,ambience) {
   const loader = new TextureLoader();
@@ -90,13 +94,15 @@ export function createGarden(wall,room,w,h,space,ambience) {
     home: {value:homeLane(w,space)}, homePull:{value:homeLane(w,space)}, homeReach:{value:0}, head: {value:new Vector3(0,0,10)},
     left: {value:new Vector3(0,0,10)}, right: {value:new Vector3(0,0,10)},
   };
-  let atlas,landscape,tree,scene;
+  let atlas,landscape,tree,scene,replacement;
   if(grotto) scene=createGrotto(room,w,h,space,magic);
-  const {sockets,wood}=dressWindow(room,w,h,magic,bark,space,scene?.geo);
+  const {sockets,wood,edge}=dressWindow(room,w,h,magic,bark,space,scene?.geo);
   const paths = gardenPaths(w,h,space,grotto);
   const vines=growGarden(room,paths,magic,bark,space);
   if(grotto) {
     vines.seat([wood]);
+    if(bakedModels) replacement=stageGrotto(AssetManager.createGLTFLoadTransaction(),bakedModels,
+      {room,edge,scene,vines,magic,w,h,space});
   } else {
     atlas=load(leavesUrl);
     landscape=load(valleyUrl);
@@ -180,6 +186,7 @@ export function createGarden(wall,room,w,h,space,ambience) {
       wildlife.dispose();
       lights.dispose();
       atlas?.dispose();
+      replacement?.dispose();
       scene.dispose();
       tree?.dispose();
       bark.dispose();

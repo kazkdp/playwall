@@ -158,5 +158,5 @@ export function dressWindow(room,w,h,magic,bark,space,stone) {
   edge.name=grotto?'Grotto oak':'Tree limbs and ivy';
   room.add(edge);
   if(grotto && w<1.1) homeSight(room,magic)(edge);
-  return {sockets,wood:geo};
+  return {sockets,wood:geo,edge};
 }

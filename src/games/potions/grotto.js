@@ -35,6 +35,15 @@ function grain() {
   return map;
 }
 
+// Evaluate in eye space per fragment so straddling triangles survive
+// the plane on either side of a stereo pair.
+export const PORTAL_CLIP=`
+  if(p.z<0.) {
+    vec2 hit=mix(eye.xy,p.xy,eye.z/max(.0001,eye.z-p.z));
+    if(eye.z<=0. || any(greaterThan(abs(hit),.5*wallSize))) discard;
+  }
+`;
+
 export function createGrotto(room,w,h,space,magic) {
   const fit=caveLayout(w,h,space);
   const geo=grottoStone(w,h,space,magic.home.value,fit);
@@ -63,10 +72,7 @@ export function createGrotto(room,w,h,space,magic) {
       void main() {
         // Only the part behind the wall needs the portal. Project this
         // eye's ray to the wall plane, including on a straddling triangle.
-        if(p.z<0.) {
-          vec2 hit=mix(eye.xy,p.xy,eye.z/max(.0001,eye.z-p.z));
-          if(eye.z<=0. || any(greaterThan(abs(hit),.5*wallSize))) discard;
-        }
+        ${PORTAL_CLIP}
         vec3 normal=normalize(n+.0001);
         if(dot(normal,eye-p)<0.) normal=-normal;
         vec3 w=normal*normal;
@@ -110,5 +116,5 @@ export function createGrotto(room,w,h,space,magic) {
   const stone=new Mesh(geo,mat);
   stone.name='Slate grotto';
   room.add(stone);
-  return {geo,fit,anchors:fit.anchors,ready:true,dispose(){tile.dispose();}};
+  return {geo,stone,fit,anchors:fit.anchors,ready:true,dispose(){tile.dispose();}};
 }

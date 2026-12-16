@@ -1,0 +1,131 @@
+// PP13 master coordinates, wall-local metres. See Tools/fit.py in the
+// artist kit. Never deform an already fitted mesh on a rack change.
+import { Vector3 } from 'three';
+import { wallFit } from './wall-fit.js';
+import { boughY } from './tree-shape.js';
+import { caveLayout } from './grotto-shape.js';
+
+const {min,max,abs,round}=Math;
+const hero=wallFit(1.85,1.30);
+
+function controls({w,heart:[x,y],sill,crown,crest}) {
+  return [[-w/2,x-.094,x+.094,w/2],[sill,y-.084,y+.027,crown,crown+crest]];
+}
+
+function field(from,to) {
+  const slopes=from.slice(1).map((v,i)=>(to[i+1]-to[i])/(v-from[i]));
+  function segment(x) {
+    let i=0;
+    while(i<slopes.length-1 && x>=from[i+1]) i++;
+    return i;
+  }
+  return {
+    slope:x=>slopes[segment(x)],
+    map(x) {
+      const i=segment(x);
+      return to[i]+(x-from[i])*slopes[i];
+    },
+  };
+}
+
+export function oakMapping(w,h,space) {
+  const target=wallFit(w,h);
+  const [xs,ys]=controls(hero), [xd,yd]=controls(target);
+  if(Number.isFinite(space?.ceilY)) yd[4]=min(yd[4],max(target.crown+.001,space.ceilY-.054));
+  const X=field(xs,xd),Y=field(ys,yd),scale=w/hero.w;
+  return function transform(p,n) {
+    const {x,y,z}=p;
+    const t=min(1,max(0,(z-.032)/.072)),k=t*t*(3-2*t);
+    const dx=X.map(x)-x*scale;
+    if(n) {
+      // Inverse transpose of the piecewise deformation. The shear term
+      // matters around the root. Preserve authored normals at UV splits.
+      n.x/=scale+(X.slope(x)-scale)*k;
+      n.y/=Y.slope(y);
+      n.z-=n.x*dx*6*t*(1-t)/.072;
+      n.normalize();
+    }
+    return p.set(x*scale+k*dx,Y.map(y),z);
+  };
+}
+
+// Weld by position only for the connectivity query. Never merge the UVs
+// in the renderer. The contract specifies one connected trunk and hollow.
+export function trunkFaces(geometry) {
+  const p=geometry.attributes.position,ix=geometry.index.array;
+  const parent=new Int32Array(p.count),seen=new Map();
+  function root(i) {
+    while(i!==parent[i]) i=parent[i]=parent[parent[i]];
+    return i;
+  }
+  for(let i=0;i<p.count;i++) {
+    const key=[p.getX(i),p.getY(i),p.getZ(i)].map(x=>round(x*1e5)).join(',');
+    if(!seen.has(key)) seen.set(key,i);
+    parent[i]=seen.get(key);
+  }
+  for(let i=0;i<ix.length;i+=3) {
+    const a=root(ix[i]);
+    parent[root(ix[i+1])]=a;
+    parent[root(ix[i+2])]=a;
+  }
+  // Pick the tallest continuous part, even if the leaves have more faces.
+  const ranges=new Map();
+  let trunk,span=-1;
+  for(const i of ix) {
+    const key=root(i),y=p.getY(i);
+    if(!ranges.has(key)) ranges.set(key,[y,y]);
+    const r=ranges.get(key);
+    r[0]=min(r[0],y); r[1]=max(r[1],y);
+    if(r[1]-r[0]>span) { span=r[1]-r[0]; trunk=key; }
+  }
+  return ix.filter(i=>root(i)===trunk);
+}
+
+export function fitOak(source,w,h,space) {
+  const map=oakMapping(w,h,space);
+  const geo=source.clone();
+  geo.userData.barkIndex=trunkFaces(source);
+  const {position,normal}=geo.attributes;
+  const p=new Vector3(),n=new Vector3();
+  for(let i=0;i<position.count;i++) {
+    map(p.fromBufferAttribute(position,i),n.fromBufferAttribute(normal,i));
+    position.setXYZ(i,p.x,p.y,p.z);
+    normal.setXYZ(i,n.x,n.y,n.z);
+  }
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+// Query only fitted wood. Return null across open cave gaps. All contact
+// tests happen during assembly or rack placement, never in the render loop.
+export function oakAnchors(geo,w,h,space,home) {
+  const p=geo.attributes.position, ix=geo.userData.barkIndex??geo.index.array;
+  function contact(x,y) {
+    let z=-Infinity;
+    for(let i=0;i<ix.length;i+=3) {
+      const a=ix[i],b=ix[i+1],c=ix[i+2],ax=p.getX(a),ay=p.getY(a);
+      const dx=p.getX(b)-ax,dy=p.getY(b)-ay,ex=p.getX(c)-ax,ey=p.getY(c)-ay;
+      const det=dx*ey-dy*ex;
+      if(abs(det)<1e-10) continue;
+      const u=((x-ax)*ey-(y-ay)*ex)/det,v=((y-ay)*dx-(x-ax)*dy)/det;
+      if(u>=0 && v>=0 && u+v<=1) z=max(z,p.getZ(a)*(1-u-v)+p.getZ(b)*u+p.getZ(c)*v);
+    }
+    return Number.isFinite(z) ? new Vector3(x,y,z) : null;
+  }
+  const pitch=min(.035,w*.028);
+  const crystals=Array.from({length:6},(_,i)=>{
+    const x=(i-2.5)*pitch;
+    return contact(x,boughY(x,w,h));
+  });
+  const lamps=[-1,1].map(side=>{
+    const scale=min(1.48,max(.94,w*1.29),max(.95,2.16*h));
+    const x=side*.40*w,neck=.042*scale;
+    let y=min(h*.39,h*.5-neck-.009);
+    if(side>0 && abs(max(.321,x)-home.x)<.135 && abs(y-home.y)<.14) y=home.y+.14;
+    return contact(x,min(h*.478,y+neck));
+  });
+  const fit=caveLayout(w,h,space);
+  return {contact,lamps,crystals,roost:new Vector3(...fit.spring.nest),
+    wood:geo,heart:new Vector3(...wallFit(w,h).heart)};
+}
