@@ -1,7 +1,7 @@
 # Potion Pour handover
 
 ## Start here
-- PlayWall on Quest is still at d80aeb3. Eight vines, the slow harvest, Whispering Spring and botanical polish are local on potions/eight-vines. Levels 1–2 use two colours. Level 14 onwards has six colours and two spare bottles.
+- Last recorded Quest build is d80aeb3. Eight vines, slow harvest, botanical polish and Antigravity 12 are local on potions/eight-vines. Levels 1–2 use two colours. Level 14 onwards has six colours and two spare bottles.
 - Stay inside src/games/potions and its tests. Follow AGENTS.md. Preserve the valley, shelves, hanging gems, reveal lanterns, existing puzzle rules, passthrough and Home pull. Kas wants growing vines above and beside the player. No floor runners, separate pot, crown wren or mushroom picker.
 - Antigravity owns Blender. SPRING-BRIEF.md matches the extracted kit on branch potions/antigravity-12 in src/games/potions/antigravity-12/. Fetch that folder separately. Keep the ZIP and packed Blender masters outside Git. HARVEST-BRIEF.md covers the current harvest parts.
 
@@ -9,10 +9,10 @@
 - Use wall-local metres, +Y up, +Z towards the room. PlayWall unfolds the wall group. game.js synchronises the separate stageRoot for shelf props, hands, bottles and effects. Preserve passthrough and SDK ownership.
 - index.js uses walnut accent 0x493324. hideWallOutline suppresses the PlayWall line and halo only during play. living-edge.js now uses depth-tested rounded bark, ivy and stem sockets. The hub and transitions keep their outline.
 - elderbloom.js and valley-art.js stage one GLB each via IWSDK on the main thread. Choose compact 1.10 × 0.66 m or wide 1.85 × 1.30 m at 1.475 m width. Both use identity meshes and shared atlases. Preserve fallback, late upgrade and rollback on exit.
-- Current bakes contain six tree meshes and nine valley meshes. The new exports have seven and eleven. Keep both loader paths until final art inspection. Legacy valley omits the cliff, distant firs and static lilies. Its stepping stones depend on the original index ordering.
+- All four Antigravity 12 GLBs passed the kit validator. Require seven tree parts including Heartwood and eleven valley parts including SpringSanctuary, SteppingStones, LilyPad and LilyPetal. Keep harvest.glb. The delivery omitted the packed Blender masters.
 - tree-shape.js locates the trunk and pendants. Back bark reaches z=-0.1293, supports -0.135, foliage -0.158 and terrain -0.19. Keep the front edge below the back-tier glass plane at +0.0955 m.
 - valley-layout.js fits both arches, pond, smoke and flight anchors. Door z=-2.68 m. springPlan owns the roost, root and six pad footprints. Never move the world to follow the viewer. Keep the shore and water behind the front lip.
-- valley.js clips per eye. spring-habitat.js adds the bank, glade and roost to the shore batch until SpringSanctuary loads. lily-garden.js draws the six lilies together. spring-memory.js follows shop stock. Undo reverses opening. First deliveries unlock matching blooms and the third distinct colour adds warm underwater lights.
+- valley.js clips per eye. spring-habitat.js supplies the procedural bank and roost until SpringSanctuary loads. Only low bank triangles affect shallows. lily-garden.js instances the six pads and petals. Shop deliveries open matching blooms, with underwater light after three colours. Undo reverses opening.
 
 ## Living garden
 - garden.js shares lighting, time, growth, wind and proximity. shelf.js passes inputs and level changes. lighting.js adds dapple, contact, crystal bounce and live colour spill inside the tree. harvestFocus reduces ambient motion, light and sound during the harvest. No extra tracking permissions.
@@ -34,7 +34,7 @@
 - Only active transfers show a rim sheet. Glass highlights fade in place. stream-physics.js and falling-stream.js track emitted versus landed volume. impact.js drives the splash. Keep arrivalCap and the final bead before corking. A last emission and cutoff may share one frame.
 - recipes.js controls viscosity and motifs. completeBottle starts the reaction, cork, music and one dose. finale.js connects gameplay to harvest-cycle.js. Only a corked bottle at rest can launch. Preserve tracking grace and return. Undo retracts just that dose, restores the glass and reverses pickup and stock if needed.
 - orchard-flower.js lifts the real bottle and drains it into the tree. Keep heartSeat(w,h) and the shop basis aligned with placement.json. The rack advances after the last flight. Each colour fills one hanging vial in eight matching bottles, persisting across racks until exit. The liquid level uses spherical cap volume with 6% air space.
-- vine-routes.js connects each socket and fork by arc length. Sap slows over 2.32 s then fills over 1.08 s. Keep vine, wisps, fruit load, dew and insect flex aligned. Slots 0–7 keep a faint tint after pickup. The last berry light follows airborne cargo. Undo restores the previous tint.
+- vine-seat.js samples fitted bark once on load. It moves the stem, leaf joints and sap route together. Keep the socket, split, fork and room paths fixed. Sap slows over 2.32 s then fills over 1.08 s. Slots 0–7 keep a faint tint after pickup. Undo restores the previous tint.
 - Dose eight queues one 1.42 s bloom and chime. The pond rings in that colour. couriers.js sends the perched bird to pluck at 4.25 s, arrive at 9.45 s, then fly home over 3.65 s. Leave 1 s before the next bloom. woodland-shop.js handles plume, customer and wayside flowers.
 - harvest-art.js imports art/harvest.glb via a static Vite URL. Antigravity's 15 meshes share one 2048² atlas and total 13,201 triangles. Keep the file present at build time. The IWSDK main-thread transaction upgrades procedural parts in place and rolls back after staging settles.
 - The calyx grip is 10 mm above the exported origin. Keep the 128 mm extension and petal retraction in orchard-flower.js and finale.js aligned with couriers.js. Leave 140 mm for the hanging vial plus 26 mm branch sag. Shop stock sits at local Y .130 and Z .113. valley-art.js samples fitted flagstones once and shares the height profile with the customers.
@@ -48,12 +48,12 @@
 - Overlapping seals share one melody for 440 ms. The heart, bloom, pluck and shop each have positional cues. Every fifth clear plays a longer phrase.
 
 ## Checks and handoff
-- All 50 Potion Pour tests and production build passed. Desktop Chromium simulations of 21 rounds per reference size with current GLBs and synthetic replacements used all eight tips, delivered ten vials per run and opened six lilies. Pour, undo and GLB failure fallback passed. No physical Quest verification yet.
-- On ten wall sizes all 368 leaf bases matched stem joints, flex and load. Sampled swings and pickups cleared the glass for all six petals. The Home ring and cord matched isolated pixels in 96 desktop eye views. Synthetic replacements check loading only. Inspect the real bakes on arrival.
+- All 51 Potion Pour tests and the production build passed. Desktop Chromium simulations with the delivered GLBs ran 21 rounds on each reference size, using all eight tips, delivering ten vials and opening six lilies per run. Pour, undo and GLB failure fallback passed. No physical Quest verification yet.
+- On ten wall sizes all 368 leaf bases matched stem joints, flex and load. Both reference rims conceal the liquid edge and all pad sites clear the bed. The Home ring and cord matched isolated pixels in 96 simulated eye views.
 - The full eight-vine canopy is one draw with 55,884 triangles and 368 leaves. Dormant vines submit no geometry. Wall sprays use one instanced draw with the painted atlas, seated in living-edge.js. Keep cutouts off the room vines. The water remains one draw with no waterfall.
 - Run node --test src/games/potions/*.test.js tests/potions-*.test.js and npm run build for this milestone. Run the full repository tests and build before publishing.
 
 ## Next
-1. Run node check.mjs Return inside the kit. Inspect both pairs and replace the four matching files in art/. Keep harvest.glb. Check grain continuity, liquid seal, vine recesses, pad clearances, perched feet and branch joins from above, below and both leans.
-2. Repeat tests, build and clearance checks. On a physical Quest check the glass, glow, loaded tip and rebound in both eyes, rounds 1, 7 and 8, two sequential deliveries and returns, lily colour, Home pull and a fresh visit.
-3. Profile the full canopy and glass on Quest before cutting detail. Look for a hitch on first harvest and check texture memory after returning Home.
+1. On Quest lean around both openings. Check the hollow’s silhouette, grain and liquid seal. Inspect brief vine bridges over deep bark folds, the roost and the six pads. Request the missing packed masters from Antigravity for future sculpt edits.
+2. Check rounds 1, 7 and 8 in stereo, especially the loaded tip and rebound, two sequential deliveries and returns, lily colour, Home pull and a fresh visit.
+3. Profile first load, full canopy, glass, first harvest and texture memory after returning Home. One tree and valley pair adds about 3.5 MB over the prior pair before compression.

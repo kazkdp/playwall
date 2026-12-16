@@ -244,9 +244,9 @@ export function harvestArt(parent,magic) {
             float beam=flow.x+.41*flow.y+.05*sin(12.*flow.y+time*.44);
             float gleam=(1.-smoothstep(.026,.084,abs(beam+.27)))
               *(1.-smoothstep(.06,.49,abs(flow.y+.22)));
-            float lip=smoothstep(.79,.99,st.y);
+            float lip=smoothstep(.70,.91,st.y)*(1.-smoothstep(.91,1.,st.y));
             c=paint*(.76-.38*st.y+.13*drift+.52*wake);
-            c+=vec3(1.,.82,.43)*(.87*crest+.28*gleam+.14*lip*(1.+.63*drift));
+            c+=vec3(1.,.82,.43)*(.87*crest+.33*gleam+.21*lip*(1.+.63*drift));
             c+=paint*vec3(.32,.09,.024)*(1.-smoothstep(0.,.82,st.y));
           #endif
           #ifdef NECTAR

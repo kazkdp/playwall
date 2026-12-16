@@ -91,7 +91,20 @@ export function createLighting(w,h,sunlight) {
           vec3 sap=(p-veinCentre)/vec3(.067,.093,.064);
           float bouncePool=max(0.,1.-dot(bowl,bowl));
           float moving=max(0.,1.-dot(sap,sap));
-          outgoingLight+=nectarLight*bouncePool*bouncePool+veinLight*moving*moving;
+          // Skim the tilted inner rim with the current potion colour.
+          // Keep the spill local to the carving, including on narrow walls.
+          float spill=bouncePool*bouncePool;
+          if(p.z>.085 && bouncePool>0.) {
+            vec3 rim=p-heartCentre;
+            float edge=length(rim.xz/vec2(.078,.060));
+            float band=1.-smoothstep(.004,.038,abs(rim.y+.46*rim.z-.018));
+            spill+=.88*band*(1.-smoothstep(.05,.38,abs(edge-1.)));
+            // Reuse the sampled bark albedo so the glow follows grain
+            // across the lip and falls away in darker grooves.
+            float grain=smoothstep(.006,.033,diffuseColor.r);
+            spill*=mix(.34,1.14,grain);
+          }
+          outgoingLight+=nectarLight*spill+veinLight*moving*moving;
           float peak=max(max(outgoingLight.r,outgoingLight.g),outgoingLight.b);
           float shoulder=max(0.,peak-.13);
           outgoingLight*=(.13+shoulder/(1.+1.95*shoulder))/max(.13,peak);

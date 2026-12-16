@@ -8,6 +8,7 @@ import {
 import { Curve } from 'three';
 import { VINE_COUNT, homeClearance, sideShoots, HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
 import { botany, BLADE } from './vine-botany.js';
+import { seatVines, WOOD_RINGS } from './vine-seat.js';
 import { VineRoute } from './vine-routes.js';
 import { GUST, gustAt } from './breeze.js';
 import { BRUSH, brush } from './proximity.js';
@@ -133,7 +134,7 @@ export function growGarden(room, paths, magic, bark) {
   // Delay bands select the growth driver. Base, emerald, magenta and
   // level-earned growth share the same joints and wind.
   let channel=0, slot=-1, distance=0, stripe=0, weight=0;
-  const pathsUV=[];
+  const pathsUV=[],bindings=[];
   const {leaf,bell,curl}=botany(surface,vertex);
   // Base growth, season and eight independently fed shoots. Each surface
   // starts at its first row. All later rows open at the same time or later.
@@ -184,17 +185,19 @@ export function growGarden(room, paths, magic, bark) {
       const seed=++sprig*71+(side>0 ? 13 : 0);
       // Match the fork and all 15 leaf joints exactly, even on short
       // pendants where a uniform step could jump across a tight bend.
-      const rings=route ? (branch.compact ? 88 : 128) :
+      const first=xyz.length/3;
+      const rings=route ? WOOD_RINGS+(branch.compact ? 24 : 64) :
         path===crown ? crownRings : branch ? 64 : path===tassel ? 33 : path===drape ? 42 : 36;
-      const parameter=i=>!route ? i/rings : i<64 ? i*route.split/64 :
-        route.distanceAt((i-64)/(rings-64));
+      const parameter=i=>!route ? i/rings : i<WOOD_RINGS ? i*route.split/WOOD_RINGS :
+        route.distanceAt((i-WOOD_RINGS)/(rings-WOOD_RINGS));
       const samples=new Curve();
       samples.getTangentAt=(t,out)=>stem.getTangentAt(parameter(t*rings),out);
       const frames=samples.computeFrenetFrames(rings,false);
       // Continuous rings from socket to tip. Cache the centre and
       // tangent frame per row instead of resampling for each vertex.
       const centre=new Vector3();
-      surface(route ? 7 : 6,rings,(u,v)=>{
+      const sides=route ? 7 : 6;
+      surface(sides,rings,(u,v)=>{
         const i=Math.round(v*rings), t=parameter(i);
         if(!u) stem.getPointAt(t,centre);
         const local=route ? route.roomFraction(t) : t;
@@ -223,13 +226,15 @@ export function growGarden(room, paths, magic, bark) {
         weight=0;
         // Sprout two small leaves from one joint just below the fork.
         // Both inherit the joint's growth and flex, including during a gust.
-        const d=parameter(Math.round(64*(.54+.13*sin(2.2*slot))));
+        const leafStart=xyz.length/3;
+        const d=parameter(Math.round(WOOD_RINGS*(.54+.13*sin(2.2*slot))));
         distance=d;
         const p=route.getPointAt(d);
         for(let j=0;j<2;j++) {
           const dir=new Vector3(side*(j?.82:.24),j?-.42:.91,.45).normalize();
           leaf(p,dir,j?.038:.053,d+.013,route.flex(d),slot+j,j===1);
         }
+        bindings.push({route,first,end:first+WOOD_RINGS*(sides+1),leaves:leafStart,leafEnd:xyz.length/3});
       }
       for (let j=1; j<=count; j++) {
         const t=path===crown ? crownNode(j/(count+1)) : j/(count+1);
@@ -471,5 +476,5 @@ export function growGarden(room, paths, magic, bark) {
   const vines = new Mesh(geometry,mat);
   vines.name = 'Bellflower vines';
   room.add(vines);
-  return {dew,reveal};
+  return {dew,reveal,seat:tree=>seatVines(tree,geometry,bindings)};
 }

@@ -202,10 +202,10 @@ export function createGarden(wall,room,w,h,space,ambience) {
   const valley = createValley(w,h,landscape,magic,atlas,bark);
   wall.add(valley.mesh);
   const foliage = plants(room,w,h,atlas,magic);
-  const tree = mountTree(wall, w, h, () => frame(w,h,bark), lighting, foliage.cards, magic.home.value);
   dressWindow(room,w,h,magic,bark,atlas,foliage.cards);
   const paths = gardenPaths(w,h,space);
   const vines=growGarden(room,paths,magic,bark);
+  const tree = mountTree(wall, w, h, () => frame(w,h,bark), lighting, foliage.cards, magic.home.value, vines.seat);
   const lace=moonlight(room,space,magic);
   const petals = createDrift(room,w,h,space,magic);
   const insects = createButterflies(room,paths,w,h,magic,valley.anchors);

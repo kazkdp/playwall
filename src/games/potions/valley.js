@@ -15,9 +15,13 @@ import { buildSpring, WATER } from './spring.js';
 const SKY = /* glsl */ `
   // Only the distant mountains in the centre of the painting are sampled.
   // The matte continues into sky above and atmospheric haze below the peaks.
+  uniform float skyAxis;
   vec3 distanceView(vec3 p) {
     vec2 q=p.xy/vec2(5.5,3.4);
-    float u=.54+.088*sin(q.x*2.53+.28);
+    // Centre the painted ridgeline in each arch. The old sine turned
+    // back on itself above the pond, stretching a single column across it.
+    float localX=q.x-skyAxis*(2.*smoothstep(-.20,.20,q.x)-1.);
+    float u=.54+.086*2.6*localX*inversesqrt(1.+6.76*localX*localX);
     float v=clamp(.57+q.y*.56,.405,.862);
     vec3 c=texture2D(art,vec2(u,v)).rgb;
     vec3 haze=vec3(.89,.72,.45);
@@ -201,6 +205,7 @@ export function createValley(w,h,art,magic,atlas,bark) {
   b.start('Mountain horizon','sky');
   b.grid(1,1,(u,v)=>b.vertex([u-.5,v-.5,-5.45],0xffffff));
   const uniforms={...magic,art:{value:art},atlas:{value:atlas},bark:{value:bark},
+    skyAxis:{value:fit.xAt(layout.centre(5.45),5.45)/5.5},
     pondLevel:{value:fit.anchors.Pool[1]},flightOrigin:{value:new Vector3(...fit.spring.nest)}};
   const lilies=lilyGarden(fit.spring,uniforms);
   fit.updateSpring=lilies.update;

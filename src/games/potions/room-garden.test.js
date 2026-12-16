@@ -2,7 +2,8 @@
 // outside the path of room effects from either side of the play area.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CatmullRomCurve3, Vector3 } from 'three';
+import { BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, PlaneGeometry, Vector3 } from 'three';
+import { seatVines } from './vine-seat.js';
 import { VineRoute, TRAVEL, sapDistance } from './vine-routes.js';
 import { homeClearance, sideShoots } from './room-garden.js';
 
@@ -112,4 +113,25 @@ test('four pendant tips remain separated on narrow, low side walls',()=>{
       assert.ok(tips.slice(i+1).every(p=>p.distanceTo(tip)>.21));
     }
   }
+});
+
+test('a recessed trunk moves the sap path and joints together without moving the fork',()=>{
+  const wood=new PlaneGeometry(2,2).translate(0,0,-.10);
+  const root=new Vector3(0,-.6,.04), fork=new Vector3(0,.6,.04);
+  const route={stem:new CatmullRomCurve3([root,root.clone().lerp(fork,.5),fork]),split:.5};
+  const vine=new BufferGeometry();
+  // A stem vertex and leaf at the same joint, then one untouched room vertex.
+  vine.setAttribute('position',new Float32BufferAttribute([.01,0,.04, 0,0,.04, .2,.7,.3],3));
+  vine.setAttribute('joint',new Float32BufferAttribute([0,0,.04, 0,0,.04, .2,.7,.3],3));
+  vine.setAttribute('routeUV',new Float32BufferAttribute([0,.25,0,0, 0,.25,0,0, 0,.75,0,0],4));
+  seatVines(wood,vine,[{route,first:0,end:1,leaves:1,leafEnd:2}]);
+  const {joint,position}=vine.attributes;
+  const sap=route.stem.getPointAt(.5);
+  assert.ok(Math.abs(sap.z+.1)<.004);
+  for(const i of [0,1]) assert.ok(new Vector3().fromBufferAttribute(joint,i).distanceTo(sap)<1e-6);
+  assert.ok(Math.abs(position.getX(0)-.01)<1e-6);
+  assert.ok(new Vector3().fromBufferAttribute(position,1).distanceTo(sap)<1e-6);
+  assert.ok(Math.abs(position.getZ(2)-.3)<1e-6);
+  assert.ok(route.stem.getPointAt(0).distanceTo(root)<1e-6);
+  assert.ok(route.stem.getPointAt(1).distanceTo(fork)<1e-6);
 });

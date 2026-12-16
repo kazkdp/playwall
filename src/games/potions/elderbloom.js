@@ -16,7 +16,7 @@ function fitTree(scene, source, w, h, cards) {
   const parts = scene.children;
   const bark = parts[0]?.material;
   const joined=parts.some(p=>p.name==='Heartwood');
-  if (parts.length !== (joined ? 7 : 6) || !bark?.map || !bark.normalMap || !bark.roughnessMap ||
+  if (parts.length !== 7 || !joined || !bark?.map || !bark.normalMap || !bark.roughnessMap ||
       !parts.every(p => p.isMesh && p.material === bark)) {
     throw new Error('Incomplete Elderbloom wood or texture atlas');
   }
@@ -90,7 +90,7 @@ function seatSocket(mesh,home) {
   mesh.geometry.computeBoundingSphere();
 }
 
-export function mountTree(wall, w, h, fallback, lighting, cards, home) {
+export function mountTree(wall, w, h, fallback, lighting, cards, home, seatVines) {
   const source = w < (compact.width + wide.width) / 2 ? compact : wide;
   // The SDK owns the source textures for this visit. Keep them out of its
   // permanent cache, and detach the merged mesh before PlayWall frees the wall.
@@ -108,6 +108,7 @@ export function mountTree(wall, w, h, fallback, lighting, cards, home) {
     if (disposed) return;
     const model = fitTree(gltf.scene, source, w, h, cards);
     seatSocket(model,home);
+    seatVines(model.geometry);
     lighting?.wood(model.material);
     if (tree) detach();
     tree = model;
