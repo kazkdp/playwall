@@ -65,8 +65,11 @@ export function createDew(room,leaves,magic) {
       const age=t/b.period+b.offset;
       const phase=age%1;
       const k=clamp((growth-b.ready)*8);
+      // Withdraw the bead before a leaf retracts near a hand or the
+      // Home pull. After release only the drop's own position matters.
+      const attached=b.fall<0 ? clamp((clearView(b.joint,magic)-.74)*4) : 1;
       if(b.fall<0) {
-        if(phase<.27 || Math.floor(age)===b.released) continue;
+        if(!attached || phase<.27 || Math.floor(age)===b.released) continue;
         p.copy(b.tip);
         sway(p,t,b.wind,magic,b.joint);
         if(b.slot>=0) p.y-=.026*b.weight*magic.load.value[b.slot];
@@ -101,7 +104,7 @@ export function createDew(room,leaves,magic) {
           }
         }
       }
-      const scale=size*radius*clearView(p,magic)*clearView(b.joint,magic)*(1-.65*magic.focus.value);
+      const scale=size*radius*clearView(p,magic)*attached*(1-.65*magic.focus.value);
       if(scale<.0002) continue;
       pose.scale.set(scale,scale*stretch,scale);
       pose.updateMatrix();

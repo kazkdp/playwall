@@ -5,7 +5,9 @@ import {
   Mesh, ShaderMaterial, Vector3,
 } from '@iwsdk/core';
 
+import { Curve } from 'three';
 import { VINE_COUNT, homeClearance, sideShoots, HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
+import { botany, BLADE } from './vine-botany.js';
 import { VineRoute } from './vine-routes.js';
 import { GUST, gustAt } from './breeze.js';
 import { BRUSH, brush } from './proximity.js';
@@ -53,6 +55,9 @@ export function clearView(p, {head,left,right,home,homeReach,wallSize}) {
 }
 
 const tau = 2*PI;
+const crownRings=64;
+const crownNode=t=>Math.round(t*crownRings)/crownRings;
+const tasselFork=crownNode(.33), sproutFork=crownNode(.55);
 
 export function gardenPaths(w, h, space) {
   const reach = space?.scanned ? min(.64, space.z1*.34) : .49;
@@ -74,7 +79,7 @@ export function gardenPaths(w, h, space) {
       [.91,top,.61],[1,top-.068,.77],[.85,top-.133,.85],
       [.66,top-.10,.89],[.71,top-.052,.92],
     ]);
-    const fork = crown.getPointAt(.33);
+    const fork = crown.getPointAt(tasselFork);
     const tassel = curve([
       [(Math.abs(fork.x)-edge)/spread,fork.y,fork.z/reach],
       [.40,high+.005+a,.48],[.32,high-.046+a,.71],
@@ -122,13 +127,14 @@ export function sway(point, time, amount, magic, joint=point) {
   return point;
 }
 
-export function growGarden(room, paths, magic, atlas, bark) {
+export function growGarden(room, paths, magic, bark) {
   const xyz = [], centres = [], rgb = [], motion = [], veins = [], indices = [];
   const shade = new Color(), dew=[];
   // Delay bands select the growth driver. Base, emerald, magenta and
   // level-earned growth share the same joints and wind.
   let channel=0, slot=-1, distance=0, stripe=0, weight=0;
   const pathsUV=[];
+  const {leaf,bell,curl}=botany(surface,vertex);
   // Base growth, season and eight independently fed shoots. Each surface
   // starts at its first row. All later rows open at the same time or later.
   const queues=Array.from({length:2+VINE_COUNT},()=>[]);
@@ -143,77 +149,25 @@ export function growGarden(room, paths, magic, atlas, bark) {
     motion.push(start+channel,span,wind,glow);
     pathsUV.push(slot,distance,stripe,weight);
   }
-  function surface(cols, rows, write) {
+  function surface(cols, rows, write, pointed=false) {
     const offset = xyz.length/3, first=indices.length;
     for (let j=0; j<=rows; j++) for (let i=0; i<=cols; i++) {
       write(i/cols,j/rows);
       if (i && j) {
         const p=offset+j*(cols+1)+i, a=p-cols-2;
-        indices.push(a,a+1,p,a,p,p-1);
+        indices.push(a,a+1,p);
+        if(!pointed || j<rows) indices.push(a,p,p-1);
       }
     }
     const driver=channel<6 ? 0 : slot<0 ? 1 : slot+2;
     queues[driver].push({start:motion[4*offset]-channel,first,end:indices.length});
   }
-  function leaf(base, dir, size, delay, wind, seed, catchDew=false) {
-    const across = new Vector3(-dir.y,dir.x,0).normalize();
-    const hue = [0x87ae3f,0x39843c,0xa1b946,0x297451][seed%4];
-    surface(4,6,(u,t)=>{
-      const s = u*2-1;
-      const breadth = (.29+.095*(1-t))*Math.pow(sin(t*PI),.8);
-      const p = base.clone().addScaledVector(dir,t*size).addScaledVector(across,s*breadth*size);
-      p.z += size*sin(t*PI)*(.19-.105*Math.abs(s)+.075*s*sin(seed+t*3));
-      p.x += size*.069*sin(PI*t)*sin(seed);
-      p.y -= .16*size*t*t;
-      if(catchDew && t===1 && s===0) {
-        dew.push({tip:p,joint:base,wind,ready:delay+.064,season:channel===6,slot,weight});
-      }
-      const l = (.46+.48*t)*(s===0 ? 1.32 : 1+.22*s);
-      vertex(p,base,hue,l,delay,.064,wind,0,s,t);
-    });
-  }
-  function bell(base, size, delay, wind, hue, sleeping=false) {
-    // Swept fluted corolla with five turned-out points and gold stamens.
-    surface(15,5,(u,t)=>{
-      const a=tau*u, fold=cos(a*5);
-      const rad = size*(.09+.33*sin(PI*t*.86)+.20*t**6)*(1+.13*fold);
-      const p = base.clone();
-      p.x += rad*cos(a);
-      p.y -= size*t*(.91+.18*fold*t*t);
-      p.z += rad*sin(a)+size*.18*t;
-      vertex(p,base,t>.96 ? 0xffdaac : hue,.5+.54*t+.19*fold,delay,.09,wind,.28+t*.44,0,sleeping ? -5-t : -1);
-    });
-    for (let i=-1; i<=1; i++) {
-      surface(3,3,(u,t)=>{
-        const p = base.clone(), radius = size*(t===2/3 ? .074 : .024);
-        p.x += size*t*i*.17+radius*cos(u*tau);
-        p.y -= size*(t===2/3 ? 1.14 : 1.28*t)*(1-.07*Math.abs(i));
-        p.z += size*.31*t+radius*sin(u*tau);
-        vertex(p,base,0xffbc43,1.4,delay+.025,.065,wind,1,1,sleeping ? -5-t : -1);
-      });
-    }
-  }
-  // Fold a tuft around its stem. Negative vein Y below -1 selects the
-  // botanical atlas so the new shoots share the frame's painted species.
-  function tuft(base,tile,size,angle,yaw,delay,wind) {
-    surface(4,4,(u,v)=>{
-      const x=(u-.5)*size*(.56+.44*min(1,v*4)), y=(v-.055)*size;
-      const z=size*(.19*sin(PI*u)*sin(PI*v)-.15*(v-.055));
-      const dx=x*cos(angle)-y*sin(angle);
-      const p=base.clone();
-      p.x+=dx*cos(yaw)+z*sin(yaw);
-      p.y+=x*sin(angle)+y*cos(angle);
-      p.z+=z*cos(yaw)-dx*sin(yaw);
-      const s=(tile%2+.014+u*.972)/2;
-      const t=(1-Math.floor(tile/2)+.014+v*.972)/2;
-      vertex(p,base,0xffffff,.61+.38*v,delay,.058,wind,0,s,-2-t);
-    });
-  }
   for (const {side,crown,tassel,drape,shoots} of paths) {
-    const fork=crown.getPointAt(.55);
+    const fork=crown.getPointAt(sproutFork);
     const shoot=new CatmullRomCurve3([[0,0,0],[.03,.04,.075],[-.026,.086,.17],
       [-.057,.047,.237],[-.023,.015,.28],[.011,.042,.27]].map(([x,y,z])=>
         new Vector3(fork.x+x*side,fork.y+y,fork.z+z)));
+    let sprig=0;
     for (const [path,begin,end,radius,count,branch] of [
       [crown,0,.66,.021,17],[tassel,.25,.89,.006,10],[drape,.46,.79,.007,13],
       [shoot,.40,.86,.004,8],
@@ -225,70 +179,96 @@ export function growGarden(room, paths, magic, atlas, bark) {
       channel=earned ? 6 : path===shoot ? 2 : 0;
       slot=branch?.slot ?? -1;
       const growth=t=>begin+(end-begin)*t;
-      const pivot=branch?.fork ?? (path===shoot ? .55 : path===tassel ? .33 : path===drape ? .625 : 0);
+      const pivot=branch?.fork ?? (path===shoot ? sproutFork : path===tassel ? tasselFork : path===drape ? .625 : 0);
       const wind=t=>pivot+(1-pivot)*t;
-      const rings=route ? 128 : 64;
-      const frames=stem.computeFrenetFrames(rings,false);
+      const seed=++sprig*71+(side>0 ? 13 : 0);
+      // Match the fork and all 15 leaf joints exactly, even on short
+      // pendants where a uniform step could jump across a tight bend.
+      const rings=route ? (branch.compact ? 88 : 128) :
+        path===crown ? crownRings : branch ? 64 : path===tassel ? 33 : path===drape ? 42 : 36;
+      const parameter=i=>!route ? i/rings : i<64 ? i*route.split/64 :
+        route.distanceAt((i-64)/(rings-64));
+      const samples=new Curve();
+      samples.getTangentAt=(t,out)=>stem.getTangentAt(parameter(t*rings),out);
+      const frames=samples.computeFrenetFrames(rings,false);
       // Continuous rings from socket to tip. Cache the centre and
       // tangent frame per row instead of resampling for each vertex.
       const centre=new Vector3();
-      surface(route ? 7 : 6,rings,(u,t)=>{
-        const i=Math.round(t*rings);
+      surface(route ? 7 : 6,rings,(u,v)=>{
+        const i=Math.round(v*rings), t=parameter(i);
         if(!u) stem.getPointAt(t,centre);
         const local=route ? route.roomFraction(t) : t;
         distance=t;
         weight=route ? local*local : 0;
         const trunk=route && t<route.split;
-        const a=tau*u+(route ? 1.3*sin(7*t+.47*slot)+5*t : 0);
+        const a=tau*u+(route ? 1.3*sin(7*t+.47*slot)+5*t : .52*sin(4*t));
         stripe=1.05+.89*cos(a*2+8*t+1.6*sin(5*t));
         // A small knot and a changing cross-section keep the exposed wood
         // from looking like a bundle of parallel tubes.
         const knot=route ? .22*max(0,cos(38*t+slot*3.7))**6 : 0;
         const girth=route ? .95+.10*sin(18*t+slot*4)+knot-.035*(slot%3) : 1;
-        const r=radius*girth*(route ? 1-.29*t-.46*local : 1-.96*t)
+        const node=local*(count+1);
+        const collar=trunk ? 0 : max(0,1-Math.abs(node-Math.round(node))*6);
+        const r=radius*girth*(1+.138*collar*collar)*(route ? 1-.29*t-.46*local : 1-.96*t)
           *(1+.13*sin(3*a+19*t)+.07*cos(a+13*t));
         const p=centre.clone().addScaledVector(frames.normals[i],r*cos(a))
           .addScaledVector(frames.binormals[i],r*sin(a));
-        const colour=trunk ? 0x916140 : local<.25 ? 0x674527 : local<.53 ? 0x55612b : 0x668637;
+        const colour=trunk ? 0x86563c : local<.23 ? 0x765134 : local<.48 ? 0x596136 : 0x59823c;
         vertex(p,centre,colour,.69+.31*(p.y-centre.y)/r+.18*(p.z-centre.z)/r+.065*sin(4*a+13*t),
           route ? t : growth(t),route ? .015 : .046,route ? route.flex(t) : wind(t),0,
-          route ? u : 0,route ? -7-t : -1);
+          u,-7-t);
       });
       stripe=0;
       if(route) {
         weight=0;
         // Sprout two small leaves from one joint just below the fork.
         // Both inherit the joint's growth and flex, including during a gust.
-        const d=route.split*(.54+.13*sin(2.2*slot));
+        const d=parameter(Math.round(64*(.54+.13*sin(2.2*slot))));
         distance=d;
         const p=route.getPointAt(d);
         for(let j=0;j<2;j++) {
           const dir=new Vector3(side*(j?.82:.24),j?-.42:.91,.45).normalize();
-          leaf(p,dir,j?.038:.053,d+.013,route.flex(d),slot+j);
+          leaf(p,dir,j?.038:.053,d+.013,route.flex(d),slot+j,j===1);
         }
       }
       for (let j=1; j<=count; j++) {
-        const t=j/(count+1), p=path.getPointAt(t), tangent=path.getTangentAt(t);
+        const t=path===crown ? crownNode(j/(count+1)) : j/(count+1);
+        const p=path.getPointAt(t), tangent=path.getTangentAt(t);
         const sign=j%2 ? -side : side;
         distance=growth(t);
         weight=route ? t*t : 0;
-        const dir=new Vector3(-tangent.y*sign,tangent.x*sign,.4*sin(j*5)).normalize();
+        // Turn successive pairs around the branch. Avoid a row of flat,
+        // alternating silhouettes or identical arrangements on either side.
+        const id=seed+j, roll=.86*sin(2.4*id);
+        const dir=new Vector3(-tangent.y*sign,tangent.x*sign,0);
+        if(dir.lengthSq()<.01) dir.set(sign,0,0);
+        dir.normalize().applyAxisAngle(tangent,roll).addScaledVector(tangent,.28);
+        dir.y-=.22;
+        dir.normalize();
         const catchDew=(branch?.upper || path===tassel) && (j===5 || j===9);
-        leaf(p,dir,(.061+.022*sin(j*4.2))*(1-.4*t),growth(t)+.013,wind(t),j,catchDew);
-        if (earned && j%2===1) {
-          const hanging=branch.upper;
-          const accent=(j+Math.round(16*branch.fork))%6===0;
-          const tile=hanging ? (accent ? 1 : 0) : (accent ? 3 : 2);
-          const angle=(hanging && tile===0 ? PI : 0)+side*.62*sin(3.7*j);
-          tuft(p,tile,.089+.022*cos(j*4+side),angle,.91*sin(2*j+side),growth(t)+.027,wind(t));
+        if(catchDew) {
+          dir.y=-Math.abs(dir.y)*.71-.27;
+          dir.normalize();
         }
-        if (!earned && path!==shoot && j%5===1) {
+        const size=(.079+.016*sin(id*3.7))*(1-.34*t);
+        const delay=growth(t)+.013, small=!catchDew && (id%5===1 || t>.86);
+        const tip=leaf(p,dir,size,delay,wind(t),id,small);
+        if(catchDew) dew.push({tip,joint:p,wind:wind(t),ready:delay+.079,season:earned,slot,weight});
+        if(earned && id%3===1 && j<count) {
+          const other=dir.clone().applyAxisAngle(tangent,2.19).normalize();
+          leaf(p,other,size*.62,delay+.014,wind(t),id+5,true);
+        }
+        if(earned && j===6+seed%5) {
+          const out=new Vector3(-dir.x,.23+.4*sin(id),.54).normalize();
+          curl(p,out,.073,delay+.016,wind(t),id);
+        }
+        if (!earned && path!==shoot && j%6===1) {
           channel=4;
-          bell(p,.043,growth(t)+.024,wind(t),0xf83286);
+          bell(p,.041,growth(t)+.024,wind(t),id);
           channel=0;
-        }
-        if (j%5===3 && path!==tassel) {
-          bell(p,.032,growth(t)+.035,wind(t),j%2 ? 0xff4579 : 0x9261ff,true);
+        } else if ((j===3+seed%4 && path!==tassel && path!==shoot) ||
+                   (j===10+seed%3 && (branch?.upper || path===crown))) {
+          bell(p,.038+.007*sin(id*8),growth(t)+.028,wind(t),id,true);
         }
       }
       distance=1;
@@ -297,15 +277,15 @@ export function growGarden(room, paths, magic, atlas, bark) {
         // A growing bud caps the hanging stem when the harvest has gone.
         const tip=path.getPointAt(1);
         for(const s of [-1,1]) leaf(tip,new Vector3(.74*s,-.72,-.33).normalize(),
-          s<0?.029:.021,end+.012,wind(1),s+2);
+          s<0?.029:.021,end+.012,wind(1),s+2,true);
         continue;
       }
       if(path===crown) {
         const tip=path.getPointAt(1);
         for(const s of [-1,1]) leaf(tip,new Vector3(.47*s,1,.31*s).normalize(),
-          s<0?.032:.022,end+.016,wind(1),s+2);
+          s<0?.032:.022,end+.016,wind(1),s+2,true);
       } else {
-        bell(path.getPointAt(1),path===drape ? .038 : .056,end+.025,1,side<0 ? 0xff3582 : 0x9265ff);
+        bell(path.getPointAt(1),path===drape ? .038 : .056,end+.017,1,seed);
       }
     }
   }
@@ -344,7 +324,7 @@ export function growGarden(room, paths, magic, atlas, bark) {
   geometry.setDrawRange(0,0);
   reveal();
   const mat = new ShaderMaterial({
-    uniforms:{...magic,botanical:{value:atlas},bark:{value:bark}}, side:DoubleSide,
+    uniforms:{...magic,bark:{value:bark}}, side:DoubleSide,
     vertexShader:`
       attribute vec3 joint, tint;
       attribute vec2 vein;
@@ -357,7 +337,7 @@ export function growGarden(room, paths, magic, atlas, bark) {
       ${BRUSH}
       ${GUST}
       ${HOME_VERTEX}
-      uniform float growth, pulse, bloom, sprout, season;
+      uniform float growth, pulse, bloom, sprout, season, harvestFocus;
       uniform vec2 lean;
       uniform vec3 enchant, head, left, right;
       uniform float homeReach;
@@ -413,66 +393,78 @@ export function growGarden(room, paths, magic, atlas, bark) {
         // moving centre line, including the first opening of each offshoot.
         float gust=gustAt(joint);
         float breeze=(joint.x<0. ? lean.x : lean.y)+gust;
+        // Young leaves open from the stalk outward. Let the cupped tip
+        // settle last. Once grown, sway() in JS uses the same displacement.
+        float rise=p.y-joint.y;
+        if(vein.y>=0.) {
+          float roll=opened*(1.-opened)*vein.y;
+          p.y+=.029*roll;
+          p.z-=.035*roll*(1.+abs(vein.x));
+        }
         // The lip folds in first. Stamens tuck up inside the cup and
         // the bases stay fixed, including while a flower is still opening.
         float ember=0.;
-        if(vein.y<=-5. && vein.y>-7.) {
+        if(vein.y<=-5. && vein.y>-6.5) {
           leafUV=vec2(0.,-1.);
-          float v=-vein.y-5.;
+          float v=min(1.,-vein.y-5.);
           float phase=dot(joint,vec3(5.1,3.8,2.6));
           float rest=smoothstep(.35,.96,sin(.41*time+phase));
           rest*=1.-.76*abs(gust);
           vec3 local=p-joint;
-          local.xz*=1.-rest*smoothstep(.12,1.,v)*.84;
+          local.xz*=1.-rest*smoothstep(.26,1.,v)*.81;
           local.y*=1.-rest*(.09+.41*vein.x);
           local.x+=gust*.16*local.y;
           p=joint+local;
-          ember=(.12+.88*rest)*sin(3.14159*v)*(.83+.17*sin(time*2.+phase));
+          ember=(.05+.36*rest)*sin(3.14159*v)*(.83+.17*sin(time*2.+phase));
         }
         p.xy += flex*vec2(.014*breeze+.0016*sin(time*1.27+joint.y*7.),
                           .005*breeze+.001*sin(time*1.65+joint.z*6.));
         p = brushed(p,.045*flex);
+        p.z+=flex*rise*breeze*.105;
         if(slot>=0) p.y-=.026*load[slot]*routeUV.w;
 
         float wave = exp(-110.*pow(abs(start-1.2*(1.-pulse)),2.))*pulse;
         float glow=motion.w;
         lightInGrain=sapLight;
         colour = tint*windowLight(joint) + glow*vec3(.15,.047,.012);
+        if(vein.y>=0.) {
+          // Fresh lime at the margin and a cooler, shaded underside.
+          float bias=sin(dot(joint,vec3(31.,17.,13.)));
+          colour*=vec3(.94+.13*bias,1.,1.07-.16*bias);
+          colour+=vec3(.049,.053,.008)*vein.x*vein.x*vein.y;
+        }
         if(slot<0) colour+=(glow*.23+wave*.34)*enchant;
         else colour*=1.-.46*min(1.,max(max(sapLight.r,sapLight.g),sapLight.b));
         colour+=vec3(.72,.24,.056)*ember;
+        if(vein.y> -7.) colour*=1.-.14*harvestFocus;
         opened *= smoothstep(.17,.31,distance(head,p));
         gl_Position = gardenProjection(modelViewMatrix*vec4(p,1.));
       }`,
     fragmentShader:`
       ${HOME_FRAGMENT}
       uniform float frost;
-      uniform sampler2D botanical,bark;
+      uniform sampler2D bark;
+      ${BLADE}
       varying vec3 colour,lightInGrain;
       varying float opened;
       varying vec2 leafUV;
       void main() {
         if (opened < .03 || inHomeView()) discard;
         vec3 c=colour;
-        if(leafUV.y<=-7.) {
+        vec3 sap=lightInGrain;
+        if(leafUV.y< -6.5) {
           float v=-7.-leafUV.y;
-          vec3 grain=texture2D(bark,vec2(leafUV.x+.064*sin(24.*v),v*2.8)).rgb;
-          c*=mix(.14+grain*1.44,vec3(.88),smoothstep(.29,.64,v));
-        } else if(leafUV.y < -1.5) {
-          vec4 plant=texture2D(botanical,vec2(leafUV.x,-2.-leafUV.y));
-          if(plant.a<.46) discard;
-          c*=plant.rgb;
+          float fibre=leafUV.x+.064*sin(24.*v);
+          vec3 grain=texture2D(bark,vec2(fibre,v*2.8)).rgb;
+          float line=sin(37.699*fibre+v*10.);
+          vec3 stem=vec3(.86+.06*line)+.31*grain;
+          c*=mix(.22+grain*1.39,stem,smoothstep(.29,.72,v));
         } else if(leafUV.y>=0.) {
-          float rib=abs(leafUV.x);
-          float vein=abs(fract(5.*leafUV.y-1.2*rib)-.5);
-          float line=1.-smoothstep(.01,.09,min(rib,vein+.024));
-          c*=.67+.25*leafUV.y+.068*sin(leafUV.y*29.+rib*11.);
-          c+=vec3(.062,.048,.009)*smoothstep(.67,1.,rib);
-          c+=vec3(.14,.115,.02)*line*(1.-rib);
-          float rim=smoothstep(.65,1.,rib+.08*sin(57.*leafUV.y));
-          c=mix(c,vec3(.50,.91,1.),frost*(.068+.28*rim+.12*line));
+          c=bladeColour(c,leafUV,frost);
+          // The travelling colour catches the central rib as it passes.
+          sap*=.22+.93*(1.-smoothstep(.0,.23,abs(leafUV.x)));
         }
-        gl_FragColor=vec4(c+lightInGrain,1.);
+        gl_FragColor=vec4(c+sap,1.);
         #include <colorspace_fragment>
       }`,
   });

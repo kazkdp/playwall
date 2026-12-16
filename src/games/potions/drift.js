@@ -9,6 +9,7 @@ import { WINDOW_LIGHT } from './lighting.js';
 import { gustAt } from './breeze.js';
 import { brush } from './proximity.js';
 import { trunkRadius } from './tree-shape.js';
+import { BLADE } from './vine-botany.js';
 import { clearView } from './vines.js';
 
 const {sin,cos,min,max,PI} = Math;
@@ -23,30 +24,47 @@ export function createDrift(room,w,h,space,magic) {
       ${WINDOW_LIGHT}
       ${HOME_VERTEX}
       varying vec3 colour;
+      varying vec2 blade;
       void main() {
         float x=uv.x*2.-1., y=uv.y;
         float vein=1.-abs(x);
         bool ice=gl_InstanceID>=${iceStart};
         bool leaf=gl_InstanceID<${bloomStart} && gl_InstanceID%3==0;
-        float broad=ice ? .33*(1.-abs(y*2.-1.)) : .37*sin(3.14159*pow(y,1.38));
-        float fold=ice ? .14*vein : .19*sin(y*3.14)-.09*vein+.11*x*y;
-        if(leaf) {
-          broad=.257*sin(3.14159*y)*(.93+.07*cos(28.*y));
-          fold=.15*sin(3.14*y)+.12*abs(x)*sin(3.14*y)-.09*y*y;
+        float a=float(gl_InstanceID)*2.39996;
+        float arch=sin(y*3.14159);
+        float broad, fold;
+        blade=vec2(x,-1.);
+        if(ice) {
+          broad=.33*(1.-abs(y*2.-1.));
+          fold=.14*vein;
+        } else if(leaf) {
+          blade.y=y;
+          broad=(.285+.044*cos(a))*arch*(1.19-.47*y);
+          fold=arch*(.22-.125*abs(x)+.11*x*sin(a))-.09*y*y;
+        } else {
+          // A narrow heel, two curled shoulders and a scalloped upper lip.
+          float width=.34+.058*cos(a);
+          broad=width*(.84*sin(2.42*y)+.08*y)*(.55+.71*y);
+          fold=arch*(.17+.13*x*x)+.15*x*y*cos(a)-.21*y*y*y;
         }
         vec3 tip=vec3(x*broad,y-.5,fold);
+        if(!leaf && !ice) tip.y-=y*y*y*(.13*x*x+.074*vein*vein);
         vec3 p=(instanceMatrix*vec4(tip,1.)).xyz;
-        colour=instanceColor*windowLight(p)*(.54+.46*y+.32*x*x)+.08*vein*y;
+        colour=instanceColor*windowLight(p)*(.49+.42*y+.20*x*x);
         if(ice) colour+=vec3(.37,.61,.84)*step(.5,x);
-        if(leaf) colour+=vec3(.19,.14,.036)*pow(vein,6.);
+        else if(!leaf) colour+=vec3(.22,.13,.055)*(.46*vein+y*y)*y;
         gl_Position=gardenProjection(modelViewMatrix*vec4(p,1.));
       }`,
     fragmentShader:`
       ${HOME_FRAGMENT}
+      ${BLADE}
+      uniform float frost;
       varying vec3 colour;
+      varying vec2 blade;
       void main() {
         if(inHomeView()) discard;
-        gl_FragColor=vec4(colour,1.);
+        vec3 c=blade.y<0. ? colour : bladeColour(colour,blade,frost);
+        gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }`,
   });
@@ -56,8 +74,8 @@ export function createDrift(room,w,h,space,magic) {
   mesh.frustumCulled=false;
   room.add(mesh);
   const pose=new Object3D(), p=new Vector3();
-  const palette=[0xffbf50,0xff8995,0xffedd3,0xb7e466,0xf497ff].map(hex=>new Color(hex));
-  const leafTints=[0xb8db57,0x64b574,0xf7b648].map(hex=>new Color(hex));
+  const palette=[0xffba65,0xfc6796,0xffdfb9,0xb89df9,0xdd61ab].map(hex=>new Color(hex));
+  const leafTints=[0x9dc54e,0x63ac64,0xe6a643].map(hex=>new Color(hex));
   const deep=space?.scanned ? min(2.44,space.z1-.14) : 1.36;
   const limit=side=>space?.scanned ? min(w*.5+1,(side<0 ? -space.x0 : space.x1)-.06) : w*.5+.79;
   const low=(space?.floorY ?? -1.4)+.10, high=(space?.ceilY ?? 1.2)-.075;
@@ -80,7 +98,8 @@ export function createDrift(room,w,h,space,magic) {
       const u=(t*rate+i*.618034)%1;
       const z=-.23+(reach+.23)*u;
       const travel=clamp(z/.54);
-      const angle=a+t*(1.45+.6*cos(a));
+      const leaf=i<bloomStart && i%3===0;
+      const angle=a+t*(1.27+.47*cos(a));
       const drift=sin(u*PI);
       const width=middle+(edge-middle)*(.62+.25*sin(a*7))*travel;
       p.set(side*width+.055*sin(angle)+wind.value*.11*drift,
@@ -97,7 +116,10 @@ export function createDrift(room,w,h,space,magic) {
         p.x=side*(inner+radius)+.12*sin(sweep*2)+.09*wind.value;
         const top=min(high,.31+h*.38+.21*sin(a));
         const end=i%4<2 ? low : -.17+.19*cos(a);
-        p.y=top+(end-top)*u+.16*drift*sin(sweep);
+        // Start light, then settle into a glide. Ease at the end so a
+        // falling leaf never bounces off an invisible floor.
+        const fall=u*u*(2.34-1.34*u);
+        p.y=top+(end-top)*fall+.104*drift*sin(sweep);
         p.z=.16+(.86*reach-.12)*(.44+.54*sin(a+u*2.7))+.23*u;
       }
       const gust=gustAt(magic.front.value,p.x,p.z)*clamp(p.z/.28);
@@ -112,8 +134,12 @@ export function createDrift(room,w,h,space,magic) {
         local ? clamp(active-i) : 1;
       const visible=clamp(min(u,1-u)*7)*clearView(p,magic)*extra*density;
       pose.position.copy(p);
-      pose.rotation.set(.54+1.13*cos(angle),angle,.84*sin(angle*1.7)+a+1.74*gust);
-      pose.scale.setScalar((.021+.008*cos(a*3))*visible*(local && i%3===0 ? 1.53 : 1));
+      // Heavier leaves slip sideways on a rocking axis. Lighter petals
+      // turn edge-on as they tumble through the moving front.
+      const rock=angle+.34*sin(2*angle)+gust;
+      pose.rotation.set(leaf ? 1.16+.64*cos(rock) : .41+1.09*cos(rock),
+        (leaf?.57:1)*angle+.55*gust,a+.69*sin(1.7*rock)+1.28*gust);
+      pose.scale.setScalar((.021+.008*cos(a*3))*visible*(local && leaf ? 1.53 : 1));
       pose.updateMatrix();
       mesh.setMatrixAt(i,pose.matrix);
     }

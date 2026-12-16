@@ -7,6 +7,16 @@ import { WINDOW_LIGHT } from './lighting.js';
 
 const {sin, cos, PI, min, max, ceil, abs} = Math;
 
+// Keep the painted highlights below the glass highlights. Shoulder the
+// hottest yellows together and let the shaded undersides read in stereo.
+export const SPRAY = /* glsl */ `
+  vec3 sprayColour(vec3 c) {
+    float hot=max(c.r,max(c.g,c.b));
+    c*=vec3(.90,1.,1.07)/(1.+.42*max(0.,hot-.24));
+    return gl_FrontFacing ? c : c*vec3(.69,.83,.77)+vec3(.005,.011,.004);
+  }
+`;
+
 export function dressWindow(room,w,h,magic,bark,atlas,cards) {
   const xyz=[],uv=[],index=[];
   const r=min(.05,min(w,h)*.08);
@@ -45,6 +55,7 @@ export function dressWindow(room,w,h,magic,bark,atlas,cards) {
       const v=j/8, a=PI*v;
       const out=shift*.62*rim-(span+.007)*cos(a)*(.55+.45*rim)-.016*(1-rim);
       const z=-.009+(.007+rim*(.059+.007*cos(17*u)))*sin(a);
+      if(j===4) segments[i].seat={x:px+nx*out,y:py+ny*out,z};
       xyz.push(px+nx*out,py+ny*out,z);
       uv.push(d*1.64,v);
       const n=xyz.length/3-1;
@@ -66,15 +77,17 @@ export function dressWindow(room,w,h,magic,bark,atlas,cards) {
   // Clumps break up long straight runs. Leave the gems, Home and the
   // space in front of the lowest shelf clear of foreground foliage.
   for(let i=0;i<segments.length;i+=5) {
-    const {px,py}=segments[i];
+    const {px,py,seat}=segments[i];
     if(abs(px)<(py>0 ? .145 : .28) || Math.hypot(px-magic.home.value.x,py-magic.home.value.y)<.17) continue;
     if(sin(i*1.33)+cos(i*.19)<-.39) continue;
     const size=.054+.025*(1+sin(i*4.8));
     const a=.92*sin(i*3.6)+(py>0 ? PI : 0);
-    for(let j=0;j<=2;j++) for(let k=0;k<=2;k++) {
-      const u=k*.5,v=j*.5, dx=(u-.5)*size,dy=(v-.018)*size;
-      xyz.push(px+dx*cos(a)-dy*sin(a),py+dx*sin(a)+dy*cos(a),.034+.038*v+.014*sin(PI*u)*sin(PI*v));
-      uv.push(.01+.48*u,-1.51-.48*v);
+    const flip=sin(i*4.32)<0;
+    for(let j=0;j<=3;j++) for(let k=0;k<=2;k++) {
+      const u=k*.5,v=[0,.16,.55,1][j], dx=(u-.5)*size*(j===0?.45:1),dy=(v-.021)*size;
+      const z=seat.z-.007+.025*v+.011*sin(PI*u)*sin(PI*v);
+      xyz.push(seat.x+dx*cos(a)-dy*sin(a),seat.y+dx*sin(a)+dy*cos(a),z);
+      uv.push(.009+.48*(flip?1-u:u),-1.509-.48*v);
       const p=xyz.length/3-1;
       if(j && k) index.push(p-4,p-3,p,p-4,p,p-1);
     }
@@ -108,6 +121,7 @@ export function dressWindow(room,w,h,magic,bark,atlas,cards) {
     fragmentShader:`
       ${HOME_FRAGMENT}
       uniform sampler2D bark,ivy;
+      ${SPRAY}
       varying vec2 st;
       varying vec3 tint;
       varying float show;
@@ -116,7 +130,7 @@ export function dressWindow(room,w,h,magic,bark,atlas,cards) {
         if(st.y<0.){
           vec4 leaf=texture2D(ivy,vec2(st.x,-1.-st.y));
           if(leaf.a<.49 || show<.5 || inHomeView()) discard;
-          c=leaf.rgb;
+          c=sprayColour(leaf.rgb)*(.45+.38*smoothstep(.0,.32,-1.51-st.y));
         }else{
           vec2 barkUV=vec2(st.x,st.y*.22+.033*sin(st.x*9.));
           c=texture2D(bark,barkUV).rgb*(.18+.39*sin(st.y*3.14));

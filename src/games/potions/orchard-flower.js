@@ -115,7 +115,7 @@ export function orchardFlower(art,seat,bark,magic) {
     add(.026*r*fold,-.112*v,r*(.034-.011*fold*fold)+.019*v**7,0xffffff,u,v,
       .54+.63*v+.18*(fold===0)+.19*fold*fold);
   });
-  const bloom=art.batch('Petal',petal.geometry(),8*12);
+  const bloom=art.batch('Petal',petal.geometry(),8*12,{petal:true});
   const calyx=art.batch('Calyx',cap(),32);
   // A small arched pedicel extends the fruit towards the approaching
   // courier. The free end bends down to meet the curl at the grip.
@@ -174,16 +174,24 @@ export function orchardFlower(art,seat,bark,magic) {
       light.size=size*(.32+.68*fill);
     }
   }
-  function flower(at,dye,size,open,phase) {
+  // Hold a cupped shape around the glass until the harvest actually
+  // starts. The outer petals lead, then the shorter row peels back.
+  // Shop blossoms use their fully opened pose.
+  function flower(at,dye,size,fill,phase,unfold=1) {
     if(size<.005) return;
     const [count,width,length,flare,tier]=flowers.get(dye);
     for(let i=0;i<count;i++){
-      const a=tau*i/count+phase,inner=i%2;
-      const f=ease(inner*.14,inner ? 1 : .86,open);
-      const angle=-.11-(flare-inner*tier+.078*sin(4*a))*f;
-      tint.setHex(dye).lerp(warm,.09+.26*inner);
+      const a=tau*i/count+phase, inner=i%2;
+      const delay=.053*(1+sin(a*3))+inner*.16;
+      const f=ease(delay,.76+delay*.86,unfold);
+      // Keep the short inner petals outside the 50 mm glass even at
+      // one dose and at either limit of the vial's .062 rad swing.
+      const cradle=.69+.105*fill+.049*sin(a*5)-inner*.04;
+      const open=.11+flare-inner*tier+.078*sin(4*a);
+      const angle=cradle+(open-cradle)*f+.076*sin(PI*f);
+      tint.setHex(dye).lerp(warm,.058+.147*inner);
       const k=size*(1-inner*tier*.29);
-      bloom(at,[angle,a,.10*sin(a*3)*f],[k*width,k*length,k],tint);
+      bloom(at,[-angle,a,.08*sin(a*3)*(.51+.49*f)],[k*width,k*length,k],tint,f);
     }
   }
   // Only the eighth dose opens a ring of pollen. It lifts around

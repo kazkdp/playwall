@@ -71,13 +71,17 @@ export function harvestArt(parent,magic) {
     const {glass=false,water=false,nectar=false,pool=false,bark=null}=options;
     const data=new InstancedBufferAttribute(new Float32Array(capacity),1).setUsage(DynamicDrawUsage);
     geo.setAttribute('amount',data);
+    const petal=options.petal ? {PETAL:1} : {};
     const material=new ShaderMaterial({
       uniforms:{...magic,atlas:{value:bark}},vertexColors:true,side:DoubleSide,
       transparent:glass,depthWrite:!glass,forceSinglePass:true,
-      defines:glass?{GLASS:1}:water?{LIQUID:1}:pool?{POOL:1}:nectar?{NECTAR:1}:bark?{BARK:1}:{},
+      defines:glass?{GLASS:1}:water?{LIQUID:1}:pool?{POOL:1}:nectar?{NECTAR:1}:bark?{BARK:1}:petal,
       vertexShader:`
         ${HOME_VERTEX}
         attribute float amount;
+        #ifdef PETAL
+          varying vec2 petalUV;
+        #endif
         varying vec3 local,paint,n,eye;
         varying vec2 st;
         varying float value;
@@ -88,6 +92,12 @@ export function harvestArt(parent,magic) {
           value=amount;
           st=uv;
           vec3 v=position;
+          #ifdef PETAL
+            // The artist and fallback petals share the same hinge and
+            // dimensions. Keep this independent of the baked atlas UVs.
+            float lengthwise=clamp(-v.y/.112,0.,1.);
+            petalUV=vec2(v.x/.026,lengthwise);
+          #endif
           #ifdef HEART
             heartPoint=position;
           #endif
@@ -141,6 +151,9 @@ export function harvestArt(parent,magic) {
         #ifdef HEART
           varying vec3 heartPoint;
         #endif
+        #ifdef PETAL
+          varying vec2 petalUV;
+        #endif
         uniform vec2 wallSize;
         uniform float time;
         uniform sampler2D atlas;
@@ -169,6 +182,20 @@ export function harvestArt(parent,magic) {
             c=albedo*(vec3(.67,.72,.78)+vec3(.84,.76,.62)*sun)+.04*edge*edge;
             c*=mix(vec3(1.),vec3(1.12,.96,.79),depth);
             c=mix(c,vec3(.53,.65,.66),.12*depth);
+          #endif
+          #ifdef PETAL
+            float s=petalUV.x,t=petalUV.y;
+            float middle=sin(3.14159*t);
+            float rim=smoothstep(.66,.96,abs(s)/max(.23,sqrt(max(0.,middle))));
+            float rib=1.-smoothstep(.008,.066+fwidth(s),abs(s));
+            float flutes=cos(15.*abs(s)+3.*t);
+            // Rich throat, satin ridges and a sunlit turned edge. The
+            // opening wave runs from the hinge to the outer lip once.
+            c*=.54+.37*t+.058*flutes*middle;
+            c+=vec3(.145,.087,.026)*(rib*.74+rim*.67)*middle;
+            float gleam=1.-smoothstep(.02,.27,abs(t-(value*1.6-.3)));
+            c+=vec3(.38,.203,.075)*gleam*(.4+rim+.22*flutes);
+            c+=vec3(.23,.106,.042)*smoothstep(.76,.99,t);
           #endif
           #ifdef HEART
             // Darken the recess towards the waterline. Warm or coloured
@@ -290,7 +317,7 @@ export function harvestArt(parent,magic) {
         mesh.geometry.dispose();
         mesh.geometry=geo;
         mesh.material.uniforms.atlas.value=o.material.map;
-        mesh.material.defines={ATLAS:1};
+        mesh.material.defines=mesh.material.defines.PETAL ? {ATLAS:1,PETAL:1} : {ATLAS:1};
         if(o.name==='Heart') mesh.material.defines.HEART=1;
         if(o.name==='Courier') mesh.material.defines.BLUEBIRD=1;
         mesh.material.needsUpdate=true;

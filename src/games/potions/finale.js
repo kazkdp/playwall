@@ -113,8 +113,8 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
       flower.present(point,grip,reach,release);
       const k=clearView(grip,magic);
       const bud=first*(.61+.39*fill)*(1-release)*(1-.68*reach);
-      const open=.43+.31*fill+.26*bloom;
-      flower.flower(point,hex,k*bud,open,t*.027+f.seed*2.4);
+      const turn=.032*Math.sin(t*1.17+f.seed)+.046*magic.wind.value;
+      flower.flower(point,hex,k*bud,fill,f.seed*2.4+turn,bloom);
       if(after<0) {
         const swing=.062*Math.sin(1.7*t+slot)*(1-ease(PLUCK-1.12,PLUCK-.46,trip));
         flower.fruit(grip,hex,k*size,fill,swing,0,magic.berries.value[slot]);

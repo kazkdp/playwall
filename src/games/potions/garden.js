@@ -1,11 +1,11 @@
 // Woodland valley behind the wall, carved tree at the opening, living plants in the room.
 import {
-  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedMesh, Mesh,
+  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedBufferAttribute, InstancedMesh, Mesh,
   MeshBasicMaterial, ShaderMaterial, Object3D, PlaneGeometry, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector2, Vector3, Vector4,
 } from '@iwsdk/core';
 import { VINE_COUNT, gardenStage, HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
 import { BRUSH, trackHands } from './proximity.js';
-import { dressWindow } from './living-edge.js';
+import { dressWindow, SPRAY } from './living-edge.js';
 import { breeze, GUST } from './breeze.js';
 import { createLighting, WINDOW_LIGHT } from './lighting.js';
 import { enchantment } from './enchantment.js';
@@ -85,7 +85,8 @@ function plants(group, w,h, atlas, magic) {
     leaf(3,side*.446*w,-h*.391,.053,.073,side*.43);
   }
 
-  // Four batches of gently folded leaves share one cutout atlas.
+  // Keep the four painted species close to the bark in one draw. Each
+  // plug starts below the front of its burl, held still through a gust.
   const mat = new ShaderMaterial({
     uniforms:{ ...magic, atlas:{value:atlas} },
     side:DoubleSide,
@@ -94,62 +95,71 @@ function plants(group, w,h, atlas, magic) {
       ${BRUSH}
       ${HOME_VERTEX}
       ${GUST}
+      attribute vec4 spray;
       uniform vec2 lean;
       varying vec2 st;
       varying vec3 lighting;
       void main() {
-        vec3 pos = (instanceMatrix*vec4(position,1.)).xyz;
+        vec3 fold=position;
+        // A small turn and a forward curl distinct to each rooted spray.
+        fold.z+=spray.w*fold.x*uv.y;
+        vec3 pos=(instanceMatrix*vec4(fold,1.)).xyz;
         float tip=smoothstep(.12,1.,position.y);
         float flex=tip*((pos.x<0. ? lean.x : lean.y)+.46*gustAt(pos));
         pos.x+=flex*(.0031+.0011*sin(1.7*time+pos.y*23.+pos.x*17.));
         pos.y+=.0007*sin(2.*time+pos.x*8.)*flex;
         if (abs(pos.x)>.36) pos=brushed(pos,.024*tip);
-        st = uv;
-        lighting=windowLight(pos)*(.38+.56*smoothstep(.025,.64,position.y));
+        vec2 tile=vec2(.5*sign(spray.z)*(uv.x-.5)+.25,.5*uv.y);
+        st=spray.xy+.007+.972*tile;
+        lighting=windowLight(pos)*abs(spray.z)*(.35+.50*smoothstep(.025,.69,position.y));
         gl_Position = gardenProjection(modelViewMatrix*vec4(pos,1.));
       }`,
     fragmentShader:`
       ${HOME_FRAGMENT}
       uniform sampler2D atlas;
+      ${SPRAY}
       varying vec2 st;
       varying vec3 lighting;
       void main() {
         vec4 c=texture2D(atlas,st);
         if(c.a<.44 || inHomeView()) discard;
-        gl_FragColor=vec4(c.rgb*lighting,1.);
+        gl_FragColor=vec4(sprayColour(c.rgb)*lighting,1.);
         #include <colorspace_fragment>
       }`,
   });
-  const lists = [];
-  for (let tile=0; tile<4; tile++) {
-    const geo = new PlaneGeometry(1,1,4,4);
-    const {uv,position} = geo.attributes;
-    for(let j=0; j<uv.count; j++) {
-      const x=uv.getX(j), y=uv.getY(j);
-      position.setY(j,y-.025);
-      position.setZ(j,.14*sin(x*PI)*sin(y*PI)+.08*y*y);
-      uv.setXY(j,(tile%2 + .014+x*.972)/2, (1-Math.floor(tile/2)+.014+y*.972)/2);
-    }
-    const items = cards.filter(c=>c.tile===tile);
-    const mesh = new InstancedMesh(geo,mat,items.length);
-    mesh.name = 'Wild garden '+tile;
-    group.add(mesh);
-    lists.push(mesh);
-    const temp = new Object3D();
-    items.forEach((c,i)=>{
-      temp.position.set(c.x,c.y,c.z);
-      temp.rotation.set(tile===1 ? .12 : .18*sin(i*7),tile===1 ? .04 : .26*cos(i*5),c.angle);
-      temp.scale.setScalar(c.size);
-      temp.updateMatrix();
-      // Compress the fold in depth near the rack without shifting the base.
-      const m=temp.matrix.elements;
-      const reach=.5*Math.abs(m[2])+Math.abs(m[6])+.22*Math.abs(m[10]);
-      const flatten=min(1,(.088-c.z)/reach);
-      for(const k of [2,6,10]) m[k]*=flatten;
-      mesh.setMatrixAt(i,temp.matrix);
-    });
+  const geo=new PlaneGeometry(1,1,4,4);
+  const {uv,position}=geo.attributes;
+  const rows=[0,.14,.43,.74,1];
+  for(let j=0;j<uv.count;j++) {
+    const x=uv.getX(j), y=rows[Math.round(4*uv.getY(j))];
+    const collar=min(1,y*6);
+    // The cut stalks lie just left of the atlas midpoint. Bury the
+    // bottom row, then flare above the socket before the first leaves.
+    const dx=(x-.5)*(.52+.48*collar);
+    position.setXYZ(j,dx,y-.027,
+      .14*sin(x*PI)*sin(y*PI)+.07*y*y-.04*(1-collar));
+    uv.setY(j,y);
   }
-  return { cards, dispose(){ atlas.dispose(); for(const mesh of lists) mesh.dispose(); } };
+  const spray=new InstancedBufferAttribute(new Float32Array(cards.length*4),4);
+  geo.setAttribute('spray',spray);
+  const mesh=new InstancedMesh(geo,mat,cards.length);
+  mesh.name='Wild garden';
+  group.add(mesh);
+  const temp=new Object3D();
+  cards.forEach((c,i)=>{
+    const {tile}=c, mirror=sin(i*2.34)<0 ? -1 : 1;
+    spray.setXYZW(i,.5*(tile%2),tile<2?.5:0,mirror*(.93+.074*cos(i*1.4)),.115*sin(i*4.1));
+    temp.position.set(c.x,c.y,c.z);
+    temp.rotation.set(tile===1 ? .12 : .18*sin(i*7),tile===1 ? .04 : .26*cos(i*5),c.angle);
+    temp.scale.setScalar(c.size);
+    temp.updateMatrix();
+    const m=temp.matrix.elements;
+    const reach=.5*Math.abs(m[2])+Math.abs(m[6])+.25*Math.abs(m[10]);
+    const flatten=min(1,(.088-c.z)/reach);
+    for(const k of [2,6,10]) m[k]*=flatten;
+    mesh.setMatrixAt(i,temp.matrix);
+  });
+  return {cards,dispose(){atlas.dispose();mesh.dispose();}};
 }
 
 export function createGarden(wall,room,w,h,space,ambience) {
@@ -195,7 +205,7 @@ export function createGarden(wall,room,w,h,space,ambience) {
   const tree = mountTree(wall, w, h, () => frame(w,h,bark), lighting, foliage.cards, magic.home.value);
   dressWindow(room,w,h,magic,bark,atlas,foliage.cards);
   const paths = gardenPaths(w,h,space);
-  const vines=growGarden(room,paths,magic,atlas,bark);
+  const vines=growGarden(room,paths,magic,bark);
   const lace=moonlight(room,space,magic);
   const petals = createDrift(room,w,h,space,magic);
   const insects = createButterflies(room,paths,w,h,magic,valley.anchors);

@@ -1,9 +1,9 @@
 # Potion Pour handover
 
 ## Start here
-- PlayWall on Quest is still at d80aeb3. The eight vines, slow harvest and Whispering Spring are local on potions/eight-vines. Levels 1–2 use two colours. Level 14 onwards has six colours and two spare bottles.
+- PlayWall on Quest is still at d80aeb3. Eight vines, the slow harvest, Whispering Spring and botanical polish are local on potions/eight-vines. Levels 1–2 use two colours. Level 14 onwards has six colours and two spare bottles.
 - Stay inside src/games/potions and its tests. Follow AGENTS.md. Preserve the valley, shelves, hanging gems, reveal lanterns, existing puzzle rules, passthrough and Home pull. Kas wants growing vines above and beside the player. No floor runners, separate pot, crown wren or mushroom picker.
-- Antigravity owns Blender. SPRING-BRIEF.md matches Potion-Pour-12-Heartwood-and-Whispering-Spring.zip. The kit includes the measured guides, placement.json, references and check.mjs. Keep the ZIP and packed Blender masters outside Git. HARVEST-BRIEF.md covers the existing harvest parts.
+- Antigravity owns Blender. SPRING-BRIEF.md matches the extracted kit on branch potions/antigravity-12 in src/games/potions/antigravity-12/. Fetch that folder separately. Keep the ZIP and packed Blender masters outside Git. HARVEST-BRIEF.md covers the current harvest parts.
 
 ## Stage and window
 - Use wall-local metres, +Y up, +Z towards the room. PlayWall unfolds the wall group. game.js synchronises the separate stageRoot for shelf props, hands, bottles and effects. Preserve passthrough and SDK ownership.
@@ -19,11 +19,11 @@
 - Four potion vines and two flowering sprays per side. New fruit alternates sides. A colour retains its tip until pickup. Seasonal growth fills in the canopy over racks 2–10. Depth limits are 1.29 m without a scan or 1.97 m with space. On an extremely shallow or narrow side use a single short crown tip. Partial fruit that yields a tip keeps its doses offscreen. Keep low ceilings clear.
 - Home stays at x=w/2+0.045 and z=0.055. The fitted tree and lip recess at the socket. CPU clearance fades moving objects and the shader protects each eye. game.js reads existing SDK grip distance for visual clearance throughout the 24 cm pull because PlayWall reserves nearby hands. Never route them into gameplay.
 - The first cork of each colour tints garden motes for the visit. Undo removes the affected active spell. The next level clears active spells while the garden keeps its growth. enchantment.js owns frost, sunlight, bloom, sprout, embers and stars.
-- breeze.js, proximity.js and vines.js share motion and clearance for leaves, hands and perches. Keep the centre, held bottles, head and Home clear. drift.js carries 22–106 leaves and petals. wisps.js adds up to 144 motes tinted by saved colours. Both quiet down during a pour.
+- vines.js shares joint flex, brush, load and clearance with dew, wisps and perched insects. vine-botany.js supplies modelled stalks, leaves, curls and two-tier bells. Each base must match a stem ring. Keep crownRings, the fork and the room samples aligned. drift.js shares the blade shading. Pour and harvest reduce ambient motion.
 - butterflies.js has four window flights and up to eight smaller room flights. nectar.js adds four jewel damselflies and an occasional 62 mm emerald hummingbird visiting the bellflowers. Keep the old crown wren, its call and the mushroom picker out.
 
 ## Woodland atmosphere
-- breeze.js drives a travelling gust every 19 seconds. Keep gustAt aligned in JS and GLSL for perches and leaf tips. Some bellflowers tuck their stamens inside a glowing cup, then reopen in the breeze.
+- breeze.js drives a travelling gust every 19 seconds. Keep gustAt aligned in JS and GLSL. Some bells close around their stamens. orchard-flower.js holds the fruit petals cupped between feeds. On ripening they unfold in two waves. harvest-art.js shades Petal by local coordinates on both asset paths.
 - dew.js follows the actual tips from vines.js, then freezes the release point for free fall. wisps.js shares its batch with the sparks and two groups of fireflies that form crescents and butterflies.
 - moonlight.js projects two soft pools on the floor plane, using a single generated canopy texture. The lace texture belongs to garden.js. No furniture occlusion or extra tracking.
 - audio.js follows the front and the hummingbird using the existing nine emitters. Woodland calls alternate sides in quiet passages. Offline 48 kHz checks exercised both spatial and stereo ambience, silence after an update pause and anchor cleanup.
@@ -49,8 +49,8 @@
 
 ## Checks and handoff
 - All 50 Potion Pour tests and production build passed. Desktop Chromium simulations of 21 rounds per reference size with current GLBs and synthetic replacements used all eight tips, delivered ten vials per run and opened six lilies. Pour, undo and GLB failure fallback passed. No physical Quest verification yet.
-- Desktop checks covered ten wall sizes and both baked pond beds. The Home ring and cord matched isolated pixels across 96 simulated eye views. The synthetic replacements exercise the loading contract only. Inspect the actual new meshes when delivered.
-- The mature canopy is one draw, 57,920 triangles. Dormant potion vines submit no geometry. The six-colour puzzle and SDK grab behaviour are unchanged. The waterfall and spray were removed. The pond still has a single draw.
+- On ten wall sizes all 368 leaf bases matched stem joints, flex and load. Sampled swings and pickups cleared the glass for all six petals. The Home ring and cord matched isolated pixels in 96 desktop eye views. Synthetic replacements check loading only. Inspect the real bakes on arrival.
+- The full eight-vine canopy is one draw with 55,884 triangles and 368 leaves. Dormant vines submit no geometry. Wall sprays use one instanced draw with the painted atlas, seated in living-edge.js. Keep cutouts off the room vines. The water remains one draw with no waterfall.
 - Run node --test src/games/potions/*.test.js tests/potions-*.test.js and npm run build for this milestone. Run the full repository tests and build before publishing.
 
 ## Next
