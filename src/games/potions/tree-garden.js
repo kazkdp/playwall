@@ -6,7 +6,7 @@ import { wallFit } from './wall-fit.js';
 const {sin,cos,PI,min,max,abs}=Math, tau=2*PI;
 const green=[0x397442,0x337253,0x4e873f,0x7ca73c,0x63963e,0x33704b];
 
-export function treeGarden(w,h,home,space,xyz,uv,index,tint,grotto=false) {
+export function treeGarden(w,h,home,space,xyz,uv,index,tint,grotto=false,bark=null) {
   const scale=min(1.3,w/1.1,h/.66);
   const {radius:r,crown:top,sill,crest}=wallFit(w,h), half=w/2;
   const lift=max(0,min(grotto ? crest : .24*scale,(space?.ceilY??1.2)-top-.123));
@@ -58,6 +58,7 @@ export function treeGarden(w,h,home,space,xyz,uv,index,tint,grotto=false) {
     const steps=twig?5:36, sides=twig?4:grotto && width>.082?20:12;
     const length=path.getLength(), normal=new Vector3();
     const centre=new Vector3(),p=new Vector3();
+    const start=index.length;
     grid(sides,steps,(u,t)=>{
       if(!u) {
         path.getPointAt(t,centre);
@@ -78,6 +79,7 @@ export function treeGarden(w,h,home,space,xyz,uv,index,tint,grotto=false) {
       else point(p,t*length*1.72+seed,.5+.37*cos(a)+.031*bend,
         0xffddba,(.48+.36*sin(a)+.17*ridge+.05*cos(a))*(.63+.37*sin(PI*t)));
     });
+    if(bark && !twig) for(let i=start;i<index.length;i++) bark.push(index[i]);
     return path;
   }
   // Folded oval, heart and narrow leaves. Both sides are shaded and

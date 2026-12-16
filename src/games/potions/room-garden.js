@@ -74,21 +74,21 @@ export const VINE_COUNT=VINES_PER_SIDE*2;
 export function sideShoots(w,space,side,home,crown) {
   const edge=max(.41,w*.5);
   const bound=space?.scanned ? (side<0 ? -space.x0 : space.x1) : edge+.92;
-  const outside=min(bound-.09,edge+.88);
-  const far=space?.scanned ? min(1.97,space.z1-.18) : 1.29;
+  const outside=min(bound-.129,edge+.88);
+  const far=space?.scanned ? min(1.97,space.z1-.239) : 1.29;
   const top=(space?.ceilY??1.2)-.126;
   const safe=(space?.floorY??-1.4)+2.13;
   const low=max(.10,side>0 ? home.y+.35 : .10);
   const shoots=[];
-  if(far<.35 || outside<.45 || top<.21) return shoots;
+  if(far<.35 || outside<.45 || top<low+.058) return shoots;
   for(let i=0;i<6;i++) {
     const fork=[.3125,.5,.6875,.421875,.59375,.78125][i];
     const base=crown.getPointAt(fork);
     const arch=(i===2 || i===5) && top>safe+.24 && far>.78;
     let z=far*[.46,.69,.85,.84,.60,.99][i];
     const reach=arch ? (i===2 ? .33 : .085) :
-      min(outside,max(.48,edge+[.37,.66,.13,.78,.03,.36][i]));
-    const lowEnd=arch ? safe+.18 : min(top-.06,low);
+      min(outside,max(.50,edge+[.37,.66,.13,.78,.03,.36][i]));
+    const lowEnd=arch ? safe+.213 : min(top-.06,low);
     const height=lowEnd+max(0,top-lowEnd)*[.065,.46,.29,.13,.77,.55][i];
     let endY=min(top-.044,height+side*.024*sin(i*5+1));
     // Adjacent drops can coincide when the scan clamps their width.
@@ -132,4 +132,21 @@ export function sideShoots(w,space,side,home,crown) {
       slot:i<VINES_PER_SIDE ? i*2+Number(side>0) : -1});
   }
   return shoots;
+}
+
+// Size a complete organ at its parent before tessellating. Allow the
+// projected extent of the cup, rolled blade or tendril in each axis.
+// Reserve brush + wind even for leaves pointing along a scan boundary.
+export function roomSpread(space,home) {
+  if(!space?.scanned) return (_,size)=>size;
+  return (p,size,flex,dir)=>{
+    const margin=.009+.062*flex;
+    const width=Math.min(p.x-space.x0,space.x1-p.x)-margin;
+    const head=p.z>.23 && Math.abs(p.x)<.42 ? p.y-space.floorY-2.13-margin : Infinity;
+    const lane=hypot(p.x-home.x,p.y-home.y,max(0,p.z-.36))-.145-margin;
+    const height=space.ceilY-p.y-margin,depth=space.z1-p.z-margin;
+    const span=dir ? min(width/(.51+Math.abs(dir.x)),height/(.52+max(0,dir.y)),
+      depth/(.51+max(0,dir.z))) : min(width,height,depth)*.79;
+    return max(0,min(size,span,head*.74,lane*.74));
+  };
 }

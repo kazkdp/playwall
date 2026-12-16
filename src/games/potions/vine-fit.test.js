@@ -1,0 +1,86 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { BufferGeometry, Float32BufferAttribute, Group, Vector3 } from 'three';
+import { growOak } from './grotto-oak.js';
+import { treeGarden } from './tree-garden.js';
+import { gardenPaths, growGarden, homeLane } from './vines.js';
+
+const openings=[[.6,.4],[1.1,.66],[1.85,1.3]];
+
+function fixture(w,h,space) {
+  const home=homeLane(w,space),room=new Group(),paths=gardenPaths(w,h,space);
+  const wood=new BufferGeometry(),xyz=[],uv=[],ix=[],tint=[];
+  growOak(w,h,space,xyz,uv,ix,tint);
+  const contact=ix.slice();
+  treeGarden(w,h,home,space,xyz,uv,ix,tint,true,contact);
+  wood.userData.barkIndex=new Uint32Array(contact);
+  for(const [key,array,n] of [['position',xyz,3],['uv',uv,2],['pigment',tint,3]]) {
+    wood.setAttribute(key,new Float32BufferAttribute(array,n));
+  }
+  wood.setIndex(ix);
+  const magic={wallSize:{value:{x:w,y:h}},home:{value:home},oakGrain:{value:{}},
+    growth:{value:1},season:{value:1},unfurled:{value:new Float32Array(8).fill(1.155)}};
+  const garden=growGarden(room,paths,magic,null,space);
+  const {geometry}=room.getObjectByName('Bellflower vines');
+  return {wood,paths,geometry,garden,magic};
+}
+
+test('repeated oak swaps reproduce every joint, offset and tangent without restarting growth',()=>{
+  for(const size of openings) {
+    const a=fixture(...size), b=fixture(...size);
+    b.wood.translate(.009,0,-.014);
+    const routes=a.paths.flatMap(p=>p.shoots.map(s=>s.route).filter(Boolean));
+    const ends=routes.map(r=>[r.split,r.getPointAt(0),r.getPointAt(1)]);
+    const {joint,position}=a.geometry.attributes;
+    const count=a.geometry.drawRange.count;
+    a.magic.unfurled.value[2]=.71;
+    a.garden.seat([a.wood]);
+    const centres=joint.array.slice(),points=position.array.slice();
+    a.garden.seat([a.wood]);
+    assert.deepEqual(joint.array,centres);
+    assert.deepEqual(position.array,points);
+    a.garden.seat([b.wood]);
+    b.garden.seat([b.wood]);
+    assert.deepEqual(joint.array,b.geometry.attributes.joint.array);
+    assert.deepEqual(position.array,b.geometry.attributes.position.array);
+    a.garden.seat([a.wood]);
+    assert.deepEqual(joint.array,centres);
+    assert.deepEqual(position.array,points);
+    assert.equal(a.geometry.drawRange.count,count);
+    assert.ok(Math.abs(a.magic.unfurled.value[2]-.71)<1e-6);
+    assert.deepEqual(routes.map(r=>[r.split,r.getPointAt(0),r.getPointAt(1)]),ends);
+    for(const r of routes) for(let i=0;i<=64;i++) {
+      assert.ok(r.stem.getTangentAt(i/64).length()>.99);
+    }
+  }
+});
+
+test('scanned room contains open stems, blade tips, curls, bells and loaded harvests',()=>{
+  for(const [w,h] of openings) for(const [west,east,z1] of [[.30,.30,1.6],[.06,.21,.83],[.04,.032,.31]]) {
+    const space={scanned:true,x0:-w/2-west,x1:w/2+east,z1,floorY:-1.4,ceilY:Math.max(.85,h/2+.16)};
+    const {paths,wood,geometry,garden}=fixture(w,h,space);
+    garden.seat([wood]);
+    const {position,motion}=geometry.attributes;
+    const p=new Vector3();
+    function check(p,margin) {
+      const room=Math.min(p.x-space.x0,space.x1-p.x,space.ceilY-p.y,space.z1-p.z);
+      assert.ok(room>=margin,`${w},${z1} at ${p.toArray()} leaves ${room} vs ${margin}`);
+    }
+    for(let i=0;i<geometry.drawRange.count;i++) {
+      const id=geometry.index.getX(i);
+      check(p.fromBufferAttribute(position,id),.055*motion.getZ(id));
+    }
+    for(const {shoots,crown,drape,tassel} of paths) {
+      assert.ok(shoots.some(s=>s.slot>=0));
+      for(const path of [crown,drape,tassel,...shoots.map(s=>s.path)]) {
+        for(let i=0;i<=200;i++) check(path.getPointAt(i/200,p),.063);
+      }
+      for(const s of shoots) if(s.slot>=0) {
+        s.path.getPointAt(1,p);
+        assert.ok(p.z+.128+.095<space.z1);
+        assert.ok(p.x-.11>space.x0 && p.x+.11<space.x1);
+        if(p.z>.3 && Math.abs(p.x)<.4) assert.ok(p.y-.026-.14-.04>space.floorY+2.13);
+      }
+    }
+  }
+});

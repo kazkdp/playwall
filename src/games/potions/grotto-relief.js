@@ -3,15 +3,15 @@
 // surfaces and shades contacts without a shadow map or render target.
 const {floor,ceil,min,max,round,abs}=Math;
 
-export function reliefField(w,h,space,stone,xyz,uv,index,tint) {
+export function reliefField(w,h,space,stone,xyz,contact,tint) {
   const bottom=-h/2;
   const ppm=144, cols=ceil((w+.52)*ppm), rows=ceil((h*.5+.45-bottom)*ppm);
   const field=new Float32Array(cols*rows).fill(-1);
+  const ledge=field.slice(), bark=field.slice();
   const offset=cols*.5;
 
-  function stamp(p,ix,wood) {
+  function stamp(p,ix,layer) {
     for(let i=0;i<ix.length;i+=3) {
-      if(wood && uv[ix[i]*2+1]<0) continue;
       const a=ix[i]*3,b=ix[i+1]*3,c=ix[i+2]*3;
       const z=p[a+2], dz=p[b+2]-z,ez=p[c+2]-z;
       if(z<-.14 && z+dz<-.14 && z+ez<-.14) continue;
@@ -26,17 +26,18 @@ export function reliefField(w,h,space,stone,xyz,uv,index,tint) {
         const u=((k-x)*ey-(j-y)*ex)/det,v=((j-y)*dx-(k-x)*dy)/det;
         if(u<0 || v<0 || u+v>1) continue;
         const id=j*cols+k;
-        field[id]=max(field[id],z+u*dz+v*ez);
+        layer[id]=max(layer[id],z+u*dz+v*ez);
+        field[id]=max(field[id],layer[id]);
       }
     }
   }
   const rock=stone.attributes.position.array;
-  stamp(rock,stone.index.array,false);
-  stamp(xyz,index,true);
-  function sample(x,y) {
+  stamp(rock,stone.index.array,ledge);
+  stamp(xyz,contact,bark);
+  function sample(x,y,layer=field) {
     const col=round(x*ppm+offset);
     if(col<0 || col>=cols) return -1;
-    return field[round((y-bottom)*ppm)*cols+col]??-1;
+    return layer[round((y-bottom)*ppm)*cols+col]??-1;
   }
   // The upper hemisphere is the dominant source. Weight the near
   // horizon more than the broad penumbra of an overhanging bough.
@@ -57,5 +58,7 @@ export function reliefField(w,h,space,stone,xyz,uv,index,tint) {
     const ao=shadow(xyz[i],xyz[i+1],xyz[i+2]);
     tint[i]*=ao; tint[i+1]*=ao; tint[i+2]*=ao;
   }
+  sample.ledge=(x,y)=>sample(x,y,ledge);
+  sample.bark=(x,y)=>sample(x,y,bark);
   return sample;
 }

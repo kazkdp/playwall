@@ -19,12 +19,12 @@ function scan(tree,points,margin,visit) {
     if(!columns.has(i)) columns.set(i,[]);
     columns.get(i).push(p);
   }
-  const xyz=tree.attributes.position, ix=tree.index.array;
+  const xyz=tree.attributes.position, ix=tree.userData.barkIndex??tree.index.array;
   const face=new Triangle(), {a,b,c}=face;
   for(let i=0;i<ix.length;i+=3) {
     // The outer wood shares a buffer with its garden. Never seat a
     // travelling vein on a petal, twig or blade in front of the bark.
-    if(tree.attributes.pigment && tree.attributes.uv.getY(ix[i])<0) continue;
+    if(!tree.userData.barkIndex && tree.attributes.pigment && tree.attributes.uv.getY(ix[i])<0) continue;
     a.fromBufferAttribute(xyz,ix[i]);
     b.fromBufferAttribute(xyz,ix[i+1]);
     c.fromBufferAttribute(xyz,ix[i+2]);
@@ -47,13 +47,24 @@ function depth({a,b,c},p) {
   const u=((p.x-a.x)*ey-(p.y-a.y)*ex)/det;
   if(u<0 || u>1) return;
   const v=((p.y-a.y)*dx-(p.x-a.x)*dy)/det;
-  if(v>=0 && v+u<=1) p.hit=Math.max(p.hit,a.z+(b.z-a.z)*u+(c.z-a.z)*v);
+  if(v<0 || v+u>1) return;
+  const z=a.z+(b.z-a.z)*u+(c.z-a.z)*v;
+  // Both windings occur on procedural limbs. Reject grazing projections
+  // here, then recover the sides of steep folds with the closest-point pass.
+  const dz=b.z-a.z,ez=c.z-a.z;
+  if(Math.abs(det)<.085*Math.hypot(dy*ez-ey*dz,ex*dz-dx*ez)) return;
+  if(Math.abs(z-p.z)<.17 && z<=p.limit+.014) p.hit=Math.max(p.hit,z);
 }
 
 // Space the rings by distance over the broad shape. Keep the socket and
 // let the vine come away from the wood as it rounds the crown.
 function drape(points) {
-  const z=points.map(p=>Number.isFinite(p.hit) ? Math.min(.072,p.hit-.002) : p.z);
+  const z=points.map((p,i)=>{
+    if(!Number.isFinite(p.hit)) return p.z;
+    const before=points[i-1]?.hit, after=points[i+1]?.hit;
+    if(Math.abs(before-p.hit)>.041 && Math.abs(after-p.hit)>.041) return p.z;
+    return Math.min(p.limit,p.hit-.002);
+  });
   for(let i=1;i<PROBES;i++) {
     const p=points[i], t=i/PROBES;
     const seat=.22*z[i-1]+.56*z[i]+.22*z[i+1];
@@ -72,13 +83,17 @@ class SeatedStem extends CatmullRomCurve3 {
 }
 
 function fitStems(tree,bindings) {
-  const samples=bindings.map(({route})=>Array.from({length:PROBES+1},(_,i)=>{
-    const p=route.stem.getPointAt(i/PROBES);
+  const samples=bindings.map(({source,route})=>Array.from({length:PROBES+1},(_,i)=>{
+    const p=source.getPointAt(i/PROBES);
     p.hit=-Infinity;
+    p.limit=route.depthLimit?.(p)??.072;
     return p;
   }));
   nearby(tree,samples.flat(),0,depth);
   const stems=samples.map(drape);
+  stems.forEach((points,i)=>{
+    for(const p of points) p.limit=bindings[i].route.depthLimit?.(p)??.072;
+  });
   const reach=.032, nearest=new Vector3();
   const seats=stems.flatMap(points=>points.slice(5,Math.floor(.69*WOOD_RINGS)+1));
   for(const p of seats) {
@@ -88,7 +103,7 @@ function fitStems(tree,bindings) {
   nearby(tree,seats,reach,(face,p)=>{
     face.closestPointToPoint(p,nearest);
     const d=nearest.distanceToSquared(p);
-    if(d<p.best) {
+    if(nearest.z<=p.limit+.014 && d<p.best) {
       p.target.copy(nearest);
       p.best=d;
     }
@@ -98,32 +113,59 @@ function fitStems(tree,bindings) {
     // on either side of its centre. Leave already seated rings alone.
     const gap=Math.sqrt(p.best);
     if(gap>.003) p.lerp(p.target,1-.003/gap);
-    p.z=Math.min(p.z,.072);
+    p.z=Math.min(p.z,p.limit);
   }
   return stems.map(points=>new SeatedStem(points));
 }
 
-export function seatVines(tree,geometry,bindings) {
-  const {position,joint,routeUV}=geometry.attributes;
-  const stems=fitStems(Array.isArray(tree)?tree:[tree],bindings);
-  const turn=new Quaternion(),offset=new Vector3(),centre=new Vector3(),old=new Vector3();
-  bindings.forEach(({route,first,end,leaves,leafEnd},k)=>{
-    const original=route.stem;
-    route.stem=stems[k];
-    let last=-1;
-    for(const [start,limit] of [[first,end],[leaves,leafEnd]]) for(let i=start;i<limit;i++) {
-      const d=routeUV.getY(i)/route.split;
-      if(d!==last) {
-        route.stem.getPointAt(d,centre);
-        turn.setFromUnitVectors(original.getTangentAt(d),route.stem.getTangentAt(d));
-        last=d;
+// Cache only the wood rings and their attached blades. A late model can
+// replace an earlier fit, even while the index buffer is partially open.
+function bind(binding,{position,joint,routeUV}) {
+  const {route,first,end,leaves,leafEnd}=binding;
+  binding.source=route.stem;
+  const rows=binding.rows=[];
+  const p=new Vector3(), base=new Vector3();
+  for(const [start,limit] of [[first,end],[leaves,leafEnd]]) {
+    let row;
+    for(let i=start;i<limit;i++) {
+      const d=Math.round(routeUV.getY(i)/route.split*WOOD_RINGS)/WOOD_RINGS;
+      if(row?.d!==d) {
+        row={d,tangent:binding.source.getTangentAt(d),start:i,offsets:[]};
+        rows.push(row);
       }
-      old.fromBufferAttribute(joint,i);
-      offset.fromBufferAttribute(position,i).sub(old).applyQuaternion(turn).add(centre);
-      joint.setXYZ(i,centre.x,centre.y,centre.z);
-      position.setXYZ(i,offset.x,offset.y,offset.z);
+      p.fromBufferAttribute(position,i).sub(base.fromBufferAttribute(joint,i));
+      row.offsets.push(p.x,p.y,p.z);
+    }
+  }
+}
+
+export function vineBounds(geometry) {
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  // Includes the two-hand brush, gust, unfurl and loaded pendant.
+  geometry.boundingBox.expandByScalar(.15);
+  geometry.boundingSphere.radius+=.15;
+}
+
+export function seatVines(tree,geometry,bindings) {
+  const {position,joint}=geometry.attributes;
+  for(const b of bindings) if(!b.source) bind(b,geometry.attributes);
+  const stems=fitStems(Array.isArray(tree)?tree:[tree],bindings);
+  const turn=new Quaternion(),offset=new Vector3(),centre=new Vector3();
+  bindings.forEach(({route,rows},k)=>{
+    route.stem=stems[k];
+    route.needsUpdate=true;
+    for(const {d,tangent,start,offsets} of rows) {
+      route.stem.getPointAt(d,centre);
+      turn.setFromUnitVectors(tangent,route.stem.getTangentAt(d));
+      for(let j=0;j<offsets.length;j+=3) {
+        const i=start+j/3;
+        offset.fromArray(offsets,j).applyQuaternion(turn).add(centre);
+        joint.setXYZ(i,centre.x,centre.y,centre.z);
+        position.setXYZ(i,offset.x,offset.y,offset.z);
+      }
     }
   });
   position.needsUpdate=joint.needsUpdate=true;
-  geometry.computeBoundingSphere();
+  vineBounds(geometry);
 }

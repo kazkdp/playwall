@@ -69,9 +69,11 @@ export function dressWindow(room,w,h,magic,bark,space,stone) {
     growOak(w,h,space,xyz,uv,index,tint);
     magic.heartJoined.value=1;
   }
-  const sockets=treeGarden(w,h,magic.home.value,space,xyz,uv,index,tint,grotto);
+  // Keep structural faces separate, even when all surfaces share one draw.
+  const contact=index.slice();
+  const sockets=treeGarden(w,h,magic.home.value,space,xyz,uv,index,tint,grotto,contact);
   if(grotto) {
-    const sample=reliefField(w,h,space,stone,xyz,uv,index,tint);
+    const sample=reliefField(w,h,space,stone,xyz,contact,tint);
     undergrowth(w,h,space,sample,xyz,uv,index,tint);
   }
   const geo=new BufferGeometry();
@@ -79,6 +81,7 @@ export function dressWindow(room,w,h,magic,bark,space,stone) {
   geo.setAttribute('uv',new Float32BufferAttribute(uv,2));
   geo.setAttribute('pigment',new Float32BufferAttribute(tint,3));
   geo.setIndex(index);
+  geo.userData.barkIndex=new Uint32Array(contact);
   if(grotto) geo.computeVertexNormals();
   const mat=new ShaderMaterial({
     side:DoubleSide,

@@ -7,9 +7,9 @@ import {
 
 import { crownPaths, plantCrown } from './crown.js';
 import { Curve } from 'three';
-import { VINE_COUNT, homeClearance, sideShoots, HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
+import { VINE_COUNT, homeClearance, roomSpread, sideShoots, HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
 import { botany, BLADE } from './vine-botany.js';
-import { seatVines, WOOD_RINGS } from './vine-seat.js';
+import { seatVines, vineBounds, WOOD_RINGS } from './vine-seat.js';
 import { VineRoute } from './vine-routes.js';
 import { GUST, gustAt } from './breeze.js';
 import { BRUSH, brush } from './proximity.js';
@@ -63,21 +63,25 @@ const crownNode=t=>Math.round(t*crownRings)/crownRings;
 const tasselFork=crownNode(.33), sproutFork=crownNode(.55);
 
 export function gardenPaths(w, h, space) {
-  const reach = space?.scanned ? min(.64, space.z1*.34) : .49;
+  const depth = space?.scanned ? min(.64,space.z1*.46) : .49;
   const home = homeLane(w,space);
   const paths = [];
   for (const side of [-1,1]) {
-    const edge = max(.41,w*.5);
+
     const outside = side < 0 ? -space?.x0 : space?.x1;
-    const spread = space?.scanned ? max(.19,min(.44,outside-edge-.06)) : .29;
-    const high = max(.21, h*.34, side>0 ? home.y+.29 : 0);
-    const top = min(max(h*.46+.16,high+.12), (space?.ceilY ?? 1.2)-.065);
+    const limit=space?.scanned ? outside-.132 : Infinity;
+    const reach=limit<.47 ? min(.155,depth) : depth;
+    const edge=min(max(.41,w*.5),limit-.045);
+    const spread=space?.scanned ? min(.44,(limit-edge)/1.25) : .29;
+    const ceiling=(space?.ceilY??1.2)-.115;
+    const high = min(ceiling-.028,max(.21, h*.34, side>0 ? home.y+.29 : 0));
+    const top = min(max(h*.46+.16,high+.12), ceiling);
     const a = side < 0 ? -.046 : .02;
     // An asymmetric coil, an offshoot carrying a pendant flower, and a hanging side stem.
     const curve = points => new CatmullRomCurve3(points.map(([x,y,z]) =>
-      new Vector3(side*(edge+x*spread), y, z*reach)));
+      new Vector3(side*(edge+x*spread), min(ceiling,y), z*reach)));
     const crown = curve([
-      [(.455*w-edge)/spread,.38*h,.028], [-.03,high+.02,.078],
+      [(min(.455*w,limit)-edge)/spread,.38*h,.028], [-.03,high+.02,.078],
       [.19,high+a,.19],[.46,high+.037+a,.31],[.65,top-.04,.47],
       [.91,top,.61],[1,top-.068,.77],[.85,top-.133,.85],
       [.66,top-.10,.89],[.71,top-.052,.92],
@@ -103,7 +107,8 @@ export function gardenPaths(w, h, space) {
       const fork=.6875;
       const short=[fork,.79,.91,1].map((v,i)=>{
         const q=crown.getPointAt(v);
-        q.y-=.021*i;
+        q.y-=min(.018*i,.038);
+        q.z=min(q.z,max(.024,space.z1-.229));
         return q;
       });
       shoots.push({slot:Number(side>0),fork,path:new CatmullRomCurve3(short),compact:true});
@@ -113,7 +118,7 @@ export function gardenPaths(w, h, space) {
       shoot.begin=shoot.route.split;
       shoot.end=1;
     }
-    paths.push({side,crown,tassel,drape,shoots});
+    paths.push({side,crown,tassel,drape,shoots,limit,ceiling});
   }
   return paths;
 }
@@ -137,7 +142,20 @@ export function growGarden(room, paths, magic, bark, space) {
   // level-earned growth share the same joints and wind.
   let channel=0, slot=-1, distance=0, stripe=0, weight=0;
   const pathsUV=[],bindings=[];
-  const {leaf,bell,curl}=botany(surface,vertex,!!magic.oakGrain.value);
+  const flora=botany(surface,vertex,!!magic.oakGrain.value);
+  const spread=roomSpread(space,magic.home.value);
+  function leaf(p,dir,size,delay,wind,...rest) {
+    const length=spread(p,size,wind,dir);
+    if(length>=.014) return flora.leaf(p,dir,length,delay,wind,...rest);
+  }
+  function bell(p,size,delay,wind,...rest) {
+    const length=spread(p,size,wind);
+    if(length>=.015) flora.bell(p,length,delay,wind,...rest);
+  }
+  function curl(p,dir,size,delay,wind,id) {
+    const length=spread(p,size,wind);
+    if(length>=.026) flora.curl(p,dir,length,delay,wind,id);
+  }
   // Base growth, season and eight independently fed shoots. Each surface
   // starts at its first row. All later rows open at the same time or later.
   const queues=Array.from({length:2+VINE_COUNT},()=>[]);
@@ -165,11 +183,12 @@ export function growGarden(room, paths, magic, bark, space) {
     const driver=channel<6 ? 0 : slot<0 ? 1 : slot+2;
     queues[driver].push({start:motion[4*offset]-channel,first,end:indices.length});
   }
-  for (const {side,crown,tassel,drape,shoots} of paths) {
+  for (const {side,crown,tassel,drape,shoots,limit,ceiling} of paths) {
     const fork=crown.getPointAt(sproutFork);
     const shoot=new CatmullRomCurve3([[0,0,0],[.03,.04,.075],[-.026,.086,.17],
       [-.057,.047,.237],[-.023,.015,.28],[.011,.042,.27]].map(([x,y,z])=>
-        new Vector3(fork.x+x*side,fork.y+y,fork.z+z)));
+        new Vector3(side*min(limit,side*fork.x+x),min(ceiling,fork.y+y),
+          fork.z+z*(space?.scanned ? min(1,max(.1,(space.z1-.112-fork.z)/.28)) : 1))));
     let sprig=0;
     for (const [path,begin,end,radius,count,branch] of [
       [crown,0,.66,.021,17],[tassel,.25,.89,.006,10],[drape,.46,.79,.007,13],
@@ -260,7 +279,7 @@ export function growGarden(room, paths, magic, bark, space) {
         const size=(.079+.016*sin(id*3.7))*(1-.34*t);
         const delay=growth(t)+.013, small=!catchDew && (id%5===1 || t>.86);
         const tip=leaf(p,dir,size,delay,wind(t),id,small);
-        if(catchDew) dew.push({tip,joint:p,wind:wind(t),ready:delay+.079,season:earned,slot,weight});
+        if(catchDew && tip) dew.push({tip,joint:p,wind:wind(t),ready:delay+.079,season:earned,slot,weight});
         if(earned && id%3===1 && j<count) {
           const other=dir.clone().applyAxisAngle(tangent,2.19).normalize();
           leaf(p,other,size*.62,delay+.014,wind(t),id+5,true);
@@ -308,6 +327,7 @@ export function growGarden(room, paths, magic, bark, space) {
     geometry.setAttribute(key,new Float32BufferAttribute(data,size));
   }
   geometry.setIndex(indices);
+  vineBounds(geometry);
   // Growth is permanent for this visit. Append only newly opening parts
   // to one draw. The shader still handles each hinge, spell and fade.
   const buffer=geometry.index;

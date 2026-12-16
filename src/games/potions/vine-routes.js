@@ -2,7 +2,7 @@
 // The rack, the tip and the shader all use the same wall-local coordinates.
 import { CatmullRomCurve3, Curve, Vector3 } from 'three';
 import { heartSeat, VINES_PER_SIDE } from './room-garden.js';
-import { trunkRadius } from './tree-shape.js';
+import { trunkRadius, rackFit } from './wall-fit.js';
 
 const {min,max,sin,cos,PI} = Math;
 export const TRAVEL = 5.5;
@@ -18,6 +18,11 @@ export class VineRoute extends Curve {
   constructor(w,h,side,crown,{slot,fork,path}) {
     super();
     const r=trunkRadius(w);
+    const {lowest,highest,scale,pitch,rows,back}=rackFit(w,h);
+    // Keep the rear glass and peg strip free over the full range of eye heights.
+    const glass=(rows===2?1.75:1.41)*pitch+.058;
+    this.depthLimit=p=>Math.abs(p.x)<glass && p.y>=lowest-.114*scale-.054 &&
+      p.y<=highest+.136*scale+.018 ? back-.056 : .204;
     const lane=Math.floor(slot/2);
     const fan=lane/(VINES_PER_SIDE-1)-.5;
     const phase=lane*1.68+side*.37;
