@@ -68,13 +68,13 @@ export function harvestArt(parent,magic) {
   const pose=new Matrix4(), scale=new Vector3(), tint=new Color();
   const angle=new Euler(), spin=new Quaternion();
   function batch(name,geo,capacity=1,options={}) {
-    const {glass=false,water=false,nectar=false,bark=null}=options;
+    const {glass=false,water=false,nectar=false,pool=false,bark=null}=options;
     const data=new InstancedBufferAttribute(new Float32Array(capacity),1).setUsage(DynamicDrawUsage);
     geo.setAttribute('amount',data);
     const material=new ShaderMaterial({
       uniforms:{...magic,atlas:{value:bark}},vertexColors:true,side:DoubleSide,
       transparent:glass,depthWrite:!glass,forceSinglePass:true,
-      defines:glass?{GLASS:1}:water?{LIQUID:1}:nectar?{NECTAR:1}:bark?{BARK:1}:{},
+      defines:glass?{GLASS:1}:water?{LIQUID:1}:pool?{POOL:1}:nectar?{NECTAR:1}:bark?{BARK:1}:{},
       vertexShader:`
         ${HOME_VERTEX}
         attribute float amount;
@@ -85,6 +85,12 @@ export function harvestArt(parent,magic) {
           value=amount;
           st=uv;
           vec3 v=position;
+          #ifdef POOL
+            // Three shallow crests run from the impact point to the bark.
+            float front=amount*1.65-uv.y;
+            float wake=smoothstep(0.,.13,front)*(1.-smoothstep(.16,1.18,front));
+            v.y+=.0032*sin(front*17.)*wake*(1.-uv.y);
+          #endif
           #ifdef LIQUID
             // Compress the cap at the fill plane, keeping a real top surface.
             v.y=min(v.y,-.128+.073*amount);
@@ -151,6 +157,14 @@ export function harvestArt(parent,magic) {
             float sparkle=(1.-smoothstep(.03,.088,length(fract(q)-.5)))*step(.71,seed);
             c=paint*(.86+.6*sun+.53*edge)+vec3(.95,.8,.43)*sparkle;
             c+=vec3(.28,.16,.08)*smoothstep(.94,.99,N.y);
+          #endif
+          #ifdef POOL
+            float front=value*1.65-st.y;
+            float wake=smoothstep(0.,.13,front)*(1.-smoothstep(.16,1.18,front));
+            float crest=pow(max(0.,sin(front*17.)),4.)*wake;
+            float swirl=.5+.5*cos(19.*st.y-time*2.+1.3*sin(12.57*st.x+time));
+            c=paint*(.72+.36*swirl+.5*wake);
+            c+=vec3(1.,.86,.58)*(.98*crest+.18*swirl*swirl+.36*smoothstep(.86,1.,st.y));
           #endif
           #ifdef NECTAR
             float wave=sin(35.*st.y-time*6.+1.7*sin(12.57*st.x+time));

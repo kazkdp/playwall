@@ -173,10 +173,13 @@ export function createGarden(wall,room,w,h,space,ambience) {
   const magic = {
     grips:{value:[new Vector4(0,0,0,0),new Vector4(0,0,0,0)]},
     floorY:{value:space?.floorY ?? -1.4},
+    sapActive:{value:0},
     sap:{value:Array.from({length:6},()=>new Vector4(0,0,0,-1))},
     unfurled:{value:new Float32Array(6)}, load:{value:new Float32Array(6)},
     smoke:{value:Array.from({length:7},()=>new Vector4(0,0,0,0))},
-    berries:{value:Array.from({length:6},()=>({centre:new Vector3(),tint:new Color(),size:0}))},
+    // Six fruiting tips and two airborne vials. A new bud can form on
+    // a branch while its previous harvest is still on the way to the shop.
+    berries:{value:Array.from({length:8},()=>({centre:new Vector3(),tint:new Color(),size:0}))},
     keepsakes:{value:Array.from({length:6},()=>new Color(0))},
     still:{value:new Vector2()}, season:{value:0},
     front:{value:new Vector3()}, lean:{value:new Vector2()}, focus:{value:0}, celebrate:{value:0},
@@ -191,12 +194,12 @@ export function createGarden(wall,room,w,h,space,ambience) {
   const tree = mountTree(wall, w, h, () => frame(w,h,bark), lighting, foliage.cards, magic.home.value);
   dressWindow(room,w,h,magic,bark,atlas,foliage.cards);
   const paths = gardenPaths(w,h,space);
-  const leaves=growGarden(room,paths,magic,atlas,bark);
+  const vines=growGarden(room,paths,magic,atlas,bark);
   const lace=moonlight(room,space,magic);
   const petals = createDrift(room,w,h,space,magic);
   const insects = createButterflies(room,paths,w,h,magic,valley.anchors);
   const wildlife = nectarFlights(room,paths,space,magic);
-  const lights = createWisps(room,w,h,paths,insects.flights,magic,space,valley,leaves);
+  const lights = createWisps(room,w,h,paths,insects.flights,magic,space,valley,vines.dew);
   const tint = new Color(0), tmp = new Color();
   let colors = [];
   let seasonTarget = 0;
@@ -255,7 +258,11 @@ export function createGarden(wall,room,w,h,space,ambience) {
       insects.update(age,colors,dt);
       wildlife.update(age);
       ambience?.(magic,insects.flights,wildlife.hover);
-      lights.update(dt,age,colors);
+    },
+    // Read the current frame's sap, tips and flight poses after the harvest.
+    finishFrame(dt) {
+      vines.reveal();
+      lights.update(dt,magic.time.value,colors);
     },
     dispose() {
       petals.dispose();

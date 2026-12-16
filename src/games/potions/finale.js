@@ -47,6 +47,7 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
     const feeding=tree.jobs.find(j=>j.age>=FEED && j.age<FEED+2.08);
     flower.drawHeart(feeding??flying,t);
     if(flying) flower.fly(flying);
+    magic.sapActive.value=0;
     for(const v of magic.sap.value) v.w=-1;
     magic.load.value.fill(0);
     for(const fruit of magic.berries.value) fruit.size=0;
@@ -58,6 +59,7 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
       if(d<.61) magic.growth.value=Math.max(magic.growth.value,.64*ease(0,.43,d));
       if(d>=0 && d<1.41) {
         dye.setHex(j.hex);
+        magic.sapActive.value=1;
         magic.sap.value[j.slot].set(dye.r,dye.g,dye.b,d);
         if(!branch.fallback) {
           const u=ease(.32+.20*branch.fork,.98,d);
@@ -83,12 +85,7 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
       if(after<0) {
         const swing=.095*Math.sin(2.6*t+j.slot)*(1-ease(1.52,PLUCK,j.trip));
         const fill=ease(RIPE-.88,RIPE,j.age);
-        flower.fruit(grip,j.hex,k*growing,fill,swing);
-        const berry=magic.berries.value[j.slot];
-        berry.centre.copy(grip);
-        berry.centre.y-=flower.centreDrop()*k*growing;
-        berry.tint.setHex(j.hex);
-        berry.size=k*growing*fill;
+        flower.fruit(grip,j.hex,k*growing,fill,swing,0,magic.berries.value[j.slot]);
       }
       courier(j,grip,t,reach);
     }

@@ -88,7 +88,9 @@ export function gardenPaths(w, h, space) {
     ]);
     const r=trunkRadius(w);
     const wood=new CatmullRomCurve3([
-      new Vector3(...heartSeat(w,h)).add(new Vector3(side*.049,.017,-.052)),
+      // Bury the open end in the solid rear wall of the hollow. The
+      // inner face at x=±49 mm reaches z=-50 mm, before the stem radius.
+      new Vector3(...heartSeat(w,h)).add(new Vector3(side*.049,.028,-.093)),
       new Vector3(-r*.51+side*.057,-.35*h,.016),
       new Vector3(side*r*.56,-.19*h,.004),
       new Vector3(side*r*.79,.063*h,.013),
@@ -123,6 +125,9 @@ export function growGarden(room, paths, magic, atlas, bark) {
   // level-earned growth share the same joints and wind.
   let channel=0, route=-9, distance=0, stripe=0;
   const pathsUV=[];
+  // Base growth, season and six independently fed shoots. Each surface
+  // starts at its first row. All later rows open at the same time or later.
+  const queues=Array.from({length:8},()=>[]);
   // Position is the fully open vertex. Each leaf and petal expands from its
   // own joint, while stem rings expand from a continuous moving tip.
   function vertex(p, base, hex, light, start, span, wind, glow=0, s=0, t=-1) {
@@ -135,7 +140,7 @@ export function growGarden(room, paths, magic, atlas, bark) {
     pathsUV.push(route,distance,stripe);
   }
   function surface(cols, rows, write) {
-    const offset = xyz.length/3;
+    const offset = xyz.length/3, first=indices.length;
     for (let j=0; j<=rows; j++) for (let i=0; i<=cols; i++) {
       write(i/cols,j/rows);
       if (i && j) {
@@ -143,6 +148,8 @@ export function growGarden(room, paths, magic, atlas, bark) {
         indices.push(a,a+1,p,a,p,p-1);
       }
     }
+    const driver=channel<6 ? 0 : route<0 ? 1 : route+2;
+    queues[driver].push({start:motion[4*offset]-channel,first,end:indices.length});
   }
   function leaf(base, dir, size, delay, wind, seed, catchDew=false) {
     const across = new Vector3(-dir.y,dir.x,0).normalize();
@@ -282,6 +289,32 @@ export function growGarden(room, paths, magic, atlas, bark) {
     geometry.setAttribute(key,new Float32BufferAttribute(data,size));
   }
   geometry.setIndex(indices);
+  // Growth is permanent for this visit. Append only newly opening parts
+  // to one draw. The shader still handles each hinge, spell and fade.
+  const buffer=geometry.index;
+  let original=buffer.array.slice(), used=0;
+  for(const q of queues) q.sort((a,b)=>b.start-a.start);
+  function reveal() {
+    if(!original) return;
+    const before=used;
+    for(let i=0;i<queues.length;i++) {
+      const q=queues[i];
+      const progress=i===0 ? magic.growth.value : i===1 ? magic.season.value
+        : max(magic.season.value,magic.unfurled.value[i-2]);
+      while(q.length && q.at(-1).start<=progress+.00001) {
+        const {first,end}=q.pop();
+        buffer.array.set(original.subarray(first,end),used);
+        used+=end-first;
+      }
+    }
+    if(used===before) return;
+    geometry.setDrawRange(0,used);
+    buffer.addUpdateRange(before,used-before);
+    buffer.needsUpdate=true;
+    if(used===original.length) original=null;
+  }
+  geometry.setDrawRange(0,0);
+  reveal();
   const mat = new ShaderMaterial({
     uniforms:{...magic,botanical:{value:atlas},bark:{value:bark}}, side:DoubleSide,
     vertexShader:`
@@ -290,6 +323,7 @@ export function growGarden(room, paths, magic, atlas, bark) {
       attribute vec4 motion;
       attribute vec3 routeUV;
       uniform vec4 sap[6];
+      uniform float sapActive;
       uniform float unfurled[6], load[6];
       ${WINDOW_LIGHT}
       ${BRUSH}
@@ -318,8 +352,9 @@ export function growGarden(room, paths, magic, atlas, bark) {
         // Each packet runs along the fibres of one continuous route.
         // Shared wood carries only the packet up to its branch point.
         vec3 sapLight=vec3(0.);
-        if(slot>=-2) {
+        if(sapActive>.5 && slot>=-2) {
           for(int i=0;i<6;i++){
+            if(sap[i].w<0.) continue;
             if(slot>=0 ? i!=slot : (i%2!=(-slot-1) || routeUV.y>.3825+.0375*float(i/2))) continue;
             float delta=sap[i].w-routeUV.y;
             float front=1.-smoothstep(.015,.095,abs(delta));
@@ -414,5 +449,5 @@ export function growGarden(room, paths, magic, atlas, bark) {
   const vines = new Mesh(geometry,mat);
   vines.name = 'Bellflower vines';
   room.add(vines);
-  return dew;
+  return {dew,reveal};
 }

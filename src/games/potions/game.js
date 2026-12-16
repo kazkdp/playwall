@@ -344,6 +344,7 @@ export default {
 
       // Target lip glowing halo ring
       const haloMat = new MeshBasicMaterial({
+        forceSinglePass: true,
         color: 0xffffff,
         transparent: true,
         opacity: 0,
@@ -381,6 +382,7 @@ export default {
         liq, liqBackMesh, liqFrontMesh,
         meniscusMat,
         meniscusMesh,
+        glassBackMesh, glassFrontMesh, collar, aura, halo, rackDetail: false,
         glassBackMat,
         glassFrontMat,
         glowMat,
@@ -715,10 +717,27 @@ export default {
       const targetAura = fill > 0.02 ? (0.14 + 0.12 * fill + 0.10 * b.hover + 0.14 * b.targetGlow + 0.46 * flash) : 0;
       b.glowMat.opacity += (targetAura - b.glowMat.opacity) * Math.min(1, dt * 10);
 
+      b.aura.visible = b.glowMat.opacity > .001;
+      b.halo.visible = b.haloMat.opacity > .001;
+
       b.bounceVel += (-180 * b.bounceY - 14 * b.bounceVel) * dt;
       b.bounceY += b.bounceVel * dt;
       const hoverLift = b.state === 'rack' ? b.hover * 0.007 + (b.done ? 0.006 + Math.sin(timeTotal * 3 + b.index) * 0.005 : 0) : 0;
       b.visual.position.set(0, b.bounceY + hoverLift, 0);
+    }
+
+    function selectBottleDetail(b, eye) {
+      // Hysteresis prevents a visible switch on each side of a small head sway.
+      const resting = b.state === 'rack' && !b.held && b.hover < .01 && b.arrivalCap === 1
+        && b !== activePour?.dst && b.targetGlow < .01;
+      const reduced = resting && eye && eye.distanceTo(b.root.position) > (b.rackDetail ? .56 : .66);
+      if (b.rackDetail === !!reduced) return;
+      b.rackDetail = !!reduced;
+      const model = reduced ? geos.rack : geos;
+      b.glassBackMesh.geometry = b.glassFrontMesh.geometry = model.glassGeo;
+      b.liqBackMesh.geometry = b.liqFrontMesh.geometry = model.liquidGeo;
+      b.meniscusMesh.geometry = model.meniscusGeo;
+      b.collar.geometry = model.collarGeo;
     }
 
     function visibleFill(b) {
@@ -1180,6 +1199,7 @@ export default {
         potionLight.intensity += (wantLightIntensity - potionLight.intensity) * Math.min(1, dt * 10);
 
         finale.update(dt);
+        shelf.finishFrame(dt);
         // ---- Bottles: return home, fly, bubble ----
         for (const b of bottles) {
           if (b.state === 'gone' || !b.root.visible) continue;
@@ -1217,6 +1237,7 @@ export default {
             b.proxy.quaternion.copy(b.root.quaternion);
           }
           if (!b.held) advanceLiquid(b, dt);
+          selectBottleDetail(b, headPos);
           updateBottleSlosh(b, dt);
         }
 
@@ -1263,6 +1284,7 @@ export default {
           const hasColor = b.units.length > 0 && !b.hidden[b.units.length - 1];
           if (hasColor) b.poolMat.color.setHex(POTION_COLORS[b.units[b.units.length - 1] % POTION_COLORS.length].hex);
           b.poolMat.opacity = hasColor ? (0.18 + 0.3 * fill) * k : 0;
+          b.pool.visible = b.poolMat.opacity > .001;
           b.pool.scale.set(size*1.29, size*(.72+.21*fill), 1).multiplyScalar(b.visual.scale.x);
         }
 
@@ -1299,6 +1321,7 @@ export default {
           jet.geo.dispose();
           jet.mat.dispose();
         }
+        for (const geometry of Object.values(geos.rack)) geometry.dispose();
         geos.glassGeo.dispose();
         geos.liquidGeo.dispose();
         geos.meniscusGeo.dispose();

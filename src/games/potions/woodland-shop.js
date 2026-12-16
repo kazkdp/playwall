@@ -104,12 +104,12 @@ export function woodlandShop(art,flower,fit,magic) {
   paws.oval(0,0,.008,.012,.011,.021,0xab653c);
   plume.oval(0,.065,-.038,.037,.079,.041,0xd66a24,-.034);
   plume.oval(0,.126,-.053,.034,.036,.037,0xffbc60);
-  festive.oval(0,0,0,.012,.017,.011,0xffcb61);
+  festive.oval(0,0,0,.012,.017,.011,0xfff8d7,0,8);
   const feet=art.batch('Paw',paws.geometry(),10),tail=art.batch('Tail',plume.geometry(),4);
   const clients=species.map((name,i)=>art.batch(name,customer(i),4));
   const candles=art.batch('Window lamps',festive.geometry(),18);
   const walkFrame=new Matrix4(),rot=new Euler(),q=new Quaternion(),scale=new Vector3();
-  const p=new Vector3(),zero=new Vector3(),c=new Color();
+  const p=new Vector3(),zero=new Vector3(),c=new Color(),dye=new Color();
   const beds=POTION_COLORS.map(({hex},i)=>{
     const side=i%2 ? 1 : -1;
     const d=1.06+.105*i;
@@ -186,10 +186,21 @@ export function woodlandShop(art,flower,fit,magic) {
       }
     }
     panel(p.set(-.10,.002,.086),[0,-1.4*opened,0],1,0xffffff,0,frame);
+    // Seat each lamp in a scallop of the fabric, clear of the door.
+    // The procedural stall has only the left awning. The bake has both.
+    const twin=art.baked('Shop');
     const total=tree.count;
-    for(let i=0;i<min(10,total);i++) {
-      const a=i*.66;
-      candles(p.set(-.37+.081*i,.428+.062*sin(a),.17),null,.85+.16*cos(a+t),0xffffff,0,frame);
+    const recent=tree.jobs.findLast(j=>j.delivered && j.trip<ARRIVE+1.1);
+    for(let i=0;i<min(twin?10:5,total);i++) {
+      const side=twin && i%2 ? 1 : -1;
+      const col=twin ? Math.floor(i/2) : i;
+      const x=twin ? side*(.20+.05*col) : -.38+.078*col;
+      const hit=recent && i===(total-1)%(twin?10:5);
+      const flash=hit ? 1-ease(.12,1.1,recent.trip-ARRIVE) : 0;
+      c.setHex(0xffb442);
+      if(hit) c.lerp(dye.setHex(recent.hex),flash);
+      candles(p.set(x,twin?.300:.277,twin?.229:.236),null,
+        .85+.07*cos(t*2+i)+.32*flash,c.multiplyScalar(1.25+flash),0,frame);
     }
     for(const bed of beds){
       let shared=tree.stock.get(bed.hex)??0;

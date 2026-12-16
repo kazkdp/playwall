@@ -39,6 +39,9 @@
 - harvest-art.js imports art/harvest.glb via a static Vite URL. Antigravity's 15 meshes share one 2048² atlas and total 13,201 triangles. Keep the file present at build time. The IWSDK main-thread transaction upgrades procedural parts in place and rolls back after staging settles.
 - The calyx grip is 10 mm above the exported origin. Keep the 128 mm extension and petal retraction in orchard-flower.js and finale.js aligned with couriers.js. Leave 140 mm for the hanging vial plus 26 mm branch sag. Shop stock sits at local Y .130 and Z .113. valley-art.js samples fitted flagstones once and shares the height profile with the customers.
 
+- Keep shelf.finishFrame(dt) after finale.update(dt). This appends newly opening vine surfaces to a single index buffer and reads current fruit, courier and sap poses for the light batch. The loop apex and leaf pivot share ROTOR_SEAT. The splash starts at jet contact. Shop bulbs sit on the two awnings.
+- shelf.js batches rods, pads and ring colours. Full glass detail returns when held, targeted, hovering or within .56 m. At rest past .66 m the same profiles use 32 sectors. Keep the grab capsules and liquid simulation independent of mesh detail.
+
 ## Sound
 - audio.js synthesises Web Audio through the SDK listener. It owns nine positional emitters per visit, one for flowing liquid, six shared by short cues and two for falls and leaves. The stereo fallback uses a private return to kit.js. Never close the shared context.
 - game.js sends flow, receiving fill, drop height, viscosity and arrival surges. Source glugs and receiver impacts use separate positions. Pitch follows glass fill. The return clink coincides with shelf contact. The pour and garden fade if XR frames stop. Exit disconnects all emitters.
@@ -47,8 +50,10 @@
 ## Checks and handoff
 - 40 Potion Pour tests and the production build passed with the delivered GLB. Before the final art arrived, IWER exercised a simulated hold through another bottle's launch, release, next rack, two deliveries and Home. A separate desktop run used simulated pours to solve the first puzzle, undo after delivery and solve again. Six simultaneous seals all reached the shop.
 - Desktop checks covered growth, stem attachment and water coverage at ten wall sizes. The Home ring and cord matched isolated pixels across 96 simulated eye views during harvest. With the delivered bake, both reference layouts exercised all 15 parts, all six vial pickups and the full delivery queue in desktop Chromium. No physical Quest verification yet.
+- Chromium single-view measurements with simulated inputs and baked art reduced compact entry from 94 draws / 181,348 triangles to 71 / 126,936, and busy trade from 175 / 273,956 to 125 / 250,304. No headset timing inferred. Both layouts passed the rotor attachment, glass distance, pour, undo and delivery checks.
 - Run node --test src/games/potions/*.test.js tests/potions-*.test.js and npm run build for this milestone. Run the full repository tests and build before publishing.
 
 ## Next
 1. Playtest the baked branch on Quest before release. Inspect the heart lip, fruit grip, returning wings, perch, shop stock, paw contact and small customer silhouettes.
 2. Check close leans and both eyes, especially at Home, the water bank, tree joins and hanging tips. Compare rounds 1, 5 and 10 in passthrough. Check simultaneous pours, delivery colours, audio and frame pacing with the final art.
+3. Profile the full canopy and glass on Quest before cutting detail. Look for a hitch on first harvest and check texture memory after returning Home.

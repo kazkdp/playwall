@@ -6,10 +6,11 @@
 //   4: Liquid front wall (FrontSide, transparent Beer-Lambert jewel body + near-depth bubbles + caustics)
 //   5: Outer glass front wall (MeshPhysicalMaterial PBR + IWSDK room IBL + 360° graduation rings)
 import {
-  LatheGeometry, PlaneGeometry, BufferGeometry, Float32BufferAttribute,
+  LatheGeometry, TorusGeometry, PlaneGeometry, BufferGeometry, Float32BufferAttribute,
   MeshPhysicalMaterial, MeshStandardMaterial, Vector2, Vector3, Vector4, Matrix4, ShaderMaterial, Color,
   DoubleSide, FrontSide, BackSide,
 } from '@iwsdk/core';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ROOM_REFLECTION } from './optics.js';
 import { CAVITY, FILM_SAMPLES, LIQUID_RADIUS, LIQUID_MIN_Y, LIQUID_MAX_Y, LIP_Y, LIP_INNER_R } from './liquid-physics.js';
 
@@ -17,6 +18,8 @@ import { CAVITY, FILM_SAMPLES, LIQUID_RADIUS, LIQUID_MIN_Y, LIQUID_MAX_Y, LIP_Y,
 export const BOTTLE_BOTTOM_Y    = -0.114; // thick solid glass pedestal bottom
 export const BOTTLE_LOCAL_LIP_Y = LIP_Y;
 export const BOTTLE_OUTER_R     =  0.034; // 6.8 cm outer tube diameter
+
+export const ROTOR_SEAT = .035;
 
 export function createBottleGeometries() {
   // Slightly recessed punt, two bevels at the heel, cylindrical measuring
@@ -69,11 +72,26 @@ export function createBottleGeometries() {
     new Vector2(0.013,   0.025),
     new Vector2(0.000,   0.025),
   ];
-  const corkGeo = new LatheGeometry(corkPts, 36);
+  const stopper = new LatheGeometry(corkPts, 36);
+  // Sink the feet of a brass loop into the seal. Its apex is also the
+  // rotor bearing, so the blades stay attached through the whole tilt.
+  const loop = new TorusGeometry(ROTOR_SEAT-.024,.00225,6,14,Math.PI)
+    .translate(0,.024,0);
+  const corkGeo = mergeGeometries([stopper,loop]);
+  stopper.dispose();
+  loop.dispose();
 
   // Parameter grid for the short sheet curling over the rim.
   const rimGeo = new PlaneGeometry(1, 1, 18, 14);
-  return { glassGeo, liquidGeo, meniscusGeo, collarGeo, corkGeo, rimGeo };
+  // Resting glass retains every bevel and the exact cavity profile.
+  // At 32 sectors the outer chord falls less than 0.17 mm inside the rim.
+  const rack = {
+    glassGeo: new LatheGeometry(glassPts, 32),
+    liquidGeo: new LatheGeometry(liqPts, 32),
+    meniscusGeo: buildMeniscusDiscGeometry(.13, 14, 32),
+    collarGeo: new LatheGeometry(collarGeo.parameters.points, 28),
+  };
+  return { glassGeo, liquidGeo, meniscusGeo, collarGeo, corkGeo, rimGeo, rack };
 }
 
 // The cork and stamped wax share one draw. The seal is readable from
@@ -102,8 +120,10 @@ export function createStopperMaterial(liquid) {
         stamp += 1.0 - smoothstep(0.00025, 0.00085, abs(r - 0.011));
         vec3 seal = mix(uSeal * 0.65 + vec3(0.015), vec3(1.0, 0.67, 0.22), stamp);
         diffuseColor.rgb = mix(diffuseColor.rgb, seal, wax);
+        if(vStopper.y>.025) diffuseColor.rgb=vec3(1.,.61,.095);
       `)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.32, wax);');
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.32, wax);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nif(vStopper.y>.025) metalnessFactor=.58;');
   };
   return mat;
 }

@@ -1,5 +1,6 @@
 import { Color, Matrix4, Quaternion, Vector3 } from '@iwsdk/core';
 import { sculpt } from './harvest-art.js';
+import { ROTOR_SEAT } from './liquid-shader.js';
 import { FLIGHT } from './harvest-cycle.js';
 
 export const STEM_REACH=.128;
@@ -72,8 +73,8 @@ export function orchardFlower(art,seat,bark) {
   const pool=sculpt(), filament=sculpt(), leaf=sculpt(), petal=sculpt();
   // The front lip dips below the centre. Roll the edge down into
   // the cavity so the liquid cannot project out over the bark.
-  pool.surface(48,12,(u,v,add)=>add(.078*v*cos(tau*u),-.014*v**6,.060*v*sin(tau*u),0xffffff,u,v));
-  const nectar=art.batch('Living nectar',pool.geometry(),1,{nectar:true});
+  pool.surface(48,18,(u,v,add)=>add(.078*v*cos(tau*u),-.014*v**6,.060*v*sin(tau*u),0xffffff,u,v));
+  const nectar=art.batch('Living nectar',pool.geometry(),1,{pool:true});
   filament.surface(10,16,(u,v,add)=>{
     const r=.005*(1.28-.53*v+.086*cos(v*21));
     add(r*cos(tau*u),-v,r*sin(tau*u),0xffffff,u,v);
@@ -123,13 +124,18 @@ export function orchardFlower(art,seat,bark) {
   // The baked hook's arch crosses 10 mm above the asset origin. Rotate
   // around that contact in flight, then around the belly in a pair of paws.
   const centreDrop=()=>art.baked('Calyx') ? .095 : .085;
-  function fruit(at,hex,size,fill=1,swing=0,cradled=0) {
+  function fruit(at,hex,size,fill=1,swing=0,cradled=0,light=null) {
     if(size<.012) return;
     q.setFromAxisAngle(axis,swing);
     pivot.set(0,(.085-centreDrop()*(1-cradled))*size,0).applyQuaternion(q).add(at);
     calyx(pivot,q,size);
     if(fill>.002) juice(pivot,q,size,hex,fill);
     glass(pivot,q,size);
+    if(light) {
+      light.centre.set(0,-.085*size,0).applyQuaternion(q).add(pivot);
+      light.tint.setHex(hex);
+      light.size=size*fill;
+    }
   }
   function flower(at,dye,size,open,phase) {
     if(size<.005) return;
@@ -148,7 +154,19 @@ export function orchardFlower(art,seat,bark) {
     heart(seat,null);
     poolDye.copy(gold);
     if(job) poolDye.lerp(tint.setHex(job.hex),ease(1.29,1.48,age)*(1-ease(2.36,3.42,age)));
-    nectar(seat,null,1,poolDye,pour+.24*sin(t*3));
+    const impact=age-1.47;
+    nectar(seat,null,1,poolDye,impact);
+    // Beads land inside the hollow. The same fire batch carries the splash.
+    if(impact>0 && impact<.59) for(let i=0;i<11;i++) {
+      const v=(impact-.016*i)/(.31+.09*cos(i*4));
+      if(v<=0 || v>=1) continue;
+      const a=i*2.4;
+      p.copy(seat);
+      p.x+=.052*v*cos(a);
+      p.z+=.042*v*sin(a);
+      p.y+=(.18+.071*sin(i*7))*v*(1-v);
+      spark(p,null,.0037*sin(PI*v),i%3 ? poolDye : warm);
+    }
     for(let i=0;i<13;i++) {
       const v=(t*(.41+.18*cos(i))+i*.618034)%1,a=t+i*2.4;
       p.copy(seat);
@@ -181,12 +199,12 @@ export function orchardFlower(art,seat,bark) {
     anchor.set(0,.136*size,0).applyQuaternion(b.root.quaternion);
     b.root.position.x+=(seat.x-anchor.x-b.root.position.x)*tip;
     b.root.position.y+=end*.044;
-    b.cork.position.x=-.065*tip;
+    b.cork.position.x=-.084*tip;
     b.cork.position.y=.132+.034*tip;
-    b.cork.scale.setScalar(1-.52*tip);
-    p.copy(b.cork.position); p.y+=.018*(1-.52*tip);
+    b.cork.scale.setScalar(1-.25*tip);
+    p.copy(b.cork.position); p.y+=ROTOR_SEAT*b.cork.scale.y;
     frame.compose(b.root.position,b.root.quaternion,scale.setScalar(size));
-    for(let i=0;i<3;i++) rotor(p,[.08,age*23+tau*i/3,.13],(.3+.7*lift)*(1-.62*tip),0xffffff,0,frame);
+    for(let i=0;i<3;i++) rotor(p,[.08,age*23+tau*i/3,.13],(.3+.7*lift)*(1-.29*tip),0xffffff,0,frame);
     const head=ease(1.34,1.47,age),tail=ease(1.86,1.99,age);
     if(head>tail) {
       p.copy(b.root.position).add(anchor);

@@ -109,7 +109,10 @@ export function couriers(art,flower,w,h,space,magic,fit,{perch,cargoScale}) {
         wing(socket,[.16*cos(beat),0,side*stroke],[side,1,1],0xffffff,0,frame);
       }
       if(leaving && a<ARRIVE) {
-        flower.fruit(p,j.hex,k*miniature,1,.27*sin((a-PLUCK)*8)*sin(PI*u));
+        const lights=magic.berries.value;
+        const cargo=lights[6].size ? lights[7] : lights[6];
+        cargo.id=j.id;
+        flower.fruit(p,j.hex,k*miniature,1,.27*sin((a-PLUCK)*8)*sin(PI*u),0,cargo);
       }
     }
   }

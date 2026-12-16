@@ -58,7 +58,10 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, lea
   // Roaming lights, flowers, wing trails, mist/halos, six simultaneous
   // streams, spray, embers, gold pollen and two five-star constellations.
   const pollen=144;
-  const capacity = leaves.length*SPARKS+2*swarmSize+72+pollen+6*paths.length+4*flights.length+16+6*9+10+12+12+2*17+6*2;
+  // At most two birds. Freeze sparks in room space as the vial passes.
+  const trail=Array.from({length:20},()=>({at:new Vector3(),tint:new Color(),born:-1,size:0}));
+  let cursor=0, nextSpark=0;
+  const capacity = trail.length+leaves.length*SPARKS+2*swarmSize+72+pollen+6*paths.length+4*flights.length+16+6*9+10+12+12+2*17+magic.berries.value.length*2;
   const geo = new PlaneGeometry(1,1);
   const style = new InstancedBufferAttribute(new Float32Array(capacity*3),3);
   geo.setAttribute('style',style.setUsage(DynamicDrawUsage));
@@ -280,14 +283,36 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, lea
         light(p,f.side<0?mist:honey,.025,f.size*(.73-j*.15));
       }
     }
-    for(const {centre,tint,size} of magic.berries.value) {
+    const emit=t>=nextSpark;
+    if(emit) nextSpark=t+.032;
+    for(const {centre,tint,size,id} of magic.berries.value) {
       if(size<.05) continue;
-      light(centre,tint,.28*size,.59+.08*sin(2.8*t+centre.x*6),-1);
+      const airborne=id!==undefined;
+      const strength=airborne ? quiet : 1;
+      light(centre,tint,.28*size,strength*(.59+.08*sin(2.8*t+centre.x*6)),-1);
+      if(airborne && emit && size>.14) {
+        const spark=trail[cursor];
+        cursor=(cursor+1)%trail.length;
+        spark.at.copy(centre);
+        spark.tint.copy(tint);
+        spark.born=t;
+        spark.size=size;
+        spark.phase=t*27+id*3;
+      }
       p.copy(centre);
       p.y+=.018*size;
       p.z+=.044*size;
       p.x-=.021*size;
-      light(p,white,.064*size,.58+.31*sin(t*3.2+centre.z*4),1,t*.37);
+      light(p,white,.064*size,strength*(.58+.31*sin(t*3.2+centre.z*4)),1,t*.37);
+    }
+    for(const spark of trail) {
+      const u=(t-spark.born)/.31;
+      if(u>=1) continue;
+      p.copy(spark.at);
+      p.x+=u*.027*cos(spark.phase);
+      p.y+=u*(.035*sin(spark.phase)-.062*u);
+      const flash=sin(spark.phase)>.64;
+      light(p,spark.tint,(flash?.065:.043)*spark.size,quiet*.88*(1-u),flash?1:0,spark.phase+u);
     }
     // Follow the socket, crown fork and pendant on the very same splines
     // that drive the wood. A small halo marks the advancing flow.
