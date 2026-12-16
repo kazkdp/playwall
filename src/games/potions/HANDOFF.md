@@ -1,10 +1,10 @@
 # Potion Pour handover
 
 ## Start here
-- Changes after fad48c0 add overlapping bottle flights, four short canopy shoots and modelled wall foliage. Verify the deployed revision in Build and publish PlayWall on main. Levels 1–2 use two colours. Level 14 onwards has six colours and two spare bottles.
-- Stay inside src/games/potions and its tests. Follow AGENTS.md. Preserve the valley, shelves, hanging gems, reveal lanterns, existing puzzle rules, passthrough and Home pull. Kas wants growing vines above and beside the player. No floor runners, separate pot, crown wren or mushroom picker.
+- Quest prototype at /playwall/?potions=grotto (append &v=BUILD_ID for a fresh load). Select Potion Pour. Plain URL keeps the woodland from 3ea974d. The black interior is intentional pending the headset review. Do not commission Blender models yet.
+- Follow AGENTS.md. Only edit src/games/potions and its tests. Preserve both modes, the playable shelves, Home, passthrough, lanterns, gem progress, overhead vines and puzzle rules. No floor runners, separate pot, crown wren or customers. Two colours at levels 1–2, six plus two spares from 14.
 - Antigravity owns Blender. SPRING-BRIEF.md matches the extracted kit on branch potions/antigravity-12 in src/games/potions/antigravity-12/. Fetch that folder separately. Keep the ZIP and packed Blender masters outside Git. HARVEST-BRIEF.md covers the current harvest parts.
-
+- In grotto mode garden.js skips the valley, shop and tree GLBs. grotto-shape.js and grotto.js build one stone mesh including the 3 m return, with shared local grain, per-eye clipping behind Z=0 and a Home recess. grotto-oak.js joins the hollow to the procedural trunk in living-edge.js. The courier fades with its cargo and returns to the right ledge.
 ## Stage and window
 - Use wall-local metres, +Y up, +Z towards the room. PlayWall unfolds the wall group. game.js synchronises the separate stageRoot for shelf props, hands, bottles and effects. Preserve passthrough and SDK ownership.
 - index.js uses walnut accent 0x493324. hideWallOutline is active only during play. living-edge.js batches the rim with tree-garden.js wood, stems, folded leaves and flowers. The botanical atlas stays inside the valley. The hub and transitions keep their outline.
@@ -48,12 +48,12 @@
 - Overlapping seals share one melody for 440 ms. The heart, bloom, pluck and shop each have positional cues. Every fifth clear plays a longer phrase.
 
 ## Checks and handoff
-- 57 Potion Pour tests and production build passed locally. Two desktop simulations each ran 21 rounds, used all eight tips, delivered ten vials and opened six lilies. A new pour landed while two or six previous bottles flew on both widths. Undo and GLB failure fallback checked. No Quest verification of this update yet.
+- Grotto passed 59 game tests, 196 project tests and the build. Both desktop sizes ran 21 rounds and 10 deliveries, all eight tips. Home matched 96 isolated views. No Quest verification yet.
+- Woodland baseline at 3ea974d passed 57 game tests and built locally. Two desktop simulations each ran 21 rounds, used all eight tips, delivered ten vials and opened six lilies. A new pour landed while two or six previous bottles flew on both widths. Undo and GLB failure fallback checked.
 - Ten simulated wall sizes checked leaf joints, lantern clearance and pond edges. The Home ring and cord matched isolated pixels in 96 simulated eye views. Camera checks in this pass covered compact and wide walls with and without a scan.
 - The vine canopy stays in one draw, about 75–77k triangles on the reference walls with room overhead. Dormant vines submit no geometry. Keep foreground branches and blossoms behind the glass. Watch total geometry at full growth. Water remains one draw with no waterfall.
 - Run node --test src/games/potions/*.test.js tests/potions-*.test.js and npm run build for this milestone. Run the full repository tests and build before publishing.
-
 ## Next
-1. Check the new canopy, trunk silhouette and leaves at an angle on Quest. For a future sculpt, carry a single flared trunk into asymmetric limbs around the openings. Obtain the missing packed masters for Blender edits.
-2. Finish two bottles together, grab the next rack while the old pair are in flight and go Home mid-pour. Check for overlap with the shop or hands and confirm a clean return.
-3. Profile first load, full canopy, glass, first harvest and texture memory after returning Home. One tree and valley pair adds about 3.5 MB over the prior pair before compression.
+1. On Quest lean to each side to judge whether the room stone turns naturally into the cave, the fork reads as a tree and the heart feels connected. Compare compact and wide walls.
+2. Check the Home pull, back glass, fruit retrieval and simultaneous bottle handoff on hardware. Profile the mature canopy. The desktop checks cannot verify Quest performance.
+3. After feedback, decide the blockout dimensions before briefing Antigravity on TreeHero and the mossy boulder kit. Cave contents are deferred.

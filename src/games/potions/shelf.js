@@ -220,7 +220,7 @@ function makeHangingLantern(side,w,h,home) {
 }
 
 // Six pendants take the place of the level plate. All links share a draw call.
-function makePendants(wall, w, h, light) {
+function makePendants(wall, w, h, light, grotto) {
   const brass = new MeshStandardMaterial({
     color: BRASS, roughness: 0.32, metalness: 0.74, emissive: WARM_GLOW, emissiveIntensity: 0.21,
   });
@@ -236,6 +236,7 @@ function makePendants(wall, w, h, light) {
   }), 6);
   const pendants = new Group();
   pendants.name = 'Hanging level gems';
+  if(grotto) pendants.position.z=.034;
   pendants.add(links, caps, gems, gleam);
   wall.add(pendants);
   const pose = new Object3D();
@@ -296,7 +297,7 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, ambience }) {
   const group = new Group();
   const garden = createGarden(wallGroup, group, pw, ph, space, ambience);
 
-  const pendants = makePendants(wallGroup, pw, ph, garden.lighting.params);
+  const pendants = makePendants(wallGroup, pw, ph, garden.lighting.params, garden.grotto);
 
   const home=garden.magic.home.value;
   const lanternL = makeHangingLantern(-1,pw,ph,home);

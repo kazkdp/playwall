@@ -6,11 +6,12 @@ import { trunkRadius } from './tree-shape.js';
 const {sin,cos,PI,min,max,abs}=Math, tau=2*PI;
 const green=[0x397442,0x337253,0x4e873f,0x7ca73c,0x63963e,0x33704b];
 
-export function treeGarden(w,h,home,space,xyz,uv,index,tint) {
+export function treeGarden(w,h,home,space,xyz,uv,index,tint,grotto=false) {
   const scale=min(1.3,w/1.1,h/.66);
   const r=trunkRadius(w), half=w/2, top=h*.48;
   const lift=max(0,min(.24*scale,(space?.ceilY??1.2)-top-.123));
   const colour=new Color(), sockets=[];
+  const floor=grotto ? (space?.floorY??-1.4) : -Infinity;
   const headroom=max(.001,(space?.ceilY??1.2)-top-.026);
   const west=space?.scanned ? max(.001,-space.x0-half-.02) : Infinity;
   const east=space?.scanned ? max(.001,space.x1-half-.02) : Infinity;
@@ -24,7 +25,8 @@ export function treeGarden(w,h,home,space,xyz,uv,index,tint) {
   let serial=0;
   function point(p,u,v,hex,k) {
     const x=p.x<0 ? -fit(-p.x,half,west) : fit(p.x,half,east);
-    xyz.push(x,fit(p.y,top,headroom),min(.087,p.z));
+    const low=grotto && p.y<-.45*h;
+    xyz.push(x,max(floor,fit(p.y,top,headroom)),min(low?.219:.087,p.z));
     uv.push(u,v);
     colour.setHex(hex).multiplyScalar(k);
     tint.push(colour.r,colour.g,colour.b);
@@ -117,11 +119,17 @@ export function treeGarden(w,h,home,space,xyz,uv,index,tint) {
   for(const side of [-1,1]) {
     const left=side<0, seed=left?2:7;
     const at=(x,y,z)=>new Vector3(side*x,y,z);
-    const fork=limb([at(.34*r,h*.065,-.151),at(.54*r,h*.20,-.081),at(.71*r,h*.327,.004),
+    const fork=limb(grotto ? [
+      at(.12*r,h*(left?.04:.10),-.108),at(.46*r,h*(left?.19:.27),.003),
+      at(.67*r,h*.35,.036),at(.93*r,top,.057),
+      at(.238*w,top+(left?.69:.47)*lift,.051),
+      at(.322*w,top+(left?.74:.64)*lift,.034),
+      at(.395*w,top+(left?.96:.75)*lift,.01),
+    ] : [at(.34*r,h*.065,-.151),at(.54*r,h*.20,-.081),at(.71*r,h*.327,.004),
       at(r*.91,top-.024*scale,.037),at(r*1.14,top+.46*lift,.027),
       at(.294*w,top+(left?.57:.71)*lift,.025),
       at(.367*w,top+(left?.79:.62)*lift,.016),at(.442*w,top+(left?.87:.94)*lift,.018)],
-      min(.088*scale,.32*r),seed);
+      grotto ? min(.154*scale,.62*r) : min(.088*scale,.32*r),seed);
     const arm=limb([fork.getPointAt(.55),at(.224*w,top+.035*scale,.03),
       at(.316*w,top-.009*scale,.039),at(.41*w,top+.024*scale,.03),
       at(.487*w,top-.055*scale,.027)],.039*scale,seed+1);
@@ -135,6 +143,12 @@ export function treeGarden(w,h,home,space,xyz,uv,index,tint) {
     function leafAt(path,t,angle,size,blooms=0) {
       const p=path.getPointAt(t);
       spray(p,angle*side,size*scale,blooms,.014+.017*scale);
+    }
+    if(grotto && lift>.061) {
+      const leader=limb([at(.21*r,.29*h,-.11),at(.24*r,.43*h,-.031),
+        at(.39*r,top+.11*lift,.019),at((left?.37:.57)*r,top+.53*lift,.023),
+        at((left?.09:.84)*r,top+(left?.91:1.12)*lift,.016)],.068*scale,seed+17);
+      for(let j=0;j<6;j++) leafAt(leader,.56+.085*j,j%2?.76:-.64,.122,j===2?1:0);
     }
     if(lift>.061) {
       const split=limb([fork.getPointAt(.74),at(.296*w,top+.76*lift,.023),
@@ -156,8 +170,14 @@ export function treeGarden(w,h,home,space,xyz,uv,index,tint) {
       leafAt(arm,t,a,size,n);
     }
     for(let j=0;j<7;j++) leafAt(root,.43+.094*j,sin(j*5+side)*1.31,.089+.019*cos(j+side),j%3===1?2:0);
+    if(grotto) {
+      for(let j=0;j<5;j++) {
+        const y=floor+(.46+.055*j)*(h*-.44-floor);
+        spray(at(w*(.255+.023*j),y,.132),side*(.45+.29*j),.136*scale,j===1?1:0);
+      }
+    }
     for(const y of [-.34,-.21,.19,.31,.39]) {
-      spray(at(.495*w,y*h,.015),side*(y<0?.57:2.81),scale*(.087+.02*sin(y*36+side)),y===.31?2:0,.044);
+      spray(at((grotto?.458:.495)*w,y*h,grotto?.052:.015),side*(y<0?.57:2.81),scale*(.087+.02*sin(y*36+side)),y===.31?2:0,.044);
     }
   }
   return sockets;

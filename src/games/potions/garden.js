@@ -10,6 +10,7 @@ import { breeze } from './breeze.js';
 import { createLighting } from './lighting.js';
 import { enchantment } from './enchantment.js';
 import { createDrift } from './drift.js';
+import { createGrotto } from './grotto.js';
 import { createValley } from './valley.js';
 import { gardenPaths, growGarden, homeLane } from './vines.js';
 import { nectarFlights } from './nectar.js';
@@ -57,7 +58,9 @@ export function createGarden(wall,room,w,h,space,ambience) {
     tex.anisotropy=4;
     return tex;
   }
-  const bark=load(barkUrl), landscape=load(valleyUrl);
+  // Keep the shipped valley available for a side-by-side Quest test.
+  const grotto=new URLSearchParams(globalThis.location?.search).get('potions')==='grotto';
+  const bark=load(barkUrl);
   bark.wrapS=bark.wrapT=RepeatWrapping;
   const effects = enchantment();
   const lighting = createLighting(w,h,effects.params.sunlight,bark);
@@ -80,26 +83,33 @@ export function createGarden(wall,room,w,h,space,ambience) {
     home: {value:homeLane(w,space)}, homeReach:{value:0}, head: {value:new Vector3(0,0,10)},
     left: {value:new Vector3(0,0,10)}, right: {value:new Vector3(0,0,10)},
   };
-  const atlas=load(leavesUrl);
-  const valley = createValley(w,h,landscape,magic,atlas,bark);
-  wall.add(valley.mesh);
-  const {sockets,wood}=dressWindow(room,w,h,magic,bark,space);
+  let atlas,landscape,tree,scene;
+  const {sockets,wood}=dressWindow(room,w,h,magic,bark,space,grotto);
   const paths = gardenPaths(w,h,space);
   const vines=growGarden(room,paths,magic,bark,space);
-  const tree = mountTree(wall, w, h, () => frame(w,h,bark), lighting, sockets, magic.home.value,
-    trunk=>vines.seat([trunk,wood]));
+  if(grotto) {
+    scene=createGrotto(room,w,h,space,magic);
+    vines.seat([wood]);
+  } else {
+    atlas=load(leavesUrl);
+    landscape=load(valleyUrl);
+    scene=createValley(w,h,landscape,magic,atlas,bark);
+    wall.add(scene.mesh);
+    tree=mountTree(wall,w,h,()=>frame(w,h,bark),lighting,sockets,magic.home.value,
+      trunk=>vines.seat([trunk,wood]));
+  }
   const petals = createDrift(room,w,h,space,magic);
-  const insects = createButterflies(room,paths,w,h,magic,valley.anchors);
+  const insects = createButterflies(room,paths,w,h,magic,scene.anchors);
   const wildlife = nectarFlights(room,paths,space,magic);
-  const lights = createWisps(room,w,h,paths,insects.flights,magic,space,valley,vines.dew);
+  const lights = createWisps(room,w,h,paths,insects.flights,magic,space,scene,vines.dew);
   const tint = new Color(0), tmp = new Color();
   let colors = [];
   let seasonTarget = 0;
   const planted=[];
   const flower=new Color();
   return {
-    get ready(){ return pending===0 && tree.ready && valley.ready; },
-    bark, lighting, magic, valleyFit:valley.fit,
+    get ready(){ return pending===0 && (!tree || tree.ready) && scene.ready; },
+    bark, lighting, magic, grotto, valleyFit:scene.fit,
     paths,
     setLevel(level) {
       // Earn a little more room growth with each solve, up to the full rack.
@@ -162,11 +172,11 @@ export function createGarden(wall,room,w,h,space,ambience) {
       insects.dispose();
       wildlife.dispose();
       lights.dispose();
-      atlas.dispose();
-      valley.dispose();
-      tree.dispose();
+      atlas?.dispose();
+      scene.dispose();
+      tree?.dispose();
       bark.dispose();
-      landscape.dispose();
+      landscape?.dispose();
     },
   };
 }

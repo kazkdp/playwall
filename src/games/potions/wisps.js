@@ -134,9 +134,9 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, lea
   });
   const points=paths.flatMap(({crown,tassel,drape})=>
     [[crown,.66],[tassel,.89],[drape,.79]].map(([curve,start])=>({tip:curve.getPointAt(1),start})));
-  const chimney = new Vector3(...valley.anchors.Chimney);
+  const chimney = valley.anchors.Chimney && new Vector3(...valley.anchors.Chimney);
   // Each successive puff inherits the gust that left the chimney below it.
-  const draught=new Float32Array(7);
+  const draught=new Float32Array(chimney ? 7 : 0);
   let count=0;
   function light(at,colour,size,intensity,type=0,angle=0) {
     const safe = clearView(at,magic);
@@ -154,7 +154,7 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, lea
     dew.update(t,dt,light);
     gathering(t,magic,extent,depth,space,p,light,honey,mist);
     // Wisps in the chimney draught.
-    for(let i=0; i<7; i++) {
+    for(let i=0; i<draught.length; i++) {
       const u=(t*.17+i/7)%1;
       p.copy(chimney);
       p.y+=.41*u;

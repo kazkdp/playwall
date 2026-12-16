@@ -15,7 +15,7 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
   const art=harvestArt(parent,magic);
   const seat=new Vector3(...heartSeat(w,h));
   const flower=orchardFlower(art,seat,shelf.bark,magic);
-  const shop=woodlandShop(art,flower,fit,magic);
+  const shop=fit.destination ?? woodlandShop(art,flower,fit,magic);
   const courier=couriers(art,flower,w,h,space,magic,fit,shop);
   const branches=new Map();
   for(const path of shelf.paths) {
@@ -137,8 +137,8 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
     const priority=attentive || away ? 1 : flying ? .81 : magic.sapActive.value ? .66 : 0;
     const focus=magic.harvestFocus;
     focus.value+=(priority-focus.value)*(1-Math.exp(-dt*(priority>focus.value?5:1.65)));
-    fit.updateSpring(tree.stock,dt);
-    shop.update(tree,t,dt);
+    fit.updateSpring?.(tree.stock,dt);
+    shop.update?.(tree,t,dt);
     art.finish();
   }
   function cancel(b) {

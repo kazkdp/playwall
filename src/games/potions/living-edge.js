@@ -4,13 +4,14 @@ import {
 } from '@iwsdk/core';
 import { HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
 import { BLADE } from './vine-botany.js';
+import { growOak } from './grotto-oak.js';
+import { HEART_LIGHT } from './heartwood.js';
 import { treeGarden } from './tree-garden.js';
 import { WINDOW_LIGHT } from './lighting.js';
 
 const {sin, cos, PI, min, max, ceil, abs} = Math;
 
-export function dressWindow(room,w,h,magic,bark,space) {
-  const xyz=[],uv=[],index=[];
+function barkReturn(w,h,magic,xyz,uv,index) {
   const r=min(.05,min(w,h)*.08);
   const x=w/2-r,y=h/2-r;
   // Walk the four quarter turns and the straight lands in metres.
@@ -54,7 +55,17 @@ export function dressWindow(room,w,h,magic,bark,space) {
     }
   }
   const tint=new Array(xyz.length).fill(1);
-  const sockets=treeGarden(w,h,magic.home.value,space,xyz,uv,index,tint);
+  return tint;
+}
+
+export function dressWindow(room,w,h,magic,bark,space,grotto=false) {
+  const xyz=[],uv=[],index=[];
+  const tint=grotto ? [] : barkReturn(w,h,magic,xyz,uv,index);
+  if(grotto) {
+    growOak(w,h,space,xyz,uv,index,tint);
+    magic.heartJoined.value=1;
+  }
+  const sockets=treeGarden(w,h,magic.home.value,space,xyz,uv,index,tint,grotto);
   const geo=new BufferGeometry();
   geo.setAttribute('position',new Float32BufferAttribute(xyz,3));
   geo.setAttribute('uv',new Float32BufferAttribute(uv,2));
@@ -62,11 +73,15 @@ export function dressWindow(room,w,h,magic,bark,space) {
   geo.setIndex(index);
   const mat=new ShaderMaterial({
     side:DoubleSide,
-    uniforms:{...magic,bark:{value:bark}},
+    defines:grotto?{GROTTO:1}:{},
+    uniforms:{...magic,bark:{value:bark},rootBark:{value:bark}},
     vertexShader:`
       ${WINDOW_LIGHT}
       ${HOME_VERTEX}
       uniform vec3 head,left,right,veinCentre,veinLight;
+      #ifdef GROTTO
+        varying vec3 pos;
+      #endif
       attribute vec3 pigment;
       varying vec2 st;
       varying vec3 tint;
@@ -80,12 +95,21 @@ export function dressWindow(room,w,h,magic,bark,space) {
       void main(){
         show=clearBottle(left)*clearBottle(right);
         st=uv;
+        #ifdef GROTTO
+          pos=position;
+        #endif
         vec3 d=position-veinCentre;
         tint=pigment*(windowLight(position)+veinLight*max(0.,1.-dot(d,d)*35.));
         gl_Position=gardenProjection(modelViewMatrix*vec4(position,1.));
       }`,
     fragmentShader:`
       ${HOME_FRAGMENT}
+      #ifdef GROTTO
+        ${HEART_LIGHT}
+        varying vec3 pos;
+        uniform vec3 heartCentre,nectarLight;
+        uniform vec4 rackBands[3];
+      #endif
       uniform sampler2D bark;
       uniform float frost;
       ${BLADE}
@@ -98,19 +122,33 @@ export function dressWindow(room,w,h,magic,bark,space) {
           if(show<.5 || inHomeView()) discard;
           c=st.y< -2.5 ? tint : bladeColour(tint,vec2(st.x,-1.-st.y),frost);
         }else{
+          #ifdef GROTTO
+          vec2 grain=vec2(st.y+.037*sin(st.x*7.),st.x);
+          vec3 fibre=texture2D(bark,grain).rgb;
+          float shade=dot(fibre,vec3(.299,.587,.114));
+          c=mix(fibre,vec3(shade),.33)*tint*vec3(.29,.38,.44);
+          for(int i=0;i<3;i++) {
+            vec4 band=rackBands[i];
+            vec2 d=abs(pos.xy-band.xy);
+            c*=1.-band.w*(1.-smoothstep(.0,.056,d.y))*(1.-smoothstep(.71*band.z,band.z+.035,d.x));
+          }
+          vec3 delta=pos-heartCentre;
+          if(dot(delta,delta)<.044) c=heartLight(c,delta,nectarLight,fibre);
+          #else
           vec2 barkUV=vec2(st.y*.32+.038*sin(st.x*9.),st.x);
           // Follow the length of the root and tuck the return into
           // the same deep shade as the baked outer arch.
           c=texture2D(bark,barkUV).rgb*(.074+.163*sin(st.y*3.14));
           float moss=smoothstep(.36,1.57,sin(st.x*13.+st.y)+.72*cos(st.x*29.-st.y*12.));
           c=mix(c,vec3(.039,.067,.012),.53*moss)*tint;
+          #endif
         }
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }`,
   });
   const edge=new Mesh(geo,mat);
-  edge.name='Tree limbs and ivy';
+  edge.name=grotto?'Grotto oak':'Tree limbs and ivy';
   room.add(edge);
   return {sockets,wood:geo};
 }

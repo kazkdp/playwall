@@ -55,6 +55,9 @@ export function couriers(art,flower,w,h,space,magic,fit,{perch,cargoScale}) {
     new Vector3(perch.x*.62,.19*h,-2.14),new Vector3(0,.15*h,-2.35),
     new Vector3(source.x*.68,.18*h,-2.12),
     new Vector3(source.x-.072,source.y+.095,source.z-.16),source]);
+  // In the black prototype the courier and cargo disappear together
+  // beyond the lit stone. The same fade reveals the returning bird.
+  const visibility=()=>clearView(p,magic)*(fit.destination ? 1-ease(.58,1.43,-p.z) : 1);
   const facing=-.93;
   function show(size,beat,stroke,fold,turn=0) {
     if(size<.014) return;
@@ -95,7 +98,7 @@ export function couriers(art,flower,w,h,space,magic,fit,{perch,cargoScale}) {
     q.setFromEuler(rot.set(dip-.13*(pitch*(1-swivel)+tangent.y*swivel)*(1-settle),yaw,.13*sin(PI*u),'YXZ'));
     const size=cargoScale+(perchedSize-cargoScale)*ease(.56,1,u);
     const beat=t*21, glide=sin(PI*u)**4;
-    show(size*clearView(p,magic),beat,.19+.68*sin(beat)*(1-.88*glide),1-rise+settle);
+    show(size*visibility(),beat,.19+.68*sin(beat)*(1-.88*glide),1-rise+settle);
   }
   function arch(s){return new Vector3(s*lane,.091*h,.021);}
   function arc(j,pickup) {
@@ -152,7 +155,7 @@ export function couriers(art,flower,w,h,space,magic,fit,{perch,cargoScale}) {
       const weight=1-ease(PLUCK,PLUCK+.95,a);
       p.y-=weight*.019*sin(PI*ease(PLUCK,PLUCK+.95,a));
     }
-    const k=clearView(p,magic);
+    const k=visibility();
     const turn=Math.atan2(tangent.x,tangent.z);
     const fold=1-ease(.16,.58,a);
     const yaw=turn+Math.atan2(sin(-turn),cos(turn))*lock+
