@@ -1,9 +1,7 @@
 // Potion Pour: light metadata & portal preview loaded at startup.
 // The game itself is in game.js and loads lazily when its portal opens.
-// Wall-integrated game (no `room: true`): PlayWall's Portal Unfold expands the
-// apothecary backdrop directly across the full PW x PH wall surface, while 3D
-// shelf ledges, bottles, pour streams, and floating corked bottles live in an
-// unclipped room group (just like Throw!).
+// The opening follows PlayWall's unfolding surface. The shelf, bottles,
+// streams and growing vines extend into the room.
 import { Group, Mesh, CylinderGeometry, BoxGeometry, MeshBasicMaterial } from '@iwsdk/core';
 import { toy, sky, stars } from '../preview-kit.js';
 

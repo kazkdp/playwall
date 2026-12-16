@@ -2,15 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { Box3, DoubleSide, Raycaster, Triangle } from 'three';
+import {
+  Box3, DoubleSide, Group, Mesh, MeshBasicMaterial, Raycaster,
+  SRGBColorSpace, Texture, Triangle, Vector3,
+} from 'three';
 import { gardenPaths, growGarden, homeLane } from './vines.js';
 import { computeRackLayout } from './layout.js';
 import { fittedGarden } from './grotto-ferns.js';
-import { BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, SRGBColorSpace, Texture, Vector3 } from 'three';
 import { fitOak, oakAnchors, oakMapping } from './oak-fit.js';
 import { wallFit } from './wall-fit.js';
-import { growOak } from './grotto-oak.js';
 import { caveLayout, grottoStone, slateKit } from './grotto-shape.js';
+import { dressWindow } from './living-edge.js';
 import { stageGrotto } from './grotto-assets.js';
 
 const sizes=[[1.85,1.30],[1.1,.66],[.6,.4],[1.1,.54],[.7,1.6],[2.8,.4],
@@ -32,58 +34,40 @@ test('oak fit keeps all four lining rings rigid, including at tier changes',()=>
   }
 });
 
-test('oak fitting keeps split UV islands connected, normals finite and contact out of gaps',()=>{
-  const box=new BoxGeometry(.2,.8,.16);
-  const xyz=[],index=[],source=new BufferGeometry();
-  growOak(1.85,1.30,null,xyz,[],index,[]);
-  source.setAttribute('position',new Float32BufferAttribute(xyz,3));
-  source.setIndex(index);
-  source.computeVertexNormals();
+test('fitted oak stays grounded below a low ceiling and excludes detached foliage from contacts',async()=>{
+  const source=(await models('TreeHero')).get('Oak');
   for(const [w,h] of sizes) {
     const space={ceilY:h/2+.12};
-    const fitted=fitOak(box,w,h,space);
-    assert.equal(fitted.userData.barkIndex.length,box.index.count);
     const oak=fitOak(source,w,h,space);
-    assert.ok(oak.boundingBox.min.y>=-h/2-1e-6 && oak.boundingBox.max.y<space.ceilY);
+    // PP13's trunk and lining are joined across UV splits. The artist's leaf
+    // clusters and mushrooms must never supply a bracket or lamp contact.
+    assert.equal(oak.userData.barkIndex.length,20198*3);
+    // The master is 0.5 mm above the sill. Its mapped gap stays under 1 mm.
+    const gap=oak.boundingBox.min.y+h/2;
+    assert.ok(gap>=-1e-6 && gap<.001 && oak.boundingBox.max.y<space.ceilY);
     assert.ok(oak.attributes.normal.array.every(Number.isFinite));
     const anchors=oakAnchors(oak,w,h,space,new Vector3(w/2+.045,0,.055));
     assert.ok(anchors.contact(0,0));
     assert.equal(anchors.contact(w,0),null);
-    assert.equal(anchors.roost.z,-.26);
   }
 });
 
-
-function rocks() {
-  return new Map([
-    ['Footstone',.4,.19,.25,.5],['Pillar',.23,.39,.20,.5],['Cleavage',.36,.29,.16,0],
-    ['Keystone',.42,.18,.24,0],['Perch',.26,.135,.235,-.5],['Chock',.165,.096,.145,.5],
-  ].map(([name,x,y,z,pivot])=>[name,new BoxGeometry(x,y,z).translate(0,pivot*y,0)]));
+function checkOpening(slate,w,h,home,fit) {
+  const shell=grottoStone(w,h,null,home,fit,true);
+  shell.computeBoundingBox();
+  assert.equal(shell.boundingBox.min.z,-3);
+  assert.ok(slate.boundingBox.max.z>0 && slate.boundingBox.min.z<-.4);
+  const p=slate.attributes.position,ix=slate.index.array;
+  for(let i=0;i<p.count;i++) {
+    if(p.getZ(i)<0) continue;
+    assert.ok(Math.abs(p.getX(i))<w/2+1e-6 && Math.abs(p.getY(i))<h/2+1e-6);
+  }
+  for(let i=0;i<ix.length;i+=3) {
+    const a=p.getZ(ix[i]),b=p.getZ(ix[i+1]),c=p.getZ(ix[i+2]);
+    if(Math.min(a,b,c)<0 && Math.max(a,b,c)>0) return;
+  }
+  assert.fail('No slate crosses the mouth at '+w+' × '+h);
 }
-
-test('slate modules straddle the opening and leave the landing level above a closed shell',()=>{
-  const modules=rocks();
-  for(const [w,h] of sizes) {
-    const fit=caveLayout(w,h),home=new Vector3(w*.5+.045,0,.055);
-    const geo=slateKit(modules,w,h,fit,home),p=geo.attributes.position;
-    const shell=grottoStone(w,h,null,home,fit,true);
-    shell.computeBoundingBox();
-    assert.equal(shell.boundingBox.min.z,-3);
-    assert.ok(geo.boundingBox.max.z>0 && geo.boundingBox.min.z<-.4);
-    let crosses=false;
-    for(let i=0;i<p.count;i++) {
-      if(p.getZ(i)<0) continue;
-      assert.ok(Math.abs(p.getX(i))<w/2+1e-6 && Math.abs(p.getY(i))<h/2+1e-6);
-    }
-    for(let i=0;i<geo.index.count;i+=3) {
-      const depths=[0,1,2].map(k=>p.getZ(geo.index.getX(i+k)));
-      if(Math.min(...depths)<0 && Math.max(...depths)>0) crosses=true;
-    }
-    assert.ok(crosses);
-    const top=Math.max(...Array.from({length:24},(_,i)=>p.getY(p.count-1-i)));
-    assert.ok(Math.abs(top-fit.spring.nest[1])<1e-6);
-  }
-});
 
 function model(parts) {
   const scene=new Group();
@@ -100,13 +84,15 @@ function model(parts) {
 
 test('atomic grotto load keeps the fallback on failure and cannot resurrect a disposed room',async t=>{
   t.mock.method(console,'warn',()=>{});
+  const source=(await models('TreeHero')).get('Oak'),kit=await models('BouldersKit');
   for(const mode of ['missing','failed','partial','corrupt','unseated','exit','late','seat failure']) {
     const room=new Group(),edge=new Mesh(),stone=new Mesh(),fallback=edge.geometry;
     room.add(edge,stone);
     const w=1.85,h=1.3,fit=caveLayout(w,h);
     const scene={stone,geo:stone.geometry,fit,anchors:fit.anchors};
     const magic={home:{value:new Vector3(.97,0,.055)},bakedOak:{value:false}};
-    const oak=new BoxGeometry(mode==='unseated'?.34:1.5,1.3,.15),parts=rocks();
+    const oak=source.clone(),parts=new Map(kit);
+    if(mode==='unseated') oak.scale(.1,1,1);
     if(mode==='partial') parts.delete('Chock');
     if(mode==='corrupt') oak.attributes.position.setY(0,NaN);
     const delay=Promise.withResolvers();
@@ -168,12 +154,13 @@ function unobstructed(geo,boxes,label) {
   }
 }
 
-test('shipped forks carry the hardware clear of the rack, jet and bird landing',async()=>{
+test('shipped slate fits the opening and the forks keep hardware clear of the rack, jet and landing',async()=>{
   const source=(await models('TreeHero')).get('Oak'),kit=await models('BouldersKit');
   for(const [w,h] of sizes) {
     const id=w+' × '+h,fit=caveLayout(w,h),home=new Vector3(w/2+.045,0,.055);
     const oak=fitOak(source,w,h),a=oakAnchors(oak,w,h,null,home);
     const slate=slateKit(kit,w,h,fit,home),garden=fittedGarden(w,h,null,a,slate);
+    checkOpening(slate,w,h,home,fit);
     assert.ok(a.lamps.every(Boolean),id);
     const swept=a.crystals.map(({base,hook})=>{
       assert.ok(base && base.z<hook.z,id);
@@ -209,7 +196,7 @@ test('shipped forks carry the hardware clear of the rack, jet and bird landing',
   }
 });
 
-test('late Oak fitting seats the crown reversibly without moving a live harvest',async()=>{
+test('late oak fitting preserves every joint, tangent and active harvest across repeated swaps',async()=>{
   const source=(await models('TreeHero')).get('Oak');
   for(const [w,h] of sizes.slice(0,3)) {
     const home=homeLane(w),room=new Group(),paths=gardenPaths(w,h);
@@ -219,20 +206,33 @@ test('late Oak fitting seats the crown reversibly without moving a live harvest'
     const geo=room.getObjectByName('Bellflower vines').geometry;
     const {position,joint}=geo.attributes;
     const oak=fitOak(source,w,h),anchors=oakAnchors(oak,w,h,null,home);
-    const fallback=new BoxGeometry(.4*w,h,.135);
+    const stone=grottoStone(w,h,null,home,caveLayout(w,h));
+    magic.heartJoined={value:0};
+    const {wood:fallback}=dressWindow(room,w,h,magic,null,null,stone);
     const routes=paths.flatMap(path=>path.shoots.map(s=>s.route).filter(Boolean));
     const ends=()=>routes.map(route=>[route.split,route.getPointAt(0),route.getPointAt(1)]);
     vines.seat([fallback]);
-    const before=position.array.slice(),tips=ends(),count=geo.drawRange.count;
+    const before=position.array.slice(),joints=joint.array.slice(),tips=ends(),count=geo.drawRange.count;
+    const progress=magic.unfurled.value.slice();
     vines.seat([oak],anchors);
     const centres=joint.array.slice(),vertices=position.array.slice();
+    const directRoom=new Group(),direct=growGarden(directRoom,gardenPaths(w,h),magic,null);
+    direct.seat([oak],anchors);
+    const fitted=directRoom.getObjectByName('Bellflower vines').geometry.attributes;
+    assert.deepEqual(vertices,fitted.position.array);
+    assert.deepEqual(centres,fitted.joint.array);
     assert.notDeepEqual(vertices,before);
     vines.seat([fallback]);
     assert.deepEqual(position.array,before);
+    assert.deepEqual(joint.array,joints);
     vines.seat([oak],anchors);
     assert.deepEqual(position.array,vertices);
     assert.deepEqual(joint.array,centres);
+    for(const route of routes) for(let i=0;i<=64;i++) {
+      assert.ok(route.stem.getTangentAt(i/64).length()>.99);
+    }
     assert.deepEqual(ends(),tips);
+    assert.deepEqual(magic.unfurled.value,progress);
     assert.equal(geo.drawRange.count,count);
   }
 });

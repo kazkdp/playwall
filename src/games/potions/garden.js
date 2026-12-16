@@ -1,4 +1,4 @@
-// Woodland valley behind the wall, carved tree at the opening, living plants in the room.
+// Living Grotto and the original Woodland share the rack, harvest and room garden.
 import {
   AssetManager, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh,
   MeshBasicMaterial, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector2, Vector3, Vector4,
@@ -64,8 +64,8 @@ export function createGarden(wall,room,w,h,space,ambience) {
     tex.anisotropy=4;
     return tex;
   }
-  // Keep the shipped valley available for a side-by-side Quest test.
-  const grotto=new URLSearchParams(globalThis.location?.search).get('potions')==='grotto';
+  // Keep the original Woodland accessible by link, including on Quest.
+  const grotto=new URLSearchParams(globalThis.location?.search).get('potions')!=='woodland';
   const bark=load(barkUrl);
   // Borrowed by every bracket and plank. Garden owns the single dispose.
   bark.userData.shared=true;

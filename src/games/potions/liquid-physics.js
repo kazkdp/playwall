@@ -2,7 +2,6 @@
 // The shoulder and neck are headroom above the fourth graduation.
 export const LIQUID_MIN_Y = -0.090;
 export const LIQUID_MAX_Y = 0.070;
-export const LIQUID_HALF_H = (LIQUID_MAX_Y - LIQUID_MIN_Y) / 2;
 export const NECK_Y = 0.099;
 export const LIP_Y = 0.136;
 export const LIP_INNER_R = 0.022;

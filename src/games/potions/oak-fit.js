@@ -50,7 +50,7 @@ export function oakMapping(w,h,space) {
 
 // Weld by position only for the connectivity query. Never merge the UVs
 // in the renderer. The contract specifies one connected trunk and hollow.
-export function trunkFaces(geometry) {
+function trunkFaces(geometry) {
   const p=geometry.attributes.position,ix=geometry.index.array;
   const parent=new Int32Array(p.count),seen=new Map();
   function root(i) {

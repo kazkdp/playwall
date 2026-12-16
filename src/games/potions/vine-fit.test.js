@@ -27,36 +27,6 @@ function fixture(w,h,space,fullyGrown=true) {
   return {wood,paths,geometry,garden,magic};
 }
 
-test('repeated oak swaps reproduce every joint, offset and tangent without restarting growth',()=>{
-  for(const size of openings) {
-    const a=fixture(...size), b=fixture(...size);
-    b.wood.translate(.009,0,-.014);
-    const routes=a.paths.flatMap(p=>p.shoots.map(s=>s.route).filter(Boolean));
-    const ends=routes.map(r=>[r.split,r.getPointAt(0),r.getPointAt(1)]);
-    const {joint,position}=a.geometry.attributes;
-    const count=a.geometry.drawRange.count;
-    a.magic.unfurled.value[2]=.71;
-    a.garden.seat([a.wood]);
-    const centres=joint.array.slice(),points=position.array.slice();
-    a.garden.seat([a.wood]);
-    assert.deepEqual(joint.array,centres);
-    assert.deepEqual(position.array,points);
-    a.garden.seat([b.wood]);
-    b.garden.seat([b.wood]);
-    assert.deepEqual(joint.array,b.geometry.attributes.joint.array);
-    assert.deepEqual(position.array,b.geometry.attributes.position.array);
-    a.garden.seat([a.wood]);
-    assert.deepEqual(joint.array,centres);
-    assert.deepEqual(position.array,points);
-    assert.equal(a.geometry.drawRange.count,count);
-    assert.ok(Math.abs(a.magic.unfurled.value[2]-.71)<1e-6);
-    assert.deepEqual(routes.map(r=>[r.split,r.getPointAt(0),r.getPointAt(1)]),ends);
-    for(const r of routes) for(let i=0;i<=64;i++) {
-      assert.ok(r.stem.getTangentAt(i/64).length()>.99);
-    }
-  }
-});
-
 test('scanned room contains open stems, blade tips, curls, bells and loaded harvests',()=>{
   for(const [w,h] of openings) for(const [west,east,z1] of [[.30,.30,1.6],[.06,.21,.83],[.04,.032,.31]]) {
     const space={scanned:true,x0:-w/2-west,x1:w/2+east,z1,floorY:-1.4,ceilY:Math.max(.85,h/2+.16)};
