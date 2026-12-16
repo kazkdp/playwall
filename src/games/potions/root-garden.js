@@ -10,6 +10,8 @@ export function rootGarden(grotto=false) {
   // The roots start inside the root flare, roll around the outer wall of
   // the cavity and disappear into its underside. Never cross the pour.
   function root(knots,width) {
+    // The grotto already has a structural hollow and sweeping roots.
+    if(grotto) return;
     const curve=new CatmullRomCurve3(knots.map(a=>new Vector3(...a)));
     const n=22,frame=curve.computeFrenetFrames(n,false),p=new Vector3();
     g.surface(10,n,(u,t,add)=>{
@@ -17,7 +19,7 @@ export function rootGarden(grotto=false) {
       const r=width*(.035+.965*sin(PI*t)**.52)*(1-.58*t*t)*(.97+.10*sin(3*a+7*t)+.06*cos(5*a-8*t));
       curve.getPointAt(t,p);
       p.addScaledVector(frame.normals[i],r*cos(a)).addScaledVector(frame.binormals[i],r*sin(a));
-      add(p.x,p.y,p.z,grotto ? 0xb47d57 : 0xffdeac,u,t,.42+.25*sin(a)+.12*cos(a*3+t*8));
+      add(p.x,p.y,p.z,0xffdeac,u,t,.42+.25*sin(a)+.12*cos(a*3+t*8));
     });
   }
   root([[-.025,.018,-.101],[-.078,.051,-.072],[-.123,.028,-.048],
@@ -123,6 +125,10 @@ export function rootGarden(grotto=false) {
     const first=g.count();
     g.surface(4,1,(u,v,add)=>add(x+.0014*cos(tau*u),y-.012+.022*v,
       z-.013+.018*v+.0014*sin(tau*u),0x728632,4+u,v,.46+.38*v));
+    if(grotto) g.surface(6,2,(u,v,add)=>{
+      const r=size*(.12+.35*v);
+      add(x+r*cos(tau*u),y+.005+.005*v,z+.005+r*sin(tau*u),0x80a336,4+u,v,.48+.32*v);
+    });
     g.oval(x,y+.01,z+.005,size*.44,size*.44,size*.33,0xffcb36,0,6);
     for(let i=0;i<5;i++) g.surface(2,4,(u,v,add)=>{
       const a=tau*i/5+x*23, w=(u-.5)*sin(PI*v)**.7;

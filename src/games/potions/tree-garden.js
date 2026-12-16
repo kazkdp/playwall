@@ -6,7 +6,7 @@ import { wallFit } from './wall-fit.js';
 const {sin,cos,PI,min,max,abs}=Math, tau=2*PI;
 const green=[0x397442,0x337253,0x4e873f,0x7ca73c,0x63963e,0x33704b];
 
-export function treeGarden(w,h,home,space,xyz,uv,index,tint,grotto=false,bark=null) {
+export function treeGarden(w,h,home,space,xyz,uv,index,tint,grotto=false,bark=null,dress=true) {
   const scale=min(1.3,w/1.1,h/.66);
   const {radius:r,crown:top,sill,crest}=wallFit(w,h), half=w/2;
   const lift=max(0,min(grotto ? crest : .24*scale,(space?.ceilY??1.2)-top-.123));
@@ -108,6 +108,14 @@ export function treeGarden(w,h,home,space,xyz,uv,index,tint,grotto=false,bark=nu
     const violet=id%3===1;
     const hex=violet ? 0xaa86fa : id%3 ? 0xec4589 : 0xffc457;
     const tilt=.6*sin(id*7),p=new Vector3();
+    if(grotto) {
+      // Green calyx cups the petal heel, with its stem inside the twig.
+      grid(6,3,(u,t)=>{
+        const a=tau*u, r=.064+.218*t*t;
+        p.set(r*cos(a),r*sin(a),-.072+.445*t).multiplyScalar(size).add(base);
+        point(p,0,-3,0x79973e,.52+.29*t+.18*cos(a));
+      });
+    }
     for(let i=0;i<5;i++) {
       const a=i*tau/5+id;
       grid(2,4,(u,t)=>{
@@ -122,12 +130,12 @@ export function treeGarden(w,h,home,space,xyz,uv,index,tint,grotto=false,bark=nu
       },grotto);
     }
     grid(6,2,(u,t)=>{
-      p.set(.29*cos(tau*u)*(1-t),.29*sin(tau*u)*(1-t),.61*t).multiplyScalar(size).add(base);
+      p.set(.29*cos(tau*u)*(1-t),.29*sin(tau*u)*(1-t),grotto?.31+.31*t:.61*t).multiplyScalar(size).add(base);
       point(p,0,-3,0xffca3a,.66+.72*t);
     });
   }
   function spray(base,angle,size,blooms=0,depth=.014) {
-    if(base.distanceTo(home)<.165+size*.43) return;
+    if(!dress || base.distanceTo(home)<.165+size*.43) return;
     const id=++serial*17;
     sockets.push({x:base.x,y:base.y,size});
     const branch=limb([base,base.clone().add(new Vector3(size*.35*sin(angle+.47),size*.36*cos(angle+.47),depth)),
@@ -196,8 +204,8 @@ export function treeGarden(w,h,home,space,xyz,uv,index,tint,grotto=false,bark=nu
       leafAt(arm,t,a,size,n);
     }
     for(let j=0;j<7;j++) leafAt(root,.43+.094*j,sin(j*5+side)*1.31,.089+.019*cos(j+side),j%3===1?2:0);
-    for(const y of [-.34,-.21,.19,.31,.39]) {
-      spray(at((grotto?.458:.495)*w,y*h,grotto?.052:.015),side*(y<0?.57:2.81),scale*(.087+.02*sin(y*36+side)),y===.31?2:0,.044);
+    if(!grotto) for(const y of [-.34,-.21,.19,.31,.39]) {
+      spray(at(.495*w,y*h,.015),side*(y<0?.57:2.81),scale*(.087+.02*sin(y*36+side)),y===.31?2:0,.044);
     }
   }
   return sockets;

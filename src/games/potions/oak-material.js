@@ -4,7 +4,7 @@ export const ORCHARD_SPILL = /* glsl */ `
   uniform vec3 glowA,glowB,sourceA,sourceB,heartCentre,nectarLight;
   vec3 reflectedSap(vec3 p) {
     vec3 a=p-sourceA,b=p-sourceB,h=p-heartCentre;
-    vec3 fall=max(vec3(0.),1.-vec3(dot(a,a),dot(b,b),dot(h,h))*vec3(21.,21.,17.));
+    vec3 fall=max(vec3(0.),1.-vec3(dot(a,a),dot(b,b),dot(h,h))*vec3(45.,45.,17.));
     fall*=fall;
     return glowA*fall.x+glowB*fall.y+nectarLight*fall.z*.43;
   }
@@ -92,7 +92,7 @@ export const OAK = /* glsl */ `
       return tint*(.23+.63*key+.72*nap)+vec3(.053,.067,.009)*(back*nap+.55*fringe)+reflected*.25;
     }
     if(st.y< -2.5) return tint*(.69+.49*key)+reflected*.32;
-    return bladeColour(tint,vec2(st.x,-1.-st.y),frost)*(.72+.51*key)
-        +vec3(.04,.062,.008)*back*back+reflected*(.28+.24*back);
+    return bladeColour(tint,vec2(st.x,-1.-st.y),frost)*(.84+.32*key)
+        +vec3(.016,.03,.008)*back*back+reflected*(.28+.24*back);
   }
 `;

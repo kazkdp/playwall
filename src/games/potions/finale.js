@@ -80,17 +80,20 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
       const arrived=elapsed-TRAVEL;
       const packet=magic.sap.value[slot];
       dye.setHex(hex);
+      let spill;
       if(feed) {
-        const d=sapDistance(elapsed);
+        const d=branch.route.travel(sapDistance(elapsed));
         if(fit.destination && lights<2 && elapsed<TRAVEL+.5) {
           const source=lights ? magic.sourceB : magic.sourceA;
           const glow=lights ? magic.glowB : magic.glowA;
-          branch.route.getPointAt(d,source.value);
+          spill=source.value;
+          branch.route.getPointAt(d,spill);
+          sway(source.value,t,branch.route.flex(d),magic);
           glow.value.set(dye.r,dye.g,dye.b).multiplyScalar(
             ease(0,.16,elapsed)*(1-ease(TRAVEL-.41,TRAVEL+.5,elapsed)));
           lights++;
         }
-        if(d<branch.route.split) {
+        if(!fit.destination && d<branch.route.split) {
           branch.route.getPointAt(d,magic.veinCentre.value);
           const u=d/branch.route.split;
           magic.veinLight.value.set(dye.r,dye.g,dye.b).multiplyScalar(.48*(1-ease(.74,1,u)));
@@ -117,6 +120,7 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
       const size=first*(.58+.42*fill)*breath;
       const weight=after<0 ? size*(.24+.76*fill) : Math.exp(-6*after)*Math.cos(after*12);
       magic.load.value[slot]=weight;
+      if(spill) spill.y-=.026*weight*branch.route.roomFraction(packet.w)**2;
       branch.path.getPointAt(1,point);
       sway(point,t,1,magic);
       point.y-=.026*weight;

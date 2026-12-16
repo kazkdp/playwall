@@ -104,7 +104,8 @@ export function createDew(room,leaves,magic) {
           }
         }
       }
-      const scale=size*radius*clearView(p,magic)*attached*(1-.65*magic.focus.value);
+      const scale=size*radius*clearView(p,magic)*attached*(1-.73*magic.focus.value)
+        *(1-.76*magic.harvestFocus.value);
       if(scale<.0002) continue;
       pose.scale.set(scale,scale*stretch,scale);
       pose.updateMatrix();

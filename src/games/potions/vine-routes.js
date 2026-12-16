@@ -15,7 +15,7 @@ export function sapDistance(seconds) {
 }
 
 export class VineRoute extends Curve {
-  constructor(w,h,side,crown,{slot,fork,path}) {
+  constructor(w,h,side,crown,{slot,fork,path},grotto=false) {
     super();
     const r=trunkRadius(w);
     const {lowest,highest,scale,pitch,rows,back}=rackFit(w,h);
@@ -26,6 +26,7 @@ export class VineRoute extends Curve {
     const lane=Math.floor(slot/2);
     const fan=lane/(VINES_PER_SIDE-1)-.5;
     const phase=lane*1.68+side*.37;
+    this.lanePhase=grotto ? phase : null;
     const seat=new Vector3(...heartSeat(w,h));
     // Eight separate sockets buried in the back of the hollow. Fan
     // around the shelves and weave gently over the grain of the bough.
@@ -51,6 +52,10 @@ export class VineRoute extends Curve {
       const q=crown.getPointAt(fork*u);
       q.y+=(-.063*fan+.013*sin(phase+u*PI*2))*(1-u);
       q.z+=(.042+.013*cos(phase+u*PI*2))*(1-u);
+      if(grotto) {
+        q.z+=.034*sin(phase+u*PI)*sin(PI*u);
+        q.y+=.021*cos(phase+u*PI*2)*sin(PI*u);
+      }
       points.push(q);
     }
     points.push(path.getPointAt(0));
@@ -59,6 +64,26 @@ export class VineRoute extends Curve {
     this.fork=fork;
     const wood=this.stem.getLength();
     this.split=wood/(wood+path.getLength());
+  }
+  // Keep all the growth attributes in the original parameter space. Map
+  // elapsed travel to actual fitted ring lengths, including the join.
+  measure() {
+    if(this.lanePhase==null) return;
+    this.lengths=this.stem.getLengths(this.stem.points.length-1);
+    this.woodLength=this.lengths.at(-1);
+    this.metres=this.woodLength+this.room.getLength();
+  }
+  travel(u) {
+    if(!this.lengths || u<=0 || u>=1) return u;
+    const d=u*this.metres;
+    if(d>=this.woodLength) return this.distanceAt((d-this.woodLength)/this.room.getLength());
+    let l=0,r=this.lengths.length-1;
+    while(r-l>1) {
+      const m=(l+r)>>1;
+      if(this.lengths[m]<d) l=m; else r=m;
+    }
+    const k=(d-this.lengths[l])/Math.max(1e-8,this.lengths[r]-this.lengths[l]);
+    return this.split*(l+k)/(this.lengths.length-1);
   }
   // Both component splines already use arc-length sampling. Avoid a
   // second approximate mapping which would move the leaf joints.

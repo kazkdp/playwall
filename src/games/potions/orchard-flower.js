@@ -43,9 +43,14 @@ function hollow() {
   return g.geometry();
 }
 
-function cap() {
+function cap(grotto) {
   const g=sculpt();
-  g.twig([[0,-.052,0],[-.002,-.029,0],[.008,-.017,0],[.009,-.005,0],[0,0,0],
+  if(grotto) {
+    g.oval(0,-.034,0,.016,.017,.016,0x99512d,0,14);
+    g.oval(0,-.023,0,.018,.006,.018,0xd89549,0,16);
+    const loop=Array.from({length:13},(_,i)=>[.010*sin(tau*i/12),.01*(cos(tau*i/12)-1),0]);
+    g.twig(loop,.0021,0xffbc48);
+  } else g.twig([[0,-.052,0],[-.002,-.029,0],[.008,-.017,0],[.009,-.005,0],[0,0,0],
     [-.009,-.004,0],[-.008,-.013,0],[-.004,-.014,0]],.0036,0x91ba45);
   g.twig([[0,-.036,0],[.012,-.022,0],[.023,-.021,.002],[.031,-.016,0]],.0015,0x7b9e35);
   g.oval(.022,-.021,0,.009,.005,.003,0xb3d343);
@@ -72,7 +77,7 @@ function cap() {
 
 export function orchardFlower(art,seat,bark,magic) {
   const heart=art.batch('Heart',hollow(),1,{bark});
-  const roots=art.batch('Root garden',rootGarden(!!magic.oakGrain.value),1,{garden:true,bark});
+  const roots=art.batch('Root garden',rootGarden(magic.grotto.value),1,{garden:true,bark});
   const pool=sculpt(), filament=sculpt(), leaf=sculpt(), petal=sculpt();
   // The front lip dips below the centre. Roll the edge down into
   // the cavity so the liquid cannot project out over the bark.
@@ -94,7 +99,7 @@ export function orchardFlower(art,seat,bark,magic) {
       .54+.63*v+.18*(fold===0)+.19*fold*fold);
   });
   const bloom=art.batch('Petal',petal.geometry(),8*12,{petal:true});
-  const calyx=art.batch('Calyx',cap(),32);
+  const calyx=art.batch('Calyx',cap(magic.grotto.value),32);
   // A small arched pedicel extends the fruit towards the approaching
   // courier. The free end bends down to meet the curl at the grip.
   const stem=sculpt();
@@ -161,7 +166,8 @@ export function orchardFlower(art,seat,bark,magic) {
     for(let i=0;i<count;i++){
       const a=tau*i/count+phase, inner=i%2;
       const delay=.053*(1+sin(a*3))+inner*.16;
-      const f=ease(delay,.76+delay*.86,unfold);
+      const opened=ease(delay,.76+delay*.86,unfold);
+      const f=magic.grotto.value ? opened*(.75+.25*opened) : opened;
       // Keep the short inner petals outside the 50 mm glass even at
       // one dose and at either limit of the vial's .062 rad swing.
       const cradle=.69+.105*fill+.049*sin(a*5)-inner*.04;
@@ -193,7 +199,7 @@ export function orchardFlower(art,seat,bark,magic) {
     if(!magic.heartJoined.value) {
       heart(seat,null,1,art.baked('Heart') ? poolDye : 0xffffff,pour);
     }
-    roots(seat,null);
+    if(!magic.bakedOak.value) roots(seat,null);
     const spill=.15+.87*ease(IMPACT-.05,IMPACT+.14,age)*(1-ease(EMPTY+.04,FLIGHT+.58,age));
     magic.nectarLight.value.set(poolDye.r,poolDye.g,poolDye.b).multiplyScalar(spill);
     const impact=age-IMPACT;

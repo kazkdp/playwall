@@ -6,7 +6,7 @@ import { trunkRadius, boughY } from './tree-shape.js';
 const {min,max,sin,cos,PI}=Math;
 const mix=(a,b,t)=>a+(b-a)*t;
 
-export function crownPaths(w,h,space,home) {
+export function crownPaths(w,h,space,home,grotto=false) {
   const ceiling=(space?.ceilY??1.2)-.13;
   const clear=(space?.floorY??-1.4)+2.26;
   const reach=space?.scanned ? min(1.74,space.z1-.16) : 1.31;
@@ -16,7 +16,7 @@ export function crownPaths(w,h,space,home) {
     let seed=side<0?311:577;
     function add(points,begin,end,radius,rings,count,kind,baseFlex=0,tipFlex=0) {
       const curve=new CatmullRomCurve3(points.map(([x,y,z])=>new Vector3(side*x,y,z)));
-      const stem={curve,radius,rings,count,kind,side,seed:seed+=31,scale,
+      const stem={curve,grotto,radius,rings,count,kind,side,seed:seed+=31,scale,
         start:t=>mix(begin,end,t),flex:t=>mix(baseFlex,tipFlex,t)};
       paths.push(stem);
       return stem;
@@ -27,7 +27,9 @@ export function crownPaths(w,h,space,home) {
     add([[inner+.035*scale,h*.425,.01],[inner,h*.33,.055],
       [inner+.012*scale,h*.19,.060],[inner-.004*scale,h*.09,.056],
       [inner+.007*scale,h*(side<0?.006:-.077),.059]],.04,.38,.005*scale,22,10,'wall',0,.09);
-    for(const dir of [-1,1]) {
+    // The grotto has open gaps where Woodland has a timber reveal.
+    // Keep the inner bough and leave both outer gaps clear.
+    if(!grotto) for(const dir of [-1,1]) {
       const y=dir*h*.463;
       const end=dir>0 ? max(.035*h,side>0?home.y+.204:0) :
         min(-.039*h,side>0?home.y-.204:0);
@@ -52,7 +54,7 @@ export function crownPaths(w,h,space,home) {
       }
       continue;
     }
-    const z=reach*(side<0?.93:1);
+    const z=reach*(side<0?(grotto?.84:.93):1);
     const span=min(bound-.036,side<0?.55:.46);
     const depth=ceiling-clear;
     // Two shorter shoots per side. The inner pair curls over the open
@@ -69,9 +71,10 @@ export function crownPaths(w,h,space,home) {
     }
     if(ceiling>top+.145) {
       const u=min(.55*x,.151), far=z*(side<0?.42:.51);
+      const gap=grotto ? min(.14,bound-.09) : .035;
       add([[u,boughY(side*u,w,h)-.003,.022],[u+.022,mix(top,ceiling,.42),.072],
         [.058,ceiling-.025-.036*depth,.172],[.088,ceiling-.024,far*.78],
-        [.065,ceiling-.37*depth,far],[.035,ceiling-.48*depth,far-.015]],
+        [gap+.03,ceiling-.37*depth,far],[gap,ceiling-.48*depth,far-.015]],
         side<0?.36:.47,side<0?.79:.87,.008,28,12,'spray',0,.41);
     }
     // Rise against the wall before turning towards the room. Keep the
@@ -85,9 +88,9 @@ export function crownPaths(w,h,space,home) {
       // A fork shares a real ring, its opening time and its wind weight.
       const fork=(side<0?[28,40,50]:[25,36,52])[i]/arm.rings;
       const p=arm.curve.getPointAt(fork);
-      const drop=min(p.y-clear,.19+.086*sin(4.4*i+side));
+      const drop=min(p.y-clear,(grotto?.222:.19)+.086*sin(4.4*i+side));
       if(drop<.081 || p.z<.21) continue;
-      const a=p.x*side,d=(i===1?-1:1)*.027;
+      const a=p.x*side,d=(i===1?-1:1)*(grotto?.039:.027);
       const shoot=add([[a,p.y,p.z],[a+d,p.y-.013,p.z+.049],
         [a+.4*d,p.y-.58*drop,p.z+.077],[a-.6*d,p.y-drop,p.z+.052]],
         arm.start(fork)+.035,.71+.076*i+(side>0?.017:0),.0046,16,
@@ -114,14 +117,19 @@ export function plantCrown(stem,surface,vertex,{leaf,bell,curl}) {
       .68+.28*(p.y-centre.y)/r+.2*(p.z-centre.z)/r,start(t),.033,flex(t),0,u,-7-t);
   });
   for(let j=1;j<=count;j++) {
-    const t=Math.round(j*rings/count)/rings,id=seed+j;
+    // Cluster the young pairs at a fork, leaving occasional open
+    // windows to the room between fans of mature leaves.
+    const phase=seed+j;
+    const shift=stem.grotto && arm && j<count ? .39*sin(phase*1.47) : 0;
+    const t=Math.round((j+shift)*rings/count)/rings,id=phase;
     const joint=curve.getPointAt(t), sign=j%2?side:-side;
     const dir=new Vector3(sign*(.72+.26*cos(id*1.7)),arm?-.61+.48*sin(id):-.27+.47*sin(id),
       wall?.11+.09*cos(id):.66*sin(id*2.4)).normalize();
     const size=(arm?.115:wall?.069*stem.scale:.072)*(1+.215*cos(id*1.84))*(1-.36*t);
     const delay=start(t)+.018;
     leaf(joint,dir,size,delay,flex(t),id,j===count || id%4===1);
-    if(j%3===1 || j===count) {
+    const pair=stem.grotto ? (id%7===2 || id%7===3 || id%9===4) : j%3===1;
+    if(pair || j===count) {
       dir.set(-dir.x,dir.y-.32,wall?.1:.55).normalize();
       leaf(joint,dir,size*.71,delay+.012,flex(t),id+7,true);
     }

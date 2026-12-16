@@ -148,7 +148,9 @@ export function couriers(art,flower,w,h,space,magic,fit,{perch,cargoScale}) {
     const glide=leaving ? Math.sin(PI*u)**4 : .5*Math.sin(PI*u)**4;
     // Only change scale behind the arch. Slow the wingbeat amplitude
     // under the awning and back out into the clearing before climbing.
-    const far=leaving ? ease(0,-perch.z,-p.z) : ease(0,-source.z,-p.z);
+    // Let the entire 50 mm radius vial cross the mouth before shrinking.
+    const threshold=fit.destination ? .063 : 0;
+    const far=leaving ? ease(threshold,-perch.z,-p.z) : ease(0,-source.z,-p.z);
     const miniature=1+((leaving?cargoScale:perchedSize)-1)*far;
     p.y+=.016*miniature*sin(beat*.45)*(1-lock)*sin(PI*u);
     if(leaving) {

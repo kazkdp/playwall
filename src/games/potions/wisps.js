@@ -309,11 +309,12 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, lea
         if(packet.w<0 || packet.w>1.34) continue;
         c.setRGB(packet.x,packet.y,packet.z);
         const head=min(1,packet.w);
-        const fading=1-clamp((packet.w-1)/.34);
+        const grotto=magic.grotto.value;
+        const fading=1-clamp((packet.w-1)/(grotto?.19:.34));
         for(let j=0;j<14;j++) {
           const spark=j>=9;
           const life=(t*.83+j*.371+slot*.19)%1;
-          const d=head-(spark ? life*.047 : j*.012);
+          const d=head-(spark ? life*.047 : j*(grotto?.006:.012));
           if(d<0) break;
           route.getPointAt(d,p);
           sway(p,t,route.flex(d),magic);
@@ -326,7 +327,7 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, lea
             light(p,c,.026,fading*quiet*sin(PI*life),j===10?1:0,t);
           } else {
             const bright=(1-j/10)*fading*quiet;
-            light(p,c,j===0?.16:j===1?.054:.074,bright*(j===0?.84:1.08),j===1?1:-1,t*1.2);
+            light(p,c,j===0?(grotto?.097:.16):j===1?.054:.074,bright*(j===0?.84:1.08),j===1?1:-1,t*1.2);
           }
         }
       }

@@ -115,7 +115,17 @@ function fitStems(tree,bindings) {
     if(gap>.003) p.lerp(p.target,1-.003/gap);
     p.z=Math.min(p.z,p.limit);
   }
-  return stems.map(points=>new SeatedStem(points));
+  return stems.map((points,k)=>{
+    const phase=bindings[k].route.lanePhase;
+    if(phase!=null) for(let i=1;i<WOOD_RINGS;i++) {
+      // Keep the root buried. Adjacent veins ride opposite lips of the
+      // same groove, then diverge in depth where they leave the crown.
+      const p=points[i],t=i/WOOD_RINGS;
+      const lift=.0045*Math.sin(phase+t*14)*Math.sin(Math.PI*t);
+      p.z=Math.min(p.limit,p.z+lift);
+    }
+    return new SeatedStem(points);
+  });
 }
 
 // Cache only the wood rings and their attached blades. A late model can
@@ -155,6 +165,7 @@ export function seatVines(tree,geometry,bindings) {
   bindings.forEach(({route,rows},k)=>{
     route.stem=stems[k];
     route.needsUpdate=true;
+    route.measure?.();
     for(const {d,tangent,start,offsets} of rows) {
       route.stem.getPointAt(d,centre);
       turn.setFromUnitVectors(tangent,route.stem.getTangentAt(d));

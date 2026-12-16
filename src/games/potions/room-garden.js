@@ -71,7 +71,7 @@ export const VINE_COUNT=VINES_PER_SIDE*2;
 // Four pendants per side carry fruit. Two lighter flowering sprays
 // remain for hummingbirds and insects. In a low room the
 // inward sweep stays at the sides, well outside the player's head.
-export function sideShoots(w,space,side,home,crown) {
+export function sideShoots(w,space,side,home,crown,grotto=false) {
   const edge=max(.41,w*.5);
   const bound=space?.scanned ? (side<0 ? -space.x0 : space.x1) : edge+.92;
   const outside=min(bound-.129,edge+.88);
@@ -111,18 +111,22 @@ export function sideShoots(w,space,side,home,crown) {
       }
     }
     const points=[[base.x,base.y,base.z]];
+    const phase=1.76*i+side*.49;
     const bend=.055*side*cos(1.76*i);
+    const shoulderAt=grotto ? 1.39+.19*sin(phase) : 1.44;
     for(let j=1;j<=24;j++) {
-      const t=j/24, a=t*PI*2, u=min(1,t*1.44), k=u*u*(3-2*u);
+      const t=j/24, a=t*PI*2, u=min(1,t*shoulderAt), k=u*u*(3-2*u);
       const arc=sin(PI*t);
       const shoulder=arch ? min(.17,reach*.28) : .104;
       const x=Math.abs(base.x)+(reach-Math.abs(base.x))*k
         +arc*(shoulder*sin(a*1.24+i)+bend)+.022*sin(3*a)*t;
       const rise=1-(1-t)**3;
       const crest=top-(.039+.038*cos(i+side))*(1-cos(a));
-      const hang=max(0,(t-.54)/.46);
+      const knee=grotto ? .53+.09*sin(phase+1) : .54;
+      const hang=max(0,(t-knee)/(1-knee));
       const y=base.y+(crest-base.y)*rise+(endY-top)*hang*hang;
-      const inRoom=base.z+(z-base.z)*(1-(1-t)**2.1)+.034*sin(a*1.5)*arc;
+      const inRoom=base.z+(z-base.z)*(1-(1-t)**2.1)+.034*sin(a*1.5)*arc
+        +(grotto ? .076*arc*cos(phase+.69*a) : 0);
       // Sweep inward only after clearing the head, including the fruit's drop.
       const allow=arch ? .425-.36*clamp((y-safe-.1)/.087) : .425;
       points.push([side*min(outside,max(allow,x)),min(top,max(min(base.y,endY),y)),min(far,inRoom)]);

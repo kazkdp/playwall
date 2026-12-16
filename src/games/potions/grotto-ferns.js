@@ -5,8 +5,8 @@ import { trunkRadius } from './tree-shape.js';
 const {min,max,PI,sin,cos,abs}=Math, tau=2*PI;
 const tips=[0x90b941,0xb7c949,0x65aa58,0x50a76c];
 
-// Share the oak's buffers. Negative V keeps the vines seated on the
-// actual bark, even under an overhang of fruiting bodies or new fronds.
+// Append dressing only after the structural contact indices are frozen.
+// Negative V selects shading, never the planting surface.
 export function undergrowth(w,h,space,sample,xyz,uv,index,tint) {
   const floor=-h/2;
   const [hx,hy]=heartSeat(w,h),r=trunkRadius(w);
@@ -97,6 +97,38 @@ export function undergrowth(w,h,space,sample,xyz,uv,index,tint) {
         radius,-6-v,0xffb34b,.63+.22*dx+.16*sin(a*19)*lip);
     },true);
   }
+  // Look for a visible stone lip with continuous support on both sides.
+  // A void or a stone covered by the oak cannot carry a flower group.
+  function terrace(side,x,y,size,seed) {
+    let seat=null,score=0;
+    for(let i=-4;i<=4;i++) for(let j=-5;j<=5;j++) {
+      const px=x+.011*i,py=y+.012*j;
+      const z=sample.ledge(px,py);
+      if(z<-.032 || z>.068 || z<sample.bark(px,py) || abs(px)>w*.5-size*.52) continue;
+      const fall=z-sample.ledge(px,py+.014);
+      const support=max(abs(z-sample.ledge(px-.009,py)),abs(z-sample.ledge(px+.009,py)));
+      const rank=min(.036,fall)-.33*support-.001*(abs(i)+abs(j));
+      if(rank>score) { seat=[px,py,z]; score=rank; }
+    }
+    if(!seat) return;
+    const [px,py,z]=seat;
+    fern(px,py,size,-side,seed);
+    for(let j=0;j<2+seed%2;j++) {
+      const dx=side*size*(.14*j-.09), height=size*(.31+.11*cos(seed+3*j));
+      const depth=min(.079-z,size*.24);
+      const r=size*(.098+.018*sin(j*8));
+      grid(5,4,(u,v)=>{
+        const a=tau*u,s=.0012+r*.43*v**9;
+        point(px+dx*v+s*cos(a),py+height*v,
+          z-.006+(depth+.006)*v+s*sin(a),0,-3,stem,.43+.45*v);
+      });
+      for(let l=0;l<5;l++) grid(2,3,(u,v)=>{
+        const a=tau*l/5+seed, b=1.17*(u-.5)*sin(PI*v);
+        point(px+dx+r*(cos(a)*v+sin(a)*b),py+height+r*(sin(a)*v-cos(a)*b),
+          z+depth+r*(.51*v*v-.27*b*b),u*2-1,-8-v,j===1?0xb78bff:0xffce62,.51+.47*v);
+      },true);
+    }
+  }
   const foot=hy-floor;
   for(const side of [-1,1]) {
     const left=side<0, seed=left?3:8;
@@ -115,7 +147,8 @@ export function undergrowth(w,h,space,sample,xyz,uv,index,tint) {
     moss(side*r*.92,.29*h,.049*k,seed+8);
     // Small sprays from the upper stones, well away from the pull.
     moss(side*.392*w,.411*h,.075*k,seed+7);
-    fern(side*.39*w,.427*h,.106*k,-side,seed+2);
+    terrace(side,side*.408*w,(left?.328:.409)*h,.092*k,seed+2);
+    terrace(side,side*.434*w,(left?-.32:-.37)*h,.108*k,seed);
   }
   for(const [side,x,t,s] of [[1,.73,.73,.071],[-1,1.03,.39,.043],[1,.56,.215,.038]]) {
     for(let j=0;j<3;j++) shelf(side*(x*r+.018*sin(4*j)),floor+t*foot+j*.036,

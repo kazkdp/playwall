@@ -11,6 +11,9 @@ export function trackHands(grips, hands, dt) {
       p.w *= release;
       continue;
     }
+    // Reacquisition far from the last sample must not brush all the
+    // intervening foliage on a single tracked frame.
+    if(Math.hypot(h.x-p.x,h.y-p.y,h.z-p.z)>.34) p.w=0;
     const k = p.w<.01 ? 1 : follow;
     p.x += (h.x-p.x)*k;
     p.y += (h.y-p.y)*k;

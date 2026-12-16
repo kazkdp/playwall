@@ -220,7 +220,7 @@ export function createButterflies(room, paths, w,h, magic, anchors) {
       if(lower) k*=ease(clamp((magic.growth.value-.6)*3));
       if(f.open) k*=ease(clamp((grown-f.open)/.095));
       k*=ease(clearView(p,magic));
-      f.size=k*(1-.51*magic.focus.value)*(1-.67*magic.harvestFocus.value)*(f.open ? .39+.053*(i%4) : lower ? .46 : .61);
+      f.size=k*(1-.68*magic.focus.value)*(1-.79*magic.harvestFocus.value)*(f.open ? .39+.053*(i%4) : lower ? .46 : .61);
       pose.position.copy(p);
       pose.rotation.set(-.48+moving*.27*sin(4*t+i),.57*sin(2*t+i)*moving,
         -.34*side-.68*moving*Math.tanh(next.x*65));

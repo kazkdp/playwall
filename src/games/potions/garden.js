@@ -67,8 +67,9 @@ export function createGarden(wall,room,w,h,space,ambience) {
   if(relief) relief.wrapS=relief.wrapT=RepeatWrapping;
   const effects = enchantment();
   const lighting = createLighting(w,h,effects.params.sunlight,bark);
-  const updateWind = breeze();
+  const updateWind = breeze(grotto);
   const magic = {
+    grotto:{value:grotto}, bakedOak:{value:false},
     oakGrain:{value:relief},
     glowA:{value:new Vector3()},glowB:{value:new Vector3()},
     sourceA:{value:new Vector3()},sourceB:{value:new Vector3()},
@@ -92,7 +93,7 @@ export function createGarden(wall,room,w,h,space,ambience) {
   let atlas,landscape,tree,scene;
   if(grotto) scene=createGrotto(room,w,h,space,magic);
   const {sockets,wood}=dressWindow(room,w,h,magic,bark,space,scene?.geo);
-  const paths = gardenPaths(w,h,space);
+  const paths = gardenPaths(w,h,space,grotto);
   const vines=growGarden(room,paths,magic,bark,space);
   if(grotto) {
     vines.seat([wood]);
