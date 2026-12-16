@@ -121,15 +121,39 @@ function makeHangingLantern(side,w,h,home) {
     points.map(([a,b,c])=>new Vector3(a,b,c))),14,r,7,false);
   const dx=mount-x, dy=foot-y;
   const gold=new MeshStandardMaterial({color:0xbd7c38,roughness:.48,metalness:.57});
-  const pieces=[
-    new CylinderGeometry(.011,.016,.059,10).rotateX(Math.PI/2).translate(dx,dy,.042-z),
-    tube([[dx,dy,.038-z],[dx,dy+.003,.075-z],[dx*.44,neck+chain+.008,-.022],
-      [0,neck+chain+.008,-.003],[0,neck+chain,.002],[0,neck+chain,-.004]],.0038),
-  ];
-  for(let i=0;i<3;i++) pieces.push(new TorusGeometry(.0048,.00135,5,10)
-    .scale(.77,1.24,1).rotateY(i%2 ? Math.PI*.5 : 0).translate(0,neck+.004+i*.008,0));
-  root.add(new Mesh(mergeGeometries(pieces),gold));
-  for(const g of pieces) g.dispose();
+  const arm=new Mesh(undefined,gold);
+  root.add(arm);
+  function mountArm(base,crystals=[]) {
+    const pieces=[];
+    if(base) {
+      const p=base.clone().sub(root.position);
+      pieces.push(new CylinderGeometry(.011,.016,.031,10).rotateX(Math.PI/2)
+        .translate(p.x,p.y,p.z+.004));
+      pieces.push(tube([[p.x,p.y,p.z],[p.x,p.y+.003,p.z+.041],
+        [p.x*.44,neck+chain+.008,-.026],[0,neck+chain+.008,-.003],
+        [0,neck+chain,.002],[0,neck+chain,-.004]],.0042));
+      // The three small return hooks and their bosses share the arm draw.
+      for(const {base,hook} of crystals) {
+        const b=base.clone().sub(root.position),q=hook.clone().sub(root.position);
+        pieces.push(new CylinderGeometry(.004,.008,.017,8).rotateX(Math.PI/2)
+          .translate(b.x,b.y,b.z+.002));
+        pieces.push(tube([[b.x,b.y,b.z],[b.x,b.y+.002,b.z+.017],
+          [q.x,q.y+.003,.081-root.position.z],[q.x,q.y+.006,q.z-.023],
+          [q.x,q.y+.004,q.z-.003],
+          [q.x,q.y-.001,q.z+.002],[q.x,q.y-.002,q.z-.003]],.0021));
+      }
+    } else pieces.push(
+      new CylinderGeometry(.011,.016,.059,10).rotateX(Math.PI/2).translate(dx,dy,.042-z),
+      tube([[dx,dy,.038-z],[dx,dy+.003,.075-z],[dx*.44,neck+chain+.008,-.022],
+        [0,neck+chain+.008,-.003],[0,neck+chain,.002],[0,neck+chain,-.004]],.0038),
+    );
+    for(let i=0;i<3;i++) pieces.push(new TorusGeometry(.0048,.00135,5,10)
+      .scale(.77,1.24,1).rotateY(i%2 ? Math.PI*.5 : 0).translate(0,neck+.004+i*.008,0));
+    arm.geometry.dispose();
+    arm.geometry=mergeGeometries(pieces);
+    for(const g of pieces) g.dispose();
+  }
+  mountArm();
 
   const hook = new Group(), body = new Group();
   hook.position.set(0,neck,0);
@@ -199,8 +223,13 @@ function makeHangingLantern(side,w,h,home) {
 
   return {
     root,
+    tint:light.color,
+    fit(anchors) {
+      root.position.z=.164;
+      mountArm(anchors.lamps[side<0?0:1],anchors.crystals.slice(side<0?0:3,side<0?3:6));
+    },
     worldPos(out) { return body.getWorldPosition(out); },
-    localPos(out) { return out.set(x+neck*Math.sin(hook.rotation.z),y+neck*(1-Math.cos(hook.rotation.z)),z); },
+    localPos(out) { return out.set(x+neck*Math.sin(hook.rotation.z),y+neck*(1-Math.cos(hook.rotation.z)),root.position.z); },
     setTint(hex, k) {
       tmp.setHex(hex);
       tLight.copy(warmLight).lerp(tmp, k);
@@ -244,7 +273,7 @@ function oakBrackets(garden) {
 }
 
 // Six pendants take the place of the level plate. All links share a draw call.
-function makePendants(wall, w, h, light, grotto) {
+function makePendants(wall, w, h, light, grotto, protect) {
   const brass = new MeshStandardMaterial({
     color: BRASS, roughness: 0.32, metalness: 0.74, emissive: WARM_GLOW, emissiveIntensity: 0.21,
   });
@@ -262,6 +291,7 @@ function makePendants(wall, w, h, light, grotto) {
   pendants.name = 'Hanging level gems';
   if(grotto) pendants.position.z=.034;
   pendants.add(links, caps, gems, gleam);
+  if(grotto) protect(pendants);
   wall.add(pendants);
   const pose = new Object3D();
   const pitch = Math.min(.035, w*.028);
@@ -272,25 +302,29 @@ function makePendants(wall, w, h, light, grotto) {
     pose.updateMatrix();
     mesh.setMatrixAt(i,pose.matrix);
   }
+  let mounts;
   const swings = Array.from({length:6},(_,i)=>spring(12-Math.min(i,5-i),3.5));
   function update(t, dt=0, wind=0) {
     let link = 0;
     for (let i=0; i<6; i++) {
-      const x = (i-2.5)*pitch, y = boughY(x,w,h);
-      const swing = swings[i].step(dt,.15*wind+.009*Math.sin(t*1.9+i*.77));
-      const count = 4 + Math.min(i,5-i);
+      const hook=mounts?.[i].hook;
+      const x=hook?.x??(i-2.5)*pitch, y=hook?.y??boughY(x,w,h), z=hook?.z??.031;
+      const angle=swings[i].step(dt,.15*wind+.009*Math.sin(t*1.9+i*.77));
+      const limit=hook ? Math.min(.12,mounts[i].pitch*2.6) : 0;
+      const swing=hook ? Math.max(-limit,Math.min(limit,angle)) : angle;
+      const count = (hook?3:4) + Math.min(i,5-i);
       const dx = Math.sin(swing), dy = Math.cos(swing);
       for (let j=0; j<count; j++) {
         const d = .005+j*.006;
-        place(links,link++,x+dx*d,y-dy*d,.031,1,1.6,1,j%2 ? 1.13 : -.26,swing);
+        place(links,link++,x+dx*d,y-dy*d,z,1,1.6,1,j%2 ? 1.13 : -.26,swing);
       }
       const length = count*.006+.005;
       const cx = x+dx*length, cy = y-dy*length;
-      const r = Math.min(.011, pitch*.34);
-      place(caps,i,cx,cy,.031,1,1,1,0,swing);
+      const r = Math.min(.011, (mounts?.[i].pitch??pitch)*.34);
+      place(caps,i,cx,cy,z,1,1,1,0,swing);
       const gx = cx+dx*r*1.44, gy = cy-dy*r*1.44;
-      place(gems,i,gx,gy,.031,r,r*1.67,r,.55+.47*Math.sin(t+i),swing);
-      place(gleam,i,gx,gy,.044,1,1,1,0,0);
+      place(gems,i,gx,gy,z,r,r*1.67,r,.55+.47*Math.sin(t+i),swing);
+      place(gleam,i,gx,gy,z+.013,1,1,1,0,0);
     }
     links.count = link;
     for (const mesh of pendants.children) mesh.instanceMatrix.needsUpdate = true;
@@ -298,8 +332,14 @@ function makePendants(wall, w, h, light, grotto) {
   update(0);
   return {
     update,
+    fit(anchors) {
+      mounts=anchors.crystals;
+      pendants.position.z=0;
+      update(0);
+      for(const mesh of pendants.children) mesh.boundingSphere=null;
+    },
     kick(x) {
-      swings.forEach((s,i)=>s.kick(.45*Math.tanh(((i-2.5)*pitch-x)*11)));
+      swings.forEach((s,i)=>s.kick(.45*Math.tanh(((mounts?.[i].hook.x??(i-2.5)*pitch)-x)*11)));
     },
     setLevel(lv) {
       const lit = ((Math.max(1, lv)-1)%6)+1;
@@ -321,13 +361,13 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, ambience }) {
   const group = new Group();
   const garden = createGarden(wallGroup, group, pw, ph, space, ambience);
 
-  const pendants = makePendants(wallGroup, pw, ph, garden.lighting.params, garden.grotto);
+  const protect=homeSight(group,garden.magic);
+  const pendants = makePendants(wallGroup, pw, ph, garden.lighting.params, garden.grotto, protect);
 
   const home=garden.magic.home.value;
   const lanternL = makeHangingLantern(-1,pw,ph,home);
   const lanternR = makeHangingLantern(1,pw,ph,home);
   group.add(lanternL.root, lanternR.root);
-  const protect=homeSight(group,garden.magic);
   protect(lanternR.root);
 
   // Smooth curved main display planks & glowing rune coasters
@@ -370,6 +410,40 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, ambience }) {
     }
   }
 
+  let fitted;
+  function seatBrackets(pwCur) {
+    rods.count=0;
+    for(const [i,tr] of currentTiers.entries()) {
+      const width=tr.xMax-tr.xMin+2*tr.pad;
+      const {x:cx,y}=planksGroup.children[i].position;
+      // Bridge the recessed trunk and the curved back edge of each plank.
+      const aimY=Math.max(y-.004,-ph*.5+.038);
+      const endZ=tr.z-.065+bow(2*support)+.008;
+      const limit = trunkRadius(pwCur) * (garden.grotto ? .55 : .78);
+      for (const sx of [-1, 1]) {
+        const tipX = cx + sx * width * support;
+        const aim=Math.max(-limit,Math.min(limit,tipX));
+        const hit=fitted?.peg(aim,aimY);
+        const anchorY=hit?.y??aimY;
+        const rise=y-.004-anchorY;
+        const anchorX=hit?.x??aim;
+        const anchorZ=hit ? Math.min(hit.z-.029,endZ-.044) : garden.grotto ? -.086 : -.135;
+        const reach=endZ-anchorZ;
+        const rodLen = Math.hypot(tipX - anchorX, reach, rise);
+        pose.scale.set(1,rodLen,1);
+        pose.quaternion.setFromUnitVectors(
+          new Vector3(0, 1, 0), new Vector3(tipX - anchorX, rise, reach).normalize()
+        );
+        pose.position.set((anchorX + tipX) * 0.5, anchorY + rise * 0.5, anchorZ + reach * 0.5);
+        pose.updateMatrix();
+        rods.setMatrixAt(rods.count++,pose.matrix);
+      }
+    }
+
+    rods.instanceMatrix.needsUpdate=true;
+    rods.boundingSphere=null;
+  }
+
   function setLayout(bottleCount, pwCur, phCur, eyeY = 0.06) {
     const layout = computeRackLayout(bottleCount, pwCur, phCur, eyeY);
     currentTiers = layout.tiers;
@@ -377,7 +451,6 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, ambience }) {
     const slots = layout.slots;
 
     clearGroup(planksGroup);
-    rods.count=0;
     pads.count=rings.count=slots.length;
 
     const plankThick = garden.grotto ? .029 : .022;
@@ -390,25 +463,8 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, ambience }) {
       p.position.set(cx, y, tr.z - plankDepth * 0.5);
       planksGroup.add(p);
       protect(p);
-      // Bridge the recessed trunk and the curved back edge of each plank.
-      const anchorZ = garden.grotto ? -.086 : -.135;
-      const anchorY = Math.max(y - 0.004, -ph*.5+.038);
-      const rise = y - 0.004 - anchorY;
-      const reach = tr.z - plankDepth * 0.5 + bow(2*support) + .008 - anchorZ;
-      const limit = trunkRadius(pwCur) * (garden.grotto ? .55 : .78);
-      for (const sx of [-1, 1]) {
-        const tipX = cx + sx * width * support;
-        const anchorX = Math.max(-limit, Math.min(limit, tipX));
-        const rodLen = Math.hypot(tipX - anchorX, reach, rise);
-        pose.scale.set(1,rodLen,1);
-        pose.quaternion.setFromUnitVectors(
-          new Vector3(0, 1, 0), new Vector3(tipX - anchorX, rise, reach).normalize()
-        );
-        pose.position.set((anchorX + tipX) * 0.5, anchorY + rise * 0.5, anchorZ + reach * 0.5);
-        pose.updateMatrix();
-        rods.setMatrixAt(rods.count++,pose.matrix);
-      }
     }
+    seatBrackets(pwCur);
 
     slots.forEach((s,i)=>{
       const ySurf = s.y + BOTTLE_BOTTOM_Y * s.scale;
@@ -423,7 +479,7 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, ambience }) {
       rings.setMatrixAt(i,pose.matrix);
       setSlotState(i,{});
     });
-    for (const batch of [pads,rings,rods]) {
+    for (const batch of [pads,rings]) {
       batch.instanceMatrix.needsUpdate=true;
       batch.boundingSphere=null;
     }
@@ -463,11 +519,27 @@ export function createApothecaryShelf({ wallGroup, pw, ph, space, ambience }) {
     finishFrame: garden.finishFrame,
     bark: garden.bark,
     update(dt, t, head, bottles, hands, pouring, celebrating) {
+      // A late fit only moves scenery. Never rebuild active slots, handles
+      // or planks in response to a model completing.
+      if(!fitted && garden.anchors.oak) {
+        fitted=garden.anchors.oak;
+        lanternL.fit(fitted);
+        lanternR.fit(fitted);
+        pendants.fit(fitted);
+        seatBrackets(pw);
+      }
       garden.update(dt, head, bottles, hands, pouring, celebrating);
       const {wind,lean}=garden.magic;
       pendants.update(t, dt, wind.value);
       lanternL.update(t, 0, dt, lean.value.x);
       lanternR.update(t, 2.1, dt, lean.value.y);
+      if(fitted) {
+        const {lampL,lampR,flameL,flameR}=garden.magic;
+        lanternL.localPos(lampL.value);
+        lanternR.localPos(lampR.value);
+        flameL.value.copy(lanternL.tint);
+        flameR.value.copy(lanternR.tint);
+      }
     },
     dispose() {
       pendants.dispose();

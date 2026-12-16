@@ -1,6 +1,6 @@
 # Potion Pour · Three.js field notes for the Living Grotto
 
-Companion to [HANDOFF.md](HANDOFF.md). Use its A, B and C identifiers for progress. The opening sections describe the handover baseline. [Development evidence](#development-evidence--desktop-only) records A01–A16, the desktop checks and the remaining hardware review.
+Companion to [HANDOFF.md](HANDOFF.md). Use its A, B and C identifiers for progress. The opening sections describe the handover baseline. [Development evidence](#development-evidence--desktop-only) records A01–A16 and the [baked delivery and C rerun](#antigravity-delivery--b01b03) with remaining hardware checks.
 
 ## Working copies and references
 
@@ -147,4 +147,37 @@ Headless Chromium with SwiftShader, IWSDK asset loader, real game update and Web
 - Compared an isolated core pullRing with the full game using flat identification colours in a 120 × 120 target. Pocket and Hero, full rack then mature geometry, scan and no scan, centre and ±300 mm leans, ±32 mm eyes, rest and 240 mm straight and two inward diagonal pulls. Zero missing ring, socket or cord pixels across 192 views. Another 12 views found no vine fragments in the projected 34 mm radius held-glass centre up to its rear plane.
 - Tested each channel independently on the isolated moving mesh at 39%, 72% and 93% progress with all tips in view. All 24 produced visible changes. Orange increased green more than blue, pink the reverse. Cyan increased blue more than green, emerald the reverse. All eight simultaneous synthetic packets stayed in one draw. Normal play still has six colours and two local spill sources.
 - The two internal views were low left across a cyan pour and upward under the mature multi-colour canopy. The first showed the joined rim, dark opening and a visible cyan wake. The second exposed bare overhead stretches and abrupt stem colours. Added short ring-bound lateral fans, blended stem tints and kept tip columns together during unfolding. Rechecked geometry and shaders after the changes. No further captures.
-- B01 is open. The procedural trunk and stone silhouettes are temporary. Re-evaluate the loaded oak contact islands, saddle, hollow underside, light balance, perch clearance and both actual WebP atlases on the approved return. Test reach, hand tracking, Home acquisition, stereo edge stability, overhead motion, pickup and sustained frame pacing on a real Quest 3.
+
+## Antigravity delivery · B01–B03
+
+**B01** Used the two GLBs from the uploaded PP13 delivery, checked against kit `97de20f`. Kit integrity, the return checker and a byte-verified repack passed. The production build also emitted identical bytes. The 11 openings passed sill, bounds, pour, hollow, 3–8 glass envelopes and straight Home checks. The sixth old hanger intersected the upper right fork on Upright, Tower, Narrow, TwoRows and ThreeRows.
+
+| Asset | Bytes | Triangles | SHA-256 |
+|---|---:|---:|---|
+| TreeHero.glb | 1,446,616 | 26,919 | `bf3fdf5487c695857f5830e2417c66d38e12977defe7fff53b6914001a473af3` |
+| BouldersKit.glb | 666,348 | 4,256 across six solids | `23a999a98623974a46d05c97734570a3fff5561ffa715be59b27371697694adb` |
+
+- IWSDK decoded both opaque unlit materials with 2048² sRGB WebP maps. UVs were in range with no zero-area UV triangles. All six stones passed the back-face winding and closed-edge checks. Welding only for connectivity identified 20,198 structural oak triangles. The return also contains a detached triangle under 0.4 mm across near (−.202, −.453, .137). It is outside the seal and excluded from the contacts. Preserved the artist's source bytes.
+- The low oblique eight-bottle view exposed the suspended hanger line, slate cutting across the upper oak and the underside of the rack. The elevated mature view showed nectar in the carved root, the green pour, the visible right landing and two sets of gems. It also showed crowded gems, a strip of backing above the fork, repeated slate ridges and soft grain on the broad trunk. Moved the hooks forward, varied the exposed corners and brow, and softened the red cast of the stems. Used numerical checks after these adjustments. Two internal views total.
+
+**B02** Kept the original Woodland selection and the immediate procedural grotto. The game stages the pair on the main thread and allows 2.7 seconds for prewarm. Late success reuses live vine routes, uniforms, bottle slots and progress. Failure retains the original scene. The new geometry replaces the temporary tree, root garden and outer rock without removing the dark shell. Replanted ferns and violets using fitted wood and ledges. Left the artist's moss, fungi and crown clumps intact.
+
+- The previous centre hanger line had no supporting wood. Three brass hooks on each fork now share the lamp arm draws. Tested the swing envelopes, jet and landing against real triangles at the eleven kit sizes and 1.34 × .92 m. The highest rear glass has at least 8 mm below the conservative 70 mm drop. A sweep of 247 width/height pairs with a low ceiling found no missing lamp, hanger, tested crown or bracket contacts. Tall racks can reach below the saddle for wood.
+- The original landing was hidden by the cheek at six sizes. Moved the landing inwards, added supporting slate and accounted for the measured centre below the top pivot. The old flight crossed the cut bough. The bird now folds its wings and tips the vial through the lower opening on short walls. Sampled the full-size 50 × 45 × 50 mm radius glass ellipsoid against oak and slate triangles on the left crossing from the available unscanned tips at 27 sizes. Also sampled five 400 mm tall cases at 4 ms intervals from four tips. No intersection in those samples. The tightest separation was about 1.5 mm in the scaled ellipsoid test. This leaves little margin. Check the neck, wings and loaded return in motion on Pocket.
+- Repeated the 33 asymmetric room probes with the fitted tree and the flex reserve. No side, depth or ceiling overruns. Repeated fallback → fitted → fallback → fitted during partial growth on Hero, Compact and Pocket. Positions and joints matched on return with fixed endpoints and draw ranges.
+
+**B03** Preserved the baked contact shading. Added linear lamp tint at the moving lanterns, a narrow pool reflection, shelf contact and two moving spill sources. Checked all 11 sizes at three leans and two eyes in Chromium WebGL2. The isolated backing had 0 missing samples out of 67,584 across the aperture. 9,220 of 9,504 central samples were nearly black. No clipped highlights in 1,276,407 sampled oak and slate pixels in those views. These are sampled desktop views, with no guarantee of headset contrast or shimmer.
+
+### Desktop C rerun with the baked assets
+
+- **C01** All 72 Potion Pour tests and the production Vite build passed. Existing dependency annotation and large chunk warnings remain. No hand or controller changes, IWER, full-repo release run, PR or live deployment.
+- **C02** Same 21-round method, camera and simulated timing as A16. Both runs finished on rack 22, eight tips used, ten deliveries and zero jobs. Each final vine draw still submitted 71,622 triangles on Pocket and 75,566 on Hero.
+
+| No scan | Calls A16 → B03 | All triangles A16 → B03 | Final geometries / textures / programs |
+|---|---:|---:|---:|
+| Pocket | 102 → 103 | 241,076 → 238,755 | 46 / 9 / 38 |
+| Hero | 101 → 102 | 254,740 → 251,149 | 52 / 9 / 38 |
+
+- The planted garden costs one extra draw. Two new 2048² atlases add texture memory. Repeated five visits, including both Woodland sizes. Held-glass transfers, release, exact undo and level 14 passed. Each settled exit returned to zero geometries, two shared textures and zero programs. Two 170 ms pluck steps kept the pickup offsets below 0.001 mm. Delaying the real stone load through an active pour and sap flight, injecting a corrupt response and exiting during loading all preserved state or disposal as applicable. Each transaction rolled back once.
+- Before protecting the moved pendants, 27 Home pixels were lost across ten Pocket views. After correction, zero missing pixels in 192 ring, cord and socket comparisons. Zero vine pixels inside the held-glass centre in the 12-view test. All 24 isolated colour probes and all 64 front probes with fitted oak and slate changed visible pixels. At the wide comparison distance, slot 4 at 52% was least visible, with three changed pixels. At 1.42 m facing the same bend in the full game, both eyes across three leans showed 55–62 changed pixels per view in the 660² target. Eight synthetic packets still shared one draw. No shader compilation failures.
+- **Quest 3 remains unverified.** Inspect the broad bark UV transitions and overhead foliage during slow head turns, the close-up seal and loaded return on short walls, tracking, simultaneous pours and the full Home pull. Measure sustained frame pacing and memory including a late swap. Keep the interior dark and Woodland the default. No publication requested.

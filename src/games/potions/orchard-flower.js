@@ -136,9 +136,11 @@ export function orchardFlower(art,seat,bark,magic) {
   // The baked hook's arch crosses 10 mm above the asset origin. Rotate
   // around that contact during the handoff and flight.
   const centreDrop=()=>art.baked('Calyx') ? .095 : .085;
-  function fruit(at,hex,size,fill=1,swing=0,light=null) {
+  const bankAxis=new Vector3(1,0,0),tilt=new Quaternion();
+  function fruit(at,hex,size,fill=1,swing=0,light=null,bank=0) {
     if(size<.012) return;
     q.setFromAxisAngle(axis,swing);
+    if(bank) q.multiply(tilt.setFromAxisAngle(bankAxis,bank));
     pivot.set(0,(.085-centreDrop())*size,0).applyQuaternion(q).add(at);
     calyx(pivot,q,size);
     // Keep both the surface and its halo over the actual liquid.

@@ -1,8 +1,7 @@
 // PP13 master coordinates, wall-local metres. See Tools/fit.py in the
 // artist kit. Never deform an already fitted mesh on a rack change.
 import { Vector3 } from 'three';
-import { wallFit } from './wall-fit.js';
-import { boughY } from './tree-shape.js';
+import { rackFit, wallFit } from './wall-fit.js';
 import { caveLayout } from './grotto-shape.js';
 
 const {min,max,abs,round}=Math;
@@ -101,9 +100,18 @@ export function fitOak(source,w,h,space) {
 // tests happen during assembly or rack placement, never in the render loop.
 export function oakAnchors(geo,w,h,space,home) {
   const p=geo.attributes.position, ix=geo.userData.barkIndex??geo.index.array;
+  // Buckets keep repeated peg and fork queries local to a few bark plates.
+  const strips=new Map(),strip=y=>Math.floor(y*32);
+  for(let i=0;i<ix.length;i+=3) {
+    const a=p.getY(ix[i]),b=p.getY(ix[i+1]),c=p.getY(ix[i+2]);
+    for(let j=strip(min(a,b,c));j<=strip(max(a,b,c));j++) {
+      if(!strips.has(j)) strips.set(j,[]);
+      strips.get(j).push(i);
+    }
+  }
   function contact(x,y) {
     let z=-Infinity;
-    for(let i=0;i<ix.length;i+=3) {
+    for(const i of strips.get(strip(y))??[]) {
       const a=ix[i],b=ix[i+1],c=ix[i+2],ax=p.getX(a),ay=p.getY(a);
       const dx=p.getX(b)-ax,dy=p.getY(b)-ay,ex=p.getX(c)-ax,ey=p.getY(c)-ay;
       const det=dx*ey-dy*ex;
@@ -113,19 +121,48 @@ export function oakAnchors(geo,w,h,space,home) {
     }
     return Number.isFinite(z) ? new Vector3(x,y,z) : null;
   }
-  const pitch=min(.035,w*.028);
+  // Two trios rise on swept crooks from the slopes of the separate
+  // limbs. Even the longest drop clears the highest possible back row.
+  const {highest,scale}=rackFit(w,h);
+  const pitch=min(.044,w*.041);
   const crystals=Array.from({length:6},(_,i)=>{
-    const x=(i-2.5)*pitch;
-    return contact(x,boughY(x,w,h));
+    const side=i<3?-1:1, row=i%3-1;
+    const x=side*(side<0?.272:.30)*w+row*pitch;
+    const base=contact(x,(.435-.009*row*side)*h);
+    const y=max(highest+.136*scale+.078,(.473-.009*row*side)*h);
+    // Carry the chains ahead of the live leaf fans as the crown fills.
+    const hook=new Vector3(x-side*min(.038,.03*w),y,.167);
+    return {base,hook,pitch};
   });
-  const lamps=[-1,1].map(side=>{
-    const scale=min(1.48,max(.94,w*1.29),max(.95,2.16*h));
-    const x=side*.40*w,neck=.042*scale;
-    let y=min(h*.39,h*.5-neck-.009);
-    if(side>0 && abs(max(.321,x)-home.x)<.135 && abs(y-home.y)<.14) y=home.y+.14;
-    return contact(x,min(h*.478,y+neck));
-  });
+  const lamps=[-1,1].map(side=>contact(side*.38*w,.437*h));
+  function peg(x,y) {
+    // Narrow walls and the asymmetric root flare move the bark relative
+    // to a bracket. Walk inwards rather than planting a peg on a fungus.
+    for(const drop of [0,.018,.038,.064,.101,.152,.21]) {
+      for(const t of [1,.82,.6,.35,0]) {
+        const hit=contact(x*t,y-drop);
+        if(hit && hit.z>.005) return hit;
+      }
+    }
+    return null;
+  }
+  function shoot(side,kind,x) {
+    const [u,v]=kind==='side'?[.38,.437]:kind==='wall'?[.22,.404]:
+      kind==='spray' && abs(x)<.16*w ? [.183,.34] :
+      kind==='spray' ? [.327,.421] : [.26,.428];
+    return contact(side*u*w,v*h);
+  }
+  function guide(p,phase,t) {
+    const x=abs(p.x)/w;
+    if(x>.4 || p.y<.19*h) return;
+    const bank=(p.x<0?.224:.185)+.85*x+.017*Math.sin(phase+8*x);
+    const d=p.y/h-bank;
+    // A rounded bend instead of a hard Y clamp. Release the shoot as it
+    // turns over the top of the limb. Preserve each room fork exactly.
+    const u=min(1,(1-t)*6,(.4-x)*10);
+    p.y-=.5*h*(d+Math.sqrt(d*d+.0025))*u*u*(3-2*u);
+  }
   const fit=caveLayout(w,h,space);
-  return {contact,lamps,crystals,roost:new Vector3(...fit.spring.nest),
+  return {contact,peg,shoot,guide,lamps,crystals,roost:new Vector3(...fit.spring.nest),
     wood:geo,heart:new Vector3(...wallFit(w,h).heart)};
 }

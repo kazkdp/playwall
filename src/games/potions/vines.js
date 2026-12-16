@@ -143,13 +143,13 @@ export function growGarden(room, paths, magic, bark, space) {
   const xyz = [], centres = [], rgb = [], motion = [], veins = [], indices = [];
   const shade = new Color(), dew=[];
   const grotto=magic.grotto?.value ?? true;
-  const barkTint=new Color(0x955437),olive=new Color(0x66672d);
+  const barkTint=new Color(grotto?0x845935:0x955437),olive=new Color(0x66672d);
   const green=new Color(0x66903c),blend=new Color();
   const smooth=t=>fade(t)**2*(3-2*fade(t));
   // Delay bands select the growth driver. Base, emerald, magenta and
   // level-earned growth share the same joints and wind.
   let channel=0, slot=-1, distance=0, stripe=0, weight=0;
-  const pathsUV=[],bindings=[];
+  const pathsUV=[],bindings=[],roots=[];
   const flora=botany(surface,vertex,grotto);
   const spread=roomSpread(space,magic.home.value);
   function leaf(p,dir,size,delay,wind,...rest) {
@@ -330,6 +330,7 @@ export function growGarden(room, paths, magic, bark, space) {
         continue;
       }
       if(path===crown) {
+        if(grotto) roots.push({first,end:xyz.length/3,side,kind:'side',flex:1});
         const tip=path.getPointAt(1);
         for(const s of [-1,1]) leaf(tip,new Vector3(.47*s,1,.31*s).normalize(),
           s<0?.032:.022,end+.016,wind(1),s+2,true);
@@ -343,7 +344,11 @@ export function growGarden(room, paths, magic, bark, space) {
   const {x:w,y:h}=magic.wallSize.value;
   for(const stem of crownPaths(w,h,space,magic.home.value,grotto)) {
     channel=stem.kind==='wall' ? 0 : 6;
+    const first=xyz.length/3;
     plantCrown(stem,surface,vertex,{leaf,bell,curl});
+    if(grotto && !stem.parent) roots.push({
+      first,end:xyz.length/3,side:stem.side,kind:stem.kind,flex:stem.flex(1),
+    });
   }
   const geometry = new BufferGeometry();
   for (const [key,data,size] of [['position',xyz,3],['vein',veins,2],['joint',centres,3],['tint',rgb,3],['motion',motion,4],['routeUV',pathsUV,4]]) {
@@ -579,6 +584,11 @@ export function growGarden(room, paths, magic, bark, space) {
           vec3 grain=texture2D(bark,vec2(fibre,v*2.8)).rgb;
           float line=sin(37.699*fibre+v*10.);
           vec3 stem=vec3(.86+.06*line)+.31*grain;
+          #ifdef GROTTO
+            // Keep the grain but let the stem's olive pigment lead once
+            // it leaves the oak. The warm bark tile otherwise tints it red.
+            grain=mix(grain,vec3(dot(grain,vec3(.34,.54,.12))),.52);
+          #endif
           c*=mix(.22+grain*1.39,stem,smoothstep(.29,.72,v));
         } else if(leafUV.y>=0.) {
           c=bladeColour(c,leafUV,frost);
@@ -616,5 +626,5 @@ export function growGarden(room, paths, magic, bark, space) {
   const vines = new Mesh(geometry,mat);
   vines.name = 'Bellflower vines';
   room.add(vines);
-  return {dew,reveal,seat:tree=>seatVines(tree,geometry,bindings)};
+  return {dew,reveal,seat:(tree,anchors)=>seatVines(tree,geometry,bindings,roots,anchors)};
 }

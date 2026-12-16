@@ -1,8 +1,9 @@
 // PP13 production seam. The procedural room is already playable when
 // either download begins. IWSDK owns both source scenes and their maps.
-import { Group, Matrix4, Mesh, ShaderMaterial } from 'three';
+import { Group, Matrix4, Mesh, ShaderMaterial, SRGBColorSpace } from 'three';
 import { fitOak, oakAnchors } from './oak-fit.js';
 import { grottoStone, ROCKS, slateKit } from './grotto-shape.js';
+import { fittedGarden } from './grotto-ferns.js';
 import { PORTAL_CLIP } from './grotto.js';
 import { ORCHARD_SPILL } from './oak-material.js';
 import { homeSight } from './home-sight.js';
@@ -18,7 +19,7 @@ function inspect({gltf},names) {
     const map=m.map;
     if(parts.has(o.name) || !names.includes(o.name) || o.isSkinnedMesh ||
        !m.isMeshBasicMaterial || m.transparent || !map?.isTexture ||
-       map.image?.width!==2048 || map.image?.height!==2048 || (atlas && atlas!==map) ||
+       map.colorSpace!==SRGBColorSpace || map.image?.width!==2048 || map.image?.height!==2048 || (atlas && atlas!==map) ||
        !o.matrixWorld.equals(identity) || !g.index?.count || g.index.count%3 ||
        position?.itemSize!==3 || normal?.itemSize!==3 || uv?.itemSize!==2 ||
        normal.count!==position.count || uv.count!==position.count ||
@@ -36,17 +37,29 @@ function inspect({gltf},names) {
 // Both atlases contain baked contact. Add only local, moving light in
 // linear space. No procedural bark, secondary AO, or illuminated cave.
 function surface(geo,atlas,magic,oak) {
+  atlas.anisotropy=4;
   const material=new ShaderMaterial({
     uniforms:{...magic,atlas:{value:atlas}},defines:oak?{OAK:1}:{},
     vertexShader:`
       ${ORCHARD_SPILL}
       varying vec2 st;
-      varying vec3 p,eye,spill;
+      varying vec3 p,eye,spill,key;
+      uniform vec3 lampL,lampR,flameL,flameR;
+      vec3 lantern(vec3 ray,vec3 flame) {
+        float fall=max(0.,1.-dot(ray,ray)*9.);
+        return mix(vec3(1.,.43,.094),flame,.38)*fall*fall*
+          (.41+.72*max(0.,dot(normal,normalize(ray+vec3(.0001)))));
+      }
       void main() {
         st=uv;
         p=position;
         eye=(inverse(modelViewMatrix)*vec4(0.,0.,0.,1.)).xyz;
         spill=reflectedSap(p);
+        // Soft directional response draws out folded leaves and split slate.
+        // Keep the neutral bake in open light and cool the undersides.
+        float sky=clamp(.43+.57*dot(normal,vec3(-.37,.78,.5)),0.,1.);
+        key=mix(vec3(.58,.63,.74),vec3(1.16,1.10,1.),sky);
+        key+=lantern(lampL-p,flameL)+lantern(lampR-p,flameR);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:`
@@ -54,31 +67,40 @@ function surface(geo,atlas,magic,oak) {
       uniform vec4 rackBands[3];
       uniform vec2 wallSize;
       varying vec2 st;
-      varying vec3 p,eye,spill;
+      varying vec3 p,eye,spill,key;
+      uniform vec3 heartCentre,nectarLight;
       void main() {
         #ifndef OAK
           ${PORTAL_CLIP}
         #endif
         vec3 c=texture2D(atlas,st).rgb;
-        vec3 lamp=vec3(abs(p.x)-.4*wallSize.x,p.y-.39*wallSize.y,p.z-.119);
-        float fire=max(0.,1.-dot(lamp,lamp)*12.);
-        c*=vec3(1.)+vec3(.93,.42,.11)*fire*fire;
+        c*=key;
         #ifdef OAK
           for(int i=0;i<3;i++) {
             vec4 band=rackBands[i];
             vec2 d=abs(p.xy-band.xy);
             c*=1.-band.w*(1.-smoothstep(.0,.056,d.y))*(1.-smoothstep(.71*band.z,band.z+.035,d.x));
           }
-        #endif
-        c+=spill*(.12+.48*c);
-        #ifndef OAK
-          c*=1.-smoothstep(.04,1.32,-p.z);
+          vec3 h=p-heartCentre;
+          if(dot(h,h)<.0196) {
+            float radial=length(h.xz/vec2(.078,.060));
+            float pool=1.-smoothstep(.0,.052,abs(h.y));
+            c+=nectarLight*pool*(1.-smoothstep(.91,1.42,radial))*.27;
+          }
+          c+=spill*(.14+.51*c);
+        #else
+          float depth=max(0.,-p.z);
+          c*=mix(vec3(.30,.37,.49),vec3(.81,.87,.91),smoothstep(-.17,.076,p.z));
+          c+=spill*(.07+.21*c);
+          c*=1.-smoothstep(.04,1.12,depth);
         #endif
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }`,
   });
-  return new Mesh(geo,material);
+  const mesh=new Mesh(geo,material);
+  mesh.name=oak?'Living oak':'Grotto slate';
+  return mesh;
 }
 
 function retire(mesh) {
@@ -96,7 +118,7 @@ export function stageGrotto(assets,urls,{room,edge,scene,vines,magic,w,h,space})
     assets.rollback();
   };
   async function install() {
-    let backing;
+    let backing,plants;
     try {
       if(!urls?.oak || !urls?.stones) throw Error('Missing grotto model');
       // Neither stage may still be using the transaction at rollback.
@@ -110,14 +132,18 @@ export function stageGrotto(assets,urls,{room,edge,scene,vines,magic,w,h,space})
       group.add(surface(oak,tree.atlas,magic,true));
       const home=magic.home.value;
       const anchors=oakAnchors(oak,w,h,space,home);
+      if(anchors.lamps.some(p=>!p) || anchors.crystals.some(c=>!c.base)) {
+        throw Error('Unseated grotto hardware');
+      }
       const stones=slateKit(rocks.parts,w,h,scene.fit,home);
       group.add(surface(stones,rocks.atlas,magic,false));
       backing=grottoStone(w,h,space,home,scene.fit,true);
+      plants=fittedGarden(w,h,space,anchors,stones);
       homeSight(room,magic)(group);
       // Publish synchronously. The vines, fruit clocks and wildlife retain
       // their original route objects. A failed fit restores the old seats.
       try {
-        vines.seat([oak]);
+        vines.seat([oak],anchors);
         room.add(group);
       } catch(error) {
         vines.seat([edge.geometry]);
@@ -128,19 +154,29 @@ export function stageGrotto(assets,urls,{room,edge,scene,vines,magic,w,h,space})
       scene.stone.geometry=backing;
       scene.geo.dispose();
       scene.geo=backing;
-      retire(edge);
+      // Preserve the held-glass and Home masks of the foliage material.
+      // Only the newly planted flowers and ferns remain in this draw.
+      edge.geometry.dispose();
+      edge.geometry=plants;
+      edge.name='Root and slate garden';
       return true;
     } catch(error) {
       group.removeFromParent();
       while(group.children.length) retire(group.children[0]);
       backing?.dispose();
+      plants?.dispose();
       rollback();
       if(!exited) console.warn('Potion Pour retained the procedural grotto',error);
       return false;
     }
   }
-  const loading=install();
-  return {loading,dispose(){
+  // Give prewarm a chance to compile the final surfaces. Never stall the
+  // first rack on a slow network. The playable fallback is already mounted.
+  let ready=false;
+  const timer=setTimeout(()=>{ready=true;},2700);
+  const loading=install().finally(()=>{clearTimeout(timer);ready=true;});
+  return {loading,get ready(){return ready;},dispose(){
+    clearTimeout(timer);
     exited=true;
     group.removeFromParent();
     while(group.children.length) retire(group.children[0]);

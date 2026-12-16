@@ -77,6 +77,8 @@ export function couriers(art,flower,w,h,space,magic,fit,{perch,cargoScale}) {
     const glance=.26*sin(.91*t)*ease(-.24,.53,sin(1.35*t));
     const tilt=.035*sin(2.47*t)+.32*preen;
     p.copy(source);
+    // The measured centre of the stepped slate is just below its top pivot.
+    if(magic.bakedOak.value) p.y-=.0028*min(1,max(.52,w*.76));
     q.setFromEuler(rot.set(tilt,facing,.048*sin(t*2.14),'YXZ'));
     show(perchedSize*clearView(p,magic),0,0,1,listening ? -.62 : glance+.91*preen);
   }
@@ -100,7 +102,16 @@ export function couriers(art,flower,w,h,space,magic,fit,{perch,cargoScale}) {
     const beat=t*21, glide=sin(PI*u)**4;
     show(size*visibility(),beat,.19+.68*sin(beat)*(1-.88*glide),1-rise+settle);
   }
-  function arch(s){return new Vector3(s*lane,.091*h,.021);}
+  // The cut limb closes the old left crossing. Pass under it, folding
+  // the wings and swinging the loaded loop forwards on shallow walls.
+  const low=1-ease(.4,.55,h);
+  const passX=-.305*w-low*min(.041,w*.065);
+  const passY=max(-.18,.048-.125*h);
+  const bank=min(1.57,max(0,2.92-3.05*h));
+  function arch(s){
+    if(fit.destination) return new Vector3(s*.298*w,.077*h,.021);
+    return new Vector3(s*lane,.091*h,.021);
+  }
   function arc(j,pickup) {
     const s=Math.sign(pickup.x);
     const safe=min(high,pickup.y+.13);
@@ -116,7 +127,14 @@ export function couriers(art,flower,w,h,space,magic,fit,{perch,cargoScale}) {
     away.z=min(pickup.z+.075,approach.z);
     const exit=[pickup.clone(),away,highTurn];
     if(s>0) exit.push(new Vector3(0,high,.203),new Vector3(-lane,high,.18));
-    exit.push(arch(-1),new Vector3(...fit.anchors.WalkFlight),perch);
+    if(fit.destination) {
+      const turnZ=space?.scanned ? min(.275,space.z1-.063) : .275;
+      exit.push(new Vector3(passX,passY+.086,turnZ),
+        new Vector3(passX,passY+.022,.221),new Vector3(passX,passY+.007-.002*low,.18),
+        new Vector3(passX,passY+.002-.006*low,.075),
+        new Vector3(passX,passY-.018,-.045),new Vector3(passX,passY-.017,-.18));
+    } else exit.push(arch(-1));
+    exit.push(new Vector3(...fit.anchors.WalkFlight),perch);
     j.inbound=new CatmullRomCurve3(enter);
     j.outbound=new CatmullRomCurve3(exit);
   }
@@ -152,11 +170,16 @@ export function couriers(art,flower,w,h,space,magic,fit,{perch,cargoScale}) {
     const threshold=fit.destination ? .063 : 0;
     const far=leaving ? ease(threshold,-perch.z,-p.z) : ease(0,-source.z,-p.z);
     const miniature=1+((leaving?cargoScale:perchedSize)-1)*far;
-    p.y+=.016*miniature*sin(beat*.45)*(1-lock)*sin(PI*u);
+    const through=fit.destination ? (1-ease(.14,.29,p.z))*ease(-.49,-.18,p.z) : 0;
+    p.y+=.016*miniature*sin(beat*.45)*(1-lock)*sin(PI*u)*(1-through);
     if(leaving) {
       const weight=1-ease(PLUCK,PLUCK+.95,a);
       p.y-=weight*.019*sin(PI*ease(PLUCK,PLUCK+.95,a));
     }
+    const crossing=fit.destination && leaving
+      ? ease(.05,.185,u)*(1-ease(.185,.385,p.z))*ease(-.55,-.18,p.z)
+        *(1-ease(.08,.205,Math.abs(p.x-passX)))*(1-ease(.11,.30,p.y-passY))
+      : 0;
     const k=visibility();
     const turn=Math.atan2(tangent.x,tangent.z);
     const fold=1-ease(.16,.58,a);
@@ -166,12 +189,12 @@ export function couriers(art,flower,w,h,space,magic,fit,{perch,cargoScale}) {
     if(k>.014) {
       const stroke=(.23-.35*catchPose+(.61+.22*lock)*sin(beat)*(1-.79*glide)*(1-.75*catchPose))
         *(1-.84*ease(.92,1,far));
-      show(k*miniature,beat,stroke,fold,-.62*fold+.29*hover);
+      show(k*miniature,beat,stroke,max(fold,through*.85),-.62*fold+.29*hover);
       if(leaving) {
         const lights=magic.berries.value;
         const cargo=lights.at(-1);
         cargo.id=j.id;
-        flower.fruit(p,j.hex,k*miniature,1,.16*sin((a-PLUCK)*3.2)*sin(PI*u),cargo);
+        flower.fruit(p,j.hex,k*miniature,1,.16*sin((a-PLUCK)*3.2)*sin(PI*u)*(1-crossing),cargo,bank*crossing);
       }
     }
   }

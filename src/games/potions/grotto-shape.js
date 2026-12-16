@@ -12,10 +12,12 @@ export function caveLayout(w,h,space) {
   const {sill:floor,radius}=wallFit(w,h);
   const ceiling = space?.ceilY ?? 1.2;
   const lane = (w*.5+radius)*.5;
-  const nest = [lane*1.06,-.175*h,-.26];
+  // Small mouths need the landing inboard of the cheek. On wide walls
+  // follow the same course outwards, keeping a clear approach above it.
+  const nest = [min(.38*w,max(.29*w,w*.5-.235)),-.175*h,-.26];
   const anchors = {
-    PondFlight:[lane,.015*h,-.128],
-    WalkFlight:[-lane*1.16,.045*h,-.59],
+    PondFlight:[min(lane,.303*w),.015*h,-.128],
+    WalkFlight:[-.34*w,.008*h,-.59],
   };
   return {
     floor,ceiling,anchors,spring:{nest,scale:min(.48,w*.34)},
@@ -83,11 +85,20 @@ export function grottoStone(w,h,space,home,fit,backingOnly=false) {
   grid(cols,loops.length,(u,t)=>{
     const row=Math.round(t*loops.length);
     if(row===loops.length) return vertex(0,0,-3,0,0);
-    const z=loops[row],d=max(0,-z),a=tau*u;
+    const a=tau*u;
+    // Seal the full rectangular aperture immediately behind the dressed
+    // rim. The final section remains closed even on a deep sideways lean.
+    if(backingOnly && row===0) {
+      const r=1/max(abs(cos(a)),abs(sin(a)));
+      positions.push(.5*w*r*cos(a),.5*h*r*sin(a),0);
+      shades.push(.23,0);
+      return;
+    }
+    const z=backingOnly && row<=4 ? -.017*row : loops[row],d=max(0,-z);
     const p=rim(a);
     const cut=scale*([.66,.03,-.32,-.39][row]??(-.39+.17*sin(11*a+7*d)+.14*sin(17*a-2*d)));
     const flare=1+d*(.57+.11*sin(5*a+3*d));
-    vertex((p.x+cut*cos(a))*flare,(p.y+cut*sin(a))*flare,z,.49,.28);
+    vertex((p.x+cut*cos(a))*flare,(p.y+cut*sin(a))*flare,z,backingOnly?.28:.49,backingOnly?0:.28);
   });
 
   function geometry() {
@@ -212,23 +223,34 @@ export function slateKit(modules,w,h,fit,home) {
     for(const i of geo.index.array) index.push(start+i);
   }
   for(const side of [-1,1]) {
+    const tight=side<0 && h<.54 && w<.99;
     const foot=side*(half-.174*unit);
     place('Footstone',foot,-top,.007,unit,.21*side);
     place('Chock',side*(half-.26*unit),-top,.045,unit*.88,-.22*side);
-    const rows=max(1,Math.ceil((h-.19*unit)/(.29*unit)));
+    const cheek=min(unit,w*(side<0?.48:.62));
+    const rows=max(1,Math.ceil((h-.19*unit)/(.304*cheek)));
     for(let j=0;j<rows;j++) {
       const phase=side+4.31*j;
-      const size=unit*(.85+.082*sin(phase));
+      const size=cheek*(.89+.095*sin(phase));
       const y=-top+.11*unit+j*(h-.2*unit)/rows;
-      place('Pillar',side*(half-.075*unit),y,-.036,size,.21*sin(phase));
+      // Vary the exposed shoulder, including showing the back of alternate
+      // pieces. Keep the moss upright and turn the high stones behind Oak.
+      const yaw=(j%3===1?PI:0)+.3*sin(phase);
+      const recess=y>.19*h?.102:.029+.022*cos(phase);
+      if(tight && y<.07 && y+.39*size>-.07) {
+        place('Pillar',-half-.009,y,-.19*size,size,yaw);
+      } else place('Pillar',side*(half-.092*size),y,-recess,size,yaw,.062*sin(phase));
     }
-    // Bare clefts turn into the first return. Stay outside the bird's
-    // crossing and leave room above the right landing.
-    const size=min(.97,unit*1.12),courses=Math.ceil(h/(.263*size));
+    // Turn bare slate under each shoulder and into the first return.
+    // Leave room for the bird on both sides of the trunk.
+    const corner=min(cheek*.84,h*.93);
+    place('Cleavage',side*(half-.083*corner),top-.125*corner,-.048*corner,
+      corner,side*.28,side*(1.02+.22*side));
+    const size=min(.97,unit*1.12,w*.72),courses=Math.ceil(h/(.263*size));
     for(let j=0;j<courses;j++) {
       const y=-top+(j+.5)*h/courses;
       const turn=side*(1.06+.18*cos(j+side));
-      place('Cleavage',side*(half+.056*size),y,-.183,size,turn,.21*sin(4*j+side));
+      place('Cleavage',side*(half+(tight?.184:side<0?.108:.056)*size),y,-.183,size,turn,.21*sin(4*j+side));
       place('Cleavage',side*(half*1.24+.11*size),y,-.47,size*1.18,turn*.81,-.16*cos(j));
     }
   }
@@ -236,11 +258,22 @@ export function slateKit(modules,w,h,fit,home) {
   for(let j=0;j<columns;j++) {
     const x=w*((j+.5)/columns-.5),a=sin(1.81*j+1);
     const size=min(unit*1.02,w/columns*(2.83+.23*a));
-    place('Keystone',x,top-.044*unit,-.053,size,.09*a,.08*a);
-    place('Cleavage',x,-top+.063*unit,-.058,size,.17*a,.085*cos(j));
-    place('Keystone',x*1.12,top*1.04,-.223,size*1.13,-.16*a,-.1*a);
+    // Break up the straight band of backing. Bring the inner brow over
+    // the deep gap, recess the shoulders behind the two fork silhouettes.
+    const saddle=.063+.108*sin(PI*abs(2*x/w));
+    place('Keystone',x,top-(.038+.033*a)*unit,-saddle*size,size,.19*a,.12*a);
+    // A centred slab at full size can obstruct a loaded flight in front
+    // of the sill, particularly on wide, shallow walls.
+    const toe=x<0 ? min(size,h*.78) : size;
+    place('Cleavage',x,-top+.063*unit,-.058,toe,.17*a,.085*cos(j));
+    place('Keystone',x*1.12,top*1.04,-.31,size*1.13,-.16*a,-.1*a);
   }
-  place('Perch',...fit.spring.nest,min(1,max(.52,w*.76)),0);
+  // Run the stepped landing into the first return. Its centre is 2.8 mm
+  // below the exported top pivot. Put the feet there, clear of the wall.
+  const [x,y,z]=fit.spring.nest;
+  const size=min(1,max(.52,w*.76));
+  place('Cleavage',x+.147*size,y-.18*size,z-.052*size,size,.19,.048);
+  place('Perch',x,y,z,size,0);
   const batch=new BufferGeometry();
   for(const [key,data,n] of [['position',xyz,3],['normal',normals,3],['uv',uv,2]]) {
     batch.setAttribute(key,new Float32BufferAttribute(data,n));

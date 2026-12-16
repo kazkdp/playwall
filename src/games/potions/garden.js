@@ -19,6 +19,8 @@ import { createButterflies } from './butterflies.js';
 import { createWisps } from './wisps.js';
 import { mountTree } from './elderbloom.js';
 import { makeTree } from './tree-shape.js';
+import oakUrl from './art/TreeHero.glb?url';
+import stonesUrl from './art/BouldersKit.glb?url';
 import valleyUrl from './art/valley.webp?url';
 import reliefUrl from './art/oak-grain.webp?url';
 import barkUrl from './art/bark.webp?url';
@@ -47,8 +49,7 @@ function frame(w,h,bark) {
   return mesh;
 }
 
-// Supply the two static ?url imports here only after B01 approves the return.
-const bakedModels=null;
+const bakedModels={oak:oakUrl,stones:stonesUrl};
 
 export function createGarden(wall,room,w,h,space,ambience) {
   const loader = new TextureLoader();
@@ -76,6 +77,8 @@ export function createGarden(wall,room,w,h,space,ambience) {
   const updateWind = breeze(grotto);
   const magic = {
     grotto:{value:grotto}, bakedOak:{value:false},
+    lampL:{value:new Vector3()},lampR:{value:new Vector3()},
+    flameL:{value:new Color()},flameR:{value:new Color()},
     oakGrain:{value:relief},
     glowA:{value:new Vector3()},glowB:{value:new Vector3()},
     sourceA:{value:new Vector3()},sourceB:{value:new Vector3()},
@@ -103,7 +106,7 @@ export function createGarden(wall,room,w,h,space,ambience) {
   const vines=growGarden(room,paths,magic,bark,space);
   if(grotto) {
     vines.seat([wood]);
-    if(bakedModels) replacement=stageGrotto(AssetManager.createGLTFLoadTransaction(),bakedModels,
+    replacement=stageGrotto(AssetManager.createGLTFLoadTransaction(),bakedModels,
       {room,edge,scene,vines,magic,w,h,space});
   } else {
     atlas=load(leavesUrl);
@@ -123,8 +126,8 @@ export function createGarden(wall,room,w,h,space,ambience) {
   const planted=[];
   const flower=new Color();
   return {
-    get ready(){ return pending===0 && (!tree || tree.ready) && scene.ready; },
-    bark, lighting, magic, grotto, valleyFit:scene.fit,
+    get ready(){ return pending===0 && (!tree || tree.ready) && scene.ready && (!replacement || replacement.ready); },
+    bark, lighting, magic, grotto, valleyFit:scene.fit, anchors:scene.anchors,
     paths,
     setLevel(level) {
       // Earn a little more room growth with each solve, up to the full rack.

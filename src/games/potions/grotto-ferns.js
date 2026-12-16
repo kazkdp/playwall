@@ -1,4 +1,5 @@
-import { Color } from 'three';
+import { BufferGeometry, Color, Float32BufferAttribute } from 'three';
+import { reliefField } from './grotto-relief.js';
 import { heartSeat } from './room-garden.js';
 import { trunkRadius } from './tree-shape.js';
 
@@ -7,7 +8,21 @@ const tips=[0x90b941,0xb7c949,0x65aa58,0x50a76c];
 
 // Append dressing only after the structural contact indices are frozen.
 // Negative V selects shading, never the planting surface.
-export function undergrowth(w,h,space,sample,xyz,uv,index,tint) {
+export function fittedGarden(w,h,space,anchors,stones) {
+  const {wood}=anchors;
+  const sample=reliefField(w,h,space,stones,wood.attributes.position.array,wood.userData.barkIndex);
+  const xyz=[],uv=[],index=[],tint=[];
+  undergrowth(w,h,space,sample,xyz,uv,index,tint,anchors);
+  const geo=new BufferGeometry();
+  geo.setAttribute('position',new Float32BufferAttribute(xyz,3));
+  geo.setAttribute('uv',new Float32BufferAttribute(uv,2));
+  geo.setAttribute('pigment',new Float32BufferAttribute(tint,3));
+  geo.setIndex(index);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+export function undergrowth(w,h,space,sample,xyz,uv,index,tint,anchors) {
   const floor=-h/2;
   const [hx,hy]=heartSeat(w,h),r=trunkRadius(w);
   const k=min(1.24,w/1.04,h/.91);
@@ -23,8 +38,9 @@ export function undergrowth(w,h,space,sample,xyz,uv,index,tint) {
       if(!pointed || j<rows) index.push(q-cols-2,q,q-1);
     }
   }
+  let lip=false;
   function point(x,y,z,u,v,hex,light) {
-    const limit=y<-.45*h?.242:.086;
+    const limit=lip?.291:y<-.45*h?.242:.086;
     xyz.push(min(w/2,max(-w/2,x)),max(floor,y),min(limit,z));
     uv.push(u,v);
     dye.setHex(hex).multiplyScalar(light);
@@ -56,8 +72,7 @@ export function undergrowth(w,h,space,sample,xyz,uv,index,tint) {
   }
   // Alternating paired pinnae share a curved spine. The tip folds
   // down more on the heavy outermost frond.
-  function fern(x,y,size,side,seed) {
-    const z=sample(x,y);
+  function fern(x,y,size,side,seed,z=sample(x,y)) {
     if(z<-.05) return;
     for(let j=0;j<4;j++) {
       const angle=side*(.18+j*.48+.2*cos(seed+j*9));
@@ -111,11 +126,14 @@ export function undergrowth(w,h,space,sample,xyz,uv,index,tint) {
       if(rank>score) { seat=[px,py,z]; score=rank; }
     }
     if(!seat) return;
-    const [px,py,z]=seat;
-    fern(px,py,size,-side,seed);
+    bouquet(...seat,size,-side,seed);
+  }
+  function bouquet(px,py,z,size,direction,seed) {
+    fern(px,py,size,direction,seed,z);
+    const side=-direction;
     for(let j=0;j<2+seed%2;j++) {
       const dx=side*size*(.14*j-.09), height=size*(.31+.11*cos(seed+3*j));
-      const depth=min(.079-z,size*.24);
+      const depth=min((lip?.28:.079)-z,size*.24);
       const r=size*(.098+.018*sin(j*8));
       grid(5,4,(u,v)=>{
         const a=tau*u,s=.0012+r*.43*v**9;
@@ -125,9 +143,27 @@ export function undergrowth(w,h,space,sample,xyz,uv,index,tint) {
       for(let l=0;l<5;l++) grid(2,3,(u,v)=>{
         const a=tau*l/5+seed, b=1.17*(u-.5)*sin(PI*v);
         point(px+dx+r*(cos(a)*v+sin(a)*b),py+height+r*(sin(a)*v-cos(a)*b),
-          z+depth+r*(.51*v*v-.27*b*b),u*2-1,-8-v,j===1?0xb78bff:0xffce62,.51+.47*v);
+          z+depth+r*(.51*v*v-.27*b*b),u*2-1,-8-v,j===1?0xb78bff:anchors?0x9462e6:0xffce62,.51+.47*v);
       },true);
     }
+  }
+  if(anchors) {
+    // Keep the artist's moss and shelf fungi. Plant only the live fern
+    // sprays and small violets, clear of the bowl and falling stream.
+    for(const side of [-1,1]) {
+      const seed=side<0?5:8;
+      terrace(side,side*.428*w,(side<0?.272:.33)*h,.111*k,seed);
+      terrace(side,side*.423*w,(side<0?-.288:-.347)*h,.114*k,seed+2);
+      terrace(side,side*.459*w,(side<0?-.068:.121)*h,.081*k,seed+5);
+      lip=true;
+      const seat=anchors.contact(hx+side*.094,hy-(side<0?.038:.055));
+      if(seat && seat.z>.104) {
+        const size=min(side<0?.082:.061,(w/2-side*seat.x)*.8,hy-seat.y+.018);
+        bouquet(seat.x,seat.y,seat.z,size,side,seed+1);
+      }
+      lip=false;
+    }
+    return;
   }
   const foot=hy-floor;
   for(const side of [-1,1]) {

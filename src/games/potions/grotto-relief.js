@@ -52,13 +52,15 @@ export function reliefField(w,h,space,stone,xyz,contact,tint) {
     }
     return 1-.098*blocked;
   }
+  sample.ledge=(x,y)=>sample(x,y,ledge);
+  sample.bark=(x,y)=>sample(x,y,bark);
+  // Both production atlases already contain their own cavity shading.
+  if(!tint) return sample;
   const mineral=stone.attributes.stone.array;
   for(let i=0;i<rock.length;i+=3) mineral[i/3*2]*=shadow(rock[i],rock[i+1],rock[i+2]);
   for(let i=0;i<xyz.length;i+=3) {
     const ao=shadow(xyz[i],xyz[i+1],xyz[i+2]);
     tint[i]*=ao; tint[i+1]*=ao; tint[i+2]*=ao;
   }
-  sample.ledge=(x,y)=>sample(x,y,ledge);
-  sample.bark=(x,y)=>sample(x,y,bark);
   return sample;
 }
