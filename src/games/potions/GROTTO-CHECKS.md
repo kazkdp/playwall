@@ -1,0 +1,113 @@
+# Potion Pour · Three.js field notes for the Living Grotto
+
+Companion to [HANDOFF.md](HANDOFF.md). Use its A, B and C identifiers for progress. These are observations and acceptance checks for the next implementation. No new production models were used to prepare these notes.
+
+## Working copies and references
+
+Start on `potions/living-grotto` in `kazkdp/playwall`. Use Node ≥22.12 and the repository lockfile. Inspect the working tree first and preserve unrelated edits. The kit branch has the same responsive code plus a large artist handoff and an older game handover. Fetch its kit separately. From the repository root these commands put a clean reference copy under a new temporary directory.
+
+```sh
+git fetch origin refs/heads/potions/antigravity-13
+kit_ref=$(git rev-parse FETCH_HEAD)
+kit_path=src/games/potions/antigravity-13
+kit_dir=$(mktemp -d)
+git archive "$kit_ref:$kit_path" | tar -x -C "$kit_dir"
+python3 "$kit_dir/Tools/check.py" --kit
+printf '%s\n' "$kit_ref" "$kit_dir"
+```
+
+The reviewed kit revision is `97de20f667285d1b74895db61f8cfffea12aced0`. Check for later changes before using its tools. The standalone oak determines the shape. The full painting sets the mood and shows six illustrative bottles. The real rack can hold eight. Use the left slate reference, with a little wear from the right. Keep the cave interior dark until a separate design pass.
+
+## A01–A04 · Two failures to reproduce
+
+**Repeated fitting.** The current grotto calls `vines.seat([wood])` once. A future late swap could run it again. `seatVines` overwrites `route.stem`, joint centres and positions. The second pass can sample the already reshaped curve. Repeating the very same fit displaced an interior joint by 154 mm on Hero, 95 mm on Compact and 181 mm on Pocket. Both endpoints stayed put. This is a desktop stress test of the replacement path. It does not establish that the shipped game jumps at runtime.
+
+**Leaf clearance.** A stem centreline alone misses blade width. In a synthetic scan, fully open leaves extended 90 mm beyond Pocket's side limit, 40 mm beyond Compact's and 54 mm beyond Hero's. Pocket's outer stem reached 46 mm over. The Pocket example was a non-fruiting side leaf attached near X 0.633 m with a tip at X 0.690 m against the simulated limit X 0.600 m. These are rest positions in the submitted geometry before wind, shader fading or masking. They describe a layout issue, not a measurement of a real room.
+
+Run this read-only probe from the repository root with dependencies installed. It constructs the existing meshes without a renderer. Adapt the setup if the builders change, and keep the same measurements. Convert the two cases into focused clearance regression tests while fixing them.
+
+```sh
+(
+cd src/games/potions || exit 1
+node --input-type=module <<'JS'
+import {Group, BufferGeometry, Float32BufferAttribute, Vector3} from 'three';
+import {growOak} from './grotto-oak.js';
+import {treeGarden} from './tree-garden.js';
+import {homeLane, gardenPaths, growGarden} from './vines.js';
+for (const [name,w,h] of [['Pocket',.6,.4],['Compact',1.1,.66],['Hero',1.85,1.3]]) {
+  for (const scanned of [false,true]) {
+    const space = scanned ? {scanned,x0:-w/2-.3,x1:w/2+.3,z1:1.6,
+      floorY:-1.4,ceilY:Math.max(.85,h/2+.16)} : undefined;
+    const home=homeLane(w,space), room=new Group(), paths=gardenPaths(w,h,space);
+    const wood=new BufferGeometry(), xyz=[],uv=[],ix=[],tint=[];
+    growOak(w,h,space,xyz,uv,ix,tint);
+    treeGarden(w,h,home,space,xyz,uv,ix,tint,true);
+    for (const [key,array,n] of [['position',xyz,3],['uv',uv,2],['pigment',tint,3]]) {
+      wood.setAttribute(key,new Float32BufferAttribute(array,n));
+    }
+    wood.setIndex(ix);
+    const magic={wallSize:{value:{x:w,y:h}},home:{value:home},oakGrain:{value:{}},
+      growth:{value:1},season:{value:1},unfurled:{value:new Float32Array(8).fill(1.155)}};
+    const garden=growGarden(room,paths,magic,null,space);
+    garden.seat([wood]);
+    const mesh=room.getObjectByName('Bellflower vines'), geo=mesh.geometry;
+    const {position,vein,joint}=geo.attributes;
+    const initial=joint.array.slice(), ids=new Set(geo.index.array.slice(0,geo.drawRange.count));
+    let beyond=0, drift=0;
+    if (scanned) for (const i of ids) {
+      if (vein.getY(i)>=0) beyond=Math.max(beyond,Math.abs(position.getX(i))-space.x1);
+    }
+    garden.seat([wood]);
+    const p=new Vector3(), q=new Vector3();
+    for (let i=0;i<joint.count;i++) {
+      drift=Math.max(drift,p.fromArray(initial,3*i).distanceTo(q.fromBufferAttribute(joint,i)));
+    }
+    console.log(name,{scanned,triangles:geo.drawRange.count/3,
+      jointDriftMm:Math.round(1000*drift),leafOverrunMm:scanned?Math.round(1000*beyond):null});
+    wood.dispose(); geo.dispose(); mesh.material.dispose();
+  }
+}
+JS
+)
+```
+
+**Pass criteria.** Repeat on the same geometry without accumulating error. Aim for less than 0.1 mm joint drift and zero out-of-bounds rest positions. Also compare a fresh fit to B against A→B, then A→B→A. Check every ring, attached leaf and tangent, including the join into room space. Verify the mouth, original slot numbers, unchanged room tips and contact on steep folds. Preserve progress, loaded fruit and light phase in a mid-feed swap. Use the original path data as the source and update the references held by `finale.js`, wildlife and wisps together. Recompute bounds after a fit and include the maximum dynamic displacement.
+
+**Surface selection.** The procedural tree marks foliage with negative UV.y. An imported Oak is a single indexed mesh with ordinary UV0, possibly with small disconnected plant islands. Avoid assigning a stem to the nearest petal, fungus or rock. Build an explicit wood contact surface from the fitted trunk, using connectivity across UV seams, continuity and the supplied route guides where useful. Keep stone planting separate. Revisit the fixed 72 mm depth clamp in `vine-seat.js` where the new surface differs. Protect the actual rear glass and peg volumes rather than flattening the whole trunk. Preserve the unique socket, fork and weight of each route.
+
+**Space.** Check asymmetric scans and no scan, high and low placement, tight sides, low ceilings and the short-crown fallback. Inspect `gardenPaths` minimum spread and its tassel, drape and side sprig as well as `sideShoots` and `crownPaths`. Sample the whole spline plus the actual mesh, load and wind envelope. Fit the parent curve first. Shorten or redirect its children coherently. Avoid axis-clipping individual blades. Test the overhead droop with 140 mm vial height plus 26 mm sag, the existing head clearances and the full Home pull, including diagonal pulls. Do not shrink the 64 mm interaction targets.
+
+## A05–A12 · Art review in motion
+
+| Moment | What should read from the player’s position | Watch closely |
+|---|---|---|
+| Fresh rack | A grounded forked oak, two open cave gaps, the root hollow and a quiet canopy | No bright idle seams, duplicated fungi, straight border or leaves over glass |
+| First dose | A splash, then the same colour travelling up a particular root and into a leafy stem | Check slow motion at the wood-to-room join. Compare the fitted arc lengths with the original split. Preserve the ring indices, flex and leaf delays. Avoid a flash at the fork. |
+| Overlapping doses | Two distinct fronts with restrained local spill | Existing sap packets carry per-slot colour. The two moving reflections are a shared lighting budget. Check the single legacy veinCentre light for unwanted cross-colour changes. |
+| Partial growth | First a tapered growing end, then curved stalks with unfolding leaf pairs | No detached sprigs, sliced stems, dark pinwheels or leaves popping open ahead of their parent |
+| Levels 3, 6, 10 | Long arms and shorter irregular hanging silhouettes wrap the upper and side view, leaving a central gap | Separate level growth from individual potion progress. Inspect through the glass and from below. Avoid the same leaf and flower rhythm on both sides. |
+| Full fruit | The same vial fills across eight matching bottles. Leaves bend with the loaded tip. The ripe flower opens once. | Keep the gold loop, stopper, petals and bird aligned. Check a skipped frame at pickup. Dew stays attached until release. |
+| Return and undo | The bird disappears into the dark left lane and returns to the right landing. The rack stays playable. | Preserve fruit counters and active flights through rack changes. Undo removes only the relevant dose and any related delivery. |
+
+- Use `vine-botany.js` for the moving leaf family and `tree-garden.js` for the static wall sprays. Both already have shaped blades. Consolidate shape and shading where it helps. Preserve their distinct coordinate encodings. Use a short petiole under each near blade, a relaxed asymmetric outline, a subtle central keel and a small twist around the midrib. Anchor each stem under the parent surface.
+- Vary clusters by light, age and location. Darker broad leaves sit near the wood, smaller fresh pairs follow the growing tip, and a few narrow leaves hang edge-on. Leave breaks in the silhouette. Reserve the brightest accents for sap, fruit, glass and a few buds. Keep temporary leaf light local to the passing front.
+- Match leaf bases and their parent rings through unfurling, hand brush, breeze, 26 mm sag and rebound. Preserve CPU and GLSL parity for `sway`, `gustAt` and brush. A moving tip must carry its dew, insect or flower with it. Limit the extra flutter to the outer blade. Fade veins and pin highlights with pixel footprint. Check both faces and eye angles without alpha-card bouquets or new full-screen effects.
+- Avoid permanently raising the particle count. Let a small local response mark impact, growth and pluck. Check existing `harvestFocus`, pour focus and hand clearance in `dew.js`, `drift.js`, `wisps.js`, `butterflies.js` and `nectar.js`. Keep the bird and the next playable move readable.
+
+## A13–A15 and B · Asset boundaries
+
+1. Read `Contract/placement.json`, `FIT.md`, `Tools/fit.py` and `DELIVERY.md` from the kit. Use the true target measurements from the game. Compare the JS mapping against the Python proposal for Hero, Compact, Pocket, Landscape, Upright, Cinema, Tower, Large, Narrow, TwoRows and ThreeRows, plus intermediate sizes. Check ceiling clearance separately. The last three straddle the responsive tier change.
+2. The Hero reference is 1.85 × 1.30 m. Heart centre (−0.379, −0.4004, +0.170) m, ellipse radii 78 and 60 mm, edge sag 14 mm, central jet radius 44 mm and height 140 mm. Keep the liquid and four inner lining rings rigid under every fit. Inspect the underside, peg contacts, first and last glasses and tilted bottle. Keep `heartJoined` true for the carved tree. The old standalone Heart must stay suppressed.
+3. Place Footstone, Pillar and Chock by their bases. Cleavage and Keystone use centred pivots. Perch uses its top. Use the same atlas on the exterior and return, preserve the ledge turn across Z=0 and darken with depth. Retain a continuous opaque backing behind the overlapping rock pieces. Preserve the per-eye crossing calculation for triangles straddling the plane. Test for seams, passthrough leaks and Home interference from both sides. Keep one batched stone surface where practical.
+4. Prepare isolated staging and material code using disposable fixtures before assets arrive. Avoid unconditional static imports of absent files. Follow `elderbloom.js` and `harvest-art.js` for SDK ownership and rollback. Distinguish grotto mode from the presence of the old procedural `oakGrain` sampler. Preserve the procedural fallback through late or failed staging. Dispose shared maps exactly once. Never let a late promise resurrect a disposed game.
+5. On receipt, inspect the two assets, then run `python3 "$kit_dir/Tools/check.py" /path/to/extracted-return`. Expect TreeHero.glb with Oak, plus BouldersKit.glb with the six named modules. Check both 2048² embedded WebP atlases decode in the actual loader. The validator does not grade art or stereo. Keep temporary fixtures, the return ZIP and the artist kit outside production. The input kit is not the return.
+6. Preserve the baked colour and soft contact in the two opaque unlit materials. Avoid applying the procedural bark generator, relief shading or contact darkening twice. Re-evaluate the `grotto-relief.js` height field and `root-garden.js` dressing on the final surfaces. Move the six crystal hangers to suit the real branches. Keep the fallback's existing gem clearance test and check the final hangers at their new anchors.
+
+## A16 and C · Test and report
+
+- Confirm repository test scope in AGENTS.md. The previous responsive milestone passed 63 game tests and 196 project tests. `npm test` only selects the root tests. Run the game tests separately. The existing dev-only `window.__potions` exposes state, loadLevel, demoHold, demoPour, demoRelease, demoSolve and undo. Test real transfers in addition to demo solves.
+- Recheck level 1, full eight-bottle level 14, two and six simultaneous seals, feeding before a previous bird returns, cancel mid-flight, undo after pickup, compact tip reuse and default Woodland. On Pocket and Hero, compare a 21-round desktop run against the previous eight used tips and ten deliveries. Verify both entry modes dispose and re-enter cleanly. Stress delayed and failed loads during a pour and after exit.
+- For Home compare the isolated ring, socket and cord against the full scene from each eye at centre and both leans, at rest, pulled straight and on both diagonals. Use a full rack, then mature foliage, with and without a scan. Check the line of sight to a held glass as well. The last pass compared 168 simulated eye views. These are desktop checks.
+- Baseline fully revealed vine mesh, one draw, no scan. Pocket 71,118 triangles, Compact 75,344, Hero 76,934. Hero includes 28,078 blade triangles and 26,512 stem triangles. Prior 21-round desktop final views were 103 calls / 261,628 triangles on Pocket and 107 / 260,964 on Hero. Compare identical cameras and states. These figures are references, not hard limits or headset timings.
+- Check renderer calls, submitted triangles, texture and geometry counts, shader compilation and retained objects before and after repeated visits. Keep dormant routes out of the draw range. Reuse buffers and avoid per-frame reseating, rebuilding or allocating per leaf. Preserve root contact, visible edges and the glass before spending more on distant bells, curls or hidden stem faces.
+- Keep to the repo capture limit. Prioritise one low oblique view of an active hollow and one from under a mature canopy with multiple colours. Report what was observed, what was simulated and what still needs a real headset, especially stereo comfort, reach, frame pacing and image stability during a slow head turn. Do not publish without Kas asking.
