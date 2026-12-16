@@ -1,3 +1,4 @@
+import { oakCrown } from './oak-crown.js';
 import { BufferGeometry, Color, Float32BufferAttribute } from 'three';
 import { reliefField } from './grotto-relief.js';
 import { heartSeat } from './room-garden.js';
@@ -13,6 +14,7 @@ export function fittedGarden(w,h,space,anchors,stones) {
   const sample=reliefField(w,h,space,stones,wood.attributes.position.array,wood.userData.barkIndex);
   const xyz=[],uv=[],index=[],tint=[];
   undergrowth(w,h,space,sample,xyz,uv,index,tint,anchors);
+  oakCrown(w,h,space,anchors,xyz,uv,index,tint);
   const geo=new BufferGeometry();
   geo.setAttribute('position',new Float32BufferAttribute(xyz,3));
   geo.setAttribute('uv',new Float32BufferAttribute(uv,2));
@@ -126,8 +128,7 @@ export function undergrowth(w,h,space,sample,xyz,uv,index,tint,anchors) {
       if(rank>score) { seat=[px,py,z]; score=rank; }
     }
     if(!seat) return;
-    // Stitch the fern bases to exposed slate ledges. Leave artist moss
-    // on the oak alone, and skip shelves with no continuous support.
+    // Stitch fern bases to exposed slate ledges with continuous support.
     if(anchors && score>.004 && abs(seat[0])<w*.5-size*.73) {
       moss(seat[0],seat[1],size*.63,seed);
     }
@@ -153,8 +154,20 @@ export function undergrowth(w,h,space,sample,xyz,uv,index,tint,anchors) {
     }
   }
   if(anchors) {
-    // Keep the artist's moss and shelf fungi. Plant only the live fern
-    // sprays and small violets, clear of the bowl and falling stream.
+    // PP14 supplies bare wood. Seat the amber bracket group and
+    // root fronds using the same fitted bark as the pouring hollow.
+    const root=anchors.socket(.365,-.44,.11);
+    if(root) {
+      lip=true;
+      fern(root.x,root.y,.142*k,1,8,root.z);
+      const flowers=anchors.contact(root.x-.025*k,root.y-.019*k);
+      if(flowers) bouquet(flowers.x,flowers.y,flowers.z,.081*k,-1,9);
+      lip=false;
+    }
+    for(let j=0;j<3;j++) {
+      const base=anchors.socket(.292+.009*j,-.125+.055*j,.04);
+      if(base) shelf(base.x,base.y,1,[.043,.065,.037][j]*k,8+j);
+    }
     for(const side of [-1,1]) {
       const seed=side<0?5:8;
       terrace(side,side*.428*w,(side<0?.272:.33)*h,.111*k,seed);

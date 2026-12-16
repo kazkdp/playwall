@@ -1,4 +1,4 @@
-// PP13 master coordinates, wall-local metres. See Tools/fit.py in the
+// PP14 master coordinates, wall-local metres. See Tools/fit.py in the
 // artist kit. Never deform an already fitted mesh on a rack change.
 import { Vector3 } from 'three';
 import { rackFit, wallFit } from './wall-fit.js';
@@ -121,41 +121,61 @@ export function oakAnchors(geo,w,h,space,home) {
     }
     return Number.isFinite(z) ? new Vector3(x,y,z) : null;
   }
-  // Two trios rise on swept crooks from the slopes of the separate
-  // limbs. Even the longest drop clears the highest possible back row.
+  // Take all attachments through the same piecewise fit as the model.
+  // Project onto the finished bark again to account for the depth shear
+  // near the hollow. Never bridge a gap by searching the opposite limb.
+  const map=oakMapping(w,h,space);
+  function socket(x,y,z=0) {
+    const p=map(new Vector3(x,y,z));
+    for(const dy of [0,-.009,.009,-.018,.018]) {
+      const hit=contact(p.x,p.y+dy*min(1,h/1.3));
+      if(hit) return hit;
+    }
+    return null;
+  }
   const {highest,scale}=rackFit(w,h);
   const pitch=min(.044,w*.041);
   const crystals=Array.from({length:6},(_,i)=>{
     const side=i<3?-1:1, row=i%3-1;
     const x=side*(side<0?.272:.30)*w+row*pitch;
-    const base=contact(x,(.435-.009*row*side)*h);
+    const base=side<0 ? socket(-.458+.041*row,.55+.025*row) :
+      socket(.56+.043*row,.587+.005*row);
     const y=max(highest+.136*scale+.078,(.473-.009*row*side)*h);
-    // Carry the chains ahead of the live leaf fans as the crown fills.
     const hook=new Vector3(x-side*min(.038,.03*w),y,.167);
     return {base,hook,pitch};
   });
-  const lamps=[-1,1].map(side=>contact(side*.38*w,.437*h));
+  const lamps=[socket(-.606,.507),socket(.735,.52)];
   function peg(x,y) {
-    // Narrow walls and the asymmetric root flare move the bark relative
-    // to a bracket. Walk inwards rather than planting a peg on a fungus.
+    // The saddle dips below the highest rack on tall walls. Follow the
+    // nearest fork if the bracket would end in open space between them.
     for(const drop of [0,.018,.038,.064,.101,.152,.21]) {
       for(const t of [1,.82,.6,.35,0]) {
         const hit=contact(x*t,y-drop);
         if(hit && hit.z>.005) return hit;
       }
     }
+    for(const drop of [0,.05,.11,.18,.24,.31]) {
+      for(const u of [.11,.14,.17,.20,.23,.26,.29]) {
+        const hit=contact((x<0?-1:1)*w*u,y-h*drop);
+        if(hit) return hit;
+      }
+    }
     return null;
   }
   function shoot(side,kind,x) {
-    const [u,v]=kind==='side'?[.38,.437]:kind==='wall'?[.22,.404]:
-      kind==='spray' && abs(x)<.16*w ? [.183,.34] :
-      kind==='spray' ? [.327,.421] : [.26,.428];
-    return contact(side*u*w,v*h);
+    const left=side<0;
+    if(kind==='side') return left ? socket(-.794,.38) : socket(.743,.493);
+    if(kind==='wall') return left ? socket(-.418,.41) : socket(.426,.319,.069);
+    if(kind==='spray' && abs(x)<.16*w) return left ? socket(-.17,.494) : socket(.151,.369);
+    if(kind==='spray') return left ? socket(-.548,.504) : socket(.54,.603);
+    return left ? socket(-.425,.582) : socket(.574,.544);
   }
   function guide(p,phase,t) {
     const x=abs(p.x)/w;
     if(x>.4 || p.y<.19*h) return;
-    const bank=(p.x<0?.224:.185)+.85*x+.017*Math.sin(phase+8*x);
+    // The left shoulder is higher than the right. Follow the carved
+    // saddle under the two short inner shoots before turning out.
+    const bank=(p.x<0?.119+.99*x:.107+.72*x)+.015*Math.sin(phase+8*x);
     const d=p.y/h-bank;
     // A rounded bend instead of a hard Y clamp. Release the shoot as it
     // turns over the top of the limb. Preserve each room fork exactly.
@@ -163,6 +183,6 @@ export function oakAnchors(geo,w,h,space,home) {
     p.y-=.5*h*(d+Math.sqrt(d*d+.0025))*u*u*(3-2*u);
   }
   const fit=caveLayout(w,h,space);
-  return {contact,peg,shoot,guide,lamps,crystals,roost:new Vector3(...fit.roost.nest),
+  return {contact,socket,peg,shoot,guide,lamps,crystals,roost:new Vector3(...fit.roost.nest),
     wood:geo,heart:new Vector3(...wallFit(w,h).heart)};
 }

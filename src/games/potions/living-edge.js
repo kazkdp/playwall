@@ -51,6 +51,12 @@ export function dressWindow(room,w,h,magic,space,stone) {
         st=uv;
         pos=position;
         face=normal;
+        // Move only the distal half of each lobed blade. Stalks keep
+        // their attachment even while the canopy catches a breeze.
+        if(st.y<=-1. && st.y>=-2.) {
+          float tip=smoothstep(.38,1.,-st.y-1.);
+          pos.x+=.0021*tip*sin(wind*1.24+pos.x*12.+pos.y*4.);
+        }
         eyeRay=-(modelViewMatrix*vec4(pos,1.)).xyz*mat3(modelViewMatrix);
         reflected=reflectedSap(pos);
         tint=pigment*windowLight(pos);

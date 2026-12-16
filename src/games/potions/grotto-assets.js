@@ -1,4 +1,4 @@
-// PP13 production seam. The procedural room is already playable when
+// PP14 production seam. The procedural room is already playable when
 // either download begins. IWSDK owns both source scenes and their maps.
 import { Group, Matrix4, Mesh, ShaderMaterial, SRGBColorSpace } from 'three';
 import { fitOak, oakAnchors } from './oak-fit.js';
@@ -88,10 +88,6 @@ function surface(geo,atlas,magic,oak) {
           // A continuous projection in wall metres keeps fine fibres
           // aligned across the UV seams. Fade before they can shimmer.
           float wood=smoothstep(.013,.071,c.r-c.g);
-          // The opaque oak sprays share the living canopy's golden
-          // edge and cool bounce. Keep the bark and fungi separate.
-          float leaf=smoothstep(.001,.032,c.g-c.r)*smoothstep(.28,.46,p.y/wallSize.y);
-          c+=leaf*(vec3(.018,.046,.008)+vec3(.21,.18,.016)*smoothstep(.8,1.4,key.r));
           float branch=smoothstep(.13,.39,p.y/wallSize.y);
           vec2 fibre=vec2(p.x-.54*p.z,p.y+.39*p.z);
           fibre.x-=branch*p.y*1.21*clamp(6.*p.x,-1.,1.);

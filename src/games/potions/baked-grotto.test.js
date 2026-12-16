@@ -34,19 +34,21 @@ test('oak fit keeps all four lining rings rigid, including at tier changes',()=>
   }
 });
 
-test('fitted oak stays grounded below a low ceiling and excludes detached foliage from contacts',async()=>{
+test('fitted oak stays grounded below a low ceiling and keeps a single connected wood surface',async()=>{
   const source=(await models('TreeHero')).get('Oak');
   for(const [w,h] of sizes) {
     const space={ceilY:h/2+.12};
     const oak=fitOak(source,w,h,space);
-    // PP13's trunk and lining are joined across UV splits. The artist's leaf
-    // clusters and mushrooms must never supply a bracket or lamp contact.
-    assert.equal(oak.userData.barkIndex.length,20198*3);
-    // The master is 0.5 mm above the sill. Its mapped gap stays under 1 mm.
+    // PP14 has no detached foliage. Every triangle belongs to the wood.
+    assert.equal(oak.userData.barkIndex.length,source.index.count);
     const gap=oak.boundingBox.min.y+h/2;
     assert.ok(gap>=-1e-6 && gap<.001 && oak.boundingBox.max.y<space.ceilY);
     assert.ok(oak.attributes.normal.array.every(Number.isFinite));
     const anchors=oakAnchors(oak,w,h,space,new Vector3(w/2+.045,0,.055));
+    assert.ok(anchors.lamps.every(Boolean) && anchors.crystals.every(c=>c.base));
+    for(const side of [-1,1]) for(const kind of ['side','wall','crest','spray']) {
+      for(const x of [.05,.27]) assert.ok(anchors.shoot(side,kind,x*w),[w,h,kind,x,side].join(' '));
+    }
     assert.ok(anchors.contact(0,0));
     assert.equal(anchors.contact(w,0),null);
   }

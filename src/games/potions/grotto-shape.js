@@ -217,6 +217,11 @@ export function slateKit(modules,w,h,fit,home) {
       const socket=x+x1>home.x-.14 && y+y1>home.y-.14 && y+y0<home.y+.14;
       z=min(z,(socket?-.025:name==='Footstone'||name==='Chock'?.126:.074)-z1);
     }
+    // The upper forks of the fitted oak curl back through the wall.
+    // Recess whole lintel stones so their faces cannot cut off a branch.
+    if(y+y1>top*.73 && name!=='Perch') {
+      z=min(z,-.183-z1);
+    }
     for(let i=start*3;i<xyz.length;i+=3) {
       xyz[i]+=x; xyz[i+1]+=y; xyz[i+2]+=z;
     }
