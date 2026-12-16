@@ -42,6 +42,29 @@ function hollow() {
   return g.geometry();
 }
 
+// Small clusters sit in the two high notches of the baked lip. Leave the
+// middle open for the pour and keep the right edge clear of the rack.
+function rimLeaves() {
+  const g=sculpt();
+  for(const side of [-1,1]) {
+    const x=side*.088,y=side<0?.029:.037,z=side<0?-.024:-.037;
+    g.oval(x,y,z,.021,.011,.016,0x455123,0,8);
+    for(let i=0;i<7;i++) {
+      const a=i*2.4, length=(side<0?.054:.036)*(.8+.31*cos(i*3.2));
+      const dx=side*(.49+.76*sin(a)), dy=.56+.24*sin(2.7*i);
+      g.surface(4,6,(u,v,add)=>{
+        const fold=u*2-1,curve=sin(PI*v);
+        const w=.24*length*fold*curve**.75;
+        const tint=i%3 ? 0x54813a : 0x9aae39;
+        add(x+length*v*dx+w*dy,y+length*v*(dy-.36*v)+length*.31*curve-w*dx,
+          z+length*v*cos(a)+curve*(.006-.005*fold*fold),tint,u,v,
+          .28+.81*v+(fold===0?.38:fold*.18));
+      });
+    }
+  }
+  return g.geometry();
+}
+
 function cap() {
   const g=sculpt();
   g.twig([[0,-.052,0],[-.002,-.029,0],[.008,-.017,0],[.009,-.005,0],[0,0,0],
@@ -71,6 +94,7 @@ function cap() {
 
 export function orchardFlower(art,seat,bark) {
   const heart=art.batch('Heart',hollow(),1,{bark});
+  const leaves=art.batch('Heart fern',rimLeaves());
   const pool=sculpt(), filament=sculpt(), leaf=sculpt(), petal=sculpt();
   // The front lip dips below the centre. Roll the edge down into
   // the cavity so the liquid cannot project out over the bark.
@@ -114,7 +138,11 @@ export function orchardFlower(art,seat,bark) {
     return g.geometry();
   }
   const glass=art.batch('Orchard glass',orb(.05),32,{glass:true});
-  const juice=art.batch('Orchard nectar',orb(.046),32,{water:true});
+  const segment=sculpt();
+  segment.surface(24,14,(u,v,add)=>{
+    add(cos(tau*u),0,sin(tau*u),0xffffff,u,v*14/13);
+  });
+  const juice=art.batch('Orchard nectar',segment.geometry(),32,{water:true});
   const speck=sculpt();
   speck.oval(0,0,0,1,1,1,0xffffff,0,6);
   const spark=art.batch('Tree fire',speck.geometry(),64);
@@ -130,12 +158,20 @@ export function orchardFlower(art,seat,bark) {
     q.setFromAxisAngle(axis,swing);
     pivot.set(0,(.085-centreDrop()*(1-cradled))*size,0).applyQuaternion(q).add(at);
     calyx(pivot,q,size);
-    if(fill>.002) juice(pivot,q,size,hex,fill);
+    // Keep both the surface and its halo over the actual liquid.
+    let glowY=-.085;
+    if(fill>.002) {
+      // Invert the volume of a spherical cap so successive doses hold
+      // equal amounts, leaving a small air gap under the stopper.
+      const height=2*sin(Math.asin(2*.94*fill-1)/3);
+      juice(pivot,q,size,hex,Math.acos(-height));
+      glowY-=.0207*(1-height);
+    }
     glass(pivot,q,size);
     if(light) {
-      light.centre.set(0,-.085*size,0).applyQuaternion(q).add(pivot);
+      light.centre.set(0,glowY*size,0).applyQuaternion(q).add(pivot);
       light.tint.setHex(hex);
-      light.size=size*fill;
+      light.size=size*(.32+.68*fill);
     }
   }
   function flower(at,dye,size,open,phase) {
@@ -150,11 +186,26 @@ export function orchardFlower(art,seat,bark) {
       bloom(at,[angle,a,.10*sin(a*3)*f],[k*width,k*length,k],tint);
     }
   }
+  // Only the eighth dose opens a ring of pollen. It lifts around
+  // the glass, spirals inward and vanishes at the hook.
+  function ripen(at,hex,k,u) {
+    for(let i=0;i<14;i++) {
+      const v=ease(i%3*.055,.89+i%3*.055,u);
+      const a=i*tau/14+2.72*v;
+      const r=(.04+.046*sin(PI*v))*(1-v**5)*k;
+      p.copy(at);
+      p.x+=r*cos(a);
+      p.z+=r*sin(a);
+      p.y+=(-.12+.136*v+.016*sin(3*a)*sin(PI*v))*k;
+      spark(p,null,k*(i%2?.0024:.0035)*sin(PI*v),i%3?warm:hex);
+    }
+  }
   function drawHeart(job,t) {
     const age=job?.age??-1, pour=ease(1.18,1.42,age)*(1-ease(1.84,2.13,age));
-    heart(seat,null);
     poolDye.copy(gold);
     if(job) poolDye.lerp(tint.setHex(job.hex),ease(1.29,1.48,age)*(1-ease(2.36,3.42,age)));
+    heart(seat,null,1,art.baked('Heart') ? poolDye : 0xffffff,pour);
+    if(art.baked('Heart')) leaves(seat,null);
     const impact=age-IMPACT;
     nectar(seat,null,1,poolDye,impact);
     // Beads land inside the hollow. The same fire batch carries the splash.
@@ -168,8 +219,8 @@ export function orchardFlower(art,seat,bark) {
       p.y+=(.18+.071*sin(i*7))*v*(1-v);
       spark(p,null,.0037*sin(PI*v),i%3 ? poolDye : warm);
     }
-    for(let i=0;i<13;i++) {
-      const v=(t*(.41+.18*cos(i))+i*.618034)%1,a=t+i*2.4;
+    for(let i=0;i<7;i++) {
+      const v=(t*(.32+.12*cos(i))+i*.618034)%1,a=t+i*2.4;
       p.copy(seat);
       p.x+=.061*sin(a)*(.62+.4*v);
       p.z+=.045*cos(a);
@@ -222,5 +273,5 @@ export function orchardFlower(art,seat,bark) {
       spark(p,null,.003*sin(PI*end),i%2?warm:job.hex);
     }
   }
-  return {fly,drawHeart,flower,fruit,present,centreDrop};
+  return {fly,drawHeart,flower,fruit,present,centreDrop,ripen};
 }

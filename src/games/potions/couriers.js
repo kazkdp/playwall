@@ -1,6 +1,6 @@
 import { CatmullRomCurve3, Euler, Matrix4, Quaternion, Vector3 } from '@iwsdk/core';
 import { sculpt } from './harvest-art.js';
-import { PLUCK, ARRIVE } from './harvest-cycle.js';
+import { PLUCK, ARRIVE, DEPART } from './harvest-cycle.js';
 import { ease, STEM_REACH } from './orchard-flower.js';
 import { clearView } from './vines.js';
 import { trunkRadius } from './tree-shape.js';
@@ -41,7 +41,7 @@ function fan() {
 // Every route has a fixed point at each arch, independently of the viewer.
 // The whole bird and its cargo use one position at handoff, even during sway.
 export function couriers(art,flower,w,h,space,magic,fit,{perch,cargoScale}) {
-  const bird=art.batch('Courier',courier(),2), wing=art.batch('Wing',fan(),4);
+  const bird=art.batch('Courier',courier()), wing=art.batch('Wing',fan(),2);
   const lane=(w*.5+trunkRadius(w))*.5;
   const high=min((space?.ceilY??1.2)-.104,max(h*.5+.11,.40));
   const p=new Vector3(), tangent=new Vector3(), socket=new Vector3();
@@ -69,7 +69,7 @@ export function couriers(art,flower,w,h,space,magic,fit,{perch,cargoScale}) {
   }
   function fly(j,pickup,t,reach) {
     const a=j.trip;
-    if(a<0 || a>=ARRIVE+.48) return;
+    if(a<0 || a>=ARRIVE+DEPART) return;
     if(!j.inbound) {
       // Aim at the extended tip even while the stalk is still unfurling.
       const target=pickup.clone();
@@ -78,41 +78,45 @@ export function couriers(art,flower,w,h,space,magic,fit,{perch,cargoScale}) {
     }
     const leaving=a>=PLUCK;
     const curve=leaving?j.outbound:j.inbound;
-    const u=leaving?ease(PLUCK,ARRIVE,a):ease(0,PLUCK-.18,a);
+    const u=leaving?ease(PLUCK,ARRIVE,a):ease(0,PLUCK-.53,a);
     curve.getPointAt(u,p);
     curve.getTangentAt(u,tangent);
     const lock=leaving ? 1-ease(0,.16,u) : ease(.81,1,u);
-    if(leaving && !j.pickup) j.pickup=pickup.clone();
     p.lerp(j.pickup??pickup,lock);
-    const beat=t*36+j.id*4;
+    // A brief hover, wings folding around the catch, then a weighted
+    // lift and a long glide. Phase stays continuous through the beat.
+    const beat=t*27+j.id*4;
+    const catchPose=ease(PLUCK-.74,PLUCK-.28,a)*(1-ease(PLUCK,PLUCK+.41,a));
+    const glide=leaving ? Math.sin(PI*u)**4 : .5*Math.sin(PI*u)**4;
     // Only change scale behind the arch. Slow the wingbeat amplitude
     // under the awning and back out into the clearing before climbing.
     const far=ease(0,-perch.z,-p.z);
     const miniature=1-(1-cargoScale)*far;
-    const lift=ease(ARRIVE,ARRIVE+.38,a);
-    p.y+=.025*miniature*sin(beat*.45)*(1-lock)*sin(PI*u)+.14*lift*lift;
+    const lift=ease(ARRIVE,ARRIVE+DEPART,a);
+    p.y+=.016*miniature*sin(beat*.45)*(1-lock)*sin(PI*u)+.14*lift*lift;
     p.z+=.31*lift;
     if(leaving && a<ARRIVE) {
-      const weight=1-ease(PLUCK,PLUCK+.42,a);
-      p.y-=weight*.023*sin(PI*ease(PLUCK,PLUCK+.42,a));
+      const weight=1-ease(PLUCK,PLUCK+.68,a);
+      p.y-=weight*.019*sin(PI*ease(PLUCK,PLUCK+.68,a));
     }
-    const k=clearView(p,magic)*ease(0,.22,a)*(1-ease(ARRIVE+.09,ARRIVE+.48,a));
+    const k=clearView(p,magic)*ease(0,.55,a)*(1-ease(ARRIVE+.38,ARRIVE+DEPART,a));
     const turn=Math.atan2(tangent.x,tangent.z);
     const yaw=turn+Math.atan2(sin(-turn),cos(turn))*lock;
     q.setFromEuler(rot.set(-.13*tangent.y*(1-lock),yaw,.17*cos(t*5)*sin(PI*u),'YXZ'));
     if(k>.014) {
       bird(p,q,k*miniature);
       frame.compose(p,q,scale.setScalar(k*miniature));
-      const stroke=(.26+(.63+.25*lock)*sin(beat))*(1-.84*ease(.92,1,far));
+      const stroke=(.23-.35*catchPose+(.61+.22*lock)*sin(beat)*(1-.79*glide)*(1-.75*catchPose))
+        *(1-.84*ease(.92,1,far));
       for(const side of [-1,1]) {
         socket.set(side*.015,.032,0);
         wing(socket,[.16*cos(beat),0,side*stroke],[side,1,1],0xffffff,0,frame);
       }
       if(leaving && a<ARRIVE) {
         const lights=magic.berries.value;
-        const cargo=lights.at(-2).size ? lights.at(-1) : lights.at(-2);
+        const cargo=lights.at(-1);
         cargo.id=j.id;
-        flower.fruit(p,j.hex,k*miniature,1,.27*sin((a-PLUCK)*8)*sin(PI*u),0,cargo);
+        flower.fruit(p,j.hex,k*miniature,1,.16*sin((a-PLUCK)*4.7)*sin(PI*u),0,cargo);
       }
     }
   }

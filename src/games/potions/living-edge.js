@@ -119,7 +119,7 @@ export function dressWindow(room,w,h,magic,bark,atlas,cards) {
           c=leaf.rgb;
         }else{
           vec2 barkUV=vec2(st.x,st.y*.22+.033*sin(st.x*9.));
-          c=texture2D(bark,barkUV).rgb*(.26+.57*sin(st.y*3.14));
+          c=texture2D(bark,barkUV).rgb*(.18+.39*sin(st.y*3.14));
           float moss=smoothstep(.36,1.57,sin(st.x*13.+st.y)+.72*cos(st.x*29.-st.y*12.));
           c=mix(c,vec3(.065,.105,.019),.53*moss);
         }

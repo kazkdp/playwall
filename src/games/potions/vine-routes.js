@@ -31,9 +31,12 @@ export class VineRoute extends Curve {
     points.push(new Vector3(-r*.57+side*(.062+.069*fan),
       -.327*h+fan*.034,.036+.011*sin(phase)));
     at(r*.56+spread*(fan+.23*sin(phase)),-.19*h+.019*sin(phase),.044+.012*cos(phase));
-    at(r*.79+spread*(fan+.22*cos(phase)),.016*h+.024*fan,.036+.014*sin(phase));
-    at(r*.71+spread*(fan-.34*sin(phase)),.19*h+.015*cos(phase),.04-.012*cos(phase));
-    at(r*.86+spread*(fan-.27*cos(phase)),.327*h,.041-.011*sin(phase));
+    // Stagger the bends and sink the inside of each bend back into the
+    // trunk. Each stem keeps its own root, fork and end in the room.
+    at(r*.79+spread*(fan+.32*cos(phase)),.016*h+.051*fan,.029+.016*sin(phase));
+    at(r*.74+spread*(fan+.27*sin(2*phase)),.102*h+.022*cos(phase),.022+.013*cos(phase));
+    at(r*.71+spread*(fan-.4*sin(phase)),.21*h+.026*cos(phase),.031-.015*cos(phase));
+    at(r*.86+spread*(fan-.31*cos(phase)),.32*h+.014*sin(phase),.027-.015*sin(phase));
     at(r*1.12,.418*h-.066*fan,.051+.012*cos(phase));
     at(.345*w,.466*h-.070*fan,.05+.014*sin(phase));
     // Separate arcs pass over the crown. The final knot is shared

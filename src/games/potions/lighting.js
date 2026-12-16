@@ -78,6 +78,13 @@ export function createLighting(w,h,sunlight) {
           }
         }
         outgoingLight=outgoingLight*woodLight*shade+bounce;
+        #ifdef LIVING_BARK
+          // Roll off lantern hot spots without crushing the grain or
+          // changing the light on the shelf and the puzzle glass.
+          float peak=max(max(outgoingLight.r,outgoingLight.g),outgoingLight.b);
+          float shoulder=max(0.,peak-.13);
+          outgoingLight*=(.13+shoulder/(1.+1.95*shoulder))/max(.13,peak);
+        #endif
         #include <opaque_fragment>
       `);
     };

@@ -56,10 +56,10 @@ function gathering(t,magic,extent,depth,space,p,light,gold,blue) {
 export function createWisps(room, w,h, paths, flights, magic, space, valley, leaves) {
   const dew=createDew(room,leaves,magic);
   // Roaming lights, flowers, wing trails, mist/halos, independent
-  // streams, spray, embers, gold pollen and two five-star constellations.
+  // streams, embers, gold pollen and two five-star constellations.
   const pollen=144;
-  // At most two birds. Freeze sparks in room space as the vial passes.
-  const trail=Array.from({length:20},()=>({at:new Vector3(),tint:new Color(),born:-1,size:0}));
+  // One bird at a time. Freeze sparks in room space as the vial passes.
+  const trail=Array.from({length:11},()=>({at:new Vector3(),tint:new Color(),born:-1,size:0}));
   let cursor=0, nextSpark=0;
   const capacity = trail.length+leaves.length*SPARKS+2*swarmSize+72+pollen+6*paths.length+4*flights.length+16+magic.sap.value.length*9+10+12+12+2*17+magic.berries.value.length*2;
   const geo = new PlaneGeometry(1,1);
@@ -135,7 +135,6 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, lea
   const points=paths.flatMap(({crown,tassel,drape})=>
     [[crown,.66],[tassel,.89],[drape,.79]].map(([curve,start])=>({tip:curve.getPointAt(1),start})));
   const chimney = new Vector3(...valley.anchors.Chimney);
-  const spray = new Vector3(...valley.anchors.Pool);
   // Each successive puff inherits the gust that left the chimney below it.
   const draught=new Float32Array(7);
   let count=0;
@@ -153,7 +152,7 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, lea
     const pulse=magic.pulse.value;
     dew.update(t,dt,light);
     gathering(t,magic,extent,depth,space,p,light,honey,mist);
-    // Wisps in the chimney draught and spray lifting from the pool.
+    // Wisps in the chimney draught.
     for(let i=0; i<7; i++) {
       const u=(t*.17+i/7)%1;
       p.copy(chimney);
@@ -163,20 +162,6 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, lea
       const hue=magic.smoke.value[i], glow=hue.w;
       c.setRGB(hue.x,hue.y,hue.z).lerp(white,1-glow);
       light(p,c,.09+u*.25,(.13+.77*glow)*sin(u*PI),-1);
-      const v=(t*.29+i/7)%1;
-      p.copy(spray);
-      p.x+=.23*sin(i*4.1+t*.54);
-      p.y+=v*.18;
-      p.z+=v*.25;
-      light(p,mist,.31,.19*sin(v*PI),-1);
-    }
-    for(let i=0;i<10;i++) {
-      const u=(t*(1.13+.23*sin(i))+i*.618)%1;
-      p.copy(spray);
-      p.x+=.19*cos(5*i)+.1*u*sin(i*7);
-      p.y+=u*(1-u)*(.19+.17*sin(i*4));
-      p.z+=u*.13;
-      light(p,mist,.035,.86*sin(u*PI));
     }
     // Fireflies start in the valley, cross the drape and disperse on either
     // side. A few stay close to the frame, others travel out into the room.
@@ -289,7 +274,7 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, lea
       if(size<.05) continue;
       const airborne=id!==undefined;
       const strength=airborne ? quiet : 1;
-      light(centre,tint,.28*size,strength*(.59+.08*sin(2.8*t+centre.x*6)),-1);
+      light(centre,tint,.25*size,strength*(.43+.064*sin(2.8*t+centre.x*6)),-1);
       if(airborne && emit && size>.14) {
         const spark=trail[cursor];
         cursor=(cursor+1)%trail.length;
@@ -332,7 +317,7 @@ export function createWisps(room, w,h, paths, flights, magic, space, valley, lea
           p.y-=.026*magic.load.value[slot]*route.roomFraction(d)**2;
           p.z+=.011;
           const bright=(1-j/9)*fading*quiet;
-          light(p,c,j?.038:.124,bright*.82,j===0?-1:j===1?1:0,t*1.8);
+          light(p,c,j?.038:.124,bright*.68,j===0?-1:j===1?1:0,t*1.8);
         }
       }
     }

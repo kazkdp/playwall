@@ -1,52 +1,89 @@
-// Time here advances with the world. Waiting for a hand, a branch or a
-// courier never advances a later stage. A job owns its colour across racks.
-export const FLIGHT=2.16, FEED=1.37, RIPE=4.66, PLUCK=2.08, ARRIVE=4.72, WALK=5.6;
+// A bottle can leave the rack long before its colour is ready for harvest.
+// Only settled doses count. The fruit and the courier outlive rack changes.
+import { TRAVEL } from './vine-routes.js';
 
-// The cue starts as liquid leaves the lip, then the jet reaches the hollow.
-export const IMPACT=FEED+.10;
+export const BOTTLES_PER_FRUIT=8;
+export const FLIGHT=2.16, FEED=1.37, IMPACT=FEED+.10;
+export const FILL_TIME=1.08, SETTLE=TRAVEL+FILL_TIME;
+export const BLOOM=1.42, PLUCK=4.25, CLEAR=PLUCK+.55, ARRIVE=9.45, DEPART=1.25, WALK=5.6;
 
 export function orchard(slots) {
-  const jobs=[], stock=new Map();
-  let serial=0, next=0, cooldown=0, bell=0;
+  const jobs=[], stock=new Map(), fruits=new Map();
+  let serial=0, next=0, quiet=0;
   function seal(bottle,hex,note) {
     if(bottle.harvest) return;
-    const job={id:serial++,hex,note,bottle,slot:null,age:-1,trip:-1,walk:-1,delivered:false};
+    const job={id:serial++,hex,note,bottle,slot:null,age:-1,flow:-1,
+      settled:false,ripeAge:-1,trip:-1,walk:-1,delivered:false};
     bottle.harvest=job;
     jobs.push(job);
   }
   function cancel(bottle) {
-    const job=bottle.harvest;
-    if(!job) return;
-    const i=jobs.indexOf(job);
+    const j=bottle.harvest;
+    if(!j) return;
+    const i=jobs.indexOf(j);
     if(i>=0) jobs.splice(i,1);
-    if(job.delivered) stock.set(job.hex,stock.get(job.hex)-1);
+    if(j.trip>=0 && j.trip<ARRIVE+DEPART) quiet=0;
+    if(j.delivered) stock.set(j.hex,stock.get(j.hex)-1);
+    if(j.fruit) {
+      const f=j.fruit;
+      if(f.feed===j) f.feed=null;
+      if(f.ripe===j) f.ripe=null;
+      if(j.settled) f.units--;
+      if(!f.units) fruits.delete(j.hex);
+      else if(!fruits.has(j.hex)) {
+        // Undo after pickup. In a very small scan the old tip may have
+        // been reassigned. Never draw a second bottle over its occupant.
+        if(at(f.slot)) f.slot=null;
+        fruits.set(j.hex,f);
+      }
+    }
     bottle.harvest=null;
   }
   function detach(bottles) {
     for(const b of bottles) if(b.harvest) {
-      // A developer reset can interrupt a pour. Ordinary rack changes
-      // leave the growing fruit and couriers in the room.
       if(b.harvest.age<FLIGHT) cancel(b);
       else { b.harvest.bottle=null; b.harvest=null; }
     }
   }
-  function freeSlot() {
+  function at(slot) {
+    for(const f of fruits.values()) if(f.slot===slot) return f;
+  }
+  function reserve() {
+    // Prefer a fresh vine. Only compact scans can run out of tips.
+    // Store the oldest idle fruit offscreen until its next feed.
+    let spare=null;
     for(let i=0;i<slots.length;i++) {
-      const slot=slots[next++%slots.length];
-      if(!jobs.some(j=>j.slot===slot && j.trip<PLUCK+.45)) return slot;
+      const slot=slots[next++%slots.length], f=at(slot);
+      if(!f) return slot;
+      if(!f.feed && !f.ripe && (!spare || f.last<spare.last)) spare=f;
     }
-    return null;
+    if(!spare) return null;
+    const slot=spare.slot;
+    spare.slot=null;
+    return slot;
+  }
+  function startFlow(j) {
+    let f=fruits.get(j.hex);
+    if(f?.feed || f?.ripe) return false;
+    const slot=f?.slot ?? reserve();
+    if(slot===null) return false;
+    if(!f) {
+      f={hex:j.hex,seed:j.id,units:0,ripe:null};
+      fruits.set(j.hex,f);
+    }
+    f.feed=j;
+    f.last=j.id;
+    f.slot=j.slot=slot;
+    j.fruit=f;
+    j.flow=0;
+    return true;
   }
   function update(dt,events) {
-    cooldown-=dt; bell-=dt;
+    quiet=Math.max(0,quiet-dt);
     let busy=jobs.some(j=>j.age>=0 && j.age<FLIGHT);
-    let birds=jobs.filter(j=>j.trip>=0 && j.trip<ARRIVE+.48).length;
-    const clustered=jobs.filter(j=>j.age>=RIPE && j.trip<0).length>=2;
     for(const j of jobs) {
       if(j.age<0) {
         if(busy || j.bottle.held || j.bottle.state!=='rack' || j.bottle.corkPop<1) continue;
-        j.slot=freeSlot();
-        if(j.slot===null) continue;
         busy=true;
         j.age=0;
         events.launch(j);
@@ -55,27 +92,43 @@ export function orchard(slots) {
       j.age+=dt;
       if(prev<FEED && j.age>=FEED) events.drink(j);
       if(prev<FLIGHT && j.age>=FLIGHT) events.retire(j);
-      if(prev<RIPE && j.age>=RIPE) events.ripen(j);
-      if(j.trip<0 && j.age>=RIPE && (clustered || j.age>=RIPE+2.8) && birds<2 && cooldown<=0) {
-        birds++;
-        cooldown=1.17;
+      // Even if every tip is busy, release the rack on time. The
+      // colour waits in the heart until its own branch is available.
+      if(j.age<IMPACT || (j.flow<0 && !startFlow(j))) continue;
+      j.flow+=Math.min(dt,j.age-IMPACT);
+      if(j.flow<SETTLE) continue;
+      const f=j.fruit;
+      if(!j.settled) {
+        f.units++;
+        f.feed=null;
+        j.settled=true;
+        if(f.units<BOTTLES_PER_FRUIT) continue;
+        f.ripe=j;
+        events.ripen(j);
+      }
+      j.ripeAge=j.flow-SETTLE;
+      if(j.trip<0 && j.ripeAge>=BLOOM && quiet===0) {
         j.trip=0;
+        quiet=ARRIVE+DEPART+2.4;
       }
       if(j.trip<0) continue;
       const before=j.trip;
       j.trip+=dt;
       if(before<PLUCK && j.trip>=PLUCK) events.pluck(j);
+      if(before<CLEAR && j.trip>=CLEAR) fruits.delete(j.hex);
       if(!j.delivered && j.trip>=ARRIVE) {
         j.delivered=true;
         stock.set(j.hex,(stock.get(j.hex)??0)+1);
         events.deliver(j);
       }
-      if(j.delivered && j.walk<0 && bell<=0) { j.walk=0; bell=1.83; }
-      if(j.walk>=0) j.walk+=dt;
+      if(j.delivered) j.walk=j.trip-ARRIVE;
     }
-    for(let i=jobs.length-1;i>=0;i--) if(jobs[i].walk>WALK) jobs.splice(i,1);
+    for(let i=jobs.length-1;i>=0;i--) {
+      const j=jobs[i];
+      if((j.settled && j.ripeAge<0) || j.walk>WALK) jobs.splice(i,1);
+    }
   }
-  return {jobs,stock,seal,cancel,detach,update,
+  return {jobs,fruits,stock,seal,cancel,detach,update,
     get count(){let n=0;for(const k of stock.values()) n+=k;return n;},
     ready(bottles){return bottles.every(b=>!b.held && (!b.done || b.harvest?.age>=FLIGHT));},
   };

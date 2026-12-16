@@ -46,7 +46,7 @@ test('the roof fits both eye views and a lean changes its alignment with the fen
   }
 });
 
-test('fitted valley keeps the door seated and the falls at the pond across the size change',()=>{
+test('fitted valley keeps the door seated and the pond at the waterline across the size change',()=>{
   for(const [w,h] of [...sizes,[1.474,.9],[1.475,.9]]) {
     const {wide,source,anchors,xAt,yAt}=valleyFit(w,h);
     assert.equal(wide,w>=1.475);

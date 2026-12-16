@@ -78,7 +78,7 @@ function scenery(uniforms,kind) {
           pos.x+=tip*wind*(.00275+.00115*sin(time+4.*pos.z+9.*pos.x));
         #endif
         #ifdef WATER
-          if(st.y<0.) pos.y+=.002*sin(35.*pos.z+2.3*time);
+          pos.y+=.001*sin(35.*pos.z+1.12*time);
         #endif
         gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.);
       }`,
@@ -188,9 +188,8 @@ export function createValley(w,h,art,magic,atlas,bark) {
   }
   b.start('Mountain horizon','sky');
   b.grid(1,1,(u,v)=>b.vertex([u-.5,v-.5,-5.45],0xffffff));
-  const {Pool}=fit.anchors;
   const uniforms={...magic,art:{value:art},atlas:{value:atlas},bark:{value:bark},
-    impact:{value:new Vector3(...Pool)}};
+    pondLevel:{value:fit.anchors.Pool[1]},flightOrigin:{value:new Vector3(...fit.anchors.PondFlight)}};
   const mesh=new Group();
   mesh.name='Valley through the roots';
   const land=batch(b.parts,'land',uniforms);

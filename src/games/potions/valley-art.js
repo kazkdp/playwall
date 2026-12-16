@@ -7,7 +7,7 @@ import wideUrl from './art/valley-wide.glb?url';
 
 export const BAKED_LIGHT = /* glsl */ `
   varying float region,contact;
-  uniform vec3 impact;
+  uniform float pondLevel;
   uniform sampler2D colourMap, detailMap, surfaceMap, glowMap;
   #define USE_NORMALMAP_TANGENTSPACE
   #include <normalmap_pars_fragment>
@@ -31,7 +31,7 @@ export const BAKED_LIGHT = /* glsl */ `
     if(region>.5 && region<1.5) {
       // A wet band on exposed slate. Preserve green lily pads and petals.
       float stone=1.-smoothstep(.03,.14,max(albedo.g-albedo.r,albedo.r-albedo.b));
-      float wet=1.-smoothstep(.0,.026,abs(p.y-impact.y));
+      float wet=1.-smoothstep(.0,.026,abs(p.y-pondLevel));
       c+=stone*vec3(.048,.071,.078)*(.75+.5*key);
       c=mix(c,c*.65+vec3(.012,.043,.044),stone*wet);
     }
@@ -145,7 +145,7 @@ function fitShallows(model,water,fit) {
   const {position:q,uv}=water.geometry.attributes;
   const level=fit.anchors.Pool[1], range=.15*fit.source.scale*fit.sy;
   const rows=[];
-  for(let i=0;i<q.count && uv.getY(i)<0;i++) {
+  for(let i=0;i<q.count;i++) {
     const z=q.getZ(i);
     if(rows.at(-1)?.z!==z) rows.push({z,first:i});
     rows.at(-1).last=i;

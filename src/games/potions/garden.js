@@ -39,7 +39,7 @@ function frame(w,h,bark) {
   geometry.setAttribute('color', new Float32BufferAttribute(rgb,3));
   geometry.setIndex(index);
   const mesh = new Mesh(geometry, new MeshBasicMaterial({
-    map: bark, side: DoubleSide, vertexColors: true, toneMapped: false,
+    map: bark, color: 0xd9d6cf, side: DoubleSide, vertexColors: true, toneMapped: false,
   }));
   mesh.name = 'Elder tree';
   return mesh;
@@ -176,10 +176,11 @@ export function createGarden(wall,room,w,h,space,ambience) {
     sapActive:{value:0},
     sap:{value:Array.from({length:VINE_COUNT},()=>new Vector4(0,0,0,-1))},
     unfurled:{value:new Float32Array(VINE_COUNT)}, load:{value:new Float32Array(VINE_COUNT)},
+    pondCall:{value:new Vector4(0,0,0,-1)},
     smoke:{value:Array.from({length:7},()=>new Vector4(0,0,0,0))},
-    // Eight fruiting tips and two airborne vials. A new bud can form on
+    // Eight fruiting tips and one airborne vial. A new bud can form on
     // a branch while its previous harvest is still on the way to the shop.
-    berries:{value:Array.from({length:VINE_COUNT+2},()=>({centre:new Vector3(),tint:new Color(),size:0}))},
+    berries:{value:Array.from({length:VINE_COUNT+1},()=>({centre:new Vector3(),tint:new Color(),size:0}))},
     keepsakes:{value:Array.from({length:6},()=>new Color(0))},
     still:{value:new Vector2()}, season:{value:0},
     front:{value:new Vector3()}, lean:{value:new Vector2()}, focus:{value:0}, celebrate:{value:0},

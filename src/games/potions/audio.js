@@ -234,7 +234,7 @@ export function createPotionAudio({ parent = null, listener = null } = {}) {
       const now = o.ctx.currentTime;
       const air = Math.abs(magic.wind.value);
       const k = (1-.8*magic.focus.value)*(1-.64*magic.celebrate.value)*(now<chordUntil ? .67 : 1);
-      beds[0].level(k*(.029+.004*Math.sin(.78*t)),510+95*Math.sin(.52*t),now);
+      beds[0].level(k*(.006+.0015*Math.sin(.48*t)),510+95*Math.sin(.52*t),now);
       const front=magic.front.value, gust=Math.abs(front.y);
       const outer=w*.5+.53;
       const x=Math.max(-outer,Math.min(outer,front.x-.17*Math.sign(front.y)));

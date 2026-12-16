@@ -48,8 +48,8 @@ function fitTree(scene, source, w, h, cards) {
         const dx = px-card.x, dy = py-card.y+.008, radius = card.size*.46;
         contact = Math.max(contact, 1-(dx*dx+dy*dy)/(radius*radius));
       }
-      const light = hollow ? .49 - 1.9 * depth : .56*(1-.42*contact*contact);
-      shade.setXYZ(i, light, light, light);
+      const light = hollow ? .49 - 1.9 * depth : .46*(1-.48*contact*contact);
+      shade.setXYZ(i, light*(hollow ? 1 : .92), light, light*1.04);
       n.fromBufferAttribute(normal, i);
       n.set(n.x / sx, n.y / sy, n.z).normalize();
       normal.setXYZ(i, n.x, n.y, n.z);
@@ -58,6 +58,7 @@ function fitTree(scene, source, w, h, cards) {
   geometry.setAttribute('color', shade);
   const mesh = new Mesh(geometry, bark.clone());
   mesh.material.vertexColors = true;
+  mesh.material.defines.LIVING_BARK = 1;
   mesh.name = 'Elderbloom';
   return mesh;
 }

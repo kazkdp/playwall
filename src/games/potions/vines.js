@@ -239,18 +239,34 @@ export function growGarden(room, paths, magic, atlas, bark) {
         distance=t;
         weight=route ? local*local : 0;
         const trunk=route && t<route.split;
-        const a=tau*u+(route ? 1.3*sin(7*t)+5*t : 0);
+        const a=tau*u+(route ? 1.3*sin(7*t+.47*slot)+5*t : 0);
         stripe=1.05+.89*cos(a*2+8*t+1.6*sin(5*t));
-        const r=radius*(route ? 1-.29*t-.46*local : 1-.96*t)
+        // A small knot and a changing cross-section keep the exposed wood
+        // from looking like a bundle of parallel tubes.
+        const knot=route ? .22*max(0,cos(38*t+slot*3.7))**6 : 0;
+        const girth=route ? .95+.10*sin(18*t+slot*4)+knot-.035*(slot%3) : 1;
+        const r=radius*girth*(route ? 1-.29*t-.46*local : 1-.96*t)
           *(1+.13*sin(3*a+19*t)+.07*cos(a+13*t));
         const p=centre.clone().addScaledVector(frames.normals[i],r*cos(a))
           .addScaledVector(frames.binormals[i],r*sin(a));
-        const colour=trunk ? 0xb87d56 : local<.25 ? 0x76502a : local<.53 ? 0x697133 : 0x829f3e;
+        const colour=trunk ? 0x916140 : local<.25 ? 0x674527 : local<.53 ? 0x55612b : 0x668637;
         vertex(p,centre,colour,.69+.31*(p.y-centre.y)/r+.18*(p.z-centre.z)/r+.065*sin(4*a+13*t),
           route ? t : growth(t),route ? .015 : .046,route ? route.flex(t) : wind(t),0,
           route ? u : 0,route ? -7-t : -1);
       });
       stripe=0;
+      if(route) {
+        weight=0;
+        // Sprout two small leaves from one joint just below the fork.
+        // Both inherit the joint's growth and flex, including during a gust.
+        const d=route.split*(.54+.13*sin(2.2*slot));
+        distance=d;
+        const p=route.getPointAt(d);
+        for(let j=0;j<2;j++) {
+          const dir=new Vector3(side*(j?.82:.24),j?-.42:.91,.45).normalize();
+          leaf(p,dir,j?.038:.053,d+.013,route.flex(d),slot+j);
+        }
+      }
       for (let j=1; j<=count; j++) {
         const t=j/(count+1), p=path.getPointAt(t), tangent=path.getTangentAt(t);
         const sign=j%2 ? -side : side;
@@ -367,7 +383,7 @@ export function growGarden(room, paths, magic, atlas, bark) {
         if(slot>=0) {
           vec4 packet=sap[slot];
           float fibre=smoothstep(1.16,1.87,routeUV.z);
-          float stain=(.032+.32*fibre)*(1.-smoothstep(.23,.68,routeUV.y));
+          float stain=(.009+.109*fibre)*(1.-smoothstep(.23,.68,routeUV.y));
           sapLight=packet.rgb*stain;
           if(sapActive>.5 && packet.w>=0.) {
             float delta=packet.w-routeUV.y;
@@ -376,9 +392,8 @@ export function growGarden(room, paths, magic, atlas, bark) {
             float trail=lit*(1.-smoothstep(.05,.36,delta));
             float thread=lit*(1.-smoothstep(1.,1.64,packet.w));
             float glint=.82+.18*sin(33.*routeUV.y-5.*time+float(slot));
-            sapLight*=lit;
-            sapLight+=packet.rgb*(front*(.69+.98*fibre)+trail*(.31+.71*fibre)
-              +thread*(.27+.63*fibre*glint));
+            sapLight+=packet.rgb*(front*(.52+.89*fibre)+trail*(.17+.52*fibre)
+              +thread*(.089+.31*fibre*glint));
             sapLight+=vec3(.64,.54,.31)*fibre*front*front;
           }
         }
@@ -442,7 +457,7 @@ export function growGarden(room, paths, magic, atlas, bark) {
         if(leafUV.y<=-7.) {
           float v=-7.-leafUV.y;
           vec3 grain=texture2D(bark,vec2(leafUV.x+.064*sin(24.*v),v*2.8)).rgb;
-          c*=mix(.19+grain*1.75,vec3(1.),smoothstep(.29,.64,v));
+          c*=mix(.14+grain*1.44,vec3(.88),smoothstep(.29,.64,v));
         } else if(leafUV.y < -1.5) {
           vec4 plant=texture2D(botanical,vec2(leafUV.x,-2.-leafUV.y));
           if(plant.a<.46) discard;
@@ -452,10 +467,10 @@ export function growGarden(room, paths, magic, atlas, bark) {
           float vein=abs(fract(5.*leafUV.y-1.2*rib)-.5);
           float line=1.-smoothstep(.01,.09,min(rib,vein+.024));
           c*=.67+.25*leafUV.y+.068*sin(leafUV.y*29.+rib*11.);
-          c+=vec3(.105,.076,.012)*smoothstep(.67,1.,rib);
-          c+=vec3(.26,.23,.033)*line*(1.-rib);
+          c+=vec3(.062,.048,.009)*smoothstep(.67,1.,rib);
+          c+=vec3(.14,.115,.02)*line*(1.-rib);
           float rim=smoothstep(.65,1.,rib+.08*sin(57.*leafUV.y));
-          c=mix(c,vec3(.50,.91,1.),frost*(.11+.49*rim+.23*line));
+          c=mix(c,vec3(.50,.91,1.),frost*(.068+.28*rim+.12*line));
         }
         gl_FragColor=vec4(c+lightInGrain,1.);
         #include <colorspace_fragment>

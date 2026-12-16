@@ -5,8 +5,8 @@ import { TRAVEL, sapDistance } from './vine-routes.js';
 import { heartSeat } from './room-garden.js';
 import { clearView, sway } from './vines.js';
 import { harvestArt } from './harvest-art.js';
-import { orchard, FEED, FLIGHT, IMPACT, PLUCK, RIPE } from './harvest-cycle.js';
-import { orchardFlower, ease } from './orchard-flower.js';
+import { orchard, FEED, FLIGHT, PLUCK, CLEAR, SETTLE, BOTTLES_PER_FRUIT, BLOOM } from './harvest-cycle.js';
+import { orchardFlower, ease, STEM_REACH } from './orchard-flower.js';
 import { woodlandShop } from './woodland-shop.js';
 import { couriers } from './couriers.js';
 
@@ -39,7 +39,13 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
     pluck(j){
       j.previous=grain[j.slot];
       grain[j.slot]={hex:j.hex,id:j.id};
-      audio.finaleNote(j.slot,branches.get(j.slot).path.getPointAt(1,point));
+      // Capture the loaded tip before the stem springs back. Even if a
+      // frame skips the release, the bird has a real pickup position.
+      j.pickup=branches.get(j.slot).path.getPointAt(1);
+      sway(j.pickup,magic.time.value,1,magic);
+      j.pickup.y-=.026;
+      j.pickup.z+=STEM_REACH;
+      audio.finaleNote(j.slot,j.pickup);
     },
     deliver(j){audio.arrive(shop.perch,j.note);},
   };
@@ -59,46 +65,62 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
     }
     magic.load.value.fill(0);
     for(const fruit of magic.berries.value) fruit.size=0;
-    for(const j of tree.jobs) {
-      if(j.age<0 || j.delivered && j.trip>5.3) continue;
-      const branch=branches.get(j.slot);
-      // The first drop lands at 1.47 s. Every job has its own clock
-      // and colour, even when the next bottle launches during this bloom.
-      const elapsed=j.age-IMPACT;
-      const d=sapDistance(elapsed);
+    magic.pondCall.value.w=-1;
+    for(const f of tree.fruits.values()) {
+      if(f.slot===null) continue;
+      const {slot,hex,feed,ripe}=f;
+      const branch=branches.get(slot);
+      const elapsed=feed?.flow ?? SETTLE;
       const arrived=elapsed-TRAVEL;
-      if(elapsed>=0 && j.trip<PLUCK) {
+      const packet=magic.sap.value[slot];
+      dye.setHex(hex);
+      if(feed) {
+        const d=sapDistance(elapsed);
         magic.growth.value=Math.max(magic.growth.value,.68*ease(0,.42,d));
-        dye.setHex(j.hex);
-        const wake=Math.min(.67,Math.max(0,arrived)*.25);
-        if(wake<.64) magic.sapActive.value=1;
-        magic.sap.value[j.slot].set(dye.r,dye.g,dye.b,d+wake);
-        // A ring is fully open under the moving light. Give the last
-        // leaves time to uncurl, and keep grown wood on later harvests.
+        magic.sapActive.value=1;
+        const wake=Math.max(0,arrived)/1.65;
+        packet.set(dye.r,dye.g,dye.b,d+wake);
         const growth=d+.015*ease(0,.03,d)+.14*ease(0,.64,arrived);
-        magic.unfurled.value[j.slot]=Math.max(magic.unfurled.value[j.slot],growth);
-      }
-      const after=j.trip-PLUCK;
-      const growing=ease(.10,.65,arrived);
-      const weight=after<0 ? growing : Math.exp(-9*after)*Math.cos(after*18);
-      if(after<.45) magic.load.value[j.slot]=weight;
+        magic.unfurled.value[slot]=Math.max(magic.unfurled.value[slot],growth);
+      } else packet.set(dye.r,dye.g,dye.b,-1);
+
+      // A shell opens once and stays attached across racks. Later
+      // deliveries lift the liquid level inside that very same shell.
+      const fraction=feed ? ease(.04,SETTLE-TRAVEL,arrived) : 0;
+      const fill=(f.units+fraction)/BOTTLES_PER_FRUIT;
+      if(fill<=0) continue;
+      const first=f.units ? 1 : ease(.05,.82,arrived);
+      const ripeness=ripe?.ripeAge ?? -1;
+      const trip=ripe?.trip ?? -1, after=trip-PLUCK;
+      const release=ease(0,.4,after);
+      const bloom=ease(0,BLOOM,ripeness);
+      const breath=1+.035*Math.sin(Math.PI*bloom);
+      const size=first*(.58+.42*fill)*breath;
+      const weight=after<0 ? size*(.24+.76*fill) : Math.exp(-9*after)*Math.cos(after*18);
+      magic.load.value[slot]=weight;
       branch.path.getPointAt(1,point);
       sway(point,t,1,magic);
       point.y-=.026*weight;
-      // Withdraw the petals before the bird settles. Only the stalk
-      // recoils on release, the bird keeps the original pickup position.
-      const reach=ease(.36,1.26,j.trip);
-      flower.present(point,grip,reach,ease(0,.24,after));
+      const reach=ease(.8,PLUCK-1.04,trip);
+      flower.present(point,grip,reach,release);
       const k=clearView(grip,magic);
-      const bud=ease(0,.34,arrived)*(1-ease(.04,.43,after))*(1-.68*reach);
-      const open=ease(.11,.79,arrived);
-      flower.flower(point,j.hex,k*bud,open,t*.065+j.id*2.4);
+      const bud=first*(.61+.39*fill)*(1-release)*(1-.68*reach);
+      const open=.43+.31*fill+.26*bloom;
+      flower.flower(point,hex,k*bud,open,t*.027+f.seed*2.4);
       if(after<0) {
-        const swing=.095*Math.sin(2.6*t+j.slot)*(1-ease(1.52,PLUCK,j.trip));
-        const fill=ease(.19,RIPE-IMPACT-TRAVEL,arrived);
-        flower.fruit(grip,j.hex,k*growing,fill,swing,0,magic.berries.value[j.slot]);
+        const swing=.062*Math.sin(1.7*t+slot)*(1-ease(PLUCK-1.12,PLUCK-.46,trip));
+        flower.fruit(grip,hex,k*size,fill,swing,0,magic.berries.value[slot]);
+        if(ripe && ripeness<BLOOM) flower.ripen(grip,hex,k,bloom);
       }
-      courier(j,grip,t,reach);
+      if(ripe && trip>=0) courier(ripe,grip,t,reach);
+    }
+    for(const j of tree.jobs) {
+      // Once clear of the stalk the courier carries its own frozen pose.
+      if(j.trip>=CLEAR) courier(j,j.pickup,t,1);
+      if(j.trip>=0 && j.trip<2.1) {
+        dye.setHex(j.hex);
+        magic.pondCall.value.set(dye.r,dye.g,dye.b,j.trip/2.1);
+      }
     }
     shop.update(tree,t);
     art.finish();
@@ -119,7 +141,11 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
   }
   return {update,cancel,seal:tree.seal,detach:tree.detach,readyForNext:tree.ready,
     get ready(){return art.ready;},
-    get state(){return {delivered:tree.count,jobs:tree.jobs.map(({hex,slot,age,trip,walk})=>({hex,slot,age,trip,walk}))};},
+    get state(){return {
+      delivered:tree.count, required:BOTTLES_PER_FRUIT,
+      fruits:[...tree.fruits.values()].map(({hex,slot,units})=>({hex,slot,units})),
+      jobs:tree.jobs.map(({hex,slot,age,flow,trip,walk})=>({hex,slot,age,flow,trip,walk})),
+    };},
     celebrate(level){audio.blossom(seat,level%5===0);},
     dispose:art.dispose};
 }

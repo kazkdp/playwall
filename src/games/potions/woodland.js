@@ -131,13 +131,7 @@ export function buildWoodland(b,l) {
   };
   rock(-.04,.49,3.54,.765,.493,.504,0x566465);
   rock(.04,.22,3.09,.59,.241,.33,0x506568);
-  // Dark stone under both take-offs closes the side view under the water.
-  for(const [x,y,d,r] of [[-.054,1,3.04,.21],[.04,.47,2.76,.232]]) {
-    const a=falls(x-r,y-.015,d),c=falls(x+r,y-.015,d);
-    quad(a,c,falls(x+r,y-.02,d+.34),falls(x-r,y-.02,d+.34),0x526559);
-    quad(a,c,falls(x+r,y-.22,d+.04),falls(x-r,y-.22,d+.04),0x3b5054);
-  }
-  // Break up the spillway at the crest and the lip between the cascades.
+  // Smaller shoulders of slate and moss near the two ledges.
   for(const sign of [-1,1]) {
     rock(.04+sign*.31,.39,2.81,.169,.11,.137,0x586361);
     rock(-.054+sign*.26,.913,3.148,.129,.105,.121,0x5d7156);
@@ -148,6 +142,16 @@ export function buildWoodland(b,l) {
     rock(x,tall*.48,d,.15+rand()*.107,tall*.56,.155+rand()*.135,j%3?0x485966:0x746667);
     leaves(falls(x,tall,d-.092),.34*scale,j%2?0:2,side*.53);
   }
+
+  // Tuck short drapes into the moss lips on the actual rock faces.
+  // The crossed leaves share the verge batch and stay behind the bird.
+  for(const [x,y,d,size,tile,lean] of [
+    [-.31,.96,2.91,.31,0,.21],[-.11,.95,2.98,.47,0,-.14],
+    [.02,.96,2.99,.26,3,.11],[.17,.94,2.99,.33,0,.32],
+    [-.36,.51,2.68,.29,2,-.13],[-.23,.49,2.68,.38,0,.16],
+    [-.09,.46,2.73,.28,0,-.28],[.13,.48,2.70,.43,0,.10],
+    [.24,.49,2.68,.25,3,-.13],[.34,.49,2.67,.35,0,.24],
+  ]) leaves(falls(x,y,d),scale*size,tile,PI+lean);
 
   start('Wild mushrooms');
   for(let j=0;j<11;j++) {

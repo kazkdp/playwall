@@ -81,10 +81,16 @@ export function harvestArt(parent,magic) {
         varying vec3 local,paint,n,eye;
         varying vec2 st;
         varying float value;
+        #ifdef HEART
+          varying vec3 heartPoint;
+        #endif
         void main() {
           value=amount;
           st=uv;
           vec3 v=position;
+          #ifdef HEART
+            heartPoint=position;
+          #endif
           #ifdef POOL
             // Three shallow crests run from the impact point to the bark.
             float front=amount*1.65-uv.y;
@@ -92,8 +98,11 @@ export function harvestArt(parent,magic) {
             v.y+=.0032*sin(front*17.)*wake*(1.-uv.y);
           #endif
           #ifdef LIQUID
-            // Compress the cap at the fill plane, keeping a real top surface.
-            v.y=min(v.y,-.128+.073*amount);
+            // Stretch a spherical segment to the meniscus. The last row
+            // closes the top, even when only one dose is in the vial.
+            float theta=min(1.,uv.y)*amount;
+            float radius=uv.y>1. ? 0. : sin(theta);
+            v=vec3(.046*radius*position.x,-.085-.0414*cos(theta),.046*radius*position.z);
           #endif
           local=(instanceMatrix*vec4(v,1.)).xyz;
           #ifdef ATLAS
@@ -103,7 +112,11 @@ export function harvestArt(parent,magic) {
             n=m*(normal/max(stretch,vec3(.0000001)));
             paint=instanceColor;
           #else
-            n=normalMatrix*mat3(instanceMatrix)*normal;
+            #ifdef LIQUID
+              n=normalMatrix*mat3(instanceMatrix)*vec3(radius*position.x,-cos(theta)/.9,radius*position.z);
+            #else
+              n=normalMatrix*mat3(instanceMatrix)*normal;
+            #endif
             paint=color*instanceColor;
           #endif
           eye=(inverse(modelMatrix)*vec4(cameraPosition,1.)).xyz;
@@ -114,6 +127,9 @@ export function harvestArt(parent,magic) {
         varying vec3 local,paint,n,eye;
         varying vec2 st;
         varying float value;
+        #ifdef HEART
+          varying vec3 heartPoint;
+        #endif
         uniform vec2 wallSize;
         uniform float time;
         uniform sampler2D atlas;
@@ -134,11 +150,29 @@ export function harvestArt(parent,magic) {
           vec3 c=paint*(.76+.43*sun)+.04*edge*edge;
           float alpha=1.;
           #ifdef ATLAS
-            vec3 albedo=texture2D(atlas,st).rgb*paint;
+            vec3 albedo=texture2D(atlas,st).rgb;
+            #ifndef HEART
+              albedo*=paint;
+            #endif
             float depth=smoothstep(.55,3.36,-local.z);
             c=albedo*(vec3(.67,.72,.78)+vec3(.84,.76,.62)*sun)+.04*edge*edge;
             c*=mix(vec3(1.),vec3(1.12,.96,.79),depth);
             c=mix(c,vec3(.53,.65,.66),.12*depth);
+          #endif
+          #ifdef HEART
+            // Darken the recess towards the waterline. Warm or coloured
+            // light only reaches the wood facing the surface.
+            vec3 h=heartPoint;
+            float radius=length(h.xz/vec2(.078,.060));
+            float inside=1.-smoothstep(.87,1.22,radius);
+            float rim=1.-smoothstep(.0,.071,abs(h.y));
+            float line=h.x*152.+h.z*79.+1.8*sin(h.y*44.+h.x*63.);
+            float folds=sin(line+.68*sin(line*2.3))+sin(2.6*line+.7*sin(h.y*158.));
+            c*=vec3(.57,.64,.61)*(.74+.36*smoothstep(-.085,.033,h.y)+.11*folds);
+            c*=1.-inside*(.37+.38*rim);
+            float bounce=inside*rim*rim;
+            c+=paint*(.18+.57*value)*bounce;
+            c+=vec3(.063,.04,.012)*rim*max(0.,N.y)*max(0.,folds);
           #endif
           #ifdef BARK
             c*=.36+texture2D(atlas,st).rgb*1.87;
@@ -155,16 +189,21 @@ export function harvestArt(parent,magic) {
             vec2 q=vec2(st.x*21.,st.y*8.-time*.32);
             float seed=fract(sin(dot(floor(q),vec2(12.3,6.8)))*197.43);
             float sparkle=(1.-smoothstep(.03,.088,length(fract(q)-.5)))*step(.71,seed);
-            c=paint*(.86+.6*sun+.53*edge)+vec3(.95,.8,.43)*sparkle;
-            c+=vec3(.28,.16,.08)*smoothstep(.94,.99,N.y);
+            float depth=.56+.34*sun+.34*edge+.12*min(1.,st.y);
+            c=paint*depth+vec3(.95,.8,.43)*sparkle;
+            float meniscus=smoothstep(.95,1.,st.y)*(1.-smoothstep(1.,1.024,st.y));
+            c+=vec3(.39,.31,.18)*meniscus+.15*smoothstep(1.,1.02,st.y);
           #endif
           #ifdef POOL
             float front=value*1.65-st.y;
             float wake=smoothstep(0.,.13,front)*(1.-smoothstep(.16,1.18,front));
             float crest=pow(max(0.,sin(front*17.)),4.)*wake;
-            float swirl=.5+.5*cos(19.*st.y-time*2.+1.3*sin(12.57*st.x+time));
-            c=paint*(.72+.36*swirl+.5*wake);
-            c+=vec3(1.,.86,.58)*(.98*crest+.18*swirl*swirl+.36*smoothstep(.86,1.,st.y));
+            vec2 q=st.y*vec2(cos(6.283185*st.x),sin(6.283185*st.x));
+            float drift=sin(6.*q.x+time*.61+2.*sin(4.*q.y-time*.34));
+            float glint=max(0.,sin(12.*q.y+drift+1.7*sin(q.x*6.-time*.53)));
+            float lip=smoothstep(.80,.98,st.y);
+            c=paint*(.78-.39*st.y+.12*drift+.52*wake);
+            c+=vec3(1.,.85,.53)*(.88*crest+.15*glint*glint*glint+.27*lip);
           #endif
           #ifdef NECTAR
             float wave=sin(35.*st.y-time*6.+1.7*sin(12.57*st.x+time));
@@ -234,7 +273,7 @@ export function harvestArt(parent,magic) {
         mesh.geometry.dispose();
         mesh.geometry=geo;
         mesh.material.uniforms.atlas.value=o.material.map;
-        mesh.material.defines={ATLAS:1};
+        mesh.material.defines=o.name==='Heart' ? {ATLAS:1,HEART:1} : {ATLAS:1};
         mesh.material.needsUpdate=true;
       }
     }).catch(()=>console.warn('Potion Pour is using the built-in orchard.'))
