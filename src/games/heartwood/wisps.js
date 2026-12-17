@@ -159,8 +159,8 @@ export function createWisps(room, w,h, paths, flights, magic, space, leaves) {
       // Two fireflies follow the growing stems so their moving light lands
       // on real leaf joints. All others are free to travel into the room.
       if (i<2) {
-        const u=.48+.46*sin(t*.46+i*3.4);
-        paths[i].crown.getPointAt(min(u,magic.growth.value/.66),p);
+        const u=min(.48+.46*sin(t*.46+i*3.4),clamp((magic.sideGrowth.value.getComponent(i)-.06)/.6));
+        paths[i].crown.getPointAt(u,p);
         sway(p,t,u,magic);
         p.y+=.038*sin(t*2.5+i);
         p.x+=.039*cos(t*1.9+i);
@@ -235,7 +235,7 @@ export function createWisps(room, w,h, paths, flights, magic, space, leaves) {
       sway(p,t,1,magic);
       p.y-=.045;
       p.z+=.02;
-      const bloom=clamp((magic.growth.value-start-.045)*15);
+      const bloom=clamp((magic.sideGrowth.value.getComponent(Number(tip.x>0))-start-.045)*15);
       c.copy(honey).lerp(magic.enchant.value,.38);
       light(p,c,.108,bloom*(.29+.09*sin(t*3+tip.x*8)+.19*pulse),-1);
       light(p,c,.048,bloom,1,t);

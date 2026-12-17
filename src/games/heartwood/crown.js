@@ -1,7 +1,7 @@
 // Scenery growing independently of the eight fruit-bearing routes. Heights
 // are relative to the locked wall, including the scanned ceiling and floor.
 import { CatmullRomCurve3, Color, Vector3 } from 'three';
-import { innerLane, crownHeight } from './wall-fit.js';
+import { placeTree } from './tree/shape.js';
 
 const {min,max,sin,cos,PI}=Math;
 const mix=(a,b,t)=>a+(b-a)*t;
@@ -16,33 +16,36 @@ export function crownPaths(w,h,space,fruitDistance) {
   const ceiling=topY-.048*max(0,topY-clear-.50);
   const reach=space?.scanned ? min(1.74,space.z1-.16) : 1.31;
   const paths=[];
-  const r=innerLane(w),scale=min(1.28,w/1.08,h/.67);
+  const place=placeTree(space);
   for(const side of [-1,1]) {
     let seed=side<0?311:577;
     function add(points,begin,end,radius,rings,count,kind,baseFlex=0,tipFlex=0) {
       const curve=new CatmullRomCurve3(points.map(([x,y,z])=>new Vector3(side*x,y,z)));
-      const stem={curve,radius,rings,count,kind,side,seed:seed+=31,scale,
+      // Start the three leaders inside the fork, before sampling any
+      // rings. Daughter curves, winds and leaves inherit the same centre.
+      if(kind==='arm' || kind==='crest' || kind==='spray') {
+        const arm=kind!=='spray', outer=rings===32;
+        const root=place.toWall(new Vector3(side*(arm?.216:outer?.269:.162),
+          arm?1.87:outer?1.812:1.939,.062));
+        root.x=side*min(bound,Math.abs(root.x));
+        root.y=min(root.y,ceiling-.11);
+        curve.points[0].copy(root);
+        const bridge=curve.points[1];
+        bridge.x=mix(root.x,bridge.x,.55);
+        bridge.y=mix(root.y,ceiling,.52);
+        bridge.z=.028;
+      }
+      const stem={curve,radius,rings,count,kind,side,seed:seed+=31,
         start:t=>mix(begin,end,t),flex:t=>mix(baseFlex,tipFlex,t)};
       paths.push(stem);
       return stem;
     }
-    // On a shallow scan the short pendant sits directly in front of
-    // the inner ivy. Tuck the trailing section inward.
-    const tuck=space?.scanned && space.z1<.44 ? .044 : 0;
-    const inner=min(w*.406,max(.35*w,r+.013*scale))-tuck;
-    const ivy=add([[inner+.035*scale,h*.425,.01],[inner,h*.33,.055],
-      [inner+.012*scale,h*.29,.060],[inner-.004*scale,h*.25,.056],
-      [inner+.007*scale,h*(side<0?.175:.214),.059]],.04,.38,.005*scale,22,10,'wall',0,.09);
-    // A very narrow opening can put a compact fruit against this
-    // decorative drop. Leave the whole presentation path clear.
-    if(fruitDistance && ivy.curve.getSpacedPoints(32).some(p=>fruitDistance(p)<.093)) paths.pop();
     const x=min(.33,max(.12,w*(side<0?.139:.157)));
-    const start=crownHeight(side*x,w,h);
+    const start=.477*h;
     const bound=space?.scanned ? (side<0?-space.x0:space.x1)-.136 : .67;
     if(bound<x+.055 || ceiling<start+.105) continue;
 
-    // Anchor the high branches on real, fully grown rings. The first
-    // quarter of each main stem can still move when seating the shoots.
+    // Anchor the high branches on real, fully grown rings.
     function spreadCrown(parent,flat) {
       const width=space?.scanned ? min(bound,w/2+1.24,2.22) : min(1.47,w/2+.72);
       // A thin band above head height can still carry a shallow fan
@@ -125,7 +128,7 @@ export function crownPaths(w,h,space,fruitDistance) {
     if(tip>x+.07 && ceiling>top+.16) {
       const bow=min(bound-.043,tip+.12);
       const far=z*(side<0?.59:.69);
-      add([[tip,crownHeight(side*tip,w,h)-.003,.022],[tip-.042,mix(top,ceiling,.53),.079],
+      add([[tip,start,.022],[tip-.042,mix(top,ceiling,.53),.079],
         [bow,ceiling-.024-.036*depth,.197],[bow+.018,ceiling-.032,far*.79],
         [bow-.066,ceiling-.30*depth,far],[bow-.109,ceiling-.52*depth,far-.027]],
         side<0?.164:.239,side<0?.641:.73,.009,32,14,'spray',0,.55);
@@ -133,7 +136,7 @@ export function crownPaths(w,h,space,fruitDistance) {
     if(ceiling>top+.145) {
       const u=min(.55*x,.151), far=z*(side<0?.42:.51);
       const gap=min(.14,bound-.09);
-      add([[u,crownHeight(side*u,w,h)-.003,.022],[u+.022,mix(top,ceiling,.42),.072],
+      add([[u,start,.022],[u+.022,mix(top,ceiling,.42),.072],
         [.058,ceiling-.025-.036*depth,.172],[.088,ceiling-.024,far*.78],
         [gap+.03,ceiling-.37*depth,far],[gap,ceiling-.48*depth,far-.015]],
         side<0?.36:.47,side<0?.79:.87,.008,28,12,'spray',0,.41);
@@ -210,26 +213,39 @@ export function crownPaths(w,h,space,fruitDistance) {
   return paths;
 }
 
+// getPointAt() uses arc length. Follow the chain of forks back to the
+// trunk so light can never shortcut across a bend in the canopy.
+export function crownDistance(stem,t) {
+  let metres=t*stem.curve.getLength();
+  while(stem.parent) {
+    metres+=stem.fork*stem.parent.curve.getLength();
+    stem=stem.parent;
+  }
+  return metres;
+}
+
 export function plantCrown(stem,surface,vertex,{leaf,bell,curl}) {
   const {curve,rings,side,kind,count,seed,radius,start,flex}=stem;
-  const wall=kind==='wall', arm=kind==='arm';
+  const arm=kind==='arm',arch=kind==='arch',trail=kind==='trail';
   const frames=curve.computeFrenetFrames(rings,false);
   const p=new Vector3(),centre=new Vector3();
   const reed=new Color(0x225447),olive=new Color(0x516735),green=new Color(0x729739);
   const tint=new Color();
-  surface(arm?6:5,rings,(u,t)=>{
+  let metres=0;
+  surface(arm || arch ? 6 : trail ? 4 : 5,rings,(u,t)=>{
     const i=Math.round(t*rings), a=2*PI*u+.7*sin(7*t);
     if(!u) curve.getPointAt(t,centre);
     const emergence=stem.parent ? 1 : min(1,.03+17*t);
     const flared=stem.parent ? 1+.43*Math.max(0,1-t*6)**2 : 1;
-    const taper=stem.support ? .51 : .923;
+    const taper=arch ? .77 : .923;
     const r=radius*flared*emergence*(1-taper*t)*(1+.104*sin(3*a+17*t)+.061*cos(35*t));
     p.copy(centre).addScaledVector(frames.normals[i],r*cos(a)).addScaledVector(frames.binormals[i],r*sin(a));
     if(!u) {
-      tint.copy(arm?reed:olive).lerp(olive,min(1,t*2.55)).lerp(green,max(0,(t-.31)/.69));
+      metres=crownDistance(stem,t);
+      tint.copy(arm || arch ? reed:olive).lerp(olive,min(1,t*2.55)).lerp(green,max(0,(t-.31)/.69));
     }
     vertex(p,centre,tint,
-      .68+.28*(p.y-centre.y)/r+.2*(p.z-centre.z)/r,start(t),.033,flex(t),0,u,-7-t);
+      .68+.28*(p.y-centre.y)/r+.2*(p.z-centre.z)/r,start(t),.033,flex(t),0,u,-7-t,undefined,metres,side);
   });
   for(let j=1;j<=count;j++) {
     // Cluster the young pairs at a fork, leaving occasional open
@@ -239,20 +255,20 @@ export function plantCrown(stem,surface,vertex,{leaf,bell,curl}) {
     const t=Math.round((j+shift)*rings/count)/rings,id=phase;
     const joint=curve.getPointAt(t), sign=j%2?side:-side;
     const dir=new Vector3(sign*(.72+.26*cos(id*1.7)),arm?-.61+.48*sin(id):-.27+.47*sin(id),
-      wall?.11+.09*cos(id):.66*sin(id*2.4)).normalize();
+      .66*sin(id*2.4)).normalize();
     const fan=kind==='fan' || kind==='spray';
     // Let a fan show its broad underside to a player looking up. Layer
     // shadows and highlights at different depths instead of a flat row.
     if(fan) dir.set(.76*sign+.22*cos(id),-.52+.33*sin(id*1.68),
       .72*sin(2.4*id)+.19*side).normalize();
-    const size=(arm?.145:fan?(kind==='fan'?.124:.105):wall?.069*stem.scale:.092)*(1+.215*cos(id*1.84))*(1-.36*t);
+    const size=(arm?.145:fan?(kind==='fan'?.124:.105):.092)*(1+.215*cos(id*1.84))*(1-.36*t);
     const delay=start(t)+.018;
     // Keep the climbing ivy between the larger overhead oak fans.
     if((arm || fan) && t>=.25 && j%3!==0) continue;
     leaf(joint,dir,size,delay,flex(t),id,j===count || id%4===1);
     const pair=(fan && j%3===1) || id%7===2 || id%7===3 || id%9===4;
     if(pair || j===count) {
-      dir.set(-dir.x,dir.y-.32,wall?.1:.55).normalize();
+      dir.set(-dir.x,dir.y-.32,.55).normalize();
       leaf(joint,dir,size*.71,delay+.012,flex(t),id+7,true);
     }
     if(j===count && (kind==='drop' || kind==='fan' && seed%3===0)) {

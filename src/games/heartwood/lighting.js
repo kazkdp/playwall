@@ -1,6 +1,7 @@
 // Window light is authored in wall metres. Use one field for the heart,
 // foliage and airborne petals. Keep the SDK lights and environment on PBR materials.
 import { Vector2, Vector3 } from 'three';
+import { WAVE_SPEED } from './tree/pulse.js';
 
 // Same wall-local direction for leaf faces, reeds and flowers.
 export const SUN_DIRECTION='vec3(-.58,.716,.388)';
@@ -27,25 +28,7 @@ export const WINDOW_LIGHT = /* glsl */ `
     vec3 d=p-(p.x<0. ? fireflyL : fireflyR);
     return mix(gold,pool,side)+vec3(.58,.35,.075)*max(0.,1.-dot(d,d)*42.);
   }
-  // Heartwood: the tree's own light. Its slow breath near the trunk, and each
-  // burst as a shell of light racing out from the heart through the leaves
-  // (tree/pulse.js keeps WAVE_SPEED and BURST_LIFE in step).
   uniform vec3 treeHeart, afterglow;
-  uniform vec4 bursts[3];
-  vec3 treeLight(vec3 p) {
-    float r=distance(p,treeHeart);
-    vec3 l=afterglow*.22*exp(-r*.9);
-    for(int i=0;i<3;i++) {
-      float age=time-bursts[i].w;
-      if(age<0. || age>7.) continue;
-      float front=age*1.7;
-      float delta=(r-front)/.38;
-      float band=exp(-delta*delta);
-      float wake=step(r,front)*exp(-(front-r)*1.1)*.3;
-      l+=bursts[i].rgb*(band*1.25+wake)*exp(-age*.42)*min(1.,age*5.);
-    }
-    return l;
-  }
   // Leaves glow when the light is behind them: the tree's light, and the
   // bright room above when the player looks up into the canopy.
   vec3 throughLeaf(vec3 p, vec3 eye, vec3 lit) {
@@ -56,11 +39,26 @@ export const WINDOW_LIGHT = /* glsl */ `
   }
 `;
 
-export function createLighting(w,h,sunlight,plant,place) {
+// Wood and leaf veins share a wave measured along their parent branches.
+// Carry two overlapping pours on each side without relighting the other.
+export const CROWN_LIGHT = /* glsl */ `
+  uniform vec4 leafFlash[4];
+  vec3 crownLight(float side,float metres,float lag) {
+    float at=time-metres/${WAVE_SPEED.toFixed(2)}-lag;
+    int i=side<0. ? 0 : 1;
+    vec2 dt=at-vec2(leafFlash[i].w,leafFlash[i+2].w);
+    vec2 front=1.-smoothstep(vec2(.018),vec2(.24),abs(dt));
+    vec2 wake=smoothstep(vec2(0.),vec2(.18),dt)*(1.-smoothstep(vec2(.18),vec2(.83),dt));
+    vec2 strength=front+.22*wake;
+    return strength.x*leafFlash[i].rgb+strength.y*leafFlash[i+2].rgb;
+  }
+`;
+
+export function createLighting(w,h,sunlight,place) {
   const params = {
     wallSize:{value:new Vector2(w,h)}, time:{value:0}, wind:{value:0}, sunlight,
     fireflyL:{value:new Vector3(0,0,10)}, fireflyR:{value:new Vector3(0,0,10)},
-    heartCentre:{value:place.seed}, vineScale:{value:plant.scale},
+    heartCentre:{value:place.seed},
     nectarLight:{value:new Vector3()},
   };
   return {params};

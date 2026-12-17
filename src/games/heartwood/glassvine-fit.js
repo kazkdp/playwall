@@ -1,49 +1,65 @@
-// One physical plant in PlayWall metres. The wall is z=0, the room is +z.
-// Solve the low geometry once, before creating any per-colour routes.
+// The room-facing ends also carry the hanging flowers. All points in the
+// curve are wall metres. Only the first few cm need refitting on GLB swap.
 import { CatmullRomCurve3, Vector3 } from 'three';
-import { soilPoint } from './world-fit.js';
+import { barkJoint } from './tree/surface.js';
+import { barkTime } from './tree/pulse.js';
 
-const {min,max,sin,cos,PI}=Math;
-
-export function windowFit(w,h) {
-  const trim=min(.05,max(.018,.028*w),.058*h);
-  const span=.5*w-.5*trim;
-  const rise=min(.12*h,.11*w);
-  return {trim,span,rise,top:.5*h-.5*trim};
-}
-
+const {min,max} = Math;
 export function shootBase(w,h,side) {
   return new Vector3(side*.425*w,h*(side<0?.349:.323),.041);
 }
 
-// The two existing climbs share a base. Only the vines depend on wall
-// dimensions. The bottle destination is part of the tree in tree/shape.js.
-export function glassvineFit(w,h) {
-  return {scale:min(.61*w,.91*h,.94),soil:soilPoint(w,h)};
+// Two natural splits either side of the rim. Initial depths and times are
+// from the bake, so arc distances can be laid out before the GLB arrives.
+const FORKS = [
+  {x:-.25,y:1.40,z:.316,flow:.045},
+  {x: .30,y:1.52,z:.298,flow:.090},
+];
+
+// Leave room for the flared foot, including the pulse at a close wall.
+export function forkAt(side,place) {
+  const split={...FORKS[Number(side>0)]};
+  const limit=(side<0 ? place.left : place.right)-.036;
+  split.x=side*min(Math.abs(split.x),limit/place.scale);
+  return split;
 }
 
-// A second branch follows the inside bank to the east. Both branches
-// share the very same soil joint and end at the existing canopy seats.
-export function runner(w,h,side,plant) {
-  const {span,trim}=windowFit(w,h);
-  const {soil,scale}=plant;
-  const base=shootBase(w,h,side);
-  const p=[soil];
-  if(side>0) {
-    for(let i=1;i<=8;i++) {
-      const t=i/8;
-      p.push(new Vector3(soil.x+(.35*w-soil.x)*t,
-        soil.y+scale*(.028+.022*sin(7*t)**2),soil.z*(1-.42*t+.13*sin(8*t))));
-    }
+export class Bough extends CatmullRomCurve3 {
+  constructor(w,h,side,space,place) {
+    const {scale,base}=place;
+    const limit=(side<0 ? place.left : place.right)-.036;
+    const split=forkAt(side,place);
+    const end=shootBase(w,h,side);
+    const start=new Vector3(split.x,split.y,split.z).multiplyScalar(scale).add(base);
+    const top=(space?.ceilY??1.2)-.11;
+    // Follow the grain up and out across the shoulder. Roll around the
+    // outer edge before curling back to the fork on a narrow wall.
+    const reach=min(limit,max(.446*scale,.72*Math.abs(end.x)));
+    const crest=min(top,max(start.y+.212*scale,end.y+.072*scale));
+    const bend=(x,y,z)=>new Vector3(side*min(limit,x),min(top,y),z);
+    const lift=crest-start.y, turn=side<0 ? .084 : .061;
+    super([
+      start,
+      bend(Math.abs(start.x)+.038*scale,start.y+.057*scale,start.z+.038*scale),
+      bend(min(reach,.382*scale),start.y+lift*.44,-.068*scale),
+      bend(reach*.97,start.y+lift*.79,-.086*scale),
+      bend(reach*.6+Math.abs(end.x)*.4,crest,-turn*scale*.72),
+      bend(reach*.2+Math.abs(end.x)*.8,crest*.74+end.y*.26,.008*scale),
+      end,
+    ]);
+    this.split=split;
+    this.flow=split.flow;
+    this.normal=new Vector3(side*.5,.16,.85).normalize();
+    this.place=place;
   }
-  const start=p.at(-1);
-  p.push(new Vector3(side*.39*w,start.y+.074*h,soil.z*.34));
-  const low=start.y+.134*h;
-  for(let i=0;i<13;i++) {
-    const u=i/13,phase=side*.86+u*PI*(side<0?3.54:3.1);
-    const x=span-trim*(.76+1.19*cos(phase))-.04*scale*(1-u)**8;
-    p.push(new Vector3(side*x,low+(base.y-low)*u,.021+.006*sin(phase)));
+  fit(surface) {
+    const hit=barkJoint(surface,this.split);
+    if(!hit) return;
+    this.flow=hit.flow;
+    this.normal.copy(hit.normal);
+    this.points[0].copy(hit.point).multiplyScalar(this.place.scale).add(this.place.base);
+    this.points[1].z=this.points[0].z+.038*this.place.scale;
+    this.updateArcLengths();
   }
-  p.push(base);
-  return new CatmullRomCurve3(p);
+  get arrival() { return barkTime(this.flow); }
 }

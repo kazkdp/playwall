@@ -201,10 +201,11 @@ export function createButterflies(room, paths, w,h, magic, anchors) {
       f.alarm=max(f.alarm,clamp(approach*5));
       p.y+=.145*f.alarm;
       p.x+=side*.064*f.alarm;
+      const opening=magic.sideGrowth.value.getComponent(Number(side>0));
       const grown=f.host>=0 ? magic.unfurled.value[f.host] : magic.season.value;
       const settle=(1-f.alarm)*(1-f.curious)*ease(clamp(min((phase-.31)/.07,(.57-phase)/.07))) *
         ease(clamp(f.open ? (grown-f.open-.025)/.088 :
-          (magic.growth.value-(lower ? .79 : .89))/.09));
+          (opening-(lower ? .79 : .89))/.09));
       const moving=1-settle;
       const bob=sin(3.2*t+i*2)*.031+sin(5.1*t+i)*.011;
       p.y+=bob*moving;
@@ -218,7 +219,7 @@ export function createButterflies(room, paths, w,h, magic, anchors) {
       const turn=ease(clamp((p.z+.060)/.133));
       p.x=side*max(Math.abs(p.x),.419*turn);
       let k=ease(clamp(min(phase,.86-phase)*20));
-      if(lower) k*=ease(clamp((magic.growth.value-.6)*3));
+      if(lower) k*=ease(clamp((opening-.6)*3));
       if(f.open) k*=ease(clamp((grown-f.open)/.095));
       k*=ease(clearView(p,magic));
       f.size=k*quiet*(f.open ? .39+.053*(i%4) : lower ? .46 : .61);

@@ -62,7 +62,7 @@ export function createDew(room,leaves,magic) {
     const quiet=(1-.73*magic.focus.value)*(1-.76*magic.harvestFocus.value);
     for(let i=0;i<beads.length;i++) {
       const b=beads[i];
-      const growth=b.slot>=0 ? magic.unfurled.value[b.slot] : b.season ? magic.season.value : magic.growth.value;
+      const growth=b.slot>=0 ? magic.unfurled.value[b.slot] : b.season ? magic.season.value : magic.sideGrowth.value.getComponent(Number(b.joint.x>0));
       if(growth<=b.ready) continue;
       const age=t/b.period+b.offset;
       const phase=age%1;

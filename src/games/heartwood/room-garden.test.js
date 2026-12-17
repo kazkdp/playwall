@@ -4,7 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CatmullRomCurve3, Vector3 } from 'three';
 import { VineRoute, TRAVEL, sapDistance } from './vine-routes.js';
-import { glassvineFit, runner } from './glassvine-fit.js';
+import { placeTree } from './tree/shape.js';
+import { Bough } from './glassvine-fit.js';
 import { crownPaths } from './crown.js';
 import { homeClearance, sideShoots } from './room-garden.js';
 
@@ -67,17 +68,18 @@ test('pendants stay attached overhead, with room for the weight and height of a 
   }
 });
 
-test('one common root feeds eight independent forks and weighted tips',()=>{
-  const sockets=[],slots=[];
+test('two tree boughs feed eight independent forks and weighted tips',()=>{
+  const sockets=new Map(),slots=[];
   for(const side of [-1,1]) {
     const crown={getPointAt:t=>new Vector3(side*(.55+.27*t),.34+.17*t,.4*t)};
     const shoots=sideShoots(1.1,null,side,new Vector3(.595,0,.055),crown);
     for(const s of shoots.filter(s=>s.slot>=0)) {
       const path=new CatmullRomCurve3(s.points.map(p=>new Vector3(...p)));
-      const route=new VineRoute(side,crown,{...s,path},runner(1.1,.66,side,glassvineFit(1.1,.66)));
+      const route=new VineRoute(side,crown,{...s,path},new Bough(1.1,.66,side,null,placeTree()));
       const start=route.getPointAt(0);
-      assert.ok(sockets.every(p=>p.distanceTo(start)<1e-6));
-      sockets.push(start);
+      assert.equal(Math.sign(start.x),side);
+      if(sockets.has(side)) assert.ok(sockets.get(side).distanceTo(start)<1e-6);
+      sockets.set(side,start);
       slots.push(s.slot);
       assert.ok(route.getPointAt(route.split).distanceTo(crown.getPointAt(s.fork))<1e-7);
       assert.ok(route.getPointAt(route.split-1e-6).distanceTo(path.getPointAt(0))<.00002);
@@ -134,7 +136,6 @@ test('overhead vines clear the head, ceiling and Home, and forks move with the p
         }
         for(let i=0;i<=160;i++) {
           const p=s.curve.getPointAt(i/160);
-          if(s.kind==='wall') {assert.ok(p.z<.067);continue;}
           assert.ok(p.y<ceilY-.10 && p.z<z1-.065);
           assert.ok(p.x>space.x0+.07 && p.x<space.x1-.07);
           if(s.kind==='crest') assert.ok(p.z<.16);

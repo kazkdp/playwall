@@ -3,7 +3,6 @@ import { Color, Vector2, Vector3, Vector4 } from '@iwsdk/core';
 import { BURSTS } from './tree/pulse.js';
 import { VINE_COUNT, gardenStage } from './room-garden.js';
 import { trackHands } from './proximity.js';
-import { glassvineFit } from './glassvine-fit.js';
 import { breeze } from './breeze.js';
 import { createLighting } from './lighting.js';
 import { enchantment } from './enchantment.js';
@@ -13,17 +12,15 @@ import { placeTree } from './tree/shape.js';
 import { gardenPaths, growGarden, homeLane } from './vines.js';
 import { nectarFlights } from './nectar.js';
 import { createButterflies } from './butterflies.js';
-import { sapCurrent } from './sap-current.js';
 import { createWisps } from './wisps.js';
 const { min, max } = Math;
 
-export function createGarden(room,w,h,space,ambience) {
+export function createGarden(room,w,h,space,ambience,eye) {
   const effects = enchantment();
-  const plant = glassvineFit(w,h);
   const updateWind = breeze();
   // Heartwood: the tree stands on the real floor where the wall was set.
   const place = placeTree(space);
-  const lighting = createLighting(w,h,effects.params.sunlight,plant,place);
+  const lighting = createLighting(w,h,effects.params.sunlight,place);
   const magic = {
     treeHeart:{value:place.heart}, afterglow:{value:new Color(0)},
     bursts:{value:Array.from({length:BURSTS},()=>new Vector4(0,0,0,-100))},
@@ -34,7 +31,12 @@ export function createGarden(room,w,h,space,ambience) {
     floorY:{value:space?.floorY ?? -1.4},
     dose:{value:new Vector4(0,0,0,-10)},
     sapActive:{value:0}, harvestFocus:{value:0}, pouring:{value:false},
-    leafFlash:{value:[new Vector4(0,0,0,-10),new Vector4(0,0,0,-10)]},
+    boughSap:{value:[new Vector4(0,0,0,-1),new Vector4(0,0,0,-1)]},
+    boughGrowth:{value:new Vector2()}, sideGrowth:{value:new Vector2()},
+    branchFlash:{value:[new Vector4(0,0,0,-10),new Vector4(0,0,0,-10)]},
+    // Newest and preceding wave per side. A second dose may enter
+    // while the first is still rounding the back of a large room.
+    leafFlash:{value:Array.from({length:4},()=>new Vector4(0,0,0,-10))},
     sap:{value:Array.from({length:VINE_COUNT},()=>new Vector4(0,0,0,-1))},
     recoil:{value:new Float32Array(VINE_COUNT).fill(-1)},
     fruiting:{value:new Float32Array(VINE_COUNT)},
@@ -45,14 +47,13 @@ export function createGarden(room,w,h,space,ambience) {
     keepsakes:{value:Array.from({length:6},()=>new Color(0))},
     still:{value:new Vector2()}, season:{value:0},
     front:{value:new Vector3()}, lean:{value:new Vector2()}, focus:{value:0}, celebrate:{value:0},
-    ...lighting.params, ...effects.params, pulse: {value:0}, growth: {value:.06}, enchant: {value:new Color(0)},
+    ...lighting.params, ...effects.params, pulse: {value:0}, growth: {value:0}, enchant: {value:new Color(0)},
     home: {value:homeLane(w,space)}, homePull:{value:homeLane(w,space)}, homeReach:{value:0}, head: {value:new Vector3(0,0,10)},
     left: {value:new Vector3(0,0,10)}, right: {value:new Vector3(0,0,10)},
   };
   const fit=worldFit(w,h,place);
-  const paths=gardenPaths(w,h,space,plant);
-  const vines=growGarden(room,paths,magic,space);
-  const current=sapCurrent(room,paths,magic);
+  const paths=gardenPaths(w,h,space,place);
+  const vines=growGarden(room,paths,magic,space,eye);
   const petals = createDrift(room,w,h,space,magic);
   const insects = createButterflies(room,paths,w,h,magic,fit.anchors);
   const wildlife = nectarFlights(room,paths,space,magic);
@@ -100,12 +101,18 @@ export function createGarden(room,w,h,space,ambience) {
       magic.celebrate.value += (Number(!!celebrating)-magic.celebrate.value)*(1-Math.exp(-dt*3));
       updateWind(dt,magic);
       const pulse = magic.pulse.value = max(0,magic.pulse.value-dt*.49);
-      // A seal wakes the garden. The larger push waits for the liquid
-      // to reach the crown, independently of the next playable puzzle.
-      const flush=max(0,1-(age-magic.leafFlash.value[0].w)/1.65);
-      if(magic.leafFlash.value[0].w>=0) {
-        magic.growth.value = min(1,magic.growth.value + dt*(.043+.065*pulse+.14*flush));
+      // A fork only opens after sap arrives on its own side. A later
+      // dose cannot retract mature growth while the next rack opens.
+      const [west,east]=magic.leafFlash.value;
+      const flush=max(0,1-(age-max(west.w,east.w))/1.65);
+      const growth=magic.sideGrowth.value;
+      for(let i=0;i<2;i++) {
+        const since=age-magic.leafFlash.value[i].w;
+        if(magic.leafFlash.value[i].w<0) continue;
+        const opening=1-Math.exp(-since*1.32);
+        growth.setComponent(i,min(1,max(opening,growth.getComponent(i)+dt*(.043+.065*pulse))));
       }
+      magic.growth.value=max(growth.x,growth.y);
       // Let the supporting vines reach their forks before sprouting.
       if (magic.growth.value >= .64) {
         magic.season.value = min(seasonTarget,magic.season.value+dt*(.037+.071*flush));
@@ -123,7 +130,6 @@ export function createGarden(room,w,h,space,ambience) {
     // Read the current frame's sap, tips and flight poses after the harvest.
     finishFrame(dt) {
       vines.reveal();
-      current.update();
       lights.update(dt,magic.time.value,colors);
     },
     dispose() {

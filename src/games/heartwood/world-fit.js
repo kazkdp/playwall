@@ -1,25 +1,8 @@
-// Fixed points the canopy, vines and courier share, in wall metres (+Y up,
-// +Z toward the player). The soil joint and the plant were tuned on these
-// numbers, so they stay. Heartwood moves the courier's roost and perch into
-// the tree: the bird waits in the canopy high in the limbs and brings each orb
-// back to the right-hand limb, where it sinks into the bark.
+// Courier perches and flights in wall metres (+Y up, +Z toward the player).
 import { Vector3 } from 'three';
 import { BAKED, placeTree } from './tree/shape.js';
 
 const BERTH = 3.9, BERTH_X = 1.54;
-
-export const shelfDepth = w => Math.min(.77, .43 * w);
-export const shelfRise = (w, h) => Math.min(.155, .103 * w, .139 * h);
-export function ground(x, t) {
-  const { sin, cos } = Math;
-  return (.12 + .86 * t + .23 * sin(5 * t + 8 * x) * t + .32 * cos(13 * x - 7 * t) * t * t
-    + .14 * sin(29 * x + 9 * t) * t * t + .42 * Math.abs(x) * t);
-}
-// Where both climbing vines root.
-export function soilPoint(w, h) {
-  const x = -.285, t = .37;
-  return new Vector3(w * x, -.5 * h + shelfRise(w, h) * ground(x, t) + .008, -t * shelfDepth(w));
-}
 
 export function worldFit(w, h, place = placeTree()) {
   const depth = Math.min(.64, .31 * w);

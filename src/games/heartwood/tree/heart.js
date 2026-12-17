@@ -7,7 +7,7 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CHARGE, EMPTY, IMPACT } from '../harvest-cycle.js';
-import { SEED_HALF, seedRadius } from './shape.js';
+import { bladePoint, SEED_HALF, seedRadius } from './shape.js';
 
 const { sin, cos, PI, max, exp } = Math;
 
@@ -33,13 +33,10 @@ function sproutGeometry() {
   for(const sign of [-1,1]) {
     const leaf=new PlaneGeometry(1,1,10,22);
     const {uv,position}=leaf.attributes;
+    const p=new Vector3();
     for(let i=0;i<uv.count;i++) {
-      const s=uv.getX(i)*2-1, t=uv.getY(i), bulge=sin(PI*t);
-      const width=.022*s*bulge**.86;
-      const x=sign*((sign<0?.068:.056)*t-.008*bulge-width*.58);
-      const y=(sign<0?.043:.068)*t+.005*bulge+width*.83;
-      const z=bulge*(.016-.008*Math.abs(s)+.004*s*sign)-.009*t*sign;
-      position.setXYZ(i,x,y,z);
+      bladePoint(sign,uv.getX(i)*2-1,uv.getY(i),p);
+      position.setXYZ(i,p.x,p.y,p.z);
     }
     leaf.computeVertexNormals();
     parts.push(leaf);
@@ -101,38 +98,40 @@ const fragment = /* glsl */ `
     float facing=min(1.,abs(dot(V,N)));
     float age=time-dose.w;
     float y=pos.y/${SEED_HALF.toFixed(3)};
-    float wash=smoothstep(.0,.24,age-.33*(.41-y))*wet;
-    vec3 gold=vec3(1.,.315,.024);
-    vec3 elixir=dose.rgb+.025;
-    vec3 honey=mix(gold,elixir,wash*.91);
+    // Only a live pour colours the seed. The meniscus passes the roots
+    // just as the stored light leaves for the bark.
+    float wash=smoothstep(0.,.19,age-.26*max(0.,.41-y))*wet;
+    vec3 elixir=dose.rgb;
+    vec3 sap=mix(vec3(.92,.96,1.),elixir,wash);
     float shimmer=.5+.5*sin(1.7*time+16.*y);
     float alpha=1.;
     vec3 c;
     #ifdef SPROUT
       if(st.y>3.5) {
-        c=honey*(.24+1.24*pow(1.-facing,2.))+.09;
-        c+=vec3(1.,.97,.74)*pow(max(0.,dot(N,normalize(vec3(-.56,.58,.65)))),8.);
+        c=sap*(.24+1.24*pow(1.-facing,2.))+.09;
+        c+=vec3(1.)*pow(max(0.,dot(N,normalize(vec3(-.56,.58,.65)))),8.);
       } else if(st.y>1.5) {
-        c=mix(gold,vec3(1.,.93,.52),facing*facing)*1.3;
-        c+=vec3(.3,.2,.08)*(beat+shimmer);
+        c=sap*(.45+.48*facing+.28*beat)+.28*facing*facing+.13*shimmer;
       } else {
         float x=2.*st.x-1.;
         float branch=st.y*5.4-.83*abs(x)-.16*x*x;
         float rib=1.-smoothstep(.01,.09+fwidth(x),abs(x));
         float vein=1.-smoothstep(.01,.05+.43*fwidth(branch),abs(fract(branch)-.5));
         float edge=smoothstep(.81,.995,abs(x));
-        c=gold*(.65+.32*shimmer+.3*st.y)+vec3(.15,.023,0.);
-        c+=vec3(.93,.78,.37)*(rib+.65*vein+.74*edge+.27*beat);
+        c=sap*(.33+.21*shimmer+.19*st.y+.37*wash+.33*beat);
+        c+=(.42+.58*sap)*(rib+.56*vein+.76*edge);
       }
     #elif defined(CORE)
-      // Backlight the sprout through the amber. Keep dark bands inside
-      // the rim to separate the warm centre from the reflected edges.
+      // Keep the sprout legible against a dark band inside the rim.
       float focus=bell(pos.x*17.)*bell((pos.y+.026)*11.);
       float edge=1.-facing;
       float curve=sin(y*24.+pos.x*26.+time*.8);
-      float caustic=bell((y+.89+.026*curve)*19.)+bell((edge-.49)*16.)*.25;
-      c=vec3(.021,.004,.001)+honey*(.029+.28*focus+.31*edge*edge+.13*beat);
-      c+=honey*caustic*(.42+.46*shimmer)+gold*pow(max(0.,-y),6.)*1.15;
+      float caustic=bell((y+.923+.017*curve)*41.)+bell((edge-.49)*18.)*.19;
+      c=vec3(.006)+sap*(.009+.087*focus+.18*edge*edge+.13*beat+.25*wash);
+      c+=sap*caustic*(.21+.28*shimmer)+sap*pow(max(0.,-y),9.)*.33;
+      // A compressed reflection of the rings in the back of the hollow.
+      float rings=length(pos.xy*vec2(1.,.67)+V.xy*.02);
+      c+=vec3(.024,.021,.018)*pow(.5+.5*sin(426.*rings+curve),3.)*(1.-wash);
     #else
       // A ribbon catches on the shoulder then winds around the surface.
       // Use a direction field so there is no seam down the back.
@@ -150,11 +149,11 @@ const fragment = /* glsl */ `
       float key=pow(sky,23.)*.15+pow(sky,176.)*.82;
       float strip=bell((ray.x+.86)*20.)*smoothstep(.08,.63,ray.y);
       float glint=pow(max(0.,dot(ray,normalize(vec3(.79,.13,.57)))),84.);
-      float light=key+.42*strip+.74*glint;
+      float light=key*.64+.32*strip+.52*glint;
       float base=pow(max(0.,-y),6.);
-      c=honey*(.002+.72*rim*rim+edge*(.65+.32*shimmer)+.19*base);
-      c+=vec3(.97,.96,.87)*(light+.24*edge+.34*base*rim);
-      c+=elixir*(stream*1.33+contact)+vec3(.65,.84,.95)*(contact+stream*.29);
+      c=sap*(.002+.72*rim*rim+edge*(.65+.32*shimmer)+.048*base);
+      c+=vec3(1.)*(light+.24*edge+.16*base*rim);
+      c+=elixir*(stream*1.33+contact)+vec3(.86)*(contact+stream*.29);
       alpha=clamp(.048+.69*rim+.59*stream+.38*light+.41*edge,0.,1.);
     #endif
     gl_FragColor=vec4(c,alpha);
@@ -180,7 +179,7 @@ export function createHeart(parent,magic,place) {
     group.add(mesh);
     return mesh;
   }
-  layer('Amber depth',shell,{side:BackSide,defines:{CORE:1}});
+  layer('Crystal depth',shell,{side:BackSide,defines:{CORE:1}});
   layer('Living sprout',sproutGeometry(),{side:DoubleSide,defines:{SPROUT:1}});
   layer('Sap surface',shell,{transparent:true,premultipliedAlpha:true,depthWrite:false}).renderOrder=.5;
 
@@ -189,7 +188,8 @@ export function createHeart(parent,magic,place) {
   const pivot=place.seed.clone().sub(place.landing);
   function update() {
     const t=magic.time.value, d=magic.dose.value, age=t-d.w;
-    const wet=uniforms.wet.value=age<0 ? 0 : Math.min(1,age*15)*exp(-max(0,age-(EMPTY-IMPACT))*2.3);
+    const clear=Math.min(1,max(0,(age-(EMPTY-IMPACT))/.55));
+    const wet=uniforms.wet.value=age<0 ? 0 : Math.min(1,age*15)*(1-clear*clear*(3-2*clear));
     const dt=age-CHARGE;
     const beat=uniforms.beat.value=exp(-(((dt-.125)/.15)**2));
     const inhale=exp(-(((dt+.09)/.16)**2));
@@ -198,7 +198,7 @@ export function createHeart(parent,magic,place) {
     const height=1-breath*.5+.05*beat-.046*inhale;
     group.scale.set(width,height,width);
     group.position.copy(pivot).multiply(group.scale).add(place.landing);
-    group.scale.multiplyScalar(place.scale);
+    group.scale.multiplyScalar(place.seedScale);
     magic.nectarLight.value.set(d.x,d.y,d.z).multiplyScalar(wet*(.72+1.42*beat));
   }
   update();

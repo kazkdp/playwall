@@ -38,7 +38,6 @@ import { createFloatingRack } from './floating-rack.js';
 import { pourRate, pourZone, pourHeight01, HIGH_FROM } from './layout.js';
 import { createFinale } from './finale.js';
 import { createTree } from './tree/create-tree.js';
-import { soilPoint } from './world-fit.js';
 import { updateHomeView } from './room-garden.js';
 import { createHandPunch } from './hand-punch.js';
 
@@ -252,7 +251,7 @@ export default {
     const bounds = space?.();
     const initialEye = head?.getWorldPosition(new Vector3()).applyMatrix4(toWall);
     const rack = createFloatingRack({
-      pw: PW, ph: PH, space: bounds, ambience: audio.ambience,
+      pw: PW, ph: PH, space: bounds, eye: initialEye, ambience: audio.ambience,
     });
     stageRoot.add(rack.group);
     rack.protect(pool.mesh);
@@ -260,7 +259,7 @@ export default {
 
     // Bottle delivery and the tree share the same room-fitted hollow.
     const tree = createTree(stageRoot, rack.gardenUniforms, rack.place,
-      { soil: soilPoint(PW, PH), audio, protect: rack.protect, space: bounds, eye: initialEye });
+      { paths: rack.paths, audio, protect: rack.protect, space: bounds });
     const finale = createFinale(stageRoot, PW, PH, bounds, audio, rack, setGrabbable, tree);
     const _v1 = new Vector3();
     const _v2 = new Vector3();
@@ -516,7 +515,6 @@ export default {
       const data = generateLevel(lv);
       const layout = rack.setLayout(data.bottles.length, PW, PH, getEyeY());
       rack.setLevel(lv);
-      tree.setLevel(lv);
       const mask = mysteryMask(lv, data.bottles);
       bottles = data.bottles.map((units, i) => createBottle(i, layout.slots[i], units, mask[i]));
       refreshRoomTint();
@@ -875,7 +873,7 @@ export default {
         // Dev: deliver an orb, release a wave or preview a dose in the heart.
         sendOrb(hex = 0xff3d7f, id = Math.random()) { tree.deliver(hex, id); return id; },
         burst(hex = 0x00e5ff, k = 1) { tree.burst(hex, k); },
-        grow(k = 1) { tree.grow(k); rack.gardenUniforms.season.value = k; rack.gardenUniforms.growth.value = 1; },
+        grow(k = 1) { rack.gardenUniforms.season.value = k; rack.gardenUniforms.growth.value = 1; rack.gardenUniforms.sideGrowth.value.setScalar(1); rack.gardenUniforms.boughGrowth.value.setScalar(1.4); },
         sap(hex = 0x00e5ff) { tree.drink(hex); },
         get state() {
           return {

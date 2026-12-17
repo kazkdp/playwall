@@ -5,7 +5,8 @@ import {
   InstancedBufferGeometry, Mesh, ShaderMaterial, Sphere, Vector3,
 } from 'three';
 import { HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
-import { WINDOW_LIGHT } from './lighting.js';
+import { CROWN_LIGHT, WINDOW_LIGHT } from './lighting.js';
+import { crownDistance } from './crown.js';
 import { BRUSH } from './proximity.js';
 import { GUST, VINE_SWAY } from './breeze.js';
 
@@ -21,6 +22,12 @@ const profile=[
   [.86,.166],[.93,.128],[.983,.055],[1,0],
 ];
 
+// Long folded blades on the pendant sprays can be read from the side.
+const pendant=[
+  [0,.012],[.1,.016],[.18,.14],[.33,.244],[.50,.223],
+  [.67,.175],[.78,.13],[.92,.057],[1,0],
+];
+
 export function ceilingLeaves(stems,h,space,home,fruitDistance) {
   const blades=[],head=(space?.floorY??-1.4)+2.13;
   const ceiling=space?.ceilY??1.2;
@@ -28,9 +35,10 @@ export function ceilingLeaves(stems,h,space,home,fruitDistance) {
   const low=ceiling<head+.27 || (scan && space.z1<.81);
   for(const stem of stems) {
     const {kind,curve,rings,side,seed}=stem;
-    if(kind==='drop' || kind==='wall') continue;
+    if(kind==='drop') continue;
     const sweep=kind==='sweep',arm=kind==='arm',small=kind==='fan',wing=kind==='wing';
-    const count=sweep ? min(10,Math.ceil(curve.getLength()/.15)+1) :
+    const arch=kind==='arch';
+    const count=arch ? min(24,Math.ceil(curve.getLength()/.18)) : sweep ? min(10,Math.ceil(curve.getLength()/.15)+1) :
       small ? 2 : wing ? 3 : arm ? 7 : kind==='crest' ? 6 : 4;
     const first=stem.parent ? 1 : Math.ceil(rings*.26);
     for(let j=0;j<count;j++) {
@@ -43,8 +51,9 @@ export function ceilingLeaves(stems,h,space,home,fruitDistance) {
       const flex=stem.flex(t),margin=.009+.062*flex;
       const available=(min(fruitDistance(joint)-.076,joint.distanceTo(home)-.18)-margin)/1.10;
       const phase=seed+j*2.39;
-      const size=(sweep?.248:small?.143:arm?.213:.184)*(.92+.26*cos(phase*3));
-      const number=small?3:wing?4:sweep || arm || low ? 5 : 4;
+      const metres=crownDistance(stem,t);
+      const size=(arch?.27:sweep?.248:small?.143:arm?.213:.184)*(.92+.26*cos(phase*3));
+      const number=arch?6:small?3:wing?4:sweep || arm || low ? 5 : 4;
       for(let k=0;k<number;k++) {
         // Stagger the fans around the axis. Let the lower lip hang
         // deeper while the back pair spread out almost horizontally.
@@ -82,19 +91,25 @@ export function ceilingLeaves(stems,h,space,home,fruitDistance) {
         tint.multiplyScalar((1.17-.48*fall)*(.92+.23*cos(phase))*(small?.88:1));
         const start=stem.start(t)+.018+.006*k;
         blades.push({joint,axis:axis.multiplyScalar(length),across:across.multiplyScalar(length),
-          tint,start,flex,phase:angle,side});
+          tint,start,flex,phase:angle,side,metres});
       }
     }
   }
   return blades.sort((a,b)=>a.start-b.start);
 }
 
-export function plantCeiling(room,stems,h,space,magic,fruitDistance) {
+export function plantCeiling(room,stems,h,space,magic,fruitDistance,trailing) {
   const leaves=ceilingLeaves(stems,h,space,magic.home.value,fruitDistance);
+  const fans=plantBlades(room,magic,leaves,'Overhead oak leaves');
+  const falls=plantBlades(room,magic,trailing,'Trailing willow leaves',pendant);
+  return ()=>{ fans?.(); falls?.(); };
+}
+
+export function plantBlades(room,magic,leaves,name,outline=profile) {
   if(!leaves.length) return;
   const geometry=new InstancedBufferGeometry();
   const vertices=[],indices=[];
-  for(const [t,width] of profile) for(let s=-1;s<=1;s++) {
+  for(const [t,width] of outline) for(let s=-1;s<=1;s++) {
     const i=vertices.length/3;
     vertices.push(s*width,t,s);
     if(t && s>-1) indices.push(i-4,i-3,i,i-4,i,i-1);
@@ -115,10 +130,11 @@ export function plantCeiling(room,stems,h,space,magic,fruitDistance) {
   }
   const params=leaves.flatMap(({start,flex,phase,side})=>[start,flex,phase,side]);
   geometry.setAttribute('bud',new InstancedBufferAttribute(new Float32Array(params),4));
+  geometry.setAttribute('metres',new InstancedBufferAttribute(Float32Array.from(leaves,l=>l.metres),1));
   const mesh=new Mesh(geometry,new ShaderMaterial({
     uniforms:magic,side:DoubleSide,vertexShader,fragmentShader,
   }));
-  mesh.name='Overhead oak leaves';
+  mesh.name=name;
   room.add(mesh);
   geometry.instanceCount=0;
   return ()=>{
@@ -131,6 +147,7 @@ export function plantCeiling(room,stems,h,space,magic,fruitDistance) {
 
 const vertexShader=/* glsl */ `
   ${WINDOW_LIGHT}
+  ${CROWN_LIGHT}
   ${HOME_VERTEX}
   ${BRUSH}
   ${GUST}
@@ -139,7 +156,7 @@ const vertexShader=/* glsl */ `
   uniform float season,homeReach,focus;
   ${VINE_SWAY}
   uniform vec3 head,left,right;
-  uniform vec4 leafFlash[2];
+  attribute float metres;
   varying vec3 colour,glint;
   varying vec2 st;
   float sight(vec3 b,vec3 p) {
@@ -170,19 +187,7 @@ const vertexShader=/* glsl */ `
     float rise=p.y-joint.y;
     p=sway(p,joint,flex,breeze);
     p.z+=flex*rise*breeze*.105;
-    // The rising sap sends colour from the left fork across the canopy.
-    // New leaves retain a warmer edge as they uncurl into the light.
-    float delay=.67*bud.x+.53*abs(joint.x+.34*wallSize.x)+.31*joint.z+.076*sin(phase);
-    float wave=time-delay-.27*t-.081*abs(s);
-    vec2 ageAtLeaf=wave-vec2(leafFlash[0].w,leafFlash[1].w);
-    // A tight scan can release two stored colours together. Keep
-    // their flashes separate even when they arrive on the same frame.
-    vec2 flash=1.-smoothstep(vec2(.018),vec2(.232),abs(ageAtLeaf));
-    if(leafFlash[0].w-leafFlash[1].w<.44) {
-      float east=smoothstep(-.16,.16,joint.x);
-      flash*=vec2(east,1.-east);
-    }
-    vec3 spell=flash.x*leafFlash[0].rgb+flash.y*leafFlash[1].rgb;
+    vec3 spell=crownLight(bud.w,metres,.17*t+.053*abs(s));
     float lit=.5+.5*sin(phase+joint.x*5.+joint.z*4.);
     float edge=smoothstep(.51,1.,t);
     colour=tint*windowLight(joint)*(.24+.70*t+.13*arch+.11*s*bud.w);
@@ -190,9 +195,7 @@ const vertexShader=/* glsl */ `
     float gold=(1.-smoothstep(.41,1.28,age))*stretch;
     float flicker=smoothstep(.67,.99,sin(.92*time+phase+3.*joint.z));
     glint=(spell*.78+vec3(1.,.65,.14)*(.42*gold+.19*flicker*edge))*(1.-.74*focus);
-    vec3 tree=treeLight(joint);
-    colour+=tree*(tint*1.6+.16)+throughLeaf(joint,head,tree)*tint*2.2;
-    glint+=tree*.45;
+    colour+=afterglow*tint*.12+throughLeaf(joint,head,spell)*tint;
     gl_Position=gardenProjection(modelViewMatrix*vec4(p,1.));
   }`;
 

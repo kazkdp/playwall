@@ -8,8 +8,34 @@ export const BURSTS = 3;
 export const FLOW_SPEED = .55;   // the front on the bark, in flow units (0..1) per second
 export const WAVE_SPEED = 1.7;   // the front through the room's leaves, metres per second
 export const BURST_LIFE = 7;     // seconds until a burst has fully faded
-const IDLE = { r: 1, g: .34, b: .055 };   // warm amber before the first potion
+const IDLE = { r: .44, g: .44, b: .44 };  // colour comes from the potions
 const REST = .32;                // the breath keeps this much of the last colour
+
+// Linger for the first handspan above the hollow. Wood, root contact
+// and new shoots all read the same travel time from the baked flow.
+const RISE = .24;
+export const barkTime = flow => flow / FLOW_SPEED + RISE * Math.min(1, flow * 10);
+export const BARK_TIME = /* glsl */ `
+  float barkTime(float flow) {
+    return flow / ${FLOW_SPEED.toFixed(3)} + ${RISE.toFixed(3)} * min(1.,flow*10.);
+  }
+`;
+
+// The shoot's foot follows the same small displacement as its parent wood.
+export const BARK_MOTION = /* glsl */ `
+  ${BARK_TIME}
+  float barkMotion(float flow) {
+    float offset=.00065*sin(time*1.18+flow*9.);
+    for(int i=0;i<3;i++) {
+      float age=time-bursts[i].w;
+      if(age<0. || age>3.) continue;
+      vec3 dose=bursts[i].rgb;
+      float d=(age-barkTime(flow))/.14;
+      offset+=.008*max(dose.r,max(dose.g,dose.b))*exp(-d*d-age*.35);
+    }
+    return offset;
+  }
+`;
 
 export function createPulse(bursts, afterglow) {
   // bursts: BURSTS vec4s (rgb * strength, start time); afterglow: a colour.

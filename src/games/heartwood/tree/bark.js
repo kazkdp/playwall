@@ -8,9 +8,11 @@
 // potion it drinks, a burst runs out from the heart along the vertex flow,
 // the bark swells as it passes, and the heart's own glow lights its lips.
 // Never shadow maps, never transmission (Quest rules): all light is maths.
-import { ShaderMaterial, Matrix4, Vector3, CustomBlending, OneFactor, ZeroFactor } from '@iwsdk/core';
-import { FLOW_SPEED } from './pulse.js';
-import { TREE } from './shape.js';
+import { ShaderMaterial, Matrix4, Vector2 } from '@iwsdk/core';
+import { CANOPY_LIGHT, SUN_DIRECTION } from '../lighting.js';
+import { BARK_MOTION, BARK_TIME } from './pulse.js';
+import { forkAt } from '../glassvine-fit.js';
+import { BUD, HOLLOW_WIDTH, TREE } from './shape.js';
 
 const NOISE = /* glsl */ `
   float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
@@ -37,7 +39,8 @@ export function barkMaterial(magic, place, maps = null) {
   const uniforms = {
     time: magic.time, bursts: magic.bursts, afterglow: magic.afterglow, treeHeart: magic.treeHeart,
     heartCentre: magic.heartCentre, nectarLight: magic.nectarLight,
-    squeeze: { value: new Vector3(place.backK, place.sideK, place.scale) },
+    treeScale: { value: place.scale }, wind: magic.wind, branchFlash: magic.branchFlash,
+    forkPoints: { value: [-1,1].map(side => new Vector2().copy(forkAt(side,place))) },
     // World -> wall metres: the tree's light is worked out in wall space,
     // like the leaves (create-tree.js keeps it current).
     wallFromWorld: { value: new Matrix4() },
@@ -51,34 +54,21 @@ export function barkMaterial(magic, place, maps = null) {
     vertexShader: /* glsl */ `
       uniform float time;
       uniform vec4 bursts[3];
-      uniform vec3 squeeze;
+      uniform float wind;
       uniform mat4 wallFromWorld;
       varying vec3 vPos, vNormal, vEye;
       varying vec4 vFlow;
       varying vec2 vUv;
-      varying float vSwell;
+      varying vec4 wood;
+      ${BARK_MOTION}
+      ${CANOPY_LIGHT}
       void main() {
-        vec3 p=position;
-        // Fit the room: squeeze what reaches far behind or to the sides.
-        if(p.z<-${TREE.core.toFixed(3)}) p.z=-${TREE.core.toFixed(3)}+(p.z+${TREE.core.toFixed(3)})*squeeze.x;
-        if(abs(p.x)>${TREE.coreX.toFixed(3)}) p.x=sign(p.x)*(${TREE.coreX.toFixed(3)}+(abs(p.x)-${TREE.coreX.toFixed(3)})*squeeze.y);
-        // The bark swells as each burst passes, and the whole tree draws breath.
-        float swell=0.;
-        for(int i=0;i<3;i++) {
-          float age=time-bursts[i].w;
-          if(age<0. || age>7.) continue;
-          float k=max(bursts[i].r,max(bursts[i].g,bursts[i].b));
-          float front=age*${FLOW_SPEED.toFixed(3)};
-          float band=(color.r-front)/.07;
-          swell+=k*exp(-band*band)*exp(-age*.35);
-          swell+=k*.35*exp(-(age-.25)*(age-.25)*18.);
-        }
-        vSwell=swell;
-        p+=normal*(.016*swell+.0025*sin(time*1.3+color.r*9.));
+        vec3 p=position+normal*barkMotion(color.r)*smoothstep(.008,.13,position.y);
         vec4 world=modelMatrix*vec4(p,1.);
         vPos=(wallFromWorld*world).xyz;
         vEye=(wallFromWorld*vec4(cameraPosition,1.)).xyz;
         vNormal=normalize(mat3(wallFromWorld)*mat3(modelMatrix)*normal);
+        wood=vec4(position,sunPatch(vPos,wind));
         vFlow=color;
         vUv=uv;
         gl_Position=projectionMatrix*viewMatrix*world;
@@ -86,13 +76,17 @@ export function barkMaterial(magic, place, maps = null) {
     fragmentShader: /* glsl */ `
       uniform float time;
       uniform vec4 bursts[3];
-      uniform vec3 afterglow, treeHeart, heartCentre, nectarLight, squeeze;
+      uniform vec3 afterglow, treeHeart, heartCentre, nectarLight;
+      uniform float treeScale;
+      uniform vec4 branchFlash[2];
+      uniform vec2 forkPoints[2];
       uniform sampler2D albedoMap, normalMap, maskMap;
       varying vec3 vPos, vNormal, vEye;
       varying vec4 vFlow;
       varying vec2 vUv;
-      varying float vSwell;
+      varying vec4 wood;
       ${NOISE}
+      ${BARK_TIME}
       // Bump from a height field, no tangents needed (surface gradient).
       vec3 bump(vec3 N, float h, float scale) {
         vec3 dpdx=dFdx(vPos), dpdy=dFdy(vPos);
@@ -107,7 +101,7 @@ export function barkMaterial(magic, place, maps = null) {
         vec2 duvx=dFdx(vUv), duvy=dFdy(vUv);
         vec3 dp2perp=cross(dpdy,N), dp1perp=cross(N,dpdx);
         vec3 T=dp2perp*duvx.x+dp1perp*duvy.x, B=dp2perp*duvx.y+dp1perp*duvy.y;
-        float inv=inversesqrt(max(dot(T,T),dot(B,B)));
+        float inv=inversesqrt(max(1.e-18,max(dot(T,T),dot(B,B))));
         vec3 t=texture2D(normalMap,vUv).xyz*2.-1.;
         return normalize(T*inv*t.x+B*inv*t.y+N*t.z);
       }
@@ -119,15 +113,37 @@ export function barkMaterial(magic, place, maps = null) {
         vec3 V=normalize(vEye-vPos);
         float fissure, ao, height, channel;
         vec3 albedo;
+        // A small whorl on the opposite shoulder turns the fibres aside.
+        vec2 knot=(wood.xy-vec2(.267,1.082))*vec2(24.,12.);
+        float whorl=length(knot);
+        float frontWood=smoothstep(.05,.19,wood.z);
+        float scar=(1.-smoothstep(.42,1.65,whorl))*frontWood;
         #ifdef BAKED
           vec3 m=texture2D(maskMap,vUv).rgb;
           fissure=m.r; ao=m.g; height=m.b; channel=fissure;
-          // The bake is mid-grey on purpose; deepen it into old, warm bark.
-          albedo=pow(texture2D(albedoMap,vUv).rgb,vec3(1.35))*vec3(.95,.84,.72);
+          // Long bent fibres along the flutes, fading into the authored
+          // grain on horizontal limbs and the root flare.
+          float bend=wood.x+.036*sin(wood.y*5.+wood.x*7.)+.045*knot.x*scar;
+          // Blend the grain values, never unrelated coordinates at a fork.
+          vec2 grainUV=vec2(bend+.24*wood.z,wood.y)*vec2(154.,9.)+vec2(2.8*height,.8*fissure);
+          float grain=mix(fbm(grainUV),noise(vUv*vec2(825.,124.)),part);
+          float strand=grainUV.x*5.+grain*7.;
+          grain+=.18*cos(strand)*(1.-smoothstep(1.,3.,fwidth(strand)))*(1.-part);
+          float crest=smoothstep(.18,.94,height);
+          vec3 base=texture2D(albedoMap,vUv).rgb;
+          albedo=base*mix(vec3(.22,.135,.105),vec3(.92,.59,.406),crest)*(.39+1.02*grain);
+          albedo*=1.-.48*fissure;
+          float circle=.5+.5*sin(whorl*20.+grain*3.);
+          albedo*=1.-scar*(.26+.42*circle);
           N=mapNormal(N);
-          // Fine grain the 2 mm texels can't hold, for a face right up close.
-          float grain=fbm(vec2(vUv.x*900.,vUv.y*260.));
-          N=bump(N,grain*(1.-fissure),.0012);
+          N=bump(N,.0014*grain*(1.-fissure)+.0041*height-.0017*scar*circle,1.);
+          // Moss clings to upward-facing, damp wood nearest the floor.
+          if(wood.y<.4) {
+            float damp=noise(wood.xz*13.+.6*grain);
+            float moss=(1.-smoothstep(.04,.39,wood.y))*smoothstep(.13,.83,N.y)
+                      *smoothstep(.48,.85,damp+.28*grain);
+            albedo=mix(albedo,vec3(.067,.108,.024)*(.44+grain),.78*moss);
+          }
         #else
           // Old bark: long plates split by fissures. Two cell scales; the
           // cell edges form a connected, mostly vertical network following
@@ -153,103 +169,83 @@ export function barkMaterial(magic, place, maps = null) {
           albedo=mix(albedo,vec3(.42,.45,.36),smoothstep(.80,.88,fbm(vUv*13.+5.))*plate*.5);
           N=bump(N,height,.018);
         #endif
-        // Inside the heart: behind the mouth, within its outline.
-        vec3 rel=vPos-treeHeart;
-        vec2 mouth=rel.xy/(vec2(${(TREE.mouthW / 2).toFixed(3)},${(TREE.mouthH / 2).toFixed(3)})*squeeze.z);
+        // Amber sapwood follows the actual depth of the hollow. Its
+        // concentric fibres continue under the travelling growth rings.
+        vec3 rel=(vPos-treeHeart)/treeScale;
+        vec2 mouth=rel.xy/vec2(${(HOLLOW_WIDTH / 2).toFixed(4)},${(TREE.mouthH / 2).toFixed(3)});
         float radius=length(mouth);
-        float inHeart=(1.-smoothstep(1.,1.24,radius))*(1.-smoothstep(-.056,-.006,rel.z/squeeze.z));
-        // Room light (soft key from above, hemisphere fill) times the bark.
-        vec3 key=normalize(vec3(-.35,.85,.4));
+        float lip=(1.-smoothstep(1.05,1.38,radius))*frontWood;
+        float inHeart=(1.-smoothstep(.97,1.27,radius))*(1.-smoothstep(-.066,-.005,rel.z))
+                     *smoothstep(.0,.06,wood.z);
+        float rings=radius*55.+height*3.+mouth.y*mouth.x*4.;
+        float fibre=.5+.5*sin(rings+.42*sin(rings*2.67));
+        float polish=smoothstep(.6,1.12,radius)*lip;
+        vec3 sapwood=vec3(.244,.103,.036)*(.59+.41*fibre);
+        albedo=mix(albedo,sapwood,clamp(.76*inHeart+.38*polish,0.,1.));
+
+        vec3 key=${SUN_DIRECTION};
         float diff=max(0.,dot(N,key));
-        vec3 hemi=mix(vec3(.10,.09,.08),vec3(.34,.35,.37),N.y*.5+.5);
-        vec3 lit=albedo*(hemi+vec3(.62,.58,.52)*diff)*ao;
-        // The heart's glow lights its own lips and the bark around it.
-        vec3 toHeart=(heartCentre-vPos)/squeeze.z;
+        vec3 hemi=mix(vec3(.13,.091,.069),vec3(.39,.39,.44),N.y*.5+.5);
+        vec3 lit=albedo*(hemi+vec3(1.23,.96,.67)*diff*(.54+.62*wood.w))*ao;
+        float sheen=pow(max(0.,dot(N,normalize(V+key))),18.);
+        lit+=vec3(.095,.055,.023)*sheen*ao*(.24+height+polish);
+        lit*=.53+.47*smoothstep(.009,.13,wood.y);
+
+        vec3 toHeart=(heartCentre-vPos)/treeScale;
         float dh=length(toHeart);
         float face=max(0.,dot(N,toHeart/max(dh,.001)));
-        float surge=0.;
-        vec3 heartCol=vec3(.74,.235,.032)+afterglow*.6+nectarLight*.46;
-        vec3 ripple=vec3(0.);
-        // Each burst: a bright front running out along the flow, a wake
-        // behind it, and the fissures bursting wider as the front passes.
-        vec3 vein=vec3(0.);
+        vec3 heartCol=vec3(.38,.4,.42)+nectarLight*.62;
+        vec3 ripple=vec3(0.), vein=vec3(0.);
+        float arrival=barkTime(flow);
         for(int i=0;i<3;i++) {
           float age=time-bursts[i].w;
-          if(age<0. || age>7.) continue;
-          float front=age*${FLOW_SPEED.toFixed(3)};
-          float fade=exp(-age*.38)*min(1.,age*6.);
-          float delta=(flow-front)/.045;
-          float band=exp(-delta*delta);
-          float wake=step(flow,front)*exp(-(front-flow)*4.);
-          vein+=bursts[i].rgb*(band*3.2+wake*.9)*fade;
-          heartCol+=bursts[i].rgb*2.2*exp(-age*.7)*min(1.,age*8.);
-          float dr=(radius-age*2.65)*5.;
+          if(age<0. || age>4.) continue;
+          float fade=exp(-age*.46)*min(1.,age*12.);
+          float d=age-arrival;
+          float band=exp(-d*d*104.);
+          float wake=step(0.,d)*exp(-max(0.,d)*3.8);
+          vein+=bursts[i].rgb*(band*1.7+wake*.66)*fade;
+          heartCol+=bursts[i].rgb*1.38*exp(-age*1.7)*min(1.,age*8.);
+          float dr=(radius-age*3.7)*5.;
           ripple+=bursts[i].rgb*exp(-dr*dr)*fade;
-          surge+=band*fade;
         }
-        // The channels burst wider as the front passes.
-        float open=channel;
-        #ifndef BAKED
-          open=1.-smoothstep(.0,.07+w+.09*min(1.,surge),edge);
-        #endif
-        float breath=.75+.25*sin(time*1.1-flow*7.);
-        // A dark recess gives the seed a silhouette. Only a travelling
-        // wave can light all the way out to the curled edge of the wood.
-        vec3 glow=open*open*(afterglow*breath*(.19+.45*(1.-flow))+vein);
-        glow*=1.-.94*inHeart;
-        lit*=1.-.86*inHeart;
-        lit+=albedo*heartCol*face*1.82/(1.+dh*dh*80.);
-        if(inHeart>0.) {
-          float ring=.5+.5*sin(radius*43.+fbm(mouth*3.1)*5.);
-          ring=ring*ring*ring;
-          float lip=smoothstep(.73,1.,radius);
-          glow+=inHeart*(heartCol*(.013+.008*ring+.095*lip*face)+ripple*(.035+.60*ring));
-        }
-        glow+=vein*.058*(1.-open)*(1.-inHeart);
-        // Rim light so the silhouette reads against a dark room.
-        lit+=vec3(.05,.06,.05)*pow(1.-max(0.,dot(N,V)),3.)*ao;
+
+        // The ascending split crosses the lip, bends left and disappears
+        // under the bud. Keep it registered to the wood as the bark moves.
+        vec2 joint=wood.xy-vec2(${BUD.x.toFixed(3)},${BUD.y.toFixed(3)});
+        float axis=joint.x+.006*(1.-smoothstep(-.09,0.,joint.y))
+                   -.015*smoothstep(1.478,1.54,wood.y)*(1.-smoothstep(1.57,1.633,wood.y));
+        float route=frontWood*smoothstep(1.46,1.506,wood.y)*(1.-smoothstep(-.01,.012,joint.y));
+        float seam=route*(1.-smoothstep(.001,.007+fwidth(axis),abs(axis)));
+        float spill=route*exp(-axis*axis*950.);
+        float splitLight=smoothstep(.74,.998,channel);
+        float selectVein=.076+.17*smoothstep(.24,.8,flow);
+        float breath=.6+.4*sin(time*1.1-flow*9.);
+        vec3 glow=splitLight*afterglow*breath*(.048-.031*flow);
+        glow+=vein*(splitLight*(selectVein+.29*spill)+.007+1.42*seam+.13*spill);
+        // A dose travelling to a fruit singles out the lip and real
+        // fissure feeding its bough. A stored dose can take this path
+        // even when the larger wave through the tree has already faded.
+        bool west=wood.x<0.;
+        vec4 dose=west ? branchFlash[0] : branchFlash[1];
+        vec2 fork=west ? forkPoints[0] : forkPoints[1];
+        vec2 arc=wood.xy-fork;
+        float dt=time-dose.w-arrival;
+        float gather=frontWood*exp(-dot(arc,arc)*70.-dt*dt*62.);
+        glow+=dose.rgb*gather*(.066+1.25*splitLight+.42*exp(-dot(arc,arc)*900.));
+        glow*=1.-.91*inHeart;
+        lit*=1.-.82*inHeart;
+        lit+=albedo*heartCol*face*2.6/(1.+dh*dh*93.);
+        float ring=fibre*fibre*fibre;
+        glow+=inHeart*(heartCol*(.004+.009*ring+.19*polish*face)+ripple*(.021+.36*ring));
+        glow+=polish*face*heartCol*(.04+.021*breath);
+        float rim=pow(1.-clamp(dot(N,V),0.,1.),3.)*ao;
+        lit+=mix(vec3(.089,.052,.022),vec3(.031,.045,.053),smoothstep(-.42,.45,N.x))*rim;
         vec3 c=lit+glow;
         float peak=max(c.r,max(c.g,c.b));
         c*=min(1.,1.3/max(.01,peak));
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
-      }`,
-  });
-}
-
-// A soft pool of the tree's light on the real floor around the roots. Additive,
-// so it only ever brightens the passthrough (darkening doesn't show).
-export function floorGlowMaterial(magic, radius) {
-  return new ShaderMaterial({
-    uniforms: { time: magic.time, bursts: magic.bursts, afterglow: magic.afterglow, radius: { value: radius } },
-    transparent: true, depthWrite: false,
-    blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor,
-    blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor,
-    vertexShader: /* glsl */ `
-      varying vec2 xy;
-      void main(){ xy=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-    fragmentShader: /* glsl */ `
-      uniform float time, radius;
-      uniform vec4 bursts[3];
-      uniform vec3 afterglow;
-      varying vec2 xy;
-      ${NOISE}
-      void main(){
-        float r=length(xy)/radius;
-        if(r>1.) discard;
-        float a=atan(xy.y,xy.x);
-        // Brighter along the root lines, a soft core near the trunk.
-        float rays=.55+.45*fbm(vec2(a*3.2,r*2.-time*.15));
-        vec3 c=afterglow*.16*exp(-r*3.)*rays;
-        for(int i=0;i<3;i++){
-          float age=time-bursts[i].w;
-          if(age<.6 || age>7.) continue;
-          float front=(age-.6)*.55;
-          float delta=(r-front)/.08;
-          c+=bursts[i].rgb*exp(-delta*delta)*exp(-(age-.6)*.6)*.4*rays;
-        }
-        c*=1.-smoothstep(.75,1.,r);
-        gl_FragColor=vec4(c,0.);
       }`,
   });
 }

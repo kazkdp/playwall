@@ -18,6 +18,21 @@ export const TREE = {
   core: .35, coreX: .45,
 };
 
+// Keep the full root flare and branch span. The width stays constant
+// across the hollow, then eases back to the authored shape on either end.
+const SLIM = .06, WAIST_Y = 1.16, HALF_BAND = .40, BLEND = .46;
+const SEED_SCALE = .93;
+const taperAt = y => clamp((abs(y - WAIST_Y) - HALF_BAND) / BLEND);
+function trunkWidth(y) {
+  const t = taperAt(y);
+  return 1 - SLIM * (1 - t * t * (3 - 2 * t));
+}
+
+// A split in the baked bark running up the left shoulder of the hollow.
+// X/Y on the fitted face at default scale. Sample actual surface Z at load.
+export const BUD = { x: -.114, y: 1.76 };
+export const HOLLOW_WIDTH = TREE.mouthW * trunkWidth(TREE.heartY);
+
 // The bake's anchor points (from Antigravity's REPORT.md), model space, known
 // before the file loads so the courier's perch is right from the start.
 const v = (x, y, z) => new Vector3(x, y, z);
@@ -48,17 +63,76 @@ export function placeTree(space) {
   const behind = Number.isFinite(space?.gap) ? space.gap : 2;
   const back = max(.45, behind - .12);
   const backK = clamp((back + axisZ - TREE.core * scale) / ((TREE.back - TREE.core) * scale), .1, 1);
-  const halfX = min(-(space?.x0 ?? -3), space?.x1 ?? 3);
-  const sideK = clamp((halfX - TREE.coreX * scale) / ((TREE.side - TREE.coreX) * scale), .3, 1);
+  const left = -(space?.x0 ?? -3), right = space?.x1 ?? 3;
+  const sideFit = reach => clamp(((reach - .015) / scale - TREE.coreX) / (TREE.side - TREE.coreX), .035, 1);
+  const leftK = sideFit(left), rightK = sideFit(right);
+  const height = (ceilY - floorY) / scale;
+  const low = 1 - smooth(2.15, 2.6, ceilY - floorY);
+  const fold = clamp(max(.075 * low, TREE.top + .115 - height), 0, .33);
+  const spread = reach => .12 * low * smooth(TREE.side, TREE.side + .2, reach / scale);
+  const leftSpread = spread(left), rightSpread = spread(right);
   const base = new Vector3(0, floorY, axisZ);
+
+  // One deformation for wood, perched birds and anchors. Each side can
+  // rise into a tight corner or spread under a low ceiling independently.
+  // Apply inverse-transpose to the normal at each step, before the first
+  // draw, so the bark lighting follows the fitted shape in both eyes.
+  function fit(p, n) {
+    const {x, y} = p;
+    const sign = Math.sign(x), side = x < 0 ? leftK : rightK;
+    const t = taperAt(y), width = trunkWidth(y);
+    p.x *= width;
+    if (n) {
+      const slope = Math.sign(y - WAIST_Y) * SLIM * 6 * t * (1 - t) / BLEND;
+      n.x /= width;
+      n.y -= n.x * x * slope;
+    }
+    if (p.z < -TREE.core) {
+      p.z = -TREE.core + (p.z + TREE.core) * backK;
+      if (n) n.z /= backK;
+    }
+    const over = max(0, abs(p.x) - TREE.coreX);
+    const arch = clamp((y - 1.68) / .77);
+    const lift = .115 * (1 - side) * over * over;
+    if (arch > 0) {
+      p.y += (lift - fold) * arch * arch;
+      if (n) {
+        n.y /= 1 + (arch < 1 ? 2 * (lift - fold) * arch / .77 : 0);
+        n.x -= n.y * sign * .23 * (1 - side) * over * arch * arch;
+      }
+    }
+    if (over > 0) {
+      const flare = x < 0 ? leftSpread : rightSpread;
+      const h = clamp((p.y - 1.65) / .8);
+      const k = side + flare * h * h * (3 - 2 * h);
+      p.x = sign * (TREE.coreX + over * k);
+      if (n) {
+        n.x /= k;
+        n.y -= n.x * sign * over * flare * 6 * h * (1 - h) / .8;
+      }
+    }
+    return p;
+  }
+
   const place = {
-    scale, floorY, base, backK, sideK,
-    // Model point -> wall point; the bark shader squeezes the same way.
+    scale, floorY, base, backK, leftK, rightK, left, right,
     toWall(p, out = new Vector3()) {
-      let { x, y, z } = p;
-      if (z < -TREE.core) z = -TREE.core + (z + TREE.core) * backK;
-      if (abs(x) > TREE.coreX) x = Math.sign(x) * (TREE.coreX + (abs(x) - TREE.coreX) * sideK);
-      return out.set(x * scale, y * scale, z * scale).add(base);
+      return fit(out.copy(p)).multiplyScalar(scale).add(base);
+    },
+    // Only called on private, newly loaded geometry. Never mutate the
+    // shared GLB, and never fit the same vertices twice.
+    fitTrunk(geometry) {
+      const {position, normal} = geometry.attributes;
+      const p = new Vector3(), n = new Vector3();
+      for (let i = 0; i < position.count; i++) {
+        fit(p.fromBufferAttribute(position, i), n.fromBufferAttribute(normal, i));
+        position.setXYZ(i, p.x, p.y, p.z);
+        n.normalize();
+        normal.setXYZ(i, n.x, n.y, n.z);
+      }
+      geometry.computeBoundingBox();
+      geometry.computeBoundingSphere();
+      return geometry;
     },
   };
   place.heart = place.toWall(BAKED.Heart);
@@ -70,10 +144,22 @@ export function placeTree(space) {
   const radius = seedRadius(.41);
   place.landing = place.seed.clone().addScaledVector(
     new Vector3(-.86*radius, .41*SEED_HALF, .50*radius),scale);
+  // Shrink around the shoulder, keeping the stream and its glint seated.
+  place.seedScale = SEED_SCALE * scale;
+  place.seed.lerp(place.landing, 1 - SEED_SCALE);
   // Keep the tilted glass in the lane between the bark and the back rack.
   // Only the stream crosses the lip of the hollow.
   place.pourLip = new Vector3(-.119*scale, place.heart.y+.178*scale, .044);
   return place;
+}
+
+// The crystal miniature and the first live leaves share an outline and fold.
+export function bladePoint(sign, s, t, out) {
+  const bulge = sin(PI * t), width = .022 * s * bulge ** .86;
+  return out.set(
+    sign * ((sign < 0 ? .068 : .056) * t - .008 * bulge - width * .58),
+    (sign < 0 ? .043 : .068) * t + .005 * bulge + width * .83,
+    bulge * (.016 - .008 * abs(s) + .004 * s * sign) - .009 * t * sign);
 }
 
 export const SEED_HALF = .185;
@@ -259,27 +345,5 @@ export function standInTrunk() {
     }
   }
   geo.computeBoundingSphere();
-  return { geometry: geo, anchors, flowScale: most };
-}
-
-// A single root built to the same contract (flow continues from flow0, in
-// the trunk's own normalised units): the feeder root the vines grow from.
-export function rootGeometry(points, r0, r1, flow0, flowScale, branch = 0) {
-  const out = { pos: [], uv: [], col: [], index: [], seams: [] };
-  const n = points.length - 1;
-  pushTube(out, points, (s, a) => (r0 + (r1 - r0) * s ** .8) * (1 + .1 * sin(3 * a + 11 * s)), n, 20, .5, branch, 0, 40);
-  for (let i = 0; i < out.col.length; i += 4) out.col[i] = flow0 + out.col[i] / flowScale;
-  const geo = new BufferGeometry();
-  geo.setAttribute('position', new Float32BufferAttribute(out.pos, 3));
-  geo.setAttribute('uv', new Float32BufferAttribute(out.uv, 2));
-  geo.setAttribute('color', new Float32BufferAttribute(out.col, 4));
-  geo.setIndex(out.index);
-  geo.computeVertexNormals();
-  geo.computeBoundingSphere();
-  return geo;
-}
-
-// The stand-in's flow (0..1) at a model point on the trunk's surface.
-export function flowAt(y, angle, flowScale) {
-  return trunkFlow(y, angle) / flowScale;
+  return { geometry: geo, anchors };
 }

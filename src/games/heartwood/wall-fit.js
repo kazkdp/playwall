@@ -6,8 +6,6 @@ const clamp=(x,a,b)=>min(b,max(a,x));
 export const innerLane=w=>w<=1.1 ? min(.23*w,.164*w+.0396)
   : .22+(w-1.1)*(.113/.75);
 
-export const crownHeight=(x,w,h)=>.477*h+.009*Math.cos(Math.PI*x/innerLane(w))+.003*Math.sin(x*43);
-
 // Share the lantern's true resting position with the permanent leaves.
 export function lanternSeat(side,w,h,home) {
   const scale=Math.min(1.48,Math.max(.94,w*1.29),Math.max(.95,2.16*h));

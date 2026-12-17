@@ -5,10 +5,9 @@ import { VINES_PER_SIDE } from './room-garden.js';
 
 const {min,max,sin,cos,PI} = Math;
 export const TRAVEL = 5.5;
-// The strike, climb and bud share one existing 5.5 s travel clock.
-// Give the climb the same screen time even on a tiny wall with long vines.
-// The heart and bark own the first beat, before any sap enters a vine.
-export const SOIL_TIME=.85;
+// Follow the bark out to this side's actual split, then cross its bough.
+// Feeding a queued fruit keeps the same 5.5 s budget as a fresh dose.
+export const CHARGE=.52;
 export const FORK_TIME=1.84;
 
 // Beyond the arch, ease into the hanging bud. The time after arrival
@@ -19,9 +18,9 @@ export function sapDistance(seconds) {
 }
 
 export class VineRoute extends Curve {
-  constructor(side,crown,{slot,fork,path},climb) {
+  constructor(side,crown,{slot,fork,path},bough) {
     super();
-    this.climb=climb;
+    this.bough=bough;
     const lane=Math.floor(slot/2);
     const fan=lane/(VINES_PER_SIDE-1)-.5;
     const phase=lane*1.68+side*.37;
@@ -41,22 +40,23 @@ export class VineRoute extends Curve {
     this.stem=new CatmullRomCurve3(points);
     this.room=path;
     this.fork=fork;
-    const rise=climb.getLength();
+    const rise=bough.getLength();
     const span=rise+this.stem.getLength(),total=span+path.getLength();
     this.riseEnd=rise/total;
     this.split=span/total;
   }
+  get startTime() { return CHARGE+this.bough.arrival; }
   pulseAt(seconds) {
-    if(seconds<=SOIL_TIME) return 0;
+    if(seconds<=this.startTime) return 0;
     if(seconds>=TRAVEL) return 1;
     if(seconds<FORK_TIME) {
-      const u=(seconds-SOIL_TIME)/(FORK_TIME-SOIL_TIME);
+      const u=(seconds-this.startTime)/(FORK_TIME-this.startTime);
       return this.riseEnd*u*(.66+u*(1.02-.68*u));
     }
     return this.riseEnd+(1-this.riseEnd)*sapDistance((seconds-FORK_TIME)*TRAVEL/(TRAVEL-FORK_TIME));
   }
   getPointAt(d,out) {
-    if(d<this.riseEnd) return this.climb.getPointAt(d/this.riseEnd,out);
+    if(d<this.riseEnd) return this.bough.getPointAt(d/this.riseEnd,out);
     if(d<this.split) return this.stem.getPointAt((d-this.riseEnd)/(this.split-this.riseEnd),out);
     return this.room.getPointAt(this.roomFraction(d),out);
   }

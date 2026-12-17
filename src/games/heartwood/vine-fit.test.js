@@ -74,12 +74,16 @@ test('ceiling fans keep their full motion envelope above players, glass and pres
 });
 
 test('the first feed reveals only its own rings and repeated updates keep the same draw range',()=>{
-  const {garden,geometry,magic}=fixture(1.85,1.3,null,false);
+  const {garden,geometry,magic,paths}=fixture(1.85,1.3,null,false);
   const {routeUV}=geometry.attributes,buffer=geometry.index.array;
   const active=()=>buffer.subarray(0,geometry.drawRange.count);
   assert.ok(active().every(i=>routeUV.getX(i)===-1));
   const slot=4;
-  magic.unfurled.value[slot]=.24;
+  const {route}=paths[0].shoots.find(s=>s.slot===slot);
+  magic.unfurled.value[slot]=route.riseEnd-.01;
+  garden.reveal();
+  assert.ok(active().every(i=>routeUV.getX(i)===-1),'only shared wood before the fork');
+  magic.unfurled.value[slot]=route.riseEnd+.035;
   garden.reveal();
   const before=active().slice();
   assert.ok(before.some(i=>routeUV.getX(i)===slot));

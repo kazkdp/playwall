@@ -1,17 +1,20 @@
 // Heartwood's tree, standing in the room where the wall was set.
 // The seed and its landing point survive the asynchronous trunk swap.
 // Bottles wake the heart directly. Returning orbs give a smaller burst.
-import { CatmullRomCurve3, CircleGeometry, Color, Group, Mesh, Vector3 } from '@iwsdk/core';
-import { standInTrunk, rootGeometry, flowAt, TREE } from './shape.js';
-import { barkMaterial, floorGlowMaterial } from './bark.js';
+import { Color, Group, Mesh, Vector3 } from '@iwsdk/core';
+import { standInTrunk, TREE } from './shape.js';
+import { createBoughs } from '../sap-current.js';
+import { plantBlades } from '../ceiling-leaves.js';
+import { limbLeaves } from './limb-leaves.js';
+import { createFirstShoot } from './first-shoot.js';
+import { createRootContact } from './root-contact.js';
+import { barkMaterial } from './bark.js';
 import { createPulse } from './pulse.js';
 import { createHeart } from './heart.js';
-import { createCurtain } from './curtain.js';
 import { loadBakedTrunk } from './baked.js';
-import { gardenStage } from '../room-garden.js';
 import { disposeTree } from '../../kit.js';
 
-export function createTree(stage, magic, place, { soil, audio, protect, space, eye } = {}) {
+export function createTree(stage, magic, place, { paths, audio, protect, space } = {}) {
   let disposed = false;
   const root = new Group();
   root.name = 'Heartwood tree';
@@ -22,52 +25,43 @@ export function createTree(stage, magic, place, { soil, audio, protect, space, e
   body.position.copy(place.base);
   body.scale.setScalar(place.scale);
   root.add(body);
-  const mesh = new Mesh(trunk.geometry, bark);
+  const mesh = new Mesh(place.fitTrunk(trunk.geometry), bark);
   mesh.name = 'Trunk (stand-in)';
   body.add(mesh);
+  const fans = new Group();
+  root.add(fans);
+  const dress = () => plantBlades(fans, magic, limbLeaves(mesh.geometry, place, space), 'Limb fans');
+  let openFans = dress();
+  const shoot = createFirstShoot(body, magic, mesh);
+  const boughs = createBoughs(root, magic, paths, mesh);
+  const contact = createRootContact(body, magic, mesh.geometry);
   // Keep the bark's wall-space light in step with where the wall is.
   const follow = m => () => m.uniforms.wallFromWorld.value.copy(stage.matrixWorld).invert();
   mesh.onBeforeRender = follow(bark);
   // Antigravity's baked trunk replaces the stand-in as soon as it loads.
   const baked = loadBakedTrunk();
-  let bakedBark = null;
   baked.loading.then(({ geometry, maps }) => {
     if (disposed) { geometry.dispose(); return; }
-    bakedBark = barkMaterial(magic, place, maps);
+    const bakedBark = barkMaterial(magic, place, maps);
+    bark.dispose();
     mesh.geometry.dispose();
-    mesh.geometry = geometry;
+    mesh.geometry = place.fitTrunk(geometry);
+    contact.fit(mesh.geometry);
+    disposeTree(fans);
+    fans.clear();
+    openFans = dress();
     mesh.material = bakedBark;
+    shoot.fit(mesh);
+    boughs.fit(mesh);
     mesh.name = 'Trunk (baked)';
     mesh.onBeforeRender = follow(bakedBark);
     protect?.(mesh);
   }).catch(e => console.warn('Heartwood is using the stand-in trunk.', e));
 
-  // The feeder root: from the trunk's front-left, low down, to the soil joint.
-  if (soil) {
-    const local = soil.clone().sub(place.base).divideScalar(place.scale);
-    const angle = Math.atan2(local.z, local.x);
-    const start = new Vector3(.16 * Math.cos(angle), .62, .16 * Math.sin(angle));
-    const curve = new CatmullRomCurve3([start,
-      new Vector3(.42 * Math.cos(angle), .5, .42 * Math.sin(angle)),
-      local.clone().lerp(start, .35).setY(Math.max(local.y + .06, .38)),
-      local.clone().add(new Vector3(0, .015, 0))]);
-    const feeder = rootGeometry(curve.getSpacedPoints(36), .085, .02,
-      flowAt(.62, angle, trunk.flowScale), trunk.flowScale, 0);
-    body.add(new Mesh(feeder, bark));
-  }
-
-  // Light on the floor round the roots.
-  const radius = 1.9 * place.scale;
-  const pool = new Mesh(new CircleGeometry(radius, 48), floorGlowMaterial(magic, radius));
-  pool.rotation.x = -Math.PI / 2;
-  pool.position.set(place.base.x, place.floorY + .004, place.base.z);
-  pool.renderOrder = 2;
-  root.add(pool);
   const heart = createHeart(root, magic, place);
   protect?.(root);
 
   const pulse = createPulse(magic.bursts.value, magic.afterglow.value);
-  const curtain = createCurtain(root, magic, space, eye, place);
   const canopy = place.toWall(new Vector3(0, 2.3, -.2));
   const tint = new Color();
 
@@ -83,24 +77,25 @@ export function createTree(stage, magic, place, { soil, audio, protect, space, e
       magic.dose.value.set(tint.r, tint.g, tint.b, magic.time.value);
       audio?.drink?.(place.landing);
     },
-    burst(hex, strength = 1) { burst(tint.setHex(hex), strength); },
+    burst(hex, strength = 1) {
+      burst(tint.setHex(hex), strength);
+      shoot.wake();
+    },
     // The bird's orb sinks into the limb: a smaller burst in its colour.
     deliver(hex) { burst(tint.setHex(hex), .5); },
     recall() {},
     surge: () => pulse.surge(magic.time.value),
-    setLevel(level) { curtain.setStage(gardenStage(level)); },
-    grow: k => curtain.jump(k),
     update(dt) {
       if (disposed) return;
       pulse.update(dt);
       heart.update();
-      curtain.update(dt, pulse.surge(magic.time.value));
+      shoot.update();
+      openFans?.();
     },
     dispose() {
       disposed = true;
-      curtain.dispose();
+      contact.dispose();
       baked.dispose();
-      bakedBark?.dispose();
       disposeTree(root);
       root.removeFromParent();
     },

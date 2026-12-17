@@ -1,7 +1,7 @@
 // The orchard outlives a single rack. Only the first stage needs the
 // playable bottle. Everything after the pour belongs to the room.
 import { Color, Vector3 } from '@iwsdk/core';
-import { TRAVEL, SOIL_TIME, FORK_TIME } from './vine-routes.js';
+import { TRAVEL, CHARGE, FORK_TIME } from './vine-routes.js';
 import { clearView, sway } from './vines.js';
 import { harvestArt } from './harvest-art.js';
 import { orchard, PLUCK, CLEAR, ARRIVE, DEPART, SETTLE, BOTTLES_PER_FRUIT, BLOOM } from './harvest-cycle.js';
@@ -59,6 +59,7 @@ export function createFinale(parent,w,h,space,audio,rack,setGrabbable,tree) {
     const flying=harvest.flights[0];
     for(const j of harvest.flights) flower.fly(j,t);
     magic.sapActive.value=0;
+    for(const b of magic.boughSap.value) b.set(0,0,0,-1);
     magic.glowA.value.setScalar(0);
     magic.glowB.value.setScalar(0);
     let lights=0;
@@ -80,16 +81,26 @@ export function createFinale(parent,w,h,space,audio,rack,setGrabbable,tree) {
       dye.setHex(hex);
       let spill;
       if(feed) {
-        const d=branch.route.pulseAt(elapsed);
+        const {route}=branch, side=slot%2;
+        const d=route.pulseAt(elapsed);
+        if(elapsed>=CHARGE && !feed.litBark) {
+          // Include a stored dose released long after its original pour.
+          magic.branchFlash.value[side].set(dye.r,dye.g,dye.b,t-(elapsed-CHARGE));
+          feed.litBark=true;
+        }
+        if(elapsed>=route.startTime) {
+          const along=d/route.riseEnd;
+          const growth=magic.boughGrowth.value;
+          growth.setComponent(side,Math.max(growth.getComponent(side),Math.min(1.4,along)));
+          const wave=magic.boughSap.value[side];
+          if(along<1.8 && (wave.w<0 || along<wave.w)) wave.set(dye.r,dye.g,dye.b,along);
+        }
         if(elapsed>=FORK_TIME && !feed.litCrown) {
-          // Carry the poured colour across rack changes. A queued dose
-          // cannot illuminate the leaves until its own sap actually rises.
-          const [fresh,prior]=magic.leafFlash.value;
-          prior.copy(fresh);
-          fresh.set(dye.r,dye.g,dye.b,t-(elapsed-FORK_TIME));
+          magic.leafFlash.value[side+2].copy(magic.leafFlash.value[side]);
+          magic.leafFlash.value[side].set(dye.r,dye.g,dye.b,t-(elapsed-FORK_TIME));
           feed.litCrown=true;
         }
-        if(lights<2 && elapsed>=SOIL_TIME && elapsed<TRAVEL+.5) {
+        if(lights<2 && elapsed>=route.startTime && elapsed<TRAVEL+.5) {
           const source=lights ? magic.sourceB : magic.sourceA;
           const glow=lights ? magic.glowB : magic.glowA;
           spill=source.value;
@@ -98,14 +109,13 @@ export function createFinale(parent,w,h,space,audio,rack,setGrabbable,tree) {
           const beat=.5+.5*Math.cos(elapsed*10.6);
           const lift=(1-ease(FORK_TIME-.27,FORK_TIME+.12,elapsed))*(.35+.88*beat);
           glow.value.set(dye.r,dye.g,dye.b).multiplyScalar(
-            (1+lift)*ease(SOIL_TIME,SOIL_TIME+.16,elapsed)*(1-ease(TRAVEL-.41,TRAVEL+.5,elapsed)));
+            (1+lift)*ease(route.startTime,route.startTime+.12,elapsed)*(1-ease(TRAVEL-.41,TRAVEL+.5,elapsed)));
           lights++;
         }
-        magic.growth.value=Math.max(magic.growth.value,.68*ease(SOIL_TIME,FORK_TIME,elapsed));
         magic.sapActive.value=1;
         const wake=Math.max(0,arrived)/1.65;
         packet.set(dye.r,dye.g,dye.b,d+wake);
-        const growth=d+.015*ease(0,.03,d)+.14*ease(0,.64,arrived);
+        const growth=d+.015*ease(0,.03,d-route.riseEnd)+.14*ease(0,.64,arrived);
         magic.unfurled.value[slot]=Math.max(magic.unfurled.value[slot],growth);
       } else packet.set(dye.r,dye.g,dye.b,-1);
 

@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { Matrix4, Vector3 } from 'three';
 import { updateHomeView } from './room-garden.js';
 import { computeRackLayout, rippleY } from './layout.js';
-import { worldFit, soilPoint } from './world-fit.js';
+import { worldFit } from './world-fit.js';
 import { placeTree, standInTrunk, ROOTS, TREE } from './tree/shape.js';
 import { createPulse, BURSTS } from './tree/pulse.js';
-import { curtainStrands, LOWEST } from './tree/curtain.js';
+import { roomCanopy, LOWEST } from './tree/curtain.js';
+import { crownPaths, crownDistance } from './crown.js';
 
 const openings=[[.6,.4],[.6,1.8],[.84,.53],[1.5,1.5],[1.10,.66],[1.85,1.30],[2.8,.4],[2.8,1.8]];
 
@@ -42,21 +43,28 @@ const rooms=[undefined,{floorY:-1.4,ceilY:1.2},{floorY:-1.1,ceilY:1.1,gap:.8,x0:
 test('the tree stands on the floor, fits under the ceiling and inside the room behind and beside it',()=>{
   const {geometry}=standInTrunk();
   const pos=geometry.attributes.position, p=new Vector3(), q=new Vector3();
-  for(const room of rooms) {
+  const cornerRooms = [
+    {floorY:0,ceilY:2,x0:-.7,x1:2.6},
+    {floorY:0,ceilY:3.1,x0:-2.6,x1:.6},
+  ];
+  for(const room of [...rooms,...cornerRooms]) {
     const place=placeTree(room);
     const floor=room?.floorY ?? -1.4, ceil=room?.ceilY ?? floor+2.6;
     const behind=Number.isFinite(room?.gap) ? room.gap : 2;
-    let low=Infinity, high=-Infinity, back=Infinity, side=0;
+    let low=Infinity, high=-Infinity, back=Infinity, left=0, right=0;
     for(let i=0;i<pos.count;i+=7) {
       place.toWall(p.fromBufferAttribute(pos,i),q);
-      low=Math.min(low,q.y); high=Math.max(high,q.y); back=Math.min(back,q.z); side=Math.max(side,Math.abs(q.x));
+      low=Math.min(low,q.y); high=Math.max(high,q.y); back=Math.min(back,q.z);
+      left=Math.min(left,q.x); right=Math.max(right,q.x);
     }
     assert.ok(Math.abs(low-floor)<.005,'roots on the floor');
     assert.ok(high<ceil+.02,'under the ceiling');
     // Only the limbs and roots behind the trunk give way; the trunk itself stays whole.
     const trunkBack=(.42+TREE.core+.115*(TREE.back-TREE.core))*place.scale;
     assert.ok(back>-Math.max(.45,behind-.12,trunkBack)-.01,'inside the room behind the glass');
-    if(room?.x1) assert.ok(side<Math.max(1,Math.min(-room.x0,room.x1))+.05,'inside the room beside it');
+    if(room?.x1) assert.ok(left>=room.x0 && right<=room.x1,'both sides fit the room');
+    if(room?.x0>-.8) assert.ok(right>1.25,'open right limb keeps its reach');
+    if(room?.x1<.8) assert.ok(left<-1.4,'open left limb keeps its reach');
     // The heart faces the player, behind the glass line.
     assert.ok(place.heart.z<0 && place.heart.z>-.2);
   }
@@ -111,19 +119,54 @@ test('the courier perches on the right limb, outside the trunk, and passes round
   }
 });
 
-test('hanging vines stay above waist height, out of the view to the tree and inside the room',()=>{
-  for(const room of rooms) for(const eye of [new Vector3(0,.2,1.2),new Vector3(.4,-.2,.9),undefined]) {
-    const place=placeTree(room), floor=room?.floorY ?? -1.4;
-    const stand=new Vector3(eye?.x ?? 0,0,Math.max(.9,Math.min(1.6,eye?.z ?? 1.2)));
+test('room branches share their parent ring, wind and pulse distance before hanging leaves open',()=>{
+  const home=new Vector3(.645,0,.055);
+  const scans=[...rooms,
+    {scanned:true,floorY:-1.4,ceilY:1.2,x0:-2,x1:2,z1:2.45},
+    {scanned:true,floorY:-1.4,ceilY:.89,x0:-.49,x1:1.84,z1:2.2},
+    {scanned:true,floorY:-1.4,ceilY:1.2,x0:-1.86,x1:.46,z1:1.59},
+    {scanned:true,floorY:-1.4,ceilY:.88,x0:-.69,x1:.67,z1:.49}];
+  for(const room of scans) for(const eye of [new Vector3(0,.2,1.2),new Vector3(.4,-.2,.9),undefined]) {
+    const place=placeTree(room),floor=place.floorY;
+    const stand=new Vector3(eye?.x??0,0,eye?.z??1.2);
     const toTree=Math.atan2(place.base.x-stand.x,place.base.z-stand.z);
-    for(const {top,reach,order} of curtainStrands(room,eye,place)) {
-      assert.ok(top.y-reach>=floor+LOWEST-1e-9,'too low');
-      assert.ok(order>=0 && order<=1.2);
-      if(room?.x1) assert.ok(top.x<=room.x1 && top.x>=room.x0,'outside the room');
-      const a=Math.atan2(top.x-stand.x,top.z-stand.z)-toTree;
+    const crown=crownPaths(1.2,.9,room);
+    const vial=new Vector3(-1.53,.09,1.4);
+    const free=p=>p.distanceTo(vial);
+    const {branches,trails,blades}=roomCanopy(crown,room,eye,home,free);
+    if(!room || room.z1===2.45) {
+      assert.deepEqual(branches.filter(s=>s.kind==='arch').map(s=>s.side),[-1,1]);
+      assert.ok(trails.some(s=>s.curve.getPointAt(1).z>stand.z+.5));
+      assert.ok(blades.length>0);
+    }
+    if(room?.z1===.49) assert.equal(trails.length,0);
+    function clear(p,margin) {
+      assert.ok(p.y-margin>=floor+LOWEST);
+      assert.ok(p.x-margin>=(room?.x0??-3) && p.x+margin<=(room?.x1??3));
+      assert.ok(p.z-margin>=0 && p.z+margin<=(room?.z1??3.5));
+      assert.ok(p.y+margin<=(room?.ceilY??1.2));
+      assert.ok(free(p)>.075+margin);
+      const a=Math.atan2(p.x-stand.x,p.z-stand.z)-toTree;
       const off=Math.abs(Math.atan2(Math.sin(a),Math.cos(a)));
-      // Pulled in to a real wall a strand may slide round, but never into the view to the tree.
-      assert.ok(off>Math.PI*30/180,'a strand hangs between the player and the tree');
+      const half=Math.asin(margin/Math.hypot(p.x-stand.x,p.z-stand.z));
+      assert.ok(off-half>Math.PI*40/180,'a swinging shoot enters the view to the tree');
+    }
+    const joints=new Map();
+    for(const stem of [...branches,...trails]) {
+      const {parent,fork,curve,rings}=stem;
+      assert.ok(Math.abs(fork*parent.rings-Math.round(fork*parent.rings))<1e-7);
+      assert.ok(curve.getPointAt(0).distanceTo(parent.curve.getPointAt(fork))<1e-7);
+      assert.equal(stem.flex(0),parent.flex(fork));
+      assert.ok(stem.start(0)>=parent.start(fork)+.033 && stem.start(1)>stem.start(0));
+      assert.ok(Math.abs(crownDistance(stem,0)-crownDistance(parent,fork))<1e-7);
+      if(stem.kind==='trail') {
+        for(const p of curve.getSpacedPoints(rings*4)) clear(p,.079);
+        for(let i=0;i<=rings;i++) joints.set(curve.getPointAt(i/rings).toArray().join(),stem.start(i/rings));
+      }
+    }
+    for(const {joint,axis,start} of blades) {
+      assert.ok(start>joints.get(joint.toArray().join()) && start+.049<=1);
+      clear(joint,.069+axis.length()*1.1);
     }
   }
 });

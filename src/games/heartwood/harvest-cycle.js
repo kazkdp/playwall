@@ -1,13 +1,13 @@
 // A bottle can leave the rack long before its colour is ready for harvest.
 // Only settled doses count. The fruit and the courier outlive rack changes.
-import { TRAVEL } from './vine-routes.js';
+import { CHARGE, TRAVEL } from './vine-routes.js';
 
 export const BOTTLES_PER_FRUIT=8;
 export const RACK_CLEAR=.10, STAGGER=.18, HOVER=1.35;
 export const FEED=2.12, IMPACT=FEED+.16, EMPTY=FEED+1.8, FLIGHT=4.5;
 // First contact compresses the seed. Its rebound sends one wave through
 // the trunk even when this colour is waiting for an occupied fruit.
-export const CHARGE=.52;
+export { CHARGE };
 export const FILL_TIME=2.2, SETTLE=TRAVEL+FILL_TIME;
 export const BLOOM=3, PLUCK=6.5, CLEAR=PLUCK+.76, ARRIVE=PLUCK+8, DEPART=5;
 
