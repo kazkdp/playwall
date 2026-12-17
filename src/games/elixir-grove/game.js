@@ -38,6 +38,7 @@ import { createFloatingRack } from './floating-rack.js';
 import { pourRate, pourZone, pourHeight01, HIGH_FROM } from './layout.js';
 import { createFinale } from './finale.js';
 import { createWetlands } from './wetlands/create-wetlands.js';
+import { createRoomShade } from './room-shade.js';
 import { updateHomeView } from './room-garden.js';
 import { createHandPunch } from './hand-punch.js';
 
@@ -258,6 +259,8 @@ export default {
     for(const jet of streams) rack.protect(jet.mesh);
 
     const wetlands = createWetlands(stageRoot, PW, PH, rack.gardenUniforms);
+    // The real room goes under the trees as the canopy grows.
+    const roomShade = createRoomShade(stageRoot, PW, PH, bounds, rack.gardenUniforms);
     const finale = createFinale(stageRoot, PW, PH, bounds, audio, rack, setGrabbable, wetlands);
     const _v1 = new Vector3();
     const _v2 = new Vector3();
@@ -1191,6 +1194,7 @@ export default {
 
         finale.update(dt);
         wetlands.update(dt);
+        roomShade.update(dt);
         for(const b of airborne) {
           if(b.root.visible) {
             advanceLiquid(b,dt);
@@ -1286,6 +1290,7 @@ export default {
         rack.dispose();
         finale.dispose();
         wetlands.dispose();
+        roomShade.dispose();
         handPunch.dispose();
         audio.dispose();
         pool.dispose();
