@@ -10,7 +10,17 @@ npm test
 npm run build
 ```
 
-### Receiving lily and open wetlands
+### Wizard’s window and spring valley
+
+- Based on `8fbe4d483f6a`. The central lotus, bowl and arched wooden window replace the left receiver. The foreground is real geometry. The far hills use the 252,788-byte `spring-valley.webp` painting. The production asset matched the source byte for byte.
+- Passed 62 Potion Pour tests and 196 project tests. The suites overlap. The build passed with the existing Rollup warnings for dependency annotations and chunk size.
+- Across 96 wall sizes the animated lotus and the entire window cleared the swept glass and final courier approach. The game suite also tests the jet. A separate 2 cm grid of 7,881 wall sizes sampled 3–8 bottles and four eye heights. The central cup and first 8 cm of the jet were clear between the parked glasses from the sampled centred views. Minimum slot spacing in the XZ plane was 132 mm.
+- A sweep of 66 wall and scan combinations found at most 60,413 vine vertices. At maturity the sampled points cleared the room bounds including flex by at least 17.5 mm and the projected vial centre line by at least 58.2 mm, including presentation and sag.
+- Two internal WebGL2 views covered a first pour and a full canopy with seven playable glasses, three waiting bottles, an active jet and a loaded skiff. The latter used 117 calls and 285,942 triangles for one desktop eye. It showed the boat crossing behind a green bottle. The channel was then curved towards open water. Sampled projections on that same Hero view cleared the skiff centre. At other angles the boat can still pass behind glass, especially with a full Pocket rack.
+- Chromium WebGL2 with simulated input passed nine sessions on the final channel. On Pocket, Compact and Hero, each with no scan, a shallow scan and a roomy scan, two units transferred and undid, the rack progressed during harvest and reached eight bottles, and exit and re-entry completed. All 54 deliveries matched their colours. No pending jobs remained after settling.
+- Across 216 simulated eye views, the Home ring, socket and cord retained every sampled pixel at rest and through three full 24 cm pulls at three leans. This does not measure frame pacing, passthrough or tracked hands on Quest 3.
+
+### Receiving lily and open wetlands (previous release)
 
 - Based on `4e86f2e28b9c`. A single Three.js lily receives the jet on the left. Check that each colour reaches the pool, travels up its own bank and grows into the room. For right-hand fruit look for a current crossing the water first. The old oak and all frame hardware are retired.
 - The game suite passed 61 tests. The project suite passed 196. The suites overlap. The production build passed with Rollup warnings about dependency annotations and large chunks. The only remaining Potion Pour model is the 818,492-byte harvest library.

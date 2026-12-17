@@ -103,7 +103,7 @@ export function orchardFlower(art,seat,magic) {
   const juice=art.batch('Orchard nectar',segment.geometry(),32,{water:true});
   const speck=sculpt();
   speck.oval(0,0,0,1,1,1,0xffffff,0,6);
-  const spark=art.batch('Tree fire',speck.geometry(),64);
+  const spark=art.batch('Lotus sparks',speck.geometry(),64);
   const p=new Vector3(), q=new Quaternion(), axis=new Vector3(0,0,1);
   const anchor=new Vector3(), frame=new Matrix4(), scale=new Vector3();
   const resting=new Color(0x0f97a4), warm=new Color(0xffe4a8), poolDye=new Color(), tint=new Color();
@@ -214,7 +214,7 @@ export function orchardFlower(art,seat,magic) {
     const fan=turn*sin(rank*.86);
     // Hold the queue outside the petals, clear of the rising colour.
     // The extra lateral travel blends away on the original approach.
-    const wing=.096+.20*foot+.064*rank;
+    const wing=.5*magic.wallSize.value.x+.053+.071*rank;
     const bob=.009*sin(time*2.65+job.id*1.67);
     const tip=ease(1.76,FEED+.06,age), end=ease(EMPTY+.14,FLIGHT,age);
     // Converge from the fitted bottle to a shared flying size. The glass,
@@ -229,11 +229,13 @@ export function orchardFlower(art,seat,magic) {
     // Fan out to the left of the rack. Give each rotor its own
     // berth and keep spinning even while the shared lip is occupied.
     b.root.position.x+=(seat.x-wing-b.homePos.x)*turn;
-    b.root.position.y+=(seat.y+.204+.046*rank+bob-b.root.position.y)*turn+.047*sin(turn*PI);
+    b.root.position.y+=(-.037+.059*rank+bob-b.root.position.y)*turn+.047*sin(turn*PI);
     b.root.position.z+=(seat.z+.172+.026*rank-b.root.position.z)*turn;
     b.root.position.y+=.031*fan+.024*arc*sin(phase);
     b.root.position.z+=.038*fan+(.062+.031*cos(phase))*arc;
-    p.copy(seat);p.x-=.080;p.y+=.166+.049*foot;
+    // Clear the post before descending behind the near and middle tiers.
+    b.root.position.z+=(seat.z-b.root.position.z)*ease(HOVER+.06,HOVER+.30,age);
+    p.copy(seat);p.x-=.080;p.y+=.115+.092*foot;
     b.root.position.lerp(p,approach);
     // Lean into the turn, brake, then settle before the jet starts.
     const floatTime=time*2.1+phase;

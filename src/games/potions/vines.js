@@ -5,7 +5,9 @@ import {
   Mesh, ShaderMaterial, Vector3,
 } from '@iwsdk/core';
 
-import { reed, shootBase } from './lily-fit.js';
+import { reed, shootBase, windowFit } from './lily-fit.js';
+import { wetlandFit, WATER } from './wetlands/passage.js';
+import { meadowPoint } from './wetlands/meadow.js';
 import { crownPaths, plantCrown } from './crown.js';
 import { plantCeiling } from './ceiling-leaves.js';
 import { Curve, Int8BufferAttribute } from 'three';
@@ -194,6 +196,12 @@ export function gardenPaths(w, h, space) {
         if(!i) return root;
         const depth=min(.242,space.z1-.229);
         const y=depth<.21 ? max(.12,min(root.y-.054,high-.182)) : q.y;
+        // If there is no depth to present a vial in front of the
+        // climbing runner, curve its pendant inside the jamb instead.
+        if(depth<.14 && w>.7) {
+          const inner=w*.5-max(.14,.11*w);
+          q.x+=side*(min(abs(q.x),inner)-abs(q.x))*i/3;
+        }
         q.y=root.y+(y-root.y)*i/3;
         q.z=root.z+(depth-root.z)*i/3;
         return q;
@@ -386,11 +394,8 @@ export function growGarden(room, paths, magic, space) {
         const twist=climbing ? .56+.24*smooth((t/route.split-.8)*5) : 1;
         const r=radius*twist*bulb*girth*(1+.138*collar*collar)*(route ? 1-.29*t-.46*local : 1-.96*t)
           *(1+.13*sin(3*a+19*t)+.07*cos(a+13*t));
-        // The east lanes carry light over water. Only the rising
-        // section grows a physical vine, leaving the channel open.
-        const width=route && t<route.riseStart ? 0 : r;
-        const p=centre.clone().addScaledVector(frames.normals[i],width*cos(a))
-          .addScaledVector(frames.binormals[i],width*sin(a));
+        const p=centre.clone().addScaledVector(frames.normals[i],r*cos(a))
+          .addScaledVector(frames.binormals[i],r*sin(a));
         const colour=blend.copy(stemTint)
           .lerp(olive,smooth(route ? (t-route.split*.72)/(.28*route.split+.29*(1-route.split)) : .35+t*2.3))
           .lerp(green,smooth((local-.21)*1.53));
@@ -407,7 +412,7 @@ export function growGarden(room, paths, magic, space) {
         weight=0;
         // Sprout two small leaves from one joint just below the fork.
         // Both inherit the joint's growth and flex, including during a gust.
-        const d=parameter(Math.round(STEM_RINGS*(route.riseStart+.63*(route.riseEnd-route.riseStart))/route.split));
+        const d=parameter(Math.round(STEM_RINGS*(.63*route.riseEnd)/route.split));
         distance=d;
         const p=route.getPointAt(d);
         for(let j=0;j<2;j++) {
@@ -515,14 +520,38 @@ export function growGarden(room, paths, magic, space) {
   distance=stripe=weight=0;
   const {x:w,y:h}=magic.wallSize.value;
   const stems=crownPaths(w,h,space,fruitDistance);
-  // A pair of aquatic stems holds the two mystery lights. No line
-  // across the sky. Each new vine grows out along its own bank.
+  // The sill runners are planted at entry. Shoots grow out of this
+  // pair and continue into the room as potions arrive.
+  const {scale}=wetlandFit(w,h);
+  const size={x:w/scale.x,y:h/scale.y};
+  const {top,span,rise}=windowFit(w,h);
   channel=0;
   for(const side of [-1,1]) {
     const stem=reed(w,h,side);
     const seed=side<0?93:209;
-    plantCrown({curve:stem,side,seed,kind:'wall',support:true,radius:min(.009,w*.008),
-      scale:min(1.16,.82*w),rings:26,count:13,start:()=>0,flex:()=>0},
+    plantCrown({curve:stem,side,seed,kind:'wall',support:true,radius:min(.014,w*.011),
+      scale:min(1.16,.82*w),rings:48,count:side<0?20:14,start:()=>0,flex:()=>0},
+      surface,vertex,{leaf,bell,curl});
+    // Start within the meadow, curl around a post in front of the
+    // aperture, then merge into the same runner as the travelling dose.
+    const origin=meadowPoint(side*.399,side<0?.52:.32,size,WATER);
+    const foot=new Vector3(...origin).multiply(scale);
+    const bridge=new CatmullRomCurve3([
+      foot,new Vector3(side*.356*w,foot.y+.085*h,foot.z*.61),
+      new Vector3(side*.403*w,foot.y+.139*h,foot.z*.25),
+      new Vector3(side*.437*w,.032*h,.034),stem.points[17],
+    ]);
+    plantCrown({curve:bridge,side,seed:seed+24,kind:'wall',support:true,radius:min(.008,.007*w),
+      scale:min(1.34,.98*w),rings:26,count:side<0?14:10,start:t=>.008+.26*t,flex:()=>0},
+      surface,vertex,{leaf,bell,curl});
+    // One older climbing shoot has reached further along the arch.
+    const trail=[shootBase(w,h,side)];
+    for(let j=0;j<=7;j++) {
+      const u=j/7, f=.93-u*(side<0?.55:.26);
+      trail.push(new Vector3(side*span*f,top-rise*f*f+.021*sin(10*u+side),.033+.022*cos(10*u)));
+    }
+    plantCrown({curve:new CatmullRomCurve3(trail),side,seed:seed+66,kind:'wall',radius:min(.008,.007*w),
+      scale:min(1.17,.95*w),rings:24,count:side<0?14:8,start:t=>.19+.43*t,flex:t=>.06*t},
       surface,vertex,{leaf,bell,curl});
   }
   const openLeaves=plantCeiling(room,stems,h,space,magic,fruitDistance);
@@ -744,6 +773,11 @@ export function growGarden(room, paths, magic, space) {
         }
         colour+=vec3(.72,.24,.056)*ember;
         if(vein.y> -7.) colour*=1.-.14*harvestFocus;
+        if(p.z<0.) {
+          vec2 hit=mix(head.xy,p.xy,head.z/max(.001,head.z-p.z));
+          vec2 gap=wallSize*.5-abs(hit);
+          opened*=smoothstep(.004,.038,min(gap.x,gap.y));
+        }
         opened *= smoothstep(.17,.31,distance(head,p));
         bladeSun=normalize(mat3(modelMatrix)*${SUN_DIRECTION});
         gl_Position=gardenProjection(modelViewMatrix*vec4(p,1.));

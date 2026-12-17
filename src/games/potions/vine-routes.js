@@ -11,7 +11,7 @@ export const TRAVEL = 5.5;
 const SOAK=.19;
 export const FORK_TIME=1.84;
 
-// Beyond the reeds, ease into the hanging bud. The time after arrival
+// Beyond the arch, ease into the hanging bud. The time after arrival
 // drives petals and the fading wake.
 export function sapDistance(seconds) {
   const t=min(1,max(0,seconds/TRAVEL));
@@ -21,32 +21,24 @@ export function sapDistance(seconds) {
 export class VineRoute extends Curve {
   constructor(w,h,side,crown,{slot,fork,path}) {
     super();
-    const {heart,scale,water}=lilyFit(w,h);
+    const {heart,scale}=lilyFit(w,h);
     const stem=reed(w,h,side);
     const lane=Math.floor(slot/2);
     const fan=lane/(VINES_PER_SIDE-1)-.5;
     const phase=lane*1.68+side*.37;
-    // Separate outlets in the cup. The eastward dose runs through the
-    // water as light alone, then emerges among reeds on the far side.
+    // Each dose uses a separate socket below the tilted liquid.
     const angle=.21+.44*lane;
     const root=new Vector3(side*.071*sin(angle),-.029,-.058*cos(angle))
       .applyAxisAngle(new Vector3(1,0,0),CUP_TILT).multiplyScalar(scale).add(heart);
     const points=[root];
-    if(side>0) {
-      for(let i=1;i<=6;i++) {
-        const t=i/7;
-        const p=root.clone().lerp(stem.points[0],t);
-        p.y=water+.003;
-        p.z-=(.14+.05*fan)*sin(PI*t)*scale;
-        points.push(p);
-      }
-    }
-    const foot=points.length;
-    for(let j=0;j<=10;j++) {
-      const t=j/10,p=stem.getPointAt(t);
+    // Keep the corner of the sill and every turn of the climbing
+    // runner. Sampling by arc length alone can cut a short corner.
+    for(const [j,knot] of stem.points.entries()) {
+      const t=j/(stem.points.length-1),p=knot.clone();
       const slit=sin(t*PI)*min(1,scale*1.8);
-      p.x+=slit*(.023*fan+.009*sin(phase+12*t));
-      p.z+=slit*(.012*cos(phase+12*t)+.007);
+      p.x+=slit*(.016*fan+.006*sin(phase+17*t));
+      p.y+=slit*.008*cos(phase+14*t);
+      p.z+=slit*(.009*cos(phase+12*t)+.004);
       points.push(p);
     }
     const forkIndex=points.length-1;
@@ -67,7 +59,6 @@ export class VineRoute extends Curve {
     this.fork=fork;
     const lengths=this.stem.getLengths(12*(points.length-1));
     this.split=lengths.at(-1)/(lengths.at(-1)+path.getLength());
-    this.riseStart=side<0 ? 0 : this.split*lengths[foot*12]/lengths.at(-1);
     this.riseEnd=this.split*lengths[forkIndex*12]/lengths.at(-1);
   }
   pulseAt(seconds) {

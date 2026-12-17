@@ -151,7 +151,7 @@ export function couriers(art,flower,w,h,space,magic,fit) {
     p.y+=hover*(.055+.005*sin(t*4.6));
     const catchPose=ease(PLUCK-.46,PLUCK-.1,a)*(1-ease(PLUCK+.05,PLUCK+.55,a));
     const glide=leaving ? Math.sin(PI*u)**4 : .5*Math.sin(PI*u)**4;
-    // Only change scale behind the arch. Slow the wingbeat amplitude
+    // Only change scale behind the window. Slow the wingbeat amplitude
     // over the sill and back out into the room before climbing.
     // Let the entire 50 mm radius vial cross the mouth before shrinking.
     const threshold=.063;

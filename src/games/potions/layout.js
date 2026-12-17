@@ -35,8 +35,22 @@ export function computeRackLayout(count,pw,ph,eyeY=.06) {
     const shift=narrow ? [.012,-.047,-.018][t]
       : rows===2 ? (.5-t)*pitch*.5 : (t-1)*pitch*.41;
     // Reserve the line of sight to the ring as well as its 3D socket.
-    const homeEdge=(pw*.5+.045-.062)*(.88-z)/(.88-.055)-.04;
-    const cx=Math.max(-edge,Math.min(edge-.027,homeEdge-half,shift));
+    const homeEdge=(pw*.5+.045-.062)*(.88-z)/(.88-.055)-(.038*scale+.002);
+    const limit=Math.min(edge-.027,homeEdge-half);
+    let cx=Math.max(-edge,Math.min(limit,shift));
+    // Keep an open line through the bottom tier to the central pour.
+    // Slide the whole tier together, preserving pitch and grab depth.
+    if(t===rows-1 || (ph<.78 && t===1)) {
+      const gap=Math.min(.48*pitch,.108);
+      const near=cx+Math.round((half-cx)/pitch)*pitch-half;
+      if(Math.abs(near)<gap) {
+        const left=cx-near-gap,right=cx-near+gap;
+        const a=Math.max(-edge,left),b=Math.min(limit,right);
+        const validA=a<=left,validB=b>=right;
+        if(validA && validB) cx=near>0 ? b : a;
+        else cx=validA || (!validB && cx-a>b-cx) ? a : b;
+      }
+    }
     for(let i=0;i<n;i++) {
       const x=cx+i*pitch-half;
       slots.push({x,y,z,yaw:-x*.6,tier:t,scale});

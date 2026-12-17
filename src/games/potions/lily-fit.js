@@ -1,38 +1,49 @@
-// One wall-local waterline for the pads, the impact and both rising shoots.
-// +Z is the player. Tilt the cup towards them while the jet stays vertical.
+// The bowl, vine roots, window and pour all use the locked wall's metres.
+// +Z points into the room. The lake has its own, distant water plane.
 import { CatmullRomCurve3, Vector3 } from 'three';
-import { BACK_Z, rackFit } from './wall-fit.js';
-import { WATER, wetlandFit } from './wetlands/passage.js';
 
-const {min,max}=Math;
-export const CUP_TILT=.42;
+const {min,max,sin,cos,PI}=Math;
+export const CUP_TILT=.47;
 export function lilyFit(w,h) {
-  const water=WATER*wetlandFit(w,h).scale.y;
-  const scale=min(.61*w,.91*h,1.16);
-  // Short openings bring the glass forward. Use that extra depth for
-  // the flower and tuck it farther left where there is room for a pad.
-  const {back}=rackFit(w,h);
-  const offset=back>BACK_Z ? min(.435*w,.5*w+.015-.23*scale) : .363*w;
-  const z=min(.019,back-.062-.237*scale+max(0,w-1.18)*.36);
-  const heart=new Vector3(-offset,water+.074*scale,z);
+  const scale=min(.61*w,.91*h,.94);
+  const water=-h*.5-.019*scale;
+  const heart=new Vector3(0,water+.074*scale,.056+.022*scale);
   return {heart,scale,water};
 }
 
-// Two separate shoots break the surface among the near reeds. There is
-// no crossbar. Each shoot feeds its own flower light and overhead fans.
-export function shootBase(w,h,side) {
-  return new Vector3(side*.425*w,h*(side<0?.349:.323),.012);
+// Both the trim profile and the per-eye aperture use this arch.
+export function windowFit(w,h) {
+  const trim=min(.05,max(.018,.028*w),.058*h);
+  const span=.5*w-.5*trim;
+  const rise=min(.12*h,.11*w);
+  return {trim,span,rise,top:.5*h-.5*trim};
 }
 
+export function shootBase(w,h,side) {
+  return new Vector3(side*.425*w,h*(side<0?.349:.323),.041);
+}
+
+// The two runners share the water in the basin. Each follows its own
+// low waves over the sill and coils past the edge of the jamb.
 export function reed(w,h,side) {
   const {heart,scale,water}=lilyFit(w,h);
-  const foot=side<0 ? heart.clone().add(new Vector3(-.066,-.074,-.103).multiplyScalar(scale))
-    : new Vector3(.425*w,water,-.19*scale);
+  const {span,trim}=windowFit(w,h);
   const head=shootBase(w,h,side);
-  const point=(x,t,z)=>new Vector3(side*x*w,water+(head.y-water)*t,z*scale);
-  return new CatmullRomCurve3(side<0 ?
-    [foot,point(.448,.19,-.13),point(.416,.44,-.115),point(.433,.64,-.061),
-      point(.461,.81,-.038),head] :
-    [foot,point(.452,.18,-.205),point(.438,.48,-.153),point(.395,.75,-.12),
-      point(.399,.91,-.047),head]);
+  const foot=heart.clone().add(new Vector3(side*.085,-.066,.003).multiplyScalar(scale));
+  const p=[foot];
+  const elbow=span-.069*scale;
+  for(let i=1;i<=8;i++) {
+    const t=i/8,phase=side*.86+t*PI*3.5;
+    p.push(new Vector3(side*(.085*scale+(elbow-.085*scale)*t),
+      water+scale*(.040+.015*sin(phase)+.025*t**8),
+      .039+scale*(.018*cos(phase)+.024*(1-t))));
+  }
+  const low=water+.10*scale;
+  for(let i=0;i<13;i++) {
+    const u=i/13,phase=side*.75+u*PI*(side<0?4.7:3.54);
+    const x=span-trim*(.43+.88*cos(phase))-.018*scale*(1-u)**8;
+    p.push(new Vector3(side*x,low+(head.y-low)*u,.031+.024*sin(phase)));
+  }
+  p.push(head);
+  return new CatmullRomCurve3(p);
 }

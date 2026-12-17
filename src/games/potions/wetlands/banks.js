@@ -1,243 +1,208 @@
-import {BufferGeometry} from 'three';
-import {rng} from './sky.js';
-import {Paint,install} from './paint.js';
-const {PI,sin,cos,abs,pow}=Math;
-const TAU=PI*2;
-const timber=0x432938,ochre=0xae5941,ink=0x191a32,brass=0xd88c4c,paper=0xffcc78;
-export function banks(parent,params,lamps){
- const b=new Paint(),r=rng(82537),water=params.level.value;
- const foliage=rng(4397);
- function light(x,y,z,w=.054,reflect=true){
-   b.line(ink,[x,y+w*.7,z],[x,y+w*1.8,z],w*.054);
-   b.oval(0xff9c3b,x,y,z,w*.79,w,w*.79,8,5);
-   b.line(0xffdda0,[x,y-w*.48,z],[x,y+w*.48,z],w*.73,w*.73,8);
-   for(const s of [-1,1])b.box(ink,x,y+s*w*.95,z,w,.23*w,w);
-   b.line(ochre,[x,y-w,z],[x,y-w*1.7,z],w*.08,w*.14);
-   lamps.push([x,y,z+w*.84,w*4.55,.74,reflect]);
- }
- function house(x,y,z,k,loft){
-   const box=(c,u,v,w,a,h,d,t)=>b.box(c,x+k*u,y+k*v,z+k*w,k*a,k*h,k*d,t);
-   const p=(u,v,w)=>[x+k*u,y+k*v,z+k*w];
-   for(const u of [-.7,-.44,.22,.67])for(const side of [-1,1]){
-     const f=side*.438;
-     b.line(timber,[x+k*u,water-.02,z+k*f],p(u,.016,f),k*.038,k*.031);
-     b.line(ochre,p(u,-.047,f),p(u,.008,f),k*.034);
-   }
-   box(ink,0,-.043,0,1.63,.082,1.13);
-   box(0xa14d31,0,.003,0,1.7,.037,1.15);
-   box(0x74434a,.014,.352,-.06,1.24,.7,.81);
-   for(const u of [-.54,-.27,.06,.33,.57])box(timber,u,.331,.369,.031,.666,.036);
-   // The sliding screens have distinct strips of warm rice paper.
-   for(const [u,width] of [[-.408,.215],[-.12,.253],[.19,.207],[.442,.15]]){
-     box(ink,u,.3,.352,width+.035,.548,.025);
-     box(u===-.12?0xff9041:paper,u,.347,.367,width,.36,.009);
-     for(let i=-1;i<=1;i++)box(0x904232,u+width*i*.238,.347,.375,.007,.359,.008);
-     for(const v of [.207,.306,.418,.487])box(0x8a3b2e,u,v,.378,width,.011,.007);
-   }
-   for(const s of [-1,1]){
-     box(paper,s*.616,.341,-.024,.05,.313,.45);
-     for(let i=-1;i<=1;i++)box(timber,s*.644,.342,-.018+.144*i,.014,.367,.014);
-     box(ink,s*.643,.33,-.02,.01,.017,.45);
-     box(timber,s*.686,.323,.495,.039,.64,.046);
-     box(ochre,s*.637,.507,.495,.023,.216,.026,-s*.71);
-   }
-   box(timber,0,.552,.403,1.37,.086,.116);
-   // Ridged tile roofs with a concave sweep and upturned eaves.
-   function roof(cx,v,w,length,span,rise){
-     function pt(u,d,s){
-       return p(cx+length*u*(.95+.09*d),v+rise*Math.max(0,1-d)**1.6+.106*abs(u)**4*(.56+.44*d),w+s*span*d);
-     }
-     for(const s of [-1,1]){
-       for(let j=0;j<10;j++){
-         const u=j/5-1,m=u+.2;
-         for(let i=0;i<5;i++){
-           const t=i/5,h=t+.2;
-           b.quad(pt(u,t,s),pt(m,t,s),pt(m,h,s),pt(u,h,s),
-             [0x29334e,0x30405b,0x263452,0x323c5a,0x253553][i],.94+r()*.2);
-           if(s===1&&j%2===0)b.line(0x465777,pt(u,t,s),pt(u,h,s),.007*k);
-         }
-         b.line(0x151027,pt(u,1,s),pt(m,1,s),.044*k);
-         b.line(ochre,pt(u,1.025,s).map((a,i)=>i===1?a-.029*k:a),
-           pt(m,1.025,s).map((a,i)=>i===1?a-.029*k:a),.014*k);
-         if(s===1)b.line(0x574455,pt(u,0,s),pt(m,0,s),.033*k);
-       }
-     }
-     for(const side of [-1,1]){
-       const a=pt(side,0,1),e=pt(side,1,1),d=pt(side,1,-1);
-       b.tri(a,d,e,0x392339);
-     }
-   }
-   roof(0,.61,-.032,.86,.664,.395);
-   if(loft){
-     box(0x73454c,-.169,.97,-.083,.78,.4,.66);
-     box(ink,-.169,1,.249,.691,.266,.044);
-     box(paper,-.169,1,.273,.615,.209,.014);
-     for(let i=-2;i<=2;i++)box(timber,i*.11-.169,1,.283,.023,.226,.016);
-     box(ochre,-.169,.98,.284,.64,.016,.02);
-     roof(-.17,1.18,-.074,.58,.521,.308);
-     lamps.push([...p(-.14,1,.3),k*.42,.46,false]);
-   }
-   for(let i=0;i<5;i++){
-     const u=-.326+i*.139;
-     box(i%2?0xba4932:0xce5836,u,.467,.478,.134,.14+.018*cos(i),.01);
-     box(0xf6af64,u,.414,.485,.104,.009,.005);
-   }
-   for(const u of [-.583,.536])light(...p(u,.394,.566),.069*k);
-   lamps.push([...p(-.112,.295,.41),k*.537,.49]);
-   for(let i=0;i<6;i++){
-     const u=.97+.22*i;
-     box(0x68413f,u,-.009,.31,.21,.042,.455);
-     if(i%2===0){
-       b.line(timber,[x+k*u,water-.018,z+.5*k],p(u,.182,.51),.023*k);
-       box(brass,u,.182,.51,.062,.024,.062);
-     }
-   }
-   light(...p(1.835,.307,.51),.05*k);
-   box(ink,1.835,.401,.51,.175,.025,.046);
-   box(timber,1.862,.196,.512,.024,.395,.028);
- }
- function trunk(x,z,h,radius,tilt){
-   const base=[x,water-.06,z];let p=base;
-   const limb=(a,d,w)=>b.line(0x1c2034,a,d,w,w*.74,8);
-   for(let i=1;i<=7;i++){
-     const u=i/7;
-     const q=[x+tilt*u+.13*sin(u*8),water+h*u,z+.18*sin(u*6)];
-     const w=radius*(1-.83*u);
-     b.line(0x1b2139,p,q,i===1?radius*1.38:w+radius*.14,w,10);
-     if(i>=3){
-       const s=(i%2?1:-1)*Math.sign(x);
-       const l=h*(.168+r()*.12),j=[q[0]+s*l*.51,q[1]+.13*l,q[2]-.23];
-       const top=[q[0]+s*l,q[1]+.48*l,q[2]+.21];
-       limb(q,j,w*.61);limb(j,top,w*.38);
-       leaves(...top,l*.91);
-     }
-     p=q;
-   }
-   leaves(...p,h*.27);
-   for(let i=0;i<7;i++){
-     const a=i*2.4;
-     limb([x,water+radius*.8,z],[x+radius*1.8*cos(a),water-.04,z+radius*1.9*sin(a)],radius*.55);
-   }
- }
- function leaves(x,y,z,l){
-   for(let i=0;i<7;i++){
-     const a=i*2.4;
-     b.oval([0x13233a,0x1b3443,0x183040,0x294754,0x254350,0x18263a,0x20384d][i],
-        x+.65*l*cos(a),y+.18*l*sin(i*3)+i*.054*l,z+.36*l*sin(a),l*(.46+r()*.43),l*(.17+r()*.13),l*.53,6,3,.29);
-   }
-   for(let j=0;j<24;j++){
-     const u=(2*r()-1)*l;
-     const h=l*(.13+.29*r()),t=x+u;
-     b.tri([t-h*.26,y,z],[t+h*.29,y,z],[t+.09*h,y-h,z+.12],j%3?0x172c3c:0x203547);
-   }
- }
- function hammock(a,d,count,sag){
-   const pos=u=>[a[0]+(d[0]-a[0])*u,a[1]+(d[1]-a[1])*u-sag*sin(PI*u),a[2]+(d[2]-a[2])*u];
-   for(let j=0;j<count;j++){
-     b.line(ink,pos(j/count),pos((j+1)/count),.008);
-     if(j&&j%2===1){
-       const q=pos(j/count);q[1]-=.102;
-       light(...q,.059,j===1);
-     }
-   }
- }
- // Trees lift out of the flood plain. The right bank is further away,
- // leaving a broad wedge of empty sky and copper-coloured water.
- trunk(-3.54,-4.21,5.57,.38,.26);
- trunk(-5.33,-5.1,6.17,.51,-.85);
- trunk(4.34,-5.31,5.64,.45,-.61);
- trunk(6.73,-8.54,6.98,.51,.62);
- house(-3.02,water+.242,-4.68,.79,true);
- house(4.4,water+.255,-7.07,.71,true);
- house(6.46,water+1.35,-8.21,.738,false);
- hammock([3.82,1.07,-5.48],[6.67,1.88,-8.1],10,.49);
- hammock([-4.12,1.958,-3.52],[-2.86,1.31,-4.44],6,.18);
- hammock([4.29,1.38,-5.29],[3.49,.69,-6.65],8,.18);
- // Far forest edge with gaps between peninsulas.
- for(const s of [-1,1]){
-   for(let i=0;i<31;i++){
-     const z=-8.6-r()*10,x=s*(2.81+r()*11),h=(.69+2.58*r())*Math.min(1,abs(x)*.17);
-     const w=.23+.29*r();
-     b.oval(0x192843,x,water,z,w*2,.125,w*1.55,6,2);
-     const tone=[0x1b3046,0x162843,0x092736,0x1d354c][i%4];
-     const tip=foliage()*.29-.145;
-     b.line(ink,[x,water,z],[x+tip,water+.94*h,z],.056,.011,3);
-     // Distant cedars painted as broken, asymmetric silhouettes.
-     for(let j=0;j<8;j++){
-       const t=j/8,base=water+h*(.12+t*.74),a=x+t*tip;
-       const len=w*(1-t*.81)*(.71+.58*foliage());
-       for(const side of [-1,1]){
-         const y=base-h*.08*foliage(),l=len*(.7+.45*foliage());
-         b.tri([a-side*.09,base,z],[a+side*l,y,z+.03],[a+tip*.18,base+h*.23,z],tone,.88+.13*foliage());
-         b.tri([a,base,z],[a+side*l*.71,y-h*.043,z],[a,base+h*.2,z],tone);
-       }
-     }
-   }
-   for(let i=0;i<3;i++){
-     const x=s*(4.2+r()*4.31),z=-10.3-r()*4.8;
-     b.box(0x43324c,x,water+.171,z,.63,.326,.31);
-     b.box(paper,x,water+.19,z+.17,.142,.11,.012);
-     b.box(ink,x,water+.364,z,.79,.09,.47);
-     lamps.push([x,water+.173,z+.19,.37,.91,true]);
-   }
- }
- // Keep the posts and near reeds on the left, across from the berth.
- // A chain of five posts along the reed edge gives parallax on a lean.
- for(let i=0;i<5;i++){
-   const x=-1.12-.235*i,z=-1.62-.5*i,y=water+.29+r()*.14;
-   b.line(0x412a36,[x,water,z],[x,y,z],.033,.031,7);
-   for(const f of [.031,.05])b.line(0x9c6444,[x,y-f,z],[x,y-f-.014,z],.033);
-   if(i===2){
-     b.box(ink,x,y+.126,z,.14,.021,.14);
-     b.box(paper,x,y+.058,z,.081,.12,.083);
-     for(const j of [-1,1])b.box(ink,x+j*.047,y+.055,z+.043,.012,.136,.013);
-     lamps.push([x,y+.066,z+.061,.274,.81]);
-   }
- }
- const g=b.geo();install(parent,g,params);
- // Only the low bank can still be seen in the reflection. Keep the same
- // vertex buffers and a short index for it, with no separate render pass.
- const reflected=new BufferGeometry();
- reflected.attributes=g.attributes;
- const idx=[];
- for(let i=0;i<b.idx.length;i+=3){
-   const a=b.idx[i],c=b.idx[i+1],d=b.idx[i+2];
-   if(Math.min(b.xyz[a*3+1],b.xyz[c*3+1],b.xyz[d*3+1])<water+1.3)idx.push(a,c,d);
- }
- reflected.setIndex(idx);
- install(parent,reflected,params,true);
- const reeds=new Paint();
- function patch(x,z,range){
-   for(let i=0;i<76;i++){
-     const f=x+(r()-.5)*range,d=z+(r()-.5)*.42;
-     const h=.093+r()**2*.289,sw=(r()-.5)*.168;
-     const col=[0x1e5455,0x183045,0x256262,0x417169][i%4];
-     reeds.tri([f-.012,water,d],[f+.016,water,d],[f+sw,water+h,d+.02],col);
-     if(i%18===0){
-       reeds.line(0x738059,[f,water,d],[f+.025,water+h+.045,d],.003,.003,3);
-       reeds.oval(0x9d6544,f+.024,water+h+.025,d,.009,.042,.01,5,3);
-     }
-   }
- }
- for(const s of [-1,1]){
-   patch(s<0?-1.6:2.96,-1.96,.71);
-   patch(s<0?-1.31:2.35,-1.11,.62);
-   patch(2.5*s,-4,1.36);
-   for(let j=0;j<34;j++){
-     const x=s*(.58+r()*.91),z=-.61-r()*1.83,w=.032+r()*.084;
-     if(s>0&&x>.66)continue;
-     for(let i=1;i<10;i++){
-       const pt=a=>[x+w*cos(a+j),water+.004,z+w*.81*sin(a+j)];
-       reeds.tri([x,water,z],pt(i*.628),pt((i+1)*.628),j%2?0x245356:0x275e5a,1-.19*sin(i));
-     }
-     if(j%8===2){
-       for(let i=0;i<9;i++){
-         const x1=x+.038*cos(i*2.4),z1=z+.038*sin(i*2.4);
-         reeds.tri([x-.014,water+.007,z],[x1,water+.045+.015*sin(i),z1],[x+.014,water+.006,z],0xfc96a0);
-       }
-       reeds.oval(0xffd878,x,water+.023,z,.017,.022,.017,6,3);
-     }
-   }
- }
- install(parent,reeds.geo(),params,false,false,true);
+// One valley mesh. Solid sloping ground carries a winding brook, the
+// native plants and their roots. No camera-facing foliage or cutout cards.
+import { DoubleSide, Float32BufferAttribute, Mesh, ShaderMaterial } from 'three';
+import { clip, localEye, rng } from './sky.js';
+import { Paint } from './paint.js';
+import { meadowPoint } from './meadow.js';
+import { GUST } from '../breeze.js';
+
+const {PI,abs,sin,cos,max,min}=Math,turn=2*PI;
+export function banks(parent,params,lamps) {
+  const b=new Paint(),random=rng(82537),size=params.size.value;
+  const base=(x,t)=>meadowPoint(x,t,size,params.level.value);
+  const k=min(1,size.y*.51,size.x*.31);
+  const bend=[];
+  function mark(n) {
+    while(bend.length<b.xyz.length/3) bend.push(n);
+  }
+  function pt(p,hex,light,flex=0) {
+    bend.push(flex);
+    return b.pt(p,hex,light);
+  }
+  function strip(n,m,draw) {
+    for(let j=0;j<=m;j++) for(let i=0;i<=n;i++) {
+      const a=draw(i/n,j/m);
+      if(i && j) b.idx.push(a-n-2,a-n-1,a,a-n-2,a,a-1);
+    }
+  }
+  const creek=t=>-.285+.071*sin(t*11.5+.87)+.038*sin(t*6.6);
+  const width=t=>.014+.017*(1-t)+.009*sin(t*15)**2;
+  strip(67,34,(u,t)=>{
+    const x=(u-.5)*1.82;
+    const edge=min(1,max(0,(abs(x)-.16)*3.41));
+    const sun=.5+.34*sin(16*x+t*6.7)+.16*cos(15*t-6*x);
+    const glow=sin(t*PI);
+    const shore=t+.049*sin(27*x)+.03*sin(68*x-5*t);
+    const lit=1- min(1, max(0, (t-.045)*6));
+    const deep=abs(x-creek(t))<width(t);
+    const ink=deep?0x245956:shore>.96?0x8ea357:shore>.8?0x587e50:edge>.57?0x527440:0x396851;
+    return pt(base(x,t),ink,(.87+.075*glow+.11*sun+.14*random())*(1.+.33*edge*sun+.18*lit));
+  });
+  strip(5,72,(u,t)=>{
+    const x=creek(t)+(2*u-1)*width(t)*(1+.12*sin(70*t+u*7));
+    const p=base(x,t);
+    p[1]+=.012*k;
+    p[2]+=.016;
+    return pt(p,u<.11||u>.89 ? 0x205453 : 0x579797,.81+.30*random(),-1);
+  });
+  // Short, broken strokes on the bank. An independent seed keeps the
+  // taller reed and flower beds stable when the stroke density changes.
+  const dab=rng(4904);
+  for(let i=0;i<540;i++) {
+    const x=(dab()-.5)*1.38;
+    const t=i<152?.91+.086*dab():dab();
+    if(abs(x-creek(t))<width(t)+.006) continue;
+    const margin=min(1,max(0,(abs(x)-.12)*4));
+    const sun=min(1,margin+.38*(1-t)**5+.46*t**7);
+    const green=dab()>.31 ? 0x96a344:0xe4ca60;
+    const height=k*(.008+.029*dab())*(.47+.72*sun);
+    const [a,y,z]=base(x,t);
+    for(let j=0;j<4;j++) {
+      const u=a+(dab()-.5)*.115*k, v=y+(dab()-.5)*.013*k;
+      const lean=(dab()-.34)*height;
+      const r=k*(.003+.008*dab());
+      const colour=sun>.25?green:0x548265;
+      const light=.74+.24*dab()+.14*sun;
+      const n=pt([u-r,v,z+.009],colour,light*.83);
+      pt([u+r,v,z+.009],colour,light*.89);
+      pt([u+lean,v+height*(.55+.66*dab()),z+.011],colour,light,height);
+      b.idx.push(n,n+1,n+2);
+    }
+  }
+  // Mossy stones along the spring. The dark layer contacts the ground.
+  for(let i=0;i<65;i++) {
+    const t=.07+random()*.84;
+    const x=creek(t)+(i%2?1:-1)*(width(t)+.023*random());
+    const [a,y,z]=base(x,t),r=k*(.011+.043*random()**2);
+    b.oval(0x2c5745,a,y,z,r*1.41,r*.54,r,6,3);
+    b.oval(i%4?0x7d9254:0x90886b,a,y+r*.38,z,r*1.34,r*.61,r*.93,7,3);
+  }
+  mark(0);
+  function grass(x,t,height,lean,grain) {
+    const [a,y,z]=base(x,t);
+    const thick=height*(grain?.013:.044);
+    const petiole=(s,v)=>{
+      const f=v*(.65+.35*v);
+      return [a+height*lean*f+s*thick*(1-.96*v),y+height*(v+.18*sin(v*PI)),z+height*.22*v];
+    };
+    const green=grain?0xf4c562:random()<.5 ? 0x75a947:0xc0c957;
+    strip(1,grain?6:3,(u,v)=>pt(petiole(2*u-1,v),green,.38+.64*v+.095*u,height*v*v));
+    if(!grain) return;
+    const p=petiole(0,1);
+    strip(2,4,(u,v)=>{
+      const r=.024*height*sin(PI*v)**.7*(2*u-1);
+      return pt([p[0]+v*height*.27*lean+r,p[1]+v*height*.09-r*lean,p[2]+.003],
+        u===.5?0xffeab0:0xe3b852,.87+.27*v,height);
+    });
+  }
+  for(const side of [-1,1]) {
+    for(let i=0;i<125;i++) {
+      const x=side*(.267+.37*random()),t=.024+.95*random();
+      if(abs(x-creek(t))<width(t)) continue;
+      const h=k*(.032+.11*random())*(.67+abs(x));
+      for(let j=0;j<4;j++) grass(x+.018*(random()-.5),t,h*(.42+.57*random()),(j-1.17)*.57,false);
+    }
+    for(let i=0;i<25;i++) {
+      const x=side*(.39+.117*random()),t=.06+random()*(side<0?.85:.62);
+      grass(x,t,k*(.132+.28*random()),-side*(.25+.57*random()),i%2===0);
+    }
+    // Small broken clusters, keeping the centre in quiet shadow.
+    for(let i=0;i<19;i++) {
+      const x=side*(.245+random()*.36),t=.10+.78*random();
+      if(abs(x-creek(t))<width(t)+.012) continue;
+      const hue=i%4===0?0xff9283:i%3?0xffedb6:0xf3b441;
+      for(let j=0;j<7;j++) {
+        const p=base(x+.036*(random()-.5),t+.162*(random()-.5));
+        const r=(.004+random()*.012)*k;
+        b.tri([p[0]-r,p[1]+.027*k,p[2]],[p[0]+r,p[1]+.028*k,p[2]],
+          [p[0],p[1]+.027*k+r,p[2]+r],hue,.74+.35*random());
+      }
+    }
+  }
+  mark(.041);
+  // Wild relatives of the receiving lotus grow beside the brook.
+  for(const t of [.22,.54,.84]) {
+    const [x,y,z]=base(creek(t),t);
+    const r=(.10-.064*t)*k;
+    for(let j=0;j<5;j++) {
+      b.oval(j%2?0x789840:0x418452,x+r*cos(4*j),y+.022*k,z+r*sin(4*j),.76*r,.049*r,.49*r,8,2);
+    }
+    mark(0);
+    for(let j=0;j<13;j++) {
+      const a=j*2.4;
+      strip(2,4,(u,v)=>{
+        const s=r*(2*u-1)*.29*sin(PI*v),d=r*v*(j<8?.94:.48);
+        return pt([x+cos(a)*d-sin(a)*s,y+.032*k+r*v*(j<8?.62:.93),z+sin(a)*d+cos(a)*s],
+          j<8?0xff7092:0xffcbc2,.63+.38*v+.09*u,-2-v);
+      });
+    }
+    b.oval(0xffca64,x,y+.038*k+.66*r,z,r*.29,r*.32,.33*r,7,4);
+    mark(-2);
+  }
+
+  // An earlier harvest hangs just beyond the opening on the left.
+  const [x,y,z]=base(-.436,.82);
+  const r=.051*k;
+  const point=t=>[x+k*(.19*t+.072*sin(t*PI)),y+k*(.43*t-.113*t**6),z+.13*k*t];
+  for(let i=0;i<14;i++) {
+    b.line(0x698531,point(i/14),point((i+1)/14),k*(.014-.00065*i));
+    if(i===0 || i%3!==0) continue;
+    const [a,bud,d]=point(i/14),s=i%2?1:-1;
+    b.tri([a,bud,d],[a+k*.037*s,bud+k*.045,d+.026],[a+k*.105*s,bud-.012,d],0x81b840);
+    b.tri([a,bud,d],[a+k*.105*s,bud-.012,d],[a+k*.052*s,bud-.024,d+.02],0x457b34);
+  }
+  const [a,g,d]=point(1);
+  b.line(0xcc8c47,[a,g,d],[a,g-r,d],r*.17);
+  b.oval(0xf5a632,a,g-r*1.47,d,r,r*.94,r,12,6);
+  b.oval(0xfff6b2,a-r*.41,g-r*1.22,d+r*.84,r*.22,r*.26,r*.14,6,3);
+  lamps.push([a,g-r*1.45,d+r,r*2.73,.51,false]);
+  mark(0);
+  const geo=b.geo();
+  geo.setAttribute('bend',new Float32BufferAttribute(bend,1));
+  const mat=new ShaderMaterial({
+    uniforms:params,side:DoubleSide,
+    vertexShader:`
+      ${GUST}
+      attribute float bend;
+      attribute vec3 dye;
+      uniform vec3 metric,pollen;
+      uniform float clock,wind,impact,season;
+      varying vec3 wp,eye,shade;
+      varying float stream;
+      void main(){
+        ${localEye}
+        wp=position;
+        vec3 metres=wp*metric;
+        float gust=gustAt(metres);
+        float phase=14.*position.x+6.*position.z+1.63*clock;
+        stream=1.-step(.2,abs(bend+1.));
+        if(bend>0.) wp.x+=bend*(.075*sin(phase)+.075*wind+.32*gust);
+        float sun=.5+.5*sin(6.*wp.x+3.*wp.y+.28*clock+sin(wp.z*4.));
+        shade=dye*(.94+.095*sun)+vec3(.13,.116,.035)*abs(gust);
+        if(bend<=-2.) {
+          float reach=impact-.22+position.z*.75;
+          float open=smoothstep(.0,.39,reach)*(1.-smoothstep(.83,1.66,reach));
+          shade+=pollen*(.027+.22*open)+vec3(.074,.012,.0)*season;
+          wp.y+=.016*(-bend-2.)*(open+season);
+        }
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(wp,1.);
+      }`,
+    fragmentShader:`
+      ${clip}
+      varying vec3 shade;
+      varying float stream;
+      uniform float clock;
+      void main(){
+        edge();
+        vec3 ink=shade;
+        if(stream>.5) {
+          float line=sin(137.*wp.z-3.18*clock+sin(26.*wp.x)+1.32*sin(11.*wp.x+clock));
+          ink+=vec3(.22,.19,.119)*smoothstep(.80,1.,line)+vec3(.035,.05,.046)*line;
+        }
+        gl_FragColor=vec4(ink,1.);
+      }`,
+  });
+  const bank=new Mesh(geo,mat);
+  bank.name='Meadow and spring';
+  parent.add(bank);
 }

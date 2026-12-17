@@ -37,7 +37,7 @@ test('bank buffers stay finite and the open channel clears the courier handoff',
   const material=new MeshBasicMaterial({side:DoubleSide});
   for(const [w,h] of [[.6,.4],[1.1,.66],[1.85,1.3]]) {
     const fit=wetlandFit(w,h),group=new Group();
-    banks(group,{level:{value:WATER}},[]);
+    banks(group,{level:{value:WATER},size:{value:{x:w/fit.scale.x,y:h/fit.scale.y}}},[]);
     for(const mesh of group.children) {
       assert.ok(mesh.geometry.attributes.position.array.every(Number.isFinite));
     }
@@ -60,7 +60,7 @@ test('bank buffers stay finite and the open channel clears the courier handoff',
 });
 
 function voyage() {
-  const params={clock:{value:0},hull:{value:new Matrix4()},bottle:{value:new Matrix4()},
+  const params={metric:{value:wetlandFit(1.85,1.3).scale},clock:{value:0},hull:{value:new Matrix4()},bottle:{value:new Matrix4()},
     pace:{value:0},ferry:{value:new Vector3()},drink:{value:new Color()},dyeLight:{value:new Color()}};
   const boat=passage(new Group(),params,()=>{});
   boat.update(0);

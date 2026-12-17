@@ -11,12 +11,12 @@ const ease=T.MathUtils.smoothstep,clamp=x=>Math.max(0,Math.min(1,x));
 // Limit vertical stretch on extremely wide or tall walls.
 export function wetlandFit(w,h) {
   const depth=Math.min(.64,.31*w);
-  const width=.242*w*(1-berth[2]*depth/1.28)/berth[0];
-  const height=Math.max(.65*width,Math.min(1.18*width,.68*h));
+  const width=.257*w*(1-berth[2]*depth/1.28)/berth[0];
+  const height=Math.min(1.18*width,.68*h);
   const scale=new T.Vector3(width,height,depth);
   const perch=new T.Vector3(...berth).multiply(scale);
   // The courier comes out of the distant trees only when summoned.
-  // Stay above the roofs on the right, behind the point of handover.
+  // Stay above the meadow on the right, behind the point of handover.
   const roost=new T.Vector3(.41*w,.26*h,1.55*perch.z);
   const anchors={
     rightFlight:[.33*w,.15*h,-.086],
@@ -100,12 +100,23 @@ function wake(parent,params){
  const o=new T.Mesh(geo,material);parent.add(o);
  return o;
 }
-const point=p=>new T.Vector3(...p);
-const channel=new T.CatmullRomCurve3([berth,[.76,0,-2.53],[.35,0,-3.68],[.6,0,-5.1],[.36,0,-6.38],[.57,0,-8.45],[1.12,0,-11.8],[1.56,0,-18],[2.18,0,-28]].map(([x,y,z])=>point([x,WATER,z])));
-const approach=new T.CatmullRomCurve3([[3.15,0,-2.82],[2.44,0,-2.13],berth].map(([x,y,z])=>point([x,WATER,z])));
+const atWater=([x,,z])=>new T.Vector3(x,WATER,z);
+const approach=new T.CatmullRomCurve3([[3.15,0,-2.82],[2.44,0,-2.13],berth].map(atWater));
+// Curve away through the open water to the right of the puzzle. Fit the
+// channel once to the stage depth. A lean must still give true parallax.
+function outlet(depth) {
+ const path=[atWater(berth),atWater([1.435,0,-2.04])];
+ for(const [drift,z] of [[.94,-3.26],[1.03,-4.76],[1.06,-6.38],[1,-8.45],
+   [.91,-11.8],[.84,-18],[.78,-28]]) {
+   const x=drift*berth[0]*(1.55-z*depth)/(1.55-berth[2]*depth);
+   path.push(new T.Vector3(x,WATER,z));
+ }
+ return new T.CatmullRomCurve3(path);
+}
 export function passage(root,params,illuminate){
+ const channel=outlet(params.metric.value.z);
  const shape=skiff();
- const boat=install(root,shape,params,false,'hull'),echo=install(root,shape,params,true,'hull');
+ const boat=install(root,shape,params,false),echo=install(root,shape,params,true);
  boat.name='Wetland skiff';
  const pose=new T.Object3D(),vial=new T.Object3D();
  const axis=new T.Vector3(),cargo=new T.Vector3(),led=new T.Vector3();

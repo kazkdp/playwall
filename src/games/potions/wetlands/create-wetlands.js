@@ -1,6 +1,8 @@
 // The orchard owns the courier. All scenery and reflections use one
 // wall-local frame and clock, independent of the current rack.
 import { Color, Group, Matrix4, Sphere, Vector2, Vector3 } from 'three';
+import valleyUrl from '../art/spring-valley.webp?url';
+import { windowFit } from '../lily-fit.js';
 import { sky } from './sky.js';
 import { banks } from './banks.js';
 import { lamps } from './paint.js';
@@ -11,7 +13,12 @@ export function createWetlands(stage, width, height, magic) {
   root.name = 'Apothecary wetlands';
   const { scale } = wetlandFit(width, height);
   root.scale.copy(scale);
+  const {span,rise,top}=windowFit(width,height);
   const params = {
+    metric: { value: scale },
+    aperture: { value: new Vector3(span/width,top/height,rise/height) },
+    front: magic.front, wind: magic.wind, impact: magic.impactAge,
+    pollen: magic.nectarLight, season: magic.season,
     size: { value: new Vector2(width / scale.x, height / scale.y) },
     level: { value: WATER },
     clock: { value: 0 },
@@ -23,11 +30,7 @@ export function createWetlands(stage, width, height, magic) {
     bottle: { value: new Matrix4() },
   };
   const sites = [];
-  const evening = sky(root, {...params,
-    waterScale: { value: new Vector2(scale.x, scale.z) },
-    cup: magic.heartCentre, pollen: magic.nectarLight,
-    spread: magic.lilyScale, impact: magic.impactAge,
-  });
+  const painting=sky(root,params,valleyUrl);
   banks(root, params, sites);
   const journey = passage(root, params, lamps(root, params, sites));
   // Every fragment is clipped to this opening. Cull the entire bank,
@@ -62,7 +65,7 @@ export function createWetlands(stage, width, height, magic) {
       });
       for (const geometry of geometries) geometry.dispose();
       for (const material of materials) material.dispose();
-      evening.dispose();
+      painting.dispose();
       root.clear();
     },
   };

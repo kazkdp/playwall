@@ -64,7 +64,7 @@ export class Paint{
 }
 
 // Reflect the painted miniature in geometry. No second camera, light or framebuffer.
-export function install(parent,g,params,mirror=false,moving='',swamp=false){
+export function install(parent,g,params,mirror=false){
  const mat=new T.ShaderMaterial({uniforms:params,side:T.DoubleSide,
  vertexShader:`
    attribute vec3 dye;
@@ -75,15 +75,12 @@ export function install(parent,g,params,mirror=false,moving='',swamp=false){
    void main(){
      ${localEye} wp=position;
      col=dye;
-     ${moving==='hull'?`
        if(wp.y>1.){
          wp.y-=2.;
          wp=(bottle*vec4(wp,1.)).xyz;
          if(dye.b>.9&&dye.r<.1)col=dyeLight;
        }else wp=(hull*vec4(wp,1.)).xyz;
-     `:''}
      height=wp.y-level;
-     ${swamp?'wp.x+=max(height-.065,0.)*.045*sin(clock*1.27+position.x*4.+position.z*2.);':''}
      ${mirror?'wp.y=2.*level-wp.y;':''}
      gl_Position=projectionMatrix*modelViewMatrix*vec4(wp,1.);
    }`,
@@ -99,7 +96,7 @@ export function install(parent,g,params,mirror=false,moving='',swamp=false){
      vec3 ink=col;
      float grain=fract(sin(dot(floor(wp.xy*vec2(320.,470.)),vec2(134.3,81.31)))*149.837);
      float warm=smoothstep(.64,1.,ink.r);
-     vec3 haze=mix(vec3(.31,.36,.52),vec3(.72,.55,.66),smoothstep(5.,16.,d));
+     vec3 haze=mix(vec3(.35,.61,.61),vec3(.72,.856,.861),smoothstep(5.,16.,d));
      float mist=.48*smoothstep(1.9,10.,d)+.44*smoothstep(7.,21.,d);
      mist+=smoothstep(2.,8.,d)*.12*(1.-smoothstep(.0,.58,height));
      ink=mix(ink,haze,mist*(1.-.51*warm));
@@ -111,10 +108,9 @@ export function install(parent,g,params,mirror=false,moving='',swamp=false){
        if(crest>.95-.83*smoothstep(.1,1.36,height))discard;
        float thinning=smoothstep(.68,1.31,height)+.67*smoothstep(4.,12.,d);
        if(fract(crest*2.4+hit.y*6.)<thinning)discard;
-       ink=mix(vec3(.05,.139,.223),ink,(.79+.15*crest)*(1.-.74*smoothstep(.08,1.55,height)));
+       ink=mix(vec3(.196,.456,.493),ink,(.47+.18*crest)*(1.-.74*smoothstep(.08,1.55,height)));
        ink+=vec3(.036,.046,.063)*sin(w*.64);
      `:''}
-     ${moving==='hull'?'':'ink=vec3(.019,.036,.07)+ink*vec3(.69,.65,.73);'}
      gl_FragColor=vec4(ink,1.);
    }`
  });

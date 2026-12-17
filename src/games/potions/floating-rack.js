@@ -6,6 +6,7 @@ import {
 } from '@iwsdk/core';
 import { sculpt } from './harvest-art.js';
 import { shootBase } from './lily-fit.js';
+import { wizardWindow } from './wizard-window.js';
 import { textures, disposeTree } from '../kit.js';
 import { spring } from './breeze.js';
 import { homeSight } from './home-sight.js';
@@ -148,6 +149,9 @@ export function createFloatingRack({ pw, ph, space, ambience }) {
   const garden = createGarden(group, pw, ph, space, ambience);
 
   const protect=homeSight(group,garden.magic);
+  const frame=wizardWindow(pw,ph,garden.magic);
+  group.add(frame);
+  protect(frame);
   const home=garden.magic.home.value;
   const lanternL = makeHangingLantern(-1,pw,ph,home);
   const lanternR = makeHangingLantern(1,pw,ph,home);

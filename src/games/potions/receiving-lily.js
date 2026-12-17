@@ -1,9 +1,8 @@
 // A single indexed botanical mesh. Each petal has a curled rest pose and
 // an open pose. Both share the same heel, so the liquid never leaves its cup.
 import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, ShaderMaterial, Vector3 } from 'three';
-import { CUP_TILT, lilyFit, reed } from './lily-fit.js';
+import { CUP_TILT, lilyFit } from './lily-fit.js';
 import { HOME_FRAGMENT, HOME_VERTEX } from './room-garden.js';
-import { wetlandFit } from './wetlands/passage.js';
 import { SUN_DIRECTION } from './lighting.js';
 
 const {PI,sin,cos,pow,min,max}=Math, tau=2*PI;
@@ -14,7 +13,7 @@ export function lilyGeometry(w,h) {
   const xyz=[],opening=[],ink=[],st=[],idx=[];
   const tone=new Color();
   const gold=new Color(0xffac36),lime=new Color(0x7ab447);
-  const green=new Color(0x7ccb70),rose=new Color(0xff9daf);
+
   // st.xy runs across and along each blade. z identifies the tissue
   // and w phases the spread of light from the well towards the tips.
   function patch(m,n,kind,phase,paint) {
@@ -91,8 +90,8 @@ export function lilyGeometry(w,h) {
     drop(cup(.088*x,height-.021,.073*z),.0039*scale,1.32,0xffda54,2);
   }
 
-  // Split lily pads, upright blades and two small unopened flowers
-  // sit on the very same water plane as the skiff and its reflection.
+  // Split pads float inside the gold lip of the bowl. The two distant
+  // colonies are planted in the meadow, in the valley's coordinates.
   function bank(origin,x,z) {
     return new Vector3(origin.x+x*scale,water,origin.z+z*scale);
   }
@@ -106,54 +105,9 @@ export function lilyGeometry(w,h) {
       return [p,tone.multiplyScalar((.56+.34*t)*(.87+.14*sin(b*9)))];
     });
   }
-  function rush(o,a,height,span,seed) {
-    patch(4,9,4,seed,(u,t)=>{
-      const s=2*u-1, b=a+.44*t;
-      const r=span*(t*.37+.63*t*t);
-      const width=(.005+.012*height/.3)*s*(1-t**3);
-      const p=bank(o,r*cos(a)-width*sin(b),r*sin(a)+width*cos(b));
-      p.y+=scale*height*t*(1+.19*sin(PI*t)-.036*s*s);
-      return [p,tone.setHex(0x103c51).lerp(green,t*t)
-        .multiplyScalar(.53+.26*cos(a)+.17*(1-s*s))];
-    });
-  }
-  function bud(o,size) {
-    for(let i=0;i<7;i++) {
-      const a=i*tau/7;
-      patch(5,7,0,.68,(u,t)=>{
-        const s=2*u-1;
-        const r=size*(.16+.26*sin(PI*t)+.07*t);
-        const v=.256*size*s*sin(PI*t);
-        const p=bank(o,cos(a)*r-sin(a)*v,sin(a)*r+cos(a)*v);
-        p.y+=scale*size*t*(1+.23*cos(5*a));
-        return [p,tone.setHex(0x813669).lerp(rose,t)];
-      });
-    }
-    const p=o.clone();
-    p.y+=.83*scale*size;
-    drop(p,scale*size*.18,1.37,0xffcf50,2);
-  }
-  const left=bank(heart,-.071,-.13),right=reed(w,h,1).getPointAt(0);
-  pad(bank(heart,-.078,.026),.151,2.45,0);
-  pad(bank(heart,.095,-.013),.135,.68,1);
-  pad(bank(heart,-.013,.117),.099,1.16,2);
-  pad(bank(left,.18,-.12),.093,-.84,3);
-  pad(bank(left,.29,-.18),.057,1.32,4);
-  pad(right,.095,.63,5);
-  pad(bank(right,-.096,.048),.053,2.15,6);
-  // On Pocket the courier passes just above the far reeds. Keep the
-  // whole blade, including its bowed tip, below the approach.
-  const flightY=wetlandFit(w,h).anchors.rightFlight[1];
-  const farHeight=min(.111,(flightY-water-.074)/(1.55*scale));
-  for(const [side,o] of [[-1,left],[1,right]]) {
-    for(let i=0;i<(side<0?17:10);i++) {
-      const a=2.4*i;
-      const at=bank(o,.05*cos(a),-.109+.085*sin(a));
-      rush(at,a,(side<0?.22:farHeight)*(.91+.52*sin(i*6.89)),.053+.064*(.5+.5*sin(i*5)),i);
-    }
-  }
-  bud(bank(left,.18,-.12),.077);
-  bud(bank(right,-.05,.035),.063);
+  pad(bank(heart,-.096,.004),.106,2.45,0);
+  pad(bank(heart,.099,-.014),.105,.68,1);
+  pad(bank(heart,-.023,.057),.079,1.16,2);
   const geo=new BufferGeometry();
   for(const [name,data,n] of [['position',xyz,3],['release',opening,3],['tint',ink,3],['organ',st,4]])
     geo.setAttribute(name,new Float32BufferAttribute(data,n));
@@ -171,7 +125,7 @@ export function plantLily(room,w,h,magic) {
       ${HOME_VERTEX}
       attribute vec3 release,tint;
       attribute vec4 organ;
-      uniform float time,impactAge,lilyScale,wind;
+      uniform float time,impactAge,lilyScale;
       uniform vec3 heartCentre,nectarLight;
       varying vec3 pigment,normalAtRest,ray,emission;
       varying vec4 pattern;
@@ -184,7 +138,6 @@ export function plantLily(room,w,h,magic) {
         vec3 p=position+release*(breath+(1.-breath)*envelope);
         vec3 d=(p-heartCentre)/lilyScale;
         float nearness=1.-smoothstep(.105,.315,length(d));
-        if(organ.z>3.5) p.x+=.014*lilyScale*t*t*sin(wind*1.6+organ.w);
         pattern=organ;
         pigment=tint;
         normalAtRest=normal;
@@ -225,11 +178,8 @@ export function plantLily(room,w,h,magic) {
           if(pattern.z>1.5) c+=vec3(.49,.24,.035)*(.54+rim+wave);
         } else {
           float edge=smoothstep(.88,1.,t);
-          float rib=1.-smoothstep(.018,.095+fwidth(s),s);
-          if(pattern.z<3.5) {
-            float q=fract(9.*s+.04*sin(t*4.));
-            rib=(1.-smoothstep(.012,.09,min(q,1.-q)))*(1.-smoothstep(.01,.05,fwidth(s)));
-          }
+          float q=fract(9.*s+.04*sin(t*4.));
+          float rib=(1.-smoothstep(.012,.09,min(q,1.-q)))*(1.-smoothstep(.01,.05,fwidth(s)));
           c+=vec3(.063,.094,.024)*(.47*edge+rib*.75);
           c+=vec3(.013,.061,.094)*rim*rim;
           c+=emission*(.13+.46*wave)*(.3+rib+.62*edge);
