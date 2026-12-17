@@ -16,6 +16,7 @@ import { createWisps } from './wisps.js';
 import oakUrl from './art/TreeHero.glb?url';
 import surfaceUrl from './art/oak-surface.webp?url';
 import stonesUrl from './art/BouldersKit.glb?url';
+import platesUrl from './art/oak-plates.webp?url';
 import reliefUrl from './art/oak-grain.webp?url';
 import barkUrl from './art/bark.webp?url';
 
@@ -42,10 +43,18 @@ export function createGarden(room,w,h,space,ambience) {
   bark.wrapS=bark.wrapT=RepeatWrapping;
   const relief=load(reliefUrl,false);
   relief.wrapS=relief.wrapT=RepeatWrapping;
-  // Surface detail is optional and can arrive during play. Never hold the
-  // first rack or the GLB swap for the larger data texture.
+  // Both detail maps are optional. Each fades in independently and
+  // neither blocks the first rack or the GLB swap.
   let released=false;
   const oakSurface={value:null},oakDetail={value:0};
+  const oakPlates={value:null},plateDetail={value:0};
+  const plates=loader.load(platesUrl,tex=>{
+    if(!released && tex.image.width===1024 && tex.image.height===1024) oakPlates.value=tex;
+  },undefined,()=>console.warn('Potion Pour is using the original bark relief'));
+  plates.colorSpace=NoColorSpace;
+  plates.flipY=false;
+  plates.wrapS=plates.wrapT=RepeatWrapping;
+  plates.anisotropy=4;
   const surface=loader.load(surfaceUrl,tex=>{
     if(!released && tex.image.width===2048 && tex.image.height===2048) oakSurface.value=tex;
   },undefined,()=>console.warn('Potion Pour is using the base oak finish'));
@@ -56,7 +65,7 @@ export function createGarden(room,w,h,space,ambience) {
   const lighting = createLighting(w,h,effects.params.sunlight);
   const updateWind = breeze();
   const magic = {
-    bakedOak:{value:false},oakSurface,oakDetail,
+    bakedOak:{value:false},oakSurface,oakDetail,oakPlates,plateDetail,
     lampL:{value:new Vector3()},lampR:{value:new Vector3()},
     flameL:{value:new Color()},flameR:{value:new Color()},
     oakGrain:{value:relief},
@@ -116,6 +125,7 @@ export function createGarden(room,w,h,space,ambience) {
     },
     update(dt,head,bottles,hands,pouring,celebrating) {
       const age = magic.time.value += dt;
+      if(oakPlates.value) plateDetail.value=min(1,plateDetail.value+dt*3);
       if(oakSurface.value) oakDetail.value=min(1,oakDetail.value+dt*3);
       trackHands(magic.grips.value,hands,dt);
       if (head?.isVector3) magic.head.value.copy(head);
@@ -169,6 +179,8 @@ export function createGarden(room,w,h,space,ambience) {
       released=true;
       oakSurface.value=null;
       surface.dispose();
+      oakPlates.value=null;
+      plates.dispose();
     },
   };
 }

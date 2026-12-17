@@ -105,13 +105,13 @@ export function undergrowth(w,h,space,sample,xyz,uv,index,tint,anchors) {
   function shelf(x,y,side,size,seed) {
     const z=sample(x,y);
     if(z<-.044) return;
-    const profile=[[0,-.21],[.74,-.15],[1,-.04],[.975,.058],[.88,.091],[.48,.26],[0,.21]];
-    grid(14,6,(u,v)=>{
-      const a=(u-.5)*3.53, [radius,dy]=profile[Math.round(v*6)];
-      const lip=radius*(1+.056*sin(7*a+seed)+.047*cos(3*a));
-      const dx=lip*sin(a),rise=dy+.082*dx*side+.043*lip*cos(5*a+seed);
+    const profile=[[0,-.19],[.57,-.15],[.93,-.062],[1,.005],[.925,.057],[.72,.126],[.37,.255],[0,.22]];
+    grid(20,7,(u,v)=>{
+      const a=(u-.5)*3.53, [radius,dy]=profile[Math.round(v*7)];
+      const lip=radius*(1+.043*sin(7*a+seed)+.091*cos(3*a+seed));
+      const dx=lip*sin(a),rise=dy+.053*dx*side+.027*lip*cos(5*a+seed);
       point(x+size*(dx+.24*side*lip),y+size*rise,z-.007+size*.86*lip*cos(a),
-        radius,-6-v,0xffb34b,.63+.22*dx+.16*sin(a*19)*lip);
+        radius,-6-v,0xffdd90,.68+.15*dx+.102*sin(a*19)*lip);
     },true);
   }
   // Look for a visible stone lip with continuous support on both sides.
@@ -156,9 +156,15 @@ export function undergrowth(w,h,space,sample,xyz,uv,index,tint,anchors) {
   if(anchors) {
     lip=true;
     oakMoss(anchors,w,h,point,grid);
+    // Let the glade climb one of the outer root saddles. Limit
+    // forward growth to the low section, below the playable glass.
+    const bed=anchors.socket(.46,-.50,.16);
+    if(bed && w>1.2 && h>.86) {
+      fern(bed.x,bed.y,.096*k,-1,3,bed.z);
+      const foot=anchors.contact(bed.x+.031*k,bed.y-.021*k);
+      if(foot) bouquet(foot.x,foot.y,foot.z,.108*k,1,4);
+    }
     lip=false;
-    // Seat the amber bracket group and
-    // root fronds using the same fitted bark as the pouring hollow.
     const root=anchors.socket(.365,-.44,.11);
     if(root) {
       lip=true;
@@ -221,25 +227,25 @@ function oakMoss(anchors,w,h,point,grid) {
   const scale=min(1.18,w/1.85,h/1.3);
   const n=new Vector3(),axis=new Vector3(),down=new Vector3(),p=new Vector3();
   const rows=[
-    [-.733,.158,-.549,.082,.166],[-.572,.072,-.376,.080,.099],
+    [-.731,.157,-.549,.085,.166],[-.572,.095,-.376,.080,.099],
     [-.422,.071,-.335,.103,.018],[-.208,.321,-.020,.195,.021],
     [-.025,.19,.159,.214,.024],[.296,.307,.482,.391,-.038],
     [.492,.379,.56,.431,-.04],[.606,.271,.706,.297,.16],
     [-.535,-.433,-.417,-.562,.19],[-.272,-.391,-.184,-.465,.173],
     [.305,-.343,.472,-.458,.12],[.485,-.462,.684,-.552,.10],
-    [.143,-.56,.236,-.613,.089],[-.622,-.529,-.741,-.586,.077],
+    [-.622,-.529,-.741,-.586,.077],
   ];
   for(const [j,[x,y,tx,ty,z]] of rows.entries()) {
     const heel=anchors.socket(x,y,z),toe=anchors.socket(tx,ty,z);
     if(!heel || !toe) continue;
-    const count=min(15,Math.ceil(heel.distanceTo(toe)/(.015*scale)));
+    const count=min(10,Math.ceil(heel.distanceTo(toe)/(.023*scale)));
     for(let i=0;i<count;i++) {
       const u=(i+.5)/count,seed=j*77+i*23.5;
       const cx=heel.x+(toe.x-heel.x)*u;
-      const cy=heel.y+(toe.y-heel.y)*u+.008*scale*sin(seed);
+      const cy=heel.y+(toe.y-heel.y)*u+scale*(.012*sin(seed)+.008*cos(u*7+j));
       const seat=anchors.contact(cx,cy,n);
       if(!seat || n.y<-.18 || seat.z<-.19) continue;
-      const radius=scale*(.010+.019*sin(PI*u)+.006*sin(seed*1.3));
+      const radius=scale*(.014+.016*sin(PI*u)+.008*sin(seed*1.3));
       const reach=radius*1.3;
       if(seat.y-reach< -h/2 || seat.z+reach>.287) continue;
       if(Math.abs(seat.x-anchors.heart.x)<.095+reach &&
@@ -248,15 +254,32 @@ function oakMoss(anchors,w,h,point,grid) {
       axis.set(toe.x-heel.x,toe.y-heel.y,0);
       axis.addScaledVector(n,-n.dot(axis)).normalize();
       down.crossVectors(n,axis);
-      const shade=i%3===0?0x7e902d:0x607621;
-      grid(8,3,(s,t)=>{
+      // Low, ragged mats go into the wood along the outer ring.
+      // Break the contour with little pairs of brighter sporophytes.
+      const shade=i%3===0?0x87922b:0x657823;
+      const height=.27+.1*sin(seed*2);
+      function tuft(s,t) {
         const a=tau*s,tilt=PI*t;
-        const spread=radius*sin(tilt)*(1+.12*cos(3*a+seed)+.13*sin(2*a-seed));
-        p.copy(seat).addScaledVector(axis,spread*cos(a)*1.16)
-          .addScaledVector(down,spread*sin(a)*.75)
-          .addScaledVector(n,radius*(.46*cos(tilt)-.10));
-        point(p.x,p.y,p.z,s,-4-t,shade,(.56+.29*n.y+.14*sin(seed))*(1.12-.94*t));
+        const spread=radius*sin(tilt)*(1+.17*cos(3*a+seed)+.16*sin(2*a-seed));
+        p.copy(seat).addScaledVector(axis,spread*cos(a)*1.13)
+          .addScaledVector(down,spread*sin(a)*.84)
+          .addScaledVector(n,radius*(height*cos(tilt)-.043+.086*sin(5*a+seed)*sin(tilt)));
+      }
+      grid(9,3,(s,t)=>{
+        tuft(s,t);
+        point(p.x,p.y,p.z,s,-4-t,shade,(.7+.26*n.y+.14*sin(seed))*(1.15-.98*t));
       },true);
+      for(let shoot=0;shoot<8;shoot++) {
+        const a=seed+shoot*2.4;
+        tuft(a/tau,.14+.09*sin(shoot*3.6));
+        const span=radius*(.09+.052*sin(a*17)),x=p.x,y=p.y-.08*radius,z=p.z-.08*radius;
+        grid(1,1,(u,v)=>{
+          const rise=radius*(.44+.20*cos(a*11))*v;
+          const offset=span*(1-2*u)*(1-.91*v)+.42*rise*cos(a);
+          point(x+offset+.58*rise*n.x,y+rise*(.54+.46*n.y),z+.56*rise*n.z+sin(a)*offset,
+            0,-3,0xb3b840,.22+v*(.54+.29*cos(a)));
+        });
+      }
     }
   }
 }

@@ -92,6 +92,8 @@ export function fitOak(source,w,h,space) {
   const map=oakMapping(w,h,space);
   const geo=source.clone();
   geo.userData.barkIndex=trunkFaces(source);
+  // Keep grain, knots and colonies in continuous, undeformed coordinates.
+  geo.setAttribute('cambium',source.attributes.position.clone());
   const {position,normal,tangent}=geo.attributes;
   const p=new Vector3(),n=new Vector3(),t=new Vector3();
   for(let i=0;i<position.count;i++) {

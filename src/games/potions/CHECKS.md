@@ -10,7 +10,7 @@ npm test
 npm run build
 ```
 
-- All 66 Potion Pour tests and 196 project tests passed. The counts overlap. The geometry tests load the shipped oak and slate and check the procedural branches against the swept volumes of the rack slots. Node supplies synthetic texture metadata, so check image decoding in WebGL too.
+- The latest tree pass ran all 66 Potion Pour tests. The previous PP15 integration also passed 196 project tests. The counts overlap. The geometry tests load the shipped oak and slate and check the procedural branches against the swept volumes of the rack slots. Node supplies synthetic texture metadata, so check image decoding in WebGL too.
 - Select Potion Pour on Hero (1.85 × 1.30 m), Compact (1.10 × 0.66 m) and Pocket (0.60 × 0.40 m). Check the carved oak and slate. The game ignores previous scene parameters.
 
 ### Historical baseline on PP13 (e621b55)
@@ -32,12 +32,23 @@ The archived PP14 checker at `a688cd99` accepts the original PP15 GLB. Run it be
 | TreeHero.glb (source) | 1,041,116 | 29,800 | `813bd9757458704da9300f39504cf026afa2090c94b032b6dc9b93f1bf750f0b` |
 | TreeHero.glb (runtime) | 1,320,272 | 29,800 | `c6038c82fdc8b849c7471f0b4cdcdbcd9d16b60ae5b384604807406f667f7286` |
 | oak-surface.webp | 6,560,740 | — | `27dec2647ff92d62fc2c83c577bf8d048d244913dd4a87f96f4069c24451fea9` |
+| oak-plates.webp | 714,914 | — | `c232b8ed0bef61b85c7d1baa02adb8287099064fcd8970e26db6d81ae022d9e5` |
 | BouldersKit.glb | 666,348 | 4,256 across six solids | `23a999a98623974a46d05c97734570a3fff5561ffa715be59b27371697694adb` |
 
 - The embedded colour image and all 89,400 triangle corners matched the source by position, UV and normal. All four packed channels round-tripped losslessly. The 46 extra vertices split tangent seams. Inspect the deep root folds in stereo for minor UV overlaps noted by the artist.
 - At 88 combinations of width and height under a low ceiling, all fitted tangent frames stayed orthogonal and all lamp, crystal and shoot sockets reached wood. Sill gaps ranged from 0.050 to 0.485 mm.
 - Desktop WebGL2 with real asset loading and simulated entities reached rack 11 in ten demo solves on both Hero and Pocket, with two deliveries and a third in flight. The Home pull interior stayed clear in 48 simulated eye views, excluding the one-pixel antialiased border.
 - The game also advanced with the surface texture blocked or delayed. On exit, blocked, in-flight and delayed loads each settled at zero geometries and two shared textures. Quest performance and stereo appearance remain unverified.
+
+### Three.js oak finish
+
+Run `node src/games/potions/bark-plates.mjs` with Sharp to regenerate the extra 1024 × 1024 repeat. Red carries the plate tone, green and blue carry slopes and alpha carries the independent moss field. Sample as data with flipY disabled. The three samples reuse one texture. The underlying GLB and tangent map are unchanged.
+
+- Check the fork transitions, end grain and moss in both eyes. The raised edges are shaded relief. The trunk silhouette still comes from PP15. Inspect the hollow lip, low root fronds and the two smaller leaf clusters when leaning to either side.
+- The production build and all 66 Potion Pour tests passed. A separate sweep used widths from 0.60 to 2.80 m and heights from 0.40 to 1.80 m with the ceiling 58 mm above the opening. The garden cleared the hollow jet and swinging crystal boxes on all 88 layouts.
+- Chromium WebGL2 with simulated input, real assets and no scan reached rack 11 after ten demo solves at both sizes. From (0, 0.25, 2.46) m, vertical FOV 40°, 1632 × 1120, the Hero scene submitted 97 calls and 272,786 triangles. Pocket submitted 97 calls and 253,222 triangles. These are one-eye desktop counts. The Home pull interior stayed clear across 48 simulated eye views after the tenth solve.
+- With the plate request blocked or delayed on Pocket, a demo solve advanced to rack 2. After a delayed response the change was measurable at 640 × 440. The fine relief is harder to resolve in a 256 × 176 thumbnail. Blocked, delayed and interrupted loads all exited with zero geometries and two shared textures.
+- The new detail adds about 5.33 MiB as RGBA8 with mipmaps. Check sustained Quest frame pacing during a mature delivery.
 
 ## Harvest model
 

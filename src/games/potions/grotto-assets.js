@@ -6,7 +6,7 @@ import { grottoStone, ROCKS, slateKit } from './grotto-shape.js';
 import { fittedGarden } from './grotto-ferns.js';
 import { PORTAL_CLIP } from './grotto.js';
 import { ORCHARD_SPILL } from './oak-material.js';
-import { ANCIENT_OAK, OAK_FRAME } from './ancient-oak.js';
+import { ANCIENT_OAK, OAK_FRAME, OAK_GRAIN } from './ancient-oak.js';
 import { CANOPY_LIGHT } from './lighting.js';
 import { homeSight } from './home-sight.js';
 
@@ -51,6 +51,7 @@ function surface(geo,atlas,magic,oak) {
           attribute vec4 tangent;
         #endif
         ${OAK_FRAME}
+        ${OAK_GRAIN}
       #endif
       uniform float wind;
       varying vec2 st;
@@ -69,6 +70,7 @@ function surface(geo,atlas,magic,oak) {
         float patchLight=sunPatch(p,wind);
         key=1.23*(lantern(lampL-p,flameL)+lantern(lampR-p,flameR));
         #ifdef OAK
+          grainLayout();
           woodN=normal;
           woodT=tangent;
           dapple=patchLight;

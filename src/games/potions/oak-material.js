@@ -97,9 +97,11 @@ export const OAK = /* glsl */ `
     float tip=-1.-st.y;
     vec3 leaf=bladeColour(tint,vec2(st.x,tip),frost);
     float lift=.5+.5*n.y;
-    vec3 light=mix(vec3(.31,.49,.51),vec3(1.19,1.08,.72),lift);
+    vec3 light=mix(vec3(.24,.37,.40),vec3(1.21,1.12,.74),lift);
     float sun=key*key*(.25+.75*tip);
-    return leaf*(light+vec3(.42,.32,.14)*sun)
-        +vec3(.042,.056,.008)*back*back*tip+reflected*(.28+.24*back);
+    float canopy=smoothstep(.017,.162,tint.g);
+    vec3 edge=mix(vec3(.157,.104,.011),vec3(.018,.072,.089),smoothstep(-.2,.4,pos.x));
+    return leaf*(light+vec3(.62,.49,.20)*sun)*(.66+.34*canopy)
+        +edge*back*back*tip+reflected*(.28+.24*back);
   }
 `;
