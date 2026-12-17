@@ -1,6 +1,6 @@
 # Heartwood
 
-Kas's living-tree version of Potion Pour (2026-12-17), copied from Elixir Grove. Id `heartwood`, folder `src/games/heartwood/`, order 98. Never import from or edit `src/games/potions/` or `src/games/elixir-grove/`.
+The potion game (2026-12-17): Kas's living-tree version of Potion Pour. Potion Pour and Elixir Grove were removed (Kas 19:28), so this is the only one. Id `heartwood`, folder `src/games/heartwood/`, order 98.
 
 ## The idea (Kas)
 No world through the wall. The wall becomes ONE magical tree standing in the room; everything happens in front of it. Each potion that reaches the tree makes it "explode" with that potion's light, which drives the growth; the canopy and vines close round the player level by level until they are inside the tree. Neither real nor fake: magic. Bird destination doesn't matter yet.
