@@ -4,7 +4,7 @@ import {Paint,install} from './paint.js';
 const {PI,sin,cos,abs,pow}=Math;
 const TAU=PI*2;
 const timber=0x432938,ochre=0xae5941,ink=0x191a32,brass=0xd88c4c,paper=0xffcc78;
-export function banks(parent,params,lamps,fit){
+export function banks(parent,params,lamps){
  const b=new Paint(),r=rng(82537),water=params.level.value;
  const foliage=rng(4397);
  function light(x,y,z,w=.054,reflect=true){
@@ -194,15 +194,6 @@ export function banks(parent,params,lamps,fit){
      lamps.push([x,y+.066,z+.061,.274,.81]);
    }
  }
- // Timber mooring with a worn, flat cap. Include it in the same two
- // bank draws as the houses, including its reflection below the water.
- const {scale,roost}=fit;
- const [x,y,z]=roost.nest.map((v,i)=>v/scale.getComponent(i));
- const radius=Math.min(.095,.027/scale.x);
- b.line(0x663334,[x,water-.01,z],[x,y-.027,z],radius*.83,radius*.72,10);
- b.line(0xc68648,[x,y-.065,z],[x,y-.044,z],radius*.84,radius*.84,10);
- b.box(0x663935,x,y-.021,z,2*radius,.042,2*radius);
- b.box(0xdd9048,x,y-.006,z,2.05*radius,.012,2.05*radius);
  const g=b.geo();install(parent,g,params);
  // Only the low bank can still be seen in the reflection. Keep the same
  // vertex buffers and a short index for it, with no separate render pass.

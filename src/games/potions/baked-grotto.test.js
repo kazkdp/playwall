@@ -7,6 +7,7 @@ import {
   SRGBColorSpace, Texture, Triangle, Vector3,
 } from 'three';
 import { gardenPaths, growGarden, homeLane } from './vines.js';
+import { FORK_TIME, TRAVEL } from './vine-routes.js';
 import { computeRackLayout } from './layout.js';
 import { fittedGarden } from './grotto-ferns.js';
 import { fitOak, oakAnchors } from './oak-fit.js';
@@ -19,16 +20,17 @@ import { stageOak } from './grotto-assets.js';
 const sizes=[[1.85,1.30],[1.1,.66],[.6,.4],[1.1,.54],[.7,1.6],[2.8,.4],
   [.6,1.8],[2.8,1.8],[.819,.639],[.82,.639],[.82,.64],[1.34,.92]];
 
-test('the left bank scales the four lining rings and nectar pool together',()=>{
+test('the inward-facing hollow keeps all four lining rings and the pool aligned',()=>{
   const master=new Vector3(...wallFit(MASTER_W,MASTER_H).heart);
   for(const [w,h] of sizes) {
     const bank=bankOak(w,h);
+    assert.ok(bank.heart.x>-.5*w && bank.heart.x<-.27*w);
     for(const [r,y] of [[.76,-.058],[.902,-.025],[.981,-.008],[1.035,.002]]) {
       for(let i=0;i<56;i++) {
         const a=i*Math.PI/28;
         const p=new Vector3(.078*r*Math.cos(a),y,.06*r*Math.sin(a));
         const onWood=bank.point(...p.clone().add(master).toArray());
-        const inPool=p.multiplyScalar(bank.scale).add(bank.heart);
+        const inPool=p.setX(-p.x).multiplyScalar(bank.scale).add(bank.heart);
         assert.ok(onWood.distanceTo(inPool)<1e-10);
       }
     }
@@ -56,7 +58,7 @@ test('fitted oak stays grounded below a low ceiling and keeps a single connected
       n.fromBufferAttribute(normal,i);
       t.fromBufferAttribute(tangent,i);
       assert.ok(Math.abs(n.dot(t))<1e-5 && Math.abs(t.lengthSq()-1)<1e-5);
-      assert.equal(Math.abs(tangent.getW(i)),1);
+      assert.equal(tangent.getW(i),-source.attributes.tangent.getW(i));
     }
   }
 });
@@ -144,7 +146,7 @@ function unobstructed(geo,boxes,label) {
   }
 }
 
-test('wetland oak keeps its hardware clear of the rack, jet and courier landing',async()=>{
+test('wetland oak keeps its hardware clear of the rack, jet and courier approach',async()=>{
   const source=(await models('TreeHero')).get('Oak');
   for(const [w,h] of sizes) {
     const id=w+' × '+h,fit=wetlandFit(w,h);
@@ -164,9 +166,9 @@ test('wetland oak keeps its hardware clear of the rack, jet and courier landing'
     });
     const jet=new Box3().setFromCenterAndSize(bank.heart.clone().add(new Vector3(0,.07,0)),
       new Vector3(.066*bank.scale,.14,.066*bank.scale));
-    const landing=new Box3().setFromCenterAndSize(new Vector3(...fit.roost.nest).add(new Vector3(0,.026,0)),
-      new Vector3(.051,.058,.05));
-    for(const geo of [oak,garden]) unobstructed(geo,[jet,landing,...swept],id);
+    const approach=new Box3().setFromCenterAndSize(new Vector3(...fit.anchors.rightFlight),
+      new Vector3(.16,.13,.14));
+    for(const geo of [oak,garden]) unobstructed(geo,[jet,approach,...swept],id);
     for(const eye of [-2,2]) for(let n=3;n<=8;n++) {
       const {slots}=computeRackLayout(n,w,h,eye);
       for(const {x,y,z,scale} of slots) {
@@ -212,9 +214,25 @@ test('late oak fitting preserves every joint, tangent and active harvest across 
     const routes=paths.flatMap(path=>path.shoots.map(s=>s.route).filter(Boolean));
     const ends=()=>routes.map(route=>[route.split,route.getPointAt(0),route.getPointAt(1)]);
     vines.seat([fallback]);
+    function checkFlow() {
+      for(const route of routes) {
+        assert.ok(route.barkEnd>0 && route.barkEnd<route.split);
+        assert.equal(route.pulseAt(0),0);
+        assert.ok(Math.abs(route.pulseAt(FORK_TIME)-route.barkEnd)<1e-7);
+        let last=0;
+        for(let i=1;i<128;i++) {
+          const d=route.pulseAt(TRAVEL*i/128);
+          assert.ok(d>=last && d<1);
+          last=d;
+        }
+        assert.equal(route.pulseAt(TRAVEL),1);
+      }
+    }
+    checkFlow();
     const before=position.array.slice(),joints=joint.array.slice(),tips=ends(),count=geo.drawRange.count;
     const progress=magic.unfurled.value.slice();
     vines.seat([oak]);
+    checkFlow();
     const centres=joint.array.slice(),vertices=position.array.slice();
     const directRoom=new Group(),direct=growGarden(directRoom,gardenPaths(w,h),magic,null);
     direct.seat([oak]);

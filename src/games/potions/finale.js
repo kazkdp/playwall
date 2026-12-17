@@ -1,7 +1,7 @@
 // The orchard outlives a single rack. Only the first stage needs the
 // playable bottle. Everything after the pour belongs to the room.
 import { Color, Vector3 } from '@iwsdk/core';
-import { TRAVEL, sapDistance } from './vine-routes.js';
+import { TRAVEL, FORK_TIME } from './vine-routes.js';
 import { clearView, sway } from './vines.js';
 import { harvestArt } from './harvest-art.js';
 import { orchard, FEED, FLIGHT, PLUCK, CLEAR, ARRIVE, DEPART, SETTLE, BOTTLES_PER_FRUIT, BLOOM } from './harvest-cycle.js';
@@ -22,7 +22,6 @@ export function createFinale(parent,w,h,space,audio,rack,setGrabbable,wetlands) 
   const dye=new Color(), point=new Vector3(), grip=new Vector3();
   // After picking, keep a fine trace in the grain until the next
   // harvest. Store only the colour and id, never the old bottle.
-  const nest=new Vector3(...fit.roost.nest);
   const grain=magic.sap.value.map(()=>({hex:0,id:-1}));
   const stages=new Float32Array(grain.length);
   const events={
@@ -35,7 +34,7 @@ export function createFinale(parent,w,h,space,audio,rack,setGrabbable,wetlands) 
     drink(){audio.drink(seat);},
     retire({bottle:b}){ b.root.visible=false; b.visualFillOverride=0; },
     ripen(j){audio.bellflower(branches.get(j.slot).path.getPointAt(1,point),j.note);},
-    depart(j){audio.courierCall(nest,j.note);},
+    depart(j){audio.courierCall(fit.roost,j.note);},
     pluck(j){
       j.previous=grain[j.slot];
       grain[j.slot]={hex:j.hex,id:j.id};
@@ -90,15 +89,25 @@ export function createFinale(parent,w,h,space,audio,rack,setGrabbable,wetlands) 
       dye.setHex(hex);
       let spill;
       if(feed) {
-        const d=branch.route.travel(sapDistance(elapsed));
+        const d=branch.route.pulseAt(elapsed);
+        if(elapsed>=FORK_TIME && !feed.litCrown) {
+          // Carry the poured colour across rack changes. A queued dose
+          // cannot illuminate the leaves until its own sap actually rises.
+          const [fresh,prior]=magic.leafFlash.value;
+          prior.copy(fresh);
+          fresh.set(dye.r,dye.g,dye.b,t-(elapsed-FORK_TIME));
+          feed.litCrown=true;
+        }
         if(lights<2 && elapsed<TRAVEL+.5) {
           const source=lights ? magic.sourceB : magic.sourceA;
           const glow=lights ? magic.glowB : magic.glowA;
           spill=source.value;
           branch.route.getPointAt(d,spill);
           sway(source.value,t,branch.route.flex(d),magic);
+          const beat=.5+.5*Math.cos(elapsed*10.6);
+          const lift=(1-ease(FORK_TIME-.27,FORK_TIME+.12,elapsed))*(.35+.88*beat);
           glow.value.set(dye.r,dye.g,dye.b).multiplyScalar(
-            ease(0,.16,elapsed)*(1-ease(TRAVEL-.41,TRAVEL+.5,elapsed)));
+            (1+lift)*ease(0,.16,elapsed)*(1-ease(TRAVEL-.41,TRAVEL+.5,elapsed)));
           lights++;
         }
         magic.growth.value=Math.max(magic.growth.value,.68*ease(0,.42,d));
@@ -163,7 +172,6 @@ export function createFinale(parent,w,h,space,audio,rack,setGrabbable,wetlands) 
       // Once clear of the stalk the courier carries its own frozen pose.
       if(j.trip>=CLEAR) courier.fly(j,j.pickup,t,1);
     }
-    if(!away) courier.rest(t,attentive);
     const priority=attentive || away ? 1 : flying ? .81 : magic.sapActive.value ? .66 : 0;
     const focus=magic.harvestFocus;
     focus.value+=(priority-focus.value)*(1-Math.exp(-dt*(priority>focus.value?5:1.65)));

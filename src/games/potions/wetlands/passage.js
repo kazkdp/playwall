@@ -15,10 +15,9 @@ export function wetlandFit(w,h) {
   const height=Math.max(.65*width,Math.min(1.18*width,.68*h));
   const scale=new T.Vector3(width,height,depth);
   const perch=new T.Vector3(...berth).multiply(scale);
-  // A low mooring post on the near right bank doubles as the bird's
-  // home. Keep the top and the bird in the same locked wall frame.
-  const nest=[.412*w,.088*h,-.143];
-  const roost={nest,scale:Math.min(.48,w*.34)};
+  // The courier comes out of the distant trees only when summoned.
+  // Stay above the roofs on the right, behind the point of handover.
+  const roost=new T.Vector3(.41*w,.26*h,1.55*perch.z);
   const anchors={
     rightFlight:[.33*w,.15*h,-.086],
     leftFlight:[-.136*w,.20*h,.52*perch.z-.09],

@@ -54,7 +54,7 @@ export const OAK_GRAIN = /* glsl */ `
     float axis=atan(1.02*sin(3.14*curl)+.89*step(.29,y)-.53*sin(3.14*back));
     across=vec4(cos(axis),-sin(axis),cos(turn),-sin(turn));
     // Moss follows exposed sills and collects in the low crotch. Keep
-    // the drier tips, carved opening and central rack comparatively clean.
+    // the drier tips, carved opening and central trunk comparatively clean.
     float ledge=1.-smoothstep(.016,.089,abs(y-.168-.55*abs(x)));
     float crook=(1.-smoothstep(.012,.078,abs(y-.088+.051*sin(9.*x))))*smoothstep(.24,.44,-x);
     float toes=smoothstep(.29,.51,-y)*smoothstep(.13,.48,abs(x));
@@ -98,8 +98,6 @@ export const ANCIENT_OAK = /* glsl */ `
     vec3 l=texture2D(oakPlates,grain.zw).rgb;
     vec2 drift=rest.xy+rest.z*vec2(.42,-.51);
     float grit=mix(.50,texture2D(oakPlates,drift*1.35).a,plateDetail);
-    float panel=(1.-smoothstep(.05,.22,abs(rest.y-.57*rest.x)))
-               *(1.-smoothstep(.11,.35,abs(rest.x)));
     vec3 h=(p-heartCentre)/treeScale;
     float basin=length(h.xz/vec2(.078,.060));
     float bowl=(1.-smoothstep(.91,1.43,basin))*(1.-smoothstep(.025,.095,abs(h.y)));
@@ -116,10 +114,11 @@ export const ANCIENT_OAK = /* glsl */ `
     // Ease the relief at the join between grain directions. Deep
     // cuts on two different axes would cross each other here.
     float fork=growth.x*(1.-growth.x);
-    float strength=(1.-.59*panel)*(1.-1.68*fork)*(1.-wear)*plateDetail;
+    float strength=(1.-1.68*fork)*(1.-wear)*plateDetail;
     float plate=mix(.56,mix(a.r,l.r,growth.x),strength);
     vec2 bevel=mix(slope(a.gb-.5,across.xy),slope(l.gb-.5,across.zw),growth.x);
-    vec3 relief=vec3(bevel,0.);
+    // The plate slopes are authored in the unreflected master frame.
+    vec3 relief=vec3(-bevel.x,bevel.y,0.);
     raised=normalize(raised+strength*1.23*(relief-n*dot(n,relief)));
     float crack=(1.-smoothstep(.015,.47,plate))*(.83-.37*smoothstep(.37,.72,grit));
     float face=smoothstep(.48,.87,plate);
@@ -151,7 +150,7 @@ export const ANCIENT_OAK = /* glsl */ `
     vec3 fill=mix(vec3(.17,.22,.41),vec3(1.08,1.19,1.47),sky);
     vec3 direct=gap*lit*vec3(4.97,3.91,2.21);
     vec3 light=fill*open*(.42+.58*growth.w)+(direct+key*1.28)*(.24+.76*ao);
-    vec3 c=wood*light*(1.-.49*panel)*(.29+.71*foot);
+    vec3 c=wood*light*(.29+.71*foot);
     c+=vec3(.36,.177,.054)*bevelLight*gap*open*(.31+.69*face);
     c+=vec3(.013,.022,.04)*blue*blue*(1.-lit)*open;
     float polish=1.-rough;
@@ -160,7 +159,8 @@ export const ANCIENT_OAK = /* glsl */ `
     c+=vec3(1.,.78,.47)*gloss*lit*gap*open*(.024+.28*polish*polish+.047*face);
     c+=rim*rim*open*(vec3(.062,.224,.32)*blue+vec3(.26,.153,.049)*lit);
 
-    c+=spill*(.12+.68*wood)*(.55+.45*ao+.24*raised.z);
+    // Light the seams between plates as the sap climbs the exposed bark.
+    c+=spill*(.12+.18*crack+.68*wood)*(.55+.45*ao+.24*raised.z);
     if(dot(h,h)<.0289) {
       float pool=1.-smoothstep(.002,.074,abs(h.y));
       float inner=1.-smoothstep(.86,1.62,basin);

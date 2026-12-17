@@ -12,6 +12,7 @@ import { wetlandFit } from './wetlands/passage.js';
 import { gardenPaths, growGarden, homeLane } from './vines.js';
 import { nectarFlights } from './nectar.js';
 import { createButterflies } from './butterflies.js';
+import { sapCurrent } from './sap-current.js';
 import { createWisps } from './wisps.js';
 import oakUrl from './art/TreeHero.glb?url';
 import surfaceUrl from './art/oak-surface.webp?url';
@@ -91,9 +92,14 @@ export function createGarden(room,w,h,space,ambience) {
   const {wood,edge}=dressWindow(room,w,h,magic,space);
   const paths=gardenPaths(w,h,space);
   const vines=growGarden(room,paths,magic,bark,space);
-  vines.seat([wood]);
+  const current=sapCurrent(room,paths,magic);
+  function seat(tree) {
+    vines.seat(tree);
+    current.seat();
+  }
+  seat([wood]);
   const replacement=stageOak(AssetManager.createGLTFLoadTransaction(),oakUrl,
-    {room,edge,vines,magic,w,h});
+    {room,edge,vines:{seat},magic,w,h});
   const petals = createDrift(room,w,h,space,magic);
   const insects = createButterflies(room,paths,w,h,magic,fit.anchors);
   const wildlife = nectarFlights(room,paths,space,magic);
@@ -114,15 +120,6 @@ export function createGarden(room,w,h,space,ambience) {
     },
     enchant(next,k) {
       magic.pulse.value = next.length > colors.length || k===1 ? 1 : 0;
-      // Let the light complete its trip even if the rack changes
-      // before the ripple reaches the ends of the high branches.
-      const sealed=next.find(hex=>!colors.includes(hex));
-      if(sealed!==undefined) {
-        flower.setHex(sealed);
-        const [fresh,prior]=magic.leafFlash.value;
-        prior.copy(fresh);
-        fresh.set(flower.r,flower.g,flower.b,magic.time.value);
-      }
       effects.set(next);
       for (const hex of next) if (!planted.includes(hex) && planted.length<6) planted.push(hex);
       colors = next;
@@ -153,11 +150,13 @@ export function createGarden(room,w,h,space,ambience) {
       magic.celebrate.value += (Number(!!celebrating)-magic.celebrate.value)*(1-Math.exp(-dt*3));
       updateWind(dt,magic);
       const pulse = magic.pulse.value = max(0,magic.pulse.value-dt*.49);
-      // Growth persists across levels. The first cork speeds up the unfurling.
-      magic.growth.value = min(1,magic.growth.value + dt*(.043+.17*pulse));
+      // A seal wakes the garden. The larger push waits for the liquid
+      // to reach the crown, independently of the next playable puzzle.
+      const flush=max(0,1-(age-magic.leafFlash.value[0].w)/1.65);
+      magic.growth.value = min(1,magic.growth.value + dt*(.043+.065*pulse+.14*flush));
       // Let the supporting vines reach their forks before sprouting.
       if (magic.growth.value >= .64) {
-        magic.season.value = min(seasonTarget,magic.season.value+dt*(.037+.055*pulse));
+        magic.season.value = min(seasonTarget,magic.season.value+dt*(.037+.071*flush));
       }
       for(let i=0;i<planted.length;i++) {
         magic.keepsakes.value[i].lerp(flower.setHex(planted[i]),min(1,dt*3));
@@ -172,6 +171,7 @@ export function createGarden(room,w,h,space,ambience) {
     // Read the current frame's sap, tips and flight poses after the harvest.
     finishFrame(dt) {
       vines.reveal();
+      current.update();
       lights.update(dt,magic.time.value,colors);
     },
     dispose() {

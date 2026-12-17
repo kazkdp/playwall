@@ -10,6 +10,15 @@ npm test
 npm run build
 ```
 
+### Oak across the edge and light rising from the hollow
+
+- Based on `8966d2ddacae`. The fitted oak and opening on the 1.85 × 1.30 m wall scale from 0.4884 to 0.8125. The 156 mm master pool spans 127 mm here. Confirm the mirrored hollow faces the player’s glass and the roots meet the sill.
+- Passed all 69 Potion Pour tests and 196 project tests. The suites overlap. The production build passed with Vite’s dependency annotation and chunk size warnings.
+- At 88 sizes the sculpt and planting cleared the jet, crystals, approach and floating glass. A separate 66-layout scan sweep retained at least 58.4 mm to the presented fruit centre line and at most 58,371 vine vertices. The two new strands use a separate indexed draw only while colour climbs the tree.
+- Two internal Hero views checked the first pour and a mature scene. The first check prompted moving the waiting group farther out on the bark. The second showed the pulse clearly during play with seven bottles, three more waiting, one pouring and a loaded skiff. The view submitted 124 calls and 342,256 triangles for one desktop eye. From an angled view one playable bottle partly obscured the skiff. Check stereo visibility and sustained frame pacing on Quest 3.
+- Nine WebGL2 sessions with simulated input covered Pocket, Compact and Hero without a scan and with shallow and roomy scans. Each transferred two units, undid the move, reached eight glasses, advanced while harvests were active and re-entered cleanly. All 54 deliveries matched the expected colours, at least 23.5 s apart. The bird stayed hidden outside delivery flights. At 30 simulation steps per second the first pulse registered 0.22 s after impact and the leaves received colour at 1.85 s.
+- The ring, socket and cord retained all sampled pixels in 216 simulated eye views across three leans, both eyes, rest and three full pulls. With the oak download blocked, the fallback also passed the timing, transfer, undo and re-entry checks, reached level 12, completed three deliveries and cleared another 24 Home views.
+
 ### Wetlands with the left-bank oak and floating bottles
 
 - One PlayWall scene based on `9568206d63fd`. The restored wetlands use a right-hand berth and a narrower post. The original sculpt, foliage and collecting pool move together. Check the three standard openings with a clear sight line to the skiff. Test that the ripples stay below the glass through all tier changes.

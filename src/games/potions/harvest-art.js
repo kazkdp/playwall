@@ -135,7 +135,7 @@ export function harvestArt(parent,magic) {
             paint=instanceColor;
           #else
             #ifdef ROOT_GARDEN
-              n=normal;
+              n=mat3(instanceMatrix)*normal;
             #elif defined(LIQUID)
               n=normalMatrix*mat3(instanceMatrix)*vec3(radius*position.x,-cos(theta)/.9,radius*position.z);
             #else

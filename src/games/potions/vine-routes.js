@@ -6,9 +6,13 @@ import { bankOak, canopyFrame } from './bank-oak.js';
 
 const {min,max,sin,cos,PI} = Math;
 export const TRAVEL = 5.5;
+// The strike, climb and bud share one existing 5.5 s travel clock.
+// Give the trunk the same screen time even on a tiny wall with long vines.
+const SOAK=.19;
+export const FORK_TIME=1.84;
 
-// Leave the heart quickly. Approach the hanging bud at one tenth the
-// initial speed. The time after arrival drives petals and the fading wake.
+// Beyond the wood, ease into the hanging bud. The time after arrival
+// drives petals and the fading wake.
 export function sapDistance(seconds) {
   const t=min(1,max(0,seconds/TRAVEL));
   return t*(1.82-.82*t);
@@ -34,6 +38,7 @@ export class VineRoute extends Curve {
       [-.094,.183,.016],[-.241,.25,-.02],[-.33,.43,-.14]]) {
       points.push(oak.point(x+drift,y,z));
     }
+    const forkIndex=points.length;
     for(let j=0;j<=5;j++) {
       const p=rise.getPointAt(j/5);
       p.x+=.014*fan+.005*sin(j+phase);
@@ -63,6 +68,10 @@ export class VineRoute extends Curve {
     this.fork=fork;
     const wood=this.stem.getLength();
     this.split=wood/(wood+path.getLength());
+    // Remember the fork before seating. It stays at the same ring on
+    // both trees, including when a late download swaps them mid-dose.
+    const lengths=this.stem.getLengths(8*(points.length-1));
+    this.barkEnd=this.split*lengths[forkIndex*8]/lengths.at(-1);
   }
   // Keep all the growth attributes in the original parameter space. Map
   // elapsed travel to actual fitted ring lengths, including the join.
@@ -70,6 +79,25 @@ export class VineRoute extends Curve {
     this.lengths=this.stem.getLengths(this.stem.points.length-1);
     this.woodLength=this.lengths.at(-1);
     this.metres=this.woodLength+this.room.getLength();
+    const ring=this.barkEnd/this.split*(this.lengths.length-1);
+    const i=Math.floor(ring);
+    this.barkFraction=(this.lengths[i]+(ring-i)*(this.lengths[i+1]-this.lengths[i]))/this.metres;
+  }
+  pulseAt(seconds) {
+    if(seconds<=SOAK) return 0;
+    if(seconds>=TRAVEL) return 1;
+    const end=this.barkFraction??this.barkEnd;
+    // Meet at the slower of the two speeds. Blend out that adjustment
+    // on the far side so even a long eastward route leaves without a jerk.
+    const climb=FORK_TIME-SOAK, onward=TRAVEL-FORK_TIME;
+    const speed=min(1.44*end/climb,1.82*(1-end)/onward);
+    if(seconds<FORK_TIME) {
+      const t=(seconds-SOAK)/climb;
+      return this.travel(t*(end+(speed*climb-end)*(t-1)));
+    }
+    const t=(seconds-FORK_TIME)/onward;
+    const blend=(speed*onward-1.82*(1-end))*t*(1-t)**2;
+    return this.travel(end+(1-end)*sapDistance(t*TRAVEL)+blend);
   }
   travel(u) {
     if(!this.lengths || u<=0 || u>=1) return u;

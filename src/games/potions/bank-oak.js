@@ -7,14 +7,26 @@ import { heartSeat } from './wall-fit.js';
 const {cos,sin,min,max,PI}=Math;
 export const MASTER_W=1.85, MASTER_H=1.30;
 export function bankOak(w,h) {
-  const scale=min(.264*w,.61*h,.58);
-  // Allow the outer roots to overlap the rim. Even the protruding bowl
-  // stays behind the rear bottle throughout the eye-height adjustment.
-  const origin=new Vector3(-.375*w,-h/2+MASTER_H*.5*scale,.077-.29*scale);
-  const point=(x,y,z)=>new Vector3(x,y,z).multiplyScalar(scale).add(origin);
+  // Centre the trunk on the opening's left edge. Fit the 1.59 m leafy
+  // silhouette to height, then reserve the middle for glass on tall walls.
+  // Reflect X so the hollow opens into the picture, within view of the rack.
+  const scale=min(.442*w,.625*h);
+  const origin=new Vector3(-.50*w,-h/2+MASTER_H*.5*scale,.082-.29*scale);
+  const transform=new Matrix4().makeScale(-scale,scale,scale).setPosition(origin);
+  const point=(x,y,z)=>new Vector3(x,y,z).applyMatrix4(transform);
   const heart=point(...heartSeat(MASTER_W,MASTER_H));
   function place(geometry) {
-    return geometry.applyMatrix4(new Matrix4().makeScale(scale,scale,scale).setPosition(origin));
+    geometry.applyMatrix4(transform);
+    // Reflection reverses the winding and the sign of the tangent frame.
+    // Only touch the fitted copy. Keep the master coordinates for the grain.
+    const ix=geometry.index.array, t=geometry.attributes.tangent;
+    for(let i=0;i<ix.length;i+=3) {
+      const swap=ix[i+1];
+      ix[i+1]=ix[i+2];
+      ix[i+2]=swap;
+    }
+    if(t) for(let i=0;i<t.count;i++) t.setW(i,-t.getW(i));
+    return geometry;
   }
   return {scale,origin,point,heart,place};
 }
@@ -26,9 +38,9 @@ export function canopyFrame(w,h) {
   const start=oak.point(-.425,.582,-.064);
   const shoulder=new Vector3(-.455*w,.38*h,.022);
   const rise=new CatmullRomCurve3([start,
-    new Vector3(start.x-.018*w,start.y*.69+.31*shoulder.y,start.z*.63),
-    new Vector3(-.476*w,start.y*.33+.67*shoulder.y,.009),
-    new Vector3(-.484*w,shoulder.y-.057*h,.021),shoulder]);
+    new Vector3(start.x-.031*w,start.y*.66+.34*shoulder.y,start.z*.65),
+    new Vector3(start.x*.38-.294*w,start.y*.38+.62*shoulder.y,start.z*.26),
+    new Vector3(-.478*w,shoulder.y-.046*h,.009),shoulder]);
   function arch(x) {
     const u=max(-1,min(1,x/(.455*w)));
     const y=.477-.097*u**4+.013*sin(u*8)*(1-u*u);

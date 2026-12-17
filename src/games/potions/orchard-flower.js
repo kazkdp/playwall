@@ -52,6 +52,7 @@ function cap() {
 
 export function orchardFlower(art,seat,bark,magic) {
   const foot=magic.treeScale.value;
+  const rootSize=[-foot,foot,foot];
   const roots=art.batch('Root garden',rootGarden(),1,{garden:true,bark});
   const pool=sculpt(), filament=sculpt(), leaf=sculpt(), petal=sculpt();
   // The front lip dips below the centre. Roll the edge down into
@@ -173,9 +174,10 @@ export function orchardFlower(art,seat,bark,magic) {
     const age=job?.age??-1, pour=ease(FEED,IMPACT,age)*(1-ease(EMPTY,FLIGHT,age));
     poolDye.copy(resting);
     if(job) poolDye.lerp(tint.setHex(job.hex),ease(IMPACT-.04,IMPACT+.37,age)*(1-ease(EMPTY+.09,FLIGHT+.71,age)));
-    if(!magic.bakedOak.value) roots(seat,null,foot);
+    if(!magic.bakedOak.value) roots(seat,null,rootSize);
     const idle=.78+.11*sin(t*1.37);
-    const spill=idle+(1.02-idle)*ease(IMPACT-.05,IMPACT+.14,age)*(1-ease(EMPTY+.04,FLIGHT+.58,age));
+    const beat=.5+.5*cos((age-IMPACT)*10.6);
+    const spill=idle+(1.08+.46*beat-idle)*ease(IMPACT-.05,IMPACT+.14,age)*(1-ease(EMPTY+.04,FLIGHT+.58,age));
     magic.nectarLight.value.set(poolDye.r,poolDye.g,poolDye.b).multiplyScalar(spill);
     const impact=age-IMPACT;
     nectar(seat,null,foot,poolDye,impact);
@@ -211,7 +213,9 @@ export function orchardFlower(art,seat,bark,magic) {
     const phase=job.id*2.4;
     const arc=sin(turn*PI);
     const fan=turn*sin(rank*.86);
-    const wing=.096+.064*rank;
+    // Hold the queue over the outer bark, clear of the rising colour.
+    // The extra lateral travel blends away on the original approach.
+    const wing=.096+.28*foot+.064*rank;
     const bob=.009*sin(time*2.65+job.id*1.67);
     const tip=ease(1.76,FEED+.06,age), end=ease(EMPTY+.14,FLIGHT,age);
     // Converge from the fitted bottle to a shared flying size. The glass,

@@ -9,8 +9,7 @@ import { wetlandFit, passage, WATER } from './passage.js';
 export function createWetlands(stage, width, height) {
   const root = new Group();
   root.name = 'Apothecary wetlands';
-  const fit = wetlandFit(width, height);
-  const { scale } = fit;
+  const { scale } = wetlandFit(width, height);
   root.scale.copy(scale);
   const params = {
     size: { value: new Vector2(width / scale.x, height / scale.y) },
@@ -25,7 +24,7 @@ export function createWetlands(stage, width, height) {
   };
   const sites = [];
   const evening = sky(root, params);
-  banks(root, params, sites, fit);
+  banks(root, params, sites);
   const journey = passage(root, params, lamps(root, params, sites));
   // Every fragment is clipped to this opening. Cull the entire bank,
   // including the shader-driven boat, when the player looks away.

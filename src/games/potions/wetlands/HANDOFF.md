@@ -6,9 +6,9 @@ Kas supplied the background on `potions/secret-wetlands-handoff` at `7ff7ca6`. T
 
 - `create-wetlands.js` owns a single group under the game stage. The wall bounds cull the group’s draws when looking away. Dispose the shared buffers, instanced lamps, generated sky and all materials on exit.
 - `sky.js` paints twilight once at 2048 × 512 using the prototype’s original drawing coordinates. The opening quad shades sky and water per eye at far depth. Banks, lights, reflections and wake use the same aperture in local coordinates. Keep the same session, wall lock and Home.
-- `banks.js` builds the dim houses, trees, reeds, flowers and timber post. `paint.js` batches the banks and submits a reduced reflection index over the same vertex buffers. The glow batch uploads only the moving lamp and vial ranges on voyages. No reflection camera, shadow map or bloom.
-- `wetlandFit` in `passage.js` places the berth in open water to the right of the floating glass. The mooring post is closer to the right edge. Posts and thick reeds stay away from the sailing route. The courier flies across the top of the play area and descends on the right. The bird, its feet and the flight spline use wall metres. The skiff and post draw in scaled scenery coordinates. Keep the loop and post tests when changing the fit.
-- `../bank-oak.js` scales the entire PP15 master and hollow uniformly on the left. Preserve the rooted vine network, Home pull lane and canopy. A slow or failed oak download leaves the water visible behind the procedural tree.
+- `banks.js` builds the dim houses, trees, reeds and flowers. `paint.js` batches the banks and submits a reduced reflection index over the same vertex buffers. The glow batch uploads only the moving lamp and vial ranges on voyages. No reflection camera, shadow map or bloom.
+- `wetlandFit` in `passage.js` places the berth in open water to the right of the floating glass. The near mooring post and resting courier are gone. The courier flies out of the trees above the far bank, collects a vial and circles back into mist after delivery. Its flight and the handoff use wall metres. The boat draws in scaled scenery coordinates.
+- `../bank-oak.js` mirrors the original oak to turn the hollow inward. The larger oak straddles the left edge, leaving the middle open. Preserve the rooted vine network, Home pull lane and canopy. A slow or failed oak download leaves the water visible behind the procedural tree.
 
 ## Delivery
 

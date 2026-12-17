@@ -47,27 +47,23 @@ export function couriers(art,flower,w,h,space,magic,fit) {
   const high=min((space?.ceilY??1.2)-.104,max(h*.5+.11,.40));
   const p=new Vector3(), tangent=new Vector3(), socket=new Vector3();
   const frame=new Matrix4(), q=new Quaternion(), rot=new Euler(), scale=new Vector3();
-  const source=new Vector3(...fit.roost.nest);
+  const source=fit.roost;
   const launch=new Vector3(...fit.anchors.rightFlight);
-  const perchedSize=min(1.25,max(.78,fit.roost.scale*2.10));
   const landingSize=min(.92,.62+w*.16);
-  // Lift out over the channel, then circle back along the bank to
-  // the mooring post. Both eyes see the full delivery in the opening.
+  // Circle away over the water and recede into the mist above the
+  // houses. The idle courier and its old timber post leave no silhouette.
   const homeward=new CatmullRomCurve3([perch,
     new Vector3(perch.x-.04*w,perch.y+.13*h,perch.z-.035),
-    new Vector3(perch.x*.62,.16*h,perch.z*1.2),new Vector3(0,.18*h,perch.z*1.27),
-    new Vector3(source.x*.68,.15*h,perch.z),
-    new Vector3(source.x-.072,source.y+.095,source.z-.16),source]);
+    new Vector3(perch.x*.62,.15*h,perch.z*1.15),new Vector3(.084*w,.18*h,perch.z*1.28),
+    new Vector3(.22*w,.24*h,perch.z*1.43),source]);
   // Past the threshold the wetland aperture and per-eye Home mask
-  // already protect the view. Fading against the full room approach
-  // there would hide the perched bird on a Pocket wall.
+  // already protect the view. Keep the courier visible on small walls.
   const distant={...magic,home:null};
   function visibility(at) {
     const room=clearView(at,magic);
     const back=ease(.098,-.095,at.z)*(1-ease(0,.28,magic.homeReach.value));
     return back ? room+(clearView(at,distant)-room)*back : room;
   }
-  const facing=-.93;
   function show(size,beat,stroke,fold,turn=0) {
     if(size<.014) return;
     bird(p,q,size,0xffffff,turn);
@@ -79,21 +75,11 @@ export function couriers(art,flower,w,h,space,magic,fit) {
         [side*(1-.19*fold),1,1],0xffffff,0,frame);
     }
   }
-  function rest(t,listening) {
-    // Keep both feet on the lip. A look towards the vines interrupts
-    // the occasional tuck of the beak into the shoulder.
-    const preen=ease(.89,.997,cos(t*.58))*(1-magic.harvestFocus.value);
-    const glance=.26*sin(.91*t)*ease(-.24,.53,sin(1.35*t));
-    const tilt=.035*sin(2.47*t)+.32*preen;
-    p.copy(source);
-    q.setFromEuler(rot.set(tilt,facing,.048*sin(t*2.14),'YXZ'));
-    show(perchedSize*visibility(p),0,0,1,listening ? -.62 : glance+.91*preen);
-  }
   function returnHome(t,a,outbound) {
     const u=ease(.72,DEPART,a);
     homeward.getPointAt(u,p);
     homeward.getTangentAt(u,tangent);
-    const rise=ease(.48,.98,a),settle=ease(DEPART-.64,DEPART,a);
+    const rise=ease(.48,.98,a);
     const aim=Math.atan2(tangent.x,tangent.z);
     // Keep the arrival orientation through handover, then turn on
     // the loop before lifting. Wrap the angle along the shorter arc.
@@ -101,13 +87,12 @@ export function couriers(art,flower,w,h,space,magic,fit) {
     outbound.getTangentAt(1,tangent);
     const incoming=Math.atan2(tangent.x,tangent.z);
     const swivel=1-ease(.1,.72,a);
-    const yaw=aim+Math.atan2(sin(incoming-aim),cos(incoming-aim))*swivel
-      +Math.atan2(sin(facing-aim),cos(facing-aim))*settle;
+    const yaw=aim+Math.atan2(sin(incoming-aim),cos(incoming-aim))*swivel;
     const dip=.13*sin(PI*ease(0,.49,a));
-    q.setFromEuler(rot.set(dip-.13*(pitch*(1-swivel)+tangent.y*swivel)*(1-settle),yaw,.13*sin(PI*u),'YXZ'));
-    const size=landingSize+(perchedSize-landingSize)*ease(.56,1,u);
+    q.setFromEuler(rot.set(dip-.13*(pitch*(1-swivel)+tangent.y*swivel),yaw,.13*sin(PI*u),'YXZ'));
+    const size=landingSize*(1-ease(.28,1,u));
     const beat=t*21, glide=sin(PI*u)**4;
-    show(size*visibility(p),beat,.19+.68*sin(beat)*(1-.88*glide),1-rise+settle);
+    show(size*visibility(p),beat,.19+.68*sin(beat)*(1-.88*glide),1-rise);
   }
   // Reserve the open water on the right. Keep the carried vial well
   // beyond the back row while crossing the wall and approaching the boat.
@@ -119,7 +104,7 @@ export function couriers(art,flower,w,h,space,magic,fit) {
     const s=Math.sign(pickup.x);
     const safe=min(high,pickup.y+.13);
     const highTurn=new Vector3(s*lane,high,.224);
-    const enter=[source,launch,new Vector3(passX,.143*h,.021),new Vector3(lane,high,.182)];
+    const enter=[source,new Vector3(.30*w,.21*h,.73*perch.z),launch,new Vector3(passX,.143*h,.021),new Vector3(lane,high,.182)];
     if(s<0) enter.push(new Vector3(0,high,.204),highTurn);
     const approach=pickup.clone();
     approach.y=safe;
@@ -171,7 +156,7 @@ export function couriers(art,flower,w,h,space,magic,fit) {
     // Let the entire 50 mm radius vial cross the mouth before shrinking.
     const threshold=.063;
     const far=leaving ? ease(threshold,-perch.z,-p.z) : ease(0,-source.z,-p.z);
-    const miniature=1+((leaving?cargoScale:perchedSize)-1)*far;
+    const miniature=leaving ? 1+(cargoScale-1)*far : (1-.59*far)*ease(0,.18,u);
     const through=(1-ease(.14,.29,p.z))*ease(-.49,-.18,p.z);
     p.y+=.016*miniature*sin(beat*.45)*(1-lock)*sin(PI*u)*(1-through);
     if(leaving) {
@@ -184,15 +169,13 @@ export function couriers(art,flower,w,h,space,magic,fit) {
       : 0;
     const k=visibility(p);
     const turn=Math.atan2(tangent.x,tangent.z);
-    const fold=1-ease(.16,.58,a);
-    const yaw=turn+Math.atan2(sin(-turn),cos(turn))*lock+
-      Math.atan2(sin(facing-turn),cos(facing-turn))*fold;
+    const yaw=turn+Math.atan2(sin(-turn),cos(turn))*lock;
     q.setFromEuler(rot.set(-.13*tangent.y*(1-lock)+.25*hover,yaw,.14*cos(t*3.4)*sin(PI*u),'YXZ'));
     if(k>.014) {
       const stroke=(.23-.35*catchPose+(.61+.22*lock)*sin(beat)*(1-.79*glide)*(1-.75*catchPose))
         *(1-.84*ease(.92,1,far));
       const birdSize=leaving ? 1+(landingSize-1)*far : miniature;
-      show(k*birdSize,beat,stroke,max(fold,through*.85),-.62*fold+.29*hover);
+      show(k*birdSize,beat,stroke,through*.85,.29*hover);
       if(leaving) {
         const lights=magic.berries.value;
         const cargo=lights.at(-1);
@@ -201,5 +184,5 @@ export function couriers(art,flower,w,h,space,magic,fit) {
       }
     }
   }
-  return {fly,rest};
+  return {fly};
 }

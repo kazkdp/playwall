@@ -170,13 +170,13 @@ const vertexShader=/* glsl */ `
     float rise=p.y-joint.y;
     p=sway(p,joint,flex,breeze);
     p.z+=flex*rise*breeze*.105;
-    // A seal sends colour from the oak to the ends of the canopy.
+    // The rising sap sends colour from the left fork across the canopy.
     // New leaves retain a warmer edge as they uncurl into the light.
-    float delay=1.34*bud.x+.39*abs(joint.x)+.31*joint.z+.076*sin(phase);
+    float delay=.67*bud.x+.53*abs(joint.x+.34*wallSize.x)+.31*joint.z+.076*sin(phase);
     float wave=time-delay-.27*t-.081*abs(s);
     vec2 ageAtLeaf=wave-vec2(leafFlash[0].w,leafFlash[1].w);
-    // When two bottles seal together, send their colours to opposite
-    // sides. A second seal a moment later leaves the earlier wave intact.
+    // A tight scan can release two stored colours together. Keep
+    // their flashes separate even when they arrive on the same frame.
     vec2 flash=1.-smoothstep(vec2(.018),vec2(.232),abs(ageAtLeaf));
     if(leafFlash[0].w-leafFlash[1].w<.44) {
       float east=smoothstep(-.16,.16,joint.x);

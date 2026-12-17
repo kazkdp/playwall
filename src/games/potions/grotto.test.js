@@ -36,21 +36,24 @@ test('rack follows both dimensions, preserving glass, grab targets and Home clea
   }
 });
 
-test('bank buffers stay finite and the returning bird lands on solid timber',()=>{
+test('bank buffers stay finite and the open channel clears the courier handoff',()=>{
   const material=new MeshBasicMaterial({side:DoubleSide});
   for(const [w,h] of [[.6,.4],[1.1,.66],[1.85,1.3]]) {
     const fit=wetlandFit(w,h),group=new Group();
-    banks(group,{level:{value:WATER}},[],fit);
+    banks(group,{level:{value:WATER}},[]);
     for(const mesh of group.children) {
       assert.ok(mesh.geometry.attributes.position.array.every(Number.isFinite));
     }
     const dock=new Mesh(group.children[0].geometry,material);
     dock.scale.copy(fit.scale);
     dock.updateMatrixWorld();
-    const origin=new Vector3(...fit.roost.nest);
-    origin.y+=.06;
-    const hit=new Raycaster(origin,new Vector3(0,-1,0)).intersectObject(dock)[0];
-    assert.ok(Math.abs(hit?.distance-.06)<.001);
+    const {perch}=fit.destination;
+    assert.ok(fit.roost.z<perch.z && fit.roost.y>perch.y);
+    for(const x of [-.08,0,.08]) {
+      const eye=new Vector3(x,.12,1.1),toward=perch.clone().sub(eye);
+      const ray=new Raycaster(eye,toward.clone().normalize(),0,toward.length());
+      assert.equal(ray.intersectObject(dock).length,0);
+    }
     for(const mesh of group.children) {
       mesh.geometry.dispose();
       mesh.material.dispose();
