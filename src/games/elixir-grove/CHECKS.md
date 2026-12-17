@@ -1,6 +1,6 @@
 # Elixir Grove release checks
 
-> 2026-12-17: the valley (wetlands/) and wizard window are gone in Elixir Grove; see HANDOFF.md for the giant tree crown. Notes below about the valley are historical.
+> 2026-12-17: the valley (wetlands/) and wizard window are gone in Elixir Grove; see HANDOFF.md for the dark hollow. Notes below about the valley are historical.
 
 ## Repeatable checks
 

@@ -6,7 +6,7 @@ import {
 } from '@iwsdk/core';
 import { sculpt } from './harvest-art.js';
 import { shootBase } from './glassvine-fit.js';
-import { barkRim, barkDoor } from './crown-world/rim.js';
+import { barkRim, barkDoor } from './hollow/rim.js';
 import { textures, disposeTree } from '../kit.js';
 import { spring } from './breeze.js';
 import { homeSight } from './home-sight.js';
