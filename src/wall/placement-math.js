@@ -24,3 +24,21 @@ export function moveFrame(hand, local, yaw) {
   const o=toRoom(local, yaw);
   return {x:hand.x-o.x, y:hand.y-o.y, z:hand.z-o.z};
 }
+
+// Side edge drag (Kas 2026-12-17: in a new room the wall came up sideways and
+// could only be slid): the wall swings like a door round its other side edge,
+// upright. pivot: the other side edge's middle (room); side: +1 when the
+// right edge is held, -1 the left; viewer: the adult's head. Returns the new
+// {yaw, x, z}, or null when the hand is too close to the pivot to aim, or the
+// swing would turn the wall's face away from the adult.
+export function swingFrame(hand, pivot, side, width, viewer, minReach = .1) {
+  const dx = hand.x - pivot.x, dz = hand.z - pivot.z, len = Math.hypot(dx, dz);
+  if (len < minReach) return null;
+  // the wall's +x in the room is (cos yaw, -sin yaw); the held edge lies side * that from the pivot
+  const yaw = Math.atan2(-side * dz, side * dx);
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  const x = pivot.x + side * width / 2 * c, z = pivot.z - side * width / 2 * s;
+  // its face points along (sin yaw, cos yaw): keep it towards the adult
+  if (viewer && (viewer.x - x) * s + (viewer.z - z) * c <= 0) return null;
+  return { yaw, x, z };
+}

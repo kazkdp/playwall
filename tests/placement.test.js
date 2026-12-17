@@ -25,3 +25,22 @@ test('dragging the frame keeps the held point under the hand and never turns the
   const o=toRoom(local,yaw);
   near(center.x+o.x,.5);near(center.y,1.4);near(center.z+o.z,-.8);
 });
+
+// Kas 2026-12-17: a side edge swings the wall like a door, upright, never
+// turning its face away from the adult.
+import { swingFrame } from '../src/wall/placement-math.js';
+test('a side edge swings the wall round its other side edge', () => {
+  const viewer = { x: 0, z: 2 };                       // in front (+z)
+  // right edge held, left edge (pivot) at x=-.5: hand straight out = yaw 0
+  let r = swingFrame({ x: .5, y: 1, z: 0 }, { x: -.5, z: 0 }, 1, 1, viewer);
+  assert.ok(Math.abs(r.yaw) < 1e-9 && Math.abs(r.x) < 1e-9 && Math.abs(r.z) < 1e-9);
+  // pull the right edge towards the adult: the wall turns, the pivot stays put
+  r = swingFrame({ x: 0, y: 1, z: .5 }, { x: -.5, z: 0 }, 1, 1, viewer);
+  const back = toRoom({ x: -.5, y: 0, z: 0 }, r.yaw);
+  assert.ok(Math.abs(r.x + back.x + .5) < 1e-9 && Math.abs(r.z + back.z) < 1e-9, 'left edge stays where it was');
+  assert.ok(r.yaw < -0.7 && r.yaw > -0.9, 'turned about 45 degrees');
+  // swinging so far that the face would point away from the adult is refused
+  assert.equal(swingFrame({ x: -1.5, y: 1, z: -.01 }, { x: -.5, z: 0 }, 1, 1, viewer), null);
+  // a hand on the pivot can't aim
+  assert.equal(swingFrame({ x: -.5, y: 1, z: .02 }, { x: -.5, z: 0 }, 1, 1, viewer), null);
+});
