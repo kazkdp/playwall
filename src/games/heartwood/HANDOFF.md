@@ -19,8 +19,9 @@ No world through the wall. The wall becomes ONE magical tree standing in the roo
 - `world-fit.js`: courier perch on the right limb, roost in its leaves, `passX` keeps the bird round the trunk's right side.
 - Dev: `__heartwood.burst(hex,k)`, `.grow(k)` (show enclosure stage now), `.sendOrb(hex)`, `.sap(hex)`, `.state.tree`.
 
-## Waiting on
-- Antigravity's `heartwood-trunk.zip` (brief: docs/briefs/heartwood-trunk.md). When it arrives: put `trunk.glb` + PNGs in `art/`, load via `?url` (main thread), use the GLB mesh with `barkMaterial(magic, place, {albedo, normal, mask})` (sRGB albedo, linear others, flipY false), drop the stand-in, move the perch to `LimbMid_02` (+ top of limb) and the feeder root start to the nearest bark.
+## Baked trunk (Antigravity, PR after 215)
+- `art/trunk.glb` (58k tris, COLOR_0 flow/part/branch, empties) + `art/trunk_{albedo,normal,mask}.webp` (PNG→WebP). Loaded by `tree/baked.js` via `?url` + GLTF transaction; swaps out the code stand-in once ready (stand-in stays as the loading/fallback shape and test contract).
+- Anchors copied into `tree/shape.js` `BAKED` (Heart, HeartBack, LimbMid/LimbTip/RootTip). Perch = LimbMid[1] + 13 cm; roost = LimbTip[1]. Brief: docs/briefs/heartwood-trunk.md.
 
 ## Tests
 `node --test src/games/heartwood/*.test.js tests/heartwood-*.test.js`, then `npm run build`. `world.test.js` covers tree placement (floor, ceiling, room), the stand-in contract, pulse slots, courier perch and curtain safety.

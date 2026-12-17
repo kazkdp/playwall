@@ -12,10 +12,21 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t *
 const rad = d => d * PI / 180;
 
 export const TREE = {
-  heartY: 1.25, mouthW: .42, mouthH: .62, mouthZ: .36, heartDepth: .28,
+  heartY: 1.233, mouthW: .42, mouthH: .62, mouthZ: .344, heartDepth: .264,
   top: 2.45, back: 1.5, front: 1.0, side: 1.8,
   // Model points behind / beside these are squeezed to fit the room.
   core: .35, coreX: .45,
+};
+
+// The bake's anchor points (from Antigravity's REPORT.md), model space, known
+// before the file loads so the courier's perch is right from the start.
+const v = (x, y, z) => new Vector3(x, y, z);
+export const BAKED = {
+  Heart: v(0, 1.2327, .3436),
+  HeartBack: v(.0035, 1.2424, .0795),
+  LimbMid: [v(-.812, 2.0688, .2004), v(.8929, 2.188, -.1774), v(-.6601, 2.1286, -.6436), v(.5787, 2.2304, -.6614), v(.3392, 2.2696, .5799)],
+  LimbTip: [v(-1.5719, 2.3295, .1518), v(1.6078, 2.3778, -.0963), v(-1.0103, 2.2986, -1.1384), v(.9862, 2.3879, -1.0746), v(.825, 2.3599, .8969)],
+  RootTip: [v(1.0576, 0, .7899), v(1.459, 0, -.19), v(.8828, 0, -1.0648), v(-.2522, 0, -1.2895), v(-1.1725, 0, -.8106), v(-1.4635, 0, -.0724), v(-.9474, 0, .788)],
 };
 
 // Roots: angle (degrees, 0 = +X, 90 = front +Z), length on the floor.

@@ -120,8 +120,12 @@ export function barkMaterial(magic, place, maps = null) {
         #ifdef BAKED
           vec3 m=texture2D(maskMap,vUv).rgb;
           fissure=m.r; ao=m.g; height=m.b; channel=fissure;
-          albedo=texture2D(albedoMap,vUv).rgb;
+          // The bake is mid-grey on purpose; deepen it into old, warm bark.
+          albedo=pow(texture2D(albedoMap,vUv).rgb,vec3(1.35))*vec3(.95,.84,.72);
           N=mapNormal(N);
+          // Fine grain the 2 mm texels can't hold, for a face right up close.
+          float grain=fbm(vec2(vUv.x*900.,vUv.y*260.));
+          N=bump(N,grain*(1.-fissure),.0012);
         #else
           // Old bark: long plates split by fissures. Two cell scales; the
           // cell edges form a connected, mostly vertical network following

@@ -10,10 +10,12 @@ import { standInTrunk, rootGeometry, flowAt, TREE } from './shape.js';
 import { barkMaterial, floorGlowMaterial } from './bark.js';
 import { createPulse } from './pulse.js';
 import { createCurtain } from './curtain.js';
+import { loadBakedTrunk } from './baked.js';
 import { gardenStage } from '../room-garden.js';
 import { disposeTree } from '../../kit.js';
 
 export function createTree(stage, magic, place, { soil, audio, protect, space, eye } = {}) {
+  let disposed = false;
   const root = new Group();
   root.name = 'Heartwood tree';
   stage.add(root);
@@ -27,7 +29,21 @@ export function createTree(stage, magic, place, { soil, audio, protect, space, e
   mesh.name = 'Trunk (stand-in)';
   body.add(mesh);
   // Keep the bark's wall-space light in step with where the wall is.
-  mesh.onBeforeRender = () => bark.uniforms.wallFromWorld.value.copy(stage.matrixWorld).invert();
+  const follow = m => () => m.uniforms.wallFromWorld.value.copy(stage.matrixWorld).invert();
+  mesh.onBeforeRender = follow(bark);
+  // Antigravity's baked trunk replaces the stand-in as soon as it loads.
+  const baked = loadBakedTrunk();
+  let bakedBark = null;
+  baked.loading.then(({ geometry, maps }) => {
+    if (disposed) { geometry.dispose(); return; }
+    bakedBark = barkMaterial(magic, place, maps);
+    mesh.geometry.dispose();
+    mesh.geometry = geometry;
+    mesh.material = bakedBark;
+    mesh.name = 'Trunk (baked)';
+    mesh.onBeforeRender = follow(bakedBark);
+    protect?.(mesh);
+  }).catch(e => console.warn('Heartwood is using the stand-in trunk.', e));
 
   // The feeder root: from the trunk's front-left, low down, to the soil joint.
   if (soil) {
@@ -57,7 +73,6 @@ export function createTree(stage, magic, place, { soil, audio, protect, space, e
   const canopy = place.toWall(new Vector3(0, 2.3, -.2));
   const tint = new Color();
   let lastJunction = magic.junction.value.w;
-  let disposed = false;
 
   function burst(rgb, strength, at = place.heart) {
     pulse.trigger(rgb, magic.time.value, strength);
@@ -87,6 +102,8 @@ export function createTree(stage, magic, place, { soil, audio, protect, space, e
     dispose() {
       disposed = true;
       curtain.dispose();
+      baked.dispose();
+      bakedBark?.dispose();
       disposeTree(root);
       root.removeFromParent();
     },
