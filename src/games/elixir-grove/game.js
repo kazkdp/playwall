@@ -37,7 +37,7 @@ import { createPotionAudio } from './audio.js';
 import { createFloatingRack } from './floating-rack.js';
 import { pourRate, pourZone, pourHeight01, HIGH_FROM } from './layout.js';
 import { createFinale } from './finale.js';
-import { createCrownWorld } from './crown-world/create-crown-world.js';
+import { createHollow } from './hollow/create-hollow.js';
 import { soilPoint } from './world-fit.js';
 import { updateHomeView } from './room-garden.js';
 import { createHandPunch } from './hand-punch.js';
@@ -258,9 +258,12 @@ export default {
     rack.protect(pool.mesh);
     for(const jet of streams) rack.protect(jet.mesh);
 
-    // The giant tree crown behind the hole (replaces Potion Pour's valley).
-    const crown = createCrownWorld(stageRoot, PW, PH, rack.gardenUniforms, rack.fit, soilPoint(PW, PH));
-    const finale = createFinale(stageRoot, PW, PH, bounds, audio, rack, setGrabbable, crown);
+    // The dark hollow behind the hole (replaces Potion Pour's valley). A soft
+    // chime from the hole when an orb settles as a far-off light.
+    const _chimeAt = new Vector3();
+    const hollow = createHollow(stageRoot, PW, PH, rack.gardenUniforms, rack.fit, soilPoint(PW, PH),
+      k => audio.bellflower(_chimeAt.set(0, PH * .25, -.4), k % 5));
+    const finale = createFinale(stageRoot, PW, PH, bounds, audio, rack, setGrabbable, hollow);
     const _v1 = new Vector3();
     const _v2 = new Vector3();
     const _v3 = new Vector3();
@@ -870,6 +873,9 @@ export default {
 
     if (import.meta.env.DEV) {
       window.__elixirGrove = {
+        // Dev: send an orb to the far lights, or light the roots, without playing.
+        sendOrb(hex = 0xff3d7f, id = Math.random()) { hollow.deliver(hex, id); return id; },
+        sap(hex = 0x00e5ff) { const c = new Color(hex); rack.gardenUniforms.junction.value.set(c.r, c.g, c.b, rack.gardenUniforms.time.value); },
         get state() {
           return {
             level: currentLevel,
@@ -1192,7 +1198,7 @@ export default {
         potionLight.intensity += (wantLightIntensity - potionLight.intensity) * Math.min(1, dt * 10);
 
         finale.update(dt);
-        crown.update(dt);
+        hollow.update(dt);
         for(const b of airborne) {
           if(b.root.visible) {
             advanceLiquid(b,dt);
@@ -1287,7 +1293,7 @@ export default {
         airborne.clear();
         rack.dispose();
         finale.dispose();
-        crown.dispose();
+        hollow.dispose();
         handPunch.dispose();
         audio.dispose();
         pool.dispose();

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Box3, DoubleSide, Line3, Mesh, MeshBasicMaterial, Ray, Raycaster, Vector3 } from 'three';
 import { glassvineFit, shootBase } from './glassvine-fit.js';
-import { rimGeometry } from './crown-world/rim.js';
+import { rimGeometry } from './hollow/rim.js';
 import { leafGeometry } from './receiving-leaf.js';
 import { computeRackLayout } from './layout.js';
 import { worldFit } from './world-fit.js';

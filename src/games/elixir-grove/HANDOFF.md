@@ -7,19 +7,19 @@ A separate copy of Potion Pour (2026-12-17) for Kas to try a new world. Id `elix
 - Bottles, two-hand pour, tilt flow and liquid look (`game.js`, `floating-rack.js`, `liquid-*.js`, `stream-physics.js`, `layout.js`, `levels.js`).
 - The glass orbs filling and the birds collecting them (`harvest-cycle.js`, `harvest-art.js` + `art/harvest.glb`, `couriers.js`, `finale.js`).
 
-## The world: a giant tree crown (Kas picked it 2026-12-17)
-Potion Pour's valley, wizard window and boat are gone (Kas: the old world was bad; don't rebuild or tweak it). Darkening the real room was tried and rejected.
-- You stand in the crown of one huge tree. The hole is a gap in its bark looking out over a sea of treetops at eye level, life size, with sky and clouds.
-- `crown-world/shared.js`: one sun, sky, haze and wind for everything; per-eye clip to the arch (`hidden()`); morning on level 1 to dusk by the tenth clear (`setDaylight`, from the garden `season`).
-- `crown-world/forest.js`: treetops built from the room canopy's own oak blade and palette (`profile`, `palette` exported from `ceiling-leaves.js`). Three draws: blades, crown bodies, deep canopy disc. 8 taller lantern trees, nearest first.
-- `crown-world/limbs.js`: the great limb whose top meets `soilPoint` (stalk and both climbs root on it), the perch branch, boughs at the view edges. One bark draw.
-- `crown-world/lights.js`: `deliver(hex,id)` sends an orb from the perch to the next lantern tree; it wakes in that colour and 5 fireflies drift back into the room. `recall(id)` (undo) restores it. Pure bookkeeping in `lanternLog`.
-- `crown-world/rim.js`: bark lip around the hole (replaces the window frame; sides stay clear for the courier) and the bark knot that peels open ~1-3.4 s after arrival.
-- `world-fit.js`: the fixed soil, perch and roost points the plant and courier were tuned on. Courier is life size now (`landingSize` 1, no inbound shrink).
-- Everything stays inside the 200 m XR far plane (sky dome 160 m, sea to 125 m, haze hides the rest).
+## The world: a dark hollow with far-off lights (Kas, 2026-12-17)
+History: Potion Pour's valley, then a giant tree crown, were both rejected (Kas: the crown "doesn't look great"), and so was darkening the real room. Kas's own first version (tree middle, two side worlds) taught: a DARK middle makes the bottles shine and never competes; roots turning into vines into the room sell it; the harvest must go somewhere that makes sense, with no end. Don't spend effort on scenery nobody looks at (a kid looks at the bottles ~95% of the time).
+- `hollow/shared.js`: per-eye clip to the arch (`hidden()`), noise, the far ridge (GLSL and JS agree).
+- `hollow/space.js`: dark heartwood tunnel fading to black within a few metres, opening onto a deep night with a far hillside and faint stars. Two draws.
+- `hollow/roots.js`: roots meet at `soilPoint` (the stalk and both climbing vines root there) and run left, right and down into the dark, plus the perch twig and two climbing roots. Each pour's `junction` sends a pulse of its colour from the soil along every root (`SAP_SPEED`). One draw.
+- `hollow/lights.js`: far lanterns on the hillside (~115 m). `deliver(hex,id)` releases the orb at the perch; it floats off for `FLIGHT` s and settles as one more light in its colour, with a soft chime from the hole. Never ends (past 96 spots the oldest gives its place). `recall(id)` (undo) removes it. Dust motes in the hollow. One additive draw. Pure bookkeeping in `lightLog`.
+- `hollow/rim.js`: bark lip around the hole (sides kept clear for the courier) and the bark knot that peels open on arrival.
+- `world-fit.js`: fixed soil, perch and roost points the plant and courier were tuned on. Courier is life size.
+- Everything stays inside the 200 m XR far plane. Dev: `__elixirGrove.sendOrb(hex)`, `__elixirGrove.sap(hex)`.
 
-## Not done / ideas
-- Exit story (branches pulling back through the hole) needs a game exit hook in the core wall; ask Kas first.
+## Next (only after Kas tests on Quest)
+- Side worlds at the edges, if still wanted: cheap, movement + spatial sound, not detailed scenery.
+- Exit story needs a core exit hook; ask Kas.
 
 ## Tests
 `node --test src/games/elixir-grove/*.test.js tests/elixir-grove-*.test.js`, then `npm run build`. `world.test.js` covers lantern bookkeeping, orb arc, limb/soil/perch fit and forest layout; `glassvine-fit.test.js` checks the bark rim stays clear of jet, flight and glass.

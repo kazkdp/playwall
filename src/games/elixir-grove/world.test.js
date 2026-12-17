@@ -4,10 +4,9 @@ import { Matrix4, Vector3 } from 'three';
 import { updateHomeView } from './room-garden.js';
 import { computeRackLayout, rippleY } from './layout.js';
 import { worldFit, soilPoint } from './world-fit.js';
-import { lanternLog, orbPath } from './crown-world/lights.js';
-import { limbCurves } from './crown-world/limbs.js';
-import { forestLayout } from './crown-world/forest.js';
-import { LANTERN_TREES } from './crown-world/shared.js';
+import { lightLog, floatPath, villageSpots, VILLAGE } from './hollow/lights.js';
+import { rootCurves } from './hollow/roots.js';
+import { ridge } from './hollow/shared.js';
 import { CatmullRomCurve3 } from 'three';
 
 const openings=[[.6,.4],[.6,1.8],[.84,.53],[1.5,1.5],[1.10,.66],[1.85,1.30],[2.8,.4],[2.8,1.8]];
@@ -38,68 +37,52 @@ test('rack follows both dimensions, preserving glass, grab targets and Home clea
 });
 
 
-test('each orb wakes the next lantern tree, and undo puts that tree back',()=>{
-  const log=lanternLog(3);
-  const a=log.deliver(0xff0000,1);
-  assert.equal(a.tree,0);
-  log.land(a);
-  assert.deepEqual(log.lit[0],{hex:0xff0000,k:1});
-  const b=log.deliver(0x00ff00,2);
-  assert.equal(b.tree,1);
-  // Undo before it lands: no tree changes and the same tree is next again.
-  log.recall(2);
-  assert.equal(log.lit[1].k,0);
-  assert.equal(log.deliver(0x0000ff,3).tree,1);
-  // Undo after it lands restores the old colour.
-  log.land(log.trips.get(3));
-  log.recall(3);
-  assert.equal(log.lit[1].k,0);
-  for(let i=0;i<5;i++) log.land(log.deliver(0x123456,10+i));
-  assert.ok(log.lit.every(t=>t.k===1),'wraps round all trees');
+test('each orb takes the next far-off light, and undo gives it back',()=>{
+  const log=lightLog(3);
+  assert.equal(log.deliver(0xff0000,1).slot,0);
+  assert.equal(log.deliver(0x00ff00,2).slot,1);
+  assert.equal(log.recall(1).hex,0xff0000);
+  // The freed spot is reused first.
+  assert.equal(log.deliver(0x0000ff,3).slot,0);
+  assert.equal(log.deliver(0x123456,4).slot,2);
+  // Past the last spot the oldest light passes its place on: it never ends.
+  const next=log.deliver(0x654321,5);
+  assert.equal(log.used.size,3);
+  assert.ok(!log.used.has(2) && next.slot===1);
   assert.equal(log.recall(999),null);
 });
 
-test('the orb arc starts at the perch, ends at the lantern and clears the treetops',()=>{
-  const from=new Vector3(.8,-.45,-1.8), to=new Vector3(5,2,-30);
-  assert.ok(orbPath(from,to,0).distanceTo(from)<1e-9);
-  assert.ok(orbPath(from,to,1).distanceTo(to)<1e-9);
-  assert.ok(orbPath(from,to,.5).y>to.y);
+test('the far lights sit on the hillside, far behind the wall, and the float starts at the perch',()=>{
+  const eye=new Vector3(0,.05,1.2);
+  const spots=villageSpots(eye,130);
+  for(const s of spots) {
+    const d=s.clone().sub(eye);
+    assert.ok(d.length()>80 && d.length()<160,'inside the far plane');
+    const az=Math.atan2(d.x,-d.z), el=Math.asin(d.y/d.length());
+    assert.ok(el<ridge(az),'below the ridge');
+    assert.ok(Math.abs(az-VILLAGE.az)<=VILLAGE.width+1e-9);
+  }
+  const from=new Vector3(.8,-.45,-1.8);
+  assert.ok(floatPath(from,spots[0],0).distanceTo(from)<1e-9);
+  assert.ok(floatPath(from,spots[0],1).distanceTo(spots[0])<1e-9);
 });
 
-test('vines root on the great limb and the courier perches on its branch',()=>{
+test('the roots meet at the soil joint and the courier perches on a root twig',()=>{
   for(const [w,h] of openings) {
     const soil=soilPoint(w,h), fit=worldFit(w,h), {perch}=fit.destination;
-    const [main,branch]=limbCurves(w,h,soil,fit);
-    const limb=new CatmullRomCurve3(main[0]);
-    let best=Infinity,top=null;
-    for(let i=0;i<=400;i++) {
-      const p=limb.getPointAt(i/400);
-      const d=Math.hypot(p.x-soil.x,p.z-soil.z);
-      if(d<best) { best=d; top=p.y+main[1]; }
+    const roots=rootCurves(w,h,soil,fit);
+    for(const [pts,r0,,off] of roots.slice(0,2)) {
+      assert.equal(off,0);
+      assert.ok(Math.abs(pts[0].y+r0-soil.y)<.01 && Math.abs(pts[0].x-soil.x)<1e-9,'root top meets the soil at '+[w,h]);
     }
-    assert.ok(Math.abs(top-soil.y)<.03,'limb top meets the soil at '+[w,h]);
-    // Everything of our tree stays behind the glass.
-    for(const [pts] of limbCurves(w,h,soil,fit)) {
+    for(const [pts] of roots) {
       const c=new CatmullRomCurve3(pts);
-      for(let i=0;i<=100;i++) assert.ok(c.getPointAt(i/100).z<-.05,'limb crosses the wall at '+[w,h]);
+      for(let i=0;i<=100;i++) assert.ok(c.getPointAt(i/100).z<-.05,'a root crosses the wall at '+[w,h]);
     }
-    const twig=new CatmullRomCurve3(branch[0]);
+    const twig=new CatmullRomCurve3(roots[3][0]);
     let near=Infinity;
     for(let i=0;i<=200;i++) near=Math.min(near,twig.getPointAt(i/200).distanceTo(perch));
-    assert.ok(near<.08,'perch is on the branch at '+[w,h]);
-  }
-});
-
-test('the forest has every lantern tree behind the wall, above the sea',()=>{
-  for(const [w,h] of openings) {
-    const fit=worldFit(w,h);
-    const crowns=forestLayout(w,h,.05,fit);
-    const lanterns=crowns.filter(c=>c.lantern>=0);
-    assert.equal(lanterns.length,LANTERN_TREES);
-    assert.ok(crowns.every(c=>c.centre.z+c.r<0),'a crown pokes through the wall');
-    // Nearest lantern first, so the first orb is easy to follow.
-    const d=lanterns.sort((a,b)=>a.lantern-b.lantern).map(c=>-c.centre.z);
-    assert.ok(d.every((v,i)=>!i || v>d[i-1]));
+    assert.ok(near<.08,'perch is on the twig at '+[w,h]);
   }
 });
 
