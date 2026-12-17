@@ -42,10 +42,15 @@ export function banks(parent,params,grassReach=0) {
     const surface=-.5*size.y+rise*ground(x,t);
     const y=max(surface,level+.043*clamp(t*2)-max(0,.55-t)*.75);
     const roll=clamp((t-.77+.047*cos(17*x)+.074*sin(8*x))/.32);
-    return [x*size.x,t===0 ? -.5*size.y : y+(level-.098-y)*roll*roll,-t*reach];
+    // The Glassvine grows on a low promontory. Bow the shoreline round
+    // it without moving the soil joint, the stalk or the floor contact.
+    const point=.53*smooth(1-Math.abs(x+.228)/.26);
+    const inlet=.19*smooth(1-Math.abs(x+.49)/.16);
+    const d=t*reach+(point-inlet)*smooth((t-.56)/.51);
+    return [x*size.x,t===0 ? -.5*size.y : y+(level-.098-y)*roll*roll,-d];
   }
   // Sample the last crossing of the waterline on this same grid.
-  const columns=76,lip=new Float32Array(columns+1),step=1.3/30;
+  const columns=76,lip=new Float32Array(columns+1);
   grid(b,columns,30,(u,t)=>{
     const x=(u-.5)*2.08,v=t*1.3;
     const rootX=x-soil.x/w,rootZ=v+soil.z/shelfDepth(w);
@@ -54,8 +59,8 @@ export function banks(parent,params,grassReach=0) {
     const p=shelf(x,v);
     const k=paint(p,1-.21*bare,smooth((v-.8)*4));
     if(t>0 && p[1]<level) {
-      const prev=b.xyz[(k-columns-1)*3+1];
-      if(prev>=level) lip[Math.round(u*columns)]=reach*(v-step*(level-p[1])/(prev-p[1]));
+      const i=(k-columns-1)*3,prev=b.xyz[i+1];
+      if(prev>=level) lip[Math.round(u*columns)]=-p[2]+(p[2]-b.xyz[i+2])*(level-p[1])/(prev-p[1]);
     }
     // Leave a warm pocket beneath the bells for the existing dose light.
     b.rgb[3*k]*=1+bare*1.04;
@@ -79,19 +84,18 @@ export function banks(parent,params,grassReach=0) {
   }
   if(grassReach>0) grid(b,34,5,(u,t)=>paint(verge(edgeX(u),t),1-.61*t**5));
 
-  function hillside(side,d,r) {
+  function slope(side,d,r) {
     const {x,width}=course(d);
-    const shoulder=clamp((d-.82)/1.18);
+    const shoulder=.7+.30*smooth((d-1.16)/1.04);
     const surf=1-Math.exp(-3.5*r);
     const swell=.55+.23*cos(d*1.86+side*.8)+.21*sin(2.1*r+.97*d)+.11*sin(3.1*d+4*r);
     const rolling=.147+.033*cos(4*d+side)+(.29+.43*min(1,d/5))*swell*clamp(r*.38);
-    const abutment=.45*smooth(1-abs(d-BRIDGE)/1.21);
+    const abutment=.49*smooth(1-abs(d-BRIDGE)/1.21);
     // Cross the banks over the very end of the course, behind the
     // skiff's last visible position and under the distant foliage.
     const end=smooth((d-EXIT+.24)/.51);
     const bank=width*(.953+.023*sin(9*d+side)+.014*cos(27*d))*(1-1.06*end);
-    // Lower the ground beyond the arch to reveal the painted foothills.
-    // Vary the horizon laterally so the far edge isn't a straight seam.
+    // Drop the bridge approaches towards the outlet.
     const crest=.09+.07*sin(1.83*r+side*3.4)+.054*cos(4*r+side);
     const ridge=1-(1-crest)*smooth((d-7.38)/2.55);
     const px=x+side*(bank+r);
@@ -99,18 +103,38 @@ export function banks(parent,params,grassReach=0) {
     // Neither crosses the channel, including its hidden final turn.
     const field=side>0 ? 10.36+.18*px : 9.22-.09*px;
     const hill=.28*smooth(1-abs(field-d)/1.26)*smooth((side*px+.38)/2.66);
-    const y=level-.031+shoulder*surf*(rolling*ridge+abutment+hill)+.076*end;
+    // Keep a continuous bank above the entire water skirt. In the
+    // distance it rises into one ridgeline behind both wooded slopes.
+    const far=smooth((d-9.55)/2.49);
+    const horizon=.128+.19*smooth((abs(px-.38)-.3)/2.8)+.042*sin(px*2.55)+.027*cos(px*4.2);
+    const land=max(.144,rolling*ridge*smooth((d-1.06)/1.01)+hill+abutment);
+    const y=level-.029+shoulder*surf*(land*(1-far)+horizon*far)+.116*end*(1-smooth(r/1.15));
     return [px,y,-d];
   }
+  const across=20,starts={};
+  const radial=(u,d)=>u*(.87+u*(4.22+.78*d))+u**4*3.4;
   for(const side of [-1,1]) {
-    grid(b,18,rows,(u,t)=>{
-      const d=depth(t),r=u*(.87+u*(4.22+.78*d));
-      const p=hillside(side,d,r);
+    starts[side]=b.xyz.length/3;
+    grid(b,across,rows,(u,t)=>{
+      const d=depth(t),r=radial(u,d);
+      const p=slope(side,d,r);
       const meadow=smooth((d-8.2)*1.2)*smooth(r*2);
       const k=paint(p,.94+.14*smooth(r*2)+.19*meadow,1-smooth(r*6));
       b.rgb[3*k]*=1+.23*meadow;
       return k;
     });
+  }
+  // Seat plants and limestone on the actual triangles. The continuous
+  // design surface can sit well above a coarse triangle on a steep bend.
+  function hillside(side,d,r) {
+    const row=rows*(d-depth(0))/(depth(1)-depth(0)),j=Math.floor(row),v=row-j;
+    let i=0;
+    while(i<across-1 && radial((i+1)/across,d)<r) i++;
+    const a=radial(i/across,d),u=(r-a)/(radial((i+1)/across,d)-a);
+    const k=starts[side]+j*(across+1)+i;
+    const corner=k+(u>v?1:across+1),last=k+across+2;
+    return [0,1,2].map(c=>b.xyz[k*3+c]*(1-max(u,v))+
+      b.xyz[corner*3+c]*abs(u-v)+b.xyz[last*3+c]*min(u,v));
   }
   const terrain=b.xyz.length;
   const {ledge,hedge,bridge,shadows}=bankDetails(b,level,random);
@@ -119,8 +143,8 @@ export function banks(parent,params,grassReach=0) {
   // The broken limestone seam reappears lower on the opposite bank.
   // Keep the inside bend clear at the skiff.
   for(const [side,d,r,s,thick] of [
-    [1,2.17,.17,.42,.60],[1,2.52,.24,.34,.75],[1,1.94,.23,.29,.46],
-    [1,2.82,.12,.17,.5],[1,1.77,.16,.15,.54],
+    [1,2.22,.17,.37,.60],[1,2.52,.24,.31,.75],[1,2.07,.16,.22,.46],
+    [1,2.82,.12,.17,.5],[1,1.98,.16,.15,.54],
     [-1,2.08,.11,.17,.54],[-1,2.26,.19,.22,.37],[-1,2.48,.09,.089,.53],
     [-1,3.38,.19,.24,.65],[-1,3.63,.12,.19,.53],[-1,3.21,.15,.11,.59],
     [1,5.28,.2,.27,.56],[1,5.03,.13,.18,.49],[1,5.41,.17,.16,.66],
@@ -165,6 +189,12 @@ export function banks(parent,params,grassReach=0) {
       hedge(p,.115+.175*random());
       if(i===2 || i===6) hedge(p,.138+.068*random(),true);
     }
+  }
+  // The last low copses sit across the outlet, on the ground behind
+  // the skiff's turn. Preserve the sunlit opening above the arch.
+  for(let i=0;i<17;i++) {
+    const r=1.19+.137*i;
+    hedge(hillside(1,11.38+.09*sin(3*r),r),.066+.103*random());
   }
   // The stem casts a small, cool contact at the bellflowers' foot.
   const foot=soil.x/scale.x,root=soil.z/scale.z;
@@ -218,6 +248,14 @@ export function banks(parent,params,grassReach=0) {
     for(let i=0;i<20;i++) {
       const dx=.077*(random()-.5),v=t+dx+.092*(random()-.5);
       grass(shelf(x+dx,v),.044+.057*random(),i%3!==0,true);
+    }
+  }
+  // Reeds soften the near waterline without hiding the inlet.
+  for(const [cx,ct] of [[-.34,.79],[-.195,.85],[-.142,.862],[.075,.83]]) {
+    for(let j=0;j<18;j++) {
+      const x=cx+.069*(random()-.5);
+      const p=shelf(x,ct+.081*(random()-.5));
+      if(p[1]>level) grass(p,.038+.072*random(),false);
     }
   }
   // Put the brightest flowers in drifts instead of sprinkling the

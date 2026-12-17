@@ -45,6 +45,7 @@ export function createWetlands(stage, width, height, magic) {
     params[name+'Ready']=ready;
   }
   paper('painting',valleyUrl);
+  params.painting.value.wrapS=MirroredRepeatWrapping;
   paper('meadow',fieldUrl,true);
   paper('swatches',swatchUrl,true);
   const frameValley=sky(root,params);

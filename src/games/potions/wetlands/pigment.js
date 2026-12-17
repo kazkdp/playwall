@@ -2,7 +2,7 @@
 // draw. The brushwork is bound to the land, including on the steep banks.
 import {DoubleSide,Float32BufferAttribute,Mesh,ShaderMaterial} from 'three';
 import { Paint } from './paint.js';
-import { backdrop,clip,localEye } from './sky.js';
+import { clip,localEye } from './sky.js';
 import { GUST } from '../breeze.js';
 
 export const INK=0, FIELD=1, STONE=2, LEAVES=3;
@@ -23,8 +23,8 @@ export class Landscape extends Paint {
     const [x,y,z]=p;
     let u=0,v=0;
     if(this.paper===FIELD) {
-      u=.47+.36*x-.065*z+.032*sin(3*x+5*z);
-      v=.13-.39*z+.24*y+.039*cos(5*x-z);
+      u=.47+.36*x-.065*z+.017*sin(3*x+5*z);
+      v=.016-.39*z+.11*y+.024*cos(5*x-z);
     } else if(this.paper>=STONE) {
       const leaf=this.paper===LEAVES;
       u=this.s+(leaf?.115:.188)*(x-this.x)/this.rx+.024*(z-this.z)/this.rz;
@@ -97,7 +97,6 @@ export function installLandscape(parent,b,params,soil) {
       }`,
     fragmentShader:`
       ${clip}
-      ${backdrop}
       uniform sampler2D meadow,swatches;
       uniform float meadowReady,swatchesReady;
       uniform vec4 junction;
@@ -115,12 +114,10 @@ export function installLandscape(parent,b,params,soil) {
           pigment*=mix(base,texture2D(swatches,brush.xy).rgb,swatchesReady);
         }
         pigment+=junction.rgb*.46*brush.w;
-        vec3 air=mix(vec3(.43,.69,.73),vec3(.68,.81,.74),brush.z);
-        pigment=mix(pigment,air,.72*brush.z);
-        if(kind==${FIELD} && wp.z< -8.4) {
-          float farBank=smoothstep(8.4,11.86,-wp.z);
-          pigment=mix(pigment,landscapeAtEye(),farBank);
-        }
+        // All of a distant bank, including the bases of its trees,
+        // recedes through the same air. Keep the sky off the ground.
+        vec3 air=mix(vec3(.40,.66,.71),vec3(.57,.76,.66),brush.z);
+        pigment=mix(pigment,air,.68*brush.z);
         gl_FragColor=vec4(pigment,1.);
       }`,
   });

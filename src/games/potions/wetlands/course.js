@@ -1,13 +1,16 @@
 // Depth, centre and half width in miniature metres. Keep the courier's
 // berth fixed. The river slips behind the left shoulder after the arch.
-export const BERTH=3.9, BRIDGE=7.32, EXIT=11.7;
+export const INLET=.82, BERTH=3.9, BRIDGE=7.32, EXIT=11.7;
 // The masonry and its broken reflection use the same profile.
 export const ARCH_RADIUS=.91, SPRING_LINE=.08, ARCH_RISE=.44;
 export const DECK=.65, DECK_DROP=.19;
 export const archHeight=t=>SPRING_LINE+ARCH_RISE*Math.sqrt(Math.max(0,1-t*t));
 
 const sections=[
-  [0,-.62,1.76],[1.65,-.36,1.48],[2.8,.73,1.76],[BERTH,1.54,1.51],
+  // Enter laterally from behind the near meadow. Retain the original
+  // station before the berth so the voyage and its tangents stay fixed.
+  [INLET,-5.28,1.65],[1.37,-2.53,1.92],[2.12,-.52,1.73],
+  [2.8,.73,1.76],[BERTH,1.54,1.51],
   [4.6,1.07,1.37],[5.8,-.59,1.34],[6.46,-.25,1.04],
   [BRIDGE,.38,.79],[8.1,.46,.86],[9.1,-.31,.96],
   [10.3,-2.29,.89],[EXIT,-3.61,.79],[13,-3.84,.77],

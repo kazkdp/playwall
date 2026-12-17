@@ -34,7 +34,7 @@ test('rack follows both dimensions, preserving glass, grab targets and Home clea
   }
 });
 
-test('bank buffers stay finite and the open channel clears the courier handoff',()=>{
+test('bank buffers stay finite, the inlet clears the window and the channel clears the courier',()=>{
   const material=new MeshBasicMaterial({side:DoubleSide});
   for(const [w,h] of [[.6,.4],[1.1,.66],[1.5,1.5],[1.85,1.3]]) {
     const fit=wetlandFit(w,h),group=new Group();
@@ -46,6 +46,17 @@ test('bank buffers stay finite and the open channel clears the courier handoff',
         assert.equal(attribute.count,count);
         assert.ok(attribute.array.every(Number.isFinite));
       }
+    }
+    // The nearest end of the water mesh must stay left of the opening.
+    // Its most exposed view is the right eye leaning in from the right.
+    const water=group.getObjectByName('Glassvine river').geometry;
+    water.computeBoundingBox();
+    const edge=water.boundingBox.max.z;
+    const p=water.attributes.position,eyeX=.34+.032,eyeZ=.8;
+    for(let i=0;i<p.count;i++) {
+      if(p.getZ(i)!==edge) continue;
+      const x=eyeX+(p.getX(i)*fit.scale.x-eyeX)*eyeZ/(eyeZ-edge*fit.scale.z);
+      assert.ok(x< -w/2,'river inlet cuts across the opening');
     }
     const dock=new Mesh(group.children[0].geometry,material);
     dock.scale.copy(fit.scale);

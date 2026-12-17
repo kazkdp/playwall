@@ -34,6 +34,6 @@
 
 ## Next checks
 
-1. Get Quest feedback on the finished valley. Check the fixed shallows and moving glints, bellflower contrast, boat under the arch and depth of the far hills during a side lean. Compare floor squares, lower eyes and raised openings.
+1. Recheck the Quest screenshots from `a0d50bd6a483` against the revised valley. Look along the sides of the arch at close range, watch both banks behind the bridge during a lean and follow the current from the left inlet out under the bridge.
 2. Check sustained headset frame pacing, hands, undo, the full Home pull and uninterrupted play through a loaded delivery. See [CHECKS.md](CHECKS.md) for desktop evidence and limits.
 3. Prioritise legibility and fit before further valley detail. The leaf sail and persistent delivery colours at the bridge are deferred. Run both test suites and the build before publishing, then confirm Pages for the exact SHA.

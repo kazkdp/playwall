@@ -28,40 +28,51 @@ export function vistaFrame({size,metric,aperture,level},head) {
   const ratio=eyeZ/(eyeZ+scale.z*BRIDGE);
   const deckY=eyeY+(deck-eyeY)*ratio;
   const rise=Math.min(.76*h,Math.max(.232*h,1.83*(top-deckY)));
-  const span=Math.max(.728*w,2.15*rise);
+  const span=Math.max(.96*w,2.18*rise);
   const zoom=1+distance*scale.z/eyeZ;
   // In the shortest openings the bridge may itself be cropped. Expose
   // lower slopes there. Keep extra room above the peaks for seated eyes.
-  const centre=top-.394*rise+Math.min(.29*rise,Math.max(0,deckY+.13*h-top));
+  const centre=top-.368*rise+Math.min(.29*rise,Math.max(0,deckY+.13*h-top));
   return new Vector4(course(BRIDGE).x*scale.x*ratio*zoom,
     eyeY+(centre-eyeY)*zoom,span*zoom,rise*zoom);
 }
 
-// Project from the actual surface, so the distant banks can dissolve
-// into the exact same brushstrokes as the mountain pass in either eye.
-export const backdrop=`
+// A stationary panorama. Measure angles about the original lookout,
+// never about the moving eye. Curving both axes keeps the high clouds
+// and distant tree line readable when looking along the wall.
+const backdrop=`
       uniform sampler2D painting;
       uniform float paintingReady;
       uniform vec3 metric;
       uniform vec4 frame;
+      uniform float radius;
       vec3 landscapeAtEye(){
-        vec2 farPoint=(wp.xy+(${distance.toFixed(1)}+wp.z)*(wp.xy-eye.xy)/max(eye.z-wp.z,.001))*metric.xy;
-        vec2 offset=(farPoint-frame.xy)/frame.zw;
-        // Soft shoulders continue the panorama outside the reference view.
-        vec2 tail=max(abs(offset)-vec2(.365,.41),vec2(0.));
-        vec2 room=vec2(.134,.089);
-        vec2 uv=.5+sign(offset)*(abs(offset)-tail+room*tail/(room+tail));
-        vec3 air=mix(vec3(.62,.78,.69),vec3(.36,.70,.94),smoothstep(.14,.98,uv.y));
+        vec2 hit=(wp.xy+${distance.toFixed(1)}*(wp.xy-eye.xy)/eye.z)*metric.xy;
+        vec2 delta=hit-frame.xy;
+        float side=delta.x/radius;
+        float azimuth=atan(side);
+        float arc=azimuth*radius/frame.z;
+        float altitude=delta.y*inversesqrt(1.+side*side)/frame.w;
+        // Continue the outer slopes upwards around the sides. Shear
+        // the returning strip so the horizon never folds into a V.
+        float shoulder=smoothstep(.29,.82,abs(arc));
+        vec2 uv=vec2(.5+arc, .5+altitude-.32*shoulder);
+        uv.x+=shoulder*(.11*uv.y-.06);
+        vec3 air=mix(vec3(.39,.60,.40),vec3(.30,.65,.92),smoothstep(.01,.96,uv.y));
         vec3 ink=texture2D(painting,uv).rgb;
-        ink=mix(ink,vec3(.34,.69,.93),smoothstep(.45,.8,offset.y));
-        return mix(air,ink,paintingReady);
+        float colour=smoothstep(0.,.12,uv.y)*(1.-smoothstep(.87,1.,uv.y));
+        // A very narrow wall fitted from far away may subsequently
+        // be viewed at arm's length. Fade before the pass can repeat.
+        colour*=1.-smoothstep(.79,.98,abs(arc));
+        return mix(air,ink,paintingReady*colour);
       }`;
 
 export function sky(parent,uniforms) {
   const frame=uniforms.frame;
   frame.value=vistaFrame(uniforms,{y:.15,z:1.2});
+  const radius={value:distance*uniforms.metric.value.z+1.2};
   const mat=new ShaderMaterial({
-    uniforms,
+    uniforms:{...uniforms,radius},
     depthWrite:false,side:DoubleSide,
     vertexShader:`
       varying vec3 eye,wp;
@@ -88,6 +99,7 @@ export function sky(parent,uniforms) {
   return eye=>{
     if(framed || !Number.isFinite(eye.y) || !(eye.z>.55 && eye.z<4)) return;
     frame.value.copy(vistaFrame(uniforms,eye));
+    radius.value=distance*uniforms.metric.value.z+eye.z;
     framed=true;
   };
 }

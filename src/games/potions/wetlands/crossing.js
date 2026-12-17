@@ -28,10 +28,13 @@ export function bankDetails(b,level,random) {
         const cap=j===profile.length-1;
         const px=dx*ring, pz=dz*ring;
         const py=h+(cap?0:slope*px+skew*pz+.14*random());
+        // Bury the lower ring, especially on the steep water side
+        // of limestone shelves. Keep the irregular top silhouette.
+        const baseY=j===0 ? -.38*rx : 0;
         const face=leaf ? .32+.62*h-.39*dx+.14*dz : .07+.72*h-.41*dx-.03*dz;
         const sun=cap ? 1 : min(1,max(0,face));
         const col=leaf ? 0xfff4cc : 0xcbd1d3;
-        const k=b.pt([x+rx*(px+skew*h),y+ry*py,z+rz*pz],col,lit*(.58+.61*sun));
+        const k=b.pt([x+rx*(px+skew*h),y+ry*py+baseY,z+rz*pz],col,lit*(.58+.61*sun));
         // Cooler lower faces and seams in the limestone.
         const shadow=1-sun;
         b.rgb[3*k]*=1-.56*shadow;
@@ -98,7 +101,13 @@ export function bankDetails(b,level,random) {
     for(const side of [-1,1]) {
       const foot=pos(1.09*side,.18,0);
       b.patch(STONE,foot,.22,.37,.31,side);
-      b.box(0xb8b1a3,...foot,.29,.58,.435);
+      // Slightly battered masonry foot. Embed its toe below water
+      // and the last course in the turf on either side of the deck.
+      for(let i=0;i<5;i++) {
+        const c=pos(side*(1.13-.009*i),.009+.106*i,0);
+        b.box([0x59665d,0x8e9084,0xaca89b,0xb6b4a1,0xccc1a9][i],
+          ...c,.395-.018*i,.108,.51-.016*i);
+      }
       for(let j=0;j<5;j++) {
         const t=side*(.48+.133*j);
         hedge(pos(t,lip(t)+.006,.16),.062+.044*random());

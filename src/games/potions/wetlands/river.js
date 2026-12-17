@@ -1,12 +1,12 @@
 import {DoubleSide,Float32BufferAttribute,Mesh,ShaderMaterial} from 'three';
 import {clip,localEye} from './sky.js';
 import {Landscape,INK} from './pigment.js';
-import {course,BRIDGE,DECK,DECK_DROP,ARCH_RADIUS,ARCH_RISE,SPRING_LINE,EXIT} from './course.js';
+import {course,INLET,BRIDGE,DECK,DECK_DROP,ARCH_RADIUS,ARCH_RISE,SPRING_LINE,EXIT} from './course.js';
 
 // Share stations with both banks, including the disappearing turn past
 // the arch. The wet edge is buried under the turf at every station.
 export const rows=88;
-export const depth=t=>.82+(EXIT+.34-.82)*t;
+export const depth=t=>INLET+(EXIT+.34-INLET)*t;
 export function grid(b,m,n,point) {
   for(let j=0;j<=n;j++) for(let i=0;i<=m;i++) {
     const a=point(i/m,j/n);
@@ -26,8 +26,10 @@ export function river(parent,params,shadows,shore) {
       run+=Math.hypot(x-previous,depth(1/rows)-depth(0));
       previous=x;
     }
-    const px=x+(2*u-1)*width*1.045;
-    bed.push(2*u-1,run,d-shore(px));
+    // Extend a submerged skirt under both banks. The visible shore
+    // is the intersection with the slope, never a mesh boundary.
+    const px=x+(2*u-1)*(width+.21);
+    bed.push((px-x)/width,run,d-shore(px));
     return b.pt([px,params.level.value,-d],0xffffff);
   });
   b.shade(shadows);
@@ -45,11 +47,10 @@ export function river(parent,params,shadows,shore) {
         stream=bed;
         shade=dye;
         float d=-wp.z;
-        // The near reach gets more rows of paint than the foreshortened
-        // distance. Turn the sheet only in the shade beneath the arch.
+        // Turn the stationary wash in the shade beneath the arch.
         float sheet=min(d,2.*${BRIDGE}-d);
-        paper=vec2(.46+.056*wp.x+.29*bed.x,
-          max(.019,.022+.435*(sheet-.96)/(sheet+2.38)));
+        paper=vec2(.47+.115*wp.x+.115*bed.x,
+          .026+.043*(sheet-${INLET})+.009*sin(3.4*wp.x+2.*d));
 
         // Extend the eye-to-water ray to the bridge plane. Its height
         // below the surface gives the reflected courses of stone.
@@ -86,12 +87,13 @@ export function river(parent,params,shadows,shore) {
         base+=shoal*(vec3(.118,.089,-.016)+stones*vec3(.67,.47,.21));
         base=mix(base,vec3(.077,.315,.28),side*.38);
 
-        // Two broken sets of strokes follow the course at different
-        // speeds. No clock enters the painting or the pebble lookup.
-        vec2 flow=vec2(.26*wp.x+.49*u,.36*stream.y+.065*u*u);
-        float a=texture2D(detail,flow+vec2(0.,.048*clock)).g-.502;
-        float b=texture2D(detail,flow*vec2(1.47,1.89)+vec2(.4,.068*clock)).g-.502;
-        float ripple=a+.61*b;
+        // Constant u follows a streamline. Subtract phase so both
+        // sets of strokes travel towards increasing distance, with
+        // the loaded skiff. Quiet the shallows against the bank.
+        vec2 flow=vec2(.91*u,.36*stream.y+.065*u*u);
+        float a=texture2D(detail,flow+vec2(0.,-.056*clock)).g-.502;
+        float b=texture2D(detail,flow*vec2(1.47,1.89)+vec2(.4,-.082*clock)).g-.502;
+        float ripple=(a+.61*b)*(1.-.72*shoal);
         float glint=smoothstep(.112,.365,ripple);
         // Broken ochre reflection in front of the stone arch. The
         // shaded underside and its shadow on the bed remain separate.
@@ -103,7 +105,8 @@ export function river(parent,params,shadows,shore) {
         float stone=smoothstep(bottom-.07,bottom+.025,h)*(1.-smoothstep(top,top+.08,h));
         base=mix(base,vec3(.72,.64,.42),bridge*(.29*stone+.19*rim));
         base+=vec3(.085,.124,.109)*ripple+vec3(.48,.51,.41)*glint*(1.-.65*shoal);
-        base*=shade*(1.-.36*smoothstep(.835,1.,abs(u)));
+        float edgeShade=max(smoothstep(.86,1.03,abs(u)),1.-smoothstep(.0,.24,stream.z));
+        base*=shade*mix(vec3(1.),vec3(.46,.62,.65),edgeShade);
         base*=1.-.59*contact.z*max(0.,1.-dot(contact.xy,contact.xy));
         base+=drink*max(0.,1.-length(wp.xz-ferry.xz)*2.)*.27;
         vec3 air=vec3(.62,.79,.76);

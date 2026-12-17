@@ -10,7 +10,16 @@ npm test
 npm run build
 ```
 
-## Painted valley, phases C and D
+## River inlet, distant banks and side views
+
+- Kas's Quest screenshots showed streaks at the sides and a floating landscape behind the bridge. The current ran towards a cut across the meadow. Two internal WebGL2 views inspected the revised valley from the centre and looking towards the left from 34 cm right at about 81 cm range.
+- Across nine wall sizes, the water mesh's near end projected at least 29 mm outside the left edge in 360 simulated views. Both eyes were checked at five lateral positions from −34 to +34 cm, at distances of 0.8, 0.9, 1.2 and 1.55 m. The game suite checks the most exposed of these poses. All 13,131 samples along the water's sides and far end were under terrain. Both glint layers advanced towards increasing depth on every sampled strip. The loaded skiff cleared the terrain and bridge on all nine walls.
+- Ten simulated WebGL2 setups used the same eyes and distances. The panorama frame and leaf stayed fixed across 400 views. All four textures loaded with mipmaps and released on each exit. This checks transforms and lifetime. Look for visible repetition at extreme angles in the headset.
+- The 120 Home depth queries found no blocked samples. Six simulated sessions transferred and undid a pour, advanced through ten clears each and accounted for all 198 doses after settling. No jobs remained.
+- One desktop eye at the same level 15 workload drew 114 calls and 279,742 triangles, up 1,667 from `a0d50bd6a483`. No extra textures. Quest frame pacing remains unmeasured.
+- Node 24 passed 65 Potion Pour tests and 212 project tests, with overlap. Vite built successfully with existing dependency annotation and chunk size warnings. Hand and input mechanics were unchanged.
+
+## Painted valley, phases C and D (`a0d50bd6a483`)
 
 - Node 24 passed 65 Potion Pour tests and 212 project tests. The suites overlap. Vite built successfully with the existing dependency annotation and chunk size warnings. Input was unchanged.
 - Two internal desktop views covered a still river with eight glasses at maturity and a right lean through six glasses with the loaded skiff approaching the arch. A bottle can hide part of the skiff when leaning. The main water painting stays fixed while only the finer strokes travel.
