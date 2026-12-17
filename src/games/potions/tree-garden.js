@@ -139,10 +139,10 @@ export function treeGarden(w,h,home,space,xyz,uv,index,tint,bark=null) {
     const left=side<0, seed=left?2:7;
     const at=(x,y,z)=>new Vector3(side*x,y,z);
     const fork=limb([
-      at(.12*r,-.22*h,-.108),at(.68*r,-.195*h,-.016),
-      at((left?.29:.235)*w,-.12*h,.017),at((left?.353:.29)*w,.12*h,.011),
-      at(.36*w,top-.121*scale,.043),
-      at(.322*w,top+.51*lift,.034),
+      at(.12*r,h*(left?.04:.10),-.108),at(.44*r,h*(left?.17:.26),-.016),
+      at((left?.78:.59)*r,h*(left?.32:.36),.022),at(.93*r,top,.044),
+      at(.238*w,top+(left?.42:.65)*lift,.043),
+      at(.322*w,top+(left?.51:.78)*lift,.034),
       at(.395*w,top+(left?.76:.68)*lift,.01),
     ],min(.154*scale,.62*r),seed);
     const arm=limb([fork.getPointAt(.55),at(.224*w,top+.035*scale,.03),
@@ -160,7 +160,7 @@ export function treeGarden(w,h,home,space,xyz,uv,index,tint,bark=null) {
       spray(p,angle*side,size*scale,blooms,.014+.017*scale);
     }
     if(lift>.061) {
-      const leader=limb([fork.getPointAt(.61),at(.24*r,.43*h,-.031),
+      const leader=limb([at(.21*r,.29*h,-.11),at(.24*r,.43*h,-.031),
         at(.39*r,top+.11*lift,.019),at((left?.31:.46)*r,top+(left?.57:.4)*lift,.023),
         at((left?.57:.16)*r,top+(left?1.05:.76)*lift,.016)],(left?.078:.048)*scale,seed+17);
       for(let j=0;j<6;j++) leafAt(leader,.56+.085*j,j%2?.76:-.64,.122,j===2?1:0);

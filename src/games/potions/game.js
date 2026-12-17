@@ -43,7 +43,6 @@ import { createPotionAudio } from './audio.js';
 import { createApothecaryShelf } from './shelf.js';
 import { pourRate, pourZone, pourHeight01, HIGH_FROM, LEDGE_TOP } from './layout.js';
 import { createFinale } from './finale.js';
-import { createWetlands } from './wetlands/create-wetlands.js';
 import { updateHomeView } from './room-garden.js';
 import { createHandPunch } from './hand-punch.js';
 
@@ -263,8 +262,7 @@ export default {
     shelf.protect(pool.mesh);
     for(const jet of streams) shelf.protect(jet.mesh);
 
-    const wetlands = createWetlands(stageRoot, PW, PH);
-    const finale = createFinale(stageRoot, PW, PH, bounds, audio, shelf, setGrabbable, wetlands);
+    const finale = createFinale(stageRoot, PW, PH, bounds, audio, shelf, setGrabbable);
     const _v1 = new Vector3();
     const _v2 = new Vector3();
     const _v3 = new Vector3();
@@ -1219,7 +1217,6 @@ export default {
         potionLight.intensity += (wantLightIntensity - potionLight.intensity) * Math.min(1, dt * 10);
 
         finale.update(dt);
-        wetlands.update(dt);
         for(const b of airborne) {
           if(b.root.visible) {
             advanceLiquid(b,dt);
@@ -1342,7 +1339,6 @@ export default {
         airborne.clear();
         shelf.dispose();
         finale.dispose();
-        wetlands.dispose();
         handPunch.dispose();
         shadowGeo.dispose();
         audio.dispose();

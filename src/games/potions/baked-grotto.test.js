@@ -3,15 +3,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {
-  Box3, DoubleSide, Group, Mesh, MeshBasicMaterial, Raycaster,
+  Box3, Group, Mesh, MeshBasicMaterial,
   SRGBColorSpace, Texture, Triangle, Vector3,
 } from 'three';
 import { gardenPaths, growGarden, homeLane } from './vines.js';
 import { computeRackLayout } from './layout.js';
 import { fittedGarden } from './grotto-ferns.js';
-import { fitOak, oakAnchors, oakMapping } from './oak-fit.js';
+import { fitOak, oakAnchors, oakFlights, oakMapping } from './oak-fit.js';
 import { wallFit } from './wall-fit.js';
-import { wetlandFit } from './wetlands/passage.js';
 import { dressWindow } from './living-edge.js';
 import { stageOak } from './grotto-assets.js';
 
@@ -57,7 +56,7 @@ test('fitted oak stays grounded below a low ceiling and keeps a single connected
     for(const side of [-1,1]) for(const kind of ['side','wall','crest','spray']) {
       for(const x of [.05,.27]) assert.ok(anchors.shoot(side,kind,x*w),[w,h,kind,x,side].join(' '));
     }
-    assert.equal(anchors.contact(0,0),null);
+    assert.ok(anchors.contact(0,0),'the trunk supports the centre of the rack');
     assert.equal(anchors.contact(w,0),null);
   }
 });
@@ -81,7 +80,7 @@ test('atomic oak load keeps the fallback on failure and cannot resurrect a dispo
   for(const mode of ['missing','failed','partial','corrupt','no frame','unseated','exit','late','seat failure']) {
     const room=new Group(),edge=new Mesh(),fallback=edge.geometry;
     room.add(edge);
-    const w=1.85,h=1.3,fit=wetlandFit(w,h);
+    const w=1.85,h=1.3,fit=oakFlights(w,h);
     const magic={home:{value:new Vector3(.97,0,.055)},bakedOak:{value:false}};
     const oak=source.clone();
     if(mode==='unseated') oak.scale(.1,1,1);
@@ -145,10 +144,10 @@ function unobstructed(geo,boxes,label) {
   }
 }
 
-test('wetland oak keeps its hardware clear of the rack, jet and courier landing',async()=>{
+test('oak keeps its hardware clear of the rack, jet and courier launch',async()=>{
   const source=(await models('TreeHero')).get('Oak');
   for(const [w,h] of sizes) {
-    const id=w+' × '+h,fit=wetlandFit(w,h),home=new Vector3(w/2+.045,0,.055);
+    const id=w+' × '+h,fit=oakFlights(w,h),home=new Vector3(w/2+.045,0,.055);
     const oak=fitOak(source,w,h),a=oakAnchors(oak,w,h,null,home);
     const garden=fittedGarden(w,h,null,a);
     assert.ok(a.lamps.every(Boolean),id);
@@ -160,9 +159,9 @@ test('wetland oak keeps its hardware clear of the rack, jet and courier landing'
     });
     const jet=new Box3().setFromCenterAndSize(a.heart.clone().add(new Vector3(0,.07,0)),
       new Vector3(.088,.14,.088));
-    const landing=new Box3().setFromCenterAndSize(new Vector3(...fit.roost.nest).add(new Vector3(0,.026,0)),
+    const launch=new Box3().setFromCenterAndSize(new Vector3(...fit.anchors.rightFlight).add(new Vector3(0,.026,0)),
       new Vector3(.051,.058,.05));
-    for(const geo of [oak,garden]) unobstructed(geo,[jet,landing,...swept],id);
+    for(const geo of [oak,garden]) unobstructed(geo,[jet,launch,...swept],id);
     for(const eye of [-2,2]) for(let n=3;n<=8;n++) {
       const {slots,tiers}=computeRackLayout(n,w,h,eye);
       for(const tier of tiers) for(const side of [-1,1]) {
@@ -179,22 +178,6 @@ test('wetland oak keeps its hardware clear of the rack, jet and courier landing'
       }
     }
   }
-});
-
-test('both eyes can see the handoff through the loaded oak across the three standard openings',async()=>{
-  const source=(await models('TreeHero')).get('Oak');
-  const material=new MeshBasicMaterial({side:DoubleSide}),ray=new Raycaster();
-  for(const [w,h] of sizes.slice(0,3)) {
-    const {perch}=wetlandFit(w,h).destination;
-    const wood=new Mesh(fitOak(source,w,h),material);
-    for(const x of [-.28,0,.28]) for(const eye of [-.032,.032]) for(const z of [1.1,1.55]) {
-      const origin=new Vector3(x+eye,.12,z);
-      ray.set(origin,perch.clone().sub(origin).normalize());
-      assert.equal(ray.intersectObject(wood).length,0,'blocked delivery at '+[w,h,x,eye,z]);
-    }
-    wood.geometry.dispose();
-  }
-  material.dispose();
 });
 
 test('late oak fitting preserves every joint, tangent and active harvest across repeated swaps',async()=>{

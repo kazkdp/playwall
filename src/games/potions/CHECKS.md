@@ -10,10 +10,17 @@ npm test
 npm run build
 ```
 
-### Secret Wetlands
+### Standalone oak
+
+- Restore the intact oak from `36d0b0b9e42b` with passthrough between its branches. The wetlands and slate releases below are historical. All 65 active Potion Pour tests, 196 project tests and the production build passed. The suites overlap. Four tests specific to the retired boat, landing and open channel were removed.
+- Across 88 width and height pairs the fitted PP15 positions, normals, tangents, UVs, cambium and indices matched the pre-wetland tree exactly. The 66-layout vine sweep found 53.2 mm minimum sampled distance from the presented vial centre line.
+- Offscreen WebGL2 views at entry and after ten solves showed a continuous trunk and transparent space around the tree. Pocket, Compact and Hero each reached rack 15 with a simulated two-unit pour and undo, eight glasses, active play during harvest, four deliveries and no pending jobs after settling. The ring, cord and socket retained every sampled pixel in 72 simulated eye views including full 24 cm pulls.
+- Confirm contrast against real rooms, hand tracking, stereo clearance and sustained frame pacing on Quest 3.
+
+### Secret Wetlands (retired)
 
 - The first wetland test uses `36d0b0b9e42b` and the supplied scene at `7ff7ca6`. The stone kit and cave are retired. The older measurements below describe previous releases. The game suite passed 69 tests, the project suite passed 196 tests and the production build passed. The suites overlap.
-- The current tests check the skiff loop, two voyages, cancellation, finite scenery buffers, the timber landing and the view through the loaded branches from both eyes. A separate 88-layout sweep checked the root jet, crystal swing and landing with 58 mm of headroom. The 66-layout vine sweep kept every sampled vertex at least 51.1 mm from the presented vial centre line.
+- The wetland tests checked the skiff loop, two voyages, cancellation, finite scenery buffers, the timber landing and the view through the loaded branches from both eyes. A separate 88-layout sweep checked the root jet, crystal swing and landing with 58 mm of headroom. The 66-layout vine sweep kept every sampled vertex at least 51.1 mm from the presented vial centre line.
 - Desktop WebGL2 used simulated entities and hands. Pocket, Compact and Hero each ran without a scan, in a shallow scan and with overhead room. A two-unit pour and undo, active play during delivery and re-entry succeeded. Unscanned sessions reached rack 22 with ten deliveries. Scanned sessions reached rack 15 with four deliveries. Each run ended with no pending jobs after 90 simulated seconds. Cyan and amber arrived in order. The shortest interval was 23.5 seconds.
 - The socket, cord and ring retained every sampled pixel across 216 views. Each layout used three leans, two eyes, rest and three full 24 cm pulls. The last fit and culling pass repeated 72 views with the loaded oak. The skiff was submitted in both eyes at each lean during the first delivery. With the oak GLB deliberately blocked, Hero reached rack 12 with three deliveries, a clean re-entry and 24 clear Home views.
 - Check actual Quest 3 stereo, sunlight and glass readability, boat visibility on crowded racks and sustained frame pacing. Verify low seated views, real tracking loss, two-hand pours and Home. Desktop checks cannot establish headset comfort.

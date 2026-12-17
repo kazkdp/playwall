@@ -86,16 +86,8 @@ function fitStems(tree,bindings,anchors) {
   // The PP15 lip can be closer to the viewer than the back wall of
   // the basin. Avoid pulling the first rings through the nectar when
   // the projection crosses that depth discontinuity.
-  // A short pendant in a very shallow scan can sit directly in front
-  // of the curved outer limb. Keep its full presentation lane free as
-  // the rooted part of each route is projected onto the new bark.
-  const close=bindings.map(b=>b.route.room?.getPointAt(1)).filter(tip=>tip?.z<.18);
   function limit(route,p) {
-    let z=route.depthLimit?.(p)??.072;
-    for(const tip of close) {
-      const d=Math.hypot(p.x-tip.x,p.y-tip.y+.113);
-      z=Math.min(z,tip.z-.076+Math.max(0,d-.077)*1.7);
-    }
+    const z=route.depthLimit?.(p)??.072;
     if(!anchors?.heart) return z;
     const d=Math.hypot(p.x-anchors.heart.x,p.y-anchors.heart.y);
     return Math.min(z,.081+Math.max(0,d-.067)*1.85);
@@ -112,10 +104,7 @@ function fitStems(tree,bindings,anchors) {
   nearby(tree,samples.flat(),0,depth);
   const stems=samples.map(drape);
   stems.forEach((points,i)=>{
-    for(const p of points) {
-      p.limit=limit(bindings[i].route,p);
-      if(close.length && p!==points[0] && p!==points.at(-1)) p.z=Math.min(p.z,p.limit);
-    }
+    for(const p of points) p.limit=limit(bindings[i].route,p);
   });
   const reach=.032, nearest=new Vector3();
   const seats=stems.flatMap(points=>points.slice(5,Math.floor(.69*WOOD_RINGS)+1));

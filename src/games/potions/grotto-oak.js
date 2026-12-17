@@ -11,7 +11,7 @@ function ease(t) {
 
 export function growOak(w,h,space,xyz,uv,index,tint) {
   const {radius:r,sill:floor,heart:[cx,cy,cz]}=wallFit(w,h);
-  const top=max(cy+.037,-.115*h);
+  const top=.47*h;
   const {lowest,back}=rackFit(w,h);
   // Reserve the back glass on the lowest possible rack. A socket very
   // near the sill has a shorter return, but the lip always stays 1:1.

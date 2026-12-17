@@ -29,14 +29,10 @@ export function crownPaths(w,h,space,fruitDistance) {
     // On a shallow scan the short pendant sits directly in front of
     // the inner ivy. Tuck the trailing section toward the trunk.
     const tuck=space?.scanned && space.z1<.44 ? .044 : 0;
-    // Let the left trail curl back towards the fork above the mooring.
-    // Its old tip fell directly across the arriving vial.
     const inner=r+.013*scale-tuck;
-    const turn=side<0 && !tuck ? .059*w : 0;
-    add([[inner+.035*scale,h*.425,.01],[inner+turn*.6,h*.33,.055],
-      [inner+.012*scale+turn,h*(side<0?.26:.19),.060],
-      [inner-.004*scale+turn,h*(side<0?.197:.09),.056],
-      [inner+.007*scale+turn*.76,h*(side<0?.123:-.077),.059]],.04,.38,.005*scale,22,10,'wall',0,.09);
+    add([[inner+.035*scale,h*.425,.01],[inner,h*.33,.055],
+      [inner+.012*scale,h*.19,.060],[inner-.004*scale,h*.09,.056],
+      [inner+.007*scale,h*(side<0?.006:-.077),.059]],.04,.38,.005*scale,22,10,'wall',0,.09);
     const x=min(.33,max(.12,w*(side<0?.139:.157)));
     const start=boughY(side*x,w,h);
     const bound=space?.scanned ? (side<0?-space.x0:space.x1)-.136 : .67;

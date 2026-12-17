@@ -6,6 +6,20 @@ import { lanternSeat, rackFit, wallFit } from './wall-fit.js';
 const {min,max,abs,round}=Math;
 const hero=wallFit(1.85,1.30);
 
+// Keep the original clear lanes around the oak. The courier starts
+// behind the trunk and only appears for a harvest.
+export function oakFlights(w,h) {
+  const lane=(w*.5+wallFit(w,h).radius)*.5;
+  return {
+    anchors:{
+      rightFlight:[min(lane,.303*w),.015*h,-.128],
+      leftFlight:[-.34*w,.008*h,-.59],
+    },
+    source:new Vector3(.065*w,-.07*h,-.49),
+    destination:new Vector3(-lane*1.38,.04*h,-1.95),
+  };
+}
+
 function controls({w,heart:[x,y],sill,crown,crest}) {
   return [[-w/2,x-.094,x+.094,w/2],[sill,y-.084,y+.027,crown,crown+crest]];
 }
@@ -31,7 +45,6 @@ export function oakMapping(w,h,space) {
   const [xs,ys]=controls(hero), [xd,yd]=controls(target);
   if(Number.isFinite(space?.ceilY)) yd[4]=min(yd[4],max(target.crown+.001,space.ceilY-.054));
   const X=field(xs,xd),Y=field(ys,yd),scale=w/hero.w;
-  const bend=bankBend(w,h);
   return function transform(p,n,tangent) {
     const {x,y,z}=p;
     const t=min(1,max(0,(z-.032)/.072)),k=t*t*(3-2*t);
@@ -52,41 +65,7 @@ export function oakMapping(w,h,space) {
         tangent.addScaledVector(n,-tangent.dot(n)).normalize();
       }
     }
-    return bend(p.set(x*scale+k*dx,Y.map(y),z),n,tangent);
-  };
-}
-
-// Turn the bole into two low, spreading shoulders. Leave the nectar
-// lining rigid and ease back to the authored crown height above the fork.
-// The wider left bend leaves a window for the outbound courier.
-function bankBend(w,h) {
-  const seat=wallFit(w,h).heart[1]+.027;
-  const shoulder=seat+(.48*h-seat)*.675;
-  const rise=field([seat,shoulder,.48*h],[seat,max(seat+.047*h,-.168*h),.48*h]);
-  return function bend(p,n,tangent) {
-    const {x,y}=p;
-    if(y<=seat) return p;
-    const u=min(1,max(0,(y-seat)/(shoulder-seat)*2-1));
-    const k=u*u*(3-2*u);
-    const bow=x<0?.322:.18;
-    const arc=Math.tanh(x/(.052*w));
-    const shift=bow*(w*arc-2.47*x);
-    if(n) {
-      const sx=1+k*bow*((1-arc*arc)/.052-2.47);
-      const shear=shift*12*u*(1-u)/(shoulder-seat);
-      const sy=y<.48*h ? rise.slope(y) : 1;
-      n.x/=sx;
-      n.y=(n.y-shear*n.x)/sy;
-      n.normalize();
-      if(tangent) {
-        tangent.x=sx*tangent.x+shear*tangent.y;
-        tangent.y*=sy;
-        tangent.addScaledVector(n,-tangent.dot(n)).normalize();
-      }
-    }
-    p.x+=k*shift;
-    p.y=y<.48*h ? rise.map(y) : y;
-    return p;
+    return p.set(x*scale+k*dx,Y.map(y),z);
   };
 }
 
@@ -141,7 +120,7 @@ export function fitOak(source,w,h,space) {
   return geo;
 }
 
-// Query only fitted wood. Return null between the forks. All contact
+// Query only fitted wood. Return null between the branches. All contact
 // tests happen during assembly or rack placement, never in the render loop.
 export function oakAnchors(geo,w,h,space,home) {
   const p=geo.attributes.position, ix=geo.userData.barkIndex??geo.index.array;
@@ -199,9 +178,8 @@ export function oakAnchors(geo,w,h,space,home) {
   const lights=[-1,1].map(side=>lanternSeat(side,w,h,home));
   const lamps=[socket(-.606,.507),socket(.735,.52)];
   function peg(x,y) {
-    // Root the supports under the glasses. A horizontal reach from a
-    // side limb would run straight across the skiff and the courier.
-    y=min(y,-.162*h);
+    // The saddle dips below the highest rack on tall walls. Follow the
+    // nearest fork if the bracket would end in open space between them.
     for(const drop of [0,.018,.038,.064,.101,.152,.21]) {
       for(const t of [1,.82,.6,.35,0]) {
         const hit=contact(x*t,y-drop);
@@ -209,7 +187,7 @@ export function oakAnchors(geo,w,h,space,home) {
       }
     }
     for(const drop of [0,.05,.11,.18,.24,.31]) {
-      for(const u of [.11,.14,.17,.20,.23,.26,.29,.32,.35,.38,.41]) {
+      for(const u of [.11,.14,.17,.20,.23,.26,.29]) {
         const hit=contact((x<0?-1:1)*w*u,y-h*drop);
         if(hit) return hit;
       }
@@ -218,17 +196,15 @@ export function oakAnchors(geo,w,h,space,home) {
   }
   function shoot(side,kind,x) {
     const left=side<0;
-    if(kind==='side') return left ? socket(-.5,.57) : socket(.8,.57);
-    if(kind==='wall') return left ? socket(-.51,.49) : socket(.6,.55);
-    if(kind==='spray' && abs(x)<.16*w) return left ? socket(-.4,.61) : socket(.52,.65);
-    if(kind==='spray') return left ? socket(-.49,.56) : socket(.6,.59);
+    if(kind==='side') return left ? socket(-.794,.38) : socket(.743,.493);
+    if(kind==='wall') return left ? socket(-.418,.41) : socket(.426,.319,.069);
+    if(kind==='spray' && abs(x)<.16*w) return left ? socket(-.17,.494) : socket(.151,.369);
+    if(kind==='spray') return left ? socket(-.548,.504) : socket(.54,.603);
     return left ? socket(-.425,.582) : socket(.574,.544);
   }
-  const bend=bankBend(w,h);
   function guide(p,phase,t) {
     const x=abs(p.x)/w;
-    if(p.y<.19*h) return bend(p);
-    if(x>.4) return;
+    if(x>.4 || p.y<.19*h) return;
     // The left shoulder is higher than the right. Follow the carved
     // saddle under the two short inner shoots before turning out.
     const bank=(p.x<0?.119+.99*x:.107+.72*x)+.015*Math.sin(phase+8*x);
@@ -237,9 +213,6 @@ export function oakAnchors(geo,w,h,space,home) {
     // turns over the top of the limb. Preserve each room fork exactly.
     const u=min(1,(1-t)*6,(.4-x)*10);
     p.y-=.5*h*(d+Math.sqrt(d*d+.0025))*u*u*(3-2*u);
-    const last=p.x;
-    bend(p);
-    p.x=last+(p.x-last)*u;
   }
   return {contact,socket,peg,shoot,guide,lamps,lights,crystals,
     wood:geo,heart:new Vector3(...wallFit(w,h).heart)};

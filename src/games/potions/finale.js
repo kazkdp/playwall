@@ -9,7 +9,7 @@ import { orchard, FEED, FLIGHT, PLUCK, CLEAR, ARRIVE, DEPART, SETTLE, BOTTLES_PE
 import { orchardFlower, ease, STEM_REACH } from './orchard-flower.js';
 import { couriers } from './couriers.js';
 
-export function createFinale(parent,w,h,space,audio,shelf,setGrabbable,wetlands) {
+export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
   const magic=shelf.gardenUniforms, fit=shelf.fit;
   const art=harvestArt(parent,magic);
   const seat=new Vector3(...heartSeat(w,h));
@@ -23,7 +23,6 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable,wetlands)
   const dye=new Color(), point=new Vector3(), grip=new Vector3();
   // After picking, keep a fine trace in the grain until the next
   // harvest. Store only the colour and id, never the old bottle.
-  const nest=new Vector3(...fit.roost.nest);
   const grain=magic.sap.value.map(()=>({hex:0,id:-1}));
   const stages=new Float32Array(grain.length);
   const events={
@@ -36,7 +35,7 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable,wetlands)
     drink(){audio.drink(seat);},
     retire({bottle:b}){ b.root.visible=false; b.visualFillOverride=0; },
     ripen(j){audio.bellflower(branches.get(j.slot).path.getPointAt(1,point),j.note);},
-    depart(j){audio.courierCall(nest,j.note);},
+    depart(j){audio.courierCall(fit.source,j.note);},
     pluck(j){
       j.previous=grain[j.slot];
       grain[j.slot]={hex:j.hex,id:j.id};
@@ -48,10 +47,7 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable,wetlands)
       j.pickup.z+=STEM_REACH;
       audio.finaleNote(j.slot,j.pickup);
     },
-    deliver(j){
-      audio.arrive(fit.destination.perch,j.note);
-      wetlands.deliver(j.hex,j.id);
-    },
+    deliver(j){audio.arrive(fit.destination,j.note);},
   };
   art.install();
   function update(dt) {
@@ -164,7 +160,6 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable,wetlands)
       // Once clear of the stalk the courier carries its own frozen pose.
       if(j.trip>=CLEAR) courier.fly(j,j.pickup,t,1);
     }
-    if(!away) courier.rest(t,attentive);
     const priority=attentive || away ? 1 : flying ? .81 : magic.sapActive.value ? .66 : 0;
     const focus=magic.harvestFocus;
     focus.value+=(priority-focus.value)*(1-Math.exp(-dt*(priority>focus.value?5:1.65)));
@@ -173,7 +168,6 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable,wetlands)
   function cancel(b) {
     const j=b.harvest;
     if(j?.previous && grain[j.slot].id===j.id) grain[j.slot]=j.previous;
-    if(j?.delivered) wetlands.recall(j.id);
     tree.cancel(b);
     if(b.state!=='finale') return;
     b.root.position.copy(b.homePos);

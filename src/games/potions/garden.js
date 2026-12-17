@@ -8,7 +8,7 @@ import { createLighting } from './lighting.js';
 import { enchantment } from './enchantment.js';
 import { createDrift } from './drift.js';
 import { stageOak } from './grotto-assets.js';
-import { wetlandFit } from './wetlands/passage.js';
+import { oakFlights } from './oak-fit.js';
 import { gardenPaths, growGarden, homeLane } from './vines.js';
 import { nectarFlights } from './nectar.js';
 import { createButterflies } from './butterflies.js';
@@ -87,7 +87,7 @@ export function createGarden(room,w,h,space,ambience) {
     home: {value:homeLane(w,space)}, homePull:{value:homeLane(w,space)}, homeReach:{value:0}, head: {value:new Vector3(0,0,10)},
     left: {value:new Vector3(0,0,10)}, right: {value:new Vector3(0,0,10)},
   };
-  const fit=wetlandFit(w,h);
+  const fit=oakFlights(w,h);
   const {wood,edge}=dressWindow(room,w,h,magic,space);
   const paths=gardenPaths(w,h,space);
   const vines=growGarden(room,paths,magic,bark,space);
