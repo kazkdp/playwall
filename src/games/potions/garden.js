@@ -1,5 +1,5 @@
 // Build the playable oak first. The detailed oak and slate can arrive mid-pour.
-import { AssetManager, Color, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector2, Vector3, Vector4 } from '@iwsdk/core';
+import { AssetManager, Color, NoColorSpace, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector2, Vector3, Vector4 } from '@iwsdk/core';
 import { VINE_COUNT, gardenStage } from './room-garden.js';
 import { trackHands } from './proximity.js';
 import { dressWindow } from './living-edge.js';
@@ -14,6 +14,7 @@ import { nectarFlights } from './nectar.js';
 import { createButterflies } from './butterflies.js';
 import { createWisps } from './wisps.js';
 import oakUrl from './art/TreeHero.glb?url';
+import surfaceUrl from './art/oak-surface.webp?url';
 import stonesUrl from './art/BouldersKit.glb?url';
 import reliefUrl from './art/oak-grain.webp?url';
 import barkUrl from './art/bark.webp?url';
@@ -41,11 +42,21 @@ export function createGarden(room,w,h,space,ambience) {
   bark.wrapS=bark.wrapT=RepeatWrapping;
   const relief=load(reliefUrl,false);
   relief.wrapS=relief.wrapT=RepeatWrapping;
+  // Surface detail is optional and can arrive during play. Never hold the
+  // first rack or the GLB swap for the larger data texture.
+  let released=false;
+  const oakSurface={value:null},oakDetail={value:0};
+  const surface=loader.load(surfaceUrl,tex=>{
+    if(!released && tex.image.width===2048 && tex.image.height===2048) oakSurface.value=tex;
+  },undefined,()=>console.warn('Potion Pour is using the base oak finish'));
+  surface.flipY=false;
+  surface.colorSpace=NoColorSpace;
+  surface.anisotropy=4;
   const effects = enchantment();
   const lighting = createLighting(w,h,effects.params.sunlight);
   const updateWind = breeze();
   const magic = {
-    bakedOak:{value:false},
+    bakedOak:{value:false},oakSurface,oakDetail,
     lampL:{value:new Vector3()},lampR:{value:new Vector3()},
     flameL:{value:new Color()},flameR:{value:new Color()},
     oakGrain:{value:relief},
@@ -105,6 +116,7 @@ export function createGarden(room,w,h,space,ambience) {
     },
     update(dt,head,bottles,hands,pouring,celebrating) {
       const age = magic.time.value += dt;
+      if(oakSurface.value) oakDetail.value=min(1,oakDetail.value+dt*3);
       trackHands(magic.grips.value,hands,dt);
       if (head?.isVector3) magic.head.value.copy(head);
       let held = 0;
@@ -154,6 +166,9 @@ export function createGarden(room,w,h,space,ambience) {
       scene.dispose();
       bark.dispose();
       relief.dispose();
+      released=true;
+      oakSurface.value=null;
+      surface.dispose();
     },
   };
 }

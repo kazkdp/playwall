@@ -50,6 +50,12 @@ export function grottoStone(w,h,space,home,fit,backingOnly=false) {
       const seat=gap*gap*(3-2*gap);
       z=depth*Math.tanh(z/depth)*seat-.025*(1-seat);
     }
+    // The PP15 upper forks turn back into the opening. Keep the tunnel
+    // lining behind them, even on narrow walls. The outer seal stays put.
+    if(backingOnly && z<0) {
+      const shoulder=saturate((y/h-.15)*6);
+      z-=.266*shoulder*shoulder*(3-2*shoulder)*saturate(1+z/1.4);
+    }
     // Ease across the wall plane as well. This preserves the roll into
     // the tunnel when seen from one side. Only deep cave rock is unclipped.
     const blend=saturate(1+z/.12);
@@ -220,7 +226,7 @@ export function slateKit(modules,w,h,fit,home) {
     // The upper forks of the fitted oak curl back through the wall.
     // Recess whole lintel stones so their faces cannot cut off a branch.
     if(y+y1>top*.73 && name!=='Perch') {
-      z=min(z,-.183-z1);
+      z=min(z,-.265-z1);
     }
     for(let i=start*3;i<xyz.length;i+=3) {
       xyz[i]+=x; xyz[i+1]+=y; xyz[i+2]+=z;

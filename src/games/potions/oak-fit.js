@@ -1,7 +1,7 @@
-// PP14 master coordinates, wall-local metres. See Tools/fit.py in the
+// PP15 master coordinates, wall-local metres. See Tools/fit.py in the
 // artist kit. Never deform an already fitted mesh on a rack change.
 import { Vector3 } from 'three';
-import { rackFit, wallFit } from './wall-fit.js';
+import { lanternSeat, rackFit, wallFit } from './wall-fit.js';
 import { caveLayout } from './grotto-shape.js';
 
 const {min,max,abs,round}=Math;
@@ -32,17 +32,25 @@ export function oakMapping(w,h,space) {
   const [xs,ys]=controls(hero), [xd,yd]=controls(target);
   if(Number.isFinite(space?.ceilY)) yd[4]=min(yd[4],max(target.crown+.001,space.ceilY-.054));
   const X=field(xs,xd),Y=field(ys,yd),scale=w/hero.w;
-  return function transform(p,n) {
+  return function transform(p,n,tangent) {
     const {x,y,z}=p;
     const t=min(1,max(0,(z-.032)/.072)),k=t*t*(3-2*t);
     const dx=X.map(x)-x*scale;
     if(n) {
       // Inverse transpose of the piecewise deformation. The shear term
       // matters around the root. Preserve authored normals at UV splits.
-      n.x/=scale+(X.slope(x)-scale)*k;
-      n.y/=Y.slope(y);
-      n.z-=n.x*dx*6*t*(1-t)/.072;
+      const sx=scale+(X.slope(x)-scale)*k,sy=Y.slope(y),shear=dx*6*t*(1-t)/.072;
+      n.x/=sx;
+      n.y/=sy;
+      n.z-=n.x*shear;
       n.normalize();
+      if(tangent) {
+        // Tangents follow the forward deformation. Retain the original
+        // handedness and remove any normal component at degenerate UVs.
+        tangent.x=sx*tangent.x+shear*tangent.z;
+        tangent.y*=sy;
+        tangent.addScaledVector(n,-tangent.dot(n)).normalize();
+      }
     }
     return p.set(x*scale+k*dx,Y.map(y),z);
   };
@@ -84,10 +92,11 @@ export function fitOak(source,w,h,space) {
   const map=oakMapping(w,h,space);
   const geo=source.clone();
   geo.userData.barkIndex=trunkFaces(source);
-  const {position,normal}=geo.attributes;
-  const p=new Vector3(),n=new Vector3();
+  const {position,normal,tangent}=geo.attributes;
+  const p=new Vector3(),n=new Vector3(),t=new Vector3();
   for(let i=0;i<position.count;i++) {
-    map(p.fromBufferAttribute(position,i),n.fromBufferAttribute(normal,i));
+    map(p.fromBufferAttribute(position,i),n.fromBufferAttribute(normal,i),tangent && t.fromBufferAttribute(tangent,i));
+    if(tangent) tangent.setXYZ(i,t.x,t.y,t.z);
     position.setXYZ(i,p.x,p.y,p.z);
     normal.setXYZ(i,n.x,n.y,n.z);
   }
@@ -109,7 +118,7 @@ export function oakAnchors(geo,w,h,space,home) {
       strips.get(j).push(i);
     }
   }
-  function contact(x,y) {
+  function contact(x,y,normal) {
     let z=-Infinity;
     for(const i of strips.get(strip(y))??[]) {
       const a=ix[i],b=ix[i+1],c=ix[i+2],ax=p.getX(a),ay=p.getY(a);
@@ -117,7 +126,14 @@ export function oakAnchors(geo,w,h,space,home) {
       const det=dx*ey-dy*ex;
       if(abs(det)<1e-10) continue;
       const u=((x-ax)*ey-(y-ay)*ex)/det,v=((y-ay)*dx-(x-ax)*dy)/det;
-      if(u>=0 && v>=0 && u+v<=1) z=max(z,p.getZ(a)*(1-u-v)+p.getZ(b)*u+p.getZ(c)*v);
+      if(u<0 || v<0 || u+v>1) continue;
+      const depth=p.getZ(a)*(1-u-v)+p.getZ(b)*u+p.getZ(c)*v;
+      if(depth<=z) continue;
+      z=depth;
+      if(normal) {
+        const dz=p.getZ(b)-p.getZ(a),ez=p.getZ(c)-p.getZ(a);
+        normal.set(dy*ez-dz*ey,dz*ex-dx*ez,det).multiplyScalar(Math.sign(det)).normalize();
+      }
     }
     return Number.isFinite(z) ? new Vector3(x,y,z) : null;
   }
@@ -144,6 +160,7 @@ export function oakAnchors(geo,w,h,space,home) {
     const hook=new Vector3(x-side*min(.038,.03*w),y,.167);
     return {base,hook,pitch};
   });
+  const lights=[-1,1].map(side=>lanternSeat(side,w,h,home));
   const lamps=[socket(-.606,.507),socket(.735,.52)];
   function peg(x,y) {
     // The saddle dips below the highest rack on tall walls. Follow the
@@ -183,6 +200,6 @@ export function oakAnchors(geo,w,h,space,home) {
     p.y-=.5*h*(d+Math.sqrt(d*d+.0025))*u*u*(3-2*u);
   }
   const fit=caveLayout(w,h,space);
-  return {contact,socket,peg,shoot,guide,lamps,crystals,roost:new Vector3(...fit.roost.nest),
+  return {contact,socket,peg,shoot,guide,lamps,lights,crystals,roost:new Vector3(...fit.roost.nest),
     wood:geo,heart:new Vector3(...wallFit(w,h).heart)};
 }

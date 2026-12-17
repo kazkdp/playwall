@@ -1,4 +1,4 @@
-// PP14 production seam. The procedural room is already playable when
+// PP15 production seam. The procedural room is already playable when
 // either download begins. IWSDK owns both source scenes and their maps.
 import { Group, Matrix4, Mesh, ShaderMaterial, SRGBColorSpace } from 'three';
 import { fitOak, oakAnchors } from './oak-fit.js';
@@ -6,6 +6,7 @@ import { grottoStone, ROCKS, slateKit } from './grotto-shape.js';
 import { fittedGarden } from './grotto-ferns.js';
 import { PORTAL_CLIP } from './grotto.js';
 import { ORCHARD_SPILL } from './oak-material.js';
+import { ANCIENT_OAK, OAK_FRAME } from './ancient-oak.js';
 import { CANOPY_LIGHT } from './lighting.js';
 import { homeSight } from './home-sight.js';
 
@@ -18,6 +19,9 @@ function inspect({gltf},names) {
     const {geometry:g,material:m}=o;
     const {position,normal,uv}=g.attributes;
     const map=m.map;
+    const frame=g.attributes.tangent;
+    if(o.name==='Oak' && (frame?.itemSize!==4 || frame.count!==position?.count ||
+        !frame.array.every(Number.isFinite))) throw Error('Invalid oak tangent frame');
     if(parts.has(o.name) || !names.includes(o.name) || o.isSkinnedMesh ||
        !m.isMeshBasicMaterial || m.transparent || !map?.isTexture ||
        map.colorSpace!==SRGBColorSpace || map.image?.width!==2048 || map.image?.height!==2048 || (atlas && atlas!==map) ||
@@ -35,8 +39,6 @@ function inspect({gltf},names) {
   return {parts,atlas};
 }
 
-// Preserve the artist's colour and contact shadows. Use the existing
-// grain tile only for near-field fibre detail across coarse UV islands.
 function surface(geo,atlas,magic,oak) {
   atlas.anisotropy=4;
   const material=new ShaderMaterial({
@@ -44,6 +46,12 @@ function surface(geo,atlas,magic,oak) {
     vertexShader:`
       ${ORCHARD_SPILL}
       ${CANOPY_LIGHT}
+      #ifdef OAK
+        #ifndef USE_TANGENT
+          attribute vec4 tangent;
+        #endif
+        ${OAK_FRAME}
+      #endif
       uniform float wind;
       varying vec2 st;
       varying vec3 p,eye,spill,key;
@@ -58,47 +66,38 @@ function surface(geo,atlas,magic,oak) {
         p=position;
         eye=(inverse(modelViewMatrix)*vec4(0.,0.,0.,1.)).xyz;
         spill=reflectedSap(p);
-        // Soft directional response draws out folded leaves and split slate.
-        // Keep the neutral bake in open light and cool the undersides.
-        float sky=clamp(.43+.57*dot(normal,vec3(-.37,.78,.5)),0.,1.);
         float patchLight=sunPatch(p,wind);
-        float lip=sky*sky*(.37+.63*patchLight);
-        key=mix(vec3(.39,.50,.67),vec3(1.10,1.01,.86),sky);
-        key*=.85+.21*patchLight;
-        key+=vec3(.45,.27,.08)*lip;
-        key+=1.23*(lantern(lampL-p,flameL)+lantern(lampR-p,flameR));
+        key=1.23*(lantern(lampL-p,flameL)+lantern(lampR-p,flameR));
+        #ifdef OAK
+          woodN=normal;
+          woodT=tangent;
+          dapple=patchLight;
+        #else
+          float sky=clamp(.43+.57*dot(normal,vec3(-.37,.78,.5)),0.,1.);
+          float lip=sky*sky*(.37+.63*patchLight);
+          key+=mix(vec3(.39,.50,.67),vec3(1.10,1.01,.86),sky)*(.85+.21*patchLight);
+          key+=vec3(.45,.27,.08)*lip;
+        #endif
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:`
       uniform sampler2D atlas;
-      #ifdef OAK
-        uniform sampler2D oakGrain;
-      #endif
       uniform vec4 rackBands[3];
       uniform vec2 wallSize;
       varying vec2 st;
       varying vec3 p,eye,spill,key;
       uniform vec3 heartCentre,nectarLight;
+      #ifdef OAK
+        ${OAK_FRAME}
+        ${ANCIENT_OAK}
+      #endif
       void main() {
         #ifndef OAK
           ${PORTAL_CLIP}
         #endif
         vec3 c=texture2D(atlas,st).rgb;
         #ifdef OAK
-          // A continuous projection in wall metres keeps fine fibres
-          // aligned across the UV seams. Fade before they can shimmer.
-          float wood=smoothstep(.013,.071,c.r-c.g);
-          float branch=smoothstep(.13,.39,p.y/wallSize.y);
-          vec2 fibre=vec2(p.x-.54*p.z,p.y+.39*p.z);
-          fibre.x-=branch*p.y*1.21*clamp(6.*p.x,-1.,1.);
-          fibre.x+=.006*sin(37.*fibre.y+24.*p.x);
-          vec2 tile=fibre*vec2(3.7,1.83);
-          float fine=texture2D(oakGrain,tile).g-.5;
-          float visible=1.-smoothstep(.006,.029,length(fwidth(tile)));
-          c*=1.+wood*visible*clamp(fine*.57,-.16,.16);
-        #endif
-        c*=key;
-        #ifdef OAK
+          c=shadeOak(c);
           for(int i=0;i<3;i++) {
             vec4 band=rackBands[i];
             vec2 d=abs(p.xy-band.xy);
@@ -106,15 +105,11 @@ function surface(geo,atlas,magic,oak) {
             float under=1.-smoothstep(.0,.092,abs(p.y-band.y+.026));
             c*=1.-band.w*contact*((1.-smoothstep(.0,.047,d.y))+.41*under);
           }
-          vec3 h=p-heartCentre;
-          if(dot(h,h)<.0196) {
-            float radial=length(h.xz/vec2(.078,.060));
-            float pool=1.-smoothstep(.0,.052,abs(h.y));
-            float rim=1.-smoothstep(.85,1.49,radial);
-            c+=nectarLight*pool*rim*.49;
-          }
-          c+=spill*(.14+.51*c);
         #else
+          // Let the oak own the warm light. Subdue the strong painted
+          // striations on the slate, retaining the moss on upward faces.
+          float moss=smoothstep(.002,.053,c.g-c.r);
+          c=mix(.53*c+vec3(.013,.016,.022),c,.79*moss)*key;
           float depth=max(0.,-p.z);
           c*=mix(vec3(.30,.37,.49),vec3(.81,.87,.91),smoothstep(-.17,.076,p.z));
           // Cool the fractured returns behind the sunlit outer lips.

@@ -21,17 +21,23 @@ npm run build
 - In 192 simulated eye views of Hero and Pocket with and without a scan, the Home ring, cord and socket remained visible.
 - When changing the canopy, repeat a full rack, simultaneous seals, new feeds during a delivery, cancellation, undo after pickup and tip reuse in shallow scans. Compare the ring, socket and cord in both eyes from centre and both leans at rest, pulled straight and on both diagonals.
 
-## Antigravity PP14 oak with PP13 slate
+## Antigravity PP15 oak with PP13 slate
 
-The tree is the unmodified TreeHero.glb in the returned ZIP. The checker is in `src/games/potions/antigravity-14/Tools` at `a688cd99` on the isolated kit branch. All eleven openings passed the sill, bounds, pour, hollow, glass and straight Home checks. Its warnings about the old PP13 lamp and crystal locations prompted new attachment points in oak-fit.js.
+Run `node src/games/potions/prepare-oak.mjs <extracted-PP15-directory>` from the repository root with Sharp available. The script consumes the untouched GLB and its two PNGs. It adds MikkTSpace tangents to the indexed master and packs normal XY, ambient occlusion and roughness into a single linear RGBA WebP. Set flipY to false and keep the positive green channel. The shader reconstructs positive Z. The oak is nonmetallic.
+
+The archived PP14 checker at `a688cd99` accepts the original PP15 GLB. Run it before generating tangents because its format test expects only three attributes. All eleven geometry cases passed. Ignore its obsolete hardware coordinates and check the current fitted anchors in `baked-grotto.test.js`.
 
 | Asset | Bytes | Triangles | SHA-256 |
 |---|---:|---:|---|
-| TreeHero.glb | 943,512 | 29,800 | `b163756ab9589ee621e3c21e36450b1b52f29827416df77fea40282c63ba0048` |
+| TreeHero.glb (source) | 1,041,116 | 29,800 | `813bd9757458704da9300f39504cf026afa2090c94b032b6dc9b93f1bf750f0b` |
+| TreeHero.glb (runtime) | 1,320,272 | 29,800 | `c6038c82fdc8b849c7471f0b4cdcdbcd9d16b60ae5b384604807406f667f7286` |
+| oak-surface.webp | 6,560,740 | — | `27dec2647ff92d62fc2c83c577bf8d048d244913dd4a87f96f4069c24451fea9` |
 | BouldersKit.glb | 666,348 | 4,256 across six solids | `23a999a98623974a46d05c97734570a3fff5561ffa715be59b27371697694adb` |
 
-- All 29,800 triangles belong to the connected oak across UV seams. The fitted lamp and crystal bases reached wood at 88 width/height combinations under a low ceiling. The sill gap was 0.044–0.427 mm.
-- Desktop WebGL2 with real asset loading and simulated entities completed ten demo solves on both Hero and Pocket. Both reached rack 11 with two deliveries and a third in flight. The runtime oak had 89,400 indices in each case. Quest performance and stereo appearance remain unverified.
+- The embedded colour image and all 89,400 triangle corners matched the source by position, UV and normal. All four packed channels round-tripped losslessly. The 46 extra vertices split tangent seams. Inspect the deep root folds in stereo for minor UV overlaps noted by the artist.
+- At 88 combinations of width and height under a low ceiling, all fitted tangent frames stayed orthogonal and all lamp, crystal and shoot sockets reached wood. Sill gaps ranged from 0.050 to 0.485 mm.
+- Desktop WebGL2 with real asset loading and simulated entities reached rack 11 in ten demo solves on both Hero and Pocket, with two deliveries and a third in flight. The Home pull interior stayed clear in 48 simulated eye views, excluding the one-pixel antialiased border.
+- The game also advanced with the surface texture blocked or delayed. On exit, blocked, in-flight and delayed loads each settled at zero geometries and two shared textures. Quest performance and stereo appearance remain unverified.
 
 ## Harvest model
 

@@ -83,19 +83,28 @@ class SeatedStem extends CatmullRomCurve3 {
 }
 
 function fitStems(tree,bindings,anchors) {
+  // The PP15 lip can be closer to the viewer than the back wall of
+  // the basin. Avoid pulling the first rings through the nectar when
+  // the projection crosses that depth discontinuity.
+  function limit(route,p) {
+    const z=route.depthLimit?.(p)??.072;
+    if(!anchors?.heart) return z;
+    const d=Math.hypot(p.x-anchors.heart.x,p.y-anchors.heart.y);
+    return Math.min(z,.081+Math.max(0,d-.067)*1.85);
+  }
   const samples=bindings.map(({source,route})=>Array.from({length:PROBES+1},(_,i)=>{
     const p=source.getPointAt(i/PROBES);
     // Round the V between the two real limbs. A straight projected run
     // would bridge the air over the low left cut and inside the high fork.
     if(anchors && i>0 && i<PROBES) anchors.guide(p,route.lanePhase,i/PROBES);
     p.hit=-Infinity;
-    p.limit=route.depthLimit?.(p)??.072;
+    p.limit=limit(route,p);
     return p;
   }));
   nearby(tree,samples.flat(),0,depth);
   const stems=samples.map(drape);
   stems.forEach((points,i)=>{
-    for(const p of points) p.limit=bindings[i].route.depthLimit?.(p)??.072;
+    for(const p of points) p.limit=limit(bindings[i].route,p);
   });
   const reach=.032, nearest=new Vector3();
   const seats=stems.flatMap(points=>points.slice(5,Math.floor(.69*WOOD_RINGS)+1));

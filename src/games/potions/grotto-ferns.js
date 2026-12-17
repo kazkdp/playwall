@@ -1,5 +1,5 @@
 import { oakCrown } from './oak-crown.js';
-import { BufferGeometry, Color, Float32BufferAttribute } from 'three';
+import { BufferGeometry, Color, Float32BufferAttribute, Vector3 } from 'three';
 import { reliefField } from './grotto-relief.js';
 import { heartSeat } from './room-garden.js';
 import { trunkRadius } from './wall-fit.js';
@@ -154,7 +154,10 @@ export function undergrowth(w,h,space,sample,xyz,uv,index,tint,anchors) {
     }
   }
   if(anchors) {
-    // PP14 supplies bare wood. Seat the amber bracket group and
+    lip=true;
+    oakMoss(anchors,w,h,point,grid);
+    lip=false;
+    // Seat the amber bracket group and
     // root fronds using the same fitted bark as the pouring hollow.
     const root=anchors.socket(.365,-.44,.11);
     if(root) {
@@ -209,4 +212,51 @@ export function undergrowth(w,h,space,sample,xyz,uv,index,tint,anchors) {
       side,(j===0?1:j===1?.71:.47)*k*s,7+j);
   }
   moss(hx*.61,hy-.129,.049,12);
+}
+
+// Narrow runs of moss follow the elbows, the saddle and the tops of
+// individual toes. Seat each pad inside its own triangle on the fitted oak.
+// The base closes below the bark even when it turns away from the front.
+function oakMoss(anchors,w,h,point,grid) {
+  const scale=min(1.18,w/1.85,h/1.3);
+  const n=new Vector3(),axis=new Vector3(),down=new Vector3(),p=new Vector3();
+  const rows=[
+    [-.733,.158,-.549,.082,.166],[-.572,.072,-.376,.080,.099],
+    [-.422,.071,-.335,.103,.018],[-.208,.321,-.020,.195,.021],
+    [-.025,.19,.159,.214,.024],[.296,.307,.482,.391,-.038],
+    [.492,.379,.56,.431,-.04],[.606,.271,.706,.297,.16],
+    [-.535,-.433,-.417,-.562,.19],[-.272,-.391,-.184,-.465,.173],
+    [.305,-.343,.472,-.458,.12],[.485,-.462,.684,-.552,.10],
+    [.143,-.56,.236,-.613,.089],[-.622,-.529,-.741,-.586,.077],
+  ];
+  for(const [j,[x,y,tx,ty,z]] of rows.entries()) {
+    const heel=anchors.socket(x,y,z),toe=anchors.socket(tx,ty,z);
+    if(!heel || !toe) continue;
+    const count=min(15,Math.ceil(heel.distanceTo(toe)/(.015*scale)));
+    for(let i=0;i<count;i++) {
+      const u=(i+.5)/count,seed=j*77+i*23.5;
+      const cx=heel.x+(toe.x-heel.x)*u;
+      const cy=heel.y+(toe.y-heel.y)*u+.008*scale*sin(seed);
+      const seat=anchors.contact(cx,cy,n);
+      if(!seat || n.y<-.18 || seat.z<-.19) continue;
+      const radius=scale*(.010+.019*sin(PI*u)+.006*sin(seed*1.3));
+      const reach=radius*1.3;
+      if(seat.y-reach< -h/2 || seat.z+reach>.287) continue;
+      if(Math.abs(seat.x-anchors.heart.x)<.095+reach &&
+         seat.y>anchors.heart.y-.06-reach && seat.y<anchors.heart.y+.18+reach) continue;
+      if(Math.abs(seat.x)<.33*w+reach && seat.y>-.42*h && seat.z+reach>.081) continue;
+      axis.set(toe.x-heel.x,toe.y-heel.y,0);
+      axis.addScaledVector(n,-n.dot(axis)).normalize();
+      down.crossVectors(n,axis);
+      const shade=i%3===0?0x7e902d:0x607621;
+      grid(8,3,(s,t)=>{
+        const a=tau*s,tilt=PI*t;
+        const spread=radius*sin(tilt)*(1+.12*cos(3*a+seed)+.13*sin(2*a-seed));
+        p.copy(seat).addScaledVector(axis,spread*cos(a)*1.16)
+          .addScaledVector(down,spread*sin(a)*.75)
+          .addScaledVector(n,radius*(.46*cos(tilt)-.10));
+        point(p.x,p.y,p.z,s,-4-t,shade,(.56+.29*n.y+.14*sin(seed))*(1.12-.94*t));
+      },true);
+    }
+  }
 }

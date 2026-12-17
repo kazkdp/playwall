@@ -13,6 +13,20 @@ export function heartSeat(w,h) {
   return [-min(w*.5-.146,.16*w+.083),-h*.5+max(.111,.192*h),.17];
 }
 
+// Share the lantern's true resting position with the permanent leaves.
+export function lanternSeat(side,w,h,home) {
+  const scale=Math.min(1.48,Math.max(.94,w*1.29),Math.max(.95,2.16*h));
+  const mount=side*.40*w;
+  const x=side*Math.max(.321,Math.abs(mount));
+  const z=.119;
+  const neck=.042*scale, chain=.024;
+  let y=Math.min(h*.39,h*.5-neck-.009);
+  if(side>0 && Math.abs(x-home.x)<.135 && Math.abs(y-home.y)<.14) {
+    y=home.y+.14;
+  }
+  return {scale,mount,x,y,z,neck,chain};
+}
+
 export function wallFit(w,h) {
   const sill=-h*.5;
   const crown=h*.48;

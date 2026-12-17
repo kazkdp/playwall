@@ -1,13 +1,14 @@
 # Potion Pour
 
-Open [PlayWall](https://kazkdp.github.io/playwall/) and select **Potion Pour**. The game ID is `potions`. All links open the same scene. For the previous implementation see Git history at `e621b55`.
+Open [PlayWall](https://kazkdp.github.io/playwall/) and select **Potion Pour**. The game ID is `potions`. All links open the same scene. For the previous oak see Git history at `ee9c594`.
 
 ## Scene and assets
 
 - `garden.js` builds the garden at entry. The game stays in the current MR session. The locked opening owns the sill. The scanned floor only bounds room effects.
 - Keep the dark cave, open gaps around the forked oak, one integrated cyan hollow and clear glass silhouettes. Keep the player's approach and the full Home pull unobstructed.
 - `grotto-assets.js` stages `TreeHero.glb` and `BouldersKit.glb` together via IWSDK. A procedural oak and cave remain playable if the pair is slow or invalid. Never discard in-flight fruit, doses or vine routes during the swap. Release the transaction once on failure or exit.
-- `oak-fit.js` fits the trunk and lining from the master every time. Reproject the PP14 master sockets through the same fit. Use only the connected wood for lamps, pegs, crystals and shoots. `slateKit` batches six modules over an opaque 3 m shell. `grotto-ferns.js` plants the ledges. The PP14 mesh supplies only wood. Keep leaves in Three.js. `oak-crown.js` attaches nine fans within the garden draw. `grotto-ferns.js` also seats fungi and the plants around the hollow.
+- `oak-fit.js` fits the trunk and lining from the master every time. Reproject the PP15 master sockets through the same fit. Use only the connected wood for lamps, pegs, crystals and shoots. `slateKit` batches six modules over an opaque 3 m shell. `grotto-ferns.js` plants the ledges. The PP15 mesh supplies only wood. Keep leaves in Three.js. `oak-crown.js` attaches nine fans within the garden draw. `grotto-ferns.js` also seats fungi and the plants around the hollow.
+- `prepare-oak.mjs` converts Antigravity 15 offline. Keep the generated GLB and `oak-surface.webp` together. `ancient-oak.js` shades the bark using fitted MikkTSpace tangents. Detail loads independently and fades in over the base finish. See CHECKS.md before replacing either file.
 - `harvest.glb` supplies the courier, wing, calyx, petal and leaf. Keep the procedural substitutes for slow or missing downloads. `bake-oak.mjs` is the offline source for `oak-grain.webp`.
 
 ## Gameplay contracts

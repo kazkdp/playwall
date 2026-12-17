@@ -12,7 +12,7 @@ import { textures, disposeTree } from '../kit.js';
 import { spring } from './breeze.js';
 import { homeSight } from './home-sight.js';
 import { createGarden } from './garden.js';
-import { boughY, trunkRadius } from './wall-fit.js';
+import { boughY, lanternSeat, trunkRadius } from './wall-fit.js';
 import { BOTTLE_BOTTOM_Y } from './liquid-shader.js';
 import { computeRackLayout, ledgeBelow } from './layout.js';
 
@@ -105,15 +105,7 @@ function makeSmoothCurvedPlank(width,depth,thickness,garden) {
 // Keep the bracket seated on wood even on a wall narrower than the rack.
 // All metalwork, including the three links, shares the old arm's draw call.
 function makeHangingLantern(side,w,h,home) {
-  const scale=Math.min(1.48,Math.max(.94,w*1.29),Math.max(.95,2.16*h));
-  const mount=side*.40*w;
-  const x=side*Math.max(.321,Math.abs(mount));
-  const z=.119;
-  const neck=.042*scale, chain=.024;
-  let y=Math.min(h*.39,h*.5-neck-.009);
-  if(side>0 && Math.abs(x-home.x)<.135 && Math.abs(y-home.y)<.14) {
-    y=home.y+.14;
-  }
+  const {scale,mount,x,y,z,neck,chain}=lanternSeat(side,w,h,home);
   const root=new Group();
   root.position.set(x,y,z);
   const foot=Math.min(h*.478,y+neck);
@@ -353,7 +345,18 @@ function makePendants(wall, w, h, light, protect) {
       }
       gems.instanceColor.needsUpdate = gleam.instanceColor.needsUpdate = true;
     },
-    dispose() { for (const mesh of pendants.children) mesh.dispose(); },
+    dispose() {
+      // The pendants mount directly on the wall, outside the shelf's
+      // disposeTree traversal. Release their private GPU resources here.
+      pendants.removeFromParent();
+      for (const mesh of pendants.children) {
+        mesh.dispose();
+        mesh.geometry.dispose();
+      }
+      brass.dispose();
+      gems.material.dispose();
+      gleam.material.dispose();
+    },
   };
 }
 

@@ -60,7 +60,7 @@ export function dressWindow(room,w,h,magic,space,stone) {
         eyeRay=-(modelViewMatrix*vec4(pos,1.)).xyz*mat3(modelViewMatrix);
         reflected=reflectedSap(pos);
         tint=pigment*windowLight(pos);
-        gl_Position=gardenProjection(modelViewMatrix*vec4(position,1.));
+        gl_Position=gardenProjection(modelViewMatrix*vec4(pos,1.));
       }`,
     fragmentShader:`
       ${HOME_FRAGMENT}

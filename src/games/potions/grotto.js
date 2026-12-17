@@ -38,9 +38,20 @@ function grain() {
 // Evaluate in eye space per fragment so straddling triangles survive
 // the plane on either side of a stereo pair.
 export const PORTAL_CLIP=`
-  if(p.z<0.) {
+  if(p.z<=.0005) {
     vec2 hit=mix(eye.xy,p.xy,eye.z/max(.0001,eye.z-p.z));
     if(eye.z<=0. || any(greaterThan(abs(hit),.5*wallSize))) discard;
+    // The back seal spans the whole wall. Reveal only a chipped arch at
+    // its upper edge. Both stone passes use the same plane in each eye.
+    vec2 q=2.*hit/wallSize;
+    float sideBreak=abs(fract(q.y*5.1+.13*q.x)-.5);
+    if(abs(q.x)>.969+.042*sideBreak) discard;
+    if(hit.y>0.) {
+      float x2=q.x*q.x;
+      vec2 chip=abs(fract(vec2(3.7,9.6)*q.x+vec2(.19,.31))-.5);
+      float arch=.939-.28*x2*x2-.18*x2*x2*x2+dot(chip,vec2(.072,.037));
+      if(q.y>arch) discard;
+    }
   }
 `;
 

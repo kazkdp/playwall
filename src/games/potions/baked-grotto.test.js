@@ -39,11 +39,19 @@ test('fitted oak stays grounded below a low ceiling and keeps a single connected
   for(const [w,h] of sizes) {
     const space={ceilY:h/2+.12};
     const oak=fitOak(source,w,h,space);
-    // PP14 has no detached foliage. Every triangle belongs to the wood.
+    // PP15 has no detached foliage. Every triangle belongs to the wood.
     assert.equal(oak.userData.barkIndex.length,source.index.count);
     const gap=oak.boundingBox.min.y+h/2;
     assert.ok(gap>=-1e-6 && gap<.001 && oak.boundingBox.max.y<space.ceilY);
-    assert.ok(oak.attributes.normal.array.every(Number.isFinite));
+    const n=new Vector3(),t=new Vector3();
+    const {normal,tangent}=oak.attributes;
+    assert.equal(tangent.count,normal.count);
+    for(let i=0;i<normal.count;i++) {
+      n.fromBufferAttribute(normal,i);
+      t.fromBufferAttribute(tangent,i);
+      assert.ok(Math.abs(n.dot(t))<1e-5 && Math.abs(t.lengthSq()-1)<1e-5);
+      assert.equal(Math.abs(tangent.getW(i)),1);
+    }
     const anchors=oakAnchors(oak,w,h,space,new Vector3(w/2+.045,0,.055));
     assert.ok(anchors.lamps.every(Boolean) && anchors.crystals.every(c=>c.base));
     for(const side of [-1,1]) for(const kind of ['side','wall','crest','spray']) {
@@ -87,7 +95,7 @@ function model(parts) {
 test('atomic grotto load keeps the fallback on failure and cannot resurrect a disposed room',async t=>{
   t.mock.method(console,'warn',()=>{});
   const source=(await models('TreeHero')).get('Oak'),kit=await models('BouldersKit');
-  for(const mode of ['missing','failed','partial','corrupt','unseated','exit','late','seat failure']) {
+  for(const mode of ['missing','failed','partial','corrupt','no frame','unseated','exit','late','seat failure']) {
     const room=new Group(),edge=new Mesh(),stone=new Mesh(),fallback=edge.geometry;
     room.add(edge,stone);
     const w=1.85,h=1.3,fit=caveLayout(w,h);
@@ -95,6 +103,7 @@ test('atomic grotto load keeps the fallback on failure and cannot resurrect a di
     const magic={home:{value:new Vector3(.97,0,.055)},bakedOak:{value:false}};
     const oak=source.clone(),parts=new Map(kit);
     if(mode==='unseated') oak.scale(.1,1,1);
+    if(mode==='no frame') oak.deleteAttribute('tangent');
     if(mode==='partial') parts.delete('Chock');
     if(mode==='corrupt') oak.attributes.position.setY(0,NaN);
     const delay=Promise.withResolvers();

@@ -92,7 +92,14 @@ export const OAK = /* glsl */ `
       return tint*(.23+.63*key+.72*nap)+vec3(.053,.067,.009)*(back*nap+.55*fringe)+reflected*.25;
     }
     if(st.y< -2.5) return tint*(.69+.49*key)+reflected*.32;
-    return bladeColour(tint,vec2(st.x,-1.-st.y),frost)*(.84+.32*key)
-        +vec3(.016,.03,.008)*back*back+reflected*(.28+.24*back);
+    // Amber upper edges and cool undersides give the permanent canopy
+    // depth. Leave the transient fruiting vines free to catch the sap.
+    float tip=-1.-st.y;
+    vec3 leaf=bladeColour(tint,vec2(st.x,tip),frost);
+    float lift=.5+.5*n.y;
+    vec3 light=mix(vec3(.31,.49,.51),vec3(1.19,1.08,.72),lift);
+    float sun=key*key*(.25+.75*tip);
+    return leaf*(light+vec3(.42,.32,.14)*sun)
+        +vec3(.042,.056,.008)*back*back*tip+reflected*(.28+.24*back);
   }
 `;
