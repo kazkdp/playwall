@@ -37,8 +37,8 @@ import { createPotionAudio } from './audio.js';
 import { createFloatingRack } from './floating-rack.js';
 import { pourRate, pourZone, pourHeight01, HIGH_FROM } from './layout.js';
 import { createFinale } from './finale.js';
-import { createWetlands } from './wetlands/create-wetlands.js';
-import { createRoomShade } from './room-shade.js';
+import { createCrownWorld } from './crown-world/create-crown-world.js';
+import { soilPoint } from './world-fit.js';
 import { updateHomeView } from './room-garden.js';
 import { createHandPunch } from './hand-punch.js';
 
@@ -258,10 +258,9 @@ export default {
     rack.protect(pool.mesh);
     for(const jet of streams) rack.protect(jet.mesh);
 
-    const wetlands = createWetlands(stageRoot, PW, PH, rack.gardenUniforms);
-    // The real room goes under the trees as the canopy grows.
-    const roomShade = createRoomShade(stageRoot, PW, PH, bounds, rack.gardenUniforms);
-    const finale = createFinale(stageRoot, PW, PH, bounds, audio, rack, setGrabbable, wetlands);
+    // The giant tree crown behind the hole (replaces Potion Pour's valley).
+    const crown = createCrownWorld(stageRoot, PW, PH, rack.gardenUniforms, rack.fit, soilPoint(PW, PH));
+    const finale = createFinale(stageRoot, PW, PH, bounds, audio, rack, setGrabbable, crown);
     const _v1 = new Vector3();
     const _v2 = new Vector3();
     const _v3 = new Vector3();
@@ -1193,8 +1192,7 @@ export default {
         potionLight.intensity += (wantLightIntensity - potionLight.intensity) * Math.min(1, dt * 10);
 
         finale.update(dt);
-        wetlands.update(dt);
-        roomShade.update(dt);
+        crown.update(dt);
         for(const b of airborne) {
           if(b.root.visible) {
             advanceLiquid(b,dt);
@@ -1289,8 +1287,7 @@ export default {
         airborne.clear();
         rack.dispose();
         finale.dispose();
-        wetlands.dispose();
-        roomShade.dispose();
+        crown.dispose();
         handPunch.dispose();
         audio.dispose();
         pool.dispose();

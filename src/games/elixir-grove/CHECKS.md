@@ -1,5 +1,7 @@
 # Elixir Grove release checks
 
+> 2026-12-17: the valley (wetlands/) and wizard window are gone in Elixir Grove; see HANDOFF.md for the giant tree crown. Notes below about the valley are historical.
+
 ## Repeatable checks
 
 Use Node 22.12 or newer from the repository root. The project command selects only files in `tests/`. Run the Elixir Grove suite separately to include game-local tests.

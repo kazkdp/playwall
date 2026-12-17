@@ -10,11 +10,11 @@ import { BRUSH } from './proximity.js';
 import { GUST, VINE_SWAY } from './breeze.js';
 
 const {min,max,abs,sin,cos,PI}=Math;
-const palette=[0x709f32,0x288059,0x538f36,0x87ac30,0x357641,0xa1ba39,0x468947];
+export const palette=[0x709f32,0x288059,0x538f36,0x87ac30,0x357641,0xa1ba39,0x468947];
 
 // Width along the midrib in units of the full leaf length. The narrow
 // heel is the petiole. Three rounded lobes cast a silhouette in either eye.
-const profile=[
+export const profile=[
   [0,.009],[.11,.013],[.15,.17],[.22,.25],[.29,.223],[.33,.12],
   [.39,.287],[.46,.336],[.53,.298],[.58,.155],
   [.65,.268],[.72,.291],[.78,.21],[.81,.106],

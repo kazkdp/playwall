@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Box3, DoubleSide, Line3, Mesh, MeshBasicMaterial, Ray, Raycaster, Vector3 } from 'three';
 import { glassvineFit, shootBase } from './glassvine-fit.js';
-import { windowGeometry } from './wizard-window.js';
+import { rimGeometry } from './crown-world/rim.js';
 import { leafGeometry } from './receiving-leaf.js';
 import { computeRackLayout } from './layout.js';
-import { wetlandFit } from './wetlands/passage.js';
+import { worldFit } from './world-fit.js';
 import { gardenPaths } from './vines.js';
 import { SOIL_TIME, FORK_TIME, TRAVEL } from './vine-routes.js';
 
@@ -20,7 +20,7 @@ test('the window, receiving leaf and stalk clear the jet, courier approach and g
       const {heart,scale}=plant;
       const jet=new Box3().setFromCenterAndSize(heart.clone().add(new Vector3(0,.084,0)),
         new Vector3(.062*scale,.168,.062*scale));
-      const approach=new Box3().setFromCenterAndSize(new Vector3(...wetlandFit(w,h).anchors.rightFlight),
+      const approach=new Box3().setFromCenterAndSize(new Vector3(...worldFit(w,h).anchors.rightFlight),
         new Vector3(.16,.13,.14));
       const zones=[jet,approach];
       // Include every possible slot height between seated and standing.
@@ -32,7 +32,7 @@ test('the window, receiving leaf and stalk clear the jet, courier approach and g
             new Vector3(x+r,y+.142*scale,z+r)));
         });
       }
-      for(const geo of [leafGeometry(plant),windowGeometry(w,h)]) {
+      for(const geo of [leafGeometry(plant),rimGeometry(w,h)]) {
         const {position,release}=geo.attributes;
         const p=new Vector3(),dp=new Vector3(),bounds=new Box3();
         for(let i=0;i<geo.index.count;i+=3) {
@@ -117,7 +117,7 @@ test('the leaf stays above the sill and respects a shallow scan or raised openin
 test('both eyes can see the handoff past the leaf and its stalk',()=>{
   const material=new MeshBasicMaterial({side:DoubleSide});
   for(const [w,h] of standard) {
-    const {perch}=wetlandFit(w,h).destination;
+    const {perch}=worldFit(w,h).destination;
     const plants=new Mesh(leafGeometry(glassvineFit(w,h)),material);
     for(const lean of [-.28,0,.28]) for(const eye of [-.032,.032]) for(const z of [1.1,1.55]) {
       const origin=new Vector3(lean+eye,.12,z);
