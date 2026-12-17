@@ -4,7 +4,6 @@ import {
 } from '@iwsdk/core';
 import { HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
 import { homeSight } from './home-sight.js';
-import { BLADE } from './vine-botany.js';
 import { growOak } from './grotto-oak.js';
 import { reliefField } from './grotto-relief.js';
 import { undergrowth } from './grotto-ferns.js';
@@ -55,7 +54,9 @@ export function dressWindow(room,w,h,magic,space,stone) {
         // their attachment even while the canopy catches a breeze.
         if(st.y<=-1. && st.y>=-2.) {
           float tip=smoothstep(.38,1.,-st.y-1.);
-          pos.x+=.0021*tip*sin(wind*1.24+pos.x*12.+pos.y*4.);
+          float sweep=wind*1.11+pos.x*6.+pos.z*3.;
+          float gust=sin(sweep)+.38*sin(2.31*sweep+pos.y*12.);
+          pos+=tip*vec3(.0034*gust,.0023*cos(sweep+tip),.0031*gust*st.x);
         }
         eyeRay=-(modelViewMatrix*vec4(pos,1.)).xyz*mat3(modelViewMatrix);
         reflected=reflectedSap(pos);
@@ -65,7 +66,6 @@ export function dressWindow(room,w,h,magic,space,stone) {
     fragmentShader:`
       ${HOME_FRAGMENT}
       uniform float frost;
-      ${BLADE}
       ${OAK}
       varying vec2 st;
       varying vec3 tint;

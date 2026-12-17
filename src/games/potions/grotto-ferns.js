@@ -5,7 +5,7 @@ import { heartSeat } from './room-garden.js';
 import { trunkRadius } from './wall-fit.js';
 
 const {min,max,PI,sin,cos,abs}=Math, tau=2*PI;
-const tips=[0x90b941,0xb7c949,0x65aa58,0x50a76c];
+const tips=[0x9bb745,0x9cc143,0x6aa53d,0x468052];
 
 // Append dressing only after the structural contact indices are frozen.
 // Negative V selects shading, never the planting surface.
@@ -14,6 +14,9 @@ export function fittedGarden(w,h,space,anchors,stones) {
   const sample=reliefField(w,h,space,stones,wood.attributes.position.array,wood.userData.barkIndex);
   const xyz=[],uv=[],index=[],tint=[];
   undergrowth(w,h,space,sample,xyz,uv,index,tint,anchors);
+  // Stamp only the low growth into the relief field. The high crown
+  // casts a broader patch of shade on its own fitted supporting forks.
+  sample.contacts(xyz,index,wood,stones);
   oakCrown(w,h,space,anchors,xyz,uv,index,tint);
   const geo=new BufferGeometry();
   geo.setAttribute('position',new Float32BufferAttribute(xyz,3));
@@ -77,10 +80,10 @@ export function undergrowth(w,h,space,sample,xyz,uv,index,tint,anchors) {
   function fern(x,y,size,side,seed,z=sample(x,y)) {
     if(z<-.05) return;
     for(let j=0;j<4;j++) {
-      const angle=side*(.18+j*.48+.2*cos(seed+j*9));
+      const angle=side*(.04+j*.53+.18*cos(seed+j*9));
       const dx=sin(angle),dy=cos(angle);
       const reach=size*(.84+.16*cos(j*3+seed));
-      const curl=.48+j*.06;
+      const curl=.62+j*.065;
       function joint(t) {
         return [x+reach*dx*t,y+reach*(dy*t+curl*t*(1-t)-.21*t*t),z-.008+reach*(.52-.19*sin(j*7+seed))*t];
       }
@@ -90,13 +93,15 @@ export function undergrowth(w,h,space,sample,xyz,uv,index,tint,anchors) {
       });
       for(let i=2;i<=9;i++) for(const sign of [-1,1]) {
         const t=i/9,[px,py,pz]=joint(t);
-        const s=reach*(.246-.14*t)*sign;
+        const s=reach*(.178+.079*sin(PI*t)-.119*t)*sign;
         const hue=tips[(j+seed)%tips.length];
-        grid(2,2,(u,v)=>{
-          const l=sin(PI*v)*(u-.5)*reach*.084;
-          const tx=v*(s*dy+.084*reach*dx)+l*dx;
-          const ty=v*(.084*reach*dy-s*dx)+l*dy;
-          point(px+tx,py+ty,pz+reach*v*.046-abs(l)*.61,0,-3,hue,.21+.39*t+.46*v);
+        grid(2,3,(u,v)=>{
+          const wing=sin(PI*v);
+          const l=wing*(u-.5)*reach*(.136-.042*t);
+          const tx=v*s*dy+(.133*v*reach+l)*dx;
+          const ty=(.133*v*reach+l)*dy-v*s*dx+wing*.029*reach;
+          point(px+tx,py+ty,pz+reach*(v*.032+wing*.064)-abs(l)*.71,
+            0,-3,hue,(.24+.44*t+.49*v)*(1-.28*abs(u-.5)));
         },true);
       }
     }
@@ -105,13 +110,13 @@ export function undergrowth(w,h,space,sample,xyz,uv,index,tint,anchors) {
   function shelf(x,y,side,size,seed) {
     const z=sample(x,y);
     if(z<-.044) return;
-    const profile=[[0,-.19],[.57,-.15],[.93,-.062],[1,.005],[.925,.057],[.72,.126],[.37,.255],[0,.22]];
+    const profile=[[0,-.25],[.57,-.19],[.93,-.092],[1,.005],[.925,.079],[.72,.179],[.37,.287],[0,.25]];
     grid(20,7,(u,v)=>{
       const a=(u-.5)*3.53, [radius,dy]=profile[Math.round(v*7)];
       const lip=radius*(1+.043*sin(7*a+seed)+.091*cos(3*a+seed));
-      const dx=lip*sin(a),rise=dy+.053*dx*side+.027*lip*cos(5*a+seed);
-      point(x+size*(dx+.24*side*lip),y+size*rise,z-.007+size*.86*lip*cos(a),
-        radius,-6-v,0xffdd90,.68+.15*dx+.102*sin(a*19)*lip);
+      const dx=lip*sin(a),rise=dy+.09*dx*side*sin(seed)+.061*lip*cos(4*a+seed);
+      point(x+size*(dx+.29*side*lip),y+size*rise,z-.007+size*.86*lip*cos(a),
+        radius,-6-v,0xffedcb,(.27+.54*radius+.22*v+.12*dx)*(1+.11*sin(a*19)*lip));
     },true);
   }
   // Look for a visible stone lip with continuous support on both sides.
@@ -130,7 +135,8 @@ export function undergrowth(w,h,space,sample,xyz,uv,index,tint,anchors) {
     if(!seat) return;
     // Stitch fern bases to exposed slate ledges with continuous support.
     if(anchors && score>.004 && abs(seat[0])<w*.5-size*.73) {
-      moss(seat[0],seat[1],size*.63,seed);
+      moss(seat[0],seat[1],size*.74,seed);
+      moss(seat[0]-.48*side*size,seat[1]-.09*size,size*.42,seed+1);
     }
     bouquet(...seat,size,-side,seed);
   }
@@ -140,14 +146,14 @@ export function undergrowth(w,h,space,sample,xyz,uv,index,tint,anchors) {
     for(let j=0;j<2+seed%2;j++) {
       const dx=side*size*(.14*j-.09), height=size*(.31+.11*cos(seed+3*j));
       const depth=min((lip?.28:.079)-z,size*.24);
-      const r=size*(.098+.018*sin(j*8));
+      const r=size*(.117+.018*sin(j*8));
       grid(5,4,(u,v)=>{
         const a=tau*u,s=.0012+r*.43*v**9;
         point(px+dx*v+s*cos(a),py+height*v,
           z-.006+(depth+.006)*v+s*sin(a),0,-3,stem,.43+.45*v);
       });
-      for(let l=0;l<5;l++) grid(2,3,(u,v)=>{
-        const a=tau*l/5+seed, b=1.17*(u-.5)*sin(PI*v);
+      for(let l=0;l<5;l++) grid(3,4,(u,v)=>{
+        const a=tau*l/5+seed, b=1.28*(u-.5)*sin(PI*v)**.63;
         point(px+dx+r*(cos(a)*v+sin(a)*b),py+height+r*(sin(a)*v-cos(a)*b),
           z+depth+r*(.51*v*v-.27*b*b),u*2-1,-8-v,j===1?0xb78bff:anchors?0x9462e6:0xffce62,.51+.47*v);
       },true);
@@ -160,9 +166,9 @@ export function undergrowth(w,h,space,sample,xyz,uv,index,tint,anchors) {
     // forward growth to the low section, below the playable glass.
     const bed=anchors.socket(.46,-.50,.16);
     if(bed && w>1.2 && h>.86) {
-      fern(bed.x,bed.y,.096*k,-1,3,bed.z);
+      fern(bed.x,bed.y,.121*k,-1,3,bed.z);
       const foot=anchors.contact(bed.x+.031*k,bed.y-.021*k);
-      if(foot) bouquet(foot.x,foot.y,foot.z,.108*k,1,4);
+      if(foot) bouquet(foot.x,foot.y,foot.z,.126*k,1,4);
     }
     lip=false;
     const root=anchors.socket(.365,-.44,.11);
@@ -175,13 +181,21 @@ export function undergrowth(w,h,space,sample,xyz,uv,index,tint,anchors) {
     }
     for(let j=0;j<3;j++) {
       const base=anchors.socket(.292+.009*j,-.125+.055*j,.04);
-      if(base) shelf(base.x,base.y,1,[.043,.065,.037][j]*k,8+j);
+      if(base) shelf(base.x,base.y,1,[.049,.065,.041][j]*k,8+j);
     }
     for(const side of [-1,1]) {
       const seed=side<0?5:8;
       terrace(side,side*.428*w,(side<0?.272:.33)*h,.111*k,seed);
-      terrace(side,side*.423*w,(side<0?-.288:-.347)*h,.114*k,seed+2);
-      terrace(side,side*.459*w,(side<0?-.068:.121)*h,.081*k,seed+5);
+      terrace(side,side*.423*w,(side<0?-.288:-.347)*h,.127*k,seed+2);
+      terrace(side,side*.447*w,(side<0?-.068:.121)*h,.092*k,seed+5);
+      // Break up the wood/stone seam at the sill. No plants enter the
+      // courier's ledge or the area above the nectar lip.
+      if(w>1 && h>.75) {
+        const x=side*w*.404, y=-.412*h;
+        moss(x,y,.082*k,seed+7);
+        moss(x+side*.046*k,y+.017*k,.052*k,seed+8);
+        if(side<0) terrace(side,x,y,.088*k,seed+6);
+      }
       lip=true;
       const seat=anchors.contact(hx+side*.094,hy-(side<0?.038:.055));
       if(seat && seat.z>.104) {
@@ -233,7 +247,9 @@ function oakMoss(anchors,w,h,point,grid) {
     [.492,.379,.56,.431,-.04],[.606,.271,.706,.297,.16],
     [-.535,-.433,-.417,-.562,.19],[-.272,-.391,-.184,-.465,.173],
     [.305,-.343,.472,-.458,.12],[.485,-.462,.684,-.552,.10],
-    [-.622,-.529,-.741,-.586,.077],
+    [-.622,-.529,-.741,-.586,.077],[-.636,-.406,-.499,-.481,.116],
+    [-.236,-.501,-.155,-.558,.204],[.182,-.491,.236,-.574,.19],
+    [.435,.407,.576,.466,-.032],[-.478,.452,-.339,.343,-.021],
   ];
   for(const [j,[x,y,tx,ty,z]] of rows.entries()) {
     const heel=anchors.socket(x,y,z),toe=anchors.socket(tx,ty,z);
@@ -245,8 +261,8 @@ function oakMoss(anchors,w,h,point,grid) {
       const cy=heel.y+(toe.y-heel.y)*u+scale*(.012*sin(seed)+.008*cos(u*7+j));
       const seat=anchors.contact(cx,cy,n);
       if(!seat || n.y<-.18 || seat.z<-.19) continue;
-      const radius=scale*(.014+.016*sin(PI*u)+.008*sin(seed*1.3));
-      const reach=radius*1.3;
+      const radius=scale*(.021+.022*sin(PI*u)+.009*sin(seed*1.3));
+      const reach=radius*1.43;
       if(seat.y-reach< -h/2 || seat.z+reach>.287) continue;
       if(Math.abs(seat.x-anchors.heart.x)<.095+reach &&
          seat.y>anchors.heart.y-.06-reach && seat.y<anchors.heart.y+.18+reach) continue;
@@ -256,8 +272,8 @@ function oakMoss(anchors,w,h,point,grid) {
       down.crossVectors(n,axis);
       // Low, ragged mats go into the wood along the outer ring.
       // Break the contour with little pairs of brighter sporophytes.
-      const shade=i%3===0?0x87922b:0x657823;
-      const height=.27+.1*sin(seed*2);
+      const shade=i%3===0?0xa2a838:0x788d28;
+      const height=.39+.096*sin(seed*2);
       function tuft(s,t) {
         const a=tau*s,tilt=PI*t;
         const spread=radius*sin(tilt)*(1+.17*cos(3*a+seed)+.16*sin(2*a-seed));
@@ -265,16 +281,16 @@ function oakMoss(anchors,w,h,point,grid) {
           .addScaledVector(down,spread*sin(a)*.84)
           .addScaledVector(n,radius*(height*cos(tilt)-.043+.086*sin(5*a+seed)*sin(tilt)));
       }
-      grid(9,3,(s,t)=>{
+      grid(10,4,(s,t)=>{
         tuft(s,t);
         point(p.x,p.y,p.z,s,-4-t,shade,(.7+.26*n.y+.14*sin(seed))*(1.15-.98*t));
       },true);
-      for(let shoot=0;shoot<8;shoot++) {
+      for(let shoot=0;shoot<6;shoot++) {
         const a=seed+shoot*2.4;
         tuft(a/tau,.14+.09*sin(shoot*3.6));
         const span=radius*(.09+.052*sin(a*17)),x=p.x,y=p.y-.08*radius,z=p.z-.08*radius;
         grid(1,1,(u,v)=>{
-          const rise=radius*(.44+.20*cos(a*11))*v;
+          const rise=radius*(.35+.16*cos(a*11))*v;
           const offset=span*(1-2*u)*(1-.91*v)+.42*rise*cos(a);
           point(x+offset+.58*rise*n.x,y+rise*(.54+.46*n.y),z+.56*rise*n.z+sin(a)*offset,
             0,-3,0xb3b840,.22+v*(.54+.29*cos(a)));

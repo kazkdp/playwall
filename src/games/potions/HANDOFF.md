@@ -22,7 +22,8 @@
 ## What changed in the oak
 
 - PP15 retains the Meshy-derived sculpt with 29,800 triangles. The runtime GLB adds tangents. The packed linear map holds normal XY, ambient occlusion and roughness. The extra 715 KB plate map adds split bark, bevels and moss variation. The apparent raised edges are shading. The silhouette is still PP15.
-- The finish adds directional grain through the roots and forks, rings on old cuts, warm and cool edges, a worn hollow lip, soft leaf shade, hanging sprays and low moss, flowers, fungi and ferns. Check the fork joins, clumps on the roots and leaf repetition at close range before deciding on another sculpt.
+- The Three.js pass based on `be578b808b71` recesses slate around the forks, builds layered fans of lobed oak leaves, seats thicker moss on the roots and shades contacts on the fitted wood and stone. Sun patches move together across the surfaces. Preserve the lower stones around the courier's perch.
+- Side shoots taper, curl as they grow and unfold behind passing sap. In tight scans, fit the bends around the presented vials before measuring the routes. In `game.js`, keep Home protection on the SDK contact shadow as well as the pool, even when the shadow arrives late.
 
 ## Gameplay contracts
 
@@ -34,7 +35,7 @@
 
 ## Checks and next steps
 
-- [CHECKS.md](CHECKS.md) records hashes, reproduction steps and limitations. The oak passed 66 game tests, 88 fitting and clearance layouts and 48 simulated Home eye views. Ten simulated solves on Hero and Pocket reached rack 11 with two deliveries and another in flight. The Hero scene used 97 draw calls for one eye. These are desktop results.
+- [CHECKS.md](CHECKS.md) records hashes, reproduction steps and limitations. All 67 game tests and the production build passed. Desktop checks covered 88 low-ceiling layouts, 66 vine layouts and 144 simulated Home eye views. Confirm the pass on Quest 3 before judging frame pacing or stereo depth.
 - For a visual change run `node --test src/games/potions/*.test.js tests/potions-*.test.js` and `npm run build`. Before publishing run `npm test` and `npm run build`. Confirm the Pages deployment for the exact SHA. Keep one production scene.
 
 1. Get Quest 3 impressions of the first rack and after ten solves on the same wall. Inspect the bark, hollow, canopy and glass from the centre and both leans. Check sustained frame pacing and memory in the mature canopy.

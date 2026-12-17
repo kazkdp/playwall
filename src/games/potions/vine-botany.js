@@ -3,14 +3,14 @@
 import { Vector3 } from 'three';
 
 const {sin,cos,abs,PI}=Math, tau=2*PI;
-const young=[0x8eb640,0x77b85b,0x94ba50];
+const young=[0xa0be42,0x83b94f,0xb9ca51];
 
 // Widths from stalk to point. The two shoulders of the ivy have little
 // swept-back lobes. Younger shoots carry narrower, simpler blades.
-const spear=[.017,.133,.197,.171,.095,0];
-const lobes=[.016,.184,.374,.248,.334,.192,.126,.075,0];
-const cordate=[.017,.22,.337,.36,.31,.211,.101,0];
-const ivyColours=[0x508831,0x237149,0x619831,0x296337,0x71962b,0x33783f,0x4e8432];
+const spear=[.012,.147,.224,.205,.112,0];
+const lobes=[.012,.236,.403,.285,.36,.227,.151,.082,0];
+const cordate=[.013,.258,.38,.387,.329,.232,.122,0];
+const ivyColours=[0x548e32,0x18654b,0x75a132,0x1c5834,0x749529,0x34783c,0x49862d];
 const filament=[.42,.997,1.073,1.126];
 
 export function botany(surface,vertex) {
@@ -25,7 +25,7 @@ export function botany(surface,vertex) {
       seed%31===8 ? 0xc39836 : ivyColours[seed%ivyColours.length];
     const cross=new Vector3(dir.y,-dir.x,0);
     if(cross.lengthSq()<.001) cross.set(0,dir.z,-dir.y);
-    cross.normalize().applyAxisAngle(dir,1.08*sin(seed*2.17));
+    cross.normalize().applyAxisAngle(dir,.82*sin(seed*2.17));
     const normal=new Vector3().crossVectors(cross,dir);
     const phase=sin(1.82*seed),bias=cos(seed*3.21);
     const stalk=.15+.029*bias, width=1.04+.125*sin(seed*1.74);
@@ -45,7 +45,9 @@ export function botany(surface,vertex) {
     // Shoulder notches sweep back past the heel on older blades. A
     // raised central rib rolls through the cup into a hooked, off-axis tip.
     const rows=outline.length-1;
-    surface(narrow?2:4,rows,(u,t)=>{
+    // Keep five columns on the large, cupped silhouettes. A central
+    // ridge suffices on the small blades and pays for the lateral shoots.
+    surface(narrow || size<.094 ? 2 : 4,rows,(u,t)=>{
       const s=u*2-1,edge=abs(s),i=Math.round(t*rows);
       const arch=sin(PI*t),point=t*t*t*t;
       const back=lobed ? (i===2?.18:i===4?.068:0) :
@@ -62,7 +64,7 @@ export function botany(surface,vertex) {
         .addScaledVector(normal,size*ridge);
       p.y-=size*(.116+.082*phase)*t*t;
       if(t===1 && s===0) tip.copy(p);
-      const light=(.38+.52*t+.23*arch)*(1+.21*s*phase+.16*s*cross.y+.11*(1-edge));
+      const light=(.23+.65*t+.25*arch)*(1+.24*s*phase+.23*s*cross.y+.15*(1-edge));
       // Store the displacement to a folded spear in local millimetres.
       // The heel never moves off the petiole. Both margins wrap around
       // the midrib and meet at the same curled point in every pose.
@@ -80,7 +82,7 @@ export function botany(surface,vertex) {
     const up=new Vector3(-dir.y,dir.x,0).normalize();
     const normal=new Vector3().crossVectors(dir,up);
     const p=new Vector3();
-    surface(3,19,(u,t)=>{
+    surface(3,16,(u,t)=>{
       const a=2.63*PI*t, radius=.32-.25*t;
       const x=.50*(1-(1-t)**5)+radius*sin(a), y=.32-radius*cos(a);
       const r=.032*(1-.93*t), edge=cos(tau*u)*r;
@@ -117,11 +119,11 @@ export function botany(surface,vertex) {
       const roll=t*t*(.048*fold+.033*sin(phase+2*a));
       point(a+.12*t,r+roll,y-.73*roll,t===1?lip:outer,.57+.43*t+.21*fold,.028+.073*t,u,t);
     },false,sleeping);
-    surface(10,3,(u,t)=>{
+    surface(10,2,(u,t)=>{
       const a=tau*u+phase+PI/5, fold=cos(tau*5*u);
       const r=.123+.16*sin(2.3*t)+.036*t*fold;
       point(a,r,.25+.668*t+.061*t*fold,t===1?lip:inner,.44+.54*t+.12*fold,.045+.29*t,u,t);
-    },false,sleeping);
+    },false,true);
     for(let i=0;i<3;i++) {
       const a=phase+tau*i/3;
       surface(3,3,(u,t)=>{
@@ -136,6 +138,30 @@ export function botany(surface,vertex) {
       },false,true);
     }
   }
+  // A short fork starts inside a collar. Keep the shared parent hinge
+  // through growth, weight and recoil, including when a leaf unfolds.
+  function spray(base,dir,length,delay,wind,seed,plant) {
+    const side=new Vector3(dir.y,-dir.x,0).normalize();
+    const up=new Vector3().crossVectors(side,dir);
+    const centre=new Vector3(),p=new Vector3();
+    const bow=sin(2.7*seed)*.18;
+    surface(3,6,(u,t)=>{
+      centre.copy(base).addScaledVector(dir,length*t)
+        .addScaledVector(side,length*bow*sin(PI*t));
+      centre.y+=length*(.12*sin(PI*t)-.15*t*t);
+      const a=tau*u,r=length*(.041-.026*t);
+      p.copy(centre).addScaledVector(side,r*cos(a)).addScaledVector(up,r*sin(a));
+      vertex(p,centre,0x648133,.57+.25*cos(a)+.31*t,delay+.027*t,.014,wind,0,u,-7-t);
+    },false,true);
+    const tip=centre.clone();
+    for(const s of [-1,1]) {
+      const blade=dir.clone().addScaledVector(side,s*1.44);
+      blade.y-=.38;
+      plant.leaf(tip,blade.normalize(),length*(1.09+.15*s),delay+.042+.011*s,wind,seed+5+s,s<0);
+    }
+    plant.leaf(tip,dir,length*.8,delay+.056,wind,seed+8,true);
+  }
+
   // The first dose grows the main route. Later doses open this spur.
   // Delays are in units of fill. Reserve the parent length first, then
   // size every daughter at its own attachment using the room limits.
@@ -168,12 +194,13 @@ export function botany(surface,vertex) {
     plant.leaf(tip,direction(2.16),.68*size,7.14,wind,seed+9,true);
     plant.leaf(tip,direction(-2.42),.54*size,7.44,wind,seed+10,true);
   }
-  return {leaf,curl,bell,spur};
+  return {leaf,curl,bell,spray,spur};
 }
 
 // Across the blade s=-1..1, from stalk to tip t=0..1. Let secondary
 // veins fade before the spacing falls below a pixel in either eye.
 export const BLADE = /* glsl */ `
+  flat in vec3 bladeSun;
   vec3 bladeColour(vec3 c,vec2 uv,float frost) {
     float s=abs(uv.x), t=uv.y;
     float width=max(.012,fwidth(uv.x));
@@ -209,7 +236,7 @@ export const BLADE = /* glsl */ `
     float up=worldFace.y;
     float sky=smoothstep(-.48,.82,up);
     float grazing=1.-abs(dot(face,normalize(toFragment)));
-    vec3 sun=normalize(vec3(-.37,.78,.50));
+    vec3 sun=bladeSun;
     vec3 viewer=normalize(-toFragment)*mat3(viewMatrix);
     float wax=max(0.,dot(worldFace,normalize(sun+viewer)));
     float through=max(0.,-dot(worldFace,sun));

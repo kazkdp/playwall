@@ -115,14 +115,23 @@ test('later doses reveal only their own slot and reusing the slot never duplicat
 });
 
 test('mature foliage clears the full presentation of each loaded vial',()=>{
-  for(const [w,h] of openings) for(const depth of [null,.69,1.6]) {
-    const space=depth && {scanned:true,x0:-w/2-.25,x1:w/2+.30,z1:depth,
+  // In the asymmetric scan the first bend can cross a second vial
+  // even when the controls on either side both clear it.
+  const layouts=openings.flatMap(([w,h])=>[null,.69,1.6].map(depth=>[w,h,depth]));
+  layouts.push([1.1,.66,.83],[2.8,.4,.83],[1.34,.92,.83]);
+  for(const [w,h,depth] of layouts) {
+    const space=depth===.83 ? {scanned:true,x0:-w/2-.06,x1:w/2+.21,z1:depth,
+      floorY:-1.4,ceilY:.85} : depth && {scanned:true,x0:-w/2-.25,x1:w/2+.30,z1:depth,
       floorY:-1.8,ceilY:depth<1 ? h/2+.104 : 1.2};
     const {geometry,paths}=fixture(w,h,space);
     const {position,routeUV}=geometry.attributes;
     const p=new Vector3();
     const tips=paths.flatMap(s=>s.shoots.filter(s=>s.route));
     if(!space) assert.equal(tips.length,8);
+    assert.ok(position.count<65536);
+    for(const {crown,shoots} of paths) for(const s of shoots) {
+      assert.ok(crown.getPointAt(s.fork).distanceTo(s.path.getPointAt(0))<1e-6);
+    }
     for(const {path,slot} of tips) {
       const centre=path.getPointAt(1);
       centre.y-=.095+.026;

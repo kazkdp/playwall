@@ -5,7 +5,7 @@ import {
   ShaderMaterial, Vector3,
 } from '@iwsdk/core';
 import { HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
-import { WINDOW_LIGHT } from './lighting.js';
+import { SUN_DIRECTION, WINDOW_LIGHT } from './lighting.js';
 import { gustAt } from './breeze.js';
 import { brush } from './proximity.js';
 import { trunkRadius } from './wall-fit.js';
@@ -23,6 +23,7 @@ export function createDrift(room,w,h,space,magic) {
     vertexShader:`
       ${WINDOW_LIGHT}
       ${HOME_VERTEX}
+      flat out vec3 bladeSun;
       varying vec3 colour;
       varying vec2 blade;
       void main() {
@@ -53,6 +54,7 @@ export function createDrift(room,w,h,space,magic) {
         colour=instanceColor*windowLight(p)*(.49+.42*y+.20*x*x);
         if(ice) colour+=vec3(.37,.61,.84)*step(.5,x);
         else if(!leaf) colour+=vec3(.22,.13,.055)*(.46*vein+y*y)*y;
+        bladeSun=normalize(mat3(modelMatrix)*${SUN_DIRECTION});
         gl_Position=gardenProjection(modelViewMatrix*vec4(p,1.));
       }`,
     fragmentShader:`

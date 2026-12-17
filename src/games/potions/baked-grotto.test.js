@@ -207,6 +207,27 @@ test('shipped slate fits the opening and the forks keep hardware clear of the ra
   }
 });
 
+test('upper lining and side slate clear the two returning oak forks',async()=>{
+  const source=(await models('TreeHero')).get('Oak'),kit=await models('BouldersKit');
+  const material=new MeshBasicMaterial({side:DoubleSide}),ray=new Raycaster();
+  for(const [w,h] of sizes.slice(0,3)) {
+    const fit=caveLayout(w,h),home=homeLane(w),map=oakMapping(w,h);
+    const wood=new Mesh(fitOak(source,w,h),material);
+    const stones=[slateKit(kit,w,h,fit,home),grottoStone(w,h,null,home,fit,true)]
+      .map(g=>new Mesh(g,material));
+    for(const point of [[.504,.63,-.148],[-.69,.328,-.04]]) {
+      const target=map(new Vector3(...point));
+      for(const x of [-.28,0,.28]) for(const eye of [-.032,.032]) {
+        const origin=new Vector3(x+eye,.25,2.46);
+        ray.set(origin,target.clone().sub(origin).normalize());
+        const first=ray.intersectObjects([wood,...stones])[0];
+        assert.equal(first?.object===wood,true,'occluded fork at '+[w,h,x,eye,point[0]]);
+      }
+    }
+  }
+  material.dispose();
+});
+
 test('late oak fitting preserves every joint, tangent and active harvest across repeated swaps',async()=>{
   const source=(await models('TreeHero')).get('Oak');
   for(const [w,h] of sizes.slice(0,3)) {

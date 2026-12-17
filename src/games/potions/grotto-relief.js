@@ -1,6 +1,8 @@
 // At assembly time only. Rasterise the front of the actual fitted assets
 // into a small metric height field. This seats the understory in solid
 // surfaces and shades contacts without a shadow map or render target.
+import { Uint8BufferAttribute } from 'three';
+
 const {floor,ceil,min,max,round,abs}=Math;
 
 export function reliefField(w,h,space,stone,xyz,contact,tint) {
@@ -54,8 +56,24 @@ export function reliefField(w,h,space,stone,xyz,contact,tint) {
   }
   sample.ledge=(x,y)=>sample(x,y,ledge);
   sample.bark=(x,y)=>sample(x,y,bark);
-  // Both production atlases already contain their own cavity shading.
-  if(!tint) return sample;
+  // The two atlases know their own cavities. Bake the missing shade
+  // between separate fitted surfaces into one byte per vertex. The
+  // field is temporary and never travels to the headset GPU.
+  if(!tint) {
+    sample.contacts=(plants,faces,...surfaces)=>{
+      stamp(plants,faces,field);
+      for(const geo of surfaces) {
+        const p=geo.attributes.position.array;
+        const light=new Uint8Array(p.length/3);
+        for(let i=0;i<p.length;i+=3) {
+          const v=shadow(p[i],p[i+1],p[i+2]);
+          light[i/3]=round(255*v);
+        }
+        geo.setAttribute('exposure',new Uint8BufferAttribute(light,1,true));
+      }
+    };
+    return sample;
+  }
   const mineral=stone.attributes.stone.array;
   for(let i=0;i<rock.length;i+=3) mineral[i/3*2]*=shadow(rock[i],rock[i+1],rock[i+2]);
   for(let i=0;i<xyz.length;i+=3) {

@@ -13,6 +13,15 @@ npm run build
 - The PP15 oak release passed 66 Potion Pour tests, 196 project tests and the production build. The counts overlap. The geometry tests load the shipped oak and slate and check the procedural branches against the swept volumes of the rack slots. Node supplies synthetic texture metadata, so check image decoding in WebGL too.
 - Select Potion Pour on Hero (1.85 × 1.30 m), Compact (1.10 × 0.66 m) and Pocket (0.60 × 0.40 m). Check the carved oak and slate. The game ignores previous scene parameters.
 
+### Three.js foliage and lighting changes based on be578b808b71
+
+- The production build and all 67 Potion Pour tests passed. The new fork check casts rays from three leans and two eyes at both returning limbs. Presentation checks include three asymmetric scans in which bends between safe control points could cross a neighbouring vial.
+- At 88 wall sizes with a ceiling 58 mm above the opening, wood, slate and plants cleared the jet and swinging crystal boxes. Projecting the backing alone across 11 openings from six eye positions left no gaps in 316,800 samples.
+- Across 66 layouts, the minimum sampled vertex distance from the travelling vial centre line was 53.2 mm including 26 mm sag and 128 mm of presentation. The maximum vine buffer held 60,926 vertices. Fully open Hero vines used 83,842 triangles in one draw.
+- Desktop Chromium WebGL2 used real assets with simulated entities and input. Pocket, Compact and Hero each passed a two-unit pour and undo. With no scan, 21 demo solves reached rack 22 with ten deliveries. In a shallow 0.83 m scan with 60 mm left and 210 mm right margins, 14 solves reached rack 15. Each run continued play during delivery, reached eight bottles and had no pending jobs after 90 seconds to settle.
+- Compare the actual Home meshes with flat ID colours, alone and with the game, after ten solves. At 1.1 m, check three leans, two eyes, rest and three 24 cm pulls. Across 144 views, no socket, cord or ring pixels were lost. Include a downward, inward pull on Pocket. Exercise immediate and delayed creation of the SDK contact plane.
+- Matched Hero views at (0, 0.25, 2.46) m used 64 calls at the first rack (41° vertical) and 121 calls during a harvest after ten solves (70° vertical). Both call counts matched the baseline. In the wider view, submitted triangles rose from 296,876 to 297,708. Measure sustained frame time and inspect leaf edges on Quest 3.
+
 ### Historical baseline on PP13 (e621b55)
 
 - Five WebGL2 entries including older bookmarks passed a two-unit transfer, release, exact undo, level 14 with eight bottles and disposal. Every exit settled at zero geometries, two shared textures and zero programs. The tests used the game scene and real assets with simulated entities and input.

@@ -1,5 +1,7 @@
 // Two neighbouring arrivals may overlap. Keep the roaming light on
 // vertices. The eight individual paths still shade their own fine cores.
+import { SUN_DIRECTION } from './lighting.js';
+
 export const ORCHARD_SPILL = /* glsl */ `
   uniform vec3 glowA,glowB,sourceA,sourceB,heartCentre,nectarLight;
   vec3 reflectedSap(vec3 p) {
@@ -66,7 +68,7 @@ export const OAK = /* glsl */ `
 
   vec3 understory(vec2 st,vec3 tint,vec3 n) {
     float back=1.-smoothstep(.23,.9,abs(dot(n,normalize(eyeRay))));
-    float key=max(0.,dot(n,vec3(-.45,.7,.55)));
+    float key=max(0.,dot(n,${SUN_DIRECTION}));
     if(st.y< -7.5) {
       float t=-8.-st.y, s=abs(st.x);
       float streak=cos(17.*s+3.*t)*(1.-smoothstep(.07,.25,fwidth(st.x)));
@@ -80,8 +82,10 @@ export const OAK = /* glsl */ `
       float rim=smoothstep(.78,.99,st.x);
       float rings=.14*cos(st.x*32.)+.064*sin(st.x*68.);
       vec3 enamel=mix(vec3(.34,.072,.02),vec3(.95,.59,.18),rim);
-      if(st.y> -6.34) enamel=vec3(.68,.37,.15);
-      return enamel*tint*(.75+rings+.53*key)+reflected*(.34+.46*rim);
+      if(st.y> -6.34) enamel=vec3(.48,.22,.083);
+      float lip=1.-smoothstep(.0,.11,abs(st.y+6.45));
+      vec3 cap=enamel*tint*(.49+rings+.93*key);
+      return cap+vec3(.33,.14,.038)*lip*rim+reflected*(.34+.46*rim);
     }
     if(st.y< -3.5) {
       vec2 xy=vec2(pos.x+pos.z*.55,pos.y-pos.z*.74);
@@ -92,16 +96,27 @@ export const OAK = /* glsl */ `
       return tint*(.23+.63*key+.72*nap)+vec3(.053,.067,.009)*(back*nap+.55*fringe)+reflected*.25;
     }
     if(st.y< -2.5) return tint*(.69+.49*key)+reflected*.32;
-    // Amber upper edges and cool undersides give the permanent canopy
-    // depth. Leave the transient fruiting vines free to catch the sap.
-    float tip=-1.-st.y;
-    vec3 leaf=bladeColour(tint,vec2(st.x,tip),frost);
-    float lift=.5+.5*n.y;
-    vec3 light=mix(vec3(.24,.37,.40),vec3(1.21,1.12,.74),lift);
-    float sun=key*key*(.25+.75*tip);
-    float canopy=smoothstep(.017,.162,tint.g);
-    vec3 edge=mix(vec3(.157,.104,.011),vec3(.018,.072,.089),smoothstep(-.2,.4,pos.x));
-    return leaf*(light+vec3(.62,.49,.20)*sun)*(.66+.34*canopy)
-        +edge*back*back*tip+reflected*(.28+.24*back);
+    // The broad oak lobes have a darker crease to either side of a
+    // pale rib. Filter the little veins as they turn edge-on in stereo.
+    float t=-1.-st.y, s=abs(st.x);
+    float phase=4.1*t-.66*s+.21*s*s;
+    float w=fwidth(phase);
+    float rib=(1.-smoothstep(.01,.065+fwidth(s),s))*(1.-t);
+    float vein=1.-smoothstep(.0,.057+.48*w,abs(fract(phase)-.5));
+    float fine=1.-smoothstep(.12,.57,w);
+    float edge=smoothstep(.74,1.,s);
+    float sky=smoothstep(-.36,.83,n.y);
+    float lit=smoothstep(.14,.97,key)*smoothstep(.0,.72,t);
+    float sun=clamp(.57*sky+.63*lit,0.,1.);
+    float crown=smoothstep(.016,.23,tint.g);
+    vec3 light=mix(vec3(.19,.40,.47),vec3(1.31,1.09,.69),sun);
+    vec3 leaf=tint*light*(.60+.44*crown);
+    leaf+=vec3(.006,.023,.016)*(1.-sun)*t;
+    leaf*=1.-.16*smoothstep(.01,.19,s)*(1.-smoothstep(.19,.48,s));
+    vec3 amber=mix(vec3(.048,.104,.053),vec3(.50,.38,.036),sun)*(.28+.72*crown);
+    leaf+=amber*(.34*rib+.17*vein*(1.-s))*fine;
+    leaf+=amber*(.19*edge+.23*lit+.17*back)*t;
+    leaf+=vec3(.015,.088,.105)*back*back*t*smoothstep(.11,.58,pos.x);
+    return mix(leaf,vec3(.55,.88,.95),frost*(.04+.22*edge))+reflected*(.28+.24*back);
   }
 `;

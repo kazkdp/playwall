@@ -96,7 +96,11 @@ export function grottoStone(w,h,space,home,fit,backingOnly=false) {
     // rim. The final section remains closed even on a deep sideways lean.
     if(backingOnly && row===0) {
       const r=1/max(abs(cos(a)),abs(sin(a)));
-      positions.push(.5*w*r*cos(a),.5*h*r*sin(a),0);
+      // Flare the hidden top of the seal outside the aperture. A straight
+      // bevel from the wall plane to the recessed lining crosses the fork
+      // between the crystal hooks. PORTAL_CLIP trims the return per eye.
+      const lift=saturate((r*sin(a)-.08)*2.4);
+      positions.push((.5*w+.38*lift)*r*cos(a),(.5*h+.48*lift)*r*sin(a),0);
       shades.push(.23,0);
       return;
     }
@@ -225,7 +229,8 @@ export function slateKit(modules,w,h,fit,home) {
     }
     // The upper forks of the fitted oak curl back through the wall.
     // Recess whole lintel stones so their faces cannot cut off a branch.
-    if(y+y1>top*.73 && name!=='Perch') {
+    const upperCheek=(name==='Pillar' || name==='Chock') && y+y1>top*.39;
+    if((y+y1>top*.73 || upperCheek) && name!=='Perch') {
       z=min(z,-.265-z1);
     }
     for(let i=start*3;i<xyz.length;i+=3) {

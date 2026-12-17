@@ -5,6 +5,7 @@ import {
   Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedMesh,
   Matrix4, Quaternion, ShaderMaterial, Vector3,
 } from '@iwsdk/core';
+import { SUN_DIRECTION } from './lighting.js';
 import { TubeGeometry, CatmullRomCurve3 } from 'three';
 import harvestUrl from './art/harvest.glb?url';
 import { HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
@@ -175,7 +176,7 @@ export function harvestArt(parent,magic) {
           #endif
           if(dot(N,V)<0.) N=-N;
           float edge=1.-max(0.,dot(N,V));
-          float sun=max(0.,dot(N,vec3(-.43,.78,.45)));
+          float sun=max(0.,dot(N,${SUN_DIRECTION}));
           vec3 c=paint*(.76+.43*sun)+.04*edge*edge;
           float alpha=1.;
           #ifdef ATLAS
@@ -199,7 +200,9 @@ export function harvestArt(parent,magic) {
             c+=vec3(.145,.087,.026)*(rib*.74+rim*.67)*middle;
             float gleam=1.-smoothstep(.02,.27,abs(t-(value*1.6-.3)));
             c+=vec3(.38,.203,.075)*gleam*(.4+rim+.22*flutes);
-            c+=vec3(.23,.106,.042)*smoothstep(.76,.99,t);
+            float fringe=smoothstep(.76,.99,t);
+            c+=vec3(.31,.137,.051)*fringe*(.56+.69*sun);
+            c+=paint*(.24*rim+.18*rib)*middle*(.38+.62*value);
           #endif
           #ifdef ROOT_GARDEN
             vec3 h=local-heartCentre;

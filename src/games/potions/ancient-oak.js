@@ -1,5 +1,7 @@
 // Two overlapping grain directions at a fork. Work in the oak's master
 // metres, independent of the atlas seams and the final PlayWall fit.
+import { SUN_DIRECTION } from './lighting.js';
+
 export const OAK_FRAME = /* glsl */ `
   varying vec3 woodN,rest;
   varying vec4 woodT,grain;
@@ -45,7 +47,10 @@ export const OAK_GRAIN = /* glsl */ `
       turn=1.44*elbow;
       blend=max(elbow,smoothstep(.45,.64,y)*(1.-smoothstep(.58,.74,x)));
     }
-    grain=vec4(trunk,limb)*vec4(1.65,1.54,1.73,1.66);
+    // Broader, uneven slabs across the rising bough. Keep the
+    // short, finer grain where the wood fans into the buttresses.
+    float heel=smoothstep(.22,.54,-y);
+    grain=vec4(trunk,limb)*mix(vec4(1.03,1.33,1.09,1.32),vec4(1.57,1.69,1.43,1.56),heel);
     float axis=atan(1.02*sin(3.14*curl)+.89*step(.29,y)-.53*sin(3.14*back));
     across=vec4(cos(axis),-sin(axis),cos(turn),-sin(turn));
     // Moss follows exposed sills and collects in the low crotch. Keep
@@ -53,7 +58,9 @@ export const OAK_GRAIN = /* glsl */ `
     float ledge=1.-smoothstep(.016,.089,abs(y-.168-.55*abs(x)));
     float crook=(1.-smoothstep(.012,.078,abs(y-.088+.051*sin(9.*x))))*smoothstep(.24,.44,-x);
     float toes=smoothstep(.29,.51,-y)*smoothstep(.13,.48,abs(x));
-    float wet=max(max(ledge,crook),max(.78*toes,.74*smoothstep(.37,.56,y)));
+    float shelf=max(ledge,crook);
+    float wet=max(shelf,max(.81*toes,.66*smoothstep(.37,.56,y)));
+    wet*=.92+.12*sin(x*28.+5.*z)*cos(y*13.-8.*z);
     growth=vec4(blend,wet,normal.y,exposure);
   }
 `;
@@ -90,7 +97,7 @@ export const ANCIENT_OAK = /* glsl */ `
     vec3 a=texture2D(oakPlates,grain.xy).rgb;
     vec3 l=texture2D(oakPlates,grain.zw).rgb;
     vec2 drift=rest.xy+rest.z*vec2(.42,-.51);
-    float grit=mix(.50,texture2D(oakPlates,drift*2.43).a,plateDetail);
+    float grit=mix(.50,texture2D(oakPlates,drift*1.35).a,plateDetail);
     float panel=(1.-smoothstep(.05,.22,abs(rest.y-.57*rest.x)))
                *(1.-smoothstep(.11,.35,abs(rest.x)));
     vec3 h=p-heartCentre;
@@ -113,37 +120,40 @@ export const ANCIENT_OAK = /* glsl */ `
     float plate=mix(.56,mix(a.r,l.r,growth.x),strength);
     vec2 bevel=mix(slope(a.gb-.5,across.xy),slope(l.gb-.5,across.zw),growth.x);
     vec3 relief=vec3(bevel,0.);
-    raised=normalize(raised+strength*.91*(relief-n*dot(n,relief)));
+    raised=normalize(raised+strength*1.23*(relief-n*dot(n,relief)));
     float crack=(1.-smoothstep(.015,.47,plate))*(.83-.37*smoothstep(.37,.72,grit));
     float face=smoothstep(.48,.87,plate);
     // Split bark is dark umber. Worn ridges pick up a little copper.
-    wood*=mix(vec3(.24,.17,.19),vec3(1.08,.89,.75),1.-crack);
-    wood*=.94+.49*face+.28*(grit-.5);
+    wood*=mix(vec3(.22,.22,.36),vec3(1.06,.83,.75),1.-crack);
+    wood*=.79+.72*face+.17*(grit-.5);
     float pixel=length(fwidth(rest));
     if(end>0.) wood=mix(wood,endWood(q,grit,102.*pixel),end);
     ao*=1.-.49*crack;
 
-    float field=.68*growth.y+.47*growth.z+.97*(grit-.52)+.14*crack;
+    float field=.86*growth.y+.49*growth.z+.53*(grit-.52)+.09*crack;
     float fertile=(1.-wear)*plateDetail;
-    float moss=smoothstep(.68,.96,field)*fertile;
-    float lichen=smoothstep(.43,.87,field)*smoothstep(.62,.87,grit)*fertile;
-    vec3 carpet=mix(vec3(.019,.027,.004),vec3(.118,.137,.017),smoothstep(.30,.84,grit));
+    float moss=smoothstep(.62,.87,field)*fertile;
+    float lichen=smoothstep(.51,.87,field)*smoothstep(.69,.92,grit)*fertile;
+    vec3 carpet=mix(vec3(.016,.029,.004),vec3(.115,.151,.021),smoothstep(.23,.84,grit));
     wood=mix(wood,carpet,moss);
-    wood+=vec3(.103,.111,.021)*lichen;
+    wood+=vec3(.077,.081,.017)*lichen;
 
     vec3 view=normalize(eye-p);
-    vec3 sun=vec3(-.68,.66,.32);
-    float lit=max(0.,dot(raised,sun));
+    vec3 sun=${SUN_DIRECTION};
+    float lit=max(0.,dot(mix(raised,n,.18),sun));
+    float bevelLight=max(0.,dot(raised-n,sun))*strength*(1.-moss);
     float sky=.5+.5*n.y;
-    float gap=(.58+.56*dapple)*growth.w;
+    float gap=(.49+.71*dapple)*growth.w;
     float rim=1.-clamp(dot(n,view),0.,1.);
     float blue=max(0.,dot(raised,vec3(.83,.38,-.40)));
     float open=mix(.13,1.,ao);
     float foot=smoothstep(-.65,-.56,rest.y);
-    vec3 fill=mix(vec3(.31,.35,.53),vec3(1.21,1.25,1.52),sky);
-    vec3 direct=gap*lit*vec3(4.34,3.49,2.34);
-    vec3 light=fill*open*(.71+.29*growth.w)+(direct+key*1.45)*(.35+.65*ao);
-    vec3 c=wood*light*(1.-.41*panel)*(.46+.54*foot);
+    vec3 fill=mix(vec3(.17,.22,.41),vec3(1.08,1.19,1.47),sky);
+    vec3 direct=gap*lit*vec3(4.97,3.91,2.21);
+    vec3 light=fill*open*(.42+.58*growth.w)+(direct+key*1.28)*(.24+.76*ao);
+    vec3 c=wood*light*(1.-.49*panel)*(.29+.71*foot);
+    c+=vec3(.36,.177,.054)*bevelLight*gap*open*(.31+.69*face);
+    c+=vec3(.013,.022,.04)*blue*blue*(1.-lit)*open;
     float polish=1.-rough;
     float shine=max(0.,dot(raised,normalize(sun+view)));
     float gloss=pow(shine,9.+71.*polish*polish);
@@ -164,7 +174,10 @@ export const ANCIENT_OAK = /* glsl */ `
       c*=1.-.39*inner*(1.-cutFace);
       c+=vec3(.316,.128,.024)*cutFace*bands*(.43+.64*notch+.52*lit);
       c+=vec3(.092,.039,.012)*cutFace*smoothstep(.33,.91,n.y);
-      c+=nectarLight*inner*pool*(.23+.31*facing+.32*polish);
+      // Reflected caustic under the rim, driven by the actual liquid
+      // colour. The deep part of the bowl stays shaded between feeds.
+      float waterline=1.-smoothstep(.002,.034,abs(h.y-.006+.006*(grit-.5)));
+      c+=nectarLight*inner*pool*(.31+.71*facing+.38*polish+.88*waterline);
     }
     return c;
   }

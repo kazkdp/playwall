@@ -275,6 +275,10 @@ export default {
     const _targetQuat = new Quaternion();
     const _lipDv = new Vector3();
 
+    // The SDK can attach its contact plane after the pool is created.
+    // Protect both as they arrive so neither darkens a diagonal Home pull.
+    const protectShadow = ({ child }) => shelf.protect(child);
+
     function createBottle(index, slot, units, hidden = []) {
       const root = new Group();
       root.position.set(slot.x, slot.y, slot.z);
@@ -426,6 +430,7 @@ export default {
       // doesn't follow grabbed objects by itself) + a pool of coloured light that
       // has come through the liquid.
       const shadowNode = new Group();
+      shadowNode.addEventListener('childadded', protectShadow);
       shadowNode.position.set(slot.x, slot.y + LEDGE_TOP + .114*(1-slot.scale) + 0.0055, slot.z);
       b.shadowEntity = world.createTransformEntity(shadowNode, { parent: stageEntity })
         .addComponent(ContactShadow, { size: [0.105, 0.105], opacity: 0.7, color: [0.03, 0.03, 0.07, 1], height: 0.0005 });
@@ -435,7 +440,6 @@ export default {
       b.pool.rotation.x = -Math.PI / 2;
       b.pool.position.set(0.012, 0.0015, 0.02); // light falls slightly forward, away from the wall
       shadowNode.add(b.pool);
-      shelf.protect(b.pool);
       shelf.protect(visual);
 
       syncBottleColors(b);
@@ -513,6 +517,7 @@ export default {
       for (const b of bottles) {
         if (b.proxyEntity.hasComponent(Grabbed)) grabSystem?.forceRelease(b.proxyEntity);
         b.proxyEntity.dispose({ disposeResources: false });
+        b.shadowNode.removeEventListener('childadded', protectShadow);
         b.shadowEntity.dispose({ disposeResources: false });
         b.shadowNode.removeFromParent();
         b.poolMat.dispose();

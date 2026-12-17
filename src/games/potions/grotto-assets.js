@@ -7,7 +7,7 @@ import { fittedGarden } from './grotto-ferns.js';
 import { PORTAL_CLIP } from './grotto.js';
 import { ORCHARD_SPILL } from './oak-material.js';
 import { ANCIENT_OAK, OAK_FRAME, OAK_GRAIN } from './ancient-oak.js';
-import { CANOPY_LIGHT } from './lighting.js';
+import { CANOPY_LIGHT, SUN_DIRECTION } from './lighting.js';
 import { homeSight } from './home-sight.js';
 
 function inspect({gltf},names) {
@@ -52,6 +52,8 @@ function surface(geo,atlas,magic,oak) {
         #endif
         ${OAK_FRAME}
         ${OAK_GRAIN}
+      #else
+        attribute float exposure;
       #endif
       uniform float wind;
       varying vec2 st;
@@ -75,10 +77,12 @@ function surface(geo,atlas,magic,oak) {
           woodT=tangent;
           dapple=patchLight;
         #else
-          float sky=clamp(.43+.57*dot(normal,vec3(-.37,.78,.5)),0.,1.);
+          float sky=clamp(.34+.66*dot(normal,${SUN_DIRECTION}),0.,1.);
           float lip=sky*sky*(.37+.63*patchLight);
-          key+=mix(vec3(.39,.50,.67),vec3(1.10,1.01,.86),sky)*(.85+.21*patchLight);
-          key+=vec3(.45,.27,.08)*lip;
+          float cool=max(0.,dot(normal,vec3(.78,.46,-.42)));
+          key+=mix(vec3(.19,.36,.47),vec3(.97,.98,.81),sky)*(.77+.28*patchLight);
+          key+=vec3(.56,.33,.10)*lip+vec3(.043,.28,.32)*cool*cool;
+          key*=exposure*exposure;
         #endif
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
@@ -111,11 +115,18 @@ function surface(geo,atlas,magic,oak) {
           // Let the oak own the warm light. Subdue the strong painted
           // striations on the slate, retaining the moss on upward faces.
           float moss=smoothstep(.002,.053,c.g-c.r);
-          c=mix(.53*c+vec3(.013,.016,.022),c,.79*moss)*key;
+          float tone=dot(c,vec3(.32,.51,.17));
+          vec3 shale=mix(vec3(.019,.032,.042),vec3(.116,.164,.181),smoothstep(.012,.37,tone));
+          vec3 velvet=c*vec3(.89,1.10,.76);
+          c=mix(shale+.19*c,velvet,.88*moss)*key;
           float depth=max(0.,-p.z);
           c*=mix(vec3(.30,.37,.49),vec3(.81,.87,.91),smoothstep(-.17,.076,p.z));
           // Cool the fractured returns behind the sunlit outer lips.
           c*=mix(vec3(.54,.68,.87),vec3(1.08,1.04,.97),smoothstep(-.061,.07,p.z));
+          // The first return catches a little blue-green bounce. Stop
+          // at the next course to keep the silhouettes against darkness.
+          float bounce=smoothstep(.02,.24,depth)*(1.-smoothstep(.28,.68,depth));
+          c+=vec3(.002,.017,.019)*bounce*(.33+key);
           c+=spill*(.07+.21*c);
           c*=1.-smoothstep(.04,1.12,depth);
         #endif

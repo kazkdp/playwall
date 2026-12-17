@@ -105,7 +105,7 @@ export function orchardFlower(art,seat,bark,magic) {
   const spark=art.batch('Tree fire',speck.geometry(),64);
   const p=new Vector3(), q=new Quaternion(), axis=new Vector3(0,0,1);
   const anchor=new Vector3(), frame=new Matrix4(), scale=new Vector3();
-  const resting=new Color(0x137578), warm=new Color(0xffe4a8), poolDye=new Color(), tint=new Color();
+  const resting=new Color(0x0f97a4), warm=new Color(0xffe4a8), poolDye=new Color(), tint=new Color();
   const pivot=new Vector3();
   // The baked hook's arch crosses 10 mm above the asset origin. Rotate
   // around that contact during the handoff and flight.
@@ -150,7 +150,8 @@ export function orchardFlower(art,seat,bark,magic) {
       const angle=cradle+(open-cradle)*f+.076*sin(PI*f);
       tint.setHex(dye).lerp(warm,.058+.147*inner);
       const k=size*(1-inner*tier*.29);
-      bloom(at,[-angle,a,.08*sin(a*3)*(.51+.49*f)],[k*width,k*length,k],tint,f);
+      const unfurl=1+.12*sin(PI*f)+.07*f;
+      bloom(at,[-angle,a,.08*sin(a*3)*(.51+.49*f)],[k*width*unfurl,k*length,k],tint,f);
     }
   }
   // Only the eighth dose opens a ring of pollen. It lifts around
@@ -172,7 +173,7 @@ export function orchardFlower(art,seat,bark,magic) {
     poolDye.copy(resting);
     if(job) poolDye.lerp(tint.setHex(job.hex),ease(IMPACT-.04,IMPACT+.37,age)*(1-ease(EMPTY+.09,FLIGHT+.71,age)));
     if(!magic.bakedOak.value) roots(seat,null);
-    const idle=.64+.08*sin(t*1.37);
+    const idle=.78+.11*sin(t*1.37);
     const spill=idle+(1.02-idle)*ease(IMPACT-.05,IMPACT+.14,age)*(1-ease(EMPTY+.04,FLIGHT+.58,age));
     magic.nectarLight.value.set(poolDye.r,poolDye.g,poolDye.b).multiplyScalar(spill);
     const impact=age-IMPACT;
