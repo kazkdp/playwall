@@ -1,22 +1,21 @@
-// Shared centre lines for the growing wood, the butterfly perches and pollen.
-// The first centimetres stay flush with the frame until clear of the rack.
+// Shared centre lines for the growing stems, the butterfly perches and pollen.
+// The first centimetres stay close to the wall until clear of the rack.
 import {
   BufferGeometry, CatmullRomCurve3, Color, DoubleSide, Float32BufferAttribute,
   Mesh, ShaderMaterial, Vector3,
 } from '@iwsdk/core';
 
-import { canopyFrame } from './bank-oak.js';
+import { reed, shootBase } from './lily-fit.js';
 import { crownPaths, plantCrown } from './crown.js';
 import { plantCeiling } from './ceiling-leaves.js';
 import { Curve, Int8BufferAttribute } from 'three';
 import { STEM_REACH, VINE_COUNT, homeClearance, roomSpread, sideShoots, HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
 import { botany, BLADE } from './vine-botany.js';
-import { seatShoots, seatVines, vineBounds, WOOD_RINGS } from './vine-seat.js';
+import { seatShoots, vineBounds } from './vine-seat.js';
 import { VineRoute } from './vine-routes.js';
 import { GUST, VINE_SWAY, gustAt, tipWave } from './breeze.js';
 import { BRUSH, brush } from './proximity.js';
-import { ORCHARD_SPILL } from './oak-material.js';
-import { SUN_DIRECTION, WINDOW_LIGHT } from './lighting.js';
+import { ORCHARD_SPILL, SUN_DIRECTION, WINDOW_LIGHT } from './lighting.js';
 
 const { sin, cos, PI, min, max, abs } = Math;
 const view = new Vector3(), offset = new Vector3();
@@ -39,7 +38,7 @@ function clearance(target, eye, distance) {
 // Fade room effects on the sight line to either held bottle, even if the
 // butterfly or light passes well in front of the pouring hand.
 export function clearView(p, {head,left,right,home,homeReach,wallSize}) {
-  // Fade before an airborne object behind the frame could appear outside
+  // Fade before an airborne object behind the wall could appear outside
   // the portal on a sideways lean. Use one head-centred scale for both eyes.
   let aperture = 1;
   if (p.z<0 && wallSize) {
@@ -60,12 +59,12 @@ export function clearView(p, {head,left,right,home,homeReach,wallSize}) {
 }
 
 const tau = 2*PI;
-const crownRings=64;
+const crownRings=64, STEM_RINGS=64;
 const crownNode=t=>Math.round(t*crownRings)/crownRings;
 const tasselFork=crownNode(.33), sproutFork=crownNode(.55);
 
 // Move only the interior control points of a fruit route. Neighbouring
-// sprays can also turn up at the end. Keep the joint with the oak fixed.
+// sprays can also turn up at the end. Keep the joint with the reeds fixed.
 function clearPendants(path,tips,ceiling,pinned=false) {
   const points=path.points;
   for(let i=1;i<points.length-Number(pinned);i++) {
@@ -157,8 +156,11 @@ export function gardenPaths(w, h, space) {
     // An asymmetric coil, an offshoot carrying a pendant flower, and a hanging side stem.
     const curve = points => new CatmullRomCurve3(points.map(([x,y,z]) =>
       new Vector3(side*(edge+x*spread), min(ceiling,y), z*reach)));
+    // Fit the first ring before measuring the curve, so the opening
+    // shoot, pulse and every perch use the same bend into the room.
+    const base=shootBase(w,h,side);
     const crown = curve([
-      [(min(.455*w,limit)-edge)/spread,.38*h,.028], [-.03,high+.02,.078],
+      [(Math.abs(base.x)-edge)/spread,base.y,base.z/reach], [-.03,high+.02,.078],
       [.19,high+a,.19],[.46,high+.037+a,.31],[.65,top-.04,.47],
       [.91,top,.61],[1,top-.068,.77],[.85,top-.133,.85],
       [.66,top-.10,.89],[.71,top-.052,.92],
@@ -237,16 +239,16 @@ export function sway(point, time, amount, magic, joint=point) {
   return point;
 }
 
-export function growGarden(room, paths, magic, bark, space) {
+export function growGarden(room, paths, magic, space) {
   const xyz = [], centres = [], rgb = [], motion = [], veins = [], indices = [];
   const shade = new Color(), dew=[];
-  const barkTint=new Color(0x845935),olive=new Color(0x66672d);
+  const stemTint=new Color(0x22645c),olive=new Color(0x53842e);
   const green=new Color(0x7e9d39),blend=new Color();
   const smooth=t=>fade(t)**2*(3-2*fade(t));
   // Motion.x bands 0–5 use opening growth, 6–7 seasonal or route
   // distance. From 8 onwards the local clock is filled fruit units.
   let channel=0, slot=-1, distance=0, stripe=0, weight=0;
-  const pathsUV=[],bindings=[],roots=[],folds=[];
+  const pathsUV=[],roots=[],folds=[];
   const flora=botany(surface,vertex);
   const fit=roomSpread(space,magic.home.value);
   const tips=paths.flatMap(({shoots})=>shoots.filter(s=>s.route).map(s=>s.path.getPointAt(1)));
@@ -333,7 +335,7 @@ export function growGarden(room, paths, magic, bark, space) {
     }
     let sprig=0;
     for (const [path,begin,end,radius,count,branch] of [
-      [crown,0,.66,.021,17],[tassel,.25,.89,.006,10],[drape,.46,.79,.007,13],
+      [crown,.06,.66,.013,17],[tassel,.25,.89,.006,10],[drape,.46,.79,.007,13],
       [shoot,.40,.86,.004,8],
       ...shoots.map(b=>[b.path,b.begin,b.end,b.slot>=0 ? .011 : .008,b.compact ? 0 : 15,b]),
     ]) {
@@ -348,11 +350,10 @@ export function growGarden(room, paths, magic, bark, space) {
       const seed=++sprig*71+(side>0 ? 13 : 0);
       // Match the fork and all 15 leaf joints exactly, even on short
       // pendants where a uniform step could jump across a tight bend.
-      const first=xyz.length/3;
-      const rings=route ? WOOD_RINGS+(branch.compact ? 24 : 64) :
+      const rings=route ? STEM_RINGS+(branch.compact ? 24 : 64) :
         path===crown ? crownRings : branch ? 64 : path===tassel ? 33 : path===drape ? 42 : 36;
-      const parameter=i=>!route ? i/rings : i<WOOD_RINGS ? i*route.split/WOOD_RINGS :
-        route.distanceAt((i-WOOD_RINGS)/(rings-WOOD_RINGS));
+      const parameter=i=>!route ? i/rings : i<STEM_RINGS ? i*route.split/STEM_RINGS :
+        route.distanceAt((i-STEM_RINGS)/(rings-STEM_RINGS));
       const samples=new Curve();
       samples.getTangentAt=(t,out)=>stem.getTangentAt(parameter(t*rings),out);
       const frames=samples.computeFrenetFrames(rings,false);
@@ -366,33 +367,36 @@ export function growGarden(room, paths, magic, bark, space) {
         const local=route ? route.roomFraction(t) : t;
         distance=t;
         weight=route ? local*local : 0;
-        const trunk=route && t<route.split;
+        const climbing=route && t<route.split;
         const helix=.36*sin(seed+11*t)+.47*sin(seed*.4+4*t);
         const a=tau*u+helix+(route ? 1.3*sin(7*t+.47*slot)+5*t : .52*sin(4*t));
         stripe=1.05+.89*cos(a*2+8*t+1.6*sin(5*t));
-        // A small knot and a changing cross-section keep the exposed wood
+        // A small knot and a changing cross-section keep the exposed stems
         // from looking like a bundle of parallel tubes.
         const knot=route ? .22*max(0,cos(38*t+slot*3.7))**6 : 0;
-        // The limb beyond the oak is heavier at the elbow, then slims
+        // The limb beyond the reeds is heavier at the elbow, then slims
         // down to a pedicel. Keep all contacts and the hanging tip fixed.
         const elbow=smooth(local*5)*(1-smooth((local-.5)*2));
         const girth=route ? .95+.105*sin(18*t+slot*4)+knot-.035*(slot%3)
           +elbow*(.67+.17*cos(15*local+seed)) : 1+.25*elbow;
         const node=local*(count+1);
-        const collar=trunk ? 0 : max(0,1-Math.abs(node-Math.round(node))*3.6);
+        const collar=climbing ? 0 : max(0,1-Math.abs(node-Math.round(node))*3.6);
         const bulb=1+.22*collar*(1+.48*cos(a+seed+node))
           +.47*smooth((local-.945)/.04)-.58*smooth((local-.976)/.024);
-        const twist=trunk ? .56+.24*smooth((t/route.split-.8)*5) : 1;
+        const twist=climbing ? .56+.24*smooth((t/route.split-.8)*5) : 1;
         const r=radius*twist*bulb*girth*(1+.138*collar*collar)*(route ? 1-.29*t-.46*local : 1-.96*t)
           *(1+.13*sin(3*a+19*t)+.07*cos(a+13*t));
-        const p=centre.clone().addScaledVector(frames.normals[i],r*cos(a))
-          .addScaledVector(frames.binormals[i],r*sin(a));
-        const colour=blend.copy(barkTint)
+        // The east lanes carry light over water. Only the rising
+        // section grows a physical vine, leaving the channel open.
+        const width=route && t<route.riseStart ? 0 : r;
+        const p=centre.clone().addScaledVector(frames.normals[i],width*cos(a))
+          .addScaledVector(frames.binormals[i],width*sin(a));
+        const colour=blend.copy(stemTint)
           .lerp(olive,smooth(route ? (t-route.split*.72)/(.28*route.split+.29*(1-route.split)) : .35+t*2.3))
           .lerp(green,smooth((local-.21)*1.53));
         // Reuse the fold bytes for the direction of a young stem. Only
         // the growing free end can curl, never a socket or a fruit seat.
-        const young=!trunk && !branch?.compact && local>.05 && local<.95;
+        const young=!climbing && !branch?.compact && local>.05 && local<.95;
         if(young) shootAxis.copy(frames.tangents[i]).multiplyScalar(.1);
         vertex(p,centre,colour,.66+.38*(p.y-centre.y)/r+.21*(p.z-centre.z)/r+.083*sin(4*a+13*t),
           route ? t : growth(t),route ? .015 : .046,route ? route.flex(t) : wind(t),0,
@@ -403,19 +407,17 @@ export function growGarden(room, paths, magic, bark, space) {
         weight=0;
         // Sprout two small leaves from one joint just below the fork.
         // Both inherit the joint's growth and flex, including during a gust.
-        const leafStart=xyz.length/3;
-        const d=parameter(Math.round(WOOD_RINGS*(.54+.13*sin(2.2*slot))));
+        const d=parameter(Math.round(STEM_RINGS*(route.riseStart+.63*(route.riseEnd-route.riseStart))/route.split));
         distance=d;
         const p=route.getPointAt(d);
         for(let j=0;j<2;j++) {
           const dir=new Vector3(side*(j?.82:.24),j?-.42:.91,.45).normalize();
           leaf(p,dir,j?.038:.053,d+.013,route.flex(d),slot+j,j===1);
         }
-        bindings.push({route,first,end:first+WOOD_RINGS*(sides+1),leaves:leafStart,leafEnd:xyz.length/3});
       }
       for (let j=1; j<=count; j++) {
         const row=j/(count+1);
-        const segments=route ? rings-WOOD_RINGS : rings;
+        const segments=route ? rings-STEM_RINGS : rings;
         // Move a node and its collar together. Always land on a sampled ring.
         const t=Math.round(row*segments)/segments;
         const p=path.getPointAt(t), tangent=path.getTangentAt(t);
@@ -478,7 +480,7 @@ export function growGarden(room, paths, magic, bark, space) {
         // A short flowering spur on a real room ring. Keep the bend,
         // weight and colour of that ring, even on a compact return.
         channel=8;
-        const n=rings-WOOD_RINGS;
+        const n=rings-STEM_RINGS;
         const t=Math.round(n*(branch.compact?.3:.57+.09*sin(slot*2.2)))/n;
         distance=route.distanceAt(t);
         weight=t*t;
@@ -501,7 +503,6 @@ export function growGarden(room, paths, magic, bark, space) {
         continue;
       }
       if(path===crown) {
-        roots.push({first,end:xyz.length/3,side,kind:'side',flex:1});
         const tip=path.getPointAt(1);
         for(const s of [-1,1]) leaf(tip,new Vector3(.47*s,1,.31*s).normalize(),
           s<0?.032:.022,end+.016,wind(1),s+2,true);
@@ -514,22 +515,15 @@ export function growGarden(room, paths, magic, bark, space) {
   distance=stripe=weight=0;
   const {x:w,y:h}=magic.wallSize.value;
   const stems=crownPaths(w,h,space,fruitDistance);
-  // Let the same ivy climb out of the oak and trail over the bends.
-  // Leave the middle of the opening and the two crystal trios exposed.
+  // A pair of aquatic stems holds the two mystery lights. No line
+  // across the sky. Each new vine grows out along its own bank.
   channel=0;
-  const frame=canopyFrame(w,h);
-  const clusters=[[-1,.17,4],[-1,.42,7],[-1,.48,4],[-1,.86,7],
-    [-.435,0,6],[-.364,0,4],[-.19,0,5],[-.16,0,4],
-    [.098,0,4],[.143,0,6],[.345,0,4],[.437,0,6]];
-  for(const [i,[x,t,count]] of clusters.entries()) {
-    const joint=t ? frame.rise.getPointAt(t) : frame.arch(x*w);
-    joint.z+=.012;
-    for(let j=0;j<count;j++) {
-      const id=i*53+j+17,angle=j*2.4+i;
-      const dir=new Vector3(cos(angle),.88*sin(angle)-.31,.12+.14*sin(id)).normalize();
-      const size=min(.122,w*.098,h*.131)*(.82+.23*cos(id*2.14));
-      leaf(joint,dir,size,.012+.004*i+.009*j,.053,id,j===count-1);
-    }
+  for(const side of [-1,1]) {
+    const stem=reed(w,h,side);
+    const seed=side<0?93:209;
+    plantCrown({curve:stem,side,seed,kind:'wall',support:true,radius:min(.009,w*.008),
+      scale:min(1.16,.82*w),rings:26,count:13,start:()=>0,flex:()=>0},
+      surface,vertex,{leaf,bell,curl});
   }
   const openLeaves=plantCeiling(room,stems,h,space,magic,fruitDistance);
   for(const stem of stems) {
@@ -537,7 +531,7 @@ export function growGarden(room, paths, magic, bark, space) {
     const first=xyz.length/3;
     plantCrown(stem,surface,vertex,{leaf,bell,curl});
     if(!stem.parent) roots.push({
-      first,end:xyz.length/3,side:stem.side,kind:stem.kind,flex:stem.flex(1),
+      first,end:xyz.length/3,side:stem.side,flex:stem.flex(1),
     });
   }
   const geometry = new BufferGeometry();
@@ -546,7 +540,7 @@ export function growGarden(room, paths, magic, bark, space) {
   }
   geometry.setAttribute('fold',new Int8BufferAttribute(folds,3));
   geometry.setIndex(indices);
-  seatShoots(geometry.attributes,roots,frame);
+  seatShoots(geometry.attributes,roots,w,h);
   vineBounds(geometry);
   // Only submit a new organ once it first opens. A crop can close on
   // undo or pluck and reopen using the very same indices and hinges.
@@ -579,7 +573,7 @@ export function growGarden(room, paths, magic, bark, space) {
   geometry.setDrawRange(0,0);
   reveal();
   const mat = new ShaderMaterial({
-    uniforms:{...magic,bark:{value:bark}}, side:DoubleSide,
+    uniforms:{...magic}, side:DoubleSide,
     vertexShader:`
       attribute vec3 fold;
       uniform float fruiting[${VINE_COUNT}],recoil[${VINE_COUNT}];
@@ -629,7 +623,7 @@ export function growGarden(room, paths, magic, bark, space) {
         if(slot>=0) {
           vec4 packet=sap[slot];
           float fibre=smoothstep(1.16,1.87,routeUV.z);
-          // Once the pulse passes leave a fine thread in the bark.
+          // Once the pulse passes leave a fine thread in the stem.
           float stain=(.004+.063*fibre*fibre)*(1.-smoothstep(.23,.63,routeUV.y));
           stain*=.34;
           sapLight=packet.rgb*stain;
@@ -736,7 +730,7 @@ export function growGarden(room, paths, magic, bark, space) {
           vec3 ray=(joint.x<0. ? lampL : lampR)-joint;
           float amber=max(0.,1.-dot(ray,ray)*13.);
           // Stems shade their own leaflet bases, while the outer lip
-          // catches the same moving sun patch as the surrounding oak.
+          // catches the same moving sun patch as the surrounding leaves.
           colour*=mix(vec3(.40,.63,.74),vec3(1.20,1.13,.91),smoothstep(.0,.78,vein.y));
           colour+=vec3(.19,.084,.011)*amber*amber*(.43+.57*vein.y);
         }
@@ -757,7 +751,6 @@ export function growGarden(room, paths, magic, bark, space) {
     fragmentShader:`
       ${HOME_FRAGMENT}
       uniform float frost;
-      uniform sampler2D bark;
       ${BLADE}
       varying vec3 colour,lightInGrain;
       varying float opened;
@@ -769,13 +762,10 @@ export function growGarden(room, paths, magic, bark, space) {
         if(leafUV.y< -6.5) {
           float v=-7.-leafUV.y;
           float fibre=leafUV.x+.064*sin(24.*v);
-          vec3 grain=texture2D(bark,vec2(fibre,v*2.8)).rgb;
           float line=sin(37.699*fibre+v*10.);
-          vec3 stem=vec3(.78+.14*line)+.39*grain;
-          // Keep the grain but let the stem's olive pigment lead once
-          // it leaves the oak. The warm bark tile otherwise tints it red.
-          grain=mix(grain,vec3(dot(grain,vec3(.34,.54,.12))),.52);
-          c*=mix(.22+grain*1.39,stem,smoothstep(.29,.72,v));
+          float vein=.5+.5*cos(12.566*fibre-18.*v);
+          c*=.85+.17*line+.23*vein;
+          c+=vec3(.028,.065,.016)*vein*vein;
         } else if(leafUV.y>=0.) {
           c=bladeColour(c,leafUV,frost);
           // The travelling colour catches the central rib as it passes.
@@ -807,5 +797,5 @@ export function growGarden(room, paths, magic, bark, space) {
   const vines = new Mesh(geometry,mat);
   vines.name = 'Bellflower vines';
   room.add(vines);
-  return {dew,reveal,seat:tree=>seatVines(tree,geometry,bindings)};
+  return {dew,reveal};
 }

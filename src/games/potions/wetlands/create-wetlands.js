@@ -6,7 +6,7 @@ import { banks } from './banks.js';
 import { lamps } from './paint.js';
 import { wetlandFit, passage, WATER } from './passage.js';
 
-export function createWetlands(stage, width, height) {
+export function createWetlands(stage, width, height, magic) {
   const root = new Group();
   root.name = 'Apothecary wetlands';
   const { scale } = wetlandFit(width, height);
@@ -23,7 +23,11 @@ export function createWetlands(stage, width, height) {
     bottle: { value: new Matrix4() },
   };
   const sites = [];
-  const evening = sky(root, params);
+  const evening = sky(root, {...params,
+    waterScale: { value: new Vector2(scale.x, scale.z) },
+    cup: magic.heartCentre, pollen: magic.nectarLight,
+    spread: magic.lilyScale, impact: magic.impactAge,
+  });
   banks(root, params, sites);
   const journey = passage(root, params, lamps(root, params, sites));
   // Every fragment is clipped to this opening. Cull the entire bank,

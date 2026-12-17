@@ -2,16 +2,16 @@
 // The rack, the tip and the shader all use the same wall-local coordinates.
 import { CatmullRomCurve3, Curve, Vector3 } from 'three';
 import { VINES_PER_SIDE } from './room-garden.js';
-import { bankOak, canopyFrame } from './bank-oak.js';
+import { CUP_TILT, lilyFit, reed } from './lily-fit.js';
 
 const {min,max,sin,cos,PI} = Math;
 export const TRAVEL = 5.5;
 // The strike, climb and bud share one existing 5.5 s travel clock.
-// Give the trunk the same screen time even on a tiny wall with long vines.
+// Give the climb the same screen time even on a tiny wall with long vines.
 const SOAK=.19;
 export const FORK_TIME=1.84;
 
-// Beyond the wood, ease into the hanging bud. The time after arrival
+// Beyond the reeds, ease into the hanging bud. The time after arrival
 // drives petals and the fading wake.
 export function sapDistance(seconds) {
   const t=min(1,max(0,seconds/TRAVEL));
@@ -21,36 +21,35 @@ export function sapDistance(seconds) {
 export class VineRoute extends Curve {
   constructor(w,h,side,crown,{slot,fork,path}) {
     super();
-    const oak=bankOak(w,h),{rise,arch}=canopyFrame(w,h);
+    const {heart,scale,water}=lilyFit(w,h);
+    const stem=reed(w,h,side);
     const lane=Math.floor(slot/2);
     const fan=lane/(VINES_PER_SIDE-1)-.5;
     const phase=lane*1.68+side*.37;
-    this.lanePhase=phase;
-    this.depthLimit=()=>.063;
-    // Bury each thread behind the scaled collecting pool. Run both
-    // colours up the left fork. Only the east lanes cross the arch.
-    const pitch=min(.016,.067*oak.scale);
-    const root=oak.heart.clone().add(new Vector3(side*pitch*(lane+.5),
-      .025*oak.scale,-.096*oak.scale));
+    // Separate outlets in the cup. The eastward dose runs through the
+    // water as light alone, then emerges among reeds on the far side.
+    const angle=.21+.44*lane;
+    const root=new Vector3(side*.071*sin(angle),-.029,-.058*cos(angle))
+      .applyAxisAngle(new Vector3(1,0,0),CUP_TILT).multiplyScalar(scale).add(heart);
     const points=[root];
-    const drift=(fan+.21*side)*.074;
-    for(const [x,y,z] of [[-.27,-.306,.116],[-.14,-.19,.087],[-.028,.036,.05],
-      [-.094,.183,.016],[-.241,.25,-.02],[-.33,.43,-.14]]) {
-      points.push(oak.point(x+drift,y,z));
+    if(side>0) {
+      for(let i=1;i<=6;i++) {
+        const t=i/7;
+        const p=root.clone().lerp(stem.points[0],t);
+        p.y=water+.003;
+        p.z-=(.14+.05*fan)*sin(PI*t)*scale;
+        points.push(p);
+      }
     }
-    const forkIndex=points.length;
-    for(let j=0;j<=5;j++) {
-      const p=rise.getPointAt(j/5);
-      p.x+=.014*fan+.005*sin(j+phase);
-      p.z+=.007+.005*cos(j+phase);
+    const foot=points.length;
+    for(let j=0;j<=10;j++) {
+      const t=j/10,p=stem.getPointAt(t);
+      const slit=sin(t*PI)*min(1,scale*1.8);
+      p.x+=slit*(.023*fan+.009*sin(phase+12*t));
+      p.z+=slit*(.012*cos(phase+12*t)+.007);
       points.push(p);
     }
-    if(side>0) for(let j=1;j<=16;j++) {
-      const p=arch(.455*w*(j/8-1));
-      p.y+=.016*fan+.007*cos(phase+j);
-      p.z+=.009+.006*sin(phase+j);
-      points.push(p);
-    }
+    const forkIndex=points.length-1;
     // Separate arcs pass over the crown. The final knot is shared
     // with this vine's own room curve, never with another colour.
     for(let j=0;j<5;j++) {
@@ -66,50 +65,26 @@ export class VineRoute extends Curve {
     this.stem=new CatmullRomCurve3(points);
     this.room=path;
     this.fork=fork;
-    const wood=this.stem.getLength();
-    this.split=wood/(wood+path.getLength());
-    // Remember the fork before seating. It stays at the same ring on
-    // both trees, including when a late download swaps them mid-dose.
-    const lengths=this.stem.getLengths(8*(points.length-1));
-    this.barkEnd=this.split*lengths[forkIndex*8]/lengths.at(-1);
-  }
-  // Keep all the growth attributes in the original parameter space. Map
-  // elapsed travel to actual fitted ring lengths, including the join.
-  measure() {
-    this.lengths=this.stem.getLengths(this.stem.points.length-1);
-    this.woodLength=this.lengths.at(-1);
-    this.metres=this.woodLength+this.room.getLength();
-    const ring=this.barkEnd/this.split*(this.lengths.length-1);
-    const i=Math.floor(ring);
-    this.barkFraction=(this.lengths[i]+(ring-i)*(this.lengths[i+1]-this.lengths[i]))/this.metres;
+    const lengths=this.stem.getLengths(12*(points.length-1));
+    this.split=lengths.at(-1)/(lengths.at(-1)+path.getLength());
+    this.riseStart=side<0 ? 0 : this.split*lengths[foot*12]/lengths.at(-1);
+    this.riseEnd=this.split*lengths[forkIndex*12]/lengths.at(-1);
   }
   pulseAt(seconds) {
     if(seconds<=SOAK) return 0;
     if(seconds>=TRAVEL) return 1;
-    const end=this.barkFraction??this.barkEnd;
+    const end=this.riseEnd;
     // Meet at the slower of the two speeds. Blend out that adjustment
     // on the far side so even a long eastward route leaves without a jerk.
     const climb=FORK_TIME-SOAK, onward=TRAVEL-FORK_TIME;
     const speed=min(1.44*end/climb,1.82*(1-end)/onward);
     if(seconds<FORK_TIME) {
       const t=(seconds-SOAK)/climb;
-      return this.travel(t*(end+(speed*climb-end)*(t-1)));
+      return t*(end+(speed*climb-end)*(t-1));
     }
     const t=(seconds-FORK_TIME)/onward;
     const blend=(speed*onward-1.82*(1-end))*t*(1-t)**2;
-    return this.travel(end+(1-end)*sapDistance(t*TRAVEL)+blend);
-  }
-  travel(u) {
-    if(!this.lengths || u<=0 || u>=1) return u;
-    const d=u*this.metres;
-    if(d>=this.woodLength) return this.distanceAt((d-this.woodLength)/this.room.getLength());
-    let l=0,r=this.lengths.length-1;
-    while(r-l>1) {
-      const m=(l+r)>>1;
-      if(this.lengths[m]<d) l=m; else r=m;
-    }
-    const k=(d-this.lengths[l])/Math.max(1e-8,this.lengths[r]-this.lengths[l]);
-    return this.split*(l+k)/(this.lengths.length-1);
+    return end+(1-end)*sapDistance(t*TRAVEL)+blend;
   }
   // Both component splines already use arc-length sampling. Avoid a
   // second approximate mapping which would move the leaf joints.
@@ -123,7 +98,7 @@ export class VineRoute extends Curve {
   roomFraction(d) { return min(1,max(0,(d-this.split)/(1-this.split))); }
   flex(d) {
     if(d>=this.split) return this.fork+(1-this.fork)*this.roomFraction(d);
-    const t=max(0,(d/this.split-.69)/.31);
+    const t=max(0,(d-this.riseEnd)/(this.split-this.riseEnd));
     return this.fork*t*t*(3-2*t);
   }
 }

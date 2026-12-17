@@ -8,7 +8,7 @@ import { HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
 import { SUN_DIRECTION, WINDOW_LIGHT } from './lighting.js';
 import { gustAt } from './breeze.js';
 import { brush } from './proximity.js';
-import { trunkRadius } from './wall-fit.js';
+import { innerLane } from './wall-fit.js';
 import { BLADE } from './vine-botany.js';
 import { clearView } from './vines.js';
 
@@ -81,7 +81,7 @@ export function createDrift(room,w,h,space,magic) {
   const deep=space?.scanned ? min(2.44,space.z1-.14) : 1.36;
   const limit=side=>space?.scanned ? min(w*.5+1,(side<0 ? -space.x0 : space.x1)-.06) : w*.5+.79;
   const low=(space?.floorY ?? -1.4)+.10, high=(space?.ceilY ?? 1.2)-.075;
-  const middle=(trunkRadius(w)+w*.5)*.5;
+  const middle=(innerLane(w)+w*.5)*.5;
   const petals=Array.from({length:count},(_,i)=>{
     const a=i*2.39996, side=i%2 ? 1 : -1;
     const leaf=i<bloomStart && i%3===0;

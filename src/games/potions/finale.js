@@ -12,7 +12,7 @@ export function createFinale(parent,w,h,space,audio,rack,setGrabbable,wetlands) 
   const magic=rack.gardenUniforms, fit=rack.fit;
   const art=harvestArt(parent,magic);
   const seat=magic.heartCentre.value;
-  const flower=orchardFlower(art,seat,rack.bark,magic);
+  const flower=orchardFlower(art,seat,magic);
   const courier=couriers(art,flower,w,h,space,magic,fit);
   const branches=new Map();
   for(const path of rack.paths) {
@@ -58,7 +58,7 @@ export function createFinale(parent,w,h,space,audio,rack,setGrabbable,wetlands) 
     const t=magic.time.value;
     const flying=tree.flights[0];
     const feeding=flying?.age>=FEED ? flying : tree.jobs.find(j=>j.age>=FEED && j.age<FLIGHT+.75);
-    // Draw the current into the actual buried socket. The colour can
+    // Draw the current into the flower outlet. The colour can
     // wait in the pool while a tiny scan has all its tips occupied.
     const sender=branches.get(feeding?.slot);
     if(sender) {

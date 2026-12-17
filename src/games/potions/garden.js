@@ -1,72 +1,26 @@
-// Build the playable oak first. The detailed tree can arrive mid-pour.
-import { AssetManager, Color, NoColorSpace, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector2, Vector3, Vector4 } from '@iwsdk/core';
+// The receiving lily, its shoots and the harvest share one clock across racks.
+import { Color, Vector2, Vector3, Vector4 } from '@iwsdk/core';
 import { VINE_COUNT, gardenStage } from './room-garden.js';
 import { trackHands } from './proximity.js';
-import { dressWindow } from './living-edge.js';
+import { plantLily } from './receiving-lily.js';
 import { breeze } from './breeze.js';
 import { createLighting } from './lighting.js';
 import { enchantment } from './enchantment.js';
 import { createDrift } from './drift.js';
-import { stageOak } from './grotto-assets.js';
 import { wetlandFit } from './wetlands/passage.js';
 import { gardenPaths, growGarden, homeLane } from './vines.js';
 import { nectarFlights } from './nectar.js';
 import { createButterflies } from './butterflies.js';
 import { sapCurrent } from './sap-current.js';
 import { createWisps } from './wisps.js';
-import oakUrl from './art/TreeHero.glb?url';
-import surfaceUrl from './art/oak-surface.webp?url';
-import platesUrl from './art/oak-plates.webp?url';
-import reliefUrl from './art/oak-grain.webp?url';
-import barkUrl from './art/bark.webp?url';
-
 const { min, max } = Math;
 
 export function createGarden(room,w,h,space,ambience) {
-  const loader = new TextureLoader();
-  let pending=0;
-  function load(url,colour=true) {
-    pending++;
-    const tex=loader.load(url,()=>{pending--;},undefined,()=>{
-      pending--;
-      console.warn('Potion Pour could not load',url);
-    });
-    if(colour) tex.colorSpace=SRGBColorSpace;
-    tex.anisotropy=4;
-    return tex;
-  }
-  const bark=load(barkUrl);
-  // Shared by the vines and the fallback garden. Dispose once here.
-  bark.userData.shared=true;
-  bark.wrapS=bark.wrapT=RepeatWrapping;
-  const relief=load(reliefUrl,false);
-  relief.wrapS=relief.wrapT=RepeatWrapping;
-  // Both detail maps are optional. Each fades in independently and
-  // neither blocks the first rack or the GLB swap.
-  let released=false;
-  const oakSurface={value:null},oakDetail={value:0};
-  const oakPlates={value:null},plateDetail={value:0};
-  const plates=loader.load(platesUrl,tex=>{
-    if(!released && tex.image.width===1024 && tex.image.height===1024) oakPlates.value=tex;
-  },undefined,()=>console.warn('Potion Pour is using the original bark relief'));
-  plates.colorSpace=NoColorSpace;
-  plates.flipY=false;
-  plates.wrapS=plates.wrapT=RepeatWrapping;
-  plates.anisotropy=4;
-  const surface=loader.load(surfaceUrl,tex=>{
-    if(!released && tex.image.width===2048 && tex.image.height===2048) oakSurface.value=tex;
-  },undefined,()=>console.warn('Potion Pour is using the base oak finish'));
-  surface.flipY=false;
-  surface.colorSpace=NoColorSpace;
-  surface.anisotropy=4;
   const effects = enchantment();
   const lighting = createLighting(w,h,effects.params.sunlight);
   const updateWind = breeze();
   const magic = {
-    bakedOak:{value:false},oakSurface,oakDetail,oakPlates,plateDetail,
     lampL:{value:new Vector3()},lampR:{value:new Vector3()},
-    flameL:{value:new Color()},flameR:{value:new Color()},
-    oakGrain:{value:relief},
     glowA:{value:new Vector3()},glowB:{value:new Vector3()},
     sourceA:{value:new Vector3()},sourceB:{value:new Vector3()},
     grips:{value:[new Vector4(0,0,0,0),new Vector4(0,0,0,0)]},
@@ -89,17 +43,10 @@ export function createGarden(room,w,h,space,ambience) {
     left: {value:new Vector3(0,0,10)}, right: {value:new Vector3(0,0,10)},
   };
   const fit=wetlandFit(w,h);
-  const {wood,edge}=dressWindow(room,w,h,magic,space);
+  plantLily(room,w,h,magic);
   const paths=gardenPaths(w,h,space);
-  const vines=growGarden(room,paths,magic,bark,space);
+  const vines=growGarden(room,paths,magic,space);
   const current=sapCurrent(room,paths,magic);
-  function seat(tree) {
-    vines.seat(tree);
-    current.seat();
-  }
-  seat([wood]);
-  const replacement=stageOak(AssetManager.createGLTFLoadTransaction(),oakUrl,
-    {room,edge,vines:{seat},magic,w,h});
   const petals = createDrift(room,w,h,space,magic);
   const insects = createButterflies(room,paths,w,h,magic,fit.anchors);
   const wildlife = nectarFlights(room,paths,space,magic);
@@ -110,8 +57,7 @@ export function createGarden(room,w,h,space,ambience) {
   const planted=[];
   const flower=new Color();
   return {
-    get ready(){ return pending===0 && replacement.ready; },
-    bark, magic, fit,
+    magic, fit,
     paths,
     setLevel(level) {
       // Earn a little more room growth with each solve, up to the full rack.
@@ -129,8 +75,6 @@ export function createGarden(room,w,h,space,ambience) {
     },
     update(dt,head,bottles,hands,pouring,celebrating) {
       const age = magic.time.value += dt;
-      if(oakPlates.value) plateDetail.value=min(1,plateDetail.value+dt*3);
-      if(oakSurface.value) oakDetail.value=min(1,oakDetail.value+dt*3);
       trackHands(magic.grips.value,hands,dt);
       if (head?.isVector3) magic.head.value.copy(head);
       let held = 0;
@@ -153,7 +97,9 @@ export function createGarden(room,w,h,space,ambience) {
       // A seal wakes the garden. The larger push waits for the liquid
       // to reach the crown, independently of the next playable puzzle.
       const flush=max(0,1-(age-magic.leafFlash.value[0].w)/1.65);
-      magic.growth.value = min(1,magic.growth.value + dt*(.043+.065*pulse+.14*flush));
+      if(magic.leafFlash.value[0].w>=0) {
+        magic.growth.value = min(1,magic.growth.value + dt*(.043+.065*pulse+.14*flush));
+      }
       // Let the supporting vines reach their forks before sprouting.
       if (magic.growth.value >= .64) {
         magic.season.value = min(seasonTarget,magic.season.value+dt*(.037+.071*flush));
@@ -179,14 +125,6 @@ export function createGarden(room,w,h,space,ambience) {
       insects.dispose();
       wildlife.dispose();
       lights.dispose();
-      replacement.dispose();
-      bark.dispose();
-      relief.dispose();
-      released=true;
-      oakSurface.value=null;
-      surface.dispose();
-      oakPlates.value=null;
-      plates.dispose();
     },
   };
 }

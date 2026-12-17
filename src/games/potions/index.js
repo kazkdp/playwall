@@ -9,7 +9,7 @@ export default {
   id: 'potions',
   title: 'Potion Pour',
   color: 0x00e5c8,
-  accent: 0x493324, // Walnut around the portal. Keep the potion colour for effects.
+  accent: 0x214f59, // Twilight on the water.
   hideWallOutline: true,
   order: 95,
   icon(g, w, h) {

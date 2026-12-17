@@ -5,7 +5,7 @@ import {
 } from '@iwsdk/core';
 import { HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
 import { canvasTex } from '../kit.js';
-import { trunkRadius } from './wall-fit.js';
+import { innerLane } from './wall-fit.js';
 import { brush } from './proximity.js';
 import { clearView, sway } from './vines.js';
 
@@ -127,7 +127,7 @@ function butterflyMesh(count,magic) {
 
 export function createButterflies(room, paths, w,h, magic, anchors) {
   const flights=[];
-  const mid=(w*.5+trunkRadius(w))*.5;
+  const mid=(w*.5+innerLane(w))*.5;
   for(const {side,tassel,drape} of paths) {
     for (const lower of [false,true]) {
       const perch=(lower?drape:tassel).getPointAt(1);

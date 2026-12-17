@@ -1,9 +1,9 @@
-// Window light is authored in wall metres. Use one field for the carved wood,
+// Window light is authored in wall metres. Use one field for the water lily,
 // foliage and airborne petals. Keep the SDK lights and environment on PBR materials.
-import { bankOak } from './bank-oak.js';
-import { Vector2, Vector3 } from '@iwsdk/core';
+import { lilyFit } from './lily-fit.js';
+import { Vector2, Vector3 } from 'three';
 
-// Same wall-local direction for leaf faces, oak ridges and flowers.
+// Same wall-local direction for leaf faces, reeds and flowers.
 export const SUN_DIRECTION='vec3(-.58,.716,.388)';
 
 // A slow moving gap in the upper foliage. Sample on vertices, never per eye.
@@ -31,12 +31,24 @@ export const WINDOW_LIGHT = /* glsl */ `
 `;
 
 export function createLighting(w,h,sunlight) {
-  const oak=bankOak(w,h);
+  const lily=lilyFit(w,h);
   const params = {
     wallSize:{value:new Vector2(w,h)}, time:{value:0}, wind:{value:0}, sunlight,
     fireflyL:{value:new Vector3(0,0,10)}, fireflyR:{value:new Vector3(0,0,10)},
-    heartCentre:{value:oak.heart}, treeScale:{value:oak.scale},
+    heartCentre:{value:lily.heart}, lilyScale:{value:lily.scale}, impactAge:{value:-1},
     nectarLight:{value:new Vector3()},
   };
   return {params};
 }
+
+// Two neighbouring arrivals may overlap. Keep the roaming light on
+// vertices. The eight individual paths still shade their own fine cores.
+export const ORCHARD_SPILL = /* glsl */ `
+  uniform vec3 glowA,glowB,sourceA,sourceB,heartCentre,nectarLight;
+  vec3 reflectedSap(vec3 p) {
+    vec3 a=p-sourceA,b=p-sourceB,h=p-heartCentre;
+    vec3 fall=max(vec3(0.),1.-vec3(dot(a,a),dot(b,b),dot(h,h))*vec3(45.,45.,17.));
+    fall*=fall;
+    return glowA*fall.x+glowB*fall.y+nectarLight*fall.z*.43;
+  }
+`;

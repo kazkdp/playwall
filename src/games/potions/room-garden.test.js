@@ -2,11 +2,8 @@
 // outside the path of room effects from either side of the play area.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Box3, BufferGeometry, CatmullRomCurve3, Float32BufferAttribute, PlaneGeometry, Triangle, Vector3 } from 'three';
-import { seatVines, WOOD_RINGS } from './vine-seat.js';
+import { CatmullRomCurve3, Vector3 } from 'three';
 import { VineRoute, TRAVEL, sapDistance } from './vine-routes.js';
-import { computeRackLayout } from './layout.js';
-import { treeGarden } from './tree-garden.js';
 import { crownPaths } from './crown.js';
 import { homeClearance, sideShoots } from './room-garden.js';
 
@@ -118,57 +115,6 @@ test('four pendant tips remain separated on narrow, low side walls',()=>{
   }
 });
 
-test('a recessed trunk moves the sap path and joints together without moving the fork',()=>{
-  const wood=new PlaneGeometry(2,2).translate(0,0,-.10);
-  const root=new Vector3(0,-.6,.04), fork=new Vector3(0,.6,.04);
-  const route={stem:new CatmullRomCurve3([root,root.clone().lerp(fork,.5),fork]),split:.5};
-  const vine=new BufferGeometry();
-  // A stem vertex and leaf at the same joint, then one untouched room vertex.
-  vine.setAttribute('position',new Float32BufferAttribute([.01,0,.04, 0,0,.04, .2,.7,.3],3));
-  vine.setAttribute('joint',new Float32BufferAttribute([0,0,.04, 0,0,.04, .2,.7,.3],3));
-  vine.setAttribute('routeUV',new Float32BufferAttribute([0,.25,0,0, 0,.25,0,0, 0,.75,0,0],4));
-  seatVines(wood,vine,[{route,first:0,end:1,leaves:1,leafEnd:2}]);
-  const {joint,position}=vine.attributes;
-  const sap=route.stem.getPointAt(.5);
-  assert.ok(Math.abs(sap.z+.1)<.004);
-  for(const i of [0,1]) assert.ok(new Vector3().fromBufferAttribute(joint,i).distanceTo(sap)<1e-6);
-  assert.ok(Math.abs(position.getX(0)-.01)<1e-6);
-  assert.ok(new Vector3().fromBufferAttribute(position,1).distanceTo(sap)<1e-6);
-  assert.ok(Math.abs(position.getZ(2)-.3)<1e-6);
-  assert.ok(route.stem.getPointAt(0).distanceTo(root)<1e-6);
-  assert.ok(route.stem.getPointAt(1).distanceTo(fork)<1e-6);
-});
-
-test('the moving sap and stem stay within the vine radius across a steep bark fold',()=>{
-  // A ledge with a 140 mm return. Looking straight into the wall misses
-  // the entire vertical face between the two depths.
-  const wood=new PlaneGeometry(2,2,1,3);
-  const rows=[[1,.04],[-.11,.04],[-.11,-.1],[-1,-.1]];
-  rows.forEach(([y,z],row)=>{
-    for(let i=0;i<2;i++) wood.attributes.position.setXYZ(2*row+i,2*i-1,y,z);
-  });
-  const route={stem:new CatmullRomCurve3([
-    new Vector3(0,-.6,-.1),new Vector3(0,0,.04),new Vector3(0,.6,.04),
-  ]),split:.5};
-  const vine=new BufferGeometry(),count=WOOD_RINGS;
-  const knots=Array.from({length:count},(_,i)=>route.stem.getPointAt(i/count).toArray()).flat();
-  vine.setAttribute('joint',new Float32BufferAttribute(knots,3));
-  vine.setAttribute('position',vine.attributes.joint.clone());
-  vine.setAttribute('routeUV',new Float32BufferAttribute(
-    Array.from({length:count},(_,i)=>[0,i/count*route.split,0,0]).flat(),4));
-  seatVines(wood,vine,[{route,first:0,end:count,leaves:count,leafEnd:count}]);
-  let onFace=0;
-  for(let i=0;i<count;i++) {
-    const p=new Vector3().fromBufferAttribute(vine.attributes.joint,i);
-    assert.ok(p.distanceTo(route.stem.getPointAt(i/count))<1e-6);
-    if(p.z>-.09 && p.z<.03) {
-      assert.ok(Math.abs(p.y+.11)<.005);
-      onFace++;
-    }
-  }
-  assert.ok(onFace>=3);
-});
-
 test('overhead vines clear the head, ceiling and Home, and forks move with the parent ring',()=>{
   for(const [w,h] of [[.6,.4],[1.10,.66],[1.85,1.30],[2.80,1.80]]) {
     const home=new Vector3(w/2+.045,0,.055);
@@ -194,40 +140,6 @@ test('overhead vines clear the head, ceiling and Home, and forks move with the p
           if(p.z>.3) assert.ok(p.y>space.floorY+2.22);
           assert.ok(p.distanceTo(home)>.20);
         }
-      }
-    }
-  }
-});
-
-test('the fallback branches fit tight scans and clear the rack across all eye heights',()=>{
-  for(const [w,h] of [[.6,.4],[.6,1.8],[.82,.639],[.82,.64],[1.1,.66],[1.85,1.30],[2.8,.4],[2.8,1.8]]) {
-    const home=new Vector3(w/2+.045,0,.055);
-    const space={scanned:true,x0:-w/2-.044,x1:w/2+.032,ceilY:h/2+.1};
-    const xyz=[],ix=[];
-    treeGarden(w,h,home,space,xyz,[],ix,[]);
-    for(let i=0;i<xyz.length;i+=3) {
-      assert.ok(xyz[i]>space.x0 && xyz[i]<space.x1);
-      assert.ok(xyz[i+1]<space.ceilY-.02);
-    }
-    // Roots can project forward below the glass. Sweep each slot between
-    // the two clamped eye heights, including the stagger on short walls.
-    const glass=[];
-    for(let n=3;n<=8;n++) {
-      const low=computeRackLayout(n,w,h,-2).slots;
-      const high=computeRackLayout(n,w,h,2).slots;
-      high.forEach(({x,y,z,scale},i)=>{
-        const r=.036*scale;
-        glass.push(new Box3(new Vector3(x-r,low[i].y-.114*scale,z-r),
-          new Vector3(x+r,y+.142*scale,z+r)));
-      });
-    }
-    const tri=new Triangle(),bounds=new Box3();
-    const points=[tri.a,tri.b,tri.c];
-    for(let i=0;i<ix.length;i+=3) {
-      for(let j=0;j<3;j++) points[j].fromArray(xyz,3*ix[i+j]);
-      bounds.setFromPoints(points);
-      for(const box of glass) if(box.intersectsBox(bounds)) {
-        assert.ok(!box.intersectsTriangle(tri),'glass intersects branch at '+[w,h]);
       }
     }
   }

@@ -95,7 +95,7 @@ export function orchard(slots) {
     for(const j of jobs) if(j.age>=FLIGHT) j.age+=dt;
     let blooming=jobs.some(j=>j.ripeAge>=0 && j.trip<0);
     // Launch in release order. A held bottle may have sealed first but
-    // cannot jump ahead of another bottle already over the hollow.
+    // cannot jump ahead of another bottle already over the lily.
     // Dispatch the whole group as soon as the corks seat. Stagger
     // only the visuals, never the time to the next playable rack.
     const available=j=>j.age<0 && !j.bottle.held && j.bottle.state==='rack' && j.bottle.corkPop>=1;

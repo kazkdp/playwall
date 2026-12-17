@@ -91,7 +91,7 @@ export const clip=`
  void edge(){
    vec2 uv=mix(eye.xy,wp.xy,eye.z/max(.001,eye.z-wp.z))*2./size;
    float q=uv.x*uv.x;
-   if(eye.z<=.01||abs(uv.x)>.955||uv.y<-.977||uv.y>.936-.31*q*q-.187*q*q*q)discard;
+   if(eye.z<=.01||abs(uv.x)>.987||uv.y<-.977||uv.y>.972-.055*q*q)discard;
    vec2 corner=max(abs(uv)-vec2(.87,.82),vec2(0.));
    if(dot(corner,corner*vec2(59.,31.))>1.)discard;
  }`;
@@ -111,6 +111,9 @@ export function sky(parent,uniforms){
  uniform sampler2D evening;
  uniform float level,clock;
  uniform vec3 ferry,drink;
+ uniform vec3 cup,pollen;
+ uniform vec2 waterScale;
+ uniform float spread,impact;
  float noise(vec2 p){vec3 a=fract(vec3(p.xyx)*vec3(.109,.103,.097));
    a+=dot(a,a.yzx+21.33);return fract((a.x+a.y)*a.z);}
  void main(){
@@ -140,6 +143,22 @@ export function sky(parent,uniforms){
      c+=vec3(.51,.31,.14)*light*(1.-deep*.78)*att;
      float edgeLight=1.-smoothstep(.0,.026,alt);
      c=mix(c,vec3(.56,.51,.65),.6*edgeLight);
+     // The same eye ray that shades the water meets the lily in wall
+     // metres. Retain parallax on a lean, even on very wide openings.
+     vec2 lakePoint=(p*waterScale-cup.xz)/spread;
+     float radius=length(lakePoint);
+     if(radius<1.65){
+       float band=lakePoint.x+.011*ripple-lakePoint.y*(eye.x*waterScale.x-cup.x)/max(.22,eye.z*waterScale.y-cup.z);
+       float colour=exp(-abs(band)*9.-abs(lakePoint.y)*3.3)*(.57+.32*ripple);
+       c*=.59+.41*smoothstep(.10,.34,radius);
+       c+=pollen*(.16*colour);
+       if(impact>0. && impact<2.64){
+         float front=radius-.68*impact+.008*ripple;
+         vec2 ring=1.-smoothstep(vec2(.002),vec2(.024,.014),abs(front+vec2(.0,.116)));
+         float fade=smoothstep(.068,.18,radius)*(1.-smoothstep(.26,1.31,radius));
+         c+=pollen*fade*(.33*ring.x+.14*ring.y)*(.82+.21*ripple);
+       }
+     }
      vec2 delta=p-ferry.xz;
      float lane=abs(delta.x-delta.y*(eye.x-ferry.x)/max(1.,eye.z-ferry.z)+ripple*.034);
      c+=drink*exp(-14.*lane-2.9*abs(delta.y))*smoothstep(-.23,1.05,ripple);

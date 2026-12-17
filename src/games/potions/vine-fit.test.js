@@ -1,37 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BufferGeometry, Float32BufferAttribute, Group, Vector3 } from 'three';
+import { Group, Vector3 } from 'three';
 import { STEM_REACH } from './room-garden.js';
-import { growOak } from './grotto-oak.js';
-import { treeGarden } from './tree-garden.js';
 import { gardenPaths, growGarden, homeLane } from './vines.js';
 
 const openings=[[.6,.4],[1.1,.66],[1.85,1.3]];
 
 function fixture(w,h,space,fullyGrown=true) {
   const home=homeLane(w,space),room=new Group(),paths=gardenPaths(w,h,space);
-  const wood=new BufferGeometry(),xyz=[],uv=[],ix=[],tint=[];
-  growOak(w,h,space,xyz,uv,ix,tint);
-  const contact=ix.slice();
-  treeGarden(w,h,home,space,xyz,uv,ix,tint,contact);
-  wood.userData.barkIndex=new Uint32Array(contact);
-  for(const [key,array,n] of [['position',xyz,3],['uv',uv,2],['pigment',tint,3]]) {
-    wood.setAttribute(key,new Float32BufferAttribute(array,n));
-  }
-  wood.setIndex(ix);
   const magic={wallSize:{value:{x:w,y:h}},home:{value:home},
     fruiting:{value:new Float32Array(8).fill(fullyGrown?8:0)},
     growth:{value:1},season:{value:1},unfurled:{value:new Float32Array(8).fill(fullyGrown?1.155:0)}};
-  const garden=growGarden(room,paths,magic,null,space);
+  const garden=growGarden(room,paths,magic,space);
   const {geometry}=room.getObjectByName('Bellflower vines');
-  return {wood,paths,geometry,garden,magic,room};
+  return {paths,geometry,garden,magic,room};
 }
 
 test('scanned room contains open stems, blade tips, curls, bells and loaded harvests',()=>{
   for(const [w,h] of openings) for(const [west,east,z1] of [[.30,.30,1.6],[.06,.21,.83],[.04,.032,.31]]) {
     const space={scanned:true,x0:-w/2-west,x1:w/2+east,z1,floorY:-1.4,ceilY:Math.max(.85,h/2+.16)};
-    const {paths,wood,geometry,garden}=fixture(w,h,space);
-    garden.seat([wood]);
+    const {paths,geometry}=fixture(w,h,space);
     const {position,motion}=geometry.attributes;
     const p=new Vector3();
     function check(p,margin) {
@@ -85,28 +73,19 @@ test('ceiling fans keep their full motion envelope above players, glass and pres
   }
 });
 
-test('a mid-feed refit preserves the active draw range and each dose reveals its own rings once',()=>{
-  const {garden,geometry,wood,magic,paths}=fixture(1.85,1.3,null,false);
+test('the first feed reveals only its own rings and repeated updates keep the same draw range',()=>{
+  const {garden,geometry,magic}=fixture(1.85,1.3,null,false);
   const {routeUV}=geometry.attributes,buffer=geometry.index.array;
   const active=()=>buffer.subarray(0,geometry.drawRange.count);
   assert.ok(active().every(i=>routeUV.getX(i)===-1));
-  const slot=4,route=paths[0].shoots.find(s=>s.slot===slot).route;
+  const slot=4;
   magic.unfurled.value[slot]=.24;
   garden.reveal();
   const before=active().slice();
   assert.ok(before.some(i=>routeUV.getX(i)===slot));
   assert.ok(before.every(i=>routeUV.getX(i)<0 || routeUV.getX(i)===slot && routeUV.getY(i)<.4));
-  garden.seat([wood]);
   garden.reveal();
   assert.deepEqual(active(),before);
-  assert.equal(route.travel(0),0);
-  assert.equal(route.travel(1),1);
-  let previous=0;
-  for(let j=1;j<=256;j++) {
-    const d=route.travel(j/256);
-    assert.ok(d>previous);
-    previous=d;
-  }
   magic.unfurled.value.fill(1.155);
   magic.fruiting.value.fill(8);
   garden.reveal();

@@ -1,5 +1,5 @@
 import { Color, Matrix4, Quaternion, Vector3 } from '@iwsdk/core';
-import { rootGarden } from './root-garden.js';
+import { CUP_TILT } from './lily-fit.js';
 import { sculpt } from './harvest-art.js';
 import { ROTOR_SEAT } from './liquid-shader.js';
 import { STEM_REACH, VINE_COUNT } from './room-garden.js';
@@ -50,13 +50,12 @@ function cap() {
   return g.geometry();
 }
 
-export function orchardFlower(art,seat,bark,magic) {
-  const foot=magic.treeScale.value;
-  const rootSize=[-foot,foot,foot];
-  const roots=art.batch('Root garden',rootGarden(),1,{garden:true,bark});
+export function orchardFlower(art,seat,magic) {
+  const foot=magic.lilyScale.value;
+  const incline=new Quaternion().setFromAxisAngle(new Vector3(1,0,0),CUP_TILT);
   const pool=sculpt(), filament=sculpt(), leaf=sculpt(), petal=sculpt();
   // The front lip dips below the centre. Roll the edge down into
-  // the cavity so the liquid cannot project out over the bark.
+  // the cupped centre so the liquid meets the petal bases.
   pool.surface(48,18,(u,v,add)=>add(.078*v*cos(tau*u),-.014*v**6,.060*v*sin(tau*u),0xffffff,u,v));
   const nectar=art.batch('Living nectar',pool.geometry(),1,{pool:true});
   filament.surface(10,16,(u,v,add)=>{
@@ -174,14 +173,14 @@ export function orchardFlower(art,seat,bark,magic) {
     const age=job?.age??-1, pour=ease(FEED,IMPACT,age)*(1-ease(EMPTY,FLIGHT,age));
     poolDye.copy(resting);
     if(job) poolDye.lerp(tint.setHex(job.hex),ease(IMPACT-.04,IMPACT+.37,age)*(1-ease(EMPTY+.09,FLIGHT+.71,age)));
-    if(!magic.bakedOak.value) roots(seat,null,rootSize);
     const idle=.78+.11*sin(t*1.37);
     const beat=.5+.5*cos((age-IMPACT)*10.6);
     const spill=idle+(1.08+.46*beat-idle)*ease(IMPACT-.05,IMPACT+.14,age)*(1-ease(EMPTY+.04,FLIGHT+.58,age));
     magic.nectarLight.value.set(poolDye.r,poolDye.g,poolDye.b).multiplyScalar(spill);
     const impact=age-IMPACT;
-    nectar(seat,null,foot,poolDye,impact);
-    // Beads land inside the hollow. The same fire batch carries the splash.
+    magic.impactAge.value=job ? impact : -1;
+    nectar(seat,incline,foot,poolDye,impact);
+    // Beads land inside the cup. The same fire batch carries the splash.
     if(impact>0 && impact<.59) for(let i=0;i<11;i++) {
       const v=(impact-.016*i)/(.31+.09*cos(i*4));
       if(v<=0 || v>=1) continue;
@@ -202,7 +201,7 @@ export function orchardFlower(art,seat,bark,magic) {
     }
   }
   // Keep the actual bottle's meniscus, etched glass and liquid simulation.
-  // Leave the floating slot before moving into the approach to the hollow.
+  // Leave the floating slot before moving into the approach to the flower.
   function fly(job,time) {
     const b=job.bottle, age=job.age;
     const lift=ease(0,.64,age), leave=ease(.37,.88,age);
@@ -213,9 +212,9 @@ export function orchardFlower(art,seat,bark,magic) {
     const phase=job.id*2.4;
     const arc=sin(turn*PI);
     const fan=turn*sin(rank*.86);
-    // Hold the queue over the outer bark, clear of the rising colour.
+    // Hold the queue outside the petals, clear of the rising colour.
     // The extra lateral travel blends away on the original approach.
-    const wing=.096+.28*foot+.064*rank;
+    const wing=.096+.20*foot+.064*rank;
     const bob=.009*sin(time*2.65+job.id*1.67);
     const tip=ease(1.76,FEED+.06,age), end=ease(EMPTY+.14,FLIGHT,age);
     // Converge from the fitted bottle to a shared flying size. The glass,
@@ -234,7 +233,7 @@ export function orchardFlower(art,seat,bark,magic) {
     b.root.position.z+=(seat.z+.172+.026*rank-b.root.position.z)*turn;
     b.root.position.y+=.031*fan+.024*arc*sin(phase);
     b.root.position.z+=.038*fan+(.062+.031*cos(phase))*arc;
-    p.copy(seat);p.x-=.080;p.y+=.166;
+    p.copy(seat);p.x-=.080;p.y+=.166+.049*foot;
     b.root.position.lerp(p,approach);
     // Lean into the turn, brake, then settle before the jet starts.
     const floatTime=time*2.1+phase;

@@ -7,7 +7,7 @@ import {
 import { HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
 import { createDew, SPARKS } from './dew.js';
 import { gustAt } from './breeze.js';
-import { trunkRadius } from './wall-fit.js';
+import { innerLane } from './wall-fit.js';
 import { brush } from './proximity.js';
 import { clearView, sway } from './vines.js';
 
@@ -118,7 +118,7 @@ export function createWisps(room, w,h, paths, flights, magic, space, leaves) {
   room.add(mesh);
   const m=new Matrix4(), p=new Vector3(), c=new Color();
   const white=new Color(0xfff8ce), honey=new Color(0xffbf42), mist=new Color(0x9cefff);
-  const mid=(w/2+trunkRadius(w))/2;
+  const mid=(w/2+innerLane(w))/2;
   const depth=space?.scanned ? min(2.12,space.z1-.12) : 1.19;
   const coal=new Color(0xff6232), star=new Color(0xc5a1ff);
   const sky=paths.map(({side,crown})=>{
@@ -161,7 +161,7 @@ export function createWisps(room, w,h, paths, flights, magic, space, leaves) {
       const y=h*(.18*cos(f*3.2)-.24+.59*u)+.082*sin(f+t*.93);
       p.set(side*max(x,.36*clamp((z+.06)/.16)),y,z);
       p.x+=magic.wind.value*.047*travel;
-      // Two fireflies follow the growing wood so their moving light lands
+      // Two fireflies follow the growing stems so their moving light lands
       // on real leaf joints. All others are free to travel into the room.
       if (i<2) {
         const u=.48+.46*sin(t*.46+i*3.4);

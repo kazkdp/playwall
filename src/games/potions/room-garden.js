@@ -63,8 +63,6 @@ export const HOME_FRAGMENT=`
   }
 `;
 
-export { heartSeat } from './wall-fit.js';
-
 export const STEM_REACH=.128;
 export const VINES_PER_SIDE=4;
 export const VINE_COUNT=VINES_PER_SIDE*2;

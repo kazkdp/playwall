@@ -37,7 +37,7 @@ export function ceilingLeaves(stems,h,space,home,fruitDistance) {
       const shift=j>0 && j<count-1 ? .31*sin(seed+2.11*j) : 0;
       const t=Math.round(first+(rings-first)*(j+shift)/(count-1))/rings;
       const joint=curve.getPointAt(t);
-      // The shoot sockets can move during a late asset swap. Use only
+      // Keep fans above the two reveal lights. Use only
       // rings beyond the fitted section and above the back row of glass.
       if(joint.y<h*.5+.032) continue;
       const flex=stem.flex(t),margin=.009+.062*flex;

@@ -66,23 +66,18 @@ export function harvestArt(parent,magic) {
   const pose=new Matrix4(), scale=new Vector3(), tint=new Color();
   const angle=new Euler(), spin=new Quaternion();
   function batch(name,geo,capacity=1,options={}) {
-    const {glass=false,water=false,nectar=false,pool=false,bark=null}=options;
+    const {glass=false,water=false,nectar=false,pool=false}=options;
     const data=new InstancedBufferAttribute(new Float32Array(capacity),1).setUsage(DynamicDrawUsage);
     geo.setAttribute('amount',data);
-    const defines=options.garden ? {ROOT_GARDEN:1}
-      : glass ? {GLASS:1} : water ? {LIQUID:1} : pool ? {POOL:1} : nectar ? {NECTAR:1}
+    const defines=glass ? {GLASS:1} : water ? {LIQUID:1} : pool ? {POOL:1} : nectar ? {NECTAR:1}
       : options.petal ? {PETAL:1} : {};
     const material=new ShaderMaterial({
-      uniforms:{...magic,atlas:{value:bark}},vertexColors:true,side:DoubleSide,
+      uniforms:{...magic,atlas:{value:null}},vertexColors:true,side:DoubleSide,
       transparent:glass,depthWrite:!glass,forceSinglePass:true,
       defines,
       vertexShader:`
         ${HOME_VERTEX}
         attribute float amount;
-        #ifdef ROOT_GARDEN
-          attribute vec4 bud;
-          uniform float season;
-        #endif
         #ifdef PETAL
           varying vec2 petalUV;
         #endif
@@ -93,9 +88,6 @@ export function harvestArt(parent,magic) {
           value=amount;
           st=uv;
           vec3 v=position;
-          #ifdef ROOT_GARDEN
-            if(bud.w>0.) v=mix(bud.xyz,position,smoothstep(bud.w,bud.w+.17,season));
-          #endif
           #ifdef PETAL
             // The artist and fallback petals share the same hinge and
             // dimensions. Keep this independent of the baked atlas UVs.
@@ -110,7 +102,7 @@ export function harvestArt(parent,magic) {
             v.xz=yaw*(v.xz-vec2(0.,.018))+vec2(0.,.018);
           #endif
           #ifdef POOL
-            // Three shallow crests run from the impact point to the bark.
+            // Three shallow crests run from the impact point to the petals.
             float front=amount*1.65-uv.y;
             float wake=smoothstep(0.,.13,front)*(1.-smoothstep(.16,1.18,front));
             v.y+=.0032*sin(front*17.)*wake*(1.-uv.y);
@@ -134,9 +126,7 @@ export function harvestArt(parent,magic) {
             n=m*(outward/max(stretch,vec3(.0000001)));
             paint=instanceColor;
           #else
-            #ifdef ROOT_GARDEN
-              n=mat3(instanceMatrix)*normal;
-            #elif defined(LIQUID)
+            #ifdef LIQUID
               n=normalMatrix*mat3(instanceMatrix)*vec3(radius*position.x,-cos(theta)/.9,radius*position.z);
             #else
               n=normalMatrix*mat3(instanceMatrix)*normal;
@@ -160,16 +150,13 @@ export function harvestArt(parent,magic) {
         #ifdef POOL
           uniform vec2 outlet;
         #endif
-        #ifdef ROOT_GARDEN
-          uniform vec3 nectarLight,heartCentre;
-        #endif
         void main(){
           if(inHomeView()) discard;
           if(local.z<0.) {
             vec2 hit=mix(eye.xy,local.xy,eye.z/max(.001,eye.z-local.z));
             if(eye.z<=0. || any(greaterThan(abs(hit),wallSize*.5))) discard;
           }
-          #if defined(ATLAS) || defined(ROOT_GARDEN)
+          #ifdef ATLAS
             vec3 N=normalize(n), V=normalize(eye-local);
           #else
             vec3 N=normalize(n), V=normalize(-toFragment);
@@ -203,24 +190,6 @@ export function harvestArt(parent,magic) {
             float fringe=smoothstep(.76,.99,t);
             c+=vec3(.31,.137,.051)*fringe*(.56+.69*sun);
             c+=paint*(.24*rim+.18*rib)*middle*(.38+.62*value);
-          #endif
-          #ifdef ROOT_GARDEN
-            vec3 h=local-heartCentre;
-            if(st.x<3.5) {
-              c*=.53+.94*texture2D(atlas,h.xy*9.+h.z*2.).r;
-            } else if(st.x>5.5 && st.y>.46) {
-              if(st.x<7.5) {
-                vec2 spot=vec2(st.x*9.+.37*floor(st.y*5.),st.y*5.);
-                float freckles=1.-smoothstep(.12,.245,length(fract(spot)-.5));
-                c=mix(c,vec3(.97,.84,.57),freckles*(1.-smoothstep(.79,.94,st.y)));
-              } else {
-                float core=1.-smoothstep(.47,.86,st.y);
-                c+=paint*(.19+.21*core+.08*sin(1.43*time+st.x*3.));
-                c+=vec3(.38,.3,.14)*core*core;
-              }
-            }
-            float scatter=max(0.,1.-length(h*vec3(5.6,9.,6.)));
-            c+=nectarLight*(.74+.22*sun)*scatter*scatter;
           #endif
           #ifdef GLASS
             float rim=pow(edge,2.);

@@ -3,7 +3,7 @@ import { sculpt } from './harvest-art.js';
 import { PLUCK, ARRIVE, DEPART } from './harvest-cycle.js';
 import { ease, STEM_REACH } from './orchard-flower.js';
 import { clearView } from './vines.js';
-import { trunkRadius } from './wall-fit.js';
+import { innerLane } from './wall-fit.js';
 
 const {min,max,sin,cos,PI}=Math;
 
@@ -43,7 +43,7 @@ function fan() {
 export function couriers(art,flower,w,h,space,magic,fit) {
   const {perch,cargoScale}=fit.destination;
   const bird=art.batch('Courier',courier()), wing=art.batch('Wing',fan(),2);
-  const lane=(w*.5+trunkRadius(w))*.5;
+  const lane=(w*.5+innerLane(w))*.5;
   const high=min((space?.ceilY??1.2)-.104,max(h*.5+.11,.40));
   const p=new Vector3(), tangent=new Vector3(), socket=new Vector3();
   const frame=new Matrix4(), q=new Quaternion(), rot=new Euler(), scale=new Vector3();

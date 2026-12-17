@@ -10,7 +10,16 @@ npm test
 npm run build
 ```
 
-### Oak across the edge and light rising from the hollow
+### Receiving lily and open wetlands
+
+- Based on `4e86f2e28b9c`. A single Three.js lily receives the jet on the left. Check that each colour reaches the pool, travels up its own bank and grows into the room. For right-hand fruit look for a current crossing the water first. The old oak and all frame hardware are retired.
+- The game suite passed 61 tests. The project suite passed 196. The suites overlap. The production build passed with Rollup warnings about dependency annotations and large chunks. The only remaining Potion Pour model is the 818,492-byte harvest library.
+- Across 96 wall sizes the opening flower and swaying reeds cleared the swept glass bounds and the courier approach. The jet stayed clear in the 12 game test layouts. A separate sweep of 66 wall and scan combinations found at most 57,406 vine vertices and at least 58.2 mm between sampled foliage vertices and the centre line of a presented vial.
+- Two internal WebGL2 views checked the first pour and the mature canopy. The first led to softer emission on the petal veins. The second showed seven playable bottles, three awaiting the lily, a pour in progress and a loaded boat. That desktop eye used 118 calls and 293,888 triangles. A departing skiff passed behind a playable bottle. On Pocket some angles also line up the filled rack with the cup. Check how these overlaps feel in stereo.
+- Chromium WebGL2 with simulated input covered Pocket, Compact and Hero without a scan and with shallow and roomy scans. Each transferred two units, undid the move, reached eight playable bottles, progressed during harvest and re-entered cleanly. All 54 deliveries matched their colours. No pending jobs remained after settling. The first pulse and crown flash registered at 0.22 s and 1.85 s with 30 simulation steps per second.
+- The ring, socket and cord retained every sampled pixel in 216 simulated eye views across three leans, both eyes, rest and three full 24 cm pulls. The boat was submitted in both eyes during handoff. These checks cannot establish hardware performance or hand tracking.
+
+### Oak across the edge and light rising from the hollow (previous release)
 
 - Based on `8966d2ddacae`. The fitted oak and opening on the 1.85 × 1.30 m wall scale from 0.4884 to 0.8125. The 156 mm master pool spans 127 mm here. Confirm the mirrored hollow faces the player’s glass and the roots meet the sill.
 - Passed all 69 Potion Pour tests and 196 project tests. The suites overlap. The production build passed with Vite’s dependency annotation and chunk size warnings.
@@ -104,7 +113,7 @@ Run `node src/games/potions/bark-plates.mjs` with Sharp to regenerate the extra 
 
 ## Harvest model
 
-`art/harvest.glb` contains five rigid parts. The Calyx, Courier, Leaf, Petal and Wing vertex data, normals, UVs, indices and shared atlas were verified byte for byte against the earlier library. The GLB is 818,492 bytes. The procedural oak and the detailed oak each include their own hollow.
+`art/harvest.glb` contains five rigid parts. The Calyx, Courier, Leaf, Petal and Wing vertex data, normals, UVs, indices and shared atlas were verified byte for byte against the earlier library. The GLB is 818,492 bytes.
 
 ## Mature garden measurements
 
@@ -125,4 +134,4 @@ These desktop measurements are from the D09 canopy at `75b78ee`. Chromium WebGL2
 
 - Inspect the loaded return, vial neck, wings and glass clearance on Pocket. Check tight tip reuse and simultaneous colours.
 - Test grip loss, two-hand pouring, the full Home pull and player clearance in a scanned room.
-- Inspect bark transitions, thin moving veins and stereo stability during slow head turns. Measure sustained frame pacing and memory with a mature canopy and during a late asset swap.
+- Inspect the pool, light crossing the lake and shoots emerging on both sides during slow head turns. Measure sustained frame pacing and memory with a mature canopy, several waiting bottles and an active delivery.

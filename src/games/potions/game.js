@@ -256,7 +256,7 @@ export default {
     rack.protect(pool.mesh);
     for(const jet of streams) rack.protect(jet.mesh);
 
-    const wetlands = createWetlands(stageRoot, PW, PH);
+    const wetlands = createWetlands(stageRoot, PW, PH, rack.gardenUniforms);
     const finale = createFinale(stageRoot, PW, PH, bounds, audio, rack, setGrabbable, wetlands);
     const _v1 = new Vector3();
     const _v2 = new Vector3();
@@ -1011,7 +1011,7 @@ export default {
     }
 
     return {
-      get ready() { return rack.ready && finale.ready; },
+      get ready() { return finale.ready; },
       state: { level: 1 },
       update(dt, t, touches, hands = []) {
         timeTotal = t;
