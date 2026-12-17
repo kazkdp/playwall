@@ -46,7 +46,7 @@ export function rackFit(w,h) {
   const bottom=sill+.114*scale+.058;
   const highest=-sill-(.136*scale+min(.088,.017+.21*(h-.4)));
   const drop=min((highest-bottom)/(rows-1),TIER_DROP*(h/.9)**.68,.237);
-  // Short windows put the back ledge in front of the wood and the
+  // Short windows put the back row in front of the wood and the
   // entire hollow. Taller ones leave vertical space for the incoming jet.
   const lowest=max(bottom+(rows-1)*drop,shallow ? bottom : heart[1]+.262);
   const step=shallow ? (narrow ? .151 : .182) : clamp(TIER_STEP*(h/.9)**.32,.18,.212);

@@ -51,6 +51,7 @@ function cap() {
 }
 
 export function orchardFlower(art,seat,bark,magic) {
+  const foot=magic.treeScale.value;
   const roots=art.batch('Root garden',rootGarden(),1,{garden:true,bark});
   const pool=sculpt(), filament=sculpt(), leaf=sculpt(), petal=sculpt();
   // The front lip dips below the centre. Roll the edge down into
@@ -172,34 +173,34 @@ export function orchardFlower(art,seat,bark,magic) {
     const age=job?.age??-1, pour=ease(FEED,IMPACT,age)*(1-ease(EMPTY,FLIGHT,age));
     poolDye.copy(resting);
     if(job) poolDye.lerp(tint.setHex(job.hex),ease(IMPACT-.04,IMPACT+.37,age)*(1-ease(EMPTY+.09,FLIGHT+.71,age)));
-    if(!magic.bakedOak.value) roots(seat,null);
+    if(!magic.bakedOak.value) roots(seat,null,foot);
     const idle=.78+.11*sin(t*1.37);
     const spill=idle+(1.02-idle)*ease(IMPACT-.05,IMPACT+.14,age)*(1-ease(EMPTY+.04,FLIGHT+.58,age));
     magic.nectarLight.value.set(poolDye.r,poolDye.g,poolDye.b).multiplyScalar(spill);
     const impact=age-IMPACT;
-    nectar(seat,null,1,poolDye,impact);
+    nectar(seat,null,foot,poolDye,impact);
     // Beads land inside the hollow. The same fire batch carries the splash.
     if(impact>0 && impact<.59) for(let i=0;i<11;i++) {
       const v=(impact-.016*i)/(.31+.09*cos(i*4));
       if(v<=0 || v>=1) continue;
       const a=i*2.4;
       p.copy(seat);
-      p.x+=.052*v*cos(a);
-      p.z+=.042*v*sin(a);
+      p.x+=foot*.052*v*cos(a);
+      p.z+=foot*.042*v*sin(a);
       p.y+=(.18+.071*sin(i*7))*v*(1-v);
       spark(p,null,.0037*sin(PI*v),i%3 ? poolDye : warm);
     }
     for(let i=0;i<7;i++) {
       const v=(t*(.32+.12*cos(i))+i*.618034)%1,a=t+i*2.4;
       p.copy(seat);
-      p.x+=.061*sin(a)*(.62+.4*v);
-      p.z+=.045*cos(a);
+      p.x+=foot*.061*sin(a)*(.62+.4*v);
+      p.z+=foot*.045*cos(a);
       p.y+=.006+v*(.052+.079*pour);
       spark(p,null,(.0014+.0016*pour)*sin(v*PI),i%3?warm:0x87ffef);
     }
   }
   // Keep the actual bottle's meniscus, etched glass and liquid simulation.
-  // The scaled bottle clears its own ledge before moving along the tier gap.
+  // Leave the floating slot before moving into the approach to the hollow.
   function fly(job,time) {
     const b=job.bottle, age=job.age;
     const lift=ease(0,.64,age), leave=ease(.37,.88,age);
@@ -210,7 +211,7 @@ export function orchardFlower(art,seat,bark,magic) {
     const phase=job.id*2.4;
     const arc=sin(turn*PI);
     const fan=turn*sin(rank*.86);
-    const wing=.166+.105*rank;
+    const wing=.096+.064*rank;
     const bob=.009*sin(time*2.65+job.id*1.67);
     const tip=ease(1.76,FEED+.06,age), end=ease(EMPTY+.14,FLIGHT,age);
     // Converge from the fitted bottle to a shared flying size. The glass,
@@ -226,7 +227,7 @@ export function orchardFlower(art,seat,bark,magic) {
     // berth and keep spinning even while the shared lip is occupied.
     b.root.position.x+=(seat.x-wing-b.homePos.x)*turn;
     b.root.position.y+=(seat.y+.204+.046*rank+bob-b.root.position.y)*turn+.047*sin(turn*PI);
-    b.root.position.z+=(seat.z+.112+.026*rank-b.root.position.z)*turn;
+    b.root.position.z+=(seat.z+.172+.026*rank-b.root.position.z)*turn;
     b.root.position.y+=.031*fan+.024*arc*sin(phase);
     b.root.position.z+=.038*fan+(.062+.031*cos(phase))*arc;
     p.copy(seat);p.x-=.080;p.y+=.166;

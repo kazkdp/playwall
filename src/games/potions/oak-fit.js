@@ -1,73 +1,10 @@
 // PP15 master coordinates, wall-local metres. See Tools/fit.py in the
 // artist kit. Never deform an already fitted mesh on a rack change.
 import { Vector3 } from 'three';
-import { lanternSeat, rackFit, wallFit } from './wall-fit.js';
+import { lanternSeat, wallFit } from './wall-fit.js';
+import { MASTER_W, MASTER_H } from './bank-oak.js';
 
 const {min,max,abs,round}=Math;
-const hero=wallFit(1.85,1.30);
-
-// Keep the original clear lanes around the oak. The courier starts
-// behind the trunk and only appears for a harvest.
-export function oakFlights(w,h) {
-  const lane=(w*.5+wallFit(w,h).radius)*.5;
-  return {
-    anchors:{
-      rightFlight:[min(lane,.303*w),.015*h,-.128],
-      leftFlight:[-.34*w,.008*h,-.59],
-    },
-    source:new Vector3(.065*w,-.07*h,-.49),
-    destination:new Vector3(-lane*1.38,.04*h,-1.95),
-  };
-}
-
-function controls({w,heart:[x,y],sill,crown,crest}) {
-  return [[-w/2,x-.094,x+.094,w/2],[sill,y-.084,y+.027,crown,crown+crest]];
-}
-
-function field(from,to) {
-  const slopes=from.slice(1).map((v,i)=>(to[i+1]-to[i])/(v-from[i]));
-  function segment(x) {
-    let i=0;
-    while(i<slopes.length-1 && x>=from[i+1]) i++;
-    return i;
-  }
-  return {
-    slope:x=>slopes[segment(x)],
-    map(x) {
-      const i=segment(x);
-      return to[i]+(x-from[i])*slopes[i];
-    },
-  };
-}
-
-export function oakMapping(w,h,space) {
-  const target=wallFit(w,h);
-  const [xs,ys]=controls(hero), [xd,yd]=controls(target);
-  if(Number.isFinite(space?.ceilY)) yd[4]=min(yd[4],max(target.crown+.001,space.ceilY-.054));
-  const X=field(xs,xd),Y=field(ys,yd),scale=w/hero.w;
-  return function transform(p,n,tangent) {
-    const {x,y,z}=p;
-    const t=min(1,max(0,(z-.032)/.072)),k=t*t*(3-2*t);
-    const dx=X.map(x)-x*scale;
-    if(n) {
-      // Inverse transpose of the piecewise deformation. The shear term
-      // matters around the root. Preserve authored normals at UV splits.
-      const sx=scale+(X.slope(x)-scale)*k,sy=Y.slope(y),shear=dx*6*t*(1-t)/.072;
-      n.x/=sx;
-      n.y/=sy;
-      n.z-=n.x*shear;
-      n.normalize();
-      if(tangent) {
-        // Tangents follow the forward deformation. Retain the original
-        // handedness and remove any normal component at degenerate UVs.
-        tangent.x=sx*tangent.x+shear*tangent.z;
-        tangent.y*=sy;
-        tangent.addScaledVector(n,-tangent.dot(n)).normalize();
-      }
-    }
-    return p.set(x*scale+k*dx,Y.map(y),z);
-  };
-}
 
 // Weld by position only for the connectivity query. Never merge the UVs
 // in the renderer. The contract specifies one connected trunk and hollow.
@@ -101,30 +38,32 @@ function trunkFaces(geometry) {
   return ix.filter(i=>root(i)===trunk);
 }
 
-export function fitOak(source,w,h,space) {
-  const map=oakMapping(w,h,space);
+// Keep the original positions, split normals, tangent frame and UVs.
+// Plant directly on the sculpt. bankOak places the complete assembly.
+export function fitOak(source) {
   const geo=source.clone();
   geo.userData.barkIndex=trunkFaces(source);
-  // Keep grain, knots and colonies in continuous, undeformed coordinates.
   geo.setAttribute('cambium',source.attributes.position.clone());
-  const {position,normal,tangent}=geo.attributes;
-  const p=new Vector3(),n=new Vector3(),t=new Vector3();
-  for(let i=0;i<position.count;i++) {
-    map(p.fromBufferAttribute(position,i),n.fromBufferAttribute(normal,i),tangent && t.fromBufferAttribute(tangent,i));
-    if(tangent) tangent.setXYZ(i,t.x,t.y,t.z);
-    position.setXYZ(i,p.x,p.y,p.z);
-    normal.setXYZ(i,n.x,n.y,n.z);
+  // The shipped UV seams include tangents slightly out of plane.
+  // Restore orthogonality without changing the authored handedness.
+  const {normal,tangent}=geo.attributes;
+  const n=new Vector3(),t=new Vector3();
+  for(let i=0;i<tangent.count;i++) {
+    n.fromBufferAttribute(normal,i).normalize();
+    t.fromBufferAttribute(tangent,i);
+    t.addScaledVector(n,-n.dot(t)).normalize();
+    tangent.setXYZ(i,t.x,t.y,t.z);
   }
   geo.computeBoundingBox();
-  geo.computeBoundingSphere();
   return geo;
 }
 
 // Query only fitted wood. Return null between the branches. All contact
 // tests happen during assembly or rack placement, never in the render loop.
-export function oakAnchors(geo,w,h,space,home) {
+export function oakAnchors(geo) {
+  const w=MASTER_W,h=MASTER_H;
   const p=geo.attributes.position, ix=geo.userData.barkIndex??geo.index.array;
-  // Buckets keep repeated peg and fork queries local to a few bark plates.
+  // Buckets keep repeated root and fork queries local to a few bark plates.
   const strips=new Map(),strip=y=>Math.floor(y*32);
   for(let i=0;i<ix.length;i+=3) {
     const a=p.getY(ix[i]),b=p.getY(ix[i+1]),c=p.getY(ix[i+2]);
@@ -152,68 +91,16 @@ export function oakAnchors(geo,w,h,space,home) {
     }
     return Number.isFinite(z) ? new Vector3(x,y,z) : null;
   }
-  // Take all attachments through the same piecewise fit as the model.
-  // Project onto the finished bark again to account for the depth shear
-  // near the hollow. Never bridge a gap by searching the opposite limb.
-  const map=oakMapping(w,h,space);
-  function socket(x,y,z=0) {
-    const p=map(new Vector3(x,y,z));
+  function socket(x,y) {
     for(const dy of [0,-.009,.009,-.018,.018]) {
-      const hit=contact(p.x,p.y+dy*min(1,h/1.3));
+      const hit=contact(x,y+dy);
       if(hit) return hit;
     }
     return null;
   }
-  const {highest,scale}=rackFit(w,h);
-  const pitch=min(.044,w*.041);
-  const crystals=Array.from({length:6},(_,i)=>{
-    const side=i<3?-1:1, row=i%3-1;
-    const x=side*(side<0?.272:.30)*w+row*pitch;
-    const base=side<0 ? socket(-.458+.041*row,.55+.025*row) :
-      socket(.56+.043*row,.587+.005*row);
-    const y=max(highest+.136*scale+.078,(.473-.009*row*side)*h);
-    const hook=new Vector3(x-side*min(.038,.03*w),y,.167);
-    return {base,hook,pitch};
-  });
+  // Preserve the two gaps in the original foliage silhouette.
+  const home=new Vector3(w/2+.045,0,.055);
   const lights=[-1,1].map(side=>lanternSeat(side,w,h,home));
-  const lamps=[socket(-.606,.507),socket(.735,.52)];
-  function peg(x,y) {
-    // The saddle dips below the highest rack on tall walls. Follow the
-    // nearest fork if the bracket would end in open space between them.
-    for(const drop of [0,.018,.038,.064,.101,.152,.21]) {
-      for(const t of [1,.82,.6,.35,0]) {
-        const hit=contact(x*t,y-drop);
-        if(hit && hit.z>.005) return hit;
-      }
-    }
-    for(const drop of [0,.05,.11,.18,.24,.31]) {
-      for(const u of [.11,.14,.17,.20,.23,.26,.29]) {
-        const hit=contact((x<0?-1:1)*w*u,y-h*drop);
-        if(hit) return hit;
-      }
-    }
-    return null;
-  }
-  function shoot(side,kind,x) {
-    const left=side<0;
-    if(kind==='side') return left ? socket(-.794,.38) : socket(.743,.493);
-    if(kind==='wall') return left ? socket(-.418,.41) : socket(.426,.319,.069);
-    if(kind==='spray' && abs(x)<.16*w) return left ? socket(-.17,.494) : socket(.151,.369);
-    if(kind==='spray') return left ? socket(-.548,.504) : socket(.54,.603);
-    return left ? socket(-.425,.582) : socket(.574,.544);
-  }
-  function guide(p,phase,t) {
-    const x=abs(p.x)/w;
-    if(x>.4 || p.y<.19*h) return;
-    // The left shoulder is higher than the right. Follow the carved
-    // saddle under the two short inner shoots before turning out.
-    const bank=(p.x<0?.119+.99*x:.107+.72*x)+.015*Math.sin(phase+8*x);
-    const d=p.y/h-bank;
-    // A rounded bend instead of a hard Y clamp. Release the shoot as it
-    // turns over the top of the limb. Preserve each room fork exactly.
-    const u=min(1,(1-t)*6,(.4-x)*10);
-    p.y-=.5*h*(d+Math.sqrt(d*d+.0025))*u*u*(3-2*u);
-  }
-  return {contact,socket,peg,shoot,guide,lamps,lights,crystals,
+  return {contact,socket,lights,
     wood:geo,heart:new Vector3(...wallFit(w,h).heart)};
 }

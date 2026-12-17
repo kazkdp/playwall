@@ -2,43 +2,31 @@
 
 ## Start here
 
-- Use `kazkdp/playwall` on `main`. Read `AGENTS.md` and this file. Keep edits inside `src/games/potions/` and its own tests. Leave the wall, Home and other games alone.
-- Open [PlayWall](https://kazkdp.github.io/playwall/) in a fresh Quest Browser tab and select **Potion Pour**. There is one game ID, `potions`, and one scene. Old query parameters do not select another tree. A fresh `?v=<commit>` URL avoids a cached entry page.
-- The standalone oak restores the tree from `36d0b0b9e42b`. See the latest successful **Build and publish PlayWall** run for the deployed SHA. The wetlands experiment at `b8f0041a8443` is retired.
-- The target is the [original painting](https://github.com/kazkdp/playwall/blob/a688cd99c56f90b5850f6e67871ed4eb55ea3abc/src/games/potions/antigravity-14/Art/01-Original.webp). Look for an old twisting oak with flared roots, honey-lit ridges, cool crevices and layered lobed foliage. Give candid visual feedback based on the running game.
-- Kas wants the original connected oak in passthrough with its playable glass, vines and canopy. Keep the centre trunk intact and the gaps open to the real room. No background, stone rim, cave, landscape or boats.
-- Antigravity owns Blender work. Three.js owns foliage, growth, sap, liquid, particles and motion. No new bake or paid generation is pending.
+- Work from `kazkdp/playwall` on `main`. Read `AGENTS.md`, this file, [CHECKS.md](CHECKS.md) and [wetlands/HANDOFF.md](wetlands/HANDOFF.md). Keep edits inside Potion Pour and its own tests.
+- Open [PlayWall](https://kazkdp.github.io/playwall/) in a fresh Quest Browser tab and select **Potion Pour**. A fresh `?v=<commit>` URL avoids a cached entry page. Check the latest successful **Build and publish PlayWall** run for the deployed SHA. One ID, `potions`, one production scene.
+- Kas chose the wetlands with a small left-bank oak, magic growing out into the room, floating bottles, a courier and lantern boat. Preserve open water, dark reflections and quiet space behind the glass. No people, stone rim, cave, shelves or alternate scenes.
+- This test builds on the intact oak release `9568206d63fd` with the scenery from `b8f0041a8443`. The earlier trunk deformation is retired. Antigravity owns Blender. Three.js owns placement, foliage, effects, liquid and motion. Evaluate the in-headset silhouette before requesting a new sculpt.
+- The [original painting](https://github.com/kazkdp/playwall/blob/a688cd99c56f90b5850f6e67871ed4eb55ea3abc/src/games/potions/antigravity-14/Art/01-Original.webp) remains a lighting and foliage reference.
 
 ## Scene and assets
 
-- `garden.js` builds the garden at entry. The game stays in the current MR session. The locked opening owns the sill. The scanned floor only bounds room effects.
-- `grotto-assets.js` stages only `TreeHero.glb` via IWSDK. The procedural oak remains playable if the load is slow or invalid. Preserve in-flight fruit, doses and vine routes during the swap. Release the transaction once on failure or exit.
-- `oak-fit.js` fits the PP15 master, normals, tangents and sockets together and keeps the nectar lining rigid. Seat lamps, pegs, crystals and shoots on connected wood. `oak-crown.js` fits the lobed clusters and `grotto-ferns.js` seats plants on the roots.
-- `prepare-oak.mjs` converts Antigravity 15 offline. Keep the generated GLB and `oak-surface.webp` together. `ancient-oak.js` shades the bark using fitted MikkTSpace tangents. Preserve the undeformed positions in `cambium`. The second grain direction, cut rings and moss use master coordinates. The worn hollow uses fitted coordinates.
-- `bark-plates.mjs` generates `oak-plates.webp` offline. Both detail textures load independently and fade in over the base finish. See CHECKS.md before replacing the tree or its maps.
-- `harvest.glb` supplies the courier, wing, calyx, petal and leaf. Keep the procedural substitutes for slow or missing downloads. `bake-oak.mjs` is the offline source for `oak-grain.webp`.
-
-## What changed in the oak
-
-- PP15 retains the Meshy-derived sculpt with 29,800 triangles. The runtime GLB adds tangents. The packed linear map holds normal XY, ambient occlusion and roughness. The extra 715 KB plate map adds split bark, bevels and moss variation. The apparent raised edges are shading. The silhouette is still PP15.
-- The courier appears only during harvest. `oakFlights` in `oak-fit.js` places the flight lanes around the intact oak. The bird emerges from behind the trunk and carries each full vial away. Preserve the orchard timing when changing the flight.
-- Side shoots taper, curl as they grow and unfold behind passing sap. In tight scans, fit the bends around the presented vials before measuring the routes. In `game.js`, keep Home protection on the SDK contact shadow as well as the pool, even when the shadow arrives late.
-
-- `crown.js` grows the overhead tiers from existing stem rings. Use PlayWall’s padded `ceilY` and room bounds. A narrow vertical gap keeps the crown near the wall. `ceiling-leaves.js` fits curled oak fans around the glass and Home, submits them in one instanced draw and shares wind with the vines. A seal sends a ripple along the veins. Two near-simultaneous colours split left and right.
+- `bank-oak.js` places the PP15 master with one uniform scale and translation. Its feet meet the lower left of the locked opening. Apply the same transform to the fallback, sculpt, garden, nectar pool and sap sockets. The floor bounds room effects. Keep the bottle layout independent.
+- `oak-fit.js` preserves the master positions and tangent handedness, welds only for connectivity and seats foliage in master metres. `grotto-assets.js` stages `TreeHero.glb` via IWSDK. `living-edge.js` keeps the procedural tree playable on late or invalid loads. Preserve the in-flight sap, tips and bottle clocks during a swap. Roll back once on failure or exit.
+- `prepare-oak.mjs` converts Antigravity 15 offline. Keep the 29,800-triangle GLB and `oak-surface.webp` together. `bark-plates.mjs` supplies `oak-plates.webp` and `bake-oak.mjs` supplies `oak-grain.webp`. The optional maps fade independently. `ancient-oak.js` shades the master grain and scaled hollow.
+- `canopyFrame` connects the upper fork to the far corner. Both lanterns, six progress gems and shoots sit on the same branch. `vine-routes.js` takes sap up the left fork and across the arch for eastward routes. `vine-seat.js` seats permanent shoots once and refits active routes when the sculpt arrives.
+- `crown.js` and `ceiling-leaves.js` use the padded ceiling and room limits. Keep the instanced fans and one indexed vine draw. Protect presented fruit through the full reach and sag. Keep wind, brush, dew, foliage and sap on the same joints.
+- `harvest.glb` supplies the courier, wing, calyx, petal and leaf. Preserve substitutes for slow downloads. `wetlands/passage.js` owns the berth, the post and the voyage. Only an actual delivery should colour the boat.
 
 ## Gameplay contracts
 
-- Work in wall-local metres, +Y up and +Z toward the player. `wall-fit.js` owns the sill at −PH/2, heartSeat, crest and rackFit. Keep stageRoot synced with the unfolding wall. PH < 0.64 and PW ≥ 0.82 use two tiers, otherwise three. Scale glass from 0.70 to 1 while keeping 64 mm grab radii.
-- Preserve IWSDK grab proxies, two-hand pours, tracking grace, undo, lip assist, positional audio and the nine emitters. Only core owns Home. The socket sits at PW/2 + 0.045, ring Z = 0.055 and Y clamped relative to the floor. Protect the cord and full 24 cm pull in both eyes.
-- Eight fruiting lanes, four per side, serve six puzzle colours. Grow from the crown and sides into the room, slow towards the tips and respect scanned ceilings, heads and hands. Keep floor growth off. A colour owns its tip until pickup. A tight scan may permit only one tip per side. Preserve alternating assignment, stored partial fruit, undo and independent colour during overlap.
-- `harvest-cycle.js` owns the eight settled doses per vial. `unfurled` tracks permanent growth. `fruiting` drives the reversible flowering spur. Keep one indexed vine draw, reveal each stage once and keep shader motion in sync with the courier, dew and sap.
-- Clear the rack after 0.10 s. Stagger launches by up to 0.18 s with the last by 0.46 s. Only the final approach and 1.8 s jet queue. Sap travels for 5.5 s, fill takes 2.2 s and bloom takes 3 s. The courier plucks at 6.5 s, arrives at 14.5 s and returns over 5 s. Run `shelf.finishFrame(dt)` after `finale.update(dt)`.
+- Work in wall-local metres, +Y up and +Z toward the player. PlayWall owns the locked wall. Keep stageRoot synced through unfolding. `wall-fit.js` and `layout.js` place two rows when PH < 0.64 and PW ≥ 0.82, otherwise three. Glass scales from 0.70 to 1 with 64 mm grab radii.
+- `floating-rack.js` holds return ripples at stable positions and keeps the lamp proximity reveal. Avoid physical platforms, contact planes or moving idle targets. Preserve IWSDK grab proxies, two-hand pouring, tracking grace, undo, lip assist, positional audio and the nine emitters.
+- Core owns Home at PW/2 + 0.045, ring Z = 0.055 and Y clamped relative to the floor. Preserve the ring, socket, cord and full 24 cm pull in both eyes. Keep the held-bottle sight lines open.
+- Eight fruiting lanes serve six puzzle colours. One tip can serve each side in a tight scan. Preserve alternating assignment, stored partial fruit, undo and independent colours. `harvest-cycle.js` owns eight settled doses per fruit. `unfurled` persists across levels, `fruiting` drives the reversible flowering spur.
+- Clear the rack after 0.10 s. Stagger launches by up to 0.18 s with the last by 0.46 s. Only the final approach and 1.8 s jet queue. Sap travels for 5.5 s, fill takes 2.2 s and bloom takes 3 s. The bird plucks at 6.5 s, lands at 14.5 s and returns over 5 s. Keep `rack.finishFrame(dt)` after `finale.update(dt)`. Never wait for the skiff.
 
-## Checks and next steps
+## Next headset checks
 
-- [CHECKS.md](CHECKS.md) records checks and limitations. Inspect passthrough, canopy comfort and glass readability on Quest 3.
-- For a visual change run `node --test src/games/potions/*.test.js tests/potions-*.test.js` and `npm run build`. Before publishing run `npm test` and `npm run build`. Confirm the Pages deployment for the exact SHA. Keep one production scene.
-
-1. Check the first rack and the mature canopy in bright and dim rooms. Look for clear glass edges, continuous branch attachments, natural flight around the trunk and stable frame pacing.
-2. Test Pocket (0.60 × 0.40 m), Compact (1.10 × 0.66 m) and Hero (1.85 × 1.30 m). Watch the loaded bird on short walls, simultaneous seals, two-hand grip loss, colour overlap, undo and the full Home pull. Gameplay must keep advancing during harvest.
-3. Rank actual headset issues before changing art. Adjust surface contrast and leaf placement in Three.js. Consider sculpting overlapping plates only if the missing depth or silhouette remains visible in stereo. Preserve the sockets, fit and pouring clearance.
+1. On Pocket, Compact and Hero, judge the oak silhouette, the open water and empty-glass readability on early and full puzzles. Lean both ways during handoff and look for intersections with the post or glass.
+2. Test two-hand grip loss, return slots, simultaneous seals, undo, active deliveries, room comfort, sustained frame pacing and Home in bright and dim rooms.
+3. Compare the measured issues with [CHECKS.md](CHECKS.md) before changing art. Run the game suite separately, then `npm test` and `npm run build` before publishing. Confirm Pages for the exact SHA.

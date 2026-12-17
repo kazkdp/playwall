@@ -82,21 +82,21 @@ class SeatedStem extends CatmullRomCurve3 {
   getTangentAt(t,out) { return this.getTangent(t,out); }
 }
 
-function fitStems(tree,bindings,anchors) {
-  // The PP15 lip can be closer to the viewer than the back wall of
-  // the basin. Avoid pulling the first rings through the nectar when
-  // the projection crosses that depth discontinuity.
+function fitStems(tree,bindings) {
+  // A short pendant in a very shallow scan can sit directly in front
+  // of the curved outer limb. Keep its full presentation lane free as
+  // the rooted part of each route is projected onto the new bark.
+  const close=bindings.map(b=>b.route.room?.getPointAt(1)).filter(tip=>tip?.z<.18);
   function limit(route,p) {
-    const z=route.depthLimit?.(p)??.072;
-    if(!anchors?.heart) return z;
-    const d=Math.hypot(p.x-anchors.heart.x,p.y-anchors.heart.y);
-    return Math.min(z,.081+Math.max(0,d-.067)*1.85);
+    let z=route.depthLimit?.(p)??.072;
+    for(const tip of close) {
+      const d=Math.hypot(p.x-tip.x,p.y-tip.y+.113);
+      z=Math.min(z,tip.z-.076+Math.max(0,d-.077)*1.7);
+    }
+    return z;
   }
   const samples=bindings.map(({source,route})=>Array.from({length:PROBES+1},(_,i)=>{
     const p=source.getPointAt(i/PROBES);
-    // Round the V between the two real limbs. A straight projected run
-    // would bridge the air over the low left cut and inside the high fork.
-    if(anchors && i>0 && i<PROBES) anchors.guide(p,route.lanePhase,i/PROBES);
     p.hit=-Infinity;
     p.limit=limit(route,p);
     return p;
@@ -104,7 +104,10 @@ function fitStems(tree,bindings,anchors) {
   nearby(tree,samples.flat(),0,depth);
   const stems=samples.map(drape);
   stems.forEach((points,i)=>{
-    for(const p of points) p.limit=limit(bindings[i].route,p);
+    for(const p of points) {
+      p.limit=limit(bindings[i].route,p);
+      if(close.length && p!==points[0] && p!==points.at(-1)) p.z=Math.min(p.z,p.limit);
+    }
   });
   const reach=.032, nearest=new Vector3();
   const seats=stems.flatMap(points=>points.slice(5,Math.floor(.69*WOOD_RINGS)+1));
@@ -172,40 +175,29 @@ export function vineBounds(geometry) {
 
 // Move the rooted end of a non-fruiting shoot together with its leaves.
 // Flex is linear on these stems. Blend out before the first child joint.
-// Cache just the affected rows, so a rollback restores the exact originals.
-function seatShoots({position,joint,motion},roots,anchors) {
-  const delta=new Vector3();
+// The frame stays fixed through a late download. Place this part once
+// and only cache the travelling strands on the replaceable oak below.
+export function seatShoots({position,joint,motion},roots,frame) {
+  const base=new Vector3();
   for(const root of roots) {
-    if(!root.rows) {
-      if(!anchors) continue;
-      root.base=new Vector3().fromBufferAttribute(joint,root.first);
-      root.rows=[];
-      for(let i=root.first;i<root.end;i++) {
-        const u=1-4*motion.getZ(i)/root.flex;
-        if(u<=0) continue;
-        root.rows.push({i,weight:u*u*(3-2*u),
-          centre:new Vector3().fromBufferAttribute(joint,i),
-          vertex:new Vector3().fromBufferAttribute(position,i)});
-      }
-    }
-    const hit=anchors?.shoot(root.side,root.kind,root.base.x);
-    delta.set(0,0,0);
-    if(hit) {
-      delta.subVectors(hit,root.base);
-      delta.z-=.009;
-    }
-    for(const {i,weight,centre,vertex} of root.rows) {
+    base.fromBufferAttribute(joint,root.first);
+    const delta=frame.shoot(root.side,root.kind,base.x).sub(base);
+    delta.z-=.009;
+    for(let i=root.first;i<root.end;i++) {
+      const u=1-4*motion.getZ(i)/root.flex;
+      if(u<=0) continue;
+      const weight=u*u*(3-2*u);
       const x=delta.x*weight,y=delta.y*weight,z=delta.z*weight;
-      joint.setXYZ(i,centre.x+x,centre.y+y,centre.z+z);
-      position.setXYZ(i,vertex.x+x,vertex.y+y,vertex.z+z);
+      joint.setXYZ(i,joint.getX(i)+x,joint.getY(i)+y,joint.getZ(i)+z);
+      position.setXYZ(i,position.getX(i)+x,position.getY(i)+y,position.getZ(i)+z);
     }
   }
 }
 
-export function seatVines(tree,geometry,bindings,roots=[],anchors) {
+export function seatVines(tree,geometry,bindings) {
   const {position,joint,fold}=geometry.attributes;
   for(const b of bindings) if(!b.source) bind(b,geometry.attributes);
-  const stems=fitStems(Array.isArray(tree)?tree:[tree],bindings,anchors);
+  const stems=fitStems(Array.isArray(tree)?tree:[tree],bindings);
   const turn=new Quaternion(),offset=new Vector3(),centre=new Vector3();
   bindings.forEach(({route,rows},k)=>{
     route.stem=stems[k];
@@ -226,7 +218,6 @@ export function seatVines(tree,geometry,bindings,roots=[],anchors) {
       }
     }
   });
-  seatShoots(geometry.attributes,roots,anchors);
   position.needsUpdate=joint.needsUpdate=true;
   if(fold) fold.needsUpdate=true;
   vineBounds(geometry);

@@ -1,15 +1,15 @@
 // Potion Pour: light metadata & portal preview loaded at startup.
 // The game itself is in game.js and loads lazily when its portal opens.
-// The opening follows PlayWall's unfolding surface. The shelf, bottles,
+// The opening follows PlayWall's unfolding surface. The display, bottles,
 // streams and growing vines extend into the room.
-import { Group, Mesh, CylinderGeometry, BoxGeometry, MeshBasicMaterial } from '@iwsdk/core';
+import { Group, Mesh, CylinderGeometry, MeshBasicMaterial } from '@iwsdk/core';
 import { toy, sky, stars } from '../preview-kit.js';
 
 export default {
   id: 'potions',
   title: 'Potion Pour',
   color: 0x00e5c8,
-  accent: 0x493324, // Walnut around the portal and the open tree. Keep the potion colour for effects.
+  accent: 0x493324, // Walnut around the portal. Keep the potion colour for effects.
   hideWallOutline: true,
   order: 95,
   icon(g, w, h) {
@@ -41,13 +41,9 @@ export default {
       stars(g, w, h, 42);
     },
     build(group, { r, depth }) {
-      const shelf = new Group();
-      shelf.position.set(0, -r * 0.30, depth * 0.45);
-      group.add(shelf);
-
-      const plank = new Mesh(new BoxGeometry(r * 1.15, r * 0.07, r * 0.30), toy(0x221b38, 0.5));
-      plank.position.set(0, -r * 0.04, 0);
-      shelf.add(plank);
+      const display = new Group();
+      display.position.set(0, -r * 0.30, depth * 0.45);
+      group.add(display);
 
       const makeMiniTube = (x, colBot, colTop) => {
         const b = new Group();
@@ -61,7 +57,7 @@ export default {
         const cork = new Mesh(new CylinderGeometry(r * 0.07, r * 0.06, r * 0.08, 12), new MeshBasicMaterial({ color: 0xc28346 }));
         cork.position.y = r * 0.32;
         b.add(bot, top, collar, cork);
-        shelf.add(b);
+        display.add(b);
         return b;
       };
 

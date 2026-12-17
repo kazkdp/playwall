@@ -5,12 +5,13 @@ import {
   Mesh, ShaderMaterial, Vector3,
 } from '@iwsdk/core';
 
+import { canopyFrame } from './bank-oak.js';
 import { crownPaths, plantCrown } from './crown.js';
 import { plantCeiling } from './ceiling-leaves.js';
 import { Curve, Int8BufferAttribute } from 'three';
 import { STEM_REACH, VINE_COUNT, homeClearance, roomSpread, sideShoots, HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
 import { botany, BLADE } from './vine-botany.js';
-import { seatVines, vineBounds, WOOD_RINGS } from './vine-seat.js';
+import { seatShoots, seatVines, vineBounds, WOOD_RINGS } from './vine-seat.js';
 import { VineRoute } from './vine-routes.js';
 import { GUST, VINE_SWAY, gustAt, tipWave } from './breeze.js';
 import { BRUSH, brush } from './proximity.js';
@@ -141,9 +142,13 @@ export function gardenPaths(w, h, space) {
   for (const side of [-1,1]) {
 
     const outside = side < 0 ? -space?.x0 : space?.x1;
-    const limit=space?.scanned ? outside-.132 : Infinity;
+    // On narrow portrait walls a tight scan used to pull the side
+    // curls across the high back row. Reserve its glass before fitting
+    // the leaves to the remaining space along the outside wall.
+    const tight=space?.scanned && h>=.64 && outside<.47;
+    const limit=space?.scanned ? outside-(tight?.086:.132) : Infinity;
     const reach=limit<.47 ? min(.155,depth) : depth;
-    const edge=min(max(.41,w*.5),limit-.045);
+    const edge=min(max(.41,w*.5),limit-(tight?.021:.045));
     const spread=space?.scanned ? min(.44,(limit-edge)/1.25) : .29;
     const ceiling=(space?.ceilY??1.2)-.115;
     const high = min(ceiling-.028,max(.21, h*.34, side>0 ? home.y+.29 : 0));
@@ -377,7 +382,8 @@ export function growGarden(room, paths, magic, bark, space) {
         const collar=trunk ? 0 : max(0,1-Math.abs(node-Math.round(node))*3.6);
         const bulb=1+.22*collar*(1+.48*cos(a+seed+node))
           +.47*smooth((local-.945)/.04)-.58*smooth((local-.976)/.024);
-        const r=radius*bulb*girth*(1+.138*collar*collar)*(route ? 1-.29*t-.46*local : 1-.96*t)
+        const twist=trunk ? .56+.24*smooth((t/route.split-.8)*5) : 1;
+        const r=radius*twist*bulb*girth*(1+.138*collar*collar)*(route ? 1-.29*t-.46*local : 1-.96*t)
           *(1+.13*sin(3*a+19*t)+.07*cos(a+13*t));
         const p=centre.clone().addScaledVector(frames.normals[i],r*cos(a))
           .addScaledVector(frames.binormals[i],r*sin(a));
@@ -508,6 +514,23 @@ export function growGarden(room, paths, magic, bark, space) {
   distance=stripe=weight=0;
   const {x:w,y:h}=magic.wallSize.value;
   const stems=crownPaths(w,h,space,fruitDistance);
+  // Let the same ivy climb out of the oak and trail over the bends.
+  // Leave the middle of the opening and the two crystal trios exposed.
+  channel=0;
+  const frame=canopyFrame(w,h);
+  const clusters=[[-1,.17,4],[-1,.42,7],[-1,.48,4],[-1,.86,7],
+    [-.435,0,6],[-.364,0,4],[-.19,0,5],[-.16,0,4],
+    [.098,0,4],[.143,0,6],[.345,0,4],[.437,0,6]];
+  for(const [i,[x,t,count]] of clusters.entries()) {
+    const joint=t ? frame.rise.getPointAt(t) : frame.arch(x*w);
+    joint.z+=.012;
+    for(let j=0;j<count;j++) {
+      const id=i*53+j+17,angle=j*2.4+i;
+      const dir=new Vector3(cos(angle),.88*sin(angle)-.31,.12+.14*sin(id)).normalize();
+      const size=min(.122,w*.098,h*.131)*(.82+.23*cos(id*2.14));
+      leaf(joint,dir,size,.012+.004*i+.009*j,.053,id,j===count-1);
+    }
+  }
   const openLeaves=plantCeiling(room,stems,h,space,magic,fruitDistance);
   for(const stem of stems) {
     channel=stem.kind==='wall' ? 0 : 6;
@@ -523,6 +546,7 @@ export function growGarden(room, paths, magic, bark, space) {
   }
   geometry.setAttribute('fold',new Int8BufferAttribute(folds,3));
   geometry.setIndex(indices);
+  seatShoots(geometry.attributes,roots,frame);
   vineBounds(geometry);
   // Only submit a new organ once it first opens. A crop can close on
   // undo or pluck and reopen using the very same indices and hinges.
@@ -783,5 +807,5 @@ export function growGarden(room, paths, magic, bark, space) {
   const vines = new Mesh(geometry,mat);
   vines.name = 'Bellflower vines';
   room.add(vines);
-  return {dew,reveal,seat:(tree,anchors)=>seatVines(tree,geometry,bindings,roots,anchors)};
+  return {dew,reveal,seat:tree=>seatVines(tree,geometry,bindings)};
 }

@@ -18,7 +18,7 @@ export function tierCounts(count) {
 export function computeRackLayout(count,pw,ph,eyeY=.06) {
   const {rows,narrow,scale,lowest,highest,drop,step,pitch,pad,back}=rackFit(pw,ph);
   const counts=rows===2 ? [Math.floor(count/2),Math.ceil(count/2)] : tierCounts(count);
-  // The lower plank is closest to the player and takes more of each
+  // The lower row is closest to the player and takes more of each
   // eye's view. Keep at most two glasses on it next to a narrow Home lane.
   if(narrow && count===8) counts.splice(0,3,3,3,2);
   const eye=Number.isFinite(eyeY) ? eyeY : .06;
@@ -75,20 +75,5 @@ export function pourHeight01(dy) {
   return Math.max(0, Math.min(1, (dy - HIGH_FROM) / (HIGH_MAX - HIGH_FROM)));
 }
 
-// Ledges are this deep (z) and stick out this far past the outer bottles (x).
-export const LEDGE_DEPTH = 0.13;
-export const LEDGE_PAD = 0.085;
-export const LEDGE_TOP = -0.118; // ledge top relative to a tier's bottle-centre y (bottle base)
-
-// Highest ledge top under the point, or null if nothing is below it.
-export function ledgeBelow(tiers, x, y, z) {
-  let best = null;
-  for (const t of tiers) {
-    const top = t.y + LEDGE_TOP + .114*(1-(t.scale ?? 1));
-    if (top > y) continue;
-    if (x < t.xMin - (t.pad ?? LEDGE_PAD) || x > t.xMax + (t.pad ?? LEDGE_PAD)) continue;
-    if (Math.abs(z - t.z) > LEDGE_DEPTH * 0.5 + 0.02) continue;
-    if (best === null || top > best) best = top;
-  }
-  return best;
-}
+// Keep the tilted shimmer below the glass, even at its highest edge.
+export const rippleY=slot=>slot.y-.129*slot.scale;

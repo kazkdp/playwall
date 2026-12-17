@@ -146,9 +146,10 @@ test('mature foliage clears the full presentation of each loaded vial',()=>{
   // In the asymmetric scan the first bend can cross a second vial
   // even when the controls on either side both clear it.
   const layouts=openings.flatMap(([w,h])=>[null,.69,1.6].map(depth=>[w,h,depth]));
-  layouts.push([1.1,.66,.83],[2.8,.4,.83],[1.34,.92,.83],[.6,1.8,.83]);
+  layouts.push([1.1,.66,.83],[2.8,.4,.83],[1.34,.92,.83],[.6,1.8,.83],[.6,1.8,.31]);
   for(const [w,h,depth] of layouts) {
-    const space=h===1.8 ? {scanned:true,x0:-.40,x1:.46,z1:depth,floorY:-1.8,ceilY:1.10}
+    const space=depth===.31 ? {scanned:true,x0:-.34,x1:.332,z1:depth,floorY:-1.4,ceilY:1.004}
+      : h===1.8 ? {scanned:true,x0:-.40,x1:.46,z1:depth,floorY:-1.8,ceilY:1.10}
       : depth===.83 ? {scanned:true,x0:-w/2-.06,x1:w/2+.21,z1:depth,
       floorY:-1.4,ceilY:.85} : depth && {scanned:true,x0:-w/2-.25,x1:w/2+.30,z1:depth,
       floorY:-1.8,ceilY:depth<1 ? h/2+.104 : 1.2};

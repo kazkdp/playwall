@@ -8,7 +8,7 @@ import { createLighting } from './lighting.js';
 import { enchantment } from './enchantment.js';
 import { createDrift } from './drift.js';
 import { stageOak } from './grotto-assets.js';
-import { oakFlights } from './oak-fit.js';
+import { wetlandFit } from './wetlands/passage.js';
 import { gardenPaths, growGarden, homeLane } from './vines.js';
 import { nectarFlights } from './nectar.js';
 import { createButterflies } from './butterflies.js';
@@ -35,7 +35,7 @@ export function createGarden(room,w,h,space,ambience) {
     return tex;
   }
   const bark=load(barkUrl);
-  // Borrowed by every bracket and plank. Garden owns the single dispose.
+  // Shared by the vines and the fallback garden. Dispose once here.
   bark.userData.shared=true;
   bark.wrapS=bark.wrapT=RepeatWrapping;
   const relief=load(reliefUrl,false);
@@ -87,13 +87,13 @@ export function createGarden(room,w,h,space,ambience) {
     home: {value:homeLane(w,space)}, homePull:{value:homeLane(w,space)}, homeReach:{value:0}, head: {value:new Vector3(0,0,10)},
     left: {value:new Vector3(0,0,10)}, right: {value:new Vector3(0,0,10)},
   };
-  const fit=oakFlights(w,h);
+  const fit=wetlandFit(w,h);
   const {wood,edge}=dressWindow(room,w,h,magic,space);
   const paths=gardenPaths(w,h,space);
   const vines=growGarden(room,paths,magic,bark,space);
   vines.seat([wood]);
   const replacement=stageOak(AssetManager.createGLTFLoadTransaction(),oakUrl,
-    {room,edge,fit,vines,magic,w,h,space});
+    {room,edge,vines,magic,w,h});
   const petals = createDrift(room,w,h,space,magic);
   const insects = createButterflies(room,paths,w,h,magic,fit.anchors);
   const wildlife = nectarFlights(room,paths,space,magic);
@@ -105,7 +105,7 @@ export function createGarden(room,w,h,space,ambience) {
   const flower=new Color();
   return {
     get ready(){ return pending===0 && replacement.ready; },
-    bark, lighting, magic, fit,
+    bark, magic, fit,
     paths,
     setLevel(level) {
       // Earn a little more room growth with each solve, up to the full rack.

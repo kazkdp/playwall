@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  tierCounts, computeRackLayout, pourRate,
+  tierCounts, computeRackLayout, rippleY, pourRate,
   TIER_DROP, TIER_STEP, POUR_START_DEG,
 } from '../src/games/potions/layout.js';
 
@@ -71,17 +71,14 @@ test('pour height grows from a close pour to a high one', () => {
   assert.equal(pourHeight01(1), 1);
 });
 
-import { ledgeBelow, LEDGE_TOP } from '../src/games/potions/layout.js';
-
-test('a held bottle finds the ledge right under it for its shadow', () => {
-  const L = computeRackLayout(6, 1.2, 0.9, 0.2);
-  const [back, mid, front] = L.tiers;
-  // straight above a middle-tier bottle
-  const s = L.slots.find(q => q.tier === 1);
-  assert.ok(Math.abs(ledgeBelow(L.tiers, s.x, s.y + 0.3, s.z) - (mid.y + LEDGE_TOP)) < 1e-9);
-  // above the front ledge but below the middle one: the front ledge
-  assert.ok(Math.abs(ledgeBelow(L.tiers, front.xMin, front.y + 0.05, front.z) - (front.y + LEDGE_TOP)) < 1e-9);
-  // out in the room, nothing below
-  assert.equal(ledgeBelow(L.tiers, 0, 0, 1.2), null);
-  assert.equal(ledgeBelow(L.tiers, 3, 0, back.z), null);
+test('floating return markers clear the glass and the bottom of each opening', () => {
+  for(const [w,h] of [[.6,.4],[.82,.4],[1.1,.66],[1.85,1.3],[2.8,.4]]) {
+    for(const eye of [-2,2]) for(let count=3;count<=8;count++) {
+      for(const slot of computeRackLayout(count,w,h,eye).slots) {
+        const lift=.0645*slot.scale*Math.sin(.16);
+        assert.ok(rippleY(slot)+lift < slot.y-.114*slot.scale);
+        assert.ok(rippleY(slot)-lift > -h/2);
+      }
+    }
+  }
 });

@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BufferGeometry, DoubleSide, Float32BufferAttribute, Matrix4, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
+import { Color, Group, BufferGeometry, DoubleSide, Float32BufferAttribute, Matrix4, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
+import { wetlandFit, passage, WATER } from './wetlands/passage.js';
+import { banks } from './wetlands/banks.js';
 import { updateHomeView } from './room-garden.js';
 import { growOak } from './grotto-oak.js';
 import { treeGarden } from './tree-garden.js';
 import { boughY } from './wall-fit.js';
-import { computeRackLayout, ledgeBelow } from './layout.js';
+import { computeRackLayout, rippleY } from './layout.js';
 
 const openings=[[.6,.4],[.6,1.8],[.84,.53],[1.10,.66],[1.85,1.30],[2.8,.4],[2.8,1.8]];
 
@@ -23,8 +25,7 @@ test('rack follows both dimensions, preserving glass, grab targets and Home clea
       }
       for(const [i,{x,y,z,scale}] of slots.entries()) {
         assert.ok(y+.136*scale<=h/2);
-        const shelf=ledgeBelow(tiers,x,y,z);
-        assert.ok(shelf!==null && Math.abs(y-.114*scale-shelf-.004)<1e-6);
+        assert.ok(rippleY(slots[i])> -h/2);
         for(const other of slots.slice(i+1)) {
           assert.ok(Math.hypot(other.x-x,other.z-z)>=.128,'overlapping grab targets');
         }
@@ -33,6 +34,72 @@ test('rack follows both dimensions, preserving glass, grab targets and Home clea
       }
     }
   }
+});
+
+test('bank buffers stay finite and the returning bird lands on solid timber',()=>{
+  const material=new MeshBasicMaterial({side:DoubleSide});
+  for(const [w,h] of [[.6,.4],[1.1,.66],[1.85,1.3]]) {
+    const fit=wetlandFit(w,h),group=new Group();
+    banks(group,{level:{value:WATER}},[],fit);
+    for(const mesh of group.children) {
+      assert.ok(mesh.geometry.attributes.position.array.every(Number.isFinite));
+    }
+    const dock=new Mesh(group.children[0].geometry,material);
+    dock.scale.copy(fit.scale);
+    dock.updateMatrixWorld();
+    const origin=new Vector3(...fit.roost.nest);
+    origin.y+=.06;
+    const hit=new Raycaster(origin,new Vector3(0,-1,0)).intersectObject(dock)[0];
+    assert.ok(Math.abs(hit?.distance-.06)<.001);
+    for(const mesh of group.children) {
+      mesh.geometry.dispose();
+      mesh.material.dispose();
+    }
+  }
+  material.dispose();
+});
+
+function voyage() {
+  const params={clock:{value:0},hull:{value:new Matrix4()},bottle:{value:new Matrix4()},
+    pace:{value:0},ferry:{value:new Vector3()},drink:{value:new Color()},dyeLight:{value:new Color()}};
+  const boat=passage(new Group(),params,()=>{});
+  boat.update(0);
+  return {params,boat};
+}
+
+test('the skiff accepts two successive deliveries at the same fitted loop and returns empty',()=>{
+  const {params,boat}=voyage();
+  const step=t=>boat.update(params.clock.value=t);
+  for(const [i,hex] of [0x00e5ff,0xffb300].entries()) {
+    const start=i*23;
+    step(start);
+    assert.equal(params.drink.value.getHex(),0);
+    boat.deliver(hex,i);
+    step(start+.72);
+    for(const [w,h] of openings) {
+      const {destination,scale}=wetlandFit(w,h);
+      assert.ok(params.ferry.value.clone().multiply(scale).distanceTo(destination.perch)<1e-6);
+    }
+    const berth=params.ferry.value.clone();
+    step(start+9);
+    assert.ok(params.ferry.value.z<berth.z-3);
+    step(start+17.1);
+    assert.equal(params.drink.value.getHex(),0);
+    step(start+20.2);
+    assert.ok(Math.abs(params.ferry.value.z-berth.z)<1e-6);
+  }
+});
+
+test('undo only recalls the current voyage',()=>{
+  const {params,boat}=voyage();
+  boat.deliver(0x00e5ff,2);
+  boat.recall(1);
+  boat.update(1);
+  assert.ok(params.drink.value.g>0);
+  boat.recall(2);
+  boat.update(1.1);
+  assert.equal(params.drink.value.getHex(),0);
+  assert.equal(params.pace.value,0);
 });
 
 test('roots stop at the window sill and clear the fitted back glass',()=>{

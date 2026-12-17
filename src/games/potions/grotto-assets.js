@@ -1,6 +1,7 @@
 // Mount the PP15 tree over the existing playable root. IWSDK owns its
 // source mesh and texture until the transaction is released.
 import { Group, Matrix4, Mesh, ShaderMaterial, SRGBColorSpace } from 'three';
+import { bankOak, MASTER_W, MASTER_H } from './bank-oak.js';
 import { fitOak, oakAnchors } from './oak-fit.js';
 import { fittedGarden } from './grotto-ferns.js';
 import { ORCHARD_SPILL } from './oak-material.js';
@@ -60,7 +61,7 @@ function surface(geo,atlas,magic) {
       }`,
     fragmentShader:`
       uniform sampler2D atlas;
-      uniform vec4 rackBands[3];
+      uniform float treeScale;
       uniform vec2 wallSize;
       varying vec2 st;
       varying vec3 p,eye,spill,key;
@@ -69,13 +70,6 @@ function surface(geo,atlas,magic) {
       ${ANCIENT_OAK}
       void main() {
         vec3 c=shadeOak(texture2D(atlas,st).rgb);
-        for(int i=0;i<3;i++) {
-          vec4 band=rackBands[i];
-          vec2 d=abs(p.xy-band.xy);
-          float contact=1.-smoothstep(.71*band.z,band.z+.035,d.x);
-          float under=1.-smoothstep(.0,.092,abs(p.y-band.y+.026));
-          c*=1.-band.w*contact*((1.-smoothstep(.0,.047,d.y))+.41*under);
-        }
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }`,
@@ -91,7 +85,7 @@ function retire(mesh) {
   mesh.material.dispose();
 }
 
-export function stageOak(assets,url,{room,edge,fit,vines,magic,w,h,space}) {
+export function stageOak(assets,url,{room,edge,vines,magic,w,h}) {
   let exited=false,rolledBack=false;
   const group=new Group();
   const rollback=()=>{
@@ -106,28 +100,27 @@ export function stageOak(assets,url,{room,edge,fit,vines,magic,w,h,space}) {
       const model=await assets.stage(url,'oak');
       if(exited) return;
       const {source,atlas}=inspect(model);
-      const oak=fitOak(source,w,h,space);
+      const bank=bankOak(w,h);
+      const oak=fitOak(source);
       group.add(surface(oak,atlas,magic));
-      const home=magic.home.value;
-      const anchors=oakAnchors(oak,w,h,space,home);
-      if(anchors.lamps.some(p=>!p) || anchors.crystals.some(c=>!c.base)) {
-        throw Error('Unseated oak hardware');
-      }
-      plants=fittedGarden(w,h,space,anchors);
+      const master=oakAnchors(oak);
+      if(!master.socket(-.425,.582) || !master.socket(.53,.603)) throw Error('Missing oak fork');
+      plants=fittedGarden(MASTER_W,MASTER_H,null,master);
+      bank.place(oak);
+      bank.place(plants);
       homeSight(room,magic)(group);
       // Publish synchronously. The vines, fruit clocks and wildlife retain
       // their original route objects. A failed fit restores the old seats.
       try {
-        vines.seat([oak],anchors);
+        vines.seat([oak]);
         room.add(group);
       } catch(error) {
         vines.seat([edge.geometry]);
         throw error;
       }
-      fit.anchors.oak=anchors;
       magic.bakedOak.value=true;
       // Preserve the held-glass and Home masks of the foliage material.
-      // Only the newly planted flowers and ferns remain in this draw.
+      // Keep the master foliage in the original garden draw.
       edge.geometry.dispose();
       edge.geometry=plants;
       edge.name='Root garden';

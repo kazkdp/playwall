@@ -100,7 +100,7 @@ export const ANCIENT_OAK = /* glsl */ `
     float grit=mix(.50,texture2D(oakPlates,drift*1.35).a,plateDetail);
     float panel=(1.-smoothstep(.05,.22,abs(rest.y-.57*rest.x)))
                *(1.-smoothstep(.11,.35,abs(rest.x)));
-    vec3 h=p-heartCentre;
+    vec3 h=(p-heartCentre)/treeScale;
     float basin=length(h.xz/vec2(.078,.060));
     float bowl=(1.-smoothstep(.91,1.43,basin))*(1.-smoothstep(.025,.095,abs(h.y)));
     vec3 cut=rest-vec3(-.747,.096,.199);

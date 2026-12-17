@@ -1,12 +1,6 @@
-// Potion Pour v4 — Bare-hand Quest 3 MR apothecary pouring game (IWSDK 1.2.0).
-// v4 (2026-12-07): hold a bottle in each hand and pour in mid-air; tilt sets the
-// pour speed; bottles stand on a stepped rack coming out of the wall; finished
-// bottles bloom into flowers and send their colours out into the garden.
-// - The rack is cleared only after the last bead has landed and the cork seals.
-// - Wall-integrated backdrop mounted directly on PlayWall's PW x PH wall surface
-//   (unfolds & expands to any wall size) + unclipped 3D room shelf & bottles.
-// - Eye-height adaptive shelf placement via PlayWall's `head` pose + 360° etched
-//   graduation rings so fluid levels are 100% consistent and readable from any angle.
+// Potion Pour — bare-hand Quest 3 apothecary.
+// The floating slots stay in locked wall coordinates while birds carry
+// finished fruit back through the opening to a waiting skiff.
 // - True optical Beer-Lambert translucent water/elixir (strict 5-pass render order,
 //   stereo 3D parallax bubbles, matched-wave water meniscus, IWSDK HDR IBL PBR glass
 //   with zero transmission pass).
@@ -16,7 +10,7 @@
 import {
   Group, Mesh, CapsuleGeometry, SphereGeometry, RingGeometry, InstancedMesh,
   MeshStandardMaterial, MeshBasicMaterial, Sprite, SpriteMaterial, PointLight,
-  OneHandGrabbable, Grabbed, Hovered, GrabSystem, ContactShadow, PlaneGeometry,
+  OneHandGrabbable, Grabbed, Hovered, GrabSystem,
   Vector3, Quaternion, Matrix4, Color, DoubleSide, AdditiveBlending, DynamicDrawUsage,
 } from '@iwsdk/core';
 import { clamp01, easeOutBack, rand, textures } from '../kit.js';
@@ -25,7 +19,7 @@ import {
   canPour, topRunLength, generateLevel, mysteryMask,
 } from './levels.js';
 import {
-  BOTTLE_LOCAL_LIP_Y, BOTTLE_BOTTOM_Y, EXIT_RADIUS, EXIT_Y, createRimMaterial,
+  BOTTLE_LOCAL_LIP_Y, EXIT_RADIUS, EXIT_Y, createRimMaterial,
   createBottleGeometries, createLiquidMaterials, createMeniscusMaterial,
   createGlassBackMaterial, createGlassFrontMaterial, createStopperMaterial,
 } from './liquid-shader.js';
@@ -40,9 +34,10 @@ import { createImpact, createImpactAssets } from './impact.js';
 import { createReactions } from './reaction.js';
 import { RECIPES } from './recipes.js';
 import { createPotionAudio } from './audio.js';
-import { createApothecaryShelf } from './shelf.js';
-import { pourRate, pourZone, pourHeight01, HIGH_FROM, LEDGE_TOP } from './layout.js';
+import { createFloatingRack } from './floating-rack.js';
+import { pourRate, pourZone, pourHeight01, HIGH_FROM } from './layout.js';
 import { createFinale } from './finale.js';
+import { createWetlands } from './wetlands/create-wetlands.js';
 import { updateHomeView } from './room-garden.js';
 import { createHandPunch } from './hand-punch.js';
 
@@ -191,7 +186,6 @@ export default {
     const audio = createPotionAudio({ parent: stageRoot, listener });
     const handPunch = createHandPunch(world);
     const MYSTERY_HEX = 0x2a2340;   // a dark, smoky layer whose colour isn't known yet
-    const shadowGeo = new PlaneGeometry(1, 1);
     const reflectRoom = createRoomReflections(world.scene);
     const geos = createBottleGeometries();
     const reactions = createReactions();
@@ -255,14 +249,15 @@ export default {
     const heldBottles = () => bottles.filter(b => b.held);
 
     const bounds = space?.();
-    const shelf = createApothecaryShelf({
-      wallGroup: group, pw: PW, ph: PH, space: bounds, ambience: audio.ambience,
+    const rack = createFloatingRack({
+      pw: PW, ph: PH, space: bounds, ambience: audio.ambience,
     });
-    stageRoot.add(shelf.group);
-    shelf.protect(pool.mesh);
-    for(const jet of streams) shelf.protect(jet.mesh);
+    stageRoot.add(rack.group);
+    rack.protect(pool.mesh);
+    for(const jet of streams) rack.protect(jet.mesh);
 
-    const finale = createFinale(stageRoot, PW, PH, bounds, audio, shelf, setGrabbable);
+    const wetlands = createWetlands(stageRoot, PW, PH);
+    const finale = createFinale(stageRoot, PW, PH, bounds, audio, rack, setGrabbable, wetlands);
     const _v1 = new Vector3();
     const _v2 = new Vector3();
     const _v3 = new Vector3();
@@ -274,10 +269,6 @@ export default {
     const _targetPos = new Vector3();
     const _targetQuat = new Quaternion();
     const _lipDv = new Vector3();
-
-    // The SDK can attach its contact plane after the pool is created.
-    // Protect both as they arrive so neither darkens a diagonal Home pull.
-    const protectShadow = ({ child }) => shelf.protect(child);
 
     function createBottle(index, slot, units, hidden = []) {
       const root = new Group();
@@ -426,21 +417,7 @@ export default {
         revealT: 0,
       };
 
-      // Soft SDK ContactShadow on the ledge under the bottle (moved each frame: it
-      // doesn't follow grabbed objects by itself) + a pool of coloured light that
-      // has come through the liquid.
-      const shadowNode = new Group();
-      shadowNode.addEventListener('childadded', protectShadow);
-      shadowNode.position.set(slot.x, slot.y + LEDGE_TOP + .114*(1-slot.scale) + 0.0055, slot.z);
-      b.shadowEntity = world.createTransformEntity(shadowNode, { parent: stageEntity })
-        .addComponent(ContactShadow, { size: [0.105, 0.105], opacity: 0.7, color: [0.03, 0.03, 0.07, 1], height: 0.0005 });
-      b.shadowNode = shadowNode;
-      b.poolMat = new MeshBasicMaterial({ map: textures().glow, color: 0xffffff, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
-      b.pool = new Mesh(shadowGeo, b.poolMat);
-      b.pool.rotation.x = -Math.PI / 2;
-      b.pool.position.set(0.012, 0.0015, 0.02); // light falls slightly forward, away from the wall
-      shadowNode.add(b.pool);
-      shelf.protect(visual);
+      rack.protect(visual);
 
       syncBottleColors(b);
       return b;
@@ -491,7 +468,7 @@ export default {
       }
     }
 
-    // The grab proxies and shadows retire with the rack. Flying glass
+    // The grab proxies retire with the rack. Flying glass
     // keeps its original visual until its own pour has ended.
     const airborne=new Set();
     function releaseVisual(b) {
@@ -517,10 +494,6 @@ export default {
       for (const b of bottles) {
         if (b.proxyEntity.hasComponent(Grabbed)) grabSystem?.forceRelease(b.proxyEntity);
         b.proxyEntity.dispose({ disposeResources: false });
-        b.shadowNode.removeEventListener('childadded', protectShadow);
-        b.shadowEntity.dispose({ disposeResources: false });
-        b.shadowNode.removeFromParent();
-        b.poolMat.dispose();
         if(keep?.has(b)) airborne.add(b);
         else releaseVisual(b);
       }
@@ -537,8 +510,8 @@ export default {
       undoStack = [];
 
       const data = generateLevel(lv);
-      const layout = shelf.setLayout(data.bottles.length, PW, PH, getEyeY());
-      shelf.setLevel(lv);
+      const layout = rack.setLayout(data.bottles.length, PW, PH, getEyeY());
+      rack.setLevel(lv);
       const mask = mysteryMask(lv, data.bottles);
       bottles = data.bottles.map((units, i) => createBottle(i, layout.slots[i], units, mask[i]));
       refreshRoomTint();
@@ -600,7 +573,7 @@ export default {
     function refreshRoomTint() {
       const total = bottles.filter(b => b.units.length > 0).length || 1;
       const done = bottles.filter(b => b.done && b.state !== 'gone');
-      shelf.setRoomTint(done.map(potionHex), done.length / total);
+      rack.setRoomTint(done.map(potionHex), done.length / total);
     }
 
     function uncork(b) {
@@ -907,8 +880,7 @@ export default {
             harvest: finale.state,
             handPunch: handPunch.active,
             spatialAudio: audio.spatial,
-            shadows: bottles.filter(b => b.shadowNode.visible).length,
-            lanterns: shelf.lanterns.map(L => L.localPos(new Vector3()).toArray().map(v => +v.toFixed(3))),
+            lanterns: rack.lanterns.map(L => L.localPos(new Vector3()).toArray().map(v => +v.toFixed(3))),
             bottles: bottles.map(b => ({
               index: b.index,
               state: b.state,
@@ -1039,14 +1011,14 @@ export default {
     }
 
     return {
-      get ready() { return shelf.ready && finale.ready; },
+      get ready() { return rack.ready && finale.ready; },
       state: { level: 1 },
       update(dt, t, touches, hands = []) {
         timeTotal = t;
         syncFrame();
         const headPos = head ? head.getWorldPosition(_headTmp).applyMatrix4(toWall) : null;
-        updateHomeView(shelf.gardenUniforms,world,toWall,_v1,dt);
-        shelf.update(dt, t, headPos, bottles, hands, !!activePour, phase !== 'play');
+        updateHomeView(rack.gardenUniforms,world,toWall,_v1,dt);
+        rack.update(dt, t, headPos, bottles, hands, !!activePour, phase !== 'play');
         pool.update(dt);
         handPunch.update();
 
@@ -1075,9 +1047,9 @@ export default {
         }
         const held = heldBottles();
 
-        // ---- Hover feedback & coaster colours ----
+        // ---- Hover feedback and return lights ----
         for (const b of bottles) {
-          if (b.state === 'gone' || b.state === 'finale') { shelf.setSlotState(b.index, { colorHex: 0xd8a654, highlight: 0, occupied: false }); continue; }
+          if (b.state === 'gone' || b.state === 'finale') { rack.setSlotState(b.index, { colorHex: 0xd8a654, highlight: 0, occupied: false }); continue; }
           const p = b.root.position;
           const isHovered = !b.held && b.grabbable && b.state === 'rack' && (
             b.proxyEntity.hasComponent(Hovered) ||
@@ -1088,8 +1060,8 @@ export default {
           const beckon = b.done ? 0.25 + 0.2 * Math.sin(t * 3 + b.index) : 0;
           b.targetGlow += (beckon - b.targetGlow) * Math.min(1, dt * 12);
           b.haloMat.opacity += (0 - b.haloMat.opacity) * Math.min(1, dt * 12);
-          const baseHex = b.units.length > 0 ? POTION_COLORS[b.units[b.units.length - 1] % POTION_COLORS.length].hex : 0xd8a654;
-          shelf.setSlotState(b.index, { colorHex: baseHex, highlight: b.hover * 0.7, occupied: b.state === 'rack' });
+          const baseHex = b.units.length > 0 && !b.hidden[b.units.length-1] ? POTION_COLORS[b.units[b.units.length - 1] % POTION_COLORS.length].hex : 0xd8a654;
+          rack.setSlotState(b.index, { colorHex: baseHex, highlight: b.hover * 0.7, occupied: b.state === 'rack' });
         }
 
         // ---- Pick the pourer & its target (lip assist), keep a running pour locked to its pair ----
@@ -1121,7 +1093,7 @@ export default {
           assistTarget.targetGlow = 1.0;
           assistTarget.haloMat.color.setHex(topHex);
           assistTarget.haloMat.opacity += (0.92 - assistTarget.haloMat.opacity) * Math.min(1, dt * 15);
-          if (assistTarget.state === 'rack') shelf.setSlotState(assistTarget.index, { colorHex: topHex, highlight: 1.0, occupied: true });
+          if (assistTarget.state === 'rack') rack.setSlotState(assistTarget.index, { colorHex: topHex, highlight: 1.0, occupied: true });
         } else {
           lastAssistTarget = null;
         }
@@ -1217,6 +1189,7 @@ export default {
         potionLight.intensity += (wantLightIntensity - potionLight.intensity) * Math.min(1, dt * 10);
 
         finale.update(dt);
+        wetlands.update(dt);
         for(const b of airborne) {
           if(b.root.visible) {
             advanceLiquid(b,dt);
@@ -1226,7 +1199,7 @@ export default {
             airborne.delete(b);
           }
         }
-        shelf.finishFrame(dt);
+        rack.finishFrame(dt);
         // ---- Bottles: return home, fly, bubble ----
         for (const b of bottles) {
           if (b.state === 'gone' || !b.root.visible) continue;
@@ -1242,9 +1215,9 @@ export default {
               b.root.quaternion.copy(b.homeQuat);
               b.state = 'rack';
               b.bounceVel = -0.09;
-              shelf.settle(b.homePos.x);
+              rack.settle(b.homePos.x);
               audio.clink(.94, .05, b.homePos, visibleFill(b));
-              audio.wood(b.homePos);
+              audio.settle(b.homePos);
             }
           }
           if (b.done && b.state !== 'finale') {
@@ -1280,39 +1253,11 @@ export default {
             if (!b.hidden.some(Boolean)) continue;
             const p = b.root.position;
             let near = headPos ? p.distanceTo(headPos) < 0.28 : false;
-            for (const L of shelf.lanterns) if (p.distanceTo(L.localPos(_v1)) < 0.22) near = true;
+            for (const L of rack.lanterns) if (p.distanceTo(L.localPos(_v1)) < 0.22) near = true;
             b.revealT = near ? b.revealT + dt : Math.max(0, b.revealT - dt * 2);
             if (near && Math.random() < dt * 12) pool.spawn(p, _v1.set(rand(-0.05, 0.05), rand(0.05, 0.12), rand(-0.05, 0.05)), 0xfff6d6, rand(0.6, 1.0), 0.4, 0.05);
             if (b.revealT > 0.5) { b.revealT = 0; revealLayers(b, true); }
           }
-        }
-
-        // ---- Shadows & coloured light pools on the ledge under each bottle ----
-        for (const b of bottles) {
-          const p = b.root.position;
-          const top = b.state === 'gone' || b.state === 'finale' || !b.root.visible ? null : shelf.surfaceBelow(p.x, p.y, p.z);
-          if (top === null) {
-            b.shadowNode.visible = false;
-            continue;
-          }
-          const gap = Math.max(0, p.y + BOTTLE_BOTTOM_Y * b.scale - top);
-          const k = clamp01(1 - gap / 0.45);
-          b.shadowNode.visible = k > 0.01;
-          // Lift separates the diffuse contact from the coloured caustic.
-          const fill = visibleFill(b);
-          const side = Math.tanh(p.x*9);
-          b.shadowNode.position.set(p.x-side*gap*.072, top + .0055, p.z+gap*.068);
-          b.pool.position.set(-side*(.012+.011*fill),.0015,.012+.006*Math.sin(t*2+b.index));
-          b.pool.rotation.z = -.38*side;
-          const size = 0.105 * b.scale * (1 + gap * 1.6);
-          const sz = b.shadowEntity.getVectorView(ContactShadow, 'size');
-          sz[0] = size; sz[1] = size;
-          b.shadowEntity.setValue(ContactShadow, 'opacity', 0.7 * k * k);
-          const hasColor = b.units.length > 0 && !b.hidden[b.units.length - 1];
-          if (hasColor) b.poolMat.color.setHex(POTION_COLORS[b.units[b.units.length - 1] % POTION_COLORS.length].hex);
-          b.poolMat.opacity = hasColor ? (0.18 + 0.3 * fill) * k : 0;
-          b.pool.visible = b.poolMat.opacity > .001;
-          b.pool.scale.set(size*1.29, size*(.72+.21*fill), 1).multiplyScalar(b.visual.scale.x);
         }
 
         // ---- Level flow: solve -> grand finale -> next level ----
@@ -1323,7 +1268,7 @@ export default {
           phaseT = 0;
         }
         // First let go of the last bottle. The last bottle can finish
-        // draining behind the next puzzle once it has cleared the shelf.
+        // draining behind the next puzzle once it has cleared the rack.
         if (phase==='solved' && finale.readyForNext(bottles)) startFinale();
         if (phase==='finale') {
           for(const b of bottles) if(!b.done) b.visual.scale.setScalar(Math.max(.001,1-phaseT*2.4));
@@ -1337,10 +1282,10 @@ export default {
         clearBottles();
         for(const b of airborne) releaseVisual(b);
         airborne.clear();
-        shelf.dispose();
+        rack.dispose();
         finale.dispose();
+        wetlands.dispose();
         handPunch.dispose();
-        shadowGeo.dispose();
         audio.dispose();
         pool.dispose();
         impactAssets.dispose();

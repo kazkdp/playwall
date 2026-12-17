@@ -1,5 +1,5 @@
-// The shelf and its glass are in room space. From a sideways lean even
-// a well-spaced ledge can project across Home. Reserve only the apparent
+// The floating glass is in room space. From a sideways lean even
+// a well-spaced bottle can project across Home. Reserve only the apparent
 // ring and cord, in each eye. Neither play targets nor poses move.
 //
 // Use the final projected vertex so this works for instances, bent glass,

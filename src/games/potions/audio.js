@@ -15,7 +15,7 @@ export function createPotionAudio({ parent = null, listener = null } = {}) {
   let spatial = null;
   let pour = null;
   let beds = null;
-  let listenAt = 0, wingsAt = 2, creakAt = 0, assistAt = 0;
+  let listenAt = 0, wingsAt = 2, settleAt = 0, assistAt = 0;
   const grove=new Vector3();
   let songAt=7, song=0, hoverAt=0, rustleAt=0;
   let chordUntil = 0;
@@ -278,13 +278,12 @@ export function createPotionAudio({ parent = null, listener = null } = {}) {
       }
     },
 
-    wood(pos) {
-      if (out && out.ctx.currentTime<creakAt) return;
-      const d = dest(pos,.22);
-      if (!d) return;
-      creakAt = d.context.currentTime+.46;
-      noise({f:560,f2:123,q:2.4,a:.006,d:.15,peak:.047},d);
-      tone({f:165,f2:116,a:.014,d:.17,peak:.019},d);
+    settle(pos) {
+      if (out && out.ctx.currentTime<settleAt) return;
+      const d=dest(pos,.18);
+      if(!d) return;
+      settleAt=d.context.currentTime+.32;
+      tone({f:587,f2:880,a:.02,d:.31,peak:.012},d);
     },
 
     // Follow the *arriving* stream, including the delay of a high pour.

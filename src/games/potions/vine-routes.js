@@ -1,8 +1,8 @@
 // One continuous line per harvest, measured in metres before easing.
 // The rack, the tip and the shader all use the same wall-local coordinates.
 import { CatmullRomCurve3, Curve, Vector3 } from 'three';
-import { heartSeat, VINES_PER_SIDE } from './room-garden.js';
-import { trunkRadius, rackFit } from './wall-fit.js';
+import { VINES_PER_SIDE } from './room-garden.js';
+import { bankOak, canopyFrame } from './bank-oak.js';
 
 const {min,max,sin,cos,PI} = Math;
 export const TRAVEL = 5.5;
@@ -17,41 +17,42 @@ export function sapDistance(seconds) {
 export class VineRoute extends Curve {
   constructor(w,h,side,crown,{slot,fork,path}) {
     super();
-    const r=trunkRadius(w);
-    const {lowest,highest,scale,pitch,rows,back}=rackFit(w,h);
-    // Keep the rear glass and peg strip free over the full range of eye heights.
-    const glass=(rows===2?1.75:1.41)*pitch+.058;
-    this.depthLimit=p=>Math.abs(p.x)<glass && p.y>=lowest-.114*scale-.054 &&
-      p.y<=highest+.136*scale+.018 ? back-.056 : .204;
+    const oak=bankOak(w,h),{rise,arch}=canopyFrame(w,h);
     const lane=Math.floor(slot/2);
     const fan=lane/(VINES_PER_SIDE-1)-.5;
     const phase=lane*1.68+side*.37;
     this.lanePhase=phase;
-    const seat=new Vector3(...heartSeat(w,h));
-    // Eight separate sockets buried in the back of the hollow. Fan
-    // around the shelves and weave gently over the grain of the bough.
-    const root=seat.clone().add(new Vector3(side*(.014+.015*lane),.025+.004*cos(phase),-.096));
+    this.depthLimit=()=>.063;
+    // Bury each thread behind the scaled collecting pool. Run both
+    // colours up the left fork. Only the east lanes cross the arch.
+    const pitch=min(.016,.067*oak.scale);
+    const root=oak.heart.clone().add(new Vector3(side*pitch*(lane+.5),
+      .025*oak.scale,-.096*oak.scale));
     const points=[root];
-    const at=(x,y,z)=>points.push(new Vector3(side*x,y,z));
-    const spread=min(.093,.4*r);
-    points.push(new Vector3(-r*.57+side*(.062+.069*fan),
-      root.y*.83+fan*.024,.036+.011*sin(phase)));
-    at(r*.56+spread*(fan+.23*sin(phase)),root.y*.55+.016*sin(phase),.044+.012*cos(phase));
-    // Stagger the bends and sink the inside of each bend back into the
-    // trunk. Each stem keeps its own root, fork and end in the room.
-    at(r*.79+spread*(fan+.32*cos(phase)),.016*h+.051*fan,.029+.016*sin(phase));
-    at(r*.74+spread*(fan+.27*sin(2*phase)),.102*h+.022*cos(phase),.022+.013*cos(phase));
-    at(r*.71+spread*(fan-.4*sin(phase)),.21*h+.026*cos(phase),.031-.015*cos(phase));
-    at(r*.86+spread*(fan-.31*cos(phase)),.32*h+.014*sin(phase),.027-.015*sin(phase));
-    at(r*1.12,.418*h-.066*fan,.051+.012*cos(phase));
-    at(.345*w,.466*h-.070*fan,.05+.014*sin(phase));
+    const drift=(fan+.21*side)*.074;
+    for(const [x,y,z] of [[-.27,-.306,.116],[-.14,-.19,.087],[-.028,.036,.05],
+      [-.094,.183,.016],[-.241,.25,-.02],[-.33,.43,-.14]]) {
+      points.push(oak.point(x+drift,y,z));
+    }
+    for(let j=0;j<=5;j++) {
+      const p=rise.getPointAt(j/5);
+      p.x+=.014*fan+.005*sin(j+phase);
+      p.z+=.007+.005*cos(j+phase);
+      points.push(p);
+    }
+    if(side>0) for(let j=1;j<=16;j++) {
+      const p=arch(.455*w*(j/8-1));
+      p.y+=.016*fan+.007*cos(phase+j);
+      p.z+=.009+.006*sin(phase+j);
+      points.push(p);
+    }
     // Separate arcs pass over the crown. The final knot is shared
     // with this vine's own room curve, never with another colour.
     for(let j=0;j<5;j++) {
       const u=j/5;
       const q=crown.getPointAt(fork*u);
-      q.y+=(-.063*fan+.013*sin(phase+u*PI*2))*(1-u);
-      q.z+=(.042+.013*cos(phase+u*PI*2))*(1-u);
+      q.y+=(-.029*fan+.012*sin(phase+u*PI*2))*(1-u);
+      q.z+=(.018+.009*cos(phase+u*PI*2))*(1-u);
       q.z+=.034*sin(phase+u*PI)*sin(PI*u);
       q.y+=.021*cos(phase+u*PI*2)*sin(PI*u);
       points.push(q);

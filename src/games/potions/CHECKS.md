@@ -10,14 +10,24 @@ npm test
 npm run build
 ```
 
-### Standalone oak
+### Wetlands with the left-bank oak and floating bottles
+
+- One PlayWall scene based on `9568206d63fd`. The restored wetlands use a right-hand berth and a narrower post. The original sculpt, foliage and collecting pool move together. Check the three standard openings with a clear sight line to the skiff. Test that the ripples stay below the glass through all tier changes.
+- Passed all 69 Potion Pour tests and 196 project tests, including skiff colour, recall, post contact, uniform hollow fit, glass bounds, late loads, active pours and Home. The suites overlap. The production build passed with Vite’s large chunk warning.
+- Two internal WebGL2 checks showed the opening and the second delivery on Hero. The latter included the full overhead canopy, seven playable bottles and harvests in flight. The desktop renderer submitted 122 calls and 341,472 triangles for that eye. These counts cannot establish Quest frame pacing.
+- In a separate 66-layout sweep, including a narrow portrait wall and a 31 cm depth stress case, the mature vines used at most 58,371 vertices. Minimum sampled separation from the swept fruit centre line was 58.4 mm. The sampled vines cleared the playable glass envelope through the two eye-height limits.
+- Desktop WebGL2 with simulated input ran Pocket, Compact and Hero with no scan, a shallow scan and a roomy scan. Each transferred two units, undid the pour, reached eight bottles, advanced during harvest and re-entered cleanly. Unscanned sessions reached level 22 with ten deliveries each. Scanned sessions reached level 15 with four each. All 54 deliveries matched the harvested colours and the minimum gap was 23.5 seconds. No pending jobs remained after settling.
+- Across 216 simulated views, the Home ring, cord and socket retained all sampled pixels. Checks covered three leans, both eyes, rest and three full 24 cm pulls. A final recheck on the three openings repeated 72 views and verified submission of the boat in both eyes at each lean during the first delivery. With the oak GLB blocked, Hero reached level 12 using the fallback, including three deliveries, 24 clear Home views and a clean re-entry.
+- On Quest 3, check actual two-hand tracking, the returning bottles, empty glass against sky and water, tree proportions, boat visibility from seated heights, ceiling comfort and sustained frame pacing during simultaneous harvests.
+
+### Standalone oak (previous release)
 
 - Restore the intact oak from `36d0b0b9e42b` with passthrough between its branches. The wetlands and slate releases below are historical. All 65 active Potion Pour tests, 196 project tests and the production build passed. The suites overlap. Four tests specific to the retired boat, landing and open channel were removed.
 - Across 88 width and height pairs the fitted PP15 positions, normals, tangents, UVs, cambium and indices matched the pre-wetland tree exactly. The 66-layout vine sweep found 53.2 mm minimum sampled distance from the presented vial centre line.
 - Offscreen WebGL2 views at entry and after ten solves showed a continuous trunk and transparent space around the tree. Pocket, Compact and Hero each reached rack 15 with a simulated two-unit pour and undo, eight glasses, active play during harvest, four deliveries and no pending jobs after settling. The ring, cord and socket retained every sampled pixel in 72 simulated eye views including full 24 cm pulls.
 - Confirm contrast against real rooms, hand tracking, stereo clearance and sustained frame pacing on Quest 3.
 
-### Secret Wetlands (retired)
+### First Secret Wetlands test (previous release)
 
 - The first wetland test uses `36d0b0b9e42b` and the supplied scene at `7ff7ca6`. The stone kit and cave are retired. The older measurements below describe previous releases. The game suite passed 69 tests, the project suite passed 196 tests and the production build passed. The suites overlap.
 - The wetland tests checked the skiff loop, two voyages, cancellation, finite scenery buffers, the timber landing and the view through the loaded branches from both eyes. A separate 88-layout sweep checked the root jet, crystal swing and landing with 58 mm of headroom. The 66-layout vine sweep kept every sampled vertex at least 51.1 mm from the presented vial centre line.

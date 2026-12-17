@@ -4,6 +4,7 @@ import {
 } from '@iwsdk/core';
 import { HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
 import { homeSight } from './home-sight.js';
+import { bankOak, climbingLimb, MASTER_W, MASTER_H } from './bank-oak.js';
 import { growOak } from './grotto-oak.js';
 import { reliefField } from './grotto-relief.js';
 import { undergrowth } from './grotto-ferns.js';
@@ -11,7 +12,8 @@ import { OAK, ORCHARD_SPILL } from './oak-material.js';
 import { treeGarden } from './tree-garden.js';
 import { WINDOW_LIGHT } from './lighting.js';
 
-export function dressWindow(room,w,h,magic,space) {
+export function dressWindow(room,width,height,magic) {
+  const w=MASTER_W,h=MASTER_H,space=null;
   const xyz=[],uv=[],index=[],tint=[];
   growOak(w,h,space,xyz,uv,index,tint);
   // Keep structural faces separate, even when all surfaces share one draw.
@@ -26,6 +28,7 @@ export function dressWindow(room,w,h,magic,space) {
   geo.setIndex(index);
   geo.userData.barkIndex=new Uint32Array(contact);
   geo.computeVertexNormals();
+  bankOak(width,height).place(geo);
   const mat=new ShaderMaterial({
     side:DoubleSide,
     uniforms:{...magic},
@@ -82,7 +85,9 @@ export function dressWindow(room,w,h,magic,space) {
   });
   const edge=new Mesh(geo,mat);
   edge.name='Procedural oak';
-  room.add(edge);
-  if(w<1.1) homeSight(room,magic)(edge);
+  const limb=new Mesh(climbingLimb(width,height),mat);
+  limb.name='Climbing oak limb';
+  room.add(edge,limb);
+  homeSight(room,magic)(edge);
   return {wood:geo,edge};
 }

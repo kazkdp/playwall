@@ -15,7 +15,7 @@ export const ORCHARD_SPILL = /* glsl */ `
 export const OAK = /* glsl */ `
   uniform sampler2D oakGrain;
   uniform vec3 heartCentre,nectarLight;
-  uniform vec4 rackBands[3];
+  uniform float treeScale;
   uniform vec2 wallSize;
   varying vec3 pos,face,eyeRay,reflected;
 
@@ -46,14 +46,9 @@ export const OAK = /* glsl */ `
     wood=mix(wood,vec3(.061,.117,.021)*(.56+flecks.r),green*.88);
     vec3 c=wood*light*(shade+fire);
     c+=vec3(.038,.024,.012)*sun*sun*high*high;
-    for(int i=0;i<3;i++) {
-      vec4 band=rackBands[i];
-      vec2 d=abs(pos.xy-band.xy);
-      c*=1.-band.w*(1.-smoothstep(.0,.056,d.y))*(1.-smoothstep(.71*band.z,band.z+.035,d.x));
-    }
     // Worn end grain at the rolled lip. The inner wall catches the
     // changing potion colour. Keep the surrounding bark continuous.
-    vec3 h=pos-heartCentre;
+    vec3 h=(pos-heartCentre)/treeScale;
     if(dot(h,h)<.036) {
       float r=length(h.xz/vec2(.078,.060));
       float cut=1.-smoothstep(.003,.046,abs(h.y));

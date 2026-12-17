@@ -3,33 +3,35 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {
-  Box3, Group, Mesh, MeshBasicMaterial,
+  Box3, DoubleSide, Group, Mesh, MeshBasicMaterial, Raycaster,
   SRGBColorSpace, Texture, Triangle, Vector3,
 } from 'three';
 import { gardenPaths, growGarden, homeLane } from './vines.js';
 import { computeRackLayout } from './layout.js';
 import { fittedGarden } from './grotto-ferns.js';
-import { fitOak, oakAnchors, oakFlights, oakMapping } from './oak-fit.js';
+import { fitOak, oakAnchors } from './oak-fit.js';
 import { wallFit } from './wall-fit.js';
+import { bankOak, canopyFrame, climbingLimb, MASTER_W, MASTER_H } from './bank-oak.js';
+import { wetlandFit } from './wetlands/passage.js';
 import { dressWindow } from './living-edge.js';
 import { stageOak } from './grotto-assets.js';
 
 const sizes=[[1.85,1.30],[1.1,.66],[.6,.4],[1.1,.54],[.7,1.6],[2.8,.4],
   [.6,1.8],[2.8,1.8],[.819,.639],[.82,.639],[.82,.64],[1.34,.92]];
 
-test('oak fit keeps all four lining rings rigid, including at tier changes',()=>{
-  const master=new Vector3(...wallFit(1.85,1.3).heart);
+test('the left bank scales the four lining rings and nectar pool together',()=>{
+  const master=new Vector3(...wallFit(MASTER_W,MASTER_H).heart);
   for(const [w,h] of sizes) {
-    const map=oakMapping(w,h);
-    const centre=new Vector3(...wallFit(w,h).heart);
+    const bank=bankOak(w,h);
     for(const [r,y] of [[.76,-.058],[.902,-.025],[.981,-.008],[1.035,.002]]) {
       for(let i=0;i<56;i++) {
         const a=i*Math.PI/28;
         const p=new Vector3(.078*r*Math.cos(a),y,.06*r*Math.sin(a));
-        assert.ok(map(p.clone().add(master)).distanceTo(p.add(centre))<1e-10);
+        const onWood=bank.point(...p.clone().add(master).toArray());
+        const inPool=p.multiplyScalar(bank.scale).add(bank.heart);
+        assert.ok(onWood.distanceTo(inPool)<1e-10);
       }
     }
-    assert.ok(Math.abs(map(new Vector3(0,-.65,0)).y+h/2)<1e-10);
   }
 });
 
@@ -37,7 +39,12 @@ test('fitted oak stays grounded below a low ceiling and keeps a single connected
   const source=(await models('TreeHero')).get('Oak');
   for(const [w,h] of sizes) {
     const space={ceilY:h/2+.12};
-    const oak=fitOak(source,w,h,space);
+    const oak=fitOak(source);
+    const anchors=oakAnchors(oak);
+    assert.ok(anchors.socket(-.425,.582) && anchors.socket(.53,.603));
+    assert.ok(anchors.contact(0,0));
+    assert.equal(anchors.contact(MASTER_W,0),null);
+    bankOak(w,h).place(oak);
     // PP15 has no detached foliage. Every triangle belongs to the wood.
     assert.equal(oak.userData.barkIndex.length,source.index.count);
     const gap=oak.boundingBox.min.y+h/2;
@@ -51,13 +58,6 @@ test('fitted oak stays grounded below a low ceiling and keeps a single connected
       assert.ok(Math.abs(n.dot(t))<1e-5 && Math.abs(t.lengthSq()-1)<1e-5);
       assert.equal(Math.abs(tangent.getW(i)),1);
     }
-    const anchors=oakAnchors(oak,w,h,space,new Vector3(w/2+.045,0,.055));
-    assert.ok(anchors.lamps.every(Boolean) && anchors.crystals.every(c=>c.base));
-    for(const side of [-1,1]) for(const kind of ['side','wall','crest','spray']) {
-      for(const x of [.05,.27]) assert.ok(anchors.shoot(side,kind,x*w),[w,h,kind,x,side].join(' '));
-    }
-    assert.ok(anchors.contact(0,0),'the trunk supports the centre of the rack');
-    assert.equal(anchors.contact(w,0),null);
   }
 });
 
@@ -80,7 +80,7 @@ test('atomic oak load keeps the fallback on failure and cannot resurrect a dispo
   for(const mode of ['missing','failed','partial','corrupt','no frame','unseated','exit','late','seat failure']) {
     const room=new Group(),edge=new Mesh(),fallback=edge.geometry;
     room.add(edge);
-    const w=1.85,h=1.3,fit=oakFlights(w,h);
+    const w=1.85,h=1.3;
     const magic={home:{value:new Vector3(.97,0,.055)},bakedOak:{value:false}};
     const oak=source.clone();
     if(mode==='unseated') oak.scale(.1,1,1);
@@ -101,7 +101,7 @@ test('atomic oak load keeps the fallback on failure and cannot resurrect a dispo
       if(mode==='seat failure' && wood!==edge.geometry) throw Error('bad fit');
     }};
     const url=mode==='missing'?null:'oak';
-    const op=stageOak(assets,url,{room,edge,fit,vines,magic,w,h});
+    const op=stageOak(assets,url,{room,edge,vines,magic,w,h});
     if(mode==='exit') op.dispose();
     assert.equal(room.children.length,1);
     assert.equal(magic.bakedOak.value,false);
@@ -114,7 +114,7 @@ test('atomic oak load keeps the fallback on failure and cannot resurrect a dispo
     assert.equal(seat===fallback,!installed);
     if(installed) {
       assert.equal(released,0);
-      assert.equal(fit.anchors.oak.wood,seat);
+      assert.equal(room.getObjectByName('Living oak').geometry,seat);
     }
     op.dispose();
     await Promise.resolve();
@@ -144,40 +144,58 @@ function unobstructed(geo,boxes,label) {
   }
 }
 
-test('oak keeps its hardware clear of the rack, jet and courier launch',async()=>{
+test('wetland oak keeps its hardware clear of the rack, jet and courier landing',async()=>{
   const source=(await models('TreeHero')).get('Oak');
   for(const [w,h] of sizes) {
-    const id=w+' × '+h,fit=oakFlights(w,h),home=new Vector3(w/2+.045,0,.055);
-    const oak=fitOak(source,w,h),a=oakAnchors(oak,w,h,null,home);
-    const garden=fittedGarden(w,h,null,a);
-    assert.ok(a.lamps.every(Boolean),id);
+    const id=w+' × '+h,fit=wetlandFit(w,h);
+    const bank=bankOak(w,h);
+    const oak=fitOak(source);
+    const master=oakAnchors(oak);
+    const garden=bank.place(fittedGarden(MASTER_W,MASTER_H,null,master));
+    bank.place(oak);
+    const a=canopyFrame(w,h);
+    const limb=climbingLimb(w,h);
+    assert.ok(oak.boundingBox.max.x<-.12*w && Math.abs(oak.boundingBox.min.y+h/2)<.001);
     const swept=a.crystals.map(({base,hook})=>{
       assert.ok(base && base.z<hook.z,id);
       // The swing is limited to .12 rad plus an 11 mm stone radius.
       return new Box3().setFromCenterAndSize(hook.clone().add(new Vector3(0,-.034,0)),
         new Vector3(.038,.072,.024));
     });
-    const jet=new Box3().setFromCenterAndSize(a.heart.clone().add(new Vector3(0,.07,0)),
-      new Vector3(.088,.14,.088));
-    const launch=new Box3().setFromCenterAndSize(new Vector3(...fit.anchors.rightFlight).add(new Vector3(0,.026,0)),
+    const jet=new Box3().setFromCenterAndSize(bank.heart.clone().add(new Vector3(0,.07,0)),
+      new Vector3(.066*bank.scale,.14,.066*bank.scale));
+    const landing=new Box3().setFromCenterAndSize(new Vector3(...fit.roost.nest).add(new Vector3(0,.026,0)),
       new Vector3(.051,.058,.05));
-    for(const geo of [oak,garden]) unobstructed(geo,[jet,launch,...swept],id);
+    for(const geo of [oak,garden]) unobstructed(geo,[jet,landing,...swept],id);
     for(const eye of [-2,2]) for(let n=3;n<=8;n++) {
-      const {slots,tiers}=computeRackLayout(n,w,h,eye);
-      for(const tier of tiers) for(const side of [-1,1]) {
-        const x=(tier.xMin+tier.xMax)*.5+side*.36*(tier.xMax-tier.xMin+2*tier.pad);
-        const limit=.55*wallFit(w,h).radius;
-        const peg=a.peg(Math.max(-limit,Math.min(limit,x)),
-          Math.max(tier.y-.114*tier.scale-.0225,.038-h/2));
-        assert.ok(peg,id);
-      }
+      const {slots}=computeRackLayout(n,w,h,eye);
       for(const {x,y,z,scale} of slots) {
         const glass=new Box3().setFromCenterAndSize(new Vector3(x,y+.011*scale,z),
           new Vector3(.075*scale,.25*scale,.075*scale));
         assert.ok(!swept.some(box=>box.intersectsBox(glass)),id);
+        for(const g of [oak,garden,limb]) {
+          if(!g.boundingBox) g.computeBoundingBox();
+          assert.ok(!g.boundingBox.intersectsBox(glass),id);
+        }
       }
     }
   }
+});
+
+test('both eyes can see the handoff through the loaded oak across the three standard openings',async()=>{
+  const source=(await models('TreeHero')).get('Oak');
+  const material=new MeshBasicMaterial({side:DoubleSide}),ray=new Raycaster();
+  for(const [w,h] of sizes.slice(0,3)) {
+    const {perch}=wetlandFit(w,h).destination;
+    const wood=new Mesh(bankOak(w,h).place(fitOak(source)),material);
+    for(const x of [-.28,0,.28]) for(const eye of [-.032,.032]) for(const z of [1.1,1.55]) {
+      const origin=new Vector3(x+eye,.12,z);
+      ray.set(origin,perch.clone().sub(origin).normalize());
+      assert.equal(ray.intersectObject(wood).length,0,'blocked delivery at '+[w,h,x,eye,z]);
+    }
+    wood.geometry.dispose();
+  }
+  material.dispose();
 });
 
 test('late oak fitting preserves every joint, tangent and active harvest across repeated swaps',async()=>{
@@ -189,17 +207,17 @@ test('late oak fitting preserves every joint, tangent and active harvest across 
     const vines=growGarden(room,paths,magic,null);
     const geo=room.getObjectByName('Bellflower vines').geometry;
     const {position,joint}=geo.attributes;
-    const oak=fitOak(source,w,h),anchors=oakAnchors(oak,w,h,null,home);
+    const oak=bankOak(w,h).place(fitOak(source));
     const {wood:fallback}=dressWindow(room,w,h,magic,null);
     const routes=paths.flatMap(path=>path.shoots.map(s=>s.route).filter(Boolean));
     const ends=()=>routes.map(route=>[route.split,route.getPointAt(0),route.getPointAt(1)]);
     vines.seat([fallback]);
     const before=position.array.slice(),joints=joint.array.slice(),tips=ends(),count=geo.drawRange.count;
     const progress=magic.unfurled.value.slice();
-    vines.seat([oak],anchors);
+    vines.seat([oak]);
     const centres=joint.array.slice(),vertices=position.array.slice();
     const directRoom=new Group(),direct=growGarden(directRoom,gardenPaths(w,h),magic,null);
-    direct.seat([oak],anchors);
+    direct.seat([oak]);
     const fitted=directRoom.getObjectByName('Bellflower vines').geometry.attributes;
     assert.deepEqual(vertices,fitted.position.array);
     assert.deepEqual(centres,fitted.joint.array);
@@ -207,7 +225,7 @@ test('late oak fitting preserves every joint, tangent and active harvest across 
     vines.seat([fallback]);
     assert.deepEqual(position.array,before);
     assert.deepEqual(joint.array,joints);
-    vines.seat([oak],anchors);
+    vines.seat([oak]);
     assert.deepEqual(position.array,vertices);
     assert.deepEqual(joint.array,centres);
     for(const route of routes) for(let i=0;i<=64;i++) {
