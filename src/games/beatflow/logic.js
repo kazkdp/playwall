@@ -13,24 +13,27 @@ export function setBpm(bpm) { BPM = bpm; BEAT = 60 / bpm; BAR = 4 * BEAT; }
 export const HALF_W = 0.52;       // targets stay within ±0.52 m of the player's centre
 export const RAIL_TOP = 0.08;     // melody rails: from eye - 0.08 ...
 export const RAIL_LOW = 0.36;     // ... down to eye - 0.36 (chest and shoulders)
-export const DRUM_DROP = 0.40;    // taiko orbs at eye - 0.40 (waist-high slap)
-export const CLAP_DROP = 0.20;    // gold clap drop at eye - 0.20
+export const DRUM_DROP = 0.22;    // chest-high default drum target (no low hip plunge!)
+export const CLAP_DROP = 0.16;    // gold clap drop at eye - 0.16 (upper chest)
 export const PERSONAL = 0.58;     // targets meet the player on this shell round the eye
 export const MIN_REACH = 0.32;    // ... but always at least this far in front
 export const CAPTURE = 0.18;      // a hand within 18 cm of a rail rides it
 export const LEAD_BEATS = 6;      // things launch deep in the tunnel 6 beats before they reach you
 export const SPAWN_Z = -7;        // the launch ring, 7 m behind the glass
-export const V_NEAR = 0.6;        // m/s as things reach the player (they glide in fast and slow down)
+export const V_NEAR = 0.6;        // m/s for rails as they reach the player
+export const ORB_V = 1.75;        // m/s steady near-field glide for strike toys (zero optical droop!)
 export const HIT_LINE = 1.3;      // the Hit Line on the floor, 1.3 m out from the wall
 export const LANE = 0.28;         // floor lanes: centres 28 cm left and right of the player's centre
 const CLAP_WINDOW = 0.25;  // both hands into the clap drop within 250 ms
-export const DRUM_R = 0.085, CLAP_R = 0.15;
+export const DRUM_R = 0.092, CLAP_R = 0.15, CHIME_R = 0.098, SWIPE_R = 0.13, STRETCH_R = 0.115;
 export const HIGH_KEY = 'playwall_beatflow_highscore';
 
 const clamp01 = x => x < 0 ? 0 : x > 1 ? 1 : x;
 // normalised authoring units -> metres. nx -1..1 across the lane, ny 0 (low) .. 1 (high)
 export const laneX = (cx, nx) => cx + nx * HALF_W;
 export const railY = (base, ny) => base - RAIL_LOW + (RAIL_LOW - RAIL_TOP) * clamp01(ny);
+// Varied height tiers for 3D chimes, chest drums, swipes & stretches (chest up to sky-arc)
+export const targetY = (base, ny = 0.22, scale = 1) => base + (-0.30 + 0.38 * clamp01(ny)) * scale;
 
 // ---- flow: a streak of hits climbs five flow levels ----
 const FLOW_STEPS = [0, 6, 16, 32, 56];
@@ -42,7 +45,7 @@ export function flowLevel(streak) {
 export const multFor = streak => 1 + flowLevel(streak);
 // A miss never ends anything: the streak only halves (no buzzer, the music plays on).
 export const missStreak = s => Math.floor(s / 2);
-export const POINTS = { ride: 5, drum: 10, perfect: 5, clap: 50, duck: 25, curtain: 15, tile: 10, stomp: 15, jump: 25, pad: 40 };
+export const POINTS = { ride: 5, drum: 10, chime: 15, swipe: 20, stretch: 45, perfect: 5, clap: 50, duck: 25, curtain: 15, tile: 10, stomp: 15, jump: 25, pad: 40 };
 
 // ---- rails: Catmull-Rom through authored keypoints [[beat, nx, ny], ...] ----
 // b: beats since the rail's start. Writes {x: nx, y: ny} into out (clamped at the ends).
@@ -89,8 +92,67 @@ export function aheadFor(hz, z, k) {
   const s = k > 1e-6 ? (-V_NEAR + Math.sqrt(V_NEAR * V_NEAR + 4 * k * d)) / (2 * k) : d / V_NEAR;
   return s / BEAT;
 }
+// Steady-velocity near-field approach for strike toys (drums, chimes, swipes, stretch):
+// glides at a crisp constant ORB_V through the final 2.6 beats so targets never stall or
+// optically drop in front of the player, while still launching from SPAWN_Z at LEAD_BEATS.
+export function orbDepthAt(hz, ahead) {
+  const s = ahead * BEAT;
+  if (s <= 0) return hz - ORB_V * 0.55 * s;
+  const sLin = 2.6 * BEAT;
+  if (s <= sLin) return Math.max(SPAWN_Z, hz - ORB_V * s);
+  const sMax = LEAD_BEATS * BEAT;
+  const zLin = hz - ORB_V * sLin;
+  const remT = Math.max(0.01, sMax - sLin);
+  const remD = Math.max(0, zLin - SPAWN_Z);
+  const u = Math.min(1, (s - sLin) / remT);
+  const vNorm = Math.min(remD, ORB_V * remT);
+  const extra = Math.max(0, remD - vNorm);
+  return Math.max(SPAWN_Z, zLin - vNorm * u - extra * u * u);
+}
 // 0 at the launch ring, 1 once it has come well out of it
 export const emerge = z => clamp01((z - SPAWN_Z) / 1.2);
+
+// ---- Directional Wide Swipes & Disco Sky-Punches ----
+const INV_SQRT2 = Math.SQRT1_2;
+export function swipeDirVec(dir = 'out', hand = 'R', out = { x: 1, y: 0 }) {
+  const s = hand === 'L' ? -1 : 1;
+  if (dir === 'up') { out.x = 0; out.y = 1; }
+  else if (dir === 'diagUp') { out.x = s * INV_SQRT2; out.y = INV_SQRT2; }
+  else if (dir === 'cross') { out.x = -s * 0.866; out.y = 0.5; }
+  else if (dir === 'down') { out.x = 0; out.y = -1; }
+  else { out.x = s; out.y = 0; } // 'out' wide wing sweep!
+  return out;
+}
+// Forgiving ~67° directional alignment check (kids & adults both feel crisp swing control)
+export function swipeAligned(vx, vy, vz, dirX, dirY, minSpeed = 0.24) {
+  const spd2 = vx * vx + vy * vy + vz * vz;
+  if (spd2 < minSpeed * minSpeed) return false;
+  const planar = Math.hypot(vx, vy);
+  if (planar < minSpeed * 0.65) return false;
+  return (vx * dirX + vy * dirY) / planar >= 0.38;
+}
+
+// ---- Arm-Spread Stretch Beams (normalized 0..1 wingspan progress) ----
+export function stretchProgress(L, R, eyeY, style = 'wide', scale = 1) {
+  if (!L || !R) return 0;
+  const s = Math.max(0.68, scale);
+  const dx = Math.abs(R.x - L.x);
+  const dy = R.y - L.y;
+  const sep = Math.hypot(dx, dy);
+  if (style === 'sunburst') {
+    const wide = clamp01((dx - 0.22 * s) / (0.60 * s));
+    const lift = clamp01((((L.y + R.y) * 0.5) - (eyeY - 0.22 * s)) / (0.28 * s));
+    return clamp01(wide * 0.65 + lift * 0.35);
+  }
+  if (style === 'diagL' || style === 'diagR') {
+    const dirSign = style === 'diagR' ? 1 : -1;
+    const tiltBonus = clamp01((dy * dirSign) / (0.34 * s));
+    const baseSep = clamp01((sep - 0.26 * s) / (0.62 * s));
+    return clamp01(baseSep * 0.78 + tiltBonus * 0.22);
+  }
+  // 'wide': classic open-wings horizontal spread
+  return clamp01((dx - 0.24 * s) / (0.62 * s));
+}
 // Floor tiles: is the player in the tile's lane (lane -1 left, +1 right; 0 = the
 // launch pad / jump hurdle, anywhere on the runway)? headX live, centreX calibrated.
 export const inLane = (headX, centreX, lane) => lane === 0 ? Math.abs(headX - centreX) < 0.7 : (headX - centreX) * lane > 0.04;

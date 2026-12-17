@@ -28,15 +28,16 @@
 // no post-processing, no Havok physics; all additive glows use GLOW blending
 // from clip.js so Quest passthrough stays crisp.
 import {
-  Group, Mesh, SphereGeometry, TorusGeometry, MeshStandardMaterial, MeshBasicMaterial,
-  Vector3, Quaternion, Matrix4,
+  Group, Mesh, SphereGeometry, TorusGeometry, MeshBasicMaterial,
+  Vector2, Vector3, Quaternion, Matrix4, Ray, Raycaster,
 } from '@iwsdk/core';
 import { RAINBOW } from '../kit.js';
 import { GLOW } from './clip.js';
 import {
-  BEAT, DRUM_DROP, CLAP_DROP, DRUM_R, CLAP_R, SPAWN_Z, POINTS, V_NEAR, HIT_LINE, LANE, STOMP_V,
-  laneX, railY, railAt, hitZ, glideFor, depthAt, aheadFor, emerge, createCalib, stepCalib, inLane, setBpm,
-  floorHitZ, jumpCleared, flowLevel, multFor, missStreak, clapHit, readTrackRecords, saveTrackRecord,
+  BEAT, CLAP_DROP, DRUM_R, CLAP_R, CHIME_R, SWIPE_R, STRETCH_R, SPAWN_Z, POINTS, V_NEAR, HIT_LINE, LANE, STOMP_V,
+  laneX, railY, targetY, railAt, hitZ, glideFor, depthAt, orbDepthAt, aheadFor, emerge, createCalib, stepCalib, inLane, setBpm,
+  floorHitZ, jumpCleared, swipeDirVec, swipeAligned, stretchProgress,
+  flowLevel, multFor, missStreak, clapHit, readTrackRecords, saveTrackRecord,
 } from './logic.js';
 import { buildSong } from './patterns.js';
 import { createBeatAudio, TRACKS } from './audio.js';
@@ -50,6 +51,8 @@ import { createHandGlow } from './hand-glow.js';
 import { createPoseGates, REF_EYE_H, bodyScale } from './poses.js';
 import { createPopups } from './popups.js';
 import { createSongSelect, createFinishStars } from './song-select.js';
+import { createDanceToys } from './toys.js';
+import { createStudioMaterials } from './studio-mats.js';
 
 const CYAN = 0x00f0ff, MAGENTA = 0xff2bd6, GOLD = 0xffc830;
 const HAND_HEX = { left: CYAN, right: MAGENTA };
@@ -106,33 +109,34 @@ export default {
 
     // ---- room ----
     const clip = m => win.windowClip(m);
+    const studio = createStudioMaterials(win, clip);
     const rails = createRails(free, clip);
-    const poseGates = createPoseGates(free, clip);
+    const poseGates = createPoseGates(free, win, studio);
     const popups = createPopups(free, clip);
-    const songOrbs = createSongSelect(free, win, TRACKS);
-    const finishStars = createFinishStars(free, clip);
+    const songOrbs = createSongSelect(free, win, TRACKS, studio);
+    const finishStars = createFinishStars(free, clip, studio);
+    const toys = createDanceToys(free, win, studio);
     const ribbons = { left: createRibbon(free, CYAN), right: createRibbon(free, MAGENTA) };
     const fx = createFx({ free, floor: () => floorY, clip });
     const audio = createBeatAudio({ parent: free, listener });
 
-    // Gold Clap Drop centerpiece: glossy orb + two counter-tilting celestial halo rings
-    const clapGeo = new SphereGeometry(1, 32, 22);
-    const clapMat = clip(new MeshStandardMaterial({ color: 0xffd044, emissive: 0xff9a00, emissiveIntensity: 0.78, roughness: 0.12, metalness: 0.55 }));
-    const clapMesh = new Mesh(clapGeo, clapMat); clapMesh.visible = false; free.add(clapMesh);
-    const clapRingGeo = new TorusGeometry(1.38, 0.036, 8, 36);
-    const clapRingMat = clip(new MeshBasicMaterial({ color: 0xffe488, transparent: true, ...GLOW, depthWrite: false, toneMapped: false }));
-    const clapRingA = new Mesh(clapRingGeo, clapRingMat);
-    const clapRingB = new Mesh(clapRingGeo, clapRingMat);
-    clapRingA.rotation.x = Math.PI * 0.34;
-    clapRingB.rotation.x = -Math.PI * 0.34; clapRingB.rotation.y = Math.PI * 0.5;
-    clapMesh.add(clapRingA, clapRingB);
+    // Gold Clap Drop ("The Power Circle"): Radiant Liquid-Gold Beat Orb + ONE single slender glowing gold halo ring
+    const clapMesh = new Group(); clapMesh.visible = false; free.add(clapMesh);
+    const clapGeo = new SphereGeometry(1, 34, 24);
+    const clapMat = studio.createLiquidJewel(0xffd23f, 0xfff5b8);
+    const clapShell = new Mesh(clapGeo, clapMat); clapShell.renderOrder = 7;
+    const clapRingGeo = new TorusGeometry(1.26, 0.032, 12, 48);
+    const clapRingMat = clip(new MeshBasicMaterial({ color: 0xffe478, transparent: true, opacity: 0.82, ...GLOW, depthWrite: false, toneMapped: false }));
+    const clapRing = new Mesh(clapRingGeo, clapRingMat);
+    clapRing.renderOrder = 7;
+    clapMesh.add(clapShell, clapRing);
 
     // ---- state ----
     let records = readTrackRecords(storage(), TRACKS.length);
     songOrbs.setRecords(records);
     const state = {
       phase: 'select', score: 0, streak: 0, best: records[0]?.best ?? 0, flow: 0, newBest: false, progress: 0,
-      section: 'idle', hits: 0, misses: 0, rideBeats: 0, ducks: 0, claps: 0, overT: 0,
+      section: 'idle', hits: 0, misses: 0, rideBeats: 0, ducks: 0, claps: 0, swipes: 0, stretches: 0, chimes: 0, overT: 0,
       tiles: 0, stomps: 0, jumps: 0, launches: 0, track: TRACKS[0].name, instrument: TRACKS[0].instrument,
       energy: 85, energyFlash: 0, lowPulse: 0, stars: 0,
     };
@@ -490,89 +494,104 @@ export default {
       hud.mesh.scale.setScalar(1 + hudPop * 0.06);
     }
 
-    function drumPos(ev, out) {
+    const _sDir = { x: 1, y: 0 };
+    const _stL = new Vector3(), _stR = new Vector3(), _stMid = new Vector3();
+
+    // Diegetic in-object timing curve: smooth core charge over final 1.35 beats + crisp lock-in detent on the beat
+    function chargeOf(ahead) {
+      if (ahead <= 0) return 1;
+      if (ahead >= 1.35) return 0;
+      const u = 1 - ahead / 1.35;
+      return u * u * (3 - 2 * u);
+    }
+    function lockOf(ahead, winHalf) {
+      const a = Math.abs(ahead);
+      if (a >= winHalf) return 0;
+      const u = 1 - a / winHalf;
+      return u * u * (3 - 2 * u);
+    }
+
+    function padTarget(ev, out) {
       const rs = reachScale();
       const x = eye.x + (laneX(eye.x, ev.nx) - eye.x) * rs;
-      const y = eye.y - DRUM_DROP * rs;
+      const y = targetY(eye.y, ev.ny ?? (ev.kind === 'chime' ? 0.55 : 0.22), rs);
       const hz = eye.z + (hitZ(eye, x, y) - eye.z) * (0.82 + 0.18 * rs);
-      const late = beatNow - ev.t;
-      const z = late <= 0 ? depthAt(hz, -late, gk) : Math.min(hz + late * BEAT * V_NEAR * 0.6, eye.z - 0.32);
-      return out.set(x, y, z);
+      return out.set(x, y, hz);
     }
+    function drumPos(ev, out) {
+      padTarget(ev, out);
+      const hz = out.z;
+      const late = beatNow - ev.t;
+      out.z = late <= 0 ? orbDepthAt(hz, -late) : Math.min(hz + late * BEAT * 0.9, eye.z - 0.30);
+      return out;
+    }
+    // Handles both Chest-Height 3D Angled Drum Pads ('drum') & Varied-Height Crystal Chime Arcs ('chime')
     function updateDrum(ev) {
+      const isChime = ev.kind === 'chime';
       const hex = HAND_HEX[ev.hand === 'L' ? 'left' : 'right'];
-      drumPos(ev, _p);
+      padTarget(ev, _to);
+      const hz = _to.z;
+      const late = beatNow - ev.t;
+      _p.set(_to.x, _to.y, late <= 0 ? orbDepthAt(hz, -late) : Math.min(hz + late * BEAT * 0.9, eye.z - 0.30));
+
       if (ev.hit >= 0) {
         const u = (musicT - ev.hit) / 0.25;
         if (u >= 1) { ev.done = true; return; }
-        fx.glow(ev.hx, ev.hy, ev.hz, 0.38 + u * 0.45, 0xffffff, 0.95 * (1 - u));
+        fx.glow(ev.hx, ev.hy, ev.hz, 0.42 + u * 0.48, isChime ? 0xfff2a8 : 0xffffff, 0.95 * (1 - u));
         return;
       }
-      const late = beatNow - ev.t;
       if (ev.missT >= 0) {
-        const u = (musicT - ev.missT) / 0.6;
+        const u = (musicT - ev.missT) / 0.42;
         if (u >= 1) { ev.done = true; return; }
-        fx.orb(ev.hx, ev.hy - u * u * 0.5, ev.hz, DRUM_R * (1 - u * 0.4), 0x5a6070, 1 - u);
+        // Gentle in-place stardust dissolve (NEVER plummets downward!)
+        fx.glow(ev.hx, ev.hy, ev.hz, 0.22 * (1 - u * 0.5), 0x8b7cc8, (1 - u) * 0.55);
         return;
       }
       if (late > 0.55) {
         ev.missT = musicT; ev.hx = _p.x; ev.hy = _p.y; ev.hz = _p.z;
-        // Clean gentle dissolve instead of a harsh miss buzzer
-        fx.sparks(_p.x, _p.y, _p.z, 0x9b88cc, 8, 0.28, 0.018, 0.7, 0.05);
+        fx.sparks(_p.x, _p.y, _p.z, 0x9b88cc, 10, 0.32, 0.018, 0.7, 0.02);
         if (state.phase === 'play' && beatNow >= 10) popups.spawn('oops', _p.x, _p.y + 0.14, _p.z, 0.30, 0.62, 0.14);
-        if (state.phase === 'play') miss(10);
+        if (state.phase === 'play') miss(9);
         return;
       }
       const e = emerge(_p.z), fade = 1;
       if (e <= 0.01) return;
-      const ph = ((beatNow % 1) + 1) % 1, pulse = 1 + 0.11 * Math.max(0, 1 - ph * 4);
-      const sink = late > 0 ? late * 0.08 : 0;
-      const dy = _p.y - sink;
-      const orbR = DRUM_R * e * pulse;
+      const ph = ((beatNow % 1) + 1) % 1, pulse = 1 + 0.10 * Math.max(0, 1 - ph * 4);
+      const baseR = isChime ? CHIME_R : DRUM_R;
+      const orbR = baseR * e * pulse;
       const ahead = ev.t - beatNow;
-      const inHitWin = Math.abs(ahead) <= 0.36;
-      const hitFlash = inHitWin ? (1 - Math.abs(ahead) / 0.36) : 0;
+      const charge = chargeOf(ahead);
+      const lock = lockOf(ahead, 0.38);
+      const inHitWin = lock > 0.01;
 
-      // Glossy drum orb + spinning faceted inner crystal core!
-      fx.orb(_p.x, dy, _p.z, orbR * (1 + hitFlash * 0.08), hex, fade);
-      fx.pearl(_p.x, dy, _p.z, orbR * 0.85, 0xffffff, time * 2.8 + ev.t, 0.45, (0.75 + hitFlash * 0.25) * fade);
-      fx.glow(_p.x, dy, _p.z, orbR * (5 + hitFlash * 1.4), inHitWin ? 0xffe999 : hex, (0.52 + hitFlash * 0.35) * fade);
+      // Sculpted Prismatic Resonator Orb: timing reads cleanly via Internal Core Charge + Gyro Lock-In (zero 2D rings!)
+      toys.pad(_p.x, _p.y, _p.z, e * pulse * (isChime ? 1.06 : 0.96), hex, eye, isChime, lock, time, fade, charge);
+      fx.glow(_p.x, _p.y, _p.z, orbR * (2.1 + lock * 1.1), inHitWin ? 0xffe999 : hex, (0.14 + charge * 0.08 + lock * 0.22) * fade);
+      fx.floorPool(_p.x, _p.z, 0.22 * e, inHitWin ? GOLD : hex, (0.20 + lock * 0.18) * fade);
 
-      // True osu!-style shrinking timing ring: fades in at 4.2 beats out, shrinks smoothly all the way
-      // down to kiss the exact rim of the orb (2.46 * orbR) on the beat, and flashes bright white-gold!
-      if (ahead <= 4.2) {
-        const u = Math.max(0, Math.min(1, ahead / 4.0));
-        const alphaIn = Math.max(0, Math.min(1, (4.2 - ahead) / 0.75));
-        const ringSize = ahead < 0
-          ? orbR * 2.42
-          : orbR * (2.46 + 2.95 * Math.pow(u, 0.85));
-        const ringCol = inHitWin
-          ? mixHex(GOLD, 0xffffff, 0.45 + 0.55 * hitFlash)
-          : (ahead < 0.9 ? mixHex(0xffffff, GOLD, 1 - (ahead - 0.36) / 0.54) : mixHex(hex, 0xffffff, 0.65));
-        const ringLum = (inHitWin ? (1.0 + 0.35 * hitFlash) : (0.24 + 0.68 * (1 - u))) * alphaIn * fade;
-        fx.ring(_p.x, dy, _p.z + orbR * 0.22, ringSize, ringCol, ringLum);
-      }
-      fx.chevron(_p.x, _p.y + DRUM_R * 1.9 - ph * 0.03, _p.z, 0.07 * e, inHitWin ? 0xfff3b0 : 0xffffff, (0.55 + hitFlash * 0.45) * fade);
-      fx.floorPool(_p.x, _p.z, 0.2 * e, inHitWin ? GOLD : hex, (0.28 + hitFlash * 0.22) * fade);
       if (beatNow < ev.t - 0.85) return;
       for (const side of SIDES) {
         const h = H[side];
         if (!h.seen) continue;
         const d = sweepDist(h, _p.x, _p.y, _p.z);
-        const swipe = h.speed >= 0.14 && d <= DRUM_R + 0.12;
-        const tap = h.speed >= 0.05 && d <= DRUM_R + 0.05 && Math.abs(beatNow - ev.t) < 0.28;
+        const swipe = h.speed >= 0.14 && d <= baseR + 0.13;
+        const tap = h.speed >= 0.04 && d <= baseR + 0.06 && Math.abs(beatNow - ev.t) < 0.30;
         if (!swipe && !tap) continue;
         const perfect = Math.abs(beatNow - ev.t) < 0.36;
         ev.hit = musicT; ev.hx = _p.x; ev.hy = _p.y; ev.hz = _p.z;
-        const k = Math.max(0.55, Math.min(1.5, h.speed / 1.4));
-        if (h.vel.lengthSq() > 1e-4) _dir.copy(h.vel).normalize(); else _dir.set(0, -1, 0);
+        const k = Math.max(0.55, Math.min(1.5, h.speed / 1.35));
+        if (h.vel.lengthSq() > 1e-4) _dir.copy(h.vel).normalize(); else _dir.set(0, 0, -1);
         const early = ev.t - beatNow;
-        audio.taiko(_p, perfect, k, early > 0 && early < 0.15 ? audio.timeOf(ev.t * BEAT) : null);
-        // Directional 3D faceted crystal shards + streaks + 3D burst ring + stage mirror flash!
-        fx.shards(_p.x, _p.y, _p.z, hex, Math.round(14 + 14 * k), 1.35 + 0.65 * k, 0.024, 1.25, _dir, 0.72);
-        fx.sparks(_p.x, _p.y, _p.z, hex, Math.round(18 + 20 * k), 0.85 + 0.5 * k, 0.026, 1.3, 0.15, _dir, 0.75);
-        fx.sparks(_p.x, _p.y, _p.z, 0xffffff, Math.round(6 + 8 * k), 0.55 + 0.3 * k, 0.02, 0.6, 0.1, _dir, 0.5);
-        fx.burstRing(_p.x, _p.y, _p.z, _dir.x, _dir.y, _dir.z, 0.05, 0.32 + 0.14 * k, perfect ? 0xffffff : hex, 0.38);
+        if (isChime) {
+          audio.chimeHit(_p, ev.pitch ?? 0, perfect);
+          state.chimes++;
+        } else {
+          audio.taiko(_p, perfect, k, early > 0 && early < 0.15 ? audio.timeOf(ev.t * BEAT) : null);
+        }
+        fx.shards(_p.x, _p.y, _p.z, isChime ? mixHex(hex, GOLD, 0.4) : hex, Math.round(14 + 14 * k), 1.35 + 0.65 * k, 0.024, 1.25, _dir, 0.72);
+        fx.sparks(_p.x, _p.y, _p.z, hex, Math.round(18 + 20 * k), 0.85 + 0.5 * k, 0.026, 1.3, 0.12, _dir, 0.75);
+        fx.sparks(_p.x, _p.y, _p.z, 0xffffff, Math.round(8 + 8 * k), 0.6 + 0.3 * k, 0.02, 0.65, 0.08, _dir, 0.5);
+        fx.burstRing(_p.x, _p.y, _p.z, _dir.x, _dir.y, _dir.z, 0.05, 0.34 + 0.14 * k, perfect ? 0xffffff : hex, 0.38);
         fx.shock(_p.x, _p.z, hex, 0.95 + 0.5 * k, 0.9);
         if (perfect) fx.shock(_p.x, _p.z, 0xffffff, 0.75, 0.6, 0.08);
         tunnel.flash(_p.x, _p.y, _p.z, hex, 1.9 + 0.5 * k);
@@ -580,10 +599,215 @@ export default {
         eq.pulse(hex, 0.95);
         h.buzz?.(Math.min(1, 0.45 + 0.4 * k), 40 + 30 * k);
         h.flash = 1; h.popK = 1; comet(_p, hex, perfect);
-        state.hits++; score(POINTS.drum + (perfect ? POINTS.perfect : 0)); addStreak(1); addEnergy(perfect ? 7 : 5);
-        popups.spawn(perfect ? 'perfect' : 'nice', _p.x, _p.y + 0.14, _p.z, perfect ? 0.38 : 0.32, 0.65, 0.18);
+        state.hits++; score((isChime ? POINTS.chime : POINTS.drum) + (perfect ? POINTS.perfect : 0)); addStreak(1); addEnergy(perfect ? 7 : 5);
+        popups.spawn(perfect ? (isChime ? 'chime' : 'perfect') : 'nice', _p.x, _p.y + 0.14, _p.z, perfect ? 0.38 : 0.32, 0.65, 0.18);
         return;
       }
+    }
+
+    // ---- Directional Wide Swipes & Disco Sky-Punches ----
+    function swipePos(ev, out) {
+      const rs = reachScale();
+      const x = eye.x + (laneX(eye.x, ev.nx) - eye.x) * rs;
+      const y = targetY(eye.y, ev.ny ?? 0.52, rs);
+      const hz = eye.z + (hitZ(eye, x, y) - eye.z) * (0.82 + 0.18 * rs);
+      const late = beatNow - ev.t;
+      const z = late <= 0 ? orbDepthAt(hz, -late) : Math.min(hz + late * BEAT * 0.9, eye.z - 0.30);
+      return out.set(x, y, z);
+    }
+    function updateSwipe(ev) {
+      const hex = HAND_HEX[ev.hand === 'L' ? 'left' : 'right'];
+      const rs = reachScale();
+      const x = eye.x + (laneX(eye.x, ev.nx) - eye.x) * rs;
+      const y = targetY(eye.y, ev.ny ?? 0.52, rs);
+      const hz = eye.z + (hitZ(eye, x, y) - eye.z) * (0.82 + 0.18 * rs);
+      const late = beatNow - ev.t;
+      _p.set(x, y, late <= 0 ? orbDepthAt(hz, -late) : Math.min(hz + late * BEAT * 0.9, eye.z - 0.30));
+      swipeDirVec(ev.dir, ev.hand, _sDir);
+
+      if (ev.hit >= 0) {
+        const u = (musicT - ev.hit) / 0.28;
+        if (u >= 1) { ev.done = true; return; }
+        fx.glow(ev.hx, ev.hy, ev.hz, 0.50 + u * 0.55, 0xffffff, 0.95 * (1 - u));
+        return;
+      }
+      if (ev.missT >= 0) {
+        const u = (musicT - ev.missT) / 0.42;
+        if (u >= 1) { ev.done = true; return; }
+        fx.glow(ev.hx, ev.hy, ev.hz, 0.24 * (1 - u * 0.5), 0x8b7cc8, (1 - u) * 0.55);
+        return;
+      }
+      if (late > 0.62) {
+        ev.missT = musicT; ev.hx = _p.x; ev.hy = _p.y; ev.hz = _p.z;
+        fx.sparks(_p.x, _p.y, _p.z, 0x9b88cc, 10, 0.32, 0.018, 0.7, 0.02);
+        if (state.phase === 'play' && beatNow >= 10) popups.spawn('oops', _p.x, _p.y + 0.14, _p.z, 0.30, 0.62, 0.14);
+        if (state.phase === 'play') miss(9);
+        return;
+      }
+      const e = emerge(_p.z), fade = 1;
+      if (e <= 0.01) return;
+      const ph = ((beatNow % 1) + 1) % 1, pulse = 1 + 0.10 * Math.max(0, 1 - ph * 4);
+      const ahead = ev.t - beatNow;
+      const charge = chargeOf(ahead);
+      const lock = lockOf(ahead, 0.42);
+      const inHitWin = lock > 0.01;
+
+      // Sculpted 3D Crystal Slice Orb: split titanium collar jaws & core charge signal beat lock-in (zero 2D rings!)
+      toys.swipe(_p.x, _p.y, _p.z, e * pulse * 1.04, hex, _sDir.x, _sDir.y, lock, time, fade, charge);
+      const swR = SWIPE_R * e * pulse;
+      fx.glow(_p.x, _p.y, _p.z, swR * (2.0 + lock * 1.0), inHitWin ? 0xffe999 : hex, (0.14 + charge * 0.08 + lock * 0.20) * fade);
+      fx.floorPool(_p.x, _p.z, 0.26 * e, inHitWin ? GOLD : hex, (0.22 + lock * 0.18) * fade);
+
+      if (beatNow < ev.t - 0.90) return;
+      for (const side of SIDES) {
+        const h = H[side];
+        if (!h.seen) continue;
+        const d = sweepDist(h, _p.x, _p.y, _p.z);
+        if (d > SWIPE_R + 0.15) continue;
+        const aligned = swipeAligned(h.vel.x, h.vel.y, h.vel.z, _sDir.x, _sDir.y, 0.22);
+        // Forgiving on-beat pass-through so kids still feel rewarded on big reaches
+        const onBeatTap = d <= SWIPE_R + 0.06 && h.speed >= 0.10 && Math.abs(beatNow - ev.t) < 0.28;
+        if (!aligned && !onBeatTap) continue;
+
+        const perfect = aligned && Math.abs(beatNow - ev.t) < 0.38;
+        ev.hit = musicT; ev.hx = _p.x; ev.hy = _p.y; ev.hz = _p.z;
+        const k = Math.max(0.65, Math.min(1.5, h.speed / 1.25));
+        _dir.set(_sDir.x, _sDir.y, 0.12).normalize();
+        toys.spawnSwipeSplit(_p.x, _p.y, _p.z, hex, _sDir.x, _sDir.y, k * 1.2);
+        audio.swipeHit(_p, k, ev.dir);
+        // Directional air-slash streak + crystal shards + 3D burst ring!
+        fx.tether(_p.x - _sDir.x * 0.28, _p.y - _sDir.y * 0.28, _p.z, _p.x + _sDir.x * 0.42, _p.y + _sDir.y * 0.42, _p.z, 0.055, 0xffffff, 1.15);
+        fx.shards(_p.x, _p.y, _p.z, hex, Math.round(18 + 12 * k), 1.5 + 0.6 * k, 0.025, 1.3, _dir, 0.85);
+        fx.sparks(_p.x, _p.y, _p.z, 0xffffff, 14, 1.1 * k, 0.022, 0.8, 0.05, _dir, 0.85);
+        fx.burstRing(_p.x, _p.y, _p.z, _dir.x, _dir.y, _dir.z, 0.06, 0.42 + 0.14 * k, perfect ? GOLD : hex, 0.42);
+        fx.shock(_p.x, _p.z, hex, 1.2 + 0.4 * k, 0.95);
+        tunnel.flash(_p.x, _p.y, _p.z, hex, 2.2 + 0.5 * k);
+        tunnel.ripple(hex, 1.15 + 0.25 * k);
+        eq.pulse(hex, 1.1);
+        h.buzz?.(Math.min(1, 0.55 + 0.35 * k), 55 + 25 * k);
+        h.flash = 1; h.popK = 1; comet(_p, hex, perfect);
+        state.hits++; state.swipes++; score(POINTS.swipe + (perfect ? POINTS.perfect : 0)); addStreak(1); addEnergy(perfect ? 8 : 6);
+        popups.spawn(perfect ? 'slice' : 'nice', _p.x, _p.y + 0.16, _p.z, perfect ? 0.40 : 0.32, 0.68, 0.20);
+        return;
+      }
+    }
+
+    // ---- Arm-Spread Stretch Beams ("Open Your Wings") ----
+    function stretchAnchors(ev, outL, outR) {
+      const rs = reachScale();
+      const cy = eye.y - 0.14 * rs;
+      const hz = eye.z + (hitZ(eye, eye.x, cy) - eye.z) * (0.84 + 0.16 * rs);
+      const ahead = ev.t - beatNow;
+      const z = ahead > 0 ? orbDepthAt(hz, ahead) : hz;
+      const half = 0.17 * rs;
+      const tilt = ev.style === 'diagR' ? 0.06 * rs : ev.style === 'diagL' ? -0.06 * rs : 0;
+      const upOff = ev.style === 'sunburst' ? 0.04 * rs : 0;
+      outL.set(eye.x - half, cy - tilt + upOff, z);
+      outR.set(eye.x + half, cy + tilt + upOff, z);
+      return hz;
+    }
+    let stretchActive = false, stretchLiveProg = 0;
+    function updateStretch(ev, dt) {
+      const rs = reachScale();
+      const dur = ev.dur ?? 3.5;
+      const hz = stretchAnchors(ev, _stL, _stR);
+
+      if (ev.hit >= 0) {
+        const u = (musicT - ev.hit) / 0.34;
+        if (u >= 1) { ev.done = true; return; }
+        fx.glow(ev.hx, ev.hy, ev.hz, 0.65 + u * 1.1, GOLD, 1.0 * (1 - u));
+        return;
+      }
+
+      const late = beatNow - ev.t;
+      const endBeat = ev.t + dur;
+      if (!ev.caught && late > 1.25) {
+        ev.done = true;
+        fx.sparks((_stL.x + _stR.x) * 0.5, (_stL.y + _stR.y) * 0.5, _stL.z, 0x9b88cc, 14, 0.4, 0.02, 0.75, 0.02);
+        if (state.phase === 'play' && beatNow >= 10) popups.spawn('oops', eye.x, eye.y - 0.02, hz, 0.32, 0.62, 0.14);
+        if (state.phase === 'play') miss(8);
+        return;
+      }
+
+      // Engage both hands once close to the approaching twin grip spheres!
+      if (!ev.caught && beatNow >= ev.t - 0.95 && H.left.seen && H.right.seen) {
+        const dL = sweepDist(H.left, _stL.x, _stL.y, _stL.z);
+        const dR = sweepDist(H.right, _stR.x, _stR.y, _stR.z);
+        const midX = (_stL.x + _stR.x) * 0.5, midY = (_stL.y + _stR.y) * 0.5, midZ = (_stL.z + _stR.z) * 0.5;
+        const dMidL = sweepDist(H.left, midX, midY, midZ);
+        const dMidR = sweepDist(H.right, midX, midY, midZ);
+        const catchR = STRETCH_R + 0.16;
+        if ((dL < catchR && dR < catchR) || (dMidL < catchR + 0.08 && dMidR < catchR + 0.08)) {
+          ev.caught = true;
+          ev.peakProg = 0;
+          audio.lock('left', H.left.p); audio.lock('right', H.right.p);
+          H.left.buzz?.(0.45, 45); H.right.buzz?.(0.45, 45);
+          H.left.flash = H.right.flash = 0.8;
+        }
+      }
+
+      if (ev.caught) {
+        const L = H.left.seen ? H.left.p : _stL;
+        const R = H.right.seen ? H.right.p : _stR;
+        const prog = stretchProgress(L, R, eye.y, ev.style, rs);
+        ev.peakProg = Math.max(ev.peakProg ?? 0, prog);
+        stretchActive = true;
+        stretchLiveProg = Math.max(stretchLiveProg, prog);
+
+        _stMid.set((L.x + R.x) * 0.5, (L.y + R.y) * 0.5, (L.z + R.z) * 0.5);
+        toys.stretch(L.x, L.y, L.z, R.x, R.y, R.z, prog, 1.04, true, time, 1);
+        fx.glow(L.x, L.y, L.z, 0.20 + prog * 0.14, prog > 0.55 ? GOLD : CYAN, 0.24 + prog * 0.28);
+        fx.glow(R.x, R.y, R.z, 0.20 + prog * 0.14, prog > 0.55 ? GOLD : MAGENTA, 0.24 + prog * 0.28);
+        tunnel.flash(_stMid.x, _stMid.y, _stMid.z, prog > 0.5 ? GOLD : CYAN, 0.7 + prog * 1.4);
+        if (Math.random() < dt * (12 + prog * 28)) {
+          fx.sparks(_stMid.x, _stMid.y, _stMid.z, prog > 0.45 ? GOLD : CYAN, 2, 0.55 + prog * 0.6, 0.02, 0.65, 0.05);
+        }
+        if (prog > 0.25 && Math.random() < dt * 14) {
+          H.left.buzz?.(0.18 + prog * 0.45, 22);
+          H.right.buzz?.(0.18 + prog * 0.45, 22);
+        }
+
+        // Full wingspan SNAP or end-of-window generous completion!
+        const fullSnap = prog >= 0.86;
+        const windowDone = beatNow >= endBeat;
+        if (fullSnap || windowDone) {
+          const good = fullSnap || ev.peakProg >= 0.45;
+          ev.hit = musicT; ev.hx = _stMid.x; ev.hy = _stMid.y; ev.hz = _stMid.z;
+          if (good) {
+            audio.stretchSnap(_stMid);
+            fx.shards(L.x, L.y, L.z, CYAN, 20, 1.65, 0.025, 1.35, null, 0);
+            fx.shards(R.x, R.y, R.z, MAGENTA, 20, 1.65, 0.025, 1.35, null, 0);
+            fx.shards(_stMid.x, _stMid.y, _stMid.z, GOLD, 22, 1.85, 0.026, 1.4, null, 0);
+            fx.burstRing(L.x, L.y, L.z, 0, 0, 1, 0.06, 0.48, GOLD, 0.45);
+            fx.burstRing(R.x, R.y, R.z, 0, 0, 1, 0.06, 0.48, GOLD, 0.45);
+            fx.burstRing(_stMid.x, _stMid.y, _stMid.z, 0, 0, 1, 0.08, 0.72, 0xffffff, 0.5);
+            if (fullSnap) fx.confetti(_stMid.x, _stMid.y + 0.15, _stMid.z, 75, 1.5);
+            fx.shock(_stMid.x, _stMid.z, GOLD, 2.1, 1.1);
+            tunnel.wave(GOLD); tunnel.ripple(GOLD, 1.45); tunnel.flash(_stMid.x, _stMid.y, _stMid.z, GOLD, 2.8);
+            eq.flashGold(); eq.pulse(GOLD, 1.3);
+            for (const side of SIDES) { H[side].buzz?.(fullSnap ? 1.0 : 0.65, 95); H[side].flash = 1; H[side].popK = 1; }
+            state.hits++; state.stretches++;
+            score(fullSnap ? POINTS.stretch : Math.round(POINTS.stretch * 0.6));
+            addStreak(fullSnap ? 2 : 1);
+            addEnergy(fullSnap ? 13 : 8);
+            comet(_stMid, GOLD, fullSnap);
+            popups.spawn(fullSnap ? 'spread' : 'nice', _stMid.x, _stMid.y + 0.18, _stMid.z, fullSnap ? 0.46 : 0.34, 0.82, 0.22);
+          } else {
+            ev.done = true;
+            fx.sparks(_stMid.x, _stMid.y, _stMid.z, 0x9b88cc, 14, 0.45, 0.02, 0.7, 0.02);
+            if (state.phase === 'play') miss(6);
+          }
+        }
+        return;
+      }
+
+      // Approaching twin Prismatic Crystal Grip Orbs + braided plasma bridge (zero flat 2D rings!)
+      const e = emerge(_stL.z);
+      if (e <= 0.01) return;
+      toys.stretch(_stL.x, _stL.y, _stL.z, _stR.x, _stR.y, _stR.z, 0, e, false, time, 1);
+      fx.glow(_stL.x, _stL.y, _stL.z, 0.18 * e, CYAN, 0.18);
+      fx.glow(_stR.x, _stR.y, _stR.z, 0.18 * e, MAGENTA, 0.18);
+      fx.floorPool((_stL.x + _stR.x) * 0.5, _stL.z, 0.48 * e, GOLD, 0.26);
     }
 
     function clapPos(out) {
@@ -617,8 +841,9 @@ export default {
     }
     function updateClap(ev, dt) {
       clapPos(_p);
+      const hz = _p.z;
       const ahead = ev.t - beatNow;
-      if (ahead > 0) _p.z = depthAt(_p.z, ahead, gk);
+      if (ahead > 0) _p.z = orbDepthAt(hz, ahead);
       if (ev.hit >= 0) {
         const u = (musicT - ev.hit) / 0.3;
         if (u >= 1) { ev.done = true; return; }
@@ -628,23 +853,28 @@ export default {
       const e = emerge(_p.z);
       if (e <= 0.01) return;
       const ph = ((beatNow % 1) + 1) % 1;
-      const cR = CLAP_R * e * (1 + 0.07 * Math.max(0, 1 - ph * 4));
+      const beatK = Math.max(0, 1 - ph * 4);
+      const charge = chargeOf(ahead);
+      const lock = lockOf(ahead, 0.44);
+      const cR = CLAP_R * e * (1 + 0.06 * beatK + 0.07 * lock);
       clapMesh.visible = true; clapMesh.position.copy(_p);
       clapMesh.scale.setScalar(cR);
-      clapMesh.rotation.y += dt * 1.4;
-      clapRingA.rotation.z += dt * 2.5;
-      clapRingB.rotation.z -= dt * 2.0;
-      clapMat.emissiveIntensity = 0.65 + 0.55 * Math.max(0, 1 - ph * 4);
-      fx.glow(_p.x, _p.y, _p.z, CLAP_R * 6 * e, GOLD, 0.6);
-      // Shrinking gold timing ring kissing the clap orb right on the beat
-      if (ahead <= 4.2) {
-        const u = Math.max(0, Math.min(1, ahead / 4.0));
-        const alphaIn = Math.max(0, Math.min(1, (4.2 - ahead) / 0.75));
-        const ringSize = ahead < 0 ? cR * 2.46 : cR * (2.48 + 2.6 * Math.pow(u, 0.85));
-        const inWin = Math.abs(ahead) <= 0.4;
-        fx.ring(_p.x, _p.y, _p.z + cR * 0.22, ringSize, inWin ? 0xffffff : GOLD, (inWin ? 1.15 : 0.35 + 0.65 * (1 - u)) * alphaIn);
-      }
-      fx.floorPool(_p.x, _p.z, 0.55 * e, GOLD, 0.38);
+
+      // Single slender glowing golden halo ring contracts smoothly toward the orb on the clap beat
+      const tiltRelease = 1 - lock * 0.90;
+      const spin = time * 1.45 + charge * 1.4;
+      clapRing.scale.setScalar(1.12 - charge * 0.08 - lock * 0.04);
+      clapRing.rotation.set(0.38 * tiltRelease, Math.sin(spin) * 0.28 * tiltRelease, spin * 0.85);
+
+      clapMat.uniforms.uTime.value = time;
+      clapMat.uniforms.uBeat.value = beatK;
+      clapMat.uniforms.uCharge.value = charge;
+      clapMat.uniforms.uLock.value = lock;
+      clapMat.uniforms.uHit.value = lock;
+      clapMat.uniforms.uAlpha.value = e;
+      clapRingMat.opacity = (0.54 + charge * 0.22 + lock * 0.24) * e;
+      fx.glow(_p.x, _p.y, _p.z, CLAP_R * (2.6 + lock * 1.2) * e, GOLD, 0.20 + charge * 0.10 + lock * 0.24);
+      fx.floorPool(_p.x, _p.z, 0.48 * e, GOLD, 0.30 + lock * 0.16);
       if (beatNow < ev.t - 0.9) return;
       if (clapTest(ev, _p)) {
         ev.hit = musicT; ev.hx = _p.x; ev.hy = _p.y; ev.hz = _p.z; clapMesh.visible = false;
@@ -760,25 +990,20 @@ export default {
       const emergeScale = 0.78 + 0.22 * e;
       poseGates.draw(ev.poseKey, eye.x, eye.y, floorY, z, emergeScale, fade, kick, time, _pLocks, ev.wob, ev.missFlash);
 
-      // Live stereoscopic 3D target rings mounted 1-to-1 on the floor-anchored body-scaled glass frame
-      const rz = z + 0.015;
+      // Subtle additive golden ignition halos behind the sculpted 3D target rings when locked
+      const rz = z + 0.115 * info.scale * emergeScale;
       const totS = info.scale * emergeScale;
       const p = info.pose;
-      const hRx = eye.x + p.head.dx * totS, hRy = floorY + (REF_EYE_H + p.head.dy + 0.15) * totS;
+      const hRx = eye.x + p.head.dx * totS, hRy = floorY + (REF_EYE_H + p.head.dy + 0.22) * totS;
       const lRx = eye.x + p.left.dx * totS, lRy = floorY + (REF_EYE_H + p.left.dy) * totS;
       const rRx = eye.x + p.right.dx * totS, rRy = floorY + (REF_EYE_H + p.right.dy) * totS;
       const red = ev.missFlash > 0.1;
 
-      fx.ring(hRx, hRy, rz, (0.11 + 0.03 * ev.hLock) * totS, red ? 0xff355e : (ev.hLock > 0.5 ? GOLD : 0xb8f4ff), (0.45 + 0.55 * ev.hLock) * fade);
-      if (!red && ev.hLock > 0.15) fx.glow(hRx, hRy, rz, 0.34 * totS, GOLD, 0.65 * ev.hLock * fade);
+      if (!red && ev.hLock > 0.15) fx.glow(hRx, hRy, rz, 0.36 * totS, GOLD, 0.65 * ev.hLock * fade);
+      if (!red && ev.lLock > 0.15) fx.glow(lRx, lRy, rz, 0.40 * totS, GOLD, 0.72 * ev.lLock * fade);
+      if (!red && ev.rLock > 0.15) fx.glow(rRx, rRy, rz, 0.40 * totS, GOLD, 0.72 * ev.rLock * fade);
 
-      fx.ring(lRx, lRy, rz, (0.13 + 0.04 * ev.lLock) * totS, red ? 0xff355e : (ev.lLock > 0.5 ? GOLD : CYAN), (0.5 + 0.5 * ev.lLock) * fade);
-      if (!red && ev.lLock > 0.15) fx.glow(lRx, lRy, rz, 0.38 * totS, GOLD, 0.7 * ev.lLock * fade);
-
-      fx.ring(rRx, rRy, rz, (0.13 + 0.04 * ev.rLock) * totS, red ? 0xff355e : (ev.rLock > 0.5 ? GOLD : MAGENTA), (0.5 + 0.5 * ev.rLock) * fade);
-      if (!red && ev.rLock > 0.15) fx.glow(rRx, rRy, rz, 0.38 * totS, GOLD, 0.7 * ev.rLock * fade);
-
-      fx.floorPool(eye.x, z, 1.15 * e * info.scale, red ? 0xff355e : (_pLocks.ready > 0.7 ? GOLD : 0x8a7bff), 0.24 * fade);
+      fx.floorPool(eye.x, z, 1.25 * e * info.scale, red ? 0xff355e : (_pLocks.ready > 0.7 ? GOLD : 0x8a7bff), 0.26 * fade);
     }
 
     // ---- Floor Dance toys: bright Left/Right arrow tiles + Knee-High Neon Jump Hurdles ----
@@ -870,17 +1095,9 @@ export default {
         const hCenter = (pad ? 0.26 : 0.23) * rs;
         const tilt = ev.wob > 0 ? Math.sin(time * 38) * 0.09 * ev.wob : 0;
 
-        // Full-width Knee-High Neon Laser Barrier + glowing floor strip + rising ▲▲▲ jump chevrons!
-        fx.hurdle(_p.x, _p.z, w * e, barH * e * pulse, hCenter, barCol, (1.05 + 0.4 * near) * fade, tilt);
-        fx.tile(_p.x, _p.z, w * e, 0.16 * e, barCol, (0.95 + 0.6 * near) * fade);
-        fx.floorPool(_p.x, _p.z, w * 1.35 * e, barCol, (0.6 + 0.3 * near) * fade);
-        const sideX = w * 0.48 * e;
-        fx.shaft(_p.x - sideX, _p.z, 0.18 * e, (pad ? 0.9 : 0.65) * rs * e, barCol, (0.7 + 0.4 * near) * fade);
-        fx.shaft(_p.x + sideX, _p.z, 0.18 * e, (pad ? 0.9 : 0.65) * rs * e, barCol, (0.7 + 0.4 * near) * fade);
-        const liftBob = ((time * 2.4) % 1) * 0.18 * rs;
-        for (const cx of [-0.34, 0, 0.34]) {
-          fx.chevronUp(_p.x + cx * w * e, floorY + hCenter + barH * 0.7 + liftBob, _p.z, 0.13 * e * (1 + 0.25 * near), red ? 0xff355e : 0xfff3b0, (0.65 + 0.35 * near) * fade);
-        }
+        // Sculpted 3D Laser-Gate Jump Hurdle (twin dark emitters + dual plasma beams + 3D rising chevrons!)
+        toys.jumpHurdle(_p.x, floorY, _p.z, w * e, hCenter, barH * e * pulse, barCol, pad, near, fade, time, tilt);
+        fx.floorPool(_p.x, _p.z, w * 1.25 * e, barCol, (0.45 + 0.25 * near) * fade);
         return;
       }
 
@@ -919,11 +1136,10 @@ export default {
       if (e <= 0.01) return;
       const ph = ((beatNow % 1) + 1) % 1, pulse = 1 + 0.16 * Math.max(0, 1 - ph * 4);
       const near = Math.max(0, Math.min(1, 1 - Math.max(0, ev.t - beatNow) / 2.2));
-      // Passthrough-bright dark-backed directional arrow tile + neon outer glow & light pillar!
-      fx.arrowTile(_p.x, _p.z, w * e * pulse, d * e * pulse, ev.lane, near > 0.78 ? mixHex(hex, 0xffffff, 0.35) : hex, (1.05 + 0.35 * near) * fade);
-      fx.tile(_p.x, _p.z, w * 1.12 * e * pulse, d * 1.12 * e * pulse, hex, (0.95 + 0.65 * near) * fade);
-      fx.shaft(_p.x, _p.z, w * 0.92 * e, 1.35 * e, hex, (0.55 + 0.55 * near) * fade);
-      fx.floorPool(_p.x, _p.z, w * 1.8, hex, (0.65 + 0.25 * near) * fade);
+      // Sculpted 3D Beveled Crystal Floor Step Pad + subtle light pillar & floor reflection!
+      toys.stepPad(_p.x, floorY, _p.z, w * e * pulse, d * e * pulse, ev.lane, near > 0.78 ? mixHex(hex, 0xffffff, 0.35) : hex, near, fade, time);
+      fx.shaft(_p.x, _p.z, w * 0.78 * e, 1.15 * e, hex, (0.35 + 0.40 * near) * fade);
+      fx.floorPool(_p.x, _p.z, w * 1.65, hex, (0.50 + 0.25 * near) * fade);
     }
 
     // ---- round flow ----
@@ -937,13 +1153,13 @@ export default {
       const idx = ((trackIdx % TRACKS.length) + TRACKS.length) % TRACKS.length;
       const tr = TRACKS[idx];
       setBpm(tr.bpm); audio.setTrack(idx);
-      audio.setSection('idle'); audio.setHarmony(false); audio.setDrumCue(false); audio.setRailSoon(false, false);
+      audio.setSection('idle'); audio.setHarmony(false); audio.setDrumCue(false); audio.setRailSoon(false, false); audio.setStretch(0, false);
       for (const side of SIDES) if (H[side].riding) { H[side].riding = null; audio.ride(side, false); }
       musicT = 0; beatNow = 0; prevBeat = 0; riserAt = -1;
       state.phase = 'select'; state.section = 'idle'; state.track = tr.name; state.instrument = tr.instrument;
       state.best = records[idx]?.best ?? 0;
       state.score = 0; state.streak = 0; state.flow = 0; state.newBest = false; state.overT = 0; state.progress = 0;
-      state.hits = 0; state.misses = 0; state.rideBeats = 0; state.ducks = 0; state.claps = 0; state.tiles = 0; state.stomps = 0; state.jumps = 0; state.launches = 0;
+      state.hits = 0; state.misses = 0; state.rideBeats = 0; state.ducks = 0; state.claps = 0; state.swipes = 0; state.stretches = 0; state.chimes = 0; state.tiles = 0; state.stomps = 0; state.jumps = 0; state.launches = 0;
       state.energy = 85; state.energyFlash = 0; state.lowPulse = 0; state.stars = 0;
       applyPalette(idx);
       popups.clear();
@@ -958,7 +1174,7 @@ export default {
       setBpm(tr.bpm); audio.setTrack(idx); audio.restart(); state.track = tr.name; state.instrument = tr.instrument;
       state.best = records[idx]?.best ?? 0;
       applyPalette(idx);
-      audio.setHarmony(false); audio.setDrumCue(false); audio.setRailSoon(false, false);
+      audio.setHarmony(false); audio.setDrumCue(false); audio.setRailSoon(false, false); audio.setStretch(0, false);
       for (const side of SIDES) if (H[side].riding) { H[side].riding = null; audio.ride(side, false); }
       musicT = 0; beatNow = 0; prevBeat = 0; riserAt = -1;
       countT = -COUNT_DELAY; countStep = -1;
@@ -969,6 +1185,7 @@ export default {
         ev.slot = -1; ev.cutB = -1e9; ev.grey = 0; ev.missT = -1; ev.rideAcc = 0; ev.glow = 0;
         ev.popPulse = 0; ev.pearlHits = 0; ev.nextPearl = ev.t0 ?? 0;
         ev.hit = -1; ev.touchL = -9; ev.touchR = -9; ev.resolved = false; ev.wob = 0; ev.cued = false;
+        ev.caught = false; ev.peakProg = 0;
         ev.hLock = 0; ev.lLock = 0; ev.rLock = 0; ev.bestMatch = 0; ev.shattered = false; ev.perfect = false; ev.missFlash = 0;
         if (ev.kind === 'duck') ev.poseKey = DUCK_POSES[duckIdx++ % DUCK_POSES.length];
         else if (ev.kind === 'curtain') {
@@ -980,7 +1197,7 @@ export default {
       songStart = 0; first = 0; secIdx = -1; state.section = 'idle'; audio.setSection('idle');
       state.phase = 'countdown'; state.score = 0; state.streak = 0; state.flow = 0; state.newBest = false; state.overT = 0;
       state.progress = 0;
-      state.hits = 0; state.misses = 0; state.rideBeats = 0; state.ducks = 0; state.claps = 0; state.tiles = 0; state.stomps = 0; state.jumps = 0; state.launches = 0;
+      state.hits = 0; state.misses = 0; state.rideBeats = 0; state.ducks = 0; state.claps = 0; state.swipes = 0; state.stretches = 0; state.chimes = 0; state.tiles = 0; state.stomps = 0; state.jumps = 0; state.launches = 0;
       state.energy = 85; state.energyFlash = 0; state.lowPulse = 0; state.stars = 0;
       popups.clear(); finishStars.hide(); songOrbs.hide();
       setFlow();
@@ -994,11 +1211,11 @@ export default {
       const saved = saveTrackRecord(storage(), idx, state.score, state.stars, TRACKS.length);
       records = saved.records; state.best = saved.best; state.newBest = saved.newBest;
       songOrbs.setRecords(records);
-      audio.setSection('idle'); audio.setHarmony(false); audio.setDrumCue(false); audio.setRailSoon(false, false);
+      audio.setSection('idle'); audio.setHarmony(false); audio.setDrumCue(false); audio.setRailSoon(false, false); audio.setStretch(0, false);
       audio.finale(state.newBest);
       for (const side of SIDES) if (H[side].riding) { H[side].riding = null; audio.ride(side, false); }
       fireworks = state.newBest ? 7 : 4; fireT = 0.2;
-      finishStars.show(state.stars);
+      finishStars.show(state.stars, state.score, state.best, state.newBest);
       songOrbs.hide();
     }
     function failSong() {
@@ -1009,7 +1226,7 @@ export default {
       records = saved.records; state.best = saved.best; state.newBest = saved.newBest;
       songOrbs.setRecords(records);
       audio.failWindDown();
-      audio.setHarmony(false); audio.setDrumCue(false); audio.setRailSoon(false, false);
+      audio.setHarmony(false); audio.setDrumCue(false); audio.setRailSoon(false, false); audio.setStretch(0, false);
       for (const side of SIDES) if (H[side].riding) { H[side].riding = null; audio.ride(side, false); }
       // Clear remaining incoming objects cleanly so the room feels calm for the floating Song Orbs
       for (const ev of song.events) {
@@ -1025,8 +1242,52 @@ export default {
       eq.pulse(0xff355e, 0.9);
     }
     let fireworks = 0, fireT = 0;
+
+    // Desktop browser preview support: direct 3D camera-to-orb raycast hover & click when not in XR
+    const _raycaster = new Raycaster();
+    const _localRay = new Ray();
+    const _invFree = new Matrix4();
+    const _ndc = new Vector2();
+    const _dom = world?.renderer?.domElement ?? null;
+    const _cam = world?.camera ?? null;
+    let desktopHover = -1;
+    let desktopPick = -1;
+
+    function castSongOrb(ev) {
+      if (!_dom || !_cam || !songOrbs.active || world?.renderer?.xr?.isPresenting) return -1;
+      const rect = _dom.getBoundingClientRect();
+      if (!rect.width || !rect.height) return -1;
+      _ndc.set(((ev.clientX - rect.left) / rect.width) * 2 - 1, -((ev.clientY - rect.top) / rect.height) * 2 + 1);
+      _raycaster.setFromCamera(_ndc, _cam);
+      free.updateWorldMatrix(true, false);
+      _invFree.copy(free.matrixWorld).invert();
+      _localRay.copy(_raycaster.ray).applyMatrix4(_invFree);
+      return songOrbs.rayTest(_localRay);
+    }
+    const onDesktopMove = (ev) => {
+      desktopHover = castSongOrb(ev);
+      if (_dom) _dom.style.cursor = desktopHover >= 0 ? 'pointer' : '';
+    };
+    const onDesktopDown = (ev) => {
+      if (ev.button !== 0) return;
+      const idx = castSongOrb(ev);
+      if (idx >= 0) { desktopHover = idx; desktopPick = idx; }
+    };
+    if (_dom && _cam) {
+      _dom.addEventListener('pointermove', onDesktopMove);
+      _dom.addEventListener('pointerdown', onDesktopDown);
+    }
+
     function updateSongPicker(dt, beatPulse = 0) {
-      songOrbs.update(dt, time, eye, reachScale(), H, fx, trackIdx % TRACKS.length, _orbRes, beatPulse);
+      const hoverIdx = songOrbs.active ? desktopHover : -1;
+      songOrbs.update(dt, time, eye, reachScale(), H, fx, trackIdx % TRACKS.length, _orbRes, beatPulse, hoverIdx);
+      if (desktopPick >= 0 && songOrbs.orbPos(desktopPick, _p)) {
+        _orbRes.picked = desktopPick;
+        _orbRes.pos = _p;
+        desktopPick = -1;
+        desktopHover = -1;
+        if (_dom) _dom.style.cursor = '';
+      }
       if (_orbRes.hovered >= 0 && songOrbs.orbPos(_orbRes.hovered, _p)) {
         audio.previewTrack(_orbRes.hovered, _p);
         applyPalette(_orbRes.hovered);
@@ -1147,9 +1408,10 @@ export default {
       }
 
       // ---- the toys ----
-      fx.begin(); poseGates.begin(); rails.begin(Math.max(0, 1 - (((beatNow % 1) + 1) % 1) * 3), time);
+      fx.begin(); poseGates.begin(); toys.begin(); rails.begin(Math.max(0, 1 - (((beatNow % 1) + 1) % 1) * 3), time);
       for (const side of SIDES) H[side].aimK = 0;
       clapMesh.visible = false;
+      stretchActive = false; stretchLiveProg = 0;
       for (const side of SIDES) { const h = H[side]; if (h.riding?.done) { h.riding = null; audio.ride(side, false); } }
       let drumCueActive = false, railSoonL = false, railSoonR = false;
       if (state.phase === 'play') {
@@ -1164,10 +1426,14 @@ export default {
               if (ev.hand === 'L') railSoonL = true; else railSoonR = true;
             }
             updateRail(ev, dB);
-          } else if (ev.kind === 'drum') {
+          } else if (ev.kind === 'drum' || ev.kind === 'chime') {
             if (ev.hit < 0 && ev.missT < 0 && ev.t >= beatNow - 0.6 && ev.t <= beatNow + 2.0) drumCueActive = true;
             updateDrum(ev);
-          } else if (ev.kind === 'clap') updateClap(ev, dt);
+          } else if (ev.kind === 'swipe') {
+            if (ev.hit < 0 && ev.missT < 0 && ev.t >= beatNow - 0.6 && ev.t <= beatNow + 2.0) drumCueActive = true;
+            updateSwipe(ev);
+          } else if (ev.kind === 'stretch') updateStretch(ev, dt);
+          else if (ev.kind === 'clap') updateClap(ev, dt);
           else if (ev.kind === 'tile' || ev.kind === 'jump' || ev.kind === 'pad') updateTile(ev, dt);
           else updatePoseGate(ev, dB, dt, kick);
         }
@@ -1176,6 +1442,7 @@ export default {
         finishStars.update(dt, time, eye, reachScale(), fx, (idx, pos) => audio.pearl(pos, idx * 2));
       }
       if (songOrbs.active) updateSongPicker(dt, kick);
+      audio.setStretch(stretchLiveProg, state.phase === 'play' && stretchActive);
       audio.setDrumCue(state.phase === 'play' && drumCueActive);
       audio.setRailSoon(state.phase === 'play' && railSoonL, state.phase === 'play' && railSoonR);
       for (const side of SIDES) {
@@ -1288,9 +1555,9 @@ export default {
       if (state.phase === 'play' && state.energy < 25 && kick > 0.7) eq.pulse(0xff3b6b, 0.32);
 
       // ---- cosmic concert stage, aurora sky, and Sound Halo ----
-      rails.end(); fx.update(dt); fx.end();
+      rails.end(); toys.update(dt); toys.end(); fx.update(dt); fx.end();
       const ringX = eye.x, ringY = eye.y - 0.22;
-      const rideAmt = bothRiding ? 1.0 : (H.left.riding || H.right.riding ? 0.65 : 0);
+      const rideAmt = bothRiding ? 1.0 : (H.left.riding || H.right.riding || stretchActive ? 0.65 : 0);
       eq.update(dt, ringX, ringY, kick, rideAmt > 0 ? 0.85 + 0.15 * rideAmt : 0.15, state.flow, time);
 
       let toFloor = 0;
@@ -1306,11 +1573,17 @@ export default {
     function dispose() {
       if (disposed) return;
       disposed = true;
+      if (_dom) {
+        _dom.removeEventListener('pointermove', onDesktopMove);
+        _dom.removeEventListener('pointerdown', onDesktopDown);
+        _dom.style.cursor = '';
+      }
       audio.dispose(); handGlow.dispose();
-      rails.dispose(); poseGates.dispose(); popups.dispose(); songOrbs.dispose(); finishStars.dispose(); ribbons.left.dispose(); ribbons.right.dispose(); fx.dispose(); eq.dispose(); hud.dispose();
+      rails.dispose(); poseGates.dispose(); toys.dispose(); popups.dispose(); songOrbs.dispose(); finishStars.dispose(); ribbons.left.dispose(); ribbons.right.dispose(); fx.dispose(); eq.dispose(); hud.dispose();
       tunnel.dispose(); win.dispose(); eqGroup.removeFromParent();
       clapMesh.removeFromParent(); clapGeo.dispose(); clapMat.dispose();
       clapRingGeo.dispose(); clapRingMat.dispose();
+      studio.dispose();
       free.removeFromParent();
       if (freeEntity) { try { freeEntity.dispose({ disposeResources: false }); } catch { /* gone */ } }
     }
@@ -1335,6 +1608,14 @@ export default {
       },
       railPoint(id, b = beatNow) { const ev = song.events.find(e => e.id === id); return ev ? railPoint(ev, b, new Vector3()) : null; },
       drumPoint(id) { const ev = song.events.find(e => e.id === id); return ev ? drumPos(ev, new Vector3()) : null; },
+      swipePoint(id) { const ev = song.events.find(e => e.id === id); return ev ? swipePos(ev, new Vector3()) : null; },
+      stretchPoints(id) {
+        const ev = song.events.find(e => e.id === id);
+        if (!ev) return null;
+        const l = new Vector3(), r = new Vector3();
+        stretchAnchors(ev, l, r);
+        return { left: l, right: r, style: ev.style };
+      },
       clapPoint() { return clapPos(new Vector3()); },
       songOrbPoint(idx) { return songOrbs.orbPos(idx, new Vector3()); },
       tilePoint(id) { const ev = song.events.find(e => e.id === id); return ev ? tilePos(ev, new Vector3()) : null; },
@@ -1355,7 +1636,7 @@ export default {
       againOn: () => songOrbs.active,
       finishStarsOn: () => finishStars.active,
       ghostHintOn: () => songOrbs.ghostVisible,
-      counts: () => ({ rails: slotUsed.reduce((a, b) => a + b, 0), poses: poseGates.counts(), popups: popups.counts(), ...fx.counts() }),
+      counts: () => ({ rails: slotUsed.reduce((a, b) => a + b, 0), poses: poseGates.counts(), toys: toys.counts(), popups: popups.counts(), ...fx.counts() }),
     };
     if (import.meta.env?.DEV) window.__beatflow = api;
     return api;

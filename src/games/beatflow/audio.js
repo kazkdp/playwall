@@ -107,7 +107,7 @@ export function createBeatAudio({ parent = null, listener = null } = {}) {
       setHarmony: nop, setDrumCue: nop, setRailSoon: nop, dive: nop, lock: nop, pearl: nop,
       setTrack(i) { stubT = TRACKS[((i % TRACKS.length) + TRACKS.length) % TRACKS.length]; },
       setSection: nop, setFlow: nop, ride: nop, taiko: nop, clapDrop: nop, poseHit: nop, poseMiss: nop, failWindDown: nop,
-      countIn: nop, previewTrack: nop,
+      countIn: nop, previewTrack: nop, chimeHit: nop, swipeHit: nop, setStretch: nop, stretchSnap: nop,
       flowUp: nop, finale: nop, riser: nop, drop: nop, thump: nop, stomp: nop, jumpClear: nop, jumpMiss: nop,
       launch: nop, running: () => false, get track() { return stubT; }, dispose: nop,
     };
@@ -169,6 +169,22 @@ export function createBeatAudio({ parent = null, listener = null } = {}) {
   const harmGain = keep(ctx.createGain()); harmGain.gain.value = 0;
   harmGain.connect(flat);
   toVerb(harmGain, 0.55);
+
+  // Live continuous Arm-Spread Stretch harmonic swell bus (rises smoothly as wingspan widens!)
+  const stretchGain = keep(ctx.createGain()); stretchGain.gain.value = 0;
+  const stretchFilt = keep(ctx.createBiquadFilter()); stretchFilt.type = 'lowpass'; stretchFilt.frequency.value = 600; stretchFilt.Q.value = 2.4;
+  stretchFilt.connect(stretchGain); stretchGain.connect(flat);
+  toVerb(stretchGain, 0.58);
+  let stretchOscA = null, stretchOscB = null;
+  function ensureStretchOscs() {
+    if (stretchOscA) return;
+    stretchOscA = ctx.createOscillator(); stretchOscB = ctx.createOscillator();
+    stretchOscA.type = 'sawtooth'; stretchOscB.type = 'triangle';
+    stretchOscA.frequency.value = 261.6; stretchOscB.frequency.value = 392.0;
+    stretchOscA.detune.value = -8; stretchOscB.detune.value = 7;
+    stretchOscA.connect(stretchFilt); stretchOscB.connect(stretchFilt);
+    stretchOscA.start(); stretchOscB.start();
+  }
 
   let nextE = 0;
   const at = p => {
@@ -618,6 +634,57 @@ export function createBeatAudio({ parent = null, listener = null } = {}) {
       for (let i = 0; i <= Math.min(4, level + 1); i++) bell(t + i * 0.06, ch.tones[i % 3] + 12 + (i >= 3 ? 12 : 0), 1.2, flat);
       hiss(flat, t, { f: 3000, f2: 9000, q: 0.8, a: 0.1, d: 0.3, peak: 0.075 });
     },
+    // 3D Varied-Height Chime Arc hit: ascending spatialized crystal bell + warm marimba body!
+    chimeHit(p, pitch = 0, perfect = true) {
+      const t = nowT(), ch = curChord(), d = at(p);
+      const oct = 12 + Math.floor(pitch / 3) * 12;
+      const m = ch.tones[((pitch % 3) + 3) % 3] + Math.min(24, oct);
+      const f = mtof(m);
+      sparkleBell(d, t, m, perfect ? 0.52 : 0.36, false);
+      osc(d, t, { type: 'triangle', f: f * 0.5, a: 0.003, d: 0.22, peak: perfect ? 0.22 : 0.16, lp: 2200 });
+      if (perfect) bell(t + 0.025, m + 12, 0.95, d);
+    },
+    // Directional Wide Swipe / Disco Sky-Punch hit: stereo air whoosh + track-matched hero stab!
+    swipeHit(p, k = 1, dir = 'out') {
+      const t = nowT(), ch = curChord(), d = at(p);
+      const up = dir === 'up' || dir === 'diagUp';
+      hiss(d, t, { type: 'bandpass', f: up ? 750 : 620, f2: up ? 6400 : 4800, q: 1.4, a: 0.008, d: 0.22, peak: 0.34 * k });
+      osc(d, t, { type: 'triangle', f: up ? 240 : 185, f2: up ? 720 : 420, glide: 0.14, a: 0.004, d: 0.16, peak: 0.28 * k });
+      const m = ch.tones[up ? 2 : 0] + 12;
+      if (T.lead === 'violin') bowedString(d, t, m, 0.32, false);
+      else if (T.lead === 'bells') sparkleBell(d, t, m + 12, 0.36, false);
+      else if (T.lead === 'brass') funkyBrass(d, t, m, 0.30, false);
+      else starlightSynth(d, t, m, 0.30, false);
+      bell(t + 0.02, ch.tones[1] + 24, 0.95 * k, d);
+    },
+    // Live Arm-Spread Stretch harmonic swell (prog 0..1 rises pitch brightness & volume smoothly)
+    setStretch(prog, active) {
+      const t = nowT();
+      if (!active) {
+        stretchGain.gain.setTargetAtTime(0, t, 0.05);
+        return;
+      }
+      ensureStretchOscs();
+      const ch = curChord();
+      const rootF = mtof(ch.tones[0] + 12);
+      const fifthF = mtof(ch.tones[2] + 12) * (1 + prog * 0.015);
+      stretchOscA.frequency.setTargetAtTime(rootF, t, 0.04);
+      stretchOscB.frequency.setTargetAtTime(fifthF, t, 0.04);
+      stretchFilt.frequency.setTargetAtTime(520 + prog * 4400, t, 0.04);
+      stretchGain.gain.setTargetAtTime(0.055 + prog * 0.115, t, 0.04);
+    },
+    // Full-wingspan Arm-Spread SNAP: lush wide-open chord bloom + harp shimmer + chest lift!
+    stretchSnap(p) {
+      const t = nowT(), ch = curChord(), d = at(p);
+      stretchGain.gain.setTargetAtTime(0, t, 0.03);
+      osc(flat, t, { f: 112, f2: 44, glide: 0.26, a: 0.003, d: 0.44, peak: 0.85 });
+      hiss(d, t, { type: 'highpass', f: 2200, f2: 7200, a: 0.01, d: 0.38, peak: 0.24 });
+      for (let i = 0; i < 4; i++) {
+        const m = ch.tones[i % 3] + (i >= 3 ? 24 : 12);
+        bell(t + i * 0.04, m, 1.45, flat);
+        osc(flat, t + 0.015, { type: 'sawtooth', f: mtof(m), a: 0.03, d: 0.95, peak: 0.055, lp: 900, lp2: 4200, q: 1.5 });
+      }
+    },
     finale(best) {
       const t = nowT(), ch = T.chords[0];
       crash(t, 1.3, flat);
@@ -625,6 +692,8 @@ export function createBeatAudio({ parent = null, listener = null } = {}) {
       for (const m of ch.tones) osc(flat, t + 0.66, { type: 'sawtooth', f: mtof(m), a: 0.1, d: 1.6, peak: 0.065, lp: 600, lp2: 3000 });
     },
     dispose() {
+      if (stretchOscA) { try { stretchOscA.stop(); stretchOscA.disconnect(); } catch { /* gone */ } stretchOscA = null; }
+      if (stretchOscB) { try { stretchOscB.stop(); stretchOscB.disconnect(); } catch { /* gone */ } stretchOscB = null; }
       for (const x of live) { try { x.onended = null; x.stop(); } catch { /* not started */ } try { x.disconnect(); } catch { /* gone */ } }
       live.clear();
       for (const x of nodes) { try { x.disconnect(); } catch { /* gone */ } }
