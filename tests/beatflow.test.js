@@ -3,9 +3,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  BEAT, HALF_W, RAIL_TOP, RAIL_LOW, PERSONAL, MIN_REACH, CAPTURE, railAt, laneX, railY, hitZ, glideFor, depthAt, aheadFor,
-  setBpm, SPAWN_Z, LEAD_BEATS, V_NEAR, inLane,
-  createCalib, stepCalib, flowLevel, multFor, missStreak, clapHit, duckCleared, curtainCleared, readHigh, saveHigh, HIGH_KEY, hue,
+  BEAT, HALF_W, RAIL_TOP, RAIL_LOW, PERSONAL, MIN_REACH, CAPTURE, railAt, laneX, railY, targetY, hitZ, glideFor, depthAt, orbDepthAt, aheadFor,
+  setBpm, SPAWN_Z, LEAD_BEATS, V_NEAR, ORB_V, inLane, floorHitZ, jumpCleared, swipeDirVec, swipeAligned, stretchProgress,
+  createCalib, stepCalib, flowLevel, multFor, missStreak, clapHit, duckCleared, curtainCleared,
+  readHigh, saveHigh, readTrackRecords, saveTrackRecord, HIGH_KEY, hue,
 } from '../src/games/beatflow/logic.js';
 import { PHRASES, FLOOR_PHRASES, PHRASE_BEATS, SONG, AFTER_FLOOR, buildSong } from '../src/games/beatflow/patterns.js';
 import { TRACKS, chordAt, midi } from '../src/games/beatflow/audio.js';
@@ -17,9 +18,9 @@ test('tempo per track (live binding)', () => {
   setBpm(112); assert.ok(Math.abs(BEAT - 60 / 112) < 1e-9);
 });
 
-test('eight distinct 4-bar phrases inside the reach envelope', () => {
-  assert.equal(PHRASES.length, 8);
-  assert.equal(new Set(PHRASES.map(p => p.name)).size, 8);
+test('sixteen distinct 4-bar phrases inside the reach envelope', () => {
+  assert.equal(PHRASES.length, 16);
+  assert.equal(new Set(PHRASES.map(p => p.name)).size, 16);
   const out = { x: 0, y: 0 };
   for (const p of PHRASES) for (const e of p.events) {
     if (e.kind === 'rail') {
@@ -31,8 +32,12 @@ test('eight distinct 4-bar phrases inside the reach envelope', () => {
         const y = railY(0, out.y);
         assert.ok(y <= -RAIL_TOP + 1e-9 && y >= -RAIL_LOW - 1e-9, `${p.name}: rail height ${y}`);
       }
-    } else if (e.kind === 'drum') assert.ok(Math.abs(e.nx) <= 1 && e.at < PHRASE_BEATS);
-    else assert.ok(e.at < PHRASE_BEATS);
+    } else if (e.kind === 'drum' || e.kind === 'chime' || e.kind === 'swipe') {
+      assert.ok(Math.abs(e.nx) <= 1 && e.at < PHRASE_BEATS, `${p.name}: ${e.kind} bounds`);
+      if (e.ny !== undefined) assert.ok(e.ny >= 0 && e.ny <= 1, `${p.name}: ${e.kind} ny ${e.ny}`);
+    } else if (e.kind === 'stretch') {
+      assert.ok(e.at < PHRASE_BEATS && e.at + e.dur <= PHRASE_BEATS, `${p.name}: stretch fits inside phrase`);
+    } else assert.ok(e.at < PHRASE_BEATS);
   }
 });
 
@@ -59,41 +64,71 @@ test('no either-hand (gold) rails: every rail is cyan left or magenta right', ()
   for (const e of buildSong(0).events) if (e.kind === 'rail') assert.ok(e.hand === 'L' || e.hand === 'R');
 });
 
-test('floor drops: red/green tiles every two beats, ending on the gold launch pad, a small part of the song', () => {
+test('floor drops: directional arrows & jump hurdles every 2+ beats, ending on gold launch pad, Track 4 floor showcase', () => {
+  assert.ok(FLOOR_PHRASES.length >= 4);
   for (const f of FLOOR_PHRASES) {
+    const moves = f.events.filter(e => e.kind === 'tile' || e.kind === 'jump');
     const tiles = f.events.filter(e => e.kind === 'tile');
-    assert.ok(tiles.length >= 5 && tiles.every(t => t.lane === -1 || t.lane === 1));
-    for (let i = 1; i < tiles.length; i++) assert.ok(tiles[i].at - tiles[i - 1].at >= 2);
+    const jumps = f.events.filter(e => e.kind === 'jump');
+    assert.ok(moves.length >= 6, `${f.name} moves`);
+    assert.ok(tiles.every(t => t.lane === -1 || t.lane === 1), `${f.name} lanes`);
+    assert.ok(jumps.length >= 1 && jumps.every(j => j.lane === 0), `${f.name} jump hurdles`);
+    for (let i = 1; i < moves.length; i++) assert.ok(moves[i].at - moves[i - 1].at >= 2, `${f.name} spacing`);
     const last = f.events[f.events.length - 1];
     assert.equal(last.kind, 'pad'); assert.ok(last.at < PHRASE_BEATS);
   }
-  const s = buildSong(0), floorBeats = s.sections.filter(x => x.name === 'floor').length * PHRASE_BEATS;
-  assert.ok(floorBeats / s.end < 0.2, `floor share ${(floorBeats / s.end).toFixed(2)}`);
-  // a breath after each floor drop: nothing up top for the first bar after it
-  for (let i = 0; i < s.sections.length - 1; i++) {
-    if (s.sections[i].name !== 'floor') continue;
-    const next = s.sections[i + 1].beat;
-    assert.ok(!s.events.some(e => e.section !== 'floor' && e.t >= next && e.t < next + AFTER_FLOOR), 'gap after floor');
+  const floorShare = s => {
+    let beats = 0;
+    for (let i = 0; i < s.sections.length; i++) {
+      if (s.sections[i].name !== 'floor') continue;
+      const next = i + 1 < s.sections.length ? s.sections[i + 1].beat : s.end;
+      beats += next - s.sections[i].beat;
+    }
+    return beats / s.end;
+  };
+  const s0 = buildSong(0, 0), share0 = floorShare(s0);
+  assert.ok(share0 < 0.2, `track 0 floor share ${share0.toFixed(2)}`);
+  const s3 = buildSong(0, 3), share3 = floorShare(s3);
+  assert.ok(share3 >= 0.4, `track 3 Groove Floor share ${share3.toFixed(2)}`);
+  // Consecutive floor phrases keep their first bar (no dropped opening arrow!)
+  assert.ok(s3.events.filter(e => e.section === 'floor').length >= 7 * 7, 'Groove Floor keeps all 7 floor phrases intact');
+  for (let ti = 0; ti < TRACKS.length; ti++) {
+    const s = buildSong(0, ti);
+    // a breath after each floor drop: nothing up top for the first bar after it
+    for (let i = 0; i < s.sections.length - 1; i++) {
+      if (s.sections[i].name !== 'floor') continue;
+      const next = s.sections[i + 1].beat;
+      assert.ok(!s.events.some(e => e.section !== 'floor' && e.t >= next && e.t < next + AFTER_FLOOR), `track ${ti} gap after floor`);
+    }
+    // nothing up top during a floor drop
+    for (const e of s.events) if (e.section === 'floor') assert.ok(e.kind === 'tile' || e.kind === 'jump' || e.kind === 'pad');
   }
-  // nothing up top during a floor drop
-  for (const e of s.events) if (e.section === 'floor') assert.ok(['tile', 'pad', 'jump'].includes(e.kind));
 });
 
-test('the song: sections, about two minutes on every track, sorted, chill is low and gentle', () => {
+test('the song: sections, about two minutes on every track, sorted, chill is low and gentle, distinct per-track identities', () => {
   assert.deepEqual(SONG.map(s => s.name), ['warmup', 'groove', 'floor', 'build', 'drop', 'chill', 'floor', 'peak']);
-  const s = buildSong(0);
-  for (const tr of TRACKS) {
+  const countOf = (s, kind) => s.events.filter(e => e.kind === kind).length;
+  for (let ti = 0; ti < TRACKS.length; ti++) {
+    const tr = TRACKS[ti], s = buildSong(0, ti);
     setBpm(tr.bpm); const secs = s.end * BEAT;
     assert.ok(secs > 110 && secs < 150, `${tr.name}: song ${secs.toFixed(1)} s`);
+    for (let i = 1; i < s.events.length; i++) assert.ok(s.events[i].t >= s.events[i - 1].t);
+    for (const kind of ['rail', 'drum', 'chime', 'swipe', 'stretch', 'clap', 'duck', 'curtain', 'tile', 'jump', 'pad']) {
+      assert.ok(s.events.some(e => e.kind === kind), `${tr.name} missing ${kind}`);
+    }
   }
+  // Each song has its own distinct dominant dance feel (zero repetitive copy-paste!)
+  const s0 = buildSong(0, 0), s1 = buildSong(0, 1), s2 = buildSong(0, 2), s3 = buildSong(0, 3);
+  assert.ok(countOf(s0, 'rail') > countOf(s2, 'rail'), 'Neon Bounce leans more into classic rails than Rainbow Bells');
+  assert.ok(countOf(s1, 'stretch') >= 7 && countOf(s1, 'swipe') >= 12, 'Starlight Strings showcases big stretches & conductor swipes');
+  assert.ok(countOf(s2, 'chime') >= 35, 'Rainbow Bells showcases 3D sky-chime arcs');
+  assert.ok(countOf(s3, 'swipe') >= 14 && countOf(s3, 'tile') >= 30, 'Groove Floor showcases floor dancing + disco sky-punches');
   setBpm(112);
-  for (let i = 1; i < s.events.length; i++) assert.ok(s.events[i].t >= s.events[i - 1].t);
-  const chill = s.events.filter(e => e.section === 'chill');
+  const chill = s0.events.filter(e => e.section === 'chill');
   assert.ok(chill.length > 0 && chill.every(e => e.kind === 'rail'));
   for (const e of chill) for (const [, , y] of e.pts) assert.ok(y <= 0.5);
-  for (const kind of ['rail', 'drum', 'clap', 'duck', 'curtain', 'tile', 'pad']) assert.ok(s.events.some(e => e.kind === kind), kind);
-  const s2 = buildSong(100);
-  assert.equal(s2.end - 100, s.end);
+  const s0b = buildSong(100, 0);
+  assert.equal(s0b.end - 100, s0.end);
 });
 
 test('targets meet the player on the personal shell, never inside it', () => {
@@ -172,21 +207,69 @@ test('beams: duck under, lean away', () => {
   assert.ok(curtainCleared(-0.1, 0, 1)); assert.ok(!curtainCleared(0.0, 0, 1)); assert.ok(curtainCleared(0.1, 0, -1));
 });
 
-test('best score in localStorage', () => {
+test('floor hit depth & jump hurdle detection', () => {
+  assert.equal(floorHitZ(1.45), 1.45);
+  assert.equal(floorHitZ(0.2), 0.85);
+  assert.equal(floorHitZ(3.0), 1.85);
+  assert.ok(jumpCleared(0.08, 0.1));   // small hop cleared by lift
+  assert.ok(jumpCleared(0.02, 0.45));  // crisp upward pop cleared by velocity
+  assert.ok(!jumpCleared(0.01, 0.1));  // standing still misses hurdle
+  assert.ok(jumpCleared(0.045, 0.05, 0.72)); // scaled for shorter child
+});
+
+test('steady near-field orb approach, varied height tiers, directional swipes & arm-spread stretch math', () => {
+  setBpm(112);
+  // Steady linear glide in final 2.6 beats (zero optical droop/stall!)
+  for (const hz of [0.5, 0.9, 1.4]) {
+    assert.equal(orbDepthAt(hz, 0), hz);
+    assert.ok(Math.abs(orbDepthAt(hz, LEAD_BEATS) - SPAWN_Z) < 1e-6);
+    const d1 = orbDepthAt(hz, 0) - orbDepthAt(hz, 1);
+    const d2 = orbDepthAt(hz, 1) - orbDepthAt(hz, 2);
+    assert.ok(Math.abs(d1 - ORB_V * BEAT) < 1e-6 && Math.abs(d2 - ORB_V * BEAT) < 1e-6, 'constant near-field speed');
+  }
+  // Varied chest-to-sky target heights scaled safely by player height
+  assert.ok(targetY(1.45, 0.22, 1) > 1.20 && targetY(1.45, 1.0, 1) > 1.45);
+  // Directional wide swipes & disco sky-punches
+  const v = swipeDirVec('out', 'L');
+  assert.equal(v.x, -1); assert.equal(v.y, 0);
+  assert.ok(swipeAligned(-0.9, 0.15, 0, v.x, v.y));
+  assert.ok(!swipeAligned(0.9, 0, 0, v.x, v.y));
+  assert.ok(!swipeAligned(-0.05, 0, 0, v.x, v.y));
+  const up = swipeDirVec('diagUp', 'R');
+  assert.ok(swipeAligned(0.8, 0.9, 0.1, up.x, up.y));
+  // Arm-spread stretch progress
+  assert.equal(stretchProgress({ x: -0.1, y: 1.3 }, { x: 0.1, y: 1.3 }, 1.45, 'wide', 1), 0);
+  assert.ok(stretchProgress({ x: -0.48, y: 1.32 }, { x: 0.48, y: 1.32 }, 1.45, 'wide', 1) >= 0.95);
+  assert.ok(stretchProgress({ x: -0.45, y: 1.52 }, { x: 0.45, y: 1.52 }, 1.45, 'sunburst', 1) >= 0.92);
+  assert.ok(stretchProgress({ x: -0.42, y: 1.15 }, { x: 0.42, y: 1.52 }, 1.45, 'diagR', 1) >= 0.92);
+});
+
+test('best score & per-track records in localStorage', () => {
   const s = memStore();
   assert.equal(HIGH_KEY, 'playwall_beatflow_highscore');
   assert.equal(readHigh(s), 0);
   assert.ok(saveHigh(s, 120)); assert.ok(!saveHigh(s, 80)); assert.equal(readHigh(s), 120);
+  const init = readTrackRecords(s);
+  assert.equal(init.length, 4);
+  const res = saveTrackRecord(s, 3, 2400, 3);
+  assert.ok(res.newBest);
+  assert.deepEqual(res.records[3], { best: 2400, stars: 3 });
+  const res2 = saveTrackRecord(s, 3, 1800, 2);
+  assert.ok(!res2.newBest);
+  assert.deepEqual(res2.records[3], { best: 2400, stars: 3 });
 });
 
-test('music: three tracks, each with drums, bass, chords and a 4-bar hook; hue stays in range', () => {
-  assert.ok(TRACKS.length >= 3); assert.ok(new Set(TRACKS.map(t => t.bpm)).size >= 3);
+test('music: four tracks, each with drums, bass, chords, verse/chorus hooks and palette; hue stays in range', () => {
+  assert.equal(TRACKS.length, 4); assert.equal(new Set(TRACKS.map(t => t.bpm)).size, 4);
   assert.deepEqual(TRACKS[0].chords.map(c => c.root % 12), [0, 7, 9, 5]);
   for (const t of TRACKS) {
     for (const k of ['kick', 'snare', 'hat', 'stab', 'bassline']) assert.equal(t[k].length, 16, `${t.name} ${k}`);
     assert.equal(t.melody.length, 64);
+    assert.equal(t.chorus.length, 64);
     assert.ok(t.melody.filter(m => m !== null).length >= 16, `${t.name} hook`);
+    assert.ok(t.chorus.filter(m => m !== null).length >= 16, `${t.name} chorus`);
     assert.equal(t.chords.length, 4);
+    assert.ok(t.palette && typeof t.palette.haloHex === 'number', `${t.name} palette`);
   }
   assert.equal(midi('A4'), 69); assert.equal(midi('C5'), 72); assert.equal(midi('.'), null);
   setBpm(112);

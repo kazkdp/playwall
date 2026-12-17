@@ -15,7 +15,7 @@ import { BufferGeometry, BufferAttribute, DynamicDrawUsage, MeshBasicMaterial, M
 
 export const SLOTS = 8, SAMPLES = 40;
 const SIDES = 6, PER = SIDES + 3;         // tube ring + halo (edge, centre, edge)
-const CORE_R = 0.0082, HALO_W = 0.034;
+const CORE_R = 0.0080, HALO_W = 0.022;
 
 export function createRails(parent, clip = m => m) {
   const V = SLOTS * SAMPLES * PER;

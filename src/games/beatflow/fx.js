@@ -14,7 +14,7 @@
 import { GLOW } from './clip.js';
 import {
   InstancedMesh, PlaneGeometry, SphereGeometry, OctahedronGeometry,
-  MeshBasicMaterial, MeshStandardMaterial, DynamicDrawUsage, Color, DoubleSide,
+  MeshBasicMaterial, MeshPhysicalMaterial, DynamicDrawUsage, Color, DoubleSide,
 } from '@iwsdk/core';
 import { canvasTex, textures, RAINBOW } from '../kit.js';
 
@@ -34,7 +34,7 @@ function writeM(arr, i, ax, ay, az, bx, by, bz, cx, cy, cz, px, py, pz) {
   arr[o + 12] = px; arr[o + 13] = py; arr[o + 14] = pz; arr[o + 15] = 1;
 }
 const C = new Color();
-const HAZE = 0.6, POOL = 0.75;
+const HAZE = 0.38, POOL = 0.68;
 function rgb(arr, i, hex, k) { C.setHex(hex); arr[i * 3] = C.r * k; arr[i * 3 + 1] = C.g * k; arr[i * 3 + 2] = C.b * k; }
 
 // Build an orthonormal tangent pair (tx,ty,tz) & (bx,by,bz) perpendicular to unit normal (nx,ny,nz)
@@ -55,8 +55,20 @@ function orthoBasis(nx, ny, nz) {
 export function createFx({ free, floor, clip = m => m }) {
   const tex = textures();
   const chevTex = canvasTex(128, 128, g => {
-    g.strokeStyle = '#fff'; g.lineCap = 'round'; g.lineJoin = 'round';
-    for (const [y, w, a] of [[40, 14, 0.5], [78, 16, 1]]) { g.globalAlpha = a; g.lineWidth = w; g.beginPath(); g.moveTo(26, y - 20); g.lineTo(64, y + 14); g.lineTo(102, y - 20); g.stroke(); }
+    g.fillStyle = '#fff';
+    for (const [y, a] of [[44, 0.48], [84, 1.0]]) {
+      g.globalAlpha = a;
+      g.beginPath();
+      g.moveTo(64, y + 20);
+      g.lineTo(104, y - 16);
+      g.lineTo(94, y - 24);
+      g.lineTo(64, y + 3);
+      g.lineTo(34, y - 24);
+      g.lineTo(24, y - 16);
+      g.closePath();
+      g.fill();
+    }
+    g.globalAlpha = 1;
   });
   const poolTex = canvasTex(128, 128, g => {
     const gr = g.createRadialGradient(64, 64, 4, 64, 64, 63);
@@ -164,30 +176,52 @@ export function createFx({ free, floor, clip = m => m }) {
   const addM = (map, side = DoubleSide) => clip(new MeshBasicMaterial({ map, transparent: true, ...GLOW, depthWrite: false, toneMapped: false, side }));
   const solidM = (map, side = DoubleSide) => clip(new MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false, side }));
 
-  // Glossy Fresnel spheres (drums, rail ride core, comets)
-  const orbMat = new MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.62, roughness: 0.08, metalness: 0.18 });
+  // Jeweler-grade optical spheres (rail ride core, comets) with clearcoat + live IWSDK IBL reflections
+  const orbMat = new MeshPhysicalMaterial({
+    color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.42,
+    roughness: 0.06, metalness: 0.22, clearcoat: 1.0, clearcoatRoughness: 0.04,
+    iridescence: 0.65, iridescenceIOR: 1.42, envMapIntensity: 1.85,
+  });
   orbMat.onBeforeCompile = sh => {
     sh.fragmentShader = sh.fragmentShader.replace(
       '#include <emissivemap_fragment>',
-      '#include <emissivemap_fragment>\n#ifdef USE_COLOR\ntotalEmissiveRadiance *= vColor.rgb;\n{ float fr = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.4); totalEmissiveRadiance += vColor.rgb * fr * 1.45 + vec3(fr * 0.3); }\n#endif',
+      '#include <emissivemap_fragment>\n#ifdef USE_COLOR\ntotalEmissiveRadiance *= vColor.rgb;\n{ float fr = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.6); totalEmissiveRadiance += vColor.rgb * fr * 1.25 + vec3(fr * 0.32); }\n#endif',
     );
   };
   clip(orbMat);
 
-  // Faceted crystal material for Beat-Pearls & bouncing 3D impact shards (high specular + Fresnel glow)
-  const crystalMat = new MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.78, roughness: 0.06, metalness: 0.3, flatShading: true });
+  // Faceted cut-gemstone material for Beat-Pearls & bouncing 3D impact shards (clearcoat + prismatic iridescence)
+  const crystalMat = new MeshPhysicalMaterial({
+    color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.48,
+    roughness: 0.05, metalness: 0.28, flatShading: true,
+    clearcoat: 1.0, clearcoatRoughness: 0.03,
+    iridescence: 0.85, iridescenceIOR: 1.46, iridescenceThicknessRange: [140, 440],
+    envMapIntensity: 1.95,
+  });
   crystalMat.onBeforeCompile = sh => {
     sh.fragmentShader = sh.fragmentShader.replace(
       '#include <emissivemap_fragment>',
-      '#include <emissivemap_fragment>\n#ifdef USE_COLOR\ntotalEmissiveRadiance *= vColor.rgb;\n{ float fr = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.0); totalEmissiveRadiance += vColor.rgb * fr * 1.6 + vec3(fr * 0.45); }\n#endif',
+      '#include <emissivemap_fragment>\n#ifdef USE_COLOR\ntotalEmissiveRadiance *= vColor.rgb;\n{ float fr = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.2); totalEmissiveRadiance += vColor.rgb * fr * 1.35 + vec3(fr * 0.45); }\n#endif',
     );
   };
   clip(crystalMat);
 
+  const confettiMat = clip(new MeshPhysicalMaterial({
+    color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.28,
+    metalness: 0.72, roughness: 0.16, clearcoat: 1.0, clearcoatRoughness: 0.08,
+    iridescence: 0.55, envMapIntensity: 1.8, side: DoubleSide,
+  }));
+  confettiMat.onBeforeCompile = sh => {
+    sh.fragmentShader = sh.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\n#ifdef USE_COLOR\ntotalEmissiveRadiance *= vColor.rgb;\n#endif',
+    );
+  };
+
   const mats = {
     orb: orbMat, crystal: crystalMat, glow: addM(tex.glow), ring: addM(tex.ring), chev: addM(chevTex),
     pool: addM(poolTex), shock: addM(shockTex), spark: addM(tex.star), tether: addM(tetherTex),
-    confetti: clip(new MeshBasicMaterial({ side: DoubleSide, toneMapped: false })),
+    confetti: confettiMat,
     tile: addM(tileTex), arrow: solidM(arrowTex), hurdle: solidM(hurdleTex), shaft: addM(shaftTex),
   };
   const plane = new PlaneGeometry(1, 1), flat = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);

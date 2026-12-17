@@ -16,6 +16,7 @@
 //      - Sequential spring-animated 3D beveled Golden Star Gems (1-3 stars)
 //        for the frameless end-of-song celebration.
 import { GLOW } from './clip.js';
+import { createStudioMaterials } from './studio-mats.js';
 import {
   Group, Mesh, SphereGeometry, TorusGeometry, PlaneGeometry, BoxGeometry,
   CylinderGeometry, CapsuleGeometry, OctahedronGeometry, LatheGeometry,
@@ -23,6 +24,7 @@ import {
   MeshStandardMaterial, MeshBasicMaterial, ShaderMaterial,
 } from '@iwsdk/core';
 import { canvasTex } from '../kit.js';
+import { drawStudioText } from './typo.js';
 
 const ORB_HEX = [0x00f0ff, 0xff3ed6, 0xffc830, 0x4dff6b];
 const ORB_SEC = [0x6f7bff, 0xff9ae8, 0xfff0a0, 0x00f0b5];
@@ -51,107 +53,20 @@ function createStarGeometry(outerR = 1, innerR = 0.44, depth = 0.22) {
   return geo;
 }
 
-// ---- Custom GLSL Fresnel Crystal Shell Shader (passthrough-safe GLOW) ----
-function createCrystalMaterial(win, primaryHex, secondaryHex) {
-  const VERT = `
-    uniform mat4 uToWall;
-    varying vec3 vN;
-    varying vec3 vV;
-    varying vec3 vLocal;
-    varying vec3 vWallP;
-    void main() {
-      vLocal = normalize(position);
-      vec4 mv = modelViewMatrix * vec4(position, 1.0);
-      vN = normalize(normalMatrix * normal);
-      vV = normalize(-mv.xyz);
-      vWallP = (uToWall * modelMatrix * vec4(position, 1.0)).xyz;
-      gl_Position = projectionMatrix * mv;
-    }
-  `;
-  const FRAG = `
-    ${win.GLSL_FRAG_HEAD}
-    uniform vec3 uColA;
-    uniform vec3 uColB;
-    uniform float uTime;
-    uniform float uHover;
-    uniform float uBeat;
-    uniform float uEmerge;
-    uniform float uTap;
-    varying vec3 vN;
-    varying vec3 vV;
-    varying vec3 vLocal;
-    varying vec3 vWallP;
-    void main() {
-      windowDiscard(vWallP);
-      vec3 N = normalize(vN);
-      vec3 V = normalize(vV);
-      float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
-      float fres = pow(1.0 - ndv, 2.35);
-      float rimSharp = pow(1.0 - ndv, 5.2);
-
-      // Swirling internal harmonic caustic ribbons
-      float t = uTime * (1.35 + uHover * 1.1);
-      float waveA = sin(vLocal.y * 8.5 + t * 1.6 + sin(vLocal.x * 5.5 - t * 0.9) * 1.4);
-      float waveB = cos(vLocal.x * 7.0 - t * 1.2 + vLocal.z * 6.0);
-      float caustic = smoothstep(0.35, 0.96, 0.5 + 0.5 * waveA * waveB);
-
-      // Studio specular glint from upper-front key light
-      vec3 L = normalize(vec3(0.35, 0.82, 0.52));
-      vec3 H = normalize(L + V);
-      float spec = pow(max(dot(N, H), 0.0), 42.0);
-
-      // Subtle iridescent hue blend across Fresnel rim
-      float iri = 0.5 + 0.5 * sin(vLocal.y * 4.5 + vLocal.x * 3.5 + uTime * 0.9);
-      vec3 crystalCol = mix(uColA, uColB, 0.25 + 0.45 * iri * fres);
-
-      float glowK = 0.72 + 0.52 * uHover + 0.22 * uBeat + 0.65 * uTap;
-      vec3 c = crystalCol * (0.06 + 0.14 * caustic + 0.95 * fres) * glowK;
-      c += vec3(1.0) * (rimSharp * (0.48 + 0.45 * uHover + 0.6 * uTap) + spec * 0.78);
-
-      float alpha = clamp((0.18 + 0.82 * fres + 0.22 * caustic + spec * 0.65) * uEmerge, 0.0, 1.0);
-      gl_FragColor = vec4(c * uEmerge, alpha);
-    }
-  `;
-  return new ShaderMaterial({
-    uniforms: {
-      uEyeW: win.U.uEyeW,
-      uHalf: win.U.uHalf,
-      uToWall: win.U.uToWall,
-      uColA: { value: new Color(primaryHex) },
-      uColB: { value: new Color(secondaryHex) },
-      uTime: { value: 0 },
-      uHover: { value: 0 },
-      uBeat: { value: 0 },
-      uEmerge: { value: 0 },
-      uTap: { value: 0 },
-    },
-    vertexShader: VERT,
-    fragmentShader: FRAG,
-    transparent: true,
-    ...GLOW,
-    depthWrite: false,
-    side: FrontSide,
-    toneMapped: false,
-  });
-}
-
-// ---- Bespoke Composite 3D Instrument Emblems (3-9 PBR parts per song) ----
-function buildEmblem(idx, accentHex, secHex, clip, trackDisposable) {
+// ---- Bespoke Composite 3D Instrument Emblems (3-9 studio PBR parts per song) ----
+function buildEmblem(idx, accentHex, secHex, clip, trackDisposable, studio) {
   const root = new Group();
   const keepG = g => { trackDisposable.geos.push(g); return g; };
-  const keepM = m => { clip(m); trackDisposable.mats.push(m); return m; };
+  const keepM = m => { trackDisposable.mats.push(m); return m; };
 
-  const metalAccent = keepM(new MeshStandardMaterial({
-    color: accentHex, emissive: accentHex, emissiveIntensity: 0.48,
-    metalness: 0.84, roughness: 0.18,
+  const metalAccent = keepM(studio.createJewelPBR(accentHex, {
+    emissiveIntensity: 0.42,
   }));
-  const brightCore = keepM(new MeshStandardMaterial({
-    color: 0xffffff, emissive: secHex, emissiveIntensity: 0.65,
-    metalness: 0.65, roughness: 0.14,
+  const brightCore = keepM(studio.createJewelPBR(secHex, {
+    emissiveIntensity: 0.65, flatShading: true,
   }));
-  const darkChrome = keepM(new MeshStandardMaterial({
-    color: 0x2a2444, emissive: accentHex, emissiveIntensity: 0.16,
-    metalness: 0.92, roughness: 0.22,
+  const darkChrome = keepM(studio.createDarkAnodized({
+    color: 0x1b2236, emissive: accentHex, emissiveIntensity: 0.16,
   }));
 
   let anim = null;
@@ -364,31 +279,28 @@ function buildEmblem(idx, accentHex, secHex, clip, trackDisposable) {
   return { root, anim };
 }
 
-// ---- Borderless, Frameless Track Label (NO boxes, NO borders, NO "TAP TO PLAY") ----
+// ---- Borderless, Frameless Studio Track Label (NO boxes, NO muddy outlines, NO text clutter) ----
 function drawFramelessLabel(g, w, h, name, instrument, accentCss, best = 0) {
   g.clearRect(0, 0, w, h);
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
 
-  // Optical dark contrast outline (tight text shadow only, zero box) so text pops over bright rooms
-  const crispText = (text, font, fill, glow, y, maxW = w - 32) => {
-    g.font = font;
-    g.lineJoin = 'round';
-    g.lineWidth = 10;
-    g.strokeStyle = 'rgba(6,3,18,0.86)';
-    g.strokeText(text, w * 0.5, y, maxW);
-    g.shadowColor = glow;
-    g.shadowBlur = 16;
-    g.fillStyle = fill;
-    g.fillText(text, w * 0.5, y, maxW);
-    g.shadowBlur = 0;
-  };
+  drawStudioText(g, name.toUpperCase(), w * 0.5, 50, {
+    size: 40, weight: 900, tracking: 3.5, maxW: w - 36,
+    colors: ['#ffffff', '#f2f7ff', accentCss],
+    glow: accentCss, glowBlur: 14, extrude: 2.5, strokeAlpha: 0.48,
+  });
 
-  crispText(name.toUpperCase(), '900 44px system-ui, sans-serif', '#ffffff', accentCss, 52);
-  crispText(instrument, '700 28px system-ui, sans-serif', accentCss, 'rgba(6,3,18,0.9)', 104);
+  drawStudioText(g, instrument, w * 0.5, 102, {
+    ui: true, size: 24, weight: 700, tracking: 2.0, maxW: w - 44,
+    colors: ['#eef6ff', accentCss],
+    glow: null, extrude: 1.5, strokeAlpha: 0.42, sheen: false,
+  });
 
   if (best > 0) {
-    crispText(best.toLocaleString('en-US'), '900 32px system-ui, sans-serif', '#ffe066', '#ffc830', 154);
+    drawStudioText(g, best.toLocaleString('en-US'), w * 0.5, 152, {
+      size: 30, weight: 900, tracking: 2, maxW: w - 60,
+      colors: ['#ffffff', '#fff0a4', '#ffc830'],
+      glow: '#ffc830', glowBlur: 12, extrude: 2, strokeAlpha: 0.45,
+    });
   }
 }
 
@@ -583,9 +495,11 @@ function createGhostHand(parent, win) {
   };
 }
 
-// ---- Studio Song Select Showcase (4 Fresnel Crystal Orbs + 3D Emblems + 3D Stars + Ghost Hand) ----
-export function createSongSelect(free, win, tracks) {
+// ---- Studio Song Select Showcase (4 Prismatic Crystal Orbs + Brushed Titanium + 3D Emblems) ----
+export function createSongSelect(free, win, tracks, sharedStudio = null) {
   const clip = m => win.windowClip(m);
+  const ownsStudio = !sharedStudio;
+  const studio = sharedStudio ?? createStudioMaterials(win, clip);
   const root = new Group();
   root.visible = false;
   free.add(root);
@@ -593,20 +507,15 @@ export function createSongSelect(free, win, tracks) {
   const count = Math.min(4, tracks.length);
   const disposables = { geos: [], mats: [] };
 
-  const shellGeo = new SphereGeometry(1, 32, 24);
-  const ringOuterGeo = new TorusGeometry(1.26, 0.028, 10, 40);
-  const ringInnerGeo = new TorusGeometry(1.13, 0.018, 8, 36);
+  const shellGeo = new SphereGeometry(1, 34, 24);
   const starGeo = createStarGeometry(1, 0.44, 0.26);
   const lblW = count > 3 ? 0.34 : 0.40;
   const lblGeo = new PlaneGeometry(lblW, lblW * (192 / 512));
 
-  const starGoldMat = clip(new MeshStandardMaterial({
-    color: 0xffd54f, emissive: 0x996000, emissiveIntensity: 0.58,
-    metalness: 0.90, roughness: 0.15,
-  }));
+  const starGoldMat = studio.createJewelPBR(0xffd23f, { emissiveIntensity: 0.52 });
   const starDimMat = clip(new MeshStandardMaterial({
-    color: 0x3b3558, emissive: 0x16112c, emissiveIntensity: 0.22,
-    metalness: 0.6, roughness: 0.38, transparent: true, opacity: 0.34,
+    color: 0x3b3558, emissive: 0x16112c, emissiveIntensity: 0.18,
+    metalness: 0.65, roughness: 0.36, transparent: true, opacity: 0.34,
   }));
 
   const items = tracks.slice(0, count).map((tr, i) => {
@@ -620,34 +529,17 @@ export function createSongSelect(free, win, tracks) {
     holder.add(orbGroup);
 
     // 1. Bespoke sculpted 3D instrument emblem inside the crystal sphere
-    const emblem = buildEmblem(i, hex, sec, clip, disposables);
+    const emblem = buildEmblem(i, hex, sec, clip, disposables, studio);
     emblem.root.scale.setScalar(0.86);
     orbGroup.add(emblem.root);
 
-    // 2. Custom GLSL Fresnel Crystal Shell surrounding the 3D emblem
-    const shellMat = createCrystalMaterial(win, hex, sec);
+    // 2. Clean Optical Crystal Shell (zero outer hoops so 3D instrument emblems pop cleanly)
+    const shellMat = studio.createPrismaticCrystal(hex, sec);
     const shell = new Mesh(shellGeo, shellMat);
     shell.renderOrder = 7;
     orbGroup.add(shell);
 
-    // 3. Dual counter-rotating gyroscopic rings (metallic outer + glowing inner)
-    const ringOuterMat = clip(new MeshStandardMaterial({
-      color: hex, emissive: hex, emissiveIntensity: 0.42,
-      metalness: 0.92, roughness: 0.14,
-    }));
-    const ringOuter = new Mesh(ringOuterGeo, ringOuterMat);
-    ringOuter.rotation.set(Math.PI * 0.36, i * 0.5, 0);
-    orbGroup.add(ringOuter);
-
-    const ringInnerMat = clip(new MeshBasicMaterial({
-      color: sec, transparent: true, opacity: 0.72, ...GLOW, depthWrite: false, toneMapped: false,
-    }));
-    const ringInner = new Mesh(ringInnerGeo, ringInnerMat);
-    ringInner.rotation.set(-Math.PI * 0.28, -i * 0.6, Math.PI * 0.22);
-    ringInner.renderOrder = 7;
-    orbGroup.add(ringInner);
-
-    // 4. Mini 3D beveled Golden Star Gems floating in a crown arc above the crystal orb
+    // 3. Mini 3D beveled Golden Star Gems floating in a crown arc above the crystal orb
     const starsGroup = new Group();
     starsGroup.visible = false;
     holder.add(starsGroup);
@@ -660,7 +552,7 @@ export function createSongSelect(free, win, tracks) {
       miniStars.push(m);
     }
 
-    // 5. Borderless frameless track title + instrument label below the orb
+    // 4. Borderless frameless track title + instrument label below the orb
     const lblTex = bakeFramelessLabel(tr.name, tr.instrument, css);
     const lblMat = clip(new MeshBasicMaterial({
       map: lblTex, transparent: true, depthWrite: false, side: DoubleSide, toneMapped: false,
@@ -671,7 +563,7 @@ export function createSongSelect(free, win, tracks) {
 
     return {
       idx: i, hex, sec, css, name: tr.name, instrument: tr.instrument,
-      holder, orbGroup, emblem, shell, shellMat, ringOuter, ringOuterMat, ringInner, ringInnerMat,
+      holder, orbGroup, emblem, shell, shellMat,
       starsGroup, miniStars, lbl, lblMat, lblTex,
       recKey: '0|0', stars: 0,
       pos: new Vector3(), hoverK: 0, tapK: 0, wasNear: false,
@@ -682,7 +574,10 @@ export function createSongSelect(free, win, tracks) {
 
   let age = 0;
   let active = false;
+  let lastRBase = 0.088;
+  let lastReach = 1;
   const _eye = new Vector3(0, 0, 1.2);
+  const _lblPos = new Vector3();
 
   return {
     show() {
@@ -723,7 +618,28 @@ export function createSongSelect(free, win, tracks) {
       const it = items[idx];
       return it ? out.copy(it.pos) : null;
     },
-    update(dt, time, eyePos, reachScale, H, fx, currentTrackIdx, outResult, beatPulse = 0) {
+    // 3D ray hit-test in wall/free local space (enables pinpoint desktop browser clicking & hovering)
+    rayTest(localRay) {
+      if (!active || age < 0.12) return -1;
+      const rOrb = lastRBase * 1.75;
+      const rOrbSq = rOrb * rOrb;
+      const rLblSq = 0.135 * 0.135;
+      let best = -1, bestDist = 1e9;
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        let hit = localRay.distanceSqToPoint(it.pos) <= rOrbSq;
+        if (!hit) {
+          _lblPos.set(it.pos.x, it.pos.y - lastRBase - 0.115 * lastReach, it.pos.z + 0.025);
+          hit = localRay.distanceSqToPoint(_lblPos) <= rLblSq;
+        }
+        if (hit) {
+          const d = localRay.origin.distanceToSquared(it.pos);
+          if (d < bestDist) { bestDist = d; best = i; }
+        }
+      }
+      return best;
+    },
+    update(dt, time, eyePos, reachScale, H, fx, currentTrackIdx, outResult, beatPulse = 0, pointerHover = -1) {
       outResult.picked = -1;
       outResult.hovered = -1;
       if (!active) return outResult;
@@ -734,12 +650,14 @@ export function createSongSelect(free, win, tracks) {
       const easeOut = 1 - (1 - emerge) * (1 - emerge) * (1 - emerge);
       const n = items.length;
       const rBase = (n > 3 ? 0.088 : 0.10) * (0.82 + 0.18 * reachScale);
+      lastRBase = rBase;
+      lastReach = reachScale;
       const spreadX = (n > 3 ? 0.305 : 0.36) * reachScale;
       const baseY = eyePos.y - 0.16 * reachScale;
       const baseZ = eyePos.z - Math.max(0.36, 0.54 * reachScale);
       const half = (n - 1) * 0.5;
 
-      let anyRealHandClose = false;
+      let anyRealHandClose = pointerHover >= 0;
 
       for (let i = 0; i < n; i++) {
         const it = items[i];
@@ -759,7 +677,7 @@ export function createSongSelect(free, win, tracks) {
         }
         if (minD < 0.45) anyRealHandClose = true;
 
-        const near = emerge >= 0.7 && minD < rBase + 0.15;
+        const near = (emerge >= 0.7 && minD < rBase + 0.15) || pointerHover === i;
         if (near && !it.wasNear) outResult.hovered = i;
         it.wasNear = near;
         it.hoverK += ((near ? 1 : 0) - it.hoverK) * (1 - Math.exp(-dt * 11));
@@ -780,14 +698,9 @@ export function createSongSelect(free, win, tracks) {
         u.uTime.value = time + i * 1.7;
         u.uHover.value = it.hoverK;
         u.uBeat.value = beatPulse;
-        u.uEmerge.value = easeOut;
+        u.uAlpha.value = easeOut;
         u.uTap.value = it.tapK;
-
-        // Counter-rotating gyroscopic rings
-        it.ringOuter.rotation.z += dt * (1.1 + it.hoverK * 2.8);
-        it.ringOuter.rotation.y += dt * (0.4 + it.hoverK * 1.2);
-        it.ringInner.rotation.z -= dt * (1.7 + it.hoverK * 3.4);
-        it.ringOuterMat.emissiveIntensity = 0.38 + 0.55 * it.hoverK + 0.4 * it.tapK;
+        u.uLock.value = Math.max(it.tapK, it.hoverK * 0.45);
 
         // Floating 3D Golden Star Gems crown above the crystal orb
         if (it.stars > 0) {
@@ -802,14 +715,11 @@ export function createSongSelect(free, win, tracks) {
         // Borderless frameless label directly below each crystal orb
         const lblS = (0.78 + 0.22 * reachScale) * easeOut * (1 + 0.08 * it.hoverK);
         it.lbl.position.set(px, py - r - 0.115 * reachScale, pz + 0.025);
-        it.lbl.scale.set(lblS, lblS, 1);
+        it.lbl.scale.setScalar(lblS);
         it.lbl.lookAt(_eye);
 
-        // Soft passthrough-safe aura glow & hover lock halo
-        fx.glow(px, py, pz, r * (4.4 + it.hoverK * 2.0), it.hex, (0.36 + 0.36 * it.hoverK + 0.28 * it.tapK) * easeOut);
-        if (it.hoverK > 0.05) {
-          fx.ring(px, py, pz, r * (2.55 - 0.2 * it.hoverK), 0xffffff, 0.72 * it.hoverK * easeOut);
-        }
+        // Tight optical aura so prismatic crystal facets & brushed titanium rings stay crisp
+        fx.glow(px, py, pz, r * (2.2 + it.hoverK * 0.9), it.hex, (0.16 + 0.20 * it.hoverK + 0.22 * it.tapK) * easeOut);
 
         if (emerge >= 0.92 && minD < rBase + 0.065 && outResult.picked < 0) {
           outResult.picked = i;
@@ -838,8 +748,6 @@ export function createSongSelect(free, win, tracks) {
       root.removeFromParent();
       ghostHand.dispose();
       shellGeo.dispose();
-      ringOuterGeo.dispose();
-      ringInnerGeo.dispose();
       starGeo.dispose();
       lblGeo.dispose();
       starGoldMat.dispose();
@@ -848,26 +756,24 @@ export function createSongSelect(free, win, tracks) {
       for (const m of disposables.mats) m.dispose();
       for (const it of items) {
         it.shellMat.dispose();
-        it.ringOuterMat.dispose();
-        it.ringInnerMat.dispose();
         it.lblMat.dispose();
         it.lblTex.dispose();
       }
+      if (ownsStudio) studio.dispose();
     },
   };
 }
 
 // ---- 3D Beveled Golden Star Gems Celebration (Frameless Song Finish) ----
-export function createFinishStars(free, clip) {
+export function createFinishStars(free, clip, sharedStudio = null) {
+  const ownsStudio = !sharedStudio;
+  const studio = sharedStudio ?? createStudioMaterials(null, clip);
   const root = new Group();
   root.visible = false;
   free.add(root);
 
   const starGeo = createStarGeometry(1, 0.44, 0.28);
-  const goldMat = clip(new MeshStandardMaterial({
-    color: 0xffd54f, emissive: 0xaa6c00, emissiveIntensity: 0.62,
-    metalness: 0.92, roughness: 0.14,
-  }));
+  const goldMat = studio.createJewelPBR(0xffd23f, { emissiveIntensity: 0.56 });
   const emptyMat = clip(new MeshStandardMaterial({
     color: 0x3b3558, emissive: 0x16112c, emissiveIntensity: 0.18,
     metalness: 0.62, roughness: 0.36, transparent: true, opacity: 0.30,
@@ -881,16 +787,55 @@ export function createFinishStars(free, clip) {
     slots.push({ mesh, popped: false, popT: 0 });
   }
 
+  // Frameless floating studio Score & Best summary directly below the 3D Golden Stars
+  const sumTex = canvasTex(768, 220, () => {});
+  const sumGeo = new PlaneGeometry(0.68, 0.68 * (220 / 768));
+  const sumMat = clip(new MeshBasicMaterial({
+    map: sumTex, transparent: true, opacity: 0, depthWrite: false, side: DoubleSide, toneMapped: false,
+  }));
+  const sumMesh = new Mesh(sumGeo, sumMat);
+  sumMesh.renderOrder = 8;
+  sumMesh.visible = false;
+  root.add(sumMesh);
+
+  function drawSummary(score, best, isNewBest) {
+    const g = sumTex.image?.getContext?.('2d');
+    if (!g) return;
+    const w = sumTex.image.width, h = sumTex.image.height;
+    g.clearRect(0, 0, w, h);
+    if (score == null) { sumTex.needsUpdate = true; return; }
+    // Centered large luminous score
+    drawStudioText(g, Number(score || 0).toLocaleString('en-US'), w * 0.5, 78, {
+      size: 96, weight: 900, tracking: 2, maxW: w - 60,
+      colors: isNewBest ? ['#ffffff', '#fff0a4', '#ffc230'] : ['#ffffff', '#c6fbff', '#6ceeff'],
+      glow: isNewBest ? '#ffc830' : '#00f0ff', glowBlur: 22, extrude: 4, strokeAlpha: 0.52,
+    });
+    // Subtle unboxed BEST line directly beneath (zero pills, zero boxes!)
+    const sub = isNewBest ? 'NEW RECORD' : `BEST  ${Number(best || 0).toLocaleString('en-US')}`;
+    drawStudioText(g, sub, w * 0.5, 166, {
+      ui: true, size: 28, weight: 800, tracking: 5, maxW: w - 80,
+      colors: isNewBest ? ['#fff6c4', '#ffd04d'] : ['rgba(230,236,255,0.9)', 'rgba(185,200,240,0.75)'],
+      glow: isNewBest ? '#ffc830' : null, glowBlur: 12, extrude: 2, strokeAlpha: 0.45, sheen: false,
+    });
+    sumTex.needsUpdate = true;
+  }
+
   let active = false;
   let earned = 0;
   let age = 0;
+  let hasSummary = false;
   const _pos = new Vector3();
+  const _eye = new Vector3(0, 0, 1.2);
 
   return {
-    show(stars) {
+    show(stars, score = null, best = null, isNewBest = false) {
       active = true;
       earned = Math.max(1, Math.min(3, Math.floor(stars || 1)));
       age = 0;
+      hasSummary = score != null;
+      drawSummary(score, best, isNewBest);
+      sumMesh.visible = hasSummary;
+      sumMat.opacity = 0;
       root.visible = true;
       for (let i = 0; i < 3; i++) {
         slots[i].mesh.material = i < earned ? goldMat : emptyMat;
@@ -902,14 +847,16 @@ export function createFinishStars(free, clip) {
     hide() {
       active = false;
       root.visible = false;
+      sumMesh.visible = false;
     },
     get active() { return active; },
     update(dt, time, eyePos, reachScale, fx, onPop) {
       if (!active) return;
       age += dt;
+      _eye.copy(eyePos);
       const sc = 0.85 + 0.15 * reachScale;
       const baseZ = eyePos.z - Math.max(0.55, 0.86 * reachScale);
-      const baseY = eyePos.y + 0.24 * reachScale;
+      const baseY = eyePos.y + 0.20 * reachScale;
       const spread = 0.22 * sc;
 
       for (let i = 0; i < 3; i++) {
@@ -941,8 +888,18 @@ export function createFinishStars(free, clip) {
         sl.mesh.scale.setScalar(baseR * spring);
         sl.mesh.rotation.y = Math.sin(time * 1.4 + i * 0.9) * 0.32 + (1 - u) * Math.PI * 1.5;
         if (isEarned) {
-          fx?.glow(px, py, baseZ, baseR * 5.0, 0xffc830, 0.46 * u);
+          fx?.glow(px, py, baseZ, baseR * 2.8, 0xffc830, 0.24 * u);
         }
+      }
+
+      // Gently float the studio Score & Best summary in right beneath the 3D Golden Stars
+      if (hasSummary) {
+        const sU = Math.max(0, Math.min(1, (age - 0.30) * 2.4));
+        const ease = 1 - (1 - sU) * (1 - sU) * (1 - sU);
+        sumMesh.position.set(eyePos.x, baseY - 0.185 * sc + (1 - ease) * -0.04, baseZ + 0.03);
+        sumMesh.scale.setScalar(sc * (0.86 + 0.14 * ease));
+        sumMesh.lookAt(_eye);
+        sumMat.opacity = ease;
       }
     },
     dispose() {
@@ -950,6 +907,10 @@ export function createFinishStars(free, clip) {
       starGeo.dispose();
       goldMat.dispose();
       emptyMat.dispose();
+      sumGeo.dispose();
+      sumMat.dispose();
+      sumTex.dispose();
+      if (ownsStudio) studio.dispose();
     },
   };
 }
