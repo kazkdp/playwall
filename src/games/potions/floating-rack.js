@@ -5,7 +5,7 @@ import {
   Color, DoubleSide, AdditiveBlending,
 } from '@iwsdk/core';
 import { sculpt } from './harvest-art.js';
-import { shootBase } from './lily-fit.js';
+import { shootBase } from './glassvine-fit.js';
 import { wizardWindow } from './wizard-window.js';
 import { textures, disposeTree } from '../kit.js';
 import { spring } from './breeze.js';
@@ -144,9 +144,9 @@ function makeHangingLantern(side,w,h,home) {
   };
 }
 
-export function createFloatingRack({ pw, ph, space, ambience }) {
+export function createFloatingRack({ pw, ph, space, ambience, initialEye }) {
   const group = new Group();
-  const garden = createGarden(group, pw, ph, space, ambience);
+  const garden = createGarden(group, pw, ph, space, ambience, initialEye);
 
   const protect=homeSight(group,garden.magic);
   const frame=wizardWindow(pw,ph,garden.magic);

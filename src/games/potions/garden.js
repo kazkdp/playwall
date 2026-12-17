@@ -1,8 +1,9 @@
-// The receiving lily, its shoots and the harvest share one clock across racks.
+// The receiving leaf, its shoots and the harvest share one clock across racks.
 import { Color, Vector2, Vector3, Vector4 } from '@iwsdk/core';
 import { VINE_COUNT, gardenStage } from './room-garden.js';
 import { trackHands } from './proximity.js';
-import { plantLily } from './receiving-lily.js';
+import { glassvineFit } from './glassvine-fit.js';
+import { plantLeaf } from './receiving-leaf.js';
 import { breeze } from './breeze.js';
 import { createLighting } from './lighting.js';
 import { enchantment } from './enchantment.js';
@@ -15,9 +16,10 @@ import { sapCurrent } from './sap-current.js';
 import { createWisps } from './wisps.js';
 const { min, max } = Math;
 
-export function createGarden(room,w,h,space,ambience) {
+export function createGarden(room,w,h,space,ambience,initialEye) {
   const effects = enchantment();
-  const lighting = createLighting(w,h,effects.params.sunlight);
+  const plant = glassvineFit(w,h,space,initialEye);
+  const lighting = createLighting(w,h,effects.params.sunlight,plant);
   const updateWind = breeze();
   const magic = {
     lampL:{value:new Vector3()},lampR:{value:new Vector3()},
@@ -25,7 +27,7 @@ export function createGarden(room,w,h,space,ambience) {
     sourceA:{value:new Vector3()},sourceB:{value:new Vector3()},
     grips:{value:[new Vector4(0,0,0,0),new Vector4(0,0,0,0)]},
     floorY:{value:space?.floorY ?? -1.4},
-    outlet:{value:new Vector2()},
+    junction:{value:new Vector4(0,0,0,-10)},
     sapActive:{value:0}, harvestFocus:{value:0}, pouring:{value:false},
     leafFlash:{value:[new Vector4(0,0,0,-10),new Vector4(0,0,0,-10)]},
     sap:{value:Array.from({length:VINE_COUNT},()=>new Vector4(0,0,0,-1))},
@@ -43,8 +45,8 @@ export function createGarden(room,w,h,space,ambience) {
     left: {value:new Vector3(0,0,10)}, right: {value:new Vector3(0,0,10)},
   };
   const fit=wetlandFit(w,h);
-  plantLily(room,w,h,magic);
-  const paths=gardenPaths(w,h,space);
+  plantLeaf(room,plant,magic);
+  const paths=gardenPaths(w,h,space,plant);
   const vines=growGarden(room,paths,magic,space);
   const current=sapCurrent(room,paths,magic);
   const petals = createDrift(room,w,h,space,magic);

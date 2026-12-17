@@ -2,25 +2,24 @@
 // wall-local frame and clock, independent of the current rack.
 import { Color, Group, Matrix4, Sphere, Vector2, Vector3 } from 'three';
 import valleyUrl from '../art/spring-valley.webp?url';
-import { windowFit } from '../lily-fit.js';
+import { windowFit } from '../glassvine-fit.js';
 import { sky } from './sky.js';
 import { banks } from './banks.js';
 import { lamps } from './paint.js';
-import { wetlandFit, passage, WATER } from './passage.js';
+import { wetlandFit, passage } from './passage.js';
 
 export function createWetlands(stage, width, height, magic) {
   const root = new Group();
-  root.name = 'Apothecary wetlands';
-  const { scale } = wetlandFit(width, height);
+  root.name = 'Glassvine Valley';
+  const { scale,level } = wetlandFit(width, height);
   root.scale.copy(scale);
   const {span,rise,top}=windowFit(width,height);
   const params = {
     metric: { value: scale },
     aperture: { value: new Vector3(span/width,top/height,rise/height) },
-    front: magic.front, wind: magic.wind, impact: magic.impactAge,
-    pollen: magic.nectarLight, season: magic.season,
+    front: magic.front, wind: magic.wind, junction: magic.junction, time: magic.time,
     size: { value: new Vector2(width / scale.x, height / scale.y) },
-    level: { value: WATER },
+    level: { value: level },
     clock: { value: 0 },
     pace: { value: 0 },
     ferry: { value: new Vector3() },
@@ -29,10 +28,11 @@ export function createWetlands(stage, width, height, magic) {
     hull: { value: new Matrix4() },
     bottle: { value: new Matrix4() },
   };
-  const sites = [];
   const painting=sky(root,params,valleyUrl);
-  banks(root, params, sites);
-  const journey = passage(root, params, lamps(root, params, sites));
+  const floorContact=Math.abs(magic.floorY.value+height*.5)<.045;
+  const grassReach=floorContact ? Math.max(0,magic.heartCentre.value.z-.104) : 0;
+  banks(root,params,grassReach);
+  const journey = passage(root, params, lamps(root, params));
   // Every fragment is clipped to this opening. Cull the entire bank,
   // including the shader-driven boat, when the player looks away.
   const aperture = new Sphere(new Vector3(), params.size.value.length() / 2);

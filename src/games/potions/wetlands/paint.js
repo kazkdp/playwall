@@ -81,7 +81,7 @@ export function install(parent,g,params,mirror=false){
          if(dye.b>.9&&dye.r<.1)col=dyeLight;
        }else wp=(hull*vec4(wp,1.)).xyz;
      height=wp.y-level;
-     ${mirror?'wp.y=2.*level-wp.y;':''}
+     ${mirror?'wp.y=2.*level-wp.y; wp=mix(eye,wp,clamp((eye.y-level-.0007)/max(.0001,eye.y-wp.y),0.,1.));':''}
      gl_Position=projectionMatrix*modelViewMatrix*vec4(wp,1.);
    }`,
  fragmentShader:`
@@ -119,7 +119,7 @@ export function install(parent,g,params,mirror=false){
 }
 
 // Soft light on the mist and broken columns of light caught on ripples.
-export function lamps(parent,uniforms,sites){
+export function lamps(parent,uniforms){
  const geo=new T.PlaneGeometry(2,2);
  const m=new T.ShaderMaterial({uniforms,transparent:true,forceSinglePass:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,
    vertexShader:`
@@ -153,7 +153,7 @@ export function lamps(parent,uniforms,sites){
          }
          gl_FragColor=vec4(shade,f);
        }`});
- const o=new T.InstancedMesh(geo,m,2*sites.length+3);
+ const o=new T.InstancedMesh(geo,m,3);
  o.renderOrder=3;parent.add(o);
  const pose=new T.Matrix4(),c=new T.Color();
  o.count=0;
@@ -162,14 +162,8 @@ export function lamps(parent,uniforms,sites){
    pose.makeScale(r,water?-1:1,1).setPosition(x,y,z);
    o.setMatrixAt(i,pose);o.setColorAt(i,c.setRGB(...rgb));
  };
- for(const [x,y,z,r,intensity=1,reflect=true] of sites) {
-   const strength=intensity*.69;
-   add(x,y,z,r,[strength,.448*strength,.14*strength]);
-   if(reflect)add(x,y,z+.11,r*.76,[.78*strength,.344*strength,.133*strength],true);
- }
- const first=o.count;
  return (x,y,z,rgb,power,led,fade)=>{
-   o.count=first;
+   o.count=0;
    if(fade>0)add(led.x,led.y,led.z+.044,.19,[.87*fade,.38*fade,.105*fade]);
    if(power>0){
      const rgb2=[rgb.r*power,rgb.g*power,rgb.b*power];
@@ -178,7 +172,7 @@ export function lamps(parent,uniforms,sites){
    }
    for(const attr of [o.instanceMatrix,o.instanceColor]){
      attr.clearUpdateRanges();
-     attr.addUpdateRange(first*attr.itemSize,(o.count-first)*attr.itemSize);
+     attr.addUpdateRange(0,o.count*attr.itemSize);
      attr.needsUpdate=true;
    }
  };

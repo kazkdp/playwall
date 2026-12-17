@@ -1,6 +1,5 @@
-// Window light is authored in wall metres. Use one field for the water lily,
+// Window light is authored in wall metres. Use one field for the receiving leaf,
 // foliage and airborne petals. Keep the SDK lights and environment on PBR materials.
-import { lilyFit } from './lily-fit.js';
 import { Vector2, Vector3 } from 'three';
 
 // Same wall-local direction for leaf faces, reeds and flowers.
@@ -30,12 +29,11 @@ export const WINDOW_LIGHT = /* glsl */ `
   }
 `;
 
-export function createLighting(w,h,sunlight) {
-  const lily=lilyFit(w,h);
+export function createLighting(w,h,sunlight,plant) {
   const params = {
     wallSize:{value:new Vector2(w,h)}, time:{value:0}, wind:{value:0}, sunlight,
     fireflyL:{value:new Vector3(0,0,10)}, fireflyR:{value:new Vector3(0,0,10)},
-    heartCentre:{value:lily.heart}, lilyScale:{value:lily.scale}, impactAge:{value:-1},
+    heartCentre:{value:plant.heart}, leafScale:{value:plant.scale}, impactAge:{value:-1},
     nectarLight:{value:new Vector3()},
   };
   return {params};

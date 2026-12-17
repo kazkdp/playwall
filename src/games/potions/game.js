@@ -249,8 +249,9 @@ export default {
     const heldBottles = () => bottles.filter(b => b.held);
 
     const bounds = space?.();
+    const initialEye = head?.getWorldPosition(new Vector3()).applyMatrix4(toWall);
     const rack = createFloatingRack({
-      pw: PW, ph: PH, space: bounds, ambience: audio.ambience,
+      pw: PW, ph: PH, space: bounds, initialEye, ambience: audio.ambience,
     });
     stageRoot.add(rack.group);
     rack.protect(pool.mesh);

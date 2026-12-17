@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Color, Group, DoubleSide, Matrix4, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
-import { wetlandFit, passage, WATER } from './wetlands/passage.js';
+import { wetlandFit, passage } from './wetlands/passage.js';
+import { BRIDGE, course } from './wetlands/course.js';
 import { banks } from './wetlands/banks.js';
 import { updateHomeView } from './room-garden.js';
 import { computeRackLayout, rippleY } from './layout.js';
 
-const openings=[[.6,.4],[.6,1.8],[.84,.53],[1.10,.66],[1.85,1.30],[2.8,.4],[2.8,1.8]];
+const openings=[[.6,.4],[.6,1.8],[.84,.53],[1.5,1.5],[1.10,.66],[1.85,1.30],[2.8,.4],[2.8,1.8]];
 
 test('rack follows both dimensions, preserving glass, grab targets and Home clearance',()=>{
   const back=(w,h)=>computeRackLayout(8,w,h).slots[0];
@@ -35,9 +36,9 @@ test('rack follows both dimensions, preserving glass, grab targets and Home clea
 
 test('bank buffers stay finite and the open channel clears the courier handoff',()=>{
   const material=new MeshBasicMaterial({side:DoubleSide});
-  for(const [w,h] of [[.6,.4],[1.1,.66],[1.85,1.3]]) {
+  for(const [w,h] of [[.6,.4],[1.1,.66],[1.5,1.5],[1.85,1.3]]) {
     const fit=wetlandFit(w,h),group=new Group();
-    banks(group,{level:{value:WATER},size:{value:{x:w/fit.scale.x,y:h/fit.scale.y}}},[]);
+    banks(group,{level:{value:fit.level},metric:{value:fit.scale},size:{value:{x:w/fit.scale.x,y:h/fit.scale.y}}},w===1.5?.196:0);
     for(const mesh of group.children) {
       assert.ok(mesh.geometry.attributes.position.array.every(Number.isFinite));
     }
@@ -59,35 +60,60 @@ test('bank buffers stay finite and the open channel clears the courier handoff',
   material.dispose();
 });
 
-function voyage() {
-  const params={metric:{value:wetlandFit(1.85,1.3).scale},clock:{value:0},hull:{value:new Matrix4()},bottle:{value:new Matrix4()},
+function voyage(w=1.85,h=1.3) {
+  const params={level:{value:wetlandFit(w,h).level},clock:{value:0},hull:{value:new Matrix4()},bottle:{value:new Matrix4()},
     pace:{value:0},ferry:{value:new Vector3()},drink:{value:new Color()},dyeLight:{value:new Color()}};
-  const boat=passage(new Group(),params,()=>{});
+  const root=new Group(),boat=passage(root,params,()=>{});
   boat.update(0);
-  return {params,boat};
+  return {params,boat,shape:root.children[0].geometry};
 }
 
 test('the skiff accepts two successive deliveries at the same fitted loop and returns empty',()=>{
-  const {params,boat}=voyage();
-  const step=t=>boat.update(params.clock.value=t);
-  for(const [i,hex] of [0x00e5ff,0xffb300].entries()) {
-    const start=i*23;
-    step(start);
-    assert.equal(params.drink.value.getHex(),0);
-    boat.deliver(hex,i);
-    step(start+.72);
-    for(const [w,h] of openings) {
-      const {destination,scale}=wetlandFit(w,h);
-      assert.ok(params.ferry.value.clone().multiply(scale).distanceTo(destination.perch)<1e-6);
+  for(const [w,h] of openings) {
+    const {destination,scale}=wetlandFit(w,h);
+    const {params,boat}=voyage(w,h);
+    const step=t=>boat.update(params.clock.value=t);
+    for(const [i,hex] of [0x00e5ff,0xffb300].entries()) {
+      const start=i*23;
+      step(start);
+      assert.equal(params.drink.value.getHex(),0);
+      boat.deliver(hex,i);
+      step(start+.72);
+      const berth=params.ferry.value.clone();
+      assert.ok(berth.clone().multiply(scale).distanceTo(destination.perch)<1e-6);
+      step(start+9);
+      assert.ok(params.ferry.value.z<berth.z-3);
+      step(start+17.1);
+      assert.equal(params.drink.value.getHex(),0);
+      step(start+20.2);
+      assert.ok(Math.abs(params.ferry.value.z-berth.z)<1e-6);
     }
-    const berth=params.ferry.value.clone();
-    step(start+9);
-    assert.ok(params.ferry.value.z<berth.z-3);
-    step(start+17.1);
-    assert.equal(params.drink.value.getHex(),0);
-    step(start+20.2);
-    assert.ok(Math.abs(params.ferry.value.z-berth.z)<1e-6);
   }
+});
+
+test('the turning skiff, lantern and vial clear both banks and the arch across the voyage',()=>{
+  // All three use the same miniature units before scaling to the wall.
+  const {params,boat,shape}=voyage();
+  const p=new Vector3(),pos=shape.attributes.position,arch=course(BRIDGE).x;
+  let crossed=false;
+  boat.deliver(0x00e5ff,1);
+  for(let frame=0;frame<=404;frame++) {
+    boat.update(frame*.05);
+    for(let i=0;i<pos.count;i++) {
+      p.fromBufferAttribute(pos,i);
+      if(p.y>1) {
+        p.y-=2;
+        p.applyMatrix4(params.bottle.value);
+      } else p.applyMatrix4(params.hull.value);
+      const {x,width}=course(-p.z);
+      assert.ok(Math.abs(p.x-x)<.9*width);
+      if(Math.abs(-p.z-BRIDGE)<.24) {
+        crossed=true;
+        assert.ok(Math.abs(p.x-arch)<1.10 && p.y-params.level.value<.46);
+      }
+    }
+  }
+  assert.ok(crossed);
 });
 
 test('undo only recalls the current voyage',()=>{

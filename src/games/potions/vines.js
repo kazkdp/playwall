@@ -5,9 +5,7 @@ import {
   Mesh, ShaderMaterial, Vector3,
 } from '@iwsdk/core';
 
-import { reed, shootBase, windowFit } from './lily-fit.js';
-import { wetlandFit, WATER } from './wetlands/passage.js';
-import { meadowPoint } from './wetlands/meadow.js';
+import { glassvineFit, runner, shootBase, windowFit } from './glassvine-fit.js';
 import { crownPaths, plantCrown } from './crown.js';
 import { plantCeiling } from './ceiling-leaves.js';
 import { Curve, Int8BufferAttribute } from 'three';
@@ -136,12 +134,13 @@ function clearBends(path,tips,space,pinned=false) {
   }
 }
 
-export function gardenPaths(w, h, space) {
+export function gardenPaths(w, h, space, plant=glassvineFit(w,h,space)) {
   const depth = space?.scanned ? min(.64,space.z1*.46) : .49;
   const home = homeLane(w,space);
   const paths = [];
   for (const side of [-1,1]) {
 
+    const climb=runner(w,h,side,plant);
     const outside = side < 0 ? -space?.x0 : space?.x1;
     // On narrow portrait walls a tight scan used to pull the side
     // curls across the high back row. Reserve its glass before fitting
@@ -223,11 +222,11 @@ export function gardenPaths(w, h, space) {
       for(const s of shoots) fitBranch(s.path,s.fork,s.slot>=0);
     }
     for(const shoot of shoots) if(shoot.slot>=0) {
-      shoot.route=new VineRoute(w,h,side,crown,shoot);
+      shoot.route=new VineRoute(w,h,side,crown,shoot,plant,climb);
       shoot.begin=shoot.route.split;
       shoot.end=1;
     }
-    paths.push({side,crown,tassel,drape,shoots,limit,ceiling});
+    paths.push({side,climb,crown,tassel,drape,shoots,limit,ceiling});
   }
   return paths;
 }
@@ -360,7 +359,7 @@ export function growGarden(room, paths, magic, space) {
       // pendants where a uniform step could jump across a tight bend.
       const rings=route ? STEM_RINGS+(branch.compact ? 24 : 64) :
         path===crown ? crownRings : branch ? 64 : path===tassel ? 33 : path===drape ? 42 : 36;
-      const parameter=i=>!route ? i/rings : i<STEM_RINGS ? i*route.split/STEM_RINGS :
+      const parameter=i=>!route ? i/rings : i<STEM_RINGS ? route.soil+i*(route.split-route.soil)/STEM_RINGS :
         route.distanceAt((i-STEM_RINGS)/(rings-STEM_RINGS));
       const samples=new Curve();
       samples.getTangentAt=(t,out)=>stem.getTangentAt(parameter(t*rings),out);
@@ -412,7 +411,7 @@ export function growGarden(room, paths, magic, space) {
         weight=0;
         // Sprout two small leaves from one joint just below the fork.
         // Both inherit the joint's growth and flex, including during a gust.
-        const d=parameter(Math.round(STEM_RINGS*(.63*route.riseEnd)/route.split));
+        const d=parameter(Math.round(STEM_RINGS*.68*(route.riseEnd-route.soil)/(route.split-route.soil)));
         distance=d;
         const p=route.getPointAt(d);
         for(let j=0;j<2;j++) {
@@ -520,29 +519,13 @@ export function growGarden(room, paths, magic, space) {
   distance=stripe=weight=0;
   const {x:w,y:h}=magic.wallSize.value;
   const stems=crownPaths(w,h,space,fruitDistance);
-  // The sill runners are planted at entry. Shoots grow out of this
-  // pair and continue into the room as potions arrive.
-  const {scale}=wetlandFit(w,h);
-  const size={x:w/scale.x,y:h/scale.y};
+  // Both climbs sprout at the same junction on the low bank.
   const {top,span,rise}=windowFit(w,h);
   channel=0;
-  for(const side of [-1,1]) {
-    const stem=reed(w,h,side);
+  for(const {side,climb} of paths) {
     const seed=side<0?93:209;
-    plantCrown({curve:stem,side,seed,kind:'wall',support:true,radius:min(.014,w*.011),
-      scale:min(1.16,.82*w),rings:48,count:side<0?20:14,start:()=>0,flex:()=>0},
-      surface,vertex,{leaf,bell,curl});
-    // Start within the meadow, curl around a post in front of the
-    // aperture, then merge into the same runner as the travelling dose.
-    const origin=meadowPoint(side*.399,side<0?.52:.32,size,WATER);
-    const foot=new Vector3(...origin).multiply(scale);
-    const bridge=new CatmullRomCurve3([
-      foot,new Vector3(side*.356*w,foot.y+.085*h,foot.z*.61),
-      new Vector3(side*.403*w,foot.y+.139*h,foot.z*.25),
-      new Vector3(side*.437*w,.032*h,.034),stem.points[17],
-    ]);
-    plantCrown({curve:bridge,side,seed:seed+24,kind:'wall',support:true,radius:min(.008,.007*w),
-      scale:min(1.34,.98*w),rings:26,count:side<0?14:10,start:t=>.008+.26*t,flex:()=>0},
+    plantCrown({curve:climb,side,seed,kind:'wall',support:true,radius:min(side<0?.014:.009,w*.011),
+      scale:min(1.24,.9*w),rings:64,count:side<0?21:15,start:t=>.018+.27*t,flex:()=>0},
       surface,vertex,{leaf,bell,curl});
     // One older climbing shoot has reached further along the arch.
     const trail=[shootBase(w,h,side)];

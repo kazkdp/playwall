@@ -1,15 +1,14 @@
-# The wizard’s window and spring valley
+# Glassvine Valley
 
-This folder implements the daylight valley in the main game. Keep the row of distant trees and the space above the lake quiet. No people.
+The player looks down through the glass at the receiving leaf and into a low sunlit river valley. Keep the near bank low, the bend open on the right and the glass silhouettes easy to see. No house or waterfall.
 
 ## Scene
 
-- `create-wetlands.js` owns a single group under the game stage. Cull at the opening. Dispose the shared buffers, instanced lamps, painting texture and materials on exit.
-- `../lily-fit.js` supplies the aperture for both the per-eye clip in `sky.js` and the solid mouldings in `../wizard-window.js`. The visible portal is arched. The wall and Home positions are unchanged.
-- `sky.js` samples the new `../art/spring-valley.webp` painting on the far side of the lake. The water shader uses the same horizon and moving reflection. The sky gradient is available during loading. No reflection camera, shadow map or bloom.
-- `banks.js` draws the sloping meadow, stream, rocks, grass and wild lotuses as one mesh. The same gust travels through the grass and canopy. `meadow.js` also anchors the room vines in the banks. Convert those points through the scenery scale before joining the runners in wall metres.
-- `wetlandFit` in `passage.js` places the berth on the right. The real courier flies from the trees to collect a vial and returns to mist after delivery. Its path and the handoff use wall metres. The skiff uses scenery coordinates. Fit the route to stage depth once so the boat retains parallax.
-- `paint.js` shares hull geometry with the broken reflection. The glow batch uploads only the moving lamp and vial ranges on voyages. The foreground lotus pool is separate from the lake and receives every pour at the centre of the sill.
+- `create-wetlands.js` owns the scenery under the wall stage. Cull at the opening and dispose the shared buffers, lamps, texture and materials on exit. `../glassvine-fit.js` supplies the same arched aperture as `../wizard-window.js`.
+- `meadow.js` describes the near ground in wall metres. The stalk enters the meadow and reaches `soilPoint` inside the lower left bank. That point anchors the bellflowers, both returning shoots and a short light on the soil. The grassy edge may cross the wall only at the floor.
+- `course.js` describes channel centre and half width by depth in miniature units. `banks.js` draws the shelf, bridge, banks and planting together, plus a depth-writing water ribbon. The clock moves the highlights, never the shoreline. Slope and meadow grass share the room wind.
+- `sky.js` clips scenery per eye and uses only the distant portion of `../art/spring-valley.webp`. Keep the lake out of view. `paint.js` projects the skiff reflection onto the water without another camera.
+- `wetlandFit` in `passage.js` converts between scenery units and wall metres. Fit the courier to the same perch as the vial loop. The hull waits broadside on the right and turns onto the river tangent after handoff. The same course leads the empty boat back.
 
 ## Delivery
 

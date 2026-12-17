@@ -1,208 +1,265 @@
-// One valley mesh. Solid sloping ground carries a winding brook, the
-// native plants and their roots. No camera-facing foliage or cutout cards.
+// The receiving plant grows out of the low shelf. Further back both
+// banks, the arch and the open water use the skiff's own cross sections.
 import { DoubleSide, Float32BufferAttribute, Mesh, ShaderMaterial } from 'three';
 import { clip, localEye, rng } from './sky.js';
 import { Paint } from './paint.js';
-import { meadowPoint } from './meadow.js';
+import { ground, shelfDepth, shelfRise, soilPoint } from './meadow.js';
+import { BRIDGE, course } from './course.js';
 import { GUST } from '../breeze.js';
 
 const {PI,abs,sin,cos,max,min}=Math,turn=2*PI;
-export function banks(parent,params,lamps) {
-  const b=new Paint(),random=rng(82537),size=params.size.value;
-  const base=(x,t)=>meadowPoint(x,t,size,params.level.value);
-  const k=min(1,size.y*.51,size.x*.31);
-  const bend=[];
-  function mark(n) {
-    while(bend.length<b.xyz.length/3) bend.push(n);
+const clamp=x=>max(0,min(1,x));
+function grid(b,m,n,point) {
+  for(let j=0;j<=n;j++) for(let i=0;i<=m;i++) {
+    const a=point(i/m,j/n);
+    if(i && j) b.idx.push(a-m-2,a-m-1,a,a-m-2,a,a-1);
   }
-  function pt(p,hex,light,flex=0) {
-    bend.push(flex);
-    return b.pt(p,hex,light);
-  }
-  function strip(n,m,draw) {
-    for(let j=0;j<=m;j++) for(let i=0;i<=n;i++) {
-      const a=draw(i/n,j/m);
-      if(i && j) b.idx.push(a-n-2,a-n-1,a,a-n-2,a,a-1);
-    }
-  }
-  const creek=t=>-.285+.071*sin(t*11.5+.87)+.038*sin(t*6.6);
-  const width=t=>.014+.017*(1-t)+.009*sin(t*15)**2;
-  strip(67,34,(u,t)=>{
-    const x=(u-.5)*1.82;
-    const edge=min(1,max(0,(abs(x)-.16)*3.41));
-    const sun=.5+.34*sin(16*x+t*6.7)+.16*cos(15*t-6*x);
-    const glow=sin(t*PI);
-    const shore=t+.049*sin(27*x)+.03*sin(68*x-5*t);
-    const lit=1- min(1, max(0, (t-.045)*6));
-    const deep=abs(x-creek(t))<width(t);
-    const ink=deep?0x245956:shore>.96?0x8ea357:shore>.8?0x587e50:edge>.57?0x527440:0x396851;
-    return pt(base(x,t),ink,(.87+.075*glow+.11*sun+.14*random())*(1.+.33*edge*sun+.18*lit));
-  });
-  strip(5,72,(u,t)=>{
-    const x=creek(t)+(2*u-1)*width(t)*(1+.12*sin(70*t+u*7));
-    const p=base(x,t);
-    p[1]+=.012*k;
-    p[2]+=.016;
-    return pt(p,u<.11||u>.89 ? 0x205453 : 0x579797,.81+.30*random(),-1);
-  });
-  // Short, broken strokes on the bank. An independent seed keeps the
-  // taller reed and flower beds stable when the stroke density changes.
-  const dab=rng(4904);
-  for(let i=0;i<540;i++) {
-    const x=(dab()-.5)*1.38;
-    const t=i<152?.91+.086*dab():dab();
-    if(abs(x-creek(t))<width(t)+.006) continue;
-    const margin=min(1,max(0,(abs(x)-.12)*4));
-    const sun=min(1,margin+.38*(1-t)**5+.46*t**7);
-    const green=dab()>.31 ? 0x96a344:0xe4ca60;
-    const height=k*(.008+.029*dab())*(.47+.72*sun);
-    const [a,y,z]=base(x,t);
-    for(let j=0;j<4;j++) {
-      const u=a+(dab()-.5)*.115*k, v=y+(dab()-.5)*.013*k;
-      const lean=(dab()-.34)*height;
-      const r=k*(.003+.008*dab());
-      const colour=sun>.25?green:0x548265;
-      const light=.74+.24*dab()+.14*sun;
-      const n=pt([u-r,v,z+.009],colour,light*.83);
-      pt([u+r,v,z+.009],colour,light*.89);
-      pt([u+lean,v+height*(.55+.66*dab()),z+.011],colour,light,height);
-      b.idx.push(n,n+1,n+2);
-    }
-  }
-  // Mossy stones along the spring. The dark layer contacts the ground.
-  for(let i=0;i<65;i++) {
-    const t=.07+random()*.84;
-    const x=creek(t)+(i%2?1:-1)*(width(t)+.023*random());
-    const [a,y,z]=base(x,t),r=k*(.011+.043*random()**2);
-    b.oval(0x2c5745,a,y,z,r*1.41,r*.54,r,6,3);
-    b.oval(i%4?0x7d9254:0x90886b,a,y+r*.38,z,r*1.34,r*.61,r*.93,7,3);
-  }
-  mark(0);
-  function grass(x,t,height,lean,grain) {
-    const [a,y,z]=base(x,t);
-    const thick=height*(grain?.013:.044);
-    const petiole=(s,v)=>{
-      const f=v*(.65+.35*v);
-      return [a+height*lean*f+s*thick*(1-.96*v),y+height*(v+.18*sin(v*PI)),z+height*.22*v];
-    };
-    const green=grain?0xf4c562:random()<.5 ? 0x75a947:0xc0c957;
-    strip(1,grain?6:3,(u,v)=>pt(petiole(2*u-1,v),green,.38+.64*v+.095*u,height*v*v));
-    if(!grain) return;
-    const p=petiole(0,1);
-    strip(2,4,(u,v)=>{
-      const r=.024*height*sin(PI*v)**.7*(2*u-1);
-      return pt([p[0]+v*height*.27*lean+r,p[1]+v*height*.09-r*lean,p[2]+.003],
-        u===.5?0xffeab0:0xe3b852,.87+.27*v,height);
-    });
-  }
-  for(const side of [-1,1]) {
-    for(let i=0;i<125;i++) {
-      const x=side*(.267+.37*random()),t=.024+.95*random();
-      if(abs(x-creek(t))<width(t)) continue;
-      const h=k*(.032+.11*random())*(.67+abs(x));
-      for(let j=0;j<4;j++) grass(x+.018*(random()-.5),t,h*(.42+.57*random()),(j-1.17)*.57,false);
-    }
-    for(let i=0;i<25;i++) {
-      const x=side*(.39+.117*random()),t=.06+random()*(side<0?.85:.62);
-      grass(x,t,k*(.132+.28*random()),-side*(.25+.57*random()),i%2===0);
-    }
-    // Small broken clusters, keeping the centre in quiet shadow.
-    for(let i=0;i<19;i++) {
-      const x=side*(.245+random()*.36),t=.10+.78*random();
-      if(abs(x-creek(t))<width(t)+.012) continue;
-      const hue=i%4===0?0xff9283:i%3?0xffedb6:0xf3b441;
-      for(let j=0;j<7;j++) {
-        const p=base(x+.036*(random()-.5),t+.162*(random()-.5));
-        const r=(.004+random()*.012)*k;
-        b.tri([p[0]-r,p[1]+.027*k,p[2]],[p[0]+r,p[1]+.028*k,p[2]],
-          [p[0],p[1]+.027*k+r,p[2]+r],hue,.74+.35*random());
-      }
-    }
-  }
-  mark(.041);
-  // Wild relatives of the receiving lotus grow beside the brook.
-  for(const t of [.22,.54,.84]) {
-    const [x,y,z]=base(creek(t),t);
-    const r=(.10-.064*t)*k;
-    for(let j=0;j<5;j++) {
-      b.oval(j%2?0x789840:0x418452,x+r*cos(4*j),y+.022*k,z+r*sin(4*j),.76*r,.049*r,.49*r,8,2);
-    }
-    mark(0);
-    for(let j=0;j<13;j++) {
-      const a=j*2.4;
-      strip(2,4,(u,v)=>{
-        const s=r*(2*u-1)*.29*sin(PI*v),d=r*v*(j<8?.94:.48);
-        return pt([x+cos(a)*d-sin(a)*s,y+.032*k+r*v*(j<8?.62:.93),z+sin(a)*d+cos(a)*s],
-          j<8?0xff7092:0xffcbc2,.63+.38*v+.09*u,-2-v);
-      });
-    }
-    b.oval(0xffca64,x,y+.038*k+.66*r,z,r*.29,r*.32,.33*r,7,4);
-    mark(-2);
-  }
+}
 
-  // An earlier harvest hangs just beyond the opening on the left.
-  const [x,y,z]=base(-.436,.82);
-  const r=.051*k;
-  const point=t=>[x+k*(.19*t+.072*sin(t*PI)),y+k*(.43*t-.113*t**6),z+.13*k*t];
-  for(let i=0;i<14;i++) {
-    b.line(0x698531,point(i/14),point((i+1)/14),k*(.014-.00065*i));
-    if(i===0 || i%3!==0) continue;
-    const [a,bud,d]=point(i/14),s=i%2?1:-1;
-    b.tri([a,bud,d],[a+k*.037*s,bud+k*.045,d+.026],[a+k*.105*s,bud-.012,d],0x81b840);
-    b.tri([a,bud,d],[a+k*.105*s,bud-.012,d],[a+k*.052*s,bud-.024,d+.02],0x457b34);
-  }
-  const [a,g,d]=point(1);
-  b.line(0xcc8c47,[a,g,d],[a,g-r,d],r*.17);
-  b.oval(0xf5a632,a,g-r*1.47,d,r,r*.94,r,12,6);
-  b.oval(0xfff6b2,a-r*.41,g-r*1.22,d+r*.84,r*.22,r*.26,r*.14,6,3);
-  lamps.push([a,g-r*1.45,d+r,r*2.73,.51,false]);
-  mark(0);
-  const geo=b.geo();
-  geo.setAttribute('bend',new Float32BufferAttribute(bend,1));
-  const mat=new ShaderMaterial({
-    uniforms:params,side:DoubleSide,
+// Denser cross sections around the first two bends. Both edges run
+// under the grass, so the channel stays closed even at glancing angles.
+const rows=112;
+const depth=t=>.82+31*t*(.21+.79*t);
+function river(parent,params) {
+  const b=new Paint();
+  grid(b,2,rows,(u,t)=>{
+    const d=depth(t),{x,width}=course(d);
+    return b.pt([x+(2*u-1)*width*1.045,params.level.value,-d],0xffffff,u);
+  });
+  const m=new ShaderMaterial({side:DoubleSide,uniforms:params,
     vertexShader:`
-      ${GUST}
-      attribute float bend;
       attribute vec3 dye;
-      uniform vec3 metric,pollen;
-      uniform float clock,wind,impact,season;
-      varying vec3 wp,eye,shade;
-      varying float stream;
+      varying vec3 wp,eye;
+      varying float crossStream;
       void main(){
         ${localEye}
         wp=position;
-        vec3 metres=wp*metric;
-        float gust=gustAt(metres);
-        float phase=14.*position.x+6.*position.z+1.63*clock;
-        stream=1.-step(.2,abs(bend+1.));
-        if(bend>0.) wp.x+=bend*(.075*sin(phase)+.075*wind+.32*gust);
-        float sun=.5+.5*sin(6.*wp.x+3.*wp.y+.28*clock+sin(wp.z*4.));
-        shade=dye*(.94+.095*sun)+vec3(.13,.116,.035)*abs(gust);
-        if(bend<=-2.) {
-          float reach=impact-.22+position.z*.75;
-          float open=smoothstep(.0,.39,reach)*(1.-smoothstep(.83,1.66,reach));
-          shade+=pollen*(.027+.22*open)+vec3(.074,.012,.0)*season;
-          wp.y+=.016*(-bend-2.)*(open+season);
-        }
+        crossStream=2.*dye.r-1.;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(wp,1.);
       }`,
     fragmentShader:`
       ${clip}
-      varying vec3 shade;
-      varying float stream;
       uniform float clock;
+      uniform vec3 ferry,drink;
+      varying float crossStream;
       void main(){
         edge();
-        vec3 ink=shade;
-        if(stream>.5) {
-          float line=sin(137.*wp.z-3.18*clock+sin(26.*wp.x)+1.32*sin(11.*wp.x+clock));
-          ink+=vec3(.22,.19,.119)*smoothstep(.80,1.,line)+vec3(.035,.05,.046)*line;
-        }
-        gl_FragColor=vec4(ink,1.);
+        float d=-wp.z,u=crossStream;
+        float shoal=smoothstep(.36,1.,abs(u));
+        float wave=sin(11.*d+3.*sin(5.*u+d)+1.4*sin(9.*u-3.*d)+.57*clock);
+        float trace=sin(39.*d-2.1*wave+sin(17.*u+d)+.73*clock);
+        float shimmer=sin(21.*u-5.*d+.52*clock);
+        float glint=smoothstep(.86,1.,trace)*smoothstep(.33,.97,wave)*smoothstep(.11,.52,shimmer);
+        float shallow=.5+.5*sin(19.*u+1.4*wave+6.*d);
+        vec3 base=mix(vec3(.086,.38,.405),vec3(.35,.66,.53),shoal);
+        base+=vec3(.027,.066,.056)*(shallow+.48*wave+.26*trace);
+        base+=vec3(.046,.11,.096)*smoothstep(.52,.99,abs(u))*shallow;
+        base+=.72*glint*vec3(.39,.32,.19)*(1.-smoothstep(3.,8.,d));
+        base+=drink*max(0.,1.-length(wp.xz-ferry.xz)*2.)*.27;
+        vec3 far=mix(vec3(.26,.62,.72),vec3(.64,.79,.78),smoothstep(11.,28.,d));
+        gl_FragColor=vec4(mix(base,far,smoothstep(2.8,15.,d)),1.);
       }`,
   });
-  const bank=new Mesh(geo,mat);
-  bank.name='Meadow and spring';
-  parent.add(bank);
+  const mesh=new Mesh(b.geo(),m);
+  mesh.name='Glassvine river';
+  parent.add(mesh);
+}
+
+function bridge(b,level) {
+  const {x}=course(BRIDGE);
+  const point=(t,lip,z)=>[x+1.29*t,level+(lip?.98-.23*t*t:.13+.68*Math.sqrt(max(0,1-t*t))),-BRIDGE+z];
+  for(let i=0;i<24;i++) {
+    const t=2*i/24-1,u=t+1/12;
+    const p=(v,k)=>point(v,k,.19),q=(v,k)=>point(v,k,-.19);
+    b.quad(p(t,0),p(u,0),p(u,1),p(t,1),i%3?0xae8c68:0x987859);
+    b.quad(p(t,0),p(u,0),q(u,0),q(t,0),0x574939);
+    b.quad(p(t,1),p(u,1),q(u,1),q(t,1),0xd6b37e);
+    b.line(0xe8c485,p(t,1),p(u,1),.042);
+    if(i%3===0) {
+      const [a,y,z]=p(t,1);
+      b.box(0xa47c57,a,y+.07,z,.066,.165,.064);
+      b.oval(0x91ab3b,a,y,z+.028,.15,.055,.095,6,3);
+    }
+  }
+  for(const s of [-1,1]) b.box(0x947052,x+1.285*s,level+.3,-BRIDGE,.32,.85,.48);
+}
+
+export function banks(parent,params,grassReach=0) {
+  const b=new Paint(),random=rng(82537);
+  const size=params.size.value,scale=params.metric.value,level=params.level.value;
+  const w=size.x*scale.x,h=size.y*scale.y;
+  const reach=shelfDepth(w)/scale.z,rise=shelfRise(w,h)/scale.y;
+  const flex=[];
+  const soil=soilPoint(w,h);
+  function still() {
+    while(flex.length<b.xyz.length/3) flex.push(0);
+  }
+  // The far edge rolls down to meet the river. The low patch beneath the
+  // bellflowers is also sampled by the petiole in wall coordinates.
+  function shelf(x,t) {
+    // Seal the first underwater edge well inside the bank, including
+    // at extreme aspect ratios and a low viewing angle.
+    const surface=-.5*size.y+rise*ground(x,t);
+    const y=max(surface,level+.043*clamp(t*2)-max(0,.55-t)*.75);
+    const roll=clamp((t-.77+.047*cos(17*x)+.074*sin(8*x))/.32);
+    return [x*size.x,t===0 ? -.5*size.y : y+(level-.098-y)*roll*roll,-t*reach];
+  }
+  grid(b,76,36,(u,t)=>{
+    const x=(u-.5)*2.08,v=t*1.3;
+    const earth=Math.hypot((x+.285)*1.32,(v-.37)*.52)<.065;
+    const sun=.54+.23*sin(16*x+5*v)+.18*cos(21*x-9*v)+.12*cos(53*x+7*v);
+    const trim=clamp(abs(x)*2.9);
+    const col=earth?0x70482b:v>1.01?0x355848:sun>.75?0x92a737:sun>.47?0x658338:0x426335;
+    return b.pt(shelf(x,v),col,(.74+.19*trim+.19*random())*(1.+.19*sun));
+  });
+  // A shallow skirt meets the real floor. Reuse the exact front grid
+  // vertices so leaning down can't open a gap through to passthrough.
+  const edgeX=u=>((21+34*u)/76-.5)*2.08;
+  function verge(x,t) {
+    const margin=clamp(1-(x/.466)**2);
+    const edge=margin**.62*(.73+.08*cos(27*x)+.079*sin(73*x)+.036*cos(127*x));
+    const z=t*edge*grassReach;
+    const y=min(.012,.08*grassReach)*sin(t*PI)*edge;
+    return [x*size.x,-.5*size.y+y/scale.y,z/scale.z];
+  }
+  if(grassReach>0) grid(b,34,5,(u,t)=>{
+    const x=edgeX(u);
+    const light=.54+.23*sin(16*x)+.18*cos(21*x)+.12*cos(53*x);
+    const k=b.pt(verge(x,t),light>.75?0x92a737:light>.47?0x658338:0x426335,
+      (.82+.18*cos(34*x+5*t))*(1-.53*t**5));
+    if(t===0) {
+      const bank=21+Math.round(34*u);
+      for(let j=0;j<3;j++) b.rgb[k*3+j]=b.rgb[bank*3+j];
+    }
+    return k;
+  });
+  function hillside(side,d,r) {
+    const {x,width}=course(d);
+    const shoulder=clamp((d-.82)/1.34);
+    const surf=1-Math.exp(-3.3*r);
+    const form=.54+.16*cos(d*1.23+side*.83)+.14*sin(1.83*r+.84*d)+.08*sin(3.1*d+5*r);
+    const rolling=surf*(.16+form*(.18+.102*min(d,10))*clamp(r*.42));
+    const bridgeFoot=.67*max(0,1-abs(d-BRIDGE)*.55)*surf;
+    const y=level-.03+shoulder*(rolling+bridgeFoot+.08*surf);
+    return [x+side*(width*(.964+.023*sin(10*d+side))+.99*r),y,-d];
+  }
+  for(const side of [-1,1]) {
+    grid(b,24,rows,(u,t)=>{
+      const d=depth(t),r=u*(.8+u*(7+.7*d));
+      const p=hillside(side,d,r);
+      const light=.49+.28*sin(3.5*r+side*d*2)+.17*cos(d*4.2-r)+.17*random();
+      const dye=r<.055?0x526c58:r<.1?0xbcb079:light>.74?0xacb949:light>.43?0x7f9e3b:0x477346;
+      return b.pt(p,dye,.82+.16*random()+.11*light);
+    });
+  }
+  bridge(b,level);
+
+  // Flatter, broken slate profiles. Sink the dark layer into the ground.
+  function stone([x,y,z],r) {
+    b.oval(0x344a39,x,y,z,1.17*r,.43*r,.8*r,6,2);
+    b.oval(random()<.5?0xa49b7c:0x828576,x,y+.22*r,z,r,r*.51,r*.69,6,3,.19);
+    if(random()<.6) b.oval(0x8a9c43,x-.19*r,y+.62*r,z,.7*r,.21*r,.56*r,6,3);
+  }
+  for(const side of [-1,1]) {
+    for(let i=0;i<27;i++) {
+      const a=random(),t=i<15?.08+.24*a:.55+.26*a;
+      stone(shelf(side*(.35+.12*random()-.08*sin(t*6)),t),(.025+.092*random()**2)*min(1,size.y));
+    }
+    for(let i=0;i<52;i++) {
+      const d=2.1+random()*9;
+      stone(hillside(side,d,.086+.28*random()),.036+.15*random()**2);
+    }
+    // Woody silhouettes on distant banks only. Leave the bend open.
+    for(let i=0;i<56;i++) {
+      const d=5+random()*13,r=.66+random()*4.2;
+      const [x,y,z]=hillside(side,d,r),a=.12+.37*random();
+      const high=i%6===0;
+      b.oval(high?0x2f6355:0x547f39,x,y+a*.44,z,high?a*.29:a,high?a*1.87:a*.84,a*.82,6,3,.21);
+      if(!high)b.oval(0x91aa3b,x-.24*a,y+a*.84,z,a*.77,a*.5,a*.73,5,2);
+    }
+  }
+  // Short, low swathes of flowers catch sunlight on the inside bends.
+  for(const [side,distance,offset] of [[1,5.8,.7],[-1,4.4,.52],[1,2.7,.33],[-1,8,.72]]) {
+    for(let i=0;i<55;i++) {
+      const r=offset+.44*random();
+      const [x,y,z]=hillside(side,distance+.87*random()-.25*r,r);
+      b.oval(i%4?0xffdd79:0xffa9af,x,y+.044,z,.029,.029,.036,4,2);
+    }
+  }
+  still();
+  // Clumps share the wind field of the room vines. Colour sits mostly
+  // at the margins so the jet remains legible through the empty glass.
+  function blade([x,y,z],hue,r,lean,flower) {
+    const j=b.pt([x-r*.18,y-.16*r,z],hue,.52);
+    b.pt([x+r*.18,y-.16*r,z],hue,.74);
+    b.pt([x+lean,y+r,z+.13*r],hue,1.15);
+    flex.push(0,0,r);
+    b.idx.push(j,j+1,j+2);
+    if(flower) {
+      const a=r*.29;
+      b.tri([x+lean-a,y+r,z],[x+lean+a,y+r,z],[x+lean,y+r+a,z+.32*a],flower);
+      flex.push(r,r,r);
+    }
+  }
+  for(let i=0;i<1270;i++) {
+    const side=random()<.5?-1:1;
+    const x=side*(.06+.59*random()),t=.019+.94*random();
+    const p=i<780?shelf(x,t):hillside(side,1.91+random()*8.1,.15+random()*2.3);
+    const bright=abs(x)>.23 && random()<.56;
+    const col=bright?0xcadb54:random()<.51?0x80a53f:0x668b38;
+    const r=(.026+random()**2*.095)*(bright?1:.52)*min(1,size.y);
+    for(let j=0;j<3;j++) {
+      const v=p[0]+(random()-.5)*.082;
+      blade([v,p[1]-.007,p[2]],col,r*(.55+random()*.7),r*(j-1.27)*.55,
+        j===1 && bright ? (i%4?0xffdf73:0xffc9bd) : 0);
+    }
+  }
+  if(grassReach>0) for(let i=0;i<310;i++) {
+    const x=edgeX(random()),t=.06+.91*random();
+    const p=verge(x,t);
+    const r=min(.034,.20*grassReach)*(.3+.7*random())*(1-.52*t)/scale.y;
+    blade(p,i%3?0x70922c:0xacc23a,r,r*(random()-.53),i%19===0?0xffe390:0);
+  }
+  const g=b.geo();
+  g.setAttribute('bend',new Float32BufferAttribute(flex,1));
+  const m=new ShaderMaterial({side:DoubleSide,uniforms:{...params,soil:{value:soil}},
+    vertexShader:`
+      ${GUST}
+      uniform vec3 metric,soil;
+      uniform vec4 junction;
+      uniform float clock,wind,time;
+      attribute vec3 dye;
+      attribute float bend;
+      varying vec3 wp,eye,col;
+      void main(){
+        ${localEye}
+        wp=position;
+        vec3 p=wp*metric;
+        float gust=gustAt(p);
+        wp.x+=bend*(.084*sin(17.*position.x+7.*position.z+1.62*clock)+.12*wind+.34*gust);
+        float light=.5+.5*sin(7.*p.x+3.*p.z+.3*wind+sin(7.*p.z));
+        col=dye*mix(vec3(.79,.92,1.),vec3(1.17,1.07,.89),light);
+        vec3 offset=p-soil;
+        float flash=1.-smoothstep(.0,1.34,time-junction.w);
+        col+=junction.rgb*.48*flash*max(0.,1.-37.*dot(offset,offset));
+        float air=smoothstep(3.,19.,-wp.z);
+        col=mix(col,vec3(.55,.75,.79),.9*air);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(wp,1.);
+      }`,
+    fragmentShader:`
+      ${clip}
+      varying vec3 col;
+      void main(){
+        if(wp.z<=0.) edge();
+        vec2 p=wp.xz;
+        float swirl=sin(32.*p.y+sin(p.x*53.));
+        float brush=sin(75.*p.x+24.*p.y+2.3*swirl)*sin(92.*p.y-37.*p.x+1.6*swirl);
+        float detail=1.-smoothstep(.003,.038,max(fwidth(p.x),fwidth(p.y)));
+        gl_FragColor=vec4(col*(1.+.052*brush*detail),1.);
+      }`,
+  });
+  const mesh=new Mesh(g,m);
+  mesh.name='Glassvine meadow and stone crossing';
+  parent.add(mesh);
+  river(parent,params);
 }

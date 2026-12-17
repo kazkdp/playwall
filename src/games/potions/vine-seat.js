@@ -1,7 +1,7 @@
 // Blend only the foot of each high shoot onto its window runner. All
 // descendants keep the original ring and its motion in the room.
 import { Vector3 } from 'three';
-import { shootBase } from './lily-fit.js';
+import { shootBase } from './glassvine-fit.js';
 
 export function vineBounds(geometry) {
   geometry.computeBoundingBox();

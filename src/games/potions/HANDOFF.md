@@ -4,24 +4,23 @@
 
 - Work from `kazkdp/playwall` on `main`. Read `AGENTS.md`, this file, [CHECKS.md](CHECKS.md) and [wetlands/HANDOFF.md](wetlands/HANDOFF.md). Keep edits inside Potion Pour and its own tests.
 - Open [PlayWall](https://kazkdp.github.io/playwall/) in a fresh Quest Browser tab and select **Potion Pour**. A fresh `?v=<commit>` URL avoids a cached entry page. Check the latest successful **Build and publish PlayWall** run for the deployed SHA. One ID, `potions`, one production scene.
-- The open wizard’s window looks across a sunlit meadow to a lake and distant mountains. Keep the central lotus, floating bottles and return ripples, growing room canopy, hanging fruit vials, courier and lantern skiff. Preserve negative space behind the puzzle. No tree, shelves, shutters, cave or people.
-- The visual baseline is [the wizard’s window release](https://github.com/kazkdp/playwall/commit/687b3f8138e1). Fetch the latest `origin/main` before editing. The folder named `wetlands/` now implements the daylight valley. No separate world branch is required.
-- The old foreground tree, its bakes and renderer are retired permanently. Leave them in Git history. The oak-shaped leaves in `ceiling-leaves.js` are live procedural canopy geometry. Keep both active assets, `art/spring-valley.webp` and `art/harvest.glb`. Three.js owns the scene. Antigravity handles any new Blender work.
-- The design goal is a continuous plant growing from the valley into the player’s room. Protect the quiet centre and the view through the floating glass. The meadow looks more geometric than the distant painting. A full Pocket rack can briefly hide the skiff. Await Quest feedback before choosing changes.
+- Glassvine Valley is the single active scene. Fetch the latest `origin/main`. This first playable pass builds on `047240432b86` and covers the standing perspective, receiving leaf and living connection. The approved art shows successive moments together. Test the individual beats in motion.
+- Preserve floating bottles and return ripples, reveal flowers, clear centre, growing room canopy, hanging fruit vials, bird and lantern skiff. The curved leaf replaces the separate lotus and bowl. No house, foreground tree, old bakes, shelving or cave.
+- Three.js owns the environment, plant and timing. Reuse `art/spring-valley.webp` for distant light and `art/harvest.glb` for the harvest. No new Blender dependency. Antigravity handles any future Blender work.
+- The primary view is a 1.5 m square starting at the floor with eyes 1.6 m high, 1.2 m away. A quiet low meadow leads to the river and bridge. The player should be able to trace the whole journey through the glass without bending down.
 
 ## Where to start
 
-- `index.js` loads `game.js`, which owns the game lifecycle, glass and input. `layout.js` positions the puzzle. `finale.js` connects the harvest clock, pouring flower and courier to the active scene.
+- `index.js` loads `game.js`, which owns the game lifecycle, glass and input. `layout.js` positions the puzzle. `finale.js` connects the harvest clock, receiving leaf and courier to the active scene.
 - Keep this a single PlayWall MR session on Quest 3. Publish through PlayWall Pages only. No ChatGPT Sites.
 
 ## Scene and assets
 
-- `lily-fit.js` supplies the shared arch dimensions, pool, paired runners and upper forks. `wizard-window.js` draws the arch, jambs, sill, brass accents and glazed bowl in one mesh. The bowl is in wall metres at the centre of the sill, independent of the lake level.
-- `receiving-lily.js` builds three petal layers, calyx, stamens and pads with an opening pose. `orchard-flower.js` draws the tilted liquid, splash, jet and queued bottles. The bowl and smaller wild lotuses respond to the same dye and impact age.
-- `wetlands/sky.js` projects `art/spring-valley.webp` in the distance and shades the lake. `wetlands/banks.js` and `vines.js` share `meadowPoint` to root the climbers beside the stream, cross the wall plane and meet the two runners.
-- `floating-rack.js` places the two reveal flowers and protects the trim through Home pulls. Preserve the swing pivot, 22 cm reveal range and six progress lights. `garden.js` starts with planted runners. Ceiling fans fill in over nine clears where space permits.
-- `vine-routes.js` carries each colour from the central lotus along the sill, up one post and out to a fruit. `vine-seat.js` seats the high shoots. `sap-current.js` wraps two lit strands around the pulse in one temporary draw.
-- The first 0.19 s after impact charges the pool. At 1.84 s the colour reaches the upper fork and ripples through the expanding canopy, even after a rack change.
+- `game.js` passes the initial wall-local eye and space to `glassvine-fit.js` through the rack. Pick one depth across 3–8 glasses, two eyes and modest leans. The reference fit is 30 cm out and 5.9 cm above the floor. Short, raised or uncertain placements stay close to the opening. Never follow the head or reposition the leaf between racks.
+- `wizard-window.js` draws the open arch and brass. `receiving-leaf.js` draws the grooved leaf, stalk and three bells at the soil joint. `orchard-flower.js` keeps the real bottle, rotor and jet, gathers a bead and retains a waiting colour. The approach clears the glass before moving forward.
+- `wetlands/meadow.js` anchors the soil inside the lower left bank. The opening gains a short grassy edge only near the floor. `wetlands/course.js` sets one channel for banks, river, bridge, berth and skiff. Keep water independent of the sky. See the valley handoff.
+- `vine-routes.js`, `sap-current.js` and `vines.js` share the petiole and two climbs. Right-hand fruit uses an inside runner from the same soil joint. Keep the pulse on its own route. Each dose soaks for 0.19 s, lights soil and bells at 0.85 s and reaches the upper fork at 1.84 s on the same flow clock.
+- `floating-rack.js` keeps the two hanging reveal controls, swing pivots, 22 cm reveal range, six progress lights and Home masking. `garden.js` advances the season over nine clears.
 - `crown.js` and `ceiling-leaves.js` use the padded ceiling and room limits. Keep the instanced fans and one indexed vine draw. Protect presented fruit through the full reach and sag. Keep wind, brush, dew, foliage and sap on the same joints.
 - `harvest.glb` supplies the courier, wing, calyx, petal and leaf. Preserve substitutes for slow downloads. `wetlands/passage.js` owns the berth and voyage. The courier appears from the distant bank for deliveries only. Only an actual delivery should colour the boat.
 
@@ -33,8 +32,8 @@
 - Eight fruiting lanes serve six puzzle colours. One tip can serve each side in a tight scan. Preserve alternating assignment, stored partial fruit, undo and independent colours. `harvest-cycle.js` owns eight settled doses per fruit. `unfurled` persists across levels, `fruiting` drives the reversible flowering spur.
 - Clear the rack after 0.10 s. Stagger launches by up to 0.18 s with the last by 0.46 s. Only the final approach and 1.8 s jet queue. Sap travels for 5.5 s, fill takes 2.2 s and bloom takes 3 s. The bird plucks at 6.5 s, lands at 14.5 s and returns over 5 s. Keep `rack.finishFrame(dt)` after `finale.update(dt)`. Never wait for the skiff.
 
-## Next steps after the chat reset
+## Next checks
 
-1. Ask for the latest Quest observations if none were supplied. On Pocket, Compact and Hero, check the view through empty glass, the jet between the bottom slots and where the valley vines cross into the room. Lean both ways during handoff and watch the pour, climbing pulse, hanging fruit and boat through the gaps in the glass.
-2. Test two-hand grip loss, return slots, simultaneous seals, undo, active deliveries, room comfort, sustained frame pacing and Home in bright and dim rooms.
-3. Compare the measured issues with [CHECKS.md](CHECKS.md) before changing art. Run the game suite separately, then `npm test` and `npm run build` before publishing. Confirm Pages for the exact SHA.
+1. Get Quest feedback on the low join, especially through empty glass and at a side lean. Compare floor squares, seated eyes and raised openings. Find out whether the first dose clearly travels into the valley before climbing into the room.
+2. Check sustained headset frame pacing, hands, undo, the full Home pull and uninterrupted play through a loaded delivery. See [CHECKS.md](CHECKS.md) for desktop evidence and limits.
+3. Prioritise legibility and fit before further valley detail. The leaf sail and persistent delivery colours at the bridge are deferred. Run both test suites and the build before publishing, then confirm Pages for the exact SHA.

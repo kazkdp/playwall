@@ -66,10 +66,10 @@ export function harvestArt(parent,magic) {
   const pose=new Matrix4(), scale=new Vector3(), tint=new Color();
   const angle=new Euler(), spin=new Quaternion();
   function batch(name,geo,capacity=1,options={}) {
-    const {glass=false,water=false,nectar=false,pool=false}=options;
+    const {glass=false,water=false,nectar=false,bead=false}=options;
     const data=new InstancedBufferAttribute(new Float32Array(capacity),1).setUsage(DynamicDrawUsage);
     geo.setAttribute('amount',data);
-    const defines=glass ? {GLASS:1} : water ? {LIQUID:1} : pool ? {POOL:1} : nectar ? {NECTAR:1}
+    const defines=glass ? {GLASS:1} : water ? {LIQUID:1} : bead ? {BEAD:1} : nectar ? {NECTAR:1}
       : options.petal ? {PETAL:1} : {};
     const material=new ShaderMaterial({
       uniforms:{...magic,atlas:{value:null}},vertexColors:true,side:DoubleSide,
@@ -101,12 +101,7 @@ export function harvestArt(parent,magic) {
             mat2 yaw=mat2(cos(tilt),-sin(tilt),sin(tilt),cos(tilt));
             v.xz=yaw*(v.xz-vec2(0.,.018))+vec2(0.,.018);
           #endif
-          #ifdef POOL
-            // Three shallow crests run from the impact point to the petals.
-            float front=amount*1.65-uv.y;
-            float wake=smoothstep(0.,.13,front)*(1.-smoothstep(.16,1.18,front));
-            v.y+=.0032*sin(front*17.)*wake*(1.-uv.y);
-          #endif
+
           #ifdef LIQUID
             // Stretch a spherical segment to the meniscus. The last row
             // closes the top, even when only one dose is in the vial.
@@ -147,9 +142,7 @@ export function harvestArt(parent,magic) {
         uniform vec2 wallSize;
         uniform float time;
         uniform sampler2D atlas;
-        #ifdef POOL
-          uniform vec2 outlet;
-        #endif
+
         void main(){
           if(inHomeView()) discard;
           if(local.z<0.) {
@@ -210,47 +203,12 @@ export function harvestArt(parent,magic) {
             c+=vec3(.39,.31,.18)*meniscus+.15*smoothstep(1.,1.02,st.y);
             c+=paint*(.12+.24*meniscus)*smoothstep(.67,1.,st.y);
           #endif
-          #ifdef POOL
-            float front=value*1.65-st.y;
-            float wake=smoothstep(0.,.13,front)*(1.-smoothstep(.16,1.18,front));
-            float crest=pow(max(0.,sin(front*17.)),4.)*wake;
-            vec2 q=st.y*vec2(cos(6.283185*st.x),sin(6.283185*st.x));
-            float drift=sin(6.*q.x+time*.61+2.*sin(4.*q.y-time*.34));
-            // Warmth below the surface and a broken window reflection
-            // above. Let the reflection move with the viewer's eye.
-            vec3 eyeRay=normalize(eye-local);
-            vec2 flow=q+.025*drift+.046*crest+.18*eyeRay.xz;
-            float beam=flow.x+.41*flow.y+.05*sin(12.*flow.y+time*.44);
-            float gleam=(1.-smoothstep(.026,.084,abs(beam+.27)))
-              *(1.-smoothstep(.06,.49,abs(flow.y+.22)));
-            // A broken, bright meniscus and one slowly expanding ripple
-            // when the pool is at rest. Yield to the actual impact wave.
-            float radius=st.y+.024*drift+.014*sin(14.*q.y-time*.67);
-            float lip=1.-smoothstep(.008,.057,abs(radius-.825));
-            float phase=fract(.29*time);
-            float echo=(1.-smoothstep(.005,.044,abs(radius-.89*phase)))
-              *sin(phase*3.14159)*(1.-wake);
-            float window=1.-smoothstep(.01,.08,abs(beam-.56));
-            float glint=smoothstep(-.24,.83,drift-.39*q.y);
-            float light=.88*crest+.41*gleam+.13*window+(.066*echo+.23*lip)*glint;
-            c=paint*(.81-.47*st.y+.12*drift+.52*wake);
-            float idle=1.-smoothstep(.10,.45,max(max(paint.r,paint.g),paint.b));
-            vec3 pearl=mix(vec3(.48,.95,.94),vec3(.75,.61,1.),.5+.5*drift);
-            c+=mix(paint,mix(vec3(1.,.94,.72),pearl,idle),.77)*light;
-            c+=idle*pearl*(.021+.059*glint)*(.35+lip+echo);
-            float swirl=sin(11.*radius-1.24*time+3.*q.x)+sin(9.*q.y+.67*time);
-            c+=idle*vec3(.023,.144,.138)*(.37+.63*glint)
-              *(1.-smoothstep(.32,.84,radius))*(.47+.25*swirl);
-            c+=paint*vec3(.32,.09,.024)*(1.-smoothstep(0.,.82,st.y));
-            float breathe=.83+.17*sin(1.37*time);
-            c+=vec3(.017,.32,.34)*idle*breathe*(.19+.49*lip+.24*glint+.13*echo);
-            // The outgoing thread narrows and bends into the rear rim.
-            float along=dot(q,outlet);
-            float crossFlow=q.x*outlet.y-q.y*outlet.x+.053*sin(4.6*along-time*3.)*along;
-            float flowEdge=1.-smoothstep(.016,.11+fwidth(crossFlow),abs(crossFlow));
-            float draw=smoothstep(.02,.23,along)*(1.-smoothstep(.78,.94,along));
-            float spark=1.-smoothstep(.0,.23,abs(along-2.24*value));
-            c+=flowEdge*draw*(paint*(.45+.57*spark)+vec3(.26,.23,.16)*spark);
+          #ifdef BEAD
+            float glint=max(0.,dot(N,normalize(V+vec3(-.54,.8,.34))));
+            float rim=pow(edge,2.);
+            c=paint*(.42+.73*sun+.29*value)+vec3(.04,.17,.22)*rim;
+            c+=vec3(.53,.86,1.)*(.72*rim+.19*pow(glint,7.));
+            c+=vec3(1.,.99,.86)*1.4*pow(glint,84.);
           #endif
           #ifdef NECTAR
             float wave=sin(35.*st.y-time*6.+1.7*sin(12.57*st.x+time));

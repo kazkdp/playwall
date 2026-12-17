@@ -91,11 +91,11 @@ export function orchard(slots) {
   }
   function update(dt,events,pouring=false) {
     quiet=Math.max(0,quiet-dt);
-    // Keep the pool's afterglow clock running after the glass retires.
+    // Keep the bead's afterglow clock running after the glass retires.
     for(const j of jobs) if(j.age>=FLIGHT) j.age+=dt;
     let blooming=jobs.some(j=>j.ripeAge>=0 && j.trip<0);
     // Launch in release order. A held bottle may have sealed first but
-    // cannot jump ahead of another bottle already over the lily.
+    // cannot jump ahead of another bottle already over the leaf.
     // Dispatch the whole group as soon as the corks seat. Stagger
     // only the visuals, never the time to the next playable rack.
     const available=j=>j.age<0 && !j.bottle.held && j.bottle.state==='rack' && j.bottle.corkPop>=1;

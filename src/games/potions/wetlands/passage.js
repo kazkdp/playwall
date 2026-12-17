@@ -1,20 +1,20 @@
 import * as T from 'three';
 import {Paint,install} from './paint.js';
 import {clip,localEye} from './sky.js';
+import { BERTH, course } from './course.js';
 const {sin,cos,PI}=Math;
-export const WATER=-.304;
-export const berth=[1.54,WATER+.199,-1.95];
 const ease=T.MathUtils.smoothstep,clamp=x=>Math.max(0,Math.min(1,x));
 
-// Keep the mooring beside the rack as wall width changes. Fit depth first,
-// then target the clear water right of the floating glass at 1.28 m.
-// Limit vertical stretch on extremely wide or tall walls.
+// Keep the river low. Its apparent rise is mostly parallax as the
+// channel recedes, so a standing player can see into the bend.
 export function wetlandFit(w,h) {
   const depth=Math.min(.64,.31*w);
-  const width=.257*w*(1-berth[2]*depth/1.28)/berth[0];
-  const height=Math.min(1.18*width,.68*h);
+  const x=course(BERTH).x;
+  const width=.222*w*(1+BERTH*depth/1.28)/x;
+  const height=Math.min(1.12*width,.50*h);
   const scale=new T.Vector3(width,height,depth);
-  const perch=new T.Vector3(...berth).multiply(scale);
+  const level=-.475*h/height;
+  const perch=new T.Vector3(x,level+.199,-BERTH).multiply(scale);
   // The courier comes out of the distant trees only when summoned.
   // Stay above the meadow on the right, behind the point of handover.
   const roost=new T.Vector3(.41*w,.26*h,1.55*perch.z);
@@ -22,7 +22,7 @@ export function wetlandFit(w,h) {
     rightFlight:[.33*w,.15*h,-.086],
     leftFlight:[-.136*w,.20*h,.52*perch.z-.09],
   };
-  return {scale,roost,anchors,destination:{perch,cargoScale:height*.58}};
+  return {scale,level,roost,anchors,destination:{perch,cargoScale:height*.58}};
 }
 
 function skiff(){
@@ -100,27 +100,21 @@ function wake(parent,params){
  const o=new T.Mesh(geo,material);parent.add(o);
  return o;
 }
-const atWater=([x,,z])=>new T.Vector3(x,WATER,z);
-const approach=new T.CatmullRomCurve3([[3.15,0,-2.82],[2.44,0,-2.13],berth].map(atWater));
-// Curve away through the open water to the right of the puzzle. Fit the
-// channel once to the stage depth. A lean must still give true parallax.
-function outlet(depth) {
- const path=[atWater(berth),atWater([1.435,0,-2.04])];
- for(const [drift,z] of [[.94,-3.26],[1.03,-4.76],[1.06,-6.38],[1,-8.45],
-   [.91,-11.8],[.84,-18],[.78,-28]]) {
-   const x=drift*berth[0]*(1.55-z*depth)/(1.55-berth[2]*depth);
-   path.push(new T.Vector3(x,WATER,z));
- }
- return new T.CatmullRomCurve3(path);
+// Follow the same cross section as the banks. Use a short segment
+// upstream for the empty approach, emerging from behind the bend.
+export function skiffPose(depth,level,point,axis) {
+ const x=course(depth).x;
+ point.set(x,level,-depth);
+ axis.set(course(depth+.01).x-course(depth-.01).x,0,-.02).normalize();
 }
 export function passage(root,params,illuminate){
- const channel=outlet(params.metric.value.z);
+ const level=params.level.value;
  const shape=skiff();
  const boat=install(root,shape,params,false),echo=install(root,shape,params,true);
  boat.name='Wetland skiff';
  const pose=new T.Object3D(),vial=new T.Object3D();
- const axis=new T.Vector3(),cargo=new T.Vector3(),led=new T.Vector3();
- const initialHeading=channel.getTangent(0);
+ const up=new T.Vector3(0,1,0),axis=new T.Vector3(),cargo=new T.Vector3(),led=new T.Vector3();
+
  const trail=wake(root,params);
  let launched=-21,delivery=null,moored=false;
  function deliver(hex,id){
@@ -140,19 +134,21 @@ export function passage(root,params,illuminate){
    const inTime=(age-17)/3.1;
    const f=clamp(dt/16.25),u=f*(.56+.44*f);
    const fade=incoming?ease(inTime,0,.34):1-ease(f,.76,1);
-   if(incoming){
-     const x=ease(inTime,0,1);
-     approach.getPoint(x,pose.position);
-     approach.getTangent(x,axis);
-   }else{
-     channel.getPoint(u,pose.position);channel.getTangent(u,axis);
+   const depth=incoming ? BERTH+2.28*(1-ease(inTime,0,1)) : BERTH+17*u;
+   skiffPose(depth,level,pose.position,axis);
+   if(incoming) {
+     // Turn the empty hull to face upstream as it reaches the berth.
+     axis.applyAxisAngle(up,PI*(1-ease(inTime,.52,1)));
    }
-   if(incoming)axis.lerp(initialHeading,ease(inTime,.72,1)).normalize();
    // Hold the actual loop still under the courier's feet through handoff.
    const rocking=incoming ? 1-ease(inTime,.72,1) : ease(dt,0,1);
    pose.position.y+=rocking*.004*sin(3*t);
-   pose.rotation.set(rocking*.038*sin(1.72*t),-Math.atan2(axis.z,axis.x),rocking*.019*cos(t*2.2),'YXZ');
-   pose.scale.setScalar(fade);pose.updateMatrix();
+   const yaw=-Math.atan2(axis.z,axis.x);
+   const settle=incoming ? ease(inTime,.72,1) : 1-ease(dt,0,1.9);
+   const atBerth=2.79;
+   const turn=Math.atan2(sin(atBerth-yaw),cos(atBerth-yaw));
+   pose.rotation.set(rocking*.038*sin(1.72*t),yaw+settle*turn,rocking*.019*cos(t*2.2),'YXZ');
+   pose.scale.set(1.28*fade,fade,1.16*fade);pose.updateMatrix();
    params.hull.value.copy(pose.matrix);
    boat.visible=echo.visible=fade>.002;
    const loaded=age>=0&&!incoming&&fade>0;

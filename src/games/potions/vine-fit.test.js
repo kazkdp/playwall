@@ -126,8 +126,10 @@ test('mature foliage clears the full presentation of each loaded vial',()=>{
   // even when the controls on either side both clear it.
   const layouts=openings.flatMap(([w,h])=>[null,.69,1.6].map(depth=>[w,h,depth]));
   layouts.push([1.1,.66,.83],[2.8,.4,.83],[1.34,.92,.83],[.6,1.8,.83],[.6,1.8,.31]);
+  layouts.push([1.2,1.2,1.6],[1.5,1.5,2.4],[1.8,1.8,1.6]);
   for(const [w,h,depth] of layouts) {
-    const space=depth===.31 ? {scanned:true,x0:-.34,x1:.332,z1:depth,floorY:-1.4,ceilY:1.004}
+    const space=w===h ? {scanned:true,x0:-w/2-.7,x1:w/2+.6,z1:depth,floorY:-h/2,ceilY:2.48-h/2}
+      : depth===.31 ? {scanned:true,x0:-.34,x1:.332,z1:depth,floorY:-1.4,ceilY:1.004}
       : h===1.8 ? {scanned:true,x0:-.40,x1:.46,z1:depth,floorY:-1.8,ceilY:1.10}
       : depth===.83 ? {scanned:true,x0:-w/2-.06,x1:w/2+.21,z1:depth,
       floorY:-1.4,ceilY:.85} : depth && {scanned:true,x0:-w/2-.25,x1:w/2+.30,z1:depth,

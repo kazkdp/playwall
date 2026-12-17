@@ -1,7 +1,7 @@
 // The orchard outlives a single rack. Only the first stage needs the
 // playable bottle. Everything after the pour belongs to the room.
 import { Color, Vector3 } from '@iwsdk/core';
-import { TRAVEL, FORK_TIME } from './vine-routes.js';
+import { TRAVEL, SOIL_TIME, FORK_TIME } from './vine-routes.js';
 import { clearView, sway } from './vines.js';
 import { harvestArt } from './harvest-art.js';
 import { orchard, FEED, FLIGHT, PLUCK, CLEAR, ARRIVE, DEPART, SETTLE, BOTTLES_PER_FRUIT, BLOOM } from './harvest-cycle.js';
@@ -58,14 +58,9 @@ export function createFinale(parent,w,h,space,audio,rack,setGrabbable,wetlands) 
     const t=magic.time.value;
     const flying=harvest.flights[0];
     const feeding=flying?.age>=FEED ? flying : harvest.jobs.find(j=>j.age>=FEED && j.age<FLIGHT+.75);
-    // Draw the current into the flower outlet. The colour can
-    // wait in the pool while a tiny scan has all its tips occupied.
-    const sender=branches.get(feeding?.slot);
-    if(sender) {
-      sender.route.getPointAt(0,point);
-      magic.outlet.value.set((point.x-seat.x)/.078,(point.z-seat.z)/.060).normalize();
-    } else magic.outlet.value.set(0,0);
-    flower.drawHeart(feeding??flying,t);
+    // A stored colour waits as a bead when a shallow scan has no free tip.
+    const waiting=harvest.jobs.find(j=>j.flow<.72 && j.age>=FLIGHT);
+    flower.drawHeart(feeding??waiting??flying,t);
     for(const j of harvest.flights) flower.fly(j,t);
     magic.sapActive.value=0;
     magic.glowA.value.setScalar(0);
@@ -90,6 +85,10 @@ export function createFinale(parent,w,h,space,audio,rack,setGrabbable,wetlands) 
       let spill;
       if(feed) {
         const d=branch.route.pulseAt(elapsed);
+        if(elapsed>=SOIL_TIME && !feed.litSoil) {
+          magic.junction.value.set(dye.r,dye.g,dye.b,t-(elapsed-SOIL_TIME));
+          feed.litSoil=true;
+        }
         if(elapsed>=FORK_TIME && !feed.litCrown) {
           // Carry the poured colour across rack changes. A queued dose
           // cannot illuminate the leaves until its own sap actually rises.
@@ -110,7 +109,7 @@ export function createFinale(parent,w,h,space,audio,rack,setGrabbable,wetlands) 
             (1+lift)*ease(0,.16,elapsed)*(1-ease(TRAVEL-.41,TRAVEL+.5,elapsed)));
           lights++;
         }
-        magic.growth.value=Math.max(magic.growth.value,.68*ease(0,.42,d));
+        magic.growth.value=Math.max(magic.growth.value,.68*ease(SOIL_TIME,FORK_TIME,elapsed));
         magic.sapActive.value=1;
         const wake=Math.max(0,arrived)/1.65;
         packet.set(dye.r,dye.g,dye.b,d+wake);

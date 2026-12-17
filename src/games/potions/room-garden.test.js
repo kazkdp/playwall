@@ -66,7 +66,7 @@ test('pendants stay attached overhead, with room for the weight and height of a 
   }
 });
 
-test('eight independent sockets connect to their own fork and weighted tip',()=>{
+test('one common stalk feeds eight independent forks and weighted tips',()=>{
   const sockets=[],slots=[];
   for(const side of [-1,1]) {
     const crown={getPointAt:t=>new Vector3(side*(.55+.27*t),.34+.17*t,.4*t)};
@@ -75,7 +75,7 @@ test('eight independent sockets connect to their own fork and weighted tip',()=>
       const path=new CatmullRomCurve3(s.points.map(p=>new Vector3(...p)));
       const route=new VineRoute(1.1,.66,side,crown,{...s,path});
       const start=route.getPointAt(0);
-      assert.ok(sockets.every(p=>p.distanceTo(start)>.014));
+      assert.ok(sockets.every(p=>p.distanceTo(start)<1e-6));
       sockets.push(start);
       slots.push(s.slot);
       assert.ok(route.getPointAt(route.split).distanceTo(crown.getPointAt(s.fork))<1e-7);
