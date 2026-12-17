@@ -1,0 +1,38 @@
+# Elixir Grove release checks
+
+## Repeatable checks
+
+Use Node 22.12 or newer from the repository root. The project command selects only files in `tests/`. Run the Elixir Grove suite separately to include game-local tests.
+
+```sh
+node --test src/games/elixir-grove/*.test.js tests/elixir-grove-*.test.js
+npm test
+npm run build
+```
+
+## Glassvine Valley first playable pass
+
+- Local Node 24 checks passed all 65 Elixir Grove tests and 196 project tests. The suites overlap. Vite built successfully with the existing dependency annotation and chunk size warnings. Hand and input mechanics were unchanged.
+- The geometry suite checks both leaf poses and swept bounds against glass, jet and courier. It traces the dose through the common soil point to the assigned fruit and sweeps the skiff, lantern and vial through both bends and the bridge. Full presentation checks now include three floor squares.
+- A separate ray sweep checked the bead and first 8 cm of jet at 1 cm intervals, eye spacing 64 mm, with 3–8 parked glasses. Floor squares measured 1.2, 1.5 and 1.8 m. Eye heights were 1.1, 1.35, 1.6 and 1.75 m at distances 0.9, 1.2 and 1.55 m. Neither eye met a glass cylinder in the 216 centred cases. At ±20 cm lean, 34 of 432 cases intersected glass, including none at the reference pose. These poses also guided the fit. Real visibility depends on tilt, transparency, reach and player movement.
+- Six desktop sessions with simulated input covered a standing floor square, a low eye on a smaller square, raised Pocket and Compact, Hero and a constrained portrait wall. Transferring two units and undoing succeeded. Ten rapid rack clears per session advanced during harvest. All 198 doses were accounted for after settling, including 18 deliveries. No jobs remained. Exit and re-entry were exercised.
+- Chromium WebGL2 depth queries checked the Home ring, cord and socket on a 1.5 m floor square, Pocket, Compact and Hero. Two eyes, three leans, rest and four full 24 cm pulls gave 120 simulated views. No sampled point failed the depth check. This covers opaque occlusion only.
+- At the same simulated level 15 workload with three active feeds on a 1.5 m floor square, the previous `047240432b86` build drew 113 calls and 275,315 triangles for one desktop eye. This pass drew 114 calls and 279,456 triangles. This comparison excludes the PlayWall shell. It does not measure sustained headset performance.
+
+## Quest 3 checks still open
+
+- Start on a floor square at standing height. Look down through six and eight floating bottles. Follow one colour from the bead into the left meadow, through the bells and back up the arch. Lean both ways. Confirm the near grass meets the floor and the boat sits in water. At a high viewpoint the slopes and bridge may fill the opening with little sky.
+- Compare a lower viewer, raised wall, Pocket (0.60 × 0.40 m), Compact (1.10 × 0.66 m) and Hero (1.85 × 1.30 m). Check two-hand pours, grip loss, undo, return ripples and full Home pulls at bright and dim light levels.
+- After nine clears, check the ceiling, simultaneous doses and loaded courier. Confirm the next rack stays playable while the bird and boat finish. Measure sustained frame pacing and re-entry with and without a room scan.
+
+## Earlier release measurements
+
+### Wizard’s window and spring valley
+
+- The [verified deployment](https://github.com/kazkdp/playwall/actions/runs/50069932474) of `687b3f8138e1` predates Glassvine Valley. Measurements below are from that build. The foreground is real geometry. The far hills use the 252,788-byte `spring-valley.webp` painting. The production asset matched the source byte for byte.
+- Passed 62 Elixir Grove tests and 196 project tests. The suites overlap. The build passed with the existing Rollup warnings for dependency annotations and chunk size.
+- Across 96 wall sizes the animated lotus and the entire window cleared the swept glass and final courier approach. The game suite also tests the jet. A separate 2 cm grid of 7,881 wall sizes sampled 3–8 bottles and four eye heights. The central cup and first 8 cm of the jet were clear between the parked glasses from the sampled centred views. Minimum slot spacing in the XZ plane was 132 mm.
+- A sweep of 66 wall and scan combinations found at most 60,413 vine vertices. At maturity the sampled points cleared the room bounds including flex by at least 17.5 mm and the projected vial centre line by at least 58.2 mm, including presentation and sag.
+- Two internal WebGL2 views covered a first pour and a full canopy with seven playable glasses, three waiting bottles, an active jet and a loaded skiff. The latter used 117 calls and 285,942 triangles for one desktop eye. It showed the boat crossing behind a green bottle. The channel was then curved towards open water. Sampled projections on that same Hero view cleared the skiff centre. At other angles the boat can still pass behind glass, especially with a full Pocket rack.
+- Chromium WebGL2 with simulated input passed nine sessions on the final channel. On Pocket, Compact and Hero, each with no scan, a shallow scan and a roomy scan, two units transferred and undid, the rack progressed during harvest and reached eight bottles, and exit and re-entry completed. All 54 deliveries matched their colours. No pending jobs remained after settling.
+- Across 216 simulated eye views, the Home ring, socket and cord retained every sampled pixel at rest and through three full 24 cm pulls at three leans. This does not measure frame pacing, passthrough or tracked hands on Quest 3.
