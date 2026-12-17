@@ -11,13 +11,13 @@ import { OAK, ORCHARD_SPILL } from './oak-material.js';
 import { treeGarden } from './tree-garden.js';
 import { WINDOW_LIGHT } from './lighting.js';
 
-export function dressWindow(room,w,h,magic,space,stone) {
+export function dressWindow(room,w,h,magic,space) {
   const xyz=[],uv=[],index=[],tint=[];
   growOak(w,h,space,xyz,uv,index,tint);
   // Keep structural faces separate, even when all surfaces share one draw.
   const contact=index.slice();
   treeGarden(w,h,magic.home.value,space,xyz,uv,index,tint,contact);
-  const sample=reliefField(w,h,space,stone,xyz,contact,tint);
+  const sample=reliefField(w,h,xyz,contact,tint);
   undergrowth(w,h,space,sample,xyz,uv,index,tint);
   const geo=new BufferGeometry();
   geo.setAttribute('position',new Float32BufferAttribute(xyz,3));
@@ -81,7 +81,7 @@ export function dressWindow(room,w,h,magic,space,stone) {
       }`,
   });
   const edge=new Mesh(geo,mat);
-  edge.name='Grotto oak';
+  edge.name='Procedural oak';
   room.add(edge);
   if(w<1.1) homeSight(room,magic)(edge);
   return {wood:geo,edge};

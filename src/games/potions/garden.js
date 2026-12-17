@@ -1,4 +1,4 @@
-// Build the playable oak first. The detailed oak and slate can arrive mid-pour.
+// Build the playable oak first. The detailed tree can arrive mid-pour.
 import { AssetManager, Color, NoColorSpace, RepeatWrapping, SRGBColorSpace, TextureLoader, Vector2, Vector3, Vector4 } from '@iwsdk/core';
 import { VINE_COUNT, gardenStage } from './room-garden.js';
 import { trackHands } from './proximity.js';
@@ -7,22 +7,19 @@ import { breeze } from './breeze.js';
 import { createLighting } from './lighting.js';
 import { enchantment } from './enchantment.js';
 import { createDrift } from './drift.js';
-import { stageGrotto } from './grotto-assets.js';
-import { createGrotto } from './grotto.js';
+import { stageOak } from './grotto-assets.js';
+import { wetlandFit } from './wetlands/passage.js';
 import { gardenPaths, growGarden, homeLane } from './vines.js';
 import { nectarFlights } from './nectar.js';
 import { createButterflies } from './butterflies.js';
 import { createWisps } from './wisps.js';
 import oakUrl from './art/TreeHero.glb?url';
 import surfaceUrl from './art/oak-surface.webp?url';
-import stonesUrl from './art/BouldersKit.glb?url';
 import platesUrl from './art/oak-plates.webp?url';
 import reliefUrl from './art/oak-grain.webp?url';
 import barkUrl from './art/bark.webp?url';
 
 const { min, max } = Math;
-
-const bakedModels={oak:oakUrl,stones:stonesUrl};
 
 export function createGarden(room,w,h,space,ambience) {
   const loader = new TextureLoader();
@@ -90,15 +87,15 @@ export function createGarden(room,w,h,space,ambience) {
     home: {value:homeLane(w,space)}, homePull:{value:homeLane(w,space)}, homeReach:{value:0}, head: {value:new Vector3(0,0,10)},
     left: {value:new Vector3(0,0,10)}, right: {value:new Vector3(0,0,10)},
   };
-  const scene=createGrotto(room,w,h,space,magic);
-  const {wood,edge}=dressWindow(room,w,h,magic,space,scene.geo);
+  const fit=wetlandFit(w,h);
+  const {wood,edge}=dressWindow(room,w,h,magic,space);
   const paths=gardenPaths(w,h,space);
   const vines=growGarden(room,paths,magic,bark,space);
   vines.seat([wood]);
-  const replacement=stageGrotto(AssetManager.createGLTFLoadTransaction(),bakedModels,
-    {room,edge,scene,vines,magic,w,h,space});
+  const replacement=stageOak(AssetManager.createGLTFLoadTransaction(),oakUrl,
+    {room,edge,fit,vines,magic,w,h,space});
   const petals = createDrift(room,w,h,space,magic);
-  const insects = createButterflies(room,paths,w,h,magic,scene.anchors);
+  const insects = createButterflies(room,paths,w,h,magic,fit.anchors);
   const wildlife = nectarFlights(room,paths,space,magic);
   const lights = createWisps(room,w,h,paths,insects.flights,magic,space,vines.dew);
   const tint = new Color(0), tmp = new Color();
@@ -108,7 +105,7 @@ export function createGarden(room,w,h,space,ambience) {
   const flower=new Color();
   return {
     get ready(){ return pending===0 && replacement.ready; },
-    bark, lighting, magic, fit:scene.fit,
+    bark, lighting, magic, fit,
     paths,
     setLevel(level) {
       // Earn a little more room growth with each solve, up to the full rack.
@@ -183,7 +180,6 @@ export function createGarden(room,w,h,space,ambience) {
       wildlife.dispose();
       lights.dispose();
       replacement.dispose();
-      scene.dispose();
       bark.dispose();
       relief.dispose();
       released=true;

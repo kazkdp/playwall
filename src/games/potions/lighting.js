@@ -3,7 +3,7 @@
 import { heartSeat } from './room-garden.js';
 import { Color, Vector2, Vector3, Vector4 } from '@iwsdk/core';
 
-// Same wall-local direction for leaf faces, oak ridges, flowers and slate.
+// Same wall-local direction for leaf faces, oak ridges and flowers.
 export const SUN_DIRECTION='vec3(-.58,.716,.388)';
 
 // A slow moving gap in the upper foliage. Sample on vertices, never per eye.

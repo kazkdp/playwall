@@ -4,17 +4,17 @@
 
 - Use `kazkdp/playwall` on `main`. Read `AGENTS.md` and this file. Keep edits inside `src/games/potions/` and its own tests. Leave the wall, Home and other games alone.
 - Open [PlayWall](https://kazkdp.github.io/playwall/) in a fresh Quest Browser tab and select **Potion Pour**. There is one game ID, `potions`, and one scene. Old query parameters do not select another tree. A fresh `?v=<commit>` URL avoids a cached entry page.
-- The release includes PP15 integration `80129c4f831c` and Three.js finish `1337a52154bc`. Compare to PP14 `ee9c594` in Git only. For the deployed revision check the latest successful **Build and publish PlayWall** run on main.
+- The wetland test uses main `36d0b0b9e42b` as its base and the supplied Three.js scene from `potions/secret-wetlands-handoff` at `7ff7ca6`. See the latest successful **Build and publish PlayWall** run for the deployed SHA.
 - The target is the [original painting](https://github.com/kazkdp/playwall/blob/a688cd99c56f90b5850f6e67871ed4eb55ea3abc/src/games/potions/antigravity-14/Art/01-Original.webp). Look for an old twisting oak with flared roots, honey-lit ridges, cool crevices and layered lobed foliage. Give candid visual feedback based on the running game.
-- Preserve the standalone, wall-responsive trunk. The same slate kit forms the opening and first cave returns. Leave the interior dark for now. Keep the cottage, waterfall and customers retired. Prioritise the vines and glass. Keep puzzle design separate.
+- Kas chose the wetlands alone behind the glass. Keep the centre quiet, the living wood at the sides and the sky open. No cave, rim, boulders, people or second bird.
 - Antigravity owns Blender work. Three.js owns foliage, growth, sap, liquid, particles and motion. No new bake or paid generation is pending.
 
 ## Scene and assets
 
 - `garden.js` builds the garden at entry. The game stays in the current MR session. The locked opening owns the sill. The scanned floor only bounds room effects.
-- Keep the dark cave, open gaps around the forked oak, one integrated cyan hollow and clear glass silhouettes. Keep the player's approach and the full Home pull unobstructed.
-- `grotto-assets.js` stages `TreeHero.glb` and `BouldersKit.glb` together via IWSDK. A procedural oak and cave remain playable if the pair is slow or invalid. Never discard in-flight fruit, doses or vine routes during the swap. Release the transaction once on failure or exit.
-- `oak-fit.js` fits the trunk and lining from the master every time. Reproject the PP15 master sockets through the same fit. Use only the connected wood for lamps, pegs, crystals and shoots. `slateKit` batches six modules over an opaque 3 m shell. `grotto-ferns.js` plants the ledges. The PP15 mesh supplies only wood. Keep leaves in Three.js. `oak-crown.js` seats up to eleven clusters in the garden draw and computes soft shade on the surviving forks at assembly. `grotto-ferns.js` also seats fungi and the plants around the hollow.
+- `wetlands/create-wetlands.js` mounts the banks, one skiff and a twilight sky on the locked stage. `wetlandFit` in `wetlands/passage.js` shares the adaptive berth and timber post with the real courier. See [the wetlands handoff](wetlands/HANDOFF.md).
+- `grotto-assets.js` stages only `TreeHero.glb` via IWSDK. The procedural oak remains playable if the load is slow or invalid. Preserve in-flight fruit, doses and vine routes during the swap. Release the transaction once on failure or exit.
+- `oak-fit.js` bends the shoulders away from the channel, refits normals, tangents and master sockets together and keeps the nectar lining rigid. Seat lamps, pegs, crystals and shoots on connected wood. `oak-crown.js` fits the lobed clusters and `grotto-ferns.js` seats plants on the roots.
 - `prepare-oak.mjs` converts Antigravity 15 offline. Keep the generated GLB and `oak-surface.webp` together. `ancient-oak.js` shades the bark using fitted MikkTSpace tangents. Preserve the undeformed positions in `cambium`. The second grain direction, cut rings and moss use master coordinates. The worn hollow uses fitted coordinates.
 - `bark-plates.mjs` generates `oak-plates.webp` offline. Both detail textures load independently and fade in over the base finish. See CHECKS.md before replacing the tree or its maps.
 - `harvest.glb` supplies the courier, wing, calyx, petal and leaf. Keep the procedural substitutes for slow or missing downloads. `bake-oak.mjs` is the offline source for `oak-grain.webp`.
@@ -22,7 +22,7 @@
 ## What changed in the oak
 
 - PP15 retains the Meshy-derived sculpt with 29,800 triangles. The runtime GLB adds tangents. The packed linear map holds normal XY, ambient occlusion and roughness. The extra 715 KB plate map adds split bark, bevels and moss variation. The apparent raised edges are shading. The silhouette is still PP15.
-- The Three.js pass based on `be578b808b71` recesses slate around the forks, builds layered fans of lobed oak leaves, seats thicker moss on the roots and shades contacts on the fitted wood and stone. Sun patches move together across the surfaces. Preserve the lower stones around the courier's perch.
+- The skiff takes its colour only on `finale.js` delivery. Let the bird lift from the handle before the hull moves. Update the wetlands after the finale, release them on exit and recall only the matching voyage on undo.
 - Side shoots taper, curl as they grow and unfold behind passing sap. In tight scans, fit the bends around the presented vials before measuring the routes. In `game.js`, keep Home protection on the SDK contact shadow as well as the pool, even when the shadow arrives late.
 
 - `crown.js` grows the overhead tiers from existing stem rings. Use PlayWall’s padded `ceilY` and room bounds. A narrow vertical gap keeps the crown near the wall. `ceiling-leaves.js` fits curled oak fans around the glass and Home, submits them in one instanced draw and shares wind with the vines. A seal sends a ripple along the veins. Two near-simultaneous colours split left and right.
@@ -37,9 +37,9 @@
 
 ## Checks and next steps
 
-- [CHECKS.md](CHECKS.md) records hashes, reproduction steps and limitations. All 68 game tests, 196 project tests and the production build passed. Desktop checks covered 879 canopy layouts, 66 fitted vine layouts and 216 simulated Home eye views. Confirm the pass on Quest 3 before judging frame pacing or stereo depth.
+- [CHECKS.md](CHECKS.md) records checks and limitations. The previous canopy and slate figures are historical. Inspect the landing, colour and depth in a real Quest 3 room.
 - For a visual change run `node --test src/games/potions/*.test.js tests/potions-*.test.js` and `npm run build`. Before publishing run `npm test` and `npm run build`. Confirm the Pages deployment for the exact SHA. Keep one production scene.
 
-1. Get Quest 3 impressions of the first rack and after ten solves on the same wall. Look up from the rack and lean both ways. Inspect vein colour during overlapping seals, the clearance above held glass and the view through the canopy. Check sustained frame pacing and memory in the mature canopy.
+1. Watch consecutive deliveries on Quest 3. Check visibility of the loaded skiff through a busy rack, both leans, controller or hand reach, frame pacing under mature foliage and the view at low eye height.
 2. Test Pocket (0.60 × 0.40 m), Compact (1.10 × 0.66 m) and Hero (1.85 × 1.30 m). Watch the loaded bird on short walls, simultaneous seals, two-hand grip loss, colour overlap, undo and the full Home pull. Gameplay must keep advancing during harvest.
 3. Rank actual headset issues before changing art. Adjust surface contrast and leaf placement in Three.js. Consider sculpting overlapping plates only if the missing depth or silhouette remains visible in stereo. Preserve the sockets, fit and pouring clearance.

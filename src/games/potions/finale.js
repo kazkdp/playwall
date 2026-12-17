@@ -9,7 +9,7 @@ import { orchard, FEED, FLIGHT, PLUCK, CLEAR, ARRIVE, DEPART, SETTLE, BOTTLES_PE
 import { orchardFlower, ease, STEM_REACH } from './orchard-flower.js';
 import { couriers } from './couriers.js';
 
-export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
+export function createFinale(parent,w,h,space,audio,shelf,setGrabbable,wetlands) {
   const magic=shelf.gardenUniforms, fit=shelf.fit;
   const art=harvestArt(parent,magic);
   const seat=new Vector3(...heartSeat(w,h));
@@ -48,7 +48,10 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
       j.pickup.z+=STEM_REACH;
       audio.finaleNote(j.slot,j.pickup);
     },
-    deliver(j){audio.arrive(fit.destination.perch,j.note);},
+    deliver(j){
+      audio.arrive(fit.destination.perch,j.note);
+      wetlands.deliver(j.hex,j.id);
+    },
   };
   art.install();
   function update(dt) {
@@ -170,6 +173,7 @@ export function createFinale(parent,w,h,space,audio,shelf,setGrabbable) {
   function cancel(b) {
     const j=b.harvest;
     if(j?.previous && grain[j.slot].id===j.id) grain[j.slot]=j.previous;
+    if(j?.delivered) wetlands.recall(j.id);
     tree.cancel(b);
     if(b.state!=='finale') return;
     b.root.position.copy(b.homePos);

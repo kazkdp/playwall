@@ -9,14 +9,14 @@ const tips=[0x9bb745,0x9cc143,0x6aa53d,0x468052];
 
 // Append dressing only after the structural contact indices are frozen.
 // Negative V selects shading, never the planting surface.
-export function fittedGarden(w,h,space,anchors,stones) {
+export function fittedGarden(w,h,space,anchors) {
   const {wood}=anchors;
-  const sample=reliefField(w,h,space,stones,wood.attributes.position.array,wood.userData.barkIndex);
+  const sample=reliefField(w,h,wood.attributes.position.array,wood.userData.barkIndex);
   const xyz=[],uv=[],index=[],tint=[];
   undergrowth(w,h,space,sample,xyz,uv,index,tint,anchors);
   // Stamp only the low growth into the relief field. The high crown
   // casts a broader patch of shade on its own fitted supporting forks.
-  sample.contacts(xyz,index,wood,stones);
+  sample.contacts(xyz,index,wood);
   oakCrown(w,h,space,anchors,xyz,uv,index,tint);
   const geo=new BufferGeometry();
   geo.setAttribute('position',new Float32BufferAttribute(xyz,3));
@@ -52,10 +52,10 @@ export function undergrowth(w,h,space,sample,xyz,uv,index,tint,anchors) {
     tint.push(dye.r,dye.g,dye.b);
   }
   // Tucked edges and a scalloped cap of velvet. A tuft crosses the
-  // boundary between wood and stone only if both are in reach.
+  // boundary between folds only if both are in reach.
   function moss(x,y,size,seed) {
     // Prefer a lip to a vertical face. Search along a short section of
-    // the rock for a surface whose depth falls away towards the top.
+    // the bark for a surface whose depth falls away towards the top.
     let cy=y,best=-1;
     for(let j=-4;j<=4;j++) {
       const py=y+j*.15*size, top=sample(x,py+.017),z=sample(x,py);
@@ -119,27 +119,6 @@ export function undergrowth(w,h,space,sample,xyz,uv,index,tint,anchors) {
         radius,-6-v,0xffedcb,(.27+.54*radius+.22*v+.12*dx)*(1+.11*sin(a*19)*lip));
     },true);
   }
-  // Look for a visible stone lip with continuous support on both sides.
-  // A void or a stone covered by the oak cannot carry a flower group.
-  function terrace(side,x,y,size,seed) {
-    let seat=null,score=0;
-    for(let i=-4;i<=4;i++) for(let j=-5;j<=5;j++) {
-      const px=x+.011*i,py=y+.012*j;
-      const z=sample.ledge(px,py);
-      if(z<-.032 || z>.068 || z<sample.bark(px,py) || abs(px)>w*.5-size*.52) continue;
-      const fall=z-sample.ledge(px,py+.014);
-      const support=max(abs(z-sample.ledge(px-.009,py)),abs(z-sample.ledge(px+.009,py)));
-      const rank=min(.036,fall)-.33*support-.001*(abs(i)+abs(j));
-      if(rank>score) { seat=[px,py,z]; score=rank; }
-    }
-    if(!seat) return;
-    // Stitch fern bases to exposed slate ledges with continuous support.
-    if(anchors && score>.004 && abs(seat[0])<w*.5-size*.73) {
-      moss(seat[0],seat[1],size*.74,seed);
-      moss(seat[0]-.48*side*size,seat[1]-.09*size,size*.42,seed+1);
-    }
-    bouquet(...seat,size,-side,seed);
-  }
   function bouquet(px,py,z,size,direction,seed) {
     fern(px,py,size,direction,seed,z);
     const side=-direction;
@@ -185,16 +164,11 @@ export function undergrowth(w,h,space,sample,xyz,uv,index,tint,anchors) {
     }
     for(const side of [-1,1]) {
       const seed=side<0?5:8;
-      terrace(side,side*.428*w,(side<0?.272:.33)*h,.111*k,seed);
-      terrace(side,side*.423*w,(side<0?-.288:-.347)*h,.127*k,seed+2);
-      terrace(side,side*.447*w,(side<0?-.068:.121)*h,.092*k,seed+5);
-      // Break up the wood/stone seam at the sill. No plants enter the
-      // courier's ledge or the area above the nectar lip.
+      // Follow the outer toes, well below the loaded courier.
       if(w>1 && h>.75) {
         const x=side*w*.404, y=-.412*h;
         moss(x,y,.082*k,seed+7);
         moss(x+side*.046*k,y+.017*k,.052*k,seed+8);
-        if(side<0) terrace(side,x,y,.088*k,seed+6);
       }
       lip=true;
       const seat=anchors.contact(hx+side*.094,hy-(side<0?.038:.055));
@@ -222,10 +196,6 @@ export function undergrowth(w,h,space,sample,xyz,uv,index,tint,anchors) {
     fern(side*w*.36,floor+foot*(left?.79:.55),.135*k,-side,seed+1);
     moss(side*r*.57,hy-.175,.069*k,seed);
     moss(side*r*.92,.29*h,.049*k,seed+8);
-    // Small sprays from the upper stones, well away from the pull.
-    moss(side*.392*w,.411*h,.075*k,seed+7);
-    terrace(side,side*.408*w,(left?.328:.409)*h,.092*k,seed+2);
-    terrace(side,side*.434*w,(left?-.32:-.37)*h,.108*k,seed);
   }
   for(const [side,x,t,s] of [[1,.73,.73,.071],[-1,1.03,.39,.043],[1,.56,.215,.038]]) {
     for(let j=0;j<3;j++) shelf(side*(x*r+.018*sin(4*j)),floor+t*foot+j*.036,

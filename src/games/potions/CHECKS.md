@@ -10,6 +10,16 @@ npm test
 npm run build
 ```
 
+### Secret Wetlands
+
+- The first wetland test uses `36d0b0b9e42b` and the supplied scene at `7ff7ca6`. The stone kit and cave are retired. The older measurements below describe previous releases. The game suite passed 69 tests, the project suite passed 196 tests and the production build passed. The suites overlap.
+- The current tests check the skiff loop, two voyages, cancellation, finite scenery buffers, the timber landing and the view through the loaded branches from both eyes. A separate 88-layout sweep checked the root jet, crystal swing and landing with 58 mm of headroom. The 66-layout vine sweep kept every sampled vertex at least 51.1 mm from the presented vial centre line.
+- Desktop WebGL2 used simulated entities and hands. Pocket, Compact and Hero each ran without a scan, in a shallow scan and with overhead room. A two-unit pour and undo, active play during delivery and re-entry succeeded. Unscanned sessions reached rack 22 with ten deliveries. Scanned sessions reached rack 15 with four deliveries. Each run ended with no pending jobs after 90 simulated seconds. Cyan and amber arrived in order. The shortest interval was 23.5 seconds.
+- The socket, cord and ring retained every sampled pixel across 216 views. Each layout used three leans, two eyes, rest and three full 24 cm pulls. The last fit and culling pass repeated 72 views with the loaded oak. The skiff was submitted in both eyes at each lean during the first delivery. With the oak GLB deliberately blocked, Hero reached rack 12 with three deliveries, a clean re-entry and 24 clear Home views.
+- Check actual Quest 3 stereo, sunlight and glass readability, boat visibility on crowded racks and sustained frame pacing. Verify low seated views, real tracking loss, two-hand pours and Home. Desktop checks cannot establish headset comfort.
+
+### Previous oak release
+
 - The PP15 oak release passed 66 Potion Pour tests, 196 project tests and the production build. The counts overlap. The geometry tests load the shipped oak and slate and check the procedural branches against the swept volumes of the rack slots. Node supplies synthetic texture metadata, so check image decoding in WebGL too.
 - Select Potion Pour on Hero (1.85 × 1.30 m), Compact (1.10 × 0.66 m) and Pocket (0.60 × 0.40 m). Check the carved oak and slate. The game ignores previous scene parameters.
 

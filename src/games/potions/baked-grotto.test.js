@@ -11,9 +11,9 @@ import { computeRackLayout } from './layout.js';
 import { fittedGarden } from './grotto-ferns.js';
 import { fitOak, oakAnchors, oakMapping } from './oak-fit.js';
 import { wallFit } from './wall-fit.js';
-import { caveLayout, grottoStone, slateKit } from './grotto-shape.js';
+import { wetlandFit } from './wetlands/passage.js';
 import { dressWindow } from './living-edge.js';
-import { stageGrotto } from './grotto-assets.js';
+import { stageOak } from './grotto-assets.js';
 
 const sizes=[[1.85,1.30],[1.1,.66],[.6,.4],[1.1,.54],[.7,1.6],[2.8,.4],
   [.6,1.8],[2.8,1.8],[.819,.639],[.82,.639],[.82,.64],[1.34,.92]];
@@ -57,27 +57,10 @@ test('fitted oak stays grounded below a low ceiling and keeps a single connected
     for(const side of [-1,1]) for(const kind of ['side','wall','crest','spray']) {
       for(const x of [.05,.27]) assert.ok(anchors.shoot(side,kind,x*w),[w,h,kind,x,side].join(' '));
     }
-    assert.ok(anchors.contact(0,0));
+    assert.equal(anchors.contact(0,0),null);
     assert.equal(anchors.contact(w,0),null);
   }
 });
-
-function checkOpening(slate,w,h,home,fit) {
-  const shell=grottoStone(w,h,null,home,fit,true);
-  shell.computeBoundingBox();
-  assert.equal(shell.boundingBox.min.z,-3);
-  assert.ok(slate.boundingBox.max.z>0 && slate.boundingBox.min.z<-.4);
-  const p=slate.attributes.position,ix=slate.index.array;
-  for(let i=0;i<p.count;i++) {
-    if(p.getZ(i)<0) continue;
-    assert.ok(Math.abs(p.getX(i))<w/2+1e-6 && Math.abs(p.getY(i))<h/2+1e-6);
-  }
-  for(let i=0;i<ix.length;i+=3) {
-    const a=p.getZ(ix[i]),b=p.getZ(ix[i+1]),c=p.getZ(ix[i+2]);
-    if(Math.min(a,b,c)<0 && Math.max(a,b,c)>0) return;
-  }
-  assert.fail('No slate crosses the mouth at '+w+' × '+h);
-}
 
 function model(parts) {
   const scene=new Group();
@@ -92,28 +75,25 @@ function model(parts) {
   return {gltf:{scene}};
 }
 
-test('atomic grotto load keeps the fallback on failure and cannot resurrect a disposed room',async t=>{
+test('atomic oak load keeps the fallback on failure and cannot resurrect a disposed room',async t=>{
   t.mock.method(console,'warn',()=>{});
-  const source=(await models('TreeHero')).get('Oak'),kit=await models('BouldersKit');
+  const source=(await models('TreeHero')).get('Oak');
   for(const mode of ['missing','failed','partial','corrupt','no frame','unseated','exit','late','seat failure']) {
-    const room=new Group(),edge=new Mesh(),stone=new Mesh(),fallback=edge.geometry;
-    room.add(edge,stone);
-    const w=1.85,h=1.3,fit=caveLayout(w,h);
-    const scene={stone,geo:stone.geometry,fit,anchors:fit.anchors};
+    const room=new Group(),edge=new Mesh(),fallback=edge.geometry;
+    room.add(edge);
+    const w=1.85,h=1.3,fit=wetlandFit(w,h);
     const magic={home:{value:new Vector3(.97,0,.055)},bakedOak:{value:false}};
-    const oak=source.clone(),parts=new Map(kit);
+    const oak=source.clone();
     if(mode==='unseated') oak.scale(.1,1,1);
     if(mode==='no frame') oak.deleteAttribute('tangent');
-    if(mode==='partial') parts.delete('Chock');
     if(mode==='corrupt') oak.attributes.position.setY(0,NaN);
     const delay=Promise.withResolvers();
     let released=0,seat=edge.geometry;
     const assets={
-      async stage(url) {
-        if(url==='oak') return model([['Oak',oak]]);
+      async stage() {
         await delay.promise;
         if(mode==='failed') throw Error('network');
-        return model(parts);
+        return model(mode==='partial'?[]:[['Oak',oak]]);
       },
       rollback(){released++;},
     };
@@ -121,10 +101,10 @@ test('atomic grotto load keeps the fallback on failure and cannot resurrect a di
       seat=wood;
       if(mode==='seat failure' && wood!==edge.geometry) throw Error('bad fit');
     }};
-    const urls=mode==='missing'?{}:{oak:'oak',stones:'stones'};
-    const op=stageGrotto(assets,urls,{room,edge,scene,vines,magic,w,h});
+    const url=mode==='missing'?null:'oak';
+    const op=stageOak(assets,url,{room,edge,fit,vines,magic,w,h});
     if(mode==='exit') op.dispose();
-    assert.equal(room.children.length,2);
+    assert.equal(room.children.length,1);
     assert.equal(magic.bakedOak.value,false);
     delay.resolve();
     await op.loading;
@@ -135,7 +115,7 @@ test('atomic grotto load keeps the fallback on failure and cannot resurrect a di
     assert.equal(seat===fallback,!installed);
     if(installed) {
       assert.equal(released,0);
-      assert.equal(scene.anchors.oak.wood,seat);
+      assert.equal(fit.anchors.oak.wood,seat);
     }
     op.dispose();
     await Promise.resolve();
@@ -165,13 +145,12 @@ function unobstructed(geo,boxes,label) {
   }
 }
 
-test('shipped slate fits the opening and the forks keep hardware clear of the rack, jet and landing',async()=>{
-  const source=(await models('TreeHero')).get('Oak'),kit=await models('BouldersKit');
+test('wetland oak keeps its hardware clear of the rack, jet and courier landing',async()=>{
+  const source=(await models('TreeHero')).get('Oak');
   for(const [w,h] of sizes) {
-    const id=w+' × '+h,fit=caveLayout(w,h),home=new Vector3(w/2+.045,0,.055);
+    const id=w+' × '+h,fit=wetlandFit(w,h),home=new Vector3(w/2+.045,0,.055);
     const oak=fitOak(source,w,h),a=oakAnchors(oak,w,h,null,home);
-    const slate=slateKit(kit,w,h,fit,home),garden=fittedGarden(w,h,null,a,slate);
-    checkOpening(slate,w,h,home,fit);
+    const garden=fittedGarden(w,h,null,a);
     assert.ok(a.lamps.every(Boolean),id);
     const swept=a.crystals.map(({base,hook})=>{
       assert.ok(base && base.z<hook.z,id);
@@ -181,7 +160,9 @@ test('shipped slate fits the opening and the forks keep hardware clear of the ra
     });
     const jet=new Box3().setFromCenterAndSize(a.heart.clone().add(new Vector3(0,.07,0)),
       new Vector3(.088,.14,.088));
-    for(const geo of [oak,slate,garden]) unobstructed(geo,[jet,...swept],id);
+    const landing=new Box3().setFromCenterAndSize(new Vector3(...fit.roost.nest).add(new Vector3(0,.026,0)),
+      new Vector3(.051,.058,.05));
+    for(const geo of [oak,garden]) unobstructed(geo,[jet,landing,...swept],id);
     for(const eye of [-2,2]) for(let n=3;n<=8;n++) {
       const {slots,tiers}=computeRackLayout(n,w,h,eye);
       for(const tier of tiers) for(const side of [-1,1]) {
@@ -197,33 +178,21 @@ test('shipped slate fits the opening and the forks keep hardware clear of the ra
         assert.ok(!swept.some(box=>box.intersectsBox(glass)),id);
       }
     }
-    const mesh=new Mesh(slate,new MeshBasicMaterial({side:DoubleSide}));
-    const ray=new Raycaster(a.roost.clone().add(new Vector3(0,.09,0)),new Vector3(0,-1,0));
-    const floor=ray.intersectObject(mesh)[0].point;
-    assert.ok(Math.abs(floor.y-a.roost.y)<.004,id);
-    ray.set(a.roost.clone().add(new Vector3(0,.025,.5)),new Vector3(0,0,-1));
-    assert.ok((ray.intersectObject(mesh)[0]?.distance??1)>.5,id);
-    mesh.material.dispose();
   }
 });
 
-test('upper lining and side slate clear the two returning oak forks',async()=>{
-  const source=(await models('TreeHero')).get('Oak'),kit=await models('BouldersKit');
+test('both eyes can see the handoff through the loaded oak across the three standard openings',async()=>{
+  const source=(await models('TreeHero')).get('Oak');
   const material=new MeshBasicMaterial({side:DoubleSide}),ray=new Raycaster();
   for(const [w,h] of sizes.slice(0,3)) {
-    const fit=caveLayout(w,h),home=homeLane(w),map=oakMapping(w,h);
+    const {perch}=wetlandFit(w,h).destination;
     const wood=new Mesh(fitOak(source,w,h),material);
-    const stones=[slateKit(kit,w,h,fit,home),grottoStone(w,h,null,home,fit,true)]
-      .map(g=>new Mesh(g,material));
-    for(const point of [[.504,.63,-.148],[-.69,.328,-.04]]) {
-      const target=map(new Vector3(...point));
-      for(const x of [-.28,0,.28]) for(const eye of [-.032,.032]) {
-        const origin=new Vector3(x+eye,.25,2.46);
-        ray.set(origin,target.clone().sub(origin).normalize());
-        const first=ray.intersectObjects([wood,...stones])[0];
-        assert.equal(first?.object===wood,true,'occluded fork at '+[w,h,x,eye,point[0]]);
-      }
+    for(const x of [-.28,0,.28]) for(const eye of [-.032,.032]) for(const z of [1.1,1.55]) {
+      const origin=new Vector3(x+eye,.12,z);
+      ray.set(origin,perch.clone().sub(origin).normalize());
+      assert.equal(ray.intersectObject(wood).length,0,'blocked delivery at '+[w,h,x,eye,z]);
     }
+    wood.geometry.dispose();
   }
   material.dispose();
 });
@@ -238,8 +207,7 @@ test('late oak fitting preserves every joint, tangent and active harvest across 
     const geo=room.getObjectByName('Bellflower vines').geometry;
     const {position,joint}=geo.attributes;
     const oak=fitOak(source,w,h),anchors=oakAnchors(oak,w,h,null,home);
-    const stone=grottoStone(w,h,null,home,caveLayout(w,h));
-    const {wood:fallback}=dressWindow(room,w,h,magic,null,stone);
+    const {wood:fallback}=dressWindow(room,w,h,magic,null);
     const routes=paths.flatMap(path=>path.shoots.map(s=>s.route).filter(Boolean));
     const ends=()=>routes.map(route=>[route.split,route.getPointAt(0),route.getPointAt(1)]);
     vines.seat([fallback]);
