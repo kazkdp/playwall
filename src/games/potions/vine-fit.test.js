@@ -24,7 +24,7 @@ function fixture(w,h,space,fullyGrown=true) {
     growth:{value:1},season:{value:1},unfurled:{value:new Float32Array(8).fill(fullyGrown?1.155:0)}};
   const garden=growGarden(room,paths,magic,null,space);
   const {geometry}=room.getObjectByName('Bellflower vines');
-  return {wood,paths,geometry,garden,magic};
+  return {wood,paths,geometry,garden,magic,room};
 }
 
 test('scanned room contains open stems, blade tips, curls, bells and loaded harvests',()=>{
@@ -52,6 +52,34 @@ test('scanned room contains open stems, blade tips, curls, bells and loaded harv
         assert.ok(p.z+.128+.095<space.z1);
         assert.ok(p.x-.11>space.x0 && p.x+.11<space.x1);
         if(p.z>.3 && Math.abs(p.x)<.4) assert.ok(p.y-.026-.14-.04>space.floorY+2.13);
+      }
+    }
+  }
+});
+
+test('ceiling fans keep their full motion envelope above players, glass and presented fruit',()=>{
+  for(const [w,h,ceilY,z1] of [[.6,.4,.89,1.6],[1.1,.66,.96,2],[1.85,1.3,1.16,2.4],[2.8,1.8,1.55,3]]) {
+    const space={scanned:true,x0:-w/2-.75,x1:w/2+.44,z1,floorY:-1.4,ceilY};
+    const {paths,room}=fixture(w,h,space);
+    const tips=paths.flatMap(s=>s.shoots.filter(v=>v.route).map(v=>v.path.getPointAt(1)));
+    const {attributes,instanceCount}=room.getObjectByName('Overhead oak leaves').geometry;
+    const {joint,axis,across,bud}=attributes;
+    const p=new Vector3(),a=new Vector3(),b=new Vector3(),n=new Vector3(),q=new Vector3();
+    for(let i=0;i<instanceCount;i++) {
+      const margin=.055*bud.getY(i);
+      p.fromBufferAttribute(joint,i);
+      a.fromBufferAttribute(axis,i);
+      b.fromBufferAttribute(across,i);
+      n.crossVectors(a,b).normalize().multiplyScalar(a.length());
+      // Enclose the closed spear, open lobes and curl in the same prism.
+      for(const t of [0,1]) for(const s of [-.34,.34]) for(const c of [-.12,.12]) {
+        q.copy(p).addScaledVector(a,t).addScaledVector(b,s).addScaledVector(n,c);
+        assert.ok(Math.min(q.x-space.x0,space.x1-q.x,ceilY-q.y,z1-q.z,q.z,q.y-h/2)>=margin);
+        if(q.z+margin>.23) assert.ok(q.y-margin>space.floorY+2.13);
+        for(const tip of tips) {
+          const z=Math.max(0,tip.z-q.z,q.z-tip.z-STEM_REACH);
+          assert.ok(Math.hypot(q.x-tip.x,q.y-tip.y+.121,z)>.05+margin);
+        }
       }
     }
   }
@@ -118,9 +146,10 @@ test('mature foliage clears the full presentation of each loaded vial',()=>{
   // In the asymmetric scan the first bend can cross a second vial
   // even when the controls on either side both clear it.
   const layouts=openings.flatMap(([w,h])=>[null,.69,1.6].map(depth=>[w,h,depth]));
-  layouts.push([1.1,.66,.83],[2.8,.4,.83],[1.34,.92,.83]);
+  layouts.push([1.1,.66,.83],[2.8,.4,.83],[1.34,.92,.83],[.6,1.8,.83]);
   for(const [w,h,depth] of layouts) {
-    const space=depth===.83 ? {scanned:true,x0:-w/2-.06,x1:w/2+.21,z1:depth,
+    const space=h===1.8 ? {scanned:true,x0:-.40,x1:.46,z1:depth,floorY:-1.8,ceilY:1.10}
+      : depth===.83 ? {scanned:true,x0:-w/2-.06,x1:w/2+.21,z1:depth,
       floorY:-1.4,ceilY:.85} : depth && {scanned:true,x0:-w/2-.25,x1:w/2+.30,z1:depth,
       floorY:-1.8,ceilY:depth<1 ? h/2+.104 : 1.2};
     const {geometry,paths}=fixture(w,h,space);

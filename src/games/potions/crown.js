@@ -7,8 +7,13 @@ const {min,max,sin,cos,PI}=Math;
 const mix=(a,b,t)=>a+(b-a)*t;
 
 export function crownPaths(w,h,space,fruitDistance) {
-  const ceiling=(space?.ceilY??1.2)-.13;
-  const clear=(space?.floorY??-1.4)+2.26;
+  // A tall, narrow opening can put the compact fruit almost at
+  // ceiling height. Keep the hanging fans above both it and the head.
+  const clear=max((space?.floorY??-1.4)+2.26,h*.5+.012);
+  // A long vertical climb bows above the last knot as it rolls
+  // horizontal. Reserve that extra arc before attaching any forks.
+  const topY=(space?.ceilY??1.2)-.13;
+  const ceiling=topY-.048*max(0,topY-clear-.50);
   const reach=space?.scanned ? min(1.74,space.z1-.16) : 1.31;
   const paths=[];
   const r=trunkRadius(w),scale=min(1.28,w/1.08,h/.67);
@@ -32,14 +37,78 @@ export function crownPaths(w,h,space,fruitDistance) {
     const start=boughY(side*x,w,h);
     const bound=space?.scanned ? (side<0?-space.x0:space.x1)-.136 : .67;
     if(bound<x+.055 || ceiling<start+.105) continue;
+
+    // Anchor the high branches on real, fully grown rings. The first
+    // quarter of each trunk can still move when the fitted oak arrives.
+    function spreadCrown(parent,flat) {
+      const width=space?.scanned ? min(bound,w/2+1.24,2.22) : min(1.47,w/2+.72);
+      // A thin band above head height can still carry a shallow fan
+      // along the ceiling even if there is no room for a hanging arm.
+      const shallow=flat && reach>.65 && ceiling>clear-.035;
+      const depth=flat ? shallow ? min(.86,reach*.92) : .148
+        : space?.scanned ? min(space.z1-.19,2.24) : reach;
+      const room=flat ? .075 : max(0,ceiling-clear);
+      const low=shallow ? ceiling+.002 : ceiling-min(.18,.62*room);
+      const high=shallow ? ceiling+.006 : ceiling-.009;
+      for(let lane=0;lane<(flat?1:2);lane++) {
+        // Leave the crest near its apex. A steep rise into the turn
+        // can otherwise overshoot the ceiling between control points.
+        const fork=flat ? 19/parent.rings : (lane?33:20)/parent.rings;
+        const p=parent.curve.getPointAt(fork);
+        if(!flat && p.y<clear) continue;
+        const base=side*p.x;
+        const far=depth*(flat?1:lane?(side<0?.97:.81):.42+.091*side);
+        // A broad return and a shorter forward sweep leave pockets of
+        // daylight. Retry a narrower arc if a vial occupies the bend.
+        for(const fraction of [1,.78,.54]) {
+          const end=width*fraction*(lane?(side<0?.74:.86):1);
+          if(end<base+.14) break;
+          const points=[[base,p.y,p.z],
+            [mix(base,end,.23),shallow ? high : mix(p.y,high,.75),shallow ? .18 : mix(p.z,far,.25)],
+            [mix(base,end,.53+side*.08),lane?high:low,mix(p.z,far,.51)],
+            [mix(base,end,.87),lane?low:high,mix(p.z,far,.86)],
+            [end,.5*(low+high),far],
+            [end-.062,low,far*(flat?.89:lane?.96:1.16)]];
+          const begin=parent.start(fork)+.045;
+          const limb=add(points,begin,lane?.90:.81,lane?.010:.013,32,0,
+            'sweep',parent.flex(fork),flat?.38:.65);
+          limb.parent=parent;
+          limb.fork=fork;
+          if(fruitDistance && limb.curve.getSpacedPoints(64).some(q=>fruitDistance(q)<.116)) {
+            paths.pop();
+            continue;
+          }
+          // Turn off in depth between the two sweeps. Each fork starts
+          // at its own wind weight and only grows after the parent.
+          if(!flat && end-base>.32) {
+            for(const ring of [side<0?10:13,side<0?23:20]) {
+              const fork=ring/limb.rings,q=limb.curve.getPointAt(fork);
+              const dz=lane ? -.34 : .39;
+              const tx=min(width,max(.086,side*q.x+(ring<16?.19:-.22)));
+              const tz=min(depth,max(.25,q.z+dz));
+              const begin=limb.start(fork)+.039;
+              const spray=add([[side*q.x,q.y,q.z],
+                [mix(side*q.x,tx,.37),mix(q.y,high,.72),mix(q.z,tz,.47)],
+                [tx,mix(low,high,.42),tz]],begin,min(.91,begin+.16),.006,12,0,
+                'wing',limb.flex(fork),.69);
+              spray.parent=limb;
+              spray.fork=fork;
+              if(fruitDistance && spray.curve.getSpacedPoints(24).some(q=>fruitDistance(q)<.10)) paths.pop();
+            }
+          }
+          break;
+        }
+      }
+    }
     if(ceiling<clear+.008 || reach<.65) {
       // In a low room grow along the crown itself, never down towards
       // the player's face. Leave a margin for the full leaf and sway.
-      if(reach>.22) {
-        const end=min(bound,w*.416), top=min(ceiling,start+.22);
-        add([[x,start-.004,.023],[x+.024,top-.057,.069],
-          [mix(x,end,.56),top-.019,.114],[end,top-.069,.147],
-          [end-.042,top-.102,.143]],side<0?.02:.13,.84,.009,26,12,'crest',0,.36);
+      if(reach>.16) {
+        const end=min(bound,w*.416);
+        const crest=add([[x,start-.004,.023],[x+.024,mix(start,ceiling,.65),.069],
+          [mix(x,end,.56),ceiling-.019,.114],[end,ceiling-.056,.147],
+          [end-.042,ceiling-.093,.143]],side<0?.02:.09,.64,.009,26,12,'crest',0,.36);
+        spreadCrown(crest,true);
       }
       continue;
     }
@@ -133,6 +202,7 @@ export function crownPaths(w,h,space,fruitDistance) {
       shoot.parent=arm;
       shoot.fork=fork;
     }
+    spreadCrown(arm,false);
   }
   return paths;
 }
@@ -173,6 +243,8 @@ export function plantCrown(stem,surface,vertex,{leaf,bell,curl}) {
       .72*sin(2.4*id)+.19*side).normalize();
     const size=(arm?.145:fan?(kind==='fan'?.124:.105):wall?.069*stem.scale:.092)*(1+.215*cos(id*1.84))*(1-.36*t);
     const delay=start(t)+.018;
+    // Keep the climbing ivy between the larger overhead oak fans.
+    if((arm || fan) && t>=.25 && j%3!==0) continue;
     leaf(joint,dir,size,delay,flex(t),id,j===count || id%4===1);
     const pair=(fan && j%3===1) || id%7===2 || id%7===3 || id%9===4;
     if(pair || j===count) {

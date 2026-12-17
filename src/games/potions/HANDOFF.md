@@ -25,6 +25,8 @@
 - The Three.js pass based on `be578b808b71` recesses slate around the forks, builds layered fans of lobed oak leaves, seats thicker moss on the roots and shades contacts on the fitted wood and stone. Sun patches move together across the surfaces. Preserve the lower stones around the courier's perch.
 - Side shoots taper, curl as they grow and unfold behind passing sap. In tight scans, fit the bends around the presented vials before measuring the routes. In `game.js`, keep Home protection on the SDK contact shadow as well as the pool, even when the shadow arrives late.
 
+- `crown.js` grows the overhead tiers from existing stem rings. Use PlayWall’s padded `ceilY` and room bounds. A narrow vertical gap keeps the crown near the wall. `ceiling-leaves.js` fits curled oak fans around the glass and Home, submits them in one instanced draw and shares wind with the vines. A seal sends a ripple along the veins. Two near-simultaneous colours split left and right.
+
 ## Gameplay contracts
 
 - Work in wall-local metres, +Y up and +Z toward the player. `wall-fit.js` owns the sill at −PH/2, heartSeat, crest and rackFit. Keep stageRoot synced with the unfolding wall. PH < 0.64 and PW ≥ 0.82 use two tiers, otherwise three. Scale glass from 0.70 to 1 while keeping 64 mm grab radii.
@@ -35,9 +37,9 @@
 
 ## Checks and next steps
 
-- [CHECKS.md](CHECKS.md) records hashes, reproduction steps and limitations. All 67 game tests and the production build passed. Desktop checks covered 88 low-ceiling layouts, 66 vine layouts and 144 simulated Home eye views. Confirm the pass on Quest 3 before judging frame pacing or stereo depth.
+- [CHECKS.md](CHECKS.md) records hashes, reproduction steps and limitations. All 68 game tests, 196 project tests and the production build passed. Desktop checks covered 879 canopy layouts, 66 fitted vine layouts and 216 simulated Home eye views. Confirm the pass on Quest 3 before judging frame pacing or stereo depth.
 - For a visual change run `node --test src/games/potions/*.test.js tests/potions-*.test.js` and `npm run build`. Before publishing run `npm test` and `npm run build`. Confirm the Pages deployment for the exact SHA. Keep one production scene.
 
-1. Get Quest 3 impressions of the first rack and after ten solves on the same wall. Inspect the bark, hollow, canopy and glass from the centre and both leans. Check sustained frame pacing and memory in the mature canopy.
+1. Get Quest 3 impressions of the first rack and after ten solves on the same wall. Look up from the rack and lean both ways. Inspect vein colour during overlapping seals, the clearance above held glass and the view through the canopy. Check sustained frame pacing and memory in the mature canopy.
 2. Test Pocket (0.60 × 0.40 m), Compact (1.10 × 0.66 m) and Hero (1.85 × 1.30 m). Watch the loaded bird on short walls, simultaneous seals, two-hand grip loss, colour overlap, undo and the full Home pull. Gameplay must keep advancing during harvest.
 3. Rank actual headset issues before changing art. Adjust surface contrast and leaf placement in Three.js. Consider sculpting overlapping plates only if the missing depth or silhouette remains visible in stereo. Preserve the sockets, fit and pouring clearance.

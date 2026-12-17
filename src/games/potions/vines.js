@@ -6,12 +6,13 @@ import {
 } from '@iwsdk/core';
 
 import { crownPaths, plantCrown } from './crown.js';
+import { plantCeiling } from './ceiling-leaves.js';
 import { Curve, Int8BufferAttribute } from 'three';
 import { STEM_REACH, VINE_COUNT, homeClearance, roomSpread, sideShoots, HOME_VERTEX, HOME_FRAGMENT } from './room-garden.js';
 import { botany, BLADE } from './vine-botany.js';
 import { seatVines, vineBounds, WOOD_RINGS } from './vine-seat.js';
 import { VineRoute } from './vine-routes.js';
-import { GUST, gustAt, tipWave } from './breeze.js';
+import { GUST, VINE_SWAY, gustAt, tipWave } from './breeze.js';
 import { BRUSH, brush } from './proximity.js';
 import { ORCHARD_SPILL } from './oak-material.js';
 import { SUN_DIRECTION, WINDOW_LIGHT } from './lighting.js';
@@ -506,7 +507,9 @@ export function growGarden(room, paths, magic, bark, space) {
   slot=-1;
   distance=stripe=weight=0;
   const {x:w,y:h}=magic.wallSize.value;
-  for(const stem of crownPaths(w,h,space,fruitDistance)) {
+  const stems=crownPaths(w,h,space,fruitDistance);
+  const openLeaves=plantCeiling(room,stems,h,space,magic,fruitDistance);
+  for(const stem of stems) {
     channel=stem.kind==='wall' ? 0 : 6;
     const first=xyz.length/3;
     plantCrown(stem,surface,vertex,{leaf,bell,curl});
@@ -527,6 +530,7 @@ export function growGarden(room, paths, magic, bark, space) {
   let original=buffer.array.slice(), used=0;
   for(const q of queues) q.sort((a,b)=>b.start-a.start);
   function reveal() {
+    openLeaves?.();
     if(!original) return;
     const before=used;
     for(let i=0;i<queues.length;i++) {
@@ -570,7 +574,7 @@ export function growGarden(room, paths, magic, bark, space) {
       ${HOME_VERTEX}
       flat out vec3 bladeSun;
       uniform float growth, pulse, bloom, sprout, season, harvestFocus;
-      uniform vec2 lean;
+      ${VINE_SWAY}
       uniform vec3 enchant, head, left, right;
       uniform float homeReach;
       varying vec3 colour,lightInGrain;
@@ -647,8 +651,7 @@ export function growGarden(room, paths, magic, bark, space) {
         // Hidden branches still have zero radius. Keep every ring on its
         // moving centre line, including the first opening of each offshoot.
         float gust=gustAt(joint);
-        float breeze=(joint.x<0. ? lean.x : lean.y)+gust;
-        breeze=clamp(breeze,-1.25,1.25);
+        float breeze=windAt(joint,gust);
         if(vein.y>=0.) {
           float lag=vein.y*(.24+.13*abs(vein.x)*(1.-vein.y));
           float unfold=smoothstep(.16+lag,.77+.55*lag,opened);
@@ -675,9 +678,7 @@ export function growGarden(room, paths, magic, bark, space) {
           p=joint+local;
           ember=(.05+.36*rest)*sin(3.14159*v)*(.83+.17*sin(time*2.+phase));
         }
-        p.xy += flex*vec2(.014*breeze+.0016*sin(time*1.27+joint.y*7.),
-                          .005*breeze+.001*sin(time*1.65+joint.z*6.));
-        p=brushed(p,.029*flex);
+        p=sway(p,joint,flex,breeze);
         if(vein.y>0.) {
           // A secondary, out-of-phase twist dissipates before the
           // common tip. tipWave() samples this same point for dew.

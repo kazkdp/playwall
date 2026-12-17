@@ -13,6 +13,13 @@ npm run build
 - The PP15 oak release passed 66 Potion Pour tests, 196 project tests and the production build. The counts overlap. The geometry tests load the shipped oak and slate and check the procedural branches against the swept volumes of the rack slots. Node supplies synthetic texture metadata, so check image decoding in WebGL too.
 - Select Potion Pour on Hero (1.85 × 1.30 m), Compact (1.10 × 0.66 m) and Pocket (0.60 × 0.40 m). Check the carved oak and slate. The game ignores previous scene parameters.
 
+### Ceiling canopy
+
+- All 68 Potion Pour tests, the 196 project tests and the production build passed. The suites overlap. Preserve the separate instanced leaf batch and the existing single draw for the vine network. The overhead leaves use the same clock, wind and brush as the shoots.
+- The fitting sweep sampled 879 combinations of opening, floor, ceiling and room depth. Check the bends between stem knots and bound the full blade from petiole to tip including the rolled edge, a 55 mm allowance times flex and the swept vial path. Include a tall 0.60 × 1.80 m wall with 0.83 m of depth. The root and vine sweep also passed 66 layouts with a maximum of 56,077 vine vertices.
+- Desktop WebGL2 with simulated entities and grips ran Pocket, Compact and Hero without a scan, with a shallow scan and with overhead room. Each run transferred two units, undid the pour, reached eight bottles and kept playing during harvest. Unscanned runs reached rack 22 and scanned runs reached rack 15 with no jobs left after settling. Across 216 eye views after ten solves, the ring, cord and socket retained all sampled pixels.
+- In the roomier scan (wall-local ceiling 1.19 m, floor −1.40 m, depth 2.12 m, sides −1.82 and 1.90 m), the mature Hero crown submitted 538 additional leaf instances in one draw. Density varies with available space. Check sustained frame pacing, overhead visibility and comfort during two overlapping colour ripples on Quest 3.
+
 ### Three.js foliage and lighting changes based on be578b808b71
 
 - The production build and all 67 Potion Pour tests passed. The new fork check casts rays from three leans and two eyes at both returning limbs. Presentation checks include three asymmetric scans in which bends between safe control points could cross a neighbouring vial.

@@ -33,6 +33,20 @@ export const GUST = `
   }
 `;
 
+// The instanced canopy and its supporting stem share the same joint
+// displacement. BRUSH and the window clock must be in scope.
+export const VINE_SWAY = `
+  uniform vec2 lean;
+  float windAt(vec3 joint,float gust) {
+    return clamp((joint.x<0. ? lean.x : lean.y)+gust,-1.25,1.25);
+  }
+  vec3 sway(vec3 p,vec3 joint,float flex,float breeze) {
+    p.xy+=flex*vec2(.014*breeze+.0016*sin(time*1.27+joint.y*7.),
+                    .005*breeze+.001*sin(time*1.65+joint.z*6.));
+    return brushed(p,.029*flex);
+  }
+`;
+
 // Secondary motion lives beyond the petiole. Dew samples the same tip
 // wave as the GPU. The phase follows the joint even under a hand brush.
 export function tipWave(t,joint,wind) {

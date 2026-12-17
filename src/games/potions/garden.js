@@ -75,6 +75,7 @@ export function createGarden(room,w,h,space,ambience) {
     floorY:{value:space?.floorY ?? -1.4},
     outlet:{value:new Vector2()},
     sapActive:{value:0}, harvestFocus:{value:0}, pouring:{value:false},
+    leafFlash:{value:[new Vector4(0,0,0,-10),new Vector4(0,0,0,-10)]},
     sap:{value:Array.from({length:VINE_COUNT},()=>new Vector4(0,0,0,-1))},
     recoil:{value:new Float32Array(VINE_COUNT).fill(-1)},
     fruiting:{value:new Float32Array(VINE_COUNT)},
@@ -116,6 +117,15 @@ export function createGarden(room,w,h,space,ambience) {
     },
     enchant(next,k) {
       magic.pulse.value = next.length > colors.length || k===1 ? 1 : 0;
+      // Let the light complete its trip even if the rack changes
+      // before the ripple reaches the ends of the high branches.
+      const sealed=next.find(hex=>!colors.includes(hex));
+      if(sealed!==undefined) {
+        flower.setHex(sealed);
+        const [fresh,prior]=magic.leafFlash.value;
+        prior.copy(fresh);
+        fresh.set(flower.r,flower.g,flower.b,magic.time.value);
+      }
       effects.set(next);
       for (const hex of next) if (!planted.includes(hex) && planted.length<6) planted.push(hex);
       colors = next;

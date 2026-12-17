@@ -172,7 +172,7 @@ test('the moving sap and stem stay within the vine radius across a steep bark fo
 test('overhead vines clear the head, ceiling and Home, and forks move with the parent ring',()=>{
   for(const [w,h] of [[.6,.4],[1.10,.66],[1.85,1.30],[2.80,1.80]]) {
     const home=new Vector3(w/2+.045,0,.055);
-    for(const ceilY of [.78,1,1.02,1.2,1.62]) for(const z1 of [.55,.82,1.2,2.2]) {
+    for(const ceilY of [.78,.96,1,1.02,1.2,1.62]) for(const z1 of [.55,.82,1.2,2.2]) {
       const space={scanned:true,x0:-w/2-.12,x1:w/2+.15,z1,floorY:-1.4,ceilY};
       const paths=crownPaths(w,h,space);
       const arms=paths.filter(s=>s.kind==='arm');
