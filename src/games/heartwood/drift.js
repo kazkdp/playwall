@@ -65,7 +65,8 @@ export function createDrift(room,w,h,space,magic) {
       varying vec2 blade;
       void main() {
         if(inHomeView()) discard;
-        vec3 c=blade.y<0. ? colour : bladeColour(colour,blade,frost);
+        float vein;
+        vec3 c=blade.y<0. ? colour : bladeColour(colour,blade,frost,vein);
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }`,

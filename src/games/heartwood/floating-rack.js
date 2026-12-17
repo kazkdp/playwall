@@ -243,6 +243,7 @@ export function createFloatingRack({ pw, ph, space, ambience, eye }) {
       lanternR.kick(.075);
     },
     paths: garden.paths,
+    foliage: garden.foliage,
     fit: garden.fit,
     place: garden.place,
     gardenUniforms: garden.magic,

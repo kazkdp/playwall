@@ -259,7 +259,7 @@ export default {
 
     // Bottle delivery and the tree share the same room-fitted hollow.
     const tree = createTree(stageRoot, rack.gardenUniforms, rack.place,
-      { paths: rack.paths, audio, protect: rack.protect, space: bounds });
+      { paths: rack.paths, foliage: rack.foliage, audio, protect: rack.protect, space: bounds });
     const finale = createFinale(stageRoot, PW, PH, bounds, audio, rack, setGrabbable, tree);
     const _v1 = new Vector3();
     const _v2 = new Vector3();

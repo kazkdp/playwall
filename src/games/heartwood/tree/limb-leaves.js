@@ -1,12 +1,13 @@
 // The four side and rear limbs end behind the rack. Grow their fans
 // directly on the fitted bark, reserving the right limb for the courier.
-import { Color, Vector3 } from 'three';
+import { Vector3 } from 'three';
 import { CHARGE, FORK_TIME } from '../vine-routes.js';
 import { barkTime, WAVE_SPEED } from './pulse.js';
 import { BAKED } from './shape.js';
 
 const {cos,sin,max,min}=Math;
-const palette=[0x1e6b55,0x44813c,0x84a536,0x5a9737,0x368248];
+const sites=9, fanSize=6;
+export const MAX_LIMB_LEAVES=4*sites*fanSize;
 
 export function limbLeaves(geometry,place,space) {
   const {position,normal,color}=geometry.attributes;
@@ -26,8 +27,8 @@ export function limbLeaves(geometry,place,space) {
     const side=k%2?1:-1;
     // Choose outward-facing points along the terminal half. Bury each
     // petiole just enough to meet the wood throughout the bark pulse.
-    for(let j=0;j<9;j++) {
-      const t=j/8,seed=k*83+j*11;
+    for(let j=0;j<sites;j++) {
+      const t=j/(sites-1),seed=k*83+j*11;
       const id=limb[Math.floor((limb.length-1)*(.43+.57*t))];
       const n=new Vector3().fromBufferAttribute(normal,id);
       const joint=new Vector3().fromBufferAttribute(position,id)
@@ -37,17 +38,17 @@ export function limbLeaves(geometry,place,space) {
       // The crown clock starts at the fork. Convert remaining bark
       // travel to an equivalent length for the shared light shader.
       const metres=max(0,barkTime(color.getX(id))-(FORK_TIME-CHARGE))*WAVE_SPEED;
-      for(let i=0;i<6;i++) {
+      for(let i=0;i<fanSize;i++) {
         const phase=seed+i*2.4;
         const length=min((available-.019)/1.12,(.19+.044*cos(phase))*(.83+.26*t));
         if(length<.055) continue;
         const axis=new Vector3(cos(phase)+.44*side,.42*sin(phase*2.37),sin(phase))
           .addScaledVector(n,.84).normalize();
         const across=new Vector3(.19,-1,.23).cross(axis).normalize();
-        const tint=new Color(palette[(seed+i)%palette.length]);
+        const shade=.92+.23*sin(phase);
         const start=.016+.34*t+.036*k+.006*i;
         fans.push({joint,axis:axis.multiplyScalar(length),across:across.multiplyScalar(length),
-          tint,start,flex:.08,phase,side,metres});
+          shade,youth:.09+.28*t,start,flex:.08,phase,side,metres});
       }
     }
   }

@@ -520,7 +520,7 @@ export function growGarden(room, paths, magic, space, eye) {
   const stems=crownPaths(w,h,space,fruitDistance);
   const {branches,trails,blades}=roomCanopy(stems,space,eye,magic.home.value,fruitDistance);
   stems.push(...branches);
-  const openLeaves=plantCeiling(room,stems,h,space,magic,fruitDistance,blades);
+  const foliage=plantCeiling(room,stems,h,space,magic,fruitDistance,blades);
   for(const stem of [...stems,...trails]) {
     channel=6;
     plantCrown(stem,surface,vertex,{leaf,bell,curl});
@@ -542,7 +542,7 @@ export function growGarden(room, paths, magic, space, eye) {
   let original=buffer.array.slice(), used=0;
   for(const q of queues) q.sort((a,b)=>b.start-a.start);
   function reveal() {
-    openLeaves?.();
+    foliage.reveal();
     if(!original) return;
     const before=used;
     for(let i=0;i<queues.length;i++) {
@@ -769,14 +769,10 @@ export function growGarden(room, paths, magic, space, eye) {
           c*=.85+.17*line+.23*vein;
           c+=vec3(.028,.065,.016)*vein*vein;
         } else if(leafUV.y>=0.) {
-          c=bladeColour(c,leafUV,frost);
+          float filament;
+          c=bladeColour(c,leafUV,frost,filament);
           // The travelling colour catches the central rib as it passes.
-          float rib=1.-smoothstep(.0,.23,abs(leafUV.x));
-          float veinPhase=leafUV.y*5.2-(.55+.61*leafUV.y)*abs(leafUV.x)
-            +.19*leafUV.x*leafUV.x+.09*leafUV.x;
-          float side=(1.-smoothstep(.0,.11,abs(fract(veinPhase)-.5)))
-            *(1.-smoothstep(.1,.43,fwidth(veinPhase)));
-          sap*=.056+1.46*rib+.79*side;
+          sap*=.056+1.46*filament;
           sap+=lightInGrain*.42*smoothstep(.68,.98,abs(leafUV.x))*sin(3.14159*leafUV.y);
         }
         else if(leafUV.y<=-2. && leafUV.y>=-3.) {
@@ -799,5 +795,5 @@ export function growGarden(room, paths, magic, space, eye) {
   const vines = new Mesh(geometry,mat);
   vines.name = 'Bellflower vines';
   room.add(vines);
-  return {dew,reveal};
+  return {dew,reveal,foliage};
 }

@@ -1,5 +1,6 @@
 // The tree, its shoots and the harvest share one clock across racks.
-import { Color, Vector2, Vector3, Vector4 } from '@iwsdk/core';
+import tissueUrl from './art/lamina.png?url';
+import { Color, TextureLoader, Vector2, Vector3, Vector4 } from '@iwsdk/core';
 import { BURSTS } from './tree/pulse.js';
 import { VINE_COUNT, gardenStage } from './room-garden.js';
 import { trackHands } from './proximity.js';
@@ -21,7 +22,13 @@ export function createGarden(room,w,h,space,ambience,eye) {
   // Heartwood: the tree stands on the real floor where the wall was set.
   const place = placeTree(space);
   const lighting = createLighting(w,h,effects.params.sunlight,place);
+  const tissueReady={value:false};
+  const tissue=new TextureLoader().load(tissueUrl,()=>{tissueReady.value=true;},undefined,
+    ()=>console.warn('Heartwood is using untextured foliage.'));
+  tissue.flipY=false;
+  tissue.anisotropy=2;
   const magic = {
+    tissue:{value:tissue},tissueReady,
     treeHeart:{value:place.heart}, afterglow:{value:new Color(0)},
     bursts:{value:Array.from({length:BURSTS},()=>new Vector4(0,0,0,-100))},
     lampL:{value:new Vector3()},lampR:{value:new Vector3()},
@@ -64,7 +71,7 @@ export function createGarden(room,w,h,space,ambience,eye) {
   const planted=[];
   const flower=new Color();
   return {
-    magic, fit, place,
+    magic, fit, place, foliage:vines.foliage,
     paths,
     setLevel(level) {
       // Earn a little more room growth with each solve, up to the full rack.
@@ -133,6 +140,7 @@ export function createGarden(room,w,h,space,ambience,eye) {
       lights.update(dt,magic.time.value,colors);
     },
     dispose() {
+      tissue.dispose();
       petals.dispose();
       insects.dispose();
       wildlife.dispose();

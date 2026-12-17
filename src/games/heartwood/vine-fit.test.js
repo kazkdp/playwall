@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Group, Vector3 } from 'three';
+import { POTION_COLORS } from './levels.js';
 import { STEM_REACH } from './room-garden.js';
 import { gardenPaths, growGarden, homeLane } from './vines.js';
 
@@ -48,28 +49,55 @@ test('scanned room contains open stems, blade tips, curls, bells and loaded harv
 test('ceiling fans keep their full motion envelope above players, glass and presented fruit',()=>{
   for(const [w,h,ceilY,z1] of [[.6,.4,.89,1.6],[1.1,.66,.96,2],[1.85,1.3,1.16,2.4],[2.8,1.8,1.55,3]]) {
     const space={scanned:true,x0:-w/2-.75,x1:w/2+.44,z1,floorY:-1.4,ceilY};
-    const {paths,room}=fixture(w,h,space);
+    const {paths,room,garden}=fixture(w,h,space);
     const tips=paths.flatMap(s=>s.shoots.filter(v=>v.route).map(v=>v.path.getPointAt(1)));
-    const {attributes,instanceCount}=room.getObjectByName('Overhead oak leaves').geometry;
-    const {joint,axis,across,bud}=attributes;
-    const p=new Vector3(),a=new Vector3(),b=new Vector3(),n=new Vector3(),q=new Vector3();
-    for(let i=0;i<instanceCount;i++) {
-      const margin=.055*bud.getY(i);
-      p.fromBufferAttribute(joint,i);
-      a.fromBufferAttribute(axis,i);
-      b.fromBufferAttribute(across,i);
-      n.crossVectors(a,b).normalize().multiplyScalar(a.length());
-      // Enclose the closed spear, open lobes and curl in the same prism.
-      for(const t of [0,1]) for(const s of [-.34,.34]) for(const c of [-.12,.12]) {
-        q.copy(p).addScaledVector(a,t).addScaledVector(b,s).addScaledVector(n,c);
-        assert.ok(Math.min(q.x-space.x0,space.x1-q.x,ceilY-q.y,z1-q.z,q.z,q.y-h/2)>=margin);
-        if(q.z+margin>.23) assert.ok(q.y-margin>space.floorY+2.13);
-        for(const tip of tips) {
-          const z=Math.max(0,tip.z-q.z,q.z-tip.z-STEM_REACH);
-          assert.ok(Math.hypot(q.x-tip.x,q.y-tip.y+.121,z)>.05+margin);
+    for(const potion of POTION_COLORS) garden.foliage.feed(0,potion.hex,1);
+    const canopies=room.children.filter(o=>o.geometry?.isInstancedBufferGeometry);
+    let checked=0;
+    for(const {geometry:{attributes,instanceCount}} of canopies) {
+      const {joint,axis,across,bud,traits}=attributes;
+      const p=new Vector3(),a=new Vector3(),b=new Vector3(),n=new Vector3(),q=new Vector3();
+      for(let i=0;i<instanceCount;i++) {
+        if(traits.getW(i)<0) continue; // hanging clearances are checked in world.test
+        checked++;
+        const margin=.055*bud.getY(i);
+        p.fromBufferAttribute(joint,i);
+        a.fromBufferAttribute(axis,i);
+        b.fromBufferAttribute(across,i);
+        n.crossVectors(a,b).normalize().multiplyScalar(a.length());
+        // Enclose the closed spear, open lobes and curl in the same prism.
+        for(const t of [0,1]) for(const s of [-.37,.37]) for(const c of [-.15,.15]) {
+          q.copy(p).addScaledVector(a,t).addScaledVector(b,s).addScaledVector(n,c);
+          assert.ok(Math.min(q.x-space.x0,space.x1-q.x,ceilY-q.y,z1-q.z,q.z,q.y-h/2)>=margin);
+          if(q.z+margin>.23) assert.ok(q.y-margin>space.floorY+2.13);
+          for(const tip of tips) {
+            const z=Math.max(0,tip.z-q.z,q.z-tip.z-STEM_REACH);
+            assert.ok(Math.hypot(q.x-tip.x,q.y-tip.y+.121,z)>.05+margin);
+          }
         }
       }
     }
+    assert.ok(checked>0,'missing overhead leaves');
+  }
+});
+
+test('late doses can open dormant buds once, including after a trunk refit',()=>{
+  const {room,garden}=fixture(1.85,1.3,null);
+  const {foliage}=garden;
+  const batches=room.children.filter(o=>o.geometry?.isInstancedBufferGeometry);
+  const counts=()=>batches.map(o=>o.geometry.instanceCount);
+  const total=()=>counts().reduce((sum,n)=>sum+n,0);
+  for(const [i,potion] of POTION_COLORS.entries()) {
+    const before=total();
+    foliage.feed(i%2,potion.hex,1+i);
+    assert.ok(total()>before);
+    const opened=counts();
+    foliage.feed(1-i%2,potion.hex,1.4+i);
+    garden.reveal();
+    assert.deepEqual(counts(),opened);
+    foliage.refit([]);
+    garden.reveal();
+    assert.deepEqual(counts(),opened);
   }
 });
 

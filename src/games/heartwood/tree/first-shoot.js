@@ -5,6 +5,7 @@ import {
   BufferGeometry, CatmullRomCurve3, DoubleSide, Float32BufferAttribute,
   Mesh, ShaderMaterial, Sphere, Vector3,
 } from 'three';
+import { LAMINA } from '../leaf-collection.js';
 import { barkJoint } from './surface.js';
 import { SUN_DIRECTION } from '../lighting.js';
 import { BUD, bladePoint } from './shape.js';
@@ -102,6 +103,7 @@ export function createFirstShoot(body, magic, trunk) {
   const flow = {value:0}, unfurl = {value:0}, birth = {value:-1000};
   const material = new ShaderMaterial({
     uniforms: {
+      tissue:magic.tissue, tissueReady:magic.tissueReady,
       time: magic.time, wind: magic.wind, bursts: magic.bursts,
       joint: {value:joint}, flow, unfurl, birth,
     },
@@ -134,6 +136,7 @@ export function createFirstShoot(body, magic, trunk) {
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader: /* glsl */ `
+      ${LAMINA}
       uniform float unfurl;
       varying vec2 st;
       varying vec3 N, flash;
@@ -151,14 +154,12 @@ export function createFirstShoot(body, magic, trunk) {
           c+=flash*(.061+.39*grain*grain);
         } else {
           float x=abs(2.*st.x-1.), t=st.y-2.;
-          float branch=t*5.4-.83*x-.16*x*x;
-          float rib=1.-smoothstep(.0,.052+fwidth(x),x);
-          float vein=1.-smoothstep(.01,.047+.4*fwidth(branch),abs(fract(branch)-.5));
-          float edge=smoothstep(.88,.99,x);
-          float line=clamp(rib+.53*vein+edge*.8,0.,1.);
+          vec3 leaf=lamina(vec2(2.*st.x-1.,t),3.);
+          float line=leaf.g+.29*smoothstep(.86,.99,x);
           vec3 green=mix(vec3(.064,.15,.008),vec3(.52,.68,.056),.18+.67*t+.15*x);
           c=mix(vec3(.41,.18,.026),green,unfurl)*(.69+.53*abs(sun)+.2*x);
-          c+=vec3(1.,.67,.18)*(.46*line+.12*x*x);
+          c*=.44+1.12*leaf.r;
+          c+=vec3(.67,.65,.14)*(.41*line+.064*x*x);
           c+=flash*(.28+line);
         }
         gl_FragColor=vec4(c,1.);

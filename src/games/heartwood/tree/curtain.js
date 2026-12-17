@@ -1,7 +1,7 @@
 // The crown turns over the sides of the room, then back behind the player.
 // Offshoots inherit a real ring on the supporting wood. All distances are
 // in wall metres, including the clearance for a fully unfurled blade.
-import { CatmullRomCurve3, Color, Vector3 } from 'three';
+import { CatmullRomCurve3, Vector3 } from 'three';
 import { placeTree } from './shape.js';
 import { crownDistance } from '../crown.js';
 
@@ -9,9 +9,6 @@ const {abs,cos,hypot,max,min,PI,sin}=Math;
 const mix=(a,b,t)=>a+(b-a)*t;
 export const LOWEST=1.15;
 const viewAngle=40*PI/180;
-const tipTint=new Color(0xbac549);
-const leaves=[0x26765a,0x608e37,0x3b8846,0x649c36,0x338559,0x95ac39];
-
 export function roomCanopy(crown,space,eye,home,fruitDistance) {
   const floor=space?.floorY??-1.4, high=(space?.ceilY??floor+2.6)-.14;
   const left=space?.x0??-3,right=space?.x1??3,far=space?.z1??3.5;
@@ -51,16 +48,15 @@ export function roomCanopy(crown,space,eye,home,fruitDistance) {
       const young=t*t*t;
       for(let j=0;j<n;j++) {
         const a=phase+j*2*PI/n+.26*sin(id+j);
-        const length=min(room,(.163-.066*young)*(.86+.19*sin(id*1.7+j)+.09*cos(seed)));
+        const length=min(room,(.197-.126*young)*(.88+.21*sin(id*1.7+j)+.09*cos(seed)));
         if(length<.042) continue;
         const axis=new Vector3(cos(a),-.48-.52*young+.35*sin(id+j*3.7),sin(a)).normalize();
         // Alternating leaves turn to catch light on both sides of the stem.
         const across=new Vector3(-axis.z,0,axis.x).normalize().applyAxisAngle(axis,.71*sin(3*a));
-        const tint=new Color(leaves[(id+j)%leaves.length]);
-        tint.lerp(tipTint,young*.65).multiplyScalar(.89+.19*sin(phase));
+        const shade=1+.19*sin(phase);
         const start=stem.start(t)+.019+.006*j;
         blades.push({joint,axis:axis.multiplyScalar(length),across:across.multiplyScalar(length),
-          tint,start,flex,phase:a,side,metres:crownDistance(stem,t)});
+          shade,youth:.19+.65*young,trailing:true,start,flex,phase:a,side,metres:crownDistance(stem,t)});
       }
     }
   }

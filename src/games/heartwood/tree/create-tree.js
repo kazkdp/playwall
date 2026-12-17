@@ -4,7 +4,6 @@
 import { Color, Group, Mesh, Vector3 } from '@iwsdk/core';
 import { standInTrunk, TREE } from './shape.js';
 import { createBoughs } from '../sap-current.js';
-import { plantBlades } from '../ceiling-leaves.js';
 import { limbLeaves } from './limb-leaves.js';
 import { createFirstShoot } from './first-shoot.js';
 import { createRootContact } from './root-contact.js';
@@ -14,7 +13,7 @@ import { createHeart } from './heart.js';
 import { loadBakedTrunk } from './baked.js';
 import { disposeTree } from '../../kit.js';
 
-export function createTree(stage, magic, place, { paths, audio, protect, space } = {}) {
+export function createTree(stage, magic, place, { paths, foliage, audio, protect, space } = {}) {
   let disposed = false;
   const root = new Group();
   root.name = 'Heartwood tree';
@@ -28,10 +27,8 @@ export function createTree(stage, magic, place, { paths, audio, protect, space }
   const mesh = new Mesh(place.fitTrunk(trunk.geometry), bark);
   mesh.name = 'Trunk (stand-in)';
   body.add(mesh);
-  const fans = new Group();
-  root.add(fans);
-  const dress = () => plantBlades(fans, magic, limbLeaves(mesh.geometry, place, space), 'Limb fans');
-  let openFans = dress();
+  const dress = () => foliage.refit(limbLeaves(mesh.geometry, place, space));
+  dress();
   const shoot = createFirstShoot(body, magic, mesh);
   const boughs = createBoughs(root, magic, paths, mesh);
   const contact = createRootContact(body, magic, mesh.geometry);
@@ -47,9 +44,7 @@ export function createTree(stage, magic, place, { paths, audio, protect, space }
     mesh.geometry.dispose();
     mesh.geometry = place.fitTrunk(geometry);
     contact.fit(mesh.geometry);
-    disposeTree(fans);
-    fans.clear();
-    openFans = dress();
+    dress();
     mesh.material = bakedBark;
     shoot.fit(mesh);
     boughs.fit(mesh);
@@ -90,7 +85,6 @@ export function createTree(stage, magic, place, { paths, audio, protect, space }
       pulse.update(dt);
       heart.update();
       shoot.update();
-      openFans?.();
     },
     dispose() {
       disposed = true;

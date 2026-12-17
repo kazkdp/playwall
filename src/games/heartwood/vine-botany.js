@@ -1,6 +1,7 @@
 // The room growth shares one indexed mesh. Each blade begins inside the
 // parent stem. Its stalk, fold and point inherit the same growth and load.
 import { Vector3 } from 'three';
+import { LAMINA } from './leaf-collection.js';
 
 const {sin,cos,abs,PI}=Math, tau=2*PI;
 const young=[0xa0be42,0x83b94f,0xb9ca51];
@@ -200,34 +201,17 @@ export function botany(surface,vertex) {
 // Across the blade s=-1..1, from stalk to tip t=0..1. Let secondary
 // veins fade before the spacing falls below a pixel in either eye.
 export const BLADE = /* glsl */ `
+  ${LAMINA}
   flat in vec3 bladeSun;
-  vec3 bladeColour(vec3 c,vec2 uv,float frost) {
+  vec3 bladeColour(vec3 c,vec2 uv,float frost,out float vein) {
     float s=abs(uv.x), t=uv.y;
     float width=max(.012,fwidth(uv.x));
     float arch=sin(3.14159*t);
-    float rib=(1.-smoothstep(.012,.043+width,s))*(1.-.78*t)*min(1.,.105/width);
-    float sweep=t*5.2-(.55+.61*t)*s+.19*s*s+.09*uv.x;
-    float d=abs(fract(sweep)-.5), footprint=fwidth(sweep);
-    float veins=(1.-smoothstep(.0,.056+.42*footprint,d))*
-        (1.-smoothstep(.12,.49,footprint))*(1.-s)*arch;
+    vec3 tissueSample=lamina(uv,2.);
+    vein=tissueSample.g;
     float edge=smoothstep(.78,.99,s)*arch;
-    float sheen=.061*sin(11.*uv.x+18.*t)+.043*cos(25.*t-6.*uv.x);
-    // Soft shadow on the downhill side of each vein, then the pale
-    // margin. Keep very small, grazing blades free of fine highlights.
-    float trough=smoothstep(.06,.34,d)*(1.-smoothstep(.12,.52,footprint));
-    sheen*=1.-smoothstep(.06,.32,width);
-    c*=.87+sheen+.17*arch-.105*trough;
-    c+=vec3(.042,.046,.014)*smoothstep(.47,.96,s)*arch;
-    c+=vec3(.19,.195,.043)*(rib+.55*veins+.38*edge);
-    // Branch off the side veins. Taper the finer structure out
-    // before it degenerates into headset shimmer.
-    float fork=fract(sweep-.5)*2.-1.;
-    float lace=abs(fract(s*4.6+.28*fork*fork+2.2*t)-.5);
-    float fine=(1.-smoothstep(.015,.083,lace))*(1.-smoothstep(.09,.29,footprint));
-    float nap=sin(51.*t+21.*uv.x)*cos(31.*t-32.*uv.x);
-    c*=.91+.06*nap*(1.-smoothstep(.12,.45,footprint))+.11*arch;
-    c+=vec3(.047,.058,.01)*fine*arch*(1.-s);
-    c+=vec3(.085,.070,.009)*(edge*.61+.29*veins)*t;
+    c*=.42+1.1*tissueSample.r+.17*arch;
+    c+=vec3(.049,.064,.014)*edge+vec3(.17,.18,.048)*vein;
     // The visible geometric normal follows the curl and the flutter.
     // World up is independent of the head tilt and of triangle winding.
     vec3 face=cross(dFdx(toFragment),dFdy(toFragment));
@@ -238,7 +222,7 @@ export const BLADE = /* glsl */ `
     float grazing=1.-abs(dot(face,normalize(toFragment)));
     vec3 sun=bladeSun;
     vec3 viewer=normalize(-toFragment)*mat3(viewMatrix);
-    float wax=max(0.,dot(worldFace,normalize(sun+viewer)));
+    float wax=clamp(dot(worldFace,normalize(sun+viewer))+.09*(tissueSample.b-.5),0.,1.);
     float through=max(0.,-dot(worldFace,sun));
     float detail=1.-smoothstep(.08,.46,width);
     c*=mix(vec3(.69,.84,.95),vec3(1.13,1.08,.92),sky)*(.73+.27*smoothstep(.0,.29,t));
@@ -248,8 +232,8 @@ export const BLADE = /* glsl */ `
     c+=vec3(.115,.104,.048)*gloss*gloss*sky*arch*detail;
     // Light filtering through the thin edge and capillaries is
     // strongest when looking up into the sunlit side of a fan.
-    c+=vec3(.12,.136,.017)*through*(.64*edge+.29*veins+.26*rib+.15*arch)*detail;
+    c+=vec3(.12,.136,.017)*through*(.64*edge+.5*vein+.15*arch)*detail;
     c+=vec3(.004,.015,.019)*(1.-sky)*arch;
-    return mix(c,vec3(.50,.89,1.),frost*(.054+.28*edge+.105*(veins+rib)));
+    return mix(c,vec3(.50,.89,1.),frost*(.054+.28*edge+.105*vein));
   }
 `;

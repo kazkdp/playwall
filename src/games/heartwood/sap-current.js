@@ -4,6 +4,7 @@
 import { BufferGeometry, DoubleSide, Float32BufferAttribute, Mesh, ShaderMaterial, Vector3 } from 'three';
 import { STEM_REACH } from './room-garden.js';
 import { BARK_MOTION } from './tree/pulse.js';
+import { LAMINA } from './leaf-collection.js';
 import { bladePoint } from './tree/shape.js';
 import { SUN_DIRECTION } from './lighting.js';
 
@@ -91,6 +92,7 @@ export function createBoughs(parent,magic,paths,mesh) {
   }
   const material=new ShaderMaterial({
     uniforms:{
+      tissue:magic.tissue,tissueReady:magic.tissueReady,
       time:magic.time,bursts:magic.bursts,sap:magic.boughSap,
       growth:magic.boughGrowth,treeScale:{value:paths[0].bough.place.scale},
     },
@@ -125,6 +127,7 @@ export function createBoughs(parent,magic,paths,mesh) {
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:/* glsl */`
+      ${LAMINA}
       varying vec3 N,dye;
       varying vec4 st;
       void main(){
@@ -138,11 +141,12 @@ export function createBoughs(parent,magic,paths,mesh) {
           c=mix(vec3(.138,.052,.019),vec3(.096,.17,.024),smoothstep(.19,.96,t));
           c*=.38+.93*max(0.,sun)+.24*fibre+.11*sin(x*81.6814+11.*t);
         } else {
-          float w=abs(2.*x-1.),rib=v*4.7-.74*w;
-          vein=1.-smoothstep(.01,.13,w);
-          vein+=.52*(1.-smoothstep(.01,.084+fwidth(rib)*.42,abs(fract(rib)-.5)));
-          c=mix(vec3(.065,.154,.009),vec3(.34,.51,.037),v)*(.63+.59*abs(sun));
-          c+=vec3(.71,.43,.035)*(.45*vein+.23*w*w);
+          float w=abs(2.*x-1.);
+          vec3 leaf=lamina(vec2(2.*x-1.,v),3.);
+          vein=leaf.g;
+          c=mix(vec3(.027,.112,.026),vec3(.23,.41,.048),v)*(.63+.59*abs(sun));
+          c*=.44+1.12*leaf.r;
+          c+=vec3(.46,.53,.095)*(.46*vein+.12*w*w);
         }
         float pulse=exp(-d*d*69.);
         float tail=smoothstep(-.015,.024,d)*(1.-smoothstep(.1,.68,d));

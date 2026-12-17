@@ -34,8 +34,15 @@ No world through the wall. The wall becomes one magical tree standing in the roo
 ## Room growth (Section 3, pending Quest)
 - `garden.js` advances the whole canopy with `gardenStage(level)`. The crown starts at level 2, reaches around the sides and matures by level 10 where space allows. Undo keeps the growth.
 - `tree/curtain.js` fits arches onto crown rings and grows trailing shoots. The hanging foliage clears the 40° half-angle to the tree, a minimum height of 1.15 m above the floor, presented vials and room boundaries. Narrow or shallow scans can prune an entire side.
-- `vines.js` batches the new stems. `ceiling-leaves.js` instances oak fans and narrower trailing blades with matching wind and opening times. `tree/limb-leaves.js` samples four rear and side limbs on the fitted mesh and replants on GLB swap.
+- `vines.js` batches stems. `ceiling-leaves.js` fits fans to a common motion envelope. `tree/limb-leaves.js` samples four rear and side limbs on the fitted mesh and replants on GLB swap.
 - `crown.js` measures distance along the parent chain. `lighting.js` carries the latest two `leafFlash` pulses per side at 1.7 m/s to the tips. Check the amber transition, peripheral density and frame time at full growth on Quest.
+
+## Leaf collection (pending Quest)
+- Kas wants the surrounding garden to carry the magic. The heart takes the dose and the light moves on.
+- `leaf-collection.js` pairs cyan with willow, amber with oak, magenta with ivy, emerald with plantain, coral with eucalyptus and violet with fern. `foliage.js` shares six instanced batches across the limbs, ceiling and hanging shoots.
+- At FORK_TIME the potion favours its species on that side. Existing leaves keep their shape. Some buds wait for their first matching dose even after the canopy fills the room.
+- `node art/bake-leaves.mjs` in this folder regenerates `art/lamina.png`. Keep it linear and unflipped. The first shoot, boughs, climbing ivy and falling leaves share its vein detail.
+- Desktop WebGL ran 256 of each species separately, then 1,536 mixed in six draws. A simulated six-potion solve reached 1,532 in a 4 m wide room. Check close leaves, overhead shimmer and frame time in headset.
 
 ## Baked trunk (Antigravity, PR after 215)
 - `art/trunk.glb` (58k tris, COLOR_0 flow/part/branch, empties) + `art/trunk_{albedo,normal,mask}.webp` (PNG→WebP). Loaded by `tree/baked.js` via `?url` + GLTF transaction; swaps out the code stand-in once ready (stand-in stays as the loading/fallback shape and test contract).

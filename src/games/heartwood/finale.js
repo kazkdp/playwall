@@ -98,6 +98,7 @@ export function createFinale(parent,w,h,space,audio,rack,setGrabbable,tree) {
         if(elapsed>=FORK_TIME && !feed.litCrown) {
           magic.leafFlash.value[side+2].copy(magic.leafFlash.value[side]);
           magic.leafFlash.value[side].set(dye.r,dye.g,dye.b,t-(elapsed-FORK_TIME));
+          rack.foliage.feed(side,hex,magic.leafFlash.value[side].w);
           feed.litCrown=true;
         }
         if(lights<2 && elapsed>=route.startTime && elapsed<TRAVEL+.5) {
