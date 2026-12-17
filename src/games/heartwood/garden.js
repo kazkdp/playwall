@@ -1,10 +1,9 @@
-// The receiving leaf, its shoots and the harvest share one clock across racks.
+// The tree, its shoots and the harvest share one clock across racks.
 import { Color, Vector2, Vector3, Vector4 } from '@iwsdk/core';
 import { BURSTS } from './tree/pulse.js';
 import { VINE_COUNT, gardenStage } from './room-garden.js';
 import { trackHands } from './proximity.js';
 import { glassvineFit } from './glassvine-fit.js';
-import { plantLeaf } from './receiving-leaf.js';
 import { breeze } from './breeze.js';
 import { createLighting } from './lighting.js';
 import { enchantment } from './enchantment.js';
@@ -18,13 +17,13 @@ import { sapCurrent } from './sap-current.js';
 import { createWisps } from './wisps.js';
 const { min, max } = Math;
 
-export function createGarden(room,w,h,space,ambience,initialEye) {
+export function createGarden(room,w,h,space,ambience) {
   const effects = enchantment();
-  const plant = glassvineFit(w,h,space,initialEye);
-  const lighting = createLighting(w,h,effects.params.sunlight,plant);
+  const plant = glassvineFit(w,h);
   const updateWind = breeze();
   // Heartwood: the tree stands on the real floor where the wall was set.
   const place = placeTree(space);
+  const lighting = createLighting(w,h,effects.params.sunlight,plant,place);
   const magic = {
     treeHeart:{value:place.heart}, afterglow:{value:new Color(0)},
     bursts:{value:Array.from({length:BURSTS},()=>new Vector4(0,0,0,-100))},
@@ -33,7 +32,7 @@ export function createGarden(room,w,h,space,ambience,initialEye) {
     sourceA:{value:new Vector3()},sourceB:{value:new Vector3()},
     grips:{value:[new Vector4(0,0,0,0),new Vector4(0,0,0,0)]},
     floorY:{value:space?.floorY ?? -1.4},
-    junction:{value:new Vector4(0,0,0,-10)},
+    dose:{value:new Vector4(0,0,0,-10)},
     sapActive:{value:0}, harvestFocus:{value:0}, pouring:{value:false},
     leafFlash:{value:[new Vector4(0,0,0,-10),new Vector4(0,0,0,-10)]},
     sap:{value:Array.from({length:VINE_COUNT},()=>new Vector4(0,0,0,-1))},
@@ -51,7 +50,6 @@ export function createGarden(room,w,h,space,ambience,initialEye) {
     left: {value:new Vector3(0,0,10)}, right: {value:new Vector3(0,0,10)},
   };
   const fit=worldFit(w,h,place);
-  plantLeaf(room,plant,magic);
   const paths=gardenPaths(w,h,space,plant);
   const vines=growGarden(room,paths,magic,space);
   const current=sapCurrent(room,paths,magic);

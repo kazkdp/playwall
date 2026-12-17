@@ -38,24 +38,31 @@ export function computeRackLayout(count,pw,ph,eyeY=.06) {
     const homeEdge=(pw*.5+.045-.062)*(.88-z)/(.88-.055)-(.038*scale+.002);
     const limit=Math.min(edge-.027,homeEdge-half);
     let cx=Math.max(-edge,Math.min(limit,shift));
-    // Keep an open line through the bottom tier to the central pour.
-    // Slide the whole tier together, preserving pitch and grab depth.
-    if(t===rows-1 || (ph<.78 && t===1)) {
-      const gap=Math.min(.48*pitch,.108);
-      const near=cx+Math.round((half-cx)/pitch)*pitch-half;
-      if(Math.abs(near)<gap) {
-        const left=cx-near-gap,right=cx-near+gap;
-        const a=Math.max(-edge,left),b=Math.min(limit,right);
-        const validA=a<=left,validB=b>=right;
-        if(validA && validB) cx=near>0 ? b : a;
-        else cx=validA || (!validB && cx-a>b-cx) ? a : b;
-      }
+    // The heart can sit behind any tier, depending on the real floor.
+    // First slide each row to give both eyes a line to the centre.
+    const gap=Math.min(.48*pitch,t===rows-1 ? .108 : .074);
+    const near=cx+Math.round((half-cx)/pitch)*pitch-half;
+    if(Math.abs(near)<gap) {
+      const left=cx-near-gap,right=cx-near+gap;
+      const a=Math.max(-edge,left),b=Math.min(limit,right);
+      const validA=a<=left,validB=b>=right;
+      if(validA && validB) cx=near>=0 ? b : a;
+      else cx=validA || (!validB && cx-a>b-cx) ? a : b;
     }
+    // When there's space, separate the two sides enough to see the
+    // shoulders of the seed as well. Keep the pitch on either side,
+    // the original depth and the existing limits at the edges and Home.
+    const leftCount=Math.max(0,Math.min(n,Math.ceil((half-cx)/pitch)));
+    const reveal=.145-.017*t;
+    const moveLeft=Math.max(0,Math.min(cx+edge,cx+(leftCount-1)*pitch-half+reveal));
+    const moveRight=Math.max(0,Math.min(limit-cx,reveal-(cx+leftCount*pitch-half)));
+    const xMin=cx-half+(leftCount ? -moveLeft : moveRight);
+    const xMax=cx+half+(leftCount===n ? -moveLeft : moveRight);
     for(let i=0;i<n;i++) {
-      const x=cx+i*pitch-half;
+      const x=cx+i*pitch-half+(i<leftCount ? -moveLeft : moveRight);
       slots.push({x,y,z,yaw:-x*.6,tier:t,scale});
     }
-    tiers.push({tier:t,y,z,xMin:cx-half,xMax:cx+half,pad,scale});
+    tiers.push({tier:t,y,z,xMin,xMax,pad,scale});
   });
   return {slots,tiers};
 }

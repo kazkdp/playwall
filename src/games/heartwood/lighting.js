@@ -1,4 +1,4 @@
-// Window light is authored in wall metres. Use one field for the receiving leaf,
+// Window light is authored in wall metres. Use one field for the heart,
 // foliage and airborne petals. Keep the SDK lights and environment on PBR materials.
 import { Vector2, Vector3 } from 'three';
 
@@ -39,7 +39,8 @@ export const WINDOW_LIGHT = /* glsl */ `
       float age=time-bursts[i].w;
       if(age<0. || age>7.) continue;
       float front=age*1.7;
-      float band=exp(-pow((r-front)/.38,2.));
+      float delta=(r-front)/.38;
+      float band=exp(-delta*delta);
       float wake=step(r,front)*exp(-(front-r)*1.1)*.3;
       l+=bursts[i].rgb*(band*1.25+wake)*exp(-age*.42)*min(1.,age*5.);
     }
@@ -55,11 +56,11 @@ export const WINDOW_LIGHT = /* glsl */ `
   }
 `;
 
-export function createLighting(w,h,sunlight,plant) {
+export function createLighting(w,h,sunlight,plant,place) {
   const params = {
     wallSize:{value:new Vector2(w,h)}, time:{value:0}, wind:{value:0}, sunlight,
     fireflyL:{value:new Vector3(0,0,10)}, fireflyR:{value:new Vector3(0,0,10)},
-    heartCentre:{value:plant.heart}, leafScale:{value:plant.scale}, impactAge:{value:-1},
+    heartCentre:{value:place.seed}, vineScale:{value:plant.scale},
     nectarLight:{value:new Vector3()},
   };
   return {params};

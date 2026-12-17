@@ -5,6 +5,9 @@ import { TRAVEL } from './vine-routes.js';
 export const BOTTLES_PER_FRUIT=8;
 export const RACK_CLEAR=.10, STAGGER=.18, HOVER=1.35;
 export const FEED=2.12, IMPACT=FEED+.16, EMPTY=FEED+1.8, FLIGHT=4.5;
+// First contact compresses the seed. Its rebound sends one wave through
+// the trunk even when this colour is waiting for an occupied fruit.
+export const CHARGE=.52;
 export const FILL_TIME=2.2, SETTLE=TRAVEL+FILL_TIME;
 export const BLOOM=3, PLUCK=6.5, CLEAR=PLUCK+.76, ARRIVE=PLUCK+8, DEPART=5;
 
@@ -91,11 +94,11 @@ export function orchard(slots) {
   }
   function update(dt,events,pouring=false) {
     quiet=Math.max(0,quiet-dt);
-    // Keep the bead's afterglow clock running after the glass retires.
+    // Keep ageing doses that are still travelling after the glass retires.
     for(const j of jobs) if(j.age>=FLIGHT) j.age+=dt;
     let blooming=jobs.some(j=>j.ripeAge>=0 && j.trip<0);
     // Launch in release order. A held bottle may have sealed first but
-    // cannot jump ahead of another bottle already over the leaf.
+    // cannot jump ahead of another bottle already at the hollow.
     // Dispatch the whole group as soon as the corks seat. Stagger
     // only the visuals, never the time to the next playable rack.
     const available=j=>j.age<0 && !j.bottle.held && j.bottle.state==='rack' && j.bottle.corkPop>=1;
@@ -123,7 +126,8 @@ export function orchard(slots) {
       j.age=Math.min(waiting ? HOVER : FLIGHT,prev+dt,Math.max(0,j.elapsed-j.delay));
       const t=Math.min(1,Math.max(0,(j.age-HOVER)/(FEED-HOVER)));
       rank+=1-t*t*(3-2*t);
-      if(prev<FEED && j.age>=FEED) events.drink(j);
+      if(prev<IMPACT && j.age>=IMPACT) events.drink(j);
+      if(prev<IMPACT+CHARGE && j.age>=IMPACT+CHARGE) events.burst(j);
       if(j.age>=FLIGHT) {
         events.retire(j);
         if(j.detached) j.bottle=null;

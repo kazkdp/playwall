@@ -66,10 +66,10 @@ export function harvestArt(parent,magic) {
   const pose=new Matrix4(), scale=new Vector3(), tint=new Color();
   const angle=new Euler(), spin=new Quaternion();
   function batch(name,geo,capacity=1,options={}) {
-    const {glass=false,water=false,nectar=false,bead=false}=options;
+    const {glass=false,water=false,nectar=false}=options;
     const data=new InstancedBufferAttribute(new Float32Array(capacity),1).setUsage(DynamicDrawUsage);
     geo.setAttribute('amount',data);
-    const defines=glass ? {GLASS:1} : water ? {LIQUID:1} : bead ? {BEAD:1} : nectar ? {NECTAR:1}
+    const defines=glass ? {GLASS:1} : water ? {LIQUID:1} : nectar ? {NECTAR:1}
       : options.petal ? {PETAL:1} : {};
     const material=new ShaderMaterial({
       uniforms:{...magic,atlas:{value:null}},vertexColors:true,side:DoubleSide,
@@ -199,17 +199,11 @@ export function harvestArt(parent,magic) {
             c+=vec3(.39,.31,.18)*meniscus+.15*smoothstep(1.,1.02,st.y);
             c+=paint*(.12+.24*meniscus)*smoothstep(.67,1.,st.y);
           #endif
-          #ifdef BEAD
-            float glint=max(0.,dot(N,normalize(V+vec3(-.54,.8,.34))));
-            float rim=pow(edge,2.);
-            c=paint*(.42+.73*sun+.29*value)+vec3(.04,.17,.22)*rim;
-            c+=vec3(.53,.86,1.)*(.72*rim+.19*pow(glint,7.));
-            c+=vec3(1.,.99,.86)*1.4*pow(glint,84.);
-          #endif
           #ifdef NECTAR
-            float wave=sin(35.*st.y-time*6.+1.7*sin(12.57*st.x+time));
-            c=paint*(.87+.4*wave+.42*value)+vec3(1.,.77,.33)*
-              (.39*pow(max(0.,wave),6.)+.55*smoothstep(.8,1.,st.y));
+            float wave=sin(25.*st.y-time*13.+1.7*sin(12.57*st.x+time));
+            float thread=cos(12.566*st.x+st.y*5.+.36*wave);
+            c=paint*(.78+.23*wave+.22*thread)+vec3(.88,.96,1.)*
+              (.65*pow(max(0.,thread),9.)+.29*smoothstep(.89,1.,st.y));
           #endif
           gl_FragColor=vec4(c,alpha);
           #include <colorspace_fragment>

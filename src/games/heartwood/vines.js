@@ -126,7 +126,7 @@ function clearBends(path,tips,space,pinned=false) {
   }
 }
 
-export function gardenPaths(w, h, space, plant=glassvineFit(w,h,space)) {
+export function gardenPaths(w, h, space, plant=glassvineFit(w,h)) {
   const depth = space?.scanned ? min(.64,space.z1*.46) : .49;
   const home = homeLane(w,space);
   const paths = [];
@@ -214,7 +214,7 @@ export function gardenPaths(w, h, space, plant=glassvineFit(w,h,space)) {
       for(const s of shoots) fitBranch(s.path,s.fork,s.slot>=0);
     }
     for(const shoot of shoots) if(shoot.slot>=0) {
-      shoot.route=new VineRoute(w,h,side,crown,shoot,plant,climb);
+      shoot.route=new VineRoute(side,crown,shoot,climb);
       shoot.begin=shoot.route.split;
       shoot.end=1;
     }
@@ -351,7 +351,7 @@ export function growGarden(room, paths, magic, space) {
       // pendants where a uniform step could jump across a tight bend.
       const rings=route ? STEM_RINGS+(branch.compact ? 24 : 64) :
         path===crown ? crownRings : branch ? 64 : path===tassel ? 33 : path===drape ? 42 : 36;
-      const parameter=i=>!route ? i/rings : i<STEM_RINGS ? route.soil+i*(route.split-route.soil)/STEM_RINGS :
+      const parameter=i=>!route ? i/rings : i<STEM_RINGS ? i*route.split/STEM_RINGS :
         route.distanceAt((i-STEM_RINGS)/(rings-STEM_RINGS));
       const samples=new Curve();
       samples.getTangentAt=(t,out)=>stem.getTangentAt(parameter(t*rings),out);
@@ -403,7 +403,7 @@ export function growGarden(room, paths, magic, space) {
         weight=0;
         // Sprout two small leaves from one joint just below the fork.
         // Both inherit the joint's growth and flex, including during a gust.
-        const d=parameter(Math.round(STEM_RINGS*.68*(route.riseEnd-route.soil)/(route.split-route.soil)));
+        const d=parameter(Math.round(STEM_RINGS*.68*route.riseEnd/route.split));
         distance=d;
         const p=route.getPointAt(d);
         for(let j=0;j<2;j++) {

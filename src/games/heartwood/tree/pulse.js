@@ -8,7 +8,7 @@ export const BURSTS = 3;
 export const FLOW_SPEED = .55;   // the front on the bark, in flow units (0..1) per second
 export const WAVE_SPEED = 1.7;   // the front through the room's leaves, metres per second
 export const BURST_LIFE = 7;     // seconds until a burst has fully faded
-const IDLE = { r: 1, g: .58, b: .22 };   // warm amber before the first potion
+const IDLE = { r: 1, g: .34, b: .055 };   // warm amber before the first potion
 const REST = .32;                // the breath keeps this much of the last colour
 
 export function createPulse(bursts, afterglow) {

@@ -1,14 +1,11 @@
 // Heartwood's tree, standing in the room where the wall was set.
-// The trunk is the stand-in built to the bake's contract (shape.js) until the
-// Antigravity bake arrives; a feeder root carries the light down to the soil
-// joint the vines grow from; a pool of light lies on the floor round the roots.
-// Each potion that reaches the soil (finale.js sets magic.junction) makes the
-// tree burst with its light (pulse.js); an orb a bird brings back sinks into
-// the limb as a smaller burst.
+// The seed and its landing point survive the asynchronous trunk swap.
+// Bottles wake the heart directly. Returning orbs give a smaller burst.
 import { CatmullRomCurve3, CircleGeometry, Color, Group, Mesh, Vector3 } from '@iwsdk/core';
 import { standInTrunk, rootGeometry, flowAt, TREE } from './shape.js';
 import { barkMaterial, floorGlowMaterial } from './bark.js';
 import { createPulse } from './pulse.js';
+import { createHeart } from './heart.js';
 import { createCurtain } from './curtain.js';
 import { loadBakedTrunk } from './baked.js';
 import { gardenStage } from '../room-garden.js';
@@ -66,21 +63,26 @@ export function createTree(stage, magic, place, { soil, audio, protect, space, e
   pool.position.set(place.base.x, place.floorY + .004, place.base.z);
   pool.renderOrder = 2;
   root.add(pool);
+  const heart = createHeart(root, magic, place);
   protect?.(root);
 
   const pulse = createPulse(magic.bursts.value, magic.afterglow.value);
   const curtain = createCurtain(root, magic, space, eye, place);
   const canopy = place.toWall(new Vector3(0, 2.3, -.2));
   const tint = new Color();
-  let lastJunction = magic.junction.value.w;
 
-  function burst(rgb, strength, at = place.heart) {
+  function burst(rgb, strength, at = place.seed) {
     pulse.trigger(rgb, magic.time.value, strength);
     audio?.treeSurge?.(at, canopy, strength);
   }
 
   return {
     root, place, anchors: trunk.anchors,
+    drink(hex) {
+      tint.setHex(hex);
+      magic.dose.value.set(tint.r, tint.g, tint.b, magic.time.value);
+      audio?.drink?.(place.landing);
+    },
     burst(hex, strength = 1) { burst(tint.setHex(hex), strength); },
     // The bird's orb sinks into the limb: a smaller burst in its colour.
     deliver(hex) { burst(tint.setHex(hex), .5); },
@@ -90,13 +92,8 @@ export function createTree(stage, magic, place, { soil, audio, protect, space, e
     grow: k => curtain.jump(k),
     update(dt) {
       if (disposed) return;
-      // A potion reached the soil joint: the tree drinks it.
-      const j = magic.junction.value;
-      if (j.w !== lastJunction) {
-        lastJunction = j.w;
-        if (j.w > 0) burst({ r: j.x, g: j.y, b: j.z }, 1);
-      }
       pulse.update(dt);
+      heart.update();
       curtain.update(dt, pulse.surge(magic.time.value));
     },
     dispose() {

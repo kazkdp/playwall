@@ -143,9 +143,9 @@ function makeHangingLantern(side,w,h,home) {
   };
 }
 
-export function createFloatingRack({ pw, ph, space, ambience, initialEye }) {
+export function createFloatingRack({ pw, ph, space, ambience }) {
   const group = new Group();
-  const garden = createGarden(group, pw, ph, space, ambience, initialEye);
+  const garden = createGarden(group, pw, ph, space, ambience);
 
   const protect=homeSight(group,garden.magic);
   const home=garden.magic.home.value;

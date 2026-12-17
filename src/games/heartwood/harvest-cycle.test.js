@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {orchard,FLIGHT,RACK_CLEAR,STAGGER,FEED,EMPTY,IMPACT,SETTLE,BLOOM,PLUCK,ARRIVE,DEPART,BOTTLES_PER_FRUIT} from './harvest-cycle.js';
+import {orchard,FLIGHT,RACK_CLEAR,STAGGER,FEED,EMPTY,IMPACT,CHARGE,SETTLE,BLOOM,PLUCK,ARRIVE,DEPART,BOTTLES_PER_FRUIT} from './harvest-cycle.js';
 
 function exercise(slots=[0,1,2,3,4,5,6,7]) {
   const harvest=orchard(slots), log=[];
-  const events=Object.fromEntries(['launch','drink','retire','ripen','pluck','deliver'].map(name=>
+  const events=Object.fromEntries(['launch','drink','burst','retire','ripen','pluck','deliver'].map(name=>
     [name,j=>log.push([name,j.id,j.hex,j.slot])]));
   function seal(hex) {
     const b={state:'rack',held:false,done:true,corkPop:1};
@@ -42,7 +42,7 @@ test('the first dose waits for release, survives rack change and stays on the vi
   assert.equal(flight.bottle,b);
   step(FLIGHT);assert.equal(flight.bottle,null);
   step(90);
-  assert.deepEqual(log.map(l=>l[0]),['launch','drink','retire']);
+  assert.deepEqual(log.map(l=>l[0]),['launch','drink','burst','retire']);
   assert.equal(harvest.fruits.get(11).units,1);
   assert.equal(harvest.count,0);assert.equal(harvest.jobs.length,0);
 });
@@ -138,7 +138,7 @@ test('a pour delays the ripe cue and each bird comes home before the next cue',(
   feed(1,7);feed(2,7);
   const rack=[seal(1),seal(2)], cues=[];
   let t=0;
-  const events={launch(){},drink(){},retire(){},pluck(){},
+  const events={launch(){},drink(){},burst(){},retire(){},pluck(){},
     ripen:j=>cues.push(['ripen',j.hex,t]),depart:j=>cues.push(['depart',j.hex,t]),
     deliver:j=>cues.push(['deliver',j.hex,t])};
   const advance=(seconds,pouring)=>{
@@ -209,4 +209,34 @@ test('six simultaneous corks release the rack on the same clock as one',()=>{
   assert.equal(harvest.flights.length,0);
   assert.equal(harvest.fruits.size,6);
   assert.ok([...harvest.fruits.values()].every(f=>f.units===1));
+});
+
+test('every landing wakes the tree once even while the matching fruit is occupied',()=>{
+  const {seal,step,log,harvest}=exercise([0]);
+  const first=seal(1);
+  step(IMPACT-.06);
+  assert.deepEqual(log.map(e=>e[0]),['launch']);
+  step(.1);
+  assert.deepEqual(log.map(e=>e[0]),['launch','drink']);
+  step(CHARGE);
+  assert.deepEqual(log.map(e=>e[0]),['launch','drink','burst']);
+  const second=seal(1);
+  step(FLIGHT);
+  assert.equal(second.harvest.flow,-1);
+  assert.equal(first.harvest.settled,false);
+  const bursts=()=>log.filter(([name])=>name==='burst').map(e=>e[1]);
+  assert.deepEqual(bursts(),[0,1]);
+  step(SETTLE*2);
+  assert.deepEqual(bursts(),[0,1]);
+  assert.equal(harvest.fruits.get(1).units,2);
+});
+
+test('undo during the intake cancels the pending burst',()=>{
+  const {seal,step,harvest,log}=exercise();
+  const b=seal(3);
+  step(IMPACT+CHARGE/2);
+  harvest.cancel(b);
+  step(SETTLE);
+  assert.deepEqual(log.map(e=>e[0]),['launch','drink']);
+  assert.equal(harvest.fruits.size,0);
 });

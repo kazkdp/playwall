@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CatmullRomCurve3, Vector3 } from 'three';
 import { VineRoute, TRAVEL, sapDistance } from './vine-routes.js';
+import { glassvineFit, runner } from './glassvine-fit.js';
 import { crownPaths } from './crown.js';
 import { homeClearance, sideShoots } from './room-garden.js';
 
@@ -66,14 +67,14 @@ test('pendants stay attached overhead, with room for the weight and height of a 
   }
 });
 
-test('one common stalk feeds eight independent forks and weighted tips',()=>{
+test('one common root feeds eight independent forks and weighted tips',()=>{
   const sockets=[],slots=[];
   for(const side of [-1,1]) {
     const crown={getPointAt:t=>new Vector3(side*(.55+.27*t),.34+.17*t,.4*t)};
     const shoots=sideShoots(1.1,null,side,new Vector3(.595,0,.055),crown);
     for(const s of shoots.filter(s=>s.slot>=0)) {
       const path=new CatmullRomCurve3(s.points.map(p=>new Vector3(...p)));
-      const route=new VineRoute(1.1,.66,side,crown,{...s,path});
+      const route=new VineRoute(side,crown,{...s,path},runner(1.1,.66,side,glassvineFit(1.1,.66)));
       const start=route.getPointAt(0);
       assert.ok(sockets.every(p=>p.distanceTo(start)<1e-6));
       sockets.push(start);

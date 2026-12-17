@@ -1,6 +1,6 @@
 // Heartwood — bare-hand Quest 3 apothecary.
-// The floating slots stay in locked wall coordinates while birds carry
-// finished fruit back through the opening to a waiting skiff.
+// The floating slots stay in locked wall coordinates while completed
+// potions feed the tree and birds bring ripe fruit back to its branches.
 // - True optical Beer-Lambert translucent water/elixir (strict 5-pass render order,
 //   stereo 3D parallax bubbles, matched-wave water meniscus, IWSDK HDR IBL PBR glass
 //   with zero transmission pass).
@@ -252,14 +252,13 @@ export default {
     const bounds = space?.();
     const initialEye = head?.getWorldPosition(new Vector3()).applyMatrix4(toWall);
     const rack = createFloatingRack({
-      pw: PW, ph: PH, space: bounds, initialEye, ambience: audio.ambience,
+      pw: PW, ph: PH, space: bounds, ambience: audio.ambience,
     });
     stageRoot.add(rack.group);
     rack.protect(pool.mesh);
     for(const jet of streams) rack.protect(jet.mesh);
 
-    // The tree stands in the room where the wall was set. Each potion that
-    // reaches the soil makes it burst with that potion's light.
+    // Bottle delivery and the tree share the same room-fitted hollow.
     const tree = createTree(stageRoot, rack.gardenUniforms, rack.place,
       { soil: soilPoint(PW, PH), audio, protect: rack.protect, space: bounds, eye: initialEye });
     const finale = createFinale(stageRoot, PW, PH, bounds, audio, rack, setGrabbable, tree);
@@ -873,11 +872,11 @@ export default {
 
     if (import.meta.env.DEV) {
       window.__heartwood = {
-        // Dev: bring an orb back to the tree, make the tree burst, or light the roots, without playing.
+        // Dev: deliver an orb, release a wave or preview a dose in the heart.
         sendOrb(hex = 0xff3d7f, id = Math.random()) { tree.deliver(hex, id); return id; },
         burst(hex = 0x00e5ff, k = 1) { tree.burst(hex, k); },
         grow(k = 1) { tree.grow(k); rack.gardenUniforms.season.value = k; rack.gardenUniforms.growth.value = 1; },
-        sap(hex = 0x00e5ff) { const c = new Color(hex); rack.gardenUniforms.junction.value.set(c.r, c.g, c.b, rack.gardenUniforms.time.value); },
+        sap(hex = 0x00e5ff) { tree.drink(hex); },
         get state() {
           return {
             level: currentLevel,

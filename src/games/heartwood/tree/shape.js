@@ -61,9 +61,33 @@ export function placeTree(space) {
       return out.set(x * scale, y * scale, z * scale).add(base);
     },
   };
-  place.heart = place.toWall(new Vector3(0, TREE.heartY, TREE.mouthZ));
-  place.heartBack = place.toWall(new Vector3(0, TREE.heartY, TREE.mouthZ - TREE.heartDepth));
+  place.heart = place.toWall(BAKED.Heart);
+  place.heartBack = place.toWall(BAKED.HeartBack);
+  // Recess the drop a little over a quarter of the way into the hollow.
+  // The left shoulder is the contact point throughout the heartbeat.
+  place.seed = place.heart.clone().lerp(place.heartBack,.28);
+  place.seed.y -= .02*scale;
+  const radius = seedRadius(.41);
+  place.landing = place.seed.clone().addScaledVector(
+    new Vector3(-.86*radius, .41*SEED_HALF, .50*radius),scale);
+  // Keep the tilted glass in the lane between the bark and the back rack.
+  // Only the stream crosses the lip of the hollow.
+  place.pourLip = new Vector3(-.119*scale, place.heart.y+.178*scale, .044);
   return place;
+}
+
+export const SEED_HALF = .185;
+export function seedRadius(u) {
+  return .102 * sqrt(max(0,1-u*u)) * (1-.58*u) * (1-.94*max(0,u)**3);
+}
+
+// Surface tension bends the jet back into the wood as it falls. Shared
+// between its moving leading edge, trailing edge and clearance checks.
+export function heartJet(from, to, t, out) {
+  out.lerpVectors(from,to,t);
+  out.y += .098*t*(1-t);
+  out.x += .055*t*(1-t)*(1.1-2*t);
+  return out;
 }
 
 // ---- The stand-in trunk ----------------------------------------------------
@@ -170,11 +194,15 @@ export function standInTrunk() {
   const first = 0;
   for (let i = 0; i <= rings; i++) {
     const y = height * i / rings;
-    const lean = .035 * y;
+    // Keep the fallback hollow centred on the same axis as the GLB.
+    const lean = smooth(.34,.83,abs(y-TREE.heartY));
     for (let j = 0; j <= segs; j++) {
       const t = 2 * PI * j / segs - PI / 2;   // seam at the back
-      const r = max(.05, trunkRadius(y, t) + carve(y, t));
-      out.pos.push(-lean + r * cos(t), max(0, y - .02), r * sin(t));
+      // Carve mostly into Z. A purely radial cut pinches the back of
+      // the recess through the seed at the peak of its heartbeat.
+      const cut = carve(y,t);
+      const r = max(.05, trunkRadius(y,t) + cut);
+      out.pos.push(-.035*y*lean + (r-.75*min(0,cut))*cos(t), max(0,y-.02*lean), r*sin(t));
       out.uv.push(2 * PI * j / segs * .4, y);
       out.col.push(trunkFlow(y, t), 0, 0, 1);
     }

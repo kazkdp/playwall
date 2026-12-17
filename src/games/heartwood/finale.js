@@ -4,15 +4,14 @@ import { Color, Vector3 } from '@iwsdk/core';
 import { TRAVEL, SOIL_TIME, FORK_TIME } from './vine-routes.js';
 import { clearView, sway } from './vines.js';
 import { harvestArt } from './harvest-art.js';
-import { orchard, FEED, FLIGHT, PLUCK, CLEAR, ARRIVE, DEPART, SETTLE, BOTTLES_PER_FRUIT, BLOOM } from './harvest-cycle.js';
+import { orchard, PLUCK, CLEAR, ARRIVE, DEPART, SETTLE, BOTTLES_PER_FRUIT, BLOOM } from './harvest-cycle.js';
 import { orchardFlower, ease, STEM_REACH } from './orchard-flower.js';
 import { couriers } from './couriers.js';
 
-export function createFinale(parent,w,h,space,audio,rack,setGrabbable,crown) {
+export function createFinale(parent,w,h,space,audio,rack,setGrabbable,tree) {
   const magic=rack.gardenUniforms, fit=rack.fit;
   const art=harvestArt(parent,magic);
-  const seat=magic.heartCentre.value;
-  const flower=orchardFlower(art,seat,magic);
+  const flower=orchardFlower(art,rack.place,magic);
   const courier=couriers(art,flower,w,h,space,magic,fit);
   const branches=new Map();
   for(const path of rack.paths) {
@@ -31,7 +30,8 @@ export function createFinale(parent,w,h,space,audio,rack,setGrabbable,crown) {
       b.bounceY=b.bounceVel=b.hover=0;
       b.haloMat.opacity=0;
     },
-    drink(){audio.drink(seat);},
+    drink(j){tree.drink(j.hex);},
+    burst(j){tree.burst(j.hex);},
     retire({bottle:b}){ b.root.visible=false; b.visualFillOverride=0; },
     ripen(j){audio.bellflower(branches.get(j.slot).path.getPointAt(1,point),j.note);},
     depart(j){audio.courierCall(fit.roost,j.note);},
@@ -48,7 +48,7 @@ export function createFinale(parent,w,h,space,audio,rack,setGrabbable,crown) {
     },
     deliver(j){
       audio.arrive(fit.destination.perch,j.note);
-      crown.deliver(j.hex,j.id);
+      tree.deliver(j.hex,j.id);
     },
   };
   art.install();
@@ -57,10 +57,6 @@ export function createFinale(parent,w,h,space,audio,rack,setGrabbable,crown) {
     art.begin();
     const t=magic.time.value;
     const flying=harvest.flights[0];
-    const feeding=flying?.age>=FEED ? flying : harvest.jobs.find(j=>j.age>=FEED && j.age<FLIGHT+.75);
-    // A stored colour waits as a bead when a shallow scan has no free tip.
-    const waiting=harvest.jobs.find(j=>j.flow<.72 && j.age>=FLIGHT);
-    flower.drawHeart(feeding??waiting??flying,t);
     for(const j of harvest.flights) flower.fly(j,t);
     magic.sapActive.value=0;
     magic.glowA.value.setScalar(0);
@@ -85,10 +81,6 @@ export function createFinale(parent,w,h,space,audio,rack,setGrabbable,crown) {
       let spill;
       if(feed) {
         const d=branch.route.pulseAt(elapsed);
-        if(elapsed>=SOIL_TIME && !feed.litSoil) {
-          magic.junction.value.set(dye.r,dye.g,dye.b,t-(elapsed-SOIL_TIME));
-          feed.litSoil=true;
-        }
         if(elapsed>=FORK_TIME && !feed.litCrown) {
           // Carry the poured colour across rack changes. A queued dose
           // cannot illuminate the leaves until its own sap actually rises.
@@ -97,7 +89,7 @@ export function createFinale(parent,w,h,space,audio,rack,setGrabbable,crown) {
           fresh.set(dye.r,dye.g,dye.b,t-(elapsed-FORK_TIME));
           feed.litCrown=true;
         }
-        if(lights<2 && elapsed<TRAVEL+.5) {
+        if(lights<2 && elapsed>=SOIL_TIME && elapsed<TRAVEL+.5) {
           const source=lights ? magic.sourceB : magic.sourceA;
           const glow=lights ? magic.glowB : magic.glowA;
           spill=source.value;
@@ -106,7 +98,7 @@ export function createFinale(parent,w,h,space,audio,rack,setGrabbable,crown) {
           const beat=.5+.5*Math.cos(elapsed*10.6);
           const lift=(1-ease(FORK_TIME-.27,FORK_TIME+.12,elapsed))*(.35+.88*beat);
           glow.value.set(dye.r,dye.g,dye.b).multiplyScalar(
-            (1+lift)*ease(0,.16,elapsed)*(1-ease(TRAVEL-.41,TRAVEL+.5,elapsed)));
+            (1+lift)*ease(SOIL_TIME,SOIL_TIME+.16,elapsed)*(1-ease(TRAVEL-.41,TRAVEL+.5,elapsed)));
           lights++;
         }
         magic.growth.value=Math.max(magic.growth.value,.68*ease(SOIL_TIME,FORK_TIME,elapsed));
@@ -179,7 +171,7 @@ export function createFinale(parent,w,h,space,audio,rack,setGrabbable,crown) {
   function cancel(b) {
     const j=b.harvest;
     if(j?.previous && grain[j.slot].id===j.id) grain[j.slot]=j.previous;
-    if(j?.delivered) crown.recall(j.id);
+    if(j?.delivered) tree.recall(j.id);
     harvest.cancel(b);
     if(b.state!=='finale') return;
     b.root.position.copy(b.homePos);
@@ -198,6 +190,6 @@ export function createFinale(parent,w,h,space,audio,rack,setGrabbable,crown) {
       fruits:[...harvest.fruits.values()].map(({hex,slot,units})=>({hex,slot,units})),
       jobs:harvest.jobs.map(({hex,slot,age,flow,trip})=>({hex,slot,age,flow,trip})),
     };},
-    celebrate(level){audio.blossom(seat,level%5===0);},
+    celebrate(level){audio.blossom(rack.place.seed,level%5===0);},
     dispose:art.dispose};
 }

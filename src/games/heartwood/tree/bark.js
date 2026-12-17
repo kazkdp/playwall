@@ -36,6 +36,7 @@ const NOISE = /* glsl */ `
 export function barkMaterial(magic, place, maps = null) {
   const uniforms = {
     time: magic.time, bursts: magic.bursts, afterglow: magic.afterglow, treeHeart: magic.treeHeart,
+    heartCentre: magic.heartCentre, nectarLight: magic.nectarLight,
     squeeze: { value: new Vector3(place.backK, place.sideK, place.scale) },
     // World -> wall metres: the tree's light is worked out in wall space,
     // like the leaves (create-tree.js keeps it current).
@@ -68,8 +69,9 @@ export function barkMaterial(magic, place, maps = null) {
           if(age<0. || age>7.) continue;
           float k=max(bursts[i].r,max(bursts[i].g,bursts[i].b));
           float front=age*${FLOW_SPEED.toFixed(3)};
-          swell+=k*exp(-pow((color.r-front)/.07,2.))*exp(-age*.35);
-          swell+=k*.35*exp(-pow(age-.25,2.)*18.);
+          float band=(color.r-front)/.07;
+          swell+=k*exp(-band*band)*exp(-age*.35);
+          swell+=k*.35*exp(-(age-.25)*(age-.25)*18.);
         }
         vSwell=swell;
         p+=normal*(.016*swell+.0025*sin(time*1.3+color.r*9.));
@@ -84,7 +86,7 @@ export function barkMaterial(magic, place, maps = null) {
     fragmentShader: /* glsl */ `
       uniform float time;
       uniform vec4 bursts[3];
-      uniform vec3 afterglow, treeHeart, squeeze;
+      uniform vec3 afterglow, treeHeart, heartCentre, nectarLight, squeeze;
       uniform sampler2D albedoMap, normalMap, maskMap;
       varying vec3 vPos, vNormal, vEye;
       varying vec4 vFlow;
@@ -154,18 +156,20 @@ export function barkMaterial(magic, place, maps = null) {
         // Inside the heart: behind the mouth, within its outline.
         vec3 rel=vPos-treeHeart;
         vec2 mouth=rel.xy/(vec2(${(TREE.mouthW / 2).toFixed(3)},${(TREE.mouthH / 2).toFixed(3)})*squeeze.z);
-        float inHeart=(1.-smoothstep(.85,1.05,length(mouth)))*smoothstep(.0,-.03,rel.z);
+        float radius=length(mouth);
+        float inHeart=(1.-smoothstep(1.,1.24,radius))*(1.-smoothstep(-.056,-.006,rel.z/squeeze.z));
         // Room light (soft key from above, hemisphere fill) times the bark.
         vec3 key=normalize(vec3(-.35,.85,.4));
         float diff=max(0.,dot(N,key));
         vec3 hemi=mix(vec3(.10,.09,.08),vec3(.34,.35,.37),N.y*.5+.5);
         vec3 lit=albedo*(hemi+vec3(.62,.58,.52)*diff)*ao;
         // The heart's glow lights its own lips and the bark around it.
-        vec3 toHeart=treeHeart-vPos;
+        vec3 toHeart=(heartCentre-vPos)/squeeze.z;
         float dh=length(toHeart);
         float face=max(0.,dot(N,toHeart/max(dh,.001)));
         float surge=0.;
-        vec3 heartCol=afterglow;
+        vec3 heartCol=vec3(.74,.235,.032)+afterglow*.6+nectarLight*.46;
+        vec3 ripple=vec3(0.);
         // Each burst: a bright front running out along the flow, a wake
         // behind it, and the fissures bursting wider as the front passes.
         vec3 vein=vec3(0.);
@@ -174,10 +178,13 @@ export function barkMaterial(magic, place, maps = null) {
           if(age<0. || age>7.) continue;
           float front=age*${FLOW_SPEED.toFixed(3)};
           float fade=exp(-age*.38)*min(1.,age*6.);
-          float band=exp(-pow((flow-front)/.045,2.));
+          float delta=(flow-front)/.045;
+          float band=exp(-delta*delta);
           float wake=step(flow,front)*exp(-(front-flow)*4.);
           vein+=bursts[i].rgb*(band*3.2+wake*.9)*fade;
           heartCol+=bursts[i].rgb*2.2*exp(-age*.7)*min(1.,age*8.);
+          float dr=(radius-age*2.65)*5.;
+          ripple+=bursts[i].rgb*exp(-dr*dr)*fade;
           surge+=band*fade;
         }
         // The channels burst wider as the front passes.
@@ -186,14 +193,19 @@ export function barkMaterial(magic, place, maps = null) {
           open=1.-smoothstep(.0,.07+w+.09*min(1.,surge),edge);
         #endif
         float breath=.75+.25*sin(time*1.1-flow*7.);
-        vec3 glow=open*open*(afterglow*breath*(.25+.5*(1.-flow))+vein);
-        lit+=albedo*heartCol*face*2./(1.+dh*dh*60.);
-        // The hollow glows from deep within: brighter towards the back,
-        // with the heartwood's growth rings catching the light.
-        float deep=clamp(-rel.z/(.25*squeeze.z),0.,1.);
-        float rings=.5+.5*sin(length(rel.xy*vec2(1.6,1.))*70.+fbm(rel.xy*9.)*4.);
-        glow+=inHeart*(heartCol*(.25+.9*deep*deep)+afterglow*.35)*(.55+.45*rings)*(.7+.3*breath);
-        glow+=vein*.08*(1.-open);
+        // A dark recess gives the seed a silhouette. Only a travelling
+        // wave can light all the way out to the curled edge of the wood.
+        vec3 glow=open*open*(afterglow*breath*(.19+.45*(1.-flow))+vein);
+        glow*=1.-.94*inHeart;
+        lit*=1.-.86*inHeart;
+        lit+=albedo*heartCol*face*1.82/(1.+dh*dh*80.);
+        if(inHeart>0.) {
+          float ring=.5+.5*sin(radius*43.+fbm(mouth*3.1)*5.);
+          ring=ring*ring*ring;
+          float lip=smoothstep(.73,1.,radius);
+          glow+=inHeart*(heartCol*(.013+.008*ring+.095*lip*face)+ripple*(.035+.60*ring));
+        }
+        glow+=vein*.058*(1.-open)*(1.-inHeart);
         // Rim light so the silhouette reads against a dark room.
         lit+=vec3(.05,.06,.05)*pow(1.-max(0.,dot(N,V)),3.)*ao;
         vec3 c=lit+glow;
@@ -233,7 +245,8 @@ export function floorGlowMaterial(magic, radius) {
           float age=time-bursts[i].w;
           if(age<.6 || age>7.) continue;
           float front=(age-.6)*.55;
-          c+=bursts[i].rgb*exp(-pow((r-front)/.08,2.))*exp(-(age-.6)*.6)*.4*rays;
+          float delta=(r-front)/.08;
+          c+=bursts[i].rgb*exp(-delta*delta)*exp(-(age-.6)*.6)*.4*rays;
         }
         c*=1.-smoothstep(.75,1.,r);
         gl_FragColor=vec4(c,0.);

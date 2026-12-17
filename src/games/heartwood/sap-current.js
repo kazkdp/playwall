@@ -34,7 +34,7 @@ export function sapCurrent(room,paths,magic) {
     vertexShader:`
       ${HOME_VERTEX}
       uniform vec4 sap[${VINE_COUNT}];
-      uniform float time,leafScale,focus;
+      uniform float time,vineScale,focus;
       uniform vec3 head,left,right;
       uniform vec2 wallSize;
       attribute vec4 band;
@@ -59,9 +59,9 @@ export function sapCurrent(room,paths,magic) {
         float angle=band.z;
         vec2 across=vec2(cos(angle),sin(angle));
         float twist=17.6*u-3.6*time+band.x*1.57;
-        float radius=(.003+.007*leafScale)*fade*rising*(.75+.25*crest);
+        float radius=(.003+.007*vineScale)*fade*rising*(.75+.25*crest);
         vec3 p=position;
-        p.xy+=across*(band.y*radius*sin(twist)+uv.x*(.006+.009*leafScale));
+        p.xy+=across*(band.y*radius*sin(twist)+uv.x*(.006+.009*vineScale));
         p.z+=radius*(.68+.48*band.y*cos(twist));
         dye=packet.rgb;
         glow=vec2(uv.x,energy*sight(left)*sight(right)*(1.-.74*focus));
@@ -94,10 +94,7 @@ export function sapCurrent(room,paths,magic) {
         const u=i/steps, d=route.riseEnd*u;
         route.getPointAt(d,p);
         route.getTangentAt(d,tangent);
-        // Ride on the upper face of the petiole when seen from above.
-        const low=Math.min(1,d/route.soil);
-        p.y+=.013*magic.leafScale.value*(1-low**8);
-        p.z+=.011*magic.leafScale.value+.006*low;
+        p.z+=.011*magic.vineScale.value+.006;
 
         const angle=Math.atan2(-tangent.x,tangent.y);
         for(let n=0;n<2;n++,k++) {

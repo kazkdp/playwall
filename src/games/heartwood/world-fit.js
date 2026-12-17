@@ -1,4 +1,4 @@
-// Fixed points the canopy, stalk and courier share, in wall metres (+Y up,
+// Fixed points the canopy, vines and courier share, in wall metres (+Y up,
 // +Z toward the player). The soil joint and the plant were tuned on these
 // numbers, so they stay. Heartwood moves the courier's roost and perch into
 // the tree: the bird waits in the canopy high in the limbs and brings each orb
@@ -15,7 +15,7 @@ export function ground(x, t) {
   return (.12 + .86 * t + .23 * sin(5 * t + 8 * x) * t + .32 * cos(13 * x - 7 * t) * t * t
     + .14 * sin(29 * x + 9 * t) * t * t + .42 * Math.abs(x) * t);
 }
-// Where both climbing vines and the receiving stalk root.
+// Where both climbing vines root.
 export function soilPoint(w, h) {
   const x = -.285, t = .37;
   return new Vector3(w * x, -.5 * h + shelfRise(w, h) * ground(x, t) + .008, -t * shelfDepth(w));
