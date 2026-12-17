@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Color, Group, DoubleSide, Matrix4, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
 import { wetlandFit, passage } from './wetlands/passage.js';
-import { BRIDGE, course } from './wetlands/course.js';
+import { BRIDGE, course, ARCH_RADIUS, archHeight } from './wetlands/course.js';
 import { banks } from './wetlands/banks.js';
 import { updateHomeView } from './room-garden.js';
 import { computeRackLayout, rippleY } from './layout.js';
 
-const openings=[[.6,.4],[.6,1.8],[.84,.53],[1.5,1.5],[1.10,.66],[1.85,1.30],[2.8,.4],[2.8,1.8]];
+const openings=[[.6,.4],[.6,1.8],[.84,.53],[1.2,1.2],[1.5,1.5],[1.8,1.8],[1.10,.66],[1.85,1.30],[2.8,.4],[2.8,1.8]];
 
 test('rack follows both dimensions, preserving glass, grab targets and Home clearance',()=>{
   const back=(w,h)=>computeRackLayout(8,w,h).slots[0];
@@ -39,8 +39,13 @@ test('bank buffers stay finite and the open channel clears the courier handoff',
   for(const [w,h] of [[.6,.4],[1.1,.66],[1.5,1.5],[1.85,1.3]]) {
     const fit=wetlandFit(w,h),group=new Group();
     banks(group,{level:{value:fit.level},metric:{value:fit.scale},size:{value:{x:w/fit.scale.x,y:h/fit.scale.y}}},w===1.5?.196:0);
-    for(const mesh of group.children) {
-      assert.ok(mesh.geometry.attributes.position.array.every(Number.isFinite));
+    for(const {geometry} of group.children) {
+      const count=geometry.attributes.position.count;
+      assert.ok(geometry.index.array.every(i=>i<count));
+      for(const attribute of Object.values(geometry.attributes)) {
+        assert.equal(attribute.count,count);
+        assert.ok(attribute.array.every(Number.isFinite));
+      }
     }
     const dock=new Mesh(group.children[0].geometry,material);
     dock.scale.copy(fit.scale);
@@ -61,7 +66,8 @@ test('bank buffers stay finite and the open channel clears the courier handoff',
 });
 
 function voyage(w=1.85,h=1.3) {
-  const params={level:{value:wetlandFit(w,h).level},clock:{value:0},hull:{value:new Matrix4()},bottle:{value:new Matrix4()},
+  const {level,scale}=wetlandFit(w,h);
+  const params={level:{value:level},metric:{value:scale},clock:{value:0},hull:{value:new Matrix4()},bottle:{value:new Matrix4()},
     pace:{value:0},ferry:{value:new Vector3()},drink:{value:new Color()},dyeLight:{value:new Color()}};
   const root=new Group(),boat=passage(root,params,()=>{});
   boat.update(0);
@@ -92,28 +98,31 @@ test('the skiff accepts two successive deliveries at the same fitted loop and re
 });
 
 test('the turning skiff, lantern and vial clear both banks and the arch across the voyage',()=>{
-  // All three use the same miniature units before scaling to the wall.
-  const {params,boat,shape}=voyage();
-  const p=new Vector3(),pos=shape.attributes.position,arch=course(BRIDGE).x;
-  let crossed=false;
-  boat.deliver(0x00e5ff,1);
-  for(let frame=0;frame<=404;frame++) {
-    boat.update(frame*.05);
-    for(let i=0;i<pos.count;i++) {
-      p.fromBufferAttribute(pos,i);
-      if(p.y>1) {
-        p.y-=2;
-        p.applyMatrix4(params.bottle.value);
-      } else p.applyMatrix4(params.hull.value);
-      const {x,width}=course(-p.z);
-      assert.ok(Math.abs(p.x-x)<.9*width);
-      if(Math.abs(-p.z-BRIDGE)<.24) {
-        crossed=true;
-        assert.ok(Math.abs(p.x-arch)<1.10 && p.y-params.level.value<.46);
+  // Physical speed along the river depends on the wall's width and depth.
+  for(const [w,h] of [[.6,.4],[1.5,1.5],[2.8,1.8]]) {
+    const {params,boat,shape}=voyage(w,h);
+    const p=new Vector3(),pos=shape.attributes.position,arch=course(BRIDGE).x;
+    let crossed=false;
+    boat.deliver(0x00e5ff,1);
+    for(let frame=0;frame<=404;frame++) {
+      boat.update(frame*.05);
+      for(let i=0;i<pos.count;i++) {
+        p.fromBufferAttribute(pos,i);
+        if(p.y>1) {
+          p.y-=2;
+          p.applyMatrix4(params.bottle.value);
+        } else p.applyMatrix4(params.hull.value);
+        const {x,width}=course(-p.z);
+        assert.ok(Math.abs(p.x-x)<.9*width);
+        if(Math.abs(-p.z-BRIDGE)<.24) {
+          crossed=true;
+          const t=Math.abs(p.x-arch)/ARCH_RADIUS;
+          assert.ok(t<.93 && p.y-params.level.value<archHeight(t)-.025);
+        }
       }
     }
+    assert.ok(crossed);
   }
-  assert.ok(crossed);
 });
 
 test('undo only recalls the current voyage',()=>{

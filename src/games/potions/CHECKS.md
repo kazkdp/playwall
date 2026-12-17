@@ -10,7 +10,15 @@ npm test
 npm run build
 ```
 
-## Glassvine Valley first playable pass
+## Painted valley, phases A and B
+
+- On Node 24 all 65 Potion Pour tests and 212 project tests passed. The suites overlap. Vite built successfully with the existing dependency annotation and chunk size warnings. No changes to input.
+- An additional sweep tested the skiff envelope including its lantern against the terrain and bridge triangles at 20 ms intervals during the visible voyage. No intersections on floor squares of 1.2, 1.5 and 1.8 m or on 0.60 × 0.40, 0.60 × 1.80, 1.10 × 0.66, 1.85 × 1.30, 2.80 × 0.40 and 2.80 × 1.80 m walls.
+- Six simulated desktop sessions transferred two units, undid the pour and cleared ten racks each during harvest. All 198 sealed doses were accounted for after settling across 18 deliveries and 54 stored doses. No jobs remained. Checked exit and re-entry.
+- WebGL2 depth queries on a floor square, Pocket, Compact and Hero found no opaque obstructions at sampled points on the Home ring, cord or socket. Both eyes, three leans and five poses including four full 24 cm pulls gave 120 simulated views.
+- At level 15 with three active feeds on a 1.5 m floor square, one desktop eye drew 114 calls and 279,944 triangles. The same setup on `e91ed1a97fb8` drew 114 calls and 279,456 triangles. These measurements exclude the PlayWall shell. The three paintings total 1,141,584 bytes and use an estimated 16.7 MiB with RGBA8 mipmaps, up from 8 MiB. Headset frame timing and texture residency remain unmeasured.
+
+## Glassvine Valley first playable pass (`e91ed1a97fb8`)
 
 - Local Node 24 checks passed all 65 Potion Pour tests and 196 project tests. The suites overlap. Vite built successfully with the existing dependency annotation and chunk size warnings. Hand and input mechanics were unchanged.
 - The geometry suite checks both leaf poses and swept bounds against glass, jet and courier. It traces the dose through the common soil point to the assigned fruit and sweeps the skiff, lantern and vial through both bends and the bridge. Full presentation checks now include three floor squares.
@@ -21,6 +29,7 @@ npm run build
 
 ## Quest 3 checks still open
 
+- Watch the meadow as the paintings load and while moving sideways. Check for grass shimmer, a visible seam between the far bank and mountains, or movement of the distant landscape. Follow the lantern under the arch on the narrower bend.
 - Start on a floor square at standing height. Look down through six and eight floating bottles. Follow one colour from the bead into the left meadow, through the bells and back up the arch. Lean both ways. Confirm the near grass meets the floor and the boat sits in water. At a high viewpoint the slopes and bridge may fill the opening with little sky.
 - Compare a lower viewer, raised wall, Pocket (0.60 × 0.40 m), Compact (1.10 × 0.66 m) and Hero (1.85 × 1.30 m). Check two-hand pours, grip loss, undo, return ripples and full Home pulls at bright and dim light levels.
 - After nine clears, check the ceiling, simultaneous doses and loaded courier. Confirm the next rack stays playable while the bird and boat finish. Measure sustained frame pacing and re-entry with and without a room scan.

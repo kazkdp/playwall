@@ -4,9 +4,9 @@
 
 - Work from `kazkdp/playwall` on `main`. Read `AGENTS.md`, this file, [CHECKS.md](CHECKS.md) and [wetlands/HANDOFF.md](wetlands/HANDOFF.md). Keep edits inside Potion Pour and its own tests.
 - Open [PlayWall](https://kazkdp.github.io/playwall/) in a fresh Quest Browser tab and select **Potion Pour**. A fresh `?v=<commit>` URL avoids a cached entry page. Check the latest successful **Build and publish PlayWall** run for the deployed SHA. One ID, `potions`, one production scene.
-- Glassvine Valley is the single active scene. Fetch the latest `origin/main`. This first playable pass builds on `047240432b86` and covers the standing perspective, receiving leaf and living connection. The approved art shows successive moments together. Test the individual beats in motion.
+- Glassvine Valley is the active Potion Pour scene. Fetch the latest `origin/main`. Kas confirmed that the standing perspective in `e91ed1a97fb8` works on Quest. Preserve that perspective. The valley art pass prioritises a hand-painted animation background, luminous grass and readable depth.
 - Preserve floating bottles and return ripples, reveal flowers, clear centre, growing room canopy, hanging fruit vials, bird and lantern skiff. The curved leaf replaces the separate lotus and bowl. No house, foreground tree, old bakes, shelving or cave.
-- Three.js owns the environment, plant and timing. Reuse `art/spring-valley.webp` for distant light and `art/harvest.glb` for the harvest. No new Blender dependency. Antigravity handles any future Blender work.
+- Three.js owns the environment, plant and timing. Keep the three WebP paintings in `art/` and the existing `art/harvest.glb` for the harvest. No new Blender dependency. Antigravity handles any future Blender work.
 - The primary view is a 1.5 m square starting at the floor with eyes 1.6 m high, 1.2 m away. A quiet low meadow leads to the river and bridge. The player should be able to trace the whole journey through the glass without bending down.
 
 ## Where to start
@@ -34,6 +34,6 @@
 
 ## Next checks
 
-1. Get Quest feedback on the low join, especially through empty glass and at a side lean. Compare floor squares, seated eyes and raised openings. Find out whether the first dose clearly travels into the valley before climbing into the room.
+1. Get Quest feedback on the painted grass and stone, the mountain opening above the lower bridge and stability during a side lean. Compare floor squares, lower eyes and raised openings.
 2. Check sustained headset frame pacing, hands, undo, the full Home pull and uninterrupted play through a loaded delivery. See [CHECKS.md](CHECKS.md) for desktop evidence and limits.
 3. Prioritise legibility and fit before further valley detail. The leaf sail and persistent delivery colours at the bridge are deferred. Run both test suites and the build before publishing, then confirm Pages for the exact SHA.

@@ -1,12 +1,15 @@
-// All coordinates here are in the same miniature metres as the hull.
-// Depth, centre, half width. The skiff never needs a second return lane.
+// Depth, centre and half width in miniature metres. Keep the courier's
+// berth fixed. The river slips behind the left shoulder after the arch.
+export const BERTH=3.9, BRIDGE=7.32, EXIT=11.7;
+export const ARCH_RADIUS=.91, DECK=.65;
+export const archHeight=t=>.08+.44*Math.sqrt(Math.max(0,1-t*t));
+
 const sections=[
-  [0,-.62,1.76],[1.65,-.38,1.45],[2.8,.76,1.70],[3.9,1.54,1.45],
-  [5.2,1.24,1.52],[7,-.81,1.65],[8.8,-1.01,1.47],[10.4,.18,1.15],
-  [12,.56,1.04],[14,.12,1.28],[17,-1.66,1.7],[22,1.33,1.45],
-  [28,2,1.86],[40,-3,2.7],
+  [0,-.62,1.76],[1.65,-.36,1.48],[2.8,.73,1.76],[BERTH,1.54,1.51],
+  [4.6,1.07,1.37],[5.8,-.59,1.34],[6.46,-.25,1.04],
+  [BRIDGE,.38,.79],[8.1,.46,.86],[9.1,-.31,.96],
+  [10.3,-2.29,.89],[EXIT,-3.61,.79],[13,-3.84,.77],
 ];
-export const BERTH=3.9, BRIDGE=12;
 export function course(d) {
   let i=1;
   while(i<sections.length-1 && d>sections[i][0]) i++;
@@ -17,4 +20,27 @@ export function course(d) {
     return a[k]+t*((b[k]-a[k])*t*(3-2*t)+(1-t)*(m*(1-t)-n*t));
   }
   return {x:cubic(1),width:cubic(2)};
+}
+
+// Invert a short arc-length table so lateral travel through the tight
+// bend doesn't make the hull accelerate. Fit once per wall, no frame work
+// beyond the binary search. Distances respect the scenery's XZ scale.
+export function sailingDepth(metric) {
+  const n=160,step=(EXIT-BERTH)/n,distances=new Float32Array(n+1);
+  let last=course(BERTH).x;
+  for(let i=1;i<=n;i++) {
+    const x=course(BERTH+i*step).x;
+    distances[i]=distances[i-1]+Math.hypot((x-last)*metric.x,step*metric.z);
+    last=x;
+  }
+  return u=>{
+    const d=u*distances[n];
+    let a=0,b=n;
+    while(b-a>1) {
+      const m=(a+b)>>1;
+      if(d<distances[m]) b=m;
+      else a=m;
+    }
+    return BERTH+step*(a+(d-distances[a])/(distances[b]-distances[a]));
+  };
 }

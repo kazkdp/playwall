@@ -1,7 +1,9 @@
 // The orchard owns the courier. All scenery and reflections use one
 // wall-local frame and clock, independent of the current rack.
-import { Color, Group, Matrix4, Sphere, Vector2, Vector3 } from 'three';
-import valleyUrl from '../art/spring-valley.webp?url';
+import { Color, Group, Matrix4, MirroredRepeatWrapping, Sphere, TextureLoader, Vector2, Vector3 } from 'three';
+import valleyUrl from '../art/blue-pass.webp?url';
+import fieldUrl from '../art/wild-meadow.webp?url';
+import swatchUrl from '../art/riverbank.webp?url';
 import { windowFit } from '../glassvine-fit.js';
 import { sky } from './sky.js';
 import { banks } from './banks.js';
@@ -16,6 +18,7 @@ export function createWetlands(stage, width, height, magic) {
   const {span,rise,top}=windowFit(width,height);
   const params = {
     metric: { value: scale },
+    frame: { value: null },
     aperture: { value: new Vector3(span/width,top/height,rise/height) },
     front: magic.front, wind: magic.wind, junction: magic.junction, time: magic.time,
     size: { value: new Vector2(width / scale.x, height / scale.y) },
@@ -28,7 +31,21 @@ export function createWetlands(stage, width, height, magic) {
     hull: { value: new Matrix4() },
     bottle: { value: new Matrix4() },
   };
-  const painting=sky(root,params,valleyUrl);
+  // Paints are in the same display space as the miniature. Each has
+  // an independent fallback while it downloads or if it fails.
+  const loader=new TextureLoader(),textures=[];
+  function paper(name,url,repeat=false) {
+    const ready={value:0};
+    const texture=loader.load(url,()=>{ready.value=1;});
+    if(repeat) texture.wrapS=texture.wrapT=MirroredRepeatWrapping;
+    textures.push(texture);
+    params[name]={value:texture};
+    params[name+'Ready']=ready;
+  }
+  paper('painting',valleyUrl);
+  paper('meadow',fieldUrl,true);
+  paper('swatches',swatchUrl,true);
+  const frameValley=sky(root,params);
   const floorContact=Math.abs(magic.floorY.value+height*.5)<.045;
   const grassReach=floorContact ? Math.max(0,magic.heartCentre.value.z-.104) : 0;
   banks(root,params,grassReach);
@@ -50,6 +67,7 @@ export function createWetlands(stage, width, height, magic) {
     recall: journey.recall,
     update(dt) {
       if (disposed) return;
+      frameValley(magic.head.value);
       params.clock.value += dt;
       journey.update(params.clock.value);
     },
@@ -65,7 +83,7 @@ export function createWetlands(stage, width, height, magic) {
       });
       for (const geometry of geometries) geometry.dispose();
       for (const material of materials) material.dispose();
-      painting.dispose();
+      for(const texture of textures) texture.dispose();
       root.clear();
     },
   };

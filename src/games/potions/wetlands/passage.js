@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {Paint,install} from './paint.js';
 import {clip,localEye} from './sky.js';
-import { BERTH, course } from './course.js';
+import { BERTH, course, sailingDepth } from './course.js';
 const {sin,cos,PI}=Math;
 const ease=T.MathUtils.smoothstep,clamp=x=>Math.max(0,Math.min(1,x));
 
@@ -109,7 +109,7 @@ export function skiffPose(depth,level,point,axis) {
 }
 export function passage(root,params,illuminate){
  const level=params.level.value;
- const shape=skiff();
+ const shape=skiff(),sail=sailingDepth(params.metric.value);
  const boat=install(root,shape,params,false),echo=install(root,shape,params,true);
  boat.name='Wetland skiff';
  const pose=new T.Object3D(),vial=new T.Object3D();
@@ -132,9 +132,9 @@ export function passage(root,params,illuminate){
    if(age>=20.1) {moored=true;delivery=null;}
    const incoming=age>17;
    const inTime=(age-17)/3.1;
-   const f=clamp(dt/16.25),u=f*(.56+.44*f);
+   const f=clamp(dt/16.25),u=f*(.84+.16*f);
    const fade=incoming?ease(inTime,0,.34):1-ease(f,.76,1);
-   const depth=incoming ? BERTH+2.28*(1-ease(inTime,0,1)) : BERTH+17*u;
+   const depth=incoming ? sail(.21*(1-ease(inTime,0,1))) : sail(u);
    skiffPose(depth,level,pose.position,axis);
    if(incoming) {
      // Turn the empty hull to face upstream as it reaches the berth.
