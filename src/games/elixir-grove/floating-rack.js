@@ -6,7 +6,7 @@ import {
 } from '@iwsdk/core';
 import { sculpt } from './harvest-art.js';
 import { shootBase } from './glassvine-fit.js';
-import { wizardWindow } from './wizard-window.js';
+import { barkRim, barkDoor } from './crown-world/rim.js';
 import { textures, disposeTree } from '../kit.js';
 import { spring } from './breeze.js';
 import { homeSight } from './home-sight.js';
@@ -149,9 +149,13 @@ export function createFloatingRack({ pw, ph, space, ambience, initialEye }) {
   const garden = createGarden(group, pw, ph, space, ambience, initialEye);
 
   const protect=homeSight(group,garden.magic);
-  const frame=wizardWindow(pw,ph,garden.magic);
+  // The hole's bark lip, and the knot that peels open on arrival.
+  const frame=barkRim(pw,ph,garden.magic);
   group.add(frame);
   protect(frame);
+  const knot=barkDoor(pw,ph);
+  group.add(knot.mesh);
+  protect(knot.mesh);
   const home=garden.magic.home.value;
   const lanternL = makeHangingLantern(-1,pw,ph,home);
   const lanternR = makeHangingLantern(1,pw,ph,home);
@@ -252,6 +256,7 @@ export function createFloatingRack({ pw, ph, space, ambience, initialEye }) {
     finishFrame: garden.finishFrame,
     update(dt, t, head, bottles, hands, pouring, celebrating) {
       garden.update(dt, head, bottles, hands, pouring, celebrating);
+      knot.update(dt);
       const {lean}=garden.magic;
       lanternL.update(t, 0, dt, lean.value.x);
       lanternR.update(t, 2.1, dt, lean.value.y);
@@ -261,6 +266,7 @@ export function createFloatingRack({ pw, ph, space, ambience, initialEye }) {
     },
     dispose() {
       garden.dispose();
+      knot.dispose();
       rings.dispose();
       disposeTree(group);
     },

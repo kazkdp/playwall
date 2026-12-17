@@ -49,13 +49,14 @@ export function couriers(art,flower,w,h,space,magic,fit) {
   const frame=new Matrix4(), q=new Quaternion(), rot=new Euler(), scale=new Vector3();
   const source=fit.roost;
   const launch=new Vector3(...fit.anchors.rightFlight);
-  const landingSize=min(.92,.62+w*.16);
-  // Circle back over the lake and disappear into the distant mist.
+  // Life size behind the hole: perspective alone makes the bird smaller.
+  const landingSize=1;
+  // Circle back over the treetops and disappear into the near foliage.
   const homeward=new CatmullRomCurve3([perch,
     new Vector3(perch.x-.04*w,perch.y+.13*h,perch.z-.035),
     new Vector3(perch.x*.62,.15*h,perch.z*1.15),new Vector3(.084*w,.18*h,perch.z*1.28),
     new Vector3(.22*w,.24*h,perch.z*1.43),source]);
-  // Past the threshold the wetland aperture and per-eye Home mask
+  // Past the threshold the hole's aperture and per-eye Home mask
   // already protect the view. Keep the courier visible on small walls.
   const distant={...magic,home:null};
   function visibility(at) {
@@ -155,7 +156,7 @@ export function couriers(art,flower,w,h,space,magic,fit) {
     // Let the entire 50 mm radius vial cross the mouth before shrinking.
     const threshold=.063;
     const far=leaving ? ease(threshold,-perch.z,-p.z) : ease(0,-source.z,-p.z);
-    const miniature=leaving ? 1+(cargoScale-1)*far : (1-.59*far)*ease(0,.18,u);
+    const miniature=leaving ? 1+(cargoScale-1)*far : ease(0,.18,u);
     const through=(1-ease(.14,.29,p.z))*ease(-.49,-.18,p.z);
     p.y+=.016*miniature*sin(beat*.45)*(1-lock)*sin(PI*u)*(1-through);
     if(leaving) {

@@ -8,7 +8,7 @@ import { breeze } from './breeze.js';
 import { createLighting } from './lighting.js';
 import { enchantment } from './enchantment.js';
 import { createDrift } from './drift.js';
-import { wetlandFit } from './wetlands/passage.js';
+import { worldFit } from './world-fit.js';
 import { gardenPaths, growGarden, homeLane } from './vines.js';
 import { nectarFlights } from './nectar.js';
 import { createButterflies } from './butterflies.js';
@@ -44,7 +44,7 @@ export function createGarden(room,w,h,space,ambience,initialEye) {
     home: {value:homeLane(w,space)}, homePull:{value:homeLane(w,space)}, homeReach:{value:0}, head: {value:new Vector3(0,0,10)},
     left: {value:new Vector3(0,0,10)}, right: {value:new Vector3(0,0,10)},
   };
-  const fit=wetlandFit(w,h);
+  const fit=worldFit(w,h);
   plantLeaf(room,plant,magic);
   const paths=gardenPaths(w,h,space,plant);
   const vines=growGarden(room,paths,magic,space);

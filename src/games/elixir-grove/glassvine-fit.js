@@ -2,7 +2,7 @@
 // Solve the low geometry once, before creating any per-colour routes.
 import { CatmullRomCurve3, Vector3 } from 'three';
 import { computeRackLayout } from './layout.js';
-import { soilPoint } from './wetlands/meadow.js';
+import { soilPoint } from './world-fit.js';
 
 const {min,max,sin,cos,PI}=Math;
 
