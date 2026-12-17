@@ -788,7 +788,7 @@ varying vec3 vGlassLocal, vGlassEye;`)
   float rolled = 1.0 - smoothstep(0.0002, 0.0013, abs(yGlass - 0.130));
 
   // Etch the four graduations into the straight part. Derivative filtering
-  // keeps their edges steady at shelf distance. A short lozenge crosses
+  // keeps their edges steady at playing distance. A short lozenge crosses
   // each band at quarter turns so the marks read even when held sideways.
   float line = abs(mod(yGlass + 0.070, 0.040) - 0.020);
   float aa = clamp(fwidth(yGlass) * 0.65, 0.00018, 0.002);

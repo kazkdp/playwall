@@ -161,7 +161,7 @@ export function createFloatingRack({ pw, ph, space, ambience }) {
   }
 
   // One batch of shallow, translucent ripples. They stay at the fitted
-  // return points when either hand lifts a bottle. No invisible shelf.
+  // return points when either hand lifts a bottle.
   const pose=new Object3D(), tint=new Color(),capacity=8;
   const colors=new InstancedBufferAttribute(new Float32Array(capacity*4),4);
   const disc=new PlaneGeometry(.129,.129);

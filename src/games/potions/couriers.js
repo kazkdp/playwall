@@ -50,8 +50,7 @@ export function couriers(art,flower,w,h,space,magic,fit) {
   const source=fit.roost;
   const launch=new Vector3(...fit.anchors.rightFlight);
   const landingSize=min(.92,.62+w*.16);
-  // Circle away over the water and recede into the mist above the
-  // houses. The idle courier and its old timber post leave no silhouette.
+  // Circle back over the lake and disappear into the distant mist.
   const homeward=new CatmullRomCurve3([perch,
     new Vector3(perch.x-.04*w,perch.y+.13*h,perch.z-.035),
     new Vector3(perch.x*.62,.15*h,perch.z*1.15),new Vector3(.084*w,.18*h,perch.z*1.28),

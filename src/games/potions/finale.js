@@ -18,7 +18,7 @@ export function createFinale(parent,w,h,space,audio,rack,setGrabbable,wetlands) 
   for(const path of rack.paths) {
     for(const s of path.shoots) if(s.slot>=0) branches.set(s.slot,s);
   }
-  const tree=orchard([...branches.keys()].sort((a,b)=>a-b));
+  const harvest=orchard([...branches.keys()].sort((a,b)=>a-b));
   const dye=new Color(), point=new Vector3(), grip=new Vector3();
   // After picking, keep a fine trace in the grain until the next
   // harvest. Store only the colour and id, never the old bottle.
@@ -53,11 +53,11 @@ export function createFinale(parent,w,h,space,audio,rack,setGrabbable,wetlands) 
   };
   art.install();
   function update(dt) {
-    tree.update(dt,events,magic.pouring.value || magic.focus.value>.58);
+    harvest.update(dt,events,magic.pouring.value || magic.focus.value>.58);
     art.begin();
     const t=magic.time.value;
-    const flying=tree.flights[0];
-    const feeding=flying?.age>=FEED ? flying : tree.jobs.find(j=>j.age>=FEED && j.age<FLIGHT+.75);
+    const flying=harvest.flights[0];
+    const feeding=flying?.age>=FEED ? flying : harvest.jobs.find(j=>j.age>=FEED && j.age<FLIGHT+.75);
     // Draw the current into the flower outlet. The colour can
     // wait in the pool while a tiny scan has all its tips occupied.
     const sender=branches.get(feeding?.slot);
@@ -66,7 +66,7 @@ export function createFinale(parent,w,h,space,audio,rack,setGrabbable,wetlands) 
       magic.outlet.value.set((point.x-seat.x)/.078,(point.z-seat.z)/.060).normalize();
     } else magic.outlet.value.set(0,0);
     flower.drawHeart(feeding??flying,t);
-    for(const j of tree.flights) flower.fly(j,t);
+    for(const j of harvest.flights) flower.fly(j,t);
     magic.sapActive.value=0;
     magic.glowA.value.setScalar(0);
     magic.glowB.value.setScalar(0);
@@ -79,7 +79,7 @@ export function createFinale(parent,w,h,space,audio,rack,setGrabbable,wetlands) 
     stages.fill(0);
     magic.recoil.value.fill(-1);
     for(const fruit of magic.berries.value) fruit.size=0;
-    for(const f of tree.fruits.values()) {
+    for(const f of harvest.fruits.values()) {
       if(f.slot===null) continue;
       const {slot,hex,feed,ripe}=f;
       const branch=branches.get(slot);
@@ -166,7 +166,7 @@ export function createFinale(parent,w,h,space,audio,rack,setGrabbable,wetlands) 
       crop[i]+=Math.max(-step,Math.min(step,stages[i]-crop[i]));
     }
     let away=false, attentive=false;
-    for(const j of tree.jobs) {
+    for(const j of harvest.jobs) {
       if(j.trip>=0 && j.trip<ARRIVE+DEPART) away=true;
       if(j.ripeAge>=0 && j.trip<0) attentive=true;
       // Once clear of the stalk the courier carries its own frozen pose.
@@ -181,7 +181,7 @@ export function createFinale(parent,w,h,space,audio,rack,setGrabbable,wetlands) 
     const j=b.harvest;
     if(j?.previous && grain[j.slot].id===j.id) grain[j.slot]=j.previous;
     if(j?.delivered) wetlands.recall(j.id);
-    tree.cancel(b);
+    harvest.cancel(b);
     if(b.state!=='finale') return;
     b.root.position.copy(b.homePos);
     b.root.quaternion.copy(b.homeQuat);
@@ -192,12 +192,12 @@ export function createFinale(parent,w,h,space,audio,rack,setGrabbable,wetlands) 
     b.state='rack';
     setGrabbable(b,true);
   }
-  return {update,cancel,seal:tree.seal,detach:tree.detach,readyForNext:tree.ready,
+  return {update,cancel,seal:harvest.seal,detach:harvest.detach,readyForNext:harvest.ready,
     get ready(){return art.ready;},
     get state(){return {
-      delivered:tree.count, required:BOTTLES_PER_FRUIT,
-      fruits:[...tree.fruits.values()].map(({hex,slot,units})=>({hex,slot,units})),
-      jobs:tree.jobs.map(({hex,slot,age,flow,trip})=>({hex,slot,age,flow,trip})),
+      delivered:harvest.count, required:BOTTLES_PER_FRUIT,
+      fruits:[...harvest.fruits.values()].map(({hex,slot,units})=>({hex,slot,units})),
+      jobs:harvest.jobs.map(({hex,slot,age,flow,trip})=>({hex,slot,age,flow,trip})),
     };},
     celebrate(level){audio.blossom(seat,level%5===0);},
     dispose:art.dispose};

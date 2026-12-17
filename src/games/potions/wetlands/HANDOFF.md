@@ -1,6 +1,6 @@
 # The wizard’s window and spring valley
 
-The original wetlands handoff on `potions/secret-wetlands-handoff` at `7ff7ca6` supplied the starting point for the journey. Only the daylight valley is active. Keep the row of distant trees and the space above the lake quiet. No people.
+This folder implements the daylight valley in the main game. Keep the row of distant trees and the space above the lake quiet. No people.
 
 ## Scene
 
@@ -13,7 +13,7 @@ The original wetlands handoff on `potions/secret-wetlands-handoff` at `7ff7ca6` 
 
 ## Delivery
 
-Eight settled matching doses make one vial. The existing courier plucks at 6.5 seconds and arrives at 14.5 seconds of flight. Only `finale.js` delivery passes the colour and job ID to the skiff. Undo can recall the current trip by ID. The demo bird and demo clock are gone.
+Eight settled matching doses make one vial. The existing courier plucks at 6.5 seconds and arrives at 14.5 seconds of flight. Only `finale.js` delivery passes the colour and job ID to the skiff. Undo can recall the current trip by ID.
 
 The boat waits 0.74 seconds, follows the channel for 16.25 seconds, disappears in mist and returns empty by 20.1 seconds. The rack never waits for a boat. Check the minimum interval between arrivals if the harvest clocks change.
 

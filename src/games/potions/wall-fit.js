@@ -1,4 +1,4 @@
-// One wall-local contract for the game and the sculpt guides. Metres, Y up.
+// Shared wall-local layout for the glass and canopy. Metres, Y up.
 // The locked opening owns the sill. The tracked floor only bounds room effects.
 const {min,max}=Math;
 const clamp=(x,a,b)=>min(b,max(a,x));

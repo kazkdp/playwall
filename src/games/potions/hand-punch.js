@@ -3,7 +3,7 @@
 // The SDK's hand visual (@iwsdk/xr-input AnimatedHand) draws the tracked hand as
 // an invisible depth-only "stencil" SkinnedMesh plus a glowing outline. That
 // hides game content BEHIND the hand, but anything drawn before it (the dark
-// wall, shelves, bottles) still covers the passthrough hand, so fingers look
+// window, foliage, bottles) still covers the passthrough hand, so fingers look
 // like they're behind the game. Here we add one clone of the SDK's own hand mesh
 // (same skeleton, same shrink, so the same depth) that writes transparent black
 // with no blending after the game has drawn: where the hand is nearest, the
