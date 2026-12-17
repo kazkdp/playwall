@@ -14,7 +14,7 @@ const smooth = t => { t = min(1, max(0, t)); return t * t * (3 - 2 * t); };
 
 export const FLIGHT = 8;          // s from the perch to the hillside
 export const VILLAGE = { az: -.18, width: .55, distance: 115 };
-const LOCALS = 34, SLOTS = 96, TRAIL = 10, MOTES = 36;
+const LOCALS = 34, SLOTS = 96, TRAIL = 16, MOTES = 36;
 
 const rng = seed => () => ((seed = seed * 16807 % 2147483647) / 2147483647);
 
@@ -25,7 +25,7 @@ export function villageSpots(eye, count, seed = 5) {
   for (let i = 0; i < count; i++) {
     const spread = .25 + .75 * min(1, i / 40);
     const az = VILLAGE.az + (rand() * 2 - 1) * VILLAGE.width * spread;
-    const el = ridge(az) - .006 - rand() * .05 * (.5 + spread);
+    const el = ridge(az) - .006 - rand() * .035 * (.5 + spread);
     const d = VILLAGE.distance * (.85 + rand() * .3);
     spots.push(new Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el)).multiplyScalar(d).add(eye));
   }
@@ -139,7 +139,7 @@ export function createLights(root, u, perch, eye, w, h, chime) {
       n = 0;
       const t = u.time.value;
       // Lanterns that were already there, gently flickering.
-      locals.forEach((s, i) => put(s, .9, warm[i], .55 + .2 * sin(t * 1.7 + phase[i])));
+      locals.forEach((s, i) => put(s, 1.7, warm[i], .75 + .25 * sin(t * 1.7 + phase[i])));
       for (const light of log.used.values()) {
         const was = light.age;
         light.age += dt;
@@ -150,12 +150,12 @@ export function createLights(root, u, perch, eye, w, h, chime) {
           // Quick lift out of the hollow, slow arrival.
           const s = 1 - Math.pow(1 - k, 2.2);
           for (let j = 0; j < TRAIL; j++) {
-            const sj = s - j * .006;
+            const sj = s - j * .005;
             if (sj < 0) break;
             floatPath(perch, to, sj, p);
             const dist = p.distanceTo(eye);
-            const size = (.05 + .0035 * dist) * (j ? .7 * (1 - j / TRAIL) : 1);
-            put(p, size, j ? tint : white.clone().lerp(tint, .6), (j ? .45 * (1 - j / TRAIL) : 1.5) * min(1, light.age * 4));
+            const size = (.09 + .012 * dist) * (j ? .7 * (1 - j / TRAIL) : 1);
+            put(p, size, j ? tint : white.clone().lerp(tint, .6), (j ? .6 * (1 - j / TRAIL) : 2.2) * min(1, light.age * 4));
           }
           continue;
         }
@@ -163,7 +163,7 @@ export function createLights(root, u, perch, eye, w, h, chime) {
         // Settled: a bloom, then a steady light in its colour.
         const settle = light.age - FLIGHT;
         const bloom = max(0, 1 - settle / 1.6);
-        put(to, 1.3 + 2.5 * bloom, tint, (.9 + .15 * sin(t * 1.3 + phase[LOCALS + light.slot])) * (1 + 1.5 * bloom));
+        put(to, 2.3 + 4 * bloom, tint, (.9 + .15 * sin(t * 1.3 + phase[LOCALS + light.slot])) * (1 + 1.5 * bloom));
       }
       // Dust in the near hollow catching a little light.
       motes.forEach((q, i) => {

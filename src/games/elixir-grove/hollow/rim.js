@@ -66,12 +66,19 @@ const BARK = /* glsl */ `
     vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
     return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y);
   }
+  // Bark that flows AROUND the hole like growth round a knot: long ridges
+  // follow the opening (u), cracked into plates across it (v).
   vec3 barkAt(vec2 q, float ring) {
-    float plates=.6*n1(q*vec2(9.,26.))+.4*n1(q*vec2(23.,60.));
-    float groove=smoothstep(.34,.12,abs(fract(q.x*38.+1.5*n1(q*vec2(3.,9.)))-.5));
-    vec3 c=mix(vec3(.27,.19,.13),vec3(.47,.37,.27),plates)*(1.-.5*groove);
+    float wob=n1(vec2(q.x*24.,q.y*3.))*.9+n1(vec2(q.x*70.,q.y*8.))*.35;
+    float ridge=abs(fract(q.y*7.+wob)-.5);
+    float groove=smoothstep(.10,.32,ridge);
+    float plates=.6*n1(q*vec2(40.,14.))+.4*n1(q*vec2(110.,30.));
+    float crack=smoothstep(.06,.0,abs(fract(q.x*26.+plates*1.4)-.5))*(1.-groove)*.6;
+    vec3 c=mix(vec3(.16,.105,.07),vec3(.40,.30,.21),plates*.7+.3*groove);
+    c*=.55+.45*groove;
+    c*=1.-crack;
     // Pale heartwood where the lip rolls back into the hole.
-    return mix(c,vec3(.62,.49,.33)*(.85+.3*plates),ring);
+    return mix(c,vec3(.50,.38,.25)*(.8+.3*plates),ring);
   }
 `;
 
@@ -87,10 +94,14 @@ export function barkRim(w, h, magic) {
       uniform vec3 lampL, lampR, nectarLight, heartCentre;
       void main(){
         vec3 n=normalize(vN);
-        float ring=smoothstep(.45,.0,vUv.y)*.55;
-        vec3 c=barkAt(vec2(vUv.x,vUv.y*.25),ring);
+        float ring=smoothstep(.4,.0,vUv.y)*.45;
+        vec3 c=barkAt(vec2(vUv.x,vUv.y),ring);
+        // Moss gathers on the upper rim and in the grooves.
+        float moss=smoothstep(.15,.55,vP.y/max(.2,abs(vP.x)+.4))*smoothstep(.45,.75,n1(vP.xy*28.)+.25*n1(vP.xy*90.));
+        c=mix(c,vec3(.20,.30,.11)*(.8+.4*n1(vP.xy*140.)),moss*.75);
         float light=.62+.38*max(dot(n,normalize(vec3(-.42,.62,.66))),0.);
-        c*=light;
+        // The lip darkens as it rolls into the hollow.
+        c*=light*mix(.45,1.,smoothstep(.0,.35,vUv.y));
         // The hanging lanterns warm the bark around them.
         vec3 l=vP-(vP.x<0.?lampL:lampR);
         c+=vec3(.30,.14,.04)*max(0.,1.-dot(l,l)*16.);

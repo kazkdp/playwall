@@ -8,21 +8,28 @@ import { CLIP, EYE, NOISE } from './shared.js';
 export const SAP_SPEED = .9; // m/s along the roots
 
 // Tapered tube. `along` = metres from the soil joint, for the sap pulse.
-function root(points, r0, r1, offset = 0, segments = 40, radial = 12) {
+function root(points, r0, r1, offset = 0, segments = 40, radial = 12, sway = 0) {
   const curve = new CatmullRomCurve3(points);
   const length = curve.getLength();
   const geo = new TubeGeometry(curve, segments, 1, radial, false);
   const pos = geo.attributes.position, uv = geo.attributes.uv, centre = new Vector3(), p = new Vector3();
-  const along = new Float32Array(pos.count);
+  const along = new Float32Array(pos.count), swing = new Float32Array(pos.count);
+  const seed = points[0].x * 13.7 + points[0].z * 7.1;
   for (let i = 0; i < pos.count; i++) {
-    const t = Math.min(1, uv.getX(i));
+    const t = Math.min(1, uv.getX(i)), around = uv.getY(i) * 2 * Math.PI;
     curve.getPointAt(t, centre);
     p.fromBufferAttribute(pos, i).sub(centre);
-    p.multiplyScalar(r0 + (r1 - r0) * Math.pow(t, .7)).add(centre);
+    // Knobbly, twisting bark, flaring where it leaves its parent.
+    const knob = 1 + .13 * Math.sin(t * length * 8 + seed) * Math.sin(around * 2 + t * 11)
+      + .07 * Math.sin(around * 5 + t * length * 23);
+    const flare = 1 + .35 * Math.exp(-t * length * 9);
+    p.multiplyScalar((r0 + (r1 - r0) * Math.pow(t, .7)) * knob * flare).add(centre);
     pos.setXYZ(i, p.x, p.y, p.z);
     along[i] = offset + t * length;
+    swing[i] = sway * t * t;
   }
   geo.setAttribute('along', new Float32BufferAttribute(along, 1));
+  geo.setAttribute('swing', new Float32BufferAttribute(swing, 1));
   geo.computeVertexNormals();
   return geo;
 }
@@ -55,22 +62,43 @@ export function rootCurves(w, h, soil, fit) {
   ];
 }
 
+// Thin roots hanging from the dark above, at different depths, so the
+// hollow has layers to look past. No sap reaches them.
+export function tendrils(w, h) {
+  const v = (x, y, z) => new Vector3(x, y, z);
+  const out = [];
+  const spots = [[-.38, -.8, .55], [.3, -1.1, .7], [-.1, -1.7, .85], [.46, -2.3, .6], [-.55, -2.6, 1.0], [.1, -3.2, 1.1], [-.25, -3.8, .9]];
+  for (const [fx, z, len] of spots) {
+    const x = fx * (w + .4), top = h * .5 + .55 + .15 * Math.abs(z);
+    const end = top - len * (h * .45 + .35);
+    out.push([[v(x, top, z), v(x + .04, (top * 2 + end) / 3, z - .03), v(x - .03, (top + end * 2) / 3, z + .02), v(x + .02, end, z)],
+      .022, .004, 99]);
+  }
+  return out;
+}
+
 export function createRoots(root0, u, w, h, soil, fit) {
-  const parts = rootCurves(w, h, soil, fit).map(([pts, a, b, off], i) => root(pts, a, b, off, i < 3 ? 56 : 32, i < 3 ? 16 : 10));
+  const parts = rootCurves(w, h, soil, fit).map(([pts, a, b, off], i) => root(pts, a, b, off, i < 3 ? 56 : 32, i < 3 ? 16 : 10))
+    .concat(tendrils(w, h).map(([pts, a, b, off]) => root(pts, a, b, off, 20, 6, 1)));
   const geo = mergeGeometries(parts);
   for (const p of parts) p.dispose();
   u.soil.value.copy(soil);
   const mat = new ShaderMaterial({
     uniforms: u,
     vertexShader: /* glsl */ `
-      attribute float along;
+      attribute float along, swing;
+      uniform float time, wind;
       varying vec3 vWorld, vEye, vNormal;
       varying float vAlong;
       varying vec2 vUv;
       void main(){
-        vWorld=position; vNormal=normal; vAlong=along; vUv=uv;
+        vec3 p=position;
+        // Hanging tendrils drift a little in the air of the hollow.
+        p.x+=swing*(.035*sin(time*.6+p.z*3.)+.02*wind);
+        p.z+=swing*.02*sin(time*.47+p.x*4.);
+        vWorld=p; vNormal=normal; vAlong=along; vUv=uv;
         ${EYE}
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader: /* glsl */ `
       ${CLIP}
