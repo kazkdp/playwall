@@ -7,6 +7,7 @@ import swatchUrl from '../art/riverbank.webp?url';
 import { windowFit } from '../glassvine-fit.js';
 import { sky } from './sky.js';
 import { banks } from './banks.js';
+import { waterDetail } from './water-detail.js';
 import { lamps } from './paint.js';
 import { wetlandFit, passage } from './passage.js';
 
@@ -33,7 +34,8 @@ export function createWetlands(stage, width, height, magic) {
   };
   // Paints are in the same display space as the miniature. Each has
   // an independent fallback while it downloads or if it fails.
-  const loader=new TextureLoader(),textures=[];
+  const loader=new TextureLoader(),textures=[waterDetail()];
+  params.detail={value:textures[0]};
   function paper(name,url,repeat=false) {
     const ready={value:0};
     const texture=loader.load(url,()=>{ready.value=1;});

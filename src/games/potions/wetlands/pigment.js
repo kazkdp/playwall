@@ -82,10 +82,13 @@ export function installLandscape(parent,b,params,soil) {
         ${localEye}
         wp=position;
         vec3 p=wp*metric;
-        if(wash.w>0.) {
-          wp.x+=wash.w*(.084*sin(17.*position.x+7.*position.z+1.62*clock)+.12*wind+.34*gustAt(p));
-        }
         col=dye;
+        if(wash.w>0.) {
+          float gust=gustAt(p);
+          float sway=.043*sin(17.*position.x+7.*position.z+1.62*clock)+.15*wind+.36*gust;
+          wp.x+=wash.w*sway;
+          col*=1.+.16*gust;
+        }
         kind=int(wash.z);
         vec3 offset=p-soil;
         float flash=(1.-smoothstep(.0,1.34,time-junction.w))*max(0.,1.-37.*dot(offset,offset));

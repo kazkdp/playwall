@@ -1,5 +1,5 @@
 import { STONE,LEAVES,INK } from './pigment.js';
-import { BRIDGE,DECK,ARCH_RADIUS,archHeight,course } from './course.js';
+import { BRIDGE,DECK,DECK_DROP,ARCH_RADIUS,archHeight,course } from './course.js';
 
 const {sin,cos,PI,max,min}=Math;
 
@@ -57,6 +57,12 @@ export function bankDetails(b,level,random) {
   }
 
   function hedge([x,y,z],size,spire=false) {
+    // One painted crown per distant clump. Staggered groups read as
+    // little woods against a field, without modelling the hidden lobes.
+    if(z< -8 && !spire) {
+      form('shrub',[x,y+.18*size,z],size,.62*size,.81*size,1.1,5);
+      return;
+    }
     if(spire) {
       form('spire',[x,y+.80*size,z],.364*size,1.12*size,.37*size,1.04,6);
       return;
@@ -69,7 +75,7 @@ export function bankDetails(b,level,random) {
   function bridge() {
     const {x}=course(BRIDGE);
     const pos=(t,y,z)=>[x+ARCH_RADIUS*t,level+y,-BRIDGE+z];
-    const lip=t=>DECK-.19*t*t;
+    const lip=t=>DECK-DECK_DROP*t*t;
     // Staggered voussoirs, a separate sunlit coping and an unbroken,
     // shaded intrados. Fill the back face for a lean across the opening.
     const count=28;

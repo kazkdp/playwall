@@ -10,7 +10,15 @@ npm test
 npm run build
 ```
 
-## Painted valley, phases A and B
+## Painted valley, phases C and D
+
+- Node 24 passed 65 Potion Pour tests and 212 project tests. The suites overlap. Vite built successfully with the existing dependency annotation and chunk size warnings. Input was unchanged.
+- Two internal desktop views covered a still river with eight glasses at maturity and a right lean through six glasses with the loaded skiff approaching the arch. A bottle can hide part of the skiff when leaning. The main water painting stays fixed while only the finer strokes travel.
+- A WebGL2 sweep of ten setups covered floor squares from 1.2 to 1.8 m, standing and lower eyes, Pocket, Compact, Hero, portrait and wide walls. Both eyes at three leans (±20 cm and centre) and three distances (0.9, 1.2 and 1.55 m) gave 180 simulated views. The landscape frame and receiving leaf position held steady. All four valley textures uploaded with mipmaps and released on each exit.
+- Repeated the nine-wall skiff sweep and 120 Home depth queries below with zero intersections or blocked samples. Six simulated sessions exercised pour, undo, ten rapid clears each and re-entry. All 198 doses settled across 18 deliveries and 54 stored doses. No jobs remained.
+- The same level 15 workload with three active feeds drew 114 calls and 278,075 triangles per desktop eye, down 1,869 triangles from `f888f851d05e`. The 128² RG8 water detail tile adds about 43 KiB with eight mip levels. The river now takes three extra texture samples per fragment. Check frame pacing on Quest 3.
+
+## Painted valley, phases A and B (`f888f851d05e`)
 
 - On Node 24 all 65 Potion Pour tests and 212 project tests passed. The suites overlap. Vite built successfully with the existing dependency annotation and chunk size warnings. No changes to input.
 - An additional sweep tested the skiff envelope including its lantern against the terrain and bridge triangles at 20 ms intervals during the visible voyage. No intersections on floor squares of 1.2, 1.5 and 1.8 m or on 0.60 × 0.40, 0.60 × 1.80, 1.10 × 0.66, 1.85 × 1.30, 2.80 × 0.40 and 2.80 × 1.80 m walls.
@@ -29,7 +37,7 @@ npm run build
 
 ## Quest 3 checks still open
 
-- Watch the meadow as the paintings load and while moving sideways. Check for grass shimmer, a visible seam between the far bank and mountains, or movement of the distant landscape. Follow the lantern under the arch on the narrower bend.
+- Watch the meadow as the paintings load and while moving sideways. Check for grass shimmer, seams at the far hedgerows and movement of the distant landscape. The pebbles should stay still as glints travel over them. Follow the lantern under the arch and check for flicker where the reflected stone meets the hull.
 - Start on a floor square at standing height. Look down through six and eight floating bottles. Follow one colour from the bead into the left meadow, through the bells and back up the arch. Lean both ways. Confirm the near grass meets the floor and the boat sits in water. At a high viewpoint the slopes and bridge may fill the opening with little sky.
 - Compare a lower viewer, raised wall, Pocket (0.60 × 0.40 m), Compact (1.10 × 0.66 m) and Hero (1.85 × 1.30 m). Check two-hand pours, grip loss, undo, return ripples and full Home pulls at bright and dim light levels.
 - After nine clears, check the ceiling, simultaneous doses and loaded courier. Confirm the next rack stays playable while the bird and boat finish. Measure sustained frame pacing and re-entry with and without a room scan.
