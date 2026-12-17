@@ -37,7 +37,12 @@ function nightDome(u, eyeY) {
         c+=vec3(.16,.09,.03)*haze;
         // The far hillside: near-black, with a faint warm wash near the lights.
         float r=ridge(az);
-        if(el<r) c=vec3(.006,.007,.010)+vec3(.05,.03,.012)*haze*smoothstep(r-.12,r,el);
+        if(el<r) c=vec3(.010,.011,.017)+vec3(.05,.03,.012)*haze*smoothstep(r-.12,r,el);
+        // Mist pooled in the valley in front of it, then a nearer, darker ridge.
+        float r2=r-radians(5.6)+radians(1.2)*sin(az*4.1+2.)+radians(.5)*sin(az*11.);
+        float mist=exp(-pow((el-r2-radians(1.2))/radians(1.6),2.))*(.6+.4*noise(vec2(az*9.+time*.01,el*30.)));
+        c+=vec3(.035,.045,.065)*mist;
+        if(el<r2) c=vec3(.003,.0035,.005);
         gl_FragColor=vec4(c,1.);
       }`,
   });
