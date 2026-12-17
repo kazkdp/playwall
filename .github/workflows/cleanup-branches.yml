@@ -1,0 +1,105 @@
+name: Delete old branches (one-shot)
+on: pull_request
+permissions:
+  contents: write
+jobs:
+  delete:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete listed branches
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for b in \
+            claude/add-balloon-mania \
+            claude/backup-before-balloon-mania \
+            claude/backup-before-basics \
+            claude/backup-before-beach-catch \
+            claude/backup-before-beach-round3 \
+            claude/backup-before-beach-round4 \
+            claude/backup-before-beach-round6 \
+            claude/backup-before-beach-round7 \
+            claude/backup-before-beads \
+            claude/backup-before-beat-flow-round2 \
+            claude/backup-before-beat-flow-round3 \
+            claude/backup-before-beatflow-zip-update \
+            claude/backup-before-blink \
+            claude/backup-before-crystal-sky \
+            claude/backup-before-graveyard \
+            claude/backup-before-launch-clean \
+            claude/backup-before-little-railway \
+            claude/backup-before-loading-hex \
+            claude/backup-before-monster-diner \
+            claude/backup-before-prewarm \
+            claude/backup-before-retire-seal-lava \
+            claude/backup-before-sandcarve-round3 \
+            claude/backup-before-seal \
+            claude/backup-before-slingshot-levelgen \
+            claude/backup-before-slingshot-polish \
+            claude/backup-before-wall-any-room \
+            claude/backup-before-wall-refresh \
+            claude/beach-round3 \
+            claude/beach-round4 \
+            claude/beach-round5 \
+            claude/beach-round6 \
+            claude/beach-round7 \
+            claude/beach-round8 \
+            claude/beach-round9 \
+            claude/beat-flow-fixes-1796822002 \
+            claude/beat-flow-lockon-1796811792 \
+            claude/beat-flow-play-music-1796823247 \
+            claude/beat-flow-round2-1796770884 \
+            claude/beat-flow-round3-1796815210 \
+            claude/hyperjump-charge \
+            claude/launch-clean-1797373105 \
+            claude/launch-fixes-1797374708 \
+            claude/project-thread-5jit40 \
+            claude/project-thread-5omz3a \
+            claude/project-thread-89z1ng \
+            claude/project-thread-8m8fnt \
+            claude/project-thread-99htb0 \
+            claude/project-thread-b9t0wo \
+            claude/project-thread-dvw4h5 \
+            claude/project-thread-h3f2dt \
+            claude/project-thread-hjuiwj \
+            claude/project-thread-hvb10n \
+            claude/project-thread-ir20n8 \
+            claude/project-thread-ji57cb \
+            claude/project-thread-kzy9oh \
+            claude/project-thread-lj1nd6 \
+            claude/project-thread-sg7w23 \
+            claude/project-thread-t2ybvn \
+            claude/project-thread-uvfecj \
+            claude/project-thread-z4zmcv \
+            claude/sandcarve-round3-1796755540 \
+            claude/sky-rescue-adds \
+            claude/sky-rescue-cleanup \
+            claude/sky-rescue-jelly \
+            claude/sky-rescue-panorama \
+            claude/sky-rescue-pirate-1 \
+            claude/sky-rescue-pirate-2 \
+            claude/sky-rescue-rounds \
+            claude/sky-rescue-run \
+            claude/sky-rescue-visuals \
+            claude/slingshot-cleanup-1796976103 \
+            claude/slingshot-feel-1796977705 \
+            claude/slingshot-levelgen-1796980172 \
+            claude/slingshot-polish-1796984770 \
+            claude/wall-any-room-1797370886 \
+            claude/wall-basics \
+            claude/wall-grab-fix \
+            claude/wall-merge-1797377003 \
+            claude/wall-refresh \
+            claude/wall-turn-1797523622 \
+            potions/antigravity-12 \
+            potions/antigravity-13 \
+            potions/antigravity-14 \
+            potions/living-grotto \
+            potions/secret-wetlands-handoff \
+            feat/sky-rescue \
+            codex/little-railway \
+            codex/monster-diner \
+            claude/cleanup-branches-1797535894 \
+            ; do
+            gh api -X DELETE "repos/${{ github.repository }}/git/refs/heads/$b" && echo "deleted $b" || echo "skip $b"
+          done
