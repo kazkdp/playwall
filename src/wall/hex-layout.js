@@ -26,6 +26,12 @@ export const SLOTS = [
   { x: 1.65, y: -3.15, size: .5 },
   { x: -1.7, y: 3.2, size: .5 },
   { x: 1.7, y: 3.2, size: .5 },
+  // Slots 17-20 (Kas, 2026-12-17): tucked into the top and bottom corners
+  // inside the old outline, so the hub keeps its size on the wall.
+  { x: -3.3, y: 3.15, size: .5 },
+  { x: 3.3, y: 3.15, size: .5 },
+  { x: -3.45, y: -3.2, size: .45 },
+  { x: 3.45, y: -3.2, size: .45 },
 ];
 export const MIN_SHOWN = 12; // slots shown (games plus empties) while there are fewer games
 export const MAX_U = .16;    // on a very big wall the hub stops growing (portals ~32 cm across)

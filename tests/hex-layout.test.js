@@ -20,6 +20,8 @@ for (const [w, h] of sizes) test(`glass hub on a ${w} x ${h} wall stays inside t
   }
 });
 
+test('the wall has 20 game slots', () => assert.equal(SLOTS.length, 20));
+
 test('more games than slots show as many as fit', () => {
   assert.equal(glassLayout(1.1, .66, SLOTS.length + 3).games.length, SLOTS.length);
 });
