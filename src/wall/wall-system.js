@@ -21,7 +21,7 @@ import {
 import { readPlanes, wallGapBehind, TOO_CLOSE } from './play-space.js';
 import { WallControl } from './wall-control.js';
 import { Wall } from './wall-state.js';
-import { clamp, resizeFromCorner, moveFrame, toLocal } from './placement-math.js';
+import { clamp, resizeFromCorner, moveFrame, swingFrame, toLocal } from './placement-math.js';
 import { readSaved, saveWall, usablePose, shouldFollow, reachable, wallLost, takeForgotten } from './wall-anchor.js';
 
 const white = 0xffffff;
@@ -177,7 +177,7 @@ export class WallSystem extends createSystem({
       caption.mesh.position.set(0,height/2-.075,.019);
       if(locked&&!wasLocked)lockedAt=performance.now();
       wasLocked=locked;
-      caption.update(locked ? lockStatus : recovery?'PLACE WALL AGAIN':'DRAG THE FRAME · CORNERS RESIZE');
+      caption.update(locked ? lockStatus : recovery?'PLACE WALL AGAIN':'TOP MOVES · SIDES TURN');
       // Once locked, the status shows briefly, then the honeycomb has the wall to itself.
       caption.mesh.visible=!locked||performance.now()-lockedAt<2500;
       hint.mesh.position.set(0,-height/2+.065,.019); warn.mesh.position.copy(hint.mesh.position);
@@ -303,7 +303,12 @@ export class WallSystem extends createSystem({
     function applyDrag() {
       const h=drag.handle, p=h.mesh.position;
       if(!finite(p))return;
-      if(h.type==='edge') {
+      if(h.type==='edge'&&h.ex) {
+        // a side edge swings the wall like a door round its other side edge
+        const sw=swingFrame(p,drag.pivot,h.ex,drag.width,viewer);
+        if(sw){yaw=sw.yaw;center.set(sw.x,drag.center.y,sw.z);}
+      } else if(h.type==='edge') {
+        // the top or bottom edge moves it
         const c=moveFrame(p,drag.local,drag.yaw);
         center.set(c.x,clamp(c.y,.48,2.5),c.z);
       } else {
@@ -389,12 +394,14 @@ export class WallSystem extends createSystem({
       }
       if(held&&!drag) {
         drag={handle:held,local:handleLocal(held,new Vector3()).clone(),center:center.clone(),yaw,width,height};
+        // a side edge turns the wall round the other side edge, which stays put
+        if(held.type==='edge'&&held.ex)drag.pivot=offset(-held.ex*width/2,0,0,new Vector3()).add(center);
         click(380);
       }
       if(!held&&drag) {
         // The wall never turns by itself (Kas, 2026-12-15: it turned sideways
-        // to face him when he stood to one side). Moving the frame only slides
-        // it; it keeps facing straight ahead from where setup started, upright.
+        // to face him when he stood to one side). It turns only while a side
+        // edge is swung by hand (Kas 2026-12-17), always upright.
         drag=null;
       }
       if(drag)applyDrag();
