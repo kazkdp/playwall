@@ -1,0 +1,212 @@
+// One dynamic surface per live pour, including the last two detached drops.
+// All positions are in stage space. No screen-facing ribbons in either eye.
+import {
+  BufferGeometry, Float32BufferAttribute, DynamicDrawUsage, Vector3, Color, ShaderMaterial,
+} from '@iwsdk/core';
+import { ROOM_REFLECTION } from './optics.js';
+import { GRAVITY, distanceFallen, traceStream, createFlight } from './stream-physics.js';
+
+const SECTIONS = 64;
+const SIDES = 12;
+const DROP_RINGS = 9;
+const RINGS = SECTIONS + 1 + 3 * DROP_RINGS;
+const clamp01 = x => Math.max(0, Math.min(1, x));
+const sin = new Float32Array(SIDES), cos = new Float32Array(SIDES);
+for (let i = 0; i < SIDES; i++) {
+  sin[i] = Math.sin(i * 2 * Math.PI / SIDES);
+  cos[i] = Math.cos(i * 2 * Math.PI / SIDES);
+}
+
+// Thin transmitted edges, a soft core and two reflected strips. Surface normals
+// follow the swell and constriction of the moving liquid, including the tips.
+const vertexShader = /* glsl */ `
+varying vec3 vNormalW;
+varying vec3 vEye;
+uniform vec3 uColor;
+varying vec3 vColor;
+void main() {
+  vec4 pos = vec4(position, 1.0);
+  vec3 n = normal;
+  vColor = uColor;
+  #ifdef USE_INSTANCING_COLOR
+    pos = instanceMatrix * pos;
+    // Inverse transpose for stretched droplets, including rotated instances.
+    mat3 m = mat3(instanceMatrix);
+    vec3 squared = vec3(dot(m[0], m[0]), dot(m[1], m[1]), dot(m[2], m[2]));
+    n = m * (n / max(squared, vec3(1e-10)));
+    vColor = instanceColor;
+  #endif
+  vec4 world = modelMatrix * pos;
+  vNormalW = mat3(modelMatrix) * n;
+  vEye = cameraPosition - world.xyz;
+  gl_Position = projectionMatrix * viewMatrix * world;
+}
+`;
+const fragmentShader = /* glsl */ `
+${ROOM_REFLECTION}
+varying vec3 vColor;
+varying vec3 vNormalW;
+varying vec3 vEye;
+void main() {
+  vec3 n = normalize(vNormalW);
+  vec3 v = normalize(vEye);
+  float nv = clamp(dot(n, v), 0.0, 1.0);
+  float edge = (1.0 - nv) * (1.0 - nv);
+  vec3 reflection = reflect(-v, n);
+  vec3 room = roomReflection(n, v);
+  float key = pow(max(0.0, dot(reflection, normalize(vec3(-0.74, 0.32, 0.6)))), 20.0);
+  float strip = pow(max(0.0, dot(normalize(reflection.xz), vec2(0.8, 0.6))), 42.0);
+  #ifdef AIR_BUBBLE
+    // Clear centre, bright curved rim, an overhead glint and a softer
+    // inverted reflection caught on the underside of the air pocket.
+    float rim = smoothstep(0.24, 0.90, 1.0 - nv);
+    float lower = pow(max(0.0, dot(reflection, normalize(vec3(0.2, -0.9, 0.35)))), 5.0);
+    float shine = key + 0.42 * lower + 0.78 * rim;
+    vec3 film = vColor * (0.10 + 0.36 * rim) + vec3(0.93, 0.99, 1.0) * shine + room * 0.29;
+    gl_FragColor = vec4(film, min(0.97, 0.25 + shine));
+  #else
+    float shine = key * 0.66 + strip * 0.48 + edge * 0.24;
+    vec3 body = vColor * (0.54 + 0.65 * nv * nv + 0.34 * edge);
+    vec3 gleam = room * (0.16 + 0.29 * edge) + vec3(1.0, 0.98, 0.91) * shine;
+    gl_FragColor = vec4(body + gleam, min(1.0, 0.76 + edge * 0.20 + gleam.g * 0.30));
+  #endif
+}
+`;
+
+export function createStreamMaterial(bubble = false) {
+  return new ShaderMaterial({
+    defines: bubble ? { AIR_BUBBLE: 1 } : {},
+    vertexShader, fragmentShader, transparent: true, depthWrite: false,
+    uniforms: { uColor: { value: new Color() } },
+  });
+}
+
+export function createFallingStream() {
+  const flight = createFlight();
+  const geo = new BufferGeometry();
+  const mat = createStreamMaterial();
+  const position = new Float32BufferAttribute(RINGS * SIDES * 3, 3).setUsage(DynamicDrawUsage);
+  const normal = new Float32BufferAttribute(RINGS * SIDES * 3, 3).setUsage(DynamicDrawUsage);
+  geo.setAttribute('position', position);
+  geo.setAttribute('normal', normal);
+  const indices = [];
+  for (let i = 0; i < RINGS - 1; i++) {
+    if (i >= SECTIONS && (i - SECTIONS) % DROP_RINGS === 0) continue;
+    for (let j = 0; j < SIDES; j++) {
+      const a = i * SIDES + j, b = i * SIDES + (j + 1) % SIDES;
+      indices.push(a, b, a + SIDES, b, b + SIDES, a + SIDES);
+    }
+  }
+  geo.setIndex(indices);
+
+  const centres = Array.from({ length: RINGS }, () => new Vector3());
+  const radii = new Float32Array(RINGS);
+  const tangent = new Vector3(), axis = new Vector3(), side = new Vector3();
+  const drop = new Vector3(), direction = new Vector3();
+
+  // Parallel transport avoids a sudden twist when the pour crosses a world axis.
+  function sweep(first, last) {
+    for (let i = first; i <= last; i++) {
+      const a = Math.max(first, i - 1), b = Math.min(last, i + 1);
+      tangent.subVectors(centres[b], centres[a]);
+      const length = tangent.length();
+      if (length < 1e-7) tangent.set(0, -1, 0);
+      else tangent.divideScalar(length);
+      if (i === first || Math.abs(axis.dot(tangent)) > 0.995) {
+        if (Math.abs(tangent.x) < 0.9) axis.set(1, 0, 0);
+        else axis.set(0, 0, 1);
+      }
+      side.crossVectors(tangent, axis).normalize();
+      axis.crossVectors(side, tangent);
+      const slope = (radii[b] - radii[a]) / Math.max(length, 0.00001);
+      const k = 1 / Math.sqrt(1 + slope * slope);
+      const p = centres[i], r = radii[i];
+      for (let j = 0; j < SIDES; j++) {
+        const x = axis.x * cos[j] + side.x * sin[j];
+        const y = axis.y * cos[j] + side.y * sin[j];
+        const z = axis.z * cos[j] + side.z * sin[j];
+        const index = i * SIDES + j;
+        position.setXYZ(index, p.x + x * r, p.y + y * r, p.z + z * r);
+        normal.setXYZ(index, (x - slope * tangent.x) * k, (y - slope * tangent.y) * k, (z - slope * tangent.z) * k);
+      }
+    }
+  }
+
+  function update(mouth, up, end) {
+    const f = flight;
+    const { head, tail, mouthTime, duration, speed } = f;
+    const length = head - tail;
+    const strand = length > 0.0001;
+    if (strand) {
+      // Put one ring exactly in the aperture whenever the visible jet crosses it.
+      const split = Math.round(clamp01((mouthTime - tail) / length) * SECTIONS);
+      const pivot = split === 0 ? tail : split === SECTIONS ? head : mouthTime;
+      const startD = distanceFallen(speed, tail), endD = distanceFallen(speed, head);
+      for (let i = 0; i <= SECTIONS; i++) {
+        // Reserve more sections at the foot so the jet can curve smoothly
+        // into the pool without losing the exact ring at the bottle mouth.
+        const t = (i - split) / Math.max(1, SECTIONS - split);
+        const age = i < split ? tail + (pivot - tail) * i / split
+          : split === SECTIONS ? head : pivot + (head - pivot) * t * (1.75 - 0.75 * t);
+        const flow = traceStream(f, age, mouth, up, end, centres[i]);
+        const d = distanceFallen(speed, age);
+        // Continuity: cross-sectional area shrinks as the falling jet speeds up.
+        const stretch = Math.sqrt(speed / (speed + GRAVITY * age));
+        const pinch = clamp01((flow - 0.28) / 0.24);
+        const thread = 1 - (1 - pinch) * clamp01(d / 0.035);
+        // Slower, syrupy jets are wider at the lip for the same volumetric
+        // rate. Capillary ripples are advected with the recorded gulp.
+        const corrugation = 1 + (0.085 - 0.063 * f.viscosity) * Math.sin(15.2 * f.scratch.phase + age * 7);
+        const width = Math.min(0.0061, 0.00365 * Math.sqrt(flow)) / Math.sqrt(1 - 0.19 * f.viscosity);
+        let radius = width * stretch * thread * corrugation;
+        if (f.time < duration) {
+          const tip = clamp01((endD - d) / 0.010);
+          radius *= Math.sqrt(tip * (2 - tip)) * (1 + 0.55 * Math.sin(Math.PI * tip));
+        } else {
+          // Surface tension rounds the junction into a small liquid foot.
+          const wet = clamp01(1 - (endD - d) / 0.009);
+          radius *= 1 + 1.18 * wet * wet * wet;
+        }
+        if (!f.feeding) {
+          const back = clamp01((d - startD) / (0.014 + 0.012 * f.viscosity));
+          radius *= Math.sqrt(back * (2 - back)) * (1 + 0.28 * Math.sin(Math.PI * back));
+        }
+        radii[i] = radius;
+      }
+      sweep(0, SECTIONS);
+    }
+
+    // Occasionally a small satellite breaks away on the surge after an
+    // intake of air. It rejoins the core before the narrow receiver throat.
+    let drops = 0;
+    for (let i = 0; i < 3; i++) {
+      const satellite = i === 2;
+      if (!satellite && !f.separation) continue;
+      const age = satellite ? f.time - f.satellite : f.age + f.separation * (i ? 0 : 0.48);
+      if (age >= duration || (satellite && (age >= mouthTime || age < tail))) continue;
+      traceStream(f, age, mouth, up, end, drop);
+      traceStream(f, age + 0.0005, mouth, up, end, direction);
+      direction.sub(drop).normalize();
+      let size = (i ? 0.0028 : 0.0041) * clamp01(f.separation / 0.014);
+      if (satellite) {
+        const spread = Math.sin(Math.PI * age / mouthTime);
+        drop.x += f.side * spread * 0.011;
+        drop.z += spread * 0.005;
+        size = 0.0022 * (1 - 0.58 * f.viscosity) * Math.sqrt(spread);
+      }
+      const first = SECTIONS + 1 + drops * DROP_RINGS;
+      for (let j = 0; j < DROP_RINGS; j++) {
+        const a = j * Math.PI / (DROP_RINGS - 1);
+        centres[first + j].copy(drop).addScaledVector(direction, -Math.cos(a) * size * 1.32);
+        radii[first + j] = size * Math.sin(a) * (1 - 0.14 * Math.cos(a));
+      }
+      sweep(first, first + DROP_RINGS - 1);
+      drops++;
+    }
+    const start = strand ? 0 : SECTIONS;
+    geo.setDrawRange(start * SIDES * 6, ((strand ? SECTIONS : 0) + drops * (DROP_RINGS - 1)) * SIDES * 6);
+    position.needsUpdate = normal.needsUpdate = true;
+  }
+
+  return { geo, mat, flight, update };
+}

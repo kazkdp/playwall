@@ -1,0 +1,132 @@
+// The receiving leaf, its shoots and the harvest share one clock across racks.
+import { Color, Vector2, Vector3, Vector4 } from '@iwsdk/core';
+import { VINE_COUNT, gardenStage } from './room-garden.js';
+import { trackHands } from './proximity.js';
+import { glassvineFit } from './glassvine-fit.js';
+import { plantLeaf } from './receiving-leaf.js';
+import { breeze } from './breeze.js';
+import { createLighting } from './lighting.js';
+import { enchantment } from './enchantment.js';
+import { createDrift } from './drift.js';
+import { wetlandFit } from './wetlands/passage.js';
+import { gardenPaths, growGarden, homeLane } from './vines.js';
+import { nectarFlights } from './nectar.js';
+import { createButterflies } from './butterflies.js';
+import { sapCurrent } from './sap-current.js';
+import { createWisps } from './wisps.js';
+const { min, max } = Math;
+
+export function createGarden(room,w,h,space,ambience,initialEye) {
+  const effects = enchantment();
+  const plant = glassvineFit(w,h,space,initialEye);
+  const lighting = createLighting(w,h,effects.params.sunlight,plant);
+  const updateWind = breeze();
+  const magic = {
+    lampL:{value:new Vector3()},lampR:{value:new Vector3()},
+    glowA:{value:new Vector3()},glowB:{value:new Vector3()},
+    sourceA:{value:new Vector3()},sourceB:{value:new Vector3()},
+    grips:{value:[new Vector4(0,0,0,0),new Vector4(0,0,0,0)]},
+    floorY:{value:space?.floorY ?? -1.4},
+    junction:{value:new Vector4(0,0,0,-10)},
+    sapActive:{value:0}, harvestFocus:{value:0}, pouring:{value:false},
+    leafFlash:{value:[new Vector4(0,0,0,-10),new Vector4(0,0,0,-10)]},
+    sap:{value:Array.from({length:VINE_COUNT},()=>new Vector4(0,0,0,-1))},
+    recoil:{value:new Float32Array(VINE_COUNT).fill(-1)},
+    fruiting:{value:new Float32Array(VINE_COUNT)},
+    unfurled:{value:new Float32Array(VINE_COUNT)}, load:{value:new Float32Array(VINE_COUNT)},
+    // Eight fruiting tips and one airborne vial. A new bud can form on
+    // a branch while its previous harvest is still in flight.
+    berries:{value:Array.from({length:VINE_COUNT+1},()=>({centre:new Vector3(),tint:new Color(),size:0}))},
+    keepsakes:{value:Array.from({length:6},()=>new Color(0))},
+    still:{value:new Vector2()}, season:{value:0},
+    front:{value:new Vector3()}, lean:{value:new Vector2()}, focus:{value:0}, celebrate:{value:0},
+    ...lighting.params, ...effects.params, pulse: {value:0}, growth: {value:.06}, enchant: {value:new Color(0)},
+    home: {value:homeLane(w,space)}, homePull:{value:homeLane(w,space)}, homeReach:{value:0}, head: {value:new Vector3(0,0,10)},
+    left: {value:new Vector3(0,0,10)}, right: {value:new Vector3(0,0,10)},
+  };
+  const fit=wetlandFit(w,h);
+  plantLeaf(room,plant,magic);
+  const paths=gardenPaths(w,h,space,plant);
+  const vines=growGarden(room,paths,magic,space);
+  const current=sapCurrent(room,paths,magic);
+  const petals = createDrift(room,w,h,space,magic);
+  const insects = createButterflies(room,paths,w,h,magic,fit.anchors);
+  const wildlife = nectarFlights(room,paths,space,magic);
+  const lights = createWisps(room,w,h,paths,insects.flights,magic,space,vines.dew);
+  const tint = new Color(0), tmp = new Color();
+  let colors = [];
+  let seasonTarget = 0;
+  const planted=[];
+  const flower=new Color();
+  return {
+    magic, fit,
+    paths,
+    setLevel(level) {
+      // Earn a little more room growth with each solve, up to the full rack.
+      // A retry or undo never takes a branch away during this visit.
+      seasonTarget = max(seasonTarget,gardenStage(level));
+    },
+    enchant(next,k) {
+      magic.pulse.value = next.length > colors.length || k===1 ? 1 : 0;
+      effects.set(next);
+      for (const hex of next) if (!planted.includes(hex) && planted.length<6) planted.push(hex);
+      colors = next;
+      tint.setRGB(0,0,0);
+      for (const hex of colors) tint.add(tmp.setHex(hex));
+      tint.multiplyScalar((.45+.55*k)/max(1,colors.length));
+    },
+    update(dt,head,bottles,hands,pouring,celebrating) {
+      const age = magic.time.value += dt;
+      trackHands(magic.grips.value,hands,dt);
+      if (head?.isVector3) magic.head.value.copy(head);
+      let held = 0;
+      for (const b of bottles ?? []) if (b.held) {
+        const last = held ? magic.right.value : magic.left.value;
+        const still = magic.still.value;
+        const calm = !pouring && last.distanceTo(b.root.position)<.12*dt;
+        const amount = still.getComponent(held);
+        still.setComponent(held, amount+(Number(calm)-amount)*(1-Math.exp(-dt*(calm ? 2 : 9))));
+        last.copy(b.root.position);
+        if (++held===2) break;
+      }
+      if (held<2) { magic.right.value.z=10; magic.still.value.y=0; }
+      if (!held) { magic.left.value.z=10; magic.still.value.x=0; }
+      magic.pouring.value=!!pouring;
+      magic.focus.value += ((pouring ? 1 : held ? .35 : 0)-magic.focus.value)*(1-Math.exp(-dt*6));
+      magic.celebrate.value += (Number(!!celebrating)-magic.celebrate.value)*(1-Math.exp(-dt*3));
+      updateWind(dt,magic);
+      const pulse = magic.pulse.value = max(0,magic.pulse.value-dt*.49);
+      // A seal wakes the garden. The larger push waits for the liquid
+      // to reach the crown, independently of the next playable puzzle.
+      const flush=max(0,1-(age-magic.leafFlash.value[0].w)/1.65);
+      if(magic.leafFlash.value[0].w>=0) {
+        magic.growth.value = min(1,magic.growth.value + dt*(.043+.065*pulse+.14*flush));
+      }
+      // Let the supporting vines reach their forks before sprouting.
+      if (magic.growth.value >= .64) {
+        magic.season.value = min(seasonTarget,magic.season.value+dt*(.037+.071*flush));
+      }
+      for(let i=0;i<planted.length;i++) {
+        magic.keepsakes.value[i].lerp(flower.setHex(planted[i]),min(1,dt*3));
+      }
+      magic.enchant.value.lerp(tmp.copy(tint).multiplyScalar(1+1.45*pulse),min(1,dt*4));
+      effects.update(dt);
+      petals.update(age);
+      insects.update(age,colors,dt);
+      wildlife.update(age);
+      ambience?.(magic,insects.flights,wildlife.hover);
+    },
+    // Read the current frame's sap, tips and flight poses after the harvest.
+    finishFrame(dt) {
+      vines.reveal();
+      current.update();
+      lights.update(dt,magic.time.value,colors);
+    },
+    dispose() {
+      petals.dispose();
+      insects.dispose();
+      wildlife.dispose();
+      lights.dispose();
+    },
+  };
+}
