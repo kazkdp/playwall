@@ -10,7 +10,7 @@ npm test
 npm run build
 ```
 
-- The latest tree pass ran all 66 Potion Pour tests. The previous PP15 integration also passed 196 project tests. The counts overlap. The geometry tests load the shipped oak and slate and check the procedural branches against the swept volumes of the rack slots. Node supplies synthetic texture metadata, so check image decoding in WebGL too.
+- The PP15 oak release passed 66 Potion Pour tests, 196 project tests and the production build. The counts overlap. The geometry tests load the shipped oak and slate and check the procedural branches against the swept volumes of the rack slots. Node supplies synthetic texture metadata, so check image decoding in WebGL too.
 - Select Potion Pour on Hero (1.85 × 1.30 m), Compact (1.10 × 0.66 m) and Pocket (0.60 × 0.40 m). Check the carved oak and slate. The game ignores previous scene parameters.
 
 ### Historical baseline on PP13 (e621b55)

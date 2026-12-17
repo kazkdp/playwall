@@ -1,6 +1,13 @@
 # Potion Pour
 
-Open [PlayWall](https://kazkdp.github.io/playwall/) and select **Potion Pour**. The game ID is `potions`. All links open the same scene. The original PP15 finish is at `80129c4`. The PP14 oak is at `ee9c594`.
+## Start here
+
+- Use `kazkdp/playwall` on `main`. Read `AGENTS.md` and this file. Keep edits inside `src/games/potions/` and its own tests. Leave the wall, Home and other games alone.
+- Open [PlayWall](https://kazkdp.github.io/playwall/) in a fresh Quest Browser tab and select **Potion Pour**. There is one game ID, `potions`, and one scene. Old query parameters do not select another tree. A fresh `?v=<commit>` URL avoids a cached entry page.
+- The release includes PP15 integration `80129c4f831c` and Three.js finish `1337a52154bc`. Compare to PP14 `ee9c594` in Git only. For the deployed revision check the latest successful **Build and publish PlayWall** run on main.
+- The target is the [original painting](https://github.com/kazkdp/playwall/blob/a688cd99c56f90b5850f6e67871ed4eb55ea3abc/src/games/potions/antigravity-14/Art/01-Original.webp). Look for an old twisting oak with flared roots, honey-lit ridges, cool crevices and layered lobed foliage. Give candid visual feedback based on the running game.
+- Preserve the standalone, wall-responsive trunk. The same slate kit forms the opening and first cave returns. Leave the interior dark for now. Keep the cottage, waterfall and customers retired. Prioritise the vines and glass. Keep puzzle design separate.
+- Antigravity owns Blender work. Three.js owns foliage, growth, sap, liquid, particles and motion. No new bake or paid generation is pending.
 
 ## Scene and assets
 
@@ -12,15 +19,24 @@ Open [PlayWall](https://kazkdp.github.io/playwall/) and select **Potion Pour**. 
 - `bark-plates.mjs` generates `oak-plates.webp` offline. Both detail textures load independently and fade in over the base finish. See CHECKS.md before replacing the tree or its maps.
 - `harvest.glb` supplies the courier, wing, calyx, petal and leaf. Keep the procedural substitutes for slow or missing downloads. `bake-oak.mjs` is the offline source for `oak-grain.webp`.
 
+## What changed in the oak
+
+- PP15 retains the Meshy-derived sculpt with 29,800 triangles. The runtime GLB adds tangents. The packed linear map holds normal XY, ambient occlusion and roughness. The extra 715 KB plate map adds split bark, bevels and moss variation. The apparent raised edges are shading. The silhouette is still PP15.
+- The finish adds directional grain through the roots and forks, rings on old cuts, warm and cool edges, a worn hollow lip, soft leaf shade, hanging sprays and low moss, flowers, fungi and ferns. Check the fork joins, clumps on the roots and leaf repetition at close range before deciding on another sculpt.
+
 ## Gameplay contracts
 
 - Work in wall-local metres, +Y up and +Z toward the player. `wall-fit.js` owns the sill at −PH/2, heartSeat, crest and rackFit. Keep stageRoot synced with the unfolding wall. PH < 0.64 and PW ≥ 0.82 use two tiers, otherwise three. Scale glass from 0.70 to 1 while keeping 64 mm grab radii.
 - Preserve IWSDK grab proxies, two-hand pours, tracking grace, undo, lip assist, positional audio and the nine emitters. Only core owns Home. The socket sits at PW/2 + 0.045, ring Z = 0.055 and Y clamped relative to the floor. Protect the cord and full 24 cm pull in both eyes.
-- Eight fruiting lanes serve six puzzle colours. A colour owns its tip until pickup. A tight scan may permit only one tip per side. Preserve alternating assignment, stored partial fruit, undo and independent colour during overlap.
+- Eight fruiting lanes, four per side, serve six puzzle colours. Grow from the crown and sides into the room, slow towards the tips and respect scanned ceilings, heads and hands. Keep floor growth off. A colour owns its tip until pickup. A tight scan may permit only one tip per side. Preserve alternating assignment, stored partial fruit, undo and independent colour during overlap.
 - `harvest-cycle.js` owns the eight settled doses per vial. `unfurled` tracks permanent growth. `fruiting` drives the reversible flowering spur. Keep one indexed vine draw, reveal each stage once and keep shader motion in sync with the courier, dew and sap.
 - Clear the rack after 0.10 s. Stagger launches by up to 0.18 s with the last by 0.46 s. Only the final approach and 1.8 s jet queue. Sap travels for 5.5 s, fill takes 2.2 s and bloom takes 3 s. The courier plucks at 6.5 s, arrives at 14.5 s and returns over 5 s. Run `shelf.finishFrame(dt)` after `finale.update(dt)`.
 
-## Verification
+## Checks and next steps
 
-- See [release checks, asset details and desktop measurements](CHECKS.md).
-- Quest 3 verification remains open. Check the short-wall pickup, hand tracking and Home first. Then measure sustained performance and inspect the close bark, moving veins and overlapping colours in stereo.
+- [CHECKS.md](CHECKS.md) records hashes, reproduction steps and limitations. The oak passed 66 game tests, 88 fitting and clearance layouts and 48 simulated Home eye views. Ten simulated solves on Hero and Pocket reached rack 11 with two deliveries and another in flight. The Hero scene used 97 draw calls for one eye. These are desktop results.
+- For a visual change run `node --test src/games/potions/*.test.js tests/potions-*.test.js` and `npm run build`. Before publishing run `npm test` and `npm run build`. Confirm the Pages deployment for the exact SHA. Keep one production scene.
+
+1. Get Quest 3 impressions of the first rack and after ten solves on the same wall. Inspect the bark, hollow, canopy and glass from the centre and both leans. Check sustained frame pacing and memory in the mature canopy.
+2. Test Pocket (0.60 × 0.40 m), Compact (1.10 × 0.66 m) and Hero (1.85 × 1.30 m). Watch the loaded bird on short walls, simultaneous seals, two-hand grip loss, colour overlap, undo and the full Home pull. Gameplay must keep advancing during harvest.
+3. Rank actual headset issues before changing art. Adjust surface contrast and leaf placement in Three.js. Consider sculpting overlapping plates only if the missing depth or silhouette remains visible in stereo. Preserve the sockets, fit and pouring clearance.
