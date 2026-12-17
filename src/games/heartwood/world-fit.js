@@ -4,7 +4,7 @@
 // the tree: the bird waits in the canopy high in the limbs and brings each orb
 // back to the right-hand limb, where it sinks into the bark.
 import { Vector3 } from 'three';
-import { limbPoint, placeTree } from './tree/shape.js';
+import { BAKED, placeTree } from './tree/shape.js';
 
 const BERTH = 3.9, BERTH_X = 1.54;
 
@@ -27,9 +27,9 @@ export function worldFit(w, h, place = placeTree()) {
   const height = Math.min(1.12 * width, .50 * h);
   const level = -.475 * h / height;
   const hole = new Vector3(BERTH_X * width, (level + .199) * height, -BERTH * depth);
-  // Perch on top of the right limb, part way out; roost high in its leaves.
-  const perch = place.toWall(limbPoint(1, .45).add(new Vector3(0, .14, 0)));
-  const roost = place.toWall(limbPoint(1, .92).add(new Vector3(-.05, .1, -.25)));
+  // Perch on top of the right limb, half way out; roost high in its leaves.
+  const perch = place.toWall(BAKED.LimbMid[1].clone().add(new Vector3(0, .13, 0)));
+  const roost = place.toWall(BAKED.LimbTip[1].clone().add(new Vector3(-.15, .12, -.2)));
   const anchors = {
     rightFlight: [.33 * w, .15 * h, -.086],
     leftFlight: [-.136 * w, .20 * h, .52 * hole.z - .09],
