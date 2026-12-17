@@ -1,0 +1,26 @@
+# Heartwood
+
+Kas's living-tree version of Potion Pour (2026-12-17), copied from Elixir Grove. Id `heartwood`, folder `src/games/heartwood/`, order 98. Never import from or edit `src/games/potions/` or `src/games/elixir-grove/`.
+
+## The idea (Kas)
+No world through the wall. The wall becomes ONE magical tree standing in the room; everything happens in front of it. Each potion that reaches the tree makes it "explode" with that potion's light, which drives the growth; the canopy and vines close round the player level by level until they are inside the tree. Neither real nor fake: magic. Bird destination doesn't matter yet.
+
+## Keep exactly as is (Kas likes these)
+- Room canopy and vines (`crown.js`, `ceiling-leaves.js`, `vines.js`, `vine-*.js`, `sap-current.js`), bottles + two-hand pour (`game.js`, `floating-rack.js`, `liquid-*.js`, `layout.js`, `levels.js`), orbs and birds (`harvest-*.js`, `couriers.js`, `finale.js`).
+- Window clipping was removed from the garden shaders (vines, sap, harvest art, wisps, receiving leaf): there is no window.
+
+## The tree (`tree/`)
+- `shape.js`: `TREE`/`ROOTS`/`LIMBS` = the bake contract (docs/briefs/heartwood-trunk.md). `placeTree(space)`: stands on the real floor, scale from ceiling height (.85-1.12), axis z = -.42*scale, squeezes limbs/roots behind (room gap) and beside (room box); `toWall()` mirrors the shader squeeze. `standInTrunk()`: code-built trunk to the same contract (COLOR_0 flow/part/branch, anchors). `rootGeometry` builds the feeder root to `soilPoint`.
+- `bark.js`: one shader. Stand-in: Voronoi bark plates + fissures per pixel; `BAKED` define uses albedo/normal/mask maps. Lighting in WALL space (`wallFromWorld`, updated in onBeforeRender). Bursts run along vertex flow (`FLOW_SPEED`), fissures widen and the bark swells at the front, the heart glows from within and lights its lips. `floorGlowMaterial`: additive pool on the floor.
+- `pulse.js`: `BURSTS` (3) slots in `magic.bursts` (rgb*strength, start time), `magic.afterglow` breath. Pure, tested.
+- `create-tree.js`: watches `magic.junction` (set by finale when a potion reaches the soil) -> big burst + `audio.treeSurge`; `deliver()` (bird's orb) -> half burst. `setLevel` -> curtain stage.
+- `curtain.js`: hanging vine strands around the player (110 strands, 2 leaves/node, one instanced draw). Grow with `gardenStage(level)` in spurts driven by bursts. Rules: never below `LOWEST` (1.15 m above floor), never within 40 deg of the view to the tree, clamped to the room box (hang along real walls).
+- `lighting.js` `WINDOW_LIGHT` now has `treeLight(p)` (burst shell racing out from `treeHeart` at 1.7 m/s + afterglow) and `throughLeaf()` (backlit glow + looking up into the canopy); used by vines, ceiling leaves and the curtain.
+- `world-fit.js`: courier perch on the right limb, roost in its leaves, `passX` keeps the bird round the trunk's right side.
+- Dev: `__heartwood.burst(hex,k)`, `.grow(k)` (show enclosure stage now), `.sendOrb(hex)`, `.sap(hex)`, `.state.tree`.
+
+## Waiting on
+- Antigravity's `heartwood-trunk.zip` (brief: docs/briefs/heartwood-trunk.md). When it arrives: put `trunk.glb` + PNGs in `art/`, load via `?url` (main thread), use the GLB mesh with `barkMaterial(magic, place, {albedo, normal, mask})` (sRGB albedo, linear others, flipY false), drop the stand-in, move the perch to `LimbMid_02` (+ top of limb) and the feeder root start to the nearest bark.
+
+## Tests
+`node --test src/games/heartwood/*.test.js tests/heartwood-*.test.js`, then `npm run build`. `world.test.js` covers tree placement (floor, ceiling, room), the stand-in contract, pulse slots, courier perch and curtain safety.
