@@ -32,7 +32,7 @@ function hidden(slots,x,y,z,targetY,targetZ) {
 }
 
 function reach(w,h,space,eye,scale,y) {
-  // Allow for the curled tip, and for the player to lean over the leaf.
+  // Leave room for the cradle and for the player to lean over the Heart.
   const cap=space?.scanned && Number.isFinite(space.z1) ? max(.05,space.z1-.146*scale-.028) : .42;
   const low=h>=.9 && Number.isFinite(space?.floorY) && Math.abs(space.floorY+h*.5)<.14;
   const fallback=min(cap,.055+.025*scale);
@@ -61,12 +61,13 @@ export function glassvineFit(w,h,space,eye) {
   const scale=min(.61*w,.91*h,.94);
   const y=-h*.5+.064*scale;
   const heart=new Vector3(0,y,reach(w,h,space,eye,scale,y));
-  const heel=heart.clone().addScaledVector(new Vector3(-.155,-.0114,0),scale);
+  const heel=heart.clone().addScaledVector(new Vector3(0,-.047,.049),scale);
   const soil=soilPoint(w,h);
   const side=min(.365*w,.49);
   const floor=-h*.5;
   const stalk=new CatmullRomCurve3([
     heel,
+    heart.clone().addScaledVector(new Vector3(-.135,-.026,.029),scale),
     new Vector3(-side*.74,floor+.036*scale,heart.z+.006*scale),
     new Vector3(-side,floor+.034*scale,heart.z*.57),
     new Vector3(-side*.97,floor+.042*scale,.002),

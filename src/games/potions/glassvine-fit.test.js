@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Box3, DoubleSide, Line3, Mesh, MeshBasicMaterial, Ray, Raycaster, Vector3 } from 'three';
 import { glassvineFit, shootBase } from './glassvine-fit.js';
 import { windowGeometry } from './wizard-window.js';
-import { leafGeometry } from './receiving-leaf.js';
+import { heartGeometry } from './glassvine-heart.js';
 import { computeRackLayout } from './layout.js';
 import { wetlandFit } from './wetlands/passage.js';
 import { gardenPaths } from './vines.js';
@@ -13,7 +13,7 @@ const standard=[[.6,.4],[1.1,.66],[1.85,1.3]];
 const openings=[...standard,[1.2,1.2],[1.5,1.5],[1.8,1.8],[.6,1.8],[.7,1.6],[.819,.639],[.82,.639],[.82,.64],
   [1.18,1.3],[1.34,.92],[2.8,.4],[2.8,1.8]];
 
-test('the window, receiving leaf and stalk clear the jet, courier approach and glass through the whole opening stroke',()=>{
+test('the window, Heart and stalk clear the jet, courier approach and glass through the whole opening stroke',()=>{
   for(const [w,h] of openings) {
     for(const plant of [glassvineFit(w,h),glassvineFit(w,h,
       {floorY:-h/2,scanned:true,z1:1.6},new Vector3(0,1.6-h/2,1.2))]) {
@@ -32,7 +32,7 @@ test('the window, receiving leaf and stalk clear the jet, courier approach and g
             new Vector3(x+r,y+.142*scale,z+r)));
         });
       }
-      for(const geo of [leafGeometry(plant),windowGeometry(w,h)]) {
+      for(const geo of [heartGeometry(plant),windowGeometry(w,h)]) {
         const {position,release}=geo.attributes;
         const p=new Vector3(),dp=new Vector3(),bounds=new Box3();
         for(let i=0;i<geo.index.count;i+=3) {
@@ -52,7 +52,7 @@ test('the window, receiving leaf and stalk clear the jet, courier approach and g
   }
 });
 
-test('the floating rows leave both eyes a view of the leaf and falling jet',()=>{
+test('the floating rows leave both eyes a view of the Heart and falling jet',()=>{
   for(const [w,h] of openings) {
     const {heart}=glassvineFit(w,h);
     for(const eyeY of [0,.12,.22]) for(let n=3;n<=8;n++) {
@@ -99,12 +99,12 @@ test('floor fit protects the first 8 cm of pour for both eyes without moving the
   }
 });
 
-test('the leaf stays above the sill and respects a shallow scan or raised opening',()=>{
+test('the Heart stays above the sill and respects a shallow scan or raised opening',()=>{
   const eye=new Vector3(0,.85,1.2);
   for(const [w,h] of openings) for(const raised of [0,.56]) {
     const plant=glassvineFit(w,h,{scanned:true,z1:.31,floorY:-h/2-raised},eye);
     if(raised) assert.ok(plant.heart.z<=.08);
-    const g=leafGeometry(plant),{position,release}=g.attributes;
+    const g=heartGeometry(plant),{position,release}=g.attributes;
     for(let i=0;i<position.count;i++) for(const t of [0,1]) {
       const z=position.getZ(i)+t*release.getZ(i);
       if(z<0) continue;
@@ -114,11 +114,11 @@ test('the leaf stays above the sill and respects a shallow scan or raised openin
   }
 });
 
-test('both eyes can see the handoff past the leaf and its stalk',()=>{
+test('both eyes can see the handoff past the Heart and its stalk',()=>{
   const material=new MeshBasicMaterial({side:DoubleSide});
   for(const [w,h] of standard) {
     const {perch}=wetlandFit(w,h).destination;
-    const plants=new Mesh(leafGeometry(glassvineFit(w,h)),material);
+    const plants=new Mesh(heartGeometry(glassvineFit(w,h)),material);
     for(const lean of [-.28,0,.28]) for(const eye of [-.032,.032]) for(const z of [1.1,1.55]) {
       const origin=new Vector3(lean+eye,.12,z);
       const toward=perch.clone().sub(origin);
@@ -130,7 +130,7 @@ test('both eyes can see the handoff past the leaf and its stalk',()=>{
   material.dispose();
 });
 
-test('each dose travels from the leaf through one shared soil joint to the pendant on one clock',()=>{
+test('each dose travels from the Heart through one shared soil joint to the pendant on one clock',()=>{
   for(const [w,h] of openings) for(const {side,shoots} of gardenPaths(w,h)) {
     const {heel,soil}=glassvineFit(w,h);
     for(const {route,path} of shoots) {

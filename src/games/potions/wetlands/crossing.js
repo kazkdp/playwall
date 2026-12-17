@@ -31,9 +31,9 @@ export function bankDetails(b,level,random) {
         // Bury the lower ring, especially on the steep water side
         // of limestone shelves. Keep the irregular top silhouette.
         const baseY=j===0 ? -.38*rx : 0;
-        const face=leaf ? .32+.62*h-.39*dx+.14*dz : .07+.72*h-.41*dx-.03*dz;
+        const face=leaf ? .32+.62*h+.39*dx-.14*dz : .07+.72*h+.41*dx-.03*dz;
         const sun=cap ? 1 : min(1,max(0,face));
-        const col=leaf ? 0xfff4cc : 0xcbd1d3;
+        const col=leaf ? 0xe6bbbc : 0xecbea9;
         const k=b.pt([x+rx*(px+skew*h),y+ry*py+baseY,z+rz*pz],col,lit*(.58+.61*sun));
         // Cooler lower faces and seams in the limestone.
         const shadow=1-sun;
@@ -46,7 +46,7 @@ export function bankDetails(b,level,random) {
         if(!cap) b.idx.push(k,next-1,next);
       }
     }
-    shadows.push({x:x+.32*rx,z:z-.14*rz,rx:2.18*rx,rz:2.06*rz,dark:.84});
+    shadows.push({x:x-.58*rx,z:z+.36*rz,rx:2.18*rx,rz:2.06*rz,dark:.84});
   }
 
   function ledge([x,y,z],r,tall=.58) {
@@ -55,24 +55,14 @@ export function bankDetails(b,level,random) {
     // grass between the big grouped outcrops.
     if(r>.15) {
       form('slab',[x+.56*r,y-.18*r,z+.59*r],.61*r,.26*r,.44*r,.91);
-      form('shrub',[x+.49*r,y+.53*tall*r,z-.41*r],.59*r,.38*r,.46*r);
+
     }
   }
 
   function hedge([x,y,z],size,spire=false) {
-    // One painted crown per distant clump. Staggered groups read as
-    // little woods against a field, without modelling the hidden lobes.
-    if(z< -8 && !spire) {
-      form('shrub',[x,y+.18*size,z],size,.62*size,.81*size,1.1,5);
-      return;
-    }
-    if(spire) {
-      form('spire',[x,y+.80*size,z],.364*size,1.12*size,.37*size,1.04,6);
-      return;
-    }
-    form('shrub',[x,y+.26*size,z],size,.76*size,.87*size);
-    form('shrub',[x-.53*size,y+.39*size,z+.27*size],.69*size,.54*size,.66*size,1.12,6);
-    form('shrub',[x+.52*size,y+.11*size,z+.34*size],.62*size,.46*size,.58*size,.92,5);
+    // Small, distant copses and narrow cypresses only.
+    if(spire) form('spire',[x,y+.80*size,z],.31*size,1.12*size,.33*size,1,6);
+    else form('shrub',[x,y+.18*size,z],size,.62*size,.81*size,1,5);
   }
 
   function bridge() {

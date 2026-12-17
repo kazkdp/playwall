@@ -10,7 +10,7 @@ import { couriers } from './couriers.js';
 
 export function createFinale(parent,w,h,space,audio,rack,setGrabbable,wetlands) {
   const magic=rack.gardenUniforms, fit=rack.fit;
-  const art=harvestArt(parent,magic);
+  const art=harvestArt(parent,{...magic,panorama:wetlands.panorama,panoramaReady:wetlands.panoramaReady});
   const seat=magic.heartCentre.value;
   const flower=orchardFlower(art,seat,magic);
   const courier=couriers(art,flower,w,h,space,magic,fit);
@@ -54,6 +54,7 @@ export function createFinale(parent,w,h,space,audio,rack,setGrabbable,wetlands) 
   art.install();
   function update(dt) {
     harvest.update(dt,events,magic.pouring.value || magic.focus.value>.58);
+    wetlands.delivered.value=harvest.count;
     art.begin();
     const t=magic.time.value;
     const flying=harvest.flights[0];
@@ -86,6 +87,7 @@ export function createFinale(parent,w,h,space,audio,rack,setGrabbable,wetlands) 
       if(feed) {
         const d=branch.route.pulseAt(elapsed);
         if(elapsed>=SOIL_TIME && !feed.litSoil) {
+          magic.previousJunction.value.copy(magic.junction.value);
           magic.junction.value.set(dye.r,dye.g,dye.b,t-(elapsed-SOIL_TIME));
           feed.litSoil=true;
         }

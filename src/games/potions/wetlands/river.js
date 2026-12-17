@@ -1,6 +1,6 @@
 import {DoubleSide,Float32BufferAttribute,Mesh,ShaderMaterial} from 'three';
 import {clip,localEye} from './sky.js';
-import {Landscape,INK} from './pigment.js';
+import {Landscape,INK,veinLight} from './pigment.js';
 import {course,INLET,BRIDGE,DECK,DECK_DROP,ARCH_RADIUS,ARCH_RISE,SPRING_LINE,EXIT} from './course.js';
 
 // Share stations with both banks, including the disappearing turn past
@@ -40,6 +40,11 @@ export function river(parent,params,shadows,shore) {
       attribute vec3 dye,bed;
       varying vec3 wp,eye,shade,stream,contact;
       varying vec2 arch,paper;
+      varying float sunOffset;
+      varying vec3 reflected;
+      ${veinLight}
+      uniform vec2 sunset;
+      uniform vec4 crossing;
       uniform mat4 hull;
       void main(){
         ${localEye}
@@ -47,6 +52,15 @@ export function river(parent,params,shadows,shore) {
         stream=bed;
         shade=dye;
         float d=-wp.z;
+        // Sight each eye along the same ray as the painted sun.
+        sunOffset=wp.x-mix(eye.x,sunset.x,(d+eye.z)/(sunset.y+eye.z));
+        // Carry the pulse across the shallows and follow the bells uphill.
+        float t=clamp((d-crossing.y)/max(.1,crossing.w-crossing.y),0.,1.);
+        float lag=mix(.20,.42,t)+.177*max(0.,d-crossing.w);
+        float trail=1.-smoothstep(.0,.49,abs(wp.x-mix(crossing.x,crossing.z,t)));
+        trail=mix(trail,smoothstep(.46,.94,-bed.x),smoothstep(crossing.w-.18,crossing.w+.12,d));
+        trail*=smoothstep(crossing.y-.14,crossing.y+.04,d)*(1.-smoothstep(6.8,7.45,d));
+        reflected=sap(lag)*trail;
         // Turn the stationary wash in the shade beneath the arch.
         float sheet=min(d,2.*${BRIDGE}-d);
         paper=vec2(.47+.115*wp.x+.115*bed.x,
@@ -72,6 +86,8 @@ export function river(parent,params,shadows,shore) {
       uniform vec3 ferry,drink;
       varying vec3 shade,stream,contact;
       varying vec2 arch,paper;
+      varying float sunOffset;
+      varying vec3 reflected;
       void main(){
         edge();
         float d=-wp.z,u=stream.x;
@@ -86,6 +102,8 @@ export function river(parent,params,shadows,shore) {
         base=mix(base,vec3(.105,.435,.51),.31-.25*shoal);
         base+=shoal*(vec3(.118,.089,-.016)+stones*vec3(.67,.47,.21));
         base=mix(base,vec3(.077,.315,.28),side*.38);
+
+        base=base*vec3(.63,.65,.81)+vec3(.032,.02,.063);
 
         // Constant u follows a streamline. Subtract phase so both
         // sets of strokes travel towards increasing distance, with
@@ -104,12 +122,16 @@ export function river(parent,params,shadows,shore) {
         float rim=1.-smoothstep(.024,.11,abs(h-top));
         float stone=smoothstep(bottom-.07,bottom+.025,h)*(1.-smoothstep(top,top+.08,h));
         base=mix(base,vec3(.72,.64,.42),bridge*(.29*stone+.19*rim));
-        base+=vec3(.085,.124,.109)*ripple+vec3(.48,.51,.41)*glint*(1.-.65*shoal);
+        float sun=abs(sunOffset+.58*ripple+.16*stones);
+        float path=1.-smoothstep(.035,.69,sun);
+        base+=vec3(.12,.135,.149)*ripple+vec3(.29,.34,.39)*glint*(1.-.65*shoal);
+        base+=vec3(1.,.59,.18)*path*(.24+.83*smoothstep(-.018,.22,ripple));
+        base+=reflected*(.43+.77*glint+.52*ripple);
         float edgeShade=max(smoothstep(.86,1.03,abs(u)),1.-smoothstep(.0,.24,stream.z));
         base*=shade*mix(vec3(1.),vec3(.46,.62,.65),edgeShade);
         base*=1.-.59*contact.z*max(0.,1.-dot(contact.xy,contact.xy));
         base+=drink*max(0.,1.-length(wp.xz-ferry.xz)*2.)*.27;
-        vec3 air=vec3(.62,.79,.76);
+        vec3 air=vec3(.63,.46,.55);
         gl_FragColor=vec4(mix(base,air,.87*smoothstep(5.,12.,d)),1.);
       }`,
   });

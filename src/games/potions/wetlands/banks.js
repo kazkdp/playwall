@@ -1,5 +1,6 @@
 // The first few centimetres and the far hills see the same sunlight.
 // Bake the broad washes into the grid, leave fine detail to the painting.
+import { glassvineMeadow } from './lanterns.js';
 import { rng } from './sky.js';
 import { ground, shelfDepth, shelfRise, soilPoint } from './meadow.js';
 import { BRIDGE, EXIT, course } from './course.js';
@@ -31,9 +32,9 @@ export function banks(parent,params,grassReach=0) {
   function paint(p,light,wet=0) {
     const s=sun(p);
     const k=b.pt(p,0xffffff,light);
-    b.rgb[3*k]*=(.54+.88*s)*(1-.38*wet);
-    b.rgb[3*k+1]*=(.69+.51*s)*(1-.41*wet);
-    b.rgb[3*k+2]*=(.95-.14*s)*(1-.13*wet);
+    b.rgb[3*k]*=(.58+.74*s)*(1-.38*wet);
+    b.rgb[3*k+1]*=(.61+.43*s)*(1-.41*wet);
+    b.rgb[3*k+2]*=(1.10-.35*s)*(1-.13*wet);
     return k;
   }
   // Roll the turf into the channel. Never open a gap behind the near
@@ -163,15 +164,7 @@ export function banks(parent,params,grassReach=0) {
     for(const d of [2.6,3.3,5.1,6.26]) for(let i=0;i<4;i++) {
       ledge(hillside(side,d+.31*random(),.05+.11*random()),.026+.081*random()**2);
     }
-    // Groups of foliage separate the banks in stereo. Tall silhouettes
-    // frame the bridge, leaving the mountain pass open in the centre.
-    for(const [d,r,s] of [[3.49,1.92,.415],[4.81,.84,.285],[5.18,1.82,.55],
-      [6.57,.69,.31],[7.36,1.17,.406],[8.26,1.88,.41]]) {
-      const offset=side<0?-.52:.16;
-      for(let i=0;i<4;i++) {
-        hedge(hillside(side,d+offset+.54*random(),r+.81*random()),s*(.54+.64*random()));
-      }
-    }
+    // The slopes stay open between groups of tall cypresses.
     const trees=side<0 ? [[5.3,2.24,.47,2],[6.98,1.31,.56,3],[8.25,.88,.367,2]]
       : [[5.58,2.09,.40,2],[6.81,.79,.48,3],[7.18,1.8,.58,2],[8.25,2.26,.385,2]];
     for(const [d,r,s,n] of trees) {
@@ -270,6 +263,7 @@ export function banks(parent,params,grassReach=0) {
     const x=edgeX(random()),t=.07+.89*random();
     grass(verge(x,t),min(.036,.22*grassReach)*(.41+.54*random())*(1-.46*t)/scale.y,j%18===0);
   }
+  glassvineMeadow(b,params,shelf,hillside,shore,soil);
   installLandscape(parent,b,params,soil);
   river(parent,params,shadows,shore);
 }

@@ -1,7 +1,7 @@
 // The orchard owns the courier. All scenery and reflections use one
 // wall-local frame and clock, independent of the current rack.
 import { Color, Group, Matrix4, MirroredRepeatWrapping, Sphere, TextureLoader, Vector2, Vector3 } from 'three';
-import valleyUrl from '../art/blue-pass.webp?url';
+import valleyUrl from '../art/sunset-pass.webp?url';
 import fieldUrl from '../art/wild-meadow.webp?url';
 import swatchUrl from '../art/riverbank.webp?url';
 import { windowFit } from '../glassvine-fit.js';
@@ -19,6 +19,8 @@ export function createWetlands(stage, width, height, magic) {
   const {span,rise,top}=windowFit(width,height);
   const params = {
     metric: { value: scale },
+    season:magic.season, previous:magic.previousJunction, delivered:{value:0},
+    sunset:{value:new Vector2()},
     frame: { value: null },
     aperture: { value: new Vector3(span/width,top/height,rise/height) },
     front: magic.front, wind: magic.wind, junction: magic.junction, time: magic.time,
@@ -65,7 +67,7 @@ export function createWetlands(stage, width, height, magic) {
 
   let disposed = false;
   return {
-    root,
+    root,delivered:params.delivered,panorama:params.painting,panoramaReady:params.paintingReady,
     deliver: journey.deliver,
     recall: journey.recall,
     update(dt) {

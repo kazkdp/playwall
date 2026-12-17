@@ -4,6 +4,8 @@ import { Color, Group, DoubleSide, Matrix4, Mesh, MeshBasicMaterial, Raycaster, 
 import { wetlandFit, passage } from './wetlands/passage.js';
 import { BRIDGE, course, ARCH_RADIUS, archHeight } from './wetlands/course.js';
 import { banks } from './wetlands/banks.js';
+import { LANTERN } from './wetlands/pigment.js';
+import { soilPoint } from './wetlands/meadow.js';
 import { updateHomeView } from './room-garden.js';
 import { computeRackLayout, rippleY } from './layout.js';
 
@@ -30,6 +32,42 @@ test('rack follows both dimensions, preserving glass, grab targets and Home clea
         // Project the glass outward to the pull plane from a centred eye.
         assert.ok((x+.0345*scale)*(.88-.055)/(.88-z)<=w/2+.045-.062);
       }
+    }
+  }
+});
+
+test('the valley shoot joins the room stem and meets its reflection on both banks',()=>{
+  for(const [w,h] of openings) {
+    const {scale,level}=wetlandFit(w,h),group=new Group();
+    const params={level:{value:level},metric:{value:scale},size:{value:{x:w/scale.x,y:h/scale.y}}};
+    banks(group,params);
+    const land=group.getObjectByName('Glassvine meadow and stone crossing');
+    const water=group.getObjectByName('Glassvine river');
+    const {position,wash}=land.geometry.attributes;
+    const crossing=water.material.uniforms.crossing.value;
+    assert.ok(crossing.w>crossing.y && crossing.y>0);
+    // Find the centre of the ribbon at each timed junction. Petals
+    // and the two continuous runners share a single indexed draw.
+    function joint(delay) {
+      const p=new Vector3();
+      let n=0;
+      for(let i=0;i<wash.count;i++) {
+        if(wash.getZ(i)!==LANTERN || Math.abs(wash.getX(i)-delay)>1e-5 ||
+          Math.abs(wash.getY(i)-.9)>1e-5) continue;
+        p.add(new Vector3().fromBufferAttribute(position,i));
+        n++;
+      }
+      assert.equal(n,2);
+      return p.multiplyScalar(.5);
+    }
+    assert.ok(joint(0).multiply(scale).distanceTo(soilPoint(w,h))<1e-5);
+    assert.ok(joint(.2).distanceTo(new Vector3(crossing.x,level,-crossing.y))<1e-5);
+    const far=joint(.42);
+    assert.ok(Math.hypot(far.x-crossing.z,far.z+crossing.w)<1e-5);
+    assert.ok(Math.abs(far.y-level)*scale.y<.04);
+    for(const mesh of group.children) {
+      mesh.geometry.dispose();
+      mesh.material.dispose();
     }
   }
 });

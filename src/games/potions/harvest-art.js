@@ -110,7 +110,7 @@ export function harvestArt(parent,magic) {
             v=vec3(.046*radius*position.x,-.085-.0414*cos(theta),.046*radius*position.z);
           #endif
           local=(instanceMatrix*vec4(v,1.)).xyz;
-          #ifdef ATLAS
+          #if defined(ATLAS) || defined(BEAD)
             // Keep the sun fixed in wall space as the headset turns.
             mat3 m=mat3(instanceMatrix);
             vec3 stretch=vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]));
@@ -142,6 +142,10 @@ export function harvestArt(parent,magic) {
         uniform vec2 wallSize;
         uniform float time;
         uniform sampler2D atlas;
+        #ifdef BEAD
+          uniform sampler2D panorama;
+          uniform float panoramaReady;
+        #endif
 
         void main(){
           if(inHomeView()) discard;
@@ -149,7 +153,7 @@ export function harvestArt(parent,magic) {
             vec2 hit=mix(eye.xy,local.xy,eye.z/max(.001,eye.z-local.z));
             if(eye.z<=0. || any(greaterThan(abs(hit),wallSize*.5))) discard;
           }
-          #ifdef ATLAS
+          #if defined(ATLAS) || defined(BEAD)
             vec3 N=normalize(n), V=normalize(eye-local);
           #else
             vec3 N=normalize(n), V=normalize(-toFragment);
@@ -204,11 +208,22 @@ export function harvestArt(parent,magic) {
             c+=paint*(.12+.24*meniscus)*smoothstep(.67,1.,st.y);
           #endif
           #ifdef BEAD
-            float glint=max(0.,dot(N,normalize(V+vec3(-.54,.8,.34))));
-            float rim=pow(edge,2.);
-            c=paint*(.42+.73*sun+.29*value)+vec3(.04,.17,.22)*rim;
-            c+=vec3(.53,.86,1.)*(.72*rim+.19*pow(glint,7.));
-            c+=vec3(1.,.99,.86)*1.4*pow(glint,84.);
+            // Refract the valley painting around the bulb. Use a
+            // wall-space up vector so the pass stays level in stereo.
+            vec3 right=normalize(vec3(V.z,0.,-V.x)+vec3(.0001,0.,0.));
+            vec2 globe=vec2(dot(N,right),dot(N,cross(V,right)));
+            float spiral=sin(15.*st.y+5.*globe.x-4.2*time);
+            vec2 look=vec2(.5,.54)+globe*vec2(.42,.50)+vec2(.012,.023)*spiral*value;
+            vec3 pass=texture2D(panorama,clamp(look,.015,.985)).rgb;
+            float lens=panoramaReady*(1.-smoothstep(.31,.76,edge))*(1.-smoothstep(.47,.86,st.y));
+            float rim=edge*edge;
+            float glint=max(0.,dot(N,normalize(V+vec3(.64,.55,.15))));
+            c=paint*(.28+.55*rim+.24*value);
+            c=mix(c,pass*pass*(.81-.27*value)+paint*.076,.94*lens);
+            c+=pow(max(spiral,0.),6.)*paint*(.08+.36*value);
+            c+=(vec3(.38,.71,1.)+.8*paint)*rim;
+            c+=vec3(1.,.96,.84)*(1.37*pow(glint,104.)+.11*pow(glint,9.));
+            c+=paint*(.43+value)*smoothstep(.65,1.,st.y);
           #endif
           #ifdef NECTAR
             float wave=sin(35.*st.y-time*6.+1.7*sin(12.57*st.x+time));

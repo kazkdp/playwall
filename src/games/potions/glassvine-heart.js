@@ -1,16 +1,16 @@
-// The blade, its petiole and the flowering junction share a draw. The
-// blade curls around a fixed drinking groove, the stem around a fixed path.
+// Three curling calyx arms, fine gold orbits, stem and bellflowers
+// share a draw. The suspended liquid is part of the harvest batch.
 import {
-  BufferGeometry, CatmullRomCurve3, Color, DoubleSide, Float32BufferAttribute,
+  AdditiveBlending, BufferGeometry, CatmullRomCurve3, Color, DoubleSide, Float32BufferAttribute,
   Mesh, ShaderMaterial, Vector3,
 } from 'three';
 import { HOME_FRAGMENT, HOME_VERTEX } from './room-garden.js';
 import { SUN_DIRECTION } from './lighting.js';
 
-const {PI,sin,cos,pow,abs,max}=Math,tau=2*PI;
+const {PI,sin,cos,pow}=Math,tau=2*PI;
 const up=new Vector3(0,1,0);
 
-export function leafGeometry({heart,scale,stalk,soil}) {
+export function heartGeometry({heart,scale,stalk,soil}) {
   const xyz=[],opening=[],ink=[],st=[],idx=[];
   const tone=new Color();
   const lime=new Color(0xaacb39),cream=new Color(0xfff2c7);
@@ -28,20 +28,39 @@ export function leafGeometry({heart,scale,stalk,soil}) {
     }
   }
 
-  // Scalloped shoulders behind the bead. The central rib lies exactly on
-  // the first path knot at t=0 and the jet at t=1/2.
-  patch(32,42,0,0,(u,t)=>{
-    const a=2*u-1,s=abs(a), wave=sin(t*PI),r=t*2-1;
-    const width=pow(wave,.64)*(1.25-.66*t)*(1+.039*sin(34*t+2*a));
-    const x=.155*r-.041*s*s*width*(1-t)+.014*t**8;
-    const z=.132*a*width+.018*t**6;
-    const lift=.008*r*r+.023*t**7+.042*s*s*wave+.004*sin(31*t+a*3)*s**3;
-    const pose=b=>new Vector3(x,-.013+(lift-z*.14+.028*b*s*s*wave)*Math.min(1,.2+1.05*s),z*(1-.24*b*s))
-      .multiplyScalar(scale).add(heart);
-    tone.setHex(0x286b3d).lerp(lime,.19+.42*t+.3*s*s)
-      .multiplyScalar((.88+.17*cos(13*t+2*a))*(1-.19*a));
-    return [pose(0),tone,pose(1)];
-  });
+  // Lean the cradle back into the window: from a standing view the
+  // outline stays open around the droplet. Its foot is sap distance zero.
+  const point=([x,y,z])=>new Vector3(x,y,z).multiplyScalar(scale).add(heart);
+  const arms=[
+    [[-.056,-.032,.041],[-.098,.024,.005],[-.109,.051,-.042],
+      [-.072,.078,-.072],[-.059,.09,-.065],[-.072,.093,-.058]],
+    [[.056,-.032,.044],[.085,.013,.017],[.119,.045,-.017],
+      [.105,.073,-.055],[.081,.084,-.062]],
+    [[.052,-.032,.019],[.081,-.002,-.037],[.055,.028,-.085],
+      [.006,.061,-.103],[-.023,.073,-.094]],
+  ];
+  for(const [j,arm] of arms.entries()) {
+    const curve=new CatmullRomCurve3([stalk.getPointAt(0),...arm.map(point)]);
+    const frame=curve.computeFrenetFrames(28,false);
+    patch(10,28,0,j,(u,t)=>{
+      const i=Math.round(t*28),a=tau*u+3.7*t;
+      const r=(.012*(1-t)**.75+.0038*sin(PI*t)**2+.004*sin(PI*t**8)+.0006)*scale;
+      const p=curve.getPointAt(t).addScaledVector(frame.normals[i],r*cos(a))
+        .addScaledVector(frame.binormals[i],r*1.28*sin(a));
+      tone.setHex(0x16704f).lerp(lime,.25+.47*t).lerp(cream,t**6);
+      const q=p.clone().addScaledVector(new Vector3(j===0?-.014:.013,.008,-.009),scale*t*t);
+      return [p,tone,q];
+    });
+  }
+  // Hairline ellipses with staggered inclinations. The bright points
+  // travel on these very same curves in the fragment shader.
+  for(const side of [-1,1]) {
+    patch(4,64,4,side,(u,t)=>{
+      const a=tau*t, r=.078+.0012*cos(tau*u);
+      return [point([r*cos(a),.011+side*.028*cos(a)+.0012*sin(tau*u),
+        .006+.061*sin(a)+side*.014*cos(a)]),tone.setHex(0xffb434)];
+    });
+  }
 
   function tube(curve,radius,rings) {
     const frames=curve.computeFrenetFrames(rings,false);
@@ -101,7 +120,7 @@ export function leafGeometry({heart,scale,stalk,soil}) {
   return geo;
 }
 
-export function plantLeaf(room,plant,magic) {
+export function plantHeart(room,plant,magic) {
   const mat=new ShaderMaterial({
     uniforms:{...magic},side:DoubleSide,
     vertexShader:`
@@ -119,9 +138,9 @@ export function plantLeaf(room,plant,magic) {
         float open=smoothstep(0.,.32,age)*(1.-smoothstep(1.9,3.1,age));
         wave=smoothstep(-.02,.22,impactAge)*(1.-smoothstep(1.52,2.34,impactAge));
         float bend=.07+.05*sin(2.1*time)+.83*wave;
-        vec3 p=position+release*(organ.z>2.5 ? open : bend);
+        vec3 p=position+release*(organ.z==3. ? open : bend);
         pigment=tint;
-        if(organ.z>2.5) pigment=mix(tint*.54,junction.rgb*(.42+.88*organ.y)+.39*tint,open);
+        if(organ.z==3.) pigment=mix(tint*.54,junction.rgb*(.42+.88*organ.y)+.39*tint,open);
         local=p;
         n=normal;
         ray=-(modelViewMatrix*vec4(p,1.)).xyz*mat3(modelViewMatrix);
@@ -131,6 +150,7 @@ export function plantLeaf(room,plant,magic) {
       ${HOME_FRAGMENT}
       uniform vec2 wallSize;
       uniform vec3 nectarLight;
+      uniform float time,impactAge;
       varying vec3 pigment,n,ray,local;
       varying vec4 pattern;
       varying float wave;
@@ -146,7 +166,20 @@ export function plantLeaf(room,plant,magic) {
         float rim=1.-max(0.,dot(N,V));
         float sun=max(0.,dot(N,${SUN_DIRECTION}));
         vec3 c=pigment*(.67+.7*sun);
-        if(pattern.z<.5 || abs(pattern.z-2.)<.5) {
+        if(pattern.z>3.5) {
+          float knot=pow(.5+.5*cos(31.416*t+pattern.w*2.4*time),18.);
+          c=pigment*(.52+2.*knot)+vec3(.9,.65,.28)*knot+nectarLight*.26*wave;
+        } else if(pattern.z<1.5) {
+          float stripe=cos(6.283*pattern.x);
+          float glint=pow(max(0.,dot(reflect(-V,N),normalize(vec3(.58,.76,.34)))),18.);
+          c*=.42+.39*sun+.29*stripe;
+          c+=vec3(1.,.59,.12)*(smoothstep(.66,1.,stripe)+.94*rim*rim);
+          c+=vec3(1.,.88,.64)*glint;
+          // At impact light runs from each tip to the heel. The actual
+          // sap packet takes over from there, including any queue delay.
+          float pulse=1.-smoothstep(.0,.32,abs(1.-t-impactAge*4.9));
+          if(pattern.z<.5) c+=nectarLight*(.19+pulse*.64+wave)*smoothstep(.22,.99,-stripe);
+        } else if(abs(pattern.z-2.)<.5) {
           float aa=fwidth(s);
           float rib=1.-smoothstep(.008,.038+aa,s);
           float q=7.*t-.78*s-.34*s*s+.065*sin(12.*s+8.*t);
@@ -155,16 +188,69 @@ export function plantLeaf(room,plant,magic) {
           float edge=smoothstep(.91-aa,1.,s);
           c*=.84+.12*sin(q*6.283)+.28*rim;
           c+=vec3(.64,.43,.071)*(rib*.51+.14*fine+.86*edge+.19*rim);
-          if(pattern.z<.5){
-            float vein=(rib*1.72+fine*.41+.12)*(1.-smoothstep(.46,.83,t));
-            c+=nectarLight*wave*vein;
-          }
         } else c+=vec3(.17,.12,.025)*rim*rim;
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }`,
   });
-  const mesh=new Mesh(leafGeometry(plant),mat);
-  mesh.name='Glassvine, drinking leaf and bellflowers';
+  const mesh=new Mesh(heartGeometry(plant),mat);
+  mesh.name='Heart of the Glassvine';
   room.add(mesh);
+  caustics(room,plant,magic);
+}
+
+// A tiny view-facing corona and a pool of refracted light only where a
+// floor meets the arch. No screen-sized pass or light on a guessed floor.
+function caustics(room,{heart,scale},magic) {
+  const floor=magic.floorY.value;
+  const onFloor=Math.abs(floor+.5*magic.wallSize.value.y)<.045;
+  const xyz=[],index=[];
+  for(let layer=0;layer<=(onFloor?1:0);layer++) {
+    const i=xyz.length/3;
+    for(const y of [-1,1]) for(const x of [-1,1]) xyz.push(x,y,layer);
+    index.push(i,i+1,i+2,i+2,i+1,i+3);
+  }
+  const g=new BufferGeometry();
+  g.setAttribute('position',new Float32BufferAttribute(xyz,3));
+  g.setIndex(index);
+  const m=new ShaderMaterial({
+    uniforms:{time:magic.time,home:magic.home,homeReach:magic.homeReach,
+      centre:{value:heart},footprint:{value:scale},ground:magic.floorY,nectarLight:magic.nectarLight},
+    blending:AdditiveBlending,transparent:true,side:DoubleSide,depthWrite:false,forceSinglePass:true,
+    vertexShader:`
+      ${HOME_VERTEX}
+      uniform vec3 centre;
+      uniform float footprint,ground;
+      varying vec3 uvw;
+      void main() {
+        uvw=position;
+        vec4 p=modelViewMatrix*vec4(centre,1.);
+        if(position.z>.5) {
+          vec3 floorPoint=vec3(centre.x,ground+.003,centre.z)+footprint*vec3(.196*position.x,0.,.122*position.y);
+          p=modelViewMatrix*vec4(floorPoint,1.);
+        } else p.xy+=position.xy*.133*footprint;
+        gl_Position=gardenProjection(p);
+      }`,
+    fragmentShader:`
+      ${HOME_FRAGMENT}
+      varying vec3 uvw;
+      uniform vec3 nectarLight;
+      uniform float time;
+      void main(){
+        if(inHomeView()) discard;
+        float r=length(uvw.xy);
+        float f=1.-smoothstep(.05,1.,r);
+        if(uvw.z>.5) {
+          float a=atan(uvw.y,uvw.x+.0001);
+          float ray=sin(a*9.+1.3*sin(5.*a+time)+5.*r);
+          float lace=1.-smoothstep(.01,.074,abs(r-.53-.11*ray));
+          f*=.18+.63*lace+.64*pow(max(0.,ray),8.);
+        } else f*=.16*f;
+        gl_FragColor=vec4(nectarLight+vec3(.04,.13,.31),f);
+      }`,
+  });
+  const glow=new Mesh(g,m);
+  glow.frustumCulled=false;
+  glow.name='Light through the Heart';
+  room.add(glow);
 }

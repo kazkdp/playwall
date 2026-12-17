@@ -1,9 +1,9 @@
-// Window light is authored in wall metres. Use one field for the receiving leaf,
+// Window light is authored in wall metres. Use one field for the Heart,
 // foliage and airborne petals. Keep the SDK lights and environment on PBR materials.
 import { Vector2, Vector3 } from 'three';
 
 // Same wall-local direction for leaf faces, reeds and flowers.
-export const SUN_DIRECTION='vec3(-.58,.716,.388)';
+export const SUN_DIRECTION='vec3(.58,.716,.388)';
 
 // A slow moving gap in the upper foliage. Sample on vertices, never per eye.
 export const CANOPY_LIGHT = /* glsl */ `

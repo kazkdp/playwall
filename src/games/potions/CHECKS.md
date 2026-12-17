@@ -10,7 +10,16 @@ npm test
 npm run build
 ```
 
-## River inlet, distant banks and side views
+## Golden twilight and the Heart of the Glassvine
+
+- Two internal desktop WebGL2 views checked the standing perspective on a 1.5 m square. During the cyan pour, colour reached the room vine, bells and water. The virtual glow and floor pattern need testing against real passthrough.
+- The geometry suite sweeps the opening arms, orbits and stalk past the jet, parked glasses and courier. It also checks the new shoot against the soil point and the water reflection on both banks across ten walls. A separate loaded skiff sweep cleared the landscape on nine walls.
+- A thin strip of turf escaped the opening at floor height with multisampling. On the reference square, scissored WebGL2 queries found landscape pixels outside the sill in 12 of 12 regions before tightening the clip and zero afterward. Both edges, both eyes and three lateral positions were sampled.
+- Ten simulated setups kept the Heart and painting stationary over 400 views and released all 40 valley textures on exit. At level 15 with three active feeds, one desktop eye drew 115 calls and 280,860 triangles excluding the shell. That adds one call and 1,118 triangles over `754d910cd735`. The three paintings total 1,149,002 bytes with the same estimated 16.7 MiB including mipmaps.
+- No blocked samples in 120 simulated Home depth checks including full 24 cm pulls. Six simulated sessions exercised transfer and undo, ten clears each, 18 deliveries and 54 stored units. All 198 doses settled and no jobs remained.
+- Node 24 passed 66 Potion Pour and 212 project tests with overlap. Vite built successfully with existing dependency annotation and chunk size warnings. Hand and input mechanics were unchanged.
+
+## River inlet, distant banks and side views (`754d910cd735`)
 
 - Kas's Quest screenshots showed streaks at the sides and a floating landscape behind the bridge. The current ran towards a cut across the meadow. Two internal WebGL2 views inspected the revised valley from the centre and looking towards the left from 34 cm right at about 81 cm range.
 - Across nine wall sizes, the water mesh's near end projected at least 29 mm outside the left edge in 360 simulated views. Both eyes were checked at five lateral positions from −34 to +34 cm, at distances of 0.8, 0.9, 1.2 and 1.55 m. The game suite checks the most exposed of these poses. All 13,131 samples along the water's sides and far end were under terrain. Both glint layers advanced towards increasing depth on every sampled strip. The loaded skiff cleared the terrain and bridge on all nine walls.
@@ -47,7 +56,7 @@ npm run build
 ## Quest 3 checks still open
 
 - Watch the meadow as the paintings load and while moving sideways. Check for grass shimmer, seams at the far hedgerows and movement of the distant landscape. The pebbles should stay still as glints travel over them. Follow the lantern under the arch and check for flicker where the reflected stone meets the hull.
-- Start on a floor square at standing height. Look down through six and eight floating bottles. Follow one colour from the bead into the left meadow, through the bells and back up the arch. Lean both ways. Confirm the near grass meets the floor and the boat sits in water. At a high viewpoint the slopes and bridge may fill the opening with little sky.
+- Start on a floor square at standing height. Look down through six and eight floating bottles. Follow one colour from the Heart into the left meadow, across the river and up the arch. Look for separation of the lit stem from the ground. Check the colour of a second dose while the first fades. Watch for a new pair of gold bridge lights on each of the first six deliveries. Lean both ways. Confirm the near grass meets the floor and the boat sits in water. At a high viewpoint the slopes and bridge may fill the opening with little sky.
 - Compare a lower viewer, raised wall, Pocket (0.60 × 0.40 m), Compact (1.10 × 0.66 m) and Hero (1.85 × 1.30 m). Check two-hand pours, grip loss, undo, return ripples and full Home pulls at bright and dim light levels.
 - After nine clears, check the ceiling, simultaneous doses and loaded courier. Confirm the next rack stays playable while the bird and boat finish. Measure sustained frame pacing and re-entry with and without a room scan.
 

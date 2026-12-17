@@ -28,11 +28,11 @@ export function vistaFrame({size,metric,aperture,level},head) {
   const ratio=eyeZ/(eyeZ+scale.z*BRIDGE);
   const deckY=eyeY+(deck-eyeY)*ratio;
   const rise=Math.min(.76*h,Math.max(.232*h,1.83*(top-deckY)));
-  const span=Math.max(.96*w,2.18*rise);
+  const span=Math.max(.84*w,2.12*rise);
   const zoom=1+distance*scale.z/eyeZ;
   // In the shortest openings the bridge may itself be cropped. Expose
   // lower slopes there. Keep extra room above the peaks for seated eyes.
-  const centre=top-.368*rise+Math.min(.29*rise,Math.max(0,deckY+.13*h-top));
+  const centre=top-.46*rise+Math.min(.29*rise,Math.max(0,deckY+.13*h-top));
   return new Vector4(course(BRIDGE).x*scale.x*ratio*zoom,
     eyeY+(centre-eyeY)*zoom,span*zoom,rise*zoom);
 }
@@ -58,12 +58,19 @@ const backdrop=`
         float shoulder=smoothstep(.29,.82,abs(arc));
         vec2 uv=vec2(.5+arc, .5+altitude-.32*shoulder);
         uv.x+=shoulder*(.11*uv.y-.06);
-        vec3 air=mix(vec3(.39,.60,.40),vec3(.30,.65,.92),smoothstep(.01,.96,uv.y));
+        // Preserve the round sun on a shallow strip of visible sky.
+        vec2 disk=uv-vec2(.734,.643);
+        float aspect=clamp(frame.z/(2.*frame.w),1.,2.4);
+        float core=1.-smoothstep(.027,.106,length(disk));
+        uv+=disk*vec2(sqrt(aspect)-1.,inversesqrt(aspect)-1.)*core;
+        vec3 air=mix(vec3(.34,.34,.51),vec3(.29,.38,.68),smoothstep(.01,.96,uv.y));
         vec3 ink=texture2D(painting,uv).rgb;
         float colour=smoothstep(0.,.12,uv.y)*(1.-smoothstep(.87,1.,uv.y));
         // A very narrow wall fitted from far away may subsequently
         // be viewed at arm's length. Fade before the pass can repeat.
         colour*=1.-smoothstep(.79,.98,abs(arc));
+        // Keep a single sun even at extreme side angles.
+        if(uv.x>1.) ink=mix(ink,air,smoothstep(1.11,1.24,uv.x)*smoothstep(.41,.6,uv.y));
         return mix(air,ink,paintingReady*colour);
       }`;
 
@@ -100,6 +107,9 @@ export function sky(parent,uniforms) {
     if(framed || !Number.isFinite(eye.y) || !(eye.z>.55 && eye.z<4)) return;
     frame.value.copy(vistaFrame(uniforms,eye));
     radius.value=distance*uniforms.metric.value.z+eye.z;
+    const scale=uniforms.metric.value;
+    const angle=Math.min(1.46,.234*frame.value.z/radius.value);
+    uniforms.sunset.value.set((frame.value.x+radius.value*Math.tan(angle))/scale.x,distance);
     framed=true;
   };
 }

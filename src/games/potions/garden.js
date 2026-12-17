@@ -1,9 +1,9 @@
-// The receiving leaf, its shoots and the harvest share one clock across racks.
+// The Heart, its shoots and the harvest share one clock across racks.
 import { Color, Vector2, Vector3, Vector4 } from '@iwsdk/core';
 import { VINE_COUNT, gardenStage } from './room-garden.js';
 import { trackHands } from './proximity.js';
 import { glassvineFit } from './glassvine-fit.js';
-import { plantLeaf } from './receiving-leaf.js';
+import { plantHeart } from './glassvine-heart.js';
 import { breeze } from './breeze.js';
 import { createLighting } from './lighting.js';
 import { enchantment } from './enchantment.js';
@@ -27,6 +27,7 @@ export function createGarden(room,w,h,space,ambience,initialEye) {
     sourceA:{value:new Vector3()},sourceB:{value:new Vector3()},
     grips:{value:[new Vector4(0,0,0,0),new Vector4(0,0,0,0)]},
     floorY:{value:space?.floorY ?? -1.4},
+    previousJunction:{value:new Vector4(0,0,0,-10)},
     junction:{value:new Vector4(0,0,0,-10)},
     sapActive:{value:0}, harvestFocus:{value:0}, pouring:{value:false},
     leafFlash:{value:[new Vector4(0,0,0,-10),new Vector4(0,0,0,-10)]},
@@ -45,7 +46,7 @@ export function createGarden(room,w,h,space,ambience,initialEye) {
     left: {value:new Vector3(0,0,10)}, right: {value:new Vector3(0,0,10)},
   };
   const fit=wetlandFit(w,h);
-  plantLeaf(room,plant,magic);
+  plantHeart(room,plant,magic);
   const paths=gardenPaths(w,h,space,plant);
   const vines=growGarden(room,paths,magic,space);
   const current=sapCurrent(room,paths,magic);

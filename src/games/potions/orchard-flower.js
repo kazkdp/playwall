@@ -51,13 +51,14 @@ function cap() {
 
 export function orchardFlower(art,seat,magic) {
   const foot=magic.leafScale.value;
-  // A rounded bead with a fine tail pointing into the left-hand vein.
+  // A rounded belly falling towards the player, a fine tip on the jet axis.
   const drop=sculpt(), filament=sculpt(), leaf=sculpt(), petal=sculpt();
-  drop.surface(32,20,(u,v,add)=>{
-    const x=-Math.cos(PI*v),section=sin(PI*v)*(.76+.33*x),a=tau*u;
-    add(.053*x-.028*(1-v)**3,.003+.026*section*sin(a),.032*section*cos(a),0xffffff,u,v);
+  drop.surface(36,26,(u,v,add)=>{
+    const t=.5-.5*cos(PI*v),a=tau*u;
+    const r=.05*sin(PI*v)*(1.31-.81*t)*(1-t**3);
+    add(r*cos(a),-.032+.115*t,.026*(1-t)+r*sin(a),0xffffff,u,t);
   });
-  const nectar=art.batch('Drinking bead',drop.geometry(),1,{bead:true});
+  const nectar=art.batch('Suspended valley',drop.geometry(),1,{bead:true});
   filament.surface(10,16,(u,v,add)=>{
     const r=.005*(1.28-.53*v+.086*cos(v*21));
     add(r*cos(tau*u),-v,r*sin(tau*u),0xffffff,u,v);
@@ -106,7 +107,7 @@ export function orchardFlower(art,seat,magic) {
   const spark=art.batch('Nectar sparks',speck.geometry(),64);
   const p=new Vector3(), q=new Quaternion(), axis=new Vector3(0,0,1);
   const anchor=new Vector3(), frame=new Matrix4(), scale=new Vector3();
-  const resting=new Color(0x0f97a4), warm=new Color(0xffe4a8), dye=new Color(), tint=new Color();
+  const resting=new Color(0x0874ee), warm=new Color(0xffe4a8), dye=new Color(), tint=new Color();
   const pivot=new Vector3();
   // The baked hook's arch crosses 10 mm above the asset origin. Rotate
   // around that contact during the handoff and flight.
@@ -180,12 +181,15 @@ export function orchardFlower(art,seat,magic) {
     const beat=.5+.5*cos(impact*10.6);
     magic.nectarLight.value.set(dye.r,dye.g,dye.b).multiplyScalar(.18+drink*(1.10+.41*beat));
     magic.impactAge.value=impact;
-    const size=foot*(.32+.68*drink);
+    // The suspended world breathes, reaches for the approaching jet,
+    // then contracts as the pulse departs. Keep the drop visible at rest.
+    const lift=ease(FEED-.32,IMPACT,age)*(1-ease(EMPTY,FLIGHT,age));
+    const size=foot*(.88+.10*drink+.025*sin(t*2.1)-.13*sin(PI*drain));
+    const rise=foot*(.83+.20*lift+.05*beat*drink);
     p.copy(seat);
-    p.y-=.012*foot;
-    p.x-=.054*foot*drain*(1-drain)*3.;
-    nectar(p,null,[size*(1+.15*beat*drink),size*(1-.12*beat*drink),size],dye,drink);
-    // A few droplets land back in the blade at first contact.
+    p.y+=.003*foot*sin(1.9*t);
+    nectar(p,null,[size,rise,size],dye,drink);
+    // Droplets arc out of the upper surface on contact.
     if(impact>0 && impact<.59) for(let i=0;i<11;i++) {
       const v=(impact-.016*i)/(.31+.09*cos(i*4));
       if(v<=0 || v>=1) continue;
@@ -193,8 +197,16 @@ export function orchardFlower(art,seat,magic) {
       p.copy(seat);
       p.x+=foot*.052*v*cos(a);
       p.z+=foot*.042*v*sin(a);
-      p.y+=(.18+.071*sin(i*7))*v*(1-v);
+      p.y+=foot*(.057+.016*cos(a)+(.18+.071*sin(i*7))*v*(1-v)-.049*v);
       spark(p,null,.0037*sin(PI*v),i%3 ? dye : warm);
+    }
+    for(const side of [-1,1]) for(let i=0;i<5;i++) {
+      const a=(tau*i-side*2.4*t)/5;
+      p.copy(seat);
+      p.x+=foot*.078*cos(a);
+      p.y+=foot*(.011+side*.028*cos(a));
+      p.z+=foot*(.006+.061*sin(a)+side*.014*cos(a));
+      spark(p,null,foot*(.0028+.0011*cos(t*2+i)),warm);
     }
     if(drink>0) for(let i=0;i<4;i++) {
       const v=(t*(.32+.12*cos(i))+i*.618034)%1,a=t+i*2.4;
@@ -206,7 +218,7 @@ export function orchardFlower(art,seat,magic) {
     }
   }
   // Keep the actual bottle's meniscus, etched glass and liquid simulation.
-  // Leave the floating slot before moving into the approach to the leaf.
+  // Leave the floating slot before moving into the approach to the Heart.
   function fly(job,time) {
     const b=job.bottle, age=job.age;
     const lift=ease(0,.64,age), leave=ease(.37,.88,age);
@@ -217,7 +229,7 @@ export function orchardFlower(art,seat,magic) {
     const phase=job.id*2.4;
     const arc=sin(turn*PI);
     const fan=turn*sin(rank*.86);
-    // Hold the queue outside the leaf, clear of the rising colour.
+    // Hold the queue outside the Heart, clear of the rising colour.
     // The extra lateral travel blends away on the original approach.
     const wing=.5*magic.wallSize.value.x+.053+.071*rank;
     const bob=.009*sin(time*2.65+job.id*1.67);
@@ -269,7 +281,7 @@ export function orchardFlower(art,seat,magic) {
     const head=ease(FEED,IMPACT,age),tail=ease(EMPTY-.015,EMPTY+.145,age);
     if(head>tail) {
       p.copy(b.root.position).add(anchor);
-      const height=p.y-seat.y+.011*foot;
+      const height=p.y-seat.y-.05*foot;
       p.y-=height*tail;
       const r=.92+.12*sin(age*49);
       jet(p,null,[r,(height+.003)*(head-tail),r],job.hex,1);

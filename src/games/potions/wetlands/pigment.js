@@ -1,11 +1,25 @@
-// The meadow, masonry, shrubs, stems and rock ledges share one indexed
+// The meadow, masonry, fronds, stems and rock ledges share one indexed
 // draw. The brushwork is bound to the land, including on the steep banks.
 import {DoubleSide,Float32BufferAttribute,Mesh,ShaderMaterial} from 'three';
 import { Paint } from './paint.js';
 import { clip,localEye } from './sky.js';
 import { GUST } from '../breeze.js';
 
-export const INK=0, FIELD=1, STONE=2, LEAVES=3;
+export const INK=0, FIELD=1, STONE=2, LEAVES=3, LANTERN=4;
+
+// Keep the preceding wave alive when another dose reaches the fork.
+// The miniature uses display colours, the potion arrives in linear RGB.
+export const veinLight=`
+  uniform vec4 junction,previous;
+  uniform float time;
+  vec3 wave(vec4 dose,float lag){
+    float age=time-dose.w-lag;
+    float pulse=smoothstep(-.03,.10,age)*(1.-smoothstep(1.24,2.9,age));
+    return pulse*(sqrt(dose.rgb)+vec3(.17)*(1.-smoothstep(.08,.38,age)));
+  }
+  vec3 sap(float lag){
+    return max(wave(junction,lag),wave(previous,lag));
+  }`;
 const {sin,cos,max}=Math;
 
 export class Landscape extends Paint {
@@ -71,8 +85,8 @@ export function installLandscape(parent,b,params,soil) {
     vertexShader:`
       ${GUST}
       uniform vec3 metric,soil;
-      uniform vec4 junction;
-      uniform float clock,wind,time;
+      ${veinLight}
+      uniform float clock,wind,season,delivered;
       attribute vec3 dye;
       attribute vec4 wash;
       varying vec3 wp,eye,col;
@@ -90,6 +104,11 @@ export function installLandscape(parent,b,params,soil) {
           col*=1.+.16*gust;
         }
         kind=int(wash.z);
+        if(kind==${LANTERN}){
+          // Negative tags count deliveries from the outside of the arch in.
+          vec3 glow=wash.x<0. ? vec3(1.,.62,.24)*step(-wash.x,delivered) : sap(wash.x);
+          col=col*.72+wash.y*(vec3(.05,.12,.23)*(.45+season)+glow*1.28);
+        }
         vec3 offset=p-soil;
         float flash=(1.-smoothstep(.0,1.34,time-junction.w))*max(0.,1.-37.*dot(offset,offset));
         brush=vec4(wash.xy,smoothstep(4.6,12.5,-wp.z),flash);
@@ -104,19 +123,22 @@ export function installLandscape(parent,b,params,soil) {
       varying vec4 brush;
       flat in int kind;
       void main(){
-        if(wp.z<=0.) edge();
+        // Only the narrow floor verge can cross the opening. At the
+        // sill MSAA can extrapolate positive z for a covered bank sample.
+        if(wp.z<=0. || abs(wp.x)>.47*size.x) edge();
         vec3 pigment=col;
         if(kind==${FIELD}) {
           vec3 grass=texture2D(meadow,brush.xy).rgb;
-          pigment*=mix(vec3(.42,.61,.26),grass,meadowReady);
-        } else if(kind>=${STONE}){
+          pigment*=mix(vec3(.11,.24,.26),grass,meadowReady);
+        } else if(kind==${STONE} || kind==${LEAVES}){
           vec3 base=kind==${LEAVES} ? vec3(.23,.47,.24) : vec3(.76,.68,.53);
           pigment*=mix(base,texture2D(swatches,brush.xy).rgb,swatchesReady);
+          pigment=pigment*vec3(.83,.64,.65)+vec3(.034,.024,.104);
         }
         pigment+=junction.rgb*.46*brush.w;
         // All of a distant bank, including the bases of its trees,
         // recedes through the same air. Keep the sky off the ground.
-        vec3 air=mix(vec3(.40,.66,.71),vec3(.57,.76,.66),brush.z);
+        vec3 air=mix(vec3(.36,.31,.53),vec3(.87,.56,.52),brush.z);
         pigment=mix(pigment,air,.68*brush.z);
         gl_FragColor=vec4(pigment,1.);
       }`,
