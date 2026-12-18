@@ -5,7 +5,6 @@ import {
 import { pane } from './sculpt.js';
 import { TAU, ease } from './flight.js';
 import { brush } from './paint.js';
-import { wonders } from './wonders.js';
 import { gate } from './gate.js';
 import { invitation, lights } from './trails.js';
 
@@ -66,21 +65,8 @@ function sparks(parent,uniforms) {
         } else if (style.z < 1.5) {
           a = 1.-smoothstep(.83,1.,r+style.x*style.y*.36);
           c *= .85+.23*style.y;
-        } else if(style.z>4.5) {
-          float band=abs(r-.78);
-          a=exp(-11.*band)+.44*exp(-4.8*r*r);
-          c+=vec3(.53,.36,.22)*(1.-smoothstep(.009,.053,band));
         } else if(style.z>3.5) {
           a=exp(-4.3*r*r);
-        } else if(style.z>2.5) {
-          float edge=length(vec2(q.x,style.y*1.38));
-          float band=step(.59,q.y)*step(q.y,.71)*step(q.x,.5);
-          float silk=1.-smoothstep(.87,1.,edge);
-          vec3 gold=vec3(.81,.32,.043);
-          c=mix(c,vec3(1.,.92,.52),a*1.3)*(.81+.19*cos(16.*style.x));
-          c=mix(c,gold,band);
-          float tassel=step(q.x,.09)*step(style.y,-.65);
-          a=max(a,max(tassel,max(band,silk)));
         } else {
           a += .65*(1.-smoothstep(.14,.29,r));
         }
@@ -88,7 +74,7 @@ function sparks(parent,uniforms) {
         #include <colorspace_fragment>
       }`,
   }));
-  mesh.frustumCulled = false; mesh.renderOrder = 6; mesh.name = 'Pollen and stardust'; parent.add(mesh);
+  mesh.frustumCulled = false; mesh.renderOrder = 6; mesh.name = 'Flight sparks'; parent.add(mesh);
   const pool = Array.from({ length: 193 },()=>({p:new Vector3(),v:new Vector3(),life:0}));
   let cursor = 0, count = 0, timer = 0;
   function stamp(p,x,y,rot,kind,color,opacity) {
@@ -118,8 +104,8 @@ function sparks(parent,uniforms) {
     for(const name of state.events) {
       if(name==='ring'){
         const {contact,precision}=state.struck;
-        const r=(.012+.005*precision)*state.size;
-        shower(contact,24+Math.round(16*precision),r,.76,.38,sky===2?rose:colors,false,sky===2);
+        const r=(.012+.005*precision)*scale;
+        shower(contact,6+Math.round(4*precision),r,.39,.35,sky===2?rose:colors,false,sky===2);
       }
       if(name==='lap')shower(p,71,.021,1.26,.49,silver,true);
       if(name==='sneeze'){
@@ -134,7 +120,7 @@ function sparks(parent,uniforms) {
       const f = pool[cursor++%pool.length];
       f.p.copy(trail?spine[3]:spine[spine.length-1]);
       f.v.set(Math.cos(t*27)*.039,.048+Math.sin(t*16)*.037,-.03);
-      f.size = .013*state.size; f.life=f.total=.76; f.rot=t;
+      f.size = .013*scale; f.life=f.total=.76; f.rot=t;
       f.c = sky===3?0x5cffe3:colors[(state.count+Math.floor(t*10))%colors.length];
       f.kind = sky===2 ? 1 : sky===1 ? 2 : 0;
       if(trail) {
@@ -158,23 +144,6 @@ function sparks(parent,uniforms) {
           stamp(temp,d,.0025,Math.atan2(j.p.y-f.p.y,j.p.x-f.p.x),2,silver[1],.57*k);
         }
       }
-    }
-    wonders(state,stamp);
-    if(sky===1 || sky===3) {
-      const a=(t%8.81)/1.36;
-      if(a<1) {
-        temp.set(-2.1+4.68*a,.31-.68*a,-3.5);
-        stamp(temp,.514,.013,-.145,2,0xb4f9ff,Math.sin(a*Math.PI));
-        stamp(temp,.077,.077,t,0,0xffffff,Math.sin(a*Math.PI));
-      }
-    }
-    for(let i=0;i<62;i++) {
-      const l = i*31.71, z = -.12-(i%9)*.28, petal = sky===2 && i%2 || sky===0 && i%5===0;
-      const h = ((l+t*(petal ? .078 : .029))%1);
-      temp.set((Math.sin(l*1.7)+.07*Math.cos(t+l))*(.62-z*.8),(sky===3?h-.56:.44-h)*(.92-z*.85),z);
-      const w = (.007-z*.005)*(petal?1.34:1);
-      stamp(temp,w,petal?w*.55:w,t+l,petal?1:0,petal?0xff8e9e:sky===3?0x88fcff:0xffefbf,
-        Math.sin(h*Math.PI)*(.66+.34*Math.sin(l+t*2)));
     }
     geometry.instanceCount=count;
     for(const stream of streams) {

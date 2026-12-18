@@ -101,8 +101,10 @@ export function makePip(parent,uniforms) {
   const tail = plume(rig,mat), body = ribbon(rig,mat);
   let yaw = 0, pitch = 0, heave = 0, swing = 0, opening = 0;
   return (state,dt,eye) => {
-    const {time:t,pos,vel,scale,size,joy,tilt,sneeze,blink,wave,still,search,wind} = state;
-    const unit=.072*scale*size;
+    const {time:t,pos,vel,scale,joy,tilt,sneeze,blink,wave,still,search,wind} = state;
+    // Keep the same physical dimensions on both sides of the window.
+    // A longer spine is the only permanent change as Pip earns rings.
+    const unit=.066*scale;
     const gaze=Math.atan2(eye.x-pos.x,eye.z-pos.z);
     const incline=Math.atan2(eye.y-pos.y,Math.max(.12,Math.hypot(eye.x-pos.x,eye.z-pos.z)));
     const speed=Math.min(1.6,vel.length()), horizontal=Math.hypot(vel.x,vel.z);
@@ -120,7 +122,7 @@ export function makePip(parent,uniforms) {
     heave += (vel.y-heave)*damp(4.7,dt);
     swing += (vel.x-swing)*damp(4.1,dt);
     head.position.copy(pos); head.rotation.set(pitch,yaw,tilt,'YXZ');
-    head.scale.setScalar(unit*(1+.014*Math.sin(t*3.8)+.067*sneeze));
+    head.scale.setScalar(unit);
     locks.rotation.x = -.044*Math.sin(t*5)-.11*heave;
     locks.rotation.z = .09*swing;
     nose.position.y = -.277+.014*Math.sin(37*t)*(.45*wave+.87*sneeze);

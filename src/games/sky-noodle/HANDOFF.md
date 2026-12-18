@@ -1,7 +1,7 @@
-# Sky Noodle · Wide circuit
+# Sky Noodle · Flight field
 
-Pip is an original baby sky dragon. The game uses articulated geometry and two painted sky plates.
-`concept.png` is design art only. All three images were created for this game.
+Pip is an original baby sky dragon. The test field keeps one clear backdrop across laps.
+`concept.png` is design art only.
 
 ## Quest test
 
@@ -10,8 +10,8 @@ Pip is an original baby sky dragon. The game uses articulated geometry and two p
 - A short pinch or trigger hold pauses flight so you can reposition the hand. Release to resume from there.
 - Hold for 0.85 seconds to recall Pip to the window and reset neutral. The current ring is preserved.
 - Three starter rings, five in a wide sky arc, four across the room. Both ends are open. Both faces score. No miss penalty.
-- Push through the first two gold rings, climb left, sweep across the far sky, pull out to the right and bank back to the left.
-- The course reaches 2.74 m behind the glass. Mint rims preview the next turns. Each lap changes the sky.
+- Push through the first two rings, climb left, sweep across the far sky, pull out to the right and bank back to the left.
+- The course reaches 2.74 m behind the glass. Aim for gold. Teal previews the next turns. Music and tail effects vary by lap.
 - Pull to explore the room beyond the edges, around a shoulder and behind the viewer. Keep the flying hand in view.
 - If tracking drops, Pip hovers. A different hand can take over after 0.32 seconds.
 
@@ -25,14 +25,17 @@ Pip is an original baby sky dragon. The game uses articulated geometry and two p
 - `flight.js` limits motion before projection, scores actual head crossings and separates braking from animation. Camera stays fixed.
 - `room.js` routes through the opening, guards the viewer and uses PlayWall space and world-space furniture boxes.
 - Bounds are estimates. Without a scan, PlayWall supplies fallback limits. Furniture avoidance is approximate.
-- `gate.js` and `trails.js` show rings, aim, direction and impact. `magic.js` batches sparks. `song.js` uses the SDK listener.
-- `pip.js` and `ribbon.js` animate the face, bank, paddle and 64-link body. Growth is normalized across the longer lap.
-- `sky.js` and `landmarks.js` use stencil 0x80. `sculpt.js` clips per eye.
-- PlaySystem disposes the tree. Game disposes shader textures and audio. No persistent storage or global timers.
+- `gate.js` instances the solid split rims and halos in two draws. The flared waist uses the scoring radius in `courses.js`.
+- `trails.js` sends a light to the next gate. The rim opens along the actual crossing. There is no auto-acceleration.
+- `magic.js` batches sparks. `song.js` uses the SDK listener for a stationary impact and a moving rush of air.
+- `pip.js` and `ribbon.js` animate the face, bank, paddle and 64-link body. Scale is fixed per wall. Successful crossings add length.
+- `sky.js` uses stencil 0x80. `sculpt.js` clips per eye.
+- PlaySystem disposes the tree. Game disconnects the audio graph. No persistent storage or global timers.
 
 ## Verification
 
 - Node tests cover hands and controllers at 72 and 90 Hz, both directions, braking, reach, tracking, recall, clearances and body motion.
-- IWER passed a 12-ring hand lap and re-entry, tracking loss, room flight, recall, controller steering and exit.
-- On Quest 3, check reversals, distant turns, reach on the outer room rings and actual frame times.
+- Scripted WebGL checks passed a forward hand lap and a reverse controller lap with all 12 haptic calls and audio cleanup.
+- Previous steering build passed IWER. Inputs are unchanged. The new geometry and feedback still need a headset check.
+- On Quest 3, check near/far scale, the opening pair, the far bank, crossing feedback in passthrough and actual frame times.
 - Aim for 90 FPS with a 72 FPS minimum goal. No hardware performance claim.

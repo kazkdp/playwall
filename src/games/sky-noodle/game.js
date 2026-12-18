@@ -16,8 +16,7 @@ export default {
     const toStage = new Matrix4();
     const uniforms = {
       toStage:{value:toStage}, aperture:{value:new Vector3(PW*.5-.004,PH*.5-.004,glass)},
-      limit:{value:0}, clock:{value:0}, night:{value:0}, north:{value:0}, blossom:{value:0},
-      plunge:{value:0}, celestial:{value:0}, festival:{value:0}, aurora:{value:0}, wake:{value:0},
+      limit:{value:0}, clock:{value:0}, north:{value:0}, celestial:{value:0},
       pearl:{value:0}, sun:{value:0}, flash:{value:0},
     };
     const flight = createFlight(PW, PH, Math.random, nextVisit(),glass);
@@ -29,7 +28,7 @@ export default {
     let opened = false;
     return {
       state:flight.state,
-      get ready(){ return sky.ready; },
+      ready:true,
       update(dt,t,touches,hands) {
         if(!opened) { room?.setPortal(false); opened = true; }
         toStage.copy(group.matrixWorld).invert();
@@ -38,7 +37,7 @@ export default {
         const state = flight.step(dt,hands,touches,eye.z,eye.x,eye.y,scan(t,toStage));
         uniforms.clock.value=state.time; uniforms.flash.value=state.flash*.60;
         uniforms.limit.value=state.ceiling+.054;
-        sky.update(state,dt);
+        sky(state,dt);
         const spine = pip(state,dt,eye);
         effects(state,dt,spine);
         audio.update(state);
@@ -53,7 +52,7 @@ export default {
         }
       },
       dispose() {
-        audio.dispose(); sky.dispose();
+        audio.dispose();
         // PlaySystem disposes the whole group, including cue textures.
       },
     };

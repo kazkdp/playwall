@@ -1,7 +1,7 @@
 import { Vector3 } from '@iwsdk/core';
 import { cutout } from '../kit.js';
 import { TAU,ease } from './flight.js';
-import { side } from './courses.js';
+import { side, relayTime, passageTime } from './courses.js';
 
 const gold=0xffbe42, cream=0xfff9cc, ice=0x82fffa;
 const p=new Vector3(), q=new Vector3(), along=new Vector3();
@@ -30,45 +30,71 @@ export function invitation(parent) {
   };
 }
 
+// Two control points along the normals keep the light moving through
+// each opening even when the next turn is across the player's room.
+function path(start,end,dir,u) {
+  const v=1-u;
+  p.lerpVectors(start.center,end.center,u*u*(3-2*u));
+  p.addScaledVector(start.normal,3*u*v*v*dir*start.radius);
+  p.addScaledVector(end.normal,-3*v*u*u*dir*end.radius);
+}
+
 function guide(s,stamp) {
-  const gate=s.hoop,t=s.time,r=gate.radius;
-  // In free flight leave the player just a small steering light.
-  // Inside the circuit the threads and depth cues take over.
+  const gate=s.hoop,t=s.time;
   if(s.recalling || (s.pilot.z>0 && s.pilot.distanceToSquared(gate.pilot)>1.44**2))return;
-  const dir=side(s.pos,gate)>0?-1:1;
-  along.copy(gate.normal).multiplyScalar(dir);
-  right.crossVectors(vertical,along).normalize();
-  up.crossVectors(along,right);
-  // A moving constellation actually travels through the bore. Viewed
-  // end-on it shrinks or expands, giving the same cue in either direction.
-  const pulse=(t*.76)%1;
-  for(let i=0;i<19;i++) {
-    const f=(pulse+i/19)%1;
-    const glow=ease(1-i/19);
-    p.lerpVectors(s.pos,gate.center,f);
-    p.addScaledVector(along,-.27*r*Math.sin(f*Math.PI));
-    const size=(.034+.048*glow+.024*s.hint)*r;
-    stamp(p,size,size,t,0,cream,(.51+.49*glow)*ease(f*8));
+  const dir=s.direction || (gate.index===0?1:-1);
+  const next=s.gates[(gate.index+dir+s.gates.length)%s.gates.length];
+  // A few travelling beads pick out the bend beyond the gold rim.
+  for(let i=0;i<9;i++){
+    const u=(i+t*2.4)%9/9;
+    path(gate,next,dir,u);
+    const w=.031*(gate.radius*(1-u)+next.radius*u);
+    stamp(p,w,w,t,2,ice,.74*Math.sin(u*Math.PI));
   }
-  for(let j=0;j<3;j++){
-    const u=(pulse+j/3)%1;
-    const intensity=Math.sin(u*Math.PI)*(.49+.49*s.hint);
-    q.copy(gate.center).addScaledVector(along,(u-.44)*r*2.17);
-    for(let i=0;i<10;i++) {
-      const a=TAU*i/10+t*.61;
-      const w=(.19+.54*Math.abs(2*u-1))*r;
-      p.copy(q).addScaledVector(right,Math.cos(a)*w).addScaledVector(up,Math.sin(a)*w);
-      stamp(p,.065*r,.065*r,t,0,gold,intensity);
+  // After a pause or miss, show the way back through the current face.
+  if(s.hint>0 && s.hand) {
+    const face=side(s.pos,gate)>0?1:-1;
+    for(let i=0;i<9;i++) {
+      const u=(i+t*6)%9/9;
+      p.lerpVectors(s.pos,gate.center,u);
+      p.addScaledVector(gate.normal,face*.32*gate.radius*Math.sin(u*Math.PI));
+      const w=.034*gate.radius;
+      stamp(p,w,w,t,0,gold,s.hint*(1-s.alignment)*Math.sin(u*Math.PI));
     }
   }
-  // The leading light traces the way to the next ring beyond the gate.
-  const next=s.gates[(gate.index+(s.direction || (gate.index===0?1:-1))+s.gates.length)%s.gates.length];
-  for(let i=0;i<22;i++){
-    const f=(i/22+t*.31)%1;
-    p.lerpVectors(gate.center,next.center,f);
-    p.addScaledVector(along,r*.53*Math.sin(f*Math.PI));
-    const k=r*(.017+.035*ease(1-(1+pulse-f)%1*4));
-    stamp(p,k,k,t,0,ice,.63);
+}
+
+function passage(s,gate,stamp) {
+  const age=s.time-gate.hit;
+  if(age>passageTime)return;
+  const u=age/passageTime, power=gate.precision;
+  right.crossVectors(vertical,gate.normal).normalize();
+  up.crossVectors(gate.normal,right);
+  along.copy(gate.normal).multiplyScalar(gate.stream);
+  // Launch short trails from the seams. Each has real depth, so the
+  // head of the trail overtakes the lip in the direction Pip exited.
+  for(let i=0;i<8;i++){
+    const angle=TAU*(i+.5)/8, x=Math.cos(angle), y=Math.sin(angle);
+    const speed=i%2?1.28:1.85;
+    for(let j=0;j<5;j++) {
+      const f=u-.031*j;
+      if(f<0)break;
+      const r=gate.radius*(.98+.44*f);
+      p.copy(gate.center).addScaledVector(right,r*x).addScaledVector(up,r*y)
+        .addScaledVector(along,gate.radius*(f*speed-.09));
+      const w=gate.radius*(.061+.029*power)*(1-.14*j);
+      stamp(p,w,w,angle,j?2:0,j?gold:cream,(1-ease(u))*(1-.19*j));
+    }
+  }
+  const next=s.gates[(gate.index+s.direction+s.gates.length)%s.gates.length];
+  q.subVectors(gate.contact,gate.center);
+  for(let i=0;i<10;i++) {
+    const f=age/relayTime-i*.026;
+    if(f<0 || f>=1)continue;
+    path(gate,next,s.direction,f);
+    p.addScaledVector(q,1-f);
+    const w=(gate.radius*(1-f)+next.radius*f)*(.115-.009*i);
+    stamp(p,w,w,0,i?2:0,i?gold:cream,(1-.091*i)*(1-ease((f-.88)/.12)));
   }
 }
 
@@ -91,8 +117,10 @@ export function lights(s,stamp) {
     const age=(t-s.struck.hit)/.39;
     if(age<1) {
       q.copy(s.palm); q.y+=.022; q.z=Math.min(q.z,s.ceiling+.016);
-      const w=.018+.046*(1-(1-age)**2);
-      stamp(q,w,w,0,5,cream,(1-ease(age))*(.65+.32*s.struck.precision));
+      const w=.017+.027*Math.sin(age*Math.PI);
+      const strength=(1-ease(age))*(.65+.32*s.struck.precision);
+      stamp(q,w,w,0,4,gold,.54*strength);
+      stamp(q,w*.8,w*.8,age,0,cream,strength);
     }
   }
   if(s.hand && s.press>0){
@@ -110,7 +138,7 @@ export function lights(s,stamp) {
     // between the eyes and the star make a depth reversal readable.
     const lag=s.aim.distanceTo(s.pos), k=ease((lag-.018)/.064);
     if(k>0){
-      const w=.022*s.size;
+      const w=.022*s.scale;
       stamp(s.aim,w*1.75,w*1.75,t,4,ice,k*.44);
       stamp(s.aim,w,w,-t,0,cream,k);
       for(let i=1;i<=2;i++){
@@ -120,16 +148,5 @@ export function lights(s,stamp) {
     }
   }
   guide(s,stamp);
-  for(const gate of s.gates) {
-    const age=t-gate.hit;
-    if(age>.74)continue;
-    const k=1-ease(age/.74);
-    right.crossVectors(vertical,gate.normal).normalize();
-    up.crossVectors(gate.normal,right);
-    for(let i=0;i<36;i++){
-      const a=i*TAU/36+t*.52,r=gate.radius*(1.03+.77*(1-k));
-      p.copy(gate.center).addScaledVector(right,r*Math.cos(a)).addScaledVector(up,r*Math.sin(a));
-      stamp(p,.089*r,.089*r,a,0,i%2?cream:ice,k);
-    }
-  }
+  for(const gate of s.gates)passage(s,gate,stamp);
 }

@@ -2,16 +2,16 @@ import { Vector3 } from '@iwsdk/core';
 
 // Projected x/y, steering depth (or fraction of available room depth),
 // plane normal and aperture size. Keep the two opening rings on the
-// same push, then climb left into a broad arc high above the islands.
+// same push, then climb left into a broad arc behind the glass.
 export const start=new Vector3();
 const layout=[
-  [ 0,    0,   -.255, [0,0,-1],        .139],
-  [-.06, .03, -.46,  [-.38,.11,-1],   .127],
+  [ 0,    0,   -.255, [0,0,-1],        .154],
+  [-.06, .03, -.46,  [-.38,.11,-1],   .119],
   [-.30, .29, -.56,  [-.49,.18,-1],   .113],
   [-.65, .25, -.70,  [-.17,.12,-1],   .099],
   [-.42, .55, -.845, [ .64,.23,-.91], .095],
-  [ .09, .45, -.90,  [1,-.18,-.41],   .104],
-  [ .63, .21, -.78,  [ .48,-.19,1],   .102],
+  [ .09, .45, -.90,  [1,-.18,-.69],   .104],
+  [ .63, .21, -.824, [ .48,-.19,1],   .102],
   [ .42,-.26, -.59,  [-.13,-.20,1],   .114],
   [ .60,-.43,  .31,  [ .30,.08,1],    .121],
   [1.12, .42,  .69,  [-.24,.53,1],    .142],
@@ -19,6 +19,10 @@ const layout=[
   [-1.22,-.44, .36,  [ .14,-.58,-1],  .135],
 ];
 export const gateCount=layout.length;
+// The waist of the flared inner wall is the scoring circle, at z=0.
+// All three dimensions below are fractions of the route's ring radius.
+export const bore=.928, rim=1.08, halfDepth=.146;
+export const relayTime=.32, passageTime=.43;
 export const farDepth=.90;
 
 // Preserve the near push, then gradually open up the sky. Mapping the
@@ -42,7 +46,7 @@ export function airspace(width,height,glass=-.018) {
   const eye=new Vector3(), slope=new Vector3();
   const gates=layout.map((row,index)=>({
     index,pilot:new Vector3(),center:new Vector3(),normal:new Vector3(),
-    radius:0,hit:-10,contact:new Vector3(),precision:0,
+    radius:0,depth:0,hit:-10,stream:0,contact:new Vector3(),precision:0,
   }));
   let near,extent;
   function toWorld(p,out) {
@@ -73,7 +77,14 @@ export function airspace(width,height,glass=-.018) {
       const sx=slope.x-q.pilot.x/distance, sy=slope.y-q.pilot.y/distance;
       q.normal.set(nx,ny,room?normal[2]:normal[2]-nx*sx-ny*sy).normalize();
       const f=1-(q.center.z-glass)/distance;
-      q.radius=scale*radius*(room?clamp(f,.85,1):f);
+      // Leave part of the perspective falloff intact. The second gate
+      // stays visible inside the first when looking down the launch line.
+      const skySize=1+(q.index===0?1:.79)*(f-1);
+      q.radius=scale*radius*(room?clamp(f,.85,1):skySize);
+      // Fit both lips on the correct side of the glass even at short reach.
+      const tilt=Math.hypot(q.normal.x,q.normal.y);
+      const space=(Math.abs(q.center.z-glass)-.001)/q.radius-rim*tilt;
+      q.depth=clamp(space/Math.max(.001,Math.abs(q.normal.z)),0,halfDepth);
     }
   }
   function fit(eyeZ) {
@@ -102,7 +113,7 @@ export function passes(a,b,q,contact) {
   const x=a.x+(b.x-a.x)*u-q.center.x;
   const y=a.y+(b.y-a.y)*u-q.center.y;
   const z=a.z+(b.z-a.z)*u-q.center.z;
-  if(x*x+y*y+z*z >= (q.radius*.928)**2)return false;
+  if(x*x+y*y+z*z >= (q.radius*bore)**2)return false;
   contact?.lerpVectors(a,b,u);
   return true;
 }

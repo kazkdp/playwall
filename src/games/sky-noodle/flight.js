@@ -23,7 +23,7 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
     mode:'idle',time:0,phase:0, hand:null, palm:new Vector3(), pilot:start.clone(),
     controller:false,press:0,recalling:false,
     pos,vel,scale,eye,aim:pos.clone(),ceiling:fallback.z1, gates,hoop:gates[0],direction:0,count:0,lap:0,
-    events,struck:null,alignment:0,flash:0,sky:visit%4,growth:0,size:.84,tilt:0,opening:0,blink:0,
+    events,struck:null,alignment:0,flash:0,sky:visit%4,growth:0,tilt:0,opening:0,blink:0,
     joy:0,wave:0,sneeze:0,paddle:0,still:1,search:0,ink:0,
     lost:0,hint:0,link:0,wind:0,royal:0,celebration:0,variation:0,
   };
@@ -37,6 +37,8 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
     const miss=q.contact.distanceTo(q.center)/q.radius;
     q.precision=1-ease((miss-.24)/.68);
     q.hit=s.time;
+    // Both faces count, including a reversal after missing the opening.
+    q.stream=side(prev,q)<0?1:-1;
     s.struck=q;
     s.flash=1;
     events.push('ring');
@@ -148,8 +150,6 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
     s.ink=.32+.58*s.wind+.10*s.flash;
     s.growth+=(6*(s.count/gates.length+.9*s.celebration)-s.growth)*damp(3.15,dt);
     s.royal=Math.max(.67*s.celebration,.09*s.growth);
-    const distance=eye.distanceTo(pos);
-    s.size+=(clamp(.55+.36*distance,.66,1.93)+s.growth*.011-s.size)*damp(10,dt);
   }
 
   function step(deltaTime,hands=[],touches=[],eyeZ=.8,eyeX=0,eyeY=.22,area=fallback) {

@@ -1,5 +1,6 @@
 import { PositionalAudio } from '@iwsdk/core';
 import { audioOut } from '../kit.js';
+import { relayTime } from './courses.js';
 
 // "Come fly with me": D F# A E' D'. The answer descends by a fourth.
 // Each sky changes the harmony, voicing, tempo and counter-melody.
@@ -118,10 +119,13 @@ export function song(parent,listener) {
         music.gain.setTargetAtTime(.58,t,.012);
         music.gain.setTargetAtTime(1,t+.092,.105);
         tone(impact,t,234,.154,.14+.036*precision,.004,94);
-        puff(t,.14,1160,3820,.094,.009,impact);
+        // The intake stays on the rim. The softer rush follows Pip
+        // across the plane, then the next gate lights on the fifth.
+        puff(t,.116,1050,3810,.098,.012,impact);
+        puff(t+.024,.31,3160,480,.09+.046*precision,.046);
         tone(impact,t,f,.86,.104,.005,f,'glass');
         tone(impact,t+.012,f*2.008,.51,.03+.031*precision);
-        tone(impact,t+.065,f*1.94,.71,.012+.047*precision,.026,f*2);
+        if(s.count)tone(impact,t+relayTime-.02,f*1.48,.41,.024+.029*precision,.02,f*1.5,'glass');
         if(s.count===3)pip(t+.16,576,949);
         break;
       }

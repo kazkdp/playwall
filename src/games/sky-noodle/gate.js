@@ -1,153 +1,228 @@
-import { DoubleSide, Group, Mesh, PlaneGeometry, ShaderMaterial, Vector3 } from '@iwsdk/core';
-import { gateCount } from './courses.js';
+import {
+  DoubleSide, DynamicDrawUsage, Float32BufferAttribute, InstancedBufferAttribute,
+  InstancedBufferGeometry, Mesh, ShaderMaterial,
+} from '@iwsdk/core';
+import { bore, gateCount, halfDepth, passageTime, relayTime, rim, side } from './courses.js';
 import { TAU, ease } from './flight.js';
-import { Sculpt, GOLD, GLASS, LIGHT, enamel, pane } from './sculpt.js';
+import { pane } from './sculpt.js';
 
-const axis=new Vector3(0,0,1);
+// Sweep the cross section of one vane eight times. The lips flare away
+// from the scoring plane on both faces. Each hard bevel has its own normal.
+// Third column selects the surface on the way to the next point.
+// 0 is the barrel, 1 gold, 2 light inlay and 3 the dark enamel edge.
+const profile=[
+  [bore,0,0], [.945,-.74,3], [.962,-.91,2], [.998,-1,1],
+  [1.047,-.92,3], [rim,-.65,0], [rim,.65,3], [1.047,.92,1],
+  [.998,1,2], [.962,.91,3], [.945,.74,0],
+];
 
-// Both the gold and enamel rims are round tubes. All rings use the same
-// metre-space transform as the disk used for scoring, including its tilt.
-function rim(bright) {
-  const b=new Sculpt(), p=new Vector3(),n=new Vector3();
-  function tube(r,w,depth,c,finish) {
-    b.grid(56,8,(u,h)=>{
-      const a=TAU*u,t=-TAU*h;
-      const x=Math.sin(a),y=Math.cos(a);
-      n.set(x*Math.cos(t),y*Math.cos(t),Math.sin(t));
-      p.set(x*r,y*r,depth).addScaledVector(n,w);
-      b.vertex(p,n,c,finish,u,h);
-    });
-  }
-  if(bright){
-    tube(1,.065,0,0xffac23,GOLD);
-    tube(.95,.017,.037,0xfff9aa,LIGHT);
-    tube(1.106,.013,0,0xffdc74,GOLD);
-  } else {
-    tube(1,.041,0,0x399cad,GLASS);
-    tube(.981,.013,.033,0xa0fff1,LIGHT);
-  }
-  for(let j=0;j<24;j++) {
-    if(!bright && j%6)continue;
-    const a=j*TAU/24,x=Math.sin(a),y=Math.cos(a);
-    const r=j%6===0 ? .099:j%3===0 ? .048:.028;
-    const d=bright?1.057:1;
-    b.oval([d*x,d*y,0],[r,r*1.23,.061],0xffc249,GOLD,[0,0,-a],8);
-    if(j%6===0) {
-      b.oval([d*x,d*y,.052],[.059,.077,.033],bright?0x8bfffa:0xffdc71,LIGHT,[0,0,-a],8);
+function vanes() {
+  const geometry=new InstancedBufferGeometry();
+  const xyz=[],normal=[],detail=[],split=[],index=[];
+  const count=8, slices=10;
+  for(let i=0;i<count;i++) {
+    const mid=TAU*i/count, dx=Math.cos(mid), dy=Math.sin(mid);
+    function vertex(r,z,u,surface,nr,nz,cap=0) {
+      const angle=mid+(u-.5)*(TAU/count-.032);
+      const x=Math.cos(angle), y=Math.sin(angle);
+      // Taper the seam ends, keeping the waist perfectly circular.
+      const taper=1-.29*Math.abs(2*u-1)**4;
+      const radius=bore+(r-bore)*taper;
+      xyz.push(radius*x,radius*y,z*taper);
+      normal.push(nr*x-cap*y,nr*y+cap*x,nz);
+      detail.push(u,surface);
+      split.push(dx,dy);
     }
-  }
-  return b.geometry();
-}
-
-function filigree() {
-  const b=new Sculpt();
-  for(const side of [-1,1]){
-    for(let i=0;i<3;i++){
-      const d=.26-i*.19;
-      b.sweep([[side*1.02,d-.14,0,.031],[side*1.14,d-.11,.01,.104],
-        [side*1.39,d+.06,.02,.053],[side*(1.48-.12*i),d+.23,0,.001]],0xffb431,GOLD,7,9,.56);
-    }
-    b.sweep([[side*.12,.99,0,.031],[side*.25,1.17,0,.057],
-      [side*.42,1.07,0,.022],[side*.46,1.22,0,0]],0xffdc82,GOLD);
-  }
-  b.oval([0,1.18,.027],[.097,.155,.073],0xff745c,GLASS,[0,0,0],10);
-  return b.geometry();
-}
-
-function glimmer(uniforms) {
-  return new ShaderMaterial({
-    uniforms:{...uniforms,impactAge:{value:-1},strength:{value:0}},
-    transparent:true,depthWrite:false,side:DoubleSide,forceSinglePass:true,
-    vertexShader:`
-      uniform mat4 toStage;
-      varying vec3 point,eye;
-      varying vec2 xy;
-      void main(){
-        xy=position.xy;
-        point=(toStage*modelMatrix*vec4(position,1.)).xyz;
-        eye=(toStage*vec4(cameraPosition,1.)).xyz;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-      }`,
-    fragmentShader:`
-      ${pane}
-      uniform float clock, impactAge, strength;
-      varying vec2 xy;
-      void main(){
-        clipGlass();
-        float r=length(xy), d=abs(r-1.);
-        if(impactAge>=0.) {
-          // Two ripples leave the rim in the plane of the disk.
-          float u=1.-impactAge;
-          float offset=r-1.-.75*(1.-u*u);
-          float crest=exp(-abs(offset)*29.);
-          float wake=exp(-abs(offset+.15)*16.);
-          vec3 tint=mix(vec3(.21,1.,.87),vec3(1.,.88,.34),smoothstep(-.14,-.03,offset));
-          gl_FragColor=vec4(tint,(crest+.56*wake)*u*(.78+.41*strength));
-        } else {
-          float gleam=pow(max(0.,dot(xy,vec2(sin(clock*2.),cos(clock*2.)))/max(.01,r)),22.);
-          float k=.47*exp(-d*6.)+.34*exp(-d*21.);
-          float wave=fract(clock*.72);
-          float ring=exp(-abs(r-.97+.51*wave)*43.)*sin(3.14159*wave);
-          vec3 color=vec3(1.,.68+.29*gleam,.11+.56*gleam);
-          color=mix(color,vec3(1.,.96,.69),strength*.81);
-          gl_FragColor=vec4(color,k*(.78+gleam+.64*strength)+ring*.57);
-        }
-        #include <colorspace_fragment>
-      }`,
-  });
-}
-
-export function gate(parent,uniforms) {
-  const mat=enamel(uniforms), gold=rim(true), mint=rim(false);
-  const rings=Array.from({length:gateCount},()=>{
-    const m=new Mesh(mint,mat); parent.add(m); return m;
-  });
-  const trim=new Group();
-  parent.add(trim);
-  trim.add(new Mesh(filigree(),mat));
-  const glow=new Mesh(new PlaneGeometry(3.11,3.11),glimmer(uniforms));
-  glow.renderOrder=4;
-  trim.add(glow);
-  const ripple=new Mesh(new PlaneGeometry(3.8,3.8),glimmer(uniforms));
-  ripple.renderOrder=5;
-  parent.add(ripple);
-  const n=new Vector3();
-  return s=>{
-    glow.material.uniforms.strength.value=s.alignment;
-    const hit=s.struck;
-    ripple.visible=!!hit && s.time-hit.hit<.55;
-    if(ripple.visible){
-      ripple.material.uniforms.impactAge.value=(s.time-hit.hit)/.55;
-      ripple.material.uniforms.strength.value=hit.precision;
-      ripple.position.copy(hit.center);
-      ripple.quaternion.setFromUnitVectors(axis,hit.normal);
-      ripple.scale.setScalar(hit.radius);
-    }
-    for(const q of s.gates) {
-      const m=rings[q.index], active=q===s.hoop;
-      const since=s.time-q.hit;
-      // Show the near stretch of the course, keeping the active
-      // aperture legible against a deep sky. Both starts stay visible.
-      const direction=s.direction || (s.hoop.index===0?1:-1);
-      const ahead=((q.index-s.hoop.index)*direction+gateCount)%gateCount;
-      const start=!s.direction && (q.index===0 || q.index===gateCount-1);
-      const stacked=q.index<2 && s.hoop.index<2 && !active;
-      m.visible=since<.42 || start || (ahead<=3 && !stacked);
-      if(!m.visible)continue;
-      m.geometry=active?gold:mint;
-      m.position.copy(q.center);
-      n.copy(q.normal);
-      if(n.z<0)n.negate();
-      m.quaternion.setFromUnitVectors(axis,n);
-      // Scoring geometry stays fixed. Only spent rims spring out.
-      const kick=active || since>.65?0:.13*Math.sin(since*26)*Math.exp(-7*since);
-      m.scale.setScalar(q.radius*(1+kick));
-      m.rotateZ((active ? .44:.096)*s.time+ease(since/.55)*Math.PI);
-      if(active) {
-        trim.position.copy(q.center);
-        trim.quaternion.setFromUnitVectors(axis,n);
-        trim.scale.setScalar(q.radius);
+    for(let j=0;j<profile.length;j++){
+      const [r,z,finish]=profile[j], [r2,z2]=profile[(j+1)%profile.length];
+      const nr=(z2-z)*halfDepth, nz=r-r2;
+      const base=xyz.length/3;
+      for(let k=0;k<=slices;k++){
+        vertex(r,z,k/slices,finish,nr,nz);
+        vertex(r2,z2,k/slices,finish,nr,nz);
+        if(k===slices)break;
+        const a=base+k*2;
+        index.push(a,a+2,a+1,a+1,a+2,a+3);
       }
     }
+    // Close the cut ends. They become visible as the vanes separate.
+    for(const u of [0,1]) {
+      const base=xyz.length/3, sign=u*2-1;
+      vertex(1,0,u,2,0,0,sign);
+      for(const [r,z] of profile)vertex(r,z,u,1,0,0,sign);
+      for(let j=0;j<profile.length;j++) {
+        const a=base+j+1, b=base+1+(j+1)%profile.length;
+        if(u)index.push(base,b,a); else index.push(base,a,b);
+      }
+    }
+  }
+  geometry.setIndex(index);
+  geometry.setAttribute('position',new Float32BufferAttribute(xyz,3));
+  geometry.setAttribute('normal',new Float32BufferAttribute(normal,3));
+  geometry.setAttribute('detail',new Float32BufferAttribute(detail,2));
+  geometry.setAttribute('split',new Float32BufferAttribute(split,2));
+  return geometry;
+}
+
+// Confine soft light to a narrow annulus, leaving the view through the
+// centre clear. No bloom or offscreen buffers, including in the room.
+function halo() {
+  const geometry=new InstancedBufferGeometry(), xyz=[],index=[];
+  for(let i=0;i<=72;i++) {
+    const a=TAU*i/72, x=Math.cos(a), y=Math.sin(a);
+    xyz.push(x,y,-1,x,y,1);
+    const j=i*2;
+    if(i<72)index.push(j,j+1,j+2,j+2,j+1,j+3);
+  }
+  geometry.setIndex(index);
+  geometry.setAttribute('position',new Float32BufferAttribute(xyz,3));
+  return geometry;
+}
+
+const common=`
+  varying vec4 signal;
+  varying vec3 coord;
+`;
+const vertexShader=`
+  ${common}
+  uniform mat4 toStage;
+  attribute vec4 centre,axis,action;
+  varying vec3 point,eye;
+  #ifndef HALO
+    attribute vec2 detail,split;
+    varying vec3 outward;
+  #endif
+  void main(){
+    vec3 n=axis.xyz;
+    vec3 right=normalize(cross(vec3(0.,1.,0.),n));
+    mat3 basis=mat3(right,cross(n,right),n);
+    // action = target strength, alignment, passage progress, travel sign.
+    float a=action.x, t=action.z;
+    float release=1.-(1.-t)*(1.-t);
+    float width=mix(.41,1.,a)*(1.-smoothstep(.21,1.,t));
+    float push=release*(.56+.13*action.y);
+    vec3 p;
+    #ifdef HALO
+      p=vec3(position.xy*(1.+push+.43*position.z)*step(.001,a),0.);
+      coord=position;
+    #else
+      vec2 radial=normalize(position.xy);
+      float r=mix(${bore},dot(position.xy,radial),width);
+      p=vec3(radial*r+split*push,position.z*axis.w*width);
+      outward=basis*normalize(vec3(normal.xy,normal.z*${halfDepth}/max(axis.w,.01)));
+      coord=vec3(detail,position.z*action.w);
+    #endif
+    p.z+=action.w*t*(.85+.32*action.y);
+    p=centre.xyz+basis*p*centre.w;
+    point=(toStage*modelMatrix*vec4(p,1.)).xyz;
+    eye=(toStage*vec4(cameraPosition,1.)).xyz;
+    signal=action;
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+  }`;
+
+const finish=`
+  ${pane}
+  ${common}
+  uniform float clock;
+  varying vec3 outward;
+  void main(){
+    clipGlass();
+    float a=signal.x, aligned=signal.y, t=signal.z;
+    vec3 view=normalize(eye-point);
+    vec3 n=normalize(outward);
+    vec3 light=normalize(vec3(-.47,.82,.47));
+    float diffuse=.5+.5*dot(n,light);
+    float fresnel=1.-abs(dot(n,view));
+    vec3 ref=reflect(-view,n);
+    float highlight=pow(max(0.,dot(ref,light)),22.);
+    vec2 sweep=vec2(sin(clock*2.4),cos(clock*2.4));
+    float glint=pow(max(0.,dot(ref.xy,sweep)),8.);
+    vec3 metal=mix(vec3(.061,.39,.46),vec3(1.,.39,.022),a);
+    vec3 lamp=mix(vec3(.22,.86,.95),vec3(1.,.87,.32),a);
+    vec3 c;
+    if(coord.y<.5) {
+      // Arrows run down both walls of the barrel toward the exit.
+      float v=coord.z+abs(coord.x-.5)*2.9;
+      float stripe=abs(fract(.61*v-clock*1.45)-.5);
+      float aa=clamp(fwidth(v)*.33,.003,.12);
+      float arrow=1.-smoothstep(.09-aa,.09+aa,stripe);
+      float edge=smoothstep(.31,.48,abs(coord.x-.5));
+      c=vec3(.013,.027,.084)+metal*(.082+.18*diffuse);
+      c+=lamp*(.15+.82*a)*arrow*(1.-edge);
+      c+=metal*.36*edge;
+    } else if(coord.y<1.5) {
+      float polish=pow(max(0.,dot(normalize(n.xy+.0001),sweep)),18.);
+      c=metal*(.24+.24*a+.98*diffuse*diffuse)+.56*polish;
+      c+=vec3(.91,.93,1.)*(.66*highlight+.31*glint+.22*fresnel*fresnel);
+    } else if(coord.y<2.5) {
+      c=lamp+vec3(.14,.13,.15)+aligned*.53;
+    } else {
+      c=vec3(.012,.02,.059)+metal*(.045+.14*diffuse*diffuse);
+      c+=vec3(1.,.88,.69)*(.74*highlight+.18*glint);
+    }
+    float lightUp=.24*aligned*a+.84*(1.-smoothstep(0.,.34,t))*step(.0001,t);
+    c+=lamp*lightUp+.29*glint*metal;
+    c=mix(c,vec3(.26,.91,1.),smoothstep(.10,.45,t)*.93);
+    gl_FragColor=vec4(c,1.);
+    #include <colorspace_fragment>
+  }`;
+
+const shine=`
+  ${pane}
+  ${common}
+  void main(){
+    clipGlass();
+    float a=signal.x, k=signal.y, t=signal.z;
+    float x=abs(coord.z);
+    float gain=.55+.31*k+.42*step(.0001,t);
+    float alpha=exp(-x*4.)*gain*(1.-smoothstep(.11,.72,t));
+    vec3 c=mix(vec3(1.,.46,.043),vec3(1.,.9,.41),k);
+    gl_FragColor=vec4(c,alpha*a);
+    #include <colorspace_fragment>
+  }`;
+
+export function gate(parent,uniforms) {
+  // A single instance stream drives both draws for the entire course.
+  const stream=()=>new InstancedBufferAttribute(new Float32Array(gateCount*4),4).setUsage(DynamicDrawUsage);
+  const centre=stream(),axis=stream(),action=stream();
+  function layer(geometry,glow) {
+    geometry.setAttribute('centre',centre);
+    geometry.setAttribute('axis',axis);
+    geometry.setAttribute('action',action);
+    const material=new ShaderMaterial({
+      uniforms,vertexShader,fragmentShader:glow?shine:finish,
+      defines:glow?{HALO:1}:{},transparent:glow,depthWrite:!glow,
+      side:DoubleSide,forceSinglePass:true,
+    });
+    const mesh=new Mesh(geometry,material);
+    mesh.frustumCulled=false;
+    mesh.renderOrder=glow?5:2;
+    mesh.name=glow?'Rim light':'Flight gates';
+    parent.add(mesh);
+    return geometry;
+  }
+  const solids=layer(vanes(),false), glow=layer(halo(),true);
+  return s=>{
+    let count=0;
+    const handoff=s.struck?(s.time-s.struck.hit)/relayTime:2;
+    const arrival=ease(1-Math.abs(handoff-1)*2.4);
+    const direction=s.direction || (s.hoop.index===0?1:-1);
+    for(const q of s.gates) {
+      const since=s.time-q.hit, spent=since<passageTime;
+      const ahead=((q.index-s.hoop.index)*direction+gateCount)%gateCount;
+      const start=!s.direction && (q.index===0 || q.index===gateCount-1);
+      // Keep the stacked start clear until the player chooses a route.
+      if(!spent && !start && ahead>(s.direction?2:1))continue;
+      const c=q.center,n=q.normal, target=q===s.hoop;
+      centre.setXYZW(count,c.x,c.y,c.z,q.radius);
+      axis.setXYZW(count,n.x,n.y,n.z,q.depth);
+      const bright=spent ? 1 : target ? .82+.18*ease(handoff) : 0;
+      const light=spent?q.precision:target?Math.max(s.alignment,arrival*.88):0;
+      const sign=spent?q.stream:side(s.pos,q)>0?-1:1;
+      action.setXYZW(count,bright,light,spent?Math.max(.001,since/passageTime):0,sign);
+      count++;
+    }
+    solids.instanceCount=glow.instanceCount=count;
+    centre.needsUpdate=axis.needsUpdate=action.needsUpdate=true;
   };
 }

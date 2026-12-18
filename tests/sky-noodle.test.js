@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Group, Vector3, Matrix4 } from '@iwsdk/core';
 import { createFlight } from '../src/games/sky-noodle/flight.js';
-import { airspace, passes, side, start } from '../src/games/sky-noodle/courses.js';
+import { airspace, bore, halfDepth, passes, rim, side, start } from '../src/games/sky-noodle/courses.js';
 import { makePip } from '../src/games/sky-noodle/pip.js';
 import { speedLimit } from '../src/games/sky-noodle/steering.js';
 import { roomScan,clearance } from '../src/games/sky-noodle/room.js';
@@ -44,6 +44,7 @@ function fly(g,index,inspect=()=>{}) {
     if(s.events.includes('ring')){
       assert.ok(passes(prev,s.pos,q),'the actual head has to cross the intended aperture');
       assert.equal(s.struck,q);
+      assert.equal(q.stream,-Math.sign(side(prev,q)),'the wake must follow the crossing face');
       assert.ok(Math.abs(side(q.contact,q))<1e-7);
       assert.ok(q.precision>=0 && q.precision<=1);
       hits++;
@@ -197,13 +198,16 @@ test('a ring is an oriented opening with two faces, never a proximity trigger',(
     assert.ok(!passes(a,a,q) && !passes(c,c,q));
     assert.ok(!passes(a,c.clone().addScaledVector(n,-.0001),q));
     assert.ok(!passes(a,a.clone().addScaledVector(tangent,r*3),q));
-    assert.ok(passes(a.addScaledVector(tangent,.85*r),b.addScaledVector(tangent,.85*r),q));
-    assert.ok(!passes(a.addScaledVector(tangent,.16*r),b.addScaledVector(tangent,.16*r),q));
+    a.addScaledVector(tangent,r*bore-.0001);
+    b.addScaledVector(tangent,r*bore-.0001);
+    assert.ok(passes(a,b,q) && passes(b,a,q));
+    a.addScaledVector(tangent,.0002); b.addScaledVector(tangent,.0002);
+    assert.ok(!passes(a,b,q) && !passes(b,a,q));
   }
 });
 
 test('a clean centre crossing registers more precisely than an edge pass and both count once',()=>{
-  for(const rise of [0,.107]){
+  for(const rise of [0,.119]){
     const {s,palm,tick,hold}=setup();
     let hits=0;
     for(let i=0;i<135;i++){
@@ -239,10 +243,13 @@ test('three starter rings, a distant arc and four room rings clear the pane in b
         assert.ok(Math.abs(side(a.eye,g))/a.eye.distanceTo(g.center)>.23);
         const r=new Vector3().crossVectors(vertical,g.normal).normalize();
         const up=new Vector3().crossVectors(g.normal,r);
-        for(let i=0;i<48;i++) {
+        assert.ok(g.depth>0 && g.depth<=halfDepth);
+        for(let i=0;i<48;i++)for(const face of [-1,1]) {
           const angle=i*Math.PI/24;
-          const p=g.center.clone().addScaledVector(r,g.radius*1.08*Math.cos(angle))
-            .addScaledVector(up,g.radius*1.08*Math.sin(angle));
+          const p=g.center.clone().addScaledVector(r,g.radius*rim*Math.cos(angle))
+            .addScaledVector(up,g.radius*rim*Math.sin(angle))
+            .addScaledVector(g.normal,face*g.radius*g.depth);
+          assert.ok(p.distanceTo(a.eye)>.30,'keep both lips away from the viewer');
           if(g.index<8){
             assert.ok(p.z<a.glass);
             p.lerp(a.eye,1-(z-a.glass)/(z-p.z));
@@ -320,6 +327,27 @@ test('fixed-depth lateral steering cannot clear the kingdom',()=>{
     assert.equal(g.s.count,0);
     assert.ok(g.s.pos.z>-.052);
   }
+});
+
+test('Pip keeps one physical scale from the room to the far sky while the spine grows',()=>{
+  const g=setup(),group=new Group(), update=makePip(group,{});
+  const head=group.getObjectByName('Pip');
+  const {s}=g;
+  update(s,1/g.hz,s.eye);
+  const original=head.scale.clone(), startGrowth=s.growth;
+  let smallest=Infinity,largest=0;
+  function inspect() {
+    update(s,1/g.hz,s.eye);
+    const distance=s.eye.distanceTo(s.pos);
+    smallest=Math.min(smallest,distance); largest=Math.max(largest,distance);
+    assert.ok(head.scale.equals(original),'perspective alone sets apparent head size');
+  }
+  g.move(0,0,.138,1,inspect);
+  g.move(0,0,-.39,2,inspect);
+  for(let i=0;i<80;i++){ g.tick(undefined,1.1); inspect(); }
+  assert.ok(smallest<.55 && largest>3);
+  assert.ok(s.count>=2 && s.growth>startGrowth+.8);
+  group.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});
 });
 
 test('the articulated body threads the same portal and remains finite through the entire lap',()=>{
