@@ -1,7 +1,7 @@
 import { CircleGeometry, Mesh, MeshBasicMaterial, CanvasTexture, SRGBColorSpace } from '@iwsdk/core';
 import { sky, stars } from '../preview-kit.js';
 
-function icon(g,w,h) {
+function icon(g, w, h) {
   g.save();
   g.scale(w/256,h/256);
   const oval=(x,y,a,b,c)=>{
@@ -24,7 +24,7 @@ function icon(g,w,h) {
 }
 
 export default {
-  id:'jelly-jam',title:'Jelly Heist!',order:180,room:true,color:0xff5b85,accent:0xffbb42,
+  id: 'jelly-jam', title: 'Jelly Heist!', order: 180, room: true, color: 0xff5b85, accent: 0xffbb42,
   icon,
   preview:{
     back(g,w,h){sky(g,w,h,'#074655','#28a596');stars(g,w,h,17);},
@@ -45,5 +45,5 @@ export default {
       }};
     },
   },
-  load:()=>import('./game.js'),
+  load: () => import('./game.js'),
 };
