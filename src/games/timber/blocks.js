@@ -4,7 +4,7 @@ import { paint, finish, pool } from './art.js';
 import { blockFinish } from './finishes.js';
 
 const WHITE = 0xffffff, IRON = 0x413849, GOLD = 0xffd264;
-const KINDS = ['timber', 'stone', 'roof', 'domino', 'gong', 'keg', 'crystal', 'slime', 'sunbell', 'rotor', 'sail'];
+const KINDS = ['timber', 'stone', 'roof', 'domino', 'gong', 'keg', 'crystal', 'slime', 'sunbell', 'rotor', 'sail', 'vault'];
 const FACE = Math.PI / 2;
 
 function shape(kind) {
@@ -88,6 +88,18 @@ function shape(kind) {
       a.ring(GOLD, 0, -.085, .2, 1, .824, .83);
       a.ring(0x9f431f, 0, -.085, .243, .59, .49, .48);
       a.oval(GOLD, 0, -.085, .25, .36, .303, .5);
+      break;
+    case 'vault':
+      a.soft(0xb1212f, 0, -.09, 0, .96, .78, .94);
+      for (const s of [-1, 1]) {
+        a.soft(GOLD, s * .407, -.09, 0, .11, .79, 1);
+        a.soft(GOLD, 0, s * .34 - .09, 0, 1, .134, 1);
+      }
+      a.add(new T.CylinderGeometry(.32, .7, .188, 4), GOLD, 0, .403, 0, 1, 1, 1, 0, Math.PI / 4);
+      a.drum(IRON, 0, -.09, .481, .55, .055, .55, FACE);
+      a.ring(GOLD, 0, -.09, .52, .57, .57, .68);
+      for (let i = 0; i < 4; i++) a.box(GOLD, 0, -.09, .535, .455, .039, .04, 0, 0, i * Math.PI / 4);
+      a.add(new T.OctahedronGeometry(.138), 0x36ffff, 0, -.09, .57);
       break;
     case 'keg':
       a.drum(0xe34b28, 0, -.055, 0, .94, .875, .94);

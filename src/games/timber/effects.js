@@ -3,7 +3,7 @@ import { finish, paint, pool, windowed } from './art.js';
 import { FAR, flightY, RADIUS } from './pendulum.js';
 
 const COLORS = [0xffce45, 0xff7452, 0xfffac2, 0x21dac5, 0x82aaff];
-const SIZE = 152;
+const SIZE = 224;
 
 function brush() {
   if (typeof document === 'undefined') return null;
@@ -87,8 +87,10 @@ export function effects(root, floor, halfWidth) {
   speck.add(new T.OctahedronGeometry(.5), 0xffffff, 0, 0, 0);
   const geo = speck.geometry();
   const lit = finish(0, true, true);
-  const bits = pool(root, geo, lit, SIZE + 128);
-  const dust = pool(root, geo, finish(0, false, true), 96);
+  // Reserve space for 64 pickup samples, all fuses, lamps, sleep motes,
+  // aim dots, vault sparkles and a comet independently of the burst ring.
+  const bits = pool(root, geo, lit, SIZE + 208);
+  const dust = pool(root, geo, finish(0, false, true), 128);
   const hoop = paint();
   hoop.add(new T.TorusGeometry(1, .021, 5, 48), 0xffda49, 0, 0, 0);
   const rings = pool(root, hoop.geometry(), lit, 16);
@@ -103,7 +105,7 @@ export function effects(root, floor, halfWidth) {
   const sparks = Array.from({ length: SIZE }, () => ({
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, color: 0, scale: 0,
   }));
-  const waves = Array.from({ length: 14 }, () => ({ x: 0, y: 0, z: 0, age: 1 }));
+  const waves = Array.from({ length: 14 }, () => ({ x: 0, y: 0, z: 0, age: 1, radius: 0 }));
   let next = 0, wave = 0, puff = 0, trail = 0;
 
   function billow(b, n, size) {
@@ -114,7 +116,7 @@ export function effects(root, floor, halfWidth) {
     }
   }
 
-  function burst(b, n, power) {
+  function burst(b, n, power, gold = false) {
     for (let i = 0; i < n; i++) {
       const s = sparks[next++ % SIZE], a = i * 2.4 + next;
       s.x = b.x; s.y = b.y; s.z = b.z;
@@ -122,17 +124,32 @@ export function effects(root, floor, halfWidth) {
       s.vy = power * (.5 + i % 7 * .26);
       s.life = .32 + .024 * (i % 9);
       s.scale = .017 + .004 * (i % 3);
-      s.color = COLORS[i % (power > 1 ? 5 : 3)];
+      s.color = gold ? i % 2 ? 0xffb219 : 0xffef96 : COLORS[i % (power > 1 ? 5 : 3)];
     }
   }
 
   return {
     reset: decals.reset,
+    celebrate(gold) {
+      for (let i = 0; i < 108; i++) {
+        const s = sparks[next++ % SIZE], a = i * 2.4;
+        s.x = halfWidth * .85 * Math.cos(a);
+        s.y = floor + .12 + .26 * (i % 7) / 6;
+        s.z = -.76 - (i % 13) * .12;
+        s.vx = .52 * Math.sin(a); s.vz = .37 * Math.cos(a);
+        s.vy = 1.55 + .17 * (i % 10);
+        s.life = .85 + .09 * (i % 4);
+        s.scale = gold ? .014 : .025;
+        s.color = gold ? i % 2 ? 0xffda42 : 0xffef96 : COLORS[i % COLORS.length];
+      }
+    },
     event(type, b, speed, primary) {
       decals.event(type, b, primary);
-      if (type === 'gong') {
+      if (type === 'glint') burst(b, 5, .68, true);
+      else if (type === 'gong' || type === 'shock') {
         const r = waves[wave++ % waves.length];
         r.x = b.x; r.y = b.y; r.z = b.z + .08; r.age = 0;
+        r.radius = type === 'shock' ? speed : .79;
       } else if (type === 'pop') { burst(b, 29, 1.22); billow(b, 10, .135); }
       else if (type === 'impact') { burst(b, 21, .93); billow(b, 7, .092); }
       else if (type === 'clatter' && speed > 1.6) billow(b, 4, .066);
@@ -143,9 +160,56 @@ export function effects(root, floor, halfWidth) {
         a.color = b.kind === 'crystal' ? 0x68fff5 : b.kind === 'slime' ? 0x68ff65 : 0xffbd32;
       }
     },
-    update(dt, time, p, blocks) {
+    update(dt, time, p, blocks, workers, night, vault) {
       decals.update(dt);
       bits.clear(); dust.clear(); rings.clear(); smoke.clear(); arrows.clear();
+      for (let i = 0; i < workers.length; i++) {
+        const w = workers[i];
+        if (!w.visible) continue;
+        if (night > .35) {
+          const d = .021 * night;
+          bits.put(w.lampX, w.lampY, w.lampZ, d, d, d * 1.65, 0xffefa7);
+        }
+        if (w.mode !== 5) continue;
+        for (let j = 0; j < 3; j++) {
+          const u = (time * .58 + j / 3) % 1;
+          const x = w.lampX + .053 + u * .05, y = w.lampY + u * .18;
+          const d = .032 * Math.sin(Math.PI * u);
+          for (let s = -1; s <= 1; s++) bits.put(x, y + s * d * .42, w.lampZ,
+            s ? d : 1.27 * d, d * .24, d * .18, 0xfff1c0, 0, 0, s ? 0 : .79);
+        }
+      }
+      if (vault) {
+        for (let i = 0; i < blocks.length; i += 2) {
+          const b = blocks[i];
+          if (b.awake) continue;
+          const d = Math.max(0, Math.sin(time * 4 + i * 1.7)) ** 8 * .045;
+          if (d > .002) {
+            const x = b.x + b.hx * Math.cos(i), y = b.y + b.hy * .79, z = b.z + b.hz + .005;
+            bits.put(x, y, z, d, .23 * d, .25 * d, 0xfff7ca);
+            bits.put(x, y, z, .17 * d, 1.37 * d, .25 * d, 0xffde55);
+          }
+        }
+      }
+      if (p.overcharged) {
+        for (let i = 0; i < 28; i++) {
+          const a = time * 9 + i * 2.4, h = .11 * Math.sin(i * 5 + time * 4);
+          const r = Math.sqrt(.154 ** 2 - h * h), z = p.z + r * Math.cos(a);
+          const d = .012 + .007 * Math.sin(i + time * 49);
+          const stream = z < 0 ? bits : dust;
+          stream.put(p.x + r * Math.sin(a), p.y + h, z, d * 2.4, d, d, i % 2 ? 0xff7512 : 0xffdc3b, 0, a);
+        }
+      }
+      if (p.phase === 'out' && (p.meteor || p.rhythmStreak >= 3)) {
+        const n = p.meteor ? 34 : 21;
+        for (let i = 0; i < n; i++) {
+          const u = (i + time * 80) % n / n, a = i * 2.4, r = .144 * (1 - u);
+          const z = p.z + .09 + u * (p.meteor ? .55 : .34), d = .026 * (1 - u);
+          const stream = z < 0 ? bits : dust;
+          stream.put(p.x + r * Math.sin(a) - p.vx * u * .065, p.y + r * Math.cos(a),
+            z, d, d, d * 3.5, p.meteor && i % 2 ? 0xff6a18 : 0xffd44d);
+        }
+      }
       if (p.phase === 'held') {
         let first = null;
         for (let i = 0; i < blocks.length; i++) {
@@ -165,7 +229,7 @@ export function effects(root, floor, halfWidth) {
           const size = .007 + .006 * p.tension + .003 * Math.sin(i + time * 8);
           const stream = z < 0 ? bits : dust;
           if (z < -.08 && i % 3 === 0) {
-            arrows.put(p.x, flightY(p, z), z, 1, 1, 1);
+            arrows.put(p.x, flightY(p, z), z, 1, 1, 1, p.overcharged ? 0xff9115 : 0xffffff);
             continue;
           }
           stream.put(p.x, flightY(p, z) + .008 * Math.sin(i * 2 + time), z, size, size, size, 0xffdb62);
@@ -213,7 +277,7 @@ export function effects(root, floor, halfWidth) {
         const r = waves[i];
         if (r.age >= .4) continue;
         r.age += dt;
-        const k = .08 + r.age * 1.77;
+        const k = .08 + Math.min(1, r.age / .4) * (r.radius - .08);
         rings.put(r.x, r.y, r.z, k, k, k);
       }
       bits.flush(); dust.flush(); rings.flush(); smoke.flush(); arrows.flush();

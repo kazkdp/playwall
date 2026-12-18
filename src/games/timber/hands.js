@@ -21,7 +21,7 @@ function releaseVz(a, now) {
 
 export function controls(glassZ, bell, dial = { x: -bell.x, y: bell.y, z: bell.z }) {
   const pads = [sample(), sample()];
-  let cooldown = 0, dialWait = 0, now = 0;
+  let cooldown = 0, dialWait = 0, now = 0, firstRelease = -Infinity;
   return {
     update(p, hands, dt, head, rebuilding = false) {
       now += dt;
@@ -61,7 +61,8 @@ export function controls(glassZ, bell, dial = { x: -bell.x, y: bell.y, z: bell.z
         if (dd < .135 && !a.dial && speed > .30 && !a.held && dialWait <= 0) tap = true;
         a.dial = dd < .16 && (a.dial || dd < .135);
         // Keep both post controls live while the set rises.
-        if (rebuilding || (!a.held && (a.bell || a.dial))) {
+        const returning = p.phase === 'return' && p.z >= .16;
+        if ((rebuilding && !returning) || (!a.held && (a.bell || a.dial))) {
           a.held = a.inside = a.pinched = a.spent = false;
           a.dwell = a.grace = 0;
           continue;
@@ -69,8 +70,7 @@ export function controls(glassZ, bell, dial = { x: -bell.x, y: bell.y, z: bell.z
         if (d > .31 || (!pinch && !cradle)) a.spent = false;
         if (d > .255) a.brushed = false;
         if (!a.brushed && p.phase === 'rest' && d <= .22 && !pinch && !a.held &&
-            !a.spent && speed >= .18 && speed <= 1.05) brush = a;
-        const returning = p.phase === 'return' && p.z >= .16;
+            !a.spent && speed >= .18 && speed <= 1.05 && (!cradle || speed >= .55)) brush = a;
         if ((p.phase === 'rest' || returning) && !a.inside && d <= .30 && !pinch && !a.spent &&
             approaching && speed > 1.05 && a.vz < -.55 && (open || shape.curl > .66) &&
             (p.x - a.x) * a.vx + (p.y - a.y) * a.vy + (p.z - z) * a.vz > 0) strike = a;
@@ -120,7 +120,7 @@ export function controls(glassZ, bell, dial = { x: -bell.x, y: bell.y, z: bell.z
         }
       }
       if (ring) {
-        cooldown = .55;
+        cooldown = .42;
         return 'bell';
       }
       if (tap) {
@@ -131,7 +131,11 @@ export function controls(glassZ, bell, dial = { x: -bell.x, y: bell.y, z: bell.z
         launch(p, strike.vx, strike.vz, true);
         return 'clang';
       }
-      if (count) hold(p, x / count, pull / count, dt, head);
+      // Hands rarely open on precisely the same tracking frame. Keep the
+      // existing flick window for a deliberate pair of releases only.
+      if (p.phase !== 'held' || count === 2 || p.tension < .78) firstRelease = -Infinity;
+      if (count === 1 && releases && p.overcharged) firstRelease = now;
+      if (count) hold(p, x / count, pull / count, dt, head, count);
       else if (brush) {
         brush.brushed = true;
         // A vertical graze rolls off the side of the bob into the horizontal plane.
@@ -144,6 +148,7 @@ export function controls(glassZ, bell, dial = { x: -bell.x, y: bell.y, z: bell.z
       }
       else if (p.phase === 'held') {
         if (releases) {
+          if (now - firstRelease <= WINDOW) p.overcharged = true;
           launch(p, vx / releases, vz / releases, false);
           return 'release';
         }

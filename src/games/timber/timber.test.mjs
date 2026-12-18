@@ -4,7 +4,7 @@ import { collapse, swept, HITSTOP, MAX_BLOCKS } from './collapse.js';
 import { controls } from './hands.js';
 import { moods } from './moods.js';
 import { deckMarks } from './effects.js';
-import { fortresses } from './fortresses.js';
+import { fortresses, goldenVault } from './fortresses.js';
 import { pendulum, hold, launch, step, protect, award, ricochet, HOME, FAR, STOP, RADIUS } from './pendulum.js';
 
 const head = { x: 0, y: .3, z: 1.35 };
@@ -16,7 +16,7 @@ test('every layout fits its quarry, is bearing or suspended, and resets in place
   for (const width of [.6, 1.2, 2.8]) {
     const sets = fortresses(width, -.52);
     assert.equal(sets.length, 6);
-    for (const set of sets) {
+    for (const set of [...sets, goldenVault(width, -.52)]) {
       assert.ok(set.blocks.length <= MAX_BLOCKS && MAX_BLOCKS <= 68);
       const c = collapse(set.blocks, .475 * width, -.52);
       for (const b of c.blocks) {
@@ -259,7 +259,7 @@ test('a bare-hand strike beats capture and a light tap returns in .50 s', () => 
 test('each fortress passes 72% with a real heave, bounded lateral travel and impact drag', async () => {
   const { impact } = await import('./game.js');
   for (const width of [.6, 1.2, 2.8]) {
-    for (const set of fortresses(width, -.52)) {
+    for (const set of [...fortresses(width, -.52), goldenVault(width, -.52)]) {
       const c = collapse(set.blocks, width * .475, -.52);
       const p = pendulum(width, 0, width < 1 ? .55 : 1.55);
       for (const x of [0, -.27, .27, -.37, .37, -.13, .13, -.06, .06]) {
@@ -552,7 +552,7 @@ test('the same cached GLBs survive exit during loading, a full rotation and re-e
     assert.deepEqual(disposed, []);
     assert.equal(ctx.group.children.length, 0);
   }
-  assert.ok(Math.max(...counts) <= 31);
+  assert.ok(Math.max(...counts) <= 29);
   t.diagnostic('Idle visible mesh batches in rotation order, before culling = ' + counts.join(', '));
 });
 
@@ -720,6 +720,316 @@ test('six-set hand sequence stays under the draw budget through powered swings a
   for (let j = 0; j < 910; j++) frame();
   const idle = batches(group);
   t.diagnostic('Visible draws before culling, peak ' + peak + ', idle with crown and flag ' + idle);
-  assert.ok(peak <= 38 && idle <= 31);
+  assert.ok(peak <= 38 && idle <= 29);
   pod.dispose();
+});
+
+test('a gentle moving cradle reaches 45 ms without nudging, faster brushes still nudge', () => {
+  for (const fast of [false, true]) {
+    const p = pendulum(1.8, .3, 1.5), pads = input();
+    const actions = [];
+    for (let i = 0; i < 5; i++) {
+      const a = pads.update(p, [hand(.219 - (fast ? .013 : .006) * i, .36)], .01, head);
+      if (a) actions.push(a);
+      if (i < 4) assert.equal(p.phase, 'rest');
+    }
+    assert.deepEqual(actions, fast ? ['nudge'] : []);
+    if (!fast) {
+      assert.equal(p.phase, 'held');
+      assert.equal(p.heldHands, 1);
+      near(p.swayVx, 0);
+    }
+  }
+});
+
+test('the four workers perform interruptible routines and drive all eight visor modes', async () => {
+  const { Group } = await import('three');
+  const { brikkins } = await import('./brikkins.js');
+  const { bindBakery } = await import('./bakery.js');
+  const { disposeArt } = await import('./art.js');
+  const { BUILD } = await import('./blocks.js');
+  const root = new Group(), kit = bindBakery(null), events = [];
+  const crew = brikkins(root, -.52, 1.8, { play: (...args) => events.push(args) }, kit, moods());
+  const w = crew.workers, p = pendulum(1.8, 0, 1.6);
+  const set = fortresses(1.8, -.52)[0], scene = collapse(set.blocks, .855, -.52);
+  const faces = root.children.find(m => m.geometry.attributes.expression).geometry.attributes.expression;
+  const observed = new Set();
+  function frame(idle, age = BUILD, eye = head, dt = .01) {
+    crew.update(dt, idle, idle, p, eye, scene, set.seats, age);
+    if (age >= BUILD) {
+      for (let i = 0; i < 4; i++) {
+        assert.equal(faces.getX(i), w[i].mode);
+        observed.add(w[i].mode);
+      }
+    }
+  }
+  assert.deepEqual(w.map(a => a.name), ['Foreman Cog', 'Pip', 'Bramble', 'Tumble']);
+  assert.ok(w[0].wrench);
+  crew.reset();
+  frame(0, BUILD - .01);
+  assert.equal(w[0].mode, 3);
+  assert.equal(events.length, 0);
+  frame(0);
+  frame(.1);
+  assert.deepEqual(events, [['whistle']]);
+  assert.ok(w.every(a => a.inspecting));
+  hold(p, 0, .2, .1, head);
+  frame(0);
+  assert.ok(w.every(a => !a.inspecting));
+  assert.deepEqual(w.map(a => a.mode), [3, 1, 1, 1]);
+  assert.equal(events.at(-1)[0], 'gasp');
+  hold(p, 0, .32, .55, head, 2);
+  frame(0);
+  assert.deepEqual(w.map(a => a.mode), [1, 4, 1, 4]);
+  Object.assign(p, pendulum(1.8, 0, 1.6));
+  crew.reset();
+  frame(0, BUILD, head, .94);
+  frame(.94, BUILD, head, .02);
+  assert.ok(w[0].inspecting);
+  frame(.96, BUILD, { ...head, z: .79 });
+  assert.ok(!w[0].inspecting && w[1].mode === 4);
+  frame(3.99);
+  assert.ok(w[3].flip > .4 && w[3].flip < .6);
+  frame(5.49);
+  assert.equal(w[2].mode, 0);
+  frame(5.5);
+  assert.equal(w[2].mode, 5);
+  frame(8.99);
+  assert.ok(!w[3].flag);
+  frame(9);
+  assert.ok(w[3].flag);
+  crew.react('nudge');
+  frame(0, BUILD, head, .30);
+  assert.ok(w.every(a => a.mode === 1));
+  frame(.3, BUILD, head, .61);
+  assert.ok(w.every(a => a.mode === 2));
+  assert.equal(events.at(-1)[0], 'giggle');
+  frame(6);
+  assert.equal(w[2].mode, 5);
+  crew.react('dial');
+  frame(0);
+  assert.equal(w[2].mode, 1);
+  crew.react('ooh');
+  frame(.1, BUILD, head, 2.21);
+  assert.ok(w.every(a => a.mode === 4));
+  frame(2.4);
+  assert.ok(w.every(a => a.mode === 0));
+  scene.blocks[set.seats[3].id].awake = true;
+  frame(2.5);
+  assert.equal(w[3].mode, 7);
+  assert.deepEqual(events.at(-1), ['whee', 3]);
+  crew.react('cheer');
+  frame(2.6);
+  assert.equal(w[0].mode, 6);
+  assert.deepEqual([...observed].sort(), [0, 1, 2, 3, 4, 5, 6, 7]);
+  disposeArt(root, kit);
+});
+
+test('only sustained two-hand tension charges, then meteor hits once at .95 m and resets', async () => {
+  const { impact } = await import('./game.js');
+  const p = pendulum(1.8, 0, 1.5);
+  hold(p, 0, .32 * .77, .8, head, 2);
+  near(p.charge, 0);
+  hold(p, 0, .32, .8, head, 1);
+  near(p.charge, 0);
+  hold(p, 0, .32, .25, head, 2);
+  assert.ok(p.charge > .5 && !p.overcharged);
+  hold(p, 0, .32, .15, head, 1);
+  near(p.charge, 0);
+  for (let i = 0; i < 44; i++) hold(p, 0, .32, .01, head, 2);
+  assert.ok(!p.overcharged);
+  hold(p, 0, .32, .01, head, 2);
+  assert.ok(p.overcharged);
+  const plain = { ...p, overcharged: false };
+  launch(plain, 0, -.85, false);
+  launch(p, 0, -.85, false);
+  near(p.vz, 1.32 * plain.vz);
+  assert.ok(p.meteor && !p.overcharged && !p.heldHands && !p.charge);
+  const c = collapse([brick(.94, p.y, p.z), brick(.96, p.y, p.z)], 1, p.y - .05);
+  const rings = [], event = (kind, _, r) => { if (kind === 'shock') rings.push(r); };
+  near(impact(p, -p.vz, event, c), .055);
+  assert.equal(c.fallen, 1);
+  assert.ok(c.blocks[0].vx > 0);
+  p.impactCooldown = 0;
+  near(impact(p, -p.vz, event, c), 0);
+  assert.deepEqual(rings, [.95]);
+  for (let i = 0; i < 175; i++) step(p, .01, head);
+  assert.ok(p.phase === 'rest' && !p.charge && !p.meteor);
+});
+
+test('rhythm earns 6% per early slap up to three, shocks at .55 m, breaks on hold or pause', async () => {
+  const { impact } = await import('./game.js');
+  const p = pendulum(1.8, 0, 1.6);
+  const rings = [];
+  for (let i = 0; i <= 4; i++) {
+    if (i) { p.phase = 'return'; p.z = .16; }
+    launch(p, 0, -1, true);
+    assert.equal(p.rhythmStreak, i);
+    near(-p.vz, 4.6 * (1 + .06 * Math.min(i, 3)));
+    const c = collapse([brick(.54, p.y, p.z), brick(.56, p.y, p.z)], 1, p.y - .05);
+    const event = (kind, _, radius) => { if (kind === 'shock') rings.push(radius); };
+    near(impact(p, -p.vz, event, c), HITSTOP);
+    assert.equal(c.fallen, i < 3 ? 0 : 1);
+  }
+  assert.deepEqual(rings, [.55, .55]);
+  const grab = { ...p };
+  hold(grab, 0, .13, .02, head);
+  assert.equal(grab.rhythmStreak, 0);
+  p.phase = 'rest';
+  step(p, .64, head);
+  assert.equal(p.rhythmStreak, 4);
+  step(p, .02, head);
+  assert.equal(p.rhythmStreak, 0);
+});
+
+test('rapid bell vault, one-shot meteor and three return slaps work across real rebuilds', async t => {
+  const { Group } = await import('three');
+  const { default: game } = await import('./game.js');
+  const group = new Group(), pod = game.create({ PW: 1.8, PH: 1.6, group });
+  const st = pod.state, p = st.ball, bonus = goldenVault(1.8, -.52);
+  assert.ok(bonus.blocks.length <= 64 && bonus.blocks.length <= MAX_BLOCKS);
+  let peak = 0;
+  function frame(hands = []) {
+    pod.update(.01, 0, [], hands);
+    peak = Math.max(peak, batches(group));
+  }
+  function wait(n) { for (let i = 0; i < n; i++) frame(); }
+  function tap(at) {
+    frame([hand(at.x, .435, false, at.y)]);
+    frame([hand(at.x, .36, false, at.y)]);
+  }
+  frame();
+  for (let i = 0; i < 3; i++) { tap(st.dial); wait(56); }
+  assert.ok(st.crew.every(w => w.mode === 4));
+  tap(st.bell); wait(44);
+  assert.equal(st.fortress, 'Bell-Tower Pagoda');
+  tap(st.bell); wait(44);
+  assert.equal(st.fortress, 'Fizz-Keg Brewery');
+  tap(st.bell);
+  assert.equal(st.fortress, 'Golden Vault');
+  assert.ok(st.rebuilding);
+  wait(150);
+  assert.ok(st.crew.every(w => w.mode === 4));
+  assert.equal(st.mood, 'Starlit Lantern Twilight');
+  wait(755);
+  award(p, 'crystal');
+  frame();
+  const idle = batches(group);
+  assert.ok(st.crew[3].flag && idle <= 29);
+  for (let i = 0; i < 86; i++) {
+    const z = .36 + Math.min(.32, i * .01);
+    frame([hand(-.1, z, true, p.y), hand(.1, z, true, p.y)]);
+  }
+  assert.ok(p.overcharged && p.heldHands === 2);
+  frame([hand(-.1, .68, false, p.y), hand(.1, .68, false, p.y)]);
+  assert.ok(p.meteor && st.swingsOnFortress === 1);
+  for (let i = 0; i < 60 && !st.hitstop; i++) frame();
+  assert.ok(st.hitstop > .044 && st.hitstop <= .055);
+  for (let i = 1; i <= 3; i++) {
+    for (let j = 0; j < 250 && !(p.phase === 'return' && p.z >= .16); j++) frame();
+    assert.equal(p.phase, 'return');
+    if (i === 1) {
+      assert.equal(st.oneShots, 1);
+      assert.equal(st.combo, bonus.blocks.length);
+      assert.ok(!p.meteor);
+    }
+    for (const dz of [.402, .362, .322, .282]) frame([hand(p.x, p.z + dz, false, p.y)]);
+    assert.equal(p.phase, 'out');
+    assert.equal(p.rhythmStreak, i);
+    if (i === 1) {
+      assert.equal(st.fortress, 'Windmill Pinwheel');
+      assert.equal(st.swingsOnFortress, 1);
+    }
+  }
+  wait(320);
+  assert.equal(p.rhythmStreak, 0);
+  assert.equal(st.combo, 0);
+  assert.ok(peak <= 38);
+  t.diagnostic('Twilight vault with flag and power, idle ' + idle + ', meteor and rhythm peak ' + peak);
+  pod.dispose();
+});
+
+test('musical cascades follow the dial and two formant voices release the entire bank', async () => {
+  const { foley, pitch } = await import('./audio.js');
+  const mood = moods(), nodes = [], starts = [];
+  function param() {
+    return {
+      cancelScheduledValues() {}, setTargetAtTime() {}, linearRampToValueAtTime() {},
+      setValueAtTime(value, t) { starts.push([this, value, t]); },
+      exponentialRampToValueAtTime(value) { assert.ok(Number.isFinite(value) && value > 0); },
+    };
+  }
+  function node() {
+    const n = {
+      gain: param(), Q: param(), frequency: param(), targets: [],
+      connect(to) { this.targets.push(to); return to; },
+      start() { this.running = true; }, stop() { this.running = false; },
+      disconnect() { this.disconnected = true; },
+    };
+    nodes.push(n);
+    return n;
+  }
+  const ctx = { currentTime: 1, createGain: node, createBiquadFilter: node,
+    createBufferSource: node, createOscillator: node };
+  const bank = foley(mood, () => ({ ctx, master: {}, noise: {} }));
+  assert.equal(nodes.length, 0);
+  bank.update(.01, 0, 0);
+  const count = nodes.length, voices = nodes.filter(n => n.type === 'sawtooth');
+  assert.equal(voices.length, 2);
+  for (const v of voices) {
+    assert.equal(v.targets.length, 2);
+    assert.ok(v.targets.every(n => n.type === 'bandpass'));
+    assert.equal(v.targets[0].targets[0], v.targets[1].targets[0]);
+  }
+  for (const [id, pair] of [[520, 1150], [420, 2450], [380, 920], [680, 1850]].entries()) {
+    starts.length = 0;
+    bank.play('whee', id);
+    const filters = voices[id % 2].targets;
+    assert.deepEqual(filters.map(f => starts.find(([p]) => p === f.frequency)[1]), pair);
+  }
+  const scales = [[261.63,293.66,329.63,392,440], [261.63,329.63,369.99,392,493.88],
+    [293.66,329.63,392,440,523.25], [349.23,440,523.25,659.25,783.99]];
+  for (const scale of scales) {
+    assert.deepEqual(scale.map((_, i) => pitch(mood.index, i)), scale);
+    starts.length = 0;
+    bank.play('domino', 6);
+    assert.ok(starts.some(([, hz]) => hz === scale[1] * 2));
+    starts.length = 0;
+    bank.play('oneshot');
+    const notes = starts.filter(([param]) => nodes.some(n => n.type === 'sine' && n.frequency === param));
+    assert.equal(new Set(notes.map(n => n[2])).size, 7);
+    starts.length = 0;
+    bank.play('combo', 19);
+    assert.ok(starts.some(([, hz]) => hz === scale[4] * 1.5));
+    assert.ok(starts.some(([, hz]) => hz === scale[4] * 2));
+    for (const sound of ['gasp', 'whistle', 'ooh', 'charge', 'giggle', 'cheer', 'glass', 'clear', 'rhythm']) {
+      ctx.currentTime++;
+      bank.play(sound, 2);
+      bank.update(.01, .85, 1);
+    }
+    mood.dial();
+  }
+  assert.equal(nodes.length, count);
+  bank.dispose(); bank.dispose();
+  assert.ok(nodes.every(n => !n.running && n.disconnected));
+});
+
+test('two pinches may open a few frames apart, but a hand transfer or dropout never banks a meteor', () => {
+  for (const delay of [0, 4, 12, -1]) {
+    const p = pendulum(1.8, .3, 1.6), pads = input();
+    const frame = hands => pads.update(p, hands, .01, head);
+    for (let i = 0; i < 86; i++) {
+      const z = .36 + Math.min(.32, i * .01);
+      frame([hand(-.1, z, true), hand(.1, z, true)]);
+    }
+    assert.ok(p.overcharged);
+    if (delay === -1) {
+      frame([]);
+      assert.ok(!p.meteor && p.phase === 'return');
+    } else {
+      for (let j = 0; j < delay; j++) frame([hand(-.1, .68), hand(.1, .68, true)]);
+      assert.equal(frame([hand(-.1, .68), hand(.1, .68)]), 'release');
+      assert.equal(p.meteor, delay <= 8);
+    }
+  }
 });

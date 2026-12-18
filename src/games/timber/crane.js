@@ -81,20 +81,26 @@ function sundial(root, frame, dial, post, mood, grain) {
 
 function frame(root, kit, width, y, base, bell, dial, mood, grain) {
   const a = paint(), post = width * .46 - .0475;
+  // The two uprights and crossbeam share the baked atlas and shudder as
+  // one rigid assembly. Paint consumes buffers, so only pass it owned copies.
+  const arch = paint();
+  function timber(id, x, y, z, w, h) {
+    const part = kit.part(id);
+    const geo = kit.borrowed.has(part.geometry) ? part.geometry.clone() : part.geometry;
+    arch.add(geo, 0xffffff, x, y, z, w, h);
+    return part.material;
+  }
   const mount = Math.max(base + .025, bell.y + .115);
   for (const s of [-1, 1]) {
     const x = s * post;
-    const leg = baked(root, kit, s < 0 ? 'PostLeft' : 'PostRight');
-    leg.position.set(x, base, 0);
-    leg.scale.y = y - base;
+    timber(s < 0 ? 'PostLeft' : 'PostRight', x, base, 0, 1, y - base).dispose();
     a.soft(OAK, x, y + .015, .212, .087, .084, .36);
     a.soft(OAK, x, y - .104, .209, .064, .326, .06, Math.PI / 4);
     a.soft(IRON, x, y + .021, .136, .094, .096, .054);
     a.drum(BRASS, x, y + .016, .393, .044, .012, .044, H);
   }
-  const beam = baked(root, kit, 'CrossBeam');
-  beam.position.set(0, y + .105, .345);
-  beam.scale.x = width * .92;
+  const atlas = timber('CrossBeam', 0, y + .105, .345, width * .92, 1);
+  mesh(root, arch.geometry(), atlas).name = 'TimberArch';
   a.soft(IRON, (post + bell.x) / 2, mount, .143, post - bell.x + .05, .04, .083);
   a.soft(BRASS, bell.x, mount, .222, .046, .04, .179);
   const drop = mount - bell.y - .085;
@@ -110,17 +116,20 @@ function frame(root, kit, width, y, base, bell, dial, mood, grain) {
   const gold = finish(0, false, true), gem = paint();
   gem.add(new T.OctahedronGeometry(1), 0xffffff, 0, 0, 0);
   const lights = pool(root, gem.geometry(), gold, 10);
-  let pulse = 0, shake = 0, ring = 0, clears = 0;
+  let pulse = 0, shake = 0, strength = 1, ring = 0, clears = 0;
   return {
     clear() { clears++; pulse = .68; },
-    recoil() { shake = .12; },
+    recoil(meteor = false) {
+      strength = meteor ? 2 : 1;
+      shake = .12;
+    },
     ring() { ring = .72; },
     tick(dt) {
       turn(dt);
       pulse = Math.max(0, pulse - dt);
       ring = Math.max(0, ring - dt);
       shake = Math.max(0, shake - dt);
-      const wobble = shake / .12 * Math.sin((.12 - shake) * 139);
+      const wobble = strength * shake / .12 * Math.sin((.12 - shake) * 139);
       root.position.set(.003 * wobble, 0, .006 * wobble);
       chime.rotation.z = .49 * ring * Math.sin((.72 - ring) * 31) + .07 * wobble;
       const count = clears ? (clears - 1) % 6 + 1 : 0;
@@ -144,7 +153,8 @@ function frame(root, kit, width, y, base, bell, dial, mood, grain) {
 // and stretching decorations. Only draw both halves during the crossing.
 function clip(mat, far, plane) {
   const prepare = mat.onBeforeCompile;
-  mat.customProgramCacheKey = () => `${mat.type}-${far ? 'in' : 'out'}`;
+  const base = mat.customProgramCacheKey ? mat.customProgramCacheKey() : mat.type;
+  mat.customProgramCacheKey = () => `${base}-${far ? 'in' : 'out'}`;
   mat.onBeforeCompile = (shader, renderer) => {
     prepare.call(mat, shader, renderer);
     shader.uniforms.uPlane = { value: plane };
@@ -245,7 +255,9 @@ export function crane(root, width, height, floor, p, bell, dial, kit, mood, grai
       arm.position.x = rail.position.x = p.tx;
       trolley.move(p.tx, y, p.tz);
       const angle = Math.atan2(p.tz - p.z, Math.hypot(p.tx - p.x, y - p.y));
-      ball.move(p.x, p.y, p.z, angle, bounce * Math.cos((.16 - bounce) * 48), p.bank, p.spin);
+      const jitter = p.overcharged ? .002 * Math.sin(135 * t) : 0;
+      ball.far.material.color.setHex(0xffffff).lerp(mood.rock, .5);
+      ball.move(p.x + jitter, p.y, p.z, angle, bounce * Math.cos((.16 - bounce) * 48), p.bank, p.spin);
       roomCoat(p.mutation, t);
       quarryCoat(p.mutation, t);
       const length = Math.hypot(p.tx - p.x, p.tz - p.z, y - p.y);

@@ -118,7 +118,7 @@ const prism = `
 export function blockFinish(kind, mood, recessed = true, grain = null) {
   const frame = kind === 'frame', coating = kind === 'coating';
   const goo = kind === 'slime' || coating, crystal = kind === 'crystal';
-  const m = finish(frame || kind === 'gong' || kind === 'sunbell' ? .3 : .09, recessed);
+  const m = finish(frame || kind === 'gong' || kind === 'sunbell' || kind === 'vault' ? .3 : .09, recessed);
   if (frame || kind === 'timber') m.map = grain;
   else if (['stone', 'domino', 'roof', 'crystal'].includes(kind)) m.map = gouache(kind);
   if (goo) m.roughness = .23;

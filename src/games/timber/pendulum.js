@@ -15,6 +15,8 @@ export function pendulum(width, baseEyeY, height) {
     vx: 0, vz: 0, tension: 0, light: false, hit: false, impactCooldown: 0, elapsed: 0,
     fromZ: HOME, fromX: 0, fromRail: HOME, duration: 0,
     mutation: null, charges: 0, pending: null, bounces: 0, leg: 0, bounceX: 0, bounceZ: 0,
+    heldHands: 0, charge: 0, overcharged: false, meteor: false,
+    rhythmStreak: 0, restTime: 0, swingsOnFortress: 0,
   };
 }
 
@@ -67,19 +69,32 @@ function hang(p, head, dt, lateral) {
   protect(p, head);
 }
 
-export function hold(p, x, pull, dt, head) {
+export function hold(p, x, pull, dt, head, heldHands = 1) {
   p.phase = 'held';
+  p.heldHands = heldHands;
+  p.rhythmStreak = p.restTime = 0;
   const k = 1 - Math.exp(-23 * dt);
   const dx = (clamp(x, -p.limit, p.limit) - p.x) * k;
   p.x += dx;
   p.swayX = p.swayZ = p.swayVx = p.swayVz = 0;
   // Keep the pull signal even when the safety envelope limits actual travel.
   p.tension += (clamp(pull / .32, 0, 1) - p.tension) * k;
+  const charging = heldHands === 2 && p.tension >= .78;
+  p.charge = clamp(p.charge + (charging ? dt / .45 : -dt * 6), 0, 1);
+  if (p.charge > 1 - 1e-8) p.charge = 1;
+  p.overcharged = p.charge === 1;
   p.z = HOME + .32 * p.tension;
   hang(p, head, dt, dx / Math.max(.001, dt));
 }
 
 export function launch(p, vx, vz, strike) {
+  const early = strike && p.phase === 'return' && p.z >= .16;
+  if (early) p.rhythmStreak++;
+  else if (!strike) p.rhythmStreak = 0;
+  p.meteor = !strike && p.overcharged;
+  p.heldHands = p.charge = p.restTime = 0;
+  p.overcharged = false;
+  p.swingsOnFortress++;
   p.phase = 'out';
   p.swayX = p.swayZ = p.swayVx = p.swayVz = 0;
   p.bounces = p.leg = 0;
@@ -90,7 +105,7 @@ export function launch(p, vx, vz, strike) {
   const push = clamp(-vz, 0, 1.7);
   const speed = strike ? 3.65 + .95 * push : 3.75 + 1.85 * p.tension + .75 * push;
   p.light = strike && push < 1.25;
-  p.vz = -speed;
+  p.vz = -speed * (p.meteor ? 1.32 : 1 + .06 * Math.min(3, p.rhythmStreak));
   p.vx = clamp(vx * .58, -.95, .95);
   p.tension = 0;
 }
@@ -104,6 +119,8 @@ export function award(p, kind) {
 }
 
 export function winch(p) {
+  p.heldHands = p.charge = p.restTime = 0;
+  p.meteor = p.overcharged = false;
   if (p.phase === 'out' && p.charges && --p.charges === 0) p.mutation = null;
   p.phase = 'return';
   if (p.pending) { award(p, p.pending); p.pending = null; }
@@ -130,6 +147,8 @@ export function ricochet(p, emit) {
 export function step(p, dt, head, emit) {
   const startX = p.x;
   if (p.phase === 'rest') {
+    p.restTime += dt;
+    if (p.restTime > .65 + 1e-8) p.rhythmStreak = 0;
     const delta = head.x - p.tx;
     const follow = head.x - clamp(delta, -.14, .14);
     p.tx += (clamp(follow, -p.limit, p.limit) - p.tx) * (1 - Math.exp(-4 * dt));

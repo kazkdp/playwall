@@ -128,6 +128,7 @@ export function collapse(layout, halfWidth, floor, emit) {
     b.delay = 0;
     active[moving++] = b;
     fallen++;
+    emit?.('wake', b);
     const sign = b.id % 2 ? -1 : 1;
     b.vx = vx; b.vy = vy; b.vz = vz;
     b.wx = vz * 3 - 1.5; b.wy = sign * 3; b.wz = sign * 2 - vx * 3;
@@ -309,6 +310,6 @@ export function collapse(layout, halfWidth, floor, emit) {
     }
   }
 
-  return { blocks, sweep, step, fling, reset, get fallen() { return fallen; },
+  return { blocks, sweep, step, fling, blast, reset, get fallen() { return fallen; },
     get cleared() { return fallen >= .72 * blocks.length; } };
 }

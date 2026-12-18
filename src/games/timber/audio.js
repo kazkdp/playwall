@@ -1,13 +1,29 @@
-import { audioOut, PENTA } from '../kit.js';
+import { audioOut } from '../kit.js';
+
+const SCALES = [
+  [261.63, 293.66, 329.63, 392, 440],
+  [261.63, 329.63, 369.99, 392, 493.88],
+  [293.66, 329.63, 392, 440, 523.25],
+  [349.23, 440, 523.25, 659.25, 783.99],
+];
+// Low and high fundamental, first and second formants, in worker order.
+const VOWELS = [
+  [210, 290, 520, 1150], [520, 780, 420, 2450],
+  [185, 245, 380, 920], [340, 490, 680, 1850],
+];
+
+export function pitch(index, degree) {
+  return SCALES[index][degree % 5] * 2 ** Math.min(3, Math.floor(degree / 5));
+}
 
 // A fixed bank on the wall's shared output. After the first update, even
 // long cascades only schedule AudioParams on existing voices.
-export function foley() {
+export function foley(mood, output = audioOut) {
   let ctx, bus, motor, breeze, hum, armed = false, lastMotor = 0, tick = 0, vortex = false;
-  const tones = [], noise = [], metal = [];
+  const tones = [], noise = [], metal = [], melody = [], vocals = [];
   function start() {
     armed = true;
-    const out = audioOut();
+    const out = output();
     if (!out) return;
     ctx = out.ctx;
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
@@ -21,7 +37,16 @@ export function foley() {
       const hiss = type === 'noise';
       const src = hiss ? ctx.createBufferSource() : ctx.createOscillator();
       const filter = hiss ? ctx.createBiquadFilter() : null;
-      if (hiss) {
+      let f1, f2;
+      if (type === 'vowel') {
+        src.type = 'sawtooth';
+        f1 = ctx.createBiquadFilter();
+        f2 = ctx.createBiquadFilter();
+        f1.type = f2.type = 'bandpass';
+        f1.Q.value = 3.2; f2.Q.value = 5;
+        src.connect(f1).connect(amp);
+        src.connect(f2).connect(amp);
+      } else if (hiss) {
         src.buffer = out.noise;
         src.loop = true;
         filter.type = 'bandpass';
@@ -40,11 +65,13 @@ export function foley() {
         mod.start();
       }
       src.start();
-      return { src, amp, filter, mod, depth, freq: (filter || src).frequency, until: 0 };
+      return { src, amp, filter, f1, f2, mod, depth, freq: (filter || src).frequency, until: 0 };
     }
     for (let i = 0; i < 13; i++) tones.push(voice('tone'));
     for (let i = 0; i < 5; i++) noise.push(voice('noise'));
     for (let i = 0; i < 3; i++) metal.push(voice('fm'));
+    for (let i = 0; i < 3; i++) melody.push(voice('tone'));
+    for (let i = 0; i < 2; i++) vocals.push(voice('vowel'));
     motor = voice('noise');
     breeze = voice('noise');
     breeze.freq.value = 460;
@@ -59,7 +86,9 @@ export function foley() {
   function note(bank, f, end, volume, length, delay = 0, attack = .004) {
     let v = bank[0];
     for (let i = 1; i < bank.length; i++) if (bank[i].until < v.until) v = bank[i];
-    const now = ctx.currentTime, t = now + delay;
+    const t = ctx.currentTime + delay;
+    // Keep earlier scheduled notes on this voice when sequencing a fanfare.
+    const now = bank === melody ? t : ctx.currentTime;
     v.until = t + length;
     const gain = v.amp.gain;
     gain.cancelScheduledValues(now);
@@ -79,9 +108,82 @@ export function foley() {
     }
   }
 
+  function syllable(v, id, t, length, start, end, volume) {
+    const profile = VOWELS[id], low = profile[0], range = profile[1] - low;
+    v.until = t + length;
+    v.f1.frequency.cancelScheduledValues(t);
+    v.f2.frequency.cancelScheduledValues(t);
+    v.f1.frequency.setValueAtTime(profile[2], t);
+    v.f2.frequency.setValueAtTime(profile[3], t);
+    v.freq.cancelScheduledValues(t);
+    v.freq.setValueAtTime(low + start * range, t);
+    v.freq.exponentialRampToValueAtTime(low + end * range, t + length * .73);
+    v.freq.linearRampToValueAtTime(low + end * range * .72, v.until);
+    const gain = v.amp.gain;
+    gain.cancelScheduledValues(t);
+    gain.setValueAtTime(0, t);
+    gain.linearRampToValueAtTime(volume, t + length * .15);
+    gain.linearRampToValueAtTime(volume * .79, t + length * .64);
+    gain.linearRampToValueAtTime(0, v.until);
+  }
+
+  // The two pairs answer one another. Leave a little space for a launch
+  // already in progress, without allowing old calls to queue for seconds.
+  function sing(event, id) {
+    const now = ctx.currentTime;
+    if (event === 'whee') {
+      const v = vocals[id % 2];
+      syllable(v, id, Math.max(now, Math.min(now + .22, v.until + .006)), .27, 0, 1, .25);
+      return;
+    }
+    const start = event === 'cheer' ? now + .18 : now;
+    for (let i = 0; i < 4; i++) {
+      const v = vocals[i % 2];
+      if (event === 'giggle') {
+        const t = start + i * .114;
+        syllable(v, i, t, .086, .27, .97, .22);
+        syllable(v, i, t + .11, .103, .8, .18, .21);
+      } else if (event === 'gasp') {
+        syllable(v, i, start + i * .064, .12, 0, 1, .19);
+      } else if (event === 'ooh') {
+        // Cog/Pip settle on C4/C5, Bramble/Tumble on G3/G4.
+        const vowel = VOWELS[i], hz = i < 2 ? 261.63 : 196;
+        const end = (hz * (1 + i % 2) - vowel[0]) / (vowel[1] - vowel[0]);
+        syllable(v, i, start + (i >> 1) * .39, .38, 0, end, .24);
+      } else syllable(v, i, start + i * .109, .21, .12, 1, .26);
+    }
+  }
+
   function play(event, value = 0, kind) {
     if (!ctx) return;
+    const key = mood.index;
     switch (event) {
+      case 'gasp': case 'ooh': case 'whee': case 'cheer': case 'giggle':
+        sing(event, value);
+        break;
+      case 'whistle':
+        note(tones, 1690, 1860, .079, .085);
+        note(tones, 2160, 2030, .066, .16, .097);
+        note(noise, 2600, 2250, .028, .18);
+        break;
+      case 'charge':
+        note(metal, 164, 328, .14, .64, 0, .29);
+        note(metal, 246, 492, .08, .61, .055, .27);
+        break;
+      case 'rhythm': {
+        const f = pitch(key, Math.min(8, value));
+        note(tones, 182, 52, .34, .19);
+        note(metal, f, f, .16, .21);
+        note(tones, f * 2, f * 2, .079, .14, .08);
+        break;
+      }
+      case 'combo': {
+        const f = pitch(key, Math.floor(value / 4) % 5);
+        note(tones, f, f, .067, .17);
+        if (value > 8) note(tones, f * 1.5, f * 1.5, .042, .21);
+        if (value > 18) note(tones, f * 2, f * 2, .052, .26, .029);
+        break;
+      }
       case 'dial':
         for (let i = 0; i < 4; i++) {
           note(noise, 1950 - 150 * i, 720, .078, .031, i * .047);
@@ -95,9 +197,9 @@ export function foley() {
         note(tones, 1056, 1033, .034, .15);
         break;
       case 'glass': {
-        const f = PENTA[value % 5] * 2;
+        const f = pitch(key, value % 5) * 2;
         note(tones, f, f * 1.005, .089, .42);
-        note(tones, f * 2.71, f * 2.66, .027, .16);
+        note(tones, f * 2, f * 2, .027, .16);
         break;
       }
       case 'boing':
@@ -110,10 +212,11 @@ export function foley() {
         note(metal, 850, 1240, .066, .64);
         break;
       case 'clear':
-        for (let i = 0; i < 5; i++) {
-          const f = PENTA[i + 1];
-          note(tones, f, f, .115, .42, i * .085);
-          note(tones, f * 3.93, f * 3.93, .036, .08, i * .085);
+      case 'oneshot':
+        for (let i = 0; i < (event === 'oneshot' ? 7 : 5); i++) {
+          const f = pitch(key, i === 6 ? 10 : i);
+          note(melody, f, f, .135, i === 6 ? .56 : .24, i * .085);
+          note(tones, f * 2, f * 2, .036, .08, i * .085);
         }
         break;
       case 'clatter': {
@@ -122,7 +225,8 @@ export function foley() {
           note(tones, 156, 67, .18 * k, .14);
           note(noise, 780, 240, .15 * k, .105);
         } else {
-          note(tones, 510, 295, .10 * k, .073);
+          const f = pitch(key, Math.min(4, Math.floor(k * 5)));
+          note(tones, f * 1.05, f, .10 * k, .073);
           note(noise, 1960, 820, .095 * k, .049);
         }
         break;
@@ -136,9 +240,9 @@ export function foley() {
         break;
       }
       case 'domino': {
-        const f = PENTA[value % 5] * 2 ** Math.min(3, Math.floor(value / 5));
+        const f = pitch(key, value);
         note(tones, f, f, .155, .32);
-        note(tones, 4 * f, 4 * f, .041, .076);
+        if (f < 4000) note(tones, 4 * f, 4 * f, .041, .076);
         break;
       }
       case 'gong':
@@ -160,7 +264,6 @@ export function foley() {
         note(noise, 1600, 510, .31, .19);
         note(tones, 380, 81, .3, .22);
         break;
-      case 'whee': note(tones, 670 + 45 * value, 1850, .065, .47, value * .035, .069); break;
       case 'release': note(noise, 420, 1600, .12, .24); break;
       case 'build': note(tones, 220 + value * 55, 152 + value * 44, .084, .098); break;
     }
@@ -168,6 +271,7 @@ export function foley() {
 
   function stop(v) {
     v.src.stop(); v.src.disconnect(); v.amp.disconnect(); v.filter?.disconnect();
+    v.f1?.disconnect(); v.f2?.disconnect();
     if (v.mod) { v.mod.stop(); v.mod.disconnect(); v.depth.disconnect(); }
   }
   return {
@@ -198,6 +302,7 @@ export function foley() {
     dispose() {
       if (!ctx) return;
       tones.forEach(stop); noise.forEach(stop); metal.forEach(stop);
+      vocals.forEach(stop); melody.forEach(stop);
       stop(motor); stop(breeze); stop(hum); bus.disconnect(); ctx = null;
     },
   };

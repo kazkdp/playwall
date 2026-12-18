@@ -38,14 +38,15 @@ export function fortresses(PW, floor) {
       add('timber', s * .118, .098 * i, -1.8, .084, .098, .18, ochre);
     }
     const arch = add('timber', s * .25, .294, -1.8, .39, .068, .23, red);
-    if (s > 0) prize('slime', .36, .362, -1.8);
+    // Pip bounces on the slime in clear view of a close-up player.
+    if (s > 0) perch(prize('slime', .36, .362, -1.8));
     else perch(arch, -.108);
     add('stone', s * .174, .362, -1.8, .15, .078, .19, sand);
     for (let j = 0; j < 3; j++) {
       add('domino', s * .303, 0, -1.09 - .152 * j, .116, .26, .052, paint[j + 1]);
     }
   }
-  perch(add('stone', .39, 0, -2.14, .13, .26, .18, sand));
+  add('stone', .39, 0, -2.14, .13, .26, .18, sand);
   add('timber', 0, .44, -1.8, .43, .06, .23, honey);
   for (const s of [-1, 1]) add('timber', s * .11, .50, -1.8, .052, .16, .14, ochre);
   const lookout = add('timber', 0, .66, -1.8, .39, .055, .21, red);
@@ -84,10 +85,9 @@ export function fortresses(PW, floor) {
     const deck = add('timber', s * .28, .44, -1.69, .336, .056, .345, ochre);
     perch(deck, s * .126);
     add('timber', s * .27, .496, -1.69, .131, .122, .19, teal);
-    add('roof', s * .27, .618, -1.69, .221, .105, .24, red);
+    perch(add('roof', s * .27, .618, -1.69, .221, .105, .24, red));
     keg(s * .273, 0, -1.235);
-    const stand = add('timber', s * .281, 0, -2.18, .241, .32, .21, honey);
-    perch(stand);
+    add('timber', s * .281, 0, -2.18, .241, .32, .21, honey);
     keg(s * .077, 0, -1.34);
   }
   keg(0, .17, -1.34);
@@ -126,11 +126,11 @@ export function fortresses(PW, floor) {
     }
     const eave = add('timber', s * .222, .456, -1.58, .436, .054, .21, gold);
     perch(eave, s * .149);
-    prize('sunbell', s * .216, .51, -1.58);
+    perch(prize('sunbell', s * .216, .51, -1.58));
     for (let j = 0; j < 4; j++) {
       add('domino', s * .266, 0, -.72 - .155 * j, .103, .25, .052, j % 2 ? teal : slate);
     }
-    perch(add('crystal', s * .355, 0, -2.03, .133, .307, .153, 0x89ffff));
+    add('crystal', s * .355, 0, -2.03, .133, .307, .153, 0x89ffff);
   }
   add('crystal', 0, .51, -1.58, .16, .164, .15, 0x8fffee);
   prize('crystal', 0, .674, -1.58);
@@ -142,22 +142,56 @@ export function fortresses(PW, floor) {
       add('timber', s * .232, .077, z, .078, .195, .11, ochre);
     }
     add('timber', s * .232, .272, -1.445, .143, .052, .59, red);
-    // Outriggers carry two of the flight crew.
-    perch(add('timber', s * .355, 0, -1.995, .142, .246, .172, teal));
+    add('timber', s * .355, 0, -1.995, .142, .246, .172, teal);
   }
   for (let i = 0; i < 3; i++) {
     add('timber', 0, .324 + i * .052, -1.445, .59 + i * .14, .052, .44, [ochre, teal, honey][i]);
   }
-  for (let i = -1; i <= 1; i++) keg(i * .155, .48, -1.33);
-  for (const s of [-1, 1]) {
-    perch(add('stone', s * .35, .48, -1.56, .13, .093, .16, sand));
+  for (let i = -1; i <= 1; i++) {
+    const barrel = keg(i * .155, .48, -1.33);
+    if (i) perch(barrel);
   }
-  prize('slime', .35, .48, -1.33);
+  for (const s of [-1, 1]) {
+    add('stone', s * .35, .48, -1.56, .13, .093, .16, sand);
+  }
+  perch(prize('slime', .35, .48, -1.33));
   add('timber', -.35, .48, -1.33, .065, .151, .105, ochre);
-  prize('sunbell', -.35, .631, -1.33);
+  perch(prize('sunbell', -.35, .631, -1.33));
   add('timber', 0, .48, -1.56, .054, .396, .073, ochre);
   add('timber', 0, .876, -1.56, .42, .034, .06, red);
   // Canvas and crest are one carried piece, attached to the spar.
   add('sail', 0, .91, -1.56, .361, .203, .062, 0xffffff);
   return sets;
+}
+
+// A bell-only detour. Keep it out of the ordered six-set rotation.
+export function goldenVault(PW, floor) {
+  const blocks = [], seats = [], span = Math.min(PW, 1.85);
+  const gold = 0xffce48, scarlet = 0xde4330, ivory = 0xffed98;
+  function add(kind, x, bottom, z, w, h, d, color = 0xffffff) {
+    const id = blocks.length;
+    blocks.push({ kind, x: span * x, y: floor + bottom + h / 2, z, w: span * w, h, d, color });
+    return id;
+  }
+  function seat(id) { seats.push({ id, offset: 0, rest: blocks[id] }); }
+  // Each successive course straddles two joints. The open lower terrace
+  // gives the three kegs an unobstructed fuse route through the treasury.
+  for (let row = 0; row < 6; row++) {
+    const n = 9 - row;
+    for (let i = 0; i < n; i++) {
+      const edge = i === 0 || i === n - 1;
+      const id = add('stone', (i - (n - 1) / 2) * .096, row * .102, -1.64,
+        .094, .102, .37, edge ? ivory : (i + row) % 3 === 1 ? scarlet : gold);
+      if (row === 5 && edge) seat(id);
+    }
+  }
+  for (const side of [-1, 1]) {
+    add('crystal', side * .34, 0, -1.16, .139, .32, .17, 0x87ffff);
+    add('stone', side * .34, .32, -1.16, .194, .065, .21, ivory);
+    add('sunbell', side * .34, .385, -1.16, .15, .184, .15);
+    seat(add('stone', side * .346, 0, -2.02, .174, .531, .22, gold));
+  }
+  for (let i = -1; i <= 1; i++) add('keg', i * .147, 0, -1.29, .135, .194, .165);
+  add('vault', 0, .612, -1.64, .21, .212, .24);
+  return { name: 'Golden Vault', blocks, seats };
 }
