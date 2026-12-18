@@ -105,6 +105,10 @@ export function song(parent,listener) {
   }
   function event(name,t,s) {
     switch(name) {
+      case 'profile':
+        for(let i=0;i<=s.profile;i++)bell(t+.085*i,[7,12,16][i],.058);
+        break;
+      case 'recall': pip(t,756,407,.37); pip(t+.19,420,637); break;
       case 'hello': pip(t,392,610); pip(t+.17,593,775,.33); break;
       case 'question': pip(t,397,424,.2,.066); pip(t+.14,433,621,.34,.082); break;
       case 'ring': {

@@ -20,11 +20,11 @@ export function invitation(parent) {
   });
   hand.renderOrder=7; parent.add(hand);
   return s=>{
-    hand.visible=!s.hand && s.lost>.51 && s.ceiling>.076;
+    hand.visible=!s.hand && s.lost>.51 && s.eye.z>.46;
     if(!hand.visible)return;
     const u=(s.time*.52)%1;
     hand.material.opacity=.88*ease((s.lost-.51)*2)*ease(u*6)*ease((1-u)*6);
-    hand.position.set(.039*s.scale,(-.113+.064*ease(u))*s.scale,Math.min(s.ceiling,.212-.15*ease(u)));
+    hand.position.set(.039*s.scale,(-.113+.064*ease(u))*s.scale,Math.min(s.eye.z-.35,.212-.15*ease(u)));
     hand.rotation.z=.19;
     hand.scale.setScalar(s.scale);
   };
@@ -32,6 +32,9 @@ export function invitation(parent) {
 
 function guide(s,stamp) {
   const gate=s.hoop,t=s.time,r=gate.radius;
+  // In free flight leave the player just a small steering light.
+  // Inside the circuit the threads and depth cues take over.
+  if(s.recalling || s.pos.distanceToSquared(gate.center)>1.44**2)return;
   const dir=side(s.pos,gate)>0?-1:1;
   along.copy(gate.normal).multiplyScalar(dir);
   right.crossVectors(vertical,along).normalize();
@@ -90,6 +93,20 @@ export function lights(s,stamp) {
       q.copy(s.palm); q.y+=.022; q.z=Math.min(q.z,s.ceiling+.016);
       const w=.018+.046*(1-(1-age)**2);
       stamp(q,w,w,0,5,cream,(1-ease(age))*(.65+.32*s.struck.precision));
+    }
+  }
+  if(s.hand && s.press===0){
+    // A small leading star shows the actual destination. Two beads
+    // between the eyes and the star make a depth reversal readable.
+    const lag=s.aim.distanceTo(s.pos), k=ease((lag-.018)/.064);
+    if(k>0){
+      const w=.022*s.size;
+      stamp(s.aim,w*1.75,w*1.75,t,4,ice,k*.44);
+      stamp(s.aim,w,w,-t,0,cream,k);
+      for(let i=1;i<=2;i++){
+        p.lerpVectors(s.pos,s.aim,i/3);
+        stamp(p,w*.37,w*.37,t,0,ice,k*.7);
+      }
     }
   }
   guide(s,stamp);

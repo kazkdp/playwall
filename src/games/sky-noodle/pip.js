@@ -103,8 +103,8 @@ export function makePip(parent,uniforms) {
   return (state,dt,eye) => {
     const {time:t,pos,vel,scale,size,joy,tilt,sneeze,blink,wave,still,search,wind} = state;
     const unit=.072*scale*size;
-    const gaze=Math.atan2(eye.x-pos.x,Math.max(.22,eye.z-pos.z));
-    const incline=Math.atan2(eye.y-pos.y,Math.max(.22,eye.z-pos.z));
+    const gaze=Math.atan2(eye.x-pos.x,eye.z-pos.z);
+    const incline=Math.atan2(eye.y-pos.y,Math.max(.12,Math.hypot(eye.x-pos.x,eye.z-pos.z)));
     const speed=Math.min(1.6,vel.length()), horizontal=Math.hypot(vel.x,vel.z);
     const turn=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
     const glance=gaze+search*.47*Math.sin(t*4.12);

@@ -1,87 +1,70 @@
 import { Vector3 } from '@iwsdk/core';
 
-// Small hand movements are measured in metres. Z is positive toward
-// the player on both sides of the portal. The pilot volume maps
-// to a much larger flight space, especially into the sky.
-export const travel = new Vector3(.112,.086,.108);
-export const start = new Vector3(-.26,-.18,0).multiply(travel);
-const layout = [
-  // X, Y, depth, direction the gate faces, radius at the window
-  [-.40, .12,-.29, [-.21, .18,-1], .147],
-  [ .01, .50,-.78, [ 1, .04,-.37], .115],
-  [ .55, .06,-.35, [ .29,-.12, 1], .116],
-  [ .86,-.76, .31, [-.22,-.43, 1], .102],
-  [ .06,-.83, .80, [-1, .15, .42], .108],
-  [-.69,-.75, .38, [-.28, .26,-1], .116],
+// Pilot coordinates are metres across the glass and metres of depth.
+// A straight push from neutral threads the first two rings. Turn up
+// and right, come out through the window, bank left and return home.
+export const start=new Vector3();
+const layout=[
+  // projected x, y, depth fraction, plane normal, clear size at glass
+  [0,     0,   -.43, [0,0,-1],        .142],
+  [-.07, .03, -1,   [.76,.52,-.49],  .135],
+  [ .53, .46, -.53, [.25,.04,1],     .115],
+  [ .61,-.34,  .35, [-.32,-.18,1],   .113],
+  [-.04,-.49,  .73, [-1,.32,.72],    .115],
+  [-.76, .12,  .34, [.06,.28,-1],    .118],
 ];
-const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 export function airspace(width,height,glass=-.018) {
-  const w=Math.min(width*.425,.475), h=Math.min(height*.415,.28);
+  const w=Math.min(width*.43,.5), h=Math.min(height*.41,.28);
   const scale=Math.min(1,width/.99,height/.67);
   const eye=new Vector3(), slope=new Vector3();
-  const gates=layout.map(([x,y,z,normal],index)=>({
-    index, pilot:new Vector3(x,y,z).multiply(travel), center:new Vector3(),
-    normal:new Vector3(...normal).normalize(), radius:0, hit:-10,
-    contact:new Vector3(), precision:0,
+  const gates=layout.map((row,index)=>({
+    index,pilot:new Vector3(),center:new Vector3(),normal:new Vector3(),
+    radius:0,hit:-10,contact:new Vector3(),precision:0,
   }));
-  let deep, near, extent;
-  // Map steering to an expanding volume behind the opening. The shift
-  // along the initial viewing ray lets a push keep the same sight line.
-  // Freeze this frame at lift-off so looking around gives true parallax.
-  function dimensions(z) { return 1-(z-glass)/(eye.z-glass); }
-  // Fan out below and beside the window on the room side. At typical
-  // wall sizes the foreground arc visibly leaves the silhouette of the
-  // portal, without requiring the child to reach outside the frame.
-  function spread(z) {
-    const u=clamp((z-glass)/(near*.56),0,1);
-    return u*u*(3-2*u);
-  }
+  let deep,near,extent;
   function toWorld(p,out) {
-    const z=glass+p.z*(p.z<0?deep:near)/travel.z;
-    const f=dimensions(z), room=spread(z);
-    out.set(p.x*w*f*(1+.36*room)/travel.x,p.y*h*f*(1+.71*room)/travel.y,z);
-    return out.addScaledVector(slope,z-glass);
+    // The sky opens out along the original line of sight. Once in the
+    // room, lateral and vertical movements are independent of depth.
+    const d=Math.min(0,p.z), f=1-d/(eye.z-glass);
+    return out.set(p.x*f+slope.x*d,p.y*f+slope.y*d,glass+p.z);
   }
   function toPilot(p,out) {
-    const f=dimensions(p.z), z=p.z-glass, room=spread(p.z);
-    return out.set((p.x-slope.x*z)*travel.x/(w*f*(1+.36*room)),
-      (p.y-slope.y*z)*travel.y/(h*f*(1+.71*room)),z*travel.z/(z<0?deep:near));
+    const z=p.z-glass, d=Math.min(0,z), f=1-d/(eye.z-glass);
+    return out.set((p.x-slope.x*d)/f,(p.y-slope.y*d)/f,z);
   }
   function place(x,y,z) {
     eye.set(x,y,Math.max(.43,z));
     const distance=eye.z-glass;
     slope.set(clamp(x/distance,-.52,.52),clamp(y/distance,-.75,.75),0);
-    deep=clamp(distance*1.61,.77,1.36);
-    extent=near=clamp(distance-.37,.079,.67);
+    deep=clamp(distance*.86,.59,.71);
+    extent=near=clamp(distance-.38,.102,.51);
     update();
   }
   function update() {
     for(const q of gates) {
+      const [x,y,z,normal,radius]=layout[q.index], room=z>0;
+      q.pilot.set(x*w,y*h,z*(room?near:deep));
       toWorld(q.pilot,q.center);
-      // Keep the bank relative to the viewing ray, even when the
-      // window has been set below eye height.
-      const room=q.pilot.z>0;
-      const [x,y,z]=layout[q.index][3];
-      const bank=room?clamp((near-.042)/.19,.21,1):1;
-      const nx=x*bank, ny=y*bank;
-      const nz=q.index===1 ? Math.max(z,-width*.35) : z;
-      q.normal.set(nx,ny,nz-nx*slope.x-ny*slope.y).normalize();
-      q.radius=scale*Math.max(.092,layout[q.index][4]*dimensions(q.center.z));
+      const bank=room?clamp((near-.04)/.21,.12,1):1;
+      const nx=normal[0]*bank, ny=normal[1]*bank;
+      const nz=q.index===1?Math.max(normal[2],-width*.46):normal[2];
+      q.normal.set(nx,ny,room?nz:nz-nx*slope.x-ny*slope.y).normalize();
+      const f=1-q.pilot.z/(eye.z-glass);
+      q.radius=scale*radius*(room?clamp(f,.77,1):f);
     }
   }
   function fit(eyeZ) {
-    const limit=eyeZ-.35-glass;
+    const limit=eyeZ-.36-glass;
     if(near<=limit && (near===extent || limit<near+.095))return false;
-    const adjusted=clamp(limit-.035,.071,extent);
+    const adjusted=clamp(limit-.035,.09,extent);
     if(adjusted===near)return false;
-    near=adjusted;
-    update();
+    near=adjusted; update();
     return true;
   }
   place(0,.23,.8);
-  return {gates,scale,glass,place,fit,toWorld,toPilot,eye,
-    get near(){return near;},get deep(){return deep;}};
+  return {gates,scale,glass,place,fit,toWorld,toPilot,eye};
 }
 
 export function side(p,q) {

@@ -1,6 +1,7 @@
 import { Vector3 } from '@iwsdk/core';
 import { airspace, passes, side, start } from './courses.js';
-import { pilotInput, steering, assistance } from './steering.js';
+import { pilotInput, steering, profiles } from './steering.js';
+import { playground, protect } from './room.js';
 
 export const TAU=2*Math.PI;
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -11,13 +12,17 @@ export function nextVisit(){ return visits++%4; }
 
 export function createFlight(width,height,random=Math.random,visit=0,glass=-.018) {
   const space=airspace(width,height,glass), {gates,scale}=space;
-  const input=pilotInput(), steer=steering(start,width), help=assistance();
-  const eye=new Vector3(), prev=new Vector3(), delta=new Vector3();
+  const input=pilotInput(), steer=steering(width), room=playground(width,height,space);
+  const fallback={x0:-width*.5-1.5,x1:width*.5+1.5,z1:3.5,floorY:-1.4,ceilY:1.2};
+  const eye=new Vector3(0,.22,.8), prev=new Vector3(), delta=new Vector3();
+  const command=new Vector3(), waypoint=new Vector3();
+  let press=0, armed=false, rebase=0;
   const pos=space.toWorld(start,new Vector3()), vel=new Vector3();
   const events=[];
   const s={
-    mode:'idle',time:0,phase:0, hand:null, palm:new Vector3(), pilot:steer.cursor,
-    pos,vel,scale,ceiling:.4, gates,hoop:gates[0],direction:0,count:0,lap:0,
+    mode:'idle',time:0,phase:0, hand:null, palm:new Vector3(), pilot:start.clone(),
+    profile:1,controller:false,press:0,recalling:false,switched:-10,
+    pos,vel,scale,eye,aim:pos.clone(),ceiling:fallback.z1, gates,hoop:gates[0],direction:0,count:0,lap:0,
     events,struck:null,alignment:0,flash:0,sky:visit%4,growth:0,size:.84,tilt:0,opening:0,blink:0,
     joy:0,wave:0,sneeze:0,paddle:0,still:1,search:0,ink:0,
     lost:0,hint:0,link:0,wind:0,royal:0,celebration:0,variation:0,
@@ -47,24 +52,67 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
     lastSide=0; waiting=0; nudge=false;
   }
 
-  function fly(dt,control) {
-    if(control.reset) {
-      space.toWorld(steer.cursor,pos);
-      steer.reset(control.palm);
-      vel.setScalar(0); lastSide=0; acceptedAt=s.time;
+  function anchor() {
+    space.toPilot(pos,s.pilot);
+    steer.reset(s.palm,s.pilot);
+    s.aim.copy(pos); vel.setScalar(0); lastSide=0;
+  }
+
+  function fly(dt,control,area,changed) {
+    if(control.reset){
+      acceptedAt=s.time;
+      armed=false; press=0; s.press=0;
+      rebase=0; s.recalling=false;
+      anchor();
       return;
     }
-    prev.copy(pos);
-    space.toWorld(steer.move(control.palm,dt),pos);
-    // At launch either end of the circuit is open. Push into the sky
-    // or pull into the room. The first clean pass sets the lap direction.
-    if(!s.direction) {
-      const a=gates[0],b=gates.at(-1);
-      s.hoop=pos.z>glass+.028?b:a;
+    // Pinch or trigger is a clutch. Freeze the head before the hand
+    // closes. Release to compare the next feel, or hold to call Pip home.
+    if(control.pressed && !s.recalling) {
+      press=0; armed=true;
     }
-    help(prev,pos,s.hoop,space,steer);
+    if(armed && control.down) {
+      press+=dt; s.press=clamp(press/.85,0,1);
+      if(s.press===1){
+        armed=false; s.recalling=true; events.push('recall');
+      }
+    }
+    if(control.released){
+      if(armed){
+        s.profile=(s.profile+1)%profiles.length;
+        s.switched=s.time; events.push('profile');
+      }
+      armed=false; s.press=0;
+      // Allow the fingers to open before taking the new reference.
+      rebase=s.time+.105;
+    }
+    if(!s.recalling && (control.down || rebase)) {
+      vel.setScalar(0); s.aim.copy(pos);
+      if(!control.down && s.time>=rebase){anchor();rebase=0;}
+      return;
+    }
+    const profile=profiles[s.profile];
+    if(s.recalling)space.toWorld(start,s.aim);
+    else room.target(steer.destination(control.palm,command),s.aim,area);
+    prev.copy(pos);
+    room.route(pos,s.aim,waypoint,eye,s.recalling);
+    const follow=s.recalling || !profile.follow?1:damp(profile.follow,dt);
+    const limit=s.recalling?1.9:profile.speed;
+    delta.subVectors(waypoint,pos).multiplyScalar(follow).clampLength(0,limit*dt);
+    pos.add(delta);
+    if(pos.distanceToSquared(waypoint)<1e-10)pos.copy(waypoint);
+    const guarded=protect(pos,eye);
+    space.toPilot(pos,s.pilot);
     delta.subVectors(pos,prev);
-    vel.lerp(delta.multiplyScalar(1/dt),damp(19,dt));
+    vel.lerp(delta.multiplyScalar(1/dt),damp(22,dt));
+    if(s.recalling){
+      if(pos.distanceToSquared(s.aim)<1e-8){
+        s.recalling=false; anchor(); wake=s.time; acceptedAt=s.time;
+      }
+      return;
+    }
+    if(changed || guarded)return;
+    if(!s.direction)s.hoop=pos.z>glass+.028?gates.at(-1):gates[0];
     const q=s.hoop, d=side(pos,q);
     if(passes(prev,pos,q,q.contact)) pass(q);
     else {
@@ -100,11 +148,11 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
     s.ink=.32+.58*s.wind+.10*s.flash;
     s.growth+=((s.count+.9*s.celebration*6)-s.growth)*damp(3.15,dt);
     s.royal=Math.max(.67*s.celebration,.09*s.growth);
-    const distance=eye.z-pos.z;
+    const distance=eye.distanceTo(pos);
     s.size+=(clamp(.55+.36*distance,.66,1.32)+s.growth*.011-s.size)*damp(10,dt);
   }
 
-  function step(deltaTime,hands=[],touches=[],eyeZ=.8,eyeX=0,eyeY=.22) {
+  function step(deltaTime,hands=[],touches=[],eyeZ=.8,eyeX=0,eyeY=.22,area=fallback) {
     const dt=Number.isFinite(deltaTime)?clamp(deltaTime,0,.05):0;
     events.length=0;
     if(!dt)return s;
@@ -115,11 +163,15 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
     s.sneeze=Math.max(0,s.sneeze-dt*2.44);
     s.celebration=Math.max(0,s.celebration-dt*.35);
     if(s.time>=sneezeAt){ s.sneeze=1; sneezeAt=Infinity; events.push('sneeze'); }
-    s.ceiling=eye.z-.35;
-    const control=input(valid && eye.z>.46?hands:[],eye,dt);
+    s.ceiling=area.z1;
+    const control=input(valid && eye.z>.46?hands:[],eye,dt,profiles[s.profile]);
     s.hand=control?.id??null;
     s.lost=control?0:s.lost+dt;
-    if(control) s.palm.copy(control.palm);
+    if(control){
+      s.palm.copy(control.palm); s.controller=control.controller;
+    }else {
+      armed=false; s.press=0; s.recalling=false;
+    }
     const mode=control?'flight':flying?'hover':'idle';
     if(s.mode!==mode){ s.mode=mode; s.phase=0; }
     if(!flying){
@@ -133,13 +185,9 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
     // If the viewer leans into the course, shorten just the room end.
     // Reprojection and hand reacquisition must never count as a pass.
     const changed=space.fit(eye.z);
-    if(changed) {
-      space.toWorld(steer.cursor,pos);
-      if(control)control.reset=true;
-    }
-    if(control) fly(dt,control);
-    else vel.setScalar(0);
-    pos.z=Math.min(pos.z,s.ceiling);
+    if(protect(pos,eye) && control)control.reset=true;
+    if(control) fly(dt,control,area,changed);
+    else { vel.setScalar(0); s.aim.copy(pos); }
     expression(dt,control);
     return s;
   }

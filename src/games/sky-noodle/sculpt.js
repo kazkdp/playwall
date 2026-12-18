@@ -97,7 +97,7 @@ export const pane = `
   varying vec3 point;
   varying vec3 eye;
   void clipGlass() {
-    if (eye.z <= aperture.z) discard;
+    if (eye.z <= aperture.z || dot(point-eye,point-eye)<.245*.245) discard;
     if (point.z < aperture.z) {
       vec2 hit = mix(eye.xy,point.xy,(eye.z-aperture.z)/(eye.z-point.z));
       float r = min(.05,min(aperture.x,aperture.y)*.16);

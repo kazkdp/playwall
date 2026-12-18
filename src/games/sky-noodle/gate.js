@@ -125,6 +125,10 @@ export function gate(parent,uniforms) {
     for(const q of s.gates) {
       const m=rings[q.index], active=q===s.hoop;
       const since=s.time-q.hit;
+      // The two push gates share a sight line. Let one resolve into
+      // the other instead of stacking two rims over Pip's face.
+      m.visible=q.index>1 || active || since<.42 ||
+        (s.hoop.index>1 && q.index===(s.direction===-1?1:0));
       m.geometry=active?gold:mint;
       m.position.copy(q.center);
       n.copy(q.normal);

@@ -37,7 +37,7 @@ export function ribbon(parent, mat) {
   const history=Array.from({length:384},()=>new Vector3());
   let cursor=0, count=0, initialized=false, sway=.95, blend=0;
   function updateSpine(state,dt,yaw,unit) {
-    const {pos,time,growth,scale,ceiling,still}=state;
+    const {pos,time,growth,scale,ceiling,still,eye}=state;
     const spacing=.0042*scale;
     if(!count || pos.distanceTo(history[cursor])>.32) {
       history[cursor].copy(pos); count=1;
@@ -81,6 +81,12 @@ export function ribbon(parent, mat) {
         }
         if(i>1)forward.lerp(tangent[i-1],.14);
       } else forward.copy(turn);
+      // Turn the flowing tail aside as it passes a shoulder. The old
+      // depth plane would have cut off the entire back half of the room.
+      if(prev.distanceToSquared(eye)<.45**2) {
+        radial.subVectors(prev,eye);
+        forward.addScaledVector(radial.normalize(),.92*ease((.45-prev.distanceTo(eye))/.13));
+      }
       if(prev.z>ceiling-.063)forward.z-=.5*ease((prev.z-ceiling+.063)/.062);
       if(forward.lengthSq()<.001)forward.copy(turn);
       forward.normalize();
@@ -98,6 +104,11 @@ export function ribbon(parent, mat) {
       }
       tangent[i].copy(forward);
       p.copy(prev).addScaledVector(tangent[i],ds);
+      if(p.distanceToSquared(eye)<.32**2) {
+        radial.subVectors(prev,eye).normalize();
+        tangent[i].addScaledVector(radial,-tangent[i].dot(radial)+.06).normalize();
+        p.copy(prev).addScaledVector(tangent[i],ds);
+      }
       p.z=Math.min(p.z,ceiling);
     }
     initialized = true;
