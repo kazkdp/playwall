@@ -116,10 +116,10 @@ const prism = `
     (.11 + .08 * pulse + uNight * (.22 + .31 * pulse));`;
 
 export function blockFinish(kind, mood, recessed = true, grain = null) {
-  const frame = kind === 'frame', coating = kind === 'coating';
+  const frame = kind === 'ironwork', coating = kind === 'coating';
   const goo = kind === 'slime' || coating, crystal = kind === 'crystal';
   const m = finish(frame || kind === 'gong' || kind === 'sunbell' || kind === 'vault' ? .3 : .09, recessed);
-  if (frame || kind === 'timber') m.map = grain;
+  if (kind === 'timber') m.map = grain;
   else if (['stone', 'domino', 'roof', 'crystal'].includes(kind)) m.map = gouache(kind);
   if (goo) m.roughness = .23;
   if (kind === 'keg') m.emissive.setHex(0x120500);
@@ -137,16 +137,14 @@ export function blockFinish(kind, mood, recessed = true, grain = null) {
         vQuarryDepth = 0.;
       #endif
       ${goo ? gooVertex.replaceAll('GEL_SCALE', coating ? '4.17' : '1.') : ''}`);
-    if (kind === 'domino' || frame) {
+    if (kind === 'domino') {
       // Instance tint paints the enamel border. Preserve the cream centre
-      // and pips. Only the oak pieces of the merged gantry take the grain.
+      // and pips.
       shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
         #if defined(USE_MAP) && defined(USE_COLOR)
-          ${frame ? `float wood = step(.20, vColor.r) * (1.-step(.154,vColor.g));
-            diffuseColor.rgb = vColor.rgb * mix(vec3(1.), diffuseColor.rgb, wood);` :
-          `vec2 border = abs(vMapUv - .5);
-            float trim = smoothstep(.38,.406,max(border.x,border.y));
-            diffuseColor.rgb *= mix(vec3(1.),vColor.rgb,trim);`}
+          vec2 border = abs(vMapUv - .5);
+          float trim = smoothstep(.38,.406,max(border.x,border.y));
+          diffuseColor.rgb *= mix(vec3(1.),vColor.rgb,trim);
         #else
           #include <color_fragment>
         #endif`);

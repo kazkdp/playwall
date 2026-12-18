@@ -11,6 +11,41 @@ export function windowed(material) {
   return material;
 }
 
+// Clip after all deformation, including link instance transforms. Room
+// links stop at the plane through the eye and top rim during deep pulls.
+export function clip(mat, far, glass, flash = null, rim = null) {
+  const prepare = mat.onBeforeCompile, key = mat.customProgramCacheKey();
+  mat.customProgramCacheKey = () => `${key}-${far}-${!!flash}-${rim !== null}`;
+  mat.onBeforeCompile = (shader, renderer) => {
+    prepare.call(mat, shader, renderer);
+    shader.uniforms.uGlass = { value: glass };
+    if (rim !== null) shader.uniforms.uRimY = { value: rim };
+    const varying = 'varying vec2 glassYZ;\n';
+    shader.vertexShader = varying + 'uniform mat4 uGlass; uniform float uRimY;\n' + shader.vertexShader.replace(
+      '#include <project_vertex>', `vec4 localPoint = vec4(transformed, 1.);
+      #ifdef USE_INSTANCING
+        localPoint = instanceMatrix * localPoint;
+      #endif
+      glassYZ = (uGlass * modelMatrix * localPoint).yz;
+      ${rim !== null ? `vec2 eye = (uGlass * vec4(cameraPosition, 1.)).yz;
+      glassYZ.x = (glassYZ.x - uRimY) * eye.y + (uRimY - eye.x) * glassYZ.y;` : ''}
+      #include <project_vertex>`);
+    shader.fragmentShader = varying + shader.fragmentShader.replace(
+      '#include <clipping_planes_fragment>', far ? 'if (glassYZ.y >= 0.) discard;'
+        : rim !== null ? 'if (glassYZ.y < 0. || glassYZ.x > 0.) discard;' : 'if (glassYZ.y < 0.) discard;');
+    if (flash) {
+      shader.uniforms.uFlash = flash;
+      shader.vertexShader = 'varying float glint;\n' + shader.vertexShader.replace(
+        '#include <project_vertex>', `#include <project_vertex>
+        glint = pow(1. - clamp(dot(normalize(normalMatrix * normal), normalize(-mvPosition.xyz)), 0., 1.), 2.);`);
+      shader.fragmentShader = 'varying float glint; uniform float uFlash;\n' + shader.fragmentShader.replace(
+        '#include <opaque_fragment>', `outgoingLight += vec3(3.,1.63,.27) * glint * uFlash;
+        #include <opaque_fragment>`);
+    }
+  };
+  return mat;
+}
+
 export function finish(metalness = 0, recessed = true, unlit = false) {
   const m = unlit ? new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false })
     : new T.MeshStandardMaterial({ vertexColors: true, metalness: Math.min(.30, metalness),

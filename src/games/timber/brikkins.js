@@ -111,7 +111,7 @@ export function brikkins(root, floor, width, audio, kit, mood) {
       body.clear(); hat.clear(); screen.clear(); props.clear();
       suit.material.color.setHex(0xffffff).lerp(mood.rock, .65);
       helmet.material.color.copy(suit.material.color);
-      const pull = p.tension > .035, active = p.phase === 'held' || p.phase === 'out';
+      const pull = p.prog > .035, active = p.phase === 'held' || p.phase === 'out';
       if (pull && !pulling) {
         flinch = .3;
         audio.play('gasp');

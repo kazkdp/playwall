@@ -6,10 +6,24 @@ const GREEN = 0x10cd8a, IVORY = 0xfff8db, FACE = Math.PI / 2;
 
 // Sculpt in centimetres around each medal's centre. The six attachment
 // points also serve as the exact end points of the pickup arcs.
-export function trophies(root, width, pivotY, mask) {
+export function trophies(root, frame, width, height, mask) {
   const art = paint(), ends = [], slots = [], scales = new Float32Array(6);
   const ages = new Float32Array(6), spacing = width * .112;
   const size = Math.min(.01, spacing / 8);
+  // Share the wire and finials with the fixed ironwork. The medals stay
+  // in their own single draw so unlocking never rebuilds either buffer.
+  const top = height * .5 - .08, half = width * .5 - .06, z = .055;
+  const wireY = x => top - .038 * (1 - (x / half) ** 2);
+  const points = [];
+  for (let i = 0; i <= 24; i++) {
+    const x = half * (i / 12 - 1);
+    points.push(new T.Vector3(x, wireY(x), z));
+  }
+  frame.add(new T.TubeGeometry(new T.CatmullRomCurve3(points), 32, .0024, 6), GOLD, 0, 0, 0);
+  for (const x of [-half, half]) {
+    frame.drum(GOLD, x, top, z / 2, .012, z, .012, FACE);
+    frame.oval(EDGE, x, top, z, .023, .023, .018);
+  }
   function relief(color, points, z) {
     const path = new T.Shape();
     for (let i = 0; i < points.length; i += 2) {
@@ -24,7 +38,8 @@ export function trophies(root, width, pivotY, mask) {
     art.add(new T.OctahedronGeometry(.53), color, x, y, z, 1, 1.4, .73);
   }
   for (let i = 0; i < 6; i++) {
-    slots.push(new T.Vector3((i - 2.5) * spacing, pivotY + .011, .398));
+    const x = (i - 2.5) * spacing;
+    slots.push(new T.Vector3(x, wireY(x) - size * 4.28, z));
     ages[i] = mask & (1 << i) ? 1 : -1;
     art.ring(GOLD, 0, 3.23, 0, 1.93, 2.37, 3.1);
     art.drum(EDGE, 0, 4.28, .32, 1.07, .86, 1.07, FACE);
@@ -80,14 +95,14 @@ export function trophies(root, width, pivotY, mask) {
   geo.setAttribute('slot', new T.BufferAttribute(ids, 1));
   const material = new T.ShaderMaterial({
     vertexColors: true, toneMapped: false,
-    uniforms: { uSize: { value: scales }, uStep: { value: spacing } },
+    uniforms: { uSize: { value: scales }, uSlots: { value: slots } },
     vertexShader: `
-      uniform float uSize[6], uStep;
+      uniform float uSize[6]; uniform vec3 uSlots[6];
       attribute float slot;
       varying vec3 enamel;
       void main() {
         vec3 p = position * uSize[int(slot)];
-        p.x += (slot - 2.5) * uStep;
+        p += uSlots[int(slot)];
         float glint = pow(max(0., dot(normal, vec3(-.41,.48,.77))), 12.);
         enamel = color * (.76 + .32 * dot(normal,vec3(-.36,.7,.61))) + .45 * glint;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.);
@@ -101,7 +116,6 @@ export function trophies(root, width, pivotY, mask) {
   });
   const rack = mesh(root, geo, material);
   rack.name = 'TrophyRack';
-  rack.position.set(0, slots[0].y, slots[0].z);
   rack.frustumCulled = false;
   rack.visible = mask !== 0;
   return {

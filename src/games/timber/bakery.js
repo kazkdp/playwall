@@ -18,8 +18,11 @@ export function bindBakery(assets) {
   let sky = null;
   if (assets) {
     const [kit, plinth, painting] = assets;
-    for (const [name, source] of [['TimberHeroKit', kit], ['QuarryPlinth', plinth]]) {
-      for (const id of Object.keys(manifest.assets[name].nodes)) {
+    for (const [source, ids] of [
+      [kit, ['WreckingBall', 'ResetBell', 'BrikkinBody', 'BrikkinHat']],
+      [plinth, ['QuarryPlinth']],
+    ]) {
+      for (const id of ids) {
         const node = source.scene.getObjectByName(id);
         if (!node?.isMesh || !node.material.map) {
           const contract = new URL('./assets/manifest.json?no-inline', import.meta.url);

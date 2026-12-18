@@ -1,51 +1,50 @@
-# TIMBER! — Competition-Ready Release Summary
+# TIMBER! — Frameless Sky-Pendulum & Heavy Pull
 
-## Studio Phase C
-- Hub slot 16, order 171. Only `src/games/timber/` changed.
-- 26 files with 5,421 text lines. 20 runtime JS files (3,775 lines), one test file (1,350),
-  this handoff (51), the JSON contract (245) and three binary assets.
-- `index.js` keeps the hub preview light. `game.js` prewarms all eight sets and starts play on first update.
-- `bakery.js` borrows the AssetManager buffers and maps. All four production assets matched byte-for-byte.
-  - TimberHeroKit.glb — 2,222,748 bytes, 42,912 triangles across eight meshes
-  - QuarryPlinth.glb — 1,246,108 bytes, 14,232 triangles
-  - sky-arc.webp — 175,812 bytes, 2048 × 1152
-  - manifest.json — 4,610 bytes, Three.js Y-up bounds and pivots
+## Pod and portal
+- Hub slot 16, order 171. The starting checkout was Studio Phase B at 9c3151e.
+- Restored Phase C from 10d3a38 within this pod, including the Citadel, trophies and saved progress.
+- Use glass-local metres with +Z toward the room. The opening calibration E stays fixed during play.
+- E is bounded by −0.10 PH and +0.22 PH. On short walls its upper limit also reserves the chain entry.
+- The 0.95 PW deck sits at E − 0.52, spanning Z −0.55 to −2.45. The canyon mask owns bit 0x80.
+- The right sconce centres the bell at (max(0.17, PW/2 − 0.21), E − 0.37, +0.26).
+- The dial and six-clear tally mirror it on the left. The brass wire starts 8 cm below the upper rim.
+- bakery.js binds only the ball, bell, body, hat and plinth. Never dispose the manager's buffers or maps.
+- All four baked assets are unchanged. The hand cutout still borrows the SDK rig at render order 998.
 
-## Play contracts
-- Positions are metres from room.glassZ, +Z into the room. E stays clamped to [−0.10 PH, +0.22 PH].
-- `canyon.js` uses stencil 0x80. Deck width 0.95 PW, Y E − 0.52, Z −0.55 to −2.45.
-- `crane.js` extends the 0.92 PW arch to +0.40. Pivot Y = min(E + 0.44, PH/2 − 0.14).
-- `pendulum.js` sets ball radius 0.12, rest Y E − 0.30 and rail Z +0.36 to −2.05.
-  Horizontal head gaps are 0.54 near face height, 0.34 held and 0.42 free.
-- `hands.js` uses tracked palms beyond SDK pinch reach. Cradle dwell 45 ms, grace 100 ms.
-  Bell centre (max(0.17, PW/2 − 0.21), E − 0.37, +0.28). Dial mirrors X. Return slaps start at +0.16.
-- `fortresses.js` cycles Domino Viaduct (36), Bell-Tower Pagoda (31), Fizz-Keg Brewery (36),
-  Windmill Pinwheel (24), Crystal Domino Spire (22) and Sky-Galleon Drydock (26).
-- Three rings in 2.6 s open Golden Vault (51). Every sixth regular clear adds Citadel of the Sky-King (49).
-  Both count toward lifetime clears. Neither advances the regular cursor. Clear threshold 72%.
-- A crown wake slows physics and effects to 0.45× for 0.38 s. Tracking, cutout and clearance stay live.
-  The Citadel has ten lanterns, six fireworks and a 2.4 s four-voice concert with heart-eyed Brikkins.
-- `progress.js` stores manual mood, lifetime clears and six charm bits in playwall.timber.v1.
-  Blocked storage falls back to session play. `charms.js` draws all earned medals in one beam batch.
-- Domino — 15 wakes without a 1.1 s pause. Comet — release a two-hand Meteor at ≥78% tension for 0.45 s.
-- Bolt — three early return slaps. Key — clear Golden Vault. Bullseye — clear in one swing.
-- Crown — clear the Citadel. The gilded ball and six orbiting glints return on future visits.
+## Motion and feedback
+- pendulum.js solves the rest crossing for 6 cm of clearance. L ranges from 2.48 to 3 m.
+- Fixed pivot (0, E − 0.39 + L, −0.68). Radius 0.12. HOME +0.28. The dock never follows head X.
+- Midpoint integration uses gravity and radial constraint acceleration. The dock brakes the last 14 cm.
+- Check horizontal clearance even during hitstop. Allow 0.54 near the face, 0.34 held and 0.42 free.
+- hands.js uses PlaySystem palm shapes beyond SDK pinch range. Controllers use grip, select and buzz.
+- One palm within 26 cm for 35 ms below 0.95 m/s or a pinch catches. Two palms within 30 cm lock immediately.
+- The damped spring follows 71% or 76% of hand travel. Unclamped anchors drive prog and peakProg.
+- One hand caps at 0.72. Two hands arm Meteor at 0.86 until release. Allow 80 ms between opening hands.
+- Opening, unpinching or heaving releases. Tracking loss alone returns safely. Return interactions start at +0.12.
+- Side hooks follow hand velocity. Pulling left aims right. Three early slaps earn a rhythm blast.
+- Meteor gives 1.32× launch speed, 55 ms hitstop and a 0.95 m blast. Each mutation lasts two swings.
+- crane.js aligns 36 links. art.js clips links, coatings, ball and particles at the glass.
+- tension.js pairs the crossed ribbons and counter-rotating coils across the glass. Room draws skip stencil.
+- effects.js predicts first contact with the swing integrator and collapse.js capsule and blade tests.
+- audio.js starts its voice bank on first update. Snap and tracking loss fade the strain gain in 30 ms.
 
-## Tier 3 production audit
-- `node --test src/games/timber/timber.test.mjs tests/game-folders.test.js` passed 64/64 (44 pod, 20 folder).
-- `npm test` passed 264/264. `npm run build -- --configLoader runner --outDir src/games/timber/.verify`
-  passed with existing Zod annotation, IWSDK sourcemap and chunk-size warnings. Temporary output removed.
-- 1,800 simulated seconds at 90 Hz, 162,000 frames, five fresh sessions. All eight sets, four skies,
-  three mutations, 418 clears, 56 concerts, five Vault visits, 249 Meteors and five rhythm streaks.
-- 31 tracking drops and 34 invalid palm samples. Zero nonfinite state values, head-gap violations,
-  exceptions or shared asset disposals. GLB geometry and atlas fingerprints stayed unchanged.
-- Estimated draws per view before culling, excluding hub and SDK hands, were 22–24 fresh, 28 loaded idle,
-  33 endurance peak, 32 in Twilight encores with six medals and 34 in a separate power sweep. Limits 29/38.
-- Mesa GLES compiled and linked 27 shader variants. WebGL reported 30 programs and no GL errors.
-  Sampled per-view geometry was 128,412 triangles on Viaduct and 132,600 in Twilight Vault.
-  WebGL restored Twilight and mastery on re-entry. Merged hardware paint was then corrected and checked.
+## Progress
+- The six regular sets rotate at 72% fallen. Three bell strikes in 2.6 s open the Golden Vault.
+- Every sixth regular clear adds the Citadel of the Sky-King with its 2.4 s concert and six fireworks.
+- playwall.timber.v1 saves manual mood, lifetime clears and six charm bits. Blocked storage uses session state.
+- Earn medals for 15 wakes, Meteor, three return slaps, Vault, a one-shot clear and Citadel mastery.
 
-## Quest 3 checks still needed
-1. Measure the 11.1 ms frame budget in Twilight fireworks and crystal launches.
-2. Check two-hand releases, return slaps and real-finger occlusion during a crown crunch.
-3. Listen for concert balance and inspect the charms and gilded ball at both wall-width extremes.
+## Verification
+- npm test passed 264/264. TIMBER! and folder checks passed 65/65 (45 pod and 20 folder tests).
+- All eight sets were swept at widths 0.6, 1.2 and 2.8 and heights 1.2 and 2.4.
+- npm run build -- --configLoader runner --outDir src/games/timber/.verify/build passed.
+- Existing Zod annotation, IWSDK sourcemap and chunk-size warnings remain. All four build assets matched byte for byte.
+- The 1,800 s simulation at 90 Hz ran 162,000 frames across five re-entries. It recorded 328 clears,
+  45 concerts, five Vault visits, 231 Meteors, five rhythm streaks, 29 drops and 34 invalid palm samples.
+- No nonfinite states, clearance violations, exceptions, shared resource disposals or fingerprint changes.
+- Estimated draws per eye before culling were 20–22 fresh, 26 loaded idle, 31 peak and 28 in Twilight encores.
+  Limits are 28 idle and 38 peak, excluding hub and SDK hands. These are simulation counts.
+- All 33 WebGL programs also linked on Mesa GLES 3.2. WebGL reported no errors and restored all six charms.
+- IWER immersive AR supplied joint frames through handShape. Pinch and open-palm runs both launched Meteor.
+- Scope vs 9c3151e is TIMBER! only. origin/main at 8690306 also differs on 56 pre-existing unrelated paths.
+- Check Quest 3 frame time, physical hand occlusion, audio and controller pulse strength on hardware.

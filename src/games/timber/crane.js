@@ -1,11 +1,11 @@
 import * as T from 'three';
-import { HOME, STOP } from './pendulum.js';
-import { paint, finish, pool, mesh } from './art.js';
+import { tension } from './tension.js';
+import { paint, finish, pool, mesh, clip } from './art.js';
 import { blockFinish } from './finishes.js';
 import { trophies } from './charms.js';
 import { CHARMS } from './progress.js';
 
-const BRASS = 0xf6af37, GLEAM = 0xffdc77, IRON = 0x313848, OAK = 0xab5229;
+const BRASS = 0xf6af37, GLEAM = 0xffdc77, IRON = 0x313848, STONE = 0xc58962;
 const H = Math.PI / 2;
 
 function baked(parent, kit, name, recessed = false) {
@@ -15,18 +15,17 @@ function baked(parent, kit, name, recessed = false) {
   return m;
 }
 
-function sundial(root, frame, dial, post, mood, grain) {
+function sundial(root, frame, dial, mood) {
   const { x, y, z } = dial;
-  frame.soft(IRON, (x - post) / 2, y, .139, x + post + .038, .05, .056);
-  frame.drum(BRASS, x, y, .192, .042, .135, .042, H);
-  frame.ring(OAK, x, y, z, .205, .205, .312);
+  frame.drum(IRON, x, y, .147, .043, .19, .043, H);
+  frame.ring(BRASS, x, y, z, .205, .205, .312);
   frame.ring(IRON, x, y, z + .01, .189, .189, .132);
   for (let i = 0; i < 12; i++) {
     const a = i * Math.PI / 6;
     frame.oval(GLEAM, x + .087 * Math.cos(a), y + .087 * Math.sin(a), z + .017, .011, .011, .01);
   }
   // Append the moving relief last, in hinge-local coordinates. A single
-  // sine/cosine uniform turns only these vertices inside the bracket draw.
+  // sine/cosine uniform turns only these vertices inside the ironwork draw.
   const first = frame.vertexCount, disc = frame, silver = 0xe4f9ff;
   disc.drum(BRASS, 0, 0, 0, .151, .021, .151, H);
   for (const sign of [-1, 1]) disc.drum(sign > 0 ? 0x974919 : 0x272c67, 0, 0, sign * .011, .134, .004, .134, H);
@@ -51,7 +50,7 @@ function sundial(root, frame, dial, post, mood, grain) {
   for (let i = 0; i < first; i++) {
     position.setXYZ(i, position.getX(i) - x, position.getY(i) - y, position.getZ(i) - z);
   }
-  const material = blockFinish('frame', mood, false, grain);
+  const material = blockFinish('ironwork', mood, false);
   const turn = new T.Vector2(1, 0), prepare = material.onBeforeCompile;
   material.onBeforeCompile = shader => {
     prepare(shader);
@@ -66,6 +65,7 @@ function sundial(root, frame, dial, post, mood, grain) {
   const coin = mesh(root, geometry, material);
   coin.position.copy(dial);
   coin.name = 'SunDial';
+  coin.frustumCulled = false;
   let last = 0, start = 0, end = 0, angle = 0, age = 1;
   return dt => {
     if (mood.index !== last) {
@@ -81,54 +81,35 @@ function sundial(root, frame, dial, post, mood, grain) {
   };
 }
 
-function frame(root, kit, width, y, base, bell, dial, mood, grain) {
-  const a = paint(), post = width * .46 - .0475;
-  // The two uprights and crossbeam share the baked atlas and shudder as
-  // one rigid assembly. Paint consumes buffers, so only pass it owned copies.
-  const arch = paint();
-  function timber(id, x, y, z, w, h) {
-    const part = kit.part(id);
-    const geo = kit.borrowed.has(part.geometry) ? part.geometry.clone() : part.geometry;
-    arch.add(geo, 0xffffff, x, y, z, w, h);
-    return part.material;
+function sconces(root, frame, kit, bell, dial, mood) {
+  for (const { x, y } of [bell, dial]) {
+    frame.soft(STONE, x, y, .036, .132, .21, .044);
+    frame.soft(IRON, x, y, .061, .093, .176, .021);
+    for (const s of [-1, 1]) frame.drum(GLEAM, x, y + s * .071, .075, .012, .01, .012, H);
   }
-  const mount = Math.max(base + .025, bell.y + .115);
-  for (const s of [-1, 1]) {
-    const x = s * post;
-    timber(s < 0 ? 'PostLeft' : 'PostRight', x, base, 0, 1, y - base).dispose();
-    a.soft(OAK, x, y + .015, .212, .087, .084, .36);
-    a.soft(OAK, x, y - .104, .209, .064, .326, .06, Math.PI / 4);
-    a.soft(IRON, x, y + .021, .136, .094, .096, .054);
-    a.drum(BRASS, x, y + .016, .393, .044, .012, .044, H);
-  }
-  const atlas = timber('CrossBeam', 0, y + .105, .345, width * .92, 1);
-  // The swinging bell shares this atlas. Rotate only its vertices around
-  // the mounting pin, keeping the visible arch in a single opaque draw.
-  const start = arch.vertexCount, pin = new T.Vector3(bell.x, bell.y + .085, bell.z);
-  timber('ResetBell', pin.x, pin.y, pin.z, 1, 1).dispose();
-  const geometry = arch.geometry(), moving = new Uint8Array(arch.vertexCount);
-  moving.fill(1, start);
-  geometry.setAttribute('bell', new T.BufferAttribute(moving, 1));
-  const swing = new T.Vector2(1, 0);
-  atlas.onBeforeCompile = shader => {
-    shader.uniforms.uPivot = { value: pin };
-    shader.uniforms.uSwing = { value: swing };
-    shader.vertexShader = 'attribute float bell; uniform vec3 uPivot; uniform vec2 uSwing;\n' +
-      shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-        if (bell > .5) transformed.xy = uPivot.xy + mat2(uSwing.x,uSwing.y,-uSwing.y,uSwing.x)
-          * (transformed.xy - uPivot.xy);`);
-  };
-  mesh(root, geometry, atlas).name = 'TimberArch';
-  a.soft(IRON, (post + bell.x) / 2, mount, .143, post - bell.x + .05, .04, .083);
-  a.soft(BRASS, bell.x, mount, .222, .046, .04, .179);
-  const drop = mount - bell.y - .085;
-  a.drum(IRON, bell.x, mount - drop / 2, bell.z, .022, drop + .015, .022);
+  // A forged swan neck reaches forward from the escutcheon and curls
+  // around the bell's top eye. The baked bell pivots at its own origin.
+  const hook = new T.CatmullRomCurve3([
+    new T.Vector3(0, .02, .067), new T.Vector3(0, .037, .109),
+    new T.Vector3(0, .113, .158), new T.Vector3(0, .144, .233),
+    new T.Vector3(0, .126, .273), new T.Vector3(0, .088, .26),
+    new T.Vector3(0, .098, .244),
+  ]);
+  frame.add(new T.TubeGeometry(hook, 24, .009, 8), IRON, bell.x, bell.y, 0);
+  frame.oval(BRASS, bell.x, bell.y + .098, .244, .021, .021, .021);
+  const chime = baked(root, kit, 'ResetBell');
+  chime.position.set(bell.x, bell.y + .085, bell.z);
 
-  const rackY = Math.max(base + .108, bell.y + .268);
-  a.soft(OAK, -post, rackY, .153, .092, .251, .058);
-  a.soft(BRASS, -post, rackY, .182, .073, .236, .009);
-  for (let i = 0; i < 6; i++) a.drum(IRON, -post, rackY + (i - 2.5) * .037, .189, .031, .01, .031, H);
-  const turn = sundial(root, a, dial, post, mood, grain);
+  const rackY = dial.y + .131;
+  frame.soft(IRON, dial.x, rackY, .14, .024, .045, .16);
+  frame.soft(STONE, dial.x, rackY, .225, .182, .043, .03);
+  frame.soft(IRON, dial.x, rackY, .243, .169, .034, .014);
+  for (let i = 0; i < 6; i++) {
+    const x = dial.x + (i - 2.5) * .026;
+    frame.drum(BRASS, x, rackY, .252, .021, .008, .021, H);
+    frame.drum(0x171a25, x, rackY, .256, .017, .003, .017, H);
+  }
+  const turn = sundial(root, frame, dial, mood);
   let pulse = 0, shake = 0, strength = 1, ring = 0, clears = 0;
   return {
     clear() { clears++; pulse = .68; },
@@ -145,55 +126,18 @@ function frame(root, kit, width, y, base, bell, dial, mood, grain) {
       const wobble = strength * shake / .12 * Math.sin((.12 - shake) * 139);
       root.position.set(.003 * wobble, 0, .006 * wobble);
       const angle = .49 * ring * Math.sin((.72 - ring) * 31) + .07 * wobble;
-      swing.set(Math.cos(angle), Math.sin(angle));
+      chime.rotation.z = angle;
       const count = clears ? (clears - 1) % 6 + 1 : 0;
-      const pop = 2 * (1 + pulse * Math.abs(Math.sin(pulse * 15)));
+      const pop = 1 + pulse * Math.abs(Math.sin(pulse * 15));
       if (count === 6) {
-        for (let i = -1; i <= 1; i++) lights.put(-post + .024 * i, rackY + .137, .20,
+        for (let i = -1; i <= 1; i++) lights.put(dial.x + .014 * i, rackY + .036, .26,
           .014 * pop, (i ? .024 : .032) * pop, .012, i ? BRASS : GLEAM, 0, 0, -.4 * i);
-        lights.put(-post, rackY + .123, .20, .039 * pop, .016, .016, GLEAM);
+        lights.put(dial.x, rackY + .026, .26, .039 * pop, .01, .01, GLEAM);
       }
       for (let i = 0; i < count; i++) {
-        const r = .014 * pop;
-        lights.put(-post, rackY + (i - 2.5) * .037, .20, r, r, r, pulse > .2 ? 0xfff7b3 : 0xffaf21);
+        const r = .021 * pop;
+        lights.put(dial.x + (i - 2.5) * .026, rackY, .261, r, r, r, pulse > .2 ? 0xfff7b3 : 0xffaf21);
       }
-    },
-  };
-}
-
-// Use the glass-local Z coordinate of each vertex, including the rotating
-// and stretching decorations. Only draw both halves during the crossing.
-function clip(mat, far, plane) {
-  const prepare = mat.onBeforeCompile;
-  const base = mat.customProgramCacheKey ? mat.customProgramCacheKey() : mat.type;
-  mat.customProgramCacheKey = () => `${base}-${far ? 'in' : 'out'}`;
-  mat.onBeforeCompile = (shader, renderer) => {
-    prepare.call(mat, shader, renderer);
-    shader.uniforms.uPlane = { value: plane };
-    shader.vertexShader = 'uniform vec4 uPlane; varying float vGlass;\n' + shader.vertexShader.replace(
-      '#include <project_vertex>', 'vGlass = dot(uPlane, modelMatrix * vec4(transformed,1.0));\n#include <project_vertex>');
-    shader.fragmentShader = 'varying float vGlass;\n' + shader.fragmentShader.replace(
-      '#include <clipping_planes_fragment>', far ? 'if(vGlass >= 0.0) discard;' : 'if(vGlass < 0.0) discard;');
-  };
-  return mat;
-}
-
-function crossing(parent, kit, name, reach, plane) {
-  function half(far) {
-    const m = baked(parent, kit, name, far);
-    clip(m.material, far, plane);
-    return m;
-  }
-  const near = half(false), far = half(true);
-  return {
-    near, far,
-    move(x, y, z, angle = 0, squash = 0, bank = 0, spin = 0) {
-      near.visible = z > -reach; far.visible = z < reach;
-      near.position.set(x, y, z); far.position.copy(near.position);
-      near.rotation.set(angle, spin, bank, 'ZXY');
-      far.rotation.copy(near.rotation);
-      near.scale.set(1 + squash, 1 - squash, 1);
-      far.scale.copy(near.scale);
     },
   };
 }
@@ -231,64 +175,69 @@ function coating(parent, far, plane, shapes, mood) {
   };
 }
 
-export function crane(root, width, height, floor, p, bell, dial, kit, mood, grain, progress) {
-  const y = p.pivotY;
-  const wood = new T.Group();
-  root.add(wood);
-  const gantry = frame(wood, kit, width, y, Math.max(-height * .5 + .02, floor - .06), bell, dial, mood, grain);
-  const rack = trophies(wood, width, y, progress.charms);
-  const plane = new T.Vector4(), inverse = new T.Matrix4(), shapes = coatings();
-  const ball = crossing(root, kit, 'WreckingBall', .22, plane);
-  const trolley = crossing(root, kit, 'Trolley', .061, plane);
-  const roomCoat = coating(ball.near, false, plane, shapes, mood);
-  const quarryCoat = coating(ball.far, true, plane, shapes, mood);
-  function boom(end) {
-    const a = paint(), span = Math.abs(end);
-    a.soft(IRON, 0, y + .079, end / 2, .061, .034, span);
-    for (const s of [-1, 1]) a.box(BRASS, s * .031, y + .082, end / 2, .008, .017, span);
-    return mesh(root, a.geometry(), finish(.45, end < 0));
-  }
-  const arm = boom(HOME + .04), rail = boom(STOP);
-  const link = paint();
-  link.add(new T.TorusGeometry(.012, .0037, 5, 12), 0x424956, 0, 0, 0, 1, 1.65, 1);
-  const linkGeo = link.geometry(), links = Math.round((p.chain - .15) / .034);
-  const near = pool(root, linkGeo, finish(.56, false), links);
-  const far = pool(root, linkGeo, finish(.56), links);
-  const chain = new T.Object3D();
-  let bounce = 0, first = true;
+export function crane(root, width, height, p, bell, dial, kit, mood, progress, glass) {
+  const hardware = new T.Group(), frame = paint();
+  root.add(hardware);
+  const rack = trophies(hardware, frame, width, height, progress.charms);
+  const mounts = sconces(hardware, frame, kit, bell, dial, mood);
+  const shapes = coatings(), flash = { value: 0 };
+  const rim = height * .5 - .004;
+  const room = baked(root, kit, 'WreckingBall'), quarry = baked(root, kit, 'WreckingBall', true);
+  clip(room.material, false, glass, flash);
+  clip(quarry.material, true, glass, flash);
+  const roomCoat = coating(room, false, glass, shapes, mood);
+  const quarryCoat = coating(quarry, true, glass, shapes, mood);
+  const sheath = tension(root, glass, rim, flash);
+
+  const link = paint(), links = 36;
+  link.add(new T.TorusGeometry(.016, .0046, 6, 16), 0x525866, 0, 0, 0, 1, 2.32, 1);
+  const linkGeo = link.geometry();
+  const near = pool(root, linkGeo, clip(finish(.56, false), false, glass, null, rim), links);
+  const far = pool(root, linkGeo, clip(finish(.56), true, glass), links);
+  near.mesh.name = far.mesh.name = 'SkyChain';
+  const up = new T.Vector3(0, 1, 0), direction = new T.Vector3();
+  const chain = new T.Object3D(), spin = new T.Quaternion();
+  let bounce = 0;
   return {
-    ...gantry,
+    ...mounts,
     unlock: rack.unlock,
     boing() { bounce = .16; },
-    update(dt, t, lights) {
-      if (first) { root.updateMatrixWorld(true); first = false; }
-      const m = inverse.copy(root.matrixWorld).invert().elements;
-      plane.set(m[2], m[6], m[10], m[14]);
-      gantry.tick(dt, lights);
+    update(dt, t, lights, tip) {
+      mounts.tick(dt, lights);
       rack.tick(dt);
       bounce = Math.max(0, bounce - dt);
-      arm.position.x = rail.position.x = p.tx;
-      trolley.move(p.tx, y, p.tz);
-      const angle = Math.atan2(p.tz - p.z, Math.hypot(p.tx - p.x, y - p.y));
-      const jitter = p.overcharged ? .002 * Math.sin(135 * t) : 0;
-      const royal = progress.charms & CHARMS.citadel;
-      const tint = ball.near.material.color.setHex(0xffffff);
-      if (royal) tint.setRGB(1.52, 1.13, .62);
-      ball.far.material.color.copy(tint).lerp(mood.rock, .5);
-      ball.move(p.x + jitter, p.y, p.z, angle, bounce * Math.cos((.16 - bounce) * 48), p.bank, p.spin);
+      const squash = bounce * Math.cos((.16 - bounce) * 48);
+      const jitter = .004 * p.prog * Math.sin(135 * t);
+      flash.value = p.flash;
+      p.flash *= Math.exp(-14 * dt);
+      const tint = room.material.color.setHex(0xffffff);
+      if (progress.charms & CHARMS.citadel) tint.setRGB(1.52, 1.13, .62);
+      quarry.material.color.copy(tint).lerp(mood.rock, .5);
+      room.visible = p.z > -.23;
+      quarry.visible = p.z < .23;
+      room.position.set(p.x + jitter, p.y - p.weightDip, p.z);
+      direction.set(p.pivotX, p.pivotY, p.pivotZ).sub(room.position);
+      const length = direction.length(), shackle = .146 * (1 - squash);
+      direction.normalize();
+      chain.quaternion.setFromUnitVectors(up, direction);
+      chain.position.copy(room.position).addScaledVector(direction, shackle);
+      chain.updateMatrix();
+      tip.copy(chain.position);
+      room.quaternion.copy(chain.quaternion).multiply(spin.setFromAxisAngle(up, p.spin));
+      room.scale.set(1 + squash, 1 - squash, 1);
+      quarry.position.copy(room.position);
+      quarry.quaternion.copy(room.quaternion);
+      quarry.scale.copy(room.scale);
       roomCoat(p.mutation, t);
       quarryCoat(p.mutation, t);
-      const length = Math.hypot(p.tx - p.x, p.tz - p.z, y - p.y);
-      chain.position.set(p.x, p.y, p.z);
-      chain.rotation.set(angle, 0, p.bank, 'ZXY');
-      chain.updateMatrix();
+      sheath(p, t, chain.position, direction, length - shackle);
       near.clear(); far.clear();
+      const pitch = (length - shackle) / links;
       for (let i = 0; i < links; i++) {
-        const u = 1 - (1 - .15 / length) * (i + .5) / links;
-        const z = p.z + u * (p.tz - p.z);
-        const row = z >= 0 ? near : far;
-        row.put(0, length * u, 0, 1, (length - .15) / (.034 * links), 1,
-          0xffffff, 0, (i % 2) * H, 0, chain.matrix);
+        const d = (i + .5) * pitch, z = chain.position.z + direction.z * d;
+        // Duplicate only links that can straddle the glass.
+        if (z > -.06) near.put(0, d, 0, 1, pitch / .078, 1, 0xffffff, 0, (i % 2) * H, 0, chain.matrix);
+        if (z < .06) far.put(0, d, 0, 1, pitch / .078, 1, 0xffffff, 0, (i % 2) * H, 0, chain.matrix);
       }
       near.flush(); far.flush();
     },

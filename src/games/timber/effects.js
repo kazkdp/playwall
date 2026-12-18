@@ -1,6 +1,6 @@
 import * as T from 'three';
-import { finish, paint, pool, windowed } from './art.js';
-import { FAR, flightY, RADIUS } from './pendulum.js';
+import { finish, paint, pool, windowed, clip } from './art.js';
+import { pendulum, launch, step, ricochet, RADIUS } from './pendulum.js';
 
 const COLORS = [0xffce45, 0xff7452, 0xfffac2, 0x21dac5, 0x82aaff];
 const SIZE = 240;
@@ -82,28 +82,31 @@ export function deckMarks(root, floor, halfWidth) {
   };
 }
 
-export function effects(root, floor, halfWidth, audio) {
+export function effects(root, floor, halfWidth, audio, glass) {
   const decals = deckMarks(root, floor, halfWidth);
   const speck = paint();
   speck.add(new T.OctahedronGeometry(.5), 0xffffff, 0, 0, 0);
   const geo = speck.geometry();
-  const lit = finish(0, true, true);
+  const lit = clip(finish(0, true, true), true, glass);
+  const warm = clip(finish(0, false, true), false, glass);
   // Reserve space for 64 pickup samples, all fuses, lamps, sleep motes,
   // aim dots, vault sparkles and a comet independently of the burst ring.
   const bits = pool(root, geo, lit, SIZE + 320);
-  const dust = pool(root, geo, finish(0, false, true), 128);
+  const dust = pool(root, geo, warm, 320);
   const hoop = paint();
   hoop.add(new T.TorusGeometry(1, .021, 5, 48), 0xffda49, 0, 0, 0);
-  const rings = pool(root, hoop.geometry(), lit, 16);
+  const hoopGeo = hoop.geometry();
+  const rings = pool(root, hoopGeo, lit, 20);
+  const roomRings = pool(root, hoopGeo, warm, 16);
   const chevron = paint();
   for (const s of [-1, 1]) chevron.box(0xffe98c, s * .015, 0, 0, .04, .006, .009, 0, -s * .65);
-  const arrows = pool(root, chevron.geometry(), lit, 12);
+  const arrows = pool(root, chevron.geometry(), lit, 32);
   const cloud = paint();
   cloud.add(new T.IcosahedronGeometry(.5, 1), 0xffffff, 0, 0, 0);
   const smoke = pool(root, cloud.geometry(), finish(), 60);
   const puffs = Array.from({ length: 60 }, () => ({ x: 0, y: 0, z: 0, a: 0, size: 0, age: 1 }));
   // The last six slots belong to the medals. Pickup cascades cannot
-  // overwrite a stream already on its way to the beam.
+  // overwrite a stream already on its way to the wire.
   const trails = Array.from({ length: 14 }, () => ({ x: 0, y: 0, z: 0, color: 0, age: 1, target: null }));
   const sparks = Array.from({ length: SIZE }, () => ({
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, color: 0, scale: 0,
@@ -169,8 +172,87 @@ export function effects(root, floor, halfWidth, audio) {
     }
   }
 
+  // The sight replays a release into scratch state. The same tangent
+  // impulse, midpoint integration and capsule tests run during play.
+  const ghost = pendulum(halfWidth / .475, 0, 2.4);
+  const prev = new T.Vector3();
+  function aim(p, scene, time, eye) {
+    ghost.x = p.x; ghost.y = p.y; ghost.z = p.z;
+    ghost.chain = p.chain; ghost.pivotY = p.pivotY;
+    ghost.mutation = p.mutation;
+    ghost.peakProg = p.peakProg;
+    ghost.overcharged = p.overcharged;
+    launch(ghost, p.heaveX, p.heaveZ, false);
+    let first = null, travel = 0, dots = 0;
+    for (let i = 0; i < 228; i++) {
+      prev.copy(ghost);
+      step(ghost, 1 / 120, eye);
+      if (!first && ghost.z < -.42) {
+        first = scene.firstContact(prev, ghost, RADIUS, i / 120);
+        if (first && !ghost.bounces) ricochet(ghost);
+      }
+      travel += prev.distanceTo(ghost);
+      if (travel >= .098) {
+        travel -= .098;
+        const size = .011 + .007 * p.prog + .003 * Math.sin(dots - time * 9);
+        if (ghost.z < -.08 && ++dots % 3 === 0) {
+          arrows.put(ghost.x, ghost.y, ghost.z, 1, 1, 1, p.overcharged ? 0xff9115 : 0xffffff,
+            0, Math.atan2(-ghost.vx, -ghost.vz));
+        } else {
+          const stream = ghost.z < 0 ? bits : dust;
+          stream.put(ghost.x, ghost.y, ghost.z, size, size, size, 0xffdb62);
+        }
+      }
+      if (ghost.phase !== 'out') break;
+    }
+    if (first) {
+      const r = Math.min(.18, Math.max(.10, first.hx + .036)) + .009 * Math.sin(time * 8);
+      rings.put(first.x, floor + .006, first.z, r, r, r, 0xffffff, Math.PI / 2);
+      rings.put(first.x, floor + .007, first.z, .86 * r, .86 * r, r, 0xffcf70, Math.PI / 2);
+    }
+  }
+
+  const shackle = new T.Vector3();
+  let strain = 0;
+  function grip(p, pads, dt, time) {
+    const k = p.prog;
+    for (let i = 0; i < pads.length; i++) {
+      const a = pads[i];
+      if (!a.held) continue;
+      const dx = p.x - a.x, dy = p.y - a.y, dz = p.z - a.z;
+      const d = Math.hypot(dx, dy, dz);
+      const r = .034 + .013 * k + .004 * Math.sin(time * 22);
+      const hoops = a.z < 0 ? rings : roomRings;
+      hoops.put(a.x, a.y, a.z, r, r, r, 0xffe8ac, 0, time * .6);
+      const length = Math.max(.03, Math.min(.09, d - RADIUS));
+      for (let j = 0; j < 6; j++) {
+        const u = (j + (time * 6) % 1) / 6 * length / Math.max(.01, d);
+        const z = a.z + dz * u, size = (.006 + .007 * k) * (1 - .08 * j);
+        const stream = z < 0 ? bits : dust;
+        stream.put(a.x + dx * u, a.y + dy * u, z, size, size, size, 0xffdf79);
+      }
+    }
+    strain += dt * (12 + k * 28);
+    while (strain >= 1) {
+      strain--;
+      burst(shackle, 1, .26 + .47 * k, true);
+    }
+  }
+
+  function snap(p, pads) {
+    burst(shackle, 18, .86, true);
+    for (let i = 0; i < pads.length; i++) {
+      if (pads[i].released) burst(pads[i], 11, .64, !p.meteor);
+    }
+    for (let i = 0; i < 2; i++) {
+      const r = waves[wave++ % waves.length];
+      r.x = p.x; r.y = p.y; r.z = p.z; r.age = 0;
+      r.radius = (.24 + .11 * i) * (1 + .3 * p.peakProg);
+    }
+  }
+
   return {
-    dust,
+    dust, shackle, snap,
     get fired() { return fired; },
     reset() {
       decals.reset();
@@ -213,9 +295,10 @@ export function effects(root, floor, halfWidth, audio) {
         a.color = b.kind === 'crystal' ? 0x68fff5 : b.kind === 'slime' ? 0x68ff65 : 0xffbd32;
       }
     },
-    update(dt, time, p, blocks, workers, night, vault, citadel, encore, royal) {
+    update(dt, time, p, scene, workers, night, vault, citadel, encore, royal, pads, eye) {
+      const blocks = scene.blocks;
       decals.update(dt);
-      bits.clear(); rings.clear(); smoke.clear(); arrows.clear();
+      bits.clear(); rings.clear(); roomRings.clear(); smoke.clear(); arrows.clear();
       if (citadel) festival(time, encore);
       if (fountain < .68) {
         fountain += dt;
@@ -283,30 +366,9 @@ export function effects(root, floor, halfWidth, audio) {
         }
       }
       if (p.phase === 'held') {
-        let first = null;
-        for (let i = 0; i < blocks.length; i++) {
-          const b = blocks[i];
-          if (b.awake || Math.abs(b.x - p.x) > b.hx + RADIUS ||
-              Math.abs(b.y - flightY(p, b.z)) > b.hy + RADIUS) continue;
-          if (!first || b.z + b.hz > first.z + first.hz) first = b;
-        }
-        if (first) {
-          const r = Math.min(.18, Math.max(.10, first.hx + .036)) + .009 * Math.sin(time * 8);
-          rings.put(first.x, floor + .006, first.z, r, r, r, 0xffffff, Math.PI / 2);
-          rings.put(first.x, floor + .007, first.z, .86 * r, .86 * r, r, 0xffcf70, Math.PI / 2);
-        }
-        for (let i = 1; i < 23; i++) {
-          const u = (i + (time * 2) % 1) / 24;
-          const z = p.z + (FAR - p.z) * u;
-          const size = .007 + .006 * p.tension + .003 * Math.sin(i + time * 8);
-          const stream = z < 0 ? bits : dust;
-          if (z < -.08 && i % 3 === 0) {
-            arrows.put(p.x, flightY(p, z), z, 1, 1, 1, p.overcharged ? 0xff9115 : 0xffffff);
-            continue;
-          }
-          stream.put(p.x, flightY(p, z) + .008 * Math.sin(i * 2 + time), z, size, size, size, 0xffdb62);
-        }
-      }
+        grip(p, pads, dt, time);
+        aim(p, scene, time, eye);
+      } else strain = 0;
       for (let i = 0; i < trails.length; i++) {
         const s = trails[i];
         if (s.age >= .56) continue;
@@ -342,18 +404,20 @@ export function effects(root, floor, halfWidth, audio) {
         const s = sparks[i];
         if (s.life <= 0 || (s.life -= dt) <= 0) continue;
         s.vy -= dt * 4;
-        s.x += dt * s.vx; s.y += dt * s.vy; s.z = Math.min(-.026, s.z + dt * s.vz);
+        s.x += dt * s.vx; s.y += dt * s.vy; s.z += dt * s.vz;
         const k = s.scale * Math.min(1, s.life * 6);
-        bits.put(s.x, s.y, s.z, k, k * 1.75, k * .53, s.color, i + time * 12, time * 8, i);
+        const stream = s.z < 0 ? bits : dust;
+        stream.put(s.x, s.y, s.z, k, k * 1.75, k * .53, s.color, i + time * 12, time * 8, i);
       }
       for (let i = 0; i < waves.length; i++) {
         const r = waves[i];
         if (r.age >= .4) continue;
         r.age += dt;
         const k = .08 + Math.min(1, r.age / .4) * (r.radius - .08);
-        rings.put(r.x, r.y, r.z, k, k, k);
+        const stream = r.z < 0 ? rings : roomRings;
+        stream.put(r.x, r.y, r.z, k, k, k);
       }
-      bits.flush(); dust.flush(); rings.flush(); smoke.flush(); arrows.flush();
+      bits.flush(); dust.flush(); rings.flush(); roomRings.flush(); smoke.flush(); arrows.flush();
     },
   };
 }

@@ -21,7 +21,9 @@ export function pitch(index, degree) {
 // A fixed bank on the wall's shared output. After the first update, even
 // long cascades only schedule AudioParams on existing voices.
 export function foley(mood, output = audioOut) {
-  let ctx, bus, motor, breeze, hum, armed = false, lastMotor = 0, tick = 0, vortex = false;
+  let ctx, bus, breeze, hum, root, fifth, filter, strain;
+  let armed = false, sounding = false, tick = 0, vortex = false;
+  const whip = [];
   const tones = [], noise = [], metal = [], melody = [], vocals = [];
   function start() {
     armed = true;
@@ -75,7 +77,27 @@ export function foley(mood, output = audioOut) {
     for (let i = 0; i < 3; i++) melody.push(voice('tone'));
     for (let i = 0; i < 2; i++) vocals.push(voice('vowel'));
     for (let i = 0; i < 2; i++) vocals.push(voice('harmony'));
-    motor = voice('noise');
+    whip.push(voice('noise'));
+    whip[0].filter.type = 'highpass';
+    root = ctx.createOscillator();
+    fifth = ctx.createOscillator();
+    root.type = 'sawtooth';
+    fifth.type = 'triangle';
+    root.detune.value = -8;
+    fifth.detune.value = 7;
+    root.frequency.value = pitch(mood.index, 0);
+    fifth.frequency.value = root.frequency.value * 1.5;
+    filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.Q.value = 2.4;
+    filter.frequency.value = 520;
+    strain = ctx.createGain();
+    strain.gain.value = 0;
+    filter.connect(strain).connect(bus);
+    root.connect(filter);
+    fifth.connect(filter);
+    root.start();
+    fifth.start();
     breeze = voice('noise');
     breeze.freq.value = 460;
     breeze.filter.Q.value = .66;
@@ -157,6 +179,16 @@ export function foley(mood, output = audioOut) {
     }
   }
 
+  function silence() {
+    if (!sounding) return;
+    const now = ctx.currentTime, gain = strain.gain;
+    gain.cancelScheduledValues(now);
+    gain.setValueAtTime(gain.value, now);
+    gain.linearRampToValueAtTime(0, now + .03);
+    sounding = false;
+    tick = 0;
+  }
+
   function play(event, value = 0, kind) {
     if (!ctx) return;
     const key = mood.index;
@@ -200,9 +232,26 @@ export function foley(mood, output = audioOut) {
         note(tones, 2160, 2030, .066, .16, .097);
         note(noise, 2600, 2250, .028, .18);
         break;
+      case 'lock':
+        note(metal, 198, 115, .30, .16);
+        note(noise, 2600, 950, .18, .052);
+        note(tones, pitch(key, 8), pitch(key, 8), .14, .36, .021);
+        break;
       case 'charge':
-        note(metal, 164, 328, .14, .64, 0, .29);
-        note(metal, 246, 492, .08, .61, .055, .27);
+        note(metal, pitch(key, 5), pitch(key, 5), .18, .38);
+        note(tones, pitch(key, 5) * 1.5, pitch(key, 5) * 1.5, .13, .45, .026);
+        break;
+      case 'snap':
+        silence();
+        note(tones, 112, 44, .22 + .34 * value, .26);
+        note(whip, 2200, 7200, .09 + .12 * value, .24, 0, .025);
+        if (kind) {
+          for (let i = 0; i < 4; i++) {
+            const freq = pitch(key, 5 + i * 2);
+            note(tones, freq, freq, .114, .51, i * .04);
+            note(tones, freq * 2.01, freq * 2, .043, .23, i * .04);
+          }
+        }
         break;
       case 'rhythm': {
         const f = pitch(key, Math.min(8, value));
@@ -298,7 +347,6 @@ export function foley(mood, output = audioOut) {
         note(noise, 1600, 510, .31, .19);
         note(tones, 380, 81, .3, .22);
         break;
-      case 'release': note(noise, 420, 1600, .12, .24); break;
       case 'build': note(tones, 220 + value * 55, 152 + value * 44, .084, .098); break;
     }
   }
@@ -310,7 +358,7 @@ export function foley(mood, output = audioOut) {
   }
   return {
     play,
-    update(dt, tension, speed, spinning = false) {
+    update(dt, prog, spinning = false) {
       if (!armed) start();
       if (!ctx) return;
       if (spinning !== vortex) {
@@ -319,25 +367,30 @@ export function foley(mood, output = audioOut) {
         hum.freq.setTargetAtTime(vortex ? 784 : 392, ctx.currentTime, .27);
         breeze.freq.setTargetAtTime(vortex ? 1400 : 460, ctx.currentTime, .26);
       }
+      if (prog <= .01) { silence(); return; }
+      const now = ctx.currentTime, hz = pitch(mood.index, 0);
+      if (!sounding) strain.gain.cancelScheduledValues(now);
+      sounding = true;
+      root.frequency.setTargetAtTime(hz, now, .04);
+      fifth.frequency.setTargetAtTime(hz * 1.5 * (1 + prog * .015), now, .04);
+      filter.frequency.setTargetAtTime(520 + prog * 4400, now, .04);
+      strain.gain.setTargetAtTime(.055 + prog * .115, now, .04);
       tick -= dt;
-      if (tension > .04 && tick <= 0) {
-        const f = 190 + tension * 330;
-        note(tones, f, f * 1.19, .075, .12);
-        note(metal, f * 3, f * 2.9, .034, .09, .024);
-        tick = .205 - tension * .112;
-      }
-      const k = Math.min(1, speed / 5);
-      if (Math.abs(k - lastMotor) > .026 || (!k && lastMotor)) {
-        motor.amp.gain.setTargetAtTime(.093 * k, ctx.currentTime, .036);
-        motor.freq.setTargetAtTime(185 + 610 * k, ctx.currentTime, .04);
-        lastMotor = k;
+      if (prog > .25 && tick <= 0) {
+        const f = 440 + prog * 510;
+        note(noise, f * 3, f, .065, .036);
+        note(metal, f, f * .71, .052, .048);
+        tick = Math.max(0, tick + 1 / 14);
       }
     },
     dispose() {
       if (!ctx) return;
       tones.forEach(stop); noise.forEach(stop); metal.forEach(stop);
       vocals.forEach(stop); melody.forEach(stop);
-      stop(motor); stop(breeze); stop(hum); bus.disconnect(); ctx = null;
+      stop(whip[0]); stop(breeze); stop(hum);
+      root.stop(); fifth.stop(); root.disconnect(); fifth.disconnect();
+      filter.disconnect(); strain.disconnect(); bus.disconnect();
+      ctx = null;
     },
   };
 }

@@ -1,4 +1,4 @@
-import { DirectionalLight, Group, HemisphereLight, Vector3 } from 'three';
+import { DirectionalLight, Group, HemisphereLight, Matrix4, Vector3 } from 'three';
 import { pendulum, protect, step, winch, award, ricochet, spin, RADIUS } from './pendulum.js';
 import { controls } from './hands.js';
 import { collapse, HITSTOP } from './collapse.js';
@@ -49,12 +49,11 @@ export default {
     }
     track();
     // Calibrate once. Leaning over the quarry must not move the scenery.
-    const baseEyeY = Math.max(-PH * .10, Math.min(PH * .22, eye.y));
+    const p = pendulum(PW, eye.y, PH), baseEyeY = p.baseEyeY;
     const floor = baseEyeY - .52;
-    const p = pendulum(PW, baseEyeY, PH);
     protect(p, eye);
-    // Bracket reaches inboard of the home ring's 22 cm input exclusion.
-    const bell = new Vector3(Math.max(.17, PW * .5 - .21), baseEyeY - .37, .28);
+    // Sconce reaches inboard of the home ring's 22 cm input exclusion.
+    const bell = new Vector3(Math.max(.17, PW * .5 - .21), baseEyeY - .37, .26);
     const dial = new Vector3(-bell.x, bell.y, bell.z);
     const hands = controls(root.position.z, bell, dial);
     const record = progress(storage), saved = record.data;
@@ -65,14 +64,15 @@ export default {
     sun.position.set(-2, 3, 2);
     sun.castShadow = false;
     root.add(sky, sun, sun.target);
-    let kit, drift, gantry, crew, disposed = false, ready = false;
-    const draw = toys(root, floor, mood, grain), fx = effects(root, floor, PW * .475, audio);
+    let kit, drift, rig, crew, disposed = false, ready = false;
+    const glass = new Matrix4();
+    const draw = toys(root, floor, mood, grain), fx = effects(root, floor, PW * .475, audio, glass);
     const warmMaterials = [cutout.material];
     function bind(assets) {
       if (disposed) return;
       kit = bindBakery(assets);
       drift = canyon(root, PW, PH, baseEyeY, floor, kit, mood);
-      gantry = crane(root, PW, PH, floor, p, bell, dial, kit, mood, grain, saved);
+      rig = crane(root, PW, PH, p, bell, dial, kit, mood, saved, glass);
       crew = brikkins(root, floor, PW, audio, kit, mood);
       const materials = new Set();
       root.traverse(o => { if (o.material) materials.add(o.material); });
@@ -88,7 +88,7 @@ export default {
     const podium = new Vector3(0, floor + .36, -1.42);
     function unlock(bit, origin = podium) {
       if (!record.unlock(bit)) return;
-      fx.charm(bit, origin, gantry.unlock(bit));
+      fx.charm(bit, origin, rig.unlock(bit));
       audio.play('charm', Math.log2(bit));
     }
 
@@ -108,8 +108,8 @@ export default {
         return;
       }
       if (type === 'pickup') award(p, block.kind);
-      if (type === 'pop') gantry.recoil();
-      if (type === 'boing') gantry.boing();
+      if (type === 'pop') rig.recoil();
+      if (type === 'boing') rig.boing();
       if (type === 'boing' || type === 'spin') crew.react(type);
       audio.play(type, value, block.kind);
       fx.event(type, block, value, primary);
@@ -178,7 +178,7 @@ export default {
         demolished++;
         due = demolished % 6 === 0;
         mood.clear(demolished);
-        gantry.clear();
+        rig.clear();
       }
       if (current === bonus) unlock(CHARMS.vault);
       const one = p.swingsOnFortress === 1;
@@ -214,7 +214,7 @@ export default {
         if (age < BUILD) continue;
         if (forward && power === 'crystal' && p.phase === 'return') scene.fling(p);
         if (forward && scene.sweep(prev, p, RADIUS, vx, vz, power)) {
-          if (!p.hit) gantry.recoil(p.meteor);
+          if (!p.hit) rig.recoil(p.meteor);
           freeze = impact(p, -vz, event, scene);
           if (power === 'slime' && !p.bounces) ricochet(p, event);
           if (freeze) continue;
@@ -232,20 +232,23 @@ export default {
         if (!started) {
           started = true;
           room?.setPortal?.(false);
-          audio.update(0, 0, 0);
+          audio.update(0, 0);
         }
         time += dt;
         idle += dt;
         track();
         cutout.update();
         if (time - lastWake >= 1.1) combo = 0;
-        const oldZ = p.tz, oldX = p.tx, charged = p.overcharged, oldMood = mood.index;
+        const charged = p.overcharged, oldMood = mood.index;
         const returning = p.phase === 'return';
         const action = hands.update(p, tracked, dt, eye, age < BUILD);
         if (action || p.phase === 'held') idle = 0;
-        if (action) audio.play(action);
+        if (action === 'release') {
+          audio.play('snap', p.peakProg, p.meteor);
+          fx.snap(p, hands.pads);
+          if (p.meteor) unlock(CHARMS.meteor, p);
+        } else if (action) audio.play(action);
         if (action === 'dial') { mood.dial(); record.dial(mood.index); }
-        if (action === 'release' && p.meteor) unlock(CHARMS.meteor);
         if (action === 'dial' || action === 'nudge') crew.react(action);
         if (!charged && p.overcharged) {
           audio.play('charge');
@@ -259,7 +262,7 @@ export default {
           if (afterClear >= 0 && current !== king) rebuild(false, true);
         }
         if (action === 'bell') {
-          gantry.ring();
+          rig.ring();
           const secret = time - older <= 2.6;
           older = secret ? -Infinity : recent;
           recent = secret ? -Infinity : time;
@@ -268,7 +271,7 @@ export default {
         }
         if (age < BUILD) {
           const before = Math.floor(age * 5);
-          const rush = p.phase === 'out' && p.rhythmStreak > 0;
+          const rush = p.phase === 'out';
           age = Math.min(BUILD, age + dt * (rush ? BUILD / .08 : 1));
           if (Math.floor(age * 5) !== before) audio.play('build', before);
         }
@@ -292,15 +295,16 @@ export default {
         sun.color.copy(mood.sun);
         sky.color.copy(mood.sky);
         sky.groundColor.copy(mood.ground);
-        audio.update(dt, p.tension, Math.hypot(p.tx - oldX, p.tz - oldZ) / Math.max(.001, dt),
-          p.phase === 'out' && p.mutation === 'crystal');
+        audio.update(dt, p.prog, p.phase === 'out' && p.mutation === 'crystal');
         drift();
+        root.updateWorldMatrix(true, false);
+        glass.copy(root.matrixWorld).invert();
         fx.dust.clear();
-        gantry.update(dt, time, fx.dust);
+        rig.update(dt, time, fx.dust, fx.shackle);
         draw(scene.blocks, age, time);
         crew.update(dt, time, idle, p, eye, scene, current.seats, age, state.encore);
-        fx.update(physicsDt, fxTime, p, scene.blocks, crew.workers, mood.uniforms.uNight.value,
-          current === bonus, current === king, state.encore, state.royal);
+        fx.update(physicsDt, fxTime, p, scene, crew.workers, mood.uniforms.uNight.value,
+          current === bonus, current === king, state.encore, state.royal, hands.pads, eye);
       },
       dispose() {
         if (disposed) return;

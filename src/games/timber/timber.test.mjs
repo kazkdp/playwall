@@ -6,7 +6,7 @@ import { moods } from './moods.js';
 import { progress, CHARMS } from './progress.js';
 import { deckMarks } from './effects.js';
 import { fortresses, goldenVault, skyKingCitadel } from './fortresses.js';
-import { pendulum, hold, launch, step, protect, award, ricochet, HOME, FAR, STOP, RADIUS } from './pendulum.js';
+import { pendulum, hold, launch, step, protect, award, ricochet, HOME, FAR, RADIUS } from './pendulum.js';
 
 const head = { x: 0, y: .3, z: 1.35 };
 const brick = (x, y, z, kind = 'stone', w = .1, h = .1, d = .1) => ({ x, y, z, w, h, d, kind });
@@ -129,75 +129,93 @@ test('only the primary impact freezes a swing and follow-up callbacks have a 90 
   assert.equal(impact(p, -p.vz, event), HITSTOP);
 });
 
-test('clamped eye height, pivot, chain and lateral travel fit short and tall apertures', async () => {
-  const { Group } = await import('three');
-  const { default: meta } = await import('./index.js');
-  const { default: game } = await meta.load();
-  for (const [PW, PH, y, expected, limit] of [
-    [.6, .4, 1.1, .088, .18], [1.2, .7, -.43, -.07, .41], [2.8, 1.8, 1, .396, 1.12],
-    [1.2, 1.8, .15, .15, .41],
-  ]) {
-    const player = new Group();
-    player.position.set(0, y, 1);
-    const pod = game.create({ PW, PH, head: player, group: new Group() });
-    const { ball: p, baseEyeY } = pod.state;
-    near(baseEyeY, expected);
-    near(p.pivotY, Math.min(expected + .44, PH / 2 - .14));
-    assert.ok(p.pivotY <= PH / 2 - .14);
-    near(p.restY, expected - .30);
-    near(p.chain, Math.max(.56, p.pivotY - p.restY));
-    near(p.limit, limit);
+test('frameless sky rig enters both apertures below the rim, including high and low calibration', async () => {
+  const { Group, Matrix4, Vector3 } = await import('three');
+  const { default: game } = await import('./game.js');
+  for (const PH of [1.2, 2.4]) for (const y of [-.6, 0, .8]) {
+    const group = new Group(), head = new Group();
+    head.position.set(0, y, 1.2);
+    const pod = game.create({ PW: 1.2, PH, head, group });
+    pod.update(.01, 0, [], []);
+    const { ball: p, baseEyeY, bell, dial } = pod.state;
+    near(HOME, .28); near(p.pivotX, 0); near(p.pivotZ, -.68);
+    near(p.pivotY - p.chain, baseEyeY - .39);
+    near(p.restY, p.pivotY - Math.sqrt(p.chain ** 2 - .96 ** 2));
+    const yGlass = p.restY + (p.pivotY - p.restY) * HOME / (HOME - p.pivotZ);
+    assert.ok(yGlass <= PH / 2 - .06 + 1e-8);
+    assert.ok(p.chain >= 2.48 && p.chain <= 3);
+    near(bell.x, .39); near(bell.y, baseEyeY - .37); near(bell.z, .26); near(dial.x, -bell.x);
+    for (const id of ['PostLeft', 'PostRight', 'CrossBeam', 'TimberArch', 'Trolley']) {
+      assert.equal(group.getObjectByName(id), undefined);
+    }
+    for (const id of ['ResetBell', 'SunDial']) assert.ok(!group.getObjectByName(id).material.stencilWrite);
+    for (const id of ['WreckingBall', 'SkyChain', 'TensionSheath']) {
+      const [room, far] = group.getObjectsByProperty('name', id);
+      assert.ok(!room.material.stencilWrite && far.material.stencilWrite);
+      near(far.material.stencilRef, 128); near(far.material.stencilFuncMask, 128);
+    }
+    const links = group.getObjectsByProperty('name', 'SkyChain');
+    const unique = new Set(), matrix = new Matrix4(), position = new Vector3(), axis = new Vector3();
+    for (const link of links) for (let i = 0; i < link.count; i++) {
+      link.getMatrixAt(i, matrix);
+      position.setFromMatrixPosition(matrix);
+      unique.add(position.y);
+      axis.setFromMatrixColumn(matrix, 1).normalize();
+      near(axis.z, (p.pivotZ - HOME) / p.chain);
+      near(position.z, HOME + (position.y - p.restY) * axis.z / axis.y);
+    }
+    assert.equal(unique.size, 36);
     pod.dispose();
   }
 });
 
-test('chest pull gains 25–30 cm, face clearance holds even mid-hitstop, rest and return stay out', () => {
-  const p = pendulum(1.2, .3, 1.8);
-  const eye = { x: 0, y: .3, z: .97 };
-  step(p, .01, eye);
-  const initial = p.z;
-  hold(p, 0, .30, .2, eye);
-  assert.ok(p.z - initial >= .25 && p.z - initial <= .30);
-  assert.ok(eye.z - p.z >= .34);
-  eye.y = p.y + .19;
+test('spring lag, charge and face protection stay independent through a head lean and hitstop', () => {
+  const p = pendulum(1.2, .3, 1.8), eye = { x: 0, y: .3, z: 1.35 };
+  hold(p, 0, .30, .4, eye);
+  const lag = p.anchorZ - p.z;
+  assert.ok(lag > .03 && lag <= .09);
+  assert.ok(p.prog > .71 && p.prog <= .72);
+  eye.y = p.y; eye.z = .72;
+  for (let i = 0; i < 40; i++) {
+    hold(p, 0, .33, .01, eye, 2);
+    assert.ok(eye.z - p.z >= .54);
+  }
+  assert.ok(p.overcharged && p.prog > .99);
+  eye.z = .67;
   protect(p, eye);
   assert.ok(eye.z - p.z >= .54);
   launch(p, 0, -1, false);
-  eye.z = .72;
-  for (let i = 0; i < 200; i++) {
-    eye.y = i < 100 ? p.y : .3;
+  for (let i = 0; i < 400; i++) {
+    eye.y = i % 2 ? p.y : .3;
     step(p, .01, eye);
     assert.ok(eye.z - p.z >= (Math.abs(eye.y - p.y) < .20 ? .54 : .42));
   }
-  near(p.z, .30);
 });
 
-test('small head leans leave the resting trolley still, larger steps move it', () => {
-  const p = pendulum(1.2, .3, 1.8);
-  for (const x of [-.14, .13, .14]) { step(p, .02, { ...head, x }); near(p.tx, 0); }
-  step(p, .02, { ...head, x: .38 });
-  assert.ok(p.tx > 0 && p.tx < .38);
-});
-
-test('a taut heave tows the Z rail the whole way at smash height, then brakes in .75 s', () => {
-  const p = pendulum(1.2, .3, 1.8);
-  hold(p, 2, .32, .25, head);
-  assert.ok(p.tx > .40 && p.tx <= p.limit);
-  launch(p, 0, -.6, false);
-  for (let i = 0; i < 150 && p.phase === 'out'; i++) {
-    step(p, .01, head);
-    if (p.z > 0) near(p.tz, HOME);
-    if (p.z < -.55) assert.ok(p.y < .12 && p.y >= -.001);
+test('dock stays centred and a left pull crosses right on a constrained free swing', () => {
+  for (const x of [0, -.34]) {
+    const p = pendulum(1.8, 0, 1.8);
+    for (const lean of [-.5, .18, .64]) { step(p, .02, { ...head, x: lean }); near(p.x, 0); }
+    hold(p, x, .31, .35, head);
+    if (x) assert.ok(p.x < 0 && p.y > p.restY);
+    launch(p, 0, 0, false);
+    let peak = 0, peakZ = 0, minZ = 0, reversed = false;
+    for (let i = 0; i < 400 && p.phase !== 'rest'; i++) {
+      const prior = p.z;
+      step(p, .01, head);
+      near(Math.hypot(p.x, p.y - p.pivotY, p.z - p.pivotZ), p.chain);
+      assert.ok(Math.abs(p.x) <= p.limit && p.z >= FAR);
+      if (p.phase === 'out' && -p.vz > peak) { peak = -p.vz; peakZ = p.z; }
+      minZ = Math.min(minZ, p.z);
+      if (p.z < -1.4 && p.phase === 'out') assert.ok(x ? p.x > .17 : p.x === 0);
+      if (p.phase === 'return' && p.vz > 0) reversed = true;
+      if (prior > .14 && reversed) assert.ok(p.z - prior < .013);
+    }
+    if (!x) assert.ok(Math.abs(peakZ - p.pivotZ) < .04);
+    assert.ok(reversed && minZ > FAR && minZ < -2.1);
+    assert.equal(p.phase, 'rest');
+    near(p.z, HOME); near(p.x, 0); near(p.y, p.restY);
   }
-  near(p.z, FAR); near(p.tz, STOP);
-  for (let i = 0; i < 75; i++) {
-    const lastZ = p.z;
-    step(p, .01, head);
-    assert.ok(p.z >= lastZ && p.z <= HOME);
-    if (lastZ > .20) assert.ok(p.z - lastZ < .015);
-  }
-  assert.equal(p.phase, 'rest');
-  near(p.z, HOME); near(p.y, 0);
 });
 
 function hand(x, z, pinch = false, y = -.04) {
@@ -211,7 +229,7 @@ test('two open hands can scoop, transfer to one hand, flick, or lose tracking sa
     for (let i = 0; i < 6; i++) pads.update(p, [hand(-.14, .36), hand(.14, .36)], .01, head);
     assert.equal(p.phase, 'held');
     pads.update(p, [hand(.14, .45)], .02, head);
-    assert.ok(p.tension > 0);
+    assert.ok(p.prog > 0);
     if (!lost) pads.update(p, [hand(.14, .39)], .02, head);
     pads.update(p, lost ? [] : [hand(.14, .33)], .02, head);
     assert.equal(p.phase, lost ? 'return' : 'out');
@@ -230,51 +248,70 @@ test('90 Hz jitter, a single tracking spike and a fast sideways reach do not lau
   }
 });
 
-test('a late pinch release carries the smoothed peak for 80 ms, then forgets it', () => {
-  function throwSpeed(delay) {
-    const p = pendulum(1, .3, 1.8), pads = input();
-    for (let i = 0; i <= 4; i++) pads.update(p, [hand(0, .36 - .025 * i, true)], .01, head);
-    for (let i = 0; i < delay; i++) pads.update(p, [hand(0, .26, true)], .01, head);
-    assert.equal(pads.update(p, [hand(0, .26)], .01, head), 'release');
-    return -p.vz;
-  }
-  const peak = 2.5 * (1 - Math.exp(-24 * .04));
-  near(throwSpeed(5), 3.75 + .75 * peak);
-  assert.ok(throwSpeed(17) < throwSpeed(5) - .8);
+test('a forward heave snaps without waiting for unpinch, controllers pulse only on interaction', () => {
+  const p = pendulum(1.8, 0, 1.6), pads = input(), pulses = [];
+  const grip = { hand: false, id: 'right', active: true, x: 0, y: p.y, z: HOME,
+    buzz: (v, ms) => pulses.push([v, ms]) };
+  const frame = () => pads.update(p, [grip], .01, head);
+  assert.equal(frame(), 'lock');
+  near(p.weightDip, .015); near(p.flash, 1);
+  for (let i = 0; i < 30; i++) { grip.z += .01; frame(); }
+  assert.ok(p.prog <= .72 && !p.overcharged);
+  for (let i = 0; i < 4 && p.phase === 'held'; i++) { grip.z -= .055; frame(); }
+  assert.equal(p.phase, 'out');
+  assert.deepEqual(pulses[0], [.45, 45]);
+  assert.deepEqual(pulses.at(-1), [1, 95]);
+  assert.ok(pulses.some(([v, ms]) => v > .29 && v <= .63 && ms === 22));
 });
 
-test('a bare-hand strike beats capture and a light tap returns in .50 s', () => {
-  const p = pendulum(1, .3, 1.8), pads = input();
-  for (const z of [.745, .715, .685]) pads.update(p, [hand(0, z)], .02, head);
-  assert.equal(pads.update(p, [hand(0, .655)], .02, head), 'clang');
-  for (let i = 0; i < 150 && p.phase === 'out'; i++) step(p, .01, head);
-  assert.ok(p.z < -.55);
-  for (let i = 0; i < 50; i++) {
-    pads.update(p, [hand(0, .72 - .02 * Math.max(0, i - 46))], .01, head);
-    step(p, .01, head);
+test('bare-hand forward strikes and sideways hooks project onto the sphere before capture', () => {
+  for (const side of [-1, 0, 1]) {
+    const p = pendulum(1.8, 0, 1.6), pads = input();
+    let action;
+    for (const d of [.415, .375, .335, .295]) {
+      const palm = hand(-side * d, HOME + (side ? 0 : d), false, p.y);
+      if (side > 0) palm.shape.curl = .8;
+      action = pads.update(p, [palm], .02, head);
+    }
+    assert.equal(action, 'clang');
+    if (side) { assert.ok(p.vx * side > 2); near(p.vz, 0); }
+    else { near(p.vx, 0); assert.ok(p.vz < -2); }
+    let minZ = HOME, widest = 0;
+    for (let i = 0; i < 420 && p.phase !== 'rest'; i++) {
+      step(p, .01, head);
+      minZ = Math.min(minZ, p.z); widest = Math.max(widest, side * p.x);
+    }
+    assert.ok(minZ < -.68 && (!side || widest > .5));
+    assert.equal(p.phase, 'rest');
   }
-  assert.equal(p.phase, 'rest');
-  assert.equal(pads.update(p, [hand(0, .64)], .01, head), 'clang');
 });
 
 test('each fortress passes 72% with a real heave, bounded lateral travel and impact drag', async () => {
   const { impact } = await import('./game.js');
-  for (const width of [.6, 1.2, 2.8]) {
+  for (const width of [.6, 1.2, 2.8]) for (const height of [1.2, 2.4]) {
     for (const set of [...fortresses(width, -.52), goldenVault(width, -.52), skyKingCitadel(width, -.52)]) {
       const c = collapse(set.blocks, width * .475, -.52);
-      const p = pendulum(width, 0, width < 1 ? .55 : 1.55);
-      for (const x of [0, -.27, .27, -.37, .37, -.13, .13, -.06, .06]) {
-        hold(p, x * Math.min(width, 1.85), .32, .25, head);
-        launch(p, 0, -.7, false);
-        for (let i = 0; i < 210; i++) {
-          const prev = { x: p.x, y: p.y, z: p.z }, vz = p.vz;
+      const p = pendulum(width, 0, height);
+      const shots = [0, -.24, .24, -.37, .37, -.13, .13, -.06, .06]
+        .map(x => [x * Math.min(width, 1.85), 0, -.7, false]);
+      // Start the brewery at its outside powder kegs. Sweep the front
+      // domino lanes with diagonal punches after aiming at the rear.
+      if (set.name === 'Fizz-Keg Brewery') shots.unshift([0, 1, -1.6, true], [0, -1, -1.6, true]);
+      for (const vx of [-1.4, 1.4, -.6, .6]) shots.push([0, vx, -1.65, true]);
+      for (const [x, dx, dz, strike] of shots) {
+        if (!strike) hold(p, x, .32, .25, head);
+        launch(p, dx, dz, strike);
+        for (let i = 0; i < 450 && p.phase !== 'rest'; i++) {
+          const prev = { x: p.x, y: p.y, z: p.z }, vx = p.vx, vz = p.vz, out = p.phase === 'out';
           step(p, 1 / 120, head);
-          if (vz < 0 && c.sweep(prev, p, RADIUS, 0, vz)) impact(p, -vz, () => {});
+          assert.ok(Math.abs(p.x) <= p.limit);
+          if (out && c.sweep(prev, p, RADIUS, vx, vz)) impact(p, -vz, () => {});
           c.step(1 / 120);
         }
+        assert.equal(p.phase, 'rest');
         if (c.fallen === c.blocks.length) break;
       }
-      assert.ok(c.cleared, `${set.name} at ${width}: ${c.fallen}/${c.blocks.length}`);
+      assert.ok(c.cleared, set.name);
       assert.equal(c.fallen, c.blocks.length, set.name + ' has unreachable blocks at ' + width);
     }
   }
@@ -287,14 +324,14 @@ test('pod lifecycle in glass coordinates, hitstop, bell, rebuild and disposal', 
   group.position.set(.2, 1.2, .1);
   headNode.position.set(.2, 1.5, 1.42);
   let closed = false;
-  const pod = game.create({ PW: 1.2, PH: .7, group, head: headNode,
+  const pod = game.create({ PW: 1.2, PH: 2.4, group, head: headNode,
     room: { glassZ: -.018, setPortal(open) { closed = !open; } } });
   const { state } = pod;
   const frame = (hands = []) => pod.update(.01, 0, [], hands);
   assert.ok(pod.ready && !closed);
   frame();
   assert.ok(closed);
-  near(state.baseEyeY, .154);
+  near(state.baseEyeY, .30);
   group.traverse(o => {
     if (o.material) assert.ok(pod.warmMaterials.includes(o.material));
     if (o.isInstancedMesh) assert.equal(o.visible, o.count > 0);
@@ -371,13 +408,13 @@ test('pickups bind on the winch, last for two complete swings and expire', () =>
   }
 });
 
-test('slime starts at either a block or a rail and rebounds exactly three times', () => {
-  for (const rail of [false, true]) {
+test('slime starts at either a block or a lateral limit and rebounds exactly three times', () => {
+  for (const edge of [false, true]) {
     const p = pendulum(1.2, .3, 1.8), sounds = [];
     const emit = (e, b, n) => { if (e === 'boing') sounds.push(n); };
     award(p, 'slime');
-    launch(p, rail ? 1.8 : 0, -1, false);
-    if (!rail) {
+    launch(p, edge ? 1.8 : 0, -1, edge);
+    if (!edge) {
       while (p.z > -.78) step(p, .01, head);
       ricochet(p, emit);
     }
@@ -450,12 +487,12 @@ test('a high open palm survives 90 ms of normal flicker and releases at 100 ms o
   }
 });
 
-test('early return slap accepts the 16 cm boundary and rejects the preceding centimetre', () => {
-  for (const z of [.15, .16, .23]) {
+test('early return slap accepts the 12 cm boundary and rejects the preceding centimetre', () => {
+  for (const z of [.11, .12, .23]) {
     const p = pendulum(1.2, .3, 1.8), pads = input();
     p.phase = 'return'; p.z = z;
-    for (const dz of [.385, .355, .325, .295]) pads.update(p, [hand(0, z + dz)], .02, head);
-    assert.equal(p.phase, z >= .16 ? 'out' : 'return');
+    for (const dz of [.385, .355, .325, .295]) pads.update(p, [hand(0, z + dz, false, p.y)], .02, head);
+    assert.equal(p.phase, z >= .12 ? 'out' : 'return');
   }
 });
 
@@ -485,6 +522,33 @@ async function bakeryFixture() {
   const manager = { loadGLTF: url => cache.get(url), loadTexture: url => cache.get(url) };
   return { manager, cache, disposed };
 }
+
+test('binding ignores retired hardware but rejects missing active meshes and atlases', async () => {
+  const { bindBakery } = await import('./bakery.js');
+  const { cache } = await bakeryFixture();
+  const assets = [...cache.values()], hero = assets[0].scene;
+  for (const old of ['PostLeft', 'PostRight', 'CrossBeam', 'Trolley']) hero.getObjectByName(old).removeFromParent();
+  const kit = bindBakery(assets);
+  assert.equal(kit.borrowed.size, 5);
+  kit.sky.dispose();
+  for (const id of ['WreckingBall', 'ResetBell', 'BrikkinBody', 'BrikkinHat', 'QuarryPlinth']) {
+    const obj = hero.getObjectByName(id) ?? assets[1].scene.getObjectByName(id);
+    const material = obj.material;
+    obj.material = { map: null };
+    assert.throws(() => bindBakery(assets), new RegExp(id));
+    obj.material = material;
+  }
+});
+
+test('sight chooses the earliest swept contact regardless of layout order and never wakes a block', () => {
+  const scene = collapse([brick(.1, 0, -.72), brick(.09, 0, -.715), brick(.4, 0, -.6)], .6, -.35);
+  const start = { x: .09, y: 0, z: -.54 }, end = { x: .1, y: 0, z: -.58 };
+  const first = scene.firstContact(start, end, RADIUS, 0);
+  assert.equal(first, scene.blocks[1]);
+  assert.equal(scene.fallen, 0);
+  assert.ok(scene.sweep(start, end, RADIUS, 0, -3));
+  assert.ok(first.awake);
+});
 
 test('the same cached GLBs survive exit during loading, a full rotation and re-entry', async t => {
   const { Group } = await import('three');
@@ -559,7 +623,7 @@ test('the same cached GLBs survive exit during loading, a full rotation and re-e
     assert.deepEqual(disposed, []);
     assert.equal(ctx.group.children.length, 0);
   }
-  assert.ok(Math.max(...counts) <= 29);
+  assert.ok(Math.max(...counts) <= 28);
   t.diagnostic('Idle visible mesh batches in rotation order, before culling = ' + counts.join(', '));
 });
 
@@ -578,7 +642,7 @@ test('the left medallion cycles all four moods, latches on contact and never res
   const { default: game } = await import('./game.js');
   const group = new Group(), pod = game.create({ PW: 1.8, PH: 1.5, group, room: { glassZ: -.018 } });
   const { dial, bell } = pod.state;
-  near(dial.x, -bell.x); near(dial.y, bell.y); near(dial.z, .28);
+  near(dial.x, -bell.x); near(dial.y, bell.y); near(dial.z, .26);
   const frame = (hands = []) => pod.update(.01, 0, [], hands);
   const tap = () => {
     frame([hand(dial.x, .41, false, dial.y)]);
@@ -630,40 +694,37 @@ test('three clears advance the light unless pinned and a second dial tap blends 
 test('one glancing brush nudges both axes, stays out of strike mode and damps to rest', () => {
   const p = pendulum(1.8, .3, 1.5), pads = input(), events = [];
   for (let i = 0; i < 13; i++) {
-    const sample = hand(-.232 + i * .011, .43 - i * .004);
+    const sample = hand(-.232 + i * .011, .37 - i * .004);
     sample.shape.curl = .78;
     const action = pads.update(p, [sample], .02, head);
     if (action) events.push(action);
     step(p, .02, head);
   }
   assert.deepEqual(events, ['nudge']);
-  assert.ok(p.swayX > .01 && p.swayZ < 0 && p.x > p.tx);
+  assert.ok(p.swayX > .01 && p.swayZ < 0 && p.x > 0);
   for (let i = 0; i < 420; i++) step(p, .01, head);
   assert.equal(p.phase, 'rest');
   assert.ok(Math.hypot(p.swayX, p.swayZ, p.swayVx, p.swayVz) < .0002);
 });
 
-test('bank follows a drag and reverses with each ricochet, then residual return motion decays', () => {
-  const p = pendulum(1.8, .3, 1.5);
-  hold(p, -.28, .16, .03, head);
-  assert.ok(p.bank > 0 && p.bank <= .42);
-  award(p, 'slime');
-  launch(p, 0, -1, false);
-  for (let i = 0; i < 21; i++) step(p, .01, head);
-  ricochet(p);
-  let min = 0, max = 0;
-  for (let i = 0; i < 175 && p.phase !== 'rest'; i++) {
-    const old = p.bank;
-    step(p, .01, head);
-    assert.ok(Math.abs(p.bank) <= .420001 && Math.abs(p.tx) <= p.limit);
-    assert.ok(Math.abs(old - p.bank) < .16);
-    min = Math.min(min, p.bank); max = Math.max(max, p.bank);
+test('a returning ball can be caught with a single open palm or two distant palms', () => {
+  for (const pair of [true, false]) {
+    const p = pendulum(1.8, 0, 1.6), pads = input();
+    launch(p, 0, -.3, true);
+    for (let i = 0; i < 360 && !(p.phase === 'return' && p.z >= .12); i++) step(p, .01, head);
+    assert.equal(p.phase, 'return');
+    const hands = pair ? [hand(-.28, p.z, false, p.y), hand(.28, p.z, false, p.y)] :
+      [hand(.105, p.z, false, p.y)];
+    for (let i = 0; i < (pair ? 1 : 4); i++) {
+      if (p.phase !== 'held') step(p, .01, head);
+      pads.update(p, hands, .01, head);
+    }
+    assert.equal(p.heldHands, pair ? 2 : 1);
+    near(p.weightDip, .015);
+    pads.update(p, [], .01, head);
+    assert.equal(p.phase, 'return');
+    near(p.prog, 0);
   }
-  assert.ok(min < -.2 && max > .2 && p.spin !== 0);
-  assert.equal(p.phase, 'rest');
-  assert.ok(p.swayVz > 0);
-  for (let i = 0; i < 420; i++) step(p, .01, head);
-  assert.ok(Math.abs(p.bank) < .0001 && Math.abs(p.swayZ) < .0001);
 });
 
 test('a collision stamps a bounded deck pool once per event and a rebuild fades it clean', async () => {
@@ -699,6 +760,7 @@ test('six-set hand sequence stays under the draw budget through powered swings a
   const { state } = pod, p = state.ball, marks = group.getObjectByName('DeckMarks');
   let peak = 0, stamped = false;
   function frame(sample) {
+    if (sample) sample.id = 'right';
     pod.update(1 / 90, 0, [], sample ? [sample] : []);
     peak = Math.max(peak, batches(group));
     if (marks.visible) stamped = true;
@@ -714,8 +776,15 @@ test('six-set hand sequence stays under the draw budget through powered swings a
       for (let j = 1; j <= 32; j++) frame(hand(start + (dx - start) * j / 32, .36 + .009 * j, true, -.31));
       frame(hand(dx, .648, false, -.31));
       if (p.mutation) powers.add(p.mutation);
-      for (let j = 0; j < 240 && name === state.fortress; j++) frame();
+      for (let j = 0; j < 360 && name === state.fortress; j++) frame();
       if (name !== state.fortress) break;
+    }
+    // Finish any isolated front rows with an angled palm strike.
+    for (const side of [-1, 1]) {
+      if (name !== state.fortress) break;
+      for (const d of [.38, .33, .28, .23]) frame(hand(side * d * .8, p.z + d, false, p.y));
+      assert.equal(p.phase, 'out');
+      for (let j = 0; j < 360 && name === state.fortress; j++) frame();
     }
     assert.equal(state.demolished, i + 1);
     for (let j = 0; j < 150; j++) frame();
@@ -728,26 +797,36 @@ test('six-set hand sequence stays under the draw budget through powered swings a
   for (let j = 0; j < 910; j++) frame();
   const idle = batches(group);
   t.diagnostic('Visible draws before culling, peak ' + peak + ', idle with crown and flag ' + idle);
-  assert.ok(peak <= 38 && idle <= 29);
+  assert.ok(peak <= 38 && idle <= 28);
   pod.dispose();
 });
 
-test('a gentle moving cradle reaches 45 ms without nudging, faster brushes still nudge', () => {
-  for (const fast of [false, true]) {
-    const p = pendulum(1.8, .3, 1.5), pads = input();
-    const actions = [];
-    for (let i = 0; i < 5; i++) {
-      const a = pads.update(p, [hand(.219 - (fast ? .013 : .006) * i, .36)], .01, head);
-      if (a) actions.push(a);
-      if (i < 4) assert.equal(p.phase, 'rest');
-    }
-    assert.deepEqual(actions, fast ? ['nudge'] : []);
-    if (!fast) {
-      assert.equal(p.phase, 'held');
-      assert.equal(p.heldHands, 1);
-      near(p.swayVx, 0);
-    }
+test('35 ms magnetic dwell, open-palm pull, Peak Load latch and opening release', () => {
+  const p = pendulum(1.8, 0, 1.6), pads = input();
+  const right = hand(.14, HOME, false, p.y), left = hand(-.14, HOME, false, p.y);
+  right.shape.curl = left.shape.curl = .38;
+  for (let i = 0; i < 3; i++) pads.update(p, [right], .01, head);
+  assert.equal(p.phase, 'rest');
+  assert.equal(pads.update(p, [right], .005, head), 'lock');
+  assert.equal(p.heldHands, 1);
+  for (let i = 0; i < 50; i++) {
+    right.shape.palm.z = HOME + Math.min(i * .01, .3);
+    pads.update(p, [right], .01, head);
   }
+  assert.ok(p.prog > .7 && p.prog <= .72);
+  assert.ok(p.anchorZ - p.z > .03);
+  left.shape.palm.z = right.shape.palm.z;
+  assert.equal(pads.update(p, [right, left], .01, head), 'lock');
+  for (let i = 0; i < 80; i++) pads.update(p, [left, right], .01, head);
+  assert.ok(p.overcharged && p.heldHands === 2 && p.prog > .99);
+  for (let i = 0; i < 32; i++) {
+    left.shape.palm.z -= .005; right.shape.palm.z -= .005;
+    pads.update(p, [left, right], .01, head);
+  }
+  assert.ok(p.prog < .86 && p.overcharged);
+  right.shape.curl = left.shape.curl = 0;
+  assert.equal(pads.update(p, [left, right], .01, head), 'release');
+  assert.ok(p.meteor && !p.prog && p.peakProg >= .86);
 });
 
 test('the four workers perform interruptible routines and drive all eight visor modes', async () => {
@@ -833,26 +912,19 @@ test('the four workers perform interruptible routines and drive all eight visor 
   disposeArt(root, kit);
 });
 
-test('only sustained two-hand tension charges, then meteor hits once at .95 m and resets', async () => {
+test('two hands reach Peak Load without a timer, then meteor hits once at .95 m and resets', async () => {
   const { impact } = await import('./game.js');
   const p = pendulum(1.8, 0, 1.5);
-  hold(p, 0, .32 * .77, .8, head, 2);
-  near(p.charge, 0);
-  hold(p, 0, .32, .8, head, 1);
-  near(p.charge, 0);
-  hold(p, 0, .32, .25, head, 2);
-  assert.ok(p.charge > .5 && !p.overcharged);
-  hold(p, 0, .32, .15, head, 1);
-  near(p.charge, 0);
-  for (let i = 0; i < 44; i++) hold(p, 0, .32, .01, head, 2);
+  hold(p, 0, .19, .8, head, 2);
   assert.ok(!p.overcharged);
-  hold(p, 0, .32, .01, head, 2);
-  assert.ok(p.overcharged);
+  hold(p, 0, .32, .25, head, 2);
+  assert.ok(p.overcharged && p.prog >= .86);
+
   const plain = { ...p, overcharged: false };
   launch(plain, 0, -.85, false);
   launch(p, 0, -.85, false);
   near(p.vz, 1.32 * plain.vz);
-  assert.ok(p.meteor && !p.overcharged && !p.heldHands && !p.charge);
+  assert.ok(p.meteor && !p.overcharged && !p.heldHands && !p.prog);
   const c = collapse([brick(.94, p.y, p.z), brick(.96, p.y, p.z)], 1, p.y - .05);
   const rings = [], event = (kind, _, r) => { if (kind === 'shock') rings.push(r); };
   near(impact(p, -p.vz, event, c), .055);
@@ -861,8 +933,8 @@ test('only sustained two-hand tension charges, then meteor hits once at .95 m an
   p.impactCooldown = 0;
   near(impact(p, -p.vz, event, c), 0);
   assert.deepEqual(rings, [.95]);
-  for (let i = 0; i < 175; i++) step(p, .01, head);
-  assert.ok(p.phase === 'rest' && !p.charge && !p.meteor);
+  for (let i = 0; i < 365; i++) step(p, .01, head);
+  assert.ok(p.phase === 'rest' && !p.prog && !p.meteor);
 });
 
 test('rhythm earns 6% per early slap up to three, shocks at .55 m, breaks on hold or pause', async () => {
@@ -873,7 +945,8 @@ test('rhythm earns 6% per early slap up to three, shocks at .55 m, breaks on hol
     if (i) { p.phase = 'return'; p.z = .16; }
     launch(p, 0, -1, true);
     assert.equal(p.rhythmStreak, i);
-    near(-p.vz, 4.6 * (1 + .06 * Math.min(i, 3)));
+    const tangent = 1 - ((p.z - p.pivotZ) / p.chain) ** 2;
+    near(-p.vz, 2.47 * tangent * (1 + .06 * Math.min(i, 3)));
     const c = collapse([brick(.54, p.y, p.z), brick(.56, p.y, p.z)], 1, p.y - .05);
     const event = (kind, _, radius) => { if (kind === 'shock') rings.push(radius); };
     near(impact(p, -p.vz, event, c), HITSTOP);
@@ -924,7 +997,7 @@ test('rapid bell vault, one-shot meteor and three return slaps work across real 
   award(p, 'crystal');
   frame();
   const idle = batches(group);
-  assert.ok(st.crew[3].flag && idle <= 29);
+  assert.ok(st.crew[3].flag && idle <= 28);
   for (let i = 0; i < 86; i++) {
     const z = .36 + Math.min(.32, i * .01);
     frame([hand(-.1, z, true, p.y), hand(.1, z, true, p.y)]);
@@ -937,11 +1010,15 @@ test('rapid bell vault, one-shot meteor and three return slaps work across real 
   for (let i = 0; i < 60 && !st.hitstop; i++) frame();
   assert.ok(st.hitstop > .044 && st.hitstop <= .055);
   for (let i = 1; i <= 3; i++) {
-    for (let j = 0; j < 250 && !(p.phase === 'return' && p.z >= .16); j++) frame();
+    let maxCombo = 0;
+    for (let j = 0; j < 360 && !(p.phase === 'return' && p.z >= .16); j++) {
+      frame();
+      maxCombo = Math.max(maxCombo, st.combo);
+    }
     assert.equal(p.phase, 'return');
     if (i === 1) {
       assert.equal(st.oneShots, 1);
-      assert.equal(st.combo, bonus.blocks.length);
+      assert.equal(maxCombo, bonus.blocks.length);
       assert.equal(st.demolished, 0);
       assert.equal(st.totalClears, 1);
       assert.equal(st.charms, CHARMS.meteor | CHARMS.oneshot | CHARMS.vault | CHARMS.combo);
@@ -956,7 +1033,7 @@ test('rapid bell vault, one-shot meteor and three return slaps work across real 
       assert.equal(st.swingsOnFortress, 1);
     }
   }
-  wait(320);
+  wait(410);
   assert.equal(p.rhythmStreak, 0);
   assert.equal(st.combo, 0);
   assert.ok(peak <= 38);
@@ -966,17 +1043,19 @@ test('rapid bell vault, one-shot meteor and three return slaps work across real 
 
 test('musical cascades follow the dial and two formant voices release the entire bank', async () => {
   const { foley, pitch } = await import('./audio.js');
-  const mood = moods(), nodes = [], starts = [];
+  const mood = moods(), nodes = [], starts = [], targets = [], ramps = [];
   function param() {
     return {
-      cancelScheduledValues() {}, setTargetAtTime() {}, linearRampToValueAtTime() {},
+      cancelScheduledValues() {},
+      setTargetAtTime(...args) { targets.push([this, ...args]); },
+      linearRampToValueAtTime(...args) { ramps.push([this, ...args]); },
       setValueAtTime(value, t) { starts.push([this, value, t]); },
       exponentialRampToValueAtTime(value) { assert.ok(Number.isFinite(value) && value > 0); },
     };
   }
   function node() {
     const n = {
-      gain: param(), Q: param(), frequency: param(), targets: [],
+      gain: param(), Q: param(), detune: param(), frequency: param(), targets: [],
       connect(to) { this.targets.push(to); return to; },
       start() { this.running = true; }, stop() { this.running = false; },
       disconnect() { this.disconnected = true; },
@@ -989,7 +1068,22 @@ test('musical cascades follow the dial and two formant voices release the entire
   const bank = foley(mood, () => ({ ctx, master: {}, noise: {} }));
   assert.equal(nodes.length, 0);
   bank.update(.01, 0, 0);
-  const count = nodes.length, voices = nodes.filter(n => n.type === 'sawtooth');
+  const count = nodes.length, voices = nodes.filter(n => n.type === 'sawtooth' && n.targets.length === 2);
+  const filter = nodes.find(n => n.type === 'lowpass'), gain = filter.targets[0].gain;
+  const [bass, fifth] = nodes.filter(n => n.targets[0] === filter);
+  near(filter.Q.value, 2.4);
+  assert.equal(bass.type, 'sawtooth'); near(bass.detune.value, -8);
+  assert.equal(fifth.type, 'triangle'); near(fifth.detune.value, 7);
+  for (const snap of [true, false]) {
+    bank.update(.01, .9);
+    near(targets.find(([a]) => a === filter.frequency)[1], 4480);
+    near(targets.find(([a]) => a === fifth.frequency)[1], 261.63 * 1.5 * 1.0135);
+    assert.deepEqual(targets.at(-1), [gain, .055 + .9 * .115, 1, .04]);
+    ramps.length = 0;
+    if (snap) bank.play('snap', .94, true);
+    bank.update(.01, 0);
+    assert.deepEqual(ramps, [[gain, 0, 1.03]]);
+  }
   assert.equal(voices.length, 2);
   for (const v of voices) {
     assert.equal(v.targets.length, 2);
@@ -1031,7 +1125,7 @@ test('musical cascades follow the dial and two formant voices release the entire
 });
 
 test('two pinches may open a few frames apart, but a hand transfer or dropout never banks a meteor', () => {
-  for (const delay of [0, 4, 12, -1]) {
+  for (const delay of [0, 4, 8, 9, 12, -1, -2]) {
     const p = pendulum(1.8, .3, 1.6), pads = input();
     const frame = hands => pads.update(p, hands, .01, head);
     for (let i = 0; i < 86; i++) {
@@ -1039,7 +1133,12 @@ test('two pinches may open a few frames apart, but a hand transfer or dropout ne
       frame([hand(-.1, z, true), hand(.1, z, true)]);
     }
     assert.ok(p.overcharged);
-    if (delay === -1) {
+    if (delay === -2) {
+      frame([hand(.1, .68, true)]);
+      assert.ok(!p.overcharged && p.heldHands === 1);
+      frame([hand(.1, .68)]);
+      assert.ok(!p.meteor && p.phase === 'out');
+    } else if (delay === -1) {
       frame([]);
       assert.ok(!p.meteor && p.phase === 'return');
     } else {
@@ -1206,6 +1305,12 @@ test('30 simulated minutes at 90 Hz across five sessions keep cached assets, cle
     return hash.digest('hex');
   }
   const original = fingerprint();
+  // Prime the shared manager once, then re-enter five times.
+  const initial = game.create({ PW: 1.8, PH: 1.6, group: new Group(), storage }, manager);
+  await initial.loading;
+  assert.ok(initial.ready);
+  initial.dispose();
+  assert.equal(fingerprint(), original);
   // Support arrays only point back into the same block list. Visit each
   // object's direct numeric fields once per frame, without recursing cycles.
   function finite(obj) {
@@ -1300,7 +1405,7 @@ test('30 simulated minutes at 90 Hz across five sessions keep cached assets, cle
     assert.equal(s.fortress, 'Golden Vault');
     throwBall(0, true, false);
     for (let i = 1; i <= 3; i++) {
-      for (let j = 0; j < 280 && !(p.phase === 'return' && p.z >= .22); j++) frame();
+      for (let j = 0; j < 360 && !(p.phase === 'return' && p.z >= .22); j++) frame();
       const intercept = p.z;
       for (const dz of [.465, .409, .353, .297]) frame([hand(p.x, intercept + dz, false, p.y)]);
       assert.equal(p.rhythmStreak, i, s.fortress + ' ' + p.phase + ' ' + p.z);
@@ -1346,5 +1451,5 @@ test('30 simulated minutes at 90 Hz across five sessions keep cached assets, cle
   assert.equal(skies.size, 4);
   assert.equal(powers.size, 3);
   assert.ok(concerts >= 5 && vaults === 5 && meteors >= 5 && streaks >= 5 && lost && bad);
-  assert.ok(twilightPeak && idle && idle <= 29 && peak <= 38);
+  assert.ok(twilightPeak && idle && idle <= 28 && peak <= 38);
 });

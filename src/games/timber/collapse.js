@@ -176,8 +176,8 @@ export function collapse(layout, halfWidth, floor, emit) {
 
   // Rotate the segment into the current blade frame, leaving the four
   // empty quadrants between the two crossed paddles open to a shot.
-  function hitsBlade(a, end, r) {
-    const c = Math.cos(rotor.rz), s = Math.sin(rotor.rz);
+  function hitsBlade(a, end, r, time = 0) {
+    const angle = rotor.rz + time * .72, c = Math.cos(angle), s = Math.sin(angle);
     inWheel(localA, a, c, s); inWheel(localB, end, c, s);
     blade.hz = rotor.hz;
     blade.hx = rotor.hx; blade.hy = rotor.hy * .16;
@@ -186,15 +186,41 @@ export function collapse(layout, halfWidth, floor, emit) {
     return swept(localA, localB, r, blade);
   }
 
+  function intersects(a, end, r, b, time) {
+    if (b.awake || Math.max(a.z, end.z) < b.z - b.hz - r ||
+        Math.min(a.z, end.z) > b.z + b.hz + r) return false;
+    return b === rotor ? hitsBlade(a, end, r, time) : swept(a, end, r, b);
+  }
+
+  // Read-only prediction. Bisect the first overlapping segment to order
+  // contacts even when two neighbouring blocks share that segment.
+  const sample = { x: 0, y: 0, z: 0 };
+  function firstContact(a, end, r, time) {
+    let first = null, earliest = 2;
+    for (let i = 0; i < blocks.length; i++) {
+      const b = blocks[i];
+      if (!intersects(a, end, r, b, time)) continue;
+      let lo = 0, hi = 1;
+      for (let j = 0; j < 10; j++) {
+        const u = (lo + hi) / 2;
+        sample.x = a.x + u * (end.x - a.x);
+        sample.y = a.y + u * (end.y - a.y);
+        sample.z = a.z + u * (end.z - a.z);
+        if (intersects(a, sample, r, b, time)) hi = u;
+        else lo = u;
+      }
+      if (hi < earliest) { first = b; earliest = hi; }
+    }
+    return first;
+  }
+
   function sweep(a, end, r, vx, vz, power) {
     // Collect the whole contact patch first. A blast from one hit mustn't
     // hide a simultaneous second hit on the same stroke.
     let hits = 0;
     for (let i = 0; i < blocks.length; i++) {
       const b = blocks[i];
-      if (b.awake || Math.max(a.z, end.z) < b.z - b.hz - r ||
-          Math.min(a.z, end.z) > b.z + b.hz + r) continue;
-      if (b === rotor ? !hitsBlade(a, end, r) : !swept(a, end, r, b)) continue;
+      if (!intersects(a, end, r, b, 0)) continue;
       contacts[hits++] = b;
     }
     for (let i = 0; i < hits; i++) {
@@ -310,6 +336,6 @@ export function collapse(layout, halfWidth, floor, emit) {
     }
   }
 
-  return { blocks, sweep, step, fling, blast, reset, get fallen() { return fallen; },
+  return { blocks, sweep, firstContact, step, fling, blast, reset, get fallen() { return fallen; },
     get cleared() { return fallen >= .72 * blocks.length; } };
 }
