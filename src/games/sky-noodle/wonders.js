@@ -3,28 +3,13 @@ import { ease } from './flight.js';
 
 const sun=[0xffae45,0xff7643,0xffc86b], snow=[0xb4fbff,0xd8cbff,0xfff3de];
 const spring=[0xff98a9,0xffd4c3,0xff7799], frost=[0x76ffcc,0x8dcfff,0xb395ff];
-const palette=[sun,snow,spring,frost];
 const p=new Vector3(),q=new Vector3();
 
 export function wonders(s,stamp) {
-  const a=s.play,t=s.time,r=s.scale;
-  const weather=a.celebration>0;
-  const royal=s.mode==='festival' && s.raised;
-  const sky=royal?s.sky:a.weather;
-  const age=royal?s.phase-1.22:5.8-a.celebration;
-  const strength=royal?s.opacity*ease(age*2):ease(age*2.4)*ease(a.celebration*1.3);
-  if(a.secret==='rainbow' && a.discovery) {
-    // Arc between the back two waterfalls.
-    for(let i=0;i<42;i++) {
-      const f=i/41;
-      p.set(-1.59+2.55*f,.074+.48*Math.sin(f*Math.PI),-2.05-.77*f);
-      for(let j=0;j<4;j++){
-        stamp(p,.094,.044,Math.atan(.59*Math.cos(f*Math.PI)),2,palette[j][2],a.discovery*.56);
-        p.y+=.024;
-      }
-    }
-  }
-  if(!(weather || royal) || strength<=.001)return;
+  const t=s.time,r=s.scale,sky=s.sky;
+  const age=(1-s.celebration)*2.86;
+  const strength=ease(age*3)*ease(s.celebration*1.67);
+  if(strength<=.001)return;
   if(sky===0) {
     for(let i=0;i<23;i++) {
       const h=(i*.716+age*.151)%1, z=-.76-.54*(i%5);
@@ -32,7 +17,7 @@ export function wonders(s,stamp) {
       p.set(width*Math.sin(i*59.32)+.12*Math.sin(i+t),(.44-z*.43)*(h*2-1)-.3,z);
       const w=.028+.008*(i%5);
       stamp(p,w,w*1.53,.087*Math.sin(i+t*1.7),3,sun[i%3],strength*Math.sin(h*Math.PI));
-      if(i<9 && !royal)for(const s of [-1,1]){
+      if(i<9)for(const s of [-1,1]){
         const theta=2.11*i+age*2,flap=.014+.007*Math.sin(t*24+i);
         q.set(r*.37*Math.sin(theta)+flap*s,.137*Math.cos(theta*1.52),-.15);
         stamp(q,flap,.018,.62*s,1,sun[i%3],strength);

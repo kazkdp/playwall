@@ -4,16 +4,15 @@ import {
 } from '@iwsdk/core';
 import { pane } from './sculpt.js';
 import { TAU, ease } from './flight.js';
-import { festival } from './festival.js';
 import { brush } from './paint.js';
 import { wonders } from './wonders.js';
 import { gate } from './gate.js';
-import { trails, lights } from './trails.js';
+import { invitation, lights } from './trails.js';
 
 const colors = [0xffbd47,0x6effec,0xff8da5,0xb0a7ff,0xfff1b3,0xff895d,0xffffff];
 const poolSize = 640;
 const rose=[0xff6c92,0xffc8b5,0xffdfdf], silver=[0x8cfaff,0xbcc4ff,0xffffff];
-const axis = new Vector3(), temp = new Vector3(), ink = new Color();
+const temp = new Vector3(), ink = new Color();
 
 // A single dynamic quad batch for motes, petals, sparks and firework trails.
 // Alpha blending is safe over passthrough. Nothing posts to the renderer.
@@ -67,10 +66,6 @@ function sparks(parent,uniforms) {
         } else if (style.z < 1.5) {
           a = 1.-smoothstep(.83,1.,r+style.x*style.y*.36);
           c *= .85+.23*style.y;
-        } else if(style.z>4.5) {
-          float d=abs(r-.81);
-          a=.59*exp(-d*11.)+.93*(1.-smoothstep(.019,.049,d));
-          c+=vec3(.53,.45,.28)*(1.-smoothstep(.0,.035,d));
         } else if(style.z>3.5) {
           a=exp(-4.3*r*r);
         } else if(style.z>2.5) {
@@ -91,7 +86,7 @@ function sparks(parent,uniforms) {
   }));
   mesh.frustumCulled = false; mesh.renderOrder = 6; mesh.name = 'Pollen and stardust'; parent.add(mesh);
   const pool = Array.from({ length: 193 },()=>({p:new Vector3(),v:new Vector3(),life:0}));
-  let cursor = 0, count = 0, timer = 0, burst = 0;
+  let cursor = 0, count = 0, timer = 0;
   function stamp(p,x,y,rot,kind,color,opacity) {
     if(count>=poolSize || opacity<=.003 || p.z>uniforms.limit.value) return;
     ink.set(color);
@@ -113,34 +108,23 @@ function sparks(parent,uniforms) {
     }
   }
   return (state,dt,spine) => {
-    const { time:t, pos:p, mode, ceiling, sky, scale } = state;
-    count = 0;
-    for (const name of state.events) {
-      if(name===state.reward) {
-        const blossom=name==='blossom';
-        shower(p,blossom?71:36,.018,blossom?2:.89,.46,blossom?rose:name==='moon'?silver:colors,false,blossom);
+    const {time:t,pos:p,ceiling,sky,scale}=state;
+    count=0;
+    lights(state,stamp);
+    for(const name of state.events) {
+      if(name==='ring'){
+        const r=.017*state.size;
+        shower(p,40,r,.89,.42,sky===2?rose:colors,false,sky===2);
       }
-      if(name==='release') shower(p,24,.014,.88,.17,colors);
-      if(name==='drop' || name==='seed') shower(state.butterfly,14,.011,.53,.15,colors);
-      if(name==='gift') {
-        temp.copy(state.guide); temp.y+=.056*scale;
-        shower(temp,46,.014,1.45,.18,state.play.gift==='flower'?rose:colors,false,state.play.gift==='flower');
-      }
-      if(name==='pop') shower(p,82,.04,1.42,.79,silver);
-      if (name==='bloom') {
-        temp.copy(p); temp.z = Math.min(temp.z,-.12);
-        const heart=state.finale==='heart';
-        shower(temp,heart?66:44,.034,1.37,.77,heart?rose:state.finale==='aurora'?silver:colors,heart || burst++%4===3);
-      }
-      if (name==='sneeze'||name==='hiccup'||name==='purr') {
-        temp.copy(p); temp.z += .047*scale;
-        shower(temp,name==='sneeze'?45:14,.013,.94,name==='sneeze' ? .34 : .19,colors,name==='purr');
+      if(name==='lap')shower(p,71,.021,1.26,.49,silver,true);
+      if(name==='sneeze'){
+        temp.copy(p); temp.z+=.041*scale;
+        shower(temp,44,.015,.96,.36,colors);
       }
     }
-    timer -= dt;
-    const recent=t-state.rewardTime;
-    const trail=state.reward==='moon' && recent<3 || mode==='race';
-    if(timer<=0 && state.opacity>.6 && state.opening>.2) {
+    timer-=dt;
+    const trail=state.wind>.48;
+    if(timer<=0 && state.opening>.2) {
       timer = Math.max(0,timer+.036);
       const f = pool[cursor++%pool.length];
       f.p.copy(trail?spine[3]:spine[spine.length-1]);
@@ -149,7 +133,7 @@ function sparks(parent,uniforms) {
       f.c = sky===3?0x5cffe3:colors[(state.count+Math.floor(t*10))%colors.length];
       f.kind = sky===2 ? 1 : sky===1 ? 2 : 0;
       if(trail) {
-        f.life=f.total=1.55;
+        f.life=f.total=.54;
         f.v.set(0,0,0); f.kind=3;
         f.c=0xb7fbff;
       }
@@ -169,13 +153,8 @@ function sparks(parent,uniforms) {
           stamp(temp,d,.0025,Math.atan2(j.p.y-f.p.y,j.p.x-f.p.x),2,silver[1],.57*k);
         }
       }
-      if(mode==='festival' && f.kind===2) {
-        axis.copy(f.p).addScaledVector(f.v,-.041);
-        stamp(axis,r*.58,r*1.56,-f.rot,2,f.c,k*.64);
-      }
     }
     wonders(state,stamp);
-    lights(state,stamp);
     if(sky===1 || sky===3) {
       const a=(t%8.81)/1.36;
       if(a<1) {
@@ -206,10 +185,9 @@ function sparks(parent,uniforms) {
 
 export function magic(parent,uniforms) {
   const draw=brush(parent,uniforms), ring=gate(parent,uniforms);
-  const road=trails(parent,uniforms), particles=sparks(parent,uniforms), show=festival(parent,uniforms);
+  const hint=invitation(parent), particles=sparks(parent,uniforms);
   return (state,dt,spine) => {
     draw(state,spine);
-    ring(state); road(state);
-    show(state,spine); particles(state,dt,spine);
+    ring(state); hint(state); particles(state,dt,spine);
   };
 }

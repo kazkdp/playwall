@@ -11,14 +11,13 @@ for(let i=0;i<=sides;i++) {
   sn.push(Math.sin(i*TAU/sides)); cs.push(Math.cos(i*TAU/sides));
 }
 
-// A length-constrained wake. Let each section trail its neighbour, then
-// bend it gently towards a swimming pose. No frame history to exhaust when
-// the player stops, reverses direction, or gains length while hovering.
+// The head leaves a bounded arc-length history. Sample the same flight
+// path for every joint, then enforce length and curvature constraints.
 export function ribbon(parent, mat) {
   const points = vectors(), right = vectors(), up = vectors(), tangent = vectors();
   const offset = new Vector3(), normal = new Vector3(), radial = new Vector3();
   const forward = new Vector3(), turn = new Vector3(), pose = new Matrix4();
-  const oldPrev = new Vector3(), oldAxis = new Vector3(), perpendicular = new Vector3();
+  const guide=new Vector3(), perpendicular=new Vector3();
   const ink = new Color();
   const skin = new Sculpt();
   skin.grid(sides,spans,(u,h,i) => {
@@ -35,57 +34,55 @@ export function ribbon(parent, mat) {
   const { position,normal: normals,color } = m.geometry.attributes;
   for(const a of [position,normals,color]) a.setUsage(DynamicDrawUsage);
 
-  let initialized = false, sway = .95;
+  const history=Array.from({length:384},()=>new Vector3());
+  let cursor=0, count=0, initialized=false, sway=.95, blend=0;
   function updateSpine(state,dt,yaw,unit) {
-    const { pos, time, growth, vel, scale, ceiling } = state;
-    const resting = ease((1-state.size)/.26);
-    const p=state.play;
-    const chasing=p.secret==='tail'?p.discovery:0;
-    const curlUp = Math.max(state.sleepy, state.cuddle, state.shy, chasing);
-    const tuck = ease(curlUp);
-    const length = scale * (.57+.292*growth)*(1-.39*resting)*(1+.71*state.regal);
-    const ds = (length*(1-tuck)+scale*.41*tuck)/spans;
-    const cruise = clamp(vel.length()*1.34,0,1);
-    const bend = damp(1.8+6*(1-cruise)+tuck*9,dt);
-    const inertia = (.08+.92*cruise)*(1-tuck);
-    const maxTurn = Math.min(.34,ds/(unit*(.91-.26*tuck))), limit = Math.cos(maxTurn), arc = Math.sin(maxTurn);
-    // Rest in a broad S to the inside of the window. Hysteresis keeps
-    // the tail on one side when the player moves around the centre.
-    const side = Math.abs(pos.x)>.078 ? Math.sign(pos.x) : Math.sign(sway)||1;
-    sway += (side - sway)*damp(2.5,dt);
-    oldPrev.copy(points[0]);
+    const {pos,time,growth,scale,ceiling,still}=state;
+    const spacing=.0042*scale;
+    if(!count || pos.distanceTo(history[cursor])>.32) {
+      history[cursor].copy(pos); count=1;
+    }
+    const d=history[cursor].distanceTo(pos);
+    if(d>=spacing){
+      cursor=(cursor+1)%history.length;
+      history[cursor].copy(pos); count=Math.min(count+1,history.length);
+    }
+    let index=cursor, left=count, dist=0, here=pos, end=history[index];
+    let segment=here.distanceTo(end);
+    // Relax into a swimming pose when stationary. Keep the old path
+    // while decelerating so the rest of Pip clears the rim behind him.
+    blend+=(1-still*still-blend)*damp(still>.6?1.68:13,dt);
+    if(blend<.025 && still>.99)count=1;
+    const ds=scale*(.52+.144*growth)/spans;
+    const maxTurn=Math.min(.34,ds/(unit*.92)), limit=Math.cos(maxTurn), arc=Math.sin(maxTurn);
+    const side=Math.abs(pos.x)>.078?Math.sign(pos.x):Math.sign(sway)||1;
+    sway+=(side-sway)*damp(2.5,dt);
     points[0].copy(pos);
     for(let i=1;i<=spans;i++) {
-      const u = i/spans, p = points[i], prev = points[i-1];
-      const wave = time*(2.74-state.sleepy*1.3) - u*(7.8 + growth*1.18);
-      const curl = ease((u-.67)/.33);
-      const a = -yaw + (yaw - sway*(1.49+curl*1.83) + .27*Math.sin(wave*.83)) * ease(u*6.5);
-      const steerIn = ease((Math.abs(prev.x)/scale-.29)/.17);
-      const lift = clamp(-prev.y/scale*2.7,-.74,.74);
-      turn.set(Math.sin(a)-steerIn*Math.sign(prev.x)*1.44, .87*Math.sin(wave)+lift,
-        -Math.cos(a)-.12-steerIn*.62).normalize();
-      if(tuck>0) {
-        const arc = u*TAU*1.03;
-        oldAxis.set(-Math.sin(arc)*side,-.12+state.shy*.45*ease((u-.69)/.3),-Math.cos(arc)).normalize();
-        if(chasing) {
-          oldAxis.y+=chasing*.29*Math.sin(time*4.46+arc);
-          oldAxis.applyAxisAngle(yAxis,chasing*1.08*Math.sin(time*4.46));
-        }
-        turn.lerp(oldAxis,tuck).normalize();
+      const u=i/spans, p=points[i], prev=points[i-1], wanted=i*ds;
+      while(left>0 && dist+segment<wanted){
+        dist+=segment; here=end;
+        index=(index+history.length-1)%history.length;
+        end=history[index]; segment=here.distanceTo(end); left--;
       }
-      if (initialized) {
-        // Keep the preceding frame's heading at rest. Pulling from
-        // absolute positions alone can fold a stationary tail over itself.
-        oldAxis.subVectors(p,oldPrev).normalize();
-        forward.subVectors(p,prev).normalize().lerp(oldAxis,1-inertia);
-        forward.lerp(turn,bend);
-        if (i>1) forward.lerp(tangent[i-1],.24);
-        if (i<5) forward.lerp(turn,.58*(1-i/5));
-        if (forward.lengthSq() < .001) forward.copy(turn);
+      const wave=time*2.8-u*(7.8+growth*1.04);
+      const curl=ease((u-.67)/.33);
+      const a=-yaw+(yaw-sway*(1.37+curl*1.97)+.26*Math.sin(wave*.82))*ease(u*5);
+      const inward=ease((Math.abs(prev.x)/scale-.29)/.19);
+      turn.set(Math.sin(a)-inward*Math.sign(prev.x)*1.4,
+        .77*Math.sin(wave)-clamp(prev.y/scale*2.4,-.68,.68),
+        -Math.cos(a)-.18-inward*.62).normalize();
+      if(initialized){
+        forward.copy(tangent[i]).lerp(turn,damp(6.3,dt));
+        if(left && segment>0) {
+          guide.lerpVectors(here,end,(wanted-dist)/segment).sub(prev);
+          guide.y+=.065*ds*Math.sin(wave);
+          if(guide.lengthSq()>1e-10) forward.lerp(guide.normalize(),blend);
+        }
+        if(i>1)forward.lerp(tangent[i-1],.14);
       } else forward.copy(turn);
-      oldPrev.copy(p);
-      if (prev.z > pos.z + unit*.45) forward.z -= .45*(1-tuck);
-      if (prev.z > ceiling-.09) forward.z -= .34;
+      if(prev.z>ceiling-.063)forward.z-=.5*ease((prev.z-ceiling+.063)/.062);
+      if(forward.lengthSq()<.001)forward.copy(turn);
       forward.normalize();
       if (i>1) {
         const last = tangent[i-1], dot = forward.dot(last);
@@ -101,9 +98,7 @@ export function ribbon(parent, mat) {
       }
       tangent[i].copy(forward);
       p.copy(prev).addScaledVector(tangent[i],ds);
-      // Keep even the far tip inside the kingdom during the giant dance.
-      const back = Math.max(0,state.regal*2-1);
-      p.z = Math.min(p.z,ceiling*(1-back)-back*.48);
+      p.z=Math.min(p.z,ceiling);
     }
     initialized = true;
     tangent[0].copy(tangent[1]);
@@ -121,7 +116,7 @@ export function ribbon(parent, mat) {
 
   return (state,dt,yaw,unit,tail,feet) => {
     updateSpine(state,dt,yaw,unit);
-    const { time:t, growth, sleepy, wave } = state;
+    const { time:t, growth, wave } = state;
     for(let i=0;i<=spans;i++) {
       const u = i/spans, p = points[i], r = right[i], top = up[i];
       const band = Math.max(0,(growth+1.9)*u - 1.9);
@@ -167,8 +162,8 @@ export function ribbon(parent, mat) {
       pose.makeBasis(right[j],up[j],forward.copy(tangent[j]).negate());
       leg.quaternion.setFromRotationMatrix(pose);
       const stroke = state.paddle+i*2.83;
-      leg.rotateX((.52*Math.sin(stroke)-.17)*(1-sleepy)+.61*sleepy);
-      foot.rotation.x=.354*Math.sin(stroke-.8)+sleepy*.41;
+      leg.rotateX(.52*Math.sin(stroke)-.17);
+      foot.rotation.x=.354*Math.sin(stroke-.8);
       if(i===0) leg.rotateZ(wave*(1.94+.46*Math.sin(19*t)));
       leg.scale.setScalar(unit*(i<2?1:.83));
     }
@@ -176,11 +171,7 @@ export function ribbon(parent, mat) {
     pose.makeBasis(forward.copy(right[spans]).negate(),up[spans],tangent[spans]);
     tail.quaternion.setFromRotationMatrix(pose);
     tail.rotateZ(.55*Math.sin(3*t)); tail.rotateY(.37*Math.cos(t*4));
-    if(state.shy>0) {
-      // The tucked plume comes up like a fan across the muzzle.
-      tail.rotateX(-1.25*state.shy);
-    }
-    tail.scale.setScalar(unit*1.62);
+    tail.scale.setScalar(unit*1.37);
     return points;
   };
 }

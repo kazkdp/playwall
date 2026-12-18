@@ -47,23 +47,23 @@ export function brush(parent,uniforms) {
   parent.add(strip);
   let cursor=0,count=0;
   return (s,spine)=>{
-    const p=s.play, t=s.time, tip=spine[spine.length-1];
-    if(!s.hand || !s.hoop) count=0;
-    if(s.hand && s.hoop && p.ink>.055) {
+    const t=s.time, tip=spine[spine.length-1];
+    if(!s.hand) count=0;
+    if(s.hand && s.wind>.07) {
       const prev=(cursor+capacity-1)%capacity;
       if(count && (t-born[prev]>.36 || samples[prev].distanceTo(tip)>.23)) count=0;
       if(!count || t-born[prev]>.019) {
-        samples[cursor].copy(tip); born[cursor]=t; pressure[cursor]=p.ink;
+        samples[cursor].copy(tip); born[cursor]=t; pressure[cursor]=s.ink;
         cursor=(cursor+1)%capacity; count=Math.min(count+1,capacity);
       }
     }
     const at=i=>(cursor+capacity-count+i)%capacity;
-    while(count && t-born[at(0)]>2.65)count--;
+    while(count && t-born[at(0)]>1.22)count--;
     strip.visible=count>1;
     if(!strip.visible)return;
     last.set(0,1,0);
     for(let i=0;i<count;i++){
-      const k=at(i), pos=samples[k], f=1-(t-born[k])/2.65;
+      const k=at(i), pos=samples[k], f=1-(t-born[k])/1.22;
       const a=samples[at(Math.max(0,i-1))], b=samples[at(Math.min(count-1,i+1))];
       side.set(b.y-a.y,a.x-b.x,0);
       if(side.lengthSq()<1e-7) side.copy(last);

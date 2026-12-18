@@ -203,7 +203,7 @@ export function landmarks(parent,uniforms,stencil) {
     batch(b=>garden(b,false),0),batch(crystal,0)];
   return (state,dt)=>{
     for(let i=0;i<4;i++)places[i](state.sky===i,dt);
-    guardian(state.play.secret==='dreamer' && state.play.secretTime<5.3?
+    guardian(state.celebration>.22 && state.lap%2===0?
       .98+.018*Math.sin(state.time*2):0,dt);
   };
 }

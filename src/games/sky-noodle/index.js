@@ -45,20 +45,18 @@ export default {
     },
     build(group,{r,depth}) {
       const pip = cutout(1.88*r,1.88*r,portrait);
-      const butterfly=cutout(.74*r,.58*r,(g,w,h)=>{
-        g.translate(w/2,h/2); g.scale(w/100,h/80);
-        for(const d of [-1,1]){
-          g.fillStyle='#ff9454'; g.beginPath(); g.ellipse(d*18,9,16,12,d*.6,0,Math.PI*2);g.fill();
-          g.fillStyle='#ffdf63'; g.beginPath(); g.ellipse(d*21,-12,27,13,-d*.76,0,Math.PI*2);g.fill();
-          g.fillStyle='#fff9d3'; g.beginPath(); g.arc(d*27,-16,6,0,Math.PI*2);g.fill();
+      const hoop=cutout(1.13*r,1.24*r,(g,w,h)=>{
+        g.translate(w/2,h/2);
+        for(const [radius,weight,color] of [[.43,.045,'#ef9732'],[.42,.016,'#fff6a4'],[.47,.009,'#ffe78f']]){
+          g.beginPath();g.ellipse(0,0,w*radius,w*radius,0,0,Math.PI*2);
+          g.strokeStyle=color;g.lineWidth=w*weight;g.stroke();
         }
-      },96);
-      group.add(pip,butterfly);
+      },128);
+      group.add(pip,hoop);
       return { update(dt,t) {
-        pip.position.set(.036*r*Math.cos(t),.072*r*Math.sin(2.2*t),depth*(.56+.18*Math.sin(t)));
-        butterfly.position.set(r*.66*Math.cos(t*1.84),r*(.49+.12*Math.sin(t*3.7)),depth*.83);
-        butterfly.scale.x=.75+.25*Math.sin(t*17);
-        butterfly.rotation.z=.39*Math.sin(t*2.34);
+        pip.position.set(.24*r*Math.sin(t*1.7),.11*r*Math.cos(2*t),depth*(.55+.18*Math.sin(t)));
+        hoop.position.set(.45*r,-.18*r,depth*.58);
+        hoop.rotation.y=-.95+.35*Math.sin(1.7*t);
         pip.rotation.z=.135*Math.sin(t*1.6);
       } };
     },

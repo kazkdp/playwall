@@ -19,7 +19,7 @@ export default {
       plunge:{value:0}, celestial:{value:0}, festival:{value:0}, aurora:{value:0}, wake:{value:0},
       pearl:{value:0}, sun:{value:0}, flash:{value:0},
     };
-    const flight = createFlight(PW, PH, Math.random, nextVisit());
+    const flight = createFlight(PW, PH, Math.random, nextVisit(),glass);
     const sky = skyWorld(root,PW,PH,glass,uniforms);
     const pip = makePip(root,uniforms);
     const effects = magic(root,uniforms);
@@ -40,13 +40,13 @@ export default {
         const spine = pip(state,dt,eye);
         effects(state,dt,spine);
         audio.update(state);
-        if(state.events.includes(state.reward) || state.events.includes('sneeze') || state.events.includes('drop')) {
-          hands?.find(h=>h.id===state.hand)?.buzz?.(.19,37);
+        if(state.events.includes('ring')) {
+          hands?.find(h=>h.id===state.hand)?.buzz?.(state.count ? .21 : .34,42);
         }
       },
       dispose() {
         audio.dispose(); sky.dispose();
-        // PlaySystem disposes the whole group, including the canvas texture.
+        // PlaySystem disposes the whole group, including cue textures.
       },
     };
   },

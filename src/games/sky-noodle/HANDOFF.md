@@ -1,36 +1,35 @@
-# Sky Noodle · Sky Trails · Entry 2 by ChatGPT
+# Sky Noodle · Dragon Flight · Phase 1
 
 Pip is an original baby cloud dragon. The game uses articulated geometry and two painted sky plates.
 `concept.png` is design art only. All three images were created for this game.
 
-## The play loop
+## Flight test
 
-- Raise either hand. The gold butterfly comes to the index finger. A controller grip works without a button.
-- Sweep the butterfly through the bright ring. Pip follows your path and grows with each chime.
-- The other gold rims show the road ahead. A trail of lights demonstrates where to move after a pause.
-- The crown starts a giant dance in the sky, stardust, a landing and a firework sneeze. No palm pose required.
-- Stroke Pip with a second hand or wait for a gift, a nap or a surprise between flights.
-- Touch the blue miniature course to advance. The opening route is Rainbow Road.
-- Next come Golden Spiral, Dragon’s Eight, Waterfall, Great Dive, Blossom Dance, Star Garden and Infinity Flight.
-- Infinity Flight keeps generating rings. A little gold finish ring below the road appears after seven passes.
-- Touch the feather to draw a course. Move the seed, then pause after drawing about 21 cm or fill the trail.
-- If tracking drops while drawing, return to the seed. Pip races the finished line, including its curves and crossings.
-- The curved arrow lets you play your latest drawing yourself. A new drawing replaces it. Leaving clears it.
-- Opening skies rotate during a wall session. Each new route changes sky. Five royal dances, coat variants and gifts rotate.
+- Lift either hand at a comfortable height. A controller grip also works. No special pose or button is required.
+- The initial palm or grip position is neutral. Move a few centimetres left, right, up or down to guide Pip.
+- Push away to fly into the kingdom, pull back to fly into the room. Hold still anywhere to hover.
+- Fly through the bright gold ring. The moving lights show the way. The other five rings show the course.
+- Start at either end by pushing into the kingdom or pulling down and left into the room.
+- Each lap has three rings on either side of the glass. Misses have no penalty. Both faces are open.
+- A lap changes the sky and triggers a celebration. Flight continues uninterrupted on the same six gates.
+- Phase 1 focuses on steering. The old butterfly, builder, progression and scripted dive are retired.
+- The full adventure with changing obstacle courses is a later phase, after testing flight on Quest.
 
 ## Integration
 
-- Keep id `sky-noodle`, room mode and order 182. Lazy entry `game.js`. Metres, +Z towards player, glass at `room.glassZ`.
-- `flight.js` uses the PlayWall IWSDK tip, palm and grip data. A continuous flight path has no grab or poke target.
-- `courses.js` defines the reach envelope, three-dimensional swept capture, paths and bounded drawing buffer.
-- `playtime.js` animates reactions without taking over steering. `pip.js`, `face.js`, `ribbon.js` drive Pip and a 64-link spine.
-- `trails.js` and `gate.js` render the butterfly, road, preview rims and choices. Only the scenery uses the 0x80 stencil.
-- `magic.js` batches particles. `festival.js` scatters 2,048 instanced motes. `song.js` uses the SDK listener and PositionalAudio.
+- Keep id `sky-noodle`, room mode and order 182. Lazy entry `game.js`. Metres, +Z toward player, glass at `room.glassZ`.
+- `steering.js` uses PlayWall IWSDK palms, palm normals and grips. Continuous flight has no grab or poke target.
+- The hybrid controller uses displacement, velocity prediction and damping. A handoff resets the input reference.
+- `courses.js` maps a small steering volume to the portal and room. Gate geometry and crossing share each centre, radius and normal.
+- `flight.js` awards real head crossings, keeps the camera fixed and pauses on tracking loss.
+- `pip.js` and `ribbon.js` animate the face, bank, paddle and 64-link body from bounded flight history.
+- `gate.js` and `trails.js` render rims and steering cues. `sculpt.js` clips submerged geometry by per-eye rays.
+- `sky.js` and `landmarks.js` use stencil 0x80. `magic.js` batches particles and `song.js` uses the SDK listener.
 - PlaySystem disposes the tree. Game disposes shader textures and audio. No persistent storage, external assets or global timers.
 
 ## Verification
 
-- Node tests cover tracking, continuous motion, reach limits, all routes, drawing, replay, return and five finales.
-- IWER exercise covers hands, recovery, the first route, a handmade course, controller input and returning to the wall.
-- On Quest 3 check stereo depth, fingertip alignment, comfort and actual frame timing at peak growth and festival.
-- Aim for 90 FPS with a 72 FPS minimum goal. Observe whether first-time children discover flight and drawing without coaching.
+- Node tests cover both directions at 72 and 90 Hz, clearances, small wall gain, hover, handoffs, recovery and the moving spine.
+- IWER exercise covers a six-gate lap, hand tracking loss, resumption, controller steering and returning to the wall.
+- Check depth perception, neutral hand position, responsiveness and actual frame timing on Quest 3.
+- Aim for 90 FPS with a 72 FPS minimum goal. Tune flight from headset feedback before building the full adventure.

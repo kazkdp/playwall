@@ -5,7 +5,7 @@ import { audioOut } from '../kit.js';
 // Each sky changes the harmony, voicing, tempo and counter-melody.
 const call = [0,4,7,14,12];
 const answer = [9,7,4,2,0];
-const hoops = [...call,9,19];
+const hoops = [0,4,7,12,16,19];
 const skies = [
   { key:0, pulse:.355, roots:[0,-3,-5,-7], lead:[0,4,7,14,12,9,7,4], color:'silk' },
   { key:-5, pulse:.464, roots:[-3,-5,-7,-3], lead:[12,9,7,4,2,4,7,0], color:'glass' },
@@ -99,66 +99,31 @@ export function song(parent,listener) {
   }
   function event(name,t,s) {
     switch(name) {
-      case 'hush':
-        music.gain.cancelScheduledValues(t);
-        music.gain.setTargetAtTime(.056,t,.083);
-        puff(t+.55,.61,1750,238,.071,.24);
-        break;
-      case 'seed': phrase(t,[12,16,19,26],.095,0,.047); break;
-      case 'drop': bell(t,call[(s.drawing.rings.length-1)%call.length]+12,.058); break;
-      case 'touch': puff(t,.114,802,3244,.043,.015); break;
-      case 'wonder':
-        for(let i=0;i<4;i++) {
-          const f=freq(key+call[i]);
-          tone(music,t+.18*i,f,2.76,.034,.31,f*1.005,skies[s.sky].color);
-        }
-        break;
-      case 'offer': pip(t,412,573,.32,.062); break;
-      case 'gift': phrase(t,[0,7,14,16],.167,12,.042); break;
-      case 'secret': bell(t,16,.039); bell(t+.22,23,.039); break;
       case 'hello': pip(t,392,610); pip(t+.17,593,775,.33); break;
-      case 'perch': pip(t,530,298,.52,.08); break;
-      case 'purr':
-        for(let i=0;i<8;i++)pip(t+i*.084,234+i*6,186+i*7,.17,.055);
-        break;
       case 'question': pip(t,397,424,.2,.066); pip(t+.14,433,621,.34,.082); break;
-      case 'yawn': puff(t+.29,.76,1398,420,.046,.27); pip(t,218,491,.67,.088); pip(t+.46,443,146,.85,.07); break;
-      case 'catch': bell(t,19,.069); pip(t+.16,492,687); break;
-      case 'release': phrase(t,[16,19,26],.085,0,.04); break;
-      case 'hiccup': pip(t,196,882,.16); break;
-      case 'sniff':
-        puff(t,.29,810,2490,.075,.161);
-        puff(t+.37,.41,987,3100,.085,.28);
-        pip(t,336,479,.32,.065); pip(t+.37,409,686,.32,.075); break;
+      case 'ring': {
+        const note=hoops[(s.count+5)%6];
+        puff(t,.16,802,3244,.056,.015);
+        bell(t,note);
+        bell(t+.081,note+12,.043);
+        if(s.count===3)pip(t+.16,576,949);
+        break;
+      }
+      case 'lap':
+        phrase(t+.14,call,.116,0,.051);
+        for(const i of [-12,-5,0,4])tone(music,t,freq(key+i),2.8,.049,.26,freq(key+i)*1.002,'bow');
+        break;
       case 'sneeze':
         puff(t,.49,4320,410,.237,.019);
-        pip(t,966,185,.31,.16); phrase(t,answer,.074,12,.047); break;
-      case 'giggle':
-        for(let i=0;i<3;i++)pip(t+i*.142,827-i*62,612-i*53,.171,.082);
+        pip(t,966,185,.31,.16); phrase(t,answer,.074,12,.047);
+        for(let i=0;i<3;i++)pip(t+.47+i*.142,827-i*62,612-i*53,.171,.082);
         break;
-      case 'pop': tone(voice,t,1233,.187,.086,.015,96); break;
-      case 'music': phrase(t+.069,call,.074,12,.038); bell(t,hoops[(s.count-1)%hoops.length]); break;
-      case 'blossom': case 'moon': case 'butterfly': case 'star': case 'crown': case 'sun':
-        bell(t,hoops[(s.count-1)%hoops.length]); bell(t+.081,hoops[(s.count-1)%hoops.length]+12,.046);
-        if(name==='butterfly')pip(t+.16,576,949);
-        if(name==='star')bell(t+.164,26,.049);
-        break;
-      case 'coronation':
-        music.gain.cancelScheduledValues(t);
-        music.gain.setTargetAtTime(1,t,.072);
-        phrase(t,call,.142,0,.061);
-        for(const i of [-12,-5,0,4])tone(music,t,freq(key+i),3.8,.054,.31,freq(key+i)*1.002,'bow');
-        break;
-      case 'scatter': phrase(t,answer,.116,12,.052); break;
-      case 'gather': pip(t+.55,752,394,.68,.063); break;
-      case 'bloom': bell(t,call[beat%5]+7,.065); break;
     }
   }
 
   function measure(s,at,score) {
-    if(s.mode==='festival' && s.phase<1.22) return;
     const bar=(beat>>3)%4, slot=beat%8, root=score.roots[bar];
-    const quiet=s.mode==='perch'||s.sleepy>.43||s.mode==='return'||s.mode==='sniff';
+    const quiet=!s.hand || s.still>.86;
     const f=freq(key+root+base[slot]-12);
     if(!quiet || slot%2===0) tone(music,at,f,1.79,quiet ? .028:.038,.022,f*.999,'silk');
     if(slot===0) {
@@ -174,7 +139,7 @@ export function song(parent,listener) {
       tone(music,at,melody*.988,1.79,.047,.134,melody,score.color);
     }
     if(s.count>=3 && (slot===0 || slot===5))tone(music,at,177,.249,.053,.006,73);
-    if((s.count>=5 && slot%2) || s.mode==='race')bell(at,12+answer[beat%5],.018);
+    if((s.count>=5 && slot%2) || s.wind>.8)bell(at,12+answer[beat%5],.018);
     if(slot===7 && bar===3) phrase(at,call,.206,12,.017);
   }
 

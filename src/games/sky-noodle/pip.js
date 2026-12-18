@@ -1,4 +1,3 @@
-import { keepsakes } from './treasures.js';
 import { Group } from '@iwsdk/core';
 import { Sculpt, GOLD, MINT, HAIR, LIGHT, enamel } from './sculpt.js';
 import { clamp, damp, TAU } from './flight.js';
@@ -95,56 +94,53 @@ export function makePip(parent,uniforms) {
   const {expression,focus,breeze,regal,fade} = mat.uniforms;
   head.name = 'Pip';
   const nose = skull(head,mat), flower = blossom(head,mat);
-  const locks = forelock(head,mat), prize=keepsakes(rig,head,mat);
+  const locks = forelock(head,mat);
   const ears = [-1,1].map(s=>ear(head,mat,s));
   const whiskers = [-1,1].map(s=>whisker(head,mat,s));
   const feet = [1,-1,1,-1].map(s=>paw(rig,mat,s));
   const tail = plume(rig,mat), body = ribbon(rig,mat);
   let yaw = 0, pitch = 0, heave = 0, swing = 0, opening = 0;
   return (state,dt,eye) => {
-    const { time:t, pos, vel, scale, size, joy, tilt, sneeze, blink, mode, phase,
-      sleepy, pride, wave, shy, surprise, search, imp, nuzzle } = state;
-    const unit = .072*scale*size, sniff = mode==='sniff' ? Math.sin(phase*9.6) : 0;
-    const wake = state.waking;
-    const gaze = Math.atan2(eye.x-pos.x,Math.max(.25,eye.z-pos.z));
-    const p=state.play;
-    const glance=p.attention*clamp((p.target.x-pos.x)*6,-1,1);
-    const lead=mode==='follow'?clamp((state.butterfly.x-pos.x)*1.65,-.23,.23):0;
-    const target = glance+lead+clamp(vel.x*1.13,-1.32,1.32)+gaze*.63+search*.7*Math.sin(t*5)+
-      pride*.47*state.lookBack+imp*.31*state.lookBack+shy*.45;
-    const speed = clamp(vel.length(),0,1.6);
-    const audience=Math.max(state.beat,state.regal*.47);
-    yaw += (target*(1-audience)+gaze*audience-yaw)*damp(8.8,dt);
-    const incline=Math.atan2(eye.y-pos.y,Math.max(.26,eye.z-pos.z));
-    const lift = -.57*incline*(1-state.regal)+.39*p.handover+.27*sleepy-.29*pride-.16*surprise+.16*wake+.134*nuzzle;
-    pitch += (clamp(-vel.y*.74,-.83,.83)*(1-.56*state.regal)-.104-.23*state.beat-joy*.12-sniff*.28+sneeze*.59+lift-pitch)*damp(10,dt);
+    const {time:t,pos,vel,scale,size,joy,tilt,sneeze,blink,wave,still,search,wind} = state;
+    const unit=.072*scale*size;
+    const gaze=Math.atan2(eye.x-pos.x,Math.max(.22,eye.z-pos.z));
+    const incline=Math.atan2(eye.y-pos.y,Math.max(.22,eye.z-pos.z));
+    const speed=Math.min(1.6,vel.length()), horizontal=Math.hypot(vel.x,vel.z);
+    const turn=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
+    const glance=gaze+search*.47*Math.sin(t*4.12);
+    // Face along the actual 3D flight path, including away from the eye.
+    // Use the shorter yaw arc across ±pi and hold heading in vertical climbs.
+    const heading=horizontal>.048?Math.atan2(vel.x,vel.z):yaw;
+    const curiosity=still*still;
+    const target=heading+turn(glance-heading)*curiosity;
+    yaw+=turn(target-yaw)*damp(5.1+11*wind,dt);
+    const slope=clamp(Math.atan2(vel.y,horizontal),-1.25,1.25);
+    const nod=.057*Math.sin(t*3.8)*still-.21*joy+.57*sneeze;
+    pitch+=(-slope*(1-still)-(.12+incline*.75)*still+nod-pitch)*damp(12,dt);
     heave += (vel.y-heave)*damp(4.7,dt);
     swing += (vel.x-swing)*damp(4.1,dt);
-    head.position.copy(pos); head.rotation.set(pitch,yaw,tilt+sleepy*.228+.085*nuzzle,'YXZ');
-    head.scale.setScalar(unit*(1+.014*Math.sin(t*(3.8-sleepy*1.7))+.077*sniff));
+    head.position.copy(pos); head.rotation.set(pitch,yaw,tilt,'YXZ');
+    head.scale.setScalar(unit*(1+.014*Math.sin(t*3.8)+.067*sneeze));
     locks.rotation.x = -.044*Math.sin(t*5)-.11*heave;
     locks.rotation.z = .09*swing;
-    nose.position.y = -.277+.014*Math.sin(37*t)*(wake+sniff*.7+imp*.44);
-    nose.scale.setScalar(1+.18*sneeze+.081*sniff+.047*Math.sin(8*t));
-    flower.visible = state.flower;
+    nose.position.y = -.277+.014*Math.sin(37*t)*(.45*wave+.87*sneeze);
+    nose.scale.setScalar(1+.18*sneeze+.047*Math.sin(8*t));
+    flower.visible = state.sky===2;
     flower.rotation.z = -.14+.12*Math.sin(3*t);
-    prize(state);
-    const babble = mode==='sneeze' ? .44+.38*Math.sin(phase*24) : 0;
-    opening += (Math.max(.79*surprise,.68*joy,sneeze,.31*p.carrying,.37*wave,babble,state.yawn)-opening)*damp(17,dt);
-    expression.value.set(blink,Math.max(blink,wake,shy*.84),.6+.088*state.still+.103*surprise-.064*pride,opening);
-    focus.value.set(clamp(gaze-yaw+glance*1.9+imp*state.lookBack,-1,1),state.still*.62-.17-wake-p.handover*.95,
-      surprise+pride*.54-sleepy*.66,Math.max(joy,nuzzle,shy));
+    opening+=(Math.max(.8*joy,sneeze,.29*wave,.27*wind)-opening)*damp(17,dt);
+    expression.value.set(blink,blink,.60+.092*still-.082*wind,opening);
+    focus.value.set(clamp(turn(glance-yaw)*still,-1,1),still*.45-.13,
+      state.flash*.69,joy);
     breeze.value.set(.074*swing,.107*heave,.116*speed,1);
-    regal.value = Math.max(state.regal,clamp((state.growth-3)*.16,0,.64));
-    fade.value = state.opacity;
-    rig.visible = state.opacity>.002;
+    regal.value=state.royal;
+    fade.value=1;
     for(let i=0;i<2;i++) {
       const s = i ? 1 : -1;
       const flop = -.168 + .099*Math.sin(4.2*t+i*.39) - .193*heave + .292*joy -
-        .38*sneeze + .3*pride + .354*surprise - .44*sleepy;
+        .38*sneeze + .19*state.flash - .25*wind;
       ears[i].rotation.z = s*flop-.128*swing;
       ears[i].rotation.y = s*(.224*speed+.144*Math.sin(3.7*t+i));
-      whiskers[i].rotation.z = s*(.128*Math.sin(4.6*t+i)+.146*heave-sleepy*.24+.34*wake);
+      whiskers[i].rotation.z = s*(.128*Math.sin(4.6*t+i)+.146*heave+.23*wave);
       whiskers[i].rotation.y = s*(.212*speed+.068*Math.cos(t*4.3));
     }
     return body(state,dt,yaw,unit,tail,feet);
