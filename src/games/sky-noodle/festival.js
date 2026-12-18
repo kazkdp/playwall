@@ -99,19 +99,8 @@ function bubble(parent,uniforms) {
       }`,
   }));
   orb.visible=false; orb.renderOrder=3; parent.add(orb);
-  const small=orb.clone();
-  parent.add(small);
   return state=>{
-    const t=state.phase, p=state.play;
-    small.visible=false;
-    if(p.kind==='bubbles') {
-      orb.visible=small.visible=true;
-      orb.position.copy(state.pos);
-      orb.scale.setScalar(state.scale*state.size*(.151+.009*Math.sin(p.age*6))*ease(p.age/.71));
-      small.position.copy(p.target);
-      small.scale.setScalar(state.scale*(.039+.004*Math.sin(t*4))*ease(p.age*4)*(1-ease(p.hit/.4)));
-      return;
-    }
+    const t=state.phase;
     if(state.mode==='perch' && state.sleepy>.63 && state.sky!==1){
       const a=state.time*2.83;
       orb.visible=true;

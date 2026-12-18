@@ -1,477 +1,361 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COUNT, course, createFlight, TAU, ease } from '../src/games/sky-noodle/flight.js';
+import { Group, Vector3 } from '@iwsdk/core';
+import { createFlight, ease, TAU } from '../src/games/sky-noodle/flight.js';
+import { course, crossing, endless, reach, sketch, TRAILS } from '../src/games/sky-noodle/courses.js';
+import { makePip } from '../src/games/sky-noodle/pip.js';
 
-const palm = (x=.08,y=-.06,z=.29,ny=0,id='right') => ({
-  id, hand:true, shape:{ curl:.1, palm:{x,y,z}, normal:{x:0,y:ny,z:Math.sqrt(1-ny*ny)} },
+const hand=(x=0,y=-.056,z=.32,id='right')=>({
+  id,hand:true,x,y,z,shape:{palm:{x,y,z},normal:{x:0,y:-1,z:0},curl:.94},
 });
-const controller = (active=false,id='right') => ({ id, hand:false, active, x:.12, y:-.04, z:.32 });
-const hold = (game,hands,duration,touches=[],hz=90) => {
-  for(let i=0;i<Math.round(duration*hz);i++) game.step(1/hz,hands,touches);
-  return game.state;
-};
-const aim = s => palm(s.x/1.25,(s.y-.057)/1.22,.31);
+const grip=(x=0,y=-.08,z=.33,id='right')=>({id,x,y:y-.023,z,hand:false,active:false});
+const at=q=>grip(q.x,q.y,q.z);
+function run(f,duration,hands=[],tips=[],hz=90) {
+  const log=[];
+  for(let i=0;i<Math.round(duration*hz);i++)log.push(...f.step(1/hz,hands,tips).events);
+  return log;
+}
+function ready(hz=90,visit=0,width=1.1) {
+  const f=createFlight(width,.66,()=>.25,visit);
+  run(f,1,[grip()],[],hz);
+  assert.equal(f.state.mode,'follow');
+  return f;
+}
+function flight(f,hz=90) {
+  const s=f.state;
+  const log=[];
+  for(let i=0;i<16 && s.mode==='follow';i++) {
+    const n=s.count;
+    log.push(...run(f,.36,[at(s.hoop)],[],hz));
+    assert.ok(s.count>n,'one approach must be enough');
+  }
+  assert.equal(s.mode,'festival');
+  return log;
+}
+function rest(f,hz=90) {
+  const log=run(f,11,[grip()],[],hz);
+  assert.equal(log.filter(x=>x==='sneeze').length,1);
+  assert.equal(f.state.mode,'perch');
+  assert.ok(f.state.growth<.01);
+}
+function pick(f,kind,hz=90) {
+  const option=f.state.options.find(q=>q.kind===kind);
+  assert.ok(option);
+  run(f,.63,[at(option)],[],hz);
+}
+function builder() {
+  const f=ready();
+  flight(f); rest(f); pick(f,'seed');
+  assert.equal(f.state.mode,'draw');
+  return f;
+}
 
-test('a moving open palm has a lagged follower, a fist and invalid or lost tracking cannot progress',()=>{
-  const f = createFlight(1.1,.66);
-  const closed = palm(); closed.shape.curl = .94;
-  hold(f,[closed,palm(NaN),{hand:true,id:'none'}],1);
-  assert.equal(f.state.mode,'idle');
-  const hand = palm(.18,-.16);
-  const s = hold(f,[hand],.6), x = s.pos.x;
-  hand.shape.palm.x = -.18;
-  f.step(1/90,[hand]);
-  assert.ok(s.pos.x>x-.02);
-  hold(f,[hand],.48);
-  assert.ok(s.pos.x<-.15);
-  hold(f,[],.7);
+test('wait beside the window, then follow the tracked fingertip without a pose, pinch or wall touch',()=>{
+  const f=createFlight(1.1,.66);
+  const s=f.state;
+  run(f,3,[hand(NaN)]);
   assert.equal(s.mode,'idle');
-  assert.equal(s.hand,null);
-  assert.equal(s.count,0);
-  assert.ok(s.pos.z<0);
+  assert.ok(s.pos.z<0 && s.butterfly.z>.18);
+  const tip={x:.043,y:.017,d:.296,id:'right',inArea:false};
+  const events=run(f,1,[hand()],[tip]);
+  assert.ok(events.includes('hello'));
+  assert.ok(Math.abs(s.butterfly.x-tip.x)<.001 && Math.abs(s.butterfly.z-tip.d)<.001);
+  assert.ok(s.pos.z>.21 && s.pos.distanceTo(s.butterfly)<.085);
+  assert.equal(s.hand,'right');
+  const before=s.pos.x;
+  tip.x+=.11;
+  run(f,.085,[hand(.09)],[tip]);
+  assert.ok(s.butterfly.x-before>.09 && s.pos.x-before<.02);
+  run(f,.27,[hand(.09)],[tip]);
+  assert.ok(s.pos.x-before>.09);
 });
 
-test('a palm supports Pip, gentle strokes close the eyes and lifting off resumes steering',()=>{
-  const f = createFlight(1.1,.66), hand=palm(.1,-.06,.29,1);
-  const s = hold(f,[hand],1.4);
-  assert.equal(s.mode,'perch');
-  assert.ok(Math.abs(s.pos.z-.28)<.015);
-  const finger = {id:'left',x:s.pos.x,y:s.pos.y+.035,d:s.pos.z,speed:.14};
-  hold(f,[hand],.25,[finger]);
-  assert.ok(s.blink>.95 && s.joy>.5);
-  hand.shape.normal.y = 0;
-  hold(f,[hand],1.22);
-  assert.equal(s.mode,'follow');
-  assert.equal(s.count,0);
-});
-
-test('a controller trigger can invite a landing and release again',()=>{
-  const f = createFlight(1.1,.66);
-  assert.equal(hold(f,[controller()],1).mode,'follow');
-  assert.equal(hold(f,[controller(true)],1).mode,'perch');
-  assert.equal(hold(f,[controller()],.36).mode,'follow');
-});
-
-test('a circle earns one loop in either direction, tremor does not',()=>{
-  for(const sign of [-1,1]) {
-    const f = createFlight(1.1,.66);
-    let loops = 0;
-    for(let i=0;i<145;i++) {
-      const a = sign*i*TAU/126;
-      const hand = palm(.12+.102*Math.cos(a),-.061+.102*Math.sin(a));
-      if(f.step(1/90,[hand]).events.includes('loop')) loops++;
+test('pulling toward the player never repels Pip, including through a pause and tracking dropout',()=>{
+  for(const hz of [72,90]){
+    const f=ready(hz),s=f.state;
+    for(let i=0;i<hz;i++) {
+      const last=s.pos.z;
+      f.step(1/hz,[grip(0,0,.33+.13*i/hz)]);
+      assert.ok(s.pos.z>=last-.0001 && s.pos.z<=s.ceiling);
     }
-    assert.equal(loops,1);
-    for(let i=0;i<360;i++) {
-      assert.ok(!f.step(1/90,[palm(.08+.006*Math.sin(i))]).events.includes('loop'));
-    }
+    run(f,3,[grip(0,0,.46)],[],hz);
+    const was=s.pos.clone();
+    run(f,.54,[],[],hz);
+    assert.ok(s.pos.distanceTo(was)<.006 && s.search>0);
+    run(f,8,[grip(0,0,.46)],[],hz);
+    assert.equal(s.count,0);
+    assert.ok(s.pos.distanceTo(was)<.014 && s.hint>.99);
   }
 });
 
-test('two open hands invite a weave, losing one leaves a playable single guide',()=>{
-  const f = createFlight(1.1,.66);
-  const a = palm(.1), b = palm(-.18,.02,.34,0,'left');
-  assert.equal(hold(f,[a,b],.5).mode,'weave');
-  assert.equal(hold(f,[b],.5).mode,'follow');
-  assert.equal(f.state.hand,'left');
-});
-
-test('a missed hoop persists, tracking loss during approach cancels the pass',()=>{
-  const f = createFlight(1.1,.66);
-  const s = hold(f,[palm(.14)],3.7);
+test('tracking jumps and switches between controllers do not sweep up a ring',()=>{
+  const f=ready(), s=f.state, q=s.hoop;
+  const a=grip(q.x+.14,q.y,q.z), b=grip(q.x-.14,q.y,q.z,'left');
+  run(f,.25,[a]); run(f,.23);
+  run(f,.3,[b]);
   assert.equal(s.count,0);
-  for(let i=0;i<45 && s.mode!=='thread';i++) f.step(1/90,[aim(s)]);
-  assert.equal(s.mode,'thread');
-  hold(f,[],1.4);
+  a.speed=.47;
+  run(f,.34,[a,b]);
+  assert.equal(s.hand,'right');
   assert.equal(s.count,0);
-  hold(f,[aim(s)],1.2);
+  run(f,.26,[at(q)]);
   assert.equal(s.count,1);
 });
 
-test('all routes leave space for the rim, keep steering within reach and avoid the pull ring',()=>{
-  for(const [w,h] of [[.6,.4],[.6,1.8],[2.8,.4],[1.1,.66],[2.8,1.8]]) {
-    for(let round=0;round<8;round++) for(const q of course(w,h,round)) {
-      assert.ok(Math.abs(q.x)+1.2*q.radius<w/2);
-      assert.ok(Math.abs(q.y)+1.2*q.radius<h/2);
-      assert.ok(Math.hypot(q.x/1.25,(q.y-.057)/1.22)<.36);
-      assert.ok(q.x/1.25<w/2+.045-.22-.019);
+test('the exact same swipe scores once at 72 and 90 Hz, with the chime on the delayed beat',()=>{
+  for(const hz of [72,90]){
+    const f=ready(hz),s=f.state,q=s.hoop;
+    run(f,.32,[grip(q.x+.123,q.y,q.z)],[],hz);
+    const hit=run(f,.092,[grip(q.x-.123,q.y,q.z)],[],hz);
+    assert.equal(hit.filter(e=>e==='touch').length,1);
+    assert.equal(s.count,0);
+    assert.notEqual(s.hoop,q);
+    const sounds=run(f,.65,[grip(q.x-.123,q.y,q.z)],[],hz);
+    assert.equal(sounds.filter(e=>e===q.kind).length,1);
+    assert.equal(s.count,1);
+    assert.ok(s.growth>.90);
+  }
+});
+
+test('swept crossing respects depth, aperture and path order',()=>{
+  const q=course(reach(.9),0)[0];
+  const a=q.clone(),b=q.clone();
+  a.x-=.24; b.x+=.24;
+  assert.ok(Math.abs(crossing(a,b,q)-.5)<.001);
+  assert.equal(crossing(a,b,q,.96),-1);
+  a.z+=.20; b.z+=.20;
+  assert.equal(crossing(a,b,q),-1);
+  assert.equal(crossing(q,q,q),0);
+});
+
+test('all paths are out in the room, within reach and clear of the wall pull ring',()=>{
+  for(const width of [.6,.83,1.1,2.8]){
+    const arena=reach(width);
+    const check=q=>{
+      assert.ok(q.z>=.137 && q.z<=.49 && q.x<=width*.5+.045-.24);
+      assert.ok(Math.hypot(q.x,q.y)<.32);
+    };
+    for(let i=0;i<TRAILS.length;i++) for(const dir of [-1,1]) {
+      const road=course(arena,i,dir);
+      const positions=road.map(q=>q.z);
+      assert.ok(Math.max(...positions)-Math.min(...positions)>.05);
+      for(const q of road)check(q);
+      for(let j=1;j<road.length;j++) assert.ok(road[j].distanceTo(road[j-1])>.094);
+    }
+    for(let i=0;i<500;i++)check(endless(arena,i,1));
+    for(const z of [.56,.82,1.26,1.78]){
+      const f=createFlight(width,.4);
+      for(let i=0;i<90;i++)f.step(1/90,[grip(0,.035,z-.43)],[],z,0,.25);
+      for(const q of f.state.road){
+        assert.ok(q.z>=.137 && q.z<=z-.31);
+        assert.ok(z-q.z<=.57);
+      }
     }
   }
 });
 
-test('the nearest allowed depth follows the viewer, even after an abrupt head movement',()=>{
-  const f = createFlight(1.1,.66);
-  for(let i=0;i<240;i++) {
-    const z = i<100 ? 1.6 : .49;
-    const s = f.step(1/90,[palm(.12,.05,.78)],[],z);
-    assert.ok(s.pos.z<=z-.35+.0001);
-    assert.ok(s.hoop.z<=z-.35+.0001);
-  }
+test('a sudden step toward the wall respects the near limit and cannot start a dive',()=>{
+  const f=ready();
+  const s=f.step(1/72,[grip()],[],.3);
+  for(const q of [s.pos,s.butterfly,...s.road]) assert.ok(q.z<=s.ceiling);
+  assert.equal(s.mode,'follow');
 });
 
-test('seven actual passes, festival, patient return, one sneeze, new routes at 72 and 90 Hz',()=>{
-  for(const hz of [72,90]) {
-    const f = createFlight(hz===72?.6:1.1,hz===72?.4:.66,()=>.09);
-    const s = f.state;
-    for(let round=0;round<4;round++) {
-      const before = s.x;
-      for(let i=0;i<COUNT;i++) {
-        const q = s.hoop;
-        let approach = false;
-        for(let j=0;j<hz*3 && s.count===i;j++) {
-          f.step(1/hz,[aim(s)]);
-          if(s.mode==='thread' && s.pos.z<q.z) approach=true;
-        }
-        assert.ok(approach);
-        assert.equal(s.count,i+1);
-        assert.ok(s.pos.z>=q.z && Math.hypot(s.pos.x-q.x,s.pos.y-q.y)<q.radius);
+test('all named routes are playable in sequence, including the optional exit from continuous flight',()=>{
+  const f=ready(72,0,.6),s=f.state;
+  for(let i=0;i<TRAILS.length;i++){
+    assert.equal(s.route,i);
+    if(i===7){
+      for(let n=0;n<35;n++){
+        assert.equal(s.road.length,5);
+        run(f,.38,[at(s.hoop)],[],72);
+        assert.equal(s.count,n+1);
+        assert.ok(s.growth<=7);
       }
+      run(f,.38,[at(s.endlessExit)],[],72);
       assert.equal(s.mode,'festival');
-      hold(f,[],2,[],hz);
-      assert.ok(s.size>1.8 && s.growth>6.9);
-      hold(f,[],6,[],hz);
-      assert.equal(s.mode,'return');
-      assert.ok(s.size<.8 && s.growth<.1);
-      let sneezes = 0;
-      for(let j=0;j<hz*5 && s.round===round;j++) {
-        if(f.step(1/hz,[palm(.1,-.06,.31,1)]).events.includes('sneeze')) sneezes++;
-      }
-      assert.equal(sneezes,1);
-      assert.equal(s.round,round+1);
-      assert.equal(s.sky,(round+1)%4);
-      assert.equal(s.count,0);
-      assert.notEqual(s.x,before);
+    } else flight(f,72);
+    rest(f,72);
+    assert.ok(s.options.every(q=>q.z>.14 && q.x<.105));
+    pick(f,'next',72);
+  }
+  assert.equal(s.route,0);
+});
+
+test('all five final dances grow behind glass, wait for a returning hand and sneeze exactly once',()=>{
+  const seen=new Set();
+  for(let visit=0;visit<5;visit++) {
+    const f=ready(90,visit),s=f.state;
+    const log=flight(f);
+    seen.add(s.finale);
+    log.push(...run(f,2.67));
+    assert.ok(log.includes('hush') && log.includes('coronation'));
+    assert.ok(s.size>3 && s.pos.z<-.45 && s.growth>6.8);
+    const wait=run(f,7.4);
+    assert.equal(s.mode,'return');
+    assert.ok(wait.includes('scatter') && wait.includes('gather') && !wait.includes('sneeze'));
+    const back=run(f,4,[hand()]);
+    assert.equal(back.filter(e=>e==='sneeze').length,1);
+    assert.equal(s.mode,'perch');
+  }
+  assert.equal(seen.size,5);
+});
+
+test('drawing preserves curves at either refresh rate and finishes on a single pause',()=>{
+  for(const hz of [72,90]){
+    const d=sketch(),q=new Vector3(0,0,.32);
+    d.reset(q);
+    for(let i=1;i<=hz*3;i++){
+      const a=TAU*i/(hz*3);
+      q.set(.176*Math.sin(a),.094*Math.sin(2*a),.32+.04*Math.sin(a));
+      assert.ok(!d.draw(q,1/hz));
     }
+    assert.ok(d.length>62 && d.rings.length>=8);
+    assert.ok(d.points[0].distanceTo(d.points[d.length])<.02);
+    for(let i=0;i<hz;i++)assert.ok(!d.draw(q,1/hz));
+    assert.ok(d.closing>.78);
+    assert.ok(d.draw(q,.2));
+    assert.equal(d.rings.at(-1).kind,'crown');
+    for(const node of d.rings)assert.ok(d.sample(node.index,q).equals(node));
   }
 });
 
-test('a moving controller takes over from a resting one without a trigger press',()=>{
-  const f = createFlight(1.1,.66), left=controller(false,'left'), right=controller();
-  left.x=-.1;
-  hold(f,[left,right],.35);
-  right.speed=.24;
-  assert.equal(hold(f,[left,right],.2).hand,'right');
-  right.speed=0;
-  assert.equal(hold(f,[left,right],.24).hand,'right');
+test('an unbroken drawing has a finite capacity and still ends at the crown',()=>{
+  const d=sketch();
+  d.reset(new Vector3(0,0,.31));
+  for(let i=0;i<40;i++){
+    if(d.draw(new Vector3(i%2?.17:-.17,0,.31),.02))break;
+  }
+  assert.ok(d.length<=128 && d.rings.length<=16);
+  assert.equal(d.rings.at(-1).kind,'crown');
 });
 
-test('offering two palms after perching starts a weave and retains earned segments',()=>{
-  const f = createFlight(1.1,.66);
-  hold(f,[aim(f.state)],1);
-  const hand=palm(.09,-.12,.27,1);
-  const s = hold(f,[hand],1.45);
-  assert.equal(s.mode,'perch');
-  assert.ok(s.growth>.99);
-  assert.equal(hold(f,[hand,palm(-.175,-.14,.29,1,'left')],1).mode,'weave');
+test('the seed stays where tracking stopped and resumes without inserting a line across the room',()=>{
+  const f=builder(),s=f.state,d=s.drawing;
+  run(f,.34,[grip(-.044,.072)]);
+  const n=d.length,b=s.butterfly.clone();
+  run(f,2);
+  run(f,.58,[grip(.21,-.141)]);
+  assert.ok(s.reconnect && s.butterfly.equals(b));
+  assert.equal(d.length,n);
+  run(f,.25,[at(b)]);
+  run(f,.27,[grip(-.152,-.063)]);
+  assert.ok(!s.reconnect && d.length>n);
 });
 
-test('a hand beside the face or turned downward cannot finish a landing',()=>{
-  const f=createFlight(1.1,.66);
-  for(let i=0;i<900 && f.state.count<COUNT;i++) f.step(1/90,[aim(f.state)]);
-  const s = hold(f,[palm(.1,0,.61,1)],9);
-  assert.equal(s.mode,'return');
-  hold(f,[palm(.1,0,.31,0)],3);
-  assert.equal(s.mode,'return');
-  hold(f,[palm(.1,0,.31,1)],.8);
-  assert.equal(s.mode,'sniff');
-  hold(f,[],.3);
-  assert.equal(s.mode,'return');
-  assert.equal(s.round,0);
+test('Pip races the whole handmade course, then lets the player guide him through it again',()=>{
+  const f=builder(),s=f.state,d=s.drawing;
+  for(const [x,y] of [[.108,.082],[-.047,.097],[-.15,0],[-.095,-.116],[.071,-.102],[.14,.08]]){
+    run(f,.27,[grip(x,y)]);
+  }
+  run(f,1.14,[grip(.14,.08)]);
+  assert.equal(s.mode,'rewind');
+  const expected=d.rings.length;
+  assert.ok(expected>=5);
+  let observed=0;
+  for(let i=0;i<660 && s.mode!=='festival';i++) {
+    f.step(1/90);
+    if(s.mode==='race'){
+      assert.ok(s.butterfly.distanceTo(d.sample(s.cursor,new Vector3()))<.0001);
+      observed++;
+    }
+  }
+  assert.ok(observed>40);
+  assert.equal(s.mode,'festival');
+  assert.equal(s.count,expected);
+  rest(f);
+  pick(f,'repeat');
+  assert.equal(s.mode,'follow');
+  assert.ok(s.custom && s.road.length===expected);
+  flight(f);
+  assert.equal(s.count,expected);
+  rest(f);
+  pick(f,'next');
+  assert.equal(s.route,1);
 });
 
-test('the spine stays finite, length constrained and smoothly bent through reversals',async()=>{
-  const { Group, Vector3 } = await import('@iwsdk/core');
-  const { makePip } = await import('../src/games/sky-noodle/pip.js');
+test('a second hand can stroke Pip, and the gift and nap never choose a course on their own',()=>{
+  const f=ready(),s=f.state;
+  flight(f); rest(f);
+  const other=hand(s.pos.x,s.pos.y+.03,s.pos.z,'left');
+  const support=hand(0,-.103,.33);
+  const touches=[{id:'left',x:s.pos.x,y:s.pos.y+.026,d:s.pos.z,speed:.56}];
+  assert.ok(run(f,.25,[support,other],touches).includes('purr'));
+  assert.ok(s.blink>.95 && s.nuzzle>.6);
+  const log=run(f,7,[support]);
+  assert.ok(log.includes('gift') && log.includes('yawn'));
+  assert.ok(s.sleepy>.9 && s.mode==='perch' && s.options.length===2);
+});
+
+test('the full articulated spine stays finite, length constrained and smoothly bent through reversals',()=>{
   const group=new Group(), pip=makePip(group,{}), eye=new Vector3(0,.24,.82);
-  const f = createFlight(1.1,.66);
-  const a = new Vector3(), b = new Vector3();
+  const f=ready();
+  const a=new Vector3(),b=new Vector3();
   let maxAngle=0;
+  const goals=f.state.road.slice();
   for(let i=0;i<680;i++){
-    const s = f.state;
-    const input = s.count<2 ? aim(s) : palm(i%80<40 ? .22 : -.13, .12*Math.sin(i*.042),.34);
+    const s=f.state;
+    const input=s.count<2 ? at(goals[s.count]) : grip(i%80<40 ? .22 : -.13,.12*Math.sin(i*.042),.34);
     f.step(1/90,[input],[],eye.z);
-    const spine = pip(s,1/90,eye);
-    const tuck = ease(Math.max(s.sleepy, s.cuddle, s.shy));
-    const ds = ((.64+.239*s.growth)*(1-tuck)+.41*tuck)/(spine.length-1);
+    const spine=pip(s,1/90,eye);
+    const tuck=ease(Math.max(s.sleepy,s.cuddle,s.shy)), resting=ease((1-s.size)/.26);
+    const ds=((.57+.292*s.growth)*(1-.39*resting)*(1-tuck)+.41*tuck)/(spine.length-1);
     for(let j=1;j<spine.length;j++){
       a.subVectors(spine[j],spine[j-1]);
       assert.ok(Math.abs(a.length()-ds)<.0001);
-      if (j>1) maxAngle = Math.max(maxAngle,b.angleTo(a));
+      if(j>1) maxAngle=Math.max(maxAngle,b.angleTo(a));
       b.copy(a);
     }
   }
-  assert.ok(maxAngle < .36, 'the spine must not fold over on itself');
+  assert.ok(maxAngle<.36);
   group.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});
 });
 
-test('the first meeting wakes from a nap, a hidden hand sparks a search and a reappearance a hop',()=>{
-  const f=createFlight(1.1,.66), s=hold(f,[],1.7);
-  assert.ok(s.sleepy>.95 && s.pos.z<0);
-  hold(f,[],1.7);
-  assert.ok(s.sleepy<.1 && s.opening===1);
-  hold(f,[palm()],.8);
-  hold(f,[],.62);
-  assert.ok(s.search>.65);
-  assert.ok(f.step(1/90,[palm()]).events.includes('peek'));
-  assert.ok(s.surprise>.9);
-});
-
-test('bringing two palms together after a weave leads to a nap and wakes on release',()=>{
-  const f=createFlight(1.1,.66), a=palm(.051,-.1,.27,1), b=palm(-.18,-.1,.27,1,'left');
-  const s=hold(f,[a,b],.7);
-  assert.equal(s.mode,'weave');
-  b.shape.palm.x=-.051;
-  hold(f,[a,b],6.7);
-  assert.ok(s.cuddle>.95 && s.sleepy>.9);
-  assert.ok(Math.abs(s.pos.x)<.005);
-  a.shape.normal.y=0;
-  hold(f,[a],1);
-  assert.equal(s.mode,'follow');
-  assert.ok(s.sleepy<.05 && s.cuddle<.05);
-});
-
-test('a wave, finger flexes and a traced heart do not steal one another’s gestures',()=>{
-  for(const hz of [20,72,90]) for(const kind of ['wave','wiggle','heart']) {
-    const f=createFlight(1.1,.66), seen=[];
-    for(let i=0;i<hz*2.5;i++){
-      const a=Math.min(1,i/(hz*2.2))*TAU;
-      const h=palm(.094,-.054);
-      if(kind==='wave') h.shape.palm.x+=.104*Math.sin(a*2.7);
-      if(kind==='wiggle') h.shape.fingers=[.2+.19*Math.cos(a*9),0,0,0];
-      if(kind==='heart'){
-        h.shape.palm.x+=.122*Math.sin(a)**3;
-        h.shape.palm.y+=.008*(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a));
+test('the opening route can be swept at a fixed natural depth after an initial controller pose',()=>{
+  for(const z of [.244,.439]){
+    const f=ready(),s=f.state;
+    const points=s.road.map(q=>q.clone());
+    for(const q of points){
+      const from=s.guide.clone();
+      const to=new Vector3(q.x,q.y,z);
+      for(let i=0;i<54;i++){
+        const p=from.clone().lerp(to,(i+1)/54);
+        f.step(1/90,[hand(p.x,p.y-.012,z)], [{x:p.x,y:p.y-.012,d:z,id:'right'}]);
       }
-      seen.push(...f.step(1/hz,[h]).events.filter(name=>['loop','wave','wiggle','heart','dance'].includes(name)));
     }
-    assert.deepEqual(seen,[kind]);
-    assert.equal(f.state.count,0);
-  }
-});
-
-test('a figure eight is replayed at a safe scale and interrupted by tracking loss',()=>{
-  for(const lost of [true,false]){
-    const f=createFlight(1.1,.66);
-    for(let i=0;i<252;i++){
-      const t=Math.min(1,i/198)*TAU;
-      f.step(1/90,[palm(.094+.124*Math.sin(t),-.054+.099*Math.sin(2*t))]);
-    }
-    assert.equal(f.state.mode,'dance');
-    if(lost) {
-      hold(f,[],.04); hold(f,[palm()],1);
-      assert.equal(f.state.mode,'follow');
-    } else {
-      let min=Infinity,max=-Infinity;
-      for(let j=0;j<315;j++){
-        const s=f.step(1/90,[palm(.094,-.054)]);
-        min=Math.min(min,s.pos.x); max=Math.max(max,s.pos.x);
-        assert.ok(s.pos.z<=s.ceiling && Math.abs(s.pos.y)<.19);
-      }
-      assert.ok(min<-.08 && max>.08);
-      assert.equal(f.state.mode,'follow');
-    }
-  }
-});
-
-test('twin choices are reachable on both sides of every route and affect the remaining path',()=>{
-  for(const w of [.6,1.1,2.8]) for(const h of [.4,.66,1.8]) for(let round=0;round<12;round++) {
-    const path=course(w,h,round);
-    assert.equal(new Set(path.map(q=>q.kind)).size,7);
-    const q=path.find(q=>q.alt);
-    assert.ok(Math.abs(q.alt.x-q.x)>2.2*q.radius);
-    for (const hoop of [q,q.alt]) {
-      assert.ok(Math.abs(hoop.x)+1.2*hoop.radius<w/2);
-      assert.ok(Math.abs(hoop.y)+1.2*hoop.radius<h/2);
-      assert.ok(hoop.x/1.25<w/2+.045-.22-.019);
-    }
-  }
-  const ys=[];
-  for(const fork of [1,-1]) {
-    const f=createFlight(.6,.4);
-    for(let j=0;j<600 && f.state.count<4;j++){
-      const q=f.state.hoop;
-      f.step(1/90,[aim(fork<0 && q.alt?q.alt:q)]);
-    }
-    assert.equal(f.state.fork,fork);
-    ys.push(f.state.y);
-  }
-  assert.notEqual(ys[0],0);
-  assert.equal(ys[0],-ys[1]);
-});
-
-test('every royal dance grows behind the pane and returns once, including the rare bubble',()=>{
-  const f=createFlight(1.1,.66,()=>f.state.round===4 ? .01 : .55);
-  const s=f.state;
-  for(const finale of ['gold','heart','spirits','aurora','bubble']) {
-    const seen=[];
-    for(let i=0;i<1100 && s.count<COUNT;i++) f.step(1/72,[aim(s)]);
+    run(f,.4,[at(new Vector3(points[6].x,points[6].y,z))]);
+    assert.equal(s.count,7);
     assert.equal(s.mode,'festival');
-    assert.equal(s.finale,finale);
-    let peak=0;
-    for(let j=0;j<650 && s.mode==='festival';j++) {
-      f.step(1/72,[]);
-      if(s.regal>.8)assert.ok(s.pos.z<-.45);
-      peak=Math.max(peak,s.size);
-      seen.push(...s.events);
-    }
-    assert.ok(peak>3.7);
-    for(const name of ['coronation','scatter','gather'])assert.equal(seen.filter(v=>v===name).length,1);
-    assert.equal(seen.includes('pop'),finale==='bubble');
-    assert.equal(s.mode,'return');
-    hold(f,[palm(.08,-.06,.27,1)],4.8,[],72);
-    assert.equal(s.mode,'perch');
-    assert.equal(s.count,0);
   }
 });
 
-test('a palm interrupts both a butterfly chase and a stolen bell without losing progress',()=>{
-  for(const choice of [.13,.63]) {
-    const f=createFlight(1.1,.66,()=>choice);
-    const s=hold(f,[aim(f.state)],1.3);
-    assert.equal(s.count,1);
-    hold(f,[],6.84);
-    assert.equal(s.mode,'chase');
-    assert.equal(s.bell,choice<.46);
-    if(s.bell) assert.ok(s.carried>.95);
-    const hand=palm(.051,-.102,.31);
-    f.step(1/90,[hand]);
-    assert.equal(s.mode,'follow');
-    assert.equal(s.count,1);
-    hold(f,[hand],2.6);
-    assert.equal(s.prizeSize,0);
-    assert.equal(s.mode,'follow');
-  }
+test('an overlapping return pose cannot select a door or lock the other one',()=>{
+  const f=ready(90,0,.6),s=f.state;
+  flight(f);
+  const a=s.arena;
+  run(f,12,[grip(a.x+.79*a.w,a.y+.23*a.h,a.z)]);
+  assert.equal(s.mode,'perch');
+  pick(f,'next');
+  assert.equal(s.route,1);
+  assert.equal(s.mode,'follow');
 });
 
-test('a circle can begin after a long quiet pause without timing the gesture',()=>{
-  for(const wait of [2.91,3.73,4.32,7.25,9.62]) {
-    const f=createFlight(1.1,.66,()=>.63);
-    hold(f,[palm(.205,-.061)],wait);
-    let loops=0;
-    for(let i=0;i<168;i++) {
-      const a=Math.min(1,i/144)*TAU;
-      const s=f.step(1/90,[palm(.1+.105*Math.cos(a),-.061+.105*Math.sin(a))]);
-      if(s.events.includes('loop'))loops++;
-    }
-    assert.equal(loops,1,'pause of '+wait+'s');
-  }
+test('a new visit never inherits hand-drawn courses or any source positions',()=>{
+  const f=builder();
+  run(f,.17,[grip(.02)]);
+  run(f,.18,[grip(-.16)]);
+  assert.ok(f.state.drawing.length>5);
+  const fresh=createFlight(1.1,.66);
+  assert.equal(fresh.state.drawing.length,0);
+  assert.equal(fresh.state.hand,null);
+  assert.equal(fresh.state.saved,false);
 });
 
-test('a palm-up sweep takes off and a circle across the hoop stays a drawing',()=>{
-  for(const hz of [72,90]) for(const up of [0,1]) for(const seconds of [1.25,1.6,1.9,2.2,2.6,3.2]){
-    for(const [x,r] of [[0,.118],[-.108,.128],[0,.16]]) {
-      const f=createFlight(1.1,.66), seen=[];
-      hold(f,[palm(x+r,-.05,.31,up)],1,[],hz);
-      if(up)assert.equal(f.state.mode,'perch');
-      for(let i=0;i<hz*(seconds+1);i++) {
-        const a=Math.min(1,i/(hz*seconds))*TAU;
-        const s=f.step(1/hz,[palm(x+r*Math.cos(a),-.05+r*Math.sin(a),.31,up)]);
-        if(s.events.includes('loop')) seen.push('loop');
-        assert.equal(s.count,0);
-      }
-      assert.deepEqual(seen,['loop']);
-    }
-  }
-});
-
-test('fresh visits rotate openings and both twin previews lead to their advertised kingdoms',async()=>{
-  const {nextVisit}=await import('../src/games/sky-noodle/flight.js');
-  const skies=new Set(), layouts=new Set();
-  for(let n=0;n<12;n++){
-    const visit=nextVisit();
-    for(const alt of [false,true]){
-      const f=createFlight(1.1,.66,()=>.53,visit),s=f.state;
-      const start=s.sky;
-      if(n<4)skies.add(start);
-      layouts.add(JSON.stringify(course(1.1,.66,s.route).map(q=>[q.x,q.y])));
-      let destination=-1;
-      for(let i=0;i<1400 && s.round===0;i++){
-        const q=alt && s.hoop?.alt?s.hoop.alt:s.hoop;
-        if(q?.kind==='twin'){
-          assert.notEqual(s.hoop.destination,s.hoop.alt.destination);
-          destination=q.destination;
-        }
-        const hand=q?aim(q):palm(.1,-.08,.31,1);
-        f.step(1/72,[hand]);
-      }
-      assert.equal(s.round,1);
-      assert.notEqual(start,destination);
-      assert.equal(s.sky,destination);
-      for(let j=0;j<95 && !s.count;j++) f.step(1/72,[palm(s.x/1.25,(s.y-.057)/1.22,.31,1)]);
-      assert.equal(s.count,1,'a level palm can leave the sneeze perch and fly again');
-    }
-  }
-  assert.equal(skies.size,4);
-  assert.equal(layouts.size,12);
-});
-
-test('free play can finish every kingdom challenge, answer Pip, receive a gift and pop the bubble without scoring',()=>{
-  for(const [w,h] of [[.6,.4],[1.1,.66]])for(let visit=0;visit<12;visit++){
-    const f=createFlight(w,h,()=>.57,visit),s=f.state,seen=new Set();
-    let x=.055,y=-.067;
-    for(let j=0;j<90*58;j++){
-      const p=s.play, u=p.age, a=Math.min(TAU,Math.max(0,u-2)*Math.PI);
-      let tx=.055,ty=-.067;
-      if(['stars','catch','bubbles','blossoms'].includes(p.kind)) {
-        tx=p.target.x/1.25; ty=(p.target.y-.057)/1.22;
-        assert.ok(tx<=w*.5+.045-.22-.019,'allow space for the pull ring');
-      }
-      if(p.kind==='copy') {
-        tx=.12*Math.cos(a); ty=-.061+.12*Math.sin(a);
-      }
-      if(p.kind==='paint') {
-        tx=.118*Math.sin(3*u); ty=-.05+.088*Math.sin(6*u);
-      }
-      const dx=tx-x,dy=ty-y, gain=Math.min(.08,.005/Math.hypot(dx,dy));
-      x+=dx*gain; y+=dy*gain;
-      f.step(1/90,[palm(x,y,.31,p.kind==='gift'&&u>2?1:0)]);
-      for(const event of s.events)seen.add(event);
-      if(s.events.includes('gift')) {
-        assert.equal(s.mode,'perch');
-        assert.equal(p.handover,1);
-      }
-      if(s.events.includes('wonder')) assert.equal(p.weather,s.sky);
-    }
-    for(const event of ['wonder','reply','offer','gift','pop'])assert.ok(seen.has(event),visit+' missing '+event);
-    assert.equal(s.count,0);
-  }
-});
-
-test('ignoring an invitation has no penalty, loss cancels it and an intentional pass takes priority',()=>{
-  const f=createFlight(1.1,.66), s=hold(f,[palm()],6.2);
-  assert.equal(s.play.kind,'catch');
-  hold(f,[palm()],15);
-  assert.equal(s.count,0);
-  assert.equal(s.play.kind,'');
-  // A passing guardian or another discovery can delay the next invitation.
-  for(let j=0;j<90*13 && !s.play.kind;j++) f.step(1/90,[palm()]);
-  assert.equal(s.play.kind,'copy');
-  hold(f,[],2.83);
-  assert.ok(s.play.goodbye>.8);
-  assert.equal(s.play.kind,'');
-  hold(f,[palm()],8.5);
-  assert.equal(s.play.goodbye,0);
-  assert.ok(s.play.kind);
-  hold(f,[aim(s)],1.28);
-  assert.equal(s.count,1);
-  assert.equal(s.play.kind,'');
-});
-
-test('the crown pauses for eye contact, then dives under the clouds before the giant returns',()=>{
-  for(const surprise of [true,false]) {
-    const f=createFlight(.6,.4,()=>surprise ? .18 : .54), s=f.state;
-    const beats=[];
-    let hidden=false;
-    for(let i=0;i<1650 && !s.round;i++) {
-      f.step(1/72,[s.hoop?aim(s):palm(.08,-.06,.31,1)]);
-      for(const event of s.events) {
-        if(['hush','coronation','scatter','gather','sneeze','tiny'].includes(event))beats.push(event);
-      }
-      if(s.mode==='festival' && s.phase>.29 && s.phase<.45)assert.ok(s.beat>.98 && s.regal===0);
-      if(s.plunge>.96 && s.pos.z<-.55 && s.opacity<.05)hidden=true;
-    }
-    assert.ok(hidden);
-    assert.deepEqual(beats,['hush','coronation','scatter','gather','sneeze',...(surprise?['tiny']:[])]);
-    assert.equal(s.round,1);
-  }
+test('holding the returning hand inside the face clearance still lets Pip sneeze and offer both paths',()=>{
+  const f=ready(),s=f.state;
+  flight(f);
+  const log=run(f,11,[hand(.026,-.147,.683)]);
+  assert.equal(s.mode,'perch');
+  assert.ok(s.pos.z<=s.ceiling && s.options.length===2);
+  assert.equal(log.filter(e=>e==='sneeze').length,1);
 });

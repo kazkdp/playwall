@@ -1,161 +1,17 @@
 import {
-  Color, DynamicDrawUsage, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh,
-  PlaneGeometry, ShaderMaterial, Vector3,
+  Color, DynamicDrawUsage, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry,
+  Mesh, ShaderMaterial, Vector3,
 } from '@iwsdk/core';
-import { Sculpt, GOLD, GLASS, LIGHT, enamel, pane } from './sculpt.js';
-import { TAU, damp, ease } from './flight.js';
+import { pane } from './sculpt.js';
+import { TAU, ease } from './flight.js';
 import { festival } from './festival.js';
 import { brush } from './paint.js';
-import { treasure } from './treasures.js';
 import { wonders } from './wonders.js';
-import { cutout } from '../kit.js';
-
-function ornament(kind) {
-  const b=new Sculpt();
-  const jewel=(x,y,r,color)=>b.oval([x,y,.039],[r,r,.074],color,GLASS,[0,0,0],9);
-  if(kind==='north') {
-    for(const j of [-1,0,1]) {
-      const h=.69+.102*j;
-      b.sweep([[-.234,h,0,.019],[-.045,h+.204,0,.056],[.047,h-.181,0,.043],[.231,h+.022,0,.01]],
-        j===1?0xa192ff:0x62ffe6,LIGHT,6,12);
-    }
-  } else if(kind==='blossom'){
-    for(let i=0;i<5;i++){
-      const a=i*TAU/5;
-      b.oval([Math.sin(a)*.138,.72+Math.cos(a)*.138,0],[.093,.155,.054],0xff738f,LIGHT,[0,0,-a],8);
-    }
-    jewel(0,.72,.091,0xffcd46);
-  } else if(kind==='moon') {
-    b.sweep([[.128,.956,0,0],[-.274,.914,0,.119],[-.26,.413,0,.139],[.196,.579,0,0]],0xbffcff,LIGHT,10,14);
-    jewel(.074,.76,.053,0x9987ff);
-  } else if(kind==='butterfly') {
-    for(const s of [-1,1]) {
-      b.oval([.128*s,.78,.012],[.098,.178,.049],0xff9771,LIGHT,[0,0,-s*.76]);
-      b.oval([.098*s,.59,.012],[.109,.086,.047],0x54ffd6,LIGHT);
-    }
-    b.oval([0,.703,.04],[.035,.191,.042],0xffc344,GOLD);
-  } else if(kind==='music') {
-    b.sweep([[0,.559,0,.025],[0,.706,0,.032],[0,.865,0,.023],[0,.946,0,.023]],0xffce48,GOLD);
-    b.sweep([[0,.931,0,.059],[.128,.903,0,.054],[.19,.786,0,.03],[.094,.764,0,0]],0x8b92ff,LIGHT);
-    jewel(-.062,.575,.107,0xa890ff);
-  } else {
-    b.sweep([[0,.801,0,0],[0,.57,0,.09],[0,.46,0,.174],[0,.395,0,.006]],
-      kind==='crown'?0xff5752:0x28eacd,GLASS,9,7);
-  }
-  return b;
-}
-
-function hoop(parent,uniforms,second=false) {
-  const root = new Group(); parent.add(root);
-  const b = new Sculpt(), p = new Vector3(), n = new Vector3();
-  const mat = enamel(uniforms);
-  for(const [r,w,tint,finish] of [[1,.053,0xffad20,GOLD],[.948,.013,0xfff8a7,LIGHT],[1.102,.014,0xffd761,GOLD]]) {
-    b.grid(56,6,(u,h)=>{
-      const a = TAU*u, t = -TAU*h;
-      const x = Math.sin(a), y = Math.cos(a);
-      n.set(x*Math.cos(t),y*Math.cos(t),Math.sin(t));
-      p.set(x*r,y*r,0).addScaledVector(n,w);
-      b.vertex(p,n,tint,finish,u,h);
-    });
-  }
-  for(let j=0;j<24;j++) {
-    const a = j*TAU/24, r = j%6===0 ? .099 : j%3===0 ? .063 : .028;
-    b.oval([Math.sin(a)*1.055,Math.cos(a)*1.055,0],[r,r,.054],j%6?0xffec83:0xffac14,GOLD,[0,0,-a],7);
-    if(j%6===0) b.oval([Math.sin(a)*1.055,Math.cos(a)*1.055,.047],[.058,.062,.038],0xb2ffff,LIGHT,[0,0,-a],7);
-  }
-  b.mesh(root,mat);
-  const ornaments={};
-  const destinations=['butterfly','moon','blossom','north'];
-  for(const kind of second?destinations:['sun','moon','music','butterfly','blossom','north','crown']){
-    const symbol=ornament(kind);
-    symbol.sweep([[0,1,0,.013],[0,.88,0,.013],[0,.78,0,.013],[0,.68,0,.011]],0xffefa2,LIGHT,5,3);
-    ornaments[kind]=symbol.mesh(root,mat);
-  }
-  const crown = new Sculpt();
-  for (const s of [-1,1]) for(let j=0;j<3;j++) {
-    const y = .4-j*.22;
-    crown.sweep([[s*1,0,0,.022],[s*1.27,y-.18,.03,.18],[s*1.39,y-.05,0,.062],[s*(1.62-j*.14),y+.28,0,0]],0xffcb37,GOLD);
-  }
-  const wings = crown.mesh(root,mat);
-  const tint={value:new Color(0xffbd47)};
-  const preview={value:0};
-  const haze = new Mesh(new PlaneGeometry(3.48,3.48),new ShaderMaterial({
-    transparent:true,depthWrite:false,uniforms:{...uniforms,tint,preview},
-    vertexShader:`
-      uniform mat4 toStage;
-      varying vec3 point, eye;
-      varying vec2 xy;
-      void main(){
-        xy = position.xy;
-        point = (toStage*modelMatrix*vec4(position,1.)).xyz;
-        eye = (toStage*vec4(cameraPosition,1.)).xyz;
-        gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.);
-      }`,
-    fragmentShader:`
-      ${pane}
-      uniform float clock,preview;
-      uniform vec3 tint;
-      varying vec2 xy;
-      void main(){
-        clipGlass();
-        float d = abs(length(xy)-1.);
-        float k = .44*exp(-d*6.)+.25*exp(-d*21.);
-        float gleam = pow(max(0.,dot(xy,vec2(sin(clock*2.),cos(clock*2.)))/max(.01,length(xy))),28.);
-        vec3 gold=vec3(1.,.75+.24*gleam,.14+.54*gleam);
-        float window=preview*(1.-smoothstep(.8,.97,length(xy)));
-        vec3 sky=mix(tint,vec3(1.),.26+.19*sin(xy.x*5.+clock+xy.y*3.));
-        gl_FragColor = vec4(mix(gold,sky,preview*.63+window*.37),k*(.67+gleam)+.39*window);
-        #include <colorspace_fragment>
-      }`,
-  }));
-  root.add(haze);
-  const goldwork=new Sculpt();
-  if(!second)for(let i=-2;i<=2;i++){
-    const x=i*.27,h=1.52-Math.abs(i)*.137;
-    goldwork.sweep([[x*.74,.89,0,.133],[x*.86,1.1,0,.113],[x,h-.19,0,.045],[x,h,0,.007]],0xffb53c,GOLD);
-    goldwork.oval([x,h,0],[.048,.048,.048],0xffedd2,LIGHT);
-    goldwork.oval([x*.78,1.015,.097],[.055,.081,.029],i%2?0xfa6378:0x63f7db,GLASS);
-  }
-  const diadem=second?null:goldwork.mesh(root,mat);
-  let last = null, alpha = 0, drop = null;
-  return (state,dt) => {
-    const { time:t, mode, flash } = state;
-    const q=second?state.hoop?.alt:state.hoop;
-    if(!second && mode==='festival' && state.phase<.93) {
-      const u=state.phase;
-      root.visible=true;
-      root.scale.setScalar(.104*state.scale*(1+.47*ease(u/.37))*(1-ease((u-.52)/.41)));
-      root.position.lerp(state.pos,damp(6.3,dt));
-      root.position.z=Math.min(root.position.z,state.ceiling);
-      root.rotation.y*=1-damp(5,dt);
-      if(drop)drop.visible=false;
-      diadem.visible=true;
-      return;
-    }
-    if(last!==q) {
-      preview.value=Number(q?.kind==='twin');
-      if(preview.value)tint.value.set([0xff983a,0x5743d2,0xff6890,0x31e6c0][q.destination]);
-      alpha=0; last=q; drop=ornaments[q?.kind==='twin'?destinations[q.destination]:q?.kind];
-      for (const m of Object.values(ornaments)) m.visible=drop===m;
-    }
-    root.visible = !!q && state.opening>.25;
-    if (!q) return;
-    alpha += ((mode==='idle'||mode==='chase' ? .76 : 1)-alpha)*damp(5,dt);
-    const fade=ease((state.opening-.25)/.75)*(1-.57*state.play.quiet);
-    if(diadem) diadem.visible=q.kind==='crown';
-    root.scale.setScalar(q.radius*alpha*fade*ease(1.1-flash)*(1+.026*Math.sin(t*4)+.069*state.assist));
-    const branch=q.kind==='twin'?ease(alpha*1.52):1;
-    root.position.set(q.x*branch,q.y*branch,q.z);
-    root.rotation.y = -.22*q.x+.11*Math.sin(1.86*t);
-    wings.visible = q.kind==='crown' || q.kind==='butterfly';
-    wings.scale.y = q.kind==='crown'?1.23:.67;
-    drop.rotation.z = .095*Math.sin(t*3);
-    drop.scale.setScalar(mode==='thread' ? .05 : 1);
-  };
-}
+import { gate } from './gate.js';
+import { trails, lights } from './trails.js';
 
 const colors = [0xffbd47,0x6effec,0xff8da5,0xb0a7ff,0xfff1b3,0xff895d,0xffffff];
-const poolSize = 440;
+const poolSize = 640;
 const rose=[0xff6c92,0xffc8b5,0xffdfdf], silver=[0x8cfaff,0xbcc4ff,0xffffff];
 const axis = new Vector3(), temp = new Vector3(), ink = new Color();
 
@@ -211,6 +67,10 @@ function sparks(parent,uniforms) {
         } else if (style.z < 1.5) {
           a = 1.-smoothstep(.83,1.,r+style.x*style.y*.36);
           c *= .85+.23*style.y;
+        } else if(style.z>4.5) {
+          float d=abs(r-.81);
+          a=.59*exp(-d*11.)+.93*(1.-smoothstep(.019,.049,d));
+          c+=vec3(.53,.45,.28)*(1.-smoothstep(.0,.035,d));
         } else if(style.z>3.5) {
           a=exp(-4.3*r*r);
         } else if(style.z>2.5) {
@@ -233,7 +93,7 @@ function sparks(parent,uniforms) {
   const pool = Array.from({ length: 193 },()=>({p:new Vector3(),v:new Vector3(),life:0}));
   let cursor = 0, count = 0, timer = 0, burst = 0;
   function stamp(p,x,y,rot,kind,color,opacity) {
-    if(count>=poolSize || opacity<=.003) return;
+    if(count>=poolSize || opacity<=.003 || p.z>uniforms.limit.value) return;
     ink.set(color);
     centre.setXYZ(count,p.x,p.y,p.z);
     paint.setXYZW(count,ink.r,ink.g,ink.b,opacity);
@@ -261,17 +121,11 @@ function sparks(parent,uniforms) {
         shower(p,blossom?71:36,.018,blossom?2:.89,.46,blossom?rose:name==='moon'?silver:colors,false,blossom);
       }
       if(name==='release') shower(p,24,.014,.88,.17,colors);
-      if(name==='find' || name==='won') {
-        const play=state.play;
-        shower(name==='find'?play.target:p,name==='won'?64:29,.018,1.32,.33,
-          sky===2?rose:sky===1?silver:colors,false,sky===2);
-      }
+      if(name==='drop' || name==='seed') shower(state.butterfly,14,.011,.53,.15,colors);
       if(name==='gift') {
         temp.copy(state.guide); temp.y+=.056*scale;
         shower(temp,46,.014,1.45,.18,state.play.gift==='flower'?rose:colors,false,state.play.gift==='flower');
       }
-      if(name==='tiny')shower(p,18,.012,.61,.29,rose,true);
-      if(name==='praise') shower(p,51,.018,1.3,.31,rose,true);
       if(name==='pop') shower(p,82,.04,1.42,.79,silver);
       if (name==='bloom') {
         temp.copy(p); temp.z = Math.min(temp.z,-.12);
@@ -285,7 +139,7 @@ function sparks(parent,uniforms) {
     }
     timer -= dt;
     const recent=t-state.rewardTime;
-    const trail=state.reward==='moon' && recent<3 || mode==='dance' || mode==='heart';
+    const trail=state.reward==='moon' && recent<3 || mode==='race';
     if(timer<=0 && state.opacity>.6 && state.opening>.2) {
       timer = Math.max(0,timer+.036);
       const f = pool[cursor++%pool.length];
@@ -297,7 +151,7 @@ function sparks(parent,uniforms) {
       if(trail) {
         f.life=f.total=1.55;
         f.v.set(0,0,0); f.kind=3;
-        f.c=mode==='heart'?0xff73af:0xb7fbff;
+        f.c=0xb7fbff;
       }
     }
     for(let index=0;index<pool.length;index++) {
@@ -321,25 +175,13 @@ function sparks(parent,uniforms) {
       }
     }
     wonders(state,stamp);
+    lights(state,stamp);
     if(sky===1 || sky===3) {
       const a=(t%8.81)/1.36;
       if(a<1) {
         temp.set(-2.1+4.68*a,.31-.68*a,-3.5);
         stamp(temp,.514,.013,-.145,2,0xb4f9ff,Math.sin(a*Math.PI));
         stamp(temp,.077,.077,t,0,0xffffff,Math.sin(a*Math.PI));
-      }
-    }
-    if(state.reward==='butterfly' && recent<3.5 || sky===1 || sky===2) {
-      const ring=state.reward==='butterfly' && recent<3.5;
-      for(let i=0;i<9;i++) {
-        const a=i*2.41+t*1.64;
-        temp.set((ring?p.x:0)+Math.cos(a)*(ring ? .196:.782),(ring?p.y:0)+Math.sin(a*1.7)*.165,ring?p.z-.09:-.63);
-        const r=(ring ? .019:.011)*(1+.23*Math.sin(i));
-        for(const s of [-1,1]) {
-          const flap=r*(.66+.31*Math.sin(t*21+i));
-          axis.copy(temp); axis.x+=s*flap*.92;
-          stamp(axis,flap,r*.713,s*.6,1,sky===1?0xd8f9ff:i%2?0xff9a73:0xffec75,ring?ease(3.5-recent):.81);
-        }
       }
     }
     for(let i=0;i<62;i++) {
@@ -361,57 +203,13 @@ function sparks(parent,uniforms) {
   };
 }
 
-function invitation(parent) {
-  const hint = cutout(.123,.104,(g,w,h)=>{
-    g.scale(w/120,h/100);
-    g.lineJoin='round'; g.lineCap='round';
-    const hand = new Path2D('M19 86 L9 69 Q17 61 25 51 L35 30 Q42 22 45 31 L41 48 L82 36 Q98 31 93 41 L65 52 L102 45 Q115 44 108 55 L74 69 Q60 77 41 74 Z');
-    g.fillStyle='rgba(64,40,101,.72)'; g.fill(hand);
-    g.strokeStyle='#fff9dc'; g.lineWidth=4; g.stroke(hand);
-    g.beginPath(); g.moveTo(70,4);g.quadraticCurveTo(72,16,84,18);g.quadraticCurveTo(72,20,70,32);
-    g.quadraticCurveTo(68,20,56,18);g.quadraticCurveTo(68,16,70,4);
-    g.fillStyle='#ffda56';g.fill();g.strokeStyle='#fff';g.lineWidth=1.7;g.stroke();
-  });
-  hint.renderOrder=7; parent.add(hint);
-  return state=>{
-    const on = (state.play.gift && state.play.age>2.8 && !state.play.deposit) || state.mode==='idle' && state.opening>.65 || state.mode==='return' && (!state.palmReady || state.guide.z > state.ceiling + .04);
-    hint.visible = on && state.phase > .65 && state.ceiling > .02;
-    hint.material.opacity = .83*ease((state.phase-.65)*2.8);
-    hint.position.set(0,(-.181+.01*Math.sin(state.time*3))*state.scale,.009);
-    hint.scale.setScalar(state.scale);
-  };
-}
 
 export function magic(parent,uniforms) {
-  const draw=brush(parent,uniforms);
-  const tokenMat=enamel(uniforms);
-  const flower=treasure(parent,tokenMat,'flower'), star=treasure(parent,tokenMat,'star');
-  const ring = hoop(parent,uniforms), particles = sparks(parent,uniforms), cue = invitation(parent);
-  const fork=hoop(parent,uniforms,true), show=festival(parent,uniforms);
-  const wings = [-1,1].map(s=>{
-    const b = new Sculpt();
-    b.oval([s*.024,.01,0],[.023,.015,.004],0xffd566,LIGHT,[0,0,s*.46],9);
-    b.oval([s*.018,-.009,0],[.016,.011,.003],0xff836b,LIGHT,[0,0,-s*.35],9);
-    return b.mesh(parent,enamel(uniforms));
-  });
+  const draw=brush(parent,uniforms), ring=gate(parent,uniforms);
+  const road=trails(parent,uniforms), particles=sparks(parent,uniforms), show=festival(parent,uniforms);
   return (state,dt,spine) => {
-    const p=state.play;
     draw(state,spine);
-    for(const obj of [flower,star]) {
-      obj.visible=p.kind===(obj===star?'stars':'blossoms');
-      if(!obj.visible)continue;
-      const zoom=state.scale*(obj===star?1.05:1.52)*ease(p.age*3)*(1-ease(p.hit/.4));
-      obj.position.copy(p.target); obj.position.y+=.031*zoom;
-      obj.rotation.y=.39*Math.sin(state.time*3);
-      obj.scale.setScalar(zoom);
-    }
-    ring(state,dt); fork(state,dt); show(state,spine); particles(state,dt,spine); cue(state);
-    for(let i=0;i<2;i++) {
-      const m = wings[i];
-      m.visible=p.kind==='catch' || state.mode==='chase' && !state.bell || state.opening<.88;
-      m.position.copy(p.kind==='catch'?p.target:state.butterfly);
-      m.scale.setScalar(p.kind==='catch'?1.42*state.scale*(1-ease(p.hit/.4))*ease(p.age*3):1);
-      m.rotation.y = (i===0?1:-1)*(.56+.73*Math.sin(state.time*32));
-    }
+    ring(state); road(state);
+    show(state,spine); particles(state,dt,spine);
   };
 }

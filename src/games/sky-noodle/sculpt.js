@@ -117,16 +117,22 @@ export function enamel(uniforms) {
       attribute vec3 surface;
       uniform mat4 toStage;
       uniform vec4 breeze;
-      uniform float clock;
+      uniform float clock, regal;
       varying vec3 point, eye, N, paint, detail;
       varying float front;
       void main(){
         mat4 local = toStage * modelMatrix;
         vec3 v = position;
         front = position.z;
+        if (regal>0. && abs(surface.z-1.)<.1 && position.y>.67) {
+          float grow=(position.y-.67)*regal;
+          v.y+=grow*.61;
+          v.x+=sign(v.x)*grow*.19;
+          v.z-=grow*.29;
+        }
         if (abs(surface.z-5.)<.1 && breeze.w>0.) {
           float flutter = sin(4.8*clock+surface.y*4.-2.7*position.x);
-          float amount = surface.y*surface.y*breeze.w;
+          float amount = surface.y*surface.y*breeze.w*(1.+.65*regal);
           v.x += amount*(.067*flutter-breeze.x);
           v.y += amount*(.058*flutter-breeze.y);
           v.z -= amount*breeze.z;

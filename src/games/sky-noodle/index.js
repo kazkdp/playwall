@@ -45,9 +45,20 @@ export default {
     },
     build(group,{r,depth}) {
       const pip = cutout(1.88*r,1.88*r,portrait);
-      group.add(pip);
+      const butterfly=cutout(.74*r,.58*r,(g,w,h)=>{
+        g.translate(w/2,h/2); g.scale(w/100,h/80);
+        for(const d of [-1,1]){
+          g.fillStyle='#ff9454'; g.beginPath(); g.ellipse(d*18,9,16,12,d*.6,0,Math.PI*2);g.fill();
+          g.fillStyle='#ffdf63'; g.beginPath(); g.ellipse(d*21,-12,27,13,-d*.76,0,Math.PI*2);g.fill();
+          g.fillStyle='#fff9d3'; g.beginPath(); g.arc(d*27,-16,6,0,Math.PI*2);g.fill();
+        }
+      },96);
+      group.add(pip,butterfly);
       return { update(dt,t) {
         pip.position.set(.036*r*Math.cos(t),.072*r*Math.sin(2.2*t),depth*(.56+.18*Math.sin(t)));
+        butterfly.position.set(r*.66*Math.cos(t*1.84),r*(.49+.12*Math.sin(t*3.7)),depth*.83);
+        butterfly.scale.x=.75+.25*Math.sin(t*17);
+        butterfly.rotation.z=.39*Math.sin(t*2.34);
         pip.rotation.z=.135*Math.sin(t*1.6);
       } };
     },

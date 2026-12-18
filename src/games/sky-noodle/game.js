@@ -15,7 +15,7 @@ export default {
     const toStage = new Matrix4();
     const uniforms = {
       toStage:{value:toStage}, aperture:{value:new Vector3(PW*.5-.004,PH*.5-.004,glass)},
-      clock:{value:0}, night:{value:0}, north:{value:0}, blossom:{value:0},
+      limit:{value:0}, clock:{value:0}, night:{value:0}, north:{value:0}, blossom:{value:0},
       plunge:{value:0}, celestial:{value:0}, festival:{value:0}, aurora:{value:0}, wake:{value:0},
       pearl:{value:0}, sun:{value:0}, flash:{value:0},
     };
@@ -35,11 +35,12 @@ export default {
         root.visible = eye.z > glass;
         const state = flight.step(dt,hands,touches,eye.z,eye.x,eye.y);
         uniforms.clock.value=state.time; uniforms.flash.value=state.flash;
+        uniforms.limit.value=state.ceiling+.054;
         sky.update(state,dt);
         const spine = pip(state,dt,eye);
         effects(state,dt,spine);
         audio.update(state);
-        if(state.events.includes(state.reward) || state.events.includes('sneeze')) {
+        if(state.events.includes(state.reward) || state.events.includes('sneeze') || state.events.includes('drop')) {
           hands?.find(h=>h.id===state.hand)?.buzz?.(.19,37);
         }
       },

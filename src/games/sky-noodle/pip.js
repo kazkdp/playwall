@@ -109,13 +109,14 @@ export function makePip(parent,uniforms) {
     const gaze = Math.atan2(eye.x-pos.x,Math.max(.25,eye.z-pos.z));
     const p=state.play;
     const glance=p.attention*clamp((p.target.x-pos.x)*6,-1,1);
-    const lead=mode==='follow'?clamp((state.guide.x*1.25-pos.x)*1.65,-.23,.23):0;
+    const lead=mode==='follow'?clamp((state.butterfly.x-pos.x)*1.65,-.23,.23):0;
     const target = glance+lead+clamp(vel.x*1.13,-1.32,1.32)+gaze*.63+search*.7*Math.sin(t*5)+
-      pride*.98*state.lookBack+imp*.31*state.lookBack+shy*.45;
+      pride*.47*state.lookBack+imp*.31*state.lookBack+shy*.45;
     const speed = clamp(vel.length(),0,1.6);
     const audience=Math.max(state.beat,state.regal*.47);
     yaw += (target*(1-audience)+gaze*audience-yaw)*damp(8.8,dt);
-    const lift = .39*p.handover+.27*sleepy-.29*pride-.16*surprise+.16*wake+.134*nuzzle;
+    const incline=Math.atan2(eye.y-pos.y,Math.max(.26,eye.z-pos.z));
+    const lift = -.57*incline*(1-state.regal)+.39*p.handover+.27*sleepy-.29*pride-.16*surprise+.16*wake+.134*nuzzle;
     pitch += (clamp(-vel.y*.74,-.83,.83)*(1-.56*state.regal)-.104-.23*state.beat-joy*.12-sniff*.28+sneeze*.59+lift-pitch)*damp(10,dt);
     heave += (vel.y-heave)*damp(4.7,dt);
     swing += (vel.x-swing)*damp(4.1,dt);
@@ -129,12 +130,12 @@ export function makePip(parent,uniforms) {
     flower.rotation.z = -.14+.12*Math.sin(3*t);
     prize(state);
     const babble = mode==='sneeze' ? .44+.38*Math.sin(phase*24) : 0;
-    opening += (Math.max(.79*surprise,.68*joy,sneeze,.31*p.carrying,.37*wave,babble,state.yawn,state.prizeSize*state.carried*.47)-opening)*damp(17,dt);
+    opening += (Math.max(.79*surprise,.68*joy,sneeze,.31*p.carrying,.37*wave,babble,state.yawn)-opening)*damp(17,dt);
     expression.value.set(blink,Math.max(blink,wake,shy*.84),.6+.088*state.still+.103*surprise-.064*pride,opening);
     focus.value.set(clamp(gaze-yaw+glance*1.9+imp*state.lookBack,-1,1),state.still*.62-.17-wake-p.handover*.95,
       surprise+pride*.54-sleepy*.66,Math.max(joy,nuzzle,shy));
     breeze.value.set(.074*swing,.107*heave,.116*speed,1);
-    regal.value = state.regal;
+    regal.value = Math.max(state.regal,clamp((state.growth-3)*.16,0,.64));
     fade.value = state.opacity;
     rig.visible = state.opacity>.002;
     for(let i=0;i<2;i++) {

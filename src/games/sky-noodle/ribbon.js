@@ -41,10 +41,9 @@ export function ribbon(parent, mat) {
     const resting = ease((1-state.size)/.26);
     const p=state.play;
     const chasing=p.secret==='tail'?p.discovery:0;
-    const heart=p.farewell==='heart'?p.goodbye:0;
-    const curlUp = Math.max(state.sleepy, state.cuddle, state.shy, chasing, heart);
+    const curlUp = Math.max(state.sleepy, state.cuddle, state.shy, chasing);
     const tuck = ease(curlUp);
-    const length = scale * (.64+.239*growth)*(1-.39*resting)*(1+.71*state.regal);
+    const length = scale * (.57+.292*growth)*(1-.39*resting)*(1+.71*state.regal);
     const ds = (length*(1-tuck)+scale*.41*tuck)/spans;
     const cruise = clamp(vel.length()*1.34,0,1);
     const bend = damp(1.8+6*(1-cruise)+tuck*9,dt);
@@ -71,12 +70,6 @@ export function ribbon(parent, mat) {
         if(chasing) {
           oldAxis.y+=chasing*.29*Math.sin(time*4.46+arc);
           oldAxis.applyAxisAngle(yAxis,chasing*1.08*Math.sin(time*4.46));
-        }
-        if(heart) {
-          const a=(u+.5)*TAU;
-          // The tail draws one heart against the wall as Pip waves goodbye.
-          oldAxis.set(3*Math.sin(a)**2*Math.cos(a),-.77*Math.sin(a)+.66*Math.sin(2*a)+
-            .45*Math.sin(3*a)+.276*Math.sin(4*a),-.112).normalize();
         }
         turn.lerp(oldAxis,tuck).normalize();
       }
@@ -153,7 +146,7 @@ export function ribbon(parent, mat) {
       for(let j=0;j<6;j++) {
         const u=j/5, i=start+Math.min(j,3), p=points[i], r=right[i], top=up[i], dir=tangent[i];
         const w=unit*(.46-.075*i/spans-.26*ease((i/spans-.6)/.4));
-        const flutter=Math.sin(t*4.8-lock*.51), base=.78+.76*Math.sin(u*1.94)+.13*flutter*u;
+        const flutter=Math.sin(t*4.8-lock*.51), base=.78+(.76+.074*growth)*Math.sin(u*1.94)+.13*flutter*u;
         const thickness=(1-u)*(.34+.22*Math.sin(u*Math.PI));
         for(let a=0;a<=strands;a++){
           const angle=a*TAU/strands, x=Math.cos(angle), y=-Math.sin(angle);

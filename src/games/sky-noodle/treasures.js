@@ -69,13 +69,13 @@ export function keepsakes(rig,head,mat) {
   return s=>{
     const p=s.play;
     const sleeping=s.mode==='perch' && s.sleepy>.44 && (s.cuddle>.3 || s.sky===1);
-    const kind=p.gift || (s.prizeSize>.001?'bell':sleeping?'star':'');
+    const kind=p.gift || (sleeping?'star':'');
     if(last) last.visible=false;
     if(!kind) return;
     head.updateMatrix();
     const item=last=gifts[kind], t=s.time;
     jaw.set(0,-.49,.951).applyMatrix4(head.matrix);
-    let size=s.prizeSize;
+    let size;
     item.rotation.set(0,0,.33*Math.sin(t*7)+.16*s.vel.x);
     if(p.gift) {
       const lift=ease((p.deposit-1.79)/1.03);
@@ -85,8 +85,7 @@ export function keepsakes(rig,head,mat) {
       item.rotation.z*=1-p.handover;
       item.rotation.y=.35*Math.sin(t*4)*p.handover+TAU*lift;
       size=p.carrying*(1-ease((p.deposit-2.06)/.82));
-    } else if(s.prizeSize>.001) item.position.lerpVectors(s.prize,jaw,s.carried);
-    else {
+    } else {
       item.position.set(.37,-.53,.56).applyMatrix4(head.matrix);
       item.rotation.z=-.31;
       size=ease((s.sleepy-.44)/.5)*.67;

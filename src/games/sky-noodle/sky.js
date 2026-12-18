@@ -296,8 +296,7 @@ export function skyWorld(parent, width, height, glass, uniforms) {
       uniforms.festival.value += (state.regal-uniforms.festival.value)*damp(6.2,dt);
       uniforms.aurora.value = state.finale==='aurora' ? uniforms.festival.value : 0;
       uniforms.plunge.value=state.plunge;
-      const home=state.play.farewell==='nest'?state.play.goodbye:0;
-      uniforms.wake.value=state.opening*(1-home);
+      uniforms.wake.value=state.opening;
       places(state,dt);
       const blend = (key,on) => { uniforms[key].value += (Number(on)-uniforms[key].value)*damp(1.32,dt); };
       blend('night',state.sky===1 || state.sky===3);

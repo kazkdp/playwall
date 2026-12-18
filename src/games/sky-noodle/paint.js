@@ -48,8 +48,8 @@ export function brush(parent,uniforms) {
   let cursor=0,count=0;
   return (s,spine)=>{
     const p=s.play, t=s.time, tip=spine[spine.length-1];
-    if(!s.hand || !s.hoop || s.mode==='thread') count=0;
-    if(s.hand && s.hoop && s.mode!=='thread' && p.ink>.055) {
+    if(!s.hand || !s.hoop) count=0;
+    if(s.hand && s.hoop && p.ink>.055) {
       const prev=(cursor+capacity-1)%capacity;
       if(count && (t-born[prev]>.36 || samples[prev].distanceTo(tip)>.23)) count=0;
       if(!count || t-born[prev]>.019) {
