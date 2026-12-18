@@ -53,11 +53,9 @@
   (the old 520→4920 Hz saw whine is gone), a ratchet click per tenth of pull (game.js) with a ball gleam
   and a pulse up the chain; release "vwoomp" falls 1500→260 Hz; 'dock' clunk. Food art upgrade is next.
 
-## Verification (feel pass)
-- Timber tests 52/52 (`node --test src/games/timber/timber.test.mjs`; `npm test` skips it), 30-min run clean, ≤30 draws.
-  `npm test` 227/227 and `npm run build` pass. Nothing here is Quest-verified until Kas plays it.
+## Verification
+- Timber 52/52 (`node --test src/games/timber/timber.test.mjs`, not in `npm test`), 30-min run clean, ≤30 draws. Not Quest-verified.
 
 ## Next
-1. Kas on Quest: ball momentum, chain whip, groan/ratchet balance, cradle bob.
+1. Kas on Quest: ball momentum, chain whip, groan/ratchet balance, cradle bob. Then the voice mix.
 2. Food art quality (Kas: far below the jelly characters).
-3. Tune the voice mix and the Kaiju front-edge distance on hardware.
