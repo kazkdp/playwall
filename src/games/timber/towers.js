@@ -6,6 +6,10 @@
 //   sunbell: chili        crystal: sour lemon          slime: rainbow cake
 export const SPECIAL = { chili: 'sunbell', lemon: 'crystal', rainbow: 'slime', soda: 'keg' };
 
+// Every set sits NEAR metres closer to the glass than its authored depth:
+// bigger in view, and its low treats sit where the ball swings lowest.
+const NEAR = .18;
+
 export function towers(PW, floor) {
   const span = Math.min(PW, 1.85);
   const sets = [];
@@ -18,7 +22,7 @@ export function towers(PW, floor) {
   function add(kind, food, x, y, z, w, h, d = -1, color = 0xffffff) {
     const id = blocks.length;
     const width = w * span;
-    blocks.push({ kind, food, x: x * span, y: floor + y + h / 2, z, w: width, h,
+    blocks.push({ kind, food, x: x * span, y: floor + y + h / 2, z: z + NEAR, w: width, h,
       d: d < 0 ? width : d, color });
     return id;
   }
@@ -31,8 +35,9 @@ export function towers(PW, floor) {
     }
     return y;
   }
-  const P = ['slab', 'pancake', .2, .046, 0xf7c35c];
-  const S = ['slab', 'syrup', .215, .018, 0xc8641c];
+  // Fat, fluffy Pancake Run slabs with thin syrup layers between.
+  const P = ['slab', 'pancake', .22, .056, 0xf7c35c];
+  const S = ['slab', 'syrup', .235, .018, 0xc8641c];
   const berry = (x, y, z) => add('slab', 'strawberry', x, y, z, .07, .085, -1, 0xff2a4a);
   const blue = (x, y, z) => add('slab', 'blueberry', x, y, z, .045, .045, -1, 0x3a4dff);
   const chili = (x, y, z) => add('sunbell', 'chili', x, y, z, .05, .13, .06, 0xff2a10);
@@ -43,13 +48,13 @@ export function towers(PW, floor) {
   begin('Leaning Tower of Pancakes', 'chili');
   {
     const z = -1.28, layers = [];
-    for (let i = 0; i < 12; i++) layers.push(i % 4 === 3 ? S : P);
+    for (let i = 0; i < 15; i++) layers.push(i % 4 === 3 ? S : P);
     const top = stack(0, 0, z, layers, .008);
     add('slab', 'butter', .1, top, z, .085, .05, .08, 0xfff09a);
     berry(.04, top, z);
     for (const s of [-1, 1]) {
       const x = s * .33, zz = -1.68, side = [];
-      for (let i = 0; i < 7; i++) side.push(i === 3 ? S : P);
+      for (let i = 0; i < 9; i++) side.push(i % 4 === 3 ? S : P);
       const t = stack(x, 0, zz, side, -s * .006);
       blue(x - .035, t, zz); blue(x + .035, t, zz);
       if (s < 0) chili(x - s * .002, t, zz - .002);
@@ -180,7 +185,7 @@ export function towers(PW, floor) {
 export function candyVault(PW, floor) {
   const span = Math.min(PW, 1.1), blocks = [];
   const add = (kind, food, x, y, z, w, h, d, color) => blocks.push({ kind, food, x: x * span,
-    y: floor + y + h / 2, z, w: w * span, h, d: d < 0 ? w * span : d, color });
+    y: floor + y + h / 2, z: z + NEAR, w: w * span, h, d: d < 0 ? w * span : d, color });
   for (const s of [-1, 1]) {
     for (let i = 0; i < 2; i++) add('slab', 'goldbar', s * .22, .1 * i, -1.5, .18, .1, .16, 0xffc93a);
     add('slime', 'rainbow', s * .38, 0, -1.1, .1, .08, -1, 0xffffff);
@@ -199,7 +204,7 @@ export function candyVault(PW, floor) {
 export function weddingCake(PW, floor) {
   const span = Math.min(PW, 1.1), blocks = [];
   const add = (kind, food, x, y, z, w, h, d, color) => blocks.push({ kind, food, x: x * span,
-    y: floor + y + h / 2, z, w: w * span, h, d: d < 0 ? w * span : d, color });
+    y: floor + y + h / 2, z: z + NEAR, w: w * span, h, d: d < 0 ? w * span : d, color });
   const z = -1.75, tiers = [0xff8ad8, 0x8af0ff, 0xfff38a, 0xb68aff, 0x8affb0];
   let y = 0;
   for (let i = 0; i < 5; i++) {

@@ -8,7 +8,11 @@ import { BACK, FRONT } from './stage.js';
 // TOPPLE -> FEAST -> KAIJU -> CHUNK-POP. Three heroes, a fixed pool of six
 // mini Pips and one room-space hitchhiker are built once; nothing is
 // allocated after create().
-export const TINY = .15, KAIJU = 1.6, POP_SIZE = .55, MINIS = 6, MINI_CAP = .9;
+// Heroes start at HATCH so they read from across the room; minis pop out TINY.
+export const TINY = .15, HATCH = .26, KAIJU = 1.6, POP_SIZE = .55, MINIS = 6, MINI_CAP = .9;
+// Jellies smaller than DODGE scurry out of the ball's lane; a Kaiju is too
+// fat to dodge, which is when the chunk-pop smash lands.
+export const DODGE = .8;
 export const JELLY_HITSTOP = .045, RAISIN = .12, MELT = 2;
 const MINI_TOP = .82 * .444, MINI_R = .417 * .444;
 const LIMB_COLORS = [[.746, .36, 1], [.01, .938, .964], [1, .546, .068]];
@@ -22,7 +26,7 @@ function body(kind, hero, id) {
     size: TINY, target: TINY, grow: 0, heading: 0, mode: 'idle', timer: 0, idle: 0,
     food: null, gulp: 0, cool: 0, press: 0, surprise: 0, cheeks: 0, rainbow: 0, glow: 0,
     bloat: 0, melt: 0, pokeX: 0, pokeY: 0, front: 0, splatY: 0, age: 0, eaten: 0, burped: false,
-    level: 0, chase: 0, think: id * .07, step: 0, voice: 0, sour: 0,
+    level: 0, chase: 0, think: id * .07, step: 0, voice: 0, sour: 0, dodging: false, popCool: 0,
   };
 }
 
@@ -34,11 +38,13 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit }) {
   function harvest(owner, rootObj, color, keep) {
     rootObj.traverse(o => {
       if (!o.isMesh) return;
-      const type = o.geometry.type;
-      if (type === 'SphereGeometry' || type === 'ExtrudeGeometry') {
+      // Only unit spheres can join the instanced limb pool. Anything else
+      // (Bumbo's star badge) keeps its own mesh; drawing it as a unit sphere
+      // turned a 4 cm badge into a 30 cm yellow ball.
+      if (o.geometry.type === 'SphereGeometry' && o.geometry.parameters.radius === 1) {
         o.visible = false;
         const candy = !!o.material.uniforms && 'kind' in o.material.uniforms;
-        const c = candy ? color : type === 'ExtrudeGeometry' ? [1, .82, .3] : [1, .26, .12];
+        const c = candy ? color : [1, .26, .12];
         limbs.push({ owner, mesh: o, color: new T.Color().setRGB(c[0], c[1], c[2], T.SRGBColorSpace) });
       } else keep?.(o);
     });
@@ -51,8 +57,11 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit }) {
     root.add(holder);
     holders.push(holder);
     const j = body(i, true, i);
-    j.x = (i - 1) * Math.min(.32, half * .6);
-    j.z = -2.05;
+    // Lined up across the front of the counter, in plain sight.
+    // Off the chain's sight line, so the docked ball never hides one.
+    j.x = [-.7, .3, .72][i] * half;
+    j.z = [-1.02, -1.2, -.98][i];
+    j.size = j.target = HATCH;
     j.mat = null;
     harvest(j, group, LIMB_COLORS[i], o => {
       if (o.geometry.type === 'LatheGeometry' && o.material.uniforms?.faceOn?.value === 1) j.mat = o.material;
@@ -116,7 +125,7 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit }) {
   const cue = { focus: -1, surprise: -1, squash: -1, jump: -1, dance: false, cheer: 0, rainbow: 0, hatArc: 0 };
   const input = { pressed, cue, tips: EMPTY };
 
-  let splatCool = 0, time = 0, hatArc = 0, hitchCool = 3, whee = 0, bicker = 0, totem = false;
+  let splatCool = 0, time = 0, hatArc = 0, cheering = 0, hitchCool = 3, whee = 0, bicker = 0, totem = false;
   let captured = null, grabX = 0, grabY = 0, grabZ = 0, poke = 0, eatenTotal = 0, pops = 0, splats = 0;
   const filtered = [], m4 = new T.Matrix4(), seg = { x: 0, y: 0, z: 0 }, segEnd = { x: 0, y: 0, z: 0 };
   const stats = { get eaten() { return eatenTotal; }, get pops() { return pops; }, get splats() { return splats; } };
@@ -209,8 +218,9 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit }) {
       return;
     }
     if (j.mode === 'totem') breakTotem();
-    if (j.size > POP_SIZE) {
+    if (j.size > POP_SIZE && p.phase === 'out' && j.popCool <= 0) {
       pops++;
+      j.popCool = 3;
       const shrink = .35 + .1 * ((pops * .618) % 1);
       j.target = j.size * (1 - shrink);
       j.size = j.target * 1.08;
@@ -304,7 +314,7 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit }) {
     j.eaten++;
     eatenTotal++;
     const cap = j.hero ? KAIJU : MINI_CAP;
-    j.target = Math.min(cap, j.target * (1.07 + .5 * Math.min(.25, b.radius)) + .006);
+    j.target = Math.min(cap, j.target * (1.17 + .5 * Math.min(.25, b.radius)) + .01);
     j.grow += 1.6;
     if (j.hero) {
       const h = hits[j.kind];
@@ -470,6 +480,19 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit }) {
     } else if (j.mode === 'totem') {
       j.y += (j.level - j.y) * (1 - Math.exp(-10 * dt));
     }
+  }
+
+  function dodge(j, dt, p) {
+    const lane = (j.mode === 'idle' || j.mode === 'seek' || j.mode === 'gulp') && j.size < DODGE && j.z > -1.8 &&
+      p.phase !== 'rest';
+    const dx = j.x - p.x;
+    if (!lane || Math.abs(dx) > radiusOf(j) + .2) { j.dodging = false; return; }
+    const dir = Math.abs(dx) > .01 ? Math.sign(dx) : j.id % 2 ? 1 : -1;
+    j.x += dir * (j.hero ? 1.1 : 1.6) * dt;
+    j.heading += (dir * 1.4 - j.heading) * (1 - Math.exp(-10 * dt));
+    j.step += dt * 18;
+    if (!j.dodging) { if (j.mode === 'gulp') setMode(j, 'idle'); j.surprise = 1; voice('eep', j); }
+    j.dodging = true;
   }
 
   function separate(dt) {
@@ -697,6 +720,8 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit }) {
         voice('eep', j);
       }
     },
+    // The heroes bounce and cheer while a teetering tower slumps.
+    cheer() { cheering = 1.4; },
     scatter() {
       breakTotem();
       for (let i = 0; i < all.length; i++) release(all[i]);
@@ -707,12 +732,14 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit }) {
       hatArc = Math.max(0, hatArc - dt * .9);
       cue.hatArc = Math.min(1, hatArc * 1.5);
       cue.surprise = -1;
+      cheering = Math.max(0, cheering - dt);
+      cue.cheer = cheering > 0 ? Math.min(1, cheering * 2) : 0;
       const blocks = scene ? scene.blocks : EMPTY;
       for (let a = 0; a < all.length; a++) {
         const j = all[a];
         if (!j.active) continue;
         j.age += dt;
-        j.cool -= dt; j.voice -= dt;
+        j.cool -= dt; j.voice -= dt; j.popCool -= dt;
         j.press = Math.max(0, j.press - dt * 3);
         j.surprise = Math.max(0, j.surprise - dt * 1.6);
         j.front = j.press > .05 ? j.front : 0;
@@ -724,6 +751,7 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit }) {
         j.size = Math.max(.06, j.size + j.grow * Math.min(dt, .05));
         feed(j, dt, blocks);
         special(j, dt, p, scene);
+        dodge(j, dt, p);
         if (j.mode === 'idle' || j.mode === 'seek' || j.mode === 'gulp') {
           j.y = Math.max(0, j.y - dt);
           counterLimits(j);

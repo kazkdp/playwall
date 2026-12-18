@@ -55,6 +55,58 @@ function dome(floor) {
   } };
 }
 
+// A candy-land skyline far behind the counter: gumdrop hills, cupcake
+// mountains, giant lollipops and puffy clouds. It joins the stage draw, so
+// it costs vertices only. Angles are degrees round the dome's centre.
+// Merged pieces read patterns in stage space, so they all stay plain.
+const HILLS = [0xff9ed2, 0x9ef0d6, 0xffd98a, 0xc8a8ff, 0x8fd8ff, 0xffb08a, 0xb6f09a];
+function candyland(art, floor) {
+  const at = (deg, r) => [Math.sin(deg * Math.PI / 180) * r, -1.25 - Math.cos(deg * Math.PI / 180) * r];
+  art.state.pattern = PAT.plain;
+  // A frosting meadow the counter stands in, so nothing floats.
+  const ground = floor - .55;
+  art.add(new T.CylinderGeometry(6.9, 6.9, .04, 48), 0xbff2d8, 0, ground - .02, -1.25);
+  art.add(new T.CylinderGeometry(2.2, 2.2, .045, 40), 0xffd6ec, 0, ground, -1.6, 1, 1, .7);
+  // Two rows of gumdrop hills hide the horizon.
+  for (let i = 0; i < 9; i++) {
+    const [x, z] = at(-84 + i * 21 + 6 * Math.sin(i * 2.3), 6.3);
+    const w = 2.2 + .6 * Math.sin(i * 1.7);
+    art.add(new T.SphereGeometry(.5, 20, 10), HILLS[i % HILLS.length], x, ground, z, w, 2.6 + .6 * Math.cos(i), w * .7);
+  }
+  for (let i = 0; i < 8; i++) {
+    const [x, z] = at(-74 + i * 21, 5.5);
+    const w = 1.2 + .3 * Math.cos(i * 2.1);
+    art.add(new T.SphereGeometry(.5, 20, 10), HILLS[(i + 3) % HILLS.length], x, ground, z, w, 1.3 + .3 * Math.sin(i * 1.3), w * .8);
+  }
+  // Cupcake mountains with a cherry on top.
+  for (const [deg, r, s, k] of [[-38, 5.9, 1.05, 0], [27, 6.1, 1.25, 1], [62, 5.7, .9, 2]]) {
+    const [x, z] = at(deg, r), floor = ground + .05;
+    art.add(new T.CylinderGeometry(.62, .45, .8, 18), [0xffb35c, 0xff8fb8, 0x9fd8ff][k], x, floor + .35 * s, z, s, s, s);
+    art.add(new T.SphereGeometry(.5, 20, 12), [0xfff0f8, 0xfff6c2, 0xd8fff0][k], x, floor + .95 * s, z, 1.45 * s, .9 * s, 1.45 * s);
+    art.oval(0xff1744, x, floor + 1.45 * s, z, .3 * s, .3 * s, .3 * s);
+  }
+  // Giant lollipops on striped sticks.
+  for (const [deg, r, h, color] of [[-58, 4.6, 2.3, 0xff3d7f], [-12, 5, 2.8, 0x3dc8ff], [44, 4.5, 2.1, 0xffd23d]]) {
+    const [x, z] = at(deg, r), floor = ground + .2;
+    art.drum(0xfff8ff, x, floor + h / 2 - .2, z, .07, h, .07);
+    const face = Math.atan2(-x, -1.25 - z), y = floor + h - .2;
+    art.add(new T.CylinderGeometry(.5, .5, .14, 28), color, x, y, z, 1, 1, 1, 0, face + Math.PI / 2, Math.PI / 2);
+    // Candy rings on the face read as a swirl from across the room.
+    for (const [r, c] of [[.36, 0xffffff], [.2, color], [.08, 0xffffff]]) {
+      art.add(new T.TorusGeometry(r, .045, 6, 28), c, x + Math.sin(face) * .08, y, z + Math.cos(face) * .08, 1, 1, 1, 0, face, 0);
+    }
+  }
+  // Puffy cotton-candy clouds.
+  art.state.pattern = PAT.plain;
+  for (const [deg, r, y, color] of [[-50, 5.2, 2.6, 0xffe4f4], [-5, 5.6, 3.1, 0xffffff], [38, 5, 2.4, 0xe6f2ff], [70, 5.4, 3, 0xfff0e0]]) {
+    const [x, z] = at(deg, r);
+    for (let i = 0; i < 4; i++) {
+      const u = i - 1.5, puff = .55 + .2 * Math.cos(i * 2);
+      art.oval(color, x + u * .42, floor + y + .12 * Math.cos(i * 1.7), z, puff * 1.3, puff, puff);
+    }
+  }
+}
+
 // One draw for the sky and the whole butcher-block and marble counter.
 export function stage(root, PW, PH, floor, mood, glass) {
   const mask = opening(root, PW, PH);
@@ -77,6 +129,7 @@ export function stage(root, PW, PH, floor, mood, glass) {
     art.box(colors[i % 4], -half + w * (i + .5), floor - .17, FRONT + .012, w, .14, .02, 0, 0, .0);
   }
   art.drum(0xffd35c, 0, floor - .25, FRONT + .016, .018, half * 2, .018, 0, 0, Math.PI / 2);
+  candyland(art, floor);
   const geometry = art.geometry();
   const body = mesh(root, geometry, gloss(mood, glass));
   body.name = 'CandyCounter';

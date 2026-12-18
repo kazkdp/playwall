@@ -344,6 +344,20 @@ export function collapse(layout, halfWidth, floor, emit) {
     }
   }
 
-  return { blocks, sweep, firstContact, step, fling, blast, reset, get fallen() { return fallen; },
+  // The leftovers wobble and slump, lowest first, with a cartoon stagger.
+  function topple() {
+    let any = false;
+    for (let i = 0; i < blocks.length; i++) {
+      const b = blocks[i];
+      if (b.awake || b.gone || b.delay) continue;
+      b.delay = .12 + .45 * Math.max(0, b.y - b.hy - floor) + (b.id % 5) * .025;
+      delayed[pending++] = b;
+      any = true;
+    }
+    if (any) emit?.('teeter', blocks[0]);
+    return any;
+  }
+
+  return { blocks, sweep, firstContact, step, fling, blast, reset, topple, get fallen() { return fallen; },
     get cleared() { return fallen >= .72 * blocks.length; } };
 }
