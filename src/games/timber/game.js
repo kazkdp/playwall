@@ -20,7 +20,8 @@ export function impact(p, speed, event, scene) {
   const primary = !p.hit;
   p.hit = true;
   p.impactCooldown = .09;
-  p.vz *= primary ? .91 : .94;
+  // A wrecking ball is heavy: food barely slows it.
+  p.vz *= primary ? .95 : .97;
   spin(p, p.vx || -p.x || 1);
   event('impact', p, primary ? speed : speed * .85, primary);
   if (!primary) return 0;
@@ -130,6 +131,7 @@ export default {
     let started = false, time = 0, demolished = 0;
     // Stale swings: strokes that topple nothing new on the current tower.
     let swinging = false, fallenAtLaunch = 0, stale = 0, teeters = 0;
+    let ratchet = 0, cradled = false, clicks = 0;
     const prev = new Vector3();
     const warmMaterials = [cutout.material];
     const seen = new Set();
@@ -158,6 +160,8 @@ export default {
       get hitstop() { return freeze; },
       get stains() { return marks.count; },
       get teeters() { return teeters; },
+      get clicks() { return clicks; },
+      get chain() { return rig.chain; },
     };
     function rebuild(secret = false, carrySwing = false) {
       // The bell detour takes priority but never consumes a pending sixth
@@ -260,7 +264,20 @@ export default {
         const charged = p.overcharged, oldMood = mood.index;
         const returning = p.phase === 'return';
         const action = hands.update(p, cast.filter(tracked), dt, eye, age < BUILD);
+        // No haptics in VR, so the pull is felt through ear and eye: one
+        // ratchet click per tenth of the pull, each with a gleam on the ball.
+        if (p.phase === 'held') {
+          const notch = Math.floor(p.prog * 10);
+          if (notch > ratchet) {
+            ratchet = notch;
+            clicks++;
+            audio.play('ratchet', notch);
+            p.flash = Math.max(p.flash, .3 + .04 * notch);
+            rig.tick(notch);
+          } else if (notch < ratchet - 1) ratchet = notch;
+        } else ratchet = 0;
         if (action === 'release') {
+          rig.slack(.006 + .006 * p.peakProg);
           audio.play('snap', p.peakProg, p.meteor);
           fx.snap(p, hands.pads);
           if (p.meteor) unlock(CHARMS.meteor, p);
@@ -324,6 +341,12 @@ export default {
           }
         } else if (scene.cleared) victory();
         protect(p, eye);
+        if (p.cradled && !cradled) {
+          // The swing's momentum lands in the cradle: clunk, chain whip.
+          audio.play('dock', p.dockSpeed);
+          rig.slack(.004 + .006 * Math.min(1.5, p.dockSpeed));
+        }
+        cradled = p.cradled;
         if (mood.index === 3 && oldMood !== 3) audio.play('ooh');
         mood.update(dt);
         audio.update(dt, p.prog, p.phase === 'out' && p.mutation === 'crystal');

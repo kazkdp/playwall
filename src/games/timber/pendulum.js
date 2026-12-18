@@ -3,6 +3,9 @@
 export const RADIUS = .12, HOME = .28, FAR = -2.45, CATCH = .12;
 const PIVOT = -.68, D = HOME - PIVOT, K = -PIVOT / D;
 const G = 9.81, MIN_LENGTH = 2.48;
+// Dock cradle: natural frequency (rad/s) and damping ratio. Under 1, so the
+// ball overshoots home a few centimetres and bobs, which reads as weight.
+export const DOCK_W = 8, DOCK_ZETA = .42;
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 
 export function pendulum(width, eye, height) {
@@ -21,7 +24,7 @@ export function pendulum(width, eye, height) {
     baseEyeY, limit, pivotX: 0, pivotZ: PIVOT, pivotY, chain, restY, restX: 0, phase: 'rest',
     x: 0, y: restY, z: HOME, vx: 0, vz: 0, spin: 0, spinRate: 0,
     swayX: 0, swayZ: 0, swayVx: 0, swayVz: 0,
-    hit: false, impactCooldown: 0, elapsed: 0, docking: false,
+    hit: false, impactCooldown: 0, elapsed: 0, docking: false, cradled: false, dockSpeed: 0,
     mutation: null, charges: 0, pending: null, bounces: 0, leg: 0, bounceX: 0, bounceZ: 0,
     anchorX: 0, anchorZ: HOME, heaveX: 0, heaveZ: 0,
     heldHands: 0, prog: 0, peakProg: 0, overcharged: false, meteor: false,
@@ -148,6 +151,7 @@ export function winch(p) {
   // At a natural apex retain momentum. At the depth stop or after a
   // tracking dropout remove the outward impulse before gravity takes over.
   p.docking = !flying || p.z >= .14;
+  p.cradled = false;
   p.vz = flying ? Math.max(0, p.vz) : 0;
   if (!flying || p.bounces) p.vx = 0;
   p.elapsed = 0;
@@ -227,17 +231,24 @@ export function step(p, dt, head, emit) {
       if (p.z > -.24) p.vz = Math.min(p.vz, 1.25 + 5 * (.14 - p.z));
       if (p.z >= .14 || p.vz < 0 || p.elapsed >= 1.65) p.docking = true;
     } else {
-      const w = 14, decay = Math.exp(-w * dt);
-      const ax = p.vx + w * p.x, az = p.vz + w * (p.z - HOME);
-      p.x = (p.x + ax * dt) * decay;
-      p.z = HOME + (p.z - HOME + az * dt) * decay;
-      p.vx = (p.vx - w * ax * dt) * decay;
-      p.vz = (p.vz - w * az * dt) * decay;
-      if (Math.abs(p.z - HOME) + Math.abs(p.x) < .003 || p.elapsed > 2.35) {
+      // A soft, underdamped magnetic cradle: the ball keeps its momentum,
+      // rides a little past home and bobs to a stop like a heavy weight,
+      // instead of being snapped dead by a stiff spring.
+      if (!p.cradled) { p.cradled = true; p.dockSpeed = Math.hypot(p.vx, p.vz); }
+      const w = DOCK_W, c = 2 * DOCK_ZETA * w;
+      p.vx += (-w * w * p.x - c * p.vx) * dt;
+      p.vz += (-w * w * (p.z - HOME) - c * p.vz) * dt;
+      p.x = clamp(p.x + p.vx * dt, -p.limit, p.limit);
+      p.z += p.vz * dt;
+      const still = Math.abs(p.z - HOME) + Math.abs(p.x) < .004 && Math.hypot(p.vx, p.vz) < .03;
+      if (still || p.elapsed > 3.2) {
         p.phase = 'rest';
+        p.cradled = false;
+        // Hand the leftover motion to the resting sway.
+        p.swayX = clamp(p.x, -.061, .061); p.swayZ = clamp(p.z - HOME, -.061, .061);
+        p.swayVx = clamp(p.vx, -.34, .34); p.swayVz = clamp(p.vz, -.34, .34) + .03;
         p.x = p.vx = p.vz = 0;
         p.z = HOME;
-        p.swayVz = .045;
       }
     }
   }

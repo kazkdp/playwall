@@ -13,7 +13,7 @@
 - `cast.js` runs the jelly loop. It covers feeding, Kaiju growth, chunk-pop, the gags, hitchhiker, glass-splat and totem.
 - `crane.js` builds one `WallHardware` draw (sconces, bell, sundial, tally, trophy wire). It also has the gold ball's room and recessed halves, the chain pools and the sheath.
 - `effects.js` has three particle pools: Specks (far), RoomSpecks (near, unstenciled) and Rings.
-- `audio.js` has the lazy Web Audio bank, helium voices `voice(type,size,kind)` and the 520→4920 Hz heavy-pull swell.
+- `audio.js` has the lazy Web Audio bank, helium voices `voice(type,size,kind)`, the low pull groan and ratchet.
 - `jellies/` is the kit from `origin/jelly-creatures`. sugar.js adds `windowed()`, `glassClip`, `roomHalf()` and `candy(..., recessed)`.
   Allocation-free loops were patched into ensemble.js, singers.js and index.js.
 
@@ -46,12 +46,18 @@
 - Limb pool takes only unit SphereGeometry meshes. Bumbo's star badge keeps its own mesh (it used to be
   drawn as a 30 cm yellow ball).
 
-## Verification (this reboot)
-- `node --test src/games/timber/timber.test.mjs` passed 46/46. The 30-min endurance run covered 162k frames, 263 clears and 1550 gulps,
-  with no NaN, leaks or exceptions. Estimated draws were 21 idle and 30 peak, excluding the hub and SDK hands.
-- `npm test` passed 227/227 and `npm run build` passed. Headless SwiftShader WebGL linked 16 programs with no GL errors.
+- Feel pass (Kas's Quest notes, 2026-12-18): the return keeps its momentum into an underdamped cradle
+  (`DOCK_W` 8, `DOCK_ZETA` .42) that overshoots home and hands leftover motion to the rest sway. Food
+  slows the ball only 5%/3%. `rope.js` is an 18-node verlet chain (taut when loaded, slack kicks on
+  release/impact/dock); crane.js lays the 36 links along it. Pull audio: low triangle groan under 700 Hz
+  (the old 520→4920 Hz saw whine is gone), a ratchet click per tenth of pull (game.js) with a ball gleam
+  and a pulse up the chain; release "vwoomp" falls 1500→260 Hz; 'dock' clunk. Food art upgrade is next.
+
+## Verification (feel pass)
+- Timber tests 52/52 (`node --test src/games/timber/timber.test.mjs`; `npm test` skips it), 30-min run clean, ≤30 draws.
+  `npm test` 227/227 and `npm run build` pass. Nothing here is Quest-verified until Kas plays it.
 
 ## Next
-1. Check on Quest: frame time with three Kaiju plus six minis, hand occlusion of the hitchhiker, and taffy-pull/poke feel.
-2. Tune the voice/audio mix and the Kaiju front-edge staring distance on hardware.
-3. If draws are tight on device, merge the HitchhikerLimbs pools into JellyLimbs.
+1. Kas on Quest: ball momentum, chain whip, groan/ratchet balance, cradle bob.
+2. Food art quality (Kas: far below the jelly characters).
+3. Tune the voice mix and the Kaiju front-edge distance on hardware.

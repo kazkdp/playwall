@@ -4,6 +4,7 @@ import { paint, pool, mesh, gloss, PAT } from './art.js';
 import { trophies } from './charms.js';
 import { CHARMS } from './progress.js';
 import { RADIUS } from './pendulum.js';
+import { rope, NODES } from './rope.js';
 
 const BRASS = 0xf6af37, GLEAM = 0xffdc77, IRON = 0x34323f, CANDY = 0xff5fa8;
 const H = Math.PI / 2;
@@ -122,6 +123,11 @@ export function crane(root, width, height, p, bell0, dial, mood, progress, glass
   near.mesh.name = far.mesh.name = 'SkyChain';
   const up = new T.Vector3(0, 1, 0), direction = new T.Vector3();
   const chain = new T.Object3D(), spin = new T.Quaternion();
+  const links3 = rope(), pivot = new T.Vector3(p.pivotX, p.pivotY, p.pivotZ);
+  const seg = new T.Vector3(), at = new T.Vector3(), turn90 = new T.Quaternion().setFromAxisAngle(up, H);
+  const linkQ = new T.Quaternion(), linkM = new T.Matrix4(), linkS = new T.Vector3(1, 1, 1);
+  const iron = new T.Color(0x6a6878), warm = new T.Color(0xffb347), glint = new T.Color(0xfff3c4), tint = new T.Color();
+  let tickAge = 1, tickPower = 0;
   const COATS = { slime: 0xff4fd8, gong: 0xff5a10, crystal: 0xd8ff2a };
   let bounce = 0, pulse = 0, shake = 0, strength = 1, ring = 0, clears = 0;
   let last = mood.index, start = 0, end = 0, angle = 0, age = 1;
@@ -129,7 +135,11 @@ export function crane(root, width, height, p, bell0, dial, mood, progress, glass
     hardware, room, quarry,
     unlock: rack.unlock,
     clear() { clears++; pulse = .68; },
-    recoil(meteor = false) { strength = meteor ? 2 : 1; shake = .12; },
+    recoil(meteor = false) { strength = meteor ? 2 : 1; shake = .12; links3.kick(meteor ? .014 : .008); },
+    slack(amount) { links3.kick(amount); },
+    // A ratchet notch: a bright pulse runs up the chain from the ball.
+    tick(notch) { tickAge = 0; tickPower = .5 + .05 * notch; },
+    chain: links3,
     ring() { ring = .72; },
     boing() { bounce = .16; },
     update(dt, t, lights, tip) {
@@ -187,12 +197,32 @@ export function crane(root, width, height, p, bell0, dial, mood, progress, glass
       quarry.scale.copy(room.scale);
       sheath(p, t, chain.position, direction, length - shackle);
       near.clear(); far.clear();
-      const pitch = (length - shackle) / links;
+      // Lay the links along the verlet rope, shackle end first.
+      links3.update(dt, pivot, chain.position);
+      tickAge += dt;
+      const total = links3.length(), pitch = total / links, held = p.phase === 'held' ? p.prog : 0;
+      let node = NODES, walked = 0, segLen = 0;
       for (let i = 0; i < links; i++) {
-        const d = (i + .5) * pitch, z = chain.position.z + direction.z * d;
-        // Duplicate only links that can straddle the glass.
-        if (z > -.06) near.put(0, d, 0, 1, pitch / .078, 1, 0x6a6878, 0, (i % 2) * H, 0, chain.matrix, PAT.iron);
-        if (z < .06) far.put(0, d, 0, 1, pitch / .078, 1, 0x6a6878, 0, (i % 2) * H, 0, chain.matrix, PAT.iron);
+        const d = (i + .5) * pitch;
+        while (node > 0) {
+          segLen = links3.pos[node].distanceTo(links3.pos[node - 1]);
+          if (walked + segLen >= d || node === 1) break;
+          walked += segLen;
+          node--;
+        }
+        const u = segLen > 1e-6 ? Math.min(1, (d - walked) / segLen) : 0;
+        at.lerpVectors(links3.pos[node], links3.pos[node - 1], u);
+        seg.subVectors(links3.pos[node - 1], links3.pos[node]);
+        if (seg.lengthSq() < 1e-12) seg.copy(direction); else seg.normalize();
+        linkQ.setFromUnitVectors(up, seg);
+        if (i % 2) linkQ.multiply(turn90);
+        linkS.set(1, pitch / .078, 1);
+        linkM.compose(at, linkQ, linkS);
+        // Loaded links warm towards brass; ratchet pulses travel upwards.
+        const wave = tickAge < .5 ? tickPower * (1 - 2 * tickAge) * Math.exp(-((d - tickAge * 7) ** 2) / .03) : 0;
+        tint.copy(iron).lerp(warm, .55 * held * held).lerp(glint, Math.min(1, wave));
+        if (at.z > -.06) near.putMatrix(linkM, tint, PAT.iron);
+        if (at.z < .06) far.putMatrix(linkM, tint, PAT.iron);
       }
       near.flush(); far.flush();
     },
