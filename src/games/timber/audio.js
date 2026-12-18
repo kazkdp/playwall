@@ -19,7 +19,7 @@ const CHORD = [261.63, 523.25, 196, 392];
 const JELLY = [[118, 560, 950], [196, 700, 1400], [294, 820, 1900], [370, 900, 2250], [392, 950, 2400]];
 
 // Voices scale inversely with live body height: 15 cm is a 2.1x helium
-// chipmunk, 45 cm is 1x and a 1.5 m Kaiju booms at 0.42x.
+// chipmunk, 45 cm is 1x and anything 1.5 m or bigger booms at 0.42x.
 export function helium(size) {
   const s = Math.max(.01, size);
   const k = (.45 / s) ** (s < .45 ? .6753 : .7206);
@@ -33,8 +33,8 @@ export function pitch(index, degree) {
 // A fixed bank on the wall's shared output. After the first update, even
 // long cascades only schedule AudioParams on existing voices.
 export function foley(mood, output = audioOut) {
-  let ctx, bus, breeze, hum, root, fifth, filter, strain;
-  let armed = false, sounding = false, vortex = false;
+  let ctx, bus, breeze, root, fifth, filter, strain;
+  let armed = false, sounding = false;
   const whip = [];
   const tones = [], noise = [], metal = [], melody = [], vocals = [], chatter = [];
   function start() {
@@ -118,10 +118,6 @@ export function foley(mood, output = audioOut) {
     breeze.freq.value = 460;
     breeze.filter.Q.value = .66;
     breeze.amp.gain.setTargetAtTime(.012, ctx.currentTime, .7);
-    hum = voice('fm');
-    hum.freq.value = 392;
-    hum.mod.frequency.value = 587.33;
-    hum.depth.gain.value = 80;
   }
 
   function note(bank, f, end, volume, length, delay = 0, attack = .004) {
@@ -236,12 +232,6 @@ export function foley(mood, output = audioOut) {
       case 'eep':
         utter(t, .13, f0 * 1.8, f0 * 2.4, f1 * 1.2, f2 * 1.2, loud);
         break;
-      case 'shlork':
-        note(noise, 1800, 300, .22, .2);
-        utter(t, .32, f0 * 1.4, f0 * .45, f1, f2, loud * 1.2);
-        note(tones, 140 * k, 520 * k, .16, .3, .16);
-        note(tones, 520 * k, 160 * k, .1, .2, .3);
-        break;
       case 'whee':
         for (let i = 0; i < 3; i++) utter(t + i * .07, .28, f0 * 1.2, f0 * 2.2, f1 * 1.3, f2 * 1.3, .12);
         break;
@@ -250,19 +240,9 @@ export function foley(mood, output = audioOut) {
         utter(t + .13, .1, f0 * 2, f0 * 2.1, f1 * 1.3, f2 * 1.3, .15);
         utter(t + .3, .3, f0 * 2.4, f0 * 1.6, f1 * 1.4, f2 * 1.4, .17);
         break;
-      case 'sour':
-        utter(t, .16, f0 * 2.5, f0 * 2, f1 * 1.6, f2 * 1.7, loud * .9);
-        break;
       case 'squeak':
         note(tones, 1300 * Math.sqrt(k), 640 * Math.sqrt(k), .06, .26);
         note(noise, 3200, 1400, .04, .2);
-        break;
-      case 'hiccup':
-        utter(t, .07, f0 * 1.4, f0 * 1.9, f1, f2, loud * .8);
-        break;
-      case 'bicker':
-        utter(t, .08, f0 * 1.1, f0 * 1.3, f1, f2, loud * .7);
-        utter(t + .1, .1, f0 * 1.3, f0 * .9, f1, f2, loud * .7);
         break;
     }
   }
@@ -283,16 +263,27 @@ export function foley(mood, output = audioOut) {
       case 'gasp': case 'ooh': case 'whee': case 'cheer': case 'giggle':
         sing(event, value);
         break;
-      case 'crown':
-        note(tones, 106, 34, .48, .74, 0, .015);
-        note(metal, 148, 110, .23, 1.26);
-        note(tones, pitch(key, 8), pitch(key, 8), .107, .94, .045);
+      case 'star': {
+        // One bright chime per star, each a step higher. A missed star thuds.
+        const f = pitch(key, 5 + value * 2);
+        if (kind) {
+          note(tones, f, f, .14, .5);
+          note(tones, f * 2, f * 2, .05, .3, .01);
+          note(metal, f * 1.5, f * 1.5, .05, .6, .02);
+        } else note(tones, 180, 120, .12, .18);
         break;
-      case 'charm':
+      }
+      case 'level':
         for (let i = 0; i < 3; i++) {
-          const f = pitch(key, 6 + value % 3 + i * 2);
-          note(tones, f, f, .078, .35, .27 + i * .072);
+          const f = pitch(key, [0, 2, 4][i] + 5);
+          note(melody, f, f, .11, i === 2 ? .4 : .16, i * .1);
         }
+        break;
+      case 'rock':
+        // Hard rock candy: a dull clonk, the ball bounces straight off.
+        note(tones, 210, 120, .3, .16);
+        note(metal, 620, 560, .07, .22);
+        note(noise, 1400, 500, .1, .05);
         break;
       case 'firework':
         note(tones, 590 + value * 37, 2310, .055, .32, 0, .23);
@@ -356,39 +347,13 @@ export function foley(mood, output = audioOut) {
         note(tones, f * 2, f * 2, .079, .14, .08);
         break;
       }
-      case 'combo': {
-        const f = pitch(key, Math.floor(value / 4) % 5);
-        note(tones, f, f, .067, .17);
-        if (value > 8) note(tones, f * 1.5, f * 1.5, .042, .21);
-        if (value > 18) note(tones, f * 2, f * 2, .052, .26, .029);
-        break;
-      }
-      case 'dial':
-        for (let i = 0; i < 4; i++) {
-          note(noise, 1950 - 150 * i, 720, .078, .031, i * .047);
-          note(tones, 630 + 90 * i, 412, .061, .052, i * .047);
-        }
-        note(metal, 988, 984, .106, .94, .19);
-        note(tones, 1480, 1480, .079, .85, .212);
-        break;
       case 'nudge':
         note(metal, 494, 472, .048, .26);
         note(tones, 1056, 1033, .034, .15);
         break;
-      case 'glass': {
-        const f = pitch(key, value % 5) * 2;
-        note(tones, f, f * 1.005, .089, .42);
-        note(tones, f * 2, f * 2, .027, .16);
-        break;
-      }
       case 'boing':
         note(tones, 116 + value * 25, 676, .21, .21);
         note(tones, 405, 99, .092, .17, .025);
-        break;
-      case 'fling':
-      case 'spin':
-        note(noise, 230, 2200, .17, .49, 0, .085);
-        note(metal, 850, 1240, .066, .64);
         break;
       case 'clear':
       case 'oneshot':
@@ -425,11 +390,6 @@ export function foley(mood, output = audioOut) {
         note(tones, 279, 274, .14, 1.5);
         note(tones, 522, 511, .09, 1.1);
         break;
-      case 'bell':
-        note(metal, 828, 824, .20, 1.55);
-        note(tones, 1242, 1241, .125, 1.21);
-        note(tones, 1650, 1650, .085, 1.3);
-        break;
       case 'clang':
         note(metal, 445, 373, .24, .67);
         note(tones, 198, 74, .23, .14);
@@ -457,15 +417,9 @@ export function foley(mood, output = audioOut) {
   return {
     play,
     voice(type, size, kind) { if (ctx) speak(type, size, kind); },
-    update(dt, prog, spinning = false) {
+    update(dt, prog) {
       if (!armed) start();
       if (!ctx) return;
-      if (spinning !== vortex) {
-        vortex = spinning;
-        hum.amp.gain.setTargetAtTime(vortex ? .061 : 0, ctx.currentTime, .049);
-        hum.freq.setTargetAtTime(vortex ? 784 : 392, ctx.currentTime, .27);
-        breeze.freq.setTargetAtTime(vortex ? 1400 : 460, ctx.currentTime, .26);
-      }
       if (prog <= .01) { silence(); return; }
       const now = ctx.currentTime, hz = pitch(mood.index, 0) / 4;
       if (!sounding) strain.gain.cancelScheduledValues(now);
@@ -480,7 +434,7 @@ export function foley(mood, output = audioOut) {
       if (!ctx) return;
       tones.forEach(stop); noise.forEach(stop); metal.forEach(stop);
       vocals.forEach(stop); melody.forEach(stop); chatter.forEach(stop);
-      stop(whip[0]); stop(breeze); stop(hum);
+      stop(whip[0]); stop(breeze);
       root.stop(); fifth.stop(); root.disconnect(); fifth.disconnect();
       filter.disconnect(); strain.disconnect(); bus.disconnect();
       ctx = null;

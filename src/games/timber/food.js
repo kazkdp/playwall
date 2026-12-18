@@ -16,9 +16,8 @@ const FOOD = {
   stick: ['puck', PAT.plain], lollipop: ['coin', PAT.swirl], jawbreaker: ['ball', PAT.swirl],
   jello: ['box', PAT.jello], waffle: ['box', PAT.waffle], cookie: ['puck', PAT.pancake],
   cupcake: ['puck', PAT.waffle], frosting: ['ball', PAT.frosting], macaron: ['puck', PAT.butter],
-  cake: ['puck', PAT.cake], candle: ['puck', PAT.rainbow], crown: ['ball', PAT.crown],
-  goldbar: ['box', PAT.gold], chili: ['ball', PAT.chili], lemon: ['ball', PAT.lemon],
-  rainbow: ['puck', PAT.rainbow],
+  cake: ['puck', PAT.cake], candle: ['puck', PAT.rainbow], chili: ['ball', PAT.chili],
+  rockcandy: ['box', PAT.marble],
 };
 export const FOODS = Object.keys(FOOD);
 const SHAPES = ['puck', 'coin', 'box', 'ball', 'ring'];

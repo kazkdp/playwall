@@ -1,6 +1,6 @@
 import { Color } from 'three';
 
-const DURATION = 1.6, PIN_SECONDS = 45;
+const DURATION = 1.6;
 const palettes = [
   // Name, zenith, horizon, sun, sky bounce, ground bounce, rim, night.
   ['Breakfast Bright', 0x4fb8ff, 0xfff1c9, 0xfff3d6, 0xdff3ff, 0xffc98f, 0xfff0b0, 0],
@@ -11,10 +11,10 @@ const palettes = [
   name, colors: [zenith, horizon, sun, sky, ground, rim].map(c => new Color(c)), night,
 }));
 
-// Every shader reads the same mutable values. Capture the actual
-// intermediate colours on a second tap, even halfway through a transition.
-export function moods(saved = null) {
-  let index = saved ?? 0, pin = saved === null ? 0 : PIN_SECONDS;
+// Every shader reads the same mutable values. Each level picks its mood;
+// a change blends from the colours on screen, even mid-transition.
+export function moods(start = 0) {
+  let index = start;
   const colors = palettes[index].colors.map(c => c.clone()), from = colors.map(c => c.clone());
   const [zenith, horizon, sun, sky, ground, rim] = colors;
   const uniforms = {
@@ -23,10 +23,11 @@ export function moods(saved = null) {
     uNight: { value: palettes[index].night },
   };
   let elapsed = DURATION, oldNight = 0;
-  function next() {
+  function set(next) {
+    if (next === index) return;
     for (let i = 0; i < colors.length; i++) from[i].copy(colors[i]);
     oldNight = uniforms.uNight.value;
-    index = (index + 1) % palettes.length;
+    index = next;
     elapsed = 0;
   }
   return {
@@ -34,11 +35,9 @@ export function moods(saved = null) {
     get name() { return palettes[index].name; },
     get index() { return index; },
     get night() { return uniforms.uNight.value; },
-    dial() { pin = PIN_SECONDS; next(); },
-    clear(total) { if (!pin && total % 3 === 0) next(); },
+    set,
     update(dt) {
       uniforms.uTime.value += dt;
-      pin = Math.max(0, pin - dt);
       if (elapsed === DURATION) return;
       elapsed = Math.min(DURATION, elapsed + dt);
       const t = elapsed / DURATION, k = t * t * (3 - 2 * t), goal = palettes[index];

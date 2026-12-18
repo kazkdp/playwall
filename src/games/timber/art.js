@@ -25,35 +25,12 @@ const vertexShader = `
   attribute float pattern;
   uniform mat4 uGlass;
   uniform float uRimY;
-  #ifdef HARDWARE
-    // Hinged parts of the one wall-hardware draw: 1 dial, 2 bell, 3+ medals.
-    attribute float part;
-    uniform vec2 uTurn;
-    uniform float uSwing;
-    uniform vec3 uDialAt, uBellAt;
-    uniform vec4 uMedals[6];
-  #endif
   varying vec3 vPos, vN, vLocal, vLocalN, vColor, vEye;
   varying float vPat;
   varying vec2 vGlass;
   void main() {
     vec4 local = vec4(position, 1.);
     vec3 nrm = normal;
-    #ifdef HARDWARE
-      if (part > .5 && part < 1.5) {
-        mat2 hinge = mat2(uTurn.x, -uTurn.y, uTurn.y, uTurn.x);
-        local.xz = uDialAt.xz + hinge * (local.xz - uDialAt.xz);
-        nrm.xz = hinge * nrm.xz;
-      } else if (part > 1.5 && part < 2.5) {
-        float c = cos(uSwing), s = sin(uSwing);
-        mat2 swing = mat2(c, s, -s, c);
-        local.xy = uBellAt.xy + swing * (local.xy - uBellAt.xy);
-        nrm.xy = swing * nrm.xy;
-      } else if (part > 2.5) {
-        vec4 medal = uMedals[int(part + .5) - 3];
-        local.xyz = medal.xyz + local.xyz * medal.w;
-      }
-    #endif
     #ifdef USE_INSTANCING
       local = instanceMatrix * local;
       mat3 basis = mat3(instanceMatrix);
@@ -282,7 +259,7 @@ const IDENTITY = new T.Matrix4();
 // One shader family. mood supplies the shared light uniforms; glass is the
 // pod's inverse root matrix, shared by reference with every material.
 export function gloss(mood, glass, { recessed = true, clipSide = null, rim = 0,
-  transparent = false, vertexColors = true, coat = null, flash = null, hardware = null } = {}) {
+  transparent = false, vertexColors = true, coat = null, flash = null } = {}) {
   const u = mood.uniforms;
   const m = new T.ShaderMaterial({
     vertexShader, fragmentShader, vertexColors, transparent, depthWrite: !transparent,
@@ -294,10 +271,6 @@ export function gloss(mood, glass, { recessed = true, clipSide = null, rim = 0,
       uCoat: coat?.color ?? { value: new T.Color(0) }, uCoatK: coat?.k ?? { value: 0 },
     },
   });
-  if (hardware) {
-    m.defines.HARDWARE = '';
-    Object.assign(m.uniforms, hardware);
-  }
   if (clipSide === 'near') m.defines.CLIP_NEAR = '';
   else if (clipSide === 'rim') m.defines.CLIP_RIM = '';
   else if (clipSide === 'far') m.defines.CLIP_FAR = '';
@@ -346,9 +319,9 @@ export function puck(segments = 20) {
 }
 
 export function paint() {
-  const pos = [], normals = [], colors = [], indices = [], uv = [], patterns = [], parts = [];
+  const pos = [], normals = [], colors = [], indices = [], uv = [], patterns = [];
   const obj = new T.Object3D(), c = new T.Color();
-  const state = { pattern: 0, part: 0 };
+  const state = { pattern: 0 };
   function add(g, color, x, y, z, w = 1, h = 1, d = 1, rx = 0, ry = 0, rz = 0) {
     obj.position.set(x, y, z);
     obj.scale.set(w, h, d);
@@ -364,7 +337,6 @@ export function paint() {
       normals.push(n.getX(i), n.getY(i), n.getZ(i));
       colors.push(c.r, c.g, c.b);
       patterns.push(state.pattern);
-      parts.push(state.part);
       const tex = g.attributes.uv;
       uv.push(tex?.getX(i) ?? 0, tex?.getY(i) ?? 0);
     }
@@ -388,7 +360,6 @@ export function paint() {
       g.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
       g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
       g.setAttribute('pattern', new T.Float32BufferAttribute(patterns, 1));
-      g.setAttribute('part', new T.Float32BufferAttribute(parts, 1));
       g.setIndex(indices);
       return g;
     },

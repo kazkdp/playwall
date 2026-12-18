@@ -1,58 +1,51 @@
-# SNACK SMASH! — Sky-Pendulum Wrecking Ball vs Jelly Food Towers
+# SNACK SMASH! — Wrecking-Ball Knockdown with Levels
 
 ## Slot and files
-- Folder `timber`, id `timber`, hub order 171, title SNACK SMASH!. The game is fully procedural, with no binary assets.
-- `index.js` holds the metadata, the hex icon (pancake stack, jelly face, brass ball) and the preview build.
-- `game.js` handles lifecycle, simulation, events and the feast/rebuild rule. It exposes `ready`, `warmMaterials` and `dispose`.
-- Kept engine files: `pendulum.js`, `hands.js`, `tension.js`, `hand-punch.js`, `progress.js`, `charms.js` and `collapse.js` (AABB topple).
-- `art.js` is the single `gloss()` shader family with PAT pattern codes, near/far/rim glass clip, `pool()` instancing and `windowed()`.
-- `stage.js` builds the 0x80 `PortalMask` and one merged `CandyCounter` mesh (sky dome, butcher-block top, marble, candy-stripe lip).
-- `moods.js` has four dial moods: Breakfast Bright, Bubblegum Pop, Sunset Syrup and Neon Disco Night.
-- `towers.js` has six sets: Pancakes, Mega-Burger, Donut Pagoda, Fizzy Factory, Waffle & Jello and Cupcake Twins. It also has `candyVault` and `weddingCake`.
-- `food.js` handles the FOOD table, stack-drop `landing()`, five instanced food pools, living wobble and `stains()` splat decals.
-- `cast.js` runs the jelly loop. It covers feeding, Kaiju growth, chunk-pop, the gags, hitchhiker, glass-splat and totem.
-- `crane.js` builds one `WallHardware` draw (sconces, bell, sundial, tally, trophy wire). It also has the gold ball's room and recessed halves, the chain pools and the sheath.
-- `effects.js` has three particle pools: Specks (far), RoomSpecks (near, unstenciled) and Rings.
-- `audio.js` has the lazy Web Audio bank, helium voices `voice(type,size,kind)`, the low pull groan and ratchet.
-- `jellies/` is the kit from `origin/jelly-creatures`. sugar.js adds `windowed()`, `glassClip`, `roomHalf()` and `candy(..., recessed)`.
-  Allocation-free loops were patched into ensemble.js, singers.js and index.js.
+- Folder `timber`, id `timber`, hub order 171, title SNACK SMASH!. Fully procedural, no binary assets.
+- `game.js` runs the level loop: build, play, win (stars), next. It exposes `ready`, `warmMaterials`
+  and `dispose`; `state.play(n)` jumps to a level (dev/test hook).
+- `levels.js` holds the 8 designs (`level(n, PW, floor)`, endless; every other lap is mirrored) and `stars()`.
+- `cast.js` is the jelly crew: Bumbo, Wiggle and Pip sit on perch blocks, plus the room hitchhiker.
+- `collapse.js` is the AABB topple graph. `rock` blocks never fall; the ball clonks off them.
+  `sweep()` returns a bit mask: 1 food hit, 2 rock hit.
+- `board.js` has the LEVEL plaque (CanvasTexture, redrawn only on change) and the 3 big win stars.
+- `progress.js` uses key `playwall.timber.v2`: `{ level, best[] }`, where best is the stars per level.
+- Kept engine files: `pendulum.js` (plus `rebound()`), `hands.js`, `tension.js`, `rope.js`,
+  `hand-punch.js`, `crane.js` (ball + chain only), `art.js`, `food.js`, `effects.js`, `audio.js`,
+  `moods.js` (the level picks the mood), `stage.js` and `jellies/` (the kit).
+
+## The game (Kas agreed 2026-12-18)
+- Angry Birds–style knockdown. Each level seats 1–3 jellies on a snack structure.
+- A jelly is OUT when it reaches the counter (it melts away) or falls off the counter.
+- Win = all out. Stars: at or under par gives 3, par+2 gives 2, else 1. There is no failing.
+- A swing that knocks nobody out is stale: the survivors giggle and munch spilled food,
+  growing ×1.18 per bite (cap ×1.8). Three stale swings in a row (or par+6 swings) topple the
+  leftovers, and every perched jelly tumbles off (`slip`, so it can't re-perch).
+- Knocked jellies can land on a lower ledge that is still standing and re-perch.
+- The boss (level 8, King Bumbo 0.46 m) takes 2 direct hits, or falls with his cake.
+- Soda fizz, gong and meteor shock all throw jellies (`cast.blast`). A chili still sets the ball on fire.
+- Pulling the ball to one side sends it across to the other (pendulum through the pivot):
+  pull left to hit right. The aiming sight shows it.
+- Levels: 1 Pancake Stack, 2 Up High (rock; lift hands), 3 Side Shot, 4 Two Heights, 5 Soda Pop,
+  6 Domino Run, 7 Jello Fortress, 8 King Bumbo. Moods go Breakfast, Breakfast, Bubblegum,
+  Bubblegum, Sunset, Sunset, Disco, Disco.
+- Cut: Kaiju growth, mini-pop, totem, lemon, rainbow, the bell, the sun dial, the medal wire,
+  the vault, combos, charms and the wall hardware.
 
 ## Locked coordinates and contracts
-- Glass-local metres, with +Z toward the room. Floor (counter top) = E − 0.52. The counter is 0.95 PW wide, Z −0.55 to −2.45.
-- Fixed pivot (0, E − 0.39 + L, −0.68), with L from 2.48 to 3 m. Ball radius 0.12, HOME +0.28. Rest clearance 6 cm.
-- Grab: one palm within 26 cm for 35 ms below 0.95 m/s, or a pinch. Two palms within 30 cm lock immediately.
-- One hand caps at 0.72 and two hands arm Meteor at 0.86. Meteor gives 1.32× speed, 55 ms hitstop and a 0.95 m blast.
-- Sconce escutcheons sit at ±(PW/2 + 0.015). The bell is on the right and the dial/tally on the left. The trophy wire is anchored at ±(PW/2 + 0.01), top − 0.035.
-- The recessed world uses stencil ref 128 at renderOrder −90 for the mask. Room objects (ball near half, sconces, sheath, hitchhiker) are unstenciled and clip at z=0.
-- `hand-punch.js` stays at renderOrder 998 with NoBlending. No lights, shadow maps, transmission, post-processing or physics.
-- update() makes zero allocations. Nothing starts in create(); audio unlocks on the first update().
-- cast.js constants: TINY 0.15, KAIJU 1.6, POP_SIZE 0.55 (pop shrinks 35–45% and spawns 2–3 minis), 6 pooled minis, MINI_CAP 0.9.
-  Jelly hitstop is 45 ms, the lemon raisin is 0.12 m and the melt lasts 2 s. Soda FIZZ radius is 0.8 m.
-- Progress key `playwall.timber.v1` is unchanged, along with its six charm bits.
-
-## Settled decisions
-- The kit has no `melt` or `hug` uniforms. Melt uses an ensemble flatten for heroes and a scale squash for minis. Hug is the pip.js pose option.
-- Jelly limbs render through instanced `JellyLimbs` (48) and hitchhiker limb pools. Chunk "shower" uses Specks/Rings, not extra meshes.
-- Specials when smashed: chili gives the ball fire coat (gong power), lemon gives a sour vortex (crystal), rainbow gives Pinball Goo (slime) for 2 swings, soda fizz-blasts.
-- Splats are rate-limited (5 s cooldown, speed threshold). The feast window holds rebuild until the food is eaten or 4.5 s passes.
-- The Candy Vault opens after three bell strikes in 2.6 s. Every 6th regular clear brings the Wedding-Cake finale (0.38 s slow-mo, fireworks, 4-part encore).
-- Run 2 (2026-12-18): the ball ploughs through jellies into the stack in the same stroke. Stale swings
-  (nothing new felled) make the leftovers `topple()`: 1 at ≥50% down, 2 at ≥25%, 3 always, or 8 swings.
-  Heroes hatch at HATCH 0.26 m across the front; jellies under DODGE 0.8 scurry out of the ball lane, a
-  Kaiju can't. Growth ×1.17+ per snack; a jelly chunk-pops at most every 3 s and only on an outward swing.
-- NEAR 0.18 m sets, 15-layer pancakes, candy skyline; limb pool takes unit spheres only (badge bug).
-- Feel pass (Kas's Quest notes, 2026-12-18): the return keeps its momentum into an underdamped cradle
-  (`DOCK_W` 8, `DOCK_ZETA` .42) that overshoots home and hands leftover motion to the rest sway. Food
-  slows the ball only 5%/3%. `rope.js` is an 18-node verlet chain (taut when loaded, slack kicks on
-  release/impact/dock); crane.js lays the 36 links along it. Pull audio: low triangle groan under 700 Hz
-  (the old 520→4920 Hz saw whine is gone), a ratchet click per tenth of pull (game.js) with a ball gleam
-  and a pulse up the chain; release "vwoomp" falls 1500→260 Hz; 'dock' clunk.
-- Aim step (2026-12-18): raising the held hands (3 cm dead zone) winches the chain up to `LIFT_MAX` .4
-  (`p.lift`, `setLift`), so the swing runs higher; eases back at rest. Sight adds a strike-point ring.
+- Glass-local metres, +Z toward the room. Floor = E − 0.52. Counter 0.95 PW wide, Z −0.55 to −2.45.
+- Pivot (0, E − 0.39 + L, −0.68). Ball radius 0.12, HOME +0.28. Winch lift up to 0.4 (raise hands).
+- Jelly 0.24 m, boss 0.46 m. Perched jellies keep |x| ≤ ball limit + 0.32 on PW 0.6–2.8.
+- The plaque sits above the portal's top-left corner (room side, unstenciled). The win stars are recessed.
+- Stencil bit 0x80, ref 128, mask at renderOrder −90. Room parts are unstenciled and clip at z=0.
+- update() allocates nothing per frame. Audio starts on the first update().
 
 ## Verification
-- Timber 54/54 (`node --test src/games/timber/timber.test.mjs`, not in `npm test`), 30-min run clean, ≤30 draws. Not Quest-verified.
+- Timber 47/47 (`node --test src/games/timber/timber.test.mjs`; it is not in `npm test`).
+- 30-min bot run: 196 levels, peak 22 draws. Not Quest-verified.
+- The bot probe in /tmp aimed at jellies and cleared all 16 levels at PW 0.6, 1.4 and 2.6.
 
-## Next (Kas agreed 2026-12-18: Angry-Birds knockdown with levels)
-1. Kas tries the winch aim on Quest. 2. Levels: knock 1–3 small jellies off, stars by par swings,
-   saved level; cut bell, dial, medals, Kaiju, mini-pop, totem, lemon/rainbow. 3. Eight levels. Food art later.
+## Next
+1. Kas plays the levels on Quest: difficulty, par, readability, whether the boss is fun.
+2. Aiming feel (winch, sight) once the gameplay is settled.
+3. Food art quality (Kas: far below the jellies).

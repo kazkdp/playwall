@@ -37,7 +37,7 @@ export function pendulum(width, eye, height) {
     x: 0, y: restY, z: HOME, vx: 0, vz: 0, spin: 0, spinRate: 0,
     swayX: 0, swayZ: 0, swayVx: 0, swayVz: 0,
     hit: false, impactCooldown: 0, elapsed: 0, docking: false, cradled: false, dockSpeed: 0,
-    mutation: null, charges: 0, pending: null, bounces: 0, leg: 0, bounceX: 0, bounceZ: 0,
+    mutation: null, charges: 0, pending: null,
     anchorX: 0, anchorZ: HOME, heaveX: 0, heaveZ: 0,
     heldHands: 0, prog: 0, peakProg: 0, overcharged: false, meteor: false,
     weightDip: 0, flash: 0, rhythmStreak: 0, restTime: 0, swingsOnFortress: 0,
@@ -146,7 +146,7 @@ export function launch(p, vx, vz, strike) {
   p.swingsOnFortress++;
   p.phase = 'out';
   p.swayX = p.swayZ = p.swayVx = p.swayVz = 0;
-  p.bounces = p.leg = p.elapsed = p.impactCooldown = 0;
+  p.elapsed = p.impactCooldown = 0;
   p.hit = false;
 }
 
@@ -168,21 +168,19 @@ export function winch(p) {
   p.docking = !flying || p.z >= .14;
   p.cradled = false;
   p.vz = flying ? Math.max(0, p.vz) : 0;
-  if (!flying || p.bounces) p.vx = 0;
+  if (!flying) p.vx = 0;
   p.elapsed = 0;
 }
 
-const LEG = .19;
-export function ricochet(p, emit) {
-  if (p.phase !== 'out' || p.mutation !== 'slime' || p.bounces >= 3) return;
-  if (!p.bounces) p.bounceZ = p.z;
-  p.bounces++;
-  p.leg = 0;
-  p.bounceX = p.x;
-  p.vx = ((p.x > 0 ? -p.limit : p.limit) - p.x) / LEG;
-  p.vz = (FAR - p.bounceZ) / (3 * LEG);
-  spin(p, p.vx);
-  emit?.('boing', p, p.bounces);
+// Hard rock candy does not break: the ball clonks off it and swings home.
+export function rebound(p, x, z) {
+  if (p.phase !== 'out') return;
+  const vx = -.3 * p.vx, vz = .32 * Math.abs(p.vz);
+  p.x = x; p.z = z;
+  winch(p);
+  p.vx = vx; p.vz = vz;
+  p.y = flightY(p, p.z);
+  spin(p, -vx || 1);
 }
 
 // |r|² = L² implies r·a = -|v|². The constraint force is parallel
@@ -206,7 +204,7 @@ function swing(p, dt) {
   p.y = flightY(p, p.z);
 }
 
-export function step(p, dt, head, emit) {
+export function step(p, dt, head) {
   p.spin += p.spinRate * dt;
   p.spinRate *= Math.exp(-3.1 * dt);
   if (p.phase === 'rest' && p.lift > 0) setLift(p, p.lift * Math.exp(-2.2 * dt) - .0005);
@@ -223,20 +221,8 @@ export function step(p, dt, head, emit) {
   } else if (p.phase === 'out') {
     p.elapsed += dt;
     p.impactCooldown = Math.max(0, p.impactCooldown - dt);
-    if (p.bounces) {
-      p.leg = Math.min(LEG, p.leg + dt);
-      const target = p.bounceX > 0 ? -p.limit : p.limit;
-      p.x = p.bounceX + (target - p.bounceX) * p.leg / LEG;
-      p.z = p.bounceZ + (FAR - p.bounceZ) * (p.bounces - 1 + p.leg / LEG) / 3;
-      if (p.leg === LEG) {
-        if (p.bounces < 3) ricochet(p, emit);
-        else winch(p);
-      }
-    } else {
-      swing(p, dt);
-      if (Math.abs(p.x) >= p.limit) ricochet(p, emit);
-      if (!p.bounces && (p.z <= FAR || p.vz > 0 || p.elapsed > 1.9)) winch(p);
-    }
+    swing(p, dt);
+    if (p.z <= FAR || p.vz > 0 || p.elapsed > 1.9) winch(p);
   } else if (p.phase === 'return') {
     p.elapsed += dt;
     if (!p.docking) {
