@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { collapse, swept, HITSTOP, MAX_BLOCKS } from './collapse.js';
 import { controls } from './hands.js';
+import { moods } from './moods.js';
+import { deckMarks } from './effects.js';
 import { fortresses } from './fortresses.js';
 import { pendulum, hold, launch, step, protect, award, ricochet, HOME, FAR, STOP, RADIUS } from './pendulum.js';
 
@@ -481,10 +483,36 @@ test('the same cached GLBs survive exit during loading, a full rotation and re-e
   watch(painting);
   cache.set(new URL('./assets/sky-arc.webp', import.meta.url).href, painting);
   const manager = { loadGLTF: url => cache.get(url), loadTexture: url => cache.get(url) };
+  // Exercise CanvasTexture ownership too. The Node stand-in only implements
+  // the drawing calls used when creating the six maps.
+  const oldDocument = globalThis.document;
+  const context = new Proxy({}, { get: (target, key) => target[key] ?? (() => context) });
+  globalThis.document = { createElement: () => ({ getContext: () => context }) };
+  t.after(() => {
+    if (oldDocument === undefined) delete globalThis.document;
+    else globalThis.document = oldDocument;
+  });
+  function watchSession(group) {
+    const resources = new Set(), log = [];
+    group.traverse(o => {
+      const m = o.material;
+      if (m?.isShaderMaterial) resources.add(m);
+      if (m?.map?.isCanvasTexture) resources.add(m.map);
+      if (m?.uniforms?.painting) resources.add(m.uniforms.painting.value);
+    });
+    assert.equal([...resources].filter(x => x.isCanvasTexture).length, 6);
+    for (const r of resources) r.addEventListener('dispose', () => log.push(r));
+    return () => {
+      assert.equal(log.length, resources.size);
+      assert.equal(new Set(log).size, resources.size);
+    };
+  }
   const ctx = { group: new Group(), PW: 1.8, PH: 1.65, room: { glassZ: -.018 } };
   const aborted = game.create(ctx, manager);
+  const checkAborted = watchSession(ctx.group);
   aborted.dispose();
   await aborted.loading;
+  checkAborted();
   assert.ok(!aborted.ready && !ctx.group.children.length);
   const counts = [];
   for (let enter = 0; enter < 2; enter++) {
@@ -492,6 +520,7 @@ test('the same cached GLBs survive exit during loading, a full rotation and re-e
     assert.equal(pod.ready, false);
     await pod.loading;
     assert.ok(pod.ready);
+    const checkDisposal = watchSession(ctx.group);
     const frame = (hands = []) => pod.update(.01, 0, [], hands);
     frame();
     const source = cache.get(new URL('./assets/TimberHeroKit.glb', import.meta.url).href)
@@ -508,11 +537,7 @@ test('the same cached GLBs survive exit during loading, a full rotation and re-e
       const seen = new Set(), bell = pod.state.bell;
       for (let i = 0; i < 6; i++) {
         seen.add(pod.state.fortress);
-        let count = 0;
-        ctx.group.traverseVisible(o => {
-          if (o.isMesh && (!o.isInstancedMesh || o.count)) count++;
-        });
-        counts.push(count);
+        counts.push(batches(ctx.group));
         frame([hand(bell.x, .417, false, bell.y)]);
         frame([hand(bell.x, .342, false, bell.y)]);
         assert.ok(pod.state.rebuilding);
@@ -522,9 +547,179 @@ test('the same cached GLBs survive exit during loading, a full rotation and re-e
       assert.equal(pod.state.fortress, 'Domino Viaduct');
     }
     pod.dispose();
+    checkDisposal();
     assert.ok(released);
     assert.deepEqual(disposed, []);
     assert.equal(ctx.group.children.length, 0);
   }
+  assert.ok(Math.max(...counts) <= 31);
   t.diagnostic('Idle visible mesh batches in rotation order, before culling = ' + counts.join(', '));
+});
+
+function batches(group) {
+  let count = 0;
+  group.traverseVisible(o => {
+    if (!o.isMesh || (o.isInstancedMesh && !o.count)) return;
+    assert.ok(!o.isInstancedMesh || o.count <= o.instanceMatrix.count);
+    count += o.material.transparent && o.material.side === 2 && !o.material.forceSinglePass ? 2 : 1;
+  });
+  return count;
+}
+
+test('the left medallion cycles all four moods, latches on contact and never resets the set', async () => {
+  const { Group } = await import('three');
+  const { default: game } = await import('./game.js');
+  const group = new Group(), pod = game.create({ PW: 1.8, PH: 1.5, group, room: { glassZ: -.018 } });
+  const { dial, bell } = pod.state;
+  near(dial.x, -bell.x); near(dial.y, bell.y); near(dial.z, .28);
+  const frame = (hands = []) => pod.update(.01, 0, [], hands);
+  const tap = () => {
+    frame([hand(dial.x, .41, false, dial.y)]);
+    frame([hand(dial.x, .368, false, dial.y)]);
+  };
+  const sky = pod.warmMaterials.find(m => m.uniforms?.painting).uniforms;
+  frame();
+  assert.equal(pod.state.mood, 'Morning Gold');
+  for (const name of ['High Noon Azure', 'Sunset Amber', 'Starlit Lantern Twilight', 'Morning Gold']) {
+    const oldMist = sky.uMist.value.clone(), night = sky.uNight.value;
+    tap();
+    assert.equal(pod.state.mood, name);
+    tap();
+    assert.equal(pod.state.mood, name);
+    for (let j = 0; j < 77; j++) frame();
+    const midMist = sky.uMist.value.clone();
+    near(sky.uNight.value, (night + (name === 'Starlit Lantern Twilight' ? 1 : 0)) / 2);
+    for (let j = 0; j < 80; j++) frame();
+    for (const key of ['r', 'g', 'b']) near(midMist[key], (oldMist[key] + sky.uMist.value[key]) / 2);
+    for (const { value } of Object.values(sky)) {
+      if (value?.isColor) assert.ok(value.toArray().every(Number.isFinite));
+      else if (value !== null) assert.ok(Number.isFinite(value));
+    }
+    assert.equal(pod.state.fortress, 'Domino Viaduct');
+    assert.equal(pod.state.ball.phase, 'rest');
+  }
+  pod.dispose();
+});
+
+test('three clears advance the light unless pinned and a second dial tap blends from the live sky', () => {
+  const m = moods();
+  m.clear(2);
+  assert.equal(m.index, 0);
+  m.clear(3);
+  assert.equal(m.index, 1);
+  m.update(.78);
+  const mist = m.uniforms.uMist.value.clone();
+  m.dial();
+  m.update(0);
+  assert.deepEqual(m.uniforms.uMist.value, mist);
+  m.update(10);
+  m.clear(6);
+  assert.equal(m.index, 2);
+  m.update(36);
+  m.clear(9);
+  assert.equal(m.index, 3);
+});
+
+test('one glancing brush nudges both axes, stays out of strike mode and damps to rest', () => {
+  const p = pendulum(1.8, .3, 1.5), pads = input(), events = [];
+  for (let i = 0; i < 13; i++) {
+    const sample = hand(-.232 + i * .011, .43 - i * .004);
+    sample.shape.curl = .78;
+    const action = pads.update(p, [sample], .02, head);
+    if (action) events.push(action);
+    step(p, .02, head);
+  }
+  assert.deepEqual(events, ['nudge']);
+  assert.ok(p.swayX > .01 && p.swayZ < 0 && p.x > p.tx);
+  for (let i = 0; i < 420; i++) step(p, .01, head);
+  assert.equal(p.phase, 'rest');
+  assert.ok(Math.hypot(p.swayX, p.swayZ, p.swayVx, p.swayVz) < .0002);
+});
+
+test('bank follows a drag and reverses with each ricochet, then residual return motion decays', () => {
+  const p = pendulum(1.8, .3, 1.5);
+  hold(p, -.28, .16, .03, head);
+  assert.ok(p.bank > 0 && p.bank <= .42);
+  award(p, 'slime');
+  launch(p, 0, -1, false);
+  for (let i = 0; i < 21; i++) step(p, .01, head);
+  ricochet(p);
+  let min = 0, max = 0;
+  for (let i = 0; i < 175 && p.phase !== 'rest'; i++) {
+    const old = p.bank;
+    step(p, .01, head);
+    assert.ok(Math.abs(p.bank) <= .420001 && Math.abs(p.tx) <= p.limit);
+    assert.ok(Math.abs(old - p.bank) < .16);
+    min = Math.min(min, p.bank); max = Math.max(max, p.bank);
+  }
+  assert.ok(min < -.2 && max > .2 && p.spin !== 0);
+  assert.equal(p.phase, 'rest');
+  assert.ok(p.swayVz > 0);
+  for (let i = 0; i < 420; i++) step(p, .01, head);
+  assert.ok(Math.abs(p.bank) < .0001 && Math.abs(p.swayZ) < .0001);
+});
+
+test('a collision stamps a bounded deck pool once per event and a rebuild fades it clean', async () => {
+  const { Group } = await import('three');
+  const root = new Group(), marks = deckMarks(root, 0, 1);
+  const mesh = root.getObjectByName('DeckMarks');
+  const c = collapse([brick(0, .05, -1, 'keg'), brick(.16, .05, -1, 'slime')], 1, 0, marks.event);
+  hit(c, 0, .05, -1);
+  for (let i = 0; i < 25; i++) c.step(.01);
+  assert.ok(c.blocks[0].gone && c.blocks[1].awake);
+  assert.equal(mesh.count, 2);
+  marks.event('impact', c.blocks[0], true);
+  marks.event('impact', c.blocks[0], false);
+  assert.equal(mesh.count, 3);
+  for (let i = 0; i < 24; i++) marks.event('boing', c.blocks[1]);
+  assert.equal(mesh.count, 20);
+  marks.reset();
+  marks.update(.24);
+  near(mesh.material.opacity, .5);
+  marks.update(.25);
+  assert.ok(!mesh.visible && !mesh.count);
+  marks.event('boing', c.blocks[1]);
+  assert.ok(mesh.visible && mesh.count === 1 && mesh.material.opacity === 1);
+  mesh.dispose(); mesh.material.dispose(); mesh.geometry.dispose();
+});
+
+test('six-set hand sequence stays under the draw budget through powered swings and rebuilds', async t => {
+  const { Group } = await import('three');
+  const { default: game } = await import('./game.js');
+  const group = new Group(), player = new Group();
+  player.position.z = 1.15;
+  const pod = game.create({ PW: 1.8, PH: 1.6, group, head: player });
+  const { state } = pod, p = state.ball, marks = group.getObjectByName('DeckMarks');
+  let peak = 0, stamped = false;
+  function frame(sample) {
+    pod.update(1 / 90, 0, [], sample ? [sample] : []);
+    peak = Math.max(peak, batches(group));
+    if (marks.visible) stamped = true;
+  }
+  frame();
+  const powers = new Set();
+  for (let i = 0; i < 6; i++) {
+    const name = state.fortress;
+    for (const dx of [0, .46, -.46, .22, -.22]) {
+      const start = p.x;
+      frame(hand(start, p.z, true, -.31));
+      assert.equal(p.phase, 'held');
+      for (let j = 1; j <= 32; j++) frame(hand(start + (dx - start) * j / 32, .36 + .009 * j, true, -.31));
+      frame(hand(dx, .648, false, -.31));
+      if (p.mutation) powers.add(p.mutation);
+      for (let j = 0; j < 240 && name === state.fortress; j++) frame();
+      if (name !== state.fortress) break;
+    }
+    assert.equal(state.demolished, i + 1);
+    for (let j = 0; j < 150; j++) frame();
+    assert.equal(marks.count, 0);
+  }
+  assert.ok(stamped);
+  assert.equal(powers.size, 3);
+  assert.equal(state.mood, 'Sunset Amber');
+  for (let j = 0; j < 910; j++) frame();
+  const idle = batches(group);
+  t.diagnostic('Visible draws before culling, peak ' + peak + ', idle with crown and flag ' + idle);
+  assert.ok(peak <= 38 && idle <= 31);
+  pod.dispose();
 });

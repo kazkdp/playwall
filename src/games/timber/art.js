@@ -65,6 +65,7 @@ export function paint() {
   }
   return {
     add,
+    get vertexCount() { return pos.length / 3; },
     box(color, ...args) { add(new T.BoxGeometry(), color, ...args); },
     soft(color, ...args) { add(roundedBox(), color, ...args); },
     oval(color, ...args) { add(new T.SphereGeometry(.5, 12, 8), color, ...args); },

@@ -82,6 +82,18 @@ export function foley() {
   function play(event, value = 0, kind) {
     if (!ctx) return;
     switch (event) {
+      case 'dial':
+        for (let i = 0; i < 4; i++) {
+          note(noise, 1950 - 150 * i, 720, .078, .031, i * .047);
+          note(tones, 630 + 90 * i, 412, .061, .052, i * .047);
+        }
+        note(metal, 988, 984, .106, .94, .19);
+        note(tones, 1480, 1480, .079, .85, .212);
+        break;
+      case 'nudge':
+        note(metal, 494, 472, .048, .26);
+        note(tones, 1056, 1033, .034, .15);
+        break;
       case 'glass': {
         const f = PENTA[value % 5] * 2;
         note(tones, f, f * 1.005, .089, .42);

@@ -11,6 +11,7 @@ export function pendulum(width, baseEyeY, height) {
   return {
     limit, pivotY, chain, restY, phase: 'rest',
     x: 0, y: restY, z: HOME, tx: 0, tz: HOME,
+    swayX: 0, swayZ: 0, swayVx: 0, swayVz: 0, bank: 0, spin: 0, spinRate: 0,
     vx: 0, vz: 0, tension: 0, light: false, hit: false, impactCooldown: 0, elapsed: 0,
     fromZ: HOME, fromX: 0, fromRail: HOME, duration: 0,
     mutation: null, charges: 0, pending: null, bounces: 0, leg: 0, bounceX: 0, bounceZ: 0,
@@ -37,24 +38,50 @@ export function flightY(p, z, pivot = rail(z)) {
   return p.restY + p.chain - Math.sqrt(Math.max(.01, p.chain * p.chain - d * d));
 }
 
-function hang(p, head) {
+export function nudge(p, vx, vz) {
+  if (p.phase !== 'rest') return;
+  p.swayVx = clamp(p.swayVx + vx * .34, -.34, .34);
+  p.swayVz = clamp(p.swayVz + vz * .34, -.34, .34);
+}
+
+export function spin(p, direction) {
+  p.spinRate = (direction < 0 ? -1 : 1) * Math.min(8, 3.8 + Math.abs(direction));
+}
+
+function hang(p, head, dt, lateral) {
   p.y = flightY(p, p.z, p.tz);
+  const drop = Math.max(.08, p.pivotY - p.y);
+  if (p.phase === 'rest') {
+    p.y += p.swayX * p.swayX / (2 * p.chain);
+    p.bank = Math.atan2(p.x - p.tx, drop);
+  } else {
+    // The suspension leads the mass. Keep the authored firing lane exact
+    // and let the bank flatten against a trolley stop.
+    const target = clamp(-lateral * .19, -.42, .42);
+    p.bank += (target - p.bank) * (1 - Math.exp(-13 * dt));
+    p.tx = clamp(p.x - drop * Math.tan(p.bank), -p.limit, p.limit);
+    p.bank = Math.atan2(p.x - p.tx, drop);
+  }
+  p.spin += p.spinRate * dt;
+  p.spinRate *= Math.exp(-3.1 * dt);
   protect(p, head);
 }
 
 export function hold(p, x, pull, dt, head) {
   p.phase = 'held';
   const k = 1 - Math.exp(-23 * dt);
-  p.tx += (clamp(x, -p.limit, p.limit) - p.tx) * k;
-  p.x = p.tx;
+  const dx = (clamp(x, -p.limit, p.limit) - p.x) * k;
+  p.x += dx;
+  p.swayX = p.swayZ = p.swayVx = p.swayVz = 0;
   // Keep the pull signal even when the safety envelope limits actual travel.
   p.tension += (clamp(pull / .32, 0, 1) - p.tension) * k;
   p.z = HOME + .32 * p.tension;
-  hang(p, head);
+  hang(p, head, dt, dx / Math.max(.001, dt));
 }
 
 export function launch(p, vx, vz, strike) {
   p.phase = 'out';
+  p.swayX = p.swayZ = p.swayVx = p.swayVz = 0;
   p.bounces = p.leg = 0;
   p.elapsed = 0;
   p.hit = false;
@@ -96,16 +123,23 @@ export function ricochet(p, emit) {
   p.bounceX = p.x;
   p.vx = ((p.x > 0 ? -p.limit : p.limit) - p.x) / LEG;
   p.vz = (FAR - p.bounceZ) / (3 * LEG);
+  spin(p, p.vx);
   emit?.('boing', p, p.bounces);
 }
 
 export function step(p, dt, head, emit) {
+  const startX = p.x;
   if (p.phase === 'rest') {
     const delta = head.x - p.tx;
     const follow = head.x - clamp(delta, -.14, .14);
     p.tx += (clamp(follow, -p.limit, p.limit) - p.tx) * (1 - Math.exp(-4 * dt));
-    p.x = p.tx;
-    p.z = HOME;
+    const gravity = 9.81 / p.chain, decay = Math.exp(-3.9 * dt);
+    p.swayVx = (p.swayVx - gravity * p.swayX * dt) * decay;
+    p.swayVz = (p.swayVz - gravity * p.swayZ * dt) * decay;
+    p.swayX = clamp(p.swayX + p.swayVx * dt, -.061, .061);
+    p.swayZ = clamp(p.swayZ + p.swayVz * dt, -.061, .061);
+    p.x = clamp(p.tx + p.swayX, -p.limit, p.limit);
+    p.z = HOME + p.swayZ;
   } else if (p.phase === 'out') {
     p.elapsed += dt;
     p.impactCooldown = Math.max(0, p.impactCooldown - dt);
@@ -113,7 +147,7 @@ export function step(p, dt, head, emit) {
       // Three bounded sweeps, even on a wide wall or a late first contact.
       p.leg = Math.min(LEG, p.leg + dt);
       const target = p.bounceX > 0 ? -p.limit : p.limit;
-      p.x = p.tx = p.bounceX + (target - p.bounceX) * p.leg / LEG;
+      p.x = p.bounceX + (target - p.bounceX) * p.leg / LEG;
       p.z = p.bounceZ + (FAR - p.bounceZ) * (p.bounces - 1 + p.leg / LEG) / 3;
       p.tz = rail(p.z);
       if (p.leg === LEG) {
@@ -124,7 +158,7 @@ export function step(p, dt, head, emit) {
       const d = clamp(p.z - p.tz, -.5, .5);
       p.vz += (-9.81 * d / p.chain - .42 * p.vz) * dt;
       p.z = Math.max(FAR, p.z + p.vz * dt);
-      p.x = p.tx = clamp(p.x + p.vx * dt, -p.limit, p.limit);
+      p.x = clamp(p.x + p.vx * dt, -p.limit, p.limit);
       p.tz = rail(p.z);
       if (Math.abs(p.x) >= p.limit && p.vx * p.x > 0) ricochet(p, emit);
       if (!p.bounces && (p.z <= FAR || p.vz > -.35 || p.elapsed > 1.25)) winch(p);
@@ -144,11 +178,13 @@ export function step(p, dt, head, emit) {
     }
     p.tz = p.fromRail + (HOME - p.fromRail) * u;
     p.z = p.fromZ + (HOME - p.fromZ) * u;
-    p.x = p.tx = p.fromX;
+    p.x = p.fromX;
     if (t === 1) {
       p.phase = 'rest';
+      p.tx = p.x;
       p.z = p.tz = HOME;
+      p.swayVz = p.light ? .058 : .082;
     }
   }
-  hang(p, head);
+  hang(p, head, dt, (p.x - startX) / Math.max(.001, dt));
 }

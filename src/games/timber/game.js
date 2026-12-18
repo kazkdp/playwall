@@ -1,5 +1,5 @@
 import { DirectionalLight, Group, HemisphereLight, Vector3 } from 'three';
-import { pendulum, protect, step, winch, award, ricochet, RADIUS } from './pendulum.js';
+import { pendulum, protect, step, winch, award, ricochet, spin, RADIUS } from './pendulum.js';
 import { controls } from './hands.js';
 import { collapse, HITSTOP } from './collapse.js';
 import { fortresses } from './fortresses.js';
@@ -12,6 +12,8 @@ import { foley } from './audio.js';
 import { handPunch } from './hand-punch.js';
 import { disposeArt } from './art.js';
 import { bindBakery, loadBakery } from './bakery.js';
+import { moods } from './moods.js';
+import { gouache } from './finishes.js';
 
 // Sweeps still wake every block. Only the first contact freezes the swing.
 export function impact(p, speed, event) {
@@ -20,7 +22,8 @@ export function impact(p, speed, event) {
   p.hit = true;
   p.impactCooldown = .09;
   p.vz *= primary ? .91 : .94;
-  event('impact', p, primary ? speed : speed * .85);
+  spin(p, p.vx || -p.x || 1);
+  event('impact', p, primary ? speed : speed * .85, primary);
   return primary ? HITSTOP : 0;
 }
 
@@ -45,7 +48,9 @@ export default {
     protect(p, eye);
     // Bracket reaches inboard of the home ring's 22 cm input exclusion.
     const bell = new Vector3(Math.max(.17, PW * .5 - .21), baseEyeY - .37, .28);
-    const hands = controls(root.position.z, bell);
+    const dial = new Vector3(-bell.x, bell.y, bell.z);
+    const hands = controls(root.position.z, bell, dial);
+    const mood = moods(), grain = gouache('timber');
     const cutout = handPunch(world), audio = foley();
     const sky = new HemisphereLight(0xfff4d6, 0x9b6446, .85);
     const sun = new DirectionalLight(0xfff1cc, .95);
@@ -53,13 +58,13 @@ export default {
     sun.castShadow = false;
     root.add(sky, sun, sun.target);
     let kit, drift, gantry, crew, disposed = false, ready = false;
-    const draw = toys(root, floor), fx = effects(root, floor);
+    const draw = toys(root, floor, mood, grain), fx = effects(root, floor, PW * .475);
     const warmMaterials = [cutout.material];
     function bind(assets) {
       if (disposed) return;
       kit = bindBakery(assets);
-      drift = canyon(root, PW, PH, baseEyeY, floor, kit);
-      gantry = crane(root, PW, PH, floor, p, bell, kit);
+      drift = canyon(root, PW, PH, baseEyeY, floor, kit, mood);
+      gantry = crane(root, PW, PH, floor, p, bell, dial, kit, mood, grain);
       crew = brikkins(root, floor, PW, audio, kit);
       const materials = new Set();
       root.traverse(o => { if (o.material) materials.add(o.material); });
@@ -72,12 +77,12 @@ export default {
       if (!disposed) console.error('TIMBER! could not bind the bakery assets', error);
     });
 
-    function event(type, block, value) {
+    function event(type, block, value, primary) {
       if (type === 'pickup') award(p, block.kind);
       if (type === 'pop') gantry.recoil();
       if (type === 'boing') gantry.boing();
       audio.play(type, value, block.kind);
-      fx.event(type, block, value);
+      fx.event(type, block, value, primary);
     }
 
     const sets = fortresses(PW, floor);
@@ -87,7 +92,8 @@ export default {
     let started = false, time = 0, idle = 0, demolished = 0;
     const prev = new Vector3();
     const state = {
-      ball: p, baseEyeY, bell,
+      ball: p, baseEyeY, bell, dial,
+      get mood() { return mood.name; },
       get fortress() { return sets[index].name; },
       get fallen() { return scene.fallen; },
       get demolished() { return demolished; },
@@ -99,6 +105,7 @@ export default {
       scene = scenes[index];
       scene.reset();
       crew.reset();
+      fx.reset();
       if (p.phase === 'out' || p.phase === 'held') winch(p);
       age = finale = freeze = idle = 0;
     }
@@ -130,6 +137,7 @@ export default {
         if (scene.cleared) {
           if (!finale) {
             demolished++;
+            mood.clear(demolished);
             gantry.clear();
             audio.play('clear');
           }
@@ -159,6 +167,7 @@ export default {
         const action = hands.update(p, tracked, dt, eye, age < BUILD);
         if (action || p.phase === 'held') idle = 0;
         if (action) audio.play(action);
+        if (action === 'dial') mood.dial();
         if (action === 'bell') {
           gantry.ring();
           rebuild();
@@ -169,9 +178,13 @@ export default {
           if (Math.floor(age * 5) !== before) audio.play('build', before);
         }
         simulate(Math.min(.08, dt));
+        mood.update(dt);
+        sun.color.copy(mood.sun);
+        sky.color.copy(mood.sky);
+        sky.groundColor.copy(mood.ground);
         audio.update(dt, p.tension, Math.hypot(p.tx - oldX, p.tz - oldZ) / Math.max(.001, dt),
           p.phase === 'out' && p.mutation === 'crystal');
-        drift(time);
+        drift();
         gantry.update(dt, time);
         draw(scene.blocks, age, time);
         crew.update(dt, time, idle, p.tension > .035, eye, scene, sets[index].seats, age);

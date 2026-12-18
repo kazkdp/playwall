@@ -1,4 +1,4 @@
-import { hold, launch, winch } from './pendulum.js';
+import { hold, launch, winch, nudge } from './pendulum.js';
 
 // IWSDK's grab pointer needs a pinch in 7 cm. Here a scoop or slap needs
 // palm position, direction and speed, supplied by PlaySystem.handShape.
@@ -7,7 +7,7 @@ function sample() {
   return { seen: false, tracked: false, inside: false, bell: false, held: false,
     pinched: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0,
     times: new Float64Array(SAMPLES), speeds: new Float64Array(SAMPLES), cursor: 0,
-    startX: 0, startZ: 0, offset: 0, dwell: 0, grace: 0, spent: false };
+    startX: 0, startZ: 0, offset: 0, dwell: 0, grace: 0, spent: false, dial: false, brushed: false };
 }
 
 // Keep the whole short window so a second peak survives when the first expires.
@@ -19,16 +19,17 @@ function releaseVz(a, now) {
   return maxForwardVz;
 }
 
-export function controls(glassZ, bell) {
+export function controls(glassZ, bell, dial = { x: -bell.x, y: bell.y, z: bell.z }) {
   const pads = [sample(), sample()];
-  let cooldown = 0, now = 0;
+  let cooldown = 0, dialWait = 0, now = 0;
   return {
     update(p, hands, dt, head, rebuilding = false) {
       now += dt;
       const alpha = 1 - Math.exp(-24 * dt);
       cooldown -= dt;
+      dialWait -= dt;
       let count = 0, releases = 0, x = 0, pull = 0, vx = 0, vz = 0;
-      let strike = null, ring = false;
+      let strike = null, brush = null, ring = false, tap = false;
       pads[0].seen = pads[1].seen = false;
       for (let i = 0; i < hands.length; i++) {
         const h = hands[i], shape = h.shape;
@@ -49,6 +50,7 @@ export function controls(glassZ, bell) {
         a.x = q.x; a.y = q.y; a.z = z;
         const speed = Math.hypot(a.vx, a.vy, a.vz);
         const db = Math.hypot(a.x - bell.x, a.y - bell.y, z - bell.z);
+        const dd = Math.hypot(a.x - dial.x, a.y - dial.y, z - dial.z);
         const d = Math.hypot(a.x - p.x, a.y - p.y, z - p.z);
         const pinch = h.active || shape.pinch > (a.pinched ? .43 : .72);
         const open = shape.curl < .55;
@@ -56,13 +58,18 @@ export function controls(glassZ, bell) {
           shape.normal.x * (p.x - a.x) + shape.normal.z * (p.z - z) > .035);
         if (db < .135 && !a.bell && speed > .36 && !a.held && cooldown <= 0) ring = true;
         a.bell = db < .16 && (a.bell || db < .135);
-        // Leave the bell live, but don't spend a shot on a rising set.
-        if (rebuilding) {
+        if (dd < .135 && !a.dial && speed > .30 && !a.held && dialWait <= 0) tap = true;
+        a.dial = dd < .16 && (a.dial || dd < .135);
+        // Keep both post controls live while the set rises.
+        if (rebuilding || (!a.held && (a.bell || a.dial))) {
           a.held = a.inside = a.pinched = a.spent = false;
           a.dwell = a.grace = 0;
           continue;
         }
         if (d > .31 || (!pinch && !cradle)) a.spent = false;
+        if (d > .255) a.brushed = false;
+        if (!a.brushed && p.phase === 'rest' && d <= .22 && !pinch && !a.held &&
+            !a.spent && speed >= .18 && speed <= 1.05) brush = a;
         const returning = p.phase === 'return' && p.z >= .16;
         if ((p.phase === 'rest' || returning) && !a.inside && d <= .30 && !pinch && !a.spent &&
             approaching && speed > 1.05 && a.vz < -.55 && (open || shape.curl > .66) &&
@@ -108,6 +115,7 @@ export function controls(glassZ, bell) {
         const a = pads[i];
         if (!a.seen) {
           a.tracked = a.held = a.inside = a.bell = a.spent = a.pinched = false;
+          a.dial = a.brushed = false;
           a.dwell = 0;
         }
       }
@@ -115,11 +123,25 @@ export function controls(glassZ, bell) {
         cooldown = .55;
         return 'bell';
       }
+      if (tap) {
+        dialWait = .55;
+        return 'dial';
+      }
       if (strike) {
         launch(p, strike.vx, strike.vz, true);
         return 'clang';
       }
       if (count) hold(p, x / count, pull / count, dt, head);
+      else if (brush) {
+        brush.brushed = true;
+        // A vertical graze rolls off the side of the bob into the horizontal plane.
+        if (Math.hypot(brush.vx, brush.vz) < .06) {
+          const dx = p.x - brush.x, dz = p.z - brush.z;
+          const scale = .6 * Math.abs(brush.vy) / Math.max(.04, Math.hypot(dx, dz));
+          nudge(p, dx * scale, (dx || dz ? dz : -.04) * scale);
+        } else nudge(p, brush.vx, brush.vz);
+        return 'nudge';
+      }
       else if (p.phase === 'held') {
         if (releases) {
           launch(p, vx / releases, vz / releases, false);

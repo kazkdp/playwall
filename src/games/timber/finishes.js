@@ -3,7 +3,8 @@ import { finish } from './art.js';
 
 // Neutral brushwork takes the instance tint of each piece. Enamel and
 // crystal carry their own pigment. The grain stays put across rebuilds.
-function gouache(kind) {
+export function gouache(kind) {
+  if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 256;
   const g = canvas.getContext('2d');
@@ -55,9 +56,10 @@ function gouache(kind) {
       }
     }
   } else if (kind === 'domino') {
-    g.fillStyle = '#fff0c8'; g.fillRect(0, 0, 256, 256);
-    stroke(11, 9, 234, 238, 18, '#b66533', 10);
-    stroke(23, 18, 210, 220, 15, '#ffbd54', 4);
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, 256, 256);
+    stroke(7, 7, 242, 242, 18, '#bdc5cf', 5);
+    g.fillStyle = '#fff0c8'; g.fillRect(29, 27, 198, 202);
+    stroke(27, 25, 202, 206, 10, '#a88861', 4);
     g.fillStyle = '#af602e'; g.fillRect(26, 126, 204, 4);
     for (const [x, y] of [[75, 50], [181, 96], [75, 163], [128, 188], [181, 214]]) {
       g.beginPath(); g.ellipse(x, y, 22, 13, 0, 0, Math.PI * 2);
@@ -84,26 +86,82 @@ function gouache(kind) {
   return texture;
 }
 
-export function blockFinish(kind) {
-  const m = finish(kind === 'gong' || kind === 'sunbell' ? .3 : .09);
-  const crystal = kind === 'crystal';
-  if (typeof document !== 'undefined' && ['timber', 'stone', 'domino', 'roof', 'crystal'].includes(kind)) {
-    m.map = gouache(kind);
-  }
-  m.customProgramCacheKey = () => crystal ? 'timber-quartz' : 'timber-gouache';
+// Select the green vertex paint only, leaving the wood and hoops rigid.
+// The same deformation works in the vat's unit box and on the 12 cm ball.
+const gooVertex = `
+  vGoo = 0.;
+  #ifdef USE_COLOR
+    vGoo = smoothstep(.04, .21, color.g - color.r);
+  #endif
+  vGel = position * GEL_SCALE;
+  float flow = sin(12. * vGel.x + uTime * 2.3) * cos(9. * vGel.z - uTime * 2.);
+  transformed += normal * (vGoo * .019 / GEL_SCALE) * (flow + .53 * sin(13.*vGel.y + uTime*3.));
+`;
+const gooFragment = `
+  if (vGoo > .01) {
+    vec2 cell = vec2(vGel.x + .39 * vGel.z, vGel.y) * 12.;
+    cell.y -= uTime * 1.45 + sin(cell.x * .8 + uTime) * .21;
+    float seed = fract(dot(floor(cell), vec2(.7321,.2576)));
+    float r = length(fract(cell) - .5);
+    float bubble = (1.-smoothstep(.078,.2,r)) * step(.59,seed);
+    float wet = pow(max(0.,dot(reflect(-normalize(vViewPosition),normal),normalize(vec3(-.4,.8,.5)))),22.);
+    outgoingLight += vGoo * (vec3(.55,1.,.16) * (.75*bubble + .28*edge) +
+      vec3(.9,1.,.82) * (wet + .55*edge*edge));
+  }`;
+const prism = `
+  float phase = 5.6 * edge + uTime * 2.1 + normal.y * 4.;
+  vec3 film = mix(vec3(.035,1.,.97), vec3(.71,.245,1.), .5 + .5 * sin(phase));
+  float pulse = .5 + .5 * sin(uTime * 3.6 + 2. * vQuarryDepth);
+  outgoingLight += film * (.08 + 1.3 * edge) + vec3(.015,.87,.95) *
+    (.11 + .08 * pulse + uNight * (.22 + .31 * pulse));`;
+
+export function blockFinish(kind, mood, recessed = true, grain = null) {
+  const frame = kind === 'frame', coating = kind === 'coating';
+  const goo = kind === 'slime' || coating, crystal = kind === 'crystal';
+  const m = finish(frame || kind === 'gong' || kind === 'sunbell' ? .3 : .09, recessed);
+  if (frame || kind === 'timber') m.map = grain;
+  else if (['stone', 'domino', 'roof', 'crystal'].includes(kind)) m.map = gouache(kind);
+  if (goo) m.roughness = .23;
+  if (kind === 'keg') m.emissive.setHex(0x120500);
+  const key = frame || crystal || goo || kind === 'domino' || kind === 'keg' ? kind : 'gouache';
+  m.customProgramCacheKey = () => 'timber-' + key;
   m.onBeforeCompile = shader => {
-    shader.vertexShader = 'varying float vQuarryDepth;\n' + shader.vertexShader.replace(
+    Object.assign(shader.uniforms, mood.uniforms);
+    const shared = 'uniform float uTime; varying float vQuarryDepth;\n' +
+      (goo ? 'varying float vGoo; varying vec3 vGel;\n' : '');
+    shader.vertexShader = shared + shader.vertexShader.replace(
       '#include <begin_vertex>', `#include <begin_vertex>
       #ifdef USE_INSTANCING
         vQuarryDepth = -instanceMatrix[3].z;
       #else
         vQuarryDepth = 0.;
-      #endif`);
-    shader.fragmentShader = 'varying float vQuarryDepth;\n' + shader.fragmentShader.replace(
-      '#include <opaque_fragment>', `
+      #endif
+      ${goo ? gooVertex.replaceAll('GEL_SCALE', coating ? '4.17' : '1.') : ''}`);
+    if (kind === 'domino' || frame) {
+      // Instance tint paints the enamel border. Preserve the cream centre
+      // and pips. Only the oak pieces of the merged gantry take the grain.
+      shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
+        #if defined(USE_MAP) && defined(USE_COLOR)
+          ${frame ? `float wood = step(.20, vColor.r) * (1.-step(.154,vColor.g));
+            diffuseColor.rgb = vColor.rgb * mix(vec3(1.), diffuseColor.rgb, wood);` :
+          `vec2 border = abs(vMapUv - .5);
+            float trim = smoothstep(.38,.406,max(border.x,border.y));
+            diffuseColor.rgb *= mix(vec3(1.),vColor.rgb,trim);`}
+        #else
+          #include <color_fragment>
+        #endif`);
+    }
+    shader.fragmentShader = shared + 'uniform float uNight; uniform vec3 uRim, uMist;\n' +
+      shader.fragmentShader.replace('#include <opaque_fragment>', `
       float edge = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 2.);
-      outgoingLight += ${crystal ? 'vec3(.05,.95,1.) * (.16 + edge)' : 'vec3(1.,.65,.28) * edge * .13'};
-      outgoingLight = mix(outgoingLight, vec3(1.,.791,.479), smoothstep(2.,4.3,vQuarryDepth)*.52);
+      outgoingLight += diffuseColor.rgb * ${frame ? '.33' : '.13'};
+      outgoingLight += uRim * edge * (.14 + .23 * max(0.,uRim.r-uRim.g));
+      ${crystal ? prism : goo ? gooFragment : ''}
+      ${kind === 'keg' ? `
+      #ifdef USE_COLOR
+        outgoingLight += vColor.rgb * max(0., vColor.r - 1.) * .38;
+      #endif` : ''}
+      outgoingLight = mix(outgoingLight, uMist, smoothstep(2.,4.3,vQuarryDepth)*.52);
       #include <opaque_fragment>`);
   };
   return m;

@@ -1,11 +1,88 @@
 import * as T from 'three';
-import { finish, paint, pool } from './art.js';
+import { finish, paint, pool, windowed } from './art.js';
 import { FAR, flightY, RADIUS } from './pendulum.js';
 
 const COLORS = [0xffce45, 0xff7452, 0xfffac2, 0x21dac5, 0x82aaff];
 const SIZE = 152;
 
-export function effects(root, floor) {
+function brush() {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const g = canvas.getContext('2d');
+  const wash = g.createRadialGradient(64, 64, 4, 64, 64, 60);
+  wash.addColorStop(0, '#ffffffff');
+  wash.addColorStop(.58, '#fffffff0');
+  wash.addColorStop(1, '#ffffff00');
+  g.fillStyle = wash;
+  g.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 63; i++) {
+    const a = i * 2.4, r = 34 + i * 17 % 26;
+    g.fillStyle = i % 3 ? '#ffffffa6' : '#ffffff68';
+    g.beginPath();
+    g.ellipse(64 + Math.cos(a) * r, 64 + Math.sin(a) * r,
+      Math.min(63 - r, 3 + i % 13), 1 + (i % 4), a, 0, Math.PI * 2);
+    g.fill();
+  }
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  return map;
+}
+
+// One brush and one draw. RGB selects ember, slime or dust respectively.
+export function deckMarks(root, floor, halfWidth) {
+  const mat = windowed(new T.MeshBasicMaterial({
+    map: brush(), transparent: true, depthWrite: false, toneMapped: false,
+  }));
+  mat.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
+      #if defined(USE_MAP) && defined(USE_COLOR)
+        vec2 q = vMapUv * 2. - 1.;
+        float r = length(q), rim = smoothstep(.29,.57,r) * (1.-smoothstep(.57,.77,r));
+        vec3 ember = vec3(.049,.024,.016) + vec3(.78,.166,.018) * rim * rim;
+        vec3 ooze = vec3(.025,.59,.16) + vec3(.66,.94,.39) * rim * max(0.,q.y-q.x);
+        diffuseColor.rgb = vColor.r * ember + vColor.g * ooze + vColor.b * vec3(1.,.74,.39);
+        diffuseColor.a *= .86 * vColor.r + .89 * vColor.g + .47 * rim * vColor.b;
+      #endif`);
+  };
+  const marks = pool(root, new T.PlaneGeometry(), mat, 20);
+  const m = marks.mesh;
+  m.renderOrder = 2;
+  m.name = 'DeckMarks';
+  let cursor = 0, fading = false;
+  return {
+    event(type, b, primary = false) {
+      let color, radius;
+      if (type === 'pop') { color = 0xff0000; radius = .194; }
+      else if (type === 'boing' || (type === 'pickup' && b.kind === 'slime')) {
+        color = 0x00ff00; radius = .148;
+      } else if (type === 'impact' && primary) { color = 0x0000ff; radius = .209; }
+      else return;
+      const x = T.MathUtils.clamp(b.x, radius - halfWidth, halfWidth - radius);
+      const z = T.MathUtils.clamp(b.z, -2.45 + radius, -.55 - radius);
+      const count = m.count;
+      m.count = cursor;
+      marks.put(x, floor + .004, z, radius * 2, radius * 2, 1, color, -Math.PI / 2, 0, cursor * 2.4);
+      m.count = Math.max(count, m.count);
+      cursor = (cursor + 1) % 20;
+      mat.opacity = 1;
+      marks.flush();
+    },
+    reset() { fading = true; },
+    update(dt) {
+      if (!fading) return;
+      mat.opacity = Math.max(0, mat.opacity - dt / .48);
+      if (mat.opacity > 0) return;
+      fading = false;
+      cursor = 0;
+      marks.clear();
+      marks.flush();
+    },
+  };
+}
+
+export function effects(root, floor, halfWidth) {
+  const decals = deckMarks(root, floor, halfWidth);
   const speck = paint();
   speck.add(new T.OctahedronGeometry(.5), 0xffffff, 0, 0, 0);
   const geo = speck.geometry();
@@ -50,7 +127,9 @@ export function effects(root, floor) {
   }
 
   return {
-    event(type, b, speed) {
+    reset: decals.reset,
+    event(type, b, speed, primary) {
+      decals.event(type, b, primary);
       if (type === 'gong') {
         const r = waves[wave++ % waves.length];
         r.x = b.x; r.y = b.y; r.z = b.z + .08; r.age = 0;
@@ -65,6 +144,7 @@ export function effects(root, floor) {
       }
     },
     update(dt, time, p, blocks) {
+      decals.update(dt);
       bits.clear(); dust.clear(); rings.clear(); smoke.clear(); arrows.clear();
       if (p.phase === 'held') {
         let first = null;

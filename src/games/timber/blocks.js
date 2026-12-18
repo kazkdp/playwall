@@ -108,18 +108,19 @@ export function rise(b, floor, age) {
   return 1 + 2.3 * (t - 1) ** 3 + 1.3 * (t - 1) ** 2;
 }
 
-export function toys(root, floor) {
+export function toys(root, floor, mood, grain) {
   const models = {};
-  for (const kind of KINDS) models[kind] = pool(root, shape(kind), blockFinish(kind), MAX_BLOCKS);
+  for (const kind of KINDS) models[kind] = pool(root, shape(kind), blockFinish(kind, mood, true, grain), MAX_BLOCKS);
   const cradle = paint();
   cradle.ring(GOLD, 0, 0, 0, 1, 1, 1);
   cradle.soft(IRON, 0, -.46, 0, .67, .09, .51);
-  const frames = pool(root, cradle.geometry(), blockFinish('gong'), 2);
+  const frames = pool(root, cradle.geometry(), blockFinish('gong', mood), 2);
   const contact = paint();
   contact.drum(0x925133, 0, 0, 0, 1, 1, 1);
   const shade = finish(0, true, true);
   shade.transparent = true; shade.opacity = .29; shade.depthWrite = false;
   const shadows = pool(root, contact.geometry(), shade, MAX_BLOCKS);
+  const hot = new T.Color(), ember = new T.Color(0xff8722), flash = new T.Color(0xfff9cf);
 
   return function draw(blocks, age, time) {
     for (let i = 0; i < KINDS.length; i++) models[KINDS[i]].clear();
@@ -134,8 +135,14 @@ export function toys(root, floor) {
         frames.put(b.x, y, b.z, b.w * k, b.h * k, b.d * k, WHITE, b.rx, b.ry, b.rz);
         models.crystal.put(b.x, y + .01 * Math.sin(time * 4), b.z, b.w * k * .5, b.h * k * .61,
           b.d * k * .5, WHITE, b.rx, time * 1.7, b.rz);
+      } else if (b.kind === 'keg' && b.fuse > 0) {
+        const u = 1 - b.fuse / .24, pulse = 1 + .14 * Math.sin(u * 24);
+        const width = k / Math.sqrt(pulse);
+        models.keg.put(b.x, y, b.z, b.w * width, b.h * pulse * k, b.d * width, WHITE, b.rx, b.ry, b.rz);
+        hot.lerpColors(ember, flash, u * u).multiplyScalar(1.35 + u * 2);
+        models.keg.mesh.setColorAt(models.keg.mesh.count - 1, hot);
       } else {
-        const tint = b.kind === 'keg' || b.kind === 'gong' || b.kind === 'domino' ? WHITE : b.color;
+        const tint = b.kind === 'keg' || b.kind === 'gong' ? WHITE : b.color;
         models[b.kind].put(b.x, y, b.z, b.w * k, b.h * k, b.d * k, tint, b.rx, b.ry, b.rz);
       }
       if (y - b.hy < floor + .08 && y > floor && b.z < -.64 && b.z > -2.34 && !b.awake) {
