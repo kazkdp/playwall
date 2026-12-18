@@ -14,6 +14,18 @@ const VOWELS = [
 const FINALE = [0, 2, 3, 5, 4, 6, 7, 8, 5, 3, 2, 4, 5, 7, 8, 10];
 const CHORD = [261.63, 523.25, 196, 392];
 
+// Jelly fundamentals and two formants at normal size, by character:
+// Bumbo bass, Wiggle goofy mid, Pip squeaky treble, mini Pips, hitchhiker.
+const JELLY = [[118, 560, 950], [196, 700, 1400], [294, 820, 1900], [370, 900, 2250], [392, 950, 2400]];
+
+// Voices scale inversely with live body height: 15 cm is a 2.1x helium
+// chipmunk, 45 cm is 1x and a 1.5 m Kaiju booms at 0.42x.
+export function helium(size) {
+  const s = Math.max(.01, size);
+  const k = (.45 / s) ** (s < .45 ? .6753 : .7206);
+  return Math.max(.42, Math.min(2.1, k));
+}
+
 export function pitch(index, degree) {
   return SCALES[index][degree % 5] * 2 ** Math.min(3, Math.floor(degree / 5));
 }
@@ -24,7 +36,7 @@ export function foley(mood, output = audioOut) {
   let ctx, bus, breeze, hum, root, fifth, filter, strain;
   let armed = false, sounding = false, tick = 0, vortex = false;
   const whip = [];
-  const tones = [], noise = [], metal = [], melody = [], vocals = [];
+  const tones = [], noise = [], metal = [], melody = [], vocals = [], chatter = [];
   function start() {
     armed = true;
     const out = output();
@@ -77,6 +89,7 @@ export function foley(mood, output = audioOut) {
     for (let i = 0; i < 3; i++) melody.push(voice('tone'));
     for (let i = 0; i < 2; i++) vocals.push(voice('vowel'));
     for (let i = 0; i < 2; i++) vocals.push(voice('harmony'));
+    for (let i = 0; i < 4; i++) chatter.push(voice('vowel'));
     whip.push(voice('noise'));
     whip[0].filter.type = 'highpass';
     root = ctx.createOscillator();
@@ -179,6 +192,78 @@ export function foley(mood, output = audioOut) {
     }
   }
 
+  function utter(t, length, a, b, f1, f2, volume) {
+    let v = chatter[0];
+    for (let i = 1; i < chatter.length; i++) if (chatter[i].until < v.until) v = chatter[i];
+    v.until = t + length;
+    v.f1.frequency.cancelScheduledValues(t);
+    v.f2.frequency.cancelScheduledValues(t);
+    v.f1.frequency.setValueAtTime(f1, t);
+    v.f2.frequency.setValueAtTime(f2, t);
+    v.freq.cancelScheduledValues(t);
+    v.freq.setValueAtTime(a, t);
+    v.freq.exponentialRampToValueAtTime(b, t + length * .8);
+    const gain = v.amp.gain;
+    gain.cancelScheduledValues(t);
+    gain.setValueAtTime(0, t);
+    gain.linearRampToValueAtTime(volume, t + length * .15);
+    gain.linearRampToValueAtTime(volume * .8, t + length * .6);
+    gain.linearRampToValueAtTime(0, v.until);
+  }
+
+  // One jelly utterance on the fixed chatter bank. Only AudioParams move.
+  function speak(type, size, kind) {
+    const k = helium(size), id = Math.max(0, Math.min(4, kind | 0)), profile = JELLY[id];
+    const f0 = profile[0] * k, shift = k ** .6, f1 = profile[1] * shift, f2 = profile[2] * shift;
+    const t = ctx.currentTime, loud = .16 + .08 * Math.min(1.5, size);
+    switch (type) {
+      case 'gulp':
+        utter(t, .09, f0, f0 * .9, f1, f2, loud);
+        utter(t + .1, .15, f0 * .85, f0 * .5, f1 * .7, f2 * .6, loud * 1.1);
+        note(tones, 180 * k, 60 * k, .12, .12, .1);
+        break;
+      case 'bloop':
+        utter(t, .12, f0 * .7, f0 * 1.6, f1, f2, loud * .8);
+        note(tones, 300 * k, 900 * k, .08, .1);
+        break;
+      case 'burp':
+        utter(t, .7, f0 * .55, f0 * .38, f1 * .55, f2 * .5, .3);
+        note(noise, 260, 120, .12, .55);
+        break;
+      case 'eep':
+        utter(t, .13, f0 * 1.8, f0 * 2.4, f1 * 1.2, f2 * 1.2, loud);
+        break;
+      case 'shlork':
+        note(noise, 1800, 300, .22, .2);
+        utter(t, .32, f0 * 1.4, f0 * .45, f1, f2, loud * 1.2);
+        note(tones, 140 * k, 520 * k, .16, .3, .16);
+        note(tones, 520 * k, 160 * k, .1, .2, .3);
+        break;
+      case 'whee':
+        for (let i = 0; i < 3; i++) utter(t + i * .07, .28, f0 * 1.2, f0 * 2.2, f1 * 1.3, f2 * 1.3, .12);
+        break;
+      case 'wait':
+        utter(t, .1, f0 * 2, f0 * 2.1, f1 * 1.3, f2 * 1.3, .15);
+        utter(t + .13, .1, f0 * 2, f0 * 2.1, f1 * 1.3, f2 * 1.3, .15);
+        utter(t + .3, .3, f0 * 2.4, f0 * 1.6, f1 * 1.4, f2 * 1.4, .17);
+        break;
+      case 'sour':
+        utter(t, .16, f0 * 2.5, f0 * 2, f1 * 1.6, f2 * 1.7, loud * .9);
+        break;
+      case 'squeak':
+        note(tones, 1300 * Math.sqrt(k), 640 * Math.sqrt(k), .06, .26);
+        note(noise, 3200, 1400, .04, .2);
+        break;
+      case 'hiccup':
+        utter(t, .07, f0 * 1.4, f0 * 1.9, f1, f2, loud * .8);
+        break;
+      case 'bicker':
+        utter(t, .08, f0 * 1.1, f0 * 1.3, f1, f2, loud * .7);
+        utter(t + .1, .1, f0 * 1.3, f0 * .9, f1, f2, loud * .7);
+        break;
+    }
+  }
+
   function silence() {
     if (!sounding) return;
     const now = ctx.currentTime, gain = strain.gain;
@@ -226,11 +311,6 @@ export function foley(mood, output = audioOut) {
           syllable(v, i, ctx.currentTime + 1.04, .38, .1, root, .19);
           syllable(v, i, ctx.currentTime + 1.49, .76, .05, root, .22);
         }
-        break;
-      case 'whistle':
-        note(tones, 1690, 1860, .079, .085);
-        note(tones, 2160, 2030, .066, .16, .097);
-        note(noise, 2600, 2250, .028, .18);
         break;
       case 'lock':
         note(metal, 198, 115, .30, .16);
@@ -304,14 +384,10 @@ export function foley(mood, output = audioOut) {
         break;
       case 'clatter': {
         const k = Math.min(1, value / 3.5);
-        if (kind === 'stone') {
-          note(tones, 156, 67, .18 * k, .14);
-          note(noise, 780, 240, .15 * k, .105);
-        } else {
-          const f = pitch(key, Math.min(4, Math.floor(k * 5)));
-          note(tones, f * 1.05, f, .10 * k, .073);
-          note(noise, 1960, 820, .095 * k, .049);
-        }
+        // A soft wet plop for food on the butcher block.
+        const f = pitch(key, Math.min(4, Math.floor(k * 5)));
+        note(tones, f * .7, f * .35, .12 * k, .09);
+        note(noise, 900, 300, .07 * k, .05);
         break;
       }
       case 'impact': {
@@ -347,7 +423,13 @@ export function foley(mood, output = audioOut) {
         note(noise, 1600, 510, .31, .19);
         note(tones, 380, 81, .3, .22);
         break;
-      case 'build': note(tones, 220 + value * 55, 152 + value * 44, .084, .098); break;
+      case 'build': {
+        // Stack-drop: marimba plop rising with every landed layer.
+        const f = pitch(key, value % 15);
+        note(tones, f * 1.4, f, .1, .09);
+        note(tones, f * 4, f * 4, .03, .05);
+        break;
+      }
     }
   }
 
@@ -358,6 +440,7 @@ export function foley(mood, output = audioOut) {
   }
   return {
     play,
+    voice(type, size, kind) { if (ctx) speak(type, size, kind); },
     update(dt, prog, spinning = false) {
       if (!armed) start();
       if (!ctx) return;
@@ -386,7 +469,7 @@ export function foley(mood, output = audioOut) {
     dispose() {
       if (!ctx) return;
       tones.forEach(stop); noise.forEach(stop); metal.forEach(stop);
-      vocals.forEach(stop); melody.forEach(stop);
+      vocals.forEach(stop); melody.forEach(stop); chatter.forEach(stop);
       stop(whip[0]); stop(breeze); stop(hum);
       root.stop(); fifth.stop(); root.disconnect(); fifth.disconnect();
       filter.disconnect(); strain.disconnect(); bus.disconnect();
