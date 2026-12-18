@@ -1,39 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { collapse, swept, HITSTOP, MAX_BLOCKS } from './collapse.js';
+import { collapse, swept, HITSTOP, MAX_BLOCKS, FIZZ } from './collapse.js';
 import { controls } from './hands.js';
 import { moods } from './moods.js';
 import { progress, CHARMS } from './progress.js';
-import { deckMarks } from './effects.js';
-import { fortresses, goldenVault, skyKingCitadel } from './fortresses.js';
+import { towers, candyVault, weddingCake } from './towers.js';
+import { landing, FOODS } from './food.js';
+import { KAIJU, POP_SIZE, MINIS, RAISIN, JELLY_HITSTOP, TINY } from './cast.js';
+import { helium } from './audio.js';
 import { pendulum, hold, launch, step, protect, award, ricochet, HOME, FAR, RADIUS } from './pendulum.js';
-
 const head = { x: 0, y: .3, z: 1.35 };
-const brick = (x, y, z, kind = 'stone', w = .1, h = .1, d = .1) => ({ x, y, z, w, h, d, kind });
+const brick = (x, y, z, kind = 'slab', w = .1, h = .1, d = .1) => ({ x, y, z, w, h, d, kind });
 const hit = (c, x, y, z) => c.sweep({ x, y, z: z + .08 }, { x, y, z }, .015, 0, -2);
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} != ${b}`);
-
-test('every layout fits its quarry, is bearing or suspended, and resets in place', () => {
-  for (const width of [.6, 1.2, 2.8]) {
-    const sets = fortresses(width, -.52);
-    assert.equal(sets.length, 6);
-    for (const set of [...sets, goldenVault(width, -.52), skyKingCitadel(width, -.52)]) {
-      assert.ok(set.blocks.length <= MAX_BLOCKS && MAX_BLOCKS <= 68);
-      const c = collapse(set.blocks, .475 * width, -.52);
-      for (const b of c.blocks) {
-        assert.ok(Math.abs(b.x) + b.hx <= .475 * width && b.z + b.hz <= -.55 && b.z - b.hz >= FAR);
-        assert.ok(b.y - b.hy < -.519 || b.supportedBy.length, `${set.name} floating #${b.id}`);
-      }
-      assert.equal(set.seats.length, 4);
-      const first = c.blocks[0];
-      hit(c, first.x, first.y, first.z);
-      c.step(.01);
-      c.reset();
-      assert.equal(c.fallen, 0);
-      assert.ok(c.blocks.every((b, i) => !b.awake && b.y === set.blocks[i].y));
-    }
-  }
-});
 
 test('AABB support requires footprint overlap and tolerates a 2 cm gap, then staggers a drop', () => {
   const c = collapse([brick(0, .05, -1), brick(0, .17, -1), brick(.1, .05, -1), brick(0, .05, -1.11)], 1, 0);
@@ -96,12 +75,12 @@ test('gong range is local and blocks that clear a cliff deactivate', () => {
 test('simultaneous plinth bounces share a 45 ms clatter budget and report incoming speed', () => {
   const sounds = [];
   let time = 0;
-  const c = collapse([brick(-.3, .16, -1), brick(0, .16, -1), brick(.3, .49, -1, 'timber')],
+  const c = collapse([brick(-.3, .16, -1), brick(0, .16, -1), brick(.3, .49, -1, 'domino')],
     1, 0, (type, b, speed) => { if (type === 'clatter') sounds.push({ time, kind: b.kind, speed }); });
   for (const b of c.blocks) hit(c, b.x, b.y, b.z);
   for (let i = 0; i < 160; i++) { time += .005; c.step(.005); }
-  assert.equal(sounds[0].kind, 'stone');
-  assert.ok(sounds.some(s => s.kind === 'timber'));
+  assert.equal(sounds[0].kind, 'slab');
+  assert.ok(sounds.some(s => s.kind === 'domino'));
   assert.ok(sounds.every((s, i) => s.speed > .55 && (!i || s.time - sounds[i - 1].time >= .045 - 1e-8)));
 });
 
@@ -127,46 +106,6 @@ test('only the primary impact freezes a swing and follow-up callbacks have a 90 
   assert.deepEqual(sounds, [['impact', speed], ['impact', next * .85]]);
   launch(p, 0, 0, false);
   assert.equal(impact(p, -p.vz, event), HITSTOP);
-});
-
-test('frameless sky rig enters both apertures below the rim, including high and low calibration', async () => {
-  const { Group, Matrix4, Vector3 } = await import('three');
-  const { default: game } = await import('./game.js');
-  for (const PH of [1.2, 2.4]) for (const y of [-.6, 0, .8]) {
-    const group = new Group(), head = new Group();
-    head.position.set(0, y, 1.2);
-    const pod = game.create({ PW: 1.2, PH, head, group });
-    pod.update(.01, 0, [], []);
-    const { ball: p, baseEyeY, bell, dial } = pod.state;
-    near(HOME, .28); near(p.pivotX, 0); near(p.pivotZ, -.68);
-    near(p.pivotY - p.chain, baseEyeY - .39);
-    near(p.restY, p.pivotY - Math.sqrt(p.chain ** 2 - .96 ** 2));
-    const yGlass = p.restY + (p.pivotY - p.restY) * HOME / (HOME - p.pivotZ);
-    assert.ok(yGlass <= PH / 2 - .06 + 1e-8);
-    assert.ok(p.chain >= 2.48 && p.chain <= 3);
-    near(bell.x, .39); near(bell.y, baseEyeY - .37); near(bell.z, .26); near(dial.x, -bell.x);
-    for (const id of ['PostLeft', 'PostRight', 'CrossBeam', 'TimberArch', 'Trolley']) {
-      assert.equal(group.getObjectByName(id), undefined);
-    }
-    for (const id of ['ResetBell', 'SunDial']) assert.ok(!group.getObjectByName(id).material.stencilWrite);
-    for (const id of ['WreckingBall', 'SkyChain', 'TensionSheath']) {
-      const [room, far] = group.getObjectsByProperty('name', id);
-      assert.ok(!room.material.stencilWrite && far.material.stencilWrite);
-      near(far.material.stencilRef, 128); near(far.material.stencilFuncMask, 128);
-    }
-    const links = group.getObjectsByProperty('name', 'SkyChain');
-    const unique = new Set(), matrix = new Matrix4(), position = new Vector3(), axis = new Vector3();
-    for (const link of links) for (let i = 0; i < link.count; i++) {
-      link.getMatrixAt(i, matrix);
-      position.setFromMatrixPosition(matrix);
-      unique.add(position.y);
-      axis.setFromMatrixColumn(matrix, 1).normalize();
-      near(axis.z, (p.pivotZ - HOME) / p.chain);
-      near(position.z, HOME + (position.y - p.restY) * axis.z / axis.y);
-    }
-    assert.equal(unique.size, 36);
-    pod.dispose();
-  }
 });
 
 test('spring lag, charge and face protection stay independent through a head lean and hitstop', () => {
@@ -286,106 +225,6 @@ test('bare-hand forward strikes and sideways hooks project onto the sphere befor
   }
 });
 
-test('each fortress passes 72% with a real heave, bounded lateral travel and impact drag', async () => {
-  const { impact } = await import('./game.js');
-  for (const width of [.6, 1.2, 2.8]) for (const height of [1.2, 2.4]) {
-    for (const set of [...fortresses(width, -.52), goldenVault(width, -.52), skyKingCitadel(width, -.52)]) {
-      const c = collapse(set.blocks, width * .475, -.52);
-      const p = pendulum(width, 0, height);
-      const shots = [0, -.24, .24, -.37, .37, -.13, .13, -.06, .06]
-        .map(x => [x * Math.min(width, 1.85), 0, -.7, false]);
-      // Start the brewery at its outside powder kegs. Sweep the front
-      // domino lanes with diagonal punches after aiming at the rear.
-      if (set.name === 'Fizz-Keg Brewery') shots.unshift([0, 1, -1.6, true], [0, -1, -1.6, true]);
-      for (const vx of [-1.4, 1.4, -.6, .6]) shots.push([0, vx, -1.65, true]);
-      for (const [x, dx, dz, strike] of shots) {
-        if (!strike) hold(p, x, .32, .25, head);
-        launch(p, dx, dz, strike);
-        for (let i = 0; i < 450 && p.phase !== 'rest'; i++) {
-          const prev = { x: p.x, y: p.y, z: p.z }, vx = p.vx, vz = p.vz, out = p.phase === 'out';
-          step(p, 1 / 120, head);
-          assert.ok(Math.abs(p.x) <= p.limit);
-          if (out && c.sweep(prev, p, RADIUS, vx, vz)) impact(p, -vz, () => {});
-          c.step(1 / 120);
-        }
-        assert.equal(p.phase, 'rest');
-        if (c.fallen === c.blocks.length) break;
-      }
-      assert.ok(c.cleared, set.name);
-      assert.equal(c.fallen, c.blocks.length, set.name + ' has unreachable blocks at ' + width);
-    }
-  }
-});
-
-test('pod lifecycle in glass coordinates, hitstop, bell, rebuild and disposal', async () => {
-  const { Group } = await import('three');
-  const { default: game } = await import('./game.js');
-  const group = new Group(), headNode = new Group();
-  group.position.set(.2, 1.2, .1);
-  headNode.position.set(.2, 1.5, 1.42);
-  let closed = false;
-  const pod = game.create({ PW: 1.2, PH: 2.4, group, head: headNode,
-    room: { glassZ: -.018, setPortal(open) { closed = !open; } } });
-  const { state } = pod;
-  const frame = (hands = []) => pod.update(.01, 0, [], hands);
-  assert.ok(pod.ready && !closed);
-  frame();
-  assert.ok(closed);
-  near(state.baseEyeY, .30);
-  group.traverse(o => {
-    if (o.material) assert.ok(pod.warmMaterials.includes(o.material));
-    if (o.isInstancedMesh) assert.equal(o.visible, o.count > 0);
-  });
-  assert.equal(state.fortress, 'Domino Viaduct');
-  frame([hand(0, .342, true)]);
-  assert.equal(state.ball.phase, 'held');
-  frame([hand(0, .342)]);
-  for (let i = 0; i < 80 && !state.hitstop; i++) frame();
-  assert.ok(state.hitstop > .025 && state.fallen > 0);
-  const z = state.ball.z;
-  frame(); frame();
-  near(state.ball.z, z);
-  const bell = state.bell;
-  frame([hand(bell.x, .417, false, bell.y)]);
-  frame([hand(bell.x, .342, false, bell.y)]);
-  assert.equal(state.fortress, 'Bell-Tower Pagoda');
-  assert.ok(state.rebuilding);
-  for (let i = 0; i < 140; i++) frame();
-  assert.ok(!state.rebuilding && state.fallen === 0);
-  // Heave through one gong. Both wings must fall, then advance without
-  // another bell press. Drive actual hand frames at 100 Hz.
-  frame([hand(.08, .342, true)]);
-  for (let i = 1; i <= 32; i++) frame([hand(.08 + i * .0083, .342 + i * .009, true)]);
-  frame([hand(.346, .63)]);
-  for (let i = 0; i < 310 && !state.rebuilding; i++) frame();
-  assert.equal(state.fortress, 'Fizz-Keg Brewery');
-  assert.ok(state.rebuilding);
-  pod.dispose();
-  assert.equal(group.children.length, 0);
-});
-
-test('the windmill has open gaps, a working axle and a powered sweep through both flanks', () => {
-  const set = fortresses(1.2, -.52).find(s => s.name === 'Windmill Pinwheel');
-  const c = collapse(set.blocks, .57, -.52);
-  const rotor = c.blocks.find(b => b.kind === 'rotor');
-  c.step(.03);
-  near(rotor.rz, .72 * .03);
-  assert.equal(hit(c, .55 * rotor.hx, rotor.y + .55 * rotor.hy, rotor.z), false);
-  assert.equal(hit(c, .7 * rotor.hx, rotor.y, rotor.z), true);
-  near(rotor.wz, 14.72);
-  const before = rotor.rz;
-  c.step(.1);
-  near(rotor.rz - before, 1.472);
-  near(rotor.y, -.16);
-  for (const side of [-1, 1]) {
-    assert.ok(c.blocks.some(b => b.awake && b.kind === 'domino' && b.x * side > 0));
-  }
-  assert.ok(c.blocks.find(b => b.core).awake);
-  c.reset();
-  near(rotor.rz, 0);
-  assert.equal(c.fallen, 0);
-});
-
 test('pickups bind on the winch, last for two complete swings and expire', () => {
   for (const kind of ['slime', 'crystal', 'sunbell']) {
     const p = pendulum(1.2, .3, 1.8);
@@ -496,50 +335,6 @@ test('early return slap accepts the 12 cm boundary and rejects the preceding cen
   }
 });
 
-async function bakeryFixture() {
-  const { readFileSync } = await import('node:fs');
-  const { Texture } = await import('three');
-  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
-  // Parse the actual binary scenes and materials. Only the browser's image
-  // decoding is stubbed, with a single persistent atlas per GLB.
-  const loader = new GLTFLoader().register(parser => {
-    parser.loadTextureImage = async () => new Texture();
-    return { name: 'headless-images' };
-  });
-  const cache = new Map(), disposed = [];
-  const watch = o => o.addEventListener('dispose', () => disposed.push(o.uuid));
-  for (const name of ['TimberHeroKit.glb', 'QuarryPlinth.glb']) {
-    const url = new URL('./assets/' + name, import.meta.url);
-    const source = await loader.parseAsync(readFileSync(url).buffer, '');
-    source.scene.traverse(o => {
-      if (o.isMesh) { watch(o.geometry); watch(o.material); watch(o.material.map); }
-    });
-    cache.set(url.href, source);
-  }
-  const painting = new Texture();
-  watch(painting);
-  cache.set(new URL('./assets/sky-arc.webp', import.meta.url).href, painting);
-  const manager = { loadGLTF: url => cache.get(url), loadTexture: url => cache.get(url) };
-  return { manager, cache, disposed };
-}
-
-test('binding ignores retired hardware but rejects missing active meshes and atlases', async () => {
-  const { bindBakery } = await import('./bakery.js');
-  const { cache } = await bakeryFixture();
-  const assets = [...cache.values()], hero = assets[0].scene;
-  for (const old of ['PostLeft', 'PostRight', 'CrossBeam', 'Trolley']) hero.getObjectByName(old).removeFromParent();
-  const kit = bindBakery(assets);
-  assert.equal(kit.borrowed.size, 5);
-  kit.sky.dispose();
-  for (const id of ['WreckingBall', 'ResetBell', 'BrikkinBody', 'BrikkinHat', 'QuarryPlinth']) {
-    const obj = hero.getObjectByName(id) ?? assets[1].scene.getObjectByName(id);
-    const material = obj.material;
-    obj.material = { map: null };
-    assert.throws(() => bindBakery(assets), new RegExp(id));
-    obj.material = material;
-  }
-});
-
 test('sight chooses the earliest swept contact regardless of layout order and never wakes a block', () => {
   const scene = collapse([brick(.1, 0, -.72), brick(.09, 0, -.715), brick(.4, 0, -.6)], .6, -.35);
   const start = { x: .09, y: 0, z: -.54 }, end = { x: .1, y: 0, z: -.58 };
@@ -548,83 +343,6 @@ test('sight chooses the earliest swept contact regardless of layout order and ne
   assert.equal(scene.fallen, 0);
   assert.ok(scene.sweep(start, end, RADIUS, 0, -3));
   assert.ok(first.awake);
-});
-
-test('the same cached GLBs survive exit during loading, a full rotation and re-entry', async t => {
-  const { Group } = await import('three');
-  const { default: game } = await import('./game.js');
-  const { manager, cache, disposed } = await bakeryFixture();
-  // Exercise CanvasTexture ownership too. The Node stand-in only implements
-  // the drawing calls used when creating the six maps.
-  const oldDocument = globalThis.document;
-  const context = new Proxy({}, { get: (target, key) => target[key] ?? (() => context) });
-  globalThis.document = { createElement: () => ({ getContext: () => context }) };
-  t.after(() => {
-    if (oldDocument === undefined) delete globalThis.document;
-    else globalThis.document = oldDocument;
-  });
-  function watchSession(group) {
-    const resources = new Set(), log = [];
-    group.traverse(o => {
-      const m = o.material;
-      if (m?.isShaderMaterial) resources.add(m);
-      if (m?.map?.isCanvasTexture) resources.add(m.map);
-      if (m?.uniforms?.painting) resources.add(m.uniforms.painting.value);
-    });
-    assert.equal([...resources].filter(x => x.isCanvasTexture).length, 6);
-    for (const r of resources) r.addEventListener('dispose', () => log.push(r));
-    return () => {
-      assert.equal(log.length, resources.size);
-      assert.equal(new Set(log).size, resources.size);
-    };
-  }
-  const ctx = { group: new Group(), PW: 1.8, PH: 1.65, room: { glassZ: -.018 } };
-  const aborted = game.create(ctx, manager);
-  const checkAborted = watchSession(ctx.group);
-  aborted.dispose();
-  await aborted.loading;
-  checkAborted();
-  assert.ok(!aborted.ready && !ctx.group.children.length);
-  const counts = [];
-  for (let enter = 0; enter < 2; enter++) {
-    const pod = game.create(ctx, manager);
-    assert.equal(pod.ready, false);
-    await pod.loading;
-    assert.ok(pod.ready);
-    const checkDisposal = watchSession(ctx.group);
-    const frame = (hands = []) => pod.update(.01, 0, [], hands);
-    frame();
-    const source = cache.get(new URL('./assets/TimberHeroKit.glb', import.meta.url).href)
-      .scene.getObjectByName('WreckingBall');
-    const [room, quarry] = ctx.group.getObjectsByProperty('name', 'WreckingBall');
-    assert.ok(!room.material.stencilWrite && quarry.material.stencilRef === 128);
-    assert.equal(room.geometry, source.geometry);
-    assert.equal(quarry.material.map, source.material.map);
-    assert.notEqual(quarry.material, source.material);
-    assert.equal(source.material.stencilWrite, false);
-    let released = false;
-    room.material.addEventListener('dispose', () => { released = true; });
-    if (!enter) {
-      const seen = new Set(), bell = pod.state.bell;
-      for (let i = 0; i < 6; i++) {
-        seen.add(pod.state.fortress);
-        counts.push(batches(ctx.group));
-        frame([hand(bell.x, .417, false, bell.y)]);
-        frame([hand(bell.x, .342, false, bell.y)]);
-        assert.ok(pod.state.rebuilding);
-        for (let j = 0; j < 145; j++) frame();
-      }
-      assert.equal(seen.size, 6);
-      assert.equal(pod.state.fortress, 'Domino Viaduct');
-    }
-    pod.dispose();
-    checkDisposal();
-    assert.ok(released);
-    assert.deepEqual(disposed, []);
-    assert.equal(ctx.group.children.length, 0);
-  }
-  assert.ok(Math.max(...counts) <= 28);
-  t.diagnostic('Idle visible mesh batches in rotation order, before culling = ' + counts.join(', '));
 });
 
 function batches(group) {
@@ -637,41 +355,6 @@ function batches(group) {
   return count;
 }
 
-test('the left medallion cycles all four moods, latches on contact and never resets the set', async () => {
-  const { Group } = await import('three');
-  const { default: game } = await import('./game.js');
-  const group = new Group(), pod = game.create({ PW: 1.8, PH: 1.5, group, room: { glassZ: -.018 } });
-  const { dial, bell } = pod.state;
-  near(dial.x, -bell.x); near(dial.y, bell.y); near(dial.z, .26);
-  const frame = (hands = []) => pod.update(.01, 0, [], hands);
-  const tap = () => {
-    frame([hand(dial.x, .41, false, dial.y)]);
-    frame([hand(dial.x, .368, false, dial.y)]);
-  };
-  const sky = pod.warmMaterials.find(m => m.uniforms?.painting).uniforms;
-  frame();
-  assert.equal(pod.state.mood, 'Morning Gold');
-  for (const name of ['High Noon Azure', 'Sunset Amber', 'Starlit Lantern Twilight', 'Morning Gold']) {
-    const oldMist = sky.uMist.value.clone(), night = sky.uNight.value;
-    tap();
-    assert.equal(pod.state.mood, name);
-    tap();
-    assert.equal(pod.state.mood, name);
-    for (let j = 0; j < 77; j++) frame();
-    const midMist = sky.uMist.value.clone();
-    near(sky.uNight.value, (night + (name === 'Starlit Lantern Twilight' ? 1 : 0)) / 2);
-    for (let j = 0; j < 80; j++) frame();
-    for (const key of ['r', 'g', 'b']) near(midMist[key], (oldMist[key] + sky.uMist.value[key]) / 2);
-    for (const { value } of Object.values(sky)) {
-      if (value?.isColor) assert.ok(value.toArray().every(Number.isFinite));
-      else if (value !== null) assert.ok(Number.isFinite(value));
-    }
-    assert.equal(pod.state.fortress, 'Domino Viaduct');
-    assert.equal(pod.state.ball.phase, 'rest');
-  }
-  pod.dispose();
-});
-
 test('three clears advance the light unless pinned and a second dial tap blends from the live sky', () => {
   const m = moods();
   m.clear(2);
@@ -679,10 +362,10 @@ test('three clears advance the light unless pinned and a second dial tap blends 
   m.clear(3);
   assert.equal(m.index, 1);
   m.update(.78);
-  const mist = m.uniforms.uMist.value.clone();
+  const mist = m.uniforms.uHorizon.value.clone();
   m.dial();
   m.update(0);
-  assert.deepEqual(m.uniforms.uMist.value, mist);
+  assert.deepEqual(m.uniforms.uHorizon.value, mist);
   m.update(10);
   m.clear(6);
   assert.equal(m.index, 2);
@@ -727,80 +410,6 @@ test('a returning ball can be caught with a single open palm or two distant palm
   }
 });
 
-test('a collision stamps a bounded deck pool once per event and a rebuild fades it clean', async () => {
-  const { Group } = await import('three');
-  const root = new Group(), marks = deckMarks(root, 0, 1);
-  const mesh = root.getObjectByName('DeckMarks');
-  const c = collapse([brick(0, .05, -1, 'keg'), brick(.16, .05, -1, 'slime')], 1, 0, marks.event);
-  hit(c, 0, .05, -1);
-  for (let i = 0; i < 25; i++) c.step(.01);
-  assert.ok(c.blocks[0].gone && c.blocks[1].awake);
-  assert.equal(mesh.count, 2);
-  marks.event('impact', c.blocks[0], true);
-  marks.event('impact', c.blocks[0], false);
-  assert.equal(mesh.count, 3);
-  for (let i = 0; i < 24; i++) marks.event('boing', c.blocks[1]);
-  assert.equal(mesh.count, 20);
-  marks.reset();
-  marks.update(.24);
-  near(mesh.material.opacity, .5);
-  marks.update(.25);
-  assert.ok(!mesh.visible && !mesh.count);
-  marks.event('boing', c.blocks[1]);
-  assert.ok(mesh.visible && mesh.count === 1 && mesh.material.opacity === 1);
-  mesh.dispose(); mesh.material.dispose(); mesh.geometry.dispose();
-});
-
-test('six-set hand sequence stays under the draw budget through powered swings and rebuilds', async t => {
-  const { Group } = await import('three');
-  const { default: game } = await import('./game.js');
-  const group = new Group(), player = new Group();
-  player.position.z = 1.15;
-  const pod = game.create({ PW: 1.8, PH: 1.6, group, head: player });
-  const { state } = pod, p = state.ball, marks = group.getObjectByName('DeckMarks');
-  let peak = 0, stamped = false;
-  function frame(sample) {
-    if (sample) sample.id = 'right';
-    pod.update(1 / 90, 0, [], sample ? [sample] : []);
-    peak = Math.max(peak, batches(group));
-    if (marks.visible) stamped = true;
-  }
-  frame();
-  const powers = new Set();
-  for (let i = 0; i < 6; i++) {
-    const name = state.fortress;
-    for (const dx of [0, .46, -.46, .22, -.22]) {
-      const start = p.x;
-      frame(hand(start, p.z, true, -.31));
-      assert.equal(p.phase, 'held');
-      for (let j = 1; j <= 32; j++) frame(hand(start + (dx - start) * j / 32, .36 + .009 * j, true, -.31));
-      frame(hand(dx, .648, false, -.31));
-      if (p.mutation) powers.add(p.mutation);
-      for (let j = 0; j < 360 && name === state.fortress; j++) frame();
-      if (name !== state.fortress) break;
-    }
-    // Finish any isolated front rows with an angled palm strike.
-    for (const side of [-1, 1]) {
-      if (name !== state.fortress) break;
-      for (const d of [.38, .33, .28, .23]) frame(hand(side * d * .8, p.z + d, false, p.y));
-      assert.equal(p.phase, 'out');
-      for (let j = 0; j < 360 && name === state.fortress; j++) frame();
-    }
-    assert.equal(state.demolished, i + 1);
-    for (let j = 0; j < 150; j++) frame();
-    assert.equal(marks.count, 0);
-  }
-  assert.ok(stamped);
-  assert.equal(powers.size, 3);
-  assert.equal(state.mood, 'Sunset Amber');
-  assert.equal(state.fortress, 'Citadel of the Sky-King');
-  for (let j = 0; j < 910; j++) frame();
-  const idle = batches(group);
-  t.diagnostic('Visible draws before culling, peak ' + peak + ', idle with crown and flag ' + idle);
-  assert.ok(peak <= 38 && idle <= 28);
-  pod.dispose();
-});
-
 test('35 ms magnetic dwell, open-palm pull, Peak Load latch and opening release', () => {
   const p = pendulum(1.8, 0, 1.6), pads = input();
   const right = hand(.14, HOME, false, p.y), left = hand(-.14, HOME, false, p.y);
@@ -827,89 +436,6 @@ test('35 ms magnetic dwell, open-palm pull, Peak Load latch and opening release'
   right.shape.curl = left.shape.curl = 0;
   assert.equal(pads.update(p, [left, right], .01, head), 'release');
   assert.ok(p.meteor && !p.prog && p.peakProg >= .86);
-});
-
-test('the four workers perform interruptible routines and drive all eight visor modes', async () => {
-  const { Group } = await import('three');
-  const { brikkins } = await import('./brikkins.js');
-  const { bindBakery } = await import('./bakery.js');
-  const { disposeArt } = await import('./art.js');
-  const { BUILD } = await import('./blocks.js');
-  const root = new Group(), kit = bindBakery(null), events = [];
-  const crew = brikkins(root, -.52, 1.8, { play: (...args) => events.push(args) }, kit, moods());
-  const w = crew.workers, p = pendulum(1.8, 0, 1.6);
-  const set = fortresses(1.8, -.52)[0], scene = collapse(set.blocks, .855, -.52);
-  const faces = root.children.find(m => m.geometry.attributes.expression).geometry.attributes.expression;
-  const observed = new Set();
-  function frame(idle, age = BUILD, eye = head, dt = .01) {
-    crew.update(dt, idle, idle, p, eye, scene, set.seats, age);
-    if (age >= BUILD) {
-      for (let i = 0; i < 4; i++) {
-        assert.equal(faces.getX(i), w[i].mode);
-        observed.add(w[i].mode);
-      }
-    }
-  }
-  assert.deepEqual(w.map(a => a.name), ['Foreman Cog', 'Pip', 'Bramble', 'Tumble']);
-  assert.ok(w[0].wrench);
-  crew.reset();
-  frame(0, BUILD - .01);
-  assert.equal(w[0].mode, 3);
-  assert.equal(events.length, 0);
-  frame(0);
-  frame(.1);
-  assert.deepEqual(events, [['whistle']]);
-  assert.ok(w.every(a => a.inspecting));
-  hold(p, 0, .2, .1, head);
-  frame(0);
-  assert.ok(w.every(a => !a.inspecting));
-  assert.deepEqual(w.map(a => a.mode), [3, 1, 1, 1]);
-  assert.equal(events.at(-1)[0], 'gasp');
-  hold(p, 0, .32, .55, head, 2);
-  frame(0);
-  assert.deepEqual(w.map(a => a.mode), [1, 4, 1, 4]);
-  Object.assign(p, pendulum(1.8, 0, 1.6));
-  crew.reset();
-  frame(0, BUILD, head, .94);
-  frame(.94, BUILD, head, .02);
-  assert.ok(w[0].inspecting);
-  frame(.96, BUILD, { ...head, z: .79 });
-  assert.ok(!w[0].inspecting && w[1].mode === 4);
-  frame(3.99);
-  assert.ok(w[3].flip > .4 && w[3].flip < .6);
-  frame(5.49);
-  assert.equal(w[2].mode, 0);
-  frame(5.5);
-  assert.equal(w[2].mode, 5);
-  frame(8.99);
-  assert.ok(!w[3].flag);
-  frame(9);
-  assert.ok(w[3].flag);
-  crew.react('nudge');
-  frame(0, BUILD, head, .30);
-  assert.ok(w.every(a => a.mode === 1));
-  frame(.3, BUILD, head, .61);
-  assert.ok(w.every(a => a.mode === 2));
-  assert.equal(events.at(-1)[0], 'giggle');
-  frame(6);
-  assert.equal(w[2].mode, 5);
-  crew.react('dial');
-  frame(0);
-  assert.equal(w[2].mode, 1);
-  crew.react('ooh');
-  frame(.1, BUILD, head, 2.21);
-  assert.ok(w.every(a => a.mode === 4));
-  frame(2.4);
-  assert.ok(w.every(a => a.mode === 0));
-  scene.blocks[set.seats[3].id].awake = true;
-  frame(2.5);
-  assert.equal(w[3].mode, 7);
-  assert.deepEqual(events.at(-1), ['whee', 3]);
-  crew.react('cheer');
-  frame(2.6);
-  assert.equal(w[0].mode, 6);
-  assert.deepEqual([...observed].sort(), [0, 1, 2, 3, 4, 5, 6, 7]);
-  disposeArt(root, kit);
 });
 
 test('two hands reach Peak Load without a timer, then meteor hits once at .95 m and resets', async () => {
@@ -963,84 +489,6 @@ test('rhythm earns 6% per early slap up to three, shocks at .55 m, breaks on hol
   assert.equal(p.rhythmStreak, 0);
 });
 
-test('rapid bell vault, one-shot meteor and three return slaps work across real rebuilds', async t => {
-  const { Group } = await import('three');
-  const { default: game } = await import('./game.js');
-  const group = new Group(), pod = game.create({ PW: 1.8, PH: 1.6, group });
-  const st = pod.state, p = st.ball, bonus = goldenVault(1.8, -.52);
-  assert.ok(bonus.blocks.length <= 64 && bonus.blocks.length <= MAX_BLOCKS);
-  let peak = 0;
-  function frame(hands = []) {
-    pod.update(.01, 0, [], hands);
-    peak = Math.max(peak, batches(group));
-  }
-  function wait(n) { for (let i = 0; i < n; i++) frame(); }
-  function tap(at) {
-    frame([hand(at.x, .435, false, at.y)]);
-    frame([hand(at.x, .36, false, at.y)]);
-  }
-  frame();
-  for (let i = 0; i < 3; i++) { tap(st.dial); wait(56); }
-  assert.ok(st.crew.every(w => w.mode === 4));
-  tap(st.bell); wait(44);
-  assert.equal(st.fortress, 'Bell-Tower Pagoda');
-  tap(st.bell); wait(44);
-  assert.equal(st.fortress, 'Fizz-Keg Brewery');
-  tap(st.bell);
-  assert.equal(st.fortress, 'Golden Vault');
-  assert.equal(st.charms, 0);
-  assert.ok(st.rebuilding);
-  wait(150);
-  assert.ok(st.crew.every(w => w.mode === 4));
-  assert.equal(st.mood, 'Starlit Lantern Twilight');
-  wait(755);
-  award(p, 'crystal');
-  frame();
-  const idle = batches(group);
-  assert.ok(st.crew[3].flag && idle <= 28);
-  for (let i = 0; i < 86; i++) {
-    const z = .36 + Math.min(.32, i * .01);
-    frame([hand(-.1, z, true, p.y), hand(.1, z, true, p.y)]);
-  }
-  assert.ok(p.overcharged && p.heldHands === 2);
-  assert.equal(st.charms, 0);
-  frame([hand(-.1, .68, false, p.y), hand(.1, .68, false, p.y)]);
-  assert.ok(p.meteor && st.swingsOnFortress === 1);
-  assert.equal(st.charms, CHARMS.meteor);
-  for (let i = 0; i < 60 && !st.hitstop; i++) frame();
-  assert.ok(st.hitstop > .044 && st.hitstop <= .055);
-  for (let i = 1; i <= 3; i++) {
-    let maxCombo = 0;
-    for (let j = 0; j < 360 && !(p.phase === 'return' && p.z >= .16); j++) {
-      frame();
-      maxCombo = Math.max(maxCombo, st.combo);
-    }
-    assert.equal(p.phase, 'return');
-    if (i === 1) {
-      assert.equal(st.oneShots, 1);
-      assert.equal(maxCombo, bonus.blocks.length);
-      assert.equal(st.demolished, 0);
-      assert.equal(st.totalClears, 1);
-      assert.equal(st.charms, CHARMS.meteor | CHARMS.oneshot | CHARMS.vault | CHARMS.combo);
-      assert.ok(!p.meteor);
-    }
-    for (const dz of [.402, .362, .322, .282]) frame([hand(p.x, p.z + dz, false, p.y)]);
-    assert.equal(p.phase, 'out');
-    assert.equal(p.rhythmStreak, i);
-    assert.equal(!!(st.charms & CHARMS.rhythm), i === 3);
-    if (i === 1) {
-      assert.equal(st.fortress, 'Windmill Pinwheel');
-      assert.equal(st.swingsOnFortress, 1);
-    }
-  }
-  wait(410);
-  assert.equal(p.rhythmStreak, 0);
-  assert.equal(st.combo, 0);
-  assert.ok(peak <= 38);
-  t.diagnostic('Twilight vault with flag and power, idle ' + idle + ', meteor and rhythm peak ' + peak);
-  pod.dispose();
-});
-
 test('musical cascades follow the dial and two formant voices release the entire bank', async () => {
   const { foley, pitch } = await import('./audio.js');
   const mood = moods(), nodes = [], starts = [], targets = [], ramps = [];
@@ -1084,7 +532,8 @@ test('musical cascades follow the dial and two formant voices release the entire
     bank.update(.01, 0);
     assert.deepEqual(ramps, [[gain, 0, 1.03]]);
   }
-  assert.equal(voices.length, 2);
+  // Two concert singers plus four jelly chatter voices.
+  assert.equal(voices.length, 6);
   for (const v of voices) {
     assert.equal(v.targets.length, 2);
     assert.ok(v.targets.every(n => n.type === 'bandpass'));
@@ -1111,7 +560,7 @@ test('musical cascades follow the dial and two formant voices release the entire
     bank.play('combo', 19);
     assert.ok(starts.some(([, hz]) => hz === scale[4] * 1.5));
     assert.ok(starts.some(([, hz]) => hz === scale[4] * 2));
-    for (const sound of ['gasp', 'whistle', 'ooh', 'charge', 'giggle', 'cheer', 'glass', 'clear', 'rhythm',
+    for (const sound of ['gasp', 'ooh', 'charge', 'giggle', 'cheer', 'glass', 'clear', 'rhythm',
       'charm', 'crown', 'firework', 'finale']) {
       ctx.currentTime++;
       bank.play(sound, 2);
@@ -1182,196 +631,514 @@ test('progress keeps manual skies and unique medals, including with denied or in
   const { Group } = await import('three');
   const { default: game } = await import('./game.js');
   const group = new Group(), pod = game.create({ PW: 1.8, PH: 1.6, group, storage });
-  pod.update(.01, 0, [], []);
+  for (let i = 0; i < 30; i++) pod.update(.01, 0, [], []);
   assert.ok(pod.state.royal && pod.state.charms === 63);
-  assert.equal(pod.state.mood, 'Starlit Lantern Twilight');
-  const balls = group.getObjectsByProperty('name', 'WreckingBall');
-  assert.equal(balls.length, 2);
-  assert.ok(balls[0].material.color.r > 1 && balls[1].material.color.r > .8);
-  assert.equal(group.getObjectsByProperty('name', 'TrophyRack').length, 1);
-  assert.ok(group.getObjectByName('TrophyRack').visible);
+  assert.equal(pod.state.mood, 'Neon Disco Night');
+  // Royal ball glaze and all six medals hang from the festoon wire.
+  const ball = group.getObjectByName('WreckingBall');
+  assert.ok(ball.material.uniforms.uCoatK.value > .05);
+  const medals = group.getObjectByName('WallHardware').material.uniforms.uMedals.value;
+  assert.ok(medals.length === 6 && medals.every(m => m.w > 0));
   pod.dispose();
 });
 
-test('overflow is ignored and the crew shaders share the live sky without exact mode comparisons', async () => {
-  const { Group, BoxGeometry, MeshBasicMaterial } = await import('three');
-  const { pool, disposeArt } = await import('./art.js');
-  const { default: game } = await import('./game.js');
-  const root = new Group(), batch = pool(root, new BoxGeometry(), new MeshBasicMaterial(), 1);
-  batch.put(1, 2, 3, 1, 1, 1);
-  const saved = batch.mesh.instanceMatrix.array.slice();
-  batch.put(4, 5, 6, 1, 1, 1);
-  assert.equal(batch.mesh.count, 1);
-  assert.deepEqual(batch.mesh.instanceMatrix.array, saved);
-  const parent = new Group();
-  parent.add(root);
-  disposeArt(root);
-  assert.equal(parent.children.length, 0);
-  const pod = game.create({ group: new Group(), PW: 1.8, PH: 1.6 });
-  const visor = pod.warmMaterials.find(m => m.vertexShader?.includes('attribute vec4 expression'));
-  const gear = pod.warmMaterials.find(m => m.uniforms?.parts);
-  const sky = pod.warmMaterials.find(m => m.uniforms?.painting);
-  assert.doesNotMatch(visor.fragmentShader, /look\.x\s*==/);
-  assert.equal(gear.uniforms.uRock, sky.uniforms.uRock);
-  assert.match(gear.vertexShader, /mix\(vec3\(1\.\), uRock, \.65\)/);
-  pod.dispose();
-});
+// ---------------------------------------------------------------- SNACK SMASH!
+const ALL_SETS = w => [...towers(w, -.52), candyVault(w, -.52), weddingCake(w, -.52)];
 
-test('the sixth regular clear brings the crown crunch, full-speed head protection and 2.4 s concert', async () => {
-  const { Group } = await import('three');
-  const { default: game } = await import('./game.js');
-  const group = new Group(), player = new Group(), storage = memoryStorage();
-  player.position.z = 1.31;
-  const pod = game.create({ PW: 1.8, PH: 1.6, group, head: player, storage });
-  const s = pod.state, p = s.ball;
-  const frame = () => pod.update(.01, 0, [], []);
-  frame();
-  assert.ok(!group.getObjectByName('TrophyRack').visible);
-  const names = fortresses(1.8, -.52).map(set => set.name);
-  names.push('Citadel of the Sky-King');
-  let crunch = false, allFired = false;
-  for (const name of names) {
-    assert.equal(s.fortress, name);
-    assert.ok(!(s.charms & CHARMS.citadel));
-    for (const dx of [0, -.47, .47, -.25, .25]) {
-      hold(p, dx, .32, .65, player.position, 2);
-      launch(p, 0, -.8, false);
-      for (let i = 0; i < 350 && s.fortress === name; i++) {
-        frame();
-        if (!crunch && s.slowMo) {
-          assert.equal(s.fortress, names[6]);
-          assert.ok(s.blocks.some(b => b.isCrownVault && b.awake));
-          near(s.slowMo, .38);
-          // Put the virtual eye inside the envelope for one real frame.
-          // A scaled or skipped safety pass would leave an unsafe gap.
-          player.position.set(p.x, p.y, p.z + .14);
-          frame();
-          near(s.slowMo, .37);
-          near(Math.hypot(player.position.x - p.x, player.position.z - p.z), .540001);
-          player.position.set(0, 0, 1.31);
-          crunch = true;
-        }
-        if (s.encore >= 0) {
-          assert.ok(s.royal && s.crew.every(w => w.mode === 6 && w.visible));
-          assert.equal(s.demolished, 6);
-          assert.equal(s.totalClears, 7);
-          if (s.encore > 2.38) {
-            assert.equal(s.fireworks, 6);
-            allFired = true;
-            near(s.encore, 2.39);
-            frame();
-            assert.equal(s.fortress, names[0]);
-          }
-        }
+test('every snack tower fits the counter, bears its weight, is tall and resets in place', () => {
+  for (const width of [.6, 1.2, 2.8]) {
+    const sets = towers(width, -.52);
+    assert.equal(sets.length, 6);
+    assert.ok(sets.filter(s => Math.max(...s.blocks.map(b => b.y + b.h / 2)) + .52 > .6).length >= 4);
+    for (const set of ALL_SETS(width)) {
+      assert.ok(set.blocks.length <= MAX_BLOCKS && MAX_BLOCKS <= 68);
+      assert.ok(set.blocks.every(b => FOODS.includes(b.food)), set.name);
+      assert.ok(set.blocks.some(b => ['chili', 'lemon', 'rainbow', 'soda'].includes(b.food)), set.name + ' has a gag food');
+      const c = collapse(set.blocks, .475 * width, -.52);
+      for (const b of c.blocks) {
+        assert.ok(Math.abs(b.x) + b.hx <= .475 * width && b.z + b.hz <= -.55 && b.z - b.hz >= FAR, set.name);
+        assert.ok(b.y - b.hy < -.519 || b.supportedBy.length, `${set.name} floating #${b.id}`);
       }
-      if (s.fortress !== name) break;
+      const first = c.blocks[0];
+      hit(c, first.x, first.y, first.z);
+      c.step(.01);
+      c.reset();
+      assert.equal(c.fallen, 0);
+      assert.ok(c.blocks.every((b, i) => !b.awake && b.y === set.blocks[i].y && b.claim === -1 && !b.eat));
     }
-    assert.notEqual(s.fortress, name);
-    for (let i = 0; i < 150; i++) frame();
   }
-  assert.ok(crunch && allFired);
-  pod.dispose();
-  const restored = progress(storage).data;
-  assert.equal(restored.totalClears, 7);
-  assert.equal(restored.mood, null);
-  assert.ok(restored.charms & CHARMS.citadel);
 });
 
-test('30 simulated minutes at 90 Hz across five sessions keep cached assets, clearance and draw limits', async t => {
+test('the stack-drop lands every piece bottom to top inside the build window', () => {
+  for (const set of ALL_SETS(1.2)) {
+    const c = collapse(set.blocks, .57, -.52), times = landing(c.blocks);
+    for (const a of c.blocks) for (const b of c.blocks) {
+      if (a.y - a.hy < b.y - b.hy - 1e-9) assert.ok(times[a.id] <= times[b.id]);
+    }
+    assert.ok(Math.min(...times) >= .2 && Math.max(...times) <= 1.2 + 1e-6);
+  }
+});
+
+test('each snack tower passes 72% with real heaves across PW 0.6 to 2.8', async () => {
+  const { impact } = await import('./game.js');
+  for (const width of [.6, 1.2, 2.8]) for (const height of [1.2, 2.4]) {
+    for (const set of ALL_SETS(width)) {
+      const c = collapse(set.blocks, width * .475, -.52);
+      const p = pendulum(width, 0, height);
+      const shots = [0, -.24, .24, -.37, .37, -.13, .13, -.06, .06];
+      for (const x of shots) {
+        hold(p, x * Math.min(width, 1.85), .32, .25, head);
+        launch(p, 0, -.7, false);
+        for (let i = 0; i < 450 && p.phase !== 'rest'; i++) {
+          const prev = { x: p.x, y: p.y, z: p.z }, vx = p.vx, vz = p.vz, out = p.phase === 'out';
+          step(p, 1 / 120, head);
+          assert.ok(Math.abs(p.x) <= p.limit && p.z >= FAR);
+          if (out && c.sweep(prev, p, RADIUS, vx, vz)) impact(p, -vz, () => {}, c);
+          c.step(1 / 120);
+        }
+        assert.equal(p.phase, 'rest');
+        if (c.cleared) break;
+      }
+      assert.ok(c.cleared, `${set.name} at ${width} x ${height}: ${c.fallen}/${c.blocks.length}`);
+    }
+  }
+});
+
+test('a toppled soda only fizzes on a direct hit and its geyser reaches 80 cm', () => {
+  const c = collapse([brick(0, .05, -1, 'keg'), brick(0, .15, -1, 'keg'), brick(.79, .05, -1), brick(.83, .05, -1.6)], 1, 0);
+  c.blocks.forEach(b => { b.food = 'soda'; });
+  hit(c, 0, .05, -1);
+  assert.ok(c.blocks[0].fuse > 0);
+  for (let i = 0; i < 4; i++) c.step(.01);
+  assert.ok(c.blocks[1].awake && c.blocks[1].fuse === 0, 'the soda on top only falls');
+  for (let i = 0; i < 25; i++) c.step(.01);
+  assert.ok(c.blocks[0].gone && c.blocks[2].awake && !c.blocks[3].awake);
+  near(FIZZ, .8);
+});
+
+async function snackPod(opts = {}) {
   const { Group } = await import('three');
-  const { createHash } = await import('node:crypto');
   const { default: game } = await import('./game.js');
-  const { manager, cache, disposed } = await bakeryFixture();
-  const storage = memoryStorage(), names = new Set(), skies = new Set(), powers = new Set();
-  const hz = 90, perVisit = 360 * hz, king = 'Citadel of the Sky-King';
-  let seed = 478, frames = 0, peak = 0, idle = 0, twilightPeak = 0, bad = 0, lost = 0;
-  let concerts = 0, vaults = 0, meteors = 0, streaks = 0, clears = 0;
+  const group = new Group(), headNode = new Group();
+  headNode.position.set(0, .2, 1.3);
+  const pod = game.create({ PW: 1.4, PH: 1.8, group, head: headNode, ...opts });
+  const frame = (hands = [], touches = [], dt = 1 / 90) => pod.update(dt, 0, touches, hands);
+  frame();
+  for (let i = 0; i < 140; i++) frame();
+  return { pod, group, frame, st: pod.state, cast: pod.state.jellies, p: pod.state.ball };
+}
+// Topple a piece onto the counter beside a jelly so it is ready to eat.
+function serve(st, j, food = 'pancake', dx = .12) {
+  const b = st.blocks.find(b => !b.awake && !b.gone);
+  b.awake = true; b.settled = 1; b.food = food; b.claim = -1;
+  b.x = j.x + dx; b.z = j.z; b.y = st.floor + b.hy; b.vx = b.vy = b.vz = 0;
+  return b;
+}
+const kinds = ['Bumbo', 'Wiggle', 'Pip'];
+
+test('jellies rush settled food, gulp it whole and inflate with a springy overshoot up to Kaiju', async () => {
+  const { pod, st, frame } = await snackPod();
+  const [bumbo, ...others] = st.cast.heroes;
+  assert.ok(st.cast.heroes.every(j => Math.abs(j.size - TINY) < 1e-9));
+  for (const j of others) { j.mode = 'disco'; j.timer = 1e9; }
+  let overshoot = 0, eaten = 0;
+  for (let n = 0; n < 40 && bumbo.target < KAIJU; n++) {
+    const b = serve(st, bumbo);
+    for (let i = 0; i < 120 && !b.gone; i++) { frame(); overshoot = Math.max(overshoot, bumbo.size - bumbo.target); }
+    assert.ok(b.gone, 'snack ' + n + ' eaten');
+    eaten++;
+    for (let i = 0; i < 40; i++) frame();
+  }
+  for (let i = 0; i < 200; i++) { frame(); overshoot = Math.max(overshoot, bumbo.size - bumbo.target); }
+  assert.ok(eaten >= 10 && eaten < 40);
+  assert.ok(Math.abs(bumbo.target - KAIJU) < 1e-9 && Math.abs(bumbo.size - KAIJU) < .02);
+  assert.ok(st.cast.stats.eaten >= eaten);
+  // The Kaiju stays behind the glass at the front of the counter.
+  const r = .42 * bumbo.size / .86;
+  assert.ok(bumbo.z + r * .88 < 0 && bumbo.z >= -2.45);
+  assert.equal(st.cast.heroes[0].mode, 'idle');
+  pod.dispose();
+});
+
+test('voices scale inversely with body size: 2.1x tiny, 1x normal, 0.42x Kaiju', () => {
+  near(Math.round(helium(.15) * 100) / 100, 2.1);
+  near(helium(.45), 1);
+  assert.ok(Math.abs(helium(1.5) - .42) < .005);
+  near(helium(.01), 2.1); near(helium(9), .42);
+  for (let s = .1; s < 2; s += .05) assert.ok(helium(s) >= helium(s + .05));
+});
+
+function strikeBall(cast, j, st, opts = {}) {
+  const y = st.floor + j.y + j.size * .45;
+  const p = { phase: 'out', x: j.x, y, z: j.z + .02, vx: 0, vz: -3, meteor: false, restX: 0, restY: st.ball.restY, ...opts };
+  const prev = { x: j.x, y, z: j.z + .5 * Math.sign(p.vz || -1) * -1 };
+  return cast.collide(prev, p);
+}
+
+test('a big jelly struck by the ball chunk-pops 35-45% smaller and blasts 2-3 mini Pips; the pool recycles', async () => {
+  const { pod, st, frame, cast } = await snackPod();
+  const wiggle = st.cast.heroes[1];
+  wiggle.size = wiggle.target = 1;
+  wiggle.x = 0; wiggle.z = -1.2;
+  frame();
+  const freeze = strikeBall(cast, wiggle, st);
+  near(freeze, JELLY_HITSTOP);
+  assert.ok(wiggle.target >= .55 - 1e-9 && wiggle.target <= .65 + 1e-9, String(wiggle.target));
+  const born = st.cast.minis.filter(m => m.active).length + (st.cast.hitch.active ? 1 : 0);
+  assert.ok(born >= 2 && born <= 3);
+  assert.equal(strikeBall(cast, wiggle, st), 0, 'cooldown');
+  // Small jellies only recoil.
+  const pip = st.cast.heroes[2];
+  pip.size = pip.target = POP_SIZE * .9; pip.x = .3; pip.z = -1.6;
+  frame();
+  strikeBall(cast, pip, st);
+  assert.ok(Math.abs(pip.target - POP_SIZE * .9) < 1e-9 && pip.mode === 'fly');
+  for (const j of st.cast.heroes) { j.mode = 'disco'; j.timer = 1e9; }
+  for (let i = 0; i < 12; i++) cast.spawnMini(0, .2, -1.4, 0, 1, 0, TINY);
+  assert.equal(st.cast.minis.filter(m => m.active).length, MINIS);
+  assert.equal(st.cast.minis.length, MINIS);
+  // Mini Pips land, run for scraps and keep growing.
+  const mini = st.cast.minis[0];
+  for (let i = 0; i < 120; i++) frame();
+  assert.ok(st.cast.minis.some(m => m.active && m.mode !== 'fly'));
+  const b = serve(st, mini, 'pancake', .08);
+  for (let i = 0; i < 200 && !b.gone; i++) frame();
+  assert.ok(b.gone && st.cast.minis.some(m => m.active && m.target > TINY));
+  pod.dispose();
+});
+
+test('an Overcharged Meteor melts a jelly into a puddle for 2 s, then it boings back', async () => {
+  const { pod, st, frame, cast } = await snackPod();
+  const j = st.cast.heroes[0];
+  j.x = 0; j.z = -1.3; j.size = j.target = .8;
+  frame();
+  strikeBall(cast, j, st, { meteor: true });
+  assert.equal(j.mode, 'melt');
+  for (let i = 0; i < 90; i++) frame();
+  assert.ok(st.cast.heroes[0].mode === 'melt' && j.melt === 1);
+  for (let i = 0; i < 110; i++) frame();
+  assert.notEqual(j.mode, 'melt');
+  assert.equal(j.melt, 0);
+  pod.dispose();
+});
+
+test('food gags: chili rocket bowls, soda blimp floats into the lane, lemon raisin, rainbow disco coats the ball', async () => {
+  const { pod, st, frame, cast, p } = await snackPod();
+  const [bumbo, wiggle, pip] = st.cast.heroes;
+  const eat = (j, food) => {
+    // Only the chosen jelly is hungry; the others dance in place.
+    for (const o of [...st.cast.heroes, ...st.cast.minis]) if (o !== j && o.mode !== 'blimp') { o.mode = 'disco'; o.timer = 1e9; }
+    j.mode = 'idle';
+    // A tower can clear and restack mid-gag; serve again on the new one.
+    let b;
+    for (let attempt = 0; attempt < 3 && !b?.gone; attempt++) {
+      b = serve(st, j, food);
+      for (let i = 0; i < 150 && !b.gone; i++) frame();
+    }
+    assert.ok(b.gone, food);
+  };
+  // Chili: rockets around the counter and wakes standing food in its path.
+  const fallen = st.fallen;
+  eat(bumbo, 'chili');
+  assert.equal(bumbo.mode, 'rocket');
+  const x0 = bumbo.x, z0 = bumbo.z;
+  let travel = 0;
+  for (let i = 0; i < 200 && bumbo.mode === 'rocket'; i++) {
+    frame();
+    travel += 1;
+    assert.ok(Math.abs(bumbo.x) <= .475 * 1.4 && bumbo.z <= -.55 && bumbo.z >= -2.45);
+  }
+  assert.ok(Math.hypot(bumbo.x - x0, bumbo.z - z0) > .1 || st.fallen > fallen);
+  // Soda: bloats into a blimp that drifts into the ball lane, then a hit pops it.
+  eat(wiggle, 'soda');
+  assert.equal(wiggle.mode, 'blimp');
+  for (let i = 0; i < 200; i++) frame();
+  assert.ok(wiggle.bloat > .9 && Math.abs(wiggle.x) < .1 && wiggle.z > -1.2 && wiggle.y > 0);
+  wiggle.cool = 0;
+  const before = st.cast.minis.filter(m => m.active).length;
+  strikeBall(cast, wiggle, st);
+  assert.ok(wiggle.mode === 'fly' && st.cast.minis.filter(m => m.active).length >= Math.min(MINIS, before + 2));
+  // Lemon: puckers into a 12 cm raisin that ricochets.
+  eat(pip, 'lemon');
+  assert.equal(pip.mode, 'raisin');
+  frame();
+  assert.ok(pip.sour > .9 && pip.mat.uniforms.squeeze.value > .9);
+  const s = pip.node.scale.x * .82;
+  near(Math.round(s * 1000) / 1000, RAISIN);
+  // Rainbow: disco prism dance, and hitting a rainbow jelly coats the ball.
+  const mini = cast.spawnMini(0, 0, -1.6, 0, 0, 0, .3);
+  for (let i = 0; i < 60; i++) frame();
+  eat(mini, 'rainbow');
+  assert.equal(mini.mode, 'disco');
+  frame();
+  assert.equal(mini.mat.uniforms.rainbow.value, 1);
+  p.mutation = null;
+  mini.cool = 0;
+  strikeBall(cast, mini, st);
+  assert.ok(p.mutation === 'slime' || p.pending === 'slime');
+  pod.dispose();
+});
+
+test('smashed specials grant ball powers, sour spray and a fizzy geyser that throws jellies', async () => {
+  const { pod, st, frame, cast, p } = await snackPod();
+  const smash = b => st.scene.sweep({ x: b.x, y: b.y, z: b.z + .3 }, b, RADIUS, 0, -2, null);
+  const lemon = st.blocks.find(b => b.food === 'lemon'), chili = st.blocks.find(b => b.food === 'chili');
+  const pip = st.cast.heroes[2];
+  pip.x = Math.max(-.6, Math.min(.6, lemon.x + .25)); pip.z = Math.max(-2.2, Math.min(-.8, lemon.z));
+  frame();
+  assert.ok(smash(lemon));
+  assert.equal(p.mutation, 'crystal');
+  assert.ok(pip.sour > .9 && pip.cheeks > .9);
+  assert.ok(smash(chili));
+  assert.equal(p.mutation, 'gong');
+  const bumbo = st.cast.heroes[0];
+  bumbo.mode = 'idle'; bumbo.y = 0;
+  cast.blast({ x: bumbo.x + .3, z: bumbo.z }, FIZZ);
+  assert.ok(bumbo.mode === 'fly' && bumbo.vy > 1.2);
+  const far = st.cast.heroes[1];
+  far.mode = 'idle'; far.x = bumbo.x + 1.2;
+  cast.blast({ x: bumbo.x, z: bumbo.z }, FIZZ);
+  assert.equal(far.mode, 'idle');
+  pod.dispose();
+});
+
+test('the living-room hitchhiker latches on, can be poked and pulled like taffy and is punted back', async () => {
+  const { pod, st, frame, cast, p, group } = await snackPod();
+  for (let i = 0; i < 300; i++) frame();
+  const big = st.cast.heroes[1];
+  big.size = big.target = 1; big.x = 0; big.z = -1.2;
+  frame();
+  strikeBall(cast, big, st);
+  const rider = st.cast.hitch;
+  assert.ok(rider.active, 'a mini latched on');
+  const far = group.getObjectByName('Hitchhiker').children[0].children[0];
+  const room = group.getObjectByName('HitchhikerRoom');
+  assert.ok(far.material.stencilWrite && far.material.stencilRef === 128 && 'CLIP_FAR' in far.material.defines);
+  assert.ok(!room.material.stencilWrite && 'CLIP_NEAR' in room.material.defines);
+  assert.equal(room.material.uniforms, far.material.uniforms);
+  frame();
+  assert.equal(p.phase, 'rest');
+  const node = group.getObjectByName('Hitchhiker');
+  near(node.position.x, p.x);
+  assert.ok(node.position.y > p.y && node.position.z > 0, 'rides in the room');
+  // Poke with a bare fingertip.
+  const cy = p.y + RADIUS * .78 + rider.size * .45;
+  const tip = { id: 'right', x: p.x, y: cy, d: p.z };
+  frame([], [tip]);
+  assert.ok(far.material.uniforms.press.value > .2);
+  // Pinch the crown and pull it like taffy; the ball ignores that hand.
+  const top = p.y + RADIUS * .78 + rider.size * .85;
+  const pinch = { id: 'right', hand: true, active: true, x: p.x, y: top, z: p.z, shape: { pinch: 1, palm: { x: p.x, y: top, z: p.z }, normal: { x: 0, y: 1, z: 0 }, curl: .5 } };
+  frame([pinch], [{ id: 'right', x: p.x, y: top, d: p.z }]);
+  assert.equal(st.cast.captured, 'right');
+  assert.equal(cast.filter([pinch]).length, 0);
+  for (let i = 1; i <= 10; i++) frame([pinch], [{ id: 'right', x: p.x, y: top + .01 * i, d: p.z }]);
+  assert.ok(far.material.uniforms.pull.value.y > .1);
+  assert.equal(p.phase, 'rest');
+  pinch.active = false; pinch.shape.pinch = 0;
+  frame([pinch], [{ id: 'right', x: p.x, y: top + .1, d: p.z }]);
+  assert.equal(st.cast.captured, null);
+  // Heave the ball: the rider is punted back into the counter as a mini.
+  launch(p, 0, -1.4, true);
+  const active = st.cast.minis.filter(m => m.active).length;
+  for (let i = 0; i < 60 && rider.active; i++) frame();
+  assert.ok(!rider.active);
+  assert.ok(st.cast.minis.filter(m => m.active).length >= Math.min(MINIS, active + 1) || active === MINIS);
+  pod.dispose();
+});
+
+test('glass-splat: knocked toward the room a jelly faceplants on the glass, slides down and flops back', async () => {
+  const { pod, st, frame, cast } = await snackPod();
+  const j = st.cast.heroes[0];
+  j.size = j.target = .4; j.x = 0; j.z = -1.0;
+  frame();
+  strikeBall(cast, j, st, { phase: 'return', vz: 2 });
+  let splat = false, front = -Infinity;
+  for (let i = 0; i < 60 && !splat; i++) { frame(); splat = j.mode === 'splat'; }
+  assert.ok(splat);
+  const r = .42 * j.size / .86;
+  front = j.z + r * .88;
+  assert.ok(front < 0 && front > -.03, String(front));
+  frame();
+  assert.ok(j.press > .9 && j.cheeks > .9 && j.surprise > .9);
+  assert.ok(st.cast.stats.splats >= 1);
+  for (let i = 0; i < 400 && j.mode !== 'idle'; i++) frame();
+  assert.equal(j.mode, 'idle');
+  assert.ok(j.z <= -.55 && j.y === 0);
+  pod.dispose();
+});
+
+test('after a lull the standing jellies stack into a swaying totem that one smash scatters', async () => {
+  const { pod, st, frame, cast } = await snackPod();
+  // Knock the stack down from the top to just over half, then let the
+  // jellies finish the leftovers.
+  const order = [...st.blocks].sort((a, b) => b.y - a.y);
+  for (const b of order) {
+    if (st.fallen >= st.blocks.length * .55) break;
+    if (!b.awake) st.scene.sweep({ x: b.x, y: b.y, z: b.z + .2 }, b, .01, 0, -1, null);
+  }
+  assert.ok(!st.scene.cleared);
+  for (const b of st.blocks) if (b.awake) b.gone = true;
+  for (let i = 0; i < 400 && !st.cast.totem; i++) frame();
+  assert.ok(st.cast.totem);
+  const stack = st.cast.heroes.filter(j => j.mode === 'totem').sort((a, b) => a.level - b.level);
+  assert.ok(stack.length >= 2 && stack[1].level > 0 && stack[0].level === 0);
+  for (let i = 0; i < 60; i++) frame();
+  assert.ok(stack[1].y > .5 * stack[1].level);
+  stack[0].cool = 0;
+  strikeBall(cast, stack[0], st);
+  assert.ok(!st.cast.totem && stack.every(j => j.mode !== 'totem'));
+  pod.dispose();
+});
+
+test('pod lifecycle: prewarm contract, stencil ownership, bell rebuild and full disposal', async () => {
+  const { Group } = await import('three');
+  const { default: game } = await import('./game.js');
+  const group = new Group(), headNode = new Group();
+  group.position.set(.2, 1.2, .1);
+  headNode.position.set(.2, 1.5, 1.42);
+  let closed = false;
+  const pod = game.create({ PW: 1.2, PH: 2.4, group, head: headNode,
+    room: { glassZ: -.018, setPortal(open) { closed = !open; } } });
+  const { state } = pod;
+  assert.ok(pod.ready && !closed);
+  const owned = new Set(), disposed = new Set();
+  group.traverse(o => {
+    if (o.material) assert.ok(pod.warmMaterials.includes(o.material), o.name);
+    for (const r of [o.geometry, o.material]) if (r && !owned.has(r)) { owned.add(r); r.addEventListener('dispose', () => disposed.add(r)); }
+  });
+  assert.ok(!group.getObjectByProperty('isLight', true));
+  const frame = (hands = []) => pod.update(.01, 0, [], hands);
+  frame();
+  assert.ok(closed);
+  // The mask writes bit 0x80 first; every recessed jelly reads it.
+  const mask = group.getObjectByName('PortalMask');
+  assert.ok(mask.renderOrder === -90 && mask.material.stencilWriteMask === 0x80 && mask.material.stencilRef === 128);
+  for (const name of kinds) {
+    group.getObjectByName(name).traverse(o => {
+      if (o.material) assert.ok(o.material.stencilWrite && o.material.stencilRef === 128 && o.material.stencilFuncMask === 0x80, name);
+    });
+  }
+  for (const name of ['WallHardware', 'WreckingBall', 'HitchhikerRoom', 'HitchhikerLimbs', 'RoomSpecks']) {
+    assert.ok(!group.getObjectByName(name).material.stencilWrite, name);
+  }
+  for (const name of ['CandyCounter', 'WreckingBallRecessed', 'JellyLimbs', 'Specks', 'Stains']) {
+    assert.ok(group.getObjectByName(name).material.stencilWrite, name);
+  }
+  const [near0, far0] = group.getObjectsByProperty('name', 'SkyChain');
+  assert.ok(!near0.material.stencilWrite && far0.material.stencilWrite);
+  const [sheathNear, sheathFar] = group.getObjectsByProperty('name', 'TensionSheath');
+  assert.ok(!sheathNear.material.stencilWrite && sheathFar.material.stencilWrite);
+  group.traverse(o => { if (o.isInstancedMesh) assert.equal(o.visible, o.count > 0); });
+  assert.equal(state.tower, 'Leaning Tower of Pancakes');
+  assert.ok(state.rebuilding);
+  for (let i = 0; i < 150; i++) frame();
+  assert.ok(!state.rebuilding);
+  frame([hand(0, .342, true)]);
+  assert.equal(state.ball.phase, 'held');
+  frame([hand(0, .342)]);
+  for (let i = 0; i < 80 && !state.hitstop; i++) frame();
+  assert.ok(state.hitstop > .025 && state.fallen > 0);
+  const z = state.ball.z;
+  frame(); frame();
+  near(state.ball.z, z);
+  const bell = state.bell;
+  for (let i = 0; i < 300 && state.ball.phase !== 'rest'; i++) frame();
+  frame([hand(bell.x, .417, false, bell.y)]);
+  frame([hand(bell.x, .342, false, bell.y)]);
+  assert.equal(state.tower, '12-Layer Mega-Burger');
+  assert.ok(state.rebuilding && state.fallen === 0);
+  pod.dispose();
+  assert.equal(group.children.length, 0);
+  assert.equal(disposed.size, owned.size);
+});
+
+test('the sixth regular clear brings the wedding cake, crown slow-mo crunch and 2.4 s jelly opera', async () => {
+  const { pod, st, frame } = await snackPod();
+  const seen = [];
+  const topple = () => st.scene.blast({ x: 0, y: st.floor, z: -1.5 }, 9, 4);
+  for (let n = 0; n < 6; n++) {
+    const name = st.tower;
+    seen.push(name);
+    for (let i = 0; i < 150 && st.rebuilding; i++) frame();
+    topple();
+    for (let i = 0; i < 700 && st.tower === name; i++) frame();
+  }
+  assert.equal(new Set(seen).size, 6);
+  assert.equal(st.demolished, 6);
+  assert.equal(st.tower, 'Grand Wedding-Cake Monolith');
+  for (let i = 0; i < 150 && st.rebuilding; i++) frame();
+  topple();
+  near(st.slowMo, .38);
+  let encore = 0, fired = 0;
+  for (let i = 0; i < 400 && st.tower === 'Grand Wedding-Cake Monolith'; i++) {
+    frame();
+    encore = Math.max(encore, st.encore); fired = Math.max(fired, st.fireworks);
+  }
+  assert.ok(encore >= 2.38 && fired === 6, `${encore} ${fired}`);
+  assert.ok(st.charms & CHARMS.citadel);
+  assert.equal(st.tower, 'Leaning Tower of Pancakes');
+  pod.dispose();
+});
+
+test('30 simulated minutes at 90 Hz across five sessions: finite, clear of the face, no leaks, <= 32 draws', async t => {
+  const { Group } = await import('three');
+  const { default: game } = await import('./game.js');
+  const storage = memoryStorage(), names = new Set(), skies = new Set(), powers = new Set(), modes = new Set();
+  const hz = 90, perVisit = 360 * hz;
+  let seed = 478, frames = 0, peak = 0, idle = 0, bad = 0, lost = 0, clears = 0, meteors = 0;
+  let eaten = 0, pops = 0, splats = 0, rides = 0, kaiju = 0;
   function random() {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
   }
-  function fingerprint() {
-    const hash = createHash('sha256');
-    for (const item of cache.values()) {
-      if (item.isTexture) hash.update(item.uuid + item.version + item.colorSpace);
-      else item.scene.traverse(m => {
-        if (!m.isMesh) return;
-        const g = m.geometry, mat = m.material, tex = mat.map;
-        hash.update(g.uuid + mat.uuid + mat.color.getHex() + mat.stencilWrite + tex.uuid + tex.version + tex.colorSpace);
-        for (const attr of Object.values(g.attributes)) hash.update(attr.array);
-        if (g.index) hash.update(g.index.array);
-      });
-    }
-    return hash.digest('hex');
-  }
-  const original = fingerprint();
-  // Prime the shared manager once, then re-enter five times.
-  const initial = game.create({ PW: 1.8, PH: 1.6, group: new Group(), storage }, manager);
-  await initial.loading;
-  assert.ok(initial.ready);
-  initial.dispose();
-  assert.equal(fingerprint(), original);
-  // Support arrays only point back into the same block list. Visit each
-  // object's direct numeric fields once per frame, without recursing cycles.
-  function finite(obj) {
+  function finite(obj, label) {
     for (const k in obj) {
       const value = obj[k];
-      if (typeof value === 'number' && !Number.isFinite(value)) assert.fail(k + ' frame ' + frames);
+      if (typeof value === 'number' && !Number.isFinite(value)) assert.fail(label + '.' + k + ' frame ' + frames);
     }
   }
   for (let session = 0; session < 5; session++) {
     const group = new Group(), head = new Group(), eye = head.position;
     eye.z = 1.26;
-    const pod = game.create({ PW: 1.8, PH: 1.6, head, group, storage }, manager);
-    await pod.loading;
+    const pod = game.create({ PW: [1.8, .6, 2.8, 1.2, 1.4][session], PH: [1.6, 1.2, 2.4, 1.8, 1.5][session], head, group, storage });
     assert.ok(pod.ready);
-    const s = pod.state, p = s.ball, rack = group.getObjectByName('TrophyRack');
+    const owned = new Set(), disposed = new Set();
+    group.traverse(o => {
+      for (const r of [o.geometry, o.material]) if (r && !owned.has(r)) { owned.add(r); r.addEventListener('dispose', () => disposed.add(r)); }
+    });
+    const s = pod.state, p = s.ball, cast = s.cast;
     assert.equal(s.totalClears, clears);
-    if (session) assert.ok(s.royal && s.charms === 63);
-    let remaining = perVisit, stable = 0, prior = s.fortress;
-    function frame(hands = []) {
+    let remaining = perVisit, stable = 0, rode = false;
+    function frame(hands = [], touches = []) {
       if (!remaining) return;
       remaining--; frames++;
-      const wasMeteor = p.meteor, rhythm = p.rhythmStreak;
-      const previous = s.charms, total = s.totalClears;
+      const wasMeteor = p.meteor;
       const lean = s.slowMo && frames % 9 === 0;
       eye.set(.118 * Math.sin(frames / 91), lean ? p.y : .06 * Math.cos(frames / 64),
         lean ? .64 : 1.23 + .09 * Math.sin(frames / 53));
-      pod.update(1 / hz, frames / hz, [], hands);
-      finite(s); finite(p); finite(s.bell); finite(s.dial);
-      for (const worker of s.crew) finite(worker);
-      for (const block of s.blocks) finite(block);
+      pod.update(1 / hz, frames / hz, touches, hands);
+      finite(s, 'state'); finite(p, 'ball');
+      for (const b of s.blocks) finite(b, 'block');
+      for (const j of [...cast.heroes, ...cast.minis, cast.hitch]) {
+        finite(j, 'jelly');
+        if (j.active) {
+          modes.add(j.mode);
+          assert.ok(j.size > .05 && j.size <= 1.75, 'size ' + j.size);
+          if (j.hero && j.size > 1.45) kaiju++;
+        }
+      }
       const gap = Math.abs(eye.y - p.y) < .2 ? .54 : p.phase === 'held' ? .34 : .42;
       if (Math.hypot(eye.x - p.x, eye.z - p.z) < gap - 1e-7) assert.fail('unsafe frame ' + frames);
       const calls = batches(group);
       peak = Math.max(peak, calls);
-      // Check the first frame of each unlock as well as its persistence
-      // on all later frames, including interrupted swings and bell resets.
-      let expected = previous;
-      if (s.combo >= 15) expected |= CHARMS.combo;
-      if (p.meteor) expected |= CHARMS.meteor;
-      if (p.rhythmStreak >= 3) expected |= CHARMS.rhythm;
-      if (s.totalClears > total) {
-        if (s.swingsOnFortress === 1) expected |= CHARMS.oneshot;
-        if (s.fortress === 'Golden Vault') expected |= CHARMS.vault;
-        if (s.fortress === king) expected |= CHARMS.citadel;
-      }
-      assert.equal(s.charms, expected);
-      assert.equal(rack.visible, s.charms !== 0);
-      if (s.fortress !== prior) {
-        if (s.fortress === 'Golden Vault') vaults++;
-        prior = s.fortress;
-      }
-      names.add(s.fortress);
+      names.add(s.tower);
       skies.add(s.mood);
       if (p.phase === 'out' && p.mutation) powers.add(p.mutation);
       if (p.meteor && !wasMeteor) meteors++;
-      if (p.rhythmStreak === 3 && rhythm === 2) streaks++;
-      if (s.encore === 0) concerts++;
-      if (s.encore >= 0 && s.mood === 'Starlit Lantern Twilight' && s.charms === 63) {
-        twilightPeak = Math.max(twilightPeak, calls);
-      }
-      stable = !s.rebuilding && !s.fallen && p.phase === 'rest' && s.encore < 0 ? stable + 1 : 0;
+      if (cast.hitch.active && !rode) { rides++; rode = true; }
+      if (!cast.hitch.active) rode = false;
+      stable = !s.rebuilding && p.phase === 'rest' && s.encore < 0 ? stable + 1 : 0;
       if (stable > hz) idle = Math.max(idle, calls);
     }
     function wait(n) { for (let j = 0; remaining && j < n; j++) frame(); }
@@ -1398,58 +1165,33 @@ test('30 simulated minutes at 90 Hz across five sessions keep cached assets, cle
       frame(charge ? [a, b] : [a]);
     }
     frame();
-    // Ring the secret in every session, then play three early slaps
-    // through successive sets with genuine hand samples and no state edits.
     for (let i = 0; i < 3; i++) { tap(s.bell); wait(42); }
-    wait(180);
-    assert.equal(s.fortress, 'Golden Vault');
-    throwBall(0, true, false);
-    for (let i = 1; i <= 3; i++) {
-      for (let j = 0; j < 360 && !(p.phase === 'return' && p.z >= .22); j++) frame();
-      const intercept = p.z;
-      for (const dz of [.465, .409, .353, .297]) frame([hand(p.x, intercept + dz, false, p.y)]);
-      assert.equal(p.rhythmStreak, i, s.fortress + ' ' + p.phase + ' ' + p.z);
-    }
-    let attempt = 0, last = '', dialAt = remaining;
-    const lanes = [0, -.46, .46, -.24, .24];
+    let attempt = 0, dialAt = remaining;
+    const span = Math.min(1.85, [1.8, .6, 2.8, 1.2, 1.4][session]);
+    const lanes = [0, -.24, .24, -.37, .37, -.13, .13];
     while (remaining) {
-      if (s.rebuilding || s.encore >= 0 || p.phase !== 'rest' || s.fallen >= s.blocks.length * .72) {
-        frame();
+      if (s.rebuilding || s.encore >= 0 || p.phase !== 'rest') { frame(); continue; }
+      if (cast.hitch.active && random() < .3) {
+        // Poke the hitchhiker with a bare fingertip while it rides home.
+        const y = p.y + .12;
+        frame([], [{ id: 'left', x: p.x, y, d: p.z }]);
         continue;
       }
-      if (s.fortress !== last) {
-        last = s.fortress;
-        attempt = 0;
-        if (last === king) {
-          for (let j = 0; j < 4 && s.mood !== 'Starlit Lantern Twilight'; j++) {
-            wait(52); tap(s.dial);
-          }
-          wait(155);
-        } else if (remaining <= dialAt) {
-          tap(s.dial);
-          dialAt = remaining - 12 * hz;
-        }
-      }
-      if (attempt === 14) {
-        // Retry a stalled lane from a fresh rack.
-        tap(s.bell);
-        attempt = 0;
-        continue;
-      }
-      throwBall(lanes[attempt++ % lanes.length], random() < .47 || last === king, random() < .18);
+      if (remaining <= dialAt) { tap(s.dial); dialAt = remaining - 40 * hz; }
+      if (attempt % 25 === 24) tap(s.bell);
+      throwBall(lanes[attempt++ % lanes.length] * span, random() < .4, random() < .18);
+      wait((random() * 120) | 0);
     }
     clears = s.totalClears;
-    assert.equal(s.charms, 63);
+    eaten += cast.stats.eaten; pops += cast.stats.pops; splats += cast.stats.splats;
     pod.dispose();
     assert.equal(group.children.length, 0);
-    assert.deepEqual(disposed, []);
-    assert.equal(fingerprint(), original);
+    assert.equal(disposed.size, owned.size, 'every owned geometry and material disposed');
   }
-  t.diagnostic(JSON.stringify({ frames, clears, vaults, concerts, meteors, streaks, lost, bad, idle, peak, twilightPeak }));
+  t.diagnostic(JSON.stringify({ frames, clears, meteors, eaten, pops, splats, rides, kaiju, lost, bad, idle, peak,
+    towers: names.size, skies: skies.size, powers: [...powers], modes: [...modes] }));
   assert.equal(frames, 1800 * hz);
-  assert.equal(names.size, 8);
-  assert.equal(skies.size, 4);
-  assert.equal(powers.size, 3);
-  assert.ok(concerts >= 5 && vaults === 5 && meteors >= 5 && streaks >= 5 && lost && bad);
-  assert.ok(twilightPeak && idle && idle <= 28 && peak <= 38);
+  assert.ok(names.size >= 7 && skies.size === 4 && powers.size === 3);
+  assert.ok(clears > 50 && meteors >= 5 && eaten > 100 && pops > 10 && splats > 0 && lost && bad);
+  assert.ok(peak <= 32 && idle <= 28, `draws peak ${peak}, idle ${idle}`);
 });

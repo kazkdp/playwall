@@ -1,93 +1,105 @@
-import { BoxGeometry, Color, Group, Mesh, IcosahedronGeometry, InstancedMesh,
-  CylinderGeometry, TorusGeometry, Object3D } from 'three';
+import { Color, Group, Mesh, IcosahedronGeometry, InstancedMesh, CylinderGeometry, SphereGeometry,
+  TorusGeometry, Object3D } from 'three';
 import { sky, toy } from '../preview-kit.js';
 
-function quarry(g, w, h) {
-  sky(g, w, h, '#35a8d6', '#fff2be');
+// Bubblegum sky, a butcher-block counter and candy-striped lip.
+function counter(g, w, h) {
+  sky(g, w, h, '#ff8fd6', '#fff0b8');
   g.save();
   g.scale(w, h);
-  g.fillStyle = '#fff5bc';
-  g.beginPath(); g.arc(.32, .34, .156, 0, 2 * Math.PI); g.fill();
-  for (const x of [.12, .62]) {
-    g.fillStyle = '#fff6db';
-    for (let j = 0; j < 3; j++) {
-      g.beginPath();
-      g.ellipse(x + .062 * j, .33 - .13 * x, .081, j === 1 ? .054 : .029, 0, 0, 2 * Math.PI);
-      g.fill();
-    }
+  g.fillStyle = '#fff8e6';
+  for (const [x, y, r] of [[.18, .2, .07], [.27, .17, .09], [.36, .21, .06], [.72, .28, .05], [.8, .25, .07]]) {
+    g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.fill();
   }
-  for (let i = 0; i < 3; i++) {
-    const ink = ['#db8864', '#ad4e3b', '#603347'][i];
-    for (let j = 0; j < 7; j++) {
-      const x = j * .166 - .113;
-      const y = .68 + .159 * i - .76 * Math.abs(x - .4) + .085 * Math.sin(j * 5 + i);
-      g.fillStyle = ink;
-      g.fillRect(x, y, .213, 1);
-      g.fillStyle = i === 2 ? '#d16c41' : '#ffbb65';
-      g.fillRect(x - .014, y, .237, .038);
-      g.fillRect(x + .029, y + .074, .067, .014);
-    }
+  g.fillStyle = '#f0b27a';
+  g.fillRect(0, .82, 1, .05);
+  for (let i = 0; i < 12; i++) {
+    g.fillStyle = ['#ff5fa8', '#fff7fb', '#4fe3c9', '#fff7fb'][i % 4];
+    g.fillRect(i / 12, .87, 1 / 12, .13);
   }
   g.restore();
 }
 
 export default {
-  id: 'timber', title: 'TIMBER!', color: 0xffa22e, order: 171, room: true,
+  id: 'timber', title: 'SNACK SMASH!', color: 0xff5fa8, order: 171, room: true,
   icon(g, w, h) {
-    quarry(g, w, h);
+    counter(g, w, h);
     g.save();
     g.scale(w, h);
-    for (let i = 0; i < 3; i++) {
-      g.fillStyle = ['#108e94', '#ffbd47', '#dc4730'][i];
-      g.fillRect(.583, .673 - .107 * i, .186, .1);
+    // A jelly face peeks out from behind a towering neon pancake stack.
+    g.fillStyle = '#b45cff';
+    g.beginPath(); g.ellipse(.8, .74, .13, .16, 0, 0, 2 * Math.PI); g.fill();
+    g.fillStyle = '#fff';
+    for (const x of [.76, .84]) { g.beginPath(); g.ellipse(x, .68, .022, .03, 0, 0, 2 * Math.PI); g.fill(); }
+    g.fillStyle = '#2a0b2e';
+    for (const x of [.765, .845]) { g.beginPath(); g.arc(x, .69, .012, 0, 2 * Math.PI); g.fill(); }
+    g.beginPath(); g.ellipse(.8, .77, .03, .02, 0, 0, Math.PI); g.fill();
+    for (let i = 0; i < 7; i++) {
+      const y = .8 - i * .068, x = .58 + .01 * i;
+      g.fillStyle = i % 3 === 2 ? '#c8641c' : '#f7c35c';
+      g.beginPath(); g.ellipse(x, y, .14, .036, 0, 0, 2 * Math.PI); g.fill();
+      g.fillStyle = '#ffe9a8';
+      g.beginPath(); g.ellipse(x - .02, y - .012, .09, .012, 0, 0, 2 * Math.PI); g.fill();
     }
-    g.translate(.55, -.045);
-    g.rotate(.19);
-    g.strokeStyle = '#352a35';
-    g.lineWidth = .033;
+    g.fillStyle = '#fff09a'; g.fillRect(.6, .3, .08, .045);
+    g.fillStyle = '#ff2a4a'; g.beginPath(); g.arc(.55, .32, .035, 0, 2 * Math.PI); g.fill();
+    // The brass wrecking ball swings in on its chain.
+    g.translate(.27, -.05);
+    g.rotate(-.35);
+    g.strokeStyle = '#34323f';
+    g.lineWidth = .028;
     for (let i = 0; i < 4; i++) {
-      g.beginPath(); g.ellipse(0, i * .109, .032, .071, 0, 0, 2 * Math.PI); g.stroke();
+      g.beginPath(); g.ellipse(0, i * .11, .028, .06, 0, 0, 2 * Math.PI); g.stroke();
     }
-    g.translate(0, .602);
-    const gold = g.createRadialGradient(-.096, -.116, .02, -.066, -.1, .33);
+    g.translate(0, .6);
+    const gold = g.createRadialGradient(-.08, -.1, .02, -.05, -.08, .3);
     gold.addColorStop(0, '#fffabb'); gold.addColorStop(.49, '#ffbf33'); gold.addColorStop(1, '#b14916');
     g.fillStyle = gold;
-    g.beginPath(); g.arc(0, 0, .253, 0, 2 * Math.PI); g.fill(); g.stroke();
-    g.fillStyle = '#352a35'; g.fillRect(-.266, -.013, .532, .069);
-    g.fillStyle = '#fff6ab';
-    for (let i = -1; i <= 1; i++) {
-      g.beginPath(); g.arc(i * .168, .019, .016, 0, 2 * Math.PI); g.fill();
-    }
+    g.beginPath(); g.arc(0, 0, .2, 0, 2 * Math.PI); g.fill(); g.stroke();
+    g.fillStyle = '#34323f'; g.fillRect(-.21, -.012, .42, .05);
     g.restore();
   },
   preview: {
-    back: quarry,
+    back: counter,
     build(group, { r, depth }) {
-      const hook = new Group(), iron = toy(0x34323b), brass = toy(0xffbc32, .32);
-      brass.flatShading = true;
+      const hook = new Group(), iron = toy(0x34323b), brass = toy(0xffbc32, .3);
       const chain = new Mesh(new CylinderGeometry(r * .03, r * .03, r * .73, 8), iron);
-      const ball = new Mesh(new IcosahedronGeometry(r * .284, 2), brass);
-      const band = new Mesh(new TorusGeometry(r * .272, r * .035, 6, 20), iron);
+      const ball = new Mesh(new IcosahedronGeometry(r * .26, 2), brass);
+      const band = new Mesh(new TorusGeometry(r * .25, r * .03, 6, 20), iron);
       chain.position.y = -.35 * r;
-      ball.position.y = band.position.y = -.86 * r;
+      ball.position.y = band.position.y = -.84 * r;
       band.rotation.x = Math.PI / 2;
-      hook.position.set(0, .66 * r, depth * .62);
+      hook.position.set(-.1 * r, .66 * r, depth * .62);
       hook.add(chain, ball, band);
-      const stack = new InstancedMesh(new BoxGeometry(.47 * r, .21 * r, depth * .22), toy(0xffffff), 4);
+      const stack = new InstancedMesh(new CylinderGeometry(.5, .5, 1, 18), toy(0xffffff, .35), 7);
       stack.geometry.addEventListener('dispose', () => stack.dispose());
-      const pose = new Object3D(), colors = [0x20bbbb, 0xf55438, 0xffbc30, 0x23a3b9];
-      for (let i = 0; i < 4; i++) {
-        pose.position.y = (.11 + .224 * i) * r;
-        pose.rotation.y = (i % 2 - .5) * .24;
+      const pose = new Object3D(), c = new Color();
+      for (let i = 0; i < 7; i++) {
+        pose.position.set(.01 * i * r, (.05 + .1 * i) * r, 0);
+        pose.scale.set(.44 * r, (i % 3 === 2 ? .05 : .09) * r, .44 * r);
         pose.updateMatrix();
         stack.setMatrixAt(i, pose.matrix);
-        stack.setColorAt(i, new Color(colors[i]));
+        stack.setColorAt(i, c.setHex(i % 3 === 2 ? 0xc8641c : 0xf7c35c));
       }
-      stack.position.set(.18 * r, -.55 * r, depth * .183);
-      group.add(hook, stack);
+      const jelly = new Mesh(new SphereGeometry(r * .2, 20, 14), toy(0xb45cff, .2));
+      jelly.scale.set(1, 1.15, .9);
+      jelly.position.set(.32 * r, -.42 * r, -depth * .05);
+      const eyes = new InstancedMesh(new SphereGeometry(r * .035, 10, 8), toy(0x1a0b1e, .2), 2);
+      eyes.geometry.addEventListener('dispose', () => eyes.dispose());
+      for (let i = 0; i < 2; i++) {
+        pose.position.set(.27 * r + .1 * r * i, -.35 * r, depth * .1 + r * .12);
+        pose.scale.setScalar(1);
+        pose.updateMatrix();
+        eyes.setMatrixAt(i, pose.matrix);
+      }
+      const snack = new Group();
+      snack.add(stack);
+      snack.position.set(.05 * r, -.6 * r, depth * .12);
+      group.add(hook, snack, jelly, eyes);
       return { update(_dt, t) {
-        hook.rotation.z = Math.sin(t * 2.3) * .65;
-        stack.rotation.z = .134 * Math.sin(t * 2.3 - .51);
+        hook.rotation.z = Math.sin(t * 2.3) * .6;
+        snack.rotation.z = .12 * Math.sin(t * 2.3 - .5);
+        jelly.scale.y = 1.15 + .08 * Math.sin(t * 5);
         ball.rotation.y = t * .7;
       } };
     },

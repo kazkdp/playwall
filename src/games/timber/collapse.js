@@ -1,6 +1,6 @@
 // All dimensions in metres. Authoring data gives the resting centre and full
 // extents. Only the moving and delayed lists run in an otherwise idle scene.
-export const MAX_BLOCKS = 68, HITSTOP = .038;
+export const MAX_BLOCKS = 68, HITSTOP = .038, FIZZ = .8;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 function distance2(x, y, z, b) {
@@ -43,6 +43,7 @@ export function collapse(layout, halfWidth, floor, emit) {
     radius: Math.hypot(s.w, s.h, s.d) * .5,
     supportedBy: [], supports: [], awake: false, gone: false, delay: 0, captured: false,
     vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, wx: 0, wy: 0, wz: 0, fuse: 0,
+    eat: 0, claim: -1, settled: 0,
   }));
   for (const b of blocks) {
     for (const a of blocks) {
@@ -81,6 +82,8 @@ export function collapse(layout, halfWidth, floor, emit) {
       b.x = s.x; b.y = s.y; b.z = s.z;
       b.awake = b.gone = b.captured = false;
       b.delay = b.fuse = b.rx = b.ry = b.rz = b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0;
+      b.eat = b.settled = 0;
+      b.claim = -1;
     }
   }
 
@@ -115,14 +118,16 @@ export function collapse(layout, halfWidth, floor, emit) {
       const r = Math.hypot(dx, dy, dz);
       if (r > range) continue;
       const force = strength * (1 - .72 * r / range), k = force / Math.max(.06, r);
-      if (!b.awake) wake(b, k * dx, force * .68, k * dz);
+      if (!b.awake) wake(b, k * dx, force * .68, k * dz, true);
       else {
         b.vx += k * dx; b.vy += force * .4; b.vz += k * dz;
       }
     }
   }
 
-  function wake(b, vx, vy, vz) {
+  // Only a direct hit or a blast lights a soda or grants a power. A soda
+  // that merely topples stays whole, so a jelly can still gulp it.
+  function wake(b, vx, vy, vz, direct = false) {
     if (b.awake) return;
     b.awake = true;
     b.delay = 0;
@@ -150,14 +155,14 @@ export function collapse(layout, halfWidth, floor, emit) {
       if (quiet > .55) notes = 0;
       quiet = 0;
       emit?.('domino', b, notes++);
-    } else if (b.kind === 'keg') {
+    } else if (b.kind === 'keg' && direct) {
       b.fuse = .24;
       b.vx *= .42; b.vz *= .42;
       emit?.('fuse', b);
     } else if (b.kind === 'gong') {
       emit?.('gong', b);
       blast(b, .75, 3.5);
-    } else if (b.kind === 'slime' || b.kind === 'sunbell' || b.kind === 'crystal') {
+    } else if (direct && (b.kind === 'slime' || b.kind === 'sunbell' || b.kind === 'crystal')) {
       if (b.kind === 'crystal') {
         b.vy += .84; b.wx *= 1.5; b.vz *= 1.22;
         emit?.('glass', b, b.id);
@@ -226,7 +231,7 @@ export function collapse(layout, halfWidth, floor, emit) {
     for (let i = 0; i < hits; i++) {
       const b = contacts[i];
       const radial = clamp((b.x - end.x) * 6, -1, 1);
-      wake(b, .48 * vx + radial, .45 + .14 * Math.abs(vz), vz * .54);
+      wake(b, .48 * vx + radial, .45 + .14 * Math.abs(vz), vz * .54, true);
     }
     if (power === 'gong') {
       for (let i = 0; i < hits; i++) {
@@ -301,7 +306,7 @@ export function collapse(layout, halfWidth, floor, emit) {
       if (b.fuse > 0 && (b.fuse -= dt) <= 1e-8) {
         b.gone = true;
         emit?.('pop', b);
-        blast(b, .69, 3.9);
+        blast(b, FIZZ, 3.9);
       }
       if (!b.gone) {
         if (b === rotor && spinTime > 0) {
@@ -309,6 +314,8 @@ export function collapse(layout, halfWidth, floor, emit) {
           b.rz += b.wz * dt;
           continue;
         }
+        // A jelly is gulping this piece and owns its position.
+        if (b.eat > 0) continue;
         if (gravity && orbit(b, ball, dt)) continue;
         b.vy -= 9.81 * dt;
         b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
@@ -324,12 +331,13 @@ export function collapse(layout, halfWidth, floor, emit) {
               clatterWait = .045;
               emit?.('clatter', b, Math.abs(b.vy));
             }
-            b.vy *= b.kind === 'stone' ? -.20 : -.34;
+            b.vy *= -.34;
             b.vx *= .78; b.vz *= .78;
             b.wx *= .74; b.wy *= .74; b.wz *= .74;
           }
         }
         knock(b);
+        b.settled = Math.abs(b.vy) < .25 && b.y < floor + .5 ? b.settled + dt : 0;
         if (b.y < floor - 3) b.gone = true;
       }
       if (b.gone) active[i] = active[--moving];

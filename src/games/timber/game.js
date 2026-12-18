@@ -1,22 +1,20 @@
-import { DirectionalLight, Group, HemisphereLight, Matrix4, Vector3 } from 'three';
+import { Group, Matrix4, Vector3 } from 'three';
 import { pendulum, protect, step, winch, award, ricochet, spin, RADIUS } from './pendulum.js';
 import { controls } from './hands.js';
-import { collapse, HITSTOP } from './collapse.js';
-import { fortresses, goldenVault, skyKingCitadel } from './fortresses.js';
+import { collapse, HITSTOP, FIZZ } from './collapse.js';
+import { towers, candyVault, weddingCake } from './towers.js';
 import { progress, CHARMS } from './progress.js';
-import { canyon } from './canyon.js';
-import { toys, BUILD } from './blocks.js';
+import { stage } from './stage.js';
+import { snacks, stains, landing, BUILD } from './food.js';
 import { crane } from './crane.js';
-import { brikkins } from './brikkins.js';
+import { jellies } from './cast.js';
 import { effects } from './effects.js';
 import { foley } from './audio.js';
 import { handPunch } from './hand-punch.js';
 import { disposeArt } from './art.js';
-import { bindBakery, loadBakery } from './bakery.js';
 import { moods } from './moods.js';
-import { gouache } from './finishes.js';
 
-// Sweeps still wake every block. Only the first contact freezes the swing.
+// Sweeps still wake every piece. Only the first contact freezes the swing.
 export function impact(p, speed, event, scene) {
   if (p.impactCooldown > 0) return 0;
   const primary = !p.hit;
@@ -34,9 +32,13 @@ export function impact(p, speed, event, scene) {
   return p.meteor ? .055 : HITSTOP;
 }
 
+const SPLASH = { syrup: 0xc8641c, strawberry: 0xff2a4a, tomato: 0xff3b2a, ketchup: 0xff2020,
+  mustard: 0xffd400, scoop: 0xffb3d9, jello: 0x3dff8a, frosting: 0xff9ee0, cherry: 0xff1744, butter: 0xfff09a };
+
 export default {
-  create({ PW, PH, group, room, head, world, storage }, manager) {
+  create({ PW, PH, group, room, head, world, storage }) {
     const root = new Group();
+    root.name = 'SnackSmash';
     root.position.z = room?.glassZ ?? 0;
     group.add(root);
     const eye = new Vector3(0, 0, 1.2);
@@ -48,42 +50,26 @@ export default {
       }
     }
     track();
-    // Calibrate once. Leaning over the quarry must not move the scenery.
+    // Calibrate once. Leaning over the counter must not move the scenery.
     const p = pendulum(PW, eye.y, PH), baseEyeY = p.baseEyeY;
-    const floor = baseEyeY - .52;
+    const floor = baseEyeY - .52, half = PW * .475;
     protect(p, eye);
     // Sconce reaches inboard of the home ring's 22 cm input exclusion.
     const bell = new Vector3(Math.max(.17, PW * .5 - .21), baseEyeY - .37, .26);
     const dial = new Vector3(-bell.x, bell.y, bell.z);
     const hands = controls(root.position.z, bell, dial);
     const record = progress(storage), saved = record.data;
-    const mood = moods(saved.mood), grain = gouache('timber');
+    const mood = moods(saved.mood);
     const cutout = handPunch(world), audio = foley(mood);
-    const sky = new HemisphereLight(0xfff4d6, 0x9b6446, .85);
-    const sun = new DirectionalLight(0xfff1cc, .95);
-    sun.position.set(-2, 3, 2);
-    sun.castShadow = false;
-    root.add(sky, sun, sun.target);
-    let kit, drift, rig, crew, disposed = false, ready = false;
     const glass = new Matrix4();
-    const draw = toys(root, floor, mood, grain), fx = effects(root, floor, PW * .475, audio, glass);
-    const warmMaterials = [cutout.material];
-    function bind(assets) {
-      if (disposed) return;
-      kit = bindBakery(assets);
-      drift = canyon(root, PW, PH, baseEyeY, floor, kit, mood);
-      rig = crane(root, PW, PH, p, bell, dial, kit, mood, saved, glass);
-      crew = brikkins(root, floor, PW, audio, kit, mood);
-      const materials = new Set();
-      root.traverse(o => { if (o.material) materials.add(o.material); });
-      warmMaterials.push(...materials);
-      ready = true;
-    }
-    const headless = typeof document === 'undefined' && !manager;
-    if (headless) bind(null);
-    const loading = headless ? null : loadBakery(manager).then(bind).catch(error => {
-      if (!disposed) console.error('TIMBER! could not bind the bakery assets', error);
-    });
+    root.updateWorldMatrix(true, false);
+    glass.copy(root.matrixWorld).invert();
+    stage(root, PW, PH, floor, mood, glass);
+    const marks = stains(root, floor, mood, glass);
+    const draw = snacks(root, floor, mood, glass, marks);
+    const fx = effects(root, floor, half, audio, glass, mood, marks);
+    const rig = crane(root, PW, PH, p, bell, dial, mood, saved, glass);
+    let disposed = false;
 
     const podium = new Vector3(0, floor + .36, -1.42);
     function unlock(bit, origin = podium) {
@@ -91,6 +77,17 @@ export default {
       fx.charm(bit, origin, rig.unlock(bit));
       audio.play('charm', Math.log2(bit));
     }
+
+    function castEvent(type, j, b) {
+      if (type === 'rainbowGoo') award(p, 'slime');
+      else if (type === 'chunkpop') { fx.ring(j, .6, 0xff5fa8); rig.recoil(); }
+      else if (type === 'eat') fx.burst(b, 8, .5, b.color, 0, .8);
+      else if (type === 'boing') audio.play('boing', 1);
+      else if (type === 'totem') audio.play('giggle');
+      else if (type === 'splat') audio.play('gasp');
+      else if (type === 'punt') audio.play('whee', 3);
+    }
+    const cast = jellies(root, { PW, floor, glass, mood, audio, fx, emit: castEvent });
 
     function event(type, block, value, primary) {
       if (type === 'wake') {
@@ -107,44 +104,57 @@ export default {
         if (current === bonus) fx.event('glint', block);
         return;
       }
-      if (type === 'pickup') award(p, block.kind);
-      if (type === 'pop') rig.recoil();
+      if (type === 'pickup') {
+        award(p, block.kind);
+        // A smashed lemon sprays sour juice: nearby jellies pucker.
+        if (block.kind === 'crystal') cast.sour(block, .8);
+      }
+      if (type === 'pop') { rig.recoil(); cast.blast(block, FIZZ); }
       if (type === 'boing') rig.boing();
-      if (type === 'boing' || type === 'spin') crew.react(type);
+      if (type === 'clatter' && SPLASH[block.food]) fx.splat(block.x, block.z, .09, SPLASH[block.food]);
+      if (type === 'boing' || type === 'spin') audio.play('giggle');
       audio.play(type, value, block.kind);
       fx.event(type, block, value, primary);
     }
 
-    const sets = fortresses(PW, floor), bonus = goldenVault(PW, floor), king = skyKingCitadel(PW, floor);
-    // Prepare all graphs and queues while hidden, including subsequent builds.
-    const scenes = sets.map(set => collapse(set.blocks, PW * .475, floor, event));
-    const vault = collapse(bonus.blocks, PW * .475, floor, event);
-    const citadel = collapse(king.blocks, PW * .475, floor, event);
+    const sets = towers(PW, floor), bonus = candyVault(PW, floor), king = weddingCake(PW, floor);
+    // Prepare all graphs, queues and drop orders while hidden.
+    const scenes = sets.map(set => collapse(set.blocks, half, floor, event));
+    const vault = collapse(bonus.blocks, half, floor, event);
+    const citadel = collapse(king.blocks, half, floor, event);
+    const drops = new Map([...scenes, vault, citadel].map(s => [s, landing(s.blocks)]));
     let due = false, secretQueued = false, slowMo = 0, fxTime = 0;
     let current = sets[0], older = -Infinity, recent = -Infinity;
-    let lastWake = -Infinity, combo = 0, oneShots = 0;
-    let scene = scenes[0], index = 0, age = BUILD, afterClear = -1, freeze = 0;
-    let started = false, time = 0, idle = 0, demolished = 0;
+    let lastWake = -Infinity, combo = 0, oneShots = 0, landed = 0;
+    let scene = scenes[0], times = drops.get(scene), index = 0, age = 0, afterClear = -1, freeze = 0;
+    let started = false, time = 0, demolished = 0;
     const prev = new Vector3();
+    const warmMaterials = [cutout.material];
+    const seen = new Set();
+    root.traverse(o => { if (o.material && !seen.has(o.material)) { seen.add(o.material); warmMaterials.push(o.material); } });
+
     const state = {
-      ball: p, baseEyeY, bell, dial,
+      ball: p, baseEyeY, bell, dial, floor,
       get mood() { return mood.name; },
-      get fortress() { return current.name; },
+      get tower() { return current.name; },
       get blocks() { return scene.blocks; },
+      get scene() { return scene; },
       get totalClears() { return saved.totalClears; },
       get charms() { return saved.charms; },
       get royal() { return !!(saved.charms & CHARMS.citadel); },
       get slowMo() { return slowMo; },
       get encore() { return current === king ? afterClear : -1; },
       get fireworks() { return fx.fired; },
-      get crew() { return crew?.workers; },
+      get cast() { return cast.state; },
+      get jellies() { return cast; },
       get combo() { return combo; },
       get oneShots() { return oneShots; },
-      get swingsOnFortress() { return p.swingsOnFortress; },
+      get swingsOnTower() { return p.swingsOnFortress; },
       get fallen() { return scene.fallen; },
       get demolished() { return demolished; },
       get rebuilding() { return age < BUILD; },
       get hitstop() { return freeze; },
+      get stains() { return marks.count; },
     };
     function rebuild(secret = false, carrySwing = false) {
       // The bell detour takes priority but never consumes a pending sixth
@@ -156,16 +166,17 @@ export default {
         current = sets[index];
         scene = scenes[index];
       }
+      times = drops.get(scene);
       scene.reset();
-      crew.reset();
+      cast.scatter();
       fx.reset();
       if (!carrySwing && (p.phase === 'out' || p.phase === 'held')) winch(p);
       p.swingsOnFortress = carrySwing ? 1 : 0;
       afterClear = -1;
       secretQueued = false;
-      age = slowMo = freeze = idle = combo = 0;
+      age = slowMo = freeze = combo = landed = 0;
       if (secret) {
-        crew.react('ooh');
+        audio.play('ooh');
         audio.play('oneshot');
         fx.celebrate(true);
       }
@@ -192,7 +203,7 @@ export default {
         audio.play('finale');
       } else {
         audio.play(one ? 'oneshot' : 'clear');
-        crew.react('cheer');
+        audio.play('cheer');
       }
     }
 
@@ -211,6 +222,8 @@ export default {
         const forward = p.phase === 'out', power = p.mutation, vx = p.vx, vz = p.vz;
         prev.set(p.x, p.y, p.z);
         if (p.phase !== 'held') step(p, h, eye, event);
+        const squish = cast.collide(prev, p);
+        if (squish) { freeze = squish; continue; }
         if (age < BUILD) continue;
         if (forward && power === 'crystal' && p.phase === 'return') scene.fling(p);
         if (forward && scene.sweep(prev, p, RADIUS, vx, vz, power)) {
@@ -225,40 +238,38 @@ export default {
 
     return {
       state,
-      get ready() { return ready; },
-      loading, warmMaterials,
-      update(dt, _t, _touches, tracked) {
-        if (!ready || disposed) return;
+      get ready() { return !disposed; },
+      warmMaterials,
+      update(dt, _t, touches = [], tracked = []) {
+        if (disposed) return;
         if (!started) {
           started = true;
           room?.setPortal?.(false);
           audio.update(0, 0);
         }
         time += dt;
-        idle += dt;
         track();
         cutout.update();
         if (time - lastWake >= 1.1) combo = 0;
         const charged = p.overcharged, oldMood = mood.index;
         const returning = p.phase === 'return';
-        const action = hands.update(p, tracked, dt, eye, age < BUILD);
-        if (action || p.phase === 'held') idle = 0;
+        const action = hands.update(p, cast.filter(tracked), dt, eye, age < BUILD);
         if (action === 'release') {
           audio.play('snap', p.peakProg, p.meteor);
           fx.snap(p, hands.pads);
           if (p.meteor) unlock(CHARMS.meteor, p);
         } else if (action) audio.play(action);
         if (action === 'dial') { mood.dial(); record.dial(mood.index); }
-        if (action === 'dial' || action === 'nudge') crew.react(action);
+        if (action === 'dial' || action === 'nudge') audio.play('giggle');
         if (!charged && p.overcharged) {
           audio.play('charge');
-          crew.react('charge');
+          audio.play('gasp');
         }
         if (action === 'clang' && returning) {
           audio.play('rhythm', p.rhythmStreak);
           if (p.rhythmStreak === 3) unlock(CHARMS.rhythm);
           // A quick return can overlap the last celebration or the next
-          // pop-up. Finish raising the new target before contact.
+          // drop. Finish stacking the new tower before contact.
           if (afterClear >= 0 && current !== king) rebuild(false, true);
         }
         if (action === 'bell') {
@@ -270,14 +281,15 @@ export default {
           else rebuild(secret);
         }
         if (age < BUILD) {
-          const before = Math.floor(age * 5);
           const rush = p.phase === 'out';
           age = Math.min(BUILD, age + dt * (rush ? BUILD / .08 : 1));
-          if (Math.floor(age * 5) !== before) audio.play('build', before);
-        }
+          // Ascending plop as each layer lands.
+          let down = 0;
+          for (let i = 0; i < times.length; i++) if (times[i] <= age) down++;
+          if (rush) landed = down;
+          for (; landed < down; landed++) if (landed % 2 === 0) audio.play('build', landed >> 1);
+        } else age += dt;
         // Consume real time on both sides of the slow-motion boundary.
-        // Tracking, hand occlusion, input, clearance and the concert clock
-        // always run at wall speed, even while the physics clock is paused.
         const slowed = Math.min(slowMo, dt);
         slowMo -= slowed;
         const physicsDt = dt - .55 * slowed;
@@ -285,26 +297,29 @@ export default {
         simulate(Math.min(.08, physicsDt));
         if (afterClear >= 0) {
           afterClear += current === king ? dt : physicsDt;
-          if (current === king ? afterClear >= 2.4 - 1e-8 : afterClear >= .86 && p.phase !== 'out') {
+          // FEAST: leftovers stay on the counter until the jellies have
+          // gulped them (at most 4.5 s), then the next tower drops.
+          const fed = afterClear >= 4.5 || !cast.hungry(scene.blocks);
+          if (current === king ? afterClear >= 2.4 - 1e-8 : afterClear >= .86 && fed && p.phase !== 'out') {
             rebuild(secretQueued);
           }
         } else if (scene.cleared) victory();
         protect(p, eye);
-        if (mood.index === 3 && oldMood !== 3) crew.react('ooh');
+        if (mood.index === 3 && oldMood !== 3) audio.play('ooh');
         mood.update(dt);
-        sun.color.copy(mood.sun);
-        sky.color.copy(mood.sky);
-        sky.groundColor.copy(mood.ground);
         audio.update(dt, p.prog, p.phase === 'out' && p.mutation === 'crystal');
-        drift();
         root.updateWorldMatrix(true, false);
         glass.copy(root.matrixWorld).invert();
+        marks.begin(dt);
         fx.dust.clear();
         rig.update(dt, time, fx.dust, fx.shackle);
-        draw(scene.blocks, age, time);
-        crew.update(dt, time, idle, p, eye, scene, current.seats, age, state.encore);
-        fx.update(physicsDt, fxTime, p, scene, crew.workers, mood.uniforms.uNight.value,
-          current === bonus, current === king, state.encore, state.royal, hands.pads, eye);
+        draw(scene.blocks, times, Math.min(age, BUILD + 1), time, p.phase === 'held' ? p.prog : 0);
+        const lull = scene.fallen >= scene.blocks.length * .5 && p.phase === 'rest' && !cast.hungry(scene.blocks);
+        cast.update(physicsDt, fxTime, p, scene, touches, tracked, root.position.z, lull);
+        cast.shadows(marks);
+        marks.flush();
+        fx.update(physicsDt, fxTime, p, scene, mood.night,
+          current === king, state.encore, state.royal, hands.pads, eye);
       },
       dispose() {
         if (disposed) return;
@@ -312,9 +327,7 @@ export default {
         record.flush();
         cutout.dispose();
         audio.dispose();
-        sun.dispose();
-        sky.dispose();
-        disposeArt(root, kit);
+        disposeArt(root);
       },
     };
   },

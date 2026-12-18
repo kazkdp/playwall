@@ -2,38 +2,38 @@ import { Color } from 'three';
 
 const DURATION = 1.6, PIN_SECONDS = 45;
 const palettes = [
-  // Sky painting, zenith, mist, clouds, rock, sun, sky bounce, ground bounce, rim.
-  ['Morning Gold', 0xfff8e9, 0x387db8, 0xffdfab, 0xfff6e5, 0xfff7eb, 0xffedb9, 0xfff6df, 0xb67a52, 0xffb95c, 1, 0],
-  ['High Noon Azure', 0xd2ffff, 0x1762bf, 0xbef6f5, 0xffffff, 0xd5fffe, 0xfffcf0, 0xc6efff, 0x7cc9bf, 0x74ffee, .29, 0],
-  ['Sunset Amber', 0xffa17e, 0xae4f71, 0xffae76, 0xffad80, 0xffac83, 0xff944f, 0xffbf92, 0xae4158, 0xff6916, .93, 0],
-  ['Starlit Lantern Twilight', 0x6559ac, 0x181344, 0x766ba2, 0x8789ce, 0x7368ac, 0xa99bff, 0x8eaaff, 0x854c77, 0x80bcff, 0, 1],
-].map(([name, tint, zenith, mist, cloud, rock, sun, sky, ground, rim, beams, night]) => ({
-  name, colors: [tint, zenith, mist, cloud, rock, sun, sky, ground, rim].map(c => new Color(c)), beams, night,
+  // Name, zenith, horizon, sun, sky bounce, ground bounce, rim, night.
+  ['Breakfast Bright', 0x4fb8ff, 0xfff1c9, 0xfff3d6, 0xdff3ff, 0xffc98f, 0xfff0b0, 0],
+  ['Bubblegum Pop', 0xff7fd0, 0xffe2f4, 0xffe9f6, 0xffd2f0, 0xa9e8ff, 0xff9be0, 0],
+  ['Sunset Syrup', 0x9a3f8f, 0xffa65a, 0xffc07a, 0xffb48a, 0x9b4a6c, 0xff7a2a, .35],
+  ['Neon Disco Night', 0x1a0b46, 0x5a1d8c, 0xb7a4ff, 0x7a7cff, 0xff4fbf, 0x48fff0, 1],
+].map(([name, zenith, horizon, sun, sky, ground, rim, night]) => ({
+  name, colors: [zenith, horizon, sun, sky, ground, rim].map(c => new Color(c)), night,
 }));
 
-// All shaders and lights read the same mutable values. Capture the actual
+// Every shader reads the same mutable values. Capture the actual
 // intermediate colours on a second tap, even halfway through a transition.
 export function moods(saved = null) {
   let index = saved ?? 0, pin = saved === null ? 0 : PIN_SECONDS;
   const colors = palettes[index].colors.map(c => c.clone()), from = colors.map(c => c.clone());
-  const [tint, zenith, mist, cloud, rock, sun, sky, ground, rim] = colors;
+  const [zenith, horizon, sun, sky, ground, rim] = colors;
   const uniforms = {
-    uTime: { value: 0 }, uTint: { value: tint }, uMist: { value: mist }, uZenith: { value: zenith },
-    uCloud: { value: cloud }, uRock: { value: rock }, uRim: { value: rim },
-    uNight: { value: palettes[index].night }, uBeams: { value: palettes[index].beams },
+    uTime: { value: 0 }, uZenith: { value: zenith }, uHorizon: { value: horizon },
+    uSun: { value: sun }, uSky: { value: sky }, uGround: { value: ground }, uRim: { value: rim },
+    uNight: { value: palettes[index].night },
   };
-  let elapsed = DURATION, oldNight = 0, oldBeams = 1;
+  let elapsed = DURATION, oldNight = 0;
   function next() {
     for (let i = 0; i < colors.length; i++) from[i].copy(colors[i]);
     oldNight = uniforms.uNight.value;
-    oldBeams = uniforms.uBeams.value;
     index = (index + 1) % palettes.length;
     elapsed = 0;
   }
   return {
-    uniforms, rock, sun, sky, ground, cloud,
+    uniforms,
     get name() { return palettes[index].name; },
     get index() { return index; },
+    get night() { return uniforms.uNight.value; },
     dial() { pin = PIN_SECONDS; next(); },
     clear(total) { if (!pin && total % 3 === 0) next(); },
     update(dt) {
@@ -44,7 +44,6 @@ export function moods(saved = null) {
       const t = elapsed / DURATION, k = t * t * (3 - 2 * t), goal = palettes[index];
       for (let i = 0; i < colors.length; i++) colors[i].lerpColors(from[i], goal.colors[i], k);
       uniforms.uNight.value = oldNight + k * (goal.night - oldNight);
-      uniforms.uBeams.value = oldBeams + k * (goal.beams - oldBeams);
     },
   };
 }
