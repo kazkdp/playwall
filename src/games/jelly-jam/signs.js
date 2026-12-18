@@ -1,12 +1,11 @@
 import {
-  Group, Mesh, PlaneGeometry, MeshBasicMaterial, BoxGeometry, Pressed,
-  PokeInteractable, Shape, ExtrudeGeometry, TorusGeometry,
+  Mesh, PlaneGeometry, MeshBasicMaterial,
+  Shape, ExtrudeGeometry, TorusGeometry,
 } from '@iwsdk/core';
 import { canvasTex } from '../kit.js';
 import { gold } from './sugar.js';
-import { clamp } from './play.js';
-import { keys } from './dive-input.js';
-import { acts, names } from './dive.js';
+import { total, rides } from './rides.js';
+import { names } from './dive.js';
 
 const ink='#321037', cream='#fff6df', yellow='#ffdc53';
 const basic=color=>new MeshBasicMaterial({color,toneMapped:false});
@@ -64,101 +63,42 @@ function spark(g,x,y,r,c) {
   g.fillStyle=c;
   g.fill();
 }
-function button(g,w,h,action) {
-  const again=action==='again';
-  const shade=again ? ['#cafffb','#38e7d9'] : ['#fff6ad','#ffbc21'];
-  round(g,3,2,w-6,h-5,h*.41,gradient(g,0,h,...shade));
-  round(g,28,11,w-56,11,8,'#ffffff78');
-  g.fillStyle=ink;
-  g.beginPath();g.arc(121,122,76,0,2*Math.PI);g.fill();
-  g.fillStyle=cream;
-  if (again) {
-    g.lineWidth=14;g.strokeStyle=cream;
-    g.beginPath();g.arc(121,122,40,-.6,4.2);g.stroke();
-    g.beginPath();g.moveTo(78,81);g.lineTo(123,65);g.lineTo(109,108);g.fill();
-  } else {
-    g.beginPath();g.moveTo(98,80);g.lineTo(162,122);g.lineTo(98,164);g.closePath();g.fill();
-  }
-  const label={next:'Next show',restart:'New tour',again:'Replay'}[action];
-  const line={next:'New challenges',restart:'Start at act 1',again:'Beat your score'}[action];
-  text(g,label,456,96,103,466,ink);
-  text(g,line,456,177,46,474,ink);
-}
-
-function choice(root,key,k,world) {
-  const base=new Group();
-  base.position.set(key.x,key.y,key.z);
-  root.add(base);
-  const {w,h}=key;
-  const outline=new Shape(), r=h*.394, u=w/2-r-.012, v=h/2-r-.012;
-  outline.moveTo(-u,-v-r);
-  outline.absarc(u,-v,r,-Math.PI/2,0);
-  outline.absarc(u,v,r,0,Math.PI/2);
-  outline.absarc(-u,v,r,Math.PI/2,Math.PI);
-  outline.absarc(-u,-v,r,Math.PI,Math.PI*1.5);
-  const rim=new Mesh(new ExtrudeGeometry(outline,{depth:.067,bevelSize:.012,bevelThickness:.012,
-    bevelSegments:3,curveSegments:7}),gold());
-  rim.position.z=-.083;
-  base.add(rim);
-  const face=plate(base,w-.03,h-.03,0,0,0,768,240);
-  // A separate, motionless IWSDK proxy keeps bounce animation out of hit tests.
-  const proxy=new Mesh(new BoxGeometry(w,h,.09),basic(0));
-  proxy.material.visible=false;
-  const entity=world?.createTransformEntity(proxy,{persistent:true}).addComponent(PokeInteractable);
-  root.add(proxy);
-  return {
-    pressed:()=>!!entity?.hasComponent(Pressed),
-    dispose:()=>entity?.dispose(),
-    update(s,hover,t) {
-      const action=key[s.screen];
-      base.visible=!!action;
-      proxy.position.set(key.x,action ? key.y : -100,key.z-.045);
-      if (!action) return;
-      const label=action==='next' && s.act===acts.length-1 ? 'restart' : action;
-      face.paint(label,(g,W,H)=>button(g,W,H,label));
-      const near=hover===k;
-      base.position.z=key.z+(near ? .034 : 0);
-      base.scale.setScalar(near ? 1.052 : k===0 ? 1+.016*Math.sin(4*t) : 1);
-    },
-  };
-}
-
 function caption(s) {
-  if (s.screen==='results') return [s.act===2 ? 'All shows complete!' : s.record ? 'New best!' : 'Show complete!',
-    s.score+' points    •    Best '+s.best[s.act].best+'    •    '+s.longest+' in a row'];
-  if (s.screen==='celebrate') return ['Full house!', 'All 6 babies made it!'];
+  if(s.screen==='results') return ['Tap any jelly to play again', (s.record?'New best!  ':'Best  ')+s.best+'   •   Tour '+s.tours];
+  if(s.screen==='celebrate') return ['Park party!', 'All '+total+' babies aboard!'];
+  if(s.phase==='seat') return [s.feedback,'+'+s.earned+'   •   '+rides[s.last]];
+  if(s.phase==='pass') return [s.feedback,rides[s.next]];
+  if(s.phase==='squash'||s.phase==='flight') return [s.feedback,s.retry ?
+    'Watch for gold' : s.last===1 && s.phase==='squash' ? 'Slide sideways to steer' : rides[s.last]];
   const name=names[s.target];
-  if (s.phase==='seat') return [s.filled===6 ? 'Full house!' : 'Made it!',s.filled+' of 6 seats filled'];
-  if (s.phase==='flight' || s.phase==='squash')
-    return [s.feedback,s.retry ? 'Wait for the star to reach the middle' :
-      s.next<0 ? 'Into the front row!' : s.next===s.last ? 'Big baby! Bounce twice' : 'Next up • '+names[s.next]];
-  if (s.held && s.age>.4) return ['Lift your hand','Then tap '+name+' again'];
-  if (s.phase==='drop' && !s.filled) return [acts[s.act].title,'Bounce 6 babies into their seats'];
-  if (s.assist) return ['Tap '+name+'!', 'I’ll hold the star for you'];
-  if (s.practice) return ['Tap '+name+'!', 'Bounce me into my seat'];
-  if (s.giant && !s.hint && !s.locked && s.phase==='drop') return ['Big baby!', 'Tap '+name+' twice'];
-  return ['Tap '+name+'!',s.locked ? 'Tap when the star is in gold' : 'Star in the middle = bonus!'];
+  if(s.held && s.age>.4) return ['Lift your hand','Then tap '+name+' again'];
+  if(s.phase==='drop' && !s.filled) return ['Jelly Park', 'Let’s fill the rides!'];
+  if(s.assist) return ['Tap '+name+'!', 'I’ll hold the star for you'];
+  if(s.practice || s.hint) return ['Tap '+name+'!', 'Off to the '+rides[s.target]];
+  if((s.filled===3 || s.age>3) && s.rows.filter(row=>row.includes(0)).length>1) {
+    return ['Tap '+name+' on gold', 'Or tap another jelly to pass'];
+  }
+  return ['Tap '+name+' on gold',s.giant ? 'Big baby!  •  Bonus ride' :
+    s.target===1 ? 'Slide sideways as you tap to steer' : s.target===2 ? 'Tap again for a super bounce!' : 'Blue bounces in too!'];
 }
 
 function signBoard(root) {
-  const info=plate(root,2.78,.407,0,1.877,.135,1536,240);
+  const info=plate(root,3.06,.423,0,-.192,.572,1536,216);
+  info.mesh.rotation.x=-.23;
   return s=>{
     const [line,tip]=caption(s);
-    const stats=s.screen==='play' || s.screen==='celebrate';
-    info.paint([s.screen,s.act,line,tip,s.score,s.stars,s.filled].join('|'),(g,w,h)=>{
-      round(g,4,7,w-8,h-14,107,ink);
-      round(g,12,14,w-24,h-28,99,gradient(g,0,h,'#ffeba1','#fb9531'));
-      round(g,21,24,w-42,h-48,88,gradient(g,0,h,'#662665','#2d104c'));
-      if (stats) {
-        round(g,49,43,240,154,68,'#280e41');
-        text(g,'ACT '+(s.act+1),169,84,56,182,'#75f7ec');
-        text(g,s.filled+' / 6',169,156,68,193);
-        text(g,s.score+'',1321,81,69,280,yellow);
-        spark(g,1268,157,34,yellow);
-        text(g,'× '+s.stars,1371,159,57,135);
-      }
-      text(g,line,w/2,85,101,stats ? 812 : 1344,yellow,7);
-      text(g,tip,w/2,169,56,stats ? 806 : 1355);
+    info.paint([s.screen,line,tip,s.score,s.stars,s.filled].join('|'),(g,w,h)=>{
+      round(g,4,5,w-8,h-10,104,ink);
+      round(g,11,11,w-22,h-22,97,gradient(g,0,h,'#ffefa4','#ff9331'));
+      round(g,20,20,w-40,h-40,88,gradient(g,0,h,'#662665','#2d104c'));
+      round(g,44,34,246,148,72,'#280e41');
+      text(g,'RIDERS',167,73,44,179,'#75f7ec');
+      text(g,s.filled+' / '+total,167,139,65,202);
+      text(g,s.score+'',1354,76,68,219,yellow);
+      spark(g,1306,149,32,yellow);
+      text(g,'× '+s.stars,1402,151,54,113);
+      text(g,line,w/2,78,89,902,yellow,6);
+      text(g,tip,w/2,151,53,905);
     });
   };
 }
@@ -202,15 +142,19 @@ function target(root) {
   root.add(star);
   return (s,t)=>{
     const ready=s.screen==='play' && s.phase==='ready';
-    ring.visible=ready;
+    const boost=s.phase==='flight' && s.last===2 && !s.from && !s.boost && !s.retry;
+    ring.visible=ready||boost;
     rail.mesh.visible=star.visible=ready && !s.practice;
-    hand.mesh.visible=ready && (s.practice || s.hint>0 || s.assist || s.age>3);
-    if (!ready) return;
+    hand.mesh.visible=boost || ready && (s.practice || s.hint>0 || s.assist || s.filled<=3 || s.age>3);
+    if (!ready && !boost) return;
     const x=s.target-1, h=[.44,.57,.41][s.target];
-    const beat=.5+.5*Math.cos(5.6*t), tap=beat**3;
+    const beat=.5+.5*Math.cos(5.6*t);
+    // Once timing matters, the glove demonstrates a tap on gold only.
+    const tap=boost || s.practice || s.assist ? beat**3 :
+      Math.max(0,1-Math.abs(s.cursor)/s.width);
     ring.position.set(x,h,.128);
     ring.scale.set(1+.09*beat,(1+.09*beat)*h/.424,1);
-    ring.material.color.setHex(s.gold ? 0xfff6b5 : s.locked ? 0xff6996 : 0xffb437);
+    ring.material.color.setHex(s.gold ? 0xfff6b5 : s.valid ? 0x63faff : 0xff6996);
     hand.mesh.position.set(x+.326-.12*tap,h-.164+.055*tap,.563-.085*tap);
     hand.mesh.scale.setScalar(1-.14*tap);
     if (!rail.mesh.visible) return;
@@ -218,8 +162,11 @@ function target(root) {
     rail.paint(s.width,(g)=>{
       round(g,3,8,634,108,54,'#fff4bc');
       round(g,9,14,622,96,48,ink);
+      round(g,16,21,608,82,41,'#c42362');
+      const safe=242*s.safe;
+      round(g,320-safe,20,safe*2,84,17,'#17b6d9');
       const span=242*s.width;
-      round(g,320-span,19,span*2,86,23,'#fba922');
+      round(g,320-span,19,span*2,86,23,'#ffb020');
       for(const sign of [-1,1]) {
         const at=320+sign*(span+22);
         round(g,at-4,29,8,67,4,cream);
@@ -231,17 +178,7 @@ function target(root) {
   };
 }
 
-export function signs(stage,world) {
-  const choices=keys.map((key,i)=>choice(stage,key,i,world));
-  const board=signBoard(stage), cue=target(stage);
-  return {
-    read:()=>choices.map(c=>c.pressed()),
-    update(t,band,hover) {
-      const s=band.dive;
-      choices.forEach(c=>c.update(s,hover,t));
-      board(s);
-      cue(s,t);
-    },
-    dispose:()=>choices.forEach(c=>c.dispose()),
-  };
+export function signs(stage) {
+  const board=signBoard(stage),cue=target(stage);
+  return (t,s)=>{board(s);cue(s,t);};
 }

@@ -1,4 +1,5 @@
 import { clamp, spring, tops } from './play.js';
+import { total } from './rides.js';
 import { names } from './dive.js';
 
 function player(top,i) {
@@ -75,7 +76,8 @@ export function ensemble(layout,dive) {
     p.ripple=t-p.rippleAt;
     p.tickle=Math.max(0,p.tickle-dt*1.45);
     p.trill=p.tickle*(.5+.5*Math.sin((t-p.onset)*[42,31,38][i]));
-    const look=dive.target<0 ? 0 : Math.sign(dive.target-i);
+    const focus=dive.phase==='pass' ? dive.next : dive.target;
+    const look=focus<0 ? 0 : Math.sign(focus-i);
     p.glance+=(look-p.glance)*(1-Math.exp(-dt*9));
     p.gaze+=((closest<.88 ? toward : look)-p.gaze)*ease;
     p.gazeY+=((closest<.88 ? up : target ? .67 : 0)-p.gazeY)*ease;
@@ -85,7 +87,7 @@ export function ensemble(layout,dive) {
     p.surprise=target && dive.phase==='ready' ? clamp(1-dive.age*2) : 0;
     p.wave=show ? 1 : 0;
     p.dance=show ? Math.sin(9*dive.time+i) : 0;
-    p.lift=target && dive.phase==='flight' ? Math.sin(Math.PI*clamp(dive.age/.35)) : 0;
+    p.lift=target && dive.phase==='flight' && !dive.from ? Math.sin(Math.PI*clamp(dive.age/.35)) : 0;
     p.hop=.12*p.lift+.11*state.cheer+.084*p.five+.12*Math.max(0,p.dance);
     const push=hit ? .12+.65*hit.depth : 0;
     spring(p,squash ? .61 : target ? Math.min(push,.21) : push,dt,[1.39,1,.76][i]);
@@ -99,7 +101,7 @@ export function ensemble(layout,dive) {
       const show=dive.screen==='celebrate';
       state.hint=dive.phase==='ready' ? dive.target : -1;
       state.glow=state.hint>=0 ? .77+.23*Math.cos(dive.age*7) : 0;
-      state.buildup=dive.filled/6;
+      state.buildup=dive.filled/total;
       state.cheer=dive.phase==='seat' ? Math.sin(Math.PI*clamp(dive.age/.58)) : 0;
       state.beat=state.cheer;
       state.energy=show ? 1 : state.cheer*.4;

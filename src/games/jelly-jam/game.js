@@ -1,12 +1,14 @@
 import { Group, Matrix4, NoBlending, Vector3 } from '@iwsdk/core';
 import { stageDive, stageLayout } from './dive.js';
-import { buttons, extendTarget } from './dive-input.js';
+import { extendTarget } from './dive-input.js';
 import { passengers } from './passengers.js';
 import { signs } from './signs.js';
 import { touches } from './hands.js';
 import { ensemble } from './ensemble.js';
 import { singer } from './singers.js';
-import { theatre } from './stage.js';
+import { parkWindow } from './window.js';
+import { park } from './park.js';
+import { platform } from './stage.js';
 import { stageSound } from './spatial.js';
 
 // PlayWall already supplies the index and palm. The remaining joints
@@ -77,18 +79,22 @@ function realHands(world) {
 }
 
 export default {
-  create({ PW, PH, group, world, head, listener }) {
+  create({ PW, PH, group, world, head, listener, room }) {
+    room?.setPortal(false);
     const eye = head && group.worldToLocal(head.getWorldPosition(new Vector3()));
-    const layout = stageLayout(PW,PH,eye?.y);
+    const layout = stageLayout(PW,PH,eye?.y,room?.glassZ);
     const { x, y, z, s } = layout;
     const stage = new Group();
     stage.position.set(x,y,z);
     stage.scale.setScalar(s);
     group.add(stage);
-    const lights = theatre(group,PW,PH,stage);
+    const lights=platform(stage);
+    const window=parkWindow(group,layout,PW,PH);
+    const animateRides=park(window.inside);
     const passthrough=realHands(world), read=touches(layout);
-    const dive=stageDive(), controls=buttons(layout), signsOnStage=signs(stage,world);
-    const band=ensemble(layout,dive.state), animateBabies=passengers(stage);
+    const dive=stageDive(), signsOnStage=signs(stage);
+    const band=ensemble(layout,dive.state), animateBabies=passengers(window,layout);
+    window.seal();
     const fingers = extraTips(world,group);
     const { players } = band.state;
     const poses = players.map((p,i) => singer(stage,i));
@@ -103,19 +109,18 @@ export default {
         }
         passthrough.update();
         const control=read(dt,tips,hands,fingers(hands));
-        const {action,hover}=controls(dt,dive.state.screen,tips,hands,signsOnStage.read());
-        if (action) control.pressed.fill(null);
-        else extendTarget(control,layout,dive.state,tips,hands);
-        dive.step(dt,control.pressed,action,sound);
+        extendTarget(control,layout,dive.state,tips,hands);
+        dive.step(dt,control.pressed,sound);
         const t = band.update(dt,control.pressed,tips);
         sound?.update?.();
         players.forEach((p,i) => poses[i](t,p,band.state,dt));
         lights(t,players,band.state);
-        signsOnStage.update(t,band.state,hover);
-        animateBabies(t,dive.state,players);
+        signsOnStage(t,dive.state);
+        animateRides(t,dive.state);
+        animateBabies(t,dive.state,players,sound);
       },
       dispose() {
-        signsOnStage.dispose();
+        animateRides.dispose();
         animateBabies.dispose();
         sound?.dispose();
         passthrough.dispose();
