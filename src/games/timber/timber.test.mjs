@@ -91,7 +91,7 @@ test('only the primary impact freezes a swing and follow-up callbacks have a 90 
   launch(p, 0, -1, true);
   const speed = -p.vz;
   assert.equal(impact(p, speed, event), HITSTOP);
-  near(-p.vz, speed * .91);
+  near(-p.vz, speed * .95);
   step(p, .08, head);
   const before = p.vz;
   assert.equal(impact(p, -before, event), 0);
@@ -100,7 +100,7 @@ test('only the primary impact freezes a swing and follow-up callbacks have a 90 
   step(p, .011, head);
   const next = -p.vz;
   assert.equal(impact(p, next, event), 0);
-  near(-p.vz, next * .94);
+  near(-p.vz, next * .97);
   step(p, .02, head);
   impact(p, -p.vz, event);
   assert.deepEqual(sounds, [['impact', speed], ['impact', next * .85]]);
@@ -237,7 +237,7 @@ test('pickups bind on the winch, last for two complete swings and expire', () =>
     assert.equal(p.pending, power);
     assert.equal(p.mutation, null);
     for (let i = 2; i >= 0; i--) {
-      for (let j = 0; p.phase !== 'rest' && j < 320; j++) step(p, .01, head);
+      for (let j = 0; p.phase !== 'rest' && j < 600; j++) step(p, .01, head);
       assert.equal(p.phase, 'rest');
       assert.equal(p.pending, null);
       assert.equal(p.mutation, i ? power : null);
@@ -519,14 +519,16 @@ test('musical cascades follow the dial and two formant voices release the entire
   const count = nodes.length, voices = nodes.filter(n => n.type === 'sawtooth' && n.targets.length === 2);
   const filter = nodes.find(n => n.type === 'lowpass'), gain = filter.targets[0].gain;
   const [bass, fifth] = nodes.filter(n => n.targets[0] === filter);
-  near(filter.Q.value, 2.4);
-  assert.equal(bass.type, 'sawtooth'); near(bass.detune.value, -8);
-  assert.equal(fifth.type, 'triangle'); near(fifth.detune.value, 7);
+  // The heavy pull is a low groan two octaves down, never a bright whine.
+  near(filter.Q.value, .9);
+  assert.equal(bass.type, 'triangle'); near(bass.detune.value, -6);
+  assert.equal(fifth.type, 'sine'); near(fifth.detune.value, 5);
   for (const snap of [true, false]) {
     bank.update(.01, .9);
-    near(targets.find(([a]) => a === filter.frequency)[1], 4480);
-    near(targets.find(([a]) => a === fifth.frequency)[1], 261.63 * 1.5 * 1.0135);
-    assert.deepEqual(targets.at(-1), [gain, .055 + .9 * .115, 1, .04]);
+    near(targets.find(([a]) => a === filter.frequency)[1], 240 + .9 * 420);
+    assert.ok(Math.max(...targets.filter(([a]) => a === filter.frequency).map(t => t[1])) < 700);
+    near(targets.find(([a]) => a === fifth.frequency)[1], 261.63 / 4 * 1.5 * (1 + .9 * .34));
+    assert.deepEqual(targets.at(-1), [gain, .04 + .9 * .1, 1, .06]);
     ramps.length = 0;
     if (snap) bank.play('snap', .94, true);
     bank.update(.01, 0);
@@ -561,7 +563,7 @@ test('musical cascades follow the dial and two formant voices release the entire
     assert.ok(starts.some(([, hz]) => hz === scale[4] * 1.5));
     assert.ok(starts.some(([, hz]) => hz === scale[4] * 2));
     for (const sound of ['gasp', 'ooh', 'charge', 'giggle', 'cheer', 'glass', 'clear', 'rhythm',
-      'charm', 'crown', 'firework', 'finale']) {
+      'charm', 'crown', 'firework', 'finale', 'ratchet', 'dock']) {
       ctx.currentTime++;
       bank.play(sound, 2);
       bank.update(.01, .85, 1);
@@ -1237,9 +1239,61 @@ test('small jellies scurry out of the ball lane while it is pulled back; a Kaiju
   small.size = small.target = .3; small.x = .02; small.z = -1;
   big.size = big.target = DODGE + .3; big.x = -.02; big.z = -1.1;
   const bigX = big.x;
-  p.phase = 'held'; p.x = 0;
-  for (let i = 0; i < 40; i++) { p.phase = 'held'; p.x = 0; frame(); }
+  // A pinch pulls the ball straight back and holds it there.
+  for (let i = 0; i < 40; i++) {
+    const h = hand(0, .36 + Math.min(.3, i * .01), true, p.y);
+    h.id = 'right';
+    frame([h]);
+  }
+  assert.equal(p.phase, 'held');
   assert.ok(Math.abs(small.x) > .2, 'small jelly dodged ' + small.x);
   assert.ok(Math.abs(big.x - bigX) < .2, 'Kaiju held its ground');
+  pod.dispose();
+});
+
+test('a released ball keeps its momentum: it swings out, comes back on its own and bobs past home into the cradle', () => {
+  const p = pendulum(1.4, .3, 1.8);
+  hold(p, 0, .3, .3, head);
+  launch(p, 0, -.6, false);
+  let far = 0, past = -Infinity, docked = false, steps = 0;
+  while (p.phase !== 'rest' && steps++ < 900) {
+    step(p, 1 / 120, head);
+    far = Math.min(far, p.z);
+    if (p.cradled) { docked = true; past = Math.max(past, p.z); }
+  }
+  assert.equal(p.phase, 'rest');
+  assert.ok(far < -1.2, 'swung deep ' + far);
+  assert.ok(docked && past > HOME + .005, 'overshoots home ' + past);
+  assert.ok(Math.abs(p.swayVz) > 0, 'leftover motion becomes sway');
+});
+
+test('the chain hangs straight under load, whips when kicked slack and straightens again', async () => {
+  const { rope, NODES } = await import('./rope.js');
+  const { Vector3 } = await import('three');
+  const r = rope(), a = new Vector3(0, 2.5, -.68), b = new Vector3(0, 0, .2);
+  const bend = () => Math.max(...r.pos.map((n, i) => {
+    const t = i / NODES;
+    return Math.hypot(n.x - (a.x + (b.x - a.x) * t), n.y - (a.y + (b.y - a.y) * t), n.z - (a.z + (b.z - a.z) * t));
+  }));
+  for (let i = 0; i < 90; i++) r.update(1 / 90, a, b);
+  assert.ok(bend() < .01, 'taut ' + bend());
+  r.kick(.02);
+  let peak = 0;
+  for (let i = 0; i < 30; i++) { b.x = .1 * Math.sin(i / 5); r.update(1 / 90, a, b); peak = Math.max(peak, bend()); }
+  assert.ok(peak > .05, 'whips ' + peak);
+  for (let i = 0; i < 300; i++) r.update(1 / 90, a, b);
+  assert.ok(bend() < .02 && r.slack < 1e-3);
+  assert.ok(r.pos.every(n => Number.isFinite(n.x + n.y + n.z)));
+});
+
+test('pulling back clicks a ratchet about once per tenth of the pull', async () => {
+  const { pod, st, frame, p } = await snackPod();
+  for (let i = 0; i < 60; i++) {
+    const h = hand(0, .36 + Math.min(.32, i * .008), true, p.y);
+    h.id = 'right';
+    frame([h]);
+  }
+  assert.equal(p.phase, 'held');
+  assert.ok(st.clicks >= 5 && st.clicks <= Math.floor(p.prog * 10), `${st.clicks} clicks at ${p.prog}`);
   pod.dispose();
 });

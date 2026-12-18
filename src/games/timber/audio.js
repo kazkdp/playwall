@@ -34,7 +34,7 @@ export function pitch(index, degree) {
 // long cascades only schedule AudioParams on existing voices.
 export function foley(mood, output = audioOut) {
   let ctx, bus, breeze, hum, root, fifth, filter, strain;
-  let armed = false, sounding = false, tick = 0, vortex = false;
+  let armed = false, sounding = false, vortex = false;
   const whip = [];
   const tones = [], noise = [], metal = [], melody = [], vocals = [], chatter = [];
   function start() {
@@ -90,20 +90,23 @@ export function foley(mood, output = audioOut) {
     for (let i = 0; i < 2; i++) vocals.push(voice('vowel'));
     for (let i = 0; i < 2; i++) vocals.push(voice('harmony'));
     for (let i = 0; i < 4; i++) chatter.push(voice('vowel'));
+    // Release whoosh: a bandpassed rush that falls, not a hiss that climbs.
     whip.push(voice('noise'));
-    whip[0].filter.type = 'highpass';
+    whip[0].filter.Q.value = 1.1;
+    // The heavy pull is a low groan two octaves under the key, never a
+    // whine: a soft triangle pair through a lowpass that stays under 700 Hz.
     root = ctx.createOscillator();
     fifth = ctx.createOscillator();
-    root.type = 'sawtooth';
-    fifth.type = 'triangle';
-    root.detune.value = -8;
-    fifth.detune.value = 7;
-    root.frequency.value = pitch(mood.index, 0);
+    root.type = 'triangle';
+    fifth.type = 'sine';
+    root.detune.value = -6;
+    fifth.detune.value = 5;
+    root.frequency.value = pitch(mood.index, 0) / 4;
     fifth.frequency.value = root.frequency.value * 1.5;
     filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.Q.value = 2.4;
-    filter.frequency.value = 520;
+    filter.Q.value = .9;
+    filter.frequency.value = 240;
     strain = ctx.createGain();
     strain.gain.value = 0;
     filter.connect(strain).connect(bus);
@@ -271,7 +274,6 @@ export function foley(mood, output = audioOut) {
     gain.setValueAtTime(gain.value, now);
     gain.linearRampToValueAtTime(0, now + .03);
     sounding = false;
-    tick = 0;
   }
 
   function play(event, value = 0, kind) {
@@ -312,6 +314,18 @@ export function foley(mood, output = audioOut) {
           syllable(v, i, ctx.currentTime + 1.49, .76, .05, root, .22);
         }
         break;
+      case 'ratchet': {
+        // One wooden-and-iron click per notch of pull, climbing the scale.
+        const f = pitch(key, Math.min(9, value)) / 2;
+        note(tones, f, f * .62, .085, .06);
+        note(noise, 900 + 60 * value, 380, .05, .028);
+        break;
+      }
+      case 'dock':
+        // The ball drops into its magnetic cradle: a soft heavy clunk.
+        note(tones, 150, 62, .16 * Math.max(.3, Math.min(1, value)), .2);
+        note(noise, 620, 220, .06 * Math.max(.3, Math.min(1, value)), .07);
+        break;
       case 'lock':
         note(metal, 198, 115, .30, .16);
         note(noise, 2600, 950, .18, .052);
@@ -323,8 +337,10 @@ export function foley(mood, output = audioOut) {
         break;
       case 'snap':
         silence();
-        note(tones, 112, 44, .22 + .34 * value, .26);
-        note(whip, 2200, 7200, .09 + .12 * value, .24, 0, .025);
+        // VWOOMP: a deep thump, a falling rush of air and a chain rattle.
+        note(tones, 96, 38, .26 + .3 * value, .34);
+        note(whip, 1500, 260, .1 + .14 * value, .42, 0, .03);
+        for (let i = 0; i < 3; i++) note(noise, 1100 - 180 * i, 520, .05, .05, .03 + i * .045);
         if (kind) {
           for (let i = 0; i < 4; i++) {
             const freq = pitch(key, 5 + i * 2);
@@ -451,20 +467,14 @@ export function foley(mood, output = audioOut) {
         breeze.freq.setTargetAtTime(vortex ? 1400 : 460, ctx.currentTime, .26);
       }
       if (prog <= .01) { silence(); return; }
-      const now = ctx.currentTime, hz = pitch(mood.index, 0);
+      const now = ctx.currentTime, hz = pitch(mood.index, 0) / 4;
       if (!sounding) strain.gain.cancelScheduledValues(now);
       sounding = true;
-      root.frequency.setTargetAtTime(hz, now, .04);
-      fifth.frequency.setTargetAtTime(hz * 1.5 * (1 + prog * .015), now, .04);
-      filter.frequency.setTargetAtTime(520 + prog * 4400, now, .04);
-      strain.gain.setTargetAtTime(.055 + prog * .115, now, .04);
-      tick -= dt;
-      if (prog > .25 && tick <= 0) {
-        const f = 440 + prog * 510;
-        note(noise, f * 3, f, .065, .036);
-        note(metal, f, f * .71, .052, .048);
-        tick = Math.max(0, tick + 1 / 14);
-      }
+      // The groan rises a fourth and opens a little as the chain loads.
+      root.frequency.setTargetAtTime(hz * (1 + prog * .34), now, .06);
+      fifth.frequency.setTargetAtTime(hz * 1.5 * (1 + prog * .34), now, .06);
+      filter.frequency.setTargetAtTime(240 + prog * 420, now, .06);
+      strain.gain.setTargetAtTime(.04 + prog * .1, now, .06);
     },
     dispose() {
       if (!ctx) return;

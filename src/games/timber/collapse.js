@@ -231,7 +231,8 @@ export function collapse(layout, halfWidth, floor, emit) {
     for (let i = 0; i < hits; i++) {
       const b = contacts[i];
       const radial = clamp((b.x - end.x) * 6, -1, 1);
-      wake(b, .48 * vx + radial, .45 + .14 * Math.abs(vz), vz * .54, true);
+      // Hand the heavy ball's momentum to the snack it hits.
+      wake(b, .62 * vx + radial, .55 + .18 * Math.abs(vz), vz * .68, true);
     }
     if (power === 'gong') {
       for (let i = 0; i < hits; i++) {
