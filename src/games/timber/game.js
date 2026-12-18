@@ -2,7 +2,8 @@ import { DirectionalLight, Group, HemisphereLight, Vector3 } from 'three';
 import { pendulum, protect, step, winch, award, ricochet, spin, RADIUS } from './pendulum.js';
 import { controls } from './hands.js';
 import { collapse, HITSTOP } from './collapse.js';
-import { fortresses, goldenVault } from './fortresses.js';
+import { fortresses, goldenVault, skyKingCitadel } from './fortresses.js';
+import { progress, CHARMS } from './progress.js';
 import { canyon } from './canyon.js';
 import { toys, BUILD } from './blocks.js';
 import { crane } from './crane.js';
@@ -34,7 +35,7 @@ export function impact(p, speed, event, scene) {
 }
 
 export default {
-  create({ PW, PH, group, room, head, world }, manager) {
+  create({ PW, PH, group, room, head, world, storage }, manager) {
     const root = new Group();
     root.position.z = room?.glassZ ?? 0;
     group.add(root);
@@ -56,7 +57,8 @@ export default {
     const bell = new Vector3(Math.max(.17, PW * .5 - .21), baseEyeY - .37, .28);
     const dial = new Vector3(-bell.x, bell.y, bell.z);
     const hands = controls(root.position.z, bell, dial);
-    const mood = moods(), grain = gouache('timber');
+    const record = progress(storage), saved = record.data;
+    const mood = moods(saved.mood), grain = gouache('timber');
     const cutout = handPunch(world), audio = foley(mood);
     const sky = new HemisphereLight(0xfff4d6, 0x9b6446, .85);
     const sun = new DirectionalLight(0xfff1cc, .95);
@@ -64,13 +66,13 @@ export default {
     sun.castShadow = false;
     root.add(sky, sun, sun.target);
     let kit, drift, gantry, crew, disposed = false, ready = false;
-    const draw = toys(root, floor, mood, grain), fx = effects(root, floor, PW * .475);
+    const draw = toys(root, floor, mood, grain), fx = effects(root, floor, PW * .475, audio);
     const warmMaterials = [cutout.material];
     function bind(assets) {
       if (disposed) return;
       kit = bindBakery(assets);
       drift = canyon(root, PW, PH, baseEyeY, floor, kit, mood);
-      gantry = crane(root, PW, PH, floor, p, bell, dial, kit, mood, grain);
+      gantry = crane(root, PW, PH, floor, p, bell, dial, kit, mood, grain, saved);
       crew = brikkins(root, floor, PW, audio, kit, mood);
       const materials = new Set();
       root.traverse(o => { if (o.material) materials.add(o.material); });
@@ -83,11 +85,24 @@ export default {
       if (!disposed) console.error('TIMBER! could not bind the bakery assets', error);
     });
 
+    const podium = new Vector3(0, floor + .36, -1.42);
+    function unlock(bit, origin = podium) {
+      if (!record.unlock(bit)) return;
+      fx.charm(bit, origin, gantry.unlock(bit));
+      audio.play('charm', Math.log2(bit));
+    }
+
     function event(type, block, value, primary) {
       if (type === 'wake') {
         if (time - lastWake >= 1.1) combo = 0;
         lastWake = time;
         combo++;
+        if (combo === 15) unlock(CHARMS.combo, block);
+        if (block.kind === 'vault') {
+          slowMo = .38;
+          fx.event('crown', block);
+          audio.play('crown');
+        }
         if (combo === 9 || combo === 19 || combo % 4 === 0) audio.play('combo', combo);
         if (current === bonus) fx.event('glint', block);
         return;
@@ -100,19 +115,28 @@ export default {
       fx.event(type, block, value, primary);
     }
 
-    const sets = fortresses(PW, floor), bonus = goldenVault(PW, floor);
+    const sets = fortresses(PW, floor), bonus = goldenVault(PW, floor), king = skyKingCitadel(PW, floor);
     // Prepare all graphs and queues while hidden, including subsequent builds.
     const scenes = sets.map(set => collapse(set.blocks, PW * .475, floor, event));
     const vault = collapse(bonus.blocks, PW * .475, floor, event);
+    const citadel = collapse(king.blocks, PW * .475, floor, event);
+    let due = false, secretQueued = false, slowMo = 0, fxTime = 0;
     let current = sets[0], older = -Infinity, recent = -Infinity;
     let lastWake = -Infinity, combo = 0, oneShots = 0;
-    let scene = scenes[0], index = 0, age = BUILD, finale = 0, freeze = 0;
+    let scene = scenes[0], index = 0, age = BUILD, afterClear = -1, freeze = 0;
     let started = false, time = 0, idle = 0, demolished = 0;
     const prev = new Vector3();
     const state = {
       ball: p, baseEyeY, bell, dial,
       get mood() { return mood.name; },
       get fortress() { return current.name; },
+      get blocks() { return scene.blocks; },
+      get totalClears() { return saved.totalClears; },
+      get charms() { return saved.charms; },
+      get royal() { return !!(saved.charms & CHARMS.citadel); },
+      get slowMo() { return slowMo; },
+      get encore() { return current === king ? afterClear : -1; },
+      get fireworks() { return fx.fired; },
       get crew() { return crew?.workers; },
       get combo() { return combo; },
       get oneShots() { return oneShots; },
@@ -123,19 +147,52 @@ export default {
       get hitstop() { return freeze; },
     };
     function rebuild(secret = false, carrySwing = false) {
-      if (!secret) index = (index + 1) % sets.length;
-      current = secret ? bonus : sets[index];
-      scene = secret ? vault : scenes[index];
+      // The bell detour takes priority but never consumes a pending sixth
+      // clear. Both special sets leave the regular carousel cursor intact.
+      if (secret) { current = bonus; scene = vault; }
+      else if (due) { current = king; scene = citadel; due = false; }
+      else {
+        index = (index + 1) % sets.length;
+        current = sets[index];
+        scene = scenes[index];
+      }
       scene.reset();
       crew.reset();
       fx.reset();
       if (!carrySwing && (p.phase === 'out' || p.phase === 'held')) winch(p);
       p.swingsOnFortress = carrySwing ? 1 : 0;
-      age = finale = freeze = idle = combo = 0;
+      afterClear = -1;
+      secretQueued = false;
+      age = slowMo = freeze = idle = combo = 0;
       if (secret) {
         crew.react('ooh');
         audio.play('oneshot');
         fx.celebrate(true);
+      }
+    }
+
+    function victory() {
+      afterClear = 0;
+      record.clear();
+      if (current === sets[index]) {
+        demolished++;
+        due = demolished % 6 === 0;
+        mood.clear(demolished);
+        gantry.clear();
+      }
+      if (current === bonus) unlock(CHARMS.vault);
+      const one = p.swingsOnFortress === 1;
+      if (one) {
+        oneShots++;
+        unlock(CHARMS.oneshot);
+        fx.celebrate(false);
+      }
+      if (current === king) {
+        unlock(CHARMS.citadel);
+        audio.play('finale');
+      } else {
+        audio.play(one ? 'oneshot' : 'clear');
+        crew.react('cheer');
       }
     }
 
@@ -163,21 +220,7 @@ export default {
           if (freeze) continue;
         }
         scene.step(h, p);
-        if (scene.cleared) {
-          if (!finale) {
-            demolished++;
-            mood.clear(demolished);
-            gantry.clear();
-            const one = p.swingsOnFortress === 1;
-            audio.play(one ? 'oneshot' : 'clear');
-            crew.react('cheer');
-            if (one) { oneShots++; fx.celebrate(false); }
-          }
-          finale += h;
-          if (finale >= .86 && p.phase !== 'out') rebuild();
-        }
       }
-      protect(p, eye);
     }
 
     return {
@@ -201,7 +244,8 @@ export default {
         const action = hands.update(p, tracked, dt, eye, age < BUILD);
         if (action || p.phase === 'held') idle = 0;
         if (action) audio.play(action);
-        if (action === 'dial') mood.dial();
+        if (action === 'dial') { mood.dial(); record.dial(mood.index); }
+        if (action === 'release' && p.meteor) unlock(CHARMS.meteor);
         if (action === 'dial' || action === 'nudge') crew.react(action);
         if (!charged && p.overcharged) {
           audio.play('charge');
@@ -209,16 +253,18 @@ export default {
         }
         if (action === 'clang' && returning) {
           audio.play('rhythm', p.rhythmStreak);
+          if (p.rhythmStreak === 3) unlock(CHARMS.rhythm);
           // A quick return can overlap the last celebration or the next
           // pop-up. Finish raising the new target before contact.
-          if (finale) rebuild(false, true);
+          if (afterClear >= 0 && current !== king) rebuild(false, true);
         }
         if (action === 'bell') {
           gantry.ring();
           const secret = time - older <= 2.6;
           older = secret ? -Infinity : recent;
           recent = secret ? -Infinity : time;
-          rebuild(secret);
+          if (state.encore >= 0) secretQueued ||= secret;
+          else rebuild(secret);
         }
         if (age < BUILD) {
           const before = Math.floor(age * 5);
@@ -226,7 +272,21 @@ export default {
           age = Math.min(BUILD, age + dt * (rush ? BUILD / .08 : 1));
           if (Math.floor(age * 5) !== before) audio.play('build', before);
         }
-        simulate(Math.min(.08, dt));
+        // Consume real time on both sides of the slow-motion boundary.
+        // Tracking, hand occlusion, input, clearance and the concert clock
+        // always run at wall speed, even while the physics clock is paused.
+        const slowed = Math.min(slowMo, dt);
+        slowMo -= slowed;
+        const physicsDt = dt - .55 * slowed;
+        fxTime += physicsDt;
+        simulate(Math.min(.08, physicsDt));
+        if (afterClear >= 0) {
+          afterClear += current === king ? dt : physicsDt;
+          if (current === king ? afterClear >= 2.4 - 1e-8 : afterClear >= .86 && p.phase !== 'out') {
+            rebuild(secretQueued);
+          }
+        } else if (scene.cleared) victory();
+        protect(p, eye);
         if (mood.index === 3 && oldMood !== 3) crew.react('ooh');
         mood.update(dt);
         sun.color.copy(mood.sun);
@@ -235,14 +295,17 @@ export default {
         audio.update(dt, p.tension, Math.hypot(p.tx - oldX, p.tz - oldZ) / Math.max(.001, dt),
           p.phase === 'out' && p.mutation === 'crystal');
         drift();
-        gantry.update(dt, time);
+        fx.dust.clear();
+        gantry.update(dt, time, fx.dust);
         draw(scene.blocks, age, time);
-        crew.update(dt, time, idle, p, eye, scene, current.seats, age);
-        fx.update(dt, time, p, scene.blocks, crew.workers, mood.uniforms.uNight.value, current === bonus);
+        crew.update(dt, time, idle, p, eye, scene, current.seats, age, state.encore);
+        fx.update(physicsDt, fxTime, p, scene.blocks, crew.workers, mood.uniforms.uNight.value,
+          current === bonus, current === king, state.encore, state.royal);
       },
       dispose() {
         if (disposed) return;
         disposed = true;
+        record.flush();
         cutout.dispose();
         audio.dispose();
         sun.dispose();

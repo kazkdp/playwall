@@ -195,3 +195,48 @@ export function goldenVault(PW, floor) {
   add('vault', 0, .612, -1.64, .21, .212, .24);
   return { name: 'Golden Vault', blocks, seats };
 }
+
+// A separate curtain call, never an entry in the bell's six-set carousel.
+export function skyKingCitadel(PW, floor) {
+  const span = Math.min(PW, 1.85), blocks = [], seats = [];
+  const gold = 0xffbd31, red = 0xd73830, brick = 0xa82438, white = 0xffdf80;
+  function add(kind, x, bottom, z, w, h, d, color = 0xffffff) {
+    const id = blocks.length;
+    blocks.push({ kind, x: span * x, y: floor + bottom + h / 2, z, w: span * w, h, d, color });
+    return id;
+  }
+  function seat(id) { seats.push({ id, offset: 0, rest: blocks[id] }); }
+  const paint = [0x02cabe, red, gold, 0x468dee, 0xef6191];
+  for (let i = 0; i < 5; i++) {
+    add('domino', 0, 0, -.63 - i * .129, .124, .176 + .018 * i, .05, paint[i]);
+  }
+  for (const s of [-1, 1]) {
+    add('keg', s * .069, 0, -1.34, .134, .19, .16);
+    // Paired piers under a broad header. Gongs hang from its underside.
+    for (let row = 0; row < 4; row++) {
+      for (const x of [.217, .409]) {
+        add('stone', s * x, row * .104, -1.69, .079, .104, .242,
+          row === 0 || row === 3 ? gold : x < .3 ? red : brick);
+      }
+    }
+    add('gong', s * .313, .106, -1.69, .112, .31, .093);
+    add('stone', s * .313, .416, -1.69, .273, .066, .266, gold);
+    add('stone', s * .313, .482, -1.69, .255, .065, .244, red);
+    add(s < 0 ? 'slime' : 'sunbell', s * .26, .547, -1.69, .122, .156, .15);
+    seat(add('stone', s * .387, .547, -1.69, .099, .091, .22, white));
+    for (let i = 0; i < 2; i++) {
+      add('stone', s * .086, i * .104, -1.73, .17, .104, .27, i ? red : gold);
+    }
+    add('crystal', s * .13, .208, -1.73, .087, .336, .25, 0x77fff8);
+  }
+  add('stone', 0, .208, -1.73, .154, .336, .27, brick);
+  const spanRotor = Math.min(.566, span * .54);
+  add('rotor', 0, .36 - spanRotor / 2, -1.55, spanRotor / span, spanRotor, .09);
+  add('stone', 0, .544, -1.73, .351, .071, .292, gold);
+  for (let i = -1; i <= 1; i++) add('stone', .112 * i, .615, -1.73, .11, .097, .243, red);
+  add('stone', 0, .712, -1.73, .376, .055, .267, gold);
+  for (const s of [-1, 1]) seat(add('stone', s * .146, .767, -1.73, .08, .06, .21, white));
+  const crown = add('vault', 0, .767, -1.73, .183, .208, .212);
+  blocks[crown].isCrownVault = true;
+  return { name: 'Citadel of the Sky-King', blocks, seats };
+}

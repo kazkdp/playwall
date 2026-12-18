@@ -13,15 +13,16 @@ const palettes = [
 
 // All shaders and lights read the same mutable values. Capture the actual
 // intermediate colours on a second tap, even halfway through a transition.
-export function moods() {
-  const colors = palettes[0].colors.map(c => c.clone()), from = colors.map(c => c.clone());
+export function moods(saved = null) {
+  let index = saved ?? 0, pin = saved === null ? 0 : PIN_SECONDS;
+  const colors = palettes[index].colors.map(c => c.clone()), from = colors.map(c => c.clone());
   const [tint, zenith, mist, cloud, rock, sun, sky, ground, rim] = colors;
   const uniforms = {
     uTime: { value: 0 }, uTint: { value: tint }, uMist: { value: mist }, uZenith: { value: zenith },
     uCloud: { value: cloud }, uRock: { value: rock }, uRim: { value: rim },
-    uNight: { value: 0 }, uBeams: { value: 1 },
+    uNight: { value: palettes[index].night }, uBeams: { value: palettes[index].beams },
   };
-  let index = 0, elapsed = DURATION, pin = 0, oldNight = 0, oldBeams = 1;
+  let elapsed = DURATION, oldNight = 0, oldBeams = 1;
   function next() {
     for (let i = 0; i < colors.length; i++) from[i].copy(colors[i]);
     oldNight = uniforms.uNight.value;

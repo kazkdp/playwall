@@ -1,14 +1,13 @@
 import * as T from 'three';
 import { MAX_BLOCKS } from './collapse.js';
-import { paint, finish, pool } from './art.js';
+import { paint, finish, pool, mesh } from './art.js';
 import { blockFinish } from './finishes.js';
 
 const WHITE = 0xffffff, IRON = 0x413849, GOLD = 0xffd264;
-const KINDS = ['timber', 'stone', 'roof', 'domino', 'gong', 'keg', 'crystal', 'slime', 'sunbell', 'rotor', 'sail', 'vault'];
+const KINDS = ['timber', 'stone', 'roof', 'domino', 'keg', 'crystal', 'slime', 'sail'];
 const FACE = Math.PI / 2;
 
-function shape(kind) {
-  const a = paint();
+function shape(kind, a = paint()) {
   switch (kind) {
     case 'timber':
       a.soft(WHITE, 0, 0, 0, 1, 1, 1);
@@ -108,7 +107,7 @@ function shape(kind) {
       for (let i = 0; i < 3; i++) a.box(0xfff2b9, 0, -.045, .48, .41, .082, .035, 0, 0, i * Math.PI / 3);
       break;
   }
-  return a.geometry();
+  return a;
 }
 
 // Keystone by keystone, from the footings to the roof. The same scale
@@ -120,9 +119,61 @@ export function rise(b, floor, age) {
   return 1 + 2.3 * (t - 1) ** 3 + 1.3 * (t - 1) ** 2;
 }
 
+// At most two gongs, two sun bells, one rotor and one safe in a layout.
+// They share one brass finish. A pose per piece keeps them independently
+// destructible without paying four draws for the Citadel's hardware.
+function fittings(root, mood) {
+  const kinds = ['gong', 'gong', 'sunbell', 'sunbell', 'rotor', 'vault'];
+  const art = paint(), ends = [];
+  for (const kind of kinds) {
+    shape(kind, art);
+    ends.push(art.vertexCount);
+  }
+  const geo = art.geometry(), ids = new Uint8Array(art.vertexCount);
+  for (let i = 0; i < ends.length; i++) ids.fill(i, ends[i - 1] || 0, ends[i]);
+  geo.setAttribute('fitting', new T.BufferAttribute(ids, 1));
+  const poses = new Float32Array(16 * kinds.length), pose = new T.Object3D();
+  const mat = blockFinish('gong', mood), prepare = mat.onBeforeCompile;
+  mat.customProgramCacheKey = () => 'timber-fittings';
+  mat.onBeforeCompile = shader => {
+    prepare(shader);
+    shader.uniforms.uFittings = { value: poses };
+    shader.vertexShader = 'attribute float fitting; uniform mat4 uFittings[6];\n' + shader.vertexShader
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+        mat4 part = uFittings[int(fitting)];
+        mat3 basis = mat3(part);
+        vec3 sq = vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2]));
+        objectNormal = basis * (objectNormal / max(sq, vec3(1.e-8)));`)
+      .replace('#include <project_vertex>', `
+        transformed = (part * vec4(transformed, 1.)).xyz;
+        vQuarryDepth = -part[3].z;
+        #include <project_vertex>`);
+  };
+  const batch = mesh(root, geo, mat);
+  batch.frustumCulled = false;
+  let gong = 0, bell = 2;
+  return {
+    clear() {
+      batch.visible = false;
+      poses.fill(0);
+      gong = 0; bell = 2;
+    },
+    put(b, y, k) {
+      const id = b.kind === 'gong' ? gong++ : b.kind === 'sunbell' ? bell++ : b.kind === 'rotor' ? 4 : 5;
+      pose.position.set(b.x, y, b.z);
+      pose.rotation.set(b.rx, b.ry, b.rz);
+      pose.scale.set(b.w * k, b.h * k, b.d * k);
+      pose.updateMatrix();
+      pose.matrix.toArray(poses, 16 * id);
+      batch.visible = true;
+    },
+  };
+}
+
 export function toys(root, floor, mood, grain) {
   const models = {};
-  for (const kind of KINDS) models[kind] = pool(root, shape(kind), blockFinish(kind, mood, true, grain), MAX_BLOCKS);
+  const hardware = fittings(root, mood);
+  for (const kind of KINDS) models[kind] = pool(root, shape(kind).geometry(), blockFinish(kind, mood, true, grain), MAX_BLOCKS);
   const cradle = paint();
   cradle.ring(GOLD, 0, 0, 0, 1, 1, 1);
   cradle.soft(IRON, 0, -.46, 0, .67, .09, .51);
@@ -136,14 +187,16 @@ export function toys(root, floor, mood, grain) {
 
   return function draw(blocks, age, time) {
     for (let i = 0; i < KINDS.length; i++) models[KINDS[i]].clear();
-    frames.clear(); shadows.clear();
+    frames.clear(); shadows.clear(); hardware.clear();
     for (let i = 0; i < blocks.length; i++) {
       const b = blocks[i];
       if (b.gone) continue;
       const k = rise(b, floor, age);
       if (k < .001) continue;
       const y = b.y - (1 - k) * b.hy;
-      if (b.core) {
+      if (!models[b.kind]) {
+        hardware.put(b, y, k);
+      } else if (b.core) {
         frames.put(b.x, y, b.z, b.w * k, b.h * k, b.d * k, WHITE, b.rx, b.ry, b.rz);
         models.crystal.put(b.x, y + .01 * Math.sin(time * 4), b.z, b.w * k * .5, b.h * k * .61,
           b.d * k * .5, WHITE, b.rx, time * 1.7, b.rz);
@@ -154,7 +207,7 @@ export function toys(root, floor, mood, grain) {
         hot.lerpColors(ember, flash, u * u).multiplyScalar(1.35 + u * 2);
         models.keg.mesh.setColorAt(models.keg.mesh.count - 1, hot);
       } else {
-        const tint = b.kind === 'keg' || b.kind === 'gong' ? WHITE : b.color;
+        const tint = b.kind === 'keg' ? WHITE : b.color;
         models[b.kind].put(b.x, y, b.z, b.w * k, b.h * k, b.d * k, tint, b.rx, b.ry, b.rz);
       }
       if (y - b.hy < floor + .08 && y > floor && b.z < -.64 && b.z > -2.34 && !b.awake) {

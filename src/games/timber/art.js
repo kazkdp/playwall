@@ -103,6 +103,7 @@ export function pool(parent, geo, material, count) {
     mesh: m,
     clear() { m.count = 0; },
     put(x, y, z, w, h, d, color = 0xffffff, rx = 0, ry = 0, rz = 0, parentMatrix = null) {
+      if (m.count >= count) return;
       pose.position.set(x, y, z);
       pose.scale.set(w, h, d);
       pose.rotation.set(rx, ry, rz);

@@ -21,7 +21,10 @@ export function bindBakery(assets) {
     for (const [name, source] of [['TimberHeroKit', kit], ['QuarryPlinth', plinth]]) {
       for (const id of Object.keys(manifest.assets[name].nodes)) {
         const node = source.scene.getObjectByName(id);
-        if (!node?.isMesh || !node.material.map) throw new Error('Missing baked TIMBER! mesh or atlas: ' + id);
+        if (!node?.isMesh || !node.material.map) {
+          const contract = new URL('./assets/manifest.json?no-inline', import.meta.url);
+          throw new Error('Missing baked TIMBER! mesh or atlas: ' + id + ' in ' + contract.href);
+        }
         nodes[id] = node;
         borrowed.add(node.geometry);
       }

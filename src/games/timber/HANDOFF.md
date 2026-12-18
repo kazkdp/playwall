@@ -1,53 +1,51 @@
-# TIMBER! — Studio Phase B
+# TIMBER! — Competition-Ready Release Summary
 
-## Hub and assets
-- `index.js` keeps the icon and preview lightweight. Order 171 is hub slot 16.
-- `game.js` owns calibration, prewarm, hitstop, combo, rebuilds and session tally.
-- `bakery.js` loads the full-detail daebaaf kit through IWSDK AssetManager on the main thread.
-- `assets/` contains TimberHeroKit.glb (42,912 triangles), QuarryPlinth.glb (14,232 triangles),
-  sky-arc.webp (2048 × 1152) and manifest.json. Both GLBs use unlit 2048² WebP Q90 atlases.
-- Borrow source buffers and maps. Dispose only local geometry, materials, textures and audio.
-  The one-piece arch uses transformed copies of the two posts and beam. Node uses bounds proxies.
+## Studio Phase C
+- Hub slot 16, order 171. Only `src/games/timber/` changed.
+- 26 files with 5,421 text lines. 20 runtime JS files (3,775 lines), one test file (1,350),
+  this handoff (51), the JSON contract (245) and three binary assets.
+- `index.js` keeps the hub preview light. `game.js` prewarms all eight sets and starts play on first update.
+- `bakery.js` borrows the AssetManager buffers and maps. All four production assets matched byte-for-byte.
+  - TimberHeroKit.glb — 2,222,748 bytes, 42,912 triangles across eight meshes
+  - QuarryPlinth.glb — 1,246,108 bytes, 14,232 triangles
+  - sky-arc.webp — 175,812 bytes, 2048 × 1152
+  - manifest.json — 4,610 bytes, Three.js Y-up bounds and pivots
 
-## Physical contracts
-- Metres relative to `room.glassZ`. +Z faces the room. E is opening eye Y clamped to [−0.10 PH, +0.22 PH].
-- `canyon.js` uses stencil 0x80 and a 168° sky at 10.5. The 0.95 PW deck spans Z −0.55 to −2.45 at Y E − 0.52.
+## Play contracts
+- Positions are metres from room.glassZ, +Z into the room. E stays clamped to [−0.10 PH, +0.22 PH].
+- `canyon.js` uses stencil 0x80. Deck width 0.95 PW, Y E − 0.52, Z −0.55 to −2.45.
 - `crane.js` extends the 0.92 PW arch to +0.40. Pivot Y = min(E + 0.44, PH/2 − 0.14).
-- Trolley Z moves from +0.36 to −2.05. Glass clipping preserves shader keys. Only the far ball takes sky tint.
-- `pendulum.js` sets radius 0.12, rest Y = E − 0.30, X limit max(0.18, min(0.40 PW, PW/2 − 0.19)).
-  Horizontal head clearance is 0.54 near face height, otherwise 0.34 held and 0.42 free.
-- Right bell centre is (max(0.17, PW/2 − 0.21), E − 0.37, +0.28). The dial mirrors X.
-- `hands.js` uses tracked palms for reach beyond the SDK pinch limit. The 45 ms cradle wins below
-  0.55 m/s. Cradle grace is 100 ms. `hand-punch.js` shares the SDK rig at render order 998.
-- `collapse.js` derives supports and sweeps for up to 68 blocks. Pickups grant two swings.
-  Slime crosses three times, crystal gathers within 0.85 and gong blasts within 0.78 per contact.
-- `fortresses.js` cycles Viaduct, Pagoda, Brewery, Windmill, Crystal Spire and Sky-Galleon.
-  At 72% down the next set rises over 1.4 s. An early combo can accelerate the rise to 80 ms.
+- `pendulum.js` sets ball radius 0.12, rest Y E − 0.30 and rail Z +0.36 to −2.05.
+  Horizontal head gaps are 0.54 near face height, 0.34 held and 0.42 free.
+- `hands.js` uses tracked palms beyond SDK pinch reach. Cradle dwell 45 ms, grace 100 ms.
+  Bell centre (max(0.17, PW/2 − 0.21), E − 0.37, +0.28). Dial mirrors X. Return slaps start at +0.16.
+- `fortresses.js` cycles Domino Viaduct (36), Bell-Tower Pagoda (31), Fizz-Keg Brewery (36),
+  Windmill Pinwheel (24), Crystal Domino Spire (22) and Sky-Galleon Drydock (26).
+- Three rings in 2.6 s open Golden Vault (51). Every sixth regular clear adds Citadel of the Sky-King (49).
+  Both count toward lifetime clears. Neither advances the regular cursor. Clear threshold 72%.
+- A crown wake slows physics and effects to 0.45× for 0.38 s. Tracking, cutout and clearance stay live.
+  The Citadel has ten lanterns, six fireworks and a 2.4 s four-voice concert with heart-eyed Brikkins.
+- `progress.js` stores manual mood, lifetime clears and six charm bits in playwall.timber.v1.
+  Blocked storage falls back to session play. `charms.js` draws all earned medals in one beam batch.
+- Domino — 15 wakes without a 1.1 s pause. Comet — release a two-hand Meteor at ≥78% tension for 0.45 s.
+- Bolt — three early return slaps. Key — clear Golden Vault. Bullseye — clear in one swing.
+- Crown — clear the Citadel. The gilded ball and six orbiting glints return on future visits.
 
-## Squad, music and discoveries
-- `brikkins.js` gives Cog, Pip, Bramble and Tumble eight visor expressions, reactions and flights.
-  Lean within 0.80 for Pip, wait 5.5 s for Bramble or 9 s for Tumble. `gear.js` batches all accessories.
-- `moods.js` blends four skies over 1.6 s. Every third clear advances unless the dial pinned it for 45 s.
-- `audio.js` starts on first update. Two formant voices share the four roles. Each mood selects a scale.
-  Wake chains rest after 1.1 s. Fifth and octave join above 8 and 18. One swing earns a seven-note fanfare.
-- Hold two hands at ≥78% tension for 0.45 s. Release together within 80 ms for 1.32× speed,
-  55 ms hitstop, double recoil and a 0.95 blast. Tracking loss alone cannot launch.
-- Ring three times within 2.6 s (0.42 s cooldown) to visit the 51-block Golden Vault.
-  Clearing it resumes the next regular set. Six clears light the crown.
-- Slap during return from Z +0.16 for +6% speed each, capped at three. The third adds a 0.55 blast.
-  Holding or resting over 0.65 s ends the streak. `effects.js` reuses the existing pools for all cues.
-
-## Tier 3 verification
-- `node --test src/games/timber/timber.test.mjs tests/game-folders.test.js` passed 60/60 (40 pod, 20 folder).
+## Tier 3 production audit
+- `node --test src/games/timber/timber.test.mjs tests/game-folders.test.js` passed 64/64 (44 pod, 20 folder).
 - `npm test` passed 264/264. `npm run build -- --configLoader runner --outDir src/games/timber/.verify`
   passed with existing Zod annotation, IWSDK sourcemap and chunk-size warnings. Temporary output removed.
-- Estimated draws per view before culling, excluding SDK hands and hub, were 24–25 fresh, 28 loaded idle
-  and 34 peak across powers, Twilight Vault and combos. Limits are 29 idle and 38 peak.
-- Mesa GLES linked 24 shader combinations. WebGL loaded both GLBs, cleared all 51 Vault blocks via
-  simulated hands and reopened the pod. Perches were then raised for visibility and tests rerun.
-- IWER entered immersive mode. CDN certificate errors blocked both external generic hand models.
+- 1,800 simulated seconds at 90 Hz, 162,000 frames, five fresh sessions. All eight sets, four skies,
+  three mutations, 418 clears, 56 concerts, five Vault visits, 249 Meteors and five rhythm streaks.
+- 31 tracking drops and 34 invalid palm samples. Zero nonfinite state values, head-gap violations,
+  exceptions or shared asset disposals. GLB geometry and atlas fingerprints stayed unchanged.
+- Estimated draws per view before culling, excluding hub and SDK hands, were 22–24 fresh, 28 loaded idle,
+  33 endurance peak, 32 in Twilight encores with six medals and 34 in a separate power sweep. Limits 29/38.
+- Mesa GLES compiled and linked 27 shader variants. WebGL reported 30 programs and no GL errors.
+  Sampled per-view geometry was 128,412 triangles on Viaduct and 132,600 in Twilight Vault.
+  WebGL restored Twilight and mastery on re-entry. Merged hardware paint was then corrected and checked.
 
-## Next Quest 3 checks
-1. Measure 11.1 ms frames at 90 Hz during Twilight meteors, crystal flings and consecutive slaps.
-2. Try staggered releases, cradle versus nudge, hand occlusion, bell timing and return reach.
-3. Inspect perch visibility and expressions. Listen for distinct vowels and fanfare balance over crashes.
+## Quest 3 checks still needed
+1. Measure the 11.1 ms frame budget in Twilight fireworks and crystal launches.
+2. Check two-hand releases, return slaps and real-finger occlusion during a crown crunch.
+3. Listen for concert balance and inspect the charms and gilded ball at both wall-width extremes.

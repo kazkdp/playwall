@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { collapse, swept, HITSTOP, MAX_BLOCKS } from './collapse.js';
 import { controls } from './hands.js';
 import { moods } from './moods.js';
+import { progress, CHARMS } from './progress.js';
 import { deckMarks } from './effects.js';
-import { fortresses, goldenVault } from './fortresses.js';
+import { fortresses, goldenVault, skyKingCitadel } from './fortresses.js';
 import { pendulum, hold, launch, step, protect, award, ricochet, HOME, FAR, STOP, RADIUS } from './pendulum.js';
 
 const head = { x: 0, y: .3, z: 1.35 };
@@ -16,7 +17,7 @@ test('every layout fits its quarry, is bearing or suspended, and resets in place
   for (const width of [.6, 1.2, 2.8]) {
     const sets = fortresses(width, -.52);
     assert.equal(sets.length, 6);
-    for (const set of [...sets, goldenVault(width, -.52)]) {
+    for (const set of [...sets, goldenVault(width, -.52), skyKingCitadel(width, -.52)]) {
       assert.ok(set.blocks.length <= MAX_BLOCKS && MAX_BLOCKS <= 68);
       const c = collapse(set.blocks, .475 * width, -.52);
       for (const b of c.blocks) {
@@ -259,7 +260,7 @@ test('a bare-hand strike beats capture and a light tap returns in .50 s', () => 
 test('each fortress passes 72% with a real heave, bounded lateral travel and impact drag', async () => {
   const { impact } = await import('./game.js');
   for (const width of [.6, 1.2, 2.8]) {
-    for (const set of [...fortresses(width, -.52), goldenVault(width, -.52)]) {
+    for (const set of [...fortresses(width, -.52), goldenVault(width, -.52), skyKingCitadel(width, -.52)]) {
       const c = collapse(set.blocks, width * .475, -.52);
       const p = pendulum(width, 0, width < 1 ? .55 : 1.55);
       for (const x of [0, -.27, .27, -.37, .37, -.13, .13, -.06, .06]) {
@@ -458,11 +459,10 @@ test('early return slap accepts the 16 cm boundary and rejects the preceding cen
   }
 });
 
-test('the same cached GLBs survive exit during loading, a full rotation and re-entry', async t => {
+async function bakeryFixture() {
   const { readFileSync } = await import('node:fs');
-  const { Group, Texture } = await import('three');
+  const { Texture } = await import('three');
   const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
-  const { default: game } = await import('./game.js');
   // Parse the actual binary scenes and materials. Only the browser's image
   // decoding is stubbed, with a single persistent atlas per GLB.
   const loader = new GLTFLoader().register(parser => {
@@ -483,6 +483,13 @@ test('the same cached GLBs survive exit during loading, a full rotation and re-e
   watch(painting);
   cache.set(new URL('./assets/sky-arc.webp', import.meta.url).href, painting);
   const manager = { loadGLTF: url => cache.get(url), loadTexture: url => cache.get(url) };
+  return { manager, cache, disposed };
+}
+
+test('the same cached GLBs survive exit during loading, a full rotation and re-entry', async t => {
+  const { Group } = await import('three');
+  const { default: game } = await import('./game.js');
+  const { manager, cache, disposed } = await bakeryFixture();
   // Exercise CanvasTexture ownership too. The Node stand-in only implements
   // the drawing calls used when creating the six maps.
   const oldDocument = globalThis.document;
@@ -717,6 +724,7 @@ test('six-set hand sequence stays under the draw budget through powered swings a
   assert.ok(stamped);
   assert.equal(powers.size, 3);
   assert.equal(state.mood, 'Sunset Amber');
+  assert.equal(state.fortress, 'Citadel of the Sky-King');
   for (let j = 0; j < 910; j++) frame();
   const idle = batches(group);
   t.diagnostic('Visible draws before culling, peak ' + peak + ', idle with crown and flag ' + idle);
@@ -907,6 +915,7 @@ test('rapid bell vault, one-shot meteor and three return slaps work across real 
   assert.equal(st.fortress, 'Fizz-Keg Brewery');
   tap(st.bell);
   assert.equal(st.fortress, 'Golden Vault');
+  assert.equal(st.charms, 0);
   assert.ok(st.rebuilding);
   wait(150);
   assert.ok(st.crew.every(w => w.mode === 4));
@@ -921,8 +930,10 @@ test('rapid bell vault, one-shot meteor and three return slaps work across real 
     frame([hand(-.1, z, true, p.y), hand(.1, z, true, p.y)]);
   }
   assert.ok(p.overcharged && p.heldHands === 2);
+  assert.equal(st.charms, 0);
   frame([hand(-.1, .68, false, p.y), hand(.1, .68, false, p.y)]);
   assert.ok(p.meteor && st.swingsOnFortress === 1);
+  assert.equal(st.charms, CHARMS.meteor);
   for (let i = 0; i < 60 && !st.hitstop; i++) frame();
   assert.ok(st.hitstop > .044 && st.hitstop <= .055);
   for (let i = 1; i <= 3; i++) {
@@ -931,11 +942,15 @@ test('rapid bell vault, one-shot meteor and three return slaps work across real 
     if (i === 1) {
       assert.equal(st.oneShots, 1);
       assert.equal(st.combo, bonus.blocks.length);
+      assert.equal(st.demolished, 0);
+      assert.equal(st.totalClears, 1);
+      assert.equal(st.charms, CHARMS.meteor | CHARMS.oneshot | CHARMS.vault | CHARMS.combo);
       assert.ok(!p.meteor);
     }
     for (const dz of [.402, .362, .322, .282]) frame([hand(p.x, p.z + dz, false, p.y)]);
     assert.equal(p.phase, 'out');
     assert.equal(p.rhythmStreak, i);
+    assert.equal(!!(st.charms & CHARMS.rhythm), i === 3);
     if (i === 1) {
       assert.equal(st.fortress, 'Windmill Pinwheel');
       assert.equal(st.swingsOnFortress, 1);
@@ -1002,7 +1017,8 @@ test('musical cascades follow the dial and two formant voices release the entire
     bank.play('combo', 19);
     assert.ok(starts.some(([, hz]) => hz === scale[4] * 1.5));
     assert.ok(starts.some(([, hz]) => hz === scale[4] * 2));
-    for (const sound of ['gasp', 'whistle', 'ooh', 'charge', 'giggle', 'cheer', 'glass', 'clear', 'rhythm']) {
+    for (const sound of ['gasp', 'whistle', 'ooh', 'charge', 'giggle', 'cheer', 'glass', 'clear', 'rhythm',
+      'charm', 'crown', 'firework', 'finale']) {
       ctx.currentTime++;
       bank.play(sound, 2);
       bank.update(.01, .85, 1);
@@ -1032,4 +1048,303 @@ test('two pinches may open a few frames apart, but a hand transfer or dropout ne
       assert.equal(p.meteor, delay <= 8);
     }
   }
+});
+
+function memoryStorage() {
+  const map = new Map();
+  return { getItem: key => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) };
+}
+
+test('progress keeps manual skies and unique medals, including with denied or invalid storage', async () => {
+  const storage = memoryStorage(), key = 'playwall.timber.v1';
+  const fresh = { mood: null, totalClears: 0, charms: 0 };
+  for (const value of ['{', '{"mood":4,"totalClears":-4,"charms":64}', 'null']) {
+    storage.setItem(key, value);
+    assert.deepEqual(progress(storage).data, fresh);
+  }
+  const denied = () => { throw new Error('Blocked'); };
+  for (const store of [null, { getItem: denied, setItem: denied }, { getItem: () => null, setItem: denied }]) {
+    const session = progress(store);
+    session.clear();
+    session.dial(0);
+    session.unlock(CHARMS.vault);
+    session.flush();
+    assert.deepEqual(session.data, { mood: 0, totalClears: 1, charms: 8 });
+  }
+  const session = progress(storage);
+  session.dial(3);
+  session.clear();
+  for (const bit of Object.values(CHARMS)) {
+    assert.equal(session.unlock(bit), true);
+    assert.equal(session.unlock(bit), false);
+  }
+  await Promise.resolve();
+  assert.deepEqual(JSON.parse(storage.getItem(key)), { mood: 3, totalClears: 1, charms: 63 });
+  const { Group } = await import('three');
+  const { default: game } = await import('./game.js');
+  const group = new Group(), pod = game.create({ PW: 1.8, PH: 1.6, group, storage });
+  pod.update(.01, 0, [], []);
+  assert.ok(pod.state.royal && pod.state.charms === 63);
+  assert.equal(pod.state.mood, 'Starlit Lantern Twilight');
+  const balls = group.getObjectsByProperty('name', 'WreckingBall');
+  assert.equal(balls.length, 2);
+  assert.ok(balls[0].material.color.r > 1 && balls[1].material.color.r > .8);
+  assert.equal(group.getObjectsByProperty('name', 'TrophyRack').length, 1);
+  assert.ok(group.getObjectByName('TrophyRack').visible);
+  pod.dispose();
+});
+
+test('overflow is ignored and the crew shaders share the live sky without exact mode comparisons', async () => {
+  const { Group, BoxGeometry, MeshBasicMaterial } = await import('three');
+  const { pool, disposeArt } = await import('./art.js');
+  const { default: game } = await import('./game.js');
+  const root = new Group(), batch = pool(root, new BoxGeometry(), new MeshBasicMaterial(), 1);
+  batch.put(1, 2, 3, 1, 1, 1);
+  const saved = batch.mesh.instanceMatrix.array.slice();
+  batch.put(4, 5, 6, 1, 1, 1);
+  assert.equal(batch.mesh.count, 1);
+  assert.deepEqual(batch.mesh.instanceMatrix.array, saved);
+  const parent = new Group();
+  parent.add(root);
+  disposeArt(root);
+  assert.equal(parent.children.length, 0);
+  const pod = game.create({ group: new Group(), PW: 1.8, PH: 1.6 });
+  const visor = pod.warmMaterials.find(m => m.vertexShader?.includes('attribute vec4 expression'));
+  const gear = pod.warmMaterials.find(m => m.uniforms?.parts);
+  const sky = pod.warmMaterials.find(m => m.uniforms?.painting);
+  assert.doesNotMatch(visor.fragmentShader, /look\.x\s*==/);
+  assert.equal(gear.uniforms.uRock, sky.uniforms.uRock);
+  assert.match(gear.vertexShader, /mix\(vec3\(1\.\), uRock, \.65\)/);
+  pod.dispose();
+});
+
+test('the sixth regular clear brings the crown crunch, full-speed head protection and 2.4 s concert', async () => {
+  const { Group } = await import('three');
+  const { default: game } = await import('./game.js');
+  const group = new Group(), player = new Group(), storage = memoryStorage();
+  player.position.z = 1.31;
+  const pod = game.create({ PW: 1.8, PH: 1.6, group, head: player, storage });
+  const s = pod.state, p = s.ball;
+  const frame = () => pod.update(.01, 0, [], []);
+  frame();
+  assert.ok(!group.getObjectByName('TrophyRack').visible);
+  const names = fortresses(1.8, -.52).map(set => set.name);
+  names.push('Citadel of the Sky-King');
+  let crunch = false, allFired = false;
+  for (const name of names) {
+    assert.equal(s.fortress, name);
+    assert.ok(!(s.charms & CHARMS.citadel));
+    for (const dx of [0, -.47, .47, -.25, .25]) {
+      hold(p, dx, .32, .65, player.position, 2);
+      launch(p, 0, -.8, false);
+      for (let i = 0; i < 350 && s.fortress === name; i++) {
+        frame();
+        if (!crunch && s.slowMo) {
+          assert.equal(s.fortress, names[6]);
+          assert.ok(s.blocks.some(b => b.isCrownVault && b.awake));
+          near(s.slowMo, .38);
+          // Put the virtual eye inside the envelope for one real frame.
+          // A scaled or skipped safety pass would leave an unsafe gap.
+          player.position.set(p.x, p.y, p.z + .14);
+          frame();
+          near(s.slowMo, .37);
+          near(Math.hypot(player.position.x - p.x, player.position.z - p.z), .540001);
+          player.position.set(0, 0, 1.31);
+          crunch = true;
+        }
+        if (s.encore >= 0) {
+          assert.ok(s.royal && s.crew.every(w => w.mode === 6 && w.visible));
+          assert.equal(s.demolished, 6);
+          assert.equal(s.totalClears, 7);
+          if (s.encore > 2.38) {
+            assert.equal(s.fireworks, 6);
+            allFired = true;
+            near(s.encore, 2.39);
+            frame();
+            assert.equal(s.fortress, names[0]);
+          }
+        }
+      }
+      if (s.fortress !== name) break;
+    }
+    assert.notEqual(s.fortress, name);
+    for (let i = 0; i < 150; i++) frame();
+  }
+  assert.ok(crunch && allFired);
+  pod.dispose();
+  const restored = progress(storage).data;
+  assert.equal(restored.totalClears, 7);
+  assert.equal(restored.mood, null);
+  assert.ok(restored.charms & CHARMS.citadel);
+});
+
+test('30 simulated minutes at 90 Hz across five sessions keep cached assets, clearance and draw limits', async t => {
+  const { Group } = await import('three');
+  const { createHash } = await import('node:crypto');
+  const { default: game } = await import('./game.js');
+  const { manager, cache, disposed } = await bakeryFixture();
+  const storage = memoryStorage(), names = new Set(), skies = new Set(), powers = new Set();
+  const hz = 90, perVisit = 360 * hz, king = 'Citadel of the Sky-King';
+  let seed = 478, frames = 0, peak = 0, idle = 0, twilightPeak = 0, bad = 0, lost = 0;
+  let concerts = 0, vaults = 0, meteors = 0, streaks = 0, clears = 0;
+  function random() {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  }
+  function fingerprint() {
+    const hash = createHash('sha256');
+    for (const item of cache.values()) {
+      if (item.isTexture) hash.update(item.uuid + item.version + item.colorSpace);
+      else item.scene.traverse(m => {
+        if (!m.isMesh) return;
+        const g = m.geometry, mat = m.material, tex = mat.map;
+        hash.update(g.uuid + mat.uuid + mat.color.getHex() + mat.stencilWrite + tex.uuid + tex.version + tex.colorSpace);
+        for (const attr of Object.values(g.attributes)) hash.update(attr.array);
+        if (g.index) hash.update(g.index.array);
+      });
+    }
+    return hash.digest('hex');
+  }
+  const original = fingerprint();
+  // Support arrays only point back into the same block list. Visit each
+  // object's direct numeric fields once per frame, without recursing cycles.
+  function finite(obj) {
+    for (const k in obj) {
+      const value = obj[k];
+      if (typeof value === 'number' && !Number.isFinite(value)) assert.fail(k + ' frame ' + frames);
+    }
+  }
+  for (let session = 0; session < 5; session++) {
+    const group = new Group(), head = new Group(), eye = head.position;
+    eye.z = 1.26;
+    const pod = game.create({ PW: 1.8, PH: 1.6, head, group, storage }, manager);
+    await pod.loading;
+    assert.ok(pod.ready);
+    const s = pod.state, p = s.ball, rack = group.getObjectByName('TrophyRack');
+    assert.equal(s.totalClears, clears);
+    if (session) assert.ok(s.royal && s.charms === 63);
+    let remaining = perVisit, stable = 0, prior = s.fortress;
+    function frame(hands = []) {
+      if (!remaining) return;
+      remaining--; frames++;
+      const wasMeteor = p.meteor, rhythm = p.rhythmStreak;
+      const previous = s.charms, total = s.totalClears;
+      const lean = s.slowMo && frames % 9 === 0;
+      eye.set(.118 * Math.sin(frames / 91), lean ? p.y : .06 * Math.cos(frames / 64),
+        lean ? .64 : 1.23 + .09 * Math.sin(frames / 53));
+      pod.update(1 / hz, frames / hz, [], hands);
+      finite(s); finite(p); finite(s.bell); finite(s.dial);
+      for (const worker of s.crew) finite(worker);
+      for (const block of s.blocks) finite(block);
+      const gap = Math.abs(eye.y - p.y) < .2 ? .54 : p.phase === 'held' ? .34 : .42;
+      if (Math.hypot(eye.x - p.x, eye.z - p.z) < gap - 1e-7) assert.fail('unsafe frame ' + frames);
+      const calls = batches(group);
+      peak = Math.max(peak, calls);
+      // Check the first frame of each unlock as well as its persistence
+      // on all later frames, including interrupted swings and bell resets.
+      let expected = previous;
+      if (s.combo >= 15) expected |= CHARMS.combo;
+      if (p.meteor) expected |= CHARMS.meteor;
+      if (p.rhythmStreak >= 3) expected |= CHARMS.rhythm;
+      if (s.totalClears > total) {
+        if (s.swingsOnFortress === 1) expected |= CHARMS.oneshot;
+        if (s.fortress === 'Golden Vault') expected |= CHARMS.vault;
+        if (s.fortress === king) expected |= CHARMS.citadel;
+      }
+      assert.equal(s.charms, expected);
+      assert.equal(rack.visible, s.charms !== 0);
+      if (s.fortress !== prior) {
+        if (s.fortress === 'Golden Vault') vaults++;
+        prior = s.fortress;
+      }
+      names.add(s.fortress);
+      skies.add(s.mood);
+      if (p.phase === 'out' && p.mutation) powers.add(p.mutation);
+      if (p.meteor && !wasMeteor) meteors++;
+      if (p.rhythmStreak === 3 && rhythm === 2) streaks++;
+      if (s.encore === 0) concerts++;
+      if (s.encore >= 0 && s.mood === 'Starlit Lantern Twilight' && s.charms === 63) {
+        twilightPeak = Math.max(twilightPeak, calls);
+      }
+      stable = !s.rebuilding && !s.fallen && p.phase === 'rest' && s.encore < 0 ? stable + 1 : 0;
+      if (stable > hz) idle = Math.max(idle, calls);
+    }
+    function wait(n) { for (let j = 0; remaining && j < n; j++) frame(); }
+    function tap(at) {
+      frame([hand(at.x, .435, false, at.y)]);
+      frame([hand(at.x, .36, false, at.y)]);
+    }
+    function throwBall(x, charge, noisy) {
+      const start = p.x;
+      for (let j = 0; remaining && j <= (charge ? 84 : 32); j++) {
+        const u = Math.min(j / 32, 1), cx = start + (x - start) * u, z = .36 + .32 * u;
+        const right = hand(cx + (charge ? .086 : 0), z, true, p.y);
+        right.id = 'right';
+        const left = hand(cx - .086, z, true, p.y);
+        left.id = 'left';
+        if (noisy && random() < .033) {
+          if (random() < .5) { frame(); lost++; }
+          else { right.shape.palm.z = NaN; frame([right]); bad++; }
+        } else frame(charge ? [left, right] : [right]);
+        if (p.phase !== 'held') return;
+      }
+      const a = hand(x + (charge ? .086 : 0), .68, false, p.y), b = hand(x - .086, .68, false, p.y);
+      a.id = 'right'; b.id = 'left';
+      frame(charge ? [a, b] : [a]);
+    }
+    frame();
+    // Ring the secret in every session, then play three early slaps
+    // through successive sets with genuine hand samples and no state edits.
+    for (let i = 0; i < 3; i++) { tap(s.bell); wait(42); }
+    wait(180);
+    assert.equal(s.fortress, 'Golden Vault');
+    throwBall(0, true, false);
+    for (let i = 1; i <= 3; i++) {
+      for (let j = 0; j < 280 && !(p.phase === 'return' && p.z >= .22); j++) frame();
+      const intercept = p.z;
+      for (const dz of [.465, .409, .353, .297]) frame([hand(p.x, intercept + dz, false, p.y)]);
+      assert.equal(p.rhythmStreak, i, s.fortress + ' ' + p.phase + ' ' + p.z);
+    }
+    let attempt = 0, last = '', dialAt = remaining;
+    const lanes = [0, -.46, .46, -.24, .24];
+    while (remaining) {
+      if (s.rebuilding || s.encore >= 0 || p.phase !== 'rest' || s.fallen >= s.blocks.length * .72) {
+        frame();
+        continue;
+      }
+      if (s.fortress !== last) {
+        last = s.fortress;
+        attempt = 0;
+        if (last === king) {
+          for (let j = 0; j < 4 && s.mood !== 'Starlit Lantern Twilight'; j++) {
+            wait(52); tap(s.dial);
+          }
+          wait(155);
+        } else if (remaining <= dialAt) {
+          tap(s.dial);
+          dialAt = remaining - 12 * hz;
+        }
+      }
+      if (attempt === 14) {
+        // Retry a stalled lane from a fresh rack.
+        tap(s.bell);
+        attempt = 0;
+        continue;
+      }
+      throwBall(lanes[attempt++ % lanes.length], random() < .47 || last === king, random() < .18);
+    }
+    clears = s.totalClears;
+    assert.equal(s.charms, 63);
+    pod.dispose();
+    assert.equal(group.children.length, 0);
+    assert.deepEqual(disposed, []);
+    assert.equal(fingerprint(), original);
+  }
+  t.diagnostic(JSON.stringify({ frames, clears, vaults, concerts, meteors, streaks, lost, bad, idle, peak, twilightPeak }));
+  assert.equal(frames, 1800 * hz);
+  assert.equal(names.size, 8);
+  assert.equal(skies.size, 4);
+  assert.equal(powers.size, 3);
+  assert.ok(concerts >= 5 && vaults === 5 && meteors >= 5 && streaks >= 5 && lost && bad);
+  assert.ok(twilightPeak && idle && idle <= 29 && peak <= 38);
 });

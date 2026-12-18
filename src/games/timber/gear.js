@@ -6,7 +6,7 @@ const COATS = [0xffba36, 0x1edfec, 0xe77539, 0xff597a];
 
 // One vertex-painted accessory mesh. Each vertex follows exactly one
 // rigid transform, so a raised wrench costs the same as a lowered one.
-export function gear(root) {
+export function gear(root, mood) {
   const art = paint(), ends = [];
   for (const coat of COATS) {
     for (let j = 0; j < 2; j++) {
@@ -43,16 +43,17 @@ export function gear(root) {
   geo.setAttribute('joint', new T.BufferAttribute(joint, 1));
   const palette = new Float32Array(ends.length * 16);
   const material = windowed(new T.ShaderMaterial({
-    uniforms: { parts: { value: palette } }, vertexColors: true, toneMapped: false,
+    uniforms: { parts: { value: palette }, uRock: mood.uniforms.uRock }, vertexColors: true, toneMapped: false,
     vertexShader: `
       attribute float joint;
       uniform mat4 parts[18];
+      uniform vec3 uRock;
       varying vec3 paint;
       void main() {
         mat4 pose = parts[int(joint)];
         vec3 n = mat3(pose) * normal;
         float sun = dot(n, vec3(-.42,.73,.54)) / max(.001,length(n));
-        paint = color * (.74 + .37 * sun);
+        paint = color * (.74 + .37 * sun) * mix(vec3(1.), uRock, .65);
         gl_Position = projectionMatrix * modelViewMatrix * pose * vec4(position,1.);
       }`,
     fragmentShader: `

@@ -11,6 +11,8 @@ const VOWELS = [
   [210, 290, 520, 1150], [520, 780, 420, 2450],
   [185, 245, 380, 920], [340, 490, 680, 1850],
 ];
+const FINALE = [0, 2, 3, 5, 4, 6, 7, 8, 5, 3, 2, 4, 5, 7, 8, 10];
+const CHORD = [261.63, 523.25, 196, 392];
 
 export function pitch(index, degree) {
   return SCALES[index][degree % 5] * 2 ** Math.min(3, Math.floor(degree / 5));
@@ -38,8 +40,8 @@ export function foley(mood, output = audioOut) {
       const src = hiss ? ctx.createBufferSource() : ctx.createOscillator();
       const filter = hiss ? ctx.createBiquadFilter() : null;
       let f1, f2;
-      if (type === 'vowel') {
-        src.type = 'sawtooth';
+      if (type === 'vowel' || type === 'harmony') {
+        src.type = type === 'vowel' ? 'sawtooth' : 'triangle';
         f1 = ctx.createBiquadFilter();
         f2 = ctx.createBiquadFilter();
         f1.type = f2.type = 'bandpass';
@@ -72,6 +74,7 @@ export function foley(mood, output = audioOut) {
     for (let i = 0; i < 3; i++) metal.push(voice('fm'));
     for (let i = 0; i < 3; i++) melody.push(voice('tone'));
     for (let i = 0; i < 2; i++) vocals.push(voice('vowel'));
+    for (let i = 0; i < 2; i++) vocals.push(voice('harmony'));
     motor = voice('noise');
     breeze = voice('noise');
     breeze.freq.value = 460;
@@ -160,6 +163,37 @@ export function foley(mood, output = audioOut) {
     switch (event) {
       case 'gasp': case 'ooh': case 'whee': case 'cheer': case 'giggle':
         sing(event, value);
+        break;
+      case 'crown':
+        note(tones, 106, 34, .48, .74, 0, .015);
+        note(metal, 148, 110, .23, 1.26);
+        note(tones, pitch(key, 8), pitch(key, 8), .107, .94, .045);
+        break;
+      case 'charm':
+        for (let i = 0; i < 3; i++) {
+          const f = pitch(key, 6 + value % 3 + i * 2);
+          note(tones, f, f, .078, .35, .27 + i * .072);
+        }
+        break;
+      case 'firework':
+        note(tones, 590 + value * 37, 2310, .055, .32, 0, .23);
+        note(noise, 2700, 310, .18, .19, .32);
+        note(tones, 146, 42, .16, .18, .32);
+        note(noise, 4510, 2490, .088, .14, .38);
+        break;
+      case 'finale':
+        for (let i = 0; i < FINALE.length; i++) {
+          const f = pitch(key, FINALE[i]);
+          note(melody, f, f, .139, i === 15 ? .57 : .3, .119 * i);
+        }
+        // Two answering pairs open into a sustained four-part chord.
+        for (let i = 0; i < 4; i++) {
+          const v = vocals[i], profile = VOWELS[i];
+          const root = (CHORD[i] - profile[0]) / (profile[1] - profile[0]);
+          syllable(v, i, ctx.currentTime + .13 + i * .162, .41, 0, root, .24);
+          syllable(v, i, ctx.currentTime + 1.04, .38, .1, root, .19);
+          syllable(v, i, ctx.currentTime + 1.49, .76, .05, root, .22);
+        }
         break;
       case 'whistle':
         note(tones, 1690, 1860, .079, .085);

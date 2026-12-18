@@ -61,7 +61,7 @@ function visors(root) {
         }
         float aa = clamp(fwidth(sd),.018,.13);
         float light = 1. - smoothstep(-aa,aa,sd);
-        vec3 hue = look.x == 6. ? vec3(1.,.25,.39) : look.x == 4. ? vec3(1.,.87,.29) : vec3(.56,.99,.92);
+        vec3 hue = abs(look.x - 6.) < .5 ? vec3(1.,.25,.39) : abs(look.x - 4.) < .5 ? vec3(1.,.87,.29) : vec3(.56,.99,.92);
         vec3 rgb = vec3(.0034,.0048,.009) + hue * (light + .33 * exp(-max(sd,0.)*12.));
         if (sd > .18) discard;
         gl_FragColor = vec4(rgb,1.);
@@ -76,7 +76,7 @@ export function brikkins(root, floor, width, audio, kit, mood) {
   const suit = kit.part('BrikkinBody', true), helmet = kit.part('BrikkinHat', true);
   const body = pool(root, suit.geometry, suit.material, 4), hat = pool(root, helmet.geometry, helmet.material, 4);
   const { screen, face } = visors(root);
-  const props = gear(root), pose = new T.Object3D(), matrix = pose.matrix;
+  const props = gear(root, mood), pose = new T.Object3D(), matrix = pose.matrix;
   const size = Math.min(1.25, width / .85);
   const workers = NAMES.map((name, i) => ({
     name, wrench: i === 0, mode: 0, flight: 0, flip: 0, inspecting: false, flag: false,
@@ -107,7 +107,7 @@ export function brikkins(root, floor, width, audio, kit, mood) {
       pulling = chorus = false;
       inspection = flinch = giggle = cheer = spin = 0;
     },
-    update(dt, t, idle, p, eye, scene, seats, age) {
+    update(dt, t, idle, p, eye, scene, seats, age, encore = -1) {
       body.clear(); hat.clear(); screen.clear(); props.clear();
       suit.material.color.setHex(0xffffff).lerp(mood.rock, .65);
       helmet.material.color.copy(suit.material.color);
@@ -133,7 +133,13 @@ export function brikkins(root, floor, width, audio, kit, mood) {
         const w = workers[i], seat = seats[i], b = scene.blocks[seat.id];
         const scale = rise(b, floor, age);
         let x = b.x + seat.offset, y = b.y + b.hy * (2 * scale - 1), z = b.z;
-        if (b.awake) {
+        if (encore >= 0) {
+          // Bring even long-departed fliers back into the proscenium.
+          w.flight = .25 + encore * .34;
+          x = (i - 1.5) * Math.min(.32, width * .206);
+          y = floor + .68 + .064 * Math.sin(8 * encore + i * 1.65);
+          z = -1.17 - .11 * Math.abs(i - 1.5);
+        } else if (b.awake) {
           if (!w.flight) audio.play('whee', i);
           w.flight += dt;
           const start = seat.rest;
@@ -149,7 +155,7 @@ export function brikkins(root, floor, width, audio, kit, mood) {
         const flip = w.flip = resting && i === 3 && turn < .75 ? turn / .75 : 0;
         const flag = w.flag = resting && i === 3 && idle >= 9;
         const dizzy = i === 3 && (up || spin > 0);
-        w.mode = dizzy ? 7 : up && (!cheer || up < .15) ? 2 : cheer ? 6 :
+        w.mode = encore >= 0 ? 6 : dizzy ? 7 : up && (!cheer || up < .15) ? 2 : cheer ? 6 :
           charge ? ((Math.floor(t * 5) + i) % 2 ? 4 : 1) :
           pull && i === 0 ? 3 : awe || peek ? 4 : alarm ? 1 : laughing ? 2 :
           doze ? 5 : building && i === 0 ? 3 : flip ? 2 : 0;

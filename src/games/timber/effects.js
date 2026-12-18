@@ -3,7 +3,8 @@ import { finish, paint, pool, windowed } from './art.js';
 import { FAR, flightY, RADIUS } from './pendulum.js';
 
 const COLORS = [0xffce45, 0xff7452, 0xfffac2, 0x21dac5, 0x82aaff];
-const SIZE = 224;
+const SIZE = 240;
+const FESTIVAL = [0xffca35, 0x46faff, 0xff685a, 0x35ff9e];
 
 function brush() {
   if (typeof document === 'undefined') return null;
@@ -81,7 +82,7 @@ export function deckMarks(root, floor, halfWidth) {
   };
 }
 
-export function effects(root, floor, halfWidth) {
+export function effects(root, floor, halfWidth, audio) {
   const decals = deckMarks(root, floor, halfWidth);
   const speck = paint();
   speck.add(new T.OctahedronGeometry(.5), 0xffffff, 0, 0, 0);
@@ -89,7 +90,7 @@ export function effects(root, floor, halfWidth) {
   const lit = finish(0, true, true);
   // Reserve space for 64 pickup samples, all fuses, lamps, sleep motes,
   // aim dots, vault sparkles and a comet independently of the burst ring.
-  const bits = pool(root, geo, lit, SIZE + 208);
+  const bits = pool(root, geo, lit, SIZE + 320);
   const dust = pool(root, geo, finish(0, false, true), 128);
   const hoop = paint();
   hoop.add(new T.TorusGeometry(1, .021, 5, 48), 0xffda49, 0, 0, 0);
@@ -101,12 +102,52 @@ export function effects(root, floor, halfWidth) {
   cloud.add(new T.IcosahedronGeometry(.5, 1), 0xffffff, 0, 0, 0);
   const smoke = pool(root, cloud.geometry(), finish(), 60);
   const puffs = Array.from({ length: 60 }, () => ({ x: 0, y: 0, z: 0, a: 0, size: 0, age: 1 }));
-  const trails = Array.from({ length: 8 }, () => ({ x: 0, y: 0, z: 0, color: 0, age: 1 }));
+  // The last six slots belong to the medals. Pickup cascades cannot
+  // overwrite a stream already on its way to the beam.
+  const trails = Array.from({ length: 14 }, () => ({ x: 0, y: 0, z: 0, color: 0, age: 1, target: null }));
   const sparks = Array.from({ length: SIZE }, () => ({
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, color: 0, scale: 0,
   }));
   const waves = Array.from({ length: 14 }, () => ({ x: 0, y: 0, z: 0, age: 1, radius: 0 }));
   let next = 0, wave = 0, puff = 0, trail = 0;
+  const crown = new T.Vector3(), mortar = new T.Vector3();
+  let fountain = 1, fired = 0, popped = 0;
+
+  function festival(time, encore) {
+    for (let i = 0; i < 10; i++) {
+      const u = (time * .086 + i * .618) % 1;
+      const x = halfWidth * (i % 2 ? 1 : -1) * (.79 + .118 * Math.sin(time + i * 5));
+      const y = floor - .35 + 2.17 * u, z = -2.8 - (i % 3) * .53;
+      const d = .095 * Math.sin(Math.PI * u);
+      bits.put(x, y, z, d, d * 1.57, d, 0xff7a17);
+      bits.put(x, y, z + d * .28, d * .71, d, d * .7, 0xffed91);
+      bits.put(x, y - d * .78, z, d * .6, d * .32, d * .6, 0xa3351c);
+    }
+    if (encore < 0) return;
+    for (let i = 0; i < 6; i++) {
+      const age = encore - i * .30;
+      if (age < 0) break;
+      if (fired <= i) { fired++; audio.play('firework', i); }
+      const x = halfWidth * (i % 2 ? 1 : -1) * (.87 - (i >> 1) * .33);
+      const y = floor + 1.05 + .13 * (i % 3), z = -2.86 - .18 * (i % 3);
+      const color = FESTIVAL[i % 4];
+      if (age < .32) {
+        for (let j = 0; j < 12; j++) {
+          const u = Math.max(0, (age - j * .012) / .32), d = .04 - j * .003;
+          bits.put(x * (.69 + u * .31), floor + u * (y - floor), z, d, d * 2.45, d, color);
+        }
+      } else if (age < .89) {
+        if (popped <= i) { popped++; billow(mortar.set(x, y, z), 5, .12); }
+        const u = (age - .32) / .57;
+        for (let j = 0; j < 36; j++) {
+          const a = j * Math.PI / 18, r = (.32 + .13 * (j % 2)) * (1 - (1 - u) ** 3);
+          const d = (.047 + .019 * Math.cos(32 * u + j)) * (1 - u);
+          bits.put(x + r * Math.cos(a), y + r * Math.sin(a) - .17 * u * u,
+            z + r * .46 * Math.sin(3 * a), d * 2.3, d, d, j % 5 ? color : 0xfffeda, 0, 0, a);
+        }
+      }
+    }
+  }
 
   function billow(b, n, size) {
     for (let i = 0; i < n; i++) {
@@ -129,7 +170,18 @@ export function effects(root, floor, halfWidth) {
   }
 
   return {
-    reset: decals.reset,
+    dust,
+    get fired() { return fired; },
+    reset() {
+      decals.reset();
+      fired = popped = 0;
+      fountain = 1;
+    },
+    charm(bit, origin, target) {
+      const a = trails[8 + Math.log2(bit)];
+      a.x = origin.x; a.y = origin.y; a.z = origin.z;
+      a.age = 0; a.target = target; a.color = 0xffe452;
+    },
     celebrate(gold) {
       for (let i = 0; i < 108; i++) {
         const s = sparks[next++ % SIZE], a = i * 2.4;
@@ -146,23 +198,43 @@ export function effects(root, floor, halfWidth) {
     event(type, b, speed, primary) {
       decals.event(type, b, primary);
       if (type === 'glint') burst(b, 5, .68, true);
-      else if (type === 'gong' || type === 'shock') {
+      else if (type === 'gong' || type === 'shock' || type === 'crown') {
         const r = waves[wave++ % waves.length];
         r.x = b.x; r.y = b.y; r.z = b.z + .08; r.age = 0;
-        r.radius = type === 'shock' ? speed : .79;
+        r.radius = type === 'shock' ? speed : type === 'crown' ? 1.15 : .79;
+        if (type === 'crown') { fountain = 0; crown.copy(b); }
       } else if (type === 'pop') { burst(b, 29, 1.22); billow(b, 10, .135); }
       else if (type === 'impact') { burst(b, 21, .93); billow(b, 7, .092); }
       else if (type === 'clatter' && speed > 1.6) billow(b, 4, .066);
       else if (type === 'fling' || type === 'spin') burst(b, 22, 1.15);
       else if (type === 'pickup') {
-        const a = trails[trail++ % trails.length];
+        const a = trails[trail++ % 8];
         a.x = b.x; a.y = b.y; a.z = b.z; a.age = 0;
         a.color = b.kind === 'crystal' ? 0x68fff5 : b.kind === 'slime' ? 0x68ff65 : 0xffbd32;
       }
     },
-    update(dt, time, p, blocks, workers, night, vault) {
+    update(dt, time, p, blocks, workers, night, vault, citadel, encore, royal) {
       decals.update(dt);
-      bits.clear(); dust.clear(); rings.clear(); smoke.clear(); arrows.clear();
+      bits.clear(); rings.clear(); smoke.clear(); arrows.clear();
+      if (citadel) festival(time, encore);
+      if (fountain < .68) {
+        fountain += dt;
+        for (let i = 0; i < 64; i++) {
+          const u = fountain - (i % 8) * .014;
+          if (u < 0 || u > .57) continue;
+          const a = i * 2.4, d = .034 * (1 - u / .57), r = (.32 + .14 * (i % 5)) * u;
+          bits.put(crown.x + r * Math.sin(a), crown.y + u * (1.24 + .21 * (i % 7) - 3.8 * u),
+            crown.z + r * Math.cos(a), d, d * 2, d, i % 2 ? 0xffb21b : 0xffed86, a, 0, u * 8);
+        }
+      }
+      if (royal) {
+        for (let i = 0; i < 6; i++) {
+          const a = time * 1.78 + i * Math.PI / 3, z = p.z + .148 * Math.cos(a);
+          const d = .018 + .008 * Math.cos(time * 5 + i), stream = z < 0 ? bits : dust;
+          stream.put(p.x + .148 * Math.sin(a), p.y + .081 * Math.sin(2 * a + time),
+            z, d, d * 1.63, d, i % 2 ? 0xffd433 : 0xffefae, 0, 0, a);
+        }
+      }
       for (let i = 0; i < workers.length; i++) {
         const w = workers[i];
         if (!w.visible) continue;
@@ -242,11 +314,12 @@ export function effects(root, floor, halfWidth) {
         for (let j = 0; j < 8; j++) {
           const u = (s.age - .019 * j) / .42;
           if (u <= 0 || u >= 1) continue;
-          const z = s.z + (p.z - s.z) * u;
+          const target = s.target || p;
+          const z = s.z + (target.z - s.z) * u;
           const k = .032 - .003 * j, lift = Math.sin(Math.PI * u);
           const stream = z < 0 ? bits : dust;
-          stream.put(s.x + (p.x - s.x) * u + lift * .09 * Math.cos(i + 6 * u),
-            s.y + (p.y - s.y) * u + lift * .23, z, k, k, k * 1.8, s.color, u * 8);
+          stream.put(s.x + (target.x - s.x) * u + lift * .09 * Math.cos(i + 6 * u),
+            s.y + (target.y - s.y) * u + lift * .23, z, k, k, k * 1.8, s.color, u * 8);
         }
       }
       for (let i = 0; i < puffs.length; i++) {
