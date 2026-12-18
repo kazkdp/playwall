@@ -1,0 +1,126 @@
+import { hold, launch, winch } from './pendulum.js';
+
+// IWSDK's grab pointer needs a pinch in 7 cm. Here a scoop or slap needs
+// palm position, direction and speed, supplied by PlaySystem.handShape.
+const WINDOW = .080, SAMPLES = 16; // covers 80 ms through 120 Hz with room to spare
+function sample() {
+  return { seen: false, tracked: false, inside: false, bell: false, held: false,
+    pinched: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0,
+    times: new Float64Array(SAMPLES), speeds: new Float64Array(SAMPLES), cursor: 0,
+    startX: 0, startZ: 0, offset: 0, dwell: 0, spent: false };
+}
+
+// Keep the whole short window so a second peak survives when the first expires.
+function releaseVz(a, now) {
+  let maxForwardVz = a.vz;
+  for (let i = 0; i < Math.min(SAMPLES, a.cursor); i++) {
+    if (now - a.times[i] <= WINDOW) maxForwardVz = Math.min(maxForwardVz, a.speeds[i]);
+  }
+  return maxForwardVz;
+}
+
+export function controls(glassZ, bell) {
+  const pads = [sample(), sample()];
+  let cooldown = 0, now = 0;
+  return {
+    update(p, hands, dt, head) {
+      now += dt;
+      const alpha = 1 - Math.exp(-24 * dt);
+      cooldown -= dt;
+      let count = 0, releases = 0, x = 0, pull = 0, vx = 0, vz = 0;
+      let strike = null, ring = false;
+      pads[0].seen = pads[1].seen = false;
+      for (let i = 0; i < hands.length; i++) {
+        const h = hands[i], shape = h.shape;
+        if (!h.hand || !shape) continue;
+        const a = pads[h.id === 'left' ? 0 : 1], q = shape.palm;
+        if (!Number.isFinite(q.x + q.y + q.z)) continue;
+        const z = q.z - glassZ;
+        const valid = a.tracked && dt > 0 && dt < .08 &&
+          Math.hypot(q.x - a.x, q.y - a.y, z - a.z) < .16;
+        if (a.tracked && !valid && a.held) continue;
+        // Require forward motion on both sides of the sample. Even a large
+        // isolated tracking jump must not strike a ball at the capture edge.
+        const approaching = a.vz < -.1 && z < a.z;
+        a.vx = valid ? a.vx + alpha * ((q.x - a.x) / dt - a.vx) : 0;
+        a.vy = valid ? a.vy + alpha * ((q.y - a.y) / dt - a.vy) : 0;
+        a.vz = valid ? a.vz + alpha * ((z - a.z) / dt - a.vz) : 0;
+        a.seen = a.tracked = true;
+        a.x = q.x; a.y = q.y; a.z = z;
+        const speed = Math.hypot(a.vx, a.vy, a.vz);
+        const db = Math.hypot(a.x - bell.x, a.y - bell.y, z - bell.z);
+        const d = Math.hypot(a.x - p.x, a.y - p.y, z - p.z);
+        const pinch = h.active || shape.pinch > (a.pinched ? .43 : .72);
+        const open = shape.curl < .55;
+        const cradle = open && (shape.normal.y > .25 ||
+          (shape.normal.x * (p.x - a.x) + shape.normal.z * (p.z - z) > .035 && a.y < p.y + .065));
+        if (db < .135 && !a.bell && speed > .36 && !a.held && cooldown <= 0) ring = true;
+        a.bell = db < .16 && (a.bell || db < .135);
+        if (d > .31 || (!pinch && !cradle)) a.spent = false;
+        if (p.phase === 'rest' && !a.inside && d <= .30 && !pinch && !a.spent &&
+            approaching && speed > 1.05 && a.vz < -.55 && (open || shape.curl > .66) &&
+            (p.x - a.x) * a.vx + (p.y - a.y) * a.vy + (p.z - z) * a.vz > 0) strike = a;
+        // A waiting hand can strike on the very first frame back at rest.
+        a.inside = p.phase === 'rest' && d <= .30;
+        if (p.phase !== 'held' && p.phase !== 'rest') {
+          a.held = false;
+          a.dwell = 0;
+          continue;
+        }
+        if (!a.held) {
+          a.dwell = cradle && d <= .26 && speed < .85 ? a.dwell + dt : 0;
+          if (!a.spent && d <= .26 && (pinch || a.dwell >= .045) && !a.bell) {
+            a.held = true;
+            a.cursor = 0;
+            a.pinched = pinch;
+            a.startX = a.x;
+            a.startZ = z;
+            a.offset = p.x;
+            a.startZ -= p.tension * .32;
+          }
+        }
+        if (!a.held) continue;
+        if (a.pinched ? !pinch : (!cradle || a.vz < -.65 || d > .34)) {
+          a.spent = true;
+          a.held = false;
+          a.pinched = false;
+          a.dwell = 0;
+          releases++;
+          vx += a.vx; vz += releaseVz(a, now);
+        } else {
+          const slot = a.cursor++ % SAMPLES;
+          a.times[slot] = now;
+          a.speeds[slot] = a.vz;
+          count++;
+          x += a.offset + a.x - a.startX;
+          pull += z - a.startZ;
+        }
+      }
+      for (let i = 0; i < 2; i++) {
+        const a = pads[i];
+        if (!a.seen) {
+          a.tracked = a.held = a.inside = a.bell = a.spent = a.pinched = false;
+          a.dwell = 0;
+        }
+      }
+      if (ring) {
+        cooldown = .55;
+        return 'bell';
+      }
+      if (strike) {
+        launch(p, strike.vx, strike.vz, true);
+        return 'clang';
+      }
+      if (count) hold(p, x / count, pull / count, dt, head);
+      else if (p.phase === 'held') {
+        if (releases) {
+          launch(p, vx / releases, vz / releases, false);
+          return 'release';
+        }
+        // Tracking loss is never a throw.
+        winch(p);
+      }
+      return '';
+    },
+  };
+}

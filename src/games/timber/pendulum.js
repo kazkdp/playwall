@@ -1,0 +1,117 @@
+// Glass-local metres. The hoist constrains the height of the bob, while the
+// travelling suspension point takes up the long part of the forward stroke.
+export const RADIUS = .12, HOME = .36, STOP = -2.05, FAR = -2.45;
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+
+export function pendulum(width, baseEyeY, height) {
+  const pivotY = Math.min(baseEyeY + .44, height * .5 - .14);
+  const restY = baseEyeY - .30;
+  const chain = Math.max(.56, pivotY - restY);
+  const limit = Math.max(.18, Math.min(width * .40, width * .5 - RADIUS - .07));
+  return {
+    limit, pivotY, chain, restY, phase: 'rest',
+    x: 0, y: restY, z: HOME, tx: 0, tz: HOME,
+    vx: 0, vz: 0, tension: 0, light: false, hit: false, impactCooldown: 0, elapsed: 0,
+    fromZ: HOME, fromX: 0, fromRail: HOME, duration: 0,
+  };
+}
+
+// Apply even during hitstop, when the player can still move. Clamp along -Z
+// so leaning into the ball can never push it up or back towards the face.
+export function protect(p, head) {
+  const nearFace = Math.abs(head.y - p.y) < .20;
+  const clearance = nearFace ? .54 : p.phase === 'held' ? .34 : .42;
+  const gap2 = clearance ** 2 - (head.x - p.x) ** 2;
+  if (gap2 > 0) p.z = Math.min(p.z, head.z - Math.sqrt(gap2) - 1e-6);
+}
+
+function rail(z) {
+  return z >= 0 ? HOME : Math.max(STOP, z + .18 + .18 * Math.exp(3 * z));
+}
+
+// The short-wall winch takes up any spare chain at rest. Use the full
+// swing radius for the rise so the ball still meets the plinth at chest height.
+export function flightY(p, z, pivot = rail(z)) {
+  const d = z - pivot;
+  return p.restY + p.chain - Math.sqrt(Math.max(.01, p.chain * p.chain - d * d));
+}
+
+function hang(p, head) {
+  p.y = flightY(p, p.z, p.tz);
+  protect(p, head);
+}
+
+export function hold(p, x, pull, dt, head) {
+  p.phase = 'held';
+  const k = 1 - Math.exp(-23 * dt);
+  p.tx += (clamp(x, -p.limit, p.limit) - p.tx) * k;
+  p.x = p.tx;
+  // Keep the pull signal even when the safety envelope limits actual travel.
+  p.tension += (clamp(pull / .32, 0, 1) - p.tension) * k;
+  p.z = HOME + .32 * p.tension;
+  hang(p, head);
+}
+
+export function launch(p, vx, vz, strike) {
+  p.phase = 'out';
+  p.elapsed = 0;
+  p.hit = false;
+  p.impactCooldown = 0;
+  // A modest gesture already reaches the toys. Cap stronger gestures.
+  const push = clamp(-vz, 0, 1.7);
+  const speed = strike ? 3.65 + .95 * push : 3.75 + 1.85 * p.tension + .75 * push;
+  p.light = strike && push < 1.25;
+  p.vz = -speed;
+  p.vx = clamp(vx * .58, -.95, .95);
+  p.tension = 0;
+}
+
+export function winch(p) {
+  p.phase = 'return';
+  p.fromZ = p.z;
+  p.fromRail = p.tz;
+  p.fromX = p.x;
+  p.duration = p.light ? .50 : .75;
+  p.elapsed = p.tension = p.vx = p.vz = 0;
+}
+
+export function step(p, dt, head) {
+  if (p.phase === 'rest') {
+    const delta = head.x - p.tx;
+    const follow = head.x - clamp(delta, -.14, .14);
+    p.tx += (clamp(follow, -p.limit, p.limit) - p.tx) * (1 - Math.exp(-4 * dt));
+    p.x = p.tx;
+    p.z = HOME;
+  } else if (p.phase === 'out') {
+    p.elapsed += dt;
+    p.impactCooldown = Math.max(0, p.impactCooldown - dt);
+    const d = clamp(p.z - p.tz, -.5, .5);
+    p.vz += (-9.81 * d / p.chain - .42 * p.vz) * dt;
+    p.z = Math.max(FAR, p.z + p.vz * dt);
+    p.x = p.tx = clamp(p.x + p.vx * dt, -p.limit, p.limit);
+    // Start exactly at the crossing, then reduce the lead as the rail catches up.
+    p.tz = rail(p.z);
+    if (p.z <= FAR || p.vz > -.35 || p.elapsed > 1.25) winch(p);
+  } else if (p.phase === 'return') {
+    p.elapsed += dt;
+    const t = Math.min(1, p.elapsed / p.duration);
+    let u = t * t * (3 - 2 * t);
+    // Reserve 30% of the winch time for the last 16 cm. Match the slope
+    // of the approach cubic to the quadratic brake at +20 cm.
+    if (p.fromZ < -.06) {
+      const a = t / .7, b = (1 - t) / .3;
+      const travel = t < .7
+        ? (.20 - p.fromZ) * a * a * (3 - 2 * a) + (.32 * .7 / .3) * a * a * (a - 1)
+        : HOME - p.fromZ - .16 * b * b;
+      u = travel / (HOME - p.fromZ);
+    }
+    p.tz = p.fromRail + (HOME - p.fromRail) * u;
+    p.z = p.fromZ + (HOME - p.fromZ) * u;
+    p.x = p.tx = p.fromX;
+    if (t === 1) {
+      p.phase = 'rest';
+      p.z = p.tz = HOME;
+    }
+  }
+  hang(p, head);
+}
