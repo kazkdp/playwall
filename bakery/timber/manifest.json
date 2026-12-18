@@ -1,0 +1,245 @@
+{
+  "schemaVersion": 1,
+  "coordinateSystem": "Three.js / glTF 2.0 right-handed Y-up (+Z forward, +Y up, meters)",
+  "sky": {
+    "file": "sky-arc.webp",
+    "width": 2048,
+    "height": 1152,
+    "format": "image/webp",
+    "fileBytes": 175812,
+    "horizonHeightRatio": 0.46
+  },
+  "assets": {
+    "TimberHeroKit": {
+      "file": "TimberHeroKit.glb",
+      "fileBytes": 1500084,
+      "atlasBytes": 527322,
+      "atlasFormat": "image/webp",
+      "extensionsUsed": [
+        "EXT_texture_webp",
+        "KHR_materials_unlit"
+      ],
+      "nodes": {
+        "BrikkinBody": {
+          "min": [
+            -0.055,
+            0.0,
+            -0.04616
+          ],
+          "max": [
+            0.055,
+            0.17993,
+            0.04647
+          ],
+          "size": [
+            0.11,
+            0.17993,
+            0.09263
+          ],
+          "pivot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangleCount": 5314
+        },
+        "BrikkinHat": {
+          "min": [
+            -0.059,
+            -0.008,
+            -0.06033
+          ],
+          "max": [
+            0.059,
+            0.058,
+            0.06379
+          ],
+          "size": [
+            0.118,
+            0.066,
+            0.12411
+          ],
+          "pivot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangleCount": 1844
+        },
+        "CrossBeam": {
+          "min": [
+            -0.5,
+            -0.055,
+            -0.05448
+          ],
+          "max": [
+            0.5,
+            0.055,
+            0.055
+          ],
+          "size": [
+            1.0,
+            0.11,
+            0.10948
+          ],
+          "pivot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangleCount": 1684
+        },
+        "PostLeft": {
+          "min": [
+            -0.0475,
+            0.0,
+            -0.0
+          ],
+          "max": [
+            0.0475,
+            1.0,
+            0.14109
+          ],
+          "size": [
+            0.095,
+            1.0,
+            0.14109
+          ],
+          "pivot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangleCount": 1640
+        },
+        "PostRight": {
+          "min": [
+            -0.0475,
+            0.0,
+            -0.0
+          ],
+          "max": [
+            0.0475,
+            1.0,
+            0.14109
+          ],
+          "size": [
+            0.095,
+            1.0,
+            0.14109
+          ],
+          "pivot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangleCount": 1640
+        },
+        "ResetBell": {
+          "min": [
+            -0.0825,
+            -0.17,
+            -0.0825
+          ],
+          "max": [
+            0.0825,
+            0.0,
+            0.0825
+          ],
+          "size": [
+            0.165,
+            0.17,
+            0.165
+          ],
+          "pivot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangleCount": 3110
+        },
+        "Trolley": {
+          "min": [
+            -0.07,
+            -0.0197,
+            -0.056
+          ],
+          "max": [
+            0.07,
+            0.1,
+            0.05943
+          ],
+          "size": [
+            0.14,
+            0.1197,
+            0.11543
+          ],
+          "pivot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangleCount": 2336
+        },
+        "WreckingBall": {
+          "min": [
+            -0.12,
+            -0.11996,
+            -0.12
+          ],
+          "max": [
+            0.12,
+            0.15971,
+            0.12
+          ],
+          "size": [
+            0.24,
+            0.27967,
+            0.24
+          ],
+          "pivot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangleCount": 5872
+        }
+      }
+    },
+    "QuarryPlinth": {
+      "file": "QuarryPlinth.glb",
+      "fileBytes": 810148,
+      "atlasBytes": 350998,
+      "atlasFormat": "image/webp",
+      "extensionsUsed": [
+        "EXT_texture_webp",
+        "KHR_materials_unlit"
+      ],
+      "nodes": {
+        "QuarryPlinth": {
+          "min": [
+            -0.917,
+            -1.65,
+            -0.957
+          ],
+          "max": [
+            0.92042,
+            0.138,
+            1.01357
+          ],
+          "size": [
+            1.83742,
+            1.788,
+            1.97057
+          ],
+          "pivot": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "triangleCount": 7936
+        }
+      }
+    }
+  }
+}
