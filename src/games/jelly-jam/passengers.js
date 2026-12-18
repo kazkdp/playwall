@@ -107,10 +107,9 @@ function gallery(root,geo) {
     return baby;
   });
   return (s,t)=>{
-    const show=s.screen==='concert', audience=s.screen!=='menu';
-    cushions.visible=rims.visible=audience;
+    const show=s.screen==='celebrate';
     crowd.forEach((m,i)=>{
-      m.visible=audience && i<s.filled;
+      m.visible=i<s.filled;
       if (!m.visible) return;
       const wave=show ? Math.max(0,Math.sin(t*10+i*.95)) : 0;
       const landing=s.phase==='seat' && i===s.filled-1 ? Math.sin(s.age*21)*Math.exp(-6*s.age) : 0;
@@ -137,31 +136,22 @@ export function passengers(stage) {
   spot.rotation.x=-Math.PI/2;
   root.add(spot);
   function animate(t,s,players) {
-    root.visible=s.screen!=='free';
-    if (!root.visible) return;
     crowd(s,t);
-    const menu=s.screen==='menu', active=s.screen==='play';
-    baby.visible=menu || (active && s.phase!=='seat');
+    const active=s.screen==='play';
+    baby.visible=active && s.phase!=='seat';
     spot.visible=active && s.phase!=='seat';
     trail.count=0;
-    if (!menu && !active) return;
+    if (!active) return;
     if (spot.visible) {
       spot.position.set(seats[s.seat],-.173,seatZ);
       spot.scale.setScalar(1.12+.091*Math.sin(t*8));
     }
     const u=clamp(s.age/(s.duration || 1)), arch=Math.sin(Math.PI*u);
-    const scale=menu ? .161 : s.giant ? .229 : .165;
+    const scale=s.giant ? .229 : .165;
     let r=scale, squash=0, spin=0, joy=.15;
     const at=baby.position;
     const i=s.target;
-    if(menu) {
-      const v=(t*.72)%4, step=Math.floor(v), a=v-step;
-      const from=[0,1,2,1][step], to=[1,2,1,0][step];
-      const x=from+(to-from)*a-1;
-      at.set(x,crown[from]*(1-a)+crown[to]*a+.332*4*a*(1-a),.167);
-      spin=.28*Math.sin(v*Math.PI);
-      joy=1;
-    } else if(s.phase==='drop') {
+    if(s.phase==='drop') {
       const first=!s.filled, f=first ? clamp((u-.27)/.73) : u;
       const y=perch(i,s.giant);
       const height=first ? .85+(y-.85)*f+.427*4*f*(1-f) : y+.268*(1-f*f);
@@ -208,7 +198,7 @@ export function passengers(stage) {
     trail.instanceMatrix.needsUpdate=trail.count>0;
     baby.rotation.set(-.1,-.21*at.x,spin);
     baby.scale.set(r*(1+squash),r*(1-squash),r*.96);
-    baby.material.uniforms.fruit.value.fromArray(palette[menu ? 0 : s.filled%6]);
+    baby.material.uniforms.fruit.value.fromArray(palette[s.filled%6]);
     baby.material.uniforms.joy.value=joy;
     baby.material.uniforms.blink.value=clamp((Math.sin(t*2.6)-.96)*25);
   }

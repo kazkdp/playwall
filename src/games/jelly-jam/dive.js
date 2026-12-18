@@ -32,17 +32,16 @@ function records(storage) {
 // is timed in the first act. A subsequent gold gate gives two retries, then
 // stays open. There is no unattended timer that can lose a baby.
 export function stageDive(storage) {
-  const s={screen:'menu', phase:'', act:0, time:0, age:0, filled:0, best:records(storage),
-    target:-1, score:0, chain:0, longest:0, stars:0, last:-1, beat:0, motif:[],
+  const s={screen:'play', phase:'', act:0, time:0, age:0, filled:0, best:records(storage),
+    target:-1, score:0, chain:0, longest:0, stars:0, last:-1,
     feedback:'', hint:0, locked:false, held:false, practice:false, round:0};
-  let route, leg, previous=0, pending=false, mistakes=0, tick=-1, pulse=0;
+  let route, leg, previous=0, pending=false, mistakes=0;
   const enter=(phase,duration=0)=>{s.phase=phase;s.age=0;s.duration=duration;};
   function screen(name) {
     s.screen=name;
     s.time=0;
     s.target=-1;
     s.hint=0;
-    s.beat=0;
     pending=false;
     enter('');
   }
@@ -71,9 +70,7 @@ export function stageDive(storage) {
   function start(act) {
     screen('play');
     Object.assign(s,{act,score:0,stars:0,chain:0,longest:0,filled:0,last:-1,
-      motif:[],record:false, bounces:0, perfect:false, retries:0});
-    tick=-1;
-    pulse=0;
+      record:false, bounces:0, perfect:false, retries:0});
     drop();
   }
   function launch(audio) {
@@ -96,8 +93,6 @@ export function stageDive(storage) {
     s.stars+=Number(s.perfect);
     s.bounces++;
     s.score+=100+(s.perfect ? 50+10*Math.min(10,s.chain) : 0);
-    s.motif.push(s.last);
-    if (s.motif.length>6) s.motif.shift();
     s.feedback=s.next===s.last ? 'One more!' :
       s.perfect ? (s.chain>=2 ? s.chain+' in a row!' : 'Perfect!') : 'Boing!';
     audio?.bounce?.(s.last,s.perfect,s.giant);
@@ -128,17 +123,8 @@ export function stageDive(storage) {
     s.record=s.score>old.best;
     s.best[s.act]={best:Math.max(old.best,s.score),chain:Math.max(old.chain,s.longest)};
     try { (storage ?? globalThis.localStorage)?.setItem(key,JSON.stringify(s.best)); } catch {}
-    screen('concert');
-  }
-  function groove(dt,audio) {
-    const eighth=[.276,.25,.214][s.act];
-    pulse+=dt;
-    if (tick<0 || pulse>=eighth) {
-      pulse=tick<0 ? 0 : pulse-eighth;
-      tick++;
-      if (s.bounces) audio?.groove?.(tick,s.filled,s.act);
-    }
-    s.beat=clamp(1-pulse/eighth)*Number(tick%2===0);
+    screen('celebrate');
+    enter('wave',1.85);
   }
   function step(dt,pressed,command,audio) {
     s.age+=dt;
@@ -148,27 +134,19 @@ export function stageDive(storage) {
     for(let i=0;i<3;i++) if (pressed[i]) taps|=1<<i;
     const fresh=taps&~previous;
     previous=taps;
-    if (command) {
+    if (s.screen==='results' && (command==='next' || command==='again')) {
       audio?.hush?.();
-      if (command==='play') { s.round=0; start(0); }
-      else if (command==='next') {
-        if (s.act===acts.length-1) s.round++;
-        start((s.act+1)%acts.length);
-      }
-      else if (command==='again') {s.round++; start(s.act);}
-      else screen(command);
-      audio?.chime?.(command==='menu' ? 'five' : 'turn');
+      if (command==='again' || s.act===acts.length-1) s.round++;
+      start(command==='again' ? s.act : (s.act+1)%acts.length);
       return;
     }
-    if (s.screen==='concert' && s.time>=5.4) {
+    if (s.screen==='celebrate' && s.time>=s.duration) {
       screen('results');
       audio?.say?.('win',1);
     }
-    if (s.screen==='menu' && fresh) s.hint=3;
     if (s.screen!=='play') return;
-    groove(dt,audio);
     const bit=1<<s.target;
-    if (s.phase==='drop' && !s.filled && s.age>=.29 && s.age-dt<.29) audio?.voices?.[0].sneeze?.();
+    if (s.phase==='drop' && !s.filled && s.age>=.29 && s.age-dt<.29) audio?.chime?.('sneeze');
     // Catch the first excited poke, or one just before a relay lands.
     const arriving=s.phase==='drop' ? s.target : s.phase==='flight' ? s.next : -1;
     if (arriving>=0 && (fresh&(1<<arriving)) &&
@@ -207,5 +185,6 @@ export function stageDive(storage) {
       }
     }
   }
+  start(0);
   return {state:s, step};
 }

@@ -1,9 +1,8 @@
 // Coordinates are stage-local. The signs and their touch volumes use the
 // same layout, even while a button is springing back from a press.
 export const keys=[
-  {x:-.702,y:.032,z:.661,w:1.31,h:.422,menu:'play',results:'next'},
-  {x: .702,y:.032,z:.661,w:1.31,h:.422,menu:'free',results:'again'},
-  {x:-1.29,y:1.88,z:.216,w:.61,h:.285,play:'menu',free:'menu',concert:'menu',results:'menu'},
+  {x:-.702,y:.032,z:.661,w:1.31,h:.422,results:'next'},
+  {x: .702,y:.032,z:.661,w:1.31,h:.422,results:'again'},
 ];
 
 export function buttons(layout) {

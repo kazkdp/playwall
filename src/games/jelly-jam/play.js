@@ -42,16 +42,15 @@ function aim(h, layout, held) {
   const t = (layout.z - h.z) / h.dir.z;
   if (t < 0 || t > 3) return null;
   const hit = probe({ x: h.x + t * h.dir.x, y: h.y + t * h.dir.y, z: layout.z }, layout, held, .006);
-  // Lowering the controller ray over a singer plays the same bend as a palm.
+  // Lowering the controller ray over a singer makes the same dent as a palm.
   return hit && { ...hit, remote: true };
 }
 
 export function contacts(layout) {
   const held = new Map();
-  return (dt, tips, hands, fingers = [], holds={}, blocked) => {
+  return (dt, tips, hands, fingers = [], holds={}) => {
     const pressed = [null, null, null];
     for (const id of ['left', 'right']) {
-      if (blocked?.has(id)) { held.delete(id); continue; }
       const hand = hands.find(h => h.id === id);
       const tip = tips.find(q => q.id === id);
       const old = held.get(id);
@@ -61,7 +60,7 @@ export function contacts(layout) {
       const b = tip && (!hand || hand.hand) && probe(tip, layout, old, .009);
       let hit = a || b;
       if (a && b && a.i === b.i && b.depth > a.depth) hit = b;
-      // One musical note per hand. Multiple fingertips can indent that
+      // One contact per hand. Multiple fingertips can indent that
       // singer without accidentally playing the adjacent key.
       const points = [];
       if (b) points.push(b);
@@ -105,83 +104,6 @@ export function contacts(layout) {
       }
     }
     return pressed;
-  };
-}
-
-// Sample a short gesture, never the underlying hand positions. Bounded even
-// for an indefinitely held note. Interpolate at the playback frame rate.
-const MAX_HOLD = 1.6;
-export function gestureAt(note, elapsed) {
-  const path = note.path;
-  let k = 0;
-  while (k+1 < path.length && path[k+1].at <= elapsed) k++;
-  const a = path[k], b = path[k+1];
-  if (!b) return a;
-  const f = clamp((elapsed - a.at) / (b.at - a.at));
-  return { depth:a.depth + f*(b.depth-a.depth), dx:a.dx + f*(b.dx-a.dx) };
-}
-
-// A phrase gets one answer after a breath. A new touch always takes priority.
-export function phraseBook() {
-  const notes = [], open = new Map();
-  let answer = null, quiet = 0;
-  return {
-    clear() {
-      answer=null;
-      notes.length=0;
-      open.clear();
-    },
-    launch(score,t) {
-      answer={start:t,next:0,length:score.length,score};
-    },
-    begin(i, t, depth, dx = 0) {
-      if (answer) { answer = null; notes.length = 0; }
-      const note = { i, t, depth, duration: .15, path:[{ at:0, depth, dx }] };
-      notes.push(note);
-      open.set(i, note);
-      if (notes.length > 12) notes.shift();
-    },
-    hold(i, depth, t, dx = 0) {
-      const note = open.get(i);
-      if (!note) return;
-      note.depth = Math.max(note.depth, depth);
-      const at = t - note.t;
-      if (at <= MAX_HOLD && at - note.path.at(-1).at >= 1/32) {
-        note.path.push({ at, depth, dx });
-      }
-    },
-    end(i, t) {
-      const note = open.get(i);
-      if (!note) return;
-      note.duration = clamp(t - note.t, .115, MAX_HOLD);
-      open.delete(i);
-      quiet = t;
-    },
-    step(t, sing, arrange) {
-      if ((!answer && !notes.length) || open.size) return;
-      if (!answer) {
-        if (t - quiet < .75) return;
-        while (notes.length > 1 && t - notes[0].t > 4.75) notes.shift();
-        if (notes.length < 2) { notes.length = 0; return; }
-        const score = arrange?.(notes);
-        const length = score?.length ?? Math.max(...notes.map(n => n.t - notes[0].t + n.duration));
-        answer = { start: t, next: 0, length, score };
-      }
-      const sequence = answer.score?.events ?? notes;
-      while (answer.next < sequence.length) {
-        const note = sequence[answer.next];
-        const at = note.at ?? (note.t-notes[0].t);
-        if (at > t-answer.start) break;
-        answer.next++;
-        sing(note,t-answer.start-at);
-      }
-      if (t - answer.start >= answer.length) {
-        answer = null;
-        notes.length = 0;
-      }
-    },
-    get answering() { return !!answer; },
-    get waiting() { return !answer && !open.size && notes.length>=2; },
   };
 }
 

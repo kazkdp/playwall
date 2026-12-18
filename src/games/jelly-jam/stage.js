@@ -2,7 +2,11 @@ import {
   Mesh, PlaneGeometry, ShaderMaterial, Shape, ExtrudeGeometry, LatheGeometry, Path, Vector2, Vector3, Vector4,
 } from '@iwsdk/core';
 import { vertex, finish } from './sugar.js';
-import { styles } from './styles.js';
+const lighting=[
+  {light:[.39,.12,.56], velvet:[.55,.105,.64]},
+  {light:[.31,.06,.53], velvet:[.69,.055,.47]},
+  {light:[.065,.15,.39], velvet:[.12,.24,.65]},
+];
 import { curtains } from './curtains.js';
 
 function velvet(parent, w, h, voices, chorus, stage, rig) {
@@ -180,9 +184,9 @@ function plinth(stage, index) {
 
 export function theatre(parent, w, h, stage) {
   const voices = {value:new Vector3()}, chorus = {value:0};
-  const rig={ fx:{value:new Vector4()}, wash:{value:new Vector3(...styles[0].light)},
-    cloth:{value:new Vector3(...styles[0].velvet)} };
-  const tones=styles.map(s=>({light:new Vector3(...s.light),cloth:new Vector3(...s.velvet)}));
+  const rig={ fx:{value:new Vector4()}, wash:{value:new Vector3(...lighting[0].light)},
+    cloth:{value:new Vector3(...lighting[0].velvet)} };
+  const tones=lighting.map(s=>({light:new Vector3(...s.light),cloth:new Vector3(...s.velvet)}));
   const clock = velvet(parent,w,h,voices,chorus,stage,rig);
   curtains(parent,w,h,clock,chorus,rig);
   shelf(stage,chorus,clock,voices);
@@ -193,16 +197,16 @@ export function theatre(parent, w, h, stage) {
     const fx=rig.fx.value;
     fx.x=show.buildup;
     fx.y=Math.max(show.party,show.cheer,show.rainbow*.91);
-    fx.z+=((show.style===2 ? 1 : 0)-fx.z)*fade;
-    fx.w+=((show.style===4 ? 1 : 0)-fx.w)*fade;
-    rig.wash.value.lerp(tones[show.style].light,fade);
-    rig.cloth.value.lerp(tones[show.style].cloth,fade);
-    chorus.value = Math.max(show.blend,show.energy,show.flourish*.63,show.buildup*.85);
+    fx.z+=((show.dive.act===1 ? 1 : 0)-fx.z)*fade;
+    fx.w+=((show.dive.act===2 ? 1 : 0)-fx.w)*fade;
+    rig.wash.value.lerp(tones[show.dive.act].light,fade);
+    rig.cloth.value.lerp(tones[show.dive.act].cloth,fade);
+    chorus.value = Math.max(show.blend,show.energy,show.buildup*.85);
     for (let i=0; i<3; i++) {
       const p = players[i];
       const hint=show.hint===i ? show.glow : 0;
       pads[i].hint.value=hint;
-      voices.value.setComponent(i,p.song+p.flash*.34+hint*.8);
+      voices.value.setComponent(i,p.song+p.release*.34+hint*.8);
       pads[i].energy.value = Math.max(p.song, p.near*.56) + chorus.value*.17 + show.beat*.12;
       pads[i].lift.value = p.hop;
       pads[i].spread.value = 1+.2*p.squish+.15*p.melt;

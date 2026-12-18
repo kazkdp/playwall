@@ -200,7 +200,7 @@ export function singer(parent, i) {
     face.squeeze.value=state.cheeks;
     face.brightness.value=candyTrim.uniforms.brightness.value=show.hint===i ? show.glow : 0;
     face.up.value=state.gazeY;
-    face.roundVowel.value=['woo','boop','boom','dum','oh','oo','mm','doo','snore'].includes(state.syllable) ? song : 0;
+    face.roundVowel.value=i===0 ? song : 0;
     face.fingerCount.value=Math.min(face.fingers.value.length,state.points.length);
     const c=Math.cos(root.rotation.y), s=Math.sin(root.rotation.y);
     for (let k=0;k<face.fingerCount.value;k++) {
@@ -211,7 +211,7 @@ export function singer(parent, i) {
     }
     face.delight.value = clamp(trill+blend*.54+release);
     face.attention.value = clamp(state.near + Math.abs(glance)*.68+face.brightness.value);
-    face.song.value = clamp(song*(state.syllable==='mm' ? .28 : 1));
+    face.song.value = clamp(song);
     face.blink.value = Math.max(blink,sleepy,melt);
     face.gaze.value = gaze;
     face.sleepy.value = sleepy;

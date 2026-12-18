@@ -64,59 +64,23 @@ function spark(g,x,y,r,c) {
   g.fillStyle=c;
   g.fill();
 }
-function marquee(g,w) {
-  g.translate(w/2,0);
-  text(g,'J E L L Y   J A M',0,44,58,584,cream,17);
-  const line='STAGE DIVE';
-  g.font='900 156px sans-serif';
-  const advance=Array.from(line,c=>g.measureText(c).width);
-  let x=-advance.reduce((a,b)=>a+b)/2;
-  for(let i=0;i<line.length;i++) {
-    const at=x+advance[i]/2;
-    g.save();
-    g.translate(at,162+18*(at/520)**2);
-    g.rotate(at*.00016+(i%2 ? .041 : -.033));
-    const color=i<5 ? gradient(g,-52,113,'#fffabb','#ffad18') : gradient(g,-52,113,'#c1ffff','#27edda');
-    text(g,line[i],0,11,156,190,'#c83b68',33);
-    text(g,line[i],0,0,156,190,color,12);
-    g.restore();
-    x+=advance[i];
-  }
-  for(const sign of [-1,1]) {
-    spark(g,sign*650,138,51,yellow);
-    spark(g,sign*578,56,21,cream);
-    spark(g,sign*372,39,16,yellow);
-  }
-}
 function button(g,w,h,action) {
-  const back=action==='menu', free=action==='free', again=action==='again';
-  const shade=free || again ? ['#cafffb','#38e7d9'] : ['#fff6ad','#ffbc21'];
-  round(g,3,2,w-6,h-5,h*.41,back ? '#411d65' : gradient(g,0,h,...shade));
+  const again=action==='again';
+  const shade=again ? ['#cafffb','#38e7d9'] : ['#fff6ad','#ffbc21'];
+  round(g,3,2,w-6,h-5,h*.41,gradient(g,0,h,...shade));
   round(g,28,11,w-56,11,8,'#ffffff78');
-  if (back) {
-    text(g,'Menu',w*.58,h*.53,82,241,cream);
-    g.strokeStyle=yellow;g.lineWidth=17;
-    g.beginPath();g.moveTo(77,61);g.lineTo(45,92);g.lineTo(77,123);g.stroke();
-    return;
-  }
   g.fillStyle=ink;
   g.beginPath();g.arc(121,122,76,0,2*Math.PI);g.fill();
   g.fillStyle=cream;
-  if(free) {
-    g.lineWidth=13;g.strokeStyle=cream;
-    g.beginPath();g.moveTo(101,144);g.lineTo(101,96);g.lineTo(153,83);g.lineTo(153,134);g.stroke();
-    for(const [x,y] of [[90,146],[142,135]]) {
-      g.beginPath();g.ellipse(x,y,19,14,-.43,0,Math.PI*2);g.fill();
-    }
-  } else if (again) {
+  if (again) {
     g.lineWidth=14;g.strokeStyle=cream;
     g.beginPath();g.arc(121,122,40,-.6,4.2);g.stroke();
     g.beginPath();g.moveTo(78,81);g.lineTo(123,65);g.lineTo(109,108);g.fill();
   } else {
     g.beginPath();g.moveTo(98,80);g.lineTo(162,122);g.lineTo(98,164);g.closePath();g.fill();
   }
-  const label={play:'Play',free:'Free Play',next:'Next show',restart:'New tour',again:'Replay'}[action];
-  const line={play:'Bounce the babies',free:'Make music',next:'New challenges',restart:'Start at act 1',again:'Beat your score'}[action];
+  const label={next:'Next show',restart:'New tour',again:'Replay'}[action];
+  const line={next:'New challenges',restart:'Start at act 1',again:'Beat your score'}[action];
   text(g,label,456,96,103,466,ink);
   text(g,line,456,177,46,474,ink);
 }
@@ -136,7 +100,7 @@ function choice(root,key,k,world) {
     bevelSegments:3,curveSegments:7}),gold());
   rim.position.z=-.083;
   base.add(rim);
-  const face=plate(base,w-.03,h-.03,0,0,0,k===2?380:768,k===2?184:240);
+  const face=plate(base,w-.03,h-.03,0,0,0,768,240);
   // A separate, motionless IWSDK proxy keeps bounce animation out of hit tests.
   const proxy=new Mesh(new BoxGeometry(w,h,.09),basic(0));
   proxy.material.visible=false;
@@ -159,18 +123,10 @@ function choice(root,key,k,world) {
   };
 }
 
-function caption(s,band) {
-  if (s.screen==='free') {
-    const c=band.challenge;
-    if (c?.phase==='call') return ['Listen…','Copy the singers or play your own tune'];
-    if (c?.phase==='listen') return ['Your turn!', 'Tap '+names[c.pattern[c.matched]]+' or keep jamming'];
-    if (c?.phase==='cheer') return ['Bravo!', 'You played it back!'];
-    const tips=['Tap a singer to make music','Pull the curl or tickle Pip','Turn the red handle to change the sound','Try holding two singers together'];
-    return ['Free Play',tips[Math.floor(s.time/6)%tips.length]];
-  }
+function caption(s) {
   if (s.screen==='results') return [s.act===2 ? 'All shows complete!' : s.record ? 'New best!' : 'Show complete!',
     s.score+' points    •    Best '+s.best[s.act].best+'    •    '+s.longest+' in a row'];
-  if (s.screen==='concert') return ['Full house!', 'Your bounces became a song'];
+  if (s.screen==='celebrate') return ['Full house!', 'All 6 babies made it!'];
   const name=names[s.target];
   if (s.phase==='seat') return [s.filled===6 ? 'Full house!' : 'Made it!',s.filled+' of 6 seats filled'];
   if (s.phase==='flight' || s.phase==='squash')
@@ -185,15 +141,10 @@ function caption(s,band) {
 }
 
 function signBoard(root) {
-  const title=plate(root,2.92,.475,0,1.839,.121,1536,266);
-  const info=plate(root,2.57,.385,.32,1.877,.135,1536,240);
-  title.paint('title',marquee);
-  return (s,band)=>{
-    title.mesh.visible=s.screen==='menu';
-    info.mesh.visible=!title.mesh.visible;
-    if (!info.mesh.visible) return;
-    const [line,tip]=caption(s,band);
-    const stats=s.screen==='play' || s.screen==='concert';
+  const info=plate(root,2.78,.407,0,1.877,.135,1536,240);
+  return s=>{
+    const [line,tip]=caption(s);
+    const stats=s.screen==='play' || s.screen==='celebrate';
     info.paint([s.screen,s.act,line,tip,s.score,s.stars,s.filled].join('|'),(g,w,h)=>{
       round(g,4,7,w-8,h-14,107,ink);
       round(g,12,14,w-24,h-28,99,gradient(g,0,h,'#ffeba1','#fb9531'));
@@ -254,12 +205,6 @@ function target(root) {
     ring.visible=ready;
     rail.mesh.visible=star.visible=ready && !s.practice;
     hand.mesh.visible=ready && (s.practice || s.hint>0 || s.assist || s.age>3);
-    if (s.screen==='menu' && (s.hint>0 || (s.time>5 && s.time%6<2))) {
-      const reach=(.5+.5*Math.sin(t*5))**2;
-      hand.mesh.visible=true;
-      hand.mesh.position.set(-.99,.09-.09*reach,.98-.21*reach);
-      hand.mesh.scale.setScalar(.93-.12*reach);
-    }
     if (!ready) return;
     const x=s.target-1, h=[.44,.57,.41][s.target];
     const beat=.5+.5*Math.cos(5.6*t), tap=beat**3;
@@ -294,7 +239,7 @@ export function signs(stage,world) {
     update(t,band,hover) {
       const s=band.dive;
       choices.forEach(c=>c.update(s,hover,t));
-      board(s,band);
+      board(s);
       cue(s,t);
     },
     dispose:()=>choices.forEach(c=>c.dispose()),

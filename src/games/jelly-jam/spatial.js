@@ -1,18 +1,18 @@
 import { PositionalAudio } from '@iwsdk/core';
 import { audioOut } from '../kit.js';
 import { prompts } from './speech.js';
-import { choir } from './voices.js';
+import { effects } from './effects.js';
 
 // The running XR listener follows the head. Put three mono Web Audio
 // sources at the singers' mouths in its own context. Flat/offline renders
 // can still use the wall's stereo bus when there is no listener.
 function soundBank(config) {
-  const band=choir(config);
+  const band=effects(config);
   const voice=prompts(config.ctx,config.outputs ?? Array(3).fill(config.master));
   return {
     ...band, say:voice.say,
     hush() {voice.stop();band.hush();},
-    dispose() {voice.dispose();band.dispose();},
+    dispose() {voice.dispose();band.hush();},
   };
 }
 export function stageSound(listener,stage,players) {

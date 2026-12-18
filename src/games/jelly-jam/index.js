@@ -20,16 +20,12 @@ function picture(g,w,h) {
     g.strokeStyle=colour;
     g.stroke();
   }
-  // Draw the notes as paths so they don't depend on the headset's fonts.
-  for (const [x,y] of [[79,62],[184,76]]) {
-    const gold='#ffdf68';
-    line(gold,6,()=>{
-      g.moveTo(x,y);
-      g.lineTo(x+3,y-28);
-      g.quadraticCurveTo(x+20,y-21,x+16,y-13);
-    });
-    oval(x-5,y,10,7,gold,-.35);
-  }
+  // A passenger peeking out above the three launchers.
+  oval(178,53,25,22,'#fc4784',.15);
+  oval(178,33,5,5,'#ff86ac');
+  oval(165,42,5,3,'#ffd1db',-.5);
+  for (const x of [169,187]) oval(x,51,3,4,ink);
+  oval(178,58,4,3,ink);
   for (const i of [0,2,1]) {
     const lead=i===1, bass=i===0;
     g.save();

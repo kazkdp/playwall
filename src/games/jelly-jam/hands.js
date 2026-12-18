@@ -1,6 +1,5 @@
 import { clamp, contacts } from './play.js';
 
-export const crank = {x:.296,y:-.087,z:.655,r:.097};
 const distance=(p,x,y,z)=>Math.hypot(p.x-x,p.y-y,p.z-z);
 function relative(p,l) {
   if (!p) return null;
@@ -17,19 +16,14 @@ function grab(p) {
   return null;
 }
 
-export function instrument(layout) {
+export function touches(layout) {
   const read=contacts(layout);
   const captures=new Map();
-  let occupied=false,away=0,angle=null,arc=0;
-  const radius=clamp(.043/layout.s,.165,.237);
   return (dt,tips,hands,fingers=[])=>{
-    const holds={}, blocked=new Set();
-    let turn=0,near=0,over=false;
+    const holds={};
     for (const id of ['left','right']) {
       const hand=hands.find(h=>h.id===id);
       const tip=relative(tips.find(q=>q.id===id),layout);
-      // Controller tips sit several centimetres ahead of the grip. Use
-      // the visible tip for the small handle, just like a tracked finger.
       const direct=tip ?? (hand && !hand.hand ? relative(hand,layout) : null);
       const grip=relative(hand?.shape?.tip,layout) ?? direct;
       const select=hand?.active || (hand?.shape?.pinch??0)>.68;
@@ -51,46 +45,7 @@ export function instrument(layout) {
           down:true,y:grip.y,z:grip.z,prop:hold.prop,pull:clamp(dy,-.35,.43),side:hold.side};
         continue;
       }
-      if (!direct || !Number.isFinite(direct.x+direct.y+direct.z)) continue;
-      let point=direct;
-      // A triggered controller ray can also wind the key from a distance.
-      if (select && !hand.hand && hand.dir?.z<-.05 && direct.z>crank.z+radius) {
-        const u=(crank.z-direct.z)/hand.dir.z;
-        if (u*layout.s<3) point={x:direct.x+hand.dir.x*u,y:direct.y+hand.dir.y*u,z:crank.z};
-      }
-      const dx=point.x-crank.x, dy=point.y-crank.y;
-      const d=Math.hypot(dx,dy,point.z-crank.z);
-      near=Math.max(near,clamp(2-d/radius));
-      if (d<radius+(occupied ? .055 : 0)) {
-        over=true;
-        blocked.add(id);
-        if (!occupied) {
-          // A tap winds one notch. The player may also sweep the handle
-          // around its axis, without needing a precise pinch or grip.
-          turn=1;
-          angle=null;
-          arc=0;
-          hand?.buzz?.(.17,35);
-          occupied=true;
-        }
-        if (Math.hypot(dx,dy)>.049) {
-          const a=Math.atan2(dy,dx);
-          if (angle!==null) {
-            const delta=Math.atan2(Math.sin(a-angle),Math.cos(a-angle));
-            if (Math.abs(delta)<1.3) arc+=delta;
-            if (Math.abs(arc)>=Math.PI*1.6) {
-              turn=-Math.sign(arc);
-              arc=0;
-              hand?.buzz?.(.17,35);
-            }
-          }
-          angle=a;
-        }
-      }
     }
-    if (over) away=0;
-    else if ((away+=dt)>.115) occupied=false;
-    const pressed=read(dt,tips,hands,fingers,holds,blocked);
-    return {pressed,turn,near};
+    return {pressed:read(dt,tips,hands,fingers,holds)};
   };
 }
