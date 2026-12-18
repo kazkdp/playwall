@@ -6,6 +6,13 @@ const G = 9.81, MIN_LENGTH = 2.48;
 // Dock cradle: natural frequency (rad/s) and damping ratio. Under 1, so the
 // ball overshoots home a few centimetres and bobs, which reads as weight.
 export const DOCK_W = 8, DOCK_ZETA = .42;
+// Most the winch may shorten the chain (m), and how fast it follows the hands.
+export const LIFT_MAX = .4, LIFT_RATE = 11;
+
+function setLift(p, lift) {
+  p.lift = clamp(lift, 0, p.liftMax);
+  p.chain = p.length - p.lift;
+}
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 
 export function pendulum(width, eye, height) {
@@ -20,8 +27,13 @@ export function pendulum(width, eye, height) {
   const chain = clamp(length, MIN_LENGTH, 3), pivotY = yMin + chain;
   const restY = pivotY - Math.sqrt(Math.max(.25, chain * chain - D * D));
   const limit = Math.max(.18, Math.min(width * .40, width * .5 - RADIUS - .07));
+  // Winch: raising the hands while holding shortens the chain so the whole
+  // swing runs higher. Keep the ball under the portal's top rim at the glass.
+  const shortest = Math.sqrt((pivotY - (rim - RADIUS - .04)) ** 2 + PIVOT * PIVOT);
+  const liftMax = clamp(chain - shortest, 0, LIFT_MAX);
   return {
     baseEyeY, limit, pivotX: 0, pivotZ: PIVOT, pivotY, chain, restY, restX: 0, phase: 'rest',
+    length: chain, lift: 0, liftMax,
     x: 0, y: restY, z: HOME, vx: 0, vz: 0, spin: 0, spinRate: 0,
     swayX: 0, swayZ: 0, swayVx: 0, swayVz: 0,
     hit: false, impactCooldown: 0, elapsed: 0, docking: false, cradled: false, dockSpeed: 0,
@@ -63,7 +75,7 @@ export function spin(p, direction) {
   p.spinRate = (direction < 0 ? -1 : 1) * Math.min(8, 3.8 + Math.abs(direction));
 }
 
-export function hold(p, x, pull, dt, head, hands = 1) {
+export function hold(p, x, pull, dt, head, hands = 1, raise = 0) {
   const pair = hands === 2;
   if (p.phase !== 'held') {
     p.vx = p.vz = p.prog = p.peakProg = p.heaveX = p.heaveZ = 0;
@@ -98,6 +110,9 @@ export function hold(p, x, pull, dt, head, hands = 1) {
   p.z = tz + (dz + az * dt) * decay;
   p.vx = (p.vx - w * ax * dt) * decay;
   p.vz = (p.vz - w * az * dt) * decay;
+  // The chain winches after the hands, with a little heavy lag.
+  // A 3 cm dead zone ignores the small wobble of an ordinary pull-back.
+  setLift(p, p.lift + (Math.max(0, raise - .03) - p.lift) * (1 - Math.exp(-LIFT_RATE * dt)));
   p.y = flightY(p, p.z);
   protect(p, head);
 }
@@ -194,6 +209,7 @@ function swing(p, dt) {
 export function step(p, dt, head, emit) {
   p.spin += p.spinRate * dt;
   p.spinRate *= Math.exp(-3.1 * dt);
+  if (p.phase === 'rest' && p.lift > 0) setLift(p, p.lift * Math.exp(-2.2 * dt) - .0005);
   if (p.phase === 'rest') {
     p.restTime += dt;
     if (p.restTime > .65 + 1e-8) p.rhythmStreak = 0;
