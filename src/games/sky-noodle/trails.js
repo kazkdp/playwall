@@ -4,7 +4,7 @@ import { TAU,ease } from './flight.js';
 import { passageTime } from './courses.js';
 
 const gold=0xffbe42, cream=0xfff9cc, ice=0x82fffa;
-const p=new Vector3(), q=new Vector3(), along=new Vector3();
+const p=new Vector3(), along=new Vector3();
 const right=new Vector3(), up=new Vector3(), vertical=new Vector3(0,1,0);
 
 // An open-hand silhouette only appears while waiting for tracking.
@@ -59,17 +59,6 @@ function passage(s,gate,stamp) {
 
 export function lights(s,stamp) {
   const t=s.time;
-  // Answer the crossing with a short echo at the steering hand.
-  if(s.hand && s.struck) {
-    const age=(t-s.struck.hit)/.39;
-    if(age<1) {
-      q.copy(s.palm); q.y+=.022; q.z=Math.min(q.z,s.ceiling+.016);
-      const w=.017+.027*Math.sin(age*Math.PI);
-      const strength=(1-ease(age))*(.65+.32*s.struck.precision);
-      stamp(q,w,w,0,4,gold,.54*strength);
-      stamp(q,w*.8,w*.8,age,0,cream,strength);
-    }
-  }
   if(s.hand && s.press>0){
     // Fill the circle as the player holds for recall. A short hold
     // simply lets them shift the steering hand to a comfortable spot.

@@ -4,6 +4,7 @@ import {
 } from '@iwsdk/core';
 import { pane } from './sculpt.js';
 import { TAU, crest, ease } from './flight.js';
+import { goldenThread } from './thread.js';
 import { brush } from './paint.js';
 import { gate } from './gate.js';
 import { invitation, lights } from './trails.js';
@@ -167,9 +168,11 @@ function sparks(parent,uniforms) {
 
 
 export function magic(parent,uniforms) {
+  const thread=goldenThread(parent,uniforms);
   const draw=brush(parent,uniforms), ring=gate(parent,uniforms);
   const hint=invitation(parent), particles=sparks(parent,uniforms);
   return (state,dt,spine) => {
+    thread(state,dt);
     draw(state,spine);
     ring(state); hint(state); particles(state,dt,spine);
   };
