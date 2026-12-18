@@ -41,10 +41,8 @@
   (nothing new felled) make the leftovers `topple()`: 1 at ≥50% down, 2 at ≥25%, 3 always, or 8 swings.
   Heroes hatch at HATCH 0.26 m across the front; jellies under DODGE 0.8 scurry out of the ball lane, a
   Kaiju can't. Growth ×1.17+ per snack; a jelly chunk-pops at most every 3 s and only on an outward swing.
-- Sets sit NEAR 0.18 m closer to the glass; pancakes are fatter (15-layer main stack). `stage.js` adds a
-  candy-land skyline (meadow, gumdrop hills, cupcake mountains, lollipops, clouds) inside the stage draw.
-- Limb pool takes only unit SphereGeometry meshes. Bumbo's star badge keeps its own mesh (it used to be
-  drawn as a 30 cm yellow ball).
+- Sets sit NEAR 0.18 m nearer the glass; fatter 15-layer pancakes; candy-land skyline in the stage draw.
+- Limb pool takes only unit spheres; Bumbo's star badge keeps its own mesh (was a 30 cm yellow ball).
 
 - Feel pass (Kas's Quest notes, 2026-12-18): the return keeps its momentum into an underdamped cradle
   (`DOCK_W` 8, `DOCK_ZETA` .42) that overshoots home and hands leftover motion to the rest sway. Food
