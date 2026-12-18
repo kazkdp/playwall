@@ -6,7 +6,7 @@ import { moods } from './moods.js';
 import { progress, CHARMS } from './progress.js';
 import { towers, candyVault, weddingCake } from './towers.js';
 import { landing, FOODS } from './food.js';
-import { KAIJU, POP_SIZE, MINIS, RAISIN, JELLY_HITSTOP, TINY } from './cast.js';
+import { KAIJU, POP_SIZE, MINIS, RAISIN, JELLY_HITSTOP, TINY, HATCH, DODGE } from './cast.js';
 import { helium } from './audio.js';
 import { pendulum, hold, launch, step, protect, award, ricochet, HOME, FAR, RADIUS } from './pendulum.js';
 const head = { x: 0, y: .3, z: 1.35 };
@@ -739,7 +739,8 @@ const kinds = ['Bumbo', 'Wiggle', 'Pip'];
 test('jellies rush settled food, gulp it whole and inflate with a springy overshoot up to Kaiju', async () => {
   const { pod, st, frame } = await snackPod();
   const [bumbo, ...others] = st.cast.heroes;
-  assert.ok(st.cast.heroes.every(j => Math.abs(j.size - TINY) < 1e-9));
+  // Heroes hatch big enough to read from the room, in front of the tower.
+  assert.ok(st.cast.heroes.every(j => Math.abs(j.size - HATCH) < 1e-9 && j.z > -1.25));
   for (const j of others) { j.mode = 'disco'; j.timer = 1e9; }
   let overshoot = 0, eaten = 0;
   for (let n = 0; n < 40 && bumbo.target < KAIJU; n++) {
@@ -750,7 +751,7 @@ test('jellies rush settled food, gulp it whole and inflate with a springy oversh
     for (let i = 0; i < 40; i++) frame();
   }
   for (let i = 0; i < 200; i++) { frame(); overshoot = Math.max(overshoot, bumbo.size - bumbo.target); }
-  assert.ok(eaten >= 10 && eaten < 40);
+  assert.ok(eaten >= 7 && eaten < 20, String(eaten));
   assert.ok(Math.abs(bumbo.target - KAIJU) < 1e-9 && Math.abs(bumbo.size - KAIJU) < .02);
   assert.ok(st.cast.stats.eaten >= eaten);
   // The Kaiju stays behind the glass at the front of the counter.
@@ -833,7 +834,10 @@ test('food gags: chili rocket bowls, soda blimp floats into the lane, lemon rais
     let b;
     for (let attempt = 0; attempt < 3 && !b?.gone; attempt++) {
       b = serve(st, j, food);
+      // Reserve every other loose snack so the jelly eats the served one.
+      for (const o of st.blocks) if (o !== b && !o.gone && o.claim < 0) o.claim = 99;
       for (let i = 0; i < 150 && !b.gone; i++) frame();
+      for (const o of st.blocks) if (o.claim === 99) o.claim = -1;
     }
     assert.ok(b.gone, food);
   };
@@ -950,6 +954,7 @@ test('the living-room hitchhiker latches on, can be poked and pulled like taffy 
 test('glass-splat: knocked toward the room a jelly faceplants on the glass, slides down and flops back', async () => {
   const { pod, st, frame, cast } = await snackPod();
   const j = st.cast.heroes[0];
+  for (const o of st.cast.heroes) if (o !== j) o.x = o.kind === 1 ? -.5 : .5;
   j.size = j.target = .4; j.x = 0; j.z = -1.0;
   frame();
   strikeBall(cast, j, st, { phase: 'return', vz: 2 });
@@ -1194,4 +1199,47 @@ test('30 simulated minutes at 90 Hz across five sessions: finite, clear of the f
   assert.ok(names.size >= 7 && skies.size === 4 && powers.size === 3);
   assert.ok(clears > 50 && meteors >= 5 && eaten > 100 && pops > 10 && splats > 0 && lost && bad);
   assert.ok(peak <= 32 && idle <= 28, `draws peak ${peak}, idle ${idle}`);
+});
+
+test('a stalled tower teeters over: topple drops every standing piece', () => {
+  const c = collapse([brick(0, .05, -1), brick(0, .15, -1), brick(0, .25, -1), brick(.6, .05, -1.9)], 1, 0);
+  hit(c, 0, .05, -1);
+  for (let i = 0; i < 30; i++) c.step(.01);
+  const before = c.fallen;
+  assert.ok(c.topple());
+  assert.ok(c.blocks[1].delay < c.blocks[2].delay || c.blocks[1].awake, 'lowest first');
+  for (let i = 0; i < 200; i++) c.step(.01);
+  assert.equal(c.fallen, 4);
+  assert.ok(before < 4 && c.cleared);
+  assert.equal(c.topple(), false, 'nothing left to topple');
+});
+
+test('three swings that fell nothing new make the leftovers teeter over', async () => {
+  const { pod, st, frame, p } = await snackPod();
+  const fallen = st.fallen;
+  for (let k = 0; k < 3; k++) {
+    // A whiff: the ball leaves and docks again without touching anything.
+    p.phase = 'out';
+    frame([], [], 1e-6);
+    p.phase = 'rest';
+    frame([], [], 1e-6);
+  }
+  assert.equal(st.teeters, 1);
+  for (let i = 0; i < 200; i++) frame();
+  assert.ok(st.fallen > fallen && (st.scene.cleared || st.fallen === st.blocks.length));
+  pod.dispose();
+});
+
+test('small jellies scurry out of the ball lane while it is pulled back; a Kaiju stands its ground', async () => {
+  const { pod, st, frame, p } = await snackPod();
+  const [small, big, other] = st.cast.heroes;
+  other.x = .6;
+  small.size = small.target = .3; small.x = .02; small.z = -1;
+  big.size = big.target = DODGE + .3; big.x = -.02; big.z = -1.1;
+  const bigX = big.x;
+  p.phase = 'held'; p.x = 0;
+  for (let i = 0; i < 40; i++) { p.phase = 'held'; p.x = 0; frame(); }
+  assert.ok(Math.abs(small.x) > .2, 'small jelly dodged ' + small.x);
+  assert.ok(Math.abs(big.x - bigX) < .2, 'Kaiju held its ground');
+  pod.dispose();
 });

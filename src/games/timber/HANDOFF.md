@@ -37,6 +37,15 @@
 - Splats are rate-limited (5 s cooldown, speed threshold). The feast window holds rebuild until the food is eaten or 4.5 s passes.
 - The Candy Vault opens after three bell strikes in 2.6 s. Every 6th regular clear brings the Wedding-Cake finale (0.38 s slow-mo, fireworks, 4-part encore).
 
+- Run 2 (2026-12-18): the ball ploughs through jellies into the stack in the same stroke. Stale swings
+  (nothing new felled) make the leftovers `topple()`: 1 at ≥50% down, 2 at ≥25%, 3 always, or 8 swings.
+  Heroes hatch at HATCH 0.26 m across the front; jellies under DODGE 0.8 scurry out of the ball lane, a
+  Kaiju can't. Growth ×1.17+ per snack; a jelly chunk-pops at most every 3 s and only on an outward swing.
+- Sets sit NEAR 0.18 m closer to the glass; pancakes are fatter (15-layer main stack). `stage.js` adds a
+  candy-land skyline (meadow, gumdrop hills, cupcake mountains, lollipops, clouds) inside the stage draw.
+- Limb pool takes only unit SphereGeometry meshes. Bumbo's star badge keeps its own mesh (it used to be
+  drawn as a 30 cm yellow ball).
+
 ## Verification (this reboot)
 - `node --test src/games/timber/timber.test.mjs` passed 46/46. The 30-min endurance run covered 162k frames, 263 clears and 1550 gulps,
   with no NaN, leaks or exceptions. Estimated draws were 21 idle and 30 peak, excluding the hub and SDK hands.

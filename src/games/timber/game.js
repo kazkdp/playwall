@@ -128,6 +128,8 @@ export default {
     let lastWake = -Infinity, combo = 0, oneShots = 0, landed = 0;
     let scene = scenes[0], times = drops.get(scene), index = 0, age = 0, afterClear = -1, freeze = 0;
     let started = false, time = 0, demolished = 0;
+    // Stale swings: strokes that topple nothing new on the current tower.
+    let swinging = false, fallenAtLaunch = 0, stale = 0, teeters = 0;
     const prev = new Vector3();
     const warmMaterials = [cutout.material];
     const seen = new Set();
@@ -155,6 +157,7 @@ export default {
       get rebuilding() { return age < BUILD; },
       get hitstop() { return freeze; },
       get stains() { return marks.count; },
+      get teeters() { return teeters; },
     };
     function rebuild(secret = false, carrySwing = false) {
       // The bell detour takes priority but never consumes a pending sixth
@@ -174,6 +177,7 @@ export default {
       p.swingsOnFortress = carrySwing ? 1 : 0;
       afterClear = -1;
       secretQueued = false;
+      swinging = false; stale = 0;
       age = slowMo = freeze = combo = landed = 0;
       if (secret) {
         audio.play('ooh');
@@ -222,13 +226,15 @@ export default {
         const forward = p.phase === 'out', power = p.mutation, vx = p.vx, vz = p.vz;
         prev.set(p.x, p.y, p.z);
         if (p.phase !== 'held') step(p, h, eye, event);
+        // Jellies are squishy: the ball dents them and ploughs on into the
+        // stack in the same stroke, so a jelly never shields the tower.
         const squish = cast.collide(prev, p);
-        if (squish) { freeze = squish; continue; }
+        if (squish) freeze = squish;
         if (age < BUILD) continue;
         if (forward && power === 'crystal' && p.phase === 'return') scene.fling(p);
         if (forward && scene.sweep(prev, p, RADIUS, vx, vz, power)) {
           if (!p.hit) rig.recoil(p.meteor);
-          freeze = impact(p, -vz, event, scene);
+          freeze = Math.max(freeze, impact(p, -vz, event, scene));
           if (power === 'slime' && !p.bounces) ricochet(p, event);
           if (freeze) continue;
         }
@@ -279,6 +285,19 @@ export default {
           recent = secret ? -Infinity : time;
           if (state.encore >= 0) secretQueued ||= secret;
           else rebuild(secret);
+        }
+        // Never leave a child stuck in front of a half-felled tower: after a
+        // few strokes that topple nothing new, the leftovers teeter over.
+        const flying = p.phase === 'out' || p.phase === 'return';
+        if (flying && !swinging && afterClear < 0 && age >= BUILD) { swinging = true; fallenAtLaunch = scene.fallen; }
+        else if (!flying && swinging) {
+          swinging = false;
+          stale = scene.fallen === fallenAtLaunch ? stale + 1 : 0;
+          const share = scene.fallen / scene.blocks.length;
+          if (!scene.cleared && afterClear < 0 && ((stale >= 1 && share >= .5) || (stale >= 2 && share >= .25) ||
+              stale >= 3 || p.swingsOnFortress >= 8)) {
+            if (scene.topple()) { teeters++; stale = 0; audio.play('ooh'); cast.cheer(); }
+          }
         }
         if (age < BUILD) {
           const rush = p.phase === 'out';
