@@ -18,7 +18,7 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
   const s={
     mode:'idle',time:0,phase:0, hand:null, palm:new Vector3(), pilot:steer.cursor,
     pos,vel,scale,ceiling:.4, gates,hoop:gates[0],direction:0,count:0,lap:0,
-    events,flash:0,sky:visit%4,growth:0,size:.84,tilt:0,opening:0,blink:0,
+    events,struck:null,alignment:0,flash:0,sky:visit%4,growth:0,size:.84,tilt:0,opening:0,blink:0,
     joy:0,wave:0,sneeze:0,paddle:0,still:1,search:0,ink:0,
     lost:0,hint:0,link:0,wind:0,royal:0,celebration:0,variation:0,
   };
@@ -27,7 +27,12 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
 
   function pass(q) {
     if(!s.direction) s.direction=q.index===0?1:-1;
+    // Reward head placement at the actual plane intersection. Every
+    // clean crossing counts, with a richer response near the centre.
+    const miss=q.contact.distanceTo(q.center)/q.radius;
+    q.precision=1-ease((miss-.24)/.68);
     q.hit=s.time;
+    s.struck=q;
     s.flash=1;
     events.push('ring');
     s.count++;
@@ -61,7 +66,7 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
     delta.subVectors(pos,prev);
     vel.lerp(delta.multiplyScalar(1/dt),damp(19,dt));
     const q=s.hoop, d=side(pos,q);
-    if(passes(prev,pos,q)) pass(q);
+    if(passes(prev,pos,q,q.contact)) pass(q);
     else {
       if(Math.sign(d)!==Math.sign(lastSide) && lastSide && Math.abs(d)>.001) waiting=Math.max(waiting,2.2);
       if(d) lastSide=d;
@@ -71,6 +76,11 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
 
   function expression(dt,control) {
     const speed=vel.length(), t=s.time;
+    const gate=s.hoop, d=side(pos,gate);
+    const offset=Math.sqrt(Math.max(0,pos.distanceToSquared(gate.center)-d*d));
+    const centred=1-ease((offset/gate.radius-.33)/.78);
+    const proximity=1-ease(Math.abs(d)/(gate.radius*1.8));
+    s.alignment=control?centred*proximity:0;
     quiet=speed>.069?0:quiet+dt;
     s.still+=(ease((quiet-.04)/.43)-s.still)*damp(10,dt);
     s.search=flying && !control?ease((s.lost-.27)*2):0;

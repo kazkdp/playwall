@@ -25,9 +25,16 @@ const freq = semitones=>293.665*2**(semitones/12);
 // The SDK listener owns the context. PositionalAudio accepts a synth bus,
 // whereas AudioSource expects files. Don't start the score during prewarm.
 export function song(parent,listener) {
-  let ctx,music,voice,spatial,master,echo,send,lowpass,air;
+  let ctx,music,voice,spatial,impact,chime,master,echo,send,lowpass,air;
   let next=0,beat=0,key=0,sky=-1,quiet=false,variation=0;
   const active=new Set(), waves={};
+  function position(ear,bus,ref,rolloff,volume) {
+    if(!ear){ bus.connect(master); return null; }
+    const emitter=new PositionalAudio(ear);
+    emitter.setRefDistance(ref); emitter.setRolloffFactor(rolloff); emitter.setVolume(volume);
+    emitter.setNodeSource(bus); parent.add(emitter);
+    return emitter;
+  }
   function begin() {
     const ear=listener?.(), fallback=ear ? null : audioOut();
     ctx=ear?.context ?? fallback?.ctx;
@@ -49,15 +56,14 @@ export function song(parent,listener) {
     send=ctx.createGain(); send.gain.value=.167;
     music.connect(echo); echo.connect(lowpass); lowpass.connect(send); send.connect(master);
     voice=ctx.createGain();
-    if(ear) {
-      spatial=new PositionalAudio(ear);
-      spatial.setRefDistance(.58); spatial.setRolloffFactor(.59); spatial.setVolume(.62);
-      spatial.setNodeSource(voice); parent.add(spatial);
-    } else voice.connect(master);
+    spatial=position(ear,voice,.58,.59,.62);
+    // A short percussive tail stays at the crossing as Pip flies on.
+    impact=ctx.createGain();
+    chime=position(ear,impact,.78,.39,.78);
     next=ctx.currentTime+.07;
   }
   function tone(bus,at,f,duration,gain,attack=.009,end=f,wave='sine') {
-    if(active.size>=38)return;
+    if(active.size>=38 || (bus===music && active.size>=30))return;
     const osc=ctx.createOscillator(), env=ctx.createGain();
     if(waves[wave]) osc.setPeriodicWave(waves[wave]);
     else osc.type=wave;
@@ -70,7 +76,7 @@ export function song(parent,listener) {
     osc.onended=()=>{ active.delete(osc); osc.disconnect(); env.disconnect(); };
     active.add(osc); osc.start(at); osc.stop(at+duration+.01);
   }
-  function puff(at,time,center,end,level,attack) {
+  function puff(at,time,center,end,level,attack,bus=voice) {
     if(active.size>=38) return;
     const src=ctx.createBufferSource(), band=ctx.createBiquadFilter(), env=ctx.createGain();
     src.buffer=air;
@@ -80,7 +86,7 @@ export function song(parent,listener) {
     env.gain.setValueAtTime(0,at);
     env.gain.linearRampToValueAtTime(level,at+attack);
     env.gain.exponentialRampToValueAtTime(.0001,at+time);
-    src.connect(band); band.connect(env); env.connect(voice);
+    src.connect(band); band.connect(env); env.connect(bus);
     src.onended=()=>{ active.delete(src); src.disconnect(); band.disconnect(); env.disconnect(); };
     active.add(src); src.start(at); src.stop(at+time+.008);
   }
@@ -102,10 +108,19 @@ export function song(parent,listener) {
       case 'hello': pip(t,392,610); pip(t+.17,593,775,.33); break;
       case 'question': pip(t,397,424,.2,.066); pip(t+.14,433,621,.34,.082); break;
       case 'ring': {
-        const note=hoops[(s.count+5)%6];
-        puff(t,.16,802,3244,.056,.015);
-        bell(t,note);
-        bell(t+.081,note+12,.043);
+        const {contact,precision}=s.struck;
+        chime?.position.copy(contact);
+        const f=freq(key+hoops[(s.count+5)%6]);
+        // Soft knock and glass share the downbeat. A dead-centre pass
+        // brings out the bright overtone, regardless of flight speed.
+        music.gain.cancelScheduledValues(t);
+        music.gain.setTargetAtTime(.58,t,.012);
+        music.gain.setTargetAtTime(1,t+.092,.105);
+        tone(impact,t,234,.154,.14+.036*precision,.004,94);
+        puff(t,.14,1160,3820,.094,.009,impact);
+        tone(impact,t,f,.86,.104,.005,f,'glass');
+        tone(impact,t+.012,f*2.008,.51,.03+.031*precision);
+        tone(impact,t+.065,f*1.94,.71,.012+.047*precision,.026,f*2);
         if(s.count===3)pip(t+.16,576,949);
         break;
       }
@@ -147,8 +162,10 @@ export function song(parent,listener) {
     quiet=true;
     for(const src of active) { src.stop(); src.disconnect(); }
     active.clear();
-    if(spatial) { spatial.disconnect(); spatial.gain.disconnect(); spatial.removeFromParent(); }
-    for(const bus of [send,lowpass,echo,music,voice,master]) bus?.disconnect();
+    for(const emitter of [spatial,chime]) if(emitter) {
+      emitter.disconnect(); emitter.gain.disconnect(); emitter.removeFromParent();
+    }
+    for(const bus of [send,lowpass,echo,music,voice,impact,master]) bus?.disconnect();
   }
   return {
     update(s) {

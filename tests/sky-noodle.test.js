@@ -20,19 +20,23 @@ function setup({hz=90,width=1.1,height=.66,z=.8,controller=false}={}) {
 
 function fly(g,index,inspect=()=>{}) {
   const {tick,s,palm,hz}=g;
-  const from=palm.clone(), q=s.gates[index];
-  const motion=q.pilot.clone().sub(s.pilot).multiplyScalar(1.27);
-  let hits=0;
-  for(let i=0;i<Math.floor(.9*hz);i++) {
-    const u=Math.min(1,i/(hz*.63));
-    palm.copy(from).addScaledVector(motion,u*u*(3-2*u));
-    const prev=s.pos.clone();
+  const q=s.gates[index], v=new Vector3(), prev=new Vector3();
+  let hits=0,settled=0;
+  // Steer at a comfortable constant hand speed until the chime, then
+  // pause before turning. Don't teleport the pilot to the next gate.
+  for(let i=0;i<hz*3.4;i++) {
+    if(!hits) palm.addScaledVector(v.subVectors(q.pilot,s.pilot).normalize(),.164/hz);
+    prev.copy(s.pos);
     tick();
     if(s.events.includes('ring')){
       assert.ok(passes(prev,s.pos,q),'the actual head has to cross the intended aperture');
+      assert.equal(s.struck,q);
+      assert.ok(Math.abs(side(q.contact,q))<1e-7);
+      assert.ok(q.precision>=0 && q.precision<=1);
       hits++;
     }
     inspect(s);
+    if(hits && ++settled>.43*hz)break;
   }
   assert.equal(hits,1,`gate ${index+1} should chime once`);
 }
@@ -48,25 +52,64 @@ test('the palm is the remote and a finger movement alone has no influence',()=>{
   assert.ok(base.equals(s.pos));
   assert.equal(s.count,0);
   g.palm.x+=.044;
-  g.hold(.34);
-  assert.ok(s.pos.x>base.x+.148);
+  g.hold(.45);
+  assert.ok(s.pos.x>base.x+.078 && s.pos.x<base.x+.089);
   assert.equal(s.mode,'flight');
 });
 
 test('push into the kingdom, hold off-centre, pull into the room and hover without drift',()=>{
   for(const hz of [72,90]){
     const g=setup({hz}),s=g.s;
-    g.palm.z-=.075; g.hold(.72);
+    for(let i=0;i<hz;i++){ g.palm.z-=.14/hz; g.tick(); }
+    g.hold(.72);
     assert.ok(s.pos.z<-.74);
     const deep=s.pos.clone();
     g.hold(5);
     assert.ok(s.pos.distanceTo(deep)<.001);
-    for(let i=0;i<hz;i++){g.palm.z+=.15/hz; g.tick();}
-    g.hold(.54);
+    for(let i=0;i<2.5*hz;i++){g.palm.z+=.28/(2.5*hz); g.tick();}
+    g.hold(.74);
     assert.ok(s.pos.z>.21 && s.pos.z<s.ceiling);
     const near=s.pos.clone();
     g.hold(4);
     assert.ok(s.pos.distanceTo(near)<.001);
+  }
+});
+
+test('fine control filters a wobbling palm while preserving a slow sweep at both headset rates',()=>{
+  for(const hz of [72,90]){
+    const {s,palm,tick,hold}=setup({hz});
+    const base=s.pos.clone(), neutral=palm.clone();
+    for(let i=0;i<2*hz;i++){
+      const t=i/hz;
+      palm.set(neutral.x+.005*Math.sin(52*t),neutral.y+.004*Math.sin(37*t),neutral.z+.006*Math.sin(57*t));
+      tick();
+      assert.ok(s.pos.distanceTo(base)<.002);
+    }
+    for(let i=1;i<=hz;i++){
+      palm.copy(neutral); palm.x+=.04*i/hz;
+      tick();
+    }
+    hold(.52);
+    const travel=s.pos.x-base.x;
+    assert.ok(travel>.072 && travel<.081);
+  }
+});
+
+test('a fast swipe has bounded speed and comes to rest without queued motion',()=>{
+  for(const hz of [72,90]){
+    const {s,palm,tick,hold}=setup({hz});
+    const x=palm.x,prev=s.pilot.clone();
+    let peak=0;
+    for(let i=1;i<=hz;i++){
+      palm.x=x+.122*Math.min(1,i/(.26*hz));
+      tick();
+      peak=Math.max(peak,s.pilot.distanceTo(prev)*hz);
+      prev.copy(s.pilot);
+    }
+    assert.ok(peak>.11 && peak<=.121001);
+    const stopped=s.pos.clone();
+    hold(1);
+    assert.ok(s.pos.distanceTo(stopped)<.001);
   }
 });
 
@@ -132,6 +175,22 @@ test('a ring is an oriented opening with two faces, never a proximity trigger',(
     assert.ok(!passes(a,a.clone().addScaledVector(tangent,r*3),q));
     assert.ok(passes(a.addScaledVector(tangent,.85*r),b.addScaledVector(tangent,.85*r),q));
     assert.ok(!passes(a.addScaledVector(tangent,.16*r),b.addScaledVector(tangent,.16*r),q));
+  }
+});
+
+test('a clean centre crossing registers more precisely than an edge pass and both count once',()=>{
+  for(const rise of [-.03,.1]){
+    const {s,palm,tick,hold}=setup();
+    let hits=0;
+    for(let i=0;i<135;i++){
+      palm.x-=.06/135; palm.z-=.13/135; palm.y+=rise/135;
+      tick();
+      if(s.events.includes('ring'))hits++;
+    }
+    hold(1);
+    assert.equal(hits,1);
+    assert.equal(s.count,1);
+    assert.ok(rise>0?s.struck.precision>.95:s.struck.precision<.1);
   }
 });
 
@@ -205,11 +264,12 @@ test('small continuous movements take Pip through all six rings in either direct
             depth=Math.min(depth,s.pos.z);
             near=Math.max(near,s.pos.z);
             excursion=Math.max(excursion,palm.distanceTo(handStart));
+            assert.ok(palm.z>.09 && width*.5+.045-palm.x>.22);
             assert.ok(s.pos.z<=s.ceiling);
           });
           assert.equal(s.direction,sign);
         }
-        assert.ok(depth<-.75 && near>.15 && excursion<.226);
+        assert.ok(depth<-.75 && near>.15 && excursion<.24);
         assert.equal(s.lap,1);
         assert.equal(s.count,0);
         assert.ok(s.events.length<=1);
@@ -257,9 +317,9 @@ test('shorter sweeps keep small-wall steering clear of the pull ring and glass',
   const grip={id:'left',x:.035,y:-.033,z:.151};
   const tick=()=>f.step(1/90,[grip],[],.6);
   tick();
-  for(let i=0;i<53;i++){
-    grip.x+=.07/53;
-    grip.z-=.05/53;
+  for(let i=0;i<144;i++){
+    grip.x+=.07/144;
+    grip.z-=.05/144;
     tick();
     assert.ok(grip.z>.09 && width*.5+.045-grip.x>.22);
   }

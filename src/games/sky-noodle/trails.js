@@ -83,6 +83,15 @@ export function lights(s,stamp) {
       stamp(p,w,w,t,0,gold,s.link*.84);
     }
   }
+  // Answer the crossing with a short echo at the steering hand.
+  if(s.hand && s.struck) {
+    const age=(t-s.struck.hit)/.39;
+    if(age<1) {
+      q.copy(s.palm); q.y+=.022; q.z=Math.min(q.z,s.ceiling+.016);
+      const w=.018+.046*(1-(1-age)**2);
+      stamp(q,w,w,0,5,cream,(1-ease(age))*(.65+.32*s.struck.precision));
+    }
+  }
   guide(s,stamp);
   for(const gate of s.gates) {
     const age=t-gate.hit;

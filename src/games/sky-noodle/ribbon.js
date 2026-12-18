@@ -18,7 +18,7 @@ export function ribbon(parent, mat) {
   const offset = new Vector3(), normal = new Vector3(), radial = new Vector3();
   const forward = new Vector3(), turn = new Vector3(), pose = new Matrix4();
   const guide=new Vector3(), perpendicular=new Vector3();
-  const ink = new Color();
+  const ink = new Color(), sunlit = new Color(0xffec8b);
   const skin = new Sculpt();
   skin.grid(sides,spans,(u,h,i) => {
     skin.vertex(offset,yAxis,0x74e3cb,SCALE,u,h);
@@ -116,13 +116,18 @@ export function ribbon(parent, mat) {
 
   return (state,dt,yaw,unit,tail,feet) => {
     updateSpine(state,dt,yaw,unit);
-    const { time:t, growth, wave } = state;
+    const { time:t, growth, wave, struck } = state;
+    // One crest of light follows the scales, independent of speed or
+    // whether the player pauses immediately after threading a gate.
+    const front=struck?(t-struck.hit)*2.05:-1;
     for(let i=0;i<=spans;i++) {
       const u = i/spans, p = points[i], r = right[i], top = up[i];
       const band = Math.max(0,(growth+1.9)*u - 1.9);
       const index = Math.floor(band);
       ink.copy(bands[index]).lerp(bands[Math.min(7,index+1)],ease((band-index)*4));
-      const radius = unit * (.47-.067*u-.28*ease((u-.62)/.38)) *
+      const pulse=front<1.19?ease(1-Math.abs(u-front)/.19):0;
+      if(pulse)ink.lerp(sunlit,pulse*(.62+.34*struck.precision));
+      const radius = unit * (1+.115*pulse)*(.47-.067*u-.28*ease((u-.62)/.38)) *
         (1+.028*Math.sin(2.9*t-u*8)+.046*Math.sin(TAU*band));
       for(let j=0;j<=sides;j++) {
         radial.copy(r).multiplyScalar(sn[j]).addScaledVector(top,cs[j]);

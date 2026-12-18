@@ -66,6 +66,10 @@ function sparks(parent,uniforms) {
         } else if (style.z < 1.5) {
           a = 1.-smoothstep(.83,1.,r+style.x*style.y*.36);
           c *= .85+.23*style.y;
+        } else if(style.z>4.5) {
+          float band=abs(r-.78);
+          a=exp(-11.*band)+.44*exp(-4.8*r*r);
+          c+=vec3(.53,.36,.22)*(1.-smoothstep(.009,.053,band));
         } else if(style.z>3.5) {
           a=exp(-4.3*r*r);
         } else if(style.z>2.5) {
@@ -113,8 +117,9 @@ function sparks(parent,uniforms) {
     lights(state,stamp);
     for(const name of state.events) {
       if(name==='ring'){
-        const r=.017*state.size;
-        shower(p,40,r,.89,.42,sky===2?rose:colors,false,sky===2);
+        const {contact,precision}=state.struck;
+        const r=(.012+.005*precision)*state.size;
+        shower(contact,24+Math.round(16*precision),r,.76,.38,sky===2?rose:colors,false,sky===2);
       }
       if(name==='lap')shower(p,71,.021,1.26,.49,silver,true);
       if(name==='sneeze'){

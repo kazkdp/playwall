@@ -34,14 +34,18 @@ export default {
         if(head) head.getWorldPosition(eye).applyMatrix4(toStage);
         root.visible = eye.z > glass;
         const state = flight.step(dt,hands,touches,eye.z,eye.x,eye.y);
-        uniforms.clock.value=state.time; uniforms.flash.value=state.flash;
+        uniforms.clock.value=state.time; uniforms.flash.value=state.flash*.60;
         uniforms.limit.value=state.ceiling+.054;
         sky.update(state,dt);
         const spine = pip(state,dt,eye);
         effects(state,dt,spine);
         audio.update(state);
         if(state.events.includes('ring')) {
-          hands?.find(h=>h.id===state.hand)?.buzz?.(state.count ? .21 : .34,42);
+          const source=hands?.find(h=>h.id===state.hand);
+          const strength=state.struck.precision;
+          if(source && !source.hand) {
+            source.buzz?.(.24+.19*strength+(state.count===0 ? .08:0),Math.round(39+18*strength));
+          }
         }
       },
       dispose() {

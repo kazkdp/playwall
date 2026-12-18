@@ -1,8 +1,8 @@
 import { Vector3 } from '@iwsdk/core';
 
 // Small hand movements are measured in metres. Z is positive toward
-// the player on both sides of the portal. One circuit is about 15 cm
-// across at the palm, with a much longer excursion into the sky.
+// the player on both sides of the portal. The pilot volume maps
+// to a much larger flight space, especially into the sky.
 export const travel = new Vector3(.112,.086,.108);
 export const start = new Vector3(-.26,-.18,0).multiply(travel);
 const layout = [
@@ -23,6 +23,7 @@ export function airspace(width,height,glass=-.018) {
   const gates=layout.map(([x,y,z,normal],index)=>({
     index, pilot:new Vector3(x,y,z).multiply(travel), center:new Vector3(),
     normal:new Vector3(...normal).normalize(), radius:0, hit:-10,
+    contact:new Vector3(), precision:0,
   }));
   let deep, near, extent;
   // Map steering to an expanding volume behind the opening. The shift
@@ -90,12 +91,14 @@ export function side(p,q) {
 // The dragon's head must actually traverse the open disk. A lateral
 // swipe, a near approach, a hover or a pass through the metal all miss.
 // Either face works, so turning around after a miss is enough to recover.
-export function passes(a,b,q) {
+export function passes(a,b,q,contact) {
   const before=side(a,q), after=side(b,q);
   if(before===0 || before*after>0) return false;
   const u=before/(before-after);
   const x=a.x+(b.x-a.x)*u-q.center.x;
   const y=a.y+(b.y-a.y)*u-q.center.y;
   const z=a.z+(b.z-a.z)*u-q.center.z;
-  return x*x+y*y+z*z < (q.radius*.928)**2;
+  if(x*x+y*y+z*z >= (q.radius*.928)**2)return false;
+  contact?.lerpVectors(a,b,u);
+  return true;
 }

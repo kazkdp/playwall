@@ -1,4 +1,4 @@
-import { Group, Mesh, PlaneGeometry, ShaderMaterial, Vector3 } from '@iwsdk/core';
+import { DoubleSide, Group, Mesh, PlaneGeometry, ShaderMaterial, Vector3 } from '@iwsdk/core';
 import { TAU, ease } from './flight.js';
 import { Sculpt, GOLD, GLASS, LIGHT, enamel, pane } from './sculpt.js';
 
@@ -55,7 +55,8 @@ function filigree() {
 
 function glimmer(uniforms) {
   return new ShaderMaterial({
-    uniforms,transparent:true,depthWrite:false,
+    uniforms:{...uniforms,impactAge:{value:-1},strength:{value:0}},
+    transparent:true,depthWrite:false,side:DoubleSide,forceSinglePass:true,
     vertexShader:`
       uniform mat4 toStage;
       varying vec3 point,eye;
@@ -68,17 +69,28 @@ function glimmer(uniforms) {
       }`,
     fragmentShader:`
       ${pane}
-      uniform float clock;
+      uniform float clock, impactAge, strength;
       varying vec2 xy;
       void main(){
         clipGlass();
         float r=length(xy), d=abs(r-1.);
-        float gleam=pow(max(0.,dot(xy,vec2(sin(clock*2.),cos(clock*2.)))/max(.01,r)),22.);
-        float k=.47*exp(-d*6.)+.34*exp(-d*21.);
-        float wave=fract(clock*.72);
-        float ring=exp(-abs(r-.97+.51*wave)*43.)*sin(3.14159*wave);
-        vec3 color=vec3(1.,.68+.29*gleam,.11+.56*gleam);
-        gl_FragColor=vec4(color,k*(.78+gleam)+ring*.57);
+        if(impactAge>=0.) {
+          // Two ripples leave the rim in the plane of the disk.
+          float u=1.-impactAge;
+          float offset=r-1.-.75*(1.-u*u);
+          float crest=exp(-abs(offset)*29.);
+          float wake=exp(-abs(offset+.15)*16.);
+          vec3 tint=mix(vec3(.21,1.,.87),vec3(1.,.88,.34),smoothstep(-.14,-.03,offset));
+          gl_FragColor=vec4(tint,(crest+.56*wake)*u*(.78+.41*strength));
+        } else {
+          float gleam=pow(max(0.,dot(xy,vec2(sin(clock*2.),cos(clock*2.)))/max(.01,r)),22.);
+          float k=.47*exp(-d*6.)+.34*exp(-d*21.);
+          float wave=fract(clock*.72);
+          float ring=exp(-abs(r-.97+.51*wave)*43.)*sin(3.14159*wave);
+          vec3 color=vec3(1.,.68+.29*gleam,.11+.56*gleam);
+          color=mix(color,vec3(1.,.96,.69),strength*.81);
+          gl_FragColor=vec4(color,k*(.78+gleam+.64*strength)+ring*.57);
+        }
         #include <colorspace_fragment>
       }`,
   });
@@ -95,8 +107,21 @@ export function gate(parent,uniforms) {
   const glow=new Mesh(new PlaneGeometry(3.11,3.11),glimmer(uniforms));
   glow.renderOrder=4;
   trim.add(glow);
+  const ripple=new Mesh(new PlaneGeometry(3.8,3.8),glimmer(uniforms));
+  ripple.renderOrder=5;
+  parent.add(ripple);
   const n=new Vector3();
   return s=>{
+    glow.material.uniforms.strength.value=s.alignment;
+    const hit=s.struck;
+    ripple.visible=!!hit && s.time-hit.hit<.55;
+    if(ripple.visible){
+      ripple.material.uniforms.impactAge.value=(s.time-hit.hit)/.55;
+      ripple.material.uniforms.strength.value=hit.precision;
+      ripple.position.copy(hit.center);
+      ripple.quaternion.setFromUnitVectors(axis,hit.normal);
+      ripple.scale.setScalar(hit.radius);
+    }
     for(const q of s.gates) {
       const m=rings[q.index], active=q===s.hoop;
       const since=s.time-q.hit;
@@ -105,8 +130,9 @@ export function gate(parent,uniforms) {
       n.copy(q.normal);
       if(n.z<0)n.negate();
       m.quaternion.setFromUnitVectors(axis,n);
-      // The rim stays at full size while the body threads through.
-      m.scale.setScalar(q.radius);
+      // Scoring geometry stays fixed. Only spent rims spring out.
+      const kick=active || since>.65?0:.13*Math.sin(since*26)*Math.exp(-7*since);
+      m.scale.setScalar(q.radius*(1+kick));
       m.rotateZ((active ? .44:.096)*s.time+ease(since/.55)*Math.PI);
       if(active) {
         trim.position.copy(q.center);
