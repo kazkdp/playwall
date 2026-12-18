@@ -163,7 +163,7 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
     s.celebration=Math.max(0,s.celebration-dt*.35);
     if(s.time>=sneezeAt){ s.sneeze=1; sneezeAt=Infinity; events.push('sneeze'); }
     s.ceiling=area.z1;
-    const control=input(valid && eye.z>.46?hands:[],eye,dt);
+    const control=input(valid && eye.z>.46?hands:[],eye,dt,s.recalling || rebase>0);
     s.hand=control?.id??null;
     s.lost=control?0:s.lost+dt;
     if(control){

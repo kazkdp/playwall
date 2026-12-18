@@ -13,7 +13,8 @@ Pip is an original baby sky dragon. The test field keeps one clear backdrop acro
 - Push through the first two rings, climb left, sweep across the far sky, pull out to the right and bank back to the left.
 - The course reaches 2.74 m behind the glass. Aim for gold. Teal previews the next turns. Music and tail effects vary by lap.
 - Pull to explore the room beyond the edges, around a shoulder and behind the viewer. Keep the flying hand in view.
-- If tracking drops, Pip hovers. A different hand can take over after 0.32 seconds.
+- For a hand change, pause the steering hand and lift or sweep the other. Both can stay visible. Pip stays put on the switch.
+- A moving pilot or pinch keeps priority. If tracking drops, Pip hovers. A different hand can take over after 0.32 seconds.
 
 ## Integration
 
@@ -39,6 +40,6 @@ Pip is an original baby sky dragon. The test field keeps one clear backdrop acro
 
 - Node tests cover hands and controllers at 72 and 90 Hz, both directions, braking, reach, tracking, recall, clearances and body motion.
 - Scripted WebGL checks passed a forward hand lap and a reverse controller lap with all 12 haptic calls and audio cleanup.
-- IWER passed the hand lap and re-entry, tracking loss, free flight, recall, controller selection, steering and exit.
+- IWER passed the hand lap and re-entry, right to left to right handoff, tracking loss, free flight, recall, controller selection, steering and exit.
 - On Quest 3, compare a short push and pull, reverse at the glass, and check gold and wind in passthrough and actual frame times.
 - Aim for 90 FPS with a 72 FPS minimum goal. No hardware performance claim.

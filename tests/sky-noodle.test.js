@@ -205,7 +205,7 @@ test('source changes and tracking jumps rebase the pilot without flinging Pip',(
   assert.ok(s.pos.equals(origin));
 });
 
-test('a spare hand cannot steal control, even when the pilot stops or briefly drops out',()=>{
+test('a stationary or pinched spare hand cannot steal control during a pause or a brief dropout',()=>{
   for(const controller of [true,false]){
     const {hold,s,source}=setup({controller});
     const other={id:controller?'right':'left',hand:true,x:-.18,y:-.05,z:.31,speed:.71,active:true};
@@ -219,6 +219,71 @@ test('a spare hand cannot steal control, even when the pilot stops or briefly dr
     assert.equal(s.hand,other.id);
     assert.ok(s.pilot.equals(start));
   }
+});
+
+test('either hand can take over from a resting pilot without losing tracking or jumping',()=>{
+  for(const hz of [72,90])for(const first of ['left','right']) {
+    const g=setup({hz}), {s,source,palm,tick,hold}=g;
+    source.id=first;
+    palm.x=first==='left'?-.13:.13;
+    hold(.55);
+    // The actual PlayWall joint sample is a plain object.
+    const spare={x:-palm.x,y:-.14,z:.4};
+    const other={id:first==='left'?'right':'left',hand:true,shape:{palm:spare}};
+    const both=[source,other];
+    const start=s.pos.clone();
+    assert.equal(s.hand,first);
+    for(let i=0;i<Math.ceil(hz*.5) && s.hand===first;i++) {
+      spare.y+=.18/hz;
+      tick(both.reverse());
+    }
+    assert.equal(s.hand,other.id);
+    assert.ok(s.pos.distanceTo(start)<1e-7 && !s.count);
+    // The next push belongs to the newly offered hand.
+    for(let i=0;i<hz;i++){ spare.z-=.10/hz; tick(both); }
+    hold(.5,both);
+    assert.equal(s.hand,other.id);
+    assert.equal(s.count,1);
+    const parked=s.pos.clone();
+    for(let i=0;i<hz && s.hand!==first;i++){
+      parked.copy(s.pos);
+      palm.x+=.15/hz; tick(both);
+    }
+    assert.equal(s.hand,first);
+    assert.ok(s.pos.equals(parked) && s.count===1);
+  }
+});
+
+test('a resting left palm with tracking jitter does not lock out a right-hand push',()=>{
+  for(const hz of [72,90]) {
+    const f=createFlight(1.1,.66),s=f.state;
+    const left={id:'left',hand:true,x:-.14,y:-.12,z:.32,speed:.2};
+    const right={id:'right',hand:true,x:.145,y:-.13,z:.33};
+    for(let i=0;i<3*hz;i++) {
+      const t=i/hz;
+      left.x=-.14+.005*Math.cos(t*32);
+      left.z=.32+.005*Math.sin(t*29);
+      right.z=.33-Math.min(.155,Math.max(0,t-1.3)*.22);
+      f.step(1/hz,[left,right]);
+      if(t<1.3)assert.equal(s.hand,'left');
+      if(t>1.6)assert.equal(s.hand,'right');
+    }
+    assert.equal(s.count,1);
+  }
+});
+
+test('a moving pilot or pinch keeps control while another palm is raised',()=>{
+  const {tick,s,source,palm}=setup();
+  const spare={x:-.19,y:-.18,z:.39};
+  const other={id:'left',hand:true,shape:{palm:spare}};
+  for(let i=0;i<120;i++){
+    source.active=i>=60;
+    if(!source.active)palm.x+=.0014;
+    spare.y+=.002;
+    tick([other,source]);
+    assert.equal(s.hand,source.id);
+  }
+  assert.ok(s.press>.5 && s.count===0);
 });
 
 test('a ring is an oriented opening with two faces, never a proximity trigger',()=>{

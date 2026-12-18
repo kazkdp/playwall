@@ -13,6 +13,45 @@ function point(h) {
   return h.hand && finite(h.shape?.palm) ? h.shape.palm : h;
 }
 
+// The wall can keep both hands tracked even with one down by the player's
+// side. Measure an offer from actual palm travel, independent of handedness,
+// array order, finger motion and the instantaneous speed reported by XR.
+function handoff(filtered) {
+  const resting=new Vector3(), start=new Vector3(), previous=new Vector3();
+  let watching=false, elapsed=0, low=0, cooldown=0;
+  return (owner,other,eye,dt,blocked)=>{
+    cooldown=Math.max(0,cooldown-dt);
+    if(blocked || cooldown || !owner || !other || !!owner.hand!==!!other.hand ||
+       owner.active || owner.start || other.active || other.start) {
+      watching=false;
+      return false;
+    }
+    // Test rest on the same filtered coordinates that drive Pip, so
+    // sub-centimetre jitter cannot indefinitely delay an offer.
+    const a=filtered, b=point(other);
+    if(!watching || previous.distanceToSquared(b)>(.082+dt*2.6)**2) {
+      watching=true; elapsed=low=0;
+      resting.copy(a); start.copy(b);
+    }
+    previous.copy(b);
+    // A deliberate sweep with the current pilot always has priority.
+    if(resting.distanceToSquared(a)>.01**2) {
+      resting.copy(a); start.copy(b); elapsed=0;
+    }
+    elapsed+=dt;
+    low=a.y<eye.y-.55 && b.y>a.y+.17 && b.y>eye.y-.48 ? low+dt : 0;
+    // Slowly forget old movement so drifts cannot accumulate into a swap.
+    start.lerp(b,alpha(.34,dt));
+    const raised=b.y>eye.y-.62 && b.y>=start.y-.018;
+    const offered=raised && start.distanceToSquared(b)>.031**2;
+    if(elapsed<.16 || (!offered && low<.24))return false;
+    // Give the outgoing hand time to settle. The caller will rebase
+    // the new one at the current head position before flight resumes.
+    watching=false; cooldown=.42;
+    return true;
+  };
+}
+
 // The SDK supplies the palm in wall coordinates and the discrete select
 // gesture. Steering and recall have no grab or poke target.
 export function pilotInput() {
@@ -20,19 +59,21 @@ export function pilotInput() {
   const velocity=new Vector3(), delta=new Vector3();
   const sample={palm,reset:false,roll:0,id:null,controller:false,down:false,pressed:false,released:false};
   let source=null,hand=false,normal=0,joints=false,lost=0,down=false;
-  return (hands,eye,dt)=>{
-    let best=-1, selected=null;
+  const offer=handoff(filtered);
+  return (hands,eye,dt,locked=false)=>{
+    let best=-1, owner=null, other=null;
     for(const h of hands) {
       const p=point(h);
       if(!finite(p) || !h.id || p.z<-.035 || Math.abs(p.z-eye.z)>1.05 ||
         Math.abs(p.x-eye.x)>.95 || Math.abs(p.y-eye.y)>.94) continue;
-      // A moving spare hand must never take over from a quiet pilot.
-      if(source===h.id && hand===!!h.hand){ selected=h; break; }
+      if(source===h.id && hand===!!h.hand){ owner=h; continue; }
       const score=(h.hand?12:0)+(h.active?5:0)+(h.speed>.15?3:0)+
         (p.y>eye.y-.52?1:0)+(h.id==='right'?.1:0);
-      if(score>best){ best=score; selected=h; }
+      if(score>best){ best=score; other=h; }
     }
-    if(!selected || (source && (selected.id!==source || hand!==!!selected.hand) && lost<.32)){
+    const swap=offer(owner,other,eye,dt,locked || down || lost>0);
+    const selected=swap?other:owner??other;
+    if(!selected || (!owner && source && lost<.32)){
       lost+=dt;
       return null;
     }
