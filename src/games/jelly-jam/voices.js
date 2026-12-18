@@ -143,6 +143,7 @@ export function choir({ ctx, master, noise, outputs }) {
     style(index) { style=index; },
     chime(kind) { instruments.chime(kind,styles[style]); },
     backing(note) { instruments.backing(note,style); },
+    groove:instruments.groove, bounce:instruments.bounce,
     hush:instruments.hush,
     dispose() {
       bus?.disconnect();

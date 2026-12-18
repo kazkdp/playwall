@@ -1,5 +1,9 @@
 import { Group, Matrix4, NoBlending, Vector3 } from '@iwsdk/core';
-import { placement } from './play.js';
+import { stageDive, stageLayout } from './dive.js';
+import { buttons, extendTarget } from './dive-input.js';
+import { passengers } from './passengers.js';
+import { signs } from './signs.js';
+import { contacts } from './play.js';
 import { instrument } from './hands.js';
 import { ensemble } from './ensemble.js';
 import { singer } from './singers.js';
@@ -79,7 +83,7 @@ function realHands(world) {
 export default {
   create({ PW, PH, group, world, head, listener }) {
     const eye = head && group.worldToLocal(head.getWorldPosition(new Vector3()));
-    const layout = placement(PW,PH,eye?.y);
+    const layout = stageLayout(PW,PH,eye?.y);
     const { x, y, z, s } = layout;
     const stage = new Group();
     stage.position.set(x,y,z);
@@ -87,8 +91,15 @@ export default {
     group.add(stage);
     const lights = theatre(group,PW,PH,stage);
     const music = notes(stage), passthrough = realHands(world);
-    const band = ensemble(layout,music), read = instrument(layout);
-    const box=musicBox(stage), visitors=guests(group,stage,PW,PH);
+    const band=ensemble(layout,music), tap=contacts(layout);
+    let readFree;
+    const free=new Group(), extras=new Group();
+    stage.add(free);
+    group.add(extras);
+    const box=musicBox(free), visitors=guests(extras,free,PW,PH);
+    const dive=stageDive(), controls=buttons(layout), signsOnStage=signs(stage,world);
+    const animateBabies=passengers(stage);
+    band.state.dive=dive.state;
     const fingers = extraTips(world,group);
     const { players } = band.state;
     const poses = players.map((p,i) => singer(stage,i));
@@ -102,16 +113,34 @@ export default {
           band.state.spatial = !!sound?.spatial;
         }
         passthrough.update();
-        const control = read(dt,tips,hands,fingers(hands));
+        // The crank and grab volumes belong exclusively to Free Play.
+        // Drop captures on exit, even if a pinch is still being held.
+        const joints=fingers(hands);
+        if (dive.state.screen==='free') readFree ??= instrument(layout);
+        else readFree=null;
+        const control=readFree ? readFree(dt,tips,hands,joints) :
+          {pressed:tap(dt,tips,hands,joints)};
+        const {action,hover}=controls(dt,dive.state.screen,tips,hands,signsOnStage.read());
+        if (action) {control.pressed.fill(null);control.turn=0;}
+        else extendTarget(control,layout,dive.state,tips,hands);
+        dive.step(dt,control.pressed,action,sound);
+        control.dive=dive.state;
         const t = band.update(dt,control.pressed,tips,sound,control);
         sound?.update?.();
         players.forEach((p,i) => poses[i](t,p,band.state,dt));
         lights(t,players,band.state);
-        box(t,dt,band.state);
-        visitors(t,dt,band.state);
+        free.visible=extras.visible=dive.state.screen==='free';
+        if (free.visible) {
+          box(t,dt,band.state);
+          visitors(t,dt,band.state);
+        }
+        signsOnStage.update(t,band.state,hover);
+        animateBabies(t,dive.state,players);
         music.animate(t,dt,players,band.state);
       },
       dispose() {
+        signsOnStage.dispose();
+        animateBabies.dispose();
         band.save();
         sound?.dispose();
         passthrough.dispose();

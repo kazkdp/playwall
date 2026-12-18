@@ -1,3 +1,4 @@
+import { choreography } from './choreography.js';
 import { clamp, gestureAt, phraseBook, spring, tops } from './play.js';
 import { arrange } from './encore.js';
 import { antics } from './antics.js';
@@ -133,6 +134,29 @@ export function ensemble(layout, music, memory=memories()) {
       if (grand) memory.find('audience');
     }
     return plan;
+  }
+
+  const dance=choreography(state,begin,finish,playNote);
+  let lastScreen, favourite=state.style;
+  function switchStage({screen,act}) {
+    if (lastScreen==='free') favourite=state.style;
+    lastScreen=screen;
+    state.style=screen==='free' ? favourite :
+      screen==='play' || screen==='concert' ? [0,2,4][act] : 0;
+    state.encore=null;
+    state.answering=false;
+    state.guest=-1;
+    state.blend=state.cheer=state.energy=state.buildup=state.flourish=0;
+    state.hat=state.hatArc=0;
+    intro=3;
+    phrase.clear();
+    coach.cancel(t);
+    theatre.cancel(t);
+    show.reset();
+    players.forEach((p,i)=>{
+      finish(i);
+      Object.assign(p,player(p.top,i),{scaleBend:0});
+    });
   }
 
   function listen(pressed,frame) {
@@ -309,10 +333,12 @@ export function ensemble(layout, music, memory=memories()) {
       t += dt;
       sound = output;
       state.beat=Math.max(0,state.beat-dt*3.8);
+      const dive=control?.dive;
+      if (dive && lastScreen!==dive.screen) switchStage(dive);
       const turn=control?.turn || 0;
       state.nearBox=control?.near || 0;
       state.flourish=Math.max(0,state.flourish-1.28*dt);
-      if (turn) {
+      if (turn && (!dive || dive.screen==='free')) {
         state.style=(state.style+turn+styles.length)%styles.length;
         state.turns+=turn;
         state.flourish=1;
@@ -330,6 +356,12 @@ export function ensemble(layout, music, memory=memories()) {
       if (sound && audioStyle!==state.style) {
         sound.style?.(state.style);
         audioStyle=state.style;
+      }
+      if (dive && dive.screen!=='free') {
+        theatre.update(t,dt,true,sound);
+        dance(dive,pressed,t);
+        players.forEach((p,i) => perform(p,i,dt,tips));
+        return t;
       }
       if (turn) sound?.chime?.('turn');
       listen(pressed,dt);

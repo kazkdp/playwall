@@ -1,8 +1,15 @@
-# Jelly Jam
+# Jelly Jam • Stage Dive
 
-The choir lives in PlayWall's jelly-jam portal, order 180. It opens immediately and uses the normal pull ring to leave. There are no menus or scores.
+PlayWall's jelly-jam portal, order 180. Play and Free Play buttons at the foot of the stage. Menu at upper left returns to this choice and ends the current show. The shared pull ring leaves Jelly Jam.
 
-## Playing the Grand Finale
+## Stage Dive
+
+- Play starts First flight. Tap the singer under the baby, or tap the baby itself. A hand demonstrates and the front row fills one passenger at a time. A press counts once regardless of depth. Lift to repeat.
+- First two arrivals always give a star. Then tap with the star in the middle of the rail for a perfect bounce and a chain. A wrong singer keeps the baby and resets the chain. The big baby needs a second bounce on the same singer.
+- A show has six seats. First flight, Double trouble and Star parade have 10, 17 and 23 successful bounces respectively. Some later landings require gold timing. Two misses widen and then hold the gate open. Helped landings count for the base 100 points.
+- The last six successful bounces seed the concert. Results offer Next show (New tour on the last act) and Replay. Rematches can mirror the later routes. Best points and chains per act are local only.
+
+## Free Play
 
 - Tap or press Bumbo (purple bass), Wiggle (turquoise lead) and Pip (orange high voice). Lowering a hand or pushing into the front bends pitch. Controller contact and trigger rays work too.
 - Stroke for a trill. Tickle Pip to make him roll, or squeeze both cheeks. Rock Bumbo slowly from side to side to hear him snore. Pat his beanie to spin it.
@@ -13,19 +20,16 @@ The choir lives in PlayWall's jelly-jam portal, order 180. It opens immediately 
 - Keep tapping for at least 16 seconds with no gap over 2.6 seconds, then lift both hands. The big concert reprises the last motif and ends with a rainbow chord, a giggling puddle and a rebound. A fresh touch takes priority.
 - Look for the fourth jelly, baby, hiccups, imitation, hat games, voice swaps and party. Unseen surprises get priority on a return visit.
 
-## Code and lifetime
+## Implementation
 
-- index.js owns the hub preview. game.js connects PlayWall, passthrough hand copies, the renderer and disposal. Leave the shared pull ring and group cleanup to PlayWall.
-- play.js measures wall-local metres. One stage unit equals singer spacing. Positive Z points into the room. hands.js combines SDK select, pinch and tracked joints. Continuous bend, two independent arm holds and crank angle need the movement beyond a binary poke.
-- ensemble.js arbitrates live notes, invitation.js, concert.js, encore.js and antics.js on one clock. Retain at most 12 taps over four seconds, 1.6 seconds of bends per tap. No microphone.
-- styles.js saves only five bounded style preferences and discovery names locally on exit under playwall.jelly-jam.v1. Blocked storage is safe. No hand samples or melodies persist.
-- singers.js and sugar.js handle faces, jelly and gestures. stage.js, curtains.js, notes.js, music-box.js and guests.js draw the theatre. No external assets, shadow maps, transmission or postprocessing.
-- voices.js, spatial.js and pit.js synthesise the three positional voices, instrumental layers and chimes. Stereo fallback uses the shared bus.
+- index.js is the lazy hub preview. game.js owns game lifetime, shared sound and passthrough hand copies. The group and ordinary mesh resources belong to PlayWall. Dispose ECS proxies, instancing buffers and sound on exit.
+- dive.js owns stage placement, routes, single-contact rules, score and playwall.jelly-jam.dive.v1 records. One stage unit is singer spacing, positive Z points into the room. signs.js pairs fixed IWSDK PokeInteractable targets with separate animated buttons. dive-input.js also supports controller rays, contacts already inside and the same target across singer, timing rail and passenger.
+- passengers.js draws the seat row, squash, free flight and audience. choreography.js drives the cast and arranged concert only outside Free Play. ensemble.js clears existing voice ownership on screen changes.
+- play.js and hands.js use PlayWall's filtered SDK joints and select state for continuous deformation and two-handed props. invitation.js, concert.js, encore.js and antics.js run the original Free Play responses. styles.js saves bounded preferences and discovery names on exit under playwall.jelly-jam.v1. No recording, microphone or analytics.
+- singers.js and sugar.js handle the cast. stage.js, curtains.js, notes.js, music-box.js and guests.js draw the theatre. voices.js, spatial.js and pit.js own the synthesis and backing layers. speech.js decodes cues.wav, five local English Flite slt synth renders pitch-shifted with FFmpeg. Visual cues stay active if audio is unavailable.
 
 ## Verification
 
-- 35 Jelly Jam tests and production build passed. Vite reported its existing large chunk advisory.
-- IWER passed matching a call, changing all five styles, two-controller harmony, echo, Encore interruption, five emulated fingertips and tickling. The second run passed the hat, curl, high-five, two-arm dance, cheeks, 82-note concert, interrupting the finale, exit, restored style and discovery memory.
-- Offline Web Audio rendered all five styles with no clipping in the tested mixes and silence after disposal. Eight WebGL lifecycle runs returned tracked resources to baseline.
-- A separate 30-minute simulation covered 1,929 touches and 54 concerts on three wall sizes. The offscreen rainbow frame used 36 draw calls and 46,390 triangles including the wall backdrop.
-- Pending on Quest 3. Check sustained frame rate (90 Hz target, 72 Hz minimum), pinch comfort, hand visibility and positional balance. Observe whether a first-time player discovers the invitation and crank without coaching.
+- 42 Jelly Jam tests passed. The IWER emulator passed controller Free Play and crank, wrong tap, first act, concert, next show, tracked hand menu and bounce, exit and restored record. No Quest hardware results yet.
+- WebGL rendered three acts and Free Play. Eight create/dispose cycles returned geometry, texture, program and emitter counts to zero. Offline audio rendered the five cues, play and concert with silence after exit. Thirty simulated minutes per wall size completed 38 shows per run.
+- Quest checks pending. Watch uncoached first taps, comfort reaching Menu, speech clarity, HUD placement and sustained frame rate. No changes to the core wall.

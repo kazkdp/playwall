@@ -39,7 +39,44 @@ export function pit(ctx,noise,outputs,start) {
         amp.gain.setTargetAtTime(0,t,.008);
       }
     },
+    // Bass, offbeat claps, mallets and a high answering voice join as
+    // the seats fill. Each bar is eight eighth notes, with a four-bar turn.
+    groove(tick,filled,act) {
+      const n=tick%8, bar=Math.floor(tick/8)%4;
+      const root=[[48,45,41,43],[45,41,48,43],[41,43,45,48]][act][bar];
+      const third=root===45 ? 3 : 4;
+      if (n===0 || n===4 || (act===1 && n%2===0)) {
+        strike(50,.128,.21,1,'sine',0,.38);
+        strike(root-12,.106,.34,0,'triangle');
+      }
+      if (filled>=1 && (n===2 || n===6)) strike(1550,.048,.106,2,'brush');
+      if (filled>=2 && (n===3 || n===7)) strike(root+7,.076,.18,0,'triangle');
+      if (filled>=3 && n%2) {
+        strike(root+12,.054,.24,1,'triangle');
+        strike(root+12+third,.046,.20,2);
+      }
+      if (filled>=4 && [0,3,5].includes(n)) {
+        const melody=[7,12,12+third,19,12+third,12];
+        strike(root+melody[(n+bar+act)%6],.058,.31,2);
+      }
+      if (filled>=5 && n%2) strike(6400,.027,.054,1,'brush');
+    },
+    bounce(i,perfect,giant) {
+      const pitch=[43,52,60][i]-(giant ? 7 : 0);
+      strike(pitch,.144,.27,i,'triangle',.055,2.51);
+      strike(pitch+12,.074,.21,i,'sine',.162,.74);
+      if (perfect) {
+        strike(84,.074,.24,i,'sine',.21);
+        strike(91,.051,.27,i,'sine',.28);
+      }
+    },
     chime(kind,style) {
+      if (kind==='oops') { strike(62,.083,.26,1,'triangle',0,.63); return; }
+      if (kind==='seat') {
+        strike(76,.081,.21,1,'sine',0,1.2);
+        strike(79,.072,.22,2,'sine',.098,1.3);
+        return;
+      }
       if (kind==='spring') {
         strike(55,.078,.24,1,'triangle',0,2.3);
         strike(67,.052,.24,1,'sine',.087,.65);

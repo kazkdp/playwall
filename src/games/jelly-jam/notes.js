@@ -134,6 +134,7 @@ export function notes(parent) {
         cue.rotation.set(.1,.26*Math.sin(t*6),-.19);
       }
       floats.forEach((m,i) => {
+        m.visible=!show.dive || ['free','concert','results'].includes(show.dive.screen);
         const a = t*1.7 + i*2.2;
         const power = players[Math.round(i*2/3)].song;
         m.position.y = [1.238,1.314,1.28,1.15][i]+.05*Math.sin(a)+power*.06;
