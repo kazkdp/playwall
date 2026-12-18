@@ -1,18 +1,24 @@
-const KEY = 'playwall.timber.v1';
-export const CHARMS = { combo: 1, meteor: 2, rhythm: 4, vault: 8, oneshot: 16, citadel: 32 };
+const KEY = 'playwall.timber.v2';
+export const MAX_SAVED = 240;
 
-// Accessing localStorage itself can throw in a private or sandboxed context.
-// Coalesce simultaneous feats and keep JSON and storage IO off the XR frame.
+// The level a child has reached and the best stars on every level so far.
+// Accessing localStorage itself can throw in a private or sandboxed context,
+// so keep session progress even when storage fails. Saves are coalesced and
+// kept off the XR frame.
 export function progress(storage) {
-  const data = { mood: null, totalClears: 0, charms: 0 };
+  const data = { level: 0, best: [] };
   let dirty = false;
   try {
     if (storage === undefined && typeof window !== 'undefined') storage = window.localStorage;
     const old = JSON.parse(storage?.getItem(KEY) ?? 'null');
     if (old) {
-      if (Number.isInteger(old.mood) && old.mood >= 0 && old.mood < 4) data.mood = old.mood;
-      if (Number.isSafeInteger(old.totalClears) && old.totalClears >= 0) data.totalClears = old.totalClears;
-      if (Number.isInteger(old.charms) && old.charms >= 0 && old.charms < 64) data.charms = old.charms;
+      if (Array.isArray(old.best)) {
+        for (let i = 0; i < Math.min(MAX_SAVED, old.best.length); i++) {
+          const s = old.best[i];
+          data.best.push(Number.isInteger(s) && s >= 0 && s <= 3 ? s : 0);
+        }
+      }
+      if (Number.isSafeInteger(old.level) && old.level >= 0) data.level = Math.min(old.level, data.best.length);
     }
   } catch { /* Keep session progress even if storage cannot be read. */ }
 
@@ -27,15 +33,19 @@ export function progress(storage) {
     dirty = true;
     queueMicrotask(flush);
   }
+  let total = data.best.reduce((a, b) => a + b, 0);
   return {
     data, flush,
-    dial(index) { data.mood = index; save(); },
-    clear() { data.totalClears = Math.min(Number.MAX_SAFE_INTEGER, data.totalClears + 1); save(); },
-    unlock(bit) {
-      if (data.charms & bit) return false;
-      data.charms |= bit;
+    get total() { return total; },
+    // Record a cleared level and move on. Returns the stars kept.
+    finish(n, stars) {
+      if (n < MAX_SAVED) {
+        while (data.best.length <= n) data.best.push(0);
+        if (stars > data.best[n]) { total += stars - data.best[n]; data.best[n] = stars; }
+      }
+      data.level = n + 1;
       save();
-      return true;
+      return n < MAX_SAVED ? data.best[n] : stars;
     },
   };
 }

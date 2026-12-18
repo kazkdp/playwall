@@ -1,5 +1,6 @@
 // All dimensions in metres. Authoring data gives the resting centre and full
 // extents. Only the moving and delayed lists run in an otherwise idle scene.
+// A `rock` is hard rock candy: it never falls, and the ball clonks off it.
 export const MAX_BLOCKS = 68, HITSTOP = .038, FIZZ = .8;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -41,7 +42,7 @@ export function collapse(layout, halfWidth, floor, emit) {
   const blocks = layout.map((s, id) => ({
     ...s, id, hx: s.w / 2, hy: s.h / 2, hz: s.d / 2,
     radius: Math.hypot(s.w, s.h, s.d) * .5,
-    supportedBy: [], supports: [], awake: false, gone: false, delay: 0, captured: false,
+    supportedBy: [], supports: [], awake: false, gone: false, delay: 0,
     vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, wx: 0, wy: 0, wz: 0, fuse: 0,
     eat: 0, claim: -1, settled: 0,
   }));
@@ -69,18 +70,19 @@ export function collapse(layout, halfWidth, floor, emit) {
   const active = new Array(blocks.length), delayed = new Array(blocks.length);
   const contacts = new Array(blocks.length);
   const rotor = blocks.find(b => b.kind === 'rotor');
+  const rocks = blocks.filter(b => b.kind === 'rock');
   const localA = { x: 0, y: 0, z: 0 }, localB = { ...localA };
   const blade = { ...localA, hx: 0, hy: 0, hz: 0 };
-  let spinTime = 0, swirl = 0;
+  let spinTime = 0;
   let moving = 0, pending = 0, fallen = 0, notes = 0, quiet = 0, clatterWait = 0;
 
   function reset() {
     moving = pending = fallen = notes = quiet = clatterWait = 0;
-    spinTime = swirl = 0;
+    spinTime = 0;
     for (let i = 0; i < blocks.length; i++) {
       const b = blocks[i], s = layout[i];
       b.x = s.x; b.y = s.y; b.z = s.z;
-      b.awake = b.gone = b.captured = false;
+      b.awake = b.gone = false;
       b.delay = b.fuse = b.rx = b.ry = b.rz = b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0;
       b.eat = b.settled = 0;
       b.claim = -1;
@@ -128,7 +130,7 @@ export function collapse(layout, halfWidth, floor, emit) {
   // Only a direct hit or a blast lights a soda or grants a power. A soda
   // that merely topples stays whole, so a jelly can still gulp it.
   function wake(b, vx, vy, vz, direct = false) {
-    if (b.awake) return;
+    if (b.awake || b.kind === 'rock') return;
     b.awake = true;
     b.delay = 0;
     active[moving++] = b;
@@ -162,11 +164,7 @@ export function collapse(layout, halfWidth, floor, emit) {
     } else if (b.kind === 'gong') {
       emit?.('gong', b);
       blast(b, .75, 3.5);
-    } else if (direct && (b.kind === 'slime' || b.kind === 'sunbell' || b.kind === 'crystal')) {
-      if (b.kind === 'crystal') {
-        b.vy += .84; b.wx *= 1.5; b.vz *= 1.22;
-        emit?.('glass', b, b.id);
-      }
+    } else if (direct && b.kind === 'sunbell') {
       emit?.('pickup', b);
     }
     for (let i = 0; i < b.supports.length; i++) lostSupport(b.supports[i]);
@@ -219,14 +217,16 @@ export function collapse(layout, halfWidth, floor, emit) {
     return first;
   }
 
+  // Returns a bit mask: 1 when food was hit, 2 when the ball met rock.
   function sweep(a, end, r, vx, vz, power) {
     // Collect the whole contact patch first. A blast from one hit mustn't
     // hide a simultaneous second hit on the same stroke.
-    let hits = 0;
+    let hits = 0, rock = 0;
     for (let i = 0; i < blocks.length; i++) {
       const b = blocks[i];
       if (!intersects(a, end, r, b, 0)) continue;
-      contacts[hits++] = b;
+      if (b.kind === 'rock') rock = 2;
+      else contacts[hits++] = b;
     }
     for (let i = 0; i < hits; i++) {
       const b = contacts[i];
@@ -241,7 +241,7 @@ export function collapse(layout, halfWidth, floor, emit) {
         blast(b, .78, 3.9);
       }
     }
-    return hits > 0;
+    return (hits > 0 ? 1 : 0) | rock;
   }
 
   function knock(a) {
@@ -262,37 +262,8 @@ export function collapse(layout, halfWidth, floor, emit) {
     }
   }
 
-  function orbit(b, ball, dt) {
-    if (!b.captured && Math.hypot(b.x - ball.x, b.y - ball.y, b.z - ball.z) > .85) return false;
-    b.captured = true;
-    const angle = swirl + b.id * 2.4, radius = .21 + .021 * (b.id % 6);
-    const k = 1 - Math.exp(-21 * dt);
-    b.x += (ball.x + Math.cos(angle) * radius - b.x) * k;
-    b.y += (ball.y + Math.sin(angle) * radius - b.y) * k;
-    b.z += (Math.min(-b.radius, ball.z + .15 * Math.sin(angle * .7)) - b.z) * k;
-    b.ry += dt * 9;
-    return true;
-  }
-
-  function fling(ball) {
-    let any = false;
-    for (let i = 0; i < moving; i++) {
-      const b = active[i];
-      if (!b.captured) continue;
-      b.captured = false;
-      any = true;
-      const a = Math.atan2(b.y - ball.y, b.x - ball.x);
-      b.vx = 4.2 * Math.cos(a); b.vy = 2.1 + 3 * Math.sin(a);
-      b.vz = b.id % 2 ? -3 : 2.6;
-      b.wx = b.vx * 3;
-    }
-    if (any) emit?.('fling', ball);
-  }
-
-  function step(dt, ball) {
+  function step(dt) {
     if (rotor && !rotor.awake) rotor.rz += dt * .72;
-    const gravity = ball?.phase === 'out' && ball.mutation === 'crystal';
-    if (gravity) swirl += dt * 12;
     quiet += dt;
     clatterWait = Math.max(0, clatterWait - dt);
     for (let i = pending - 1; i >= 0; i--) {
@@ -317,7 +288,6 @@ export function collapse(layout, halfWidth, floor, emit) {
         }
         // A jelly is gulping this piece and owns its position.
         if (b.eat > 0) continue;
-        if (gravity && orbit(b, ball, dt)) continue;
         b.vy -= 9.81 * dt;
         b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
         b.rx += b.wx * dt; b.ry += b.wy * dt; b.rz += b.wz * dt;
@@ -325,7 +295,16 @@ export function collapse(layout, halfWidth, floor, emit) {
         const over = Math.abs(b.x) < halfWidth && b.z >= -2.45 && b.z <= -.55;
         if (over && b.y > floor - .05) {
           const h = Math.abs(Math.cos(b.rx)) * b.hy + Math.abs(Math.sin(b.rx)) * b.hz;
-          const bottom = floor + Math.abs(Math.cos(b.rz)) * h + Math.abs(Math.sin(b.rz)) * b.hx;
+          const lean = Math.abs(Math.cos(b.rz)) * h + Math.abs(Math.sin(b.rz)) * b.hx;
+          // Rock candy is solid: falling food lands on its top.
+          let ground = floor;
+          for (let r = 0; r < rocks.length; r++) {
+            const k = rocks[r], top = k.y + k.hy;
+            if (Math.abs(b.x - k.x) < k.hx && Math.abs(b.z - k.z) < k.hz && b.y - lean > top - .06) {
+              ground = Math.max(ground, top);
+            }
+          }
+          const bottom = ground + lean;
           if (b.y <= bottom && b.vy < 0) {
             b.y = bottom;
             if (b.vy < -.55 && !clatterWait) {
@@ -350,7 +329,7 @@ export function collapse(layout, halfWidth, floor, emit) {
     let any = false;
     for (let i = 0; i < blocks.length; i++) {
       const b = blocks[i];
-      if (b.awake || b.gone || b.delay) continue;
+      if (b.awake || b.gone || b.delay || b.kind === 'rock') continue;
       b.delay = .12 + .45 * Math.max(0, b.y - b.hy - floor) + (b.id % 5) * .025;
       delayed[pending++] = b;
       any = true;
@@ -359,6 +338,5 @@ export function collapse(layout, halfWidth, floor, emit) {
     return any;
   }
 
-  return { blocks, sweep, firstContact, step, fling, blast, reset, topple, get fallen() { return fallen; },
-    get cleared() { return fallen >= .72 * blocks.length; } };
+  return { blocks, sweep, firstContact, step, blast, reset, topple, get fallen() { return fallen; } };
 }

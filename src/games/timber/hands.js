@@ -4,7 +4,7 @@ import { hold, launch, winch, nudge, HOME, CATCH } from './pendulum.js';
 // pinch radius, controller grip points and an optional WebXR buzz callback.
 const WINDOW = .080, SAMPLES = 16;
 function sample() {
-  return { seen: false, tracked: false, bell: false, dial: false, held: false,
+  return { seen: false, tracked: false, held: false,
     pinched: false, cupped: false, curl: 0, cradle: false, spent: false, brushed: false, open: false,
     pinch: false, facing: false, released: false, buzz: null,
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, d: 0, speed: 0,
@@ -25,9 +25,9 @@ function clear(a) {
   a.dwell = a.grace = a.cursor = 0;
 }
 
-export function controls(glassZ, bell, dial = { x: -bell.x, y: bell.y, z: bell.z }) {
+export function controls(glassZ) {
   const pads = [sample(), sample()];
-  let cooldown = 0, dialWait = 0, now = 0, firstRelease = -Infinity, nextClick = 0, spread = 0;
+  let now = 0, firstRelease = -Infinity, nextClick = 0, spread = 0;
   function pulse(k, ms) {
     for (let i = 0; i < 2; i++) {
       const a = pads[i];
@@ -39,11 +39,9 @@ export function controls(glassZ, bell, dial = { x: -bell.x, y: bell.y, z: bell.z
     update(p, hands, dt, head, rebuilding = false) {
       now += dt;
       const alpha = 1 - Math.exp(-24 * dt);
-      cooldown -= dt;
-      dialWait -= dt;
       const returning = p.phase === 'return' && p.z >= CATCH;
       const available = returning || p.phase === 'held' || (!rebuilding && p.phase === 'rest');
-      let strike = null, brush = null, ring = false, tap = false, candidates = 0;
+      let strike = null, brush = null, candidates = 0;
       for (let i = 0; i < 2; i++) {
         const a = pads[i];
         a.seen = a.released = false;
@@ -66,8 +64,6 @@ export function controls(glassZ, bell, dial = { x: -bell.x, y: bell.y, z: bell.z
         a.buzz = h.buzz;
         a.x = q.x; a.y = q.y; a.z = z;
         a.speed = Math.hypot(a.vx, a.vy, a.vz);
-        const db = Math.hypot(a.x - bell.x, a.y - bell.y, z - bell.z);
-        const dd = Math.hypot(a.x - dial.x, a.y - dial.y, z - dial.z);
         const d = a.d = Math.hypot(a.x - p.x, a.y - p.y, z - p.z);
         a.pinch = h.active || shape?.pinch > (a.pinched ? .43 : .72);
         a.curl = shape?.curl ?? 1;
@@ -75,16 +71,9 @@ export function controls(glassZ, bell, dial = { x: -bell.x, y: bell.y, z: bell.z
         const normal = shape?.normal;
         a.facing = !normal || normal.y > .25 ||
           normal.x * (p.x - a.x) + normal.z * (p.z - z) > .035;
-        // On narrow walls the magnetic sphere overlaps the sconces.
-        // Reserve each control only when it is closer than the ball.
-        const onBell = db < .135 && db < d, onDial = dd < .135 && dd < d;
-        if (onBell && !a.bell && a.speed > .36 && !a.held && cooldown <= 0) ring = true;
-        a.bell = onBell || (a.bell && db < .16);
-        if (onDial && !a.dial && a.speed > .30 && !a.held && dialWait <= 0) tap = true;
-        a.dial = onDial || (a.dial && dd < .16);
         if (d > .34 || a.pinch) a.spent = false;
         if (d > .255) a.brushed = false;
-        if (!available || (!a.held && (a.bell || a.dial || a.spent))) {
+        if (!available || (!a.held && a.spent)) {
           clear(a);
           continue;
         }
@@ -97,8 +86,6 @@ export function controls(glassZ, bell, dial = { x: -bell.x, y: bell.y, z: bell.z
         }
         if (a.held || (d <= .30 && (a.open || a.pinch))) candidates++;
       }
-      if (ring) { cooldown = .42; return 'bell'; }
-      if (tap) { dialWait = .55; return 'dial'; }
       if (strike) {
         launch(p, strike.vx, strike.vz, true);
         return 'clang';
@@ -111,11 +98,11 @@ export function controls(glassZ, bell, dial = { x: -bell.x, y: bell.y, z: bell.z
         if (!a.seen) {
           lost ||= a.held;
           clear(a);
-          a.tracked = a.bell = a.spent = a.dial = a.brushed = false;
+          a.tracked = a.spent = a.brushed = false;
           a.buzz = null;
           continue;
         }
-        if (!available || (!a.held && (a.bell || a.dial || a.spent))) continue;
+        if (!available || (!a.held && a.spent)) continue;
         if (!a.held) {
           a.dwell = a.open && a.d <= .26 && a.speed < .95 ? a.dwell + dt : 0;
           const pair = candidates === 2 && a.d <= .30 && (a.open || a.pinch);

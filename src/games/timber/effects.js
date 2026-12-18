@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { gloss, paint, pool, PAT } from './art.js';
-import { pendulum, launch, step, ricochet, RADIUS } from './pendulum.js';
+import { pendulum, launch, step, RADIUS } from './pendulum.js';
 
 const COLORS = [0xffce45, 0xff5fa8, 0xfffac2, 0x21dac5, 0x9b7bff];
 const SIZE = 240;
@@ -19,16 +19,15 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
   const rings = pool(root, hoop.geometry(), gloss(mood, glass, { clipSide: 'far', vertexColors: false }), 20);
   bits.mesh.name = 'Specks'; dust.mesh.name = 'RoomSpecks'; rings.mesh.name = 'Rings';
   const puffs = Array.from({ length: 48 }, () => ({ x: 0, y: 0, z: 0, a: 0, size: 0, age: 1, color: 0 }));
-  // The last six slots belong to the medals. Pickup cascades cannot
-  // overwrite a stream already on its way to the wire.
-  const trails = Array.from({ length: 14 }, () => ({ x: 0, y: 0, z: 0, color: 0, age: 1, target: null }));
+  // A picked-up chili streams to the ball.
+  const trails = Array.from({ length: 8 }, () => ({ x: 0, y: 0, z: 0, color: 0, age: 1 }));
   const sparks = Array.from({ length: SIZE }, () => ({
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, color: 0, scale: 0, pattern: 0,
   }));
   const waves = Array.from({ length: 14 }, () => ({ x: 0, y: 0, z: 0, age: 1, radius: 0, color: 0 }));
   let next = 0, wave = 0, puff = 0, trail = 0;
-  const crown = new T.Vector3(), mortar = new T.Vector3();
-  let fountain = 1, fired = 0, popped = 0;
+  const mortar = new T.Vector3();
+  let fired = 0, popped = 0;
 
   function put(x, y, z, w, h, d, color, rx = 0, ry = 0, rz = 0, pattern = 0) {
     (z < 0 ? bits : dust).put(x, y, z, w, h, d, color, rx, ry, rz, null, pattern);
@@ -102,7 +101,6 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
       if (!first && ghost.z < -.42) {
         first = scene.firstContact(prev, ghost, RADIUS, i / 120);
         if (first) hitAt.copy(ghost);
-        if (first && !ghost.bounces) ricochet(ghost);
       }
       travel += prev.distanceTo(ghost);
       if (travel >= .098) {
@@ -180,12 +178,6 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
     reset() {
       stains.reset();
       fired = popped = 0;
-      fountain = 1;
-    },
-    charm(bit, origin, target) {
-      const a = trails[8 + Math.log2(bit)];
-      a.x = origin.x; a.y = origin.y; a.z = origin.z;
-      a.age = 0; a.target = target; a.color = 0xffe452;
     },
     celebrate(gold) {
       for (let i = 0; i < 108; i++) {
@@ -209,26 +201,27 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
         ring(b, .79, 0xff9ee0);
         burst(b, 40, 1.3, 0xffffff, PAT.sprinkle, 1.1);
         splat(b.x, b.z, .16, SPLAT.gong);
-      } else if (type === 'shock' || type === 'crown') {
-        ring(b, type === 'shock' ? speed : 1.15, type === 'shock' ? 0xff8a3d : 0xffe44f);
-        if (type === 'crown') { fountain = 0; crown.copy(b); }
+      } else if (type === 'shock') {
+        ring(b, speed, 0xff8a3d);
+      } else if (type === 'rock') {
+        burst(b, 10, .7, 0xd8c8ff, PAT.sprinkle);
+        ring(b, .22, 0xffffff);
       } else if (type === 'pop') {
         burst(b, 34, 1.4, 0x9ff6ff);
         billow(b, 10, .135, 0xe8fdff);
       } else if (type === 'impact') { burst(b, 24, .93); billow(b, 6, .092, 0xfff0d4); }
       else if (type === 'clatter' && speed > 1.6) billow(b, 3, .06, 0xfff0d4);
-      else if (type === 'fling' || type === 'spin') burst(b, 22, 1.15, -1, PAT.sprinkle);
+      else if (type === 'spin') burst(b, 22, 1.15, -1, PAT.sprinkle);
       else if (type === 'pickup') {
-        const a = trails[trail++ % 8];
+        const a = trails[trail++ % trails.length];
         a.x = b.x; a.y = b.y; a.z = b.z; a.age = 0;
-        a.color = b.kind === 'crystal' ? 0xfff23a : b.kind === 'slime' ? 0xff5fe0 : 0xff4a1a;
-        a.target = null;
+        a.color = 0xff4a1a;
       }
     },
-    update(dt, time, p, scene, night, citadel, encore, royal, pads, eye) {
+    update(dt, time, p, scene, night, encore, pads, eye) {
       const blocks = scene.blocks;
       bits.clear(); rings.clear();
-      if (citadel) festival(time, encore);
+      festival(time, encore);
       if (night > .35) {
         // Disco fireflies drift over the counter at night.
         for (let i = 0; i < 18; i++) {
@@ -236,24 +229,6 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
           const d = .012 * night * (.7 + .3 * Math.sin(time * 5 + i));
           bits.put(halfWidth * .9 * Math.sin(a * .7 + i), floor + .25 + .5 * (.5 + .5 * Math.sin(a + i * 1.3)),
             -1.5 + .8 * Math.cos(a * .9 + i), d, d, d, FESTIVAL[i % 4], 0, 0, 0, null, PAT.sprinkle);
-        }
-      }
-      if (fountain < .68) {
-        fountain += dt;
-        for (let i = 0; i < 64; i++) {
-          const u = fountain - (i % 8) * .014;
-          if (u < 0 || u > .57) continue;
-          const a = i * 2.4, d = .034 * (1 - u / .57), r = (.32 + .14 * (i % 5)) * u;
-          bits.put(crown.x + r * Math.sin(a), crown.y + u * (1.24 + .21 * (i % 7) - 3.8 * u),
-            crown.z + r * Math.cos(a), d, d * 2, d, i % 2 ? 0xff5fa8 : 0xffed86, a, 0, u * 8, null, PAT.sprinkle);
-        }
-      }
-      if (royal) {
-        for (let i = 0; i < 6; i++) {
-          const a = time * 1.78 + i * Math.PI / 3, z = p.z + .148 * Math.cos(a);
-          const d = .018 + .008 * Math.cos(time * 5 + i);
-          put(p.x + .148 * Math.sin(a), p.y + .081 * Math.sin(2 * a + time),
-            z, d, d * 1.63, d, i % 2 ? 0xffd433 : 0xff9ee0, 0, 0, a);
         }
       }
       if (p.overcharged) {
@@ -284,7 +259,7 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
         for (let j = 0; j < 8; j++) {
           const u = (s.age - .019 * j) / .42;
           if (u <= 0 || u >= 1) continue;
-          const target = s.target || p;
+          const target = p;
           const z = s.z + (target.z - s.z) * u;
           const k = .032 - .003 * j, lift = Math.sin(Math.PI * u);
           put(s.x + (target.x - s.x) * u + lift * .09 * Math.cos(i + 6 * u),
