@@ -87,7 +87,7 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
   // The sight replays a release into scratch state. The same tangent
   // impulse, midpoint integration and capsule tests run during play.
   const ghost = pendulum(halfWidth / .475, 0, 2.4);
-  const prev = new T.Vector3();
+  const prev = new T.Vector3(), hitAt = new T.Vector3();
   function aim(p, scene, time, eye) {
     ghost.x = p.x; ghost.y = p.y; ghost.z = p.z;
     ghost.chain = p.chain; ghost.pivotY = p.pivotY;
@@ -101,6 +101,7 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
       step(ghost, 1 / 120, eye);
       if (!first && ghost.z < -.42) {
         first = scene.firstContact(prev, ghost, RADIUS, i / 120);
+        if (first) hitAt.copy(ghost);
         if (first && !ghost.bounces) ricochet(ghost);
       }
       travel += prev.distanceTo(ghost);
@@ -114,6 +115,11 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
       if (ghost.phase !== 'out') break;
     }
     if (first) {
+      // A target ring stands where the ball will strike, at strike height,
+      // so raising the ball visibly moves the hit up the tower.
+      const t = .11 + .012 * Math.sin(time * 10);
+      rings.put(hitAt.x, hitAt.y, Math.max(hitAt.z, first.z + first.hz + .01), t, t, t, 0xffffff);
+      rings.put(hitAt.x, hitAt.y, Math.max(hitAt.z, first.z + first.hz + .01), .7 * t, .7 * t, t, 0xff5fa8);
       const r = Math.min(.18, Math.max(.10, first.hx + .036)) + .009 * Math.sin(time * 8);
       rings.put(first.x, floor + .006, first.z, r, r, r, 0xffffff, Math.PI / 2);
       rings.put(first.x, floor + .007, first.z, .86 * r, .86 * r, r, 0xff8ad8, Math.PI / 2);

@@ -9,7 +9,7 @@ function sample() {
     pinch: false, facing: false, released: false, buzz: null,
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, d: 0, speed: 0,
     times: new Float64Array(SAMPLES), speeds: new Float64Array(SAMPLES), cursor: 0,
-    startX: 0, startZ: 0, dwell: 0, grace: 0 };
+    startX: 0, startY: 0, startZ: 0, dwell: 0, grace: 0 };
 }
 
 function releaseVz(a, now) {
@@ -104,7 +104,7 @@ export function controls(glassZ, bell, dial = { x: -bell.x, y: bell.y, z: bell.z
         return 'clang';
       }
 
-      let count = 0, releases = 0, x = 0, pull = 0, vx = 0, vz = 0;
+      let count = 0, releases = 0, x = 0, pull = 0, raise = 0, vx = 0, vz = 0;
       let heave = false, lost = false, aimingX = 0, aimingZ = 0;
       for (let i = 0; i < 2; i++) {
         const a = pads[i];
@@ -126,6 +126,8 @@ export function controls(glassZ, bell, dial = { x: -bell.x, y: bell.y, z: bell.z
           a.cupped = a.curl > .26;
           a.startX = a.x - (p.phase === 'held' ? p.anchorX : p.x);
           a.startZ = a.z - (p.phase === 'held' ? p.anchorZ - HOME : p.z - HOME);
+          // Height is relative to the grab, so re-grabbing keeps the winch.
+          a.startY = a.y - (p.lift || 0);
         } else {
           if (a.pinch) a.pinched = true;
           a.cupped ||= a.curl > .26;
@@ -144,6 +146,7 @@ export function controls(glassZ, bell, dial = { x: -bell.x, y: bell.y, z: bell.z
         a.speeds[slot] = a.vz;
         x += a.x - a.startX;
         pull += a.z - a.startZ;
+        raise += a.y - a.startY;
         aimingX += a.vx;
         aimingZ += releaseVz(a, now);
         count++;
@@ -177,7 +180,7 @@ export function controls(glassZ, bell, dial = { x: -bell.x, y: bell.y, z: bell.z
       }
       if (count) {
         const lock = count > p.heldHands;
-        hold(p, x / count, pull / count, dt, head, count);
+        hold(p, x / count, pull / count, dt, head, count, raise / count);
         p.heaveX = aimingX / count;
         p.heaveZ = aimingZ / count;
         if (lock) {

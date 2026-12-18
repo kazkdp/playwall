@@ -36,24 +36,23 @@
 - Specials when smashed: chili gives the ball fire coat (gong power), lemon gives a sour vortex (crystal), rainbow gives Pinball Goo (slime) for 2 swings, soda fizz-blasts.
 - Splats are rate-limited (5 s cooldown, speed threshold). The feast window holds rebuild until the food is eaten or 4.5 s passes.
 - The Candy Vault opens after three bell strikes in 2.6 s. Every 6th regular clear brings the Wedding-Cake finale (0.38 s slow-mo, fireworks, 4-part encore).
-
 - Run 2 (2026-12-18): the ball ploughs through jellies into the stack in the same stroke. Stale swings
   (nothing new felled) make the leftovers `topple()`: 1 at ≥50% down, 2 at ≥25%, 3 always, or 8 swings.
   Heroes hatch at HATCH 0.26 m across the front; jellies under DODGE 0.8 scurry out of the ball lane, a
   Kaiju can't. Growth ×1.17+ per snack; a jelly chunk-pops at most every 3 s and only on an outward swing.
-- Sets sit NEAR 0.18 m nearer the glass; fatter 15-layer pancakes; candy-land skyline in the stage draw.
-- Limb pool takes only unit spheres; Bumbo's star badge keeps its own mesh (was a 30 cm yellow ball).
-
+- NEAR 0.18 m sets, 15-layer pancakes, candy skyline; limb pool takes unit spheres only (badge bug).
 - Feel pass (Kas's Quest notes, 2026-12-18): the return keeps its momentum into an underdamped cradle
   (`DOCK_W` 8, `DOCK_ZETA` .42) that overshoots home and hands leftover motion to the rest sway. Food
   slows the ball only 5%/3%. `rope.js` is an 18-node verlet chain (taut when loaded, slack kicks on
   release/impact/dock); crane.js lays the 36 links along it. Pull audio: low triangle groan under 700 Hz
   (the old 520→4920 Hz saw whine is gone), a ratchet click per tenth of pull (game.js) with a ball gleam
-  and a pulse up the chain; release "vwoomp" falls 1500→260 Hz; 'dock' clunk. Food art upgrade is next.
+  and a pulse up the chain; release "vwoomp" falls 1500→260 Hz; 'dock' clunk.
+- Aim step (2026-12-18): raising the held hands (3 cm dead zone) winches the chain up to `LIFT_MAX` .4
+  (`p.lift`, `setLift`), so the swing runs higher; eases back at rest. Sight adds a strike-point ring.
 
 ## Verification
-- Timber 52/52 (`node --test src/games/timber/timber.test.mjs`, not in `npm test`), 30-min run clean, ≤30 draws. Not Quest-verified.
+- Timber 54/54 (`node --test src/games/timber/timber.test.mjs`, not in `npm test`), 30-min run clean, ≤30 draws. Not Quest-verified.
 
-## Next
-1. Kas on Quest: ball momentum, chain whip, groan/ratchet balance, cradle bob. Then the voice mix.
-2. Food art quality (Kas: far below the jelly characters).
+## Next (Kas agreed 2026-12-18: Angry-Birds knockdown with levels)
+1. Kas tries the winch aim on Quest. 2. Levels: knock 1–3 small jellies off, stars by par swings,
+   saved level; cut bell, dial, medals, Kaiju, mini-pop, totem, lemon/rainbow. 3. Eight levels. Food art later.

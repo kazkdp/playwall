@@ -8,7 +8,7 @@ import { towers, candyVault, weddingCake } from './towers.js';
 import { landing, FOODS } from './food.js';
 import { KAIJU, POP_SIZE, MINIS, RAISIN, JELLY_HITSTOP, TINY, HATCH, DODGE } from './cast.js';
 import { helium } from './audio.js';
-import { pendulum, hold, launch, step, protect, award, ricochet, HOME, FAR, RADIUS } from './pendulum.js';
+import { pendulum, hold, launch, step, protect, award, ricochet, flightY, HOME, FAR, RADIUS, LIFT_MAX } from './pendulum.js';
 const head = { x: 0, y: .3, z: 1.35 };
 const brick = (x, y, z, kind = 'slab', w = .1, h = .1, d = .1) => ({ x, y, z, w, h, d, kind });
 const hit = (c, x, y, z) => c.sweep({ x, y, z: z + .08 }, { x, y, z }, .015, 0, -2);
@@ -1296,4 +1296,33 @@ test('pulling back clicks a ratchet about once per tenth of the pull', async () 
   assert.equal(p.phase, 'held');
   assert.ok(st.clicks >= 5 && st.clicks <= Math.floor(p.prog * 10), `${st.clicks} clicks at ${p.prog}`);
   pod.dispose();
+});
+
+test('raising the hands winches the chain: the swing runs higher, stays under the rim and eases back at rest', () => {
+  for (const [w, h] of [[.6, 1.2], [1.4, 1.6], [2.8, 2.4]]) {
+    const low = pendulum(w, .2, h), high = pendulum(w, .2, h);
+    for (let i = 0; i < 60; i++) { hold(low, 0, .3, 1 / 90, head); hold(high, 0, .3, 1 / 90, head, 1, .6); }
+    assert.ok(high.lift > 0 && high.lift <= Math.min(LIFT_MAX, high.liftMax) + 1e-9);
+    assert.ok(high.y > low.y + .2, 'held ball rises');
+    // At the tower's depth the raised swing passes much higher.
+    assert.ok(flightY(high, -1.3) - flightY(low, -1.3) > .3);
+    // Under the top rim where it crosses the glass.
+    assert.ok(flightY(high, 0) <= h / 2 - .06 - RADIUS - .04 + 1e-9);
+    launch(high, 0, -.6, false);
+    let steps = 0;
+    while (high.phase !== 'rest' && steps++ < 900) step(high, 1 / 120, head);
+    for (let i = 0; i < 400; i++) step(high, 1 / 120, head);
+    assert.equal(high.phase, 'rest');
+    assert.ok(high.lift < .01 && Math.abs(high.chain - high.length) < .01, 'winch eases back');
+    assert.ok(Number.isFinite(high.y));
+  }
+});
+
+test('lifting a pinched hand raises the ball through the real hand controls', () => {
+  const p = pendulum(1.4, .3, 1.8), pads = input();
+  for (let i = 0; i < 4; i++) pads.update(p, [hand(.0, .36, true, p.y)], .01, head);
+  assert.equal(p.phase, 'held');
+  const y0 = p.y;
+  for (let i = 0; i < 60; i++) pads.update(p, [hand(.0, .40, true, y0 + Math.min(.3, i * .006))], .01, head);
+  assert.ok(p.lift > .15 && p.y > y0 + .12, `lift ${p.lift}`);
 });
