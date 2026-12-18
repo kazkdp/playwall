@@ -44,7 +44,7 @@ export function playground(width,height,space) {
     // A push off the edge skims the room side until the player aims
     // into the opening. Blend at the lip so a slight wobble at the
     // boundary cannot suddenly send Pip back to the glass.
-    pilot.z=clamp(pilot.z,-1.46,area.z1-space.glass-.075);
+    pilot.z=clamp(pilot.z,-1.04,area.z1-space.glass-.075);
     if(outside>0){
       const edge=clamp(outside/.13,0,1);
       const floor=Math.min(.15,outside*1.6);
@@ -82,7 +82,7 @@ export function playground(width,height,space) {
     if((pos.z<space.glass)===(aim.z<space.glass))return;
     const t=(space.glass-pos.z)/(aim.z-pos.z);
     lip.lerpVectors(pos,aim,t);
-    // Aim slightly inside. A damped profile only approaches its
+    // Aim slightly inside. Smoothing approaches the
     // destination asymptotically and must not get caught on the edge.
     if(Math.abs(lip.x)>w || Math.abs(lip.y)>h)
       out.set(clamp(lip.x,-w+.008,w-.008),clamp(lip.y,-h+.008,h-.008),space.glass);

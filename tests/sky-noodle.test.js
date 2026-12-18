@@ -4,7 +4,7 @@ import { Group, Vector3, Matrix4 } from '@iwsdk/core';
 import { createFlight } from '../src/games/sky-noodle/flight.js';
 import { airspace, passes, side, start } from '../src/games/sky-noodle/courses.js';
 import { makePip } from '../src/games/sky-noodle/pip.js';
-import { profiles } from '../src/games/sky-noodle/steering.js';
+import { speedLimit } from '../src/games/sky-noodle/steering.js';
 import { roomScan,clearance } from '../src/games/sky-noodle/room.js';
 
 function setup({hz=90,width=1.1,height=.66,z=.8,controller=false,area}={}) {
@@ -66,7 +66,7 @@ test('the palm is the remote and a finger movement alone has no influence',()=>{
   assert.equal(s.count,0);
   g.palm.x+=.044;
   g.hold(.45);
-  assert.ok(s.pos.x>base.x+.078 && s.pos.x<base.x+.089);
+  assert.ok(s.pos.x>base.x+.075 && s.pos.x<base.x+.082);
   assert.equal(s.mode,'flight');
 });
 
@@ -104,26 +104,26 @@ test('fine control filters a wobbling palm while preserving a slow sweep at both
     }
     hold(.52);
     const travel=s.pos.x-base.x;
-    assert.ok(travel>.072 && travel<.081);
+    assert.ok(travel>.067 && travel<.076);
   }
 });
 
 test('push speed never changes the endpoint, return to neutral or number of crossings',()=>{
-  for(const hz of [72,90])for(const profile of [0,1,2]){
+  for(const hz of [72,90]){
     for(const seconds of [.25,.5,1.2]){
       const {s,move,hold}=setup({hz});
-      s.profile=profile;
-      const home=s.pos.clone(),prev=s.pos.clone();
+
+      const home=s.pos.clone(),prev=s.pilot.clone();
       let peak=0;
       move(0,0,-.12,seconds,()=>{
-        peak=Math.max(peak,s.pos.distanceTo(prev)*hz);
-        prev.copy(s.pos);
+        peak=Math.max(peak,s.pilot.distanceTo(prev)*hz);
+        prev.copy(s.pilot);
       });
       const stopped=s.pos.clone();
       hold(.86);
-      assert.ok(peak<=profiles[profile].speed+.0001);
-      assert.ok(Math.abs(home.z-s.pos.z-.443)<.002);
-      if(profile===1 && seconds>=.5)assert.ok(stopped.distanceTo(s.pos)<.04);
+      assert.ok(peak<=speedLimit+.0001);
+      assert.ok(Math.abs(home.z-s.pos.z-.408)<.002);
+      if(seconds>=.5)assert.ok(stopped.distanceTo(s.pos)<.04);
       assert.equal(s.count,1);
       move(0,0,.12,1.2); hold(1);
       assert.ok(home.distanceTo(s.pos)<.016);
@@ -184,7 +184,6 @@ test('a spare hand cannot steal control, even when the pilot stops or briefly dr
     hold(.5,[other]);
     assert.equal(s.hand,other.id);
     assert.ok(s.pilot.equals(start));
-    assert.equal(s.profile,1);
   }
 });
 
@@ -204,7 +203,7 @@ test('a ring is an oriented opening with two faces, never a proximity trigger',(
 });
 
 test('a clean centre crossing registers more precisely than an edge pass and both count once',()=>{
-  for(const rise of [0,.098]){
+  for(const rise of [0,.107]){
     const {s,palm,tick,hold}=setup();
     let hits=0;
     for(let i=0;i<135;i++){
@@ -219,29 +218,35 @@ test('a clean centre crossing registers more precisely than an edge pass and bot
   }
 });
 
-test('three steeply separated openings per side, clear window edges and room-side rims',()=>{
+test('three starter rings, a distant arc and four room rings clear the pane in both directions',()=>{
   const vertical=new Vector3(0,1,0);
   for(const [w,h] of [[.6,.4],[1.1,.66],[2.8,1.8]]) {
     for(const z of [.47,.61,.8,1.27,1.85])for(const x of [-.12,.12]){
       const a=airspace(w,h);
       a.place(x,.22,z);
       const gates=a.gates;
-      assert.equal(gates.length,6);
-      assert.ok(gates[1].center.z<-.59);
+      assert.equal(gates.length,12);
+      assert.ok(gates.slice(0,3).every(q=>q.center.z<0 && q.center.z>-.94));
+      assert.ok(gates.slice(3,8).every(q=>q.center.z<-1));
+      assert.ok(gates[5].center.z<-2.7);
+      assert.ok(gates[9].center.x-gates[11].center.x>Math.min(w*.98,1.15));
+      assert.equal(gates.filter(q=>q.center.z>0).length,4);
       for(const g of gates) {
-        const prev=gates[(g.index+5)%6],next=gates[(g.index+1)%6];
-        assert.ok(side(prev.center,g)<0 && side(next.center,g)>0);
+        const prev=gates.at(g.index-1),next=gates[(g.index+1)%gates.length];
+        assert.ok(side(prev.center,g)<0 && side(next.center,g)>0,JSON.stringify({w,h,z,x,gate:g.index}));
         assert.ok(g.center.z<z-.35);
+        // A physically reachable ring still needs a visible opening.
+        assert.ok(Math.abs(side(a.eye,g))/a.eye.distanceTo(g.center)>.23);
         const r=new Vector3().crossVectors(vertical,g.normal).normalize();
         const up=new Vector3().crossVectors(g.normal,r);
         for(let i=0;i<48;i++) {
           const angle=i*Math.PI/24;
           const p=g.center.clone().addScaledVector(r,g.radius*1.08*Math.cos(angle))
             .addScaledVector(up,g.radius*1.08*Math.sin(angle));
-          if(g.index<3){
+          if(g.index<8){
             assert.ok(p.z<a.glass);
             p.lerp(a.eye,1-(z-a.glass)/(z-p.z));
-            assert.ok(Math.abs(p.x)<w*.5-.012 && Math.abs(p.y)<h*.5-.012);
+            assert.ok(Math.abs(p.x)<w*.5-.012 && Math.abs(p.y)<h*.5-.012,JSON.stringify({w,h,z,x,gate:g.index,p}));
           } else assert.ok(p.z>a.glass);
         }
       }
@@ -276,17 +281,16 @@ test('a lean does not tow the course or award a ring, moving too close puts flig
   assert.equal(s.count,0);
 });
 
-test('small continuous movements take Pip through all six rings in either direction at 72 and 90 Hz',()=>{
+test('continuous steering takes Pip through all twelve rings in either direction at 72 and 90 Hz',()=>{
   for(const hz of [72,90])for(const controller of [true,false]){
     for(const [width,height,z] of [[.6,.4,.65],[1.1,.66,.8],[2.8,1.8,1.41]]){
-      for(const profile of [0,1,2])for(const sign of [1,-1]){
+      for(const sign of [1,-1]){
         const g=setup({width,height,z,controller,hz});
         const {s,palm}=g;
-        s.profile=profile;
         const handStart=palm.clone();
         let depth=0,near=0, excursion=0;
-        for(let i=0;i<6;i++){
-          fly(g,sign===1?i:5-i,()=>{
+        for(let i=0;i<12;i++){
+          fly(g,sign===1?i:11-i,()=>{
             depth=Math.min(depth,s.pos.z);
             near=Math.max(near,s.pos.z);
             excursion=Math.max(excursion,palm.distanceTo(handStart));
@@ -295,12 +299,12 @@ test('small continuous movements take Pip through all six rings in either direct
           });
           assert.equal(s.direction,sign);
         }
-        assert.ok(depth<s.gates[1].center.z+.06 && near>.15 && excursion<.22,JSON.stringify({depth,near,excursion,sign,controller,width,hz,profile}));
+        assert.ok(depth<-2.4 && near>.18 && excursion<.30,JSON.stringify({depth,near,excursion,sign,controller,width,hz}));
         assert.equal(s.lap,1);
         assert.equal(s.count,0);
         assert.ok(s.events.length<=1);
         assert.equal(s.mode,'flight');
-        fly(g,sign===1?0:5);
+        fly(g,sign===1?0:11);
         assert.equal(s.count,1);
       }
     }
@@ -323,7 +327,7 @@ test('the articulated body threads the same portal and remains finite through th
   const update=makePip(group,{});
   let straddles=0, deep=0;
   const length=new Vector3();
-  for(let i=0;i<6;i++) fly(g,i,s=>{
+  for(let i=0;i<12;i++) fly(g,i,s=>{
     const chain=update(s,1/g.hz,eye);
     assert.ok(chain[0].equals(s.pos));
     if(chain[0].z>.05 && chain.at(-1).z<-.097)straddles++;
@@ -371,37 +375,33 @@ test('the controller recovers from a miss in free flight without an automatic pu
   assert.equal(s.count,1);
 });
 
-test('pinch and trigger switch the feel once per release, preserving the lap and head position',()=>{
+test('pinch and trigger let the pilot reposition without moving Pip or advancing the lap',()=>{
   for(const controller of [false,true]){
-    const g=setup({controller}),{s,hold,select,source}=g;
+    const g=setup({controller}),{s,hold,move,source}=g;
     fly(g,0);
     const parked=s.pos.clone();
-    for(const expected of [2,0,1]){
-      select();
-      assert.equal(s.profile,expected);
-      assert.deepEqual(s.events,['profile']);
-      hold(.36);
-      assert.ok(s.pos.distanceTo(parked)<.001);
-      assert.equal(s.count,1);
-    }
+    source.active=true; move(-.065,.06,.055,.43);
+    source.active=false; hold(.36);
+    assert.ok(s.pos.distanceTo(parked)<.001);
+    assert.equal(s.count,1);
     source.active=true; hold(.3); hold(.5,[]);
     source.active=false; hold(.4);
-    assert.equal(s.profile,1,'losing a pinch is not a selection');
+    assert.ok(!s.recalling && s.pos.distanceTo(parked)<.001);
     fly(g,1);
   }
 });
 
-test('the three selectable profiles give progressively more follow at the same destination',()=>{
-  const stops=[];
-  for(const profile of [0,1,2]){
-    const {s,hold,select,move}=setup();
-    while(s.profile!==profile){select();hold(.25);}
+test('a small reversal brakes and reverses promptly even after a deliberate sweep',()=>{
+  for(const hz of [72,90]){
+    const {s,move,hold}=setup({hz});
     move(.09,0,0,.4);
-    stops.push(s.pos.x);
-    hold(1);
-    assert.ok(Math.abs(s.pos.x-.184)<.002);
+    const stop=s.pos.x;
+    assert.ok(stop>.147 && stop<.17);
+    move(-.035,0,0,.13);
+    assert.ok(s.pos.x<stop-.02);
+    hold(.35);
+    assert.ok(Math.abs(s.pos.x-.107)<.009);
   }
-  assert.ok(stops[0]>stops[1]+.002 && stops[1]>stops[2]+.008);
 });
 
 test('fly above the pane, behind the player, around a shoulder and recall without scoring',()=>{
@@ -417,7 +417,6 @@ test('fly above the pane, behind the player, around a shoulder and recall withou
     assert.ok(s.pos.x>.89 && s.pos.z>s.eye.z);
     const count=s.count;
     select(.94);
-    assert.equal(s.profile,1);
     assert.ok(s.recalling);
     move(0,0,0,2.4,safe);
     assert.ok(!s.recalling && s.pos.distanceTo(home)<.001);
@@ -425,7 +424,7 @@ test('fly above the pane, behind the player, around a shoulder and recall withou
   }
 });
 
-test('a straight push reaches both kingdom rings and a straight pull protects the viewer',()=>{
+test('a straight push reaches both opening rings and a straight pull protects the viewer',()=>{
   const {s,move,hold,select}=setup();
   move(0,0,-.21,1.25);
   hold(.35);
@@ -460,9 +459,9 @@ test('room flight honours scanned limits, transforms furniture and recovers into
 });
 
 test('a fast diagonal return from either side of the room clears the window lip',()=>{
-  for(const mode of [0,1,2])for(const sign of [-1,1]){
+  for(const sign of [-1,1]){
     const {s,move,hold}=setup();
-    s.profile=mode;
+
     move(sign*.36,.26,.14); hold(.6);
     assert.ok(Math.abs(s.pos.x)>1 && s.pos.y>.7);
     move(-sign*.36,-.26,-.33,.25);
@@ -471,7 +470,7 @@ test('a fast diagonal return from either side of the room clears the window lip'
   }
 });
 
-test('a pinch pose jump freezes the head, switches once and never awards a gate',()=>{
+test('a pinch pose jump freezes the head and never awards a gate',()=>{
   const {s,source,palm,tick,hold}=setup();
   const home=s.pos.clone(),origin=palm.clone();
   source.active=true;
@@ -479,8 +478,26 @@ test('a pinch pose jump freezes the head, switches once and never awards a gate'
   tick();hold(.19);
   source.active=false;
   palm.copy(origin); tick();
-  assert.equal(s.profile,2);
+  assert.ok(!s.recalling);
   hold(.8);
   assert.ok(s.pos.distanceTo(home)<.015);
   assert.equal(s.count,0);
+});
+
+test('a start near the pull ring keeps fine adjustments gentle and still reaches both extremes',()=>{
+  const right={id:'right',hand:false,x:.24,y:0,z:.29};
+  const f=createFlight(1.1,.66),s=f.state;
+  const tick=()=>f.step(1/90,[right]);
+  tick();
+  for(let i=0;i<20;i++){right.x+=.001;right.z-=.001;tick();}
+  for(let i=0;i<45;i++)tick();
+  assert.ok(s.pilot.x>.032 && s.pilot.x<.04);
+  assert.ok(s.pilot.z<-.057 && s.pilot.z>-.07);
+  // Pull to the outer AR ring, then push back through the centre.
+  for(let i=0;i<100;i++){right.x+=.001;right.z+=.0013;tick();}
+  for(let i=0;i<45;i++)tick();
+  assert.ok(s.pilot.x>=s.gates[9].pilot.x && right.x<.375 && s.pos.z>.25);
+  for(let i=0;i<190;i++){right.x-=.12/190;right.z-=.301/190;tick();}
+  for(let i=0;i<90;i++)tick();
+  assert.ok(s.pos.z<s.gates[5].center.z && right.z>.09);
 });

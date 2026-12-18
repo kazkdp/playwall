@@ -1,10 +1,11 @@
 import { DoubleSide, Group, Mesh, PlaneGeometry, ShaderMaterial, Vector3 } from '@iwsdk/core';
+import { gateCount } from './courses.js';
 import { TAU, ease } from './flight.js';
 import { Sculpt, GOLD, GLASS, LIGHT, enamel, pane } from './sculpt.js';
 
 const axis=new Vector3(0,0,1);
 
-// Both the gold and enamel rims are round tubes. All six use the same
+// Both the gold and enamel rims are round tubes. All rings use the same
 // metre-space transform as the disk used for scoring, including its tilt.
 function rim(bright) {
   const b=new Sculpt(), p=new Vector3(),n=new Vector3();
@@ -98,7 +99,7 @@ function glimmer(uniforms) {
 
 export function gate(parent,uniforms) {
   const mat=enamel(uniforms), gold=rim(true), mint=rim(false);
-  const rings=Array.from({length:6},()=>{
+  const rings=Array.from({length:gateCount},()=>{
     const m=new Mesh(mint,mat); parent.add(m); return m;
   });
   const trim=new Group();
@@ -125,10 +126,14 @@ export function gate(parent,uniforms) {
     for(const q of s.gates) {
       const m=rings[q.index], active=q===s.hoop;
       const since=s.time-q.hit;
-      // The two push gates share a sight line. Let one resolve into
-      // the other instead of stacking two rims over Pip's face.
-      m.visible=q.index>1 || active || since<.42 ||
-        (s.hoop.index>1 && q.index===(s.direction===-1?1:0));
+      // Show the near stretch of the course, keeping the active
+      // aperture legible against a deep sky. Both starts stay visible.
+      const direction=s.direction || (s.hoop.index===0?1:-1);
+      const ahead=((q.index-s.hoop.index)*direction+gateCount)%gateCount;
+      const start=!s.direction && (q.index===0 || q.index===gateCount-1);
+      const stacked=q.index<2 && s.hoop.index<2 && !active;
+      m.visible=since<.42 || start || (ahead<=3 && !stacked);
+      if(!m.visible)continue;
       m.geometry=active?gold:mint;
       m.position.copy(q.center);
       n.copy(q.normal);

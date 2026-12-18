@@ -1,29 +1,26 @@
 import { Vector3 } from '@iwsdk/core';
+import { farDepth } from './courses.js';
 
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const alpha=(hz,dt)=>1-1/(1+2*Math.PI*hz*dt);
 const finite=p=>p && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z);
 
-// Only timing varies in Flight Lab. All three have the same neutral,
-// reach, endpoint, room limits and scoring rules.
-export const profiles=[
-  {name:'Direct', cutoff:2.45, beta:44, maxHz:22, follow:0, speed:2.45},
-  {name:'Silk', cutoff:1.65, beta:27, maxHz:14, follow:54, speed:1.68},
-  {name:'Glide', cutoff:1.5, beta:20, maxHz:10, follow:14, speed:1.46},
-];
+// Speed is capped in the steering volume, before the perspective
+// expansion. Far turns should feel as nimble as a turn near the glass.
+export const speedLimit=1.54;
 
 function point(h) {
   return h.hand && finite(h.shape?.palm) ? h.shape.palm : h;
 }
 
 // The SDK supplies the palm in wall coordinates and the discrete select
-// gesture. Flight and mode changes don't require grabbing or poking a prop.
+// gesture. Steering and recall have no grab or poke target.
 export function pilotInput() {
   const last=new Vector3(), palm=new Vector3(), filtered=new Vector3();
   const velocity=new Vector3(), delta=new Vector3();
   const sample={palm,reset:false,roll:0,id:null,controller:false,down:false,pressed:false,released:false};
   let source=null,hand=false,normal=0,joints=false,lost=0,down=false;
-  return (hands,eye,dt,profile)=>{
+  return (hands,eye,dt)=>{
     let best=-1, selected=null;
     for(const h of hands) {
       const p=point(h);
@@ -44,7 +41,7 @@ export function pilotInput() {
     const roll=Number.isFinite(tilt)?tilt:0;
     sample.down=!!(selected.active || selected.start) && !selected.end;
     // Closing the fingers can move the reported palm sharply. During
-    // selection flight is frozen, so keep the gesture alive, even when
+    // a pinch, flight is frozen, so keep the gesture alive, even when
     // the SDK switches temporarily to the grip pose.
     sample.reset=lost>0 || source!==selected.id || hand!==!!selected.hand ||
       (!down && !sample.down && (joint!==joints || last.distanceToSquared(p)>(.082+dt*2.6)**2));
@@ -56,7 +53,11 @@ export function pilotInput() {
     // Adaptive One Euro filter, with one shared cutoff to keep curves
     // intact. The small radial margin catches involuntary motion at rest.
     velocity.lerp(delta.subVectors(p,last).multiplyScalar(1/dt),alpha(1.65,dt));
-    const cutoff=Math.min(profile.maxHz,profile.cutoff+velocity.length()*profile.beta);
+    // Keep Silk's shallow response to tremor. Move towards Direct's
+    // faster tracking only during a sustained sweep.
+    const speed=velocity.length();
+    const intent=clamp((speed-.04)/.13,0,1);
+    const cutoff=Math.min(21,1.65+speed*(27+17*intent));
     filtered.lerp(p,alpha(cutoff,dt));
     last.copy(p);
     const slack=hand?.0034:.0027;
@@ -80,23 +81,33 @@ function reach(d,gain) {
   return d*gain+Math.sign(d)*ramp*3.1;
 }
 
+// If an exit pull or the glass leaves very little reach, make up
+// the shortfall in the outer sweep. Keep the first 30% at the same
+// precision for both hands. The ramp and its slope are continuous.
+function extension(d,available,extra) {
+  if(extra<=0 || d<=available*.3)return 0;
+  const x=d/available-.3;
+  return extra*(x<.4?x*x/.4:2*x-.4);
+}
+
 export function steering(width) {
   const origin=new Vector3(), anchor=new Vector3();
-  let push=0, right=0;
+  let pushRoom,rightRoom,pushExtra,rightExtra;
   function reset(palm,pilot) {
     origin.copy(palm); anchor.copy(pilot);
     // Reserve the wall's exit pull area and avoid reaching into the glass.
     // These gains are frozen at acquisition, independent of hand speed.
-    const roomRight=width*.5+.045-.22-.018-palm.x;
-    const courseRight=Math.min(.5,width*.43)*.63;
-    right=clamp((courseRight-pilot.x)/Math.max(.045,roomRight),2.12,5);
-    push=clamp((.765+pilot.z)/Math.max(.055,palm.z-.093),3.8,13);
+    rightRoom=Math.max(.045,width*.5+.045-.22-.018-palm.x);
+    pushRoom=Math.max(.055,palm.z-.099);
+    const courseRight=Math.min(.5,width*.43)*1.16;
+    rightExtra=Math.min(5*rightRoom,courseRight-pilot.x-reach(rightRoom,1.94));
+    pushExtra=Math.min(14.5*pushRoom,farDepth+.068+pilot.z-3.5*pushRoom);
   }
   function destination(palm,out) {
     out.subVectors(palm,origin);
-    out.x=reach(out.x,out.x>0?right:2.12);
-    out.y=reach(out.y,2.08);
-    out.z=out.z<0 ? out.z*push:reach(out.z,3.18);
+    out.x=reach(out.x,1.94)+extension(out.x,rightRoom,rightExtra);
+    out.y=reach(out.y,1.92);
+    out.z=out.z<0 ? out.z*3.5-extension(-out.z,pushRoom,pushExtra):reach(out.z,2.93);
     return out.add(anchor);
   }
   return {reset,destination};

@@ -5,7 +5,7 @@ import { audioOut } from '../kit.js';
 // Each sky changes the harmony, voicing, tempo and counter-melody.
 const call = [0,4,7,14,12];
 const answer = [9,7,4,2,0];
-const hoops = [0,4,7,12,16,19];
+const hoops = [0,4,7,9,12,14,16,14,9,12,16,19];
 const skies = [
   { key:0, pulse:.355, roots:[0,-3,-5,-7], lead:[0,4,7,14,12,9,7,4], color:'silk' },
   { key:-5, pulse:.464, roots:[-3,-5,-7,-3], lead:[12,9,7,4,2,4,7,0], color:'glass' },
@@ -105,16 +105,13 @@ export function song(parent,listener) {
   }
   function event(name,t,s) {
     switch(name) {
-      case 'profile':
-        for(let i=0;i<=s.profile;i++)bell(t+.085*i,[7,12,16][i],.058);
-        break;
       case 'recall': pip(t,756,407,.37); pip(t+.19,420,637); break;
       case 'hello': pip(t,392,610); pip(t+.17,593,775,.33); break;
       case 'question': pip(t,397,424,.2,.066); pip(t+.14,433,621,.34,.082); break;
       case 'ring': {
         const {contact,precision}=s.struck;
         chime?.position.copy(contact);
-        const f=freq(key+hoops[(s.count+5)%6]);
+        const f=freq(key+hoops[s.count===0?hoops.length-1:s.count-1]);
         // Soft knock and glass share the downbeat. A dead-centre pass
         // brings out the bright overtone, regardless of flight speed.
         music.gain.cancelScheduledValues(t);

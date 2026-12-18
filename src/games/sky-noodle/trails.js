@@ -34,7 +34,7 @@ function guide(s,stamp) {
   const gate=s.hoop,t=s.time,r=gate.radius;
   // In free flight leave the player just a small steering light.
   // Inside the circuit the threads and depth cues take over.
-  if(s.recalling || s.pos.distanceToSquared(gate.center)>1.44**2)return;
+  if(s.recalling || (s.pilot.z>0 && s.pilot.distanceToSquared(gate.pilot)>1.44**2))return;
   const dir=side(s.pos,gate)>0?-1:1;
   along.copy(gate.normal).multiplyScalar(dir);
   right.crossVectors(vertical,along).normalize();
@@ -93,6 +93,16 @@ export function lights(s,stamp) {
       q.copy(s.palm); q.y+=.022; q.z=Math.min(q.z,s.ceiling+.016);
       const w=.018+.046*(1-(1-age)**2);
       stamp(q,w,w,0,5,cream,(1-ease(age))*(.65+.32*s.struck.precision));
+    }
+  }
+  if(s.hand && s.press>0){
+    // Fill the circle as the player holds for recall. A short hold
+    // simply lets them shift the steering hand to a comfortable spot.
+    for(let i=0;i<24;i++){
+      const a=i*TAU/24;
+      p.copy(s.palm); p.y+=.066+.037*Math.cos(a); p.x+=.037*Math.sin(a);
+      const lit=i/24<s.press;
+      stamp(p,lit?.009:.005,lit?.009:.005,t,0,lit?gold:ice,lit?1:.55);
     }
   }
   if(s.hand && s.press===0){

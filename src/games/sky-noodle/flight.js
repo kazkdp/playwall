@@ -1,6 +1,6 @@
 import { Vector3 } from '@iwsdk/core';
 import { airspace, passes, side, start } from './courses.js';
-import { pilotInput, steering, profiles } from './steering.js';
+import { pilotInput, steering, speedLimit } from './steering.js';
 import { playground, protect } from './room.js';
 
 export const TAU=2*Math.PI;
@@ -15,13 +15,13 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
   const input=pilotInput(), steer=steering(width), room=playground(width,height,space);
   const fallback={x0:-width*.5-1.5,x1:width*.5+1.5,z1:3.5,floorY:-1.4,ceilY:1.2};
   const eye=new Vector3(0,.22,.8), prev=new Vector3(), delta=new Vector3();
-  const command=new Vector3(), waypoint=new Vector3();
+  const command=new Vector3(), waypoint=new Vector3(), nextPilot=new Vector3();
   let press=0, armed=false, rebase=0;
   const pos=space.toWorld(start,new Vector3()), vel=new Vector3();
   const events=[];
   const s={
     mode:'idle',time:0,phase:0, hand:null, palm:new Vector3(), pilot:start.clone(),
-    profile:1,controller:false,press:0,recalling:false,switched:-10,
+    controller:false,press:0,recalling:false,
     pos,vel,scale,eye,aim:pos.clone(),ceiling:fallback.z1, gates,hoop:gates[0],direction:0,count:0,lap:0,
     events,struck:null,alignment:0,flash:0,sky:visit%4,growth:0,size:.84,tilt:0,opening:0,blink:0,
     joy:0,wave:0,sneeze:0,paddle:0,still:1,search:0,ink:0,
@@ -66,8 +66,8 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
       anchor();
       return;
     }
-    // Pinch or trigger is a clutch. Freeze the head before the hand
-    // closes. Release to compare the next feel, or hold to call Pip home.
+    // A pinch or trigger holds Pip while the player repositions their
+    // hand. A longer hold calls him home without changing the course.
     if(control.pressed && !s.recalling) {
       press=0; armed=true;
     }
@@ -78,10 +78,6 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
       }
     }
     if(control.released){
-      if(armed){
-        s.profile=(s.profile+1)%profiles.length;
-        s.switched=s.time; events.push('profile');
-      }
       armed=false; s.press=0;
       // Allow the fingers to open before taking the new reference.
       rebase=s.time+.105;
@@ -91,20 +87,24 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
       if(!control.down && s.time>=rebase){anchor();rebase=0;}
       return;
     }
-    const profile=profiles[s.profile];
     if(s.recalling)space.toWorld(start,s.aim);
     else room.target(steer.destination(control.palm,command),s.aim,area);
     prev.copy(pos);
     room.route(pos,s.aim,waypoint,eye,s.recalling);
-    const follow=s.recalling || !profile.follow?1:damp(profile.follow,dt);
-    const limit=s.recalling?1.9:profile.speed;
-    delta.subVectors(waypoint,pos).multiplyScalar(follow).clampLength(0,limit*dt);
-    pos.add(delta);
-    if(pos.distanceToSquared(waypoint)<1e-10)pos.copy(waypoint);
+    // Follow in pilot coordinates. In the deep sky, measuring the cap
+    // in world metres would leave Pip catching up long after a turn.
+    space.toPilot(waypoint,nextPilot);
+    const limit=s.recalling?1.9:speedLimit;
+    const step=delta.subVectors(nextPilot,s.pilot);
+    const follow=s.recalling?1:damp(86+65*clamp(step.length()/.055,0,1),dt);
+    step.multiplyScalar(follow).clampLength(0,limit*dt);
+    s.pilot.add(step);
+    if(s.pilot.distanceToSquared(nextPilot)<1e-10)s.pilot.copy(nextPilot);
+    space.toWorld(s.pilot,pos);
     const guarded=protect(pos,eye);
-    space.toPilot(pos,s.pilot);
+    if(guarded)space.toPilot(pos,s.pilot);
     delta.subVectors(pos,prev);
-    vel.lerp(delta.multiplyScalar(1/dt),damp(22,dt));
+    vel.lerp(delta.multiplyScalar(1/dt).clampLength(0,2.55),damp(22,dt));
     if(s.recalling){
       if(pos.distanceToSquared(s.aim)<1e-8){
         s.recalling=false; anchor(); wake=s.time; acceptedAt=s.time;
@@ -146,10 +146,10 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
     s.tilt+=(bank+.125*s.still*Math.sin(t*2.68)-s.tilt)*damp(7,dt);
     s.wind+=(clamp(speed/1.23,0,1)-s.wind)*damp(7,dt);
     s.ink=.32+.58*s.wind+.10*s.flash;
-    s.growth+=((s.count+.9*s.celebration*6)-s.growth)*damp(3.15,dt);
+    s.growth+=(6*(s.count/gates.length+.9*s.celebration)-s.growth)*damp(3.15,dt);
     s.royal=Math.max(.67*s.celebration,.09*s.growth);
     const distance=eye.distanceTo(pos);
-    s.size+=(clamp(.55+.36*distance,.66,1.32)+s.growth*.011-s.size)*damp(10,dt);
+    s.size+=(clamp(.55+.36*distance,.66,1.93)+s.growth*.011-s.size)*damp(10,dt);
   }
 
   function step(deltaTime,hands=[],touches=[],eyeZ=.8,eyeX=0,eyeY=.22,area=fallback) {
@@ -164,7 +164,7 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
     s.celebration=Math.max(0,s.celebration-dt*.35);
     if(s.time>=sneezeAt){ s.sneeze=1; sneezeAt=Infinity; events.push('sneeze'); }
     s.ceiling=area.z1;
-    const control=input(valid && eye.z>.46?hands:[],eye,dt,profiles[s.profile]);
+    const control=input(valid && eye.z>.46?hands:[],eye,dt);
     s.hand=control?.id??null;
     s.lost=control?0:s.lost+dt;
     if(control){
@@ -185,7 +185,10 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
     // If the viewer leans into the course, shorten just the room end.
     // Reprojection and hand reacquisition must never count as a pass.
     const changed=space.fit(eye.z);
-    if(protect(pos,eye) && control)control.reset=true;
+    if(protect(pos,eye)){
+      space.toPilot(pos,s.pilot);
+      if(control)control.reset=true;
+    }
     if(control) fly(dt,control,area,changed);
     else { vel.setScalar(0); s.aim.copy(pos); }
     expression(dt,control);
