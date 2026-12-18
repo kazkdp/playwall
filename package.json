@@ -1,0 +1,8 @@
+{
+  "name": "playwall-jelly-creatures",
+  "private": true,
+  "type": "module",
+  "exports": "./index.js",
+  "peerDependencies": { "three": ">=0.185.0 <0.186.0" },
+  "scripts": { "test": "node --test *.test.js" }
+}
