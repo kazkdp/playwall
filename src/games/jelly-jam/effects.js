@@ -1,5 +1,22 @@
+import { PositionalAudio } from '@iwsdk/core';
+import { audioOut } from '../kit.js';
+
 // Short one-shots only. There is no sustained note, playback or backing track.
-export function effects({ctx,noise,outputs,master}) {
+export function effects(listener,stage) {
+  const shared=audioOut();
+  if(!shared)return null;
+  const ears=listener?.();
+  const spatial=ears?.context?.state==='running';
+  const ctx=spatial?ears.context:shared.ctx;
+  const noise=shared.noise;
+  const source=spatial?new PositionalAudio(ears):null;
+  const master=spatial?ctx.createGain():shared.master;
+  if(source) {
+    source.setRefDistance(.85);
+    source.setVolume(.52);
+    source.setNodeSource(master);
+    stage.add(source);
+  }
   const live=new Set();
   function pop(i,hz,end,duration,volume,delay=0,air=false) {
     if (live.size>=24) return;
@@ -18,7 +35,7 @@ export function effects({ctx,noise,outputs,master}) {
       src.frequency.exponentialRampToValueAtTime(end,at+duration*.66);
       src.connect(amp);
     }
-    amp.connect(outputs?.[i] ?? master);
+    amp.connect(master);
     amp.gain.setValueAtTime(.0001,at);
     amp.gain.linearRampToValueAtTime(volume,at+.009);
     amp.gain.exponentialRampToValueAtTime(.0001,at+duration);
@@ -27,41 +44,42 @@ export function effects({ctx,noise,outputs,master}) {
     src.start(at);
     src.stop(at+duration+.01);
   }
+  function play(kind) {
+    if(kind==='snatch') {
+      pop(1,390,780,.127,.10);pop(1,480,1060,.162,.086,.136);
+    }
+    if(kind==='press')pop(0,303,87,.153,.17);
+    if(kind==='grip')pop(1,120,618,.26,.091);
+    if(kind==='split') {
+      pop(0,648,68,.302,.19);
+      for(let j=0;j<5;j++)pop(1,270+j*81,1030+j*152,.154,.081,.055*j);
+    }
+    if(kind==='pop')pop(1,890,322,.122,.113);
+    if(kind==='stolen') {
+      for(const delay of [.24,.4]) {
+        pop(1,1280,0,.146,.154,delay,true);
+        pop(0,198,91,.16,.105,delay);
+      }
+    }
+    if(kind==='blocked'||kind==='rescued'||kind==='caught') {
+      pop(1,208,618,.236,.13);
+      pop(1,980,974,.32,.085,.197);
+    }
+    if(kind==='bell') {
+      pop(1,850,850,.57,.11);
+      pop(1,1275,1275,.85,.074,.138);
+    }
+    if(kind==='laugh')for(let i=0;i<4;i++)pop(1,630-i*35,270,.132,.128,i*.145);
+  }
   return {
-    bounce(i,perfect,giant) {
-      const f=[90,201,372][i]*(giant ? .72 : 1);
-      pop(i,f,2.65*f,.28,.14,.055);
-      pop(i,2.3*f,1.6*f,.19,.074,.162);
-      if (perfect) pop(i,1350,1880,.24,.077,.215);
-    },
-    chime(kind,i=1) {
-      if (kind==='glass') {
-        pop(i,1230,2290,.132,.038);
-        pop(i,1890,0,.19,.032,0,true);
-      }
-      if (kind==='pass') pop(1,388,890,.274,.113);
-      if (kind==='boost') pop(2,314,1800,.339,.105);
-      if (kind==='pad') {
-        pop(2,616+i*220,211,.102,.107);
-        pop(2,260+i*122,758,.16,.057,.056);
-      }
-      if (kind==='seat' && i===1) {
-        pop(1,800,697,.22,.064);
-        pop(1,812,734,.29,.083,.175);
-        pop(1,1540,0,.26,.045,.16,true);
-      }
-      if (kind==='sneeze') pop(0,1920,0,.28,.16,0,true);
-      if (kind==='seat' || kind==='win') {
-        pop(1,640,890,.21,.088);
-        pop(2,850,1260,.22,.07,.098);
-      }
-      if (kind==='win') {
-        for(let i=0;i<12;i++) pop(i%3,1120+i*102,0,.14,.073,i*.076,true);
-      }
-    },
-    hush() {
-      for (const src of live) src.stop();
+    play,
+    update(s){source?.position.copy(s.body);},
+    dispose() {
+      for(const src of live)src.stop();
       live.clear();
+      if(source) {
+        source.disconnect();master.disconnect();source.removeFromParent();
+      }
     },
   };
 }

@@ -1,109 +1,158 @@
 import {
-  Mesh, ShaderMaterial, Shape, ExtrudeGeometry, LatheGeometry, Path, Vector3,
+  MeshBasicMaterial, TorusGeometry, Object3D, InstancedMesh, Color, SphereGeometry,
 } from '@iwsdk/core';
-import { vertex, finish } from './sugar.js';
-const lamps = `
-  vec3 lamp(float i) {
-    return i < -.5 ? vec3(.88,.15,1.) : (i > .5 ? vec3(1.,.56,.04) : vec3(.05,.96,1.));
-  }
-`;
+import { canvasTex } from '../kit.js';
+import { clamp, smooth } from './heist.js';
+import { bakeryModel } from './candy.js';
+import { panel, shop, signs } from './signs.js';
 
-function shelf(stage, chorus, clock, voices) {
-  const s = new Shape(), x = 1.62, z = .512, r = .33;
-  s.moveTo(-x+r,-z);
-  s.lineTo(x-r,-z);
-  s.absarc(x-r,-z+r,r,-Math.PI/2,0);
-  s.lineTo(x,z-r);
-  s.absarc(x-r,z-r,r,0,Math.PI/2);
-  s.lineTo(-x+r,z);
-  s.absarc(-x+r,z-r,r,Math.PI/2,Math.PI);
-  s.lineTo(-x,-z+r);
-  s.absarc(-x+r,-z+r,r,Math.PI,Math.PI*1.5);
-  const base = new ExtrudeGeometry(s, { depth:.095, bevelThickness:.016, bevelSize:.016,
-    bevelSegments:4, curveSegments:10 }).rotateX(-Math.PI/2);
-  const brass = new ShaderMaterial({ uniforms:{chorus, time:clock, voices}, vertexShader:vertex, fragmentShader:`
-    varying vec3 p, n, view;
-    uniform float chorus, time;
-    uniform vec3 voices;
-    ${lamps}
-    void main() {
-      vec3 N=normalize(n), R=reflect(-normalize(view),N);
-      float f=.55+.27*cos(9.*R.x+1.)+.17*sin(R.x*21.+2.)+.08*sin(R.x*41.);
-      vec3 c=mix(vec3(.55,.16,.036),vec3(1.18,.81,.29),f);
-      c+=vec3(.33,.36,.44)*smoothstep(.74,.93,f);
-      c+=vec3(.85,.65,.42)*(smoothstep(.092,.111,p.y)+1.-smoothstep(-.012,.0,p.y));
-      float glint = abs(p.y-.047+.016*sin(8.*p.x-7.*time));
-      c+=vec3(.76,.51,.21)*chorus*exp(-glint*154.);
-      if(p.y>.1108){
-        vec2 d=vec2(p.x-clamp(floor(p.x+.5),-1.,1.),p.z);
-        vec3 reflected=mix(lamp(-1.),lamp(0.),smoothstep(-.8,-.2,p.x));
-        reflected=mix(reflected,lamp(1.),smoothstep(.2,.8,p.x));
-        c=vec3(.18,.061,.21)+reflected*(.31+.45*exp(-abs(length(d)-.416)*11.));
-        vec3 dx=p.x-vec3(-1.,0.,1.)+.21*R.x;
-        float pool=dot(voices,exp(-dx*dx*13.));
-        c+=pool*reflected*(.18+.32*exp(-abs(R.y-.19)*21.));
-        c+=vec3(1.,.61,.41)*smoothstep(.496,.511,abs(p.z));
-      }
-      ${finish}
-    }` });
-  const platform = new Mesh(base,brass);
-  platform.position.y = -.175;
-  stage.add(platform);
-}
+const vanilla=0xffeecc, cider=0xeb8c37, pink=0xff3967, teal=0x037571;
+const hundreds=[0xffee93,0xffffff,0x4affea,0x913deb,0xff9c08,0xff1346];
 
-function plinth(stage, index) {
-  const profile = new Path();
-  profile.moveTo(0,-.065);
-  profile.lineTo(.435,-.065);
-  profile.bezierCurveTo(.469,-.065,.469,0,.433,0);
-  profile.lineTo(0,0);
-  const mat = new ShaderMaterial({
-    uniforms: { index: { value: index-1 }, energy: { value: 0 },
-      hint:{value:0}, lift: { value: 0 }, spread: { value: 1 } },
-    vertexShader:vertex, fragmentShader:`
-      varying vec3 p, n, view;
-      uniform float index, energy, lift, spread, hint;
-      ${lamps}
-      void main() {
-        float r=length(p.xz);
-        vec3 light=lamp(index);
-        float edge=smoothstep(.12,.413,r);
-        float band=exp(-abs(p.y+.011)*95.);
-        vec3 c=mix(light*.5,light,edge)+vec3(.14,.055,.08);
-        vec2 feet=vec2(abs(p.x),p.z)/spread-vec2(.225,.19);
-        float contact=dot(feet,feet);
-        float shadow=.73*exp(-105.*contact/(1.+lift*7.))+.7*exp(-r*r*14./spread);
-        c*=1.-min(.91,shadow)*exp(-6.*lift);
-        c+=vec3(.38,.34,.31)*band;
-        c+=energy*(light*.27+vec3(.16))*edge;
-        c+=vec3(.4,.37,.32)*exp(-abs(r-.402)*98.);
-        c=mix(c,vec3(1.,.875,.285),hint*.74);
-        c+=vec3(.24,.24,.16)*hint*exp(-59.*abs(r-.375));
-        c*=.75+.25*smoothstep(-.061,-.032,p.y);
-        ${finish}
-      }`,
-  });
-  const pad = new Mesh(new LatheGeometry(profile.getPoints(9),64),mat);
-  pad.position.x = index-1;
-  stage.add(pad);
-  return mat.uniforms;
-}
-
-export function platform(stage) {
-  const voices={value:new Vector3()}, chorus={value:0}, clock={value:0};
-  shelf(stage,chorus,clock,voices);
-  const pads = [0,1,2].map(i => plinth(stage,i));
-  return (t, players, show) => {
-    clock.value=t;
-    chorus.value = Math.max(show.blend,show.energy,show.buildup*.85);
-    for (let i=0; i<3; i++) {
-      const p = players[i];
-      const hint=show.hint===i ? show.glow : 0;
-      pads[i].hint.value=hint;
-      voices.value.setComponent(i,p.song+p.release*.34+hint*.8);
-      pads[i].energy.value = Math.max(p.song, p.near*.56) + chorus.value*.17 + show.beat*.12;
-      pads[i].lift.value = p.hop;
-      pads[i].spread.value = 1+.2*p.squish+.15*p.melt;
+function stall(stage,model) {
+  shop(stage);
+  model(stage,({box,rod,ball,bulb,drum})=>{
+    box(0,-.231,.142,3.83,.38,1.326,0xa34037);
+    box(0,-.208,.806,3.84,.345,.067,teal);
+    box(0,-.041,.156,3.97,.079,1.366,0xf1984f);
+    for(const y of [-.395,-.033])rod(-1.955,y,.838,1.955,y,.838,.037,cider);
+    for(const side of [-1,1]) {
+      const x=side*1.824;
+      rod(x,0,-.39,x,1.885,-.39,.065,0x86233a);
+      for(const y of [.073,1.553])drum(x,y,-.39,.088,.088,.13,cider);
+      ball(side*1.863,-.202,.849,.051,.051,.023,vanilla);
     }
+    box(0,1.869,-.334,3.922,.091,.275,cider);
+    const w=3.96/13;
+    for(let j=0;j<13;j++) {
+      const x=(j-6)*w, col=j%2?vanilla:pink;
+      box(x,1.785,-.228,w+.001,.194,.511,col);
+      ball(x,1.692,.019,w*.51,.122,.057,col);
+      bulb(x,1.684,.073,.02,vanilla);
+    }
+  });
+  const mat=canvasTex(1024,352,(g,w,h)=>{
+    g.fillStyle='#ffedcd';g.fillRect(0,0,w,h);
+    g.fillStyle='#fd835b48';
+    for(let x=0;x<w;x+=64)g.fillRect(x,0,32,h);
+    for(let y=0;y<h;y+=64)g.fillRect(0,y,w,32);
+    g.fillStyle='#f49a68';g.fillRect(0,h-10,w,6);
+  });
+  panel(stage,mat,3.90,1.323,0,.002,.159).rotation.x=-Math.PI/2;
+}
+
+function pastry(stage,model) {
+  const plate=model(stage,({drum,add})=>{
+    drum(0,.037,0,.38,.299,.067,0x52bcb4,0,48);
+    drum(0,.068,0,.359,.367,.019,vanilla,0,48);
+    for(const [r,c] of [[.363,0x0f898b],[.32,cider]]) {
+      add(new TorusGeometry(r,.012,7,52).rotateX(-Math.PI/2),0,.077,0,c);
+    }
+  });
+  const ring=model(stage,({add,rod})=>{
+    add(new TorusGeometry(.184,.096,20,64).scale(1,1,.88),0,0,0,0xcf671c);
+    // The pink glaze droops over both rims. Keep the opening clear so
+    // the carrier can be spotted through it when Pip runs off.
+    const icing=new TorusGeometry(.184,.101,16,72);
+    const {position:p,uv}=icing.attributes;
+    for(let i=0;i<p.count;i++){
+      const a=uv.getX(i)*Math.PI*2;
+      const drip=.13+.96*Math.pow(.5+.5*Math.sin(a*11+1.5*Math.sin(a*3)),5);
+      const phi=(Math.PI+drip+.31)*uv.getY(i)-drip;
+      const r=.184+.101*Math.cos(phi);
+      p.setXYZ(i,r*Math.cos(a),r*Math.sin(a),.089*Math.sin(phi));
+    }
+    icing.computeVertexNormals();add(icing,0,0,.014,0xf92c73);
+    for(let i=0;i<51;i++) {
+      const a=i*2.4, r=.186+.058*Math.sin(i*91.93);
+      const x=Math.cos(a)*r,y=Math.sin(a)*r,z=.106-.018*Math.sin(i*91.93)**2;
+      const dx=.016*Math.cos(i*3.7),dy=.016*Math.sin(i*3.7);
+      rod(x-dx,y-dy,z,x+dx,y+dy,z,.0086,hundreds[i%6],0,7);
+    }
+  });
+  return s=>{
+    plate.position.set(s.plate,0,.483);
+    const scatter=s.phase==='scatter';
+    const result=s.phase==='result';
+    const eat=s.outcome==='stolen'&&(result||s.phase==='cheer');
+    const shrink=eat?(s.phase==='cheer'?0:1-smooth((s.age-.237)/.17)):1;
+    const tiny=scatter?smooth(s.age/.46):result&&s.carrierHit?1-smooth(s.age/.38):0;
+    const held=s.carrying?(s.phase==='loot'?smooth(s.age/.245):1):result?1-smooth(s.age/.43):0;
+    ring.visible=shrink>0;
+    ring.position.copy(s.dough);
+    ring.rotation.set(-.98+.78*held,held*.13*Math.sin(s.time*7),held*.31*Math.sin(s.time*9));
+    ring.scale.setScalar(shrink*(1-.254*tiny));
   };
+}
+
+function shadows(stage) {
+  const map=canvasTex(128,128,(g)=>{
+    const grad=g.createRadialGradient(64,64,0,64,64,64);
+    grad.addColorStop(0,'#572939a8');grad.addColorStop(.5,'#56233c71');grad.addColorStop(1,'#63233300');
+    g.fillStyle=grad;g.fillRect(0,0,128,128);
+  });
+  const all=Array.from({length:7},()=>{
+    const m=panel(stage,map,1.01,.69,0,.008,0);
+    m.rotation.x=-Math.PI/2;m.material.depthWrite=false;return m;
+  });
+  return s=>{
+    const small=s.phase==='scatter';
+    all.forEach((m,i)=>{
+      m.visible=i===0||(i===1?!small:small);
+      if(!m.visible)return;
+      const p=i===0?{x:s.plate,y:.41,z:.475}:i===1?s.body:s.babies[i-2];
+      const r=i>1 ? .448:1;
+      m.position.set(p.x,.007,Math.min(.81-.33*r,p.z));
+      m.scale.setScalar(r);
+      m.material.opacity=clamp(1-(p.y-r*.41)*1.48,.12,1);
+    });
+  };
+}
+
+function crumbs(stage) {
+  const bits=new InstancedMesh(new SphereGeometry(1,7,4),new MeshBasicMaterial({toneMapped:false}),42);
+  bits.frustumCulled=false;
+  stage.add(bits);
+  const dot=new Object3D();
+  let last=-1,from;
+  function draw(s) {
+    const end=s.phase==='cheer',eat=s.outcome==='stolen';
+    const t=s.time-s.stamp-(s.event==='stolen' ? .305:0);
+    const duration=end?1.69:.62;
+    bits.visible=t>=0&&t<duration&&(end||s.phase==='result'||s.phase==='scatter');
+    if(!bits.visible)return;
+    if(last!==s.stamp){
+      last=s.stamp;
+      from={...(s.event==='split'?s.babies[2]:s.body)};
+      for(let i=0;i<42;i++)bits.setColorAt(i,new Color(
+        !end&&eat?i%2?pink:cider:hundreds[i%6]));
+      bits.instanceColor.needsUpdate=true;
+    }
+    for(let i=0;i<42;i++) {
+      const a=i*2.4,u=t/duration;
+      const f=end?(u+i*.31)%1:u;
+      const r=(.43+.45*(i%7)/7)*f;
+      dot.position.set(end?1.71*Math.sin(a):from.x+Math.cos(a)*r,
+        end?1.78-1.72*f:from.y+(2.1+.78*Math.sin(a))*f-3.1*f*f,
+        end ? .48+.25*Math.cos(a):from.z+.26+.25*Math.sin(a)*f);
+      dot.rotation.set(a+7*f,a*4+f,9*f+a);
+      const k=.022*Math.sin(Math.PI*f)*Number(dot.position.y>.025);
+      dot.scale.set(k,k*1.9,k);
+      dot.updateMatrix();bits.setMatrixAt(i,dot.matrix);
+    }
+    bits.instanceMatrix.needsUpdate=true;
+  }
+  draw.dispose=()=>bits.dispose();
+  return draw;
+}
+
+export function bakery(stage) {
+  const model=bakeryModel();
+  stall(stage,model);
+  const dough=pastry(stage,model),shadow=shadows(stage),score=signs(stage),spray=crumbs(stage);
+  function draw(state) {
+    dough(state);shadow(state);score(state);spray(state);
+  }
+  draw.dispose=spray.dispose;
+  return draw;
 }

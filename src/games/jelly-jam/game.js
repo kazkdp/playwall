@@ -1,47 +1,11 @@
-import { Group, Matrix4, NoBlending, Vector3 } from '@iwsdk/core';
-import { stageDive, stageLayout } from './dive.js';
-import { extendTarget } from './dive-input.js';
-import { passengers } from './passengers.js';
-import { signs } from './signs.js';
-import { touches } from './hands.js';
-import { ensemble } from './ensemble.js';
-import { singer } from './singers.js';
-import { parkWindow } from './window.js';
-import { park } from './park.js';
-import { platform } from './stage.js';
-import { stageSound } from './spatial.js';
-
-// PlayWall already supplies the index and palm. The remaining joints
-// come from the same IWSDK hand frame, relative to the grip, and only for
-// sides PlayWall marked tracked and clear of the pull ring.
-function extraTips(world,group) {
-  const inverse = new Matrix4(), local = new Matrix4();
-  const pool = Array.from({length:8},()=>new Vector3()), fingers=[];
-  return hands => {
-    fingers.length=0;
-    if (!hands.some(h=>h.hand && h.shape)) return fingers;
-    inverse.copy(group.matrixWorld).invert();
-    for (const hand of hands) {
-      if (!hand.hand || !hand.shape) continue;
-      const adapter=world?.input?.xr?.visualAdapters?.hand?.[hand.id];
-      const grip=world?.player?.gripSpaces?.[hand.id];
-      const joints=adapter?.jointTransforms;
-      if (!grip || !joints || !adapter.jointSpaces?.length) continue;
-      local.multiplyMatrices(inverse,grip.matrixWorld);
-      adapter.jointSpaces.forEach(({jointName},i)=>{
-        if (jointName==='index-finger-tip' || !jointName.endsWith('-tip')) return;
-        const q=pool[fingers.length];
-        if (!q) return;
-        q.fromArray(joints,16*i+12);
-        if (!Number.isFinite(q.lengthSq()) || q.lengthSq()<.00001) return;
-        q.applyMatrix4(local);
-        q.id=hand.id;
-        fingers.push(q);
-      });
-    }
-    return fingers;
-  };
-}
+import {
+  Group, Mesh, MeshBasicMaterial, NoBlending, PokeInteractable, Pressed, SphereGeometry, Vector3,
+} from '@iwsdk/core';
+import { heist, counterLayout } from './heist.js';
+import { readHands } from './hands.js';
+import { cast } from './pip.js';
+import { bakery } from './stage.js';
+import { effects } from './effects.js';
 
 // Reuse IWSDK's own inset skinned hand and skinning shader. A transparent
 // black pass clears only the visible hand pixels for Quest passthrough.
@@ -78,52 +42,53 @@ function realHands(world) {
   };
 }
 
-export default {
-  create({ PW, PH, group, world, head, listener, room }) {
-    room?.setPortal(false);
-    const eye = head && group.worldToLocal(head.getWorldPosition(new Vector3()));
-    const layout = stageLayout(PW,PH,eye?.y,room?.glassZ);
-    const { x, y, z, s } = layout;
-    const stage = new Group();
-    stage.position.set(x,y,z);
-    stage.scale.setScalar(s);
-    group.add(stage);
-    const lights=platform(stage);
-    const window=parkWindow(group,layout,PW,PH);
-    const animateRides=park(window.inside);
-    const passthrough=realHands(world), read=touches(layout);
-    const dive=stageDive(), signsOnStage=signs(stage);
-    const band=ensemble(layout,dive.state), animateBabies=passengers(window,layout);
-    window.seal();
-    const fingers = extraTips(world,group);
-    const { players } = band.state;
-    const poses = players.map((p,i) => singer(stage,i));
-    let sound;
+// The invisible SDK contact surface follows the simulation independently
+// of the squash animation. Palm blocks and late grabs also work when a
+// player begins inside the surface and no new poke edge is generated.
+function pokeTarget(world,stage) {
+  const proxy=new Mesh(new SphereGeometry(.414,12,8),new MeshBasicMaterial());
+  proxy.material.visible=false;
+  const entity=world?.createTransformEntity(proxy,{persistent:true}).addComponent(PokeInteractable);
+  stage.add(proxy);
+  return {
+    pressed:()=>!!entity?.hasComponent(Pressed),
+    move(s) {
+      if(s.phase==='scatter'||s.phase==='result'||s.phase==='cheer')proxy.position.set(0,-100,0);
+      else proxy.position.copy(s.body);
+    },
+    dispose(){entity?.dispose();proxy.geometry.dispose();proxy.material.dispose();},
+  };
+}
 
+export default {
+  create({PW,PH,group,world,head,listener,room}) {
+    room?.setPortal(false);
+    const eye=head&&group.worldToLocal(head.getWorldPosition(new Vector3()));
+    const layout=counterLayout(PW,PH,eye?.y,room?.glassZ);
+    const stage=new Group();
+    stage.position.set(layout.x,layout.y,layout.z);
+    stage.scale.setScalar(layout.s);
+    group.add(stage);
+    const shop=bakery(stage),draw=cast(stage),read=readHands(layout);
+    const proxy=pokeTarget(world,stage),passthrough=realHands(world);
+    let sound;
+    const {state,step}=heist(layout,kind=>sound?.play(kind));
+    proxy.move(state);
+    draw(state,0);
+    shop(state);
     return {
-      state:band.state,
-      update(dt, time, tips, hands) {
-        if (!sound) {
-          sound = stageSound(listener,stage,players);
-          band.state.spatial = !!sound?.spatial;
-        }
+      state,
+      update(dt,time,tips,hands) {
+        sound??=effects(listener,stage);
         passthrough.update();
-        const control=read(dt,tips,hands,fingers(hands));
-        extendTarget(control,layout,dive.state,tips,hands);
-        dive.step(dt,control.pressed,sound);
-        const t = band.update(dt,control.pressed,tips);
-        sound?.update?.();
-        players.forEach((p,i) => poses[i](t,p,band.state,dt));
-        lights(t,players,band.state);
-        signsOnStage(t,dive.state);
-        animateRides(t,dive.state);
-        animateBabies(t,dive.state,players,sound);
+        step(dt,read(tips,hands,proxy.pressed(),state.body));
+        proxy.move(state);
+        draw(state,dt);
+        shop(state);
+        sound?.update(state);
       },
       dispose() {
-        animateRides.dispose();
-        animateBabies.dispose();
-        sound?.dispose();
-        passthrough.dispose();
+        proxy.dispose();shop.dispose();sound?.dispose();passthrough.dispose();
       },
     };
   },

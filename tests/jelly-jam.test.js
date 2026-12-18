@@ -1,149 +1,185 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { placement, contacts, spring, tops } from '../src/games/jelly-jam/play.js';
-import { touches } from '../src/games/jelly-jam/hands.js';
+import { heist, counterLayout, point, distance } from '../src/games/jelly-jam/heist.js';
+import { readHands } from '../src/games/jelly-jam/hands.js';
 
-const layout = placement(1.1,.66);
-const at = (i,h,d=0) => ({
-  x:layout.x + (i-1)*layout.s, y:layout.y + h*layout.s, z:layout.z + d*layout.s,
-});
-const tip = (i,h,d,id='right') => {
-  const p = at(i,h,d);
-  return { id, x:p.x, y:p.y, d:p.z };
-};
-
-test('singers stay in front of the glass and their centres stay clear of the exit ring', () => {
-  for (const w of [.6,.78,1.1,2.8]) for (const h of [.4,.66,1.8]) for (const eye of [-.4,.24,.6]) {
-    const {x,y,z,s} = placement(w,h,eye);
-    assert.ok(z-.4*s > 0);
-    assert.ok(w*.5+.045-(x+s) > .22);
-    assert.ok(y-.19*s >= -h*.5 && y+1.32*s < h*.5);
-  }
-});
-
-test('a continuous press bends deeper and then releases even if tracking vanishes', () => {
-  const read = contacts(layout);
-  const tap = read(.016,[tip(2,.84,0)],[])[2];
-  assert.ok(tap && tap.depth<.1);
-  const pressed = read(.016,[tip(2,.44,.1)],[])[2];
-  assert.ok(pressed.depth>.85 && pressed.down);
-  assert.ok(read(.016,[],[])[2]);
-  assert.equal(read(.032,[],[])[2],null);
-  assert.equal(read(.016,[tip(2,.5,2)],[])[2],null);
-});
-
-test('front poke uses travel into the jelly instead of press speed', () => {
-  const read=contacts(layout);
-  const first=read(.016,[tip(0,.47,.345)],[])[0];
-  assert.equal(first.down,false);
-  assert.ok(first.depth<.08);
-  assert.ok(read(.016,[tip(0,.47,.08)],[])[0].depth>.6);
-});
-
-test('palms can touch two jellies and a steady hold buzzes once', () => {
-  const read=contacts(layout);
-  let buzzes=0;
-  const hands=['left','right'].map((id,i)=>({
-    id, hand:true, shape:{ palm:at(i*2,.69) }, buzz:()=>{buzzes++;},
-  }));
-  for (let f=0;f<20;f++) {
-    const hits=read(.016,[tip(1,.8,.1,'left')],hands);
-    assert.deepEqual(hits.map(Boolean),[true,false,true]);
-  }
-  assert.equal(buzzes,2);
-});
-
-test('the hat and curl respond to light taps above the main bodies', () => {
-  for (const i of [0,1]) {
-    assert.equal(contacts(layout)(.02,[tip(i,tops[i]+.12,0)],[])[i].depth,0);
-  }
-});
-
-test('controller ray requires an active trigger and cannot aim backwards', () => {
-  const read=contacts(layout);
-  const h={id:'left',hand:false,...at(1,.6,2),dir:{x:0,y:0,z:-1}};
-  assert.equal(read(.05,[],[h])[1],null);
-  h.active=true;
-  assert.ok(read(.05,[],[h])[1].remote);
-  h.dir.z=1;
-  assert.equal(read(.05,[],[h])[1],null);
-});
-
-test('a full press springs back to rest at both short and long frame times', () => {
-  for(const dt of [1/90,.05]) {
-    const p={squish:0,speed:0};
-    for(let t=0;t<.6;t+=dt) spring(p,1,dt);
-    assert.ok(p.squish>.99);
-    let min=0;
-    for(let t=0;t<1.2;t+=dt) { spring(p,0,dt); min=Math.min(min,p.squish); }
-    assert.ok(min<-.1 && min>=-.36);
-    assert.ok(Math.abs(p.squish)<.001);
-  }
-});
-
-test('a palm can slide between singers on a small wall without chatter at the midpoint', () => {
-  const small = placement(.6,.4), read = contacts(small);
-  const ids = [.4,.49,.52,.492,.509,.495,.54,.62].map(x => {
-    const palm = { x:small.x+x*small.s, y:small.y+.5*small.s, z:small.z };
-    return read(1/90,[],[{id:'left',hand:true,shape:{palm}}]).find(Boolean)?.i;
-  });
-  assert.deepEqual(ids,[1,1,1,1,1,1,1,2]);
-});
-
-test('lowering a controller ray can push a jelly all the way down', () => {
-  const read = contacts(layout);
-  const play = height => read(.016,[],[
-    {id:'left',hand:false,...at(2,height,2),active:true,dir:{x:0,y:0,z:-1}},
-  ])[2];
-  assert.ok(play(.815).depth < .1);
-  assert.equal(play(.29).depth,1);
-});
-
-test('a cluster of fingertips dents one singer, two hands can share it and tracking loss releases it', () => {
-  const read = contacts(layout);
-  const joint = (i,dx,id='right') => {
-    const point = at(i,.48,.2);
-    return { ...point, id, x:point.x+dx*layout.s };
+function bakery(dt=1/72,w=1.1,h=.66) {
+  const l=counterLayout(w,h);
+  const game=heist(l),s=game.state;
+  const hand=(p,closed=false,id='left')=>({id,closed,point:p,points:[p],pad:.027/l.s});
+  const step=(...hands)=>game.step(dt,hands);
+  const wait=(phase,age=0)=>{
+    for(let i=0;i<12/dt;i++) {
+      if(s.phase===phase && s.age>=age)return;
+      step();
+    }
+    assert.fail('Waiting for '+phase+' in '+s.phase);
   };
-  const fingers = [joint(1,.1),joint(1,.18),joint(1,-.08),joint(0,.1)];
-  const hits=read(.01,[tip(1,.48,.2),tip(1,.49,.18,'left')],[],fingers);
-  assert.deepEqual(hits.map(Boolean),[false,true,false]);
-  assert.equal(hits[1].points.length,5);
-  assert.ok(hits[1].points.every(p=>!p.down && p.i===1 && Number.isFinite(p.z)));
-  assert.deepEqual(read(.05,[],[]),[null,null,null]);
-  assert.equal(read(.01,[],[],[joint(0,.1)])[0].points.length,1);
-});
+  function grab() {
+    wait('dash',.19);
+    const p=s.body;
+    step(hand(p));
+    step(hand(p,true));
+    assert.equal(s.phase,'pull');
+    return p;
+  }
+  function stretch() {
+    const p=grab();
+    for(let i=0;i<1/dt&&s.phase==='pull';i++) step(hand({...p,y:p.y+Math.min(.89,i*dt*2)},true));
+    assert.equal(s.phase,'scatter');
+  }
+  return {l,s,step,wait,hand,grab,stretch};
+}
 
-test('pinches follow the hat and curl past the poke volume, losing tracking releases the grip',()=>{
-  for(const [i,y,prop] of [[0,.96,'hat'],[1,1.24,'curl']]){
-    const read=touches(layout);
-    const sample=h=>read(.016,[tip(i,h,0)],[{id:'right',hand:true,active:true,
-      shape:{tip:at(i,h),pinch:.91}}]).pressed[i];
-    assert.equal(sample(y).prop,prop);
-    assert.ok(sample(y+.38).pull>.36);
-    assert.ok(sample(y-.26).pull<-.24);
-    assert.ok(!read(.05,[],[]).pressed.some(Boolean));
+test('Pip demonstrates the heist without scoring before the first interaction',()=>{
+  const {s,wait}=bakery();
+  for(let i=0;i<3;i++) {
+    wait('loot',.51);
+    assert.ok(s.carrying);
+    assert.ok(distance(s.dough,s.body)<.55);
+    wait('result');
+    assert.equal(s.outcome,'stolen');
+    assert.equal(s.pip,0);
+    assert.equal(s.you,0);
   }
 });
 
-test('two arm holds stay independent, cheek contacts share one target and high fives persist',()=>{
-  const read=touches(layout);
-  const pair=(i,w,h,active)=>[-1,1].map((sign,k)=>({
-    id:['left','right'][k],hand:false,active,...at(i+sign*w,h,.035),
-  }));
-  let hit=read(.016,[],pair(1,.415,.61,true)).pressed;
-  assert.equal(hit[1].grips.length,2);
-  const raised=pair(1,.415,.61,true);
-  raised[0].y+=.19*layout.s;
-  raised[1].y-=.18*layout.s;
-  hit=read(.016,[],raised).pressed;
-  assert.ok(hit[1].grips[0].pull>.16 && hit[1].grips[1].pull<-.14);
-  read(.05,[],[]);
-  hit=read(.016,[],pair(2,.214,.43,false)).pressed;
-  assert.equal(hit[2].cheeks,true);
-  assert.equal(hit.filter(Boolean).length,1);
-  read(.05,[],[]);
-  const five=pair(1,.433,.6,false).slice(0,1);
-  assert.equal(read(.016,[],five).pressed[1].prop,'five');
-  assert.equal(read(.016,[],five).pressed[1].prop,'five');
+test('a gentle palm in the path blocks the theft, a late tap recovers the pastry',()=>{
+  const {s,hand,step,wait}=bakery();
+  wait('dash');
+  const guard=hand(point(-.4,.46,.1));
+  while(s.phase==='dash')step(guard);
+  assert.equal(s.phase,'press');
+  wait('result');
+  assert.equal(s.outcome,'blocked');
+  assert.equal(s.blocks,1);
+  wait('loot',.7);
+  step(hand(s.dough));
+  wait('result',.6);
+  assert.equal(s.outcome,'rescued');
+  assert.equal(s.you,2);
+  assert.equal(s.recoveries,1);
+  assert.equal(s.dough.x,s.plate);
+});
+
+test('a short pinch releases one point, a longer pull splits without using speed',()=>{
+  for(const dt of [.05,1/72,1/90]) {
+    const {s,grab,step,hand,wait,stretch}=bakery(dt);
+    const p=grab();
+    step(hand({...p,y:p.y+.18},true));
+    step(hand(p));
+    assert.equal(s.phase,'result');
+    assert.equal(s.you,1);
+    stretch();
+    assert.equal(s.you,1);
+    assert.equal(s.splits,1);
+    wait('scatter',.8);
+    assert.equal(s.babies.length,5);
+    assert.equal(s.body,s.babies[s.carrier]);
+    const decoy=s.babies[(s.carrier+2)%5];
+    step(hand(decoy));
+    assert.equal(s.decoys,1);
+    assert.equal(s.phase,'scatter');
+    wait('scatter',1.63);
+    assert.ok(s.body.y>.52);
+    step(hand(s.dough));
+    assert.equal(s.outcome,'caught');
+    assert.equal(s.you,2);
+  }
+});
+
+test('the gripping hand has to open before it can catch the little thief',()=>{
+  const {s,hand,step,stretch,wait}=bakery();
+  stretch();
+  while(s.phase==='scatter' && s.age<.85)step(hand(s.dough,true));
+  assert.equal(s.you,0);
+  step(hand(s.dough,true,'right'));
+  assert.equal(s.you,1);
+  wait('result',.63);
+  assert.equal(s.outcome,'caught');
+});
+
+test('grip dropout can recover, persistent loss resumes play without a forced launch or score',()=>{
+  const {s,grab,hand,step}=bakery(.02);
+  const p=grab();
+  for(let i=0;i<4;i++)step();
+  step(hand(p,true));
+  assert.equal(s.phase,'pull');
+  for(let i=0;i<8;i++)step();
+  assert.equal(s.phase,'dash');
+  assert.equal(s.saves+s.splits,0);
+  assert.equal(s.tension,0);
+});
+
+test('match point introduces the split without a pinch, then restarts automatically',()=>{
+  for(const dt of [.05,1/72,1/90]) {
+    const {s,wait,step,hand}=bakery(dt);
+    for(let j=0;j<3;j++) {
+      wait('peek',.58);
+      step(hand(s.body));
+      if(j<2)wait('result');
+    }
+    wait('scatter',.71);
+    assert.equal(s.splits,1);
+    assert.equal(s.you,2);
+    step(hand(s.body));
+    wait('cheer');
+    assert.equal(s.winner,'you');
+    assert.equal(s.you,3);
+    wait('peek');
+    assert.deepEqual([s.you,s.pip,s.matches,s.started],[0,0,1,false]);
+  }
+});
+
+test('missing the carrier loses one doughnut and Pip can win the match',()=>{
+  const {s,stretch,wait}=bakery();
+  stretch();
+  wait('result');
+  assert.equal(s.pip,1);
+  for(let i=0;i<2;i++) {wait('loot');wait('result');}
+  wait('cheer');
+  assert.equal(s.winner,'pip');
+  assert.equal(s.pip,3);
+  wait('peek');
+  assert.equal(s.pip,0);
+});
+
+test('one hand cannot win the match by staying parked over the counter',()=>{
+  for(const w of [.6,1.1])for(const x of [-1.2,-.58,-.2,0,.18,.39,.6,1.2]) {
+    const {s,hand,step}=bakery(.05,w,w*.6);
+    const h=hand(point(x,.41,.075));
+    for(let k=0;k<600&&!s.matches;k++)step(h);
+    assert.notEqual(s.lastWin,'you');
+  }
+});
+
+test('SDK tip, palm, pinch hysteresis, fist and controller share the same counter space',()=>{
+  const {l,s}=bakery(),read=readHands(l);
+  const {x,y,z,s:scale}=l,p=s.body;
+  const ref={x:x+p.x*scale,y:y+p.y*scale,z:z+p.z*scale};
+  const tip={...ref,id:'left',d:ref.z};
+  delete tip.z;
+  const tracked=(pinch,curl=0)=>read([tip],[{id:'left',hand:true,shape:{tip:ref,palm:ref,pinch,curl}}],false,p)[0];
+  assert.ok(distance(tracked(0).point,p)<1e-6);
+  assert.ok(tracked(.8).closed);
+  assert.ok(tracked(.5).closed);
+  assert.ok(!tracked(.28).closed);
+  assert.ok(tracked(0,.88).closed);
+  assert.equal(read([],[],false,p).length,0);
+  assert.equal(tracked(.5).closed,false);
+  const ctl=read([],[{id:'right',hand:false,active:true,...ref}],false,p);
+  assert.equal(ctl[0].closed,true);
+  assert.ok(distance(ctl[0].point,p)<1e-6);
+  assert.deepEqual(read([{...tip,x:NaN}],[],false,p),[]);
+});
+
+test('the counter, grab points and every baby clear the exit at all wall sizes',()=>{
+  for(const w of [.6,.83,1.1,2.8])for(const h of [.4,.66,1.8])for(const eye of [-.35,.22,.8]) {
+    const {x,y,z,s,glass}=counterLayout(w,h,eye);
+    assert.ok(z-.54*s>glass);
+    assert.ok(x+1.29*s+.22<w*.5+.045);
+    assert.ok(Math.abs(x)+1.99*s<w/2);
+    assert.ok(y-.454*s>-h*.5&&y+1.97*s<h*.5);
+    assert.ok(z+.87*s<.37);
+  }
 });

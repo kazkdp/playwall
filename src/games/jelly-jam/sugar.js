@@ -22,6 +22,7 @@ const jellyVertex = `
   varying vec3 p, n, view;
   varying vec2 parallax;
   uniform float height, press, offsetX, wobble, front, pokeX, pokeY;
+  uniform vec3 pull;
   uniform float ripple;
   uniform int fingerCount;
   uniform vec4 fingers[${fingertipLimit}];
@@ -78,6 +79,12 @@ const jellyVertex = `
     float wave = 1. - wobble*sin(k);
     N.y += dot(N.xz,p.xz)*wobble*6.283*cos(k)/height;
     pt.xz *= wave;
+    // A grabbed crown moves with the hand. Hold the feet on the board
+    // and correct the normal for the slope of the stretched surface.
+    float v=clamp((y-.07)/.72,0.,1.);
+    float slope=6.*v*(1.-v)/(.72*height);
+    N.y=(N.y-slope*dot(N.xz,pull.xz))/max(.35,1.+slope*pull.y);
+    pt+=pull*v*v*(3.-2.*v);
     vec4 mv = modelViewMatrix * vec4(pt,1.);
     parallax = normalize(-mv.xyz * mat3(modelViewMatrix)).xy;
     n = normalMatrix * N;
@@ -253,7 +260,7 @@ export function candy(kind, height, faceOn = true) {
     press: 0, song: 0, blink: 0, sleepy: 0, gaze: 0, wobble: 0, delight: 0, attention: 0,
     front:0, pokeX:0, pokeY:0, clock:0, up:0, surprise:0, roundVowel:0,
     squeeze:0, rainbow:0, brightness:0,
-    ripple:2, fingerCount:0, fingers:Array.from({length:fingertipLimit},()=>new Vector4()) };
+    pull:new Vector3(),ripple:2, fingerCount:0, fingers:Array.from({length:fingertipLimit},()=>new Vector4()) };
   return new ShaderMaterial({
     vertexShader: jellyVertex, fragmentShader: jellyFragment,
     uniforms: Object.fromEntries(Object.entries(params).map(([k, value]) => [k, { value }])),
