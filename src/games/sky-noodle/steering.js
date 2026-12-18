@@ -107,7 +107,11 @@ export function steering(width) {
     out.subVectors(palm,origin);
     out.x=reach(out.x,1.94)+extension(out.x,rightRoom,rightExtra);
     out.y=reach(out.y,1.92);
-    out.z=out.z<0 ? out.z*3.5-extension(-out.z,pushRoom,pushExtra):reach(out.z,2.93);
+    // Match the depth gain in both directions. Only a physically short
+    // push needs the existing reach compensation for the far sky.
+    const push=-out.z;
+    out.z*=3.5;
+    if(push>0)out.z-=extension(push,pushRoom,pushExtra);
     return out.add(anchor);
   }
   return {reset,destination};

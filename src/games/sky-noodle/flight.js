@@ -4,6 +4,7 @@ import { pilotInput, steering, speedLimit } from './steering.js';
 import { playground, protect } from './room.js';
 
 export const TAU=2*Math.PI;
+export const crest=s=>s.struck?(s.time-s.struck.hit)*2.05:-1;
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const ease=v=>{ v=clamp(v,0,1); return v*v*(3-2*v); };
 export const damp=(rate,dt)=>1-Math.exp(-rate*dt);
@@ -25,10 +26,10 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
     pos,vel,scale,eye,aim:pos.clone(),ceiling:fallback.z1, gates,hoop:gates[0],direction:0,count:0,lap:0,
     events,struck:null,alignment:0,flash:0,sky:visit%4,growth:0,tilt:0,opening:0,blink:0,
     joy:0,wave:0,sneeze:0,paddle:0,still:1,search:0,ink:0,
-    lost:0,hint:0,link:0,wind:0,royal:0,celebration:0,variation:0,
+    lost:0,hint:0,wind:0,royal:0,celebration:0,variation:0,
   };
   let flying=false, waiting=0, roll=0, wake=0, nextBlink=1.63;
-  let nudge=false, quiet=0, sneezeAt=Infinity, lastSide=0, acceptedAt=0;
+  let nudge=false, quiet=0, sneezeAt=Infinity, lastSide=0;
 
   function pass(q) {
     if(!s.direction) s.direction=q.index===0?1:-1;
@@ -62,7 +63,6 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
 
   function fly(dt,control,area,changed) {
     if(control.reset){
-      acceptedAt=s.time;
       armed=false; press=0; s.press=0;
       rebase=0; s.recalling=false;
       anchor();
@@ -109,7 +109,7 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
     vel.lerp(delta.multiplyScalar(1/dt).clampLength(0,2.55),damp(22,dt));
     if(s.recalling){
       if(pos.distanceToSquared(s.aim)<1e-8){
-        s.recalling=false; anchor(); wake=s.time; acceptedAt=s.time;
+        s.recalling=false; anchor(); wake=s.time;
       }
       return;
     }
@@ -137,7 +137,6 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
     s.wave=flying?ease((t-wake)*4)*ease((1.16-t+wake)*3):.35*(1+Math.sin(4*t));
     s.hint=ease((waiting-.82)/1.53);
     if(waiting>4.1 && !nudge){ events.push('question'); nudge=true; }
-    s.link=control?Math.max(ease((acceptedAt+2.2-t)*1.4),s.hint*.35):0;
     s.opening=flying?ease((t-wake)*2.4):0;
     s.joy=Math.max(s.flash,.61*s.celebration,s.wave*.47);
     if(t>nextBlink+.18)nextBlink=t+1.72+random()*2.82;

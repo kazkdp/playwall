@@ -3,7 +3,7 @@ import {
   Mesh, ShaderMaterial, Vector3,
 } from '@iwsdk/core';
 import { pane } from './sculpt.js';
-import { TAU, ease } from './flight.js';
+import { TAU, crest, ease } from './flight.js';
 import { brush } from './paint.js';
 import { gate } from './gate.js';
 import { invitation, lights } from './trails.js';
@@ -101,6 +101,15 @@ function sparks(parent,uniforms) {
     const {time:t,pos:p,ceiling,sky,scale}=state;
     count=0;
     lights(state,stamp);
+    // Carry a little of the rim light down the dragon, in sync with
+    // the wind. Depth testing leaves the face and silhouette readable.
+    const u=crest(state);
+    if(u>=0 && u<1) {
+      const index=u*(spine.length-1), i=Math.floor(index);
+      temp.lerpVectors(spine[i],spine[i+1],index-i);
+      const w=scale*(.126+.026*state.struck.precision);
+      stamp(temp,w,w,0,4,0xffb52c,.58*(1-ease(u)));
+    }
     for(const name of state.events) {
       if(name==='ring'){
         const {contact,precision}=state.struck;

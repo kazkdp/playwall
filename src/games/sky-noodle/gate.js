@@ -103,16 +103,23 @@ const vertexShader=`
     float push=release*(.56+.13*action.y);
     vec3 p;
     #ifdef HALO
-      p=vec3(position.xy*(1.+push+.43*position.z)*step(.001,a),0.);
-      coord=position;
+      // Open the annulus inward for the split-second wash of gold.
+      // The solid rim and its light separate as the wave leaves the glass.
+      float inside=mix(.57,.035,step(.0001,t));
+      float r=mix(inside,1.43+.57*release,.5+.5*position.z);
+      p=vec3(position.xy*r*step(.001,a),action.w*t*.50);
+      coord=vec3(position.xy,r);
     #else
       vec2 radial=normalize(position.xy);
       float r=mix(${bore},dot(position.xy,radial),width);
-      p=vec3(radial*r+split*push,position.z*axis.w*width);
-      outward=basis*normalize(vec3(normal.xy,normal.z*${halfDepth}/max(axis.w,.01)));
+      float twist=t*t*action.w*.44;
+      mat2 spin=mat2(cos(twist),sin(twist),-sin(twist),cos(twist));
+      vec2 vane=mix(radial,split,smoothstep(.15,.95,t));
+      p=vec3(spin*(vane*r+split*push),position.z*axis.w*width);
+      p.z+=action.w*t*(.85+.32*action.y);
+      outward=basis*normalize(vec3(spin*normal.xy,normal.z*${halfDepth}/max(axis.w,.01)));
       coord=vec3(detail,position.z*action.w);
     #endif
-    p.z+=action.w*t*(.85+.32*action.y);
     p=centre.xyz+basis*p*centre.w;
     point=(toStage*modelMatrix*vec4(p,1.)).xyz;
     eye=(toStage*vec4(cameraPosition,1.)).xyz;
@@ -162,7 +169,8 @@ const finish=`
     }
     float lightUp=.24*aligned*a+.84*(1.-smoothstep(0.,.34,t))*step(.0001,t);
     c+=lamp*lightUp+.29*glint*metal;
-    c=mix(c,vec3(.26,.91,1.),smoothstep(.10,.45,t)*.93);
+    vec3 afterglow=mix(vec3(1.,.92,.49),vec3(1.,.37,.026),smoothstep(.27,.85,t));
+    c=mix(c,afterglow,smoothstep(.015,.29,t)*.91);
     gl_FragColor=vec4(c,1.);
     #include <colorspace_fragment>
   }`;
@@ -173,11 +181,21 @@ const shine=`
   void main(){
     clipGlass();
     float a=signal.x, k=signal.y, t=signal.z;
-    float x=abs(coord.z);
-    float gain=.55+.31*k+.42*step(.0001,t);
-    float alpha=exp(-x*4.)*gain*(1.-smoothstep(.11,.72,t));
+    float r=coord.z;
+    float alpha=exp(-abs(r-1.)*9.3)*(.55+.31*k);
     vec3 c=mix(vec3(1.,.46,.043),vec3(1.,.9,.41),k);
-    gl_FragColor=vec4(c,alpha*a);
+    if(t>0.) {
+      float u=1.-(1.-t)*(1.-t);
+      float wave=abs(r-(.84+.89*u));
+      float line=exp(-wave*32.);
+      float wash=exp(-wave*3.7);
+      float light=1.-smoothstep(.05,.84,t);
+      alpha=light*(.65*line+wash*(.56+.21*k)+.36*(1.-smoothstep(.1,1.1,r)));
+      float outer=1.43+.57*u;
+      alpha*=smoothstep(.035,.19,r)*(1.-smoothstep(outer-.38,outer,r));
+      c=mix(vec3(1.,.41,.018),vec3(1.,.99,.67),min(1.,line+.24*wash));
+    }
+    gl_FragColor=vec4(c,min(.92,alpha)*a);
     #include <colorspace_fragment>
   }`;
 
@@ -206,6 +224,8 @@ export function gate(parent,uniforms) {
     let count=0;
     const handoff=s.struck?(s.time-s.struck.hit)/relayTime:2;
     const arrival=ease(1-Math.abs(handoff-1)*2.4);
+    // If the pilot pauses or misses, let the target itself breathe.
+    const hint=s.hint*(.14+.14*Math.sin(s.time*4.1));
     const direction=s.direction || (s.hoop.index===0?1:-1);
     for(const q of s.gates) {
       const since=s.time-q.hit, spent=since<passageTime;
@@ -217,7 +237,7 @@ export function gate(parent,uniforms) {
       centre.setXYZW(count,c.x,c.y,c.z,q.radius);
       axis.setXYZW(count,n.x,n.y,n.z,q.depth);
       const bright=spent ? 1 : target ? .82+.18*ease(handoff) : 0;
-      const light=spent?q.precision:target?Math.max(s.alignment,arrival*.88):0;
+      const light=spent?q.precision:target?Math.max(s.alignment,arrival*.88,hint):0;
       const sign=spent?q.stream:side(s.pos,q)>0?-1:1;
       action.setXYZW(count,bright,light,spent?Math.max(.001,since/passageTime):0,sign);
       count++;

@@ -1,4 +1,5 @@
 import { Box3, Vector3 } from '@iwsdk/core';
+import { pilotDepth } from './courses.js';
 
 // PlayWall owns the SDK scan. Its play area is already in stage coordinates,
 // but the furniture boxes arrive in world space. Sample both off the hot path.
@@ -44,7 +45,7 @@ export function playground(width,height,space) {
     // A push off the edge skims the room side until the player aims
     // into the opening. Blend at the lip so a slight wobble at the
     // boundary cannot suddenly send Pip back to the glass.
-    pilot.z=clamp(pilot.z,-1.04,area.z1-space.glass-.075);
+    pilot.z=clamp(pilot.z,-1.04,pilotDepth(area.z1-space.glass-.075));
     if(outside>0){
       const edge=clamp(outside/.13,0,1);
       const floor=Math.min(.15,outside*1.6);

@@ -1,6 +1,7 @@
 import { Color, DynamicDrawUsage, Matrix4, Vector3 } from '@iwsdk/core';
 import { Sculpt, SCALE } from './sculpt.js';
-import { TAU, clamp, damp, ease } from './flight.js';
+import { TAU, clamp, crest, damp, ease } from './flight.js';
+import { slipstream } from './wind.js';
 
 const spans = 64, sides = 16;
 const bands = [0x53dccc,0x68b9fb,0xae97f5,0xf496c1,0xff9969,0xffd568,0xb1eb96,0x62ebcf].map(c => new Color(c));
@@ -15,6 +16,7 @@ for(let i=0;i<=sides;i++) {
 // path for every joint, then enforce length and curvature constraints.
 export function ribbon(parent, mat) {
   const points = vectors(), right = vectors(), up = vectors(), tangent = vectors();
+  const wind=slipstream(parent,mat.uniforms,points,right,up);
   const offset = new Vector3(), normal = new Vector3(), radial = new Vector3();
   const forward = new Vector3(), turn = new Vector3(), pose = new Matrix4();
   const guide=new Vector3(), perpendicular=new Vector3();
@@ -130,7 +132,8 @@ export function ribbon(parent, mat) {
     const { time:t, growth, wave, struck } = state;
     // One crest of light follows the scales, independent of speed or
     // whether the player pauses immediately after threading a gate.
-    const front=struck?(t-struck.hit)*2.05:-1;
+    const front=crest(state);
+    wind(state,front);
     for(let i=0;i<=spans;i++) {
       const u = i/spans, p = points[i], r = right[i], top = up[i];
       const band = Math.max(0,(growth+1.9)*u - 1.9);

@@ -25,21 +25,60 @@ export const bore=.928, rim=1.08, halfDepth=.146;
 export const relayTime=.32, passageTime=.43;
 export const farDepth=.90;
 
-// Preserve the near push, then gradually open up the sky. Mapping the
-// pilot distance to world depth (and back) keeps hand reach independent
-// of scenery scale. At 90 cm of pilot travel Pip is 2.74 m into the sky.
-function expand(z) {
-  const x=Math.max(0,-z-.42);
-  return z-4.6*(x<.16?x*x/.32:x-.08);
+// Both directions share one depth curve through the entire ring course.
+// Its inverse keeps the speed limit in pilot coordinates. At 90 cm of
+// travel the sky is 2.74 m deep.
+function stretch(z) {
+  const x=Math.max(0,z-.42);
+  return z+4.6*(x<.16?x*x/.32:x-.08);
 }
-function compress(z) {
-  if(z>=-.42)return z;
-  const y=-z-.42;
-  const x=y<.528?2*y/(1+Math.sqrt(1+57.5*y)):(y+.368)/5.6;
-  return -.42-x;
+function unstretch(z) {
+  if(z<=.42)return z;
+  const y=z-.42;
+  return .42+(y<.528?2*y/(1+Math.sqrt(1+57.5*y)):(y+.368)/5.6);
+}
+
+// Just beyond the outermost room ring (55.4 cm), mirror the bend back
+// to normal gain. This avoids deep-sky speeds around a shoulder.
+const turn=.49, roomTurn=stretch(turn);
+function expand(z) {
+  if(z>turn)return 2*roomTurn-stretch(2*turn-z);
+  return z<0?-stretch(-z):stretch(z);
+}
+export function pilotDepth(z) {
+  if(z>roomTurn)return 2*turn-unstretch(2*roomTurn-z);
+  return z<0?-unstretch(-z):unstretch(z);
 }
 
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+
+// Continue the launch sight line through the glass. Near the viewer the
+// projection would converge to a point, so level off before the face guard.
+function perspective(z,distance) {
+  const extra=z-.32*distance;
+  return extra<=0?z:.32*distance+extra/(1+extra/(.15*distance));
+}
+
+// Use the sky's angular response in the middle. Ease out the contraction
+// over the outer sweep so the shoulders and wide room rings stay reachable.
+function project(x,edge,k) {
+  const t=clamp((Math.abs(x)/edge-.4)/.6,0,1);
+  return x*(1-k*(1-t*t*(3-2*t)));
+}
+
+function unproject(x,edge,k) {
+  if(Math.abs(x)>=edge)return x;
+  if(Math.abs(x)<=edge*.4*(1-k))return x/(1-k);
+  // Only the transition band needs inversion. It is strictly monotone.
+  let lo=edge*.4, hi=edge;
+  for(let i=0;i<32;i++) {
+    const mid=(lo+hi)*.5;
+    if(project(mid,edge,k)<Math.abs(x))lo=mid;
+    else hi=mid;
+  }
+  return Math.sign(x)*(lo+hi)*.5;
+}
+
 export function airspace(width,height,glass=-.018) {
   const w=Math.min(width*.43,.5), h=Math.min(height*.41,.28);
   const scale=Math.min(1,width/.99,height/.67);
@@ -50,14 +89,17 @@ export function airspace(width,height,glass=-.018) {
   }));
   let near,extent;
   function toWorld(p,out) {
-    // The sky opens out along the original line of sight. Once in the
-    // room, lateral and vertical movements are independent of depth.
-    const z=expand(p.z), d=Math.min(0,z), f=1-d/(eye.z-glass);
-    return out.set(p.x*f+slope.x*d,p.y*f+slope.y*d,glass+z);
+    const z=expand(p.z), distance=eye.z-glass;
+    const d=perspective(z,distance), k=d/distance;
+    const x=z>0?project(p.x,w,k):p.x*(1-k);
+    const y=z>0?project(p.y,h,k):p.y*(1-k);
+    return out.set(x+slope.x*d,y+slope.y*d,glass+z);
   }
   function toPilot(p,out) {
-    const z=p.z-glass, d=Math.min(0,z), f=1-d/(eye.z-glass);
-    return out.set((p.x-slope.x*d)/f,(p.y-slope.y*d)/f,compress(z));
+    const z=p.z-glass, distance=eye.z-glass;
+    const d=perspective(z,distance), k=d/distance;
+    const x=p.x-slope.x*d, y=p.y-slope.y*d;
+    return out.set(z>0?unproject(x,w,k):x/(1-k),z>0?unproject(y,h,k):y/(1-k),pilotDepth(z));
   }
   function place(x,y,z) {
     eye.set(x,y,Math.max(.43,z));
@@ -70,7 +112,11 @@ export function airspace(width,height,glass=-.018) {
     for(const q of gates) {
       const [x,y,z,normal,radius]=layout[q.index], room=z>0;
       q.pilot.set(x*w,y*h,room?z*near:z);
-      toWorld(q.pilot,q.center);
+      if(room) {
+        // Keep the course fixed in the room when correcting perspective.
+        q.center.copy(q.pilot); q.center.z+=glass;
+        toPilot(q.center,q.pilot);
+      } else toWorld(q.pilot,q.center);
       const bank=room?clamp((near-.04)/.21,.12,1):1;
       const nx=normal[0]*bank, ny=normal[1]*bank;
       const distance=eye.z-glass;

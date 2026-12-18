@@ -21,12 +21,15 @@ Pip is an original baby sky dragon. The test field keeps one clear backdrop acro
 - `steering.js` uses PlayWall's IWSDK palm, roll, grip and select state. Continuous flight has no grab or poke target.
 - One Euro filtering smooths jitter and opens up for deliberate turns. Position sets the destination, speed only affects timing.
 - Gain adapts on outer sweeps when the starting hand is close to the glass or exit ring. Handoffs rebase without teleporting.
-- `courses.js` projects through the frozen launch sight line. Forward travel expands smoothly past 42 cm in pilot coordinates.
+- Push and pull share a 3.5 gain. `courses.js` mirrors sky depth through the outer room ring, then eases back for shoulder flight.
+- The frozen launch sight line continues through the glass. Projection tapers near the viewer and at wide reach.
+- Room rings keep their stage coordinates. Use `pilotDepth` to convert physical depth limits before steering.
 - `flight.js` limits motion before projection, scores actual head crossings and separates braking from animation. Camera stays fixed.
 - `room.js` routes through the opening, guards the viewer and uses PlayWall space and world-space furniture boxes.
 - Bounds are estimates. Without a scan, PlayWall supplies fallback limits. Furniture avoidance is approximate.
 - `gate.js` instances the solid split rims and halos in two draws. The flared waist uses the scoring radius in `courses.js`.
-- `trails.js` sends a light to the next gate. The rim opens along the actual crossing. There is no auto-acceleration.
+- The gold rim pulses after a miss. No paths or destination markers. `trails.js` lights only the impact, palm and recall gesture.
+- `wind.js` wraps three slipstream ribbons around the spine. A shared crest times the light, scales and wind.
 - `magic.js` batches sparks. `song.js` uses the SDK listener for a stationary impact and a moving rush of air.
 - `pip.js` and `ribbon.js` animate the face, bank, paddle and 64-link body. Scale is fixed per wall. Successful crossings add length.
 - `sky.js` uses stencil 0x80. `sculpt.js` clips per eye.
@@ -36,6 +39,6 @@ Pip is an original baby sky dragon. The test field keeps one clear backdrop acro
 
 - Node tests cover hands and controllers at 72 and 90 Hz, both directions, braking, reach, tracking, recall, clearances and body motion.
 - Scripted WebGL checks passed a forward hand lap and a reverse controller lap with all 12 haptic calls and audio cleanup.
-- Previous steering build passed IWER. Inputs are unchanged. The new geometry and feedback still need a headset check.
-- On Quest 3, check near/far scale, the opening pair, the far bank, crossing feedback in passthrough and actual frame times.
+- IWER passed the hand lap and re-entry, tracking loss, free flight, recall, controller selection, steering and exit.
+- On Quest 3, compare a short push and pull, reverse at the glass, and check gold and wind in passthrough and actual frame times.
 - Aim for 90 FPS with a 72 FPS minimum goal. No hardware performance claim.

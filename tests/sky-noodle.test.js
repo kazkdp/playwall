@@ -89,6 +89,39 @@ test('push into the kingdom, hold off-centre, pull into the room and hover witho
   }
 });
 
+test('equal push and pull sweeps keep the same depth, timing and sight line across the pane',()=>{
+  const sweeps=[[.8,.074,.18],[.8,.074,.75],[1.85,.1425,.85]];
+  for(const hz of [72,90])for(const controller of [true,false])for(const [z,pull,pace] of sweeps){
+    const sky=setup({hz,controller,z}), room=setup({hz,controller,z});
+    const glass=sky.s.pos.z;
+    const steps=Math.ceil(pace*hz);
+    function projected(s) {
+      return s.eye.clone().lerp(s.pos,(s.eye.z-glass)/(s.eye.z-s.pos.z));
+    }
+    // Follow the same off-centre diagonal, pause and reverse it. Stay
+    // inside the aperture and away from safety and long-reach limits.
+    for(const direction of [1,-1]) {
+      for(let i=0;i<steps+hz/2;i++) {
+        if(i<steps) {
+          for(const g of [sky,room]) {
+            g.palm.x+=direction*.05/steps;
+            g.palm.y+=direction*.03/steps;
+            g.palm.z+=direction*(g===sky?-pull:pull)/steps;
+          }
+        }
+        const a=sky.tick(), b=room.tick();
+        assert.ok(Math.abs(a.pos.z+b.pos.z-2*glass)<1e-7);
+        assert.ok(projected(a).distanceTo(projected(b))<1e-7);
+        assert.ok(Math.abs(a.vel.z+b.vel.z)<1e-7);
+      }
+      if(direction===1) {
+        const depth=pull>.1?.54:.24;
+        assert.ok(sky.s.pos.z<glass-depth && room.s.pos.z>glass+depth);
+      }
+    }
+  }
+});
+
 test('fine control filters a wobbling palm while preserving a slow sweep at both headset rates',()=>{
   for(const hz of [72,90]){
     const {s,palm,tick,hold}=setup({hz});
@@ -264,11 +297,14 @@ test('three starter rings, a distant arc and four room rings clear the pane in b
 test('the steering volume round-trips through the window across the full depth range',()=>{
   const a=airspace(1.1,.66);
   a.place(.094,.24,.78);
-  for(let i=-10;i<=10;i++){
-    const p=new Vector3(.27,-.17,i/10);
+  for(const z of [-1,-.9,-.58,-.49,-.42,-.1,0,.1,.42,.448,.49,.513,.56,.7,1,1.85]){
+    const p=new Vector3(.27,-.17,z);
     const world=a.toWorld(p,new Vector3());
     const q=a.toPilot(world,new Vector3());
     assert.ok(q.distanceTo(p)<1e-9);
+  }
+  for(const gate of a.gates) {
+    assert.ok(a.toWorld(gate.pilot,new Vector3()).distanceTo(gate.center)<1e-9);
   }
   assert.ok(a.toWorld(new Vector3(0,0,0),new Vector3()).z===a.glass);
 });
