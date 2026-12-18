@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { collapse, swept, HITSTOP } from './collapse.js';
+import { collapse, swept, HITSTOP, MAX_BLOCKS } from './collapse.js';
 import { controls } from './hands.js';
 import { fortresses } from './fortresses.js';
-import { pendulum, hold, launch, step, protect, HOME, FAR, STOP, RADIUS } from './pendulum.js';
+import { pendulum, hold, launch, step, protect, award, ricochet, HOME, FAR, STOP, RADIUS } from './pendulum.js';
 
 const head = { x: 0, y: .3, z: 1.35 };
 const brick = (x, y, z, kind = 'stone', w = .1, h = .1, d = .1) => ({ x, y, z, w, h, d, kind });
@@ -12,7 +12,10 @@ const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} != ${b}`);
 
 test('every layout fits its quarry, is bearing or suspended, and resets in place', () => {
   for (const width of [.6, 1.2, 2.8]) {
-    for (const set of fortresses(width, -.52)) {
+    const sets = fortresses(width, -.52);
+    assert.equal(sets.length, 6);
+    for (const set of sets) {
+      assert.ok(set.blocks.length <= MAX_BLOCKS && MAX_BLOCKS <= 68);
       const c = collapse(set.blocks, .475 * width, -.52);
       for (const b of c.blocks) {
         assert.ok(Math.abs(b.x) + b.hx <= .475 * width && b.z + b.hz <= -.55 && b.z - b.hz >= FAR);
@@ -251,17 +254,25 @@ test('a bare-hand strike beats capture and a light tap returns in .50 s', () => 
   assert.equal(pads.update(p, [hand(0, .64)], .01, head), 'clang');
 });
 
-test('each fortress can pass 72% through playable lanes', () => {
+test('each fortress passes 72% with a real heave, bounded lateral travel and impact drag', async () => {
+  const { impact } = await import('./game.js');
   for (const width of [.6, 1.2, 2.8]) {
     for (const set of fortresses(width, -.52)) {
       const c = collapse(set.blocks, width * .475, -.52);
-      for (const x of [0, -.27, .27, -.37, .37]) {
-        const lane = x * Math.min(width, 1.85);
-        c.sweep({ x: lane, y: -.26, z: 0 }, { x: lane, y: -.26, z: FAR }, RADIUS, 0, -5);
-        for (let i = 0; i < 150; i++) c.step(.01);
-        if (c.cleared) break;
+      const p = pendulum(width, 0, width < 1 ? .55 : 1.55);
+      for (const x of [0, -.27, .27, -.37, .37, -.13, .13, -.06, .06]) {
+        hold(p, x * Math.min(width, 1.85), .32, .25, head);
+        launch(p, 0, -.7, false);
+        for (let i = 0; i < 210; i++) {
+          const prev = { x: p.x, y: p.y, z: p.z }, vz = p.vz;
+          step(p, 1 / 120, head);
+          if (vz < 0 && c.sweep(prev, p, RADIUS, 0, vz)) impact(p, -vz, () => {});
+          c.step(1 / 120);
+        }
+        if (c.fallen === c.blocks.length) break;
       }
       assert.ok(c.cleared, `${set.name} at ${width}: ${c.fallen}/${c.blocks.length}`);
+      assert.equal(c.fallen, c.blocks.length, set.name + ' has unreachable blocks at ' + width);
     }
   }
 });
@@ -311,4 +322,209 @@ test('pod lifecycle in glass coordinates, hitstop, bell, rebuild and disposal', 
   assert.ok(state.rebuilding);
   pod.dispose();
   assert.equal(group.children.length, 0);
+});
+
+test('the windmill has open gaps, a working axle and a powered sweep through both flanks', () => {
+  const set = fortresses(1.2, -.52).find(s => s.name === 'Windmill Pinwheel');
+  const c = collapse(set.blocks, .57, -.52);
+  const rotor = c.blocks.find(b => b.kind === 'rotor');
+  c.step(.03);
+  near(rotor.rz, .72 * .03);
+  assert.equal(hit(c, .55 * rotor.hx, rotor.y + .55 * rotor.hy, rotor.z), false);
+  assert.equal(hit(c, .7 * rotor.hx, rotor.y, rotor.z), true);
+  near(rotor.wz, 14.72);
+  const before = rotor.rz;
+  c.step(.1);
+  near(rotor.rz - before, 1.472);
+  near(rotor.y, -.16);
+  for (const side of [-1, 1]) {
+    assert.ok(c.blocks.some(b => b.awake && b.kind === 'domino' && b.x * side > 0));
+  }
+  assert.ok(c.blocks.find(b => b.core).awake);
+  c.reset();
+  near(rotor.rz, 0);
+  assert.equal(c.fallen, 0);
+});
+
+test('pickups bind on the winch, last for two complete swings and expire', () => {
+  for (const kind of ['slime', 'crystal', 'sunbell']) {
+    const p = pendulum(1.2, .3, 1.8);
+    const power = kind === 'sunbell' ? 'gong' : kind;
+    const c = collapse([brick(0, .05, -1, kind)], 1, 0, (event, b) => {
+      if (event === 'pickup') award(p, b.kind);
+    });
+    launch(p, 0, -1, false);
+    hit(c, 0, .05, -1);
+    assert.equal(p.pending, power);
+    assert.equal(p.mutation, null);
+    for (let i = 2; i >= 0; i--) {
+      for (let j = 0; p.phase !== 'rest' && j < 320; j++) step(p, .01, head);
+      assert.equal(p.phase, 'rest');
+      assert.equal(p.pending, null);
+      assert.equal(p.mutation, i ? power : null);
+      assert.equal(p.charges, i);
+      if (i) launch(p, 0, -1, true);
+    }
+  }
+});
+
+test('slime starts at either a block or a rail and rebounds exactly three times', () => {
+  for (const rail of [false, true]) {
+    const p = pendulum(1.2, .3, 1.8), sounds = [];
+    const emit = (e, b, n) => { if (e === 'boing') sounds.push(n); };
+    award(p, 'slime');
+    launch(p, rail ? 1.8 : 0, -1, false);
+    if (!rail) {
+      while (p.z > -.78) step(p, .01, head);
+      ricochet(p, emit);
+    }
+    let min = 0, max = 0;
+    for (let i = 0; i < 200 && p.phase === 'out'; i++) {
+      step(p, .01, head, emit);
+      min = Math.min(min, p.x); max = Math.max(max, p.x);
+    }
+    assert.deepEqual(sounds, [1, 2, 3]);
+    near(min, -p.limit); near(max, p.limit); near(p.z, FAR);
+    assert.equal(p.charges, 1);
+    assert.equal(p.phase, 'return');
+  }
+});
+
+test('crystal captures awake debris within 85 cm, rotates it and ejects the cluster', () => {
+  const p = pendulum(2, .3, 1.8);
+  award(p, 'crystal');
+  launch(p, 0, -1, false);
+  p.z = -1;
+  const c = collapse([brick(.6, .05, -1), brick(-.84, .05, -1),
+    brick(.86, .05, -1), brick(0, .05, -1.4)], 1, 0);
+  const [a, b, far, asleep] = c.blocks;
+  for (const piece of [a, b, far]) hit(c, piece.x, piece.y, piece.z);
+  for (let i = 0; i < 12; i++) c.step(.01, p);
+  assert.ok(a.captured && b.captured && !far.captured && !asleep.captured);
+  assert.ok(a.x < .3 && a.y > .1 && a.ry > .7);
+  c.fling(p);
+  for (const piece of [a, b]) {
+    assert.ok(!piece.captured && Math.abs(piece.vz) >= 2.6);
+    assert.ok(piece.vx * piece.x + (piece.vy - 2.1) * piece.y > 0);
+  }
+});
+
+test('mega-gong fires on each direct contact and reaches 78 cm', () => {
+  const rings = [];
+  const p = pendulum(2, .3, 1.8);
+  award(p, 'sunbell');
+  launch(p, 0, -1, false);
+  const c = collapse([brick(0, .05, -.7), brick(.77, .05, -.7),
+    brick(-.79, .05, -.7), brick(-.08, .05, -1.66), brick(.08, .05, -1.66)], 1, 0,
+    (e, b) => { if (e === 'gong') rings.push(b.id); });
+  for (const z of [-.7, -1.66]) {
+    c.sweep({ x: 0, y: .05, z: z + .2 }, { x: 0, y: .05, z }, RADIUS, 0, -4, p.mutation);
+  }
+  assert.deepEqual(rings, [0, 3, 4]);
+  assert.ok(c.blocks[1].vx > 0);
+  assert.equal(c.blocks[2].awake, false);
+});
+
+test('a high open palm survives 90 ms of normal flicker and releases at 100 ms or on a throw', () => {
+  for (const throwing of [false, true]) {
+    const p = pendulum(1.2, .3, 1.8), pads = input(), palm = hand(0, .36, false, .13);
+    const frame = () => pads.update(p, [palm], .01, head);
+    for (let i = 0; i < 6; i++) frame();
+    assert.equal(p.phase, 'held');
+    for (let i = 0; i < 2; i++) {
+      palm.shape.normal.y = 1;
+      frame();
+      palm.shape.normal.y = 0;
+      for (let j = 0; j < 9; j++) frame();
+      assert.equal(p.phase, 'held');
+    }
+    if (throwing) {
+      palm.shape.normal.y = 1;
+      palm.shape.palm.z -= .04;
+    }
+    assert.equal(frame(), 'release');
+    assert.equal(p.phase, 'out');
+  }
+});
+
+test('early return slap accepts the 16 cm boundary and rejects the preceding centimetre', () => {
+  for (const z of [.15, .16, .23]) {
+    const p = pendulum(1.2, .3, 1.8), pads = input();
+    p.phase = 'return'; p.z = z;
+    for (const dz of [.385, .355, .325, .295]) pads.update(p, [hand(0, z + dz)], .02, head);
+    assert.equal(p.phase, z >= .16 ? 'out' : 'return');
+  }
+});
+
+test('the same cached GLBs survive exit during loading, a full rotation and re-entry', async t => {
+  const { readFileSync } = await import('node:fs');
+  const { Group, Texture } = await import('three');
+  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+  const { default: game } = await import('./game.js');
+  // Parse the actual binary scenes and materials. Only the browser's image
+  // decoding is stubbed, with a single persistent atlas per GLB.
+  const loader = new GLTFLoader().register(parser => {
+    parser.loadTextureImage = async () => new Texture();
+    return { name: 'headless-images' };
+  });
+  const cache = new Map(), disposed = [];
+  const watch = o => o.addEventListener('dispose', () => disposed.push(o.uuid));
+  for (const name of ['TimberHeroKit.glb', 'QuarryPlinth.glb']) {
+    const url = new URL('./assets/' + name, import.meta.url);
+    const source = await loader.parseAsync(readFileSync(url).buffer, '');
+    source.scene.traverse(o => {
+      if (o.isMesh) { watch(o.geometry); watch(o.material); watch(o.material.map); }
+    });
+    cache.set(url.href, source);
+  }
+  const painting = new Texture();
+  watch(painting);
+  cache.set(new URL('./assets/sky-arc.webp', import.meta.url).href, painting);
+  const manager = { loadGLTF: url => cache.get(url), loadTexture: url => cache.get(url) };
+  const ctx = { group: new Group(), PW: 1.8, PH: 1.65, room: { glassZ: -.018 } };
+  const aborted = game.create(ctx, manager);
+  aborted.dispose();
+  await aborted.loading;
+  assert.ok(!aborted.ready && !ctx.group.children.length);
+  const counts = [];
+  for (let enter = 0; enter < 2; enter++) {
+    const pod = game.create(ctx, manager);
+    assert.equal(pod.ready, false);
+    await pod.loading;
+    assert.ok(pod.ready);
+    const frame = (hands = []) => pod.update(.01, 0, [], hands);
+    frame();
+    const source = cache.get(new URL('./assets/TimberHeroKit.glb', import.meta.url).href)
+      .scene.getObjectByName('WreckingBall');
+    const [room, quarry] = ctx.group.getObjectsByProperty('name', 'WreckingBall');
+    assert.ok(!room.material.stencilWrite && quarry.material.stencilRef === 128);
+    assert.equal(room.geometry, source.geometry);
+    assert.equal(quarry.material.map, source.material.map);
+    assert.notEqual(quarry.material, source.material);
+    assert.equal(source.material.stencilWrite, false);
+    let released = false;
+    room.material.addEventListener('dispose', () => { released = true; });
+    if (!enter) {
+      const seen = new Set(), bell = pod.state.bell;
+      for (let i = 0; i < 6; i++) {
+        seen.add(pod.state.fortress);
+        let count = 0;
+        ctx.group.traverseVisible(o => {
+          if (o.isMesh && (!o.isInstancedMesh || o.count)) count++;
+        });
+        counts.push(count);
+        frame([hand(bell.x, .417, false, bell.y)]);
+        frame([hand(bell.x, .342, false, bell.y)]);
+        assert.ok(pod.state.rebuilding);
+        for (let j = 0; j < 145; j++) frame();
+      }
+      assert.equal(seen.size, 6);
+      assert.equal(pod.state.fortress, 'Domino Viaduct');
+    }
+    pod.dispose();
+    assert.ok(released);
+    assert.deepEqual(disposed, []);
+    assert.equal(ctx.group.children.length, 0);
+  }
+  t.diagnostic('Idle visible mesh batches in rotation order, before culling = ' + counts.join(', '));
 });

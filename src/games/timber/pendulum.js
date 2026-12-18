@@ -13,6 +13,7 @@ export function pendulum(width, baseEyeY, height) {
     x: 0, y: restY, z: HOME, tx: 0, tz: HOME,
     vx: 0, vz: 0, tension: 0, light: false, hit: false, impactCooldown: 0, elapsed: 0,
     fromZ: HOME, fromX: 0, fromRail: HOME, duration: 0,
+    mutation: null, charges: 0, pending: null, bounces: 0, leg: 0, bounceX: 0, bounceZ: 0,
   };
 }
 
@@ -54,6 +55,7 @@ export function hold(p, x, pull, dt, head) {
 
 export function launch(p, vx, vz, strike) {
   p.phase = 'out';
+  p.bounces = p.leg = 0;
   p.elapsed = 0;
   p.hit = false;
   p.impactCooldown = 0;
@@ -66,8 +68,18 @@ export function launch(p, vx, vz, strike) {
   p.tension = 0;
 }
 
+// Pickups earned on the outbound stroke never change that stroke. Later
+// pickups in a chain supersede earlier ones, including during the return.
+export function award(p, kind) {
+  const power = kind === 'sunbell' ? 'gong' : kind;
+  if (p.phase === 'out') p.pending = power;
+  else { p.mutation = power; p.charges = 2; }
+}
+
 export function winch(p) {
+  if (p.phase === 'out' && p.charges && --p.charges === 0) p.mutation = null;
   p.phase = 'return';
+  if (p.pending) { award(p, p.pending); p.pending = null; }
   p.fromZ = p.z;
   p.fromRail = p.tz;
   p.fromX = p.x;
@@ -75,7 +87,19 @@ export function winch(p) {
   p.elapsed = p.tension = p.vx = p.vz = 0;
 }
 
-export function step(p, dt, head) {
+const LEG = .19;
+export function ricochet(p, emit) {
+  if (p.phase !== 'out' || p.mutation !== 'slime' || p.bounces >= 3) return;
+  if (!p.bounces) p.bounceZ = p.z;
+  p.bounces++;
+  p.leg = 0;
+  p.bounceX = p.x;
+  p.vx = ((p.x > 0 ? -p.limit : p.limit) - p.x) / LEG;
+  p.vz = (FAR - p.bounceZ) / (3 * LEG);
+  emit?.('boing', p, p.bounces);
+}
+
+export function step(p, dt, head, emit) {
   if (p.phase === 'rest') {
     const delta = head.x - p.tx;
     const follow = head.x - clamp(delta, -.14, .14);
@@ -85,13 +109,26 @@ export function step(p, dt, head) {
   } else if (p.phase === 'out') {
     p.elapsed += dt;
     p.impactCooldown = Math.max(0, p.impactCooldown - dt);
-    const d = clamp(p.z - p.tz, -.5, .5);
-    p.vz += (-9.81 * d / p.chain - .42 * p.vz) * dt;
-    p.z = Math.max(FAR, p.z + p.vz * dt);
-    p.x = p.tx = clamp(p.x + p.vx * dt, -p.limit, p.limit);
-    // Start exactly at the crossing, then reduce the lead as the rail catches up.
-    p.tz = rail(p.z);
-    if (p.z <= FAR || p.vz > -.35 || p.elapsed > 1.25) winch(p);
+    if (p.bounces) {
+      // Three bounded sweeps, even on a wide wall or a late first contact.
+      p.leg = Math.min(LEG, p.leg + dt);
+      const target = p.bounceX > 0 ? -p.limit : p.limit;
+      p.x = p.tx = p.bounceX + (target - p.bounceX) * p.leg / LEG;
+      p.z = p.bounceZ + (FAR - p.bounceZ) * (p.bounces - 1 + p.leg / LEG) / 3;
+      p.tz = rail(p.z);
+      if (p.leg === LEG) {
+        if (p.bounces < 3) ricochet(p, emit);
+        else winch(p);
+      }
+    } else {
+      const d = clamp(p.z - p.tz, -.5, .5);
+      p.vz += (-9.81 * d / p.chain - .42 * p.vz) * dt;
+      p.z = Math.max(FAR, p.z + p.vz * dt);
+      p.x = p.tx = clamp(p.x + p.vx * dt, -p.limit, p.limit);
+      p.tz = rail(p.z);
+      if (Math.abs(p.x) >= p.limit && p.vx * p.x > 0) ricochet(p, emit);
+      if (!p.bounces && (p.z <= FAR || p.vz > -.35 || p.elapsed > 1.25)) winch(p);
+    }
   } else if (p.phase === 'return') {
     p.elapsed += dt;
     const t = Math.min(1, p.elapsed / p.duration);

@@ -20,7 +20,9 @@ export function finish(metalness = 0, recessed = true, unlit = false) {
 
 export function roundedBox(bevel = .055) {
   const g = new T.BoxGeometry(1, 1, 1, 3, 3, 3);
-  const p = g.attributes.position, n = g.attributes.normal, v = new T.Vector3(), core = new T.Vector3();
+  const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
+  const v = new T.Vector3(), core = new T.Vector3();
+  const adjust = u => u === 0 || u === 1 ? u : u < .5 ? bevel : 1 - bevel;
   const inner = .5 - bevel;
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
@@ -33,12 +35,13 @@ export function roundedBox(bevel = .055) {
     n.setXYZ(i, v.x, v.y, v.z);
     core.addScaledVector(v, bevel);
     p.setXYZ(i, core.x, core.y, core.z);
+    uv.setXY(i, adjust(uv.getX(i)), adjust(uv.getY(i)));
   }
   return g;
 }
 
 export function paint() {
-  const pos = [], normals = [], colors = [], indices = [];
+  const pos = [], normals = [], colors = [], indices = [], uv = [];
   const obj = new T.Object3D(), c = new T.Color();
   function add(g, color, x, y, z, w = 1, h = 1, d = 1, rx = 0, ry = 0, rz = 0) {
     obj.position.set(x, y, z);
@@ -52,6 +55,8 @@ export function paint() {
       pos.push(p.getX(i), p.getY(i), p.getZ(i));
       normals.push(n.getX(i), n.getY(i), n.getZ(i));
       colors.push(c.r, c.g, c.b);
+      const tex = g.attributes.uv;
+      uv.push(tex?.getX(i) ?? 0, tex?.getY(i) ?? 0);
     }
     if (g.index) {
       for (let i = 0; i < g.index.count; i++) indices.push(base + g.index.getX(i));
@@ -70,6 +75,7 @@ export function paint() {
       g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
       g.setAttribute('normal', new T.Float32BufferAttribute(normals, 3));
       g.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+      g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
       g.setIndex(indices);
       return g;
     },
@@ -113,13 +119,15 @@ export function pool(parent, geo, material, count) {
   };
 }
 
-export function disposeArt(root) {
+export function disposeArt(root, kit) {
   const owned = new Set();
   root.traverse(o => {
     if (o.isInstancedMesh) o.dispose();
-    if (o.geometry) owned.add(o.geometry);
+    if (o.geometry && !kit?.borrowed.has(o.geometry)) owned.add(o.geometry);
+    if (o.material?.map?.isCanvasTexture && !kit?.borrowed.has(o.geometry)) owned.add(o.material.map);
     if (o.material) owned.add(o.material);
   });
+  kit?.sky?.dispose();
   for (const resource of owned) resource.dispose();
   root.removeFromParent();
 }

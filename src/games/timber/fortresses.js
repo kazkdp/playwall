@@ -21,6 +21,11 @@ export function fortresses(PW, floor) {
   function keg(x, y, z) {
     return add('keg', x, y, z, .135, .17, .165, 0xe7462b);
   }
+  function prize(kind, x, y, z) {
+    const id = add(kind, x, y, z, .124, .156, .14, 0xffffff);
+    blocks[id].core = kind === 'crystal';
+    return id;
+  }
 
   begin('Domino Viaduct');
   for (let i = 0; i < 6; i++) {
@@ -33,12 +38,14 @@ export function fortresses(PW, floor) {
       add('timber', s * .118, .098 * i, -1.8, .084, .098, .18, ochre);
     }
     const arch = add('timber', s * .25, .294, -1.8, .39, .068, .23, red);
-    perch(arch, s * .108);
+    if (s > 0) prize('slime', .36, .362, -1.8);
+    else perch(arch, -.108);
     add('stone', s * .174, .362, -1.8, .15, .078, .19, sand);
     for (let j = 0; j < 3; j++) {
       add('domino', s * .303, 0, -1.09 - .152 * j, .116, .26, .052, paint[j + 1]);
     }
   }
+  perch(add('stone', .39, 0, -2.14, .13, .26, .18, sand));
   add('timber', 0, .44, -1.8, .43, .06, .23, honey);
   for (const s of [-1, 1]) add('timber', s * .11, .50, -1.8, .052, .16, .14, ochre);
   const lookout = add('timber', 0, .66, -1.8, .39, .055, .21, red);
@@ -64,8 +71,8 @@ export function fortresses(PW, floor) {
   }
   const terrace = add('timber', 0, .588, -1.36, .5, .043, .22, gold);
   perch(terrace, -.195); perch(terrace, .195);
-  add('timber', 0, .631, -1.36, .135, .078, .138, red);
-  add('roof', 0, .709, -1.36, .29, .107, .224, slate);
+  prize('sunbell', 0, .631, -1.36);
+  add('roof', 0, .787, -1.36, .24, .087, .224, slate);
 
   begin('Fizz-Keg Brewery');
   for (const s of [-1, 1]) {
@@ -89,5 +96,68 @@ export function fortresses(PW, floor) {
   add('timber', 0, .496, -1.68, .383, .059, .23, honey);
   keg(0, .555, -1.68);
   add('roof', 0, .725, -1.68, .156, .095, .185, ochre);
+  prize('slime', 0, 0, -1.69);
+
+  begin('Windmill Pinwheel');
+  for (let i = 0; i < 2; i++) add('stone', 0, i * .14, -1.44, .24, .14, .28, i ? sand : stone);
+  add('timber', 0, .28, -1.44, .21, .16, .28, ochre);
+  const diameter = Math.min(.68, span * .76);
+  add('rotor', 0, .36 - diameter / 2, -1.255, diameter / span, diameter, .09, 0xffffff);
+  add('timber', 0, .44, -1.44, .32, .064, .30, red);
+  prize('crystal', 0, .504, -1.44);
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      add('stone', s * .328, .11 * i, -1.55, .19, .11, .23, i % 2 ? ochre : sand);
+      add('domino', s * .31, 0, -.72 - .15 * i, .104, .22, .05, paint[i]);
+    }
+    const deck = add('timber', s * .328, .33, -1.55, .25, .06, .24, teal);
+    perch(deck, s * .066);
+    add('domino', s * .258, .39, -1.55, .088, .21, .067, red);
+    const loft = add('timber', s * .135, 0, -1.93, .16, .46, .19, honey);
+    perch(loft);
+  }
+
+  begin('Crystal Domino Spire');
+  add('stone', 0, 0, -1.58, .28, .126, .24, stone);
+  add('timber', 0, .126, -1.58, .83, .07, .245, slate);
+  for (const s of [-1, 1]) {
+    for (const x of [.12, .313]) {
+      add('crystal', s * x, .196, -1.58, .114, .26, .15, 0x83fff5);
+    }
+    const eave = add('timber', s * .222, .456, -1.58, .436, .054, .21, gold);
+    perch(eave, s * .149);
+    prize('sunbell', s * .216, .51, -1.58);
+    for (let j = 0; j < 4; j++) {
+      add('domino', s * .266, 0, -.72 - .155 * j, .103, .25, .052, j % 2 ? teal : slate);
+    }
+    perch(add('crystal', s * .355, 0, -2.03, .133, .307, .153, 0x89ffff));
+  }
+  add('crystal', 0, .51, -1.58, .16, .164, .15, 0x8fffee);
+  prize('crystal', 0, .674, -1.58);
+
+  begin('Sky-Galleon Drydock');
+  for (const s of [-1, 1]) {
+    for (const z of [-1.24, -1.65]) {
+      add('stone', s * .232, 0, z, .125, .077, .152, sand);
+      add('timber', s * .232, .077, z, .078, .195, .11, ochre);
+    }
+    add('timber', s * .232, .272, -1.445, .143, .052, .59, red);
+    // Outriggers carry two of the flight crew.
+    perch(add('timber', s * .355, 0, -1.995, .142, .246, .172, teal));
+  }
+  for (let i = 0; i < 3; i++) {
+    add('timber', 0, .324 + i * .052, -1.445, .59 + i * .14, .052, .44, [ochre, teal, honey][i]);
+  }
+  for (let i = -1; i <= 1; i++) keg(i * .155, .48, -1.33);
+  for (const s of [-1, 1]) {
+    perch(add('stone', s * .35, .48, -1.56, .13, .093, .16, sand));
+  }
+  prize('slime', .35, .48, -1.33);
+  add('timber', -.35, .48, -1.33, .065, .151, .105, ochre);
+  prize('sunbell', -.35, .631, -1.33);
+  add('timber', 0, .48, -1.56, .054, .396, .073, ochre);
+  add('timber', 0, .876, -1.56, .42, .034, .06, red);
+  // Canvas and crest are one carried piece, attached to the spar.
+  add('sail', 0, .91, -1.56, .361, .203, .062, 0xffffff);
   return sets;
 }

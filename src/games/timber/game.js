@@ -1,5 +1,5 @@
 import { DirectionalLight, Group, HemisphereLight, Vector3 } from 'three';
-import { pendulum, protect, step, winch, RADIUS } from './pendulum.js';
+import { pendulum, protect, step, winch, award, ricochet, RADIUS } from './pendulum.js';
 import { controls } from './hands.js';
 import { collapse, HITSTOP } from './collapse.js';
 import { fortresses } from './fortresses.js';
@@ -11,6 +11,7 @@ import { effects } from './effects.js';
 import { foley } from './audio.js';
 import { handPunch } from './hand-punch.js';
 import { disposeArt } from './art.js';
+import { bindBakery, loadBakery } from './bakery.js';
 
 // Sweeps still wake every block. Only the first contact freezes the swing.
 export function impact(p, speed, event) {
@@ -24,7 +25,7 @@ export function impact(p, speed, event) {
 }
 
 export default {
-  create({ PW, PH, group, room, head, world }) {
+  create({ PW, PH, group, room, head, world }, manager) {
     const root = new Group();
     root.position.z = room?.glassZ ?? 0;
     group.add(root);
@@ -51,26 +52,45 @@ export default {
     sun.position.set(-2, 3, 2);
     sun.castShadow = false;
     root.add(sky, sun, sun.target);
-    canyon(root, PW, PH, baseEyeY, floor);
-    const gantry = crane(root, PW, PH, floor, p, bell), draw = toys(root, floor);
-    const crew = brikkins(root, floor, PW, audio), fx = effects(root);
-    const materials = new Set([cutout.material]);
-    root.traverse(o => { if (o.material) materials.add(o.material); });
+    let kit, drift, gantry, crew, disposed = false, ready = false;
+    const draw = toys(root, floor), fx = effects(root, floor);
+    const warmMaterials = [cutout.material];
+    function bind(assets) {
+      if (disposed) return;
+      kit = bindBakery(assets);
+      drift = canyon(root, PW, PH, baseEyeY, floor, kit);
+      gantry = crane(root, PW, PH, floor, p, bell, kit);
+      crew = brikkins(root, floor, PW, audio, kit);
+      const materials = new Set();
+      root.traverse(o => { if (o.material) materials.add(o.material); });
+      warmMaterials.push(...materials);
+      ready = true;
+    }
+    const headless = typeof document === 'undefined' && !manager;
+    if (headless) bind(null);
+    const loading = headless ? null : loadBakery(manager).then(bind).catch(error => {
+      if (!disposed) console.error('TIMBER! could not bind the bakery assets', error);
+    });
+
     function event(type, block, value) {
+      if (type === 'pickup') award(p, block.kind);
+      if (type === 'pop') gantry.recoil();
+      if (type === 'boing') gantry.boing();
       audio.play(type, value, block.kind);
-      fx.event(type, block);
+      fx.event(type, block, value);
     }
 
     const sets = fortresses(PW, floor);
     // Prepare all graphs and queues while hidden, including subsequent builds.
     const scenes = sets.map(set => collapse(set.blocks, PW * .475, floor, event));
     let scene = scenes[0], index = 0, age = BUILD, finale = 0, freeze = 0;
-    let started = false, time = 0, idle = 0;
+    let started = false, time = 0, idle = 0, demolished = 0;
     const prev = new Vector3();
     const state = {
       ball: p, baseEyeY, bell,
       get fortress() { return sets[index].name; },
       get fallen() { return scene.fallen; },
+      get demolished() { return demolished; },
       get rebuilding() { return age < BUILD; },
       get hitstop() { return freeze; },
     };
@@ -95,18 +115,26 @@ export default {
         }
         const h = Math.min(dt, 1 / 120);
         dt -= h;
-        const forward = p.phase === 'out', vx = p.vx, vz = p.vz;
+        const forward = p.phase === 'out', power = p.mutation, vx = p.vx, vz = p.vz;
         prev.set(p.x, p.y, p.z);
-        if (p.phase !== 'held') step(p, h, eye);
+        if (p.phase !== 'held') step(p, h, eye, event);
         if (age < BUILD) continue;
-        if (forward && scene.sweep(prev, p, RADIUS, vx, vz)) {
+        if (forward && power === 'crystal' && p.phase === 'return') scene.fling(p);
+        if (forward && scene.sweep(prev, p, RADIUS, vx, vz, power)) {
+          if (!p.hit) gantry.recoil();
           freeze = impact(p, -vz, event);
+          if (power === 'slime' && !p.bounces) ricochet(p, event);
           if (freeze) continue;
         }
-        scene.step(h);
+        scene.step(h, p);
         if (scene.cleared) {
+          if (!finale) {
+            demolished++;
+            gantry.clear();
+            audio.play('clear');
+          }
           finale += h;
-          if (finale >= .86) rebuild();
+          if (finale >= .86 && p.phase !== 'out') rebuild();
         }
       }
       protect(p, eye);
@@ -114,9 +142,10 @@ export default {
 
     return {
       state,
-      get ready() { return true; },
-      warmMaterials: [...materials],
+      get ready() { return ready; },
+      loading, warmMaterials,
       update(dt, _t, _touches, tracked) {
+        if (!ready || disposed) return;
         if (!started) {
           started = true;
           room?.setPortal?.(false);
@@ -127,7 +156,7 @@ export default {
         track();
         cutout.update();
         const oldZ = p.tz, oldX = p.tx;
-        const action = hands.update(p, tracked, dt, eye);
+        const action = hands.update(p, tracked, dt, eye, age < BUILD);
         if (action || p.phase === 'held') idle = 0;
         if (action) audio.play(action);
         if (action === 'bell') {
@@ -140,18 +169,22 @@ export default {
           if (Math.floor(age * 5) !== before) audio.play('build', before);
         }
         simulate(Math.min(.08, dt));
-        audio.update(dt, p.tension, Math.hypot(p.tx - oldX, p.tz - oldZ) / Math.max(.001, dt));
-        gantry.update(dt);
-        draw(scene.blocks, age);
+        audio.update(dt, p.tension, Math.hypot(p.tx - oldX, p.tz - oldZ) / Math.max(.001, dt),
+          p.phase === 'out' && p.mutation === 'crystal');
+        drift(time);
+        gantry.update(dt, time);
+        draw(scene.blocks, age, time);
         crew.update(dt, time, idle, p.tension > .035, eye, scene, sets[index].seats, age);
         fx.update(dt, time, p, scene.blocks);
       },
       dispose() {
+        if (disposed) return;
+        disposed = true;
         cutout.dispose();
         audio.dispose();
         sun.dispose();
         sky.dispose();
-        disposeArt(root);
+        disposeArt(root, kit);
       },
     };
   },

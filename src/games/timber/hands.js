@@ -7,7 +7,7 @@ function sample() {
   return { seen: false, tracked: false, inside: false, bell: false, held: false,
     pinched: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0,
     times: new Float64Array(SAMPLES), speeds: new Float64Array(SAMPLES), cursor: 0,
-    startX: 0, startZ: 0, offset: 0, dwell: 0, spent: false };
+    startX: 0, startZ: 0, offset: 0, dwell: 0, grace: 0, spent: false };
 }
 
 // Keep the whole short window so a second peak survives when the first expires.
@@ -23,7 +23,7 @@ export function controls(glassZ, bell) {
   const pads = [sample(), sample()];
   let cooldown = 0, now = 0;
   return {
-    update(p, hands, dt, head) {
+    update(p, hands, dt, head, rebuilding = false) {
       now += dt;
       const alpha = 1 - Math.exp(-24 * dt);
       cooldown -= dt;
@@ -52,12 +52,19 @@ export function controls(glassZ, bell) {
         const d = Math.hypot(a.x - p.x, a.y - p.y, z - p.z);
         const pinch = h.active || shape.pinch > (a.pinched ? .43 : .72);
         const open = shape.curl < .55;
-        const cradle = open && (shape.normal.y > .25 ||
-          (shape.normal.x * (p.x - a.x) + shape.normal.z * (p.z - z) > .035 && a.y < p.y + .065));
+        const cradle = open && a.y < p.y + .14 && (shape.normal.y > .25 ||
+          shape.normal.x * (p.x - a.x) + shape.normal.z * (p.z - z) > .035);
         if (db < .135 && !a.bell && speed > .36 && !a.held && cooldown <= 0) ring = true;
         a.bell = db < .16 && (a.bell || db < .135);
+        // Leave the bell live, but don't spend a shot on a rising set.
+        if (rebuilding) {
+          a.held = a.inside = a.pinched = a.spent = false;
+          a.dwell = a.grace = 0;
+          continue;
+        }
         if (d > .31 || (!pinch && !cradle)) a.spent = false;
-        if (p.phase === 'rest' && !a.inside && d <= .30 && !pinch && !a.spent &&
+        const returning = p.phase === 'return' && p.z >= .16;
+        if ((p.phase === 'rest' || returning) && !a.inside && d <= .30 && !pinch && !a.spent &&
             approaching && speed > 1.05 && a.vz < -.55 && (open || shape.curl > .66) &&
             (p.x - a.x) * a.vx + (p.y - a.y) * a.vy + (p.z - z) * a.vz > 0) strike = a;
         // A waiting hand can strike on the very first frame back at rest.
@@ -80,7 +87,8 @@ export function controls(glassZ, bell) {
           }
         }
         if (!a.held) continue;
-        if (a.pinched ? !pinch : (!cradle || a.vz < -.65 || d > .34)) {
+        a.grace = cradle ? 0 : a.grace + dt;
+        if (a.pinched ? !pinch : (a.grace >= .1 - 1e-8 || a.vz < -.55 || d > .34)) {
           a.spent = true;
           a.held = false;
           a.pinched = false;

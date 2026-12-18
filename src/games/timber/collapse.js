@@ -1,6 +1,6 @@
 // All dimensions in metres. Authoring data gives the resting centre and full
 // extents. Only the moving and delayed lists run in an otherwise idle scene.
-export const MAX_BLOCKS = 70, HITSTOP = .038;
+export const MAX_BLOCKS = 68, HITSTOP = .038;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 function distance2(x, y, z, b) {
@@ -41,13 +41,21 @@ export function collapse(layout, halfWidth, floor, emit) {
   const blocks = layout.map((s, id) => ({
     ...s, id, hx: s.w / 2, hy: s.h / 2, hz: s.d / 2,
     radius: Math.hypot(s.w, s.h, s.d) * .5,
-    supportedBy: [], supports: [], awake: false, gone: false, delay: 0,
+    supportedBy: [], supports: [], awake: false, gone: false, delay: 0, captured: false,
     vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, wx: 0, wy: 0, wz: 0, fuse: 0,
   }));
   for (const b of blocks) {
     for (const a of blocks) {
-      if (a === b || Math.abs(a.x - b.x) >= a.hx + b.hx - 1e-6 ||
-          Math.abs(a.z - b.z) >= a.hz + b.hz - 1e-6) continue;
+      if (a === b || a.kind === 'rotor' || Math.abs(a.x - b.x) >= a.hx + b.hx - 1e-6) continue;
+      // The mill axle bears on the rear face of the wheel.
+      if (b.kind === 'rotor') {
+        if (Math.abs(b.y - a.y) <= a.hy && Math.abs(b.z - b.hz - a.z - a.hz) <= .02) {
+          b.supportedBy.push(a);
+          a.supports.push(b);
+        }
+        continue;
+      }
+      if (Math.abs(a.z - b.z) >= a.hz + b.hz - 1e-6) continue;
       // A gong hangs from its header, all other pieces bear on their base.
       const gap = b.kind === 'gong' ? a.y - a.hy - b.y - b.hy : b.y - b.hy - a.y - a.hy;
       if (Math.abs(gap) > .020001) continue;
@@ -58,14 +66,20 @@ export function collapse(layout, halfWidth, floor, emit) {
   }
 
   const active = new Array(blocks.length), delayed = new Array(blocks.length);
+  const contacts = new Array(blocks.length);
+  const rotor = blocks.find(b => b.kind === 'rotor');
+  const localA = { x: 0, y: 0, z: 0 }, localB = { ...localA };
+  const blade = { ...localA, hx: 0, hy: 0, hz: 0 };
+  let spinTime = 0, swirl = 0;
   let moving = 0, pending = 0, fallen = 0, notes = 0, quiet = 0, clatterWait = 0;
 
   function reset() {
     moving = pending = fallen = notes = quiet = clatterWait = 0;
+    spinTime = swirl = 0;
     for (let i = 0; i < blocks.length; i++) {
       const b = blocks[i], s = layout[i];
       b.x = s.x; b.y = s.y; b.z = s.z;
-      b.awake = b.gone = false;
+      b.awake = b.gone = b.captured = false;
       b.delay = b.fuse = b.rx = b.ry = b.rz = b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0;
     }
   }
@@ -117,7 +131,19 @@ export function collapse(layout, halfWidth, floor, emit) {
     const sign = b.id % 2 ? -1 : 1;
     b.vx = vx; b.vy = vy; b.vz = vz;
     b.wx = vz * 3 - 1.5; b.wy = sign * 3; b.wz = sign * 2 - vx * 3;
-    if (b.kind === 'domino') {
+    if (b.kind === 'rotor') {
+      b.vx = b.vy = b.vz = b.wx = b.wy = 0;
+      b.wz = 14.72;
+      spinTime = .55;
+      emit?.('spin', b);
+      // Sweep both flanks and throw each piece tangent to the wheel.
+      for (let i = 0; i < blocks.length; i++) {
+        const a = blocks[i], dx = a.x - b.x, dy = a.y - b.y;
+        if (a === b || a.awake || Math.abs(a.z - b.z) > .46 ||
+            Math.hypot(dx, dy) > b.hx + a.radius + .2) continue;
+        wake(a, clamp(-dy * 8, -3, 3), 1.75 + dx * 3, -.64);
+      }
+    } else if (b.kind === 'domino') {
       b.wx = -10; b.wz = -vx; b.wy = 0;
       b.vz = Math.min(-.52, vz); b.vy = Math.min(.18, vy);
       if (quiet > .55) notes = 0;
@@ -130,21 +156,59 @@ export function collapse(layout, halfWidth, floor, emit) {
     } else if (b.kind === 'gong') {
       emit?.('gong', b);
       blast(b, .75, 3.5);
+    } else if (b.kind === 'slime' || b.kind === 'sunbell' || b.kind === 'crystal') {
+      if (b.kind === 'crystal') {
+        b.vy += .84; b.wx *= 1.5; b.vz *= 1.22;
+        emit?.('glass', b, b.id);
+      }
+      emit?.('pickup', b);
     }
     for (let i = 0; i < b.supports.length; i++) lostSupport(b.supports[i]);
   }
 
-  function sweep(a, end, r, vx, vz) {
-    let hit = false;
+  function inWheel(out, point, c, s) {
+    const dx = point.x - rotor.x, dy = point.y - rotor.y;
+    out.x = c * dx + s * dy;
+    out.y = c * dy - s * dx;
+    out.z = point.z - rotor.z;
+  }
+
+  // Rotate the segment into the current blade frame, leaving the four
+  // empty quadrants between the two crossed paddles open to a shot.
+  function hitsBlade(a, end, r) {
+    const c = Math.cos(rotor.rz), s = Math.sin(rotor.rz);
+    inWheel(localA, a, c, s); inWheel(localB, end, c, s);
+    blade.hz = rotor.hz;
+    blade.hx = rotor.hx; blade.hy = rotor.hy * .16;
+    if (swept(localA, localB, r, blade)) return true;
+    blade.hx = rotor.hx * .16; blade.hy = rotor.hy;
+    return swept(localA, localB, r, blade);
+  }
+
+  function sweep(a, end, r, vx, vz, power) {
+    // Collect the whole contact patch first. A blast from one hit mustn't
+    // hide a simultaneous second hit on the same stroke.
+    let hits = 0;
     for (let i = 0; i < blocks.length; i++) {
       const b = blocks[i];
       if (b.awake || Math.max(a.z, end.z) < b.z - b.hz - r ||
-          Math.min(a.z, end.z) > b.z + b.hz + r || !swept(a, end, r, b)) continue;
+          Math.min(a.z, end.z) > b.z + b.hz + r) continue;
+      if (b === rotor ? !hitsBlade(a, end, r) : !swept(a, end, r, b)) continue;
+      contacts[hits++] = b;
+    }
+    for (let i = 0; i < hits; i++) {
+      const b = contacts[i];
       const radial = clamp((b.x - end.x) * 6, -1, 1);
       wake(b, .48 * vx + radial, .45 + .14 * Math.abs(vz), vz * .54);
-      hit = true;
     }
-    return hit;
+    if (power === 'gong') {
+      for (let i = 0; i < hits; i++) {
+        const b = contacts[i];
+        if (b.kind !== 'gong') emit?.('gong', b);
+        blast(b, .78, 3.9);
+      }
+    }
+    return hits > 0;
   }
 
   function knock(a) {
@@ -160,12 +224,42 @@ export function collapse(layout, halfWidth, floor, emit) {
       const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
       if (dx * dx + dy * dy + dz * dz > (a.radius + b.radius) ** 2) continue;
       if (dx * a.vx + dy * a.vy + dz * a.vz <= 0) continue;
-      if (distance2(a.x, y, z, b) > r * r) continue;
+      if (b === rotor ? !hitsBlade(a, a, r) : distance2(a.x, y, z, b) > r * r) continue;
       wake(b, .62 * a.vx, .32, .66 * a.vz);
     }
   }
 
-  function step(dt) {
+  function orbit(b, ball, dt) {
+    if (!b.captured && Math.hypot(b.x - ball.x, b.y - ball.y, b.z - ball.z) > .85) return false;
+    b.captured = true;
+    const angle = swirl + b.id * 2.4, radius = .21 + .021 * (b.id % 6);
+    const k = 1 - Math.exp(-21 * dt);
+    b.x += (ball.x + Math.cos(angle) * radius - b.x) * k;
+    b.y += (ball.y + Math.sin(angle) * radius - b.y) * k;
+    b.z += (Math.min(-b.radius, ball.z + .15 * Math.sin(angle * .7)) - b.z) * k;
+    b.ry += dt * 9;
+    return true;
+  }
+
+  function fling(ball) {
+    let any = false;
+    for (let i = 0; i < moving; i++) {
+      const b = active[i];
+      if (!b.captured) continue;
+      b.captured = false;
+      any = true;
+      const a = Math.atan2(b.y - ball.y, b.x - ball.x);
+      b.vx = 4.2 * Math.cos(a); b.vy = 2.1 + 3 * Math.sin(a);
+      b.vz = b.id % 2 ? -3 : 2.6;
+      b.wx = b.vx * 3;
+    }
+    if (any) emit?.('fling', ball);
+  }
+
+  function step(dt, ball) {
+    if (rotor && !rotor.awake) rotor.rz += dt * .72;
+    const gravity = ball?.phase === 'out' && ball.mutation === 'crystal';
+    if (gravity) swirl += dt * 12;
     quiet += dt;
     clatterWait = Math.max(0, clatterWait - dt);
     for (let i = pending - 1; i >= 0; i--) {
@@ -183,6 +277,12 @@ export function collapse(layout, halfWidth, floor, emit) {
         blast(b, .69, 3.9);
       }
       if (!b.gone) {
+        if (b === rotor && spinTime > 0) {
+          spinTime -= dt;
+          b.rz += b.wz * dt;
+          continue;
+        }
+        if (gravity && orbit(b, ball, dt)) continue;
         b.vy -= 9.81 * dt;
         b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
         b.rx += b.wx * dt; b.ry += b.wy * dt; b.rz += b.wz * dt;
@@ -209,6 +309,6 @@ export function collapse(layout, halfWidth, floor, emit) {
     }
   }
 
-  return { blocks, sweep, step, reset, get fallen() { return fallen; },
+  return { blocks, sweep, step, fling, reset, get fallen() { return fallen; },
     get cleared() { return fallen >= .72 * blocks.length; } };
 }

@@ -3,7 +3,7 @@ import { audioOut, PENTA } from '../kit.js';
 // A fixed bank on the wall's shared output. After the first update, even
 // long cascades only schedule AudioParams on existing voices.
 export function foley() {
-  let ctx, bus, motor, armed = false, lastMotor = 0, tick = 0;
+  let ctx, bus, motor, breeze, hum, armed = false, lastMotor = 0, tick = 0, vortex = false;
   const tones = [], noise = [], metal = [];
   function start() {
     armed = true;
@@ -46,6 +46,14 @@ export function foley() {
     for (let i = 0; i < 5; i++) noise.push(voice('noise'));
     for (let i = 0; i < 3; i++) metal.push(voice('fm'));
     motor = voice('noise');
+    breeze = voice('noise');
+    breeze.freq.value = 460;
+    breeze.filter.Q.value = .66;
+    breeze.amp.gain.setTargetAtTime(.012, ctx.currentTime, .7);
+    hum = voice('fm');
+    hum.freq.value = 392;
+    hum.mod.frequency.value = 587.33;
+    hum.depth.gain.value = 80;
   }
 
   function note(bank, f, end, volume, length, delay = 0, attack = .004) {
@@ -74,6 +82,28 @@ export function foley() {
   function play(event, value = 0, kind) {
     if (!ctx) return;
     switch (event) {
+      case 'glass': {
+        const f = PENTA[value % 5] * 2;
+        note(tones, f, f * 1.005, .089, .42);
+        note(tones, f * 2.71, f * 2.66, .027, .16);
+        break;
+      }
+      case 'boing':
+        note(tones, 116 + value * 25, 676, .21, .21);
+        note(tones, 405, 99, .092, .17, .025);
+        break;
+      case 'fling':
+      case 'spin':
+        note(noise, 230, 2200, .17, .49, 0, .085);
+        note(metal, 850, 1240, .066, .64);
+        break;
+      case 'clear':
+        for (let i = 0; i < 5; i++) {
+          const f = PENTA[i + 1];
+          note(tones, f, f, .115, .42, i * .085);
+          note(tones, f * 3.93, f * 3.93, .036, .08, i * .085);
+        }
+        break;
       case 'clatter': {
         const k = Math.min(1, value / 3.5);
         if (kind === 'stone') {
@@ -130,9 +160,15 @@ export function foley() {
   }
   return {
     play,
-    update(dt, tension, speed) {
+    update(dt, tension, speed, spinning = false) {
       if (!armed) start();
       if (!ctx) return;
+      if (spinning !== vortex) {
+        vortex = spinning;
+        hum.amp.gain.setTargetAtTime(vortex ? .061 : 0, ctx.currentTime, .049);
+        hum.freq.setTargetAtTime(vortex ? 784 : 392, ctx.currentTime, .27);
+        breeze.freq.setTargetAtTime(vortex ? 1400 : 460, ctx.currentTime, .26);
+      }
       tick -= dt;
       if (tension > .04 && tick <= 0) {
         const f = 190 + tension * 330;
@@ -150,7 +186,7 @@ export function foley() {
     dispose() {
       if (!ctx) return;
       tones.forEach(stop); noise.forEach(stop); metal.forEach(stop);
-      stop(motor); bus.disconnect(); ctx = null;
+      stop(motor); stop(breeze); stop(hum); bus.disconnect(); ctx = null;
     },
   };
 }

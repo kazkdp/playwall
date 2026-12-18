@@ -1,9 +1,10 @@
 import * as T from 'three';
 import { MAX_BLOCKS } from './collapse.js';
 import { paint, finish, pool } from './art.js';
+import { blockFinish } from './finishes.js';
 
 const WHITE = 0xffffff, IRON = 0x413849, GOLD = 0xffd264;
-const KINDS = ['timber', 'stone', 'roof', 'domino', 'gong', 'keg'];
+const KINDS = ['timber', 'stone', 'roof', 'domino', 'gong', 'keg', 'crystal', 'slime', 'sunbell', 'rotor', 'sail'];
 const FACE = Math.PI / 2;
 
 function shape(kind) {
@@ -23,13 +24,63 @@ function shape(kind) {
       const triangle = new T.Shape();
       triangle.moveTo(-.5, -.5); triangle.lineTo(.5, -.5);
       triangle.lineTo(0, .5); triangle.closePath();
-      a.add(new T.ExtrudeGeometry(triangle, { depth: .96, bevelThickness: .02,
-        bevelSize: .012, bevelSegments: 1 }), WHITE, 0, 0, -.48);
+      const wedge = new T.ExtrudeGeometry(triangle, { depth: .96, bevelThickness: .02,
+        bevelSize: .012, bevelSegments: 1 });
+      const { uv, normal } = wedge.attributes;
+      for (let i = 0; i < uv.count; i++) {
+        uv.setXY(i, uv.getX(i) + .5, uv.getY(i) + (Math.abs(normal.getZ(i)) > .9 ? .5 : 0));
+      }
+      a.add(wedge, WHITE, 0, 0, -.48);
       a.box(0x9e816c, 0, -.45, 0, 1.05, .11, 1.03);
       break;
     }
     case 'domino':
       a.soft(WHITE, 0, 0, 0, 1, 1, 1);
+      break;
+    case 'crystal':
+      a.add(new T.CylinderGeometry(.39, .5, .69, 6), WHITE, 0, -.02, 0);
+      a.add(new T.ConeGeometry(.39, .175, 6), WHITE, 0, .4125, 0);
+      a.add(new T.ConeGeometry(.5, .135, 6), 0x68cbff, 0, -.4325, 0, 1, 1, 1, Math.PI);
+      break;
+    case 'slime':
+      a.add(new T.CylinderGeometry(.47, .38, .79, 12), 0xae592c, 0, -.1, 0);
+      for (const h of [-.41, .18]) a.drum(GOLD, 0, h, 0, .89 + h * .2, .09, .89 + h * .2);
+      a.oval(0x41eb70, 0, .291, 0, .97, .171, .97);
+      for (let j = 0; j < 7; j++) {
+        const t = j * 2.4;
+        a.oval(0x19c950, .45 * Math.sin(t), .19, .45 * Math.cos(t), .15, .32 + .13 * (j % 3), .15);
+        a.oval(0x99ff76, .26 * Math.sin(t), .37, .26 * Math.cos(t), .13, .17, .13);
+      }
+      break;
+    case 'sunbell':
+      a.soft(0x904222, 0, -.45, 0, 1, .10, .73);
+      for (const s of [-1, 1]) a.soft(0xb75425, s * .43, -.105, 0, .095, .64, .25);
+      a.add(new T.TorusGeometry(.43, .046, 6, 16, Math.PI), GOLD, 0, .02, 0);
+      a.drum(GOLD, 0, .31, 0, .085, .24, .085);
+      a.add(new T.CylinderGeometry(.17, .31, .43, 16), 0xffa323, 0, -.003, 0);
+      a.drum(GOLD, 0, -.207, 0, .72, .078, .72);
+      a.oval(0xda4921, 0, -.31, 0, .15, .17, .15);
+      for (let j = 0; j < 4; j++) a.box(0xfff7ad, 0, 0, .25, .32, .029, .048, 0, 0, j * Math.PI / 4);
+      a.drum(0xe24b18, 0, 0, .283, .14, .08, .14, FACE);
+      break;
+    case 'rotor':
+      for (let i = 0; i < 4; i++) {
+        const t = i * FACE, x = -Math.sin(t), y = Math.cos(t);
+        a.soft(0x953c24, .25 * x, .25 * y, 0, .15, .49, .43, 0, 0, t);
+        a.soft(i % 2 ? 0xe6602b : 0x1ca0ad, .305 * x, .305 * y, .232, .12, .354, .09, 0, 0, t);
+        for (let j = 0; j < 4; j++) {
+          const r = .18 + j * .084;
+          a.box(0xffde89, r * x, r * y, .29, .134, .018, .062, 0, 0, t);
+        }
+      }
+      a.drum(IRON, 0, 0, 0, .244, .78, .244, FACE);
+      a.drum(GOLD, 0, 0, .39, .178, .19, .178, FACE);
+      break;
+    case 'sail':
+      a.soft(0xffe7af, 0, 0, 0, .98, .97, .42);
+      for (const s of [-1, 1]) a.box(0xe35635, 0, .39 * s, .225, .97, .088, .068);
+      a.ring(0x1c8490, 0, 0, .24, .33, .53, .67);
+      a.add(new T.OctahedronGeometry(.13), GOLD, 0, 0, .29, .79, 1.35, .9);
       break;
     case 'gong':
       for (const s of [-1, 1]) a.box(IRON, s * .24, .39, 0, .038, .24, .083);
@@ -53,43 +104,45 @@ function shape(kind) {
 export const BUILD = 1.4;
 export function rise(b, floor, age) {
   if (age >= BUILD) return 1;
-  const t = Math.min(1, Math.max(0, (age - (b.y - b.hy - floor) * 1.13 - (b.id % 5) * .029) / .41));
+  const t = Math.min(1, Math.max(0, (age - (b.y - b.hy - floor) * .95 - (b.id % 5) * .029) / .41));
   return 1 + 2.3 * (t - 1) ** 3 + 1.3 * (t - 1) ** 2;
 }
 
 export function toys(root, floor) {
-  const models = {}, wood = finish(.08), brass = finish(.64);
-  for (const kind of KINDS) models[kind] = pool(root, shape(kind), kind === 'gong' ? brass : wood, MAX_BLOCKS);
-  const dots = paint();
-  dots.box(0xffefb2, 0, 0, .509, .78, .02, .026);
-  for (const s of [-1, 1]) {
-    dots.drum(0xfff3c9, s * .185, .26 + s * .065, .51, .185, .045, .12, FACE);
-    dots.drum(0xfff3c9, s * .185, -.26 + s * .09, .51, .185, .045, .12, FACE);
-  }
-  const pips = pool(root, dots.geometry(), wood, MAX_BLOCKS);
+  const models = {};
+  for (const kind of KINDS) models[kind] = pool(root, shape(kind), blockFinish(kind), MAX_BLOCKS);
+  const cradle = paint();
+  cradle.ring(GOLD, 0, 0, 0, 1, 1, 1);
+  cradle.soft(IRON, 0, -.46, 0, .67, .09, .51);
+  const frames = pool(root, cradle.geometry(), blockFinish('gong'), 2);
   const contact = paint();
   contact.drum(0x925133, 0, 0, 0, 1, 1, 1);
   const shade = finish(0, true, true);
   shade.transparent = true; shade.opacity = .29; shade.depthWrite = false;
   const shadows = pool(root, contact.geometry(), shade, MAX_BLOCKS);
 
-  return function draw(blocks, age) {
+  return function draw(blocks, age, time) {
     for (let i = 0; i < KINDS.length; i++) models[KINDS[i]].clear();
-    pips.clear(); shadows.clear();
+    frames.clear(); shadows.clear();
     for (let i = 0; i < blocks.length; i++) {
       const b = blocks[i];
       if (b.gone) continue;
       const k = rise(b, floor, age);
       if (k < .001) continue;
       const y = b.y - (1 - k) * b.hy;
-      const tint = b.kind === 'keg' || b.kind === 'gong' ? WHITE : b.color;
-      models[b.kind].put(b.x, y, b.z, b.w * k, b.h * k, b.d * k, tint, b.rx, b.ry, b.rz);
-      if (b.kind === 'domino') pips.put(b.x, y, b.z, b.w * k, b.h * k, b.d * k, WHITE, b.rx, b.ry, b.rz);
+      if (b.core) {
+        frames.put(b.x, y, b.z, b.w * k, b.h * k, b.d * k, WHITE, b.rx, b.ry, b.rz);
+        models.crystal.put(b.x, y + .01 * Math.sin(time * 4), b.z, b.w * k * .5, b.h * k * .61,
+          b.d * k * .5, WHITE, b.rx, time * 1.7, b.rz);
+      } else {
+        const tint = b.kind === 'keg' || b.kind === 'gong' || b.kind === 'domino' ? WHITE : b.color;
+        models[b.kind].put(b.x, y, b.z, b.w * k, b.h * k, b.d * k, tint, b.rx, b.ry, b.rz);
+      }
       if (y - b.hy < floor + .08 && y > floor && b.z < -.64 && b.z > -2.34 && !b.awake) {
         shadows.put(b.x, floor + .001, b.z, b.w * 1.3 * k, .001, b.d * 1.24 * k);
       }
     }
     for (let i = 0; i < KINDS.length; i++) models[KINDS[i]].flush();
-    pips.flush(); shadows.flush();
+    frames.flush(); shadows.flush();
   };
 }

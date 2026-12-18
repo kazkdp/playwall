@@ -1,42 +1,48 @@
-# TIMBER! — Stage 1.5 pre-headset pass
+# TIMBER! — Competition build
 
-## Pod files
-- `index.js` provides the icon, preview and lazy loader. Order 171 places the pod in slot 16 of 20.
-- `game.js` owns the room lifecycle, calibration, hitstop and fortress cycle.
-- `pendulum.js` drives the crane. `hands.js` interprets tracked palms and pinch state.
-- `hand-punch.js` shares the SDK skeleton for the NoBlending passthrough pass at order 998.
-- `collapse.js` computes contacts and integrates impacts, tips, fuses and blasts without Havok.
-- `fortresses.js` defines Domino Viaduct, Bell-Tower Pagoda and Fizz-Keg Brewery.
-- `art.js`, `canyon.js`, `blocks.js` and `crane.js` build procedural meshes and instance pools.
-- `brikkins.js` animates four builders. `effects.js` pools dust, splinters and shockwaves.
-- `audio.js` starts a fixed synth bank on the first update and leaves the shared output intact on exit.
-- `timber.test.mjs` exercises the pure simulation, input and pod lifecycle.
+## Hub and assets
+- `index.js` keeps the canyon icon and moving portal preview lightweight. Order 171 is slot 16.
+- `game.js` owns calibration, prewarm, hitstop, rebuilds and the session tally.
+- `bakery.js` loads the full-detail daebaaf drop on the main thread via IWSDK AssetManager.
+- `assets/TimberHeroKit.glb` contains eight meshes, 42,912 triangles and 2,222,748 bytes.
+- `assets/QuarryPlinth.glb` contains 14,232 triangles and 1,246,108 bytes.
+- Both use unlit 2048² WebP Q90 atlases without Draco or meshopt.
+- `assets/sky-arc.webp` is 2048 × 1152 and 175,812 bytes. `assets/manifest.json` is 4,610 bytes.
+- The pod borrows GLB buffers and atlas maps. Session materials, sky wrapper, procedural maps,
+  instancing buffers and audio nodes are released on exit. Bounds proxies are for headless Node only.
 
-## Locked dimensions for Stage 2
-All coordinates are metres in the wall frame. Z zero is `room.glassZ`, +Z points into the room.
-E is the opening head height clamped to [−0.10 PH, +0.22 PH], held constant while the player leans.
-- The window uses a 4 mm inset, rounded corners and stencil bit 0x80. The room is unmasked.
-- The plinth is 0.95 PW wide with top Y = E − 0.52 and Z from −0.55 to −2.45.
-- The arch spans 0.92 PW and reaches +0.40. Post bases sit at max(−PH/2 + 0.02, plinth top − 0.06).
-- Pivot Y = min(E + 0.44, PH/2 − 0.14). Chain length = max(0.56, pivot Y − (E − 0.30)).
-- Ball radius is 0.12. Centre Y at rest is E − 0.30. The winch takes up spare chain on short walls.
-- Rail X travel is ±max(0.18, min(0.40 PW, PW/2 − 0.12 − 0.07)). Resting X has a 0.14 deadzone.
-- Trolley Z runs from +0.36 to −2.05. The ball stops at −2.45 and brakes from +0.20 on return.
-- Horizontal head clearance is 0.54 within 0.20 of face height. Otherwise allow 0.34 held and 0.42 free.
-- Bell centre is at X = max(0.17, 0.5 PW − 0.21), Y = E − 0.37, Z = +0.28.
-- PlaySystem supplies hand samples. The SDK's 7 cm pinch grab cannot cover a 26 cm scoop or a 30 cm slap.
-- Smoothed strikes need speed >1.05 m/s and Vz <−0.55 m/s. Releases retain the strongest forward sample over 80 ms.
-- Return takes 0.50 or 0.75 s. The first hit pauses motion for 38 ms, with further impacts ≥90 ms apart.
-- Plinth bounces above 0.55 m/s share a 45 ms clatter cooldown. Brass metalness is capped at 0.30.
-- At 72% awake, allow 0.86 s for the cascade, then pop up the next set in 1.4 s. The bell skips the wait.
+## Play and rendering contracts
+- All distances are metres relative to `room.glassZ`. +Z points into the room.
+- Opening eye height E stays clamped to [−0.10 PH, +0.22 PH] for the session.
+- `canyon.js` uses stencil bit 0x80, a 168° painted arc at 10.5 m, cliffs and eight cloud banks.
+- The 0.95 PW deck sits at E − 0.52, Z −1.50, spanning −0.55 to −2.45.
+- `crane.js` mounts the 0.92 PW arch out to +0.40. Pivot Y = min(E + 0.44, PH/2 − 0.14).
+- Trolley Z runs from +0.36 to −2.05. Paired materials clip the ball, coatings and trolley at the glass.
+- `pendulum.js` sets ball radius 0.12, rest Y = E − 0.30 and X limit max(0.18, min(0.40 PW, PW/2 − 0.19)).
+- Horizontal head clearance is 0.54 near face height, otherwise 0.34 held and 0.42 free.
+- Bell centre is (max(0.17, PW/2 − 0.21), E − 0.37, +0.28). Six clears light the crown.
+- `hands.js` uses tracked palms for scoops and strikes outside the SDK pinch radius. Cradle grace
+  is 100 ms. Slaps resume at Z +0.16. `hand-punch.js` shares the SDK rig at render order 998.
+- `fortresses.js` cycles Domino Viaduct, Bell-Tower Pagoda, Fizz-Keg Brewery, Windmill Pinwheel,
+  Crystal Domino Spire and Sky-Galleon Drydock. At 72% down the next set rises over 1.4 s.
+- `collapse.js` computes supports, blade contacts, sweeps, orbit and blasts with a 68-block cap.
+- A pickup grants two swings. The latest pickup replaces the previous power on return.
+  Slime crosses three times, crystal pulls within 0.85 and gong blasts within 0.78 per contact.
+- `art.js`, `finishes.js` and `blocks.js` batch painted shapes. `brikkins.js` animates four builders.
+- `effects.js` pools trails, aim guides, puffs and waves. `audio.js` starts its synth on the first update.
 
-## Verification
-- `node --test src/games/timber/timber.test.mjs tests/game-folders.test.js` passed 37/37 (19 pod, 18 folder).
-- Pre-publish `npm test` passed 201/201. The production hub bundle includes order 171 and loads all three sets.
-- `npm run build -- --configLoader runner --outDir src/games/timber/.verify` passed. Temporary output removed.
-- Build warnings concern Zod annotations, IWSDK source maps and chunk size. No emulator or headset run.
+## Tier 3 verification
+- `node --test src/games/timber/timber.test.mjs tests/game-folders.test.js` passed 46/46 (27 pod, 19 folder).
+- All blocks could be dislodged at PW 0.6, 1.2 and 2.8. Two sessions reused the same parsed GLBs
+  with image decoding stubbed. A simulated hand sequence cleared all six sets.
+- Estimated pod draws per view before culling were 26–27 at idle and peaked at 35 in that sequence.
+  Counts use visible mesh batches, exclude SDK hands and hub, and are not GPU measurements.
+- `npm test` passed 237/237. `npm run build -- --configLoader runner --outDir src/games/timber/.verify`
+  passed with existing Zod annotation, IWSDK sourcemap and chunk-size warnings. Removed temporary build.
+- Verified the hub's lazy chunk, all six layouts and byte-identical GLBs and sky in the build.
+- Gameplay diff confined to this pod. The separate pickup moved the four assets and removed bakery notes.
 
-## Next three Quest 3 checks
-1. Try chest pulls, slightly late releases and combo slaps. Check the face boundary and small sideways leans.
-2. On short and tall walls, inspect the rail, post bases, finger cutout, brass highlights and bell reach.
-3. Play each cascade. Check impact spacing, debris volume, frame timing and clean exit and re-entry.
+## Quest 3 checks still needed
+1. Measure frame time against 11.1 ms at 90 Hz during the mill and orbit bursts. Check audio headroom.
+2. Inspect glass crossings, visor readability, deck contact and finger occlusion from steep angles.
+3. Try palm flicker, quick return slaps, bell reach and re-entry from the hub in one XR session.
