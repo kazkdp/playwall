@@ -10,6 +10,9 @@
   `sweep()` returns a bit mask: 1 food hit, 2 rock hit.
 - `board.js` has the LEVEL plaque (CanvasTexture, redrawn only on change) and the 3 big win stars.
 - `progress.js` uses key `playwall.timber.v2`: `{ level, best[] }`, where best is the stars per level.
+- `pastry.js` builds each snack with toppings in one instanced mesh. `glaze.js` shades the individual surfaces.
+- `food.js` handles visual compression, stack caps and ground marks. `effects.js` emits crumbs and filling
+  from wake events using the block velocity. Keep the visible skin independent of the support graph.
 - Kept engine files: `pendulum.js` (plus `rebound()`), `hands.js`, `tension.js`, `rope.js`,
   `hand-punch.js`, `crane.js` (ball + chain only), `art.js`, `food.js`, `effects.js`, `audio.js`,
   `moods.js` (the level picks the mood), `stage.js` and `jellies/` (the kit).
@@ -45,7 +48,8 @@
 - update() allocates nothing per frame. Audio starts on the first update().
 
 ## Verification
-- All 49 Snack Smash tests, 271 repository tests and production build passed.
-- 30 simulated minutes passed with 189 levels, peak 24 draws and face clearance checks.
-- Quest 3 IWER passed open-hand hold, lateral movement, release, outward and return arcs and finite chain motion.
-- Next, check swing freedom, chain sound and catch timing on physical Quest hardware.
+- All 49 Snack Smash tests, 272 repository tests and the production build passed.
+- 30 simulated minutes passed with 189 levels, peak 28 draws and face clearance checks.
+- Rendered all eight levels in headless WebGL with return sweeps and checked glass clearance.
+- Previous swing pass checked Quest 3 IWER hand interaction. This art pass leaves input unchanged.
+- Check close-up highlights, debris density and frame rate on physical Quest hardware.

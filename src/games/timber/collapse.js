@@ -136,9 +136,9 @@ export function collapse(layout, halfWidth, floor, emit) {
     b.delay = 0;
     active[moving++] = b;
     fallen++;
-    emit?.('wake', b);
     const sign = b.id % 2 ? -1 : 1;
     b.vx = vx; b.vy = vy; b.vz = vz;
+    emit?.('wake', b, direct);
     b.wx = vz * 3 - 1.5; b.wy = sign * 3; b.wz = sign * 2 - vx * 3;
     if (b.kind === 'rotor') {
       b.vx = b.vy = b.vz = b.wx = b.wy = 0;

@@ -6,13 +6,20 @@ const COLORS = [0xffce45, 0xff5fa8, 0xfffac2, 0x21dac5, 0x9b7bff];
 const SIZE = 240;
 const FESTIVAL = [0xffca35, 0x46faff, 0xff5fa8, 0x35ff9e];
 
-// Three instance streams: recessed specks, room specks and recessed rings.
+// The dry and wet parts of each recipe follow different arcs.
+const CRUMBS = { pancake: 0xffbb56, waffle: 0xe88c31, wafer: 0xffc362,
+  candybar: 0x722814, cake: 0xffefb1, donut: 0xffa84c };
+const FILLING = { pancake: 0xdd5a0b, syrup: 0xce4504, cake: 0xff2462,
+  candybar: 0xffcb65, wafer: 0xfff2df, waffle: 0xffe78e, soda: 0x50edff };
+
 // Room particles clip at the glass, recessed ones never leave the portal.
 export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
   const speck = paint();
   speck.add(new T.OctahedronGeometry(.5), 0xffffff, 0, 0, 0);
   const geo = speck.geometry();
   const bits = pool(root, geo, gloss(mood, glass, { clipSide: 'far', vertexColors: false }), SIZE + 360);
+  const drops = pool(root, new T.IcosahedronGeometry(.5, 1), bits.mesh.material, SIZE);
+  drops.mesh.name = 'Filling';
   const dust = pool(root, geo.clone(), gloss(mood, glass, { recessed: false, clipSide: 'near', vertexColors: false }), 320);
   const hoop = paint();
   hoop.add(new T.TorusGeometry(1, .021, 5, 48), 0xffda49, 0, 0, 0);
@@ -80,6 +87,24 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
       s.scale = (.017 + .004 * (i % 3)) * scale;
       s.color = color >= 0 ? color : COLORS[i % (power > 1 ? 5 : 3)];
       s.pattern = pattern;
+    }
+  }
+
+  function crumble(b, direct) {
+    const dry = CRUMBS[b.food], wet = FILLING[b.food] ?? b.color;
+    const count = direct ? 14 : 4;
+    for (let i = 0; i < count; i++) {
+      const s = sparks[next++ % SIZE], a = i * 2.4 + b.id;
+      const liquid = !dry || i % 4 === 0;
+      const speed = (direct ? .88 : .35) * (.54 + .13 * (i % 6));
+      const x = Math.cos(a), z = Math.sin(a);
+      s.x = b.x + x * b.hx * .83; s.y = b.y + .36 * b.hy; s.z = b.z + z * b.hz * .83;
+      s.vx = x * speed + b.vx * .23; s.vz = z * speed + b.vz * .23;
+      s.vy = speed * (.52 + .27 * (i % 5));
+      s.life = .34 + (liquid ? .25 : 0) + .026 * (i % 7);
+      s.scale = (liquid ? .022 : .014) * (.7 + .18 * (i % 5));
+      s.pattern = liquid ? PAT.drop : PAT.crumb;
+      s.color = liquid ? wet : i % 3 ? dry : 0xffe9b7;
     }
   }
 
@@ -165,18 +190,19 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
     r.x = b.x; r.y = b.y; r.z = Math.min(-.02, b.z + .08); r.age = 0; r.radius = radius; r.color = color;
   }
 
-  const SPLAT = { impact: 0xff5fa8, pop: 0x7af7ff, boing: 0xb8ff6a, gong: 0xff9ee0 };
+  const SPLAT = { pop: 0x7af7ff, boing: 0xb8ff6a, gong: 0xff9ee0 };
   // Syrup, jam and frosting land on the counter as splats.
   function splat(x, z, r, color) {
     stains.splat(Math.max(r - halfWidth, Math.min(halfWidth - r, x)),
       Math.max(-2.45 + r, Math.min(-.55 - r, z)), r, color);
   }
   return {
-    splat,
+    splat, crumble,
     dust, shackle, snap, burst, billow, ring,
     get fired() { return fired; },
     reset() {
       stains.reset();
+      for (let i = 0; i < SIZE; i++) sparks[i].life = 0;
       fired = popped = 0;
     },
     celebrate(gold) {
@@ -194,8 +220,9 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
       }
     },
     event(type, b, speed, primary) {
-      if (type === 'impact' && primary) splat(b.x, b.z, .2, SPLAT.impact);
-      else if (type === 'pop' || type === 'boing') splat(b.x, b.z, .17, SPLAT[type]);
+      if (type === 'clatter' && speed > 1.4 && !CRUMBS[b.food]) {
+        splat(b.x, b.z, .083, FILLING[b.food] ?? b.color);
+      } else if (type === 'pop' || type === 'boing') splat(b.x, b.z, .17, SPLAT[type]);
       if (type === 'glint') burst(b, 5, .68, 0xfff3a0);
       else if (type === 'gong') {
         ring(b, .79, 0xff9ee0);
@@ -209,7 +236,7 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
       } else if (type === 'pop') {
         burst(b, 34, 1.4, 0x9ff6ff);
         billow(b, 10, .135, 0xe8fdff);
-      } else if (type === 'impact') { burst(b, 24, .93); billow(b, 6, .092, 0xfff0d4); }
+      } else if (type === 'impact') billow(b, primary ? 5 : 2, .08, 0xfff0d4);
       else if (type === 'clatter' && speed > 1.6) billow(b, 3, .06, 0xfff0d4);
       else if (type === 'spin') burst(b, 22, 1.15, -1, PAT.sprinkle);
       else if (type === 'pickup') {
@@ -220,7 +247,7 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
     },
     update(dt, time, p, scene, night, encore, pads, eye) {
       const blocks = scene.blocks;
-      bits.clear(); rings.clear();
+      bits.clear(); drops.clear(); rings.clear();
       festival(time, encore);
       if (night > .35) {
         // Disco fireflies drift over the counter at night.
@@ -286,11 +313,26 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
       for (let i = 0; i < SIZE; i++) {
         const s = sparks[i];
         if (s.life <= 0 || (s.life -= dt) <= 0) continue;
-        s.vy -= dt * 4;
+        const liquid = s.pattern === PAT.drop;
+        s.vy -= dt * (liquid ? 7.8 : 4);
         s.x += dt * s.vx; s.y += dt * s.vy; s.z += dt * s.vz;
-        if (s.y < floor && Math.abs(s.x) < halfWidth && s.z < -.55 && s.z > -2.45) { s.y = floor; s.vy *= -.3; }
+        if (s.y < floor && Math.abs(s.x) < halfWidth && s.z < -.55 && s.z > -2.45) {
+          if (liquid) {
+            splat(s.x, s.z, s.scale * 1.45, s.color);
+            s.life = 0;
+            continue;
+          }
+          s.y = floor; s.vy *= -.3;
+        }
+        if ((liquid || s.pattern === PAT.crumb) && s.z >= 0) {
+          s.life = 0;
+          continue;
+        }
         const k = s.scale * Math.min(1, s.life * 6);
-        put(s.x, s.y, s.z, k, k * 1.75, k * .53, s.color, i + time * 12, time * 8, i, s.pattern);
+        if (liquid) {
+          drops.put(s.x, s.y, s.z, k, k * (1 + .31 * Math.abs(s.vy)), k, s.color,
+            Math.atan2(s.vz, s.vy), 0, -.5 * s.vx, null, PAT.drop);
+        } else put(s.x, s.y, s.z, k, k * 1.75, k * .53, s.color, i + time * 12, time * 8, i, s.pattern);
       }
       for (let i = 0; i < waves.length; i++) {
         const r = waves[i];
@@ -299,7 +341,7 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
         const k = .08 + Math.min(1, r.age / .4) * (r.radius - .08);
         rings.put(r.x, r.y, r.z, k, k, k, r.color);
       }
-      bits.flush(); dust.flush(); rings.flush();
+      bits.flush(); drops.flush(); dust.flush(); rings.flush();
     },
   };
 }

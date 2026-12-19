@@ -43,9 +43,6 @@ export function impact(p, speed, event, scene) {
   return p.meteor ? .055 : HITSTOP;
 }
 
-const SPLASH = { syrup: 0xc8641c, strawberry: 0xff2a4a, tomato: 0xff3b2a, ketchup: 0xff2020,
-  mustard: 0xffd400, scoop: 0xffb3d9, jello: 0x3dff8a, frosting: 0xff9ee0, cherry: 0xff1744, butter: 0xfff09a };
-
 export default {
   create({ PW, PH, group, room, head, world, storage }) {
     const root = new Group();
@@ -95,13 +92,15 @@ export default {
     const cast = jellies(root, { PW, floor, glass, mood, audio, fx, emit: castEvent });
 
     function event(type, block, value, primary) {
-      if (type === 'wake') return;
+      if (type === 'wake' || type === 'clatter') {
+        draw.kick(block, fxTime);
+        if (type === 'wake') return fx.crumble(block, value);
+      }
       if (type === 'pickup') award(p, block.kind);
       if (type === 'pop') { rig.recoil(); cast.blast(block, FIZZ); }
       if (type === 'gong') cast.blast(block, .7);
       if (type === 'shock') cast.blast(block, value);
       if (type === 'boing') rig.boing();
-      if (type === 'clatter' && SPLASH[block.food]) fx.splat(block.x, block.z, .09, SPLASH[block.food]);
       if (type === 'boing' || type === 'spin') audio.play('giggle');
       audio.play(type, value, block.kind);
       fx.event(type, block, value, primary);
@@ -326,7 +325,7 @@ export default {
         marks.begin(dt);
         fx.dust.clear();
         rig.update(dt, time, fx.shackle);
-        draw(scene.blocks, times, Math.min(age, BUILD + 1), time, p.phase === 'held' ? p.prog : 0);
+        draw(scene.blocks, times, Math.min(age, BUILD + 1), fxTime, p.phase === 'held' ? p.prog : 0);
         cast.update(physicsDt, fxTime, p, scene, touches, tracked, root.position.z);
         cast.shadows(marks);
         marks.flush();
