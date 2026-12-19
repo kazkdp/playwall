@@ -2,18 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Group, Vector3, Matrix4 } from '@iwsdk/core';
 import { createFlight } from '../src/games/sky-noodle/flight.js';
-import { flightTrial } from '../src/games/sky-noodle/trial.js';
 import { airspace, blocked, bore, halfDepth, passes, rim, side, start } from '../src/games/sky-noodle/courses.js';
 import { makePip } from '../src/games/sky-noodle/pip.js';
 import { speedLimit } from '../src/games/sky-noodle/steering.js';
 import { roomScan,clearance } from '../src/games/sky-noodle/room.js';
-import { predictiveAssist, ringAssist } from '../src/games/sky-noodle/assist.js';
+import { ringAssist } from '../src/games/sky-noodle/assist.js';
 import { showcase } from '../src/games/sky-noodle/tracks.js';
 import { rating } from '../src/games/sky-noodle/race.js';
 import { playback, progress, recorder } from '../src/games/sky-noodle/progress.js';
 
-function setup({mode='relative',track,storage,hz=90,width=1.1,height=.66,z=.8,eyeY=.22,controller=false,area}={}) {
-  const f=createFlight(width,height,()=>.42,{mode,track,storage}), s=f.state;
+function setup({track,storage,hz=90,width=1.1,height=.66,z=.8,eyeY=.22,controller=false,area}={}) {
+  const f=createFlight(width,height,()=>.42,{track,storage}), s=f.state;
   const palm=new Vector3(-.046,-.056,z-.396);
   const hand={id:'right',hand:true,shape:{palm,normal:{x:0,y:-1,z:0},curl:.87}};
   const source=controller?Object.assign(palm,{id:'left',hand:false,active:false}):hand;
@@ -642,8 +641,8 @@ test('a straight launch followed by a level left sweep threads the first four ri
 test('continuous steering takes Pip through all twelve rings in either direction at 72 and 90 Hz',()=>{
   for(const hz of [72,90])for(const controller of [true,false]){
     for(const [width,height,z] of [[.6,.4,.65],[1.1,.66,.8],[2.8,1.8,1.41]]){
-      for(const sign of [1,-1])for(const mode of ['relative','assisted']){
-        const g=setup({width,height,z,controller,hz,mode});
+      for(const sign of [1,-1]){
+        const g=setup({width,height,z,controller,hz});
         const {s,palm}=g;
         const handStart=palm.clone();
         let depth=0,near=0, excursion=0;
@@ -886,6 +885,70 @@ test('a straight push from outside the window comes through the opening and a sk
   }
 });
 
+test('a continuous push from behind the shoulder brings Pip into sight and keeps the same neutral',()=>{
+  for(const hz of [72,90])for(const z of [.62,.80,1.2,1.6])for(const sign of [-1,1]){
+    let target;
+    for(const time of [.48,1.6]){
+      const {s,move,hold}=setup({hz,z});
+      const safe=()=>assert.ok(s.pos.distanceTo(s.eye)>=clearance-1e-7);
+      move(sign*.30,.14,.42,time,safe);hold(.65);
+      assert.ok(Math.abs(s.pos.x)>.88 && s.pos.z>1.4);
+      move(0,0,-.16,.78,safe);hold(.45);
+      assert.ok(s.pos.z<z-.29 && Math.abs(s.pos.x)<.25 && Math.abs(s.pos.y)<.20);
+      if(target)assert.ok(target.distanceTo(s.pos)<.003);
+      target=s.pos.clone();
+      move(-sign*.03,0,0,.25,safe);hold(.35);
+      assert.ok(sign*(target.x-s.pos.x)>.016,'a small sideways correction must register');
+      move(-sign*.27,-.14,-.26,1.3,safe);hold(.6);
+      assert.ok(s.pilot.length()<.02 && !s.recalling);
+      move(0,0,-.17,.8,safe);hold(.3);
+      assert.equal(s.count,2);
+    }
+  }
+});
+
+test('reversing a brisk diagonal room sweep brakes before the hand finishes pushing back',()=>{
+  for(const hz of [72,90])for(const controller of [false,true]){
+    const {s,move,hold}=setup({hz,controller});
+    move(-.30,.17,.33,.48);
+    const turn=s.pos.z;
+    let extra=0;
+    move(0,0,-.09,.30,()=>{
+      extra=Math.max(extra,s.pos.z-turn);
+      assert.ok(s.pos.distanceTo(s.eye)>=clearance-1e-7);
+    });
+    assert.ok(extra<.125 && s.pos.z<turn-.10);
+    move(0,0,.09,.45);hold(.6);
+    assert.ok(s.pos.z>1.10,'pulling again still reaches the far point');
+    const parked=s.pos.clone();
+    hold(1);
+    assert.ok(s.pos.distanceTo(parked)<.001);
+  }
+});
+
+test('a deliberate recall from behind returns safely in under three quarters of a second after the hold',()=>{
+  for(const hz of [72,90])for(const controller of [false,true]){
+    const {s,move,hold,source,tick}=setup({hz,controller});
+    move(-.30,.14,.42,1.6);hold(.5);
+    const count=s.count, begin=s.time;
+    source.active=true;
+    let recall;
+    for(let i=0;i<2*hz;i++){
+      tick();
+      if(s.events.includes('recall')){
+        assert.equal(recall,undefined);
+        recall=s.time;
+      }
+      assert.ok(!s.events.includes('ring') && s.pos.distanceTo(s.eye)>=clearance-1e-7);
+      if(recall && !s.recalling)break;
+    }
+    assert.ok(recall-begin>=.84 && recall-begin<.88);
+    assert.ok(s.time-recall<.75 && s.pilot.length()<.001 && s.count===count);
+    source.active=false;hold(.3);
+    assert.ok(s.pilot.length()<.001);
+  }
+});
+
 test('reacquire far behind, push back into view and make a small pull without restoring the old offset',()=>{
   // Include the shoulder detour in the Quest emulator. The target can
   // brush the viewer guard before the head has come around to the front.
@@ -1035,8 +1098,8 @@ test('the timed course awards pickups once, saves splits and re-arms after the f
 });
 
 test('the ruby alternative advances the same gate once, with a separate 1.5 second reward',()=>{
-  for(const hz of [72,90])for(const mode of ['relative','assisted']){
-    const g=setup({hz,mode}), {s}=g;
+  for(const hz of [72,90]){
+    const g=setup({hz}), {s}=g;
     for(let i=0;i<6;i++)fly(g,i);
     const before=s.bonusSeconds,centres=s.centres;
     const ruby=s.hoop.shortcut;
@@ -1122,81 +1185,28 @@ test('the 10 Hz ghost interpolates between frames, stops at its limit and adapts
   }
 });
 
-test('rim guidance only helps an approaching graze, stays in plane and fades on release',()=>{
-  const dt=1/90, out=new Vector3(), prior=new Vector3();
-  for(const deep of [false,true]){
-    const center=new Vector3(0,0,deep?-1.5:.3),normal=new Vector3(0,0,-1);
-    if(deep)normal.set(1,0,0);
-    const gate={center,normal,radius:.2};
-    const across=new Vector3(-normal.z,0,normal.x), vel=normal.clone().multiplyScalar(.55);
-    const edge=center.clone().addScaledVector(across,.95*gate.radius);
-    const pos=edge.clone().addScaledVector(normal,-.006), target=edge.clone().addScaledVector(normal,.006);
-    for(const v of [new Vector3(),normal.clone().multiplyScalar(.06),vel.clone().negate()]){
-      assert.ok(ringAssist(pos,v,target,gate,dt,out).equals(target));
-    }
-    for(const r of [0,1.6]){
-      const bad=center.clone().addScaledVector(across,r*gate.radius).addScaledVector(normal,.006);
-      assert.ok(ringAssist(pos,vel,bad,gate,dt,out).equals(bad));
-    }
-    prior.setScalar(0);
-    for(let i=0;i<35;i++){
-      ringAssist(pos,vel,target,gate,dt,out,prior);
-      prior.subVectors(out,target);
-      assert.ok(Math.abs(prior.dot(normal))<1e-10);
-      assert.ok(prior.length()<=(deep ? .24 : .14)*gate.radius);
-    }
-    assert.ok(!passes(pos,target,gate) && passes(pos,out,gate));
-    const magnitude=prior.length();
-    ringAssist(target,vel,target,gate,dt,out,prior);
-    assert.ok(out.distanceTo(target)<magnitude && out.distanceTo(target)>.8*magnitude);
+test('rim assist rescues a slight rim clip but leaves a wider miss to the pilot',()=>{
+  for(const wide of [false,true]){
+    const {s,move,hold}=setup();
+    hold(.5);
+    move(wide?.128:.075,0,0,1);
+    hold(.5);
+    const q=s.gates[0], last=s.aim.clone(), prev=s.pos.clone();
+    let raw=false, crossed=false;
+    move(0,0,-.22,1.375,()=>{
+      raw ||= passes(last,s.aim,q);
+      crossed ||= passes(prev,s.pos,q);
+      last.copy(s.aim);prev.copy(s.pos);
+    });
+    assert.ok(side(s.aim,q)>0 && !raw,'the hand command itself misses the rim');
+    assert.equal(crossed,!wide);
+    assert.equal(q.hit>0,crossed);
   }
 });
 
-test('both assists rescue a slight rim clip but leave a wider miss to the pilot',()=>{
-  for(const mode of ['relative','assisted']){
-    for(const wide of [false,true]){
-      const {s,move,hold}=setup({mode});
-      hold(.5);
-      move(wide?.128:.075,0,0,1);
-      hold(.5);
-      const q=s.gates[0], last=s.aim.clone(), prev=s.pos.clone();
-      let raw=false, crossed=false;
-      move(0,0,-.22,1.375,()=>{
-        raw ||= passes(last,s.aim,q);
-        crossed ||= passes(prev,s.pos,q);
-        last.copy(s.aim);prev.copy(s.pos);
-      });
-      assert.ok(side(s.aim,q)>0 && !raw,'the hand command itself misses the rim');
-      assert.equal(crossed,!wide);
-      assert.equal(q.hit>0,crossed);
-    }
-  }
-});
-
-test('A and B share the entire straight launch, room return and recall',()=>{
-  for(const hz of [72,90])for(const controller of [false,true]){
-    const a=setup({hz,controller}),b=setup({hz,controller,mode:'assisted'});
-    assert.equal(a.s.track,b.s.track);
-    const step=()=>{
-      b.palm.copy(a.palm);
-      b.source.active=a.source.active;
-      a.tick();b.tick();
-      assert.ok(a.s.aim.equals(b.s.aim) && a.s.pos.equals(b.s.pos));
-      assert.deepEqual(a.s.events,b.s.events);
-    };
-    for(const dz of [-.175,.395,-.23]){
-      for(let i=0;i<hz;i++){a.palm.z+=dz/hz;step();}
-      assert.equal(b.s.count,2);
-    }
-    a.source.active=true;
-    for(let i=0;i<hz*1.5;i++)step();
-    assert.ok(b.s.pilot.length()<.001);
-  }
-});
-
-test('B saves the same 14 mm graze at six speeds without centring the pass',()=>{
+test('rim assist saves the same 14 mm graze at six speeds without centring the pass',()=>{
   for(const hz of [72,90])for(const seconds of [2.75,1.375,.88,.55,.44,.33]){
-    const {s,move,hold}=setup({hz,mode:'assisted'});
+    const {s,move,hold}=setup({hz});
     hold(.5);move(.078,0,0,1);hold(.5);
     const q=s.hoop, last=s.aim.clone(), prev=s.pos.clone();
     let miss,inside;
@@ -1215,9 +1225,9 @@ test('B saves the same 14 mm graze at six speeds without centring the pass',()=>
   }
 });
 
-test('B lets an early bank skim the exit side without steering into the next gate',()=>{
+test('rim assist lets an early bank skim the exit side without steering into the next gate',()=>{
   for(const hz of [72,90])for(const sign of [-1,1]){
-    const {s,tick,move,hold,palm}=setup({hz,mode:'assisted'});
+    const {s,tick,move,hold,palm}=setup({hz});
     move(sign*.04,0,0,1);hold(.5);
     const q=s.hoop,prev=s.aim.clone();
     let missed=false;
@@ -1238,7 +1248,7 @@ test('B lets an early bank skim the exit side without steering into the next gat
 // Feed a measured line past a real opening without the hand filter so
 // depth errors can be isolated from errors visible across the screen.
 function approachLine(q,axis,error,animate){
-  const guide=predictiveAssist(-.018),offset=new Vector3(),out=new Vector3();
+  const guide=ringAssist(-.018),offset=new Vector3(),out=new Vector3();
   const aim=q.center.clone().addScaledVector(axis,bore*q.radius+error).addScaledVector(q.normal,-.18);
   const s={aim,pos:aim.clone(),hoop:q,gates:[],time:0,runTime:0,
     runState:animate?'running':'practice',direction:animate?1:-1};
@@ -1246,7 +1256,7 @@ function approachLine(q,axis,error,animate){
     s.time+=.01;
     if(animate)animate(s.runTime=s.time);
     aim.addScaledVector(axis,step);
-    guide.apply(s,.01,out,offset);
+    guide.apply(s,.01,out);
     offset.subVectors(out,aim);
     assert.ok(Math.abs(offset.dot(q.normal))<1e-9);
     s.pos.copy(out);
@@ -1256,7 +1266,7 @@ function approachLine(q,axis,error,animate){
   return {tick,offset};
 }
 
-test('B allows extra depth error at an angle and leaves clean lines and blocked sectors alone',()=>{
+test('rim assist allows extra depth error at an angle and leaves clean lines and blocked sectors alone',()=>{
   const space=airspace(1.1,.66), q=space.gates[2];
   const depth=new Vector3(0,0,1).projectOnPlane(q.normal).normalize();
   const lateral=new Vector3().crossVectors(depth,q.normal).normalize();
@@ -1269,13 +1279,13 @@ test('B allows extra depth error at an angle and leaves clean lines and blocked 
   assert.ok(approachLine(vane,closed.negate(),.013).offset.length()>.013);
 });
 
-test('B anticipates a drift into the flight line only while the lap clock is running',()=>{
+test('rim assist anticipates a drift into the flight line only while the lap clock is running',()=>{
   const space=airspace(1.1,.66), q=space.gates[5];
   assert.ok(approachLine(q,q.up,.012).offset.length()>.012);
   assert.equal(approachLine(q,q.up,.012,space.animate).offset.length(),0);
 });
 
-test('B releases smoothly on a stop, a reversal or a sideways exit',()=>{
+test('rim assist releases smoothly on a stop, a reversal or a sideways exit',()=>{
   const q=airspace(1.1,.66).gates[0];
   for(const motion of [new Vector3(),q.normal.clone().negate(),q.right]){
     const {tick,offset}=approachLine(q,q.right,.017);
@@ -1288,69 +1298,6 @@ test('B releases smoothly on a stop, a reversal or a sideways exit',()=>{
     }
     assert.ok(amount<.0005);
   }
-});
-
-test('a mode switch needs one sustained press and a release before another switch',()=>{
-  for(const hz of [72,90]){
-    const trial=flightTrial(1.1,.66);
-    const eye=new Vector3(0,.22,.8);
-    const palm=new Vector3(0,-.09,.53);
-    const hands=[{id:'right',hand:true,shape:{palm}}];
-    const hold=(t,id=null)=>{
-      for(let i=0;i<Math.ceil(hz*t);i++)trial.step(1/hz,hands,[],eye,undefined,id);
-    };
-    const original=trial.state;
-    hold(.4);
-    hold(.35,'right');hold(.35,'left');
-    assert.equal(trial.state,original);
-    assert.equal(trial.state.hand,'right','a cancelled press keeps the pilot tracked');
-    hold(.1);
-    assert.equal(trial.progress,0);
-    hold(.45,'left');
-    assert.equal(trial.state,original);
-    hold(.22,'left');
-    const second=trial.state;
-    assert.equal(second.flightMode,'assisted');
-    assert.equal(second.track,original.track);
-    hold(1.5,'left');
-    assert.equal(trial.state,second);
-    assert.equal(second.hand,null);
-    assert.equal(second.runState,'ready');
-    hold(.7);
-    assert.equal(second.hand,'right');
-    assert.ok(second.pos.equals(original.pos));
-    hold(.8,'right');
-    assert.equal(trial.state.flightMode,'relative');
-    assert.equal(trial.state.track,showcase);
-    palm.set(-.25,.30,.37);
-    hold(.15);
-    palm.set(0,-.09,.53);
-    hold(.6);
-    assert.ok(trial.state.pos.distanceTo(new Vector3(0,0,-.018))<1e-7);
-    assert.equal(trial.state.runState,'ready');
-  }
-});
-
-test('switching assists discards only the unfinished run and reloads the selected record',()=>{
-  const storage={getItem(){return this.value;},setItem(k,v){this.value=v;}};
-  const book=progress(showcase,storage);
-  book.finish({net:21,raw:24,stars:3},[]);
-  const trial=flightTrial(1.1,.66,{mode:'assisted',storage});
-  const eye=new Vector3(0,.22,.8),palm=new Vector3(0,-.09,.53);
-  const hands=[{id:'left',hand:true,shape:{palm}}];
-  const tick=(id=null)=>trial.step(1/90,hands,[],eye,undefined,id);
-  for(let i=0;i<60;i++)tick();
-  for(let i=0;i<90;i++){palm.z-=.18/90;tick();}
-  assert.equal(trial.state.count,2);
-  assert.equal(trial.state.record.attempts,1);
-  for(let i=0;i<60;i++)tick('left');
-  assert.equal(trial.state.runState,'ready');
-  assert.equal(trial.state.record.bestRaw,24);
-  assert.equal(trial.state.count,0);
-  assert.equal(trial.state.runTime,0);
-  const record=progress(showcase,storage,'assisted').record;
-  assert.equal(record.attempts,1);
-  assert.equal(record.last,null);
 });
 
 test('lifting past the top never leaves a dead stroke when descending in the sky or near the glass',()=>{

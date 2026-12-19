@@ -19,7 +19,6 @@ const temp = new Vector3(), ink = new Color();
 // Alpha blending is safe over passthrough. Nothing posts to the renderer.
 function sparks(parent,uniforms) {
   const dots=handLights();
-  let lastMode;
   // Share one indexed quad. Every particle carries its centre, colour and
   // shape only once, and only the live prefix is uploaded on later frames.
   const geometry = new InstancedBufferGeometry();
@@ -116,10 +115,6 @@ function sparks(parent,uniforms) {
   function update(state,dt,spine) {
     const {time:t,pos:p,ceiling,sky,scale}=state;
     count=0;
-    if(lastMode!==state.flightMode){
-      lastMode=state.flightMode;
-      for(const f of pool)f.life=0;
-    }
     dots(state,dt,stamp);
     lights(state,stamp);
     if(state.ghostPos){

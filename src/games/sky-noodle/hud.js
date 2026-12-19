@@ -4,7 +4,6 @@ import {
 } from '@iwsdk/core';
 import { ease, TAU } from './flight.js';
 import { finishDuration } from './tracks.js';
-import { labels } from './mode-button.js';
 
 const gold='#ffda65', ice='#8ff4ff', white='#fff6da';
 const crown='M-23 -12 L-11 -2 L0 -19 L11 -2 L23 -12 L17 11 L-17 11 Z M-17 15 H17 V19 H-17 Z';
@@ -61,29 +60,29 @@ export function hud(parent,width,height,glass){
   }
   const size=Math.min(.82*width,.68);
   let lastRaw=-1,lastNet=-1,lastMode,flash=-1,lastGate=-1,lastSplit=false;
-  let lastFlight,lastHint;
-  function draw(s,finish,settling){
-    const label=labels[s.flightMode];
-    const hint=settling?'Lower hand to fly':s.runState==='ready' && s.time<2.5?label.hint:null;
+  let lastHint;
+  function draw(s,finish){
+    const hint=s.runState==='ready' && s.time<2.5?
+      (s.controller?'Hold trigger to recall':'Hold pinch to recall'):null;
     const last=s.runState==='ready' && s.record.last;
     const raw=Math.round(10*(last?last.raw:s.runTime));
     const net=Math.round(10*(last?last.net:s.netTime));
     const bonus=s.time-s.bonusAt<.52 && !finish?s.bonus:0;
     const split=s.time-s.splitAt<1.4 && !finish;
-    if(lastFlight===s.flightMode && lastHint===hint &&
+    if(lastHint===hint &&
        lastRaw===raw && lastNet===net && lastMode===s.runState && flash===bonus &&
        lastGate===s.count && split===lastSplit)return;
-    lastFlight=s.flightMode;lastHint=hint;
+    lastHint=hint;
     lastSplit=split;
     lastRaw=raw;lastNet=net;lastMode=s.runState;flash=bonus;lastGate=s.count;
     ctx.clearRect(0,0,1024,104);
     ctx.beginPath();ctx.roundRect(4,5,1016,94,46);
     ctx.fillStyle=background;ctx.fill();ctx.lineWidth=4;
-    ctx.strokeStyle=hint?label.color:finish && s.newBest?gold:'#7785ac';ctx.stroke();
+    ctx.strokeStyle=hint?ice:finish && s.newBest?gold:'#7785ac';ctx.stroke();
     ctx.textBaseline='middle';ctx.textAlign='center';
     if(hint){
-      ctx.fillStyle=label.color;
-      ctx.font='bold 54px sans-serif';ctx.fillText(label.letter+'   '+label.name,223,54);
+      ctx.fillStyle=ice;
+      ctx.font='bold 54px sans-serif';ctx.fillText('Push to fly',223,54);
       ctx.fillRect(428,24,4,56);
       ctx.fillStyle=white;ctx.font='bold 46px sans-serif';ctx.fillText(hint,720,54);
       map.needsUpdate=true;
@@ -112,12 +111,12 @@ export function hud(parent,width,height,glass){
     }
     map.needsUpdate=true;
   }
-  return (s,settling)=>{
+  return s=>{
     const finish=s.runState==='finish' && s.stars>0;
     panel.visible=s.eye.z>.46 && s.direction>=0;
     medals.visible=finish && panel.visible;
     if(!panel.visible)return;
-    draw(s,finish,settling);
+    draw(s,finish);
     const t=s.finishAge;
     const show=finish?ease(t/.68)*ease((finishDuration-t)/.64):0;
     panel.scale.setScalar(size*(1-show)+.43*s.scale*show);

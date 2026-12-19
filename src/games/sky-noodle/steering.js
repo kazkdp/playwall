@@ -2,6 +2,10 @@ import { Vector3 } from '@iwsdk/core';
 import { farDepth } from './courses.js';
 
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+function ease(x){
+  x=clamp(x,0,1);
+  return x*x*(3-2*x);
+}
 const alpha=(hz,dt)=>1-1/(1+2*Math.PI*hz*dt);
 const finite=p=>p && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z);
 
@@ -9,6 +13,7 @@ export const speedLimit=1.54;
 export const handGrace=.080;
 const pinchGrace=.16;
 const depthGain=3.5, returnDepth=.16*depthGain;
+const outerRoom=.67; // Beyond the deepest room gate at any launch distance.
 
 // A single reversible curve, independent of hand speed. Keep the
 // first two gates linear, then spread the distant turn over more reach.
@@ -176,7 +181,7 @@ function extension(d,available,extra) {
 export function steering(width) {
   const origin=new Vector3(), anchor=new Vector3();
   let pushRoom,rightRoom,pushExtra,rightExtra,centre,excess;
-  let guard=null, atGuard=0;
+  let guard=null, atGuard=0, farthest=0, unflown=0, back=0;
   function lateral(x,position) {
     origin.x=x; anchor.x=position;
     rightRoom=Math.max(.045,width*.5+.045-.22-.018-x);
@@ -184,6 +189,7 @@ export function steering(width) {
     rightExtra=Math.min(5*rightRoom,courseRight-position-reach(rightRoom,1.94));
   }
   function longitudinal(z,position) {
+    farthest=back=unflown=0;
     origin.z=z; anchor.z=travel(position);
     pushRoom=Math.max(.055,z-.099);
     const range=anchor.z+farDepth+.068;
@@ -199,7 +205,7 @@ export function steering(width) {
     excess=Math.max(0,pilot.z-returnDepth);
     longitudinal(palm.z,pilot.z-excess);
   }
-  function destination(palm,out) {
+  function destination(palm,out,pilot) {
     // A sweep past the shoulder may clear the guard. Commit the new
     // reference only when the hand actually pushes away from it.
     if(guard!==null && palm.z<atGuard-1e-7) {
@@ -212,25 +218,40 @@ export function steering(width) {
     out.x=reach(out.x,1.94)+extension(out.x,rightRoom,rightExtra);
     out.y=vertical(out.y);
     const push=-out.z*depthGain+extension(-out.z,pushRoom,pushExtra);
-    const u=clamp(push/returnDepth,0,1);
-    const progress=u*u*(3-2*u);
+    const progress=ease(push/returnDepth);
     out.z=depth(anchor.z-push+excess*(1-progress));
     out.x+=anchor.x*(1-centre*progress);
     out.y+=anchor.y*(1-centre*progress);
-    if(u===1 && (excess || centre)) {
+    if(progress===1 && (excess || centre)) {
       anchor.x*=1-centre; anchor.y*=1-centre;
       excess=centre=0;
+    }
+    if(out.z<=0)farthest=0;
+    const pushBack=farthest-out.z, far=ease((farthest-outerRoom)/.30);
+    back=ease(pushBack/returnDepth)*far;
+    if(!back){
+      // Remember any lag at the outside of the turn. A held pull
+      // reaches its full depth and clears this term on its own.
+      unflown=out.z>outerRoom?clamp(1-pilot.z/out.z,0,.75):0;
+    }else{
+      // A reversal can already be underway while Pip is still flying
+      // out. Blend away the unflown distance over the first 1.2 cm.
+      const trim=Math.max(.64*back,far*unflown*ease(pushBack/.042));
+      // Shorten the distant section. The curve rejoins direct steering
+      // with the same position and slope at the pane.
+      out.z-=trim*out.z*out.z/(out.z+.10);
     }
     return out;
   }
   // Only physical stops slide a reference. Velocity limits, steering
   // around a shoulder and routing through the aperture never do.
-  function boundary(palm,limits,viewerStop) {
+  function boundary(palm,limits,viewerStop,requestedZ) {
     // When recovering from behind, the target can brush the sphere
     // while Pip is still rounding the shoulder. Keep the recovery intact.
-    const recovering=(centre || excess) && palm.z<origin.z;
+    const recovering=((centre || excess) && palm.z<origin.z) || back>0;
     guard=recovering ? null : viewerStop;
     atGuard=palm.z;
+    if(viewerStop===null && !centre && !excess)farthest=Math.max(farthest,requestedZ);
     if(Number.isFinite(limits.x))lateral(palm.x,limits.x);
     if(Number.isFinite(limits.y)){origin.y=palm.y; anchor.y=limits.y;}
     if(Number.isFinite(limits.z)){
@@ -238,5 +259,5 @@ export function steering(width) {
       excess=0;
     }
   }
-  return {reset,destination,boundary};
+  return {reset,destination,boundary,get returning(){return back;}};
 }

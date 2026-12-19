@@ -40,7 +40,7 @@ export function playground(width,height,space) {
   const w=width*.5-.073*space.scale,h=height*.5-.073*space.scale;
   const lip=new Vector3(), limits=new Vector3();
   let guard=null;
-  function target(pilot,out,area) {
+  function target(pilot,out,area,returning) {
     limits.setScalar(NaN);
     // Depth belongs to the push. Fold only the excess sideways reach
     // into the opening as Pip approaches it. A wide sweep in the sky
@@ -57,6 +57,13 @@ export function playground(width,height,space) {
     // reach. Otherwise a high lift must be undone before descent.
     if(vertical!==pilot.y)limits.y=vertical;
     pilot.y=vertical;
+    // Keep the wide return in sight without pinning either axis.
+    // At the pane the normal window limits take over continuously.
+    if(returning){
+      const scale=1-returning*z/(z+.16);
+      pilot.x*=scale;
+      pilot.y*=scale;
+    }
     space.toWorld(pilot,out);
     if(pilot.z<=0)return;
     const x=clamp(out.x,area.x0+.065,area.x1-.065);

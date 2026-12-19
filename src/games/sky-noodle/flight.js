@@ -2,7 +2,7 @@ import { Vector3 } from '@iwsdk/core';
 import { airspace, blocked, bore, passes, side, start } from './courses.js';
 import { handGrace, pilotInput, steering, speedLimit } from './steering.js';
 import { race } from './race.js';
-import { ringAssist, predictiveAssist } from './assist.js';
+import { ringAssist } from './assist.js';
 import { showcase, finishDuration } from './tracks.js';
 import { playground, protect } from './room.js';
 
@@ -12,22 +12,21 @@ export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const ease=v=>{ v=clamp(v,0,1); return v*v*(3-2*v); };
 export const damp=(rate,dt)=>1-Math.exp(-rate*dt);
 
-export function createFlight(width,height,random=Math.random,{mode='relative',track=showcase,glass=-.018,storage}={}) {
+export function createFlight(width,height,random=Math.random,{track=showcase,glass=-.018,storage}={}) {
   const space=airspace(width,height,glass,track), {gates,scale}=space;
   const input=pilotInput(), room=playground(width,height,space);
   const steer=steering(width);
-  const guide=mode==='assisted'?predictiveAssist(glass):null;
-  const offset=new Vector3(), assisted=new Vector3();
+  const guide=ringAssist(glass), assisted=new Vector3();
   const fallback={x0:-width*.5-1.5,x1:width*.5+1.5,z1:3.5,floorY:-1.4,ceilY:1.2};
   const eye=new Vector3(0,.22,.8), prev=new Vector3(), delta=new Vector3();
   const command=new Vector3(), waypoint=new Vector3(), nextPilot=new Vector3();
   const forecast=new Vector3(), crossing=new Vector3();
   const portal={point:new Vector3(),direction:0,time:-1};
-  let press=0, armed=false, rebase=0;
+  let armed=false, rebase=0;
   const pos=space.toWorld(start,new Vector3()), vel=new Vector3();
   const events=[];
   const s={
-    mode:'idle',flightMode:mode,time:0,phase:0, hand:null, palm:new Vector3(), pilot:start.clone(),
+    mode:'idle',time:0, hand:null, palm:new Vector3(), pilot:start.clone(),
     controller:false,press:0,recalling:false,
     pos,vel,scale,eye,aim:pos.clone(),ceiling:fallback.z1, gates,hoop:gates[0],direction:0,count:0,lap:0,
     events,portal,struck:null,approach:0,flash:0,sky:track.world,growth:0,tilt:0,opening:0,blink:0,
@@ -65,15 +64,10 @@ export function createFlight(width,height,random=Math.random,{mode='relative',tr
     lastSide=0; waiting=0; nudge=false;
   }
 
-  function resetAssist() {
-    offset.setScalar(0);
-    guide?.reset();
-  }
-
   function anchor() {
     space.toPilot(pos,s.pilot);
     steer.reset(s.palm,s.pilot);
-    resetAssist();
+    guide.reset();
     paneSide=0;
     s.aim.copy(pos); vel.setScalar(0); lastSide=0;
   }
@@ -99,14 +93,14 @@ export function createFlight(width,height,random=Math.random,{mode='relative',tr
     run.reset();
     s.struck=null;s.hoop=gates[0];s.direction=0;
     s.approach=s.celebration=s.press=0;
-    armed=false;press=rebase=waiting=0;nudge=false;
+    armed=false;rebase=waiting=0;nudge=false;
     anchor();
   }
 
   // During a short hand interruption use only the last confirmed
   // destination. Never extrapolate, cross a gate or traverse the pane.
   function bridge(dt,age,allowed) {
-    resetAssist();
+    guide.reset();
     if(age>handGrace || !allowed || vel.lengthSq()<.01) {
       vel.setScalar(0); s.aim.copy(pos);
       return;
@@ -139,7 +133,7 @@ export function createFlight(width,height,random=Math.random,{mode='relative',tr
 
   function fly(dt,control,area,changed) {
     if(control.reset){
-      armed=false; press=0; s.press=0;
+      armed=false; s.press=0;
       rebase=0; s.recalling=false;
       anchor();
       return;
@@ -150,11 +144,9 @@ export function createFlight(width,height,random=Math.random,{mode='relative',tr
     }
     // A pinch or trigger holds Pip while the player repositions their
     // hand. A longer hold calls him home without changing the course.
-    if(control.pressed && !s.recalling) {
-      press=control.held-dt; armed=true;
-    }
+    if(control.pressed && !s.recalling)armed=true;
     if(armed && control.down) {
-      press+=dt; s.press=clamp(press/.85,0,1);
+      s.press=clamp(control.held/.85,0,1);
       if(s.press===1){
         armed=false; s.recalling=true; events.push('recall');
         if(s.runState==='running')s.recalls++;
@@ -166,24 +158,25 @@ export function createFlight(width,height,random=Math.random,{mode='relative',tr
       rebase=s.time+.105;
     }
     if(!s.recalling && (control.down || rebase)) {
-      resetAssist();vel.setScalar(0); s.aim.copy(pos);
+      guide.reset();vel.setScalar(0); s.aim.copy(pos);
       if(!control.down && s.time>=rebase){anchor();rebase=0;}
       return;
     }
     if(s.recalling)space.toWorld(start,s.aim);
-    else room.target(steer.destination(control.palm,command),s.aim,area);
+    else {
+      steer.destination(control.palm,command,s.pilot);
+      room.target(command,s.aim,area,steer.returning);
+    }
     prev.copy(pos);
-    if(!s.recalling && !control.pending && !control.down && !changed){
+    if(!s.recalling && !changed){
       // Keep the unmodified hand command for the next frame and for
       // tracking gaps. A correction never moves the hand reference.
-      if(guide)guide.apply(s,dt,assisted,offset);
-      else ringAssist(pos,vel,s.aim,s.hoop,dt,assisted,offset,glass);
-      offset.subVectors(assisted,s.aim);
+      guide.apply(s,dt,assisted);
     }else{
-      resetAssist();assisted.copy(s.aim);
+      guide.reset();assisted.copy(s.aim);
     }
     room.route(pos,assisted,waypoint,eye,s.recalling);
-    followRelative(dt,control);
+    follow(dt,control);
     const guarded=protect(pos,eye);
     if(guarded)space.toPilot(pos,s.pilot);
     delta.subVectors(pos,prev);
@@ -200,8 +193,8 @@ export function createFlight(width,height,random=Math.random,{mode='relative',tr
     score(dt);
   }
 
-  function followRelative(dt,control) {
-    if(!s.recalling)steer.boundary(control.palm,room.limits,room.guard);
+  function follow(dt,control) {
+    if(!s.recalling)steer.boundary(control.palm,room.limits,room.guard,command.z);
     // Follow in pilot coordinates. In the deep sky, measuring the cap
     // in world metres would leave Pip catching up long after a turn.
     space.toPilot(waypoint,nextPilot);
@@ -210,7 +203,10 @@ export function createFlight(width,height,random=Math.random,{mode='relative',tr
     // speed in the tapered sky keeps the nose close to the palm.
     const deep=ease((-s.pilot.z-.49)/.16);
     const distance=step.length();
-    const limit=s.recalling?1.9:speedLimit+.29*deep;
+    // A diagonal room sweep used to split one speed allowance between
+    // depth and steering. Give the longer shoulder arcs room to keep up.
+    const wide=ease((Math.max(s.pilot.z,nextPilot.z)-.26)/.38);
+    const limit=s.recalling?1.9+1.55*wide:speedLimit+.29*deep+1.35*wide;
     const follow=s.recalling?1:damp(86+65*clamp(distance/.055,0,1),dt);
     step.multiplyScalar(follow).clampLength(0,limit*dt);
     s.pilot.add(step);
@@ -218,8 +214,9 @@ export function createFlight(width,height,random=Math.random,{mode='relative',tr
     space.toWorld(s.pilot,pos);
     // A distant launch can stretch even the room rings. Limit the
     // actual depth change there, after projection, in metres per second.
-    if(!s.recalling && pos.z>glass && Math.abs(pos.z-prev.z)>1.95*dt) {
-      pos.z=prev.z+Math.sign(pos.z-prev.z)*1.95*dt;
+    const depthStep=1.95*dt;
+    if(!s.recalling && pos.z>glass && Math.abs(pos.z-prev.z)>depthStep) {
+      pos.z=prev.z+Math.sign(pos.z-prev.z)*depthStep;
       space.toPilot(pos,s.pilot);
     }
   }
@@ -286,7 +283,7 @@ export function createFlight(width,height,random=Math.random,{mode='relative',tr
     if(!dt)return s;
     const valid=Number.isFinite(eyeZ+eyeX+eyeY);
     if(valid)eye.set(eyeX,eyeY,eyeZ);
-    s.time+=dt; s.phase+=dt;
+    s.time+=dt;
     s.flash=Math.max(0,s.flash-dt*2.15);
     s.sneeze=Math.max(0,s.sneeze-dt*2.44);
     s.celebration=Math.max(0,s.celebration-dt*.35);
@@ -300,8 +297,7 @@ export function createFlight(width,height,random=Math.random,{mode='relative',tr
     }else {
       armed=false; s.press=0; s.recalling=false;
     }
-    const mode=control?'flight':flying?'hover':'idle';
-    if(s.mode!==mode){ s.mode=mode; s.phase=0; }
+    s.mode=control?'flight':flying?'hover':'idle';
     if(!flying){
       space.place(eye.x,eye.y,eye.z);
       space.toWorld(start,pos);

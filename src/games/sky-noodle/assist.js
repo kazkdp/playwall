@@ -6,47 +6,16 @@ function smooth(x){
   return x*x*(3-2*x);
 }
 
-// Return a new aim in out, leaving the requested target and the gate
-// untouched. The optional prior offset belongs to this flight, never
-// to a shared gate. A clean line needs no correction.
-export function ringAssist(pos,vel,target,gate,dt,out,prior,glass=-.018){
-  const d=side(pos,gate), normal=gate.normal, along=vel.dot(normal);
-  const eta=along ? -d/along : -1;
-  const speed=vel.length();
-  const depth=side(target,gate), radius=gate.radius;
-  let x=0,y=0,z=0;
-  if(speed>.08 && eta>0 && eta<.42 && (depth-d)*d<0){
-    const dx=target.x-gate.center.x-depth*normal.x;
-    const dy=target.y-gate.center.y-depth*normal.y;
-    const dz=target.z-gate.center.z-depth*normal.z;
-    const r=Math.hypot(dx,dy,dz)/radius;
-    if(r>.15 && r<1.45){
-      // The target may be off-centre while banking through a clean
-      // opening. Help only if the actual flight line grazes the rim.
-      const miss=Math.hypot(pos.x+vel.x*eta-gate.center.x,
-        pos.y+vel.y*eta-gate.center.y,pos.z+vel.z*eta-gate.center.z)/radius;
-      const grazing=smooth((r-.45)/.50)*smooth((1.45-r)/.42);
-      const line=smooth((miss-.78)/.17)*smooth((1.12-miss)/.14);
-      const cap=gate.center.z<glass-.45 ? .24 : .14;
-      const pull=-cap*grazing*line*smooth((speed-.08)/.22)*smooth(1-eta/.42)/r;
-      x=dx*pull;y=dy*pull;z=dz*pull;
-    }
-  }
-  const k=1-Math.exp(-10*dt);
-  out.set(target.x+k*x,target.y+k*y,target.z+k*z);
-  return prior?out.addScaledVector(prior,1-k):out;
-}
-
-// B reads the history of the unassisted hand command. Using Pip's
+// Predict from the unassisted hand command. Using Pip's
 // corrected velocity here would mistake our own nudge for a new turn.
-export function predictiveAssist(glass){
+export function ringAssist(glass){
   const last=new Vector3(), motion=new Vector3(), trend=new Vector3(), line=new Vector3();
   const contact=new Vector3(), center=new Vector3(), radial=new Vector3(), exit=new Vector3();
-  const correction=new Vector3();
+  const correction=new Vector3(), offset=new Vector3();
   let ready=false, active=null, closing=0, cleanAt=-Infinity;
   function reset(){
     ready=false;active=null;closing=0;cleanAt=-Infinity;
-    trend.setScalar(0);
+    trend.setScalar(0);offset.setScalar(0);
   }
 
   function approach(s,q,dt){
@@ -83,16 +52,16 @@ export function predictiveAssist(glass){
     // In deep, angled gates a small error in depth is hard to see.
     // Increase tolerance along that part of the plane only.
     const deep=smooth((glass-.45-center.z)/.55);
-    let budget=Math.min(.033,.18*radius)+.026*deep*Math.abs(radial.z);
+    let budget=Math.min(.029,.15*radius)+.022*deep*Math.abs(radial.z);
     // If a good line opens into an early bank toward the next gate,
     // let it skim this exit rim. Never pull towards the next centre.
     const direction=s.direction || (q.index===0?1:-1);
     const next=s.gates[q.index+direction];
     if(next && s.time-cleanAt<.2 && eta<.16){
       exit.subVectors(next.center,center).projectOnPlane(normal).normalize();
-      if(motion.dot(exit)>.12*motion.length() && radial.dot(exit)>.55)budget+=.012;
+      if(motion.dot(exit)>.12*motion.length() && radial.dot(exit)>.55)budget+=.010;
     }
-    budget=Math.min(budget,.31*radius);
+    budget=Math.min(budget,.24*radius);
     // Ease in over a sustained approach, reaching full strength before
     // contact even on a brisk push. Leave clean passes and wide misses alone.
     const intent=smooth(closing/.042)*smooth((.52-eta)/.35);
@@ -103,7 +72,7 @@ export function predictiveAssist(glass){
     return true;
   }
 
-  function apply(s,dt,out,prior){
+  function apply(s,dt,out){
     if(!ready){
       last.copy(s.aim);ready=true;
       return out.copy(s.aim);
@@ -118,8 +87,9 @@ export function predictiveAssist(glass){
     last.copy(s.aim);
     // Ease back into the player's own turn or hover. Flight still owns
     // the original target, speed limits and physical crossing.
-    const rate=correction.lengthSq()>prior.lengthSq()?60:21;
-    return out.lerpVectors(prior,correction,1-Math.exp(-rate*dt)).add(s.aim);
+    const rate=correction.lengthSq()>offset.lengthSq()?60:21;
+    offset.lerp(correction,1-Math.exp(-rate*dt));
+    return out.addVectors(s.aim,offset);
   }
   return {apply,reset};
 }
