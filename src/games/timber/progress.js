@@ -5,12 +5,12 @@ export const MAX_SAVED = 240;
 // Accessing localStorage itself can throw in a private or sandboxed context,
 // so keep session progress even when storage fails. Saves are coalesced and
 // kept off the XR frame.
-export function progress(storage) {
+export function progress(storage, key = KEY) {
   const data = { level: 0, best: [] };
   let dirty = false;
   try {
     if (storage === undefined && typeof window !== 'undefined') storage = window.localStorage;
-    const old = JSON.parse(storage?.getItem(KEY) ?? 'null');
+    const old = JSON.parse(storage?.getItem(key) ?? 'null');
     if (old) {
       if (Array.isArray(old.best)) {
         for (let i = 0; i < Math.min(MAX_SAVED, old.best.length); i++) {
@@ -25,7 +25,7 @@ export function progress(storage) {
   function flush() {
     if (!dirty) return;
     dirty = false;
-    try { storage.setItem(KEY, JSON.stringify(data)); }
+    try { storage.setItem(key, JSON.stringify(data)); }
     catch { storage = null; }
   }
   function save() {

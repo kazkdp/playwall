@@ -30,7 +30,7 @@ function body(kind) {
   };
 }
 
-export function jellies(root, { PW, floor, glass, mood, audio, fx, emit }) {
+export function jellies(root, { PW, floor, glass, mood, audio, fx, emit, touchOnly = false }) {
   const half = PW * .475;
   const trio = createJellies({ s: 1 });
   const holders = [], heroes = [], limbs = [], limbColor = new T.Color();
@@ -134,6 +134,8 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit }) {
     voice('eep', j);
   }
 
+  // Jelly Y is measured from the counter, effects use glass-local metres.
+  const spill = new T.Vector3();
   // The jelly hit the counter (or fell past it): that's a knockout.
   function knockOut(j, sinking) {
     if (j.out) return;
@@ -144,9 +146,10 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit }) {
     j.surprise = 1;
     j.press = .8;
     voice(sinking ? 'whee' : 'bloop', j);
-    fx.burst(j, 22, 1.1, GOO[j.kind], PAT.jello, 1.3);
+    spill.set(j.x, floor + j.y + j.size * .23, j.z);
+    fx.burst(spill, 22, 1.1, GOO[j.kind], PAT.jello, 1.3);
     if (!sinking) fx.splat(j.x, j.z, .16 + .1 * j.size, GOO[j.kind]);
-    emit('out', j);
+    emit('out', j, spill);
   }
 
   // Knocked toward the room: a ballistic hop that ends on the glass.
@@ -176,7 +179,7 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit }) {
     const k = (p.meteor ? 1.3 : 1) / Math.max(.6, j.size * 3);
     launchOff(j, (p.vx * .7 + (j.x - p.x) * 3) * k, 1.3 + .3 * speed * k,
       Math.max(-4, Math.min(1.2, p.vz * .75 * k)));
-    if (!hitch.active && hitchCool <= 0 && p.phase === 'out') attachHitch();
+    if (!touchOnly && !hitch.active && hitchCool <= 0 && p.phase === 'out') attachHitch();
   }
 
   function attachHitch() {
@@ -343,8 +346,13 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit }) {
   function pose(j, dt, p) {
     const k = scaleOf(j);
     const node = j.node;
-    // A perched jelly trembles while the ball is being pulled back.
-    const fear = STANDING[j.mode] && p.phase === 'held' ? p.prog : 0;
+    // Perched jellies see the ball approaching.
+    const closing = touchOnly && p.phase === 'out' && p.z > j.z;
+    let fear = 0;
+    if (STANDING[j.mode]) {
+      if (closing) fear = Math.max(0, 1 - Math.hypot(p.x - j.x, p.z - j.z));
+      else if (p.phase === 'held') fear = p.prog;
+    }
     const shiver = fear * .06 * Math.sin(time * 41 + j.kind);
     node.position.set(j.x, floor + j.y, j.z);
     node.rotation.set(0, j.heading, shiver);
@@ -452,10 +460,11 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit }) {
         j.heading = 0; j.vx = j.vz = 0; j.vy = 0;
         j.slip = false;
         j.mode = 'arrive';
-        j.wait = delay + .35 * i;
+        j.wait = delay + (touchOnly ? .07 : .35) * i;
+        j.cool = j.voice = j.surprise = 0;
         j.timer = 0;
         seat(j);
-        j.y = topOf(j.perch) + 1.1;
+        j.y = topOf(j.perch) + (touchOnly ? .36 : 1.1);
         j.node.visible = false;
       }
     },
@@ -503,14 +512,22 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit }) {
       }
     },
     // Rescue: the leftovers teeter, and every perched jelly loses its footing.
-    shake() {
+    shake(all = false) {
       let any = false;
       for (let a = 0; a < 3; a++) {
         const j = heroes[a];
-        if (!j.active || j.out || (j.mode !== 'perch' && j.mode !== 'munch')) continue;
+        if (!j.active || j.out) continue;
+        if (all) j.slip = true;
+        if (j.mode !== 'perch' && j.mode !== 'munch' && !(all && j.mode === 'arrive')) continue;
+        j.node.visible = true;
         // Tumble clear of the ledge, all the way down to the counter.
         const side = j.x > 0 || (j.x === 0 && a % 2) ? 1 : -1;
-        launchOff(j, side * (1.1 + .4 * j.perch.hx), 1.3, -.2);
+        // A star hit tosses the crew in staggered arcs onto the counter.
+        // Keep them in view long enough to see their faces and landing.
+        if (all) {
+          const dx = side * Math.min(.43, Math.max(.06, (half - Math.abs(j.x)) * 1.4));
+          launchOff(j, dx, 1.48 + .29 * j.kind, .38 + .13 * j.kind);
+        } else launchOff(j, side * (1.1 + .4 * j.perch.hx), 1.3, -.2);
         j.slip = true;
         any = true;
       }

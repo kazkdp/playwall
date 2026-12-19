@@ -63,7 +63,7 @@ export default {
     const p = pendulum(PW, eye.y, PH), baseEyeY = p.baseEyeY;
     const floor = baseEyeY - .52, half = PW * .475;
     protect(p, eye);
-    // The temporary playground never opens or advances the level save.
+    // Keep the earlier grab-and-release campaign save separate.
     const record = campaign ? progress(storage) : null;
     let n = record?.data.level ?? 0;
     const mood = moods(campaign ? level(n, PW, floor).mood : 0);
@@ -77,7 +77,7 @@ export default {
     const fx = effects(root, floor, half, audio, glass, mood, marks);
     const rig = crane(root, PH, p, mood, glass);
     if (!campaign) {
-      return playground({ PW, root, room, p, eye, track, floor, glass, cutout, mood, audio, draw, marks, fx, rig });
+      return playground({ PW, PH, storage, root, room, p, eye, track, floor, glass, cutout, mood, audio, draw, marks, fx, rig });
     }
     const hands = controls(root.position.z);
     const plaque = board(root, PW, PH, mood, glass);

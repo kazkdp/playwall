@@ -44,7 +44,7 @@ export function collapse(layout, halfWidth, floor, emit) {
     radius: Math.hypot(s.w, s.h, s.d) * .5,
     supportedBy: [], supports: [], awake: false, gone: false, delay: 0,
     vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, wx: 0, wy: 0, wz: 0, fuse: 0,
-    eat: 0, claim: -1, settled: 0,
+    eat: 0, claim: -1, settled: 0, air: 0, wave: false,
   }));
   for (const b of blocks) {
     for (const a of blocks) {
@@ -85,7 +85,8 @@ export function collapse(layout, halfWidth, floor, emit) {
       b.x = s.x; b.y = s.y; b.z = s.z;
       b.awake = b.gone = false;
       b.delay = b.fuse = b.rx = b.ry = b.rz = b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0;
-      b.eat = b.settled = 0;
+      b.eat = b.settled = b.air = 0;
+      b.wave = false;
       b.claim = -1;
     }
   }
@@ -218,6 +219,26 @@ export function collapse(layout, halfWidth, floor, emit) {
     return first;
   }
 
+  function breakApart(b) {
+    b.gone = true;
+    emit?.('break', b);
+  }
+
+  // A star pulls the foundations out in a travelling wave. Keep one
+  // pending entry per piece, including pieces already losing support.
+  let originX = 0, originZ = 0;
+  function cascade(at) {
+    originX = at.x;
+    originZ = at.z;
+    for (let i = 0; i < blocks.length; i++) {
+      const b = blocks[i];
+      if (b.awake || b.gone || b.kind === 'rock') continue;
+      if (!b.delay) delayed[pending++] = b;
+      b.wave = true;
+      b.delay = .012 + .19 * Math.hypot(b.x - at.x, b.z - at.z) + .25 * (b.y - floor);
+    }
+  }
+
   // Returns a bit mask: 1 when food was hit, 2 when the ball met rock.
   function sweep(a, end, r, vx, vz, power) {
     // Collect the whole contact patch first. A blast from one hit mustn't
@@ -226,7 +247,13 @@ export function collapse(layout, halfWidth, floor, emit) {
     let hits = 0;
     for (let i = 0; i < blocks.length; i++) {
       const b = blocks[i];
-      if (!intersects(a, end, r, b, 0)) continue;
+      if (b.gone) continue;
+      // A loose pancake in mid-air can still be broken on the backswing.
+      // Chocolate bars need a moment to tip into their neighbours.
+      if (b.awake && b.kind === 'domino' && b.air < .15) continue;
+      if (b.awake && b.crisp && !b.fuse) {
+        if (!swept(a, end, r, b)) continue;
+      } else if (!intersects(a, end, r, b, 0)) continue;
       if (b.kind === 'rock') lastRock ||= b;
       else contacts[hits++] = b;
     }
@@ -234,7 +261,11 @@ export function collapse(layout, halfWidth, floor, emit) {
       const b = contacts[i];
       const radial = clamp((b.x - end.x) * 6, -1, 1);
       // Hand the heavy ball's momentum to the snack it hits.
-      wake(b, .62 * vx + radial, .55 + .18 * Math.abs(vz), vz * .68, true);
+      if (b.awake) {
+        b.vx = .62 * vx + radial;
+        b.vz = vz * .68;
+      } else wake(b, .62 * vx + radial, .55 + .18 * Math.abs(vz), vz * .68, true);
+      if (b.crisp && b.kind !== 'keg' && b.kind !== 'domino') breakApart(b);
     }
     if (power === 'gong') {
       for (let i = 0; i < hits; i++) {
@@ -272,7 +303,12 @@ export function collapse(layout, halfWidth, floor, emit) {
       const b = delayed[i];
       if (!b.awake && (b.delay -= dt) > 0) continue;
       delayed[i] = delayed[--pending];
-      if (!b.awake) wake(b, (b.id % 2 ? -.16 : .16), 0, -.18);
+      if (b.awake) continue;
+      if (b.wave) {
+        const a = b.id * 2.4;
+        wake(b, (b.x - originX) * 1.32 + .43 * Math.cos(a),
+          .86 + .12 * (b.id % 6), (b.z - originZ) * .72 + .56 * Math.sin(a));
+      } else wake(b, (b.id % 2 ? -.16 : .16), 0, -.18);
     }
     // Reverse iteration keeps newly woken neighbours for the next tick.
     for (let i = moving - 1; i >= 0; i--) {
@@ -313,12 +349,18 @@ export function collapse(layout, halfWidth, floor, emit) {
               clatterWait = .045;
               emit?.('clatter', b, Math.abs(b.vy));
             }
+            if (b.crisp && !b.fuse) breakApart(b);
             b.vy *= -.34;
             b.vx *= .78; b.vz *= .78;
             b.wx *= .74; b.wy *= .74; b.wz *= .74;
           }
         }
-        knock(b);
+        // Discard off-counter debris too, even if thrown towards the glass.
+        if (b.crisp) {
+          b.air += dt;
+          if (!b.gone && b.air > .85) breakApart(b);
+        }
+        if (!b.gone) knock(b);
         b.settled = Math.abs(b.vy) < .25 && b.y < floor + .5 ? b.settled + dt : 0;
         if (b.y < floor - 3) b.gone = true;
       }
@@ -340,5 +382,5 @@ export function collapse(layout, halfWidth, floor, emit) {
     return any;
   }
 
-  return { blocks, sweep, firstContact, step, blast, reset, topple, get rock() { return lastRock; }, get fallen() { return fallen; } };
+  return { blocks, sweep, firstContact, step, blast, reset, topple, cascade, get rock() { return lastRock; }, get fallen() { return fallen; } };
 }

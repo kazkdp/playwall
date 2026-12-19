@@ -371,6 +371,19 @@ export function foley(mood, output = audioOut) {
         note(noise, 900, 300, .07 * k, .05);
         break;
       }
+      case 'crack':
+        // A brittle double snap above the low contact thud.
+        note(noise, 4800, 1570, .15, .058);
+        note(noise, 2900, 960, .09, .06, .034);
+        note(tones, 389, 107, .093, .09);
+        break;
+      case 'sweet':
+        note(tones, 101, 36, .43, .39);
+        for (let i = 0; i < 4; i++) {
+          const f = pitch(key, 4 + i * 2);
+          note(metal, f, f * 1.003, .14, .31, .059 * i);
+        }
+        break;
       case 'impact': {
         const k = Math.max(.4, Math.min(1, value / 5));
         note(tones, 139, 40, .46 * k, .26);

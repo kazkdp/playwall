@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { collapse, swept, HITSTOP, MAX_BLOCKS, FIZZ } from './collapse.js';
+import { BITES, bite } from './bites.js';
 import { contact, advance } from './touch.js';
 import { controls } from './hands.js';
 import { moods } from './moods.js';
@@ -1147,14 +1148,15 @@ test('playground: either hand can steer, a resting palm brakes and a push revers
   }
 });
 
-test('default pod: five towers, one diagonal stroke hits on both passes, the stacks rebuild for free', async () => {
+test('Maple Mountains: diagonal stroke hits both ways, survivors remain and fallen pancakes break', async () => {
   const { Group } = await import('three');
   const { default: game } = await import('./game.js');
   const group = new Group(), head = new Group();
   head.position.z = 1.2;
-  const storage = { getItem: assert.fail, setItem: assert.fail };
+  const storage = memoryStorage();
   const pod = game.create({ group, head, PW: 1.4, PH: 1.8, storage });
   const s = pod.state, b = s.ball;
+  s.play(3);
   assert.equal(new Set(s.blocks.map(a => a.x)).size, 5);
   const owned = new Set(), disposed = new Set();
   group.traverse(o => {
@@ -1164,7 +1166,7 @@ test('default pod: five towers, one diagonal stroke hits on both passes, the sta
       r.addEventListener('dispose', () => disposed.add(r));
     }
   });
-  let down = false, back = false, rebuilding = false;
+  let down = false, back = false;
   const palm = { x: 0, y: b.y, z: .52 };
   const hands = [{ hand: true, id: 'right', shape: { palm } }];
   for (let i = 0; i < 550; i++) {
@@ -1173,11 +1175,12 @@ test('default pod: five towers, one diagonal stroke hits on both passes, the sta
     pod.update(1 / 90, i / 90, [], palm.z >= .29 ? hands : []);
     down ||= b.hit && s.fallen > 0;
     back ||= b.struckBack && s.fallen > 0;
-    rebuilding ||= s.rebuilding;
+
     assert.ok(batches(group) <= 32);
   }
-  assert.ok(down && back && rebuilding);
-  assert.equal(s.fallen, 0);
+  assert.ok(down && back && !s.sweet);
+  assert.ok(s.fallen > 0 && s.fallen < s.blocks.length && s.standing);
+  assert.ok(s.blocks.every(b => !b.awake || b.gone));
   assert.equal(b.swingsOnFortress, 1);
   pod.dispose();
   assert.equal(group.children.length, 0);
@@ -1202,14 +1205,14 @@ test('playground: two jittering palms never send the ball out or lose face clear
   assert.equal(b.swingsOnFortress, 0);
 });
 
-test('playground: volleying before the cradle still replenishes the targets', async () => {
+test('a continuous volley advances past a clear without waiting for the ball to settle', async () => {
   const { Group } = await import('three');
   const { default: game } = await import('./game.js');
   const pod = game.create({ PW: 1.4, PH: 1.8, group: new Group() });
   const s = pod.state, b = s.ball;
   const palm = { x: 0, y: b.y, z: .52 }, hands = [{ id: 'left', shape: { palm }, hand: true }];
   let stroke = 0, hits = 0;
-  for (let i = 0; i < 565; i++) {
+  for (let i = 0; i < 970; i++) {
     if (b.phase === 'return' && b.z > -.12 && stroke > 60) stroke = 0;
     palm.y = b.y;
     palm.z = (i < 80 ? .52 : .34) - .008 * stroke++;
@@ -1218,6 +1221,115 @@ test('playground: volleying before the cradle still replenishes the targets', as
     if (!before && s.fallen > 0) hits++;
     if (i > 30) assert.notEqual(b.phase, 'rest');
   }
-  assert.ok(hits >= 3);
+  assert.ok(hits >= 2 && s.level >= 2);
+  pod.dispose();
+});
+
+test('touch layouts and mirrors are supported, reachable and collapse completely on a star hit', () => {
+  for (const width of [.6, 1, 1.4, 1.85, 2.8]) {
+    const ball = pendulum(width, .24, .66);
+    const floor = ball.baseEyeY - .52;
+    for (let n = 0; n < BITES * 2; n++) {
+      const info = bite(n, width, floor);
+      const c = collapse(info.blocks, width * .475, floor);
+      const t = info.target;
+      assert.ok(Math.abs(t.x) <= ball.limit + RADIUS);
+      assert.ok(Math.abs(t.y - flightY(ball, t.z, t.x)) < RADIUS);
+      assert.ok(info.crew.length >= 1 && info.crew.length <= 3);
+      assert.equal(new Set(info.crew.map(a => a.kind)).size, info.crew.length);
+      for (const b of c.blocks) {
+        assert.ok(COUNTER(width, b));
+        assert.ok(b.y - b.hy <= floor + .001 || b.supportedBy.length, info.name);
+      }
+      c.cascade(t);
+      for (let i = 0; i < 180; i++) c.step(1 / 120);
+      assert.equal(c.fallen, c.blocks.length);
+      assert.ok(c.blocks.every(b => b.gone), info.name);
+      c.reset();
+      assert.ok(c.blocks.every(b => !b.gone && !b.wave && !b.delay && !b.awake));
+    }
+  }
+});
+
+test('a pancake breaks once on contact and loose layers can break on the return or the counter', () => {
+  const blocks = Array.from({ length: 7 }, (_, i) => ({
+    ...brick(0, .025 + i * .05, -1.25, 'slab', .17, .05, .17), food: 'pancake', crisp: true,
+  }));
+  const breaks = [];
+  const c = collapse(blocks, .65, 0, (type, b) => { if (type === 'break') breaks.push(b.id); });
+  const a = { x: 0, y: .025, z: -.8 }, b = { ...a, z: -1.3 };
+  assert.equal(c.sweep(a, b, .015, 0, -2), 1);
+  assert.deepEqual(breaks, [0]);
+  assert.equal(c.sweep(a, b, .015, 0, -2), 0);
+  for (let i = 0; i < 6; i++) c.step(1 / 120);
+  const loose = c.blocks[1];
+  assert.ok(loose.awake && !loose.gone);
+  assert.equal(c.sweep({ ...b, y: loose.y }, { ...a, y: loose.y }, .01, 0, 2), 1);
+  assert.ok(loose.gone && loose.vz > 0);
+  for (let i = 0; i < 180; i++) c.step(1 / 120);
+  assert.deepEqual(breaks.sort(), [0, 1, 2, 3, 4, 5, 6]);
+});
+
+test('a single palm push can find every star, knock off the crew and earn three stars', async () => {
+  const { Group } = await import('three');
+  const { default: game } = await import('./game.js');
+  const storage = memoryStorage(), head = new Group(), group = new Group();
+  head.position.z = 1.2;
+  const pod = game.create({ group, head, PW: 1.4, PH: 1.8, storage });
+  const s = pod.state, b = s.ball;
+  const palm = { x: 0, y: b.y, z: .52 }, hands = [{ id: 'right', hand: true, shape: { palm } }];
+  const sweeps = [0, -.32, .28, -.56, .43, -.28, .35, -.56];
+  for (let n = 0; n < BITES; n++) {
+    assert.equal(s.level, n);
+    for (let i = 0; i < 180; i++) pod.update(1 / 90, 0);
+    assert.equal(s.standing, bite(n, 1.4, s.floor).crew.length);
+    assert.ok(s.cast.heroes.every(j => !j.active || j.mode === 'perch'));
+    let won = false;
+    for (let i = 0; i < 550 && s.level === n; i++) {
+      palm.z = .52 - .60 * i / 90;
+      palm.x = (i / 90 - .125) * sweeps[n];
+      pod.update(1 / 90, 0, [], palm.z > .29 ? hands : []);
+      if (s.won) {
+        assert.ok(s.sweet, s.name);
+        assert.equal(s.standing, 0);
+        assert.equal(s.stars, 3);
+        won = true;
+      }
+      assert.ok(batches(group) <= 32);
+    }
+    assert.ok(won, 'won ' + n);
+    assert.equal(s.level, n + 1);
+  }
+  pod.dispose();
+  assert.equal(storage.getItem('playwall.timber.v2'), null);
+  const resumed = game.create({ group, head, PW: 1.4, PH: 1.8, storage });
+  assert.equal(resumed.state.level, BITES);
+  assert.ok(resumed.state.target.x < 0);
+  resumed.dispose();
+});
+
+test('three unsuccessful swings bring the star into reach, but a contact is still required', async () => {
+  const { Group } = await import('three');
+  const { default: game } = await import('./game.js');
+  const pod = game.create({ PW: 1.4, PH: 1.8, group: new Group() });
+  const s = pod.state, b = s.ball;
+  s.play(4);
+  const palm = { x: 0, y: b.y, z: .52 };
+  const hands = [{ id: 'left', shape: { palm }, hand: true }];
+  for (let i = 0; i < 90; i++) pod.update(1 / 90, 0);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    for (let i = 0; i < 410; i++) {
+      palm.z = .52 - i * .007;
+      pod.update(1 / 90, 0, [], palm.z > .29 ? hands : []);
+    }
+    assert.equal(s.level, 4);
+    assert.ok(!s.won && !s.sweet);
+  }
+  assert.ok(Math.abs(s.target.x) < .05);
+  for (let i = 0; i < 140; i++) {
+    palm.z = .52 - i * .007;
+    pod.update(1 / 90, 0, [], palm.z > .29 ? hands : []);
+  }
+  assert.ok(s.sweet && s.won);
   pod.dispose();
 });
