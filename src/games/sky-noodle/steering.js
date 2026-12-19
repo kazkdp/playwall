@@ -142,10 +142,51 @@ function extension(d,available,extra) {
   return extra*(x<.4?x*x/.4:2*x-.4);
 }
 
+// Each axis remembers one point where the hand outran Pip. The map
+// through that point stays fixed during a hover or repeated small turns.
+// It always passes through zero so bringing the palm home still works.
+function travelBrake() {
+  let previous=0, pivot=0, offset=0, span=0;
+  function reset(value) {
+    previous=value;
+    pivot=offset=span=0;
+  }
+  function correction(distance) {
+    if(!offset)return 0;
+    // Leave a short stretch at normal gain on reversal, including at
+    // the viewer guard. Recover reach gradually on a renewed push.
+    if(distance<=pivot)return offset*Math.min(1,(distance-.02)/(span-.02));
+    return Math.sign(offset)*Math.max(0,Math.abs(offset)-.35*(distance-pivot));
+  }
+  function apply(value,current,lag,dt,depthAxis=false) {
+    const from=Math.abs(previous), to=Math.abs(value);
+    const delta=to-from;
+    // The filtered palm can stop a few millimetres short of zero.
+    if(value*previous<=0 || to<=.02 || from<=.02)offset=0;
+    else if(value*current>0) {
+      const actual=Math.abs(current), gap=from-actual;
+      // Only remove travel still queued at the speed limit. Keep a
+      // deliberate return to the centre and the opening push intact.
+      const launch=depthAxis && current<0 && current>=-.52 && gap>0;
+      const stopping=!launch && Math.abs(lag)>.022 && Math.abs(delta)<.48*dt &&
+        (gap>0 || from>.15);
+      const reversing=depthAxis && delta<0 && gap-correction(from)>.022;
+      if(actual>.02 && (stopping || reversing)) {
+        pivot=from;
+        offset=gap;
+        span=from-Math.min(.11,.4*(Math.min(from,actual)-.02));
+      }
+    }
+    previous=value;
+    return value-Math.sign(value)*correction(to);
+  }
+  return {reset,apply};
+}
+
 export function steering(width) {
   const origin=new Vector3(), anchor=new Vector3();
   let pushRoom,rightRoom,pushExtra,rightExtra,centre,returned;
-  let previous=0, unused=0;
+  const x=travelBrake(), y=travelBrake(), z=travelBrake();
   function reset(palm,pilot) {
     origin.copy(palm); anchor.copy(pilot);
     anchor.z=travel(pilot.z);
@@ -154,7 +195,7 @@ export function steering(width) {
     // during the return push. Leave deliberate side steering intact.
     centre=pilot.z>0?clamp((pilot.length()-.73)/.27,0,1):0;
     returned=false;
-    previous=pilot.z; unused=0;
+    x.reset(pilot.x); y.reset(pilot.y); z.reset(pilot.z);
     // Reserve the wall's exit pull area and avoid reaching into the glass.
     // These gains are frozen at acquisition, independent of hand speed.
     rightRoom=Math.max(.045,width*.5+.045-.22-.018-palm.x);
@@ -164,21 +205,7 @@ export function steering(width) {
     const range=Math.min(anchor.z,returnDepth)+farDepth+.068;
     pushExtra=Math.min(14.5*pushRoom,range-depthGain*pushRoom);
   }
-  // A fast hand can run past the speed cap, the far sky or the viewer
-  // guard. On reversal, start from the depth Pip actually reached.
-  // Release the difference with hand travel, never while hovering.
-  function brake(z,current) {
-    const from=Math.abs(previous), to=Math.abs(z);
-    if(z*previous<=0)unused=0;
-    else if(to<from) {
-      const gap=from-Math.abs(current);
-      if(current*z>0 && gap>unused+.035)unused=gap;
-      unused*=to/from;
-    } else unused=Math.max(0,unused-.25*(to-from));
-    previous=z;
-    return z-Math.sign(z)*unused;
-  }
-  function destination(palm,out,current) {
+  function destination(palm,out,current,lag,dt) {
     out.subVectors(palm,origin);
     out.x=reach(out.x,1.94)+extension(out.x,rightRoom,rightExtra);
     out.y=reach(out.y,1.92);
@@ -191,9 +218,11 @@ export function steering(width) {
     if(u===1)returned=true;
     const progress=returned?1:u*u*(3-2*u);
     const excess=Math.max(0,anchor.z-returnDepth)*progress;
-    out.z=brake(depth(anchor.z-push-excess),current);
+    out.z=z.apply(depth(anchor.z-push-excess),current.z,lag.z,dt,true);
     out.x+=anchor.x*(1-centre*progress);
     out.y+=anchor.y*(1-centre*progress);
+    out.x=x.apply(out.x,current.x,lag.x,dt);
+    out.y=y.apply(out.y,current.y,lag.y,dt);
     return out;
   }
   return {reset,destination};

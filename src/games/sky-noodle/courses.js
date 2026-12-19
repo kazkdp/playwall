@@ -1,22 +1,23 @@
 import { Vector3 } from '@iwsdk/core';
 
 // Projected x/y, steering depth (or fraction of available room depth),
-// plane normal and aperture size. Keep the two opening rings on the
-// same push, then climb left into a broad arc behind the glass.
+// plane normal and aperture size. Keep the opening push, then let
+// the palm sweep left at the same height before climbing. The last
+// sky gate lines up with the first room gate on the pull back.
 export const start=new Vector3();
 const layout=[
   [ 0,    0,   -.255, [0,0,-1],        .154],
   [-.06, .03, -.46,  [-.38,.11,-1],   .119],
-  [-.30, .29, -.56,  [-.49,.18,-1],   .113],
-  [-.65, .25, -.70,  [-.17,.12,-1],   .099],
-  [-.42, .55, -.845, [ .64,.23,-.91], .095],
-  [ .09, .45, -.90,  [1,-.18,-.69],   .104],
-  [ .63, .21, -.824, [ .48,-.19,1],   .102],
-  [ .42,-.26, -.59,  [-.13,-.20,1],   .114],
-  [ .60,-.43,  .31,  [ .30,.08,1],    .121],
-  [1.12, .42,  .69,  [-.24,.53,1],    .142],
-  [-.48, .72,  .88,  [-1,-.28,-.61],   .136],
-  [-1.22,-.44, .36,  [ .14,-.58,-1],  .135],
+  [-.34, .04, -.657, [-1.2,.04,-.80], .135],
+  [-.61, .06, -.725, [-1.1,.28,-.73], .123],
+  [-.44, .45, -.84,  [ .76,.32,-.91], .108],
+  [ .06, .52, -.90,  [1,-.12,-.69],   .108],
+  [ .55, .24, -.825, [ .52,-.21,1],   .111],
+  [ .54,-.23, -.61,  [-.04,-.17,1],   .115],
+  [ .60,-.29,  .31,  [ .30,.08,1],    .121],
+  [1.12, .32,  .69,  [-.24,.53,1],    .142],
+  [-.48, .54,  .88,  [-1,-.28,-.61],   .136],
+  [-1.22,-.25, .36,  [ .14,-.58,-1],  .135],
 ];
 export const gateCount=layout.length;
 // The waist of the flared inner wall is the scoring circle, at z=0.

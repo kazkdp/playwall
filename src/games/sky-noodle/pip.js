@@ -88,7 +88,7 @@ function blossom(head,mat) {
   return m;
 }
 
-export function makePip(parent,uniforms) {
+export function makePip(parent,uniforms,tailSpark) {
   const rig = pivot(parent,0,0,0), head = pivot(rig,0,0,0);
   const mat = enamel(uniforms);
   const {expression,focus,breeze,regal,fade} = mat.uniforms;
@@ -98,7 +98,7 @@ export function makePip(parent,uniforms) {
   const ears = [-1,1].map(s=>ear(head,mat,s));
   const whiskers = [-1,1].map(s=>whisker(head,mat,s));
   const feet = [1,-1,1,-1].map(s=>paw(rig,mat,s));
-  const tail = plume(rig,mat), body = ribbon(rig,mat);
+  const tail = plume(rig,mat), body = ribbon(rig,mat,tailSpark);
   let yaw = 0, pitch = 0, heave = 0, swing = 0, opening = 0;
   return (state,dt,eye) => {
     const {time:t,pos,vel,scale,joy,tilt,sneeze,blink,wave,still,search,wind} = state;
@@ -138,7 +138,7 @@ export function makePip(parent,uniforms) {
     fade.value=1;
     for(let i=0;i<2;i++) {
       const s = i ? 1 : -1;
-      const flop = -.168 + .099*Math.sin(4.2*t+i*.39) - .193*heave + .292*joy -
+      const flop = -.168 + .099*Math.sin(4.2*t+i*.39) - .193*heave + .292*joy - .24*state.approach -
         .38*sneeze + .19*state.flash - .25*wind;
       ears[i].rotation.z = s*flop-.128*swing;
       ears[i].rotation.y = s*(.224*speed+.144*Math.sin(3.7*t+i));

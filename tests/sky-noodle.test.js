@@ -180,13 +180,58 @@ test('equal pushes and pulls at the pane, slower projected travel deep in the sk
       peak=Math.max(peak,(last-s.pos.z)*hz);
       last=s.pos.z;
     });
+    const stop=s.pos.z;
     hold(.25);
-    assert.ok(peak<6.6,'measure the projected head, not the animation velocity');
-    assert.ok(s.pos.z < -2.5 && s.pos.distanceTo(s.aim)<.01,'keep up with a quick push');
+    assert.ok(peak<5.5,'measure the projected head, not the animation velocity');
+    assert.ok(stop<-1.1 && stop-s.pos.z<.11 && s.pos.distanceTo(s.aim)<.01,
+      'a fast stroke should settle at the head instead of coasting to full depth');
     assert.equal(s.count,2);
     move(0,0,.267,.5);
     hold(.16);
     assert.ok(s.pilot.length()<.02,'the pull back should remain responsive');
+    move(0,0,-.267,1.3); hold(.25);
+    assert.ok(s.pos.z<-2.5,'a steady push must still reach the far arc');
+  }
+});
+
+test('easing to a stop sheds excess forward and lateral travel without drifting or losing neutral',()=>{
+  for(const hz of [72,90])for(const controller of [false,true]){
+    for(const [depth,dx,dz,time] of [[0,0,-.20,.5],[0,0,-.267,.5],[-.26,-.18,0,.33],[-.26,.16,0,.36]]){
+      const {move,hold,palm,tick,s}=setup({hz,controller});
+      move(0,0,depth,1.5);hold(.4);
+      const origin=palm.clone(), frames=Math.round(time*hz);
+      for(let i=1;i<=frames;i++){
+        const u=.5-.5*Math.cos(Math.PI*i/frames);
+        palm.x=origin.x+dx*u; palm.z=origin.z+dz*u;
+        tick();
+      }
+      const stop=s.pos.clone();
+      assert.ok(stop.z<-.85 && (!dx || Math.abs(stop.x)>.78));
+      hold(.3);
+      assert.ok(s.pos.distanceTo(stop)<.045);
+      const parked=s.pos.clone();
+      hold(1);
+      assert.ok(parked.distanceTo(s.pos)<.001);
+      move(-dx,0,-dz-depth,1.5);hold(.4);
+      assert.ok(s.pilot.length()<.02);
+    }
+  }
+});
+
+test('the same first two centimetres of return work after a short pull or pushing against the guard',()=>{
+  for(const hz of [72,90])for(const controller of [false,true]){
+    let baseline;
+    for(const distance of [.10,.20,.267]){
+      const {move,hold,s}=setup({hz,controller});
+      move(0,0,distance,1);hold(.4);
+      const start=s.pos.z;
+      move(0,0,-.02,.25);hold(.4);
+      const retreat=start-s.pos.z;
+      baseline??=retreat;
+      assert.ok(retreat>.04 && Math.abs(retreat-baseline)<.002);
+      move(0,0,.02-distance,1);hold(.4);
+      assert.ok(s.pilot.length()<.02);
+    }
   }
 });
 
@@ -381,7 +426,7 @@ test('a clean centre crossing registers more precisely than an edge pass and bot
   }
 });
 
-test('three starter rings, a distant arc and four room rings clear the pane in both directions',()=>{
+test('two starter rings, a distant arc and four room rings clear the pane in both directions',()=>{
   const vertical=new Vector3(0,1,0);
   for(const [w,h] of [[.6,.4],[1.1,.66],[2.8,1.8]]) {
     for(const z of [.47,.61,.8,1.27,1.85])for(const x of [-.12,.12]){
@@ -389,8 +434,8 @@ test('three starter rings, a distant arc and four room rings clear the pane in b
       a.place(x,.22,z);
       const gates=a.gates;
       assert.equal(gates.length,12);
-      assert.ok(gates.slice(0,3).every(q=>q.center.z<0 && q.center.z>-.94));
-      assert.ok(gates.slice(3,8).every(q=>q.center.z<-1));
+      assert.ok(gates.slice(0,2).every(q=>q.center.z<0 && q.center.z>-.54));
+      assert.ok(gates.slice(2,8).every(q=>q.center.z<-1));
       assert.ok(gates[5].center.z<-2.7);
       assert.ok(gates[9].center.x-gates[11].center.x>Math.min(w*.98,1.15));
       assert.equal(gates.filter(q=>q.center.z>0).length,4);
@@ -448,6 +493,18 @@ test('a lean does not tow the course or award a ring, moving too close puts flig
   assert.ok(s.pos.distanceTo(s.eye)>=clearance-1e-7);
   g.tick();
   assert.equal(s.count,0);
+});
+
+test('a straight launch followed by a level left sweep threads the first four rings',()=>{
+  // Include the shorter reach seen after recall in the Quest emulator.
+  for(const hz of [72,90])for(const controller of [false,true])for(const [z,pace] of [[.8,.7],[.8,1.2],[.75,1.3]]){
+    const {move,s,hold}=setup({hz,controller,z});
+    move(0,0,-.165,.85*pace);
+    assert.equal(s.count,2);
+    move(-.15,0,-.048,.84*pace);
+    hold(.2);
+    assert.equal(s.count,4);
+  }
 });
 
 test('continuous steering takes Pip through all twelve rings in either direction at 72 and 90 Hz',()=>{

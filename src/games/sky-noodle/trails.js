@@ -1,7 +1,7 @@
 import { Vector3 } from '@iwsdk/core';
 import { cutout } from '../kit.js';
 import { TAU,ease } from './flight.js';
-import { passageTime } from './courses.js';
+import { passageTime, side } from './courses.js';
 
 const gold=0xffbe42, cream=0xfff9cc, ice=0x82fffa;
 const p=new Vector3(), along=new Vector3();
@@ -28,6 +28,33 @@ export function invitation(parent) {
     hand.rotation.z=.19;
     hand.scale.setScalar(s.scale);
   };
+}
+
+// Two small glints meet on the part of the lip leading to the next
+// ring. Project its centre onto this plane from the player's viewpoint.
+function gather(s,stamp) {
+  const u=s.approach;
+  if(u<.02)return;
+  const q=s.hoop, n=q.normal;
+  const direction=s.direction || (q.index===0?1:-1);
+  const next=s.gates[(q.index+direction+s.gates.length)%s.gates.length];
+  right.crossVectors(vertical,n).normalize();
+  up.crossVectors(n,right);
+  along.subVectors(next.center,s.eye);
+  const denominator=along.dot(n), distance=side(s.eye,q);
+  if(Math.abs(denominator)>.001 && distance*denominator<0)
+    along.multiplyScalar(-distance/denominator).add(s.eye).sub(q.center);
+  else along.subVectors(next.center,q.center);
+  const exit=Math.atan2(along.dot(up),along.dot(right));
+  const face=distance>0?1:-1;
+  for(let i=0;i<6;i++)for(let sign=-1;sign<=1;sign+=2) {
+    const angle=exit+sign*(2.65*(1-ease(u*1.16))+.078*i);
+    const size=q.radius*(i?.056:.105);
+    p.copy(q.center).addScaledVector(n,q.radius*q.depth*face)
+      .addScaledVector(right,.946*q.radius*Math.cos(angle))
+      .addScaledVector(up,.946*q.radius*Math.sin(angle));
+    stamp(p,size,size,angle,i?2:0,i?gold:cream,ease(u*3)*(1-i*.15));
+  }
 }
 
 function passage(s,gate,stamp) {
@@ -69,5 +96,6 @@ export function lights(s,stamp) {
       stamp(p,lit?.009:.005,lit?.009:.005,t,0,lit?gold:ice,lit?1:.55);
     }
   }
+  gather(s,stamp);
   for(const gate of s.gates)passage(s,gate,stamp);
 }

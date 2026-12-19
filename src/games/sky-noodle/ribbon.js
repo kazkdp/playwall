@@ -2,6 +2,7 @@ import { Color, DynamicDrawUsage, Matrix4, Vector3 } from '@iwsdk/core';
 import { Sculpt, SCALE } from './sculpt.js';
 import { TAU, clamp, crest, damp, ease } from './flight.js';
 import { slipstream } from './wind.js';
+import { passes, side } from './courses.js';
 
 const spans = 64, sides = 16;
 const bands = [0x53dccc,0x68b9fb,0xae97f5,0xf496c1,0xff9969,0xffd568,0xb1eb96,0x62ebcf].map(c => new Color(c));
@@ -14,7 +15,7 @@ for(let i=0;i<=sides;i++) {
 
 // The head leaves a bounded arc-length history. Sample the same flight
 // path for every joint, then enforce length and curvature constraints.
-export function ribbon(parent, mat) {
+export function ribbon(parent, mat, tailSpark) {
   const points = vectors(), right = vectors(), up = vectors(), tangent = vectors();
   const wind=slipstream(parent,mat.uniforms,points,right,up);
   const offset = new Vector3(), normal = new Vector3(), radial = new Vector3();
@@ -37,6 +38,8 @@ export function ribbon(parent, mat) {
   for(const a of [position,normals,color]) a.setUsage(DynamicDrawUsage);
 
   const history=Array.from({length:384},()=>new Vector3());
+  const pending=new Set();
+  let flick=0, extension=0;
   let cursor=0, count=0, initialized=false, sway=.95, blend=0;
   function updateSpine(state,dt,yaw,unit) {
     const {pos,time,growth,scale,ceiling,still,eye}=state;
@@ -55,7 +58,10 @@ export function ribbon(parent, mat) {
     // while decelerating so the rest of Pip clears the rim behind him.
     blend+=(1-still*still-blend)*damp(still>.6?1.68:13,dt);
     if(blend<.025 && still>.99)count=1;
-    const ds=scale*(.52+.144*growth)/spans;
+    // A slight stretch through the neck as Pip lines up. The nose
+    // stays on the pilot's exact trajectory and never changes size.
+    extension+=(.032*state.approach-extension)*damp(12,dt);
+    const ds=scale*(.52+.144*growth+extension)/spans;
     const maxTurn=Math.min(.34,ds/(unit*.92)), limit=Math.cos(maxTurn), arc=Math.sin(maxTurn);
     const side=Math.abs(pos.x)>.078?Math.sign(pos.x):Math.sign(sway)||1;
     sway+=(side-sway)*damp(2.5,dt);
@@ -186,10 +192,24 @@ export function ribbon(parent, mat) {
       if(i===0) leg.rotateZ(wave*(1.94+.46*Math.sin(19*t)));
       leg.scale.setScalar(unit*(i<2?1:.83));
     }
-    tail.position.copy(points[spans]);
+    // More than one hoop can be threaded at once. Only a real crossing
+    // by the plume in the same direction gets the little finishing kick.
+    const tip=points[spans];
+    if(!state.hand || state.recalling)pending.clear();
+    if(state.events.includes('ring'))pending.add(struck);
+    for(const q of pending) {
+      if(t-q.hit>2.5)pending.delete(q);
+      else if(side(tail.position,q)*q.stream<0 && passes(tail.position,tip,q)){
+        pending.delete(q);
+        flick=1;
+        tailSpark?.(tip,state.scale);
+      }
+    }
+    tail.position.copy(tip);
     pose.makeBasis(forward.copy(right[spans]).negate(),up[spans],tangent[spans]);
     tail.quaternion.setFromRotationMatrix(pose);
-    tail.rotateZ(.55*Math.sin(3*t)); tail.rotateY(.37*Math.cos(t*4));
+    tail.rotateZ(.55*Math.sin(3*t)); tail.rotateY(.37*Math.cos(t*4)+.65*flick*Math.sin(7*(1-flick)));
+    flick=Math.max(0,flick-dt*3.7);
     tail.scale.setScalar(unit*1.37);
     return points;
   };

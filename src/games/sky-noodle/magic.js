@@ -99,7 +99,10 @@ function sparks(parent,uniforms) {
       f.rot = a; f.c = palette[i%palette.length]; f.kind = petal?1:i%4===2?2:0;
     }
   }
-  return (state,dt,spine) => {
+  function tailSpark(p,scale) {
+    shower(p,5,.015*scale,.29,.21,[0xffce59,0xfff4bd,0xffffff]);
+  }
+  function update(state,dt,spine) {
     const {time:t,pos:p,ceiling,sky,scale}=state;
     count=0;
     connection(state,dt,stamp);
@@ -165,15 +168,17 @@ function sparks(parent,uniforms) {
         stream.needsUpdate=true;
       }
     }
-  };
+  }
+  return {update,tailSpark};
 }
 
 
 export function magic(parent,uniforms) {
   const draw=brush(parent,uniforms), ring=gate(parent,uniforms);
   const hint=invitation(parent), particles=sparks(parent,uniforms);
-  return (state,dt,spine) => {
+  function update(state,dt,spine) {
     draw(state,spine);
-    ring(state); hint(state); particles(state,dt,spine);
-  };
+    ring(state); hint(state); particles.update(state,dt,spine);
+  }
+  return {update,tailSpark:particles.tailSpark};
 }

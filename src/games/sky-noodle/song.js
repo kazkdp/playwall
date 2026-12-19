@@ -26,8 +26,8 @@ const freq = semitones=>293.665*2**(semitones/12);
 // The SDK listener owns the context. PositionalAudio accepts a synth bus,
 // whereas AudioSource expects files. Don't start the score during prewarm.
 export function song(parent,listener) {
-  let ctx,music,voice,spatial,impact,chime,master,echo,send,lowpass,air;
-  let next=0,beat=0,key=0,sky=-1,quiet=false,variation=0;
+  let ctx,music,voice,spatial,impact,chime,master,echo,send,lowpass,air,swell,lift;
+  let next=0,beat=0,key=0,sky=-1,quiet=false,variation=0,rising=false;
   const active=new Set(), waves={};
   function position(ear,bus,ref,rolloff,volume) {
     if(!ear){ bus.connect(master); return null; }
@@ -58,6 +58,12 @@ export function song(parent,listener) {
     music.connect(echo); echo.connect(lowpass); lowpass.connect(send); send.connect(master);
     voice=ctx.createGain();
     spatial=position(ear,voice,.58,.59,.62);
+    // One quiet pickup follows Pip's approach. Release it immediately
+    // on a turn away, before the glass chime or when tracking drops.
+    swell=ctx.createGain(); swell.gain.value=0;
+    lift=ctx.createOscillator();
+    lift.setPeriodicWave(waves.silk);
+    lift.connect(swell); swell.connect(voice); lift.start();
     // A short percussive tail stays at the crossing as Pip flies on.
     impact=ctx.createGain();
     chime=position(ear,impact,.78,.39,.78);
@@ -165,6 +171,7 @@ export function song(parent,listener) {
 
   function dispose() {
     quiet=true;
+    lift?.stop(); lift?.disconnect(); swell?.disconnect();
     for(const src of active) { src.stop(); src.disconnect(); }
     active.clear();
     for(const emitter of [spatial,chime]) if(emitter) {
@@ -181,6 +188,15 @@ export function song(parent,listener) {
         spatial?.position.copy(s.pos);
         const now=ctx.currentTime, score=skies[s.sky];
         if(sky!==s.sky) { sky=s.sky; key=score.key; beat=0; next=now+.076; }
+        if(s.approach>.01) {
+          const pitch=freq(key+hoops[s.count]-5*(1-s.approach));
+          lift.frequency.setTargetAtTime(pitch,now,.018);
+          swell.gain.setTargetAtTime(.042*s.approach,now,.014);
+          rising=true;
+        } else if(rising) {
+          swell.gain.setTargetAtTime(0,now,.014);
+          rising=false;
+        }
         if(next<now)next=now;
         while(next<now+.135) { measure(s,next,score); beat++; next+=score.pulse; }
         for(const name of s.events)event(name,now,s);

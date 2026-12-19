@@ -21,8 +21,8 @@ export default {
     };
     const flight = createFlight(PW, PH, Math.random, nextVisit(),glass);
     const sky = skyWorld(root,PW,PH,glass,uniforms);
-    const pip = makePip(root,uniforms);
     const effects = magic(root,uniforms);
+    const pip = makePip(root,uniforms,effects.tailSpark);
     const audio = song(root,listener);
     const scan = roomScan(space,room);
     let opened = false;
@@ -39,7 +39,7 @@ export default {
         uniforms.limit.value=state.ceiling+.054;
         sky(state,dt);
         const spine = pip(state,dt,eye);
-        effects(state,dt,spine);
+        effects.update(state,dt,spine);
         audio.update(state);
         if(state.controller && state.events.includes('recall'))
           hands?.find(h=>h.id===state.hand)?.buzz?.(.16,34);

@@ -237,7 +237,7 @@ export function gate(parent,uniforms) {
       centre.setXYZW(count,c.x,c.y,c.z,q.radius);
       axis.setXYZW(count,n.x,n.y,n.z,q.depth);
       const bright=spent ? 1 : target ? .82+.18*ease(handoff) : 0;
-      const light=spent?q.precision:target?Math.max(s.alignment,arrival*.88,hint):0;
+      const light=spent?q.precision:target?Math.max(s.approach,arrival*.88,hint):0;
       const sign=spent?q.stream:side(s.pos,q)>0?-1:1;
       action.setXYZW(count,bright,light,spent?Math.max(.001,since/passageTime):0,sign);
       count++;
