@@ -205,7 +205,7 @@ function force(p, x, dz, vx, vz) {
   return (G * drop + vx * vx + vy * vy + vz * vz) / l2;
 }
 
-function swing(p, dt) {
+export function swing(p, dt) {
   const x = p.x, dz = p.z - PIVOT, k = force(p, x, dz, p.vx, p.vz);
   const mx = x + .5 * dt * p.vx, mz = dz + .5 * dt * p.vz;
   const vx = p.vx - .5 * dt * k * x, vz = p.vz - .5 * dt * k * dz;

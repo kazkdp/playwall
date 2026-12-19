@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { collapse, swept, HITSTOP, MAX_BLOCKS, FIZZ } from './collapse.js';
+import { contact, advance } from './touch.js';
 import { controls } from './hands.js';
 import { moods } from './moods.js';
 import { progress, MAX_SAVED } from './progress.js';
@@ -561,7 +562,7 @@ async function snackPod(opts = {}) {
   const { default: game } = await import('./game.js');
   const group = new Group(), headNode = new Group();
   headNode.position.set(0, .2, 1.3);
-  const pod = game.create({ PW: 1.4, PH: 1.8, group, head: headNode, ...opts });
+  const pod = game.create({ campaign: true, PW: 1.4, PH: 1.8, group, head: headNode, ...opts });
   const frame = (hands = [], touches = [], dt = 1 / 90) => pod.update(dt, 0, touches, hands);
   frame();
   for (let i = 0; i < 140; i++) frame();
@@ -913,7 +914,7 @@ test('pod lifecycle: prewarm contract, stencil ownership, level board and full d
   group.position.set(.2, 1.2, .1);
   headNode.position.set(.2, 1.5, 1.42);
   let closed = false;
-  const pod = game.create({ PW: 1.2, PH: 2.4, group, head: headNode, storage: memoryStorage(),
+  const pod = game.create({ campaign: true, PW: 1.2, PH: 2.4, group, head: headNode, storage: memoryStorage(),
     room: { glassZ: -.018, setPortal(open) { closed = !open; } } });
   assert.ok(pod.ready && !closed);
   const owned = new Set(), disposed = new Set();
@@ -963,7 +964,7 @@ test('30 simulated minutes at 90 Hz across five sessions: finite, clear of the f
     const group = new Group(), head = new Group(), eye = head.position;
     eye.z = 1.26;
     const PW = [1.8, .6, 2.8, 1.2, 1.4][session];
-    const pod = game.create({ PW, PH: [1.6, 1.2, 2.4, 1.8, 1.5][session], head, group, storage });
+    const pod = game.create({ campaign: true, PW, PH: [1.6, 1.2, 2.4, 1.8, 1.5][session], head, group, storage });
     assert.ok(pod.ready);
     const owned = new Set(), disposed = new Set();
     group.traverse(o => {
@@ -1069,5 +1070,154 @@ test('a return sweep knocks standing food toward the glass without spending a se
   for (let i = 0; i < 15 && !target.awake; i++) frame();
   assert.ok(target.awake && target.vz > 0 && p.struckBack && st.hitstop > 0);
   assert.equal(st.swings, 1);
+  pod.dispose();
+});
+
+function playgroundRig(dt = 1 / 90) {
+  const ball = pendulum(1.4, 0, 1.8);
+  let chimes = 0;
+  const touch = contact(-.018, () => chimes++);
+  function frame(hands = [], tips = []) {
+    touch.begin(dt, tips, hands);
+    const n = Math.ceil(120 * dt);
+    for (let k = 0; k < n; k++) {
+      touch.step(ball, 1 - (k + 1) / n, dt / n);
+      advance(ball, dt / n, head);
+    }
+  }
+  return { frame, ball, get chimes() { return chimes; } };
+}
+
+test('playground: stationary hands, gripping, withdrawal and a tracking jump never fire', () => {
+  const r = playgroundRig(), b = r.ball;
+  const q = { id: 'left', x: 0, y: b.y, z: .41 };
+  for (let i = 0; i < 80; i++) {
+    q.active = i < 30;
+    r.frame([q]);
+  }
+  assert.equal(r.chimes, 1);
+  for (let i = 0; i < 20; i++) { q.z += .006; r.frame([q]); }
+  q.z = .29;
+  r.frame([q]); r.frame(); r.frame([q]);
+  q.z = NaN;
+  r.frame([q]);
+  near(b.z, HOME);
+  assert.equal(b.swingsOnFortress, 0);
+});
+
+test('playground: fingertip tap rocks, a short push swings and a brisk push reaches deeper', () => {
+  function depth(speed, hz) {
+    const r = playgroundRig(1 / hz), b = r.ball;
+    const t = { id: 'right', x: 0, y: b.y, d: .48 };
+    let far = HOME;
+    for (let i = 0; i < 6 * hz; i++) {
+      t.d -= speed / hz;
+      r.frame([], t.d > .33 ? [t] : []);
+      far = Math.min(far, b.z);
+    }
+    assert.equal(b.phase, 'rest');
+    assert.ok(Math.abs(b.z - HOME) < .002);
+    return far;
+  }
+  for (const hz of [60, 72, 90, 120]) {
+    const tap = depth(.11, hz), push = depth(.36, hz), swipe = depth(.87, hz);
+    assert.ok(tap < HOME - .01 && tap > 0);
+    assert.ok(push < -.99 && swipe < push - .25);
+  }
+});
+
+test('playground: either hand can steer, a resting palm brakes and a push reverses the return', () => {
+  for (const side of [-1, 1]) {
+    const r = playgroundRig(), b = r.ball;
+    const palm = { x: .22 * side, y: b.y, z: HOME - .018 };
+    const h = { hand: true, id: side < 0 ? 'left' : 'right', shape: { palm } };
+    for (let i = 0; i < 20; i++) { palm.x -= side * .007; r.frame([h]); }
+    assert.ok(b.x * side < -.04 && !b.swingsOnFortress);
+  }
+  for (const moving of [false, true]) {
+    const r = playgroundRig(), b = r.ball;
+    b.phase = 'return'; b.z = .015; b.vz = 1.35; b.y = flightY(b, b.z);
+    const hand = { id: 'right', x: 0, y: b.y, z: .26 };
+    for (let i = 0; i < 11; i++) {
+      if (moving) hand.z -= .006;
+      r.frame([hand]);
+    }
+    if (moving) assert.ok(b.phase === 'out' && b.vz < -1);
+    else assert.ok(Math.abs(b.vz) < .45 && b.swingsOnFortress === 0);
+  }
+});
+
+test('default pod: five towers, one diagonal stroke hits on both passes, the stacks rebuild for free', async () => {
+  const { Group } = await import('three');
+  const { default: game } = await import('./game.js');
+  const group = new Group(), head = new Group();
+  head.position.z = 1.2;
+  const storage = { getItem: assert.fail, setItem: assert.fail };
+  const pod = game.create({ group, head, PW: 1.4, PH: 1.8, storage });
+  const s = pod.state, b = s.ball;
+  assert.equal(new Set(s.blocks.map(a => a.x)).size, 5);
+  const owned = new Set(), disposed = new Set();
+  group.traverse(o => {
+    if (o.material) assert.ok(pod.warmMaterials.includes(o.material));
+    for (const r of [o.geometry, o.material]) if (r && !owned.has(r)) {
+      owned.add(r);
+      r.addEventListener('dispose', () => disposed.add(r));
+    }
+  });
+  let down = false, back = false, rebuilding = false;
+  const palm = { x: 0, y: b.y, z: .52 };
+  const hands = [{ hand: true, id: 'right', shape: { palm } }];
+  for (let i = 0; i < 550; i++) {
+    palm.z = .52 - .6 * i / 90;
+    palm.x = (i / 90 - .125) * .48;
+    pod.update(1 / 90, i / 90, [], palm.z >= .29 ? hands : []);
+    down ||= b.hit && s.fallen > 0;
+    back ||= b.struckBack && s.fallen > 0;
+    rebuilding ||= s.rebuilding;
+    assert.ok(batches(group) <= 32);
+  }
+  assert.ok(down && back && rebuilding);
+  assert.equal(s.fallen, 0);
+  assert.equal(b.swingsOnFortress, 1);
+  pod.dispose();
+  assert.equal(group.children.length, 0);
+  assert.equal(disposed.size, owned.size);
+});
+
+test('playground: two jittering palms never send the ball out or lose face clearance', () => {
+  const r = playgroundRig(), b = r.ball;
+  const hands = [{ id: 'left', x: -.04, y: b.y }, { id: 'right', x: .04, y: b.y }];
+  for (let i = 0; i < 900; i++) {
+    hands[0].z = .393 + .004 * Math.sin(i * 1.4);
+    hands[1].z = .40 + .004 * Math.sin(i * 1.2);
+    r.frame(hands);
+  }
+  assert.equal(b.swingsOnFortress, 0);
+  const eye = { x: 0, y: b.y, z: .65 };
+  for (let i = 0; i < 200; i++) {
+    eye.y = b.y;
+    advance(b, 1 / 120, eye);
+    assert.ok(Math.hypot(eye.x - b.x, eye.z - b.z) >= .54);
+  }
+  assert.equal(b.swingsOnFortress, 0);
+});
+
+test('playground: volleying before the cradle still replenishes the targets', async () => {
+  const { Group } = await import('three');
+  const { default: game } = await import('./game.js');
+  const pod = game.create({ PW: 1.4, PH: 1.8, group: new Group() });
+  const s = pod.state, b = s.ball;
+  const palm = { x: 0, y: b.y, z: .52 }, hands = [{ id: 'left', shape: { palm }, hand: true }];
+  let stroke = 0, hits = 0;
+  for (let i = 0; i < 565; i++) {
+    if (b.phase === 'return' && b.z > -.12 && stroke > 60) stroke = 0;
+    palm.y = b.y;
+    palm.z = (i < 80 ? .52 : .34) - .008 * stroke++;
+    const before = s.fallen;
+    pod.update(1 / 90, i / 90, [], palm.z > .10 ? hands : []);
+    if (!before && s.fallen > 0) hits++;
+    if (i > 30) assert.notEqual(b.phase, 'rest');
+  }
+  assert.ok(hits >= 3);
   pod.dispose();
 });

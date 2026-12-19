@@ -13,6 +13,7 @@ import { foley } from './audio.js';
 import { handPunch } from './hand-punch.js';
 import { disposeArt } from './art.js';
 import { moods } from './moods.js';
+import { playground } from './playground.js';
 import { board } from './board.js';
 
 // KNOCKDOWN: every level seats one to three jellies on a snack structure.
@@ -44,7 +45,7 @@ export function impact(p, speed, event, scene) {
 }
 
 export default {
-  create({ PW, PH, group, room, head, world, storage }) {
+  create({ PW, PH, group, room, head, world, storage, campaign = false }) {
     const root = new Group();
     root.name = 'SnackSmash';
     root.position.z = room?.glassZ ?? 0;
@@ -62,10 +63,10 @@ export default {
     const p = pendulum(PW, eye.y, PH), baseEyeY = p.baseEyeY;
     const floor = baseEyeY - .52, half = PW * .475;
     protect(p, eye);
-    const hands = controls(root.position.z);
-    const record = progress(storage);
-    let n = record.data.level;
-    const mood = moods(level(n, PW, floor).mood);
+    // The temporary playground never opens or advances the level save.
+    const record = campaign ? progress(storage) : null;
+    let n = record?.data.level ?? 0;
+    const mood = moods(campaign ? level(n, PW, floor).mood : 0);
     const cutout = handPunch(world), audio = foley(mood);
     const glass = new Matrix4();
     root.updateWorldMatrix(true, false);
@@ -75,6 +76,10 @@ export default {
     const draw = snacks(root, floor, mood, glass, marks);
     const fx = effects(root, floor, half, audio, glass, mood, marks);
     const rig = crane(root, PH, p, mood, glass);
+    if (!campaign) {
+      return playground({ PW, root, room, p, eye, track, floor, glass, cutout, mood, audio, draw, marks, fx, rig });
+    }
+    const hands = controls(root.position.z);
     const plaque = board(root, PW, PH, mood, glass);
     let disposed = false;
 

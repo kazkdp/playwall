@@ -105,7 +105,8 @@ export function crane(root, height, p, mood, glass) {
         if (seg.lengthSq() < 1e-12) seg.copy(direction); else seg.normalize();
         linkQ.setFromUnitVectors(up, seg);
         if (i % 2) linkQ.multiply(turn90);
-        linkS.set(1, pitch / .078, 1);
+        // Overlap adjacent rings so the alternating links stay interlocked.
+        linkS.set(1, pitch / .060, 1);
         linkM.compose(at, linkQ, linkS);
         // Loaded links warm towards brass; ratchet pulses travel upwards.
         const wave = tickAge < .5 ? tickPower * (1 - 2 * tickAge) * Math.exp(-((d - tickAge * 7) ** 2) / .03) : 0;
