@@ -6,7 +6,8 @@ const alpha=(hz,dt)=>1-1/(1+2*Math.PI*hz*dt);
 const finite=p=>p && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z);
 
 export const speedLimit=1.54;
-export const handGrace=.042;
+export const handGrace=.080;
+const pinchGrace=.16;
 const depthGain=3.5, returnDepth=.16*depthGain;
 
 // A single reversible curve, independent of hand speed. Keep the
@@ -70,7 +71,7 @@ export function pilotInput() {
   const last=new Vector3(), palm=new Vector3(), filtered=new Vector3();
   const velocity=new Vector3(), delta=new Vector3();
   const sample={palm,reset:false,roll:0,id:null,controller:false,down:false,pressed:false,released:false,pending:false,held:0};
-  let source=null,hand=false,normal=0,joints=false,lost=0,down=false,held=0;
+  let source=null,hand=false,normal=0,joints=false,lost=0,down=false,held=0,sweep=false;
   const offer=handoff(filtered);
   return (hands,eye,dt,locked=false)=>{
     let best=-1, owner=null, other=null;
@@ -100,15 +101,23 @@ export function pilotInput() {
     // Keep the original reference across a few missing frames only
     // for the same, nearby palm. Never join up two different poses.
     const resume=gap && same && hand && !down && !selecting && !locked &&
-      lost<=handGrace && joint===joints && jump<(.012+1.25*(dt+lost))**2;
+      lost<=handGrace && joint===joints && jump<Math.min(.058,.012+1.25*(dt+lost))**2;
     sample.reset=!same || (gap && !resume) ||
       (!down && !selecting && (joint!==joints || jump>(.082+dt*2.6)**2));
     if(resume)dt+=lost;
     lost=0; source=selected.id; hand=!!selected.hand;
+    // Let a continuous palm sweep carry on through an incidental curl.
+    // A pinch from rest, a joint switch or a jump in the closing pose
+    // must not steer while the gesture is being confirmed.
+    if(hand && selecting){
+      if(!held || sample.reset)sweep=!sample.reset && velocity.lengthSq()>.04**2;
+      if(!joint || !joints || jump>(.008+1.25*dt)**2)sweep=false;
+    }
     held=selecting?(sample.reset?0:held)+dt:0;
     sample.held=held;
-    sample.pending=hand && selecting && held<handGrace;
-    sample.down=selecting && !sample.pending;
+    const tentative=hand && selecting && held<pinchGrace;
+    sample.pending=tentative && !sweep;
+    sample.down=selecting && !tentative;
     sample.pressed=!sample.reset && sample.down && !down;
     sample.released=!sample.reset && !sample.pending && !sample.down && down;
     sample.id=source; sample.controller=!hand;
@@ -117,8 +126,7 @@ export function pilotInput() {
       palm.copy(p); filtered.copy(p); normal=roll;
       velocity.setScalar(0); last.copy(p); joints=joint;
     }
-    // Quarantine the noisy closing pose. A false select never changes
-    // neutral or incurs the release delay of an intentional clutch.
+    // A false select never incurs the release delay of an intentional clutch.
     if(sample.pending)return sample;
     joints=joint;
     // Adaptive One Euro filter, with one shared cutoff to keep curves
@@ -187,7 +195,9 @@ export function steering(width) {
     // A sweep past the shoulder may clear the guard. Commit the new
     // reference only when the hand actually pushes away from it.
     if(guard!==null && palm.z<atGuard-1e-7) {
-      longitudinal(atGuard,guard);
+      // Compute the hand position at the glass first. This keeps the
+      // short-reach assist entirely in the sky even on a close launch.
+      longitudinal(atGuard-guard/depthGain,0);
       excess=0;
     }
     out.subVectors(palm,origin);

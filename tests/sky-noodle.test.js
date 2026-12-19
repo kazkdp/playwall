@@ -282,6 +282,20 @@ test('every frame of the full room return tracks the filtered hand through the g
   }
 });
 
+test('short-reach assistance stays out of the room after a close viewer stop',()=>{
+  for(const hz of [72,90])for(const z of [.5,.55,.6,.65]){
+    const {s,move,hold}=setup({hz,z});
+    move(0,0,.10,.8); hold(.4);
+    const depth=s.pilot.z, hand=s.palm.z;
+    assert.ok(Math.abs(s.pos.distanceTo(s.eye)-clearance)<.002);
+    move(0,0,-.10,1.2,()=>{
+      if(s.pilot.z>0)assert.ok(Math.abs(depth-s.pilot.z-3.5*(hand-s.palm.z))<.003);
+    });
+    hold(.3);
+    assert.ok(s.pilot.z<0);
+  }
+});
+
 test('a long straight pull stops in sight and a short push moves away from the viewer immediately',()=>{
   for(const hz of [72,90])for(const z of [.62,.8,1.4]){
     const {s,move,hold}=setup({hz,z});
@@ -323,9 +337,11 @@ test('reversing at speed keeps neutral and reversing at the sky boundary shifts 
 test('brief hand dropouts and false pinches preserve a moving stroke and its crossings',()=>{
   for(const hz of [72,90])for(const kind of ['missing','pinch']){
     const clean=setup({hz}), g=setup({hz}), {s,hand}=g;
+    const begin=Math.ceil(.43*hz);
+    const end=begin+(kind==='missing'?5:Math.floor(.155*hz));
     for(let i=1;i<=hz;i++){
       clean.palm.z-=.20/hz; g.palm.z-=.20/hz;
-      const gap=i===18 || i===19 || i===45;
+      const gap=i===18 || (i>=begin && i<end);
       hand.active=gap && kind==='pinch';
       const before=s.pos.z;
       clean.tick();
@@ -334,11 +350,13 @@ test('brief hand dropouts and false pinches preserve a moving stroke and its cro
         assert.ok(s.vel.z<-.1 && s.pos.z<=before);
         assert.ok(!s.events.includes('ring') && !s.press);
       }
-      if(i===23)assert.ok(s.pos.z<before-.003,'no clutch delay after a false select');
+      if(kind==='pinch')assert.ok(s.pos.distanceTo(clean.s.pos)<.001,'keep steering during the curl and release');
     }
     clean.hold(.4);g.hold(.4);
     assert.equal(s.count,2);
     assert.ok(s.pos.distanceTo(clean.s.pos)<.001);
+    g.move(-.17,0,0,.8); g.hold(.25);
+    assert.equal(s.count,4);
   }
 });
 
@@ -348,8 +366,10 @@ test('a missing hand cannot carry Pip through a ring or reconnect at a different
     for(let i=0;i<hz*2 && s.pilot.z>-.252;i++){palm.z-=.002;tick();}
     assert.ok(s.aim.z<s.hoop.center.z && s.pilot.z<=-.252);
     assert.equal(s.count,0);
-    tick([]);
-    assert.ok(s.pilot.z>-.255 && s.count===0);
+    for(let i=0;i<5;i++){
+      tick([]);
+      assert.ok(s.pilot.z>-.255 && s.count===0);
+    }
     const paused=s.pos.clone();
     palm.z-=.08;
     hold(.4);
@@ -388,7 +408,7 @@ test('tremor, finger tilt and sustained tracking loss cannot steer or award ring
   g.palm.z-=.075;
   g.tick();
   const last=s.pos.clone();
-  g.hold(.05,[]);
+  g.hold(.08,[]);
   const paused=s.pos.clone();
   assert.ok(last.distanceTo(paused)<.014);
   g.hold(3,[]);

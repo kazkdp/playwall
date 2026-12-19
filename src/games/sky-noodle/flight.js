@@ -73,7 +73,7 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
       return;
     }
     room.route(pos,s.aim,waypoint,eye,false);
-    delta.subVectors(waypoint,pos).clampLength(0,.75*dt*(1-age/handGrace));
+    delta.subVectors(waypoint,pos).clampLength(0,.36*dt*(1-age/handGrace));
     waypoint.copy(pos).add(delta);
     if((pos.z-glass)*(waypoint.z-glass)>0 && !passes(pos,waypoint,s.hoop) && !protect(waypoint,eye)){
       pos.copy(waypoint);
