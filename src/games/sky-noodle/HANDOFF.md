@@ -2,6 +2,12 @@
 [PlayWall](https://kazkdp.github.io/playwall/) · [Live build ID](https://kazkdp.github.io/playwall/version.json) · [Flight baseline](https://github.com/kazkdp/playwall/commit/29441c9)
 Read root `AGENTS.md`. Only edit this folder and `tests/sky-noodle.test.js`. Keep this file under 60 lines. Leave the wall, other games and graveyard alone.
 
+## Start here after the chat reset
+- [4646189](https://github.com/kazkdp/playwall/commit/4646189) is the last Sky Noodle gameplay build verified on GitHub Pages. Fetch current main before editing. Other games share the branch.
+- Kas reported backwards flight through Hyper-Stream, tiny rings near the face and too little use of the room. That feedback predates 4646189. The new build still needs Kas’s physical Quest 3 verdict. Start with any fresh playtest notes.
+- The old layout capped room depth at 63 cm and shrank openings to fit the gap in front of the viewer. The new layout can reach 1.85 m sideways from the wall centre and 86 cm behind the player. These are upper limits. The scan uses approximate boxes. Unscanned rooms get a compact side turn.
+- Keep the initial forward push, equal reach for equal hand travel and gentle grazing assist. Check suggestions from other models against the live code and measured behaviour before acting.
+
 ## Current direction
 - A child should be able to fly Pip with one hand and no instructions. The camera is fixed. The mint baby dragon has a cream belly, coral mane, gold horns, whiskers and paddling feet. See `concept.png`.
 - Kas wants to judge the pleasure of flying and breaking rings in isolation. The timed 18-ring Ribbon Run is in Git at `893d60f`. Existing local records are untouched. No visible clock, pickups, branches, result screen, penalty or menu. Only the tunnel breakout moves Pip automatically into the room.
@@ -40,3 +46,4 @@ Read root `AGENTS.md`. Only edit this folder and `tests/sky-noodle.test.js`. Kee
 - Run `node --test tests/sky-noodle.test.js src/games/sky-noodle/rush.test.js`. The eight rush and room tests need the explicit path. Follow AGENTS tiers. Before main run `npm test` and `npm run build`.
 1. Check the scanned turn on Quest, especially forearm reach, tracking on the rear ring, sight of the next target and the high return. Try both shoulders without walking.
 2. Verify the tail reads below the nose in a low weave. Check the turn toward the room on breakout, then push to the new sky target. Measure headset performance. Target 90 FPS, minimum 72.
+3. When ready for world building, read [WORLDS.md](WORLDS.md). Prototype Kite Orchard and Rainbell Gorge together so the first Hyper-Stream reveals a recognisably different place. Borrow Little Railway’s memorable landmarks and small reactions. Use Three.js for nearby forms and painted distant skies. Save Sunset Kilns and Aurora Sound for later.
