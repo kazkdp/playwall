@@ -12,9 +12,9 @@ import { pane } from './sculpt.js';
 // Third column selects the surface on the way to the next point.
 // 0 is the barrel, 1 gold, 2 light inlay and 3 the dark enamel edge.
 const profile=[
-  [bore,0,0], [.945,-.74,3], [.962,-.91,2], [.998,-1,1],
-  [1.047,-.92,3], [rim,-.65,0], [rim,.65,3], [1.047,.92,1],
-  [.998,1,2], [.962,.91,3], [.945,.74,0],
+  [bore,0,0], [.94,-.74,3], [.951,-.91,2], [.974,-1,1],
+  [1.057,-.92,3], [rim,-.65,0], [rim,.65,3], [1.057,.92,1],
+  [.974,1,2], [.951,.91,3], [.94,.74,0],
 ];
 
 function vanes() {
@@ -55,6 +55,26 @@ function vanes() {
         const a=base+j+1, b=base+1+(j+1)%profile.length;
         if(u)index.push(base,b,a); else index.push(base,a,b);
       }
+    }
+  }
+  // The finish carries three folded feathers on each side. Collapse
+  // them to the seam on ordinary gates so they share the solid draw.
+  for(const sign of [-1,1])for(let i=0;i<3;i++){
+    const y=.23-i*.23, end=1.75-.145*i, top=.69-.39*i;
+    const points=[
+      [1.01,y+.115,0],[1.01,y-.115,0],
+      [end-.22,top-.32,0],[end,top,0],[1.18,y+.14,0],
+      [1.19,y+.015,.72],
+    ];
+    for(let j=0;j<5;j++){
+      const k=xyz.length/3;
+      for(const pt of [points[j],points[(j+1)%5],points[5]]){
+        xyz.push(sign*pt[0],pt[1],pt[2]);
+        normal.push(.19*sign,.3,1);
+        detail.push(pt[2],4+j);
+        split.push(sign,0);
+      }
+      index.push(k,k+1,k+2);
     }
   }
   geometry.setIndex(index);
@@ -100,7 +120,7 @@ const vertexShader=`
     // action = target strength, alignment, passage progress, travel sign.
     float a=action.x, t=action.z;
     float release=1.-(1.-t)*(1.-t);
-    float width=mix(.41,1.,a)*(1.-smoothstep(.21,1.,t));
+    float width=mix(.46,1.,a)*(1.-smoothstep(.21,1.,t));
     float push=release*(.56+.13*action.y);
     vec3 p;
     #ifdef HALO
@@ -117,6 +137,10 @@ const vertexShader=`
       mat2 spin=mat2(cos(twist),sin(twist),-sin(twist),cos(twist));
       vec2 vane=mix(radial,split,smoothstep(.15,.95,t));
       p=vec3(spin*(vane*r+split*push),position.z*axis.w*width);
+      if(detail.y>3.5){
+        float unfurl=step(2.5,toy.x)*width;
+        p=vec3(spin*(split*(1.+push)+(position.xy-split)*unfurl),position.z*axis.w*unfurl);
+      }
       p.z+=action.w*t*(.85+.32*action.y);
       outward=basis*normalize(vec3(spin*normal.xy,normal.z*${halfDepth}/max(axis.w,.01)));
       coord=vec3(detail,position.z*action.w);
@@ -147,12 +171,16 @@ const finish=`
     float glint=pow(max(0.,dot(ref.xy,sweep)),8.);
     vec3 metal=mix(vec3(.061,.39,.46),vec3(1.,.39,.022),a);
     vec3 lamp=mix(vec3(.22,.86,.95),vec3(1.,.87,.32),a);
-    if(feature.x>.5) {
+    bool ruby=feature.x>.5 && feature.x<1.5;
+    if(ruby) {
       metal=vec3(.95,.014,.071);
       lamp=vec3(1.,.55,.106);
     }
     vec3 c;
-    if(coord.y<.5) {
+    if(coord.y>3.5) {
+      vec3 tint=coord.y>6.5?vec3(1.,.85,.38):vec3(1.,.34,.024);
+      c=mix(tint,vec3(1.,.98,.76),coord.x);
+    } else if(coord.y<.5) {
       // Arrows run down both walls of the barrel toward the exit.
       float v=coord.z+abs(coord.x-.5)*2.9;
       float stripe=abs(fract(.61*v-clock*1.45)-.5);
@@ -166,6 +194,13 @@ const finish=`
       float polish=pow(max(0.,dot(normalize(n.xy+.0001),sweep)),18.);
       c=metal*(.24+.24*a+.98*diffuse*diffuse)+.56*polish;
       c+=vec3(.91,.93,1.)*(.66*highlight+.31*glint+.22*fresnel*fresnel);
+      // Small enamel diamonds in the face of each gold vane. Cool
+      // glass belongs to the sky, coral glass to the room.
+      float cut=abs(coord.x-.5)*8.+abs(abs(coord.z)-.96)*22.;
+      vec3 gem=feature.x<.5?vec3(.025,.92,.87):vec3(1.,.083,.062);
+      if(ruby)gem=vec3(1.,.81,.18);
+      gem=mix(gem,vec3(.042,.021,.079),smoothstep(.50,.72,cut));
+      c=mix(c,gem,a*(1.-smoothstep(.84,1.,cut)));
     } else if(coord.y<2.5) {
       c=lamp+vec3(.14,.13,.15)+aligned*.53;
     } else {
@@ -183,13 +218,28 @@ const finish=`
 const shine=`
   ${pane}
   ${common}
+  uniform float clock;
   void main(){
     clipGlass();
     float a=signal.x, k=signal.y, t=signal.z;
     float r=coord.z;
     float alpha=exp(-abs(r-1.)*9.3)*(.55+.31*k);
     vec3 c=mix(vec3(1.,.46,.043),vec3(1.,.9,.41),k);
-    if(feature.x>.5)c=vec3(1.,.035,.13);
+    if(feature.x>.5 && feature.x<1.5)c=vec3(1.,.035,.13);
+    // A narrow wave travels inward in the sky and outward in the
+    // room. Keep it outside the scoring circle and off the previews.
+    if(t==0. && a>0. && r>1.06){
+      float u=fract(clock*.94);
+      float wave=feature.x>=2.?u:1.-u;
+      float band=abs(r-1.08-.30*wave);
+      alpha+=.42*(1.-smoothstep(.002,.025,band))*4.*u*(1.-u);
+      if(feature.x>2.5 && r<1.25){
+        float cells=floor(atan(coord.y,coord.x)*6.3662)+step(1.165,r);
+        c=mix(vec3(.014,.018,.062),vec3(1.,.98,.84),mod(cells,2.));
+        if(r>1.23 || r<1.10)c=vec3(1.,.55,.056);
+        alpha=.96;
+      }
+    }
     // A luminous striped sail fills half the aperture. The centre is
     // always open and its cut-out uses the same radius as collision.
     if(feature.w>-1.5 && r<${bore} && t==0.) {
@@ -249,12 +299,15 @@ export function gate(parent,uniforms,capacity) {
     const gateCount=s.gates.length;
     for(const q of s.all) {
       const since=s.time-q.hit, spent=since<passageTime;
-      if(!spent && (s.runState==='finish' || (q.ruby && (s.direction!==1 || s.hoop.index!==q.index))))continue;
-      const ahead=((q.index-s.hoop.index)*direction+gateCount)%gateCount;
-      const start=!s.direction && (q.index===0 || q.index===gateCount-1);
-      // Keep the stacked start clear until the player chooses a route.
-      if(!spent && !start && ahead>(s.direction?2:1))continue;
-      const c=q.center,n=q.normal, target=q===s.hoop || q.ruby;
+      const ahead=(q.index-s.hoop.index)*direction;
+      if(!spent){
+        // Show one turn ahead. The fork needs the whole field, and
+        // a room preview would cover the sky opening on the way out.
+        if(s.runState==='finish' || ahead<0 || ahead>1)continue;
+        if(q.ruby && s.direction!==1)continue;
+        if(ahead && ((s.direction>0 && s.hoop.shortcut) || (s.hoop.row.z<0 && q.row.z>0)))continue;
+      }
+      const c=q.center,n=q.normal, target=ahead===0;
       centre.setXYZW(count,c.x,c.y,c.z,q.radius);
       axis.setXYZW(count,n.x,n.y,n.z,q.depth);
       const bright=spent ? 1 : target ? .82+.18*ease(handoff) : 0;
@@ -262,7 +315,9 @@ export function gate(parent,uniforms,capacity) {
       const sign=spent?q.stream:side(s.pos,q)>0?-1:1;
       action.setXYZW(count,bright,light,spent?Math.max(.001,since/passageTime):0,sign);
       const vane=q.row.shutter;
-      toy.setXYZW(count,q.ruby?1:0,Math.cos(q.angle),Math.sin(q.angle),
+      const finish=s.direction>0 && q.index===gateCount-1;
+      const kind=q.ruby?1:finish?3:q.row.z>0?2:0;
+      toy.setXYZW(count,kind,Math.cos(q.angle),Math.sin(q.angle),
         vane && !spent?Math.cos(vane.span*.5):-2);
       count++;
     }

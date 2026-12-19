@@ -128,7 +128,10 @@ function sparks(parent,uniforms) {
       if(bead.taken || state.runState!=='running')continue;
       const active=state.hoop.index===bead.link.to;
       if(!active && state.hoop.index!==bead.link.from)continue;
-      const w=scale*(.026+.003*Math.sin(4*t-1.2*i)), alpha=active?1:.55;
+      // Give stars at the far turn enough angular size to read in
+      // stereo, while keeping nearby stars smaller than Pip's head.
+      const distance=Math.min(2,Math.max(.72,bead.pos.distanceTo(state.eye)));
+      const w=scale*distance*(.032+.004*Math.sin(4*t-1.2*i)), alpha=active?1:.46;
       stamp(bead.pos,w*1.6,w*1.6,0,4,0xffb72d,.58*alpha);
       stamp(bead.pos,w,w,.18*Math.sin(t*3+i),5,0xffc135,alpha);
     }

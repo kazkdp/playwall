@@ -6,7 +6,10 @@ import { relayTime } from './courses.js';
 // Each sky changes the harmony, voicing, tempo and counter-melody.
 const call = [0,4,7,14,12];
 const answer = [9,7,4,2,0];
-const hoops = [0,4,7,9,12,14,16,14,9,12,16,19];
+// The three banks in Ribbon Run share a rising figure. Let the last
+// sweep resolve to the home note instead of restarting mid-phrase.
+const hoops = [0,4,7,9,12,14, 12,9,7,12,14,16, 14,9,12,16,19,12];
+const run = [12,14,16,19,21];
 const skies = [
   { key:0, pulse:.355, roots:[0,-3,-5,-7], lead:[0,4,7,14,12,9,7,4], color:'silk' },
   { key:-5, pulse:.464, roots:[-3,-5,-7,-3], lead:[12,9,7,4,2,4,7,0], color:'glass' },
@@ -120,9 +123,6 @@ export function song(parent,listener) {
         puff(t,.26,room?760:2350,room?2850:650,.072,.035);
         break;
       }
-      case 'bead':
-        tone(voice,t,freq(key+12+call[(s.collected-1)%call.length]),.24,.062,.006,undefined,'glass');
-        break;
       case 'bonk':
         tone(voice,t,330,.19,.14,.007,107,'voice');
         tone(voice,t+.095,139,.22,.072,.01,224,'voice');
@@ -219,6 +219,15 @@ export function song(parent,listener) {
         }
         if(next<now)next=now;
         while(next<now+.135) { measure(s,next,score); beat++; next+=score.pulse; }
+        // Neighbouring stars can be collected on the same frame.
+        // Keep each pitch distinct even on a fast sweep.
+        if(s.events.includes('bead')){
+          let at=now;
+          for(const bead of s.beads)if(bead.hit===s.time){
+            tone(voice,at,freq(key+run[bead.note%run.length]),.24,.062,.006,undefined,'glass');
+            at+=.036;
+          }
+        }
         for(const name of s.events)event(name,now,s);
       } catch (error) {
         if(import.meta.env?.DEV) console.warn('Sky Noodle audio unavailable',error);

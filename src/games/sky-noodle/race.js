@@ -12,7 +12,7 @@ export function race(s,track,space,storage){
   const point=new Vector3(), segment=new Vector3(), ghost=new Vector3();
   const splits=new Float64Array(s.gates.length);
   Object.assign(s,{
-    track,all,beads,stats:book.stats,record:book.record,splits,
+    track,all,beads,arc:space.arc,stats:book.stats,record:book.record,splits,
     ghostPos:null,finishAge:0,bonk:-10,bonusAt:-10,bonus:0,
   });
   function reset(){

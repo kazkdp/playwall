@@ -81,7 +81,7 @@ export function airspace(width,height,glass=-.018,track=showcase) {
   const beads=[];
   for(const link of track.beads){
     for(let i=0;i<link.count;i++)beads.push({
-      link,u:(i+1)/(link.count+1),pos:new Vector3(),taken:false,hit:-10,
+      link,note:i,u:(i+1)/(link.count+1),pos:new Vector3(),taken:false,hit:-10,
     });
   }
   const moving=all.filter(q=>q.row.drift || q.row.shutter);
@@ -147,6 +147,21 @@ export function airspace(width,height,glass=-.018,track=showcase) {
       q.depth=clamp(space/Math.max(.001,Math.abs(q.normal.z)),0,halfDepth);
     }
   }
+  // Draw the curve in the same space as a hand sweep. Interpolating
+  // world positions would pull the stars off line in the deep sky.
+  // Limit the tangents when a long pull follows two close neighbours.
+  const tangent=new Vector3();
+  function arc(from,to,u,out){
+    const step=Math.sign(to.index-from.index);
+    const a=gates[from.index-step]?.pilot ?? start;
+    const b=from.pilot, c=to.pilot;
+    const d=gates[to.index+step]?.pilot ?? start;
+    const span=b.distanceTo(c), v=1-u;
+    out.lerpVectors(b,c,u*u*(3-2*u));
+    out.addScaledVector(tangent.subVectors(c,a),u*v*v*span/(a.distanceTo(b)+span));
+    out.addScaledVector(tangent.subVectors(d,b),-v*u*u*span/(c.distanceTo(d)+span));
+    return toWorld(out,out);
+  }
   function animate(seconds) {
     for(const q of moving){
       const {drift,shutter}=q.row;
@@ -158,9 +173,7 @@ export function airspace(width,height,glass=-.018,track=showcase) {
     }
     for(const bead of beads){
       const {link,u,pos}=bead;
-      const a=gates[link.from], b=gates[link.to];
-      pos.lerpVectors(a.center,b.center,u);
-      pos.y+=4*u*(1-u)*link.rise*a.radius;
+      arc(gates[link.from],gates[link.to],u,pos);
     }
   }
   function fit(eyeZ) {
@@ -184,7 +197,7 @@ export function airspace(width,height,glass=-.018,track=showcase) {
   }
   place(0,.23,.8);
   animate(0);
-  return {gates,all,beads,animate,encode,decode,scale,glass,place,fit,toWorld,toPilot,pilotDepth,eye};
+  return {gates,all,beads,arc,animate,encode,decode,scale,glass,place,fit,toWorld,toPilot,pilotDepth,eye};
 }
 
 export function side(p,q) {

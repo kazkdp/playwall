@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Group, Vector3, Matrix4 } from '@iwsdk/core';
+import { CatmullRomCurve3, Group, Vector3, Matrix4 } from '@iwsdk/core';
 import { createFlight } from '../src/games/sky-noodle/flight.js';
 import { airspace, blocked, bore, halfDepth, passes, rim, side, start } from '../src/games/sky-noodle/courses.js';
 import { makePip } from '../src/games/sky-noodle/pip.js';
@@ -286,11 +286,11 @@ test('every frame of the full room return tracks the filtered hand through the g
   }
 });
 
-test('a tucked hand reaches the last room turn with elbow room and can reverse all the way into the sky',()=>{
+test('a tucked hand reaches the deepest room turn with elbow room and can reverse all the way into the sky',()=>{
   for(const hz of [72,90]){
     const {s,move,hold,palm}=setup({hz,reach:.30});
     move(0,0,.083,.5);hold(.4);
-    assert.ok(s.pos.z>=s.gates[10].center.z && s.eye.z-palm.z>.215);
+    assert.ok(s.pos.z>=s.gates[12].center.z && s.eye.z-palm.z>.215);
     move(0,0,-.083,.5);hold(.4);
     assert.ok(s.pilot.length()<.02);
     move(0,0,.14,.8);hold(.4);
@@ -628,22 +628,23 @@ test('a clean centre crossing registers more precisely than an edge pass and bot
   }
 });
 
-test('two starter rings, a distant arc and four room rings clear the pane in both directions',()=>{
+test('all three sky arcs and room turns clear the pane in both directions',()=>{
   const vertical=new Vector3(0,1,0);
   for(const [w,h] of [[.6,.4],[1.1,.66],[2.8,1.8]]) {
     for(const z of [.47,.61,.8,1.27,1.85])for(const x of [-.12,.12]){
       const a=airspace(w,h);
       a.place(x,.22,z);
       const gates=a.gates;
-      assert.equal(gates.length,12);
+      assert.equal(gates.length,18);
       assert.ok(gates.slice(0,2).every(q=>q.center.z<0 && q.center.z>-.54));
-      assert.ok(gates.slice(2,8).every(q=>q.center.z<a.glass-.93));
-      assert.ok(Math.abs(gates[5].center.z-a.glass+1.75)<.001);
-      assert.ok(gates[9].center.x-gates[11].center.x>Math.min(w*.98,1.15));
-      assert.equal(gates.filter(q=>q.center.z>0).length,4);
-      for(const g of gates) {
+      assert.equal(gates.map(q=>q.center.z>a.glass?'R':'S').join(''),'SSSSRRSSSSSRRSSSRR');
+      assert.ok(Math.abs(gates[8].base.z-a.glass+1.75)<.001);
+      assert.ok(gates[12].center.x-gates[11].center.x>Math.min(w*.43,.49));
+      assert.equal(a.all.length,19);
+      for(const g of a.all) {
         const prev=gates.at(g.index-1),next=gates[(g.index+1)%gates.length];
         assert.ok(side(prev.center,g)<0 && side(next.center,g)>0,JSON.stringify({w,h,z,x,gate:g.index}));
+        if(g.ruby)assert.ok(side(g.center,prev)>0 && side(g.center,next)<0,'both turns must lead through the fork');
         assert.ok(g.center.z<z-.35);
         // A physically reachable ring still needs a visible opening.
         assert.ok(Math.abs(side(a.eye,g))/a.eye.distanceTo(g.center)>.23);
@@ -656,7 +657,7 @@ test('two starter rings, a distant arc and four room rings clear the pane in bot
             .addScaledVector(up,g.radius*rim*Math.sin(angle))
             .addScaledVector(g.normal,face*g.radius*g.depth);
           assert.ok(p.distanceTo(a.eye)>.30,'keep both lips away from the viewer');
-          if(g.index<8){
+          if(g.row.z<0){
             assert.ok(p.z<a.glass);
             p.lerp(a.eye,1-(z-a.glass)/(z-p.z));
             assert.ok(Math.abs(p.x)<w*.5-.012 && Math.abs(p.y)<h*.5-.012,JSON.stringify({w,h,z,x,gate:g.index,p}));
@@ -709,7 +710,7 @@ test('a straight launch followed by a level left sweep threads the first four ri
   }
 });
 
-test('continuous steering takes Pip through all twelve rings in either direction at 72 and 90 Hz',()=>{
+test('continuous steering takes Pip through the entire circuit in either direction at 72 and 90 Hz',()=>{
   for(const hz of [72,90])for(const controller of [true,false]){
     for(const [width,height,z] of [[.6,.4,.65],[1.1,.66,.8],[2.8,1.8,1.41]]){
       for(const sign of [1,-1]){
@@ -717,8 +718,8 @@ test('continuous steering takes Pip through all twelve rings in either direction
         const {s,palm}=g;
         const handStart=palm.clone();
         let depth=0,near=0, excursion=0;
-        for(let i=0;i<12;i++){
-          fly(g,sign===1?i:11-i,()=>{
+        for(let i=0;i<s.gates.length;i++){
+          fly(g,sign===1?i:s.gates.length-1-i,()=>{
             depth=Math.min(depth,s.pos.z);
             near=Math.max(near,s.pos.z);
             excursion=Math.max(excursion,palm.distanceTo(handStart));
@@ -737,10 +738,38 @@ test('continuous steering takes Pip through all twelve rings in either direction
         assert.equal(s.stats.lifetimeStars,sign===1?s.stars:0);
         g.hold(3.3);
         assert.equal(s.runState,'ready');
-        fly(g,sign===1?0:11);
+        fly(g,sign===1?0:s.gates.length-1);
         assert.equal(s.count,1);
       }
     }
+  }
+});
+
+test('one continuous hand curve flies both routes without stopping to aim at individual gates',()=>{
+  for(const hz of [72,90])for(const ruby of [false,true])for(const speed of [.16,.30]){
+    const {palm,tick,s}=setup({hz});
+    // Fixed palm offsets in millimetres. No feedback from the game,
+    // even on the drifting ring. Only the inside turn differs.
+    const stroke=[
+      [0,0,0], [0,0,-73], [-15,4,-131], [-83,6,-189], [-131,6,-206],
+      [-149,48,55], [99,55,73], [145,37,-97], [121,-7,-193], [34,-21,-268],
+      ruby?[-66,20,-213]:[-147,-55,-238], [-90,-46,-113], [-125,-74,65],
+      [162,-81,96], [129,25,-66], [10,65,-136], [-125,45,-91],
+      [-157,-33,58], [146,-67,70], [0,0,0],
+    ];
+    const path=new CatmullRomCurve3(stroke.map(v=>new Vector3(...v).multiplyScalar(.001).add(palm)));
+    const frames=Math.ceil(hz*path.getLength()/speed);
+    const crossings=[];
+    for(let i=1;i<=frames && !s.lap;i++){
+      path.getPointAt(i/frames,palm);
+      tick();
+      if(s.events.includes('portal'))crossings.push(s.portal.direction);
+    }
+    assert.equal(s.runState,'finish',`stopped at gate ${s.hoop.index+1}`);
+    assert.deepEqual(crossings,[1,-1,1,-1,1]);
+    assert.equal(s.ruby,ruby);
+    assert.equal(s.collected,15);
+    assert.equal(s.bonks,0);
   }
 });
 
@@ -772,7 +801,8 @@ test('Pip keeps one physical scale from the room to the far sky while the spine 
   g.move(0,0,-.39,2,inspect);
   for(let i=0;i<80;i++){ g.tick(undefined,1.1); inspect(); }
   assert.ok(smallest<.55 && largest>2.45);
-  assert.ok(s.count>=2 && s.growth>startGrowth+.8);
+  const growthPerGate=6/s.gates.length;
+  assert.ok(s.count>=2 && s.growth>startGrowth+1.6*growthPerGate);
   group.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});
 });
 
@@ -781,7 +811,7 @@ test('the articulated body threads the same portal and remains finite through th
   const update=makePip(group,{});
   let straddles=0, deep=0;
   const length=new Vector3();
-  for(let i=0;i<12;i++) fly(g,i,s=>{
+  for(let i=0;i<g.s.gates.length;i++) fly(g,i,s=>{
     const chain=update(s,1/g.hz,eye);
     assert.ok(chain[0].equals(s.pos));
     if(chain[0].z>.05 && chain.at(-1).z<-.097)straddles++;
@@ -1106,10 +1136,10 @@ test('a start near the pull ring keeps fine adjustments gentle and still reaches
   // Pull to the outer AR ring, then push back through the centre.
   for(let i=0;i<100;i++){right.x+=.001;right.z+=.0013;tick();}
   for(let i=0;i<45;i++)tick();
-  assert.ok(s.pilot.x>=s.gates[9].pilot.x && right.x<.375 && s.pos.z>.25);
+  assert.ok(s.pilot.x>=s.gates[12].pilot.x && right.x<.375 && s.pos.z>.25);
   for(let i=0;i<190;i++){right.x-=.12/190;right.z-=.301/190;tick();}
   for(let i=0;i<90;i++)tick();
-  assert.ok(s.pos.z<s.gates[5].center.z && right.z>.09);
+  assert.ok(s.pos.z<s.gates[8].center.z && right.z>.09);
 });
 
 test('only a first crossing starts the clock, which keeps running through tracking loss and recall',()=>{
@@ -1158,11 +1188,11 @@ test('the timed course awards pickups once, saves splits and re-arms after the f
     }
     assert.equal(s.runState,'finish');
     assert.equal(s.record.attempts,attempt);
-    assert.equal(s.record.last.splits.length,12);
+    assert.equal(s.record.last.splits.length,s.gates.length);
     assert.equal(s.splits[0],0);
-    assert.equal(s.splits[11],s.runTime);
+    assert.equal(s.splits.at(-1),s.runTime);
     assert.ok(s.splits.every((t,i)=>!i || t>s.splits[i-1]));
-    assert.ok(collected>6 && collected<=11);
+    assert.ok(collected>s.beads.length*.6 && collected<=s.beads.length);
     assert.equal(s.collected,collected);
     assert.equal(s.beads.filter(b=>b.taken).length,collected);
     assert.ok(Math.abs(s.bonusSeconds-s.centres*.5-collected*.2)<1e-6);
@@ -1189,26 +1219,27 @@ test('the timed course awards pickups once, saves splits and re-arms after the f
 test('the ruby alternative advances the same gate once, with a separate 1.5 second reward',()=>{
   for(const hz of [72,90]){
     const g=setup({hz}), {s}=g;
-    for(let i=0;i<6;i++)fly(g,i);
+    const at=showcase.shortcuts[0].at;
+    for(let i=0;i<at;i++)fly(g,i);
     const before=s.bonusSeconds,centres=s.centres;
     const ruby=s.hoop.shortcut;
-    fly(g,6,()=>{
+    fly(g,at,()=>{
       if(s.events.includes('ring'))assert.ok(s.events.includes('ruby'));
     },ruby);
-    assert.equal(s.count,7);
-    assert.equal(s.hoop.index,7);
+    assert.equal(s.count,at+1);
+    assert.equal(s.hoop.index,at+1);
     assert.ok(s.ruby && s.struck.ruby);
     assert.ok(Math.abs(s.bonusSeconds-before-1.5-.5*(s.centres-centres))<1e-6);
-    fly(g,7);
+    fly(g,at+1);
   }
 });
 
 test('drift and vane use elapsed lap time and remain aligned with their scoring planes',()=>{
   const a=airspace(1.1,.66), b=airspace(1.1,.66);
   a.animate(152);a.animate(2.75);b.animate(2.75);
-  assert.ok(a.gates[5].center.equals(b.gates[5].center));
-  assert.equal(a.gates[7].angle,b.gates[7].angle);
-  const q=a.gates[5], v=a.gates[7], p=new Vector3();
+  const q=a.gates.find(q=>q.row.drift), v=a.gates.find(q=>q.row.shutter), p=new Vector3();
+  assert.ok(q.center.equals(b.gates[q.index].center));
+  assert.equal(v.angle,b.gates[v.index].angle);
   assert.ok(q.base.distanceTo(q.center)>.03 && Math.abs(side(q.base,q))<1e-8);
   assert.ok(a.toWorld(q.pilot,p).distanceTo(q.center)<1e-8);
   p.copy(v.center).addScaledVector(v.right,Math.cos(v.angle)*v.radius*.65)
@@ -1362,14 +1393,14 @@ test('rim assist allows extra depth error at an angle and leaves clean lines and
   assert.ok(approachLine(q,depth,.036).offset.length()>.036);
   assert.equal(approachLine(q,lateral,.036).offset.length(),0);
   assert.equal(approachLine(q,lateral,-.001).offset.length(),0);
-  const vane=space.gates[7];
+  const vane=space.gates.find(q=>q.row.shutter);
   const closed=vane.right.clone().multiplyScalar(Math.cos(vane.angle)).addScaledVector(vane.up,Math.sin(vane.angle));
   assert.equal(approachLine(vane,closed,.013).offset.length(),0);
   assert.ok(approachLine(vane,closed.negate(),.013).offset.length()>.013);
 });
 
 test('rim assist anticipates a drift into the flight line only while the lap clock is running',()=>{
-  const space=airspace(1.1,.66), q=space.gates[5];
+  const space=airspace(1.1,.66), q=space.gates.find(q=>q.row.drift);
   assert.ok(approachLine(q,q.up,.012).offset.length()>.012);
   assert.equal(approachLine(q,q.up,.012,space.animate).offset.length(),0);
 });
