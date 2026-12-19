@@ -60,7 +60,15 @@ export function ribbon(parent, mat, tailSpark) {
     // A slight stretch through the neck as Pip lines up. The nose
     // stays on the pilot's exact trajectory and never changes size.
     extension+=(.032*state.approach-extension)*damp(12,dt);
-    const ds=scale*(.52+.144*growth+extension)/spans;
+    // Leave room for the plume between the one-metre lock and the
+    // glass. A grown tail should never disappear through the pane.
+    const length=.52+.144*growth+extension;
+    const ds=scale*(length+state.rush.pose*(.70-length))/spans;
+    // Trail just below the line of sight so a low weave doesn't cut
+    // the plume off at the sill. Ease out of this pose on breakout.
+    const sight=1/Math.max(.9,eye.z-pos.z);
+    const trailX=(eye.x-pos.x)*sight-.13*state.vel.x;
+    const trailY=(eye.y-pos.y)*sight-.24-clamp(.09*state.vel.y,-.12,.08);
     // Keep the same link limit even on a fully grown dragon.
     const stretch=Math.min(.043*scale*state.snap,12*(.0224-ds));
     const maxTurn=Math.min(.34,ds/(unit*.92)), limit=Math.cos(maxTurn), arc=Math.sin(maxTurn);
@@ -92,8 +100,7 @@ export function ribbon(parent, mat, tailSpark) {
       } else forward.copy(turn);
       if(state.rush.pose>0){
         const phase=time*17-u*14;
-        guide.set(.076*Math.sin(phase)-.11*state.vel.x,
-          .094*Math.cos(phase)-.10*state.vel.y,-1);
+        guide.set(trailX+.17*Math.sin(phase),trailY+.12*Math.cos(phase),1);
         forward.lerp(guide,state.rush.pose);
       }
       // Turn the flowing tail aside as it passes a shoulder. The old

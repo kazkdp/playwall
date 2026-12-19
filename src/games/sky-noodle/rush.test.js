@@ -1,18 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Vector3 } from '@iwsdk/core';
+import { Group, Vector3 } from '@iwsdk/core';
 import { createFlight } from './flight.js';
-import { streamRow } from './circuit.js';
+import { arc, streamRow } from './circuit.js';
+import { airspace, rim } from './courses.js';
+import { makePip } from './pip.js';
 import { clearance } from './room.js';
 
 const glass=-.018;
-function pilot(hz,width=1.1,height=.66,eyeZ=.8,controller=false){
+function pilot(hz,width=1.1,height=.66,eyeZ=.8,controller=false,area){
   const {step,state:s}=createFlight(width,height,()=>.5,{glass,route:streamRow});
   const palm=new Vector3(-.046,-.056,eyeZ-.396);
   const source=controller?Object.assign(palm,{id:'left',hand:false}):{id:'right',hand:true,shape:{palm}};
   const hands=[source],empty=[],delta=new Vector3();
   function tick(lost=false){
-    step(1/hz,lost?empty:hands,empty,eyeZ);
+    step(1/hz,lost?empty:hands,empty,eyeZ,0,.22,area);
     assert.ok(s.pos.distanceTo(s.eye)>=clearance-1e-7);
   }
   tick();
@@ -42,6 +44,7 @@ test('successive 12-ring legs enter a timed 15-gate rush, then rebase at the res
     const r=s.rush;
     for(let lap=1;lap<=6;lap++){
       enter();
+      assert.equal(s.sky,(lap-1)%4);
       const origin=palm.clone(),start=s.pilot.clone();
       let hits=0,previous=0;
       for(let frame=1;frame<=8*hz;frame++){
@@ -65,6 +68,7 @@ test('successive 12-ring legs enter a timed 15-gate rush, then rebase at the res
       assert.equal(hits,15);
       assert.equal(r.passed,15);
       assert.ok(r.breaking && r.speed>4.9 && s.events.includes('breakout'));
+      assert.equal(s.sky,lap%4);
       let portals=0;
       for(let i=0;r.breaking;i++){
         assert.ok(i<hz*.35+2);
@@ -74,7 +78,7 @@ test('successive 12-ring legs enter a timed 15-gate rush, then rebase at the res
         assert.ok(!s.events.includes('ring'));
       }
       assert.equal(portals,1);
-      assert.ok(s.pos.z>glass && s.hoop.center.z>glass);
+      assert.ok(s.pos.z>glass && s.hoop.center.z<glass);
       assert.equal(s.lap,lap);
       assert.equal(s.count,0);
       const parked=s.pos.clone();
@@ -139,4 +143,79 @@ test('a wide miss skips just its boost and the following hit starts a fresh scal
   }
   assert.deepEqual(streaks,[1,0,1,2]);
   assert.ok(speeds[1]>speeds[0] && speeds[1]===speeds[2] && speeds[3]>speeds[2]);
+});
+
+const room={scanned:true,x0:-2.35,x1:2.1,z0:.15,z1:3.4,floorY:-1.3,ceilY:1.25,obstacles:[]};
+test('a scanned room fits five full openings around alternating shoulders and through the pane',()=>{
+  const space=airspace(1.1,.66,glass,streamRow),p=new Vector3();
+  space.place(0,.22,.85,room);
+  for(let i=0;i<52;i++){
+    const [a,b]=space.gates,slot=i%13;
+    assert.equal(a.room,slot>=6 && slot<=10);
+    if(a.room){
+      assert.ok(a.radius>=.16);
+      assert.ok(a.center.distanceTo(space.eye)-rim*a.radius>.60);
+      assert.equal(Math.sign(a.center.x),Math.floor(i/13)%2?-1:1);
+      if(slot===8)assert.ok(a.center.z>space.eye.z+.6);
+      assert.ok(space.toWorld(a.pilot,p).distanceTo(a.center)<1e-8);
+      assert.ok(Math.abs(a.pilot.x)<.75 && a.pilot.z<.74);
+    }
+    if(a.room!==b.room){
+      arc(a,b,.5,p);
+      assert.ok(p.z===glass && Math.abs(p.x)<.47 && Math.abs(p.y)<.25);
+    }
+    space.advance();
+  }
+  pilot(90,1.1,.66,.85,false,room).enter();
+});
+
+test('room banks clear furniture, keep a stable aim on a rescan and fall back as a group',()=>{
+  const wall={min:new Vector3(.46,-1,0),max:new Vector3(2.1,1.1,3)};
+  const area={...room,obstacles:[wall]};
+  const space=airspace(1.1,.66,glass,streamRow);
+  space.place(0,.22,.8,area);
+  for(let i=0;i<6;i++)space.advance();
+  assert.ok(space.gates[0].center.x<-.8);
+  assert.equal(space.fit(.8,{...area}),false);
+  assert.equal(space.fit(.8,{...area,x0:-.68}),true);
+  for(let i=0;i<5;i++){
+    const q=space.gates[0];
+    assert.ok(!q.room && q.center.z<glass && q.radius>.12);
+    space.advance();
+  }
+  pilot(72,1.1,.66,.8,false,area).enter();
+});
+
+test('a shallow or unscanned room keeps the arc lateral and outside the viewer guard',()=>{
+  for(const area of [{...room,scanned:false},{...room,z1:1.6,x0:-1.4,x1:1.35}]){
+    const space=airspace(1.1,.66,glass,streamRow);
+    space.place(0,.22,.8,area);
+    for(let i=0;i<6;i++)space.advance();
+    for(let i=0;i<5;i++){
+      space.fit(.57,area,.18,.22);
+      const q=space.gates[0];
+      assert.ok(q.room && q.radius>=.16);
+      assert.ok(Math.abs(q.center.x-.18)>.80);
+      assert.ok(q.center.z+rim*q.radius<area.z1 && q.center.x+rim*q.radius<area.x1);
+      if(!area.scanned)assert.ok(q.center.z<=.8);
+      space.advance();
+    }
+  }
+});
+
+test('during the rush the nose faces down the course and the tail stays behind it inside the glass',()=>{
+  const {s,enter,tick}=pilot(90);
+  enter();
+  const group=new Group(),pose=makePip(group,{}),head=group.getObjectByName('Pip');
+  const axis=new Vector3();
+  while(s.rush.active || s.rush.breaking){
+    tick();
+    const spine=pose(s,1/90,s.eye);
+    axis.set(0,0,1).applyQuaternion(head.quaternion);
+    if(s.rush.active && s.rush.elapsed>.45){
+      assert.ok(axis.z<-.9);
+      assert.ok(spine.at(-1).z>s.pos.z+.4 && spine.at(-1).z<glass-.15);
+    }
+    if(s.pos.z>glass)assert.ok(axis.z>.75);
+  }
 });

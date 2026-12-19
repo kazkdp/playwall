@@ -64,7 +64,8 @@ export function createFlight(width,height,random=Math.random,{glass=-.018,route}
       sneezeAt=Infinity;armed=false;rebase=0;s.press=0;
       stream.begin(s);
     }else if(++s.count===milestone){
-      s.count=0;s.lap++;s.sky=s.lap%4;
+      s.count=0;s.lap++;
+      if(!s.hoop.entry)s.sky=s.lap%4;
       s.celebration=1;sneezeAt=s.time+.52;
       events.push('lap');
     }
@@ -296,7 +297,7 @@ export function createFlight(width,height,random=Math.random,{glass=-.018,route}
     }
     // A lean can move a room hoop across Pip, never a sky hoop.
     // Keep real crossings of the fixed sky openings on those frames.
-    const changed=space.fit(eye.z,area) && (pos.z>=glass || s.hoop.center.z>glass);
+    const changed=space.fit(eye.z,area,eye.x,eye.y) && (pos.z>=glass || s.hoop.center.z>glass);
     if(protect(pos,eye)){
       space.toPilot(pos,s.pilot);
       if(control)control.reset=true;
@@ -305,7 +306,7 @@ export function createFlight(width,height,random=Math.random,{glass=-.018,route}
       prev.copy(pos);
       stream.race(s,prev,dt,control,impact);
       vel.lerp(delta.subVectors(pos,prev).multiplyScalar(1/dt),damp(22,dt));
-      if(rush.breaking)paneSide=-1;
+      if(rush.breaking){paneSide=-1;s.sky=s.lap%4;}
     }else if(rush.breaking){
       prev.copy(pos);
       stream.breakout(s,dt,area);

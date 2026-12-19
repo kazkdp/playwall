@@ -5,9 +5,9 @@ Read root `AGENTS.md`. Only edit this folder and `tests/sky-noodle.test.js`. Kee
 ## Current direction
 - A child should be able to fly Pip with one hand and no instructions. The camera is fixed. The mint baby dragon has a cream belly, coral mane, gold horns, whiskers and paddling feet. See `concept.png`.
 - Kas wants to judge the pleasure of flying and breaking rings in isolation. The timed 18-ring Ribbon Run is in Git at `893d60f`. Existing local records are untouched. No visible clock, pickups, branches, result screen, penalty or menu. Only the tunnel breakout moves Pip automatically into the room.
-- Push through two rings, sweep left level, climb into a high returning bank, burst out on the right, draw a figure eight in the room, dive back and skim the window. Free flight still works around the shoulders.
+- The opening push and left sweep lead to a high return, a low outbound bank around one shoulder and a high return through the pane. The room side alternates when both sides fit. See [WORLDS.md](WORLDS.md) for the proposed world art and course plan.
 - Aim for gold. Electric blue shows the next turn. A faint outline previews one more. Follow the moving chevrons if useful. Only a head crossing inside the inner rim counts. Either face works. A miss leaves a normal target open.
-- Every 12 regular hits change the sky and music and reveal a cyan-white entry gate. Flight never pauses. Ten linked maneuvers form two deterministic 36-ring arrangements, then repeat for comparable playtests.
+- Every 12 regular hits reveal a cyan-white entry gate. The final tunnel pulse changes the sky, music and course, with four deterministic routes. No named world scenery yet.
 
 ## Keep the successful flight model
 - Either palm or a controller grip sets neutral on acquisition. Move the whole hand. Stop to hover. Keep Direct + Silk, the 3.5 opening gain and the dotted palm pulse. Hybrid, gaze steering and A/B controls are retired.
@@ -19,7 +19,8 @@ Read root `AGENTS.md`. Only edit this folder and `tests/sky-noodle.test.js`. Kee
 ## File map and contracts
 - `index.js` retains id sky-noodle, room mode, order 182 and lazy `game.js`. IWSDK 1.2.0. Stage metres, +Z toward player, pane at `room.glassZ`. PlaySystem disposes the group. The game disconnects audio on exit.
 - `steering.js` owns One Euro filtering, hand choice, reach and reversals. `flight.js` owns follow, scoring, gesture state, emotion and milestones. `room.js` transforms approximate scanned boxes and routes the head through the aperture.
-- `circuit.js` links tagged phrases and evaluates cubic arcs using shared gate tangents. `courses.js` projects sky points, fits room gates, sets normals and scores the full radius. Normal flight reuses nine slots. Only `s.gates[0..2]` are live outside the rush. Indices are absolute. The rest are available for overlapping impacts.
+- `circuit.js` evaluates cubic arcs, split at a waypoint inside the pane for room transitions. `courses.js` projects sky points, sets normals and scores the full radius. Normal flight reuses nine slots. Only `s.gates[0..2]` are live outside the rush. Indices are absolute. The rest are available for overlapping impacts.
+- `wings.js` fits five openings together against the stage bounds and furniture boxes. Keep 16–19.5 cm room radii. Use the other shoulder or a sky bank if blocked. Only use the deep rear turn on a scan. Wider X and deeper Z use reversible room projection. Keep the first 30 cm of depth linear.
 - `assist.js` applies a single damped in-plane correction to a copy of the command. Require speed over 8 cm/s and a closing crossing within 420 ms. Leave clean diagonals, stops, reversals, large misses, tracking gaps, repositioning and recall alone.
 - Scoring promotes the next opening immediately, including close pairs. `path.js` draws the 48-segment ribbon and 240 ms bolt. When it lands the blue ring turns gold, the outer rim pops 16% for 180 ms and the new preview unfolds.
 - `gate.js` batches eight beveled vanes and halos in two draws. One 24×6 membrane follows the nose within 26 cm. Hide it on hit. Just the metal holds for 28 ms, then flies apart. Keep the scoring waist fixed through the pop.
@@ -28,15 +29,14 @@ Read root `AGENTS.md`. Only edit this folder and `tests/sky-noodle.test.js`. Kee
 - `song.js` uses the SDK listener. The bass drop, high-pass crack, ping and glass bell stay at contact. Wind follows Pip. One warm beacon follows the next opening. Reserve three of 38 voices for the hum, pickup and filtered rush noise.
 
 ## Hyper-Stream Rush
-- `game.js` selects `streamRow` in `circuit.js`. Each leg has 12 regular rings and a centered sky entry. The next leg starts with a lateral room target. The unmodified base phrases still drive the normal-flight regression tests.
+- `game.js` selects `streamRow` in `circuit.js`. Each leg has six sky openings, five room slots, a sky dive and a centered entry. The first target after breakout is back in the sky. The unmodified base phrases still drive the normal-flight regression tests.
 - `rush.js` owns the moving rings, lock and exit. Seven visible slots and two fading slots reuse the existing ring draws. Across 8 seconds, 15 rings follow a mirrored S. Misses skip the boost and reset pitch streak. Only the normal course advances milestones.
-- In the rush, `steering.js` isolates the XY filter from Z drift. `flight.js` holds depth 1 m behind the pane after a 320 ms blend. A tracking gap holds lateral position and cannot score. The rush continues on time.
+- In the rush, `steering.js` isolates the XY filter from Z drift. `flight.js` holds depth 1 m behind the pane after a 320 ms blend. Pip looks down -Z, tail toward +Z until breakout. A tracking gap holds lateral position and cannot score. The rush continues on time.
 - At 8 seconds the final beat triggers even on a miss. The 350 ms exit uses the room router and viewer guard. Capture the current palm during breakout so it becomes neutral on the first free frame.
 - The sky scroll, prismatic entry, longer path, wind and streaks add no draws. Keep the sky behind the 15 m tunnel. The per-eye clip rejects fragments in front of the pane throughout the rush. Only the exit can cross.
 
 ## Verification and next Quest checks
-- Passed 65 game tests, 263 repository tests, production build and 225 clearance setups. IWER right palm cleared all 15 tunnel rings with one portal crossing, no measured depth drift and clean exit. Offscreen WebGL counted 26 draws at entry and mid-rush. No headset claim.
-- Run `node --test tests/sky-noodle.test.js src/games/sky-noodle/rush.test.js`. The four rush tests stay in this folder per scope and need the explicit path. Follow AGENTS tiers. Before main run `npm test` and `npm run build`.
-1. Check on Quest that the entry reads distinctly and the weave stays easy with the palm at a comfortable depth. Try missing a ring and recovering.
-2. Keep moving the hand in Z during breakout, then stop and check neutral. Try the first room turn and a second rush. Check viewer clearance.
-3. Listen for the rising chimes, roar and final bass, check motion comfort and measure headset performance. Target 90 FPS, minimum 72.
+- Passed 69 game tests, 263 repository tests, production build, 1,125 clearance setups and 450 simulated approaches. IWER right palm cleared the lateral room bank and all 15 tunnel rings with one breakout crossing and no measured depth drift. No headset claim.
+- Run `node --test tests/sky-noodle.test.js src/games/sky-noodle/rush.test.js`. The eight rush and room tests need the explicit path. Follow AGENTS tiers. Before main run `npm test` and `npm run build`.
+1. Check the scanned turn on Quest, especially forearm reach, tracking on the rear ring, sight of the next target and the high return. Try both shoulders without walking.
+2. Verify the tail reads below the nose in a low weave. Check the turn toward the room on breakout, then push to the new sky target. Measure headset performance. Target 90 FPS, minimum 72.

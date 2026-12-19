@@ -115,9 +115,12 @@ export function makePip(parent,uniforms,tailSpark) {
     const heading=horizontal>.048?Math.atan2(vel.x,vel.z):yaw;
     const curiosity=still*still;
     const rush=state.rush.pose;
-    let target=heading+turn(glance-heading)*curiosity;
-    target+=turn(.16*vel.x-target)*rush;
-    yaw+=turn(target-yaw)*damp(5.1+11*wind,dt);
+    const target=heading+turn(glance-heading)*curiosity;
+    // The hoops approach along +Z, so the relative flight is into
+    // the window. Keep looking down the course even at a steady palm.
+    const tunnel=Math.PI-Math.atan2(vel.x,state.rush.speed);
+    const steer=state.rush.breaking?turn(-yaw):turn(target-yaw)*(1-rush)+turn(tunnel-yaw)*rush;
+    yaw+=steer*damp(5.1+11*wind,dt);
     const slope=clamp(Math.atan2(vel.y,horizontal),-1.25,1.25);
     const nod=.057*Math.sin(t*3.8)*still-.21*joy+.57*sneeze;
     pitch+=((-slope*(1-still)-(.12+incline*.75)*still+nod)*(1-rush)
@@ -134,7 +137,7 @@ export function makePip(parent,uniforms,tailSpark) {
     flower.rotation.z = -.14+.12*Math.sin(3*t);
     opening+=(Math.max(.8*joy,sneeze,.29*wave,.27*wind)-opening)*damp(17,dt);
     expression.value.set(blink,blink,.60+.092*still-.082*wind,opening);
-    focus.value.set(clamp(turn(glance-yaw)*still,-1,1),still*.45-.13,
+    focus.value.set(clamp(turn(glance-yaw)*still,-1,1)*(1-rush),still*(1-rush)*.45-.13,
       state.flash*.69,joy);
     breeze.value.set(.074*swing,.107*heave,.116*speed,1);
     regal.value=state.royal;

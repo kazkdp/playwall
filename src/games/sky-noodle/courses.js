@@ -1,7 +1,8 @@
 import { Vector3 } from '@iwsdk/core';
 
-import { rowAt } from './circuit.js';
+import { rowAt, streamRow } from './circuit.js';
 import { clearance } from './room.js';
+import { roomWings, sideways, spread } from './wings.js';
 
 export const start=new Vector3();
 // The waist of the flared inner wall is the scoring circle, at z=0.
@@ -60,7 +61,8 @@ export function gateSlot(){
     index:-1,pilot:new Vector3(),center:new Vector3(),normal:new Vector3(),
     right:new Vector3(),up:new Vector3(),contact:new Vector3(),exit:new Vector3(),
     arm:0,radius:0,depth:halfDepth,hit:-10,tailPending:false,stream:0,precision:0,
-    entry:false,tunnel:false,
+    entry:false,tunnel:false,room:false,
+    lip:{center:new Vector3(),normal:new Vector3(),arm:.32},
   };
 }
 
@@ -68,6 +70,7 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
   const w=Math.min(width*.43,.5), h=Math.min(height*.41,.28);
   const scale=Math.min(1,width/.99,height/.67);
   const eye=new Vector3(), slope=new Vector3();
+  const wings=route===streamRow?roomWings(w,h,glass):null;
   const vertical=new Vector3(0,1,0);
   // Only three live openings. Recycle old slots after the shatter, with
   // space for overlapping bursts and the tail to cross the previous plane.
@@ -77,29 +80,36 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
   let head=0, bounds;
   let near,extent,turn,roomTurn,viewerZ;
   function expand(z) {
+    if(wings && z>.30)return .30+spread(z-.30,4.25,false);
     if(z>turn)return 2*roomTurn-stretch(2*turn-z);
     return z<0?-stretch(-z):stretch(z);
   }
   function pilotDepth(z) {
+    if(wings && z>.30)return .30+spread(z-.30,4.25,true);
     if(z>roomTurn)return 2*turn-unstretch(2*roomTurn-z);
     return z<0?-unstretch(-z):unstretch(z);
   }
   function toWorld(p,out) {
     const z=expand(p.z), distance=eye.z-glass;
     const d=perspective(z,distance), k=d/distance;
-    const x=z>0?project(p.x,w,k):p.x*(1-k);
+    let x=z>0?project(p.x,w,k):p.x*(1-k);
+    if(wings && z>.025)x=sideways(x,z,false);
     const y=z>0?project(p.y,h,k):p.y*(1-k);
     return out.set(x+slope.x*d,y+slope.y*d,glass+z);
   }
   function toPilot(p,out) {
     const z=p.z-glass, distance=eye.z-glass;
     const d=perspective(z,distance), k=d/distance;
-    const x=p.x-slope.x*d, y=p.y-slope.y*d;
+    let x=p.x-slope.x*d;
+    if(wings && z>.025)x=sideways(x,z,true);
+    const y=p.y-slope.y*d;
     return out.set(z>0?unproject(x,w,k):x/(1-k),z>0?unproject(y,h,k):y/(1-k),pilotDepth(z));
   }
   function locate(i,out){
     if(i<0)return out.set(0,0,glass);
     const row=route(i);
+    const room=wings?.point(row);
+    if(room)return out.copy(room);
     if(row.z<0)return toWorld(work.set(row.x*w,row.y*h,row.z),out);
     const margin=row.radius*scale*rim;
     const shallow=clamp((.25-near)/.15,0,1);
@@ -128,15 +138,30 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
     return out;
   }
 
+  function opening(out,c){
+    return out.set(Math.sign(c.x)*w*.64,clamp(c.y,-h*.55,h*.55),glass);
+  }
   function position(q,i){
     q.index=i;
     const c=locate(i,q.center),n=q.normal,row=route(i);
     q.entry=!!row.entry;
+    q.room=!!wings && c.z>glass;
     toPilot(c,q.pilot);
     if(i && route(i-1).entry)before.set(0,0,glass+clamp(viewerZ-glass-clearance-.035,0,.16));
     else locate(i-1,before);
+    locate(i+1,after);
+    if(q.room && (before.z<glass || after.z<glass)){
+      // Both the scoring tangent and the visible path use the opening.
+      opening(q.lip.center,c);
+      q.lip.normal.set(.46*Math.sign(c.x),0,1).normalize();
+      if(before.z<glass)before.copy(q.lip.center);
+      else {after.copy(q.lip.center);q.lip.normal.negate();}
+    }else if(wings && !q.room){
+      if(before.z>glass && !route(i-1).entry)opening(before,before);
+      if(after.z>glass)opening(after,after);
+    }
     before.sub(c).negate();
-    locate(i+1,after).sub(c);
+    after.sub(c);
     const a=before.length(), b=after.length();
     q.arm=Math.min(2*a*b/Math.max(.001,a+b),1.4*Math.min(a,b));
     before.normalize();after.normalize();
@@ -171,7 +196,10 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
     const size=row.z>0?clamp(factor,.85,1):1+(i===0?1:.79)*(factor-1);
     q.radius=row.radius*scale*size;
     q.depth=halfDepth;
-    if(row.z>0){
+    if(q.room){
+      q.radius=clamp(.135+.034*c.distanceTo(eye),.16,.195);
+      q.arm=Math.min(q.arm,.66);
+    }else if(row.z>0){
       // Bound the whole rim between the window and viewer, even when
       // the player has stepped much closer than the launch distance.
       const reach=Math.min(dz-.002,viewerZ-c.z-clearance);
@@ -200,15 +228,19 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
     extent=near=clamp(distance-.38,.09,.63);
     roomTurn=Math.max(.42,extent*.88+.007);
     turn=unstretch(roomTurn);
+    wings?.fit(eye,area);
     update();
   }
-  function fit(eyeZ,area){
+  function fit(eyeZ,area,eyeX=eye.x,eyeY=eye.y){
     // Never change the projection calibrated at launch. Fit just the
     // room side to the current viewer with some hysteresis on retreat.
     const limit=eyeZ-clearance-glass;
     const adjust=near>limit || (near!==extent && limit>=near+.095);
     const next=adjust?clamp(limit-.035,.09,extent):near;
-    if(next===near && area===bounds && eyeZ>=viewerZ)return false;
+    const moved=wings && Math.abs(eyeX-wings.anchor.x)>.12;
+    if(next===near && area===bounds && eyeZ>=viewerZ && !moved)return false;
+    if(moved)wings.anchor.set(eyeX,eyeY,eyeZ);
+    if(wings && (moved || area!==bounds))wings.fit(wings.anchor,area);
     if(eyeZ<viewerZ || next!==near)viewerZ=eyeZ-.008;
     const q=gates[0],c=q.center,n=q.normal;
     const x=c.x,y=c.y,z=c.z,nx=n.x,ny=n.y,nz=n.z;

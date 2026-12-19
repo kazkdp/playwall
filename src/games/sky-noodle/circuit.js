@@ -69,23 +69,46 @@ export const rowAt=i=>sequence[i%sequence.length];
 export const milestone=12;
 export const relayTime=.24, hitStop=.028, passageTime=.43;
 
-// PlayWall splices a dive between each set of twelve regular openings.
-// The first leg keeps the original launch. Give every later leg a
-// lateral room target outside the automatic breakout's landing line.
+// Six sky openings, five around one shoulder, then dive back through
+// the window. Each leg has its own skyline, with the original first push.
 const inlet={x:0,y:0,z:-.63,radius:.15,entry:true};
-const left={x:-.45,y:-.16,z:.56,radius:.136};
-const right={x:.44,y:.13,z:.55,radius:.136};
+const skylines=[
+  [...launch.points,spiral.points[1],breakout.points[0]],
+  [[0,0,-.255,.154],[.33,.31,-.5,.13],[.49,.08,-.77,.126],
+    [.06,-.40,-.87,.125],[-.39,-.28,-.66,.13],[-.5,.11,-.37,.13]],
+  [[0,0,-.255,.154],[-.35,-.34,-.48,.13],[-.48,.08,-.76,.123],
+    [-.12,.46,-.89,.126],[.39,.31,-.72,.13],[.51,-.19,-.41,.132]],
+  [[0,0,-.255,.154],[.41,-.09,-.46,.132],[.29,.37,-.71,.129],
+    [-.18,.43,-.83,.125],[-.5,.03,-.72,.13],[-.42,-.31,-.39,.13]],
+];
+// If neither side fits, keep whole openings on a second sky bank.
+const reserve=[[.05,-.35,-.235],[-.47,-.24,-.51],[-.43,.32,-.78],
+  [.19,.44,-.62],[.55,.21,-.28]];
+const legs=skylines.map((points,i)=>{
+  const side=i%2?-1:1;
+  const rows=points.map(([x,y,z,radius])=>({x,y,z,radius}));
+  reserve.forEach(([x,y,z],wing)=>rows.push({x:x*side,y,z,radius:.126,side,wing}));
+  rows.push({x:.12*side,y:.04,z:-.235,radius:.142},inlet);
+  return rows;
+});
 export function streamRow(i){
   const leg=Math.floor(i/(milestone+1)), slot=i%(milestone+1);
-  if(slot===milestone)return inlet;
-  if(leg && slot===0)return leg%3===0?right:left;
-  return rowAt(leg*milestone+slot);
+  return legs[leg%legs.length][slot];
 }
 
 // Catmull-Rom segment with virtual neighbours at B - 2*mA and
 // A + 2*mB. Share a tangent across each join, including portal turns.
 // Its direction is also the scoring plane's normal.
 export function arc(a,b,u,out){
+  // A direct diagonal to the shoulder can cut through the wall.
+  // Both halves meet at the same point and tangent inside the pane.
+  if(a.room!==b.room && (a.room || b.room)){
+    const lip=a.room?a.lip:b.lip;
+    return u<.5?segment(a,lip,u*2,out):segment(lip,b,u*2-1,out);
+  }
+  return segment(a,b,u,out);
+}
+function segment(a,b,u,out){
   const v=1-u;
   return out.lerpVectors(a.center,b.center,u*u*(3-2*u))
     .addScaledVector(a.normal,u*v*v*a.arm)
