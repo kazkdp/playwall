@@ -4,7 +4,7 @@ import { handGrace, pilotInput, steering, speedLimit } from './steering.js';
 import { race } from './race.js';
 import { ringAssist } from './assist.js';
 import { showcase, finishDuration } from './tracks.js';
-import { playground, protect } from './room.js';
+import { clearance, playground, protect } from './room.js';
 
 export const TAU=2*Math.PI;
 export const crest=s=>s.struck?(s.time-s.struck.hit)*2.05:-1;
@@ -27,7 +27,7 @@ export function createFlight(width,height,random=Math.random,{track=showcase,gla
   const events=[];
   const s={
     mode:'idle',time:0, hand:null, palm:new Vector3(), pilot:start.clone(),
-    controller:false,press:0,recalling:false,
+    controller:false,press:0,adjusting:false,recalling:false,
     pos,vel,scale,eye,aim:pos.clone(),ceiling:fallback.z1, gates,hoop:gates[0],direction:0,count:0,lap:0,
     events,portal,struck:null,approach:0,flash:0,sky:track.world,growth:0,tilt:0,opening:0,blink:0,
     joy:0,wave:0,sneeze:0,paddle:0,still:1,search:0,ink:0,
@@ -66,7 +66,8 @@ export function createFlight(width,height,random=Math.random,{track=showcase,gla
 
   function anchor() {
     space.toPilot(pos,s.pilot);
-    steer.reset(s.palm,s.pilot);
+    const front=space.pilotDepth(clamp(eye.z-glass-clearance,0,.5));
+    steer.reset(s.palm,s.pilot,eye,front);
     guide.reset();
     paneSide=0;
     s.aim.copy(pos); vel.setScalar(0); lastSide=0;
@@ -142,11 +143,12 @@ export function createFlight(width,height,random=Math.random,{track=showcase,gla
       bridge(dt,control.held,!changed && !rebase);
       return;
     }
-    // A pinch or trigger holds Pip while the player repositions their
-    // hand. A longer hold calls him home without changing the course.
+    // Moving the held hand commits to repositioning until release.
+    // Only a stationary hold can call Pip home.
     if(control.pressed && !s.recalling)armed=true;
     if(armed && control.down) {
-      s.press=clamp(control.held/.85,0,1);
+      s.adjusting=control.moved;
+      s.press=s.adjusting?0:clamp(control.held/.85,0,1);
       if(s.press===1){
         armed=false; s.recalling=true; events.push('recall');
         if(s.runState==='running')s.recalls++;
@@ -157,9 +159,9 @@ export function createFlight(width,height,random=Math.random,{track=showcase,gla
       // Allow the fingers to open before taking the new reference.
       rebase=s.time+.105;
     }
-    if(!s.recalling && (control.down || rebase)) {
+    if(!s.recalling && (control.dropping || control.down || rebase)) {
       guide.reset();vel.setScalar(0); s.aim.copy(pos);
-      if(!control.down && s.time>=rebase){anchor();rebase=0;}
+      if(rebase && !control.down && s.time>=rebase){anchor();rebase=0;}
       return;
     }
     if(s.recalling)space.toWorld(start,s.aim);
@@ -289,7 +291,9 @@ export function createFlight(width,height,random=Math.random,{track=showcase,gla
     s.celebration=Math.max(0,s.celebration-dt*.35);
     if(s.time>=sneezeAt){ s.sneeze=1; sneezeAt=Infinity; events.push('sneeze'); }
     s.ceiling=area.z1;
-    const control=input(valid && eye.z>.46?hands:[],eye,dt,s.recalling || rebase>0 || s.runState==='finish');
+    const sample=input(valid && eye.z>.46?hands:[],eye,dt,s.recalling || rebase>0 || s.runState==='finish');
+    const control=sample?.resting?null:sample;
+    s.adjusting=false;
     s.hand=control?.id??null;
     s.lost=control?0:s.lost+dt;
     if(control){
@@ -319,7 +323,7 @@ export function createFlight(width,height,random=Math.random,{track=showcase,gla
       // real time. Keep the original integration limit for steering.
       run.advance(deltaTime);
       if(control)fly(dt,control,area,changed);
-      else bridge(dt,s.lost,valid && eye.z>.46 && !s.controller && s.time-wake>.08 && !changed);
+      else bridge(dt,s.lost,!sample?.resting && valid && eye.z>.46 && !s.controller && s.time-wake>.08 && !changed);
       run.sample();
     }
     expression(dt,control);

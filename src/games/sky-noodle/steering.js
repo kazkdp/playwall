@@ -71,12 +71,57 @@ function handoff(filtered) {
   };
 }
 
+// A straight drop from a hover can start well above the lap. Recognise
+// it before the vertical gain turns it into a deep dive. Slow descents,
+// banks and strokes already in motion stay under the player's control.
+function handRest(last,velocity){
+  const start=new Vector3(), raised=new Vector3();
+  let idle=0, age=Infinity, dropping=0, resting=false, quiet=0;
+  return (p,eye,dt,continuous,enabled,selecting,returned)=>{
+    if(!continuous || !enabled || selecting){idle=dropping=0;age=Infinity;}
+    if(!enabled){resting=false;quiet=0;return;}
+    if(selecting){quiet=0;return resting?'rest':undefined;}
+    const below=eye.y-p.y;
+    if(below>.61 || (below>.52 && eye.z-p.z<.20) || returned)resting=true;
+    if(!resting && continuous){
+      idle=velocity.lengthSq()<.04**2?idle+dt:0;
+      if(idle>.18){start.copy(last);age=0;}
+      age+=dt;
+      const drop=start.y-p.y;
+      const fall=last.y-p.y;
+      // Judge speed over the stroke. Optical tracking can repeat a
+      // pose on one frame and cover twice the distance on the next.
+      if(drop<.016 || below<=.20 || fall<-.003 || Math.hypot(p.x-start.x,p.z-start.z)>drop*.45)dropping=0;
+      else if(age<=.12 && fall>.48*dt)dropping=.045;
+      else if(dropping && fall>.002 && drop>.42*age)dropping=.045;
+      else dropping=Math.max(0,dropping-dt);
+      if(!dropping)return;
+      // Keep processing short dips against the old neutral. Only a
+      // sustained drop can release the hand and set a new neutral.
+      if(drop<.12)return 'dropping';
+      resting=true;
+    }
+    if(!resting)return;
+    idle=dropping=0;age=Infinity;
+    if(below>.50 || !continuous)quiet=0;
+    else {
+      if(!quiet || raised.distanceToSquared(p)>.014**2){raised.copy(p);quiet=0;}
+      quiet+=dt;
+    }
+    if(quiet<.12)return 'rest';
+    resting=false;quiet=0;
+    return 'resume';
+  };
+}
+
 // The SDK supplies the palm in wall coordinates and the discrete select
 // gesture. Steering and recall have no grab or poke target.
 export function pilotInput() {
   const last=new Vector3(), palm=new Vector3(), filtered=new Vector3();
   const velocity=new Vector3(), delta=new Vector3();
-  const sample={palm,reset:false,roll:0,id:null,controller:false,down:false,pressed:false,released:false,pending:false,held:0};
+  const pinch=new Vector3(), atRest=handRest(last,velocity);
+  const sample={palm,reset:false,roll:0,id:null,controller:false,down:false,pressed:false,released:false,pending:false,held:0,moved:false};
+  const parked={resting:true};
   let source=null,hand=false,normal=0,joints=false,lost=0,down=false,held=0,sweep=false;
   const offer=handoff(filtered);
   return (hands,eye,dt,locked=false)=>{
@@ -102,15 +147,27 @@ export function pilotInput() {
     const roll=Number.isFinite(tilt)?tilt:0;
     const selecting=!!(selected.active || selected.start) && !selected.end;
     const same=source===selected.id && hand===!!selected.hand;
+    // A hand at the player's side can stay tracked the whole time.
+    // Once down, wait out the lift. Take neutral where the hand settles,
+    // never at the edge of the camera's view or mid-reach.
     const gap=lost>0;
     const jump=last.distanceToSquared(p);
+    const jumpLimit=(.082+dt*2.6)**2;
     // Keep the original reference across a few missing frames only
     // for the same, nearby palm. Never join up two different poses.
     const resume=gap && same && hand && !down && !selecting && !locked &&
       lost<=handGrace && joint===joints && jump<Math.min(.058,.012+1.25*(dt+lost))**2;
-    sample.reset=!same || (gap && !resume) ||
-      (!down && !selecting && (joint!==joints || jump>(.082+dt*2.6)**2));
     if(resume)dt+=lost;
+    const rest=atRest(p,eye,dt,resume || (same && !gap && jump<=jumpLimit),
+      selected.hand && !locked && !down,selecting,same && lost>=.32);
+    if(rest==='rest'){
+      source=selected.id;hand=true;held=lost=0;
+      last.copy(p);
+      return parked;
+    }
+    sample.reset=rest==='resume' || !same || (gap && !resume) ||
+      (!down && !selecting && (joint!==joints || jump>jumpLimit));
+    sample.dropping=rest==='dropping';
     lost=0; source=selected.id; hand=!!selected.hand;
     // Let a continuous palm sweep carry on through an incidental curl.
     // A pinch from rest, a joint switch or a jump in the closing pose
@@ -119,6 +176,10 @@ export function pilotInput() {
       if(!held || sample.reset)sweep=!sample.reset && velocity.lengthSq()>.04**2;
       if(!joint || !joints || jump>(.008+1.25*dt)**2)sweep=false;
     }
+    // Remember movement from the start of a pinch, including the
+    // confirmation interval. Repositioning has no recall deadline.
+    if(!held || sample.reset){pinch.copy(p);sample.moved=false;}
+    if(selecting && pinch.distanceToSquared(p)>.038**2)sample.moved=true;
     held=selecting?(sample.reset?0:held)+dt:0;
     sample.held=held;
     const tentative=hand && selecting && held<pinchGrace;
@@ -181,6 +242,7 @@ function extension(d,available,extra) {
 export function steering(width) {
   const origin=new Vector3(), anchor=new Vector3();
   let pushRoom,rightRoom,pushExtra,rightExtra,centre,excess;
+  let pullSpan=0, pullExtra=0;
   let guard=null, atGuard=0, farthest=0, unflown=0, back=0;
   function lateral(x,position) {
     origin.x=x; anchor.x=position;
@@ -195,7 +257,24 @@ export function steering(width) {
     const range=anchor.z+farDepth+.068;
     pushExtra=Math.min(14.5*pushRoom,range-depthGain*pushRoom);
   }
-  function reset(palm,pilot) {
+  // For a tucked starting hand, save a few centimetres of elbow room
+  // during the middle of the pull. Keep normal precision at both ends.
+  function roomDepth(z){
+    return pullExtra && z>0 ? z+pullExtra*ease(z/pullSpan) : z;
+  }
+  function roomTravel(z){
+    if(!pullExtra || z<=0)return z;
+    if(z>=pullSpan+pullExtra)return z-pullExtra;
+    // A lean can bring the guard into the ramp. Invert only on exit.
+    let lo=0, hi=z;
+    for(let i=0;i<16;i++){
+      const mid=(lo+hi)*.5;
+      if(roomDepth(mid)<z)lo=mid;
+      else hi=mid;
+    }
+    return (lo+hi)*.5;
+  }
+  function reset(palm,pilot,eye,front){
     guard=null;
     lateral(palm.x,pilot.x);
     origin.y=palm.y; anchor.y=pilot.y;
@@ -204,6 +283,11 @@ export function steering(width) {
     centre=pilot.z>0?clamp((pilot.length()-.73)/.27,0,1):0;
     excess=Math.max(0,pilot.z-returnDepth);
     longitudinal(palm.z,pilot.z-excess);
+    // Fix this at acquisition. Looking around or bending a little must
+    // never steer. Re-gripping in the room already gives fresh reach.
+    const available=eye.z-palm.z+anchor.z/depthGain-.23;
+    pullExtra=pilot.z<=0?clamp(front-depthGain*available,0,.28*front):0;
+    pullSpan=front-pullExtra;
   }
   function destination(palm,out,pilot) {
     // A sweep past the shoulder may clear the guard. Commit the new
@@ -211,7 +295,7 @@ export function steering(width) {
     if(guard!==null && palm.z<atGuard-1e-7) {
       // Compute the hand position at the glass first. This keeps the
       // short-reach assist entirely in the sky even on a close launch.
-      longitudinal(atGuard-guard/depthGain,0);
+      longitudinal(atGuard-roomTravel(guard)/depthGain,0);
       excess=0;
     }
     out.subVectors(palm,origin);
@@ -219,7 +303,7 @@ export function steering(width) {
     out.y=vertical(out.y);
     const push=-out.z*depthGain+extension(-out.z,pushRoom,pushExtra);
     const progress=ease(push/returnDepth);
-    out.z=depth(anchor.z-push+excess*(1-progress));
+    out.z=roomDepth(depth(anchor.z-push+excess*(1-progress)));
     out.x+=anchor.x*(1-centre*progress);
     out.y+=anchor.y*(1-centre*progress);
     if(progress===1 && (excess || centre)) {
@@ -255,7 +339,7 @@ export function steering(width) {
     if(Number.isFinite(limits.x))lateral(palm.x,limits.x);
     if(Number.isFinite(limits.y)){origin.y=palm.y; anchor.y=limits.y;}
     if(Number.isFinite(limits.z)){
-      longitudinal(palm.z,limits.z);
+      longitudinal(palm.z,roomTravel(limits.z));
       excess=0;
     }
   }

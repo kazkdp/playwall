@@ -62,8 +62,12 @@ export function hud(parent,width,height,glass){
   let lastRaw=-1,lastNet=-1,lastMode,flash=-1,lastGate=-1,lastSplit=false;
   let lastHint;
   function draw(s,finish){
-    const hint=s.runState==='ready' && s.time<2.5?
-      (s.controller?'Hold trigger to recall':'Hold pinch to recall'):null;
+    let hint;
+    if(s.runState==='ready' && !s.recalling){
+      if(s.adjusting)hint='Release to steer';
+      else if(s.press>0)hint='Hold still to recall';
+      else if(s.time<2.5)hint=s.controller?'Trigger + move hand':'Pinch + move hand';
+    }
     const last=s.runState==='ready' && s.record.last;
     const raw=Math.round(10*(last?last.raw:s.runTime));
     const net=Math.round(10*(last?last.net:s.netTime));
@@ -82,7 +86,7 @@ export function hud(parent,width,height,glass){
     ctx.textBaseline='middle';ctx.textAlign='center';
     if(hint){
       ctx.fillStyle=ice;
-      ctx.font='bold 54px sans-serif';ctx.fillText('Push to fly',223,54);
+      ctx.font='bold 54px sans-serif';ctx.fillText(s.adjusting || s.press?'Pip waits':'Push to fly',223,54);
       ctx.fillRect(428,24,4,56);
       ctx.fillStyle=white;ctx.font='bold 46px sans-serif';ctx.fillText(hint,720,54);
       map.needsUpdate=true;

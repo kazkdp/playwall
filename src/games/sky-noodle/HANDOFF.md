@@ -1,7 +1,7 @@
 # Sky Noodle · ChatGPT competition entry 2 · Quest 3
 [PlayWall](https://kazkdp.github.io/playwall/) · [Live build ID](https://kazkdp.github.io/playwall/version.json) · [Original flight baseline](https://github.com/kazkdp/playwall/commit/29441c9).
 One flight model and one fixed track. Kas found the two assists hard to tell apart and wanted to keep the help. The comparison button, URL selector, second flight state and separate assist implementations are retired.
-- Continue using the original lap record, splits and ghost under `test-track-1`. Leave old trial data alone. The clock briefly shows “Push to fly” and the pinch or trigger recall hint.
+- Continue using the original lap record, splits and ghost under `test-track-1`. Leave old trial data alone. The clock briefly shows “Push to fly” and the pinch or trigger hint. During a lap the clock stays visible.
 
 ## Creative direction and history
 - The goal is for a child to fly Pip with one hand and no instructions. Free flight should stay fun for minutes without a single hoop.
@@ -18,7 +18,8 @@ One flight model and one fixed track. Kas found the two assists hard to tell apa
 - Push through the first two, sweep left at the same height while still pushing a little, then climb across the sky. Pull out to the right and bank left through the room. Two starters, six deep gates, four room gates.
 - Starting from the room end gives untimed reverse practice. Aim for gold. Teal previews upcoming turns. Either face scores when the head crosses the opening. A miss costs nothing.
 - Pip grows longer with each hit. The benchmark uses one fixed sky and ends with a celebration and a sneeze. Free flight extends beyond the wall and around the shoulders.
-- Pinch for at least 0.16 s or hold the trigger to reposition the hand. Hold 0.85 s to recall Pip and reset neutral without losing the current target.
+- Pinch for at least 0.16 s or hold the trigger. Move the hand 3.8 cm before the circle fills to see cyan pause bars. Pip waits until release, which sets a fresh neutral. A still 0.85 s hold recalls Pip without losing the current target.
+- With an open hand, pause then drop it briskly to rest. Lift and settle for 0.12 s to set neutral. Wait through the lift after prolonged tracking loss too. A fast straight dive of 12 cm or more from a hover can look like resting. Gentle descents and banks steer until the hand gets very low.
 - To switch hands, pause the steering hand and raise or sweep the other. Both can stay visible. If tracking drops for more than 80 ms Pip hovers. After 0.32 s another source can take over.
 
 ## Fixed benchmark · test-track-1
@@ -37,6 +38,7 @@ One flight model and one fixed track. Kas found the two assists hard to tell apa
 - `cb2d148` discarded fast pushes and slowed long AR returns. `c8ed18f` removed travelBrake. After 50 cm pilot depth, taper gain and projection. An uninterrupted push from the same reference settles at the same point regardless of speed. A 26.7 cm push in 0.5 s can take another 0.14 s to settle.
 - Kas had trouble descending on both sides. Slide the blocked vertical reference even at the lip. Below neutral ease in extra reach after 2 cm. A resting spare hand must move to take over. After a viewer overpull the glass comes before old neutral. Keep reach assistance beyond that point. Reacquiring far behind centres over 16 cm.
 - Beyond 0.67 m pilot depth in the room, a forward reversal folds the distant reach back into view over the first 16 cm. Account for unfinished outward travel on a brisk reversal. Preserve the reference at the pane. Never slide neutral against the viewer mid-recovery. Pinch recall uses the same 0.85 s hold and returns faster around a shoulder.
+- Kas found close steering awkward with his hand tucked in. On acquisition at or beyond the pane in the sky, shorten the room pull only if it would leave under 23 cm of forward reach. Fix the curve until reacquisition and invert it at physical stops. Standard reach and initial push stay intact.
 - Ignore brief curls during a smooth sweep. Bridge up to 80 ms toward the last confirmed aim without crossing a ring or pane. A new pose or source rebases. `98e4259` enabled a deliberate hand offer when the pilot rests. SDK palms are plain coordinates.
 
 ## Implementation boundaries and file map
@@ -50,8 +52,8 @@ One flight model and one fixed track. Kas found the two assists hard to tell apa
 - `pip.js` and `ribbon.js` animate the face, limbs and 64-link spine. `wind.js` and `paint.js` follow the body. `sky.js` uses stencil 0x80. `sculpt.js` clips per eye. `song.js` uses the SDK listener. Game disconnects audio and PlaySystem disposes the scene tree.
 
 ## Verification and next three tasks
-- 64 Sky Noodle tests passed. The opening through ring 2 matched the original at 72 and 90 Hz. A simulated 14 mm graze cleared at six speeds. IWER passed launch, 16 cm forward return from behind, fine steering, neutral, recall, tracking recovery, viewer guard, full push into sky and exit. Quest feel and performance need Kas.
+- 69 Sky Noodle tests passed. Opening through ring 2 matched `4df9208` at 72 and 90 Hz. IWER passed launch, drop with repeated poses, lift, long pinch shift, still recall, tracking recovery, viewer guard, push back into sky and exit. Quest feel and performance need Kas.
 - Run `node --test tests/sky-noodle.test.js` for game changes. Follow AGENTS tiers. Input changes require IWER. Before main run `npm test` and `npm run build`.
-1. On Quest 3 fly wide around each shoulder. Try a short forward push, stop and steer, then continue to neutral. Compare with a deliberate pinch recall. Check 90 FPS, minimum 72.
-2. Check the opening push, early bank at 2–4, angled rings 5–8 and descending into the room for a tug or overshoot. Compare raw times on the same branch.
+1. On Quest 3 pull close, steer sideways, pinch and move to a relaxed reach. Release and try small corrections in all directions. Compare with a still hold. Check 90 FPS, minimum 72.
+2. Try the drop and lift in the sky and the room. Watch for unwanted dives, missed downward inputs or a tug on pickup. Compare raw times on the same branch.
 3. Keep the track fixed while refining control. Defer onboarding, personality and scenery.

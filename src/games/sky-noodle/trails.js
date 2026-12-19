@@ -101,9 +101,14 @@ export function lights(s,stamp) {
         i%5?ice:cream,.85*(1-ease(u)));
     }
   }
-  if(s.hand && s.press>0){
-    // Fill the circle as the player holds for recall. A short hold
-    // simply lets them shift the steering hand to a comfortable spot.
+  if(s.adjusting){
+    // A pause sign replaces the filling recall circle while re-gripping.
+    for(const sign of [-1,1]){
+      p.copy(s.palm); p.y+=.098; p.x+=sign*.010;
+      stamp(p,.010,.034,0,2,ice,.92);
+    }
+  }else if(s.hand && s.press>0){
+    // A still hold fills the recall circle.
     for(let i=0;i<24;i++){
       const a=i*TAU/24;
       p.copy(s.palm); p.y+=.066+.037*Math.cos(a); p.x+=.037*Math.sin(a);

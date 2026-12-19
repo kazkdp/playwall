@@ -11,9 +11,9 @@ import { showcase } from '../src/games/sky-noodle/tracks.js';
 import { rating } from '../src/games/sky-noodle/race.js';
 import { playback, progress, recorder } from '../src/games/sky-noodle/progress.js';
 
-function setup({track,storage,hz=90,width=1.1,height=.66,z=.8,eyeY=.22,controller=false,area}={}) {
+function setup({track,storage,hz=90,width=1.1,height=.66,z=.8,eyeY=.22,reach=.396,controller=false,area}={}) {
   const f=createFlight(width,height,()=>.42,{track,storage}), s=f.state;
-  const palm=new Vector3(-.046,-.056,z-.396);
+  const palm=new Vector3(-.046,-.056,z-reach);
   const hand={id:'right',hand:true,shape:{palm,normal:{x:0,y:-1,z:0},curl:.87}};
   const source=controller?Object.assign(palm,{id:'left',hand:false,active:false}):hand;
   const tick=(sources=[source],eyeZ=z)=>f.step(1/hz,sources,[],eyeZ,0,eyeY,area);
@@ -286,6 +286,27 @@ test('every frame of the full room return tracks the filtered hand through the g
   }
 });
 
+test('a tucked hand reaches the last room turn with elbow room and can reverse all the way into the sky',()=>{
+  for(const hz of [72,90]){
+    const {s,move,hold,palm}=setup({hz,reach:.30});
+    move(0,0,.083,.5);hold(.4);
+    assert.ok(s.pos.z>=s.gates[10].center.z && s.eye.z-palm.z>.215);
+    move(0,0,-.083,.5);hold(.4);
+    assert.ok(s.pilot.length()<.02);
+    move(0,0,.14,.8);hold(.4);
+    assert.ok(Math.abs(s.pos.distanceTo(s.eye)-clearance)<.002);
+    let last=s.pos.z;
+    move(0,0,-.02,.24);hold(.3);
+    assert.ok(last-s.pos.z>.035);
+    move(0,0,-.20,1.25,()=>{
+      assert.ok(s.pos.z<=last+.00001);
+      last=s.pos.z;
+    });
+    hold(.3);
+    assert.ok(s.pilot.z<-.36);
+  }
+});
+
 test('short-reach assistance stays out of the room after a close viewer stop',()=>{
   for(const hz of [72,90])for(const z of [.5,.55,.6,.65]){
     const {s,move,hold}=setup({hz,z});
@@ -423,6 +444,56 @@ test('tremor, finger tilt and sustained tracking loss cannot steer or award ring
   assert.ok(s.pos.distanceTo(paused)<.001);
   assert.equal(s.count,0);
   fly(g,0);
+});
+
+test('a sustained hand drop after hovering lets the player lift to a fresh neutral',()=>{
+  for(const hz of [72,90])for(const z of [-.22,.125]){
+    const {s,move,hold,hand,palm,tick}=setup({hz});
+    move(0,0,z,1);hold(.5);
+    const before=s.pos.clone(), count=s.count, elapsed=s.runTime;
+    const startY=palm.y, frames=Math.round(.59*hz);
+    for(let i=1;i<=frames;i++){
+      // The SDK may repeat one sample, then catch up on the next.
+      if(i!==8)palm.y=startY-.39*i/frames;
+      tick();
+      assert.ok(s.pos.distanceTo(before)<.045);
+    }
+    hold(.4);
+    assert.equal(s.mode,'hover');
+    assert.ok(s.pos.distanceTo(before)<.045);
+    const parked=s.pos.clone();
+    hand.active=true;hold(.95);hand.active=false;
+    move(0,.39,-.09,.7,()=>assert.ok(s.pos.equals(parked)));
+    hold(.3);
+    assert.ok(s.pos.equals(parked) && s.hand===hand.id);
+    assert.equal(s.count,count);
+    if(z<0)assert.ok(s.runTime>elapsed+2);
+    move(.04,0,0,.3);hold(.25);
+    assert.ok(s.pos.x>parked.x+.03);
+  }
+});
+
+test('tracking can return halfway through a lift without steering from the first visible pose',()=>{
+  const {s,move,hold,palm}=setup();
+  move(0,0,-.18);hold(.5);
+  const parked=s.pos.clone();
+  hold(.45,[]);palm.y-=.19;
+  move(0,.19,.09,.44);hold(.3);
+  assert.ok(s.pos.equals(parked) && s.mode==='flight');
+  move(0,0,.035,.25);
+  assert.ok(s.pos.z>parked.z+.05);
+});
+
+test('a quick downward correction after a hover keeps the original steering reference',()=>{
+  for(const hz of [72,90])for(const z of [-.2,.12]){
+    const {s,move,hold}=setup({hz});
+    move(0,0,z);hold(.5);
+    const before=s.pilot.clone();
+    move(0,-.06,0,.10);hold(.35);
+    assert.ok(s.pilot.y<before.y-.10 && s.mode==='flight');
+    move(0,.06,0,.32);hold(.5);
+    assert.ok(s.pilot.distanceTo(before)<.016);
+  }
 });
 
 test('source changes and tracking jumps rebase the pilot without flinging Pip',()=>{
@@ -771,6 +842,24 @@ test('pinch and trigger let the pilot reposition without moving Pip or advancing
     source.active=false; hold(.4);
     assert.ok(!s.recalling && s.pos.distanceTo(parked)<.001);
     fly(g,1);
+  }
+});
+
+test('moving during a pinch or trigger hold cancels recall until release, even at a slow pace',()=>{
+  for(const controller of [false,true])for(const z of [.115,-.18]){
+    const {s,move,hold,source}=setup({controller});
+    move(0,0,z);hold(.5);
+    const parked=s.pos.clone(), count=s.count;
+    source.active=true;hold(.20);
+    move(0,0,-z,1.15);hold(1);
+    assert.ok(s.adjusting && !s.recalling && !s.press);
+    assert.equal(s.recalls,0);
+    assert.ok(s.pos.equals(parked));
+    source.active=false;hold(.4);
+    assert.ok(!s.adjusting && s.pos.distanceTo(parked)<.001);
+    assert.equal(s.count,count);
+    move(0,0,-.03,.3);
+    assert.ok(s.pos.z<parked.z-.04);
   }
 });
 
