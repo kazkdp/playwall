@@ -5,9 +5,20 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const alpha=(hz,dt)=>1-1/(1+2*Math.PI*hz*dt);
 const finite=p=>p && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z);
 
-// Speed is capped in the steering volume, before the perspective
-// expansion. Far turns should feel as nimble as a turn near the glass.
 export const speedLimit=1.54;
+const depthGain=3.5, returnDepth=.16*depthGain;
+
+// Keep the opening push intact. Past the third ring give the hand
+// more travel per metre of sky, including on the way back. Invert
+// the curve when taking a new neutral so even a deep hover stays put.
+function depth(z) {
+  const x=Math.max(0,-z-.62);
+  return x ? -.62-x/(1+.45*x) : z;
+}
+function travel(z) {
+  const x=Math.max(0,-z-.62);
+  return x ? -.62-x/(1-.45*x) : z;
+}
 
 function point(h) {
   return h.hand && finite(h.shape?.palm) ? h.shape.palm : h;
@@ -119,7 +130,7 @@ export function pilotInput() {
 function reach(d,gain) {
   const extra=Math.max(0,Math.abs(d)-.105);
   const ramp=extra<.12?extra*extra/.24:extra-.06;
-  return d*gain+Math.sign(d)*ramp*3.1;
+  return d*gain+Math.sign(d)*ramp*2.5;
 }
 
 // If an exit pull or the glass leaves very little reach, make up
@@ -133,27 +144,57 @@ function extension(d,available,extra) {
 
 export function steering(width) {
   const origin=new Vector3(), anchor=new Vector3();
-  let pushRoom,rightRoom,pushExtra,rightExtra;
+  let pushRoom,rightRoom,pushExtra,rightExtra,centre,returned;
+  let previous=0, unused=0;
   function reset(palm,pilot) {
     origin.copy(palm); anchor.copy(pilot);
+    anchor.z=travel(pilot.z);
+    // A new hand far out in the room may have no lateral reach
+    // left. Only outside the ring circuit, ease that old offset away
+    // during the return push. Leave deliberate side steering intact.
+    centre=pilot.z>0?clamp((pilot.length()-.73)/.27,0,1):0;
+    returned=false;
+    previous=pilot.z; unused=0;
     // Reserve the wall's exit pull area and avoid reaching into the glass.
     // These gains are frozen at acquisition, independent of hand speed.
     rightRoom=Math.max(.045,width*.5+.045-.22-.018-palm.x);
     pushRoom=Math.max(.055,palm.z-.099);
     const courseRight=Math.min(.5,width*.43)*1.16;
     rightExtra=Math.min(5*rightRoom,courseRight-pilot.x-reach(rightRoom,1.94));
-    pushExtra=Math.min(14.5*pushRoom,farDepth+.068+pilot.z-3.5*pushRoom);
+    const range=Math.min(anchor.z,returnDepth)+farDepth+.068;
+    pushExtra=Math.min(14.5*pushRoom,range-depthGain*pushRoom);
   }
-  function destination(palm,out) {
+  // A fast hand can run past the speed cap, the far sky or the viewer
+  // guard. On reversal, start from the depth Pip actually reached.
+  // Release the difference with hand travel, never while hovering.
+  function brake(z,current) {
+    const from=Math.abs(previous), to=Math.abs(z);
+    if(z*previous<=0)unused=0;
+    else if(to<from) {
+      const gap=from-Math.abs(current);
+      if(current*z>0 && gap>unused+.035)unused=gap;
+      unused*=to/from;
+    } else unused=Math.max(0,unused-.25*(to-from));
+    previous=z;
+    return z-Math.sign(z)*unused;
+  }
+  function destination(palm,out,current) {
     out.subVectors(palm,origin);
     out.x=reach(out.x,1.94)+extension(out.x,rightRoom,rightExtra);
     out.y=reach(out.y,1.92);
-    // Match the depth gain in both directions. Only a physically short
-    // push needs the existing reach compensation for the far sky.
-    const push=-out.z;
-    out.z*=3.5;
-    if(push>0)out.z-=extension(push,pushRoom,pushExtra);
-    return out.add(anchor);
+    // The same push and pull work on both sides of the pane. After
+    // reacquiring far out in the room, shed the excess distance over
+    // a 16 cm push so a child can get back without another clutch.
+    const push=-out.z*depthGain+extension(-out.z,pushRoom,pushExtra);
+    const u=clamp(push/returnDepth,0,1);
+    // Once back, a small pull must not restore the old room offset.
+    if(u===1)returned=true;
+    const progress=returned?1:u*u*(3-2*u);
+    const excess=Math.max(0,anchor.z-returnDepth)*progress;
+    out.z=brake(depth(anchor.z-push-excess),current);
+    out.x+=anchor.x*(1-centre*progress);
+    out.y+=anchor.y*(1-centre*progress);
+    return out;
   }
   return {reset,destination};
 }

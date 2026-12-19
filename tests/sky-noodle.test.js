@@ -7,12 +7,12 @@ import { makePip } from '../src/games/sky-noodle/pip.js';
 import { speedLimit } from '../src/games/sky-noodle/steering.js';
 import { roomScan,clearance } from '../src/games/sky-noodle/room.js';
 
-function setup({hz=90,width=1.1,height=.66,z=.8,controller=false,area}={}) {
+function setup({hz=90,width=1.1,height=.66,z=.8,eyeY=.22,controller=false,area}={}) {
   const f=createFlight(width,height,()=>.42), s=f.state;
   const palm=new Vector3(-.046,-.056,z-.396);
   const hand={id:'right',hand:true,shape:{palm,normal:{x:0,y:-1,z:0},curl:.87}};
   const source=controller?Object.assign(palm,{id:'left',hand:false,active:false}):hand;
-  const tick=(sources=[source],eyeZ=z)=>f.step(1/hz,sources,[],eyeZ,0,.22,area);
+  const tick=(sources=[source],eyeZ=z)=>f.step(1/hz,sources,[],eyeZ,0,eyeY,area);
   const hold=(t,sources=[source])=>{
     for(let i=0;i<Math.ceil(t*hz);i++)tick(sources);
   };
@@ -163,6 +163,67 @@ test('push speed never changes the endpoint, return to neutral or number of cros
       assert.ok(home.distanceTo(s.pos)<.016);
       assert.equal(s.count,1);
     }
+  }
+});
+
+test('equal pushes and pulls at the pane, slower projected travel deep in the sky',()=>{
+  for(const hz of [72,90])for(const controller of [false,true]){
+    const push=setup({hz,controller}), pull=setup({hz,controller});
+    push.move(0,0,-.11,.65);
+    pull.move(0,0,.11,.65);
+    assert.ok(Math.abs(push.s.pilot.z+pull.s.pilot.z)<.001);
+    assert.ok(pull.s.pilot.z>.34);
+
+    const {s,move,hold}=setup({hz,controller});
+    let last=s.pos.z,peak=0;
+    move(0,0,-.267,.5,()=>{
+      peak=Math.max(peak,(last-s.pos.z)*hz);
+      last=s.pos.z;
+    });
+    hold(.25);
+    assert.ok(peak<6.6,'measure the projected head, not the animation velocity');
+    assert.ok(s.pos.z < -2.5 && s.pos.distanceTo(s.aim)<.01,'keep up with a quick push');
+    assert.equal(s.count,2);
+    move(0,0,.267,.5);
+    hold(.16);
+    assert.ok(s.pilot.length()<.02,'the pull back should remain responsive');
+  }
+});
+
+test('a long straight pull stops in sight and a short push moves away from the viewer immediately',()=>{
+  for(const hz of [72,90])for(const z of [.62,.8,1.4]){
+    const {s,move,hold}=setup({hz,z});
+    let last=s.pos.z;
+    move(0,0,.21,.65,()=>{
+      assert.ok((s.pos.z-last)*hz<=1.951);
+      assert.ok(s.pos.z<s.eye.z && s.pos.distanceTo(s.eye)>=clearance-1e-7);
+      last=s.pos.z;
+    });
+    hold(.4);
+    const parked=s.pos.clone();
+    hold(1);
+    assert.ok(s.pos.distanceTo(parked)<.001 && s.pos.z<z-.30);
+    move(0,0,-.05,.22);
+    assert.ok(s.pos.z<parked.z-.025,'no dead travel at the viewer guard');
+    move(0,0,-.16,.8); hold(.3);
+    assert.ok(s.pilot.length()<.02);
+  }
+});
+
+test('reversing cancels excess push at both the speed limit and the sky boundary',()=>{
+  for(const hz of [72,90])for(const [z,push,duration] of [[.8,.267,.5],[1.4,.412,1.3]]){
+    const {s,move,hold}=setup({hz,z});
+    move(0,0,-push,duration);
+    const turn=s.pos.z;
+    move(0,0,.075,.2);
+    assert.ok(s.pos.z>turn+.18,'a pull has to bring the head closer');
+    hold(.4);
+    const parked=s.pos.clone();
+    hold(1);
+    assert.ok(s.pos.distanceTo(parked)<.001);
+    move(0,0,push-.075,1.2); hold(.3);
+    assert.ok(s.pilot.length()<.02);
+    assert.equal(s.count,2);
   }
 });
 
@@ -596,6 +657,61 @@ test('a fast diagonal return from either side of the room clears the window lip'
     move(-sign*.36,-.26,-.33,.25);
     hold(2.2);
     assert.ok(s.pos.z<-.65 && s.pos.distanceTo(s.aim)<.001);
+  }
+});
+
+test('a straight push from outside the window comes through the opening and a sky sweep stays deep',()=>{
+  for(const sign of [-1,1])for(const hz of [72,90]){
+    const {s,move,hold}=setup({hz});
+    move(sign*.30,.16,.18,1.2); hold(.5);
+    assert.ok(Math.abs(s.pos.x)>.88 && s.pos.z>.55);
+    let crossed=false;
+    move(0,0,-.435,1.8,()=>{
+      if(!crossed && s.pilot.z<0){
+        assert.ok(Math.abs(s.pilot.x)<.49 && Math.abs(s.pilot.y)<.27);
+        crossed=true;
+      }
+    });
+    hold(.5);
+    assert.ok(crossed && s.pos.z < -2.3);
+    move(-sign*.6,0,0,1.8,()=>assert.ok(s.pos.z < -2.2));
+    assert.ok(sign*s.pilot.x<-.44);
+  }
+});
+
+test('reacquire far behind, push back into view and make a small pull without restoring the old offset',()=>{
+  for(const hz of [72,90])for(const controller of [false,true]){
+    const {s,move,hold,palm}=setup({hz,controller});
+    const home=palm.clone();
+    move(-.30,.14,.42,1.6); hold(.55);
+    const parked=s.pos.clone();
+    assert.ok(parked.z>s.eye.z+.5 && parked.x<-.86);
+    hold(.5,[]); palm.copy(home); hold(.45);
+    assert.ok(s.pos.distanceTo(parked)<.001);
+    const safe=()=>assert.ok(s.pos.distanceTo(s.eye)>=clearance-1e-7);
+    move(0,0,-.18,1.2,safe);
+    move(0,0,0,.7,safe);
+    assert.ok(s.pilot.z<0 && Math.abs(s.pilot.x)<.02 && Math.abs(s.pilot.y)<.02);
+    move(0,0,.07,.5,safe); hold(.4);
+    assert.ok(s.pos.z>.04 && s.pos.z<.27 && Math.abs(s.pos.x)<.02);
+    assert.equal(s.count,0);
+  }
+});
+
+test('a forward push directly behind the viewer steers around a shoulder without recall',()=>{
+  for(const hz of [72,90]){
+    const {s,move,hold}=setup({hz,eyeY:0,controller:true});
+    // Fly out wide, then line up with the viewer and the window on the same axis.
+    move(-.28,0,.40,1);
+    move(.28,0,0,1); hold(1);
+    assert.ok(s.pos.z>s.eye.z+.45 && Math.abs(s.pos.x)<.01);
+    let shoulder=0;
+    move(0,0,-.40,2,()=>{
+      shoulder=Math.max(shoulder,Math.abs(s.pos.x));
+      assert.ok(s.pos.distanceTo(s.eye)>=clearance-1e-7);
+    });
+    hold(1);
+    assert.ok(shoulder>=clearance && s.pilot.length()<.02);
   }
 });
 

@@ -4,7 +4,7 @@ import {
 } from '@iwsdk/core';
 import { pane } from './sculpt.js';
 import { TAU, crest, ease } from './flight.js';
-import { goldenThread } from './thread.js';
+import { handLights } from './thread.js';
 import { brush } from './paint.js';
 import { gate } from './gate.js';
 import { invitation, lights } from './trails.js';
@@ -17,6 +17,7 @@ const temp = new Vector3(), ink = new Color();
 // A single dynamic quad batch for motes, petals, sparks and firework trails.
 // Alpha blending is safe over passthrough. Nothing posts to the renderer.
 function sparks(parent,uniforms) {
+  const connection=handLights();
   // Share one indexed quad. Every particle carries its centre, colour and
   // shape only once, and only the live prefix is uploaded on later frames.
   const geometry = new InstancedBufferGeometry();
@@ -101,6 +102,7 @@ function sparks(parent,uniforms) {
   return (state,dt,spine) => {
     const {time:t,pos:p,ceiling,sky,scale}=state;
     count=0;
+    connection(state,dt,stamp);
     lights(state,stamp);
     // Carry a little of the rim light down the dragon, in sync with
     // the wind. Depth testing leaves the face and silhouette readable.
@@ -168,11 +170,9 @@ function sparks(parent,uniforms) {
 
 
 export function magic(parent,uniforms) {
-  const thread=goldenThread(parent,uniforms);
   const draw=brush(parent,uniforms), ring=gate(parent,uniforms);
   const hint=invitation(parent), particles=sparks(parent,uniforms);
   return (state,dt,spine) => {
-    thread(state,dt);
     draw(state,spine);
     ring(state); hint(state); particles(state,dt,spine);
   };

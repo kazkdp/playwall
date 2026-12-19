@@ -38,18 +38,6 @@ function unstretch(z) {
   return .42+(y<.528?2*y/(1+Math.sqrt(1+57.5*y)):(y+.368)/5.6);
 }
 
-// Just beyond the outermost room ring (55.4 cm), mirror the bend back
-// to normal gain. This avoids deep-sky speeds around a shoulder.
-const turn=.49, roomTurn=stretch(turn);
-function expand(z) {
-  if(z>turn)return 2*roomTurn-stretch(2*turn-z);
-  return z<0?-stretch(-z):stretch(z);
-}
-export function pilotDepth(z) {
-  if(z>roomTurn)return 2*turn-unstretch(2*roomTurn-z);
-  return z<0?-unstretch(-z):unstretch(z);
-}
-
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 
 // Continue the launch sight line through the glass. Near the viewer the
@@ -87,7 +75,15 @@ export function airspace(width,height,glass=-.018) {
     index,pilot:new Vector3(),center:new Vector3(),normal:new Vector3(),
     radius:0,depth:0,hit:-10,stream:0,contact:new Vector3(),precision:0,
   }));
-  let near,extent;
+  let near,extent,turn,roomTurn;
+  function expand(z) {
+    if(z>turn)return 2*roomTurn-stretch(2*turn-z);
+    return z<0?-stretch(-z):stretch(z);
+  }
+  function pilotDepth(z) {
+    if(z>roomTurn)return 2*turn-unstretch(2*roomTurn-z);
+    return z<0?-unstretch(-z):unstretch(z);
+  }
   function toWorld(p,out) {
     const z=expand(p.z), distance=eye.z-glass;
     const d=perspective(z,distance), k=d/distance;
@@ -106,6 +102,11 @@ export function airspace(width,height,glass=-.018) {
     const distance=eye.z-glass;
     slope.set(clamp(x/distance,-.52,.52),clamp(y/distance,-.75,.75),0);
     extent=near=clamp(distance-.38,.112,.63);
+    // Mirror the sky only as far as the last room ring needs it.
+    // At a typical launch distance the whole room is linear. Freeze
+    // this choice at launch so leaning never changes the hand gain.
+    roomTurn=Math.max(.42,extent*.88+.007);
+    turn=unstretch(roomTurn);
     update();
   }
   function update() {
@@ -142,7 +143,7 @@ export function airspace(width,height,glass=-.018) {
     return true;
   }
   place(0,.23,.8);
-  return {gates,scale,glass,place,fit,toWorld,toPilot,eye};
+  return {gates,scale,glass,place,fit,toWorld,toPilot,pilotDepth,eye};
 }
 
 export function side(p,q) {

@@ -90,19 +90,30 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
       return;
     }
     if(s.recalling)space.toWorld(start,s.aim);
-    else room.target(steer.destination(control.palm,command),s.aim,area);
+    else room.target(steer.destination(control.palm,command,s.pilot.z),s.aim,area);
     prev.copy(pos);
     room.route(pos,s.aim,waypoint,eye,s.recalling);
     // Follow in pilot coordinates. In the deep sky, measuring the cap
     // in world metres would leave Pip catching up long after a turn.
     space.toPilot(waypoint,nextPilot);
-    const limit=s.recalling?1.9:speedLimit;
     const step=delta.subVectors(nextPilot,s.pilot);
-    const follow=s.recalling?1:damp(86+65*clamp(step.length()/.055,0,1),dt);
+    // Keep the launch and the pull back responsive. Cap the outward
+    // sweep before the sky reaches its full 5.6x depth expansion.
+    const deep=ease((-s.pilot.z-.49)/.09);
+    const distance=step.length();
+    const returning=clamp(step.z/Math.max(.001,distance),0,1);
+    const limit=s.recalling?1.9:speedLimit-deep*(.54-.22*returning);
+    const follow=s.recalling?1:damp(86+65*clamp(distance/.055,0,1),dt);
     step.multiplyScalar(follow).clampLength(0,limit*dt);
     s.pilot.add(step);
     if(s.pilot.distanceToSquared(nextPilot)<1e-10)s.pilot.copy(nextPilot);
     space.toWorld(s.pilot,pos);
+    // A distant launch can stretch even the room rings. Limit the
+    // actual depth change there, after projection, in metres per second.
+    if(!s.recalling && pos.z>glass && Math.abs(pos.z-prev.z)>1.95*dt) {
+      pos.z=prev.z+Math.sign(pos.z-prev.z)*1.95*dt;
+      space.toPilot(pos,s.pilot);
+    }
     const guarded=protect(pos,eye);
     if(guarded)space.toPilot(pos,s.pilot);
     delta.subVectors(pos,prev);
