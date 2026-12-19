@@ -181,7 +181,14 @@ const finish=`
       c+=vec3(1.,.88,.69)*(.74*highlight+.18*glint);
     }
     c+=lamp*(.32*aligned)+.29*glint*metal;
-    if(signal.x>1.5){
+    if(signal.x>3.5){
+      c=coord.y<.5?c:coord.y<1.5?vec3(1.,.023,.16)*(.6+diffuse)+glint:
+        coord.y<2.5?vec3(1.,.68,.87):vec3(.22,.007,.096);
+    }else if(signal.x>2.5){
+      float check=mod(floor(coord.x*6.)+step(.9,abs(coord.z)),2.);
+      c=coord.y<.5?c:coord.y<2.5?mix(vec3(.023,.025,.11),vec3(1.),check):
+        vec3(1.,.52,.02)*(.74+diffuse);
+    }else if(signal.x>1.5){
       // White hot inlay and a travelling spectrum across the eight cuts.
       float k=clock*4.+coord.x*5.+dot(point.xy,vec2(5.,8.));
       vec3 prism=.5+.5*cos(k+vec3(.0,2.1,4.2));
@@ -212,6 +219,9 @@ const shine=`
       float edge=1.-smoothstep(.025,.082+fwidth(x),x);
       alpha=(.93*edge+.45*exp(-6.*x))*(1.-smoothstep(.026,.31,signal.z));
       c=mix(vec3(1.,.49,.045),vec3(1.,1.,.83),edge);
+    }else if(signal.x>2.5){
+      alpha=exp(-x*3.)*.71;
+      c=signal.x>3.5?vec3(1.,.016,.27):vec3(1.,.75,.14);
     }else if(signal.x>1.5){
       float band=abs(x-.59-.19*sin(clock*5.));
       alpha=.73*exp(-3.*x)+.62*exp(-27.*band);
@@ -282,7 +292,7 @@ function membrane(parent,uniforms){
   mesh.name='Tension film';mesh.frustumCulled=false;mesh.renderOrder=4;
   parent.add(mesh);
   return s=>{
-    mesh.visible=s.bolt===1;
+    mesh.visible=s.bolt===1 && !s.run?.ended;
     if(!mesh.visible)return;
     const q=s.hoop,d=side(s.pos,q);
     skin.inlet.value=Number(q.entry);
@@ -319,7 +329,7 @@ export function gate(parent,uniforms,capacity) {
     const c=q.center,n=q.normal,v=q.exit;
     centre.setXYZW(i,c.x,c.y,c.z,q.radius);
     axis.setXYZW(i,n.x,n.y,n.z,q.depth);
-    action.setXYZW(i,q.entry && gold>=0?2:gold,light,age,sign);
+    action.setXYZW(i,q.ruby?4:q.entry && gold>=0?q.finish?3:2:gold,light,age,sign);
     flight.setXYZW(i,v.x,v.y,v.z,pop);
   }
   return s=>{
@@ -330,7 +340,9 @@ export function gate(parent,uniforms,capacity) {
       if(q.hit>=0 && s.time-q.hit<passageTime)
         write(count++,q,1,q.precision,s.time-q.hit,q.stream,0);
     }
-    if(s.rush.active){
+    if(s.run?.ended){
+      solids.instanceCount=count;
+    }else if(s.rush.active){
       // One gold target, a blue turn and translucent depth cues. All
       // seven use the same two draw calls, even on overlapping impacts.
       for(let i=0;i<s.rush.visible;i++){
@@ -340,6 +352,7 @@ export function gate(parent,uniforms,capacity) {
       solids.instanceCount=count-Math.max(0,s.rush.visible-2);
     }else{
       const q=s.hoop, lit=s.bolt===1;
+      if(s.cut)write(count++,s.cut,1,0,-1,1,0);
       write(count++,q,+lit,lit?Math.max(s.approach,s.arrival,hint):0,-1,
         side(s.pos,q)>0?-1:1,s.pop);
       const next=s.gates[1];

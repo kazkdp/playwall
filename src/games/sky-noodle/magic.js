@@ -124,7 +124,7 @@ function sparks(parent,uniforms) {
       f.p.copy(q.contact).addScaledVector(temp,.022*scale);
       f.v.copy(q.exit).multiplyScalar(.62+Math.random()*.61)
         .addScaledVector(temp,.32+.52*Math.random()).multiplyScalar(force*scale);
-      f.kind=5; f.rot=a; f.c=(q.entry?silver:yellow)[i%3]; f.spin=(i%2?1:-1)*(9+19*Math.random());
+      f.kind=5; f.rot=a; f.c=(q.entry && !q.finish?silver:yellow)[i%3]; f.spin=(i%2?1:-1)*(9+19*Math.random());
       f.size=(.011+.010*Math.random())*scale*force;
       f.life=f.total=.31+.18*Math.random();
     }
@@ -163,6 +163,9 @@ function sparks(parent,uniforms) {
     }
     for(const name of state.events) {
       if(name==='ring')shatter(state.struck,scale);
+      if(name==='finish')shower(p,80,.025,1.34,.81,yellow);
+      if(name==='perfect')shower(p,60,.022,.87,.67,colors);
+      if(name==='chain')shower(p,15,.016,.59,.55,yellow);
       if(name==='breakout')shower(p,39,.024*scale,.54,.88,silver);
       if(name==='portal' && state.rush.breaking)shower(state.portal.point,46,.017*scale,.45,.96,silver);
       if(name==='lap')shower(p,71,.021,1.26,.49,silver,true);

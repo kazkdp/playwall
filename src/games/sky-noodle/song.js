@@ -125,6 +125,25 @@ export function song(parent,listener) {
   }
   function event(name,t,s) {
     switch(name) {
+      case 'choose': bell(t,12);bell(t+.09,16);break;
+      case 'landmark':
+        if(s.sky===1)phrase(t,[0,4,7,9,12,16,19],.115,12,.042);
+        else if(s.sky===3)tone(music,t,157,2.8,.069,.39,298,'bow');
+        else puff(t,.78,650,2180,.093,.11);
+        break;
+      case 'chain': bell(t,19,.048);bell(t+.076,24,.043);break;
+      case 'tick': tone(master,t,568,.105,.097,.008,369,'bamboo');break;
+      case 'checkpoint': phrase(t,[7,12,16],.09,0,.075);break;
+      case 'perfect': phrase(t+.17,[7,11,14,19],.077,0,.073);break;
+      case 'timeout': pip(t,716,262,.56);phrase(t,[7,4,0],.19,-12,.061);break;
+      case 'finish':
+        music.gain.cancelScheduledValues(t);
+        music.gain.setTargetAtTime(.07,t,.025);
+        music.gain.setTargetAtTime(1,t+.67,.061);
+        puff(t,.69,2900,142,.12,.01,impact);
+        tone(impact,t+.71,154,.51,.33,.005,42);
+        phrase(t+.72,call,.122,0,.084);
+        break;
       case 'recall': pip(t,756,407,.37); pip(t+.19,420,637); break;
       case 'hello': pip(t,392,610); pip(t+.17,593,775,.33); break;
       case 'question': pip(t,397,424,.2,.066); pip(t+.14,433,621,.34,.082); break;
@@ -238,7 +257,7 @@ export function song(parent,listener) {
         while(next<now+.135) { measure(s,next,score); beat++; next+=score.pulse; }
         beacon?.position.copy(s.gates[1].center);
         const phase=(next-now)/score.pulse;
-        const gain=s.hand && !s.recalling && !s.rush.active && !s.hoop.entry ?
+        const gain=!s.run?.ended && s.hand && !s.recalling && !s.rush.active && !s.hoop.entry ?
           .008+.005*Math.cos(phase*Math.PI*2)+.009*s.approach : 0;
         pulse.gain.setTargetAtTime(gain,now,.035);
         if(beat===1 || s.events.includes('ring'))

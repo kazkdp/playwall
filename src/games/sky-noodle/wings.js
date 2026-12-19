@@ -1,4 +1,5 @@
 import { Vector3 } from '@iwsdk/core';
+import { stride } from './circuit.js';
 
 // Fractions of the usable width and depth, with height in metres from
 // eye level. The low outbound lane and high return share one shoulder.
@@ -8,6 +9,13 @@ const bank=[
 // A shallow room gets a standing loop alongside the window.
 const shallow=[
   [0,-.30,0], [.72,-.36,.44], [1,-.02,1], [.72,.32,.57], [0,.26,0],
+];
+// High outbound return, a climbing sweep and a descending hook. The
+// shoulder always separates the two lanes, including on the return.
+const figures=[bank,
+  [[0,.25,0],[.84,.32,.48],[1,.08,1],[.42,-.32,.73],[0,-.28,0]],
+  [[0,-.33,0],[.52,.04,.43],[1,.32,1],[.92,-.21,.62],[0,.24,0]],
+  [[0,.28,0],[1,-.12,.33],[.55,-.36,1],[.36,.21,.67],[0,-.27,0]],
 ];
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 const margin=.265;
@@ -26,7 +34,7 @@ function clear(a,b,boxes){
   return true;
 }
 
-function lane(sign){
+function lane(sign,figure=0){
   const points=bank.map(()=>new Vector3());
   const lip=new Vector3();
   function fit(eye,area,w,h,glass,depth,lift){
@@ -37,7 +45,7 @@ function lane(sign){
     const ceiling=(area?.ceilY??1.2)-margin-.32;
     const start=Math.max(glass+margin,(area?.z0??0)+margin);
     if(outer<inner || floor>ceiling || depth<start)return false;
-    const curve=depth<start+.48?shallow:bank;
+    const curve=depth<start+.48?shallow:figures[figure];
     const base=clamp(eye.y+lift,floor,ceiling);
     for(let i=0;i<bank.length;i++){
       const point=curve[i], p=points[i];
@@ -60,7 +68,52 @@ function lane(sign){
     }
     return false;
   }
-  return {points,plan,valid:false};
+  function safe(eye,area,w,h,glass){
+    if(!area)return false;
+    for(let i=0;i<points.length;i++){
+      const p=points[i];
+      if(sign*(p.x-eye.x)<.64 || p.x<area.x0+margin || p.x>area.x1-margin ||
+        p.y<area.floorY+margin || p.y>area.ceilY-margin ||
+        p.z>area.z1-margin || p.z<(area.z0??0)+margin ||
+        (!area.scanned && p.z>eye.z))return false;
+      if(i && !clear(points[i-1],p,area.obstacles))return false;
+      if(i===0 || i===4){
+        lip.set(sign*w*.64,clamp(p.y,-h*.55,h*.55),glass);
+        if(!clear(p,lip,area.obstacles))return false;
+      }
+    }
+    return true;
+  }
+  return {points,plan,safe,sign,valid:false};
+}
+
+// Fit each complete manoeuvre before launch. Keep a valid route fixed
+// across leans and scan refreshes. If a scan closes a lane, retire it
+// for the run and let the caller exclude this attempt from records.
+export function plannedWings(w,h,glass,route){
+  const choices=figures.map((_,i)=>[lane(-1,i),lane(1,i)]);
+  const anchor=new Vector3(), plans=[];
+  let locked=false, revision=0;
+  function fit(eye,area){
+    anchor.copy(eye);
+    for(let i=0;i<(locked||4);i++){
+      if(locked){
+        if(plans[i] && !plans[i].safe(eye,area,w,h,glass)){
+          plans[i]=null;
+          revision++;
+        }
+        continue;
+      }
+      const row=route(i*stride+6);
+      const pair=choices[row.figure],side=Number(row.side>0);
+      const first=pair[side],second=pair[1-side];
+      plans[i]=first.plan(eye,area,w,h,glass)?first:
+        second.plan(eye,area,w,h,glass)?second:null;
+    }
+  }
+  return {anchor,fit,lock:value=>{locked=value;revision=0;},
+    get revision(){return revision;},
+    point:row=>plans[row.leg]?.points[row.wing]};
 }
 
 export function roomWings(w,h,glass){

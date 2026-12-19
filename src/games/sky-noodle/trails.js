@@ -21,7 +21,7 @@ export function invitation(parent) {
   });
   hand.renderOrder=7; parent.add(hand);
   return s=>{
-    hand.visible=!s.hand && s.lost>.51 && s.eye.z>.46 && !s.rush.active;
+    hand.visible=!s.run?.ended && !s.hand && s.lost>.51 && s.eye.z>.46 && !s.rush.active;
     if(!hand.visible)return;
     const u=(s.time*.52)%1;
     hand.material.opacity=.88*ease((s.lost-.51)*2)*ease(u*6)*ease((1-u)*6);
@@ -116,6 +116,6 @@ export function lights(s,stamp) {
       stamp(p,lit?.009:.005,lit?.009:.005,t,0,lit?gold:ice,lit?1:.55);
     }
   }
-  gather(s,stamp);
+  if(!s.run?.ended)gather(s,stamp);
   for(let i=0;i<s.all.length;i++)passage(s,s.all[i],stamp);
 }

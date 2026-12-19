@@ -1,8 +1,8 @@
 import { Vector3 } from '@iwsdk/core';
 
-import { rowAt, streamRow } from './circuit.js';
+import { rowAt, streamRow, stride } from './circuit.js';
 import { clearance } from './room.js';
-import { roomWings, sideways, spread } from './wings.js';
+import { plannedWings, roomWings, sideways, spread } from './wings.js';
 
 export const start=new Vector3();
 // The waist of the flared inner wall is the scoring circle, at z=0.
@@ -70,12 +70,17 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
   const w=Math.min(width*.43,.5), h=Math.min(height*.41,.28);
   const scale=Math.min(1,width/.99,height/.67);
   const eye=new Vector3(), slope=new Vector3();
-  const wings=route===streamRow?roomWings(w,h,glass):null;
+  const wings=route.world?plannedWings(w,h,glass,route):route===streamRow?roomWings(w,h,glass):null;
   const vertical=new Vector3(0,1,0);
   // Only three live openings. Recycle old slots after the shatter, with
   // space for overlapping bursts and the tail to cross the previous plane.
   const all=Array.from({length:9},gateSlot);
-  const gates=all.slice(0,3);
+  const gates=all.slice(0,3), slots=all.length;
+  // A smaller optional opening on the chord between gates 3 and 5.
+  // Keep a separate slot so a cut can shatter while 5 is already live.
+  const ruby=gateSlot();
+  ruby.ruby=true;
+  if(route.world)all.push(ruby);
   const before=new Vector3(),after=new Vector3(),work=new Vector3(),view=new Vector3(),best=new Vector3();
   let head=0, bounds;
   let near,extent,turn,roomTurn,viewerZ;
@@ -209,15 +214,31 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
       q.radius=Math.min(q.radius,Math.max(.005,reach)/span);
     }
   }
+  function shortcut(){
+    if(!route(head).cut)return;
+    locate(head-1,before);locate(head+1,after);
+    ruby.index=head;
+    ruby.center.lerpVectors(before,after,.5);
+    toPilot(ruby.center,ruby.pilot);
+    ruby.normal.subVectors(after,before).normalize();
+    ruby.right.crossVectors(vertical,ruby.normal).normalize();
+    ruby.up.crossVectors(ruby.normal,ruby.right);
+    ruby.radius=.60*gates[0].radius;
+    const sight=Math.abs(view.subVectors(eye,ruby.center).normalize().dot(ruby.normal));
+    ruby.available=sight>.19 && ruby.center.distanceTo(gates[0].center)>
+      (ruby.radius+gates[0].radius)*rim;
+  }
   function update(){
     for(let i=0;i<3;i++)position(gates[i],head+i);
+    shortcut();
   }
   function advance(){
     head++;
     gates[0]=gates[1];gates[1]=gates[2];
-    const fresh=gates[2]=all[(head+2)%all.length];
+    const fresh=gates[2]=all[(head+2)%slots];
     fresh.hit=-10;fresh.precision=0;fresh.tailPending=false;
     position(fresh,head+2);
+    shortcut();
   }
   function place(x,y,z,area){
     bounds=area;
@@ -250,7 +271,39 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
     return c.x!==x || c.y!==y || c.z!==z || n.x!==nx || n.y!==ny || n.z!==nz;
   }
   place(0,.23,.8);
-  return {gates,all,scale,glass,place,fit,advance,toWorld,toPilot,pilotDepth,eye};
+  function reset(x,y,z,area){
+    head=0;
+    for(let i=0;i<3;i++)gates[i]=all[i];
+    for(const gate of all){gate.hit=-10;gate.precision=0;gate.tailPending=false;}
+    wings?.lock?.(false);
+    place(x,y,z,area);
+  }
+  // Estimate difficulty from the fitted command path and actual room
+  // depth speed limit. Do not use virtual world metres as hand travel.
+  function measure(legs){
+    const sectors=[],p=new Vector3(),prev=new Vector3(),last=new Vector3();
+    let key='';
+    for(let leg=0;leg<legs;leg++){
+      let travel=0,depth=0;
+      for(let i=0;i<stride;i++){
+        locate(leg*stride+i,p);
+        toPilot(p,work);
+        if(i){
+          travel+=work.distanceTo(prev);
+          depth+=Math.abs(Math.max(glass,p.z)-Math.max(glass,last.z));
+        }
+        if(i===8)key+=p.z<=glass?'S':p.x>0?'R':'L';
+        last.copy(p);prev.copy(work);
+      }
+      const cost=Math.round((travel*3.6+depth/1.95)*2)/2;
+      sectors.push(cost);
+      key+=Math.round(travel*10)+'-'+Math.round(depth*10)+'.';
+    }
+    return {key,sectors};
+  }
+  return {gates,all,scale,glass,place,fit,advance,toWorld,toPilot,pilotDepth,eye,
+    measure,reset,wings,get cut(){return route(head).cut && ruby.available?ruby:null;}};
+
 }
 
 export function side(p,q) {

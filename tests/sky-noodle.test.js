@@ -7,7 +7,7 @@ import { makePip } from '../src/games/sky-noodle/pip.js';
 import { speedLimit } from '../src/games/sky-noodle/steering.js';
 import { roomScan,clearance } from '../src/games/sky-noodle/room.js';
 import { ringAssist } from '../src/games/sky-noodle/assist.js';
-import { arc, milestone, relayTime } from '../src/games/sky-noodle/circuit.js';
+import { arc, course, milestone, relayTime, routes, stride } from '../src/games/sky-noodle/circuit.js';
 
 function setup({hz=90,width=1.1,height=.66,z=.8,eyeY=.22,reach=.396,controller=false,area}={}) {
   const f=createFlight(width,height,()=>.42), s=f.state;
@@ -1314,4 +1314,168 @@ test('a low pilot can descend, pause and continue with the other hand resting ab
     hold(1,both);
     assert.ok(stop.distanceTo(s.pos)<.001);
   }
+});
+
+const roomForRace={scanned:true,x0:-2.35,x1:2.1,z0:.15,z1:3.4,floorY:-1.3,ceilY:1.25,obstacles:[]};
+function circuitPilot(mode=0,seed=0,hz=72,saved){
+  const storage=saved??{value:JSON.stringify({mode,seed}),
+    getItem(){return this.value;},setItem(key,value){this.value=value;}};
+  const {step,state:s}=createFlight(1.1,.66,()=>.5,{league:true,storage});
+  const palm=new Vector3(-.046,-.056,.404),delta=new Vector3();
+  const hand={id:'right',hand:true,shape:{palm}},hands=[hand];
+  let area=roomForRace;
+  function tick(sources=hands){
+    step(1/hz,sources,[],.8,0,.22,area);
+    assert.ok(s.pos.distanceTo(s.eye)>=clearance-1e-7);
+  }
+  function wait(seconds){for(let i=0;i<Math.round(seconds*hz);i++)tick();}
+  function take(cut=false){
+    const q=cut?s.cut:s.hoop;
+    assert.ok(q);
+    for(let i=0;i<4*hz;i++){
+      palm.addScaledVector(delta.subVectors(q.pilot,s.pilot).normalize(),.164/hz);
+      tick();
+      if(s.events.includes('ring'))break;
+    }
+    assert.equal(s.struck,q,'expected gate '+q.index);
+    if(!q.entry)wait(.22);
+  }
+  function leg(){for(let i=0;i<13;i++)take();}
+  function stream(){
+    const r=s.rush,start=s.pilot.clone(),origin=palm.clone(),left=s.run.left,time=s.run.raw;
+    assert.ok(r.active);
+    for(let i=0;i<9*hz && (r.active || r.breaking);i++){
+      if(r.active){
+        const q=s.hoop;
+        palm.x+=(origin.x+(q.pilot.x-start.x)/2.55-palm.x)*.16;
+        palm.y+=(origin.y+(q.pilot.y-start.y)/2.32-palm.y)*.16;
+        palm.z+=(.404-palm.z)*.08;
+      }else palm.set(-.046,-.056,.404);
+      tick();
+    }
+    assert.equal(r.hits,15);
+    assert.equal(s.run.perfect,true);
+    assert.ok(Math.abs(s.run.left-left-3)<1e-5);
+    assert.ok(Math.abs(s.run.raw-time-8.35)<.02);
+  }
+  tick();
+  return {s,r:s.run,palm,hand,tick,wait,take,leg,stream,storage,scan:next=>{area=next;}};
+}
+
+test('hover choices latch once, persist, and leave the start untimed until the first push',()=>{
+  const g=circuitPilot();
+  for(let i=0;i<32;i++){g.palm.x+=.005;g.tick();}
+  g.wait(.22);assert.equal(g.r.seed,0);
+  g.wait(2);assert.equal(g.r.seed,1);assert.equal(g.s.sky,1);
+  for(let i=0;i<64;i++){g.palm.x-=.005;g.tick();}
+  g.wait(1.6);assert.equal(g.r.legs,1);
+  assert.equal(g.r.phase,'ready');assert.equal(g.r.raw,0);
+  const again=circuitPilot(0,0,90,g.storage);
+  assert.equal(again.r.seed,1);assert.equal(again.r.mode,1);
+  again.take();
+  assert.equal(again.r.phase,'race');assert.ok(again.r.left>14);
+});
+
+test('Grand Circuit keeps three earned tunnel bonuses, ends on the fourth flag and resets',()=>{
+  const g=circuitPilot(),{s,r}=g;
+  for(let leg=0;leg<4;leg++){
+    assert.equal(s.sky,leg);
+    g.leg();
+    if(leg<3){
+      assert.ok(s.events.includes('checkpoint') && r.reward>=7);
+      g.stream();
+    }
+  }
+  assert.equal(r.phase,'win');assert.ok(s.events.includes('finish'));
+  assert.equal(r.splits.length,12);assert.equal(r.stars,3);
+  assert.ok(!s.rush.active && s.struck.finish);
+  const raw=r.raw,t=s.time;
+  g.wait(.5);
+  assert.equal(r.raw,raw);assert.ok(s.time-t<.11);
+  g.wait(3.5);
+  assert.equal(r.phase,'ready');assert.equal(s.hoop.index,0);
+  assert.ok(s.pilot.length()<1e-5 && !s.rush.active);
+  g.take();assert.equal(r.best,raw);
+});
+
+test('Sprint keeps fastest raw splits through slower two and one star retries',()=>{
+  const first=circuitPilot(1);
+  first.leg();
+  const best=first.r.best;
+  assert.equal(first.r.stars,3);assert.equal(first.r.newBest,true);
+  for(const rating of [2,1]){
+    const g=circuitPilot(1,0,72,first.storage);
+    g.take();
+    g.wait((rating===2?g.r.three:g.r.two)-best+.5);
+    for(let i=1;i<=5;i++)g.take();
+    assert.ok(g.r.delta>0);
+    for(let i=6;i<13;i++)g.take();
+    assert.equal(g.r.stars,rating);assert.equal(g.r.best,best);assert.equal(g.r.newBest,false);
+  }
+  const other=circuitPilot(1,0,72,first.storage);
+  other.scan({...roomForRace,x0:-.69,x1:.69});other.take();
+  assert.equal(other.r.best,0);
+});
+
+test('ruby inside line replaces just one gate, late scan blocks a whole bank and retires the record',()=>{
+  const g=circuitPilot(1,0,90);
+  g.take();g.take();g.take();
+  const normal=g.s.hoop;
+  g.take(true);
+  assert.ok(g.r.cut && g.r.reward>=1.5);
+  assert.equal(normal.hit,-10);assert.equal(g.s.hoop.index,4);
+  g.scan({...roomForRace,x0:-.68,x1:.68});g.tick();
+  assert.ok(g.r.changed);
+  for(let i=4;i<13;i++){
+    assert.ok(!g.s.hoop.room);
+    g.take();
+  }
+  assert.equal(g.r.phase,'win');assert.equal(g.r.newBest,false);
+});
+
+test('a lost hand can time out behind a shoulder and safely return for another attempt',()=>{
+  const g=circuitPilot(2);
+  for(let i=0;i<9;i++)g.take();
+  assert.ok(g.s.pos.z>g.s.eye.z);
+  for(let i=0;i<35*72 && g.r.timed;i++)g.tick([]);
+  assert.equal(g.r.phase,'out');assert.equal(g.r.stars,0);
+  for(let i=0;i<5*72;i++)g.tick([]);
+  assert.equal(g.r.phase,'ready');assert.equal(g.s.hoop.index,0);
+  assert.ok(g.s.pilot.length()<1e-5);
+});
+
+test('free flight stays untimed and a still recall reopens the choices',()=>{
+  const g=circuitPilot(3);
+  g.take();g.wait(35);
+  assert.equal(g.r.phase,'free');assert.equal(g.r.raw,0);
+  g.hand.active=true;g.wait(1.35);
+  assert.equal(g.r.phase,'ready');assert.equal(g.s.hoop.index,0);
+});
+
+test('numbered routes repeat, fit a whole clear shoulder and use the sky when both sides close',()=>{
+  const layouts=new Set();
+  const right={min:new Vector3(.46,-1,0),max:new Vector3(2,1.1,3)};
+  const left={min:new Vector3(-2,-1,0),max:new Vector3(-.46,1.1,3)};
+  for(let seed=0;seed<routes;seed++){
+    const path=course(seed),again=course(seed);
+    const rows=Array.from({length:4*stride},(_,i)=>path(i));
+    assert.deepEqual(rows,rows.map((_,i)=>again(i)));
+    layouts.add(JSON.stringify(rows));
+    for(const obstacles of [[right],[left],[left,right]]){
+      const space=airspace(.6,.4,-.018,path);
+      space.place(0,.22,.8,{...roomForRace,obstacles});
+      for(const row of rows){
+        const q=space.gates[0];
+        if(row.wing!==undefined){
+          assert.equal(q.room,obstacles.length===1);
+          if(q.room){
+            assert.equal(Math.sign(q.center.x),obstacles[0]===right?-1:1);
+            assert.ok(q.radius>=.16 && q.center.distanceTo(space.eye)>clearance+q.radius*rim);
+          }else assert.ok(q.center.z<space.glass);
+        }
+        space.advance();
+      }
+    }
+  }
+  assert.equal(layouts.size,routes);
 });

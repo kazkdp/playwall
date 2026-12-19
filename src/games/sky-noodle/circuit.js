@@ -114,3 +114,43 @@ function segment(a,b,u,out){
     .addScaledVector(a.normal,u*v*v*a.arm)
     .addScaledVector(b.normal,-v*u*u*b.arm);
 }
+
+// Named flights keep their signature bend. A route number chooses an
+// approach, a crest, an exit and a shoulder figure for each world.
+// Every combination joins at the same window sockets.
+export const worlds=['Kite Orchard','Rainbell Gorge','Sunset Kilns','Aurora Sound'];
+export const stride=milestone+1;
+export const routes=16;
+export function course(seed=0){
+  const deck=[];
+  function route(i){return deck[i%deck.length];}
+  route.world=lap=>(route.seed+lap)%4;
+  route.build=id=>{
+    route.seed=id;
+    deck.length=0;
+    for(let leg=0;leg<4;leg++){
+      const sky=route.world(leg), variation=id?(id*5+leg*3)%16:0;
+      const mirror=variation&8?-1:1;
+      const side=(sky%2?-1:1)*mirror;
+      const points=skylines[sky];
+      for(let j=0;j<6;j++){
+        let [x,y,z,radius]=points[j];
+        // Either a straight double or a rising / falling third ring.
+        if(j===1 && (variation&1)){x=.02;y=.02;z=-.45;}
+        if(j===2 && (variation&2)){
+          x*=.65;y=(points[1][1]+points[3][1])*.5;z=-.63;
+        }
+        if(j===3 && (variation&4)){y*=.68;x*=.85;z=-.79;}
+        if(j===4 && (variation&1)){x*=.82;y*=.72;z+=.06;}
+        deck.push({x:x*mirror,y,z,radius,cut:j===3});
+      }
+      const figure=(sky+Math.floor(id/4))%4;
+      reserve.forEach(([x,y,z],wing)=>deck.push({
+        x:x*side,y:figure%2?-y:y,z,radius:.126,wing,side,leg,figure,
+      }));
+      deck.push({x:.12*side,y:.04,z:-.235,radius:.142},inlet);
+    }
+  };
+  route.build(seed);
+  return route;
+}

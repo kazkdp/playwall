@@ -96,6 +96,8 @@ export function path(parent,uniforms){
     }
   }
   return s=>{
+    mesh.visible=!s.run?.ended;
+    if(!mesh.visible)return;
     if(s.rush.active){
       const n=s.rush.visible-1;
       geometry.setDrawRange(0,n*steps*6);
