@@ -1,14 +1,11 @@
 import * as T from 'three';
-import { createJellies, createPip, roomHalf } from './jellies/index.js';
+import { createJellies } from './jellies/index.js';
 import { tops } from './jellies/play.js';
 import { gloss, pool, PAT } from './art.js';
-import { RADIUS } from './pendulum.js';
+import { RADIUS } from './shots.js';
 import { BACK, FRONT } from './stage.js';
 
-// The knockdown crew: Bumbo, Wiggle and Pip sit on perch blocks, and a jelly
-// knocked down to the counter (or off it) is out. One room-space hitchhiker
-// sometimes rides the ball into the living room. A level seats one to three
-// heroes. Everything is built once; nothing is allocated after create().
+// Bumbo, Wiggle and Pip sit on perch blocks until knocked down.
 export const JELLY_HITSTOP = .045;
 // A jelly that is left standing snacks on spilled food and puffs up, to at
 // most GROW_CAP times its starting size. Out jellies melt away in OUT_TIME.
@@ -66,32 +63,9 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit }) {
   }
   const hat = trio.groups[0].children.find(o => o !== trio.groups[0].children[0] && !o.isMesh);
 
-  // The hitchhiker rides the ball through the glass: a recessed half under
-  // the portal stencil and an unstenciled room half, both clipped at z = 0.
-  const rider = createPip({ small: true });
-  rider.root.name = 'Hitchhiker';
-  rider.root.visible = false;
-  root.add(rider.root);
-  const riderBody = rider.root.children[0].children[0];
-  riderBody.material.uniforms.uGlass.value = glass;
-  const riderNear = new T.Mesh(riderBody.geometry, roomHalf(riderBody.material));
-  riderNear.name = 'HitchhikerRoom';
-  riderBody.add(riderNear);
-  const hitch = { active: false, size: .13, press: 0, x: 0, y: 0, z: 0, voice: 0 };
-  const riderLimbs = [];
-  rider.root.traverse(o => {
-    if (o.isMesh && o.geometry.type === 'SphereGeometry') { o.visible = false; riderLimbs.push(o); }
-  });
-  const riderOpts = { pull: new T.Vector3(), press: 0, turn: 0, lean: 0, run: false, hug: true, smile: 0, gaze: 0 };
-
   const sphere = new T.SphereGeometry(1, 14, 10);
   const recessedLimbs = pool(root, sphere, gloss(mood, glass, { vertexColors: false }), 32);
-  const roomLimbs = pool(root, sphere.clone(), gloss(mood, glass, { recessed: false, clipSide: 'near', vertexColors: false }), 8);
-  const riderFar = pool(root, sphere.clone(), gloss(mood, glass, { clipSide: 'far', vertexColors: false }), 8);
   recessedLimbs.mesh.name = 'JellyLimbs';
-  roomLimbs.mesh.name = 'HitchhikerLimbs';
-  riderFar.mesh.name = 'HitchhikerLimbsRecessed';
-  const riderColor = new T.Color().setRGB(1, .546, .068, T.SRGBColorSpace);
 
   // Persistent ensemble input: pressed contacts and cues.
   const hits = [0, 1, 2].map(() => ({ depth: 0, dx: 0, y: .5, z: .3, down: false, points: EMPTY,
@@ -100,9 +74,9 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit }) {
   const cue = { focus: -1, surprise: -1, squash: -1, jump: -1, dance: false, cheer: 0, rainbow: 0, hatArc: 0 };
   const input = { pressed, cue, tips: EMPTY };
 
-  let time = 0, hatArc = 0, cheering = 0, hitchCool = 6, splatCool = 0, poke = 0;
-  let captured = null, grabX = 0, grabY = 0, grabZ = 0, knocked = 0, splats = 0, eatenTotal = 0;
-  const filtered = [], m4 = new T.Matrix4();
+  let time = 0, hatArc = 0, cheering = 0, splatCool = 0;
+  let knocked = 0, splats = 0, eatenTotal = 0;
+  const m4 = new T.Matrix4();
   const stats = {
     get knocked() { return knocked; }, get splats() { return splats; }, get eaten() { return eatenTotal; },
   };
@@ -157,7 +131,7 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit }) {
 
   // Wrecking ball vs jelly: a dent, then off it goes. The boss takes two.
   function strike(j, p) {
-    const s = scaleOf(j), speed = Math.hypot(p.vx, p.vz);
+    const s = scaleOf(j), speed = Math.min(4, Math.hypot(p.vx, p.vz));
     j.cool = .45;
     j.pokeX = (p.x - j.x) / s;
     j.pokeY = Math.max(.1, (p.y - floor - j.y) / s);
@@ -176,27 +150,6 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit }) {
     const k = (p.meteor ? 1.3 : 1) / Math.max(.6, j.size * 3);
     launchOff(j, (p.vx * .7 + (j.x - p.x) * 3) * k, 1.3 + .3 * speed * k,
       Math.max(-4, Math.min(1.2, p.vz * .75 * k)));
-    if (!hitch.active && hitchCool <= 0 && p.phase === 'out') attachHitch();
-  }
-
-  function attachHitch() {
-    hitch.active = true;
-    rider.root.visible = true;
-    hitch.press = 0;
-    hitchCool = 24;
-    audio.voice('wait', .11, 4);
-    emit('hitch', hitch);
-  }
-  function detachHitch(punt) {
-    if (!hitch.active) return;
-    hitch.active = false;
-    rider.root.visible = false;
-    captured = null;
-    if (punt) {
-      fx.burst(hitch, 18, 1, GOO[2], PAT.jello, 1.1);
-      audio.voice('whee', .11, 3);
-      emit('punt', hitch);
-    }
   }
 
   function edible(b) {
@@ -344,7 +297,7 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit }) {
     const k = scaleOf(j);
     const node = j.node;
     // A perched jelly trembles while the ball is being pulled back.
-    const fear = STANDING[j.mode] && p.phase === 'held' ? p.prog : 0;
+    const fear = STANDING[j.mode] && p.phase === 'out' ? 1 : 0;
     const shiver = fear * .06 * Math.sin(time * 41 + j.kind);
     node.position.set(j.x, floor + j.y, j.z);
     node.rotation.set(0, j.heading, shiver);
@@ -369,67 +322,10 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit }) {
       recessedLimbs.putMatrix(m4, limbColor, PAT.jello);
     }
     recessedLimbs.flush();
-    roomLimbs.clear(); riderFar.clear();
-    if (hitch.active) {
-      for (let i = 0; i < riderLimbs.length; i++) {
-        m4.multiplyMatrices(glass, riderLimbs[i].matrixWorld);
-        const z = m4.elements[14];
-        if (z > -.15) roomLimbs.putMatrix(m4, riderColor, PAT.jello);
-        if (z < .15) riderFar.putMatrix(m4, riderColor, PAT.jello);
-      }
-    }
-    roomLimbs.flush(); riderFar.flush();
-  }
-
-  function ride(p, dt, touches, hands, glassZ) {
-    const j = hitch, k = j.size / MINI_TOP;
-    j.x = p.x; j.y = p.y + RADIUS * .78; j.z = p.z;
-    rider.root.position.set(p.x, p.y + RADIUS * .78 - p.weightDip, p.z);
-    rider.root.rotation.set(-.2 + .1 * Math.sin(time * 6), Math.atan2(-p.vx, 1) * .3, .25 * Math.sin(time * 5));
-    rider.root.scale.setScalar(k);
-    // Poke and squish with bare fingers, or pinch the crown and pull taffy.
-    let press = 0, surprise = 0;
-    const headY = p.y + RADIUS * .78 + j.size * .85;
-    for (let i = 0; i < touches.length; i++) {
-      const t = touches[i];
-      const tx = t.x, ty = t.y, tz = (t.d ?? t.z) - glassZ;
-      if (!Number.isFinite(tx + ty + tz)) continue;
-      const cy = p.y + RADIUS * .78 + j.size * .45;
-      const d = Math.hypot(tx - p.x, ty - cy, tz - p.z);
-      if (d < j.size * .65) {
-        press = Math.max(press, Math.min(1, (j.size * .65 - d) / (j.size * .35)));
-        surprise = 1;
-      }
-      let pinching = false;
-      for (let h = 0; h < hands.length; h++) {
-        const hand = hands[h];
-        if (hand.id === t.id) pinching = hand.active || (hand.shape?.pinch ?? 0) > .7;
-      }
-      if (!captured && pinching && Math.hypot(tx - p.x, ty - headY, tz - p.z) < .07) {
-        captured = t.id; grabX = tx; grabY = ty; grabZ = tz;
-        audio.voice('eep', j.size, 3);
-      }
-      if (captured === t.id) {
-        if (!pinching) { captured = null; j.press = .8; audio.voice('bloop', j.size, 3); continue; }
-        riderOpts.pull.set((tx - grabX) / k, (ty - grabY) / k, (tz - grabZ) / k).clampScalar(-.7, .9);
-        surprise = 1;
-      }
-    }
-    if (!captured) riderOpts.pull.multiplyScalar(Math.exp(-14 * dt));
-    if (press > .2 && poke <= 0) { audio.voice('squeak', j.size, 3); poke = .35; }
-    j.press = Math.max(0, j.press - dt * 3);
-    riderOpts.press = Math.max(press, j.press);
-    riderOpts.smile = .6 + .4 * Math.sin(time * 11);
-    rider.update(dt, riderOpts);
-    riderBody.material.uniforms.surprise.value = Math.max(surprise, .6);
-    riderBody.material.uniforms.roundVowel.value = 1;
-    // A hard swing back into the portal punts the hitchhiker home.
-    if (p.phase === 'out' && p.z < -.3 && Math.hypot(p.vx, p.vz) > 1.2) detachHitch(true);
   }
 
   const state = {
-    heroes, hitch, stats,
-    get captured() { return captured; },
+    heroes, stats,
     get standing() {
       let n = 0;
       for (let i = 0; i < 3; i++) if (heroes[i].active && !heroes[i].out) n++;
@@ -437,10 +333,9 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit }) {
     },
   };
   return {
-    state, attachHitch,
+    state,
     // Seat a level's crew on their perch blocks. They drop in one by one.
     setup(crew, blocks, delay = 0) {
-      detachHitch(false);
       for (let i = 0; i < 3; i++) hide(heroes[i]);
       for (let i = 0; i < crew.length; i++) {
         const c = crew[i], j = heroes[c.kind];
@@ -459,16 +354,7 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit }) {
         j.node.visible = false;
       }
     },
-    // Keep a pinched hitchhiker's hand away from the ball's grab logic.
-    filter(hands) {
-      filtered.length = 0;
-      for (let i = 0; i < hands.length; i++) if (hands[i].id !== captured) filtered.push(hands[i]);
-      return filtered;
-    },
-    // Swept ball contact during the physics step. Returns the hitstop.
     collide(prev, p) {
-      // A slow docking ball only nudges past; real swings strike.
-      if ((p.phase !== 'out' && p.phase !== 'return') || p.vx * p.vx + p.vz * p.vz < 1.44) return 0;
       let freeze = 0;
       for (let a = 0; a < 3; a++) {
         const j = heroes[a];
@@ -478,17 +364,15 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit }) {
         for (let s = 0; s <= 2 && !hit; s++) {
           const u = s / 2;
           const bx = prev.x + (p.x - prev.x) * u, by = prev.y + (p.y - prev.y) * u, bz = prev.z + (p.z - prev.z) * u;
-          const dx = (bx - j.x) / (r + RADIUS), dy = (by - cy) / (h * .5 + RADIUS), dz = (bz - j.z) / (r * .88 + RADIUS);
+          const dx = (bx - j.x) / (r + (p.radius ?? RADIUS)), dy = (by - cy) / (h * .5 + (p.radius ?? RADIUS)), dz = (bz - j.z) / (r * .88 + (p.radius ?? RADIUS));
           hit = dx * dx + dy * dy + dz * dz < 1;
         }
         if (!hit) continue;
         strike(j, p);
         if (p.phase === 'out' && !freeze) {
           freeze = JELLY_HITSTOP;
-          p.vz *= .92;
         }
       }
-      if (freeze && hitch.active && p.phase === 'out') detachHitch(true);
       return freeze;
     },
     // A fizzy soda geyser, gong boom or meteor shock throws nearby jellies.
@@ -502,21 +386,7 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit }) {
         launchOff(j, 1.8 * k * dx / n, 1.6 + 2 * k, 1.8 * k * dz / n - .3);
       }
     },
-    // Rescue: the leftovers teeter, and every perched jelly loses its footing.
-    shake() {
-      let any = false;
-      for (let a = 0; a < 3; a++) {
-        const j = heroes[a];
-        if (!j.active || j.out || (j.mode !== 'perch' && j.mode !== 'munch')) continue;
-        // Tumble clear of the ledge, all the way down to the counter.
-        const side = j.x > 0 || (j.x === 0 && a % 2) ? 1 : -1;
-        launchOff(j, side * (1.1 + .4 * j.perch.hx), 1.3, -.2);
-        j.slip = true;
-        any = true;
-      }
-      return any;
-    },
-    // A swing that knocked nobody out: the survivors cheer and snack.
+    // Surviving jellies can snack on fallen food between shots.
     taunt(blocks) {
       cheering = 1.2;
       let any = false;
@@ -528,9 +398,9 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit }) {
       }
       return any;
     },
-    update(dt, t, p, scene, touches, hands, glassZ) {
+    update(dt, t, p, scene) {
       time = t;
-      poke -= dt; hitchCool -= dt; splatCool -= dt;
+      splatCool -= dt;
       hatArc = Math.max(0, hatArc - dt * .9);
       cue.hatArc = Math.min(1, hatArc * 1.5);
       cue.surprise = -1;
@@ -568,9 +438,7 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit }) {
       trio.update(dt, input);
       if (hat && hatArc > 0) hat.position.y += 2.4 * Math.sin(Math.PI * Math.min(1, 1 - hatArc));
       for (let i = 0; i < 3; i++) if (heroes[i].active) pose(heroes[i], dt, p);
-      if (hitch.active) ride(p, dt, touches, hands, glassZ);
       for (let i = 0; i < 3; i++) holders[i].updateMatrixWorld(true);
-      if (hitch.active) rider.root.updateMatrixWorld(true);
       pushLimbs();
     },
     shadows(marks) {

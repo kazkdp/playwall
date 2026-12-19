@@ -24,7 +24,6 @@ export const PAT = {
 const vertexShader = `
   attribute float pattern;
   uniform mat4 uGlass;
-  uniform float uRimY;
   varying vec3 vPos, vN, vLocal, vLocalN, vColor, vEye;
   varying float vPat;
   varying vec2 vGlass;
@@ -54,15 +53,12 @@ const vertexShader = `
     vN = normalize(mat3(uGlass) * mat3(modelMatrix) * nrm);
     vEye = (uGlass * vec4(cameraPosition, 1.)).xyz;
     vGlass = glass.yz;
-    #ifdef CLIP_RIM
-      vGlass.x = (vGlass.x - uRimY) * vEye.z + (uRimY - vEye.y) * vGlass.y;
-    #endif
     gl_Position = projectionMatrix * viewMatrix * world;
   }`;
 
 const fragmentShader = `
-  uniform vec3 uSky, uGround, uSun, uRim, uZenith, uHorizon, uCoat;
-  uniform float uNight, uTime, uFlash, uCoatK;
+  uniform vec3 uSky, uGround, uSun, uRim, uZenith, uHorizon;
+  uniform float uNight, uTime;
   varying vec3 vPos, vN, vLocal, vLocalN, vColor, vEye;
   varying float vPat;
   varying vec2 vGlass;
@@ -80,14 +76,15 @@ const fragmentShader = `
   void main() {
     #if defined(CLIP_NEAR)
       if (vGlass.y < 0.) discard;
-    #elif defined(CLIP_RIM)
-      if (vGlass.y < 0. || vGlass.x > 0.) discard;
     #elif defined(CLIP_FAR)
       if (vGlass.y >= 0.) discard;
     #endif
     float pat = floor(vPat + .5);
     vec3 N = normalize(vN), V = normalize(vEye - vPos);
     vec3 c = vColor, P = vLocal, Nl = vLocalN;
+    #ifdef ORB
+      c = vec3(.94,.39,.046);
+    #endif
     float spec = .55, shine = 60., glow = 0., metal = 0., sheen = 0.;
     float ang = atan(P.z, P.x);
     if (pat > 21.5 && pat < 22.5) {
@@ -249,8 +246,17 @@ const fragmentShader = `
     col += vec3(.9) * spec * .35 * exp(-abs(R.y - .55) * 18.) * smoothstep(-.4, .2, R.z);
     col += uRim * fres * (.35 + sheen);
     col += c * glow;
-    col += uCoat * uCoatK * (.35 + 1.2 * fres);
-    col += vec3(3., 1.63, .27) * fres * uFlash;
+    #ifdef ORB
+      // Spin four luminous inlays through the polished gold shell.
+      vec3 q = normalize(P);
+      float d = min(min(abs(q.x), abs(q.y)), min(abs(q.z), abs(dot(q, vec3(.57735)))));
+      float aa = min(.055, fwidth(d));
+      float groove = 1. - smoothstep(.078, .105 + aa, d);
+      float band = 1. - smoothstep(.032, .058 + aa, d);
+      vec3 neon = mix(vColor * 1.55, vec3(1., .99, .87), 1. - smoothstep(.002, .032, d));
+      col = mix(col, vec3(.026,.017,.044), groove);
+      col = mix(col, neon, band) + vColor * fres * .55;
+    #endif
     gl_FragColor = vec4(col, 1.);
     #include <colorspace_fragment>
   }`;
@@ -258,21 +264,18 @@ const fragmentShader = `
 const IDENTITY = new T.Matrix4();
 // One shader family. mood supplies the shared light uniforms; glass is the
 // pod's inverse root matrix, shared by reference with every material.
-export function gloss(mood, glass, { recessed = true, clipSide = null, rim = 0,
-  transparent = false, vertexColors = true, coat = null, flash = null } = {}) {
+export function gloss(mood, glass, { recessed = true, clipSide = null,
+  transparent = false, vertexColors = true } = {}) {
   const u = mood.uniforms;
   const m = new T.ShaderMaterial({
     vertexShader, fragmentShader, vertexColors, transparent, depthWrite: !transparent,
     uniforms: {
       uSky: u.uSky, uGround: u.uGround, uSun: u.uSun, uRim: u.uRim, uZenith: u.uZenith,
       uHorizon: u.uHorizon, uNight: u.uNight, uTime: u.uTime,
-      uGlass: { value: glass ?? IDENTITY }, uRimY: { value: rim },
-      uFlash: flash ?? { value: 0 },
-      uCoat: coat?.color ?? { value: new T.Color(0) }, uCoatK: coat?.k ?? { value: 0 },
+      uGlass: { value: glass ?? IDENTITY },
     },
   });
   if (clipSide === 'near') m.defines.CLIP_NEAR = '';
-  else if (clipSide === 'rim') m.defines.CLIP_RIM = '';
   else if (clipSide === 'far') m.defines.CLIP_FAR = '';
   return recessed ? windowed(m) : m;
 }

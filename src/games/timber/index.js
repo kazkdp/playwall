@@ -43,34 +43,36 @@ export default {
     }
     g.fillStyle = '#fff09a'; g.fillRect(.6, .3, .08, .045);
     g.fillStyle = '#ff2a4a'; g.beginPath(); g.arc(.55, .32, .035, 0, 2 * Math.PI); g.fill();
-    // The brass wrecking ball swings in on its chain.
-    g.translate(.27, -.05);
-    g.rotate(-.35);
-    g.strokeStyle = '#34323f';
-    g.lineWidth = .028;
-    for (let i = 0; i < 4; i++) {
-      g.beginPath(); g.ellipse(0, i * .11, .028, .06, 0, 0, 2 * Math.PI); g.stroke();
-    }
-    g.translate(0, .6);
+    // A streak from the edge leads the eye to the incoming ball.
+    g.translate(.3, .48);
+    g.rotate(.26);
+    g.fillStyle = '#23efff';
+    g.beginPath(); g.moveTo(-.36, 0); g.lineTo(0, -.09); g.lineTo(0, .09); g.fill();
+    g.strokeStyle = '#492844';
+    g.lineWidth = .018;
+    g.scale(.78, .78);
     const gold = g.createRadialGradient(-.08, -.1, .02, -.05, -.08, .3);
     gold.addColorStop(0, '#fffabb'); gold.addColorStop(.49, '#ffbf33'); gold.addColorStop(1, '#b14916');
     g.fillStyle = gold;
     g.beginPath(); g.arc(0, 0, .2, 0, 2 * Math.PI); g.fill(); g.stroke();
-    g.fillStyle = '#34323f'; g.fillRect(-.21, -.012, .42, .05);
+    g.fillStyle = '#0bdfee'; g.fillRect(-.2, -.018, .4, .036);
+    g.fillStyle = '#e3ffff'; g.fillRect(-.2, -.007, .4, .014);
     g.restore();
   },
   preview: {
     back: counter,
     build(group, { r, depth }) {
-      const hook = new Group(), iron = toy(0x34323b), brass = toy(0xffbc32, .3);
-      const chain = new Mesh(new CylinderGeometry(r * .03, r * .03, r * .73, 8), iron);
-      const ball = new Mesh(new IcosahedronGeometry(r * .26, 2), brass);
-      const band = new Mesh(new TorusGeometry(r * .25, r * .03, 6, 20), iron);
-      chain.position.y = -.35 * r;
-      ball.position.y = band.position.y = -.84 * r;
+      const shot = new Group(), glow = toy(0x21f7ff), brass = toy(0xffbc32, .3);
+      glow.emissive.setHex(0x009baa);
+      const ball = new Mesh(new IcosahedronGeometry(r * .135, 2), brass);
+      const band = new Mesh(new TorusGeometry(r * .134, r * .014, 6, 20), glow);
       band.rotation.x = Math.PI / 2;
-      hook.position.set(-.1 * r, .66 * r, depth * .62);
-      hook.add(chain, ball, band);
+      ball.add(band);
+      const trail = new Mesh(new CylinderGeometry(r * .055, 0, r * .3, 8), glow);
+      trail.position.x = -.24 * r;
+      trail.rotation.z = -Math.PI / 2;
+      shot.rotation.z = .26;
+      shot.add(ball, trail);
       const stack = new InstancedMesh(new CylinderGeometry(.5, .5, 1, 18), toy(0xffffff, .35), 7);
       stack.geometry.addEventListener('dispose', () => stack.dispose());
       const pose = new Object3D(), c = new Color();
@@ -95,9 +97,12 @@ export default {
       const snack = new Group();
       snack.add(stack);
       snack.position.set(.05 * r, -.6 * r, depth * .12);
-      group.add(hook, snack, jelly, eyes);
+      group.add(shot, snack, jelly, eyes);
       return { update(_dt, t) {
-        hook.rotation.z = Math.sin(t * 2.3) * .6;
+        const u = Math.min(1, (t % 1.6) / .9);
+        shot.position.set((-.67 + .64 * u) * r, (-.42 + .17 * u) * r, depth * (.67 - .45 * u));
+        shot.scale.setScalar(Math.max(.001, Math.min(1, u * 8, (1 - u) * 10)));
+        ball.rotation.z = -t * 8;
         snack.rotation.z = .12 * Math.sin(t * 2.3 - .5);
         jelly.scale.y = 1.15 + .08 * Math.sin(t * 5);
         ball.rotation.y = t * .7;

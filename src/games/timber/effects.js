@@ -1,6 +1,5 @@
 import * as T from 'three';
 import { gloss, paint, pool, PAT } from './art.js';
-import { pendulum, launch, step, RADIUS } from './pendulum.js';
 
 const COLORS = [0xffce45, 0xff5fa8, 0xfffac2, 0x21dac5, 0x9b7bff];
 const SIZE = 240;
@@ -8,7 +7,8 @@ const FESTIVAL = [0xffca35, 0x46faff, 0xff5fa8, 0x35ff9e];
 
 // Three instance streams: recessed specks, room specks and recessed rings.
 // Room particles clip at the glass, recessed ones never leave the portal.
-export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
+export function effects(root, floor, halfWidth, height, audio, glass, mood, stains) {
+  const reserve = new T.Vector3(0, -.5 * height + .032, .032);
   const speck = paint();
   speck.add(new T.OctahedronGeometry(.5), 0xffffff, 0, 0, 0);
   const geo = speck.geometry();
@@ -83,83 +83,6 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
     }
   }
 
-  // The sight replays a release into scratch state. The same tangent
-  // impulse, midpoint integration and capsule tests run during play.
-  const ghost = pendulum(halfWidth / .475, 0, 2.4);
-  const prev = new T.Vector3(), hitAt = new T.Vector3();
-  function aim(p, scene, time, eye) {
-    ghost.x = p.x; ghost.y = p.y; ghost.z = p.z;
-    ghost.chain = p.chain; ghost.pivotY = p.pivotY;
-    ghost.mutation = p.mutation;
-    ghost.peakProg = p.peakProg;
-    ghost.overcharged = p.overcharged;
-    launch(ghost, p.heaveX, p.heaveZ, false);
-    let first = null, travel = 0, dots = 0;
-    for (let i = 0; i < 228; i++) {
-      prev.copy(ghost);
-      step(ghost, 1 / 120, eye);
-      if (!first && ghost.z < -.42) {
-        first = scene.firstContact(prev, ghost, RADIUS, i / 120);
-        if (first) hitAt.copy(ghost);
-      }
-      travel += prev.distanceTo(ghost);
-      if (travel >= .098) {
-        travel -= .098;
-        const size = .011 + .007 * p.prog + .003 * Math.sin(dots - time * 9);
-        const big = ++dots % 3 === 0;
-        put(ghost.x, ghost.y, ghost.z, size * (big ? 1.6 : 1), size, size * (big ? 1.6 : 1),
-          big && p.overcharged ? 0xff9115 : 0xffdb62);
-      }
-      if (ghost.phase !== 'out') break;
-    }
-    if (first) {
-      // A target ring stands where the ball will strike, at strike height,
-      // so raising the ball visibly moves the hit up the tower.
-      const t = .11 + .012 * Math.sin(time * 10);
-      rings.put(hitAt.x, hitAt.y, Math.max(hitAt.z, first.z + first.hz + .01), t, t, t, 0xffffff);
-      rings.put(hitAt.x, hitAt.y, Math.max(hitAt.z, first.z + first.hz + .01), .7 * t, .7 * t, t, 0xff5fa8);
-      const r = Math.min(.18, Math.max(.10, first.hx + .036)) + .009 * Math.sin(time * 8);
-      rings.put(first.x, floor + .006, first.z, r, r, r, 0xffffff, Math.PI / 2);
-      rings.put(first.x, floor + .007, first.z, .86 * r, .86 * r, r, 0xff8ad8, Math.PI / 2);
-    }
-  }
-
-  const shackle = new T.Vector3();
-  let strain = 0;
-  function grip(p, pads, dt, time) {
-    const k = p.prog;
-    for (let i = 0; i < pads.length; i++) {
-      const a = pads[i];
-      if (!a.held) continue;
-      const dx = p.x - a.x, dy = p.y - a.y, dz = p.z - a.z;
-      const d = Math.hypot(dx, dy, dz);
-      const r = .034 + .013 * k + .004 * Math.sin(time * 22);
-      for (let j = 0; j < 10; j++) {
-        const t = j * .628 + time * .6;
-        put(a.x + r * Math.cos(t), a.y + r * Math.sin(t), a.z, .006, .006, .006, 0xffe8ac);
-      }
-      const length = Math.max(.03, Math.min(.09, d - RADIUS));
-      for (let j = 0; j < 6; j++) {
-        const u = (j + (time * 6) % 1) / 6 * length / Math.max(.01, d);
-        const size = (.006 + .007 * k) * (1 - .08 * j);
-        put(a.x + dx * u, a.y + dy * u, a.z + dz * u, size, size, size, 0xffdf79);
-      }
-    }
-    strain += dt * (12 + k * 28);
-    while (strain >= 1) {
-      strain--;
-      burst(shackle, 1, .26 + .47 * k, 0xffd84a);
-    }
-  }
-
-  function snap(p, pads) {
-    burst(shackle, 18, .86, 0xffd84a);
-    for (let i = 0; i < pads.length; i++) {
-      if (pads[i].released) burst(pads[i], 11, .64, p.meteor ? 0xff7512 : 0xffe98c);
-    }
-    ring(p, (.24 + .11) * (1 + .3 * p.peakProg), 0xffda49);
-  }
-
   function ring(b, radius, color = 0xffda49) {
     const r = waves[wave++ % waves.length];
     r.x = b.x; r.y = b.y; r.z = Math.min(-.02, b.z + .08); r.age = 0; r.radius = radius; r.color = color;
@@ -173,7 +96,7 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
   }
   return {
     splat,
-    dust, shackle, snap, burst, billow, ring,
+    dust, burst, billow, ring,
     get fired() { return fired; },
     reset() {
       stains.reset();
@@ -218,7 +141,7 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
         a.color = 0xff4a1a;
       }
     },
-    update(dt, time, p, scene, night, encore, pads, eye) {
+    update(dt, time, scene, night, encore) {
       const blocks = scene.blocks;
       bits.clear(); rings.clear();
       festival(time, encore);
@@ -231,27 +154,6 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
             -1.5 + .8 * Math.cos(a * .9 + i), d, d, d, FESTIVAL[i % 4], 0, 0, 0, null, PAT.sprinkle);
         }
       }
-      if (p.overcharged) {
-        for (let i = 0; i < 28; i++) {
-          const a = time * 9 + i * 2.4, h = .11 * Math.sin(i * 5 + time * 4);
-          const r = Math.sqrt(.154 ** 2 - h * h), z = p.z + r * Math.cos(a);
-          const d = .012 + .007 * Math.sin(i + time * 49);
-          put(p.x + r * Math.sin(a), p.y + h, z, d * 2.4, d, d, i % 2 ? 0xff7512 : 0xffdc3b, 0, a);
-        }
-      }
-      if (p.phase === 'out' && (p.meteor || p.rhythmStreak >= 3)) {
-        const n = p.meteor ? 34 : 21;
-        for (let i = 0; i < n; i++) {
-          const u = (i + time * 80) % n / n, a = i * 2.4, r = .144 * (1 - u);
-          const z = p.z + .09 + u * (p.meteor ? .55 : .34), d = .026 * (1 - u);
-          put(p.x + r * Math.sin(a) - p.vx * u * .065, p.y + r * Math.cos(a),
-            z, d, d, d * 3.5, p.meteor && i % 2 ? 0xff6a18 : 0xffd44d);
-        }
-      }
-      if (p.phase === 'held') {
-        grip(p, pads, dt, time);
-        aim(p, scene, time, eye);
-      } else strain = 0;
       for (let i = 0; i < trails.length; i++) {
         const s = trails[i];
         if (s.age >= .56) continue;
@@ -259,7 +161,7 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
         for (let j = 0; j < 8; j++) {
           const u = (s.age - .019 * j) / .42;
           if (u <= 0 || u >= 1) continue;
-          const target = p;
+          const target = reserve;
           const z = s.z + (target.z - s.z) * u;
           const k = .032 - .003 * j, lift = Math.sin(Math.PI * u);
           put(s.x + (target.x - s.x) * u + lift * .09 * Math.cos(i + 6 * u),

@@ -1,66 +1,42 @@
 import { Group, Matrix4, Vector3 } from 'three';
-import { pendulum, protect, step, winch, award, rebound, spin, RADIUS } from './pendulum.js';
+import { magazine, advance, SHOTS } from './shots.js';
+import { flight } from './flight.js';
 import { controls } from './hands.js';
-import { collapse, HITSTOP, FIZZ } from './collapse.js';
+import { collapse, FIZZ } from './collapse.js';
 import { level, stars, LEVELS } from './levels.js';
 import { progress } from './progress.js';
 import { stage } from './stage.js';
 import { snacks, stains, landing, BUILD } from './food.js';
-import { crane } from './crane.js';
 import { jellies } from './cast.js';
 import { effects } from './effects.js';
-import { foley } from './audio.js';
+import { foley, palmAudio } from './audio.js';
 import { handPunch } from './hand-punch.js';
 import { disposeArt } from './art.js';
 import { moods } from './moods.js';
 import { board } from './board.js';
 
-// KNOCKDOWN: every level seats one to three jellies on a snack structure.
-// Knock them all down to win; fewer swings earn more stars. There is no
-// failing: if a few swings in a row knock nobody down, the leftovers teeter.
-export const WIN_TIME = 3.1, BOSS_WIN_TIME = 4.4, STALE_LIMIT = 3;
-
-// Sweeps still wake every piece. Only the first contact freezes the swing.
-export function impact(p, speed, event, scene) {
-  if (p.impactCooldown > 0) return 0;
-  const primary = !p.hit;
-  p.hit = true;
-  p.impactCooldown = .09;
-  // A wrecking ball is heavy: food barely slows it.
-  p.vz *= primary ? .95 : .97;
-  spin(p, p.vx || -p.x || 1);
-  event('impact', p, primary ? speed : speed * .85, primary);
-  if (!primary) return 0;
-  if (p.meteor || p.rhythmStreak >= 3) {
-    const range = p.meteor ? .95 : .55;
-    scene.blast(p, range, p.meteor ? 4.8 : 3.3);
-    event('shock', p, range);
-  }
-  return p.meteor ? .055 : HITSTOP;
-}
+export const WIN_TIME = 3.1, BOSS_WIN_TIME = 4.4;
 
 const SPLASH = { syrup: 0xc8641c, strawberry: 0xff2a4a, tomato: 0xff3b2a, ketchup: 0xff2020,
   mustard: 0xffd400, scoop: 0xffb3d9, jello: 0x3dff8a, frosting: 0xff9ee0, cherry: 0xff1744, butter: 0xfff09a };
 
 export default {
-  create({ PW, PH, group, room, head, world, storage }) {
+  create({ PW, PH, group, room, head, world, storage, listener }) {
     const root = new Group();
     root.name = 'SnackSmash';
     root.position.z = room?.glassZ ?? 0;
     group.add(root);
     const eye = new Vector3(0, 0, 1.2);
-    function track() {
-      if (head) {
-        head.getWorldPosition(eye);
-        root.worldToLocal(eye);
-        if (!Number.isFinite(eye.x + eye.y + eye.z)) eye.set(0, 0, 1.2);
-      }
+    if (head) {
+      head.getWorldPosition(eye);
+      root.worldToLocal(eye);
+      if (!Number.isFinite(eye.y)) eye.y = 0;
     }
-    track();
     // Calibrate once. Leaning over the counter must not move the scenery.
-    const p = pendulum(PW, eye.y, PH), baseEyeY = p.baseEyeY;
+    const baseEyeY = Math.max(-PH * .1, Math.min(eye.y, PH * .22, PH * .5 - .53));
     const floor = baseEyeY - .52, half = PW * .475;
-    protect(p, eye);
+    const ammo = magazine();
+    let p = ammo.balls[0];
     const hands = controls(root.position.z);
     const record = progress(storage);
     let n = record.data.level;
@@ -72,8 +48,9 @@ export default {
     stage(root, PW, PH, floor, mood, glass);
     const marks = stains(root, floor, mood, glass);
     const draw = snacks(root, floor, mood, glass, marks);
-    const fx = effects(root, floor, half, audio, glass, mood, marks);
-    const rig = crane(root, PH, p, mood, glass);
+    const fx = effects(root, floor, half, PH, audio, glass, mood, marks);
+    const drawFlight = flight(root, PH, mood, glass);
+    const launchSound = palmAudio(root, listener);
     const plaque = board(root, PW, PH, mood, glass);
     let disposed = false;
 
@@ -83,20 +60,18 @@ export default {
         fx.ring(j, .3, 0xff5fa8);
         // The last jelly down gets a beat of slow motion.
         if (cast.state.standing === 0) { slowMo = .35; audio.play('cheer'); }
-      } else if (type === 'bonk') { audio.play('impact', 5); rig.recoil(); }
+      } else if (type === 'bonk') { audio.play('impact', 5); }
       else if (type === 'eat') fx.burst(b, 8, .5, b.color, 0, .8);
       else if (type === 'splat') audio.play('gasp');
-      else if (type === 'punt') audio.play('whee', 3);
     }
     const cast = jellies(root, { PW, floor, glass, mood, audio, fx, emit: castEvent });
 
     function event(type, block, value, primary) {
       if (type === 'wake') return;
-      if (type === 'pickup') award(p, block.kind);
-      if (type === 'pop') { rig.recoil(); cast.blast(block, FIZZ); }
+      if (type === 'pickup') ammo.award(block.kind);
+      if (type === 'pop') { cast.blast(block, FIZZ); }
       if (type === 'gong') cast.blast(block, .7);
       if (type === 'shock') cast.blast(block, value);
-      if (type === 'boing') rig.boing();
       if (type === 'clatter' && SPLASH[block.food]) fx.splat(block.x, block.z, .09, SPLASH[block.food]);
       if (type === 'boing' || type === 'spin') audio.play('giggle');
       audio.play(type, value, block.kind);
@@ -114,9 +89,7 @@ export default {
     let info = null, scene = null, times = null;
     let slowMo = 0, fxTime = 0, age = 0, freeze = 0, landed = 0, winAt = -1, earned = 0;
     let started = false, time = 0;
-    // A stale swing knocks nobody down; three in a row and the stack teeters.
-    let swinging = false, outAtLaunch = 0, stale = 0, teeters = 0;
-    let ratchet = 0, cradled = false, clicks = 0;
+    let retry = 0, reacting = false;
     const prev = new Vector3();
     const warmMaterials = [cutout.material];
     const seen = new Set();
@@ -132,11 +105,10 @@ export default {
       fx.reset();
       plaque.hide();
       mood.set(info.mood);
-      if (p.phase === 'out' || p.phase === 'held') winch(p);
-      p.swingsOnFortress = 0;
-      p.mutation = null; p.charges = 0; p.pending = null;
+      ammo.reset();
+      p = ammo.balls[0];
       winAt = -1;
-      swinging = false; stale = 0; earned = 0;
+      retry = earned = 0; reacting = false;
       age = slowMo = freeze = landed = 0;
       if (started) audio.play('level');
     }
@@ -144,7 +116,7 @@ export default {
 
     function victory() {
       winAt = 0;
-      earned = stars(p.swingsOnFortress, info.par);
+      earned = stars(SHOTS - ammo.remaining, info.par);
       record.finish(n, earned);
       plaque.win(earned);
       fx.celebrate(earned === 3);
@@ -153,13 +125,15 @@ export default {
     }
 
     const state = {
-      ball: p, baseEyeY, floor,
+      balls: ammo.balls, baseEyeY, floor,
+      get ball() { return p; },
+      get shotsRemaining() { return ammo.remaining; },
       get mood() { return mood.name; },
       get level() { return n; },
       get name() { return info.name; },
       get par() { return info.par; },
       get boss() { return info.boss; },
-      get swings() { return p.swingsOnFortress; },
+      get shotsFired() { return SHOTS - ammo.remaining; },
       get standing() { return cast.state.standing; },
       get stars() { return earned; },
       get total() { return record.total; },
@@ -175,16 +149,19 @@ export default {
       get rebuilding() { return age < BUILD; },
       get hitstop() { return freeze; },
       get stains() { return marks.count; },
-      get teeters() { return teeters; },
-      get clicks() { return clicks; },
-      get chain() { return rig.chain; },
       // Dev and test hook: jump to a level.
       play(k) { begin(Math.max(0, k | 0)); },
     };
 
+    function canFire() {
+      return age >= BUILD && ammo.remaining > 0 && winAt < 0 && cast.state.standing > 0;
+    }
+    function fire(origin, mega) {
+      p = ammo.launch(origin, mega, scene.blocks);
+      reacting = true;
+      launchSound.play(p.origin, mega);
+    }
     function simulate(dt) {
-      // Keep the real-time hand mask, clearance, effects and sound live
-      // throughout hitstop. Never skip the last segment at the back stop.
       while (dt > 1e-7) {
         if (freeze > 0) {
           const pause = Math.min(freeze, dt);
@@ -194,28 +171,10 @@ export default {
         }
         const h = Math.min(dt, 1 / 120);
         dt -= h;
-        const forward = p.phase === 'out', power = p.mutation, vx = p.vx, vz = p.vz;
-        prev.set(p.x, p.y, p.z);
-        if (p.phase !== 'held') step(p, h, eye);
-        // Jellies are squishy: the ball dents them and ploughs on.
-        const squish = cast.collide(prev, p);
-        if (squish) freeze = squish;
         if (age < BUILD) continue;
-        if (forward) {
-          const hit = scene.sweep(prev, p, RADIUS, vx, vz, power);
-          if (hit & 1) {
-            if (!p.hit) rig.recoil(p.meteor);
-            freeze = Math.max(freeze, impact(p, -vz, event, scene));
-          }
-          if (hit & 2) {
-            // Rock candy: clonk, and the ball swings straight back.
-            rebound(p, prev.x, prev.z);
-            rig.recoil();
-            audio.play('rock');
-            fx.event('rock', p);
-            freeze = Math.max(freeze, .03);
-          }
-          if (freeze) continue;
+        for (let i = 0; i < SHOTS; i++) {
+          const ball = ammo.balls[i];
+          if (ball.phase === 'out') freeze = Math.max(freeze, advance(ball, h, prev, scene, cast, event));
         }
         scene.step(h);
       }
@@ -230,69 +189,18 @@ export default {
         if (!started) {
           started = true;
           room?.setPortal?.(false);
-          audio.update(0, 0);
+          audio.update();
+          launchSound.start();
           audio.play('level');
         }
         time += dt;
-        track();
         cutout.update();
-        const charged = p.overcharged;
-        const action = hands.update(p, cast.filter(tracked), dt, eye, age < BUILD);
-        // No haptics in VR, so the pull is felt through ear and eye: one
-        // ratchet click per tenth of the pull, each with a gleam on the ball.
-        if (p.phase === 'held') {
-          const notch = Math.floor(p.prog * 10);
-          if (notch > ratchet) {
-            ratchet = notch;
-            clicks++;
-            audio.play('ratchet', notch);
-            p.flash = Math.max(p.flash, .3 + .04 * notch);
-            rig.tick(notch);
-          } else if (notch < ratchet - 1) ratchet = notch;
-        } else ratchet = 0;
-        if (action === 'release') {
-          rig.slack(.006 + .006 * p.peakProg);
-          audio.play('snap', p.peakProg, p.meteor);
-          fx.snap(p, hands.pads);
-        } else if (action) audio.play(action);
-        if (action === 'nudge') audio.play('giggle');
-        if (!charged && p.overcharged) {
-          audio.play('charge');
-          audio.play('gasp');
-        }
-        if (action === 'clang') audio.play('rhythm', p.rhythmStreak);
-        // Count each swing's knockouts. A swing that knocks nobody down
-        // lets the survivors snack and cheer; three in a row and the
-        // leftovers teeter, so a child is never stuck.
-        const flying = p.phase === 'out' || p.phase === 'return';
-        const knocked = cast.state.stats.knocked;
-        if (flying && !swinging && winAt < 0 && age >= BUILD) { swinging = true; outAtLaunch = knocked; }
-        else if (!flying && swinging) {
-          swinging = false;
-          if (winAt < 0 && cast.state.standing > 0) {
-            if (knocked > outAtLaunch) stale = 0;
-            else {
-              stale++;
-              if (stale >= STALE_LIMIT || p.swingsOnFortress >= info.par + 6) {
-                scene.topple();
-                cast.shake();
-                teeters++;
-                stale = 0;
-                audio.play('ooh');
-              } else {
-                cast.taunt(scene.blocks);
-                audio.play('giggle');
-              }
-            }
-          }
-        }
+        hands.update(tracked, dt, canFire(), fire);
         if (age < BUILD) {
-          const rush = p.phase === 'out';
-          age = Math.min(BUILD, age + dt * (rush ? BUILD / .08 : 1));
+          age = Math.min(BUILD, age + dt);
           // Ascending plop as each layer lands.
           let down = 0;
           for (let i = 0; i < times.length; i++) if (times[i] <= age) down++;
-          if (rush) landed = down;
           for (; landed < down; landed++) if (landed % 2 === 0) audio.play('build', landed >> 1);
         } else age += dt;
         // Consume real time on both sides of the slow-motion boundary.
@@ -301,37 +209,41 @@ export default {
         const physicsDt = dt - .55 * slowed;
         fxTime += physicsDt;
         simulate(Math.min(.08, physicsDt));
+        let flying = false;
+        for (let i = 0; i < SHOTS; i++) flying ||= ammo.balls[i].phase === 'out';
+        if (!flying && reacting) {
+          reacting = false;
+          if (ammo.remaining && cast.state.standing) cast.taunt(scene.blocks);
+        }
         if (winAt >= 0) {
           winAt += dt;
-          if (winAt >= (info.boss ? BOSS_WIN_TIME : WIN_TIME) && p.phase !== 'out' && p.phase !== 'held') begin(n + 1);
+          if (winAt >= (info.boss ? BOSS_WIN_TIME : WIN_TIME) && !flying) begin(n + 1);
         } else if (age >= BUILD && cast.state.standing === 0) victory();
-        protect(p, eye);
-        if (p.cradled && !cradled) {
-          // The swing's momentum lands in the cradle: clunk, chain whip.
-          audio.play('dock', p.dockSpeed);
-          rig.slack(.004 + .006 * Math.min(1.5, p.dockSpeed));
+        else if (!ammo.remaining && !flying) {
+          retry += physicsDt;
+          if (retry >= 2) begin(n);
         }
-        cradled = p.cradled;
         mood.update(dt);
-        audio.update(dt, p.prog);
+        audio.update();
         root.updateWorldMatrix(true, false);
         glass.copy(root.matrixWorld).invert();
         marks.begin(dt);
         fx.dust.clear();
-        rig.update(dt, time, fx.shackle);
-        draw(scene.blocks, times, Math.min(age, BUILD + 1), time, p.phase === 'held' ? p.prog : 0);
-        cast.update(physicsDt, fxTime, p, scene, touches, tracked, root.position.z);
+        drawFlight(dt, time, ammo, hands, scene, canFire());
+        draw(scene.blocks, times, Math.min(age, BUILD + 1), time, 0);
+        cast.update(physicsDt, fxTime, p, scene);
         cast.shadows(marks);
         marks.flush();
         plaque.draw(n, winAt >= 0 ? earned : 0, record.total);
         plaque.update(dt, time, audio);
-        fx.update(physicsDt, fxTime, p, scene, mood.night, info.boss && winAt >= 0 ? winAt : -1, hands.pads, eye);
+        fx.update(physicsDt, fxTime, scene, mood.night, info.boss && winAt >= 0 ? winAt : -1);
       },
       dispose() {
         if (disposed) return;
         disposed = true;
         record.flush();
         cutout.dispose();
+        launchSound.dispose();
         audio.dispose();
         plaque.dispose();
         disposeArt(root);
