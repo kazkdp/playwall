@@ -1,134 +1,197 @@
-// PlaySystem supplies the IWSDK palm, normal, curl, controller ray and select
-// edge. Crystal Rush measures a push in glass space, without a grab target.
-const SAMPLES = 6, HISTORY = .12, COOLDOWN = .14, SYNC = .145;
+import { hold, launch, winch, nudge, HOME, CATCH } from './pendulum.js';
 
-function tracker() {
-  return {
-    x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: -1, seen: false, open: false,
-    times: new Float64Array(SAMPLES), depths: new Float64Array(SAMPLES), cursor: 0,
-    armed: true, fired: false, last: -Infinity, buzz: null,
-  };
+// PlaySystem supplies palms (including curl and normal) beyond the SDK
+// pinch radius, controller grip points and an optional WebXR buzz callback.
+const WINDOW = .080, SAMPLES = 16;
+function sample() {
+  return { seen: false, tracked: false, held: false,
+    pinched: false, cupped: false, curl: 0, cradle: false, spent: false, brushed: false, open: false,
+    pinch: false, facing: false, released: false, buzz: null,
+    x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, d: 0, speed: 0,
+    times: new Float64Array(SAMPLES), speeds: new Float64Array(SAMPLES), cursor: 0,
+    startX: 0, startY: 0, startZ: 0, dwell: 0, grace: 0 };
 }
 
-function velocity(a, now) {
-  const i = a.cursor++ % SAMPLES;
-  a.times[i] = now;
-  a.depths[i] = a.z;
-  // Walk backwards to the oldest valid sample in the 120 ms window.
-  let first = i;
-  for (let k = 1; k < Math.min(a.cursor, SAMPLES); k++) {
-    const j = (i + SAMPLES - k) % SAMPLES;
-    if (now - a.times[j] > HISTORY) break;
-    first = j;
+function releaseVz(a, now) {
+  let forward = a.vz;
+  for (let i = 0; i < Math.min(SAMPLES, a.cursor); i++) {
+    if (now - a.times[i] <= WINDOW) forward = Math.min(forward, a.speeds[i]);
   }
-  const span = now - a.times[first];
-  return span < .014 ? 0 : (a.z - a.depths[first]) / span;
+  return forward;
 }
 
-function reset(a) {
-  a.cursor = 0;
-  a.armed = true;
-  a.last = -Infinity;
-}
-
-// Same aim scoring and forward bias as Crystal Rush. Only standing snacks
-// have magnetism. A miss outside the cone keeps the player's original ray.
-export function aim(out, origin, blocks, mega = false) {
-  let { nx, ny, nz } = origin;
-  if (nz > -.35) { nx *= .4; ny *= .4; nz = -.92; }
-  const length = Math.hypot(nx, ny, nz) || 1;
-  nx /= length; ny /= length; nz /= length;
-  let best = -Infinity, target = null;
-  for (let i = 0; i < blocks.length; i++) {
-    const b = blocks[i];
-    if (b.kind === 'rock' || b.awake || b.gone || b.delay || b.z >= origin.z - .05) continue;
-    const dx = b.x - origin.x, dy = b.y - origin.y, dz = b.z - origin.z;
-    const distance = Math.hypot(dx, dy, dz);
-    if (distance < .158 || distance > 19.5) continue;
-    const dot = (dx * nx + dy * ny + dz * nz) / distance;
-    if (dot < .68) continue;
-    const score = 2.4 * dot + .55 / (1 + distance * .22);
-    if (score > best) { target = b; best = score; }
-  }
-  if (target) {
-    const dx = target.x - origin.x, dy = target.y - origin.y, dz = target.z - origin.z;
-    const blend = mega ? .72 : .80, k = blend / Math.hypot(dx, dy, dz);
-    nx = nx * (1 - blend) + dx * k;
-    ny = ny * (1 - blend) + dy * k;
-    nz = nz * (1 - blend) + dz * k;
-    // Help a downward-pointing palm catch a thin snack. Limit the extra
-    // correction at the target plane so distant misses still fly past.
-    const t = dz / nz;
-    const x = nx * t, y = ny * t;
-    const ax = Math.max(dx - target.hx, Math.min(dx + target.hx, x)) - x;
-    const ay = Math.max(dy - target.hy, Math.min(dy + target.hy, y)) - y;
-    const scale = .12 / Math.max(.12, Math.hypot(ax, ay));
-    nx += ax * scale / t;
-    ny += ay * scale / t;
-  }
-  out.set(nx, ny, nz).normalize();
-  return target;
+function clear(a) {
+  a.held = a.pinched = a.cupped = false;
+  a.dwell = a.grace = a.cursor = 0;
 }
 
 export function controls(glassZ) {
-  const left = tracker(), right = tracker(), pair = tracker();
-  let now = 0, lastMega = -Infinity;
+  const pads = [sample(), sample()];
+  let now = 0, firstRelease = -Infinity, nextClick = 0, spread = 0;
+  function pulse(k, ms) {
+    for (let i = 0; i < 2; i++) {
+      const a = pads[i];
+      if (a.seen && (a.held || a.released)) a.buzz?.(k, ms);
+    }
+  }
   return {
-    left, right,
-    update(hands, dt, ready, fire) {
+    pads,
+    update(p, hands, dt, head, rebuilding = false) {
       now += dt;
-      left.seen = right.seen = left.fired = right.fired = false;
+      const alpha = 1 - Math.exp(-24 * dt);
+      const returning = p.phase === 'return' && p.z >= CATCH;
+      const available = returning || p.phase === 'held' || (!rebuilding && p.phase === 'rest');
+      let strike = null, brush = null, candidates = 0;
+      for (let i = 0; i < 2; i++) {
+        const a = pads[i];
+        a.seen = a.released = false;
+        if (!available) clear(a);
+      }
       for (let i = 0; i < hands.length; i++) {
-        const h = hands[i], a = h.id === 'left' ? left : right;
-        if (a.seen) continue;
-        const palm = h.shape?.palm, n = h.shape?.normal, point = palm || h;
-        if (h.hand && (!palm || !n || !Number.isFinite(h.shape.curl))) continue;
-        if (!Number.isFinite(point.x + point.y + point.z)) continue;
-        const z = point.z - glassZ;
-        if (dt > .08 || (a.cursor && Math.hypot(point.x - a.x, point.y - a.y, z - a.z) > .16)) reset(a);
-        a.x = point.x; a.y = point.y; a.z = z;
+        const h = hands[i], shape = h.shape;
+        const a = pads[h.id === 'left' ? 0 : 1], q = h.hand ? shape?.palm : h;
+        if (!q || !Number.isFinite(q.x + q.y + q.z) || a.seen) continue;
+        const z = q.z - glassZ, dx = q.x - a.x, dy = q.y - a.y, dz = z - a.z;
+        const valid = a.tracked && dt > 0 && dt < .08 && Math.hypot(dx, dy, dz) < .16;
+        if (a.tracked && !valid && a.held) continue;
+        // Require consistent motion either side of the sample. A single
+        // tracking spike must never be interpreted as a punch.
+        const moving = valid && a.vx * dx + a.vz * dz > .0005;
+        a.vx = valid ? a.vx + alpha * (dx / dt - a.vx) : 0;
+        a.vy = valid ? a.vy + alpha * (dy / dt - a.vy) : 0;
+        a.vz = valid ? a.vz + alpha * (dz / dt - a.vz) : 0;
+        a.seen = a.tracked = true;
         a.buzz = h.buzz;
-        let push = false;
-        if (palm && n) {
-          if (!Number.isFinite(n.x + n.y + n.z)) continue;
-          const nx = n.x * .72, ny = n.y * .72, nz = n.z < -.15 ? n.z * .72 - .28 : -.95;
-          const length = Math.hypot(nx, ny, nz);
-          a.nx = nx / length; a.ny = ny / length; a.nz = nz / length;
-          a.open = h.shape.curl < .35;
-          const vz = velocity(a, now);
-          if (vz > -.22) a.armed = true;
-          push = a.open && a.armed && vz < -.58;
-          if (push) a.armed = false;
-        } else {
-          a.cursor = 0;
-          a.nx = h.dir?.x ?? 0; a.ny = h.dir?.y ?? 0; a.nz = h.dir?.z ?? -1;
-          if (!Number.isFinite(a.nx + a.ny + a.nz)) continue;
-          a.open = true;
-          push = a.open && h.start;
+        a.x = q.x; a.y = q.y; a.z = z;
+        a.speed = Math.hypot(a.vx, a.vy, a.vz);
+        const d = a.d = Math.hypot(a.x - p.x, a.y - p.y, z - p.z);
+        a.pinch = h.active || shape?.pinch > (a.pinched ? .43 : .72);
+        a.curl = shape?.curl ?? 1;
+        a.open = h.hand && a.curl < .55;
+        const normal = shape?.normal;
+        a.facing = !normal || normal.y > .25 ||
+          normal.x * (p.x - a.x) + normal.z * (p.z - z) > .035;
+        if (d > .34 || a.pinch) a.spent = false;
+        if (d > .255) a.brushed = false;
+        if (!available || (!a.held && a.spent)) {
+          clear(a);
+          continue;
         }
-        a.seen = true;
-        a.fired = ready && push && now - a.last >= COOLDOWN;
+        if (!a.held && !a.pinch && p.phase !== 'held') {
+          const horizontal = Math.hypot(a.vx, a.vz);
+          if (moving && d <= .30 && horizontal > 1.05 && a.vz < .35 &&
+              (p.x - a.x) * a.vx + (p.z - z) * a.vz > 0) strike = a;
+          if (p.phase === 'rest' && !a.brushed && d <= .22 && a.speed >= .18 &&
+              a.speed <= 1.05 && (!a.open || !a.facing || a.speed >= .95)) brush = a;
+        }
+        if (a.held || (d <= .30 && (a.open || a.pinch))) candidates++;
       }
-      if (!left.seen) reset(left);
-      if (!right.seen) reset(right);
-      if (!ready) return;
-      if (!left.fired && !right.fired) return;
-      if (left.fired) left.last = now;
-      if (right.fired) right.last = now;
-      // Synchronized palms share one heavier ball and one ammo slot.
-      const mega = left.seen && right.seen && now - left.last <= SYNC &&
-        now - right.last <= SYNC && now - lastMega > .26;
-      let origin = left.fired ? left : right;
-      if (mega) {
-        lastMega = now;
-        pair.x = (left.x + right.x) / 2; pair.y = (left.y + right.y) / 2; pair.z = (left.z + right.z) / 2;
-        pair.nx = (left.nx + right.nx) / 2; pair.ny = (left.ny + right.ny) / 2; pair.nz = (left.nz + right.nz) / 2;
-        origin = pair;
+      if (strike) {
+        launch(p, strike.vx, strike.vz, true);
+        return 'clang';
       }
-      fire(origin, mega);
-      if (mega) { left.buzz?.(.55, 60); right.buzz?.(.55, 60); }
-      else origin.buzz?.(.28, 35);
-      return;
+
+      let count = 0, releases = 0, x = 0, pull = 0, raise = 0, vx = 0, vz = 0;
+      let heave = false, lost = false, aimingX = 0, aimingZ = 0;
+      for (let i = 0; i < 2; i++) {
+        const a = pads[i];
+        if (!a.seen) {
+          lost ||= a.held;
+          clear(a);
+          a.tracked = a.spent = a.brushed = false;
+          a.buzz = null;
+          continue;
+        }
+        if (!available || (!a.held && a.spent)) continue;
+        if (!a.held) {
+          a.dwell = a.open && a.d <= .26 && a.speed < .95 ? a.dwell + dt : 0;
+          const pair = candidates === 2 && a.d <= .30 && (a.open || a.pinch);
+          if (!pair && !(a.pinch && a.d <= .26) && a.dwell < .035 - 1e-8) continue;
+          a.held = true;
+          a.pinched = a.pinch;
+          a.cradle = a.facing;
+          a.cupped = a.curl > .26;
+          a.startX = a.x - (p.phase === 'held' ? p.anchorX : p.x);
+          a.startZ = a.z - (p.phase === 'held' ? p.anchorZ - HOME : p.z - HOME);
+          // Height is relative to the grab, so re-grabbing keeps the winch.
+          a.startY = a.y - (p.lift || 0);
+        } else {
+          if (a.pinch) a.pinched = true;
+          a.cupped ||= a.curl > .26;
+          a.grace = a.open && (!a.cradle || a.facing) ? 0 : a.grace + dt;
+          const opened = (a.cupped && a.curl < .12) || a.grace >= .10 - 1e-8;
+          if (a.pinched ? !a.pinch : opened) {
+            a.released = a.spent = true;
+            releases++;
+            vx += a.vx; vz += releaseVz(a, now);
+            clear(a);
+            continue;
+          }
+        }
+        const slot = a.cursor++ % SAMPLES;
+        a.times[slot] = now;
+        a.speeds[slot] = a.vz;
+        x += a.x - a.startX;
+        pull += a.z - a.startZ;
+        raise += a.y - a.startY;
+        aimingX += a.vx;
+        aimingZ += releaseVz(a, now);
+        count++;
+        // An explicit grip stays attached through a forward sweep.
+        if (!a.pinched && a.vz < -.75) heave = true;
+      }
+      // A flat-handed cradle can open by separating the palms, even if
+      // neither hand curled. Parallel lateral pulls leave the span intact.
+      if (count === 2) {
+        const span = Math.abs(pads[0].x - pads[1].x);
+        if (p.heldHands !== 2) spread = span;
+        else if (span > spread + .16 && pads[0].open && pads[1].open &&
+            !pads[0].pinched && !pads[1].pinched) heave = true;
+      }
+      if (p.phase !== 'held' || count === 2 || lost) firstRelease = -Infinity;
+      if (count === 1 && releases && p.overcharged) firstRelease = now;
+      if (lost || (count === 1 && now - firstRelease > WINDOW + 1e-8)) {
+        p.overcharged = false;
+        p.peakProg = Math.min(p.peakProg, .72);
+      }
+      if (p.phase === 'held' && (heave || (!count && releases))) {
+        if (now - firstRelease > WINDOW + 1e-8 && p.heldHands === 1) {
+          p.overcharged = false;
+          p.peakProg = Math.min(.72, p.peakProg);
+        }
+        launch(p, (vx + aimingX) / (count + releases), (vz + aimingZ) / (count + releases), false);
+        pulse(1, 95);
+        pads[0].released ||= pads[0].held;
+        pads[1].released ||= pads[1].held;
+        clear(pads[0]); clear(pads[1]);
+        return 'release';
+      }
+      if (count) {
+        const lock = count > p.heldHands;
+        hold(p, x / count, pull / count, dt, head, count, raise / count);
+        p.heaveX = aimingX / count;
+        p.heaveZ = aimingZ / count;
+        if (lock) {
+          pulse(.45, 45);
+          nextClick = now + 1 / 14;
+          return 'lock';
+        }
+        if (p.prog > .25 && now >= nextClick) {
+          pulse(.18 + p.prog * .45, 22);
+          nextClick = now + 1 / 14;
+        }
+      } else if (p.phase === 'held') {
+        winch(p);
+      } else if (brush) {
+        brush.brushed = true;
+        if (Math.hypot(brush.vx, brush.vz) < .06) {
+          const dx = p.x - brush.x, dz = p.z - brush.z;
+          const scale = .6 * Math.abs(brush.vy) / Math.max(.04, Math.hypot(dx, dz));
+          nudge(p, dx * scale, (dx || dz ? dz : -.04) * scale);
+        } else nudge(p, brush.vx, brush.vz);
+        return 'nudge';
+      }
+      return '';
     },
   };
 }

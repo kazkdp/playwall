@@ -1,4 +1,3 @@
-import { PositionalAudio } from 'three';
 import { audioOut } from '../kit.js';
 
 const SCALES = [
@@ -16,7 +15,7 @@ const FINALE = [0, 2, 3, 5, 4, 6, 7, 8, 5, 3, 2, 4, 5, 7, 8, 10];
 const CHORD = [261.63, 523.25, 196, 392];
 
 // Jelly fundamentals and two formants at normal size, by character:
-// Bumbo bass, Wiggle goofy mid, Pip squeaky treble.
+// Bumbo bass, Wiggle goofy mid, Pip squeaky treble, mini Pips, hitchhiker.
 const JELLY = [[118, 560, 950], [196, 700, 1400], [294, 820, 1900], [370, 900, 2250], [392, 950, 2400]];
 
 // Voices scale inversely with live body height: 15 cm is a 2.1x helium
@@ -34,8 +33,9 @@ export function pitch(index, degree) {
 // A fixed bank on the wall's shared output. After the first update, even
 // long cascades only schedule AudioParams on existing voices.
 export function foley(mood, output = audioOut) {
-  let ctx, bus, breeze;
-  let armed = false;
+  let ctx, bus, breeze, root, fifth, filter, strain;
+  let armed = false, sounding = false, wind = 0, loose = false;
+  const whip = [];
   const tones = [], noise = [], metal = [], melody = [], vocals = [], chatter = [];
   function start() {
     armed = true;
@@ -90,6 +90,30 @@ export function foley(mood, output = audioOut) {
     for (let i = 0; i < 2; i++) vocals.push(voice('vowel'));
     for (let i = 0; i < 2; i++) vocals.push(voice('harmony'));
     for (let i = 0; i < 4; i++) chatter.push(voice('vowel'));
+    // Release whoosh: a bandpassed rush that falls, not a hiss that climbs.
+    whip.push(voice('noise'));
+    whip[0].filter.Q.value = 1.1;
+    // The heavy pull is a low groan two octaves under the key, never a
+    // whine: a soft triangle pair through a lowpass that stays under 700 Hz.
+    root = ctx.createOscillator();
+    fifth = ctx.createOscillator();
+    root.type = 'triangle';
+    fifth.type = 'sine';
+    root.detune.value = -6;
+    fifth.detune.value = 5;
+    root.frequency.value = pitch(mood.index, 0) / 4;
+    fifth.frequency.value = root.frequency.value * 1.5;
+    filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.Q.value = .9;
+    filter.frequency.value = 240;
+    strain = ctx.createGain();
+    strain.gain.value = 0;
+    filter.connect(strain).connect(bus);
+    root.connect(filter);
+    fifth.connect(filter);
+    root.start();
+    fifth.start();
     breeze = voice('noise');
     breeze.freq.value = 460;
     breeze.filter.Q.value = .66;
@@ -223,6 +247,15 @@ export function foley(mood, output = audioOut) {
     }
   }
 
+  function silence() {
+    if (!sounding) return;
+    const now = ctx.currentTime, gain = strain.gain;
+    gain.cancelScheduledValues(now);
+    gain.setValueAtTime(gain.value, now);
+    gain.linearRampToValueAtTime(0, now + .03);
+    sounding = false;
+  }
+
   function play(event, value = 0, kind) {
     if (!ctx) return;
     const key = mood.index;
@@ -272,6 +305,52 @@ export function foley(mood, output = audioOut) {
           syllable(v, i, ctx.currentTime + 1.49, .76, .05, root, .22);
         }
         break;
+      case 'ratchet': {
+        // One wooden-and-iron click per notch of pull, climbing the scale.
+        const f = pitch(key, Math.min(9, value)) / 2;
+        note(tones, f, f * .62, .085, .06);
+        note(noise, 900 + 60 * value, 380, .05, .028);
+        break;
+      }
+      case 'dock':
+        // The ball drops into its magnetic cradle: a soft heavy clunk.
+        note(tones, 150, 62, .16 * Math.max(.3, Math.min(1, value)), .2);
+        note(noise, 620, 220, .06 * Math.max(.3, Math.min(1, value)), .07);
+        break;
+      case 'lock':
+        note(metal, 198, 115, .30, .16);
+        note(noise, 2600, 950, .18, .052);
+        note(tones, pitch(key, 8), pitch(key, 8), .14, .36, .021);
+        break;
+      case 'charge':
+        note(metal, pitch(key, 5), pitch(key, 5), .18, .38);
+        note(tones, pitch(key, 5) * 1.5, pitch(key, 5) * 1.5, .13, .45, .026);
+        break;
+      case 'snap':
+        silence();
+        // VWOOMP: a deep thump, a falling rush of air and a chain rattle.
+        note(tones, 96, 38, .26 + .3 * value, .34);
+        note(whip, 1500, 260, .1 + .14 * value, .42, 0, .03);
+        for (let i = 0; i < 3; i++) note(noise, 1100 - 180 * i, 520, .05, .05, .03 + i * .045);
+        if (kind) {
+          for (let i = 0; i < 4; i++) {
+            const freq = pitch(key, 5 + i * 2);
+            note(tones, freq, freq, .114, .51, i * .04);
+            note(tones, freq * 2.01, freq * 2, .043, .23, i * .04);
+          }
+        }
+        break;
+      case 'rhythm': {
+        const f = pitch(key, Math.min(8, value));
+        note(tones, 182, 52, .34, .19);
+        note(metal, f, f, .16, .21);
+        note(tones, f * 2, f * 2, .079, .14, .08);
+        break;
+      }
+      case 'nudge':
+        note(metal, 494, 472, .048, .26);
+        note(tones, 1056, 1033, .034, .15);
+        break;
       case 'boing':
         note(tones, 116 + value * 25, 676, .21, .21);
         note(tones, 405, 99, .092, .17, .025);
@@ -311,6 +390,10 @@ export function foley(mood, output = audioOut) {
         note(tones, 279, 274, .14, 1.5);
         note(tones, 522, 511, .09, 1.1);
         break;
+      case 'clang':
+        note(metal, 445, 373, .24, .67);
+        note(tones, 198, 74, .23, .14);
+        break;
       case 'fuse': note(noise, 3100, 6900, .14, .24, 0, .16); break;
       case 'pop':
         note(noise, 1600, 510, .31, .19);
@@ -334,91 +417,40 @@ export function foley(mood, output = audioOut) {
   return {
     play,
     voice(type, size, kind) { if (ctx) speak(type, size, kind); },
-    update() {
+    update(dt, prog, speed = 0, slack = 0) {
       if (!armed) start();
+      if (!ctx) return;
+      // Air rush swells at the bottom and fades as the ball climbs.
+      const motion = Math.min(1, speed / 4);
+      if (Math.abs(motion - wind) > .025 || (!motion && wind)) {
+        wind = motion;
+        breeze.freq.setTargetAtTime(460 + 710 * motion, ctx.currentTime, .045);
+        breeze.amp.gain.setTargetAtTime(.012 + .15 * motion * motion, ctx.currentTime, .055);
+      }
+      // Two links ticking together as the slack is taken back up.
+      if (slack > .004) loose = true;
+      if (loose && slack < .0025) {
+        loose = false;
+        note(metal, 760, 490, .034 + motion * .045, .095);
+        note(metal, 1140, 770, .024 + motion * .026, .068, .035);
+      }
+      if (prog <= .01) { silence(); return; }
+      const now = ctx.currentTime, hz = pitch(mood.index, 0) / 4;
+      if (!sounding) strain.gain.cancelScheduledValues(now);
+      sounding = true;
+      // The groan rises a fourth and opens a little as the chain loads.
+      root.frequency.setTargetAtTime(hz * (1 + prog * .34), now, .06);
+      fifth.frequency.setTargetAtTime(hz * 1.5 * (1 + prog * .34), now, .06);
+      filter.frequency.setTargetAtTime(240 + prog * 420, now, .06);
+      strain.gain.setTargetAtTime(.04 + prog * .1, now, .06);
     },
     dispose() {
       if (!ctx) return;
       tones.forEach(stop); noise.forEach(stop); metal.forEach(stop);
       vocals.forEach(stop); melody.forEach(stop); chatter.forEach(stop);
-      stop(breeze);
-      bus.disconnect();
-      ctx = null;
-    },
-  };
-}
-
-// Crystal Rush's descending palm pop. Keep the short oscillators ready so
-// a rapid second push can sound over the tail without creating audio nodes.
-export function palmAudio(parent, getListener, output = audioOut) {
-  let ctx, bus, source, last = -Infinity, next = 0;
-  const voices = [];
-  function start() {
-    const listener = getListener?.();
-    const out = listener?.context ? null : output();
-    ctx = listener?.context || out?.ctx;
-    if (!ctx) return;
-    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-    bus = ctx.createGain();
-    if (out) {
-      bus.gain.value = .72;
-      bus.connect(out.master);
-    } else {
-      bus.gain.value = .85;
-      source = new PositionalAudio(listener);
-      source.setRefDistance(.55);
-      source.setRolloffFactor(1.1);
-      source.setNodeSource(bus);
-      parent.add(source);
-    }
-    for (const type of ['triangle', 'triangle', 'sawtooth', 'sine']) {
-      const osc = ctx.createOscillator(), amp = ctx.createGain();
-      osc.type = type;
-      amp.gain.value = 0;
-      osc.connect(amp).connect(bus);
-      osc.start();
-      voices.push({ osc, amp });
-    }
-  }
-
-  function pulse(i, now, from, to, sweep, peak, attack, decay) {
-    const { osc, amp } = voices[i];
-    osc.frequency.cancelScheduledValues(now);
-    osc.frequency.setValueAtTime(from, now);
-    osc.frequency.exponentialRampToValueAtTime(to, now + sweep);
-    const gain = amp.gain;
-    gain.cancelScheduledValues(now);
-    gain.setValueAtTime(.0001, now);
-    gain.linearRampToValueAtTime(peak, now + attack);
-    gain.exponentialRampToValueAtTime(.0001, now + decay);
-    gain.linearRampToValueAtTime(0, now + decay + .02);
-  }
-
-  return {
-    start,
-    play(origin, mega) {
-      if (!ctx) return;
-      const now = ctx.currentTime;
-      if (!mega && now - last < .045) return;
-      last = now;
-      source?.position.copy(origin);
-      if (mega) {
-        pulse(2, now, 210 * 1.45, 68, .24, .42, .004, .28);
-        pulse(3, now, 110, 48, .32, .45, .008, .34);
-      } else pulse(next++ % 2, now, 398 * 1.45, 145, .11, .26, .004, .13);
-    },
-    dispose() {
-      if (!ctx) return;
-      for (const { osc, amp } of voices) {
-        osc.stop(); osc.disconnect(); amp.disconnect();
-      }
-      if (source) {
-        source.disconnect();
-        source.panner.disconnect();
-        source.gain.disconnect();
-        source.removeFromParent();
-      }
-      bus.disconnect();
+      stop(whip[0]); stop(breeze);
+      root.stop(); fifth.stop(); root.disconnect(); fifth.disconnect();
+      filter.disconnect(); strain.disconnect(); bus.disconnect();
       ctx = null;
     },
   };

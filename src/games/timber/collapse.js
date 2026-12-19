@@ -70,6 +70,7 @@ export function collapse(layout, halfWidth, floor, emit) {
   const active = new Array(blocks.length), delayed = new Array(blocks.length);
   const contacts = new Array(blocks.length);
   const rotor = blocks.find(b => b.kind === 'rotor');
+  let lastRock = null;
   const rocks = blocks.filter(b => b.kind === 'rock');
   const localA = { x: 0, y: 0, z: 0 }, localB = { ...localA };
   const blade = { ...localA, hx: 0, hy: 0, hz: 0 };
@@ -153,7 +154,7 @@ export function collapse(layout, halfWidth, floor, emit) {
       }
     } else if (b.kind === 'domino') {
       b.wx = -10; b.wz = -vx; b.wy = 0;
-      b.vz = Math.min(-.52, vz); b.vy = Math.min(.18, vy);
+      b.vz = vz > 0 ? Math.max(.52, vz) : Math.min(-.52, vz); b.vy = Math.min(.18, vy);
       if (quiet > .55) notes = 0;
       quiet = 0;
       emit?.('domino', b, notes++);
@@ -221,11 +222,12 @@ export function collapse(layout, halfWidth, floor, emit) {
   function sweep(a, end, r, vx, vz, power) {
     // Collect the whole contact patch first. A blast from one hit mustn't
     // hide a simultaneous second hit on the same stroke.
-    let hits = 0, rock = 0;
+    lastRock = null;
+    let hits = 0;
     for (let i = 0; i < blocks.length; i++) {
       const b = blocks[i];
       if (!intersects(a, end, r, b, 0)) continue;
-      if (b.kind === 'rock') rock = 2;
+      if (b.kind === 'rock') lastRock ||= b;
       else contacts[hits++] = b;
     }
     for (let i = 0; i < hits; i++) {
@@ -241,7 +243,7 @@ export function collapse(layout, halfWidth, floor, emit) {
         blast(b, .78, 3.9);
       }
     }
-    return (hits > 0 ? 1 : 0) | rock;
+    return (hits > 0 ? 1 : 0) | (lastRock ? 2 : 0);
   }
 
   function knock(a) {
@@ -338,5 +340,5 @@ export function collapse(layout, halfWidth, floor, emit) {
     return any;
   }
 
-  return { blocks, sweep, firstContact, step, blast, reset, topple, get fallen() { return fallen; } };
+  return { blocks, sweep, firstContact, step, blast, reset, topple, get rock() { return lastRock; }, get fallen() { return fallen; } };
 }
