@@ -9,8 +9,8 @@ const layout=[
   [ 0,    0,   -.255, [0,0,-1],        .154],
   [-.06, .03, -.46,  [-.38,.11,-1],   .119],
   [-.34, .04, -.657, [-1.2,.04,-.80], .135],
-  [-.61, .06, -.725, [-1.1,.28,-.73], .123],
-  [-.44, .45, -.84,  [ .76,.32,-.91], .108],
+  [-.61, .06, -.725, [-1.1,.80,-.78], .123],
+  [-.44, .45, -.84,  [ .76,.80,-.91], .108],
   [ .06, .52, -.90,  [1,-.12,-.69],   .108],
   [ .55, .24, -.825, [ .52,-.21,1],   .111],
   [ .54,-.23, -.61,  [-.04,-.17,1],   .115],
@@ -26,17 +26,21 @@ export const bore=.928, rim=1.08, halfDepth=.146;
 export const relayTime=.32, passageTime=.43;
 export const farDepth=.90;
 
-// Both directions share one depth curve through the entire ring course.
-// Its inverse keeps the speed limit in pilot coordinates. At 90 cm of
-// travel the sky is 2.74 m deep.
+// Preserve the launch exactly through ring two. Beyond it the projection
+// eases off instead of multiplying every aiming correction by 5.6.
+// Continue the opening parabola with the same depth and slope at the join.
+const bend=.50, run=bend-.42;
+const join=bend+4.6*run*run/.32, slope=1+4.6*run/.16, easeDepth=.35;
 function stretch(z) {
+  if(z>bend)return join+slope*(z-bend)/(1+easeDepth*(z-bend));
   const x=Math.max(0,z-.42);
-  return z+4.6*(x<.16?x*x/.32:x-.08);
+  return z+4.6*(x*x/.32);
 }
 function unstretch(z) {
   if(z<=.42)return z;
+  if(z>join)return bend+(z-join)/(slope-easeDepth*(z-join));
   const y=z-.42;
-  return .42+(y<.528?2*y/(1+Math.sqrt(1+57.5*y)):(y+.368)/5.6);
+  return .42+2*y/(1+Math.sqrt(1+57.5*y));
 }
 
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));

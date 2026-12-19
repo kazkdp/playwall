@@ -38,12 +38,16 @@ export function protect(p,eye) {
 
 export function playground(width,height,space) {
   const w=width*.5-.073*space.scale,h=height*.5-.073*space.scale;
-  const lip=new Vector3();
+  const lip=new Vector3(), limits=new Vector3();
+  let guard=null;
   function target(pilot,out,area) {
+    limits.setScalar(NaN);
     // Depth belongs to the push. Fold only the excess sideways reach
     // into the opening as Pip approaches it. A wide sweep in the sky
     // must never pull him all the way back out into the room.
-    pilot.z=clamp(pilot.z,-1.04,space.pilotDepth(area.z1-space.glass-.075));
+    const zEnd=clamp(pilot.z,-1.04,space.pilotDepth(area.z1-space.glass-.075));
+    if(zEnd!==pilot.z)limits.z=zEnd;
+    pilot.z=zEnd;
     // Limit the available width instead of scaling the hand offset.
     // Reacquiring at the lip must not apply the correction twice.
     const z=Math.max(0,pilot.z), extra=z*(2+15*z);
@@ -51,8 +55,14 @@ export function playground(width,height,space) {
     pilot.y=clamp(pilot.y,-h-extra,h+extra);
     space.toWorld(pilot,out);
     if(pilot.z<=0)return;
-    out.x=clamp(out.x,area.x0+.065,area.x1-.065);
-    out.y=clamp(out.y,area.floorY+.16,area.ceilY-.09);
+    const x=clamp(out.x,area.x0+.065,area.x1-.065);
+    const y=clamp(out.y,area.floorY+.16,area.ceilY-.09);
+    if(x!==out.x || y!==out.y) {
+      space.toPilot(lip.set(x,y,out.z),lip);
+      if(x!==out.x)limits.x=lip.x;
+      if(y!==out.y)limits.y=lip.y;
+      out.x=x; out.y=y;
+    }
     // Rise gently over scanned tables and couches. Stay clear of the
     // portal itself so a scan update cannot shut off the exit path.
     for(const box of area.obstacles??[]){
@@ -65,13 +75,16 @@ export function playground(width,height,space) {
     }
   }
   function route(pos,aim,out,eye,recalling) {
+    guard=null;
     out.copy(aim);
     // Keep a straight pull in view. Projecting the moving head out of
     // the sphere every frame used to slide it round the viewer even
     // after the hand stopped. A deliberate side sweep still goes past.
     const across=(aim.x-eye.x)**2+(aim.y-eye.y)**2;
-    if(pos.z<eye.z-.035 && aim.z>eye.z-clearance && across<clearance**2)
+    if(pos.z<eye.z-.035 && aim.z>eye.z-clearance && across<clearance**2){
       out.z=Math.min(aim.z,eye.z-Math.sqrt(clearance**2-across));
+      if(out.z<aim.z)guard=space.pilotDepth(out.z-space.glass);
+    }
     if(pos.z>eye.z-.035 && aim.z<eye.z-.035){
       // A straight push from behind can pin Pip to the back of the
       // viewer's safety sphere. Detour only if the path is obstructed.
@@ -95,5 +108,5 @@ export function playground(width,height,space) {
     if(Math.abs(lip.x)>w || Math.abs(lip.y)>h)
       out.set(clamp(lip.x,-w+.008,w-.008),clamp(lip.y,-h+.008,h-.008),space.glass);
   }
-  return {target,route};
+  return {target,route,limits,get guard(){return guard;}};
 }

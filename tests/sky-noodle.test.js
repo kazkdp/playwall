@@ -180,57 +180,104 @@ test('equal pushes and pulls at the pane, slower projected travel deep in the sk
       peak=Math.max(peak,(last-s.pos.z)*hz);
       last=s.pos.z;
     });
-    const stop=s.pos.z;
-    hold(.25);
+    hold(.14);
     assert.ok(peak<5.5,'measure the projected head, not the animation velocity');
-    assert.ok(stop<-1.1 && stop-s.pos.z<.11 && s.pos.distanceTo(s.aim)<.01,
-      'a fast stroke should settle at the head instead of coasting to full depth');
+    const deep=s.pos.clone();
+    assert.ok(deep.z<-1.70 && s.pos.distanceTo(s.aim)<.003);
     assert.equal(s.count,2);
     move(0,0,.267,.5);
     hold(.16);
     assert.ok(s.pilot.length()<.02,'the pull back should remain responsive');
     move(0,0,-.267,1.3); hold(.25);
-    assert.ok(s.pos.z<-2.5,'a steady push must still reach the far arc');
+    assert.ok(deep.distanceTo(s.pos)<.003,'fast and steady full pushes must reach the same point');
   }
 });
 
-test('easing to a stop sheds excess forward and lateral travel without drifting or losing neutral',()=>{
-  for(const hz of [72,90])for(const controller of [false,true]){
-    for(const [depth,dx,dz,time] of [[0,0,-.20,.5],[0,0,-.267,.5],[-.26,-.18,0,.33],[-.26,.16,0,.36]]){
-      const {move,hold,palm,tick,s}=setup({hz,controller});
-      move(0,0,depth,1.5);hold(.4);
-      const origin=palm.clone(), frames=Math.round(time*hz);
+test('the same eased push and left sweep reach the same point and rings at every pace',()=>{
+  for(const hz of [72,90])for(const controller of [false,true])for(const distance of [.20,.267]){
+    let endpoint;
+    for(const seconds of [.5,.75,1.25]){
+      const {palm,tick,s,hold,move}=setup({hz,controller});
+      const z=palm.z,frames=Math.round(seconds*hz);
       for(let i=1;i<=frames;i++){
-        const u=.5-.5*Math.cos(Math.PI*i/frames);
-        palm.x=origin.x+dx*u; palm.z=origin.z+dz*u;
+        palm.z=z-distance*(.5-.5*Math.cos(Math.PI*i/frames));
+        tick();
+      }
+      const stop=s.pos.z;
+      hold(.14);
+      if(distance===.20)assert.ok(stop-s.pos.z<.10);
+      const parked=s.pos.clone();
+      hold(.65);
+      endpoint??=s.pos.clone();
+      assert.ok(parked.distanceTo(s.pos)<.003 && endpoint.distanceTo(s.pos)<.001);
+      assert.equal(s.count,2);
+      if(distance===.20){
+        move(-.17,0,0,.8); hold(.2);
+        assert.equal(s.count,4);
+      } else assert.ok(s.pilot.z<-.88);
+    }
+  }
+});
+
+test('slowing down to aim mid-push preserves the rest of the stroke',()=>{
+  for(const hz of [72,90])for(const controller of [false,true]){
+    const aiming=setup({hz,controller}), steady=setup({hz,controller});
+    steady.move(0,0,-.267,1.13); steady.hold(.5);
+    aiming.move(0,0,-.21,.48);
+    let last=aiming.s.pos.z;
+    aiming.move(0,0,-.057,.65,s=>{
+      assert.ok(s.pos.z<last);
+      last=s.pos.z;
+    });
+    aiming.hold(.5);
+    assert.ok(aiming.s.pos.distanceTo(steady.s.pos)<.001);
+  }
+});
+
+test('eased lateral sweeps at depth stop without drifting or losing neutral',()=>{
+  for(const hz of [72,90])for(const controller of [false,true]){
+    for(const [dx,time] of [[-.18,.33],[.16,.36]]){
+      const {move,hold,palm,tick,s}=setup({hz,controller});
+      move(0,0,-.26,1.5);hold(.4);
+      const x=palm.x, frames=Math.round(time*hz);
+      for(let i=1;i<=frames;i++){
+        palm.x=x+dx*(.5-.5*Math.cos(Math.PI*i/frames));
         tick();
       }
       const stop=s.pos.clone();
-      assert.ok(stop.z<-.85 && (!dx || Math.abs(stop.x)>.78));
+      assert.ok(stop.z<-1.6 && Math.abs(stop.x)>.95);
       hold(.3);
-      assert.ok(s.pos.distanceTo(stop)<.045);
+      assert.ok(s.pos.distanceTo(stop)<.025);
       const parked=s.pos.clone();
       hold(1);
       assert.ok(parked.distanceTo(s.pos)<.001);
-      move(-dx,0,-dz-depth,1.5);hold(.4);
+      move(-dx,0,.26,1.5);hold(.4);
       assert.ok(s.pilot.length()<.02);
     }
   }
 });
 
-test('the same first two centimetres of return work after a short pull or pushing against the guard',()=>{
+test('every frame of the full room return tracks the filtered hand through the glass',()=>{
   for(const hz of [72,90])for(const controller of [false,true]){
-    let baseline;
-    for(const distance of [.10,.20,.267]){
+    for(const distance of [.10,.20,.24,.267]){
       const {move,hold,s}=setup({hz,controller});
       move(0,0,distance,1);hold(.4);
-      const start=s.pos.z;
-      move(0,0,-.02,.25);hold(.4);
-      const retreat=start-s.pos.z;
-      baseline??=retreat;
-      assert.ok(retreat>.04 && Math.abs(retreat-baseline)<.002);
-      move(0,0,.02-distance,1);hold(.4);
-      assert.ok(s.pilot.length()<.02);
+      const start=s.pilot.z, palm=s.palm.z;
+      if(distance>.10)assert.ok(Math.abs(s.pos.distanceTo(s.eye)-clearance)<.002);
+      let crossings=0;
+      // 10 cm/s through the entire stroke, including the old slow section.
+      move(0,0,-distance,distance*10,()=>{
+        const push=palm-s.palm.z;
+        assert.ok(Math.abs(s.pilot.z-(start-3.5*push))<.003);
+        if(s.events.includes('portal')){
+          crossings++;
+          assert.equal(s.portal.direction,-1);
+          assert.ok(push>.13 && push<.15);
+        }
+      });
+      hold(.4);
+      assert.equal(crossings,distance>.10?1:0);
+      assert.ok(distance>.10?s.pilot.z<-.20:s.pilot.length()<.02);
     }
   }
 });
@@ -251,28 +298,85 @@ test('a long straight pull stops in sight and a short push moves away from the v
     move(0,0,-.05,.22);
     assert.ok(s.pos.z<parked.z-.025,'no dead travel at the viewer guard');
     move(0,0,-.16,.8); hold(.3);
-    assert.ok(s.pilot.length()<.02);
+    // Only a hard stop moves neutral. A distant launch allows the full pull.
+    assert.ok(z===1.4?s.pilot.length()<.02:s.pilot.z<-.20);
   }
 });
 
-test('reversing cancels excess push at both the speed limit and the sky boundary',()=>{
+test('reversing at speed keeps neutral and reversing at the sky boundary shifts it',()=>{
   for(const hz of [72,90])for(const [z,push,duration] of [[.8,.267,.5],[1.4,.412,1.3]]){
     const {s,move,hold}=setup({hz,z});
     move(0,0,-push,duration);
     const turn=s.pos.z;
     move(0,0,.075,.2);
-    assert.ok(s.pos.z>turn+.18,'a pull has to bring the head closer');
+    assert.ok(s.pos.z>turn+.17,'a pull has to bring the head closer');
     hold(.4);
     const parked=s.pos.clone();
     hold(1);
     assert.ok(s.pos.distanceTo(parked)<.001);
     move(0,0,push-.075,1.2); hold(.3);
-    assert.ok(s.pilot.length()<.02);
+    assert.ok(push===.267?s.pilot.length()<.02:Math.abs(s.pilot.z-.298)<.004);
     assert.equal(s.count,2);
   }
 });
 
-test('tremor, finger tilt and lost tracking cannot steer or award rings',()=>{
+test('brief hand dropouts and false pinches preserve a moving stroke and its crossings',()=>{
+  for(const hz of [72,90])for(const kind of ['missing','pinch']){
+    const clean=setup({hz}), g=setup({hz}), {s,hand}=g;
+    for(let i=1;i<=hz;i++){
+      clean.palm.z-=.20/hz; g.palm.z-=.20/hz;
+      const gap=i===18 || i===19 || i===45;
+      hand.active=gap && kind==='pinch';
+      const before=s.pos.z;
+      clean.tick();
+      g.tick(gap && kind==='missing'?[]:[hand]);
+      if(gap){
+        assert.ok(s.vel.z<-.1 && s.pos.z<=before);
+        assert.ok(!s.events.includes('ring') && !s.press);
+      }
+      if(i===23)assert.ok(s.pos.z<before-.003,'no clutch delay after a false select');
+    }
+    clean.hold(.4);g.hold(.4);
+    assert.equal(s.count,2);
+    assert.ok(s.pos.distanceTo(clean.s.pos)<.001);
+  }
+});
+
+test('a missing hand cannot carry Pip through a ring or reconnect at a different pose',()=>{
+  for(const hz of [72,90]){
+    const {s,palm,tick,hold}=setup({hz});
+    for(let i=0;i<hz*2 && s.pilot.z>-.252;i++){palm.z-=.002;tick();}
+    assert.ok(s.aim.z<s.hoop.center.z && s.pilot.z<=-.252);
+    assert.equal(s.count,0);
+    tick([]);
+    assert.ok(s.pilot.z>-.255 && s.count===0);
+    const paused=s.pos.clone();
+    palm.z-=.08;
+    hold(.4);
+    assert.ok(s.pos.distanceTo(paused)<.001);
+    assert.equal(s.count,0);
+  }
+});
+
+test('crossing the pane registers once per direction and ignores launch and hovering',()=>{
+  const {s,move,hold}=setup();
+  const directions=[], glass=s.pos.z;
+  function record(){
+    if(!s.events.includes('portal'))return;
+    directions.push(s.portal.direction);
+    assert.ok(Math.abs(s.portal.point.z-glass)<1e-6);
+  }
+  move(0,0,-.06,.35,record);
+  move(0,0,.12,.65,record);
+  move(0,0,-.06,.4,record);
+  hold(.3);
+  for(let i=0;i<6;i++)move(0,0,i%2?.006:-.006,.25,record);
+  move(0,0,-.06,.35,record);
+  assert.deepEqual(directions,[1,-1]);
+  assert.equal(s.count,0);
+});
+
+test('tremor, finger tilt and sustained tracking loss cannot steer or award rings',()=>{
   const g=setup(), s=g.s, initial=s.pos.clone(), x=g.palm.x;
   for(let i=0;i<250;i++){
     g.palm.x=x+.0017*Math.sin(i*.42);
@@ -283,7 +387,10 @@ test('tremor, finger tilt and lost tracking cannot steer or award rings',()=>{
   assert.ok(s.pos.equals(initial));
   g.palm.z-=.075;
   g.tick();
+  const last=s.pos.clone();
+  g.hold(.05,[]);
   const paused=s.pos.clone();
+  assert.ok(last.distanceTo(paused)<.014);
   g.hold(3,[]);
   assert.ok(s.pos.equals(paused) && s.vel.length()===0);
   assert.equal(s.mode,'hover');
@@ -435,8 +542,8 @@ test('two starter rings, a distant arc and four room rings clear the pane in bot
       const gates=a.gates;
       assert.equal(gates.length,12);
       assert.ok(gates.slice(0,2).every(q=>q.center.z<0 && q.center.z>-.54));
-      assert.ok(gates.slice(2,8).every(q=>q.center.z<-1));
-      assert.ok(gates[5].center.z<-2.7);
+      assert.ok(gates.slice(2,8).every(q=>q.center.z<a.glass-.93));
+      assert.ok(Math.abs(gates[5].center.z-a.glass+1.75)<.001);
       assert.ok(gates[9].center.x-gates[11].center.x>Math.min(w*.98,1.15));
       assert.equal(gates.filter(q=>q.center.z>0).length,4);
       for(const g of gates) {
@@ -525,7 +632,7 @@ test('continuous steering takes Pip through all twelve rings in either direction
           });
           assert.equal(s.direction,sign);
         }
-        assert.ok(depth<-2.4 && near>.18 && excursion<.30,JSON.stringify({depth,near,excursion,sign,controller,width,hz}));
+        assert.ok(depth<-1.64 && near>.18 && excursion<.30,JSON.stringify({depth,near,excursion,sign,controller,width,hz}));
         assert.equal(s.lap,1);
         assert.equal(s.count,0);
         assert.ok(s.events.length<=1);
@@ -564,7 +671,7 @@ test('Pip keeps one physical scale from the room to the far sky while the spine 
   g.move(0,0,.138,1,inspect);
   g.move(0,0,-.39,2,inspect);
   for(let i=0;i<80;i++){ g.tick(undefined,1.1); inspect(); }
-  assert.ok(smallest<.55 && largest>3);
+  assert.ok(smallest<.55 && largest>2.45);
   assert.ok(s.count>=2 && s.growth>startGrowth+.8);
   group.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});
 });
@@ -684,6 +791,18 @@ test('a straight push reaches both opening rings and a straight pull protects th
   assert.equal(s.count,2);
 });
 
+test('a small reversal leaves both walls after a diagonal push into a room corner',()=>{
+  const area={x0:-.92,x1:.92,z1:1.25,ceilY:.95,floorY:-1.25};
+  for(const hz of [72,90])for(const controller of [false,true]){
+    const {s,move,hold}=setup({hz,controller,area});
+    move(.34,.08,.43,1.1); hold(.4);
+    const stop=s.pos.clone();
+    assert.ok(Math.abs(stop.x-area.x1+.065)<.001 && Math.abs(stop.z-area.z1+.075)<.001);
+    move(-.03,0,-.03,.3); hold(.3);
+    assert.ok(stop.x-s.pos.x>.045 && stop.z-s.pos.z>.08);
+  }
+});
+
 test('room flight honours scanned limits, transforms furniture and recovers into the opening',()=>{
   const box={x0:-.89,x1:1,z1:1.59,ceilY:.86,floorY:-1.2};
   const scan=roomScan(()=>box,{furniture:()=>[{min:[1.24,-.7,.22],max:[1.78,.16,.67]}]});
@@ -730,23 +849,30 @@ test('a straight push from outside the window comes through the opening and a sk
       }
     });
     hold(.5);
-    assert.ok(crossed && s.pos.z < -2.3);
-    move(-sign*.6,0,0,1.8,()=>assert.ok(s.pos.z < -2.2));
+    assert.ok(crossed && s.pilot.z<-.84 && s.pos.z<-1.59);
+    const deep=s.pos.z;
+    move(-sign*.6,0,0,1.8,()=>assert.ok(Math.abs(s.pos.z-deep)<.07));
     assert.ok(sign*s.pilot.x<-.44);
   }
 });
 
 test('reacquire far behind, push back into view and make a small pull without restoring the old offset',()=>{
-  for(const hz of [72,90])for(const controller of [false,true]){
-    const {s,move,hold,palm}=setup({hz,controller});
+  // Include the shoulder detour in the Quest emulator. The target can
+  // brush the viewer guard before the head has come around to the front.
+  for(const hz of [72,90])for(const controller of [false,true])for(const [z,eyeY,offset,gripZ,push,time] of [
+    [.8,.22,[-.30,.14,.42,1.6],.404,.18,1.2],
+    [.772,.24,[-.302,.161,.415,1.7],.459,.185,1.15],
+  ]){
+    const {s,move,hold,palm}=setup({hz,controller,z,eyeY});
     const home=palm.clone();
-    move(-.30,.14,.42,1.6); hold(.55);
+    home.z=gripZ;
+    move(...offset); hold(.55);
     const parked=s.pos.clone();
     assert.ok(parked.z>s.eye.z+.5 && parked.x<-.86);
     hold(.5,[]); palm.copy(home); hold(.45);
     assert.ok(s.pos.distanceTo(parked)<.001);
     const safe=()=>assert.ok(s.pos.distanceTo(s.eye)>=clearance-1e-7);
-    move(0,0,-.18,1.2,safe);
+    move(0,0,-push,time,safe);
     move(0,0,0,.7,safe);
     assert.ok(s.pilot.z<0 && Math.abs(s.pilot.x)<.02 && Math.abs(s.pilot.y)<.02);
     move(0,0,.07,.5,safe); hold(.4);

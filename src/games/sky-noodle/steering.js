@@ -6,18 +6,19 @@ const alpha=(hz,dt)=>1-1/(1+2*Math.PI*hz*dt);
 const finite=p=>p && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z);
 
 export const speedLimit=1.54;
+export const handGrace=.042;
 const depthGain=3.5, returnDepth=.16*depthGain;
 
-// Keep the opening push intact. Past the third ring give the hand
-// more travel per metre of sky, including on the way back. Invert
-// the curve when taking a new neutral so even a deep hover stays put.
+// A single reversible curve, independent of hand speed. Keep the
+// first two gates linear, then spread the distant turn over more reach.
+const taperStart=.50, taper=.21;
 function depth(z) {
-  const x=Math.max(0,-z-.62);
-  return x ? -.62-x/(1+.45*x) : z;
+  const x=-z-taperStart;
+  return x>0 ? -taperStart-x/(1+taper*x) : z;
 }
 function travel(z) {
-  const x=Math.max(0,-z-.62);
-  return x ? -.62-x/(1-.45*x) : z;
+  const x=-z-taperStart;
+  return x>0 ? -taperStart-x/(1-taper*x) : z;
 }
 
 function point(h) {
@@ -68,8 +69,8 @@ function handoff(filtered) {
 export function pilotInput() {
   const last=new Vector3(), palm=new Vector3(), filtered=new Vector3();
   const velocity=new Vector3(), delta=new Vector3();
-  const sample={palm,reset:false,roll:0,id:null,controller:false,down:false,pressed:false,released:false};
-  let source=null,hand=false,normal=0,joints=false,lost=0,down=false;
+  const sample={palm,reset:false,roll:0,id:null,controller:false,down:false,pressed:false,released:false,pending:false,held:0};
+  let source=null,hand=false,normal=0,joints=false,lost=0,down=false,held=0;
   const offer=handoff(filtered);
   return (hands,eye,dt,locked=false)=>{
     let best=-1, owner=null, other=null;
@@ -82,26 +83,44 @@ export function pilotInput() {
         (p.y>eye.y-.52?1:0)+(h.id==='right'?.1:0);
       if(score>best){ best=score; other=h; }
     }
-    const swap=offer(owner,other,eye,dt,locked || down || lost>0);
+    const swap=offer(owner,other,eye,dt,locked || held>0 || lost>0);
     const selected=swap?other:owner??other;
     if(!selected || (!owner && source && lost<.32)){
       lost+=dt;
+      held=0;
       return null;
     }
     const p=point(selected), joint=p!==selected;
     const tilt=selected.shape?.normal?.x;
     const roll=Number.isFinite(tilt)?tilt:0;
-    sample.down=!!(selected.active || selected.start) && !selected.end;
-    // Closing the fingers can move the reported palm sharply. During
-    // a pinch, flight is frozen, so keep the gesture alive, even when
-    // the SDK switches temporarily to the grip pose.
-    sample.reset=lost>0 || source!==selected.id || hand!==!!selected.hand ||
-      (!down && !sample.down && (joint!==joints || last.distanceToSquared(p)>(.082+dt*2.6)**2));
-    lost=0; source=selected.id; hand=!!selected.hand; joints=joint;
+    const selecting=!!(selected.active || selected.start) && !selected.end;
+    const same=source===selected.id && hand===!!selected.hand;
+    const gap=lost>0;
+    const jump=last.distanceToSquared(p);
+    // Keep the original reference across a few missing frames only
+    // for the same, nearby palm. Never join up two different poses.
+    const resume=gap && same && hand && !down && !selecting && !locked &&
+      lost<=handGrace && joint===joints && jump<(.012+1.25*(dt+lost))**2;
+    sample.reset=!same || (gap && !resume) ||
+      (!down && !selecting && (joint!==joints || jump>(.082+dt*2.6)**2));
+    if(resume)dt+=lost;
+    lost=0; source=selected.id; hand=!!selected.hand;
+    held=selecting?(sample.reset?0:held)+dt:0;
+    sample.held=held;
+    sample.pending=hand && selecting && held<handGrace;
+    sample.down=selecting && !sample.pending;
+    sample.pressed=!sample.reset && sample.down && !down;
+    sample.released=!sample.reset && !sample.pending && !sample.down && down;
+    sample.id=source; sample.controller=!hand;
+    down=sample.down;
     if(sample.reset){
       palm.copy(p); filtered.copy(p); normal=roll;
-      velocity.setScalar(0); last.copy(p);
+      velocity.setScalar(0); last.copy(p); joints=joint;
     }
+    // Quarantine the noisy closing pose. A false select never changes
+    // neutral or incurs the release delay of an intentional clutch.
+    if(sample.pending)return sample;
+    joints=joint;
     // Adaptive One Euro filter, with one shared cutoff to keep curves
     // intact. The small radial margin catches involuntary motion at rest.
     velocity.lerp(delta.subVectors(p,last).multiplyScalar(1/dt),alpha(1.65,dt));
@@ -117,10 +136,6 @@ export function pilotInput() {
     if(d>slack)palm.lerp(filtered,1-slack/d);
     const bank=clamp(roll-normal,-.85,.85);
     sample.roll=sample.reset?0:sample.roll+(bank-sample.roll)*(1-Math.exp(-10*dt));
-    sample.id=source; sample.controller=!hand;
-    sample.pressed=!sample.reset && sample.down && !down;
-    sample.released=!sample.reset && !sample.down && down;
-    down=sample.down;
     return sample;
   };
 }
@@ -142,88 +157,68 @@ function extension(d,available,extra) {
   return extra*(x<.4?x*x/.4:2*x-.4);
 }
 
-// Each axis remembers one point where the hand outran Pip. The map
-// through that point stays fixed during a hover or repeated small turns.
-// It always passes through zero so bringing the palm home still works.
-function travelBrake() {
-  let previous=0, pivot=0, offset=0, span=0;
-  function reset(value) {
-    previous=value;
-    pivot=offset=span=0;
-  }
-  function correction(distance) {
-    if(!offset)return 0;
-    // Leave a short stretch at normal gain on reversal, including at
-    // the viewer guard. Recover reach gradually on a renewed push.
-    if(distance<=pivot)return offset*Math.min(1,(distance-.02)/(span-.02));
-    return Math.sign(offset)*Math.max(0,Math.abs(offset)-.35*(distance-pivot));
-  }
-  function apply(value,current,lag,dt,depthAxis=false) {
-    const from=Math.abs(previous), to=Math.abs(value);
-    const delta=to-from;
-    // The filtered palm can stop a few millimetres short of zero.
-    if(value*previous<=0 || to<=.02 || from<=.02)offset=0;
-    else if(value*current>0) {
-      const actual=Math.abs(current), gap=from-actual;
-      // Only remove travel still queued at the speed limit. Keep a
-      // deliberate return to the centre and the opening push intact.
-      const launch=depthAxis && current<0 && current>=-.52 && gap>0;
-      const stopping=!launch && Math.abs(lag)>.022 && Math.abs(delta)<.48*dt &&
-        (gap>0 || from>.15);
-      const reversing=depthAxis && delta<0 && gap-correction(from)>.022;
-      if(actual>.02 && (stopping || reversing)) {
-        pivot=from;
-        offset=gap;
-        span=from-Math.min(.11,.4*(Math.min(from,actual)-.02));
-      }
-    }
-    previous=value;
-    return value-Math.sign(value)*correction(to);
-  }
-  return {reset,apply};
-}
-
 export function steering(width) {
   const origin=new Vector3(), anchor=new Vector3();
-  let pushRoom,rightRoom,pushExtra,rightExtra,centre,returned;
-  const x=travelBrake(), y=travelBrake(), z=travelBrake();
-  function reset(palm,pilot) {
-    origin.copy(palm); anchor.copy(pilot);
-    anchor.z=travel(pilot.z);
-    // A new hand far out in the room may have no lateral reach
-    // left. Only outside the ring circuit, ease that old offset away
-    // during the return push. Leave deliberate side steering intact.
-    centre=pilot.z>0?clamp((pilot.length()-.73)/.27,0,1):0;
-    returned=false;
-    x.reset(pilot.x); y.reset(pilot.y); z.reset(pilot.z);
-    // Reserve the wall's exit pull area and avoid reaching into the glass.
-    // These gains are frozen at acquisition, independent of hand speed.
-    rightRoom=Math.max(.045,width*.5+.045-.22-.018-palm.x);
-    pushRoom=Math.max(.055,palm.z-.099);
+  let pushRoom,rightRoom,pushExtra,rightExtra,centre,excess;
+  let guard=null, atGuard=0;
+  function lateral(x,position) {
+    origin.x=x; anchor.x=position;
+    rightRoom=Math.max(.045,width*.5+.045-.22-.018-x);
     const courseRight=Math.min(.5,width*.43)*1.16;
-    rightExtra=Math.min(5*rightRoom,courseRight-pilot.x-reach(rightRoom,1.94));
-    const range=Math.min(anchor.z,returnDepth)+farDepth+.068;
+    rightExtra=Math.min(5*rightRoom,courseRight-position-reach(rightRoom,1.94));
+  }
+  function longitudinal(z,position) {
+    origin.z=z; anchor.z=travel(position);
+    pushRoom=Math.max(.055,z-.099);
+    const range=anchor.z+farDepth+.068;
     pushExtra=Math.min(14.5*pushRoom,range-depthGain*pushRoom);
   }
-  function destination(palm,out,current,lag,dt) {
+  function reset(palm,pilot) {
+    guard=null;
+    lateral(palm.x,pilot.x);
+    origin.y=palm.y; anchor.y=pilot.y;
+    // On reacquisition far behind, fold the unreachable part of the
+    // return into the first 16 cm, including the old shoulder offset.
+    centre=pilot.z>0?clamp((pilot.length()-.73)/.27,0,1):0;
+    excess=Math.max(0,pilot.z-returnDepth);
+    longitudinal(palm.z,pilot.z-excess);
+  }
+  function destination(palm,out) {
+    // A sweep past the shoulder may clear the guard. Commit the new
+    // reference only when the hand actually pushes away from it.
+    if(guard!==null && palm.z<atGuard-1e-7) {
+      longitudinal(atGuard,guard);
+      excess=0;
+    }
     out.subVectors(palm,origin);
     out.x=reach(out.x,1.94)+extension(out.x,rightRoom,rightExtra);
     out.y=reach(out.y,1.92);
-    // The same push and pull work on both sides of the pane. After
-    // reacquiring far out in the room, shed the excess distance over
-    // a 16 cm push so a child can get back without another clutch.
     const push=-out.z*depthGain+extension(-out.z,pushRoom,pushExtra);
     const u=clamp(push/returnDepth,0,1);
-    // Once back, a small pull must not restore the old room offset.
-    if(u===1)returned=true;
-    const progress=returned?1:u*u*(3-2*u);
-    const excess=Math.max(0,anchor.z-returnDepth)*progress;
-    out.z=z.apply(depth(anchor.z-push-excess),current.z,lag.z,dt,true);
+    const progress=u*u*(3-2*u);
+    out.z=depth(anchor.z-push+excess*(1-progress));
     out.x+=anchor.x*(1-centre*progress);
     out.y+=anchor.y*(1-centre*progress);
-    out.x=x.apply(out.x,current.x,lag.x,dt);
-    out.y=y.apply(out.y,current.y,lag.y,dt);
+    if(u===1 && (excess || centre)) {
+      anchor.x*=1-centre; anchor.y*=1-centre;
+      excess=centre=0;
+    }
     return out;
   }
-  return {reset,destination};
+  // Only physical stops slide a reference. Velocity limits, steering
+  // around a shoulder and routing through the aperture never do.
+  function boundary(palm,limits,viewerStop) {
+    // When recovering from behind, the target can brush the sphere
+    // while Pip is still rounding the shoulder. Keep the recovery intact.
+    const recovering=(centre || excess) && palm.z<origin.z;
+    guard=recovering ? null : viewerStop;
+    atGuard=palm.z;
+    if(Number.isFinite(limits.x))lateral(palm.x,limits.x);
+    if(Number.isFinite(limits.y)){origin.y=palm.y; anchor.y=limits.y;}
+    if(Number.isFinite(limits.z)){
+      longitudinal(palm.z,limits.z);
+      excess=0;
+    }
+  }
+  return {reset,destination,boundary};
 }

@@ -115,6 +115,11 @@ export function song(parent,listener) {
       case 'recall': pip(t,756,407,.37); pip(t+.19,420,637); break;
       case 'hello': pip(t,392,610); pip(t+.17,593,775,.33); break;
       case 'question': pip(t,397,424,.2,.066); pip(t+.14,433,621,.34,.082); break;
+      case 'portal': {
+        const room=s.portal.direction>0;
+        puff(t,.26,room?760:2350,room?2850:650,.072,.035);
+        break;
+      }
       case 'ring': {
         const {contact,precision}=s.struck;
         chime?.position.copy(contact);
@@ -188,9 +193,10 @@ export function song(parent,listener) {
         spatial?.position.copy(s.pos);
         const now=ctx.currentTime, score=skies[s.sky];
         if(sky!==s.sky) { sky=s.sky; key=score.key; beat=0; next=now+.076; }
-        if(s.approach>.01) {
+        if(s.approach>(rising ? .025 : .10)) {
           const pitch=freq(key+hoops[s.count]-5*(1-s.approach));
-          lift.frequency.setTargetAtTime(pitch,now,.018);
+          if(rising)lift.frequency.setTargetAtTime(pitch,now,.018);
+          else lift.frequency.setValueAtTime(pitch,now);
           swell.gain.setTargetAtTime(.042*s.approach,now,.014);
           rising=true;
         } else if(rising) {

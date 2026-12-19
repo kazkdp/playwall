@@ -86,6 +86,21 @@ function passage(s,gate,stamp) {
 
 export function lights(s,stamp) {
   const t=s.time;
+  // A broken ripple peels off the glass in the direction of flight.
+  // Use the existing spark batch and leave the centre open for Pip.
+  const u=(t-s.portal.time)/.35;
+  if(u>=0 && u<1){
+    const r=s.scale*(.044+.165*u*(2-u));
+    const direction=s.portal.direction;
+    for(let i=0;i<20;i++){
+      const a=TAU*i/20+direction*u*.33;
+      p.copy(s.portal.point);
+      p.x+=r*Math.cos(a); p.y+=r*Math.sin(a);
+      p.z+=direction*s.scale*(.004+u*u*(.06+.025*Math.sin(3*a)));
+      stamp(p,s.scale*(i%5?.021:.032),.004*s.scale,a+Math.PI/2,2,
+        i%5?ice:cream,.85*(1-ease(u)));
+    }
+  }
   if(s.hand && s.press>0){
     // Fill the circle as the player holds for recall. A short hold
     // simply lets them shift the steering hand to a comfortable spot.

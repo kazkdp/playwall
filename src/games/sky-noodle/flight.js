@@ -1,6 +1,6 @@
 import { Vector3 } from '@iwsdk/core';
-import { airspace, passes, side, start } from './courses.js';
-import { pilotInput, steering, speedLimit } from './steering.js';
+import { airspace, bore, passes, side, start } from './courses.js';
+import { handGrace, pilotInput, steering, speedLimit } from './steering.js';
 import { playground, protect } from './room.js';
 
 export const TAU=2*Math.PI;
@@ -16,8 +16,9 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
   const input=pilotInput(), steer=steering(width), room=playground(width,height,space);
   const fallback={x0:-width*.5-1.5,x1:width*.5+1.5,z1:3.5,floorY:-1.4,ceilY:1.2};
   const eye=new Vector3(0,.22,.8), prev=new Vector3(), delta=new Vector3();
-  const lag=new Vector3(), command=new Vector3(), waypoint=new Vector3(), nextPilot=new Vector3();
-  const forecast=new Vector3();
+  const command=new Vector3(), waypoint=new Vector3(), nextPilot=new Vector3();
+  const forecast=new Vector3(), crossing=new Vector3();
+  const portal={point:new Vector3(),direction:0,time:-1};
   let press=0, armed=false, rebase=0;
   const pos=space.toWorld(start,new Vector3()), vel=new Vector3();
   const events=[];
@@ -25,12 +26,12 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
     mode:'idle',time:0,phase:0, hand:null, palm:new Vector3(), pilot:start.clone(),
     controller:false,press:0,recalling:false,
     pos,vel,scale,eye,aim:pos.clone(),ceiling:fallback.z1, gates,hoop:gates[0],direction:0,count:0,lap:0,
-    events,struck:null,approach:0,flash:0,sky:visit%4,growth:0,tilt:0,opening:0,blink:0,
+    events,portal,struck:null,approach:0,flash:0,sky:visit%4,growth:0,tilt:0,opening:0,blink:0,
     joy:0,wave:0,sneeze:0,paddle:0,still:1,search:0,ink:0,
     lost:0,hint:0,wind:0,royal:0,celebration:0,variation:0,
   };
   let flying=false, waiting=0, roll=0, wake=0, nextBlink=1.63;
-  let nudge=false, quiet=0, sneezeAt=Infinity, lastSide=0;
+  let nudge=false, quiet=0, sneezeAt=Infinity, lastSide=0, paneSide=0;
 
   function pass(q) {
     if(!s.direction) s.direction=q.index===0?1:-1;
@@ -60,8 +61,40 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
   function anchor() {
     space.toPilot(pos,s.pilot);
     steer.reset(s.palm,s.pilot);
-    lag.setScalar(0);
+    paneSide=0;
     s.aim.copy(pos); vel.setScalar(0); lastSide=0;
+  }
+
+  // During a short hand interruption use only the last confirmed
+  // destination. Never extrapolate, cross a gate or traverse the pane.
+  function bridge(dt,age,allowed) {
+    if(age>handGrace || !allowed || vel.lengthSq()<.01) {
+      vel.setScalar(0); s.aim.copy(pos);
+      return;
+    }
+    room.route(pos,s.aim,waypoint,eye,false);
+    delta.subVectors(waypoint,pos).clampLength(0,.75*dt*(1-age/handGrace));
+    waypoint.copy(pos).add(delta);
+    if((pos.z-glass)*(waypoint.z-glass)>0 && !passes(pos,waypoint,s.hoop) && !protect(waypoint,eye)){
+      pos.copy(waypoint);
+      space.toPilot(pos,s.pilot);
+    }
+    vel.multiplyScalar(Math.exp(-18*dt));
+  }
+
+  function crossPane() {
+    // Arm outside a narrow band so hover jitter and the initial launch
+    // stay silent. Remember the actual intersection for the ripple.
+    const a=prev.z-glass, b=pos.z-glass;
+    if(a*b<=0 && a!==b)crossing.lerpVectors(prev,pos,a/(a-b));
+    if(Math.abs(b)<.016)return;
+    const sign=Math.sign(b);
+    if(paneSide && sign!==paneSide && s.time-portal.time>.28){
+      portal.point.copy(crossing);
+      portal.direction=sign; portal.time=s.time;
+      events.push('portal');
+    }
+    paneSide=sign;
   }
 
   function fly(dt,control,area,changed) {
@@ -71,10 +104,14 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
       anchor();
       return;
     }
+    if(control.pending && !s.recalling) {
+      bridge(dt,control.held,!changed && !rebase);
+      return;
+    }
     // A pinch or trigger holds Pip while the player repositions their
     // hand. A longer hold calls him home without changing the course.
     if(control.pressed && !s.recalling) {
-      press=0; armed=true;
+      press=control.held-dt; armed=true;
     }
     if(armed && control.down) {
       press+=dt; s.press=clamp(press/.85,0,1);
@@ -93,19 +130,19 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
       return;
     }
     if(s.recalling)space.toWorld(start,s.aim);
-    else room.target(steer.destination(control.palm,command,s.pilot,lag,dt),s.aim,area);
+    else room.target(steer.destination(control.palm,command),s.aim,area);
     prev.copy(pos);
     room.route(pos,s.aim,waypoint,eye,s.recalling);
+    if(!s.recalling)steer.boundary(control.palm,room.limits,room.guard);
     // Follow in pilot coordinates. In the deep sky, measuring the cap
     // in world metres would leave Pip catching up long after a turn.
     space.toPilot(waypoint,nextPilot);
     const step=delta.subVectors(nextPilot,s.pilot);
-    // Keep the launch and the pull back responsive. Cap the outward
-    // sweep before the sky reaches its full 5.6x depth expansion.
-    const deep=ease((-s.pilot.z-.49)/.06);
+    // Apply the limit to motion only. A short burst of extra follow
+    // speed in the tapered sky keeps the nose close to the palm.
+    const deep=ease((-s.pilot.z-.49)/.16);
     const distance=step.length();
-    const returning=clamp(step.z/Math.max(.001,distance),0,1);
-    const limit=s.recalling?1.9:speedLimit-deep*(.72-.40*returning);
+    const limit=s.recalling?1.9:speedLimit+.29*deep;
     const follow=s.recalling?1:damp(86+65*clamp(distance/.055,0,1),dt);
     step.multiplyScalar(follow).clampLength(0,limit*dt);
     s.pilot.add(step);
@@ -119,15 +156,6 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
     }
     const guarded=protect(pos,eye);
     if(guarded)space.toPilot(pos,s.pilot);
-    // A detour around the viewer or the window lip must finish even
-    // when the player has already stopped moving the hand.
-    if(guarded || !waypoint.equals(s.aim) || s.aim.z>=eye.z-.035)lag.setScalar(0);
-    else {
-      lag.subVectors(nextPilot,s.pilot);
-      // Only the deep projection magnifies lateral lag. Preserve
-      // full side reach around the shoulders and beside the pane.
-      if(!deep)lag.x=lag.y=0;
-    }
     delta.subVectors(pos,prev);
     vel.lerp(delta.multiplyScalar(1/dt).clampLength(0,2.55),damp(22,dt));
     if(s.recalling){
@@ -136,7 +164,8 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
       }
       return;
     }
-    if(changed || guarded)return;
+    if(changed || guarded){paneSide=0;return;}
+    crossPane();
     if(!s.direction)s.hoop=pos.z>glass+.028?gates.at(-1):gates[0];
     const q=s.hoop, d=side(pos,q);
     if(passes(prev,pos,q,q.contact)) pass(q);
@@ -150,14 +179,18 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
   function expression(dt,control) {
     const speed=vel.length(), t=s.time;
     const gate=s.hoop, d=side(pos,gate);
-    // Test the projected path against the same two-sided opening used
-    // for scoring. This drives light and sound only, never steering.
+    // Fade the prediction across the rim so a small wobble cannot
+    // switch the pickup on and off. Only passes() can award a ring.
     const horizon=.38;
-    forecast.copy(pos).addScaledVector(vel,horizon);
-    const incoming=control && !control.down && !s.recalling && speed>.06 &&
-      passes(pos,forecast,gate);
-    const closing=incoming?1-clamp(-d/(horizon*vel.dot(gate.normal)),0,1):0;
-    s.approach+=(closing-s.approach)*damp(incoming?26:40,dt);
+    const normalSpeed=vel.dot(gate.normal);
+    const eta=Math.abs(normalSpeed)>.025?-d/normalSpeed:-1;
+    let closing=0;
+    if(control && !control.down && !s.recalling && eta>0 && eta<horizon){
+      forecast.copy(pos).addScaledVector(vel,eta);
+      const miss=forecast.distanceTo(gate.center)/(gate.radius*bore);
+      closing=(1-eta/horizon)*ease((1.14-miss)/.38);
+    }
+    s.approach+=(closing-s.approach)*damp(closing>s.approach?22:13,dt);
     quiet=speed>.069?0:quiet+dt;
     s.still+=(ease((quiet-.04)/.43)-s.still)*damp(10,dt);
     s.search=flying && !control?ease((s.lost-.27)*2):0;
@@ -216,7 +249,7 @@ export function createFlight(width,height,random=Math.random,visit=0,glass=-.018
       if(control)control.reset=true;
     }
     if(control) fly(dt,control,area,changed);
-    else { vel.setScalar(0); s.aim.copy(pos); }
+    else bridge(dt,s.lost,valid && eye.z>.46 && !s.controller && s.time-wake>.08 && !changed);
     expression(dt,control);
     return s;
   }
