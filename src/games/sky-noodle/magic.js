@@ -17,8 +17,9 @@ const temp = new Vector3(), ink = new Color();
 
 // A single dynamic quad batch for motes, petals, sparks and firework trails.
 // Alpha blending is safe over passthrough. Nothing posts to the renderer.
-function sparks(parent,uniforms,mode) {
-  const connection=mode==='hybrid'?hybridLights(parent,uniforms):handLights();
+function sparks(parent,uniforms) {
+  const dots=handLights(), silk=hybridLights(parent,uniforms);
+  let lastMode;
   // Share one indexed quad. Every particle carries its centre, colour and
   // shape only once, and only the live prefix is uploaded on later frames.
   const geometry = new InstancedBufferGeometry();
@@ -115,7 +116,12 @@ function sparks(parent,uniforms,mode) {
   function update(state,dt,spine) {
     const {time:t,pos:p,ceiling,sky,scale}=state;
     count=0;
-    connection(state,dt,stamp,spine);
+    if(lastMode!==state.flightMode){
+      lastMode=state.flightMode;
+      for(const f of pool)f.life=0;
+    }
+    dots(state,dt,stamp);
+    silk(state,dt,stamp,spine);
     lights(state,stamp);
     if(state.ghostPos){
       const ghost=state.ghostPos, w=.016*scale;
@@ -211,9 +217,9 @@ function sparks(parent,uniforms,mode) {
 }
 
 
-export function magic(parent,uniforms,capacity,mode) {
+export function magic(parent,uniforms,capacity) {
   const draw=brush(parent,uniforms), ring=gate(parent,uniforms,capacity);
-  const hint=invitation(parent), particles=sparks(parent,uniforms,mode);
+  const hint=invitation(parent), particles=sparks(parent,uniforms);
   function update(state,dt,spine) {
     draw(state,spine);
     ring(state); hint(state); particles.update(state,dt,spine);

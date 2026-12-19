@@ -1,6 +1,7 @@
 # Sky Noodle · ChatGPT competition entry 2 · Quest 3
 [PlayWall](https://kazkdp.github.io/playwall/) · [Live build ID](https://kazkdp.github.io/playwall/version.json) · [Previous flight baseline](https://github.com/kazkdp/playwall/commit/c8ed18f).
-Default is the timed relative benchmark from `724a835` with shared rim guidance. [Hybrid trial](https://kazkdp.github.io/playwall/?flight=hybrid) selects a separate 12-ring course. Check the live revision before comparing builds.
+The URL chooses the opening mode. [A Original](https://kazkdp.github.io/playwall/) uses the relative benchmark. [B Hybrid](https://kazkdp.github.io/playwall/?flight=hybrid) uses the two dives. Each course has its own times, splits and ghosts.
+- The cyan A or amber B beside the clock always names the active controls. Touch and hold that badge for 0.6 s to change courses in the same session. Lower the hand afterward. Switching discards an unfinished lap and preserves records. Reopening follows the URL again.
 
 ## Creative direction and history
 - The goal is for a child to fly Pip with one hand and no instructions. Free flight should stay fun for minutes without a single hoop.
@@ -45,12 +46,13 @@ Default is the timed relative benchmark from `724a835` with shared rim guidance.
 - `tracks.js` defines the benchmark and modifiers. `courses.js` owns launch projection, airspace and ring geometry. The far gate is 1.75 m deep by default and 2.41 m in hybrid. Keep room gates fixed in stage coordinates.
 - `race.js` observes flight and handles clocks, bonuses, splits and stars. `progress.js` saves records and 10 Hz course-relative Pip positions locally under `playwall.sky-noodle.v1`. No hand data or network calls.
 - `room.js` routes the return and guards the viewer at 37 cm. Scanned furniture boxes are approximate. PlayWall supplies fallback bounds.
-- `hud.js` caches the numeric bezel and draws instanced finish stars. `gate.js` draws rims, vane and halos in two draws. `trails.js`, `thread.js` and `magic.js` share the spark batch.
+- `trial.js` switches the flight state and waits for release plus 0.55 s before taking new input. `mode-button.js` uses a dedicated IWSDK PokeInteractable. A quick brush preserves steering. Keep rays off so a recall pinch cannot switch modes.
+- `hud.js` briefly names the mode at launch or switch, then caches the numeric bezel and draws instanced finish stars. `gate.js` draws rims, vane and halos in two draws. `trails.js`, `thread.js` and `magic.js` share the spark batch.
 - `pip.js` and `ribbon.js` animate the face, limbs and 64-link spine. `wind.js` and `paint.js` follow the body. `sky.js` uses stencil 0x80. `sculpt.js` clips per eye. `song.js` uses the SDK listener. Game disconnects audio and PlaySystem disposes the scene tree.
 
 ## Verification and next three tasks
-- 59 game tests passed. Default opening matched `724a835` through 2 at 72 and 90 Hz. Sampled 75 hybrid clearance setups including drift extrema. Offscreen WebGL inspected both sides of the pane. IWER passed a full hybrid lap, rearm, held pinch and tracking recovery plus default opening, banking, AR return, recall and hand switching. Quest hardware pending.
+- 61 game tests passed. `6a4dfd5` completed an IWER hybrid lap, but Kas could not tell which controls were live on Quest. Checked both badge designs offscreen. IWER passed tap cancellation, hold A → B → A, deep push, return, fresh neutral, opening pair and exit. Physical button placement needs Quest testing.
 - Run `node --test tests/sky-noodle.test.js` for game changes. Follow AGENTS tiers. Input changes require IWER. Before main run `npm test` and `npm run build`.
-1. Compare on Quest 3 using the same wall, stance and hand. Test the level launch, stopping deep, correcting a graze and pulling back. Check 90 FPS, minimum 72. Compare times within each course only.
+1. Check label readability and button reach on Quest 3. Compare using the same wall, stance and hand. Test the level launch, stopping deep, correcting a graze and pulling back. Check 90 FPS, minimum 72. Compare times within each course only.
 2. In hybrid check for fatigue, depth sensitivity, wide side sweeps, close-up comfort at 6–7, readability of the ribbon, recovery after a miss and hand loss. Repeat both dives with gold and ruby.
 3. Keep both tracks fixed pending Kas’s playtest. Decide which control to pursue before adding onboarding, personality or scenery.

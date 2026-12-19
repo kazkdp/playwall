@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Group, Vector3, Matrix4 } from '@iwsdk/core';
 import { createFlight } from '../src/games/sky-noodle/flight.js';
+import { flightTrial } from '../src/games/sky-noodle/trial.js';
 import { airspace, blocked, bore, halfDepth, passes, rim, side, start } from '../src/games/sky-noodle/courses.js';
 import { makePip } from '../src/games/sky-noodle/pip.js';
 import { speedLimit } from '../src/games/sky-noodle/steering.js';
@@ -1301,4 +1302,67 @@ test('hybrid ring lips and the ruby branch clear both sides of the opening throu
       }
     }
   }
+});
+
+test('a mode switch needs one sustained press and a release before another switch',()=>{
+  for(const hz of [72,90]){
+    const trial=flightTrial(1.1,.66);
+    const eye=new Vector3(0,.22,.8);
+    const palm=new Vector3(0,-.09,.53);
+    const hands=[{id:'right',hand:true,shape:{palm}}];
+    const hold=(t,id=null)=>{
+      for(let i=0;i<Math.ceil(hz*t);i++)trial.step(1/hz,hands,[],eye,undefined,id);
+    };
+    const original=trial.state;
+    hold(.4);
+    hold(.35,'right');hold(.35,'left');
+    assert.equal(trial.state,original);
+    assert.equal(trial.state.hand,'right','a cancelled press keeps the pilot tracked');
+    hold(.1);
+    assert.equal(trial.progress,0);
+    hold(.45,'left');
+    assert.equal(trial.state,original);
+    hold(.22,'left');
+    const second=trial.state;
+    assert.equal(second.flightMode,'hybrid');
+    assert.equal(second.track,hybridTrack);
+    hold(1.5,'left');
+    assert.equal(trial.state,second);
+    assert.equal(second.hand,null);
+    assert.equal(second.runState,'ready');
+    hold(.7);
+    assert.equal(second.hand,'right');
+    assert.ok(second.pos.distanceTo(second.perch)<.01);
+    hold(.8,'right');
+    assert.equal(trial.state.flightMode,'relative');
+    assert.equal(trial.state.track,showcase);
+    palm.set(-.25,.30,.37);
+    hold(.15);
+    palm.set(0,-.09,.53);
+    hold(.6);
+    assert.ok(trial.state.pos.distanceTo(new Vector3(0,0,-.018))<1e-7);
+    assert.equal(trial.state.runState,'ready');
+  }
+});
+
+test('switching courses discards only the unfinished run and reloads the selected record',()=>{
+  const storage={getItem(){return this.value;},setItem(k,v){this.value=v;}};
+  const book=progress(showcase,storage);
+  book.finish({net:21,raw:24,stars:3},[]);
+  const trial=flightTrial(1.1,.66,{mode:'hybrid',storage});
+  const eye=new Vector3(0,.22,.8),palm=new Vector3(0,-.09,.53);
+  const hands=[{id:'left',hand:true,shape:{palm}}];
+  const tick=(id=null)=>trial.step(1/90,hands,[],eye,undefined,id);
+  for(let i=0;i<60;i++)tick();
+  for(let i=0;i<90;i++){palm.z-=.29/90;tick();}
+  assert.equal(trial.state.count,2);
+  assert.equal(trial.state.record.attempts,1);
+  for(let i=0;i<60;i++)tick('left');
+  assert.equal(trial.state.runState,'ready');
+  assert.equal(trial.state.record.bestRaw,24);
+  assert.equal(trial.state.count,0);
+  assert.equal(trial.state.runTime,0);
+  const record=progress(hybridTrack,storage).record;
+  assert.equal(record.attempts,1);
+  assert.equal(record.last,null);
 });

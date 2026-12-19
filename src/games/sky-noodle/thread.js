@@ -9,7 +9,7 @@ export function handLights() {
   const pulses=new Vector3();
   let owner=null, controller=false, motion=0, connected=0;
   return (s,dt,stamp)=>{
-    if(s.runState==='finish' || !s.hand || s.recalling || s.press>0) {
+    if(s.flightMode==='hybrid' || s.runState==='finish' || !s.hand || s.recalling || s.press>0) {
       owner=null;
       return;
     }
@@ -100,7 +100,7 @@ export function hybridLights(parent,uniforms){
   const axis=new Vector3(), normal=new Vector3(), view=new Vector3();
   return (s,dt,stamp,spine)=>{
     mesh.visible=false;
-    if(!s.hand || s.runState==='finish'){bow.setScalar(0);return;}
+    if(s.flightMode!=='hybrid' || !s.hand || s.runState==='finish'){bow.setScalar(0);return;}
     const t=s.time, gap=s.pos.distanceTo(s.perch);
     const light=ease((gap-.18)/.21);
     if(light<1){
