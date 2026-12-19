@@ -28,15 +28,15 @@ The URL chooses the opening mode. [A Original](https://kazkdp.github.io/playwall
 - Keep the route, modifiers and timing identical while testing controls. Use a new track ID for any future course change. Choose the same branch for comparable runs. Do not generate courses or add menus or scenery yet.
 
 ## Hybrid trial · hybrid-dives-1
-- `game.js` reads `?flight=hybrid`. Start palm ~27 cm forward at chest height. `hybrid.js` perches Pip 7 cm above and 14 cm ahead of the palm. A bent-elbow push into the opening surges along the chest ray. Pull to come home. Pinch and trigger have no effect.
-- Extension starts 30–42 cm from the eyes. Another 18 cm covers the distance to the glass plus 2.69 m of sky. The stroke shortens close to the wall. Wide sweeps stay in the room. Keep the face guard, lip routing, furniture limits and score-free hand reacquisition.
+- `game.js` reads `?flight=hybrid`. Start palm ~27 cm forward at chest height. `hybrid.js` perches Pip 7 cm above and 14 cm ahead of the palm. Push forward from rest to fly along the opening pair. Pull to come home. Pinch and trigger have no effect.
+- Kas found B stuck near the palm unless he lunged. Measure extension from the launch eye so leaning cannot eat the push. Surge begins at 30 cm and reaches 2.69 m deep in another 18 cm or less near a close wall. A relaxed palm sets the sky aim on acquisition. Use the live eye for safety and keep wide sweeps in the room.
 - Dive right through 1–5 (drift at 4), sweep across room 6–7, dive left through 8–10 (vane 8, ruby 9), pull through room 11–12. Only 1 starts. Separate records and ghosts. `thread.js` draws five palm motes or one translucent strip to the spine.
 - Both modes use `assist.js` on projected rim grazes only. The damped correction stays in the gate plane and leaves the raw command intact. The physical crossing, bore and vane still decide every hit.
 
 ## Flight decisions
 - Kas liked the opening push and chime. Preserve the 3.5 gain, dotted hand thread, 0.32 s return pulse and 0.38 s approach cues. Keep the old wire, aim dot and route lines off. Only a head crossing inside the 0.928 bore scores. Tail sparks are separate.
 - `cb2d148` discarded fast pushes and slowed long AR returns. `c8ed18f` removed travelBrake. After 50 cm pilot depth, taper gain and projection. The same stroke from the same reference settles at the same point. A 26.7 cm push in 0.5 s can take another 0.14 s to settle.
-- Slide only a blocked axis at hard stops. After a viewer overpull the glass comes before old neutral. Keep reach assistance beyond that point. Reacquiring far behind centres over 16 cm. Never rebase mid-detour around a shoulder.
+- Kas had trouble descending on both sides. Slide the blocked vertical reference even at the lip. Below neutral ease in extra reach after 2 cm. A resting spare hand must move to take over. After a viewer overpull the glass comes before old neutral. Keep reach assistance beyond that point. Reacquiring far behind centres over 16 cm. Never rebase mid-detour around a shoulder.
 - Ignore brief curls during a smooth sweep. Bridge up to 80 ms toward the last confirmed aim without crossing a ring or pane. A new pose or source rebases. `98e4259` enabled a deliberate hand offer when the pilot rests. SDK palms are plain coordinates.
 
 ## Implementation boundaries and file map
@@ -51,8 +51,8 @@ The URL chooses the opening mode. [A Original](https://kazkdp.github.io/playwall
 - `pip.js` and `ribbon.js` animate the face, limbs and 64-link spine. `wind.js` and `paint.js` follow the body. `sky.js` uses stencil 0x80. `sculpt.js` clips per eye. `song.js` uses the SDK listener. Game disconnects audio and PlaySystem disposes the scene tree.
 
 ## Verification and next three tasks
-- 61 game tests passed. `6a4dfd5` completed an IWER hybrid lap, but Kas could not tell which controls were live on Quest. Checked both badge designs offscreen. IWER passed tap cancellation, hold A → B → A, deep push, return, fresh neutral, opening pair and exit. Physical button placement needs Quest testing.
+- 64 game tests passed including low palms, a 6 cm lean, the full courses and shared rim assist. Original opening through ring 2 matched `bb461a7` at 72 and 90 Hz. IWER passed the Original high reversal and room descent, A → B, matched slow and fast Hybrid pushes, steering, return and a 12-ring Hybrid lap. New controls need Quest testing.
 - Run `node --test tests/sky-noodle.test.js` for game changes. Follow AGENTS tiers. Input changes require IWER. Before main run `npm test` and `npm run build`.
-1. Check label readability and button reach on Quest 3. Compare using the same wall, stance and hand. Test the level launch, stopping deep, correcting a graze and pulling back. Check 90 FPS, minimum 72. Compare times within each course only.
-2. In hybrid check for fatigue, depth sensitivity, wide side sweeps, close-up comfort at 6–7, readability of the ribbon, recovery after a miss and hand loss. Repeat both dives with gold and ruby.
+1. On Quest 3, try A after a high lift and with the other hand resting. Check small corrections downwards in the room and sky. Keep the level opening. Check 90 FPS, minimum 72. Compare times within each course only.
+2. In B, start close to the body. Push 15–20 cm slowly, stop and steer at depth, then pull back. Compare the same motion at speed. Check close returns at 6–7 and 11–12.
 3. Keep both tracks fixed pending Kas’s playtest. Decide which control to pursue before adding onboarding, personality or scenery.

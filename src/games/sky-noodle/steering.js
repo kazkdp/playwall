@@ -31,7 +31,7 @@ function point(h) {
 // array order, finger motion and the instantaneous speed reported by XR.
 function handoff(filtered) {
   const resting=new Vector3(), start=new Vector3(), previous=new Vector3();
-  let watching=false, elapsed=0, low=0, cooldown=0;
+  let watching=false, elapsed=0, cooldown=0;
   return (owner,other,eye,dt,blocked)=>{
     cooldown=Math.max(0,cooldown-dt);
     if(blocked || cooldown || !owner || !other || !!owner.hand!==!!other.hand ||
@@ -43,7 +43,7 @@ function handoff(filtered) {
     // sub-centimetre jitter cannot indefinitely delay an offer.
     const a=filtered, b=point(other);
     if(!watching || previous.distanceToSquared(b)>(.082+dt*2.6)**2) {
-      watching=true; elapsed=low=0;
+      watching=true; elapsed=0;
       resting.copy(a); start.copy(b);
     }
     previous.copy(b);
@@ -52,12 +52,13 @@ function handoff(filtered) {
       resting.copy(a); start.copy(b); elapsed=0;
     }
     elapsed+=dt;
-    low=a.y<eye.y-.55 && b.y>a.y+.17 && b.y>eye.y-.48 ? low+dt : 0;
     // Slowly forget old movement so drifts cannot accumulate into a swap.
     start.lerp(b,alpha(.34,dt));
     const raised=b.y>eye.y-.62 && b.y>=start.y-.018;
     const offered=raised && start.distanceToSquared(b)>.031**2;
-    if(elapsed<.16 || (!offered && low<.24))return false;
+    // A low pilot may simply be diving. Require the spare hand to
+    // move even when it is already higher than the steering hand.
+    if(elapsed<.16 || !offered)return false;
     // Give the outgoing hand time to settle. The caller will rebase
     // the new one at the current head position before flight resumes.
     watching=false; cooldown=.42;
@@ -156,6 +157,13 @@ function reach(d,gain) {
   return d*gain+Math.sign(d)*ramp*2.5;
 }
 
+// There is less tracked space below a relaxed forearm. Keep the
+// first two centimetres for aiming, then shorten the downward stroke.
+function vertical(d) {
+  const down=Math.max(0,-d-.02);
+  return reach(d,1.92)-.85*(down<.05?down*down/.10:down-.025);
+}
+
 // If an exit pull or the glass leaves very little reach, make up
 // the shortfall in the outer sweep. Keep the first 30% at the same
 // precision for both hands. The ramp and its slope are continuous.
@@ -202,7 +210,7 @@ export function steering(width) {
     }
     out.subVectors(palm,origin);
     out.x=reach(out.x,1.94)+extension(out.x,rightRoom,rightExtra);
-    out.y=reach(out.y,1.92);
+    out.y=vertical(out.y);
     const push=-out.z*depthGain+extension(-out.z,pushRoom,pushExtra);
     const u=clamp(push/returnDepth,0,1);
     const progress=u*u*(3-2*u);

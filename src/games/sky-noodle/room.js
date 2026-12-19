@@ -54,7 +54,11 @@ export function playground(width,height,space) {
     const z=Math.max(0,pilot.z), extra=z*(2+15*z);
     if(!absolute || pilot.z<=0){
       pilot.x=clamp(pilot.x,-w-extra,w+extra);
-      pilot.y=clamp(pilot.y,-h-extra,h+extra);
+      const y=clamp(pilot.y,-h-extra,h+extra);
+      // As at the room ceiling, discard only the blocked vertical
+      // reach. Otherwise a high lift must be undone before descent.
+      if(y!==pilot.y)limits.y=y;
+      pilot.y=y;
     }
     space.toWorld(pilot,out);
     if(pilot.z<=0)return;

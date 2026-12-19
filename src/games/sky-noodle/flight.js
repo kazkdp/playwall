@@ -72,7 +72,8 @@ export function createFlight(width,height,random=Math.random,{mode='relative',tr
     space.toPilot(pos,s.pilot);
     if(absolute){
       linking=true;
-      steer.destination(s.palm,eye,s.aim);
+      steer.align(s.palm,space.eye,s.hand);
+      steer.destination(s.palm,space.eye,s.aim);
     }
     else steer.reset(s.palm,s.pilot);
     offset.setScalar(0);
@@ -174,7 +175,7 @@ export function createFlight(width,height,random=Math.random,{mode='relative',tr
     }
     if(s.recalling)space.toWorld(start,s.aim);
     else if(absolute){
-      steer.destination(control.palm,eye,s.aim);
+      steer.destination(control.palm,space.eye,s.aim);
       room.target(space.toPilot(s.aim,command),s.aim,area,true);
     }else room.target(steer.destination(control.palm,command),s.aim,area);
     prev.copy(pos);
@@ -327,9 +328,9 @@ export function createFlight(width,height,random=Math.random,{mode='relative',tr
         events.push('hello');
       }
     }
-    // If the viewer leans into the course, shorten just the room end.
-    // Reprojection and hand reacquisition must never count as a pass.
-    const changed=space.fit(eye.z);
+    // A lean can move a room hoop across Pip, never a sky hoop.
+    // Keep real crossings of the fixed sky openings on those frames.
+    const changed=space.fit(eye.z) && (pos.z>=glass || s.hoop.center.z>glass);
     if(protect(pos,eye)){
       space.toPilot(pos,s.pilot);
       if(control)control.reset=true;

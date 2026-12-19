@@ -1159,7 +1159,7 @@ test('hybrid maps the palm directly in the room and eases into a repeatable shor
   const depth=reach=>-map.destination(palm.set(0,-.07,eye.z-reach),eye,out).z-.018;
   for(const z of [.61,.8,1.28,1.85]){
     eye.z=z;
-    const begin=Math.min(.42,Math.max(.30,(z+.018)*.46));
+    const begin=.30;
     for(const reach of [.25,begin-.001]){
       palm.set(.22,-.11,z-reach);
       map.destination(palm,eye,out);
@@ -1173,7 +1173,7 @@ test('hybrid maps the palm directly in the room and eases into a repeatable shor
       assert.ok(d>last && d-last<.032,'no stop or jump at the pane');
       last=d;
     }
-    for(const join of [begin,begin+.18*.32,begin+.18]){
+    for(const join of [begin,begin+.18*.32,begin+.18*.80,begin+.18]){
       const e=1e-6;
       assert.ok(Math.abs(depth(join+e)-2*depth(join)+depth(join-e))/e<.003);
     }
@@ -1219,10 +1219,10 @@ test('hybrid laps thread both dives and four room rings without touching the def
   // Fixed palm positions in metres on a 1.1 x .66 window. Interpolate
   // through the turns so the filters and the actual scoring planes run.
   const line=[
-    [0,-.097,.361],[.018,-.109,.315],[.085,-.146,.269],[.241,-.157,.258],
-    [.198,-.209,.299],[.216,-.078,.508],[.022,-.028,.518],[-.038,-.125,.35],
-    [-.144,-.117,.274],[-.246,-.243,.304],[-.22,-.065,.507],[-.035,-.22,.53],
-    [.04,-.22,.49],
+    [0,-.103,.436],[.017,-.067,.392],[.073,-.077,.346],[.201,-.083,.335],
+    [.177,-.144,.377],[.216,-.078,.508],[.022,-.028,.518],[-.036,-.113,.426],
+    [-.124,-.056,.351],[-.22,-.175,.382],[-.22,-.065,.507],[-.035,-.22,.53],
+    [.04,-.22,.53],
   ];
   const storage={getItem(){return this.value;},setItem(k,v){this.value=v;}};
   for(const hz of [72,90]){
@@ -1365,4 +1365,77 @@ test('switching courses discards only the unfinished run and reloads the selecte
   const record=progress(hybridTrack,storage).record;
   assert.equal(record.attempts,1);
   assert.equal(record.last,null);
+});
+
+test('lifting past the top never leaves a dead stroke when descending in the sky or near the glass',()=>{
+  for(const hz of [72,90])for(const dz of [-.20,0,.01]){
+    const {s,move,hold}=setup({hz});
+    move(0,0,dz);
+    move(0,.27,0);
+    hold(.35);
+    const high=s.pos.clone();
+    move(0,-.03,0,.25);
+    hold(.4);
+    assert.ok(s.pos.y<high.y-.035);
+    assert.ok(Math.abs(s.pos.z-high.z)<.001 && Math.abs(s.pos.x-high.x)<.001);
+  }
+});
+
+test('a low pilot can descend, pause and continue with the other hand resting above it',()=>{
+  for(const hz of [72,90])for(const dz of [-.2,.1]){
+    const {s,source,palm,hold,tick,move}=setup({hz});
+    palm.y=-.28;
+    hold(.5);
+    move(0,0,dz);
+    const both=[source,{id:'left',hand:true,shape:{palm:{x:-.12,y:-.12,z:.44}}}];
+    hold(.5,both);
+    const y=s.pos.y;
+    for(let i=0;i<2;i++){
+      for(let j=0;j<hz/2;j++){
+        palm.y-=.08/hz;
+        tick(both);
+      }
+      hold(.6,both);
+      assert.equal(s.hand,source.id);
+    }
+    assert.ok(y-s.pos.y>(dz>0 ? .12 : .40));
+    const stop=s.pos.clone();
+    hold(1,both);
+    assert.ok(stop.distanceTo(s.pos)<.001);
+  }
+});
+
+test('a slow bent-elbow push clears the pane even from a low hand and with a forward lean',()=>{
+  for(const hz of [72,90])for(const z of [.61,.80,1.2,1.85]){
+    let steady;
+    for(const seconds of [1.65,.36]){
+      const f=createFlight(1.1,.66,()=>.5,{mode:'hybrid'}),s=f.state;
+      const palm={x:.15,y:-.24,z:z-.27},hands=[{id:'right',hand:true,shape:{palm}}];
+      const tick=(lean=0)=>f.step(1/hz,hands,[],z-lean,0,.22);
+      for(let i=0;i<hz/2;i++)tick();
+      const start=s.pos.clone(),n=Math.ceil(hz*seconds);
+      for(let i=1;i<=n;i++){
+        palm.z=z-.27-.19*i/n;
+        tick(.06*i/n);
+      }
+      for(let i=0;i<hz/2;i++)tick(.06);
+      assert.ok(s.pos.z < -2.20 && s.pos.z > -2.40);
+      assert.ok(s.count>=2);
+      if(steady)assert.ok(steady.distanceTo(s.pos)<.005);
+      steady=s.pos.clone();
+      // A steering correction at depth cannot reel Pip back onto the hand.
+      for(let i=0;i<hz;i++){
+        palm.y-=.046/hz;palm.x+=.065/hz;tick(.06);
+      }
+      const scale=(z-steady.z)/(z+.018);
+      assert.ok(s.pos.y<steady.y-.055*scale && s.pos.x>steady.x+.075*scale);
+      assert.ok(Math.abs(s.pos.z-steady.z)<.095);
+      for(let i=1;i<=hz;i++){
+        palm.x=.15+.065*(1-i/hz);palm.y=-.24-.046*(1-i/hz);
+        palm.z=z-.27-.19*(1-i/hz);tick(.06*(1-i/hz));
+      }
+      for(let i=0;i<hz/2;i++)tick();
+      assert.ok(s.pos.distanceTo(start)<.005);
+    }
+  }
 });
