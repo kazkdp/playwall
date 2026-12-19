@@ -8,7 +8,7 @@ export function rating(track,net){
 // The clock, rewards and ghost observe the flight. None writes a
 // steering target, changes hand gain or advances a gate on its own.
 export function race(s,track,space,storage){
-  const {all,beads}=space, book=progress(track,storage), trace=recorder();
+  const {all,beads}=space, book=progress(track,storage,s.flightMode), trace=recorder();
   const point=new Vector3(), segment=new Vector3(), ghost=new Vector3();
   const splits=new Float64Array(s.gates.length);
   Object.assign(s,{

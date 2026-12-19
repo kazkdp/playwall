@@ -4,7 +4,7 @@ import {
 } from '@iwsdk/core';
 import { pane } from './sculpt.js';
 import { TAU, crest, ease } from './flight.js';
-import { handLights, hybridLights } from './thread.js';
+import { handLights } from './thread.js';
 import { brush } from './paint.js';
 import { gate } from './gate.js';
 import { invitation, lights } from './trails.js';
@@ -18,7 +18,7 @@ const temp = new Vector3(), ink = new Color();
 // A single dynamic quad batch for motes, petals, sparks and firework trails.
 // Alpha blending is safe over passthrough. Nothing posts to the renderer.
 function sparks(parent,uniforms) {
-  const dots=handLights(), silk=hybridLights(parent,uniforms);
+  const dots=handLights();
   let lastMode;
   // Share one indexed quad. Every particle carries its centre, colour and
   // shape only once, and only the live prefix is uploaded on later frames.
@@ -121,7 +121,6 @@ function sparks(parent,uniforms) {
       for(const f of pool)f.life=0;
     }
     dots(state,dt,stamp);
-    silk(state,dt,stamp,spine);
     lights(state,stamp);
     if(state.ghostPos){
       const ghost=state.ghostPos, w=.016*scale;

@@ -7,16 +7,14 @@ import { airspace, blocked, bore, halfDepth, passes, rim, side, start } from '..
 import { makePip } from '../src/games/sky-noodle/pip.js';
 import { speedLimit } from '../src/games/sky-noodle/steering.js';
 import { roomScan,clearance } from '../src/games/sky-noodle/room.js';
-import { ringAssist } from '../src/games/sky-noodle/assist.js';
-import { hybrid } from '../src/games/sky-noodle/hybrid.js';
-import { showcase, hybridTrack } from '../src/games/sky-noodle/tracks.js';
+import { predictiveAssist, ringAssist } from '../src/games/sky-noodle/assist.js';
+import { showcase } from '../src/games/sky-noodle/tracks.js';
 import { rating } from '../src/games/sky-noodle/race.js';
 import { playback, progress, recorder } from '../src/games/sky-noodle/progress.js';
 
 function setup({mode='relative',track,storage,hz=90,width=1.1,height=.66,z=.8,eyeY=.22,controller=false,area}={}) {
   const f=createFlight(width,height,()=>.42,{mode,track,storage}), s=f.state;
   const palm=new Vector3(-.046,-.056,z-.396);
-  if(mode==='hybrid')palm.set(0,eyeY-.31,z-.27);
   const hand={id:'right',hand:true,shape:{palm,normal:{x:0,y:-1,z:0},curl:.87}};
   const source=controller?Object.assign(palm,{id:'left',hand:false,active:false}):hand;
   const tick=(sources=[source],eyeZ=z)=>f.step(1/hz,sources,[],eyeZ,0,eyeY,area);
@@ -644,8 +642,8 @@ test('a straight launch followed by a level left sweep threads the first four ri
 test('continuous steering takes Pip through all twelve rings in either direction at 72 and 90 Hz',()=>{
   for(const hz of [72,90])for(const controller of [true,false]){
     for(const [width,height,z] of [[.6,.4,.65],[1.1,.66,.8],[2.8,1.8,1.41]]){
-      for(const sign of [1,-1]){
-        const g=setup({width,height,z,controller,hz});
+      for(const sign of [1,-1])for(const mode of ['relative','assisted']){
+        const g=setup({width,height,z,controller,hz,mode});
         const {s,palm}=g;
         const handStart=palm.clone();
         let depth=0,near=0, excursion=0;
@@ -1037,8 +1035,8 @@ test('the timed course awards pickups once, saves splits and re-arms after the f
 });
 
 test('the ruby alternative advances the same gate once, with a separate 1.5 second reward',()=>{
-  for(const hz of [72,90]){
-    const g=setup({hz}), {s}=g;
+  for(const hz of [72,90])for(const mode of ['relative','assisted']){
+    const g=setup({hz,mode}), {s}=g;
     for(let i=0;i<6;i++)fly(g,i);
     const before=s.bonusSeconds,centres=s.centres;
     const ruby=s.hoop.shortcut;
@@ -1154,110 +1152,12 @@ test('rim guidance only helps an approaching graze, stays in plane and fades on 
   }
 });
 
-test('hybrid maps the palm directly in the room and eases into a repeatable short dive',()=>{
-  const map=hybrid(1.1,.66), palm=new Vector3(), eye=new Vector3(0,.24,.8), out=new Vector3();
-  const depth=reach=>-map.destination(palm.set(0,-.07,eye.z-reach),eye,out).z-.018;
-  for(const z of [.61,.8,1.28,1.85]){
-    eye.z=z;
-    const begin=.30;
-    for(const reach of [.25,begin-.001]){
-      palm.set(.22,-.11,z-reach);
-      map.destination(palm,eye,out);
-      assert.ok(out.distanceTo(new Vector3(.22,-.04,palm.z-.14))<1e-8);
-    }
-    assert.ok(depth(begin+.18)>2.55 && depth(begin+.18)<2.75);
-    assert.ok(depth(begin+.22)>depth(begin+.18) && depth(begin+.22)<3.1);
-    let last=depth(begin);
-    for(let i=1;i<=180;i++){
-      const d=depth(begin+i*.001);
-      assert.ok(d>last && d-last<.032,'no stop or jump at the pane');
-      last=d;
-    }
-    for(const join of [begin,begin+.18*.32,begin+.18*.80,begin+.18]){
-      const e=1e-6;
-      assert.ok(Math.abs(depth(join+e)-2*depth(join)+depth(join-e))/e<.003);
-    }
-  }
-  eye.z=.8;
-  for(const x of [-.61,.61]){
-    palm.set(x,-.07,.32);
-    assert.ok(map.destination(palm,eye,out).distanceTo(new Vector3(x,0,.18))<1e-8);
-  }
-});
-
-test('hybrid ignores held pinch, returns to the palm and never scores during a tracking jump',()=>{
-  for(const hz of [72,90]){
-    const {s,source,hold,move,palm}=setup({mode:'hybrid',hz});
-    hold(.4);
-    const home=s.pos.clone();
-    source.active=true;
-    const safe=()=>{
-      assert.ok(!s.recalling && s.press===0 && !s.events.includes('recall'));
-      assert.ok(s.pos.distanceTo(s.eye)>=clearance-1e-7);
-    };
-    move(0,0,-.29,1.15,safe);
-    hold(.3);
-    assert.ok(s.pos.z < -2.55);
-    assert.equal(s.count,2);
-    source.active=false;
-    move(0,0,.29,1.15,safe);
-    hold(.45);
-    assert.ok(s.pos.distanceTo(home)<.004);
-    move(0,.22,.17,.75,safe);
-    hold(.2);
-    assert.ok(Math.abs(s.pos.distanceTo(s.eye)-clearance)<.001);
-    hold(.4,[]);
-    assert.equal(s.mode,'hover');
-    palm.set(.085,-.146,.245);
-    hold(.65);
-    assert.ok(s.pos.z<-2.55);
-    assert.equal(s.count,2);
-  }
-});
-
-test('hybrid laps thread both dives and four room rings without touching the default record',()=>{
-  // Fixed palm positions in metres on a 1.1 x .66 window. Interpolate
-  // through the turns so the filters and the actual scoring planes run.
-  const line=[
-    [0,-.103,.436],[.017,-.067,.392],[.073,-.077,.346],[.201,-.083,.335],
-    [.177,-.144,.377],[.216,-.078,.508],[.022,-.028,.518],[-.036,-.113,.426],
-    [-.124,-.056,.351],[-.22,-.175,.382],[-.22,-.065,.507],[-.035,-.22,.53],
-    [.04,-.22,.53],
-  ];
-  const storage={getItem(){return this.value;},setItem(k,v){this.value=v;}};
-  for(const hz of [72,90]){
-    const {s,palm,move,hold}=setup({mode:'hybrid',hz,storage});
-    const order=[],panes=[];
-    hold(.45);
-    assert.equal(s.track,hybridTrack);
-    for(const [x,y,z] of line){
-      const dx=x-palm.x,dy=y-palm.y,dz=z-palm.z;
-      move(dx,dy,dz,Math.max(.35,Math.hypot(dx,dy,dz)/.24),()=>{
-        if(s.events.includes('ring'))order.push(s.struck.index);
-        if(s.events.includes('portal'))panes.push(s.portal.direction);
-        assert.ok(s.pos.distanceTo(s.eye)>=clearance-1e-7);
-      });
-    }
-    assert.deepEqual(order,[0,1,2,3,4,5,6,7,8,9,10,11]);
-    assert.deepEqual(panes,[-1,1,-1,1]);
-    assert.equal(s.runState,'finish');
-    assert.equal(s.bonks,0);
-    assert.equal(s.lap,1);
-    assert.ok(s.record.bestRaw>0);
-    hold(3.6);
-    assert.equal(s.runState,'ready');
-    assert.ok(s.pos.distanceTo(s.perch)<.004);
-  }
-  assert.equal(setup({storage}).s.record.attempts,0);
-  assert.equal(setup({mode:'hybrid',storage}).s.record.attempts,2);
-});
-
-test('both controls rescue a slight rim clip but leave a wider miss to the pilot',()=>{
-  for(const [mode,shift] of [['relative',.075],['hybrid',.096]]){
+test('both assists rescue a slight rim clip but leave a wider miss to the pilot',()=>{
+  for(const mode of ['relative','assisted']){
     for(const wide of [false,true]){
       const {s,move,hold}=setup({mode});
       hold(.5);
-      move(wide?shift*1.7:shift,0,0,1);
+      move(wide?.128:.075,0,0,1);
       hold(.5);
       const q=s.gates[0], last=s.aim.clone(), prev=s.pos.clone();
       let raw=false, crossed=false;
@@ -1273,34 +1173,120 @@ test('both controls rescue a slight rim clip but leave a wider miss to the pilot
   }
 });
 
-test('hybrid ring lips and the ruby branch clear both sides of the opening through the drift',()=>{
-  const p=new Vector3();
-  for(const [w,h] of [[.6,.4],[1.1,.66],[2.8,1.8]]){
-    const a=airspace(w,h,-.018,hybridTrack);
-    for(const z of [.47,.8,1.85])for(const x of [-.12,.12]){
-      a.place(x,.22,z);
-      for(const t of [.25/.27,.75/.27]){
-        a.animate(t);
-        for(const q of a.all){
-          assert.ok(side(a.gates.at(q.index-1).center,q)<0);
-          assert.ok(side(a.gates[(q.index+1)%12].center,q)>0);
-          assert.ok(Math.abs(side(a.eye,q))/a.eye.distanceTo(q.center)>.23);
-          for(let i=0;i<32;i++)for(const face of [-1,1]){
-            const angle=i*Math.PI/16;
-            p.copy(q.center).addScaledVector(q.right,q.radius*rim*Math.cos(angle))
-              .addScaledVector(q.up,q.radius*rim*Math.sin(angle))
-              .addScaledVector(q.normal,q.radius*q.depth*face);
-            assert.ok(p.distanceTo(a.eye)>clearance);
-            if(q.row.z>0)assert.ok(p.z>a.glass);
-            else{
-              assert.ok(p.z<a.glass);
-              p.lerp(a.eye,1-(z-a.glass)/(z-p.z));
-              assert.ok(Math.abs(p.x)<w*.5-.012 && Math.abs(p.y)<h*.5-.012);
-            }
-          }
-        }
-      }
+test('A and B share the entire straight launch, room return and recall',()=>{
+  for(const hz of [72,90])for(const controller of [false,true]){
+    const a=setup({hz,controller}),b=setup({hz,controller,mode:'assisted'});
+    assert.equal(a.s.track,b.s.track);
+    const step=()=>{
+      b.palm.copy(a.palm);
+      b.source.active=a.source.active;
+      a.tick();b.tick();
+      assert.ok(a.s.aim.equals(b.s.aim) && a.s.pos.equals(b.s.pos));
+      assert.deepEqual(a.s.events,b.s.events);
+    };
+    for(const dz of [-.175,.395,-.23]){
+      for(let i=0;i<hz;i++){a.palm.z+=dz/hz;step();}
+      assert.equal(b.s.count,2);
     }
+    a.source.active=true;
+    for(let i=0;i<hz*1.5;i++)step();
+    assert.ok(b.s.pilot.length()<.001);
+  }
+});
+
+test('B saves the same 14 mm graze at six speeds without centring the pass',()=>{
+  for(const hz of [72,90])for(const seconds of [2.75,1.375,.88,.55,.44,.33]){
+    const {s,move,hold}=setup({hz,mode:'assisted'});
+    hold(.5);move(.078,0,0,1);hold(.5);
+    const q=s.hoop, last=s.aim.clone(), prev=s.pos.clone();
+    let miss,inside;
+    move(0,0,-.22,seconds,()=>{
+      if(side(last,q)<0 && side(s.aim,q)>=0){
+        const u=side(last,q)/(side(last,q)-side(s.aim,q));
+        miss=last.lerp(s.aim,u).distanceTo(q.center)-q.radius*bore;
+      }
+      if(passes(prev,s.pos,q))inside=q.radius*bore-q.contact.distanceTo(q.center);
+      last.copy(s.aim);prev.copy(s.pos);
+    });
+    assert.ok(miss>.013 && miss<.015);
+    assert.ok(inside>0 && inside<.006 && q.hit>0 && s.centres===0);
+    hold(.5);
+    assert.ok(s.pos.distanceTo(s.aim)<.0001);
+  }
+});
+
+test('B lets an early bank skim the exit side without steering into the next gate',()=>{
+  for(const hz of [72,90])for(const sign of [-1,1]){
+    const {s,tick,move,hold,palm}=setup({hz,mode:'assisted'});
+    move(sign*.04,0,0,1);hold(.5);
+    const q=s.hoop,prev=s.aim.clone();
+    let missed=false;
+    for(let i=0;i<hz*.55;i++){
+      palm.z-=.2/hz;
+      if(i/hz>=.22)palm.x+=sign*.31/hz;
+      tick();
+      if(side(prev,q)<0 && side(s.aim,q)>=0)missed=!passes(prev,s.aim,q);
+      prev.copy(s.aim);
+    }
+    assert.ok(missed && sign*s.vel.x>0);
+    // Gate two is on the left. A matching turn to the right goes wide.
+    assert.equal(s.count,sign<0?1:0);
+    if(sign<0)assert.ok(q.contact.x<-.9*q.radius);
+  }
+});
+
+// Feed a measured line past a real opening without the hand filter so
+// depth errors can be isolated from errors visible across the screen.
+function approachLine(q,axis,error,animate){
+  const guide=predictiveAssist(-.018),offset=new Vector3(),out=new Vector3();
+  const aim=q.center.clone().addScaledVector(axis,bore*q.radius+error).addScaledVector(q.normal,-.18);
+  const s={aim,pos:aim.clone(),hoop:q,gates:[],time:0,runTime:0,
+    runState:animate?'running':'practice',direction:animate?1:-1};
+  const tick=(axis=q.normal,step=.006)=>{
+    s.time+=.01;
+    if(animate)animate(s.runTime=s.time);
+    aim.addScaledVector(axis,step);
+    guide.apply(s,.01,out,offset);
+    offset.subVectors(out,aim);
+    assert.ok(Math.abs(offset.dot(q.normal))<1e-9);
+    s.pos.copy(out);
+    return offset.length();
+  };
+  for(let i=0;i<25;i++)tick();
+  return {tick,offset};
+}
+
+test('B allows extra depth error at an angle and leaves clean lines and blocked sectors alone',()=>{
+  const space=airspace(1.1,.66), q=space.gates[2];
+  const depth=new Vector3(0,0,1).projectOnPlane(q.normal).normalize();
+  const lateral=new Vector3().crossVectors(depth,q.normal).normalize();
+  assert.ok(approachLine(q,depth,.036).offset.length()>.036);
+  assert.equal(approachLine(q,lateral,.036).offset.length(),0);
+  assert.equal(approachLine(q,lateral,-.001).offset.length(),0);
+  const vane=space.gates[7];
+  const closed=vane.right.clone().multiplyScalar(Math.cos(vane.angle)).addScaledVector(vane.up,Math.sin(vane.angle));
+  assert.equal(approachLine(vane,closed,.013).offset.length(),0);
+  assert.ok(approachLine(vane,closed.negate(),.013).offset.length()>.013);
+});
+
+test('B anticipates a drift into the flight line only while the lap clock is running',()=>{
+  const space=airspace(1.1,.66), q=space.gates[5];
+  assert.ok(approachLine(q,q.up,.012).offset.length()>.012);
+  assert.equal(approachLine(q,q.up,.012,space.animate).offset.length(),0);
+});
+
+test('B releases smoothly on a stop, a reversal or a sideways exit',()=>{
+  const q=airspace(1.1,.66).gates[0];
+  for(const motion of [new Vector3(),q.normal.clone().negate(),q.right]){
+    const {tick,offset}=approachLine(q,q.right,.017);
+    let amount=offset.length();
+    assert.ok(amount>.017);
+    for(let i=0;i<20;i++){
+      const remaining=tick(motion);
+      assert.ok(remaining<amount && remaining>.7*amount);
+      amount=remaining;
+    }
+    assert.ok(amount<.0005);
   }
 });
 
@@ -1324,15 +1310,15 @@ test('a mode switch needs one sustained press and a release before another switc
     assert.equal(trial.state,original);
     hold(.22,'left');
     const second=trial.state;
-    assert.equal(second.flightMode,'hybrid');
-    assert.equal(second.track,hybridTrack);
+    assert.equal(second.flightMode,'assisted');
+    assert.equal(second.track,original.track);
     hold(1.5,'left');
     assert.equal(trial.state,second);
     assert.equal(second.hand,null);
     assert.equal(second.runState,'ready');
     hold(.7);
     assert.equal(second.hand,'right');
-    assert.ok(second.pos.distanceTo(second.perch)<.01);
+    assert.ok(second.pos.equals(original.pos));
     hold(.8,'right');
     assert.equal(trial.state.flightMode,'relative');
     assert.equal(trial.state.track,showcase);
@@ -1345,16 +1331,16 @@ test('a mode switch needs one sustained press and a release before another switc
   }
 });
 
-test('switching courses discards only the unfinished run and reloads the selected record',()=>{
+test('switching assists discards only the unfinished run and reloads the selected record',()=>{
   const storage={getItem(){return this.value;},setItem(k,v){this.value=v;}};
   const book=progress(showcase,storage);
   book.finish({net:21,raw:24,stars:3},[]);
-  const trial=flightTrial(1.1,.66,{mode:'hybrid',storage});
+  const trial=flightTrial(1.1,.66,{mode:'assisted',storage});
   const eye=new Vector3(0,.22,.8),palm=new Vector3(0,-.09,.53);
   const hands=[{id:'left',hand:true,shape:{palm}}];
   const tick=(id=null)=>trial.step(1/90,hands,[],eye,undefined,id);
   for(let i=0;i<60;i++)tick();
-  for(let i=0;i<90;i++){palm.z-=.29/90;tick();}
+  for(let i=0;i<90;i++){palm.z-=.18/90;tick();}
   assert.equal(trial.state.count,2);
   assert.equal(trial.state.record.attempts,1);
   for(let i=0;i<60;i++)tick('left');
@@ -1362,7 +1348,7 @@ test('switching courses discards only the unfinished run and reloads the selecte
   assert.equal(trial.state.record.bestRaw,24);
   assert.equal(trial.state.count,0);
   assert.equal(trial.state.runTime,0);
-  const record=progress(hybridTrack,storage).record;
+  const record=progress(showcase,storage,'assisted').record;
   assert.equal(record.attempts,1);
   assert.equal(record.last,null);
 });
@@ -1402,40 +1388,5 @@ test('a low pilot can descend, pause and continue with the other hand resting ab
     const stop=s.pos.clone();
     hold(1,both);
     assert.ok(stop.distanceTo(s.pos)<.001);
-  }
-});
-
-test('a slow bent-elbow push clears the pane even from a low hand and with a forward lean',()=>{
-  for(const hz of [72,90])for(const z of [.61,.80,1.2,1.85]){
-    let steady;
-    for(const seconds of [1.65,.36]){
-      const f=createFlight(1.1,.66,()=>.5,{mode:'hybrid'}),s=f.state;
-      const palm={x:.15,y:-.24,z:z-.27},hands=[{id:'right',hand:true,shape:{palm}}];
-      const tick=(lean=0)=>f.step(1/hz,hands,[],z-lean,0,.22);
-      for(let i=0;i<hz/2;i++)tick();
-      const start=s.pos.clone(),n=Math.ceil(hz*seconds);
-      for(let i=1;i<=n;i++){
-        palm.z=z-.27-.19*i/n;
-        tick(.06*i/n);
-      }
-      for(let i=0;i<hz/2;i++)tick(.06);
-      assert.ok(s.pos.z < -2.20 && s.pos.z > -2.40);
-      assert.ok(s.count>=2);
-      if(steady)assert.ok(steady.distanceTo(s.pos)<.005);
-      steady=s.pos.clone();
-      // A steering correction at depth cannot reel Pip back onto the hand.
-      for(let i=0;i<hz;i++){
-        palm.y-=.046/hz;palm.x+=.065/hz;tick(.06);
-      }
-      const scale=(z-steady.z)/(z+.018);
-      assert.ok(s.pos.y<steady.y-.055*scale && s.pos.x>steady.x+.075*scale);
-      assert.ok(Math.abs(s.pos.z-steady.z)<.095);
-      for(let i=1;i<=hz;i++){
-        palm.x=.15+.065*(1-i/hz);palm.y=-.24-.046*(1-i/hz);
-        palm.z=z-.27-.19*(1-i/hz);tick(.06*(1-i/hz));
-      }
-      for(let i=0;i<hz/2;i++)tick();
-      assert.ok(s.pos.distanceTo(start)<.005);
-    }
   }
 });

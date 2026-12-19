@@ -2,9 +2,8 @@ import { Vector3 } from '@iwsdk/core';
 import { airspace, blocked, bore, passes, side, start } from './courses.js';
 import { handGrace, pilotInput, steering, speedLimit } from './steering.js';
 import { race } from './race.js';
-import { ringAssist } from './assist.js';
-import { hybrid } from './hybrid.js';
-import { showcase, hybridTrack, finishDuration } from './tracks.js';
+import { ringAssist, predictiveAssist } from './assist.js';
+import { showcase, finishDuration } from './tracks.js';
 import { playground, protect } from './room.js';
 
 export const TAU=2*Math.PI;
@@ -13,14 +12,12 @@ export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const ease=v=>{ v=clamp(v,0,1); return v*v*(3-2*v); };
 export const damp=(rate,dt)=>1-Math.exp(-rate*dt);
 
-export function createFlight(width,height,random=Math.random,{mode='relative',track,glass=-.018,storage}={}) {
-  const absolute=mode==='hybrid';
-  track??=absolute?hybridTrack:showcase;
+export function createFlight(width,height,random=Math.random,{mode='relative',track=showcase,glass=-.018,storage}={}) {
   const space=airspace(width,height,glass,track), {gates,scale}=space;
-  const input=pilotInput(!absolute), room=playground(width,height,space);
-  const steer=absolute?hybrid(width,height,glass):steering(width);
+  const input=pilotInput(), room=playground(width,height,space);
+  const steer=steering(width);
+  const guide=mode==='assisted'?predictiveAssist(glass):null;
   const offset=new Vector3(), assisted=new Vector3();
-  let linking=absolute;
   const fallback={x0:-width*.5-1.5,x1:width*.5+1.5,z1:3.5,floorY:-1.4,ceilY:1.2};
   const eye=new Vector3(0,.22,.8), prev=new Vector3(), delta=new Vector3();
   const command=new Vector3(), waypoint=new Vector3(), nextPilot=new Vector3();
@@ -30,7 +27,7 @@ export function createFlight(width,height,random=Math.random,{mode='relative',tr
   const pos=space.toWorld(start,new Vector3()), vel=new Vector3();
   const events=[];
   const s={
-    mode:'idle',flightMode:mode,perch:steer.perch,time:0,phase:0, hand:null, palm:new Vector3(), pilot:start.clone(),
+    mode:'idle',flightMode:mode,time:0,phase:0, hand:null, palm:new Vector3(), pilot:start.clone(),
     controller:false,press:0,recalling:false,
     pos,vel,scale,eye,aim:pos.clone(),ceiling:fallback.z1, gates,hoop:gates[0],direction:0,count:0,lap:0,
     events,portal,struck:null,approach:0,flash:0,sky:track.world,growth:0,tilt:0,opening:0,blink:0,
@@ -68,15 +65,15 @@ export function createFlight(width,height,random=Math.random,{mode='relative',tr
     lastSide=0; waiting=0; nudge=false;
   }
 
+  function resetAssist() {
+    offset.setScalar(0);
+    guide?.reset();
+  }
+
   function anchor() {
     space.toPilot(pos,s.pilot);
-    if(absolute){
-      linking=true;
-      steer.align(s.palm,space.eye,s.hand);
-      steer.destination(s.palm,space.eye,s.aim);
-    }
-    else steer.reset(s.palm,s.pilot);
-    offset.setScalar(0);
+    steer.reset(s.palm,s.pilot);
+    resetAssist();
     paneSide=0;
     s.aim.copy(pos); vel.setScalar(0); lastSide=0;
   }
@@ -109,7 +106,7 @@ export function createFlight(width,height,random=Math.random,{mode='relative',tr
   // During a short hand interruption use only the last confirmed
   // destination. Never extrapolate, cross a gate or traverse the pane.
   function bridge(dt,age,allowed) {
-    offset.setScalar(0);
+    resetAssist();
     if(age>handGrace || !allowed || vel.lengthSq()<.01) {
       vel.setScalar(0); s.aim.copy(pos);
       return;
@@ -169,43 +166,28 @@ export function createFlight(width,height,random=Math.random,{mode='relative',tr
       rebase=s.time+.105;
     }
     if(!s.recalling && (control.down || rebase)) {
-      offset.setScalar(0);vel.setScalar(0); s.aim.copy(pos);
+      resetAssist();vel.setScalar(0); s.aim.copy(pos);
       if(!control.down && s.time>=rebase){anchor();rebase=0;}
       return;
     }
     if(s.recalling)space.toWorld(start,s.aim);
-    else if(absolute){
-      steer.destination(control.palm,space.eye,s.aim);
-      room.target(space.toPilot(s.aim,command),s.aim,area,true);
-    }else room.target(steer.destination(control.palm,command),s.aim,area);
+    else room.target(steer.destination(control.palm,command),s.aim,area);
     prev.copy(pos);
-    if(!s.recalling && !control.pending && !control.down && !changed && !linking){
+    if(!s.recalling && !control.pending && !control.down && !changed){
       // Keep the unmodified hand command for the next frame and for
       // tracking gaps. A correction never moves the hand reference.
-      ringAssist(pos,vel,s.aim,s.hoop,dt,assisted,offset,glass);
+      if(guide)guide.apply(s,dt,assisted,offset);
+      else ringAssist(pos,vel,s.aim,s.hoop,dt,assisted,offset,glass);
       offset.subVectors(assisted,s.aim);
     }else{
-      offset.setScalar(0);assisted.copy(s.aim);
+      resetAssist();assisted.copy(s.aim);
     }
     room.route(pos,assisted,waypoint,eye,s.recalling);
-    if(absolute){
-      // World-space following avoids building up pilot-space debt.
-      // Snap only sub-millimetre remnants, including routed lip stops.
-      delta.subVectors(waypoint,pos);
-      if(delta.lengthSq()<1e-8)pos.copy(waypoint);
-      else pos.add(delta.multiplyScalar(damp(78,dt)).clampLength(0,12*dt));
-      space.toPilot(pos,s.pilot);
-    }else followRelative(dt,control);
+    followRelative(dt,control);
     const guarded=protect(pos,eye);
     if(guarded)space.toPilot(pos,s.pilot);
     delta.subVectors(pos,prev);
     vel.lerp(delta.multiplyScalar(1/dt).clampLength(0,2.55),damp(22,dt));
-    if(linking){
-      // A new palm may be anywhere in the room. Fly to it without
-      // awarding a gate along the way or triggering the glass cue.
-      if(pos.distanceToSquared(s.aim)<.026**2 || room.guard!==null)linking=false;
-      return;
-    }
     if(s.recalling){
       if(pos.distanceToSquared(s.aim)<1e-8){
         s.recalling=false; anchor(); wake=s.time;
@@ -214,7 +196,7 @@ export function createFlight(width,height,random=Math.random,{mode='relative',tr
     }
     if(changed || guarded){paneSide=0;return;}
     crossPane();
-    if(!absolute && !s.direction)s.hoop=pos.z>glass+.028?gates.at(-1):gates[0];
+    if(!s.direction)s.hoop=pos.z>glass+.028?gates.at(-1):gates[0];
     score(dt);
   }
 

@@ -28,6 +28,13 @@ function unstretch(z) {
 
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 
+// Also used to predict where a drifting opening will be at contact.
+export function driftCenter(q,seconds,out){
+  const drift=q.row.drift;
+  const offset=drift.amp*q.radius*Math.sin(seconds*2*Math.PI*drift.freq+drift.phase);
+  return out.copy(q.base).addScaledVector(q[drift.axis],offset);
+}
+
 // Continue the launch sight line through the glass. Near the viewer the
 // projection would converge to a point, so level off before the face guard.
 function perspective(z,distance) {
@@ -104,22 +111,21 @@ export function airspace(width,height,glass=-.018,track=showcase) {
     eye.set(x,y,Math.max(.43,z));
     const distance=eye.z-glass;
     slope.set(clamp(x/distance,-.52,.52),clamp(y/distance,-.75,.75),0);
-    extent=near=clamp(distance-.38,track.chest ? .08 : .112,track.chest?distance:.63);
+    extent=near=clamp(distance-.38,.112,.63);
     // Mirror the sky only as far as the last room ring needs it.
     // At a typical launch distance the whole room is linear. Freeze
     // this choice at launch so leaning never changes the hand gain.
-    roomTurn=Math.max(.42,Math.min(.63,extent)*.88+.007);
+    roomTurn=Math.max(.42,extent*.88+.007);
     turn=unstretch(roomTurn);
     update();
   }
   function update() {
     for(const q of all) {
       const {x,y,z,normal,radius}=q.row, room=z>0;
-      q.pilot.set(x*w,y*h,room?z*near:track.chest?pilotDepth(z):z);
+      q.pilot.set(x*w,y*h,room?z*near:z);
       if(room) {
         // Keep the course fixed in the room when correcting perspective.
-        if(track.chest)q.center.set(eye.x+x,eye.y-.24+y,glass+Math.max(.032,near+.38-z));
-        else {q.center.copy(q.pilot);q.center.z+=glass;}
+        q.center.copy(q.pilot); q.center.z+=glass;
         toPilot(q.center,q.pilot);
       } else toWorld(q.pilot,q.center);
       const bank=room?clamp((near-.04)/.21,.12,1):1;
@@ -146,8 +152,7 @@ export function airspace(width,height,glass=-.018,track=showcase) {
       const {drift,shutter}=q.row;
       if(shutter)q.angle=shutter.phase+seconds*shutter.speed;
       if(drift){
-        const offset=drift.amp*q.radius*Math.sin(seconds*2*Math.PI*drift.freq+drift.phase);
-        q.center.copy(q.base).addScaledVector(q[drift.axis],offset);
+        driftCenter(q,seconds,q.center);
         toPilot(q.center,q.pilot);
       }
     }
@@ -202,12 +207,12 @@ export function passes(a,b,q,contact) {
 }
 
 // Use the exact same local basis, angular sector and open centre as the shader.
-export function blocked(q,point) {
+export function blocked(q,point,angle=q.angle) {
   const shutter=q.row.shutter;
   if(!shutter)return false;
   const x=point.dot(q.right)-q.center.dot(q.right);
   const y=point.dot(q.up)-q.center.dot(q.up);
   const r=Math.hypot(x,y);
   return r>clearCore*bore*q.radius &&
-    x*Math.cos(q.angle)+y*Math.sin(q.angle)>r*Math.cos(.5*shutter.span);
+    x*Math.cos(angle)+y*Math.sin(angle)>r*Math.cos(.5*shutter.span);
 }

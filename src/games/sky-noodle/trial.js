@@ -3,8 +3,8 @@ import { createFlight } from './flight.js';
 const holdTime=.6, settleTime=.55;
 const idle=[];
 
-// One flight owns both the mapping and the course. Keep the scene and
-// audio alive when changing flights, and reopen the matching record.
+// Both trials fly the same course. Keep the scene and audio alive
+// when starting a new lap with the other assist and its own record.
 export function flightTrial(width,height,{mode='relative',glass,storage}={}){
   const start=mode=>createFlight(width,height,Math.random,{mode,glass,storage});
   let flight=start(mode), owner=null, held=0, settle=0;
@@ -25,7 +25,7 @@ export function flightTrial(width,height,{mode='relative',glass,storage}={}){
       }else if(press){
         held+=elapsed;
         if(held>=holdTime){
-          flight=start(flight.state.flightMode==='hybrid'?'relative':'hybrid');
+          flight=start(flight.state.flightMode==='assisted'?'relative':'assisted');
           held=0;
           settle=settleTime;
         }

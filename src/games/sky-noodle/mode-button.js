@@ -6,7 +6,7 @@ import { clamp } from './flight.js';
 
 export const labels={
   relative:{letter:'A',name:'ORIGINAL',color:'#78f4ed',hint:'Hold pinch to recall'},
-  hybrid:{letter:'B',name:'HYBRID',color:'#ffbc67',hint:'Pull back to return'},
+  assisted:{letter:'B',name:'ASSISTED',color:'#ffbc67',hint:'Hold pinch to recall'},
 };
 
 // Dock once within reach beside the clock, clear of the home ring.

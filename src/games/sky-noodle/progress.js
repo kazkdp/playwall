@@ -7,15 +7,17 @@ const counter=n=>Number.isSafeInteger(n) && n>0?n:0;
 
 // The flight path is relative to the course. No headset or hand poses
 // are saved. In private browsing the same in-memory record still works.
-export function progress(track,storage) {
+export function progress(track,storage,mode) {
   let data;
   try {
     if(storage===undefined)storage=globalThis.localStorage;
     data=JSON.parse(storage?.getItem(key) || 'null');
   } catch {}
   const tracks=Object.assign(Object.create(null),data?.tracks);
-  const old=tracks[track.id], path=old?.ghost;
-  const record=tracks[track.id]={
+  // Same layout and timing, independent best laps. Keep A's original key.
+  const id=mode==='assisted'?track.id+'-assisted':track.id;
+  const old=tracks[id], path=old?.ghost;
+  const record=tracks[id]={
     attempts:counter(old?.attempts),bestTime:positive(old?.bestTime),
     bestRaw:positive(old?.bestRaw),bestStars:Math.min(3,counter(old?.bestStars)),
     ghost:Array.isArray(path) && path.length<=capacity*3 && path.length%3===0 &&

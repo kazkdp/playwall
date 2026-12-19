@@ -21,7 +21,7 @@ export default {
       limit:{value:0}, clock:{value:0}, north:{value:0}, celestial:{value:0},
       pearl:{value:0}, sun:{value:0}, flash:{value:0},
     };
-    const mode=new URLSearchParams(globalThis.location?.search ?? '').get('flight')==='hybrid'?'hybrid':'relative';
+    const mode=new URLSearchParams(globalThis.location?.search ?? '').get('flight')==='assisted'?'assisted':'relative';
     const trial = flightTrial(PW, PH, {glass,mode});
     const button = modeButton(root,world,PW,PH,glass);
     const sky = skyWorld(root,PW,PH,glass,uniforms);
