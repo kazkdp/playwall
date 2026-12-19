@@ -1,5 +1,6 @@
 import { Group, Matrix4, Vector3 } from '@iwsdk/core';
 import { createFlight } from './flight.js';
+import { streamRow } from './circuit.js';
 import { makePip } from './pip.js';
 import { skyWorld } from './sky.js';
 import { magic } from './magic.js';
@@ -18,8 +19,10 @@ export default {
       toStage:{value:toStage}, aperture:{value:new Vector3(PW*.5-.004,PH*.5-.004,glass)},
       limit:{value:0}, clock:{value:0}, north:{value:0}, celestial:{value:0},
       pearl:{value:0}, sun:{value:0}, flash:{value:0},
+      tunnel:{value:0},uScrollZ:{value:0},surge:{value:0},burst:{value:0},
     };
-    const flight = createFlight(PW, PH, Math.random, {glass});
+    const flight = createFlight(PW, PH, Math.random, {glass,route:streamRow});
+    uniforms.corridor={value:flight.state.rush.axis};
     const sky = skyWorld(root,PW,PH,glass,uniforms);
     const effects = magic(root,uniforms,flight.state.all.length);
     const pip = makePip(root,uniforms,effects.tailSpark);
@@ -37,6 +40,10 @@ export default {
         const state = flight.step(dt,hands,touches,eye.z,eye.x,eye.y,scan(t,toStage));
         uniforms.clock.value=state.time; uniforms.flash.value=state.flash*.60;
         uniforms.limit.value=state.ceiling+.054;
+        uniforms.tunnel.value=Number(state.rush.active);
+        uniforms.surge.value=state.rush.energy;
+        uniforms.uScrollZ.value=state.rush.scroll;
+        uniforms.burst.value=state.rush.burst;
         sky(state,dt);
         const spine = pip(state,dt,eye);
         effects.update(state,dt,spine);

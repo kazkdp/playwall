@@ -114,11 +114,14 @@ export function makePip(parent,uniforms,tailSpark) {
     // Use the shorter yaw arc across ±pi and hold heading in vertical climbs.
     const heading=horizontal>.048?Math.atan2(vel.x,vel.z):yaw;
     const curiosity=still*still;
-    const target=heading+turn(glance-heading)*curiosity;
+    const rush=state.rush.pose;
+    let target=heading+turn(glance-heading)*curiosity;
+    target+=turn(.16*vel.x-target)*rush;
     yaw+=turn(target-yaw)*damp(5.1+11*wind,dt);
     const slope=clamp(Math.atan2(vel.y,horizontal),-1.25,1.25);
     const nod=.057*Math.sin(t*3.8)*still-.21*joy+.57*sneeze;
-    pitch+=(-slope*(1-still)-(.12+incline*.75)*still+nod-pitch)*damp(12,dt);
+    pitch+=((-slope*(1-still)-(.12+incline*.75)*still+nod)*(1-rush)
+      -rush*(.10+.13*vel.y)-pitch)*damp(12,dt);
     heave += (vel.y-heave)*damp(4.7,dt);
     swing += (vel.x-swing)*damp(4.1,dt);
     head.position.copy(pos); head.rotation.set(pitch,yaw,tilt+.21*state.snap,'YXZ');
@@ -140,8 +143,8 @@ export function makePip(parent,uniforms,tailSpark) {
       const s = i ? 1 : -1;
       const flop = -.168 + .099*Math.sin(4.2*t+i*.39) - .193*heave + .292*joy - .24*state.approach -
         .38*sneeze + .19*state.flash - .25*wind;
-      ears[i].rotation.z = s*flop-.128*swing;
-      ears[i].rotation.y = s*(.224*speed+.144*Math.sin(3.7*t+i));
+      ears[i].rotation.z = s*(flop-.54*rush)-.128*swing;
+      ears[i].rotation.y = s*(.224*speed+.144*Math.sin(3.7*t+i)+.89*rush);
       whiskers[i].rotation.z = s*(.128*Math.sin(4.6*t+i)+.146*heave+.23*wave);
       whiskers[i].rotation.y = s*(.212*speed+.068*Math.cos(t*4.3));
     }

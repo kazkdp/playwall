@@ -51,15 +51,16 @@ export function slipstream(parent,uniforms,points,right,up) {
   mesh.name='Pip · slipstream';
   parent.add(mesh);
   return (s,front)=>{
-    mesh.visible=front>=0 && front<1.36;
+    const rush=s.rush.pose;
+    mesh.visible=rush>0 || (front>=0 && front<1.36);
     if(!mesh.visible)return;
-    const strength=(.73+.22*s.struck.precision)*(1-ease((front-.95)/.41));
+    const strength=Math.max(.52*rush,(.73+.22*s.struck.precision)*(1-ease((front-.95)/.41))*(1-.36*rush));
     let id=0;
     for(let j=0;j<lanes;j++) {
-      const phase=TAU*j/lanes-1.25*front;
+      const phase=TAU*j/lanes-1.25*front-6.2*s.rush.elapsed;
       for(let i=0;i<=steps;i++) {
         const u=i/steps, k=2*i, a=phase+u*TAU*1.17;
-        const radius=s.scale*(.064+.05*(1-ease(u*4))+.024*u*u);
+        const radius=s.scale*(.064+.05*(1-ease(u*4))+.024*u*u+.044*rush);
         knots[i].copy(points[k]).addScaledVector(right[k],radius*Math.cos(a))
           .addScaledVector(up[k],radius*Math.sin(a));
       }
@@ -67,8 +68,8 @@ export function slipstream(parent,uniforms,points,right,up) {
         const p=knots[i], u=i/steps;
         const age=front-u-.044*j;
         const pulse=ease((age+.17)/.2)*(1-ease((age-.02)/.39));
-        const taper=pulse*ease(u*13)*ease((1-u)*11);
-        const width=s.scale*(.023-.003*j)*taper*(1+.35*s.snap);
+        const taper=Math.max(pulse,rush)*ease(u*13)*ease((1-u)*11);
+        const width=s.scale*(.023-.003*j)*taper*(1+.35*s.snap+.72*rush);
         axis.subVectors(knots[Math.min(i+1,steps)],knots[Math.max(i-1,0)]);
         // Widen each stroke around the centre eye so both views see
         // the same strip, even when flying straight through the glass.

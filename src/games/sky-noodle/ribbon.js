@@ -90,6 +90,12 @@ export function ribbon(parent, mat, tailSpark) {
         }
         if(i>1)forward.lerp(tangent[i-1],.14);
       } else forward.copy(turn);
+      if(state.rush.pose>0){
+        const phase=time*17-u*14;
+        guide.set(.076*Math.sin(phase)-.11*state.vel.x,
+          .094*Math.cos(phase)-.10*state.vel.y,-1);
+        forward.lerp(guide,state.rush.pose);
+      }
       // Turn the flowing tail aside as it passes a shoulder. The old
       // depth plane would have cut off the entire back half of the room.
       if(prev.distanceToSquared(eye)<.45**2) {
@@ -196,7 +202,7 @@ export function ribbon(parent, mat, tailSpark) {
     // More than one hoop can be threaded at once. Only a real crossing
     // by the plume in the same direction gets the little finishing kick.
     const tip=points[spans];
-    if(state.events.includes('ring'))struck.tailPending=true;
+    if(state.events.includes('ring') && !struck.tunnel)struck.tailPending=true;
     for(let i=0;i<state.all.length;i++){
       const q=state.all[i];
       if(!q.tailPending)continue;

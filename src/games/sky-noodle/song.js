@@ -7,6 +7,7 @@ import { relayTime } from './circuit.js';
 const call = [0,4,7,14,12];
 const answer = [9,7,4,2,0];
 const hoops = [0,4,7,9,12,14,12,9,7,14,16,19];
+const ascent = [0,2,4,7,9,11,12,14,16,18,19,21,23,24,26];
 const skies = [
   { key:0, pulse:.355, roots:[0,-3,-5,-7], lead:[0,4,7,14,12,9,7,4], color:'silk' },
   { key:-5, pulse:.464, roots:[-3,-5,-7,-3], lead:[12,9,7,4,2,4,7,0], color:'glass' },
@@ -27,7 +28,7 @@ const freq = semitones=>293.665*2**(semitones/12);
 // whereas AudioSource expects files. Don't start the score during prewarm.
 export function song(parent,listener) {
   let ctx,music,voice,spatial,impact,chime,master,echo,send,lowpass,air,swell,lift;
-  let beacon,hum,pulse;
+  let beacon,hum,pulse,roar,windBand,windLevel;
   let next=0,beat=0,key=0,sky=-1,quiet=false,variation=0,rising=false;
   const active=new Set(), waves={};
   function position(ear,bus,ref,rolloff,volume) {
@@ -68,16 +69,21 @@ export function song(parent,listener) {
     // A short percussive tail stays at the crossing as Pip flies on.
     impact=ctx.createGain();
     chime=position(ear,impact,.78,.39,.78);
-    // Keep two of the 38 voices for the approach and next opening.
+    // Reserve three of the 38 voices for the pickup, beacon and wind.
     pulse=ctx.createGain(); pulse.gain.value=0;
     hum=ctx.createOscillator(); hum.setPeriodicWave(waves.bamboo);
     hum.connect(pulse);
     beacon=position(ear,pulse,.87,.56,.65);
     hum.start();
+    roar=ctx.createBufferSource();roar.buffer=air;roar.loop=true;
+    windBand=ctx.createBiquadFilter();windBand.type='bandpass';windBand.Q.value=.51;
+    windLevel=ctx.createGain();windLevel.gain.value=0;
+    roar.connect(windBand);windBand.connect(windLevel);windLevel.connect(master);
+    roar.start();
     next=ctx.currentTime+.07;
   }
   function tone(bus,at,f,duration,gain,attack=.009,end=f,wave='sine',sweep=duration*.71) {
-    if(active.size>=36 || (bus===music && active.size>=24) || (bus===voice && active.size>=29))return;
+    if(active.size>=35 || (bus===music && active.size>=23) || (bus===voice && active.size>=28))return;
     const osc=ctx.createOscillator(), env=ctx.createGain();
     if(waves[wave]) osc.setPeriodicWave(waves[wave]);
     else osc.type=wave;
@@ -91,7 +97,7 @@ export function song(parent,listener) {
     active.add(osc); osc.start(at); osc.stop(at+duration+.01);
   }
   function puff(at,time,center,end,level,attack,bus=voice,filter='bandpass') {
-    if(active.size>=36) return;
+    if(active.size>=35) return;
     const src=ctx.createBufferSource(), band=ctx.createBiquadFilter(), env=ctx.createGain();
     src.buffer=air;
     band.type=filter; band.Q.value=.72;
@@ -127,10 +133,20 @@ export function song(parent,listener) {
         puff(t,.26,room?760:2350,room?2850:650,.072,.035);
         break;
       }
+      case 'rush':
+        tone(impact,t,340,.46,.087,.014,1360,'glass');
+        puff(t,.52,470,3510,.14,.17);
+        break;
+      case 'breakout':
+        chime?.position.copy(s.pos);
+        tone(impact,t,168,.51,.39,.003,37,'sine',.15);
+        tone(impact,t,282,.30,.13,.006,74,'silk',.13);
+        puff(t,.61,3650,235,.23,.068,impact);
+        break;
       case 'ring': {
         const {contact,precision}=s.struck;
         chime?.position.copy(contact);
-        const f=freq(key+hoops[s.struck.index%hoops.length]);
+        const f=freq(key+(s.struck.tunnel?ascent[s.rush.streak-1]:hoops[s.struck.index%hoops.length]));
         music.gain.cancelScheduledValues(t);
         music.gain.setTargetAtTime(.58,t,.012);
         music.gain.setTargetAtTime(1,t+.092,.105);
@@ -143,7 +159,7 @@ export function song(parent,listener) {
         puff(t,.41,3610,362,.117+.049*precision,.038);
         tone(impact,t+.012,f*2.008,.51,.03+.031*precision);
         tone(impact,t+relayTime-.02,f*1.48,.41,.024+.029*precision,.02,f*1.5,'glass');
-        if(s.count===3)pip(t+.16,576,949);
+        if(s.count===3 && !s.struck.tunnel)pip(t+.16,576,949);
         break;
       }
       case 'lap':
@@ -183,6 +199,7 @@ export function song(parent,listener) {
   function dispose() {
     if(quiet)return;
     quiet=true;
+    roar?.stop();roar?.disconnect();windBand?.disconnect();windLevel?.disconnect();
     hum?.stop(); hum?.disconnect();
     lift?.stop(); lift?.disconnect(); swell?.disconnect();
     for(const src of active) { src.stop(); src.disconnect(); }
@@ -202,7 +219,8 @@ export function song(parent,listener) {
         const now=ctx.currentTime, score=skies[s.sky];
         if(sky!==s.sky) { sky=s.sky; key=score.key; beat=0; next=now+.076; }
         if(s.approach>(rising ? .025 : .10)) {
-          const pitch=freq(key+hoops[s.hoop.index%hoops.length]-5*(1-s.approach));
+          const note=s.rush.active?ascent[s.rush.streak]:hoops[s.hoop.index%hoops.length];
+          const pitch=freq(key+note-5*(1-s.approach));
           if(rising)lift.frequency.setTargetAtTime(pitch,now,.018);
           else lift.frequency.setValueAtTime(pitch,now);
           swell.gain.setTargetAtTime(.042*s.approach,now,.014);
@@ -211,15 +229,23 @@ export function song(parent,listener) {
           swell.gain.setTargetAtTime(0,now,.014);
           rising=false;
         }
+        if(s.rush.speed>0 || s.events.includes('breakout')){
+          const energy=s.rush.energy;
+          windBand.frequency.setTargetAtTime(240+1220*energy*energy,now,.085);
+          windLevel.gain.setTargetAtTime(energy<.002?0:.155*energy,now,.053);
+        }
         if(next<now)next=now;
         while(next<now+.135) { measure(s,next,score); beat++; next+=score.pulse; }
         beacon?.position.copy(s.gates[1].center);
         const phase=(next-now)/score.pulse;
-        const gain=s.hand && !s.recalling ? .008+.005*Math.cos(phase*Math.PI*2)+.009*s.approach : 0;
+        const gain=s.hand && !s.recalling && !s.rush.active && !s.hoop.entry ?
+          .008+.005*Math.cos(phase*Math.PI*2)+.009*s.approach : 0;
         pulse.gain.setTargetAtTime(gain,now,.035);
         if(beat===1 || s.events.includes('ring'))
           hum.frequency.setTargetAtTime(freq(key+hoops[s.gates[1].index%hoops.length]-19),now,.075);
-        for(const name of s.events)event(name,now,s);
+        // Reserve the downbeat before the last glass chord can fill the cap.
+        if(s.events.includes('breakout'))event('breakout',now,s);
+        for(const name of s.events)if(name!=='breakout')event(name,now,s);
       } catch (error) {
         if(import.meta.env?.DEV) console.warn('Sky Noodle audio unavailable',error);
         dispose();

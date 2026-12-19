@@ -21,7 +21,7 @@ export function invitation(parent) {
   });
   hand.renderOrder=7; parent.add(hand);
   return s=>{
-    hand.visible=!s.hand && s.lost>.51 && s.eye.z>.46;
+    hand.visible=!s.hand && s.lost>.51 && s.eye.z>.46 && !s.rush.active;
     if(!hand.visible)return;
     const u=(s.time*.52)%1;
     hand.material.opacity=.88*ease((s.lost-.51)*2)*ease(u*6)*ease((1-u)*6);
@@ -35,7 +35,7 @@ export function invitation(parent) {
 // ring. Project its centre onto this plane from the player's viewpoint.
 function gather(s,stamp) {
   const u=s.approach;
-  if(u<.02)return;
+  if(u<.02 || s.hoop.entry || (s.rush.active && s.rush.visible<2))return;
   const q=s.hoop, n=q.normal;
   const next=s.gates[1];
   right.crossVectors(vertical,n).normalize();

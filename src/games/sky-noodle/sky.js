@@ -40,7 +40,7 @@ export function skyWorld(parent,width,height,glass,uniforms) {
       }`,
     fragmentShader:`
       varying vec3 ray,origin;
-      uniform float north,pearl,sun;
+      uniform float north,pearl,sun,uScrollZ,surge,burst;
       void main(){
         vec3 d=normalize(ray);
         float h=d.y+.36;
@@ -51,19 +51,27 @@ export function skyWorld(parent,width,height,glass,uniforms) {
         sky=mix(sky,vec3(.037,.073,.21)+vec3(.04,.33,.23)*exp(-abs(h)*4.),north);
         float distanceToFloor=(origin.y+.71)/max(.001,-d.y);
         vec2 floorXZ=origin.xz+distanceToFloor*d.xz;
-        float floorMask=smoothstep(.32,.71,-d.y);
+        float floorMask=smoothstep(.32-.15*surge,.71-.17*surge,-d.y);
         sky=mix(sky,vec3(.057,.14,.32),floorMask);
+        // Translate the grid, leaving its horizon and the camera fixed.
+        float visible=smoothstep(.05,.42,-floorXZ.y);
+        floorXZ.y-=uScrollZ;
         vec2 cell=floorXZ/.21;
         float aa=clamp(length(fwidth(cell))*.38,.002,.04);
-        float dotMask=1.-smoothstep(.021-aa,.021+aa,length(fract(cell)-.5));
-        sky+=vec3(.16,.31,.44)*dotMask*floorMask*smoothstep(.05,.42,-floorXZ.y);
+        float size=.021+.014*surge;
+        float dotMask=1.-smoothstep(size-aa,size+aa,length(fract(cell)-.5));
+        sky+=vec3(.16,.31,.44)*dotMask*floorMask*visible;
+        float horizon=exp(-abs(h-.12)*5.);
+        sky=mix(sky,sky*vec3(.30,.47,.78)+vec3(.01,.18,.29)*horizon,surge);
+        sky+=vec3(.08,.62,.82)*surge*dotMask*floorMask*visible;
+        sky+=burst*burst*vec3(.49,.75,.81)*(.43+.57*horizon);
         gl_FragColor=vec4(sky,1.);
         #include <colorspace_fragment>
       }`,
   }));
   sky.name='Flight field';
   sky.renderOrder=4;
-  sky.position.z=-7;
+  sky.position.z=-24;
   parent.add(sky);
   function blend(key,on,k) {
     uniforms[key].value+=(Number(on)-uniforms[key].value)*k;

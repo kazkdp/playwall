@@ -124,7 +124,7 @@ export function pilotInput() {
   const parked={resting:true};
   let source=null,hand=false,normal=0,joints=false,lost=0,down=false,held=0,sweep=false;
   const offer=handoff(filtered);
-  return (hands,eye,dt,locked=false)=>{
+  return (hands,eye,dt,locked=false,rush)=>{
     let best=-1, owner=null, other=null;
     for(const h of hands) {
       const p=point(h);
@@ -189,7 +189,9 @@ export function pilotInput() {
     sample.released=!sample.reset && !sample.pending && !sample.down && down;
     sample.id=source; sample.controller=!hand;
     down=sample.down;
-    if(sample.reset){
+    // The automatic exit owns motion. Let the current pose settle the
+    // reference without carrying filter lag into the first free frame.
+    if(sample.reset || rush?.breaking){
       palm.copy(p); filtered.copy(p); normal=roll;
       velocity.setScalar(0); last.copy(p); joints=joint;
     }
@@ -201,11 +203,14 @@ export function pilotInput() {
     velocity.lerp(delta.subVectors(p,last).multiplyScalar(1/dt),alpha(1.65,dt));
     // Keep Silk's shallow response to tremor. Move towards Direct's
     // faster tracking only during a sustained sweep.
-    const speed=velocity.length();
+    // In the tunnel a push must not change the XY cutoff or consume
+    // the lateral dead zone. Still track depth for the exit reference.
+    const speed=rush?.active?Math.hypot(velocity.x,velocity.y):velocity.length();
     const intent=clamp((speed-.04)/.13,0,1);
     const cutoff=Math.min(21,1.65+speed*(27+17*intent));
     filtered.lerp(p,alpha(cutoff,dt));
     last.copy(p);
+    if(rush?.active)palm.z=filtered.z;
     const slack=hand?.0034:.0027;
     const d=palm.distanceTo(filtered);
     if(d>slack)palm.lerp(filtered,1-slack/d);

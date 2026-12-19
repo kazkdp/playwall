@@ -1,5 +1,5 @@
 import {
-  Color, DynamicDrawUsage, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry,
+  Color, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry,
   Mesh, ShaderMaterial, Vector3,
 } from '@iwsdk/core';
 import { pane } from './sculpt.js';
@@ -37,9 +37,10 @@ function sparks(parent,uniforms) {
   const streams = [centre,paint,shape];
   const ranges=streams.map(()=>({start:0,count:0}));
   const mesh = new Mesh(geometry,new ShaderMaterial({
-    transparent:true,depthWrite:false,uniforms,
+    transparent:true,depthWrite:false,uniforms,side:DoubleSide,forceSinglePass:true,
     vertexShader:`
       uniform mat4 toStage;
+      uniform vec3 corridor;
       attribute vec3 centre;
       attribute vec4 paint, shape;
       varying vec4 tint;
@@ -47,6 +48,11 @@ function sparks(parent,uniforms) {
       void main(){
         float c = cos(shape.z), s = sin(shape.z);
         vec3 p = centre + vec3(mat2(c,s,-s,c)*(position.xy*shape.xy),0.);
+        if(shape.w>5.5){
+          // Tangential width and real Z length give each eye its
+          // own perspective on streaks racing out of the distance.
+          p=centre+vec3(vec2(s,-c)*position.x*shape.x,0.)-corridor*position.y*shape.y;
+        }
         point = (toStage*modelMatrix*vec4(p,1.)).xyz;
         eye = (toStage*vec4(cameraPosition,1.)).xyz;
         style = vec3(position.xy,shape.w);
@@ -70,6 +76,9 @@ function sparks(parent,uniforms) {
         } else if (style.z < 1.5) {
           a = 1.-smoothstep(.83,1.,r+style.x*style.y*.36);
           c *= .85+.23*style.y;
+        } else if(style.z>5.5) {
+          a=(1.-smoothstep(.05,1.,q.x))*(1.-q.y*q.y);
+          c+=.8*pow(1.-q.x,4.);
         } else if(style.z>4.5) {
           // A hard cut and two triangular facets catch the light as it spins.
           a=1.-smoothstep(.86,1.,q.x+q.y);
@@ -115,9 +124,23 @@ function sparks(parent,uniforms) {
       f.p.copy(q.contact).addScaledVector(temp,.022*scale);
       f.v.copy(q.exit).multiplyScalar(.62+Math.random()*.61)
         .addScaledVector(temp,.32+.52*Math.random()).multiplyScalar(force*scale);
-      f.kind=5; f.rot=a; f.c=yellow[i%3]; f.spin=(i%2?1:-1)*(9+19*Math.random());
+      f.kind=5; f.rot=a; f.c=(q.entry?silver:yellow)[i%3]; f.spin=(i%2?1:-1)*(9+19*Math.random());
       f.size=(.011+.010*Math.random())*scale*force;
       f.life=f.total=.31+.18*Math.random();
+    }
+  }
+  const lanes=Array.from({length:132},(_,i)=>{
+    const a=i*2.39996323, r=.61+1.55*((i*.371)%1);
+    return {x:r*Math.cos(a),y:r*Math.sin(a),a,offset:(i*.618034%1)*14};
+  });
+  function streaks(s){
+    const rush=s.rush,glass=uniforms.aperture.value.z;
+    for(let i=0;i<lanes.length;i++){
+      const line=lanes[i],z=(line.offset+rush.travel*1.67)%14-14;
+      const light=ease((z+14)*.72)*ease(-z*.94)*rush.energy;
+      temp.set(line.x,line.y,glass).addScaledVector(rush.axis,-z);
+      stamp(temp,.014+.006*(i%3),.36+.12*(i%4)+.23*rush.energy,
+        line.a,6,silver[i%3],light*.81);
     }
   }
   function tailSpark(p,scale) {
@@ -126,7 +149,8 @@ function sparks(parent,uniforms) {
   function update(state,dt,spine) {
     const {time:t,pos:p,ceiling,sky,scale}=state;
     count=0;
-    dots(state,dt,stamp);
+    if(state.rush.active)streaks(state);
+    else dots(state,dt,stamp);
     lights(state,stamp);
     // Carry a little of the rim light down the dragon, in sync with
     // the wind. Depth testing leaves the face and silhouette readable.
@@ -139,6 +163,8 @@ function sparks(parent,uniforms) {
     }
     for(const name of state.events) {
       if(name==='ring')shatter(state.struck,scale);
+      if(name==='breakout')shower(p,39,.024*scale,.54,.88,silver);
+      if(name==='portal' && state.rush.breaking)shower(state.portal.point,46,.017*scale,.45,.96,silver);
       if(name==='lap')shower(p,71,.021,1.26,.49,silver,true);
       if(name==='sneeze'){
         temp.copy(p); temp.z+=.041*scale;

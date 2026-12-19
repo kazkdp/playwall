@@ -55,18 +55,23 @@ function unproject(x,edge,k) {
   return Math.sign(x)*(lo+hi)*.5;
 }
 
-export function airspace(width,height,glass=-.018) {
+export function gateSlot(){
+  return {
+    index:-1,pilot:new Vector3(),center:new Vector3(),normal:new Vector3(),
+    right:new Vector3(),up:new Vector3(),contact:new Vector3(),exit:new Vector3(),
+    arm:0,radius:0,depth:halfDepth,hit:-10,tailPending:false,stream:0,precision:0,
+    entry:false,tunnel:false,
+  };
+}
+
+export function airspace(width,height,glass=-.018,route=rowAt) {
   const w=Math.min(width*.43,.5), h=Math.min(height*.41,.28);
   const scale=Math.min(1,width/.99,height/.67);
   const eye=new Vector3(), slope=new Vector3();
   const vertical=new Vector3(0,1,0);
   // Only three live openings. Recycle old slots after the shatter, with
   // space for overlapping bursts and the tail to cross the previous plane.
-  const all=Array.from({length:9},()=>({
-    index:-1,pilot:new Vector3(),center:new Vector3(),normal:new Vector3(),
-    right:new Vector3(),up:new Vector3(),contact:new Vector3(),exit:new Vector3(),
-    arm:0,radius:0,depth:0,hit:-10,tailPending:false,stream:0,precision:0,
-  }));
+  const all=Array.from({length:9},gateSlot);
   const gates=all.slice(0,3);
   const before=new Vector3(),after=new Vector3(),work=new Vector3(),view=new Vector3(),best=new Vector3();
   let head=0, bounds;
@@ -94,7 +99,7 @@ export function airspace(width,height,glass=-.018) {
   }
   function locate(i,out){
     if(i<0)return out.set(0,0,glass);
-    const row=rowAt(i);
+    const row=route(i);
     if(row.z<0)return toWorld(work.set(row.x*w,row.y*h,row.z),out);
     const margin=row.radius*scale*rim;
     const shallow=clamp((.25-near)/.15,0,1);
@@ -125,15 +130,19 @@ export function airspace(width,height,glass=-.018) {
 
   function position(q,i){
     q.index=i;
-    const c=locate(i,q.center),n=q.normal,row=rowAt(i);
+    const c=locate(i,q.center),n=q.normal,row=route(i);
+    q.entry=!!row.entry;
     toPilot(c,q.pilot);
-    locate(i-1,before).sub(c).negate();
+    if(i && route(i-1).entry)before.set(0,0,glass+clamp(viewerZ-glass-clearance-.035,0,.16));
+    else locate(i-1,before);
+    before.sub(c).negate();
     locate(i+1,after).sub(c);
     const a=before.length(), b=after.length();
     q.arm=Math.min(2*a*b/Math.max(.001,a+b),1.4*Math.min(a,b));
     before.normalize();after.normalize();
     n.addVectors(before,after).normalize();
     if(!i)n.set(0,0,-1);
+    if(q.entry)n.set(0,0,before.z>0?1:-1);
     // A side-on aperture disappears at a bank. Tilt the shared path
     // tangent just enough to read its face, preserving both approaches.
     view.subVectors(eye,c).normalize();
@@ -166,6 +175,8 @@ export function airspace(width,height,glass=-.018) {
       // Bound the whole rim between the window and viewer, even when
       // the player has stepped much closer than the launch distance.
       const reach=Math.min(dz-.002,viewerZ-c.z-clearance);
+      // Keep both cubic handles outside the viewer guard, including on a lean.
+      q.arm=Math.min(q.arm,3*Math.max(.002,viewerZ-c.z-clearance)/Math.max(.001,Math.abs(n.z)));
       const span=rim*Math.hypot(n.x,n.y)+halfDepth*Math.abs(n.z);
       q.radius=Math.min(q.radius,Math.max(.005,reach)/span);
     }

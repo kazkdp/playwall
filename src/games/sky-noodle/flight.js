@@ -3,6 +3,7 @@ import { airspace, bore, passes, side, start } from './courses.js';
 import { handGrace, pilotInput, steering, speedLimit } from './steering.js';
 import { milestone, relayTime } from './circuit.js';
 import { ringAssist } from './assist.js';
+import { hyperStream } from './rush.js';
 import { clearance, playground, protect } from './room.js';
 
 export const TAU=2*Math.PI;
@@ -11,9 +12,10 @@ export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const ease=v=>{ v=clamp(v,0,1); return v*v*(3-2*v); };
 export const damp=(rate,dt)=>1-Math.exp(-rate*dt);
 
-export function createFlight(width,height,random=Math.random,{glass=-.018}={}) {
-  const space=airspace(width,height,glass), {gates,scale}=space;
+export function createFlight(width,height,random=Math.random,{glass=-.018,route}={}) {
+  const space=airspace(width,height,glass,route), {gates,scale}=space;
   const input=pilotInput(), room=playground(width,height,space);
+  const stream=hyperStream(space,width,height,room), rush=stream.state;
   const steer=steering(width);
   const assisted=new Vector3();
   const empty=[];
@@ -28,7 +30,8 @@ export function createFlight(width,height,random=Math.random,{glass=-.018}={}) {
   const s={
     mode:'idle',time:0, hand:null, palm:new Vector3(), pilot:start.clone(),
     controller:false,press:0,adjusting:false,recalling:false,
-    pos,vel,scale,eye,aim:pos.clone(),ceiling:fallback.z1, gates,all:space.all,hoop:gates[0],count:0,lap:0,
+    pos,vel,scale,eye,aim:pos.clone(),ceiling:fallback.z1,gates,rush,
+    all:space.all.concat(rush.all),hoop:gates[0],count:0,lap:0,
     events,portal,struck:null,approach:0,flash:0,bolt:1,unroll:1,pop:0,arrival:0,snap:0,sky:0,growth:0,tilt:0,opening:0,blink:0,
     joy:0,wave:0,sneeze:0,paddle:0,still:1,search:0,ink:0,
     lost:0,hint:0,wind:0,royal:0,celebration:0,
@@ -36,23 +39,31 @@ export function createFlight(width,height,random=Math.random,{glass=-.018}={}) {
   let flying=false, waiting=0, roll=0, wake=0, nextBlink=1.63;
   let nudge=false, quiet=0, sneezeAt=Infinity, lastSide=0, paneSide=0;
 
-  function pass(q) {
+  function impact(q) {
     // Reward head placement at the actual plane intersection. Every
     // clean crossing counts, with a richer response near the centre.
     const miss=q.contact.distanceTo(q.center)/q.radius;
     q.precision=1-ease((miss-.24)/.68);
     q.hit=s.time;
-    // Both faces count, including a reversal after missing the opening.
-    q.stream=side(prev,q)<0?1:-1;
-    q.exit.subVectors(pos,prev).normalize();
     s.struck=q;
-    s.bolt=s.unroll=s.pop=s.arrival=0;
+    s.bolt=s.unroll=q.tunnel || q.entry?1:0;
+    s.pop=s.arrival=0;
     s.approach=0;
     s.flash=1;
     events.push('ring');
+  }
+
+  function pass(q) {
+    // Both faces count, including a reversal after missing the opening.
+    q.stream=side(prev,q)<0?1:-1;
+    q.exit.subVectors(pos,prev).normalize();
+    impact(q);
     space.advance();
     s.hoop=gates[0];
-    if(++s.count===milestone){
+    if(q.entry){
+      sneezeAt=Infinity;armed=false;rebase=0;s.press=0;
+      stream.begin(s);
+    }else if(++s.count===milestone){
       s.count=0;s.lap++;s.sky=s.lap%4;
       s.celebration=1;sneezeAt=s.time+.52;
       events.push('lap');
@@ -60,11 +71,11 @@ export function createFlight(width,height,random=Math.random,{glass=-.018}={}) {
     lastSide=0; waiting=0; nudge=false;
   }
 
-  function anchor() {
+  function anchor(keepPane=false) {
     space.toPilot(pos,s.pilot);
     const front=space.pilotDepth(clamp(eye.z-glass-clearance,0,.5));
     steer.reset(s.palm,s.pilot,eye,front);
-    paneSide=0;
+    if(!keepPane)paneSide=0;
     s.aim.copy(pos); vel.setScalar(0); lastSide=0;
   }
 
@@ -208,7 +219,11 @@ export function createFlight(width,height,random=Math.random,{glass=-.018}={}) {
     const normalSpeed=vel.dot(gate.normal);
     const eta=Math.abs(normalSpeed)>.025?-d/normalSpeed:-1;
     let closing=0;
-    if(control && !control.down && !s.recalling && eta>0 && eta<horizon){
+    if(rush.active){
+      const remaining=(pos.z-gate.center.z)/rush.speed;
+      const miss=Math.hypot(s.pilot.x-gate.pilot.x,s.pilot.y-gate.pilot.y)/(.146*scale);
+      closing=ease(1-remaining/horizon)*ease((1.14-miss)/.38);
+    }else if(!rush.breaking && control && !control.down && !s.recalling && eta>0 && eta<horizon){
       forecast.copy(pos).addScaledVector(vel,eta);
       const miss=forecast.distanceTo(gate.center)/(gate.radius*bore);
       closing=(1-eta/horizon)*ease((1.14-miss)/.38);
@@ -230,7 +245,7 @@ export function createFlight(width,height,random=Math.random,{glass=-.018}={}) {
     roll+=((control?.roll??0)-roll)*damp(8,dt);
     const bank=clamp(-.37*vel.x+roll*.46,-.69,.69);
     s.tilt+=(bank+.125*s.still*Math.sin(t*2.68)-s.tilt)*damp(7,dt);
-    s.wind+=(clamp(speed/1.23,0,1)-s.wind)*damp(7,dt);
+    s.wind+=(Math.max(rush.pose,clamp(speed/1.23,0,1))-s.wind)*damp(7,dt);
     s.ink=.32+.58*s.wind+.10*s.flash;
     s.growth+=(Math.min(6,6*(s.count/milestone+s.celebration))-s.growth)*damp(3.15,dt);
     const regal=Math.max(.67*s.celebration,.09*s.growth);
@@ -244,9 +259,10 @@ export function createFlight(width,height,random=Math.random,{glass=-.018}={}) {
     const valid=Number.isFinite(eyeZ+eyeX+eyeY);
     if(valid)eye.set(eyeX,eyeY,eyeZ);
     s.time+=dt;
+    stream.advance(dt);
     // A new opening can score immediately, even before its visual
     // handoff finishes on a rapid double crossing.
-    if(s.struck){
+    if(s.struck && !s.struck.tunnel && !s.struck.entry){
       const age=s.time-s.struck.hit;
       s.bolt=Math.min(1,age/relayTime);
       const u=clamp((age-relayTime)/.18,0,1);
@@ -259,7 +275,7 @@ export function createFlight(width,height,random=Math.random,{glass=-.018}={}) {
     s.celebration=Math.max(0,s.celebration-dt*.35);
     if(s.time>=sneezeAt){ s.sneeze=1; sneezeAt=Infinity; events.push('sneeze'); }
     s.ceiling=area.z1;
-    const sample=input(valid && eye.z>.46?hands:empty,eye,dt,s.recalling || rebase>0);
+    const sample=input(valid && eye.z>.46?hands:empty,eye,dt,s.recalling || rebase>0,rush);
     const control=sample?.resting?null:sample;
     s.adjusting=false;
     s.hand=control?.id??null;
@@ -285,7 +301,19 @@ export function createFlight(width,height,random=Math.random,{glass=-.018}={}) {
       space.toPilot(pos,s.pilot);
       if(control)control.reset=true;
     }
-    if(control)fly(dt,control,area,changed);
+    if(rush.active){
+      prev.copy(pos);
+      stream.race(s,prev,dt,control,impact);
+      vel.lerp(delta.subVectors(pos,prev).multiplyScalar(1/dt),damp(22,dt));
+      if(rush.breaking)paneSide=-1;
+    }else if(rush.breaking){
+      prev.copy(pos);
+      stream.breakout(s,dt,area);
+      crossPane();
+      // Follow the current filtered palm throughout ejection. A missing
+      // hand acquires a fresh neutral through the ordinary input reset.
+      anchor(true);
+    }else if(control)fly(dt,control,area,changed);
     else bridge(dt,s.lost,!sample?.resting && valid && eye.z>.46 && !s.controller && s.time-wake>.08 && !changed);
     expression(dt,control);
     return s;

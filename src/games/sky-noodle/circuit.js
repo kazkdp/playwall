@@ -69,6 +69,19 @@ export const rowAt=i=>sequence[i%sequence.length];
 export const milestone=12;
 export const relayTime=.24, hitStop=.028, passageTime=.43;
 
+// PlayWall splices a dive between each set of twelve regular openings.
+// The first leg keeps the original launch. Give every later leg a
+// lateral room target outside the automatic breakout's landing line.
+const inlet={x:0,y:0,z:-.63,radius:.15,entry:true};
+const left={x:-.45,y:-.16,z:.56,radius:.136};
+const right={x:.44,y:.13,z:.55,radius:.136};
+export function streamRow(i){
+  const leg=Math.floor(i/(milestone+1)), slot=i%(milestone+1);
+  if(slot===milestone)return inlet;
+  if(leg && slot===0)return leg%3===0?right:left;
+  return rowAt(leg*milestone+slot);
+}
+
 // Catmull-Rom segment with virtual neighbours at B - 2*mA and
 // A + 2*mB. Share a tangent across each join, including portal turns.
 // Its direction is also the scoring plane's normal.

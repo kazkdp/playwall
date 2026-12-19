@@ -117,7 +117,7 @@ const vertexShader=`
       coord=vec3(position.xy,position.z);
     #else
       // Pin the waist to the hitbox even while the outer lip pops.
-      float width=mix(.60,1.,action.x);
+      float width=mix(.60,1.,clamp(action.x,0.,1.));
       float r=1.+(length(position.xy)-1.)*width;
       r+=flight.w*(r-1.)*${.16*rim/(rim-1)};
       vec3 local=vec3(normalize(position.xy)*r,position.z*axis.w*width);
@@ -146,7 +146,7 @@ const finish=`
   varying vec3 outward;
   void main(){
     clipGlass();
-    float a=signal.x, aligned=signal.y;
+    float a=min(signal.x,1.), aligned=signal.y;
     vec3 view=normalize(eye-point), n=normalize(outward);
     vec3 light=normalize(vec3(-.47,.82,.47));
     float diffuse=.5+.5*dot(n,light);
@@ -181,6 +181,16 @@ const finish=`
       c+=vec3(1.,.88,.69)*(.74*highlight+.18*glint);
     }
     c+=lamp*(.32*aligned)+.29*glint*metal;
+    if(signal.x>1.5){
+      // White hot inlay and a travelling spectrum across the eight cuts.
+      float k=clock*4.+coord.x*5.+dot(point.xy,vec2(5.,8.));
+      vec3 prism=.5+.5*cos(k+vec3(.0,2.1,4.2));
+      vec3 ice=vec3(.012,.77,1.)+vec3(.29,.29,.6)*prism;
+      c=coord.y<.5?vec3(.014,.16,.34)+ice*c.r:
+        coord.y<1.5?ice*(.75+diffuse*.53)+.44*glint:
+        coord.y<2.5?vec3(1.):vec3(.033,.20,.48)+.57*prism;
+      c+=pow(max(0.,sin(k)),8.)*.67;
+    }
     if(signal.z>=0.){
       c=mix(vec3(1.,1.,.91),c,smoothstep(${hitStop},.145,signal.z));
       c+=vec3(.43,.17,.012);
@@ -192,6 +202,7 @@ const finish=`
 const shine=`
   ${pane}
   ${common}
+  uniform float clock;
   void main(){
     clipGlass();
     float x=abs(coord.z);
@@ -201,8 +212,13 @@ const shine=`
       float edge=1.-smoothstep(.025,.082+fwidth(x),x);
       alpha=(.93*edge+.45*exp(-6.*x))*(1.-smoothstep(.026,.31,signal.z));
       c=mix(vec3(1.,.49,.045),vec3(1.,1.,.83),edge);
+    }else if(signal.x>1.5){
+      float band=abs(x-.59-.19*sin(clock*5.));
+      alpha=.73*exp(-3.*x)+.62*exp(-27.*band);
+      c=vec3(.13,.94,1.)+.44*vec3(1.,.18,.22)*sin(clock*4.+6.*coord.x);
     }else if(signal.x<0.){
       alpha=signal.y*(.36*(1.-smoothstep(.03,.12+fwidth(x),x))+.15*exp(-4.*x));
+      if(tunnel>.5)alpha+=signal.y*.35*(1.-smoothstep(.08,.28+fwidth(x),x));
       c=vec3(.30,.72,1.);
     }else{
       alpha=exp(-x*4.)*(.40+.28*signal.y);
@@ -227,7 +243,7 @@ function membrane(parent,uniforms){
   geometry.setAttribute('position',new Float32BufferAttribute(xyz,3));
   const vector=()=>({value:new Vector3()});
   const skin={...uniforms,uNose:vector(),centre:vector(),right:vector(),up:vector(),
-    axis:vector(),radius:{value:0},tension:{value:0},arrival:{value:0}};
+    axis:vector(),radius:{value:0},tension:{value:0},arrival:{value:0},inlet:{value:0}};
   const mesh=new Mesh(geometry,new ShaderMaterial({
     uniforms:skin,side:DoubleSide,forceSinglePass:true,depthWrite:false,transparent:true,
     vertexShader:`
@@ -249,7 +265,7 @@ function membrane(parent,uniforms){
     fragmentShader:`
       ${pane}
       varying vec3 film;
-      uniform float clock,arrival;
+      uniform float clock,arrival,inlet;
       void main(){
         clipGlass();
         float r=length(film.xy), edge=smoothstep(.58,1.,r);
@@ -257,6 +273,7 @@ function membrane(parent,uniforms){
         float fringe=.5+.5*cos(r*49.-film.z*10.+shift*3.);
         vec3 amber=mix(vec3(1.,.42,.028),vec3(1.,.94,.41),fringe);
         vec3 c=mix(amber,vec3(.35,1.,.96),shift*shift*.48);
+        c=mix(c,vec3(.13,.88,1.)+vec3(.76,.18,.3)*shift,inlet);
         float light=edge*(.20+.40*fringe)+film.z*(.12+.24*fringe)+arrival*(.07+.52*edge);
         gl_FragColor=vec4(c+arrival*.42,min(light,.87));
         #include <colorspace_fragment>
@@ -268,6 +285,7 @@ function membrane(parent,uniforms){
     mesh.visible=s.bolt===1;
     if(!mesh.visible)return;
     const q=s.hoop,d=side(s.pos,q);
+    skin.inlet.value=Number(q.entry);
     skin.uNose.value.copy(s.pos);skin.centre.value.copy(q.center);
     skin.right.value.copy(q.right);skin.up.value.copy(q.up);
     skin.axis.value.copy(q.normal);skin.radius.value=q.radius;
@@ -301,7 +319,7 @@ export function gate(parent,uniforms,capacity) {
     const c=q.center,n=q.normal,v=q.exit;
     centre.setXYZW(i,c.x,c.y,c.z,q.radius);
     axis.setXYZW(i,n.x,n.y,n.z,q.depth);
-    action.setXYZW(i,gold,light,age,sign);
+    action.setXYZW(i,q.entry && gold>=0?2:gold,light,age,sign);
     flight.setXYZW(i,v.x,v.y,v.z,pop);
   }
   return s=>{
@@ -312,16 +330,27 @@ export function gate(parent,uniforms,capacity) {
       if(q.hit>=0 && s.time-q.hit<passageTime)
         write(count++,q,1,q.precision,s.time-q.hit,q.stream,0);
     }
-    const q=s.hoop, lit=s.bolt===1;
-    write(count++,q,+lit,lit?Math.max(s.approach,s.arrival,hint):0,-1,
-      side(s.pos,q)>0?-1:1,s.pop);
-    // Keep the old blue and ghost distinct until the bolt lands.
-    const next=s.gates[1];
-    if(lit)write(count++,next,0,0,-1,side(s.pos,next)>0?-1:1,0);
-    solids.instanceCount=count;
-    // The ghost lives only in the transparent draw, never the depth buffer.
-    if(!lit)write(count++,next,-1,1,-1,1,0);
-    else write(count++,s.gates[2],-1,ease((s.unroll-.72)/.28),-1,1,0);
+    if(s.rush.active){
+      // One gold target, a blue turn and translucent depth cues. All
+      // seven use the same two draw calls, even on overlapping impacts.
+      for(let i=0;i<s.rush.visible;i++){
+        const role=i===0?1:i===1?0:-1;
+        write(count++,s.gates[i],role,i<2?s.approach:1.38-.12*i,-1,1,0);
+      }
+      solids.instanceCount=count-Math.max(0,s.rush.visible-2);
+    }else{
+      const q=s.hoop, lit=s.bolt===1;
+      write(count++,q,+lit,lit?Math.max(s.approach,s.arrival,hint):0,-1,
+        side(s.pos,q)>0?-1:1,s.pop);
+      const next=s.gates[1];
+      if(lit && !q.entry)write(count++,next,0,0,-1,side(s.pos,next)>0?-1:1,0);
+      solids.instanceCount=count;
+      // Never show an AR destination through the mouth of the tunnel.
+      if(!q.entry){
+        if(!lit)write(count++,next,-1,1,-1,1,0);
+        else if(!next.entry)write(count++,s.gates[2],-1,ease((s.unroll-.72)/.28),-1,1,0);
+      }
+    }
     glow.instanceCount=count;
     centre.needsUpdate=axis.needsUpdate=action.needsUpdate=flight.needsUpdate=true;
     film(s);

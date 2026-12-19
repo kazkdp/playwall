@@ -2,16 +2,17 @@ import {
   BufferGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, Mesh, ShaderMaterial, Vector3,
 } from '@iwsdk/core';
 import { arc } from './circuit.js';
+import { visibleRings } from './rush.js';
 import { pane } from './sculpt.js';
 
-// Three independent strips in one draw. The first exists only in transit
-// from the broken ring. The other two share their tangent at the blue ring.
+// Reuse the same strip buffer for the ordinary three legs and the
+// longer view through the tunnel. A single draw in either case.
 export function path(parent,uniforms){
-  const steps=16, stride=2*(steps+1);
+  const legs=visibleRings-1, steps=16, stride=2*(steps+1);
   const geometry=new BufferGeometry(),indices=[];
-  const xyz=new Float32BufferAttribute(new Float32Array(3*stride*3),3).setUsage(DynamicDrawUsage);
+  const xyz=new Float32BufferAttribute(new Float32Array(legs*stride*3),3).setUsage(DynamicDrawUsage);
   const coords=[];
-  for(let leg=0;leg<3;leg++)for(let i=0;i<=steps;i++){
+  for(let leg=0;leg<legs;leg++)for(let i=0;i<=steps;i++){
     const k=leg*stride+2*i;
     if(i<steps)indices.push(k,k+1,k+2,k+2,k+1,k+3);
     coords.push(-1,i/steps,leg,1,i/steps,leg);
@@ -47,7 +48,11 @@ export function path(parent,uniforms){
         float alpha=(.15*soft+.33*core+.54*chevron*soft);
         vec3 gold=vec3(1.,.49,.023),blue=vec3(.012,.35,1.);
         vec3 c;
-        if(brush.z<.5){
+        if(tunnel>.5){
+          float f=brush.z+u;
+          c=mix(gold,vec3(.025,.71,1.),smoothstep(0.,.83,f));
+          alpha*=.96-.092*f;
+        }else if(brush.z<.5){
           float head=u-bolt;
           float pulse=smoothstep(-.38,0.,head)*(1.-smoothstep(0.,.09,head));
           alpha=(.17*soft+core*.41)*(1.-smoothstep(.02,.28,-head))+pulse*soft;
@@ -71,7 +76,7 @@ export function path(parent,uniforms){
   mesh.name='Flight path';mesh.frustumCulled=false;mesh.renderOrder=3;parent.add(mesh);
   const knots=Array.from({length:steps+1},()=>new Vector3());
   const axis=new Vector3(),view=new Vector3(),wing=new Vector3(),last=new Vector3();
-  function strip(leg,a,b,eye){
+  function strip(leg,a,b,eye,tunnel=false){
     for(let i=0;i<=steps;i++)arc(a,b,i/steps,knots[i]);
     last.copy(a.right);
     for(let i=0;i<=steps;i++){
@@ -83,18 +88,28 @@ export function path(parent,uniforms){
       if(wing.lengthSq()<1e-10)wing.copy(last);
       if(last.dot(wing)<0)wing.negate();
       last.copy(wing.normalize());
-      wing.multiplyScalar(Math.min(.024,.014*view.length(),.17*Math.min(a.radius,b.radius))*(leg===0?1.65:1));
+      const width=tunnel?Math.min(.090,.018*view.length()):
+        Math.min(.024,.014*view.length(),.17*Math.min(a.radius,b.radius))*(leg===0?1.65:1);
+      wing.multiplyScalar(width);
       xyz.setXYZ(k,p.x-wing.x,p.y-wing.y,p.z-wing.z);
       xyz.setXYZ(k+1,p.x+wing.x,p.y+wing.y,p.z+wing.z);
     }
   }
   return s=>{
+    if(s.rush.active){
+      const n=s.rush.visible-1;
+      geometry.setDrawRange(0,n*steps*6);
+      for(let i=0;i<n;i++)strip(i,s.gates[i],s.gates[i+1],s.eye,true);
+      xyz.needsUpdate=true;
+      return;
+    }
     bolt.value=s.bolt;unroll.value=s.unroll;
     const start=s.bolt<1?0:steps*6;
-    geometry.setDrawRange(start,steps*18-start);
+    const end=s.hoop.entry?1:s.gates[1].entry?2:3;
+    geometry.setDrawRange(start,steps*6*end-start);
     if(!start)strip(0,s.struck,s.hoop,s.eye);
-    strip(1,s.hoop,s.gates[1],s.eye);
-    strip(2,s.gates[1],s.gates[2],s.eye);
+    if(end>1)strip(1,s.hoop,s.gates[1],s.eye);
+    if(end>2)strip(2,s.gates[1],s.gates[2],s.eye);
     xyz.needsUpdate=true;
   };
 }

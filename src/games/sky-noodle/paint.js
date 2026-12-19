@@ -48,6 +48,7 @@ export function brush(parent,uniforms) {
   let cursor=0,count=0;
   const at=i=>(cursor+capacity-count+i)%capacity;
   return (s,spine)=>{
+    if(s.rush.active){count=0;strip.visible=false;return;}
     const t=s.time, tip=spine[spine.length-1];
     if(!s.hand) count=0;
     if(s.hand && s.wind>.07) {
