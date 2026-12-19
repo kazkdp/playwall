@@ -38,7 +38,6 @@ export function ribbon(parent, mat, tailSpark) {
   for(const a of [position,normals,color]) a.setUsage(DynamicDrawUsage);
 
   const history=Array.from({length:384},()=>new Vector3());
-  const pending=new Set();
   let flick=0, extension=0;
   let cursor=0, count=0, initialized=false, sway=.95, blend=0;
   function updateSpine(state,dt,yaw,unit) {
@@ -62,12 +61,14 @@ export function ribbon(parent, mat, tailSpark) {
     // stays on the pilot's exact trajectory and never changes size.
     extension+=(.032*state.approach-extension)*damp(12,dt);
     const ds=scale*(.52+.144*growth+extension)/spans;
+    // Keep the same link limit even on a fully grown dragon.
+    const stretch=Math.min(.043*scale*state.snap,12*(.0224-ds));
     const maxTurn=Math.min(.34,ds/(unit*.92)), limit=Math.cos(maxTurn), arc=Math.sin(maxTurn);
     const side=Math.abs(pos.x)>.078?Math.sign(pos.x):Math.sign(sway)||1;
     sway+=(side-sway)*damp(2.5,dt);
     points[0].copy(pos);
     for(let i=1;i<=spans;i++) {
-      const u=i/spans, p=points[i], prev=points[i-1], wanted=i*ds;
+      const u=i/spans, p=points[i], prev=points[i-1], wanted=i*ds+stretch*Math.min(1,i/12);
       while(left>0 && dist+segment<wanted){
         dist+=segment; here=end;
         index=(index+history.length-1)%history.length;
@@ -111,11 +112,11 @@ export function ribbon(parent, mat, tailSpark) {
         }
       }
       tangent[i].copy(forward);
-      p.copy(prev).addScaledVector(tangent[i],ds);
+      p.copy(prev).addScaledVector(tangent[i],ds+(i<=12?stretch/12:0));
       if(p.distanceToSquared(eye)<.32**2) {
         radial.subVectors(prev,eye).normalize();
         tangent[i].addScaledVector(radial,-tangent[i].dot(radial)+.06).normalize();
-        p.copy(prev).addScaledVector(tangent[i],ds);
+        p.copy(prev).addScaledVector(tangent[i],ds+(i<=12?stretch/12:0));
       }
       p.z=Math.min(p.z,ceiling);
     }
@@ -195,12 +196,13 @@ export function ribbon(parent, mat, tailSpark) {
     // More than one hoop can be threaded at once. Only a real crossing
     // by the plume in the same direction gets the little finishing kick.
     const tip=points[spans];
-    if(!state.hand || state.recalling)pending.clear();
-    if(state.events.includes('ring'))pending.add(struck);
-    for(const q of pending) {
-      if(t-q.hit>2.5)pending.delete(q);
+    if(state.events.includes('ring'))struck.tailPending=true;
+    for(let i=0;i<state.all.length;i++){
+      const q=state.all[i];
+      if(!q.tailPending)continue;
+      if(!state.hand || state.recalling || t-q.hit>2.5)q.tailPending=false;
       else if(side(tail.position,q)*q.stream<0 && passes(tail.position,tip,q)){
-        pending.delete(q);
+        q.tailPending=false;
         flick=1;
         tailSpark?.(tip,state.scale);
       }

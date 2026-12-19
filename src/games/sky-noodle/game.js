@@ -5,7 +5,6 @@ import { skyWorld } from './sky.js';
 import { magic } from './magic.js';
 import { roomScan } from './room.js';
 import { song } from './song.js';
-import { hud } from './hud.js';
 
 export default {
   create({ PW, PH, group, room, head, listener, space }) {
@@ -23,7 +22,6 @@ export default {
     const flight = createFlight(PW, PH, Math.random, {glass});
     const sky = skyWorld(root,PW,PH,glass,uniforms);
     const effects = magic(root,uniforms,flight.state.all.length);
-    const display = hud(root,PW,PH,glass);
     const pip = makePip(root,uniforms,effects.tailSpark);
     const audio = song(root,listener);
     const scan = roomScan(space,room);
@@ -42,7 +40,6 @@ export default {
         sky(state,dt);
         const spine = pip(state,dt,eye);
         effects.update(state,dt,spine);
-        display(state);
         audio.update(state);
         if(state.controller && state.events.includes('recall'))
           hands?.find(h=>h.id===state.hand)?.buzz?.(.16,34);
@@ -50,7 +47,7 @@ export default {
           const source=hands?.find(h=>h.id===state.hand);
           const strength=state.struck.precision;
           if(source && !source.hand) {
-            source.buzz?.(.24+.19*strength+(state.count===0 ? .08:0),Math.round(39+18*strength));
+            source.buzz?.(.24+.19*strength+(state.events.includes('lap') ? .08:0),Math.round(39+18*strength));
           }
         }
       },

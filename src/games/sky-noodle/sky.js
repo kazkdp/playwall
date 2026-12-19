@@ -40,11 +40,15 @@ export function skyWorld(parent,width,height,glass,uniforms) {
       }`,
     fragmentShader:`
       varying vec3 ray,origin;
+      uniform float north,pearl,sun;
       void main(){
         vec3 d=normalize(ray);
         float h=d.y+.36;
         vec3 sky=mix(vec3(.30,.28,.64),vec3(.038,.087,.29),smoothstep(-.16,.64,h));
         sky+=vec3(.29,.108,.065)*exp(-abs(h+.11)*7.);
+        sky=mix(sky,vec3(.085,.25,.41)+.22*vec3(.31,.84,1.)*exp(-abs(h)*5.),pearl);
+        sky=mix(sky,vec3(.22,.093,.38)+vec3(.53,.21,.061)*exp(-abs(h)*4.),sun);
+        sky=mix(sky,vec3(.037,.073,.21)+vec3(.04,.33,.23)*exp(-abs(h)*4.),north);
         float distanceToFloor=(origin.y+.71)/max(.001,-d.y);
         vec2 floorXZ=origin.xz+distanceToFloor*d.xz;
         float floorMask=smoothstep(.32,.71,-d.y);
@@ -61,14 +65,14 @@ export function skyWorld(parent,width,height,glass,uniforms) {
   sky.renderOrder=4;
   sky.position.z=-7;
   parent.add(sky);
+  function blend(key,on,k) {
+    uniforms[key].value+=(Number(on)-uniforms[key].value)*k;
+  }
   return (state,dt)=>{
     const k=damp(1.32,dt);
-    function blend(key,on) {
-      uniforms[key].value+=(Number(on)-uniforms[key].value)*k;
-    }
-    blend('north',state.sky===3);
-    blend('celestial',state.variation===3);
-    blend('pearl',state.variation===1);
-    blend('sun',state.variation===2);
+    blend('north',state.sky===3,k);
+    blend('celestial',state.sky===3,k);
+    blend('pearl',state.sky===1,k);
+    blend('sun',state.sky===2,k);
   };
 }

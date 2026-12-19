@@ -68,7 +68,7 @@ export function slipstream(parent,uniforms,points,right,up) {
         const age=front-u-.044*j;
         const pulse=ease((age+.17)/.2)*(1-ease((age-.02)/.39));
         const taper=pulse*ease(u*13)*ease((1-u)*11);
-        const width=s.scale*(.023-.003*j)*taper;
+        const width=s.scale*(.023-.003*j)*taper*(1+.35*s.snap);
         axis.subVectors(knots[Math.min(i+1,steps)],knots[Math.max(i-1,0)]);
         // Widen each stroke around the centre eye so both views see
         // the same strip, even when flying straight through the glass.

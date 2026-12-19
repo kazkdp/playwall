@@ -1,9 +1,8 @@
 import { Vector3 } from '@iwsdk/core';
-import { airspace, blocked, bore, passes, side, start } from './courses.js';
+import { airspace, bore, passes, side, start } from './courses.js';
 import { handGrace, pilotInput, steering, speedLimit } from './steering.js';
-import { race } from './race.js';
+import { milestone, relayTime } from './circuit.js';
 import { ringAssist } from './assist.js';
-import { showcase, finishDuration } from './tracks.js';
 import { clearance, playground, protect } from './room.js';
 
 export const TAU=2*Math.PI;
@@ -12,12 +11,13 @@ export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const ease=v=>{ v=clamp(v,0,1); return v*v*(3-2*v); };
 export const damp=(rate,dt)=>1-Math.exp(-rate*dt);
 
-export function createFlight(width,height,random=Math.random,{track=showcase,glass=-.018,storage}={}) {
-  const space=airspace(width,height,glass,track), {gates,scale}=space;
+export function createFlight(width,height,random=Math.random,{glass=-.018}={}) {
+  const space=airspace(width,height,glass), {gates,scale}=space;
   const input=pilotInput(), room=playground(width,height,space);
   const steer=steering(width);
-  const guide=ringAssist(glass), assisted=new Vector3();
-  const fallback={x0:-width*.5-1.5,x1:width*.5+1.5,z1:3.5,floorY:-1.4,ceilY:1.2};
+  const assisted=new Vector3();
+  const empty=[];
+  const fallback={x0:-width*.5-1.5,x1:width*.5+1.5,z1:3.5,floorY:-1.4,ceilY:1.2,obstacles:empty};
   const eye=new Vector3(0,.22,.8), prev=new Vector3(), delta=new Vector3();
   const command=new Vector3(), waypoint=new Vector3(), nextPilot=new Vector3();
   const forecast=new Vector3(), crossing=new Vector3();
@@ -28,18 +28,15 @@ export function createFlight(width,height,random=Math.random,{track=showcase,gla
   const s={
     mode:'idle',time:0, hand:null, palm:new Vector3(), pilot:start.clone(),
     controller:false,press:0,adjusting:false,recalling:false,
-    pos,vel,scale,eye,aim:pos.clone(),ceiling:fallback.z1, gates,hoop:gates[0],direction:0,count:0,lap:0,
-    events,portal,struck:null,approach:0,flash:0,sky:track.world,growth:0,tilt:0,opening:0,blink:0,
+    pos,vel,scale,eye,aim:pos.clone(),ceiling:fallback.z1, gates,all:space.all,hoop:gates[0],count:0,lap:0,
+    events,portal,struck:null,approach:0,flash:0,bolt:1,unroll:1,pop:0,arrival:0,snap:0,sky:0,growth:0,tilt:0,opening:0,blink:0,
     joy:0,wave:0,sneeze:0,paddle:0,still:1,search:0,ink:0,
-    lost:0,hint:0,wind:0,royal:0,celebration:0,variation:0,
+    lost:0,hint:0,wind:0,royal:0,celebration:0,
   };
-  const run=race(s,track,space,storage);
-  const finishFrom=new Vector3(), perch=new Vector3();
   let flying=false, waiting=0, roll=0, wake=0, nextBlink=1.63;
   let nudge=false, quiet=0, sneezeAt=Infinity, lastSide=0, paneSide=0;
 
   function pass(q) {
-    if(!s.direction) s.direction=q.index===0?1:-1;
     // Reward head placement at the actual plane intersection. Every
     // clean crossing counts, with a richer response near the centre.
     const miss=q.contact.distanceTo(q.center)/q.radius;
@@ -47,20 +44,19 @@ export function createFlight(width,height,random=Math.random,{track=showcase,gla
     q.hit=s.time;
     // Both faces count, including a reversal after missing the opening.
     q.stream=side(prev,q)<0?1:-1;
+    q.exit.subVectors(pos,prev).normalize();
     s.struck=q;
+    s.bolt=s.unroll=s.pop=s.arrival=0;
     s.approach=0;
     s.flash=1;
     events.push('ring');
-    run.hit(q);
-    s.count++;
-    if(s.count===gates.length) {
-      s.count=0; s.lap++;
-      s.celebration=1; sneezeAt=s.time+.52;
-      s.runState='finish';
-      finishFrom.copy(pos);
+    space.advance();
+    s.hoop=gates[0];
+    if(++s.count===milestone){
+      s.count=0;s.lap++;s.sky=s.lap%4;
+      s.celebration=1;sneezeAt=s.time+.52;
       events.push('lap');
     }
-    s.hoop=gates[(q.index+s.direction+gates.length)%gates.length];
     lastSide=0; waiting=0; nudge=false;
   }
 
@@ -68,40 +64,13 @@ export function createFlight(width,height,random=Math.random,{track=showcase,gla
     space.toPilot(pos,s.pilot);
     const front=space.pilotDepth(clamp(eye.z-glass-clearance,0,.5));
     steer.reset(s.palm,s.pilot,eye,front);
-    guide.reset();
     paneSide=0;
     s.aim.copy(pos); vel.setScalar(0); lastSide=0;
-  }
-
-  // A short bow in the room, then a glide home. Keep the last gate
-  // inert while the player rests or chooses a fresh starting pose.
-  function finish(dt,area) {
-    s.finishAge+=dt;
-    const age=s.finishAge;
-    prev.copy(pos);
-    const rise=ease(age/.86), back=ease((age-2.34)/(finishDuration-2.34));
-    perch.set(clamp(eye.x-.105*scale,-width*.31,width*.31),
-      clamp(eye.y-.112*scale+.012*Math.sin(age*5),-.32*height,.33*height),
-      Math.min(area.z1-.09,Math.max(glass+.03,eye.z-.55)));
-    pos.lerpVectors(finishFrom,perch,rise);
-    pos.y+=.057*scale*Math.sin(rise*Math.PI);
-    space.toWorld(start,s.aim);
-    pos.lerp(s.aim,back);
-    protect(pos,eye);
-    space.toPilot(pos,s.pilot);
-    vel.lerp(delta.subVectors(pos,prev).multiplyScalar(1/dt).clampLength(0,1.7),damp(16,dt));
-    if(age<finishDuration)return;
-    run.reset();
-    s.struck=null;s.hoop=gates[0];s.direction=0;
-    s.approach=s.celebration=s.press=0;
-    armed=false;rebase=waiting=0;nudge=false;
-    anchor();
   }
 
   // During a short hand interruption use only the last confirmed
   // destination. Never extrapolate, cross a gate or traverse the pane.
   function bridge(dt,age,allowed) {
-    guide.reset();
     if(age>handGrace || !allowed || vel.lengthSq()<.01) {
       vel.setScalar(0); s.aim.copy(pos);
       return;
@@ -109,8 +78,7 @@ export function createFlight(width,height,random=Math.random,{track=showcase,gla
     room.route(pos,s.aim,waypoint,eye,false);
     delta.subVectors(waypoint,pos).clampLength(0,.36*dt*(1-age/handGrace));
     waypoint.copy(pos).add(delta);
-    if((pos.z-glass)*(waypoint.z-glass)>0 && !passes(pos,waypoint,s.hoop) &&
-       !(s.hoop.shortcut && passes(pos,waypoint,s.hoop.shortcut)) && !protect(waypoint,eye)){
+    if((pos.z-glass)*(waypoint.z-glass)>0 && !passes(pos,waypoint,s.hoop) && !protect(waypoint,eye)){
       pos.copy(waypoint);
       space.toPilot(pos,s.pilot);
     }
@@ -151,7 +119,6 @@ export function createFlight(width,height,random=Math.random,{track=showcase,gla
       s.press=s.adjusting?0:clamp(control.held/.85,0,1);
       if(s.press===1){
         armed=false; s.recalling=true; events.push('recall');
-        if(s.runState==='running')s.recalls++;
       }
     }
     if(control.released){
@@ -160,7 +127,7 @@ export function createFlight(width,height,random=Math.random,{track=showcase,gla
       rebase=s.time+.105;
     }
     if(!s.recalling && (control.dropping || control.down || rebase)) {
-      guide.reset();vel.setScalar(0); s.aim.copy(pos);
+      vel.setScalar(0); s.aim.copy(pos);
       if(rebase && !control.down && s.time>=rebase){anchor();rebase=0;}
       return;
     }
@@ -170,12 +137,12 @@ export function createFlight(width,height,random=Math.random,{track=showcase,gla
       room.target(command,s.aim,area,steer.returning);
     }
     prev.copy(pos);
-    if(!s.recalling && !changed){
+    if(!s.recalling && !control.down && !control.pending && !changed){
       // Keep the unmodified hand command for the next frame and for
       // tracking gaps. A correction never moves the hand reference.
-      guide.apply(s,dt,assisted);
+      ringAssist(pos,vel,s.aim,s.hoop,glass,dt,assisted);
     }else{
-      guide.reset();assisted.copy(s.aim);
+      assisted.copy(s.aim);
     }
     room.route(pos,assisted,waypoint,eye,s.recalling);
     follow(dt,control);
@@ -191,7 +158,6 @@ export function createFlight(width,height,random=Math.random,{track=showcase,gla
     }
     if(changed || guarded){paneSide=0;return;}
     crossPane();
-    if(!s.direction)s.hoop=pos.z>glass+.028?gates.at(-1):gates[0];
     score(dt);
   }
 
@@ -224,18 +190,9 @@ export function createFlight(width,height,random=Math.random,{track=showcase,gla
   }
 
   function score(dt){
-    run.collect(prev,pos);
-    const q=s.hoop, d=side(pos,q), ruby=s.direction>0 && q.shortcut;
-    if(ruby && passes(prev,pos,ruby,ruby.contact))pass(ruby);
-    else if(passes(prev,pos,q,q.contact)){
-      if(blocked(q,q.contact)){
-        if(s.time-s.bonk>.24){
-          s.bonk=s.time;s.bonks++;events.push('bonk');
-        }
-        s.approach=0;
-        waiting=2.2;
-      }else pass(q);
-    }else {
+    const q=s.hoop, d=side(pos,q);
+    if(passes(prev,pos,q,q.contact))pass(q);
+    else {
       if(Math.sign(d)!==Math.sign(lastSide) && lastSide && Math.abs(d)>.001) waiting=Math.max(waiting,2.2);
       if(d) lastSide=d;
       waiting+=dt;
@@ -251,10 +208,10 @@ export function createFlight(width,height,random=Math.random,{track=showcase,gla
     const normalSpeed=vel.dot(gate.normal);
     const eta=Math.abs(normalSpeed)>.025?-d/normalSpeed:-1;
     let closing=0;
-    if(s.runState!=='finish' && control && !control.down && !s.recalling && eta>0 && eta<horizon){
+    if(control && !control.down && !s.recalling && eta>0 && eta<horizon){
       forecast.copy(pos).addScaledVector(vel,eta);
       const miss=forecast.distanceTo(gate.center)/(gate.radius*bore);
-      if(!blocked(gate,forecast))closing=(1-eta/horizon)*ease((1.14-miss)/.38);
+      closing=(1-eta/horizon)*ease((1.14-miss)/.38);
     }
     s.approach+=(closing-s.approach)*damp(closing>s.approach?22:13,dt);
     quiet=speed>.069?0:quiet+dt;
@@ -266,32 +223,43 @@ export function createFlight(width,height,random=Math.random,{track=showcase,gla
     s.opening=flying?ease((t-wake)*2.4):0;
     s.joy=Math.max(s.flash,.61*s.celebration,s.wave*.47);
     if(t>nextBlink+.18)nextBlink=t+1.72+random()*2.82;
-    const flinch=1-ease((t-s.bonk)/.29);
-    s.blink=Math.max(flinch,ease(s.sneeze*2),Math.sin(Math.PI*clamp((t-nextBlink)/.16,0,1)));
+    const u=s.struck?clamp((t-s.struck.hit)/.16,0,1):1;
+    s.snap=Math.sin(Math.PI*Math.sqrt(u))*(1-u*u);
+    s.blink=Math.max(ease(s.sneeze*2),Math.sin(Math.PI*clamp((t-nextBlink)/.16,0,1)));
     s.paddle+=dt*(4.36+Math.min(7,speed*4.35)+s.joy*3.14);
     roll+=((control?.roll??0)-roll)*damp(8,dt);
-    const bank=clamp(-.37*vel.x+roll*.46+.58*flinch,-.69,.69);
+    const bank=clamp(-.37*vel.x+roll*.46,-.69,.69);
     s.tilt+=(bank+.125*s.still*Math.sin(t*2.68)-s.tilt)*damp(7,dt);
     s.wind+=(clamp(speed/1.23,0,1)-s.wind)*damp(7,dt);
     s.ink=.32+.58*s.wind+.10*s.flash;
-    s.growth+=(6*(s.count/gates.length+.9*s.celebration)-s.growth)*damp(3.15,dt);
-    const regal=s.stats.threeStarStreak>=2?1:Math.max(.67*s.celebration,.09*s.growth);
+    s.growth+=(Math.min(6,6*(s.count/milestone+s.celebration))-s.growth)*damp(3.15,dt);
+    const regal=Math.max(.67*s.celebration,.09*s.growth);
     s.royal+=(regal-s.royal)*damp(4,dt);
   }
 
-  function step(deltaTime,hands=[],touches=[],eyeZ=.8,eyeX=0,eyeY=.22,area=fallback) {
+  function step(deltaTime,hands=empty,touches=empty,eyeZ=.8,eyeX=0,eyeY=.22,area=fallback) {
     const dt=Number.isFinite(deltaTime)?clamp(deltaTime,0,.05):0;
     events.length=0;
     if(!dt)return s;
     const valid=Number.isFinite(eyeZ+eyeX+eyeY);
     if(valid)eye.set(eyeX,eyeY,eyeZ);
     s.time+=dt;
+    // A new opening can score immediately, even before its visual
+    // handoff finishes on a rapid double crossing.
+    if(s.struck){
+      const age=s.time-s.struck.hit;
+      s.bolt=Math.min(1,age/relayTime);
+      const u=clamp((age-relayTime)/.18,0,1);
+      s.unroll=ease(u);
+      s.pop=Math.sin(Math.PI*u);
+      s.arrival=s.bolt===1?1-ease(u):0;
+    }
     s.flash=Math.max(0,s.flash-dt*2.15);
     s.sneeze=Math.max(0,s.sneeze-dt*2.44);
     s.celebration=Math.max(0,s.celebration-dt*.35);
     if(s.time>=sneezeAt){ s.sneeze=1; sneezeAt=Infinity; events.push('sneeze'); }
     s.ceiling=area.z1;
-    const sample=input(valid && eye.z>.46?hands:[],eye,dt,s.recalling || rebase>0 || s.runState==='finish');
+    const sample=input(valid && eye.z>.46?hands:empty,eye,dt,s.recalling || rebase>0);
     const control=sample?.resting?null:sample;
     s.adjusting=false;
     s.hand=control?.id??null;
@@ -303,7 +271,7 @@ export function createFlight(width,height,random=Math.random,{track=showcase,gla
     }
     s.mode=control?'flight':flying?'hover':'idle';
     if(!flying){
-      space.place(eye.x,eye.y,eye.z);
+      space.place(eye.x,eye.y,eye.z,area);
       space.toWorld(start,pos);
       if(control){
         flying=true; wake=s.time;
@@ -312,20 +280,13 @@ export function createFlight(width,height,random=Math.random,{track=showcase,gla
     }
     // A lean can move a room hoop across Pip, never a sky hoop.
     // Keep real crossings of the fixed sky openings on those frames.
-    const changed=space.fit(eye.z) && (pos.z>=glass || s.hoop.center.z>glass);
+    const changed=space.fit(eye.z,area) && (pos.z>=glass || s.hoop.center.z>glass);
     if(protect(pos,eye)){
       space.toPilot(pos,s.pilot);
       if(control)control.reset=true;
     }
-    if(s.runState==='finish')finish(dt,area);
-    else {
-      // A slow frame, a clutch, a recall or losing tracking still costs
-      // real time. Keep the original integration limit for steering.
-      run.advance(deltaTime);
-      if(control)fly(dt,control,area,changed);
-      else bridge(dt,s.lost,!sample?.resting && valid && eye.z>.46 && !s.controller && s.time-wake>.08 && !changed);
-      run.sample();
-    }
+    if(control)fly(dt,control,area,changed);
+    else bridge(dt,s.lost,!sample?.resting && valid && eye.z>.46 && !s.controller && s.time-wake>.08 && !changed);
     expression(dt,control);
     return s;
   }

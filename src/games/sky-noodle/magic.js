@@ -6,13 +6,14 @@ import { pane } from './sculpt.js';
 import { TAU, crest, ease } from './flight.js';
 import { handLights } from './thread.js';
 import { brush } from './paint.js';
+import { path } from './path.js';
 import { gate } from './gate.js';
 import { invitation, lights } from './trails.js';
 
 const colors = [0xffbd47,0x6effec,0xff8da5,0xb0a7ff,0xfff1b3,0xff895d,0xffffff];
 const poolSize = 640;
-const yellow=[0xffce59,0xfff4bd,0xffffff], ruby=[0xff1e52,0xffdd5e,0xff6981];
-const rose=[0xff6c92,0xffc8b5,0xffdfdf], silver=[0x8cfaff,0xbcc4ff,0xffffff];
+const yellow=[0xffce59,0xfff4bd,0xffffff];
+const silver=[0x8cfaff,0xbcc4ff,0xffffff];
 const temp = new Vector3(), ink = new Color();
 
 // A single dynamic quad batch for motes, petals, sparks and firework trails.
@@ -34,6 +35,7 @@ function sparks(parent,uniforms) {
   };
   const centre = attr('centre',3), paint = attr('paint',4), shape = attr('shape',4);
   const streams = [centre,paint,shape];
+  const ranges=streams.map(()=>({start:0,count:0}));
   const mesh = new Mesh(geometry,new ShaderMaterial({
     transparent:true,depthWrite:false,uniforms,
     vertexShader:`
@@ -68,15 +70,11 @@ function sparks(parent,uniforms) {
         } else if (style.z < 1.5) {
           a = 1.-smoothstep(.83,1.,r+style.x*style.y*.36);
           c *= .85+.23*style.y;
-        } else if(style.z>5.5) {
-          float top=.57-.93*min(q.x,abs(q.x-.72));
-          a=(1.-smoothstep(top-.06,top,style.y))*smoothstep(-.54,-.48,style.y)
-             *(1.-smoothstep(.61,.69,q.x-.17*style.y));
         } else if(style.z>4.5) {
-          float ray=cos(5.*atan(style.x,style.y));
-          float edge=.49+.23*ray;
-          a=1.-smoothstep(edge-.07,edge,r);
-          c=mix(vec3(1.,.99,.8),c,smoothstep(.08,.49,r));
+          // A hard cut and two triangular facets catch the light as it spins.
+          a=1.-smoothstep(.86,1.,q.x+q.y);
+          c*=mix(.55,1.2,step(0.,style.x));
+          c=mix(c,vec3(1.,1.,.91),.81*step(.24,style.y-.58*style.x));
         } else if(style.z>3.5) {
           a=exp(-4.3*r*r);
         } else {
@@ -109,6 +107,19 @@ function sparks(parent,uniforms) {
       f.rot = a; f.c = palette[i%palette.length]; f.kind = petal?1:i%4===2?2:0;
     }
   }
+  function shatter(q,scale){
+    const force=1+.34*q.precision;
+    for(let i=0;i<16;i++){
+      const f=pool[cursor++%pool.length],a=TAU*i/16;
+      temp.copy(q.right).multiplyScalar(Math.cos(a)).addScaledVector(q.up,Math.sin(a));
+      f.p.copy(q.contact).addScaledVector(temp,.022*scale);
+      f.v.copy(q.exit).multiplyScalar(.62+Math.random()*.61)
+        .addScaledVector(temp,.32+.52*Math.random()).multiplyScalar(force*scale);
+      f.kind=5; f.rot=a; f.c=yellow[i%3]; f.spin=(i%2?1:-1)*(9+19*Math.random());
+      f.size=(.011+.010*Math.random())*scale*force;
+      f.life=f.total=.31+.18*Math.random();
+    }
+  }
   function tailSpark(p,scale) {
     shower(p,5,.015*scale,.29,.21,yellow);
   }
@@ -117,34 +128,6 @@ function sparks(parent,uniforms) {
     count=0;
     dots(state,dt,stamp);
     lights(state,stamp);
-    if(state.ghostPos){
-      const ghost=state.ghostPos, w=.016*scale;
-      stamp(ghost,w*2.3,w*2.3,0,4,0x59eaff,.52);
-      stamp(ghost,w,w,0,2,0xe3ffff,.81);
-    }
-    for(let i=0;i<state.beads.length;i++){
-      const bead=state.beads[i];
-      if(bead.hit===t)shower(bead.pos,6,.012*scale,.27,.19,yellow);
-      if(bead.taken || state.runState!=='running')continue;
-      const active=state.hoop.index===bead.link.to;
-      if(!active && state.hoop.index!==bead.link.from)continue;
-      // Give stars at the far turn enough angular size to read in
-      // stereo, while keeping nearby stars smaller than Pip's head.
-      const distance=Math.min(2,Math.max(.72,bead.pos.distanceTo(state.eye)));
-      const w=scale*distance*(.032+.004*Math.sin(4*t-1.2*i)), alpha=active?1:.46;
-      stamp(bead.pos,w*1.6,w*1.6,0,4,0xffb72d,.58*alpha);
-      stamp(bead.pos,w,w,.18*Math.sin(t*3+i),5,0xffc135,alpha);
-    }
-    if(state.newBest && state.runState==='finish' && state.finishAge>.58){
-      const k=(state.finishAge-.58)/1.84;
-      for(let i=0;i<16 && k<1;i++){
-        temp.copy(state.eye);
-        temp.x+=scale*Math.sin(i*6.7)*(.08+k*.19);
-        temp.y+=scale*(.13+.08*Math.sin(i*2)-.46*k*k);
-        temp.z=Math.max(uniforms.aperture.value.z+.02,temp.z-.59-.045*Math.cos(i));
-        stamp(temp,.016*scale,.016*scale,.44*Math.cos(i+t*4),6,0xffd45e,ease(k*6)*(1-ease(k)));
-      }
-    }
     // Carry a little of the rim light down the dragon, in sync with
     // the wind. Depth testing leaves the face and silhouette readable.
     const u=crest(state);
@@ -155,14 +138,7 @@ function sparks(parent,uniforms) {
       stamp(temp,w,w,0,4,0xffb52c,.58*(1-ease(u)));
     }
     for(const name of state.events) {
-      if(name==='ring'){
-        const {contact,precision}=state.struck;
-        const r=(.012+.005*precision)*scale;
-        shower(contact,6+Math.round(4*precision),r,.39,.35,sky===2?rose:colors,false,sky===2);
-      }
-      if(name==='bullseye')shower(state.struck.contact,16,.02*scale,.43,.44,yellow);
-      if(name==='ruby')shower(state.struck.contact,25,.025*scale,.68,.53,ruby);
-      if(name==='bonk')shower(state.hoop.contact,13,.018*scale,.29,.28,rose);
+      if(name==='ring')shatter(state.struck,scale);
       if(name==='lap')shower(p,71,.021,1.26,.49,silver,true);
       if(name==='sneeze'){
         temp.copy(p); temp.z+=.041*scale;
@@ -188,9 +164,14 @@ function sparks(parent,uniforms) {
     for(let index=0;index<pool.length;index++) {
       const f=pool[index];
       if (f.life<=0) continue;
-      f.life-=dt; if(f.kind!==3) f.v.y-=dt*.19; f.p.addScaledVector(f.v,dt);
+      f.life-=dt; if(f.kind!==3) f.v.y-=dt*(f.kind===5?2.35:.19); f.p.addScaledVector(f.v,dt);
       if (f.p.z>ceiling+.06) continue;
       const k = ease(f.life/f.total), r = f.size*(.33+k);
+      if(f.kind===5){
+        f.rot+=f.spin*dt;
+        stamp(f.p,r*(.18+.38*Math.abs(Math.cos(f.rot))),r,f.rot,5,f.c,k);
+        continue;
+      }
       stamp(f.p,r,r,f.rot+t,f.kind===3?0:f.kind,f.c,k);
       if(f.kind===3) {
         const j=pool[(index+1)%pool.length];
@@ -202,12 +183,11 @@ function sparks(parent,uniforms) {
       }
     }
     geometry.instanceCount=count;
-    for(const stream of streams) {
-      stream.clearUpdateRanges();
-      if(count) {
-        stream.addUpdateRange(0,count*stream.itemSize);
-        stream.needsUpdate=true;
-      }
+    for(let i=0;i<streams.length;i++){
+      const stream=streams[i];
+      ranges[i].count=count*stream.itemSize;
+      stream.updateRanges[0]=ranges[i];
+      stream.needsUpdate=true;
     }
   }
   return {update,tailSpark};
@@ -216,10 +196,11 @@ function sparks(parent,uniforms) {
 
 export function magic(parent,uniforms,capacity) {
   const draw=brush(parent,uniforms), ring=gate(parent,uniforms,capacity);
+  const route=path(parent,uniforms);
   const hint=invitation(parent), particles=sparks(parent,uniforms);
   function update(state,dt,spine) {
     draw(state,spine);
-    ring(state); hint(state); particles.update(state,dt,spine);
+    ring(state); route(state); hint(state); particles.update(state,dt,spine);
   }
   return {update,tailSpark:particles.tailSpark};
 }

@@ -1,0 +1,100 @@
+import {
+  BufferGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, Mesh, ShaderMaterial, Vector3,
+} from '@iwsdk/core';
+import { arc } from './circuit.js';
+import { pane } from './sculpt.js';
+
+// Three independent strips in one draw. The first exists only in transit
+// from the broken ring. The other two share their tangent at the blue ring.
+export function path(parent,uniforms){
+  const steps=16, stride=2*(steps+1);
+  const geometry=new BufferGeometry(),indices=[];
+  const xyz=new Float32BufferAttribute(new Float32Array(3*stride*3),3).setUsage(DynamicDrawUsage);
+  const coords=[];
+  for(let leg=0;leg<3;leg++)for(let i=0;i<=steps;i++){
+    const k=leg*stride+2*i;
+    if(i<steps)indices.push(k,k+1,k+2,k+2,k+1,k+3);
+    coords.push(-1,i/steps,leg,1,i/steps,leg);
+  }
+  geometry.setIndex(indices);
+  geometry.setAttribute('position',xyz);
+  geometry.setAttribute('lane',new Float32BufferAttribute(coords,3));
+  const bolt={value:1},unroll={value:1};
+  const mesh=new Mesh(geometry,new ShaderMaterial({
+    uniforms:{...uniforms,bolt,unroll},transparent:true,depthWrite:false,
+    side:DoubleSide,forceSinglePass:true,
+    vertexShader:`
+      uniform mat4 toStage;
+      attribute vec3 lane;
+      varying vec3 point,eye,brush;
+      void main(){
+        brush=lane;
+        point=(toStage*modelMatrix*vec4(position,1.)).xyz;
+        eye=(toStage*vec4(cameraPosition,1.)).xyz;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader:`
+      ${pane}
+      uniform float clock,bolt,unroll;
+      varying vec3 brush;
+      void main(){
+        clipGlass();
+        float x=abs(brush.x),u=brush.y;
+        float core=1.-smoothstep(.06,.32+fwidth(x)*.45,x);
+        float soft=1.-smoothstep(.05,1.,x);
+        float phase=fract(u*4.+.26*x-clock*1.26);
+        float chevron=1.-smoothstep(.039,.10+fwidth(u),abs(phase-.5));
+        float alpha=(.15*soft+.33*core+.54*chevron*soft);
+        vec3 gold=vec3(1.,.49,.023),blue=vec3(.012,.35,1.);
+        vec3 c;
+        if(brush.z<.5){
+          float head=u-bolt;
+          float pulse=smoothstep(-.38,0.,head)*(1.-smoothstep(0.,.09,head));
+          alpha=(.17*soft+core*.41)*(1.-smoothstep(.02,.28,-head))+pulse*soft;
+          c=mix(gold,vec3(1.,1.,.84),pulse);
+        }else{
+          alpha*=smoothstep(0.,.16,u)*smoothstep(0.,.16,1.-u);
+          if(brush.z<1.5){
+            c=mix(gold,blue,smoothstep(.08,.92,u));
+            c=mix(blue,c,smoothstep(.82,1.,bolt));
+          }else{
+            float tip=unroll-u;
+            float pen=exp(-abs(tip)*19.)*(1.-smoothstep(.85,1.,unroll));
+            c=mix(blue,vec3(.58,.95,1.),pen);
+            alpha*=smoothstep(0.,.06,tip)*(.53+.96*pen);
+          }
+        }
+        gl_FragColor=vec4(c+.42*core+.23*chevron,min(.96,alpha));
+        #include <colorspace_fragment>
+      }`,
+  }));
+  mesh.name='Flight path';mesh.frustumCulled=false;mesh.renderOrder=3;parent.add(mesh);
+  const knots=Array.from({length:steps+1},()=>new Vector3());
+  const axis=new Vector3(),view=new Vector3(),wing=new Vector3(),last=new Vector3();
+  function strip(leg,a,b,eye){
+    for(let i=0;i<=steps;i++)arc(a,b,i/steps,knots[i]);
+    last.copy(a.right);
+    for(let i=0;i<=steps;i++){
+      const p=knots[i],k=leg*stride+2*i;
+      axis.subVectors(knots[Math.min(i+1,steps)],knots[Math.max(0,i-1)]);
+      view.subVectors(eye,p);
+      wing.crossVectors(axis,view);
+      // A launch straight down the sight line has no unique facing.
+      if(wing.lengthSq()<1e-10)wing.copy(last);
+      if(last.dot(wing)<0)wing.negate();
+      last.copy(wing.normalize());
+      wing.multiplyScalar(Math.min(.024,.014*view.length(),.17*Math.min(a.radius,b.radius))*(leg===0?1.65:1));
+      xyz.setXYZ(k,p.x-wing.x,p.y-wing.y,p.z-wing.z);
+      xyz.setXYZ(k+1,p.x+wing.x,p.y+wing.y,p.z+wing.z);
+    }
+  }
+  return s=>{
+    bolt.value=s.bolt;unroll.value=s.unroll;
+    const start=s.bolt<1?0:steps*6;
+    geometry.setDrawRange(start,steps*18-start);
+    if(!start)strip(0,s.struck,s.hoop,s.eye);
+    strip(1,s.hoop,s.gates[1],s.eye);
+    strip(2,s.gates[1],s.gates[2],s.eye);
+    xyz.needsUpdate=true;
+  };
+}

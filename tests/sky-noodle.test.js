@@ -2,17 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CatmullRomCurve3, Group, Vector3, Matrix4 } from '@iwsdk/core';
 import { createFlight } from '../src/games/sky-noodle/flight.js';
-import { airspace, blocked, bore, halfDepth, passes, rim, side, start } from '../src/games/sky-noodle/courses.js';
+import { airspace, bore, halfDepth, passes, rim, side, start } from '../src/games/sky-noodle/courses.js';
 import { makePip } from '../src/games/sky-noodle/pip.js';
 import { speedLimit } from '../src/games/sky-noodle/steering.js';
 import { roomScan,clearance } from '../src/games/sky-noodle/room.js';
 import { ringAssist } from '../src/games/sky-noodle/assist.js';
-import { showcase } from '../src/games/sky-noodle/tracks.js';
-import { rating } from '../src/games/sky-noodle/race.js';
-import { playback, progress, recorder } from '../src/games/sky-noodle/progress.js';
+import { arc, milestone, relayTime } from '../src/games/sky-noodle/circuit.js';
 
-function setup({track,storage,hz=90,width=1.1,height=.66,z=.8,eyeY=.22,reach=.396,controller=false,area}={}) {
-  const f=createFlight(width,height,()=>.42,{track,storage}), s=f.state;
+function setup({hz=90,width=1.1,height=.66,z=.8,eyeY=.22,reach=.396,controller=false,area}={}) {
+  const f=createFlight(width,height,()=>.42), s=f.state;
   const palm=new Vector3(-.046,-.056,z-reach);
   const hand={id:'right',hand:true,shape:{palm,normal:{x:0,y:-1,z:0},curl:.87}};
   const source=controller?Object.assign(palm,{id:'left',hand:false,active:false}):hand;
@@ -35,7 +33,9 @@ function setup({track,storage,hz=90,width=1.1,height=.66,z=.8,eyeY=.22,reach=.39
   return {tick,hold,s,hz,palm,hand,source,move,select};
 }
 
-function fly(g,index,inspect=()=>{},q=g.s.gates[index]) {
+function fly(g,index,inspect=()=>{}) {
+  const q=g.s.hoop;
+  assert.equal(q.index,index);
   const {tick,s,palm,hz}=g;
   const v=new Vector3(), prev=new Vector3();
   let hits=0,settled=0;
@@ -48,6 +48,7 @@ function fly(g,index,inspect=()=>{},q=g.s.gates[index]) {
     if(s.events.includes('ring')){
       assert.ok(passes(prev,s.pos,q),'the actual head has to cross the intended aperture');
       assert.equal(s.struck,q);
+      assert.ok(q.exit.distanceTo(s.pos.clone().sub(prev).normalize())<1e-8);
       assert.equal(q.stream,-Math.sign(side(prev,q)),'the wake must follow the crossing face');
       assert.ok(Math.abs(side(q.contact,q))<1e-7);
       assert.ok(q.precision>=0 && q.precision<=1);
@@ -286,11 +287,25 @@ test('every frame of the full room return tracks the filtered hand through the g
   }
 });
 
+function extremes(){
+  const a=airspace(1.1,.66);
+  a.place(0,.22,.8);
+  let room=0,sky=0,right=0;
+  for(let i=0;i<72;i++){
+    const q=a.gates[0];
+    room=Math.max(room,q.center.z);
+    sky=Math.min(sky,q.center.z);
+    if(q.center.z>a.glass)right=Math.max(right,q.pilot.x);
+    a.advance();
+  }
+  return {room,sky,right};
+}
+
 test('a tucked hand reaches the deepest room turn with elbow room and can reverse all the way into the sky',()=>{
   for(const hz of [72,90]){
     const {s,move,hold,palm}=setup({hz,reach:.30});
     move(0,0,.083,.5);hold(.4);
-    assert.ok(s.pos.z>=s.gates[12].center.z && s.eye.z-palm.z>.215);
+    assert.ok(s.pos.z>=extremes().room && s.eye.z-palm.z>.215);
     move(0,0,-.083,.5);hold(.4);
     assert.ok(s.pilot.length()<.02);
     move(0,0,.14,.8);hold(.4);
@@ -450,7 +465,7 @@ test('a sustained hand drop after hovering lets the player lift to a fresh neutr
   for(const hz of [72,90])for(const z of [-.22,.125]){
     const {s,move,hold,hand,palm,tick}=setup({hz});
     move(0,0,z,1);hold(.5);
-    const before=s.pos.clone(), count=s.count, elapsed=s.runTime;
+    const before=s.pos.clone(), count=s.count, elapsed=s.time;
     const startY=palm.y, frames=Math.round(.59*hz);
     for(let i=1;i<=frames;i++){
       // The SDK may repeat one sample, then catch up on the next.
@@ -467,7 +482,7 @@ test('a sustained hand drop after hovering lets the player lift to a fresh neutr
     hold(.3);
     assert.ok(s.pos.equals(parked) && s.hand===hand.id);
     assert.equal(s.count,count);
-    if(z<0)assert.ok(s.runTime>elapsed+2);
+    if(z<0)assert.ok(s.time>elapsed+2);
     move(.04,0,0,.3);hold(.25);
     assert.ok(s.pos.x>parked.x+.03);
   }
@@ -628,24 +643,35 @@ test('a clean centre crossing registers more precisely than an edge pass and bot
   }
 });
 
-test('all three sky arcs and room turns clear the pane in both directions',()=>{
+test('the rolling window and both arrangements clear the glass and viewer through every join',()=>{
   const vertical=new Vector3(0,1,0);
   for(const [w,h] of [[.6,.4],[1.1,.66],[2.8,1.8]]) {
     for(const z of [.47,.61,.8,1.27,1.85])for(const x of [-.12,.12]){
       const a=airspace(w,h);
       a.place(x,.22,z);
       const gates=a.gates;
-      assert.equal(gates.length,18);
-      assert.ok(gates.slice(0,2).every(q=>q.center.z<0 && q.center.z>-.54));
-      assert.equal(gates.map(q=>q.center.z>a.glass?'R':'S').join(''),'SSSSRRSSSSSRRSSSRR');
-      assert.ok(Math.abs(gates[8].base.z-a.glass+1.75)<.001);
-      assert.ok(gates[12].center.x-gates[11].center.x>Math.min(w*.43,.49));
-      assert.equal(a.all.length,19);
-      for(const g of a.all) {
-        const prev=gates.at(g.index-1),next=gates[(g.index+1)%gates.length];
-        assert.ok(side(prev.center,g)<0 && side(next.center,g)>0,JSON.stringify({w,h,z,x,gate:g.index}));
-        if(g.ruby)assert.ok(side(g.center,prev)>0 && side(g.center,next)<0,'both turns must lead through the fork');
-        assert.ok(g.center.z<z-.35);
+      const prev=new Vector3(0,0,a.glass),p=new Vector3();
+      const slots=new Set(a.all);
+      let breakout=0,dive=0;
+      for(let k=0;k<75;k++){
+        const [g,next,preview]=gates;
+        assert.equal(gates.length,3);
+        assert.deepEqual(gates.map(q=>q.index),[k,k+1,k+2]);
+        assert.ok(gates.every(q=>slots.has(q) && Number.isFinite(q.pilot.length()) && q.hit<0));
+        assert.ok(side(prev,g)<0 && side(next.center,g)>0,JSON.stringify({w,h,z,x,k}));
+        assert.ok(g.radius>.034*a.scale && Math.abs(g.normal.length()-1)<1e-8);
+        if(g.center.z<a.glass && next.center.z>a.glass)breakout++;
+        if(g.center.z>a.glass && next.center.z<a.glass)dive++;
+        for(let j=0;j<=16;j++){
+          arc(g,next,j/16,p);
+          assert.ok(p.distanceTo(a.eye)>=clearance);
+          if(p.z<a.glass){
+            p.lerp(a.eye,1-(z-a.glass)/(z-p.z));
+            assert.ok(Math.abs(p.x)<w*.5-.012 && Math.abs(p.y)<h*.5-.012);
+          }
+        }
+        assert.ok(arc(g,next,.00001,p).sub(g.center).normalize().dot(g.normal)>.999);
+        assert.ok(arc(g,next,.99999,p).sub(next.center).normalize().dot(next.normal)<-.999);
         // A physically reachable ring still needs a visible opening.
         assert.ok(Math.abs(side(a.eye,g))/a.eye.distanceTo(g.center)>.23);
         const r=new Vector3().crossVectors(vertical,g.normal).normalize();
@@ -656,14 +682,19 @@ test('all three sky arcs and room turns clear the pane in both directions',()=>{
           const p=g.center.clone().addScaledVector(r,g.radius*rim*Math.cos(angle))
             .addScaledVector(up,g.radius*rim*Math.sin(angle))
             .addScaledVector(g.normal,face*g.radius*g.depth);
-          assert.ok(p.distanceTo(a.eye)>.30,'keep both lips away from the viewer');
-          if(g.row.z<0){
+          assert.ok(p.distanceTo(a.eye)>=clearance,'keep both lips away from the viewer');
+          if(g.center.z<a.glass){
             assert.ok(p.z<a.glass);
             p.lerp(a.eye,1-(z-a.glass)/(z-p.z));
             assert.ok(Math.abs(p.x)<w*.5-.012 && Math.abs(p.y)<h*.5-.012,JSON.stringify({w,h,z,x,gate:g.index,p}));
           } else assert.ok(p.z>a.glass);
         }
+        prev.copy(g.center);
+        a.advance();
+        assert.equal(gates[0],next);
+        assert.equal(gates[1],preview);
       }
+      assert.ok(breakout>=8 && dive===breakout);
     }
   }
 });
@@ -710,66 +741,117 @@ test('a straight launch followed by a level left sweep threads the first four ri
   }
 });
 
-test('continuous steering takes Pip through the entire circuit in either direction at 72 and 90 Hz',()=>{
+test('both hands and controllers can fly consecutive milestones without a restart at 72 and 90 Hz',()=>{
   for(const hz of [72,90])for(const controller of [true,false]){
     for(const [width,height,z] of [[.6,.4,.65],[1.1,.66,.8],[2.8,1.8,1.41]]){
-      for(const sign of [1,-1]){
-        const g=setup({width,height,z,controller,hz});
-        const {s,palm}=g;
-        const handStart=palm.clone();
-        let depth=0,near=0, excursion=0;
-        for(let i=0;i<s.gates.length;i++){
-          fly(g,sign===1?i:s.gates.length-1-i,()=>{
-            depth=Math.min(depth,s.pos.z);
-            near=Math.max(near,s.pos.z);
-            excursion=Math.max(excursion,palm.distanceTo(handStart));
-            assert.ok(palm.z>.09 && width*.5+.045-palm.x>.22);
-            assert.ok(s.pos.z<=s.ceiling);
-          });
-          assert.equal(s.direction,sign);
-        }
-        assert.ok(depth<-1.64 && near>.18 && excursion<.30,JSON.stringify({depth,near,excursion,sign,controller,width,hz}));
-        assert.equal(s.lap,1);
-        assert.equal(s.count,0);
-        assert.ok(s.events.length<=1);
+      const g=setup({width,height,z,controller,hz});
+      const {s,palm}=g;
+      const handStart=palm.clone();
+      let depth=0,near=0,excursion=0,sneezes=0;
+      for(let i=0;i<74;i++){
+        fly(g,i,()=>{
+          depth=Math.min(depth,s.pos.z);
+          near=Math.max(near,s.pos.z);
+          excursion=Math.max(excursion,palm.distanceTo(handStart));
+          if(s.events.includes('sneeze'))sneezes++;
+          assert.ok(palm.z>.09 && width*.5+.045-palm.x>.22);
+          assert.ok(s.pos.z<=s.ceiling && s.pos.distanceTo(s.eye)>=clearance-1e-7);
+        });
         assert.equal(s.mode,'flight');
-        assert.equal(s.runState,'finish');
-        assert.equal(s.record.attempts,sign===1?1:0);
-        assert.equal(s.stats.lifetimeStars,sign===1?s.stars:0);
-        g.hold(3.3);
-        assert.equal(s.runState,'ready');
-        fly(g,sign===1?0:s.gates.length-1);
-        assert.equal(s.count,1);
+        assert.equal(s.lap,Math.floor((i+1)/12));
+        assert.equal(s.count,(i+1)%12);
+        assert.equal(s.sky,s.lap%4);
+        assert.equal(s.hoop.index,i+1);
       }
+      assert.equal(sneezes,6);
+      assert.ok(depth<-1.64 && near>.18 && excursion<.30,JSON.stringify({depth,near,excursion,controller,width,hz}));
     }
   }
 });
 
-test('one continuous hand curve flies both routes without stopping to aim at individual gates',()=>{
-  for(const hz of [72,90])for(const ruby of [false,true])for(const speed of [.16,.30]){
-    const {palm,tick,s}=setup({hz});
-    // Fixed palm offsets in millimetres. No feedback from the game,
-    // even on the drifting ring. Only the inside turn differs.
-    const stroke=[
-      [0,0,0], [0,0,-73], [-15,4,-131], [-83,6,-189], [-131,6,-206],
-      [-149,48,55], [99,55,73], [145,37,-97], [121,-7,-193], [34,-21,-268],
-      ruby?[-66,20,-213]:[-147,-55,-238], [-90,-46,-113], [-125,-74,65],
-      [162,-81,96], [129,25,-66], [10,65,-136], [-125,45,-91],
-      [-157,-33,58], [146,-67,70], [0,0,0],
-    ];
+test('one unbroken palm stroke can thread the climb, room figure eight and rapid weave',()=>{
+  // Fixed hand offsets in millimetres. No feedback or pause at a gate.
+  const stroke=[
+    [0,0,0],[0,0,-73],[-15,4,-131],[-83,6,-189],[-132,6,-207],
+    [-112,62,-244],[15,69,-268],[131,23,-221],[134,-40,-116],
+    [149,-54,48],[171,33,85],[31,69,95],[-159,-38,70],[-56,-62,40],
+    [114,-7,68],[-111,53,60],[-131,17,-91],[-39,-51,-199],[123,-32,-178],
+    [118,16,35],[15,62,-53],[-125,-6,41],[-129,-43,-83],[-123,44,-184],
+    [2,69,-247],[132,3,-169],[144,-68,48],[42,-25,89],[-159,42,59],
+    [-134,-18,-81],[-66,-56,-169],[76,-17,-228],[143,49,-140],
+    [150,33,46],[31,-71,91],[-150,-24,66],[-34,-4,30],[0,0,-73],[-15,4,-131],
+  ];
+  for(const hz of [72,90])for(const pace of [.16,.30]){
+    const {s,palm,tick}=setup({hz});
     const path=new CatmullRomCurve3(stroke.map(v=>new Vector3(...v).multiplyScalar(.001).add(palm)));
-    const frames=Math.ceil(hz*path.getLength()/speed);
-    const crossings=[];
-    for(let i=1;i<=frames && !s.lap;i++){
+    path.arcLengthDivisions=600;
+    const frames=Math.ceil(hz*path.getLength()/pace);
+    let quickPair=false;
+    for(let i=1;i<=frames;i++){
       path.getPointAt(i/frames,palm);
+      const relay=s.bolt<1;
       tick();
-      if(s.events.includes('portal'))crossings.push(s.portal.direction);
+      if(relay && s.events.includes('ring'))quickPair=true;
     }
-    assert.equal(s.runState,'finish',`stopped at gate ${s.hoop.index+1}`);
-    assert.deepEqual(crossings,[1,-1,1,-1,1]);
-    assert.equal(s.ruby,ruby);
-    assert.equal(s.collected,15);
-    assert.equal(s.bonks,0);
+    assert.equal(s.hoop.index,37);
+    assert.equal(s.lap,3);
+    if(pace===.30)assert.ok(quickPair);
+  }
+});
+
+test('room apertures clear a scanned table and a lean, and identical scans keep the target stable',()=>{
+  const a=airspace(1.1,.66);
+  const table={min:new Vector3(.11,-.7,.085),max:new Vector3(.78,.13,.57)};
+  const area={x0:-.79,x1:.89,z1:1.35,floorY:-1.2,ceilY:.86,obstacles:[table]};
+  a.place(0,.22,.8,area);
+  for(let i=0;i<36;i++){
+    const q=a.gates[0];
+    if(q.center.z>a.glass){
+      assert.equal(a.fit(.8,{...area}),false);
+      const margin=q.radius*Math.hypot(rim,halfDepth);
+      assert.ok(q.center.x-margin>area.x0 && q.center.x+margin<area.x1);
+      assert.ok(q.center.y+margin<area.ceilY && q.center.y-margin>area.floorY);
+      if(q.center.x+margin>=table.min.x)assert.ok(q.center.y-margin>table.max.y);
+      for(const z of [.72,.61,.53,.47]){
+        a.fit(z,area);
+        const span=q.radius*(rim*Math.hypot(q.normal.x,q.normal.y)+halfDepth*Math.abs(q.normal.z));
+        assert.ok(z-q.center.z-span>=clearance-1e-8);
+      }
+      a.fit(.8,area);
+    }
+    a.advance();
+  }
+});
+
+test('a real hit advances scoring immediately while the bolt travels for 240 ms',()=>{
+  for(const hz of [72,90]){
+    const g=setup({hz}),{s}=g;
+    const [first,second,third]=s.gates;
+    let last=-1;
+    fly(g,0,()=>{
+      if(!s.struck)return;
+      const age=s.time-first.hit;
+      assert.equal(s.hoop,second);
+      assert.equal(s.gates[1],third);
+      assert.ok(s.bolt>=last && s.bolt<=1);
+      if(s.events.includes('ring')){
+        assert.equal(s.bolt,0);
+        assert.equal(s.unroll,0);
+        assert.ok(s.struck.exit.dot(first.normal)>0);
+      }
+      if(age<relayTime){
+        assert.ok(Math.abs(s.bolt-age/.24)<1e-8);
+        assert.equal(s.unroll,0);
+      }else{
+        assert.equal(s.bolt,1);
+        if(age<.27)assert.ok(s.arrival>.9);
+      }
+      last=s.bolt;
+    });
+    g.tick();
+    assert.equal(s.unroll,1);
+    fly(g,1);
+    assert.equal(s.hoop,third);
   }
 });
 
@@ -801,7 +883,7 @@ test('Pip keeps one physical scale from the room to the far sky while the spine 
   g.move(0,0,-.39,2,inspect);
   for(let i=0;i<80;i++){ g.tick(undefined,1.1); inspect(); }
   assert.ok(smallest<.55 && largest>2.45);
-  const growthPerGate=6/s.gates.length;
+  const growthPerGate=6/milestone;
   assert.ok(s.count>=2 && s.growth>startGrowth+1.6*growthPerGate);
   group.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});
 });
@@ -811,7 +893,7 @@ test('the articulated body threads the same portal and remains finite through th
   const update=makePip(group,{});
   let straddles=0, deep=0;
   const length=new Vector3();
-  for(let i=0;i<g.s.gates.length;i++) fly(g,i,s=>{
+  for(let i=0;i<24;i++) fly(g,i,s=>{
     const chain=update(s,1/g.hz,eye);
     assert.ok(chain[0].equals(s.pos));
     if(chain[0].z>.05 && chain.at(-1).z<-.097)straddles++;
@@ -883,7 +965,7 @@ test('moving during a pinch or trigger hold cancels recall until release, even a
     source.active=true;hold(.20);
     move(0,0,-z,1.15);hold(1);
     assert.ok(s.adjusting && !s.recalling && !s.press);
-    assert.equal(s.recalls,0);
+    assert.ok(!s.events.includes('recall'));
     assert.ok(s.pos.equals(parked));
     source.active=false;hold(.4);
     assert.ok(!s.adjusting && s.pos.distanceTo(parked)<.001);
@@ -1136,287 +1218,63 @@ test('a start near the pull ring keeps fine adjustments gentle and still reaches
   // Pull to the outer AR ring, then push back through the centre.
   for(let i=0;i<100;i++){right.x+=.001;right.z+=.0013;tick();}
   for(let i=0;i<45;i++)tick();
-  assert.ok(s.pilot.x>=s.gates[12].pilot.x && right.x<.375 && s.pos.z>.25);
+  assert.ok(s.pilot.x>=extremes().right && right.x<.375 && s.pos.z>.25);
   for(let i=0;i<190;i++){right.x-=.12/190;right.z-=.301/190;tick();}
   for(let i=0;i<90;i++)tick();
-  assert.ok(s.pos.z<s.gates[8].center.z && right.z>.09);
+  assert.ok(s.pos.z<extremes().sky && right.z>.09);
 });
 
-test('only a first crossing starts the clock, which keeps running through tracking loss and recall',()=>{
-  for(const hz of [72,90]){
-    const g=setup({hz}), {s}=g;
-    g.hold(2);g.move(0,0,-.055,.45);g.hold(.4);
-    assert.equal(s.runState,'ready');
-    assert.equal(s.runTime,0);
-    assert.equal(s.record.attempts,0);
-    g.move(0,0,-.045,.5,()=>{
-      if(s.events.includes('ring')){
-        assert.equal(s.runTime,0);
-        assert.equal(s.bonusSeconds,.5);
-        assert.ok(s.events.includes('bullseye'));
-      }
-    });
-    assert.equal(s.runState,'running');
-    assert.equal(s.record.attempts,1);
-    const before=s.runTime;
-    g.hold(.5,[]);g.hold(.5);
-    assert.ok(Math.abs(s.runTime-before-1)<1e-7);
-    g.select(.93);g.hold(.8);
-    assert.equal(s.count,1);
-    assert.equal(s.recalls,1);
-    assert.ok(s.runTime>before+2.7);
-    assert.ok(Math.abs(s.netTime-s.runTime+.5)<1e-7);
-  }
-});
-
-test('the timed course awards pickups once, saves splits and re-arms after the finish',()=>{
-  const storage={getItem(){return this.value;},setItem(key,value){this.value=value;}};
-  for(let attempt=1;attempt<=2;attempt++){
-    const g=setup({storage}),{s}=g;
-    let collected=0;
-    for(let i=0;i<s.gates.length;i++){
-      if(attempt===2 && i===1)g.hold(.5);
-      fly(g,i,()=>{
-        for(const event of s.events)if(event==='bead')collected++;
-        if(attempt===2 && s.runTime>.2 && s.runTime<s.record.bestRaw-.1 &&
-          s.runState==='running')assert.ok(s.ghostPos?.isVector3);
-        if(attempt===2 && i===1 && s.events.includes('ring')){
-          assert.ok(Math.abs(s.splitDelta-.5)<.025);
-          assert.equal(s.time,s.splitAt);
-        }
-      });
+test('grazing assist is bounded, in-plane and leaves rest, reversals and wide misses untouched',()=>{
+  const a=airspace(1.1,.66),out=new Vector3();
+  let near,deep;
+  for(let i=0;i<12;i++){
+    const q=a.gates[0],c=q.center,n=q.normal;
+    const pos=c.clone().addScaledVector(n,-.10),vel=n.clone().multiplyScalar(.55);
+    const target=c.clone().addScaledVector(n,.04);
+    const dt=1/90;
+    const assist=()=>ringAssist(pos,vel,target,q,a.glass,dt,out);
+    for(const r of [0,.44,1.51,3]){
+      target.copy(c).addScaledVector(n,.04).addScaledVector(q.right,r*q.radius);
+      assert.ok(assist().equals(target));
     }
-    assert.equal(s.runState,'finish');
-    assert.equal(s.record.attempts,attempt);
-    assert.equal(s.record.last.splits.length,s.gates.length);
-    assert.equal(s.splits[0],0);
-    assert.equal(s.splits.at(-1),s.runTime);
-    assert.ok(s.splits.every((t,i)=>!i || t>s.splits[i-1]));
-    assert.ok(collected>s.beads.length*.6 && collected<=s.beads.length);
-    assert.equal(s.collected,collected);
-    assert.equal(s.beads.filter(b=>b.taken).length,collected);
-    assert.ok(Math.abs(s.bonusSeconds-s.centres*.5-collected*.2)<1e-6);
-    assert.equal(s.stars,3);
-    assert.equal(s.newBest,attempt===1);
-    assert.equal(s.stats.lifetimeStars,3*attempt);
-    assert.equal(s.stats.threeStarStreak,attempt);
-    const time=s.runTime;
-    g.move(.08,0,.04,2.5,()=>{
-      assert.equal(s.runTime,time);
-      assert.ok(s.pos.distanceTo(s.eye)>=clearance-1e-7);
-    });
-    assert.equal(s.runState,'finish');
-    g.hold(.4);
-    assert.equal(s.runState,'ready');
-    assert.equal(s.runTime,0);
-    assert.equal(s.bonusSeconds,0);
-    assert.equal(s.hoop,s.gates[0]);
-    assert.ok(s.pilot.length()<.01 && s.beads.every(b=>!b.taken));
-    assert.ok(attempt===2?s.royal>.97:s.royal<.7);
-  }
-});
-
-test('the ruby alternative advances the same gate once, with a separate 1.5 second reward',()=>{
-  for(const hz of [72,90]){
-    const g=setup({hz}), {s}=g;
-    const at=showcase.shortcuts[0].at;
-    for(let i=0;i<at;i++)fly(g,i);
-    const before=s.bonusSeconds,centres=s.centres;
-    const ruby=s.hoop.shortcut;
-    fly(g,at,()=>{
-      if(s.events.includes('ring'))assert.ok(s.events.includes('ruby'));
-    },ruby);
-    assert.equal(s.count,at+1);
-    assert.equal(s.hoop.index,at+1);
-    assert.ok(s.ruby && s.struck.ruby);
-    assert.ok(Math.abs(s.bonusSeconds-before-1.5-.5*(s.centres-centres))<1e-6);
-    fly(g,at+1);
-  }
-});
-
-test('drift and vane use elapsed lap time and remain aligned with their scoring planes',()=>{
-  const a=airspace(1.1,.66), b=airspace(1.1,.66);
-  a.animate(152);a.animate(2.75);b.animate(2.75);
-  const q=a.gates.find(q=>q.row.drift), v=a.gates.find(q=>q.row.shutter), p=new Vector3();
-  assert.ok(q.center.equals(b.gates[q.index].center));
-  assert.equal(v.angle,b.gates[v.index].angle);
-  assert.ok(q.base.distanceTo(q.center)>.03 && Math.abs(side(q.base,q))<1e-8);
-  assert.ok(a.toWorld(q.pilot,p).distanceTo(q.center)<1e-8);
-  p.copy(v.center).addScaledVector(v.right,Math.cos(v.angle)*v.radius*.65)
-    .addScaledVector(v.up,Math.sin(v.angle)*v.radius*.65);
-  assert.ok(blocked(v,p) && !blocked(v,v.center));
-  a.animate(2.75+Math.PI/v.row.shutter.speed);
-  assert.ok(!blocked(v,p));
-});
-
-test('a vane clip leaves the gate active for a clean reversal with no free score',()=>{
-  const rings=showcase.rings.slice();
-  rings[1]={...rings[1],shutter:{speed:0,phase:Math.PI/2,span:Math.PI}};
-  const g=setup({track:{...showcase,rings}}), {s}=g;
-  fly(g,0);
-  const before=s.bonusSeconds;
-  g.move(0,.04,0,.5);g.move(0,0,-.08,.6);g.hold(.3);
-  assert.equal(s.bonks,1);
-  assert.equal(s.count,1);
-  assert.equal(s.bonusSeconds,before);
-  g.move(0,-.04,0,.5);g.move(0,0,.08,.6);
-  assert.equal(s.count,2);
-});
-
-test('raw pace, scored records and star streaks persist independently per course',()=>{
-  const storage={setItem(k,v){assert.equal(k,'playwall.sky-noodle.v1');this.v=v;},getItem(){return this.v;}};
-  assert.deepEqual([25,25.01,45,45.01].map(t=>rating(showcase,t)),[3,2,2,1]);
-  const a=progress(showcase,storage);
-  a.begin();a.finish({net:14,raw:22,stars:3},[1,2,3]);
-  a.begin();a.finish({net:15,raw:20,stars:3},[4,5,6]);
-  const b=progress({...showcase,id:'another'},storage);
-  assert.equal(b.record.attempts,0);
-  assert.equal(b.stats.threeStarStreak,2);
-  b.begin();b.finish({net:70,raw:71,stars:1},[]);
-  const c=progress(showcase,storage);
-  assert.equal(c.stats.threeStarStreak,0);
-  assert.equal(c.stats.lifetimeStars,7);
-  assert.equal(c.record.bestStars,3);
-  assert.equal(c.record.attempts,2);
-  assert.equal(c.record.bestTime,14);
-  assert.equal(c.record.bestRaw,20);
-  assert.deepEqual(c.record.ghost,[4,5,6]);
-  const local=progress(showcase,{getItem(){throw Error();},setItem(){throw Error();}});
-  local.begin();local.finish({net:22,raw:25,stars:3},[]);
-  assert.equal(local.record.bestTime,22);
-});
-
-test('the 10 Hz ghost interpolates between frames, stops at its limit and adapts to projection',()=>{
-  const trace=recorder(),p=new Vector3(),q=new Vector3();
-  trace.sample(0,p);trace.sample(.35,p.set(.35,.7,-.35));
-  const path=trace.path();
-  assert.equal(path.length,12);
-  assert.ok(playback(path,.15,q));
-  assert.ok(q.distanceTo(new Vector3(.15,.3,-.15))<1e-7);
-  trace.sample(85,p);
-  assert.equal(trace.path().length,600*3);
-  assert.ok(!playback(trace.path(),60,q));
-  trace.reset();assert.equal(trace.path().length,0);
-  const a=airspace(1.1,.66),b=airspace(.6,.4);
-  b.place(.12,.22,.61);
-  for(const g of a.gates){
-    a.encode(g.center,p);
-    assert.ok(b.decode(p,q).distanceTo(b.gates[g.index].center)<.001);
-  }
-});
-
-test('rim assist rescues a slight rim clip but leaves a wider miss to the pilot',()=>{
-  for(const wide of [false,true]){
-    const {s,move,hold}=setup();
-    hold(.5);
-    move(wide?.128:.075,0,0,1);
-    hold(.5);
-    const q=s.gates[0], last=s.aim.clone(), prev=s.pos.clone();
-    let raw=false, crossed=false;
-    move(0,0,-.22,1.375,()=>{
-      raw ||= passes(last,s.aim,q);
-      crossed ||= passes(prev,s.pos,q);
-      last.copy(s.aim);prev.copy(s.pos);
-    });
-    assert.ok(side(s.aim,q)>0 && !raw,'the hand command itself misses the rim');
-    assert.equal(crossed,!wide);
-    assert.equal(q.hit>0,crossed);
-  }
-});
-
-test('rim assist saves the same 14 mm graze at six speeds without centring the pass',()=>{
-  for(const hz of [72,90])for(const seconds of [2.75,1.375,.88,.55,.44,.33]){
-    const {s,move,hold}=setup({hz});
-    hold(.5);move(.078,0,0,1);hold(.5);
-    const q=s.hoop, last=s.aim.clone(), prev=s.pos.clone();
-    let miss,inside;
-    move(0,0,-.22,seconds,()=>{
-      if(side(last,q)<0 && side(s.aim,q)>=0){
-        const u=side(last,q)/(side(last,q)-side(s.aim,q));
-        miss=last.lerp(s.aim,u).distanceTo(q.center)-q.radius*bore;
-      }
-      if(passes(prev,s.pos,q))inside=q.radius*bore-q.contact.distanceTo(q.center);
-      last.copy(s.aim);prev.copy(s.pos);
-    });
-    assert.ok(miss>.013 && miss<.015);
-    assert.ok(inside>0 && inside<.006 && q.hit>0 && s.centres===0);
-    hold(.5);
-    assert.ok(s.pos.distanceTo(s.aim)<.0001);
-  }
-});
-
-test('rim assist lets an early bank skim the exit side without steering into the next gate',()=>{
-  for(const hz of [72,90])for(const sign of [-1,1]){
-    const {s,tick,move,hold,palm}=setup({hz});
-    move(sign*.04,0,0,1);hold(.5);
-    const q=s.hoop,prev=s.aim.clone();
-    let missed=false;
-    for(let i=0;i<hz*.55;i++){
-      palm.z-=.2/hz;
-      if(i/hz>=.22)palm.x+=sign*.31/hz;
-      tick();
-      if(side(prev,q)<0 && side(s.aim,q)>=0)missed=!passes(prev,s.aim,q);
-      prev.copy(s.aim);
+    target.copy(c).addScaledVector(n,.04).addScaledVector(q.right,.95*q.radius);
+    const raw=target.clone();
+    assist();
+    const pull=out.distanceTo(target)/q.radius;
+    const limit=c.z>a.glass?.13:.22;
+    assert.ok(pull>0 && pull<=limit*(1-Math.exp(-10*dt)));
+    assert.ok(out.distanceTo(c)<target.distanceTo(c));
+    assert.ok(Math.abs(side(out,q)-side(target,q))<1e-10);
+    assert.ok(target.equals(raw));
+    if(i===5)deep=pull;
+    if(i===10)near=pull;
+    for(const speed of [0,.07,.20,-.55]){
+      vel.copy(n).multiplyScalar(speed);
+      assert.ok(assist().equals(raw));
     }
-    assert.ok(missed && sign*s.vel.x>0);
-    // Gate two is on the left. A matching turn to the right goes wide.
-    assert.equal(s.count,sign<0?1:0);
-    if(sign<0)assert.ok(q.contact.x<-.9*q.radius);
+    vel.copy(n).multiplyScalar(.55);
+    target.addScaledVector(n,-.25);
+    assert.ok(assist().equals(target));
+    a.advance();
   }
+  assert.ok(deep>near);
 });
 
-// Feed a measured line past a real opening without the hand filter so
-// depth errors can be isolated from errors visible across the screen.
-function approachLine(q,axis,error,animate){
-  const guide=ringAssist(-.018),offset=new Vector3(),out=new Vector3();
-  const aim=q.center.clone().addScaledVector(axis,bore*q.radius+error).addScaledVector(q.normal,-.18);
-  const s={aim,pos:aim.clone(),hoop:q,gates:[],time:0,runTime:0,
-    runState:animate?'running':'practice',direction:animate?1:-1};
-  const tick=(axis=q.normal,step=.006)=>{
-    s.time+=.01;
-    if(animate)animate(s.runTime=s.time);
-    aim.addScaledVector(axis,step);
-    guide.apply(s,.01,out);
-    offset.subVectors(out,aim);
-    assert.ok(Math.abs(offset.dot(q.normal))<1e-9);
-    s.pos.copy(out);
-    return offset.length();
-  };
-  for(let i=0;i<25;i++)tick();
-  return {tick,offset};
-}
-
-test('rim assist allows extra depth error at an angle and leaves clean lines and blocked sectors alone',()=>{
-  const space=airspace(1.1,.66), q=space.gates[2];
-  const depth=new Vector3(0,0,1).projectOnPlane(q.normal).normalize();
-  const lateral=new Vector3().crossVectors(depth,q.normal).normalize();
-  assert.ok(approachLine(q,depth,.036).offset.length()>.036);
-  assert.equal(approachLine(q,lateral,.036).offset.length(),0);
-  assert.equal(approachLine(q,lateral,-.001).offset.length(),0);
-  const vane=space.gates.find(q=>q.row.shutter);
-  const closed=vane.right.clone().multiplyScalar(Math.cos(vane.angle)).addScaledVector(vane.up,Math.sin(vane.angle));
-  assert.equal(approachLine(vane,closed,.013).offset.length(),0);
-  assert.ok(approachLine(vane,closed.negate(),.013).offset.length()>.013);
-});
-
-test('rim assist anticipates a drift into the flight line only while the lap clock is running',()=>{
-  const space=airspace(1.1,.66), q=space.gates.find(q=>q.row.drift);
-  assert.ok(approachLine(q,q.up,.012).offset.length()>.012);
-  assert.equal(approachLine(q,q.up,.012,space.animate).offset.length(),0);
-});
-
-test('rim assist releases smoothly on a stop, a reversal or a sideways exit',()=>{
-  const q=airspace(1.1,.66).gates[0];
-  for(const motion of [new Vector3(),q.normal.clone().negate(),q.right]){
-    const {tick,offset}=approachLine(q,q.right,.017);
-    let amount=offset.length();
-    assert.ok(amount>.017);
-    for(let i=0;i<20;i++){
-      const remaining=tick(motion);
-      assert.ok(remaining<amount && remaining>.7*amount);
-      amount=remaining;
-    }
-    assert.ok(amount<.0005);
+test('a slight clip goes through near the rim, while a wider miss still needs another pass',()=>{
+  for(const hz of [72,90])for(const controller of [false,true])for(const x of [.079,.088]){
+    const {s,move,hold}=setup({hz,controller});
+    const q=s.hoop;
+    move(x,0,0,.56);hold(.4);
+    const before=s.aim.clone();
+    move(0,0,-.12,.62,()=>{
+      assert.ok(!passes(before,s.aim,q),'the unassisted command misses');
+      before.copy(s.aim);
+    });
+    assert.ok(side(s.aim,q)>0);
+    if(x===.079){
+      assert.equal(s.struck,q);
+      assert.ok(q.contact.distanceTo(q.center)>.97*q.radius);
+    }else assert.equal(s.hoop,q);
   }
 });
 

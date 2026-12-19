@@ -99,6 +99,7 @@ export function makePip(parent,uniforms,tailSpark) {
   const whiskers = [-1,1].map(s=>whisker(head,mat,s));
   const feet = [1,-1,1,-1].map(s=>paw(rig,mat,s));
   const tail = plume(rig,mat), body = ribbon(rig,mat,tailSpark);
+  const turn=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
   let yaw = 0, pitch = 0, heave = 0, swing = 0, opening = 0;
   return (state,dt,eye) => {
     const {time:t,pos,vel,scale,joy,tilt,sneeze,blink,wave,still,search,wind} = state;
@@ -108,7 +109,6 @@ export function makePip(parent,uniforms,tailSpark) {
     const gaze=Math.atan2(eye.x-pos.x,eye.z-pos.z);
     const incline=Math.atan2(eye.y-pos.y,Math.max(.12,Math.hypot(eye.x-pos.x,eye.z-pos.z)));
     const speed=Math.min(1.6,vel.length()), horizontal=Math.hypot(vel.x,vel.z);
-    const turn=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
     const glance=gaze+search*.47*Math.sin(t*4.12);
     // Face along the actual 3D flight path, including away from the eye.
     // Use the shorter yaw arc across ±pi and hold heading in vertical climbs.
@@ -121,7 +121,7 @@ export function makePip(parent,uniforms,tailSpark) {
     pitch+=(-slope*(1-still)-(.12+incline*.75)*still+nod-pitch)*damp(12,dt);
     heave += (vel.y-heave)*damp(4.7,dt);
     swing += (vel.x-swing)*damp(4.1,dt);
-    head.position.copy(pos); head.rotation.set(pitch,yaw,tilt,'YXZ');
+    head.position.copy(pos); head.rotation.set(pitch,yaw,tilt+.21*state.snap,'YXZ');
     head.scale.setScalar(unit);
     locks.rotation.x = -.044*Math.sin(t*5)-.11*heave;
     locks.rotation.z = .09*swing;

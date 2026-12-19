@@ -1,5 +1,5 @@
 import { cutout } from '../kit.js';
-import { sky, stars } from '../preview-kit.js';
+import { sky } from '../preview-kit.js';
 
 // A two-layer illustrated miniature. The full character stays lazy.
 function portrait(g,w,h) {
@@ -39,7 +39,7 @@ export default {
   icon(g, w, h) { portrait(g,w,h); },
   preview: {
     back(g,w,h) {
-      sky(g,w,h,'#554bad','#ffab9b'); stars(g,w,h,39);
+      sky(g,w,h,'#554bad','#ffab9b');
       g.beginPath(); g.arc(w*.5,h*.51,w*.3,0,Math.PI*2);
       g.lineWidth=w*.018; g.strokeStyle='#ffdc67'; g.stroke();
     },

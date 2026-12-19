@@ -46,6 +46,7 @@ export function brush(parent,uniforms) {
   strip.name='Paint the sky'; strip.frustumCulled=false; strip.renderOrder=3;
   parent.add(strip);
   let cursor=0,count=0;
+  const at=i=>(cursor+capacity-count+i)%capacity;
   return (s,spine)=>{
     const t=s.time, tip=spine[spine.length-1];
     if(!s.hand) count=0;
@@ -57,7 +58,6 @@ export function brush(parent,uniforms) {
         cursor=(cursor+1)%capacity; count=Math.min(count+1,capacity);
       }
     }
-    const at=i=>(cursor+capacity-count+i)%capacity;
     while(count && t-born[at(0)]>1.22)count--;
     strip.visible=count>1;
     if(!strip.visible)return;

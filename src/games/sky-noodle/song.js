@@ -1,15 +1,12 @@
 import { PositionalAudio } from '@iwsdk/core';
 import { audioOut } from '../kit.js';
-import { relayTime } from './courses.js';
+import { relayTime } from './circuit.js';
 
 // "Come fly with me": D F# A E' D'. The answer descends by a fourth.
 // Each sky changes the harmony, voicing, tempo and counter-melody.
 const call = [0,4,7,14,12];
 const answer = [9,7,4,2,0];
-// The three banks in Ribbon Run share a rising figure. Let the last
-// sweep resolve to the home note instead of restarting mid-phrase.
-const hoops = [0,4,7,9,12,14, 12,9,7,12,14,16, 14,9,12,16,19,12];
-const run = [12,14,16,19,21];
+const hoops = [0,4,7,9,12,14,12,9,7,14,16,19];
 const skies = [
   { key:0, pulse:.355, roots:[0,-3,-5,-7], lead:[0,4,7,14,12,9,7,4], color:'silk' },
   { key:-5, pulse:.464, roots:[-3,-5,-7,-3], lead:[12,9,7,4,2,4,7,0], color:'glass' },
@@ -30,6 +27,7 @@ const freq = semitones=>293.665*2**(semitones/12);
 // whereas AudioSource expects files. Don't start the score during prewarm.
 export function song(parent,listener) {
   let ctx,music,voice,spatial,impact,chime,master,echo,send,lowpass,air,swell,lift;
+  let beacon,hum,pulse;
   let next=0,beat=0,key=0,sky=-1,quiet=false,variation=0,rising=false;
   const active=new Set(), waves={};
   function position(ear,bus,ref,rolloff,volume) {
@@ -70,15 +68,21 @@ export function song(parent,listener) {
     // A short percussive tail stays at the crossing as Pip flies on.
     impact=ctx.createGain();
     chime=position(ear,impact,.78,.39,.78);
+    // Keep two of the 38 voices for the approach and next opening.
+    pulse=ctx.createGain(); pulse.gain.value=0;
+    hum=ctx.createOscillator(); hum.setPeriodicWave(waves.bamboo);
+    hum.connect(pulse);
+    beacon=position(ear,pulse,.87,.56,.65);
+    hum.start();
     next=ctx.currentTime+.07;
   }
-  function tone(bus,at,f,duration,gain,attack=.009,end=f,wave='sine') {
-    if(active.size>=38 || (bus===music && active.size>=30))return;
+  function tone(bus,at,f,duration,gain,attack=.009,end=f,wave='sine',sweep=duration*.71) {
+    if(active.size>=36 || (bus===music && active.size>=24) || (bus===voice && active.size>=29))return;
     const osc=ctx.createOscillator(), env=ctx.createGain();
     if(waves[wave]) osc.setPeriodicWave(waves[wave]);
     else osc.type=wave;
     osc.frequency.setValueAtTime(f,at);
-    osc.frequency.exponentialRampToValueAtTime(end,at+duration*.71);
+    osc.frequency.exponentialRampToValueAtTime(end,at+sweep);
     env.gain.setValueAtTime(.0001,at);
     env.gain.exponentialRampToValueAtTime(gain,at+attack);
     env.gain.exponentialRampToValueAtTime(.0001,at+duration);
@@ -86,11 +90,11 @@ export function song(parent,listener) {
     osc.onended=()=>{ active.delete(osc); osc.disconnect(); env.disconnect(); };
     active.add(osc); osc.start(at); osc.stop(at+duration+.01);
   }
-  function puff(at,time,center,end,level,attack,bus=voice) {
-    if(active.size>=38) return;
+  function puff(at,time,center,end,level,attack,bus=voice,filter='bandpass') {
+    if(active.size>=36) return;
     const src=ctx.createBufferSource(), band=ctx.createBiquadFilter(), env=ctx.createGain();
     src.buffer=air;
-    band.type='bandpass'; band.Q.value=.72;
+    band.type=filter; band.Q.value=.72;
     band.frequency.setValueAtTime(center,at);
     band.frequency.exponentialRampToValueAtTime(end,at+time);
     env.gain.setValueAtTime(0,at);
@@ -123,39 +127,27 @@ export function song(parent,listener) {
         puff(t,.26,room?760:2350,room?2850:650,.072,.035);
         break;
       }
-      case 'bonk':
-        tone(voice,t,330,.19,.14,.007,107,'voice');
-        tone(voice,t+.095,139,.22,.072,.01,224,'voice');
-        break;
-      case 'ruby':
-        phrase(t,[7,14,19],.045,12,.065);
-        break;
-      case 'bullseye':
-        tone(impact,t+.028,freq(key+24+hoops[s.struck.index%hoops.length]),.4,.041,.004,undefined,'glass');
-        break;
       case 'ring': {
         const {contact,precision}=s.struck;
         chime?.position.copy(contact);
-        const f=freq(key+hoops[((s.count || s.gates.length)-1)%hoops.length]);
-        // Soft knock and glass share the downbeat. A dead-centre pass
-        // brings out the bright overtone, regardless of flight speed.
+        const f=freq(key+hoops[s.struck.index%hoops.length]);
         music.gain.cancelScheduledValues(t);
         music.gain.setTargetAtTime(.58,t,.012);
         music.gain.setTargetAtTime(1,t+.092,.105);
-        tone(impact,t,234,.154,.14+.036*precision,.004,94);
-        // The intake stays on the rim. The softer rush follows Pip
-        // across the plane, then the next gate lights on the fifth.
-        puff(t,.116,1050,3810,.098,.012,impact);
-        puff(t+.024,.31,3160,480,.09+.046*precision,.046);
+        // Body, glass fracture and tuned bell start on one sample.
+        // The rush travels with Pip, the bell stays at the break.
+        tone(impact,t,135,.15,.26+.06*precision,.003,42,'sine',.09);
+        puff(t,.028,2200,5200,.146+.051*precision,.001,impact,'highpass');
+        tone(impact,t,2450,.109,.033+.023*precision,.0015,2410);
         tone(impact,t,f,.86,.104,.005,f,'glass');
+        puff(t,.41,3610,362,.117+.049*precision,.038);
         tone(impact,t+.012,f*2.008,.51,.03+.031*precision);
-        if(s.count)tone(impact,t+relayTime-.02,f*1.48,.41,.024+.029*precision,.02,f*1.5,'glass');
+        tone(impact,t+relayTime-.02,f*1.48,.41,.024+.029*precision,.02,f*1.5,'glass');
         if(s.count===3)pip(t+.16,576,949);
         break;
       }
       case 'lap':
         phrase(t+.14,call,.116,0,.051);
-        for(let i=0;i<s.stars;i++)bell(t+.62+i*.18,12+call[i],.081);
         for(const i of [-12,-5,0,4])tone(music,t,freq(key+i),2.8,.049,.26,freq(key+i)*1.002,'bow');
         break;
       case 'sneeze':
@@ -189,14 +181,16 @@ export function song(parent,listener) {
   }
 
   function dispose() {
+    if(quiet)return;
     quiet=true;
+    hum?.stop(); hum?.disconnect();
     lift?.stop(); lift?.disconnect(); swell?.disconnect();
     for(const src of active) { src.stop(); src.disconnect(); }
     active.clear();
-    for(const emitter of [spatial,chime]) if(emitter) {
+    for(const emitter of [spatial,chime,beacon]) if(emitter) {
       emitter.disconnect(); emitter.gain.disconnect(); emitter.removeFromParent();
     }
-    for(const bus of [send,lowpass,echo,music,voice,impact,master]) bus?.disconnect();
+    for(const bus of [send,lowpass,echo,music,voice,impact,pulse,master]) bus?.disconnect();
   }
   return {
     update(s) {
@@ -208,7 +202,7 @@ export function song(parent,listener) {
         const now=ctx.currentTime, score=skies[s.sky];
         if(sky!==s.sky) { sky=s.sky; key=score.key; beat=0; next=now+.076; }
         if(s.approach>(rising ? .025 : .10)) {
-          const pitch=freq(key+hoops[s.count%hoops.length]-5*(1-s.approach));
+          const pitch=freq(key+hoops[s.hoop.index%hoops.length]-5*(1-s.approach));
           if(rising)lift.frequency.setTargetAtTime(pitch,now,.018);
           else lift.frequency.setValueAtTime(pitch,now);
           swell.gain.setTargetAtTime(.042*s.approach,now,.014);
@@ -219,15 +213,12 @@ export function song(parent,listener) {
         }
         if(next<now)next=now;
         while(next<now+.135) { measure(s,next,score); beat++; next+=score.pulse; }
-        // Neighbouring stars can be collected on the same frame.
-        // Keep each pitch distinct even on a fast sweep.
-        if(s.events.includes('bead')){
-          let at=now;
-          for(const bead of s.beads)if(bead.hit===s.time){
-            tone(voice,at,freq(key+run[bead.note%run.length]),.24,.062,.006,undefined,'glass');
-            at+=.036;
-          }
-        }
+        beacon?.position.copy(s.gates[1].center);
+        const phase=(next-now)/score.pulse;
+        const gain=s.hand && !s.recalling ? .008+.005*Math.cos(phase*Math.PI*2)+.009*s.approach : 0;
+        pulse.gain.setTargetAtTime(gain,now,.035);
+        if(beat===1 || s.events.includes('ring'))
+          hum.frequency.setTargetAtTime(freq(key+hoops[s.gates[1].index%hoops.length]-19),now,.075);
         for(const name of s.events)event(name,now,s);
       } catch (error) {
         if(import.meta.env?.DEV) console.warn('Sky Noodle audio unavailable',error);

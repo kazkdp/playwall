@@ -1,7 +1,8 @@
 import { Vector3 } from '@iwsdk/core';
 import { cutout } from '../kit.js';
 import { TAU,ease } from './flight.js';
-import { passageTime, relayTime, side } from './courses.js';
+import { side } from './courses.js';
+import { passageTime } from './circuit.js';
 
 const gold=0xffbe42, cream=0xfff9cc, ice=0x82fffa;
 const p=new Vector3(), along=new Vector3();
@@ -36,9 +37,7 @@ function gather(s,stamp) {
   const u=s.approach;
   if(u<.02)return;
   const q=s.hoop, n=q.normal;
-  const direction=s.direction || (q.index===0?1:-1);
-  const next=s.gates[q.index+direction];
-  if(!next)return;
+  const next=s.gates[1];
   right.crossVectors(vertical,n).normalize();
   up.crossVectors(n,right);
   along.subVectors(next.center,s.eye);
@@ -52,26 +51,9 @@ function gather(s,stamp) {
     const angle=exit+sign*(2.65*(1-ease(u*1.16))+.078*i);
     const size=q.radius*(i?.056:.105);
     p.copy(q.center).addScaledVector(n,q.radius*q.depth*face)
-      .addScaledVector(right,.946*q.radius*Math.cos(angle))
-      .addScaledVector(up,.946*q.radius*Math.sin(angle));
+      .addScaledVector(right,1.022*q.radius*Math.cos(angle))
+      .addScaledVector(up,1.022*q.radius*Math.sin(angle));
     stamp(p,size,size,angle,i?2:0,i?gold:cream,ease(u*3)*(1-i*.15));
-  }
-}
-
-// Pass a spark from the nose break to the next chime. It traces the
-// bank once, then disappears. Leave both lines open at the ruby fork.
-function relay(s,stamp){
-  const from=s.struck, to=s.hoop;
-  if(!from || s.runState==='finish' || (s.direction>0 && to.shortcut))return;
-  const t=(s.time-from.hit)/relayTime;
-  if(t>1.24 || t<0)return;
-  along.subVectors(from.contact,from.center);
-  for(let i=0;i<9;i++){
-    const u=t-i*.03;
-    if(u<0 || u>1)continue;
-    s.arc(from,to,u,p).addScaledVector(along,1-ease(u));
-    const r=p.distanceTo(s.eye)*(i?.009:.021)*(1-i*.08);
-    stamp(p,r,r,t*3,i?2:0,i?gold:cream,ease(u*6)*ease((1-u)*6));
   }
 }
 
@@ -121,7 +103,7 @@ export function lights(s,stamp) {
   }
   if(s.adjusting){
     // A pause sign replaces the filling recall circle while re-gripping.
-    for(const sign of [-1,1]){
+    for(let sign=-1;sign<=1;sign+=2){
       p.copy(s.palm); p.y+=.098; p.x+=sign*.010;
       stamp(p,.010,.034,0,2,ice,.92);
     }
@@ -135,6 +117,5 @@ export function lights(s,stamp) {
     }
   }
   gather(s,stamp);
-  relay(s,stamp);
-  for(const gate of s.all)passage(s,gate,stamp);
+  for(let i=0;i<s.all.length;i++)passage(s,s.all[i],stamp);
 }

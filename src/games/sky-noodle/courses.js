@@ -1,12 +1,12 @@
 import { Vector3 } from '@iwsdk/core';
 
-import { clearCore, showcase } from './tracks.js';
+import { rowAt } from './circuit.js';
+import { clearance } from './room.js';
 
 export const start=new Vector3();
 // The waist of the flared inner wall is the scoring circle, at z=0.
 // All three dimensions below are fractions of the route's ring radius.
-export const bore=.928, rim=1.08, halfDepth=.146;
-export const relayTime=.32, passageTime=.43;
+export const bore=1, rim=1.15, halfDepth=.146;
 export const farDepth=.90;
 
 // Preserve the launch exactly through ring two. Beyond it the projection
@@ -27,13 +27,6 @@ function unstretch(z) {
 }
 
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
-
-// Also used to predict where a drifting opening will be at contact.
-export function driftCenter(q,seconds,out){
-  const drift=q.row.drift;
-  const offset=drift.amp*q.radius*Math.sin(seconds*2*Math.PI*drift.freq+drift.phase);
-  return out.copy(q.base).addScaledVector(q[drift.axis],offset);
-}
 
 // Continue the launch sight line through the glass. Near the viewer the
 // projection would converge to a point, so level off before the face guard.
@@ -62,30 +55,22 @@ function unproject(x,edge,k) {
   return Math.sign(x)*(lo+hi)*.5;
 }
 
-export function airspace(width,height,glass=-.018,track=showcase) {
+export function airspace(width,height,glass=-.018) {
   const w=Math.min(width*.43,.5), h=Math.min(height*.41,.28);
   const scale=Math.min(1,width/.99,height/.67);
   const eye=new Vector3(), slope=new Vector3();
   const vertical=new Vector3(0,1,0);
-  function build(row,index,ruby=false){
-    return {
-      index,row,ruby,pilot:new Vector3(),center:new Vector3(),normal:new Vector3(),
-      base:new Vector3(),up:new Vector3(),right:new Vector3(),angle:0,
-      radius:0,depth:0,hit:-10,stream:0,contact:new Vector3(),precision:0,
-    };
-  }
-  const gates=track.rings.map((row,i)=>build(row,i));
-  const shortcuts=track.shortcuts.map(row=>build(row,row.at,true));
-  for(const q of shortcuts)gates[q.index].shortcut=q;
-  const all=gates.concat(shortcuts);
-  const beads=[];
-  for(const link of track.beads){
-    for(let i=0;i<link.count;i++)beads.push({
-      link,note:i,u:(i+1)/(link.count+1),pos:new Vector3(),taken:false,hit:-10,
-    });
-  }
-  const moving=all.filter(q=>q.row.drift || q.row.shutter);
-  let near,extent,turn,roomTurn;
+  // Only three live openings. Recycle old slots after the shatter, with
+  // space for overlapping bursts and the tail to cross the previous plane.
+  const all=Array.from({length:9},()=>({
+    index:-1,pilot:new Vector3(),center:new Vector3(),normal:new Vector3(),
+    right:new Vector3(),up:new Vector3(),contact:new Vector3(),exit:new Vector3(),
+    arm:0,radius:0,depth:0,hit:-10,tailPending:false,stream:0,precision:0,
+  }));
+  const gates=all.slice(0,3);
+  const before=new Vector3(),after=new Vector3(),work=new Vector3(),view=new Vector3(),best=new Vector3();
+  let head=0, bounds;
+  let near,extent,turn,roomTurn,viewerZ;
   function expand(z) {
     if(z>turn)return 2*roomTurn-stretch(2*turn-z);
     return z<0?-stretch(-z):stretch(z);
@@ -107,97 +92,122 @@ export function airspace(width,height,glass=-.018,track=showcase) {
     const x=p.x-slope.x*d, y=p.y-slope.y*d;
     return out.set(z>0?unproject(x,w,k):x/(1-k),z>0?unproject(y,h,k):y/(1-k),pilotDepth(z));
   }
-  function place(x,y,z) {
+  function locate(i,out){
+    if(i<0)return out.set(0,0,glass);
+    const row=rowAt(i);
+    if(row.z<0)return toWorld(work.set(row.x*w,row.y*h,row.z),out);
+    const margin=row.radius*scale*rim;
+    const shallow=clamp((.25-near)/.15,0,1);
+    const roomZ=near*row.z+shallow*(.056+near*(row.z-.5)*.32-near*row.z);
+    out.set(row.x*w,row.y*h,glass+roomZ);
+    if(!bounds)return out;
+    const top=bounds.ceilY-margin-.04;
+    out.x=clamp(out.x,bounds.x0+margin+.04,bounds.x1-margin-.04);
+    out.z=Math.min(out.z,bounds.z1-margin-.04);
+    out.y=clamp(out.y,bounds.floorY+margin+.12,top);
+    // Use the same stage-space furniture as room.target. Clear the
+    // opening itself, including its lower lip, above scanned surfaces.
+    if(bounds.obstacles)for(const box of bounds.obstacles){
+      const {min,max}=box;
+      if(out.x<min.x-margin-.11 || out.x>max.x+margin+.11 ||
+         out.z<min.z-margin-.11 || out.z>max.z+margin+.11 ||
+         out.y<min.y-margin-.11 || out.y>max.y+margin+.11)continue;
+      const lift=max.y+margin+.13;
+      if(lift<=top)out.y=lift;
+      else {
+        const left=min.x-margin-.13,right=max.x+margin+.13;
+        out.x=clamp(Math.abs(left-out.x)<Math.abs(right-out.x)?left:right,
+          bounds.x0+margin+.04,bounds.x1-margin-.04);
+      }
+    }
+    return out;
+  }
+
+  function position(q,i){
+    q.index=i;
+    const c=locate(i,q.center),n=q.normal,row=rowAt(i);
+    toPilot(c,q.pilot);
+    locate(i-1,before).sub(c).negate();
+    locate(i+1,after).sub(c);
+    const a=before.length(), b=after.length();
+    q.arm=Math.min(2*a*b/Math.max(.001,a+b),1.4*Math.min(a,b));
+    before.normalize();after.normalize();
+    n.addVectors(before,after).normalize();
+    if(!i)n.set(0,0,-1);
+    // A side-on aperture disappears at a bank. Tilt the shared path
+    // tangent just enough to read its face, preserving both approaches.
+    view.subVectors(eye,c).normalize();
+    let sight=Math.abs(n.dot(view));
+    if(sight<.36){
+      // At a hairpin the two sides have different limits. Search
+      // both, projecting out any component facing against the course.
+      best.copy(n);
+      for(let sign=-1;sign<=1;sign+=2){
+        work.copy(n).addScaledVector(view,sign*.47);
+        for(let j=0;j<4;j++){
+          const axis=j%2?after:before;
+          work.addScaledVector(axis,Math.max(0,.04-work.dot(axis)));
+        }
+        work.normalize();
+        const f=Math.abs(work.dot(view));
+        if(f>sight && work.dot(before)>.01 && work.dot(after)>.01){best.copy(work);sight=f;}
+      }
+      n.copy(best);
+    }
+    if(n.lengthSq()<.5)n.set(0,0,1);
+    q.right.crossVectors(vertical,n);
+    if(q.right.lengthSq()<1e-8)q.right.set(1,0,0);
+    q.right.normalize();q.up.crossVectors(n,q.right);
+    const dz=c.z-glass, factor=1-dz/(eye.z-glass);
+    const size=row.z>0?clamp(factor,.85,1):1+(i===0?1:.79)*(factor-1);
+    q.radius=row.radius*scale*size;
+    q.depth=halfDepth;
+    if(row.z>0){
+      // Bound the whole rim between the window and viewer, even when
+      // the player has stepped much closer than the launch distance.
+      const reach=Math.min(dz-.002,viewerZ-c.z-clearance);
+      const span=rim*Math.hypot(n.x,n.y)+halfDepth*Math.abs(n.z);
+      q.radius=Math.min(q.radius,Math.max(.005,reach)/span);
+    }
+  }
+  function update(){
+    for(let i=0;i<3;i++)position(gates[i],head+i);
+  }
+  function advance(){
+    head++;
+    gates[0]=gates[1];gates[1]=gates[2];
+    const fresh=gates[2]=all[(head+2)%all.length];
+    fresh.hit=-10;fresh.precision=0;fresh.tailPending=false;
+    position(fresh,head+2);
+  }
+  function place(x,y,z,area){
+    bounds=area;
     eye.set(x,y,Math.max(.43,z));
+    viewerZ=eye.z;
     const distance=eye.z-glass;
     slope.set(clamp(x/distance,-.52,.52),clamp(y/distance,-.75,.75),0);
-    extent=near=clamp(distance-.38,.112,.63);
-    // Mirror the sky only as far as the last room ring needs it.
-    // At a typical launch distance the whole room is linear. Freeze
-    // this choice at launch so leaning never changes the hand gain.
+    extent=near=clamp(distance-.38,.09,.63);
     roomTurn=Math.max(.42,extent*.88+.007);
     turn=unstretch(roomTurn);
     update();
   }
-  function update() {
-    for(const q of all) {
-      const {x,y,z,normal,radius}=q.row, room=z>0;
-      q.pilot.set(x*w,y*h,room?z*near:z);
-      if(room) {
-        // Keep the course fixed in the room when correcting perspective.
-        q.center.copy(q.pilot); q.center.z+=glass;
-        toPilot(q.center,q.pilot);
-      } else toWorld(q.pilot,q.center);
-      const bank=room?clamp((near-.04)/.21,.12,1):1;
-      const nx=normal[0]*bank, ny=normal[1]*bank;
-      const distance=eye.z-glass;
-      const sx=slope.x-q.pilot.x/distance, sy=slope.y-q.pilot.y/distance;
-      q.normal.set(nx,ny,room?normal[2]:normal[2]-nx*sx-ny*sy).normalize();
-      q.right.crossVectors(vertical,q.normal).normalize();
-      q.up.crossVectors(q.normal,q.right);
-      q.base.copy(q.center);
-      const f=1-(q.center.z-glass)/distance;
-      // Leave part of the perspective falloff intact. The second gate
-      // stays visible inside the first when looking down the launch line.
-      const skySize=1+(q.index===0?1:.79)*(f-1);
-      q.radius=scale*radius*(room?clamp(f,.85,1):skySize);
-      // Fit both lips on the correct side of the glass even at short reach.
-      const tilt=Math.hypot(q.normal.x,q.normal.y);
-      const space=(Math.abs(q.center.z-glass)-.001)/q.radius-rim*tilt;
-      q.depth=clamp(space/Math.max(.001,Math.abs(q.normal.z)),0,halfDepth);
-    }
-  }
-  // Draw the curve in the same space as a hand sweep. Interpolating
-  // world positions would pull the stars off line in the deep sky.
-  // Limit the tangents when a long pull follows two close neighbours.
-  const tangent=new Vector3();
-  function arc(from,to,u,out){
-    const step=Math.sign(to.index-from.index);
-    const a=gates[from.index-step]?.pilot ?? start;
-    const b=from.pilot, c=to.pilot;
-    const d=gates[to.index+step]?.pilot ?? start;
-    const span=b.distanceTo(c), v=1-u;
-    out.lerpVectors(b,c,u*u*(3-2*u));
-    out.addScaledVector(tangent.subVectors(c,a),u*v*v*span/(a.distanceTo(b)+span));
-    out.addScaledVector(tangent.subVectors(d,b),-v*u*u*span/(c.distanceTo(d)+span));
-    return toWorld(out,out);
-  }
-  function animate(seconds) {
-    for(const q of moving){
-      const {drift,shutter}=q.row;
-      if(shutter)q.angle=shutter.phase+seconds*shutter.speed;
-      if(drift){
-        driftCenter(q,seconds,q.center);
-        toPilot(q.center,q.pilot);
-      }
-    }
-    for(const bead of beads){
-      const {link,u,pos}=bead;
-      arc(gates[link.from],gates[link.to],u,pos);
-    }
-  }
-  function fit(eyeZ) {
-    const limit=eyeZ-.36-glass;
-    if(near<=limit && (near===extent || limit<near+.095))return false;
-    const adjusted=clamp(limit-.035,.09,extent);
-    if(adjusted===near)return false;
-    near=adjusted; update();
-    return true;
-  }
-  // A ghost follows the launch projection at the current wall size.
-  // Room landmarks use stage coordinates, just like the physical gates.
-  function encode(p,out){
-    if(p.z>glass)return out.set(p.x/w,p.y/h,(p.z-glass)/near);
-    toPilot(p,out);
-    return out.set(out.x/w,out.y/h,out.z);
-  }
-  function decode(p,out){
-    if(p.z>0)return out.set(p.x*w,p.y*h,glass+p.z*near);
-    return toWorld(out.set(p.x*w,p.y*h,p.z),out);
+  function fit(eyeZ,area){
+    // Never change the projection calibrated at launch. Fit just the
+    // room side to the current viewer with some hysteresis on retreat.
+    const limit=eyeZ-clearance-glass;
+    const adjust=near>limit || (near!==extent && limit>=near+.095);
+    const next=adjust?clamp(limit-.035,.09,extent):near;
+    if(next===near && area===bounds && eyeZ>=viewerZ)return false;
+    if(eyeZ<viewerZ || next!==near)viewerZ=eyeZ-.008;
+    const q=gates[0],c=q.center,n=q.normal;
+    const x=c.x,y=c.y,z=c.z,nx=n.x,ny=n.y,nz=n.z;
+    near=next;bounds=area;
+    update();
+    // A fresh scan of identical furniture must not cost a crossing.
+    return c.x!==x || c.y!==y || c.z!==z || n.x!==nx || n.y!==ny || n.z!==nz;
   }
   place(0,.23,.8);
-  animate(0);
-  return {gates,all,beads,arc,animate,encode,decode,scale,glass,place,fit,toWorld,toPilot,pilotDepth,eye};
+  return {gates,all,scale,glass,place,fit,advance,toWorld,toPilot,pilotDepth,eye};
 }
 
 export function side(p,q) {
@@ -217,15 +227,4 @@ export function passes(a,b,q,contact) {
   if(x*x+y*y+z*z >= (q.radius*bore)**2)return false;
   contact?.lerpVectors(a,b,u);
   return true;
-}
-
-// Use the exact same local basis, angular sector and open centre as the shader.
-export function blocked(q,point,angle=q.angle) {
-  const shutter=q.row.shutter;
-  if(!shutter)return false;
-  const x=point.dot(q.right)-q.center.dot(q.right);
-  const y=point.dot(q.up)-q.center.dot(q.up);
-  const r=Math.hypot(x,y);
-  return r>clearCore*bore*q.radius &&
-    x*Math.cos(angle)+y*Math.sin(angle)>r*Math.cos(.5*shutter.span);
 }
