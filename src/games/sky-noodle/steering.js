@@ -67,7 +67,7 @@ function handoff(filtered) {
 
 // The SDK supplies the palm in wall coordinates and the discrete select
 // gesture. Steering and recall have no grab or poke target.
-export function pilotInput() {
+export function pilotInput(allowClutch=true) {
   const last=new Vector3(), palm=new Vector3(), filtered=new Vector3();
   const velocity=new Vector3(), delta=new Vector3();
   const sample={palm,reset:false,roll:0,id:null,controller:false,down:false,pressed:false,released:false,pending:false,held:0};
@@ -94,7 +94,7 @@ export function pilotInput() {
     const p=point(selected), joint=p!==selected;
     const tilt=selected.shape?.normal?.x;
     const roll=Number.isFinite(tilt)?tilt:0;
-    const selecting=!!(selected.active || selected.start) && !selected.end;
+    const selecting=allowClutch && !!(selected.active || selected.start) && !selected.end;
     const same=source===selected.id && hand===!!selected.hand;
     const gap=lost>0;
     const jump=last.distanceToSquared(p);

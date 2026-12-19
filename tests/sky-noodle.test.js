@@ -6,13 +6,16 @@ import { airspace, blocked, bore, halfDepth, passes, rim, side, start } from '..
 import { makePip } from '../src/games/sky-noodle/pip.js';
 import { speedLimit } from '../src/games/sky-noodle/steering.js';
 import { roomScan,clearance } from '../src/games/sky-noodle/room.js';
-import { showcase } from '../src/games/sky-noodle/tracks.js';
+import { ringAssist } from '../src/games/sky-noodle/assist.js';
+import { hybrid } from '../src/games/sky-noodle/hybrid.js';
+import { showcase, hybridTrack } from '../src/games/sky-noodle/tracks.js';
 import { rating } from '../src/games/sky-noodle/race.js';
 import { playback, progress, recorder } from '../src/games/sky-noodle/progress.js';
 
-function setup({track=showcase,storage,hz=90,width=1.1,height=.66,z=.8,eyeY=.22,controller=false,area}={}) {
-  const f=createFlight(width,height,()=>.42,{track,storage}), s=f.state;
+function setup({mode='relative',track,storage,hz=90,width=1.1,height=.66,z=.8,eyeY=.22,controller=false,area}={}) {
+  const f=createFlight(width,height,()=>.42,{mode,track,storage}), s=f.state;
   const palm=new Vector3(-.046,-.056,z-.396);
+  if(mode==='hybrid')palm.set(0,eyeY-.31,z-.27);
   const hand={id:'right',hand:true,shape:{palm,normal:{x:0,y:-1,z:0},curl:.87}};
   const source=controller?Object.assign(palm,{id:'left',hand:false,active:false}):hand;
   const tick=(sources=[source],eyeZ=z)=>f.step(1/hz,sources,[],eyeZ,0,eyeY,area);
@@ -1117,5 +1120,185 @@ test('the 10 Hz ghost interpolates between frames, stops at its limit and adapts
   for(const g of a.gates){
     a.encode(g.center,p);
     assert.ok(b.decode(p,q).distanceTo(b.gates[g.index].center)<.001);
+  }
+});
+
+test('rim guidance only helps an approaching graze, stays in plane and fades on release',()=>{
+  const dt=1/90, out=new Vector3(), prior=new Vector3();
+  for(const deep of [false,true]){
+    const center=new Vector3(0,0,deep?-1.5:.3),normal=new Vector3(0,0,-1);
+    if(deep)normal.set(1,0,0);
+    const gate={center,normal,radius:.2};
+    const across=new Vector3(-normal.z,0,normal.x), vel=normal.clone().multiplyScalar(.55);
+    const edge=center.clone().addScaledVector(across,.95*gate.radius);
+    const pos=edge.clone().addScaledVector(normal,-.006), target=edge.clone().addScaledVector(normal,.006);
+    for(const v of [new Vector3(),normal.clone().multiplyScalar(.06),vel.clone().negate()]){
+      assert.ok(ringAssist(pos,v,target,gate,dt,out).equals(target));
+    }
+    for(const r of [0,1.6]){
+      const bad=center.clone().addScaledVector(across,r*gate.radius).addScaledVector(normal,.006);
+      assert.ok(ringAssist(pos,vel,bad,gate,dt,out).equals(bad));
+    }
+    prior.setScalar(0);
+    for(let i=0;i<35;i++){
+      ringAssist(pos,vel,target,gate,dt,out,prior);
+      prior.subVectors(out,target);
+      assert.ok(Math.abs(prior.dot(normal))<1e-10);
+      assert.ok(prior.length()<=(deep ? .24 : .14)*gate.radius);
+    }
+    assert.ok(!passes(pos,target,gate) && passes(pos,out,gate));
+    const magnitude=prior.length();
+    ringAssist(target,vel,target,gate,dt,out,prior);
+    assert.ok(out.distanceTo(target)<magnitude && out.distanceTo(target)>.8*magnitude);
+  }
+});
+
+test('hybrid maps the palm directly in the room and eases into a repeatable short dive',()=>{
+  const map=hybrid(1.1,.66), palm=new Vector3(), eye=new Vector3(0,.24,.8), out=new Vector3();
+  const depth=reach=>-map.destination(palm.set(0,-.07,eye.z-reach),eye,out).z-.018;
+  for(const z of [.61,.8,1.28,1.85]){
+    eye.z=z;
+    const begin=Math.min(.42,Math.max(.30,(z+.018)*.46));
+    for(const reach of [.25,begin-.001]){
+      palm.set(.22,-.11,z-reach);
+      map.destination(palm,eye,out);
+      assert.ok(out.distanceTo(new Vector3(.22,-.04,palm.z-.14))<1e-8);
+    }
+    assert.ok(depth(begin+.18)>2.55 && depth(begin+.18)<2.75);
+    assert.ok(depth(begin+.22)>depth(begin+.18) && depth(begin+.22)<3.1);
+    let last=depth(begin);
+    for(let i=1;i<=180;i++){
+      const d=depth(begin+i*.001);
+      assert.ok(d>last && d-last<.032,'no stop or jump at the pane');
+      last=d;
+    }
+    for(const join of [begin,begin+.18*.32,begin+.18]){
+      const e=1e-6;
+      assert.ok(Math.abs(depth(join+e)-2*depth(join)+depth(join-e))/e<.003);
+    }
+  }
+  eye.z=.8;
+  for(const x of [-.61,.61]){
+    palm.set(x,-.07,.32);
+    assert.ok(map.destination(palm,eye,out).distanceTo(new Vector3(x,0,.18))<1e-8);
+  }
+});
+
+test('hybrid ignores held pinch, returns to the palm and never scores during a tracking jump',()=>{
+  for(const hz of [72,90]){
+    const {s,source,hold,move,palm}=setup({mode:'hybrid',hz});
+    hold(.4);
+    const home=s.pos.clone();
+    source.active=true;
+    const safe=()=>{
+      assert.ok(!s.recalling && s.press===0 && !s.events.includes('recall'));
+      assert.ok(s.pos.distanceTo(s.eye)>=clearance-1e-7);
+    };
+    move(0,0,-.29,1.15,safe);
+    hold(.3);
+    assert.ok(s.pos.z < -2.55);
+    assert.equal(s.count,2);
+    source.active=false;
+    move(0,0,.29,1.15,safe);
+    hold(.45);
+    assert.ok(s.pos.distanceTo(home)<.004);
+    move(0,.22,.17,.75,safe);
+    hold(.2);
+    assert.ok(Math.abs(s.pos.distanceTo(s.eye)-clearance)<.001);
+    hold(.4,[]);
+    assert.equal(s.mode,'hover');
+    palm.set(.085,-.146,.245);
+    hold(.65);
+    assert.ok(s.pos.z<-2.55);
+    assert.equal(s.count,2);
+  }
+});
+
+test('hybrid laps thread both dives and four room rings without touching the default record',()=>{
+  // Fixed palm positions in metres on a 1.1 x .66 window. Interpolate
+  // through the turns so the filters and the actual scoring planes run.
+  const line=[
+    [0,-.097,.361],[.018,-.109,.315],[.085,-.146,.269],[.241,-.157,.258],
+    [.198,-.209,.299],[.216,-.078,.508],[.022,-.028,.518],[-.038,-.125,.35],
+    [-.144,-.117,.274],[-.246,-.243,.304],[-.22,-.065,.507],[-.035,-.22,.53],
+    [.04,-.22,.49],
+  ];
+  const storage={getItem(){return this.value;},setItem(k,v){this.value=v;}};
+  for(const hz of [72,90]){
+    const {s,palm,move,hold}=setup({mode:'hybrid',hz,storage});
+    const order=[],panes=[];
+    hold(.45);
+    assert.equal(s.track,hybridTrack);
+    for(const [x,y,z] of line){
+      const dx=x-palm.x,dy=y-palm.y,dz=z-palm.z;
+      move(dx,dy,dz,Math.max(.35,Math.hypot(dx,dy,dz)/.24),()=>{
+        if(s.events.includes('ring'))order.push(s.struck.index);
+        if(s.events.includes('portal'))panes.push(s.portal.direction);
+        assert.ok(s.pos.distanceTo(s.eye)>=clearance-1e-7);
+      });
+    }
+    assert.deepEqual(order,[0,1,2,3,4,5,6,7,8,9,10,11]);
+    assert.deepEqual(panes,[-1,1,-1,1]);
+    assert.equal(s.runState,'finish');
+    assert.equal(s.bonks,0);
+    assert.equal(s.lap,1);
+    assert.ok(s.record.bestRaw>0);
+    hold(3.6);
+    assert.equal(s.runState,'ready');
+    assert.ok(s.pos.distanceTo(s.perch)<.004);
+  }
+  assert.equal(setup({storage}).s.record.attempts,0);
+  assert.equal(setup({mode:'hybrid',storage}).s.record.attempts,2);
+});
+
+test('both controls rescue a slight rim clip but leave a wider miss to the pilot',()=>{
+  for(const [mode,shift] of [['relative',.075],['hybrid',.096]]){
+    for(const wide of [false,true]){
+      const {s,move,hold}=setup({mode});
+      hold(.5);
+      move(wide?shift*1.7:shift,0,0,1);
+      hold(.5);
+      const q=s.gates[0], last=s.aim.clone(), prev=s.pos.clone();
+      let raw=false, crossed=false;
+      move(0,0,-.22,1.375,()=>{
+        raw ||= passes(last,s.aim,q);
+        crossed ||= passes(prev,s.pos,q);
+        last.copy(s.aim);prev.copy(s.pos);
+      });
+      assert.ok(side(s.aim,q)>0 && !raw,'the hand command itself misses the rim');
+      assert.equal(crossed,!wide);
+      assert.equal(q.hit>0,crossed);
+    }
+  }
+});
+
+test('hybrid ring lips and the ruby branch clear both sides of the opening through the drift',()=>{
+  const p=new Vector3();
+  for(const [w,h] of [[.6,.4],[1.1,.66],[2.8,1.8]]){
+    const a=airspace(w,h,-.018,hybridTrack);
+    for(const z of [.47,.8,1.85])for(const x of [-.12,.12]){
+      a.place(x,.22,z);
+      for(const t of [.25/.27,.75/.27]){
+        a.animate(t);
+        for(const q of a.all){
+          assert.ok(side(a.gates.at(q.index-1).center,q)<0);
+          assert.ok(side(a.gates[(q.index+1)%12].center,q)>0);
+          assert.ok(Math.abs(side(a.eye,q))/a.eye.distanceTo(q.center)>.23);
+          for(let i=0;i<32;i++)for(const face of [-1,1]){
+            const angle=i*Math.PI/16;
+            p.copy(q.center).addScaledVector(q.right,q.radius*rim*Math.cos(angle))
+              .addScaledVector(q.up,q.radius*rim*Math.sin(angle))
+              .addScaledVector(q.normal,q.radius*q.depth*face);
+            assert.ok(p.distanceTo(a.eye)>clearance);
+            if(q.row.z>0)assert.ok(p.z>a.glass);
+            else{
+              assert.ok(p.z<a.glass);
+              p.lerp(a.eye,1-(z-a.glass)/(z-p.z));
+              assert.ok(Math.abs(p.x)<w*.5-.012 && Math.abs(p.y)<h*.5-.012);
+            }
+          }
+        }
+      }
+    }
   }
 });

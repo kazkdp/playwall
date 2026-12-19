@@ -20,9 +20,10 @@ export default {
       limit:{value:0}, clock:{value:0}, north:{value:0}, celestial:{value:0},
       pearl:{value:0}, sun:{value:0}, flash:{value:0},
     };
-    const flight = createFlight(PW, PH, Math.random, {glass});
+    const mode=new URLSearchParams(globalThis.location?.search ?? '').get('flight')==='hybrid'?'hybrid':'relative';
+    const flight = createFlight(PW, PH, Math.random, {glass,mode});
     const sky = skyWorld(root,PW,PH,glass,uniforms);
-    const effects = magic(root,uniforms,flight.state.all.length);
+    const effects = magic(root,uniforms,flight.state.all.length,mode);
     const display = hud(root,PW,PH,glass);
     const pip = makePip(root,uniforms,effects.tailSpark);
     const audio = song(root,listener);

@@ -1,6 +1,6 @@
 # Sky Noodle · ChatGPT competition entry 2 · Quest 3
 [PlayWall](https://kazkdp.github.io/playwall/) · [Live build ID](https://kazkdp.github.io/playwall/version.json) · [Previous flight baseline](https://github.com/kazkdp/playwall/commit/c8ed18f).
-The fixed showcase needs Quest testing against the flight controls from `c8ed18f`. Check the deployed revision before comparing builds.
+Default is the timed relative benchmark from `724a835` with shared rim guidance. [Hybrid trial](https://kazkdp.github.io/playwall/?flight=hybrid) selects a separate 12-ring course. Check the live revision before comparing builds.
 
 ## Creative direction and history
 - The goal is for a child to fly Pip with one hand and no instructions. Free flight should stay fun for minutes without a single hoop.
@@ -10,9 +10,9 @@ The fixed showcase needs Quest testing against the flight controls from `c8ed18f
 - `d7a3e98` established the breakthrough. The hand acts as a remote, flying Pip through real 3D openings behind the wall and out into the room. The camera stays fixed.
 - `5787312` softened sensitivity. Flight Lab `7921014` compared Direct, Silk and Glide. Kas preferred Direct’s precision and Silk’s steadiness. Glide was too difficult.
 - `b6c0915` combined those controls and widened the course. `a4bdff2` removed islands, temples and ambient clutter, fixed distance-dependent scaling and added dimensional gates.
-- Current priority is the feel of steering and breaking through a ring. Keep the clean test field, one course, no menus, no penalties and no automatic speed boost.
+- Current priority is the feel of steering and breaking through a ring. Keep the clean field, fixed courses, no menus, no penalties and no automatic speed boost.
 
-## Flight controls
+## Default relative flight
 - Lift either hand with space to push and pull. A controller grip works too. First tracked position sets neutral. Move the whole hand to steer and stop to hover.
 - Push through the first two, sweep left at the same height while still pushing a little, then climb across the sky. Pull out to the right and bank left through the room. Two starters, six deep gates, four room gates.
 - Starting from the room end gives untimed reverse practice. Aim for gold. Teal previews upcoming turns. Either face scores when the head crosses the opening. A miss costs nothing.
@@ -26,6 +26,12 @@ The fixed showcase needs Quest testing against the flight controls from `c8ed18f
 - Gold shows net time and its own crown record. Save 0.5 s per bullseye, 0.2 per bead and 1.5 for ruby. Net floors at 0.1 s. Finish for one star, ≤45 s net for two and ≤25 s for three. Flame counts consecutive three-star finishes. Two grow the antlers. Final star counts lifetime stars. Last result stays until the next start.
 - Keep the route, modifiers and timing identical while testing controls. Use a new track ID for any future course change. Choose the same branch for comparable runs. Do not generate courses or add menus or scenery yet.
 
+## Hybrid trial · hybrid-dives-1
+- `game.js` reads `?flight=hybrid`. Start palm ~27 cm forward at chest height. `hybrid.js` perches Pip 7 cm above and 14 cm ahead of the palm. A bent-elbow push into the opening surges along the chest ray. Pull to come home. Pinch and trigger have no effect.
+- Extension starts 30–42 cm from the eyes. Another 18 cm covers the distance to the glass plus 2.69 m of sky. The stroke shortens close to the wall. Wide sweeps stay in the room. Keep the face guard, lip routing, furniture limits and score-free hand reacquisition.
+- Dive right through 1–5 (drift at 4), sweep across room 6–7, dive left through 8–10 (vane 8, ruby 9), pull through room 11–12. Only 1 starts. Separate records and ghosts. `thread.js` draws five palm motes or one translucent strip to the spine.
+- Both modes use `assist.js` on projected rim grazes only. The damped correction stays in the gate plane and leaves the raw command intact. The physical crossing, bore and vane still decide every hit.
+
 ## Flight decisions
 - Kas liked the opening push and chime. Preserve the 3.5 gain, dotted hand thread, 0.32 s return pulse and 0.38 s approach cues. Keep the old wire, aim dot and route lines off. Only a head crossing inside the 0.928 bore scores. Tail sparks are separate.
 - `cb2d148` discarded fast pushes and slowed long AR returns. `c8ed18f` removed travelBrake. After 50 cm pilot depth, taper gain and projection. The same stroke from the same reference settles at the same point. A 26.7 cm push in 0.5 s can take another 0.14 s to settle.
@@ -36,15 +42,15 @@ The fixed showcase needs Quest testing against the flight controls from `c8ed18f
 - Read root `AGENTS.md`. Edit only `src/games/sky-noodle/` and `tests/sky-noodle.test.js`. Leave shared wall code, other games and graveyard alone. Keep this handover under 60 lines.
 - `index.js` keeps id `sky-noodle`, room mode, order 182 and lazy `game.js`. IWSDK 1.2.0. Stage units are metres, +Z toward the player, glass at `room.glassZ`.
 - `steering.js` handles palm/grip choice, One Euro filtering, neutral, reach and reversals. `flight.js` caps deep sweeps before projection and room depth speed after projection. It owns recall, scoring, emotion and laps.
-- `tracks.js` defines the benchmark and modifiers. `courses.js` owns launch projection, airspace and ring geometry. The far gate is 1.75 m behind glass. Keep room gates fixed in stage coordinates.
+- `tracks.js` defines the benchmark and modifiers. `courses.js` owns launch projection, airspace and ring geometry. The far gate is 1.75 m deep by default and 2.41 m in hybrid. Keep room gates fixed in stage coordinates.
 - `race.js` observes flight and handles clocks, bonuses, splits and stars. `progress.js` saves records and 10 Hz course-relative Pip positions locally under `playwall.sky-noodle.v1`. No hand data or network calls.
 - `room.js` routes the return and guards the viewer at 37 cm. Scanned furniture boxes are approximate. PlayWall supplies fallback bounds.
 - `hud.js` caches the numeric bezel and draws instanced finish stars. `gate.js` draws rims, vane and halos in two draws. `trails.js`, `thread.js` and `magic.js` share the spark batch.
 - `pip.js` and `ribbon.js` animate the face, limbs and 64-link spine. `wind.js` and `paint.js` follow the body. `sky.js` uses stencil 0x80. `sculpt.js` clips per eye. `song.js` uses the SDK listener. Game disconnects audio and PlaySystem disposes the scene tree.
 
 ## Verification and next three tasks
-- 53 game tests passed, including timing, both directions, safety, replays and persistence. Opening samples through ring 2 matched `c8ed18f` at 72 and 90 Hz. Sampled 75 clearance setups at centre and both drift extremes. Offscreen WebGL inspected the ruby choice and finish. No new XR input mechanics or IWER run. No Quest hardware data.
+- 59 game tests passed. Default opening matched `724a835` through 2 at 72 and 90 Hz. Sampled 75 hybrid clearance setups including drift extrema. Offscreen WebGL inspected both sides of the pane. IWER passed a full hybrid lap, rearm, held pinch and tracking recovery plus default opening, banking, AR return, recall and hand switching. Quest hardware pending.
 - Run `node --test tests/sky-noodle.test.js` for game changes. Follow AGENTS tiers. Input changes require IWER. Before main run `npm test` and `npm run build`.
-1. On Quest 3, repeat the standard line with the same hand, starting reach, wall and stance. Compare raw time and ring splits. Confirm the first two, left turn, AR return, vane readability and clearance. Check 90 FPS, minimum 72.
-2. Try ruby, intentionally clip the vane and recover, then compare against the ghost. Check repeat laps, recall, new neutral, hand switching and records after reopening.
-3. Keep this benchmark fixed while tuning. Get Kas’s playtest before future onboarding, generated tracks, personality or scenery.
+1. Compare on Quest 3 using the same wall, stance and hand. Test the level launch, stopping deep, correcting a graze and pulling back. Check 90 FPS, minimum 72. Compare times within each course only.
+2. In hybrid check for fatigue, depth sensitivity, wide side sweeps, close-up comfort at 6–7, readability of the ribbon, recovery after a miss and hand loss. Repeat both dives with gold and ruby.
+3. Keep both tracks fixed pending Kas’s playtest. Decide which control to pursue before adding onboarding, personality or scenery.

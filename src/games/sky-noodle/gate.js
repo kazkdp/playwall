@@ -251,7 +251,7 @@ export function gate(parent,uniforms,capacity) {
       const since=s.time-q.hit, spent=since<passageTime;
       if(!spent && (s.runState==='finish' || (q.ruby && (s.direction!==1 || s.hoop.index!==q.index))))continue;
       const ahead=((q.index-s.hoop.index)*direction+gateCount)%gateCount;
-      const start=!s.direction && (q.index===0 || q.index===gateCount-1);
+      const start=!s.direction && (q.index===0 || (s.flightMode!=='hybrid' && q.index===gateCount-1));
       // Keep the stacked start clear until the player chooses a route.
       if(!spent && !start && ahead>(s.direction?2:1))continue;
       const c=q.center,n=q.normal, target=q===s.hoop || q.ruby;

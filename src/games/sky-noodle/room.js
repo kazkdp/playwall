@@ -40,19 +40,22 @@ export function playground(width,height,space) {
   const w=width*.5-.073*space.scale,h=height*.5-.073*space.scale;
   const lip=new Vector3(), limits=new Vector3();
   let guard=null;
-  function target(pilot,out,area) {
+  const skyLimit=space.pilotDepth(-3.18);
+  function target(pilot,out,area,absolute=false) {
     limits.setScalar(NaN);
     // Depth belongs to the push. Fold only the excess sideways reach
     // into the opening as Pip approaches it. A wide sweep in the sky
     // must never pull him all the way back out into the room.
-    const zEnd=clamp(pilot.z,-1.04,space.pilotDepth(area.z1-space.glass-.075));
+    const zEnd=clamp(pilot.z,absolute?skyLimit:-1.04,space.pilotDepth(area.z1-space.glass-.075));
     if(zEnd!==pilot.z)limits.z=zEnd;
     pilot.z=zEnd;
     // Limit the available width instead of scaling the hand offset.
     // Reacquiring at the lip must not apply the correction twice.
     const z=Math.max(0,pilot.z), extra=z*(2+15*z);
-    pilot.x=clamp(pilot.x,-w-extra,w+extra);
-    pilot.y=clamp(pilot.y,-h-extra,h+extra);
+    if(!absolute || pilot.z<=0){
+      pilot.x=clamp(pilot.x,-w-extra,w+extra);
+      pilot.y=clamp(pilot.y,-h-extra,h+extra);
+    }
     space.toWorld(pilot,out);
     if(pilot.z<=0)return;
     const x=clamp(out.x,area.x0+.065,area.x1-.065);
