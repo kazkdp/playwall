@@ -112,5 +112,5 @@ export function lights(s,stamp) {
     }
   }
   gather(s,stamp);
-  for(const gate of s.gates)passage(s,gate,stamp);
+  for(const gate of s.all)passage(s,gate,stamp);
 }

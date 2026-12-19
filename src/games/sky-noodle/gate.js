@@ -2,8 +2,9 @@ import {
   DoubleSide, DynamicDrawUsage, Float32BufferAttribute, InstancedBufferAttribute,
   InstancedBufferGeometry, Mesh, ShaderMaterial,
 } from '@iwsdk/core';
-import { bore, gateCount, halfDepth, passageTime, relayTime, rim, side } from './courses.js';
+import { bore, halfDepth, passageTime, relayTime, rim, side } from './courses.js';
 import { TAU, ease } from './flight.js';
+import { clearCore } from './tracks.js';
 import { pane } from './sculpt.js';
 
 // Sweep the cross section of one vane eight times. The lips flare away
@@ -80,13 +81,13 @@ function halo() {
 }
 
 const common=`
-  varying vec4 signal;
+  varying vec4 signal, feature;
   varying vec3 coord;
 `;
 const vertexShader=`
   ${common}
   uniform mat4 toStage;
-  attribute vec4 centre,axis,action;
+  attribute vec4 centre,axis,action,toy;
   varying vec3 point,eye;
   #ifndef HALO
     attribute vec2 detail,split;
@@ -105,10 +106,10 @@ const vertexShader=`
     #ifdef HALO
       // Open the annulus inward for the split-second wash of gold.
       // The solid rim and its light separate as the wave leaves the glass.
-      float inside=mix(.57,.035,step(.0001,t));
+      float inside=toy.w>-1.5 ? .0 : mix(.57,.035,step(.0001,t));
       float r=mix(inside,1.43+.57*release,.5+.5*position.z);
       p=vec3(position.xy*r*step(.001,a),action.w*t*.50);
-      coord=vec3(position.xy,r);
+      coord=vec3(position.xy*r,r);
     #else
       vec2 radial=normalize(position.xy);
       float r=mix(${bore},dot(position.xy,radial),width);
@@ -123,7 +124,7 @@ const vertexShader=`
     p=centre.xyz+basis*p*centre.w;
     point=(toStage*modelMatrix*vec4(p,1.)).xyz;
     eye=(toStage*vec4(cameraPosition,1.)).xyz;
-    signal=action;
+    signal=action; feature=toy;
     gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
   }`;
 
@@ -146,6 +147,10 @@ const finish=`
     float glint=pow(max(0.,dot(ref.xy,sweep)),8.);
     vec3 metal=mix(vec3(.061,.39,.46),vec3(1.,.39,.022),a);
     vec3 lamp=mix(vec3(.22,.86,.95),vec3(1.,.87,.32),a);
+    if(feature.x>.5) {
+      metal=vec3(.95,.014,.071);
+      lamp=vec3(1.,.55,.106);
+    }
     vec3 c;
     if(coord.y<.5) {
       // Arrows run down both walls of the barrel toward the exit.
@@ -184,6 +189,19 @@ const shine=`
     float r=coord.z;
     float alpha=exp(-abs(r-1.)*9.3)*(.55+.31*k);
     vec3 c=mix(vec3(1.,.46,.043),vec3(1.,.9,.41),k);
+    if(feature.x>.5)c=vec3(1.,.035,.13);
+    // A luminous striped sail fills half the aperture. The centre is
+    // always open and its cut-out uses the same radius as collision.
+    if(feature.w>-1.5 && r<${bore} && t==0.) {
+      float edge=dot(coord.xy,feature.yz)-feature.w*r;
+      float lip=r-${bore*clearCore};
+      float width=min(edge,lip);
+      float cover=smoothstep(-.008,.008,width);
+      float stripe=smoothstep(.65,.88,cos(42.*edge));
+      c=mix(vec3(.76,.037,.19),vec3(1.,.36,.05),stripe);
+      c=mix(vec3(1.,.91,.66),c,smoothstep(.012,.058,width));
+      alpha=cover*(.58+.14*stripe+.28*(1.-smoothstep(.01,.042,width)));
+    }
     if(t>0.) {
       float u=1.-(1.-t)*(1.-t);
       float wave=abs(r-(.84+.89*u));
@@ -199,14 +217,15 @@ const shine=`
     #include <colorspace_fragment>
   }`;
 
-export function gate(parent,uniforms) {
+export function gate(parent,uniforms,capacity) {
   // A single instance stream drives both draws for the entire course.
-  const stream=()=>new InstancedBufferAttribute(new Float32Array(gateCount*4),4).setUsage(DynamicDrawUsage);
-  const centre=stream(),axis=stream(),action=stream();
+  const stream=()=>new InstancedBufferAttribute(new Float32Array(capacity*4),4).setUsage(DynamicDrawUsage);
+  const centre=stream(),axis=stream(),action=stream(),toy=stream();
   function layer(geometry,glow) {
     geometry.setAttribute('centre',centre);
     geometry.setAttribute('axis',axis);
     geometry.setAttribute('action',action);
+    geometry.setAttribute('toy',toy);
     const material=new ShaderMaterial({
       uniforms,vertexShader,fragmentShader:glow?shine:finish,
       defines:glow?{HALO:1}:{},transparent:glow,depthWrite:!glow,
@@ -227,22 +246,27 @@ export function gate(parent,uniforms) {
     // If the pilot pauses or misses, let the target itself breathe.
     const hint=s.hint*(.14+.14*Math.sin(s.time*4.1));
     const direction=s.direction || (s.hoop.index===0?1:-1);
-    for(const q of s.gates) {
+    const gateCount=s.gates.length;
+    for(const q of s.all) {
       const since=s.time-q.hit, spent=since<passageTime;
+      if(!spent && (s.runState==='finish' || (q.ruby && (s.direction!==1 || s.hoop.index!==q.index))))continue;
       const ahead=((q.index-s.hoop.index)*direction+gateCount)%gateCount;
       const start=!s.direction && (q.index===0 || q.index===gateCount-1);
       // Keep the stacked start clear until the player chooses a route.
       if(!spent && !start && ahead>(s.direction?2:1))continue;
-      const c=q.center,n=q.normal, target=q===s.hoop;
+      const c=q.center,n=q.normal, target=q===s.hoop || q.ruby;
       centre.setXYZW(count,c.x,c.y,c.z,q.radius);
       axis.setXYZW(count,n.x,n.y,n.z,q.depth);
       const bright=spent ? 1 : target ? .82+.18*ease(handoff) : 0;
       const light=spent?q.precision:target?Math.max(s.approach,arrival*.88,hint):0;
       const sign=spent?q.stream:side(s.pos,q)>0?-1:1;
       action.setXYZW(count,bright,light,spent?Math.max(.001,since/passageTime):0,sign);
+      const vane=q.row.shutter;
+      toy.setXYZW(count,q.ruby?1:0,Math.cos(q.angle),Math.sin(q.angle),
+        vane && !spent?Math.cos(vane.span*.5):-2);
       count++;
     }
     solids.instanceCount=glow.instanceCount=count;
-    centre.needsUpdate=axis.needsUpdate=action.needsUpdate=true;
+    centre.needsUpdate=axis.needsUpdate=action.needsUpdate=toy.needsUpdate=true;
   };
 }

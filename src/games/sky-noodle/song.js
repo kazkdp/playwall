@@ -120,10 +120,23 @@ export function song(parent,listener) {
         puff(t,.26,room?760:2350,room?2850:650,.072,.035);
         break;
       }
+      case 'bead':
+        tone(voice,t,freq(key+12+call[(s.collected-1)%call.length]),.24,.062,.006,undefined,'glass');
+        break;
+      case 'bonk':
+        tone(voice,t,330,.19,.14,.007,107,'voice');
+        tone(voice,t+.095,139,.22,.072,.01,224,'voice');
+        break;
+      case 'ruby':
+        phrase(t,[7,14,19],.045,12,.065);
+        break;
+      case 'bullseye':
+        tone(impact,t+.028,freq(key+24+hoops[s.struck.index%hoops.length]),.4,.041,.004,undefined,'glass');
+        break;
       case 'ring': {
         const {contact,precision}=s.struck;
         chime?.position.copy(contact);
-        const f=freq(key+hoops[s.count===0?hoops.length-1:s.count-1]);
+        const f=freq(key+hoops[((s.count || s.gates.length)-1)%hoops.length]);
         // Soft knock and glass share the downbeat. A dead-centre pass
         // brings out the bright overtone, regardless of flight speed.
         music.gain.cancelScheduledValues(t);
@@ -142,6 +155,7 @@ export function song(parent,listener) {
       }
       case 'lap':
         phrase(t+.14,call,.116,0,.051);
+        for(let i=0;i<s.stars;i++)bell(t+.62+i*.18,12+call[i],.081);
         for(const i of [-12,-5,0,4])tone(music,t,freq(key+i),2.8,.049,.26,freq(key+i)*1.002,'bow');
         break;
       case 'sneeze':
@@ -194,7 +208,7 @@ export function song(parent,listener) {
         const now=ctx.currentTime, score=skies[s.sky];
         if(sky!==s.sky) { sky=s.sky; key=score.key; beat=0; next=now+.076; }
         if(s.approach>(rising ? .025 : .10)) {
-          const pitch=freq(key+hoops[s.count]-5*(1-s.approach));
+          const pitch=freq(key+hoops[s.count%hoops.length]-5*(1-s.approach));
           if(rising)lift.frequency.setTargetAtTime(pitch,now,.018);
           else lift.frequency.setValueAtTime(pitch,now);
           swell.gain.setTargetAtTime(.042*s.approach,now,.014);

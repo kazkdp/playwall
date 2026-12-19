@@ -1,10 +1,11 @@
 import { Group, Matrix4, Vector3 } from '@iwsdk/core';
-import { createFlight, nextVisit } from './flight.js';
+import { createFlight } from './flight.js';
 import { makePip } from './pip.js';
 import { skyWorld } from './sky.js';
 import { magic } from './magic.js';
 import { roomScan } from './room.js';
 import { song } from './song.js';
+import { hud } from './hud.js';
 
 export default {
   create({ PW, PH, group, room, head, listener, space }) {
@@ -19,9 +20,10 @@ export default {
       limit:{value:0}, clock:{value:0}, north:{value:0}, celestial:{value:0},
       pearl:{value:0}, sun:{value:0}, flash:{value:0},
     };
-    const flight = createFlight(PW, PH, Math.random, nextVisit(),glass);
+    const flight = createFlight(PW, PH, Math.random, {glass});
     const sky = skyWorld(root,PW,PH,glass,uniforms);
-    const effects = magic(root,uniforms);
+    const effects = magic(root,uniforms,flight.state.all.length);
+    const display = hud(root,PW,PH,glass);
     const pip = makePip(root,uniforms,effects.tailSpark);
     const audio = song(root,listener);
     const scan = roomScan(space,room);
@@ -40,6 +42,7 @@ export default {
         sky(state,dt);
         const spine = pip(state,dt,eye);
         effects.update(state,dt,spine);
+        display(state);
         audio.update(state);
         if(state.controller && state.events.includes('recall'))
           hands?.find(h=>h.id===state.hand)?.buzz?.(.16,34);

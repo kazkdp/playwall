@@ -8,7 +8,7 @@ export function handLights() {
   const pulses=new Vector3();
   let owner=null, controller=false, motion=0, connected=0;
   return (s,dt,stamp)=>{
-    if(!s.hand || s.recalling || s.press>0) {
+    if(s.runState==='finish' || !s.hand || s.recalling || s.press>0) {
       owner=null;
       return;
     }

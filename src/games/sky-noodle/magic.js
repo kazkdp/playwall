@@ -11,6 +11,7 @@ import { invitation, lights } from './trails.js';
 
 const colors = [0xffbd47,0x6effec,0xff8da5,0xb0a7ff,0xfff1b3,0xff895d,0xffffff];
 const poolSize = 640;
+const yellow=[0xffce59,0xfff4bd,0xffffff], ruby=[0xff1e52,0xffdd5e,0xff6981];
 const rose=[0xff6c92,0xffc8b5,0xffdfdf], silver=[0x8cfaff,0xbcc4ff,0xffffff];
 const temp = new Vector3(), ink = new Color();
 
@@ -67,6 +68,15 @@ function sparks(parent,uniforms) {
         } else if (style.z < 1.5) {
           a = 1.-smoothstep(.83,1.,r+style.x*style.y*.36);
           c *= .85+.23*style.y;
+        } else if(style.z>5.5) {
+          float top=.57-.93*min(q.x,abs(q.x-.72));
+          a=(1.-smoothstep(top-.06,top,style.y))*smoothstep(-.54,-.48,style.y)
+             *(1.-smoothstep(.61,.69,q.x-.17*style.y));
+        } else if(style.z>4.5) {
+          float ray=cos(5.*atan(style.x,style.y));
+          float edge=.49+.23*ray;
+          a=1.-smoothstep(edge-.07,edge,r);
+          c=mix(vec3(1.,.99,.8),c,smoothstep(.08,.49,r));
         } else if(style.z>3.5) {
           a=exp(-4.3*r*r);
         } else {
@@ -100,13 +110,38 @@ function sparks(parent,uniforms) {
     }
   }
   function tailSpark(p,scale) {
-    shower(p,5,.015*scale,.29,.21,[0xffce59,0xfff4bd,0xffffff]);
+    shower(p,5,.015*scale,.29,.21,yellow);
   }
   function update(state,dt,spine) {
     const {time:t,pos:p,ceiling,sky,scale}=state;
     count=0;
     connection(state,dt,stamp);
     lights(state,stamp);
+    if(state.ghostPos){
+      const ghost=state.ghostPos, w=.016*scale;
+      stamp(ghost,w*2.3,w*2.3,0,4,0x59eaff,.52);
+      stamp(ghost,w,w,0,2,0xe3ffff,.81);
+    }
+    for(let i=0;i<state.beads.length;i++){
+      const bead=state.beads[i];
+      if(bead.hit===t)shower(bead.pos,6,.012*scale,.27,.19,yellow);
+      if(bead.taken || state.runState!=='running')continue;
+      const active=state.hoop.index===bead.link.to;
+      if(!active && state.hoop.index!==bead.link.from)continue;
+      const w=scale*(.026+.003*Math.sin(4*t-1.2*i)), alpha=active?1:.55;
+      stamp(bead.pos,w*1.6,w*1.6,0,4,0xffb72d,.58*alpha);
+      stamp(bead.pos,w,w,.18*Math.sin(t*3+i),5,0xffc135,alpha);
+    }
+    if(state.newBest && state.runState==='finish' && state.finishAge>.58){
+      const k=(state.finishAge-.58)/1.84;
+      for(let i=0;i<16 && k<1;i++){
+        temp.copy(state.eye);
+        temp.x+=scale*Math.sin(i*6.7)*(.08+k*.19);
+        temp.y+=scale*(.13+.08*Math.sin(i*2)-.46*k*k);
+        temp.z=Math.max(uniforms.aperture.value.z+.02,temp.z-.59-.045*Math.cos(i));
+        stamp(temp,.016*scale,.016*scale,.44*Math.cos(i+t*4),6,0xffd45e,ease(k*6)*(1-ease(k)));
+      }
+    }
     // Carry a little of the rim light down the dragon, in sync with
     // the wind. Depth testing leaves the face and silhouette readable.
     const u=crest(state);
@@ -122,6 +157,9 @@ function sparks(parent,uniforms) {
         const r=(.012+.005*precision)*scale;
         shower(contact,6+Math.round(4*precision),r,.39,.35,sky===2?rose:colors,false,sky===2);
       }
+      if(name==='bullseye')shower(state.struck.contact,16,.02*scale,.43,.44,yellow);
+      if(name==='ruby')shower(state.struck.contact,25,.025*scale,.68,.53,ruby);
+      if(name==='bonk')shower(state.hoop.contact,13,.018*scale,.29,.28,rose);
       if(name==='lap')shower(p,71,.021,1.26,.49,silver,true);
       if(name==='sneeze'){
         temp.copy(p); temp.z+=.041*scale;
@@ -173,8 +211,8 @@ function sparks(parent,uniforms) {
 }
 
 
-export function magic(parent,uniforms) {
-  const draw=brush(parent,uniforms), ring=gate(parent,uniforms);
+export function magic(parent,uniforms,capacity) {
+  const draw=brush(parent,uniforms), ring=gate(parent,uniforms,capacity);
   const hint=invitation(parent), particles=sparks(parent,uniforms);
   function update(state,dt,spine) {
     draw(state,spine);

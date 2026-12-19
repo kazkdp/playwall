@@ -1,6 +1,6 @@
 # Sky Noodle · ChatGPT competition entry 2 · Quest 3
-[PlayWall](https://kazkdp.github.io/playwall/) · [Live build ID](https://kazkdp.github.io/playwall/version.json) · [Previous flight baseline](https://github.com/kazkdp/playwall/commit/cb2d148).
-The new depth curve, full room return, hand grace and pane cue need Quest confirmation. Check the deployed revision before comparing builds.
+[PlayWall](https://kazkdp.github.io/playwall/) · [Live build ID](https://kazkdp.github.io/playwall/version.json) · [Previous flight baseline](https://github.com/kazkdp/playwall/commit/c8ed18f).
+The fixed showcase needs Quest testing against the flight controls from `c8ed18f`. Check the deployed revision before comparing builds.
 
 ## Creative direction and history
 - The goal is for a child to fly Pip with one hand and no instructions. Free flight should stay fun for minutes without a single hoop.
@@ -15,41 +15,36 @@ The new depth curve, full room return, hand grace and pane cue need Quest confir
 ## Flight controls
 - Lift either hand with space to push and pull. A controller grip works too. First tracked position sets neutral. Move the whole hand to steer and stop to hover.
 - Push through the first two, sweep left at the same height while still pushing a little, then climb across the sky. Pull out to the right and bank left through the room. Two starters, six deep gates, four room gates.
-- Starting from the room end reverses the lap. Aim for gold. Teal previews upcoming turns. Either face scores when the head crosses the opening. A miss costs nothing.
-- Pip grows longer with each hit. A lap brings a celebration, a sneeze and variations in music and tail effects. Free flight extends beyond the wall and around the shoulders.
+- Starting from the room end gives untimed reverse practice. Aim for gold. Teal previews upcoming turns. Either face scores when the head crosses the opening. A miss costs nothing.
+- Pip grows longer with each hit. The benchmark uses one fixed sky and ends with a celebration and a sneeze. Free flight extends beyond the wall and around the shoulders.
 - Pinch for at least 0.16 s or hold the trigger to reposition the hand. Hold 0.85 s to recall Pip and reset neutral without losing the current target.
 - To switch hands, pause the steering hand and raise or sweep the other. Both can stay visible. If tracking drops for more than 80 ms Pip hovers. After 0.32 s another source can take over.
 
-## Latest playtest and fixes
-- Kas liked the opening push and sound. In the build with the gold wire, Pip felt faster, returning was difficult and the wire was confusing.
-- `317f593` removed the rendered aim star, beads and route lines. Keep `s.aim` for movement. The gold target pulses after a pause or miss.
-- `thread.js` uses the existing spark batch for spaced gold dots from the active palm or grip to the head. They fade at rest. Hits send a 0.32 s pulse back. Keep the aim dot and route lines off.
-- A hit lights the actual contact point. Eight rim sections curl away along the crossing direction. A gold wave and three wind ribbons follow the body. No camera kick.
-- `s.approach` projects up to 0.38 s to the ring plane. Fade the prediction across the rim. Glints meet towards the next ring, Pip stretches and the note starts on pitch and rises into the original chime. Only a head crossing inside the 0.928 bore scores. A tail crossing adds a flick and sparks.
-- A real pane crossing makes a broken ripple and a directional breath. The 16 mm band and 0.28 s cooldown keep launch and hovering quiet. No cue on recall.
-- `cb2d148` kept the launch and improved the first turn. Its `travelBrake` cut off fast pushes early and slowed the middle of long AR returns. Retired it. A movement cap only limits speed. Never discard the destination to brake.
-- Preserve 3.5 gain at the pane. Past 50 cm of pilot depth, taper hand gain and ease off depth projection. The first two rings retain their original motion. Keep rings 3–4 level and bank rings 4–5 for clearance. Deep follow cap rises from 1.54 to 1.83 pilot m/s.
-- The same push from the same reference settles in the same place. A very fast full push (26.7 cm in 0.5 s) can take about 0.14 s to catch up. A wide sweep cannot pull Pip out of the sky.
-- At a room wall, sky limit or straight pull into the viewer guard, slide the blocked axis. After an overpull, the new neutral is where the return crosses the glass. Start reach assistance beyond that point. Reacquiring far behind still centres over about 16 cm. Never rebase mid-detour around the shoulder.
-- Keep steering on a continuous palm sweep through curls under 160 ms. Ignore abrupt closing poses. Bridge up to 80 ms of missing samples toward the last confirmed aim only, without crossing the active gate or pane. A different pose, hand or sustained loss must rebase. Controller triggers are immediate.
-- Kas could only steer left-handed. The first tracked hand stayed locked while visible. `98e4259` lets a deliberate offer take over when the current hand rests, rebasing without a jump.
-- The switch uses filtered movement to tolerate tremor. Active steering, a pinch and recall retain priority. PlayWall palm samples are plain coordinates, so call vector methods on owned vectors.
+## Fixed benchmark · test-track-1
+- The same 12 main gates as `c8ed18f`. Ring 1 starts the stopwatch. Collect six stars between 3–4, climb to drifting 6, choose gold or the smaller ruby at 7. At 8 cross the open half or central cut-out. A blocked crossing leaves it active. Pull through 9 and gather five stars between 10–11. Ring 12 freezes the result for 3.2 s, then Pip glides home and takes a fresh reference.
+- Cyan stopwatch shows raw seconds. Next to it, the cyan crown shows fastest raw time, briefly replaced at each split by a signed difference from that lap. Green means ahead. Time keeps running through recovery, tracking loss and recall. The cyan ghost follows that fastest lap, up to 60 s.
+- Gold shows net time and its own crown record. Save 0.5 s per bullseye, 0.2 per bead and 1.5 for ruby. Net floors at 0.1 s. Finish for one star, ≤45 s net for two and ≤25 s for three. Flame counts consecutive three-star finishes. Two grow the antlers. Final star counts lifetime stars. Last result stays until the next start.
+- Keep the route, modifiers and timing identical while testing controls. Use a new track ID for any future course change. Choose the same branch for comparable runs. Do not generate courses or add menus or scenery yet.
+
+## Flight decisions
+- Kas liked the opening push and chime. Preserve the 3.5 gain, dotted hand thread, 0.32 s return pulse and 0.38 s approach cues. Keep the old wire, aim dot and route lines off. Only a head crossing inside the 0.928 bore scores. Tail sparks are separate.
+- `cb2d148` discarded fast pushes and slowed long AR returns. `c8ed18f` removed travelBrake. After 50 cm pilot depth, taper gain and projection. The same stroke from the same reference settles at the same point. A 26.7 cm push in 0.5 s can take another 0.14 s to settle.
+- Slide only a blocked axis at hard stops. After a viewer overpull the glass comes before old neutral. Keep reach assistance beyond that point. Reacquiring far behind centres over 16 cm. Never rebase mid-detour around a shoulder.
+- Ignore brief curls during a smooth sweep. Bridge up to 80 ms toward the last confirmed aim without crossing a ring or pane. A new pose or source rebases. `98e4259` enabled a deliberate hand offer when the pilot rests. SDK palms are plain coordinates.
 
 ## Implementation boundaries and file map
 - Read root `AGENTS.md`. Edit only `src/games/sky-noodle/` and `tests/sky-noodle.test.js`. Leave shared wall code, other games and graveyard alone. Keep this handover under 60 lines.
 - `index.js` keeps id `sky-noodle`, room mode, order 182 and lazy `game.js`. IWSDK 1.2.0. Stage units are metres, +Z toward the player, glass at `room.glassZ`.
 - `steering.js` handles palm/grip choice, One Euro filtering, neutral, reach and reversals. `flight.js` caps deep sweeps before projection and room depth speed after projection. It owns recall, scoring, emotion and laps.
-- `courses.js` maps pilot and stage space along the frozen launch sight line. The far ring is 1.75 m behind glass, formerly 2.74 m. Keep room gates fixed in stage coordinates and use `space.pilotDepth` for depth limits.
-- `room.js` routes returns through the opening and guards the viewer at 37 cm. Furniture avoidance uses approximate scanned boxes. PlayWall supplies fallback bounds.
-- `gate.js` instances solid rims and halos in two draws. The waist shares the scoring radius. `trails.js` handles the crossing and recall. `magic.js` batches sparks.
-- `pip.js` and `ribbon.js` animate the face, limbs and 64-link spine. Size stays fixed per wall. `wind.js` shares the spine frame and gold pulse. `paint.js` draws the tail trail.
-- `sky.js` uses stencil 0x80. `sculpt.js` clips per eye. No postprocessing bloom. `song.js` uses the SDK listener. Game disconnects audio and PlaySystem disposes the scene tree.
+- `tracks.js` defines the benchmark and modifiers. `courses.js` owns launch projection, airspace and ring geometry. The far gate is 1.75 m behind glass. Keep room gates fixed in stage coordinates.
+- `race.js` observes flight and handles clocks, bonuses, splits and stars. `progress.js` saves records and 10 Hz course-relative Pip positions locally under `playwall.sky-noodle.v1`. No hand data or network calls.
+- `room.js` routes the return and guards the viewer at 37 cm. Scanned furniture boxes are approximate. PlayWall supplies fallback bounds.
+- `hud.js` caches the numeric bezel and draws instanced finish stars. `gate.js` draws rims, vane and halos in two draws. `trails.js`, `thread.js` and `magic.js` share the spark batch.
+- `pip.js` and `ribbon.js` animate the face, limbs and 64-link spine. `wind.js` and `paint.js` follow the body. `sky.js` uses stencil 0x80. `sculpt.js` clips per eye. `song.js` uses the SDK listener. Game disconnects audio and PlaySystem disposes the scene tree.
 
 ## Verification and next three tasks
-- 46 game tests passed. Launch through ring two matched `cb2d148` frame for frame at 72 and 90 Hz. A 20 cm push in 0.5, 0.75 or 1.25 s settled 1.15 m behind glass and a 17 cm left sweep reached ring 4. Sampled 75 clearance configurations. No Quest hardware performance data.
-- Quest 3 IWER passed the opening pair, deep sweep, side re-entry, tracking loss behind the viewer, shoulder recovery, recall, full return through glass from the viewer guard, right → left → right switching, rings 3–4 after recall and a short curl during a 20 cm push. Checked the ripple in offscreen WebGL.
-- The same 20 cm push with and without a curl matched at each reference. After pinch recall the new filtered neutral differed by about 3 mm, shifting the endpoint 2–3 cm compared with fresh launch.
-- Run `node --test tests/sky-noodle.test.js` for game changes. Follow AGENTS testing tiers. Input changes require IWER. Before main run `npm test` and `npm run build`.
-1. Check the opening push, level left turn and climb with each hand, then switch hands. Judge the glints and rising note before a hit, the dotted pulse and the tail finishing a crossing.
-2. Compare quick and gentle pushes of equal length. Pull up to the viewer stop, then push all the way through the pane. Check shoulder recovery, the ripple, breath and fingertip jitter. Check actual frame times against 90 FPS, minimum goal 72.
-3. Tune only issues Kas reproduces. Once flight feels intuitive, discuss changing course patterns between crossings, character reactions, celebrations and optional skies. These are future ideas. Get feedback before bringing scenery or levels back.
+- 53 game tests passed, including timing, both directions, safety, replays and persistence. Opening samples through ring 2 matched `c8ed18f` at 72 and 90 Hz. Sampled 75 clearance setups at centre and both drift extremes. Offscreen WebGL inspected the ruby choice and finish. No new XR input mechanics or IWER run. No Quest hardware data.
+- Run `node --test tests/sky-noodle.test.js` for game changes. Follow AGENTS tiers. Input changes require IWER. Before main run `npm test` and `npm run build`.
+1. On Quest 3, repeat the standard line with the same hand, starting reach, wall and stance. Compare raw time and ring splits. Confirm the first two, left turn, AR return, vane readability and clearance. Check 90 FPS, minimum 72.
+2. Try ruby, intentionally clip the vane and recover, then compare against the ghost. Check repeat laps, recall, new neutral, hand switching and records after reopening.
+3. Keep this benchmark fixed while tuning. Get Kas’s playtest before future onboarding, generated tracks, personality or scenery.

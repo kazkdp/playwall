@@ -1,25 +1,8 @@
 import { Vector3 } from '@iwsdk/core';
 
-// Projected x/y, steering depth (or fraction of available room depth),
-// plane normal and aperture size. Keep the opening push, then let
-// the palm sweep left at the same height before climbing. The last
-// sky gate lines up with the first room gate on the pull back.
+import { clearCore, showcase } from './tracks.js';
+
 export const start=new Vector3();
-const layout=[
-  [ 0,    0,   -.255, [0,0,-1],        .154],
-  [-.06, .03, -.46,  [-.38,.11,-1],   .119],
-  [-.34, .04, -.657, [-1.2,.04,-.80], .135],
-  [-.61, .06, -.725, [-1.1,.80,-.78], .123],
-  [-.44, .45, -.84,  [ .76,.80,-.91], .108],
-  [ .06, .52, -.90,  [1,-.12,-.69],   .108],
-  [ .55, .24, -.825, [ .52,-.21,1],   .111],
-  [ .54,-.23, -.61,  [-.04,-.17,1],   .115],
-  [ .60,-.29,  .31,  [ .30,.08,1],    .121],
-  [1.12, .32,  .69,  [-.24,.53,1],    .142],
-  [-.48, .54,  .88,  [-1,-.28,-.61],   .136],
-  [-1.22,-.25, .36,  [ .14,-.58,-1],  .135],
-];
-export const gateCount=layout.length;
 // The waist of the flared inner wall is the scoring circle, at z=0.
 // All three dimensions below are fractions of the route's ring radius.
 export const bore=.928, rim=1.08, halfDepth=.146;
@@ -72,14 +55,29 @@ function unproject(x,edge,k) {
   return Math.sign(x)*(lo+hi)*.5;
 }
 
-export function airspace(width,height,glass=-.018) {
+export function airspace(width,height,glass=-.018,track=showcase) {
   const w=Math.min(width*.43,.5), h=Math.min(height*.41,.28);
   const scale=Math.min(1,width/.99,height/.67);
   const eye=new Vector3(), slope=new Vector3();
-  const gates=layout.map((row,index)=>({
-    index,pilot:new Vector3(),center:new Vector3(),normal:new Vector3(),
-    radius:0,depth:0,hit:-10,stream:0,contact:new Vector3(),precision:0,
-  }));
+  const vertical=new Vector3(0,1,0);
+  function build(row,index,ruby=false){
+    return {
+      index,row,ruby,pilot:new Vector3(),center:new Vector3(),normal:new Vector3(),
+      base:new Vector3(),up:new Vector3(),right:new Vector3(),angle:0,
+      radius:0,depth:0,hit:-10,stream:0,contact:new Vector3(),precision:0,
+    };
+  }
+  const gates=track.rings.map((row,i)=>build(row,i));
+  const shortcuts=track.shortcuts.map(row=>build(row,row.at,true));
+  for(const q of shortcuts)gates[q.index].shortcut=q;
+  const all=gates.concat(shortcuts);
+  const beads=[];
+  for(const link of track.beads){
+    for(let i=0;i<link.count;i++)beads.push({
+      link,u:(i+1)/(link.count+1),pos:new Vector3(),taken:false,hit:-10,
+    });
+  }
+  const moving=all.filter(q=>q.row.drift || q.row.shutter);
   let near,extent,turn,roomTurn;
   function expand(z) {
     if(z>turn)return 2*roomTurn-stretch(2*turn-z);
@@ -115,8 +113,8 @@ export function airspace(width,height,glass=-.018) {
     update();
   }
   function update() {
-    for(const q of gates) {
-      const [x,y,z,normal,radius]=layout[q.index], room=z>0;
+    for(const q of all) {
+      const {x,y,z,normal,radius}=q.row, room=z>0;
       q.pilot.set(x*w,y*h,room?z*near:z);
       if(room) {
         // Keep the course fixed in the room when correcting perspective.
@@ -128,6 +126,9 @@ export function airspace(width,height,glass=-.018) {
       const distance=eye.z-glass;
       const sx=slope.x-q.pilot.x/distance, sy=slope.y-q.pilot.y/distance;
       q.normal.set(nx,ny,room?normal[2]:normal[2]-nx*sx-ny*sy).normalize();
+      q.right.crossVectors(vertical,q.normal).normalize();
+      q.up.crossVectors(q.normal,q.right);
+      q.base.copy(q.center);
       const f=1-(q.center.z-glass)/distance;
       // Leave part of the perspective falloff intact. The second gate
       // stays visible inside the first when looking down the launch line.
@@ -139,6 +140,23 @@ export function airspace(width,height,glass=-.018) {
       q.depth=clamp(space/Math.max(.001,Math.abs(q.normal.z)),0,halfDepth);
     }
   }
+  function animate(seconds) {
+    for(const q of moving){
+      const {drift,shutter}=q.row;
+      if(shutter)q.angle=shutter.phase+seconds*shutter.speed;
+      if(drift){
+        const offset=drift.amp*q.radius*Math.sin(seconds*2*Math.PI*drift.freq+drift.phase);
+        q.center.copy(q.base).addScaledVector(q[drift.axis],offset);
+        toPilot(q.center,q.pilot);
+      }
+    }
+    for(const bead of beads){
+      const {link,u,pos}=bead;
+      const a=gates[link.from], b=gates[link.to];
+      pos.lerpVectors(a.center,b.center,u);
+      pos.y+=4*u*(1-u)*link.rise*a.radius;
+    }
+  }
   function fit(eyeZ) {
     const limit=eyeZ-.36-glass;
     if(near<=limit && (near===extent || limit<near+.095))return false;
@@ -147,8 +165,20 @@ export function airspace(width,height,glass=-.018) {
     near=adjusted; update();
     return true;
   }
+  // A ghost follows the launch projection at the current wall size.
+  // Room landmarks use stage coordinates, just like the physical gates.
+  function encode(p,out){
+    if(p.z>glass)return out.set(p.x/w,p.y/h,(p.z-glass)/near);
+    toPilot(p,out);
+    return out.set(out.x/w,out.y/h,out.z);
+  }
+  function decode(p,out){
+    if(p.z>0)return out.set(p.x*w,p.y*h,glass+p.z*near);
+    return toWorld(out.set(p.x*w,p.y*h,p.z),out);
+  }
   place(0,.23,.8);
-  return {gates,scale,glass,place,fit,toWorld,toPilot,pilotDepth,eye};
+  animate(0);
+  return {gates,all,beads,animate,encode,decode,scale,glass,place,fit,toWorld,toPilot,pilotDepth,eye};
 }
 
 export function side(p,q) {
@@ -168,4 +198,15 @@ export function passes(a,b,q,contact) {
   if(x*x+y*y+z*z >= (q.radius*bore)**2)return false;
   contact?.lerpVectors(a,b,u);
   return true;
+}
+
+// Use the exact same local basis, angular sector and open centre as the shader.
+export function blocked(q,point) {
+  const shutter=q.row.shutter;
+  if(!shutter)return false;
+  const x=point.dot(q.right)-q.center.dot(q.right);
+  const y=point.dot(q.up)-q.center.dot(q.up);
+  const r=Math.hypot(x,y);
+  return r>clearCore*bore*q.radius &&
+    x*Math.cos(q.angle)+y*Math.sin(q.angle)>r*Math.cos(.5*shutter.span);
 }
