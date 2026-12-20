@@ -54,7 +54,9 @@ export function dashboard(parent,width,height,glass){
     phase=r.phase;
     refresh=s.time+.095;
     const urgent=r.left<5 && r.timed && !stream;
-    frame(urgent?peach:r.ended?gold:blue);
+    frame(urgent?(Math.sin(12*s.time)>0?peach:gold):r.ended?gold:blue);
+    const comparison=r.delta===null?'':r.delta===0?'Level with best':
+      Math.abs(r.delta).toFixed(2)+'s '+(r.delta>0?'slower':'faster');
     if(phase==='out'){
       text('Time up',206,66,68,peach);
       text('World '+(r.leg+1)+' of '+r.legs,670,48,47,cream);
@@ -63,28 +65,33 @@ export function dashboard(parent,width,height,glass){
       text(r.raw.toFixed(2)+'s',157,52,54,cream,253);
       text(r.newBest?'New best':r.changed?'Refitted':'Finish',157,100,34,aqua);
       stars(Math.min(r.stars,Math.max(0,1+Math.floor((r.age-.72)/.19))));
-      text(r.stars===3?r.changed?'3 stars':'Best':'Next star',784,39,35,blue);
-      const target=r.stars===3?(r.changed?r.three:r.best):r.stars===2?r.three:r.two;
-      text(target.toFixed(2)+'s',784,89,49,gold,262);
+      if(r.banked){
+        const short=r.stars===3?0:(r.stars===2?r.three:r.two)-r.left;
+        text(short?'To next star':'Time saved',786,42,34,blue);
+        text((Math.ceil((short || r.left)*10)/10).toFixed(1)+'s',786,92,52,gold,265);
+      }else{
+        text(r.stars===3?r.changed?'3 stars':'Best':'Next star',784,39,35,blue);
+        const target=r.stars===3?(r.changed?r.three:r.best):r.stars===2?r.three:r.two;
+        text(target.toFixed(2)+'s',784,89,49,gold,262);
+      }
     }else{
       const sec=(Math.ceil(10*r.left)/10).toFixed(1);
-      text(sec,148,66,76,urgent?peach:gold,224);
+      text(sec+'s',154,66,69,urgent?peach:gold,238);
+      const split=comparison && r.splitAge<2;
       if(stream){
-        const split=r.delta!==null && s.rush.elapsed<2;
-        text(split?(r.delta>0?'+':'')+r.delta.toFixed(2)+'s':
-          r.perfect?'Perfect stream':'Hyper-Stream',485,48,45,split && r.delta>0?peach:aqua,399);
+        text(split?comparison:r.perfect?'Perfect stream':'Hyper-Stream',
+          485,48,45,split && r.delta>0?peach:aqua,399);
         text(s.rush.elapsed>5?'Relax arm for next push':'Clock paused',485,97,32,cream,414);
-        text('+'+(s.rush.elapsed<1.25?r.checkpoint:r.bonus).toFixed(1)+'s',814,51,50,gold,224);
-        text(s.rush.hits+' / 15',814,99,33,blue);
+        text(s.rush.hits+' / 15',808,51,50,gold,224);
+        text('Stream rings',808,99,32,blue);
       }else{
         text(s.hoop.entry?s.hoop.finish?'Finish':'Checkpoint':worlds[s.sky],480,47,45,cream,389);
         text('World '+(r.leg+1)+' / '+r.legs+'    ·    '+(s.hoop.entry?12:s.count)+' / 12',480,96,33,blue,396);
-        const show=r.rewardAge<.8;
-        text(show?'+'+r.reward.toFixed(1)+'s':r.raw.toFixed(1)+'s',803,49,51,show?aqua:cream,235);
-        const split=r.delta!==null && r.splitAge<1.6;
-        const sub=split?(r.delta>0?'+':'')+r.delta.toFixed(2)+'s':s.cut?'Ruby cut':show && r.cut?'Shortcut':r.chain>1?'Perfect ×'+r.chain:
-          r.changed?'Refitted':r.best?'Best '+r.best.toFixed(1):'3★ '+r.three;
-        text(sub,803,98,32,split?r.delta>0?peach:aqua:s.cut?'#ff92b6':blue,235);
+        const next=r.left<r.two?'2★  '+r.two+'s':'3★  '+r.three+'s';
+        text(r.banked?next:r.raw.toFixed(1)+'s',803,49,48,cream,242);
+        const sub=split?comparison:s.cut?'Ruby cut':r.changed?'Refitted':
+          r.banked?'Save at finish':r.best?'Best '+r.best.toFixed(1):'3★ '+r.three;
+        text(sub,803,98,32,split?r.delta>0?peach:aqua:s.cut?'#ff92b6':blue,242);
       }
     }
   };

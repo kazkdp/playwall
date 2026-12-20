@@ -132,7 +132,11 @@ export function song(parent,listener) {
         break;
       case 'chain': bell(t,19,.048);bell(t+.076,24,.043);break;
       case 'tick': tone(master,t,568,.105,.097,.008,369,'bamboo');break;
-      case 'checkpoint': phrase(t,[7,12,16],.09,0,.075);break;
+      case 'checkpoint':
+        tone(impact,t,122,.42,.29,.005,45,'sine',.15);
+        phrase(t+.04,[0,7,12,16],.068,0,.082);
+        bell(t+.34,24,.076);
+        break;
       case 'perfect': phrase(t+.17,[7,11,14,19],.077,0,.073);break;
       case 'timeout': pip(t,716,262,.56);phrase(t,[7,4,0],.19,-12,.061);break;
       case 'finish':
@@ -164,7 +168,10 @@ export function song(parent,listener) {
       case 'ring': {
         const {contact,precision}=s.struck;
         chime?.position.copy(contact);
-        const f=freq(key+(s.struck.tunnel?ascent[s.rush.streak-1]:hoops[s.struck.index%hoops.length]));
+        const chain=s.run?.banked && !s.struck.entry && s.run.chain>0;
+        const note=chain?call[(s.run.chain-1)%3]:hoops[s.struck.index%hoops.length];
+        const f=freq(key+(s.struck.tunnel?ascent[s.rush.streak-1]:note));
+        if(s.struck.ruby)bell(t+.11,19,.083);
         music.gain.cancelScheduledValues(t);
         music.gain.setTargetAtTime(.58,t,.012);
         music.gain.setTargetAtTime(1,t+.092,.105);
@@ -247,8 +254,8 @@ export function song(parent,listener) {
           swell.gain.setTargetAtTime(0,now,.014);
           rising=false;
         }
-        if(s.rush.speed>0 || s.events.includes('breakout')){
-          const energy=s.rush.energy;
+        {
+          const energy=Math.max(s.rush.energy,.32*s.flourish);
           windBand.frequency.setTargetAtTime(240+1220*energy*energy,now,.085);
           windLevel.gain.setTargetAtTime(energy<.002?0:.155*energy,now,.053);
         }

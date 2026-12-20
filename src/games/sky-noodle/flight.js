@@ -37,7 +37,7 @@ export function createFlight(width,height,random=Math.random,{glass=-.018,route,
     pos,vel,scale,eye,aim:pos.clone(),ceiling:fallback.z1,gates,rush,
     all:space.all.concat(rush.all),hoop:gates[0],count:0,lap:0,
     events,portal,struck:null,approach:0,flash:0,bolt:1,unroll:1,pop:0,arrival:0,snap:0,sky:0,growth:0,tilt:0,opening:0,blink:0,
-    joy:0,wave:0,sneeze:0,paddle:0,still:1,search:0,ink:0,
+    joy:0,flourish:0,wave:0,sneeze:0,paddle:0,still:1,search:0,ink:0,
     lost:0,hint:0,wind:0,royal:0,celebration:0,
   };
   const race=league?competition(route,space,mode,storage):null;
@@ -241,7 +241,7 @@ export function createFlight(width,height,random=Math.random,{glass=-.018,route,
     const gate=s.hoop, d=side(pos,gate);
     // Fade the prediction across the rim so a small wobble cannot
     // switch the pickup on and off. Only passes() can award a ring.
-    const horizon=.38;
+    const horizon=run?.timed ? .56 : .38;
     const normalSpeed=vel.dot(gate.normal);
     const eta=Math.abs(normalSpeed)>.025?-d/normalSpeed:-1;
     let closing=0;
@@ -272,7 +272,10 @@ export function createFlight(width,height,random=Math.random,{glass=-.018,route,
     const bank=clamp(-.37*vel.x+roll*.46,-.69,.69);
     s.tilt+=(bank+.125*s.still*Math.sin(t*2.68)-s.tilt)*damp(7,dt);
     s.wind+=(Math.max(rush.pose,clamp(speed/1.23,0,1))-s.wind)*damp(7,dt);
-    s.ink=.32+.58*s.wind+.10*s.flash;
+    const flow=run?.timed?Math.min(1,run.chain/3):0;
+    s.ink=.32+.58*s.wind+.10*s.flash+.27*flow;
+    s.flourish=Math.max(0,s.flourish-dt*1.36);
+    if(events.includes('chain'))s.flourish=1;
     s.growth+=(Math.min(6,6*(s.count/milestone+s.celebration))-s.growth)*damp(3.15,dt);
     const regal=Math.max(.67*s.celebration,.09*s.growth);
     s.royal+=(regal-s.royal)*damp(4,dt);
@@ -394,11 +397,12 @@ export function createFlight(width,height,random=Math.random,{glass=-.018,route,
         if(pos.distanceToSquared(command)<1e-6)restart(area);
         returnOnRecall=false;
       }
-      s.cut=rush.active || run.ended?null:space.cut;
+      // The first bank teaches one clear line before introducing a fork.
+      s.cut=rush.active || run.ended || (run.banked && !run.leg)?null:space.cut;
       if(!rush.active){
-        const [gold,blue]=gates;
-        if(s.cut && !separate(s.cut,gold,eye))s.cut=null;
-        const count=gold.entry?1:(s.cut || blue.entry)?2:3;
+        const gold=gates[0];
+        if(s.cut && (!separate(s.cut,gold,eye) || !separate(s.cut,gates[1],eye)))s.cut=null;
+        const count=gold.entry?1:2;
         s.visible=visibleGates(gates,count,eye,s.cut);
       }
       for(const gate of gates)gate.finish=gate.entry && gate.index===run.legs*stride-1;

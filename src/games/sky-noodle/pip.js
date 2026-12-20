@@ -117,7 +117,11 @@ export function makePip(parent,uniforms,tailSpark) {
     const heading=horizontal>.048?Math.atan2(vel.x,vel.z):yaw;
     const curiosity=still*still;
     const rush=state.rush.pose;
-    const target=heading+turn(glance-heading)*curiosity;
+    const next=state.gates[1].center;
+    const lookAhead=state.visible>1 && !rush && !state.run?.ended?state.approach:0;
+    const bank=turn(Math.atan2(next.x-pos.x,next.z-pos.z)-heading);
+    const target=heading+turn(glance-heading)*curiosity+
+      clamp(bank,-.8,.8)*.25*lookAhead*(1-curiosity);
     // The hoops approach along +Z, so the relative flight is into
     // the window. Keep looking down the course even at a steady palm.
     const stroke=state.rush.elapsed*state.pace*8.4;
@@ -143,7 +147,7 @@ export function makePip(parent,uniforms,tailSpark) {
     expression.value.set(blink,blink,.60+.092*still-.082*wind,opening);
     focus.value.set(clamp(turn(glance-yaw)*still,-1,1)*(1-rush),still*(1-rush)*.45-.13,
       state.flash*.69,joy);
-    breeze.value.set(.074*swing,.107*heave,.116*speed,1);
+    breeze.value.set(.074*swing,.107*heave,.116*speed+.12*state.flourish,1);
     regal.value=state.royal;
     fade.value=1;
     for(let i=0;i<2;i++) {
@@ -153,7 +157,7 @@ export function makePip(parent,uniforms,tailSpark) {
       ears[i].rotation.z = s*(flop-rush*(.3+.36*Math.sin(stroke-.9)))-.128*swing;
       ears[i].rotation.y = s*(.224*speed+.144*Math.sin(3.7*t+i)+.89*rush);
       whiskers[i].rotation.z = s*(.128*Math.sin(4.6*t+i)+.146*heave+.23*wave);
-      whiskers[i].rotation.y = s*(.212*speed+.068*Math.cos(t*4.3));
+      whiskers[i].rotation.y = s*(.212*speed+.29*state.flourish+.068*Math.cos(t*4.3));
     }
     return body(state,dt,yaw,unit,tail,feet);
   };

@@ -351,7 +351,7 @@ export function gate(parent,uniforms,capacity) {
       }
       solids.instanceCount=count-Math.max(0,s.rush.visible-2);
     }else{
-      const q=s.hoop, lit=s.bolt===1;
+      const q=s.hoop, lit=s.bolt===1 || !!s.cut;
       if(s.cut)write(count++,s.cut,1,0,-1,1,0);
       write(count++,q,+lit,lit?Math.max(s.approach,s.arrival,hint):0,-1,
         side(s.pos,q)>0?-1:1,s.pop);

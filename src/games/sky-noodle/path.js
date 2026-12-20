@@ -45,7 +45,7 @@ export function path(parent,uniforms){
         float soft=1.-smoothstep(.05,1.,x);
         float phase=fract(u*4.+.26*x-clock*1.26);
         float chevron=1.-smoothstep(.039,.10+fwidth(u),abs(phase-.5));
-        float alpha=(.15*soft+.33*core+.54*chevron*soft);
+        float alpha=(.22*soft+.40*core+.65*chevron*soft);
         vec3 gold=vec3(1.,.49,.023),blue=vec3(.012,.35,1.);
         vec3 c;
         if(tunnel>.5){

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CatmullRomCurve3, Group, Vector3, Matrix4 } from '@iwsdk/core';
-import { flightOptions } from '../src/games/sky-noodle/race.js';
+import { competition, flightOptions } from '../src/games/sky-noodle/race.js';
 import { createFlight } from '../src/games/sky-noodle/flight.js';
 import { airspace, bore, halfDepth, passes, rim, separate, side, start } from '../src/games/sky-noodle/courses.js';
 import { makePip } from '../src/games/sky-noodle/pip.js';
@@ -1576,4 +1576,91 @@ test('numbered routes repeat, fit a whole clear shoulder and use the sky when bo
     }
   }
   assert.equal(layouts.size,routes);
+});
+
+test('Grand Circuit pays for crossings, with a clear opening bank and a later ruby choice',()=>{
+  const g=circuitPilot();
+  g.take();
+  assert.equal(g.r.reward,0);
+  const start=g.r.left+g.r.raw;
+  for(let i=1;i<=11;i++){
+    assert.ok(g.s.visible<=2);
+    assert.equal(g.s.cut,null);
+    g.take();
+    assert.equal(g.r.reward,1);
+  }
+  g.take();
+  assert.equal(g.r.reward,12);
+  assert.ok(Math.abs(g.r.left-(start-g.r.raw+11+12))<.0001);
+  const bank=g.r.left;
+  g.stream();
+  assert.equal(g.r.bonus,3);
+  assert.ok(Math.abs(g.r.left-bank-3)<.0001);
+  g.take();g.take();g.take();
+  assert.ok(g.s.cut);
+  g.take(true);
+  assert.equal(g.r.reward,2);
+  assert.equal(g.s.hoop.index,17);
+  g.wait(1);
+  assert.equal(g.r.chain,0);
+});
+
+test('Grand Circuit medals count saved seconds, records keep elapsed time and expiry wins a tie',()=>{
+  function result(left){
+    const path=course(0),space=airspace(1.1,.66,-.018,path);
+    space.place(0,.22,.8,roomForRace);
+    const race=competition(path,space,0),r=race.state;
+    const s={events:[],rush:{},vel:new Vector3()};
+    race.hit(s,{index:0});
+    race.hit(s,{index:1,precision:.01});
+    assert.equal(r.reward,1);
+    race.hit(s,{index:2,precision:1});
+    assert.equal(r.reward,1);
+    r.left=left+.01;r.raw=110;
+    race.advance(s,.01);
+    race.hit(s,{index:51,entry:true});
+    return r;
+  }
+  for(const [left,stars] of [[0,0],[.01,1],[17.99,1],[18,2],[41.99,2],[42,3]]){
+    const r=result(left);
+    assert.equal(r.stars,stars);
+    assert.equal(r.phase,stars?'win':'out');
+    assert.equal(r.raw,110.01);
+  }
+});
+
+test('room banks carry the sky exit towards the fitted shoulder without successive reversals',()=>{
+  for(const area of [roomForRace,{...roomForRace,x1:.68},{...roomForRace,x0:-.68}]){
+    for(let seed=0;seed<routes;seed++){
+      const space=airspace(1.1,.66,-.018,course(seed));
+      space.place(0,.22,.8,area);
+      const incoming=new Vector3(),outgoing=new Vector3(),last=new Vector3();
+      for(let i=0;i<stride*4;i++){
+        const [q,next]=space.gates;
+        if(i%stride===5 && next.room)assert.equal(Math.sign(q.center.x),Math.sign(next.center.x));
+        if(i%stride>0 && !q.entry){
+          incoming.subVectors(q.pilot,last);outgoing.subVectors(next.pilot,q.pilot);
+          assert.ok(incoming.angleTo(outgoing)<Math.PI*.60,'sharp reversal '+seed+'/'+i);
+        }
+        last.copy(q.pilot);
+        space.advance();
+      }
+    }
+  }
+});
+
+test('closing the only usable shoulder never mirrors the sky target during approach',()=>{
+  const space=airspace(1.1,.66,-.018,course(0));
+  space.place(0,.22,.8,{...roomForRace,x1:.68});
+  space.wings.lock(4);
+  space.advance();
+  const target=space.gates[0].center.clone();
+  assert.ok(target.x>0);
+  space.fit(.8,{...roomForRace,x1:.68,x0:-.68});
+  assert.equal(space.wings.revision,4);
+  assert.ok(target.distanceTo(space.gates[0].center)<1e-6);
+  for(let i=2;i<=11;i++){
+    space.advance();
+    assert.equal(space.gates[0].room,false);
+  }
 });

@@ -3,7 +3,7 @@ import { breakoutSeconds, rushSeconds, tunnelCount } from './rush.js';
 
 const modes=['grand','sprint','adventure','free'];
 const lengths=[4,1,2,0];
-const saveKey='playwall.sky-noodle.circuit.v1';
+const saveKey='playwall.sky-noodle.circuit.v2';
 const clamp=(x,min,max)=>Math.min(max,Math.max(min,x));
 
 // Links can still start a specific run. Every ordinary wall launch uses
@@ -45,15 +45,15 @@ function records(storage){
 export function competition(route,space,mode,storage){
   const book=records(storage);
   const r={
-    seed:route.seed,mode,legs:lengths[mode],
+    seed:route.seed,mode,legs:lengths[mode],banked:mode===0,
     get ended(){return this.phase==='win' || this.phase==='out';},
     get timed(){return this.phase==='race';},
   };
-  let key,record,budgets;
+  let key,record,budgets,refill;
   function reset(){
     Object.assign(r,{phase:'ready',age:0,left:0,raw:0,best:0,
       stars:0,newBest:false,changed:false,chain:0,splits:[],delta:null,splitAge:10,leg:0,
-      reward:0,rewardAge:10,perfect:false,bonus:0,cut:false});
+      idle:0,checkpoint:0,reward:0,rewardAge:10,perfect:false,bonus:0,cut:false});
   }
   reset();
 
@@ -65,12 +65,23 @@ export function competition(route,space,mode,storage){
     record=book.get(key);
     if(record?.splits.length!==r.legs*3)record=null;
     r.best=record?.splits.at(-1)??0;
+    r.phase='race';
+    if(r.banked){
+      // A reference lap with 47 gold hits should bank about 47s.
+      // Share the allowance between launch and three checkpoints,
+      // preserving at least 16s up front even on a compact wall.
+      const allowance=clamp(Math.round(layout.reference),43,68);
+      refill=clamp(Math.floor((allowance-16)/3),9,12);
+      r.left=allowance-3*refill;
+      r.two=18;r.three=42;
+      return;
+    }
     const forced=(r.legs-1)*(rushSeconds+breakoutSeconds);
     const pace=layout.sectors.reduce((a,b)=>a+b,0);
     r.three=+(pace*.94+forced).toFixed(1);
     r.two=+(pace*1.33+forced).toFixed(1);
     budgets=layout.sectors.map(t=>Math.round(clamp(t+1.5,16,34)));
-    r.phase='race';r.left=budgets[0];
+    r.left=budgets[0];
   }
   function advance(s,dt){
     r.rewardAge+=dt;r.splitAge+=dt;
@@ -78,6 +89,8 @@ export function competition(route,space,mode,storage){
     if(!r.timed)return;
     r.raw+=dt;
     if(s.rush.active || s.rush.breaking)return;
+    r.idle=s.hand && !s.adjusting && !s.recalling && s.vel.lengthSq()>.0064?0:r.idle+dt;
+    if(r.idle>.46)r.chain=0;
     const before=r.left;
     r.left=Math.max(0,r.left-dt);
     if(r.left<=0){
@@ -96,7 +109,7 @@ export function competition(route,space,mode,storage){
     }
     if(!r.timed)return;
     if(q.tunnel){
-      r.bonus+=.2;
+      r.bonus=s.rush.hits/5;
       reward(.2);
       if(s.rush.hits===tunnelCount){
         r.perfect=true;
@@ -115,21 +128,22 @@ export function competition(route,space,mode,storage){
     }
     if(!q.entry){
       const clean=q.precision>=.75;
-      r.chain=clean?r.chain+1:0;
+      r.chain=r.banked || clean?r.chain+1:0;
       r.cut=!!q.ruby;
-      reward(1+(clean?.3:0)+(r.cut?.5:0));
+      reward(r.banked?(r.cut?2:1):1+(clean?.3:0)+(r.cut?.5:0));
       if(r.chain && r.chain%3===0)s.events.push('chain');
       return;
     }
     const i=Math.floor(q.index/stride);
     if(i+1<r.legs){
-      r.leg=i+1;r.chain=0;r.bonus=0;r.checkpoint=budgets[i+1]-9;r.perfect=false;r.cut=false;
+      r.leg=i+1;r.chain=0;r.bonus=0;r.checkpoint=r.banked?refill:budgets[i+1]-9;r.perfect=false;r.cut=false;
       reward(r.checkpoint);
       s.events.push('checkpoint');
       return;
     }
     r.phase='win';
-    r.stars=r.raw<=r.three?3:r.raw<=r.two?2:1;
+    r.stars=r.banked?1+Number(r.left>=r.two)+Number(r.left>=r.three):
+      r.raw<=r.three?3:r.raw<=r.two?2:1;
     r.newBest=!r.changed && (!r.best || r.raw<r.best);
     if(r.newBest){r.best=r.raw;book.set(r,key);}
     s.events.push('finish');

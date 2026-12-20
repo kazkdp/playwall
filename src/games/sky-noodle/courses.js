@@ -166,7 +166,14 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
     const row=route(i);
     const room=wings?.point(row);
     if(room)return out.copy(room);
-    if(row.z<0)return toWorld(work.set(row.x*w,row.y*h,row.z),out);
+    if(row.z<0){
+      const side=row.bank===undefined?null:wings.side(row);
+      const flip=side && side!==row.side?-1:1;
+      // A sky-only return stays deep. Do not send the hand all the
+      // way to the glass and immediately push it back for the flag.
+      const z=row.home && !side?-.92:row.z;
+      return toWorld(work.set(row.x*w*flip,row.y*h,z),out);
+    }
     const margin=row.radius*scale*rim;
     const shallow=clamp((.25-near)/.15,0,1);
     const roomZ=near*row.z+shallow*(.056+near*(row.z-.5)*.32-near*row.z);
@@ -275,18 +282,27 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
     // clear lane on the opposite side of the projected horizon.
     ruby.center.lerpVectors(before,after,.5);
     toPilot(ruby.center,work);
-    work.y=-Math.sign(gates[0].pilot.y)*.34*h;
-    toWorld(work,ruby.center);
-    toPilot(ruby.center,ruby.pilot);
+    ruby.radius=.60*gates[0].radius;
+    const sign=Math.sign(gates[0].pilot.y);
+    ruby.available=false;
+    // Start on the inside chord. Move just far enough across the
+    // horizon to show clear sky between both rims in each eye.
+    for(let j=0;j<=6;j++){
+      work.y=-sign*j*.035*h;
+      toWorld(work,ruby.center);
+      if(!separate(ruby,gates[0],eye) || !separate(ruby,gates[1],eye))continue;
+      if(before.distanceTo(ruby.center)+ruby.center.distanceTo(after)>=
+        before.distanceTo(gates[0].center)+gates[0].center.distanceTo(after))return;
+      ruby.available=true;
+      break;
+    }
+    if(!ruby.available)return;
+    ruby.pilot.copy(work);
     ruby.normal.subVectors(after,before).normalize();
     view.subVectors(eye,ruby.center).normalize();
     ruby.normal.addScaledVector(view,ruby.normal.dot(view)<0?-.69:.69).normalize();
     ruby.right.crossVectors(vertical,ruby.normal).normalize();
     ruby.up.crossVectors(ruby.normal,ruby.right);
-    ruby.radius=.60*gates[0].radius;
-    ruby.available=separate(ruby,gates[0],eye) && separate(ruby,gates[1],eye) &&
-      before.distanceTo(ruby.center)+ruby.center.distanceTo(after)<
-      before.distanceTo(gates[0].center)+gates[0].center.distanceTo(after);
   }
   function update(){
     for(let i=0;i<3;i++)position(gates[i],head+i);
@@ -348,9 +364,10 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
   // depth speed limit. Do not use virtual world metres as hand travel.
   function measure(legs){
     const sectors=[],p=new Vector3(),prev=new Vector3(),last=new Vector3();
-    let key='sweep1/';
+    const incoming=new Vector3(),step=new Vector3();
+    let key='bank2/',reference=0;
     for(let leg=0;leg<legs;leg++){
-      let travel=0,depth=0;
+      let travel=0,depth=0,bends=0;
       if(leg){
         prev.set(0,0,pilotDepth(-exitDistance));
         toWorld(prev,last);
@@ -359,17 +376,24 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
         locate(leg*stride+i,p);
         toPilot(p,work);
         if(i || leg){
-          travel+=work.distanceTo(prev);
+          step.subVectors(work,prev);
+          if(i>1)bends+=step.angleTo(incoming);
+          incoming.copy(step);
+          travel+=step.length();
           depth+=Math.abs(Math.max(glass,p.z)-Math.max(glass,last.z));
         }
         if(i===8)key+=p.z<=glass?'S':p.x>0?'R':'L';
         last.copy(p);prev.copy(work);
       }
+      // Fit across four wall/eye setups and five room shapes at the
+      // current 0.75 pace. Predict active seconds from pilot metres and
+      // radians turned. A compact bank can be harder than a long glide.
+      reference+=3.25*travel+1.07*bends-15;
       const cost=Math.round((travel*3.05+depth/1.95)/flightPace*2)/2;
       sectors.push(cost);
       key+=Math.round(travel*10)+'-'+Math.round(depth*10)+'.';
     }
-    return {key,sectors};
+    return {key,sectors,reference};
   }
   return {gates,all,scale,glass,place,fit,advance,toWorld,toPilot,pilotDepth,eye,
     measure,reset,wings,get skyScale(){return skyScale;},get cut(){return route(head).cut && ruby.available?ruby:null;}};

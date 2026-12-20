@@ -23,9 +23,9 @@ I want a child to remember “the place where I woke the kites” and to recogni
 
 ## Route generation and replay
 
-The sixteen route numbers select the starting world, mirrored turns, changes in depth and height and a five-ring room figure. The window is the common join. A Sprint plays the first world of that route, Adventure the first two and Grand Circuit all four. Free Flight repeats the deck. Only offer a ruby shortcut if it shortens the path to gate five and leaves room between the projected rims. Keep previews and their ribbon out of the target in both eyes.
+The sixteen route numbers select the starting world, mirrored turns, changes in depth and height and a five-ring room figure. The window is the common join. A Sprint plays the first world of that route, Adventure the first two and Grand Circuit all four. Free Flight repeats the deck. The first Grand Circuit bank teaches the gold line. Later, offer ruby for two seconds only if the chord is shorter in world space and both eyes can separate it from gold and blue. A shorter chord can still cost more steering time. Keep previews and their ribbon out of the target in both eyes.
 
-The scan fits the entire room figure before launch. Try the preferred shoulder, shallower depths and a raised lane, then the opposite shoulder. Use the sky if neither fits. A late obstruction may still close a lane. Keep the viewer guard and the full opening size. A smaller room should keep its own time targets.
+The scan fits the entire room figure before launch. Mirror the approach and the home turn together when a scan selects the opposite shoulder. Try the preferred shoulder, shallower depths and a raised lane, then the opposite shoulder. Use the sky if neither fits. A late obstruction may still close a lane. Keep the viewer guard and the full opening size. A smaller room should keep its own time targets.
 
 ## Art and Quest checks
 

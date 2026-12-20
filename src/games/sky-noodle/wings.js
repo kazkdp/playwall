@@ -14,8 +14,8 @@ const shallow=[
 // shoulder always separates the two lanes, including on the return.
 const figures=[bank,
   [[0,.25,0],[.84,.32,.48],[1,.08,1],[.42,-.32,.73],[0,-.28,0]],
-  [[0,-.33,0],[.52,.04,.43],[1,.32,1],[.92,-.21,.62],[0,.24,0]],
-  [[0,.28,0],[1,-.12,.33],[.55,-.36,1],[.36,.21,.67],[0,-.27,0]],
+  [[0,-.34,0],[.78,-.35,.53],[1,-.12,1],[.66,.28,.80],[0,.30,0]],
+  [[0,.34,0],[.78,.35,.53],[1,.12,1],[.66,-.28,.80],[0,-.30,0]],
 ];
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 const margin=.265;
@@ -92,7 +92,7 @@ function lane(sign,figure=0){
 // for the run and let the caller exclude this attempt from records.
 export function plannedWings(w,h,glass,route){
   const choices=figures.map((_,i)=>[lane(-1,i),lane(1,i)]);
-  const anchor=new Vector3(), plans=[];
+  const anchor=new Vector3(), plans=[],sides=[];
   let locked=false, revision=0;
   function fit(eye,area){
     anchor.copy(eye);
@@ -109,10 +109,14 @@ export function plannedWings(w,h,glass,route){
       const first=pair[side],second=pair[1-side];
       plans[i]=first.plan(eye,area,w,h,glass)?first:
         second.plan(eye,area,w,h,glass)?second:null;
+      // A later obstacle retires the room lane. Never mirror the active
+      // sky gate across Pip when a locked scan changes underneath it.
+      sides[i]=plans[i]?.sign;
     }
   }
   return {anchor,fit,lock:value=>{locked=value;revision=0;},
     get revision(){return revision;},
+    side:row=>sides[row.bank],
     point:row=>plans[row.leg]?.points[row.wing]};
 }
 

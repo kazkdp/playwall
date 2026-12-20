@@ -2,6 +2,7 @@ import { Group, Matrix4, Vector3 } from '@iwsdk/core';
 import { createFlight } from './flight.js';
 import { flightOptions } from './race.js';
 import { dashboard } from './dashboard.js';
+import { timeAward } from './award.js';
 import { makePip } from './pip.js';
 import { skyWorld } from './sky.js';
 import { magic } from './magic.js';
@@ -27,6 +28,7 @@ export default {
     const flight = createFlight(PW, PH, Math.random, {glass,league:true,storage,
       ...flightOptions(globalThis.location?.search)});
     const display=dashboard(root,PW,PH,glass);
+    const reward=timeAward(root,uniforms);
     uniforms.corridor={value:flight.state.rush.axis};
     const sky = skyWorld(root,PW,PH,glass,uniforms);
     const effects = magic(root,uniforms,flight.state.all.length);
@@ -51,6 +53,7 @@ export default {
         uniforms.burst.value=state.rush.burst;
         dt=state.effectStep??dt;
         display(state);
+        reward(state);
         sky(state,dt);
         const spine = pip(state,dt,eye);
         effects.update(state,dt,spine);

@@ -125,54 +125,52 @@ export const routes=16;
 export const flightPace=.75;
 export const exitDistance=1.38;
 const opening={x:0,y:0,z:-.30,radius:.136};
-const sweeps=[
-  // Dive left, climb the tree, crest above the orchard, bank down.
-  [[.35,-.14,-.84],[-.66,-.61,-.59],[-.63,.55,-.79],
-    [.075,.66,-.97],[.69,.02,-.76],[.04,-.61,-.48]],
-  // Climb past the falls, drop down their face and cross the pool.
-  [[-.36,.12,-.86],[.66,.62,-.97],[.68,-.55,-.81],
-    [-.08,-.65,-.66],[-.69,.11,-.78],[-.03,.65,-.49]],
-  // High approach, left drop, long diagonal climb between the kilns.
-  [[.35,.15,-.84],[-.67,.54,-.96],[-.53,-.62,-.77],
-    [.42,-.54,-.57],[.62,.56,-.84],[-.12,.48,-.52]],
-  // Skim right, lift over the bay, then dive into the left turn.
-  [[-.36,-.14,-.87],[.69,-.51,-.71],[.22,.64,-.96],
-    [-.57,.51,-.78],[-.68,-.62,-.61],[.05,-.46,-.46]],
-];
-// Continue in a second sweeping arc when the scanned banks are blocked.
-const skyBank=[[.65,.10,-.69],[.11,.66,-.92],[-.62,.38,-.76],
-  [-.58,-.65,-.61],[.41,-.47,-.58]];
+// A single bank has a low entry, two climbing gates, a crest and a
+// descending exit. Sample it in steering space first. The last two
+// gates already carry the hand out towards the chosen shoulder.
+const orchard=[[-.724,-.59],[-.61,.43],[.02,.66],[.66,.43],[.64,-.63]];
+const gorge=[[-.69,-.64],[-.59,.49],[.035,.66],[.69,.41],[.57,-.64]];
+const kilns=[[-.70,-.59],[-.67,.44],[-.05,.66],[.59,.43],[.68,-.62]];
+const sound=[[-.68,-.66],[-.58,.48],[.04,.65],[.68,.43],[.61,-.64]];
+const sweeps=[orchard,gorge,kilns,sound];
+// The first push dives away from the pane. Out of a stream the second
+// gate carries on into the distance, then the bank rolls back towards us.
+const diveDepth=[-.57,-.88,-.97,-.87,-.61];
+const returnDepth=[-.97,-.86,-.94,-.70,-.51];
+// A closed shoulder gets a continuous return around the other half
+// of the sky, keeping the same entry and homeward direction.
+const skyBank=[[.57,.48,-.29],[-.11,.62,-.42],[-.71,.01,-.65],
+  [-.18,-.64,-.84],[.52,-.45,-.91]];
 export function course(seed=0){
   const deck=[];
-  let launchBend;
-  function route(i){return i===0?opening:i===1?launchBend:deck[i%deck.length];}
+  let first;
+  function route(i){return i===0?opening:i===1?first:deck[i%deck.length];}
   route.seed=seed;
   route.world=lap=>(seed+lap)%4;
   for(let leg=0;leg<4;leg++){
     const sky=route.world(leg), variation=seed?(seed*5+leg*3)%16:0;
-    const mirror=variation&8?-1:1;
-    const side=(sky%2?-1:1)*mirror;
-    const points=sweeps[sky];
-    for(let j=0;j<6;j++){
-      let [x,y,z]=points[j];
-      // Vary the bank, depth and apex without collapsing adjacent
-      // projected centres into a straight double on any route.
-      if(variation&1)y=-y;
-      if(variation&2 && j>=2 && j<5)z=-1.54-z;
-      if(variation&4 && (j===3 || j===5))z+=z<-.78?.09:-.09;
-      const row={x:x*mirror,y,z,radius:j===0?.125:.116,cut:j===3};
-      if(j===1){
-        if(!leg)launchBend={...row};
-        row.z=-.97;
+    const side=(sky%2?-1:1)*(variation&8?-1:1);
+    const lift=(sky===1 || sky===2?-1:1)*(variation&1?-1:1);
+    const figure=(lift<0?1:0)+(variation&4?2:0);
+    const depths=leg?returnDepth:diveDepth;
+    deck.push({x:.13*side,y:-.69*lift,z:-.84,radius:.127,bank:leg,side});
+    sweeps[sky].forEach(([x,y],j)=>{
+      const offset=(variation&2) && j>0 && j<4 ? .052 : 0;
+      const row={x:x*side,y:y*lift,z:depths[j]+offset,radius:.116,
+        bank:leg,side,cut:j===2};
+      if(!j){
+        if(!leg)first={...row};
+        row.x=-.55*side;
+        row.z=returnDepth[0];
       }
       deck.push(row);
-    }
-    const figure=(sky+Math.floor(seed/4))%4;
-    const up=deck.at(-1).y<0?1:-1;
+    });
     skyBank.forEach(([x,y,z],wing)=>deck.push({
-      x:x*side,y:y*up,z,radius:.116,wing,side,leg,figure,
+      x:x*side,y:y*lift,z,radius:.116,wing,side,leg,figure,
     }));
-    deck.push({x:-.70*side,y:.56*up,z:-.47,radius:.124},inlet);
+    // Leave the room on the same side as the bank. One last, long
+    // diagonal drops into the central checkpoint.
+    deck.push({x:.66*side,y:.61*lift,z:-.49,radius:.124,bank:leg,side,home:true},inlet);
   }
   return route;
 }
