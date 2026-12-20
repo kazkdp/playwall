@@ -350,13 +350,13 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit, touchOn
       const t = Math.min(1, j.timer / .47);
       const u = t*t*(3-2*t);
       j.x = j.fromX + (j.slot - j.fromX)*u;
-      j.z = j.fromZ + (-.66 - j.fromZ)*u;
-      j.y = j.fromY + (.036 - j.fromY)*t + 1.1*t*(1-t);
-      j.heading *= Math.exp(-14*dt);
-      j.size = j.target = j.base + (.124 - j.base)*u;
+      j.z = j.fromZ + (tray.z - j.fromZ)*u;
+      j.y = j.fromY + (tray.seatY - j.fromY)*t + 1.75*t*(1-t);
+      j.heading += (Math.atan2(-j.slot, .8-tray.z) - j.heading) * (1-Math.exp(-14*dt));
+      j.size = j.target = j.base + (.146 - j.base)*u;
       if (t === 1) knockOut(j, false);
     } else if (j.mode === 'home') {
-      j.y = .036 + (party > 0 ? .072 * Math.abs(Math.sin(party * 8)) : 0);
+      j.y = tray.seatY + (party > 0 ? .072 * Math.abs(Math.sin(party * 8)) : 0);
     } else if (j.mode === 'dazed') {
       // Out: a dizzy wobble, then it melts into a puddle and is gone.
       j.melt = Math.min(1, Math.max(0, (j.timer - .35) / (OUT_TIME - .35)));
@@ -640,7 +640,7 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit, touchOn
       if (touchOnly) {
         arrival += dt;
         party = Math.max(0, party - dt);
-        bounce = tray.update(arrival, intro && state.perched && arrival > .55);
+        bounce = intro && state.perched && arrival > .55 ? Math.max(0, Math.sin((arrival-.55)*8)) : 0;
       }
       poke -= dt; hitchCool -= dt; splatCool -= dt;
       hatArc = Math.max(0, hatArc - dt * .9);

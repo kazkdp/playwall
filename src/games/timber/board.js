@@ -1,11 +1,10 @@
+import { tricks } from './feats.js';
 import { names } from './crew.js';
 import * as T from 'three';
 import { gloss, pool, PAT } from './art.js';
 
-// The level board: a candy plaque on the frame's top-left corner shows the
-// level number, this level's three stars and the total. It is redrawn only
-// when something changes. At a win, three big stars pop up inside the portal.
-const W = 512, H = 256;
+// Keep the score inside the portal and within reach of the two signs.
+const W = 720, H = 256;
 const GOLD = 0xffc93a, DULL = 0x6b5a8e;
 
 function surface() {
@@ -17,7 +16,7 @@ function surface() {
   return typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(W, H) : null;
 }
 
-function star(ctx, x, y, r, fill) {
+export function star(ctx, x, y, r, fill) {
   ctx.beginPath();
   for (let i = 0; i < 10; i++) {
     const a = -Math.PI / 2 + i * Math.PI / 5, k = i % 2 ? r * .46 : r;
@@ -41,16 +40,15 @@ function starShape() {
   return s;
 }
 
-export function board(root, PW, PH, mood, glass) {
+export function board(root, PW, PH, mood, glass, restY = 0) {
   const canvas = surface(), ctx = canvas?.getContext('2d') ?? null;
   const texture = canvas ? new T.CanvasTexture(canvas) : null;
   if (texture) texture.colorSpace = T.SRGBColorSpace;
-  const plate = new T.Mesh(new T.PlaneGeometry(.26, .13),
+  const plate = new T.Mesh(new T.PlaneGeometry(.294, .1045),
     new T.MeshBasicMaterial({ map: texture, color: texture ? 0xffffff : 0xff8ad8, transparent: true, depthWrite: false }));
   plate.name = 'LevelBoard';
-  // Bolted above the portal's top-left corner, on the room side.
-  plate.position.set(-PW * .5 + .15, PH * .5 + .085, .02);
-  plate.renderOrder = 5;
+  plate.position.set(0, Math.min(PH*.5-.068, restY+.52), PH > 1 ? .16 : .112);
+  plate.renderOrder = 989;
   root.add(plate);
 
   const geo = new T.ExtrudeGeometry(starShape(), { depth: .32, bevelEnabled: true, bevelSize: .12,
@@ -60,74 +58,58 @@ export function board(root, PW, PH, mood, glass) {
   const y = PH * .5 - .24, z = -.42, gap = Math.min(.2, PW * .2);
 
   let level = -1, lit = -1, total = -1, show = -1, earned = 0;
-  let count = -1, remaining = -1, lastName, lastFresh;
-  function draw(n, k, sum, name, par, swings, standing, fresh = 0, challenge = false) {
-    if (n === level && k === lit && sum === total && count === swings && remaining === standing && lastName === name && lastFresh === fresh) return;
-    lastName = name; lastFresh = fresh;
+  let count = -1, remaining = -1, lastName, lastFresh, lastMode;
+  function draw(n, k, sum, name, par, swings, standing, fresh = 0, mode = 'tour') {
+    if (n === level && k === lit && sum === total && count === swings && remaining === standing &&
+        lastName === name && lastFresh === fresh && mode === lastMode) return;
+    lastName = name; lastFresh = fresh; lastMode = mode;
     level = n; lit = k; total = sum; count = swings; remaining = standing;
     if (!ctx) return;
     ctx.clearRect(0, 0, W, H);
     const g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, name ? '#753fae' : '#ff9ee0');
-    g.addColorStop(1, name ? '#401858' : '#c86bff');
+    g.addColorStop(0, '#783273');
+    g.addColorStop(1, '#38154e');
     ctx.fillStyle = g;
     ctx.beginPath();
     if (ctx.roundRect) ctx.roundRect(8, 8, W - 16, H - 16, 56);
     else ctx.rect(8, 8, W - 16, H - 16);
     ctx.fill();
     ctx.lineWidth = 10;
-    ctx.strokeStyle = '#fff6fb';
+    ctx.strokeStyle = '#fff6df';
     ctx.stroke();
-    ctx.fillStyle = '#ffffff';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    if (name) {
-      ctx.textAlign = 'left';
-      ctx.font = '900 41px sans-serif';
-      ctx.fillStyle = '#ffe39a';
-      ctx.fillText((challenge ? 'ROUND ' : 'LEVEL ') + (n + 1), 37, 49, 234);
-      star(ctx, 358, 46, 24, '#ffcb29');
-      ctx.fillText(String(sum), 388, 49, 92);
+    function label(value, x, y, size, width, color = '#fff') {
+      ctx.fillStyle = color;
       ctx.textAlign = 'center';
-      ctx.font = '900 55px sans-serif';
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText(fresh ? names.filter((_,i) => fresh & (1<<i)).join(' + ') + ' joined!' : name, W / 2, 119, 457);
-      if (!k) {
-        // The remaining faces and swing goal are visible before the hit.
-        for (let i = 0; i < standing; i++) {
-          const x = 116 + (i - (standing - 1) / 2) * 58;
-          ctx.beginPath();
-          ctx.ellipse(x, 196, 24, 25, 0, 0, Math.PI * 2);
-          ctx.fillStyle = '#66f5e6';
-          ctx.fill();
-          ctx.fillStyle = '#32124b';
-          ctx.beginPath();
-          ctx.ellipse(x - 8, 195, 4, 6, 0, 0, Math.PI * 2);
-          ctx.ellipse(x + 8, 195, 4, 6, 0, 0, Math.PI * 2);
-          ctx.fill();
-        }
-        ctx.fillStyle = '#fff4c1';
-        ctx.font = 'bold 36px sans-serif';
-        ctx.fillText((challenge ? 'MAX ' : 'PAR ') + par, 272, 198, 112);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillText('SWINGS ' + swings, 406, 198, 147);
-      }
-    } else {
-      ctx.font = 'bold 92px sans-serif';
-      ctx.fillText('LEVEL ' + (n + 1), W * .5, 82);
-      ctx.font = 'bold 64px sans-serif';
-      star(ctx, 362, 186, 26, '#ffd23a');
-      ctx.textAlign = 'left';
-      ctx.fillText(String(sum), 396, 190);
+      ctx.textBaseline = 'middle';
+      ctx.font = '900 '+size+'px sans-serif';
+      ctx.fillText(value, x, y, width);
     }
+    const party = mode === 'party';
+    const title = mode === 'replay' ? 'REPLAY' : party ? 'PARTY' : 'LEVEL';
+    label(title+' '+(n+1), 140, 58, 45, 208, '#ffe092');
+    if (party) label(sum+' saved', 555, 58, 46, 240, '#85ffe4');
+    else {
+      star(ctx, 539, 55, 29, '#ffcb29');
+      label(sum, 622, 58, 51, 100, '#ffe092');
+    }
+    const joined = fresh && names.filter((_,i) => fresh & (1<<i)).join(' + ');
+    const hint = mode === 'replay' && !k && tricks[n];
+    label(hint || (joined ? joined+' joined!' : name || 'Snack Smash'), W/2, 128, hint ? 45 : 60, 634);
     if (k || !name) {
-      for (let i = 0; i < 3; i++) star(ctx, (name ? 184 : 120) + i * 72,
-        name ? 195 : 186, 32, i < k ? '#ffd23a' : '#8a6fb0');
+      for (let i = 0; i < 3; i++) star(ctx,W/2+(i-1)*84,199,33,i<k ? '#ffd23a' : '#8a6fb0');
+    } else {
+      label(standing+' left', 136, 204, 43, 180, '#85ffe4');
+      if (party) label(swings+' swings', 505, 204, 42, 300);
+      else {
+        label('Par '+par, 337, 204, 43, 158, '#ffe092');
+        label(swings+' swings', 552, 204, 43, 230);
+      }
     }
     texture.needsUpdate = true;
   }
 
   return {
+    position: plate.position,
     draw,
     // Pop the three big stars, `earned` of them gold.
     win(k) { earned = k; show = 0; },

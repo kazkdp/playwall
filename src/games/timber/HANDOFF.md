@@ -3,14 +3,14 @@
 ## Current game
 - Hub order 171, folder timber. game.js opens playground.js by default. Touch the brass ball to swing.
   Both passes hit. Unlimited story swings. No grip, charge, aiming action, timer or failure state.
-- Free every jelly. cast.js handles fall, glass slide, edge recovery and party tray. Free riders
-  cannot re-perch or intercept another stroke. Score locks on release. Rescue counts at the tray.
+- Free every jelly. cast.js handles fall, glass slide, edge recovery and cake stand. Free riders
+  cannot re-perch or intercept another stroke. Score locks on release. Rescue counts at the stand.
 - Bumbo, Wiggle and Pip share three animation slots with Soufflé the blue whale, Rosie the
   rabbit and Sprout the axolotl. guests.js builds three separate bodies with appendages.
   jellies/sugar.js animates them with the original expressions. Keep character IDs 0–5 stable.
 - pastry.js and glaze.js make the food. bites.js also uses macarons, banana sundaes, citrus
   slices, cream rolls, jam, brownies, custard and sandwich cookies within existing hit volumes.
-- stage.js and art.js batch the bakery landscape, counter and sky. crew.js makes the rescue tray.
+- stage.js and art.js batch the bakery landscape, counter and sky. crew.js builds the cake stand.
   mess.js pools ballistic sauce trails in the effects.js droplet stream. food.js bounds shadows,
   growing splats and sliding glass marks. smash.js tumbles biscuit chips and round wedges.
 - bites.js builds 11 layouts plus mirrors and 3 party remixes plus mirrors. First Bite and The Last
@@ -22,12 +22,11 @@
 - feats.js observes actual events. Each clear earns one star, par and the signature trick each add
   another. album.js combines achievements across clears and mirrors. progress.js keeps local
   playwall.timber.touch.v1, including old level, best and tourStart. Replays never rewind progress.
-- menu.js uses the same SDK tip samples as the ball. Tap the left tab for levels, Show me or
-  Friends. The right retry button is available after a swing. Demonstrations use a fixed 90 Hz
-  sample of a gentle stroke without writing progress. Ignoring the controls advances the story.
-- The boss ends at the party screen. Relaunch goes straight to the saved level. cup.js runs three optional
-  boards with three swings each, daily local rotation and two-player pass-and-play. Rank rescues,
-  then completed tricks, then fewer swings. No accounts, online scores or daily penalties.
+- board.js places the score inside the glass. trail.js adds two fingertip signs at rest.
+  Map opens the 11-stop star path. Tap a stop to play or replay, or Close to keep playing.
+  Replays show the trick goal and return to the saved level. The boss rolls into the next lap.
+- Party switches to unlimited free play from level one. Remixes alternate with larger towers
+  across both laps. Count rescues locally until Story returns to the save. No forced menus.
 
 ## Contracts
 - create({ campaign: true }) retains the grab regression baseline and separate playwall.timber.v2.
@@ -37,16 +36,19 @@
   for depth-tested passthrough cutouts before the SDK outlines. No per-game tracking session.
 - Stencil bit 0x80, ref 128, mask at renderOrder −90. Room parts unstenciled, clipped at z=0.
 - Warm materials before visibility. Preallocate simulation state. Start audio on first update.
-- Before the first update, pose the ball and chain and hide JamStar, Replay and PartyBook.
+- Before the first update, pose the ball and chain and hide JamStar and StarMap.
   JamStar is under 10 cm across including its pulse. Keep it on an intact support behind the glass.
-  Each fingertip must enter a menu control from outside, including when tracking resumes.
+  Each fingertip must enter a sign or map stop from outside, including when tracking resumes.
+- Keep the stand and seated jellies entirely left of -ball.limit - RADIUS. crew.js supplies
+  seat height, horizontal slot and depth to the rescue arc in cast.js.
 
 ## Verification
-- Startup fix passed 76 game tests, 274 repository tests and production build. IWER Quest 3
-  launched from the hub, confirmed a hidden hint, pushed once, hit, returned and opened Levels.
-- A simulated 30-minute run on three widths cleared 215 stages with face clearance. Peak 26 visible
-  meshes. The largest sampled WebGL frame was Maple Mountains at about 170k triangles per view.
+- 76 game and 278 repository tests passed. Production build passed. IWER Quest 3 launched
+  from the hub, pushed once, hit, returned, advanced, opened Map, replayed, switched to Party
+  and returned to Story. WebGL checks on short, narrow and tall walls passed.
+- Simulated 30 minutes of Party across three widths. 175 boards cleared, 511 rescued, peak
+  27 visible meshes. Checked face clearance and seated jelly clearance throughout.
 
 ## Next
-- Check cold launch on physical Quest, then Maple Mountains, soda spray and the King of Cake collapse.
-- Observe first-time players for hand visibility, rescue comprehension and voluntary replay.
+- Check reach, score readability and rescued jelly visibility on physical Quest.
+- Observe first-time players for rescue comprehension and voluntary replay.

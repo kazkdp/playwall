@@ -14,7 +14,10 @@ export function album(record, start, stages) {
   for (let i = 0; i < BITES; i++) {
     const { name } = stages[i].design;
     const saved = old?.[name];
-    pages[name] = { mask: valid(saved?.mask) & 7, best: valid(saved?.best) };
+    // Saves predating the album recorded a star count without individual goals.
+    const count = data.best[start+i] || 0;
+    const mask = saved?.mask ?? ((1 << count) - 1);
+    pages[name] = { mask: valid(mask) & 7, best: valid(saved?.best) };
   }
   data.album = pages;
   data.friends = valid(data.friends) & 63;
@@ -28,6 +31,6 @@ export function album(record, start, stages) {
     return data.friends & ~previous;
   }
   return { pages, clear, get friends() { return data.friends; },
-    get complete() { return data.level - start >= BITES; },
+    get total() { let n = 0; for (const name in pages) n += starsFor(pages[name].mask); return n; },
     get unlocked() { return Math.min(BITES, data.level - start + 1); } };
 }

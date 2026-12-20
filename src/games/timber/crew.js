@@ -2,10 +2,21 @@ import { SphereGeometry, TorusGeometry } from 'three';
 import { paint, gloss, mesh, PAT } from './art.js';
 
 export const names = ['Bumbo', 'Wiggle', 'Pip', 'Soufflé', 'Rosie', 'Sprout'];
-// The tray hugs the front lip, below the ball's path. Its slots keep
-// rescued friends out of the way of the remaining low supports.
+// A separate cake stand beyond the left edge of the counter. Set it
+// farther back for narrow openings so all three seats remain in view.
 export function partyTray(root, half, floor, glass, mood) {
-  const a = paint(), width = Math.min(.55, half * 1.78);
+  const a = paint(), width = .6, height = Math.min(.43, half);
+  const x = -half-.425, z = -Math.max(1.08, .79/half);
+  // Stem, foot and fluted collar reach down to the frosting meadow.
+  const stem = height+.55;
+  a.state.pattern = PAT.marble;
+  a.drum(0xffdbe0,0,-stem/2,0,.115,stem,.115);
+  a.drum(0xf03e6c,0,-stem+.05,0,.44,.107,.44);
+  a.drum(0xfff8de,0,-stem+.14,0,.28,.09,.28);
+  a.drum(0xfff8de,0,-.05,0,.28,.085,.19);
+  for (let i=0; i<5; i++) {
+    a.drum(i%2 ? 0xfff1c5 : 0xff6281,0,-.17-i*(stem-.46)/4,0,.14,.063,.14);
+  }
   a.state.pattern = PAT.gold;
   a.soft(0xffae1c, 0,.014,0, width,.028,.205);
   a.state.pattern = PAT.plain;
@@ -30,13 +41,9 @@ export function partyTray(root, half, floor, glass, mood) {
   }
   const tray = mesh(root, a.geometry(), gloss(mood, glass));
   tray.name = 'PartyTray';
-  tray.position.set(-Math.min(.33, half - width*.55), floor, -.66);
+  tray.position.set(x, floor+height, z);
   return {
+    z, seatY: height+.038,
     slot(i, count) { return tray.position.x + (i - (count - 1)/2) * width / 3 * (count===2 ? 2 : 1); },
-    update(age, intro) {
-      const pulse = intro ? Math.max(0, Math.sin((age - .55)*8)) : 0;
-      tray.position.y = floor + .035 * pulse;
-      return pulse;
-    },
   };
 }

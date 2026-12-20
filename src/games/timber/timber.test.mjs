@@ -1305,20 +1305,20 @@ test('the launcher can show the game before its first update and a parked finger
   badge.geometry.computeBoundingBox();
   const { min, max } = badge.geometry.boundingBox;
   assert.ok(!badge.visible && max.x - min.x < .1);
-  assert.ok(!group.getObjectByName('PartyBook').visible && !group.getObjectByName('Replay').visible);
+  assert.ok(!group.getObjectByName('StarMap').visible && !group.getObjectByName('Replay'));
   assert.ok(ball.visible && ball.position.z === s.ball.z && ball.position.y === s.ball.y);
-  const tab = group.getObjectByName('SnackMenu').position;
+  const tab = group.getObjectByName('MapSign').position;
   const tip = { id:'left', x:tab.x, y:tab.y, d:tab.z };
   for (let i = 0; i < 90; i++) pod.update(1/90,0,[tip]);
-  assert.equal(s.page,'');
+  assert.ok(!s.mapOpen);
   assert.equal(s.ball.swingsOnFortress,0);
   wait(290);
   assert.ok(badge.visible && badge.position.z < -.55 && (max.x-min.x)*badge.scale.x < .1);
-  press(pod,s,tab.x,.22);
-  assert.equal(s.page,'levels');
+  tap(pod, tab);
+  assert.ok(s.mapOpen);
   assert.ok(!badge.visible && !s.hint);
-  press(pod,s,-.17,.29);
-  assert.equal(s.page,'');
+  tap(pod, tab);
+  assert.ok(!s.mapOpen);
   wait(95);
   assert.ok(!badge.visible);
   push();
@@ -1438,12 +1438,12 @@ test('the whole tour advances with real hits and the boss pin releases its conne
     for (let i = 0; i < 530 && s.level === n; i++) wait(1);
     assert.equal(s.level, n + 1);
   }
-  assert.equal(s.page,'party');
+  assert.ok(!s.mapOpen && s.mode === 'tour' && !s.won);
   pod.dispose();
   assert.equal(storage.getItem('playwall.timber.v2'), null);
   const resumed = await touchTour(1.4, 1.8, storage);
   resumed.wait(120);
-  assert.equal(resumed.s.page,'');
+  assert.ok(!resumed.s.mapOpen);
   assert.equal(resumed.s.level, BITES);
   assert.ok(resumed.s.blocks[0].x < 0);
   resumed.push();
@@ -1622,95 +1622,80 @@ test('replays combine independent awards, keep the best swing count and never re
   assert.equal(saved.friends, (1 << 3) | (1 << 1));
 });
 
-test('local challenges keep daily bests separate and pass the same boards to the second player', async () => {
-  const { cup, compare } = await import('./cup.js');
-  const record = progress(memoryStorage()), game = cup(record);
-  const date = new Date(2026, 1, 1);
-  game.start('daily', date);
-  const first = game.order.slice();
-  for (let i = 0; i < 3; i++) game.finish(3, i < 2, 3);
-  assert.deepEqual(game.best.daily, { saved: 9, tricks: 2, swings: 9 });
-  game.start('daily', date);
-  assert.deepEqual(game.order, first);
-  for (let i = 0; i < 3; i++) game.finish(2, true, 3);
-  assert.equal(game.best.daily.saved, 9);
-  game.start('daily', new Date(2026, 1, 2));
-  assert.notDeepEqual(game.order, first);
-  assert.equal(game.best.daily, null);
-  game.start('family');
-  const order = game.order.slice();
-  for (let p = 0; p < 2; p++) {
-    assert.deepEqual(game.order, order);
-    assert.equal(game.player, p);
-    for (let i = 0; i < 3; i++)
-      assert.equal(game.finish(3, p === 1, p+1), i < 2 ? 'next' : p ? 'results' : 'pass');
-  }
-  assert.ok(compare(...game.scores) < 0);
-  assert.equal(record.data.level, 0);
-});
-
-function press(pod, s, x, above) {
-  const tip = { id:'left', x, y:s.ball.restY+above, d:.14 };
-  pod.update(1/90,0,[{ ...tip, d:.24 }]);
+function tap(pod, position, dx=0, dy=0) {
+  const tip = { id:'left', x:position.x+dx, y:position.y+dy, d:position.z };
+  pod.update(1/90,0,[{ ...tip, d:tip.d+.11 }]);
   for (let i = 0; i < 8; i++) pod.update(1/90,0,[tip]);
   pod.update(1/90,0);
 }
 
-test('a tapped demo cannot award a clear, then retry preserves the next unlocked layout', async () => {
-  const store = memoryStorage();
-  const { pod, s, wait, push } = await touchTour(1.4, 1.8, store);
-  wait(120);
-  press(pod,s,-.42,.22);
-  assert.equal(s.page,'levels');
-  press(pod,s,0,.29);
-  assert.equal(s.mode,'demo');
-  wait(325);
-  assert.ok(s.won && s.trick && !s.friends);
-  wait(160);
-  assert.equal(s.mode,'tour');
-  assert.equal(s.ball.swingsOnFortress,0);
-  push();
-  while (s.ball.phase !== 'rest' && s.level === 0) wait(1);
-  press(pod,s,.42,.22);
-  assert.equal(s.mode,'replay');
-  assert.ok(!s.won && s.level === 0);
-  wait(120);
-  push();
-  wait(250);
-  assert.equal(s.page,'levels');
-  pod.dispose();
-  const saved = JSON.parse(store.getItem('playwall.timber.touch.v1'));
-  assert.equal(saved.level,1);
-  assert.equal(saved.friends,4);
-});
-
-test('the levels menu still opens bonus rounds on relaunch with a safe route back to story', async () => {
+test('the map pauses, ignores locked stops, replays a level and returns to the saved one with better stars', async () => {
   const store = memoryStorage(), key = 'playwall.timber.touch.v1';
-  store.setItem(key,JSON.stringify({ level:BITES, tourStart:0, best:Array(BITES).fill(2) }));
-  const { pod,s,wait,push } = await touchTour(1.4,1.8,store);
-  wait(2);
-  assert.equal(s.page,'');
-  press(pod,s,-.42,.22);
-  assert.equal(s.page,'levels');
-  press(pod,s,-.13,.21);
-  assert.equal(s.page,'cups');
-  press(pod,s,-.12,.4);
-  assert.equal(s.mode,'bonus');
-  for (let i = 0; i < 3; i++) {
-    assert.equal(s.level,i);
-    wait(110);
-    for (let k = 0; k < 3 && !s.won; k++) push();
-    assert.ok(s.won && s.ball.swingsOnFortress <= 3);
-    wait(220);
-  }
-  assert.equal(s.page,'results');
-  press(pod,s,.12,.22);
-  assert.equal(s.mode,'tour');
-  assert.equal(s.level,BITES);
+  store.setItem(key,JSON.stringify({ level:2, tourStart:0, best:[1,2] }));
+  const { group,pod,s,wait,push } = await touchTour(1.4,1.8,store);
+  wait(110);
+  const sign = group.getObjectByName('MapSign'), map = group.getObjectByName('StarMap');
+  tap(pod,sign.position);
+  assert.ok(s.mapOpen && map.visible);
+  tap(pod,map.position,.195,.0975);
+  assert.ok(s.mapOpen && s.level===2);
+  tap(pod,map.position,-.195,.0975);
+  assert.ok(!s.mapOpen && s.level===0 && s.mode==='replay');
+  wait(110);
+  push();
+  assert.equal(s.stars,3);
+  wait(230);
+  assert.ok(!s.mapOpen && s.mode==='tour' && s.level===2);
   pod.dispose();
   const data = JSON.parse(store.getItem(key));
-  assert.ok(data.cup.bonus.saved > 0 && data.level === BITES);
-  assert.deepEqual(data.best,Array(BITES).fill(2));
+  assert.deepEqual(data.best,[3,2]);
+  assert.equal(data.level,2);
+  assert.equal(data.album['First Bite'].mask,7);
+  assert.equal(data.album['The Last Straw'].mask,3);
+});
+
+test('Party has no swing cap, counts rescues across boards and leaves the story untouched', async () => {
+  const store = memoryStorage(), key = 'playwall.timber.touch.v1';
+  const { group,pod,s,wait,push } = await touchTour(1.4,1.8,store);
+  const sign = group.getObjectByName('PartySign');
+  wait(90);
+  tap(pod,sign.position);
+  assert.equal(s.mode,'party');
+  wait(110);
+  assert.equal(s.standing,3);
+  s.ball.swingsOnFortress=3;
+  for(let i=0;i<12 && !s.won;i++) push();
+  assert.ok(s.ball.swingsOnFortress>3 && s.won);
+  wait(240);
+  assert.ok(s.mode==='party' && s.level===1 && s.rescued===3 && !s.mapOpen);
+  tap(pod,sign.position);
+  assert.ok(s.mode==='tour' && s.level===0 && !s.friends && !s.mapOpen);
+  pod.dispose();
+  assert.equal(store.getItem(key),null);
+});
+
+test('the score and signs stay within the wall and every rescued jelly clears the entire swing', async () => {
+  const { Box3 } = await import('three');
+  for(const [width,height] of [[.6,.66],[1.4,.66],[2.8,2.4]]) {
+    const { group,pod,s,wait } = await touchTour(width,height);
+    s.play(6);
+    wait(110);
+    for(const name of ['LevelBoard','MapSign','PartySign','StarMap']) {
+      const box = new Box3().setFromObject(group.getObjectByName(name));
+      assert.ok(box.max.y<height/2 && box.min.y>-height/2 && box.min.x>-width/2 && box.max.x<width/2,name);
+    }
+    const stand = new Box3().setFromObject(group.getObjectByName('PartyTray'));
+    assert.ok(stand.max.x < -s.ball.limit - RADIUS);
+    for (const j of s.cast.heroes) j.perch.awake = true;
+    for(let i=0;i<300 && !s.won;i++) wait(1);
+    assert.ok(s.won);
+    for (const j of s.cast.heroes) {
+      assert.equal(j.mode,'home');
+      near(j.z,group.getObjectByName('PartyTray').position.z);
+      assert.ok(j.x+j.size < -s.ball.limit-RADIUS);
+    }
+    pod.dispose();
+  }
 });
 
 test('each optional trick is reachable with an ordinary stroke on both laps and three widths', async () => {

@@ -4,8 +4,7 @@ import { collapse, FIZZ } from './collapse.js';
 import { HOME, RADIUS, flightY, protect, spin } from './pendulum.js';
 import { disposeArt } from './art.js';
 import { album } from './album.js';
-import { cup } from './cup.js';
-import { menu } from './menu.js';
+import { trail } from './trail.js';
 import { BITES, bite, partyBite } from './bites.js';
 import { button, crumbs } from './smash.js';
 import { jellies } from './cast.js';
@@ -20,7 +19,7 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
   // their level counter or reassigning any previously earned stars.
   const start = record.data.tourStart ?? Math.max(0, record.data.level - 1);
   record.data.tourStart = start;
-  const plaque = board(root, PW, PH, mood, glass);
+  const plaque = board(root, PW, PH, mood, glass, p.restY);
   const badge = button(root, mood, glass), fragments = crumbs(root, mood, glass, floor, half);
   const cast = jellies(root, { PW, floor, glass, mood, audio, fx, emit: jellyEvent, touchOnly: true });
   const prev = new Vector3(), target = new Vector3();
@@ -35,12 +34,6 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
     rig.tick(2);
     p.flash = .16 + Math.min(.35, power * .11);
   });
-  const book = menu(root, PW, p, choose);
-  const warmMaterials = [cutout.material];
-  root.traverse(o => {
-    if (o.material && !warmMaterials.includes(o.material)) warmMaterials.push(o.material);
-  });
-
   // Precompute both laps and their support graphs off the hot path.
   function prepare(design) {
     const graph = collapse(design.blocks, half, floor, event);
@@ -49,26 +42,27 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
   }
   const stages = Array.from({length: BITES*2}, (_,i) => prepare(bite(i,PW,floor)));
   const bonus = Array.from({length: 6}, (_,i) => prepare(partyBite(i%3,i>=3,PW,floor)));
-  const log = album(record, start, stages), run = cup(record);
-  const model = { album:log, stages, cup:run, index:0, mode:'tour' };
-  const empty = [], demoPalm = { x:0, y:p.restY, z:0 }, demoHands = [{ id:'right', hand:true, shape:{palm:demoPalm} }];
-  // Reproduce a short, gentle stroke at a fixed sample rate so a
-  // demonstration does not depend on headset refresh or frame pacing.
-  const span = Math.min(PW,1.48);
-  const demoStroke = [0, .055 + .17*span, 0, 0, .08 + .14*span,
-    -.06 - .224*span, -.2, .1 + .155*span, 0, 0, .16 + .07*span];
-  let demoFrame = 0;
-  let challenge = false, outcome = '', settle = 0, label = '', fresh = 0;
+  const log = album(record, start, stages);
+  const signs = trail(root, PW, plaque.position, log, stages);
+  const empty = [], warmMaterials = [cutout.material];
+  root.traverse(o => {
+    if (o.material && !warmMaterials.includes(o.material)) warmMaterials.push(o.material);
+  });
+
+  // Interleave the party remixes with the bigger towers, then switch sides.
+  // They use the same prebuilt graphs, but never write to the story album.
+  const party = [];
+  for (const offset of [0, BITES]) {
+    const side = offset ? 3 : 0;
+    party.push(bonus[side], stages[offset+4], bonus[side+1], stages[offset+5],
+      bonus[side+2], ...stages.slice(offset+6, offset+BITES));
+  }
+  let mode = 'tour', fresh = 0, rescued = 0;
   function begin(index) {
     n = index;
-    const mode = model.mode;
-    challenge = mode === 'family' || mode === 'daily' || mode === 'bonus';
-    const stage = challenge ? bonus[run.order[run.round]] : stages[Math.max(0, n - start) % stages.length];
-    outcome = ''; settle = fresh = 0;
+    const stage = mode === 'party' ? party[n % party.length] : stages[Math.max(0, n - start) % stages.length];
+    fresh = 0;
     info = stage.design; scene = stage.graph; times = stage.drops;
-    model.index = info.index;
-    label = mode === 'demo' ? 'Demo • ' + info.name : challenge ?
-      (mode === 'family' ? 'P'+(run.player+1)+'  ' : '') + info.name : info.name;
     pin = scene.blocks[info.pin];
     lesson = n - start === 0 ? 1 : n - start === 1 ? 2 : 0;
     if (mode !== 'tour' || record.data.lessons & lesson) lesson = 0;
@@ -78,7 +72,7 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
     checked = lane = lastProgress = scoringSwing = 0;
     feat = stage.feat; feat.reset();
     trick = stage.trick;
-    age = earned = demoFrame = 0;
+    age = earned = 0;
     sweet = false; won = -1;
     // A volley can already be travelling out as the next layout appears.
     p.swingsOnFortress = p.phase === 'out' ? 1 : 0;
@@ -91,48 +85,32 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
     plaque.hide();
     if (started) audio.play('level');
   }
-  function load(mode, index) {
-    model.mode = mode;
+  function load(next, index) {
+    mode = next;
+    rescued = 0;
+    signs.reset(mode === 'party');
     p.phase = 'rest';
     p.z = HOME; p.x = p.vx = p.vz = p.spinRate = 0; p.y = p.restY;
     p.hit = p.struckBack = false;
     p.impactCooldown = 0;
     protect(p, eye);
     touch.begin(0,empty,empty);
-    book.show('');
     begin(index);
   }
 
-  function resume() { load('tour', record.data.level); }
-
   function choose(id) {
     audio.play('nudge');
-    switch (id) {
-      case 'prev': case 'next':
-        model.index = (model.index + log.unlocked + (id === 'prev' ? -1 : 1)) % log.unlocked;
-        book.show('levels',model);
-        break;
-      case 'retry': load(won >= 0 ? 'replay' : model.mode,n); break;
-      case 'demo': load('demo',start+model.index); break;
-      case 'play': {
-        const k = start + model.index;
-        load(k === record.data.level ? 'tour' : 'replay', k);
-        break;
-      }
-      case 'bonus': case 'family': case 'daily':
-        run.start(id);
-        load(id,0);
-        break;
-      case 'ready': load('family',0); break;
-      case 'back':
-        if (model.mode !== 'tour' || (info.boss && won >= 0)) resume();
-        else book.show('');
-        break;
-      case 'resume':
-        if (book.page === 'friends') book.show('levels',model);
-        else resume();
-        break;
-      default: book.show(id,model);
+    const saved = record.data.level;
+    if (id === 'map') {
+      if (hintEnd) lesson = 0;
+      signs.toggle((saved - start) % BITES);
+    } else if (id === 'party') {
+      if (mode === 'party') load('tour', saved);
+      else load('party', 0);
+    } else {
+      // The highlighted stop continues the current lap, including mirrors.
+      const k = saved - (saved - start) % BITES + id;
+      load(k === saved ? 'tour' : 'replay', k);
     }
   }
   begin(record.data.level);
@@ -162,6 +140,7 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
   function jellyEvent(type, _j, spill) {
     if (type === 'free') { feat.free(_j); progressMade(); }
     if (type === 'out') {
+      if (mode === 'party') rescued++;
       audio.play('boing', 2);
       fx.ring(spill, .28, 0xff5fa8);
     } else if (type === 'splat') audio.play('gasp');
@@ -344,14 +323,7 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
   function finish() {
     won = 0;
     earned = 1 + Number(scoringSwing <= info.par) + Number(feat.done);
-    if (challenge) {
-      const saved = info.crew.length - cast.state.standing;
-      if (cast.state.standing) earned = 0;
-      outcome = run.finish(saved, feat.done, scoringSwing);
-    } else if (model.mode !== 'demo') {
-      fresh = log.clear(n,info,scoringSwing,feat.done,model.mode === 'tour');
-    }
-    if (!earned) { audio.play('giggle'); return; }
+    if (mode !== 'party') fresh = log.clear(n, info, scoringSwing, feat.done, mode === 'tour');
     cast.celebrate();
     plaque.win(earned);
     fx.celebrate(earned === 3);
@@ -361,8 +333,9 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
   return {
     state: {
       ball: p, floor, chain: rig.chain, cast: cast.state, target,
-      get page() { return book.page; },
-      get mode() { return model.mode; },
+      get mapOpen() { return signs.open; },
+      get mode() { return mode; },
+      get rescued() { return rescued; },
       get friends() { return log.friends; },
       get trick() { return feat.done; },
       get hint() { return badge.visible; },
@@ -389,8 +362,9 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
       }
       track();
       cutout.update();
-      const demo = model.mode === 'demo';
-      if (book.update(dt, tips, !challenge && !demo && p.swingsOnFortress > 0) || book.page) {
+      const action = signs.update(dt, tips, p.phase === 'rest' && won < 0);
+      if (action !== null) choose(action);
+      if (action !== null || signs.open) {
         hideHint();
         touch.begin(0, empty, empty);
         protect(p,eye);
@@ -400,22 +374,9 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
       }
       time += dt;
       age += dt;
-      if (demo) {
-        const end = Math.floor(age*90);
-        demoFrame = Math.max(demoFrame, end - 8);
-        while (demoFrame < end) {
-          const t = (demoFrame++ - 72)/90;
-          demoPalm.z = .52 - .6*t + root.position.z;
-          demoPalm.x = (t-.125)*demoStroke[info.index];
-          touch.begin(1/90,empty,t >= 0 && t < .38 ? demoHands : empty);
-          simulate(1/90);
-        }
-      } else {
-        if (challenge && p.swingsOnFortress >= 3) touch.begin(dt,empty,empty);
-        else touch.begin(dt, tips, hands);
-        help(dt);
-        simulate(Math.min(.08, dt));
-      }
+      touch.begin(dt, tips, hands);
+      help(dt);
+      simulate(Math.min(.08, dt));
       protect(p, eye);
       mood.update(dt);
       audio.update(dt, 0, Math.hypot(p.vx, p.vz), rig.chain.slack);
@@ -433,30 +394,13 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
       // A second touch during the last jelly's glass slide must not cost
       // a star. In touch mode a jelly can never re-perch.
       if (!scoringSwing && !cast.state.perched) scoringSwing = p.swingsOnFortress;
-      if (demo && age >= 4.4) {
-        load(n === record.data.level ? 'tour' : 'replay',n);
-        return;
-      }
       if (won < 0 && !cast.state.standing) finish();
-      if (challenge && won < 0 && p.swingsOnFortress >= 3 && p.phase === 'rest') {
-        settle += dt;
-        let inFlight = false;
-        for (let i = 0; i < cast.state.heroes.length; i++) {
-          const j = cast.state.heroes[i];
-          if (j.active && !j.out && !j.perch) inFlight = true;
-        }
-        if (!inFlight && settle >= 1.6) { scoringSwing = 3; finish(); }
-      }
-      plaque.draw(n, earned, record.total, label, challenge ? 3 : info.par, scoringSwing || p.swingsOnFortress,
-        cast.state.standing, fresh, challenge);
+      plaque.draw(mode === 'party' ? n : info.index, earned, mode === 'party' ? rescued : log.total,
+        info.name, info.par, scoringSwing || p.swingsOnFortress, cast.state.standing, fresh, mode);
       plaque.update(dt, time, audio);
       fx.update(dt, time, p, scene, mood.night, info.boss ? won : -1);
-      if (!demo && won >= 0 && (won += dt) > (info.boss ? 3 : 1.85) && p.z > -RADIUS) {
-        if (challenge) {
-          if (outcome === 'next') load(model.mode,run.round);
-          else book.show(outcome,model);
-        } else if (model.mode === 'replay') book.show('levels',model);
-        else if (info.boss) { n++; book.show('party',model); }
+      if (won >= 0 && (won += dt) > (info.boss ? 3 : 1.85) && p.z > -RADIUS) {
+        if (mode === 'replay') load('tour', record.data.level);
         else begin(n+1);
       }
     },
@@ -466,7 +410,7 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
       record.flush();
       cutout.dispose();
       audio.dispose();
-      book.dispose();
+      signs.dispose();
       plaque.dispose();
       disposeArt(root);
     },
