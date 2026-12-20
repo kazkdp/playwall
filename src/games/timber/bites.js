@@ -211,7 +211,9 @@ export function bite(n, width, floor) {
   }
   function sit(kind, on, size = .244) {
     const guest = index >= [4, 5, 6][kind] && (index < 7 || index === 9 || index % 3 === kind);
-    crew.push({ kind, character: kind + (guest ? 3 : 0), on, size: Math.min(size, width * (size > .3 ? .5 : .32)), hp: 1 });
+    // Each sculpt keeps the same perch, hit volume and expression rig.
+    const special = index === 10 || index === [2,7,3][kind] || (index === 8 && kind === 0);
+    crew.push({ kind, character: kind + (special ? 6 : guest ? 3 : 0), on, size: Math.min(size, width * (size > .3 ? .5 : .32)), hp: 1 });
   }
   function height(count) { return count * .048 - Math.floor((count + 1) / 4) * .026; }
   function stack(x, z, count, kind, y = 0) {
@@ -277,7 +279,7 @@ export function partyBite(round, mirrored, width, floor) {
       food, kind:'slab', section:4, crisp:true, color:i ? AQUA : PINK });
   }
   const kind = 2-round;
-  info.crew.push({kind, on:blocks.length-1, character:kind+3, hp:1, size:Math.min(.24,width*.32)});
+  info.crew.push({kind, on:blocks.length-1, character:kind+6, hp:1, size:Math.min(.24,width*.32)});
   info.name = ['Chocolate Bridge','Fizzy Palace','Triple Dip'][round];
   return info;
 }

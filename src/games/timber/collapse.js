@@ -253,9 +253,9 @@ export function collapse(layout, halfWidth, floor, emit) {
     return first;
   }
 
-  function breakApart(b) {
+  function breakApart(b, contact = false) {
     b.gone = true;
-    emit?.('break', b);
+    emit?.('break', b, contact);
   }
 
   // A star pulls the foundations out in a travelling wave. Keep one
@@ -299,7 +299,7 @@ export function collapse(layout, halfWidth, floor, emit) {
         b.vx = .62 * vx + radial;
         b.vz = vz * .68;
       } else wake(b, .62 * vx + radial, .55 + .18 * Math.abs(vz), vz * .68, true);
-      if (b.crisp && b.kind !== 'keg' && b.kind !== 'domino') breakApart(b);
+      if (b.crisp && b.kind !== 'keg' && b.kind !== 'domino') breakApart(b, true);
     }
     if (power === 'gong') {
       for (let i = 0; i < hits; i++) {

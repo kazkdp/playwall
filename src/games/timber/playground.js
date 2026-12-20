@@ -82,6 +82,7 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
     mood.set(info.mood);
     fx.reset();
     fragments.reset();
+    draw.reset();
     plaque.hide();
     if (started) audio.play('level');
   }
@@ -180,8 +181,8 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
       draw.kick(b, time);
       if (!b.crisp || !value) fx.crumble(b, false);
     } else if (type === 'break') {
-      fragments.split(b);
-      fx.crumble(b, true);
+      fragments.split(b, value ? draw.crush(b, time) : 0);
+      fx.crumble(b, true, value);
       if (time >= crack) { audio.play('crack'); crack = time + .062; }
     } else {
       if (type === 'clatter') draw.kick(b, time);
@@ -201,6 +202,7 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
     const speed = Math.hypot(vx, vz);
     p.vx *= .95; p.vz *= .95;
     spin(p, vx || -p.x || 1);
+    if (primary) cast.react(p);
     fx.event('impact', p, speed, primary);
     audio.play('impact', speed);
     rig.recoil(sweet);
@@ -386,7 +388,7 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
       fx.dust.clear();
       rig.update(dt, time, fx.shackle);
       draw(scene.blocks, times, age, time, 0);
-      fragments.draw(dt);
+      fragments.draw(dt, time, marks);
       cast.update(dt, time, p, scene, tips, hands, root.position.z);
       updateHint();
       cast.shadows(marks);

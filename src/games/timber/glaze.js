@@ -11,13 +11,15 @@ export function glaze(mood, glass) {
       uniform mat4 uGlass;
       attribute float finish, pattern;
       varying vec3 P, N, C, eye, localN;
-      varying float surface, seed, glassZ;
+      varying float surface, seed, glassZ, hit;
       void main(){
         P = position;
         N = localN = normal;
         C = color;
         surface = finish;
-        seed = pattern;
+        seed = fract(pattern);
+        // The short warm edge flash travels with just the compressed piece.
+        hit = floor(pattern);
         vec4 p = vec4(position, 1.);
         #ifdef USE_INSTANCING
           p = instanceMatrix * p;
@@ -33,7 +35,7 @@ export function glaze(mood, glass) {
       }`,
     fragmentShader: `
       varying vec3 P, N, C, eye, localN;
-      varying float surface, seed, glassZ;
+      varying float surface, seed, glassZ, hit;
       uniform vec3 uSky, uSun, uGround, uRim;
       uniform float uNight;
       float hash(vec2 p) {
@@ -75,7 +77,10 @@ export function glaze(mood, glass) {
           vec2 pore=uv*vec2(71.,6.)+seed*3.;
           c*=1.-.17*spot(pore,.21)*step(.57,hash(floor(pore)))*side;
           c*=.85+.19*noise(q*38.);
-          c*=.94+.09*seed;
+          // Thin caramel band on the griddle edge and a flecked golden crust.
+          float band=abs(y-.327-.037*sin(uv.x*32.+seed*11.)-.024*toast);
+          c*=.94+.09*seed-.22*side*(1.-smoothstep(.005,.073,band));
+          c+=side*vec3(.21,.114,.024)*(1.-smoothstep(.0,.063,abs(band-.084)));
           occlusion=1.-.69*side*(1.-smoothstep(-.49,-.17,y));
           // Fine bubbles, a warm baked rim and patchy butter on the cut face.
           float top = smoothstep(.57,.96,localN.y);
@@ -87,7 +92,10 @@ export function glaze(mood, glass) {
           c+=vec3(.28,.088,.002)*sq(1.-abs(n.y));
           c+=.29*C*exp(-abs(dot(n,v)-.39)*15.);
           c+=vec3(.26,.12,.032)*spot(uv*vec2(38.,6.)-.13*v.xy,.115);
-          gloss=1.17; power=67.; translucence=.53;
+          float syrup=smoothstep(.53,.94,abs(localN.z)+abs(localN.x));
+          c+=vec3(.21,.086,.014)*syrup*sq(sin(uv.x*31.416+seed*5.+y*.42));
+          c+=.18*C*rim;
+          gloss=1.22; power=67.; translucence=.53;
         } else if(surface<3.5){
           if(C.r>.8 && C.b<.02 && C.g<.52) {
             float peel=spot(uv*vec2(67.,32.),.24);
@@ -102,7 +110,9 @@ export function glaze(mood, glass) {
           c*=.69+.5*smoothstep(-.4,.26,y);
           gloss=.71; power=104.; translucence=.45;
         } else if(surface<4.5){
-          gloss=.31; power=42.; translucence=.28;
+          c*=.93+.07*localN.y;
+          c+=vec3(.21,.15,.08)*rim;
+          gloss=.37; power=42.; translucence=.31;
         } else if(surface<5.5){
           vec3 r=reflect(-v,n);
           c*=.39+.6*smoothstep(-.1,.24,r.y)+.51*sq(sin(6.*r.x));
@@ -136,7 +146,10 @@ export function glaze(mood, glass) {
           c*=1.-.17*(1.-smoothstep(.04,.113,min(lattice.x,lattice.y)));
           gloss=.12; power=23.;
         } else if(surface<9.5){
-          gloss=.83; power=76.; translucence=.38;
+          float swirl=abs(sin((P.x+.128*sin(9.*P.y))*24.+seed));
+          float drizzle=smoothstep(.87,.98,swirl)*smoothstep(.31,.43,P.z);
+          c=mix(c,vec3(1.,.891,.647),drizzle*.91);
+          gloss=.9; power=76.; translucence=.38;
         } else if(surface<10.5){
           float wave=.072*sin(uv.x*12.566);
           float stripe=abs(y+wave);
@@ -153,7 +166,9 @@ export function glaze(mood, glass) {
           c=mix(c,vec3(.72,.013,.09),1.-smoothstep(.015,.026,line));
           gloss=.15; power=25.;
         } else if(surface<12.5){
-          c*=.74+.39*noise(q*14.);
+          float scoop=noise(q*14.);
+          c*=.74+.39*scoop;
+          c=mix(c,vec3(.241,.036,.046),smoothstep(.69,.772,scoop)*.57);
           c*=.82+.24*smoothstep(-.31,.18,y);
           gloss=.18; power=25.; translucence=.36;
         } else if(surface<13.5){
@@ -164,11 +179,15 @@ export function glaze(mood, glass) {
           gloss=.74;
         } else if(surface<14.5){
           c*=.65+.48*smoothstep(-.49,.35,y);
-          gloss=.64; power=84.;
+          c+=vec3(.129,.041,.009)*rim;
+          c+=.125*C*smoothstep(.86,1.,cos(22.*P.x+sin(P.z*8.)));
+          gloss=.76; power=84.;
         } else if(surface<15.5){
           float lace=1.-smoothstep(.15,.25,abs(y));
           c*=.76+.31*noise(q*34.)-.32*lace*spot(uv*vec2(74.,10.),.32);
           c+=.11*lace+.16*rim;
+          c+=vec3(.44,.29,.21)*spot(q*23.,.135);
+          c=mix(c,vec3(.99,.79,.68),.62*smoothstep(.96,1.,cos(28.*P.x+7.*P.z))*smoothstep(.23,.37,y));
           gloss=.22; translucence=.38;
         } else if(surface<16.5){
           c*=.64+.52*noise(q*24.)-.29*spot(q*33.,.29);
@@ -180,7 +199,17 @@ export function glaze(mood, glass) {
           c*=.82+.23*noise(q*25.);
           c=mix(c,vec3(1.,.96,.67),pith*(1.-smoothstep(.394,.441,radius)));
           c+=.26*spot(uv*vec2(85.,7.),.22);
+          float segments=smoothstep(.45,.86,abs(localN.y));
+          c+=vec3(.29,.156,.019)*segments*sq(cos(uv.x*125.66+radius*4.));
+          c=mix(c,vec3(1.,.293,.011),.76*smoothstep(.439,.47,radius));
           gloss=.55; power=64.; translucence=.54;
+        } else if(surface>18.5){
+          vec2 fruit=(P.xy+vec2(.096,.084))*vec2(1.,1./.71);
+          float radius=length(fruit);
+          float vein=abs(fract(atan(fruit.y,fruit.x)*1.4324)-.5)*radius;
+          c=mix(vec3(1.,.26,.014)+.29*noise(fruit*66.),vec3(1.,.94,.58),
+            1.-smoothstep(.003,.009,vein));
+          gloss=.69; translucence=.4;
         } else {
           // Crosshatched biscuit on the broad faces and visibly darker
           // baked edges on the cut sides of the wafer.
@@ -212,6 +241,7 @@ export function glaze(mood, glass) {
         float pin = exp(-sq((r.x+.79)*18.)-sq((r.y-.34)*15.));
         col += gloss*vec3(.83,.91,1.)*(.43*ribbon+.71*pin)*smoothstep(.1,.8,r.z);
         col+=uRim*uNight*rim*.105;
+        col+=hit*(.09+.22*rim)*vec3(1.,.52,.1);
         gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>
       }`,

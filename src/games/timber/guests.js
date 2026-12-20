@@ -1,4 +1,4 @@
-import { LatheGeometry, Path, SphereGeometry, Vector3 } from 'three';
+import { CatmullRomCurve3, ExtrudeGeometry, Shape, TubeGeometry, LatheGeometry, Path, SphereGeometry, Vector3 } from 'three';
 import { mesh, paint } from './art.js';
 import { guestSkin } from './jellies/sugar.js';
 
@@ -93,18 +93,141 @@ function axolotl(a) {
   }
 }
 
+// Sweep a changing radius along a curved spine. The duplicated end rings
+// taper to a point, so horns, feelers and curled arms need no end caps.
+function taper(a, color, points, radii, segments = 16, sides = 9) {
+  const path = new CatmullRomCurve3(points.map(p => new Vector3(...p)));
+  const g = new TubeGeometry(path, segments, 1, sides);
+  const p = g.attributes.position;
+  const center = new Vector3(), v = new Vector3();
+  for (let i=0; i<=segments; i++) {
+    path.getPointAt(i/segments,center);
+    const t = i/segments*(radii.length-1), k = Math.min(radii.length-2,Math.floor(t));
+    const radius = radii[k] + (radii[k+1]-radii[k])*(t-k);
+    for (let j=0;j<=sides;j++) {
+      const id=i*(sides+1)+j;
+      v.fromBufferAttribute(p,id).sub(center).multiplyScalar(radius).add(center);
+      p.setXYZ(id,v.x,v.y,v.z);
+    }
+  }
+  g.computeVertexNormals();
+  a.add(g,color,0,0,0);
+}
+
+function bee(a) {
+  const p = new Path();
+  p.moveTo(0,.036);
+  p.bezierCurveTo(.33,.029,.466,.174,.473,.396);
+  p.bezierCurveTo(.49,.692,.237,.793,0,.793);
+  body(a,p,.98,1,.94);
+  a.state.pattern=1;
+  taper(a,0x49203c,[[0,.34,-.33],[0,.31,-.52],[0,.27,-.65]],[.119,.086,0],8);
+  for (const s of [-1,1]) {
+    a.state.pattern=1;
+    a.oval(0x522137,.198*s,.081,.139,.231,.157,.259);
+    a.oval(0xf58e20,.396*s,.256,.168,.151,.211,.165,.56*s);
+    // Two overlapping pairs of sugar-glass wings.
+    a.state.pattern=2;
+    oval(a,0x74ddff,.474*s,.585,-.111,.277,.548,.105,-s*.81);
+    oval(a,0xaffdfc,.507*s,.379,-.156,.229,.358,.086,-s*1.67);
+    a.oval(0xeaffff,.55*s,.691,-.078,.145,.228,.047,-s*.8);
+    a.state.pattern=3;
+    taper(a,0x542141,[[.111*s,.738,.04],[.146*s,.884,.08],[.232*s,.923,.084]],
+      [.026,.019,.022],9,7);
+    a.oval(0x5c243b,.232*s,.926,.086,.116,.118,.116);
+    a.oval(0xffcd51,.234*s,.949,.131,.066,.056,.042);
+  }
+}
+
+function dragon(a) {
+  const p = new Path();
+  p.moveTo(0,.018);
+  p.bezierCurveTo(.332,.01,.361,.179,.32,.301);
+  p.bezierCurveTo(.596,.396,.497,.957,0,.953);
+  body(a,p,.99,.91,.84);
+  a.state.pattern=1;
+  taper(a,0xe74136,[[0,.215,-.17],[.394,.16,-.324],[.548,.242,-.294],[.541,.368,-.23]],
+    [.157,.134,.082,.054,0]);
+  for(let i=0;i<3;i++) {
+    a.oval(0xff9925,0,.935-i*i*.035,-i*.152,.151,.31-i*.04,.175,0,-.48);
+  }
+  for(const s of [-1,1]) {
+    a.state.pattern=1;
+    taper(a,0xffdf93,[[.242*s,.832,0],[.323*s,1.021,-.043],[.294*s,1.158,-.065]],
+      [.108,.089,.045,0],12,12);
+    a.oval(0xff6e21,.267*s,.898,0,.205,.095,.19,-s*.32);
+    a.oval(0xd91f43,.199*s,.091,.123,.295,.181,.374);
+    for(let i=0;i<3;i++) a.oval(0xffdd87,s*(.113+i*.075),.078,.306-.03*Math.abs(i-1),.057,.071,.081);
+    a.oval(0xff804c,s*.264,.293,.23,.138,.243,.183,-s*.59);
+    // Scalloped wing membrane, rolled leading edge and gold wing joint.
+    a.state.pattern=2;
+    const w = new Shape();
+    w.moveTo(.31,.36);
+    w.bezierCurveTo(.396,.664,.677,.78,.807,.714);
+    w.quadraticCurveTo(.692,.592,.766,.45);
+    w.quadraticCurveTo(.651,.49,.622,.358);
+    w.quadraticCurveTo(.516,.426,.464,.316);
+    w.closePath();
+    a.add(new ExtrudeGeometry(w,{depth:.042,bevelSize:.014,bevelThickness:.018,
+      bevelSegments:2,curveSegments:7}),0xff8e29,0,0,s<0?-.023:-.065,1,1,1,0,s<0?Math.PI:0);
+    taper(a,0xea2444,[[.336*s,.372,0],[.52*s,.643,0],[.68*s,.723,0],[.808*s,.72,0]],
+      [.064,.048,.03,0],12);
+    taper(a,0xf64834,[[.551*s,.655,.006],[.61*s,.501,.006],[.622*s,.37,.006]],
+      [.031,.021,0],8,7);
+    a.oval(0xffdc60,s*.56,.667,.02,.086,.091,.075);
+  }
+}
+
+function octopus(a) {
+  const p = new Path();
+  p.moveTo(0,.084);
+  p.bezierCurveTo(.36,.068,.468,.283,.441,.528);
+  p.bezierCurveTo(.422,.798,.219,.846,0,.846);
+  body(a,p,1,.965,.85);
+  // Eight separate arms wrap around the mantle. The two longest curl up
+  // beside the cheeks, exposing little contrasting suction cups.
+  a.state.pattern=2;
+  for(let k=0;k<8;k++) {
+    const angle=k*Math.PI/4, x=Math.cos(angle), z=Math.sin(angle);
+    const curl=k%4===0;
+    taper(a,0x8140f0,[[.212*x,.25,.212*z],[.347*x,.115,.347*z],
+      [x*(curl?.553:.424),.089,z*.475],[x*(curl?.609:.469),curl?.213:.143,z*.538],
+      [x*(curl?.55:.445),curl?.282:.184,z*.546]],
+      [.111,.108,.088,.068,0],15,10);
+    if(curl) {
+      for(let j=0;j<3;j++) a.oval(0xff8bce,x*(.471+.111*Math.sin(j*.97)),.078+j*.074,.076,.074,.062,.05);
+    } else if (z>0) a.oval(0xffb1e5,x*.443,.125,z*.527,.064,.071,.067);
+  }
+  // Soft starfish clasp following the dome, with a row of sugar pearls.
+  a.state.pattern=1;
+  for(let k=0;k<5;k++) {
+    const t=k*Math.PI*.4+.24;
+    a.oval(0xff7349,-.29+.08*Math.sin(t),.75+.08*Math.cos(t),.189,.091,.218,.079,-t);
+  }
+  a.oval(0xffdb47,-.29,.75,.218,.172,.165,.108);
+  for(let i=0;i<3;i++) a.oval(0xfff6c1,-.337+.043*i,.764+.026*Math.sin(i*1.57),.262,.031,.031,.026);
+}
+
+const sculpts = [whale,bunny,axolotl,bee,dragon,octopus];
+const labels = ['Whale','Rabbit','Axolotl','Bee','Dragon','Octopus'];
+
 export function guestModel(j, parent, hat, limbs, glass) {
-  const i = j.kind, a = paint();
-  [whale,bunny,axolotl][i](a);
   const original = parent.children.filter(o => !o.isMesh || o.geometry.type !== 'SphereGeometry');
   const own = limbs.filter(l => l.owner === j);
-  const animal = mesh(parent,a.geometry(),guestSkin(j.mat,glass));
-  animal.name = ['Whale','Rabbit','Axolotl'][i];
-  animal.visible = false;
-  return enabled => {
-    animal.visible = enabled;
-    for (const part of original) part.visible = !enabled;
-    if (hat) hat.visible = !enabled;
-    for (const limb of own) limb.hidden = enabled;
+  const animals = [];
+  for (let i=j.kind; i<sculpts.length; i+=3) {
+    const a = paint();
+    sculpts[i](a);
+    const animal = mesh(parent,a.geometry(),guestSkin(j.mat,glass,i));
+    animal.name = labels[i];
+    animal.visible = false;
+    animals.push(animal);
+  }
+  return character => {
+    const originalBody = character < 3;
+    for (let i=0;i<animals.length;i++) animals[i].visible = character === j.kind+3*(i+1);
+    for (const part of original) part.visible = originalBody;
+    if (hat) hat.visible = originalBody;
+    for (const limb of own) limb.hidden = !originalBody;
   };
 }

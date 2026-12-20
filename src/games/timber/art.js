@@ -15,8 +15,8 @@ export function windowed(material) {
 // Surface patterns, read per vertex or per instance from the `pattern`
 // attribute. The numbers are part of the shader contract below.
 export const PAT = {
-  plain: 0, scenery: 1, drop: 2, crumb: 3, jello: 4, frost: 5, lantern: 6, cloud: 7, marble: 20, butcher: 21,
-  sky: 22, gold: 23, iron: 24, sprinkle: 25, shadow: 26, splat: 27,
+  plain: 0, scenery: 1, drop: 2, crumb: 3, wedge: 3.25, jello: 4, frost: 5, lantern: 6, cloud: 7, marble: 20, butcher: 21,
+  sky: 22, gold: 23, iron: 24, sprinkle: 25, shadow: 26, splat: 27, streak: 28,
 };
 
 const vertexShader = `
@@ -111,13 +111,23 @@ const fragmentShader = `
       float r = length(q);
       float a = .61 * (1. - smoothstep(.32, 1., r));
       if (pat > 26.5) {
-        // Pooled centre, little thrown beads and a glint on the wet edge.
-        float t = atan(q.y, q.x);
-        float edge = .61 + .09 * cos(5.*t) + .06 * sin(8.*t+.7) + .064 * cos(3.*t);
-        float d = min(r-edge, min(length(q-vec2(.75,.42))-.077, length(q+vec2(.68,.52))-.117));
-        a = .91 * (1.-smoothstep(-.033,.022,d));
-        c *= .78 + .23 * (1.-smoothstep(-.16,0.,d));
-        c += vec3(.7) * (1.-smoothstep(.01,.057,abs(d+.09))) * smoothstep(.23,.59,q.y-q.x);
+        float d;
+        if (pat > 27.5) {
+          // A convex bead pulls a thin tail down the glass.
+          float width=.44-.34*q.y;
+          d=length(vec2(q.x/width,q.y))-.96;
+        } else {
+          float phase=fract(vPat)*13.;
+          float t=atan(q.y,q.x);
+          float finger=max(0.,cos(5.*t+phase));
+          float edge=.565+.25*finger*finger*finger+.052*sin(8.*t+.7)+.063*cos(3.*t-phase);
+          d=min(r-edge,min(length(q-vec2(.75,.42))-.077,length(q+vec2(.68,.52))-.108));
+          d=min(d,length(q-vec2(.89,-.19))-.055);
+        }
+        a=.94*(1.-smoothstep(-.033,.022,d));
+        c*=.57+.45*(1.-smoothstep(-.16,0.,d));
+        c+=vec3(.81,.74,.67)*(1.-smoothstep(.01,.062,abs(d+.09)))*smoothstep(.23,.59,q.y-q.x);
+        c+=.46*(1.-smoothstep(.02,.11,length(q-vec2(-.23,.22))));
       }
       gl_FragColor = vec4(c, a);
       #include <colorspace_fragment>
@@ -136,6 +146,13 @@ const fragmentShader = `
       spec = 1.4; shine = 62.; glow = .32;
     } else if (pat < 3.5) {
       spec = .11; glow = .23;
+      if (vPat>3.1) {
+        // Toast the crust and leave an aerated crumb on the broken faces.
+        float crust=smoothstep(.033,.048,abs(P.y));
+        float grain=hash(floor(vec2(P.x-P.z,P.y+P.z)*58.));
+        c=mix(c+.156*sqrt(c),c*vec3(.87,.71,.49),crust);
+        c*=.81+.25*grain-.24*step(.91,grain);
+      }
     } else if (pat < 4.5) {
       float edge = 1. - abs(dot(N, V));
       c = c * (.55 + .6 * (1. - edge)) + c * edge * edge * 1.6 + vec3(.25) * pow(edge, 4.);

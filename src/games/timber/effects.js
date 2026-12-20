@@ -21,7 +21,7 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
   speck.add(new T.OctahedronGeometry(.5), 0xffffff, 0, 0, 0);
   const geo = speck.geometry();
   const bits = pool(root, geo, gloss(mood, glass, { clipSide: 'far', vertexColors: false }), SIZE + 360);
-  const drops = pool(root, new T.SphereGeometry(.5, 10, 6), bits.mesh.material, SIZE + extraDrops + 48);
+  const drops = pool(root, new T.SphereGeometry(.5, 9, 5), bits.mesh.material, SIZE + extraDrops + 48);
   const ribbons = sauce(drops,floor,halfWidth,stains);
   drops.mesh.name = 'Filling';
   const dust = pool(root, geo.clone(), gloss(mood, glass, { recessed: false, clipSide: 'near', vertexColors: false }), 320);
@@ -94,11 +94,12 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
     }
   }
 
-  function crumble(b, direct) {
+  function crumble(b, direct, contact = false) {
     const dry = CRUMBS[b.food], wet = FILLING[b.food] ?? b.color;
     const sticky = b.food === 'syrup' || b.food === 'jam' || b.food === 'cake' ||
       b.food === 'sundae' || b.food === 'pudding' || b.food === 'jello' || b.food === 'roll';
-    if (direct && sticky && b.y>floor-.04) ribbons.fling(b, wet);
+    const maple = contact && b.food === 'pancake' && (!b.supports.length || !(b.id % 2));
+    if (direct && (sticky || maple) && b.y>floor-.04) ribbons.fling(b, wet, false, contact);
     const count = direct ? (sticky ? 19 : 12) : 4;
     for (let i = 0; i < count; i++) {
       const s = sparks[next++ % SIZE], a = i * 2.4 + b.id;
@@ -106,7 +107,8 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
       const speed = (direct ? .88 : .35) * (.54 + .13 * (i % 6));
       const x = Math.cos(a), z = Math.sin(a);
       s.x = b.x + x * b.hx * .83; s.y = b.y + .36 * b.hy; s.z = b.z + z * b.hz * .83;
-      s.vx = x * speed + b.vx * .23; s.vz = z * speed + b.vz * .23;
+      const carry = contact ? (liquid ? .52 : .37) : .23;
+      s.vx = x * speed + b.vx * carry; s.vz = z * speed + b.vz * carry;
       s.vy = speed * (.52 + .27 * (i % 5));
       if (direct && liquid && i===0 && b.vz>.3) s.vz+=1.55;
       s.life = .34 + (liquid ? .25 : 0) + .026 * (i % 7);
@@ -200,9 +202,9 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
 
   const SPLAT = { pop: 0x7af7ff, boing: 0xb8ff6a, gong: 0xff9ee0 };
   // Syrup, jam and frosting land on the counter as splats.
-  function splat(x, z, r, color) {
+  function splat(x, z, r, color, vx, vz) {
     stains.splat(Math.max(r - halfWidth, Math.min(halfWidth - r, x)),
-      Math.max(-2.45 + r, Math.min(-.55 - r, z)), r, color);
+      Math.max(-2.45 + r, Math.min(-.55 - r, z)), r, color, vx, vz);
   }
   return {
     splat, crumble,
@@ -248,8 +250,8 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
         ribbons.fling(b,0x35d5ff,true);
         burst(b, 34, 1.4, 0x9ff6ff,PAT.drop,.84);
         billow(b, 10, .135, 0xe8fdff);
-      } else if (type === 'impact') billow(b, primary ? 5 : 2, .08, 0xfff0d4);
-      else if (type === 'clatter' && speed > 1.6) billow(b, 3, .06, 0xfff0d4);
+      } else if (type === 'impact') billow(b, primary ? 5 : 2, .042, 0xffd78c);
+      else if (type === 'clatter' && speed > 1.6) billow(b, 3, .038, 0xffdeac);
       else if (type === 'spin') burst(b, 22, 1.15, -1, PAT.sprinkle);
       else if (type === 'pickup') {
         const a = trails[trail++ % trails.length];
@@ -261,7 +263,7 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
       const blocks = scene.blocks;
       bits.clear(); drops.clear(); rings.clear();
       festival(time, encore);
-      ribbons.update(dt);
+      ribbons.update(dt,blocks);
       if (night > .35) {
         // Disco fireflies drift over the counter at night.
         for (let i = 0; i < 18; i++) {
@@ -331,7 +333,7 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
         s.x += dt * s.vx; s.y += dt * s.vy; s.z += dt * s.vz;
         if (s.y < floor && Math.abs(s.x) < halfWidth && s.z < -.55 && s.z > -2.45) {
           if (liquid) {
-            splat(s.x, s.z, s.scale * 1.72, s.color);
+            splat(s.x, s.z, s.scale * 1.72, s.color, s.vx, s.vz);
             if (s.vy < -1.15 && i%3===0) {
               s.vx *= .68; s.vz *= .68; s.vy *= -.32;
               s.y=floor+.007; s.scale*=.52;
@@ -349,8 +351,7 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
         }
         const k = s.scale * Math.min(1, s.life * 6);
         if (liquid) {
-          drops.put(s.x, s.y, s.z, k, k * (1 + .31 * Math.abs(s.vy)), k, s.color,
-            Math.atan2(s.vz, s.vy), 0, -Math.atan2(s.vx,Math.hypot(s.vy,s.vz)), null, PAT.drop);
+          ribbons.bead(s.x,s.y,s.z,k,k*(1+.31*Math.abs(s.vy)),s.color,s.vx,s.vy,s.vz);
         } else put(s.x, s.y, s.z, k, k * 1.75, k * .53, s.color, i + time * 12, time * 8, i, s.pattern);
       }
       for (let i = 0; i < waves.length; i++) {

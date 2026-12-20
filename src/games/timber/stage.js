@@ -63,7 +63,7 @@ const HILLS = [0xff9ed2, 0x9ef0d6, 0xffd98a, 0xc8a8ff, 0x8fd8ff, 0xffb08a, 0xb6f
 // Pipe one continuous, ridged spiral. The last turn narrows to a curl.
 // Shared vertices keep this cheaper than stacking separate dollops.
 function buttercream(k) {
-  const positions = [], triangles = [], rows = 90, cols = 18;
+  const positions = [], triangles = [], rows = 72, cols = 18;
   for (let j=0; j<=rows; j++) {
     const t=j/rows, a=t*6.3*Math.PI+k, r=.507*(1-t)**1.14;
     const lift=.81*t+.24*t**8;
@@ -149,7 +149,7 @@ function candyland(art, floor) {
     const [x, z] = at(-84 + i * 21 + 6 * Math.sin(i * 2.3), 6.3);
     const w = 2.2 + .6 * Math.sin(i * 1.7);
     const h = 1.4 + .33 * Math.cos(i);
-    art.add(new T.SphereGeometry(.5, 20, 10), HILLS[i % HILLS.length], x, ground, z, w, 2*h, w*.7);
+    art.add(new T.SphereGeometry(.5, 18, 9), HILLS[i % HILLS.length], x, ground, z, w, 2*h, w*.7);
     // Scalloped snowcaps follow the curvature of the gumdrops.
     const cap = new T.SphereGeometry(.51, 32, 7, 0, 2*Math.PI, 0, .84);
     const p = cap.attributes.position;
@@ -165,7 +165,7 @@ function candyland(art, floor) {
   for (let i = 0; i < 8; i++) {
     const [x, z] = at(-74 + i * 21, 5.5);
     const w = 1.2 + .3 * Math.cos(i * 2.1);
-    art.add(new T.SphereGeometry(.5, 20, 10), HILLS[(i + 3) % HILLS.length], x, ground, z, w, 1.3 + .3 * Math.sin(i * 1.3), w * .8);
+    art.add(new T.SphereGeometry(.5, 18, 9), HILLS[(i + 3) % HILLS.length], x, ground, z, w, 1.3 + .3 * Math.sin(i * 1.3), w * .8);
   }
   // Frame the play lane with two confectioners' shops.
   for (const [deg,r,s,k] of [[-24,4.75,.94,0],[26,4.98,1.04,1],[62,4.4,.9,2]]) {
@@ -184,7 +184,7 @@ function candyland(art, floor) {
         const t = j/60, a = t*4.7*Math.PI + i*Math.PI, r = .017 + .422*t;
         spiral.push(new T.Vector3(r*Math.cos(a), r*Math.sin(a), .072));
       }
-      art.add(new T.TubeGeometry(new T.CatmullRomCurve3(spiral), 72, .049, 7),
+      art.add(new T.TubeGeometry(new T.CatmullRomCurve3(spiral), 60, .049, 6),
         i ? color : 0xfff9eb, x, y, z, 1,1,1,0,face,0);
     }
     art.add(new T.TorusGeometry(.466, .041, 8, 40), color, x,y,z,1,1,1,0,face,0);

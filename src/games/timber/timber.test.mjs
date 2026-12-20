@@ -1439,12 +1439,14 @@ test('the whole tour advances with real hits and the boss pin releases its conne
     assert.equal(s.level, n + 1);
   }
   assert.ok(!s.mapOpen && s.mode === 'tour' && !s.won);
+  assert.equal(s.friends, (1 << 9) - 1);
   pod.dispose();
   assert.equal(storage.getItem('playwall.timber.v2'), null);
   const resumed = await touchTour(1.4, 1.8, storage);
   resumed.wait(120);
   assert.ok(!resumed.s.mapOpen);
   assert.equal(resumed.s.level, BITES);
+  assert.equal(resumed.s.friends, s.friends);
   assert.ok(resumed.s.blocks[0].x < 0);
   resumed.push();
   assert.ok(resumed.s.won);

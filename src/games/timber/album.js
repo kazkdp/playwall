@@ -1,3 +1,4 @@
+import { names } from './crew.js';
 import { BITES } from './bites.js';
 
 const valid = n => Number.isSafeInteger(n) && n >= 0 ? n : 0;
@@ -20,7 +21,7 @@ export function album(record, start, stages) {
     pages[name] = { mask: valid(mask) & 7, best: valid(saved?.best) };
   }
   data.album = pages;
-  data.friends = valid(data.friends) & 63;
+  data.friends = valid(data.friends) & ((1 << names.length) - 1);
   function clear(n, info, swings, trick, advance) {
     const page = pages[info.name];
     page.mask |= 1 | (swings <= info.par ? 2 : 0) | (trick ? 4 : 0);

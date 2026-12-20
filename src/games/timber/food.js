@@ -20,18 +20,24 @@ export function landing(blocks) {
 // Painted contact shadows and syrup splats share one transparent stream.
 export function stains(root, floor, mood, glass, half) {
   const mat = gloss(mood, glass, { transparent: true, vertexColors: false });
-  const marks = pool(root, new T.PlaneGeometry(1, 1), mat, 72 + MAX_BLOCKS + 24);
+  const marks = pool(root, new T.PlaneGeometry(1, 1), mat, 72 + MAX_BLOCKS + 24 + 48);
   marks.mesh.renderOrder = 2;
   marks.mesh.name = 'Stains';
-  const splats = Array.from({ length: 72 }, () => ({ x: 0, z: 0, r: 0, color: 0, a: 0, age:0, fade:false }));
+  const splats = Array.from({ length: 72 }, () => ({ x: 0, z: 0, r: 0, color: new T.Color(), cos:1, sin:0, aspect:1, age:0, fade:false }));
   const glassDrops = Array.from({length:6}, () => ({x:0,y:0,r:0,color:0,age:2}));
+  const flat = new T.Matrix4(), shade = new T.Color(0x331529);
   let cursor = 0, pane = 0;
   return {
     get count() { return marks.mesh.count; },
-    splat(x, z, r, color) {
+    splat(x, z, r, color, vx = 0, vz = 0) {
       const s = splats[cursor];
       cursor = (cursor + 1) % splats.length;
-      s.x = x; s.z = z; s.r = r; s.color = color; s.a = cursor * 2.4;
+      s.x = x; s.z = z; s.color.setHex(color);
+      const speed = Math.min(1, Math.hypot(vx,vz)*.55);
+      const angle = speed > .12 ? Math.atan2(-vz,vx) : cursor * 2.4;
+      s.cos = Math.cos(angle); s.sin = Math.sin(angle);
+      s.r = Math.min(r*(1+.46*speed),half-Math.abs(x),-.55-z,z+2.45);
+      s.aspect = .93-.37*speed;
       s.age = 0; s.fade = false;
     },
     glassDrop(x,y,r,color) {
@@ -51,24 +57,26 @@ export function stains(root, floor, mood, glass, half) {
         if (d.age>=1) continue;
         const t=d.age=Math.min(1,d.age+dt*.86);
         const w=d.r*Math.min(1,(1-t)*4);
-        marks.put(d.x,d.y-.12*t*t,-.006,w*2.2,w*(2.1+2*t),1,d.color,0,0,i,null,PAT.splat);
-        marks.put(d.x,d.y-.068*t*t,-.007,w*.58,w+.138*t*t,1,d.color,0,0,0,null,PAT.splat);
+        marks.put(d.x,d.y-.12*t*t,-.006,w*2.2,w*(2.1+2*t),1,d.color,0,0,i,null,PAT.splat+i*.0625);
+        marks.put(d.x,d.y-.068*t*t,-.007,w*.58,w+.138*t*t,1,d.color,0,0,0,null,PAT.streak);
       }
       for (let i = 0; i < splats.length; i++) {
         const s = splats[i];
         if (s.r <= 0) continue;
         s.age += dt;
         if (s.fade && s.age >= .41) { s.r = 0; continue; }
-        const spread = s.fade ? 1-s.age/.41 : 1-Math.exp(-17*s.age)*Math.cos(22*s.age);
-        const r = s.r * 2 * spread;
-        marks.put(s.x, floor + .003, s.z, r, r * .86, 1, s.color, -Math.PI / 2, 0, s.a, null, PAT.splat);
+        const spread = s.fade ? 1-s.age/.41 : 1-Math.exp(-20*s.age)*Math.cos(20*s.age);
+        const r = s.r * 2 * spread, c=r*s.cos, a=r*s.sin;
+        flat.set(c,-a*s.aspect,0,s.x, 0,0,1,floor+.003, -a,-c*s.aspect,0,s.z, 0,0,0,1);
+        marks.putMatrix(flat,s.color,PAT.splat + (i%8)*.0625);
       }
     },
     shadow(x, z, r, depth = r) {
       const extent = Math.min(r, half - Math.abs(x));
       depth = Math.min(depth, z + 2.45, -.55 - z);
       if (extent <= 0 || depth <= 0) return;
-      marks.put(x, floor + .002, z, extent * 2, depth * 2, 1, 0x331529, -Math.PI / 2, 0, 0, null, PAT.shadow);
+      flat.set(extent*2,0,0,x, 0,0,1,floor+.002, 0,-depth*2,0,z, 0,0,0,1);
+      marks.putMatrix(flat,shade,PAT.shadow);
     },
     flush() { marks.flush(); },
   };
@@ -84,11 +92,13 @@ export function snacks(root, floor, mood, glass, marks) {
   const pose = new T.Object3D();
   // Only the visible skin yields. Collision extents and support stay fixed.
   const kicked = new Float64Array(MAX_BLOCKS);
+  const crushSpan = new Float32Array(MAX_BLOCKS);
   function draw(blocks, times, age, time, excite) {
     for (let i = 0; i < SHAPES.length; i++) streams[SHAPES[i]].clear();
     for (let i = 0; i < blocks.length; i++) {
       const b = blocks[i];
-      if (b.gone) continue;
+      const since = time - kicked[b.id], span = crushSpan[b.id];
+      if (b.gone && since >= span) continue;
       const top = b.food === 'pancake' && !b.supports.length;
       const stream = streams[top ? 'mapleStack' : b.food];
       const land = times ? times[i] : 0;
@@ -104,8 +114,7 @@ export function snacks(root, floor, mood, glass, marks) {
           sy = 1 - .34 * e; sxz = 1 + .2 * e;
         }
       }
-      const since = time - kicked[b.id];
-      if (b.awake && since < .46) {
+      if (!b.gone && b.awake && since < .46) {
         const softness = b.food === 'jello' ? .39 : b.food === 'soda' || b.food === 'candybar' ? .05 : .21;
         const compression = softness * Math.sin(since * 36) * Math.exp(-10 * since);
         sy *= 1 - compression;
@@ -133,13 +142,37 @@ export function snacks(root, floor, mood, glass, marks) {
       pose.rotation.set(b.rx, b.ry + angle, rz);
       pose.scale.set(b.w * sxz * k, b.h * sy * k, b.d * sxz * k);
       pose.updateMatrix();
-      stream.putMatrix(pose.matrix, tint, (b.id * .618034) % 1);
+      let finish = 0;
+      if (b.gone) {
+        // Only a few frames of skin after contact. Deform in stroke space
+        // so even randomly rotated layers compress along the same vector.
+        const t = since / span, m = pose.matrix.elements;
+        const inv = 1 / Math.max(.01, Math.hypot(b.vx,b.vz));
+        const nx = b.vx*inv, nz = b.vz*inv;
+        const squeeze = (b.food === 'jello' ? .55 : .36) * t * (2 - t);
+        for (let col=0; col<12; col+=4) {
+          const along = (m[col]*nx + m[col+2]*nz) * squeeze;
+          m[col] -= nx * along;
+          m[col+1] *= 1 + .55*squeeze;
+          m[col+2] -= nz * along;
+        }
+        m[12] += b.vx*.02*t;
+        m[14] += b.vz*.02*t;
+        finish = t < .55 ? 2 : 1;
+      }
+      stream.putMatrix(pose.matrix, tint, finish + (b.id * .618034) % 1);
       if (marks && y - b.hy < floor + .05 && b.z < -.6 && b.z > -2.4 && k > .5) {
         marks.shadow(x, b.z, b.hx * 1.43, b.hz * 1.43);
       }
     }
     for (let i = 0; i < SHAPES.length; i++) streams[SHAPES[i]].flush();
   }
+  draw.reset = () => { kicked.fill(0); crushSpan.fill(0); };
+  draw.crush = (b, time) => {
+    kicked[b.id] = time;
+    crushSpan[b.id] = b.food === 'jello' ? .058 : b.food === 'wafer' ? .032 : .043;
+    return time + crushSpan[b.id];
+  };
   draw.kick = (block, time) => { kicked[block.id] = time; };
   return draw;
 }

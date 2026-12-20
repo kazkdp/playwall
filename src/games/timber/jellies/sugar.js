@@ -47,6 +47,7 @@ const jellyVertex = `
     attribute float pattern;
     varying vec3 tint;
     varying float trim;
+    uniform float species;
     uniform float clock, kind, surprise, delight;
   #endif
   uniform float height, press, offsetX, wobble, front, pokeX, pokeY;
@@ -118,7 +119,37 @@ const jellyVertex = `
       trim = pattern;
       float side = sign(p.x);
       float kick = .08 + .16*surprise + .1*delight;
-      if (kind < .5) {
+      if (species > 4.5) {
+        // Propagate a curling wave along each arm, leaving the root fixed.
+        if (trim>1.5) {
+          float h=smoothstep(.29,.65,length(p.xz));
+          float beat=clock*6.1+7.*p.x+4.*p.z;
+          pt.y+=h*(.039+.072*surprise+.048*delight)*(.72+sin(beat));
+          pt.xz*=1.+h*(.076*cos(beat)+.21*press);
+        }
+      } else if (species > 3.5) {
+        if (trim>1.5) {
+          float h=max(0.,abs(p.x)-.327);
+          float lift=sin(clock*6.+side*.16)*kick+.33*surprise-.31*press;
+          pt.y+=h*lift;
+          pt.z+=h*h*(1.3*cos(clock*6.)+1.7*press);
+          N.x-=side*(lift*N.y+2.6*h*cos(clock*6.)*N.z);
+        } else if (trim>.5) {
+          pt.x+=max(0.,-p.z-.21)*.58*sin(clock*6.);
+        }
+      } else if (species > 2.5) {
+        if (trim>2.5) {
+          float h=max(0.,p.y-.73);
+          pt.x+=h*(.24*sin(clock*6.+side)+side*(press-.43*surprise));
+          pt.z+=h*1.8*wobble;
+        } else if (trim>1.5) {
+          float h=max(0.,abs(p.x)-.26);
+          float flutter=sin(clock*25.)*(.52+.36*surprise+.22*delight);
+          pt.z+=h*flutter;
+          pt.y+=h*(.25*flutter+.52*surprise);
+          N.x-=side*flutter*(N.z+.25*N.y);
+        }
+      } else if (kind < .5) {
         if (trim > 1.5) {
           float h = max(0.,p.y-.71);
           pt.y += h*(.18*sin(5.*clock+abs(p.x)*9.) + .54*surprise - .56*press);
@@ -166,6 +197,10 @@ const face = `
     #ifdef GUEST
       q.y += height*(.62-.026*bass-.039*mango) - (bass>.5 ? .368 : mango>.5 ? .439 : .519);
       q.x *= bass>.5 ? .79 : mango>.5 ? .72 : .98;
+      if (species>2.5) {
+        q.y -= bass>.5 ? .036 : mango>.5 ? .012 : .015;
+        q.x *= mango>.5 ? 1.16 : 1.;
+      }
     #endif
     q.y += q.x*mix(.035,-.08,mango);
     q.x -= gaze*.03;
@@ -192,9 +227,10 @@ const face = `
     #ifdef GUEST
       openEye = oval(eye, vec2(.047,.064));
       if (kind>.5 && kind<1.5) {
-        float nose = oval(q-vec2(0.,.033), vec2(.035,.022));
+        float nose = species>3.5 ? oval(a-vec2(.038,.036),vec2(.012,.016))
+                                 : oval(q-vec2(0.,.033),vec2(.035,.022));
         c=mix(c,vec3(.62,.027,.158),ink(nose));
-        c+=.34*ink(length(q-vec2(-.009,.039))-.009);
+        if (species<3.) c+=.34*ink(length(q-vec2(-.009,.039))-.009);
         c=mix(c,vec3(.39,.052,.164),ink(lid(e-vec2(.041,.033),-.57)+.007)*.86);
       }
     #endif
@@ -240,6 +276,7 @@ const jellyFragment = `
   #ifdef GUEST
     varying vec3 tint;
     varying float trim;
+    uniform float species;
   #endif
   uniform float kind, height, song, blink, press, sleepy, gaze, faceOn, attention, delight;
   uniform float clock, surprise, up, roundVowel, squeeze, rainbow, brightness;
@@ -282,11 +319,30 @@ const jellyFragment = `
       if (trim>.5) {
         c = tint*(.77+.18*a+.12*N.y) + (.21+.52*tint)*edge*edge + .05*light;
       } else {
-        float bib = 1.-smoothstep(.0,.017,p.y-(kind<.5 ? .214 : .25)+p.x*p.x*.76+.014*cos(24.*p.x));
-        c = mix(c, vec3(.87,1.,1.)*(.78+.2*a)+.08*foot,.89*bib);
-        vec2 freckles = vec2(abs(p.x)-.329,p.y-(kind<.5 ? .463 : .638));
-        float marks=min(length(freckles)-.024,length(freckles-vec2(.054,-.042))-.015);
-        c += vec3(.33,.24,.19)*ink(marks);
+        if (species>4.5) {
+          // A pale scalloped collar, and small rings under the outer skin.
+          c=mix(c,vec3(1.,.61,.88),.74*ink(p.y-.178-.03*cos(p.x*31.)));
+          vec2 spot=vec2(abs(p.x)-.305,p.y-.596);
+          float pearl=min(abs(length(spot)-.034),abs(length(spot+vec2(.066,-.059))-.017));
+          c+=vec3(.39,.48,.72)*ink(pearl-.008);
+        } else if (species>3.5) {
+          float bib=ink(p.y-.332+p.x*p.x*1.76);
+          c=mix(c,vec3(1.,.57+.26*a,.21)+.12*cos(57.*(p.y+.67*p.x*p.x)),.94*bib);
+          vec2 scale=vec2(abs(p.x)-.308,p.y-.583);
+          c+=vec3(.34,.43,.04)*ink(abs(scale.x)+.66*abs(scale.y)-.028);
+          c+=vec3(.23,.28,.08)*ink(length(scale+vec2(-.034,.059))-.016);
+        } else if (species>2.5) {
+          float wrap=p.y+.28*p.x*p.x-.049*p.z;
+          float band=min(abs(wrap-.274)-.034,abs(wrap-.166)-.034);
+          c=mix(c,vec3(.225,.048,.106)+.175*a+.12*edge,.93*ink(band));
+          c+=vec3(.14,.19,.03)*ink(abs(band)-.006);
+        } else {
+          float bib = 1.-smoothstep(.0,.017,p.y-(kind<.5 ? .214 : .25)+p.x*p.x*.76+.014*cos(24.*p.x));
+          c = mix(c, vec3(.87,1.,1.)*(.78+.2*a)+.08*foot,.89*bib);
+          vec2 freckles = vec2(abs(p.x)-.329,p.y-(kind<.5 ? .463 : .638));
+          float marks=min(length(freckles)-.024,length(freckles-vec2(.054,-.042))-.015);
+          c += vec3(.33,.24,.19)*ink(marks);
+        }
       }
     #endif
     // Studio strip highlights move with the eye, including each XR eye.
@@ -359,16 +415,19 @@ export function candy(kind, height, faceOn = true, recessed = true) {
 
 // Borrow live expression uniforms, but keep a separate translucent
 // colour ramp for each sculpt. All appendages use this same shader.
-export function guestSkin(source, glass) {
+export function guestSkin(source, glass, species) {
   const ramps = [
     [[.026,.34,.96],[.19,.8,1.],[.06,.61,1.]],
     [[.99,.046,.293],[1.,.55,.69],[1.,.178,.391]],
     [[.28,.84,.037],[.73,1.,.113],[.127,.91,.452]],
+    [[1.,.53,.018],[1.,.88,.16],[1.,.38,.03]],
+    [[.98,.085,.155],[1.,.391,.153],[1.,.14,.36]],
+    [[.376,.105,.904],[.65,.46,1.],[.95,.314,.91]],
   ];
-  const [base,light,foot] = ramps[source.uniforms.kind.value].map(c => ({value:new Vector3(...c)}));
+  const [base,light,foot] = ramps[species].map(c => ({value:new Vector3(...c)}));
   return windowed(new ShaderMaterial({
     vertexShader:jellyVertex, fragmentShader:jellyFragment,
-    uniforms:{ ...source.uniforms,base,light,foot,uGlass:{value:glass} },
+    uniforms:{ ...source.uniforms,base,light,foot,species:{value:species},uGlass:{value:glass} },
     vertexColors:true, defines:{ GUEST:'',CLIP_FAR:'' },
   }));
 }

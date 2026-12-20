@@ -6,7 +6,7 @@ import { paint, roundedBox } from './art.js';
 const TAU = Math.PI * 2, H = Math.PI / 2;
 const CRUMB = 1, MAPLE = 2, FRUIT = 3, CREAM = 4, SILVER = 5, GEL = 6,
   CRYSTAL = 7, BISCUIT = 8, ICING = 9, TIN = 10, SPONGE = 11, SCOOP = 12,
-  WRAP = 13, FUDGE = 14, SHELL = 15, COOKIE = 16, PULP = 17, WAFER = 18;
+  WRAP = 13, FUDGE = 14, SHELL = 15, COOKIE = 16, PULP = 17, WAFER = 18, SLICE = 19;
 const WHITE = 0xffffff, MILK = 0xfff3d7, TOAST = 0xef9534;
 const JIMMIES = [0xff395d, 0x73fff2, 0xffdf35, 0xfcf7ff, 0x7646ff, 0xa3ff58];
 
@@ -33,22 +33,31 @@ function turn(profile, count = 32, sculpt) {
 function bake(a, top) {
   a.state.pattern = CRUMB;
   const crust = turn([[0,-.49],[.36,-.49],[.435,-.47],[.478,-.37],[.498,-.15],
-    [.5,.12],[.485,.32],[.46,.433],[.41,.486],[.28,.5],[0,.5]], 40, (u,r,y) => {
+    [.5,.12],[.485,.32],[.46,.433],[.41,.486],[.28,.5],[0,.5]], 36, (u,r,y) => {
     const scallop = .012 * Math.sin(5*u) + .008 * Math.cos(9*u) + .01 * Math.sin(3*u);
     return [r * (1 + scallop), y + r * (.036*Math.sin(4*u) + .024*Math.sin(9*u))];
   });
   a.add(crust, WHITE, 0, 0, 0);
   if (!top) return;
-  glaze(a, 1, .53, .92, 0xaa3604, MAPLE);
+  glaze(a, 1, .53, 1.03, 0xc44908, MAPLE);
+  // Droplets hanging from the rounded ends of the two front rivulets.
+  for (const u of [.091, -.701]) {
+    pearl(a,0xff8316,.516*Math.sin(u),u>0?-.48:-.24,.516*Math.cos(u),.075,.29,.072);
+  }
   // A folded pat peeks out beside the jelly, with a little melted skirt.
   a.state.pattern = CREAM;
   a.oval(0xffb12a, -.192, .559, .272, .31, .115, .247);
   a.add(roundedBox(.16), 0xffe967, -.198, .643, .276, .222, .19, .17, 0, .41, -.07);
+  a.state.pattern = CREAM;
+  for (const side of [-1,1]) {
+    pearl(a,side>0?0x66d835:0x93ef34,.16+side*.061,.717,.153,.099,.344,.065,.32,0,-side*.85);
+  }
   for (let i = 0; i < 3; i++) {
     const x = .22 + .095 * Math.cos(i * 2.09), z = .268 + .079 * Math.sin(i * 2.09);
     a.state.pattern = FRUIT;
     a.oval(0x443cb8, x, .681, z, .126, .36, .126);
     pearl(a, 0x22144e, x, .852, z, .053, .039, .053);
+    pearl(a, 0xa7dfff, x-.026, .751, z+.051, .022, .056, .015);
   }
 }
 
@@ -57,7 +66,7 @@ function bake(a, top) {
 function glaze(a, span, y, depth, color, finish) {
   a.state.pattern = finish;
   const g = turn([[.42,-.10],[.473,-.17],[.499,-.18],[.516,-.13],[.517,-.035],
-    [.496,.012],[.42,.03],[.23,.034],[0,.035]], 144, (u,r,v,j) => {
+    [.496,.012],[.42,.03],[.23,.034],[0,.035]], 112, (u,r,v,j) => {
     // Broad shoulders and round drop tips. Warp the spacing and let a
     // few of the streams run most of the way down the layer.
     const phase = 8*u + .82*Math.cos(3*u);
@@ -168,6 +177,15 @@ function waffle(a, wafer) {
     return;
   }
   a.add(roundedBox(.07),0xca6016,0,-.113,0,1,.774,1);
+  // A deep toasted rim under the lattice. Syrup collects in alternating
+  // pockets and overflows the front in short amber strings.
+  a.state.pattern = MAPLE;
+  for (let i=0;i<7;i++) {
+    const x=((i*3)%8-3.5)*.12;
+    pearl(a,0xcf4f06,x,.305, i%2?.119:.345,.13,.155,.239);
+    if (!(i%2)) pearl(a,0xff901a,x,.222,.493,.039,.334+.217*Math.cos(i),.06);
+  }
+  a.state.pattern = BISCUIT;
   // Real pockets cast painted inner shadows even on the falling waffle.
   for (let i=0; i<=8; i++) a.soft(0xffbd55,(i-4)*.12,.343,0,.043,.314,.993);
   for (let i=0; i<=4; i++) a.soft(0xffaf37,0,.357,(i-2)*.231,.99,.284,.069);
@@ -245,6 +263,10 @@ function macaron(a) {
   a.add(turn([[0,-.166],[.395,-.166],[.466,-.113],[.47,.097],[.392,.168],[0,.168]]),MILK,0,0,0);
   a.state.pattern = MAPLE;
   a.drum(0xbc1348,0,0,0,.947,.058,.947);
+  // Fluted buttercream with berry coulis caught in the scallops.
+  a.state.pattern = CREAM;
+  a.add(turn([[.447,-.093],[.492,-.059],[.496,.008],[.465,.071]],64,
+    (u,r,y)=>[r+.014*Math.cos(u*16),y+.039*Math.sin(u*8)]),MILK,0,0,0);
   a.state.pattern = SHELL;
   const cap = [[0,.108],[.442,.108],[.493,.169],[.494,.248],[.445,.383],[.354,.477],[.237,.5],[0,.5]];
   for (const side of [-1,1]) {
@@ -293,6 +315,11 @@ function citrus(a) {
   a.state.pattern = CREAM;
   a.add(new T.TorusGeometry(.439,.023,5,36),MILK,0,.479,0,1,1,1,H);
   a.drum(MILK,0,.493,0,.11,.026,.11);
+  a.state.pattern = MAPLE;
+  for(let i=0;i<5;i++) {
+    const u=TAU*i/5+.31;
+    pearl(a,0xffb41a,.293*Math.sin(u),.489,.293*Math.cos(u),.066,.07,.174,0,u,0);
+  }
 }
 
 function pudding(a) {
@@ -346,6 +373,13 @@ function sundae(a) {
   }
   a.state.pattern = FRUIT;
   a.oval(0xff1539,.272,.409,.156,.125,.259,.204);
+  const stem=new T.CatmullRomCurve3([new T.Vector3(.27,.49,.156),new T.Vector3(.29,.628,.147),new T.Vector3(.348,.667,.122)]);
+  a.add(new T.TubeGeometry(stem,10,.009,6),0x712332,0,0,0);
+  a.state.pattern=ICING;
+  for(let i=0;i<15;i++) {
+    const x=(i%3-1)*.265+.113*Math.cos(i*8);
+    pearl(a,JIMMIES[i%6],x,.312,.236+.049*Math.sin(i),.066,.034,.048,0,i*.12,i*2.4);
+  }
 }
 
 function jam(a) {
@@ -381,6 +415,14 @@ export const recipes = {
   jello(a) {
     a.state.pattern = GEL;
     a.add(roundedBox(.204),WHITE,0,0,0);
+    // Fruit suspended at the front of each jelly tile.
+    a.state.pattern = SLICE;
+    a.add(new T.CylinderGeometry(.191,.191,.057,24),0xffb42b,-.096,-.084,.487,1,1,.71,H,0,.38);
+    a.state.pattern = CREAM;
+    a.add(new T.TorusGeometry(.193,.018,5,24),MILK,-.096,-.084,.51,1,.71,1);
+    for (let i=0;i<4;i++) {
+      pearl(a,0xc2ffff,.146+.059*(i%2),.002+.082*i,.494,.048+i*.016,.039+i*.012,.031);
+    }
   },
   waffle: a => waffle(a,false),
   wafer: a => waffle(a,true),

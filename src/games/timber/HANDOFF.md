@@ -5,14 +5,16 @@
   Both passes hit. Unlimited story swings. No grip, charge, aiming action, timer or failure state.
 - Free every jelly. cast.js handles fall, glass slide, edge recovery and cake stand. Free riders
   cannot re-perch or intercept another stroke. Score locks on release. Rescue counts at the stand.
-- Bumbo, Wiggle and Pip share three animation slots with Soufflé the blue whale, Rosie the
-  rabbit and Sprout the axolotl. guests.js builds three separate bodies with appendages.
-  jellies/sugar.js animates them with the original expressions. Keep character IDs 0–5 stable.
-- pastry.js and glaze.js make the food. bites.js also uses macarons, banana sundaes, citrus
-  slices, cream rolls, jam, brownies, custard and sandwich cookies within existing hit volumes.
-- stage.js and art.js batch the bakery landscape, counter and sky. crew.js builds the cake stand.
-  mess.js pools ballistic sauce trails in the effects.js droplet stream. food.js bounds shadows,
-  growing splats and sliding glass marks. smash.js tumbles biscuit chips and round wedges.
+- IDs 0–8 in order are Bumbo, Wiggle, Pip, Soufflé, Rosie, Sprout, Honey the bee, Tango the
+  dragon and Inky the octopus. Keep IDs stable for the nine-bit rescue album. Each uses slot
+  ID % 3. guests.js builds one mesh per animal. jellies/sugar.js shares expressions and moves
+  the wings, antennae, tail and arms. All three new guests play King of Cake.
+- pastry.js sculpts the layers and toppings. glaze.js lights them. stage.js and art.js batch
+  scenery and counter details. crew.js places the side stand.
+- Direct breaks remove the collider immediately. Only food.js compresses the visual skin for
+  32–58 ms before smash.js shows the fragments. cast.js gives neighbours a delayed flinch.
+  effects.js and mess.js share pooled drops. Sauce can catch on a shelf and spill again.
+  Ground splats, glass trails and fragment shadows share one stream in food.js.
 - bites.js builds 11 layouts plus mirrors and 3 party remixes plus mirrors. First Bite and The Last
   Straw offer one temporary hint each. Two empty swings wobble a survivor. Further misses ease
   one surviving section into the player's lane. A real hit is still required.
@@ -44,13 +46,13 @@
   seat height, horizontal slot and depth to the rescue arc in cast.js.
 
 ## Verification
-- Score update passed 76 game and 281 repository tests plus build. Map and Party retain
-  the positions and input path checked in IWER on the previous release.
-- 77 sampled WebGL views across the story, no GL errors. Peak 175,106 triangles in Maple
-  Mountains. A separate 30-minute Party simulation on three widths cleared 175 boards with
-  511 rescues. Estimated peaks of 180,142 triangles and 27 visible draws, on different frames.
-  Shared flying fragments reached 96/96 and Filling reached 343/414. No headset timing data.
+- Nine-friend build passed 76 game and 284 repository tests plus production build. The same
+  300 simulated palm contacts moved the ball on the first input frame at 72/90/120 Hz.
+- 87 sampled WebGL views across the story, no GL errors. Peak 162,880 triangles in Maple
+  Mountains. A 30-minute Party simulation across three widths cleared 175 boards with 511
+  rescues. Estimated peaks of 169,724 triangles and 26 draws. Fragments 96/96, drops 329/414.
+  Cloud browser CPU p95 0.33–0.39 ms with a 273 ms outlier. No physical Quest timing data.
 
 ## Next
-- Check reach, score readability and rescued jelly visibility on physical Quest.
+- Check frame pacing on Quest during Maple Mountains, Chocolate Bridge and King of Cake.
 - Observe first-time players for rescue comprehension and voluntary replay.

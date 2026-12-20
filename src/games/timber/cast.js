@@ -16,7 +16,7 @@ export const JELLY_HITSTOP = .045;
 // most GROW_CAP times its starting size. Out jellies melt away in OUT_TIME.
 export const GROW_CAP = 1.8, OUT_TIME = .9;
 const LIMB_COLORS = [[.746, .36, 1], [.01, .938, .964], [1, .546, .068]];
-const GOO = [0xb45cff, 0x2ff5d6, 0xff8a1a, 0x23c4ff, 0xff4789, 0x82f536];
+const GOO = [0xb45cff, 0x2ff5d6, 0xff8a1a, 0x23c4ff, 0xff4789, 0x82f536, 0xffb415, 0xff4146, 0x9d61ff];
 const RED = new T.Vector3(1, .12, .04);
 const EMPTY = Object.freeze([]), HOT = new T.Color(1, .1, .05);
 const MINI_TOP = .82 * .444;
@@ -397,11 +397,13 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit, touchOn
     }
     node.scale.set(k, k, k);
     if (touchOnly) {
+      j.reaction += dt;
       // Stretch around takeoff, turn towards the tray, and settle with
       // a damped landing. Compensate the other two axes for volume.
       let stretch = 1;
       if (j.mode === 'fly' || j.mode === 'arrive') {
         stretch += Math.min(.19, .044*Math.abs(j.vy));
+        if (j.mode === 'fly') stretch -= .31*Math.exp(-15*j.timer)*Math.cos(31*j.timer);
         node.rotation.z -= .22*Math.tanh(j.vx);
       } else if (j.mode === 'rescue') {
         const u=Math.min(1,j.timer/.47), arc=Math.sin(Math.PI*u);
@@ -411,6 +413,12 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit, touchOn
       } else if (j.mode === 'home') {
         stretch -= .31*Math.exp(-8*j.timer)*Math.cos(21*j.timer);
         node.rotation.z += .099*Math.sin(8*time+j.kind);
+      } else if (j.mode === 'perch' && j.reaction >= 0 && j.reaction < .45) {
+        const t = j.reaction, pulse = j.strength*Math.exp(-9*t);
+        stretch -= .26*pulse*Math.cos(29*t);
+        node.rotation.z -= j.lean*.39*pulse*Math.sin(23*t);
+        node.position.y += .058*pulse*Math.max(0, Math.sin(20*t));
+        fear = Math.max(fear, 1.6*pulse);
       } else if (j.mode === 'splat') {
         const flatten = .35+.16*Math.exp(-8*j.timer)*Math.cos(18*j.timer);
         node.scale.set(k*(1+flatten*.61),k*(1+flatten*.34),k*(1-flatten));
@@ -516,6 +524,16 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit, touchOn
   };
   return {
     state, attachHitch,
+    // A ripple reaches nearby survivors a beat after the first contact.
+    react(p) {
+      for (const j of heroes) {
+        if (!j.active || j.mode !== 'perch') continue;
+        const distance = Math.hypot(j.x-p.x, j.z-p.z);
+        j.reaction = -.065*distance;
+        j.lean = Math.tanh(7*(j.x-p.x));
+        j.strength = Math.max(0,1-distance/1.35);
+      }
+    },
     wobble(perch) {
       for (let i = 0; i < heroes.length; i++) {
         const j = heroes[i];
@@ -536,9 +554,10 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit, touchOn
         const c = crew[i], j = heroes[c.kind];
         j.active = true; j.out = false;
         if (touchOnly) {
+          j.reaction = 1;
           j.slot = tray.slot(i, crew.length);
           j.character = c.character;
-          j.selectModel(j.character >= 3);
+          j.selectModel(j.character);
         }
         j.perch = blocks[c.on];
         j.size = j.target = j.base = c.size;

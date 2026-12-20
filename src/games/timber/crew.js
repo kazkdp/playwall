@@ -1,7 +1,7 @@
 import { SphereGeometry, TorusGeometry } from 'three';
 import { paint, gloss, mesh, PAT } from './art.js';
 
-export const names = ['Bumbo', 'Wiggle', 'Pip', 'Soufflé', 'Rosie', 'Sprout'];
+export const names = ['Bumbo', 'Wiggle', 'Pip', 'Soufflé', 'Rosie', 'Sprout', 'Honey', 'Tango', 'Inky'];
 // A separate cake stand beyond the left edge of the counter. Set it
 // farther back for narrow openings so all three seats remain in view.
 export function partyTray(root, half, floor, glass, mood) {
