@@ -10,11 +10,11 @@
   ID % 3. guests.js builds one mesh per animal. jellies/sugar.js shares expressions and moves
   the wings, antennae, tail and arms. All three new guests play King of Cake.
 - pastry.js sculpts the layers and toppings. glaze.js lights them. stage.js and art.js batch
-  scenery and counter details. crew.js places the side stand.
+  scenery and counter details. bites.js uses skin for display and food for the original behaviour.
 - Direct breaks remove the collider immediately. Only food.js compresses the visual skin for
   32–58 ms before smash.js shows the fragments. cast.js gives neighbours a delayed flinch.
-  effects.js and mess.js share pooled drops. Sauce can catch on a shelf and spill again.
-  Ground splats, glass trails and fragment shadows share one stream in food.js.
+  effects.js and mess.js pool sauce crowns, ribbons and drops. Reserve 48 of 144 fragments for direct hits.
+  Food skins include melon, shortcake, s’more, cupcake and marshmallow twist. Keep glass splats off centre.
 - audio.js shares the fixed voice bank, uses the audio clock for win cues and follows album
   IDs for voices. break-sounds.js groups nearby breaks by material and pans them across the wall.
 - bites.js builds 15 layouts plus mirrors and 3 party remixes plus mirrors. First Bite and The Last
@@ -48,12 +48,11 @@
   seat height, horizontal slot and depth to the rescue arc in cast.js.
 
 ## Verification
-- The 15-stop build passed 77 game tests, 284 repository tests and the production build.
-- Simulated all four one-hit routes on eight wall widths, both laps at 72/90/120 Hz.
-  All 192 cleared. Straight shots leave survivors. All 300 simulated taps moved on frame one.
-- Party at 90 Hz over 162,000 updates on three widths cleared 200 boards, peak 26 draws.
-  Browser WebGL sampled the new towers at 14–18 calls. No physical Quest timing data.
-- Earlier audio tests reduced commands per update from 375 to 105. Watch occasional stalls.
+- Food fight visuals passed 77 game tests, 284 project tests and the production build.
+- Party compared with f3f3453 for 162,000 updates at 90 Hz over three widths. Ball and chain
+  positions matched exactly, 200 boards cleared, peak 26 draws, 138 chunks and 176,898 triangles.
+- Headless WebGL cleared 15 levels with no GL errors. Impact update p95 measured 0.91 ms vs
+  0.67 ms before. This excludes drawing and is not headset timing. Watch occasional stalls.
 ## Next
 - Check frame pacing on Quest during Fizzy Fireworks, Chocolate Bridge and King of Cake.
 - Observe first-time players for rescue comprehension and voluntary replay.

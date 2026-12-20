@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { gloss, mesh, paint, PAT, pool } from './art.js';
 
-const SIZE = .045, CHUNKS = 96;
+const SIZE = .045, CHUNKS = 144;
 
 // Bake the hint at its physical size. Even before the first update the
 // launcher must never see a metre-radius disc at the glass.
@@ -39,8 +39,12 @@ export function button(root, mood, glass) {
 // Toasted wedges with a pale torn interior. Six wedges initially form one
 // disc, then carry the momentum of the stroke with independent tumble.
 const wedges = { pancake:0xffbd66, sandwich:0x693657, citrus:0xffc429, macaron:0xffffff,
-  cake:0xffa18a, donut:0xffde81 };
-const chips = { brownie:0x7f3623, candybar:0x853721, wafer:0xffce77, waffle:0xffba44 };
+  cake:0xffa18a, donut:0xffde81, shortcake:0xffc576, melon:0xff204d, cupcake:0xffaba3, roll:0xffc05c };
+const chips = { smore:0xfaaf57, twist:0xfff9d5, jello:0xffffff, brownie:0x7f3623, candybar:0x853721, wafer:0xffce77, waffle:0xffba44 };
+const flavours = { melon:PAT.melon, shortcake:PAT.layer, cupcake:PAT.layer, roll:PAT.layer,
+  smore:PAT.smore, jello:PAT.jello, wafer:PAT.wafer, waffle:PAT.wafer, cake:PAT.layer,
+  macaron:PAT.layer, sandwich:PAT.layer };
+const strands = [0xff4377,0x26dfed,0xffe368,0xfff4dc];
 export function crumbs(root, mood, glass, floor, half) {
   const a = paint(), shape = new T.Shape();
   shape.moveTo(0, 0);
@@ -67,36 +71,49 @@ export function crumbs(root, mood, glass, floor, half) {
   const shards = pool(root,biscuit.geometry(),parts.mesh.material, CHUNKS);
   shards.mesh.name = 'BrokenBiscuit';
   const pieces = Array.from({ length: CHUNKS }, () => ({
-    visibleAt:0, chip:false, color:0, thickness:0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, life: 0, size: 0, roll: 0, spin: 0,
+    visibleAt:0, chip:false, color:0, pattern:0, thickness:0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, life: 0, size: 0, roll: 0, spin: 0,
   }));
-  let next = 0;
+  // Reserve part of the pool for the first punch through the tower. Falling
+  // debris can keep breaking without replacing every piece of that hit.
+  const directSlots = 48;
+  let next = 0, punched = 0;
   return {
     reset() { for (const q of pieces) q.life=0; },
     split(b, visibleAt = 0) {
-      const chip = chips[b.food];
-      if ((!chip && !wedges[b.food]) || b.y < floor - .1) return;
+      const food = b.skin ?? b.food;
+      const chip = chips[food];
+      if ((!chip && !wedges[food]) || b.y < floor - .1) return;
       const speed = Math.hypot(b.vx,b.vz);
       const fan = visibleAt ? Math.min(.68,speed*.2) / Math.max(.01,speed) : 0;
-      for (let i = 0; i < 6; i++) {
-        const q = pieces[next++ % CHUNKS], t = i * Math.PI / 3 + b.id * 2.4;
+      const length = Math.max(b.w,b.h,b.d);
+      const count = chip ? Math.min(14,6 + 2*Math.floor(length/.22)) : 6;
+      const cos=Math.cos(b.rz), sin=Math.sin(b.rz);
+      for (let i = 0; i < count; i++) {
+        const slot = visibleAt ? punched++ % directSlots : directSlots + next++ % (CHUNKS-directSlots);
+        const q = pieces[slot], t = i * Math.PI / 3 + b.id * 2.4;
         q.visibleAt = visibleAt;
         q.x = b.x + (visibleAt ? b.vx*.02 : 0); q.y = b.y; q.z = b.z + (visibleAt ? b.vz*.02 : 0);
         q.chip = !!chip;
-        q.color = chip || (b.food==='macaron' ? b.color : wedges[b.food]);
+        q.pattern = flavours[food] ?? (chip ? PAT.crumb : PAT.wedge);
+        q.color = food==='twist' ? strands[i%4] : food==='jello' || food==='macaron' ? b.color : chip || wedges[food];
         if (chip) {
-          q.x += Math.cos(t)*b.hx*.76;
-          q.y += Math.sin(t)*b.hy*.8;
-          q.z += Math.sin(t+.5)*b.hz*.72;
+          // Split along the tilted plank, including the far end of a span.
+          const u = (i+.5)*2/count-1;
+          const x = (length===b.w ? u : Math.cos(t)*.72)*b.hx;
+          const y = (length===b.h ? u : Math.sin(t)*.72)*b.hy;
+          q.x += x*cos-y*sin;
+          q.y += x*sin+y*cos;
+          q.z += (length===b.d ? u : Math.sin(t+.5)*.72)*b.hz;
         }
         // Split around the stroke. The return pass sends pieces forward.
         const side = fan * (i % 2 ? 1 : -1) * (.6 + .17*(i%3));
         q.vx = b.vx * .48 + .56 * Math.cos(t) - side*b.vz;
-        q.vy = .48 + .18 * (next % 5) + Math.min(.6, .15 * Math.abs(b.vy));
+        q.vy = .48 + .18 * (slot % 5) + Math.min(.6, .15 * Math.abs(b.vy));
         q.vz = b.vz * .46 - .56 * Math.sin(t) + side*b.vx;
-        q.yaw = t; q.roll = b.rx; q.spin = (i % 2 ? -1 : 1) * (5 + next % 8);
-        q.size = Math.min(.213,b.w);
-        q.thickness = Math.min(2.25,b.h*7.6/q.size);
-        q.life = .58 + .067 * (next % 7);
+        q.yaw = t; q.roll = b.rx; q.spin = (i % 2 ? -1 : 1) * (5 + slot % 8);
+        q.size = chip ? Math.min(.316,Math.max(.121,length*.65,b.w)) : Math.min(.213,b.w);
+        q.thickness = chip ? .151+.031*(slot%4) : Math.min(2.25,b.h*7.6/q.size);
+        q.life = .58 + .067 * (slot % 7);
       }
     },
     draw(dt, time, marks) {
@@ -109,7 +126,7 @@ export function crumbs(root, mood, glass, floor, half) {
         if ((q.life -= dt) <= 0) continue;
         q.x += dt * q.vx; q.z += dt * q.vz; q.y += dt * (q.vy -= 7.8 * dt);
         const k = q.size * Math.min(1, q.life * 5);
-        const surface = floor + k*(q.chip ? .09 : .05*q.thickness);
+        const surface = floor + k*q.thickness*(q.chip ? .5 : .05);
         if (q.y < surface && q.vy < 0 && Math.abs(q.x) < half && q.z > -2.45 && q.z < -.55) {
           q.y = surface;
           if (q.vy < -.54) {
@@ -126,9 +143,9 @@ export function crumbs(root, mood, glass, floor, half) {
           marks.shadow(q.x+offset*Math.cos(q.yaw), q.z-offset*Math.sin(q.yaw), k*.26);
         }
         if (q.chip) {
-          shards.put(q.x,q.y,q.z,k*.28,k*(.09+.035*(i%4)),k*.221,q.color,q.roll,q.yaw,q.roll*.41,null,PAT.crumb);
+          shards.put(q.x,q.y,q.z,k*(.29+.042*(i%3)),k*q.thickness,k*.245,q.color,q.roll,q.yaw,q.roll*.41,null,q.pattern);
         } else {
-          parts.put(q.x,q.y,q.z,k,k*q.thickness,k,q.color,q.roll,q.yaw,q.roll*.41,null,PAT.wedge);
+          parts.put(q.x,q.y,q.z,k,k*q.thickness,k,q.color,q.roll,q.yaw,q.roll*.41,null,q.pattern);
         }
       }
       parts.flush(); shards.flush();

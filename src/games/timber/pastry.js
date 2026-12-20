@@ -6,7 +6,8 @@ import { paint, roundedBox } from './art.js';
 const TAU = Math.PI * 2, H = Math.PI / 2;
 const CRUMB = 1, MAPLE = 2, FRUIT = 3, CREAM = 4, SILVER = 5, GEL = 6,
   CRYSTAL = 7, BISCUIT = 8, ICING = 9, TIN = 10, SPONGE = 11, SCOOP = 12,
-  WRAP = 13, FUDGE = 14, SHELL = 15, COOKIE = 16, PULP = 17, WAFER = 18, SLICE = 19;
+  WRAP = 13, FUDGE = 14, SHELL = 15, COOKIE = 16, PULP = 17, WAFER = 18, SLICE = 19,
+  PAPER = 20, MELON = 21;
 const WHITE = 0xffffff, MILK = 0xfff3d7, TOAST = 0xef9534;
 const JIMMIES = [0xff395d, 0x73fff2, 0xffdf35, 0xfcf7ff, 0x7646ff, 0xa3ff58];
 
@@ -43,6 +44,12 @@ function bake(a, top) {
   // Droplets hanging from the rounded ends of the two front rivulets.
   for (const u of [.091, -.701]) {
     pearl(a,0xff8316,.516*Math.sin(u),u>0?-.48:-.24,.516*Math.cos(u),.075,.29,.072);
+  }
+  // Show the syrup curling under the front edge as the stack tips.
+  a.state.pattern = MAPLE;
+  for (let i=-2; i<=2; i++) {
+    const u=i*.49+.23;
+    pearl(a,0xf6780c,.514*Math.sin(u),.297,.514*Math.cos(u),.09,.31,.052,0,u);
   }
   // A folded pat peeks out beside the jelly, with a little melted skirt.
   a.state.pattern = CREAM;
@@ -128,6 +135,12 @@ function can(a) {
   a.drum(steel,0,.463,0,.814,.017,.814);
   a.oval(0x294867,0,.473,.16,.34,.008,.245);
   a.add(new T.TorusGeometry(.1,.032,5,16),WHITE,0,.486,-.05,1,1.47,.45,H);
+  // Cold beads on the curved shoulder catch the light as the can spins.
+  a.state.pattern = MAPLE;
+  for (let i=0; i<16; i++) {
+    const u=i*2.4, r=.035+.013*(i%3);
+    pearl(a,0xadeaff,.494*Math.sin(u),.305*Math.cos(i*7),.494*Math.cos(u),r,r*.77,r*.61,0,u);
+  }
   // Raised orange-slice seal on both sides of the blue enamel can.
   a.state.pattern = ICING;
   for (const side of [-1,1]) {
@@ -185,6 +198,9 @@ function waffle(a, wafer) {
     pearl(a,0xcf4f06,x,.305, i%2?.119:.345,.13,.155,.239);
     if (!(i%2)) pearl(a,0xff901a,x,.222,.493,.039,.334+.217*Math.cos(i),.06);
   }
+  // Toasted seam around the outside of the waffle, visible below the grid.
+  a.state.pattern = COOKIE;
+  a.add(roundedBox(.07),0xffb541,0,-.075,0,1.009,.209,1.016);
   a.state.pattern = BISCUIT;
   // Real pockets cast painted inner shadows even on the falling waffle.
   for (let i=0; i<=8; i++) a.soft(0xffbd55,(i-4)*.12,.343,0,.043,.314,.993);
@@ -218,11 +234,16 @@ function cake(a) {
   a.state.pattern = SPONGE;
   a.add(turn([[0,-.493],[.45,-.493],[.49,-.421],[.49,.398],[.45,.48],[0,.48]]),WHITE,0,0,0);
   glaze(a,1,.48,.52,0xfff5e0,ICING);
+  // Alternate raspberry and vanilla rosettes along the rim of the crown.
   a.state.pattern = CREAM;
   for (let i=0; i<26; i++) {
     const u=i*TAU/26;
     pearl(a, i%2?0xfffbef:0xffde7c,.468*Math.sin(u),-.397,.468*Math.cos(u),.127,.213,.127);
-    if (i%2) pearl(a, 0xfe3760,.43*Math.sin(u),.518,.43*Math.cos(u),.089,.145,.089);
+    if (i%2) {
+      a.add(turn([[0,0],[.067,.019],[.065,.159],[.048,.239],[0,.301]],12,
+        (t,r,y)=>[r*(1+.22*Math.cos(6*t)),y]),MILK,.434*Math.sin(u),.48,.434*Math.cos(u));
+      pearl(a, 0xfe1451,.434*Math.sin(u),.757,.434*Math.cos(u),.072,.219,.072);
+    }
   }
 }
 
@@ -267,6 +288,11 @@ function macaron(a) {
   a.state.pattern = CREAM;
   a.add(turn([[.447,-.093],[.492,-.059],[.496,.008],[.465,.071]],64,
     (u,r,y)=>[r+.014*Math.cos(u*16),y+.039*Math.sin(u*8)]),MILK,0,0,0);
+  a.state.pattern = MAPLE;
+  for (let i=0;i<5;i++) {
+    const u=i*TAU/5+.21;
+    pearl(a,0xde1753,.484*Math.sin(u),-.024,.484*Math.cos(u),.135,.121,.093,0,u);
+  }
   a.state.pattern = SHELL;
   const cap = [[0,.108],[.442,.108],[.493,.169],[.494,.248],[.445,.383],[.354,.477],[.237,.5],[0,.5]];
   for (const side of [-1,1]) {
@@ -388,7 +414,112 @@ function jam(a) {
   glaze(a,.99,.48,2.19,0xff2761,MAPLE);
 }
 
+// Four intertwined strands. Rotate each cross-section around the stick
+// instead of drawing stripes so the silhouette curls as it falls.
+function twist(a) {
+  const profile = [[0,-.5],[.181,-.5],[.224,-.489]];
+  for (let i=1; i<32; i++) profile.push([.224,i/32-.5]);
+  profile.push([.224,.489],[.181,.5],[0,.5]);
+  a.state.pattern = CREAM;
+  for (let i=0; i<4; i++) {
+    const g=turn(profile,12), p=g.attributes.position;
+    for (let j=0; j<p.count; j++) {
+      const y=p.getY(j), u=i*H+y*6.9, x=p.getX(j), z=p.getZ(j)+.27;
+      p.setXYZ(j,x*Math.cos(u)+z*Math.sin(u),y,z*Math.cos(u)-x*Math.sin(u));
+    }
+    g.computeVertexNormals();
+    a.add(g,[0xff477a,MILK,0x25dded,0xffec88][i],0,0,0);
+  }
+  // Close the small hollow between the ropes at both cut ends.
+  a.drum(MILK,0,0,0,.25,.997,.25);
+}
+
+function cupcake(a) {
+  a.state.pattern = PAPER;
+  a.add(turn([[0,-.497],[.331,-.497],[.371,-.46],[.434,-.051],[.43,.015],[0,.014]],
+    64,(u,r,y)=>[r*(1+.056*Math.cos(16*u)),y]),WHITE,0,0,0);
+  a.state.pattern = COOKIE;
+  a.add(turn([[.376,-.039],[.461,-.008],[.486,.077],[.459,.135],[.39,.174],[0,.19]]),
+    0xa4401f,0,0,0);
+  // The flutes follow the piping tip as the ribbon narrows to a peak.
+  const profile=[];
+  for (let j=0; j<=72; j++) profile.push([.135*Math.min(1,j/4,(72-j)/9),j/72]);
+  const g=turn(profile,12), p=g.attributes.position;
+  for (let j=0; j<p.count; j++) {
+    const t=p.getY(j), u=TAU*(2.64*t+.53), rib=j%2 ? .76 : 1.07;
+    const r=.36*(1-t)+p.getX(j)*rib;
+    p.setXYZ(j,r*Math.sin(u),.167+t*.331+.77*p.getZ(j)*rib,r*Math.cos(u));
+  }
+  g.computeVertexNormals();
+  a.state.pattern = CREAM;
+  a.add(g, (c,x,y,z)=>c.setHex(Math.sin(y*42+Math.atan2(x,z))>.55?0xff8eab:0xffe7d1),0,0,0);
+  for (let i=0; i<18; i++) {
+    const t=.06+i*.042, u=TAU*(2.64*t+.53), r=.36*(1-t)+.116;
+    pearl(a,JIMMIES[i%6],r*Math.sin(u),.18+t*.331,r*Math.cos(u),.086,.039,.04,0,u,i*1.8);
+  }
+  a.state.pattern = FRUIT;
+  a.oval(0xe90941,-.178,.374,.226,.188,.208,.186);
+  a.add(new T.TubeGeometry(new T.QuadraticBezierCurve3(new T.Vector3(-.18,.454,.229),
+    new T.Vector3(-.225,.553,.21),new T.Vector3(-.307,.56,.17)),8,.012,5),0x63332b,0,0,0);
+  a.state.pattern = CREAM;
+  pearl(a,0x94e52d,-.264,.471,.202,.154,.059,.112,0,.2,-.31);
+}
+
+function shortcake(a) {
+  // Halved strawberries set into the chantilly, framed by sponge and jam.
+  a.state.pattern=CREAM;
+  a.add(turn([[0,-.446],[.47,-.446],[.49,-.316],[.49,.31],[.47,.406],[0,.406]],24),MILK,0,0,0);
+  a.state.pattern=CRUMB;
+  for (const s of [-1,1]) {
+    a.add(turn([[0,-.094],[.473,-.094],[.5,-.067],[.5,.059],[.478,.092],[0,.092]],28),TOAST,0,.401*s,0);
+  }
+  a.state.pattern=FRUIT;
+  for (let i=0; i<10; i++) {
+    const u=i*TAU/10;
+    const berry=turn([[0,-.277],[.112,-.236],[.128,-.083],[.091,.125],[.032,.249],[0,.26]],9);
+    a.add(berry,0xf91343,.47*Math.sin(u),0,.47*Math.cos(u),1,1,.42,0,u);
+    a.state.pattern=CREAM;
+    pearl(a,0xffac91,.514*Math.sin(u),-.064,.514*Math.cos(u),.073,.292,.022,0,u);
+    a.state.pattern=FRUIT;
+  }
+  a.state.pattern=MAPLE;
+  a.add(turn([[.46,.306],[.502,.313],[.505,.393],[.476,.441],[.418,.514],[0,.518]],36,
+    (u,r,y,j)=>[r,y-(j<2 ? .21*(.5+.5*Math.sin(6*u))**5 : 0)]),0xe90d3f,0,0,0);
+}
+
+function smore(a) {
+  a.state.pattern=COOKIE;
+  for (const side of [-1,1]) a.add(roundedBox(.104),0xffb053,0,side*.397,0,1,.2,1);
+  a.state.pattern=CREAM;
+  a.add(roundedBox(.25),MILK,0,-.086,0,.949,.48,.953);
+  for (let i=0; i<4; i++) {
+    const u=i*H;
+    pearl(a,0xffefc2,.389*Math.sin(u),-.09,.389*Math.cos(u),.774,.454,.311,0,u);
+  }
+  a.state.pattern=FUDGE;
+  a.add(roundedBox(.121),0x64201b,0,.22,0,.999,.207,.99,0,.059,0);
+  for (let i=-2; i<=2; i++) {
+    pearl(a,0x7b2818,.176*i,.094,.496-.01*i,.102,.216+.32*(i%2===0),.087);
+  }
+  a.state.pattern=COOKIE;
+  for (let i=-1; i<=1; i++) for (let j=-1; j<=1; j++) {
+    pearl(a,0x984114,i*.286,.492,j*.286,.054,.02,.054);
+  }
+}
+
+function melon(a) {
+  a.state.pattern=MELON;
+  a.add(turn([[0,-.49],[.418,-.49],[.483,-.462],[.497,-.389],
+    [.497,.11],[.489,.175],[.465,.204],[.454,.422],[.418,.49],[0,.49]],32),0xff244d,0,0,0);
+  a.state.pattern=FUDGE;
+  for (let i=0; i<11; i++) {
+    const u=i*TAU/11, r=.284+.046*Math.sin(i*4);
+    pearl(a,0x3e1727,r*Math.sin(u),.489,r*Math.cos(u),.041,.038,.092,0,u);
+  }
+}
+
 export const recipes = {
+  twist, cupcake, shortcake, smore, melon,
   macaron, sandwich, brownie, citrus, pudding, roll, sundae, jam,
   pancake: a => bake(a,false),
   mapleStack: a => bake(a,true),

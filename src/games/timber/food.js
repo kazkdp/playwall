@@ -20,10 +20,10 @@ export function landing(blocks) {
 // Painted contact shadows and syrup splats share one transparent stream.
 export function stains(root, floor, mood, glass, half) {
   const mat = gloss(mood, glass, { transparent: true, vertexColors: false });
-  const marks = pool(root, new T.PlaneGeometry(1, 1), mat, 72 + MAX_BLOCKS + 24 + 48);
+  const marks = pool(root, new T.PlaneGeometry(1, 1), mat, 104 + MAX_BLOCKS + 24 + 72);
   marks.mesh.renderOrder = 2;
   marks.mesh.name = 'Stains';
-  const splats = Array.from({ length: 72 }, () => ({ x: 0, z: 0, r: 0, color: new T.Color(), cos:1, sin:0, aspect:1, age:0, fade:false }));
+  const splats = Array.from({ length: 104 }, () => ({ x: 0, z: 0, r: 0, color: new T.Color(), cos:1, sin:0, aspect:1, age:0, fade:false }));
   const glassDrops = Array.from({length:6}, () => ({x:0,y:0,r:0,color:0,age:2}));
   const flat = new T.Matrix4(), shade = new T.Color(0x331529);
   let cursor = 0, pane = 0;
@@ -99,8 +99,9 @@ export function snacks(root, floor, mood, glass, marks) {
       const b = blocks[i];
       const since = time - kicked[b.id], span = crushSpan[b.id];
       if (b.gone && since >= span) continue;
-      const top = b.food === 'pancake' && !b.supports.length;
-      const stream = streams[top ? 'mapleStack' : b.food];
+      const skin = b.skin ?? b.food;
+      const top = skin === 'pancake' && !b.supports.length;
+      const stream = streams[top ? 'mapleStack' : skin];
       const land = times ? times[i] : 0;
       let y = b.y, sy = 1, sxz = 1;
       if (age < BUILD + .6) {
@@ -138,7 +139,8 @@ export function snacks(root, floor, mood, glass, marks) {
       if (b.kind === 'rotor') rz = b.rz;
       pose.position.set(x, y - (1 - sy) * b.hy, b.z);
       // Rotate round layers independently so crusts and syrup do not tile.
-      const angle = top ? .19 * Math.sin(b.id) : b.food === 'pancake' || b.food === 'syrup' ? b.id * 2.4 : 0;
+      const angle = top ? .19 * Math.sin(b.id) : skin === 'shortcake' ? .305*Math.sin(1.7*b.id)
+        : b.food === 'pancake' || b.food === 'syrup' ? b.id * 2.4 : 0;
       pose.rotation.set(b.rx, b.ry + angle, rz);
       pose.scale.set(b.w * sxz * k, b.h * sy * k, b.d * sxz * k);
       pose.updateMatrix();

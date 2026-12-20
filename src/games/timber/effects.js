@@ -1,19 +1,29 @@
 import * as T from 'three';
-import { sauce, extraDrops } from './mess.js';
+import { sauce, splashes, extraDrops } from './mess.js';
 import { gloss, paint, pool, PAT } from './art.js';
 import { pendulum, launch, step, RADIUS } from './pendulum.js';
 
 const COLORS = [0xffce45, 0xff5fa8, 0xfffac2, 0x21dac5, 0x9b7bff];
-const SIZE = 240;
+const SIZE = 384;
+const SUGAR = [0xff2966,0xffd43f,0xfdf1db,0x36ffdd,0x9643ff,0x9eee34];
 const FESTIVAL = [0xffca35, 0x46faff, 0xff5fa8, 0x35ff9e];
 
 // The dry and wet parts of each recipe follow different arcs.
-const CRUMBS = { brownie:0x682717, sandwich:0x411527, macaron:0xffc38b, roll:0xffbc51,
+const CRUMBS = { cupcake:0x9d4525, shortcake:0xffc671, smore:0x8f331a, twist:0xffe0d2,
+  brownie:0x682717, sandwich:0x411527, macaron:0xffc38b, roll:0xffbc51,
   sundae:0xffd126, pancake: 0xffbb56, waffle: 0xe88c31, wafer: 0xffc362,
   candybar: 0x722814, cake: 0xffefb1, donut: 0xffa84c };
-const FILLING = { brownie:0x9c4013, sandwich:0xffefdf, roll:0xe51b56, jam:0xfe1259,
+const FILLING = { melon:0xff1748, shortcake:0xfa134d, smore:0xffefce,
+  twist:0xfc6595, cupcake:0xff94bf, strawberry:0xfd1649, blueberry:0x8238ea,
+  citrus:0xffb20d, orange:0xff8907, brownie:0x9c4013, sandwich:0xffefdf, roll:0xe51b56, jam:0xfe1259,
   sundae:0xff84a6, pudding:0xcf4a0e, macaron:0xff3672, pancake: 0xdd5a0b, syrup: 0xce4504, cake: 0xff2462,
-  candybar: 0xffcb65, wafer: 0xfff2df, waffle: 0xffe78e, soda: 0x50edff };
+  candybar: 0xffcb65, wafer: 0xfff2df, waffle: 0xffe78e };
+
+function filling(food, b) {
+  if (food === 'soda') return b.color === 0xff5cb3 ? 0xff357c : 0x35d5ff;
+  if (food === 'twist') return SUGAR[(b.id+1)%SUGAR.length];
+  return FILLING[food] ?? b.color;
+}
 
 // Room particles clip at the glass, recessed ones never leave the portal.
 export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
@@ -21,8 +31,9 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
   speck.add(new T.OctahedronGeometry(.5), 0xffffff, 0, 0, 0);
   const geo = speck.geometry();
   const bits = pool(root, geo, gloss(mood, glass, { clipSide: 'far', vertexColors: false }), SIZE + 360);
-  const drops = pool(root, new T.SphereGeometry(.5, 9, 5), bits.mesh.material, SIZE + extraDrops + 48);
+  const drops = pool(root, new T.SphereGeometry(.5, 8, 5), bits.mesh.material, SIZE + extraDrops + 48);
   const ribbons = sauce(drops,floor,halfWidth,stains);
+  const crowns = splashes(root,drops,floor,halfWidth,stains);
   drops.mesh.name = 'Filling';
   const dust = pool(root, geo.clone(), gloss(mood, glass, { recessed: false, clipSide: 'near', vertexColors: false }), 320);
   const hoop = paint();
@@ -95,16 +106,23 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
   }
 
   function crumble(b, direct, contact = false) {
-    const dry = CRUMBS[b.food], wet = FILLING[b.food] ?? b.color;
-    const sticky = b.food === 'syrup' || b.food === 'jam' || b.food === 'cake' ||
-      b.food === 'sundae' || b.food === 'pudding' || b.food === 'jello' || b.food === 'roll';
-    const maple = contact && b.food === 'pancake' && (!b.supports.length || !(b.id % 2));
-    if (direct && (sticky || maple) && b.y>floor-.04) ribbons.fling(b, wet, false, contact);
-    const count = direct ? (sticky ? 19 : 12) : 4;
+    const food = b.skin ?? b.food;
+    const dry = CRUMBS[food], wet = filling(food,b);
+    const sticky = !dry || food === 'cake' || food === 'sundae' || food === 'roll' ||
+      food === 'shortcake' || food === 'cupcake' || food === 'smore';
+    const candy = food === 'donut' || food === 'macaron' || food === 'cupcake' ||
+      food === 'cake' || food === 'twist' || food === 'sundae';
+    const maple = contact && food === 'pancake' && (!b.supports.length || !(b.id % 2));
+    if (direct && (sticky || maple || candy) && b.y>floor-.04) {
+      if (contact || sticky) crowns.splash(b,wet,contact);
+      if (contact || food !== 'smore') ribbons.fling(b,wet,false,contact);
+    }
+    const count = direct ? (sticky ? 26 : 17) + (contact ? 5 : 0) : 5;
     for (let i = 0; i < count; i++) {
       const s = sparks[next++ % SIZE], a = i * 2.4 + b.id;
-      const liquid = !dry || i % (sticky ? 2 : 5) === 0;
-      const speed = (direct ? .88 : .35) * (.54 + .13 * (i % 6));
+      const sprinkle = candy && i%3 === 1;
+      const liquid = !sprinkle && (!dry || i % (sticky ? 2 : 5) === 0);
+      const speed = (contact ? 1.14 : direct ? .9 : .35) * (.54 + .13 * (i % 6));
       const x = Math.cos(a), z = Math.sin(a);
       s.x = b.x + x * b.hx * .83; s.y = b.y + .36 * b.hy; s.z = b.z + z * b.hz * .83;
       const carry = contact ? (liquid ? .52 : .37) : .23;
@@ -112,9 +130,11 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
       s.vy = speed * (.52 + .27 * (i % 5));
       if (direct && liquid && i===0 && b.vz>.3) s.vz+=1.55;
       s.life = .34 + (liquid ? .25 : 0) + .026 * (i % 7);
-      s.scale = (liquid ? .022 : .014) * (.7 + .18 * (i % 5));
-      s.pattern = liquid ? PAT.drop : PAT.crumb;
-      s.color = liquid ? wet : i % 3 ? dry : 0xffe9b7;
+      s.scale = (liquid ? .027 : .016) * (.67 + .2 * (i % 5));
+      s.pattern = liquid ? PAT.drop : sprinkle ? PAT.sugar : PAT.crumb;
+      if (sprinkle) s.color = SUGAR[(i+b.id+Math.floor(i/3))%6];
+      else if (liquid) s.color = dry && i%4===2 ? 0xffefcf : wet;
+      else s.color = i % 3 ? dry : 0xffe9b7;
     }
   }
 
@@ -200,7 +220,7 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
     r.x = b.x; r.y = b.y; r.z = Math.min(-.02, b.z + .08); r.age = 0; r.radius = radius; r.color = color;
   }
 
-  const SPLAT = { pop: 0x7af7ff, boing: 0xb8ff6a, gong: 0xff9ee0 };
+  const SPLAT = { boing: 0xb8ff6a, gong: 0xff9ee0 };
   // Syrup, jam and frosting land on the counter as splats.
   function splat(x, z, r, color, vx, vz) {
     stains.splat(Math.max(r - halfWidth, Math.min(halfWidth - r, x)),
@@ -213,6 +233,7 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
     reset() {
       stains.reset();
       ribbons.reset();
+      crowns.reset();
       for (const s of puffs) s.age=1;
       for (const r of waves) r.age=1;
       for (let i = 0; i < SIZE; i++) sparks[i].life = 0;
@@ -233,9 +254,9 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
       }
     },
     event(type, b, speed, primary) {
-      if (type === 'clatter' && speed > 1.4 && !CRUMBS[b.food]) {
-        splat(b.x, b.z, .083, FILLING[b.food] ?? b.color);
-      } else if (type === 'pop' || type === 'boing') splat(b.x, b.z, .17, SPLAT[type]);
+      if (type === 'clatter' && speed > 1.4 && !CRUMBS[b.skin ?? b.food]) {
+        splat(b.x, b.z, .083, filling(b.skin ?? b.food,b));
+      } else if (type === 'boing') splat(b.x, b.z, .17, SPLAT.boing);
       if (type === 'glint') burst(b, 5, .68, 0xfff3a0);
       else if (type === 'gong') {
         ring(b, .79, 0xff9ee0);
@@ -247,9 +268,12 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
         burst(b, 10, .7, 0xd8c8ff, PAT.sprinkle);
         ring(b, .22, 0xffffff);
       } else if (type === 'pop') {
-        ribbons.fling(b,0x35d5ff,true);
-        burst(b, 34, 1.4, 0x9ff6ff,PAT.drop,.84);
-        billow(b, 10, .135, 0xe8fdff);
+        const soda = filling('soda',b);
+        splat(b.x,b.z,.17,soda);
+        crowns.splash(b,soda,true);
+        ribbons.fling(b,soda,true);
+        burst(b, 40, 1.4, soda,PAT.drop,.88);
+        billow(b, 10, .101, soda===0xff357c ? 0xffdae7 : 0xe8fdff);
       } else if (type === 'impact') billow(b, primary ? 5 : 2, .042, 0xffd78c);
       else if (type === 'clatter' && speed > 1.6) billow(b, 3, .038, 0xffdeac);
       else if (type === 'spin') burst(b, 22, 1.15, -1, PAT.sprinkle);
@@ -263,6 +287,7 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
       const blocks = scene.blocks;
       bits.clear(); drops.clear(); rings.clear();
       festival(time, encore);
+      crowns.update(dt);
       ribbons.update(dt,blocks);
       if (night > .35) {
         // Disco fireflies drift over the counter at night.
@@ -344,7 +369,7 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
           }
           s.y = floor; s.vy *= -.3;
         }
-        if ((liquid || s.pattern === PAT.crumb) && s.z >= 0) {
+        if ((liquid || s.pattern === PAT.crumb || s.pattern === PAT.sugar) && s.z >= 0) {
           if (liquid) stains.glassDrop(s.x,s.y,s.scale,s.color);
           s.life = 0;
           continue;
@@ -352,6 +377,8 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
         const k = s.scale * Math.min(1, s.life * 6);
         if (liquid) {
           ribbons.bead(s.x,s.y,s.z,k,k*(1+.31*Math.abs(s.vy)),s.color,s.vx,s.vy,s.vz);
+        } else if (s.pattern===PAT.sugar) {
+          bits.put(s.x,s.y,s.z,k*.91,k*2.52,k*.85,s.color,time*11,i,time*19+i,null,PAT.sugar);
         } else put(s.x, s.y, s.z, k, k * 1.75, k * .53, s.color, i + time * 12, time * 8, i, s.pattern);
       }
       for (let i = 0; i < waves.length; i++) {

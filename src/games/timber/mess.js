@@ -1,11 +1,97 @@
-import { Matrix4 } from 'three';
-import { PAT, tintHex } from './art.js';
+import { BufferGeometry, Float32BufferAttribute, Matrix4 } from 'three';
+import { PAT, pool, tintHex } from './art.js';
+
+// A hollow, curled sheet of sauce. The pooled mesh swells at the impact,
+// then flattens as its six tips break away into separate ballistic beads.
+const CROWNS = 7, FINGERS = 6, TAU = Math.PI*2;
+function crestHeight(u) {
+  const crest=(.5+.5*Math.cos(u*FINGERS))**2;
+  return .235+.083*Math.sin(3*u+.45)+crest*(.59+.18*Math.cos(u*2));
+}
+function crownGeometry() {
+  const sides=FINGERS*8, pos=[], index=[];
+  const profile=[[.21,.01],[.46,.062],[.65,.34],[.93,.91],[1,.98],
+    [.96,1],[.88,.93],[.57,.39],[.39,.156],[.21,.01]];
+  for (let j=0; j<profile.length; j++) {
+    const [radius,y]=profile[j];
+    for (let i=0; i<sides; i++) {
+      const u=TAU*i/sides;
+      const height=crestHeight(u);
+      const r=radius*(1-y*(.29-.32*height));
+      pos.push(r*Math.sin(u),y*height,r*Math.cos(u));
+      const k=j*sides+i, next=j*sides+(i+1)%sides;
+      if (j) index.push(k-sides,next-sides,k,k,next-sides,next);
+    }
+  }
+  const g=new BufferGeometry();
+  g.setAttribute('position',new Float32BufferAttribute(pos,3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
+export function splashes(root, drops, floor, half, stains) {
+  const sheets=pool(root,crownGeometry(),drops.mesh.material,CROWNS);
+  sheets.mesh.name='Splash';
+  const poolState=Array.from({length:CROWNS},(_,i)=>{
+    const angle=i*2.4;
+    const tips=Array.from({length:FINGERS},(_,k)=>{
+      const u=TAU*k/FINGERS;
+      return { h:crestHeight(u), x:Math.sin(angle+u), z:Math.cos(angle+u) };
+    });
+    return { age:1,x:0,y:0,z:0,vx:0,vz:0,angle,tips,r:0,color:0,ground:false };
+  });
+  let cursor=0;
+  function splash(b,color,impact) {
+    if (b.y<floor-.02 || b.z>-.12) return;
+    const ground=!impact && b.y-b.hy<floor+.05;
+    // One splash per contact patch, even through a dozen stacked pancakes.
+    for (const q of poolState) {
+      if (q.age<.095 && Math.abs(q.x-b.x)<.15 && Math.abs(q.z-b.z)<.17 &&
+          Math.abs(q.y-b.y)<.27) return;
+    }
+    const q=poolState[cursor++ % CROWNS];
+    q.age=0; q.x=b.x; q.z=b.z; q.ground=ground;
+    q.y=ground ? floor+.004 : Math.max(floor+.015,b.y-.45*b.hy);
+    q.r=impact ? .137+Math.min(.088,b.hx) : .118;
+    q.vx=ground ? 0 : b.vx*.28;
+    q.vz=ground ? 0 : b.vz*.28;
+    q.color=color;
+    if (ground && Math.abs(q.x)<half && q.z<-.55 && q.z>-2.45)
+      stains.splat(q.x,q.z,q.r,color,b.vx,b.vz);
+  }
+  function update(dt) {
+    sheets.clear();
+    for (const q of poolState) {
+      if (q.age>=.42) continue;
+      const t=q.age+=dt, u=Math.min(t/.225,1);
+      const x=q.x+t*q.vx, z=q.z+t*q.vz;
+      const r=q.r*(1-.87*(1-u)**3);
+      const y=q.ground ? q.y : Math.max(floor+.004,q.y+t*(.43-4.9*t));
+      if (u<1) {
+        const rise=4*u*(1-u);
+        sheets.put(x,y,z,r,q.r*rise*(q.ground ? .69 : .94),r*.92,q.color,0,q.angle,0,null,PAT.drop);
+      }
+      if (t<.082) continue;
+      for (let k=0; k<FINGERS; k++) {
+        const tip=q.tips[k], h=tip.h;
+        const flight=t-.082, size=q.r*(.123+.028*(k%3))*Math.min(1,(.42-t)*8);
+        const py=q.y+q.r*h*(q.ground ? .65 : .9)+flight*(h*1.42-5*flight);
+        if (py<floor || size<=0) continue;
+        const dist=q.r*(.79+flight*3.7);
+        drops.put(x+dist*tip.x,py,z+dist*tip.z,size,size*1.29,size,q.color,0,0,0,null,PAT.drop);
+      }
+    }
+    sheets.flush();
+  }
+  return { splash, update, reset() { for (const q of poolState) q.age=1; } };
+}
 
 // Icing follows the initial impulse, stretches into cords, then pinches
 // apart into beads. Adjacent ellipsoids share the existing droplet draw.
 // A chord between successive ballistic samples also works in stereo.
-const JETS = 14, LINKS = 8;
-export const extraDrops = JETS * (LINKS+1);
+const JETS = 20, LINKS = 8;
+export const extraDrops = JETS * (LINKS+1) + CROWNS*FINGERS;
 export function sauce(drops, floor, half, stains) {
   const jets = Array.from({length:JETS}, () => ({
     on:null, age:1, x:0,y:0,z:0,vx:0,vy:0,vz:0, color:0, r:0, span:0,

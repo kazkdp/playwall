@@ -86,6 +86,10 @@ export function glaze(mood, glass) {
           float top = smoothstep(.57,.96,localN.y);
           c=mix(c,c*vec3(1.34,1.12,.9),top*smoothstep(.25,.46,length(P.xz)));
           c+=vec3(.13,.045,.012)*top*smoothstep(.44,.71,toast);
+          // Rounded pinholes and a buttery lip soften the edges between layers.
+          float pits=spot(uv*vec2(42.,4.)+seed*7.,.204)*side;
+          c*=1.-.2*pits;
+          c+=vec3(.117,.064,.015)*side*(1.-smoothstep(.02,.138,abs(y-.126)));
           gloss=.09+.22*top*smoothstep(.52,.72,toast); power=21.; translucence=.24;
         } else if(surface<2.5){
           c*=vec3(.84,.60,.51)+vec3(.54,.72,.6)*smoothstep(-.28,.42,y);
@@ -153,7 +157,9 @@ export function glaze(mood, glass) {
         } else if(surface<10.5){
           float wave=.072*sin(uv.x*12.566);
           float stripe=abs(y+wave);
-          c=mix(c,vec3(.017,.058,.41),smoothstep(.143,.16,stripe));
+          vec3 enamel=mix(vec3(.017,.058,.41),vec3(.73,.009,.163),C.r);
+          c=mix(c,enamel,smoothstep(.143,.16,stripe));
+          c+=.11*vec3(.68,.93,1.)*smoothstep(.59,.95,cos(uv.x*37.70+y*14.));
           c=mix(c,vec3(.88,1.,1.),1.-smoothstep(.011,.023,abs(stripe-.218)));
           c+=.34*spot(uv*vec2(26.,10.),.195);
           gloss=.87; power=86.;
@@ -203,6 +209,23 @@ export function glaze(mood, glass) {
           c+=vec3(.29,.156,.019)*segments*sq(cos(uv.x*125.66+radius*4.));
           c=mix(c,vec3(1.,.293,.011),.76*smoothstep(.439,.47,radius));
           gloss=.55; power=64.; translucence=.54;
+        } else if(surface>20.5){
+          // The rind wraps the outside only. White pith borders both cut faces.
+          float r=length(P.xz);
+          float band=cos(uv.x*87.965+.47*sin(y*10.+uv.x*37.699)+.34*sin(y*23.+seed));
+          vec3 rind=mix(vec3(.009,.23,.044),vec3(.58,.946,.054),smoothstep(-.35,.39,band));
+          c=mix(c,vec3(.84,1.,.52),smoothstep(.367,.424,r));
+          float cut=y+.021*sin(uv.x*31.416);
+          c=mix(c,rind,smoothstep(.438,.461,r)*(1.-smoothstep(.04,.133,cut)));
+          c=mix(c,C,smoothstep(.19,.26,cut)*smoothstep(.414,.45,r));
+          c*=.83+.26*noise(q*26.);
+          gloss=.49; power=58.; translucence=.42;
+        } else if(surface>19.5){
+          vec2 paper=uv*vec2(16.,4.);
+          float dotMask=length((fract(paper)-.5)*vec2(1.,.91));
+          c=mix(c,vec3(1.,.93,.64),1.-smoothstep(.134,.198,dotMask));
+          c=mix(c,vec3(1.,.5,.069),smoothstep(.178,.199,abs(y+.247)));
+          gloss=.27;
         } else if(surface>18.5){
           vec2 fruit=(P.xy+vec2(.096,.084))*vec2(1.,1./.71);
           float radius=length(fruit);

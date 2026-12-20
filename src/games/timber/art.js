@@ -15,7 +15,8 @@ export function windowed(material) {
 // Surface patterns, read per vertex or per instance from the `pattern`
 // attribute. The numbers are part of the shader contract below.
 export const PAT = {
-  plain: 0, scenery: 1, drop: 2, crumb: 3, wedge: 3.25, jello: 4, frost: 5, lantern: 6, cloud: 7, marble: 20, butcher: 21,
+  plain: 0, scenery: 1, drop: 2, crumb: 3, sugar: 3.0625, wafer: 3.125, layer: 3.1875,
+  wedge: 3.25, melon: 3.375, smore: 3.4375, jello: 4, frost: 5, lantern: 6, cloud: 7, marble: 20, butcher: 21,
   sky: 22, gold: 23, iron: 24, sprinkle: 25, shadow: 26, splat: 27, streak: 28,
 };
 
@@ -143,15 +144,39 @@ const fragmentShader = `
         c *= .73+.27*smoothstep(2.5,4.8,length(P.xz));
       }
     } else if (pat < 2.5) {
-      spec = 1.4; shine = 62.; glow = .32;
+      float edge = 1.-clamp(dot(N,V),0.,1.);
+      c += .24*sqrt(c)*edge + .16*edge*edge;
+      spec = 1.52; shine = 69.; glow = .31;
     } else if (pat < 3.5) {
       spec = .11; glow = .23;
-      if (vPat>3.1) {
+      if (vPat>3.04 && vPat<3.1) {
+        spec=.84; shine=41.; glow=.5;
+      } else if (vPat>3.4) {
+        c=mix(c,vec3(1.,.92,.74),1.-smoothstep(.12,.24,abs(P.y+.04)));
+        c=mix(c,vec3(.17,.017,.008),1.-smoothstep(.071,.105,abs(P.y-.19)));
+      } else if (vPat>3.3) {
+        float r=length(P.xz);
+        c=mix(c,vec3(.96,1.,.53),smoothstep(.365,.405,r));
+        c=mix(c,vec3(.065,.58,.042),smoothstep(.417,.432,r));
+        float pip=length((vec2(r,abs(P.z))-vec2(.259,.061))*vec2(.64,1.));
+        c=mix(c,vec3(.035,.003,.016),1.-smoothstep(.009,.025,pip));
+        spec=.62; shine=49.;
+      } else if (vPat>3.1 && vPat<3.16) {
+        vec2 cut=P.xy+P.z*vec2(0.,.53);
+        vec2 grid=abs(fract((cut.xy+vec2(cut.y,-cut.x))*4.)-.5);
+        c*=.68+.55*smoothstep(.32,.48,max(grid.x,grid.y));
+        c=mix(c,vec3(1.,.81,.44),1.-smoothstep(.08,.16,abs(P.y)));
+      } else if (vPat>3.16) {
         // Toast the crust and leave an aerated crumb on the broken faces.
         float crust=smoothstep(.033,.048,abs(P.y));
         float grain=hash(floor(vec2(P.x-P.z,P.y+P.z)*58.));
         c=mix(c+.156*sqrt(c),c*vec3(.87,.71,.49),crust);
         c*=.81+.25*grain-.24*step(.91,grain);
+        if (vPat<3.21) {
+          float seam=abs(P.y+.004*sin(P.x*47.));
+          c=mix(c,vec3(1.,.94,.77),1.-smoothstep(.012,.021,seam));
+          c=mix(c,vec3(.83,.01,.08),1.-smoothstep(.004,.008,seam));
+        }
       }
     } else if (pat < 4.5) {
       float edge = 1. - abs(dot(N, V));

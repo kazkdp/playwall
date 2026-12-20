@@ -4,6 +4,10 @@
 const BUMBO = 0, WIGGLE = 1, PIP = 2;
 const PINK = 0xff5cb3, AQUA = 0x23e5ff, LIME = 0x4fff9b, LEMON = 0xffdc4a;
 
+// These are visual substitutions. Keep the underlying piece, including
+// its sounds, contacts, attachment points and release timing.
+const bases = { twist:'wafer', shortcake:'pancake', smore:'brownie', melon:'pancake', cupcake:'pudding', coulis:'syrup' };
+
 const designs = [
   ['First Bite', 0, b => {
     b.stack(.08, -1.16, 7, PIP);
@@ -29,7 +33,7 @@ const designs = [
     // separately so a direct hit on the peg doesn't take out the rail.
     const z = -1.14, run = .55 * b.span, rise = .18 * Math.min(b.span, 1);
     const high = .36 + rise, radius = Math.min(.116, .123 * b.span);
-    const post = b.add('wafer', -.37, 0, z, .102, high - rise * .05 / .55, .17);
+    const post = b.add('twist', -.37, 0, z, .102, high - rise * .05 / .55, .17);
     const ramp = b.add('wafer', -.145, high - rise / 2, z,
       Math.hypot(run, rise) / b.span, .043, .192);
     const peg = b.add('wafer', -.079, 0, z, .084, high + .09, .128);
@@ -112,7 +116,7 @@ const designs = [
     for (const side of [-1, 1]) {
       b.section(side);
       const x = side * .35, z = side < 0 ? -1.66 : -1.32;
-      for (const d of [-.101, .101]) b.add('wafer', x + d, 0, z, .046, .32, .15);
+      for (const d of [-.101, .101]) b.add('twist', x + d, 0, z, .046, .32, .15);
       b.add('wafer', x, .32, z, .25, .05, .16);
       bells.push(b.add('donut', x, .148, z, .146, .172, .095, side < 0 ? PINK : AQUA, 'gong'));
       b.stack(x, z, 3, side < 0 ? PIP : WIGGLE, .37);
@@ -148,7 +152,7 @@ const designs = [
       const foot = b.add('jello', x, 0, z, .135, .28, .19, side < 0 ? LIME : PINK);
       if (side === 1) balcony = foot;
       b.add('waffle', x, .28, z, .19, .05, .232);
-      b.sit(side < 0 ? WIGGLE : PIP, b.add('pudding', x, .33, z, .14, .105, .14,
+      b.sit(side < 0 ? WIGGLE : PIP, b.add(side < 0 ? 'pudding' : 'cupcake', x, .33, z, .14, .105, .14,
         side < 0 ? LEMON : PINK));
     }
     b.section(0);
@@ -169,7 +173,7 @@ const designs = [
     for (let i=0; i<3; i++) {
       b.section(i);
       const x = (i-1)*.345 + (i===1 ? .031*b.compact : 0), h = .57 - .024*i;
-      const leg = b.add(i ? 'wafer' : 'candybar', x, 0, z, .103, h, .15, PINK,
+      const leg = b.add(i ? 'twist' : 'candybar', x, 0, z, .103, h, .15, PINK,
         i === 2 ? 'slab' : 'domino');
       bars.push(leg);
       b.add('waffle', x, h, z, .226, .046, .214);
@@ -202,7 +206,7 @@ const designs = [
       const keg = b.add('soda', tx, 0, tz, .136, .25, .16, AQUA, 'keg');
       const count = i ? 3 : 2;
       for (let j=0; j<count; j++) {
-        b.add('brownie',tx,.25+j*.101,tz,.17,.049,.164);
+        b.add(j%2 ? 'brownie' : 'smore',tx,.25+j*.101,tz,.17,.049,.164);
         b.add('wafer',tx,.299+j*.101,tz,.232,.052,.207);
       }
       const seat = b.add('sundae',tx,.25+count*.101,tz,.213,.122,.17,i ? AQUA : PINK);
@@ -223,7 +227,7 @@ const designs = [
     b.section(1);
     const pier = b.add('wafer',.058,0,z,.105,high,.183);
     const boom = b.add('waffle',.065,high,z,.68,.056,.222);
-    b.sit(BUMBO,b.add('pudding',.013,high+.056,z,.16,.106,.147,AQUA),.226);
+    b.sit(BUMBO,b.add('cupcake',.013,high+.056,z,.16,.106,.147,AQUA),.226);
     b.sit(PIP,b.add('scoop',.31,high+.056,z,.166,.104,.154,PINK),.219);
     const r = Math.min(.102,.119*b.span);
     const dx = (x-axle)*b.span, dy = high-.437-r;
@@ -244,7 +248,7 @@ const designs = [
       b.section(side);
       const x = side*.414;
       const foot = b.add('jello',x,0,z,.107,.234,.163,side<0 ? AQUA : LIME);
-      const post = b.add('wafer',x,.234,z,.083,h-.234,.128);
+      const post = b.add('twist',x,.234,z,.083,h-.234,.128);
       const deck = b.add('waffle',(joint+x)/2,h,z,Math.abs(joint-x),.057,.224);
       b.mount(deck,post);
       const sx = side<0 ? -.24 : .341;
@@ -302,9 +306,9 @@ export function bite(n, width, floor) {
   let pin = -1, section = 0;
   // A section shares supports, debris impacts and power-up effects.
   function setSection(id) { section = id; }
-  function add(food, x, y, z, w, h, d, color = 0xf3b653, kind = 'slab') {
-    blocks.push({ x: x * span * mirror, y: floor + y + h / 2, z, w: w * span, h, d, color, kind, food,
-      section, crisp: true });
+  function add(skin, x, y, z, w, h, d, color = 0xf3b653, kind = 'slab') {
+    blocks.push({ x: x * span * mirror, y: floor + y + h / 2, z, w: w * span, h, d, color, kind,
+      food: bases[skin] ?? skin, skin: skin === 'coulis' ? 'jam' : skin, section, crisp: true });
     return blocks.length - 1;
   }
   function sit(kind, on, size = .244) {
@@ -324,6 +328,8 @@ export function bite(n, width, floor) {
       if (index === 2 && section === 1) {
         layer = jam ? 'jam' : 'citrus';
         color = i % 2 ? 0xff9026 : 0xffd635;
+      } else if (index === 2 || index === 4) {
+        layer = jam ? 'coulis' : (index === 2 || section < 0 ? 'melon' : 'shortcake');
       } else if (index === 5 && section === 1) {
         layer = jam ? 'jam' : 'sandwich';
       } else if (index === 6 && section < 0 && jam) {
@@ -332,9 +338,9 @@ export function bite(n, width, floor) {
         layer = 'macaron';
         color = [PINK,LEMON,AQUA,LIME][i%4];
       } else if (index === 8) {
-        layer = section === 0 ? 'brownie' : 'sandwich';
-      } else if (index === BITES-1 && jam) {
-        layer = 'jam';
+        layer = section === 0 ? (jam || i%2 ? 'brownie' : 'smore') : 'sandwich';
+      } else if (index === BITES-1) {
+        layer = jam ? 'jam' : i%4 === 1 ? 'shortcake' : 'pancake';
       }
       id = add(layer, x, y, z, w, jam ? .022 : .048, w * span, color);
       y += blocks[id].h;
