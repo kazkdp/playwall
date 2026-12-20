@@ -1,4 +1,5 @@
-import { wardrobe, partyTray } from './crew.js';
+import { guestModel } from './guests.js';
+import { partyTray } from './crew.js';
 import * as T from 'three';
 import { createJellies, createPip, roomHalf } from './jellies/index.js';
 import { tops } from './jellies/play.js';
@@ -15,7 +16,7 @@ export const JELLY_HITSTOP = .045;
 // most GROW_CAP times its starting size. Out jellies melt away in OUT_TIME.
 export const GROW_CAP = 1.8, OUT_TIME = .9;
 const LIMB_COLORS = [[.746, .36, 1], [.01, .938, .964], [1, .546, .068]];
-const GOO = [0xb45cff, 0x2ff5d6, 0xff8a1a];
+const GOO = [0xb45cff, 0x2ff5d6, 0xff8a1a, 0x23c4ff, 0xff4789, 0x82f536];
 const RED = new T.Vector3(1, .12, .04);
 const EMPTY = Object.freeze([]), HOT = new T.Color(1, .1, .05);
 const MINI_TOP = .82 * .444;
@@ -72,7 +73,7 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit, touchOn
   if (touchOnly) {
     for (const j of heroes) {
       const body = trio.groups[j.kind].children[0].children[0];
-      j.dress = wardrobe(j.kind, body, j.kind === 0 && hat, limbs, mood, glass);
+      j.selectModel = guestModel(j, body, j.kind === 0 && hat, limbs, glass);
     }
   }
 
@@ -140,6 +141,7 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit, touchOn
     if (touchOnly && j.perch) emit('free', j);
     j.perch = null;
     j.mode = 'fly';
+    j.timer = 0;
     j.vx = vx; j.vy = vy; j.vz = vz;
     j.surprise = 1;
     voice('eep', j);
@@ -167,8 +169,8 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit, touchOn
     j.press = .8;
     voice(sinking ? 'whee' : 'bloop', j);
     spill.set(j.x, floor + j.y + j.size * .23, j.z);
-    fx.burst(spill, 22, 1.1, GOO[j.kind], PAT.jello, 1.3);
-    if (!sinking && !touchOnly) fx.splat(j.x, j.z, .16 + .1 * j.size, GOO[j.kind]);
+    fx.burst(spill, 22, 1.1, GOO[j.character ?? j.kind], PAT.jello, 1.3);
+    if (!sinking && !touchOnly) fx.splat(j.x, j.z, .16 + .1 * j.size, GOO[j.character ?? j.kind]);
     emit('out', j, spill);
   }
 
@@ -186,7 +188,7 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit, touchOn
     j.pokeY = Math.max(.1, (p.y - floor - j.y) / s);
     j.press = 1; j.front = 1; j.surprise = 1;
     if (j.kind === 0) hatArc = 1;
-    fx.burst(p, 16, 1.1, GOO[j.kind], PAT.jello, 1.4);
+    fx.burst(p, 16, 1.1, GOO[j.character ?? j.kind], PAT.jello, 1.4);
     if (j.hp > 1 && STANDING[j.mode] && !p.meteor) {
       j.hp--;
       j.cool = .9;
@@ -312,6 +314,7 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit, touchOn
         splats++;
         j.vx = j.vz = j.vy = 0;
         j.mode = 'splat';
+        j.heading = 0;
         j.timer = 0;
         voice('squeak', j);
         emit('splat', j);
@@ -393,6 +396,28 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit, touchOn
       node.position.y += .038 * bounce;
     }
     node.scale.set(k, k, k);
+    if (touchOnly) {
+      // Stretch around takeoff, turn towards the tray, and settle with
+      // a damped landing. Compensate the other two axes for volume.
+      let stretch = 1;
+      if (j.mode === 'fly' || j.mode === 'arrive') {
+        stretch += Math.min(.19, .044*Math.abs(j.vy));
+        node.rotation.z -= .22*Math.tanh(j.vx);
+      } else if (j.mode === 'rescue') {
+        const u=Math.min(1,j.timer/.47), arc=Math.sin(Math.PI*u);
+        node.rotation.z -= .29*arc*Math.tanh((j.slot-j.fromX)*3);
+        node.rotation.x += .17*Math.sin(u*2*Math.PI);
+        stretch += .114*Math.cos(u*2*Math.PI);
+      } else if (j.mode === 'home') {
+        stretch -= .31*Math.exp(-8*j.timer)*Math.cos(21*j.timer);
+        node.rotation.z += .099*Math.sin(8*time+j.kind);
+      } else if (j.mode === 'splat') {
+        const flatten = .35+.16*Math.exp(-8*j.timer)*Math.cos(18*j.timer);
+        node.scale.set(k*(1+flatten*.61),k*(1+flatten*.34),k*(1-flatten));
+        node.position.z += radiusOf(j)*flatten*.8;
+      }
+      if (stretch !== 1) node.scale.set(k/Math.sqrt(stretch),k*stretch,k/Math.sqrt(stretch));
+    }
     const u = j.mat.uniforms;
     u.surprise.value = Math.max(u.surprise.value, j.surprise, fear * 1.2);
     if (j.mode === 'home') {
@@ -513,8 +538,7 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit, touchOn
         if (touchOnly) {
           j.slot = tray.slot(i, crew.length);
           j.character = c.character;
-          j.dress(j.character >= 3);
-          j.color.copy(j.mat.uniforms.base.value);
+          j.selectModel(j.character >= 3);
         }
         j.perch = blocks[c.on];
         j.size = j.target = j.base = c.size;

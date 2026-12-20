@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { sauce, extraDrops } from './mess.js';
 import { gloss, paint, pool, PAT } from './art.js';
 import { pendulum, launch, step, RADIUS } from './pendulum.js';
 
@@ -7,9 +8,11 @@ const SIZE = 240;
 const FESTIVAL = [0xffca35, 0x46faff, 0xff5fa8, 0x35ff9e];
 
 // The dry and wet parts of each recipe follow different arcs.
-const CRUMBS = { pancake: 0xffbb56, waffle: 0xe88c31, wafer: 0xffc362,
+const CRUMBS = { brownie:0x682717, sandwich:0x411527, macaron:0xffc38b, roll:0xffbc51,
+  sundae:0xffd126, pancake: 0xffbb56, waffle: 0xe88c31, wafer: 0xffc362,
   candybar: 0x722814, cake: 0xffefb1, donut: 0xffa84c };
-const FILLING = { pancake: 0xdd5a0b, syrup: 0xce4504, cake: 0xff2462,
+const FILLING = { brownie:0x9c4013, sandwich:0xffefdf, roll:0xe51b56, jam:0xfe1259,
+  sundae:0xff84a6, pudding:0xcf4a0e, macaron:0xff3672, pancake: 0xdd5a0b, syrup: 0xce4504, cake: 0xff2462,
   candybar: 0xffcb65, wafer: 0xfff2df, waffle: 0xffe78e, soda: 0x50edff };
 
 // Room particles clip at the glass, recessed ones never leave the portal.
@@ -18,7 +21,8 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
   speck.add(new T.OctahedronGeometry(.5), 0xffffff, 0, 0, 0);
   const geo = speck.geometry();
   const bits = pool(root, geo, gloss(mood, glass, { clipSide: 'far', vertexColors: false }), SIZE + 360);
-  const drops = pool(root, new T.IcosahedronGeometry(.5, 1), bits.mesh.material, SIZE);
+  const drops = pool(root, new T.SphereGeometry(.5, 10, 6), bits.mesh.material, SIZE + extraDrops + 48);
+  const ribbons = sauce(drops,floor,halfWidth,stains);
   drops.mesh.name = 'Filling';
   const dust = pool(root, geo.clone(), gloss(mood, glass, { recessed: false, clipSide: 'near', vertexColors: false }), 320);
   const hoop = paint();
@@ -92,15 +96,19 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
 
   function crumble(b, direct) {
     const dry = CRUMBS[b.food], wet = FILLING[b.food] ?? b.color;
-    const count = direct ? 14 : 4;
+    const sticky = b.food === 'syrup' || b.food === 'jam' || b.food === 'cake' ||
+      b.food === 'sundae' || b.food === 'pudding' || b.food === 'jello' || b.food === 'roll';
+    if (direct && sticky && b.y>floor-.04) ribbons.fling(b, wet);
+    const count = direct ? (sticky ? 19 : 12) : 4;
     for (let i = 0; i < count; i++) {
       const s = sparks[next++ % SIZE], a = i * 2.4 + b.id;
-      const liquid = !dry || i % 4 === 0;
+      const liquid = !dry || i % (sticky ? 2 : 5) === 0;
       const speed = (direct ? .88 : .35) * (.54 + .13 * (i % 6));
       const x = Math.cos(a), z = Math.sin(a);
       s.x = b.x + x * b.hx * .83; s.y = b.y + .36 * b.hy; s.z = b.z + z * b.hz * .83;
       s.vx = x * speed + b.vx * .23; s.vz = z * speed + b.vz * .23;
       s.vy = speed * (.52 + .27 * (i % 5));
+      if (direct && liquid && i===0 && b.vz>.3) s.vz+=1.55;
       s.life = .34 + (liquid ? .25 : 0) + .026 * (i % 7);
       s.scale = (liquid ? .022 : .014) * (.7 + .18 * (i % 5));
       s.pattern = liquid ? PAT.drop : PAT.crumb;
@@ -202,6 +210,9 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
     get fired() { return fired; },
     reset() {
       stains.reset();
+      ribbons.reset();
+      for (const s of puffs) s.age=1;
+      for (const r of waves) r.age=1;
       for (let i = 0; i < SIZE; i++) sparks[i].life = 0;
       fired = popped = 0;
     },
@@ -234,7 +245,8 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
         burst(b, 10, .7, 0xd8c8ff, PAT.sprinkle);
         ring(b, .22, 0xffffff);
       } else if (type === 'pop') {
-        burst(b, 34, 1.4, 0x9ff6ff);
+        ribbons.fling(b,0x35d5ff,true);
+        burst(b, 34, 1.4, 0x9ff6ff,PAT.drop,.84);
         billow(b, 10, .135, 0xe8fdff);
       } else if (type === 'impact') billow(b, primary ? 5 : 2, .08, 0xfff0d4);
       else if (type === 'clatter' && speed > 1.6) billow(b, 3, .06, 0xfff0d4);
@@ -249,6 +261,7 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
       const blocks = scene.blocks;
       bits.clear(); drops.clear(); rings.clear();
       festival(time, encore);
+      ribbons.update(dt);
       if (night > .35) {
         // Disco fireflies drift over the counter at night.
         for (let i = 0; i < 18; i++) {
@@ -298,8 +311,8 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
         if (s.age >= 1) continue;
         const u = s.age = Math.min(1, s.age + dt * 2.35);
         const k = s.size * Math.sin(u * Math.PI) * (1.24 - u * .52);
-        put(s.x + .28 * u * Math.cos(s.a), s.y + .21 * u, s.z + .23 * u * Math.sin(s.a),
-          k, k * .87, k, s.color, s.a, u * 3);
+        drops.put(s.x + .24*u*Math.cos(s.a), s.y + .21*u, s.z + .19*u*Math.sin(s.a),
+          k, k*.87, k, s.color, s.a, u*3, 0, null, PAT.jello);
       }
       for (let i = 0; i < blocks.length; i++) {
         const b = blocks[i];
@@ -318,20 +331,26 @@ export function effects(root, floor, halfWidth, audio, glass, mood, stains) {
         s.x += dt * s.vx; s.y += dt * s.vy; s.z += dt * s.vz;
         if (s.y < floor && Math.abs(s.x) < halfWidth && s.z < -.55 && s.z > -2.45) {
           if (liquid) {
-            splat(s.x, s.z, s.scale * 1.45, s.color);
+            splat(s.x, s.z, s.scale * 1.72, s.color);
+            if (s.vy < -1.15 && i%3===0) {
+              s.vx *= .68; s.vz *= .68; s.vy *= -.32;
+              s.y=floor+.007; s.scale*=.52;
+              continue;
+            }
             s.life = 0;
             continue;
           }
           s.y = floor; s.vy *= -.3;
         }
         if ((liquid || s.pattern === PAT.crumb) && s.z >= 0) {
+          if (liquid) stains.glassDrop(s.x,s.y,s.scale,s.color);
           s.life = 0;
           continue;
         }
         const k = s.scale * Math.min(1, s.life * 6);
         if (liquid) {
           drops.put(s.x, s.y, s.z, k, k * (1 + .31 * Math.abs(s.vy)), k, s.color,
-            Math.atan2(s.vz, s.vy), 0, -.5 * s.vx, null, PAT.drop);
+            Math.atan2(s.vz, s.vy), 0, -Math.atan2(s.vx,Math.hypot(s.vy,s.vz)), null, PAT.drop);
         } else put(s.x, s.y, s.z, k, k * 1.75, k * .53, s.color, i + time * 12, time * 8, i, s.pattern);
       }
       for (let i = 0; i < waves.length; i++) {

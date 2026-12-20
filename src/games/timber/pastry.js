@@ -6,7 +6,7 @@ import { paint, roundedBox } from './art.js';
 const TAU = Math.PI * 2, H = Math.PI / 2;
 const CRUMB = 1, MAPLE = 2, FRUIT = 3, CREAM = 4, SILVER = 5, GEL = 6,
   CRYSTAL = 7, BISCUIT = 8, ICING = 9, TIN = 10, SPONGE = 11, SCOOP = 12,
-  WRAP = 13, FUDGE = 14;
+  WRAP = 13, FUDGE = 14, SHELL = 15, COOKIE = 16, PULP = 17, WAFER = 18;
 const WHITE = 0xffffff, MILK = 0xfff3d7, TOAST = 0xef9534;
 const JIMMIES = [0xff395d, 0x73fff2, 0xffdf35, 0xfcf7ff, 0x7646ff, 0xa3ff58];
 
@@ -159,8 +159,12 @@ function donut(a) {
 function waffle(a, wafer) {
   a.state.pattern = BISCUIT;
   if (wafer) {
-    a.add(roundedBox(.09),0xd67520,0,0,0);
-    for (const x of [-.24,.24]) a.soft(MILK,x,0,0,.135,1.003,1.015);
+    a.state.pattern = WAFER;
+    a.add(roundedBox(.09),0xe99a3b,0,0,0);
+    a.state.pattern = CREAM;
+    for (const x of [-.29,0,.29]) a.soft(MILK,x,0,0,.078,1.003,1.015);
+    a.state.pattern = FUDGE;
+    for (const x of [-.346,.346]) a.soft(0x8a3719,x,0,0,.039,.99,1.012);
     return;
   }
   a.add(roundedBox(.07),0xca6016,0,-.113,0,1,.774,1);
@@ -234,7 +238,124 @@ function chili(a) {
   a.oval(0x4cb51a,.005,.385,0,.18,.29,.174,0,0,-.6);
 }
 
+// Layered sweets use separate finishes for the outer shell, filling
+// and garnishes but stay in one instanced draw per recipe.
+function macaron(a) {
+  a.state.pattern = CREAM;
+  a.add(turn([[0,-.166],[.395,-.166],[.466,-.113],[.47,.097],[.392,.168],[0,.168]]),MILK,0,0,0);
+  a.state.pattern = MAPLE;
+  a.drum(0xbc1348,0,0,0,.947,.058,.947);
+  a.state.pattern = SHELL;
+  const cap = [[0,.108],[.442,.108],[.493,.169],[.494,.248],[.445,.383],[.354,.477],[.237,.5],[0,.5]];
+  for (const side of [-1,1]) {
+    a.add(turn(cap,40,(u,r,y,j) => [r*(1+.007*Math.cos(6*u)),y+(j<4 ? .018*Math.sin(15*u) : 0)]),
+      WHITE,0,0,0,1,1,1,side<0?Math.PI:0);
+  }
+}
+
+function sandwich(a) {
+  a.state.pattern = CREAM;
+  a.drum(MILK,0,0,0,.922,.411,.922);
+  a.drum(0xffdeb1,0,-.085,0,.93,.053,.93);
+  a.state.pattern = COOKIE;
+  for (const side of [-1,1]) {
+    const waf = turn([[0,-.16],[.45,-.16],[.495,-.104],[.495,.118],[.456,.16],[0,.16]],60,
+      (u,r,y)=>[r*(1+.026*Math.cos(30*u)),y]);
+    a.add(waf,0x502333,0,.335*side,0);
+  }
+  a.add(new T.TorusGeometry(.392,.025,5,32),0x783c2c,0,.485,0,1,1,1.59,H);
+  for (let i=0;i<10;i++) {
+    const u=TAU*i/10;
+    a.box(0x703727,.264*Math.sin(u),.502,.264*Math.cos(u),.074,.061,.137,0,u+.49);
+  }
+}
+
+function brownie(a) {
+  a.state.pattern = COOKIE;
+  a.add(roundedBox(.095),0x7e3320,0,-.064,0,.99,.846,.99);
+  a.state.pattern = FUDGE;
+  a.add(roundedBox(.09),0x521428,0,.363,0,1,.229,1);
+  a.state.pattern = MAPLE;
+  for (let i=-2;i<=2;i++) {
+    a.soft(0xffb329,0,.487,i*.176,.94,.051,.04,0,.092,0);
+    pearl(a,0xe87511,i*.171,.348,.493,.059,.216+.14*Math.sin(31*i),.054);
+  }
+  a.state.pattern = CREAM;
+  for (let i=0;i<7;i++) {
+    pearl(a,i%2 ? 0xffcc77 : 0xffe6ab, .404*Math.sin(i*7),.026+.213*Math.sin(i*11),.49,.098,.181,.041);
+  }
+}
+
+function citrus(a) {
+  a.state.pattern = PULP;
+  a.add(turn([[0,-.487],[.414,-.487],[.48,-.461],[.499,-.33],[.499,.33],[.48,.461],
+    [.414,.487],[0,.487]],36),WHITE,0,0,0);
+  a.state.pattern = CREAM;
+  a.add(new T.TorusGeometry(.439,.023,5,36),MILK,0,.479,0,1,1,1,H);
+  a.drum(MILK,0,.493,0,.11,.026,.11);
+}
+
+function pudding(a) {
+  a.state.pattern = GEL;
+  const flute = (u,r,y) => [r*(1+.064*Math.cos(12*u)),y];
+  a.add(turn([[0,-.494],[.415,-.494],[.469,-.422],[.46,-.304],[.354,.39],
+    [.334,.451],[0,.451]],60,flute),WHITE,0,0,0);
+  a.state.pattern = MAPLE;
+  a.add(turn([[.337,.36],[.362,.33],[.37,.364],[.353,.461],[.317,.509],[0,.51]],72,
+    (u,r,y,j) => flute(u,r,y-(j<3 ? .26*(.5+.5*Math.sin(7*u))**5 : 0))),0xc53d12,0,0,0);
+}
+
+function roll(a) {
+  a.state.pattern = SPONGE;
+  a.add(turn([[0,-.48],[.408,-.48],[.481,-.461],[.5,-.415],[.5,.415],[.479,.478],[0,.479]],28),
+    0xffb344,0,0,0,1,1,1,H);
+  a.state.pattern = CREAM;
+  const path = [];
+  for (let j=0;j<=52;j++) {
+    const u = j*.29, r = .025+j*.00757;
+    path.push(new T.Vector3(Math.sin(u)*r,Math.cos(u)*r,.477));
+  }
+  const curve = new T.CatmullRomCurve3(path);
+  a.add(new T.TubeGeometry(curve,62,.047,6),MILK,0,0,0);
+  a.add(new T.TubeGeometry(curve,62,.016,5),0xe92857,0,0,.038);
+  for (let i=-1;i<=1;i++) pearl(a,0xfff6d9,i*.175,.454,0,.222,.18,.24);
+}
+
+function sundae(a) {
+  // Banana halves cradle three scoops. Cut tips, ganache and a cherry
+  // read from the front even when a jelly sits above them.
+  a.state.pattern = FRUIT;
+  for (const side of [-1,1]) {
+    const path = new T.CatmullRomCurve3([
+      new T.Vector3(-.468,.043,side*.259), new T.Vector3(-.305,-.24,side*.319),
+      new T.Vector3(.051,-.337,side*.34), new T.Vector3(.354,-.186,side*.292),
+      new T.Vector3(.474,.13,side*.23)]);
+    a.add(new T.TubeGeometry(path,22,.113,10),0xffdc3e,0,0,0,1,1.26,1);
+    pearl(a,0x89432b,-.467,.073,side*.259,.123,.112,.145);
+    pearl(a,0x853a1a,.474,.166,side*.23,.114,.096,.13);
+  }
+  for (let i=-1;i<=1;i++) {
+    const x = .265*i;
+    a.state.pattern = SCOOP;
+    a.oval([0xff84a7,0xfff4d4,0x87f9cc][i+1],x,.02,0,.416,.764,.743);
+    a.state.pattern = FUDGE;
+    a.oval(0x6c231b,x,.245,0,.36,.26,.659);
+    pearl(a,0x67251d,x-.041,.132,.343,.067,.321,.105);
+    a.state.pattern = CREAM;
+    pearl(a,MILK,x,.394,0,.161,.17,.29);
+  }
+  a.state.pattern = FRUIT;
+  a.oval(0xff1539,.272,.409,.156,.125,.259,.204);
+}
+
+function jam(a) {
+  a.state.pattern = MAPLE;
+  a.add(turn([[0,-.487],[.469,-.487],[.506,-.36],[.515,.27],[.466,.47],[0,.47]],24),0xe1124b,0,0,0);
+  glaze(a,.99,.48,2.19,0xff2761,MAPLE);
+}
+
 export const recipes = {
+  macaron, sandwich, brownie, citrus, pudding, roll, sundae, jam,
   pancake: a => bake(a,false),
   mapleStack: a => bake(a,true),
   syrup(a) {

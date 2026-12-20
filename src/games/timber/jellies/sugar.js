@@ -43,6 +43,12 @@ const jellyVertex = `
   varying vec2 parallax;
   varying float vGlassZ;
   uniform mat4 uGlass;
+  #ifdef GUEST
+    attribute float pattern;
+    varying vec3 tint;
+    varying float trim;
+    uniform float clock, kind, surprise, delight;
+  #endif
   uniform float height, press, offsetX, wobble, front, pokeX, pokeY;
   uniform vec3 pull;
   uniform float ripple;
@@ -107,6 +113,32 @@ const jellyVertex = `
     float slope=6.*v*(1.-v)/(.72*height);
     N.y=(N.y-slope*dot(N.xz,pull.xz))/max(.35,1.+slope*pull.y);
     pt+=pull*v*v*(3.-2.*v);
+    #ifdef GUEST
+      tint = pow(color,vec3(1./2.2));
+      trim = pattern;
+      float side = sign(p.x);
+      float kick = .08 + .16*surprise + .1*delight;
+      if (kind < .5) {
+        if (trim > 1.5) {
+          float h = max(0.,p.y-.71);
+          pt.y += h*(.18*sin(5.*clock+abs(p.x)*9.) + .54*surprise - .56*press);
+          pt.x += h*.22*sin(clock*5.);
+        } else if (trim > .5) {
+          pt.y += max(0.,abs(p.x)-.38)*sin(8.*clock)*kick*3.;
+          pt.x += max(0.,-p.z-.25)*.21*sin(5.*clock);
+        }
+      } else if (kind < 1.5 && trim > 1.5) {
+        float h = max(0.,p.y-.766);
+        float bend = .19*sin(clock*4.+side) + .56*press + 2.6*wobble;
+        pt.x += side*h*h*bend;
+        pt.z += h*h*(.42*sin(clock*4.8+side)-.74*surprise);
+        N.y -= side*2.*h*bend*N.x;
+      } else if (kind > 1.5 && trim > 1.5) {
+        float h = max(0.,abs(p.x)-.37);
+        pt.y += h*kick*1.7*sin(7.*clock+10.*p.y);
+        pt.z += h*(.27*cos(5.*clock+5.*p.y) + .76*surprise);
+      }
+    #endif
     vGlassZ = (uGlass * modelMatrix * vec4(pt,1.)).z;
     vec4 mv = modelViewMatrix * vec4(pt,1.);
     parallax = normalize(-mv.xyz * mat3(modelViewMatrix)).xy;
@@ -131,6 +163,10 @@ const face = `
   vec3 portrait(vec3 c) {
     float bass = 1.-step(.5,kind), mango = step(1.5,kind);
     vec2 q = vec2(p.x,(p.y - height*(.62-.026*bass-.039*mango+.024*press))*(1.-.16*press));
+    #ifdef GUEST
+      q.y += height*(.62-.026*bass-.039*mango) - (bass>.5 ? .368 : mango>.5 ? .439 : .519);
+      q.x *= bass>.5 ? .79 : mango>.5 ? .72 : .98;
+    #endif
     q.y += q.x*mix(.035,-.08,mango);
     q.x -= gaze*.03;
     q.x *= 1.+.14*squeeze;
@@ -153,6 +189,15 @@ const face = `
     float line = lid(e,curve);
     vec2 eye = (e - vec2(sign(q.x)*gaze*.021,.008*attention+up*.024))/(1.+.115*attention+.33*surprise);
     float openEye = oval(eye,vec2(.041,.057));
+    #ifdef GUEST
+      openEye = oval(eye, vec2(.047,.064));
+      if (kind>.5 && kind<1.5) {
+        float nose = oval(q-vec2(0.,.033), vec2(.035,.022));
+        c=mix(c,vec3(.62,.027,.158),ink(nose));
+        c+=.34*ink(length(q-vec2(-.009,.039))-.009);
+        c=mix(c,vec3(.39,.052,.164),ink(lid(e-vec2(.041,.033),-.57)+.007)*.86);
+      }
+    #endif
     float shape = mix(openEye,line,closed);
     c *= 1. - .28*exp(-abs(shape)*84.);
     vec3 glass = dark + vec3(.28,.2,.23)*exp(-abs(shape+.006)*200.)*smoothstep(-.01,.04,e.y);
@@ -192,6 +237,10 @@ const jellyFragment = `
   varying vec2 parallax;
   varying float vGlassZ;
   uniform vec3 base, light, foot;
+  #ifdef GUEST
+    varying vec3 tint;
+    varying float trim;
+  #endif
   uniform float kind, height, song, blink, press, sleepy, gaze, faceOn, attention, delight;
   uniform float clock, surprise, up, roundVowel, squeeze, rainbow, brightness;
   ${face}
@@ -229,6 +278,17 @@ const jellyFragment = `
     c += vec3(.17,.2,.22)*exp(-abs(R.y+.54)*46.)*below;
     c *= 1.-.25*(1.-smoothstep(.025,.136,v));
     c += vec3(.043,.015,.06)*smoothstep(.92,1.,sin(46.*p.x+16.*sin(v*4.4)))*below;
+    #ifdef GUEST
+      if (trim>.5) {
+        c = tint*(.77+.18*a+.12*N.y) + (.21+.52*tint)*edge*edge + .05*light;
+      } else {
+        float bib = 1.-smoothstep(.0,.017,p.y-(kind<.5 ? .214 : .25)+p.x*p.x*.76+.014*cos(24.*p.x));
+        c = mix(c, vec3(.87,1.,1.)*(.78+.2*a)+.08*foot,.89*bib);
+        vec2 freckles = vec2(abs(p.x)-.329,p.y-(kind<.5 ? .463 : .638));
+        float marks=min(length(freckles)-.024,length(freckles-vec2(.054,-.042))-.015);
+        c += vec3(.33,.24,.19)*ink(marks);
+      }
+    #endif
     // Studio strip highlights move with the eye, including each XR eye.
     float box = softbox(R,vec3(-.78,.8,-.34),vec3(.45,.15,.62));
     float spot = softbox(R,vec3(.74,.47,-.46),vec3(.17,.55,.28));
@@ -267,7 +327,11 @@ const jellyFragment = `
       float d = length(b)-radius;
       c *= 1.-.068*visible*(1.-smoothstep(-.045,.0,d));
       c += visible*(.155*exp(-abs(d)*36.) + .48*exp(-length(b+vec2(.41,-.5)*radius)*28.));
-      c = portrait(c);
+      #ifdef GUEST
+        if (trim<.5) c = portrait(c);
+      #else
+        c = portrait(c);
+      #endif
     }
     ${finish}
   }
@@ -291,6 +355,22 @@ export function candy(kind, height, faceOn = true, recessed = true) {
     uniforms: Object.fromEntries(Object.entries(params).map(([k, value]) => [k, { value }])),
   });
   return recessed ? windowed(m) : m;
+}
+
+// Borrow live expression uniforms, but keep a separate translucent
+// colour ramp for each sculpt. All appendages use this same shader.
+export function guestSkin(source, glass) {
+  const ramps = [
+    [[.026,.34,.96],[.19,.8,1.],[.06,.61,1.]],
+    [[.99,.046,.293],[1.,.55,.69],[1.,.178,.391]],
+    [[.28,.84,.037],[.73,1.,.113],[.127,.91,.452]],
+  ];
+  const [base,light,foot] = ramps[source.uniforms.kind.value].map(c => ({value:new Vector3(...c)}));
+  return windowed(new ShaderMaterial({
+    vertexShader:jellyVertex, fragmentShader:jellyFragment,
+    uniforms:{ ...source.uniforms,base,light,foot,uGlass:{value:glass} },
+    vertexColors:true, defines:{ GUEST:'',CLIP_FAR:'' },
+  }));
 }
 
 // The same skin for the room half of a jelly that rides across the glass.

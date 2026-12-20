@@ -72,7 +72,7 @@ export default {
     root.updateWorldMatrix(true, false);
     glass.copy(root.matrixWorld).invert();
     stage(root, PW, PH, floor, mood, glass);
-    const marks = stains(root, floor, mood, glass);
+    const marks = stains(root, floor, mood, glass, half);
     const draw = snacks(root, floor, mood, glass, marks);
     const fx = effects(root, floor, half, audio, glass, mood, marks);
     const rig = crane(root, PH, p, mood, glass);

@@ -18,40 +18,57 @@ export function landing(blocks) {
 }
 
 // Painted contact shadows and syrup splats share one transparent stream.
-export function stains(root, floor, mood, glass) {
+export function stains(root, floor, mood, glass, half) {
   const mat = gloss(mood, glass, { transparent: true, vertexColors: false });
-  const marks = pool(root, new T.PlaneGeometry(1, 1), mat, 24 + MAX_BLOCKS + 12);
+  const marks = pool(root, new T.PlaneGeometry(1, 1), mat, 72 + MAX_BLOCKS + 24);
   marks.mesh.renderOrder = 2;
   marks.mesh.name = 'Stains';
-  const splats = Array.from({ length: 24 }, () => ({ x: 0, z: 0, r: 0, color: 0, a: 0 }));
-  let cursor = 0, fading = 1;
+  const splats = Array.from({ length: 72 }, () => ({ x: 0, z: 0, r: 0, color: 0, a: 0, age:0, fade:false }));
+  const glassDrops = Array.from({length:6}, () => ({x:0,y:0,r:0,color:0,age:2}));
+  let cursor = 0, pane = 0;
   return {
     get count() { return marks.mesh.count; },
     splat(x, z, r, color) {
       const s = splats[cursor];
       cursor = (cursor + 1) % splats.length;
       s.x = x; s.z = z; s.r = r; s.color = color; s.a = cursor * 2.4;
-      fading = 1;
+      s.age = 0; s.fade = false;
     },
-    reset() { fading = .999; },
+    glassDrop(x,y,r,color) {
+      // Keep the central hand/ball lane clear, even on a tiny wall.
+      if (Math.abs(x)<.17) return;
+      const drop=glassDrops[pane++ % glassDrops.length];
+      drop.x=x; drop.y=y; drop.r=Math.min(.045,r); drop.color=color; drop.age=0;
+    },
+    reset() {
+      for (const s of splats) { s.fade = true; s.age = 0; }
+      for (const d of glassDrops) d.age = 2;
+    },
     begin(dt) {
       marks.clear();
-      if (fading < 1) {
-        fading = Math.max(0, fading - dt / .5);
-        if (!fading) {
-          for (let i = 0; i < splats.length; i++) splats[i].r = 0;
-          fading = 1;
-        }
+      for (let i=0;i<glassDrops.length;i++) {
+        const d=glassDrops[i];
+        if (d.age>=1) continue;
+        const t=d.age=Math.min(1,d.age+dt*.86);
+        const w=d.r*Math.min(1,(1-t)*4);
+        marks.put(d.x,d.y-.12*t*t,-.006,w*2.2,w*(2.1+2*t),1,d.color,0,0,i,null,PAT.splat);
+        marks.put(d.x,d.y-.068*t*t,-.007,w*.58,w+.138*t*t,1,d.color,0,0,0,null,PAT.splat);
       }
       for (let i = 0; i < splats.length; i++) {
         const s = splats[i];
         if (s.r <= 0) continue;
-        const r = s.r * 2 * fading;
+        s.age += dt;
+        if (s.fade && s.age >= .41) { s.r = 0; continue; }
+        const spread = s.fade ? 1-s.age/.41 : 1-Math.exp(-17*s.age)*Math.cos(22*s.age);
+        const r = s.r * 2 * spread;
         marks.put(s.x, floor + .003, s.z, r, r * .86, 1, s.color, -Math.PI / 2, 0, s.a, null, PAT.splat);
       }
     },
     shadow(x, z, r, depth = r) {
-      marks.put(x, floor + .002, z, r * 2, depth * 2, 1, 0x331529, -Math.PI / 2, 0, 0, null, PAT.shadow);
+      const extent = Math.min(r, half - Math.abs(x));
+      depth = Math.min(depth, z + 2.45, -.55 - z);
+      if (extent <= 0 || depth <= 0) return;
+      marks.put(x, floor + .002, z, extent * 2, depth * 2, 1, 0x331529, -Math.PI / 2, 0, 0, null, PAT.shadow);
     },
     flush() { marks.flush(); },
   };

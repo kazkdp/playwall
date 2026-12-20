@@ -77,16 +77,22 @@ export function glaze(mood, glass) {
           c*=.85+.19*noise(q*38.);
           c*=.94+.09*seed;
           occlusion=1.-.69*side*(1.-smoothstep(-.49,-.17,y));
-          gloss=.065; power=15.; translucence=.24;
+          // Fine bubbles, a warm baked rim and patchy butter on the cut face.
+          float top = smoothstep(.57,.96,localN.y);
+          c=mix(c,c*vec3(1.34,1.12,.9),top*smoothstep(.25,.46,length(P.xz)));
+          c+=vec3(.13,.045,.012)*top*smoothstep(.44,.71,toast);
+          gloss=.09+.22*top*smoothstep(.52,.72,toast); power=21.; translucence=.24;
         } else if(surface<2.5){
           c*=vec3(.84,.60,.51)+vec3(.54,.72,.6)*smoothstep(-.28,.42,y);
           c+=vec3(.28,.088,.002)*sq(1.-abs(n.y));
+          c+=.29*C*exp(-abs(dot(n,v)-.39)*15.);
+          c+=vec3(.26,.12,.032)*spot(uv*vec2(38.,6.)-.13*v.xy,.115);
           gloss=1.17; power=67.; translucence=.53;
         } else if(surface<3.5){
-          if(C.r>.8 && C.b<.02) {
+          if(C.r>.8 && C.b<.02 && C.g<.52) {
             float peel=spot(uv*vec2(67.,32.),.24);
             c*=.96+.13*noise(q*32.)-.16*peel;
-          } else if(C.r>.8 && C.b>.02) {
+          } else if(C.r>.8 && C.b>.02 && C.g<.16) {
             vec2 u=uv*vec2(11.,5.);
             u.x+=.5*mod(floor(u.y),2.);
             float pit=length((fract(u)-.5)*vec2(1.,.7));
@@ -123,8 +129,11 @@ export function glaze(mood, glass) {
           gloss=1.; power=95.; translucence=.64;
         } else if(surface<8.5){
           float baked=noise(q*14.);
-          c*=.66+.43*baked;
+          c*=.77+.38*baked;
+          c*=.58+.42*smoothstep(.226,.376,y);
           c*=1.-.21*spot(P.xy*vec2(15.,28.),.28);
+          vec2 lattice=abs(fract(vec2(P.x+y,P.x-y)*7.)-.5);
+          c*=1.-.17*(1.-smoothstep(.04,.113,min(lattice.x,lattice.y)));
           gloss=.12; power=23.;
         } else if(surface<9.5){
           gloss=.83; power=76.; translucence=.38;
@@ -153,9 +162,36 @@ export function glaze(mood, glass) {
           c=mix(c,vec3(1.,.95,.82),.85*stripe*smoothstep(.19,.21,line));
           c*=.8+.2*cos(y*12.);
           gloss=.74;
-        } else {
+        } else if(surface<14.5){
           c*=.65+.48*smoothstep(-.49,.35,y);
-          gloss=.31;
+          gloss=.64; power=84.;
+        } else if(surface<15.5){
+          float lace=1.-smoothstep(.15,.25,abs(y));
+          c*=.76+.31*noise(q*34.)-.32*lace*spot(uv*vec2(74.,10.),.32);
+          c+=.11*lace+.16*rim;
+          gloss=.22; translucence=.38;
+        } else if(surface<16.5){
+          c*=.64+.52*noise(q*24.)-.29*spot(q*33.,.29);
+          gloss=.19; power=33.;
+        } else if(surface<17.5){
+          float radius=length(P.xz);
+          float slice=abs(fract(uv.x*10.)-.5);
+          float pith=1.-smoothstep(.009,.027,slice*radius);
+          c*=.82+.23*noise(q*25.);
+          c=mix(c,vec3(1.,.96,.67),pith*(1.-smoothstep(.394,.441,radius)));
+          c+=.26*spot(uv*vec2(85.,7.),.22);
+          gloss=.55; power=64.; translucence=.54;
+        } else {
+          // Crosshatched biscuit on the broad faces and visibly darker
+          // baked edges on the cut sides of the wafer.
+          vec2 grid=vec2(P.x+P.z,P.y-P.z*.32)*vec2(5.,14.);
+          vec2 diamond=abs(fract(vec2(grid.x+grid.y,grid.x-grid.y))-.5);
+          float edgeDist=min(diamond.x,diamond.y);
+          float ridge=1.-smoothstep(.06,.18,edgeDist);
+          c*=.58+.42*ridge+.16*noise(q*18.);
+          c+=vec3(.22,.12,.052)*ridge;
+          gloss=.15; power=28.;
+
         }
         vec3 r=reflect(-v,n);
         float key=clamp((dot(n,L)+.29)/1.29,0.,1.);
@@ -171,6 +207,10 @@ export function glaze(mood, glass) {
         float kicker=pow(max(0.,dot(strip,r)),power*.46);
         col+=gloss*(vec3(1.,.985,.915)*(spec*1.35+.69*box)+vec3(.66,.89,1.)*kicker);
         col+=mix(vec3(.97,.84,.69),uRim,.65)*rim*edge*(.07+.48*gloss);
+        // Softbox ribbon and a second cool pin light like the jelly skins.
+        float ribbon = exp(-sq((r.y-.68)*16.)-sq((r.x-.17)*2.5));
+        float pin = exp(-sq((r.x+.79)*18.)-sq((r.y-.34)*15.));
+        col += gloss*vec3(.83,.91,1.)*(.43*ribbon+.71*pin)*smoothstep(.1,.8,r.z);
         col+=uRim*uNight*rim*.105;
         gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>

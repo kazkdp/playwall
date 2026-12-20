@@ -89,6 +89,7 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
     cast.setup(info.crew, scene.blocks, .14);
     mood.set(info.mood);
     fx.reset();
+    fragments.reset();
     plaque.hide();
     if (started) audio.play('level');
   }

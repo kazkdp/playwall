@@ -5,8 +5,14 @@
   Both passes hit. Unlimited story swings. No grip, charge, aiming action, timer or failure state.
 - Free every jelly. cast.js handles fall, glass slide, edge recovery and party tray. Free riders
   cannot re-perch or intercept another stroke. Score locks on release. Rescue counts at the tray.
-- crew.js dresses three pooled rigs. Bumbo, Wiggle and Pip are joined by Soufflé, Rosie and Sprout.
-  Each level seats at most one of each rig. All costumes, tray and food use procedural geometry.
+- Bumbo, Wiggle and Pip share three animation slots with Soufflé the blue whale, Rosie the
+  rabbit and Sprout the axolotl. guests.js builds three separate bodies with appendages.
+  jellies/sugar.js animates them with the original expressions. Keep character IDs 0–5 stable.
+- pastry.js and glaze.js make the food. bites.js also uses macarons, banana sundaes, citrus
+  slices, cream rolls, jam, brownies, custard and sandwich cookies within existing hit volumes.
+- stage.js and art.js batch the bakery landscape, counter and sky. crew.js makes the rescue tray.
+  mess.js pools ballistic sauce trails in the effects.js droplet stream. food.js bounds shadows,
+  growing splats and sliding glass marks. smash.js tumbles biscuit chips and round wedges.
 - bites.js builds 11 layouts plus mirrors and 3 party remixes plus mirrors. First Bite and The Last
   Straw offer one temporary hint each. Two empty swings wobble a survivor. Further misses ease
   one surviving section into the player's lane. A real hit is still required.
@@ -33,13 +39,11 @@
 - Warm materials before visibility. Preallocate simulation state. Start audio on first update.
 
 ## Verification
-- Passed 75 game tests, 274 repository tests and production build. IWER Quest 3 emulation passed
-  a single push, hit, return and fingertip menu tap. Offscreen WebGL checked crew and controls.
-- A 30-minute simulated palm run cleared 215 stages with face clearance and at most 27 visible meshes.
-  All tricks triggered on three widths and both laps. The repeating diagonal pattern scored three
-  stars on 15 of 33 layouts and widths. All 66 demo checks passed across six widths.
+- Graphics release passed 75 game tests, 274 repository tests and production build. WebGL
+  rendered the album and all 11 layouts before and during swings with no GL errors. No XR input changes.
+- A simulated 30-minute run on three widths cleared 215 stages with face clearance. Peak 26 visible
+  meshes. The largest sampled WebGL frame was Maple Mountains at about 170k triangles per view.
 
 ## Next
-- Verify both real hands, menu reach, tray sight lines and performance on Quest hardware.
-- Observe five first-time players without coaching. Check discovery, rescue comprehension and
-  voluntary replay. Keep the wider graphics pass separate.
+- Check physical Quest performance on Maple Mountains, soda spray and the King of Cake collapse.
+- Observe first-time players for hand visibility, rescue comprehension and voluntary replay.

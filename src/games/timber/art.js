@@ -15,14 +15,14 @@ export function windowed(material) {
 // Surface patterns, read per vertex or per instance from the `pattern`
 // attribute. The numbers are part of the shader contract below.
 export const PAT = {
-  plain: 0, scenery: 1, drop: 2, crumb: 3, jello: 4, marble: 20, butcher: 21,
+  plain: 0, scenery: 1, drop: 2, crumb: 3, jello: 4, frost: 5, lantern: 6, cloud: 7, marble: 20, butcher: 21,
   sky: 22, gold: 23, iron: 24, sprinkle: 25, shadow: 26, splat: 27,
 };
 
 const vertexShader = `
   attribute float pattern;
   uniform mat4 uGlass;
-  uniform float uRimY;
+  uniform float uRimY, uTime;
   varying vec3 vPos, vN, vLocal, vColor, vEye;
   varying float vPat;
   varying vec2 vGlass;
@@ -44,6 +44,10 @@ const vertexShader = `
       vColor *= instanceColor;
     #endif
     vPat = pattern;
+    if (pattern==7.) {
+      local.x += .135*sin(uTime*.22);
+      local.y += .049*cos(uTime*.37+local.z);
+    }
     vec4 world = modelMatrix * local;
     // Shade and clip in glass-local metres so the light stays fixed to the wall.
     vec4 glass = uGlass * world;
@@ -137,6 +141,16 @@ const fragmentShader = `
       c = c * (.55 + .6 * (1. - edge)) + c * edge * edge * 1.6 + vec3(.25) * pow(edge, 4.);
       glow = .25 + .45 * uNight;
       spec = 1.3; shine = 140.;
+    } else if (pat < 5.5) {
+      c*=.76+.31*max(0.,N.y);
+      c+=.086*(1.-abs(dot(N,V)));
+      shine=45.; spec=.53;
+    } else if (pat < 6.5) {
+      glow=.39+uNight*(.84+.18*sin(uTime*2.+P.x*4.));
+      shine=32.; spec=1.1;
+    } else if (pat < 7.5) {
+      c*=.79+.21*N.y;
+      glow=.13;
     } else if (pat < 20.5) {
       float vein = smoothstep(.93, 1., sin(P.x * 7. + 4. * sin(P.y * 3. + P.z * 5.) + P.z * 3.));
       c = mix(c, c * vec3(.82, .8, .95), vein);
@@ -148,7 +162,9 @@ const fragmentShader = `
       float grain = board.x*32. + 2.*sin(P.z*6.+n*13.) + sin(P.z*13.+P.x*31.);
       c *= .84 + .15*n + .034*cos(grain) + .019*sin(grain*3.7);
       c *= 1.-.22*smoothstep(.477,.5,cut);
-      spec = .27; shine = 44.;
+      c *= .9+.1*cos(P.z*2.1);
+      c += vec3(.068,.04,.02)*exp(-abs(grain-32.*floor(board.x)-14.)*.4);
+      spec = .39; shine = 66.;
     } else if (pat < 23.5) {
       metal = 1.; spec = 1.5; shine = 90.;
       // Hammered dimples break up the reflection.
@@ -179,10 +195,12 @@ const fragmentShader = `
     col += c * glow;
     col += uCoat * uCoatK * (.35 + 1.2 * fres);
     col += vec3(3., 1.63, .27) * fres * uFlash;
-    if (pat > .5 && pat < 1.5) {
+    if ((pat > .5 && pat < 1.5) || (pat>4.5 && pat<7.5)) {
       float fog = smoothstep(2.4, 7.4, length(vPos.xz));
       col *= .64 + .36*smoothstep(-1.0,.29,P.y);
-      col = mix(col * (1.-.47*uNight), uHorizon, .064+.42*fog);
+      vec3 haze=mix(uHorizon,uZenith,.31);
+      col = mix(col * (1.-.38*uNight),haze,.045+.32*fog);
+      col += uNight*vec3(.11,.048,.19)*fres;
     }
     gl_FragColor = vec4(col, 1.);
     #include <colorspace_fragment>

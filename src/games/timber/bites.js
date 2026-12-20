@@ -17,8 +17,8 @@ const designs = [
     const left = b.add('wafer', -.085, 0, z, .115, h, .155);
     const right = b.add('wafer', .32, 0, z, .115, h, .155);
     const deck = b.add('waffle', .1175, h, z, .655, .058, .234, LEMON, 'hinge');
-    const pink = b.add('scoop', -.085, h + .058, z, .161, .084, .16, PINK);
-    const mint = b.add('scoop', .32, h + .058, z, .161, .084, .16, LIME);
+    const pink = b.add('macaron', -.085, h + .058, z, .161, .084, .16, PINK);
+    const mint = b.add('macaron', .32, h + .058, z, .161, .084, .16, LIME);
     b.sit(BUMBO, pink);
     b.sit(WIGGLE, mint);
     b.pin(left);
@@ -55,7 +55,7 @@ const designs = [
     const pivot = b.add('wafer', .365, 0, z, .10, .407, .166);
     const gate = b.add('wafer', -.092, 0, z, .106, .407, .145);
     const deck = b.add('waffle', .083, .407, z, .714, .05, .205, LEMON, 'hinge');
-    const seat = b.add('scoop', -.117, .457, z, .15, .083, .15, LEMON);
+    const seat = b.add('roll', -.117, .457, z, .15, .083, .15, LEMON);
     b.sit(PIP, seat);
     b.section(1);
     b.stack(.082, -1.53, 10, WIGGLE);
@@ -70,7 +70,7 @@ const designs = [
       const layers = near ? 5 : 8, y = b.height(layers);
       b.stack(x, z, layers);
       b.add('waffle', x, y, z, .245, .056, .21);
-      b.sit(near ? BUMBO : WIGGLE, b.add('scoop', x, y + .056, z, .166, .11, .14,
+      b.sit(near ? BUMBO : WIGGLE, b.add('sundae', x, y + .056, z, .166, .11, .14,
         near ? PINK : LEMON));
     }
   }],
@@ -148,7 +148,7 @@ const designs = [
       const foot = b.add('jello', x, 0, z, .135, .28, .19, side < 0 ? LIME : PINK);
       if (side === 1) balcony = foot;
       b.add('waffle', x, .28, z, .19, .05, .232);
-      b.sit(side < 0 ? WIGGLE : PIP, b.add('scoop', x, .33, z, .14, .105, .14,
+      b.sit(side < 0 ? WIGGLE : PIP, b.add('pudding', x, .33, z, .14, .105, .14,
         side < 0 ? LEMON : PINK));
     }
     b.section(0);
@@ -220,7 +220,23 @@ export function bite(n, width, floor) {
     for (let i = 0; i < count; i++) {
       const jam = i % 4 === 2 && i !== count - 1;
       const w = width * (jam ? 1.035 : 1);
-      id = add(jam ? 'syrup' : 'pancake', x, y, z, w, jam ? .022 : .048, w * span);
+      let layer = jam ? 'syrup' : 'pancake', color = 0xf3b653;
+      if (index === 2 && section === 1) {
+        layer = jam ? 'jam' : 'citrus';
+        color = i % 2 ? 0xff9026 : 0xffd635;
+      } else if (index === 5 && section === 1) {
+        layer = jam ? 'jam' : 'sandwich';
+      } else if (index === 6 && section < 0 && jam) {
+        layer = 'jam';
+      } else if (index === 7) {
+        layer = 'macaron';
+        color = [PINK,LEMON,AQUA,LIME][i%4];
+      } else if (index === 8) {
+        layer = section === 0 ? 'brownie' : 'sandwich';
+      } else if (index === 10 && jam) {
+        layer = 'jam';
+      }
+      id = add(layer, x, y, z, w, jam ? .022 : .048, w * span, color);
       y += blocks[id].h;
     }
     if (kind !== undefined) sit(kind, id);

@@ -6,6 +6,51 @@ import { compare, line } from './cup.js';
 const plum = '#421961', gold = '#ffdc67', mint = '#70efda', white = '#fff9eb';
 const colors = ['#cc96ff',mint,'#ffa445','#70c5ff','#ff86af','#b7f662'];
 
+// The album echoes each silhouette so a child can find a friend by sight.
+function portrait(ctx,i,x,y) {
+  if (!ctx) return;
+  const color=colors[i];
+  function oval(dx,dy,rx,ry,tint,angle=0) {
+    ctx.fillStyle=tint;
+    ctx.beginPath();
+    ctx.ellipse(x+dx,y+dy,rx,ry,angle,0,Math.PI*2);
+    ctx.fill();
+  }
+  for (const s of [-1,1]) {
+    if (i===3) {
+      oval(s*62,15,26,9,color,s*.39);
+      oval(s*11,-46,7,20,mint,s*.72);
+      oval(s*25,-59,11,7,'#c2fff8');
+    } else if (i===4) {
+      oval(s*23,-46,13,33,color,s*.26);
+      oval(s*23,-47,6,24,'#ffd0cf',s*.26);
+    } else if (i===5) {
+      for(let k=-1;k<=1;k++) oval(s*67,k*19,21,8,mint,-k*s*.51);
+    }
+  }
+  const glaze=ctx.createLinearGradient(x,y-49,x,y+44);
+  glaze.addColorStop(0,white);
+  glaze.addColorStop(.3,color);
+  glaze.addColorStop(1,color);
+  oval(0,0,i===1?43:i===4?51:61,i===1?60:45,glaze);
+  if(i===0) {
+    oval(-9,-42,36,19,'#ed2856',-.23);
+    oval(-13,-60,10,10,white);
+  }
+  if(i===1) oval(-3,-60,7,15,color,-.62);
+  oval(-28,-21,11,5,white,-.54);
+  for (const s of [-1,1]) {
+    oval(s*21,0,6,8,plum);
+    oval(s*21-2,-2,2,2,white);
+    oval(s*30,11,7,4,'#ff8591');
+  }
+  ctx.beginPath();
+  ctx.arc(x,y+6,11,.45,Math.PI-.45);
+  ctx.strokeStyle=plum;
+  ctx.lineWidth=4;
+  ctx.stroke();
+}
+
 // Like the ball, the controls use the wall-local index tips already
 // tracked by the host. No ray, pinch or extra hand model is needed.
 export function menu(root, PW, p, action) {
@@ -93,8 +138,11 @@ export function menu(root, PW, p, action) {
       for (let i = 0; i < names.length; i++) {
         const u = 206+(i%3)*306, v = 216+183*Math.floor(i/3);
         const found = album.friends & (1<<i);
-        box(ctx,u-63,v-58,126,103,48,found ? colors[i] : '#72438b');
-        text(ctx,found ? '•ᴗ•' : '?',u,v,47,found ? plum : white);
+        if (found) portrait(ctx,i,u,v);
+        else {
+          box(ctx,u-63,v-58,126,103,48,'#72438b');
+          text(ctx,'?',u,v,47);
+        }
         text(ctx,found ? names[i] : '…',u,v+86,41);
       }
       button('levels','Levels',44,585,281);
