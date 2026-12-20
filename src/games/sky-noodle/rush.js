@@ -106,6 +106,7 @@ export function hyperStream(space,width,height){
     p.x+=(command.x-p.x)*follow;p.y+=(command.y-p.y)*follow;
     p.z=entryDepth+(depth-entryDepth)*smooth(r.elapsed*pace/.32);
     space.toWorld(p,s.pos);
+    if(r.elapsed*pace>=.32)s.pos.z=lock; // Exact plane after the inverse projection.
     return steering && !control.reset;
   }
 

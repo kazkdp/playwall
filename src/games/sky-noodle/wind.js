@@ -1,3 +1,4 @@
+import { projectSky } from './vista.js';
 import {
   BufferGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, Mesh, ShaderMaterial, Vector3,
 } from '@iwsdk/core';
@@ -25,6 +26,7 @@ export function slipstream(parent,uniforms,points,right,up) {
     uniforms,transparent:true,depthWrite:false,side:DoubleSide,forceSinglePass:true,
     vertexShader:`
       uniform mat4 toStage;
+      ${projectSky}
       attribute vec2 ink;
       varying vec2 brush;
       varying vec3 point,eye;
@@ -32,7 +34,7 @@ export function slipstream(parent,uniforms,points,right,up) {
         brush=ink;
         point=(toStage*modelMatrix*vec4(position,1.)).xyz;
         eye=(toStage*vec4(cameraPosition,1.)).xyz;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        gl_Position=projectSky(point,modelViewMatrix*vec4(position,1.),skyOffset(point.z));
       }`,
     fragmentShader:`
       ${pane}

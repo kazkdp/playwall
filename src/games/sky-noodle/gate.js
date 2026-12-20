@@ -1,3 +1,4 @@
+import { projectSky } from './vista.js';
 import {
   BufferGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, InstancedBufferAttribute,
   InstancedBufferGeometry, Mesh, ShaderMaterial, Vector3,
@@ -87,6 +88,7 @@ const common=`
 const vertexShader=`
   ${common}
   uniform mat4 toStage;
+  ${projectSky}
   attribute vec4 centre,axis,action,flight;
   varying vec3 point,eye;
   #ifndef HALO
@@ -136,7 +138,7 @@ const vertexShader=`
     point=(toStage*modelMatrix*vec4(p,1.)).xyz;
     eye=(toStage*vec4(cameraPosition,1.)).xyz;
     signal=action;
-    gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+    gl_Position=projectSky(point,modelViewMatrix*vec4(p,1.),skyOffset(centre.z));
   }`;
 
 const finish=`
@@ -258,6 +260,7 @@ function membrane(parent,uniforms){
     uniforms:skin,side:DoubleSide,forceSinglePass:true,depthWrite:false,transparent:true,
     vertexShader:`
       uniform mat4 toStage;
+      ${projectSky}
       uniform vec3 centre,axis,right,up,uNose;
       uniform float radius,tension;
       varying vec3 point,eye,film;
@@ -270,7 +273,7 @@ function membrane(parent,uniforms){
         film=vec3(position.xy,strain*abs(tension));
         point=(toStage*modelMatrix*vec4(p,1.)).xyz;
         eye=(toStage*vec4(cameraPosition,1.)).xyz;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+        gl_Position=projectSky(point,modelViewMatrix*vec4(p,1.),skyOffset(centre.z));
       }`,
     fragmentShader:`
       ${pane}

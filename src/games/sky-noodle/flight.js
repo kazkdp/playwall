@@ -1,3 +1,4 @@
+import { advanceView } from './vista.js';
 import { Vector3 } from '@iwsdk/core';
 import { airspace, bore, passes, side, start, separate, visibleGates } from './courses.js';
 import { handGrace, pilotInput, steering, speedLimit } from './steering.js';
@@ -32,7 +33,7 @@ export function createFlight(width,height,random=Math.random,{glass=-.018,route,
   const pos=space.toWorld(start,new Vector3()), vel=new Vector3();
   const events=[];
   const s={
-    mode:'idle',time:0,pace,visible:3, hand:null, palm:new Vector3(), pilot:start.clone(),
+    mode:'idle',time:0,push:0,directionOfTravel:space.directionOfTravel,glass,pace,visible:3, hand:null, palm:new Vector3(), pilot:start.clone(),
     controller:false,press:0,adjusting:false,recalling:false,
     pos,vel,scale,eye,aim:pos.clone(),ceiling:fallback.z1,gates,rush,
     all:space.all.concat(rush.all),hoop:gates[0],count:0,lap:0,
@@ -397,13 +398,14 @@ export function createFlight(width,height,random=Math.random,{glass=-.018,route,
         if(pos.distanceToSquared(command)<1e-6)restart(area);
         returnOnRecall=false;
       }
+      s.push=advanceView(s.push,glass-pos.z,frame);
       // The first bank teaches one clear line before introducing a fork.
       s.cut=rush.active || run.ended || (run.banked && !run.leg)?null:space.cut;
       if(!rush.active){
         const gold=gates[0];
-        if(s.cut && (!separate(s.cut,gold,eye) || !separate(s.cut,gates[1],eye)))s.cut=null;
+        if(s.cut && (!separate(s.cut,gold,eye,s) || !separate(s.cut,gates[1],eye,s)))s.cut=null;
         const count=gold.entry?1:2;
-        s.visible=visibleGates(gates,count,eye,s.cut);
+        s.visible=visibleGates(gates,count,eye,s.cut,s);
       }
       for(const gate of gates)gate.finish=gate.entry && gate.index===run.legs*stride-1;
     }

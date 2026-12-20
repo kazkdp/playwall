@@ -4,7 +4,7 @@ Read root `AGENTS.md`. Only edit this folder and `tests/sky-noodle.test.js`. Kee
 
 ## Start here after the chat reset
 - Fetch current main before editing. Kas’s Quest screenshot showed gold, ruby and preview rings overlapping despite passing 3D clearance tests. Check visibility from the player’s eyes on every course. Keep the direct launch and either-hand push.
-- The old layout capped room depth at 63 cm and shrank openings to fit the gap in front of the viewer. The new layout can reach 1.85 m sideways from the wall centre and 86 cm behind the player. These are upper limits. The scan uses approximate boxes. Unscanned rooms get a compact side turn.
+- Full banks can reach 1.85 m sideways from the wall centre and 86 cm behind the player. These are upper limits. The scan uses approximate boxes. Unscanned rooms get a compact side turn. Short turns use three or two full-size rings.
 - Kas wants broad, continuous flight and a 25% slower trial. Compare with [5f82940](https://github.com/kazkdp/playwall/commit/5f82940) on Quest. Preserve comfortable reach, the viewer guard and gentle grazing assist.
 
 ## Current direction
@@ -17,7 +17,7 @@ Read root `AGENTS.md`. Only edit this folder and `tests/sky-noodle.test.js`. Kee
 
 ## Keep the successful flight model
 - At launch and retry, the first raised palm or grip to push forward 12 mm takes control. Ignore acquisition, pinches and resting hands. Keep Direct + Silk. The live flightPace of 0.75 scales ordinary XYZ steering, speed limits, animation and tunnel motion. Hand tracking and race clocks use real time.
-- Equal pushes from the same reference settle at the same point. Opening gain 2.625. Sky gates reach 2.79 m behind the pane. Limit actual manual travel after projection to 3.15 m/s in the sky and 1.4625 m/s in the room. Short reaches get extra travel near physical limits.
+- Equal pushes from the same reference settle at the same point. Opening gain 2.625. Every world reaches 6 m at .97 pilot depth. Spare reach eases off beyond that gate. Limit actual manual travel after projection to 3.15 m/s in the sky and 1.4625 m/s in the room. Short reaches get extra travel near physical limits.
 - Keep downward reach, the softer pull for tucked hands, sliding references only at physical limits and return folding from beyond 67 cm room pilot depth. Do not steer on head motion. The 37 cm viewer guard stays active.
 - To rest, hover then drop the open hand and let the lift settle for 120 ms. To switch, rest the pilot and offer the other palm. Tracking gaps bridge up to 80 ms toward the confirmed target without crossing a ring or the pane. Source loss allows takeover after 320 ms.
 - Kas dislikes pinch to reposition. Normal flight retains the existing controls. After 160 ms pinch or trigger, moving 38 mm pauses until release to rebase. A still 850 ms hold recalls Pip without scoring.
@@ -26,7 +26,8 @@ Read root `AGENTS.md`. Only edit this folder and `tests/sky-noodle.test.js`. Kee
 - `index.js` retains id sky-noodle, room mode, order 182 and lazy `game.js`. IWSDK 1.2.0. Stage metres, +Z toward player, pane at `room.glassZ`. PlaySystem disposes the group. The game disconnects audio on exit.
 - `steering.js` owns One Euro filtering, hand choice, reach and reversals. `flight.js` owns follow, scoring, gesture state, emotion and milestones. `room.js` transforms approximate scanned boxes and routes the head through the aperture.
 - `circuit.js` evaluates cubic arcs with a waypoint in the aperture. `courses.js` projects the sky, inverts the widened view, scores at full radius and checks angular clearance at ±34 mm. Render the same prefix of gates and path. Keep the clock above the window.
-- `wings.js` fits five openings together against the stage bounds and furniture boxes. Keep 16–19.5 cm room radii. Use the other shoulder or a sky bank if blocked. Only use the deep rear turn on a scan. Wider X and deeper Z use reversible room projection. Keep the first 39 cm of depth linear. Begin lateral expansion beyond 30 cm.
+- `vista.js` advances the virtual sky with Pip’s depth from 2 to 6 m. Maximum 1 m, 60 cm/s forward. The wall, tracked eyes and controls stay fixed. Match the stereo checks and shader offset. Landmarks sit at 9 m.
+- `wings.js` tries five, three then two openings on either side against the stage bounds and furniture boxes. Keep 16–19.5 cm room radii. Use the other shoulder or a sky bank if blocked. Only use the deep rear turn on a scan. Wider X and deeper Z use reversible room projection. Keep the first 39 cm of depth linear. Begin lateral expansion beyond 30 cm.
 - `assist.js` applies a single damped in-plane correction to a copy of the command. Require speed over 8 cm/s and a closing crossing within 420 ms. Leave clean diagonals, stops, reversals, large misses, tracking gaps, repositioning and recall alone.
 - Scoring promotes the next opening immediately, including close pairs. `path.js` draws the 48-segment ribbon and 240 ms bolt. When it lands the blue ring turns gold, the outer rim pops 16% for 180 ms and the new preview unfolds.
 - `gate.js` batches eight beveled vanes and halos in two draws. One 24×6 membrane follows the nose within 26 cm. Hide it on hit. Just the metal holds for 28 ms, then flies apart. Keep the scoring waist fixed through the pop.
@@ -35,15 +36,15 @@ Read root `AGENTS.md`. Only edit this folder and `tests/sky-noodle.test.js`. Kee
 - `song.js` uses the SDK listener. The bass drop, high-pass crack, ping and glass bell stay at contact. Wind follows Pip. One warm beacon follows the next opening. Reserve three of 38 voices for the hum, pickup and filtered rush noise.
 
 ## Hyper-Stream Rush
-- `game.js` selects league flight. `course(seed)` in `circuit.js` generates 16 repeatable layouts. `streamRow` is the earlier rush regression fixture. Each leg has six sky openings, five room slots, a sky dive and a centered entry. The first target after breakout is back in the sky. The unmodified base phrases still drive the normal-flight regression tests.
+- `game.js` selects league flight. `course(seed)` in `circuit.js` generates 16 repeatable layouts. `streamRow` is the earlier rush regression fixture. Each leg has six sky openings, five room slots, a sky dive and a centered entry. Short turns use the remaining slots for one return curve through the sky. The first target after breakout is back in the sky. The unmodified base phrases still drive the normal-flight regression tests.
 - `rush.js` owns the moving rings, lock and exit. Up to four visible slots and two fading slots reuse the existing draws. Across 10.67 s, 15 rings trace banked turns, starting and ending in the centre. Misses skip a boost. Only normal flight advances milestones.
 - The rush isolates XY steering from palm depth. A 427 ms blend sets depth 1 m behind the pane. Pip looks down -Z, banks, and sends a swimming stroke from neck to plume even when the hand is still. A tracking gap holds lateral position and cannot score.
 - A 467 ms exit carries Pip deeper to 1.38 m inside the sky, with the next gold ring over 2 m inside. Centre the current palm during exit. Keep this join through the Free Flight wrap. Never eject Pip into the room.
 - The sky scroll, prismatic entry, path, wind and streaks add no draws. The per-eye clip rejects fragments in front of the pane throughout the rush and exit.
 
 ## Verification and next Quest checks
-- Passed 84 game tests, 278 repository tests, production build, 5,184 clearance setups and 6,912 centred pair checks. Simulated 16 seeds in five room fits at four wall/viewer setups. No XR input changes or new IWER run. Validate time cue, steering and comfort on Quest.
+- Passed 87 game tests, 281 repository tests and the production build. Tested 7,776 clearance setups and 6,912 centred pairs at three view offsets. Simulated 16 seeds on full, compact, one-sided and blocked scans. No XR input changes or new IWER run. Validate time cue, steering and comfort on Quest.
 - Run `node --test tests/sky-noodle.test.js src/games/sky-noodle/rush.test.js`. The eight rush and room tests need the explicit path. Follow AGENTS tiers. Before main run `npm test` and `npm run build`.
-1. On Quest, test either hand, large banks, stopping after a deep dive and reach through the rear turn. Check the HUD above the pane and ruby separation when leaning.
+1. On Quest, check Pip’s visibility and the push at 6 m, a brisk pull past the pane, both hands and the 2/3/5-ring turns. Check the HUD above the pane and ruby separation when leaning.
 2. Check that the swimming stroke and banks read in the tunnel. Watch the handoff into Rainbell Gorge and the first pull back to the room. Measure performance. Target 90 FPS, minimum 72.
 3. Compare saved seconds, wall size, elapsed time and medals on Route 1. Check that the checkpoint feels distinct with the clock out of view. Try muted play, a late rescue, a deliberate timeout and a retry. The time fit comes from scripted laps and needs human tuning.

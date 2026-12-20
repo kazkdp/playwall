@@ -45,18 +45,20 @@ export function skyWorld(parent,width,height,glass,uniforms) {
       varying vec3 ray,origin;
       uniform float north,pearl,sun,uScrollZ,surge,burst,world,clock;
       uniform sampler2D painted;
-      uniform vec3 launch,aperture;
+      uniform vec3 launch,aperture,directionOfTravel;
+      uniform float push;
       void main(){
         vec3 d=normalize(ray);
         float h=d.y+.36;
-        vec3 p=origin-ray*(origin.z+12.)/ray.z;
+        vec3 virtualEye=origin-push*directionOfTravel;
+        vec3 p=virtualEye-ray*(virtualEye.z+12.)/ray.z;
         vec2 uv=mix(launch.xy,p.xy,(launch.z-aperture.z)/(launch.z+12.));
         uv=.5+uv*.33/aperture.xy;
         uv.x+=north*.007*sin(uv.y*13.+clock*.69);
         vec2 tile=vec2(mod(world,2.),1.-floor(world*.5));
         vec3 sky=texture2D(painted,.5*(tile+clamp(uv,.005,.995))).rgb;
-        float distanceToFloor=(origin.y+.71)/max(.001,-d.y);
-        vec2 floorXZ=origin.xz+distanceToFloor*d.xz;
+        float distanceToFloor=(virtualEye.y+.71)/max(.001,-d.y);
+        vec2 floorXZ=virtualEye.xz+distanceToFloor*d.xz;
         float floorMask=smoothstep(.32-.15*surge,.71-.17*surge,-d.y);
         sky=mix(sky,vec3(.057,.14,.32),floorMask*surge);
         // Translate the grid, leaving its horizon and the camera fixed.

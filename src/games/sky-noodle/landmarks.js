@@ -162,10 +162,11 @@ export function landmarks(parent,uniforms,windowTest){
     if(s.rush.active || s.run.phase==='ready')start=Infinity;
     wake.value=Math.max(-1,s.time-start);
     for(let i=0;i<4;i++)places[i].visible=i===s.sky && !s.rush.active;
-    // At least 4.4 m behind the pane, well past the farthest opening.
-    const m=places[s.sky],d=5.35,glass=uniforms.aperture.value.z;
+    // Keep even the nearest branches behind the deep bank and follow-through.
+    const m=places[s.sky],d=9,glass=uniforms.aperture.value.z;
     const k=d/(s.launch.z-glass), a=uniforms.aperture.value;
-    m.position.set(-k*s.launch.x,-k*s.launch.y,glass-d);
+    m.position.set(-k*s.launch.x,-k*s.launch.y,glass-d)
+      .addScaledVector(uniforms.directionOfTravel.value,s.push);
     m.scale.set((1+k)*a.x,(1+k)*a.y,.78);
   };
 }

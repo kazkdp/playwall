@@ -1,3 +1,4 @@
+import { projectSky } from './vista.js';
 import {
   BufferGeometry, Color, Euler, Float32BufferAttribute, Mesh, ShaderMaterial, Vector3, Vector4,
 } from '@iwsdk/core';
@@ -118,6 +119,7 @@ export function enamel(uniforms) {
     vertexShader: `
       attribute vec3 surface;
       uniform mat4 toStage;
+      ${projectSky}
       uniform vec4 breeze;
       uniform float clock, regal;
       varying vec3 point, eye, N, paint, detail;
@@ -144,7 +146,7 @@ export function enamel(uniforms) {
         N = normalize(mat3(local)*normal);
         paint = color;
         detail = surface;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(v,1.);
+        gl_Position=projectSky(point,modelViewMatrix * vec4(v,1.),push);
       }`,
     fragmentShader: `
       ${pane}

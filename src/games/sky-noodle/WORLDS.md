@@ -6,7 +6,7 @@ I want a child to remember “the place where I woke the kites” and to recogni
 
 ## The playable rhythm
 
-- **1–2** Push straight through one gold opening and bank across the window. After a tunnel, start deep in the sky and fly farther into the landscape through the first two gates.
+- **1–2** Push straight through one gold opening and bank across the window. After a tunnel, start deep in the sky and fly through the first two gates to the six-metre crest. The view advances up to one metre as Pip dives, then settles before he crosses the fixed pane.
 - **3–6** Fly a distinctive curve around that landmark. Trigger its small event at the crest or low point. The last blue preview and moving chevrons lead out through the window.
 - **7–11** Carry one detail from the world into the room. A few petals, drops or sparks can trail Pip. Keep the real walls, floor and furniture visible. The first flight goes out low and comes home high. Later routes reverse the heights or introduce a climbing or descending hook. Let the scan select the side and extent. On a blocked layout make the same turn in the sky.
 - **12 and the cyan gate** Dive back in. On the last world, finish through the chequered gate. Otherwise the cyan opening buys time and starts the tunnel.
@@ -23,9 +23,9 @@ I want a child to remember “the place where I woke the kites” and to recogni
 
 ## Route generation and replay
 
-The sixteen route numbers select the starting world, mirrored turns, changes in depth and height and a five-ring room figure. The window is the common join. A Sprint plays the first world of that route, Adventure the first two and Grand Circuit all four. Free Flight repeats the deck. The first Grand Circuit bank teaches the gold line. Later, offer ruby for two seconds only if the chord is shorter in world space and both eyes can separate it from gold and blue. A shorter chord can still cost more steering time. Keep previews and their ribbon out of the target in both eyes.
+The sixteen route numbers select the starting world, mirrored turns, changes in depth and height and a room figure with up to five rings. The window is the common join. A Sprint plays the first world of that route, Adventure the first two and Grand Circuit all four. Free Flight repeats the deck. The first Grand Circuit bank teaches the gold line. Later, offer ruby for two seconds only if the chord is shorter in world space and both eyes can separate it from gold and blue. A shorter chord can still cost more steering time. Keep previews and their ribbon out of the target in both eyes.
 
-The scan fits the entire room figure before launch. Mirror the approach and the home turn together when a scan selects the opposite shoulder. Try the preferred shoulder, shallower depths and a raised lane, then the opposite shoulder. Use the sky if neither fits. A late obstruction may still close a lane. Keep the viewer guard and the full opening size. A smaller room should keep its own time targets.
+The scan fits the entire room figure before launch. Mirror the approach and the home turn together when a scan selects the opposite shoulder. Try five on both shoulders, then three, then two. Test different heights, widths and depths. After a short turn use the remaining slots to fly one curve back to the checkpoint. Keep the whole bank in the sky if neither shoulder can safely fit a pair. A late obstruction may still close a lane. Keep the viewer guard and the full opening size. A smaller room should keep its own time targets.
 
 ## Art and Quest checks
 

@@ -141,6 +141,11 @@ const returnDepth=[-.97,-.86,-.94,-.70,-.51];
 // of the sky, keeping the same entry and homeward direction.
 const skyBank=[[.57,.48,-.29],[-.11,.62,-.42],[-.71,.01,-.65],
   [-.18,-.64,-.84],[.52,-.45,-.91]];
+// Unused slots after a short shoulder turn, from the pane to the home dive.
+export const shortReturns={
+  2:[[.60,.64,-.295],[-.08,.65,-.48],[-.77,.29,-.56],[-.57,-.68,-.59]],
+  3:[[.28,.64,-.31],[-.77,.29,-.55],[-.57,-.68,-.59]],
+};
 export function course(seed=0){
   const deck=[];
   let first;
@@ -155,7 +160,7 @@ export function course(seed=0){
     const depths=leg?returnDepth:diveDepth;
     deck.push({x:.13*side,y:-.69*lift,z:-.84,radius:.127,bank:leg,side});
     sweeps[sky].forEach(([x,y],j)=>{
-      const offset=(variation&2) && j>0 && j<4 ? .052 : 0;
+      const offset=(variation&2) && j>0 && j<4 && depths[j]>-.97 ? .052 : 0;
       const row={x:x*side,y:y*lift,z:depths[j]+offset,radius:.116,
         bank:leg,side,cut:j===2};
       if(!j){
@@ -170,7 +175,7 @@ export function course(seed=0){
     }));
     // Leave the room on the same side as the bank. One last, long
     // diagonal drops into the central checkpoint.
-    deck.push({x:.66*side,y:.61*lift,z:-.49,radius:.124,bank:leg,side,home:true},inlet);
+    deck.push({x:.66*side,y:.61*lift,z:-.49,radius:.124,bank:leg,side,home:true,figure},inlet);
   }
   return route;
 }

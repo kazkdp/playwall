@@ -1,3 +1,4 @@
+import { inView } from './vista.js';
 import { CanvasTexture, LinearFilter, Matrix4, Mesh, PlaneGeometry,
   ShaderMaterial, SRGBColorSpace, Vector3 } from '@iwsdk/core';
 import { pane } from './sculpt.js';
@@ -75,14 +76,15 @@ export function timeAward(parent,uniforms){
   }
 
   const frame=new Matrix4(),side=new Vector3(),rise=new Vector3();
-  const base=new Vector3(),sample=new Vector3(),ray=new Vector3(),diff=new Vector3();
+  const center=new Vector3(),base=new Vector3(),sample=new Vector3(),ray=new Vector3(),diff=new Vector3();
   const aperture=uniforms.aperture.value;
   const exit={center:new Vector3(),radius:.19};
   let born=-10,duration=0,width=0,total=0,ordinary=false;
   // Choose once, at contact. Favour the outside of the turn and avoid
   // both active apertures. A lean never drags the prize across the view.
   function place(s,q,large,stream){
-    const {eye}=s,center=q.center;
+    const {eye}=s;
+    inView(q.center,s,center);
     const sky=center.z<aperture.z;
     const distance=eye.distanceTo(center);
     const depth=eye.z-center.z;
@@ -112,18 +114,18 @@ export function timeAward(parent,uniforms){
       const n=s.rush.active?s.rush.visible:s.visible;
       for(let i=0;i<Math.min(2,n);i++){
         const gate=s.gates[i];
-        diff.subVectors(gate.center,eye);
+        inView(gate.center,s,diff).sub(eye);
         const radius=gate.radius/Math.max(.01,diff.length());
         const gap=ray.distanceTo(diff.normalize())-radius;
         score+=(i===0?1:.5)*Math.min(.30,gap)-6*Math.max(0,.11-gap);
       }
       if(s.cut){
-        const gap=ray.distanceTo(diff.subVectors(s.cut.center,eye).normalize());
+        const gap=ray.distanceTo(inView(s.cut.center,s,diff).sub(eye).normalize());
         score-=5*Math.max(0,.22-gap);
       }
       // Reserve the crossing and the short stretch Pip is swimming into.
       for(let j=0;j<2;j++){
-        diff.subVectors(s.pos,eye).addScaledVector(s.vel,j*.13);
+        inView(s.pos,s,diff).sub(eye).addScaledVector(s.vel,j*.13);
         const gap=ray.distanceTo(diff.normalize());
         score-=4*Math.max(0,.15-gap);
       }

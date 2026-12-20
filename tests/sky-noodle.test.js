@@ -4,6 +4,7 @@ import { CatmullRomCurve3, Group, Vector3, Matrix4 } from '@iwsdk/core';
 import { competition, flightOptions } from '../src/games/sky-noodle/race.js';
 import { createFlight } from '../src/games/sky-noodle/flight.js';
 import { airspace, bore, halfDepth, passes, rim, separate, side, start } from '../src/games/sky-noodle/courses.js';
+import { advanceView, inView } from '../src/games/sky-noodle/vista.js';
 import { makePip } from '../src/games/sky-noodle/pip.js';
 import { speedLimit } from '../src/games/sky-noodle/steering.js';
 import { roomScan,clearance } from '../src/games/sky-noodle/room.js';
@@ -1443,6 +1444,47 @@ test('the circuit gives three quarters of the ordinary response and caps deep sk
   }
 });
 
+test('the deep view follows Pip in real seconds and clears before the room',()=>{
+  const space=airspace(1.1,.66,-.018,course(0));
+  space.place(.12,.22,.8,roomForRace);
+  const eye=space.eye.clone(),p=new Vector3(),world=new Vector3(),projected=new Vector3();
+  for(const z of [-.42,-.56,-.71,-.84,-.97,-1,-1.04]){
+    p.set(.15,-.12,z);
+    space.toWorld(p,world);
+    assert.ok(space.toPilot(world,projected).distanceTo(p)<1e-7);
+    if(z===-.97)assert.ok(Math.abs(space.glass-world.z-6)<1e-7);
+  }
+  assert.ok(space.glass-world.z>6 && space.glass-world.z<6.65);
+  const view={push:0,glass:space.glass,directionOfTravel:space.directionOfTravel};
+  const roomPoint=new Vector3(.64,.15,.42);
+  for(const hz of [72,90]){
+    view.push=0;
+    for(const [depth,target] of [[2,0],[4,.5],[6,1]]){
+      for(let i=0;i<hz*2;i++){
+        const last=view.push;
+        view.push=advanceView(last,depth,1/hz);
+        assert.ok(view.push>=last && view.push-last<=.60/hz+1e-8);
+      }
+      assert.equal(view.push,target);
+    }
+    inView(world,view,projected);
+    assert.ok(Math.abs(projected.z-world.z-1)<1e-7);
+    assert.deepEqual(inView(roomPoint,view,projected),roomPoint);
+    const g=setup({hz,league:true});
+    g.move(0,0,-.31,.95);g.hold(4);
+    assert.equal(g.s.push,1);
+    const pos=g.s.pos.clone();
+    g.hold(.35);
+    assert.ok(g.s.pos.distanceTo(pos)<1e-6);
+    g.move(0,0,.43,1.6,s=>{
+      if(s.pos.z>=space.glass-1.35)assert.equal(s.push,0);
+    });
+    g.hold(2);
+    assert.ok(g.s.pos.z>space.glass && g.s.push===0);
+  }
+  assert.deepEqual(space.eye,eye);
+});
+
 test('the sky sweeps leave a stereo gap between targets and the ruby takes a shorter line',()=>{
   const blocked={...roomForRace,x0:-.58,x1:.58};
   const p=new Vector3(),previous=new Vector3();
@@ -1455,7 +1497,10 @@ test('the sky sweeps leave a stereo gap between targets and the ruby takes a sho
       for(let i=0;i<stride*4;i++){
         const [gate,next]=space.gates;
         assert.ok(space.toWorld(gate.pilot,p).distanceTo(gate.center)<1e-6);
-        if(!gate.entry)assert.ok(separate(gate,next,space.eye),'crowded pair '+seed+'/'+i);
+        if(!gate.entry)for(const push of [0,.5,1]){
+          const view={push,glass:space.glass,directionOfTravel:space.directionOfTravel};
+          assert.ok(separate(gate,next,space.eye,view),'crowded pair '+seed+'/'+i+' push '+push);
+        }
         if(i%stride===0 && i>0)assert.ok(gate.center.z< -1.9 && next.center.z<gate.center.z-.35);
         if(space.cut){
           const cut=space.cut;
@@ -1464,11 +1509,14 @@ test('the sky sweeps leave a stereo gap between targets and the ruby takes a sho
           assert.ok(previous.distanceTo(cut.center)+cut.center.distanceTo(next.center)<
             previous.distanceTo(gate.center)+gate.center.distanceTo(next.center));
         }
-        deepest=Math.min(deepest,gate.center.z);
+        deepest=Math.max(deepest,space.glass-gate.center.z);
+        if(gate.entry){
+          assert.ok(Math.abs(deepest-6)<1e-7);
+          deepest=0;
+        }
         previous.copy(gate.center);
         space.advance();
       }
-      assert.ok(deepest< -2.75);
     }
   }
   assert.ok(shortcuts>0);
@@ -1576,6 +1624,55 @@ test('numbered routes repeat, fit a whole clear shoulder and use the sky when bo
     }
   }
   assert.equal(layouts.size,routes);
+});
+
+test('compact scans keep a three or two ring shoulder and a connected return on every route',()=>{
+  const mirror={...roomForRace,x0:-.97,x1:.55,z1:.79};
+  for(const [count,area] of [[3,{...roomForRace,x0:-1.1,x1:1.1,z1:1.1}],[2,mirror]]){
+    for(let seed=0;seed<routes;seed++){
+      const space=airspace(1.1,.66,-.018,course(seed));
+      space.place(0,.22,.8,area);
+      space.wings.lock(4);
+      const v=new Vector3();
+      for(let i=0;i<stride*4;i++){
+        const [gate,next]=space.gates,slot=i%stride;
+        assert.equal(gate.room,slot>=6 && slot<6+count);
+        if(gate.room){
+          if(count===2)assert.ok(gate.center.x<0);
+          assert.ok(gate.radius>=.16 && gate.center.distanceTo(space.eye)>clearance+gate.radius*rim);
+          assert.ok(gate.center.z<=area.z1-.265 && gate.center.z>=area.z0+.265);
+        }
+        if(gate.room!==next.room){
+          arc(gate,next,.5,v);
+          assert.equal(v.z,space.glass);
+          assert.ok(Math.abs(v.x)<.55 && Math.abs(v.y)<.33);
+        }
+        if(slot>=6+count && !gate.entry)assert.ok(separate(gate,next,space.eye));
+        space.advance();
+      }
+    }
+    const g=circuitPilot(1);
+    g.scan(area);
+    for(let i=0;i<stride;i++){
+      g.take();
+      if(g.s.struck.room)assert.equal(g.s.push,0);
+    }
+    assert.equal(g.r.phase,'win');
+  }
+});
+
+test('a late scan can shorten a locked shoulder without moving the sky approach',()=>{
+  const space=airspace(1.1,.66,-.018,course(0));
+  space.place(0,.22,.8,roomForRace);
+  space.wings.lock(4);
+  for(let i=0;i<5;i++)space.advance();
+  const approach=space.gates[0].center.clone();
+  assert.equal(space.wings.count(0),5);
+  space.fit(.8,{...roomForRace,x0:-.97,x1:.97,z1:.79});
+  assert.equal(space.wings.count(0),2);
+  assert.deepEqual(space.gates[0].center,approach);
+  assert.ok(space.gates[1].room && space.gates[1].center.x>0);
+  assert.ok(space.wings.revision>0);
 });
 
 test('Grand Circuit pays for crossings, with a clear opening bank and a later ruby choice',()=>{

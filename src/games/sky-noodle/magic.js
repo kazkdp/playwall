@@ -1,3 +1,4 @@
+import { projectSky } from './vista.js';
 import {
   Color, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, InstancedBufferAttribute, InstancedBufferGeometry,
   Mesh, ShaderMaterial, Vector3,
@@ -40,6 +41,7 @@ function sparks(parent,uniforms) {
     transparent:true,depthWrite:false,uniforms,side:DoubleSide,forceSinglePass:true,
     vertexShader:`
       uniform mat4 toStage;
+      ${projectSky}
       uniform vec3 corridor;
       attribute vec3 centre;
       attribute vec4 paint, shape;
@@ -57,7 +59,7 @@ function sparks(parent,uniforms) {
         eye = (toStage*vec4(cameraPosition,1.)).xyz;
         style = vec3(position.xy,shape.w);
         tint = paint;
-        gl_Position = projectionMatrix*modelViewMatrix*vec4(p,1.);
+        gl_Position=projectSky(point,modelViewMatrix*vec4(p,1.),skyOffset(point.z));
       }`,
     fragmentShader:`
       ${pane}

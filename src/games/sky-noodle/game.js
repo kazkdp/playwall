@@ -19,6 +19,7 @@ export default {
     const toStage = new Matrix4();
     const uniforms = {
       toStage:{value:toStage}, aperture:{value:new Vector3(PW*.5-.004,PH*.5-.004,glass)},
+      push:{value:0},
       limit:{value:0}, clock:{value:0}, north:{value:0}, celestial:{value:0},
       pearl:{value:0}, sun:{value:0}, flash:{value:0},
       tunnel:{value:0},uScrollZ:{value:0},surge:{value:0},burst:{value:0},
@@ -27,6 +28,7 @@ export default {
     try { storage=globalThis.localStorage; } catch {}
     const flight = createFlight(PW, PH, Math.random, {glass,league:true,storage,
       ...flightOptions(globalThis.location?.search)});
+    uniforms.directionOfTravel={value:flight.state.directionOfTravel};
     const display=dashboard(root,PW,PH,glass);
     const reward=timeAward(root,uniforms);
     uniforms.corridor={value:flight.state.rush.axis};
@@ -45,6 +47,7 @@ export default {
         if(head) head.getWorldPosition(eye).applyMatrix4(toStage);
         root.visible = eye.z > glass;
         const state = flight.step(dt,hands,touches,eye.z,eye.x,eye.y,scan(t,toStage));
+        uniforms.push.value=state.push;
         uniforms.clock.value=state.time; uniforms.flash.value=state.flash*.60;
         uniforms.limit.value=state.ceiling+.054;
         uniforms.tunnel.value=Number(state.rush.active);

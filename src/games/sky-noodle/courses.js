@@ -1,6 +1,7 @@
 import { Vector3 } from '@iwsdk/core';
 
-import { rowAt, streamRow, stride, flightPace, exitDistance } from './circuit.js';
+import { shortReturns, rowAt, streamRow, stride, flightPace, exitDistance } from './circuit.js';
+import { allowance, inView } from './vista.js';
 import { clearance } from './room.js';
 import { plannedWings, roomWings, sideways, roomDepth } from './wings.js';
 
@@ -32,22 +33,33 @@ function unstretch(z) {
 // so reaching a gate, stopping, and picking up a hand use the same map.
 const skyJoin=.56, skyStart=stretch(skyJoin);
 const skySlope=slope/(1+easeDepth*(skyJoin-bend))**2;
+// Keep the same pilot reach. The crest at .97 is now six stage metres
+// from the glass. Leave a little room to follow through the ring.
+const reach=.97-skyJoin, skyCurve=(6-skyStart-reach*skySlope)/(reach*reach);
+const tipSlope=skySlope+2*skyCurve*reach;
 function skyDepth(z){
+  // Ease the last seven centimetres of spare pilot reach. A full push
+  // can cross the crest without overshooting it by another 1.67 m.
+  if(z>.97)return 6+Math.log1p(3*tipSlope*(z-.97))/3;
   const x=z-skyJoin;
-  return x<=0?stretch(z):skyStart+x*(skySlope+4.2*x);
+  return x<=0?stretch(z):skyStart+x*(skySlope+skyCurve*x);
 }
 function skyTravel(z){
+  if(z>6)return .97+Math.expm1(3*(z-6))/(3*tipSlope);
   const y=z-skyStart;
-  return y<=0?unstretch(z):skyJoin+2*y/(skySlope+Math.sqrt(skySlope**2+16.8*y));
+  return y<=0?unstretch(z):skyJoin+2*y/(skySlope+Math.sqrt(skySlope**2+4*skyCurve*y));
 }
 
 // Compare the angular discs in each eye, including the metal rim. Depth
 // separation alone can put a shortcut right inside the gold opening.
-export function separate(a,b,eye){
+const aView=new Vector3(),bView=new Vector3();
+export function separate(a,b,eye,view){
+  inView(a.center,view,aView);
+  inView(b.center,view,bView);
   for(let side=-1;side<=1;side+=2){
     const x=eye.x+.034*side;
-    const ax=a.center.x-x,ay=a.center.y-eye.y,az=a.center.z-eye.z;
-    const bx=b.center.x-x,by=b.center.y-eye.y,bz=b.center.z-eye.z;
+    const ax=aView.x-x,ay=aView.y-eye.y,az=aView.z-eye.z;
+    const bx=bView.x-x,by=bView.y-eye.y,bz=bView.z-eye.z;
     const da=Math.hypot(ax,ay,az),db=Math.hypot(bx,by,bz);
     const ra=1.17*a.radius,rb=1.17*b.radius;
     if(da<=ra || db<=rb)return false;
@@ -59,10 +71,10 @@ export function separate(a,b,eye){
 
 // Previews and the ribbon end together. Keep the first target live
 // even if a lean lines it up with one of the later openings.
-export function visibleGates(gates,count,eye,cut){
+export function visibleGates(gates,count,eye,cut,view){
   for(let i=1;i<count;i++){
-    if(cut && !separate(gates[i],cut,eye))return i;
-    for(let j=0;j<i;j++)if(!separate(gates[i],gates[j],eye))return i;
+    if(cut && !separate(gates[i],cut,eye,view))return i;
+    for(let j=0;j<i;j++)if(!separate(gates[i],gates[j],eye,view))return i;
   }
   return count;
 }
@@ -144,9 +156,12 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
     if(z>roomTurn)return 2*turn-unstretch(2*roomTurn-z);
     return z<0?-unstretch(-z):unstretch(z);
   }
+  // Reserve the full forward view in the aperture. This depends only
+  // on depth, never on the moving view or on the player's current pose.
+  function framing(z){return route.world?z+allowance(-z):z;}
   function toWorld(p,out) {
     const z=expand(p.z), distance=eye.z-glass;
-    const d=perspective(z,distance), k=d/distance;
+    const d=perspective(z,distance), k=framing(d)/distance;
     let x=z>0?project(p.x,w,k):p.x*(1-k)*fan(z,spanX);
     if(wings && z>.025)x=sideways(x,z,false);
     const y=z>0?project(p.y,h,k):p.y*(1-k)*fan(z,spanY);
@@ -154,7 +169,7 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
   }
   function toPilot(p,out) {
     const z=p.z-glass, distance=eye.z-glass;
-    const d=perspective(z,distance), k=d/distance;
+    const d=perspective(z,distance), k=framing(d)/distance;
     let x=p.x-slope.x*d;
     if(wings && z>.025)x=sideways(x,z,true);
     const y=p.y-slope.y*d;
@@ -167,12 +182,21 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
     const room=wings?.point(row);
     if(room)return out.copy(room);
     if(row.z<0){
-      const side=row.bank===undefined?null:wings.side(row);
+      if(route.world && (row.wing!==undefined || row.home)){
+        // Use the remaining sky slots and the home gate for a single
+        // curve back to the checkpoint after a short shoulder turn.
+        const leg=row.leg??row.bank, count=wings.count(leg);
+        if(shortReturns[count]){
+          const [x,y,z]=shortReturns[count][(row.wing??5)-count];
+          return toWorld(work.set(wings.side(leg)*x*w,(row.figure%2?-1:1)*y*h,z),out);
+        }
+      }
+      const side=row.bank===undefined?null:wings.side(row.bank);
       const flip=side && side!==row.side?-1:1;
       // A sky-only return stays deep. Do not send the hand all the
       // way to the glass and immediately push it back for the flag.
-      const z=row.home && !side?-.92:row.z;
-      return toWorld(work.set(row.x*w*flip,row.y*h,z),out);
+      if(row.home && !side)return toWorld(work.set(.77*row.side*w,1.10*row.y*h,-.92),out);
+      return toWorld(work.set(row.x*w*flip,row.y*h,row.z),out);
     }
     const margin=row.radius*scale*rim;
     const shallow=clamp((.25-near)/.15,0,1);
@@ -257,7 +281,7 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
     q.right.crossVectors(vertical,n);
     if(q.right.lengthSq()<1e-8)q.right.set(1,0,0);
     q.right.normalize();q.up.crossVectors(n,q.right);
-    const dz=c.z-glass, factor=1-dz/(eye.z-glass);
+    const dz=c.z-glass, factor=1-framing(dz)/(eye.z-glass);
     const size=row.z>0?clamp(factor,.85,1):1+(i===0?1:.79)*(factor-1);
     q.radius=row.radius*scale*size*fan(dz,skyScale);
     q.depth=halfDepth;
@@ -274,6 +298,16 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
       q.radius=Math.min(q.radius,Math.max(.005,reach)/span);
     }
   }
+  // A shortcut selected with the view at rest must still fit while
+  // the bank moves towards the viewer. Leans are checked live.
+  const preview={directionOfTravel:slope,glass,push:0};
+  function clearCut(){
+    for(let i=0;i<=4;i++){
+      preview.push=i*.25;
+      if(!separate(ruby,gates[0],eye,preview) || !separate(ruby,gates[1],eye,preview))return false;
+    }
+    return true;
+  }
   function shortcut(){
     if(!route(head).cut)return;
     locate(head-1,before);locate(head+1,after);
@@ -287,10 +321,10 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
     ruby.available=false;
     // Start on the inside chord. Move just far enough across the
     // horizon to show clear sky between both rims in each eye.
-    for(let j=0;j<=6;j++){
+    for(let j=0;j<=11;j++){
       work.y=-sign*j*.035*h;
       toWorld(work,ruby.center);
-      if(!separate(ruby,gates[0],eye) || !separate(ruby,gates[1],eye))continue;
+      if(!clearCut())continue;
       if(before.distanceTo(ruby.center)+ruby.center.distanceTo(after)>=
         before.distanceTo(gates[0].center)+gates[0].center.distanceTo(after))return;
       ruby.available=true;
@@ -327,7 +361,7 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
       spanY=clamp(height*.41/h,1,limit);
       skyScale=Math.sqrt(Math.min(spanX,spanY));
     }
-    slope.set(clamp(x/distance,-.52,.52),clamp(y/distance,-.75,.75),0);
+    slope.set(clamp(x/distance,-.52,.52),clamp(y/distance,-.75,.75),1);
     extent=near=clamp(distance-.38,.09,.63);
     roomTurn=Math.max(.42,extent*.88+.007);
     turn=unstretch(roomTurn);
@@ -365,7 +399,7 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
   function measure(legs){
     const sectors=[],p=new Vector3(),prev=new Vector3(),last=new Vector3();
     const incoming=new Vector3(),step=new Vector3();
-    let key='bank2/',reference=0;
+    let key='sky6/',reference=0;
     for(let leg=0;leg<legs;leg++){
       let travel=0,depth=0,bends=0;
       if(leg){
@@ -382,7 +416,7 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
           travel+=step.length();
           depth+=Math.abs(Math.max(glass,p.z)-Math.max(glass,last.z));
         }
-        if(i===8)key+=p.z<=glass?'S':p.x>0?'R':'L';
+        if(i===6)key+=p.z<=glass?'S':(p.x>0?'R':'L')+wings.count(leg);
         last.copy(p);prev.copy(work);
       }
       // Fit across four wall/eye setups and five room shapes at the
@@ -395,7 +429,7 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
     }
     return {key,sectors,reference};
   }
-  return {gates,all,scale,glass,place,fit,advance,toWorld,toPilot,pilotDepth,eye,
+  return {gates,all,scale,glass,place,fit,advance,toWorld,toPilot,pilotDepth,eye,directionOfTravel:slope,
     measure,reset,wings,get skyScale(){return skyScale;},get cut(){return route(head).cut && ruby.available?ruby:null;}};
 
 }
