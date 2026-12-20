@@ -25,7 +25,7 @@
 - menu.js uses the same SDK tip samples as the ball. Tap the left tab for levels, Show me or
   Friends. The right retry button is available after a swing. Demonstrations use a fixed 90 Hz
   sample of a gentle stroke without writing progress. Ignoring the controls advances the story.
-- The boss ends at the party screen. Choose Mirror, Levels or Bonus. cup.js runs three optional
+- The boss ends at the party screen. Relaunch goes straight to the saved level. cup.js runs three optional
   boards with three swings each, daily local rotation and two-player pass-and-play. Rank rescues,
   then completed tricks, then fewer swings. No accounts, online scores or daily penalties.
 
@@ -37,13 +37,16 @@
   for depth-tested passthrough cutouts before the SDK outlines. No per-game tracking session.
 - Stencil bit 0x80, ref 128, mask at renderOrder −90. Room parts unstenciled, clipped at z=0.
 - Warm materials before visibility. Preallocate simulation state. Start audio on first update.
+- Before the first update, pose the ball and chain and hide JamStar, Replay and PartyBook.
+  JamStar is under 10 cm across including its pulse. Keep it on an intact support behind the glass.
+  Each fingertip must enter a menu control from outside, including when tracking resumes.
 
 ## Verification
-- Graphics release passed 75 game tests, 274 repository tests and production build. WebGL
-  rendered the album and all 11 layouts before and during swings with no GL errors. No XR input changes.
+- Startup fix passed 76 game tests, 274 repository tests and production build. IWER Quest 3
+  launched from the hub, confirmed a hidden hint, pushed once, hit, returned and opened Levels.
 - A simulated 30-minute run on three widths cleared 215 stages with face clearance. Peak 26 visible
   meshes. The largest sampled WebGL frame was Maple Mountains at about 170k triangles per view.
 
 ## Next
-- Check physical Quest performance on Maple Mountains, soda spray and the King of Cake collapse.
+- Check cold launch on physical Quest, then Maple Mountains, soda spray and the King of Cake collapse.
 - Observe first-time players for hand visibility, rescue comprehension and voluntary replay.

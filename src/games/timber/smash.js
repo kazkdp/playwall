@@ -1,9 +1,10 @@
 import * as T from 'three';
 import { gloss, mesh, paint, PAT, pool } from './art.js';
 
-const SIZE = .082, CHUNKS = 96;
+const SIZE = .045, CHUNKS = 96;
 
-// The jam seal is fixed to the face of a real load-bearing wafer.
+// Bake the hint at its physical size. Even before the first update the
+// launcher must never see a metre-radius disc at the glass.
 export function button(root, mood, glass) {
   const a = paint(), flash = { value: 0 };
   const star = new T.Shape();
@@ -18,17 +19,19 @@ export function button(root, mood, glass) {
   a.add(new T.TorusGeometry(.707, .032, 6, 40), 0xffb423, 0, 0, .134);
   a.add(new T.ExtrudeGeometry(star, { depth: .07, bevelSize: .03, bevelThickness: .044,
     bevelSegments: 3 }), 0xffd632, 0, 0, .16);
-  const badge = mesh(root, a.geometry(), gloss(mood, glass, { flash }));
+  const badge = mesh(root, a.geometry().scale(SIZE, SIZE, SIZE), gloss(mood, glass, { flash }));
   badge.name = 'JamStar';
+  badge.visible = false;
   return {
-    draw(at, t, visible, scale) {
-      badge.visible = visible;
-      if (!visible) return;
+    get visible() { return badge.visible; },
+    hide() { badge.visible = false; },
+    draw(at, t, halfWidth) {
       const pulse = (.5 + .5 * Math.sin(t * 5)) ** 4;
       badge.position.copy(at);
       badge.rotation.z = .085 * Math.sin(t * 3);
-      badge.scale.setScalar(SIZE * scale * (1 + .10 * pulse));
+      badge.scale.setScalar(Math.min(1, halfWidth * .8 / SIZE) * (1 + .10 * pulse));
       flash.value = .08 + .24 * pulse;
+      badge.visible = true;
     },
   };
 }

@@ -1295,8 +1295,36 @@ async function touchTour(PW = 1.4, PH = 1.8, storage) {
       assert.ok(batches(group) <= 32);
     }
   }
-  return { pod, s, wait, push };
+  return { group, pod, s, wait, push };
 }
+
+test('the launcher can show the game before its first update and a parked finger cannot pause it', async () => {
+  const { group, pod, s, wait, push } = await touchTour(.6, .66);
+  const badge = group.getObjectByName('JamStar');
+  const ball = group.getObjectByName('WreckingBall');
+  badge.geometry.computeBoundingBox();
+  const { min, max } = badge.geometry.boundingBox;
+  assert.ok(!badge.visible && max.x - min.x < .1);
+  assert.ok(!group.getObjectByName('PartyBook').visible && !group.getObjectByName('Replay').visible);
+  assert.ok(ball.visible && ball.position.z === s.ball.z && ball.position.y === s.ball.y);
+  const tab = group.getObjectByName('SnackMenu').position;
+  const tip = { id:'left', x:tab.x, y:tab.y, d:tab.z };
+  for (let i = 0; i < 90; i++) pod.update(1/90,0,[tip]);
+  assert.equal(s.page,'');
+  assert.equal(s.ball.swingsOnFortress,0);
+  wait(290);
+  assert.ok(badge.visible && badge.position.z < -.55 && (max.x-min.x)*badge.scale.x < .1);
+  press(pod,s,tab.x,.22);
+  assert.equal(s.page,'levels');
+  assert.ok(!badge.visible && !s.hint);
+  press(pod,s,-.17,.29);
+  assert.equal(s.page,'');
+  wait(95);
+  assert.ok(!badge.visible);
+  push();
+  assert.ok(s.won);
+  pod.dispose();
+});
 
 test('The Last Straw tips around the surviving leg, slides one jelly off and remembers the damage', async () => {
   const { pod, s, wait, push } = await touchTour();
@@ -1410,11 +1438,16 @@ test('the whole tour advances with real hits and the boss pin releases its conne
     for (let i = 0; i < 530 && s.level === n; i++) wait(1);
     assert.equal(s.level, n + 1);
   }
+  assert.equal(s.page,'party');
   pod.dispose();
   assert.equal(storage.getItem('playwall.timber.v2'), null);
   const resumed = await touchTour(1.4, 1.8, storage);
+  resumed.wait(120);
+  assert.equal(resumed.s.page,'');
   assert.equal(resumed.s.level, BITES);
   assert.ok(resumed.s.blocks[0].x < 0);
+  resumed.push();
+  assert.ok(resumed.s.won);
   resumed.pod.dispose();
 });
 
@@ -1618,6 +1651,7 @@ test('local challenges keep daily bests separate and pass the same boards to the
 
 function press(pod, s, x, above) {
   const tip = { id:'left', x, y:s.ball.restY+above, d:.14 };
+  pod.update(1/90,0,[{ ...tip, d:.24 }]);
   for (let i = 0; i < 8; i++) pod.update(1/90,0,[tip]);
   pod.update(1/90,0);
 }
@@ -1650,13 +1684,15 @@ test('a tapped demo cannot award a clear, then retry preserves the next unlocked
   assert.equal(saved.friends,4);
 });
 
-test('finishing the story opens the party, with three bounded bonus rounds and a safe route back', async () => {
+test('the levels menu still opens bonus rounds on relaunch with a safe route back to story', async () => {
   const store = memoryStorage(), key = 'playwall.timber.touch.v1';
   store.setItem(key,JSON.stringify({ level:BITES, tourStart:0, best:Array(BITES).fill(2) }));
   const { pod,s,wait,push } = await touchTour(1.4,1.8,store);
   wait(2);
-  assert.equal(s.page,'party');
-  press(pod,s,0,.22);
+  assert.equal(s.page,'');
+  press(pod,s,-.42,.22);
+  assert.equal(s.page,'levels');
+  press(pod,s,-.13,.21);
   assert.equal(s.page,'cups');
   press(pod,s,-.12,.4);
   assert.equal(s.mode,'bonus');

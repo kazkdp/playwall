@@ -74,7 +74,8 @@ export function menu(root, PW, p, action) {
     if (!ctx) return;
     ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.roundRect(x,y,w,h,r);
+    if (ctx.roundRect) ctx.roundRect(x,y,w,h,r);
+    else ctx.rect(x,y,w,h);
     ctx.fill();
   }
   function text(ctx, label, x, y, size, color = white, max = 936) {
@@ -101,12 +102,15 @@ export function menu(root, PW, p, action) {
     zones.push({id, x:(left+w/2-512)*scale, y:card.position.y+(384-top-60)*scale,
       w:w*scale/2, h:60*scale});
   }
-  let page = '', pressed = '', held = 0, armed = true;
+  let page = '', pressed = '', held = 0, armed = 0, pressing = 0;
   function show(view, model) {
     page = view;
+    pressed = '';
+    armed = pressing = held = 0;
     zones.length = 0;
     card.visible = !!page;
-    tab.visible = replay.visible = !page;
+    tab.visible = !page && p.phase === 'rest';
+    replay.visible = false;
     if (!page) return;
     const {album, index, stages, cup, mode} = model;
     ctx?.clearRect(0,0,1024,768);
@@ -177,8 +181,8 @@ export function menu(root, PW, p, action) {
   function hit(t) {
     if (!(Math.abs(t.d-root.position.z-z) <= .052)) return '';
     if (!page) {
-      if (tab.visible && Math.hypot(t.x+x,t.y-y) < .056) return 'levels';
-      if (replay.visible && Math.hypot(t.x-x,t.y-y) < .056) return 'retry';
+      if (Math.hypot(t.x+x,t.y-y) < .056) return 'levels';
+      if (Math.hypot(t.x-x,t.y-y) < .056) return 'retry';
     }
     for (let i = 0; i < zones.length; i++) {
       const a = zones[i];
@@ -192,12 +196,20 @@ export function menu(root, PW, p, action) {
     update(dt, tips, allowReplay) {
       tab.visible = !page && p.phase === 'rest';
       replay.visible = tab.visible && allowReplay;
-      let id = '';
-      for (let i = 0; i < tips.length && !id; i++) id = hit(tips[i]);
-      if (!id) { armed = true; held = 0; pressed = ''; return false; }
-      if (pressed !== id) { pressed = id; held = 0; }
-      if (!armed || (held += Math.min(dt,.04)) < .055) return false;
-      armed = false;
+      // Each hand must enter from outside. A fingertip already on a new
+      // control (or reacquired there after tracking loss) isn't a tap.
+      let id = '', hand = 0, next = 0;
+      for (const tip of tips) {
+        const bit = tip.id === 'left' ? 1 : 2;
+        const zone = hit(tip);
+        if (!zone) { next |= bit; continue; }
+        if (!(armed & bit) || (!page && !(zone === 'retry' ? replay.visible : tab.visible))) continue;
+        next |= bit;
+        if (!id) { id = zone; hand = bit; }
+      }
+      armed = next;
+      if (pressed !== id || pressing !== hand) { pressed = id; pressing = hand; held = 0; }
+      if (!id || (held += Math.min(dt,.04)) < .055) return false;
       action(id);
       return true;
     },

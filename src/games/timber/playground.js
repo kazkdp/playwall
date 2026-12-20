@@ -20,14 +20,13 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
   // their level counter or reassigning any previously earned stars.
   const start = record.data.tourStart ?? Math.max(0, record.data.level - 1);
   record.data.tourStart = start;
-  const badgeScale = Math.min(1, PW / .95);
   const plaque = board(root, PW, PH, mood, glass);
   const badge = button(root, mood, glass), fragments = crumbs(root, mood, glass, floor, half);
   const cast = jellies(root, { PW, floor, glass, mood, audio, fx, emit: jellyEvent, touchOnly: true });
   const prev = new Vector3(), target = new Vector3();
   let time = 0, age = 0, won = -1, earned = 0, crack = 0, sweet = false;
   let feat;
-  let lesson, hintEnd, hintOn;
+  let lesson, hintEnd;
   let assisted, assistX, assistZ, checked, lane, scoringSwing;
   let n, info, scene, times, trick, pin, lastProgress, disposed = false, started = false;
   const touch = contact(root.position.z, power => {
@@ -74,8 +73,7 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
     lesson = n - start === 0 ? 1 : n - start === 1 ? 2 : 0;
     if (mode !== 'tour' || record.data.lessons & lesson) lesson = 0;
     hintEnd = 0;
-    hintOn = false;
-    target.set(0, 0, 0);
+    hideHint();
     assisted = null;
     checked = lane = lastProgress = scoringSwing = 0;
     feat = stage.feat; feat.reset();
@@ -94,7 +92,6 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
     if (started) audio.play('level');
   }
   function load(mode, index) {
-    welcome = false;
     model.mode = mode;
     p.phase = 'rest';
     p.z = HOME; p.x = p.vx = p.vz = p.spinRate = 0; p.y = p.restY;
@@ -139,8 +136,28 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
     }
   }
   begin(record.data.level);
-  let welcome = log.complete && (n-start)%BITES === 0;
+  rig.update(0, time, fx.shackle);
 
+  function hideHint() {
+    badge.hide();
+    target.set(0, 0, 0);
+  }
+
+  // One short hint on a reachable, intact support in each introduction.
+  function updateHint() {
+    if (!lesson || p.phase !== 'rest' || !cast.state.perched) return hideHint();
+    const support = lesson === 1 ? scene.blocks[3] : pin;
+    if (!support || support.awake || support.delay || !(support.z + support.hz < -.55)) return hideHint();
+    if (!hintEnd && (age > 4 || checked > lastProgress)) {
+      hintEnd = age + 2.4;
+      record.data.lessons |= lesson;
+      record.save();
+    }
+    if (age >= hintEnd) return hideHint();
+    target.set(support.x, 0, support.z + support.hz);
+    target.y = flightY(p, target.z, target.x);
+    badge.draw(target, time, support.hx);
+  }
 
   function jellyEvent(type, _j, spill) {
     if (type === 'free') { feat.free(_j); progressMade(); }
@@ -348,7 +365,7 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
       get mode() { return model.mode; },
       get friends() { return log.friends; },
       get trick() { return feat.done; },
-      get hint() { return hintOn; },
+      get hint() { return badge.visible; },
       get level() { return n; },
       get name() { return info.name; },
       get stars() { return earned; },
@@ -374,6 +391,7 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
       cutout.update();
       const demo = model.mode === 'demo';
       if (book.update(dt, tips, !challenge && !demo && p.swingsOnFortress > 0) || book.page) {
+        hideHint();
         touch.begin(0, empty, empty);
         protect(p,eye);
         rig.update(dt,time,fx.shackle);
@@ -408,20 +426,8 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
       rig.update(dt, time, fx.shackle);
       draw(scene.blocks, times, age, time, 0);
       fragments.draw(dt);
-      // One short hint, attached to a useful, still intact support.
-      const support = lesson === 1 ? scene.blocks[3] : pin;
-      if (lesson && !hintEnd && (age > 4 || checked > lastProgress) && p.phase === 'rest') {
-        hintEnd = age + 2.4;
-        record.data.lessons |= lesson;
-        record.save();
-      }
-      hintOn = !!lesson && hintEnd > age && !support.awake && !support.delay && cast.state.perched;
-      if (hintOn) {
-        target.set(support.x, 0, support.z + support.hz);
-        target.y = flightY(p, target.z, target.x);
-      } else target.set(0, 0, 0);
-      badge.draw(target, time, hintOn, badgeScale);
       cast.update(dt, time, p, scene, tips, hands, root.position.z);
+      updateHint();
       cast.shadows(marks);
       marks.flush();
       // A second touch during the last jelly's glass slide must not cost
@@ -445,7 +451,6 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
         cast.state.standing, fresh, challenge);
       plaque.update(dt, time, audio);
       fx.update(dt, time, p, scene, mood.night, info.boss ? won : -1);
-      if (welcome) { welcome = false; book.show('party',model); }
       if (!demo && won >= 0 && (won += dt) > (info.boss ? 3 : 1.85) && p.z > -RADIUS) {
         if (challenge) {
           if (outcome === 'next') load(model.mode,run.round);
