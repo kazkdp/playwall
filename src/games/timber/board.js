@@ -1,9 +1,10 @@
+import { RADIUS } from './pendulum.js';
 import { tricks } from './feats.js';
 import { names } from './crew.js';
 import * as T from 'three';
-import { gloss, pool, PAT } from './art.js';
+import { gloss, pool, PAT, windowed } from './art.js';
 
-// Keep the score inside the portal and within reach of the two signs.
+// One score plaque on the lower part of the bakery, behind the glass.
 const W = 720, H = 256;
 const GOLD = 0xffc93a, DULL = 0x6b5a8e;
 
@@ -40,22 +41,40 @@ function starShape() {
   return s;
 }
 
-export function board(root, PW, PH, mood, glass, restY = 0) {
+export function board(root, PW, PH, mood, glass, floor, eye, ball) {
   const canvas = surface(), ctx = canvas?.getContext('2d') ?? null;
   const texture = canvas ? new T.CanvasTexture(canvas) : null;
   if (texture) texture.colorSpace = T.SRGBColorSpace;
-  const plate = new T.Mesh(new T.PlaneGeometry(.294, .1045),
-    new T.MeshBasicMaterial({ map: texture, color: texture ? 0xffffff : 0xff8ad8, transparent: true, depthWrite: false }));
+  // Calibrate once at entry. Tall walls have space under the hanging ball.
+  // On short walls the ball projects over the lower edge, so use the right
+  // end of the apron instead. The plaque never follows the player's head.
+  const depth = Math.max(.055, Math.min(.38, (PH-.66)*.32));
+  const width = Math.min(.448, .224 + depth*.60), height = width*H/W;
+  // Leave the entire plate above the icing ground (floor minus 52.75 cm).
+  const y = Math.max(-PH/2 + .016, floor-.51) + height/2;
+  const distance = Math.max(.45, eye.z);
+  const dz = Math.max(.15, distance - ball.z), dy = eye.y - ball.y;
+  const angle = Math.atan2(dy,dz) + Math.asin(RADIUS / Math.hypot(dz,dy));
+  const bottom = eye.y - (distance + depth)*Math.tan(Math.min(1.55,angle));
+  const offset = y + height/2 + .02 > bottom
+    ? Math.min(PW/2 - width/2 - .022, RADIUS*(distance+depth)/dz + width/2 + .05) : 0;
+  const plate = new T.Mesh(new T.PlaneGeometry(width, height),
+    windowed(new T.MeshBasicMaterial({ map: texture, color: texture ? 0xffffff : 0xff8ad8,
+      transparent: true, depthWrite: false })));
   plate.name = 'LevelBoard';
-  plate.position.set(0, Math.min(PH*.5-.068, restY+.52), PH > 1 ? .16 : .112);
+  plate.position.set(offset, y, -depth);
+  // Tilt the lettering up towards the opening viewpoint. Keep the bottom
+  // edge behind the glass and the top clear of the front of the counter.
+  plate.rotation.x = -Math.min(.68, Math.atan2(eye.y - y, distance + depth));
   plate.renderOrder = 989;
   root.add(plate);
 
   const geo = new T.ExtrudeGeometry(starShape(), { depth: .32, bevelEnabled: true, bevelSize: .12,
     bevelThickness: .12, bevelSegments: 2, curveSegments: 1 }).translate(0, 0, -.16);
-  const stars = pool(root, geo, gloss(mood, glass, { vertexColors: false }), 3);
+  const stars = pool(plate, geo, gloss(mood, glass, { vertexColors: false }), 3);
   stars.mesh.name = 'WinStars';
-  const y = PH * .5 - .24, z = -.42, gap = Math.min(.2, PW * .2);
+  // The animated awards occupy the score's last line, clear of the stacks.
+  const gap = width*.134;
 
   let level = -1, lit = -1, total = -1, show = -1, earned = 0;
   let count = -1, remaining = -1, lastName, lastFresh, lastMode;
@@ -95,9 +114,7 @@ export function board(root, PW, PH, mood, glass, restY = 0) {
     const joined = fresh && names.filter((_,i) => fresh & (1<<i)).join(' + ');
     const hint = mode === 'replay' && !k && tricks[n];
     label(hint || (joined ? joined+' joined!' : name || 'Snack Smash'), W/2, 128, hint ? 45 : 60, 634);
-    if (k || !name) {
-      for (let i = 0; i < 3; i++) star(ctx,W/2+(i-1)*84,199,33,i<k ? '#ffd23a' : '#8a6fb0');
-    } else {
+    if (!k && name) {
       label(standing+' left', 136, 204, 43, 180, '#85ffe4');
       if (party) label(swings+' swings', 505, 204, 42, 300);
       else {
@@ -109,9 +126,8 @@ export function board(root, PW, PH, mood, glass, restY = 0) {
   }
 
   return {
-    position: plate.position,
     draw,
-    // Pop the three big stars, `earned` of them gold.
+    // Pop the three stars, `earned` of them gold.
     win(k) { earned = k; show = 0; },
     hide() { show = -1; },
     get showing() { return show >= 0; },
@@ -126,14 +142,13 @@ export function board(root, PW, PH, mood, glass, restY = 0) {
           const u = show - at;
           if (u < 0) continue;
           const gold = i < earned;
-          const s = (gold ? .085 : .06) * (1 + .35 * Math.exp(-7 * u) * Math.sin(16 * u)) * Math.min(1, u * 8);
+          const s = height * (gold ? .135 : .10) * (1 + .35 * Math.exp(-7 * u) * Math.sin(16 * u)) * Math.min(1, u * 8);
           const spin = gold ? 2 * Math.PI * Math.exp(-4 * u) : 0;
-          stars.put((i - 1) * gap, y + (i === 1 ? .04 : 0), z, s, s, s * .5, gold ? GOLD : DULL,
+          stars.put((i - 1) * gap, -.262*height, .012, s, s, s * .5, gold ? GOLD : DULL,
             0, spin, (1 - i) * .2, null, gold ? PAT.gold : PAT.plain);
         }
       }
       stars.flush();
-      plate.scale.setScalar(1 + .06 * Math.max(0, Math.sin(time * 3)) * (show >= 0 ? 1 : 0));
     },
     dispose() { texture?.dispose(); },
   };

@@ -22,7 +22,8 @@
 - feats.js observes actual events. Each clear earns one star, par and the signature trick each add
   another. album.js combines achievements across clears and mirrors. progress.js keeps local
   playwall.timber.touch.v1, including old level, best and tourStart. Replays never rewind progress.
-- board.js places the score inside the glass. trail.js adds two fingertip signs at rest.
+- board.js seats the score and win stars below the action, offset right when the resting ball
+  would cover them. Calibrate once. trail.js keeps Map and Party at their own touch height.
   Map opens the 11-stop star path. Tap a stop to play or replay, or Close to keep playing.
   Replays show the trick goal and return to the saved level. The boss rolls into the next lap.
 - Party switches to unlimited free play from level one. Remixes alternate with larger towers
@@ -43,11 +44,12 @@
   seat height, horizontal slot and depth to the rescue arc in cast.js.
 
 ## Verification
-- 76 game and 278 repository tests passed. Production build passed. IWER Quest 3 launched
-  from the hub, pushed once, hit, returned, advanced, opened Map, replayed, switched to Party
-  and returned to Story. WebGL checks on short, narrow and tall walls passed.
-- Simulated 30 minutes of Party across three widths. 175 boards cleared, 511 rescued, peak
-  27 visible meshes. Checked face clearance and seated jelly clearance throughout.
+- Score update passed 76 game and 281 repository tests plus build. Map and Party retain
+  the positions and input path checked in IWER on the previous release.
+- 77 sampled WebGL views across the story, no GL errors. Peak 175,106 triangles in Maple
+  Mountains. A separate 30-minute Party simulation on three widths cleared 175 boards with
+  511 rescues. Estimated peaks of 180,142 triangles and 27 visible draws, on different frames.
+  Shared flying fragments reached 96/96 and Filling reached 343/414. No headset timing data.
 
 ## Next
 - Check reach, score readability and rescued jelly visibility on physical Quest.

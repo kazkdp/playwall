@@ -80,7 +80,7 @@ export default {
       return playground({ PW, PH, storage, root, room, p, eye, track, floor, glass, cutout, mood, audio, draw, marks, fx, rig });
     }
     const hands = controls(root.position.z);
-    const plaque = board(root, PW, PH, mood, glass);
+    const plaque = board(root, PW, PH, mood, glass, floor, eye, p);
     let disposed = false;
 
     function castEvent(type, j, b) {

@@ -32,7 +32,7 @@ function sign(panel, label, accent) {
 }
 
 // The stops and their hit areas share one path, winding across the bakery.
-export function trail(root, PW, position, album, stages) {
+export function trail(root, PW, signY, album, stages) {
   const maps = [], x = Math.min(.31, PW/2-.082);
   // A shallow offset on the smallest opening keeps both signs in frame.
   const z = Math.min(.112, .05+Math.max(0, PW-.6)*.45);
@@ -50,9 +50,9 @@ export function trail(root, PW, position, album, stages) {
     root.add(mesh);
     return {mesh, ctx:canvas?.getContext('2d')};
   }
-  const tab = panel('MapSign',-x,position.y,.114,.076,360,240);
-  const party = panel('PartySign',x,position.y,.114,.076,360,240);
-  const { mesh:path, ctx } = panel('StarMap',0,position.y-.231,W*scale,H*scale,W,H);
+  const tab = panel('MapSign',-x,signY,.114,.076,360,240);
+  const party = panel('PartySign',x,signY,.114,.076,360,240);
+  const { mesh:path, ctx } = panel('StarMap',0,signY-.231,W*scale,H*scale,W,H);
   const stops = Array.from({length:BITES},(_,i)=>{
     const row = Math.floor(i/4), col = row%2 ? 3-i%4 : i%4;
     return { x:150+260*col, y:120+194*row };
@@ -101,7 +101,7 @@ export function trail(root, PW, position, album, stages) {
   }
   function hit(t) {
     if (!(Math.abs(t.d-root.position.z-z) <= .05)) return null;
-    if (Math.abs(t.y-position.y)<.044 && Math.abs(Math.abs(t.x)-x)<.062) return t.x<0 ? 'map' : 'party';
+    if (Math.abs(t.y-signY)<.044 && Math.abs(Math.abs(t.x)-x)<.062) return t.x<0 ? 'map' : 'party';
     if (path.visible) {
       const u=t.x/scale+W/2, v=(path.position.y-t.y)/scale+H/2;
       for (let i=0;i<album.unlocked;i++) {

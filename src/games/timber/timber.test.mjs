@@ -934,10 +934,10 @@ test('pod lifecycle: prewarm contract, stencil ownership, level board and full d
       if (o.material) assert.ok(o.material.stencilWrite && o.material.stencilRef === 128 && o.material.stencilFuncMask === 0x80, name);
     });
   }
-  for (const name of ['WreckingBall', 'HitchhikerRoom', 'HitchhikerLimbs', 'RoomSpecks', 'LevelBoard']) {
+  for (const name of ['WreckingBall', 'HitchhikerRoom', 'HitchhikerLimbs', 'RoomSpecks']) {
     assert.ok(!group.getObjectByName(name).material.stencilWrite, name);
   }
-  for (const name of ['CandyCounter', 'WreckingBallRecessed', 'JellyLimbs', 'Specks', 'Stains', 'WinStars']) {
+  for (const name of ['CandyCounter', 'WreckingBallRecessed', 'JellyLimbs', 'Specks', 'Stains', 'WinStars', 'LevelBoard']) {
     assert.ok(group.getObjectByName(name).material.stencilWrite, name);
   }
   pod.dispose();
@@ -1684,6 +1684,9 @@ test('the score and signs stay within the wall and every rescued jelly clears th
       const box = new Box3().setFromObject(group.getObjectByName(name));
       assert.ok(box.max.y<height/2 && box.min.y>-height/2 && box.min.x>-width/2 && box.max.x<width/2,name);
     }
+    const plate = new Box3().setFromObject(group.getObjectByName('LevelBoard'));
+    assert.ok(plate.max.z < 0 && plate.max.y < 0 && plate.min.y > s.floor-.5275);
+    assert.ok(group.getObjectByName('MapSign').position.y > s.ball.restY);
     const stand = new Box3().setFromObject(group.getObjectByName('PartyTray'));
     assert.ok(stand.max.x < -s.ball.limit - RADIUS);
     for (const j of s.cast.heroes) j.perch.awake = true;

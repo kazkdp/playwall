@@ -19,7 +19,7 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
   // their level counter or reassigning any previously earned stars.
   const start = record.data.tourStart ?? Math.max(0, record.data.level - 1);
   record.data.tourStart = start;
-  const plaque = board(root, PW, PH, mood, glass, p.restY);
+  const plaque = board(root, PW, PH, mood, glass, floor, eye, p);
   const badge = button(root, mood, glass), fragments = crumbs(root, mood, glass, floor, half);
   const cast = jellies(root, { PW, floor, glass, mood, audio, fx, emit: jellyEvent, touchOnly: true });
   const prev = new Vector3(), target = new Vector3();
@@ -43,7 +43,7 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
   const stages = Array.from({length: BITES*2}, (_,i) => prepare(bite(i,PW,floor)));
   const bonus = Array.from({length: 6}, (_,i) => prepare(partyBite(i%3,i>=3,PW,floor)));
   const log = album(record, start, stages);
-  const signs = trail(root, PW, plaque.position, log, stages);
+  const signs = trail(root, PW, Math.min(PH*.5-.068, p.restY+.52), log, stages);
   const empty = [], warmMaterials = [cutout.material];
   root.traverse(o => {
     if (o.material && !warmMaterials.includes(o.material)) warmMaterials.push(o.material);
