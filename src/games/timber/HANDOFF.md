@@ -15,6 +15,8 @@
   32–58 ms before smash.js shows the fragments. cast.js gives neighbours a delayed flinch.
   effects.js and mess.js share pooled drops. Sauce can catch on a shelf and spill again.
   Ground splats, glass trails and fragment shadows share one stream in food.js.
+- audio.js shares the fixed voice bank, uses the audio clock for win cues and follows album
+  IDs for voices. break-sounds.js groups nearby breaks by material and pans them across the wall.
 - bites.js builds 11 layouts plus mirrors and 3 party remixes plus mirrors. First Bite and The Last
   Straw offer one temporary hint each. Two empty swings wobble a survivor. Further misses ease
   one surviving section into the player's lane. A real hit is still required.
@@ -46,13 +48,12 @@
   seat height, horizontal slot and depth to the rescue arc in cast.js.
 
 ## Verification
-- Nine-friend build passed 76 game and 284 repository tests plus production build. The same
-  300 simulated palm contacts moved the ball on the first input frame at 72/90/120 Hz.
-- 87 sampled WebGL views across the story, no GL errors. Peak 162,880 triangles in Maple
-  Mountains. A 30-minute Party simulation across three widths cleared 175 boards with 511
-  rescues. Estimated peaks of 169,724 triangles and 26 draws. Fragments 96/96, drops 329/414.
-  Cloud browser CPU p95 0.33–0.39 ms with a 273 ms outlier. No physical Quest timing data.
-
+- Sound build passed 76 game and 284 repo tests plus build. Ball path checks matched over
+  39,072 updates. All 300 simulated palm contacts moved the ball on the first input frame.
+- Paced browser tests at 90 Hz with audio, four King of Cake clears per pass. Heavy collapse
+  CPU p95 0.64–0.79 ms, previously 0.80 ms. Peak audio commands per update fell from 375 to 105.
+  The 273 ms spike did not recur. Sporadic stalls elsewhere and a 60 ms fast-forward outlier
+  remain unexplained. No physical Quest timing data.
 ## Next
 - Check frame pacing on Quest during Maple Mountains, Chocolate Bridge and King of Cake.
 - Observe first-time players for rescue comprehension and voluntary replay.

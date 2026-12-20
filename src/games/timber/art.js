@@ -321,11 +321,23 @@ export function mesh(parent, geometry, material) {
   return m;
 }
 
+// The same packed colours appear on hundreds of crumbs and syrup beads.
+// Convert the 256 possible channel values once using Three's colour space.
+const channel = new Float32Array(256);
+const swatch = new T.Color();
+for (let i=0; i<256; i++) channel[i] = swatch.setHex(i).b;
+export function tintHex(c, hex) {
+  c.r = channel[hex >> 16 & 255];
+  c.g = channel[hex >> 8 & 255];
+  c.b = channel[hex & 255];
+  return c;
+}
+
 // Instance stream with a colour and a pattern per instance.
 export function pool(parent, geo, material, count) {
   const m = new T.InstancedMesh(geo, material, count);
   m.frustumCulled = false;
-  const c = new T.Color(), pose = new T.Object3D();
+  const c = new T.Color(), matrix = new T.Matrix4(), angles = new T.Euler(), scale = new T.Vector3();
   m.setColorAt(0, c);
   m.instanceMatrix.setUsage(T.DynamicDrawUsage);
   m.instanceColor.setUsage(T.DynamicDrawUsage);
@@ -335,6 +347,19 @@ export function pool(parent, geo, material, count) {
   m.count = 0;
   m.visible = false;
   parent.add(m);
+  // Upload only the active prefix. Three clears updateRanges after the
+  // upload, so retain the descriptors even across frames with no render.
+  const transforms = { start: 0, count: 0 };
+  const colours = { start: 0, count: 0 };
+  const finishes = { start: 0, count: 0 };
+  function upload(attribute, range) {
+    attribute.clearUpdateRanges();
+    if (m.count < count) {
+      range.count = m.count * attribute.itemSize;
+      attribute.updateRanges.push(range);
+    }
+    attribute.needsUpdate = true;
+  }
   function putMatrix(matrix, color, pattern = 0) {
     if (m.count >= count) return -1;
     m.setMatrixAt(m.count, matrix);
@@ -347,19 +372,22 @@ export function pool(parent, geo, material, count) {
     clear() { m.count = 0; },
     put(x, y, z, w, h, d, color = 0xffffff, rx = 0, ry = 0, rz = 0, parentMatrix = null, pattern = 0) {
       if (m.count >= count) return -1;
-      pose.position.set(x, y, z);
-      pose.scale.set(w, h, d);
-      pose.rotation.set(rx, ry, rz);
-      pose.updateMatrix();
-      if (parentMatrix) pose.matrix.premultiply(parentMatrix);
-      return putMatrix(pose.matrix, c.setHex(color), pattern);
+      // Write the instance directly, without waking an Object3D's
+      // quaternion and world-matrix callbacks for every flying crumb.
+      if (rx || ry || rz) {
+        matrix.makeRotationFromEuler(angles.set(rx,ry,rz));
+        matrix.scale(scale.set(w,h,d));
+      } else matrix.makeScale(w,h,d);
+      matrix.setPosition(x,y,z);
+      if (parentMatrix) matrix.premultiply(parentMatrix);
+      return putMatrix(matrix, tintHex(c,color), pattern);
     },
     flush() {
       m.visible = m.count > 0;
       if (!m.visible) return;
-      m.instanceMatrix.needsUpdate = true;
-      m.instanceColor.needsUpdate = true;
-      patterns.needsUpdate = true;
+      upload(m.instanceMatrix, transforms);
+      upload(m.instanceColor, colours);
+      upload(patterns, finishes);
     },
   };
 }

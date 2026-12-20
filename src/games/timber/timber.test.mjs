@@ -501,6 +501,13 @@ test('musical cascades follow the dial and two formant voices release the entire
     assert.ok(starts.some(([, hz]) => hz === scale[1] * 2));
     starts.length = 0;
     bank.play('oneshot');
+    // Feed the look-ahead in frame steps. The last rescue must not queue
+    // every note and harmony on its own frame.
+    assert.ok(starts.length < 16);
+    for (let i=0; i<54; i++) {
+      ctx.currentTime += 1/90;
+      bank.update(1/90,0);
+    }
     const notes = starts.filter(([param]) => nodes.some(n => n.type === 'sine' && n.frequency === param));
     assert.equal(new Set(notes.map(n => n[2])).size, 7);
     for (const sound of ['gasp', 'ooh', 'charge', 'giggle', 'cheer', 'clear', 'rhythm', 'star',
@@ -511,6 +518,21 @@ test('musical cascades follow the dial and two formant voices release the entire
     }
     mood.set((k + 1) % 4);
   }
+  // A simultaneous tower break stays within the prewarmed audio bank.
+  for (const food of ['pancake','wafer','jam','orange','candybar']) {
+    ctx.currentTime += .12;
+    starts.length = 0;
+    for (let i=0; i<48; i++) bank.crack({food,vy:-2},true,.25);
+    assert.equal(starts.length,0);
+    bank.update(.12,0);
+    assert.ok(starts.length > 0 && starts.length < 40);
+  }
+  bank.play('finale');
+  bank.play('level');
+  starts.length = 0;
+  ctx.currentTime += .6;
+  bank.update(.01,0);
+  assert.equal(starts.length,0,'changing boards cancels future fanfare events');
   assert.equal(nodes.length, count);
   bank.dispose(); bank.dispose();
   assert.ok(nodes.every(n => !n.running && n.disconnected));

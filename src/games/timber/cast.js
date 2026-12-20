@@ -124,7 +124,7 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit, touchOn
   function voice(type, j) {
     if (j.voice > 0) return;
     j.voice = .18;
-    audio.voice(type, j.size, j.kind);
+    audio.voice(type, j.size, j.kind, j.character);
   }
   function overCounter(j) {
     return Math.abs(j.x) < half && j.z < FRONT && j.z > BACK;

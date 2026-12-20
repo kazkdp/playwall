@@ -1,5 +1,5 @@
 import { Matrix4 } from 'three';
-import { PAT } from './art.js';
+import { PAT, tintHex } from './art.js';
 
 // Icing follows the initial impulse, stretches into cords, then pinches
 // apart into beads. Adjacent ellipsoids share the existing droplet draw.
@@ -23,7 +23,7 @@ export function sauce(drops, floor, half, stains) {
       -width*dx*s, height*dy*s,  width*c, z,
       0,0,0,1
     );
-    drops.putMatrix(matrix,drops.color.setHex(color),PAT.drop);
+    drops.putMatrix(matrix,tintHex(drops.color,color),PAT.drop);
   }
   let next = 0;
   function fling(b, color, fizz = false, contact = false) {

@@ -23,13 +23,13 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
   const badge = button(root, mood, glass), fragments = crumbs(root, mood, glass, floor, half);
   const cast = jellies(root, { PW, floor, glass, mood, audio, fx, emit: jellyEvent, touchOnly: true });
   const prev = new Vector3(), target = new Vector3();
-  let time = 0, age = 0, won = -1, earned = 0, crack = 0, sweet = false;
+  let time = 0, age = 0, won = -1, earned = 0, sweet = false;
   let feat;
   let lesson, hintEnd;
   let assisted, assistX, assistZ, checked, lane, scoringSwing;
   let n, info, scene, times, trick, pin, lastProgress, disposed = false, started = false;
   const touch = contact(root.position.z, power => {
-    audio.play(power > 1 ? 'clang' : 'nudge');
+    audio.play('tap');
     rig.slack(.003 + .002 * power);
     rig.tick(2);
     p.flash = .16 + Math.min(.35, power * .11);
@@ -142,9 +142,9 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
     if (type === 'free') { feat.free(_j); progressMade(); }
     if (type === 'out') {
       if (mode === 'party') rescued++;
-      audio.play('boing', 2);
+      audio.play('rescue', info.crew.length - cast.state.standing - 1);
       fx.ring(spill, .28, 0xff5fa8);
-    } else if (type === 'splat') audio.play('gasp');
+    } else if (type === 'splat') audio.play('glass');
   }
 
   function progressMade() {
@@ -169,7 +169,7 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
     feat.event(type, b, value);
     if (type === 'transfer') {
       fx.ring(b, .2, 0xffcf45);
-      audio.play('sweet');
+      audio.play('transfer');
       return;
     }
     if (type === 'wake') {
@@ -183,12 +183,13 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
     } else if (type === 'break') {
       fragments.split(b, value ? draw.crush(b, time) : 0);
       fx.crumble(b, true, value);
-      if (time >= crack) { audio.play('crack'); crack = time + .062; }
+      if (b.y > floor-.05) audio.crack(b, value, b.x/half);
     } else {
       if (type === 'clatter') draw.kick(b, time);
       if (type === 'pop') { rig.recoil(); cast.blast(b, FIZZ); }
       if (type === 'gong') cast.blast(b, .7);
-      audio.play(type, value, b.kind);
+      // The same crisp landing emits both clatter and break.
+      if (type !== 'clatter' || !b.crisp) audio.play(type, value, b.kind);
       fx.event(type, b, value);
     }
   }
@@ -204,7 +205,7 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
     spin(p, vx || -p.x || 1);
     if (primary) cast.react(p);
     fx.event('impact', p, speed, primary);
-    audio.play('impact', speed);
+    audio.play('impact', speed, primary);
     rig.recoil(sweet);
   }
 
@@ -378,7 +379,9 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
       age += dt;
       touch.begin(dt, tips, hands);
       help(dt);
+      const wasReturning = p.phase === 'return';
       simulate(Math.min(.08, dt));
+      if (wasReturning && p.phase === 'rest') audio.play('dock', .56);
       protect(p, eye);
       mood.update(dt);
       audio.update(dt, 0, Math.hypot(p.vx, p.vz), rig.chain.slack);

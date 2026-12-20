@@ -65,7 +65,7 @@ export function stains(root, floor, mood, glass, half) {
         if (s.r <= 0) continue;
         s.age += dt;
         if (s.fade && s.age >= .41) { s.r = 0; continue; }
-        const spread = s.fade ? 1-s.age/.41 : 1-Math.exp(-20*s.age)*Math.cos(20*s.age);
+        const spread = s.fade ? 1-s.age/.41 : s.age > .42 ? 1 : 1-Math.exp(-20*s.age)*Math.cos(20*s.age);
         const r = s.r * 2 * spread, c=r*s.cos, a=r*s.sin;
         flat.set(c,-a*s.aspect,0,s.x, 0,0,1,floor+.003, -a,-c*s.aspect,0,s.z, 0,0,0,1);
         marks.putMatrix(flat,s.color,PAT.splat + (i%8)*.0625);
