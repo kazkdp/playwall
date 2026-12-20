@@ -1,3 +1,4 @@
+import { names } from './crew.js';
 import * as T from 'three';
 import { gloss, pool, PAT } from './art.js';
 
@@ -59,9 +60,10 @@ export function board(root, PW, PH, mood, glass) {
   const y = PH * .5 - .24, z = -.42, gap = Math.min(.2, PW * .2);
 
   let level = -1, lit = -1, total = -1, show = -1, earned = 0;
-  let count = -1, remaining = -1;
-  function draw(n, k, sum, name, par, swings, standing) {
-    if (n === level && k === lit && sum === total && count === swings && remaining === standing) return;
+  let count = -1, remaining = -1, lastName, lastFresh;
+  function draw(n, k, sum, name, par, swings, standing, fresh = 0, challenge = false) {
+    if (n === level && k === lit && sum === total && count === swings && remaining === standing && lastName === name && lastFresh === fresh) return;
+    lastName = name; lastFresh = fresh;
     level = n; lit = k; total = sum; count = swings; remaining = standing;
     if (!ctx) return;
     ctx.clearRect(0, 0, W, H);
@@ -83,13 +85,13 @@ export function board(root, PW, PH, mood, glass) {
       ctx.textAlign = 'left';
       ctx.font = '900 41px sans-serif';
       ctx.fillStyle = '#ffe39a';
-      ctx.fillText('LEVEL ' + (n + 1), 37, 49, 234);
+      ctx.fillText((challenge ? 'ROUND ' : 'LEVEL ') + (n + 1), 37, 49, 234);
       star(ctx, 358, 46, 24, '#ffcb29');
       ctx.fillText(String(sum), 388, 49, 92);
       ctx.textAlign = 'center';
       ctx.font = '900 55px sans-serif';
       ctx.fillStyle = '#ffffff';
-      ctx.fillText(name, W / 2, 119, 457);
+      ctx.fillText(fresh ? names.filter((_,i) => fresh & (1<<i)).join(' + ') + ' joined!' : name, W / 2, 119, 457);
       if (!k) {
         // The remaining faces and swing goal are visible before the hit.
         for (let i = 0; i < standing; i++) {
@@ -106,7 +108,7 @@ export function board(root, PW, PH, mood, glass) {
         }
         ctx.fillStyle = '#fff4c1';
         ctx.font = 'bold 36px sans-serif';
-        ctx.fillText('PAR ' + par, 272, 198, 112);
+        ctx.fillText((challenge ? 'MAX ' : 'PAR ') + par, 272, 198, 112);
         ctx.fillStyle = '#ffffff';
         ctx.fillText('SWINGS ' + swings, 406, 198, 147);
       }

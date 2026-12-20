@@ -1,5 +1,5 @@
 // Stacks follow the rise of the pendulum. Distances along Z are in metres,
-// lateral offsets are fractions of the usable span. A gold pin marks a real part
+// lateral offsets are fractions of the usable span. An internal pin identifies a part
 // of the structure. Removing it only affects food that relies on it.
 const BUMBO = 0, WIGGLE = 1, PIP = 2;
 const PINK = 0xff5cb3, AQUA = 0x23e5ff, LIME = 0x4fff9b, LEMON = 0xffdc4a;
@@ -7,9 +7,10 @@ const PINK = 0xff5cb3, AQUA = 0x23e5ff, LIME = 0x4fff9b, LEMON = 0xffdc4a;
 const designs = [
   ['First Bite', 0, b => {
     b.stack(.08, -1.16, 7, PIP);
-    b.add('strawberry', -.17, 0, -1.08, .065, .092, .085, 0xff2a4a);
+    const berry = b.add('strawberry', -.29, 0, -1.08, .065, .092, .085, 0xff2a4a);
     b.add('blueberry', -.09, 0, -.94, .038, .05, .05, 0x4b47c9);
     b.add('blueberry', .245, 0, -1.26, .04, .055, .055, 0x4b47c9);
+    return { type: 'intro', berry };
   }],
   ['The Last Straw', 0, b => {
     const z = -1.08, h = .49;
@@ -74,51 +75,78 @@ const designs = [
     }
   }],
   ['Pop Parade', 1, b => {
+    const cans = [];
     b.sit(WIGGLE, b.add('jello', -.089, 0, -1.04, .154, .24, .16, LIME));
     for (const side of [-1, 1]) {
       b.section(side);
       const z = (side < 0 ? -1.36 : -1.67) - .20 * b.compact;
-      b.stack((.37 + .024 * b.compact) * side, z, side < 0 ? 8 : 11, side < 0 ? PIP : BUMBO);
-      b.add('soda', (.34 + .073 * b.compact) * side, 0, z + .34, .09, .17, .13, AQUA, 'keg');
+      b.stack((.37 + .024 * b.compact) * side, z, side < 0 ? 12 : 11, side < 0 ? PIP : BUMBO);
+      cans.push(b.add('soda', (.34 + .073 * b.compact) * side, 0, z + .34, .09, .17, .13, AQUA, 'keg'));
     }
+    // A spare can rides the left fuse. Its launch crosses over the front rider.
+    b.section(3);
+    const spacer = b.add('wafer', -.34 - .073*b.compact, .17, -1.02-.20*b.compact, .07,.19,.1);
+    b.mount(spacer, cans[0]);
+    const can = b.add('soda', -.34 - .073*b.compact, .36, -1.02-.20*b.compact, .09,.17,.13,PINK);
+    b.mount(can, spacer);
+    return { type: 'relay', routes: [[cans[0], can, cans[1]]], action: 'pop' };
   }],
   ['Maple Mountains', 1, b => {
+    const towers = [];
     for (let i = -2; i <= 2; i++) {
       b.section(Math.sign(i));
       const row = Math.abs(i);
-      b.stack(i ? i * .19 : .078, -.99 - row * .39, 6 + row * 3,
-        row === 1 ? undefined : i < 0 ? WIGGLE : i > 0 ? PIP : BUMBO);
+      towers.push(b.stack(i ? i * .19 : .078, -.99 - row * .39, 6 + row * 3,
+        row === 1 ? undefined : i < 0 ? WIGGLE : i > 0 ? PIP : BUMBO));
     }
+    const routes = [];
+    for (const i of [1,3]) {
+      // The syrup layer under the top pancake kicks it inward.
+      routes.push([towers[i]-1, towers[i], towers[2]-3]);
+    }
+    return { type: 'relay', routes, action: 'maple' };
   }],
   ['Donut Bells', 2, b => {
-    b.stack(-.092, -.93, 4, BUMBO);
+    const center = b.stack(-.092, -.93, 4, BUMBO);
+    const bells = [];
     for (const side of [-1, 1]) {
       b.section(side);
       const x = side * .35, z = side < 0 ? -1.66 : -1.32;
       for (const d of [-.101, .101]) b.add('wafer', x + d, 0, z, .046, .32, .15);
       b.add('wafer', x, .32, z, .25, .05, .16);
-      b.add('donut', x, .148, z, .146, .172, .095, side < 0 ? PINK : AQUA, 'gong');
+      bells.push(b.add('donut', x, .148, z, .146, .172, .095, side < 0 ? PINK : AQUA, 'gong'));
       b.stack(x, z, 3, side < 0 ? PIP : WIGGLE, .37);
     }
+    b.section(3);
+    const foot = b.add('wafer', -.20, 0,-1.27,.055,.12,.112);
+    const ramp = b.add('wafer', -.2,.12,-1.27,.17,.035,.52);
+    const wheel = b.add('donut', -.26,.155,-1.47,.145,.18,.09,PINK);
+    b.mount(ramp, foot);
+    b.mount(wheel, ramp);
+    return { type: 'bells', bells, wheel, ramp, center };
   }],
   ['Chocolate Express', 2, b => {
     // Keep the entire train and its terminus connected.
     for (let i = 0; i < 6; i++) {
-      b.add('candybar', -.06 + i * .03, 0, -.89 - i * .129, .12, .26, .055,
+      b.add('candybar', -.06 - i * .034, 0, -.89 - i * .135, .12, .26, .055,
         [PINK, AQUA, LEMON, LIME][i % 4], 'domino');
     }
-    b.stack(.135, -1.71, 10, BUMBO);
+    const end = b.stack(-.235, -1.78, 10, BUMBO);
+    for (let i = 0; i < 5; i++) b.relay(i, i+1);
+    b.relay(5, end - 7);
     b.section(-1);
-    b.stack(-.35, -1.49, 8, PIP);
+    b.stack(-.38, -1.24, 8, PIP);
     b.section(1);
     b.stack(.34, -1.18, 6, WIGGLE);
   }],
   ['Jelly Palace', 3, b => {
+    let balcony;
     // Separate balconies flank a taller, two-column keep.
     for (const side of [-1, 1]) {
       b.section(side);
       const x = side * .38, z = (side < 0 ? -1.12 : -1.28) - .22 * b.compact;
-      b.add('jello', x, 0, z, .135, .28, .19, side < 0 ? LIME : PINK);
+      const foot = b.add('jello', x, 0, z, .135, .28, .19, side < 0 ? LIME : PINK);
+      if (side === 1) balcony = foot;
       b.add('waffle', x, .28, z, .19, .05, .232);
       b.sit(side < 0 ? WIGGLE : PIP, b.add('scoop', x, .33, z, .14, .105, .14,
         side < 0 ? LEMON : PINK));
@@ -128,28 +156,43 @@ const designs = [
       b.add('jello', side * .08 - .095, 0, -1.84, .116, .21, .14, side < 0 ? AQUA : LEMON);
       b.add('jello', side * .08 - .095, .21, -1.84, .116, .22, .14, side < 0 ? PINK : LIME);
     }
-    b.sit(BUMBO, b.add('waffle', -.095, .43, -1.84, .304, .05, .18));
+    const roof = b.add('waffle', -.095, .43, -1.84, .304, .05, .18);
+    b.sit(BUMBO, roof);
+    const ball = b.add('orange', .025,.48,-1.84,.098,.13,.13,0xff9b18);
+    b.mount(ball, roof);
+    return { type: 'relay', routes: [[roof, ball, balcony]], action: 'bounce' };
   }],
   ['King of Cake', 3, b => {
     // Each wing rests on an outside stack and the same central pin. Losing
     // the pin drops both spans, while clipping a guard only tips its wing.
     const z = -1.32, h = b.height(10), x = .188 + .083 * b.compact;
-    for (const side of [-1, 1]) b.stack(side * .37, z, 10);
+    const wings = [], crown = [];
+    for (const side of [-1, 1]) {
+      b.section(side);
+      wings.push(b.stack(side * .37, z, 10));
+    }
+    b.section(0);
     // A sliding prop carries a joint underneath the two waffles.
     b.pin(b.add('wafer', x, 0, z, .083, h - .047, .175));
-    b.add('wafer', .096, h - .047, z, .39, .047, .18);
+    const joint = b.add('wafer', .096, h - .047, z, .39, .047, .18);
     for (const side of [-1, 1]) {
+      b.section(side);
       const edge = .45 * side;
       b.add('waffle', (edge + x) / 2, h, z, Math.abs(edge - x), .046, .28);
       b.sit(side < 0 ? PIP : WIGGLE, b.add('scoop', .365 * side, h + .046, z,
         .15, .096, .13, side < 0 ? LIME : LEMON));
     }
+    b.section(0);
+    const plinth = b.add('waffle', .087, h, z, .265, .046, .28);
+    crown.push(plinth);
     let y = h + .046;
     for (let i = 0; i < 3; i++) {
       const id = b.add('cake', .087, y, z, .416 - .09 * i, .06, .26 - .056 * i, [PINK, AQUA, LEMON][i]);
+      crown.push(id);
       if (i === 2) b.sit(BUMBO, id, .30);
       y += .06;
     }
+    return { type: 'cake', wings, crown, joint };
   }],
 ];
 
@@ -167,7 +210,8 @@ export function bite(n, width, floor) {
     return blocks.length - 1;
   }
   function sit(kind, on, size = .244) {
-    crew.push({ kind, on, size: Math.min(size, width * (size > .3 ? .5 : .32)), hp: 1 });
+    const guest = index >= [4, 5, 6][kind] && (index < 7 || index === 9 || index % 3 === kind);
+    crew.push({ kind, character: kind + (guest ? 3 : 0), on, size: Math.min(size, width * (size > .3 ? .5 : .32)), hp: 1 });
   }
   function height(count) { return count * .048 - Math.floor((count + 1) / 4) * .026; }
   function stack(x, z, count, kind, y = 0) {
@@ -180,17 +224,44 @@ export function bite(n, width, floor) {
       y += blocks[id].h;
     }
     if (kind !== undefined) sit(kind, id);
+    return id;
   }
   function mount(id, on, tilt = 0) {
     blocks[id].mount = on;
     blocks[id].tilt = mirror * tilt;
   }
+  function relay(id, target) { blocks[id].receiver = target; }
   function mark(id) { pin = id; }
   // The ball stays 24 cm across. On small counters spread the towers
   // in depth and move soda cans out of the centre lane.
   const compact = Math.max(0, Math.min(1, (.95 - span) / .35));
-  const trick = build({ span, compact, section: setSection, add, sit, stack, height, mount, pin: mark });
+  const trick = build({ span, compact, section: setSection, add, sit, stack, height, mount, relay, pin: mark });
   // Double Dip and Soda Run both have an intended one-swing solution.
-  const par = trick && trick.type !== 'bridge' ? 1 : crew.length;
-  return { blocks, crew, pin, trick, name, mood, par, boss: index === BITES - 1 };
+  const par = index === 2 || index === 3 ? 1 : crew.length;
+  if (trick?.routes) for (const [, load, target] of trick.routes) relay(load, target);
+  return { index, mirror, blocks, crew, pin, trick, name, mood, par, boss: index === BITES - 1 };
+}
+
+// Three optional party boards. Keep the original moving parts and add
+// an independently supported third rider beyond the main structure.
+export function partyBite(round, mirrored, width, floor) {
+  const info = bite(round + 1 + (mirrored ? BITES : 0), width, floor);
+  const span = Math.min(width, 1.48), x = -.355 * span * info.mirror;
+  const z = -1.83;
+  const food = ['candybar','jello','wafer'][round];
+  const blocks = info.blocks;
+  if (round === 0) {
+    for (let i = 0; i < 4; i++) {
+      blocks.push({ x, y: floor+.13, z: -1.12-i*.153, w: .105*span, h: .26, d: .055,
+        food, kind: 'domino', section: 4, crisp: true, color: PINK, receiver: blocks.length+1 });
+    }
+  }
+  for (let i = 0; i < 2; i++) {
+    blocks.push({ x, y: floor+.14+i*.28, z, w:.143*span, h:.28, d:.14,
+      food, kind:'slab', section:4, crisp:true, color:i ? AQUA : PINK });
+  }
+  const kind = 2-round;
+  info.crew.push({kind, on:blocks.length-1, character:kind+3, hp:1, size:Math.min(.24,width*.32)});
+  info.name = ['Chocolate Bridge','Fizzy Palace','Triple Dip'][round];
+  return info;
 }

@@ -2,7 +2,10 @@
 // takes over again when a moving piece is hit or loses its last support.
 export function mechanism(design, scene, cue) {
   const t = design.trick;
-  if (!t) return null;
+  if (!t || t.type === 'intro') return null;
+  if (t.type === 'relay') return relay(t, scene, cue);
+  if (t.type === 'bells') return bells(t, scene, cue);
+  if (t.type === 'cake') return cake(t, scene, cue, scene.blocks[design.pin]);
   if (t.type === 'roll') return chute(t, scene, cue);
   return hinge(t, scene, cue);
 }
@@ -108,6 +111,91 @@ function chute(t, scene, cue) {
       cue('juice', can);
     } else if (air > .28) {
       scene.wake(fruit, side * velocity * c, -velocity * s - 9.81 * air, 0);
+    }
+  }
+  return { reset, step };
+}
+
+// A falling load can reach exactly one neighbouring section. Give the
+// loose piece its launch velocity once. The collision solver decides
+// whether it actually reaches the receiver before the ball breaks it.
+function relay(t, scene, cue) {
+  const paths = t.routes.map(ids => ids.map(i => scene.blocks[i]));
+  function step() {
+    for (let i = 0; i < paths.length; i++) {
+      const path = paths[i], from = path[0], load = path[1], to = path[2];
+      if (!from.awake || load.awake || to.awake || (t.action === 'pop' && !from.fuse)) continue;
+      const dt = t.action === 'maple' ? .33 : .46;
+      scene.wake(load, (to.x-load.x)/dt, (to.y-load.y)/dt + 4.905*dt, (to.z-load.z)/dt);
+      load.wz = -Math.sign(load.vx)*12;
+      cue('launch', load);
+    }
+  }
+  return { step, reset() {} };
+}
+
+// The mint bell lowers the near end. Releasing pink too soon drops the
+// doughnut short. Neither bell depends on the other for an ordinary win.
+function bells(t, scene, cue) {
+  const b = scene.blocks, wheel = b[t.wheel], ramp = b[t.ramp], target = b[t.center];
+  const pink = b[t.bells[0]], mint = b[t.bells[1]];
+  let time, tilt, x, y, z, ready;
+  function reset() { time = tilt = 0; ready = false; }
+  function step(dt) {
+    if (ramp.awake || wheel.awake) return;
+    if (mint.awake) {
+      tilt = Math.min(1, tilt + dt*4);
+      ramp.rx = .39 * tilt;
+    }
+    if (!time) {
+      wheel.y = ramp.y + ramp.hy + wheel.hy + (ramp.z-wheel.z)*Math.tan(ramp.rx);
+    }
+    if (!pink.awake) return;
+    if (!time) {
+      x = wheel.x; y = wheel.y; z = wheel.z;
+      ready = tilt === 1;
+      cue('roll', wheel);
+    }
+    time += dt;
+    const u = Math.min(1, (time / .62) ** 2);
+    wheel.x = x + (target.x-x)*u;
+    wheel.y = y + (target.y + wheel.hy - y)*u;
+    wheel.z = z + (target.z-z)*u;
+    wheel.rz = -Math.sign(target.x-x)*u*6;
+    if (!ready || target.awake) scene.wake(wheel, 0, .25, .21);
+    else if (Math.hypot(wheel.x-target.x,wheel.y-target.y,wheel.z-target.z) < wheel.hy + target.hz) {
+      scene.wake(target, 0, .55, .82);
+      scene.wake(wheel, .2, 1.15, .37);
+      cue('catch', target);
+    }
+  }
+  return { reset, step };
+}
+
+function cake(t, scene, cue, pin) {
+  const b = scene.blocks, left = b[t.wings[0]], right = b[t.wings[1]], joint = b[t.joint];
+  const tiers = t.crown.map(i => b[i]);
+  let angle, wings;
+  function reset() { angle = wings = 0; }
+  function step(dt) {
+    if (pin.awake || joint.awake) return;
+    const count = Number(left.awake) + Number(right.awake);
+    if (!count) return;
+    if (wings !== count) { wings = count; cue('tip', joint); }
+    // A single wing leaves the cake leaning. With both gone, the
+    // counterweight slides the last support into the centre lane.
+    const side = Math.sign(left.x-right.x);
+    const goal = count === 2 ? 0 : side*(right.awake ? 1 : -1)*.18;
+    const delta = (goal-angle)*(1-Math.exp(-7*dt));
+    angle += delta;
+    if (count === 2) pin.x *= Math.exp(-6*dt);
+    for (let i = 0; i < tiers.length; i++) {
+      const a = tiers[i];
+      if (a.awake) continue;
+      const x = a.x-joint.x, y = a.y-joint.y;
+      a.x = joint.x + x*Math.cos(delta) - y*Math.sin(delta);
+      a.y = joint.y + x*Math.sin(delta) + y*Math.cos(delta);
+      a.rz = angle;
     }
   }
   return { reset, step };

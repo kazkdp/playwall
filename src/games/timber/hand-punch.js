@@ -24,6 +24,7 @@ export function handPunch(world) {
   const empty = new BufferGeometry();
   function side(name) {
     const clone = new SkinnedMesh(empty, mat);
+    clone.name = 'SnackHand-' + name;
     clone.renderOrder = 998;
     clone.frustumCulled = false;
     clone.matrixAutoUpdate = false;
@@ -40,7 +41,8 @@ export function handPunch(world) {
     return {
       drop,
       sync() {
-        const current = world?.input?.xr?.visualAdapters?.hand?.[name]?.visual?.model;
+        const xr = world?.input?.xr;
+        const current = xr?.visualAdapters?.hand?.[name]?.visual?.model;
         if (!current) { if (model) drop(); return; }
         if (model !== current || !skin?.parent || clone.parent !== skin.parent) {
           drop();
@@ -54,7 +56,9 @@ export function handPunch(world) {
           clone.bindMatrixInverse.copy(skin.bindMatrixInverse);
           skin.parent.add(clone);
         }
-        clone.visible = skin.visible;
+        // SDK adapters may cache their last model while the hand is
+        // missing or a controller has taken over this side.
+        clone.visible = skin.visible && (!xr.getPrimaryInputSource || !!xr.getPrimaryInputSource(name)?.hand);
         clone.matrix.copy(skin.matrix);
         clone.matrixWorldNeedsUpdate = true;
       },

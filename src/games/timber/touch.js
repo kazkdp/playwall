@@ -67,7 +67,7 @@ function sample(a, x, y, z, dt) {
   // ball quiver but cannot get the same leverage as a short, clean push.
   const last = Math.hypot(a.vx, a.vz);
   const aligned = last ? clamp(along / last, 0, 1) : 0;
-  a.travel = Math.min(.03, aligned * a.travel + speed * dt);
+  a.travel = good ? Math.min(.03, aligned * a.travel + speed * dt) : 0;
   a.speed = clamp(Math.min(speed, along), 0, .95) * clamp(a.travel / .022, 0, 1);
   a.vx = vx; a.vz = vz;
 }
@@ -97,6 +97,8 @@ export function contact(glassZ, feedback) {
     }
     for (let i = 0; i < 2; i++) {
       const pad = pads[i];
+      if (!pad.palm.seen) pad.palm.travel = pad.palm.vx = pad.palm.vz = 0;
+      if (!pad.tip.seen) pad.tip.travel = pad.tip.vx = pad.tip.vz = 0;
       pad.palm.valid = pad.palm.seen;
       pad.tip.valid = pad.tip.seen;
     }

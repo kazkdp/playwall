@@ -1,44 +1,45 @@
-# SNACK SMASH! — Chain reactions
+# SNACK SMASH! — Jelly rescue
 
 ## Current game
-- Folder `timber`, hub order 171. The default `game.js` pod now runs the touch levels in `playground.js`.
-- One brass ball, unlimited swings. Knock every jelly off its perch and onto or past the counter to advance.
-- `bites.js` builds 11 layouts. Start with First Bite, then The Last Straw, Soda Run and Double Dip.
-  Banana Split, Pop Parade, Maple Mountains, Donut Bells, Chocolate Express, Jelly Palace and a rebuilt
-  King of Cake follow. Every other lap mirrors the layouts. Wall span scales from PW 0.6 to 2.8.
-- `tricks.js` moves physical blocks during each simulation step. A one-legged bridge tips and sheds a rider,
-  an orange rolls and drops onto a can, and a loaded shelf drops into the return path and stays hittable.
-  `collapse.js` handles tilted contacts, mounted pieces, support loss, debris, section-local blasts and
-  the boss cascade. Pancakes shatter on either pass and on landing.
-- `smash.js` mounts a jam star on actual breakable wafers and draws toasted wedges. Only the boss pin
-  triggers a full wave. After a dry swing, one structure moves toward the last lane. Real contact required.
-- `cast.js` seats Bumbo, Wiggle and Pip. Jellies react to tips and misses. No re-perching or hitchhiker.
-- `board.js` shows name, level, remaining faces, swings, par and stars. Par is one for the orange and
-  return setups, otherwise one swing per jelly. Score locks on the last dislodgement. Unlimited swings.
-- `progress.js` keeps `playwall.timber.touch.v1` level and stars. Existing saves start on The Last Straw
-  at the saved number. The offset (tourStart) persists from the next win.
-- No grab, charge, aiming guide or special gestures. `touch.js` uses existing IWSDK fingertips, palms and
-  controller samples. Small contacts rock the cradle. A push takes the ball past the lip into a free swing.
-  Two consistent samples and a short travel ramp suppress jumps. Assistance saturates at a comfortable swipe.
-- `pendulum.js` supplies geometry, swing integration and face protection. `crane.js` and `rope.js` render
-  the mass and interlocked chain. `audio.js` supplies clinks, rushing air, star chimes and pastry snaps.
-- `pastry.js`, `glaze.js` and `food.js` own food geometry and shading. `effects.js` emits crumbs and syrup.
-- `stage.js`, `moods.js` and `art.js` own the candy landscape. All geometry is procedural.
+- Hub order 171, folder timber. game.js opens playground.js by default. Touch the brass ball to swing.
+  Both passes hit. Unlimited story swings. No grip, charge, aiming action, timer or failure state.
+- Free every jelly. cast.js handles fall, glass slide, edge recovery and party tray. Free riders
+  cannot re-perch or intercept another stroke. Score locks on release. Rescue counts at the tray.
+- crew.js dresses three pooled rigs. Bumbo, Wiggle and Pip are joined by Soufflé, Rosie and Sprout.
+  Each level seats at most one of each rig. All costumes, tray and food use procedural geometry.
+- bites.js builds 11 layouts plus mirrors and 3 party remixes plus mirrors. First Bite and The Last
+  Straw offer one temporary hint each. Two empty swings wobble a survivor. Further misses ease
+  one surviving section into the player's lane. A real hit is still required.
+- tricks.js and collapse.js handle the tipping bridge, rolling orange, return gate, independent
+  trays, travelling soda, inward pancakes, bell ramp, domino chain and bouncing fruit.
+  King of Cake leans after one wing, exposes the prop after two and cascades on a direct prop hit.
+- feats.js observes actual events. Each clear earns one star, par and the signature trick each add
+  another. album.js combines achievements across clears and mirrors. progress.js keeps local
+  playwall.timber.touch.v1, including old level, best and tourStart. Replays never rewind progress.
+- menu.js uses the same SDK tip samples as the ball. Tap the left tab for levels, Show me or
+  Friends. The right retry button is available after a swing. Demonstrations use a fixed 90 Hz
+  sample of a gentle stroke without writing progress. Ignoring the controls advances the story.
+- The boss ends at the party screen. Choose Mirror, Levels or Bonus. cup.js runs three optional
+  boards with three swings each, daily local rotation and two-player pass-and-play. Rank rescues,
+  then completed tricks, then fewer swings. No accounts, online scores or daily penalties.
 
-## Baseline and contracts
-- `create({ campaign: true, ... })` retains the prior grab-and-release regression baseline. It uses
-  `levels.js` and the separate `playwall.timber.v2` save. The public game opens directly into touch play.
-- Glass-local metres, +Z toward the room. Floor = E − 0.52. Counter 0.95 PW wide, Z −0.55 to −2.45.
+## Contracts
+- create({ campaign: true }) retains the grab regression baseline and separate playwall.timber.v2.
+- Glass-local metres, +Z toward room. Floor E − 0.52. Counter 0.95 PW wide, Z −0.55 to −2.45.
 - Pivot (0, E − 0.39 + L, −0.68). Radius 0.12, HOME +0.28. Cradle lip 9 cm behind home.
-- Stencil bit 0x80, ref 128, mask at renderOrder −90. Room parts are unstenciled and clip at z=0.
-- Warm materials before visibility, preallocate frame state and start audio on the first update.
+- touch.js uses IWSDK index tips, palms and controllers. hand-punch.js borrows the two SDK skins
+  for depth-tested passthrough cutouts before the SDK outlines. No per-game tracking session.
+- Stencil bit 0x80, ref 128, mask at renderOrder −90. Room parts unstenciled, clipped at z=0.
+- Warm materials before visibility. Preallocate simulation state. Start audio on first update.
 
 ## Verification
-- 66 Snack Smash tests, 272 repository tests and production build passed. The final 30-minute palm
-  simulation advanced 230 levels across three widths, peak 24 visible meshes with face clearance.
-- Verified both laps of the orange and return setups in simulations. Straight pushes cleared each of
-  these in one on widths 0.6, 1.4 and 2.8. Last Straw kept a survivor after the first straight hit.
-- Two headless WebGL checks covered the new layouts and boss. No input changes. Physical Quest
-  performance and first-time play remain unverified.
-- Next, watch which reactions kids anticipate. Alternating two diagonals still scored three stars in
-  29 of 33 layout/width cases, so check replay difficulty on hardware before adding more levels.
+- Passed 75 game tests, 274 repository tests and production build. IWER Quest 3 emulation passed
+  a single push, hit, return and fingertip menu tap. Offscreen WebGL checked crew and controls.
+- A 30-minute simulated palm run cleared 215 stages with face clearance and at most 27 visible meshes.
+  All tricks triggered on three widths and both laps. The repeating diagonal pattern scored three
+  stars on 15 of 33 layouts and widths. All 66 demo checks passed across six widths.
+
+## Next
+- Verify both real hands, menu reach, tray sight lines and performance on Quest hardware.
+- Observe five first-time players without coaching. Check discovery, rescue comprehension and
+  voluntary replay. Keep the wider graphics pass separate.

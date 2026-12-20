@@ -1315,7 +1315,7 @@ test('The Last Straw tips around the surviving leg, slides one jelly off and rem
   near(deck.rz, angle);
   assert.equal(s.standing, 1);
   push(.36);
-  assert.ok(s.won && right.awake && deck.awake && s.stars === 3);
+  assert.ok(s.won && right.awake && deck.awake && s.stars === 2 && !s.trick);
   pod.dispose();
 });
 
@@ -1367,11 +1367,11 @@ test('a missed return leaves the lowered shelf reachable for another ordinary pu
   const [, gate, deck] = s.blocks;
   assert.ok(gate.gone && !deck.awake && deck.rz > .25 && s.standing === 1);
   push();
-  assert.ok(s.won && deck.awake && s.stars === 2);
+  assert.ok(s.won && deck.awake && s.stars === 1 && !s.trick);
   pod.dispose();
 });
 
-test('a miss brings one intact tower within reach and still requires another hit', async () => {
+test('only repeated misses bring one intact tower within reach and still requires another hit', async () => {
   const { pod, s, wait, push } = await touchTour();
   s.play(tourIndex('Donut Bells'));
   wait(100);
@@ -1383,6 +1383,12 @@ test('a miss brings one intact tower within reach and still requires another hit
   near(r.x, right);
   push();
   assert.equal(s.standing, 2);
+  near(l.x, left);
+  near(r.x, right);
+  push();
+  near(l.x, left);
+  near(r.x, right);
+  push();
   assert.notEqual(l.x === left, r.x === right);
   assert.ok(!s.sweet && !s.won);
   push();
@@ -1398,7 +1404,7 @@ test('the whole tour advances with real hits and the boss pin releases its conne
     assert.equal(s.level, n);
     assert.equal(s.standing, bite(n, 1.4, s.floor).crew.length);
     assert.ok(s.cast.heroes.every(j => !j.active || j.mode === 'perch'));
-    for (let k = 0; k < 7 && !s.won; k++) push(n === BITES - 1 ? .28 : 0);
+    for (let k = 0; k < 12 && !s.won; k++) push(n === BITES - 1 ? .28 : 0);
     assert.ok(s.won && s.standing === 0, s.name);
     if (n === BITES - 1) assert.ok(s.sweet && s.stars === 3 && s.fallen === s.blocks.length);
     for (let i = 0; i < 530 && s.level === n; i++) wait(1);
@@ -1423,7 +1429,7 @@ test('returning players see the three new levels once in sequence without losing
   push(.36);
   assert.ok(s.won);
   pod.dispose();
-  assert.deepEqual(JSON.parse(storage.getItem(key)).best, [1, 3, 2, 3, 3]);
+  assert.deepEqual(JSON.parse(storage.getItem(key)).best, [1, 3, 2, 3, 2]);
   const resumed = await touchTour(1.4, 1.8, storage);
   assert.equal(resumed.s.level, 5);
   assert.equal(resumed.s.name, 'Soda Run');
@@ -1467,7 +1473,9 @@ test('sodas and bells can bring down their own tower without blasting the next o
       const perch = c.blocks[j.on];
       assert.equal(perch.gone, perch.section === b.section, info.name);
     }
-    assert.ok(c.blocks.every(a => a.section === b.section || !a.awake), info.name);
+    // Children mounted on the can lose support, but the blast must
+    // never wake a free-standing piece in the other section.
+    assert.ok(c.blocks.every(a => a.section === b.section || !a.awake || a.mount !== undefined), info.name);
   }
 });
 
@@ -1490,6 +1498,222 @@ test('Banana Split rewards two separate hits without the star', async () => {
     assert.equal(s.standing, vx ? 0 : 1);
   }
   assert.ok(s.won && b.swingsOnFortress === 2);
+  assert.equal(s.stars, 2);
+  pod.dispose();
+});
+
+test('a jelly beyond the counter is caught once, lands on the tray and keeps its release score', async () => {
+  const { pod, s, wait } = await touchTour();
+  wait(100);
+  const j = s.cast.heroes[2];
+  s.ball.swingsOnFortress = 1;
+  j.perch.awake = true;
+  wait(1);
+  j.x = 2; j.y = -.16; j.vy = -1;
+  wait(1);
+  assert.equal(j.mode, 'rescue');
+  assert.ok(!s.won && s.standing === 1);
+  s.ball.swingsOnFortress++;
+  wait(52);
+  assert.ok(j.active && j.out && j.mode === 'home' && s.won);
+  near(j.x, j.slot);
+  assert.equal(s.cast.stats.knocked, 1);
   assert.equal(s.stars, 3);
   pod.dispose();
+});
+
+test('both passthrough cutouts follow the SDK skin, disconnect independently and release borrowed meshes', async () => {
+  const { Group, SkinnedMesh } = await import('three');
+  const { handPunch } = await import('./hand-punch.js');
+  const hand = {}, tracked = new Set(['left', 'right']);
+  for (const id of tracked) {
+    const model = new Group();
+    model.add(new SkinnedMesh());
+    hand[id] = { visual: { model } };
+  }
+  const xr = { visualAdapters: { hand }, getPrimaryInputSource: id => ({ hand: tracked.has(id) }) };
+  const mask = handPunch({ input: { xr } });
+  mask.update();
+  const left = hand.left.visual.model.children[1], right = hand.right.visual.model.children[1];
+  assert.ok(left.visible && right.visible && mask.material.depthTest);
+  tracked.delete('left');
+  mask.update();
+  assert.ok(!left.visible && right.visible);
+  tracked.add('left');
+  mask.update();
+  assert.ok(left.visible);
+  mask.dispose();
+  assert.ok(!left.parent && !right.parent);
+});
+
+test('the two lessons give a one-time reachable hint, retired on progress and never on a mirror', async () => {
+  const storage = memoryStorage();
+  const { pod, s, wait, push } = await touchTour(1.4, 1.8, storage);
+  wait(160);
+  assert.ok(!s.hint);
+  wait(220);
+  assert.ok(s.hint && s.target.z < -.6);
+  push();
+  assert.ok(s.won && !s.hint);
+  wait(575);
+  assert.ok(s.hint);
+  wait(230);
+  assert.ok(!s.hint);
+  for (const n of [0,1,2,3,10,11,12]) {
+    s.play(n);
+    wait(390);
+    assert.ok(!s.hint);
+  }
+  pod.dispose();
+  const resumed = await touchTour(1.4, 1.8, storage);
+  resumed.wait(390);
+  assert.ok(!resumed.s.hint);
+  resumed.pod.dispose();
+});
+
+test('replays combine independent awards, keep the best swing count and never rewind a save', async () => {
+  const { album } = await import('./album.js');
+  const storage = memoryStorage(), key = 'playwall.timber.touch.v1';
+  const stages = Array.from({ length: BITES }, (_, i) => ({design: bite(i, 1.4, 0)}));
+  const { design } = stages[4];
+  const record = progress(storage, key);
+  const log = album(record, 0, stages);
+  log.clear(4, design, 2, false, true);
+  assert.equal(record.total, 2);
+  assert.equal(log.clear(4 + BITES, design, 4, true, false), 0);
+  assert.equal(record.total, 3);
+  assert.equal(record.data.level, 5);
+  record.flush();
+  const saved = album(progress(storage, key), 0, stages);
+  assert.deepEqual(saved.pages[design.name], { mask: 7, best: 2 });
+  assert.equal(saved.friends, (1 << 3) | (1 << 1));
+});
+
+test('local challenges keep daily bests separate and pass the same boards to the second player', async () => {
+  const { cup, compare } = await import('./cup.js');
+  const record = progress(memoryStorage()), game = cup(record);
+  const date = new Date(2026, 1, 1);
+  game.start('daily', date);
+  const first = game.order.slice();
+  for (let i = 0; i < 3; i++) game.finish(3, i < 2, 3);
+  assert.deepEqual(game.best.daily, { saved: 9, tricks: 2, swings: 9 });
+  game.start('daily', date);
+  assert.deepEqual(game.order, first);
+  for (let i = 0; i < 3; i++) game.finish(2, true, 3);
+  assert.equal(game.best.daily.saved, 9);
+  game.start('daily', new Date(2026, 1, 2));
+  assert.notDeepEqual(game.order, first);
+  assert.equal(game.best.daily, null);
+  game.start('family');
+  const order = game.order.slice();
+  for (let p = 0; p < 2; p++) {
+    assert.deepEqual(game.order, order);
+    assert.equal(game.player, p);
+    for (let i = 0; i < 3; i++)
+      assert.equal(game.finish(3, p === 1, p+1), i < 2 ? 'next' : p ? 'results' : 'pass');
+  }
+  assert.ok(compare(...game.scores) < 0);
+  assert.equal(record.data.level, 0);
+});
+
+function press(pod, s, x, above) {
+  const tip = { id:'left', x, y:s.ball.restY+above, d:.14 };
+  for (let i = 0; i < 8; i++) pod.update(1/90,0,[tip]);
+  pod.update(1/90,0);
+}
+
+test('a tapped demo cannot award a clear, then retry preserves the next unlocked layout', async () => {
+  const store = memoryStorage();
+  const { pod, s, wait, push } = await touchTour(1.4, 1.8, store);
+  wait(120);
+  press(pod,s,-.42,.22);
+  assert.equal(s.page,'levels');
+  press(pod,s,0,.29);
+  assert.equal(s.mode,'demo');
+  wait(325);
+  assert.ok(s.won && s.trick && !s.friends);
+  wait(160);
+  assert.equal(s.mode,'tour');
+  assert.equal(s.ball.swingsOnFortress,0);
+  push();
+  while (s.ball.phase !== 'rest' && s.level === 0) wait(1);
+  press(pod,s,.42,.22);
+  assert.equal(s.mode,'replay');
+  assert.ok(!s.won && s.level === 0);
+  wait(120);
+  push();
+  wait(250);
+  assert.equal(s.page,'levels');
+  pod.dispose();
+  const saved = JSON.parse(store.getItem('playwall.timber.touch.v1'));
+  assert.equal(saved.level,1);
+  assert.equal(saved.friends,4);
+});
+
+test('finishing the story opens the party, with three bounded bonus rounds and a safe route back', async () => {
+  const store = memoryStorage(), key = 'playwall.timber.touch.v1';
+  store.setItem(key,JSON.stringify({ level:BITES, tourStart:0, best:Array(BITES).fill(2) }));
+  const { pod,s,wait,push } = await touchTour(1.4,1.8,store);
+  wait(2);
+  assert.equal(s.page,'party');
+  press(pod,s,0,.22);
+  assert.equal(s.page,'cups');
+  press(pod,s,-.12,.4);
+  assert.equal(s.mode,'bonus');
+  for (let i = 0; i < 3; i++) {
+    assert.equal(s.level,i);
+    wait(110);
+    for (let k = 0; k < 3 && !s.won; k++) push();
+    assert.ok(s.won && s.ball.swingsOnFortress <= 3);
+    wait(220);
+  }
+  assert.equal(s.page,'results');
+  press(pod,s,.12,.22);
+  assert.equal(s.mode,'tour');
+  assert.equal(s.level,BITES);
+  pod.dispose();
+  const data = JSON.parse(store.getItem(key));
+  assert.ok(data.cup.bonus.saved > 0 && data.level === BITES);
+  assert.deepEqual(data.best,Array(BITES).fill(2));
+});
+
+test('each optional trick is reachable with an ordinary stroke on both laps and three widths', async () => {
+  for (const width of [.6,1.4,2.8]) {
+    const { pod,s,wait } = await touchTour(width,width === .6 ? .66 : 1.8);
+    const span = Math.min(width,1.48);
+    const angles = [0,.055+.17*span,0,0,.08+.14*span,-.06-.224*span,-.2,.1+.155*span,0,0,.16+.07*span];
+    const palm = { x:0, y:s.ball.restY, z:.52 };
+    const hands = [{id:'left',hand:true,shape:{palm}}];
+    for (let i = 0; i < BITES*2; i++) {
+      s.play(i);
+      wait(72);
+      const side = i >= BITES ? -1 : 1;
+      for (let f = 0; f < 240 && !s.trick; f++) {
+        const t = f/90;
+        palm.x = (t-.125)*angles[i%BITES]*side;
+        palm.z = .52-.6*t;
+        pod.update(1/90,0,[],t<.38 ? hands : []);
+      }
+      assert.ok(s.trick && s.ball.swingsOnFortress === 1, s.name+' at '+width+' on side '+side);
+    }
+    pod.dispose();
+  }
+});
+
+test('one wing tilts the surviving crown, two expose the final support without awarding the win', async () => {
+  const { mechanism } = await import('./tricks.js');
+  for (const n of [BITES-1, 2*BITES-1]) {
+    const info = bite(n,1.4,0), c = collapse(info.blocks,.665,0);
+    const rig = mechanism(info,c,()=>{});
+    const { wings, crown } = info.trick;
+    const pin = c.blocks[info.pin], top = c.blocks[crown.at(-1)];
+    rig.reset();
+    for (const i of [0,1]) {
+      c.wake(c.blocks[wings[i]],0,0,-.2,true);
+      for (let k = 0; k < 150; k++) { c.step(1/120); rig.step(1/120); }
+      assert.ok(!pin.awake && !top.awake);
+      if (!i) assert.ok(Math.abs(top.rz) > .12 && !c.blocks[wings[1]].awake);
+      else assert.ok(Math.abs(pin.x) < .01 && Math.abs(top.rz) < .01);
+    }
+  }
 });

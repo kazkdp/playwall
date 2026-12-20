@@ -208,6 +208,16 @@ export function collapse(layout, halfWidth, floor, emit) {
     // Test the actual pitched face of a chute or moving shelf. An
     // axis-aligned box here would miss the low end on the return pass.
     if (b === rotor) return hitsBlade(a, end, r, time);
+    if (b.rx) {
+      const c = Math.cos(b.rx), s = Math.sin(b.rx);
+      localA.x = a.x;
+      localA.y = b.y + c*(a.y-b.y) + s*(a.z-b.z);
+      localA.z = b.z + c*(a.z-b.z) - s*(a.y-b.y);
+      localB.x = end.x;
+      localB.y = b.y + c*(end.y-b.y) + s*(end.z-b.z);
+      localB.z = b.z + c*(end.z-b.z) - s*(end.y-b.y);
+      return swept(localA, localB, r, b);
+    }
     if (b.rz) {
       const c = Math.cos(b.rz), s = Math.sin(b.rz);
       localA.x = b.x + c * (a.x - b.x) + s * (a.y - b.y);
@@ -310,12 +320,14 @@ export function collapse(layout, halfWidth, floor, emit) {
     const r = Math.max(.035, Math.min(a.radius, Math.max(a.hx, a.hz) * .85));
     for (let i = 0; i < blocks.length; i++) {
       const b = blocks[i];
-      if (a.section !== b.section || b.awake || b.delay || (speed2 < .22 && b.kind !== 'domino')) continue;
+      if ((a.section !== b.section && a.receiver !== b.id) || b.awake || b.delay || (speed2 < .22 && b.kind !== 'domino')) continue;
       const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
       if (dx * dx + dy * dy + dz * dz > (a.radius + b.radius) ** 2) continue;
       if (dx * a.vx + dy * a.vy + dz * a.vz <= 0) continue;
       if (b === rotor ? !hitsBlade(a, a, r) : distance2(a.x, y, z, b) > r * r) continue;
-      wake(b, .62 * a.vx, .32, .66 * a.vz);
+      const transfer = a.receiver === b.id;
+      wake(b, .62 * a.vx, .32, .66 * a.vz, transfer && b.kind === 'keg');
+      if (transfer) emit?.('transfer', b, a);
     }
   }
 
@@ -346,6 +358,24 @@ export function collapse(layout, halfWidth, floor, emit) {
         if (b === rotor && spinTime > 0) {
           spinTime -= dt;
           b.rz += b.wz * dt;
+          continue;
+        }
+        // Pivot chocolate bars around the bottom edge. The top reaches
+        // the next bar before the bottom can crumble on the counter.
+        if (b.kind === 'domino' && b.receiver !== undefined && b.air < .16) {
+          b.air += dt;
+          const angle = Math.min(Math.PI/2, b.air*10);
+          b.rx = -angle;
+          b.y = floor + b.hy*Math.cos(angle) + b.hz*Math.sin(angle);
+          if (b.air === dt) b.pivotZ = b.z;
+          b.z = b.pivotZ - b.hy*Math.sin(angle);
+          const next = blocks[b.receiver];
+          if (!next.awake && distance2(b.x, floor + b.h*Math.cos(angle),
+              b.z - b.hy*Math.sin(angle), next) <= b.hx*b.hx) {
+            wake(next, 0, .03, -.74);
+            emit?.('transfer', next, b);
+          }
+          if (angle >= Math.PI/2) breakApart(b);
           continue;
         }
         // A jelly is gulping this piece and owns its position.
