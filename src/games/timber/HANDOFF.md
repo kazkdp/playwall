@@ -17,7 +17,7 @@
   Ground splats, glass trails and fragment shadows share one stream in food.js.
 - audio.js shares the fixed voice bank, uses the audio clock for win cues and follows album
   IDs for voices. break-sounds.js groups nearby breaks by material and pans them across the wall.
-- bites.js builds 11 layouts plus mirrors and 3 party remixes plus mirrors. First Bite and The Last
+- bites.js builds 15 layouts plus mirrors and 3 party remixes plus mirrors. First Bite and The Last
   Straw offer one temporary hint each. Two empty swings wobble a survivor. Further misses ease
   one surviving section into the player's lane. A real hit is still required.
 - tricks.js and collapse.js handle the tipping bridge, rolling orange, return gate, independent
@@ -28,10 +28,10 @@
   playwall.timber.touch.v1, including old level, best and tourStart. Replays never rewind progress.
 - board.js seats the score and win stars below the action, offset right when the resting ball
   would cover them. Calibrate once. trail.js keeps Map and Party at their own touch height.
-  Map opens the 11-stop star path. Tap a stop to play or replay, or Close to keep playing.
+  Map opens the 15-stop star path. Tap a stop to play or replay, or Close to keep playing.
   Replays show the trick goal and return to the saved level. The boss rolls into the next lap.
-- Party switches to unlimited free play from level one. Remixes alternate with larger towers
-  across both laps. Count rescues locally until Story returns to the save. No forced menus.
+- Party opens with story stops 11–14, Waffle Wave, Fizzy Fireworks, Donut Swing and Sugar
+  Drawbridge. Par two, one swing for the trick. Party never writes story progress or stars.
 
 ## Contracts
 - create({ campaign: true }) retains the grab regression baseline and separate playwall.timber.v2.
@@ -48,12 +48,12 @@
   seat height, horizontal slot and depth to the rescue arc in cast.js.
 
 ## Verification
-- Sound build passed 76 game and 284 repo tests plus build. Ball path checks matched over
-  39,072 updates. All 300 simulated palm contacts moved the ball on the first input frame.
-- Paced browser tests at 90 Hz with audio, four King of Cake clears per pass. Heavy collapse
-  CPU p95 0.64–0.79 ms, previously 0.80 ms. Peak audio commands per update fell from 375 to 105.
-  The 273 ms spike did not recur. Sporadic stalls elsewhere and a 60 ms fast-forward outlier
-  remain unexplained. No physical Quest timing data.
+- The 15-stop build passed 77 game tests, 284 repository tests and the production build.
+- Simulated all four one-hit routes on eight wall widths, both laps at 72/90/120 Hz.
+  All 192 cleared. Straight shots leave survivors. All 300 simulated taps moved on frame one.
+- Party at 90 Hz over 162,000 updates on three widths cleared 200 boards, peak 26 draws.
+  Browser WebGL sampled the new towers at 14–18 calls. No physical Quest timing data.
+- Earlier audio tests reduced commands per update from 375 to 105. Watch occasional stalls.
 ## Next
-- Check frame pacing on Quest during Maple Mountains, Chocolate Bridge and King of Cake.
+- Check frame pacing on Quest during Fizzy Fireworks, Chocolate Bridge and King of Cake.
 - Observe first-time players for rescue comprehension and voluntary replay.

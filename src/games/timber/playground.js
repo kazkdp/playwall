@@ -49,13 +49,14 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
     if (o.material && !warmMaterials.includes(o.material)) warmMaterials.push(o.material);
   });
 
-  // Interleave the party remixes with the bigger towers, then switch sides.
+  // Open Party with the four chain reactions, then alternate remixes and towers.
   // They use the same prebuilt graphs, but never write to the story album.
   const party = [];
   for (const offset of [0, BITES]) {
     const side = offset ? 3 : 0;
-    party.push(bonus[side], stages[offset+4], bonus[side+1], stages[offset+5],
-      bonus[side+2], ...stages.slice(offset+6, offset+BITES));
+    party.push(...stages.slice(offset+10, offset+14),
+      bonus[side], stages[offset+4], bonus[side+1], stages[offset+5],
+      bonus[side+2], ...stages.slice(offset+6, offset+10), stages[offset+BITES-1]);
   }
   let mode = 'tour', fresh = 0, rescued = 0;
   function begin(index) {
@@ -169,7 +170,8 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
     feat.event(type, b, value);
     if (type === 'transfer') {
       fx.ring(b, .2, 0xffcf45);
-      audio.play('transfer');
+      if (feat.done && (info.trick?.type === 'wave' || info.trick?.action === 'fireworks')) success(b);
+      else audio.play('transfer');
       return;
     }
     if (type === 'wake') {
@@ -211,6 +213,7 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
 
   function cue(type, b) {
     feat.cue(type);
+    if (type === 'smash') success(b);
     if (type === 'launch') audio.play('boing', 1);
     if (type === 'catch') audio.play('sweet');
     if ((type === 'roll' && pin) || (type === 'tip' && pin?.awake)) success(b);
@@ -255,6 +258,12 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
       // Keep the can below the end of the loaded chute. Move the peg
       // into reach with the complete assembly, never the can alone.
       assisted = pin;
+    }
+    if (info.trick?.type === 'bridgeDrop') {
+      // The outside foot, not the overhanging dessert, supports each span.
+      for (const leaf of info.trick.leaves) {
+        if (assisted.id === leaf.seat) assisted = scene.blocks[leaf.foot];
+      }
     }
     if (info.boss && !pin.awake) {
       // This prop slides under the joint. Both towers stay put.

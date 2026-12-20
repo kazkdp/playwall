@@ -3,7 +3,7 @@ import { BITES } from './bites.js';
 import { star } from './board.js';
 
 const ink = '#38194f', cream = '#fff6de', gold = '#ffce42', mint = '#79ffe1';
-const W = 1080, H = 630, scale = .54/W;
+const W = 1080, H = 824, scale = .54/W;
 
 function box(ctx,x,y,w,h,r,color) {
   ctx.beginPath();
@@ -52,7 +52,7 @@ export function trail(root, PW, signY, album, stages) {
   }
   const tab = panel('MapSign',-x,signY,.114,.076,360,240);
   const party = panel('PartySign',x,signY,.114,.076,360,240);
-  const { mesh:path, ctx } = panel('StarMap',0,signY-.231,W*scale,H*scale,W,H);
+  const { mesh:path, ctx } = panel('StarMap',0,signY-.0735-H*scale/2,W*scale,H*scale,W,H);
   const stops = Array.from({length:BITES},(_,i)=>{
     const row = Math.floor(i/4), col = row%2 ? 3-i%4 : i%4;
     return { x:150+260*col, y:120+194*row };
@@ -89,8 +89,8 @@ export function trail(root, PW, signY, album, stages) {
         text(ctx,i+1,x,y+15,31,ink,54);
       }
     }
-    star(ctx,930,474,35,gold);
-    text(ctx,album.total+' / '+BITES*3,930,548,47,cream,194);
+    star(ctx,150,668,35,gold);
+    text(ctx,album.total+' / '+BITES*3,150,742,47,cream,194);
     path.material.map.needsUpdate = true;
   }
   function reset(free) {

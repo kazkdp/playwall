@@ -162,6 +162,104 @@ const designs = [
     b.mount(ball, roof);
     return { type: 'relay', routes: [[roof, ball, balcony]], action: 'bounce' };
   }],
+  ['Waffle Wave', 0, b => {
+    // The toes of the bars are hinged across the counter, like a row of books.
+    // The short end tower has no hinge. It has to take the last blow.
+    const z = -1.16, bars = [];
+    for (let i=0; i<3; i++) {
+      b.section(i);
+      const x = (i-1)*.345 + (i===1 ? .031*b.compact : 0), h = .57 - .024*i;
+      const leg = b.add(i ? 'wafer' : 'candybar', x, 0, z, .103, h, .15, PINK,
+        i === 2 ? 'slab' : 'domino');
+      bars.push(leg);
+      b.add('waffle', x, h, z, .226, .046, .214);
+      let y = h+.046, seat;
+      for (let j=0; j<=i; j++) {
+        seat = b.add('macaron', x, y, z, .157, .061, .15, [LIME, AQUA, LEMON][(i+j)%3]);
+        y += .061;
+      }
+      b.sit(i, seat, .218);
+    }
+    b.relay(bars[0], bars[1]);
+    b.relay(bars[1], bars[2]);
+    b.pin(bars[0]);
+    return { type:'wave', bars };
+  }],
+  ['Fizzy Fireworks', 2, b => {
+    // Only the launcher shares its blast with the tray. The two oranges
+    // have to cross the gaps and strike separate cans at the other towers.
+    const x = .313, z = -.948, routes = [];
+    const can = b.add('soda', x, 0, z, .14, .315, .16, PINK, 'keg');
+    const tray = b.add('waffle', x, .315, z, .287, .046, .23);
+    b.pin(can);
+    for (let i=0; i<2; i++) {
+      b.section(i+3);
+      const size = Math.min(.125, .128*b.span);
+      const fruit = b.add('orange', x+(i ? .07 : -.07), .361, z, size/b.span, size, size, 0xff9012);
+      b.mount(fruit,tray);
+      b.section(i+1);
+      const tx = i ? -.052-.105*b.compact : -.35, tz = i ? -1.59 : -1.25;
+      const keg = b.add('soda', tx, 0, tz, .136, .25, .16, AQUA, 'keg');
+      const count = i ? 3 : 2;
+      for (let j=0; j<count; j++) {
+        b.add('brownie',tx,.25+j*.101,tz,.17,.049,.164);
+        b.add('wafer',tx,.299+j*.101,tz,.232,.052,.207);
+      }
+      const seat = b.add('sundae',tx,.25+count*.101,tz,.213,.122,.17,i ? AQUA : PINK);
+      b.sit(i ? PIP : BUMBO,seat);
+      routes.push([can,fruit,keg]);
+    }
+    return { type:'relay', routes, action:'fireworks' };
+  }],
+  ['Donut Swing', 1, b => {
+    // A doughnut on a biscuit arm rests on the front of the pink stand.
+    // Its pivot is part of the other tower, so hitting that tower first
+    // removes the arm but leaves the jelly behind the stand safe.
+    const z = -1.09, x = -.34, axle = -.148, high = .754;
+    const stop = b.add('candybar',x,0,z-.083,.124,.394,.34,PINK);
+    b.add('waffle',x,.394,z-.12,.21,.043,.44);
+    b.sit(WIGGLE,b.add('roll',x,.437,z-.256,.176,.087,.14,LEMON));
+    b.pin(stop);
+    b.section(1);
+    const pier = b.add('wafer',.058,0,z,.105,high,.183);
+    const boom = b.add('waffle',.065,high,z,.68,.056,.222);
+    b.sit(BUMBO,b.add('pudding',.013,high+.056,z,.16,.106,.147,AQUA),.226);
+    b.sit(PIP,b.add('scoop',.31,high+.056,z,.166,.104,.154,PINK),.219);
+    const r = Math.min(.102,.119*b.span);
+    const dx = (x-axle)*b.span, dy = high-.437-r;
+    const length = Math.hypot(dx,dy);
+    const arm = b.add('wafer',(axle+x)/2,high-(dy+length)/2,z,.032,length,.043);
+    b.mount(arm,boom,Math.atan2(dx,dy));
+    const ring = b.add('donut',x,.437,z,2*r/b.span,2*r,.116,LEMON);
+    b.mount(ring,arm);
+    return { type:'swing', stop,pier,boom,arm,ring };
+  }],
+  ['Sugar Drawbridge', 3, b => {
+    // Two independent hinged spans meet on a single narrow candy bar.
+    // A low stack sits below the longer span, clear of both bearings.
+    const z = -1.25, joint = .207+.086*b.compact, h = .495, leaves = [];
+    const key = b.add('candybar',joint,0,z,.081,h,.154,PINK);
+    b.pin(key);
+    for (const side of [-1,1]) {
+      b.section(side);
+      const x = side*.414;
+      const foot = b.add('jello',x,0,z,.107,.234,.163,side<0 ? AQUA : LIME);
+      const post = b.add('wafer',x,.234,z,.083,h-.234,.128);
+      const deck = b.add('waffle',(joint+x)/2,h,z,Math.abs(joint-x),.057,.224);
+      b.mount(deck,post);
+      const sx = side<0 ? -.24 : .341;
+      const seat = b.add('macaron',sx,h+.057,z,.161,.092,.163,side<0 ? PINK : AQUA);
+      b.mount(seat,deck);
+      b.sit(side<0 ? PIP : WIGGLE,seat,.214);
+      leaves.push({ foot,post,deck,seat });
+    }
+    b.section(2);
+    const mid = -.075-.025*b.compact;
+    const base = b.add('jello',mid,0,z,.147,.234,.163,LEMON);
+    b.add('wafer',mid,.234,z,.20,.041,.17);
+    const cap = b.add('sundae',mid,.275,z,.138,.104,.145,PINK);
+    return { type:'bridgeDrop', key,leaves,base,cap };
+  }],
   ['King of Cake', 3, b => {
     // Each wing rests on an outside stack and the same central pin. Losing
     // the pin drops both spans, while clipping a guard only tips its wing.
@@ -212,7 +310,7 @@ export function bite(n, width, floor) {
   function sit(kind, on, size = .244) {
     const guest = index >= [4, 5, 6][kind] && (index < 7 || index === 9 || index % 3 === kind);
     // Each sculpt keeps the same perch, hit volume and expression rig.
-    const special = index === 10 || index === [2,7,3][kind] || (index === 8 && kind === 0);
+    const special = index === BITES-1 || (index >= 10 && kind === (index-10)%3) || index === [2,7,3][kind] || (index === 8 && kind === 0);
     crew.push({ kind, character: kind + (special ? 6 : guest ? 3 : 0), on, size: Math.min(size, width * (size > .3 ? .5 : .32)), hp: 1 });
   }
   function height(count) { return count * .048 - Math.floor((count + 1) / 4) * .026; }
@@ -235,7 +333,7 @@ export function bite(n, width, floor) {
         color = [PINK,LEMON,AQUA,LIME][i%4];
       } else if (index === 8) {
         layer = section === 0 ? 'brownie' : 'sandwich';
-      } else if (index === 10 && jam) {
+      } else if (index === BITES-1 && jam) {
         layer = 'jam';
       }
       id = add(layer, x, y, z, w, jam ? .022 : .048, w * span, color);
@@ -254,8 +352,11 @@ export function bite(n, width, floor) {
   // in depth and move soda cans out of the centre lane.
   const compact = Math.max(0, Math.min(1, (.95 - span) / .35));
   const trick = build({ span, compact, section: setSection, add, sit, stack, height, mount, relay, pin: mark });
-  // Double Dip and Soda Run both have an intended one-swing solution.
-  const par = index === 2 || index === 3 ? 1 : crew.length;
+  // Allow a recovery swing on the four chain reactions. The trick still takes one.
+  const par = index === 2 || index === 3 ? 1 : index >= 10 && index < BITES-1 ? 2 : crew.length;
+  if (trick?.type === 'wave') {
+    for (const id of trick.bars) if (blocks[id].receiver !== undefined) blocks[id].tipSide = mirror;
+  }
   if (trick?.routes) for (const [, load, target] of trick.routes) relay(load, target);
   return { index, mirror, blocks, crew, pin, trick, name, mood, par, boss: index === BITES - 1 };
 }

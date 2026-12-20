@@ -11,6 +11,13 @@ export function starsFor(mask) {
 export function album(record, start, stages) {
   const data = record.data;
   const old = data.album;
+  // The original eleven-stop tour ended with King of Cake. Keep the
+  // current lap, leave its new stops empty and move the boss score with it.
+  if (old?.['King of Cake'] && !old['Waffle Wave']) {
+    const lap = Math.floor((data.level - start) / 11);
+    data.level += lap * 4;
+    if (data.best.length > start + 10) data.best.splice(start + 10, 0, 0, 0, 0, 0);
+  }
   const pages = {};
   for (let i = 0; i < BITES; i++) {
     const { name } = stages[i].design;

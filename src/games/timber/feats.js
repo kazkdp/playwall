@@ -11,22 +11,31 @@ export const tricks = [
   'Lower mint before ringing pink',
   'Let the last bar tip the stack',
   'Bounce the orange into the balcony',
+  'Tip all three from the pink end',
+  'Fire both oranges into soda cans',
+  'Swing the doughnut into the post',
+  'Fold the bridge onto the sundae',
   'Hit the centre prop before a wing falls',
 ];
 
 export function feats(info, blocks, p) {
   const t = info.trick;
-  let done, freed, first, locked;
+  let done, freed, first, locked, transfers;
   return {
-    reset() { done = locked = false; freed = first = 0; },
+    reset() { done = locked = false; freed = first = transfers = 0; },
     get done() { return done; },
     cue(type) {
       if (locked) return;
+      if (type === 'smash' && p.swingsOnFortress === 1) done = true;
       if (info.index === 2 && type === 'juice') done = true;
     },
     event(type, b, direct) {
       if (locked) return;
-      if (type === 'transfer' && (t?.type === 'relay' || (info.index === 8 && direct.id === 5))) done = true;
+      if (type === 'transfer') {
+        if (t?.type === 'wave' || t?.action === 'fireworks') {
+          if (++transfers === 2 && p.swingsOnFortress === 1) done = true;
+        } else if (t?.type === 'relay' || (info.index === 8 && direct.id === 5)) done = true;
+      }
       if (type === 'gong' && info.index === 7 && b.id === t.bells[1] && !blocks[t.bells[0]].awake) done = true;
       if (type !== 'wake') return;
       if (info.index === 1 && (b.id === t.left || b.id === t.right)) {

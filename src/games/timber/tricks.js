@@ -2,7 +2,9 @@
 // takes over again when a moving piece is hit or loses its last support.
 export function mechanism(design, scene, cue) {
   const t = design.trick;
-  if (!t || t.type === 'intro') return null;
+  if (!t || t.type === 'intro' || t.type === 'wave') return null;
+  if (t.type === 'swing') return swingRing(t, scene, cue);
+  if (t.type === 'bridgeDrop') return drawbridge(t, scene, cue);
   if (t.type === 'relay') return relay(t, scene, cue);
   if (t.type === 'bells') return bells(t, scene, cue);
   if (t.type === 'cake') return cake(t, scene, cue, scene.blocks[design.pin]);
@@ -121,11 +123,12 @@ function chute(t, scene, cue) {
 // whether it actually reaches the receiver before the ball breaks it.
 function relay(t, scene, cue) {
   const paths = t.routes.map(ids => ids.map(i => scene.blocks[i]));
+  const needsFuse = t.action === 'pop' || t.action === 'fireworks';
   function step() {
     for (let i = 0; i < paths.length; i++) {
       const path = paths[i], from = path[0], load = path[1], to = path[2];
-      if (!from.awake || load.awake || to.awake || (t.action === 'pop' && !from.fuse)) continue;
-      const dt = t.action === 'maple' ? .33 : .46;
+      if (!from.awake || load.awake || to.awake || (needsFuse && !from.fuse)) continue;
+      const dt = t.action === 'maple' ? .33 : t.action === 'fireworks' ? .39 + i*.038 : .46;
       scene.wake(load, (to.x-load.x)/dt, (to.y-load.y)/dt + 4.905*dt, (to.z-load.z)/dt);
       load.wz = -Math.sign(load.vx)*12;
       cue('launch', load);
@@ -199,4 +202,80 @@ function cake(t, scene, cue, pin) {
     }
   }
   return { reset, step };
+}
+
+// The pastry pendulum is separate from the player's ball. Its pivot is the
+// top of the biscuit arm. Both colliders follow the moving dessert.
+function swingRing(t, scene, cue) {
+  const b=scene.blocks, ring=b[t.ring], arm=b[t.arm], pier=b[t.pier];
+  const length=arm.h, tilt=arm.tilt;
+  const pivot=2*arm.x-ring.x-b[t.boom].x;
+  let angle, speed, moving;
+  function reset() { angle=tilt; speed=0; moving=false; }
+  function step(dt) {
+    if (!b[t.stop].awake || ring.awake || arm.awake || b[t.boom].awake || pier.awake) return;
+    if (!moving) { moving=true; cue('launch',ring); }
+    speed -= dt*9.81*Math.sin(angle)/length;
+    angle += dt*speed;
+    const dx=length*Math.sin(angle), dy=length*Math.cos(angle);
+    const x=b[t.boom].x+pivot, y=b[t.boom].y-b[t.boom].hy;
+    arm.x=x+dx*.5; arm.y=y-dy*.5; arm.rz=angle;
+    ring.x=x+dx; ring.y=y-dy; ring.rz=angle-tilt;
+    if (Math.abs(ring.x-pier.x) <= ring.hx+pier.hx && Math.abs(ring.y-pier.y) <= ring.hy+pier.hy) {
+      const impulse=speed*dy;
+      scene.wake(pier,impulse,.14,-.26);
+      scene.wake(ring,-.43*impulse,.53,.23);
+      cue('smash',pier);
+    }
+  }
+  return { reset,step };
+}
+
+// The broken centre support lets gravity turn each half about its outside
+// bearing. The longer half sweeps through the dessert below the bridge.
+function drawbridge(t, scene, cue) {
+  const b=scene.blocks, key=b[t.key], base=b[t.base], cap=b[t.cap];
+  const leaves=t.leaves.map(l=>{
+    const post=b[l.post], deck=b[l.deck], seat=b[l.seat];
+    return { post,deck,seat,foot:b[l.foot],dx:deck.x-post.x,sx:seat.x-post.x,angle:0,speed:0 };
+  });
+  let elapsed;
+  function reset() {
+    elapsed=0;
+    for (const l of leaves) l.angle=l.speed=0;
+  }
+  function step(dt) {
+    if (!key.awake) return;
+    if (!elapsed) cue('stop',key);
+    elapsed += dt;
+    // Let the snapped joint clear the gap before the spans fold into it.
+    if (elapsed < .16) return;
+    for (let i=0;i<leaves.length;i++) {
+      const l=leaves[i], {deck,seat,post,foot}=l;
+      if (deck.awake || post.awake || foot.awake) continue;
+      const sign=Math.sign(l.dx);
+      l.speed += 14.715*Math.cos(l.angle)*dt/Math.max(.18,deck.w);
+      l.angle += l.speed*dt;
+      const c=Math.cos(l.angle), s=-sign*Math.sin(l.angle), y=post.y+post.hy;
+      deck.rz=-sign*l.angle;
+      deck.x=post.x+c*l.dx-s*deck.hy; deck.y=y+s*l.dx+c*deck.hy;
+      if (!seat.awake) {
+        seat.rz=deck.rz;
+        seat.x=post.x+c*l.sx-s*(deck.h+seat.hy);
+        seat.y=y+s*l.sx+c*(deck.h+seat.hy);
+      }
+      if (!i && !base.awake && !cap.awake) {
+        const dx=cap.x-post.x, dy=cap.y+cap.hy-y;
+        if (Math.abs(dx*c+dy*s-l.dx) <= deck.hx && dy*c-dx*s >= 0) {
+          scene.wake(base,sign*.64,.12,.32);
+          cue('smash',cap);
+        }
+      }
+      if (l.angle>.87 || deck.y-deck.hx*Math.abs(s)<foot.y-foot.hy+.028) {
+        scene.wake(foot,-sign*.65,.36,-.21);
+        scene.wake(deck,sign*.29,-.85,.26);
+      }
+    }
+  }
+  return {reset,step};
 }

@@ -1616,7 +1616,7 @@ test('the two lessons give a one-time reachable hint, retired on progress and ne
   assert.ok(s.hint);
   wait(230);
   assert.ok(!s.hint);
-  for (const n of [0,1,2,3,10,11,12]) {
+  for (const n of [0,1,2,3,BITES-1,BITES,BITES+1]) {
     s.play(n);
     wait(390);
     assert.ok(!s.hint);
@@ -1661,9 +1661,9 @@ test('the map pauses, ignores locked stops, replays a level and returns to the s
   const sign = group.getObjectByName('MapSign'), map = group.getObjectByName('StarMap');
   tap(pod,sign.position);
   assert.ok(s.mapOpen && map.visible);
-  tap(pod,map.position,.195,.0975);
+  tap(pod,map.position,.195,.146);
   assert.ok(s.mapOpen && s.level===2);
-  tap(pod,map.position,-.195,.0975);
+  tap(pod,map.position,-.195,.146);
   assert.ok(!s.mapOpen && s.level===0 && s.mode==='replay');
   wait(110);
   push();
@@ -1678,6 +1678,30 @@ test('the map pauses, ignores locked stops, replays a level and returns to the s
   assert.equal(data.album['The Last Straw'].mask,3);
 });
 
+test('the extended tour keeps mirrored saves and the last map stop still replays the boss', async () => {
+  const store = memoryStorage(), key = 'playwall.timber.touch.v1';
+  store.setItem(key, JSON.stringify({
+    level:13, tourStart:2, best:[2,1,...Array(10).fill(1),3],
+    album:{ 'King of Cake':{mask:7,best:1} },
+  }));
+  const { group,pod,s,wait,push } = await touchTour(1.4,1.8,store);
+  wait(90);
+  assert.equal(s.level,2+BITES);
+  assert.equal(s.name,'First Bite');
+  tap(pod,group.getObjectByName('MapSign').position);
+  tap(pod,group.getObjectByName('StarMap').position,-.065,-.145);
+  assert.equal(s.name,'King of Cake');
+  wait(100);
+  push(-.28);
+  assert.ok(s.won);
+  pod.dispose();
+  const saved = JSON.parse(store.getItem(key));
+  assert.equal(saved.level,2+BITES);
+  assert.deepEqual(saved.best.slice(12),[0,0,0,0,3]);
+  assert.deepEqual(saved.album['King of Cake'],{mask:7,best:1});
+  assert.deepEqual(saved.album['Waffle Wave'],{mask:0,best:0});
+});
+
 test('Party has no swing cap, counts rescues across boards and leaves the story untouched', async () => {
   const store = memoryStorage(), key = 'playwall.timber.touch.v1';
   const { group,pod,s,wait,push } = await touchTour(1.4,1.8,store);
@@ -1685,12 +1709,14 @@ test('Party has no swing cap, counts rescues across boards and leaves the story 
   wait(90);
   tap(pod,sign.position);
   assert.equal(s.mode,'party');
+  assert.equal(s.name,'Waffle Wave');
   wait(110);
   assert.equal(s.standing,3);
   s.ball.swingsOnFortress=3;
   for(let i=0;i<12 && !s.won;i++) push();
   assert.ok(s.ball.swingsOnFortress>3 && s.won);
   wait(240);
+  assert.equal(s.name,'Fizzy Fireworks');
   assert.ok(s.mode==='party' && s.level===1 && s.rescued===3 && !s.mapOpen);
   tap(pod,sign.position);
   assert.ok(s.mode==='tour' && s.level===0 && !s.friends && !s.mapOpen);
@@ -1729,7 +1755,8 @@ test('each optional trick is reachable with an ordinary stroke on both laps and 
   for (const width of [.6,1.4,2.8]) {
     const { pod,s,wait } = await touchTour(width,width === .6 ? .66 : 1.8);
     const span = Math.min(width,1.48);
-    const angles = [0,.055+.17*span,0,0,.08+.14*span,-.06-.224*span,-.2,.1+.155*span,0,0,.16+.07*span];
+    const angles = [0,.055+.17*span,0,0,.08+.14*span,-.06-.224*span,-.2,.1+.155*span,0,0,
+      -.27*span,.26*span,-.27*span,.27*span,.16+.07*span];
     const palm = { x:0, y:s.ball.restY, z:.52 };
     const hands = [{id:'left',hand:true,shape:{palm}}];
     for (let i = 0; i < BITES*2; i++) {
@@ -1742,7 +1769,14 @@ test('each optional trick is reachable with an ordinary stroke on both laps and 
         palm.z = .52-.6*t;
         pod.update(1/90,0,[],t<.38 ? hands : []);
       }
-      assert.ok(s.trick && s.ball.swingsOnFortress === 1, s.name+' at '+width+' on side '+side);
+      const label = s.name+' at '+width+' on side '+side;
+      assert.ok(s.trick && s.ball.swingsOnFortress === 1, label);
+      if (i%BITES >= tourIndex('Waffle Wave') && i%BITES < BITES-1) {
+        for (let f=0; f<280 && !s.won; f++) wait(1);
+        assert.ok(s.won && s.sweet && s.stars === 3, label);
+        assert.equal(s.ball.swingsOnFortress, 1, label);
+        assert.equal(s.fallen, s.blocks.length, label);
+      }
     }
     pod.dispose();
   }

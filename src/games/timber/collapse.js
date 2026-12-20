@@ -165,6 +165,7 @@ export function collapse(layout, halfWidth, floor, emit) {
         wake(a, clamp(-dy * 8, -3, 3), 1.75 + dx * 3, -.64);
       }
     } else if (b.kind === 'domino') {
+      if (b.tipSide) b.pivotX = b.x;
       b.wx = -10; b.wz = -vx; b.wy = 0;
       b.vz = vz > 0 ? Math.max(.52, vz) : Math.min(-.52, vz); b.vy = Math.min(.18, vy);
       if (quiet > .55) notes = 0;
@@ -358,6 +359,27 @@ export function collapse(layout, halfWidth, floor, emit) {
         if (b === rotor && spinTime > 0) {
           spinTime -= dt;
           b.rz += b.wz * dt;
+          continue;
+        }
+        // Across the shelf the long edge can hit a shorter neighbour
+        // below the tip. Test the leading edge at the receiver's near face.
+        if (b.tipSide) {
+          b.air += dt;
+          const angle = Math.min(Math.PI/2, b.air*(2.4+9*b.air));
+          const dx = b.tipSide*Math.sin(angle), dy = Math.cos(angle);
+          b.rz = -b.tipSide*angle;
+          b.x = b.pivotX + dx*b.hy;
+          b.y = floor + dy*b.hy + b.hx*Math.abs(dx);
+          const next = blocks[b.receiver];
+          const gap = (next.x-b.pivotX)*b.tipSide;
+          const reach = gap-next.hx-b.hx*dy;
+          if (!next.awake && gap > 0 && Math.abs(next.z-b.z) < next.hz+b.hz &&
+              reach <= b.h*Math.abs(dx) &&
+              reach*dy <= (next.y+next.hy-floor)*Math.abs(dx)) {
+            wake(next, b.tipSide*.73,.18,-.08);
+            emit?.('transfer',next,b);
+          }
+          if (angle >= Math.PI/2) breakApart(b);
           continue;
         }
         // Pivot chocolate bars around the bottom edge. The top reaches
