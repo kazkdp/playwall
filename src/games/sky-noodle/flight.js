@@ -1,9 +1,8 @@
-import { advanceView } from './vista.js';
 import { Vector3 } from '@iwsdk/core';
 import { airspace, bore, passes, side, start, separate, visibleGates } from './courses.js';
 import { handGrace, pilotInput, steering, speedLimit } from './steering.js';
 import { competition } from './race.js';
-import { course, milestone, relayTime, stride, flightPace } from './circuit.js';
+import { course, milestone, relayTime, flightPace } from './circuit.js';
 import { ringAssist } from './assist.js';
 import { hyperStream } from './rush.js';
 import { clearance, playground, protect } from './room.js';
@@ -33,7 +32,7 @@ export function createFlight(width,height,random=Math.random,{glass=-.018,route,
   const pos=space.toWorld(start,new Vector3()), vel=new Vector3();
   const events=[];
   const s={
-    mode:'idle',time:0,push:0,directionOfTravel:space.directionOfTravel,glass,pace,visible:3, hand:null, palm:new Vector3(), pilot:start.clone(),
+    mode:'idle',time:0,pace,goal:milestone,visible:3, hand:null, palm:new Vector3(), pilot:start.clone(),
     controller:false,press:0,adjusting:false,recalling:false,
     pos,vel,scale,eye,aim:pos.clone(),ceiling:fallback.z1,gates,rush,
     all:space.all.concat(rush.all),hoop:gates[0],count:0,lap:0,
@@ -78,13 +77,13 @@ export function createFlight(width,height,random=Math.random,{glass=-.018,route,
     if(q.entry){
       sneezeAt=Infinity;armed=false;rebase=0;s.press=0;
       stream.begin(s);
-    }else if(++s.count===milestone){
+    }else if(++s.count===s.goal){
       s.count=0;s.lap++;
       if(!s.hoop.entry)s.sky=s.lap%4;
       s.celebration=1;sneezeAt=s.time+.52;
       events.push('lap');
     }
-    if(run && !q.entry && s.count===4)events.push('landmark');
+    if(q.landmark)events.push('landmark');
     lastSide=0; waiting=0; nudge=false;
   }
 
@@ -277,7 +276,7 @@ export function createFlight(width,height,random=Math.random,{glass=-.018,route,
     s.ink=.32+.58*s.wind+.10*s.flash+.27*flow;
     s.flourish=Math.max(0,s.flourish-dt*1.36);
     if(events.includes('chain'))s.flourish=1;
-    s.growth+=(Math.min(6,6*(s.count/milestone+s.celebration))-s.growth)*damp(3.15,dt);
+    s.growth+=(Math.min(6,6*(s.count/s.goal+s.celebration))-s.growth)*damp(3.15,dt);
     const regal=Math.max(.67*s.celebration,.09*s.growth);
     s.royal+=(regal-s.royal)*damp(4,dt);
   }
@@ -398,16 +397,16 @@ export function createFlight(width,height,random=Math.random,{glass=-.018,route,
         if(pos.distanceToSquared(command)<1e-6)restart(area);
         returnOnRecall=false;
       }
-      s.push=advanceView(s.push,glass-pos.z,frame);
+      s.goal=route.legs[s.hoop.entry?s.hoop.leg:s.lap%route.legs.length].count;
       // The first bank teaches one clear line before introducing a fork.
       s.cut=rush.active || run.ended || (run.banked && !run.leg)?null:space.cut;
       if(!rush.active){
         const gold=gates[0];
-        if(s.cut && (!separate(s.cut,gold,eye,s) || !separate(s.cut,gates[1],eye,s)))s.cut=null;
-        const count=gold.entry?1:2;
-        s.visible=visibleGates(gates,count,eye,s.cut,s);
+        if(s.cut && (!separate(s.cut,gold,eye) || !separate(s.cut,gates[1],eye)))s.cut=null;
+        const count=gold.entry?1:gold.line && gates[2].quick?3:2;
+        s.visible=visibleGates(gates,count,eye,s.cut);
       }
-      for(const gate of gates)gate.finish=gate.entry && gate.index===run.legs*stride-1;
+      for(const gate of gates)gate.finish=gate.entry && gate.leg===run.legs-1;
     }
     expression(dt,control);
     return s;

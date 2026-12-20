@@ -1,4 +1,4 @@
-import { routes, stride } from './circuit.js';
+import { lineSeconds, routes } from './circuit.js';
 import { breakoutSeconds, rushSeconds, tunnelCount } from './rush.js';
 
 const modes=['grand','sprint','adventure','free'];
@@ -67,11 +67,10 @@ export function competition(route,space,mode,storage){
     r.best=record?.splits.at(-1)??0;
     r.phase='race';
     if(r.banked){
-      // A reference lap with 47 gold hits should bank about 47s.
-      // Share the allowance between launch and three checkpoints,
-      // preserving at least 16s up front even on a compact wall.
-      const allowance=clamp(Math.round(layout.reference),43,68);
-      refill=clamp(Math.floor((allowance-16)/3),9,12);
+      // A clean flight without tunnel bonuses should approach three
+      // stars. Keep at least 16 s at launch, even on a small wall.
+      const allowance=clamp(Math.round(layout.reference+38),43,90);
+      refill=clamp(Math.round(allowance*.2),9,Math.floor((allowance-16)/3));
       r.left=allowance-3*refill;
       r.two=18;r.three=42;
       return;
@@ -119,8 +118,7 @@ export function competition(route,space,mode,storage){
     }
     // Save the sky, shoulder return and checkpoint independently. A
     // Sprint has meaningful comparisons even without a tunnel.
-    const slot=q.index%stride;
-    if(slot===5 || slot===10 || q.entry){
+    if(q.split || q.entry){
       const previous=record?.splits[r.splits.length];
       r.splits.push(r.raw);
       r.delta=previous!=null && !r.changed?r.raw-previous:null;
@@ -130,11 +128,12 @@ export function competition(route,space,mode,storage){
       const clean=q.precision>=.75;
       r.chain=r.banked || clean?r.chain+1:0;
       r.cut=!!q.ruby;
-      reward(r.banked?(r.cut?2:1):1+(clean?.3:0)+(r.cut?.5:0));
+      const normal=r.banked?(r.cut?2:1):1+(clean?.3:0)+(r.cut?.5:0);
+      reward(q.quick?lineSeconds:normal);
       if(r.chain && r.chain%3===0)s.events.push('chain');
       return;
     }
-    const i=Math.floor(q.index/stride);
+    const i=q.leg;
     if(i+1<r.legs){
       r.leg=i+1;r.chain=0;r.bonus=0;r.checkpoint=r.banked?refill:budgets[i+1]-9;r.perfect=false;r.cut=false;
       reward(r.checkpoint);

@@ -4,13 +4,12 @@ import { CatmullRomCurve3, Group, Vector3, Matrix4 } from '@iwsdk/core';
 import { competition, flightOptions } from '../src/games/sky-noodle/race.js';
 import { createFlight } from '../src/games/sky-noodle/flight.js';
 import { airspace, bore, halfDepth, passes, rim, separate, side, start } from '../src/games/sky-noodle/courses.js';
-import { advanceView, inView } from '../src/games/sky-noodle/vista.js';
 import { makePip } from '../src/games/sky-noodle/pip.js';
 import { speedLimit } from '../src/games/sky-noodle/steering.js';
 import { roomScan,clearance } from '../src/games/sky-noodle/room.js';
 import { ringAssist } from '../src/games/sky-noodle/assist.js';
 import { rushSeconds, breakoutSeconds } from '../src/games/sky-noodle/rush.js';
-import { arc, course, milestone, relayTime, routes, stride, flightPace } from '../src/games/sky-noodle/circuit.js';
+import { arc, course, milestone, relayTime, routes, flightPace } from '../src/games/sky-noodle/circuit.js';
 
 function setup({hz=90,width=1.1,height=.66,z=.8,eyeY=.22,reach=.396,controller=false,area,league=false}={}) {
   const f=createFlight(width,height,()=>.42,{league}), s=f.state;
@@ -1343,7 +1342,10 @@ function circuitPilot(mode=0,seed=0,hz=72,saved){
     assert.equal(s.struck,q,'expected gate '+q.index);
     if(!q.entry)wait(.22);
   }
-  function leg(){for(let i=0;i<13;i++)take();}
+  function leg(){
+    const goal=s.goal;
+    for(let i=0;i<=goal;i++){assert.equal(s.hoop.entry,i===goal);take();}
+  }
   function stream(){
     const r=s.rush,start=s.pilot.clone(),origin=palm.clone(),left=s.run.left,time=s.run.raw;
     assert.ok(r.active);
@@ -1444,45 +1446,111 @@ test('the circuit gives three quarters of the ordinary response and caps deep sk
   }
 });
 
-test('the deep view follows Pip in real seconds and clears before the room',()=>{
+test('the six-metre dive keeps a fixed stage and leaves room to cross the crest',()=>{
   const space=airspace(1.1,.66,-.018,course(0));
   space.place(.12,.22,.8,roomForRace);
-  const eye=space.eye.clone(),p=new Vector3(),world=new Vector3(),projected=new Vector3();
+  const p=new Vector3(),world=new Vector3(),projected=new Vector3();
   for(const z of [-.42,-.56,-.71,-.84,-.97,-1,-1.04]){
     p.set(.15,-.12,z);
     space.toWorld(p,world);
     assert.ok(space.toPilot(world,projected).distanceTo(p)<1e-7);
     if(z===-.97)assert.ok(Math.abs(space.glass-world.z-6)<1e-7);
   }
-  assert.ok(space.glass-world.z>6 && space.glass-world.z<6.65);
-  const view={push:0,glass:space.glass,directionOfTravel:space.directionOfTravel};
-  const roomPoint=new Vector3(.64,.15,.42);
+  assert.ok(space.glass-world.z>6 && space.glass-world.z<6.25);
   for(const hz of [72,90]){
-    view.push=0;
-    for(const [depth,target] of [[2,0],[4,.5],[6,1]]){
-      for(let i=0;i<hz*2;i++){
-        const last=view.push;
-        view.push=advanceView(last,depth,1/hz);
-        assert.ok(view.push>=last && view.push-last<=.60/hz+1e-8);
-      }
-      assert.equal(view.push,target);
-    }
-    inView(world,view,projected);
-    assert.ok(Math.abs(projected.z-world.z-1)<1e-7);
-    assert.deepEqual(inView(roomPoint,view,projected),roomPoint);
     const g=setup({hz,league:true});
+    const gate=g.s.hoop.center.clone(),eye=g.s.launch.clone();
     g.move(0,0,-.31,.95);g.hold(4);
-    assert.equal(g.s.push,1);
+    assert.ok(g.s.pos.z<-6);
     const pos=g.s.pos.clone();
     g.hold(.35);
     assert.ok(g.s.pos.distanceTo(pos)<1e-6);
-    g.move(0,0,.43,1.6,s=>{
-      if(s.pos.z>=space.glass-1.35)assert.equal(s.push,0);
-    });
-    g.hold(2);
-    assert.ok(g.s.pos.z>space.glass && g.s.push===0);
+    assert.deepEqual(g.s.launch,eye);
+    assert.deepEqual(g.s.struck.center,gate);
+    g.move(0,0,.43,1.6);g.hold(2);
+    assert.ok(g.s.pos.z>space.glass);
   }
-  assert.deepEqual(space.eye,eye);
+});
+
+test('one continuous sideways stroke takes the straight at full depth without pumping the palm',()=>{
+  for(const hz of [72,90]){
+    const g=circuitPilot(0,0,hz);
+    g.take();g.take();
+    const first=g.s.hoop;
+    assert.ok(first.line && !first.quick && g.s.visible===3);
+    const entry=new Vector3(-.255,.025,.10);
+    for(let i=0;i<4*hz && g.s.hoop===first;i++){
+      g.palm.lerp(entry,.042);
+      g.tick();
+    }
+    assert.equal(g.s.struck,first);
+    const y=g.palm.y,z=g.palm.z;
+    let hits=0;
+    for(let i=0;i<3*hz && g.s.hoop.quick;i++){
+      g.palm.x+=.205/hz;
+      g.tick();
+      if(g.s.events.includes('ring')){
+        hits++;
+        assert.equal(g.r.reward,.2);
+        assert.equal(g.s.struck.center.z,first.center.z);
+        assert.equal(g.s.struck.center.y,first.center.y);
+      }
+    }
+    assert.equal(hits,3);
+    assert.equal(g.palm.y,y);assert.equal(g.palm.z,z);
+    assert.equal(g.s.hoop.line,false);
+  }
+});
+
+test('wall dimensions determine the horizontal and vertical runs, the scan determines the return',()=>{
+  const counts=new Set(),v=new Vector3();
+  for(const [width,height,z] of [[.6,.4,.65],[1.1,.66,.8],[2.8,1.8,1.4]]){
+    const path=course(0),space=airspace(width,height,-.018,path);
+    space.place(0,.22,z,roomForRace);
+    counts.add(path.total);
+    let lifts=0,dives=0,landmarks=0,checkpoints=0;
+    for(let i=0;i<path.total;i++){
+      const [q,next]=space.gates;
+      if(q.entry)checkpoints++;
+      if(q.landmark)landmarks++;
+      if(q.line && next.quick){
+        assert.equal(q.center.z,next.center.z);
+        assert.ok(q.center.x===next.center.x || q.center.y===next.center.y);
+        if(next.center.y>q.center.y)lifts++;
+        if(next.center.y<q.center.y)dives++;
+        assert.ok(arc(q,next,.25,v).distanceTo(q.center.clone().lerp(next.center,.25))<1e-7);
+        const step=next.center.clone().sub(q.center).multiplyScalar(.1);
+        assert.ok(passes(next.center.clone().sub(step),next.center.clone().add(step),next));
+      }
+      space.advance();
+    }
+    assert.equal(landmarks,4);
+    assert.equal(checkpoints,4);
+    if(height>1)assert.ok(lifts>=2 && dives>=2);
+  }
+  assert.equal(counts.size,3);
+});
+
+test('a low scanned turn keeps hand reach and skips a floor lane blocked by furniture',()=>{
+  const block={min:new Vector3(-2.4,-1.3,.6),max:new Vector3(2.4,-.50,2.3)};
+  for(const [scanned,blocked] of [[true,false],[false,false],[true,true]]){
+    const path=course(0),space=airspace(1.1,.66,-.018,path);
+    space.place(0,.22,.8,{...roomForRace,scanned,obstacles:blocked?[block]:[]});
+    const p=new Vector3();
+    let low=Infinity;
+    for(let i=0;i<path.legs[0].count;i++){
+      const q=space.gates[0];
+      if(q.room){
+        low=Math.min(low,q.center.y);
+        assert.ok(q.center.y-q.radius*rim>roomForRace.floorY+.12);
+        assert.ok(q.pilot.y>-.45);
+        assert.ok(space.toWorld(q.pilot,p).distanceTo(q.center)<1e-7);
+      }
+      space.advance();
+    }
+    assert.ok(Number.isFinite(low));
+    assert.equal(low<-.5,scanned && !blocked);
+  }
 });
 
 test('the sky sweeps leave a stereo gap between targets and the ruby takes a shorter line',()=>{
@@ -1491,17 +1559,14 @@ test('the sky sweeps leave a stereo gap between targets and the ruby takes a sho
   let shortcuts=0;
   for(const [width,height,z] of [[.6,.4,.6],[1.1,.66,.8],[2.8,1.8,1.2]]){
     for(let seed=0;seed<routes;seed++){
-      const space=airspace(width,height,-.018,course(seed));
+      const path=course(seed),space=airspace(width,height,-.018,path);
       space.place(0,.22,z,blocked);
       let deepest=0;
-      for(let i=0;i<stride*4;i++){
+      for(let i=0;i<path.total;i++){
         const [gate,next]=space.gates;
         assert.ok(space.toWorld(gate.pilot,p).distanceTo(gate.center)<1e-6);
-        if(!gate.entry)for(const push of [0,.5,1]){
-          const view={push,glass:space.glass,directionOfTravel:space.directionOfTravel};
-          assert.ok(separate(gate,next,space.eye,view),'crowded pair '+seed+'/'+i+' push '+push);
-        }
-        if(i%stride===0 && i>0)assert.ok(gate.center.z< -1.9 && next.center.z<gate.center.z-.35);
+        if(!gate.entry)assert.ok(separate(gate,next,space.eye),'crowded pair '+seed+'/'+i);
+        if(i && path(i-1).entry)assert.ok(gate.center.z< -1.9 && next.center.z<gate.center.z-.35);
         if(space.cut){
           const cut=space.cut;
           shortcuts++;
@@ -1553,9 +1618,10 @@ test('Sprint keeps fastest raw splits through slower two and one star retries',(
     const g=circuitPilot(1,0,72,first.storage);
     g.take();
     g.wait((rating===2?g.r.three:g.r.two)-best+.5);
-    for(let i=1;i<=5;i++)g.take();
-    assert.ok(g.r.delta>0);
-    for(let i=6;i<13;i++)g.take();
+    for(let i=1;i<=g.s.goal;i++){
+      g.take();
+      if(g.r.splits.length===1)assert.ok(g.r.delta>0);
+    }
     assert.equal(g.r.stars,rating);assert.equal(g.r.best,best);assert.equal(g.r.newBest,false);
   }
   const other=circuitPilot(1,0,72,first.storage);
@@ -1564,7 +1630,7 @@ test('Sprint keeps fastest raw splits through slower two and one star retries',(
 });
 
 test('ruby inside line replaces just one gate, late scan blocks a whole bank and retires the record',()=>{
-  const g=circuitPilot(1,0,90);
+  const g=circuitPilot(1,1,90);
   g.take();g.take();g.take();
   const normal=g.s.hoop;
   g.take(true);
@@ -1572,7 +1638,7 @@ test('ruby inside line replaces just one gate, late scan blocks a whole bank and
   assert.equal(normal.hit,-10);assert.equal(g.s.hoop.index,4);
   g.scan({...roomForRace,x0:-.68,x1:.68});g.tick();
   assert.ok(g.r.changed);
-  for(let i=4;i<13;i++){
+  for(let i=4;i<=g.s.goal;i++){
     assert.ok(!g.s.hoop.room);
     g.take();
   }
@@ -1604,14 +1670,14 @@ test('numbered routes repeat, fit a whole clear shoulder and use the sky when bo
   const left={min:new Vector3(-2,-1,0),max:new Vector3(-.46,1.1,3)};
   for(let seed=0;seed<routes;seed++){
     const path=course(seed),again=course(seed);
-    const rows=Array.from({length:4*stride},(_,i)=>path(i));
+    const rows=Array.from({length:path.total},(_,i)=>path(i));
     assert.deepEqual(rows,rows.map((_,i)=>again(i)));
     layouts.add(JSON.stringify(rows));
     for(const obstacles of [[right],[left],[left,right]]){
       const space=airspace(.6,.4,-.018,path);
       space.place(0,.22,.8,{...roomForRace,obstacles});
-      for(const row of rows){
-        const q=space.gates[0];
+      for(let i=0;i<path.total;i++){
+        const q=space.gates[0],row=path(i);
         if(row.wing!==undefined){
           assert.equal(q.room,obstacles.length===1);
           if(q.room){
@@ -1630,13 +1696,13 @@ test('compact scans keep a three or two ring shoulder and a connected return on 
   const mirror={...roomForRace,x0:-.97,x1:.55,z1:.79};
   for(const [count,area] of [[3,{...roomForRace,x0:-1.1,x1:1.1,z1:1.1}],[2,mirror]]){
     for(let seed=0;seed<routes;seed++){
-      const space=airspace(1.1,.66,-.018,course(seed));
+      const path=course(seed),space=airspace(1.1,.66,-.018,path);
       space.place(0,.22,.8,area);
       space.wings.lock(4);
       const v=new Vector3();
-      for(let i=0;i<stride*4;i++){
-        const [gate,next]=space.gates,slot=i%stride;
-        assert.equal(gate.room,slot>=6 && slot<6+count);
+      for(let i=0;i<path.total;i++){
+        const [gate,next]=space.gates;
+        assert.equal(gate.room,path(i).wing!==undefined);
         if(gate.room){
           if(count===2)assert.ok(gate.center.x<0);
           assert.ok(gate.radius>=.16 && gate.center.distanceTo(space.eye)>clearance+gate.radius*rim);
@@ -1647,16 +1713,15 @@ test('compact scans keep a three or two ring shoulder and a connected return on 
           assert.equal(v.z,space.glass);
           assert.ok(Math.abs(v.x)<.55 && Math.abs(v.y)<.33);
         }
-        if(slot>=6+count && !gate.entry)assert.ok(separate(gate,next,space.eye));
+        if(path(i).home)assert.ok(separate(gate,next,space.eye));
         space.advance();
       }
     }
     const g=circuitPilot(1);
     g.scan(area);
-    for(let i=0;i<stride;i++){
-      g.take();
-      if(g.s.struck.room)assert.equal(g.s.push,0);
-    }
+    let hits=0;
+    for(let i=0;i<=g.s.goal;i++){g.take();if(g.s.struck.room)hits++;}
+    assert.equal(hits,count);
     assert.equal(g.r.phase,'win');
   }
 });
@@ -1665,7 +1730,7 @@ test('a late scan can shorten a locked shoulder without moving the sky approach'
   const space=airspace(1.1,.66,-.018,course(0));
   space.place(0,.22,.8,roomForRace);
   space.wings.lock(4);
-  for(let i=0;i<5;i++)space.advance();
+  while(!space.gates[1].room)space.advance();
   const approach=space.gates[0].center.clone();
   assert.equal(space.wings.count(0),5);
   space.fit(.8,{...roomForRace,x0:-.97,x1:.97,z1:.79});
@@ -1680,24 +1745,29 @@ test('Grand Circuit pays for crossings, with a clear opening bank and a later ru
   g.take();
   assert.equal(g.r.reward,0);
   const start=g.r.left+g.r.raw;
-  for(let i=1;i<=11;i++){
-    assert.ok(g.s.visible<=2);
+  let credits=0,quick=0;
+  for(let i=1;i<g.s.goal;i++){
+    assert.ok(g.s.visible<=(g.s.hoop.line?3:2));
     assert.equal(g.s.cut,null);
     g.take();
-    assert.equal(g.r.reward,1);
+    assert.equal(g.r.reward,g.s.struck.quick?.2:1);
+    credits+=g.r.reward;
+    if(g.s.struck.quick)quick++;
   }
+  assert.ok(quick>=2);
   g.take();
-  assert.equal(g.r.reward,12);
-  assert.ok(Math.abs(g.r.left-(start-g.r.raw+11+12))<.0001);
+  assert.equal(g.r.reward,g.r.checkpoint);
+  assert.ok(Math.abs(g.r.left-(start-g.r.raw+credits+g.r.checkpoint))<.0001);
   const bank=g.r.left;
   g.stream();
   assert.equal(g.r.bonus,3);
   assert.ok(Math.abs(g.r.left-bank-3)<.0001);
   g.take();g.take();g.take();
   assert.ok(g.s.cut);
+  const index=g.s.hoop.index;
   g.take(true);
   assert.equal(g.r.reward,2);
-  assert.equal(g.s.hoop.index,17);
+  assert.equal(g.s.hoop.index,index+1);
   g.wait(1);
   assert.equal(g.r.chain,0);
 });
@@ -1715,7 +1785,7 @@ test('Grand Circuit medals count saved seconds, records keep elapsed time and ex
     assert.equal(r.reward,1);
     r.left=left+.01;r.raw=110;
     race.advance(s,.01);
-    race.hit(s,{index:51,entry:true});
+    race.hit(s,{index:path.total-1,entry:true,leg:3});
     return r;
   }
   for(const [left,stars] of [[0,0],[.01,1],[17.99,1],[18,2],[41.99,2],[42,3]]){
@@ -1729,13 +1799,13 @@ test('Grand Circuit medals count saved seconds, records keep elapsed time and ex
 test('room banks carry the sky exit towards the fitted shoulder without successive reversals',()=>{
   for(const area of [roomForRace,{...roomForRace,x1:.68},{...roomForRace,x0:-.68}]){
     for(let seed=0;seed<routes;seed++){
-      const space=airspace(1.1,.66,-.018,course(seed));
+      const path=course(seed),space=airspace(1.1,.66,-.018,path);
       space.place(0,.22,.8,area);
       const incoming=new Vector3(),outgoing=new Vector3(),last=new Vector3();
-      for(let i=0;i<stride*4;i++){
+      for(let i=0;i<path.total;i++){
         const [q,next]=space.gates;
-        if(i%stride===5 && next.room)assert.equal(Math.sign(q.center.x),Math.sign(next.center.x));
-        if(i%stride>0 && !q.entry){
+        if(!q.room && next.room)assert.equal(Math.sign(q.center.x),Math.sign(next.center.x));
+        if(i && !path(i-1).entry && !q.entry){
           incoming.subVectors(q.pilot,last);outgoing.subVectors(next.pilot,q.pilot);
           assert.ok(incoming.angleTo(outgoing)<Math.PI*.60,'sharp reversal '+seed+'/'+i);
         }

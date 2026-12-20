@@ -100,6 +100,8 @@ export function streamRow(i){
 // A + 2*mB. Share a tangent across each join, including portal turns.
 // Its direction is also the scoring plane's normal.
 export function arc(a,b,u,out){
+  // The metal tilts to show its face. Keep the flight line straight.
+  if(a.line && b.quick)return out.lerpVectors(a.center,b.center,u);
   // A direct diagonal to the shoulder can cut through the wall.
   // Both halves meet at the same point and tangent inside the pane.
   if(a.room!==b.room && (a.room || b.room)){
@@ -120,15 +122,15 @@ function segment(a,b,u,out){
 // The first gate is shared only on launch. Entries from a tunnel keep
 // flying into the new sky, including when Free Flight wraps the deck.
 export const worlds=['Kite Orchard','Rainbell Gorge','Sunset Kilns','Aurora Sound'];
-export const stride=milestone+1;
 export const routes=16;
 export const flightPace=.75;
+export const lineSeconds=.2;
 export const exitDistance=1.38;
 const opening={x:0,y:0,z:-.30,radius:.136};
 // A single bank has a low entry, two climbing gates, a crest and a
 // descending exit. Sample it in steering space first. The last two
 // gates already carry the hand out towards the chosen shoulder.
-const orchard=[[-.724,-.59],[-.61,.43],[.02,.66],[.66,.43],[.64,-.63]];
+const orchard=[[-.724,-.59],[-.61,.43],[.02,.66],[.66,.43],[.64,-.585]];
 const gorge=[[-.69,-.64],[-.59,.49],[.035,.66],[.69,.41],[.57,-.64]];
 const kilns=[[-.70,-.59],[-.67,.44],[-.05,.66],[.59,.43],[.68,-.62]];
 const sound=[[-.68,-.66],[-.58,.48],[.04,.65],[.68,.43],[.61,-.64]];
@@ -146,36 +148,81 @@ export const shortReturns={
   2:[[.60,.64,-.295],[-.08,.65,-.48],[-.77,.29,-.56],[-.57,-.68,-.59]],
   3:[[.28,.64,-.31],[-.77,.29,-.55],[-.57,-.68,-.59]],
 };
+// The deck contains landmarks and turns. A straight is sampled to fit
+// the available projected span. Its gates share depth, so a single
+// sideways stroke (or lift) crosses every plane without steering in Z.
 export function course(seed=0){
-  const deck=[];
+  const deck=[],legs=[];
   let first;
   function route(i){return i===0?opening:i===1?first:deck[i%deck.length];}
   route.seed=seed;
+  route.legs=legs;
   route.world=lap=>(seed+lap)%4;
   for(let leg=0;leg<4;leg++){
-    const sky=route.world(leg), variation=seed?(seed*5+leg*3)%16:0;
+    const sky=route.world(leg),variation=seed?(seed*5+leg*3)%16:0;
     const side=(sky%2?-1:1)*(variation&8?-1:1);
     const lift=(sky===1 || sky===2?-1:1)*(variation&1?-1:1);
     const figure=(lift<0?1:0)+(variation&4?2:0);
+    legs.push({sky,variation,side,lift,figure});
+  }
+  function build(leg,line,room){
+    const info=legs[leg],{sky,variation,side,lift,figure}=info;
+    info.first=deck.length;
+    info.line=line;
+    info.room=room;
     const depths=leg?returnDepth:diveDepth;
     deck.push({x:.13*side,y:-.69*lift,z:-.84,radius:.127,bank:leg,side});
-    sweeps[sky].forEach(([x,y],j)=>{
+    const across=sky%2===0;
+    const from=across?1:0,to=across?3:1;
+    for(let j=0;j<sweeps[sky].length;j++){
+      if(line && j===from){
+        for(let k=0;k<line;k++){
+          const u=2*k/(line-1)-1;
+          deck.push({x:(across?.77*u:-.58)*side,y:(across?.44:.68*u)*lift,
+            z:across && leg?-.91:-.97,radius:.104,
+            bank:leg,side,line:true,quick:k>0,landmark:across && k===Math.floor(line/2)});
+        }
+        if(!leg && !j)first=deck[1];
+        j=to;
+        continue;
+      }
+      const [x,y]=sweeps[sky][j];
       const offset=(variation&2) && j>0 && j<4 && depths[j]>-.97 ? .052 : 0;
       const row={x:x*side,y:y*lift,z:depths[j]+offset,radius:.116,
-        bank:leg,side,cut:j===2};
+        bank:leg,side,cut:j===2,landmark:j===2};
       if(!j){
-        if(!leg)first={...row};
-        row.x=-.55*side;
+        if(!leg)first={...row,z:line?(line===3?-.82:-.69):row.z};
+        row.x=(line?-.64:-.55)*side;
         row.z=returnDepth[0];
       }
       deck.push(row);
-    });
-    skyBank.forEach(([x,y,z],wing)=>deck.push({
-      x:x*side,y:y*lift,z,radius:.116,wing,side,leg,figure,
-    }));
-    // Leave the room on the same side as the bank. One last, long
-    // diagonal drops into the central checkpoint.
-    deck.push({x:.66*side,y:.61*lift,z:-.49,radius:.124,bank:leg,side,home:true,figure},inlet);
+    }
+    deck.at(-1).split=true;
+    // No empty slots to fill when only a pair fits. Keep a complete
+    // second sky curve when the scan rules out both shoulders.
+    const n=room || skyBank.length;
+    for(let wing=0;wing<n;wing++){
+      const [x,y,z]=skyBank[wing];
+      deck.push({x:x*side,y:y*lift,z,radius:.116,wing,side,leg,figure,split:wing===n-1});
+    }
+    deck.push({x:.66*side,y:.61*lift,z:-.49,radius:.124,bank:leg,side,home:true,figure});
+    info.count=deck.length-info.first;
+    deck.push({...inlet,leg});
   }
+  // Fit once per change of layout before the first crossing. Once the
+  // clock starts, a late scan can move a lane but cannot renumber it.
+  route.fit=(horizontal,vertical,wings)=>{
+    let changed=false;
+    for(let i=0;i<legs.length;i++){
+      const info=legs[i],n=info.sky%2?vertical:horizontal;
+      const line=n>=3?n:0,room=wings?.count(i)??0;
+      if(!changed && info.line===line && info.room===room)continue;
+      if(!changed)deck.length=info.first??0;
+      changed=true;
+      build(i,line,room);
+    }
+    route.total=deck.length;
+  };
+  route.fit(0,0);
   return route;
 }

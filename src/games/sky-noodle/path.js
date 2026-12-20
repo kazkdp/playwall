@@ -1,4 +1,3 @@
-import { projectSky } from './vista.js';
 import {
   BufferGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, Mesh, ShaderMaterial, Vector3,
 } from '@iwsdk/core';
@@ -27,14 +26,13 @@ export function path(parent,uniforms){
     side:DoubleSide,forceSinglePass:true,
     vertexShader:`
       uniform mat4 toStage;
-      ${projectSky}
       attribute vec3 lane;
       varying vec3 point,eye,brush;
       void main(){
         brush=lane;
         point=(toStage*modelMatrix*vec4(position,1.)).xyz;
         eye=(toStage*vec4(cameraPosition,1.)).xyz;
-        gl_Position=projectSky(point,modelViewMatrix*vec4(position,1.),skyOffset(point.z));
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
     fragmentShader:`
       ${pane}
@@ -107,7 +105,7 @@ export function path(parent,uniforms){
       xyz.needsUpdate=true;
       return;
     }
-    bolt.value=s.bolt;unroll.value=s.unroll;
+    bolt.value=s.bolt;unroll.value=s.hoop.line?1:s.unroll;
     const start=s.bolt<1?0:steps*6;
     const end=s.visible;
     geometry.setDrawRange(start,steps*6*end-start);

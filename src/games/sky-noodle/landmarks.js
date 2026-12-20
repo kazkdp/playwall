@@ -162,11 +162,10 @@ export function landmarks(parent,uniforms,windowTest){
     if(s.rush.active || s.run.phase==='ready')start=Infinity;
     wake.value=Math.max(-1,s.time-start);
     for(let i=0;i<4;i++)places[i].visible=i===s.sky && !s.rush.active;
-    // Keep even the nearest branches behind the deep bank and follow-through.
+    // Keep every branch behind the six-metre turn, even at full reach.
     const m=places[s.sky],d=9,glass=uniforms.aperture.value.z;
     const k=d/(s.launch.z-glass), a=uniforms.aperture.value;
-    m.position.set(-k*s.launch.x,-k*s.launch.y,glass-d)
-      .addScaledVector(uniforms.directionOfTravel.value,s.push);
+    m.position.set(-k*s.launch.x,-k*s.launch.y,glass-d);
     m.scale.set((1+k)*a.x,(1+k)*a.y,.78);
   };
 }

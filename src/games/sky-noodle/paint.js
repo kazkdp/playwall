@@ -1,4 +1,3 @@
-import { projectSky } from './vista.js';
 import { BufferGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, Mesh, ShaderMaterial, Vector3 } from '@iwsdk/core';
 import { pane } from './sculpt.js';
 
@@ -20,14 +19,13 @@ export function brush(parent,uniforms) {
     transparent:true,depthWrite:false,uniforms,side:DoubleSide,
     vertexShader:`
       uniform mat4 toStage;
-      ${projectSky}
       attribute vec3 ink;
       varying vec3 point,eye,brush;
       void main(){
         point=(toStage*modelMatrix*vec4(position,1.)).xyz;
         eye=(toStage*vec4(cameraPosition,1.)).xyz;
         brush=ink;
-        gl_Position=projectSky(point,modelViewMatrix*vec4(position,1.),skyOffset(point.z));
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
     fragmentShader:`
       ${pane}

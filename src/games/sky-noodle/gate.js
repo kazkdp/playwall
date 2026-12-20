@@ -1,4 +1,3 @@
-import { projectSky } from './vista.js';
 import {
   BufferGeometry, DoubleSide, DynamicDrawUsage, Float32BufferAttribute, InstancedBufferAttribute,
   InstancedBufferGeometry, Mesh, ShaderMaterial, Vector3,
@@ -88,7 +87,6 @@ const common=`
 const vertexShader=`
   ${common}
   uniform mat4 toStage;
-  ${projectSky}
   attribute vec4 centre,axis,action,flight;
   varying vec3 point,eye;
   #ifndef HALO
@@ -138,7 +136,7 @@ const vertexShader=`
     point=(toStage*modelMatrix*vec4(p,1.)).xyz;
     eye=(toStage*vec4(cameraPosition,1.)).xyz;
     signal=action;
-    gl_Position=projectSky(point,modelViewMatrix*vec4(p,1.),skyOffset(centre.z));
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
   }`;
 
 const finish=`
@@ -260,7 +258,6 @@ function membrane(parent,uniforms){
     uniforms:skin,side:DoubleSide,forceSinglePass:true,depthWrite:false,transparent:true,
     vertexShader:`
       uniform mat4 toStage;
-      ${projectSky}
       uniform vec3 centre,axis,right,up,uNose;
       uniform float radius,tension;
       varying vec3 point,eye,film;
@@ -273,7 +270,7 @@ function membrane(parent,uniforms){
         film=vec3(position.xy,strain*abs(tension));
         point=(toStage*modelMatrix*vec4(p,1.)).xyz;
         eye=(toStage*vec4(cameraPosition,1.)).xyz;
-        gl_Position=projectSky(point,modelViewMatrix*vec4(p,1.),skyOffset(centre.z));
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:`
       ${pane}
@@ -354,15 +351,20 @@ export function gate(parent,uniforms,capacity) {
       }
       solids.instanceCount=count-Math.max(0,s.rush.visible-2);
     }else{
-      const q=s.hoop, lit=s.bolt===1 || !!s.cut;
+      const q=s.hoop, lit=q.line || s.bolt===1 || !!s.cut;
       if(s.cut)write(count++,s.cut,1,0,-1,1,0);
       write(count++,q,+lit,lit?Math.max(s.approach,s.arrival,hint):0,-1,
         side(s.pos,q)>0?-1:1,s.pop);
       const next=s.gates[1];
       if(lit && s.visible>1)write(count++,next,0,0,-1,side(s.pos,next)>0?-1:1,0);
+      // Show the row before the player banks into it. Every preview
+      // has already passed the same two-eye clearance test.
+      if(q.line && s.visible>2){
+        const far=s.gates[2];
+        write(count++,far,0,0,-1,side(s.pos,far)>0?-1:1,0);
+      }
       solids.instanceCount=count;
-      // Never show an AR destination through the mouth of the tunnel.
-      if(s.visible>1){
+      if(!q.line && s.visible>1){
         if(!lit)write(count++,next,-1,1,-1,1,0);
         else if(s.visible>2)write(count++,s.gates[2],-1,ease((s.unroll-.72)/.28),-1,1,0);
       }

@@ -1,9 +1,8 @@
 import { Vector3 } from '@iwsdk/core';
 
-import { shortReturns, rowAt, streamRow, stride, flightPace, exitDistance } from './circuit.js';
-import { allowance, inView } from './vista.js';
+import { shortReturns, rowAt, streamRow, lineSeconds, flightPace, exitDistance } from './circuit.js';
 import { clearance } from './room.js';
-import { plannedWings, roomWings, sideways, roomDepth } from './wings.js';
+import { plannedWings, roomWings, sideways, roomDepth, spread } from './wings.js';
 
 export const start=new Vector3();
 // The waist of the flared inner wall is the scoring circle, at z=0.
@@ -36,30 +35,27 @@ const skySlope=slope/(1+easeDepth*(skyJoin-bend))**2;
 // Keep the same pilot reach. The crest at .97 is now six stage metres
 // from the glass. Leave a little room to follow through the ring.
 const reach=.97-skyJoin, skyCurve=(6-skyStart-reach*skySlope)/(reach*reach);
-const tipSlope=skySlope+2*skyCurve*reach;
+const tipSlope=skySlope+2*skyCurve*reach, taper=14;
 function skyDepth(z){
-  // Ease the last seven centimetres of spare pilot reach. A full push
-  // can cross the crest without overshooting it by another 1.67 m.
-  if(z>.97)return 6+Math.log1p(3*tipSlope*(z-.97))/3;
+  // Leave 22 cm of follow-through beyond the crest. Holding a full
+  // push should still let Pip bank across the next opening.
+  if(z>.97)return 6+Math.log1p(taper*tipSlope*(z-.97))/taper;
   const x=z-skyJoin;
   return x<=0?stretch(z):skyStart+x*(skySlope+skyCurve*x);
 }
 function skyTravel(z){
-  if(z>6)return .97+Math.expm1(3*(z-6))/(3*tipSlope);
+  if(z>6)return .97+Math.expm1(taper*(z-6))/(taper*tipSlope);
   const y=z-skyStart;
   return y<=0?unstretch(z):skyJoin+2*y/(skySlope+Math.sqrt(skySlope**2+4*skyCurve*y));
 }
 
 // Compare the angular discs in each eye, including the metal rim. Depth
 // separation alone can put a shortcut right inside the gold opening.
-const aView=new Vector3(),bView=new Vector3();
-export function separate(a,b,eye,view){
-  inView(a.center,view,aView);
-  inView(b.center,view,bView);
+export function separate(a,b,eye){
   for(let side=-1;side<=1;side+=2){
     const x=eye.x+.034*side;
-    const ax=aView.x-x,ay=aView.y-eye.y,az=aView.z-eye.z;
-    const bx=bView.x-x,by=bView.y-eye.y,bz=bView.z-eye.z;
+    const ax=a.center.x-x,ay=a.center.y-eye.y,az=a.center.z-eye.z;
+    const bx=b.center.x-x,by=b.center.y-eye.y,bz=b.center.z-eye.z;
     const da=Math.hypot(ax,ay,az),db=Math.hypot(bx,by,bz);
     const ra=1.17*a.radius,rb=1.17*b.radius;
     if(da<=ra || db<=rb)return false;
@@ -71,10 +67,10 @@ export function separate(a,b,eye,view){
 
 // Previews and the ribbon end together. Keep the first target live
 // even if a lean lines it up with one of the later openings.
-export function visibleGates(gates,count,eye,cut,view){
+export function visibleGates(gates,count,eye,cut){
   for(let i=1;i<count;i++){
-    if(cut && !separate(gates[i],cut,eye,view))return i;
-    for(let j=0;j<i;j++)if(!separate(gates[i],gates[j],eye,view))return i;
+    if(cut && !separate(gates[i],cut,eye))return i;
+    for(let j=0;j<i;j++)if(!separate(gates[i],gates[j],eye))return i;
   }
   return count;
 }
@@ -156,23 +152,29 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
     if(z>roomTurn)return 2*turn-unstretch(2*roomTurn-z);
     return z<0?-unstretch(-z):unstretch(z);
   }
-  // Reserve the full forward view in the aperture. This depends only
-  // on depth, never on the moving view or on the player's current pose.
-  function framing(z){return route.world?z+allowance(-z):z;}
+  // Beyond a shoulder, use the same reversible reach as the outer
+  // bank below waist height. A floor pass must not require dropping
+  // the palm into the rest gesture. Leave the pane and sky untouched.
+  function downward(x,y,z,inverse){
+    if(!route.world || y>=-.22 || z<=.20)return y;
+    const u=clamp(Math.min((z-.20)/.33,(Math.abs(x)-.30)/.38),0,1);
+    return -.22-spread(-y-.22,5*u*u*(3-2*u),inverse);
+  }
   function toWorld(p,out) {
     const z=expand(p.z), distance=eye.z-glass;
-    const d=perspective(z,distance), k=framing(d)/distance;
+    const d=perspective(z,distance), k=d/distance;
     let x=z>0?project(p.x,w,k):p.x*(1-k)*fan(z,spanX);
     if(wings && z>.025)x=sideways(x,z,false);
     const y=z>0?project(p.y,h,k):p.y*(1-k)*fan(z,spanY);
-    return out.set(x+slope.x*d,y+slope.y*d,glass+z);
+    x+=slope.x*d;
+    return out.set(x,downward(x,y,z,false)+slope.y*d,glass+z);
   }
   function toPilot(p,out) {
     const z=p.z-glass, distance=eye.z-glass;
-    const d=perspective(z,distance), k=framing(d)/distance;
+    const d=perspective(z,distance), k=d/distance;
     let x=p.x-slope.x*d;
     if(wings && z>.025)x=sideways(x,z,true);
-    const y=p.y-slope.y*d;
+    const y=downward(p.x,p.y-slope.y*d,z,true);
     return out.set(z>0?unproject(x,w,k):x/((1-k)*fan(z,spanX)),
       z>0?unproject(y,h,k):y/((1-k)*fan(z,spanY)),pilotDepth(z));
   }
@@ -186,7 +188,7 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
         // Use the remaining sky slots and the home gate for a single
         // curve back to the checkpoint after a short shoulder turn.
         const leg=row.leg??row.bank, count=wings.count(leg);
-        if(shortReturns[count]){
+        if(shortReturns[count] && route.legs[leg].room===5){
           const [x,y,z]=shortReturns[count][(row.wing??5)-count];
           return toWorld(work.set(wings.side(leg)*x*w,(row.figure%2?-1:1)*y*h,z),out);
         }
@@ -232,6 +234,11 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
     q.index=i;
     const c=locate(i,q.center),n=q.normal,row=route(i);
     q.entry=!!row.entry;
+    q.leg=row.leg;
+    q.line=!!row.line;
+    q.quick=!!row.quick;
+    q.landmark=!!row.landmark;
+    q.split=!!row.split;
     q.room=!!wings && c.z>glass;
     toPilot(c,q.pilot);
     if(i && route(i-1).entry)toWorld(work.set(0,0,pilotDepth(-exitDistance)),before);
@@ -281,7 +288,7 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
     q.right.crossVectors(vertical,n);
     if(q.right.lengthSq()<1e-8)q.right.set(1,0,0);
     q.right.normalize();q.up.crossVectors(n,q.right);
-    const dz=c.z-glass, factor=1-framing(dz)/(eye.z-glass);
+    const dz=c.z-glass, factor=1-dz/(eye.z-glass);
     const size=row.z>0?clamp(factor,.85,1):1+(i===0?1:.79)*(factor-1);
     q.radius=row.radius*scale*size*fan(dz,skyScale);
     q.depth=halfDepth;
@@ -298,20 +305,11 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
       q.radius=Math.min(q.radius,Math.max(.005,reach)/span);
     }
   }
-  // A shortcut selected with the view at rest must still fit while
-  // the bank moves towards the viewer. Leans are checked live.
-  const preview={directionOfTravel:slope,glass,push:0};
-  function clearCut(){
-    for(let i=0;i<=4;i++){
-      preview.push=i*.25;
-      if(!separate(ruby,gates[0],eye,preview) || !separate(ruby,gates[1],eye,preview))return false;
-    }
-    return true;
-  }
   function shortcut(){
     if(!route(head).cut)return;
     locate(head-1,before);locate(head+1,after);
     ruby.index=head;
+    ruby.landmark=gates[0].landmark;
     // The optional inside line cuts across the bend, with its own
     // clear lane on the opposite side of the projected horizon.
     ruby.center.lerpVectors(before,after,.5);
@@ -324,7 +322,7 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
     for(let j=0;j<=11;j++){
       work.y=-sign*j*.035*h;
       toWorld(work,ruby.center);
-      if(!clearCut())continue;
+      if(!separate(ruby,gates[0],eye) || !separate(ruby,gates[1],eye))continue;
       if(before.distanceTo(ruby.center)+ruby.center.distanceTo(after)>=
         before.distanceTo(gates[0].center)+gates[0].center.distanceTo(after))return;
       ruby.available=true;
@@ -350,6 +348,11 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
     position(fresh,head+2);
     shortcut();
   }
+  function fitDeck(){
+    // Leave space between projected rims, including oblique views.
+    const pitch=.238*scale*skyScale+.005;
+    route.fit(1+Math.floor(1.54*w*spanX/pitch),1+Math.floor(1.36*h*spanY/pitch),wings);
+  }
   function place(x,y,z,area){
     bounds=area;
     eye.set(x,y,Math.max(.43,z));
@@ -361,11 +364,12 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
       spanY=clamp(height*.41/h,1,limit);
       skyScale=Math.sqrt(Math.min(spanX,spanY));
     }
-    slope.set(clamp(x/distance,-.52,.52),clamp(y/distance,-.75,.75),1);
+    slope.set(clamp(x/distance,-.52,.52),clamp(y/distance,-.75,.75),0);
     extent=near=clamp(distance-.38,.09,.63);
     roomTurn=Math.max(.42,extent*.88+.007);
     turn=unstretch(roomTurn);
     wings?.fit(eye,area);
+    if(route.world)fitDeck();
     update();
   }
   function fit(eyeZ,area,eyeX=eye.x,eyeY=eye.y){
@@ -377,7 +381,10 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
     const moved=wings && Math.abs(eyeX-wings.anchor.x)>.12;
     if(next===near && area===bounds && eyeZ>=viewerZ && !moved)return false;
     if(moved)wings.anchor.set(eyeX,eyeY,eyeZ);
-    if(wings && (moved || area!==bounds))wings.fit(wings.anchor,area);
+    if(wings && (moved || area!==bounds)){
+      wings.fit(wings.anchor,area);
+      if(route.world && !head && !wings.locked)fitDeck();
+    }
     if(eyeZ<viewerZ || next!==near)viewerZ=eyeZ-.008;
     const q=gates[0],c=q.center,n=q.normal;
     const x=c.x,y=c.y,z=c.z,nx=n.x,ny=n.y,nz=n.z;
@@ -394,42 +401,43 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
     wings?.lock?.(false);
     place(x,y,z,area);
   }
-  // Estimate difficulty from the fitted command path and actual room
-  // depth speed limit. Do not use virtual world metres as hand travel.
+  // Fit the clock to both hand travel and the distance Pip covers
+  // under the speed cap. Remove the fitted line's available credits
+  // from the starting allowance so extra easy gates cannot farm time.
   function measure(legs){
     const sectors=[],p=new Vector3(),prev=new Vector3(),last=new Vector3();
-    const incoming=new Vector3(),step=new Vector3();
-    let key='sky6/',reference=0;
+    let key='still/',reference=0;
     for(let leg=0;leg<legs;leg++){
-      let travel=0,depth=0,bends=0;
+      let travel=0,depth=0,sky=0,credits=0;
       if(leg){
         prev.set(0,0,pilotDepth(-exitDistance));
         toWorld(prev,last);
       }
-      for(let i=0;i<stride;i++){
-        locate(leg*stride+i,p);
+      const {first,count,line}=route.legs[leg];
+      key+=line+'-';
+      for(let i=0;i<=count;i++){
+        locate(first+i,p);
         toPilot(p,work);
         if(i || leg){
-          step.subVectors(work,prev);
-          if(i>1)bends+=step.angleTo(incoming);
-          incoming.copy(step);
-          travel+=step.length();
+          const row=route(first+i);
+          if(!row.entry)credits+=row.quick?lineSeconds:1;
+          if(p.z<glass && last.z<glass)sky+=p.distanceTo(last);
+          travel+=work.distanceTo(prev);
           depth+=Math.abs(Math.max(glass,p.z)-Math.max(glass,last.z));
         }
-        if(i===6)key+=p.z<=glass?'S':(p.x>0?'R':'L')+wings.count(leg);
+        if(route(first+i).wing===0)key+=p.z<=glass?'S':(p.x>0?'R':'L')+wings.count(leg);
         last.copy(p);prev.copy(work);
       }
-      // Fit across four wall/eye setups and five room shapes at the
-      // current 0.75 pace. Predict active seconds from pilot metres and
-      // radians turned. A compact bank can be harder than a long glide.
-      reference+=3.25*travel+1.07*bends-15;
+      // Calibrated against 480 scripted flights at 0.75 pace.
+      const steps=count+Number(leg>0);
+      reference+=1.5*travel+.18*sky+.55*steps-1-credits;
       const cost=Math.round((travel*3.05+depth/1.95)/flightPace*2)/2;
       sectors.push(cost);
       key+=Math.round(travel*10)+'-'+Math.round(depth*10)+'.';
     }
     return {key,sectors,reference};
   }
-  return {gates,all,scale,glass,place,fit,advance,toWorld,toPilot,pilotDepth,eye,directionOfTravel:slope,
+  return {gates,all,scale,glass,place,fit,advance,toWorld,toPilot,pilotDepth,eye,
     measure,reset,wings,get skyScale(){return skyScale;},get cut(){return route(head).cut && ruby.available?ruby:null;}};
 
 }

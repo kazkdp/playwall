@@ -86,7 +86,7 @@ export function dashboard(parent,width,height,glass){
         text('Stream rings',808,99,32,blue);
       }else{
         text(s.hoop.entry?s.hoop.finish?'Finish':'Checkpoint':worlds[s.sky],480,47,45,cream,389);
-        text('World '+(r.leg+1)+' / '+r.legs+'    ·    '+(s.hoop.entry?12:s.count)+' / 12',480,96,33,blue,396);
+        text('World '+(r.leg+1)+' / '+r.legs+'    ·    '+(s.hoop.entry?s.goal:s.count)+' / '+s.goal,480,96,33,blue,396);
         const next=r.left<r.two?'2★  '+r.two+'s':'3★  '+r.three+'s';
         text(r.banked?next:r.raw.toFixed(1)+'s',803,49,48,cream,242);
         const sub=split?comparison:s.cut?'Ruby cut':r.changed?'Refitted':

@@ -1,5 +1,4 @@
 import { Vector3 } from '@iwsdk/core';
-import { stride } from './circuit.js';
 
 // Fractions of the usable width and depth, with height in metres from
 // eye level. The low outbound lane and high return share one shoulder.
@@ -38,7 +37,7 @@ function clear(a,b,boxes){
   return true;
 }
 
-function lane(sign,figure=0){
+function lane(sign,figure=0,low=false){
   const points=bank.map(()=>new Vector3());
   const lip=new Vector3();
   let count=0;
@@ -49,9 +48,21 @@ function lane(sign,figure=0){
     const ceiling=(area?.ceilY??1.2)-margin-(size===5?.32:-curve[0][1]);
     if(floor>ceiling)return false;
     const base=clamp(eye.y+lift,floor,ceiling);
+    // Use the lower part of a known room on the outside shoulder.
+    // A lifted retry takes the ordinary arc over furniture instead.
+    const dip=low && area?.scanned && !lift && size===5 && Number.isFinite(area.floorY);
+    // A close stance leaves less hand travel before the rest pose.
+    const drop=clamp(.44+3*(eye.z-.60),.44,.99);
+    const bottom=dip?Math.max(area.floorY+.40,eye.y-drop):base;
     for(let i=0;i<size;i++){
       const point=curve[i], p=points[i];
       p.set(sign*(inner+(outer-inner)*point[0]),base+flip*point[1],start+(depth-start)*point[2]);
+      if(dip && bottom<base-.40){
+        const j=figure%2?size-1-i:i;
+        if(j===0)p.y=base+.57*(bottom-base);
+        if(j===1)p.y=bottom;
+        if(j===2)p.y=base+.25*(bottom-base);
+      }
       if(i && p.distanceTo(points[i-1])<.37)return false;
       if(i && !clear(p,points[i-1],area?.obstacles))return false;
       if(i===0 || i===size-1){
@@ -112,10 +123,7 @@ function lane(sign,figure=0){
 // shoulder and let the caller exclude this attempt from records.
 export function plannedWings(w,h,glass,route){
   // Each leg owns its points even when two worlds share a figure.
-  const choices=figures.map((_,i)=>{
-    const {figure,side}=route(i*stride+6);
-    return [lane(side,figure),lane(-side,figure)];
-  });
+  const choices=route.legs.map(({side,figure,sky})=>[lane(side,figure,sky<2),lane(-side,figure,sky<2)]);
   const fits=[[5,.94],[5,.72],[3,.64],[2,.64]];
   const anchor=new Vector3(), plans=[],sides=[];
   let locked=false, revision=0;
@@ -147,6 +155,7 @@ export function plannedWings(w,h,glass,route){
     }
   }
   return {anchor,fit,lock:value=>{locked=value;revision=0;},
+    get locked(){return !!locked;},
     get revision(){return revision;},
     side:leg=>sides[leg],
     count:leg=>plans[leg]?.count??0,

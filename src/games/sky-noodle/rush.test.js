@@ -21,9 +21,10 @@ function pilot(hz,width=1.1,height=.66,eyeZ=.8,controller=false,area){
   tick();
   function enter(){
     const base=s.lap;
-    for(let i=0;i<=12;i++){
+    const goal=s.goal;
+    for(let i=0;i<=goal;i++){
       const q=s.hoop;
-      assert.equal(q.entry,i===12);
+      assert.equal(q.entry,i===goal);
       for(let j=0;j<4*hz && s.hoop===q;j++){
         palm.addScaledVector(delta.subVectors(q.pilot,s.pilot).normalize(),.164/hz);
         tick();
@@ -39,7 +40,7 @@ function pilot(hz,width=1.1,height=.66,eyeZ=.8,controller=false,area){
   return {s,palm,tick,enter};
 }
 
-test('successive 12-ring legs enter a timed 15-gate rush, then rebase at the resting palm',()=>{
+test('successive fitted legs enter a timed 15-gate rush, then rebase at the resting palm',()=>{
   for(const hz of [72,90])for(const controller of [false,true]){
     const {s,palm,tick,enter}=pilot(hz,1.1,.66,.8,controller);
     const r=s.rush;
