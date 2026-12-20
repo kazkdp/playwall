@@ -1,27 +1,28 @@
 import { Vector3 } from '@iwsdk/core';
-import { gateSlot } from './courses.js';
-import { clearance, protect } from './room.js';
+import { gateSlot, visibleGates } from './courses.js';
+import { exitDistance, flightPace as pace } from './circuit.js';
 import { ringAssist } from './assist.js';
 
-export const rushSeconds=8, breakoutSeconds=.35, tunnelCount=15, visibleRings=7;
+export const rushSeconds=8/pace, breakoutSeconds=.35/pace, tunnelCount=15, visibleRings=4;
 const clamp=(x,lo,hi)=>Math.max(lo,Math.min(x,hi));
 function smooth(x){ x=clamp(x,0,1);return x*x*(3-2*x); }
 
 // Index along the distant train. The last opening always arrives at
-// eight seconds, including when the player misses the entire sequence.
-const rate=1.4, accel=(tunnelCount/rushSeconds-rate)/rushSeconds;
+// the end of the weave, including when the player misses the entire sequence.
+const rate=1.4*pace, accel=(tunnelCount/rushSeconds-rate)/rushSeconds;
 const arrivals=Array.from({length:tunnelCount},(_,i)=>
   2*(i+1)/(Math.sqrt(rate*rate+4*accel*(i+1))+rate));
 
-export function hyperStream(space,width,height,room){
+const bankGain=2.55*pace, climbGain=2.32*pace;
+export function hyperStream(space,width,height){
   const {glass,scale}=space;
   const lock=glass-1, depth=space.pilotDepth(-1);
-  const spanX=Math.min(width*.208,.237),spanY=Math.min(height*.17,.126);
+  const spanX=Math.min(width*.256,.274),spanY=Math.min(height*.227,.155);
   const limitX=Math.min(width*.5-.08*scale,spanX*1.55);
   const limitY=Math.min(height*.5-.08*scale,spanY*1.53);
   const origin=new Vector3(),offset=new Vector3(),command=new Vector3();
   const plane=gateSlot(),relative=new Vector3(),flow=new Vector3(),assisted=new Vector3();
-  const takeoff=new Vector3(),landing=new Vector3(),landingPilot=new Vector3(),lip=new Vector3();
+  const takeoff=new Vector3(),landing=new Vector3(),landingPilot=new Vector3();
   const axis=new Vector3();
   const all=Array.from({length:visibleRings+2},gateSlot);
   const gates=all.slice(0,visibleRings);
@@ -32,7 +33,7 @@ export function hyperStream(space,width,height,room){
   let entryDepth=0,free=false,dir=1;
   // The curve is in the same projected window coordinates as ordinary
   // flight. Each gate moves straight down the calibrated sight line.
-  function layout(){
+  function layout(eye){
     const progress=r.elapsed*(rate+accel*r.elapsed);
     r.visible=Math.min(visibleRings,tunnelCount-r.passed);
     for(let i=0;i<r.visible;i++){
@@ -40,8 +41,11 @@ export function hyperStream(space,width,height,room){
       if(q.index!==j){
         q.index=j;q.hit=-10;q.tailPending=false;q.tunnel=true;
         q.normal.set(0,0,-1);q.right.set(-1,0,0);q.up.set(0,1,0);
-        const angle=Math.PI*j/(tunnelCount-1);
-        q.pilot.set(dir*spanX*Math.sin(3*angle),spanY*Math.sin(4*angle),depth);
+        // One turn in view. Enter and leave through the centre, with
+        // a quarter turn per beat and a slight roll through each bank.
+        const angle=(j-1)*Math.PI/2+.16*Math.sin(j*.63);
+        if(j===0 || j===tunnelCount-1)q.pilot.set(0,0,depth);
+        else q.pilot.set(dir*spanX*Math.cos(angle),spanY*Math.sin(angle),depth);
         q.radius=plane.radius;
         q.arm=1.78;
       }
@@ -49,22 +53,27 @@ export function hyperStream(space,width,height,room){
       // earned closing speed near Pip without jumping the other rings.
       const eta=Math.max(0,arrivals[j]-r.elapsed);
       const distance=eta*r.speed+(2*(j+1-progress)-eta*r.speed)*smooth(eta/1.9);
-      space.toWorld(q.pilot,q.center).addScaledVector(axis,distance);
+      // Keep the upcoming bend visible instead of bunching the
+      // whole train at the vanishing point.
+      const fan=1+.88*distance/(space.eye.z-lock);
+      command.set(q.pilot.x*fan,q.pilot.y*fan,depth);
+      space.toWorld(command,q.center).addScaledVector(axis,distance);
     }
+    r.visible=visibleGates(gates,r.visible,eye);
   }
 
   function begin(s){
     r.active=true;r.elapsed=r.passed=r.hits=r.streak=r.travel=0;
-    r.speed=2.95;r.energy=r.pose=r.burst=0;
+    r.speed=2.95*pace;r.energy=r.pose=r.burst=0;
     for(let i=0;i<all.length;i++){all[i].index=-1;all[i].hit=-10;}
     dir=s.lap%2?1:-1;
     entryDepth=s.pilot.z;
     origin.copy(s.palm);offset.copy(s.pilot);free=true;
     space.toWorld(command.set(0,0,depth),axis);
     axis.z=-1;
-    plane.radius=.146*scale*(1+1/(space.eye.z-glass));
+    plane.radius=.146*scale*space.skyScale*(1+1/(space.eye.z-glass));
     plane.normal.set(0,0,-1);
-    layout();
+    layout(s.eye);
     s.gates=gates;s.hoop=gates[0];
     s.events.push('rush');
   }
@@ -76,11 +85,11 @@ export function hyperStream(space,width,height,room){
       origin.copy(s.palm);offset.copy(p);
     }
     free=!!steering;
-    const x=offset.x+(s.palm.x-origin.x)*2.55;
-    const y=offset.y+(s.palm.y-origin.y)*2.32;
+    const x=offset.x+(s.palm.x-origin.x)*bankGain;
+    const y=offset.y+(s.palm.y-origin.y)*climbGain;
     command.set(clamp(x,-limitX,limitX),clamp(y,-limitY,limitY),depth);
     // Slide at a real edge so even a small reversal responds immediately.
-    origin.x+=(x-command.x)/2.55;origin.y+=(y-command.y)/2.32;
+    origin.x+=(x-command.x)/bankGain;origin.y+=(y-command.y)/climbGain;
     space.toWorld(command,s.aim);
     space.toWorld(q.pilot,plane.center);
     const eta=arrivals[q.index]-r.elapsed;
@@ -92,9 +101,10 @@ export function hyperStream(space,width,height,room){
       ringAssist(relative,flow,s.aim,plane,glass,dt,assisted);
       space.toPilot(assisted,command);
     }
-    const follow=1-Math.exp(-46*dt);
+    const distance=Math.hypot(command.x-p.x,command.y-p.y);
+    const follow=Math.min(1-Math.exp(-46*pace*dt),1.54*pace*dt/Math.max(distance,.0001));
     p.x+=(command.x-p.x)*follow;p.y+=(command.y-p.y)*follow;
-    p.z=entryDepth+(depth-entryDepth)*smooth(r.elapsed/.32);
+    p.z=entryDepth+(depth-entryDepth)*smooth(r.elapsed*pace/.32);
     space.toWorld(p,s.pos);
     return steering && !control.reset;
   }
@@ -102,7 +112,7 @@ export function hyperStream(space,width,height,room){
   function race(s,prev,dt,control,hit){
     const was=r.elapsed;
     r.elapsed=Math.min(rushSeconds,r.elapsed+dt);
-    r.pose=smooth(r.elapsed/.30);
+    r.pose=smooth(r.elapsed*pace/.30);
     r.energy=r.pose*(.52+.48*r.hits/tunnelCount);
     const steering=weave(s,dt,control);
     const q=gates[0], at=arrivals[r.passed];
@@ -121,34 +131,23 @@ export function hyperStream(space,width,height,room){
         r.elapsed=rushSeconds;
         r.active=false;r.breaking=true;r.exitAge=0;r.visible=0;r.burst=1;
         takeoff.copy(s.pos);
-        landingPilot.set(s.pilot.x*.68,s.pilot.y*.68,0);
+        landingPilot.set(0,0,space.pilotDepth(-exitDistance));
+        space.toWorld(landingPilot,landing);
         s.gates=space.gates;s.hoop=s.gates[0];s.flash=1;
         s.events.push('breakout');
         return;
       }
     }
-    layout();
+    layout(s.eye);
     s.hoop=gates[0];
   }
 
-  function breakout(s,dt,area){
+  function breakout(s,dt){
     r.exitAge=Math.min(breakoutSeconds,r.exitAge+dt);
     const u=r.exitAge/breakoutSeconds;
-    // Resolve the destination through the same scanned furniture and
-    // viewer constraints as manual flight. Keep the pane crossing central.
-    const front=Math.max(0,Math.min(.16,s.eye.z-clearance-glass-.035,area.z1-glass-.09));
-    command.copy(landingPilot);command.z=space.pilotDepth(front);
-    room.target(command,landing,area,0);
-    // A scanned tabletop can lift the endpoint above the opening.
-    // Take the usual straight line unless the room router clips it.
-    room.route(takeoff,landing,lip,s.eye,false);
-    const t=smooth(u);
-    if(lip.z===glass && landing.z>glass){
-      const crossing=(glass-takeoff.z)/(landing.z-takeoff.z);
-      if(t<crossing)s.pos.lerpVectors(takeoff,lip,t/crossing);
-      else s.pos.lerpVectors(lip,landing,(t-crossing)/(1-crossing));
-    }else s.pos.lerpVectors(takeoff,landing,t);
-    protect(s.pos,s.eye);
+    // Carry through the last gate into the skyline. No trip back
+    // through the pane and no automatic score on the new course.
+    s.pos.lerpVectors(takeoff,landing,smooth(u));
     space.toPilot(s.pos,s.pilot);
     r.pose=1-smooth(u);
     if(u>=1)r.breaking=false;
@@ -157,7 +156,7 @@ export function hyperStream(space,width,height,room){
   function advance(dt){
     r.burst=Math.max(0,r.burst-dt*3.8);
     if(r.active){
-      r.speed=Math.min(2.95+.15*r.hits,r.speed+.75*dt);
+      r.speed=Math.min((2.95+.15*r.hits)*pace,r.speed+.75*pace*pace*dt);
     }else{
       r.speed*=Math.exp(-7*dt);
       r.energy*=Math.exp(-7*dt);

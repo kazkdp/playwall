@@ -1,8 +1,8 @@
 import { Vector3 } from '@iwsdk/core';
-import { airspace, bore, passes, side, start } from './courses.js';
+import { airspace, bore, passes, side, start, separate, visibleGates } from './courses.js';
 import { handGrace, pilotInput, steering, speedLimit } from './steering.js';
 import { competition } from './race.js';
-import { course, milestone, relayTime, stride } from './circuit.js';
+import { course, milestone, relayTime, stride, flightPace } from './circuit.js';
 import { ringAssist } from './assist.js';
 import { hyperStream } from './rush.js';
 import { clearance, playground, protect } from './room.js';
@@ -18,8 +18,9 @@ export function createFlight(width,height,random=Math.random,{glass=-.018,route,
   const space=airspace(width,height,glass,route), {gates,scale}=space;
   let input=pilotInput(league);
   const room=playground(width,height,space);
-  const stream=hyperStream(space,width,height,room), rush=stream.state;
-  const steer=steering(width);
+  const stream=hyperStream(space,width,height), rush=stream.state;
+  const pace=league?flightPace:1;
+  const steer=steering(width,pace);
   const assisted=new Vector3();
   const empty=[];
   const fallback={x0:-width*.5-1.5,x1:width*.5+1.5,z1:3.5,floorY:-1.4,ceilY:1.2,obstacles:empty};
@@ -31,7 +32,7 @@ export function createFlight(width,height,random=Math.random,{glass=-.018,route,
   const pos=space.toWorld(start,new Vector3()), vel=new Vector3();
   const events=[];
   const s={
-    mode:'idle',time:0, hand:null, palm:new Vector3(), pilot:start.clone(),
+    mode:'idle',time:0,pace,visible:3, hand:null, palm:new Vector3(), pilot:start.clone(),
     controller:false,press:0,adjusting:false,recalling:false,
     pos,vel,scale,eye,aim:pos.clone(),ceiling:fallback.z1,gates,rush,
     all:space.all.concat(rush.all),hoop:gates[0],count:0,lap:0,
@@ -102,7 +103,7 @@ export function createFlight(width,height,random=Math.random,{glass=-.018,route,
       return;
     }
     room.route(pos,s.aim,waypoint,eye,false);
-    delta.subVectors(waypoint,pos).clampLength(0,.36*dt*(1-age/handGrace));
+    delta.subVectors(waypoint,pos).clampLength(0,.36*dt*pace*(1-age/handGrace));
     waypoint.copy(pos).add(delta);
     if((pos.z-glass)*(waypoint.z-glass)>0 && !passes(pos,waypoint,s.hoop) &&
        (!s.cut || !passes(pos,waypoint,s.cut)) && !protect(waypoint,eye)){
@@ -204,15 +205,18 @@ export function createFlight(width,height,random=Math.random,{glass=-.018,route,
     const homing=s.recalling || run?.ended;
     const limit=homing?1.9+1.55*wide:speedLimit+.29*deep+1.35*wide;
     const follow=homing?1:damp(86+65*clamp(distance/.055,0,1),dt);
-    step.multiplyScalar(follow).clampLength(0,limit*dt);
+    step.multiplyScalar(follow).clampLength(0,limit*pace*dt);
     s.pilot.add(step);
     if(s.pilot.distanceToSquared(nextPilot)<1e-10)s.pilot.copy(nextPilot);
     space.toWorld(s.pilot,pos);
     // The outer room projection amplifies both axes. Limit the actual
     // three-dimensional step on the way out AND back, preserving its
     // direction. A depth-only clamp lets the head bolt sideways.
-    if(!homing && Math.max(pos.z,prev.z)>glass){
-      const maxStep=1.95*dt;
+    const inRoom=Math.max(pos.z,prev.z)>glass;
+    if(!homing && (inRoom || league)){
+      // Bound actual sky travel too. The far projection must never
+      // turn a small hand movement into a jump across the landscape.
+      const maxStep=(inRoom?1.95:4.2)*pace*dt;
       delta.subVectors(pos,prev);
       if(delta.lengthSq()>maxStep*maxStep){
         pos.copy(prev).add(delta.setLength(maxStep));
@@ -263,7 +267,7 @@ export function createFlight(width,height,random=Math.random,{glass=-.018,route,
     const u=s.struck?clamp((t-s.struck.hit)/.16,0,1):1;
     s.snap=Math.sin(Math.PI*Math.sqrt(u))*(1-u*u);
     s.blink=Math.max(ease(s.sneeze*2),Math.sin(Math.PI*clamp((t-nextBlink)/.16,0,1)));
-    s.paddle+=dt*(4.36+Math.min(7,speed*4.35)+s.joy*3.14);
+    s.paddle+=dt*pace*(4.36+Math.min(7,speed*4.35)+s.joy*3.14);
     roll+=((control?.roll??0)-roll)*damp(8,dt);
     const bank=clamp(-.37*vel.x+roll*.46,-.69,.69);
     s.tilt+=(bank+.125*s.still*Math.sin(t*2.68)-s.tilt)*damp(7,dt);
@@ -300,7 +304,7 @@ export function createFlight(width,height,random=Math.random,{glass=-.018,route,
     // Let the nose follow through the last opening in slow motion.
     // The headset, palm sampling and result dwell stay on real time.
     if(run.phase==='win' && run.age<.72){
-      pos.addScaledVector(s.struck.exit,dt*.67);
+      pos.addScaledVector(s.struck.exit,dt*pace*.67);
       space.toPilot(pos,s.pilot);
     }else if(run.age>1.05){
       prev.copy(pos);
@@ -377,10 +381,8 @@ export function createFlight(width,height,random=Math.random,{glass=-.018,route,
       vel.lerp(delta.subVectors(pos,prev).multiplyScalar(1/dt),damp(22,dt));
       if(rush.breaking){paneSide=-1;s.sky=run?route.world(s.lap):s.lap%4;}
     }else if(rush.breaking){
-      prev.copy(pos);
-      stream.breakout(s,dt,area);
-      crossPane();
-      // Follow the current filtered palm throughout ejection. A missing
+      stream.breakout(s,dt);
+      // Follow the current filtered palm throughout the exit. A missing
       // hand acquires a fresh neutral through the ordinary input reset.
       anchor(true);
     }else if(control)fly(dt,control,area,changed);
@@ -393,6 +395,12 @@ export function createFlight(width,height,random=Math.random,{glass=-.018,route,
         returnOnRecall=false;
       }
       s.cut=rush.active || run.ended?null:space.cut;
+      if(!rush.active){
+        const [gold,blue]=gates;
+        if(s.cut && !separate(s.cut,gold,eye))s.cut=null;
+        const count=gold.entry?1:(s.cut || blue.entry)?2:3;
+        s.visible=visibleGates(gates,count,eye,s.cut);
+      }
       for(const gate of gates)gate.finish=gate.entry && gate.index===run.legs*stride-1;
     }
     expression(dt,control);

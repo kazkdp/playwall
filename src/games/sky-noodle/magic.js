@@ -167,7 +167,6 @@ function sparks(parent,uniforms) {
       if(name==='perfect')shower(p,60,.022,.87,.67,colors);
       if(name==='chain')shower(p,15,.016,.59,.55,yellow);
       if(name==='breakout')shower(p,39,.024*scale,.54,.88,silver);
-      if(name==='portal' && state.rush.breaking)shower(state.portal.point,46,.017*scale,.45,.96,silver);
       if(name==='lap')shower(p,71,.021,1.26,.49,silver,true);
       if(name==='sneeze'){
         temp.copy(p); temp.z+=.041*scale;

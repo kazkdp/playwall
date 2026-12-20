@@ -34,7 +34,8 @@ export function dashboard(parent,width,height,glass){
   const {ctx,mesh,frame,text}=plaque(parent,'Circuit clock',960,132);
   const size=Math.min(.71,width*.87,height*1.04);
   mesh.scale.setScalar(size);
-  mesh.position.set(0,height*.5-size*.067-.002,glass+.012);
+  // Reserve the entire window for flying, including high banks.
+  mesh.position.set(0,height*.5+size*.07+.006,glass+.043);
   const medal=new Path2D(star);
   function stars(n){
     for(let i=0;i<3;i++){

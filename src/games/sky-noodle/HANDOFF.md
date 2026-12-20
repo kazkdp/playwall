@@ -3,9 +3,9 @@
 Read root `AGENTS.md`. Only edit this folder and `tests/sky-noodle.test.js`. Keep this file under 60 lines. Leave the wall, other games and graveyard alone.
 
 ## Start here after the chat reset
-- Fetch current main before editing. Other games share the branch. Kas found the hover choices blocked launch, the left hand took over and Pip felt too fast on Quest. Keep launch clear. The correction still needs a hardware playtest.
+- Fetch current main before editing. Kas’s Quest screenshot showed gold, ruby and preview rings overlapping despite passing 3D clearance tests. Check visibility from the player’s eyes on every course. Keep the direct launch and either-hand push.
 - The old layout capped room depth at 63 cm and shrank openings to fit the gap in front of the viewer. The new layout can reach 1.85 m sideways from the wall centre and 86 cm behind the player. These are upper limits. The scan uses approximate boxes. Unscanned rooms get a compact side turn.
-- Keep the initial forward push, equal reach for equal hand travel and gentle grazing assist. Check suggestions from other models against the live code and measured behaviour before acting.
+- Kas wants broad, continuous flight and a 25% slower trial. Compare with [5f82940](https://github.com/kazkdp/playwall/commit/5f82940) on Quest. Preserve comfortable reach, the viewer guard and gentle grazing assist.
 
 ## Current direction
 - A child should be able to fly Pip with one hand and no instructions. The camera is fixed. The mint baby dragon has a cream belly, coral mane, gold horns, whiskers and paddling feet. See `concept.png`.
@@ -13,11 +13,11 @@ Read root `AGENTS.md`. Only edit this folder and `tests/sky-noodle.test.js`. Kee
 - Push through the first ring to start. Each regular hit after that adds 1 s, plus 0.3 s for precision ≥0.75. A smaller optional ruby shortcut can replace gate 4 for another 0.5 s. Clean hits chain. The cyan gate after 12 adds a checkpoint refill. On the last world it becomes the chequered finish instead.
 - The countdown pauses in Hyper-Stream and through breakout. Each hit adds 0.2 s. Raw time includes the tunnel and ignores bonuses. Finish before zero for one star. Two and three use raw time targets from the fitted layout. The finish slows effects and follow-through for 720 ms, then Pip glides home for a retry. Timeout also returns home.
 - `race.js` saves up to 48 best local split records in `playwall.sky-noodle.circuit.v1`. No hands or scans. A new obstacle that forces a sky substitution retires that attempt from records. Keep the old Ribbon Run records untouched. `dashboard.js` shows the clock only after the first crossing, then the result.
-- Aim for gold. Electric blue shows the next turn. A faint outline previews one more. Follow the moving chevrons if useful. Only a head crossing inside the inner rim counts. Either face works. A miss leaves a normal target open.
+- Aim for gold. Blue leads to the next turn. Show a third outline only if all three have clear space in both eyes. A shortcut replaces the outline. Only an actual head crossing inside the rim counts. Either face works.
 
 ## Keep the successful flight model
-- At launch and retry, the first raised palm or grip to push forward 12 mm takes control. Ignore acquisition, pinches and resting hands. Include the initial push in the stroke. Move the whole hand. Stop to hover. Keep Direct + Silk, the 3.5 opening gain and the dotted palm pulse. Hybrid, gaze steering and A/B controls are retired.
-- The old travel brake lost fast pushes. Keep the reversible depth map and taper beyond 50 cm pilot depth. Equal pushes from the same reference settle at the same point. The far turn is 1.75 m behind the pane. Cap the whole manual room step at 1.95 m/s after projection, including the return. The previous depth-only cap allowed a 5.14 m/s diagonal sweep.
+- At launch and retry, the first raised palm or grip to push forward 12 mm takes control. Ignore acquisition, pinches and resting hands. Keep Direct + Silk. The live flightPace of 0.75 scales ordinary XYZ steering, speed limits, animation and tunnel motion. Hand tracking and race clocks use real time.
+- Equal pushes from the same reference settle at the same point. Opening gain 2.625. Sky gates reach 2.79 m behind the pane. Limit actual manual travel after projection to 3.15 m/s in the sky and 1.4625 m/s in the room. Short reaches get extra travel near physical limits.
 - Keep downward reach, the softer pull for tucked hands, sliding references only at physical limits and return folding from beyond 67 cm room pilot depth. Do not steer on head motion. The 37 cm viewer guard stays active.
 - To rest, hover then drop the open hand and let the lift settle for 120 ms. To switch, rest the pilot and offer the other palm. Tracking gaps bridge up to 80 ms toward the confirmed target without crossing a ring or the pane. Source loss allows takeover after 320 ms.
 - Kas dislikes pinch to reposition. Normal flight retains the existing controls. After 160 ms pinch or trigger, moving 38 mm pauses until release to rebase. A still 850 ms hold recalls Pip without scoring.
@@ -25,7 +25,7 @@ Read root `AGENTS.md`. Only edit this folder and `tests/sky-noodle.test.js`. Kee
 ## File map and contracts
 - `index.js` retains id sky-noodle, room mode, order 182 and lazy `game.js`. IWSDK 1.2.0. Stage metres, +Z toward player, pane at `room.glassZ`. PlaySystem disposes the group. The game disconnects audio on exit.
 - `steering.js` owns One Euro filtering, hand choice, reach and reversals. `flight.js` owns follow, scoring, gesture state, emotion and milestones. `room.js` transforms approximate scanned boxes and routes the head through the aperture.
-- `circuit.js` evaluates cubic arcs, split at a waypoint inside the pane for room transitions. `courses.js` projects sky points, sets normals and scores the full radius. Normal flight reuses nine slots plus one ruby. Outside the rush use `s.gates[0..2]` and optional `s.cut`. Indices are absolute. The rest are available for overlapping impacts.
+- `circuit.js` evaluates cubic arcs with a waypoint in the aperture. `courses.js` projects the sky, inverts the widened view, scores at full radius and checks angular clearance at ±34 mm. Render the same prefix of gates and path. Keep the clock above the window.
 - `wings.js` fits five openings together against the stage bounds and furniture boxes. Keep 16–19.5 cm room radii. Use the other shoulder or a sky bank if blocked. Only use the deep rear turn on a scan. Wider X and deeper Z use reversible room projection. Keep the first 39 cm of depth linear. Begin lateral expansion beyond 30 cm.
 - `assist.js` applies a single damped in-plane correction to a copy of the command. Require speed over 8 cm/s and a closing crossing within 420 ms. Leave clean diagonals, stops, reversals, large misses, tracking gaps, repositioning and recall alone.
 - Scoring promotes the next opening immediately, including close pairs. `path.js` draws the 48-segment ribbon and 240 ms bolt. When it lands the blue ring turns gold, the outer rim pops 16% for 180 ms and the new preview unfolds.
@@ -36,14 +36,14 @@ Read root `AGENTS.md`. Only edit this folder and `tests/sky-noodle.test.js`. Kee
 
 ## Hyper-Stream Rush
 - `game.js` selects league flight. `course(seed)` in `circuit.js` generates 16 repeatable layouts. `streamRow` is the earlier rush regression fixture. Each leg has six sky openings, five room slots, a sky dive and a centered entry. The first target after breakout is back in the sky. The unmodified base phrases still drive the normal-flight regression tests.
-- `rush.js` owns the moving rings, lock and exit. Seven visible slots and two fading slots reuse the existing ring draws. Across 8 seconds, 15 rings follow a mirrored S. Misses skip the boost and reset pitch streak. Only the normal course advances milestones.
-- In the rush, `steering.js` isolates the XY filter from Z drift. `flight.js` holds depth 1 m behind the pane after a 320 ms blend. Pip looks down -Z, tail toward +Z until breakout. A tracking gap holds lateral position and cannot score. The rush continues on time.
-- At 8 seconds the final beat triggers even on a miss. The 350 ms exit uses the room router and viewer guard. Capture the current palm during breakout so it becomes neutral on the first free frame.
-- The sky scroll, prismatic entry, longer path, wind and streaks add no draws. Keep the sky behind the 15 m tunnel. The per-eye clip rejects fragments in front of the pane throughout the rush. Only the exit can cross.
+- `rush.js` owns the moving rings, lock and exit. Up to four visible slots and two fading slots reuse the existing draws. Across 10.67 s, 15 rings trace banked turns, starting and ending in the centre. Misses skip a boost. Only normal flight advances milestones.
+- The rush isolates XY steering from palm depth. A 427 ms blend sets depth 1 m behind the pane. Pip looks down -Z, banks, and sends a swimming stroke from neck to plume even when the hand is still. A tracking gap holds lateral position and cannot score.
+- A 467 ms exit carries Pip deeper to 1.38 m inside the sky, with the next gold ring over 2 m inside. Centre the current palm during exit. Keep this join through the Free Flight wrap. Never eject Pip into the room.
+- The sky scroll, prismatic entry, path, wind and streaks add no draws. The per-eye clip rejects fragments in front of the pane throughout the rush and exit.
 
 ## Verification and next Quest checks
-- Passed 78 game tests, 272 repository tests, production build, 5,184 simulated clearance setups and 240 simulated circuits. IWER tracked both palms together. Each started a separate run, cleared two rings and turned out and back at ≤1.95 m/s.
+- Passed 80 game tests, 274 repository tests, production build, 5,184 clearance setups and 320 simulated circuits. IWER tracked both hands and completed Adventure with 15/15 in Hyper-Stream. The final preview filter passed the simulated stereo checks. Quest feel still needs Kas.
 - Run `node --test tests/sky-noodle.test.js src/games/sky-noodle/rush.test.js`. The eight rush and room tests need the explicit path. Follow AGENTS tiers. Before main run `npm test` and `npm run build`.
-1. On Quest, leave both hands visible and push with the right, then retry with the left. Check fine pushes near the wall, how quickly Pip stops after a wide sweep and reach at the rear ring.
-2. Verify the tail reads below the nose in a low weave. Check the turn toward the room on breakout, then push to the new sky target. Measure headset performance. Target 90 FPS, minimum 72.
+1. On Quest, test either hand, large banks, stopping after a deep dive and reach through the rear turn. Check the HUD above the pane and ruby separation when leaning.
+2. Check that the swimming stroke and banks read in the tunnel. Watch the handoff into Rainbell Gorge and the first pull back to the room. Measure performance. Target 90 FPS, minimum 72.
 3. Compare finish times and splits on Route 1. Tune initial seconds, checkpoint amounts and star thresholds from real attempts. Check the ruby choice, HUD legibility in turns, the finish and repeat launch. Try Free Flight and a deliberate timeout.

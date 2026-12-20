@@ -69,7 +69,7 @@ export function competition(route,space,mode,storage){
     const pace=layout.sectors.reduce((a,b)=>a+b,0);
     r.three=+(pace*.94+forced).toFixed(1);
     r.two=+(pace*1.33+forced).toFixed(1);
-    budgets=layout.sectors.map(t=>Math.round(clamp(t+1.5,16,24)));
+    budgets=layout.sectors.map(t=>Math.round(clamp(t+1.5,16,34)));
     r.phase='race';r.left=budgets[0];
   }
   function advance(s,dt){

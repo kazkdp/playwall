@@ -41,7 +41,8 @@ export function ribbon(parent, mat, tailSpark) {
   let flick=0, extension=0;
   let cursor=0, count=0, initialized=false, sway=.95, blend=0;
   function updateSpine(state,dt,yaw,unit) {
-    const {pos,time,growth,scale,ceiling,still,eye}=state;
+    const {pos,growth,scale,ceiling,still,eye}=state;
+    const time=state.time*state.pace;
     const spacing=.0042*scale;
     if(!count || pos.distanceTo(history[cursor])>.32) {
       history[cursor].copy(pos); count=1;
@@ -67,8 +68,8 @@ export function ribbon(parent, mat, tailSpark) {
     // Trail just below the line of sight so a low weave doesn't cut
     // the plume off at the sill. Ease out of this pose on breakout.
     const sight=1/Math.max(.9,eye.z-pos.z);
-    const trailX=(eye.x-pos.x)*sight-.13*state.vel.x;
-    const trailY=(eye.y-pos.y)*sight-.24-clamp(.09*state.vel.y,-.12,.08);
+    const trailX=(eye.x-pos.x)*sight-clamp(.26*state.vel.x,-.51,.51);
+    const trailY=(eye.y-pos.y)*sight-.36-clamp(.16*state.vel.y,-.20,.12);
     // Keep the same link limit even on a fully grown dragon.
     const stretch=Math.min(.043*scale*state.snap,12*(.0224-ds));
     const maxTurn=Math.min(.34,ds/(unit*.92)), limit=Math.cos(maxTurn), arc=Math.sin(maxTurn);
@@ -99,8 +100,11 @@ export function ribbon(parent, mat, tailSpark) {
         if(i>1)forward.lerp(tangent[i-1],.14);
       } else forward.copy(turn);
       if(state.rush.pose>0){
-        const phase=time*17-u*14;
-        guide.set(trailX+.17*Math.sin(phase),trailY+.12*Math.cos(phase),1);
+        // A swimming stroke travels from neck to plume. Keep a
+        // broad side profile even when the palm holds perfectly still.
+        const phase=state.rush.elapsed*state.pace*8.4-u*5.6;
+        const sweep=(.66+.39*u)*Math.sin(phase);
+        guide.set(trailX+sweep,trailY+.35*Math.cos(phase)-.22*state.snap,1);
         forward.lerp(guide,state.rush.pose);
       }
       // Turn the flowing tail aside as it passes a shoulder. The old
@@ -149,7 +153,8 @@ export function ribbon(parent, mat, tailSpark) {
 
   return (state,dt,yaw,unit,tail,feet) => {
     updateSpine(state,dt,yaw,unit);
-    const { time:t, growth, wave, struck } = state;
+    const { growth, wave, struck } = state;
+    const t=state.time*state.pace;
     // One crest of light follows the scales, independent of speed or
     // whether the player pauses immediately after threading a gate.
     const front=crest(state);

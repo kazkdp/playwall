@@ -102,7 +102,9 @@ export function makePip(parent,uniforms,tailSpark) {
   const turn=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
   let yaw = 0, pitch = 0, heave = 0, swing = 0, opening = 0;
   return (state,dt,eye) => {
-    const {time:t,pos,vel,scale,joy,tilt,sneeze,blink,wave,still,search,wind} = state;
+    const {pos,vel,scale,joy,tilt,sneeze,blink,wave,still,search,wind} = state;
+    const t=state.time*state.pace;
+    dt*=state.pace;
     // Keep the same physical dimensions on both sides of the window.
     // A longer spine is the only permanent change as Pip earns rings.
     const unit=.066*scale;
@@ -118,16 +120,18 @@ export function makePip(parent,uniforms,tailSpark) {
     const target=heading+turn(glance-heading)*curiosity;
     // The hoops approach along +Z, so the relative flight is into
     // the window. Keep looking down the course even at a steady palm.
-    const tunnel=Math.PI-Math.atan2(vel.x,state.rush.speed);
-    const steer=state.rush.breaking?turn(-yaw):turn(target-yaw)*(1-rush)+turn(tunnel-yaw)*rush;
+    const stroke=state.rush.elapsed*state.pace*8.4;
+    const tunnel=Math.PI-Math.atan2(vel.x,state.rush.speed)+.19*Math.sin(stroke)*rush;
+    const steer=state.rush.breaking?turn(Math.PI-yaw):turn(target-yaw)*(1-rush)+turn(tunnel-yaw)*rush;
     yaw+=steer*damp(5.1+11*wind,dt);
     const slope=clamp(Math.atan2(vel.y,horizontal),-1.25,1.25);
     const nod=.057*Math.sin(t*3.8)*still-.21*joy+.57*sneeze;
     pitch+=((-slope*(1-still)-(.12+incline*.75)*still+nod)*(1-rush)
-      -rush*(.10+.13*vel.y)-pitch)*damp(12,dt);
+      -rush*(.10+.13*vel.y+.16*Math.cos(stroke)) - pitch)*damp(12,dt);
     heave += (vel.y-heave)*damp(4.7,dt);
     swing += (vel.x-swing)*damp(4.1,dt);
-    head.position.copy(pos); head.rotation.set(pitch,yaw,tilt+.21*state.snap,'YXZ');
+    const roll=rush*(.36*Math.sin(stroke-.7)-clamp(.38*vel.x,-.55,.55));
+    head.position.copy(pos); head.rotation.set(pitch,yaw,tilt+roll+.21*state.snap,'YXZ');
     head.scale.setScalar(unit);
     locks.rotation.x = -.044*Math.sin(t*5)-.11*heave;
     locks.rotation.z = .09*swing;
@@ -146,7 +150,7 @@ export function makePip(parent,uniforms,tailSpark) {
       const s = i ? 1 : -1;
       const flop = -.168 + .099*Math.sin(4.2*t+i*.39) - .193*heave + .292*joy - .24*state.approach -
         .38*sneeze + .19*state.flash - .25*wind;
-      ears[i].rotation.z = s*(flop-.54*rush)-.128*swing;
+      ears[i].rotation.z = s*(flop-rush*(.3+.36*Math.sin(stroke-.9)))-.128*swing;
       ears[i].rotation.y = s*(.224*speed+.144*Math.sin(3.7*t+i)+.89*rush);
       whiskers[i].rotation.z = s*(.128*Math.sin(4.6*t+i)+.146*heave+.23*wave);
       whiskers[i].rotation.y = s*(.212*speed+.068*Math.cos(t*4.3));

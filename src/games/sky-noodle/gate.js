@@ -344,7 +344,7 @@ export function gate(parent,uniforms,capacity) {
       solids.instanceCount=count;
     }else if(s.rush.active){
       // One gold target, a blue turn and translucent depth cues. All
-      // seven use the same two draw calls, even on overlapping impacts.
+      // four use the same two draw calls, even on overlapping impacts.
       for(let i=0;i<s.rush.visible;i++){
         const role=i===0?1:i===1?0:-1;
         write(count++,s.gates[i],role,i<2?s.approach:1.38-.12*i,-1,1,0);
@@ -356,12 +356,12 @@ export function gate(parent,uniforms,capacity) {
       write(count++,q,+lit,lit?Math.max(s.approach,s.arrival,hint):0,-1,
         side(s.pos,q)>0?-1:1,s.pop);
       const next=s.gates[1];
-      if(lit && !q.entry)write(count++,next,0,0,-1,side(s.pos,next)>0?-1:1,0);
+      if(lit && s.visible>1)write(count++,next,0,0,-1,side(s.pos,next)>0?-1:1,0);
       solids.instanceCount=count;
       // Never show an AR destination through the mouth of the tunnel.
-      if(!q.entry){
+      if(s.visible>1){
         if(!lit)write(count++,next,-1,1,-1,1,0);
-        else if(!next.entry)write(count++,s.gates[2],-1,ease((s.unroll-.72)/.28),-1,1,0);
+        else if(s.visible>2)write(count++,s.gates[2],-1,ease((s.unroll-.72)/.28),-1,1,0);
       }
     }
     glow.instanceCount=count;

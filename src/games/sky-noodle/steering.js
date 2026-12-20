@@ -12,7 +12,7 @@ const finite=p=>p && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFi
 export const speedLimit=1.54;
 export const handGrace=.080;
 const pinchGrace=.16;
-const depthGain=3.5, returnDepth=.16*depthGain;
+const returnDepth=.16*3.5;
 const outerRoom=.67; // Beyond the deepest room gate at any launch distance.
 
 // A single reversible curve, independent of hand speed. Keep the
@@ -292,7 +292,11 @@ function extension(d,available,extra) {
   return extra*(x<.4?x*x/.4:2*x-.4);
 }
 
-export function steering(width) {
+export function steering(width,pace=1) {
+  const depthGain=3.5*pace;
+  // A deep tunnel exit must still leave enough elbow room to pull
+  // back to the window. Blend away only the extra reach on that pull.
+  let deepPull=0;
   const origin=new Vector3(), anchor=new Vector3();
   // On a compact setup the exit pull and glass leave less travel.
   // Otherwise keep a short initial reach from magnifying every nudge.
@@ -304,13 +308,14 @@ export function steering(width) {
     origin.x=x; anchor.x=position;
     rightRoom=Math.max(minSide,width*.5+.045-.22-.018-x);
     const courseRight=Math.min(.5,width*.43)*1.16;
-    rightExtra=Math.min(5*rightRoom,courseRight-position-reach(rightRoom,1.94));
+    rightExtra=Math.min(5*rightRoom,courseRight-position-pace*reach(rightRoom,1.94));
   }
   function longitudinal(z,position) {
     farthest=back=unflown=0;
     origin.z=z; anchor.z=travel(position);
     pushRoom=Math.max(minPush,z-.099);
-    const range=anchor.z+farDepth+.068;
+    deepPull=pace<1?clamp(-anchor.z-.18,0,.59):0;
+    const range=anchor.z+(pace<1?-travel(-.97):farDepth)+.068;
     pushExtra=Math.min(14.5*pushRoom,range-depthGain*pushRoom);
   }
   // For a tucked starting hand, save a few centimetres of elbow room
@@ -342,7 +347,7 @@ export function steering(width) {
     longitudinal(palm.z,pilot.z-excess);
     // Fix this at acquisition. Looking around or bending a little must
     // never steer. Re-gripping in the room already gives fresh reach.
-    const available=eye.z-palm.z+anchor.z/depthGain-.23;
+    const available=eye.z-palm.z+(anchor.z+deepPull)/depthGain-.23;
     pullExtra=pilot.z<=0?clamp(front-depthGain*available,0,.28*front):0;
     pullSpan=front-pullExtra;
   }
@@ -356,9 +361,10 @@ export function steering(width) {
       excess=0;
     }
     out.subVectors(palm,origin);
-    out.x=reach(out.x,1.94)+extension(out.x,rightRoom,rightExtra);
-    out.y=vertical(out.y);
-    const push=-out.z*depthGain+extension(-out.z,pushRoom,pushExtra);
+    out.x=pace*reach(out.x,1.94)+extension(out.x,rightRoom,rightExtra);
+    out.y=pace*vertical(out.y);
+    const push=-out.z*depthGain+extension(-out.z,pushRoom,pushExtra)
+      -deepPull*ease((out.z-.025)/.19);
     const progress=ease(push/returnDepth);
     out.z=roomDepth(depth(anchor.z-push+excess*(1-progress)));
     out.x+=anchor.x*(1-centre*progress);

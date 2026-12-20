@@ -1,6 +1,6 @@
 import { Vector3 } from '@iwsdk/core';
 
-import { rowAt, streamRow, stride } from './circuit.js';
+import { rowAt, streamRow, stride, flightPace, exitDistance } from './circuit.js';
 import { clearance } from './room.js';
 import { plannedWings, roomWings, sideways, roomDepth } from './wings.js';
 
@@ -25,6 +25,46 @@ function unstretch(z) {
   if(z>join)return bend+(z-join)/(slope-easeDepth*(z-join));
   const y=z-.42;
   return .42+2*y/(1+Math.sqrt(1+57.5*y));
+}
+
+// Beyond the opening the circuit can fan out in the virtual sky.
+// Match both value and derivative at the join. Keep the inverse exact
+// so reaching a gate, stopping, and picking up a hand use the same map.
+const skyJoin=.56, skyStart=stretch(skyJoin);
+const skySlope=slope/(1+easeDepth*(skyJoin-bend))**2;
+function skyDepth(z){
+  const x=z-skyJoin;
+  return x<=0?stretch(z):skyStart+x*(skySlope+4.2*x);
+}
+function skyTravel(z){
+  const y=z-skyStart;
+  return y<=0?unstretch(z):skyJoin+2*y/(skySlope+Math.sqrt(skySlope**2+16.8*y));
+}
+
+// Compare the angular discs in each eye, including the metal rim. Depth
+// separation alone can put a shortcut right inside the gold opening.
+export function separate(a,b,eye){
+  for(let side=-1;side<=1;side+=2){
+    const x=eye.x+.034*side;
+    const ax=a.center.x-x,ay=a.center.y-eye.y,az=a.center.z-eye.z;
+    const bx=b.center.x-x,by=b.center.y-eye.y,bz=b.center.z-eye.z;
+    const da=Math.hypot(ax,ay,az),db=Math.hypot(bx,by,bz);
+    const ra=1.17*a.radius,rb=1.17*b.radius;
+    if(da<=ra || db<=rb)return false;
+    const angle=Math.asin(ra/da)+Math.asin(rb/db)+.012;
+    if(ax*bx+ay*by+az*bz>da*db*Math.cos(angle))return false;
+  }
+  return true;
+}
+
+// Previews and the ribbon end together. Keep the first target live
+// even if a lean lines it up with one of the later openings.
+export function visibleGates(gates,count,eye,cut){
+  for(let i=1;i<count;i++){
+    if(cut && !separate(gates[i],cut,eye))return i;
+    for(let j=0;j<i;j++)if(!separate(gates[i],gates[j],eye))return i;
+  }
+  return count;
 }
 
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -84,12 +124,22 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
   const before=new Vector3(),after=new Vector3(),work=new Vector3(),view=new Vector3(),best=new Vector3();
   let head=0, bounds;
   let near,extent,turn,roomTurn,viewerZ;
+  // A wide wall used to frame the same half-metre turn as a small
+  // one. Open the projected line across the available sky without
+  // changing arm reach or the way through the physical aperture.
+  let spanX=1,spanY=1,skyScale=1;
+  function fan(z,span){
+    const t=clamp(-z/.55,0,1);
+    return 1+(span-1)*t*t*(3-2*t);
+  }
   function expand(z) {
+    if(route.world && z<0)return -skyDepth(-z);
     if(wings && z>0)return roomDepth(z,false);
     if(z>turn)return 2*roomTurn-stretch(2*turn-z);
     return z<0?-stretch(-z):stretch(z);
   }
   function pilotDepth(z) {
+    if(route.world && z<0)return -skyTravel(-z);
     if(wings && z>0)return roomDepth(z,true);
     if(z>roomTurn)return 2*turn-unstretch(2*roomTurn-z);
     return z<0?-unstretch(-z):unstretch(z);
@@ -97,9 +147,9 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
   function toWorld(p,out) {
     const z=expand(p.z), distance=eye.z-glass;
     const d=perspective(z,distance), k=d/distance;
-    let x=z>0?project(p.x,w,k):p.x*(1-k);
+    let x=z>0?project(p.x,w,k):p.x*(1-k)*fan(z,spanX);
     if(wings && z>.025)x=sideways(x,z,false);
-    const y=z>0?project(p.y,h,k):p.y*(1-k);
+    const y=z>0?project(p.y,h,k):p.y*(1-k)*fan(z,spanY);
     return out.set(x+slope.x*d,y+slope.y*d,glass+z);
   }
   function toPilot(p,out) {
@@ -108,7 +158,8 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
     let x=p.x-slope.x*d;
     if(wings && z>.025)x=sideways(x,z,true);
     const y=p.y-slope.y*d;
-    return out.set(z>0?unproject(x,w,k):x/(1-k),z>0?unproject(y,h,k):y/(1-k),pilotDepth(z));
+    return out.set(z>0?unproject(x,w,k):x/((1-k)*fan(z,spanX)),
+      z>0?unproject(y,h,k):y/((1-k)*fan(z,spanY)),pilotDepth(z));
   }
   function locate(i,out){
     if(i<0)return out.set(0,0,glass);
@@ -152,7 +203,7 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
     q.entry=!!row.entry;
     q.room=!!wings && c.z>glass;
     toPilot(c,q.pilot);
-    if(i && route(i-1).entry)before.set(0,0,glass+clamp(viewerZ-glass-clearance-.035,0,.16));
+    if(i && route(i-1).entry)toWorld(work.set(0,0,pilotDepth(-exitDistance)),before);
     else locate(i-1,before);
     locate(i+1,after);
     if(q.room && (before.z<glass || after.z<glass)){
@@ -171,18 +222,20 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
     q.arm=Math.min(2*a*b/Math.max(.001,a+b),1.4*Math.min(a,b));
     before.normalize();after.normalize();
     n.addVectors(before,after).normalize();
-    if(!i)n.set(0,0,-1);
+    if(!i || (route.world && route(i-1).entry))n.set(0,0,-1);
     if(q.entry)n.set(0,0,before.z>0?1:-1);
     // A side-on aperture disappears at a bank. Tilt the shared path
     // tangent just enough to read its face, preserving both approaches.
     view.subVectors(eye,c).normalize();
     let sight=Math.abs(n.dot(view));
-    if(sight<.36){
+    const skyTurn=route.world && !q.room;
+    const minimum=skyTurn?.53:.36;
+    if(sight<minimum){
       // At a hairpin the two sides have different limits. Search
       // both, projecting out any component facing against the course.
       best.copy(n);
       for(let sign=-1;sign<=1;sign+=2){
-        work.copy(n).addScaledVector(view,sign*.47);
+        work.copy(n).addScaledVector(view,sign*(skyTurn?.78:.47));
         for(let j=0;j<4;j++){
           const axis=j%2?after:before;
           work.addScaledVector(axis,Math.max(0,.04-work.dot(axis)));
@@ -199,7 +252,7 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
     q.right.normalize();q.up.crossVectors(n,q.right);
     const dz=c.z-glass, factor=1-dz/(eye.z-glass);
     const size=row.z>0?clamp(factor,.85,1):1+(i===0?1:.79)*(factor-1);
-    q.radius=row.radius*scale*size;
+    q.radius=row.radius*scale*size*fan(dz,skyScale);
     q.depth=halfDepth;
     if(q.room){
       q.radius=clamp(.135+.034*c.distanceTo(eye),.16,.195);
@@ -218,15 +271,22 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
     if(!route(head).cut)return;
     locate(head-1,before);locate(head+1,after);
     ruby.index=head;
+    // The optional inside line cuts across the bend, with its own
+    // clear lane on the opposite side of the projected horizon.
     ruby.center.lerpVectors(before,after,.5);
+    toPilot(ruby.center,work);
+    work.y=-Math.sign(gates[0].pilot.y)*.34*h;
+    toWorld(work,ruby.center);
     toPilot(ruby.center,ruby.pilot);
     ruby.normal.subVectors(after,before).normalize();
+    view.subVectors(eye,ruby.center).normalize();
+    ruby.normal.addScaledVector(view,ruby.normal.dot(view)<0?-.69:.69).normalize();
     ruby.right.crossVectors(vertical,ruby.normal).normalize();
     ruby.up.crossVectors(ruby.normal,ruby.right);
     ruby.radius=.60*gates[0].radius;
-    const sight=Math.abs(view.subVectors(eye,ruby.center).normalize().dot(ruby.normal));
-    ruby.available=sight>.19 && ruby.center.distanceTo(gates[0].center)>
-      (ruby.radius+gates[0].radius)*rim;
+    ruby.available=separate(ruby,gates[0],eye) && separate(ruby,gates[1],eye) &&
+      before.distanceTo(ruby.center)+ruby.center.distanceTo(after)<
+      before.distanceTo(gates[0].center)+gates[0].center.distanceTo(after);
   }
   function update(){
     for(let i=0;i<3;i++)position(gates[i],head+i);
@@ -245,6 +305,12 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
     eye.set(x,y,Math.max(.43,z));
     viewerZ=eye.z;
     const distance=eye.z-glass;
+    if(route.world){
+      const limit=clamp(distance*1.75,1,2);
+      spanX=clamp(width*.43/w,1,limit);
+      spanY=clamp(height*.41/h,1,limit);
+      skyScale=Math.sqrt(Math.min(spanX,spanY));
+    }
     slope.set(clamp(x/distance,-.52,.52),clamp(y/distance,-.75,.75),0);
     extent=near=clamp(distance-.38,.09,.63);
     roomTurn=Math.max(.42,extent*.88+.007);
@@ -282,27 +348,31 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
   // depth speed limit. Do not use virtual world metres as hand travel.
   function measure(legs){
     const sectors=[],p=new Vector3(),prev=new Vector3(),last=new Vector3();
-    let key='';
+    let key='sweep1/';
     for(let leg=0;leg<legs;leg++){
       let travel=0,depth=0;
+      if(leg){
+        prev.set(0,0,pilotDepth(-exitDistance));
+        toWorld(prev,last);
+      }
       for(let i=0;i<stride;i++){
         locate(leg*stride+i,p);
         toPilot(p,work);
-        if(i){
+        if(i || leg){
           travel+=work.distanceTo(prev);
           depth+=Math.abs(Math.max(glass,p.z)-Math.max(glass,last.z));
         }
         if(i===8)key+=p.z<=glass?'S':p.x>0?'R':'L';
         last.copy(p);prev.copy(work);
       }
-      const cost=Math.round((travel*3.6+depth/1.95)*2)/2;
+      const cost=Math.round((travel*3.05+depth/1.95)/flightPace*2)/2;
       sectors.push(cost);
       key+=Math.round(travel*10)+'-'+Math.round(depth*10)+'.';
     }
     return {key,sectors};
   }
   return {gates,all,scale,glass,place,fit,advance,toWorld,toPilot,pilotDepth,eye,
-    measure,reset,wings,get cut(){return route(head).cut && ruby.available?ruby:null;}};
+    measure,reset,wings,get skyScale(){return skyScale;},get cut(){return route(head).cut && ruby.available?ruby:null;}};
 
 }
 

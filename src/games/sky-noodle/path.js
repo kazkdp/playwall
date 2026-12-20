@@ -107,7 +107,7 @@ export function path(parent,uniforms){
     }
     bolt.value=s.bolt;unroll.value=s.unroll;
     const start=s.bolt<1?0:steps*6;
-    const end=s.hoop.entry?1:s.gates[1].entry?2:3;
+    const end=s.visible;
     geometry.setDrawRange(start,steps*6*end-start);
     if(!start)strip(0,s.struck,s.hoop,s.eye);
     if(end>1)strip(1,s.hoop,s.gates[1],s.eye);

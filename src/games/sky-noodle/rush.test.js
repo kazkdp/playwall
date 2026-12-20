@@ -2,14 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Group, Vector3 } from '@iwsdk/core';
 import { createFlight } from './flight.js';
-import { arc, streamRow } from './circuit.js';
-import { airspace, rim } from './courses.js';
+import { rushSeconds, breakoutSeconds } from './rush.js';
+import { arc, streamRow, flightPace, exitDistance } from './circuit.js';
+import { airspace, rim, separate } from './courses.js';
 import { makePip } from './pip.js';
 import { clearance } from './room.js';
 
 const glass=-.018;
 function pilot(hz,width=1.1,height=.66,eyeZ=.8,controller=false,area){
-  const {step,state:s}=createFlight(width,height,()=>.5,{glass,route:streamRow});
+  const {step,state:s}=createFlight(width,height,()=>.5,{glass,league:true,mode:3});
   const palm=new Vector3(-.046,-.056,eyeZ-.396);
   const source=controller?Object.assign(palm,{id:'left',hand:false}):{id:'right',hand:true,shape:{palm}};
   const hands=[source],empty=[],delta=new Vector3();
@@ -32,8 +33,8 @@ function pilot(hz,width=1.1,height=.66,eyeZ=.8,controller=false,area){
     }
     assert.equal(s.lap,base+1);
     assert.ok(s.rush.active && s.pos.z<glass);
-    assert.equal(s.rush.visible,7);
-    assert.ok(s.gates[6].center.z< -13);
+    assert.ok(s.rush.visible>=2 && s.rush.visible<=4);
+    assert.ok(s.gates[3].center.z< -8);
   }
   return {s,palm,tick,enter};
 }
@@ -47,38 +48,42 @@ test('successive 12-ring legs enter a timed 15-gate rush, then rebase at the res
       assert.equal(s.sky,(lap-1)%4);
       const origin=palm.clone(),start=s.pilot.clone();
       let hits=0,previous=0;
-      for(let frame=1;frame<=8*hz;frame++){
+      for(let frame=1;frame<=rushSeconds*hz;frame++){
         const q=s.hoop;
-        const x=origin.x+(q.pilot.x-start.x)/2.55;
-        const y=origin.y+(q.pilot.y-start.y)/2.32;
+        const x=origin.x+(q.pilot.x-start.x)/(2.55*flightPace);
+        const y=origin.y+(q.pilot.y-start.y)/(2.32*flightPace);
         palm.x+=(x-palm.x)*.16;palm.y+=(y-palm.y)*.16;
         palm.z=origin.z+(.404-origin.z)*Math.min(1,frame/hz)+.04*Math.sin(frame/hz*4);
         const z=q.center.z;
         tick();
         if(s.events.includes('ring'))hits++;
-        if(frame>hz*.32)assert.ok(Math.abs(s.pos.z-glass+1)<1e-6);
-        if(frame<8*hz){
+        if(frame>hz*.32/flightPace)assert.ok(Math.abs(s.pos.z-glass+1)<1e-6);
+        if(frame<rushSeconds*hz){
           assert.ok(r.active && s.hoop===s.gates[0]);
           if(q===s.hoop)assert.ok(q.center.z>z,'no backward hitch after a hit');
           assert.ok(r.speed>=previous);
           previous=r.speed;
-          for(let i=0;i<r.visible;i++)assert.ok(s.gates[i].center.z<glass);
+          for(let i=0;i<r.visible;i++){
+            assert.ok(s.gates[i].center.z<glass);
+            for(let j=0;j<i;j++)assert.ok(separate(s.gates[i],s.gates[j],s.eye));
+          }
         }
       }
       assert.equal(hits,15);
       assert.equal(r.passed,15);
-      assert.ok(r.breaking && r.speed>4.9 && s.events.includes('breakout'));
+      assert.ok(r.breaking && r.speed>4.9*flightPace && s.events.includes('breakout'));
       assert.equal(s.sky,lap%4);
       let portals=0;
       for(let i=0;r.breaking;i++){
-        assert.ok(i<hz*.35+2);
+        assert.ok(i<hz*breakoutSeconds+2);
         palm.z-=.13/hz;
         tick();
         if(s.events.includes('portal'))portals++;
         assert.ok(!s.events.includes('ring'));
       }
-      assert.equal(portals,1);
-      assert.ok(s.pos.z>glass && s.hoop.center.z<glass);
+      assert.equal(portals,0);
+      assert.ok(Math.abs(s.pos.z-glass+exitDistance)<1e-6);
+      assert.ok(s.hoop.center.z<s.pos.z-.5 && s.gates[1].center.z<s.hoop.center.z-.35);
       assert.equal(s.lap,lap);
       assert.equal(s.count,0);
       const parked=s.pos.clone();
@@ -94,10 +99,10 @@ test('a lost hand misses without scoring, slowing the world or aborting the brea
   for(const hz of [72,90]){
     const {s,tick,enter}=pilot(hz);
     enter();
-    for(let i=0;i<8*hz;i++){
+    for(let i=0;i<rushSeconds*hz;i++){
       tick(true);
       assert.equal(s.rush.hits,0);
-      assert.equal(s.rush.speed,2.95);
+      assert.equal(s.rush.speed,2.95*flightPace);
     }
     assert.ok(s.rush.breaking);
     for(let i=0;i<hz*.5;i++)tick(true);
@@ -119,7 +124,7 @@ test('a pure palm-depth sweep cannot steer in the tunnel, even on a small wall',
       assert.ok(s.pos.distanceTo(start)<.008);
     }
     while(s.rush.active || s.rush.breaking)tick();
-    assert.ok(s.rush.hits<15 && s.pos.z>glass);
+    assert.ok(s.rush.hits<15 && s.pos.z<glass-1);
   }
 });
 
@@ -131,8 +136,8 @@ test('a wide miss skips just its boost and the following hit starts a fresh scal
   let last=0;
   while(r.passed<4){
     const q=s.hoop;
-    const x=origin.x+((q.index===1?-.21:q.pilot.x)-start.x)/2.55;
-    const y=origin.y+(q.pilot.y-start.y)/2.32;
+    const x=origin.x+((q.index===1?-.21:q.pilot.x)-start.x)/(2.55*flightPace);
+    const y=origin.y+(q.pilot.y-start.y)/(2.32*flightPace);
     palm.x+=(x-palm.x)*.15;palm.y+=(y-palm.y)*.15;
     tick();
     if(last!==r.passed){
@@ -216,6 +221,6 @@ test('during the rush the nose faces down the course and the tail stays behind i
       assert.ok(axis.z<-.9);
       assert.ok(spine.at(-1).z>s.pos.z+.4 && spine.at(-1).z<glass-.15);
     }
-    if(s.pos.z>glass)assert.ok(axis.z>.75);
+    if(s.rush.breaking)assert.ok(axis.z<-.9 && s.pos.z<=glass-1);
   }
 });

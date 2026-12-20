@@ -162,8 +162,8 @@ export function landmarks(parent,uniforms,windowTest){
     if(s.rush.active || s.run.phase==='ready')start=Infinity;
     wake.value=Math.max(-1,s.time-start);
     for(let i=0;i<4;i++)places[i].visible=i===s.sky && !s.rush.active;
-    // At least 2.6 m behind the pane, well past the farthest opening.
-    const m=places[s.sky],d=3.45,glass=uniforms.aperture.value.z;
+    // At least 4.4 m behind the pane, well past the farthest opening.
+    const m=places[s.sky],d=5.35,glass=uniforms.aperture.value.z;
     const k=d/(s.launch.z-glass), a=uniforms.aperture.value;
     m.position.set(-k*s.launch.x,-k*s.launch.y,glass-d);
     m.scale.set((1+k)*a.x,(1+k)*a.y,.78);

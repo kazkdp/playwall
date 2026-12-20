@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { CatmullRomCurve3, Group, Vector3, Matrix4 } from '@iwsdk/core';
 import { flightOptions } from '../src/games/sky-noodle/race.js';
 import { createFlight } from '../src/games/sky-noodle/flight.js';
-import { airspace, bore, halfDepth, passes, rim, side, start } from '../src/games/sky-noodle/courses.js';
+import { airspace, bore, halfDepth, passes, rim, separate, side, start } from '../src/games/sky-noodle/courses.js';
 import { makePip } from '../src/games/sky-noodle/pip.js';
 import { speedLimit } from '../src/games/sky-noodle/steering.js';
 import { roomScan,clearance } from '../src/games/sky-noodle/room.js';
 import { ringAssist } from '../src/games/sky-noodle/assist.js';
-import { arc, course, milestone, relayTime, routes, stride } from '../src/games/sky-noodle/circuit.js';
+import { rushSeconds, breakoutSeconds } from '../src/games/sky-noodle/rush.js';
+import { arc, course, milestone, relayTime, routes, stride, flightPace } from '../src/games/sky-noodle/circuit.js';
 
 function setup({hz=90,width=1.1,height=.66,z=.8,eyeY=.22,reach=.396,controller=false,area,league=false}={}) {
   const f=createFlight(width,height,()=>.42,{league}), s=f.state;
@@ -1345,11 +1346,11 @@ function circuitPilot(mode=0,seed=0,hz=72,saved){
   function stream(){
     const r=s.rush,start=s.pilot.clone(),origin=palm.clone(),left=s.run.left,time=s.run.raw;
     assert.ok(r.active);
-    for(let i=0;i<9*hz && (r.active || r.breaking);i++){
+    for(let i=0;i<12*hz && (r.active || r.breaking);i++){
       if(r.active){
         const q=s.hoop;
-        palm.x+=(origin.x+(q.pilot.x-start.x)/2.55-palm.x)*.16;
-        palm.y+=(origin.y+(q.pilot.y-start.y)/2.32-palm.y)*.16;
+        palm.x+=(origin.x+(q.pilot.x-start.x)/(2.55*flightPace)-palm.x)*.16;
+        palm.y+=(origin.y+(q.pilot.y-start.y)/(2.32*flightPace)-palm.y)*.16;
         palm.z+=(.404-palm.z)*.08;
       }else palm.set(-.046,-.056,.404);
       tick();
@@ -1357,7 +1358,7 @@ function circuitPilot(mode=0,seed=0,hz=72,saved){
     assert.equal(r.hits,15);
     assert.equal(s.run.perfect,true);
     assert.ok(Math.abs(s.run.left-left-3)<1e-5);
-    assert.ok(Math.abs(s.run.raw-time-8.35)<.02);
+    assert.ok(Math.abs(s.run.raw-time-rushSeconds-breakoutSeconds)<.02);
   }
   tick();
   return {s,r:s.run,palm,hand,tick,wait,take,leg,stream,storage,scan:next=>{area=next;}};
@@ -1389,7 +1390,7 @@ test('only a forward push chooses the pilot, regardless of saved choices or trac
     const frames=Math.round(.75*hz);
     for(let i=0;i<frames;i++){palm.z-=.14/frames;step(1/hz,both);}
     for(let i=0;i<hz*.3;i++)step(1/hz,both);
-    assert.equal(s.hand,id);assert.equal(s.count,2);assert.equal(s.run.phase,'race');
+    assert.equal(s.hand,id);assert.equal(s.count,1);assert.equal(s.run.phase,'race');
   }
   assert.deepEqual(flightOptions('?skyMode=sprint&skyRoute=2'),{mode:1,seed:1});
   assert.deepEqual(flightOptions('?skyMode=bad&skyRoute=17'),{mode:0,seed:0});
@@ -1400,7 +1401,7 @@ test('a short push beside the glass still gives fine control of the opening',()=
     const g=setup({league:true,controller,reach:.64});
     g.move(0,0,-.045,.27);g.hold(.3);
     assert.equal(g.s.hand,controller?'left':'right');
-    assert.ok(g.s.pilot.z<-.12 && g.s.pilot.z>-.17);
+    assert.ok(g.s.pilot.z<-.09 && g.s.pilot.z>-.128);
     assert.equal(g.s.count,0);assert.equal(g.s.run.phase,'ready');
   }
 });
@@ -1411,15 +1412,66 @@ test('diagonal room turns limit actual travel both ways and retain the outer rea
     g.move(0,0,-.10,.75);g.move(0,0,.10,.75);g.hold(.35);
     const home=g.s.pos.clone(),prev=home.clone();
     function check(s){
-      if(Math.max(prev.z,s.pos.z)>-.018)assert.ok(prev.distanceTo(s.pos)*hz<=1.95001);
+      if(Math.max(prev.z,s.pos.z)>-.018)assert.ok(prev.distanceTo(s.pos)*hz<=1.95*flightPace+.00001);
       prev.copy(s.pos);
     }
     const settle=()=>{for(let i=0;i<hz*.5;i++){g.tick();check(g.s);}};
-    g.move(sign*.215,0,.125,.8,check);settle();
+    g.move(sign*.266,0,.158,1.25,check);settle();
     assert.ok(sign*g.s.pos.x>.9);
-    g.move(-sign*.215,0,-.125,.8,check);settle();
+    g.move(-sign*.266,0,-.158,1.25,check);settle();
     assert.ok(home.distanceTo(g.s.pos)<.025);
   }
+});
+
+test('the circuit gives three quarters of the ordinary response and caps deep sky speed',()=>{
+  for(const hz of [72,90]){
+    const old=setup({hz}),current=setup({hz,league:true});
+    for(const g of [old,current]){
+      g.move(0,0,-.08,.5);g.hold(.25);
+      g.move(.075,.056,0,.55);g.hold(.25);
+    }
+    for(const axis of ['x','y','z']){
+      assert.ok(Math.abs(current.s.pilot[axis]/old.s.pilot[axis]-.75)<.02);
+    }
+    const prev=current.s.pos.clone();
+    current.move(.025,0,-.21,.45,s=>{
+      assert.ok(s.pos.distanceTo(prev)*hz<=3.15001);
+      prev.copy(s.pos);
+    });
+    current.hold(1.4);
+    assert.ok(current.s.pos.z< -2.45);
+  }
+});
+
+test('the sky sweeps leave a stereo gap between targets and the ruby takes a shorter line',()=>{
+  const blocked={...roomForRace,x0:-.58,x1:.58};
+  const p=new Vector3(),previous=new Vector3();
+  let shortcuts=0;
+  for(const [width,height,z] of [[.6,.4,.6],[1.1,.66,.8],[2.8,1.8,1.2]]){
+    for(let seed=0;seed<routes;seed++){
+      const space=airspace(width,height,-.018,course(seed));
+      space.place(0,.22,z,blocked);
+      let deepest=0;
+      for(let i=0;i<stride*4;i++){
+        const [gate,next]=space.gates;
+        assert.ok(space.toWorld(gate.pilot,p).distanceTo(gate.center)<1e-6);
+        if(!gate.entry)assert.ok(separate(gate,next,space.eye),'crowded pair '+seed+'/'+i);
+        if(i%stride===0 && i>0)assert.ok(gate.center.z< -1.9 && next.center.z<gate.center.z-.35);
+        if(space.cut){
+          const cut=space.cut;
+          shortcuts++;
+          assert.ok(separate(cut,gate,space.eye) && separate(cut,next,space.eye));
+          assert.ok(previous.distanceTo(cut.center)+cut.center.distanceTo(next.center)<
+            previous.distanceTo(gate.center)+gate.center.distanceTo(next.center));
+        }
+        deepest=Math.min(deepest,gate.center.z);
+        previous.copy(gate.center);
+        space.advance();
+      }
+      assert.ok(deepest< -2.75);
+    }
+  }
+  assert.ok(shortcuts>0);
 });
 
 test('Grand Circuit keeps three earned tunnel bonuses, ends on the fourth flag and resets',()=>{

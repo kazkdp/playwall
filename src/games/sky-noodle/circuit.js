@@ -115,42 +115,64 @@ function segment(a,b,u,out){
     .addScaledVector(b.normal,-v*u*u*b.arm);
 }
 
-// Named flights keep their signature bend. A route number chooses an
-// approach, a crest, an exit and a shoulder figure for each world.
-// Every combination joins at the same window sockets.
+// Sky coordinates describe the line seen through the window. Each row
+// visits both sides of it and changes altitude before the shoulder turn.
+// The first gate is shared only on launch. Entries from a tunnel keep
+// flying into the new sky, including when Free Flight wraps the deck.
 export const worlds=['Kite Orchard','Rainbell Gorge','Sunset Kilns','Aurora Sound'];
 export const stride=milestone+1;
 export const routes=16;
+export const flightPace=.75;
+export const exitDistance=1.38;
+const opening={x:0,y:0,z:-.30,radius:.136};
+const sweeps=[
+  // Dive left, climb the tree, crest above the orchard, bank down.
+  [[.35,-.14,-.84],[-.66,-.61,-.59],[-.63,.55,-.79],
+    [.075,.66,-.97],[.69,.02,-.76],[.04,-.61,-.48]],
+  // Climb past the falls, drop down their face and cross the pool.
+  [[-.36,.12,-.86],[.66,.62,-.97],[.68,-.55,-.81],
+    [-.08,-.65,-.66],[-.69,.11,-.78],[-.03,.65,-.49]],
+  // High approach, left drop, long diagonal climb between the kilns.
+  [[.35,.15,-.84],[-.67,.54,-.96],[-.53,-.62,-.77],
+    [.42,-.54,-.57],[.62,.56,-.84],[-.12,.48,-.52]],
+  // Skim right, lift over the bay, then dive into the left turn.
+  [[-.36,-.14,-.87],[.69,-.51,-.71],[.22,.64,-.96],
+    [-.57,.51,-.78],[-.68,-.62,-.61],[.05,-.46,-.46]],
+];
+// Continue in a second sweeping arc when the scanned banks are blocked.
+const skyBank=[[.65,.10,-.69],[.11,.66,-.92],[-.62,.38,-.76],
+  [-.58,-.65,-.61],[.41,-.47,-.58]];
 export function course(seed=0){
   const deck=[];
-  function route(i){return deck[i%deck.length];}
-  route.world=lap=>(route.seed+lap)%4;
-  route.build=id=>{
-    route.seed=id;
-    deck.length=0;
-    for(let leg=0;leg<4;leg++){
-      const sky=route.world(leg), variation=id?(id*5+leg*3)%16:0;
-      const mirror=variation&8?-1:1;
-      const side=(sky%2?-1:1)*mirror;
-      const points=skylines[sky];
-      for(let j=0;j<6;j++){
-        let [x,y,z,radius]=points[j];
-        // Either a straight double or a rising / falling third ring.
-        if(j===1 && (variation&1)){x=.02;y=.02;z=-.45;}
-        if(j===2 && (variation&2)){
-          x*=.65;y=(points[1][1]+points[3][1])*.5;z=-.63;
-        }
-        if(j===3 && (variation&4)){y*=.68;x*=.85;z=-.79;}
-        if(j===4 && (variation&1)){x*=.82;y*=.72;z+=.06;}
-        deck.push({x:x*mirror,y,z,radius,cut:j===3});
+  let launchBend;
+  function route(i){return i===0?opening:i===1?launchBend:deck[i%deck.length];}
+  route.seed=seed;
+  route.world=lap=>(seed+lap)%4;
+  for(let leg=0;leg<4;leg++){
+    const sky=route.world(leg), variation=seed?(seed*5+leg*3)%16:0;
+    const mirror=variation&8?-1:1;
+    const side=(sky%2?-1:1)*mirror;
+    const points=sweeps[sky];
+    for(let j=0;j<6;j++){
+      let [x,y,z]=points[j];
+      // Vary the bank, depth and apex without collapsing adjacent
+      // projected centres into a straight double on any route.
+      if(variation&1)y=-y;
+      if(variation&2 && j>=2 && j<5)z=-1.54-z;
+      if(variation&4 && (j===3 || j===5))z+=z<-.78?.09:-.09;
+      const row={x:x*mirror,y,z,radius:j===0?.125:.116,cut:j===3};
+      if(j===1){
+        if(!leg)launchBend={...row};
+        row.z=-.97;
       }
-      const figure=(sky+Math.floor(id/4))%4;
-      reserve.forEach(([x,y,z],wing)=>deck.push({
-        x:x*side,y:figure%2?-y:y,z,radius:.126,wing,side,leg,figure,
-      }));
-      deck.push({x:.12*side,y:.04,z:-.235,radius:.142},inlet);
+      deck.push(row);
     }
-  };
-  route.build(seed);
+    const figure=(sky+Math.floor(seed/4))%4;
+    const up=deck.at(-1).y<0?1:-1;
+    skyBank.forEach(([x,y,z],wing)=>deck.push({
+      x:x*side,y:y*up,z,radius:.116,wing,side,leg,figure,
+    }));
+    deck.push({x:-.70*side,y:.56*up,z:-.47,radius:.124},inlet);
+  }
   return route;
 }

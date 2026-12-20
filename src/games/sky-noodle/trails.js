@@ -35,7 +35,7 @@ export function invitation(parent) {
 // ring. Project its centre onto this plane from the player's viewpoint.
 function gather(s,stamp) {
   const u=s.approach;
-  if(u<.02 || s.hoop.entry || (s.rush.active && s.rush.visible<2))return;
+  if(u<.02 || (s.rush.active?s.rush.visible:s.visible)<2)return;
   const q=s.hoop, n=q.normal;
   const next=s.gates[1];
   right.crossVectors(vertical,n).normalize();
