@@ -125,7 +125,6 @@ export function song(parent,listener) {
   }
   function event(name,t,s) {
     switch(name) {
-      case 'choose': bell(t,12);bell(t+.09,16);break;
       case 'landmark':
         if(s.sky===1)phrase(t,[0,4,7,9,12,16,19],.115,12,.042);
         else if(s.sky===3)tone(music,t,157,2.8,.069,.39,298,'bow');

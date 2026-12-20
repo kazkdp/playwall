@@ -140,7 +140,12 @@ export function spread(v,gain,inverse){
   const b=.09-v;
   return (Math.sqrt(b*b+.36*v*(1+gain))-b)/(2*(1+gain));
 }
+// Keep ordinary strokes near the pane linear for longer. Concentrate
+// the extra reach at the very outside of a committed shoulder turn.
+export function roomDepth(z,inverse){
+  return .39+spread(z-.39,4.0,inverse);
+}
 export function sideways(x,z,inverse){
   const t=clamp((z-.025)/.34,0,1);
-  return Math.sign(x)*(.18+spread(Math.abs(x)-.18,2.45*t*t*(3-2*t),inverse));
+  return Math.sign(x)*(.30+spread(Math.abs(x)-.30,3.0*t*t*(3-2*t),inverse));
 }

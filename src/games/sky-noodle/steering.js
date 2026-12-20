@@ -31,6 +31,44 @@ function point(h) {
   return h.hand && finite(h.shape?.palm) ? h.shape.palm : h;
 }
 
+function tracked(h,p,eye){
+  return finite(p) && h.id && p.z>=-.035 && Math.abs(p.z-eye.z)<=1.05 &&
+    Math.abs(p.x-eye.x)<=.95 && Math.abs(p.y-eye.y)<=.94;
+}
+
+// The hand that touched the wall can still be retreating when the game
+// opens. Watch each palm independently until one moves towards the sky.
+// Never treat acquisition, vertical lifting or a pinch as the launch.
+function firstPush(){
+  const makeArm=()=>({origin:new Vector3(),last:new Vector3(),frame:-1});
+  const arms={left:makeArm(),right:makeArm()};
+  let frame=0;
+  return (hands,eye,dt)=>{
+    frame++;
+    let pick=null,best=.012;
+    for(const h of hands){
+      const p=point(h),a=arms[h.id];
+      if(!a || !tracked(h,p,eye) || h.active || h.start || p.y<eye.y-.52)continue;
+      const start=a.origin;
+      if(a.frame!==frame-1 || a.hand!==!!h.hand || a.joint!==(p!==h) ||
+         a.last.distanceToSquared(p)>(.02+dt*1.7)**2 || p.z>start.z ||
+         Math.hypot(p.x-start.x,p.y-start.y)>.021){
+        start.copy(p);
+        a.first=frame;
+      }
+      a.frame=frame;a.hand=!!h.hand;a.joint=p!==h;a.last.copy(p);
+      const push=start.z-p.z;
+      if(push>best && push>Math.abs(p.y-start.y) && frame-a.first>=2){
+        pick=h;best=push;
+      }
+    }
+    if(!pick)return null;
+    const arm=arms[pick.id];
+    arm.source=pick;
+    return arm;
+  };
+}
+
 // The wall can keep both hands tracked even with one down by the player's
 // side. Measure an offer from actual palm travel, independent of handedness,
 // array order, finger motion and the instantaneous speed reported by XR.
@@ -116,7 +154,8 @@ function handRest(last,velocity){
 
 // The SDK supplies the palm in wall coordinates and the discrete select
 // gesture. Steering and recall have no grab or poke target.
-export function pilotInput() {
+export function pilotInput(waitForPush=false) {
+  const opening=waitForPush?firstPush():null;
   const last=new Vector3(), palm=new Vector3(), filtered=new Vector3();
   const velocity=new Vector3(), delta=new Vector3();
   const pinch=new Vector3(), atRest=handRest(last,velocity);
@@ -125,18 +164,21 @@ export function pilotInput() {
   let source=null,hand=false,normal=0,joints=false,lost=0,down=false,held=0,sweep=false;
   const offer=handoff(filtered);
   return (hands,eye,dt,locked=false,rush)=>{
+    // Only the opening uses this choice. Later handoffs retain the
+    // existing rest, tracking grace and clutch behaviour.
+    const launch=opening && !source?opening(hands,eye,dt):null;
+    if(opening && !source && !launch)return null;
     let best=-1, owner=null, other=null;
     for(const h of hands) {
       const p=point(h);
-      if(!finite(p) || !h.id || p.z<-.035 || Math.abs(p.z-eye.z)>1.05 ||
-        Math.abs(p.x-eye.x)>.95 || Math.abs(p.y-eye.y)>.94) continue;
+      if(!tracked(h,p,eye))continue;
       if(source===h.id && hand===!!h.hand){ owner=h; continue; }
       const score=(h.hand?12:0)+(h.active?5:0)+(h.speed>.15?3:0)+
         (p.y>eye.y-.52?1:0)+(h.id==='right'?.1:0);
       if(score>best){ best=score; other=h; }
     }
     const swap=offer(owner,other,eye,dt,locked || held>0 || lost>0);
-    const selected=swap?other:owner??other;
+    const selected=launch?launch.source:swap?other:owner??other;
     if(!selected || (!owner && source && lost<.32)){
       lost+=dt;
       held=0;
@@ -194,6 +236,12 @@ export function pilotInput() {
     if(sample.reset || rush?.breaking){
       palm.copy(p); filtered.copy(p); normal=roll;
       velocity.setScalar(0); last.copy(p); joints=joint;
+      if(launch){
+        // Keep the first centimetre of depth in the filtered stroke.
+        // Start lateral steering from the chosen palm's current pose.
+        palm.z=filtered.z=last.z=launch.origin.z;
+        return sample;
+      }
     }
     // A false select never incurs the release delay of an intentional clutch.
     if(sample.pending)return sample;
@@ -246,19 +294,22 @@ function extension(d,available,extra) {
 
 export function steering(width) {
   const origin=new Vector3(), anchor=new Vector3();
-  let pushRoom,rightRoom,pushExtra,rightExtra,centre,excess;
+  // On a compact setup the exit pull and glass leave less travel.
+  // Otherwise keep a short initial reach from magnifying every nudge.
+  const minSide=.045+.07*ease((width-.60)/.40);
+  let minPush,pushRoom,rightRoom,pushExtra,rightExtra,centre,excess;
   let pullSpan=0, pullExtra=0;
   let guard=null, atGuard=0, farthest=0, unflown=0, back=0;
   function lateral(x,position) {
     origin.x=x; anchor.x=position;
-    rightRoom=Math.max(.045,width*.5+.045-.22-.018-x);
+    rightRoom=Math.max(minSide,width*.5+.045-.22-.018-x);
     const courseRight=Math.min(.5,width*.43)*1.16;
     rightExtra=Math.min(5*rightRoom,courseRight-position-reach(rightRoom,1.94));
   }
   function longitudinal(z,position) {
     farthest=back=unflown=0;
     origin.z=z; anchor.z=travel(position);
-    pushRoom=Math.max(.055,z-.099);
+    pushRoom=Math.max(minPush,z-.099);
     const range=anchor.z+farDepth+.068;
     pushExtra=Math.min(14.5*pushRoom,range-depthGain*pushRoom);
   }
@@ -281,6 +332,7 @@ export function steering(width) {
   }
   function reset(palm,pilot,eye,front){
     guard=null;
+    minPush=.055+.09*ease((eye.z-.60)/.20);
     lateral(palm.x,pilot.x);
     origin.y=palm.y; anchor.y=pilot.y;
     // On reacquisition far behind, fold the unreachable part of the

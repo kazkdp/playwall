@@ -1,5 +1,6 @@
 import { Group, Matrix4, Vector3 } from '@iwsdk/core';
 import { createFlight } from './flight.js';
+import { flightOptions } from './race.js';
 import { dashboard } from './dashboard.js';
 import { makePip } from './pip.js';
 import { skyWorld } from './sky.js';
@@ -23,7 +24,8 @@ export default {
     };
     let storage;
     try { storage=globalThis.localStorage; } catch {}
-    const flight = createFlight(PW, PH, Math.random, {glass,league:true,storage});
+    const flight = createFlight(PW, PH, Math.random, {glass,league:true,storage,
+      ...flightOptions(globalThis.location?.search)});
     const display=dashboard(root,PW,PH,glass);
     uniforms.corridor={value:flight.state.rush.axis};
     const sky = skyWorld(root,PW,PH,glass,uniforms);

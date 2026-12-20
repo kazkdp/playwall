@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CatmullRomCurve3, Group, Vector3, Matrix4 } from '@iwsdk/core';
+import { flightOptions } from '../src/games/sky-noodle/race.js';
 import { createFlight } from '../src/games/sky-noodle/flight.js';
 import { airspace, bore, halfDepth, passes, rim, side, start } from '../src/games/sky-noodle/courses.js';
 import { makePip } from '../src/games/sky-noodle/pip.js';
@@ -9,8 +10,8 @@ import { roomScan,clearance } from '../src/games/sky-noodle/room.js';
 import { ringAssist } from '../src/games/sky-noodle/assist.js';
 import { arc, course, milestone, relayTime, routes, stride } from '../src/games/sky-noodle/circuit.js';
 
-function setup({hz=90,width=1.1,height=.66,z=.8,eyeY=.22,reach=.396,controller=false,area}={}) {
-  const f=createFlight(width,height,()=>.42), s=f.state;
+function setup({hz=90,width=1.1,height=.66,z=.8,eyeY=.22,reach=.396,controller=false,area,league=false}={}) {
+  const f=createFlight(width,height,()=>.42,{league}), s=f.state;
   const palm=new Vector3(-.046,-.056,z-reach);
   const hand={id:'right',hand:true,shape:{palm,normal:{x:0,y:-1,z:0},curl:.87}};
   const source=controller?Object.assign(palm,{id:'left',hand:false,active:false}):hand;
@@ -1320,7 +1321,7 @@ const roomForRace={scanned:true,x0:-2.35,x1:2.1,z0:.15,z1:3.4,floorY:-1.3,ceilY:
 function circuitPilot(mode=0,seed=0,hz=72,saved){
   const storage=saved??{value:JSON.stringify({mode,seed}),
     getItem(){return this.value;},setItem(key,value){this.value=value;}};
-  const {step,state:s}=createFlight(1.1,.66,()=>.5,{league:true,storage});
+  const {step,state:s}=createFlight(1.1,.66,()=>.5,{league:true,mode,seed,storage});
   const palm=new Vector3(-.046,-.056,.404),delta=new Vector3();
   const hand={id:'right',hand:true,shape:{palm}},hands=[hand];
   let area=roomForRace;
@@ -1362,18 +1363,63 @@ function circuitPilot(mode=0,seed=0,hz=72,saved){
   return {s,r:s.run,palm,hand,tick,wait,take,leg,stream,storage,scan:next=>{area=next;}};
 }
 
-test('hover choices latch once, persist, and leave the start untimed until the first push',()=>{
-  const g=circuitPilot();
-  for(let i=0;i<32;i++){g.palm.x+=.005;g.tick();}
-  g.wait(.22);assert.equal(g.r.seed,0);
-  g.wait(2);assert.equal(g.r.seed,1);assert.equal(g.s.sky,1);
-  for(let i=0;i<64;i++){g.palm.x-=.005;g.tick();}
-  g.wait(1.6);assert.equal(g.r.legs,1);
-  assert.equal(g.r.phase,'ready');assert.equal(g.r.raw,0);
-  const again=circuitPilot(0,0,90,g.storage);
-  assert.equal(again.r.seed,1);assert.equal(again.r.mode,1);
-  again.take();
-  assert.equal(again.r.phase,'race');assert.ok(again.r.left>14);
+test('only a forward push chooses the pilot, regardless of saved choices or tracking order',()=>{
+  const storage={getItem:()=>JSON.stringify({mode:3,seed:9})};
+  for(const hz of [72,90])for(const id of ['left','right'])for(const pinched of [false,true]){
+    const {step,state:s}=createFlight(1.1,.66,()=>.5,{league:true,storage});
+    const palm=new Vector3(id==='left'?-.12:.12,-.056,.404);
+    const pilot={id,hand:true,shape:{palm}};
+    const spare={id:id==='left'?'right':'left',hand:true,active:pinched,speed:1,
+      shape:{palm:new Vector3(-palm.x,pinched?-.08:-.48,.5)}};
+    const both=hz===72?[spare,pilot]:[pilot,spare];
+    for(let i=0;i<hz;i++){
+      spare.shape.palm.z-=.10/hz;
+      step(1/hz,[spare]);
+    }
+    spare.shape.palm.y=-.08;
+    // A lateral sweep, a pause and a retreat from the menu must leave Pip at home.
+    for(let i=0;i<hz*2;i++){
+      palm.x+=i<hz?.002:0;
+      spare.shape.palm.z=.40+.04*Math.min(1,i/hz);
+      step(1/hz,both);
+    }
+    assert.equal(s.hand,null);assert.ok(s.pilot.length()<1e-6);
+    assert.equal(s.run.mode,0);assert.equal(s.run.seed,0);
+    assert.equal(s.run.phase,'ready');assert.equal(s.run.raw,0);
+    const frames=Math.round(.75*hz);
+    for(let i=0;i<frames;i++){palm.z-=.14/frames;step(1/hz,both);}
+    for(let i=0;i<hz*.3;i++)step(1/hz,both);
+    assert.equal(s.hand,id);assert.equal(s.count,2);assert.equal(s.run.phase,'race');
+  }
+  assert.deepEqual(flightOptions('?skyMode=sprint&skyRoute=2'),{mode:1,seed:1});
+  assert.deepEqual(flightOptions('?skyMode=bad&skyRoute=17'),{mode:0,seed:0});
+});
+
+test('a short push beside the glass still gives fine control of the opening',()=>{
+  for(const controller of [true,false]){
+    const g=setup({league:true,controller,reach:.64});
+    g.move(0,0,-.045,.27);g.hold(.3);
+    assert.equal(g.s.hand,controller?'left':'right');
+    assert.ok(g.s.pilot.z<-.12 && g.s.pilot.z>-.17);
+    assert.equal(g.s.count,0);assert.equal(g.s.run.phase,'ready');
+  }
+});
+
+test('diagonal room turns limit actual travel both ways and retain the outer reach',()=>{
+  for(const hz of [72,90])for(const sign of [-1,1]){
+    const g=setup({league:true,hz,area:roomForRace});
+    g.move(0,0,-.10,.75);g.move(0,0,.10,.75);g.hold(.35);
+    const home=g.s.pos.clone(),prev=home.clone();
+    function check(s){
+      if(Math.max(prev.z,s.pos.z)>-.018)assert.ok(prev.distanceTo(s.pos)*hz<=1.95001);
+      prev.copy(s.pos);
+    }
+    const settle=()=>{for(let i=0;i<hz*.5;i++){g.tick();check(g.s);}};
+    g.move(sign*.215,0,.125,.8,check);settle();
+    assert.ok(sign*g.s.pos.x>.9);
+    g.move(-sign*.215,0,-.125,.8,check);settle();
+    assert.ok(home.distanceTo(g.s.pos)<.025);
+  }
 });
 
 test('Grand Circuit keeps three earned tunnel bonuses, ends on the fourth flag and resets',()=>{
@@ -1444,7 +1490,7 @@ test('a lost hand can time out behind a shoulder and safely return for another a
   assert.ok(g.s.pilot.length()<1e-5);
 });
 
-test('free flight stays untimed and a still recall reopens the choices',()=>{
+test('free flight stays untimed and a still recall returns to the opening',()=>{
   const g=circuitPilot(3);
   g.take();g.wait(35);
   assert.equal(g.r.phase,'free');assert.equal(g.r.raw,0);

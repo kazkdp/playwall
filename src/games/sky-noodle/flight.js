@@ -13,10 +13,11 @@ export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export const ease=v=>{ v=clamp(v,0,1); return v*v*(3-2*v); };
 export const damp=(rate,dt)=>1-Math.exp(-rate*dt);
 
-export function createFlight(width,height,random=Math.random,{glass=-.018,route,league=false,storage}={}) {
-  if(league)route=course();
+export function createFlight(width,height,random=Math.random,{glass=-.018,route,league=false,storage,mode=0,seed=0}={}) {
+  if(league)route=course(seed);
   const space=airspace(width,height,glass,route), {gates,scale}=space;
-  const input=pilotInput(), room=playground(width,height,space);
+  let input=pilotInput(league);
+  const room=playground(width,height,space);
   const stream=hyperStream(space,width,height,room), rush=stream.state;
   const steer=steering(width);
   const assisted=new Vector3();
@@ -38,7 +39,7 @@ export function createFlight(width,height,random=Math.random,{glass=-.018,route,
     joy:0,wave:0,sneeze:0,paddle:0,still:1,search:0,ink:0,
     lost:0,hint:0,wind:0,royal:0,celebration:0,
   };
-  const race=league?competition(route,space,width,storage):null;
+  const race=league?competition(route,space,mode,storage):null;
   const run=s.run=race?.state;
   s.launch=space.eye;
   if(run)s.sky=route.world(0);
@@ -207,12 +208,16 @@ export function createFlight(width,height,random=Math.random,{glass=-.018,route,
     s.pilot.add(step);
     if(s.pilot.distanceToSquared(nextPilot)<1e-10)s.pilot.copy(nextPilot);
     space.toWorld(s.pilot,pos);
-    // A distant launch can stretch even the room rings. Limit the
-    // actual depth change there, after projection, in metres per second.
-    const depthStep=1.95*dt;
-    if(!s.recalling && pos.z>glass && Math.abs(pos.z-prev.z)>depthStep) {
-      pos.z=prev.z+Math.sign(pos.z-prev.z)*depthStep;
-      space.toPilot(pos,s.pilot);
+    // The outer room projection amplifies both axes. Limit the actual
+    // three-dimensional step on the way out AND back, preserving its
+    // direction. A depth-only clamp lets the head bolt sideways.
+    if(!homing && Math.max(pos.z,prev.z)>glass){
+      const maxStep=1.95*dt;
+      delta.subVectors(pos,prev);
+      if(delta.lengthSq()>maxStep*maxStep){
+        pos.copy(prev).add(delta.setLength(maxStep));
+        space.toPilot(pos,s.pilot);
+      }
     }
   }
 
@@ -286,6 +291,8 @@ export function createFlight(width,height,random=Math.random,{glass=-.018,route,
     s.recalling=s.adjusting=armed=nudge=false;
     lastSide=waiting=rebase=0;sneezeAt=Infinity;
     space.toWorld(start,pos);anchor();
+    input=pilotInput(true);
+    s.hand=null;flying=false;
     s.events.push('ready');
   }
 
@@ -384,10 +391,6 @@ export function createFlight(width,height,random=Math.random,{glass=-.018,route,
         space.toWorld(start,command);
         if(pos.distanceToSquared(command)<1e-6)restart(area);
         returnOnRecall=false;
-      }
-      if(race.select(s,frame)){
-        space.reset(space.eye.x,space.eye.y,space.eye.z,area);
-        s.hoop=gates[0];s.sky=route.world(0);
       }
       s.cut=rush.active || run.ended?null:space.cut;
       for(const gate of gates)gate.finish=gate.entry && gate.index===run.legs*stride-1;

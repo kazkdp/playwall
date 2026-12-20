@@ -2,7 +2,6 @@ import {
   CanvasTexture, LinearFilter, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace,
 } from '@iwsdk/core';
 import { worlds } from './circuit.js';
-import { modes } from './race.js';
 
 const cream='#fff7db',gold='#ffda66',aqua='#83ffeb',peach='#ff907a',blue='#9ebfea';
 const star='M0 -23 L7 -8 L23 -6 L12 5 L15 21 L0 13 L-15 21 L-12 5 L-23 -6 L-7 -8 Z';
@@ -31,28 +30,8 @@ function plaque(parent,name,w,h){
   return {ctx,mesh,frame,text};
 }
 
-function tab(parent,side,glass){
-  const {ctx,mesh,frame,text}=plaque(parent,side<0?'Change mode':'Next route',320,152);
-  let last=-1;
-  return s=>{
-    const r=s.run;
-    mesh.visible=r.phase==='ready';
-    if(!mesh.visible)return;
-    mesh.position.set(r.offset*side,0,glass+.014);
-    mesh.scale.setScalar(.194*s.scale);
-    const filled=r.tab===side?Math.floor(12*r.fill):0;
-    if(filled===last)return;
-    last=filled;
-    frame(filled?gold:aqua);
-    text(side<0?'Mode':'Route',160,55,57,cream);
-    text(filled===12?'Selected':'Hover Pip',160,107,34,filled?gold:aqua);
-    ctx.fillStyle=gold;ctx.fillRect(40,131,20*filled,8);
-  };
-}
-
 export function dashboard(parent,width,height,glass){
   const {ctx,mesh,frame,text}=plaque(parent,'Circuit clock',960,132);
-  const left=tab(parent,-1,glass),right=tab(parent,1,glass);
   const size=Math.min(.71,width*.87,height*1.04);
   mesh.scale.setScalar(size);
   mesh.position.set(0,height*.5-size*.067-.002,glass+.012);
@@ -67,24 +46,15 @@ export function dashboard(parent,width,height,glass){
   }
   let refresh=0,phase;
   return s=>{
-    left(s);right(s);
     const r=s.run,stream=s.rush.active || s.rush.breaking;
-    mesh.visible=r.phase!=='free' || (s.lap===0 && s.count<=2) || s.press>0;
+    mesh.visible=r.timed || r.ended;
     if(!mesh.visible)return;
     if(phase===r.phase && s.time<refresh && !s.events.length)return;
     phase=r.phase;
-    refresh=s.time+(phase==='ready'?.6:.095);
+    refresh=s.time+.095;
     const urgent=r.left<5 && r.timed && !stream;
     frame(urgent?peach:r.ended?gold:blue);
-    if(phase==='ready'){
-      text(modes[r.mode],238,51,53,gold,410);
-      text(r.legs?r.legs+(r.legs===1?' world':' worlds'):'Untimed',238,99,34,blue);
-      text(worlds[s.sky],698,51,47,cream,420);
-      text('Route '+(r.seed+1)+'   ·   Push to fly',698,99,33,aqua);
-    }else if(phase==='free'){
-      text('Free Flight',199,68,51,aqua);
-      text('Hold '+(s.controller?'trigger':'pinch')+' to return',636,68,40,cream,555);
-    }else if(phase==='out'){
+    if(phase==='out'){
       text('Time up',206,66,68,peach);
       text('World '+(r.leg+1)+' of '+r.legs,670,48,47,cream);
       text('Try the same route again',670,97,34,blue);

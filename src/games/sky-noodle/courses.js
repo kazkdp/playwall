@@ -2,7 +2,7 @@ import { Vector3 } from '@iwsdk/core';
 
 import { rowAt, streamRow, stride } from './circuit.js';
 import { clearance } from './room.js';
-import { plannedWings, roomWings, sideways, spread } from './wings.js';
+import { plannedWings, roomWings, sideways, roomDepth } from './wings.js';
 
 export const start=new Vector3();
 // The waist of the flared inner wall is the scoring circle, at z=0.
@@ -85,12 +85,12 @@ export function airspace(width,height,glass=-.018,route=rowAt) {
   let head=0, bounds;
   let near,extent,turn,roomTurn,viewerZ;
   function expand(z) {
-    if(wings && z>.30)return .30+spread(z-.30,4.25,false);
+    if(wings && z>0)return roomDepth(z,false);
     if(z>turn)return 2*roomTurn-stretch(2*turn-z);
     return z<0?-stretch(-z):stretch(z);
   }
   function pilotDepth(z) {
-    if(wings && z>.30)return .30+spread(z-.30,4.25,true);
+    if(wings && z>0)return roomDepth(z,true);
     if(z>roomTurn)return 2*turn-unstretch(2*roomTurn-z);
     return z<0?-unstretch(-z):unstretch(z);
   }

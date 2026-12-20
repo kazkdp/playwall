@@ -1,10 +1,19 @@
 import { routes, stride } from './circuit.js';
 import { breakoutSeconds, rushSeconds, tunnelCount } from './rush.js';
 
-export const modes=['Grand Circuit','Sprint','Adventure','Free Flight'];
-export const lengths=[4,1,2,0];
+const modes=['grand','sprint','adventure','free'];
+const lengths=[4,1,2,0];
 const saveKey='playwall.sky-noodle.circuit.v1';
 const clamp=(x,min,max)=>Math.min(max,Math.max(min,x));
+
+// Links can still start a specific run. Every ordinary wall launch uses
+// the same opening, even if an older build saved an accidental choice.
+export function flightOptions(search){
+  const params=new URLSearchParams(search);
+  const mode=modes.indexOf(params.get('skyMode'));
+  const number=Number(params.get('skyRoute'));
+  return {mode:mode<0?0:mode,seed:Number.isInteger(number) && number>=1 && number<=routes?number-1:0};
+}
 
 // Save just route numbers, difficulty buckets and split times. Other
 // versions' records are deliberately untouched, even on a quota error.
@@ -17,71 +26,37 @@ function records(storage){
       !item.splits.length || item.splits.length>12 || !item.splits.every(t=>Number.isFinite(t) && t>0))continue;
     times.set(item.key,item);
   }
-  function save(r){
+  function save(){
     try {
-      storage?.setItem(saveKey,JSON.stringify({mode:r.mode,seed:r.seed,records:[...times.values()]}));
+      storage?.setItem(saveKey,JSON.stringify({records:[...times.values()]}));
     } catch {}
   }
   return {
-    seed:Number.isInteger(data.seed)?clamp(data.seed,0,routes-1):0,
-    mode:Number.isInteger(data.mode)?clamp(data.mode,0,3):0,
-    get:key=>times.get(key),save,
+    get:key=>times.get(key),
     set(r,key){
       times.delete(key);
       times.set(key,{key,splits:r.splits.slice()});
       if(times.size>48)times.delete(times.keys().next().value);
-      save(r);
+      save();
     },
   };
 }
 
-export function competition(route,space,width,storage){
+export function competition(route,space,mode,storage){
   const book=records(storage);
-  route.build(book.seed);
   const r={
-    seed:book.seed,mode:book.mode,legs:lengths[book.mode],phase:'ready',
-    tab:0,fill:0,offset:Math.min(.34,width*.33),age:0,
+    seed:route.seed,mode,legs:lengths[mode],
     get ended(){return this.phase==='win' || this.phase==='out';},
     get timed(){return this.phase==='race';},
   };
-  let key,record,budgets,latched=0;
+  let key,record,budgets;
   function reset(){
-    Object.assign(r,{phase:'ready',tab:0,fill:0,age:0,left:0,raw:0,best:0,
+    Object.assign(r,{phase:'ready',age:0,left:0,raw:0,best:0,
       stars:0,newBest:false,changed:false,chain:0,splits:[],delta:null,splitAge:10,leg:0,
       reward:0,rewardAge:10,perfect:false,bonus:0,cut:false});
-    latched=0;
   }
   reset();
 
-  // Both tabs are flown to with Pip using ordinary steering. No extra
-  // pinch, ray, gaze, headset gesture or controller mapping.
-  function select(s,dt){
-    if(r.phase!=='ready')return false;
-    const p=s.pilot;
-    const side=Math.sign(p.x);
-    const valid=s.hand && !s.recalling && !s.adjusting && !s.press &&
-      Math.abs(p.z)<.21 && Math.abs(p.y)<.115*space.scale &&
-      Math.abs(Math.abs(p.x)-r.offset)<.098*space.scale;
-    const tab=valid?side:0;
-    if(!tab || tab!==r.tab)r.fill=0;
-    if(Math.abs(p.x)<r.offset*.48 || side!==latched)latched=0;
-    r.tab=tab;
-    if(!tab)return false;
-    if(latched){r.fill=1;return false;}
-    r.fill=Math.min(1,r.fill+dt/.52);
-    if(r.fill<1)return false;
-    latched=tab;
-    if(tab<0){
-      r.mode=(r.mode+1)%modes.length;
-      r.legs=lengths[r.mode];
-    }else{
-      r.seed=(r.seed+1)%routes;
-      route.build(r.seed);
-    }
-    book.save(r);
-    s.events.push('choose');
-    return true;
-  }
   function launch(){
     space.wings.lock(r.legs || 4);
     if(!r.legs){r.phase='free';return;}
@@ -159,5 +134,5 @@ export function competition(route,space,width,storage){
     if(r.newBest){r.best=r.raw;book.set(r,key);}
     s.events.push('finish');
   }
-  return {state:r,advance,reset,hit,select};
+  return {state:r,advance,reset,hit};
 }
