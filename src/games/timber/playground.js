@@ -1,22 +1,24 @@
 import { Vector3 } from 'three';
 import { contact, advance } from './touch.js';
 import { collapse, FIZZ } from './collapse.js';
-import { RADIUS, protect, spin } from './pendulum.js';
+import { RADIUS, flightY, protect, spin } from './pendulum.js';
 import { disposeArt } from './art.js';
 import { BITES, bite } from './bites.js';
 import { button, crumbs } from './smash.js';
 import { jellies } from './cast.js';
 import { board } from './board.js';
+import { stars } from './levels.js';
 import { progress } from './progress.js';
 
 export function playground({ PW, PH, storage, root, room, p, eye, track, floor, glass, cutout, mood, audio, draw, marks, fx, rig }) {
   const half = PW * .475, record = progress(storage, 'playwall.timber.touch.v1');
+  const badgeScale = Math.min(1, PW / .95);
   const plaque = board(root, PW, PH, mood, glass);
   const badge = button(root, mood, glass, floor), fragments = crumbs(root, mood, glass, floor, half);
   const cast = jellies(root, { PW, floor, glass, mood, audio, fx, emit: jellyEvent, touchOnly: true });
   const prev = new Vector3(), target = new Vector3();
   let time = 0, age = 0, won = -1, earned = 0, crack = 0, sweet = false;
-  let n, info, scene, times, disposed = false, started = false;
+  let n, info, scene, times, lastProgress, disposed = false, started = false;
   const touch = contact(root.position.z, power => {
     audio.play(power > 1 ? 'clang' : 'nudge');
     rig.slack(.003 + .002 * power);
@@ -40,6 +42,8 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
     const stage = stages[n % stages.length];
     info = stage.design; scene = stage.graph; times = stage.drops;
     target.copy(info.target);
+    target.y = flightY(p, target.z, target.x);
+    lastProgress = 0;
     age = earned = 0;
     sweet = false; won = -1;
     // A volley can already be travelling out as the next layout appears.
@@ -55,6 +59,7 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
 
   function jellyEvent(type, _j, spill) {
     if (type === 'out') {
+      lastProgress = p.swingsOnFortress;
       audio.play('boing', 2);
       fx.ring(spill, .28, 0xff5fa8);
     } else if (type === 'splat') audio.play('gasp');
@@ -112,7 +117,7 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
       prev.copy(p);
       advance(p, h, eye);
       if (age >= .17 && Math.min(prev.z, p.z) < -.52) {
-        const star = !sweet && won < 0 && badge.hit(target, p, 1);
+        const star = !sweet && won < 0 && badge.hit(target, prev, p, badgeScale);
         if (star) jackpot();
         const food = scene.sweep(prev, p, RADIUS, vx, vz) & 1;
         const jelly = cast.collide(prev, p);
@@ -124,11 +129,11 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
 
   function finish() {
     won = 0;
-    earned = p.swingsOnFortress <= 1 ? 3 : p.swingsOnFortress <= 3 ? 2 : 1;
+    earned = stars(p.swingsOnFortress, info.crew.length);
     record.finish(n, earned);
     plaque.win(earned);
     fx.celebrate(earned === 3);
-    audio.play(info.boss ? 'finale' : earned === 3 ? 'oneshot' : 'clear');
+    audio.play(info.boss ? 'finale' : p.swingsOnFortress <= 1 ? 'oneshot' : 'clear');
   }
 
   return {
@@ -160,10 +165,13 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
       track();
       cutout.update();
       touch.begin(dt, tips, hands);
-      // After three tries, ease the button towards the central lane as
-      // the ball comes home. The player still makes the winning contact.
-      if (p.swingsOnFortress >= 3 && p.phase !== 'out' && p.z > -.25 && !sweet) {
-        target.x *= Math.exp(-3 * dt);
+      // Help only after three swings without a knockout. Bring the star
+      // in front of any surviving towers and keep it on the swing arc.
+      if (p.swingsOnFortress - lastProgress >= 3 && p.phase !== 'out' && p.z > -.53 && !sweet && won < 0) {
+        const remaining = Math.exp(-11 * dt);
+        target.x *= remaining;
+        target.z = -.75 + (target.z + .75) * remaining;
+        target.y = flightY(p, target.z, target.x);
       }
       simulate(Math.min(.08, dt));
       protect(p, eye);
@@ -176,7 +184,7 @@ export function playground({ PW, PH, storage, root, room, p, eye, track, floor, 
       rig.update(dt, time, fx.shackle);
       draw(scene.blocks, times, age, time, 0);
       fragments.draw(dt);
-      badge.draw(target, time, !sweet && won < 0 && age >= .09, 1);
+      badge.draw(target, time, !sweet && won < 0 && age >= .09, badgeScale);
       cast.update(dt, time, p, scene, tips, hands, root.position.z);
       cast.shadows(marks);
       marks.flush();

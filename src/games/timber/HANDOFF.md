@@ -6,12 +6,17 @@
 - `bites.js` builds First Bite, Banana Split, Pop Parade, Maple Mountains, Donut Bells, Chocolate Express,
   Jelly Palace and King of Cake. Every other lap mirrors the layouts. Wall span scales from PW 0.6 to 2.8.
 - A star button in front of each structure triggers a one-hit collapse. It stays available after partial damage.
-  After three swings it slides toward centre when the ball comes home. A real contact is still required.
+  The ball centre must cross the gold star on either pass. After three swings without a knockout
+  it moves to the front centre on the swing arc. A real hit is still required.
+- Each jelly has its own section. Supports, debris, bells and soda blasts stay in that section.
+  The ball can hit several sections on a swing. Narrow walls stagger the towers farther in depth.
 - `smash.js` builds the striped button and toasted wedges. `collapse.js` handles support loss, direct hits,
   the spreading star collapse, soda blasts and falling layers. Crisp pancakes shatter on either pass
   or when they land. A loose pancake remains hittable until it breaks.
-- `cast.js` seats Bumbo, Wiggle and Pip, handles reactions, falls and re-perching. No hitchhiker in touch play.
-- `board.js` shows level and stars. Three stars for one swing, two for two or three, one thereafter.
+- `cast.js` seats Bumbo, Wiggle and Pip, handles reactions and falls. No re-perching or
+  hitchhiker in touch play.
+- `board.js` shows level and stars. Three stars for par (one swing per jelly) or better, two up
+  to two swings over par and one thereafter.
   `progress.js` saves touch levels and best stars separately under `playwall.timber.touch.v1`.
 - No grab, charge, aiming guide or special gestures. `touch.js` uses existing IWSDK fingertips, palms and
   controller samples. Small contacts rock the cradle. A push takes the ball past the lip into a free swing.
@@ -30,8 +35,10 @@
 - Warm materials before visibility, preallocate frame state and start audio on the first update.
 
 ## Verification
-- Passed 59 Snack Smash tests, 270 repository tests and the production build. The final 30-minute
-  touch simulation cleared 395 levels across three wall widths, with face clearance and peak 25 meshes.
-- Headless WebGL checked all eight layouts and in-flight breakups. The hand input remains as tested in the
-  earlier Quest 3 IWER run. Physical Quest performance and first-time play remain unverified.
-- Next, watch whether a child discovers the stars, follows the falling crew and enjoys a second swing.
+- Passed 62 Snack Smash tests, 270 repository tests and the production build. A 30-minute simulated
+  session advanced 202 levels across three widths, with face clearance and peak 25 visible meshes.
+- Replayed 13 palm paths per layout at PW 0.6, 1.4 and 2.8. On levels 2–8, first-swing clears dropped
+  from 232/273 to 67/273. All 21 straight openings broke food and left a target standing.
+- Headless WebGL checked the eight layouts at PW 1.4. Input mechanics unchanged. Physical Quest
+  performance and first-time play remain unverified.
+- Next, watch whether players find a second angle and can land deliberate star hits on a narrow wall.

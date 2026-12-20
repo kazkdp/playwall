@@ -48,7 +48,7 @@ export function collapse(layout, halfWidth, floor, emit) {
   }));
   for (const b of blocks) {
     for (const a of blocks) {
-      if (a === b || a.kind === 'rotor' || Math.abs(a.x - b.x) >= a.hx + b.hx - 1e-6) continue;
+      if (a.section !== b.section || a === b || a.kind === 'rotor' || Math.abs(a.x - b.x) >= a.hx + b.hx - 1e-6) continue;
       // The mill axle bears on the rear face of the wheel.
       if (b.kind === 'rotor') {
         if (Math.abs(b.y - a.y) <= a.hy && Math.abs(b.z - b.hz - a.z - a.hz) <= .02) {
@@ -117,7 +117,7 @@ export function collapse(layout, halfWidth, floor, emit) {
   function blast(source, range, strength) {
     for (let i = 0; i < blocks.length; i++) {
       const b = blocks[i];
-      if (b === source || b.gone) continue;
+      if (b.section !== source.section || b === source || b.gone) continue;
       const dx = b.x - source.x, dy = b.y - source.y, dz = b.z - source.z;
       const r = Math.hypot(dx, dy, dz);
       if (r > range) continue;
@@ -286,7 +286,7 @@ export function collapse(layout, halfWidth, floor, emit) {
     const r = Math.max(.035, Math.min(a.radius, Math.max(a.hx, a.hz) * .85));
     for (let i = 0; i < blocks.length; i++) {
       const b = blocks[i];
-      if (b.awake || b.delay || (speed2 < .22 && b.kind !== 'domino')) continue;
+      if (a.section !== b.section || b.awake || b.delay || (speed2 < .22 && b.kind !== 'domino')) continue;
       const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
       if (dx * dx + dy * dy + dz * dz > (a.radius + b.radius) ** 2) continue;
       if (dx * a.vx + dy * a.vy + dz * a.vz <= 0) continue;

@@ -1,6 +1,5 @@
 import * as T from 'three';
 import { gloss, mesh, paint, PAT, pool } from './art.js';
-import { RADIUS } from './pendulum.js';
 
 const SIZE = .082, CHUNKS = 96;
 
@@ -40,11 +39,16 @@ export function button(root, mood, glass, floor) {
       base.position.set(at.x, floor, at.z);
       base.scale.y = at.y - floor;
     },
-    // Closest point on a thin circular plate, tested from either direction.
-    // The ball advances less than half a radius per integration step.
-    hit(at, p, scale) {
-      const edge = Math.max(0, Math.hypot(p.x - at.x, p.y - at.y) - SIZE * scale);
-      return edge ** 2 + (p.z - at.z) ** 2 <= (RADIUS + .008) ** 2;
+    // Only the centre of the ball passing through the gold star counts.
+    // Interpolate at the plate so either direction works at any frame rate.
+    hit(at, prev, p, scale) {
+      const dz = p.z - prev.z;
+      if (!dz) return false;
+      const u = (at.z - prev.z) / dz;
+      if (u < 0 || u > 1) return false;
+      const dx = prev.x + u * (p.x - prev.x) - at.x;
+      const dy = prev.y + u * (p.y - prev.y) - at.y;
+      return dx * dx + dy * dy <= (SIZE * .55 * scale) ** 2;
     },
   };
 }

@@ -1212,7 +1212,7 @@ test('a continuous volley advances past a clear without waiting for the ball to 
   const s = pod.state, b = s.ball;
   const palm = { x: 0, y: b.y, z: .52 }, hands = [{ id: 'left', shape: { palm }, hand: true }];
   let stroke = 0, hits = 0;
-  for (let i = 0; i < 970; i++) {
+  for (let i = 0; i < 1800 && s.level < 2; i++) {
     if (b.phase === 'return' && b.z > -.12 && stroke > 60) stroke = 0;
     palm.y = b.y;
     palm.z = (i < 80 ? .52 : .34) - .008 * stroke++;
@@ -1278,7 +1278,7 @@ test('a single palm push can find every star, knock off the crew and earn three 
   const pod = game.create({ group, head, PW: 1.4, PH: 1.8, storage });
   const s = pod.state, b = s.ball;
   const palm = { x: 0, y: b.y, z: .52 }, hands = [{ id: 'right', hand: true, shape: { palm } }];
-  const sweeps = [0, -.32, .28, -.56, .43, -.28, .35, -.56];
+  const sweeps = [.22, -.30, .38, -.41, .35, -.35, .38, -.42];
   for (let n = 0; n < BITES; n++) {
     assert.equal(s.level, n);
     for (let i = 0; i < 180; i++) pod.update(1 / 90, 0);
@@ -1308,7 +1308,7 @@ test('a single palm push can find every star, knock off the crew and earn three 
   resumed.dispose();
 });
 
-test('three unsuccessful swings bring the star into reach, but a contact is still required', async () => {
+test('a knockout resets assistance, then three dry swings bring the star forward for a real hit', async () => {
   const { Group } = await import('three');
   const { default: game } = await import('./game.js');
   const pod = game.create({ PW: 1.4, PH: 1.8, group: new Group() });
@@ -1317,12 +1317,15 @@ test('three unsuccessful swings bring the star into reach, but a contact is stil
   const palm = { x: 0, y: b.y, z: .52 };
   const hands = [{ id: 'left', shape: { palm }, hand: true }];
   for (let i = 0; i < 90; i++) pod.update(1 / 90, 0);
-  for (let attempt = 0; attempt < 3; attempt++) {
+  const start = s.target.clone();
+  for (let attempt = 0; attempt < 4; attempt++) {
     for (let i = 0; i < 410; i++) {
       palm.z = .52 - i * .007;
       pod.update(1 / 90, 0, [], palm.z > .29 ? hands : []);
     }
     assert.equal(s.level, 4);
+    assert.equal(s.standing, 2);
+    if (attempt < 3) assert.ok(s.target.equals(start));
     assert.ok(!s.won && !s.sweet);
   }
   assert.ok(Math.abs(s.target.x) < .05);
@@ -1331,5 +1334,69 @@ test('three unsuccessful swings bring the star into reach, but a contact is stil
     pod.update(1 / 90, 0, [], palm.z > .29 ? hands : []);
   }
   assert.ok(s.sweet && s.won);
+  pod.dispose();
+});
+
+test('a straight opening swing breaks food and leaves a follow-up on every multi-jelly layout', async () => {
+  const { Group } = await import('three');
+  const { default: game } = await import('./game.js');
+  for (const PW of [.6, 1.4, 2.8]) {
+    const pod = game.create({ PW, PH: 1.8, group: new Group() });
+    const s = pod.state, b = s.ball;
+    const palm = { x: 0, y: b.restY, z: .52 };
+    const hands = [{ id: 'right', hand: true, shape: { palm } }];
+    for (let n = 1; n < BITES; n++) {
+      s.play(n);
+      const label = s.name + ' at ' + PW;
+      for (let i = 0; i < 100; i++) pod.update(1 / 60, 0);
+      for (let i = 0; i < 410; i++) {
+        palm.z = .52 - .60 * i / 90;
+        pod.update(1 / 90, 0, [], palm.z > .29 ? hands : []);
+      }
+      assert.equal(s.level, n, label);
+      assert.equal(b.swingsOnFortress, 1, label);
+      assert.ok(s.fallen > 0 && s.fallen < s.blocks.length, label);
+      assert.ok(s.standing && !s.sweet && !s.won, label);
+      assert.ok(s.cast.heroes.some(j => j.active && j.mode === 'perch'), label);
+    }
+    pod.dispose();
+  }
+});
+
+test('sodas and bells can bring down their own tower without blasting the next one', () => {
+  for (const n of [2, 4, 7]) {
+    const info = bite(n, .6, 0);
+    const c = collapse(info.blocks, .285, 0);
+    const b = c.blocks.find(a => a.kind === 'keg' || a.kind === 'gong');
+    assert.equal(hit(c, b.x, b.y, b.z), 1);
+    for (let i = 0; i < 180; i++) c.step(1 / 120);
+    for (const j of info.crew) {
+      const perch = c.blocks[j.on];
+      assert.equal(perch.gone, perch.section === b.section, info.name);
+    }
+    assert.ok(c.blocks.every(a => a.section === b.section || !a.awake), info.name);
+  }
+});
+
+test('Banana Split rewards two separate hits without the star', async () => {
+  const { Group } = await import('three');
+  const { default: game } = await import('./game.js');
+  const pod = game.create({ PW: 1.4, PH: 1.8, group: new Group() });
+  const s = pod.state, b = s.ball;
+  s.play(1);
+  const palm = { x: 0, y: b.restY, z: .52 };
+  const hands = [{ id: 'left', shape: { palm }, hand: true }];
+  for (let i = 0; i < 90; i++) pod.update(1 / 90, 0);
+  for (const vx of [0, .36]) {
+    for (let i = 0; i < 410 && !s.won; i++) {
+      palm.z = .52 - .60 * i / 90;
+      palm.x = (i / 90 - .125) * vx;
+      pod.update(1 / 90, 0, [], palm.z > .29 ? hands : []);
+    }
+    assert.ok(!s.sweet);
+    assert.equal(s.standing, vx ? 0 : 1);
+  }
+  assert.ok(s.won && b.swingsOnFortress === 2);
+  assert.equal(s.stars, 3);
   pod.dispose();
 });

@@ -458,7 +458,9 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit, touchOn
         j.hp = c.hp;
         j.grow = j.eaten = j.melt = j.press = j.cheeks = j.glow = 0;
         j.heading = 0; j.vx = j.vz = 0; j.vy = 0;
-        j.slip = false;
+        // In touch play a broken perch stays defeated. No landing on a
+        // neighbouring jelly or on a stump below the ball's return arc.
+        j.slip = touchOnly;
         j.mode = 'arrive';
         j.wait = delay + (touchOnly ? .07 : .35) * i;
         j.cool = j.voice = j.surprise = 0;
@@ -505,6 +507,7 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit, touchOn
       for (let a = 0; a < 3; a++) {
         const j = heroes[a];
         if (!j.active || j.out || !STANDING[j.mode] || (j.mode === 'arrive' && j.wait > 0)) continue;
+        if (touchOnly && j.perch.section !== b.section) continue;
         const dx = j.x - b.x, dz = j.z - b.z, d = Math.hypot(dx, dz);
         if (d > range) continue;
         const k = 1 - d / range, n = Math.max(.05, d);
