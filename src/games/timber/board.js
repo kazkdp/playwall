@@ -59,14 +59,15 @@ export function board(root, PW, PH, mood, glass) {
   const y = PH * .5 - .24, z = -.42, gap = Math.min(.2, PW * .2);
 
   let level = -1, lit = -1, total = -1, show = -1, earned = 0;
-  function draw(n, k, sum) {
-    if (n === level && k === lit && sum === total) return;
-    level = n; lit = k; total = sum;
+  let count = -1, remaining = -1;
+  function draw(n, k, sum, name, par, swings, standing) {
+    if (n === level && k === lit && sum === total && count === swings && remaining === standing) return;
+    level = n; lit = k; total = sum; count = swings; remaining = standing;
     if (!ctx) return;
     ctx.clearRect(0, 0, W, H);
     const g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, '#ff9ee0');
-    g.addColorStop(1, '#c86bff');
+    g.addColorStop(0, name ? '#753fae' : '#ff9ee0');
+    g.addColorStop(1, name ? '#401858' : '#c86bff');
     ctx.fillStyle = g;
     ctx.beginPath();
     if (ctx.roundRect) ctx.roundRect(8, 8, W - 16, H - 16, 56);
@@ -78,13 +79,49 @@ export function board(root, PW, PH, mood, glass) {
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = 'bold 92px sans-serif';
-    ctx.fillText('LEVEL ' + (n + 1), W * .5, 82);
-    for (let i = 0; i < 3; i++) star(ctx, 120 + i * 72, 186, 32, i < k ? '#ffd23a' : '#8a6fb0');
-    ctx.font = 'bold 64px sans-serif';
-    star(ctx, 362, 186, 26, '#ffd23a');
-    ctx.textAlign = 'left';
-    ctx.fillText(String(sum), 396, 190);
+    if (name) {
+      ctx.textAlign = 'left';
+      ctx.font = '900 41px sans-serif';
+      ctx.fillStyle = '#ffe39a';
+      ctx.fillText('LEVEL ' + (n + 1), 37, 49, 234);
+      star(ctx, 358, 46, 24, '#ffcb29');
+      ctx.fillText(String(sum), 388, 49, 92);
+      ctx.textAlign = 'center';
+      ctx.font = '900 55px sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(name, W / 2, 119, 457);
+      if (!k) {
+        // The remaining faces and swing goal are visible before the hit.
+        for (let i = 0; i < standing; i++) {
+          const x = 116 + (i - (standing - 1) / 2) * 58;
+          ctx.beginPath();
+          ctx.ellipse(x, 196, 24, 25, 0, 0, Math.PI * 2);
+          ctx.fillStyle = '#66f5e6';
+          ctx.fill();
+          ctx.fillStyle = '#32124b';
+          ctx.beginPath();
+          ctx.ellipse(x - 8, 195, 4, 6, 0, 0, Math.PI * 2);
+          ctx.ellipse(x + 8, 195, 4, 6, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#fff4c1';
+        ctx.font = 'bold 36px sans-serif';
+        ctx.fillText('PAR ' + par, 272, 198, 112);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText('SWINGS ' + swings, 406, 198, 147);
+      }
+    } else {
+      ctx.font = 'bold 92px sans-serif';
+      ctx.fillText('LEVEL ' + (n + 1), W * .5, 82);
+      ctx.font = 'bold 64px sans-serif';
+      star(ctx, 362, 186, 26, '#ffd23a');
+      ctx.textAlign = 'left';
+      ctx.fillText(String(sum), 396, 190);
+    }
+    if (k || !name) {
+      for (let i = 0; i < 3; i++) star(ctx, (name ? 184 : 120) + i * 72,
+        name ? 195 : 186, 32, i < k ? '#ffd23a' : '#8a6fb0');
+    }
     texture.needsUpdate = true;
   }
 

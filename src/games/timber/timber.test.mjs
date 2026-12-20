@@ -1148,6 +1148,11 @@ test('playground: either hand can steer, a resting palm brakes and a push revers
   }
 });
 
+function tourIndex(name) {
+  for (let i = 0; i < BITES; i++) if (bite(i, 1.4, 0).name === name) return i;
+  assert.fail('missing layout ' + name);
+}
+
 test('Maple Mountains: diagonal stroke hits both ways, survivors remain and fallen pancakes break', async () => {
   const { Group } = await import('three');
   const { default: game } = await import('./game.js');
@@ -1156,7 +1161,7 @@ test('Maple Mountains: diagonal stroke hits both ways, survivors remain and fall
   const storage = memoryStorage();
   const pod = game.create({ group, head, PW: 1.4, PH: 1.8, storage });
   const s = pod.state, b = s.ball;
-  s.play(3);
+  s.play(tourIndex('Maple Mountains'));
   assert.equal(new Set(s.blocks.map(a => a.x)).size, 5);
   const owned = new Set(), disposed = new Set();
   group.traverse(o => {
@@ -1225,23 +1230,25 @@ test('a continuous volley advances past a clear without waiting for the ball to 
   pod.dispose();
 });
 
-test('touch layouts and mirrors are supported, reachable and collapse completely on a star hit', () => {
+test('touch layouts and mirrors have reachable pins, mounted or supported food and reset correctly', () => {
   for (const width of [.6, 1, 1.4, 1.85, 2.8]) {
     const ball = pendulum(width, .24, .66);
     const floor = ball.baseEyeY - .52;
     for (let n = 0; n < BITES * 2; n++) {
       const info = bite(n, width, floor);
       const c = collapse(info.blocks, width * .475, floor);
-      const t = info.target;
-      assert.ok(Math.abs(t.x) <= ball.limit + RADIUS);
-      assert.ok(Math.abs(t.y - flightY(ball, t.z, t.x)) < RADIUS);
+      const pin = c.blocks[info.pin];
+      if (pin) {
+        assert.ok(Math.abs(pin.x) <= ball.limit + RADIUS);
+        assert.ok(Math.abs(pin.y - flightY(ball, pin.z, pin.x)) < pin.hy);
+      }
       assert.ok(info.crew.length >= 1 && info.crew.length <= 3);
       assert.equal(new Set(info.crew.map(a => a.kind)).size, info.crew.length);
       for (const b of c.blocks) {
         assert.ok(COUNTER(width, b));
         assert.ok(b.y - b.hy <= floor + .001 || b.supportedBy.length, info.name);
       }
-      c.cascade(t);
+      c.cascade(pin || c.blocks[0]);
       for (let i = 0; i < 180; i++) c.step(1 / 120);
       assert.equal(c.fallen, c.blocks.length);
       assert.ok(c.blocks.every(b => b.gone), info.name);
@@ -1270,74 +1277,160 @@ test('a pancake breaks once on contact and loose layers can break on the return 
   assert.deepEqual(breaks.sort(), [0, 1, 2, 3, 4, 5, 6]);
 });
 
-test('a single palm push can find every star, knock off the crew and earn three stars', async () => {
+async function touchTour(PW = 1.4, PH = 1.8, storage) {
   const { Group } = await import('three');
   const { default: game } = await import('./game.js');
-  const storage = memoryStorage(), head = new Group(), group = new Group();
-  head.position.z = 1.2;
-  const pod = game.create({ group, head, PW: 1.4, PH: 1.8, storage });
-  const s = pod.state, b = s.ball;
-  const palm = { x: 0, y: b.y, z: .52 }, hands = [{ id: 'right', hand: true, shape: { palm } }];
-  const sweeps = [.22, -.30, .38, -.41, .35, -.35, .38, -.42];
-  for (let n = 0; n < BITES; n++) {
-    assert.equal(s.level, n);
-    for (let i = 0; i < 180; i++) pod.update(1 / 90, 0);
-    assert.equal(s.standing, bite(n, 1.4, s.floor).crew.length);
-    assert.ok(s.cast.heroes.every(j => !j.active || j.mode === 'perch'));
-    let won = false;
-    for (let i = 0; i < 550 && s.level === n; i++) {
-      palm.z = .52 - .60 * i / 90;
-      palm.x = (i / 90 - .125) * sweeps[n];
+  const group = new Group(), pod = game.create({ PW, PH, group, storage });
+  const s = pod.state, palm = { x: 0, y: s.ball.restY, z: .52 };
+  const hands = [{ id: 'right', hand: true, shape: { palm } }];
+  function wait(frames) {
+    for (let i = 0; i < frames; i++) pod.update(1 / 90, 0);
+  }
+  function push(vx = 0, watch, speed = .6) {
+    for (let i = 0; i < 450 && !s.won; i++) {
+      palm.z = .52 - speed * i / 90;
+      palm.x = (i / 90 - .075 / speed) * vx;
       pod.update(1 / 90, 0, [], palm.z > .29 ? hands : []);
-      if (s.won) {
-        assert.ok(s.sweet, s.name);
-        assert.equal(s.standing, 0);
-        assert.equal(s.stars, 3);
-        won = true;
-      }
+      watch?.();
       assert.ok(batches(group) <= 32);
     }
-    assert.ok(won, 'won ' + n);
+  }
+  return { pod, s, wait, push };
+}
+
+test('The Last Straw tips around the surviving leg, slides one jelly off and remembers the damage', async () => {
+  const { pod, s, wait, push } = await touchTour();
+  s.play(tourIndex('The Last Straw'));
+  wait(100);
+  const [left, right, deck, pink, mint] = s.blocks;
+  const before = pink.x;
+  let slide = false;
+  push(0, () => {
+    if (!pink.awake && left.awake && pink.x < before - .04) slide = true;
+  });
+  assert.ok(s.sweet && slide && left.gone && !right.awake && !deck.awake && deck.rz > .1);
+  assert.ok(pink.gone && !mint.awake && s.standing === 1 && !s.won);
+  const angle = deck.rz;
+  wait(120);
+  near(deck.rz, angle);
+  assert.equal(s.standing, 1);
+  push(.36);
+  assert.ok(s.won && right.awake && deck.awake && s.stars === 3);
+  pod.dispose();
+});
+
+test('Soda Run rolls downhill into a live fuse, Double Dip catches the loaded shelf on the way back', async () => {
+  for (const [width, height] of [[.6, .66], [1.4, 1.8], [2.8, 2.4]]) {
+    const { pod, s, wait, push } = await touchTour(width, height);
+    for (const lap of [0, BITES]) {
+      s.play(lap + tourIndex('Soda Run'));
+      wait(150);
+      const [post, ramp, peg, orange, can] = s.blocks;
+      const start = orange.x, high = orange.y;
+      let rolled = false, lit = false;
+      push(0, () => {
+        if (Math.abs(orange.x - start) > .1 && orange.y < high && !orange.awake) {
+          assert.ok(peg.gone && !ramp.awake && !post.awake && Math.abs(orange.rz) > .5);
+          rolled = true;
+        }
+        if (can.fuse > 0 && !lit) {
+          assert.ok(rolled && Math.abs(orange.x - can.x) < orange.hx + can.hx + .02);
+          lit = true;
+        }
+      });
+      assert.ok(s.sweet && lit && can.gone && s.won && s.stars === 3, 'soda ' + width);
+      wait(380);
+      s.play(lap + tourIndex('Double Dip'));
+      wait(150);
+      const [, gate, deck, seat] = s.blocks;
+      let set = false;
+      push(0, () => {
+        if (s.ball.phase === 'out') assert.ok(!deck.awake && !seat.awake);
+        if (s.ball.phase === 'return' && gate.gone && !deck.awake && Math.abs(deck.rz) > .25) {
+          set = true;
+          assert.ok(!s.cast.heroes[1].perch && s.cast.heroes[2].perch === seat);
+        }
+      }, .36);
+      assert.ok(s.sweet && set && s.ball.struckBack && deck.awake && s.won, 'return ' + width);
+      assert.equal(s.ball.swingsOnFortress, 1);
+      wait(380);
+    }
+    pod.dispose();
+  }
+});
+
+test('a missed return leaves the lowered shelf reachable for another ordinary push', async () => {
+  const { pod, s, wait, push } = await touchTour();
+  s.play(tourIndex('Double Dip'));
+  wait(150);
+  push(.28);
+  const [, gate, deck] = s.blocks;
+  assert.ok(gate.gone && !deck.awake && deck.rz > .25 && s.standing === 1);
+  push();
+  assert.ok(s.won && deck.awake && s.stars === 2);
+  pod.dispose();
+});
+
+test('a miss brings one intact tower within reach and still requires another hit', async () => {
+  const { pod, s, wait, push } = await touchTour();
+  s.play(tourIndex('Donut Bells'));
+  wait(100);
+  const l = s.cast.heroes[2], r = s.cast.heroes[1];
+  const left = l.x, right = r.x;
+  push();
+  assert.equal(s.standing, 2);
+  near(l.x, left);
+  near(r.x, right);
+  push();
+  assert.equal(s.standing, 2);
+  assert.notEqual(l.x === left, r.x === right);
+  assert.ok(!s.sweet && !s.won);
+  push();
+  assert.equal(s.standing, 1);
+  pod.dispose();
+});
+
+test('the whole tour advances with real hits and the boss pin releases its connected wings', async () => {
+  const storage = memoryStorage();
+  const { pod, s, wait, push } = await touchTour(1.4, 1.8, storage);
+  for (let n = 0; n < BITES; n++) {
+    wait(150);
+    assert.equal(s.level, n);
+    assert.equal(s.standing, bite(n, 1.4, s.floor).crew.length);
+    assert.ok(s.cast.heroes.every(j => !j.active || j.mode === 'perch'));
+    for (let k = 0; k < 7 && !s.won; k++) push(n === BITES - 1 ? .28 : 0);
+    assert.ok(s.won && s.standing === 0, s.name);
+    if (n === BITES - 1) assert.ok(s.sweet && s.stars === 3 && s.fallen === s.blocks.length);
+    for (let i = 0; i < 530 && s.level === n; i++) wait(1);
     assert.equal(s.level, n + 1);
   }
   pod.dispose();
   assert.equal(storage.getItem('playwall.timber.v2'), null);
-  const resumed = game.create({ group, head, PW: 1.4, PH: 1.8, storage });
-  assert.equal(resumed.state.level, BITES);
-  assert.ok(resumed.state.target.x < 0);
-  resumed.dispose();
+  const resumed = await touchTour(1.4, 1.8, storage);
+  assert.equal(resumed.s.level, BITES);
+  assert.ok(resumed.s.blocks[0].x < 0);
+  resumed.pod.dispose();
 });
 
-test('a knockout resets assistance, then three dry swings bring the star forward for a real hit', async () => {
-  const { Group } = await import('three');
-  const { default: game } = await import('./game.js');
-  const pod = game.create({ PW: 1.4, PH: 1.8, group: new Group() });
-  const s = pod.state, b = s.ball;
-  s.play(4);
-  const palm = { x: 0, y: b.y, z: .52 };
-  const hands = [{ id: 'left', shape: { palm }, hand: true }];
-  for (let i = 0; i < 90; i++) pod.update(1 / 90, 0);
-  const start = s.target.clone();
-  for (let attempt = 0; attempt < 4; attempt++) {
-    for (let i = 0; i < 410; i++) {
-      palm.z = .52 - i * .007;
-      pod.update(1 / 90, 0, [], palm.z > .29 ? hands : []);
-    }
-    assert.equal(s.level, 4);
-    assert.equal(s.standing, 2);
-    if (attempt < 3) assert.ok(s.target.equals(start));
-    assert.ok(!s.won && !s.sweet);
-  }
-  assert.ok(Math.abs(s.target.x) < .05);
-  for (let i = 0; i < 140; i++) {
-    palm.z = .52 - i * .007;
-    pod.update(1 / 90, 0, [], palm.z > .29 ? hands : []);
-  }
-  assert.ok(s.sweet && s.won);
+test('returning players see the three new levels once in sequence without losing saved stars', async () => {
+  const storage = memoryStorage(), key = 'playwall.timber.touch.v1';
+  storage.setItem(key, JSON.stringify({ level: 4, best: [1, 3, 2, 3] }));
+  const { pod, s, wait, push } = await touchTour(1.4, 1.8, storage);
+  assert.equal(s.name, 'The Last Straw');
+  assert.equal(s.level, 4);
+  wait(120);
+  push();
+  push(.36);
+  assert.ok(s.won);
   pod.dispose();
+  assert.deepEqual(JSON.parse(storage.getItem(key)).best, [1, 3, 2, 3, 3]);
+  const resumed = await touchTour(1.4, 1.8, storage);
+  assert.equal(resumed.s.level, 5);
+  assert.equal(resumed.s.name, 'Soda Run');
+  resumed.pod.dispose();
 });
 
-test('a straight opening swing breaks food and leaves a follow-up on every multi-jelly layout', async () => {
+test('a straight opening swing leaves a follow-up on the independent tower layouts', async () => {
   const { Group } = await import('three');
   const { default: game } = await import('./game.js');
   for (const PW of [.6, 1.4, 2.8]) {
@@ -1345,7 +1438,7 @@ test('a straight opening swing breaks food and leaves a follow-up on every multi
     const s = pod.state, b = s.ball;
     const palm = { x: 0, y: b.restY, z: .52 };
     const hands = [{ id: 'right', hand: true, shape: { palm } }];
-    for (let n = 1; n < BITES; n++) {
+    for (let n = tourIndex('Banana Split'); n < BITES - 1; n++) {
       s.play(n);
       const label = s.name + ' at ' + PW;
       for (let i = 0; i < 100; i++) pod.update(1 / 60, 0);
@@ -1364,7 +1457,7 @@ test('a straight opening swing breaks food and leaves a follow-up on every multi
 });
 
 test('sodas and bells can bring down their own tower without blasting the next one', () => {
-  for (const n of [2, 4, 7]) {
+  for (const n of ['Soda Run', 'Pop Parade', 'Donut Bells'].map(tourIndex)) {
     const info = bite(n, .6, 0);
     const c = collapse(info.blocks, .285, 0);
     const b = c.blocks.find(a => a.kind === 'keg' || a.kind === 'gong');
@@ -1383,7 +1476,7 @@ test('Banana Split rewards two separate hits without the star', async () => {
   const { default: game } = await import('./game.js');
   const pod = game.create({ PW: 1.4, PH: 1.8, group: new Group() });
   const s = pod.state, b = s.ball;
-  s.play(1);
+  s.play(tourIndex('Banana Split'));
   const palm = { x: 0, y: b.restY, z: .52 };
   const hands = [{ id: 'left', shape: { palm }, hand: true }];
   for (let i = 0; i < 90; i++) pod.update(1 / 90, 0);

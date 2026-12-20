@@ -43,10 +43,17 @@ export function collapse(layout, halfWidth, floor, emit) {
     ...s, id, hx: s.w / 2, hy: s.h / 2, hz: s.d / 2,
     radius: Math.hypot(s.w, s.h, s.d) * .5,
     supportedBy: [], supports: [], awake: false, gone: false, delay: 0,
-    vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: 0, wx: 0, wy: 0, wz: 0, fuse: 0,
+    vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, rz: s.tilt || 0, wx: 0, wy: 0, wz: 0, fuse: 0,
     eat: 0, claim: -1, settled: 0, air: 0, wave: false,
   }));
   for (const b of blocks) {
+    // A sloping chute and its load have a known attachment point.
+    if (b.mount !== undefined) {
+      const parent = blocks[b.mount];
+      parent.supports.push(b);
+      b.supportedBy.push(parent);
+      continue;
+    }
     for (const a of blocks) {
       if (a.section !== b.section || a === b || a.kind === 'rotor' || Math.abs(a.x - b.x) >= a.hx + b.hx - 1e-6) continue;
       // The mill axle bears on the rear face of the wheel.
@@ -84,7 +91,8 @@ export function collapse(layout, halfWidth, floor, emit) {
       const b = blocks[i], s = layout[i];
       b.x = s.x; b.y = s.y; b.z = s.z;
       b.awake = b.gone = false;
-      b.delay = b.fuse = b.rx = b.ry = b.rz = b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0;
+      b.delay = b.fuse = b.rx = b.ry = b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0;
+      b.rz = s.tilt || 0;
       b.eat = b.settled = b.air = 0;
       b.wave = false;
       b.claim = -1;
@@ -103,6 +111,9 @@ export function collapse(layout, halfWidth, floor, emit) {
     if (left === Infinity) {
       b.delay = .015 + (b.id * 13 % 21) * .001;
       delayed[pending++] = b;
+    } else if (b.kind === 'hinge') {
+      // The hinge can rotate around one remaining leg.
+      return;
     } else if (b.w > b.h || b.d > b.h || b.kind === 'roof') {
       const dx = Math.sign(b.x - clamp(b.x, left, right));
       const dz = Math.sign(b.z - clamp(b.z, back, front));
@@ -194,7 +205,20 @@ export function collapse(layout, halfWidth, floor, emit) {
   function intersects(a, end, r, b, time) {
     if (b.awake || Math.max(a.z, end.z) < b.z - b.hz - r ||
         Math.min(a.z, end.z) > b.z + b.hz + r) return false;
-    return b === rotor ? hitsBlade(a, end, r, time) : swept(a, end, r, b);
+    // Test the actual pitched face of a chute or moving shelf. An
+    // axis-aligned box here would miss the low end on the return pass.
+    if (b === rotor) return hitsBlade(a, end, r, time);
+    if (b.rz) {
+      const c = Math.cos(b.rz), s = Math.sin(b.rz);
+      localA.x = b.x + c * (a.x - b.x) + s * (a.y - b.y);
+      localA.y = b.y + c * (a.y - b.y) - s * (a.x - b.x);
+      localA.z = a.z;
+      localB.x = b.x + c * (end.x - b.x) + s * (end.y - b.y);
+      localB.y = b.y + c * (end.y - b.y) - s * (end.x - b.x);
+      localB.z = end.z;
+      return swept(localA, localB, r, b);
+    }
+    return swept(a, end, r, b);
   }
 
   // Read-only prediction. Bisect the first overlapping segment to order
@@ -382,5 +406,5 @@ export function collapse(layout, halfWidth, floor, emit) {
     return any;
   }
 
-  return { blocks, sweep, firstContact, step, blast, reset, topple, cascade, get rock() { return lastRock; }, get fallen() { return fallen; } };
+  return { blocks, wake, sweep, firstContact, step, blast, reset, topple, cascade, get rock() { return lastRock; }, get fallen() { return fallen; } };
 }

@@ -3,9 +3,8 @@ import { gloss, mesh, paint, PAT, pool } from './art.js';
 
 const SIZE = .082, CHUNKS = 96;
 
-// A striped jam button with an inset gold star. Its shallow stand touches
-// the counter even if an earlier swing removed the food behind it.
-export function button(root, mood, glass, floor) {
+// The jam seal is fixed to the face of a real load-bearing wafer.
+export function button(root, mood, glass) {
   const a = paint(), flash = { value: 0 };
   const star = new T.Shape();
   for (let i = 0; i < 10; i++) {
@@ -21,34 +20,15 @@ export function button(root, mood, glass, floor) {
     bevelSegments: 3 }), 0xffd632, 0, 0, .16);
   const badge = mesh(root, a.geometry(), gloss(mood, glass, { flash }));
   badge.name = 'JamStar';
-  const pole = paint();
-  pole.drum(0xfff1c5, 0, .5, 0, .024, 1, .024);
-  for (let i = 0; i < 6; i++) pole.drum(0xf3295c, 0, (i + .5) / 6, 0, .026, .08, .026);
-  pole.drum(0xffbd19, 0, .046, 0, .10, .09, .10);
-  const base = mesh(root, pole.geometry(), badge.material);
-  base.name = 'StarStand';
   return {
     draw(at, t, visible, scale) {
-      badge.visible = base.visible = visible;
+      badge.visible = visible;
       if (!visible) return;
       const pulse = (.5 + .5 * Math.sin(t * 5)) ** 4;
       badge.position.copy(at);
-      badge.rotation.set(-.23, 0, .085 * Math.sin(t * 3));
+      badge.rotation.z = .085 * Math.sin(t * 3);
       badge.scale.setScalar(SIZE * scale * (1 + .10 * pulse));
       flash.value = .08 + .24 * pulse;
-      base.position.set(at.x, floor, at.z);
-      base.scale.y = at.y - floor;
-    },
-    // Only the centre of the ball passing through the gold star counts.
-    // Interpolate at the plate so either direction works at any frame rate.
-    hit(at, prev, p, scale) {
-      const dz = p.z - prev.z;
-      if (!dz) return false;
-      const u = (at.z - prev.z) / dz;
-      if (u < 0 || u > 1) return false;
-      const dx = prev.x + u * (p.x - prev.x) - at.x;
-      const dy = prev.y + u * (p.y - prev.y) - at.y;
-      return dx * dx + dy * dy <= (SIZE * .55 * scale) ** 2;
     },
   };
 }

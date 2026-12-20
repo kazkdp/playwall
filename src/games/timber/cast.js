@@ -322,7 +322,7 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit, touchOn
       j.pokeX = 0; j.pokeY = .55 * tops[j.kind];
       j.y = Math.max(0, j.y - dt * .18);
       if (j.timer % .5 < dt) voice('squeak', j);
-      if (j.timer >= 1.8) { j.cheeks = 0; j.mode = 'fly'; j.slip = true; j.vz = -1.4; j.vy = 1.2; j.vx = 0; }
+      if (j.timer >= (touchOnly ? .95 : 1.8)) { j.cheeks = 0; j.mode = 'fly'; j.slip = true; j.vz = -1.4; j.vy = 1.2; j.vx = 0; }
     } else if (j.mode === 'dazed') {
       // Out: a dizzy wobble, then it melts into a puddle and is gone.
       j.melt = Math.min(1, Math.max(0, (j.timer - .35) / (OUT_TIME - .35)));
@@ -355,7 +355,8 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit, touchOn
     }
     const shiver = fear * .06 * Math.sin(time * 41 + j.kind);
     node.position.set(j.x, floor + j.y, j.z);
-    node.rotation.set(0, j.heading, shiver);
+    const tilt = touchOnly && j.perch ? j.perch.rz : 0;
+    node.rotation.set(0, j.heading, shiver + .48 * tilt);
     node.scale.set(k, k, k);
     const u = j.mat.uniforms;
     u.surprise.value = Math.max(u.surprise.value, j.surprise, fear * 1.2);
@@ -438,6 +439,10 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit, touchOn
   const state = {
     heroes, hitch, stats,
     get captured() { return captured; },
+    get perched() {
+      for (let i = 0; i < 3; i++) if (heroes[i].active && heroes[i].perch) return true;
+      return false;
+    },
     get standing() {
       let n = 0;
       for (let i = 0; i < 3; i++) if (heroes[i].active && !heroes[i].out) n++;
@@ -446,6 +451,15 @@ export function jellies(root, { PW, floor, glass, mood, audio, fx, emit, touchOn
   };
   return {
     state, attachHitch,
+    wobble() {
+      for (let i = 0; i < heroes.length; i++) {
+        const j = heroes[i];
+        if (!j.active || !j.perch || j.out) continue;
+        j.surprise = 1;
+        j.press = .81;
+        j.heading = j.x > 0 ? -.49 : .49;
+      }
+    },
     // Seat a level's crew on their perch blocks. They drop in one by one.
     setup(crew, blocks, delay = 0) {
       detachHitch(false);

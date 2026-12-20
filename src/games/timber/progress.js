@@ -19,6 +19,9 @@ export function progress(storage, key = KEY) {
         }
       }
       if (Number.isSafeInteger(old.level) && old.level >= 0) data.level = Math.min(old.level, data.best.length);
+      if (Number.isSafeInteger(old.tourStart) && old.tourStart >= 0 && old.tourStart < data.level) {
+        data.tourStart = old.tourStart;
+      }
     }
   } catch { /* Keep session progress even if storage cannot be read. */ }
 

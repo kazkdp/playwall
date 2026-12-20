@@ -83,7 +83,10 @@ export function glaze(mood, glass) {
           c+=vec3(.28,.088,.002)*sq(1.-abs(n.y));
           gloss=1.17; power=67.; translucence=.53;
         } else if(surface<3.5){
-          if(C.r>.8 && C.b>.02) {
+          if(C.r>.8 && C.b<.02) {
+            float peel=spot(uv*vec2(67.,32.),.24);
+            c*=.96+.13*noise(q*32.)-.16*peel;
+          } else if(C.r>.8 && C.b>.02) {
             vec2 u=uv*vec2(11.,5.);
             u.x+=.5*mod(floor(u.y),2.);
             float pit=length((fract(u)-.5)*vec2(1.,.7));

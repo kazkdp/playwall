@@ -93,6 +93,22 @@ function berries(a, red) {
   }
 }
 
+// A dimpled satsuma. The offset leaf and navel make the roll readable
+// even from straight ahead.
+function orange(a) {
+  a.state.pattern = FRUIT;
+  a.add(new T.SphereGeometry(.5, 32, 20), 0xff8806, 0, 0, 0, 1, .975, 1);
+  a.state.pattern = CREAM;
+  a.oval(0xb3490b, 0, -.481, 0, .095, .037, .095);
+  a.drum(0x83651a, 0, .497, 0, .068, .1, .068);
+  a.oval(0x69cf24, .137, .537, .032, .36, .067, .18, .59, 0, .22);
+  a.oval(0xa5ed24, -.085, .511, .011, .215, .06, .12, .39, 0, -.34);
+  for (let i = 0; i < 3; i++) {
+    const x = -.2 + .063 * i, y = .185 + .05 * (i % 2);
+    pearl(a, 0xffdb67, x, y, Math.sqrt(.25 - x*x - y*y), .038, .038, .02);
+  }
+}
+
 function can(a) {
   const steel = 0xc6def7;
   a.state.pattern = TIN;
@@ -239,7 +255,7 @@ export const recipes = {
     cut.computeVertexNormals();
     a.add(cut,WHITE,0,0,0);
   },
-  soda: can,
+  soda: can, orange,
   candybar: candy,
   jello(a) {
     a.state.pattern = GEL;

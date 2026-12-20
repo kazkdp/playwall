@@ -347,6 +347,14 @@ export function foley(mood, output = audioOut) {
         note(tones, f * 2, f * 2, .079, .14, .08);
         break;
       }
+      case 'roll':
+        // The peel rattles faster as the orange picks up speed.
+        for (let i = 0; i < 6; i++) {
+          const delay = i * (.132 - .009 * i);
+          note(tones, 176 + 47 * i, 94 + 22 * i, .068, .061, delay);
+          note(noise, 1160, 490, .05, .034, delay);
+        }
+        break;
       case 'nudge':
         note(metal, 494, 472, .048, .26);
         note(tones, 1056, 1033, .034, .15);
