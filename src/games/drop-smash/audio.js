@@ -11,6 +11,10 @@ const voices={
   splash:[127,.43,.74,.94,3900,2.45], drip:[665,.082,-.74,.16,1670,1.45],
   run:[271,.344,.16,.92,2410,1.3], wash:[83,1.12,.66,.97,1780,1.5],
   bottle:[513,.174,.034,.22,2640,2.76], flask:[359,.132,.02,.32,2200,3.18],
+  marbles:[397,.124,.04,.19,2470,2.52], marble:[862,.078,.018,.14,2890,1.68],
+  dice:[478,.146,.067,.23,1990,2.11], die:[552,.062,.22,.61,2100,1.75],
+  spring:[317,.15,.14,.24,1830,2.93], ball:[165,.112,.49,.086,860,1.68],
+  soda:[685,.137,.025,.16,2960,2.24], fizz:[463,.58,-.22,.94,5630,1.86],
   fracture:[1370,.324,.017,.51,6800,1.89], tinkle:[1682,.119,.012,.13,3310,1.43],
   melon:[81,.199,.56,.53,673,2.65], split:[134,.272,.73,.88,1651,1.69],
   seed:[953,.036,.35,.61,2330,2.36], paint:[209,.163,.68,.78,950,1.38],
@@ -23,7 +27,8 @@ const breakup={
   bottle:['fracture','splash'],flask:['fracture','slosh'],beads:['fracture','beads'],
   ice:['crunch','tinkle'],melon:['split','dye'],water:['pop','splash'],dye:['pop','paint'],
   honey:['fracture','honey'],jelly:['dye','jelly'],egg:['egg','slosh'],cake:['crunch','cake'],
-  paint:['latch','dye'],
+  paint:['latch','dye'],marbles:['fracture','marble'],dice:['fracture','die'],
+  spring:['fracture','ball'],soda:['fracture','fizz'],
 };
 
 function synth(ctx,name,model) {
@@ -31,7 +36,7 @@ function synth(ctx,name,model) {
   const rate=24000, frames=Math.round(rate*duration);
   const out=ctx.createBuffer(1,frames,rate), y=out.getChannelData(0);
   const glass=name==='fracture'||name==='beads';
-  const spray=['run','wash','slosh','splash'].includes(name);
+  const spray=['fizz','run','wash','slosh','splash'].includes(name);
   let phase=0,low=0,prev=0;
   for(let i=0;i<frames;i++){
     const t=i/frames;
@@ -116,7 +121,7 @@ export function courtyardSound(root,listener) {
         trigger(a,p,amp); trigger(b,p,amp*.86,.034);
       } else {
         trigger(key,p,amp,0,step);
-        if((key==='bottle'||key==='flask') && amp>.23) trigger('slosh',p,amp*.35,.029);
+        if((key==='bottle'||key==='flask'||key==='soda') && amp>.23) trigger('slosh',p,amp*.35,.029);
       }
     },
     dispose() {

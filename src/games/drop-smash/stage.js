@@ -176,7 +176,8 @@ export function stage(root, L, wall) {
   const w = limits.right;
   for (const step of L.steps) {
     const {near, far, y, id} = step;
-    run.box(landing,w/2,y-.086,-(near+far)/2,w,.172,L.tread,slate,.009);
+    // Recess the riser behind the cap so their top faces never compete for depth.
+    run.box(landing,w/2,y-.103,-(near+far)/2,w,.138,L.tread,slate,.009);
     run.box(tread,w/2,y-.022,-(near+far)/2,w+.012,.044,L.tread+.009,slate,.011);
     for (let j=0;j<7;j++) {
       const x = (j+.5)*w/7;

@@ -9,12 +9,13 @@ export const knobs = {
   slow: [.251, -.367, -.21], lift: [-.184, -.485, -.264], rinse: [-.176, -.275, -.205],
 };
 export const stock = [
+  'marbles', 'soda', 'dice', 'spring',
   'egg', 'beads', 'ice', 'honey',
   'paint', 'melon', 'water', 'bottle',
   'cake', 'jelly', 'dye', 'flask',
 ];
 export const columns = [[-.394, -.132], [-.404, -.304], [-.358, -.472], [-.374, -.623]];
-export const shelfY = row => -.137 - row * .213;
+export const shelfY = row => -.055 - row * .213;
 export const limits = { left: -1.19, split: 0, right: .75, near: .72, far: 3.52 };
 export const upper = -.88;
 export const floorY = (L, lift) => L.bottom + (upper - L.bottom) * lift;
@@ -26,7 +27,7 @@ export function plan({ PW, PH, eye, glassZ, space = {}, boxes = [] }) {
   let scale = clamp(Math.min(.59 + height * .23, gap / .78, side / .63), .66, 1);
   // Respect solid scanned objects near the controls by shortening the reach.
   for (const box of boxes) {
-    if (box.max.y < eye.y - .61 * scale || box.min.y > eye.y ||
+    if (box.max.y < eye.y - .73 * scale || box.min.y > eye.y + .14 * scale ||
         box.min.x > eye.x + .6 * scale || box.max.x < eye.x - .5 * scale ||
         box.min.z > eye.z) continue;
     scale = Math.min(scale, clamp((eye.z - box.max.z - .08) / .61, .62, 1));

@@ -48,7 +48,7 @@ export default {
         get held(){ return Array.from(input.grips.values(),g=>g.t.key); },
         get motion(){ return {lift:s.lift,slow:s.slow,speed:s.speed,gate:s.gate,tip:s.tip,wash:s.wash}; },
         get counts(){ return {bodies:s.pool.filter(b=>b.mode!=='idle').length,
-          ...Object.fromEntries(['marks','bits','waves'].map(k=>[k,s.fx[k].filter(a=>a.active).length]))}; },
+          ...Object.fromEntries(['marks','bits','waves','cargo'].map(k=>[k,s.fx[k].filter(a=>a.active).length]))}; },
         get view(){ return {eye:eye.toArray(),origin:L.origin,scale:L.scale,steps:L.steps.length}; },
       },
       update(dt,t,touches,tracked) {

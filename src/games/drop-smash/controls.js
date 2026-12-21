@@ -2,6 +2,8 @@ import * as T from 'three';
 import { Grabbed, OneHandGrabbable, GrabSystem } from '@iwsdk/core';
 import { columns, shelfY, stock, tray, clamp, floorY } from './layout.js';
 import { matter, colors } from './dynamics.js';
+import { pocket, pack } from './cargo.js';
+import { startRoll } from './rolling.js';
 
 const sides=['left','right'];
 const vec=new T.Vector3(), pull=new T.Vector3(), worldQ=new T.Quaternion();
@@ -9,11 +11,13 @@ const active=h=>h && (h.start || h.active || h.shape?.pinch>.71 || h.shape?.curl
 
 export function supplyRack() {
   return stock.map((type,i)=>{
-    const m=matter[type],[x,z]=columns[i%4];
-    const p=new T.Vector3(x,shelfY(Math.floor(i/4))+m.half,z);
-    return {type,m,color:m.color,p,home:p.clone(),q:new T.Quaternion(),scale:1,fill:.53+.06*(i%4),
+    const m=matter[type],[x,z]=columns[i%columns.length];
+    const p=new T.Vector3(x,shelfY(Math.floor(i/columns.length))+m.half,z);
+    const item={type,m,loadout:pocket(),color:m.color,p,home:p.clone(),q:new T.Quaternion(),scale:1,fill:type==='soda' ? .78:.53+.06*(i%4),
       dent:0,pressed:new T.Vector3(0,-1,0),tilt:new T.Vector3(),w:new T.Vector3(),
       load:.065,damage:0,squash:-.068*m.softness,cool:0};
+    pack(item);
+    return item;
   });
 }
 
@@ -42,6 +46,7 @@ export function letGo(s,b,v) {
   const x=stair?clamp(.23+p.x*.36+v.x*.046,.13,.48):clamp(-.24+p.x*.31+v.x*.056,-.64,-.19);
   b.v.set(clamp((x-p.x)/time,-1.7,1.7),vy,-clamp((d+p.z)/time,.65,4.85));
   b.w.set(-4.6-intent*6,v.x*1.7,clamp(v.x*5,-4,4)+.79);
+  if (stair && m.glass) startRoll(b,time);
   b.slosh.copy(b.v).multiplyScalar(-1.19);
 }
 
@@ -103,6 +108,11 @@ export function controls(s,root,world) {
       if (!b) return;
       b.fill=item.fill;
       item.cool=.82; item.scale=0;
+      if (['paint','dye','flask','bottle'].includes(item.type)) {
+        item.level=undefined;
+        item.color=colors[(++draw*4)%colors.length];
+        item.fill=.44+.078*(draw%5);
+      }
     } else if(t.body) {
       b=t.body; b.mode='held'; b.v.setScalar(0); b.w.setScalar(0);
     } else if(t.key==='slow') s.slow=!s.slow;
@@ -135,12 +145,10 @@ export function controls(s,root,world) {
   function update(dt,hands) {
     for(const a of rack) if(a.cool>0) {
       a.cool=Math.max(0,a.cool-dt);
-      a.scale=clamp(1-a.cool/.31);
-      a.p.y=a.home.y-(1-a.scale)*.096;
-      if (!a.cool && ['paint','dye','flask','bottle'].includes(a.type)) {
-        a.color=colors[(++draw*3)%colors.length];
-        a.fill=.44+.078*(draw%5);
-      }
+      const u=clamp(1-a.cool/.36);
+      a.scale=1-(1-u)**3;
+      // Rise out of the socket and settle with the foot on the felt.
+      a.p.y=a.home.y-(1-a.scale)*a.m.half+.019*Math.sin(u*Math.PI);
     }
     sdk?.sync();
     for(const id of sides) {
@@ -195,8 +203,9 @@ export function controls(s,root,world) {
         else b.q.setFromEuler(new T.Euler(-dz*2,dx*2,-dx));
         b.slosh.addScaledVector(g.velocity,dt*-4);
         b.load=.075;
-        if(['water','bottle','flask','beads','honey'].includes(b.type) && g.velocity.length()>1 && b.soundAt<s.clock) {
-          s.play(b.type==='beads'?'beads':'slosh',b.p,.35);
+        if((b.type==='water'||b.m.glass) && g.velocity.length()>1 && b.soundAt<s.clock) {
+          const glass=b.m.glass;
+          s.play(glass?.count ? glass.contents:b.type==='beads'?'beads':'slosh',b.p,.35);
           b.soundAt=s.clock+.26;
         }
       } else if(t.key==='gate') {

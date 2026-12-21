@@ -1,34 +1,32 @@
 import * as T from 'three';
 
-// Values in radii. The shell, free surface and curved splinters share this
-// profile, including the turned foot, shoulder and rolled return of the lip.
-export const profiles = [
-  [[.78,-2.16],[.96,-2.12],[1,-2],[1,.47],[.94,.73],[.53,1.17],[.44,1.32],[.42,1.89],[.51,1.94],[.5,2.06],[.35,2.08],[.34,1.9]],
-  [[.68,-1.57],[.91,-1.46],[1,-1.18],[.98,.29],[.87,.63],[.53,.96],[.48,1.24],[.57,1.28],[.55,1.46],[.41,1.46],[.4,1.28]],
-  [[.79,-1.24],[.96,-1.19],[1,-1.04],[1,.72],[.97,.82],[.83,.94],[.84,1.04],[.91,1.06],[.9,1.16],[.74,1.16],[.75,1.03]],
-];
+import { profiles, sectors, shardCentre } from './bottles.js';
+
 export const lathe=(path,steps=28)=>new T.LatheGeometry(path.map(([r,h])=>new T.Vector2(r,h)),steps);
 export function bottleShape(i) {
   const a=profiles[i];
   return lathe([[0,a[0][1]+.04],...a,...a.slice(0,-4).reverse().map(([r,y])=>[r-.079,y+.102]),[0,a[0][1]+.16]]);
 }
 export function glassPatch(i) {
-  const shape=Math.floor(i/6), piece=i%6;
-  const g=lathe(profiles[shape],6);
+  const shape=Math.floor(i/2), upper=i%2, path=profiles[shape];
+  const j=path.findIndex(([,y])=>y>-.39);
+  const [r,y]=path[j-1], [top,h]=path[j];
+  const cut=-.39;
+  const seam=[r+(top-r)*(cut-y)/(h-y),cut];
+  const part=upper ? [seam,...path.slice(j)]:[...path.slice(0,j),seam];
+  const g=lathe(part,8);
   const v=g.attributes.position;
-  const length=profiles[shape].length;
-  const edge=(k,j)=>k*Math.PI/3+.21*Math.sin((k%6)*13+j*2.88)+.12*Math.sin(j*1.52);
-  for(let j=0;j<v.count;j++) {
-    const ring=j%length;
-    const u=Math.floor(j/length)/6;
-    const a=edge(piece,ring)*(1-u)+edge(piece+1,ring)*u;
-    const [r,y]=profiles[shape][ring];
-    v.setXYZ(j,r*Math.sin(a),y,r*Math.cos(a));
+  for(let k=0;k<v.count;k++) {
+    const ring=k%part.length, u=Math.floor(k/part.length)/8;
+    const [radius,height]=part[ring];
+    const z=height===cut ? .217*Math.sin(u*Math.PI*4)+.126*Math.sin(u*Math.PI*6):0;
+    const a=(u-.5)*2*Math.PI/sectors+.12*Math.sin(height*6+shape)+.05*Math.sin(height*17);
+    const rho=radius+z*(top-r)/(h-y);
+    v.setXYZ(k,rho*Math.sin(a),height+z-shardCentre(shape,upper),rho*Math.cos(a)-.72);
   }
   g.computeVertexNormals();
-  return g.center();
+  return g;
 }
-
 // Voronoi cells on an ellipsoid, constructed by clipping the unit sphere
 // against the bisectors of an asymmetric constellation of impact directions.
 // Every face has an outer rind, a band of pale pith and an uneven red core.

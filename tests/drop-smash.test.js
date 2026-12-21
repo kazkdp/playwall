@@ -227,3 +227,94 @@ test('game levers clear the home ring exclusion on narrow, high and low walls',(
       }
     }
 });
+
+test('the same quiet release rolls the bottles sideways and produces early, middle and late breaks',()=>{
+  const results={};
+  for(const type of ['soda','marbles','flask']) {
+    const s=rig(), b=drop(s,type,.16,-.35,-.49);
+    run(s,.31);
+    assert.ok(Math.abs(new Vector3(0,1,0).applyQuaternion(b.q).x)>.85,type);
+    run(s,3.5);
+    assert.equal(s.stats.breaks,1,type);
+    results[type]=b.floor.id;
+  }
+  assert.equal(results.soda,0);
+  assert.ok(results.marbles>results.soda && results.flask>results.marbles);
+  const s=rig(), low=drop(s,'marbles',.16,-.6,-.49);
+  run(s,3.5);
+  assert.ok(low.floor.id>results.marbles,'a shorter fall preserves more strength');
+});
+
+test('marbles carry through the fracture and roll down to the landing even during another cascade',()=>{
+  const s=rig(), b=drop(s,'marbles',.16,-.29,-.49);
+  const colors=b.loadout.slice(0,9).map(a=>a.color);
+  for(let i=0;i<180 && !s.stats.breaks;i++) s.update(1/72);
+  const marbles=s.fx.cargo.filter(a=>a.active);
+  assert.deepEqual(marbles.map(a=>a.color),colors);
+  assert.ok(marbles.every(a=>a.type==='marble' && a.ground.id>=0));
+  const start=marbles[0].q.clone();
+  s.gateInput(1,true); s.gateInput(0,false);
+  run(s,.26);
+  assert.ok(start.angleTo(marbles[0].q)>.01);
+  run(s,6);
+  assert.equal(s.stats.sent,9);
+  for(const a of marbles) {
+    assert.ok(a.active && a.sleep && a.hits>=2);
+    assert.equal(a.ground.id,-1);
+    assert.ok(-a.p.z>=s.L.end && Math.abs(a.p.y-s.L.bottom-a.r)<.001);
+  }
+  s.wash=0; run(s,2);
+  assert.ok(marbles.every(a=>!a.active));
+});
+
+test('a mixed bottle tray spills tumbling dice and bouncers that come to rest differently',()=>{
+  const s=rig();
+  const tray=['marbles','dice','spring','soda'].map((type,i)=>
+    drop(s,type,.094+.136*(i%2),-.466,-.273-.116*Math.floor(i/2)));
+  run(s,.84);
+  assert.ok(tray.every(b=>b.mode==='tray'));
+  s.tipTarget=1;
+  run(s,8);
+  assert.ok(tray.every(b=>b.mode==='idle' && b.rolling));
+  const dice=s.fx.cargo.filter(a=>a.active && a.type==='die');
+  const balls=s.fx.cargo.filter(a=>a.active && a.type==='ball');
+  assert.equal(dice.length,6);
+  assert.equal(balls.length,5);
+  assert.ok(balls.every(a=>a.ground.id===-1 && a.sleep));
+  assert.ok(dice.some(a=>a.ground.id>=0));
+  for(const a of dice) {
+    const u=new Vector3(0,1,0).applyQuaternion(a.q.clone().invert());
+    assert.ok(a.sleep && Math.max(...u.toArray().map(Math.abs))>.999);
+  }
+});
+
+test('the new bottles support short reaches, repeat pickup and a straight drop to the lift',()=>{
+  for(const key of ['marbles','soda','dice','spring']) {
+    const s=rig(), input=controls(s,new Group());
+    const target=input.rack.find(a=>a.type===key);
+    const near=target.home.clone().clampLength(0,.46).multiplyScalar(s.L.scale).add(s.L.origin);
+    const hand={id:'right',...near,active:true,start:true};
+    for(let i=0;i<2;i++) {
+      input.update(1/72,[hand]);
+      assert.equal(input.grips.get('right')?.b?.type,key);
+      input.update(1/72,[{...hand,start:false,active:false,end:true}]);
+      for(let j=0;j<100;j++) { input.update(1/72,[]); s.update(1/72); }
+      assert.equal(s.stats.breaks,i+1,key);
+      assert.ok(s.fx.cargo.every(a=>!a.active || a.ground?.id===-2),key);
+    }
+    input.dispose();
+  }
+});
+
+test('a later throw knocks settled marbles back into motion',()=>{
+  const s=rig();
+  drop(s,'marbles');
+  run(s,5);
+  const a=s.fx.cargo.find(a=>a.active && a.sleep);
+  assert.ok(a);
+  const x=a.p.x, z=a.p.z, dir=x<-.55?1:-1;
+  const melon=s.spawn('melon','free',x-.135*dir,a.p.y+.062,z);
+  melon.v.x=dir*1.5;
+  run(s,.1);
+  assert.ok(!a.sleep && a.p.distanceTo(new Vector3(x,a.p.y,z))>.01);
+});

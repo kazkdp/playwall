@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { batch, finish, gold, cobalt, ivory } from './stage.js';
-import { ramp, rampY, tray, columns, shelfY, clamp } from './layout.js';
+import { ramp, rampY, tray, columns, stock, shelfY, clamp } from './layout.js';
 const wood=0xd89447, edge=0x995026, maple=0xf3c878, dark=0x784025;
 const turn=Math.PI/2;
 function wheel(b,r,spokes) {
@@ -23,20 +23,23 @@ export function machinery(root,s) {
     g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),v.normalize()));
     batch.add(g,color,...a.clone().lerp(b,.5).toArray(),3);
   }
-  for(let j=0;j<3;j++) {
+  for(let j=0;j<stock.length/columns.length;j++) {
     const y=shelfY(j);
     for(let i=0;i<columns.length;i++){
       const [x,z]=columns[i];
-      fixed.pin(wood,x,y-.014,z,.084,.023,2);
-      fixed.pin(dark,x,y-.028,z,.072,.009,2);
+      fixed.pin(wood,x,y-.011,z,.08,.017,2);
+      fixed.pin(dark,x,y-.021,z,.072,.005,2);
       fixed.pin(cobalt,x,y-.003,z,.065,.008,1);
       fixed.add(new T.TorusGeometry(.073,.005,6,24),gold,x,y,z,3,turn);
-      fixed.pin(gold,x,y-.043,z,.018,.031);
+      fixed.pin(gold,x-.069,y-.023,z,.012,.019);
       if(i>0) {
         const [xx,zz]=columns[i-1];
-        fixed.box(edge,(x+xx)/2,y-.053,(z+zz)/2,.042,.028,.19,2,.008,0,Math.atan2(x-xx,z-zz));
+        fixed.box(edge,(x+xx)/2-.07,y-.021,(z+zz)/2,.023,.023,.19,2,.008,0,Math.atan2(x-xx,z-zz));
       }
-      if(i===0||i===3) fixed.pin(gold,x-.085,y+.008,z,.009,.209);
+      if(i===0||i===columns.length-1) {
+        if(j) fixed.pin(gold,x-.075,y+.082,z,.008,.213);
+        else fixed.ball(gold,x-.075,y+.005,z,.014);
+      }
     }
   }
   // Barrel-staved chute, rising outer cheeks and countersunk rivets.

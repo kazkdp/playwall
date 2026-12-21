@@ -242,7 +242,7 @@ export function fluidsView(root,s) {
     float d=length(coord-.5)*2.;
     c=vec3(.066,.032,.075);
     alpha=(1.-smoothstep(.04,1.,d))*data.x;
-  `,.42,true),64,'Contact shadows',3);
+  `,.42,true),64+capacities.cargo,'Contact shadows',3);
   const pools=[sheet,skin,puddle,run,drops,thread,wash,shadow];
   const up=new T.Vector3(0,1,0);
   return function draw() {
@@ -291,6 +291,13 @@ export function fluidsView(root,s) {
       const scale=r*(1.22+height);
       pos.set(p.x+height*.07,g.y+.002,p.z);
       shadow.put(pos,null,scale,1,scale,0xffffff,.52*(1-height));
+    }
+    for(const a of s.fx.cargo) if(a.active && a.ground) {
+      const {p,r,ground:g}=a;
+      const height=clamp((p.y-g.y-r)*4);
+      const width=r*(1.32+height)*clamp((a.life-a.age)*2);
+      pos.set(p.x,g.y+.002,p.z);
+      shadow.put(pos,null,width,1,Math.min(width,Math.max(.001,Math.min(g.far+p.z,-p.z-g.near))),0xffffff,.71*(1-height));
     }
     if (s.wash>=0) {
       const d=.68+s.wash*2.12;

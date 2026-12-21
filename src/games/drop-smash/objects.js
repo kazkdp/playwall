@@ -1,8 +1,10 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { lathe, profiles, bottleShape, glassPatch, fruitPatch } from './fracture.js';
+import { lathe, bottleShape, glassPatch, fruitPatch } from './fracture.js';
 import { wet, balloonMaterial, instances } from './optics.js';
+import { profiles, bottles } from './bottles.js';
+import { cargoView } from './cargo-view.js';
 import { pane } from './stage.js';
 import { colors } from './dynamics.js';
 import { clamp } from './layout.js';
@@ -11,7 +13,7 @@ const tau=Math.PI*2, up=new T.Vector3(0,1,0);
 const p=new T.Vector3(), dir=new T.Vector3(), inv=new T.Quaternion();
 const white=0xffffff;
 const sphere=()=>new T.SphereGeometry(1,22,16);
-const latched=['bottle','flask','beads','honey'];
+
 function balloon() {
   const bag=new T.SphereGeometry(1,32,22);
   const knot=lathe([[.096,.94],[.072,1.045],[.127,1.074],[.115,1.14],[.077,1.17],
@@ -36,16 +38,48 @@ function rindMaterial(inside) {
 }
 
 function glassMaterial(inside) {
-  return wet('',crack+`
-    c=vec3(.36,.8,.93)*(.36+.39*fres)+gloss+damage*.79;
-    alpha=clamp(.082+.53*fres+.62*gloss+damage*.53,.08,.94);
+  return wet('',`
+    // A small, branching star starts at the most recent point of contact.
+    vec3 ray=p-extra.xyz;
+    float distanceToHit=length(ray);
+    float noise=.044*sin(36.*p.y+19.*p.z)+.024*sin(62.*p.x+41.*p.z);
+    float branch=sin(5.*atan(ray.y,ray.x+.42*ray.z)+noise*6.);
+    float line=abs(branch)*distanceToHit;
+    line=min(line,abs(distanceToHit-.39-.085*branch+noise));
+    float crack=(1.-smoothstep(.008,.031,line))*smoothstep(.07,.51,data.x)
+      *(1.-smoothstep(.74,1.,distanceToHit/(.02+data.x*2.9)));
+    float foot=smoothstep(.86,.98,abs(p.y)/data.y);
+    float rimLight=pow(abs(N.y),8.)*.31+foot*.18;
+    float reflection=smoothstep(.75,.96,-R.x)*(.26+.26*R.y);
+    c=mix(vec3(.13,.46,.59),vec3(.63,.92,1.),fres)+.15*tint;
+    c=c*(.36+.52*fres)+gloss+crack*.83+rimLight+reflection;
+    alpha=clamp(.063+.52*fres+.82*gloss+crack*.66+rimLight+reflection,.06,.96);
+    // Painted pinstripes and rotating lozenges catch the eye on a roll.
+    float u=atan(p.x,p.z);
+    float ring=abs(p.y+data.y-.37);
+    float gold=1.-smoothstep(.014,.036,abs(ring-.113));
+    float diamond=1.-smoothstep(.074,.096,ring+abs(sin(6.*u))*.105);
+    float paint=max(gold,diamond)*step(.83,length(p.xz));
+    vec3 inlay=mix(tint,vec3(1.,.65,.17),gold)*(.74+.3*light)+.51*gloss;
+    c=mix(c,inlay,paint);
+    alpha=mix(alpha,.96,paint);
   `,.28,inside);
 }
+
+const capMaterial=inside=>wet('',`
+  float rib=.07*sin(32.*atan(p.z,p.x));
+  float edge=smoothstep(.78,.95,length(p.xz));
+  c=tint*(.64+.52*light+rib*edge)+.62*gloss;
+  float seal=1.-smoothstep(.025,.059,abs(length(p.xz)-.69));
+  seal=max(seal,1.-smoothstep(.041,.075,abs(p.y+.32)));
+  c=mix(c,vec3(.99,.68,.21)*(.84+.3*light)+.44*gloss,seal);
+`,1,inside);
 const liquidClip=`
   float wave=.043*data.y*sin(5.*p.x+4.*p.z+data.x);
   float h=dot(extra.xyz,p)-extra.w+wave;
   if(h>0.) discard;
-  c+=.22*exp(-abs(h)*46.);
+  float froth=exp(-abs(h)*19.);
+  c+=.22*exp(-abs(h)*46.)+data.z*froth*vec3(.9,.52,.43);
   alpha=.84+.14*fres;
 `;
 // Radius of the glass at each height. Intersect a gravity-aligned disk with
@@ -118,6 +152,8 @@ function props(root,inside) {
     lists.push(b);
     return b;
   }
+  const cargo=cargoView(part,inside);
+  const stopper=part('Painted closures',new T.CylinderGeometry(1,1,1,32),capMaterial(inside),42);
   const solid=wet('','c=tint*(.61+.51*max(0.,light))+.3*gloss;',1,inside);
   const gloss=wet('','',1,inside);
   const water=part('Latex and neck',balloon(),balloonMaterial(inside),36,12);
@@ -141,10 +177,12 @@ function props(root,inside) {
   `,1,inside),48);
   const glass=glassMaterial(inside);
   const containers=profiles.map((path,i)=>{
+    const shell=part('Glass '+i,bottleShape(i),glass,38,13);
+    if(!Object.values(bottles).some(g=>g.shape===i && !g.count && g.contents!=='bead')) return {shell};
     const liquidPath=path.slice(0,-2).map(([r,y])=>[r-.081,y]);
     liquidPath.unshift([0,path[0][1]]);
     return {
-      shell:part('Glass '+i,bottleShape(i),glass,18,13),
+      shell,
       level:liquid(i),
       liquid:part('Liquid '+i,lathe(liquidPath),wet('',liquidClip,.86,inside),18,10),
       surface:part('Meniscus '+i,new T.PlaneGeometry(5,5,10,10),meniscus(i,inside),18,11),
@@ -152,7 +190,7 @@ function props(root,inside) {
   });
   function draw(b,t) {
     const {type,p:point,q,color,m}=b, r=m.r*b.scale;
-    const damage=b.breaking ? Math.max(b.damage,1-b.breaking/b.delay) : b.damage;
+    const damage=b.breaking ? b.damage+(1-b.damage)*(1-b.breaking/b.delay) : b.damage;
     const sy=1+b.squash, sx=1/Math.sqrt(sy);
     function at(x,y,z) {
       return p.set(x*r,y*r,z*r).applyQuaternion(q).add(point);
@@ -168,14 +206,22 @@ function props(root,inside) {
     } else if(type==='melon') {
       melon.put(point,q,r*sx*1.06,r*sy*.97,r*sx,color,damage);
       dots.put(at(0,.965,0),q,r*.069,r*.054,r*.078,0x826133);
-    } else if(latched.includes(type)) {
-      const i=Math.min(2,latched.indexOf(type)), bottle=containers[i];
-      const top=profiles[i].at(-2)[1], cork=i<2 ? .343:.95;
-      bottle.shell.put(point,q,r,r,r,white,damage);
-      disk(top,cork,i<2 ? .34:.17,i<2?0xc27d3a:0xdf9738);
-      disk(top+.105,cork*1.05,.058,i<2?0xa05224:0xffce65);
+    } else if(m.glass) {
+      const i=m.glass.shape, bottle=containers[i];
+      const top=profiles[i].at(-2)[1], cork=profiles[i].at(-3)[0];
+      const {cap,count,size,contents}=m.glass;
+      const hit=b.contact ?? b.pressed;
+      bottle.shell.put(point,q,r,r,r,cap,damage,-profiles[i][0][1],0,0,hit.x,hit.y,hit.z);
+      const width=r*cork*1.054;
+      stopper.put(at(0,top+.047,0),q,width,r*.202,width,cap);
       dir.copy(up).add(b.tilt).normalize().applyQuaternion(inv);
-      if(type==='beads') {
+      if(count) {
+        for(let j=0;j<count;j++) {
+          const item=b.loadout[j];
+          p.copy(item.p).multiplyScalar(b.scale).applyQuaternion(q).add(point);
+          cargo(contents,p,q,size*b.scale,item.color);
+        }
+      } else if(type==='beads') {
         // A loose tumbling bed with a moving upper layer.
         for(let j=0;j<51;j++){
           const a=j*2.4+.11*b.w.x, k=Math.sqrt((j*.618)%1)*.726;
@@ -188,16 +234,19 @@ function props(root,inside) {
       } else {
         // No sorting work while the bottle is still on its peg.
         const h=b.home ? (b.level ??= bottle.level(dir,b.fill)) : bottle.level(dir,b.fill);
-        const wobble=clamp(.12+b.tilt.length()*1.5);
+        const wobble=clamp(.12+b.tilt.length()*1.5), fizz=contents==='fizz';
         for(const list of [bottle.liquid,bottle.surface])
-          list.put(point,q,r,r,r,color,t*11,wobble,0,0,dir.x,dir.y,dir.z,h);
-        for(let j=0;j<6;j++) {
+          list.put(point,q,r,r,r,color,t*11,wobble,fizz?1:0,0,dir.x,dir.y,dir.z,h);
+        for(let j=0;j<(fizz?24:6);j++) {
           const a=t*.51+j*2.4;
           p.set(.23*Math.sin(a),-.5+(j%3)*.19,.26*Math.cos(a));
-          p.addScaledVector(dir,h-dir.dot(p)-.086-.021*j);
+          if(fizz) p.set(.51*Math.sin(a),-.48,.52*Math.cos(a));
+          const depth=fizz ? ((j*.618+t*(.44+(j%3)*.1))%1)*2.36 : .021*j;
+          p.addScaledVector(dir,h-dir.dot(p)-.086-depth);
           if(p.y>top-.21 || p.y<profiles[i][0][1]+.12 || Math.hypot(p.x,p.z)>.82) continue;
           p.applyQuaternion(q).multiplyScalar(r).add(point);
-          bubble.put(p,q,r*.059,r*.052,r*.059,white);
+          const radius=r*(fizz ? .029+.014*(j%4):.059);
+          bubble.put(p,q,radius,radius*.92,radius,white);
         }
       }
     } else if(type==='paint') {
@@ -221,7 +270,7 @@ function props(root,inside) {
       for(let j=0;j<3;j++) dots.put(at(.32*Math.cos(j*2.1),.82*sy,.32*Math.sin(j*2.1)),q,r*.2,r*.204,r*.2,0xd61031);
     }
   }
-  return {lists,draw};
+  return {lists,draw,cargo};
 }
 
 export function objectView(root,s) {
@@ -233,11 +282,16 @@ export function objectView(root,s) {
     return group;
   };
   const glossy=wet('','',1,true), soft=wet('','',.83,true);
-  const glass=wet('','alpha=.33+fres*.52;',.52,true,true);
+  const glass=wet('',`
+    vec2 d=min(coord,1.-coord);
+    float edge=1.-smoothstep(.009,.052,min(d.x,d.y));
+    c=tint*(.26+.42*fres+.39*edge)+gloss+vec3(.22)*edge;
+    alpha=.23+fres*.41+.3*edge+.36*gloss;
+  `,.52,true,true);
   const fruit=new T.MeshStandardMaterial({...pane,side:T.DoubleSide,vertexColors:true,roughness:.48});
   const rind=Array.from({length:7},(_,i)=>pool(fruitPatch(i),fruit,14));
   const egg=Array.from({length:6},(_,i)=>pool(fruitPatch(i,true),fruit,14));
-  const pieces=Array.from({length:18},(_,i)=>pool(glassPatch(i),glass,12));
+  const pieces=Array.from({length:profiles.length*2},(_,i)=>pool(glassPatch(i),glass,60));
   const bead=pool(new T.SphereGeometry(1,8,6),glossy,432);
   const gel=pool(new T.IcosahedronGeometry(1,1),soft);
   const ice=pool(new T.IcosahedronGeometry(1,0),soft,128);
@@ -250,6 +304,8 @@ export function objectView(root,s) {
     for(const b of supply) if(b.scale>.01) room.draw(b,s.clock);
     for(const b of s.pool) if(b.mode!=='idle')
       (b.mode==='free' && b.p.z<-.78?court:room).draw(b,s.clock);
+    for(const a of s.fx.cargo) if(a.active)
+      court.cargo(a.type,a.p,a.q,a.r*clamp((a.life-a.age)*2),a.color,a.squash);
     for(const a of s.fx.bits) if(a.active && a.type!=='drop') {
       const {type,p,q,color,variant:i}=a;
       const r=a.r*clamp((a.life-a.age)*2);
@@ -260,7 +316,7 @@ export function objectView(root,s) {
         const k=r*(type==='rind'?1.67:1.8);
         (type==='rind'?rind:egg)[i].put(p,q,k,k,k,white);
       } else if(type==='chip'||type==='crystal') ice.put(p,q,r*1.08,r,r*(type==='chip' ? .23:.89),color);
-      else if(type==='cap'||type==='lid') cap.put(p,q,r,type==='lid'?r*.14:r,r,color);
+      else if(type==='lid') cap.put(p,q,r,r*.18,r,color);
       else if(type==='tin') tin.put(p,q,r,r,r,color);
       else if(type==='seed'||type==='latex') bead.put(p,q,r*1.26,r*.28,r*.63,color);
       else if(type==='gel'||type==='yolk') {

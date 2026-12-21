@@ -1,5 +1,8 @@
 import { Vector3, Quaternion } from 'three';
 import { ramp, rampY, tray, floorY, limits, surface, clamp } from './layout.js';
+import { support, startRoll, rotateBottle, rollContact, glassStress, contactVector } from './rolling.js';
+import { pocket, pack, tumble } from './cargo.js';
+import { bottles } from './bottles.js';
 import { colors } from './palette.js';
 import { debrisField } from './debris.js';
 
@@ -13,30 +16,28 @@ export const matter = {
   dye: material(.06,.54,.33,.83,3.7,.29,.86,0xec1479),
   bottle: material(.042,.55,.48,.49,3.89,.64,.06,0x16cabb,.095),
   flask: material(.049,.63,.42,.53,4.27,.52,.05,0x9358ff,.082),
+  marbles: material(.057,.83,.31,.48,3.87,.8,.035,0x32debd,.089),
+  soda: material(.037,.38,.39,.41,2.93,.71,.035,0xff244d,.09),
+  dice: material(.054,.46,.36,.72,4.39,.68,.045,0x3660ea,.082),
+  spring: material(.064,.41,.55,.62,4.64,.55,.04,0x97ec32,.079),
   melon: material(.081,1.84,.34,.79,4.63,.66,.34,0x478336),
   paint: material(.056,.81,.27,.78,3.74,.49,.19,0xff5319,.062),
-  beads: material(.056,.49,.49,.46,4.84,.47,.06,0x94d4ea,.071),
+  beads: material(.056,.49,.49,.46,4.84,.61,.06,0x94d4ea,.071),
   jelly: material(.068,.43,.67,1.4,5.38,.28,1.32,0xe31b63),
   ice: material(.059,.61,.36,.12,3.49,.61,.08,0x9bedff),
   egg: material(.049,.19,.21,1,2.3,.72,.19,0xffefd1,.067),
   honey: material(.053,.72,.32,.92,3.43,.54,.15,0xffa506,.067),
   cake: material(.07,.4,.2,1.52,3.11,.32,.82,0xffb24e),
 };
+for (const [key,vessel] of Object.entries(bottles)) matter[key].glass=vessel;
 export { colors };
 export const stepTime = 1 / 144;
-const up = new Vector3(0,1,0);
 const n = new Vector3(), delta = new Vector3(), axis = new Vector3(), spin = new Quaternion();
 const travel = new Vector3();
 function body() {
-  return { p:new Vector3(), v:new Vector3(), w:new Vector3(), q:new Quaternion(),
-    pressed:new Vector3(), incoming:new Vector3(), slosh:new Vector3(), tilt:new Vector3(),
-    mode:'idle' };
-}
-
-function support(b) {
-  const { half, r } = b.m;
-  const vertical = Math.abs(axis.copy(up).applyQuaternion(b.q).y);
-  return r + (half-r) * vertical;
+  return { p:new Vector3(), v:new Vector3(), w:new Vector3(), q:new Quaternion(), rollStart:new Quaternion(),
+    contact:new Vector3(), pressed:new Vector3(), incoming:new Vector3(), slosh:new Vector3(), tilt:new Vector3(),
+    loadout:pocket(),mode:'idle' };
 }
 
 export function simulation(L, play = () => {}, random = Math.random) {
@@ -52,10 +53,11 @@ export function simulation(L, play = () => {}, random = Math.random) {
     if (!b) return null;
     b.p.set(x,y,z);
     b.v.set(0,0,0); b.w.set(0,0,0); b.q.identity();
-    b.pressed.set(0,-1,0); b.slosh.set(0,0,0); b.tilt.set(0,0,0);
+    b.contact.set(0,-1,0); b.pressed.set(0,-1,0); b.slosh.set(0,0,0); b.tilt.set(0,0,0);
     Object.assign(b, { type, mode, color, m:matter[type], age:0, damage:0, squash:0,
-      rebound:0, load:0, dent:0, soundAt:0, breaking:0, delay:0, sleep:false, rest:0,
+      rolling:false,rockRate:0,rebound:0, load:0, dent:0, soundAt:0, rollAt:0, breaking:0, delay:0, sleep:false, rest:0,
       strength:.94 + random()*.13, floor:null, slot:-1, feed:false, scale:1, fill:.47+random()*.32 });
+    pack(b);
     return b;
   }
 
@@ -123,6 +125,7 @@ export function simulation(L, play = () => {}, random = Math.random) {
       v.z = Math.min(v.z,onTray ? -1.44 : -.91);
       v.x += onTray ? .35 : -.124;
       b.w.z += (random()-.5)*4;
+      if (onTray && m.glass) startRoll(b,Math.sqrt(Math.max(.04,2*(p.y-L.top-m.r)/9.81)));
       return;
     }
     const slope=onTray ? Math.tan(s.tip*.87) : .42;
@@ -139,12 +142,18 @@ export function simulation(L, play = () => {}, random = Math.random) {
     }
   }
 
-  function hit(b, speed, ground, impulse, other = false) {
+  function hit(b, speed, ground, impulse, other = 0) {
     if (b.breaking || speed < .36) return;
     const {m,p} = b;
+    if (m.glass) {
+      b.contact.set(0,-1,0);
+      if(other) b.contact.copy(n).multiplyScalar(other);
+      b.contact.applyQuaternion(spin.copy(b.q).invert());
+    }
     const glancing = Math.min(1,b.w.length()*m.r*.32);
     const severity = (speed+.14*glancing)/(m.threshold*b.strength);
-    const energy = severity*severity;
+    const stress=m.glass && !other ? glassStress(b,ground):1;
+    const energy = (severity*stress)**2;
     if (s.clock > b.soundAt) {
       play(b.type,p,clamp(speed*.22,.16,1),false,ground?.id);
       b.soundAt=s.clock+.048;
@@ -153,7 +162,7 @@ export function simulation(L, play = () => {}, random = Math.random) {
     b.slosh.addScaledVector(impulse,.63);
     if (energy + b.damage >= 1 && p.z <= -limits.near+.04) {
       b.incoming.copy(impulse);
-      b.delay = .017 + m.softness*.053;
+      b.delay = m.glass ? .049 : .017 + m.softness*.053;
       b.breaking = b.delay;
       b.strike = speed;
       b.floor = ground;
@@ -168,8 +177,11 @@ export function simulation(L, play = () => {}, random = Math.random) {
   function groundContact(b, old, dt) {
     const {p,v,w,m} = b, r=support(b);
     if (p.z < -limits.far+r) { p.z=-limits.far+r; v.z=Math.abs(v.z)*.27; }
-    if (p.x < limits.left+r || p.x>limits.right-r) {
-      p.x=clamp(p.x,limits.left+r,limits.right-r); v.x*=-.27;
+    const inLane=b.rolling && -p.z>=limits.near;
+    const side=inLane ? m.half:r, left=inLane ? limits.split : limits.left;
+    if (p.x < left+side || p.x>limits.right-side) {
+      p.x=clamp(p.x,left+side,limits.right-side); v.x*=-.27;
+      if (b.rolling) b.heading*=-.59;
     }
     let ground=surface(L,p.x,-p.z,s.lift);
     const before=surface(L,old.x,-old.z,s.lift);
@@ -196,22 +208,20 @@ export function simulation(L, play = () => {}, random = Math.random) {
     }
     travel.copy(v);
     v.y = speed>.38 ? speed*m.bounce : 0;
-    const loss = Math.exp(-m.drag*dt) * (speed>.38 ? .88 : 1);
-    v.x*=loss; v.z*=loss;
-    if (ground.id>=0) {
-      // Rolling contact at the exposed nosing. A little retained spin takes
-      // even a slow, soft object to the next edge.
-      v.z=Math.min(v.z,-.72);
+    if (b.rolling) rollContact(b,speed,ground,dt);
+    else {
+      const loss = Math.exp(-m.drag*dt) * (speed>.38 ? .88 : 1);
+      v.x*=loss; v.z*=loss;
+      if (ground.id>=0) v.z=Math.min(v.z,-.72);
+      const rolling = speed>.38 ? .54 : .048;
+      w.x += (v.z/m.r-w.x)*rolling; w.z += (-v.x/m.r-w.z)*rolling;
+      w.y *= .96;
     }
-    const rolling = speed>.38 ? .54 : .048;
-    w.x += (v.z/m.r-w.x)*rolling; w.z += (-v.x/m.r-w.z)*rolling;
-    w.y *= .96;
+    if (v.y===0 && b.age>.28 && v.lengthSq()>.28 && s.clock>b.rollAt && (m.glass||b.type==='ice')) {
+      play(b.type==='beads'?'beads':b.type==='ice'?'tinkle':'roll',p,clamp(v.length()*.23,.11,.26));
+      b.rollAt=s.clock+.165;
+    }
     if (ground.id<0 && v.y===0) {
-      if (b.age>.28 && b.mode==='free' && v.lengthSq()>.65 && s.clock>b.soundAt &&
-          ['bottle','flask','beads','ice'].includes(b.type)) {
-        play(b.type==='beads'?'beads':b.type==='ice'?'tinkle':'roll',p,.19);
-        b.soundAt=s.clock+.125;
-      }
       const friction=dt*(b.type==='ice' ? .31:1.42);
       v.multiplyScalar(Math.max(0,1-friction/(v.length()+.0001)));
       if (v.lengthSq()<.004 && (b.rest+=dt)>.18) {
@@ -223,7 +233,7 @@ export function simulation(L, play = () => {}, random = Math.random) {
 
   function collide(a,b) {
     if (a.breaking || b.breaking || (a.sleep && b.sleep)) return;
-    n.subVectors(a.p,b.p);
+    contactVector(n,a,b);
     const r=a.m.r+b.m.r, len2=n.lengthSq();
     if (len2 >= r*r) return;
     const d=Math.sqrt(len2);
@@ -240,8 +250,8 @@ export function simulation(L, play = () => {}, random = Math.random) {
     if (closing>.22) { a.sleep=b.sleep=false; a.rest=b.rest=0; stats.pairs++; }
     const j=closing*(1+Math.min(a.m.bounce,b.m.bounce));
     if (closing>.53 && a.mode==='free' && b.mode==='free') {
-      hit(a,closing*Math.sqrt(f),a.floor,a.v,true);
-      hit(b,closing*Math.sqrt(1-f),b.floor,b.v,true);
+      hit(a,closing*Math.sqrt(f),a.floor,a.v,-1);
+      hit(b,closing*Math.sqrt(1-f),b.floor,b.v,1);
     }
     a.v.addScaledVector(n,j*f); b.v.addScaledVector(n,-j*(1-f));
   }
@@ -250,7 +260,7 @@ export function simulation(L, play = () => {}, random = Math.random) {
     const {p,v,w} = b;
     b.age+=dt;
     b.dent*=Math.exp(-dt*14);
-    const target=b.breaking ? -.49 : -b.load*b.m.softness;
+    const target=b.breaking && !b.m.glass ? -.49 : -b.load*b.m.softness;
     b.rebound+=((target-b.squash)*470-b.rebound*(b.type==='jelly'?6:13))*dt;
     b.squash=clamp(b.squash+dt*b.rebound,-.53,.32);
     b.slosh.addScaledVector(b.tilt,-dt*82).multiplyScalar(Math.exp(-dt*5));
@@ -264,6 +274,7 @@ export function simulation(L, play = () => {}, random = Math.random) {
       }
       return;
     }
+    if (b.m.glass?.count && !b.sleep) tumble(b,dt);
     if (b.mode==='held') return;
     if (b.floor?.id===-2) p.y+=s.deckDy;
     if (b.sleep) return;
@@ -274,7 +285,8 @@ export function simulation(L, play = () => {}, random = Math.random) {
     if (b.mode==='free') groundContact(b,delta,dt);
     else boards(b,dt);
     const speed = w.length();
-    if (speed>.001) b.q.premultiply(spin.setFromAxisAngle(axis.copy(w).divideScalar(speed),speed*dt)).normalize();
+    if (b.rolling) rotateBottle(b,dt);
+    else if (speed>.001) b.q.premultiply(spin.setFromAxisAngle(axis.copy(w).divideScalar(speed),speed*dt)).normalize();
     w.multiplyScalar(Math.exp(-.22*dt));
     if (p.y<L.bottom-1 || !Number.isFinite(p.y)) b.mode='idle';
     if (b.mode==='free' && b.age>19) {

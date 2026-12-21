@@ -1,10 +1,12 @@
 import { Vector3, Quaternion } from 'three';
 import { clamp, surface, floorY, limits } from './layout.js';
+import { profiles, sectors, shardCentre } from './bottles.js';
+import { looseCargo } from './cargo.js';
 import { colors } from './palette.js';
 
 // Separate lifetimes for the sheet, individual projectiles and surface film.
 // All three are bounded independently, so a glass cascade cannot evict a wave.
-export const capacities={bits:432, waves:16, marks:108};
+export const capacities={bits:432, cargo:72, waves:16, marks:108};
 export const fluids = {
   water: { time:.54, spread:5.6, crown:1, count:31, drag:.08, stain:12 },
   dye: { time:.86, spread:6.8, crown:.62, count:19, drag:1.2, stain:58 },
@@ -21,6 +23,7 @@ function records(n) {
 export function debrisField(s) {
   const {L,play,random:rand}=s;
   const bits=records(capacities.bits), waves=records(capacities.waves), marks=records(capacities.marks);
+  const cargo=records(capacities.cargo), cargoMotion=looseCargo(s,cargo);
   let cursor=0, stamp=0, wave=0;
   const beads=[];
   function mark(x,z,ground,type,color,r,life,seed) {
@@ -95,24 +98,41 @@ export function debrisField(s) {
         }
       }
     };
-    if (['bottle','flask','beads','honey'].includes(type)) {
-      const start=type==='bottle'?0:type==='flask'?6:12;
-      for(let i=0;i<6;i++) {
-        const a=bit('glass',b,0x9ad5e3,r*.63,.96,1.35,start+i);
-        const angle=tau*i/6;
-        offset.set(Math.sin(angle),.17,Math.cos(angle)).applyQuaternion(b.q);
-        a.p.addScaledVector(offset,r*.62); a.v.addScaledVector(offset,.78);
+    if (b.m.glass) {
+      const {shape,cap,count,contents}=b.m.glass;
+      if (count) cargoMotion.spill(b);
+      // Preserve the parent pose and the outward velocity at the point of
+      // fracture, including the tangential component of the spinning glass.
+      for(let i=0;i<sectors;i++) for(let upper=0;upper<2;upper++) {
+        const a=bit('glass',b,0xa4daec,r*.63,.61,.94,shape*2+upper);
+        spin.setFromAxisAngle(axis.set(0,1,0),tau*i/sectors);
+        a.q.multiply(spin);
+        offset.set(0,shardCentre(shape,upper),.72).applyQuaternion(a.q);
+        a.p.addScaledVector(offset,r);
+        axis.crossVectors(b.w,offset).multiplyScalar(r*.43);
+        a.v.addScaledVector(offset,.58).add(axis);
         a.v.y=Math.abs(a.v.y);
+        a.w.addScaledVector(b.w,.43);
       }
-      scatter('chip',0xe2fdff,.009,13,2.1,1.93);
-      scatter('cap',0xb87834,.024,1,1.04,2.06,true);
+      scatter('chip',0xe2fdff,.008,12,2.1,1.93);
+      const lid=bit('lid',b,cap,r*profiles[shape].at(-3)[0],.73,1.66);
+      offset.set(0,1,0).applyQuaternion(b.q);
+      lid.p.addScaledVector(offset,r*profiles[shape].at(-2)[1]);
+      lid.v.addScaledVector(offset,.86);
+      if (contents==='fizz') {
+        for(let i=0;i<26*s.budget;i++) {
+          const a=bit('foam',b,0xfff1e6,.003+rand()*.007,.85,2.4);
+          a.v.y+=rand()*.61;
+          a.life=.26+.55*rand();
+        }
+      }
     }
     switch (type) {
       case 'water': case 'dye':
         splash(b,type,color,r);
         scatter('latex',color,.019,3,1.03,.85,true);
         break;
-      case 'bottle': case 'flask':
+      case 'soda': case 'bottle': case 'flask':
         splash(b,'water',color,r*(.69+b.fill*.55));
         break;
       case 'melon':
@@ -167,7 +187,8 @@ export function debrisField(s) {
     }
     if (p.z<-limits.far+r) { p.z=-limits.far+r; v.z*=-.48; }
     const ground=surface(L,p.x,-p.z,s.lift);
-    const clearance=['latex','lid','seed','chip','cream'].includes(type) ? .32*r:r;
+    const shard=type==='glass';
+    const clearance=shard ? r*.49:['latex','lid','seed','chip','cream'].includes(type) ? .32*r:r;
     if (ground && p.y<=ground.y+clearance && v.y<=0) {
       if (p.y<ground.y-.115) { a.active=false; return; }
       p.y=ground.y+clearance;
@@ -191,14 +212,19 @@ export function debrisField(s) {
       }
       const rolling=type==='bead'||type==='crystal'||type==='seed';
       v.y=speed*(type==='bead' ? .65:type==='gel' ? .51:rolling ? .39:.22);
-      const drag=rolling ? .94:.71;
+      const drag=rolling ? .94:shard ? .87:.71;
       v.x*=drag; v.z*=drag; a.w.multiplyScalar(.68);
       if (v.y<.23) {
         v.y=0;
         if (ground.id>=0 && rolling) v.z=Math.min(-.44,v.z);
         else if (v.lengthSq()<.003) {
           a.sleep=true;
-          if (clearance<r) a.q.identity();
+          if(shard) {
+            axis.set(0,0,1).applyQuaternion(a.q);
+            spin.setFromUnitVectors(axis,offset.set(0,axis.y<0?-1:1,0));
+            a.q.premultiply(spin);
+            a.w.setScalar(0);
+          } else if (clearance<r) a.q.identity();
         }
       }
     }
@@ -247,6 +273,7 @@ export function debrisField(s) {
     }
   }
   function step(dt) {
+    cargoMotion.step(dt);
     beads.length=0;
     for (const a of bits) if (a.active) {
       if ((a.age+=dt)>a.life) a.active=false;
@@ -263,11 +290,11 @@ export function debrisField(s) {
     if (s.wash>=0) {
       s.wash+=dt;
       const front=.68+s.wash*2.12;
-      for(const list of [bits,waves,marks]) for(const a of list)
+      for(const list of [bits,waves,marks,cargo]) for(const a of list)
         if (a.active && -a.p.z<front) a.active=false;
       for(const b of s.pool) if(b.mode==='free' && b.floor && -b.p.z<front) b.mode='idle';
       if (front>limits.far+.23) s.wash=-1;
     }
   }
-  return {bits,waves,marks,burst,step};
+  return {bits,cargo,waves,marks,burst,step};
 }
