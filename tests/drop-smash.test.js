@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { plan, through, floorY, limits, knobs } from '../src/games/drop-smash/layout.js';
-import { Group, Vector3, Object3D, Raycaster } from 'three';
+import { plan, project, through, floorY, limits, benchYaw } from '../src/games/drop-smash/layout.js';
+import { Group, Vector3, Object3D, Raycaster, Matrix4 } from 'three';
 import { simulation, matter } from '../src/games/drop-smash/dynamics.js';
 import { capacities } from '../src/games/drop-smash/debris.js';
 import { controls, letGo } from '../src/games/drop-smash/controls.js';
 import game from '../src/games/drop-smash/game.js';
+import { stage, finish } from '../src/games/drop-smash/stage.js';
+import { courtyard } from '../src/games/drop-smash/courtyard.js';
 import { machinery } from '../src/games/drop-smash/machinery.js';
 
 function layout(height = 1.62, distance = .79, width = 1.1, centre = 1.38, offset = 0) {
@@ -13,35 +15,62 @@ function layout(height = 1.62, distance = .79, width = 1.1, centre = 1.38, offse
     eye: { x: offset, y: height - centre, z: distance - .018 } });
 }
 
-test('both eyes see down the run and into both impact zones without crossing the sill', () => {
-  for (const L of [layout(), layout(.96, .53, .64), layout(1.19, .92, 1.42, 1.58, .12),
-    layout(1.83, 1.48, 1.8, .98, -.13), layout(.88, .69, .6, .91)]) {
-    assert.ok(L.lip * L.scale > .155);
-    for (const ex of [-.054, .054]) {
-      const eye = [ex, 0, 0];
+function bench(L,eye=L.origin) {
+  const dock=new Group();
+  dock.scale.setScalar(L.scale);
+  dock.position.copy(eye);
+  dock.rotation.y=benchYaw(eye,L.glassZ);
+  dock.updateMatrix();
+  return dock;
+}
+
+const layouts=[
+  // Wall width, height, eye distance, lateral offset and eye above centre.
+  [1.1,.66,.79,0,.24], [.6,.4,.51,0,-.34], [1.8,1.05,1.44,-.13,.85],
+  [.6,1.8,.7,0,.12], [2.8,1.8,1.45,-.3,.42], [2.3,1,1.4,.39,-.21],
+  [1.7,.7,.58,-.45,.12], [1.4,.77,.74,0,0], [1.4,.77,.77,.12,-.4],
+  [1.1,.66,.64,-.32,.19], [1.1,.66,1.43,.22,.26], [1.1,.66,1,0,.98],
+  // Wall resting on the floor.
+  [1.1,.66,.79,0,1.26], [1.1,.66,.58,-.12,1.26], [1.4,.9,.82,.13,1.24],
+  [1.1,.66,.51,0,.92], [2.4,.9,1.38,.16,1.15], [.82,.44,.79,0,1.4],
+].map(([PW,PH,d,x,y],i)=>plan({PW,PH,eye:{x,y,z:d-.018},glassZ:-.018,
+  space:{floorY:i>=12 ? -PH/2:-1.35}}));
+
+// Walk away from the launch balloon with the same fixed court and a recentered dock.
+const walks=[
+  [2.32,.57,-.54,-.17,-1.35,.39,-.21,1.42],
+  [2.32,.57,-.54,1.1,-.52,.39,1.05,1.42],
+  [2.4,.61,-.49,.77,-.52,0,1.15,1.4],
+].map(([PW,gap,x,y,floorY,dx,dy,d])=>[
+  plan({PW,PH:1.04,eye:{x,y,z:gap-.018},glassZ:-.018,space:{floorY}}),
+  new Vector3(dx,dy,d-.018)
+]);
+
+test('wall projection fits both eyes, the entire run, the drop and splash clearance',()=>{
+  for (const L of layouts) {
+    assert.ok(L.sections.every(row=>row[2]===-L.glassZ));
+    for (const ex of [-.04,.04]) {
+      const eye=new Vector3().copy(L.origin); eye.x+=ex;
       let last;
       for (const step of L.steps) {
-        const d = step.far - .025;
-        for (const x of [.125, .31, .54]) {
-          assert.ok(through(L, eye, [x, step.y, d]));
-          assert.ok(through(L, eye, [x, step.y + .38, d]));
-        }
+        const d=step.far-.025, p=project(L,eye,.45,step.y,d);
+        for (const x of [.125,.45,.86]) for(const h of [0,.38])
+          assert.ok(through(L,eye,[x,step.y+h,d]),[L.origin.x,x,h,d].join());
         if (last) {
-          assert.ok(step.y < last.y && step.near > last.near);
-          assert.ok(step.y * last.far / d > last.y, 'prior step occludes the next');
+          assert.ok(step.y<last.y && step.near>last.near);
+          assert.ok(p.y>last.projected+.04*L.size,'tread disappears behind preceding edge');
         }
-        last = step;
+        last={...step,projected:p.y};
       }
-      for (const x of [.03, .38, .74]) {
-        assert.ok(through(L, eye, [x, L.bottom, L.end + .41]));
-        assert.ok(L.bottom * L.end / (L.end + .41) > last.y);
+      for(const x of [.12,.56,1.08]){
+        assert.ok(through(L,eye,[x,L.bottom,L.end+.41]));
+        assert.ok(project(L,eye,x,L.bottom,L.end+.41).y>last.projected);
       }
-      for (const lift of [0, .5, 1]) for (const x of [-.03, -.41, -.93])
-        for (const d of [1.02, 1.6, 2.1]) for (const h of [0, .54])
-          assert.ok(through(L, eye, [x, floorY(L, lift) + h, d]), [x, d, h, lift].join());
+      for (const lift of [0,.5,1]) for(const x of [-.03,-.41,-.93])
+        for (const d of [1.02,1.6,2.1]) for(const h of [0,.54])
+          assert.ok(through(L,eye,[x,floorY(L,lift)+h,d]),[x,d,h,lift].join());
     }
-    for (const pos of Object.values(knobs)) assert.ok(Math.hypot(...pos) * L.scale < .65);
-    assert.ok(L.end < limits.far - .6);
+    assert.ok(L.end<limits.far-.6);
   }
 });
 
@@ -128,7 +157,7 @@ test('load, mix, tip and run slow motion without slowing capture',()=>{
 });
 
 test('tracked select, interrupted hold, replacement and re-grab',()=>{
-  const s=rig(), input=controls(s,new Group());
+  const s=rig(), input=controls(s,bench(s.L));
   const point=input.rack.find(item=>item.type==='melon').p.clone().multiplyScalar(s.L.scale).add(s.L.origin);
   const hand={id:'left',...point,active:true,start:true};
   input.update(.015,[hand]);
@@ -139,6 +168,29 @@ test('tracked select, interrupted hold, replacement and re-grab',()=>{
   input.update(.015,[hand]);
   input.update(.015,[{...hand,active:false,start:false,end:true}]);
   assert.ok(s.pool.some(b=>b.mode==='free' && b.type==='melon'));
+  input.dispose();
+});
+
+test('pressing rinse again mid-sweep neither restarts the water nor stacks sounds',()=>{
+  const events=[];
+  const s=simulation(layout(),key=>events.push(key)), dock=bench(s.L);
+  const input=controls(s,dock);
+  const p=new Vector3(...s.L.handles.rinse).applyMatrix4(dock.matrix);
+  function press() {
+    input.update(1/72,[{...p,id:'left',active:true,start:true}]);
+    input.update(1/72,[{...p,id:'left',active:false,end:true}]);
+  }
+  press();
+  run(s,.3);
+  const clock=s.wash;
+  assert.ok(clock>0);
+  press();
+  assert.equal(s.wash,clock);
+  assert.deepEqual(events,['wash']);
+  run(s,1.5);
+  press();
+  assert.equal(s.stats.washed,2);
+  assert.deepEqual(events,['wash','wash']);
   input.dispose();
 });
 
@@ -166,42 +218,51 @@ test('all render pools pre-exist, no new batches on impact, repeated disposal is
   for(let i=0;i<2;i++){
     const group=new Group(),head=new Object3D();head.position.set(0,.24,.77);
     const g=game.create({group,head,room:{setPortal(){},glassZ:-.018},PW:1.1,PH:.66});
-    const batches=group.children[0].children.filter(o=>o.isInstancedMesh);
+    const batches=group.getObjectsByProperty('isInstancedMesh',true);
+    assert.ok(batches.length>0);
     let freed=0;
     for(const b of batches) b.addEventListener('dispose',()=>freed++);
     const [x,y,z]=g.state.targets.gate;
     g.update(.015,0,[],[{x,y,z,id:'right',active:true,start:true}]);
     for(let j=0;j<140;j++) g.update(1/72,j/72,[],[]);
     assert.equal(g.state.stats.sent,1);
-    assert.equal(group.children[0].children.filter(o=>o.isInstancedMesh).length,batches.length);
+    assert.equal(group.getObjectsByProperty('isInstancedMesh',true).length,batches.length);
     g.dispose(); g.dispose();
     assert.equal(freed,batches.length);
   }
 });
 
-test('the actual rack, handles, tipper and closed gate leave stereo sightlines clear',()=>{
-  const s=rig(), L=s.L, root=new Group();
-  machinery(root,s)(0);
-  root.updateMatrixWorld(true);
-  const ray=new Raycaster(), vector=new Vector3();
-  let n=0;
-  for(const ex of [-.054,0,.054]){
-    const eye=new Vector3(ex,0,0);
-    function check(x,y,d) {
-      vector.set(x,y,-d).sub(eye);
-      ray.far=vector.length()-.005;
-      ray.set(eye,vector.normalize());
-      const hit=ray.intersectObjects(root.children,false)[0];
-      assert.ok(!hit,'blocked at '+[x,y,d].join(','));
-      n++;
+test('both eyes clear the actual machinery, terrace and raised platform',()=>{
+  const ray=new Raycaster(), v=new Vector3();
+  const views=layouts.map(L=>[L,L.origin]);
+  for(const [L,end] of walks) views.push([L,L.origin],[L,end]);
+  for(const [L,position] of views) {
+    const dock=bench(L,position), court=new Group(), frame=new Group();
+    court.matrixAutoUpdate=false; court.matrix.copy(L.matrix);
+    machinery(dock,simulation(L))(0);
+    const material=finish(), st=stage(court,L,material,frame);
+    courtyard(court,L,material);
+    const meshes=[...dock.children,...court.children];
+    dock.updateMatrixWorld(true);
+    for(const lift of [0,1]) {
+      st.update(lift,position);
+      court.updateMatrixWorld(true);
+      for(const ex of [-.04,.04]){
+        const eye=new Vector3().copy(position); eye.x+=ex;
+        function check(x,y,d) {
+          assert.ok(through(L,eye,[x,y,d]));
+          v.set(x,y,-d).applyMatrix4(L.matrix).sub(eye);
+          ray.far=v.length()-.001;
+          ray.set(eye,v.normalize());
+          const hit=ray.intersectObjects(meshes,false)[0];
+          assert.ok(!hit,[JSON.stringify(position),x,y,d,hit?.object.name].join());
+        }
+        for(const step of L.steps) for(const x of [.19,.45,.83]) check(x,step.y,step.far-.025);
+        for(const x of [-.2,-.45,-.72]) for(const d of [1.4,1.8,2.14]) check(x,floorY(L,lift),d);
+        for(const x of [.17,.43,.87]) check(x,L.bottom,3.17);
+      }
     }
-    for (const step of L.steps) for(const x of [.165,.324,.45]) check(x,step.y,step.far-.03);
-    for(const h of [0,.5,1]) for(const x of [-.17,-.32,-.45])
-      for(const d of [1.34,1.62,1.9]) check(x,floorY(L,h),d);
-    for(let i=0;i<=10;i++) check(-.24,-.24-1.68*i*i/100,.48+i*.101);
-    for(const x of [.12,.33,.51]) check(x,L.bottom,L.end+.4);
   }
-  assert.equal(n,204);
 });
 
 test('each deep drop fractures with the right residual material',()=>{
@@ -220,9 +281,10 @@ test('game levers clear the home ring exclusion on narrow, high and low walls',(
     for(const eye of [.97,1.32,1.69]) for(const offset of [-.08,0,.08]) {
       const L=layout(eye,.78,width,centre,offset);
       const yRing=Math.max(.85,Math.min(1.4,centre))-centre;
-      for (const [x,y] of Object.values(L.handles)) {
-        const dx=x*L.scale+offset-width/2-.045;
-        const dy=y*L.scale+eye-centre-yRing;
+      for (const p of Object.values(L.handles)) {
+        const point=new Vector3(...p).applyMatrix4(bench(L).matrix);
+        const dx=point.x-width/2-.045;
+        const dy=point.y-yRing;
         assert.ok(Math.hypot(dx,dy)>.25);
       }
     }
@@ -267,6 +329,18 @@ test('marbles carry through the fracture and roll down to the landing even durin
   assert.ok(marbles.every(a=>!a.active));
 });
 
+test('the offset tray on a floor-level wall loads, tips and sends a bottle down the staircase',()=>{
+  const s=simulation(layout(1.62,.79,1.1,.33),undefined,()=>.5);
+  const b=drop(s,'marbles',s.L.tray.x,-.46,-.32);
+  run(s,.85);
+  assert.equal(b.mode,'tray');
+  s.tipTarget=1;
+  run(s,7);
+  assert.ok(s.stats.stepHits>0);
+  assert.equal(s.stats.breaks,1);
+  assert.equal(s.fx.cargo.filter(a=>a.active && a.ground?.id===-1).length,9);
+});
+
 test('a mixed bottle tray spills tumbling dice and bouncers that come to rest differently',()=>{
   const s=rig();
   const tray=['marbles','dice','spring','soda'].map((type,i)=>
@@ -290,7 +364,7 @@ test('a mixed bottle tray spills tumbling dice and bouncers that come to rest di
 
 test('the new bottles support short reaches, repeat pickup and a straight drop to the lift',()=>{
   for(const key of ['marbles','soda','dice','spring']) {
-    const s=rig(), input=controls(s,new Group());
+    const s=rig(), input=controls(s,bench(s.L));
     const target=input.rack.find(a=>a.type===key);
     const near=target.home.clone().clampLength(0,.46).multiplyScalar(s.L.scale).add(s.L.origin);
     const hand={id:'right',...near,active:true,start:true};
@@ -317,4 +391,32 @@ test('a later throw knocks settled marbles back into motion',()=>{
   melon.v.x=dir*1.5;
   run(s,.1);
   assert.ok(!a.sleep && a.p.distanceTo(new Vector3(x,a.p.y,z))>.01);
+});
+
+
+test('stepping back from the launch hex brings the rack along and leaves the court fixed',()=>{
+  const group=new Group(),head=new Object3D();
+  head.position.set(-.54,-.17,.57);
+  const g=game.create({group,head,room:{setPortal(){},glassZ:-.018},PW:2.32,PH:1.04});
+  const initial=g.state.view, court=new Matrix4().fromArray(initial.court);
+  head.position.set(.39,-.21,1.42);
+  for(let i=0;i<160;i++) g.update(1/72,0,[],[]);
+  const moved=g.state.view;
+  assert.deepEqual(initial.court,moved.court);
+  assert.ok(head.position.distanceTo(moved.origin)<.01);
+  for(const x of [-.6,.6]) for(const [y,d] of [[-.94,.84],[-2,3.23]]) {
+    const p=new Vector3(x,y,-d).applyMatrix4(court);
+    const t=(head.position.z+.018)/(head.position.z-p.z);
+    const hit=head.position.clone().lerp(p,t);
+    assert.ok(Math.abs(hit.x)<1.16 && hit.y<.52 && hit.y>-.85);
+  }
+  const [x,y,z]=g.state.targets.marbles;
+  const hand={id:'right',x,y,z,active:true};
+  g.update(1/72,0,[],[hand]);
+  assert.deepEqual(g.state.held,['marbles']);
+  const locked=g.state.view.dock;
+  head.position.x-=.26;
+  for(let i=0;i<90;i++)g.update(1/72,0,[],[hand]);
+  assert.deepEqual(g.state.view.dock,locked);
+  g.dispose();
 });

@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { batch, finish, gold, cobalt, ivory } from './stage.js';
-import { ramp, rampY, tray, columns, stock, shelfY, clamp } from './layout.js';
+import { ramp, rampY, columns, stock, shelfY, clamp } from './layout.js';
 const wood=0xd89447, edge=0x995026, maple=0xf3c878, dark=0x784025;
 const turn=Math.PI/2;
 function wheel(b,r,spokes) {
@@ -16,7 +16,7 @@ function grip(b,x,y,z,c,r=.036) {
 
 export function machinery(root,s) {
   const oak=finish(false), fixed=batch(), gates=[];
-  const knobs=s.L.handles;
+  const {handles:knobs,tray}=s.L;
   function link(batch,a,b,r,color=gold) {
     const v=new T.Vector3().subVectors(b,a);
     const g=new T.CylinderGeometry(r,r,v.length(),12);
@@ -85,7 +85,7 @@ export function machinery(root,s) {
   b.pin(gold,0,.003,0,.009,.368,3,0,turn);
   b.box(wood,-.045,.036,len+.021,.12,.02,.042,2,.009);
   const handleX=knobs.tip[0]-tray.x;
-  if(knobs.tip[0]!==.12) link(b,new T.Vector3(-.045,.045,len+.026),new T.Vector3(handleX,.066,len+.032),.012);
+  if(Math.abs(handleX+.045)>.001) link(b,new T.Vector3(-.045,.045,len+.026),new T.Vector3(handleX,.066,len+.032),.012);
   grip(b,handleX,.066,len+.032,0xe66c25);
   const pan=b.finish(root,oak);
   pan.position.set(tray.x,tray.y,-tray.pivot);
@@ -102,7 +102,7 @@ export function machinery(root,s) {
   for(const m of [slow,lift,rinse]) {
     const {x,y,z}=m.position;
     fixed.pin(gold,x,y,z-.054,.011,.102,3,turn);
-    fixed.box(dark,x,y,z-.109,.065,.066,.025,2,.011);
+    fixed.box(dark,x+Math.sign(x)*.009,y,z-.109,.04,.052,.025,2,.009);
   }
   // Short brackets run outboard, leaving the middle free to look down.
   for(const m of [lift,rinse]) {
@@ -111,7 +111,7 @@ export function machinery(root,s) {
   }
   link(fixed,new T.Vector3(...knobs.slow).add(new T.Vector3(0,0,-.11)),
     new T.Vector3(.266,rampY(.343),-.343),.011);
-  link(fixed,new T.Vector3(.321,tray.y,-tray.pivot),new T.Vector3(.283,rampY(.44),-.44),.011);
+  link(fixed,new T.Vector3(tray.x+tray.half,tray.y,-tray.pivot),new T.Vector3(.283,rampY(.44),-.44),.011);
   fixed.finish(root,oak).name='Orchard oak and brass';
   return function update(dt) {
     for(let i=0;i<3;i++) {

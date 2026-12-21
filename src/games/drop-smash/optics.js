@@ -23,7 +23,9 @@ export function instances(parent,geometry,material,limit,name,order=0) {
     put(p,q,x,y,z,c,f=0,g=0,h=0,k=0,l=0,o=0,r=0,t=0) {
       if (m.count===limit) return;
       const i=m.count++;
-      m.setMatrixAt(i,matrix.compose(p,q??flat,size.set(x,y,z)));
+      matrix.compose(p,q??flat,size.set(x,y,z));
+      if(this.transfer) matrix.premultiply(this.transfer);
+      m.setMatrixAt(i,matrix);
       m.setColorAt(i,color.set(c));
       a.setXYZW(i,f,g,h,k);
       b.setXYZW(i,l,o,r,t);

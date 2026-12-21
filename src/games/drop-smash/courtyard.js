@@ -80,32 +80,38 @@ export function courtyard(root,L,material) {
   b.box(stone,0,y-.64,-4.115,10,1.32,.45);
   b.box(ivory,0,y,-4.08,10,.13,.64,0,.019);
   b.box(cobalt,0,y-.16,-3.88,10,.128,.046,1);
-  b.box(stone,0,L.bottom-.45,-1.8,10,.58,7);
+  // A level terrace with low peripheral planting. Keep the whole run,
+  // both splash zones and the space between the viewer and the glass open.
+  b.box(stone,0,L.bottom-.45,-1.8,16,.58,10);
+  b.box(0xb79e85,.014,L.bottom-.16,-2.096,2.49,.01,2.89);
+  for(let j=0;j<5;j++) for(const sign of [-1,1]) {
+    const x=sign*(1.81+j*.82);
+    b.box(0xc4af93,x,L.bottom-.16,-1.8,.009,.005,6);
+    for(let i=0;i<6;i++)
+      b.box(0xc4af93,x,L.bottom-.16,-3.58+i*.76,.82,.005,.009);
+  }
   for(const side of [-1,1]) {
-    const x=side*1.82-.19;
-    for(let i=0;i<8;i++) {
-      const z=-.16-.51*i;
-      const high=.34-i*.16;
-      b.box(stone,x,(L.bottom+high)/2,z,.43,high-L.bottom+.39,.506);
-      b.box(ivory,x,high+.18,z,.53,.082,.52,0,.013);
-      for(let k=0;k<3;k++) {
-        b.box(k===1?0x267daf:cobalt,x-side*.218,high-.12,z+.163*(k-1),.036,.162,.158,1);
-        b.box(0x67c2cb,x-side*.24,high-.12,z+.163*(k-1),.007,.071,.071,1,0,.7854);
-      }
+    const edge=side*1.32;
+    b.box(cobalt,edge,L.bottom-.16,-2.05,.067,.012,3.37,1);
+    for(let k=0;k<19;k++) {
+      const dz=-.47-k*.175;
+      b.box(0x1885a2,side*1.46,L.bottom-.15,dz,.152,.015,.15,1);
+      b.box(ivory,side*1.46,L.bottom-.14,dz,.078,.01,.078,1,0,0,.7854);
     }
-    for(let j=0;j<2;j++){
-      const tx=side*(j?1.33:1.08)-.168, z=j?-1.65:-3.67;
-      const base=L.bottom-.17+(j ? .61:0);
-      b.box(stone,tx,base-.41,z,.52,.81,.53,0,.019);
-      b.box(cobalt,tx,base-.064,z,.54,.068,.54,1,.009);
-      b.box(ivory,tx,base-.019,z,.56,.038,.56,0,.009);
+    for(let j=0;j<3;j++){
+      const tx=side*(1.91+.21*(j%2)), z=-.14-j*1.27;
+      const base=L.bottom-.15;
+      for(let i=0;i<3;i++) {
+        const shade=new T.CircleGeometry(.47-i*.10,24).scale(1,.68,1);
+        b.add(shade,[0xc7ac8d,0xad967d,0x8f7968][i],tx+.09,base+.002+i*.002,z-.06,0,-Math.PI/2);
+      }
       b.add(new T.CylinderGeometry(.23,.135,.39,16),terracotta,tx,base+.196,z);
       b.pin(cobalt,tx,base+.33,z,.239,.084,1);
       b.pin(gold,tx,base+.381,z,.24,.014);
-      b.pin(0x704324,tx,base+.87,z,.055,1.04,2);
+      b.pin(0x704324,tx,base+.61,z,.045,.63,2);
       for(let k=0;k<9;k++){
         const a=k*2.4;
-        const fx=tx+.25*Math.sin(a),fy=base+1.31+rand()*.53,fz=z+.24*Math.cos(a);
+        const fx=tx+.25*Math.sin(a),fy=base+.87+rand()*.32,fz=z+.24*Math.cos(a);
         b.add(new T.IcosahedronGeometry(.235,1),k%2?0x30744e:0x478b43,fx,fy,fz,4);
         for(let i=0;i<14;i++){
           const l=rand()*Math.PI*2, r=.19+rand()*.09;

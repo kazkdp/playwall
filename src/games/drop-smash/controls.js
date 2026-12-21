@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { Grabbed, OneHandGrabbable, GrabSystem } from '@iwsdk/core';
-import { columns, shelfY, stock, tray, clamp, floorY } from './layout.js';
+import { columns, shelfY, stock, clamp, floorY } from './layout.js';
 import { matter, colors } from './dynamics.js';
 import { pocket, pack } from './cargo.js';
 import { startRoll } from './rolling.js';
@@ -25,7 +25,7 @@ export function supplyRack() {
 // Left of the split, aim for the movable dais. Right, for the upper flight.
 // Saturating response makes a small gesture enough even on a low release.
 export function letGo(s,b,v) {
-  const {p,m}=b;
+  const {p,m}=b, {tray}=s.L;
   b.age=0; b.sleep=false; b.load=0;
   if (Math.abs(p.x-tray.x)<tray.half+.024 && -p.z<tray.pivot+.025 &&
       p.y<tray.y+.23 && s.tip<.15 && s.pool.filter(a=>a.mode==='tray').length<5) {
@@ -37,13 +37,15 @@ export function letGo(s,b,v) {
     return;
   }
   b.mode='free';
+  b.release.copy(p);
   const stair=p.x>.012;
   const targetY=stair?s.L.top:floorY(s.L,s.lift);
   const vy=clamp(v.y*.34,-.43,.66);
   const time=Math.max(.18,(vy+Math.sqrt(vy*vy+19.62*Math.max(.08,p.y-targetY-m.r)))/9.81);
+  b.flight=time;
   const intent=clamp(-v.z*.46);
-  const d=stair ? .855+intent*.34:1.47+intent*.4;
-  const x=stair?clamp(.23+p.x*.36+v.x*.046,.13,.48):clamp(-.24+p.x*.31+v.x*.056,-.64,-.19);
+  const d=stair ? .855+intent*.34:1.79+intent*.35;
+  const x=stair?clamp(.36+p.x*.5+v.x*.046,.21,.76):clamp(-.24+p.x*.31+v.x*.056,-.64,-.19);
   b.v.set(clamp((x-p.x)/time,-1.7,1.7),vy,-clamp((d+p.z)/time,.65,4.85));
   b.w.set(-4.6-intent*6,v.x*1.7,clamp(v.x*5,-4,4)+.79);
   if (stair && m.glass) startRoll(b,time);
@@ -97,8 +99,8 @@ export function controls(s,root,world) {
   for (const t of targets) t.rotation=new T.Quaternion();
   const sdk=proxies(world,root,targets);
   const grips=new Map(), closed=new Set(), interrupted=new Set();
-  const {L}=s;
-  const wallOrigin=new T.Vector3().copy(L.origin);
+  const inverse=new T.Matrix4();
+  const rinseSource=new T.Vector3(0,s.L.top,-1.38);
   let draw=0;
   function acquire(id,t,hand,point) {
     let b;
@@ -116,13 +118,16 @@ export function controls(s,root,world) {
     } else if(t.body) {
       b=t.body; b.mode='held'; b.v.setScalar(0); b.w.setScalar(0);
     } else if(t.key==='slow') s.slow=!s.slow;
-    else if(t.key==='rinse') { s.wash=0; s.stats.washed++; s.play('wash',t.p,.97); }
+    else if(t.key==='rinse' && s.wash<0) {
+      s.wash=0; s.stats.washed++;
+      s.play('wash',rinseSource,.56);
+    }
     else if(t.key==='gate') s.gateInput(.34,true);
     else if(t.key==='tip') { s.tipTarget=1; s.tipping=.62; }
     else if(t.key==='lift') s.liftTarget=s.liftTarget>.5?0:1;
     grips.set(id,{t,b,last:point.clone(),base:point.clone(),velocity:new T.Vector3(),lost:0,
       offset:b?b.p.clone().sub(point):null,initial:s.lift});
-    s.play(b?'pick':'click',t.p,.38);
+    if(t.key!=='rinse') s.play(b?'pick':'click',t.p,.38,false,0,true);
     hand.buzz?.(.22,23);
   }
   function release(id,g,lost) {
@@ -151,6 +156,7 @@ export function controls(s,root,world) {
       a.p.y=a.home.y-(1-a.scale)*a.m.half+.019*Math.sin(u*Math.PI);
     }
     sdk?.sync();
+    inverse.copy(root.matrix).invert();
     for(const id of sides) {
       const hand=hands.find(h=>h.id===id);
       let g=grips.get(id);
@@ -160,7 +166,7 @@ export function controls(s,root,world) {
         continue;
       }
       const pose=hand.shape ? (hand.shape.curl>.73 && hand.shape.pinch<.68?hand.shape.palm:hand.shape.tip) : hand;
-      const point=vec.copy(pose).sub(wallOrigin).divideScalar(L.scale);
+      const point=vec.copy(pose).applyMatrix4(inverse);
       if(!Number.isFinite(point.lengthSq())) { if(g) release(id,g,true); continue; }
       const pressed=active(hand) && !hand.end;
       if (interrupted.has(id)) {
@@ -205,7 +211,7 @@ export function controls(s,root,world) {
         b.load=.075;
         if((b.type==='water'||b.m.glass) && g.velocity.length()>1 && b.soundAt<s.clock) {
           const glass=b.m.glass;
-          s.play(glass?.count ? glass.contents:b.type==='beads'?'beads':'slosh',b.p,.35);
+          s.play(glass?.count ? glass.contents:b.type==='beads'?'beads':'slosh',b.p,.35,false,0,true);
           b.soundAt=s.clock+.26;
         }
       } else if(t.key==='gate') {

@@ -1,5 +1,5 @@
 import { Vector3, Quaternion } from 'three';
-import { ramp, rampY, tray, floorY, limits, surface, clamp } from './layout.js';
+import { ramp, rampY, floorY, limits, surface, clamp } from './layout.js';
 import { support, startRoll, rotateBottle, rollContact, glassStress, contactVector } from './rolling.js';
 import { pocket, pack, tumble } from './cargo.js';
 import { bottles } from './bottles.js';
@@ -35,12 +35,13 @@ export const stepTime = 1 / 144;
 const n = new Vector3(), delta = new Vector3(), axis = new Vector3(), spin = new Quaternion();
 const travel = new Vector3();
 function body() {
-  return { p:new Vector3(), v:new Vector3(), w:new Vector3(), q:new Quaternion(), rollStart:new Quaternion(),
+  return { release:new Vector3(), p:new Vector3(), v:new Vector3(), w:new Vector3(), q:new Quaternion(), rollStart:new Quaternion(),
     contact:new Vector3(), pressed:new Vector3(), incoming:new Vector3(), slosh:new Vector3(), tilt:new Vector3(),
     loadout:pocket(),mode:'idle' };
 }
 
 export function simulation(L, play = () => {}, random = Math.random) {
+  const {tray}=L;
   const pool = Array.from({ length: 36 }, body);
   const stats = { breaks:0, contacts:0, pairs:0, sent:0, refills:0, stepHits:0, washed:0 };
   const s = { L, pool, play, random, stats, budget:1, clock:0, speed:1, lift:0, liftTarget:0,
@@ -54,7 +55,7 @@ export function simulation(L, play = () => {}, random = Math.random) {
     b.p.set(x,y,z);
     b.v.set(0,0,0); b.w.set(0,0,0); b.q.identity();
     b.contact.set(0,-1,0); b.pressed.set(0,-1,0); b.slosh.set(0,0,0); b.tilt.set(0,0,0);
-    Object.assign(b, { type, mode, color, m:matter[type], age:0, damage:0, squash:0,
+    Object.assign(b, { type, mode, color, m:matter[type], flight:0, age:0, damage:0, squash:0,
       rolling:false,rockRate:0,rebound:0, load:0, dent:0, soundAt:0, rollAt:0, breaking:0, delay:0, sleep:false, rest:0,
       strength:.94 + random()*.13, floor:null, slot:-1, feed:false, scale:1, fill:.47+random()*.32 });
     pack(b);
@@ -125,7 +126,9 @@ export function simulation(L, play = () => {}, random = Math.random) {
       v.z = Math.min(v.z,onTray ? -1.44 : -.91);
       v.x += onTray ? .35 : -.124;
       b.w.z += (random()-.5)*4;
-      if (onTray && m.glass) startRoll(b,Math.sqrt(Math.max(.04,2*(p.y-L.top-m.r)/9.81)));
+      b.release.copy(p);
+      b.flight=(v.y+Math.sqrt(v.y*v.y+19.62*Math.max(.04,p.y-L.top-m.r)))/9.81;
+      if (onTray && m.glass) startRoll(b,b.flight);
       return;
     }
     const slope=onTray ? Math.tan(s.tip*.87) : .42;
@@ -198,6 +201,7 @@ export function simulation(L, play = () => {}, random = Math.random) {
       }
     }
     if (p.y > ground.y+r+.0001) { b.rest=0; b.floor=null; return; }
+    b.flight=0;
     p.y=ground.y+r;
     const speed = Math.max(0,-v.y);
     b.load=.11;

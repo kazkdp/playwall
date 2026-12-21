@@ -273,8 +273,8 @@ function props(root,inside) {
   return {lists,draw,cargo};
 }
 
-export function objectView(root,s) {
-  const room=props(root,false), court=props(root,true);
+export function objectView(root,s,dock) {
+  const room=props(dock,false), court=props(root,true);
   const shards=[];
   const pool=(g,m,n=64)=>{
     const group=instances(root,g,m,n,'Settling pieces',16);
@@ -299,11 +299,34 @@ export function objectView(root,s) {
   const tin=pool(lathe([[.78,-1],[1,-.74],[.86,.52],[1,.96]],14),glossy);
   const cap=pool(new T.CylinderGeometry(1,1,1,12),glossy);
   const all=[...room.lists,...court.lists,...shards];
+  // Interpolate the complete prop, including all its liquid and cargo,
+  // from the hand or chute to the court, finishing just before contact.
+  const transfer=new T.Matrix4(), relative=new T.Matrix4(), identity=new T.Matrix4();
+  const arc=new T.Vector3(), vertical=new T.Vector3();
+  function inFlight(b) {
+    const t=clamp(b.age/b.flight), mix=t*(2-t);
+    for(let j=0;j<16;j++)
+      transfer.elements[j]=identity.elements[j]*(1-mix)+relative.elements[j]*mix;
+    arc.subVectors(b.release,b.p).multiplyScalar(1-mix);
+    arc.addScaledVector(vertical,4*t*(1-t)*s.L.size*.83);
+    transfer.elements[12]+=arc.x;
+    transfer.elements[13]+=arc.y;
+    transfer.elements[14]+=arc.z;
+    for(const a of room.lists) a.transfer=transfer;
+    room.draw(b,s.clock);
+    for(const a of room.lists) a.transfer=null;
+  }
   return function draw(supply) {
+    relative.copy(dock.matrix).invert();
+    vertical.setFromMatrixColumn(relative,1);
+    relative.multiply(root.matrix);
     for(const a of all) a.m.count=0;
     for(const b of supply) if(b.scale>.01) room.draw(b,s.clock);
-    for(const b of s.pool) if(b.mode!=='idle')
-      (b.mode==='free' && b.p.z<-.78?court:room).draw(b,s.clock);
+    for(const b of s.pool) if(b.mode!=='idle') {
+      if(b.mode!=='free') room.draw(b,s.clock);
+      else if(b.age<b.flight && !b.breaking) inFlight(b);
+      else court.draw(b,s.clock);
+    }
     for(const a of s.fx.cargo) if(a.active)
       court.cargo(a.type,a.p,a.q,a.r*clamp((a.life-a.age)*2),a.color,a.squash);
     for(const a of s.fx.bits) if(a.active && a.type!=='drop') {
