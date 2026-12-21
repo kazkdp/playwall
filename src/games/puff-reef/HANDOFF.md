@@ -1,6 +1,6 @@
 # Puff Reef
 
-The game is auto-discovered as `puff-reef` at order 185. At integration it fills slot 17 of 20, the upper-left yellow puffer portal on a landscape wall, with the previous 16 placements unchanged. The fish waits for the first downward press, swims right automatically and never needs a restart. Pull PlayWall’s usual home ring to leave.
+The game is auto-discovered as `puff-reef` at order 191. At integration it fills slot 18 of 20, the upper-right yellow puffer portal on a landscape wall, with the previous 17 placements unchanged. The fish waits for the first downward press, swims right automatically and never needs a restart. Pull PlayWall’s usual home ring to leave.
 
 ## Headset check
 
