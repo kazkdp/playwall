@@ -3,12 +3,12 @@ import {
   PlaneGeometry, ShaderMaterial,
 } from '@iwsdk/core';
 import { across, clip, output } from './art.js';
-import { clamp, FISH, HALF, R, resting } from './rink.js';
+import { clamp, FISH, HALF, NEAR, R, resting } from './rink.js';
 
 // All contact shadows, diffuse reflections, snow tracks and puffs share
 // one dynamic batch. Depth-test against the rink, never write over hands.
 export function tracks(rink) {
-  const capacity = 280;
+  const capacity = 288;
   const geometry = new PlaneGeometry(2, 2);
   const fade = new InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(DynamicDrawUsage);
   geometry.setAttribute('fade', fade);
@@ -31,8 +31,17 @@ export function tracks(rink) {
         varying vec4 rgba;
         void main(){
           cut();
-          float alpha = max(0., 1.-dot(st,st));
-          gl_FragColor = vec4(rgba.rgb, rgba.a * alpha * alpha);
+          if (rgba.a < 0.) {
+            // Mirrored round-ended strokes make a white-edged ice chevron.
+            vec2 p = vec2(2.*abs(st.x), st.y - .40);
+            vec2 v = vec2(1.46, -.78);
+            float d = length(p - v * clamp(dot(p,v)/dot(v,v),0.,1.));
+            vec3 col = mix(rgba.rgb,vec3(1.),smoothstep(.22,.32,d));
+            gl_FragColor = vec4(col, -rgba.a * (1.-smoothstep(.37,.47,d)));
+          } else {
+            float alpha = max(0., 1.-dot(st,st));
+            gl_FragColor = vec4(rgba.rgb, rgba.a * alpha * alpha);
+          }
           ${output}
         }`,
     }), capacity);
@@ -97,19 +106,24 @@ export function tracks(rink) {
       stamp(.039, FISH, .022, .048, .008, 0xfff4a9, glint, 0, true);
       stamp(.039, FISH, .022, .008, .066, 0xfffdc7, glint, 0, true);
     }
-    if (state.phase === 'ready' || state.phase === 'think') {
+    if (state.phase === 'ready') {
       const a = state.active, theta = state.preview?.angle ?? 0;
-      const bright = state.armed || state.phase === 'think';
+      const bright = state.armed;
       const reach = state.preview?.push ?? 0;
-      if (state.phase === 'ready' && !reach) {
-        // A travelling pair of snow prints comes up to the waiting feet.
-        for (const side of [-1, 1]) {
-          stamp(a.x + side * .018, a.s - .17 + .066 * (clock % 1), .003,
-            .025, .045, 0xffffff, state.armed ? .98 : .58);
+      if (reach < .05) {
+        // Only blue gets a push cue. Negative opacity selects the chevron
+        // in the existing marks batch. Keep it on the ice even on a short start.
+        const behind = state.start.s - NEAR > .20;
+        for (let i = 0; i < 2; i++) {
+          const wave = (1 - Math.cos(clock * 6 - i * 1.4)) * .5;
+          const s = state.start.s + (behind ? -.165 : .147) + .041 * i + .011 * wave;
+          const opacity = (1 - reach / .05) * (bright ? 1 : .52 + .48 * wave);
+          stamp(state.start.x, s, .013, .055, .024, bright ? 0x00a6df : 0x0753bd, -opacity);
         }
       }
       let x = a.x, s = a.s, dx = .058 * Math.sin(theta), ds = .058 * Math.cos(theta);
-      for (let i = 0; i < 10 + Math.floor(reach * 46); i++) {
+      const dots = bright ? 11 + Math.floor(reach * 46) : 0;
+      for (let i = 0; i < dots; i++) {
         x += dx; s += ds;
         if (Math.abs(x) > HALF - R) {
           x = Math.sign(x) * 2 * (HALF - R) - x; dx *= -.81;
@@ -117,8 +131,8 @@ export function tracks(rink) {
         if (state.board.some(b => Math.hypot(b.x - x, b.s - s) < 2 * R)) break;
         if (i < 2) continue;
         const light = .54 + .44 * Math.sin(i * .72 - 6 * clock);
-        stamp(x, s, .003, .021, .036, 0x1e699b, bright ? .72 : .58 * light, theta);
-        if (bright) stamp(x, s, .004, .016, .027, 0xfaffff, .48 + .52 * light, theta);
+        stamp(x, s, .003, .021, .036, 0x1e699b, .82, theta);
+        stamp(x, s, .004, .016, .027, 0xfaffff, .48 + .52 * light, theta);
       }
     }
     fade.needsUpdate = true;

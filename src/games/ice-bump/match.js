@@ -3,7 +3,7 @@ import { Push } from './push.js';
 import { plan } from './rival.js';
 
 export const ease = v => clamp(v) ** 2 * (3 - 2 * clamp(v));
-export const WALK = 1.45, THINK = 1.84, CHEER = 3.35, RETURN = 2.8;
+export const WALK = .96, DIVE = .66, CHEER = 3.35, RETURN = 2.8;
 
 export function createMatch(layout, mode, notify = () => {}, random = Math.random) {
   const ice = sheet(mode), push = new Push();
@@ -21,17 +21,20 @@ export function createMatch(layout, mode, notify = () => {}, random = Math.rando
     state.target = { x: state.start.x * layout.scale, y: layout.y, z: layout.z - state.start.s * layout.scale };
     state.preview = state.intent = decision = null;
     state.armed = false; push.reset();
-    phase('walk');
+    // Red plans while jumping from its bench. Only blue waits for input.
+    if (red) think = plan(state.board, state.start, ice, state.round, layout.scale, random);
+    phase(red ? 'dive' : 'walk');
   }
-  function pose(input) {
+  function pose(shot) {
     const b = state.active;
-    state.preview = input && delivery(state.board, state.start, input.angle, input.push, layout.scale);
-    const p = state.preview ?? state.start;
+    const p = shot ?? state.start;
     b.x = p.x; b.s = p.s; b.yaw = Math.PI - (p.angle ?? 0);
   }
+  function aim(input, fraction = 1) {
+    return input && delivery(state.board, state.start, input.angle, input.push * fraction, layout.scale);
+  }
   function fire(input) {
-    pose(input);
-    state.board.push(launch(state.active, state.preview));
+    state.board.push(launch(state.active, aim(input)));
     state.armed = false; state.preview = null; accumulator = 0;
     phase('slide');
   }
@@ -39,32 +42,34 @@ export function createMatch(layout, mode, notify = () => {}, random = Math.rando
   next();
   return {
     state,
-    cancel() { push.reset(); if (state.phase === 'ready') { state.armed = false; pose(null); } },
-    update(dt, hands) {
+    cancel() { push.reset(); if (state.phase === 'ready') { state.armed = false; state.preview = null; pose(null); } },
+    update(dt, hands, touches) {
       state.time += dt;
       const t = state.time;
       switch (state.phase) {
         case 'walk':
-          if (t >= WALK) {
-            if (state.turn === 'red') {
-              think = plan(state.board, state.start, ice, state.round, layout.scale, random);
-              phase('think');
-            } else phase('ready');
-          }
+          if (t >= WALK) phase('ready');
           break;
         case 'ready': {
-          const input = push.read(dt, hands, state.target, layout.scale);
+          const input = push.read(dt, hands, state.target, layout.scale, touches);
           if (input) fire(input);
-          else { state.armed = push.armed; pose(push.preview); }
+          else {
+            state.armed = push.armed;
+            state.preview = aim(push.preview);
+            pose(state.preview);
+          }
           break;
         }
-        case 'think':
+        case 'dive':
           decision ??= think();
           if (decision) {
             state.intent = decision.intent;
-            pose({ angle: decision.angle + .08 * Math.sin(7 * t) * (1 - ease(t - .32)),
-              push: decision.push * ease((t - 1.18) / .66) });
-            if (t >= THINK) fire(decision);
+            if (t >= DIVE) fire(decision);
+            else {
+              // Accelerate through the same delivery as blue, with no aim pause.
+              const glide = clamp((t - DIVE + .18) / .18);
+              pose(aim(decision, glide * glide));
+            }
           }
           break;
         case 'slide':
@@ -75,7 +80,7 @@ export function createMatch(layout, mode, notify = () => {}, random = Math.rando
           }
           break;
         case 'settle':
-          if (t > .48) {
+          if (t > (state.board.length === 6 ? .48 : .22)) {
             if (state.board.length < 6) next();
             else {
               state.winners = winners(state.board).map(b => b.id);

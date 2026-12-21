@@ -65,10 +65,6 @@ function paintIce(g, w, h) {
     g.save(); g.translate(0, -FISH); g.rotate(i * pi / 18); g.translate(0, .307);
     g.rotate(pi / 4); g.fillStyle = '#b8faff'; g.fillRect(-.006, -.006, .012, .012); g.restore();
   }
-  for (let i = 0; i < 3; i++) {
-    const s = .13 + i * .061;
-    for (const side of [-1, 1]) line(0, s + .02, .038 * side, s, .009, '#f9ffff');
-  }
   for (let i = 0; i < 360; i++) {
     g.strokeStyle = i % 4 ? '#ffffff32' : '#36649822';
     g.lineWidth = .0007 + random() * .0016;

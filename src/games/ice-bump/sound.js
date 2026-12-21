@@ -78,7 +78,8 @@ export function sound(rink, listener) {
         tone(out, b ? 820 : 416, b ? 380 : 373, amp * .42, .087);
         if (b && impact > .78) chirp(b, false);
       }
-      if (kind === 'ready' || kind === 'think') chirp(state.active, kind === 'ready');
+      if (kind === 'ready') chirp(state.active, true);
+      if (kind === 'dive') tone(position({ x: .56, s: .12 }), 480, 214, .11, .22, .05, 'triangle');
       if (kind === 'slide') tone(position(state.active), 296, 587, .084, .164);
       if (kind === 'cheer') {
         const champ = state.board.find(c => c.id === state.winners[0]);
