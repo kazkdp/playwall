@@ -13,14 +13,19 @@ export function createMatch(layout, mode, notify = () => {}, random = Math.rando
     state.phase = name; state.time = 0;
     notify(name, state);
   }
+  function resetPush() {
+    push.reset();
+    state.armed = state.committed = false;
+    state.preview = null;
+  }
   function next() {
     const n = state.board.length, red = (state.round + n) % 2 === 0;
     state.start = startSpot(state.board);
     state.active = bird((n >> 1) + (red ? 3 : 0), red ? 'red' : 'blue', state.start.x, state.start.s);
     state.turn = state.active.team;
     state.target = { x: state.start.x * layout.scale, y: layout.y, z: layout.z - state.start.s * layout.scale };
-    state.preview = state.intent = decision = null;
-    state.armed = false; push.reset();
+    state.intent = decision = null;
+    resetPush();
     // Red plans while jumping from its bench. Only blue waits for input.
     if (red) think = plan(state.board, state.start, ice, state.round, layout.scale, random);
     phase(red ? 'dive' : 'walk');
@@ -35,15 +40,15 @@ export function createMatch(layout, mode, notify = () => {}, random = Math.rando
   }
   function fire(input) {
     state.board.push(launch(state.active, aim(input)));
-    state.armed = false; state.preview = null; accumulator = 0;
+    resetPush();
+    accumulator = 0;
     phase('slide');
   }
   function hit(a, b, impact, nx, ns) { notify('hit', state, a, b, impact, nx, ns); }
   next();
   return {
     state,
-    cancel() { push.reset(); if (state.phase === 'ready') { state.armed = false; state.preview = null; pose(null); } },
-    update(dt, hands, touches) {
+    update(dt, hands, touches, frameGap) {
       state.time += dt;
       const t = state.time;
       switch (state.phase) {
@@ -51,12 +56,15 @@ export function createMatch(layout, mode, notify = () => {}, random = Math.rando
           if (t >= WALK) phase('ready');
           break;
         case 'ready': {
-          const input = push.read(dt, hands, state.target, layout.scale, touches);
+          const input = push.read(dt, hands, state.target, layout.scale, touches, frameGap);
           if (input) fire(input);
           else {
             state.armed = push.armed;
             state.preview = aim(push.preview);
             pose(state.preview);
+            const wasCommitted = state.committed;
+            state.committed = push.committed;
+            if (!wasCommitted && state.committed) notify('push', state);
           }
           break;
         }

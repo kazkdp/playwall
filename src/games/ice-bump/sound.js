@@ -79,6 +79,7 @@ export function sound(rink, listener) {
         if (b && impact > .78) chirp(b, false);
       }
       if (kind === 'ready') chirp(state.active, true);
+      if (kind === 'push') tone(position(state.active), 630, 945, .062, .085);
       if (kind === 'dive') tone(position({ x: .56, s: .12 }), 480, 214, .11, .22, .05, 'triangle');
       if (kind === 'slide') tone(position(state.active), 296, 587, .084, .164);
       if (kind === 'cheer') {

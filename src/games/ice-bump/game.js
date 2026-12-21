@@ -49,11 +49,11 @@ export default {
       state,
       update(dt, t, touches, hands) {
         const now = performance.now();
-        if (last && now - last > 300) match.cancel();
+        const frameGap = last ? (now - last) / 1000 : 0;
         last = now;
         if (audio === undefined) audio = sound(rink, listener);
         clock += dt;
-        match.update(dt, hands, touches);
+        match.update(dt, hands, touches, frameGap);
         draw(dt);
         audio?.update(state, clock);
       },

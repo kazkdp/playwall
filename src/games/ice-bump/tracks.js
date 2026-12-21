@@ -108,21 +108,27 @@ export function tracks(rink) {
     }
     if (state.phase === 'ready') {
       const a = state.active, theta = state.preview?.angle ?? 0;
-      const bright = state.armed;
       const reach = state.preview?.push ?? 0;
-      if (reach < .05) {
-        // Only blue gets a push cue. Negative opacity selects the chevron
-        // in the existing marks batch. Keep it on the ice even on a short start.
+      if (!state.committed) {
+        // Move the cue out from under the hand on contact. The dotted
+        // path only appears when stopping will actually launch the bird.
         const behind = state.start.s - NEAR > .20;
         for (let i = 0; i < 2; i++) {
-          const wave = (1 - Math.cos(clock * 6 - i * 1.4)) * .5;
-          const s = state.start.s + (behind ? -.165 : .147) + .041 * i + .011 * wave;
-          const opacity = (1 - reach / .05) * (bright ? 1 : .52 + .48 * wave);
-          stamp(state.start.x, s, .013, .055, .024, bright ? 0x00a6df : 0x0753bd, -opacity);
+          if (state.armed) {
+            const x = a.x + (i ? .198 : -.198);
+            if (Math.abs(x) < HALF - .052) {
+              const s = a.s + .034 - .042 * Math.cos(clock * 8);
+              stamp(x, s, .013, .055, .026, 0x0088c9, -.98);
+            }
+          } else {
+            const wave = (1 - Math.cos(clock * 6 - i * 1.4)) * .5;
+            const s = state.start.s + (behind ? -.165 : .147) + .041 * i + .011 * wave;
+            stamp(state.start.x, s, .013, .055, .024, 0x0753bd, -(.52 + .48 * wave));
+          }
         }
       }
       let x = a.x, s = a.s, dx = .058 * Math.sin(theta), ds = .058 * Math.cos(theta);
-      const dots = bright ? 11 + Math.floor(reach * 46) : 0;
+      const dots = state.committed ? 11 + Math.floor(reach * 46) : 0;
       for (let i = 0; i < dots; i++) {
         x += dx; s += ds;
         if (Math.abs(x) > HALF - R) {

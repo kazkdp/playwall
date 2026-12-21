@@ -284,3 +284,138 @@ test('red dives and fires within 0.7 s without a player cue or a hand-controlled
   assert.deepEqual(phases, ['dive', 'slide']);
   assert.deepEqual(s.board, [...baseline, expected]);
 });
+
+test('reaching the feet or back, even with a leading finger, cannot prime a shot', () => {
+  for (const hz of [72, 90]) for (const scale of [.566, 1]) {
+    for (const back of [.074 * scale, 0]) for (const high of [false, true]) {
+      const p = new Push();
+      for (let i = 0; i < hz * 2; i++) {
+        const t = Math.min(1, i * 2 / hz);
+        const palm = { x: 0, y: target.y + .075 + (high ? .21 * (1 - t) : 0),
+          z: target.z + .25 * (1 - t) + back * t };
+        const tip = { id: 'left', x: 0, y: palm.y, d: palm.z - .115 };
+        assert.equal(p.read(1 / hz, [{ id: 'left', hand: true, shape: { palm } }], target, scale, [tip]), undefined);
+        assert.equal(p.committed, false);
+      }
+      assert.ok(p.armed);
+    }
+  }
+});
+
+test('a finger extending over a resting palm does not launch or block the other hand', () => {
+  const p = new Push();
+  const still = { id: 'left', hand: true, shape: { palm: hand('left') } };
+  let shot;
+  for (let i = 0; i < 150 && !shot; i++) {
+    const tip = { id: 'left', x: 0, y: target.y + .07, d: target.z + .075 - Math.min(.10, i * .003) };
+    const travel = Math.min(.16, Math.max(0, i - 90) * .008);
+    shot = p.read(1 / 90, [still, hand('right', travel, -.24 * travel)], target, 1, [tip]);
+    if (i <= 90) {
+      assert.equal(p.preview, null);
+      assert.equal(p.committed, false);
+      assert.equal(shot, undefined);
+    }
+  }
+  assert.ok(shot.angle < 0 && Math.abs(shot.push - .16) < .002);
+});
+
+test('a partial push can pause, then continue to exactly one launch cue and shot', () => {
+  const events = [];
+  const game = createMatch({ ...target, scale: 1 }, '', name => events.push(name));
+  const s = game.state;
+  const move = travel => game.update(1 / 90, [hand('right', travel)]);
+  while (s.phase === 'walk') move(0);
+  for (let i = 0; i <= 12; i++) move(.003 * i);
+  for (let i = 0; i < 65; i++) move(.036 + .001 * Math.sin(i));
+  assert.equal(s.phase, 'ready');
+  assert.ok(s.armed && !s.committed && s.active.s > .032);
+  for (let i = 1; i <= 12; i++) move(.036 + .003 * i);
+  assert.ok(s.committed);
+  for (let i = 0; i < 45; i++) move(.072);
+  assert.deepEqual(events, ['walk', 'ready', 'push', 'slide']);
+  assert.equal(s.board.length, 1);
+  assert.equal(s.committed, false);
+});
+
+test('a brisk withdrawal releases the last confirmed aim, but a tracking gap never fires', () => {
+  for (const withdraw of [true, false]) {
+    const p = new Push();
+    const read = (...hands) => p.read(1 / 90, hands, target, 1);
+    for (let i = 0; i <= 20; i++) read(hand('left', i * .008, i * .002));
+    assert.ok(p.committed);
+    const confirmed = p.preview;
+    if (withdraw) {
+      assert.deepEqual(read({ ...hand('left', .05, .02), y: target.y + .15 }), confirmed);
+      assert.equal(p.committed, false);
+    } else {
+      for (let i = 0; i < 10; i++) assert.equal(read(), undefined);
+      assert.deepEqual(p.preview, confirmed);
+      assert.equal(read(hand('left', .16, .04)), undefined);
+      assert.ok(p.committed);
+      for (let i = 0; i < 25; i++) assert.equal(read(), undefined);
+      assert.ok(!p.committed && !p.armed);
+      assert.equal(p.preview, null);
+    }
+  }
+});
+
+test('noisy contact with a raised palm can push through the fingertip', () => {
+  for (const hz of [72, 90]) for (const scale of [.566, 1]) {
+    const p = new Push();
+    let shot;
+    for (let i = 0; i < 2.6 * hz && !shot; i++) {
+      const time = i / hz;
+      const reach = Math.min(1, time * 2);
+      const travel = Math.min(.036, Math.max(0, time - .9) * .12) + Math.min(.06, Math.max(0, time - 1.6) * .15);
+      const x = .004 * Math.sin(i), z = target.z + .25 * (1 - reach) + .078 * scale * reach - travel + .003 * Math.cos(i * 2);
+      const tip = { id: 'left', x, y: target.y + .10 * scale, d: z };
+      const palm = { x, y: tip.y + .116 + .005 * Math.sin(i), z: z + .04 };
+      shot = p.read(1 / hz, [{ id: 'left', hand: true, shape: { palm } }], target, scale, [tip]);
+      if (time < 1.6) assert.ok(!p.committed && !shot);
+    }
+    assert.ok(shot && Math.abs(shot.push - .096) < .01);
+  }
+});
+
+test('a single depth jump or a displaced hand after tracking loss cannot fire', () => {
+  const p = new Push();
+  const read = (...hands) => assert.equal(p.read(1 / 72, hands, target, 1), undefined);
+  for (let i = 0; i < 20; i++) read(hand('left'));
+  for (let i = 0; i < 30; i++) read(hand('left', .07));
+  assert.equal(p.committed, false);
+  for (let i = 0; i < 10; i++) read(hand('left', .07 + i * .01));
+  assert.ok(p.committed);
+  for (let i = 0; i < 5; i++) read();
+  for (let i = 0; i < 25; i++) read(hand('left', .048));
+  assert.equal(p.committed, false);
+});
+
+test('placing a controller briefly at the feet retains the first movement', () => {
+  for (const hz of [72, 90]) {
+    const p = new Push();
+    let shot;
+    for (let i = 0; i < hz && !shot; i++) {
+      const reach = Math.min(1, i / 12);
+      const travel = Math.min(.035, Math.max(0, i - 21) * .007) + Math.min(.125, Math.max(0, i - 33) * .0125);
+      const grip = { ...hand('left', travel - .18 * (1 - reach)), hand: false };
+      shot = p.read(1 / hz, [grip], target, 1);
+      if (i === 32) assert.ok(p.preview.push > .032 && !p.committed);
+    }
+    assert.ok(Math.abs(shot.push - .16) < .002);
+  }
+});
+
+test('a render hitch preserves a continuous push but a suspension or hand jump cancels', () => {
+  for (const [gap, travel, resume] of [[.38, .11, true], [.38, .02, false], [1.2, .11, false]]) {
+    const game = createMatch({ ...target, scale: 1 }, '');
+    const move = (s, elapsed) => game.update(1 / 90, [hand('right', s)], [], elapsed);
+    while (game.state.phase === 'walk') move(0);
+    for (let i = 0; i <= 10; i++) move(i * .01);
+    assert.ok(game.state.committed);
+    move(travel, gap);
+    assert.equal(game.state.committed, resume);
+    for (let i = 0; i < 30; i++) move(travel);
+    assert.equal(game.state.phase, resume ? 'slide' : 'ready');
+    assert.equal(game.state.board.length, resume ? 1 : 0);
+  }
+});
