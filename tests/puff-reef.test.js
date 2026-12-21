@@ -32,6 +32,30 @@ function swim(s, seconds, pressure, hz = 90) {
   for (let i = 0; i < Math.round(seconds * hz); i++) advance(s, 1 / hz, pressure);
 }
 
+test('the raised pump clears the default window and leaves the old central hand position free', () => {
+  const eye = { x: 0, y: 0.24, z: 0.772 };
+  // Project the highest and farthest limits of the padded plate onto the glass.
+  const scale = (eye.z + 0.018) / (eye.z - (top.z - 0.107));
+  assert.ok(eye.y + (top.y + 0.005 - eye.y) * scale < -0.66 / 2);
+  assert.ok(top.x - 0.13 > 0);
+  assert.ok(Math.hypot(top.x, eye.z - top.z) < 0.54);
+  const b = bellows();
+  press(b, [palm('left', 0.5, -top.x)]);
+  assert.equal(b.owner, null);
+  press(b, [palm('left', 0.5, -0.08)]);
+  close(b.pressure, 0.5);
+});
+
+test('narrow walls keep the pump centre and both palm offsets outside home-ring capture', () => {
+  for (const width of [0.6, 0.75, 1.1, 2.8]) {
+    for (const x of [-0.12, 0, 0.12]) {
+      const { pump } = layout(width, 0.4, { x, y: 0.47, z: 0.65 }, -1.1);
+      const ringX = width / 2 + 0.045;
+      assert.ok(pump.x > 0 && ringX - (pump.x + 0.05) > 0.22);
+    }
+  }
+});
+
 test('continuous palm height, alternate hands, edge hysteresis and no push from below', () => {
   const b = bellows();
   press(b, [palm('left', 2)]);

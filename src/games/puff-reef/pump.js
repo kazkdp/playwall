@@ -134,12 +134,12 @@ function folds(parent, mat) {
 function plumbing(group, tank, paints, layout, width, height, glassZ) {
   const { pump, unit } = layout;
   const x = Math.min(0.43 * width, 0.43),
-    y = -height * 0.41,
+    y = -height / 2 + 0.044,
     z = glassZ + 0.014;
   const base = new Paint().finish(0.55);
   // Flanged bulkhead, silk-wrapped support and a rigid hinged pressure arm.
   const start = new Vector3(pump.x, pump.y - 0.226, pump.z);
-  const end = new Vector3(pump.x, Math.max(-height * 0.4, pump.y - 0.226), z);
+  const end = new Vector3(pump.x, -height / 2 + 0.05, z);
   const point = (p, r, c) => [p.x, p.y, p.z, r, c];
   base.tube(
     [

@@ -12,14 +12,18 @@ export const length = (fill) => 0.067 + fill * 0.043;
 
 export function layout(width, height, eye, floor) {
   const unit = Math.min(height, width / 1.36, 1.05);
+  // Dock opposite the fish. PlaySystem reserves 22 cm around the home
+  // ring, 4.5 cm beyond the right edge. Keep the middle 10 cm usable
+  // even when the ring and cushion are level on a narrow wall.
+  const pumpX = Math.min(0.18 + clamp(eye.x, -0.06, 0.06), width / 2 - 0.23);
   return {
     unit,
     span: width / unit,
     fishX: -Math.min(0.34, (width / unit) * 0.185),
     pump: {
-      x: clamp(eye.x, -0.06, 0.06),
-      y: Math.max(floor + 0.38, eye.y - 0.425),
-      z: clamp(eye.z - 0.449, 0.155, 0.82),
+      x: pumpX,
+      y: Math.max(floor + 0.38, eye.y - 0.47),
+      z: clamp(eye.z - 0.499, 0.155, 0.82),
     },
   };
 }
