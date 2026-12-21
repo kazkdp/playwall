@@ -214,3 +214,73 @@ test('a wide bank gesture does not confuse lateral travel with a pullback', () =
   }
   assert.ok(shot.push > .20 && shot.angle > .44);
 });
+
+test('a continuous push from feet or back works on the first pass without a pause', () => {
+  for (const scale of [.566, 1]) for (const back of [0, .08]) {
+    const p = new Push();
+    let shot;
+    for (let i = 0; i < 32 && !shot; i++) {
+      const progress = Math.min(1, i / 10);
+      const palm = { x: -.024 * progress, y: target.y + .08, z: target.z + back - .16 * progress };
+      shot = p.read(1 / 90, [{ id: 'left', hand: true, active: false, shape: { palm } }], target, scale);
+      if (i === 1) assert.ok(p.preview?.push > 0);
+    }
+    assert.ok(shot.angle < 0 && Math.abs(shot.push - .16) < .002);
+  }
+});
+
+test('a fingertip alone pushes even if the other hand rests on the ice', () => {
+  const game = createMatch({ ...target, scale: 1 }, '');
+  const { state } = game;
+  const hands = [hand('left'), { ...hand('right', 0, .23), hand: true }];
+  while (state.phase === 'walk') game.update(1 / 72, hands);
+  for (let i = 0; i < 60; i++) game.update(1 / 72, hands);
+  assert.equal(state.phase, 'ready');
+  assert.equal(state.preview, null);
+  for (let i = 0; i < 30 && state.phase === 'ready'; i++) {
+    const k = Math.min(1, i / 12);
+    game.update(1 / 72, hands, [{ id: 'right', x: .024 * k, y: target.y + .06, d: target.z + .085 - .16 * k }]);
+    if (i === 5) assert.ok(state.active.s > .025 && state.active.x > 0);
+  }
+  assert.equal(state.phase, 'slide');
+  assert.equal(state.board.length, 1);
+  assert.ok(state.board[0].vx > 0);
+});
+
+test('touching, swiping across or approaching from the fish cannot fire a shot', () => {
+  const p = new Push();
+  for (const point of [
+    t => hand('right', 0, .25 - .5 * t),
+    t => hand('right', .23 - .21 * t),
+    t => ({ ...hand('right'), y: target.y + .24 - .2 * t }),
+  ]) {
+    p.reset();
+    for (let i = 0; i < 100; i++) {
+      assert.equal(p.read(1 / 90, [point(Math.min(1, i / 60))], target, 1), undefined);
+    }
+    assert.equal(p.preview, null);
+  }
+});
+
+test('red dives and fires within 0.7 s without a player cue or a hand-controlled turn', () => {
+  const phases = [];
+  const game = createMatch({ ...target, scale: 1 }, '', (phase, s) => {
+    if (s.turn === 'red') phases.push(phase);
+  }, () => .5);
+  const s = game.state;
+  for (let i = 0; i < 450 && s.turn === 'blue'; i++) {
+    game.update(1 / 72, [hand('left', Math.min(.16, s.time * .38))]);
+  }
+  assert.equal(s.phase, 'dive');
+  assert.equal(s.board.length, 1);
+  const baseline = structuredClone(s.board);
+  const choice = plan(baseline, s.start, s.ice, s.round, 1, () => .5)(100);
+  const expected = launch(bird(3, 'red'), delivery(baseline, s.start, choice.angle, choice.push, 1));
+  for (let i = 0; i < 50 && s.phase !== 'slide'; i++) {
+    game.update(1 / 72, [hand('left', i * .011, -.008 * i)]);
+    assert.equal(s.armed, false);
+    assert.equal(s.preview, null);
+  }
+  assert.deepEqual(phases, ['dive', 'slide']);
+  assert.deepEqual(s.board, [...baseline, expected]);
+});

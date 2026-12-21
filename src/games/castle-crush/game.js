@@ -3,6 +3,7 @@ import { advance, BLUE, RED, follow, layout, match } from './rink.js';
 import { aperture, courtyard } from './courtyard.js';
 import { table, keeps, mallet } from './table.js';
 import { knight } from './knight.js';
+import { tournament } from './tournament.js';
 import { magic } from './magic.js';
 
 export default {
@@ -14,7 +15,8 @@ export default {
     stage.scale.setScalar(board.unit);
     const near=part(stage), far=part(stage), seam=(room.glassZ-board.z)/board.unit;
     const village=courtyard(far);
-    table(near,far,seam);
+    const iceReady=table(near,far,seam);
+    const awards=tournament(near);
     const blue=mallet(near,BLUE), red=mallet(far,RED);
     const player=keeps(near,BLUE), rival=keeps(far,RED);
     const animate=knight(far);
@@ -33,6 +35,7 @@ export default {
     function draw(dt) {
       blue(state.blue); red(state.red);
       player(state); rival(state);
+      awards(state,clock);
       animate(state,dt,clock);
       village.update(clock,state.phase==='finish');
       effects.update(state,dt,clock);
@@ -40,7 +43,7 @@ export default {
     draw(0);
     return {
       state,
-      get ready(){return village.ready;},
+      get ready(){return village.ready && iceReady();},
       update(dt,t,touches,hands) {
         clock+=dt;
         // Continuous palm motion on a plane isn't a pinch/grab. PlaySystem

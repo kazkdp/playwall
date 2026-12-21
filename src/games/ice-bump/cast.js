@@ -3,9 +3,9 @@ import {
   TorusGeometry, Vector3,
 } from '@iwsdk/core';
 import { across, clip, output } from './art.js';
-import { ease, RETURN, WALK } from './match.js';
+import { DIVE, ease, RETURN, WALK } from './match.js';
 import { bench } from './table.js';
-import { clamp, FISH, resting } from './rink.js';
+import { clamp, FISH } from './rink.js';
 
 const pi = Math.PI, sin = Math.sin, mix = (a, b, k) => a + (b - a) * k;
 const ink = 0x16243e, milk = 0xfff8e6, orange = 0xff922c, soot = 0x110f22;
@@ -103,7 +103,11 @@ function penguin(id, { round, detail, loop }) {
   const tone = [0x253858, 0x222e4e, 0x354765, 0x302843, 0x2b304e, 0x24314a, 0x111e38][id];
   round(body, tone, 0, 0, 0, boss ? .07 : .058, .071, .052);
   round(body, milk, 0, -.006, .016, boss ? .064 : .052, .061, .041);
-  detail(body, ink, 0, -.058, -.028, .016, .023, .015);
+  // Flattened tail feathers fan out just above the orange feet.
+  for (const side of [-1, 1, 0]) {
+    detail(body, side ? tone : 0x344663, .011 * side, -.054, -.034,
+      .012, side ? .021 : .027, .008, .38 * side);
+  }
   round(head, tone, 0, 0, 0, .056, .051, .052);
   detail(head, tone, -.008, .047, .001, .006, .014, .008, .86);
   detail(head, tone, .003, .048, -.001, .005, .012, .007, .51);
@@ -145,13 +149,14 @@ function penguin(id, { round, detail, loop }) {
     for (let j = 0; j < 3; j++) detail(body, 0xffbd49, (j - 1) * .015, .015, .055, .006, .008, .004);
   }
   root.scale.setScalar(boss ? 1.39 : .98 + .025 * (id % 3));
-  const pose = { root, impact: 0, whirl: 0, x: 0, s: 0, y: 0, yaw: 0, lie: 0 };
-  pose.animate = (clock, stride, glance, joy, pout, stern, pointing) => {
+  const pose = { root, impact: 0, whirl: 0, x: 0, s: 0, y: 0, yaw: red ? -1.28 : 1.28, lie: 0 };
+  pose.animate = (clock, stride, ready, joy, pout, stern, pointing) => {
     const { x, s, y, yaw, lie, impact, whirl } = pose;
     const wave = sin(clock * 4 + id * 1.9), wobble = sin(clock * 21 + id);
     const startled = clamp(impact * 2);
     const blink = clamp((Math.sin(clock * 1.67 + id * 3.48) - .991) * 126);
     const bill = clamp(joy + startled + .4 * Math.max(0, wave) * (1 - stern));
+    const kick = ready * sin(clock * 10);
     const rock = stride * wobble * .16 + joy * sin(clock * 18) * .14;
     root.position.set(x, y + Math.abs(rock) * .068 + impact * .019, -s);
     root.rotation.set(0, yaw + 2 * pi * ease(whirl), rock, 'YXZ');
@@ -159,10 +164,12 @@ function penguin(id, { round, detail, loop }) {
     body.rotation.x = lie * 1.39 + .085 * impact * wobble;
     body.scale.x = 1 + impact * .12;
     body.scale.y = 1 - impact * .11;
-    head.position.set(.035 * glance, mix(.145, .082, lie) + .043 * glance + .002 * wave - pout * .011,
-      .054 * lie + .005 - .009 * glance);
-    head.rotation.set(-.18 - lie * .24 - glance * .5 + .45 * pout - .16 * joy,
-      glance * 2.92 + .14 * wave, -.18 * glance - .085 * wave + .24 * pout, 'YXZ');
+    // Face the same way as the body throughout the dive and slide.
+    // The small nod and the feet carry the waiting animation.
+    head.position.set(0, mix(.145, .082, lie) + .002 * wave - pout * .011,
+      .054 * lie + .005);
+    head.rotation.set(-.18 - lie * .24 + kick * .045 + .45 * pout - .16 * joy,
+      .12 * wave, -.08 * wave + .24 * pout, 'YXZ');
     jaw.position.y = -.0175 - .006 * bill;
     tie.rotation.x = .37 - .86 * lie + wave * .13;
     tie.rotation.z = .25 + .57 * lie;
@@ -171,10 +178,11 @@ function penguin(id, { round, detail, loop }) {
       eye.scale.y = Math.max(.1, 1 + .28 * startled - .44 * stern - .52 * joy - blink);
       brow.position.y = .017 + .008 * startled + .003 * joy - .005 * stern;
       brow.rotation.z = side * (.4 * stern - .48 * pout + .1 * wave);
-      wing.rotation.z = side * (.23 + .72 * lie + .06 * wave + .84 * impact +
+      wing.rotation.z = side * (.23 + .63 * lie + .15 * ready + .06 * wave + .84 * impact +
         joy * (1.28 + .57 * sin(clock * 25)) + (side < 0 ? 1.65 * pointing : 0));
       wing.rotation.x = side * stride * wobble * .47 - .24 * pout;
-      foot.rotation.x = .6 * stride * wobble * side - .9 * lie;
+      foot.rotation.x = .6 * stride * wobble * side + 1.47 * lie + .27 * side * kick;
+      foot.rotation.y = .18 * side * lie;
       foot.position.y = -.059 - .01 * lie + stride * Math.max(0, side * wobble) * .014;
     }
     root.updateMatrixWorld();
@@ -205,43 +213,51 @@ export function cast(rink) {
   function hit(b, speed) {
     const actor = actors[b.id];
     actor.impact = clamp(.34 + speed * .35);
-    if (speed > 1.18) actor.whirl = 1;
+    if (speed > 1.18 && !actor.whirl) actor.whirl = 1;
   }
 
   function update(state, dt, clock) {
     const { time: t, turn, active, board, phase, winners } = state;
-    const thinking = phase === 'think', cheering = phase === 'cheer', returning = phase === 'return';
+    const diving = phase === 'dive', cheering = phase === 'cheer', returning = phase === 'return';
     for (let id = 0; id < 6; id++) {
       const a = actors[id], home = bench(id), red = id >= 3;
       const current = active.id === id, b = current ? active : board.find(p => p.id === id);
       const waiting = current && !board.includes(active);
       const walk = waiting && phase === 'walk';
-      const u = walk ? ease(t / .94) : b ? 1 : 0;
+      const dive = waiting && diving;
+      const u = walk ? ease(t / (WALK - .24)) : dive ? ease(t / (DIVE - .18)) : b ? 1 : 0;
       const back = returning ? ease((t - id * .118) / (RETURN - .69)) : 0;
       const won = winners.includes(id);
-      const up = cheering ? ease(t / .43) : returning ? 1 : 0;
+      // Stand first, then turn as a whole on a little hop to see the award.
+      const up = cheering ? ease(t / .28) : returning ? 1 : 0;
+      const pivot = cheering ? ease((t - .22) / .4) : returning ? 1 : 0;
       const stride = walk ? sin(u * pi) : sin(back * pi);
-      let glance = 0, joy = 0, pout = 0;
+      const ready = waiting && phase === 'ready' ? 1 - ease((state.preview?.push ?? 0) / .05) : 0;
+      let joy = 0, pout = 0;
       a.x = mix(home.x, b?.x ?? 0, u * (1 - back));
       a.s = mix(home.s, b?.s ?? 0, u * (1 - back));
       a.y = .01 * (1 - u + back) + .071 * sin(u * pi) ** 8 + sin(back * pi) * (.125 + id * .044);
-      a.lie = walk ? ease((t - .83) / (WALK - .88)) : u * (1 - up);
-      a.yaw = red ? -1.28 : 1.28;
+      if (dive) {
+        // One bounding dive from the red bench straight through the hack.
+        a.y = .01 * (1 - u) + .126 * sin(pi * u);
+        a.lie = ease((t - .08) / .35);
+      } else {
+        a.lie = walk ? ease((t - .60) / (WALK - .60)) : u * (1 - up);
+      }
+      const homeYaw = red ? -1.28 : 1.28;
+      const lastYaw = a.yaw;
+      a.yaw = homeYaw;
       if (b) {
         const yaw = b.yaw + (red && waiting ? -2 * pi : 0);
-        a.yaw = mix(a.yaw, yaw, ease((u - .55) / .45));
-        if (waiting) {
-          glance = (walk ? ease((t - 1.1) / .35) : 1) * (1 - ease((state.preview?.push ?? 0) / .085));
-        } else if (resting(b) && !up) {
-          // Look around once the coast is over.
-          glance = .42 + .36 * sin(clock * 1.8 + id);
-        }
+        if (waiting && u < .25) a.yaw = mix(lastYaw, homeYaw, ease(4 * u));
+        a.yaw = mix(a.yaw, yaw, dive ? ease(u) : ease((u - .55) / .45));
         if (up) {
-          a.yaw += Math.atan2(-sin(a.yaw), Math.cos(a.yaw)) * up;
+          a.y += .04 * sin(pi * pivot);
+          a.yaw += Math.atan2(-sin(a.yaw), Math.cos(a.yaw)) * pivot;
           if (returning) a.yaw = mix(0, red ? -1.28 : 1.28, back);
           if (won && cheering) {
-            joy = up;
-            a.y += .085 * Math.abs(sin(t * 6)) * up;
+            joy = pivot;
+            a.y += .085 * Math.abs(sin(t * 6)) * pivot;
           } else if (cheering) {
             pout = up * (.78 + .21 * sin(clock * 4 + id));
             if (winners.some(k => (k >= 3) === red)) { joy = .62; pout = 0; }
@@ -249,19 +265,20 @@ export function cast(rink) {
         }
       } else {
         joy = turn === (red ? 'red' : 'blue') && phase === 'slide' ? .5 : 0;
-        a.yaw += (red ? -.7 : .7) * ease((active.s - .1) * 2);
+        const watch = homeYaw + (red ? -.7 : .7) * ease((active.s - .1) * 2);
+        a.yaw = mix(lastYaw, watch, 1 - Math.exp(-dt * 10));
       }
       a.impact = Math.max(0, a.impact - dt * 2.2);
       a.whirl = Math.max(0, a.whirl - dt * 1.7);
-      a.animate(clock, stride, glance, joy, pout, red && waiting ? .42 : 0, 0);
+      a.animate(clock, stride, ready, joy, pout, red && waiting ? .42 : 0, 0);
     }
     const boss = actors[6], redWon = winners.some(id => id >= 3);
     boss.x = .61; boss.s = .84;
     boss.y = .031 + (cheering && redWon ? .05 * Math.abs(sin(t * 7)) : 0);
-    boss.yaw = -1.05 - ease((active.s - .31) * .63) * 1.57 + (thinking ? .16 * sin(6 * t) : 0);
-    if (cheering) boss.yaw = -.45;
+    const watch = cheering ? -.45 : -1.05 - ease((active.s - .31) * .63) * 1.57;
+    boss.yaw = mix(boss.yaw, watch, 1 - Math.exp(-dt * 9));
     boss.animate(clock, 0, 0, cheering && redWon ? 1 : 0,
-      cheering && !redWon ? 1 : 0, cheering ? 0 : .96, thinking ? ease(t * 3) : 0);
+      cheering && !redWon ? 1 : 0, cheering ? 0 : .96, diving ? sin(pi * clamp(t / DIVE)) : 0);
 
     const award = cheering ? ease((t - .32) / .72) : returning ? 1 - ease(t / .42) : 0;
     if (cheering) {

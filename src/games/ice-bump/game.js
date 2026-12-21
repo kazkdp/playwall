@@ -53,7 +53,7 @@ export default {
         last = now;
         if (audio === undefined) audio = sound(rink, listener);
         clock += dt;
-        match.update(dt, hands);
+        match.update(dt, hands, touches);
         draw(dt);
         audio?.update(state, clock);
       },

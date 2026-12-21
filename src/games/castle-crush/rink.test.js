@@ -79,22 +79,86 @@ test('a near miss reflects from the far rail and a corner hit takes exactly one 
   assert.equal(miss.face,'miss');
   const hit=rally(.69-.18,-1.10,0,-3);
   const b=run(hit,5);
-  assert.ok(b.vx<0 && b.vz>0);
+  assert.equal(hit.phase,'point');
+  assert.ok(b.z<-1.11 && b.z>-1.14);
   assert.equal(hit.towers.filter(t=>!t.up).length,1);
   assert.equal(hit.events.filter(([e])=>e==='crash').length,1);
 });
 
-test('both outcomes bow, reassemble all six keeps and serve automatically',()=>{
-  for(const side of [BLUE,RED]) {
-    const s=rally(0,0,0,0);
-    for (const x of [-.69,0,.69]) {
-      Object.assign(s.balls[0],{x,z:side*1.108,vx:0,vz:side*3});
-      run(s,20);
+// Set up a last-moment shot without changing the scoring or round state.
+function impact(s,side,x) {
+  assert.equal(s.phase,'rally');
+  const defender=side===BLUE?s.blue:s.red;
+  defender.x=x>0 ? -.49 : .49;
+  Object.assign(s.balls[0],{x,z:side*1.108,vx:0,vz:side*3});
+  run(s,1);
+}
+
+test('a round starts slowly with a free save and returns control between points',()=>{
+  const s=match(()=>{},()=>.5);
+  run(s,180);
+  assert.equal(s.phase,'serve');
+  run(s,25);
+  assert.equal(s.phase,'rally');
+  assert.ok(s.balls[0].vz>0 && s.balls[0].vz<=1);
+  impact(s,BLUE,0);
+  assert.equal(s.guard,false);
+  assert.ok(s.towers.every(t=>t.up));
+  assert.equal(s.phase,'point');
+  run(s,185);assert.equal(s.phase,'serve');
+  run(s,135);impact(s,BLUE,0);
+  assert.equal(s.towers.filter(t=>!t.up).length,1);
+});
+
+test('multiball waits for three returns and nine seconds of actual play',()=>{
+  const s=rally(0,0,.1,1);
+  s.bag=['split'];s.next=0;
+  run(s,1);
+  assert.notEqual(s.pickup?.kind,'split');
+  s.elapsed=10;s.returns=2;s.pickup=null;s.next=0;
+  run(s,1);assert.notEqual(s.pickup?.kind,'split');
+  s.pickup=null;s.next=0;s.returns=3;
+  run(s,1);
+  assert.equal(s.balls.length,3);
+});
+
+test('three simultaneous split shots can only spend one save or break one tower',()=>{
+  for (const side of [BLUE,RED]) for(const guard of [true,false]){
+    const s=rally(0,0,.1,-1.6);
+    s.guard=guard;
+    s.pickup={kind:'split',x:0,z:0,life:1};
+    run(s,1);assert.equal(s.balls.length,3);
+    s.balls.forEach((b,i)=>Object.assign(b,{x:(i-1)*.69,z:side*1.108,vx:0,vz:side*3}));
+    run(s,155);
+    assert.equal(s.phase,'point');
+    assert.equal(s.balls.length,1);
+    assert.equal(s.towers.filter(t=>!t.up).length,side===BLUE && guard ? 0 : 1);
+    assert.equal(s.events.filter(([e])=>e==='rescue'||e==='crash').length,1);
+  }
+});
+
+test('a sweep or a decider crowns the winner, rebuilds, then clears the series',()=>{
+  for (const sequence of [[BLUE,BLUE],[RED,RED],[BLUE,RED,BLUE],[RED,BLUE,RED]]) {
+    const s=match(()=>{},()=>.5);
+    const tally={[BLUE]:0,[RED]:0};
+    for (const winner of sequence) {
+      run(s,210);
+      assert.ok(s.guard && s.towers.every(t=>t.up));
+      if(winner===RED) { impact(s,BLUE,0); run(s,318); }
+      for(const x of [-.69,0,.69]){
+        impact(s,-winner,x);
+        if (x!==.69) run(s,318);
+      }
+      assert.equal(s.phase,'finish');assert.equal(s.winner,winner);
+      tally[winner]++;
+      assert.deepEqual(s.wins,tally);
+      assert.equal(s.champion,tally[winner]===2 ? winner : 0);
+      run(s,s.champion ? 490 : 325);
+      assert.equal(s.phase,'rebuild');assert.equal(s.face,'bow');
+      run(s,300);assert.equal(s.phase,'serve');
     }
-    assert.equal(s.winner,-side);assert.equal(s.phase,'finish');
-    run(s,320); assert.equal(s.phase,'rebuild');assert.equal(s.face,'bow');
-    run(s,295); assert.equal(s.phase,'serve'); assert.ok(s.towers.every(t=>t.up));
-    run(s,128);assert.equal(s.phase,'rally');assert.ok(s.balls[0].vz>0);
+    assert.equal(s.champion,0);
+    assert.equal(s.wins[BLUE]+s.wins[RED],0);
   }
 });
 
@@ -110,6 +174,8 @@ for(const kind of powers) test('puck activates '+kind+' without a menu',()=>{
     Object.assign(b,{z:-1.06,x:.69});
     run(s,1);assert.equal(s.red.shield,0);assert.ok(b.vz<0);
   } else if(kind==='frost') {
+    // Keep this rally away from the towers while the clock runs down.
+    b.vx=.92; b.vz=.61;
     s.ai.x=.7;run(s,150);close(s.red.x,0);run(s,140);assert.ok(s.red.x>0);
   } else if(kind==='split') {
     assert.equal(s.balls.length,3);run(s,5);assert.equal(new Set(s.balls.map(b=>b.x)).size,3);
