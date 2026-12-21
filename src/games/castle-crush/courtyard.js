@@ -2,6 +2,7 @@ import { AlwaysStencilFunc, DoubleSide, ReplaceStencilOp, Path, Shape, ShapeGeom
   SRGBColorSpace, TextureLoader } from '@iwsdk/core';
 import { canvasTex } from '../kit.js';
 import { Carver, blue, brass, cream, gold, ink, lit, mesh, roll, scarlet, surface, TAU } from './craft.js';
+import { OFFSET } from './rink.js';
 import panorama from './valley.webp?url';
 
 // Write the reserved depth-window bit before the opaque scenery pass.
@@ -65,34 +66,45 @@ export function courtyard(parent) {
   // around to the sides to keep the silhouette visible from oblique angles.
   mesh(parent,surface(72,4,(u,v)=>{
     const a=(u-.5)*1.23+Math.pow(u*2-1,27)*1.21;
-    return [Math.sin(a)*17, 4.65-(1-v)*11.9,-Math.cos(a)*17];
+    return [Math.sin(a)*17, 4.65-(1-v)*11.9,OFFSET-Math.cos(a)*17];
   }),sky);
   const rng=roll(62), town=new Carver(), flags=[], crowds=[];
   // Stop at the rampart. Extending this floor to the sky shell occludes
   // the roofs and fills the horizon when looking down from standing height.
-  town.box(0xb78464,0,-.91,-1.19,12,.13,2.38);
+  const back=-OFFSET-2.71, depth=OFFSET-back;
+  town.box(0x99644d,0,-.91,back+depth/2,12,.13,depth);
+  // The long court reveals the paving between the stands and the far rail.
+  const stoneRoll=roll(159), rows=Math.ceil(depth/.32), pitch=depth/rows;
+  for (let row=0;row<rows;row++) {
+    const z=back+row*pitch;
+    for (let i=-11;i<=11;i++) {
+      const x=(i+(row%2)*.5)*.49;
+      const tile=[0xc38963,0xd99c73,0xd09367,0xe4ad7a][Math.floor(stoneRoll()*4)];
+      town.add(surface(1,1,(u,v)=>[x+(u-.5)*.48,-.839,z+(1-v)*(pitch-.009)]),tile);
+    }
+  }
   const stone=[0xd7a269,0xe7b67e,0xca885e,0xf2c994];
   const tile=()=>stone[Math.floor(rng()*4)];
   // Recessed parapet with staggered courses. Leave both painted towers
   // and the waterfall visible above the guests on the stands.
   for (let i=-12;i<=12;i++) {
-    const x=i*.279, z=-2.71;
-    for(let j=0;j<4;j++) town.box(tile(),x+(j%2)*.14,-.59+.152*j,z,.275,.15,.232);
+    const x=i*.279, z=back;
+    for(let j=-2;j<4;j++) town.box(tile(),x+(j%2)*.14,-.59+.152*j,z,.275,.15,.232);
     town.box(0x794539,x,-.092,z,.28,.046,.273);
     town.box(0xffdb9f,x,-.038,z,.278,.07,.282);
     town.box(tile(),x,.057,z,.159,.122,.211);
     town.box(0xffdea7,x,.127,z,.17,.022,.226);
   }
   for (const side of [-1,1]) {
-    const mast=side*1.51;
-    town.drum(0x643120,mast,.415,-2.33,.017,1.13,.017,8);
-    town.box(gold,mast,.886,-2.304,.32,.023,.027);
-    town.oval(gold,mast,.98,-2.33,.043,.056,.043,8);
-    flags.push(standard(parent,mast,.304,-2.29,side<0?'#a62132':'#173b87'));
+    const mast=side*1.51, mastZ=-OFFSET-2.33;
+    town.drum(0x643120,mast,.415,mastZ,.017,1.13,.017,8);
+    town.box(gold,mast,.886,mastZ+.026,.32,.023,.027);
+    town.oval(gold,mast,.98,mastZ,.043,.056,.043,8);
+    flags.push(standard(parent,mast,.304,mastZ+.04,side<0?'#a62132':'#173b87'));
     // Two ranks of villagers on limestone terraces along the flanks.
     for (let row=0;row<2;row++) {
       for (let j=0;j<6;j++) {
-        const x=side*(1.44+row*.31+j*.172),z=-.89-j*.39;
+        const x=side*(1.44+row*.31+j*.172),z=OFFSET-.89-j*.39;
         const y=-.075+row*.251+j*.022;
         town.box(0x794339,x,y-.51,z,.36,1.04,.399,0,-side*.413);
         for (let course=0;course<4;course++) {
@@ -154,7 +166,7 @@ export function courtyard(parent) {
     // Tie the silk pennants to the mast, out of the clear central view.
     for(let i=0;i<11;i++){
       const f=i/10,x=side*(1.59+f*2.16),y=.91+f*.66-.187*Math.sin(f*Math.PI);
-      const z=-2.33+f*1.4;
+      const z=mastZ+f*1.4;
       town.add(surface(2,1,(u,v)=>[x+(u-.5)*v*.17,y-(1-v)*.214,z-.058*(1-v)]),
         [scarlet,cream,blue,gold][i%4]);
       town.box(0x633823,x,y,z,.274,.011,.011,0,-side*.57,side*(.28-.25*Math.cos(f*Math.PI)));

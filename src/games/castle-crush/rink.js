@@ -1,14 +1,19 @@
 // Horizontal coordinates in half-rink widths. +z points out of the glass.
 // Physics stays independent of the renderer and runs at the same rate at 72/90 Hz.
-export const END = 1.52, BAT = .177, KNIGHT_BAT = .145, PUCK = .078, STEP = 1 / 180;
-export const KEEP = .14, LINE = 1.33, GUARD = LINE - KEEP - BAT - .012;
+// Keep each mallet in its original end zone. The extra open ice goes
+// behind the glass, leaving the player's hand and the blue rail in place.
+export const REACH = 1.52, END = 2 * REACH, OFFSET = END - REACH;
+export const BAT = .177, KNIGHT_BAT = .145, PUCK = .078, STEP = 1 / 180;
+export const KEEP = .14, LINE = END - .19, GUARD = LINE - KEEP - BAT - .012;
+export const SHIELD_Z = END - .377;
 export const BLUE = 1, RED = -1;
 export const powers = ['fire', 'shield', 'split', 'frost', 'gate'];
 export const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
 export function layout(width, height, glassZ) {
   const unit = Math.min(.33, (width - .06) / 2.25, height * .62);
-  return { x:0, unit, y: -Math.min(.215, height * .33), z: Math.max(glassZ + .073, .102 - unit * BAT) };
+  const handZ = Math.max(glassZ + .073, .102 - unit * BAT);
+  return { x:0, unit, y: -Math.min(.215, height * .33), handZ, z:handZ - unit * OFFSET };
 }
 
 // Use the same tracked side until it leaves the board. No pinch or fist required.
@@ -17,16 +22,16 @@ export function follow(handList, current, board, paddle) {
   for (const h of handList) {
     const p = h.shape?.palm ?? h;
     const x = (p.x - board.x) / board.unit;
-    // Ease the last 3.5 cm of reach near the centre line, tapering to
+    // Ease the last 3.5 cm of reach near the wall, tapering to
     // one-to-one control under the player's natural resting position.
-    const depth = (p.z - board.z) / board.unit;
-    const z = depth - .035 / board.unit * clamp((.76-depth)/.45,0,1);
+    const depth = (p.z - board.handZ) / board.unit;
+    const z = OFFSET + depth - .035 / board.unit * clamp((.76-depth)/.45,0,1);
     const dy = p.y - board.y - .05;
     if (![x,z,dy].every(Number.isFinite) || Math.abs(x) > 1.42 || depth < -.12 ||
-        z > 2 || dy < -.18 || dy > (current===h.id ? .26 : .17)) continue;
+        z > OFFSET+2 || dy < -.18 || dy > (current===h.id ? .26 : .17)) continue;
     const score = h.id === current ? -1 : Math.hypot(x-paddle.x, z-paddle.z, dy / board.unit);
     if (score < best) {
-      closest = { id:h.id, x:clamp(x, BAT-1, 1-BAT), z:clamp(z, BAT, GUARD), buzz:h.buzz };
+      closest = { id:h.id, x:clamp(x, BAT-1, 1-BAT), z:clamp(z, OFFSET+BAT, GUARD), buzz:h.buzz };
       best = score;
     }
   }
@@ -34,7 +39,7 @@ export function follow(handList, current, board, paddle) {
 }
 
 function bat(side) {
-  return { side, radius:side===BLUE ? BAT : KNIGHT_BAT, x:0, z:side*.87, vx:0, vz:0, ice:0, shield:0 };
+  return { side, radius:side===BLUE ? BAT : KNIGHT_BAT, x:0, z:side*(OFFSET+.87), vx:0, vz:0, ice:0, shield:0 };
 }
 
 function puck(x,z,vx,vz,owner) {
@@ -43,12 +48,15 @@ function puck(x,z,vx,vz,owner) {
 
 function think(s) {
   const ai = s.ai, r = s.red, rnd = s.random;
-  const b = s.balls.filter(b => b.vz < 0 && b.z > -1.08)
-    .sort((a,b) => (a.z + .95) / -a.vz - (b.z + .95) / -b.vz)[0];
+  // Wait for the puck to cross the compass before committing. Otherwise
+  // the longer approach lets the knight line up nearly every bank shot.
+  const commitZ = -.30 * (1-s.pace);
+  const b = s.balls.filter(b => b.vz < 0 && b.z < commitZ && b.z > -OFFSET-1.08)
+    .sort((a,b) => (a.z + OFFSET + .95) / -a.vz - (b.z + OFFSET + .95) / -b.vz)[0];
   ai.delay = .142 + rnd()*.086 + .07*(1-s.pace);
   if (!b) {
     ai.x = .27 * Math.sin(s.time*2.4);
-    ai.z = -.92;
+    ai.z = -OFFSET-.92;
     ai.tracking = null;
     return;
   }
@@ -65,19 +73,19 @@ function think(s) {
     }
   }
   // Commit to an intercept between observations. Bank shots can wrong-foot him.
-  const time = clamp((b.z + .73)/-b.vz, 0, .62);
+  const time = clamp((b.z + OFFSET + .73)/-b.vz, 0, .62);
   const edge = 1-PUCK;
   let x = b.x+b.vx*time;
   while (Math.abs(x)>edge) x = 2*edge*Math.sign(x)-x;
   if (ai.slip) x = .6*x + .4*b.x;
   const offset = clamp((ai.aim-x)*.06 - b.vx*.029, -.122, .122);
   ai.x = clamp(x - offset + ai.error, r.radius-1, 1-r.radius);
-  ai.z = time < .14 && Math.abs(x-r.x)<.24 ? -.79 : -.95;
+  ai.z = -OFFSET - (time < .14 && Math.abs(x-r.x)<.24 ? .79 : .95);
 }
 
 function move(p, target, speed, dt) {
   const x = clamp(target.x, p.radius-1, 1-p.radius)-p.x;
-  const z = clamp(target.z * p.side, p.radius, GUARD)*p.side-p.z;
+  const z = clamp(target.z * p.side, OFFSET+p.radius, GUARD)*p.side-p.z;
   const factor = p.ice > 0 ? 0 : Math.min(1 / dt, speed / Math.max(1e-8,Math.hypot(x,z)));
   p.vx = x*factor;
   p.vz = z*factor;
@@ -111,10 +119,7 @@ function hitBat(s,b,p,nx,nz) {
   if (nz*p.side < -.27) {
     z = -p.side*Math.max(.7,Math.abs(z),Math.abs(x)*.50);
   }
-  const trailing = s.wins[BLUE]<s.wins[RED];
-  const speed = p.side === BLUE
-    ? 2.72+.54*stroke+(b.heat>0 ? .42 : 0)
-    : 1.43+(trailing ? .43 : .74)*s.pace+.18*stroke+(b.heat>0 ? .26 : 0);
+  const speed = (p.side === BLUE ? 2.72+.54*stroke : 2.45+.32*stroke) + (b.heat>0 ? .42 : 0);
   const k = speed / Math.max(.01,Math.hypot(x,z));
   b.vx = x*k; b.vz = z*k; b.owner = p.side;
   b.flat = 0;
@@ -181,8 +186,8 @@ function fly(s,b,dt) {
         const d = Math.hypot(x+vx*t,z+vz*t) || 1;
         check(t,(x+vx*t)/d,(z+vz*t)/d,p);
       }
-      if (p.shield>0 && sz===p.side && b.z*sz<=1.065)
-        check((sz*1.065-b.z)/b.vz,0,-sz,'shield');
+      if (p.shield>0 && sz===p.side && b.z*sz<=SHIELD_Z-PUCK)
+        check((sz*(SHIELD_Z-PUCK)-b.z)/b.vz,0,-sz,'shield');
     }
     // Square keeps have four flat faces and four round Minkowski corners.
     for (const t of s.towers) {
@@ -261,14 +266,14 @@ function collect(s,b,kind) {
   s.next = 5.4+s.random()*2.2;
   if (kind==='fire') {
     b.heat=5;
-    const k=(own.side===BLUE ? 3.7 : 2.52)/Math.hypot(b.vx,b.vz);
+    const k=3.7/Math.hypot(b.vx,b.vz);
     b.vx*=k; b.vz*=k;
   } else if (kind==='shield') own.shield=5;
   else if (kind==='frost') other.ice=other.side===BLUE ? .52 : 1.35;
   else if (kind==='split' && s.balls.length===1) {
     const angle=Math.atan2(b.vx,b.vz);
     for (const a of [angle-.59,angle+.59]) {
-      const speed=own.side===BLUE ? 2.46 : 1.75;
+      const speed=2.62;
       const copy=puck(b.x,b.z,speed*Math.sin(a),speed*Math.cos(a),b.owner);
       copy.life=3.65;
       s.balls.push(copy);
@@ -313,7 +318,7 @@ function serve(s) {
   s.phase='serve';
   s.timer=0;
   s.balls=[puck(0,0,0,0,RED)];
-  s.ai={delay:.22,tracking:null,x:0,z:-.91};
+  s.ai={delay:.22,tracking:null,x:0,z:-OFFSET-.91};
 }
 
 function reset(s) {
@@ -371,7 +376,7 @@ function step(s,target,dt) {
     // Aim a gentle serve at the current paddle. The player can wait for
     // it or step in and take the initiative before it arrives.
     const b=s.balls[0];
-    b.vz=.98;
+    b.vz=1.28;
     b.vx=clamp((s.blue.x+(s.random()-.5)*.18)*b.vz/Math.max(.28,s.blue.z-.15),-1.35,1.35);
     s.phase='rally';
     s.emit('serve',b);

@@ -1,5 +1,5 @@
 import { part, windowed } from './craft.js';
-import { advance, BLUE, RED, follow, layout, match } from './rink.js';
+import { advance, BLUE, RED, OFFSET, follow, layout, match } from './rink.js';
 import { aperture, courtyard } from './courtyard.js';
 import { table, keeps, mallet } from './table.js';
 import { knight } from './knight.js';
@@ -30,7 +30,7 @@ export default {
       if (event==='crash') haptic?.(.39,57);
     });
     state.board=board;
-    state.blue.x=.233; state.blue.z=.736;
+    state.blue.x=.233; state.blue.z=OFFSET+.736;
     state.red.x=-.167;
     function draw(dt) {
       blue(state.blue); red(state.red);

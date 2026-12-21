@@ -3,18 +3,23 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { canvasTex, ease } from '../kit.js';
 import { Carver, brass, cream, gold, ink, lit, mesh, paint, part, place, plane, roll, TAU } from './craft.js';
 import iceUrl from './rink.webp?url';
-import { END, BAT, KNIGHT_BAT, PUCK, LINE, BLUE, clamp } from './rink.js';
+import { END, REACH, BAT, KNIGHT_BAT, PUCK, LINE, BLUE, clamp } from './rink.js';
 
 // Shared UVs and a continuous rim shadow across the glass seam. Align
 // the hand-painted stripe with the physical half-line at z = 0.
 function iceSheet(root,ice,a,b) {
-  const geo=new PlaneGeometry(2,b-a,32,28);
+  const geo=new PlaneGeometry(2,b-a,32,Math.ceil((b-a)*20));
   const {uv,position}=geo.attributes;
   const colors=[];
   for (let i=0;i<position.count;i++) {
     const x=position.getX(i), z=(a+b)*.5-position.getY(i);
-    uv.setY(i,.509-z*(z>0?.509:.491)/END);
-    const edge=Math.min(1-Math.abs(x),END-Math.abs(z));
+    // Keep the painted compass circular and the end trim at its original
+    // size. Only stretch the open ice between the two markings.
+    const d=Math.abs(z), centre=.5, trim=.35;
+    const sample=d<centre ? d : d>END-trim ? REACH-(END-d)
+      : centre+(d-centre)*(REACH-centre-trim)/(END-centre-trim);
+    uv.setY(i,.509-Math.sign(z)*sample*(z>0?.509:.491)/REACH);
+    const edge=Math.min(1-Math.abs(x),END-d);
     const light=1-.53*Math.exp(-edge*22);
     const sun=Math.exp(-((.79+x+.56*z)**2)*6);
     colors.push(light*(.88+.21*sun),light*(.93+.04*sun),.93*light+.033);
@@ -79,16 +84,18 @@ export function table(near,far,seam) {
     sheets.push(iceMesh);
     const plank=new Carver(), hardware=new Carver();
     const end=behind?-1:1;
-    const beam=new RoundedBoxGeometry(b-a,.205,.109,1,.012);
+    const count=Math.max(1,Math.round((b-a)/REACH)), length=(b-a)/count;
+    const beam=new RoundedBoxGeometry(length,.205,.109,1,.012);
     for (const side of [-1,1]) {
       const x=side*1.054;
-      plank.add(beam,0xffebe4,x,-.026,(a+b)/2,1,1,1,0,Math.PI*.5);
+      for (let i=0;i<count;i++)
+        plank.add(beam,0xffebe4,x,-.026,a+(i+.5)*length,1,1,1,0,Math.PI*.5);
       hardware.box(0xffcc69,side*.998,.065,(a+b)/2,.007,.014,b-a);
       hardware.box(0x49221e,x,.076,(a+b)/2,.035,.004,b-a);
       hardware.box(0xd7a059,x,.079,(a+b)/2,.008,.004,b-a);
       hardware.box(0x552632,x,-.073,(a+b)/2,.119,.041,b-a);
       hardware.box(brass,x,-.046,(a+b)/2,.117,.016,b-a);
-      const n=behind?2:3;
+      const n=Math.max(2,Math.round((b-a)/.6));
       for(let i=0;i<n;i++) {
         const z=(i+.5)/n*(b-a)+a;
         hardware.box(brass,x,.028,z,.121,.118,.08);

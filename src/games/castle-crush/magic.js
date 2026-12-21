@@ -4,7 +4,7 @@ import {
 } from '@iwsdk/core';
 import { canvasTex, glowPlane, sfx } from '../kit.js';
 import { ink, mesh, paint, place, plane, TAU, windowed } from './craft.js';
-import { BLUE, powers } from './rink.js';
+import { BLUE, SHIELD_Z, powers } from './rink.js';
 import { coin } from './table.js';
 
 const palette=[0xff6925,0x32c687,0xe351ad,0x21b9f8,0x9961ff];
@@ -174,8 +174,8 @@ function sparks(root) {
 
 function enchantments(root,side) {
   const barrier=plane(root,2,.166,ink({color:paint(side),transparent:true,opacity:.58,side:DoubleSide,depthWrite:false}),
-    0,.083,1.143*side);
-  const edge=plane(root,2,.014,ink({color:0xd4fffb,side:DoubleSide}),0,.16,1.143*side);
+    0,.083,SHIELD_Z*side);
+  const edge=plane(root,2,.014,ink({color:0xd4fffb,side:DoubleSide}),0,.16,SHIELD_Z*side);
   const ice=mesh(root,new OctahedronGeometry(.205,1),
     ink({color:0x43eaff,transparent:true,opacity:.52,depthWrite:false,wireframe:true}));
   return (b,t)=>{
@@ -190,7 +190,7 @@ export function magic(near,far,seam) {
   const coins=Array.from({length:3},()=>coin(near));
   const glints=coins.map(()=>place(near,glowPlane(.355,0xffbd24,.77)));
   const map=tokens();
-  const token=plane(near,.254,.254,ink({map,alphaTest:.45,side:DoubleSide}));
+  const token=plane(far,.254,.254,ink({map,alphaTest:.45,side:DoubleSide}));
   const halos=[0x632aff,0xec00f9].map(c=>{
     const ring=mesh(near,new TorusGeometry(.157,.023,7,28),ink({color:c}));
     mesh(ring,new TorusGeometry(.127,.007,6,28),ink({color:0xffefd4}));

@@ -1,7 +1,7 @@
 import { Color, DoubleSide, InstancedMesh, Object3D, PlaneGeometry } from '@iwsdk/core';
 import { canvasTex, ease } from '../kit.js';
 import { brass, Carver, gold, ink, paint, place, plane, roll, surface, TAU } from './craft.js';
-import { BLUE, RED, LINE } from './rink.js';
+import { BLUE, RED, END, OFFSET, LINE } from './rink.js';
 
 function medallion(side) {
   const map=canvasTex(512,256,g=>{
@@ -44,7 +44,7 @@ function scoreRail(parent) {
     const x=-side*1.112;
     const atlas=medallion(side);
     for (let i=0;i<2;i++) {
-      const z=-.077+i*.34;
+      const z=OFFSET-.077+i*.34;
       mount.drum(0x5c2b1d,x,.101,z,.116,.07,.108,20,.43);
       mount.drum(brass,x,.126,z+.011,.112,.025,.107,20,.43);
       const map=i===0?atlas:atlas.clone();
@@ -101,7 +101,7 @@ function trophy(root) {
     const k=ease(t/.45)*(1-ease((t-2.12)/.4));
     gems.material.color.set(paint(s.champion));
     crown.scale.setScalar(k);
-    crown.position.set(0,.05+.235*k+.033*Math.sin(t*6),.135);
+    crown.position.set(0,.05+.235*k+.033*Math.sin(t*6),OFFSET+.135);
     crown.rotation.set(.19,t*1.5,.065*Math.sin(t*5));
     let n=0;
     for (const [i,p] of paths.entries()) {
@@ -109,7 +109,7 @@ function trophy(root) {
       if(age<=0)continue;
       const y=.1+age*(p.vy-1.59*age);
       if(y<.02)continue;
-      pose.position.set(p.dx*age+.025*Math.sin(age*9+i),y,.25+p.dz*age*.52);
+      pose.position.set(p.dx*age+.025*Math.sin(age*9+i),y,OFFSET+.25+p.dz*age*.52);
       pose.rotation.set(i+age*12,age*7,age*9-i);
       pose.scale.setScalar(k);pose.updateMatrix();
       bits.setMatrixAt(n,pose.matrix);
@@ -152,7 +152,7 @@ function guardian(parent) {
     wings.visible=s.guard || saving;
     if (!wings.visible) return;
     const u=saving ? ease(s.timer/.34) : 0;
-    wings.position.set(u*s.balls[0].x,.137+u*.225+.008*Math.sin(t*3.4),1.608-u*(1.68-LINE));
+    wings.position.set(u*s.balls[0].x,.137+u*.225+.008*Math.sin(t*3.4),END+.088-u*(END+.16-LINE));
     wings.scale.setScalar((1+.45*u)*(saving ? 1-ease((s.timer-.4)/.43) : 1));
   };
 }

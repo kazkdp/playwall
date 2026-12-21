@@ -1,6 +1,7 @@
 import { DoubleSide, Vector3 } from '@iwsdk/core';
 import { canvasTex, clamp01 } from '../kit.js';
 import { Carver, gold, brass, cream, scarlet, lit, mesh, part, surface } from './craft.js';
+import { OFFSET } from './rink.js';
 
 const maroon=0x791f27, copper=0xf66937, steel=0x9fb1c7, shadow=0x302332;
 const moods=['focus','parry','hurt','miss','cheer','win','bow','blink'];
@@ -192,8 +193,8 @@ function arm(parent) {
     o.scale.y=dir.length(); o.quaternion.setFromUnitVectors(yAxis,dir.normalize());
   }
   return (x,y,bat,raise)=>{
-    shoulder.set(x-.282,y+.316,-1.81);
-    elbow.set(.46*bat.x+.54*x-.32,y+.438+raise*.07,-1.405);
+    shoulder.set(x-.282,y+.316,-OFFSET-1.81);
+    elbow.set(.46*bat.x+.54*x-.32,y+.438+raise*.07,-OFFSET-1.405);
     fist.position.set(bat.x,.206+raise*.42,bat.z-.017);
     link(upper,shoulder,elbow); link(fore,elbow,fist.position);
   };
@@ -236,7 +237,7 @@ export function knight(parent) {
     const hurt=s.face==='hurt' ? Math.min(1,s.reaction*3) : 0;
     const flinch=s.face==='miss' ? Math.sin(s.reaction*5.4) : 0;
     x+=(s.red.x*.81+.228-x)*Math.min(1,dt*8);
-    root.position.set(x,.014*Math.sin(t*3.4)+lift-.045*hurt+.106*bow,-1.875);
+    root.position.set(x,.014*Math.sin(t*3.4)+lift-.045*hurt+.106*bow,-OFFSET-1.875);
     torso.rotation.x=.07+bow*.72-.16*flinch-.11*lift;
     torso.rotation.z=.055*Math.sin(t*3)+hurt*.1*Math.sin(t*29);
     head.rotation.set(.14+.35*bow-.24*flinch+.23*hurt-.23*Number(cheer),
