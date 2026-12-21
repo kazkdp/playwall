@@ -157,7 +157,7 @@ export class PlaySystem extends createSystem({
     // Dev only: world position of the first thing to hit in the running game.
     if (import.meta.env.DEV) window.__playTarget = () => {
       const i = this.current?.inst; if (!i) return null;
-      const t = i.balloons?.find(b => b.state === 'float') ?? i.bugs?.[0] ?? i.pads?.find(p => !p.dead)?.s
+      const t = i.balloons?.find(b => b.state === 'float') ?? i.pads?.find(p => !p.dead)?.s
         ?? i.targets?.[0] ?? (i.state.x !== undefined ? i.state : null);
       return t ? this.stage.localToWorld(new Vector3(t.x, t.y, .01)).toArray() : null;
     };
