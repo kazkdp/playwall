@@ -93,11 +93,11 @@ const fragmentShader=`
       sea+=vec3(.022,.073,.092)*sin(cell.x*12.+cell.y*7.);
       float mosaic=step(.61,x)*step(.71,cos(cell.y*1.57+floor(x*12.)*3.14));
       sea=mix(sea,vec3(.42,.97,.85),mosaic*.35);
-      // Reflect a striped approximation of the moving facades. No extra
+      // Reflect a striped approximation of the fixed facades. No extra
       // render target. The grazing angle and disturbance are per eye.
       vec3 eye=(wall*vec4(cameraPosition,1.)).xyz;
       vec3 ray=normalize(eye-local);
-      float band=s*2.2+ray.x*.55+(a.b-.5)*.39;
+      float band=-p.y*2.2+ray.x*.55+(a.b-.5)*.39;
       float pane=smoothstep(.71,.87,abs(sin(band*5.)));
       vec3 house=mix(vec3(.96,.29,.097),vec3(1.,.83,.41),step(0.,cos(band*2.)));
       float side=smoothstep(.52,.99,x+(a.g-.5)*.32);
@@ -127,7 +127,7 @@ const fragmentShader=`
         float k=boats[i].z;
         float radius=length(q*vec2(1.,.84));
         sea*=1.-k*.64*(1.-smoothstep(.047,.098,radius));
-        float halo=.074+.005*sin(10.*clock+float(i));
+        float halo=.074*k+.005*sin(10.*clock+float(i));
         foam+=k*(1.-smoothstep(.001,.009,abs(radius-halo+.009*(b.b-.5))))*(.39+a.b*.47);
         float speed=boats[i].w;
         float tail=smoothstep(.01,.075,q.y)*(1.-smoothstep(.09,.19+.35*speed,q.y));

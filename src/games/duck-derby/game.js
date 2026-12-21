@@ -37,7 +37,7 @@ export default {
       root.updateWorldMatrix(true,false);
       base.wall.value.copy(root.matrixWorld).invert();
       base.clock.value=time;
-      park.update(time,race);
+      park(time);
       raceway.update(race,time);
       birds.update(race,time,dt,splash);
       channel.update(race,pistol.jet,birds.models);
@@ -69,7 +69,7 @@ export default {
       dispose() {
         if(disposed) return;
         disposed=true;
-        audio?.dispose(); park.dispose(); fx.dispose(); raceway.dispose(); channel.dispose();
+        audio?.dispose(); fx.dispose(); raceway.dispose(); channel.dispose();
         room.setPortal(true);
         // PlaySystem.disposeTree owns all attached geometries and materials.
       },

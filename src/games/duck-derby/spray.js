@@ -1,7 +1,7 @@
 import {
   BufferGeometry, BufferAttribute, Color, DynamicDrawUsage, InstancedMesh, Mesh, Object3D, OctahedronGeometry, Vector3,
 } from '@iwsdk/core';
-import { LIP, PARTY, smooth, center, scroll, surface, targetPoint } from './race.js';
+import { DUCK_SCALE, LIP, PARTY, smooth, center, scroll, surface, targetPoint } from './race.js';
 
 const pi=Math.PI, sides=7, segments=25, N=224;
 function stream(parent,mat) {
@@ -113,6 +113,20 @@ export function spray(batch,parent,mat) {
           if(d.gold>0) particles[(cursor+N-1)%N].c=confetti[1];
         }
       }
+      // A tiny fan of droplets as each foot breaks the surface.
+      for(const duck of race.ducks) {
+        const model=models[duck.i], kick=model.motion.y;
+        if(race.phase==='racing' && !duck.air && duck.v>.45 && kick*model.lastKick<0) {
+          const side=Math.sign(kick), q=model.obj.position;
+          for(let i=0;i<3;i++) {
+            const drop=particles[cursor++%N];
+            drop.p.set(q.x+side*.032,q.y+.012,q.z+.081);
+            drop.v.set(side*(.08+i*.052),.31+.12*Math.random(),.31+i*.07);
+            drop.life=.26; drop.c=i?lime:ice; drop.paper=false; drop.r=.004;
+          }
+        }
+        model.lastKick=kick;
+      }
       if(j.on) {
         residue+=dt*114;
         const count=Math.floor(residue);
@@ -123,7 +137,7 @@ export function spray(batch,parent,mat) {
           for(let k=-1;k<=1;k+=2) {
             const q=models[0].obj.position;
             const drop=particles[cursor++%N];
-            drop.p.set(q.x+k*.047,q.y+.049,q.z+.05);
+            drop.p.set(q.x+k*.047*DUCK_SCALE,q.y+.049*DUCK_SCALE,q.z+.05*DUCK_SCALE);
             drop.v.set(k*(.146+.08*Math.random()),.051+.17*Math.random(),-.24);
             drop.life=.25; drop.c=ice; drop.paper=false; drop.r=.0057;
           }
@@ -146,9 +160,9 @@ export function spray(batch,parent,mat) {
       if(prize.visible) {
         prize.position.copy(models[race.winner].obj.position);
         const drop=smooth((tau-.81)/.54);
-        prize.position.y+=.167+.185*(1-drop)+.015*Math.sin(tau*24)*(1-smooth((tau-1.31)/.34));
+        prize.position.y+=.167*DUCK_SCALE+.185*(1-drop)+.015*Math.sin(tau*24)*(1-smooth((tau-1.31)/.34));
         prize.rotation.set(-.083,t*2,.22*drop);
-        prize.scale.setScalar(smooth((tau-.81)/.25)*(1-smooth((tau-PARTY+.62)/.44)));
+        prize.scale.setScalar(DUCK_SCALE*smooth((tau-.81)/.25)*(1-smooth((tau-PARTY+.62)/.44)));
       }
       if(!party) nextBurst=0;
       else if(tau>=nextBurst && tau<2.15) {

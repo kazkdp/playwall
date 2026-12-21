@@ -120,6 +120,7 @@ export function enamel(uniforms,animation='',back=false,finish='') {
       varying float polish;
       uniform vec4 pose;
       uniform vec4 motion;
+      uniform vec4 beat;
       mat2 rotate(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
       void main(){
         vec3 p=position, n=normal;

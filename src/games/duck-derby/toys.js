@@ -1,6 +1,6 @@
 import { Group, SphereGeometry, Vector3, Vector4 } from '@iwsdk/core';
 import { enamel } from './model.js';
-import { bank, center, clamp, playerZ, podiumY, scroll, smooth, surface, width, R, PARTY } from './race.js';
+import { bank, center, clamp, playerZ, podiumY, scroll, smooth, surface, width, DUCK_SCALE, R, PARTY } from './race.js';
 import { cast, emptyJet, handChoice } from './aim.js';
 
 const ink=0x18263b, brass=0xf6ac36, cream=0xfff2cc, orange=0xff7319;
@@ -37,6 +37,9 @@ const puppet=`
   if(tag.x>=4. && tag.x<=6.) {
     if(tag.x==5.) p.y=.093+(p.y-.093)*pose.z;
     if(tag.x==6.) p.y-=motion.x;
+    mat2 nod=rotate(beat.x);
+    p.yz=nod*(p.yz-vec2(.065,.022))+vec2(.065,.022);
+    n.yz=nod*n.yz;
     mat2 glance=rotate(pose.w);
     p.xz=glance*(p.xz-vec2(0.,.022))+vec2(0.,.022);
     n.xz=glance*n.xz;
@@ -142,15 +145,15 @@ function duck(batch,parent,base,i) {
     for (let k=0;k<6;k++) b.ball(cream,.033+Math.sin(k*1.047)*.014,.127+Math.cos(k*1.047)*.014,.044,.009);
     b.ball(brass,.033,.127,.051,.01);
   }
-  const pose=new Vector4(), motion=new Vector4();
-  const obj=b.mesh(parent,enamel({...base,pose:{value:pose},motion:{value:motion}},puppet,false,`
+  const pose=new Vector4(), motion=new Vector4(), beat=new Vector4();
+  const obj=b.mesh(parent,enamel({...base,pose:{value:pose},motion:{value:motion},beat:{value:beat}},puppet,false,`
     // Soft satin highlight and turquoise bounce from the pool.
     col+=vec3(.02,.111,.095)*max(0.,.61-n.y);
     col+=vec3(.127,.069,.012)*pow(hi,5.);
     col*=.84+.16*smoothstep(.0,.048,local.y);
   `));
   obj.name='Derby duck '+i;
-  return {obj,pose,motion,wind:0,prior:0};
+  return {obj,pose,motion,beat,wind:0,prior:0,stroke:i*1.71,lastKick:0,landing:0,air:false};
 }
 
 export function flock(batch,parent,base) {
@@ -182,14 +185,24 @@ export function flock(batch,parent,base) {
       const dance=party ? Math.abs(Math.sin(tau*(5.6+.57*i)+i)) : 0;
       const hop=party ? leap+(winner?podiumY(tau)+.018*dance:.054*dance)*parade : 0;
       const turn=ready ? 0 : smooth(race.time/.54);
-      const scale=(k+(1-k)*parade)*fade;
+      // Carry stroke phase across changes in speed. Landings compress the
+      // rubber briefly, followed by a smaller rebound on the next bob.
+      const rush=smooth(Math.max(d.gold,d.surge,d.boost)/.24);
+      m.stroke+=dt*(ready?5:party?14+i:9+10*d.v+5*rush);
+      const kick=Math.sin(m.stroke);
+      if(m.air && !d.air && !party) m.landing=.36;
+      m.air=d.air;
+      m.landing=Math.max(0,m.landing-dt);
+      const squash=.165*Math.sin((.36-m.landing)*19)*m.landing/.36;
+      const scale=Math.max(.0001,DUCK_SCALE*(k+(1-k)*parade)*fade);
       o.visible=scale>.001;
       const rank=i-(i>race.winner?1:0);
       const row=winner?0:(rank-(race.ducks.length-2)/2)*.225;
       o.position.set(x+(row-x)*parade,
         y*(1-parade)+hop+.004*Math.sin(t*4+i)+.003,
         z+((winner ? .005:-.199)-z)*parade);
-      o.scale.setScalar(Math.max(.0001,scale));
+      const spread=scale/Math.sqrt(1-squash);
+      o.scale.set(spread,scale*(1-squash),spread);
       const turnSign=i%2?1:-1;
       const flail=smooth(d.hit/.32);
       const dizzy=d.twirl>0 ? 2*pi*smooth(d.twirl/.79) : 0;
@@ -203,10 +216,14 @@ export function flock(batch,parent,base) {
       m.wind+=dt*(.64+d.v*6+16*panic);
       const peek=i===1 && !d.ahead && !ready ? smooth((Math.sin(t*2.04)-.59)/.41) : 0;
       const glance=-d.pass*d.look*2.15+peek*(d.x>race.ducks[0].x?-1.92:1.92);
-      m.pose.set(.08+(.17+d.thrust*.38+hop*4+d.hit+panic*.84+parade*.59)*Math.sin(t*(ready?6:16)+i),
+      const flying=d.air && !party;
+      m.beat.x=.048*Math.sin(m.stroke*2)+.12*squash+(ready ? .103*Math.sin(t*2.3+i):0)
+        +(party ? .21*dance:flying?-.19:-.105*rush);
+      const flap=flying ? 1.23+.27*kick : .08+(.17+d.thrust*.38+hop*4+d.hit+panic*.84+parade*.59)*kick;
+      m.pose.set(flap,
         m.wind,blink,ready ? .52*Math.sin(t*1.8+i*2):.25*Math.sin(t*3+i)+glance*(1-parade));
-      m.motion.set((party || d.hit>0 || panic || ready) ? .004*(1+Math.sin(t*13+i)):0,
-        (.21+.75*d.v+.32*d.thrust)*Math.sin(t*18+i),
+      m.motion.set((party || flying || rush || d.hit>0 || panic || ready) ? .004*(1+Math.sin(t*13+i)):0,
+        (.21+.75*d.v+.32*d.thrust+.21*rush)*kick,
         .006*(flail+panic)+.0018*Math.sin(t*6+i),
         d.thrust*(.76+.24*Math.sin(t*37)));
       if (d.splash>m.prior && o.visible && far<.75) onSplash(o.position,i);

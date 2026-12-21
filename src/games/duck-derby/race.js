@@ -3,7 +3,8 @@
 export const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 export const sat = x => clamp(x, 0, 1);
 export const smooth = x => (x = sat(x), x * x * (3 - 2 * x));
-export const R = .063;
+export const DUCK_SCALE = .89;
+export const R = .063*DUCK_SCALE;
 export const START = .105;
 export const LIP = .325;
 export const playerZ = s => START - .37 * (1 - Math.exp(-s / .37));
