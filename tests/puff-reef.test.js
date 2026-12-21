@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   advance,
   bellows,
-  CHAPTER,
+  BITE_TIME,
   dive,
   encounter,
   layout,
@@ -197,7 +197,7 @@ test('fork offers a broad side and a small treasure side, with clearance at ever
   }
 });
 
-test('extended swim cycles through all zones with bounded live course, no stalls or out of bounds', () => {
+test('extended swim stays on one reef with bounded live course, no stalls or out of bounds', () => {
   const s = dive(7),
     visited = new Set();
   let prev = 0;
@@ -206,11 +206,11 @@ test('extended swim cycles through all zones with bounded live course, no stalls
     assert.ok(s.distance > prev);
     assert.ok(Math.abs(s.y) + radius(s.fill) <= LIMIT + 1e-8);
     assert.ok(s.course.length <= 14);
-    visited.add(s.zone);
+    if (s.visitor) visited.add(s.visitor);
     prev = s.distance;
   }
-  assert.equal(visited.size, 4);
-  assert.ok(s.distance > 8 * CHAPTER);
+  assert.deepEqual([...visited], ['turtle', 'whale', 'manta', 'shoal', 'octopus']);
+  assert.ok(s.distance > 76.8);
   assert.ok(s.bumps > 2 && s.caught > 0);
 });
 
@@ -233,9 +233,12 @@ test('oyster protects its treasure when closed and permits the low route when op
   const e = encounter(7);
   for (const open of [true, false]) {
     const time = (10 * Math.PI + (open ? 0 : Math.PI)) / 1.66 - e.i * 2.3;
-    const s = Object.assign(dive(), { started: true, time, distance: e.x, y: -0.18, fill: 0.5 });
+    const s = Object.assign(dive(), { started: true, time, distance: e.x - 0.12, y: -0.18, fill: 0.5 });
     advance(s, 1 / 72, 0.5);
     assert.equal(s.bumps, open ? 0 : 1);
+    assert.equal(!!s.bite, open);
+    assert.equal(s.caught, 0);
+    swim(s, BITE_TIME + 0.02, 0.5);
     assert.equal(s.caught, open ? 1 : 0);
   }
 });
@@ -265,4 +268,108 @@ test('residual air affects both lift and size at the same hand height', () => {
   for (const s of [heavy, full]) advance(s, 1 / 72, 0.5);
   assert.ok(full.v > 0 && heavy.v < 0);
   assert.ok(radius(full.fill) > radius(heavy.fill));
+});
+
+test('food is seen, pulled toward the mouth and counted once on swallowing at each frame rate', () => {
+  const pearl = encounter(2).pearls[0];
+  for (const hz of [20, 72, 90]) {
+    const s = Object.assign(dive(), { started: true, distance: pearl.x - 0.34, y: pearl.y, fill: 0.5 });
+    const sounds = [];
+    const tick = () => advance(s, 1 / hz, 0.5, (kind, value) => sounds.push([kind, value]));
+    tick();
+    assert.ok(s.appetite > 0 && !s.bite);
+    for (let i = 0; i < hz && !s.bite; i++) tick();
+    assert.ok(s.bite && s.bite.x > length(0.5));
+    assert.equal(s.bite.y, pearl.y);
+    assert.equal(s.caught, 0);
+    assert.deepEqual(sounds, [['slurp', undefined]]);
+    for (let i = 0; i < hz && s.bite; i++) tick();
+    assert.equal(s.caught, 1);
+    assert.ok(s.joy > 0.9);
+    for (let i = 0; i < hz; i++) tick();
+    assert.deepEqual(sounds, [
+      ['slurp', undefined],
+      ['pearl', 1],
+    ]);
+  }
+});
+
+test('swimming past food or brushing it with the tail gives no reward', () => {
+  const e = encounter(2);
+  for (const [distance, y] of [
+    [e.x - 0.25, -0.06],
+    [e.x + 0.005, e.pearls[0].y],
+  ]) {
+    const s = Object.assign(dive(), { started: true, distance, y, fill: 0.5 });
+    swim(s, 1.33, 0.5);
+    assert.equal(s.bite, null);
+    assert.equal(s.caught, 0);
+  }
+});
+
+test('only a clean tight route opens the extra pearl string, on either side', () => {
+  for (const i of [6, 15, 23, 31]) {
+    const e = encounter(i);
+    for (const path of ['tight', 'wide', 'bump']) {
+      const y = path === 'tight' ? 0.342 * e.side : path === 'wide' ? -0.225 * e.side : 0;
+      const s = Object.assign(dive(), { started: true, distance: e.x - 0.42, fill: 0.5, y });
+      const notes = [];
+      let opened = 0;
+      for (let n = 0; n < 72 * 3 && s.distance < e.x + 0.33; n++) {
+        advance(s, 1 / 72, 0.5, (kind, n) => {
+          if (kind === 'pearl') notes.push(n);
+          if (kind === 'passage') opened++;
+        });
+      }
+      const fork = s.course.find((f) => f.i === i);
+      assert.equal(opened, path === 'tight' ? 1 : 0);
+      assert.equal(fork.pearls.length, opened ? 7 : 3);
+      assert.equal(s.bumps, path === 'bump' ? 1 : 0);
+      if (!opened) {
+        assert.equal(s.caught, 0);
+        continue;
+      }
+      assert.deepEqual(notes.slice(0, 3), [1, 2, 3]);
+      for (let j = 0; j < 72 * 4; j++) {
+        const progress = Math.max(0, Math.min(1, (s.distance - e.x - 0.37) / 0.69));
+        const goal = e.side * (0.318 - 0.17 * progress * progress);
+        advance(s, 1 / 72, 0.5 + 2.3 * (goal - s.y) - 0.65 * s.v);
+      }
+      assert.equal(s.caught, 7);
+      assert.equal(s.bumps, 0);
+    }
+  }
+});
+
+test('visits and festival wait for the first press and fade without resetting the swim', () => {
+  const s = dive(),
+    cues = [];
+  swim(s, 57, 0);
+  assert.equal(s.swimTime, 0);
+  assert.equal(s.visitor, null);
+  assert.equal(s.festival, 0);
+  const tick = () =>
+    advance(s, 1 / 72, 0.5, (kind) => {
+      if (kind === 'festival' || kind === 'whale') cues.push(kind);
+    });
+  for (let i = 0; i < 72 * 54; i++) tick();
+  assert.equal(s.festival, 1);
+  const distance = s.distance;
+  for (let i = 0; i < 72 * 12; i++) tick();
+  assert.equal(s.festival, 0);
+  assert.ok(s.distance > distance);
+  assert.deepEqual(cues, ['whale', 'festival']);
+});
+
+test('inflating into the lip of the slot interrupts a bite before any pearl note or reward', () => {
+  for (const hz of [20, 72, 90]) {
+    const s = Object.assign(dive(), { started: true, distance: encounter(3).x - 0.164, fill: 0.5, y: 0.16 });
+    const sounds = [];
+    for (let i = 0; i < hz; i++) advance(s, 1 / hz, i ? 1 : 0.5, (kind) => sounds.push(kind));
+    assert.deepEqual(sounds, ['slurp', 'bump']);
+    assert.equal(s.caught, 0);
+    assert.equal(s.bite, null);
+    assert.equal(s.joy, 0);
+    assert.equal(s.bumps, 1);
+  }
 });

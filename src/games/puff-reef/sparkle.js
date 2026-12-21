@@ -7,7 +7,7 @@ import {
   AdditiveBlending,
 } from '@iwsdk/core';
 import { rng } from './paint.js';
-import { clamp } from './dive.js';
+import { radius } from './dive.js';
 
 // All rings, shafts of moving bubbles, suspended plankton and pearl light
 // share a single batch. World-size quads stay stereo-correct in both eyes.
@@ -87,6 +87,7 @@ export function sparkle(root, layout) {
     const t = s.time,
       w = layout.span + 2.4,
       ox = layout.fishX;
+    add(ox, s.y, -0.23, radius(s.fill) * 2.64, 0xffbb28, 0.74 * s.festival + 0.46 * s.joy, 1);
     for (const [a, b, c, d] of motes) {
       const x = a * w - s.distance * (0.22 + 0.48 * d);
       add(
@@ -162,4 +163,66 @@ export function sparkle(root, layout) {
     count = 0;
   }
   return { add, burst, update };
+}
+
+// A single static batch wakes up at twilight. Each animal has its own
+// position, pulse and drift in the water. No per-frame buffer uploads.
+export function plankton(root, uniforms, span) {
+  const random = rng(72),
+    seeds = [],
+    UV = [],
+    indices = [];
+  for (let i = 0; i < 2048; i++) {
+    const x = random(),
+      y = random(),
+      z = random();
+    for (let j = 0; j < 4; j++) {
+      seeds.push(x, y, z);
+      UV.push(j & 1 ? 1 : -1, j & 2 ? 1 : -1);
+    }
+    const a = i * 4;
+    indices.push(a, a + 1, a + 2, a + 2, a + 1, a + 3);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(seeds, 3));
+  g.setAttribute('uv', new Float32BufferAttribute(UV, 2));
+  g.setIndex(indices);
+  const m = new Mesh(
+    g,
+    new ShaderMaterial({
+      uniforms: { ...uniforms, width: { value: 2 * span + 1.42 } },
+      transparent: true,
+      depthWrite: false,
+      blending: AdditiveBlending,
+      vertexShader: `
+      uniform float night,time,width;
+      varying vec2 v;
+      varying vec3 tint;
+      void main(){
+        float phase=position.x*246.+position.y*16.;
+        float pulse=.5+.5*sin(phase+time*(1.3+position.z));
+        float x=width*(fract(position.x-time*.019)-.5);
+        float y=2.2*(fract(position.y+time*.023)-.5)+.13*sin(x*4.+time*.44+position.z*5.);
+        float z=-.32-position.z*1.83;
+        float swarm=.5+.5*sin(x*3.6+y*5.2+2.*sin(x+y+time*.47)+position.z*4.);
+        float size=(.005+.015*pulse)*(.66+position.z)*(.56+.67*swarm);
+        vec3 p=vec3(x,y,z)+vec3(size*uv,0.);
+        v=uv;
+        tint=mix(vec3(.03,.91,1.),vec3(.71,.3,1.),smoothstep(.4,.92,fract(position.y*12.+position.z*19.)));
+        tint*=night*(.14+.82*pulse)*(.55+.45*swarm)*smoothstep(.1,.45,-z);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+      }`,
+      fragmentShader: `
+      varying vec2 v;
+      varying vec3 tint;
+      void main(){
+        float r=dot(v,v);
+        gl_FragColor=vec4(tint*tint,.32*max(0.,1.-r*1.6)+.68*max(0.,1.-r*19.));
+        #include <colorspace_fragment>
+      }`,
+    }),
+  );
+  m.frustumCulled = false;
+  root.add(m);
+  return m;
 }

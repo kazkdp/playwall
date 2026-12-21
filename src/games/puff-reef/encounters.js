@@ -1,8 +1,8 @@
 import { Mesh } from '@iwsdk/core';
 import { Paint, rng } from './paint.js';
-import { fanCoral, sponge } from './garden.js';
-import { minnow } from './sea.js';
-import { PEARL, clamp } from './dive.js';
+import { fanCoral, plate, sponge } from './garden.js';
+import { minnow } from './wildlife.js';
+import { BITE_TIME, PEARL, clamp, reveal, pearlLight } from './dive.js';
 
 // Obstacles use the dimensions of their collision boxes. Their anchor is the
 // centre of the box. Flipping the same reef gives a hanging formation.
@@ -36,29 +36,7 @@ function outcrop(kind) {
       y = -0.439 + i * (coral ? 0.088 : 0.103);
     const w = 0.454 - Math.abs(x);
     p.ball(x, y, 0.19, w, 0.089, 0.234, tones[i % 3], 11, 6, 0.116 * Math.sin(i * 3.57));
-    p.ball(
-      x,
-      y + 0.033,
-      0.206,
-      w * 1.09,
-      0.05,
-      0.255,
-      (u, v) =>
-        coral
-          ? v > 0.38
-            ? 0xff8951
-            : v < -0.2
-              ? 0xb52f4e
-              : 0xffb363
-          : v > 0.27
-            ? 0x34988c
-            : v < -0.22
-              ? 0x234265
-              : 0x69ccb1,
-      12,
-      6,
-      0.11 * Math.sin(i * 3.57),
-    );
+    plate(p, x, y + 0.018, 0.208, w * 1.04, 0.049, 0.245, i * 4.2, !coral);
     for (let j = 0; j < 4; j++) {
       const u = (random() - 0.5) * 0.7;
       p.ball(
@@ -134,40 +112,30 @@ function archway() {
   return p.geometry();
 }
 
-function architecture(wood) {
+// Gold-lined fan shells open in sequence behind the hidden pearl trail.
+function scallop() {
   const p = new Paint();
-  if (wood) {
-    for (let i = -2; i <= 2; i++) {
-      p.box(0.166 * i, 0, 0, 0.161, 0.986, 0.69, i % 2 ? 0xa65836 : 0x824135);
-      for (let j = 0; j < 4; j++)
-        p.ball(0.166 * i + (j - 2) * 0.021, 0.19 * Math.sin(i + j), 0.345, 0.004, 0.22, 0.012, 0x65333a, 6, 3);
+  for (const side of [-1, 1]) {
+    for (let i = -5; i <= 5; i++) {
+      const a = i * 0.267;
+      const u = Math.sin(a),
+        v = Math.cos(a);
+      const c = i % 2 ? 0x8c3956 : 0xc4544d;
+      p.finish(0.19).ball(
+        u * 0.67,
+        side * v * 0.84,
+        -0.13,
+        0.104,
+        0.247,
+        0.08,
+        (x, y) => (Math.abs(x) > 0.5 ? c : 0xf3994e),
+        7,
+        4,
+        -side * a,
+      );
+      p.finish(0.31, 0.37).ball(u * 0.66, side * v * 0.69, -0.065, 0.041, 0.043, 0.044, 0xffdf8b, 6, 3);
     }
-    for (const y of [-0.31, 0.27, 0.448]) {
-      p.box(0, y, 0, 0.995, 0.091, 0.88, 0x512a3a);
-      for (let i = -1; i <= 1; i++) p.ball(0.33 * i, y, 0.434, 0.04, 0.018, 0.029, 0xffc969, 8, 5);
-    }
-  } else {
-    p.lathe(
-      0,
-      0,
-      [
-        [-0.5, 0.42, 0x30445b],
-        [-0.435, 0.35, 0x689994],
-        [0.323, 0.34, 0x669fa0],
-        [0.34, 0.412, 0xbdce9b],
-        [0.37, 0.401, 0x397d82],
-        [0.403, 0.414, 0x79aca2],
-      ],
-      24,
-      1,
-      8,
-      0.085,
-    );
-    p.box(0, 0.436, 0, 0.98, 0.12, 0.92, 0xbbceaa);
-    p.box(0, 0.456, 0, 1, 0.02, 0.954, 0xf3bd69);
-    p.ball(0, 0.434, 0.473, 0.177, 0.061, 0.04, 0x147376);
-    p.finish(0.3, 0.75).ball(0, 0.434, 0.5, 0.093, 0.039, 0.041, 0x60fff1);
-    for (const k of [-1, 1]) p.box(k * 0.213, 0.07, 0.3, 0.048, 0.415, 0.042, 0xccb870);
+    p.finish(0.25, 0.37).ball(0, side * 0.99, 0, 0.12, 0.135, 0.09, 0x58ffdb);
   }
   return p.geometry();
 }
@@ -275,8 +243,7 @@ function pearl() {
 // Geometry is made once. Rebind a bounded pool of nodes to the visible
 // encounters, including pearls, as the course scrolls.
 export function inhabitants(root, mat, layout, glint) {
-  const stone = architecture(false),
-    rock = outcrop('rock');
+  const rock = outcrop('rock');
   const art = {
     mantle: mantle(),
     archway: archway(),
@@ -284,8 +251,7 @@ export function inhabitants(root, mat, layout, glint) {
     arch: rock,
     rock,
     isle: outcrop('isle'),
-    stone,
-    wood: architecture(true),
+    scallop: scallop(),
     jelly: jelly(),
     shell: oyster(false),
     lid: oyster(true),
@@ -298,6 +264,7 @@ export function inhabitants(root, mat, layout, glint) {
   function place(name, x, y, w, h, d) {
     const m = pool[count++];
     m.visible = true;
+    m.name = name;
     m.geometry = art[name];
     m.position.set(x, y, -0.153);
     m.scale.set(w, h, d);
@@ -310,13 +277,32 @@ export function inhabitants(root, mat, layout, glint) {
     root.add(m);
     pool.push(m);
   }
+  function jewel(x, y, z, k, phase) {
+    if (k <= 0) return;
+    const r = PEARL * k;
+    place('pearl', x, y, r, r, r).position.z = z;
+    glint(x, y, z, r * 3.15, 0xffbb27, 0.5, 1);
+    glint(x - r * 0.69, y + r * 0.76, z + r, r * 0.77, 0xfff7ae, 0.64 + 0.34 * Math.sin(phase), 2);
+  }
   return {
-    update(s) {
+    update(s, mouth) {
       count = 0;
       for (const e of s.course) {
         const dx = e.x - s.distance,
           x = layout.fishX + dx;
-        if (Math.abs(x) > layout.span * 0.77 + 0.45) continue;
+        if (Math.abs(x) > layout.span * 0.77 + (e.bonus ? 1.46 : 0.45)) continue;
+        if (e.bonus) {
+          for (let j = 0; j < e.bonus.length; j++) {
+            const k = reveal(dx, j) * clamp((e.bonus[j].x - s.distance + 0.16) * 4.6);
+            if (k === 0) continue;
+            const px = layout.fishX + e.bonus[j].x - s.distance,
+              y = e.bonus[j].y;
+            const m = place('scallop', px, y, 0.124 * k, 0.164 * k, 0.124 * k);
+            m.position.z = -0.38;
+            m.rotation.z = -e.side * j * 0.15;
+            glint(px, y, -0.32, 0.19 * k, 0xffbd44, 0.31, 1);
+          }
+        }
         if (e.kind === 'arch') place('archway', x, -0.015, 1, 1, 1).position.z = -0.472;
         if (e.kind === 'oyster') {
           const base = e.blocks[0].hi,
@@ -331,25 +317,21 @@ export function inhabitants(root, mat, layout, glint) {
           if (a.art === 'jelly') m.scale.x *= 1 + 0.074 * Math.sin(s.time * 5);
         }
         for (const p of e.pearls) {
-          if (p.taken) continue;
-          const px = layout.fishX + p.x - s.distance;
-          let k = p.hidden ? clamp((0.69 - dx) * 3.4) : 1;
-          if (e.kind === 'oyster') k *= clamp((e.blocks[1].lo - p.y - 0.028) * 19);
-          if (e.kind === 'guard' || e.kind === 'shoal') k *= e.reaction;
-          if (k < 0.02) continue;
-          const r = PEARL * k;
-          place('pearl', px, p.y, r, r, r).position.z = -0.132;
-          glint(px, p.y, -0.135, r * 3.15, 0xffbb27, 0.5, 1);
-          glint(
-            px - r * 0.69,
-            p.y + r * 0.76,
-            -0.105,
-            r * 0.77,
-            0xfff7ae,
-            0.64 + 0.34 * Math.sin(5 * s.time + p.x * 11),
-            2,
-          );
+          jewel(layout.fishX + p.x - s.distance, p.y, -0.132, pearlLight(e, p, dx), 5 * s.time + p.x * 11);
         }
+      }
+      if (s.bite) {
+        const t = s.bite.age / BITE_TIME,
+          k = t * t * (3 - 2 * t);
+        const x = layout.fishX + s.bite.x;
+        const bow = 4 * t * (1 - t);
+        jewel(
+          x + (mouth.x - x) * k,
+          s.bite.y + (mouth.y - s.bite.y) * k + 0.012 * bow,
+          -0.132 + (mouth.z + 0.132) * k + 0.034 * bow,
+          clamp((1 - t) * 2.2),
+          t * 6,
+        );
       }
       for (let i = count; i < pool.length; i++) pool[i].visible = false;
     },

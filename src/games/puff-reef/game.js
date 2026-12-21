@@ -24,15 +24,17 @@ export default {
       control = bellows();
     const paints = palette(),
       sound = soundtrack();
-    const sea = ocean(tank, paints, eye, view, PH);
-    const fish = puffer(tank, paints.wet);
     const lights = sparkle(tank, view);
+    const sea = ocean(tank, paints, eye, view, PH, lights.add);
+    const fish = puffer(tank, paints.hero);
     const props = inhabitants(tank, paints.wet, view, lights.add);
     const pump = pumpModel(group, tank, paints, view, PW, PH, room.glassZ);
     windowMask(glass, tank, PW, PH);
-    const reward = (kind, y, dx = 0) => {
-      sound.event(kind);
-      lights.burst(kind, view.fishX + dx, y);
+    let swallowed = false;
+    const reward = (kind, detail) => {
+      sound.event(kind, detail);
+      if (kind === 'bump') lights.burst(kind, view.fishX, detail);
+      if (kind === 'pearl') swallowed = true;
     };
     state.pump = view.pump;
     state.control = control;
@@ -47,9 +49,11 @@ export default {
         tank.updateWorldMatrix(true, false);
         paints.uniforms.tank.value.copy(tank.matrixWorld).invert();
         sea.update(state);
-        fish(state, view.fishX);
-        props.update(state);
-        lights.update(state, dt);
+        const mouth = fish(state, view.fishX);
+        if (swallowed) lights.burst('pearl', mouth.x, mouth.y);
+        swallowed = false;
+        props.update(state, mouth);
+        lights.update(state, control.paused ? 0 : dt);
         sound.update(p, dt, t, paints.uniforms.night.value);
         pump(control, state, dt, sound.event);
       },

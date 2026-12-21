@@ -4,9 +4,26 @@ export const follow = (a, b, dt, tau) => a + (b - a) * (1 - Math.exp(-dt / tau))
 export const STROKE = 0.12;
 export const NEUTRAL = 0.043;
 export const LIMIT = 0.445;
-export const CHAPTER = 9.6;
+export const BITE_TIME = 0.28;
+const SPACING = 1.2;
+// The rear of a fish that fits the narrow side must also clear the island.
+const FORK_EXIT = 0.3;
+const EXTRA_PEARLS = 4;
 export const PEARL = 0.028;
-const ZONES = ['Sun garden', 'Tidal court', 'Lantern caves', 'Galleon'];
+const VISITORS = ['turtle', 'whale', 'manta', 'shoal', 'octopus'];
+
+// One continuous reef. Visits and light changes use active swim time so a
+// player looking for the pump or recovering tracking never misses a visit.
+function reefLife(s) {
+  const t = s.swimTime;
+  const visit = Math.floor((t - 5) / 32);
+  const age = t - 5 - visit * 32;
+  s.visitor = visit >= 0 && age < 13 ? VISITORS[visit % VISITORS.length] : null;
+  s.visitAge = age;
+  const twilight = (t + 50) % 96;
+  const light = clamp(Math.min(twilight, 18 - twilight) / 4);
+  s.festival = light * light * (3 - 2 * light);
+}
 export const radius = (fill) => 0.048 + fill * 0.061;
 export const length = (fill) => 0.067 + fill * 0.043;
 
@@ -77,25 +94,29 @@ export function readPress(b, dt, top, hands, touches = []) {
   return b.pressure;
 }
 
-// The first four encounters always have the same lead-in. Each subsequent
-// chapter mixes authored pairs of challenges with a choice of treasure routes.
-const routes = [
-  ['coral', 'arch', 'pearl', 'slot', 'jelly', 'up', 'fork', 'oyster'],
-  ['pillar', 'shoal', 'down', 'gate', 'oyster', 'reef', 'jelly', 'fork'],
-  ['cave', 'up', 'slot', 'guard', 'reef', 'cave', 'down', 'fork'],
-  ['beam', 'oyster', 'guard', 'hatch', 'down', 'beam', 'jelly', 'fork'],
+// Leave extra water after each fork for a hidden string of golden arches.
+// Later runs vary the approach to the fork without changing the scenery.
+const opening = ['coral', 'arch', 'pearl', 'slot', 'jelly', 'up', 'fork', 'oyster'];
+const patterns = [
+  ['spire', 'shoal', 'down', 'gate', 'oyster', 'reef', 'jelly'],
+  ['tunnel', 'up', 'slot', 'guard', 'reef', 'tunnel', 'down'],
+  ['reef', 'oyster', 'guard', 'slot', 'down', 'arch', 'jelly'],
+  ['shoal', 'arch', 'guard', 'gate', 'up', 'spire', 'tunnel'],
 ];
-const slotWidth = CHAPTER / 8;
+
+function position(i) {
+  // Only the introductory fork is followed by an oyster in the same run.
+  const forksBehind = i === 7 ? 1 : Math.floor(i / 8);
+  return 0.83 + SPACING * i + forksBehind * 1.08;
+}
 
 export function encounter(i) {
-  const chapter = Math.floor(i / 8),
-    lap = Math.floor(chapter / 4);
-  const n = i % 8,
-    zone = chapter % 4;
-  const row = routes[zone];
-  const kind = row[(n + (lap ? (lap * 3 + zone) % 8 : 0)) % 8];
-  const x = 0.83 + slotWidth * i;
-  const sign = (chapter + lap) % 2 ? -1 : 1;
+  const run = Math.floor(i / 8),
+    n = i % 8;
+  const pattern = patterns[(run + patterns.length - 1) % patterns.length];
+  const kind = !run ? opening[n] : n === 7 ? 'fork' : pattern[(n + Math.floor((run - 1) / patterns.length) * 2) % 7];
+  const x = position(i);
+  const sign = run % 2 ? -1 : 1;
   const e = { i, kind, x, blocks: [], pearls: [], flow: 0, reaction: 0, hit: false };
   const block = (art, w, lo, hi) => e.blocks.push({ art, w, lo, hi, base: lo, cap: hi });
   const pearl = (dx, y, hidden = false) => e.pearls.push({ x: x + dx, y, hidden, taken: false });
@@ -137,28 +158,22 @@ export function encounter(i) {
     case 'fork':
       // One broad passage and a small grotto on the opposite side.
       block('isle', 0.4, sign > 0 ? -0.042 : -0.25, sign > 0 ? 0.25 : 0.042);
+      e.side = sign;
       trail(0.343 * sign, true);
       break;
     case 'reef':
       gap('coral', 0.29, 0, 0.31);
       pearl(0, 0);
       break;
-    case 'pillar':
-      block('stone', 0.24, -0.84, 0.077);
+    case 'spire':
+      block('coral', 0.24, -0.84, 0.077);
       trail(0.23, false);
       break;
     case 'gate':
-      gap('stone', 0.24, -0.114, 0.26);
+      gap('rock', 0.24, -0.114, 0.26);
       pearl(0, -0.114);
       break;
-    case 'beam':
-      gap('wood', 0.21, 0.088 * sign, 0.295);
-      break;
-    case 'hatch':
-      gap('wood', 0.38, -0.135, 0.231);
-      trail(-0.135, true);
-      break;
-    case 'cave':
+    case 'tunnel':
       gap('rock', 0.44, 0.105 * sign, 0.277);
       trail(0.105 * sign, false);
       break;
@@ -177,7 +192,15 @@ export function dive(span = 1.7) {
     time: 0,
     distance: 0,
     next: 0,
-    zone: ZONES[0],
+    swimTime: 0,
+    visitor: null,
+    visitAge: 0,
+    festival: 0,
+    bite: null,
+    appetite: 0,
+    squeeze: 0,
+    lastBite: -Infinity,
+    phrase: 0,
     started: false,
     y: -0.145,
     v: 0,
@@ -197,8 +220,7 @@ export function dive(span = 1.7) {
 
 function populate(s) {
   while (s.course.length && s.course[0].x < s.distance - s.span * 0.8 - 0.8) s.course.shift();
-  while (s.next * slotWidth < s.distance + s.span + 1.5) s.course.push(encounter(s.next++));
-  s.zone = ZONES[Math.floor(s.distance / CHAPTER) % ZONES.length];
+  while (position(s.next) < s.distance + s.span + 1.5) s.course.push(encounter(s.next++));
 }
 
 function motion(s, e, dt) {
@@ -256,6 +278,8 @@ function resolve(s, e, dx, dt, emit) {
       s.ouch = 1;
       s.bumps++;
       s.joy = 0;
+      s.bite = null;
+      s.lastBite = -Infinity;
       emit?.('bump', s.y);
     }
   }
@@ -272,15 +296,71 @@ function resolve(s, e, dx, dt, emit) {
     s.v = (clamp(goal, -0.36, 0.36) - s.y) * 7;
     return; // Recovery never earns treasure in the missed passage.
   }
-  for (const p of e.pearls) {
-    if (p.taken || Math.abs(p.x - s.distance) > 0.16) continue;
-    if (e.kind === 'oyster' && e.blocks[1].lo < p.y + PEARL) continue;
-    if ((e.kind === 'guard' || e.kind === 'shoal') && e.reaction < 0.6) continue;
-    if (((p.x - s.distance) / (length(s.fill) + PEARL)) ** 2 + ((p.y - s.y) / (radius(s.fill) + PEARL)) ** 2 <= 1) {
-      p.taken = true;
+  if (e.kind === 'fork' && !e.hit && !e.bonus && dx <= -FORK_EXIT && dx > -FORK_EXIT - 0.04 && s.y * e.side > 0.25) {
+    e.bonus = [];
+    for (let j = 0; j < EXTRA_PEARLS; j++) {
+      const progress = j / (EXTRA_PEARLS - 1);
+      const p = {
+        x: e.x + 0.56 + 0.23 * j,
+        y: e.side * (0.315 - 0.17 * progress * progress),
+        taken: false,
+        bonus: j,
+      };
+      e.pearls.push(p);
+      e.bonus.push(p);
+    }
+    emit?.('passage');
+  }
+}
+
+export function reveal(dx, index) {
+  return clamp((-dx - FORK_EXIT - 0.067 * index) * 6.8);
+}
+
+// The simulation and model use the same opening fraction. Pip cannot eat
+// through a closed shell, steal from a guard, or scoop things with his tail.
+export function pearlLight(e, p, dx) {
+  if (p.taken) return 0;
+  if (p.bonus !== undefined) return reveal(dx, p.bonus);
+  let k = p.hidden ? clamp((0.69 - dx) * 3.4) : 1;
+  if (e.kind === 'oyster') k *= clamp((e.blocks[1].lo - p.y - PEARL) * 19);
+  if (e.kind === 'guard' || e.kind === 'shoal') k *= e.reaction;
+  return k;
+}
+
+function eat(s, dt, emit) {
+  s.appetite = 0;
+  if (s.bite) {
+    const bite = s.bite;
+    bite.age += dt;
+    if (bite.age >= BITE_TIME) {
+      s.bite = null;
       s.caught++;
+      s.phrase = s.time - s.lastBite < 1.25 ? s.phrase + 1 : 1;
+      s.lastBite = s.time;
       s.joy = 1;
-      emit?.('pearl', p.y, p.x - s.distance);
+      emit?.('pearl', s.phrase);
+    }
+    return;
+  }
+  if (s.ouch > 0 || s.time - s.lastBite < 0.095) return;
+  const reach = length(s.fill) + PEARL + 0.049;
+  for (const e of s.course) {
+    const dx = e.x - s.distance;
+    if (e.hit || dx > 0.65 || dx < -1.3) continue;
+    for (const p of e.pearls) {
+      const ahead = p.x - s.distance;
+      if (ahead < length(s.fill) * 0.46 || ahead > 0.43 || pearlLight(e, p, dx) < 0.6) continue;
+      const dy = p.y - s.y;
+      const level = Math.abs(dy) / (radius(s.fill) + PEARL);
+      s.appetite = clamp((0.43 - ahead) / 0.27) * clamp(2 - level);
+      s.gaze = clamp(dy * 8, -1, 1);
+      if (level <= 1 && ahead <= reach - 0.04 * level * level) {
+        p.taken = true;
+        s.bite = { age: 0, x: ahead, y: p.y };
+        emit?.('slurp');
+      }
+      return;
     }
   }
 }
@@ -292,10 +372,11 @@ function step(s, dt, pressure, emit) {
   if (pressure > 0.065) s.started = true;
   s.ouch = Math.max(0, s.ouch - dt * 1.17);
   s.joy = Math.max(0, s.joy - dt * 1.52);
-  const speed = 0.286 + 0.055 * clamp((s.distance - CHAPTER) / (CHAPTER * 2));
+  const speed = 0.286 + 0.055 * clamp((s.distance - 8 * SPACING) / (16 * SPACING));
   if (s.started) s.distance += dt * speed * (1 - 0.76 * s.ouch ** 3);
   s.current = 0;
   s.focus = 0;
+  s.squeeze = 0;
   s.gaze = 0;
   for (const e of s.course) {
     const dx = e.x - s.distance;
@@ -305,10 +386,12 @@ function step(s, dt, pressure, emit) {
       const [a, b] = e.blocks;
       const target = e.pearls[0]?.y ?? (b ? (a.hi + b.lo) / 2 : a.hi > 0.45 ? a.lo - 0.1 : a.hi + 0.1);
       s.gaze = clamp((target - s.y) * 3, -1, 1);
+      if (e.kind === 'slot') s.squeeze = clamp(1 - Math.abs(dx - 0.157) / 0.047);
       if (a) s.focus = clamp(1.6 - dx * 2);
     }
   }
   if (!s.started) return;
+  s.swimTime += dt;
   // Buoyancy and the collision ellipse share the same air volume. Blend
   // in a little target pressure for immediate response at stroke onset.
   // Venting is faster than drag, so a shrinking fish can still rise.
@@ -317,6 +400,7 @@ function step(s, dt, pressure, emit) {
   const drive = (Math.sign(lift) * Math.max(0, Math.abs(lift) - NEUTRAL)) / (0.5 - NEUTRAL);
   s.v = follow(s.v, 0.43 * drive + s.current, dt, drive === 0 ? 0.158 : drive > 0 ? 0.235 : 0.282);
   for (const e of s.course) resolve(s, e, e.x - s.distance, dt, emit);
+  eat(s, dt, emit);
   const edge = LIMIT - radius(s.fill);
   const y = s.y + s.v * dt;
   s.y = clamp(y, -edge, edge);
@@ -326,5 +410,10 @@ function step(s, dt, pressure, emit) {
 export function advance(s, dt, pressure, emit) {
   populate(s);
   const n = Math.ceil(dt * 120);
+  const previous = s.visitor,
+    light = s.festival;
   for (let i = 0; i < n; i++) step(s, dt / n, clamp(pressure), emit);
+  reefLife(s);
+  if (s.visitor === 'whale' && previous !== 'whale') emit?.('whale');
+  if (light < 0.4 && s.festival >= 0.4) emit?.('festival');
 }

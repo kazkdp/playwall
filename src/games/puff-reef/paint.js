@@ -137,38 +137,6 @@ export class Paint {
     return this;
   }
 
-  box(x, y, z, width, height, depth, color, roll = 0) {
-    const c = Math.cos(roll),
-      s = Math.sin(roll);
-    for (let f = 0; f < 6; f++) {
-      const k = f % 3,
-        a = (k + 1) % 3,
-        b = (k + 2) % 3,
-        sign = f < 3 ? 1 : -1;
-      const start = this.pos.length / 3;
-      for (let i = 0; i < 4; i++) {
-        const p = [0, 0, 0],
-          n = [0, 0, 0];
-        p[k] = n[k] = sign;
-        p[a] = (i & 1 ? 1 : -1) * sign;
-        p[b] = i & 2 ? 1 : -1;
-        const u = (p[0] * width) / 2,
-          v = (p[1] * height) / 2;
-        this.vertex(
-          x + u * c - v * s,
-          y + u * s + v * c,
-          z + (p[2] * depth) / 2,
-          n[0] * c - n[1] * s,
-          n[0] * s + n[1] * c,
-          n[2],
-          color,
-        );
-      }
-      this.tri.push(start, start + 1, start + 2, start + 2, start + 1, start + 3);
-    }
-    return this;
-  }
-
   geometry() {
     const g = new BufferGeometry();
     g.setAttribute('position', new Float32BufferAttribute(this.pos, 3));
@@ -210,6 +178,7 @@ function lensMap() {
     }
     pixels[i * 4] = 255 * Math.exp(-13 * Math.abs(Math.sqrt(d2) - Math.sqrt(d1)));
     pixels[i * 4 + 1] = 255 * random();
+    pixels[i * 4 + 2] = 255 * Math.exp(-4 * d1);
     pixels[i * 4 + 3] = 255;
   }
   const map = new DataTexture(pixels, size, size);
@@ -226,14 +195,14 @@ export function palette() {
     tank: { value: new Matrix4() },
     time: { value: 0 },
     night: { value: 0 },
-    wreck: { value: 0 },
+    shade: { value: 0 },
     water: { value: lensMap() },
   };
   // One program for the hero, seabed, hazards and pump. The room and
   // underwater materials must remain distinct for stencil ownership.
-  function material(room = false) {
+  function material(room = false, hero = false) {
     return new ShaderMaterial({
-      uniforms: { ...uniforms, dry: { value: room ? 1 : 0 } },
+      uniforms: { ...uniforms, dry: { value: room ? 1 : 0 }, hero: { value: hero ? 1 : 0 } },
       vertexShader: `
         uniform mat4 tank;
         uniform float time;
@@ -253,7 +222,7 @@ export function palette() {
         }`,
       fragmentShader: `
         uniform sampler2D water;
-        uniform float time, dry, night, wreck;
+        uniform float time, dry, night, shade, hero;
         varying vec3 rgb, n, p, eye, finish;
         void main(){
           vec3 N = normalize(n), V = normalize(eye);
@@ -262,7 +231,7 @@ export function palette() {
           float rim = pow(1. - abs(dot(N,V)), 2.);
           float gloss = max(0.,dot(N,normalize(V+L)));
           vec2 uv = vec2(p.x + .23*p.z, p.z - .67*p.y);
-          vec2 wash = texture2D(water,uv*.86+time*vec2(.043,.024)).rg;
+          vec3 wash = texture2D(water,uv*.86+time*vec2(.043,.024)).rgb;
           float lens = wash.r * texture2D(water,uv*.64-time*vec2(.019,.038)+wash.r*.019).r;
           vec3 c = rgb * mix(vec3(.426,.381,.586),vec3(1.116,1.086,1.028),smoothstep(.05,1.,light));
           c += rgb * (wash.g-.5) * .065;
@@ -275,11 +244,17 @@ export function palette() {
           if(dry < .5){
             float distanceFog = smoothstep(.14,3.6,-p.z);
             float deep = smoothstep(.14,.65,-p.z);
-            c *= mix(vec3(1.),vec3(.45,.6,.92),night*(.22+.78*deep));
+            c *= mix(vec3(1.),vec3(.49,.57,.94),night*(.17+.83*deep));
+            c *= 1.-shade*deep*vec3(.32,.24,.1);
+            c += night*hero*vec3(.61,.32,.04)*(.13+rim)*smoothstep(.46,.88,rgb.r);
             c += vec3(.40,.62,.48)*lens*light*(1.-night);
+            // Broad caustic wash behind the swimming lane.
+            c *= 1.+deep*(.33*wash.b-.18);
+            c += deep*wash.r*vec3(.012,.077,.072)*light*(1.-night);
             c = mix(c, rgb*1.17, finish.y);
             vec3 fog = mix(vec3(.015,.60,.72),vec3(.065,.114,.32),night);
-            fog = mix(fog,vec3(.06,.36,.44),wreck);
+            fog *= 1.-.31*shade;
+            c+=night*finish.y*(.34+.56*rim)*rgb;
             c = mix(c, fog, min(.94,.23*deep+.72*distanceFog));
           } else c = mix(c,rgb*1.15,finish.y);
           gl_FragColor = vec4(c*c,1.);
@@ -287,5 +262,5 @@ export function palette() {
         }`,
     });
   }
-  return { uniforms, wet: material(), dry: material(true) };
+  return { uniforms, wet: material(), dry: material(true), hero: material(false, true) };
 }

@@ -10,25 +10,30 @@ export function fanCoral(p, x, y, z, size, tone = 0) {
     [0x176a90, 0x19debf, 0xafffdd],
   ][tone];
   const twig = (x, y, z, a, len, n) => {
+    a += 0.18 * Math.sin(57 * x + 39 * z + size * 12 + n);
     const u = Math.sin(a) * len,
       v = Math.cos(a) * len;
     const r = len * (n ? 0.158 : 0.22),
-      w = size * 0.035 * (3 - n);
+      w = 0.002 * (2 - n);
+    p.finish(0.1, n ? 0.085 : 0.31);
     p.tube(
       [
         [x, y, z, r, n === 2 ? base : mid, w],
-        [x + u * 0.57, y + v * 0.45, z + r, r * 0.83, mid, w + 0.001],
-        [x + u, y + v, z, r * 0.53, n ? mid : tip, w + 0.002],
+        [x + u * 0.61, y + v * 0.39, z + r, r * 0.83, mid, w + 0.001],
+        [x + u, y + v, z, r * (n ? 0.57 : 0.79), n ? mid : tip, w + 0.002],
         [x + u, y + v + r * 0.5, z, 0.001, n ? mid : tip, w + 0.002],
       ],
       5,
     );
+    if (!n) {
+      p.finish(0.18, 0.58, w + 0.002).ball(x + u, y + v, z, r * 0.82, r * 0.89, r * 0.82, tip, 6, 4);
+    }
     if (n) {
       twig(x + u * 0.75, y + v * 0.8, z + 0.008, a * 0.66 + 0.67, len * 0.661, n - 1);
       twig(x + u * 0.94, y + v * 0.97, z - 0.003, a * 0.62 - 0.54, len * 0.792, n - 1);
     }
   };
-  p.finish(0.1, 0.095);
+
   for (let i = -1; i <= 1; i++) twig(x, y, z + i * 0.005, i * 0.73, size * (i === 0 ? 0.48 : 0.41), 2);
   p.finish();
 }
@@ -73,6 +78,8 @@ export function sponge(p, x, y, z, h) {
       z + j * r * 0.7,
       [
         [y, 0.49 * r, 0x592866],
+        [top - 3.3 * r, 0.93 * r, 0x803194],
+        [top - 1.6 * r, 0.78 * r, 0xec6592],
         [top - r * 0.7, r, 0xd554a9],
         [top, r * 1.05, 0xff91a5],
         [top + r * 0.1, r * 0.78, 0xffdba2],
@@ -84,36 +91,89 @@ export function sponge(p, x, y, z, h) {
   }
 }
 
-export function bank(seed, distant) {
+// The wide layout can display seven banks at once. Simplify the tiny
+// rosettes and pebbles there, keeping the same silhouette and swim lane.
+export function bank(seed, distant, wide) {
   const p = new Paint(),
     random = rng(seed);
   const count = distant ? 6 : 9;
+  const coarse = distant || wide;
   for (let j = 0; j < count; j++) {
     const x = 2 * (j / count - 0.5),
       z = -0.27 - random() * 0.18;
-    const y = -0.566 - random() * 0.049,
+    const y = -0.591 + 0.05 * Math.sin(j * 1.81 + seed) - random() * 0.025,
       r = 0.115 + random() * 0.08;
     p.ball(x, y, z, r * 1.33, r * 0.76, r, [0x144469, 0x157887, 0x2d5e83][j % 3], 9, 5, random() * 0.37);
-    p.ball(x, y + r * 0.43, z, r * 1.14, r * 0.34, r * 0.95, j % 2 ? 0x16887b : 0x36ab95, 9, 5);
-    if (j % 2 === 0) kelp(p, x, y + 0.049, z - 0.061, 0.197 + random() * 0.205, j);
-    if (j % 3 === 0 && !distant) fanCoral(p, x, y + 0.091, z + 0.024, 0.12 + 0.137 * random(), (j + seed) % 4);
-    if (j % 4 === 1 && !distant) sponge(p, x - 0.07, y + 0.06, z + 0.071, 0.165);
-    if (j % 3 === 2)
-      for (let i = 0; i < 5; i++) {
-        const u = x + 0.058 * Math.sin(i * 2.3);
+    // Dye the lower ledges indigo. Little rosettes and flecks break up
+    // the large planes, even when seen obliquely around the window.
+    p.ball(
+      x,
+      y + r * 0.35,
+      z,
+      r * 1.18,
+      r * 0.47,
+      r,
+      (u, v, t) => {
+        if (v < -0.16) return 0x302b61;
+        if (v < 0.42) return 0x155c79;
+        return Math.sin(12 * u + 8 * t) > 0 ? 0x148a89 : 0x30ae95;
+      },
+      coarse ? 9 : 13,
+      coarse ? 5 : 8,
+      0.19 * Math.sin(j),
+    );
+    if (!distant) {
+      for (let n = 0; n < (wide ? 2 : 9); n++) {
+        const a = n * 2.4 + seed,
+          size = 0.008 + 0.007 * Math.cos(n * 1.2);
+        const u = Math.cos(a) * (0.35 + 0.054 * n),
+          v = Math.sin(a) * (0.35 + 0.054 * n);
+        const h = 0.35 + 0.464 * Math.sqrt(1 - u * u - v * v);
+        p.ball(x + r * u, y + h * r, z + r * v, size, 0.009, size, n % 3 ? 0x6bd79d : 0xa5ed99, 5, 3);
+      }
+      for (let n = 0; n < (wide ? 4 : 7); n++) {
+        const a = n * 2.4,
+          u = Math.sin(a),
+          v = Math.cos(a);
+        const c = n % 2 ? 0x197895 : 0x3954a5;
         p.ball(
-          u,
-          y + 0.046 + i * 0.027,
-          z + 0.068,
-          0.108 - i * 0.011,
-          0.019,
-          0.072,
-          (a, b) => (b > 0.26 ? 0xff8b4b : b < -0.2 ? 0xa23056 : 0xffda85),
-          10,
-          5,
-          0.18 * Math.sin(i * 3.74),
+          x + 0.088 + u * 0.028,
+          y + 0.109 + v * 0.018,
+          z + 0.043 + v * 0.035,
+          0.017,
+          0.056,
+          0.014,
+          (u, v) => (v > 0.6 ? 0x74edf4 : c),
+          wide ? 5 : 7,
+          wide ? 3 : 4,
+          -u * 0.9,
+          0,
+          v * 0.79,
         );
       }
+    }
+    if (j % 2 === 0) kelp(p, x, y + 0.049, z - 0.061, 0.183 + random() * 0.186, j);
+    if (j % 3 === 0 && !distant) fanCoral(p, x, y + 0.091, z + 0.024, 0.157 + 0.148 * random(), (j + seed) % 4);
+    if (j % 4 === 1 && !distant) sponge(p, x - 0.07, y + 0.06, z + 0.071, 0.18);
+    if (j % 3 === 2) {
+      p.ball(x, y + 0.073, z + 0.057, 0.061, 0.124, 0.057, 0x963255, 9, 6);
+      for (let i = 0; i < (distant ? 3 : 5); i++) {
+        const u = x + 0.035 * Math.sin(i * 2.1 + seed);
+        plate(
+          p,
+          u,
+          y + 0.058 + i * 0.027,
+          z + 0.064,
+          0.118 - 0.011 * i,
+          0.027,
+          0.084,
+          seed + j + i,
+          distant,
+          coarse ? 14 : 24,
+        );
+      }
+    }
+    if (!distant && j % 4 === 1) seaStar(p, x + 0.054, y + 0.093, z + 0.103, 0.064, j);
     if (!distant) {
       for (let i = 0; i < 3; i++) {
         p.ball(
@@ -124,8 +184,8 @@ export function bank(seed, distant) {
           0.027,
           0.038,
           [0x365e97, 0x58898b, 0x479b87][i % 3],
-          7,
-          4,
+          wide ? 5 : 7,
+          wide ? 3 : 4,
         );
       }
     }
@@ -133,151 +193,77 @@ export function bank(seed, distant) {
   return p.geometry();
 }
 
-export function ruins() {
-  const p = new Paint(),
-    random = rng(496);
-  // Fluted columns and dovetailed voussoirs framing the open blue beyond.
-  for (let i = -3; i <= 3; i++) {
-    const x = i * 1.05;
-    const a = 0x54878d,
-      b = 0xb0c3a3,
-      c = 0x31717b;
-    const h = i === -3 || i === 3 ? -0.23 : 0.21;
-    p.lathe(
-      x,
-      0,
-      [
-        [-1.7, 0.171, c],
-        [-0.91, 0.18, b],
-        [-0.887, 0.139, c],
-        [h - 0.065, 0.112, a],
-        [h - 0.05, 0.135, b],
-        [h, 0.135, a],
-        [h, 0.184, b],
-        [h + 0.062, 0.184, a],
-        [h + 0.074, 0, b],
-      ],
-      24,
-      1,
-      8,
-      0.092,
-    );
-    p.box(x, h + 0.085, 0, 0.41, 0.067, 0.39, a);
-    p.ball(x, h + 0.116, 0, 0.24, 0.051, 0.21, 0x369279, 12, 5);
-    if (i < 2 && i >= -2) {
-      for (let k = 0; k < 13; k++) {
-        const angle = ((k + 0.5) * Math.PI) / 13;
-        p.box(
-          x + 0.525 + 0.526 * Math.cos(angle),
-          h + 0.126 + 0.526 * Math.sin(angle),
-          0,
-          0.18,
-          0.123,
-          0.25,
-          k === 6 ? 0xe2be74 : k % 2 ? b : a,
-          angle,
-        );
-      }
-    }
-    if (i % 2 === 0) fanCoral(p, x + 0.12, h + 0.109, 0.046, 0.18, 2);
-    for (let j = 0; j < 5; j++) {
-      const u = x + 0.15 * Math.sin(j * 3);
-      p.tube(
-        [
-          [u, h + 0.114, 0.164, 0.018, 0x358c71],
-          [u + 0.03, h - 0.032, 0.21, 0.013, 0x45b788, 0.014],
-          [u, h - 0.38 * random(), 0.225, 0.002, 0x94cd84, 0.041],
-        ],
-        4,
-      );
+// Scrolling plate coral. Each lip undulates on two scales and wraps down
+// into a dark underside. Pigment pools in the folds and fades at the edge.
+export function plate(p, x, y, z, rx, ry, rz, phase, cool, count = 24) {
+  const base = p.pos.length / 3;
+  const [stem, shade, edge, face] = cool
+    ? [0x223b69, 0x21678c, 0x85efdb, 0x23ae99]
+    : [0x7e1b51, 0xe44052, 0xffdf85, 0xff7443];
+  const section = [
+    [0, -1, stem],
+    [0.92, 0.22, shade],
+    [1, 0.6, edge],
+    [0.93, 0.79, edge],
+    [0.76, 0.47, face],
+    [0, 0.07, shade],
+  ];
+  for (let j = 0; j < section.length; j++) {
+    const [r, h, c] = section[j];
+    for (let i = 0; i < count; i++) {
+      const a = (i * Math.PI * 2) / count,
+        u = Math.cos(a),
+        v = Math.sin(a);
+      const ripple = 0.34 * Math.sin(a * 4 + phase) + 0.21 * Math.sin(a * 7 - phase) + 0.38 * u * Math.cos(phase);
+      const k = r * (1 + 0.13 * ripple);
+      p.vertex(x + rx * u * k, y + ry * (h + r * ripple), z + rz * v * k, u, j < 2 ? -1 : j === 2 ? 0 : 1.45, v, c);
     }
   }
-  return p.geometry();
+  p.join(base, count, section.length - 1, true);
 }
 
-export function cave() {
-  const p = new Paint(),
-    random = rng(239);
-  for (let i = -11; i <= 11; i++) {
-    const x = i * 0.302,
-      z = -random() * 0.38;
-    for (const k of [-1, 1]) {
-      const h = 0.48 + 0.67 * random();
-      p.ball(x, k * 1.22, z, 0.39, h, 0.3, i % 2 ? 0x372c6b : 0x284987, 8, 6);
-      const y = k * (1.22 - h);
-      for (let j = 0; j < 4; j++) {
-        const u = x + random() * 0.25 - 0.125;
-        p.tube(
-          [
-            [u, y + k * 0.23, z + 0.067, 0.089, 0x251340],
-            [u + 0.03, y, z + 0.13, 0.054, 0x3676ab],
-            [u + 0.04, y - k * random() * 0.22, z + 0.14, 0.002, 0x54e2ea],
-          ],
-          5,
-        );
-      }
-      p.finish(0.2, 0.84);
-      for (let j = 0; j < 9; j++) {
-        const r = 0.012 + random() ** 3 * 0.044;
-        p.ball(
-          x + random() * 0.35 - 0.17,
-          y + random() * 0.12 * k,
-          z + 0.21,
-          r,
-          0.73 * r,
-          r,
-          j % 2 ? 0x4fffe7 : 0xfd87ff,
-          7,
-          4,
-        );
-      }
-      p.finish();
-    }
-  }
-  return p.geometry();
-}
-
-export function wreck() {
-  const p = new Paint();
-  for (let i = -4; i <= 4; i++) {
-    const x = i * 0.86;
-    for (let j = -6; j <= 6; j++) {
-      const y = j * 0.163;
-      if (Math.abs(j) < 2) {
-        for (const k of [-1, 1]) p.box(x + k * 0.342, y, -0.19, 0.182, 0.155, 0.102, 0x603637);
-      } else p.box(x, y, -0.19, 0.85, 0.154, 0.102, j % 2 ? 0x693636 : 0x995134);
-    }
-    // Portholes are open through the hull. The ribs curl towards the glass.
-    const rim = [];
-    for (let k = 0; k <= 32; k++) {
-      const t = (k * Math.PI) / 16;
-      rim.push([x + Math.sin(t) * 0.249, Math.cos(t) * 0.249, -0.084, 0.049, 0xffba51]);
-      if (k % 4 === 0)
-        p.ball(x + Math.sin(t) * 0.249, Math.cos(t) * 0.249, -0.04, 0.017, 0.017, 0.017, 0xffe78c, 7, 4);
-    }
-    p.tube(rim, 8);
+function seaStar(p, x, y, z, r, phase) {
+  p.finish(0.1, 0.24);
+  for (let i = 0; i < 5; i++) {
+    const a = i * 1.25664 + phase,
+      u = Math.sin(a) * r,
+      v = Math.cos(a) * r;
     p.tube(
       [
-        [x + 0.43, -1.6, 0.86, 0.105, 0x40243b],
-        [x + 0.43, -0.7, 0.22, 0.095, 0xaa583a],
-        [x + 0.43, 0, 0, 0.084, 0x743934],
-        [x + 0.43, 0.73, 0.22, 0.091, 0xaf6140],
-        [x + 0.43, 1.3, 0.74, 0.108, 0x421d35],
+        [x, y, z, 0.32 * r, 0xe23551],
+        [x + u * 0.55, y + v * 0.5, z + r * 0.12, 0.17 * r, 0xff7144],
+        [x + u - 0.13 * v, y + v + 0.13 * u, z, 0.053 * r, 0xffaf44],
+        [x + u - 0.17 * v, y + v + 0.17 * u, z, 0.001, 0xffcc76],
       ],
-      7,
+      6,
     );
-    if (i % 2) {
-      p.tube(
-        [
-          [x + 0.45, 1, 0.27, 0.014, 0x975439],
-          [x + 0.45, 0.26, 0.27, 0.014, 0xc89342],
-        ],
-        6,
-      );
-      p.finish(0.3, 0.92).ball(x + 0.45, 0.19, 0.27, 0.071, 0.101, 0.071, 0xffcd64);
-      p.finish().box(x + 0.45, 0.295, 0.27, 0.19, 0.039, 0.18, 0x874120);
-      p.box(x + 0.45, 0.085, 0.27, 0.15, 0.028, 0.14, 0x542841);
-    } else kelp(p, x, -0.89, 0.1, 0.54, i);
+    p.ball(x + 0.4 * u, y + 0.4 * v, z + 0.31 * r, 0.004, 0.004, 0.004, 0xffef96, 5, 3);
+  }
+  p.ball(x, y, z, 0.36 * r, 0.36 * r, 0.32 * r, 0xff6742);
+  p.finish();
+}
+
+export function anemone() {
+  const p = new Paint();
+  p.ball(0, 0.015, 0, 0.052, 0.036, 0.049, 0x4c246d);
+  for (let i = 0; i < 21; i++) {
+    const a = i * 2.4,
+      u = Math.sin(a),
+      v = Math.cos(a),
+      r = 0.096 - 0.0039 * i;
+    const h = 0.082 + 0.0031 * i + 0.009 * Math.cos(i * 7);
+    const x = r * u,
+      z = r * v;
+    p.finish(0.14, 0.23).tube(
+      [
+        [x * 0.24, 0.016, z * 0.24, 0.016, 0x601577, 0],
+        [x * 0.52, h * 0.47, z * 0.52, 0.012, 0xb039cd, 0.003],
+        [x * 0.84, h * 0.81, z * 0.84, 0.009, 0xff59ad, 0.009],
+        [x, h, z, 0.005, 0xffb193, 0.013],
+      ],
+      6,
+    );
+    p.finish(0.28, 0.85, 0.013).ball(x, h, z, 0.009, 0.011, 0.009, i % 3 ? 0xffce84 : 0x94fff0, 7, 4);
   }
   return p.geometry();
 }

@@ -7,8 +7,6 @@ export function soundtrack() {
   let ctx, master, bus, noise, wash, air, rubber, hiss, pitch;
   let previous = 0,
     cooldown = 0,
-    lastNote = -2,
-    phrase = 0,
     amb = 0;
   const live = new Set();
   function source(node) {
@@ -66,12 +64,27 @@ export function soundtrack() {
     osc.start(t);
     osc.stop(t + len + 0.02);
   }
-  function event(kind) {
+  function event(kind, phrase) {
     if (!ctx) return;
-    if (kind === 'pearl') {
-      phrase = ctx.currentTime - lastNote < 1.25 ? (phrase + 1) % 8 : 0;
-      lastNote = ctx.currentTime;
-      const f = PENTA[phrase];
+    if (kind === 'slurp') {
+      tone(235, 708, 0.057, 0.18);
+      tone(330, 865, 0.032, 0.11, 0.075);
+    } else if (kind === 'whale') {
+      tone(147, 87, 0.071, 3.6, 0.86);
+      tone(223, 132, 0.032, 3.7, 1);
+      tone(109, 163, 0.048, 4.3, 3.1);
+    } else if (kind === 'passage' || kind === 'festival') {
+      for (const [i, n] of [0, 2, 4, 5, 7].entries()) {
+        const f = PENTA[n] * (kind === 'festival' ? 0.5 : 1);
+        tone(f, f * 1.002, 0.056, 1.65, i * (kind === 'festival' ? 0.29 : 0.094));
+      }
+    } else if (kind === 'pearl') {
+      const f = PENTA[(phrase - 1) % PENTA.length];
+      tone(315, 105, 0.085, 0.157, 0, 'triangle');
+      if (phrase % 3 === 0) {
+        tone(f * 1.15, f * 1.49, 0.052, 0.22, 0.16);
+        tone(f * 1.46, f * 2, 0.033, 0.25, 0.24);
+      }
       tone(f, f, 0.119, 0.89);
       tone(f * 2.002, f * 2, 0.043, 0.38, 0.008);
       tone(f * 0.55, f * 0.99, 0.051, 0.21, 0.12);
